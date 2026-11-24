@@ -137,6 +137,7 @@ type charmHold struct {
 	until   time.Time // zero: until it is let go otherwise
 	spell   string
 	resists *ClassTemplate // wild elemental defenses retained for this charm
+	kinds   *ClassTemplate // wild melee kinds too, for a creature charmed as itself (charmKindsLocked)
 }
 
 const (
@@ -383,7 +384,11 @@ func (w *World) holdCharmLocked(caster *Player, sess *session.Session, npc *NPC,
 // with the lock held.
 func (w *World) takeCharmedLocked(owner *Player, npc *NPC, hold *charmHold) {
 	npc.Charm = hold
-	hold.resists = w.charmResistsLocked(npc)
+	hold.kinds = w.charmKindsLocked(npc)
+	hold.resists = npc.tmpl
+	if hold.resists == nil {
+		hold.resists = w.namedTemplateLocked(npc)
+	}
 	npc.Owner = owner.ServerID
 	npc.NPCType = charmNPCType
 	petPowerLocked(npc) // a pet's power, as a summoned one's (npcregen.go)
@@ -399,14 +404,13 @@ func (w *World) takeCharmedLocked(owner *Player, npc *NPC, hold *charmHold) {
 	}
 }
 
-// Ebony Recluse keeps its wild elemental resists while charmed. Its attacks
-// and hit points continue to follow the ordinary charm rules. So does a
-// creature whose npccharm row names its own template (namedTemplateLocked) as
-// the one it fights by charmed: it is charmed as itself, its template's
-// abilities its pet's (charmTemplateLocked) and its resists kept (Heirloom
-// petitions 3237/3239: a charmed toxic breath kept none of its 90%; the lava
-// centipede, charmed by its own template since 2026-11-02, likewise).
-func (w *World) charmResistsLocked(npc *NPC) *ClassTemplate {
+// charmKindsLocked is the template whose melee kinds (KindTaken) a charmed
+// creature keeps: Ebony Recluse's own, and that of a creature whose npccharm row
+// names its own template (namedTemplateLocked) as the one it fights by charmed,
+// so charmed as itself (Heirloom petitions 3237/3239). None for any other. The
+// elemental resists every charmed creature keeps are charmHold.resists. Must be
+// called with the lock held.
+func (w *World) charmKindsLocked(npc *NPC) *ClassTemplate {
 	if database.NPCClassKey(npc.Name) == "ebony recluse" {
 		return w.namedTemplateLocked(npc)
 	}
@@ -418,11 +422,11 @@ func (w *World) charmResistsLocked(npc *NPC) *ClassTemplate {
 	return nil
 }
 
-func (n *NPC) charmResists() *ClassTemplate {
+func (n *NPC) charmKinds() *ClassTemplate {
 	if n == nil || n.Charm == nil {
 		return nil
 	}
-	return n.Charm.resists
+	return n.Charm.kinds
 }
 
 // charmTemplateLocked is the pet template a charmed creature fights by: its

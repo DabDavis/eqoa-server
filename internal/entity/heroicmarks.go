@@ -143,8 +143,8 @@ func (w *World) heroicDuelProcsLocked(d *Duel, p *Player, m duelMark, spell bool
 			}
 			return w.duelHurtAtLocked(d, p, p.ServerID, m.t, damage, amount, now, numberProc)
 		}
-		damage := m.pet.duelElementalHit(amount, resist, now)
-		return damage > 0 && w.duelHurtMarkLocked(d, p, m, damage, now, numberProc)
+		damage := m.hit(d, amount, resist, now)
+		return w.duelHurtMarkAtLocked(d, p, p.ServerID, m, damage, amount, now, numberProc)
 	})
 }
 

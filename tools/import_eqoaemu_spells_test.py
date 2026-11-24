@@ -261,6 +261,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual((heal["kind"], heal["amount"]), ("hp_tick", 200), "a heal with a duration ticks")
         dot = self.effects(p, 103)["effects"][0]
         self.assertEqual((dot["kind"], dot["amount"], dot["sheet_dot"]), ("hp_tick", -50, 50))
+        self.assertEqual(dot["resist"], "none")
         root = self.effects(p, 900260)["effects"][0]
         self.assertEqual((root["kind"], root["amount"], root["absolute"], root["resist"]), ("speed", -50, True, "ar"))
         stance = self.effects(p, 900261)["effects"]

@@ -99,6 +99,7 @@ func petWorn(pet *NPC) [21]bool {
 // fixed swing keeps the damage a second its class's round gave it.
 func (w *World) applyPetTemplateLocked(pet *NPC, pt *petTemplate) float64 {
 	t := pt.tmpl
+	pet.petResists = t
 	if t.Class >= 0 {
 		pet.Class = t.Class
 	}
@@ -788,15 +789,14 @@ func (w *World) petSplashLocked(ps *petState, t *NPC, c *petCast, a *templateAbi
 		if !w.petUndeadMayLocked(c.spell, o) {
 			continue
 		}
-		n, _ := templateFigure(effects, a.DamageOr())
-		if pet.sheet != nil {
-			n, _ = sheetFigure(pet, effects, a.DamageOr(), false)
-		}
-		if n <= 0 {
+		raw, taken, _ := pet.spellHit(c.spell, effects, a.DamageOr(), func(n int, element Stat) int {
+			return -creatureResists(element, o, -n, now)
+		})
+		if taken <= 0 {
 			continue
 		}
-		log.Printf("Pet: %s's %q splashes %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, o.Name, n)
-		w.petDamageLocked(ps, o, -creatureResists(c.spell.resist, o, -n, now), now, numberSpell) // an area's: a spell's
+		log.Printf("Pet: %s's %q splashes %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, o.Name, raw)
+		w.petDamageLocked(ps, o, taken, now, numberSpell)
 	}
 }
 
@@ -846,7 +846,7 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 // workbook.go's npcResistKindPct, its stats in its fights, pet.go's
 // creatureMods), its owner's pets' earlier one of the spell replaced; and the
 // creature angered at the pet (a hostile act, as its hit is: a point of hate).
-// Never resisted, as a pet's nuke is not (ours). No time, nothing. Must be
+// This stat debuff has no damage component. No time, nothing. Must be
 // called with the lock held.
 func (w *World) petDebuffLocked(ps *petState, t *NPC, spell *CastSpell, now time.Time) {
 	pet, d := ps.npc, &spell.Def
@@ -891,7 +891,7 @@ func (w *World) petDebuffLocked(ps *petState, t *NPC, spell *CastSpell, now time
 // which counts in its fights: pet.go's creatureMods) and raised on the pet
 // for the spell's time (an effect of its own, which counts in the pet's:
 // effectMods), a share of the pet's own stat added as the workbook's scale
-// gives it (petStat). Never resisted, as a pet's nuke is not.
+// gives it (petStat). The stat transfer is separate from the spell's damage.
 func (w *World) petDrainStatsLocked(ps *petState, t *NPC, spell *CastSpell, now time.Time) {
 	pet, d := ps.npc, &spell.Def
 	if d.Duration <= 0 {
@@ -975,7 +975,7 @@ func (w *World) petDoTUpLocked(ps *petState, a *templateAbility, s *CastSpell, t
 // (landOnNPCLocked). Must be called with the lock held.
 func (w *World) petDoTLocked(ps *petState, t *NPC, spell *CastSpell, a *templateAbility, now time.Time) {
 	pet, d := ps.npc, &spell.Def
-	tick := petTickFigure(pet, d.Effects, a.DamageOr())
+	tick, ticks := pet.spellTicks(spell, a.DamageOr())
 	if tick <= 0 {
 		return
 	}
@@ -993,12 +993,8 @@ func (w *World) petDoTLocked(ps *petState, t *NPC, spell *CastSpell, a *template
 	for i := len(keep); i < len(t.Effects); i++ {
 		t.Effects[i] = nil
 	}
-	resist := spell.resist
-	if spell.unresistable {
-		resist = StatNone
-	}
 	ae := &ActiveEffect{SpellID: spell.SpellID, Name: spell.Name, Icon: spell.Icon, Caster: owner, Until: now.Add(dur),
-		NextTick: now, HPTick: -tick, pet: pet.ServerID, Rules: EffectRules{Resist: resist, Harm: true}}
+		NextTick: now, HPTick: -tick, pet: pet.ServerID, damageTicks: ticks, Rules: EffectRules{Resist: ticks[0].tickResist, Harm: true}}
 	t.Effects = append(keep, ae)
 	if w.affected == nil {
 		w.affected = make(map[EntityID]*NPC)
@@ -1029,6 +1025,57 @@ func petTickFigure(pet *NPC, effects []SpellEffect, pct int) int {
 	return n
 }
 
+// A pet spell uses each component's explicit basis, then the cast's school.
+// Text and older workbook rows can carry the school only in the name.
+func (s *CastSpell) petSpellResist(e SpellEffect) Stat {
+	if s.unresistable || e.Unresistable {
+		return StatNone
+	}
+	if e.Resist != StatNone {
+		return e.Resist
+	}
+	if s.resist != StatNone {
+		return s.resist
+	}
+	return templateResist(s.Name, "")
+}
+
+// spellHit rolls each damaging component once. A tap heals from the actual
+// damage its draining components dealt after the target's resistance.
+func (pet *NPC) spellHit(spell *CastSpell, effects []SpellEffect, pct int, resolve func(int, Stat) int) (raw, damage, drained int) {
+	for i, e := range effects {
+		if e.Kind != EffectHP || e.Amount >= 0 || e.Self {
+			continue
+		}
+		var n, tap int
+		if pet.sheet != nil {
+			n, tap = sheetFigure(pet, effects[i:i+1], pct, false)
+		} else {
+			n, tap = templateFigure(effects[i:i+1], pct)
+		}
+		taken := resolve(n, spell.petSpellResist(e))
+		raw += n
+		damage += taken
+		if tap > 0 {
+			drained += taken
+		}
+	}
+	return raw, damage, drained
+}
+
+func (pet *NPC) spellTicks(spell *CastSpell, pct int) (int, []*effectPart) {
+	var ticks []*effectPart
+	total := 0
+	for i, e := range spell.Def.Effects {
+		n := petTickFigure(pet, spell.Def.Effects[i:i+1], pct)
+		if n > 0 {
+			total += n
+			ticks = append(ticks, &effectPart{HPTick: -n, tickResist: spell.petSpellResist(e)})
+		}
+	}
+	return total, ticks
+}
+
 // petTickLocked is a tick of a pet's damage over time on the creature
 // (tickNPCEffectLocked): one of the pet's hits of the tick, less the share the
 // creature's template resists of its element, as the pet's spells land
@@ -1044,12 +1091,21 @@ func (w *World) petTickLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 	if ps == nil || ps.npc.ServerID != ae.pet || !w.petLiveLocked(ps) || ps.npc.Dead || npc.Dead || ae.HPTick >= 0 {
 		return
 	}
-	n := -creatureResists(ae.Rules.Resist, npc, ae.HPTick, now)
+	var n int
+	if len(ae.damageTicks) == 0 {
+		n = -creatureResists(ae.Rules.Resist, npc, ae.HPTick, now)
+	} else {
+		for _, tick := range ae.damageTicks {
+			n -= creatureResists(tick.tickResist, npc, tick.HPTick, now)
+		}
+	}
 	ae.ticking = true // its own tick is no contact for itself (contactNPCLocked)
 	defer func() { ae.ticking = false }()
 	ps.npc.LastCombatTime = now
 	log.Printf("Pet: %s's %q's %q ticks on %s for %d before the balance", ps.owner.Name, ps.npc.Name, ae.Name, npc.Name, n)
-	w.petDamageLocked(ps, npc, n, now, numberDoT)
+	if n > 0 {
+		w.petDamageLocked(ps, npc, n, now, numberDoT)
+	}
 }
 
 // petTemplateProcLocked rolls the pet's template's melee proc after one of its
@@ -1070,6 +1126,9 @@ func (w *World) petTemplateProcLocked(ps *petState, t *NPC, now time.Time) bool 
 	}
 	n := -creatureResists(shieldResistStat(tm.ProcResist), t, -tm.ProcDamage, now)
 	w.broadcastNPCSwingLocked(ps.npc, t.ServerID, 0, fxShieldHit)
+	if n == 0 {
+		return false
+	}
 	log.Printf("Pet: %s's %q's %s hits %s for %d before the balance", ps.owner.Name, ps.npc.Name, procName(tm), t.Name, n)
 	return w.petDamageLocked(ps, t, n, now, numberProc)
 }
@@ -1091,16 +1150,16 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		if t == nil || t.Dead || t.World != pet.World {
 			return
 		}
-		hit, drained := templateFigure(c.spell.Def.Effects, a.DamageOr())
-		if pet.sheet != nil {
-			hit, drained = sheetFigure(pet, c.spell.Def.Effects, a.DamageOr(), false) // its stats scale it (petstats.go)
-		}
+		hit, taken, drained := pet.spellHit(c.spell, c.spell.Def.Effects, a.DamageOr(), func(n int, element Stat) int {
+			return -creatureResists(element, t, -n, now)
+		})
 		resist := c.spell.resist
 		if hit <= 0 && a.Damage > 0 && len(c.spell.Def.Effects) == 0 {
 			// a fixed hit of its own name (fixedHitSpell: no book's spell, no
 			// effects), its figure and resist the row's: a charmed toxic breath's
 			// 1,000 PR Toxic Breath (Heirloom petitions 3237/3239) had landed nothing
 			hit, resist = a.Damage, shieldResistStat(a.Resist)
+			taken = -creatureResists(resist, t, -hit, now)
 		}
 		if a.Kind == database.AbilityLifetap {
 			w.petDrainStatsLocked(ps, t, c.spell, now) // a drain of stats: Undead Bane's
@@ -1110,16 +1169,17 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		}
 		pet.LastCombatTime = now
 		log.Printf("Pet: %s's %q lands %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, t.Name, hit)
-		taken := -creatureResists(resist, t, -hit, now)
 		if drained > 0 {
 			// a tap heals the pet by what it took (a player's tap's rule, lifetap.go):
 			// its drained share of the hit after the creature's resist and the
 			// balance, whole though the hit kills (petition 1388: until then the
 			// figure before either)
-			drained = int(math.Round(float64(w.petDealtLocked(pet, t, taken)) * float64(drained) / float64(hit)))
+			drained = int(math.Round(float64(w.petDealtLocked(pet, t, taken)) * float64(drained) / float64(taken)))
 		}
 		w.petSplashLocked(ps, t, c, a, now) // an area spell's others (before the target's hit, which may kill it)
-		w.petDamageLocked(ps, t, taken, now, numberSpell)
+		if taken > 0 {
+			w.petDamageLocked(ps, t, taken, now, numberSpell)
+		}
 		w.healHateLocked(pet.ServerID, pet.ServerID, drained)
 		if drained > 0 && pet.HP < pet.MaxHP {
 			n := min(drained, pet.MaxHP-pet.HP)

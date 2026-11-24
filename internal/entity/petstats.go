@@ -56,6 +56,24 @@ type petSheet struct {
 	problems  []string
 }
 
+func (s *petSheet) resist(st Stat) int {
+	switch st {
+	case StatFR:
+		return s.FR
+	case StatCR:
+		return s.CR
+	case StatLR:
+		return s.LR
+	case StatPR:
+		return s.PR
+	case StatDR:
+		return s.DR
+	case StatAR:
+		return s.AR
+	}
+	return 0
+}
+
 // petSheetArch is the archetype a pet's type fights and defends as: a
 // player's of it (no type, and a non-combat pet, a tank's: a pet's as
 // pet.go had it).
@@ -277,24 +295,14 @@ func (n *NPC) petStat(st Stat) int {
 		base, add, top = s.Cha, m.Cha, s.ChaMax
 	case StatAC:
 		base, add = s.AC, m.AC
-	case StatFR:
-		base, add = s.FR, m.FR
-	case StatCR:
-		base, add = s.CR, m.CR
-	case StatLR:
-		base, add = s.LR, m.LR
-	case StatPR:
-		base, add = s.PR, m.PR
-	case StatDR:
-		base, add = s.DR, m.DR
-	case StatAR:
-		base, add = s.AR, m.AR
+	case StatFR, StatCR, StatLR, StatPR, StatDR, StatAR:
+		base, add = s.resist(st), m.get(st)
 	}
-	v := max(base+add, 0)
+	v := base + add
 	if top > 0 {
 		v = min(v, top)
 	}
-	return v
+	return max(0, v)
 }
 
 // sheetMeleeHit is a workbook pet's melee hit on a creature: a player's of
@@ -472,36 +480,17 @@ func (s *petSheet) familiar() int {
 	return familiarNone
 }
 
-// petResistShare is the share of a creature's spell of the element a
-// workbook pet resists (elemental.go, on the player's line: its figures are a player's), 0 for any other.
-func (n *NPC) petResistShare(element Stat) float64 {
-	if n.isMerc() {
-		// a player's resists of its heirlooms and buffs (merc.go)
-		if element == StatNone {
-			element = StatAR
-		}
-		share, _ := playerResistShareNow(n.merc.body.StatNow(element), nil) // elemental.go: the player's line
-		return share
-	}
-	if n.sheet == nil {
-		return 0
-	}
+// petElementalHit returns HP damage and the resisted fraction for a drain.
+// Hired mercenaries use the resists of their player body.
+func (n *NPC) petElementalHit(element Stat, damage int, now time.Time, floor int) (int, float64) {
 	if element == StatNone {
 		element = StatAR
 	}
-	share, _ := playerResistShareNow(n.petStat(element), nil) // elemental.go: a pet's figures are on the player's line
-	return share
-}
-
-// petElementalHit resolves one incoming hit and the share resisted (also
-// used for a tap). A charmed Recluse uses the wild mob calculation, including
-// debuffs. Other pets retain their usual rounding floor for this type of hit.
-func (n *NPC) petElementalHit(element Stat, damage int, now time.Time, floor int) (int, float64) {
-	if t := n.charmResists(); t != nil {
-		pct := t.effectiveResistPct(n, element, now)
-		return -creatureHitAtResist(-damage, pct), float64(pct) / 100
+	if !n.isMerc() {
+		pct := n.effectiveResistPct(element, now)
+		return npcElementalDamage(damage, pct, 1), float64(pct) / 100
 	}
-	share := n.petResistShare(element)
+	share, _ := playerResistShareNow(n.merc.body.StatNow(element), nil)
 	if damage > 0 && share != 0 { // below 0: a lowered resist adds (elemental.go)
 		damage = max(floor, int(math.Round(float64(damage)*(1-share))))
 	}

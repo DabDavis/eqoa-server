@@ -270,6 +270,9 @@ type SpellEffect struct {
 	// Resist is the resist a harmful effect is resisted by (the workbook's
 	// "Resist Basis", workbook.go); StatNone for none
 	Resist Stat
+	// An explicit "none" resist basis on a pet spell component
+	// suppresses the normal fallback to the spell's element.
+	Unresistable bool
 	// SowPct is an EffectSpeed's run speed in percent of the movement buff's
 	// (hpcap.go: "Run Speed 2x Spirit of the Wolf" is 200); 0 the buff's own
 	SowPct int

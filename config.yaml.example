@@ -812,7 +812,9 @@ auth:
 # (resist_full_chance of the hits land whole) or resistance_scaled (a resist
 # holds R/350 of the time, a template's resist_fail making it fail more; with
 # resist_partial true a failure is a partial at R/350 again, else whole). A
-# resist below 0 adds R/350 to the hit in every elemental mode. The model in
+# player's resist below 0 adds R/350 to the hit in every elemental mode.
+# Summoned and charmed pets use creature percentages from 0 to 100. An
+# effective 100 blocks that element in world combat and duels. The model in
 # force is logged at the start ("Resists: model").
 # combat:
 #   formula_file: ""

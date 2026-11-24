@@ -686,6 +686,8 @@ func effectOf(k EffectKind, e effectJSON) SpellEffect {
 	}
 	if st, ok := jsonResist(e.Resist); ok {
 		out.Resist = st
+	} else if strings.EqualFold(strings.TrimSpace(e.Resist), "none") {
+		out.Unresistable = true
 	}
 	if ds := e.DebuffScale; ds != nil && ds.Pct != 0 {
 		if st, ok := jsonStat(ds.Stat); ok {

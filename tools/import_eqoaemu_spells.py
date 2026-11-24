@@ -926,7 +926,8 @@ def effect_objects(e, ctx, wb, items_by_name, proc_of=None):
     # what goes with the row's figures
     mod, pct = cell(e, "Modifier").lower(), num(e, "Percentage")
     lvl = num(e, "%") if cell(e, "Level Scaling?").lower() == "yes" else None
-    resist = RESIST.get(cell(e, "Resist Basis"))
+    basis = cell(e, "Resist Basis")
+    resist = RESIST.get(basis)
     for o in objs:
         if o["kind"] != "speed":
             if pct and mod in MODS:
@@ -935,6 +936,9 @@ def effect_objects(e, ctx, wb, items_by_name, proc_of=None):
                 o["level_pct"] = lvl
         if resist:
             o["resist"] = resist
+        elif basis.lower() == "none" and o["kind"] in ("hp", "hp_tick", "drain", "drain_group", "hp2") and o.get("amount", 0) < 0:
+            # A blank basis lets a damaging spell inherit its school. An explicit None bypasses it.
+            o["resist"] = "none"
     if hate:
         objs[0]["hate"] = hate
     scope, ttype = cell(e, "Scope"), cell(e, "Target Type")

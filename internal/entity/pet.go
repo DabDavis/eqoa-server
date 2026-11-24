@@ -394,7 +394,7 @@ func newPet(t *NPC, id EntityID, owner *Player, name string, level int) *NPC {
 	// a pet fights by no class template (classtemplate.go), its body's
 	// creature's or not
 	pet.tmpl, pet.tbase, pet.tfight = nil, templateBase{}, nil
-	pet.sheet = nil // a workbook pet's row is put on after (petstats.go)
+	pet.sheet, pet.petResists = nil, nil // the summoning spell supplies these
 	pet.way = petWay{}
 	pet.fslot = followSlotCache{}
 	return &pet

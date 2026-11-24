@@ -499,7 +499,12 @@ func (w *World) namedTemplateLocked(npc *NPC) *ClassTemplate {
 // Must be called with the lock held.
 func (w *World) applyTemplateLocked(npc *NPC) {
 	if npc.Charm != nil {
-		npc.Charm.resists = w.charmResistsLocked(npc)
+		npc.Charm.kinds = w.charmKindsLocked(npc)
+		npc.Charm.resists = w.namedTemplateLocked(npc)
+	} else if npc.Owner != 0 && npc.sheet == nil {
+		if ps := w.petStateOfNPCLocked(npc); ps != nil && ps.tmpl != nil {
+			npc.petResists = w.templates.byName[ps.tmpl.Template]
+		}
 	}
 	if npc.add != nil && npc.add.pct > 0 {
 		return // an add of a share keeps its creature's template it was called with (summon.go)
@@ -673,7 +678,6 @@ func templateSpellOf(ts database.TemplateSpell) *CastSpell {
 	if st, ok := workbookResist(&s.Def); ok { // the workbook's resist basis (workbook.go)
 		s.resist = st
 	}
-	s.unresistable = strings.Contains(strings.ToLower(ts.Line), "unresistable")
 	return &s
 }
 
@@ -1684,7 +1688,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		w.castFoeHitLocked(npc, foe, taken, fmt.Sprintf("%q", c.spell.Name), now)
 	} else if pet := w.NPCs[id]; pet != nil && pet.Owner != 0 && !pet.Dead {
 		resist := c.spell.resist
-		resistible := !c.spell.unresistable || pet.charmResists() == nil
+		resistible := !c.spell.unresistable
 		if c.fixed > 0 {
 			resist, resistible = c.fixedResist, c.fixedResist != StatNone
 		}
@@ -1693,7 +1697,11 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			hit, share = pet.petElementalHit(resist, hit, now, 1)
 		}
 		if power > 0 {
-			lost := min(int(math.Round(float64(power)*(1-min(share*powerDrainCapShare/ResistCapShare, 1)))), pet.Power)
+			powerShare := share
+			if pet.isMerc() {
+				powerShare = min(share*powerDrainCapShare/ResistCapShare, 1)
+			}
+			lost := min(int(math.Round(float64(power)*(1-powerShare))), pet.Power)
 			pet.Power -= max(lost, 0)
 			log.Printf("Template: %s's %q drains the pet %q's power by %d (power %d/%d)", npc.Name, c.spell.Name, pet.Name, lost, pet.Power, pet.MaxPower)
 		}

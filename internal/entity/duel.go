@@ -1156,7 +1156,11 @@ func (w *World) duelHitterLocked(attacker *Player, src EntityID) string {
 // told): a duel's players yield, its pets die (petition 3193). In a PvP fight
 // it is a foe's pet (pvp.go): both flags held.
 func (w *World) duelHurtPetLocked(d *Duel, attacker *Player, pet *NPC, n int, now time.Time, kind numberKind) {
-	dmg := d.hit(n)
+	w.duelHurtPetAtLocked(d, attacker, pet, d.hit(n), n, now, kind)
+}
+
+// duelHurtPetAtLocked applies damage after resistance and the fight's share.
+func (w *World) duelHurtPetAtLocked(d *Duel, attacker *Player, pet *NPC, dmg, n int, now time.Time, kind numberKind) {
 	attacker.LastCombatTime = now
 	if as := w.findSessionByEntityIDLocked(attacker.ServerID); as != nil {
 		if tid := w.objectIDSeenByLocked(as, pet.ServerID); tid != 0 {

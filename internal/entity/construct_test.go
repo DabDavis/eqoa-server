@@ -91,19 +91,14 @@ func TestTheConstructKicksOnItsCooldown(t *testing.T) {
 	}
 }
 
-// Arcane resist at the cap: 315 (ResistCap, the most that counts), which takes
-// what the cap takes of an arcane spell; no more counts past it.
+// The existing sheet stores 315 AR. Creature resistance caps at 100 percent.
 func TestTheConstructsArcaneResistIsAtTheCap(t *testing.T) {
 	r, _ := sheetRig(t, constructKickSpell, constructKickLine, constructRow, constructTemplate, constructPetTemplate)
 	pet, _ := r.summon(t, constructSpell, 0)
-	if ar := pet.petStat(StatAR); ar != ResistCap || ResistCap != playerResistMax {
-		t.Fatalf("AR %d, want the cap %d", ar, ResistCap)
+	if ar := pet.petStat(StatAR); ar != 315 {
+		t.Fatalf("sheet AR %d, want 315", ar)
 	}
-	capped, _ := playerResistShareNow(ResistCap, nil)
-	over, _ := playerResistShareNow(ResistCap+200, nil)
-	below, _ := playerResistShareNow(95, nil)
-	got := pet.petResistShare(StatAR)
-	if got != capped || over != capped || !(below < capped) {
-		t.Errorf("share at its AR %.3f, the cap's %.3f, past it %.3f, at the old 95 %.3f", got, capped, over, below)
+	if hit, share := pet.petElementalHit(StatAR, 1200, r.at(time.Second), 1); hit != 0 || share != 1 {
+		t.Errorf("arcane hit %d, resisted %v, want complete immunity", hit, share)
 	}
 }

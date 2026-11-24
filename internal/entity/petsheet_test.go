@@ -89,7 +89,7 @@ func TestAWorkbookPetIsItsRow(t *testing.T) {
 	if off, _ := sheetMeleeHit(pet, r.enemy, zero); off >= hit {
 		t.Errorf("its off hand's least %d: want under its main hand's %d (400 against 450)", off, hit)
 	}
-	if share := pet.petResistShare(StatFR); share < 0 {
+	if _, share := pet.petElementalHit(StatFR, 100, r.at(time.Second), 1); share < 0 {
 		t.Errorf("resist share %v", share)
 	}
 

@@ -2,7 +2,6 @@ package entity
 
 import (
 	"log"
-	"math"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
@@ -13,7 +12,7 @@ import (
 // also"). Its melee landed (duelPetRoundLocked), told to its owner as the owner's own figures, but
 // that was all it did: its template's abilities (the Swarming Death's damage over time, its life
 // tap), its template's melee proc (Swarming Sting) and the procs of the effects on it (its owner's
-// buffs: Soul Mastery +, Mastery of Plague), which against a creature are most of its damage, never
+// buffs such as Largesse of Plague and Mastery of Plague), which against a creature are most of its damage, never
 // ran in a duel. Now, as against a creature:
 //
 //   - at each turn in reach its template's abilities cast at its foe (nukes, area nukes at the foe
@@ -39,16 +38,19 @@ func (w *World) duelMarkOfLocked(target EntityID) (duelMark, bool) {
 	return duelMark{}, false
 }
 
-// duelPetHurtLocked lands n of the pet's duel damage (before the halving) on the mark: told to
-// its owner as its pet's (kind), seen by the target as the pet's. It reports the duel over, or
-// the mark's pet out of it.
-func (w *World) duelPetHurtLocked(d *Duel, ps *petState, m duelMark, n int, now time.Time, kind numberKind) bool {
-	ps.npc.LastCombatTime = now
-	if m.t != nil {
-		return w.duelHurtLocked(d, ps.owner, ps.npc.ServerID, m.t, n, now, kind.byPet())
+// duelPetHurtAtLocked reports the pet as the source of the resolved hit.
+func (w *World) duelPetHurtAtLocked(d *Duel, ps *petState, m duelMark, damage, raw int, now time.Time, kind numberKind) bool {
+	if damage > 0 {
+		ps.npc.LastCombatTime = now
 	}
-	w.duelHurtPetLocked(d, ps.owner, m.pet, n, now, kind.byPet())
-	return d.petOut[m.pet.Owner]
+	return w.duelHurtMarkAtLocked(d, ps.owner, ps.npc.ServerID, m, damage, raw, now, kind.byPet())
+}
+
+// A player resists the proc's element before the fight's share and rounding.
+// A defending pet uses its creature resistance percentage.
+func (w *World) duelPetProcHitLocked(d *Duel, ps *petState, m duelMark, raw int, resist Stat, now time.Time) bool {
+	damage := m.elementalHit(d, raw, resist, now)
+	return w.duelPetHurtAtLocked(d, ps, m, damage, raw, now, numberProc)
 }
 
 // duelPetProcsLocked runs the pet's procs after one of its melee hits landed on the mark: its
@@ -61,9 +63,8 @@ func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.T
 		tm := ps.tmpl.tmpl
 		if tm.ProcChance > 0 && tm.ProcDamage > 0 && templateIntn(100) < tm.ProcChance {
 			w.broadcastNPCSwingLocked(pet, m.id(), 0, fxShieldHit)
-			log.Printf("%s: %s's pet %q's %s hits %s for %d", d.tag(), ps.owner.Name, pet.Name, procName(tm), m.name(), tm.ProcDamage)
-			damage := m.pet.duelElementalHit(tm.ProcDamage, shieldResistStat(tm.ProcResist), now)
-			if damage > 0 && w.duelPetHurtLocked(d, ps, m, damage, now, numberProc) {
+			log.Printf("%s: %s's pet %q's %s hits %s for %d before resistance and fight share", d.tag(), ps.owner.Name, pet.Name, procName(tm), m.name(), tm.ProcDamage)
+			if w.duelPetProcHitLocked(d, ps, m, tm.ProcDamage, shieldResistStat(tm.ProcResist), now) {
 				return true
 			}
 		}
@@ -77,12 +78,11 @@ func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.T
 		log.Printf("%s: %s's pet %q's proc resisted by %s", d.tag(), ps.owner.Name, pet.Name, m.name())
 	}
 	for _, h := range hits {
-		log.Printf("%s: %s's pet %q's %q hits %s for %d", d.tag(), ps.owner.Name, pet.Name, h.ae.Name, m.name(), h.n)
+		log.Printf("%s: %s's pet %q's %q hits %s for %d before resistance and fight share", d.tag(), ps.owner.Name, pet.Name, h.ae.Name, m.name(), h.n)
 		if fx := h.fx; fx != 0 {
 			w.broadcastNPCSwingLocked(pet, m.id(), 0, fx)
 		}
-		damage := m.pet.duelElementalHit(h.n, h.resist, now)
-		if damage > 0 && w.duelPetHurtLocked(d, ps, m, damage, now, numberProc) {
+		if w.duelPetProcHitLocked(d, ps, m, h.n, h.petElement(), now) {
 			return true
 		}
 	}
@@ -187,6 +187,8 @@ func (w *World) duelPetLandLocked(c *petCast, now time.Time) {
 		}
 	} else if dd := w.duelOnLocked(owner.ServerID); dd != nil && m.pet.Owner == dd.other(owner.ServerID) && !dd.petOut[m.pet.Owner] {
 		d = dd
+	} else if foe := w.pvpFoePetLocked(owner, m.pet); foe != nil {
+		d = w.pvpFightLocked(owner, foe)
 	}
 	if d == nil {
 		log.Printf("Duel: %s's pet %q's %q on %s lands on nothing: no fight between them", owner.Name, pet.Name, c.spell.Name, m.name())
@@ -194,43 +196,29 @@ func (w *World) duelPetLandLocked(c *petCast, now time.Time) {
 	}
 	switch a.Kind {
 	case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap:
-		hit, drained := templateFigure(c.spell.Def.Effects, a.DamageOr())
-		if pet.sheet != nil {
-			hit, drained = sheetFigure(pet, c.spell.Def.Effects, a.DamageOr(), false)
-		}
-		if hit > 0 && !c.spell.unresistable {
-			if taken := m.pet.duelElementalHit(hit, c.spell.resist, now); taken != hit {
-				drained = int(math.Round(float64(drained) * float64(taken) / float64(hit)))
-				hit = taken
-			}
-		}
-		if hit <= 0 {
+		raw, damage, drained := pet.spellHit(c.spell, c.spell.Def.Effects, a.DamageOr(), func(n int, element Stat) int {
+			return m.elementalHit(d, n, element, now)
+		})
+		if damage <= 0 {
 			return
 		}
-		log.Printf("%s: %s's pet %q lands %q on %s for %d before the halving", d.tag(), owner.Name, pet.Name, c.spell.Name, m.name(), hit)
-		w.duelPetHurtLocked(d, ps, m, hit, now, numberSpell)
+		log.Printf("%s: %s's pet %q lands %q on %s for %d", d.tag(), owner.Name, pet.Name, c.spell.Name, m.name(), damage)
+		w.duelPetHurtAtLocked(d, ps, m, damage, raw, now, numberSpell)
 		if drained > 0 && pet.HP < pet.MaxHP && !pet.Dead {
-			n := min(int(math.Round(float64(d.hit(hit))*float64(drained)/float64(hit))), pet.MaxHP-pet.HP)
-			if n > 0 {
-				pet.HP += n
-				w.tellPetHealLocked(ps, n)
-			}
+			n := min(drained, pet.MaxHP-pet.HP)
+			pet.HP += n
+			w.tellPetHealLocked(ps, n)
 		}
 	case database.AbilityDoT:
-		tick := petTickFigure(pet, c.spell.Def.Effects, a.DamageOr())
+		tick, ticks := pet.spellTicks(c.spell, a.DamageOr())
 		if tick <= 0 {
 			return
 		}
 		if m.t == nil {
 			// nothing lasts on a duel's pet: its first tick alone
-			if !c.spell.unresistable {
-				tick = m.pet.duelElementalHit(tick, c.spell.resist, now)
-			}
-			if tick <= 0 {
-				return
-			}
-			log.Printf("%s: %s's pet %q's %q ticks on %s for %d before the halving", d.tag(), owner.Name, pet.Name, c.spell.Name, m.name(), tick)
-			w.duelPetHurtLocked(d, ps, m, tick, now, numberDoT)
+			damage := m.tickDamage(d, ticks, tick, ticks[0].tickResist, true, now)
+			log.Printf("%s: %s's pet %q's %q ticks on %s for %d", d.tag(), owner.Name, pet.Name, c.spell.Name, m.name(), damage)
+			w.duelPetHurtAtLocked(d, ps, m, damage, tick, now, numberDoT)
 			return
 		}
 		dur := c.spell.Def.Duration
@@ -241,6 +229,6 @@ func (w *World) duelPetLandLocked(c *petCast, now time.Time) {
 		log.Printf("%s: %s's pet %q puts %q on %s: %d a tick (before the halving) for %v", d.tag(), owner.Name, pet.Name, c.spell.Name, m.name(), tick, dur)
 		w.addEffectLocked(m.t, &ActiveEffect{SpellID: c.spell.SpellID, Name: c.spell.Name, Icon: c.spell.Icon, Caster: owner.ServerID,
 			Until: now.Add(dur), NextTick: now, HPTick: -tick, pet: pet.ServerID, duelFoe: owner.ServerID,
-			Rules: EffectRules{Harm: true}}, now)
+			damageTicks: ticks, Rules: EffectRules{Harm: true, Resist: ticks[0].tickResist}}, now)
 	}
 }

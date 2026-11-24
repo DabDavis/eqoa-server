@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -283,6 +284,7 @@ func SpellOfRow(sp *database.SpellPatternRecord, displayIndex int, line, effects
 		Def:          def,
 		FX:           fx,
 		Area:         ReadSpellArea(sp.SpellName, line, def),
+		unresistable: strings.Contains(strings.ToLower(line), "unresistable"),
 	}
 }
 
@@ -428,6 +430,8 @@ type ActiveEffect struct {
 	// player (SpeedNow), comes off at the duel's end and is never kept over
 	// a logout (buffsave.go)
 	duelFoe EntityID
+	// Pet and duel DoTs keep each damage component and its element for every tick.
+	damageTicks []*effectPart
 	// npcFoe is the creature whose damage over time it is on a player (a
 	// template's debuff whose spell has a damage tick: classtemplate.go), 0 for
 	// every other effect: each tick hurts as the creature's spell does
@@ -1829,7 +1833,7 @@ func capAmount(n, cap int) int {
 func lasting(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 	ae := lastingParts(cs, caster, now)
 	if ae != nil {
-		ae.parts = partsOf(cs, caster, now, ae.Until.Sub(now))
+		ae.parts = partsOf(cs, caster, now, ae)
 	}
 	return ae
 }
@@ -1863,7 +1867,18 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 		}
 		switch e.Kind {
 		case EffectHPTick:
-			ae.HPTick += spellAmountOf(e, caster, cs.spell.SpellID)
+			n := spellAmountOf(e, caster, cs.spell.SpellID)
+			if cs.spell.duel {
+				// A hostile effect can only damage its opponent. Keep the rolled
+				// figure with the part so a later dispel removes that same figure.
+				n = min(n, 0)
+				part := &effectPart{HPTick: n, tickResist: cs.spell.duelResist(e.Resist), Contact: e.EndsOnContact, Cast: e.EndsOnCast}
+				if e.Drain != DrainNone && e.Amount < 0 {
+					part.TickDrain, part.TickRange = e.Drain, cs.spell.Range
+				}
+				ae.damageTicks = append(ae.damageTicks, part)
+			}
+			ae.HPTick += n
 			if e.Drain != DrainNone && e.Amount < 0 {
 				ae.TickDrain, ae.TickRange = e.Drain, cs.spell.Range
 			}
@@ -1893,13 +1908,17 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 		case EffectInvis:
 			ae.Invis = true
 		case EffectProc:
+			element := cs.spell.petSpellResist(e)
 			if ae.Proc > 0 {
 				// a second proc of the buff is its own, rolled and resisted apart
 				// (proc.go's MoreProc; petition 5645: it overwrote the first)
-				ae.MoreProcs = append(ae.MoreProcs, moreProcOf(e, caster, ae.Rules.Resist))
+				more := moreProcOf(e, caster, ae.Rules.Resist)
+				more.PetResist = &element
+				ae.MoreProcs = append(ae.MoreProcs, more)
 				ae.Rules.ProcDebuffedPct = max(ae.Rules.ProcDebuffedPct, e.DebuffedPct)
 				break
 			}
+			ae.Rules.PetProcResist = &element
 			// the line's damage as it is (a GM: "Damage has no mod"), and a
 			// line's own scale: its caster's (enchanter.go: Stormlord's Rune),
 			// or its bearer's at each proc (proc.go)

@@ -29,6 +29,7 @@ import (
 // effectPart is what one lasting part of an effect puts on its bearer, what
 // ends it alone (Contact, Cast, Invisibility) and whether it has ended.
 type effectPart struct {
+	tickResist   Stat     // transient element of a damaging tick
 	HPTick       int      `json:",omitempty"`
 	PowerTick    int      `json:",omitempty"`
 	TickDrain    DrainTo  `json:",omitempty"`
@@ -152,13 +153,22 @@ func mergeParts(ps []*effectPart) effectPart {
 // one part ending while another lasting part does not; nil for any other
 // (it ends whole, as it did) and for one that lasts until a hit, its time
 // the hit's (untilContact).
-func partsOf(cs *castState, caster *Player, now time.Time, dur time.Duration) []*effectPart {
+func partsOf(cs *castState, caster *Player, now time.Time, whole *ActiveEffect) []*effectPart {
 	d := &cs.spell.Def
+	dur := whole.Until.Sub(now)
 	if d.Duration == untilContact || dur <= 0 {
 		return nil
 	}
 	var out []*effectPart
+	ticks := whole.damageTicks
 	for _, e := range d.Effects {
+		if e.Kind == EffectHPTick && len(ticks) > 0 {
+			if ticks[0].gives() {
+				out = append(out, ticks[0])
+			}
+			ticks = ticks[1:]
+			continue
+		}
 		c := *cs
 		c.spell.Def.Effects, c.spell.Def.Duration = []SpellEffect{e}, dur
 		a := lastingParts(&c, caster, now)

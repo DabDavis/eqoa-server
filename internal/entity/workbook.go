@@ -96,7 +96,10 @@ type EffectRules struct {
 	// Resist is the resist its harm goes by and Harm whether it was a
 	// harmful spell's (a cure's words go by them)
 	Resist Stat `json:",omitempty"`
-	Harm   bool `json:",omitempty"`
+	// PetProcResist records the offensive proc's own element. A stored
+	// StatNone explicitly bypasses elemental resistance. Older buffs omit it.
+	PetProcResist *Stat `json:",omitempty"`
+	Harm          bool  `json:",omitempty"`
 	// NoCure: no cure takes it off, a spell's or a potion's (a template's
 	// debuff: classtemplate.go)
 	NoCure bool `json:",omitempty"`

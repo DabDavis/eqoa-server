@@ -51,32 +51,51 @@ func (m duelMark) name() string {
 	return m.pet.Name
 }
 
-// Only a pet with an inherited mob resist profile mitigates elemental duel
-// damage here. The fight applies its damage share afterwards.
-func (pet *NPC) duelElementalHit(damage int, resist Stat, now time.Time) int {
-	if t := pet.charmResists(); t != nil {
-		return -creatureHitAtResist(-damage, t.effectiveResistPct(pet, resist, now))
+// Player-origin hits retain the legacy duel rule when that rollback is active.
+func (m duelMark) hit(d *Duel, raw int, element Stat, now time.Time) int {
+	if legacyResists() && (m.t != nil || m.pet.isMerc()) {
+		element = StatNone
 	}
-	return damage
+	return m.elementalHit(d, raw, element, now)
 }
 
-// duelResistPct is the percent of that resist a duel's pet has by a resist
-// profile of its own (duelElementalHit's); 0 for any other pet, and for a
-// duelist (a nil pet), whose resists are a player's (ours).
+// duelResistPct is the percent of that resist a duel's charmed pet has of its
+// own kind (Charm.resists); 0 for any other pet, and for a duelist (a nil pet),
+// whose resists are a player's (ours).
 func (pet *NPC) duelResistPct(resist Stat, now time.Time) int {
-	if t := pet.charmResists(); t != nil {
-		return t.effectiveResistPct(pet, resist, now)
+	if pet == nil || pet.Charm == nil {
+		return 0
 	}
-	return 0
+	return pet.effectiveResistPct(resist, now)
 }
 
-// duelHurtMarkLocked lands n of from's duel damage on the mark, told to from as kind
-// (numbertags.go); it reports the duel over, or the pet out of it.
-func (w *World) duelHurtMarkLocked(d *Duel, from *Player, m duelMark, n int, now time.Time, kind numberKind) bool {
-	if m.t != nil {
-		return w.duelHurtLocked(d, from, from.ServerID, m.t, n, now, kind)
+// elementalHit applies the defender's model and the fight's share once.
+func (m duelMark) elementalHit(d *Duel, raw int, element Stat, now time.Time) int {
+	if raw <= 0 {
+		return 0
 	}
-	w.duelHurtPetLocked(d, from, m.pet, n, now, kind)
+	if !elementStat(element) {
+		return d.hit(raw)
+	}
+	if m.pet != nil && !m.pet.isMerc() {
+		return npcElementalDamage(raw, m.pet.effectiveResistPct(element, now), d.share())
+	}
+	target := m.t
+	if target == nil {
+		target = m.pet.merc.body
+	}
+	return resolvePlayerElemental(playerElem{d0: raw, resist: target.StatNow(element), fight: d.share()}).Taken
+}
+
+// duelHurtMarkAtLocked applies a resolved hit from a duelist or its pet.
+func (w *World) duelHurtMarkAtLocked(d *Duel, from *Player, src EntityID, m duelMark, damage, raw int, now time.Time, kind numberKind) bool {
+	if damage <= 0 {
+		return false
+	}
+	if m.t != nil {
+		return w.duelHurtAtLocked(d, from, src, m.t, damage, raw, now, kind)
+	}
+	w.duelHurtPetAtLocked(d, from, m.pet, damage, raw, now, kind)
 	return d.petOut[m.pet.Owner]
 }
 
@@ -91,9 +110,9 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 				w.procHealLocked(t, sess, t, h.heal)
 			}
 			w.broadcastCastLocked(t, m.id(), 0, fxShieldHit)
-			log.Printf("%s: %s's %q answers %s for %d (proc %v)", d.tag(), t.Name, h.name, m.name(), h.n, h.proc)
-			damage := m.pet.duelElementalHit(h.n, h.resist, now)
-			if damage > 0 && w.duelHurtMarkLocked(d, t, m, damage, now, h.kind()) {
+			damage := m.hit(d, h.n, h.resist, now)
+			log.Printf("%s: %s's %q answers %s for %d (proc %v)", d.tag(), t.Name, h.name, m.name(), damage, h.proc)
+			if w.duelHurtMarkAtLocked(d, t, t.ServerID, m, damage, h.n, now, h.kind()) {
 				return true
 			}
 		}
@@ -104,7 +123,7 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 		if damage > 0 && !s.Undead {
 			w.broadcastCastLocked(t, m.id(), 0, fxShieldHit)
 			log.Printf("%s: %s's %q answers %s for %d", d.tag(), t.Name, s.Item, m.name(), damage)
-			if w.duelHurtMarkLocked(d, t, m, damage, now, numberProc) { // a worn item's answer: a proc's
+			if w.duelHurtMarkAtLocked(d, t, t.ServerID, m, d.hit(damage), damage, now, numberProc) {
 				return true
 			}
 		}
@@ -128,12 +147,12 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 		log.Printf("Duel %d: %s's proc resisted by %s", d.ID, p.Name, m.name())
 	}
 	for _, h := range p.procsOfRound(hits) {
-		log.Printf("Duel %d: %s's proc hits %s for %d", d.ID, p.Name, m.name(), h.n)
+		damage := m.hit(d, h.n, h.resist, now)
+		log.Printf("%s: %s's proc hits %s for %d", d.tag(), p.Name, m.name(), damage)
 		if fx := h.fx; fx != 0 {
 			w.broadcastCastLocked(p, m.id(), 0, fx) // its own look (proc.go's procHitFX)
 		}
-		damage := m.pet.duelElementalHit(h.n, h.resist, now)
-		over := damage > 0 && w.duelHurtMarkLocked(d, p, m, damage, now, numberProc)
+		over := w.duelHurtMarkAtLocked(d, p, p.ServerID, m, damage, h.n, now, numberProc)
 		if h.tap {
 			w.procTapLocked(p, sess, h.ae, nil, 0)
 		}
@@ -214,6 +233,7 @@ func (w *World) duelWeaponProcLocked(d *Duel, p *Player, sess *session.Session, 
 		log.Printf("%s: %s's %q lays %d a tick on %s", d.tag(), p.Name, wp.Item, n, m.name())
 		cs := weaponDoTCast(p, wp, m.id(), n)
 		cs.spell.duel = true
+		cs.spell.resist = wp.Resist
 		if m.t != nil {
 			w.duelLandLocked(cs, p, sess, m.t, now)
 		} else {
@@ -222,14 +242,11 @@ func (w *World) duelWeaponProcLocked(d *Duel, p *Player, sess *session.Session, 
 		return w.duelOverForLocked(d, p, m)
 	}
 	w.broadcastCastLocked(p, m.id(), 0, wp.FX)
-	n = m.pet.duelElementalHit(n, wp.Resist, now)
-	if n <= 0 {
-		return false
-	}
-	log.Printf("%s: %s's %q hits %s for %d", d.tag(), p.Name, wp.Item, m.name(), n)
-	over := w.duelHurtMarkLocked(d, p, m, n, now, numberProc)
+	damage := m.hit(d, n, wp.Resist, now)
+	log.Printf("%s: %s's %q hits %s for %d", d.tag(), p.Name, wp.Item, m.name(), damage)
+	over := w.duelHurtMarkAtLocked(d, p, p.ServerID, m, damage, n, now, numberProc)
 	if wp.Kind == ProcTap && !p.IsDead() {
-		w.tapBackLocked(p, sess, wp, d.hit(n))
+		w.tapBackLocked(p, sess, wp, damage)
 	}
 	return over
 }

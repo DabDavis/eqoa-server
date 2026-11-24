@@ -61,18 +61,12 @@ func (w *World) duelLandLocked(cs *castState, caster *Player, casterSess *sessio
 	if d.pvp {
 		pvpAttackedLocked(caster, t, now) // pvp.go: both flags held from now
 	}
-	strike := cs.spell.Def.meleeStrike()
+	m := duelMark{t: t}
 	for _, e := range cs.spell.Def.Effects {
 		switch e.Kind {
 		case EffectHP:
 			if n := spellAmount(e, caster); n < 0 {
-				// the opponent's resist of the component's element, then the fight's share,
-				// once (elemental.go); the legacy model's duels rolled no resist, and a
-				// strike rolls none (meleeStrike)
-				dmg := d.hit(-n)
-				if !legacyResists() && elementStat(e.Resist) && !strike {
-					dmg = resolvePlayerElemental(playerElem{d0: -n, resist: t.StatNow(e.Resist), fight: d.share()}).Taken
-				}
+				dmg := m.hit(d, -n, cs.spell.duelResist(e.Resist), now)
 				if e.Drain != DrainNone {
 					w.drainLocked(cs, caster, casterSess, e, dmg, now)
 				}
@@ -82,7 +76,7 @@ func (w *World) duelLandLocked(cs *castState, caster *Player, casterSess *sessio
 			}
 		case EffectPower:
 			if n := spellAmount(e, caster); n < 0 {
-				take := min(d.hit(-n), t.Power)
+				take := min(m.hit(d, -n, cs.spell.duelResist(e.Resist), now), t.Power)
 				t.Power -= take
 				t.StatsDirty = true
 				if e.Drain != DrainNone {
@@ -135,14 +129,9 @@ func (w *World) duelLandPetLocked(cs *castState, caster *Player, pet *NPC, now t
 			continue
 		}
 		if n := spellAmount(e, caster); n < 0 {
-			hit := -n
-			if !cs.spell.unresistable && !cs.spell.Def.meleeStrike() {
-				hit = pet.duelElementalHit(hit, e.Resist, now)
-			}
-			if hit > 0 {
-				w.duelHurtPetLocked(d, caster, pet, hit, now, cs.spell.hitKind())
-			}
-			if d.petOut[pet.Owner] {
+			m := duelMark{pet: pet}
+			damage := m.hit(d, -n, cs.spell.duelResist(e.Resist), now)
+			if w.duelHurtMarkAtLocked(d, caster, caster.ServerID, m, damage, -n, now, cs.spell.hitKind()) {
 				return true
 			}
 		}
@@ -173,12 +162,39 @@ func (w *World) duelTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 	if ae.pet != 0 {
 		src, kind = ae.pet, kind.byPet() // its pet's damage over time (duelpet.go)
 	}
-	dmg := d.hit(-ae.HPTick)
-	if !legacyResists() && elementStat(ae.Rules.Resist) {
-		// its element's resist at each tick, then the fight's share once (elemental.go)
-		dmg = resolvePlayerElemental(playerElem{d0: -ae.HPTick, resist: t.StatNow(ae.Rules.Resist), fight: d.share()}).Taken
+	m := duelMark{t: t}
+	raw := -ae.HPTick
+	damage := m.tickDamage(d, ae.damageTicks, raw, ae.Rules.Resist, ae.pet != 0, now)
+	w.duelHurtMarkAtLocked(d, caster, src, m, damage, raw, now, kind)
+}
+
+func (m duelMark) tickDamage(d *Duel, ticks []*effectPart, raw int, fallback Stat, fromPet bool, now time.Time) int {
+	hit := m.hit
+	if fromPet {
+		hit = m.elementalHit
 	}
-	w.duelHurtAtLocked(d, caster, src, t, dmg, -ae.HPTick, now, kind)
+	if len(ticks) == 0 || (!fromPet && legacyResists()) {
+		return hit(d, raw, fallback, now)
+	}
+	damage := 0
+	for _, tick := range ticks {
+		if !tick.Ended && tick.HPTick < 0 {
+			damage += hit(d, -tick.HPTick, tick.tickResist, now)
+		}
+	}
+	return damage
+}
+
+// duelResist selects the component's element. Text-only template spells and
+// weapon procs can carry their element on the cast instead.
+func (s *CastSpell) duelResist(element Stat) Stat {
+	if s.unresistable || s.Def.meleeStrike() {
+		return StatNone
+	}
+	if element == StatNone && !s.Def.Workbook {
+		return s.resist
+	}
+	return element
 }
 
 // duelPetLocked is petSystem's duel half: a duelist's pet fights the

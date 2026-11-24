@@ -104,6 +104,16 @@ type procRoll struct {
 	fx          uint32
 	debuffedPct int
 	tap         bool
+	pet         *Stat // the element a pet's proc lands by (petElement)
+}
+
+// petElement is the element this proc lands by when a pet rolled it: its line's
+// own (CastSpell.petSpellResist), else the one a player's lands by.
+func (h procRoll) petElement() Stat {
+	if h.pet != nil {
+		return *h.pet
+	}
+	return h.resist
 }
 
 // MoreProc is a proc buff's second or later offensive proc (ActiveEffect.MoreProcs): its own
@@ -124,6 +134,8 @@ type MoreProc struct {
 	DebuffedPct int    `json:",omitempty"`
 	// Chance is its own chance a hit in percent, 0 its buff's (procRollsOf)
 	Chance int `json:",omitempty"`
+	// PetResist is the element it lands by from a pet (EffectRules.PetProcResist's)
+	PetResist *Stat `json:",omitempty"`
 }
 
 // moreProcOf is a proc buff's later proc line e as it lands from caster, as lastingParts reads
@@ -155,7 +167,8 @@ func (ae *ActiveEffect) procLines() []MoreProc {
 	}
 	lines := make([]MoreProc, 0, 1+len(ae.MoreProcs))
 	if ae.Proc > 0 {
-		lines = append(lines, MoreProc{Proc: ae.Proc, ProcMax: ae.ProcMax, Scale: ae.ProcScale, ScalePct: ae.ProcScalePct,
+		pet := ae.petProcResist()
+		lines = append(lines, MoreProc{PetResist: &pet, Proc: ae.Proc, ProcMax: ae.ProcMax, Scale: ae.ProcScale, ScalePct: ae.ProcScalePct,
 			Cap: ae.ProcCap, Undead: ae.ProcUndead, Resist: ae.Rules.Resist, FX: ae.Rules.ProcFX, DebuffedPct: ae.Rules.ProcDebuffedPct})
 	}
 	return append(lines, ae.MoreProcs...)
@@ -215,7 +228,7 @@ func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targ
 			if !ae.Rules.ProcTogether && intn(100) >= procLineChance(ae, l, stat) {
 				continue
 			}
-			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0}
+			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0, pet: l.PetResist}
 			if l.Resist != StatMind && intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff { // mind: never resisted
 				// resisted, it does the least it can (workbook.go's leastHarm): its range's
 				// low end, no bearer's stat
@@ -388,15 +401,26 @@ func (w *World) petProcsLocked(ps *petState, t *NPC, now time.Time) bool {
 		log.Printf("Proc: the pet %q's proc resisted by %s", pet.Name, t.Name)
 	}
 	for _, h := range hits {
-		log.Printf("Proc: the pet %q's %q hits %s for %d", pet.Name, h.ae.Name, t.Name, h.n)
+		damage := -creatureResists(h.petElement(), t, -h.n, now)
+		log.Printf("Proc: the pet %q's %q hits %s for %d", pet.Name, h.ae.Name, t.Name, damage)
 		if fx := h.fx; fx != 0 {
 			// its own look at what it hits (Largesse of Plague's); a proc of none shows its
 			// figure alone, as before
 			w.broadcastNPCSwingLocked(pet, t.ServerID, 0, fx)
 		}
-		if w.petDamageLocked(ps, t, h.n, now, numberProc) {
+		if damage > 0 && w.petDamageLocked(ps, t, damage, now, numberProc) {
 			return true
 		}
 	}
 	return false
+}
+
+func (ae *ActiveEffect) petProcResist() Stat {
+	if ae.Rules.PetProcResist != nil {
+		return *ae.Rules.PetProcResist
+	}
+	if ae.Rules.Resist != StatNone {
+		return ae.Rules.Resist
+	}
+	return templateResist(ae.Name, "")
 }

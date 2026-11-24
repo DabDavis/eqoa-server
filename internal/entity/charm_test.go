@@ -291,12 +291,12 @@ func TestEbonyRecluseResistsOnRestoredCharmAndTemplateReload(t *testing.T) {
 	if got := before - pet.HP; got != 200 {
 		t.Errorf("cold proc: took %d, want 200", got)
 	}
-	// Another charmed species with the same wild template still uses its usual pet defense.
+	// The same wild profile gives another charmed species the same immunity.
 	other := r.npc("Gnoll Brute")
 	r.assign("gnoll brute", "recluse")
 	r.w.takeCharmedLocked(owner, other, &charmHold{})
-	if got, _ := other.petElementalHit(StatFR, 400, now, 1); got != 400 {
-		t.Errorf("other charmed creature: took %d, want 400", got)
+	if got, _ := other.petElementalHit(StatFR, 400, now, 1); got != 0 {
+		t.Errorf("other charmed creature: took %d, want 0", got)
 	}
 }
 

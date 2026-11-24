@@ -275,8 +275,8 @@ func TestACharmedCreatureByItsOwnTemplateKeepsItsDefences(t *testing.T) {
 	r.w.mu.Lock()
 	defer r.w.mu.Unlock()
 	ps := r.w.pets[r.p.ServerID]
-	if ps.tmpl == nil || ps.tmpl.tmpl != own || crab.charmResists() != own {
-		t.Fatalf("charmed by its own template: pet template %v, resists kept %v", ps.tmpl, crab.charmResists())
+	if ps.tmpl == nil || ps.tmpl.tmpl != own || crab.charmKinds() != own {
+		t.Fatalf("charmed by its own template: pet template %v, resists kept %v", ps.tmpl, crab.charmKinds())
 	}
 	if got, _ := crab.petElementalHit(StatPR, 1000, r.at(time.Second), 1); got != 100 {
 		t.Errorf("1,000 poison on it charmed: took %d, want 100 (its 90%%)", got)
@@ -296,9 +296,9 @@ func TestACharmedCreatureByItsOwnTemplateKeepsItsDefences(t *testing.T) {
 
 	// the controls
 	r.w.charmRules["desert crab"] = database.CharmRule{Charmable: true, Template: "charm other"}
-	crab.Charm.resists = r.w.charmResistsLocked(crab)
+	crab.Charm.kinds = r.w.charmKindsLocked(crab)
 	ps.tmpl = r.w.charmTemplateLocked(crab)
-	if crab.charmResists() != nil {
+	if crab.charmKinds() != nil {
 		t.Errorf("charmed by another template: its own resists kept")
 	}
 	if got := r.w.petTakenLocked(crab, 500); got != 500 {

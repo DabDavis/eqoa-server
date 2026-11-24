@@ -265,14 +265,12 @@ func creatureResists(resist Stat, npc *NPC, n int, now time.Time) int {
 	if resist == StatCR && npc.coldImmune {
 		return 0
 	}
-	t := npc.tmpl
-	if inherited := npc.charmResists(); inherited != nil {
-		t = inherited
+	if npc.Owner != 0 {
+		taken, _ := npc.petElementalHit(resist, -n, now, 1)
+		n = -taken
+	} else {
+		n = creatureHitAtResist(n, npc.effectiveResistPct(resist, now))
 	}
-	if t == nil {
-		return n
-	}
-	n = creatureHitAtResist(n, t.effectiveResistPct(npc, resist, now))
 	if n == 0 || npc.tmpl == nil {
 		return n
 	}
@@ -282,32 +280,46 @@ func creatureResists(resist Stat, npc *NPC, n int, now time.Time) int {
 	return n
 }
 
-// creatureResistPct is how strong a creature is in that resist now, in percent:
-// its template's, as creatureResists takes it (a charmed creature's own, if it
-// kept them), less what a debuff of that kind takes off; 0 for none.
+// creatureResistPct is how strong a creature is in that resist now, in percent
+// (effectiveResistPct), as creatureResists takes it; 0 for none.
 func creatureResistPct(resist Stat, npc *NPC, now time.Time) int {
 	if npc == nil || resist == StatNone {
 		return 0
 	}
-	t := npc.tmpl
-	if inherited := npc.charmResists(); inherited != nil {
-		t = inherited
-	}
-	if t == nil {
-		return 0
-	}
-	return t.effectiveResistPct(npc, resist, now)
+	return npc.effectiveResistPct(resist, now)
 }
 
-func (t *ClassTemplate) effectiveResistPct(npc *NPC, resist Stat, now time.Time) int {
+// effectiveResistPct is the monster percentage for one element, including
+// the strongest active resistance debuff. Pet sheets supply their six bases.
+func (npc *NPC) effectiveResistPct(resist Stat, now time.Time) int {
 	if !elementStat(resist) {
 		return 0
 	}
-	pct := templateResistPct(t.ResistKind, t.ResistPct, resist)
-	if pct <= 0 {
-		return 0
+	pct := 0
+	var t *ClassTemplate
+	switch {
+	case npc.Charm != nil:
+		if t = npc.Charm.resists; t == nil {
+			t = npc.tmpl
+		}
+	case npc.sheet != nil:
+		pct = npc.sheet.resist(resist)
+	case npc.petResists != nil:
+		t = npc.petResists
+	default:
+		t = npc.tmpl
 	}
-	return max(0, pct-npcResistKindPct(npc, resist, now))
+	if t != nil {
+		pct = templateResistPct(t.ResistKind, t.ResistPct, resist)
+	}
+	if npc.Owner != 0 {
+		for _, effect := range npc.Effects {
+			if now.Before(effect.Until) {
+				pct += max(0, effect.Mods.get(resist))
+			}
+		}
+	}
+	return max(0, min(pct, npcResistMax)-npcResistKindPct(npc, resist, now))
 }
 
 // creatureHitAtResist takes a signed HP change and the effective mob resistance.
@@ -316,7 +328,7 @@ func creatureHitAtResist(n, pct int) int {
 		return n
 	}
 	if !legacyResists() {
-		return npcElementalTaken(n, pct) // elemental.go: 0 at 100
+		return -npcElementalDamage(-n, pct, 1)
 	}
 	return min(int(math.Round(float64(n)*float64(100-pct)/100)), -1)
 }

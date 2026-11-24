@@ -39,7 +39,8 @@ import (
 //   - hp its hit points before the balance's pet columns (0: its level's, as
 //     before), power its power, hot and pot what it heals and gains a tick
 //     (0: a 50th of each, as before; hot scaled as its hit points are);
-//   - ar to dr its resists, against a creature's spells;
+//   - ar to dr are creature resistance percentages. An effective 100 gives
+//     immunity to that element in world combat and duels;
 //   - hp_factor, off_mod and def_mod as the workbook gives them (no roll uses
 //     them, a player's neither);
 //   - wpn1_dmg and wpn1_type, wpn2_dmg and wpn2_type: its weapons' damage

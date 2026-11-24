@@ -28,9 +28,9 @@ import (
 //     gear.go's wisResist, buffs and debuffs added uncapped), then clamped to
 //     0..315; a creature's template percent (resist_kind/resist_pct, or the
 //     kind's own "LR:75") less a debuff's points (npcResistKindPct, the 75%
-//     line it always had), clamped to 0..100; none named: 0. A pet's or a
-//     merc's resists are player figures (its sheet, its body), so it takes
-//     the player's line.
+//     line it always had), clamped to 0..100; none named: 0. A pet uses the
+//     creature curve with its sheet or monster profile. A hired mercenary uses
+//     its player body's resistance.
 //   - Mode: combat.resist_mode, magnitude_only unless set (every hit the
 //     reduction); fixed_full_chance (combat.resist_full_chance of the hits
 //     land whole). In both a creature template's resist_fail (Lord Nagafen's
@@ -152,8 +152,7 @@ func playerSideResist(st Stat) Stat {
 // roundHalfUp is a positive figure rounded, a half up.
 func roundHalfUp(x float64) int { return int(math.Floor(x + 0.5)) }
 
-// playerElem is one elemental component landing on a player (or a pet or a
-// merc, on the player's line).
+// playerElem is one elemental component landing on a player or hired mercenary.
 type playerElem struct {
 	d0     int            // its figure before any resist
 	resist int            // the recipient's resist of its element, as StatNow has it
@@ -289,22 +288,21 @@ func playerResistShareNow(resist int, tmpl *ClassTemplate) (float64, ResistOutco
 	return r.Share, r.How
 }
 
-// npcElementalTaken is the elemental model's figure of a creature's: n (a
-// negative hit) on the 0..100 line at r, the creature's effective resist; at
-// least -1 below 100, 0 at 100.
-func npcElementalTaken(n, r int) int {
-	if n >= 0 || r <= 0 {
-		return n
+// npcElementalDamage resolves a positive hit against a creature profile,
+// rounding after the fight's share. Full immunity has no damage floor.
+func npcElementalDamage(raw, r int, fight float64) int {
+	if raw <= 0 {
+		return 0
 	}
-	r = min(r, npcResistMax)
-	res, err := elemental.Calculate(elemental.Input{Target: elemental.NPC, D0: float64(-n), Resistance: float64(r)})
+	r = min(max(r, 0), npcResistMax)
+	res, err := elemental.Calculate(elemental.Input{Target: elemental.NPC, D0: float64(raw), Resistance: float64(r)})
 	if err != nil {
-		log.Printf("Resist: %v (D0 %d, R %d): taken whole", err, -n, r)
-		return n
+		log.Printf("Resist: %v (D0 %d, R %d): taken whole", err, raw, r)
+		return max(1, roundHalfUp(float64(raw)*fight))
 	}
-	taken := roundHalfUp(res.ReducedDamage)
+	taken := roundHalfUp(res.ReducedDamage * fight)
 	if r < npcResistMax {
 		taken = max(taken, 1)
 	}
-	return -taken
+	return taken
 }

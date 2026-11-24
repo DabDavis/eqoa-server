@@ -426,6 +426,9 @@ type NPC struct {
 	// sheet is a workbook pet's petstats row (petstats.go), nil for every
 	// other NPC
 	sheet *petSheet
+	// A summoned pet without a workbook sheet can have a creature resist
+	// profile on its combat template. Its wild NPC AI stays detached.
+	petResists *ClassTemplate
 
 	// challenge is the duel Mr. Moogie's challenge stood it in (metalmoogie.go):
 	// the one player it fights and the one alone who may hurt it, and whose its

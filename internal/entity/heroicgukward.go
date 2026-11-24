@@ -47,7 +47,7 @@ func (w *World) castSlashLocked(base int, p *Player, n *NPC, now time.Time) int 
 		return w.mitigateLocked(p, slash, now)
 	}
 	slash := -meleeArtDebuffed(nil, SpellEffect{Resist: StatSlash}, nil, n, -base, now)
-	if t := n.charmResists(); t != nil {
+	if t := n.charmKinds(); t != nil {
 		if pct, ok := t.kindTaken[StatSlash]; ok {
 			return max(1, slash*pct/100)
 		}

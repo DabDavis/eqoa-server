@@ -7,41 +7,39 @@ import (
 	"github.com/eqoa/server/internal/elemental"
 )
 
-// Use the spell's workbook components so the test also checks that its disease
-// element reaches the active pet buff alongside its stat and healing effects.
-func soulMasteryPlusOn(t *testing.T, owner *Player, now time.Time) *ActiveEffect {
+// Largesse of Plague supplies the disease proc. Soul Mastery + is a stat and
+// healing buff. Work 2146 corrected both spell records on both shards.
+func largesseOfPlagueOn(t *testing.T, owner *Player, now time.Time) *ActiveEffect {
 	t.Helper()
-	const effects = `{"v":1,"scope":"pet","duration_s":1800,"effects":[
-		{"kind":"stat","stat":"str","amount":90},{"kind":"stat","stat":"sta","amount":90},
-		{"kind":"stat","stat":"dex","amount":90},{"kind":"stat","stat":"hot","amount":150},
-		{"kind":"proc","procs":[{"kind":"hp","amount":-2350,"resist":"dr","on":"offense","scope":"target","target_type":"Enemy"}]}]}`
-	def, err := ParseSpellJSON("Soul Mastery +", "", effects)
+	const effects = `{"v":1,"scope":"pet","duration_s":300,"effects":[
+		{"kind":"proc","procs":[{"kind":"hp","amount":-1200,"resist":"dr","on":"offense","scope":"target","target_type":"Enemy"}]}]}`
+	def, err := ParseSpellJSON("Largesse of Plague", "", effects)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spell := CastSpell{SpellID: 900977, Name: "Soul Mastery +", Level: 51, Def: def}
+	spell := CastSpell{SpellID: 700794, Name: "Largesse of Plague", Level: 60, Def: def}
 	buff := lasting(&castState{spell: spell, caster: owner.ServerID}, owner, now)
-	if buff == nil || buff.Proc != 2350 || buff.Rules.Resist != StatDR {
-		t.Fatalf("Soul Mastery + landed as %+v", buff)
+	if buff == nil || buff.Proc != 1200 || buff.petProcResist() != StatDR {
+		t.Fatalf("Largesse of Plague landed as %+v", buff)
 	}
 	return buff
 }
 
-func TestSoulMasteryProcAgainstMob(t *testing.T) {
+func TestLargesseOfPlagueProcAgainstMob(t *testing.T) {
 	defer withResistModel(ResistModel{Version: ResistModelElemental})()
 	defer func(old func(int) int) { procIntn = old }(procIntn)
 	r := newTagRig(t)
-	r.pet.Effects = []*ActiveEffect{soulMasteryPlusOn(t, r.p, r.t0)}
+	r.pet.Effects = []*ActiveEffect{largesseOfPlagueOn(t, r.p, r.t0)}
 	r.npc.tmpl = &ClassTemplate{}
 	for _, tc := range []struct {
 		element string
 		resist  int
 		want    int
 	}{
-		{"DR", 0, 2350},
-		{"DR", 50, 1175},
+		{"DR", 0, 1200},
+		{"DR", 50, 600},
 		{"DR", 100, 0},
-		{"FR", 100, 2350},
+		{"FR", 100, 1200},
 	} {
 		r.npc.tmpl.ResistKind, r.npc.tmpl.ResistPct = tc.element, tc.resist
 		r.npc.HP = r.npc.MaxHP
@@ -53,7 +51,7 @@ func TestSoulMasteryProcAgainstMob(t *testing.T) {
 	}
 }
 
-func TestSoulMasteryProcInDuel(t *testing.T) {
+func TestLargesseOfPlagueProcInDuel(t *testing.T) {
 	defer withResistModel(ResistModel{Version: ResistModelElemental, Mode: elemental.ModeResistanceScaled, Partial: true})()
 	defer func(old func(int) int) { procIntn = old }(procIntn)
 	defer func(old func() float64) { resistRand = old }(resistRand)
@@ -61,7 +59,7 @@ func TestSoulMasteryProcInDuel(t *testing.T) {
 	duel := d.start(t)
 	pet := &NPC{ServerID: 4005, Name: "Haunting Death", Owner: d.b.ServerID, Level: 54}
 	d.w.NPCs[pet.ServerID] = pet
-	pet.Effects = []*ActiveEffect{soulMasteryPlusOn(t, d.b, d.t0)}
+	pet.Effects = []*ActiveEffect{largesseOfPlagueOn(t, d.b, d.t0)}
 	ps := &petState{owner: d.b, npc: pet}
 	d.a.MaxHP, d.a.FireR = 5000, 315
 	for _, tc := range []struct {
@@ -70,11 +68,11 @@ func TestSoulMasteryProcInDuel(t *testing.T) {
 		rolls []float64
 		want  int
 	}{
-		{"zero disease resist", 0, nil, 1175},
-		{"held", 175, []float64{0.75}, 588},
-		{"partial", 175, []float64{0.1, 0.25, 0.5}, 881},
-		{"failed", 175, []float64{0.1, 0.9}, 1175},
-		{"lowered", -35, nil, 1293},
+		{"zero disease resist", 0, nil, 600},
+		{"held", 175, []float64{0.75}, 300},
+		{"partial", 175, []float64{0.1, 0.25, 0.5}, 450},
+		{"failed", 175, []float64{0.1, 0.9}, 600},
+		{"lowered", -35, nil, 660},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d.a.HP, d.a.DiseaseR = d.a.MaxHP, tc.dr

@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -133,7 +134,7 @@ func TestMoreProcsKeptOverALogout(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	back := effectFromRow(rows[0], now)
-	if back.Proc != 110 || len(back.MoreProcs) != 1 || back.MoreProcs[0] != ae.MoreProcs[0] {
+	if back.Proc != 110 || !reflect.DeepEqual(back.MoreProcs, ae.MoreProcs) || len(back.MoreProcs) != 1 {
 		t.Errorf("back: proc %d, more %+v; want %+v", back.Proc, back.MoreProcs, ae.MoreProcs)
 	}
 }

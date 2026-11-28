@@ -202,7 +202,12 @@ func TestTheBarIsPetThenTotemThenFamiliar(t *testing.T) {
 	}
 	b := r.plant(t, totemSpellMend, 10*time.Second)
 	bid := r.w.objectIDForEntityLocked(r.sess, b.npc.ServerID)
-	r.sent()
+	// CLIENT keeps the window's name until a 0x007F (the PCSX2 rig): the bar
+	// cleared, then the newest totem told
+	sw := r.sent()
+	if c, set := opIndex(sw, protocol.OpcodeClearPet), opIndex(sw, protocol.OpcodeSetPet); c < 0 || set < c || setPetIDs(sw)[0] != bid {
+		t.Fatalf("the second totem: 0x007F at %d, 0x007E at %d (%v, want %#x)", c, set, setPetIDs(sw), bid)
+	}
 	r.w.PetCommand(r.sess, byte(petAggressive), 0, r.at(13*time.Second))
 	if lines := linesOf(r.sent()); len(lines) != 1 || lines[0] != fmt.Sprintf(familiarNoFight, b.npc.Name) {
 		t.Errorf("a stance to a totem: %q", lines)

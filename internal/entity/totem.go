@@ -303,6 +303,12 @@ func (w *World) totemBarLocked(p *Player, sess *session.Session) {
 		id = w.pinPetChannelLocked(sess, t.npc)
 	}
 	if id != 0 && id != p.totemTold {
+		// CLIENT keeps the pet window's NAME from the first 0x007E until a
+		// 0x007F (seen on the PCSX2 rig, 2026-11-28: a second totem's 0x007E
+		// left "Totem of Mending" over Spirit of Red's bar), so the bar is
+		// cleared first: it may hold another totem or the familiar (whose
+		// told the familiar's tick has already let go of)
+		sendClearPet(sess)
 		sendSetPet(sess, id)
 		p.totemTold = id
 	}

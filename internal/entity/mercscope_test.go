@@ -5,12 +5,11 @@ import (
 	"time"
 )
 
-// A merc on assist in a raid helps its owner's own alone (merccast.go, the owner,
-// 2026-11-13: "the mercs that belong to a player only can effect that player and their
-// mercs, not the whole raid"): its heals, its group heal and its group buffs land on
-// itself, its owner and its owner's other mercs, never another player of the raid nor
-// their mercs. Its buffs reach a group that is no raid (mercgroupbuff_test.go). A player's
-// own group spell still reaches the others' mercs (petition 1909, groupMercsLocked).
+// A merc helps its owner's own alone (merccast.go, the owner, 2026-11-13: "the mercs that
+// belong to a player only can effect that player and their mercs, not the whole raid"):
+// its heals, its group heal and its group buffs land on itself, its owner and its owner's
+// other mercs, never another player of the group or raid nor their mercs. A player's own
+// group spell still reaches the others' mercs (petition 1909, groupMercsLocked).
 
 func mercHealSpell() CastSpell {
 	return bookSpell(700187, "Field Dress", 1, 3*time.Second, 19*time.Second, 180, "Target, Increase Hitpoints by 125 ; Increase 25% based on CHA")

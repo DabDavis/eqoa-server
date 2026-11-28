@@ -699,21 +699,15 @@ const noLowestLevelUpTo = 50
 // tooLowLocked reports a player below the spell's lowest level to receive it,
 // telling its caster. Must be called with the lock held.
 func (w *World) tooLowLocked(caster *Player, casterSess *session.Session, t *Player, s *CastSpell) bool {
-	if t == caster || !belowLowestLevel(s, t.Level) {
+	d := &s.Def
+	if d.MinLevel <= 0 || t.Level >= d.MinLevel || t == caster || s.Level <= noLowestLevelUpTo || d.Resurrects() > 0 {
 		return false
 	}
-	log.Printf("Cast: %s's %q does not take on %s: level %d, its lowest %d", caster.Name, s.Name, t.Name, t.Level, s.Def.MinLevel)
+	log.Printf("Cast: %s's %q does not take on %s: level %d, its lowest %d", caster.Name, s.Name, t.Name, t.Level, d.MinLevel)
 	if casterSess != nil {
 		w.sendColoredLocked(casterSess, fmt.Sprintf(tooLowWords, t.Name), castRefusalRGB)
 	}
 	return true
-}
-
-// belowLowestLevel reports a player of the level below the spell's lowest to
-// receive it, where it has one (noLowestLevelUpTo).
-func belowLowestLevel(s *CastSpell, level int) bool {
-	d := &s.Def
-	return d.MinLevel > 0 && level < d.MinLevel && s.Level > noLowestLevelUpTo && d.Resurrects() <= 0
 }
 
 // tooLowWords tells a caster its target is below a spell's lowest level

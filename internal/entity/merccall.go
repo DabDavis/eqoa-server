@@ -42,22 +42,11 @@ package entity
 // challenge, the PvP flag). A mate's auto-attack's target, a creature a mate did a
 // hostile act on, one fighting someone a mate healed or helped: it takes them on
 // (mercCalledForLocked); and its heals reach the mates and their mercs
-// (mercHealTeamLocked). Passive and assist keep the owner's call and the owner's
-// own heals alone. Nothing it takes on is uncalled: no group mate's call, no
-// fight of the merc's.
-//
-// Its buffs reach further than its heals (a GM's request, 2026-11-28: "Mercs
-// should buff the group (NOT raid group) on defensive and aggressive. Other
-// players in the normal group should receive these buffs and other mercs"): on
-// assist or aggressive a merc in a plain group keeps its buffs, one target's,
-// its group's and its songs, on the whole of it, the other players and their
-// mercs as its owner's own (mercBuffTeamLocked). Until then its single-target
-// buffs were its owner's own on any stance, and its group's reached the mates
-// on aggressive alone, never cast for one who lacked them. A raid (a raised
-// flag, or past GroupWindowSize: raidingLocked) is as it was, the owner's rule
-// of 2026-11-13: its buffs its owner's own, but an aggressive one's group buffs
-// and songs, which land where its heals do, on its owner's group number
-// (petition 2805). Passive keeps every buff its owner's own.
+// (mercHealTeamLocked), and so do its group buffs and songs (a bard's anthems:
+// petition 2805, "My bard is on aggressive. My bard is not getting buffs to the
+// cleric nor the paladin"); its single-target buffs stay its owner's own. Passive and assist keep
+// the owner's call alone. Nothing it takes on is uncalled: no group mate's call,
+// no fight of the merc's.
 
 // mercCallLocked records p's call onto npc for his mercs, when he has any.
 // Must be called with the lock held.
@@ -172,23 +161,13 @@ func (w *World) mercFightCalledLocked(ms *mercState) bool {
 }
 
 // mercGroupMatesLocked is the other players whose calls an aggressive merc
-// answers (the file's doc): mercGroupPlayersLocked; none for a merc of another
-// stance. Must be called with the lock held.
+// answers (the file's doc): those of the group it is in, in a raid those of its
+// owner's group number, in its world, none in a fight of its own; none for a
+// merc of another stance or out of its owner's group. Must be called with the
+// lock held.
 func (w *World) mercGroupMatesLocked(ms *mercState) []*Player {
-	if ms.stance != MercAggressive {
-		return nil
-	}
-	return w.mercGroupPlayersLocked(ms)
-}
-
-// mercGroupPlayersLocked is the other players of the group the merc is in, in
-// a raid those of its owner's group number, where it stands (its world, and an
-// instanced world's instance: two homes are one world), none in a fight of its
-// own; none for a merc out of its owner's group. Must be called with the lock
-// held.
-func (w *World) mercGroupPlayersLocked(ms *mercState) []*Player {
 	o := ms.owner
-	if o == nil || !w.mercInOwnGroupLocked(ms) {
+	if ms.stance != MercAggressive || o == nil || !w.mercInOwnGroupLocked(ms) {
 		return nil
 	}
 	g := w.groups[o.GroupID]
@@ -199,7 +178,7 @@ func (w *World) mercGroupPlayersLocked(ms *mercState) []*Player {
 	var out []*Player
 	for _, id := range g.Members {
 		p := w.Players[id]
-		if p == nil || p == o || !w.npcSharesLocked(ms.npc, p) || w.ownFightLocked(p) {
+		if p == nil || p == o || p.World != ms.npc.World || w.ownFightLocked(p) {
 			continue
 		}
 		if subs != nil && subs[id] != subs[o.ServerID] {
@@ -225,56 +204,13 @@ func (w *World) mercCalledForLocked(ms *mercState, mates []*Player, npc *NPC) bo
 	return false
 }
 
-// mercHealTeamLocked is whom the merc's heals and power gifts reach: its own
-// team, and for an aggressive merc its group mates (mercGroupMatesLocked) and
-// their mercs. Must be called with the lock held.
+// mercHealTeamLocked is whom the merc's heals and group's spells reach: its own team
+// (mercOwnTeamLocked), and for an aggressive merc its group mates
+// (mercGroupMatesLocked) alive, and their mercs. Must be called with the lock
+// held.
 func (w *World) mercHealTeamLocked(ms *mercState) []mercMate {
-	return w.mercTeamWithLocked(ms, w.mercGroupMatesLocked(ms))
-}
-
-// mercBuffsGroupLocked reports a merc that keeps its buffs on its whole group
-// (the file's doc): on assist or aggressive, in its owner's group, that group
-// no raid. Must be called with the lock held.
-func (w *World) mercBuffsGroupLocked(ms *mercState) bool {
-	return ms.owner != nil && ms.stance != MercPassive && w.mercInOwnGroupLocked(ms) && !raidingLocked(w.groups[ms.owner.GroupID])
-}
-
-// mercBuffTeamLocked is whom the merc keeps its buffs on (the file's doc): its
-// own team, and where it buffs its whole group (mercBuffsGroupLocked) the
-// other players and their mercs. Must be called with the lock held.
-func (w *World) mercBuffTeamLocked(ms *mercState) []mercMate {
-	if !w.mercBuffsGroupLocked(ms) {
-		return w.mercOwnTeamLocked(ms)
-	}
-	return w.mercTeamWithLocked(ms, w.mercGroupPlayersLocked(ms))
-}
-
-// mercSpellTeamLocked is whom a beneficial spell of the merc's may land on: a
-// heal's or a power gift's mercHealTeamLocked, a buff's mercBuffTeamLocked;
-// a group's buff or song (group) in a raid its heals' (the file's doc). Must be
-// called with the lock held.
-func (w *World) mercSpellTeamLocked(ms *mercState, s *CastSpell, group bool) []mercMate {
-	if mercHeals(s) || group && !w.mercBuffsGroupLocked(ms) {
-		return w.mercHealTeamLocked(ms)
-	}
-	return w.mercBuffTeamLocked(ms)
-}
-
-// mercTeamHas reports id one of team.
-func mercTeamHas(team []mercMate, id EntityID) bool {
-	for _, mm := range team {
-		if mm.id() == id {
-			return true
-		}
-	}
-	return false
-}
-
-// mercTeamWithLocked is the merc's own team (mercOwnTeamLocked) with mates,
-// those alive, and their mercs in its group, where it stands. Must be called
-// with the lock held.
-func (w *World) mercTeamWithLocked(ms *mercState, mates []*Player) []mercMate {
 	out := w.mercOwnTeamLocked(ms)
+	mates := w.mercGroupMatesLocked(ms)
 	if len(mates) == 0 {
 		return out
 	}
@@ -287,11 +223,22 @@ func (w *World) mercTeamWithLocked(ms *mercState, mates []*Player) []mercMate {
 		}
 	}
 	for _, id := range w.groups[ms.owner.GroupID].Members {
-		if n := w.NPCs[id]; n.isMerc() && n != m && !n.Dead && w.npcsShareLocked(n, m) && n.merc != nil && mine[n.merc.owner] {
+		if n := w.NPCs[id]; n.isMerc() && n != m && !n.Dead && n.World == m.World && n.merc != nil && mine[n.merc.owner] {
 			out = append(out, mercMate{n: n})
 		}
 	}
 	return out
+}
+
+// mercHealsMateLocked reports id one of the merc's group mates its heals reach
+// (mercHealTeamLocked) beyond its own team. Must be called with the lock held.
+func (w *World) mercHealsMateLocked(ms *mercState, id EntityID) bool {
+	for _, mm := range w.mercHealTeamLocked(ms) {
+		if mm.id() == id {
+			return true
+		}
+	}
+	return false
 }
 
 // mercHealHeldLocked reports the merc's heals held (the file's doc): a

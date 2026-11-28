@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"log"
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/eqoa/server/internal/database"
@@ -288,6 +289,11 @@ func (w *World) sendRaceLooks(chars []database.LookCharacter, only ...*session.S
 	var mortal map[string]bool
 	if w != nil {
 		mortal = w.wispLooks.mortalNames()
+		// the Wisp mercs out in the world, each a look by its name
+		// (noteWispMercsLocked, Heirloom petition 3567)
+		if m := w.wispLooks.mercLooks(); len(m) > 0 {
+			chars = append(slices.Clip(chars), m...)
+		}
 	}
 	body := encodeRaceLooks(chars, mortal)
 	sent := 0

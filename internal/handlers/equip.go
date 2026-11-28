@@ -551,6 +551,11 @@ func (h *EquipHandler) HandleInteractItem(sess *session.Session, msg *protocol.M
 			h.scribe(sess, player, idx, row)
 			return nil
 		}
+		// the Metamorphic Box, never spent: the robes in the pack reshaped (metamorphic.go)
+		if row.EquipLoc < 0 && IsMetamorphicBox(&row.Pattern) {
+			h.useMetamorphicBox(sess, player, items)
+			return nil
+		}
 		// the Genie's Lamp, never spent (genie.go)
 		if IsGenieLamp(&row.Pattern) {
 			h.genie.Summon(sess, player)

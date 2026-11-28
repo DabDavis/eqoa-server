@@ -27,8 +27,9 @@ import (
 //   - Hold seconds later (SwarmHoldOr) it lands SwarmHitsOr of its melee hits on the one it fights
 //     (npcMeleeOnPlayerLocked / npcMeleeOnPetLocked, each rolled as a round's hit), then kills outright
 //     every player within SwarmRadiusOr of it to whom it has a clear line from its own heights (sight.go,
-//     as a sethp's area: a rock or a wall between them spares one), no resist, no mitigation; its root
-//     ends;
+//     as a sethp's area: a rock or a wall between them spares one), no resist, no mitigation, or with a
+//     damage_pct hits each for that share of its most hit points (the owner, 2026-11-28, petition
+//     3483); its root ends;
 //   - a spell of the players' named in SwarmBreaksOr (the rogue's Harass) that lands on it while it is
 //     rooted (not resisted: landOnNPCLocked) breaks it: no hits, no death, its root ends, and a line to
 //     the caster and every player on its hate list says so;
@@ -110,10 +111,38 @@ func (w *World) swarmDueLocked(npc *NPC, f *templateFight, now time.Time) {
 	}
 	w.broadcastNPCCastLocked(npc, npc.ServerID, 0, fx, others...)
 	for _, p := range ps {
-		if !p.IsDead() {
+		switch {
+		case p.IsDead():
+		case m.DamagePct > 0:
+			w.swarmHitPlayerLocked(npc, p, name, m.DamagePct, now)
+		default:
 			w.deathTouchPlayerLocked(npc, p, name, now)
 		}
 	}
+}
+
+// swarmHitPlayerLocked is a swarm of a damage_pct's on p: pct percent of its most hit points (at
+// least 1), no resist and no mitigation, a death when it takes the last of them (the owner,
+// 2026-11-28, Heirloom petition 3483: Festering Jack's Swarm Mentality a heavy hit, not a death
+// touch). Must be called with the lock held.
+func (w *World) swarmHitPlayerLocked(npc *NPC, p *Player, name string, pct int, now time.Time) {
+	n := max(p.MaxHPNow()*pct/100, 1)
+	if n >= p.HP {
+		w.deathTouchPlayerLocked(npc, p, name, now)
+		return
+	}
+	w.damagePlayerFromNPCLocked(npc, p, n)
+	p.StatsDirty = true
+	p.LastCombatTime = now
+	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
+		from := w.objectIDForEntityLocked(sess, npc.ServerID)
+		if from == 0 {
+			from = sess.PlayerObjectID()
+		}
+		w.sendDamageIndication(sess, from, -n, sess.PlayerObjectID(), 0)
+		w.sendColoredLocked(sess, fmt.Sprintf("%s's %s hits you for %d.", npc.Name, name, n), duelOrange)
+	}
+	log.Printf("Template: %s's %s hits %s for %d (%d%% of %d; HP %d)", npc.Name, name, p.Name, n, pct, p.MaxHPNow(), p.HP)
 }
 
 // swarmReachLocked is whom npc's swarm kills now: the players within its radius, alive, of its world

@@ -196,3 +196,46 @@ func TestASwarmsFieldsAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// A swarm's damage_pct (the owner, 2026-11-28, Heirloom petition 3483: Festering Jack's Swarm Mentality
+// from a death touch to a heavy hit): every player it reaches takes 60% of its most hit points, the
+// quad still on the one it fights before it; one with less left than that dies; the rules of its reach
+// as before (one 25 off untouched). The field is checked: 1 to 100.
+func TestASwarmOfADamagePctHitsHard(t *testing.T) {
+	r := newTemplateRig(t)
+	r.godTemplate("swarmer", ", class", ", 0",
+		`[{"kind":"swarm","every":75,"first":10,"hold":5,"radius":20,"count":1,"damage_pct":60}]`, "gnoll brute")
+	boss := r.npc("Gnoll Brute")
+	pool(boss, 1_000_000)
+	tank, _ := r.rampagePlayer("Tank", boss.X+1.5, boss.Z)
+	r.fight(boss, tank.ServerID)
+	open, openSess := r.rampagePlayer("Open", boss.X, boss.Z+12)
+	low, _ := r.rampagePlayer("Low", boss.X-12, boss.Z)
+	far, _ := r.rampagePlayer("Far", boss.X-25, boss.Z)
+	low.HP = low.MaxHPNow() / 2
+	r.moments(boss, 0)
+	r.moments(boss, 10*time.Second)
+	r.moments(boss, 15*time.Second)
+	want := open.MaxHPNow() - open.MaxHPNow()*60/100
+	if open.IsDead() || open.HP != want {
+		t.Fatalf("the open player: dead %v, HP %d, want %d (60%% of %d off)", open.IsDead(), open.HP, want, open.MaxHPNow())
+	}
+	if !chatHas(openSess, "Swarm Mentality hits you for") {
+		t.Error("no line naming the hit")
+	}
+	if !low.IsDead() {
+		t.Errorf("one with half its hit points left lived (HP %d)", low.HP)
+	}
+	if far.HP != far.MaxHP {
+		t.Errorf("the player 25 off took %d", far.MaxHP-far.HP)
+	}
+	if tank.IsDead() || tank.HP >= tank.MaxHP {
+		t.Errorf("the tank: dead %v, HP %d of %d (its hit and 60%%)", tank.IsDead(), tank.HP, tank.MaxHP)
+	}
+	for _, pct := range []int{-1, 101} {
+		bad := database.TemplateAbility{Kind: database.AbilitySwarm, Every: 75, DamagePct: pct}
+		if err := database.CheckTemplateAbilities([]database.TemplateAbility{bad}); err == nil {
+			t.Errorf("damage_pct %d taken", pct)
+		}
+	}
+}

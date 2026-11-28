@@ -77,6 +77,9 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 	if len(t.Effects) > 0 {
 		hits, _ := shieldAnswers(t.Effects, t.Level, m.level(), 0, func() bool { return false }, now, procIntn)
 		for _, h := range hits {
+			if h.heal > 0 {
+				w.procHealLocked(t, sess, t, h.heal)
+			}
 			w.broadcastCastLocked(t, m.id(), 0, fxShieldHit)
 			log.Printf("%s: %s's %q answers %s for %d (proc %v)", d.tag(), t.Name, h.name, m.name(), h.n, h.proc)
 			damage := m.pet.duelElementalHit(h.n, h.resist, now)
@@ -111,12 +114,14 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 	}
 	for _, h := range p.procsOfRound(hits) {
 		log.Printf("Duel %d: %s's proc hits %s for %d", d.ID, p.Name, m.name(), h.n)
-		if fx := h.ae.Rules.ProcFX; fx != 0 {
+		if fx := h.fx; fx != 0 {
 			w.broadcastCastLocked(p, m.id(), 0, fx) // its own look (proc.go's procHitFX)
 		}
-		damage := m.pet.duelElementalHit(h.n, h.ae.Rules.Resist, now)
+		damage := m.pet.duelElementalHit(h.n, h.resist, now)
 		over := damage > 0 && w.duelHurtMarkLocked(d, p, m, damage, now, numberProc)
-		w.procTapLocked(p, sess, h.ae, nil, 0)
+		if h.tap {
+			w.procTapLocked(p, sess, h.ae, nil, 0)
+		}
 		if over {
 			return true
 		}
@@ -126,7 +131,7 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 	if w.duelOverForLocked(d, p, m) {
 		return true
 	}
-	return w.duelWeaponProcLocked(d, p, sess, m, now)
+	return w.duelWeaponProcLocked(d, p, sess, m, now) || w.heroicDuelProcsLocked(d, p, m, false, now)
 }
 
 // duelOverForLocked reports the duel over for p, or the mark's pet out of it.

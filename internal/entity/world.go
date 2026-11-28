@@ -28,6 +28,9 @@ type EntityEnterCallback func(sess *session.Session, objectID uint32, ent Entity
 type World struct {
 	// chanScratch is the channel passes' buffers (visibility.go)
 	chanScratch chanScratch
+	// chanCache is entityChannelSyncSystem's pass's entities' own parts
+	// (chancache.go)
+	chanCache chanCache
 	// a tick's route searches (chaseroute.go): its tick, the points they
 	// tried, and the floors a leg found
 	routeTick    uint64
@@ -59,6 +62,8 @@ type World struct {
 	metal       *metalDuel                        // the Metal Moogie standing and his duel (metalmoogie.go), nil none
 	adds        []*NPC                            // the adds creatures' summons called, standing (summon.go)
 	metalTold   map[EntityID]time.Time            // when each player was last told he is another's (metalmoogie.go)
+	reserved    map[EntityID]*NPC                 // the creatures a trigger reserved for the party that woke them (reserve.go)
+	reserveNext time.Time                         // the reservations' next look (reserve.go)
 	buffers     []*bufferCast                     // Buffer's casts on their way to landing (buffer.go)
 	leaving     []func(*Player)                   // OnPlayerLeaving
 	entered     []func(*session.Session, *Player) // OnPlayerEntered
@@ -79,6 +84,17 @@ type World struct {
 	dpsFight uint32
 	// dpsLive is every damage meter fight under way, the system's to end
 	dpsLive []*dpsFight
+	// dpsWorth is what the heal figures told now count on the damage meter
+	// at most, while dpsWorthOn (dpsheal.go: dpsWorthLocked)
+	dpsWorth   int
+	dpsWorthOn bool
+	// dpsBy is the merc whose figures are told now, while dpsByLocked runs
+	// them: the damage meter's merc line they count on (dpsmerc.go)
+	dpsBy EntityID
+	// dpsByPet is the merc whose own pet's figures are told now, while
+	// dpsByPetLocked runs them: they count on that merc's line, as its pet's
+	// share (dpsmerc.go)
+	dpsByPet EntityID
 
 	// Buddy and ignore lists (social.go), in memory only
 	social socialLists
@@ -214,6 +230,8 @@ type World struct {
 	// mercSupply is the alchemists' potion stocks by owner, the rates they
 	// brew at and the floor a draught keeps (mercbrew.go)
 	mercSupply mercSupply
+	// Percentage removed from melee and caster mercenary damage after the combat formula.
+	mercDPSReductionPct int
 	// mercBench is each owner's mercs on standby (mercbench.go), mercBenchSeq
 	// the order they stepped out in
 	mercBench    map[EntityID][]*mercBenched
@@ -259,11 +277,17 @@ type World struct {
 	homes homesState
 	// dungeons are the instanced raid dungeons in their world (dungeons.go)
 	dungeons dungeonsState
+	// testReturns holds the GM-issued scroll's marks and cooldowns by character.
+	testReturns map[uint32]testReturn
 	// jumpsAllowed is world.jump: whether players may jump (jump.go)
 	jumpsAllowed bool
+	// vampireFemaleBody is world.vampire_female_body (illusion.go): 0, the human woman's
+	vampireFemaleBody uint32
 
 	// The combat records' counts waiting to be written (combatrecord.go)
 	records combatRecords
+	// bestiary is the creatures each player meets and kills, for its writer (bestiary.go)
+	bestiary bestiaryState
 	// The characters whose level and experience wait to be written (progresssave.go)
 	progress progressSaves
 
@@ -337,7 +361,9 @@ type World struct {
 	// The worn pieces' auras by item, table itemaura (pieceaura.go)
 	itemAuras itemAuraState
 	// The masteries a character may buy, table cmcatalog (cmbuy.go)
-	cms *cmCatalog
+	cms          *cmCatalog
+	heroicMarks  bool
+	heroicTaunts map[int][]SpellEffect
 	// NPCs coming to the help of their own (socialaggro.go)
 	npcSocial npcSocialState
 	// companions are the creatures' own pets by owner, companionOf each pet's
@@ -354,6 +380,8 @@ type World struct {
 	// for the next (companion.go)
 	companionRules   map[string]companionRule
 	companionScratch []*NPC
+	// cpets are the pets creatures summon (table npcpets) and those made (creaturepets.go)
+	cpets creaturePetsState
 	// Every item's use, and the hooks that give and take potions (potion.go)
 	potions potionTable
 	// A ranged weapon's shot's power (rangedpower.go)
@@ -1153,6 +1181,9 @@ func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
 	if npc.Dummy != NotDummy {
 		return // a dummy holds no grudge: it fights its one player (dummy.go)
 	}
+	if damage < 0 && npc.Threats[attackerID] <= 0 {
+		return // a hate taken away from one not on its list: nothing to take, and no fight begun (hatefloor.go)
+	}
 	contactNPCLocked(npc)                        // a lull ends at a hit or a hostile act (workbook.go)
 	w.mercCallLocked(w.Players[attackerID], npc) // a player's hostile act calls his mercs (merccall.go)
 	w.addThreatLocked(npc, attackerID, damage)
@@ -1182,13 +1213,17 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 	if w.isFamiliarIDLocked(attackerID) {
 		return // a familiar draws no one's hate (familiar.go)
 	}
-	w.wakeNPCLocked(npc)                  // a fight, and its regeneration's count after it (npcsets.go)
-	npc.calmTicks, npc.healing = 0, false // in a fight: no regeneration after it for a while (npcregen.go)
-	w.noteHateLocked(npc, attackerID)     // who held its hate, for a Hardcore character's kill (hcrules.go)
+	if damage < 0 && npc.Threats[attackerID] <= 0 {
+		return // nothing on its list to take from (hatefloor.go)
+	}
+	w.wakeNPCLocked(npc)                            // a fight, and its regeneration's count after it (npcsets.go)
+	npc.calmTicks, npc.healing = 0, false           // in a fight: no regeneration after it for a while (npcregen.go)
+	w.noteHateLocked(npc, attackerID)               // who held its hate, for a Hardcore character's kill (hcrules.go)
+	w.moogieHateLocked(npc, attackerID, time.Now()) // a consent to fight Mr. Moogie kept on (moogie.go)
 	if npc.Threats == nil {
 		npc.Threats = make(map[EntityID]int64)
 	}
-	npc.Threats[attackerID] += int64(damage)
+	npc.Threats[attackerID] = addHate(npc.Threats[attackerID], damage) // never below 0 (hatefloor.go)
 	npc.LastCombat = time.Now()
 
 	// its enemy the highest threat, or a preferred foe of its on the list (prefer.go)
@@ -1361,10 +1396,16 @@ func (w *World) sendGrantXP(sess *session.Session, level, xpInLevel int) {
 // session that asked for its figures' tags (NumberTags) is sent it as one
 // byte more, any other the retail body alone. Damage of a kind is the
 // player's own and counts on the damage meters of its group (dpsmeter.go),
-// whoever asked for tags.
+// whoever asked for tags; a heal of a kind (a positive amount) the same, as its
+// healing, at what it restored (dpsheal.go).
 func (w *World) sendDamageIndication(sess *session.Session, sourceObjectID uint32, amount int, targetObjectID uint32, kind numberKind) {
+	if amount < 0 && targetObjectID == sess.PlayerObjectID() {
+		w.dpsTakenFigureLocked(w.sessionPlayerLocked(sess), -amount) // damage taken (dpstaken.go)
+	}
 	if amount < 0 && kind.tagged() {
 		w.dpsFigureLocked(sess, -amount, kind, targetObjectID)
+	} else if amount > 0 && kind.tagged() {
+		w.dpsHealFigureLocked(sess, amount, kind) // dpsheal.go
 	}
 	msg := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeDamageIndication)
 	writer := buffer.NewWriter(msg.Span())
@@ -1689,23 +1730,63 @@ func (w *World) coachDestinations(excludeName string, keep func(*NPC) bool) []Co
 		if npc.Name == excludeName || !keep(npc) {
 			continue
 		}
-		label, _ := coachLabel(npc)
-		f := float64(npc.SpawnFacing)
-		x, z := npc.SpawnX+coachLandOut*float32(math.Sin(f)), npc.SpawnZ+coachLandOut*float32(math.Cos(f))
-		if !w.coachFloorLocked(npc.World, x, npc.SpawnY, z) && w.coachFloorLocked(npc.World, npc.SpawnX, npc.SpawnY, npc.SpawnZ) {
-			x, z = npc.SpawnX, npc.SpawnZ // no floor in front of him: his own spot
-		}
-		dests = append(dests, CoachDest{
-			Name:   label,
-			X:      x,
-			Y:      npc.SpawnY,
-			Z:      z,
-			Facing: npc.SpawnFacing,
-			World:  npc.World,
-		})
+		dests = append(dests, w.coachDestLocked(npc))
 	}
 	sortDests(dests)
 	return dests
+}
+
+// coachLandAround is where around a coachman a rider may be set down, in turn:
+// in front of him, then at his right, his left and behind him (turns of his
+// facing), each coachLandOut out.
+var coachLandAround = [...]float64{0, math.Pi / 2, -math.Pi / 2, math.Pi}
+
+// coachDestLocked is the stop a coachman's stable is in the other coachmen's
+// menus: his town, and where a rider is set down (in front of him; where there
+// is no floor in front, beside or behind him; with floor at none of those, his
+// own spot). Set down around him, the rider faces him, the camera behind
+// (CLIENT's Respawn: SetLocation with the 0x00B2's heading, then
+// SetOrbitAngleBehind), so his menu is a press away (Heirloom petition 3091:
+// "when you arrive at a coach you are not facing the coachman"); on his own
+// spot, his way, as before. Heirloom petition 3301 (2026-11-26: "when i coach
+// to guk im inside the coachman ... stuck between him and the mushroom"): the
+// Homelands' Guk's Coachman Inkcap has no floor in front of him (petition
+// 2229), so his riders were set down on his own spot, inside him (a creature is
+// solid: creature-collision-20261024.md), and walked out behind him into the
+// mushroom; now beside him where the floor is. Must be called with the lock
+// held.
+func (w *World) coachDestLocked(npc *NPC) CoachDest {
+	label, _ := coachLabel(npc)
+	x, z, facing := npc.SpawnX, npc.SpawnZ, npc.SpawnFacing
+	for i, turn := range coachLandAround {
+		f := float64(npc.SpawnFacing) + turn
+		ax, az := npc.SpawnX+coachLandOut*float32(math.Sin(f)), npc.SpawnZ+coachLandOut*float32(math.Cos(f))
+		// in front is taken unless the floor is missing there but under his own
+		// spot (as before); around him only where the floor is
+		if (i == 0 && !w.coachFloorLocked(npc.World, npc.SpawnX, npc.SpawnY, npc.SpawnZ)) || w.coachFloorLocked(npc.World, ax, npc.SpawnY, az) {
+			x, z, facing = ax, az, faceBack(float32(math.Mod(f+4*math.Pi, 2*math.Pi)))
+			break
+		}
+	}
+	return CoachDest{
+		Name:     label,
+		X:        x,
+		Y:        npc.SpawnY,
+		Z:        z,
+		Facing:   facing,
+		World:    npc.World,
+		Coachman: npc.ServerID,
+	}
+}
+
+// faceBack is the heading that looks back at one facing h from in front of
+// it: h turned half round, in [0, 2pi).
+func faceBack(h float32) float32 {
+	b := math.Mod(float64(h)+math.Pi, 2*math.Pi)
+	if b < 0 {
+		b += 2 * math.Pi
+	}
+	return float32(b)
 }
 
 // sendPlayerDied sends OpcodeCharacterDied (0x005E).
@@ -1810,6 +1891,7 @@ func (w *World) BeginWarp(id EntityID, world byte) (facing float32, counter uint
 		return 0, 0, false, false
 	}
 	worldChanged = p.World != world
+	w.raidPlacementLocked(p, world)
 	p.World = world
 	p.TeleportCounter++
 	return p.Facing, p.TeleportCounter, worldChanged, true

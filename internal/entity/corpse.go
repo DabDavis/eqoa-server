@@ -284,6 +284,9 @@ func (w *World) corpseSystem(now time.Time) []EntityID {
 		if now.Sub(npc.CorpseGone) < npc.RespawnTime || npc.GMHeld {
 			continue // a GM's Kill Spawner holds it (gmchannel.go)
 		}
+		if w.companionAwaitsOwnerLocked(npc) {
+			continue // a creature's own pet comes back with its owner, not before it (companion.go)
+		}
 		w.respawnNPCLocked(npc)
 		if w.offHoursLocked(npc, now) {
 			npc.offHours = true // back outside its time of day: held until it (npctime.go)
@@ -349,6 +352,8 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.SpawnX, npc.SpawnZ)
 	w.wakeNPCLocked(npc)        // a new life: its last fight put away, its calm counted (npcsets.go)
 	w.companionsBackLocked(npc) // the pets that went with it, back with it (companion.go)
+	// and the pets it summons, made for its new life (creaturepets.go)
+	w.creaturePetsForLocked(npc, time.Now())
 }
 
 // runCorpsesGone tells the hooks which corpses were left as copies (corpselinger.go)

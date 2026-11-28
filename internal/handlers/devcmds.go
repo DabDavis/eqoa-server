@@ -82,7 +82,9 @@ type subGMs interface {
 // A GM, Heirloom petition 2741: "testers and gm's need a command to /ph ...
 // when I say testers, I mean the GM flag tester that actually displays TEST
 // next to their name": #ph (#placeholder), placeholder.go.
-var subGMCommands = map[string]bool{"#ph": true, "#summon": true, "#goto": true, "#teleport": true, "#gotoplayer": true, "#testmode": true, "#safemode": true, "#fly": true, "#speed": true, "#delete": true, "#clone": true, "#place": true, "#move": true, "#roamer": true,
+// The owner, 2026-11-26: "GMs and sub GMs ... a command to check
+// placeholders": #phcheck, read only (phcheck.go).
+var subGMCommands = map[string]bool{"#ph": true, "#phcheck": true, "#summon": true, "#goto": true, "#teleport": true, "#gotoplayer": true, "#testmode": true, "#safemode": true, "#fly": true, "#speed": true, "#delete": true, "#clone": true, "#place": true, "#move": true, "#roamer": true,
 	"#size": true}
 
 // isSubGM reports whether sess's account is a sub GM.
@@ -142,6 +144,7 @@ var gmCommands = map[string]bool{
 	"#noclip": true, "#raidboss": true, "#aura": true, "#hazard": true, "#announce": true, "#formula": true,
 	"#safemode": true, "#copy": true, // #copy: #clone (gmAliases)
 	"#ph": true, "#placeholder": true, // #placeholder: #ph (gmAliases; placeholder.go)
+	"#phcheck": true, // placeholders looked at, read only (phcheck.go)
 }
 
 // slashGM is the # spelling of a /command line that names a GM command
@@ -359,6 +362,13 @@ func (h *ChatHandler) gotoPlayerCommand(sess *session.Session, player *entity.Pl
 		h.gmReply(sess, "That is you.")
 		return
 	}
+	if CanLoadWorld(sess, t.World) {
+		// into the player's dungeon instance, if it stands in one (entity/dungeonsummon.go)
+		if why, ok := h.gameWorld.JoinInstanceOf(player.ServerID, t.ServerID, true); !ok {
+			h.gmReply(sess, why)
+			return
+		}
+	}
 	if !h.teleportTo(sess, sess, player, t.X, t.Y, t.Z, player.Facing, t.World) {
 		return
 	}
@@ -387,6 +397,14 @@ func (h *ChatHandler) summonCommand(sess *session.Session, player *entity.Player
 	if ts == nil {
 		h.gmReply(sess, fmt.Sprintf("%s has no session.", t.Name))
 		return
+	}
+	if CanLoadWorld(ts, player.World) {
+		// into the GM's dungeon instance, if it stands in one (entity/dungeonsummon.go; petition 2972: a summon
+		// into world 14 in no instance was put out again)
+		if why, ok := h.gameWorld.JoinInstanceOf(t.ServerID, player.ServerID, true); !ok {
+			h.gmReply(sess, why)
+			return
+		}
 	}
 	if !h.teleportTo(sess, ts, t, player.X, player.Y, player.Z, t.Facing, player.World) {
 		return

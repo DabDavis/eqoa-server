@@ -78,13 +78,14 @@ func (w *World) petHealTargetLocked(ps *petState, a *templateAbility) string {
 }
 
 // petMembersLocked is who a member heal of the pet may land on, in the order a
-// tie goes: its owner (alive, wherever it stands), itself, then the rest of its
+// tie goes: its owner (alive, wherever it stands; a merc's pet's hirer not in a
+// fight of its own: petSparesLocked), itself, then the rest of its
 // side in reach. Must be called with the lock held.
 func (w *World) petMembersLocked(ps *petState, reach float32) petSide {
 	pet, owner := ps.npc, ps.owner
 	side := w.petSideLocked(ps, reach)
 	var out petSide
-	if owner != nil && !owner.IsDead() && !owner.respawnPending() {
+	if owner != nil && !owner.IsDead() && !owner.respawnPending() && !w.petSparesLocked(ps, owner) {
 		out.players = append(out.players, owner)
 	}
 	if !pet.Dead {
@@ -173,9 +174,11 @@ func (w *World) petMemberHealLocked(ps *petState, c *petCast, n int) {
 		}
 		p.HP += n
 		p.StatsDirty = true
+		w.dpsPetAddLocked(ps, dpsHeal, n) // its owner's healing, its pet's share (dpsheal.go); a merc's pet's its merc's (dpsmerc.go)
 		if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 			if id := w.objectIDForEntityLocked(sess, pet.ServerID); id != 0 {
-				w.sendDamageIndication(sess, id, worth, sess.PlayerObjectID(), numberHeal.byPet())
+				// told to the one healed: counted above
+				w.dpsWorthLocked(0, func() { w.sendDamageIndication(sess, id, worth, sess.PlayerObjectID(), numberHeal.byPet()) })
 			}
 		}
 		log.Printf("Pet: %s's %q heals %s with %q for %d (HP %d/%d)", ps.owner.Name, pet.Name, p.Name, c.spell.Name, n, p.HP, top)
@@ -197,8 +200,9 @@ func (w *World) petMemberHealLocked(ps *petState, c *petCast, n int) {
 			return
 		}
 		t.HP += n
+		w.dpsPetAddLocked(ps, dpsHeal, n) // dpsheal.go, dpsmerc.go
 		if t == pet {
-			w.tellPetHealLocked(ps, worth)
+			w.dpsWorthLocked(0, func() { w.tellPetHealLocked(ps, worth) }) // counted above
 		}
 		if t.isMerc() {
 			syncMercBody(t.merc)

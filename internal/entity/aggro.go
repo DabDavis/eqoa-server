@@ -59,7 +59,8 @@ import (
 //
 // Chosen, where no capture says more:
 //   - the level range: a creature attacks a player below three times its
-//     level (inAggroLevels). It fits the level-51 cut at 17/18; a window of 33
+//     level (inAggroLevels), but for one a GM's aggressive rule names: every
+//     level (the owner, 2026-11-28). It fits the level-51 cut at 17/18; a window of 33
 //     levels below the player fits it as well, and only another player level
 //     would tell them apart;
 //   - who is hostile by nature (hostileNatureLocked): an attackable creature
@@ -128,6 +129,9 @@ type AggroRule struct {
 	// Holds: in a fight they stand where they are, as a rooted creature (npcaggro's
 	// holds; chase.go)
 	Holds bool
+	// Greens: they attack on sight a player they are green to as well (npcaggro's greens; the owner, 2026-11-28:
+	// "make the bandits attack green players too"), as a GM trigger's spawn does
+	Greens bool
 	// PetName: the seed's row for a player's pet's name (database.NPCAggroRule's
 	// PetName), which a dungeon's creature of that name is not (aggroRuleLocked)
 	PetName bool
@@ -148,10 +152,11 @@ type AggroRule struct {
 type aggroState struct {
 	off        bool
 	factionOff bool
-	rules      map[string]AggroRule // by NPCClassKey
-	leash      map[string]float32   // by NPCClassKey: the rows' leashes, NoWord's too
-	seeInvis   map[string]bool      // by NPCClassKey: the rows' see_invis, NoWord's too
-	holds      map[string]bool      // by NPCClassKey: the rows' holds, NoWord's too
+	rules      map[string]AggroRule    // by NPCClassKey
+	leash      map[string]float32      // by NPCClassKey: the rows' leashes, NoWord's too
+	seeInvis   map[string]bool         // by NPCClassKey: the rows' see_invis, NoWord's too
+	holds      map[string]bool         // by NPCClassKey: the rows' holds, NoWord's too
+	places     map[string][]aggroPlace // by NPCClassKey: npcaggroplace's rows (SetAggroPlaces)
 	gen        uint32
 	reach      float32
 	ignored    map[uint32]bool
@@ -189,12 +194,69 @@ func (a *aggroState) ruleFor(name string) (AggroRule, bool) {
 // Heirloom petition 2508 (2026-11-20, "The elementals in Grundle's cave should all be aggressive"): the cave's
 // Earth, Fire and Water Elementalkin stand alone, no one's pet, yet the seed's rows for the magicians' pets'
 // names left them peaceful; a place row says these are creatures, and their nature decides as any creature's.
+//
+// A GM's place row for its name (npcaggroplace, SetAggroPlaces) holding where it spawned has the last word on
+// whether it attacks on sight, the rest of the name's rule kept (Heirloom petition 3508: the Unkempt Woods'
+// werewolves attack, the name's rule leaving every other werewolf peaceful).
 func (w *World) aggroRuleLocked(npc *NPC) (AggroRule, bool) {
 	r, ok := w.aggro.ruleFor(npc.Name)
 	if ok && r.PetName && !r.Aggressive && (IsDungeonWorld(npc.World) || w.placedCreatureLocked(npc)) {
-		return AggroRule{}, false
+		r, ok = AggroRule{}, false
+	}
+	if pl, found := w.aggro.placeFor(npc); found {
+		if !ok {
+			r = AggroRule{}
+		}
+		r.Aggressive, r.NoWord, r.PetName = pl.aggressive, false, false
+		return r, true
 	}
 	return r, ok
+}
+
+// aggroPlace is a row of npcaggroplace: the creatures of its name that spawned
+// within r of (x, z) in world attack on sight, or never.
+type aggroPlace struct {
+	world      uint8
+	x, z, r    float32
+	aggressive bool
+}
+
+// placeFor is the smallest place row of npc's name holding where it spawned.
+func (a *aggroState) placeFor(npc *NPC) (aggroPlace, bool) {
+	if len(a.places) == 0 {
+		return aggroPlace{}, false
+	}
+	var best aggroPlace
+	found := false
+	for _, pl := range a.places[database.NPCClassKey(npc.Name)] {
+		if npc.World != pl.world || distXZ(npc.SpawnX, npc.SpawnZ, pl.x, pl.z) > pl.r {
+			continue
+		}
+		if !found || pl.r < best.r {
+			best, found = pl, true
+		}
+	}
+	return best, found
+}
+
+// SetAggroPlaces sets the GMs' place rows (table npcaggroplace): at the start
+// and when a GM edits one. Every creature's nature is looked at again.
+func (w *World) SetAggroPlaces(rows []database.NPCAggroPlace) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var places map[string][]aggroPlace
+	for _, r := range rows {
+		if r.Radius <= 0 || r.World < 0 || r.World > 255 {
+			continue
+		}
+		if places == nil {
+			places = make(map[string][]aggroPlace)
+		}
+		k := database.NPCClassKey(r.Name)
+		places[k] = append(places[k], aggroPlace{world: uint8(r.World), x: float32(r.X), z: float32(r.Z), r: float32(r.Radius), aggressive: r.Aggressive})
+	}
+	w.aggro.places = places
+	w.aggro.gen++
 }
 
 // placedCreatureLocked reports an NPC an npcfaction row of a place (a radius) holds: a GM's word that the
@@ -372,6 +434,9 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 	if npc.siege != nil {
 		return false // a siege's King notices no one on sight: he fights those who strike him (siege.go)
 	}
+	if npc.reserve != nil && !npc.reserve.may[p.ServerID] {
+		return false // another party's woken creature notices no one but its party (reserve.go)
+	}
 	if npc.EventAggro {
 		return true
 	}
@@ -389,11 +454,18 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 			return false
 		}
 	}
-	if f, ok := w.factionAggroLocked(npc); ok {
+	// Frogloks in Heroic Guk follow the dungeon's aggro rules regardless of standing.
+	if f, ok := w.factionAggroLocked(npc); ok && !w.froglokInHeroicGukLocked(p, npc) {
 		if p.disguised(time.Now()) {
 			return false // a disguise: no faction attacks it on sight (workbookmore.go)
 		}
 		return Kos(w.standingLocked(p, f))
+	}
+	if r, ok := w.aggroRuleLocked(npc); ok && r.Aggressive {
+		// a GM's aggressive rule for its name: the red face to every level, no level window (the owner,
+		// 2026-11-28: "yes show red face to every level"; Garrak, 60, saw level 18-20 skeletons white). Still no
+		// attack on sight on a player it is green to (the caller's ConColor rule).
+		return w.hostileLocked(npc)
 	}
 	return inAggroLevels(npc.Level, p.Level) && w.hostileLocked(npc)
 }
@@ -483,7 +555,14 @@ func (w *World) seesInvisLocked(npc *NPC, p *Player) bool {
 // noticeableSeenLocked is noticeableLocked but for invisibility. Must be
 // called with the lock held.
 func (w *World) noticeableSeenLocked(p *Player) bool {
-	if p.IsDead() || p.respawnPending() || w.aggro.ignored[p.CharServerID] {
+	return !w.aggro.ignored[p.CharServerID] && w.presentLocked(p)
+}
+
+// presentLocked reports p there to be taken at all: alive, not on the way
+// back from a death, in the world and not loading one (its state channels
+// held). Must be called with the lock held.
+func (w *World) presentLocked(p *Player) bool {
+	if p.IsDead() || p.respawnPending() {
 		return false
 	}
 	if w.SessionManager == nil {
@@ -535,7 +614,7 @@ func (w *World) drawNearLocked(p *Player, now time.Time, onSight bool) {
 		if p.Invisible() && !w.seesInvisLocked(npc, p) { // invisible, to all but those that see it
 			continue
 		}
-		if !w.threatensLocked(npc, p) || onSight && !npc.EventAggro && greenTo(npc, p) {
+		if !w.threatensLocked(npc, p) || onSight && !w.attacksGreensLocked(npc) && greenTo(npc, p) {
 			continue
 		}
 		r := w.aggroRadiusLocked(npc)
@@ -643,9 +722,14 @@ func (w *World) LoadAggroRules(db *database.SQLiteDB) (int, error) {
 	}
 	rules := make(map[string]AggroRule, len(rows))
 	for _, r := range rows {
-		rules[r.Name] = AggroRule{Aggressive: r.Aggressive, Radius: float32(r.Radius), Leash: float32(r.Leash), NoWord: r.NoWord, Holding: r.Holding, SeeInvis: r.SeeInvis, Holds: r.Holds, PetName: r.PetName}
+		rules[r.Name] = AggroRule{Aggressive: r.Aggressive, Radius: float32(r.Radius), Leash: float32(r.Leash), NoWord: r.NoWord, Holding: r.Holding, SeeInvis: r.SeeInvis, Holds: r.Holds, PetName: r.PetName, Greens: r.Greens}
 	}
 	w.SetAggroRules(rules)
+	places, err := db.NPCAggroPlaces()
+	if err != nil {
+		return len(rules), fmt.Errorf("npcaggroplace: %w", err)
+	}
+	w.SetAggroPlaces(places)
 	return len(rules), nil
 }
 
@@ -725,3 +809,14 @@ const (
 	healFullHatePct = 20
 	healHateReach   = 100
 )
+
+// attacksGreensLocked reports a creature that attacks on sight the players it is green to as well: a GM trigger's
+// spawn (EventAggro), or one whose GM rule says greens (AggroRule.Greens; the owner, 2026-11-28, of bandits). Must be
+// called with the lock held.
+func (w *World) attacksGreensLocked(npc *NPC) bool {
+	if npc.EventAggro {
+		return true
+	}
+	r, ok := w.aggroRuleLocked(npc)
+	return ok && r.Aggressive && r.Greens
+}

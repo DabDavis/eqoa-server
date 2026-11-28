@@ -98,6 +98,8 @@ type ChatHandler struct {
 	hideMercs mercsHiddenStore
 	// hideGMTag is where /hide gmtag is kept (hidegmtag.go)
 	hideGMTag gmTagHiddenStore
+	// prefarm is where /prefarm is kept (prefarm.go)
+	prefarm prefarmStore
 	// noAggro is where a GM's Safe Mode / #aggro off is kept (gmnoaggro.go)
 	noAggro gmNoAggroStore
 	// welcome is /tutorial's box (welcome.go); nil: no guide
@@ -421,6 +423,15 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		}
 	}
 
+	// /prefarm [on|off] (or #prefarm; a PS2's is "/t prefarm ...", below): quest items
+	// dropped ahead on the player's kills, or not, everyone's (prefarm.go)
+	if word, rest, _ := strings.Cut(message, " "); word != "" {
+		if arg, ok := prefarmLine(word, rest); ok {
+			h.prefarmCommand(sess, player, arg)
+			return
+		}
+	}
+
 	// /merc (or #merc; a PS2's is "/t merc ...", below): its mercenary, everyone's
 	// (merc.go); /familiar (or #familiar, "/t familiar ...") its familiar (familiar.go)
 	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/merc") || strings.EqualFold(word, "#merc") {
@@ -429,6 +440,18 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 	}
 	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/familiar") || strings.EqualFold(word, "#familiar") {
 		h.familiars.Command(sess, player, rest)
+		return
+	}
+	// /pet rename <name> (or #pet; a PS2's "/t pet rename <name>"): its summoned
+	// pet's name, everyone's (petrename.go)
+	if rest, ok := petRenameLine(message); ok {
+		h.mercs.PetCommand(sess, player, rest)
+		return
+	}
+	// /surname [name|clear] (or #surname; a PS2's "/t surname ..."): its surname,
+	// everyone's from level 20, a GM's #surname clear <character> (surname.go)
+	if rest, ok := surnameLine(message); ok {
+		surnamesH.Load().Command(sess, player, rest, h.isGM(sess))
 		return
 	}
 
@@ -531,6 +554,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.handleGMCommand(sess, player, strings.TrimSpace("#ph "+body))
 			return
 		}
+		// and "/t phcheck [name]" (phcheck.go)
+		if strings.EqualFold(name, "phcheck") && (h.isGM(sess) || h.granted(sess, "#phcheck")) {
+			h.handleGMCommand(sess, player, strings.TrimSpace("#phcheck "+body))
+			return
+		}
 		// a PS2's raid flag and the raid's other commands: it sends /t on as typed and
 		// neither keeps /raid nor can type a # (entity/raidflag.go), and a tell with no
 		// text is no tell; /t invite, /t target, /t need ... when they are commands
@@ -606,8 +634,20 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.hideGMTagCommand(sess, player, hide)
 			return
 		}
+		// and /prefarm (prefarm.go): "/t prefarm" alone, "on" or "off"; anything else
+		// to a "prefarm" is a tell
+		if strings.EqualFold(name, prefarmWord) && prefarmTellWords(body) {
+			h.prefarmCommand(sess, player, strings.ToLower(strings.TrimSpace(body)))
+			return
+		}
 		// and the mercenary's and the familiar's words (merc.go, familiar.go): "/t
 		// merc" alone or with one of them; anything else to a "merc" is a tell
+		// and /surname (surname.go): "/t surname <name>", "/t surname clear",
+		// "/t surname" alone; a surname is one word, so a longer body is a tell
+		if b := strings.TrimSpace(body); strings.EqualFold(name, "surname") && !strings.Contains(b, " ") && surnamesH.Load() != nil {
+			surnamesH.Load().Command(sess, player, b, h.isGM(sess))
+			return
+		}
 		if strings.EqualFold(name, "merc") && mercWords(body) {
 			h.mercs.Command(sess, player, body)
 			return
@@ -1778,6 +1818,10 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// #ph <name>[odds], ... | clear: the target's spawn point pops one of
 		// 1-5 kinds at their odds (placeholder.go); #placeholder is the same
 		h.phCommand(sess, player, parts[1:])
+	case "#phcheck":
+		// #phcheck [name]: a named's placeholders, a placeholder's named, or
+		// those near the GM; read only (phcheck.go)
+		h.phCheckCommand(sess, player, parts[1:])
 	case "#markportal":
 		// #markportal [exit [place] | on [id] | off [id] | list | cancel]: a
 		// portal's entry (the target) and landing, filed as a ticket and
@@ -1872,13 +1916,23 @@ func sendTeleportGM(sess *session.Session, x, y, z, facing float32, world byte) 
 // and how many: anyone's /who. Where each stands is a GM's #who alone. A hidden GM is left
 // out for anyone but a GM, as in the who window (whoShows).
 func (h *ChatHandler) whoList(sess *session.Session) {
-	var lines []string
+	type shown struct {
+		name         string
+		id           uint32
+		level, class int
+	}
+	var who []shown
 	viewer := h.gameWorld.SessionPlayer(sess)
 	h.gameWorld.ForEachPlayer(func(p *entity.Player) {
 		if whoShows(viewer, p) {
-			lines = append(lines, fmt.Sprintf("%s: level %d %s", p.ShownName(), p.Level, entity.ClassName(p.Class)))
+			who = append(who, shown{p.ShownName(), p.CharServerID, p.Level, p.Class})
 		}
 	})
+	// each one's surname after its name (surname.go), read outside the World's lock
+	var lines []string
+	for _, w := range who {
+		lines = append(lines, fmt.Sprintf("%s: level %d %s", surnameAfter(w.name, w.id), w.level, entity.ClassName(w.class)))
+	}
 	sort.Slice(lines, func(i, j int) bool { return strings.ToLower(lines[i]) < strings.ToLower(lines[j]) })
 	for _, l := range lines {
 		sess.Queue().AddWithSequence(buildClientMessage(l))
@@ -1915,6 +1969,7 @@ var gmHelpLines = []string{
 	"  #grpsummon - bring every other member of your group or raid to you",
 	"  #spawn <name> - a copy of that NPC beside you; #despawn takes the target away",
 	"  #hide gmtag, #show gmtag - your [GM] tag off your name, or back (kept)",
+	"  " + surnameGMUsage,
 	"  #monstersearch <start of a name> - up to ten NPC names",
 	"  " + weatherUsage + " - the regional weather: status, a GM's weather (heavy, 10 min, here unless given), end it",
 	"  #nearby - NPCs within 200",
@@ -1973,6 +2028,7 @@ var gmHelpLines = []string{
 	"  #camp <creature>[, <creature>...] - a static spawn at each mark, popping one of them at random each time; #camp undo",
 	"  #path [loop|pingpong|once] [walk|run] - your target walks your marks; #path clear takes its path away",
 	"  #ph <name>[odds], ... - your target's spawn point pops 1-5 kinds, odds adding to 100 (#ph deathfist reaver90, deathfist prophet10); #ph alone shows them, #ph clear; #placeholder, /t ph on a PS2",
+	"  #phcheck [name] - read only: a named's PH spawns (where, up/dead, respawn, odds), a PH's named; target or name one, alone those near; /t phcheck",
 	"  #markportal - your target (an NPC) is a portal's entry; #markportal exit [place] - its landing: your target, else where you stand; filed as a ticket, off until #markportal on [id] (off, list, cancel)",
 	"  #hazard add <damage> <every seconds> [radius] [still] [name] - a place that hurts a player in it, where you stand (again only once moved; still: standing still too); #hazard list, #hazard remove [id]",
 	"  #who - list players",

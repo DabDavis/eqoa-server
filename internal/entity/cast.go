@@ -317,13 +317,14 @@ func StandInVisuals() map[string]uint32 {
 
 // castState is one cast, from its start to its landing.
 type castState struct {
-	spell    CastSpell
-	caster   EntityID
-	targets  []EntityID
-	others   []EntityID // an area spell's others (area.go)
-	ends     time.Time  // the cast time over: the caster may cast again
-	lands    time.Time
-	castEnds time.Time // the cast time itself over (ends less castBusy)
+	spell          CastSpell
+	caster         EntityID
+	targets        []EntityID
+	others         []EntityID // an area spell's others (area.go)
+	ends           time.Time  // the cast time over: the caster may cast again
+	lands          time.Time
+	castEnds       time.Time // the cast time itself over (ends less castBusy)
+	heroicProcUsed *bool
 }
 
 // castLockout is one ability's lockout: 0x00CD again when it is over.
@@ -372,6 +373,9 @@ type ActiveEffect struct {
 	ProcCap      int
 	// ProcUndead: the proc fires on undead creatures alone (Smite Undead's)
 	ProcUndead bool
+	// MoreProcs are its offensive procs past the first (Proc's), each rolled
+	// and resisted on its own (proc.go); nil for a buff of one proc
+	MoreProcs []MoreProc
 	// Form is the body an illusion shows its bearer in (illusion.go), 0 for
 	// none; FormSize its scale, 0 for the bearer's own.
 	Form     uint32
@@ -864,6 +868,13 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 		return false
 	}
 	targets, refusal, fizzle := w.castRefusalLocked(sess, p, &spell, targetObjectID, now, true)
+	if refusal == MoogieOutmatched {
+		// a harmful spell at Mr. Moogie: the first warned, one within MoogieAgainWindow after it
+		// begins (petition 3331; moogie.go)
+		if m := w.moogieSparedAmongLocked(p.ServerID, targets, now); m != nil && w.moogieAttackLocked(p, m, now) {
+			targets, refusal, fizzle = w.castRefusalLocked(sess, p, &spell, targetObjectID, now, true)
+		}
+	}
 	if refusal != "" {
 		log.Printf("Cast: %s casts %q on %#x: %s", p.Name, spell.Name, targetObjectID, refusal)
 		if fizzle {
@@ -1012,6 +1023,9 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 	refusal = w.charmPetRefusalLocked(p, spell)
 	if refusal == "" {
 		targets, refusal = w.castTargetsLocked(sess, p, spell, targetObjectID)
+	}
+	if refusal == "" && spell.Def.Harmful && w.moogieSparedAmongLocked(p.ServerID, targets, now) != nil {
+		refusal = MoogieOutmatched // Mr. Moogie, not yet consented to: StartCast's first warns (moogie.go)
 	}
 	if refusal == "" && spell.Def.Harmful {
 		refusal = w.waterRefusalLocked(p, targets) // water.go
@@ -1180,8 +1194,11 @@ func (w *World) runHandsBack() {
 // sent with no target, and one sent at a creature, on the caster), a group
 // one on the caster's group within its range, anything else on the target.
 func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastSpell, targetObjectID uint32) ([]EntityID, string) {
+	if spell.Scope == 0 {
+		return []EntityID{p.ServerID}, ""
+	}
 	d := &spell.Def
-	// an illusion goes by its name, whatever its record's scope (illusion.go)
+	// the remaining illusions go by their names (illusion.go)
 	switch d.FormKind {
 	case FormSelf:
 		if d.IllusionNamed && spell.Scope == 1 {
@@ -1204,8 +1221,6 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		return []EntityID{p.ServerID}, ""
 	}
 	switch spell.Scope {
-	case 0:
-		return []EntityID{p.ServerID}, ""
 	case 3:
 		// the caster's pet, whatever is targeted: CLIENT sends its target as
 		// it is and never puts the pet in its place (pet.go)
@@ -1262,7 +1277,8 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 	}
 	switch t := ent.(type) {
 	case *Player:
-		if d.Harmful {
+		// a hate-reducer may be aimed at another player, to take his hate off what fights him (hatedrop.go)
+		if d.Harmful && (t == p || !hateDropAtFriend(spell)) {
 			return nil, castFriendly
 		}
 		if t != p && outOfRange(p, t.X, t.Y, t.Z, spell.Range) {
@@ -1457,19 +1473,45 @@ func (w *World) castSystem(now time.Time) []respawnDue {
 	w.casts = keep
 
 	for _, p := range w.Players {
+		var over []castLockout
 		left := p.Lockouts[:0]
 		for _, l := range p.Lockouts {
 			if now.Before(l.until) {
 				left = append(left, l)
 				continue
 			}
+			over = append(over, l)
+		}
+		p.Lockouts = left
+		for i, l := range over {
+			if lockoutReplaced(left, over[:i], l) {
+				continue
+			}
 			if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 				sendCooldown(sess, l.displayIndex, 0)
 			}
 		}
-		p.Lockouts = left
 	}
 	return gates
+}
+
+// lockoutReplaced is whether a lockout l that is over must not be told over
+// (0x00CD 0): a newer one of the same spell on the same ability is still
+// running (left), and CLIENT's Msg00CD, which sets the ability's one lockout
+// by its display index, would end that one early; or one of them was told over
+// already this tick (told).
+func lockoutReplaced(left, told []castLockout, l castLockout) bool {
+	for _, o := range left {
+		if o.spellID == l.spellID && o.displayIndex == l.displayIndex {
+			return true
+		}
+	}
+	for _, o := range told {
+		if o.spellID == l.spellID && o.displayIndex == l.displayIndex {
+			return true
+		}
+	}
+	return false
 }
 
 // landLocked is one cast landing on each of its targets still there. It
@@ -1477,6 +1519,10 @@ func (w *World) castSystem(now time.Time) []respawnDue {
 func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate bool) {
 	d := &cs.spell.Def
 	casterSess := w.findSessionByEntityIDLocked(caster.ServerID)
+	if len(caster.Gear.HeroicRelics) > 0 && d.Harmful && !cs.spell.ItemCast && cs.spell.figures != figuresProc {
+		used := false
+		cs.heroicProcUsed = &used
+	}
 	if to := cs.spell.Travel; to != nil { // an item's travel: its caster sent, nothing else lands
 		if casterSess != nil {
 			w.gates.due = append(w.gates.due, GateTravel{Sess: casterSess, P: caster, To: *to, Spell: cs.spell.Name})
@@ -1515,6 +1561,12 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 	for _, id := range cs.targets {
 		if t := w.Players[id]; t != nil {
 			if w.duelLandLocked(cs, caster, casterSess, t, now) { // harm on a player: a duel's (duelfight.go)
+				continue
+			}
+			if t != caster && d.Harmful && hateDropAtFriend(&cs.spell) {
+				if !t.IsDead() {
+					w.landHateDropLocked(cs, caster, t) // a hate-reducer on a friend (hatedrop.go)
+				}
 				continue
 			}
 			w.rezLandLocked(cs, caster, casterSess, t, now) // resurrect.go: on the dead too
@@ -1566,7 +1618,11 @@ func spellAmount(e SpellEffect, caster *Player) int {
 	} else {
 		n += bonus
 	}
-	return capAmount(n, e.Cap)
+	n = capAmount(n, e.Cap)
+	if n > 0 && (e.Kind == EffectHP || e.Kind == EffectHPTick) && len(caster.Gear.HeroicRelics) > 0 {
+		n += heroicHealBonus(caster)
+	}
+	return n
 }
 
 // rollAmount is one effect's figure before any caster's stat: a roll in its
@@ -1654,6 +1710,13 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 		case EffectInvis:
 			ae.Invis = true
 		case EffectProc:
+			if ae.Proc > 0 {
+				// a second proc of the buff is its own, rolled and resisted apart
+				// (proc.go's MoreProc; petition 5645: it overwrote the first)
+				ae.MoreProcs = append(ae.MoreProcs, moreProcOf(e, caster, ae.Rules.Resist))
+				ae.Rules.ProcDebuffedPct = max(ae.Rules.ProcDebuffedPct, e.DebuffedPct)
+				break
+			}
 			// the line's damage as it is (a GM: "Damage has no mod"), and a
 			// line's own scale: its caster's (enchanter.go: Stormlord's Rune),
 			// or its bearer's at each proc (proc.go)
@@ -1728,6 +1791,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 			}
 			w.healLocked(caster, casterSess, t, n, cs.spell.healKind())
 		case EffectPower:
+			was := t.Power
 			if e.Set { // the workbook's power set to a figure (spelljson.go)
 				t.Power = min(max(e.Amount, 0), t.MaxPowerNow())
 				t.StatsDirty = true
@@ -1735,6 +1799,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 				t.Power = min(t.Power+n, t.MaxPowerNow())
 				t.StatsDirty = true
 			}
+			w.dpsPowerByLocked(caster, t.ServerID, t.Power-was) // the meter's power given (dpsheal.go)
 		case EffectPowerCap:
 			// lasting no time, the ceiling is a price paid now (powercap.go);
 			// one that lasts holds the power down as it goes on
@@ -1795,15 +1860,22 @@ func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Playe
 	}
 	top := t.MaxHPNow()
 	if t.HP >= top {
-		w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind)
-		w.healHateLocked(caster, t, n, 0) // a full target: a fifth of it is hate still (1967, aggro.go)
+		w.dpsWorthLocked(0, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: nothing restored (dpsheal.go)
+		w.healHateLocked(caster, t, n, 0)                                                           // a full target: a fifth of it is hate still (1967, aggro.go)
 		return
 	}
 	before := t.HP
 	t.HP = min(t.HP+n, top)
 	t.StatsDirty = true
-	w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind)
-	w.healHateLocked(caster, t, n, t.HP-before) // aggro.go
+	filled := t.HP - before
+	if owner, merc := w.dpsMercBodyLocked(caster); merc && kind.tagged() {
+		// a merc's heal: its owner's healing, its merc's share, wherever it
+		// landed (told as the merc's to its owner alone: dpsheal.go)
+		w.dpsAddByLocked(owner, dpsHeal, filled, numberByMerc, w.dpsMercOfLocked(owner, caster.ServerID), dpsMeterNow())
+		filled = 0
+	}
+	w.dpsWorthLocked(filled, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: what it restored (dpsheal.go)
+	w.healHateLocked(caster, t, n, t.HP-before)                                                      // aggro.go
 	if t.ServerID == caster.ServerID {
 		w.healAggroLocked(caster) // a creature it is green to comes now (aggro.go)
 	}
@@ -1901,8 +1973,11 @@ func (w *World) tickEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
 	}
 	w.advanceTickLocked(ae, now) // hot.go
 	times := 1
-	if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go)
-		ae.Rules.Twice, times = false, 2
+	if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go): a HoT's or PoT's, never a damage tick's
+		ae.Rules.Twice = false
+		if ae.HPTick >= 0 {
+			times = 2
+		}
 	}
 	for ; times > 0 && !t.IsDead(); times-- {
 		w.runTickLocked(t, ae, now)
@@ -1938,11 +2013,13 @@ func (w *World) runTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 				kind = ae.tickKind(true)
 			}
 		}
-		w.healLocked(caster, w.findSessionByEntityIDLocked(caster.ServerID), t, ae.HPTick, kind)
+		w.dpsByLocked(ae.Caster, func() { w.healLocked(caster, w.findSessionByEntityIDLocked(caster.ServerID), t, ae.HPTick, kind) }) // a merc's tick: its meter line (dpsmerc.go)
 	}
 	if ae.PowerTick > 0 && t.Power < t.MaxPowerNow() {
+		was := t.Power
 		t.Power = min(t.Power+ae.PowerTick, t.MaxPowerNow())
 		t.StatsDirty = true
+		w.dpsPowerLocked(ae.Caster, t.ServerID, t.Power-was) // the meter's power given (dpsheal.go)
 	}
 }
 
@@ -1950,8 +2027,8 @@ func (w *World) runTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 // what lasts (a damage tick; a hold, a slow or a stat change is kept, though
 // no creature moves or uses its stats yet).
 func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *session.Session, npc *NPC, now time.Time) {
-	if challengeBars(npc, caster.ServerID) || isMoogie(npc) {
-		return // another's duel: nothing of the spell lands (metalmoogie.go); Mr. Moogie, no player's (moogie.go)
+	if challengeBars(npc, caster.ServerID) || moogieSpares(npc, caster.ServerID, now) {
+		return // another's duel: nothing of the spell lands (metalmoogie.go); Mr. Moogie, but a consented player's (moogie.go)
 	}
 	caster.LastCombatTime = now
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
@@ -1962,6 +2039,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 		w.updateAggro(npc, caster.ServerID, 1) // resisted, it is angered all the same
 		return
 	}
+	w.swarmBreakLocked(npc, caster, cs.spell.Name, now) // a Harass on a boss rooted for its swarm (swarm.go)
 	for _, e := range cs.spell.Def.Effects {
 		switch e.Kind {
 		case EffectHP:
@@ -2012,6 +2090,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	if ae != nil && w.rootResistLocked(caster, casterSess, npc, ae, now) { // root.go
 		for i, old := range npc.Effects {
 			if old.SpellID == ae.SpellID {
+				refreshNPCDoT(old, ae, now)
 				npc.Effects = append(npc.Effects[:i], npc.Effects[i+1:]...)
 				break
 			}
@@ -2025,6 +2104,24 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 		w.affected[npc.ServerID] = npc
 		w.tickNPCEffectLocked(npc, ae, now)
 	}
+	if !npc.Dead && cs.takeHeroicSpellRoll() {
+		caster.heroicDamageProcs(true, func(amount int, element string) bool {
+			return w.heroicDamageLocked(casterSess, caster, npc, amount, element, now)
+		})
+	}
+}
+
+// refreshNPCDoT is a recast of a damage over time over the one of the same
+// spell still ticking on the creature (Heirloom petition 3353: Arryl recasts
+// Strangling Hold): the new one replaces it, its time renewed, but its first
+// tick is the old one's next, so a recast lands no tick at once and never
+// ticks faster than every 6 s, however often it is cast.
+func refreshNPCDoT(old, ae *ActiveEffect, now time.Time) {
+	if old.HPTick >= 0 || ae.HPTick >= 0 || old.NextTick.IsZero() || ae.NextTick.IsZero() ||
+		!now.Before(old.Until) || !old.NextTick.After(now) {
+		return
+	}
+	ae.NextTick = old.NextTick
 }
 
 // spellHitLocked is a spell's damage on a creature: the figure to the
@@ -2109,13 +2206,12 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 		return
 	}
 	ae.NextTick = ae.NextTick.Add(effectTick)
-	times := 1
-	if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go)
-		ae.Rules.Twice, times = false, 2
-	}
+	// one hit a tick: the workbook's first tick twice is a HoT's or PoT's, not
+	// a damage over time's (workbook.go; Heirloom petition 3353)
+	ae.Rules.Twice = false
 	ae.ticking = true
 	defer func() { ae.ticking = false }()
-	for ; times > 0; times-- {
+	{
 		if caster := w.Players[ae.Caster]; caster != nil && !npc.Dead {
 			sess := w.findSessionByEntityIDLocked(caster.ServerID)
 			hit := -creatureResists(ae.Rules.Resist, npc, arcaneDebuffed(ae.Rules.Resist, npc, ae.HPTick, now), now)

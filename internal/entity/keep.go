@@ -36,8 +36,10 @@ type KeptPlayer struct {
 	PowerBars    bool          `json:"power_bars,omitempty"`
 	PetEffects   bool          `json:"pet_effects,omitempty"`
 	GroupEffects bool          `json:"group_effects,omitempty"`
-	BuffWindow   bool          `json:"buff_window,omitempty"`
-	RaidRoster   bool          `json:"raid_roster,omitempty"`
+	// GroupEffectsV2: its client asked for version 2, names and times (groupeffects.go)
+	GroupEffectsV2 bool `json:"group_effects_v2,omitempty"`
+	BuffWindow     bool `json:"buff_window,omitempty"`
+	RaidRoster     bool `json:"raid_roster,omitempty"`
 	// RaidRosterGroups: its roster carries group numbers (raidsubgroups.go)
 	RaidRosterGroups bool `json:"raid_roster_groups,omitempty"`
 	// RaidRosterKinds: its roster carries each record's kind (raidroster.go)
@@ -70,6 +72,15 @@ type KeptPlayer struct {
 	// DPSMeter: its client draws a damage meter (dpsmeter.go); its fight ends
 	// at the restart
 	DPSMeter bool `json:"dps_meter,omitempty"`
+	// DPSMeterLayout: the layout it asked for (0 read as 1: a keep file of
+	// before layout 2)
+	DPSMeterLayout uint8 `json:"dps_meter_layout,omitempty"`
+	// FactionTrack: the words naming the faction its client follows on the
+	// HUD (factiontrack.go), sent again at the resume
+	FactionTrack string `json:"faction_track,omitempty"`
+	// StatFigures: its client's stat window was open, sent the offence and
+	// defence figures (statfigures.go)
+	StatFigures bool `json:"stat_figures,omitempty"`
 	// ProfanityOff: the player turned the profanity filter off (0x0045,
 	// /filter, or its client's setting: handlers/profanity.go)
 	ProfanityOff bool `json:"profanity_off,omitempty"`
@@ -92,6 +103,8 @@ type KeptPlayer struct {
 	Familiar *KeptFamiliar `json:"familiar,omitempty"`
 	// GMModes: its GM modes, Safe Mode and the rest (keepgm.go), nil none
 	GMModes *KeptGMModes `json:"gm_modes,omitempty"`
+	// NPCDebuffs: its client draws its effects on creatures under their plates (npcdebuffs.go)
+	NPCDebuffs bool `json:"npc_debuffs,omitempty"`
 }
 
 // KeptLockout is a spell's lockout and what is left of it.
@@ -124,10 +137,11 @@ type KeptGroup struct {
 	Members []uint32 `json:"members"`
 	// a raid's own (raidrules.go): its flag, its loot rule, its helper and main
 	// assist by their characters
-	Flagged bool     `json:"flagged,omitempty"`
-	Loot    LootRule `json:"loot,omitempty"`
-	Helper  uint32   `json:"helper,omitempty"`
-	Assist  uint32   `json:"assist,omitempty"`
+	Flagged      bool     `json:"flagged,omitempty"`
+	Loot         LootRule `json:"loot,omitempty"`
+	LootSelected bool     `json:"loot_selected,omitempty"`
+	Helper       uint32   `json:"helper,omitempty"`
+	Assist       uint32   `json:"assist,omitempty"`
 	// Subs: each member's group inside the raid, by Members' places
 	// (raidsubgroups.go); none from a server before them: filled again
 	Subs []uint8 `json:"subs,omitempty"`
@@ -161,12 +175,20 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 		Target: p.TargetObjectID, PowerBars: p.PowerBars, RaidRoster: p.RaidRoster, RaidRosterGroups: p.RaidRosterGroups, RaidRosterKinds: p.RaidRosterKinds, RaidWindows: p.RaidWindows, DuelWindow: p.DuelWindow, GM: p.GM, HideGMTag: p.HideGMTag, SubGM: p.SubGM, Flying: p.Flying, Noclip: p.Noclip,
 		Place: [3]float32{p.X, p.Y, p.Z}, World: p.World, PetEffects: p.PetEffects}
 	k.BuffWindow = p.BuffWindow
-	k.GroupEffects = p.GroupEffects
+	k.StatFigures = p.StatFigures
+	k.GroupEffects, k.GroupEffectsV2 = p.GroupEffects, p.GroupEffectsV2
+	k.NPCDebuffs = p.NPCDebuffs
 	k.RaceLabels = p.RaceLabels
 	k.WeatherDraws = p.WeatherDraws
 	k.RecordWindow = p.RecordWindow
 	k.Jumps = p.Jumps
+	if p.factionTrack != nil {
+		k.FactionTrack = p.factionTrack.asked
+	}
 	k.DPSMeter = p.dps != nil
+	if p.dps != nil {
+		k.DPSMeterLayout = p.dps.layout
+	}
 	k.ProfanityOff, k.ProfanityMedium = p.ProfanityFilterOff, p.ProfanityFilterMedium
 	k.LFG, k.GroupChatHidden = p.LFG, p.GroupChatHidden
 	if p.pvp.on {
@@ -216,12 +238,19 @@ func (w *World) RestoreKeptPlayer(sess *session.Session, k KeptPlayer, now time.
 	p.LFG, p.GroupChatHidden = k.LFG, k.GroupChatHidden
 	p.PetEffects, p.petEffectsSent, p.petEffectsDue = k.PetEffects, "", k.PetEffects // its pet's set again once the pet is back
 	p.BuffWindow, p.buffWindowSent, p.buffWindowDue = k.BuffWindow, "", k.BuffWindow // its buff window's set again (buffwindow.go)
+	// its offence and defence figures again (statfigures.go)
+	p.StatFigures, p.statFiguresSent, p.statFiguresDue = k.StatFigures, "", k.StatFigures
 	// its members' icons again (groupeffects.go)
-	p.GroupEffects, p.groupEffectsSent, p.groupEffectsDue = k.GroupEffects, "", k.GroupEffects
+	p.GroupEffects, p.GroupEffectsV2, p.groupEffectsSent, p.groupEffectsDue = k.GroupEffects, k.GroupEffectsV2, "", k.GroupEffects
+	// its effects on creatures again (npcdebuffs.go)
+	p.NPCDebuffs, p.npcDebuffsSent, p.npcDebuffsDue = k.NPCDebuffs, "", k.NPCDebuffs
 	p.RaidRoster, p.raidRosterSent, p.RaidRosterGroups, p.RaidRosterKinds = k.RaidRoster, "", k.RaidRosterGroups, k.RaidRosterKinds
 	p.RaidWindows, p.raidStateSent = k.RaidWindows, "" // the state again at the next pass (raidrules.go)
 	if k.DPSMeter {
-		p.dps = &dpsMeter{} // the next figure starts its fight (dpsmeter.go)
+		p.dps = &dpsMeter{layout: max(k.DPSMeterLayout, dpsMeterLayout)} // the next figure starts its fight (dpsmeter.go)
+	}
+	if k.FactionTrack != "" { // its standing again at the next pass (factiontrack.go)
+		p.factionTrack = &factionTrack{asked: k.FactionTrack, name: w.resolveFactionTrackLocked(k.FactionTrack), due: true}
 	}
 	p.GM, p.HideGMTag, p.SubGM = k.GM, k.HideGMTag, k.SubGM
 	p.DuelWindow = k.DuelWindow
@@ -332,7 +361,7 @@ func (w *World) KeepGroups() []KeptGroup {
 	defer w.mu.RUnlock()
 	var out []KeptGroup
 	for _, g := range w.groups {
-		k := KeptGroup{ID: g.ID, Flagged: g.flagged, Loot: g.rules.loot}
+		k := KeptGroup{ID: g.ID, Flagged: g.flagged, Loot: g.rules.loot, LootSelected: g.rules.lootSelected}
 		var subs map[EntityID]uint8 // a raid's groups inside it (raidsubgroups.go)
 		if raidingLocked(g) {
 			subs = w.subgroupsLocked(g)
@@ -380,7 +409,7 @@ func (w *World) RestoreGroups(groups []KeptGroup) (int, error) {
 			continue
 		}
 		g := &Group{ID: k.ID, lastRoster: map[EntityID]string{}, raid: len(k.Members) > GroupWindowSize,
-			flagged: k.Flagged, rules: raidRules{loot: k.Loot}}
+			flagged: k.Flagged, rules: raidRules{loot: k.Loot, lootSelected: k.LootSelected}}
 		for i, c := range k.Members {
 			if p := w.playerByCharacterLocked(c); p != nil && p.GroupID == 0 {
 				g.Members = append(g.Members, p.ServerID)

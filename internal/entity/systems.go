@@ -23,18 +23,31 @@ const (
 // with the lock let go (respawn.go).
 func (w *World) Tick(now time.Time) {
 	due, gates, gone := w.tickLocked(now)
-	w.runDuelPurse()        // a duel's wager held or paid (duelpurse.go)
-	w.runCombatRecords()    // a PvP death or a duel's end counted (combatrecord.go)
+	w.ticks.mark(tsAfterLock) // unlocking and returning from tickLocked
+	w.runDuelPurse()          // a duel's wager held or paid (duelpurse.go)
+	w.ticks.markPost("duel purse")
+	w.runCombatRecords() // a PvP death or a duel's end counted (combatrecord.go)
+	w.ticks.markPost("combat records")
+	w.runBestiary() // the creatures met and killed, written (bestiary.go)
+	w.ticks.markPost("bestiary")
 	w.runProgressSaves(now) // a level gained, and experience every few minutes, written (progresssave.go)
+	w.ticks.markPost("progress saves")
 	w.runRespawns(due)
+	w.ticks.markPost("respawns")
 	w.runGates(gates)
-	w.runTravels()    // the spells that send players to a named place (gates.go)
-	w.runHeroCalls()  // Call of the Hero's members asked (callhero.go)
-	w.runHandsBack()  // the hands a switch took off for a cast, back after it (cast.go)
-	w.runMercNotes()  // what became of the mercs, to the handlers (merc.go)
+	w.ticks.markPost("gates")
+	w.runTravels() // the spells that send players to a named place (gates.go)
+	w.ticks.markPost("travels")
+	w.runHeroCalls() // Call of the Hero's members asked (callhero.go)
+	w.ticks.markPost("hero calls")
+	w.runHandsBack() // the hands a switch took off for a cast, back after it (cast.go)
+	w.ticks.markPost("hands back")
+	w.runMercNotes() // what became of the mercs, to the handlers (merc.go)
+	w.ticks.markPost("merc notes")
 	w.runAmbient(now) // the NPCs' unprompted lines, npcdialog read with no lock held (ambient.go)
+	w.ticks.markPost("ambient dialogue")
 	w.runCorpsesGone(gone)
-	w.ticks.mark(tsAfterLock)
+	w.ticks.markPost("corpses gone")
 }
 
 // tickLocked is the tick's systems under the world lock. It returns the
@@ -79,9 +92,11 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.genieSystem(now)       // the lamps' genies and their windows (genie.go)
 	w.portalSystem(now)      // the Summoning Portals' time (summonportal.go)
 	w.metalMoogieSystem(now) // Mr. Moogie's challenge (metalmoogie.go)
+	w.reserveSystem(now)     // woken creatures kept for their parties (reserve.go)
 	w.bufferSystem(now)      // Buffer's casts landing (buffer.go)
 	w.ctfSystem(now)         // capture the flag's queue and match (ctf.go)
 	w.dungeonsSystem(now)    // the dungeons: who may stand in each instance, the empty ones closed (dungeons.go)
+	w.encounterSystem(now)   // the instances' scripted fights (mythicnagafen.go)
 	w.homesSystem(now)       // the homes: who may stand in each, the yards' edges (homes.go)
 	w.readySystem(now)       // the groups' ready checks' ends (readycheck.go)
 	w.rareCycleSystem(now)   // the NPCs only sometimes there (npcrarecycle.go)
@@ -96,6 +111,7 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.potionSystem(now)
 	t.mark(tsPotions)
 	gone := w.corpseSystem(now)
+	w.creaturePetsSystem(now) // the pets creatures summon (creaturepets.go)
 	t.mark(tsCorpses)
 	w.roamSystem(now)
 	t.mark(tsRoam)
@@ -144,8 +160,11 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.petEffectsSystem(now) // the pet's effects, to the clients that draw them (peteffects.go)
 	// the members' effects, to the clients that draw them (groupeffects.go)
 	w.groupEffectsSystem(now)
+	w.npcDebuffsSystem(now) // the player's effects on creatures, under their plates (npcdebuffs.go)
 	w.buffWindowSystem(now) // the buff window's set, to the clients that draw it (buffwindow.go)
 	w.dpsMeterSystem(now)   // the damage meters' fights, to the clients that draw them (dpsmeter.go)
+	w.statFiguresSystem()   // the offence and defence figures, to the stat windows open (statfigures.go)
+	w.factionTrackSystem()  // a followed faction's standing, to the clients that track one (factiontrack.go)
 	t.mark(tsPowerSync)
 	w.tickSeenLocked()
 	return due, gates, gone
@@ -203,6 +222,13 @@ func (w *World) aiSystem(now time.Time) {
 		}
 		if npc.heldNow(now) {
 			// held at 1 hit point: frozen where it stands, nothing of its own done (deathhold.go)
+			npc.stopMoving()
+			npc.loseDueHits(now)
+			continue
+		}
+		if npc.mythic != nil && w.mythicHoldsLocked(npc, now) {
+			// a scripted fight's boss shielded at a gate, or round his breath's impact: no swing, his hate
+			// kept (mythicnagafen.go)
 			npc.stopMoving()
 			npc.loseDueHits(now)
 			continue
@@ -444,11 +470,16 @@ func (w *World) regenSystem(now time.Time) {
 
 		// HoT and PoT, in a fight or out of one (regen.go); a spell's price
 		// over time may take the last hit point (the Lich form's)
+		hp, power := p.HP, p.Power
 		if p.regenTick() {
 			dead = append(dead, p)
 			continue
 		}
-		w.tellPlayerStatHoTLocked(p) // a spell's HoT stat, its part alone (hotfigures.go)
+		// a spell's HoT stat, its part alone (hotfigures.go), counted on the
+		// meter as far as the tick restored; its PoT stat's power the same
+		// (dpsheal.go)
+		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p) })
+		w.dpsStatPoTLocked(p.Effects, p.ServerID, p.Power-power)
 		w.tellPlayerMealHoTLocked(p) // a meal's and a drink's (hotfigures.go, petition 2688)
 	}
 	for _, p := range dead {
@@ -508,6 +539,11 @@ func (w *World) entityChannelSyncSystem() {
 		return
 	}
 
+	// each entity's own part made once this pass, every viewer's laid over
+	// it (chancache.go: the owner 2026-11-26, "cache the other items like
+	// mercs"; pprof: entity channel sync 13% of a shard's CPU)
+	cache := &w.chanCache
+	cache.reset()
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
 			return true
@@ -527,7 +563,7 @@ func (w *World) entityChannelSyncSystem() {
 			objectID := vis.ChannelObjectID[i]
 
 			// made in the pass's buffers, copied onto the channel
-			stateData := w.serializeEntityForChannelIn(&w.chanScratch, sess, id, objectID)
+			stateData := w.serializeEntityChannelCached(cache, &w.chanScratch, sess, id, objectID)
 			if stateData != nil {
 				SetEntityState(conn.GetServerObject(i+1), stateData)
 			}

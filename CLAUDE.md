@@ -153,6 +153,12 @@ NPC's enemy, dummy's player, death, owner or hit points calls `wakeNPCLocked`** 
 that sets a fight or death by hand after the first tick calls `wakeNPCLocked` too (`EQOA_CHECK_NPC_SETS=log` lists
 every such place in one run).
 
+**Tick caches** (2026-11-26): `entityChannelSyncSystem` makes each entity's own part of its channel once a pass and
+lays each viewer's part over it (`entity/chancache.go`: a new viewer-dependent write goes in
+`serializeEntityChannelCached` too, in `serializeEntityDiscIn`'s order); buff lines are read once a text and a
+spell's lines kept while its figures are unchanged (`entity/linecache.go`). Both are held to the old paths
+byte for byte by their tests (`chancache_test.go`, `linecache_test.go`).
+
 **The tick timer** (`entity/ticktime.go`) times each system as a lap: a `Tick:` log line every minute, a turn past
 50 ms its own line, `#ticks` in the game.
 
@@ -264,19 +270,25 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | PvP flag | `entity/pvp.go`, `handlers/pvp.go`, `world.pvp` |
 | /afk: the [AFK] name tag (first dropped), away message on tells, ends at chat, attack, cast or a 2-unit move; kept over a keep restart | `entity/afk.go`, `handlers/afk.go` |
 | Monster name and level on □ | `handlers/mobinfo.go`, `world.mob_info` |
+| A creature's details and loot chart on a client's ask (vanilla's right click; 0x7EFA-0x7EFC): name, level, class, con, hit points, what its corpse can hold with each item's chance a kill, read off the corpse's own loot model; QoL-locked | `handlers/mobdetails.go`, `world.mob_details` |
+| Legacy forms: a class mastery rank that casts an ability's older form (table `legacyforms`: ability, legacy spell, rank); the book unchanged, the next cast after a removal the present form; QoL-locked | `handlers/legacyforms.go`, `database/legacyforms.go`, `tools/legacy_forms_20261126.py` |
 | [OG] and [HC] (hardcore) characters, memorial | `handlers/ogaccount.go`, `hardcore*.go`, `hc*.go`, `memorial.go`, `entity/hcrules.go`, `internal/fallen`, `world.og_accounts`, `world.hardcore` |
 | Profanity filter, item links in chat | `handlers/profanity.go`, `handlers/itemlinks.go` |
 | Combat record (PvP, duels) | `entity/combatrecord.go`, table `charrecord` |
+| Bestiary: the creature kinds each character met (hate) and killed, by the zone they spawn in (the map's camps' zones, a heroic dungeon, a town's wilds); vanilla's Character > Bestiary pages (0x7EF4/0x7EF5); off where the QoL additions are | `entity/bestiary.go`, `handlers/bestiary.go`, table `charbestiary` |
 | Capture the flag, the siege | `entity/ctf*.go`, `entity/siege.go`, `handlers/ctf.go`, `handlers/siege.go`, `world.ctf`, `world.siege` |
 | Player homes (instanced world) | `entity/homes.go`, `handlers/homes.go`, `world.homes` |
-| Instanced raid dungeons (world 14), the lockout before a new instance | `entity/dungeons.go`, `dungeonlockout.go`, `handlers/dungeons.go`, `world.dungeons` |
+| Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
 | Mail, resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
 | Bug reports as petitions with the server's view | `handlers/bugreport.go`, `petitionview.go`; bug board `handlers/bugboard.go` |
+| Idea Contributors board (adopted feature requests) | `handlers/ideaboard.go`, table `petitionadopted`; mark with `tools/adopt_feature.py` or the panel's Adopted features |
 | Camp fix reports | `handlers/campfixreview.go`, `cmd/campfixfile` |
 | Character transfers | `internal/transfers`, `database/transfers.go`, `internal/charmove` |
 | Password resets, account e-mail | `tcp/accountpassword.go`, `internal/accountmail`, `internal/mailer`, `tcp/station*.go`, `handlers/emailgate.go` |
 | Rehabilitators (resets) | `handlers/rehab*.go`, `database/rehab.go` |
 | Quest marks, quest items waiting for room | `handlers/questheadmarks.go`, `handlers/questroom.go`, `quests.markers` |
+| A quest offered at a place, not only by its giver (`quests.offerworld/x/y/z/radius/height`): offered to one who may take it on stepping in, once each coming in, its words a pop-up; its map "!" there (petitions 3322/3325) | `handlers/questplaceoffer.go` |
+| A step's events at a place (`{"on":"near", ...}`, its own place or the step's): run once each coming in by a player on the step, not while a trigger among them is held by its lock (petition 3332, Tallon's fortress woken again) | `handlers/questnear.go` |
 | The live client's feature word, group search, auction stacks | `handlers/livefeatures.go`, `lfg.go`, `auction*.go` |
 | Ascended raid gear | `database/ascended.go`, `entity/ascended.go`, `tools/ascend_boss_loot.py` |
 | Heirloom gear, armour dyers, capes | `handlers/heirloom.go`, `handlers/dyer.go`, `entity/capes.go`, `world.heirlooms`, `world.capes` |
@@ -284,11 +296,13 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Hogarth's gem setting (Gems of Khalimet in the Khal weapons) | `handlers/gemsetter.go`, `database/gemsetting.go` (table `gemsetting`), `tools/harbingers_20261122.py` |
 | Races and classes past the game's; custom race options | `entity/creation.go`, `entity/raceoptions.go`, `database/charlook.go`, `world.open_races`, `world.all_classes` |
 | Guilds | `entity/guild.go`, `database/guilds.go` |
-| Creatures with companions | `entity/companion.go` |
+| Creatures with companions; the pets creatures summon (table `npcpets`, `tools/creature_pets_20261125.py`) | `entity/companion.go`, `entity/creaturepets.go`, `database/npcpets.go` |
 | Genie's Lamp, Fang of the Wolf, Summoning Portal, Barrel of Monkeys, Rock of Freeport | `handlers/genie.go`, `wolffang.go`, `summonportal.go`, `monkeybarrel.go`, `rockfreeport.go` |
 | Safe mode, hiding others' mercenaries, the welcome guide (daily box, /tutorial: the guide's pages and the Commands/features topics, one 0x0034 window at a time, CLIENT's Close the exit; the topics' words all in `welcometopics.go`) | `handlers/safemode.go`, `hidemercs.go`, `welcome.go`, `welcometopics.go` |
 | The Teleporter | `handlers/teleporter.go`, `world.teleporter` |
-| Mercenaries; `/merc camp` (holds until its owner goes 125 off; kept over a keep restart) | `entity/merc*.go`, `entity/merccamp.go`, `handlers/merc.go`, `world.mercs` |
+| Mercenaries; `/merc camp` (holds until its owner goes 125 off; kept over a keep restart); food and drink given, shown, and a low-power line (`entity/mercmeal.go`); `/merc were` (a were form its owner's book holds: `mercwere.go`) | `entity/merc*.go`, `entity/merccamp.go`, `handlers/merc.go`, `world.mercs` |
+| Trading items to one's own merc through the trade window (vanilla asks it; CLIENT's RequestTrade asks only a player, so never the PS2): the merc's give rules (`giveRefusal`, `giveN`, `roomFor`), no tunar | `handlers/merctrade.go`, `mercinv.go` |
+| Players name their mercs and summoned pets (`/merc [name or 1-3] rename <name>`, `/pet rename <name>`; a character's name rules + the name filter + names the world holds; a pet's kept by spell in `petnames`; every ask in `petnamelog`, the filter's catches as outcome `filtered` and `PetRename: FILTERED` log lines) | `handlers/petrename.go`, `entity/petrename.go`, `database/petnames.go` |
 | Testing Heroes faction | `entity/heroes.go`, `handlers/heroes.go`, `world.testing_heroes` |
 | Hazards, no-roam areas, teleport orbs | `entity/hazards.go`, `noroam.go`, `orbs.go` (tables of the same names) |
 | Quick chat kept, buyback, packs and banks past 40, account bank | `handlers/hotkeys.go`, `buyback.go`, `itemlists.go`, `accountbank.go`, `entity/itemslots.go` |
@@ -397,10 +411,11 @@ The PS2 CLIENT (and its decomp) and packet captures are the source of truth, not
   capability after world entry, a client that understands it answers, and only then is it sent anything. A PS2
   never answers and gets the retail behaviour (often a chat line instead). Examples: more entities in view (0x7E00),
   others' power (0x7E01/0x7E02), the live look and auras (0x7E0C), pet effects (0x7E32/0x7E33), the group
-  members' effects as tiny icons on their bars (0x7EC0/0x7EC1, `entity/groupeffects.go`), number colours,
+  members' effects as tiny icons on their bars (0x7EC0/0x7EC1, `entity/groupeffects.go`), the player's
+  debuffs under the creatures' plates (0x7EC2/0x7EC3, `entity/npcdebuffs.go`), number colours,
   DPS meter (0x7E3B/0x7E3C), raid windows (0x7E42/0x7E44), more answers per dialog box (0x7E71; CLIENT's `Msg0034`
   overruns past six), the dye picker, quest marks and tracker, NPC tints and glows, weather timelines
-  (0x7E93/0x7E94). **Reserve a new 0x7Exx in `opcodes.go` before using it.** A keep restart keeps what a session asked
+  (0x7E93/0x7E94), the stat window's real offence and defence figures (0x7E84/0x7E85, `entity/statfigures.go`). **Reserve a new 0x7Exx in `opcodes.go` before using it.** A keep restart keeps what a session asked
   for; a takeover's new client asks again.
 - **Never sent by a real server**: `0x0728`, `0x002E`. Character list counts and fields are ZIGZAG. 0x07D1 is
   int32 -1 (the expansion mask).

@@ -212,7 +212,7 @@ func (w *World) TemporaryNPCs() []NPCState {
 	w.mu.RLock()
 	var out []NPCState
 	for _, npc := range w.NPCs {
-		if npc.Temporary {
+		if npc.Temporary && npc.petOf == 0 { // a creature's summoned pet is no GM's spawn (creaturepets.go)
 			out = append(out, w.npcStateLocked(npc))
 		}
 	}
@@ -283,6 +283,14 @@ func (w *World) ReloadNPCs(store *database.NPCStore) (loaded, removed int, err e
 			keep[fresh.ServerID] = true
 			if npcSameRecord(existing, fresh) {
 				continue // unchanged: left as it is, fight and all
+			}
+			// a camp's spawn standing as another of its kinds, or a placeholder
+			// standing as its rare: unchanged when it is that kind as its row
+			// would make it now (campspawn.go, npcrare.go). Until this every
+			// reload made such a one its row's kind again: Tak Frostbiter, up on
+			// a Freezeblood placeholder, gone a minute later (Heirloom petition 2568)
+			if kind := w.standingKindLocked(existing); kind != nil && npcSameRecord(existing, w.kindOnRowLocked(rec, kind)) {
+				continue
 			}
 			fresh.HiddenUntil = hold
 			w.charmGoesForRemakeLocked(existing)
@@ -417,18 +425,17 @@ func (w *World) PlayerByCharacter(serverID uint32) (PlayerState, bool) {
 	return PlayerState{}, false
 }
 
-// SetPlayerLook puts a face and hair on a character in the world where it
-// stands: every client's channel shows them at the next tick. It reports false
-// for a character not in the world.
-func (w *World) SetPlayerLook(serverID uint32, face, hairStyle, hairLength, hairColor int) bool {
+// SetSelectedPlayerLook applies the appearance picked by a returning session
+// to the live player it takes over. A chosen model replaces the base body.
+func (w *World) SetSelectedPlayerLook(record *database.CharacterRecord, model int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	p := w.playerByCharacterLocked(serverID)
-	if p == nil {
-		return false
+	if p := w.playerByCharacterLocked(uint32(record.ServerID)); p != nil {
+		p.FaceOption, p.HairStyle, p.HairLength, p.HairColor = record.FaceOption, record.HairStyle, record.HairLength, record.HairColor
+		if model != 0 {
+			p.ModelID = model
+		}
 	}
-	p.FaceOption, p.HairStyle, p.HairLength, p.HairColor = face, hairStyle, hairLength, hairColor
-	return true
 }
 
 // SetPlayerLevel sets an online player's level where the game holds it: its

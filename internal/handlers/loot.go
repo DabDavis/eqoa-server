@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -30,9 +31,12 @@ import (
 //     0x0018, the corpse as a VIItemList (buildLoot), each record keyed by
 //     its position. A client not in play answers 0x0016 at once
 //     (LootNoWindow).
-//   - 0x0019 {u32 key, u32 count} (LootOne 0x00BCAB?? → SendLoot(25, ...)):
-//     that record into the inventory, answered as the game answers it: 0x0019
-//     {u8 slot, zigzag} (Msg0019, the record moved in place, the window and its
+//   - 0x0019 {u32 key, u32 count} (LootOne 0x00BCB038 → SendLoot(25,
+//     m_corpse.GetSlotId(i), ...): the row's KEY, as 0x0018 gave it, never
+//     renumbered; windowSlotLocked): that record into the inventory, answered
+//     as the game answers it: 0x0019 {u8 POSITION, zigzag} (Msg0019's
+//     VIItemList::Get/Took index the rows; Took moves the rest up, keys and
+//     all), the record moved in place, the window and its
 //     selection left as they are) when that leaves the client's corpse and
 //     inventory as the server's (lootInPlaceLocked); else 0x003B and the corpse
 //     sent again (0x0016, then 0x0018 while anything is left). CLIENT's 0x0018
@@ -73,8 +77,11 @@ type lootState struct {
 	mu      sync.Mutex
 	corpses map[entity.EntityID]*corpse
 	open    map[*session.Session]entity.EntityID
-	since   map[*session.Session]time.Time  // each open window's last opening or take (lootrights.go)
-	drops   map[entity.EntityID]*questDrops // loot steps' drops (questloot.go)
+	since   map[*session.Session]time.Time // each open window's last opening or take (lootrights.go)
+	// keys are the record keys each open window holds, in its order (sentLocked,
+	// windowSlotLocked): what a take's key means on that client
+	keys  map[*session.Session][]uint32
+	drops map[entity.EntityID]*questDrops // loot steps' drops (questloot.go)
 	// pending is the deaths (time.Time, by NPC) whose kill the quests have not
 	// worked yet: their loot steps' drops still to come (questloot.go). A
 	// sync.Map: marked under the World's lock, never the loot's
@@ -85,12 +92,14 @@ type lootState struct {
 	nextRoll int
 	// listed is the corpse each master looter was last listed, by character
 	listed map[uint32]entity.EntityID
+	// asked is when each character was warned of a loot lockout (lootlockout.go)
+	asked map[lootLockoutAsk]time.Time
 }
 
 func (h *NPCWindowHandler) loots() *lootState {
 	h.lootOnce.Do(func() {
 		h.loot = &lootState{corpses: map[entity.EntityID]*corpse{}, open: map[*session.Session]entity.EntityID{},
-			since: map[*session.Session]time.Time{},
+			since: map[*session.Session]time.Time{}, keys: map[*session.Session][]uint32{},
 			drops: map[entity.EntityID]*questDrops{}, rolls: map[int]*lootRoll{}}
 	})
 	return h.loot
@@ -135,9 +144,10 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootAnotherOwner))
 		return true
 	}
+	ls := h.loots()
+	h.workPendingKill(ls, npc.ServerID, died) // its quest drops on it before it opens (questloot.go)
 	var won []winTake
 	defer func() { tellWinsQuests(won) }() // after the lock: a raid's won items taken (raidloot.go)
-	ls := h.loots()
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	h.takeRaidKillLocked(ls, npc, died) // a raid's kill, rolled at its death (raidloot.go)
@@ -162,6 +172,8 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	h.giveCorpseCoins(sess, npc, c.tunar)
 	c.tunar = 0
 	view := ls.viewLocked(npc.ServerID, c, h.charOf(sess))
+	h.warnCorpseLootLockouts(sess, h.charOf(sess), view, now)
+	ls.sentLocked(sess, view)
 	SendLoot(sess, view)
 	h.raidOpenedLocked(sess, ls, npc, c)
 	if h.refreshCorpse != nil {
@@ -447,6 +459,7 @@ func (h *NPCWindowHandler) corpseGoneLocked(ls *lootState, id entity.EntityID) {
 		if open == id {
 			delete(ls.open, s)
 			delete(ls.since, s)
+			delete(ls.keys, s)
 			queueReliable(s, protocol.OpcodeClientCloseLoot, closeLootPayload())
 		}
 	}
@@ -486,12 +499,16 @@ func (h *NPCWindowHandler) resendCorpse(sess *session.Session, ls *lootState, c 
 	h.servedHoldersLocked(c, sess, h.charOf(sess), sessionInvList(sess))
 	view := ls.viewLocked(id, c, h.charOf(sess))
 	if len(view) == 0 {
+		delete(ls.open, sess) // the 0x0016 above closed CLIENT's window: nothing to send again later
+		delete(ls.since, sess)
+		delete(ls.keys, sess)
 		if now := h.lootClock(); open && ls.pendingLocked(id, c, now) {
-			ls.since[sess] = now // the kill's quest drops to come: shown when placed (QuestDropsPlaced)
+			// the kill's quest drops still to come: the corpse lies on for them
+			// (emptyLocked), for its looter to open again, but no window is kept
+			// to be opened on them when placed (Heirloom petition 2980: a window
+			// emptied by Take all came back seconds later on a player gone)
 			return
 		}
-		delete(ls.open, sess)
-		delete(ls.since, sess)
 		if now := h.lootClock(); open && ls.emptyLocked(id, c, now) {
 			h.emptiedLocked(ls, id, c)
 		} else if open {
@@ -502,6 +519,7 @@ func (h *NPCWindowHandler) resendCorpse(sess *session.Session, ls *lootState, c 
 	if open {
 		ls.since[sess] = h.lootClock() // a take: still looting (lootrights.go)
 	}
+	ls.sentLocked(sess, view)
 	SendLoot(sess, view)
 	h.masterListLocked(sess, c) // after every 0x0018 to its master looter (raidloot.go)
 }
@@ -559,6 +577,7 @@ func (h *NPCWindowHandler) closeLoot(sess *session.Session) {
 	id, open := ls.open[sess]
 	delete(ls.open, sess)
 	delete(ls.since, sess)
+	delete(ls.keys, sess)
 	queueReliable(sess, protocol.OpcodeClientCloseLoot, closeLootPayload())
 	if c := ls.corpses[id]; open && c != nil {
 		h.servedHoldersLocked(c, nil, 0, nil) // the kill's characters that need no copy (lootshare.go)
@@ -571,8 +590,45 @@ func (h *NPCWindowHandler) closeLoot(sess *session.Session) {
 	ls.mu.Unlock()
 }
 
+// sentLocked is a 0x0018 of view to sess: the window CLIENT then holds keys
+// its records 0, 1, 2... (buildLoot's), at most maxCorpseItems of them.
+func (ls *lootState) sentLocked(sess *session.Session, view []database.CharInventoryEntry) {
+	keys := make([]uint32, min(len(view), maxCorpseItems))
+	for i := range keys {
+		keys[i] = uint32(i)
+	}
+	ls.keys[sess] = keys
+}
+
+// windowSlotLocked is the position in sess's window of the record a take's key
+// names, or -1. CLIENT's LootOne sends a row's key, not its row
+// (m_corpse.GetSlotId(i), the record's m_invIndex as 0x0018 gave it), and a
+// 0x0019 answered in place moves the rows under it down without renumbering a
+// key (VIItemList::Took), so after one such take key and row part.
+func (ls *lootState) windowSlotLocked(sess *session.Session, key uint32) int {
+	keys, held := ls.keys[sess]
+	if !held { // no 0x0018 on record (a window from before a restart): it was sent keyed by position
+		return int(key)
+	}
+	for i, k := range keys {
+		if k == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// tookFromWindowLocked is a 0x0019 answered in place that left nothing of the
+// record at position i: CLIENT's Took drops that row and the rows after it move
+// up, keeping their keys.
+func (ls *lootState) tookFromWindowLocked(sess *session.Session, i int) {
+	if keys := ls.keys[sess]; i >= 0 && i < len(keys) {
+		ls.keys[sess] = append(keys[:i], keys[i+1:]...)
+	}
+}
+
 // HandleLootItem is 0x0019 {u32 key, u32 count} (SendLoot): the record with
-// that key into the inventory, as many as it holds.
+// that key (windowSlotLocked) into the inventory, as many as it holds.
 func (h *NPCWindowHandler) HandleLootItem(sess *session.Session, msg *protocol.Message) error {
 	r := buffer.NewReader(msg.Data())
 	key, e1 := r.ReadUint32()
@@ -593,7 +649,7 @@ func (h *NPCWindowHandler) HandleLootItem(sess *session.Session, msg *protocol.M
 	}
 	id, char := ls.open[sess], player.CharServerID
 	view := ls.viewLocked(id, c, char)
-	i := int(key)
+	i := ls.windowSlotLocked(sess, key)
 	if i < 0 || i >= len(view) || n == 0 {
 		h.resendCorpse(sess, ls, c)
 		return nil
@@ -603,6 +659,11 @@ func (h *NPCWindowHandler) HandleLootItem(sess *session.Session, msg *protocol.M
 	// answered with 0x0019 (lootInPlaceLocked)
 	before := append([]database.CharInventoryEntry(nil), view[:min(len(view), maxCorpseItems)]...)
 	rec := view[i]
+	lock, now := lootLockoutFor(rec.Pattern.PatternID), h.lootClock()
+	if why := h.lootLockoutRefusal(char, lock, now); why != "" {
+		tellLootLockoutRefusal(sess, why)
+		return nil
+	}
 	count := min(int(n), rec.StackLeft)
 	room := inv.wouldAdd(rec.Pattern.PatternID, count, rec.Pattern.MaxStack)
 	took := inv.loreRoom(&rec.Pattern, room)
@@ -621,16 +682,25 @@ func (h *NPCWindowHandler) HandleLootItem(sess *session.Session, msg *protocol.M
 	if took < count {
 		SendClientMessage(sess, lootNoRoom) // the rest of the stack stays
 	}
+	if took > 0 && !ls.lootLockoutAgreedLocked(sess, char, id, lock, now) {
+		return nil
+	}
 	if took > 0 {
-		out, k, err := h.giveItem(player, inv, rec, took, 0)
+		out, k, err := h.giveItemWithLockout(player, inv, rec, took, 0, lock, now)
 		if err != nil {
 			log.Printf("Loot: %s: %v", player.Name, err)
+			if errors.Is(err, database.ErrLootLocked) {
+				tellLootLockoutRefusal(sess, h.lootLockoutRefusal(char, lock, now))
+			}
 		} else {
 			ls.tookLocked(id, c, char, i, took)
 			inPlace := count == rec.StackLeft && took == room &&
 				h.lootInPlaceLocked(sess, ls, id, c, char, before, i, took, out, k)
 			if inPlace {
 				queueReliable(sess, protocol.OpcodeClientLoot, lootTookPayload(i, took))
+				if took == rec.StackLeft {
+					ls.tookFromWindowLocked(sess, i) // Msg0019's Took, as the client's list moves
+				}
 			} else {
 				queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(out, k, readsCapes(sess)))
 			}
@@ -706,7 +776,8 @@ func (h *NPCWindowHandler) HandleLootAll(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 	id, char := ls.open[sess], player.CharServerID
-	if loreStopsTakeAll(inv, ls.viewLocked(id, c, char)) {
+	view := ls.viewLocked(id, c, char)
+	if lootLockoutStopsTakeAll(view) || loreStopsTakeAll(inv, view) {
 		looted = h.lootAllByOne(sess, ls, c, player, inv)
 		return nil
 	}
@@ -779,12 +850,25 @@ func (h *NPCWindowHandler) lootAllByOne(sess *session.Session, ls *lootState, c 
 	var looted []lootTake
 	id, char := ls.open[sess], player.CharServerID
 	left, said := false, map[int]bool{}
+	locked := map[string]bool{}
+	now := h.lootClock()
 	for i := 0; ; {
 		view := ls.viewLocked(id, c, char)
 		if i >= len(view) {
 			break
 		}
 		rec := view[i]
+		lock := lootLockoutFor(rec.Pattern.PatternID)
+		if locked[lock.Key] {
+			i++
+			continue
+		}
+		if why := h.lootLockoutRefusal(char, lock, now); why != "" {
+			locked[lock.Key] = true
+			tellLootLockoutRefusal(sess, why)
+			i++
+			continue
+		}
 		room := inv.wouldAdd(rec.Pattern.PatternID, rec.StackLeft, rec.Pattern.MaxStack)
 		took := inv.loreRoom(&rec.Pattern, room)
 		switch {
@@ -796,10 +880,19 @@ func (h *NPCWindowHandler) lootAllByOne(sess *session.Session, ls *lootState, c 
 		case took < rec.StackLeft:
 			left = true
 		}
+		if took > 0 && !ls.lootLockoutAgreedLocked(sess, char, id, lock, now) {
+			locked[lock.Key] = true // warned: its other loot waits for the next try too
+			i++
+			continue
+		}
 		if took > 0 {
-			out, k, err := h.giveItem(player, inv, rec, took, 0)
+			out, k, err := h.giveItemWithLockout(player, inv, rec, took, 0, lock, now)
 			if err != nil {
 				log.Printf("Loot: %s: %v", player.Name, err)
+				if errors.Is(err, database.ErrLootLocked) {
+					tellLootLockoutRefusal(sess, h.lootLockoutRefusal(char, lock, now))
+					locked[lock.Key] = true
+				}
 				took = 0
 			} else {
 				queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(out, k, readsCapes(sess)))
@@ -813,7 +906,7 @@ func (h *NPCWindowHandler) lootAllByOne(sess *session.Session, ls *lootState, c 
 			i++
 		}
 	}
-	log.Printf("Loot: %s took everything but a Lore item held; %d records left", player.Name, len(ls.viewLocked(id, c, char)))
+	log.Printf("Loot: %s took %d records individually; %d records left", player.Name, len(looted), len(ls.viewLocked(id, c, char)))
 	if left {
 		SendClientMessage(sess, lootNoRoom)
 	}
@@ -902,6 +995,7 @@ func (h *NPCWindowHandler) openCorpse(sess *session.Session, ls *lootState) (*co
 	if c == nil || player == nil || inv == nil {
 		delete(ls.open, sess)
 		delete(ls.since, sess)
+		delete(ls.keys, sess)
 		return nil, nil, nil
 	}
 	return c, player, inv

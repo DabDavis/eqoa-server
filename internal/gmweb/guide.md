@@ -138,7 +138,7 @@ goes on the work board above; a personal board is for talking about it.
 | `racedefs` | a race this server has and the game does not, a row a race (`id` 11 to 30): `name` and `short_name` as clients that can show them, `wire_race` the game's race it passes as on every client (its camera, its items), its seven `bonus_*`, its two bodies (`body_male`, `body_female`, kept out of `charactermodel`, which would make its creatures townsfolk); only a GM makes a character of one: set the character's `race` and `modelid`; applied at once but for a character's stats, which go at its next login |
 | `npcmove` | how the creatures of a name move, by NPC NAME (lower case): `roam` -1 as its kind (the default: wildlife wanders, the rest stands), 0 stands it until pulled, 1 wanders whatever it is, `radius` its own wander radius (0: the server's), `water` land / both / water (empty: by where it spawned) | `name` |
 | `itempattern` | every item that exists; `trade` 1 is NO TRADE | `patternid` |
-| `itemascended` | the tuned raid bosses' Ascended gear: each `patternid` an "Ascended <name>" record, `base` the record it is made of (every stat, AC, resist, HP/power and a weapon's damage a tenth more; durability, price, look and flags the base's, never NO RENT). The server makes each its base again at every restart: fix the base, never the Ascended record | `patternid` |
+| `itemascended` | the tuned raid bosses' Ascended gear: each `patternid` an "Ascended <name>" record, `base` the record it is made of (every stat, AC, resist, HP/power and a weapon's damage a tenth more; durability, price, look and flags the base's, never NO RENT). The server makes each its base again at every restart: fix the base, never the Ascended record, except its look: a model and icon set on the Ascended record itself are kept (the owner, 2026-11-28) | `patternid` |
 | `heroes_stock` | what the Testing Heroes Vendor sells (petition 1471; a server with `world.testing_heroes`): `patternid` the item, `cost` what comes off the buyer's standing with the faction Testing Heroes (earned 1 a kill that gives experience, 5 a raid boss; never below -2000), `says` his words for it (no percent sign); read at every talk. `heroes_purchases` is his log of every sale | `patternid` |
 | `itemeffect` | what using an item does (the alchemists' potions): `line` in spell words, `Self` drunk or `Target` thrown; `name`/`icon` on the effects list; `breaks` attack/damage; `wear` % a tick; `area` a thrown one's splash | `patternid` |
 | `spellpattern` | every spell and ability: level, cast/recast ms, power, range, icon | `spellid` |
@@ -333,7 +333,10 @@ goes on the work board above; a personal board is for talking about it.
   question the player answers with that line of `accept` (no `accept`: the quest is given at once). Taken, the
   journal gets the first step's `journal` line, then "You received a quest!", then `started`; a refusal
   (`decline`) gets `declined`, as written. An NPC's lines are shown with its name before them, as the live game's
-  are; a question is not; `%p` is the player's name. Steps: `talk` (talk to `target`; with an `answer`, the
+  are; a question is not; `%p` is the player's name. A quest may also be offered at a place (`offerworld`,
+  `offerx`, `offery`, `offerz`, `offerradius` above 0, `offerheight` 0 any height): a player who may take it is
+  offered it on stepping within the radius, once each time it comes in, its words a pop-up with no name before
+  them (an altar that is a place, not a creature: petitions 3322/3325); its giver, if any, still offers it. Steps: `talk` (talk to `target`; with an `answer`, the
   player picks its first line first, any further lines being answers that change nothing, "Farewell"), `show`
   (talk to it holding `items`, which are kept: the live game's "pick up the bracers from the merchant and come
   back"), `give` (hand it `items` and `tunar`, which are taken; for both, while the items lack the NPC's
@@ -356,7 +359,24 @@ goes on the work board above; a personal board is for talking about it.
   vampire, whom the sun burns by day: the vampire quest's bats), `classquest` (a quest's, on `finish`, with
   `level`: the character's own city class quest of that level, any city's it could take, is finished too with no
   reward and no word: a homeland's starter quest stands for its city's, so leave these on the homelands'
-  quests); one popup at a time (the
+  quests), `die` (a step's, `npc` or none for the step's target: the nearest of that name within 40 of the
+  player dies where it stands, its death played, no loot, experience, faction or kill credit, back on its own
+  respawn: Delwin at the Assassination quests' poisoned chocolates). A trial's setbacks (Live petition 5663, the
+  Were-Hunter Trials) put the quest back to an earlier step `back`, change `factions` (`Faction Name:-75`) and, with
+  `regain`, keep that step's NPC from doing it again until the standing lost is earned back; the steps passed back over
+  are undone (what their give steps took handed back, what they gave taken back), their spawns gone: `clock` (a
+  step's, on `start` or `done`: `minutes` to reach step `until`, `text` said when the time is up; it runs offline and
+  over a restart), `ward` (a step's, on `start`: a place `world`, `x`, `z`, `radius` the player must not come into),
+  `back` (a give or show step's, on `lacking`: its NPC met without what it needs, its `notyet` said first); a choice's
+  option takes `back`, `factions` and `regain` too (a wrong answer). A step's events `on` `near` run while the player on that step
+  stands within a place (Heirloom petition 3332: those past Tallon Zek's reach step woke the fortress no more):
+  `{"on":"near","do":"trigger","trigger":"Tallon's Fortress","world":5,"x":4715,"z":7500,"radius":110,"text":"..."}`
+  (`x` and `z` 0: the step's own place, its `radius` and `height`; radius 0: the step's, else 15). The near events
+  of one place run together, in order, once each time the player comes in (out and in again for another; a login
+  is a coming in; the quest moving on to a step of the same place is not); while a trigger among them is held by its
+  lock (a run in progress) none runs, that trigger event's `text` is said once, and they run the second the lock is
+  free if the player is still there. A near `spawn` or `teleport` is refused (their `x`/`z` are the near's place), a
+  near `give` must be `unless_held`, and a trigger name with no row here is a problem. One popup at a time (the
   client shows one question box at once). The journal holds eight quests. Keep a quest
   a draft (`enabled` 0) until it is right; `quest_try` gives it to your own character in the world to play.
 - **Hundreds of quests** (the city quests imported whole, `tools/import_quests.py`): `quest_list` with `status`

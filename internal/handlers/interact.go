@@ -92,7 +92,8 @@ type InteractHandler struct {
 	dabrishLevel   func(*session.Session, *entity.Player, int) (int, error)
 	dabrishMastery func(*session.Session, int) (int, entity.Mastery, bool, error)
 	// dabrishEpic is his epic exchange (dabrishepic.go); nil: not offered
-	dabrishEpic *dabrishEpics
+	dabrishEpic         *dabrishEpics
+	heroicMarkInventory *database.InventoryStore
 	// recharge is Master Lizzlen's (lizzlen.go); nil: not offered
 	recharge rechargeStore
 
@@ -130,6 +131,8 @@ type InteractHandler struct {
 	heroes *Heroes
 	// bugBoard is the Bug Finder Leaderboard's talk (bugboard.go); nil: the board says it cannot be read
 	bugBoard *BugBoard
+	// ideaBoard is the Idea Contributors board's talk (ideaboard.go); nil: the board says it cannot be read
+	ideaBoard *IdeaBoard
 }
 
 // SetDialogLines gives the handler npcdialog's reader (database.NPCDialog).
@@ -304,6 +307,13 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// One of a people who will not speak to the player's red standing
+	// (talkrefusal.go, factionrefusetalk: Graumord's citizens, petition
+	// 3111): its refusal, and none of its business, quests included.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.talkRefuses(sess, player, npc) {
+		return nil
+	}
+
 	// A tour's stand-in says where its host is while he is out (npctour.go):
 	// the Holiday Elf's "Santa's out on his sleigh", before its own talk.
 	if npc, ok := targetEntity.(*entity.NPC); ok {
@@ -373,6 +383,12 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// The Heroic Raids board (heroicraids.go): the hidden raids it alone sends parties into; and a scripted
+	// fight's valves (entity/mythicnagafen.go).
+	if npc, ok := targetEntity.(*entity.NPC); ok && (h.heroicRaidsTalk(sess, player, npc) || h.mythicValveTalk(sess, player, npc)) {
+		return nil
+	}
+
 	// The Dungeon Warden (dungeons.go): the instanced raid dungeons.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.dungeonsTalk(sess, player, npc) {
 		return nil
@@ -408,6 +424,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.bugBoard.Talk(sess, player, npc) {
+		return nil
+	}
+	// The Idea Contributors board (ideaboard.go): the players whose feature requests were adopted.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.ideaBoard.Talk(sess, player, npc) {
 		return nil
 	}
 
@@ -711,11 +731,15 @@ func (h *InteractHandler) sendCoachPage(sess *session.Session, player *entity.Pl
 	words, own := coachWordsByName[player.CoachBy] // a filmed coachman's (npcwords.go)
 	options := make([]string, 0, len(pageDests)+2)
 	for _, d := range pageDests {
+		tag := ""
+		if d.QuestStop {
+			tag = questStopTag // a step of a quest under way there (questcoachway.go)
+		}
 		if own && !d.Ledgers {
-			options = append(options, words.label(d))
+			options = append(options, words.labelTagged(d, tag))
 			continue
 		}
-		options = append(options, destLabel(d))
+		options = append(options, tagged(destLabel(d), tag)) // after the fee, at the end
 	}
 	if hasMore {
 		options = append(options, "More...")
@@ -863,6 +887,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// the PvP Events herald's (ctf.go); an old one does nothing
 	if h.answerCTF(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// the Heroic Raids board's (heroicraids.go); an old one does nothing
+	if h.answerHeroicRaids(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// the Dungeon Warden's (dungeons.go); an old one does nothing

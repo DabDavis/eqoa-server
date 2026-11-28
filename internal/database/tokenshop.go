@@ -1,10 +1,17 @@
 package database
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// HeirloomMarksShopToken names stock paid from charmarks rather than the pack.
+const HeirloomMarksShopToken = "currency:heirloom-marks"
+
+var ErrMarkShopStockChanged = errors.New("the marks shop's stock is no longer available")
 
 // tokenshop.go — shops paid in an item, not in tunar (the owner, 2026-11-16:
 // "add Toy Shoppe close to the tree by Weapon Enchanter. The NPC will sell our
@@ -89,7 +96,7 @@ type TokenShopRow struct {
 	Shop      string
 	PatternID int
 	Price     int
-	Token     string // "": the season's token
+	Token     string // "": the season's token; HeirloomMarksShopToken: the marks balance
 	Says      string
 	Sort      int
 }
@@ -149,10 +156,77 @@ type TokenShopPurchase struct {
 
 // LogTokenShopPurchase keeps a purchase.
 func (db *SQLiteDB) LogTokenShopPurchase(p TokenShopPurchase) error {
-	_, err := db.Exec(`INSERT INTO tokenshop_purchases (at, serverid, charname, accountid, shop, patternid, item, price, token)
+	return logTokenShopPurchase(db.Exec, p)
+}
+
+func logTokenShopPurchase(exec func(string, ...any) (sql.Result, error), p TokenShopPurchase) error {
+	_, err := exec(`INSERT INTO tokenshop_purchases (at, serverid, charname, accountid, shop, patternid, item, price, token)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.At.UTC().Format(time.RFC3339), p.ServerID, p.CharName, p.AccountID, p.Shop, p.PatternID, p.Item, p.Price, p.Token)
 	return err
+}
+
+// BuyChargedMarkShopItem gives one charged item. Stock, season, marks, the
+// inventory row and both logs are checked or written in one transaction.
+// The caller holds the inventory list and checks pack space before calling.
+func (s *InventoryStore) BuyChargedMarkShopItem(stockID int, p TokenShopPurchase) (CharInventoryEntry, int, error) {
+	var item CharInventoryEntry
+	tx, err := s.db.Begin()
+	if err != nil {
+		return item, 0, err
+	}
+	defer tx.Rollback()
+	pattern := ItemPatternRecord{PatternID: p.PatternID}
+	err = tx.QueryRow(`SELECT p.maxHP, e.charges, p.maxstack FROM tokenshop t
+		JOIN itempattern p ON p.patternid = t.patternid JOIN itemeffect e ON e.patternid = t.patternid
+		WHERE t.id = ? AND t.shop = ? AND t.patternid = ? AND p.itemname = ?
+		AND t.price = ? AND t.price > 0 AND trim(t.token) = ? COLLATE NOCASE AND e.charges > 0
+		AND NOT EXISTS (SELECT 1 FROM npcseason n LEFT JOIN gmseasons g ON g.name = n.season
+			WHERE n.name = lower(trim(t.shop)) AND trim(n.season) <> '' AND coalesce(g.active, 0) = 0)`,
+		stockID, p.Shop, p.PatternID, p.Item, p.Price, HeirloomMarksShopToken).Scan(&item.RemainHP, &item.Charges, &pattern.MaxStack)
+	if errors.Is(err, sql.ErrNoRows) {
+		return item, 0, ErrMarkShopStockChanged
+	}
+	if err != nil {
+		return item, 0, err
+	}
+	if pattern.MaxStack != 1 && !pattern.GibletStack() {
+		return item, 0, ErrMarkShopStockChanged
+	}
+	if isGibletReward(p.PatternID) {
+		n, err := gibletRewardHeld(tx, p.ServerID, p.PatternID)
+		if err != nil {
+			return item, 0, err
+		}
+		if n >= GibletRewardLimit {
+			return item, 0, ErrGibletRewardLimit
+		}
+	}
+	marks, err := spendMarksTx(tx, p.ServerID, p.Price, p.Item, nil, p.At)
+	if err != nil {
+		return item, marks.Marks, err
+	}
+	item.StackLeft, item.EquipLoc, item.Location = 1, -1, LocPack
+	if pattern.GibletStack() {
+		// Below the cap, at most one copy can already be in the pack.
+		err = tx.QueryRow(`SELECT itemid FROM charinventory WHERE serverid = ? AND patternid = ? AND location = 0 LIMIT 1`,
+			p.ServerID, p.PatternID).Scan(&item.ItemID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return item, 0, err
+		}
+	}
+	if item.ItemID != 0 {
+		err = addGibletCopy(tx, p.ServerID, p.PatternID, LocPack, item.ItemID, item.Charges)
+	} else {
+		item.ItemID, err = addCharItem(tx.Exec, p.ServerID, p.PatternID, 1, item.RemainHP, item.Charges, LocPack)
+	}
+	if err != nil {
+		return item, 0, err
+	}
+	if err = logTokenShopPurchase(tx.Exec, p); err != nil {
+		return item, 0, err
+	}
+	return item, marks.Marks, tx.Commit()
 }
 
 // ItemOutfitRow is an item's outfit as itemoutfit holds it: each armour

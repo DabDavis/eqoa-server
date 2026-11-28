@@ -62,6 +62,13 @@ import (
 //     already held is not done, nothing handed in (triggerBusyLocked).
 //   - dostep: the step just started tried at once: a repeatable hand-in at its
 //     giver is done on the answer that takes it, with no second talk.
+//   - near (a time, not an action: {"on":"near", ...}): a step's events run
+//     while the player on it stands within a place, once each coming in, not
+//     while a trigger among them is held by its lock (questnear.go; petition
+//     3332, Tallon's fortress woken again by those past its reach step).
+//   - playerdeath: the player dies as the quest's price (questdeath.go): no
+//     debt, no tunar, never a Hardcore fall; the events after it wait for its
+//     respawn at the bind point (Envaric Ascension, petition 3488).
 //   - classquest: the player's own city class quests of the event's level
 //     finished too (classQuestLocked): a homeland's starter quest stands for
 //     its city's, so the guildmaster on the mainland goes on from there.
@@ -137,11 +144,12 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 	if sess == nil || p == nil || len(evs) == 0 {
 		return
 	}
-	for _, e := range evs {
-		if q.skySyncing && skyWorldEvent(e.Do) {
-			continue // the doer's, one for the group (skygroup.go)
-		}
+	for i, e := range evs {
 		switch e.Do {
+		case database.EventPlayerDeath:
+			if q.priceDeathLocked(sess, p, c, qu, step, spawnStep, evs[i+1:]) { // questdeath.go
+				return // the rest after its respawn
+			}
 		case database.EventPopup:
 			q.popupLocked(sess, c, e.Text, e.Answer)
 		case database.EventSay:
@@ -193,6 +201,14 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			q.castLocked(sess, p, qu, step, e.Spell)
 		case database.EventHide:
 			q.hideLocked(p, qu, step, e)
+		case database.EventDie:
+			q.dieLocked(p, qu, step, e)
+		case database.EventClock:
+			q.startClockLocked(c, qu, e, time.Now()) // questtrials.go
+		case database.EventWard:
+			// held while the step is the one to do (questtrials.go's checkWardsLocked)
+		case database.EventBack:
+			q.backEventLocked(sess, p, c, qu, e) // questtrials.go
 		default:
 			log.Printf("Quests: %q step %d: no event %q", qu.Name, step, e.Do)
 		}
@@ -514,6 +530,31 @@ func (q *QuestEngine) hideLocked(p *entity.Player, qu *database.Quest, step int,
 	log.Printf("Quests: %q step %d hid %d %q near %s for %s", qu.Name, step, n, e.NPC, p.Name, life)
 }
 
+// dieLocked is a die event of the quest's step: the NPC it names, else the
+// step's target, nearest the player within HideReach dies where it stands
+// (entity.World.DieNear: its death played, no loot, no credit; back on its
+// respawn). Live petition 5638: Delwin Stitchfinger at the poisoned chocolates.
+// Must be called with q.mu held.
+func (q *QuestEngine) dieLocked(p *entity.Player, qu *database.Quest, step int, e database.QuestEvent) {
+	if q.gw == nil || step == 0 {
+		return
+	}
+	name := strings.TrimSpace(e.NPC)
+	if st := qu.Step(step); name == "" && st != nil {
+		name = strings.TrimSpace(st.Target)
+	}
+	world, x, _, z, ok := q.gw.PlayerPlace(p)
+	if !ok || name == "" {
+		return
+	}
+	id, ok := q.gw.DieNear(name, world, x, z, database.HideReach)
+	if !ok {
+		log.Printf("Quests: %q step %d: no %q alive near %s to die", qu.Name, step, name, p.Name)
+		return
+	}
+	log.Printf("Quests: %q step %d: %q (%d) dies before %s", qu.Name, step, name, id, p.Name)
+}
+
 // attackLocked is an attack event of the quest's step: the NPC it names, else
 // the step's target, nearest the player turns on it.
 func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step int, e database.QuestEvent) {
@@ -625,6 +666,46 @@ func stepSpawns(qu *database.Quest, st *database.QuestStep) (evs []database.Ques
 	return evs, names
 }
 
+// atNPCSpawns is stepSpawns for a talk, show or give step at an NPC its own
+// spawns bring (Heirloom petition 3049, the second isle of rain: "Sterie
+// Glitterlight ... will not spawn unless someone logs the quest"; quest 101302's
+// step 1 spawns her, walking her round by the maze's far side, and is done by
+// talking to her): the spawn events of its start and of the step before's done
+// that name its target, and the target. respawnLost makes them again only when
+// the target stands out of the world (the player within questRespawnReach of the
+// original), as a hunt step's: before, a talk step's spawn lost (its life up, the
+// player away, a keep restart) left the step undoable but by giving the quest up.
+func atNPCSpawns(qu *database.Quest, st *database.QuestStep) (evs []database.QuestEvent, names []string) {
+	if st == nil || !database.AtNPC(st.Kind) {
+		return nil, nil
+	}
+	target := strings.TrimSpace(st.Target)
+	if target == "" {
+		return nil, nil
+	}
+	of := func(list []database.QuestEvent) {
+		for _, e := range list {
+			if e.Do == database.EventSpawn && strings.EqualFold(strings.TrimSpace(e.NPC), target) {
+				evs = append(evs, e)
+			}
+		}
+	}
+	of(database.EventsOn(st.Events, database.EventStart))
+	var prev *database.QuestStep
+	for i := range qu.Steps {
+		if s := &qu.Steps[i]; s.Step < st.Step && (prev == nil || s.Step > prev.Step) {
+			prev = s
+		}
+	}
+	if prev != nil {
+		of(database.EventsOn(prev.Events, database.EventDone))
+	}
+	if len(evs) == 0 {
+		return nil, nil
+	}
+	return evs, []string{target}
+}
+
 // spawnStandsLocked reports a spawn of the character's step still in the
 // world, alive or its corpse lying. Must be called with q.mu held.
 func (q *QuestEngine) spawnStandsLocked(serverID uint32, quest, step int) bool {
@@ -718,6 +799,11 @@ func (q *QuestEngine) respawnLost() {
 				continue
 			}
 			evs, names := stepSpawns(qu, st)
+			atNPC := false
+			if len(evs) == 0 {
+				evs, names = atNPCSpawns(qu, st)
+				atNPC = len(evs) > 0
+			}
 			if len(evs) == 0 || q.spawnStandsLocked(id, qu.ID, st.Step) {
 				continue
 			}
@@ -739,7 +825,7 @@ func (q *QuestEngine) respawnLost() {
 			}
 			if owed[[2]int{qu.ID, st.Step}] {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
-			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && !q.byStepNPC(qu, st, names, world, x, z) {
+			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, names, world, x, z)) {
 				continue
 			} else {
 				log.Printf("Quests: %q step %d: %s came back for %s", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
@@ -1136,7 +1222,10 @@ func (q *QuestEngine) LoggedIn(serverID uint32) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if c := q.chars[serverID]; c != nil {
-		c.windowOffered, c.windowNotYet, c.declined, c.dismissed = nil, nil, nil, nil
+		// the pointers it deleted stay deleted (Heirloom petition 3467)
+		c.windowOffered, c.windowNotYet, c.declined = nil, nil, nil
+		c.atPlace, c.placeBox, c.placeQuest = nil, 0, 0 // a login at a quest's place is a coming in (questplaceoffer.go)
+		c.nearAt = nil                                  // so is one at a step's near place (questnear.go)
 	} else if q.store != nil {
 		// read at once, so the World learns its walls in its first second
 		// (questwalls.go)

@@ -103,7 +103,9 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 		return
 	}
 	var fall *HardcoreFall
-	if p.HardcoreBound() && !p.Fallen {
+	price := p.priceDeath // questdeath.go: a quest's price is no Hardcore fall
+	p.priceDeath = false
+	if p.HardcoreBound() && !p.Fallen && !price {
 		f := w.hardcoreFallLocked(p, now) // hardcore.go: its last death, read before the hate lists drop it
 		fall = &f
 	}
@@ -248,6 +250,7 @@ func (w *World) place(id EntityID, x, y, z float32, world uint8, facing *float32
 	}
 	oldX, oldZ := p.X, p.Z
 	worldChanged = p.World != world
+	w.raidPlacementLocked(p, world)
 	p.World = world
 	p.X, p.Y, p.Z = x, y, z
 	p.VelX, p.VelY, p.VelZ = 0, 0, 0

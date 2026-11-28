@@ -837,6 +837,7 @@ func (l *Listener) SaveAll() {
 	// the combat records' last counts (entity/combatrecord.go): written every tick,
 	// and here for a kill in the tick before a restart or a shutdown
 	l.gameWorld.FlushCombatRecords()
+	l.gameWorld.FlushBestiary() // and the bestiary's (entity/bestiary.go)
 	var inWorld []*session.Session
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
 		if sess.CharacterInWorld() {
@@ -1094,7 +1095,10 @@ func (l *Listener) processClientUpdate(sess *session.Session, msg *protocol.Mess
 	if l.gameWorld != nil {
 		player := l.gameWorld.SessionPlayer(sess)
 		if player != nil && stale {
-			reportWorldMismatch(sess, player, decoded[0])
+			// a report from before the world change, while its load's hold
+			// lasts: expected, not a mismatch (petition 2972's log: the way
+			// out of a dungeon logged one for the report from inside it).
+			// One still of the old world once the hold is over is logged below
 			return true
 		}
 		if player != nil && sess.ResumeMoved() {

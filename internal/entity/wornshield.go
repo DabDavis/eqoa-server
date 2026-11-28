@@ -141,6 +141,11 @@ var wornShields = map[string]WornShield{
 	// with other gear and buffs 20 heal damage shield"); its old copies,
 	// renamed "Legacy Fungal Spore Tunic", have none (the whole name keys)
 	"fungal spore tunic": {Heal: 20},
+	// Packmaster's own ring (Heirloom petition 3035, the owner: "Grant as
+	// asked"): "a health proc like the Ascended Sepheric Planar Breastplate",
+	// so the Ascended Seraphic Planar's answer as it is, 83 at none of the
+	// wearer's INT to 132 at its cap, heal and damage alike
+	"packmaster's band of darkness": seraphicPlanar.ascended(),
 	// (the heirlooms' chest piece healed as the Anointed from 2026-11-06 04:00
 	// to the next deploy: the user, "give it a healing effect per hit like the
 	// breastplate of the anointed", then "lets turn off the healing effect on
@@ -149,6 +154,15 @@ var wornShields = map[string]WornShield{
 	// (a record named "Weakened <one of these>" is that one's at WeakenedPercent:
 	// WornShieldOf)
 }
+
+// ascendedAnointedPattern is the Ascended Breastplate of the Anointed's record, 980040.
+const ascendedAnointedPattern = 980040
+
+// ascendedAnointed is the Ascended Breastplate of the Anointed's: the Seraphic
+// Planar's curve driven by CHA, 75 at none of it to 120 at its cap, its heal still
+// hate (Heirloom petition 3210, the owner's word: "match the SK"). It is taken
+// as written, not a tenth more (WornShieldOf).
+var ascendedAnointed = WornShield{Heal: 75, HealMax: 120, Scale: StatCha, Line: true, Hate: true}
 
 var wornShieldsByPattern = map[int]WornShield{
 	2251: {Power: 15}, // Mithril Breastplate
@@ -212,6 +226,9 @@ func WornShieldOf(patternID int, itemName string) (WornShield, bool) {
 	if !ok && ascended {
 		s.Buff = skyRaidWornBuff(record, imported)
 		ok = s.Buff != nil
+	}
+	if patternID == ascendedAnointedPattern && record == 1076 && ascended {
+		s, ok, ascended = ascendedAnointed, true, false
 	}
 	if ok {
 		s.Item = itemName
@@ -293,7 +310,7 @@ func (w *World) wornGiveLocked(p *Player, sess *session.Session, s WornShield, n
 		before := p.HP
 		p.HP = min(p.HP+n, top)
 		p.StatsDirty = true
-		w.tellAmountLocked(p, sess, p.ServerID, n, numberProc) // a worn item's heal at a hit: a proc's
+		w.dpsWorthLocked(p.HP-before, func() { w.tellAmountLocked(p, sess, p.ServerID, n, numberHeal) }) // a worn item's heal at a hit: a heal's, as a proc's heal is (3022); the meter's (dpsheal.go)
 		log.Printf("Shield: %s's %q heals it for %d (%d/%d)", p.Name, s.Item, n, p.HP, top)
 		// a worn heal is its wearer's hate as any heal is its healer's (the user, 2026-11-07:
 		// "heals should generate hate of the caster of heals or if proc like bpoa the wearer
@@ -302,7 +319,7 @@ func (w *World) wornGiveLocked(p *Player, sess *session.Session, s WornShield, n
 			w.healHateLocked(p, p, n, p.HP-before)
 		}
 	} else if n > 0 {
-		w.tellAmountLocked(p, sess, p.ServerID, n, numberProc) // full: the figure alone
+		w.dpsWorthLocked(0, func() { w.tellAmountLocked(p, sess, p.ServerID, n, numberHeal) }) // full: the figure alone; the meter's none
 		if !s.Hate {
 			w.healHateLocked(p, p, n, 0) // a fifth of it hate (1967, aggro.go)
 		}

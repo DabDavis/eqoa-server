@@ -353,6 +353,41 @@ var catalog = map[string]tableNote{
 			"note":     {Label: "Note", Help: "why"},
 		},
 	},
+	"petnames": {
+		Label: "Pet names", Group: "Players", Sort: "serverid",
+		Help: "The names players give their summoned pets (/pet rename; handlers/petrename.go), by the summoning spell: every " +
+			"summoning of that spell's pet comes by it, through logouts and restarts. A rename is held to a character's name rules " +
+			"and the name filter, and its row change is in the audit log under the player's account, so it reverts there. A merc's " +
+			"name is its charmerc row's (/merc rename). Every rename asked, refused ones too, is in Pet renames.",
+		Live:   "At the character's next login (or its next summoning after a restart); a rename in the game takes at once.",
+		Search: []string{"name"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"spell":    {Label: "Summoning spell", Help: "the spell whose pet takes the name (itempattern/spell id)"},
+			"name":     {Label: "Name", Help: "3 to 15 letters, as a character's name"},
+			"at":       {Label: "Named at", Help: "UTC"},
+		},
+	},
+	"petnamelog": {
+		Label: "Pet renames", Group: "Players", Sort: "id", Write: writeNone,
+		Help: "Every pet or merc rename a player asked (/pet rename, /merc rename; handlers/petrename.go), accepted or refused. " +
+			"Outcome filtered is the name filter's catch: a word no character's name may carry, a reserved or staff name, a GM's " +
+			"character's name; the player was told only that the name is not allowed and that refused names are logged. The " +
+			"server's log has each as a \"PetRename:\" line (\"PetRename: FILTERED\" for the filter's).",
+		Show:   []string{"id", "at", "charname", "kind", "oldname", "asked", "outcome", "reason"},
+		Search: []string{"charname", "asked", "outcome", "reason"},
+		Cols: map[string]colNote{
+			"at":        {Label: "At", Help: "UTC"},
+			"serverid":  {Label: "Character", Ref: "characters"},
+			"charname":  {Label: "Character name"},
+			"accountid": {Label: "Account", Ref: "accountinfo"},
+			"kind":      {Label: "What", Help: "merc or pet"},
+			"oldname":   {Label: "Its name", Help: "before the rename"},
+			"asked":     {Label: "Name asked", Help: "as typed"},
+			"outcome":   {Label: "Outcome", Help: "renamed, refused, or filtered (the name filter's)"},
+			"reason":    {Label: "Why"},
+		},
+	},
 	"petdyeareas": {
 		Label: "Pet dye areas", Group: "World", Title: "look", Sort: "look",
 		Help: "A pet body's two areas for the Pet Groomers (entity/petdyes.go): materials are area 2's, the indices of the body's " +
@@ -483,7 +518,18 @@ var catalog = map[string]tableNote{
 			"kill_hour_marks": {Label: "Kill marks this hour", Help: "of 38, before bonuses"},
 			"ring_rank":       {Label: "Ring of Guises rank", Help: "0-14"},
 			"ring_guise":      {Label: "Guise", Help: "the spell id of the illusion the ring lands"},
-			"heirloom_rank":   {Label: "Heirloom Rank", Help: "0-6"},
+			"heirloom_rank":   {Label: "Heirloom Rank", Help: "0-6; the character has its account's when that is higher (Heirloom Rank by account)"},
+		},
+	},
+	"accountheirloom": {
+		Label: "Heirloom Rank by account", Group: "Players", Sort: "accountid",
+		Help: "Each account's Heirloom Rank (0-6): the highest any of its characters bought, which every character of " +
+			"the account has (Heirloom petition 3415); a character's own heirloom_rank (Heirloom Marks) is read as the higher of the two.",
+		Live: "Within 30 s for the account's characters' heirlooms; at once for the Keeper.",
+		Show: []string{"accountid", "rank"},
+		Cols: map[string]colNote{
+			"accountid": {Label: "Account", Ref: "accountinfo"},
+			"rank":      {Label: "Heirloom Rank", Help: "0-6"},
 		},
 	},
 	"charmarks_log": {
@@ -507,6 +553,25 @@ var catalog = map[string]tableNote{
 			"serverid": {Label: "Character", Ref: "characters"},
 			"since":    {Label: "Since", Help: "unix seconds"},
 			"active":   {Label: "Reliving now"},
+		},
+	},
+	"petitionadopted": {
+		Label: "Adopted features", Group: "Players", Title: "feature", Sort: "id",
+		Help: "The features petitions asked for that the game took up (handlers/ideaboard.go, petition 3016): a row a feature " +
+			"a petition named, by its name as the Idea Contributors board by Freeport's well lists it (\"Auto Loot\"), with " +
+			"when and by whom. The board ranks each account (named as the Bug Finder Leaderboard names it) by its features, " +
+			"each once in any case, and lists them under it; two players who asked for the same feature each get a row and " +
+			"each have it. Add one when a Feature Request is built (tools/adopt_feature.py does it from a shell); a petition " +
+			"is this shard's number, as the Petitions page shows it.",
+		Live:   "Within a minute: the board counts again at most once a minute.",
+		Show:   []string{"id", "petitionid", "feature", "adopted_at", "adopted_by"},
+		Search: []string{"feature", "adopted_by", "note"},
+		Cols: map[string]colNote{
+			"petitionid": {Label: "Petition", Help: "the petition's number (Ticket #) on this shard"},
+			"feature":    {Label: "Feature", Help: "its name on the board; the same name in any case on one petition once"},
+			"adopted_at": {Label: "Adopted", Format: "stamp"},
+			"adopted_by": {Label: "By", Help: "the GM's name, or the tool's"},
+			"note":       {Label: "Note", Help: "ours, for the GMs; never shown to players"},
 		},
 	},
 	"hotzones": {
@@ -539,6 +604,24 @@ var catalog = map[string]tableNote{
 			"class": {Label: "Class", Enum: "class"},
 			"rank":  {Label: "Rank"},
 			"ac":    {Label: "AC a piece"},
+		},
+	},
+	"charbestiary": {
+		Label: "Bestiaries", Group: "Players", Sort: "serverid",
+		Help: "Each character's bestiary (petition 3192; entity/bestiary.go): a row a creature kind (the NPC's name) and " +
+			"the zone it spawns in, made the first time the kind took the character (or its pet) into its hate, and the " +
+			"kills it was credited with there. Players see it in vanilla's Character > Bestiary. Counted from this " +
+			"table's first deploy; each shard its own.",
+		Live:   "At the next page the player asks for.",
+		Show:   []string{"serverid", "kind", "zone", "kills", "first_seen"},
+		Search: []string{"kind", "zone"},
+		Cols: map[string]colNote{
+			"serverid":   {Label: "Character", Ref: "characters"},
+			"kind":       {Label: "Creature", Help: "the NPC's name"},
+			"zone":       {Label: "Zone", Help: "where it spawns: the map's zone, a heroic dungeon, a town's wilds or the world"},
+			"first_seen": {Label: "First met", Help: "Unix time"},
+			"kills":      {Label: "Kills"},
+			"last_kill":  {Label: "Last kill", Help: "Unix time, 0 none"},
 		},
 	},
 	"charrecord": {
@@ -1166,6 +1249,24 @@ var catalog = map[string]tableNote{
 			"source":   {Label: "Source", Help: "gm, or seed for tools/seed_faction_starts.py's rows (its --undo takes those out)"},
 		},
 	},
+	"factionrefusetalk": {
+		Label: "Factions that will not speak", Group: "World", Title: "faction", Sort: "faction",
+		Help: "Factions whose people will not speak to a player whose standing with them is -350 or below (the red " +
+			"faces): every NPC of the faction (NPC factions) answers a talk with one refusal line and nothing else (no " +
+			"town line, talk tree, quest offer, step or hand-in) and opens no bank or blacksmith window; a GM is always " +
+			"spoken to. The line is the NPC's own hostile npcdialog line if it has one, else this row's, else \"%n " +
+			"regards you coldly and will not speak with you.\" Opt-in by faction (petition 3111, Graumord's citizens): " +
+			"for every faction it would refuse every character the opposite cities' people (entity/talkrefusal.go). " +
+			"Merchants and coachmen of any faction refuse the red bands already.",
+		Live:   "At once: the next talk uses it.",
+		Search: []string{"faction", "line", "note", "source"},
+		Cols: map[string]colNote{
+			"faction": {Label: "Faction (key)", Ref: "factions"},
+			"line":    {Label: "Refusal line", Help: "empty: the default; %n the NPC's name, %p the player's"},
+			"note":    {Label: "Note", Help: "why"},
+			"source":  {Label: "Source", Help: "gm, or the petition or tool that wrote the row"},
+		},
+	},
 	"npcfaction": {
 		Label: "NPC factions", Group: "World", Title: "name", Sort: "name",
 		Help: "Which faction an NPC is of, by NPC NAME as NPC classes key it (lower case, no trailing space or $). Its " +
@@ -1230,6 +1331,27 @@ var catalog = map[string]tableNote{
 			"holds":      {Label: "Holds its post", Help: "1: in a fight they stand where they are, as a rooted creature (no pull moves them; their out-of-reach abilities still reach what they see); 0 they chase, as every creature"},
 			"note":       {Label: "Note"},
 			"source":     {Label: "Source", Help: "gm, or seed for tools/seed_npc_aggro.py's rows (its --undo deletes those)"},
+		},
+	},
+	"npcaggroplace": {
+		Label: "Creature aggro by place", Group: "World", Title: "npc_name", Sort: "npc_name",
+		Help: "Whether the creatures of one name that spawned in one place attack a player on sight, over the " +
+			"Creature aggro row for the name (entity/aggro.go): those that spawned within radius of (x, z) in the world " +
+			"attack on sight (aggressive 1) or never (0); the name's row still gives their radius, leash, see_invis, " +
+			"holds and greens. The smallest place holding a creature decides; a radius of 0 holds nothing. By NPC name " +
+			"as NPC classes key it (any case). Heirloom petition 3508: the Unkempt Woods' werewolves attack, every other " +
+			"werewolf left peaceful by its name's row.",
+		Live:   "At once: the next look round (half a second) and the next target box use it.",
+		Search: []string{"npc_name", "note"},
+		Cols: map[string]colNote{
+			"npc_name":   {Label: "NPC name", Help: "as NPC classes key it: any case, no trailing space or $"},
+			"world":      {Label: "World"},
+			"x":          {Label: "Place x", Help: "the middle of the place"},
+			"z":          {Label: "Place z"},
+			"radius":     {Label: "Radius", Help: "the NPCs that spawned this near (x, z); 0 holds none"},
+			"aggressive": {Label: "Attacks on sight", Help: "1 yes, 0 never"},
+			"note":       {Label: "Note"},
+			"source":     {Label: "Source", Help: "gm"},
 		},
 	},
 	"raidbosslist": {
@@ -1965,7 +2087,7 @@ var catalog = map[string]tableNote{
 		Label: "Social NPCs", Group: "World", Title: "npc_name", Sort: "npc_name",
 		Help: "Which NPCs come to the help of their own, by NPC name (entity/socialaggro.go): when a player (or a player's " +
 			"pet) hits an NPC or casts something hostile on it, every NPC of the same faction whose row says social 1 and " +
-			"stands within its radius of it (default 30, a spell's usual range) joins the fight against that player. " +
+			"stands within its radius of it (default 10, the owner's 2026-11-26) joins the fight against that player. " +
 			"faction is the faction (or any group name) it belongs to and helps; an attacked NPC is of its own row's " +
 			"faction and of every faction its kill lowers (Faction hits), so only the NPCs that help need a row. A " +
 			"creature noticing a player on its own calls no one; one already fighting, going home, a pet or with the NPC " +
@@ -1977,7 +2099,7 @@ var catalog = map[string]tableNote{
 			"npc_name": {Label: "NPC name", Help: "as in NPCs, exactly (a trailing space included)"},
 			"social":   {Label: "Helps", Help: "1 comes to the help of its faction, 0 never"},
 			"faction":  {Label: "Faction", Help: "the faction or group it belongs to and helps; empty: the faction its kill lowers most (Faction hits)"},
-			"radius":   {Label: "Radius", Help: "how near the NPC attacked it must stand; 0 the default, 30"},
+			"radius":   {Label: "Radius", Help: "how near the NPC attacked it must stand; 0 the default, 10"},
 			"note":     {Label: "Note"},
 			"source":   {Label: "Source", Help: "gm, or seed for tools/seed_npc_social.py's rows (its --undo deletes those)"},
 		},
@@ -2141,6 +2263,28 @@ var catalog = map[string]tableNote{
 				"slides at 5.0: give it its own (petition 5189). From 7 the run is played"},
 			"note":   {Label: "Note", Help: "why"},
 			"source": {Label: "Source", Help: "gm, or seed for tools/seed_npc_move.py's rows (its --undo deletes those)"},
+		},
+	},
+	"npcpets": {
+		Label: "Creature pets", Group: "World", Title: "owner", Sort: "owner",
+		Help: "The pets a creature summons (entity/creaturepets.go; the owner, 2026-11-25: \"any mob with a pet should " +
+			"summon their own pets so dont need any pets placed\"), by the OWNER: its name as in NPCs (lower case, no " +
+			"trailing space or $), or #<row> for one creature of an npcs row (and its copies: a dungeon instance's, a GM's " +
+			"#spawn) whose pets are its own, ahead of its name's. Each pet is a copy of the template row (its name, body, " +
+			"faction, loot and its row's own rules), held out of the world by Spawn-only NPCs' #<row>; count of them, its " +
+			"level its owner's plus level_offset (at least 1). They are made beside it at each of its spawns, fight with " +
+			"it, walk with it and die with it; one killed alone comes back at its owner's next spawn; its owner gone, they " +
+			"go. tools/creature_pets_20261125.py moved the placed pet rows here.",
+		Live:   "At once: an owner standing now gets its new pets within a second, its old rule's taken away; the rest at their next spawn.",
+		Search: []string{"owner", "pet", "note", "source"},
+		Cols: map[string]colNote{
+			"owner":        {Label: "Owner", Help: "the owner's name (lower case), or #<npcs row> for one creature"},
+			"pet":          {Label: "Pet", Help: "the pet's name (lower case), for reading: its template row's name is the one it bears"},
+			"template_row": {Label: "Template row", Ref: "npcs", Help: "the npcs row each pet is a copy of (spawn-only by its #row)"},
+			"count":        {Label: "Count", Help: "how many of it (1-8)"},
+			"level_offset": {Label: "Level offset", Help: "its level against its owner's (-3: three below); at least 1"},
+			"note":         {Label: "Note"},
+			"source":       {Label: "Source", Help: "gm, or the tool that wrote it (creaturepets-1125)"},
 		},
 	},
 	"npcwander": {
@@ -2368,6 +2512,27 @@ var catalog = map[string]tableNote{
 			"description":    {Label: "Text", Help: "the inspect window's, at most 255 characters with the cost the server adds"},
 			"enabled":        {Label: "Offered", Enum: "bool"},
 			"source":         {Label: "Source", Help: "gm, or eqoa-data cms for tools/seed_masteries.py's rows"},
+		},
+	},
+	"legacyforms": {
+		Label: "Legacy forms", Group: "Items & spells", Title: "spellid", Sort: "spellid",
+		Help: "An ability's older form, owned through a class mastery (handlers/legacyforms.go; Heirloom petition 3184, " +
+			"the owner approved the mechanism): a character owning the rank mastery_id (Class masteries) casts the " +
+			"spell legacy_spellid (its own Spells and Spell effects rows: power, cast time, recast, what it does) whenever " +
+			"it casts the ability spellid from its book. The book is not changed: removing the rank (or #cmreset, or a " +
+			"Relive) gives the present form back at the next cast. The rank itself is an ordinary Class masteries row, " +
+			"listed under its class. Not cast nor sold on a vanilla_ui shard or to an [OG] character. note says what the " +
+			"older form was and where its figures come from. Rows of source legacy-forms-1126 are " +
+			"tools/legacy_forms_20261126.py's (its --undo deletes them).",
+		Live:   "At once: the next cast of the ability.",
+		Search: []string{"note", "source"},
+		Cols: map[string]colNote{
+			"spellid":        {Label: "Ability", Ref: "spellpattern", Help: "the ability in the book (its present form)"},
+			"legacy_spellid": {Label: "Older form", Ref: "spellpattern", Help: "the spell cast in its place"},
+			"mastery_id":     {Label: "Mastery", Ref: "cmcatalog", Help: "the rank that gives it"},
+			"note":           {Label: "Note", Help: "the older form and its sources"},
+			"enabled":        {Label: "On", Enum: "bool"},
+			"source":         {Label: "Source", Help: "gm, or legacy-forms-1126 for the seeding tool's rows"},
 		},
 	},
 	"charcms": {
@@ -3122,27 +3287,33 @@ var catalog = map[string]tableNote{
 		Show:   []string{"questid", "name", "enabled", "giver", "minlevel", "maxlevel", "source"},
 		Search: []string{"name", "giver", "notes"},
 		Cols: map[string]colNote{
-			"questid":    {Label: "Quest"},
-			"name":       {Label: "Name"},
-			"enabled":    {Label: "In the game", Help: "1: players get it; 0: a draft"},
-			"giver":      {Label: "Giver", Help: "the NPC who offers it, by its name as the game shows it"},
-			"minlevel":   {Label: "From level"},
-			"maxlevel":   {Label: "To level"},
-			"classes":    {Label: "Classes", Help: "class ids, comma separated; empty: any"},
-			"races":      {Label: "Races", Help: "race ids, comma separated; empty: any. 0-10 are the game's races and the froglok (a race of the server's own takes them as the race it passes as); 11 and up a race of racedefs by its own id, that race alone (a homeland's quests)"},
-			"requires":   {Label: "Quests first", Help: "quest ids finished first, comma separated"},
-			"excludes":   {Label: "Not with quests", Help: "quest ids whose doing (finished or under way) keeps it from a character, comma separated"},
-			"repeatable": {Label: "Repeatable"},
-			"offer":      {Label: "Giver offers", Format: "multiline", Help: "a paragraph a question: a line a box, its last line asks"},
-			"accept":     {Label: "Answers taking it", Format: "multiline", Help: "a line a question; empty: taken when talked to"},
-			"decline":    {Label: "Answer refusing it", Help: "one line: offered beside every question; several lines: a line a question, as the answers taking it (an empty line: that question has none); empty: none (Close refuses)"},
-			"declined":   {Label: "Giver replies to a refusal", Format: "multiline", Help: "said as written"},
-			"started":    {Label: "Giver says once taken", Format: "multiline"},
-			"source":     {Label: "Source"},
-			"notes":      {Label: "Notes", Format: "multiline"},
-			"events":     {Label: "Events", Format: "multiline", Help: "a JSON list: on accept or finish, do popup, say, give, spawn, visual, teleport, vampire or classquest (on finish, with a level: the character's city class quest of that level finished too) (the Quests page edits them)"},
-			"marks":      {Label: "Heirloom Marks", Help: "what its first finish pays in Heirloom Marks (world.heirloom_marks, before the real-time limit and the bonuses); empty: computed from its steps and its import key (the Quests page shows the figure)"},
-			"factionreq": {Label: "Standings asked", Help: "Faction Name:min or Faction Name:min..max, comma separated (the factions table's names): offered, and done at its giver, only while each is met; empty: none"},
+			"questid":     {Label: "Quest"},
+			"name":        {Label: "Name"},
+			"enabled":     {Label: "In the game", Help: "1: players get it; 0: a draft"},
+			"giver":       {Label: "Giver", Help: "the NPC who offers it, by its name as the game shows it"},
+			"minlevel":    {Label: "From level"},
+			"maxlevel":    {Label: "To level"},
+			"classes":     {Label: "Classes", Help: "class ids, comma separated; empty: any"},
+			"races":       {Label: "Races", Help: "race ids, comma separated; empty: any. 0-10 are the game's races and the froglok (a race of the server's own takes them as the race it passes as); 11 and up a race of racedefs by its own id, that race alone (a homeland's quests)"},
+			"requires":    {Label: "Quests first", Help: "quest ids finished first, comma separated"},
+			"excludes":    {Label: "Not with quests", Help: "quest ids whose doing (finished or under way) keeps it from a character, comma separated"},
+			"repeatable":  {Label: "Repeatable"},
+			"offer":       {Label: "Giver offers", Format: "multiline", Help: "a paragraph a question: a line a box, its last line asks"},
+			"accept":      {Label: "Answers taking it", Format: "multiline", Help: "a line a question; empty: taken when talked to"},
+			"decline":     {Label: "Answer refusing it", Help: "one line: offered beside every question; several lines: a line a question, as the answers taking it (an empty line: that question has none); empty: none (Close refuses)"},
+			"declined":    {Label: "Giver replies to a refusal", Format: "multiline", Help: "said as written"},
+			"started":     {Label: "Giver says once taken", Format: "multiline"},
+			"source":      {Label: "Source"},
+			"notes":       {Label: "Notes", Format: "multiline"},
+			"events":      {Label: "Events", Format: "multiline", Help: "a JSON list: on accept or finish, do popup, say, give, spawn, visual, teleport, vampire or classquest (on finish, with a level: the character's city class quest of that level finished too) (the Quests page edits them)"},
+			"marks":       {Label: "Heirloom Marks", Help: "what its first finish pays in Heirloom Marks (world.heirloom_marks, before the real-time limit and the bonuses); empty: computed from its steps and its import key (the Quests page shows the figure)"},
+			"factionreq":  {Label: "Standings asked", Help: "Faction Name:min or Faction Name:min..max, comma separated (the factions table's names): offered, and done at its giver, only while each is met; empty: none"},
+			"offerworld":  {Label: "Offered at: world", Help: "a quest offered at a place (with Offered within above 0): its world"},
+			"offerx":      {Label: "Offered at: x"},
+			"offery":      {Label: "Offered at: y", Help: "asked only with Offered within height"},
+			"offerz":      {Label: "Offered at: z"},
+			"offerradius": {Label: "Offered within", Help: "above 0: a player who may take it (the giver's rules) is offered it on stepping within this of x, z, once each time it comes in, its words a pop-up with no name before them (petitions 3322/3325: an altar that is a place, not a creature); its giver still offers it when talked to. 0: its giver alone"},
+			"offerheight": {Label: "Offered within height", Help: "above 0: within this of y too (a floor); 0: any height"},
 		},
 	},
 	"questunlocks": {
@@ -3197,7 +3368,7 @@ var catalog = map[string]tableNote{
 			"rewarditems": {Label: "Reward: items", Help: "patternid*count, comma separated"},
 			"factions":    {Label: "Reward: factions", Help: "Faction:+10, comma separated"},
 			"spells":      {Label: "Reward: spells", Help: "spell ids, comma separated"},
-			"events":      {Label: "Events", Format: "multiline", Help: "a JSON list: on start or done, do popup, say, give, spawn, visual, teleport or vampire (the Quests page edits them)"},
+			"events":      {Label: "Events", Format: "multiline", Help: "a JSON list: on start or done, do popup, say, give, spawn, visual, teleport, vampire or die (an NPC near the player dies; the Quests page edits them)"},
 			"byclass":     {Label: "Reward: by class", Format: "multiline", Help: `a JSON object by class id, each {"xp", "tunar", "items": "patternid*count, ...", "spells": "spell ids"}, given besides the above to a player of that class`},
 			"choices":     {Label: "Choice", Format: "multiline", Help: `talk/show/give: {"ask", "options": [{"answer", "says", "stay", "xp", "tunar", "items", "spells"}]}, asked when the step is done; the pick's rewards given besides the step's, one with stay does not do it`},
 		},
@@ -3288,7 +3459,7 @@ var catalog = map[string]tableNote{
 			"granted_by": {Label: "Given by"},
 			"granted_at": {Label: "Given at"},
 			"note":       {Label: "Note", Help: "why"},
-			"subgm":      {Label: "Sub GM", Help: "1: a sub GM, above a tester: the tester's panel and the World map (moving creatures: subgm.go), and in the game /fly, /goto, /gotoplayer and the NPC moves (handlers/devcmds.go subGMCommands); 0: a tester"},
+			"subgm":      {Label: "Sub GM", Help: "1: a sub GM, above a tester: the tester's panel and the World map (moving creatures: subgm.go), and in the game /fly, /goto, /gotoplayer, the NPC moves, /ph and /phcheck (handlers/devcmds.go subGMCommands); 0: a tester"},
 		},
 	},
 	"gm_storytellers": {

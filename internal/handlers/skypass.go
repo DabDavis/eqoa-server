@@ -5,6 +5,8 @@ import (
 	"log"
 	"math"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -63,6 +65,74 @@ type skyPass struct {
 	// Back is its way back for a player of a chain who still has business
 	// behind it (nil none)
 	Back *skyBack
+	// KeepKey is a main isle essence's: the key (Liztin's, or the snow key the
+	// Mark of the Majestic gives) shown, not taken, so one bought key opens its
+	// chain every run (Heirloom petition 3563: "the essence of rain of the
+	// main island shouldn't consume the rain key when you port to the 1st
+	// island"; the sun, night and snow essences alike). The chains' own steps
+	// there show it (quests 101301, 101304, 101306 step 2: tools'
+	// petfix_3563_main_isle_keys_20261128.py)
+	KeepKey bool
+	// OldKey is the key's name before Heirloom petition 3564 renamed the rain
+	// isles' keys for their isles' shards (Rain Key 1 the Key of Drizzle, as
+	// Artiokanis drops the Shard of Drizzle): a key still under it is taken
+	// too, so the rename (petfix_3564_rain_key_names_20261128.py) may land
+	// before or after this build; "" none
+	OldKey string
+	// Boss is the isle's boss whose death the passage waits on: it takes no
+	// one, key or not, who has not been credited with the boss's kill (the
+	// player's own, or as one of its kill group) within skyBossWithin
+	// (Heirloom petition 3562: "you should not be able to port from island 1
+	// to island two until you kill Artiokanis ... the essence shouldn't accept
+	// your key while he is alive or before he spawns"); "" none
+	Boss string
+}
+
+// skyBossWithin is how long a boss's kill opens its passage: the trigger that
+// raises Artiokanis gives its run two hours (gmtriggers "Rain 1: Artiokanis").
+const skyBossWithin = 2 * time.Hour
+
+// skyBossKills is, by character and boss name (folded), when the character
+// was last credited with the boss's kill (noteSkyBossKill).
+var skyBossKills sync.Map // skyBossKey -> time.Time
+
+type skyBossKey struct {
+	char uint32
+	boss string
+}
+
+// skyBosses is the passages' bosses, folded.
+var skyBosses = func() map[string]bool {
+	out := map[string]bool{}
+	for _, p := range skyPasses {
+		if p.Boss != "" {
+			out[strings.ToLower(p.Boss)] = true
+		}
+	}
+	return out
+}()
+
+// noteSkyBossKill is the World's kill hook (QuestEngine.Start): a passage's
+// boss's death credited to each of its kill's players.
+func noteSkyBossKill(k entity.KillCredit) {
+	boss := strings.ToLower(strings.TrimSpace(k.NPCName))
+	if !skyBosses[boss] {
+		return
+	}
+	at := k.Died
+	if at.IsZero() {
+		at = time.Now()
+	}
+	for _, kp := range k.Players {
+		skyBossKills.Store(skyBossKey{kp.ServerID, boss}, at)
+	}
+}
+
+// skyBossKilled is whether the character was credited with the boss's kill
+// within skyBossWithin of now.
+func skyBossKilled(char uint32, boss string, now time.Time) bool {
+	v, ok := skyBossKills.Load(skyBossKey{char, strings.ToLower(strings.TrimSpace(boss))})
+	return ok && now.Sub(v.(time.Time)) <= skyBossWithin
 }
 
 // skyBack is a passage's way back: a player on Quest at a step before Before
@@ -91,28 +161,34 @@ var skyIsleOfWonder = wayPlace{World: 4, X: 5000.09, Y: 333.54, Z: 4998.23, Faci
 
 var skyPasses = []skyPass{
 	// the chain of rain: the main isle's essence, over the bridge north-west
-	{NPC: "essence of rain", X: 4482.5, Z: 5293.2, Key: "rain key", To: "the first isle of rain",
-		At: wayPlace{World: 4, X: 4236.2, Y: 233.05, Z: 5727.7, Facing: 3.38}, Steps: [][2]int{{101301, 2}}},
-	// a player's spot (petition 2049) was on Day Chain 2: back on its isle (the owner, 2026-11-14)
-	{NPC: "essence of rain", X: 4222.7, Z: 5714.6, Key: "Rain Key 1", To: "the second isle of rain",
-		At: wayPlace{World: 4, X: 4177.0, Y: 180.06, Z: 5210.0, Facing: 3.98}, Steps: [][2]int{{101301, 4}}},
+	// lands on the isle's north tip, the side facing the main isle (Heirloom petition 3046: "it took me right to
+	// where the end guy is"): Artiokanis comes at the south end past the isle's essence, reached by crossing the
+	// isle; the top floor at 229.2 off world 4's ground file, the nearest flesh fiend's spawn 51 away, facing south
+	{NPC: "essence of rain", X: 4482.5, Z: 5293.2, KeepKey: true, Key: "rain key", To: "the first isle of rain",
+		At: wayPlace{World: 4, X: 4225.0, Y: 229.2, Z: 5500.0, Facing: 0}, Steps: [][2]int{{101301, 2}}},
+	// a player's spot (petition 2049) was on Day Chain 2: back on its isle (the owner, 2026-11-14); lands where a
+	// player stood (Heirloom petition 3048: "when you port from rain one to rain 2, you should be here"), the
+	// terrain's floor at 180.06 off world 4's ground file, facing north (-z) into the isle as he faced
+	// it waits on Artiokanis's death (Heirloom petition 3562)
+	{NPC: "essence of rain", X: 4222.7, Z: 5714.6, Key: "Key of Drizzle", OldKey: "Rain Key 1", To: "the second isle of rain",
+		At: wayPlace{World: 4, X: 4144.2, Y: 180.06, Z: 5237.6, Facing: 3.12}, Steps: [][2]int{{101301, 4}}, Boss: "Artiokanis"},
 	// lands where a GM stood (petition 2042); a player's spot (2053) was on Day Chain 3 (the owner, 2026-11-14: back on the rain isles)
-	{NPC: "essence of rain", X: 4158.6, Z: 5122.5, Key: "Rain Key 2", To: "the third isle of rain",
+	{NPC: "essence of rain", X: 4158.6, Z: 5122.5, Key: "Key of Mists", OldKey: "Rain Key 2", To: "the third isle of rain",
 		At: wayPlace{World: 4, X: 4397.54, Y: 110.80, Z: 4559.93, Facing: 1.10}, Steps: [][2]int{{101302, 4}}},
-	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, Key: "Rain Key 3", To: "the fourth isle of rain",
+	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}},
 	// Granavik's portal, standing where he fell (petition 1612)
-	{NPC: "Rain 3 Portal", Key: "Rain Key 3", To: "the fourth isle of rain",
+	{NPC: "Rain 3 Portal", Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}, StepsAs: "essence of rain",
 		Back: skyBurnfeathers},
-	{NPC: "essence of rain", X: 4199.7, Z: 4148.3, Key: "Rain Key 4", To: "the fifth isle of rain",
+	{NPC: "essence of rain", X: 4199.7, Z: 4148.3, Key: "Key of Squalls", OldKey: "Rain Key 4", To: "the fifth isle of rain",
 		At: wayPlace{World: 4, X: 4869.0, Y: 26.75, Z: 4316.0, Facing: 4.67}, Steps: [][2]int{{101303, 9}}},
-	{NPC: "essence of rain", X: 4516.5, Z: 4271.6, Key: "Rain Key 5", To: "the Isle of Wonder",
+	{NPC: "essence of rain", X: 4516.5, Z: 4271.6, Key: "Key of Deluge", OldKey: "Rain Key 5", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101303, 11}}},
 
 	// the chain of the sun
 	// lands where a player stood, by the first isle's essence and Madam Watrya (petition 2048)
-	{NPC: "essence of sun", X: 5137.3, Z: 5188.3, Key: "sun key", To: "the first isle of day",
+	{NPC: "essence of sun", X: 5137.3, Z: 5188.3, KeepKey: true, Key: "sun key", To: "the first isle of day",
 		At: wayPlace{World: 4, X: 5773.76, Y: 280.0, Z: 5114.38, Facing: 4.639}, Steps: [][2]int{{101304, 2}}},
 	// Watrya's isle's own essence of day, no key: the way on to the brightstar
 	// fairies' isle, Day Chain 1, where the chain's princess and Day Key 1's
@@ -135,7 +211,7 @@ var skyPasses = []skyPass{
 
 	// the chain of night: the main isle's essence, south of Liztin's hut
 	// lands where a player stood (petition 2055)
-	{NPC: "essence of night", X: 4621.4, Z: 5729.6, Key: "key of the ancients", To: "the first isle of night",
+	{NPC: "essence of night", X: 4621.4, Z: 5729.6, KeepKey: true, Key: "key of the ancients", To: "the first isle of night",
 		At: wayPlace{World: 4, X: 4160.69, Y: 612.38, Z: 6064.46, Facing: 0.025}, Steps: [][2]int{{101306, 2}}},
 	// lands where a player stood (petition 2062)
 	{NPC: "essence of night", X: 4160.7, Z: 6404.1, Key: "Night Key 1", To: "the second isle of night",
@@ -161,7 +237,7 @@ var skyPasses = []skyPass{
 	// to the Mark of the Majestic and he will give you a snow key ... Then go
 	// back to the main isle on PoS and find the Snow Essence Portal"), the
 	// quest's first step the gargoyle's eye on the isle, so the passage does none
-	{NPC: "essence of snow", X: 4888.6, Z: 5858.4, Key: "snow key", To: "the first isle of snow",
+	{NPC: "essence of snow", X: 4888.6, Z: 5858.4, KeepKey: true, Key: "snow key", To: "the first isle of snow",
 		At: wayPlace{World: 4, X: 5682.72, Y: 553.75, Z: 6418.1, Facing: 3.190}},
 	// then from the igloo village below the first isle's mountain (Ryini's
 	// walk, or the Mark of the Majestic's trip to the first isle for those who
@@ -189,13 +265,24 @@ var skyPasses = []skyPass{
 
 // The essence's words.
 const (
-	skyPassGo     = "%s: your %s turns in the light, and it takes you to %s."
-	skyPassFree   = "%s: the light takes you to %s."
-	skyPassWants  = "The %s wants %s before it will take you on."
-	skyPassDim    = "The %s is dim: it takes no one from here."
-	skyGroupWords = "%s takes the group to %s."
-	skyBackGo     = "%s: the light takes you back to %s: %q is not done there yet. Your key stays with you."
+	skyPassGo      = "%s: your %s turns in the light, and it takes you to %s."
+	skyPassFree    = "%s: the light takes you to %s."
+	skyPassWants   = "The %s wants %s before it will take you on."
+	skyPassDim     = "The %s is dim: it takes no one from here."
+	skyPassShown   = "%s: your %s turns in the light, and it takes you to %s. The key stays with you."
+	skyPassGuarded = "The %s will not take you on while %s still guards this isle."
+	skyGroupWords  = "%s takes the group to %s."
+	skyBackGo      = "%s: the light takes you back to %s: %q is not done there yet. Your key stays with you."
 )
+
+// keyHeld is the name of the passage's key the player holds: its own, else
+// its old name's (OldKey), else its own (none held).
+func (pass *skyPass) keyHeld(q *QuestEngine, p *entity.Player) string {
+	if pass.OldKey != "" && q.HeldNamed(p, pass.Key) == 0 && q.HeldNamed(p, pass.OldKey) > 0 {
+		return pass.OldKey
+	}
+	return pass.Key
+}
 
 // skyPassOf is the passage of that NPC, and whether its name is a passage's
 // at all (an essence of the name with none of its own is dim).
@@ -253,14 +340,17 @@ func (h *InteractHandler) skyPassTalk(sess *session.Session, p *entity.Player, n
 	if q.StepHereBesides(p, npc.Name, npc.ServerID, skyPassSteps()) {
 		return false
 	}
-	// a player one step behind it with a groupmate by it past it goes on
-	// with the group (skygroup.go, Live petitions 5509, 5510)
-	if pass != nil && pass.Back != nil && q.AtStepBefore(p, pass.Back.Quest, pass.Back.Before) &&
-		!q.MateAheadCatchUp(sess, p, pass.Back.Quest, pass.Back.Before) {
+	if pass != nil && pass.Back != nil && q.AtStepBefore(p, pass.Back.Quest, pass.Back.Before) {
 		h.skyBack(sess, p, npc, pass.Back)
 		return true
 	}
-	if pass != nil && (pass.Key == "" || q.HeldNamed(p, pass.Key) > 0) {
+	if pass != nil && pass.Boss != "" && !skyBossKilled(p.CharServerID, pass.Boss, time.Now()) {
+		forgetDialogs(p)
+		h.sendDialogueBox(sess, fmt.Sprintf(skyPassGuarded, npc.Name, pass.Boss))
+		log.Printf("SkyPass: %s has not killed %s: %s's passage to %s stays shut", p.Name, pass.Boss, npc.Name, pass.To)
+		return true
+	}
+	if pass != nil && (pass.Key == "" || q.HeldNamed(p, pass.keyHeld(q, p)) > 0) {
 		h.skyPass(sess, p, npc, pass)
 		return true
 	}
@@ -307,15 +397,20 @@ func (h *InteractHandler) skyPass(sess *session.Session, p *entity.Player, npc *
 		SendClientMessage(sess, fmt.Sprintf(skyPassFree, npc.Name, pass.To))
 		log.Printf("SkyPass: %s took %s's keyless way: to %s", p.Name, npc.Name, pass.To)
 	} else {
-		held := q.HeldNamed(p, pass.Key)
+		key := pass.keyHeld(q, p)
+		held := q.HeldNamed(p, key)
 		q.StartPassSteps(sess, p, stepsAs, npc.ServerID, pass.Steps)
 		q.PassSteps(sess, p, stepsAs, npc.ServerID, pass.Steps)
-		if q.HeldNamed(p, pass.Key) >= held && !q.TakeNamed(sess, p, pass.Key) {
+		if !pass.KeepKey && q.HeldNamed(p, key) >= held && !q.TakeNamed(sess, p, key) {
 			h.sendDialogueBox(sess, fmt.Sprintf(skyPassWants, npc.Name, withArticle(pass.Key)))
 			return
 		}
-		SendClientMessage(sess, fmt.Sprintf(skyPassGo, npc.Name, pass.Key, pass.To))
-		log.Printf("SkyPass: %s gave %s a %s: to %s", p.Name, npc.Name, pass.Key, pass.To)
+		if pass.KeepKey {
+			SendClientMessage(sess, fmt.Sprintf(skyPassShown, npc.Name, key, pass.To))
+		} else {
+			SendClientMessage(sess, fmt.Sprintf(skyPassGo, npc.Name, key, pass.To))
+		}
+		log.Printf("SkyPass: %s gave %s a %s: to %s", p.Name, npc.Name, key, pass.To)
 	}
 	h.warp(sess, p, dest)
 	h.moveGroup(p, npc.ServerID, dest, fmt.Sprintf(skyGroupWords, npc.Name, pass.To), "SkyPass",
@@ -324,9 +419,6 @@ func (h *InteractHandler) skyPass(sess *session.Session, p *entity.Player, npc *
 			// taken by a step that gives one), a chain it holds the key of
 			// taken up first
 			q.StartPassSteps(ms, m, stepsAs, npc.ServerID, pass.Steps)
-			// the step before the passage's, which the group did with
-			// the member out of reach, done with it (skygroup.go)
-			q.CatchUpPassSteps(ms, m, pass.Steps)
 			q.PassSteps(ms, m, stepsAs, npc.ServerID, pass.Steps)
 		})
 }
@@ -457,6 +549,7 @@ func (q *QuestEngine) PassSteps(sess *session.Session, p *entity.Player, name st
 	c := q.namedLocked(p.CharServerID, p.Name)
 	c.box = nil
 	look := q.lookAt(sess)
+	q.passAheadLocked(sess, p, c, name, spawn, those)
 	done := 0
 	tried := map[[2]int]bool{}
 	for {
@@ -492,6 +585,35 @@ func (q *QuestEngine) PassSteps(sess *session.Session, p *entity.Player, name st
 		}
 		q.atNPCLocked(sess, p, c, qu, cq, st, true, pick)
 		done++
+	}
+}
+
+// passAheadLocked brings a chain run again up to the passage's step: a player
+// who has finished the chain before (done > 0) and, on a run taken up again at
+// the main isle's essence, crosses a later isle's essence with a key kept from
+// the run before is put at that essence's step, the isles skipped counted as
+// crossed (Cucumber, 2026-11-26: a finished Chain of Night taken up again by
+// the key of the ancients sat at step 3, the four ancient peasants, while
+// Night Keys 1 and 2 took him to the third isle, so the bishops' kills were
+// "told what comes first" and the run could never be finished). A first run is
+// not moved: its isles are walked. Must be called with q.mu held.
+func (q *QuestEngine) passAheadLocked(sess *session.Session, p *entity.Player, c *questChar, name string, spawn entity.EntityID, those [][2]int) {
+	for _, s := range those {
+		cq := c.quests[s[0]]
+		if cq == nil || !cq.Active() || cq.Done == 0 || cq.Step >= s[1] {
+			continue
+		}
+		qu := q.cat.byID[s[0]]
+		if qu == nil {
+			continue
+		}
+		st := qu.Step(s[1])
+		if st == nil || !database.AtNPC(st.Kind) || !stepNPC(st, name, spawn) {
+			continue
+		}
+		log.Printf("SkyPass: %s's %q again (finished %d time(s)) brought from step %d to the passage's step %d at %s",
+			p.Name, qu.Name, cq.Done, cq.Step, st.Step, name)
+		q.setStepLocked(sess, p, c, qu, cq, st)
 	}
 }
 

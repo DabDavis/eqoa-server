@@ -148,23 +148,18 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense boo
 			// another hit renews it and never adds a second
 			if len(lasts) > 0 {
 				id := procSpellID(ae.SpellID, i)
+				// its own heal-over-time slot, the proc's spell id (the owner,
+				// 2026-11-28: "elder, faithful, bard heals should stack"): Tribal
+				// Ward's heal (the shaman's Elder mastery) ticks beside every other
+				// heal over time on its bearer, never held under a stronger one
 				proc := CastSpell{SpellID: id, Name: ae.Name, Icon: ae.Icon, Level: p.Level,
-					Def: SpellDef{Effects: lasts, Duration: ps.Duration, Workbook: true}, figures: figuresProc}
-				renewing := activeHoT(p, hotSlot(&proc), now) != nil // hot.go: no tick at once over one ticking in its slot
-				w.landOnPlayerLocked(&castState{spell: proc, caster: p.ServerID}, p, sess, p, now)
+					Def: SpellDef{Effects: lasts, Duration: ps.Duration, Workbook: true, Stack: procHoTSlot(id)}, figures: figuresProc}
 				// a renewal by a later hit (or a landing over another heal over
-				// time) keeps the running heal's next tick (placeHoTLocked) and
-				// lands nothing at once: the workbook's first tick twice is a
-				// landing at once's alone. Kept, every hit between two ticks
-				// made the next tick land twice (Live petition 5561: "Tribal
-				// Ward is heal ticking twice")
-				if renewing {
-					for _, e := range p.Effects {
-						if e.SpellID == id {
-							e.Rules.Twice = false
-						}
-					}
-				}
+				// time) keeps the running heal's next tick and lands nothing at
+				// once, that tick once (placeHoTLocked: the workbook's first tick
+				// twice is a landing at once's alone; Live petition 5561, "Tribal
+				// Ward is heal ticking twice", then 5643 for every heal)
+				w.landOnPlayerLocked(&castState{spell: proc, caster: p.ServerID}, p, sess, p, now)
 			}
 			if len(on) == 0 {
 				continue
@@ -630,3 +625,58 @@ func npcMeleeRollFor(npc *NPC, p *Player) meleeRoll {
 func isRakish(name string) bool {
 	return strings.HasPrefix(strings.ToLower(name), "rakish ")
 }
+
+// npcDefenseHealsLocked fires the heals set off by a hit (a defensive proc's
+// heal over time on its bearer: Tribal Ward's "waits to work till target is
+// hit", Fervor's) on a pet or a merc a creature just hit, as
+// procSpellsOnLocked does on a player (Heirloom petition 3364: "Tribal Ward
+// Shaman MC spell doesn't seem to be triggering on mercs"; until then a
+// pet's or a merc's effects' defensive procs answered with damage alone,
+// dshield.go). The chance is the proc's own, else its caster's INT's
+// (procChancePct), the base one with its caster gone; the heal lands as its
+// caster's, under the proc's id, so another hit renews it and never adds a
+// second. Must be called with the lock held.
+func (w *World) npcDefenseHealsLocked(n *NPC, now time.Time) {
+	if n == nil || n.Dead || len(n.Effects) == 0 {
+		return
+	}
+	for _, ae := range append([]*ActiveEffect(nil), n.Effects...) {
+		if !now.Before(ae.Until) || len(ae.ProcSpells) == 0 {
+			continue
+		}
+		caster := w.Players[ae.Caster]
+		if caster == nil {
+			continue // its heal's amounts are its caster's (spellAmount)
+		}
+		for i, ps := range ae.ProcSpells {
+			if !ps.Defense || ps.Undead || n.Dead {
+				continue
+			}
+			var lasts []SpellEffect
+			for _, e := range ps.Effects {
+				if e.Self && (e.Kind == EffectHPTick || e.Kind == EffectPowerTick) {
+					e.Self = false // on its bearer as a spell's own target
+					lasts = append(lasts, e)
+				}
+			}
+			if len(lasts) == 0 {
+				continue
+			}
+			chance := ps.Chance
+			if chance <= 0 {
+				chance = procChancePct(caster.StatNow(StatInt))
+			}
+			if procIntn(100) >= chance {
+				continue
+			}
+			proc := CastSpell{SpellID: procSpellID(ae.SpellID, i), Name: ae.Name, Icon: ae.Icon, Level: caster.Level,
+				Def: SpellDef{Effects: lasts, Duration: ps.Duration, Workbook: true}, figures: figuresProc}
+			w.landOnPetLocked(&castState{spell: proc, caster: caster.ServerID}, caster, w.findSessionByEntityIDLocked(caster.ServerID), n, now)
+		}
+	}
+}
+
+// procHoTSlot is a hit-set-off heal over time's own slot (hot.go's hotSlot reads a workbook stack type): its proc
+// spell id made positive (procSpellID is below -2,000,000), clear of the workbook's stack types (1-4) and of every
+// spell's own (Marr's Blessing's 760121).
+func procHoTSlot(procID int) int { return -procID }

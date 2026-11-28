@@ -206,10 +206,10 @@ type Session struct {
 	// petDyesLayout is the layout of OpcodePetDyes it answered (1 the mask
 	// alone; 2 a rule byte per pet: entity/petdyes.go), 0 with petDyes off
 	petDyesLayout uint8
-	// selectInfo: the client answered the select info's offer 1
+	// selectInfo: the version of character select info a client asked for
 	// (protocol.OpcodeSelectInfo, handlers/selectinfo.go); selectInfoOffered:
 	// the offer went out, once a session.
-	selectInfo        bool
+	selectInfo        uint8
 	selectInfoOffered bool
 	// hardcoreClient: the client answered the Hardcore offer 1
 	// (protocol.OpcodeHardcore, handlers/hardcore.go); hardcoreOffered: the
@@ -345,6 +345,11 @@ type Session struct {
 	// and are sent the merc's state after each change. 0, a client that never
 	// answered (a PS2, an older build), keeps the boxes.
 	mercWindow uint8
+
+	// surnames: the client answered the surnames' offer 1
+	// (protocol.OpcodeSurnameOffer, handlers/surname.go), so it is sent the
+	// characters' surnames for its name plates.
+	surnames bool
 
 	// groupReg: the client answered the group search's offer 1
 	// (protocol.OpcodeGroupRegOffer, handlers/groupreg.go), so it is sent its
@@ -597,6 +602,23 @@ func (s *Session) MercsLayout() uint8 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.mercsLayout
+}
+
+// SetSurnames records the client's answer to the surnames' offer.
+func (s *Session) SetSurnames(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.surnames = on
+}
+
+// Surnames reports a client that answered the surnames' offer 1.
+func (s *Session) Surnames() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.surnames
 }
 
 // SetMercWindow records the client's answer to the merc windows' offer (0
@@ -1176,16 +1198,21 @@ func (s *Session) OfferCapesOnce() bool {
 	return first
 }
 
-// SetSelectInfo records the client's answer to the select info's offer.
-func (s *Session) SetSelectInfo(on bool) {
+// SetSelectInfo records the negotiated select info version. Zero turns it off.
+func (s *Session) SetSelectInfo(version uint8) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.selectInfo = on
+	s.selectInfo = version
 }
 
 // SelectInfo is whether the client asked for the select info. A client that
 // never answered (a PS2) did not.
 func (s *Session) SelectInfo() bool {
+	return s.SelectInfoVersion() != 0
+}
+
+// SelectInfoVersion is the version the client asked to receive.
+func (s *Session) SelectInfoVersion() uint8 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.selectInfo

@@ -147,10 +147,38 @@ func (w *World) petTakenLocked(pet *NPC, n int) int {
 		return n
 	}
 	n = w.earthPetTakenLocked(ps, n) // a tank's share of its owner's level (petearthtaken.go)
-	if ps.tmpl == nil || ps.tmpl.tmpl.TakenPct == 100 {
+	if ps.tmpl == nil {
 		return n
 	}
-	return max(1, int(math.Round(float64(n)*float64(ps.tmpl.tmpl.TakenPct)/100)))
+	if ps.tmpl.tmpl.TakenPct != 100 {
+		n = max(1, int(math.Round(float64(n)*float64(ps.tmpl.tmpl.TakenPct)/100)))
+	}
+	if pct, ok := charmedMeleeKindTaken(pet, ps.tmpl.tmpl); ok {
+		n = max(1, n*pct/100)
+	}
+	return n
+}
+
+// charmedMeleeKindTaken is the share of a creature's melee a charmed pet
+// takes by its template's melee resists (AbilityMeleeKind: slash, pierce and
+// blunt, what a player's weapon hits as on it). A creature's melee is of no
+// weapon kind, so the template must name all three, and the largest of the
+// three is taken (the least resisted): a charmed toxic breath, its own
+// template's 10% of each, tanks as it did wild (Heirloom petition 3239: "half
+// dead after tanking 2 phantoms"). ok false for any other pet.
+func charmedMeleeKindTaken(pet *NPC, t *ClassTemplate) (int, bool) {
+	if pet.Charm == nil || t == nil || len(t.kindTaken) == 0 {
+		return 0, false
+	}
+	most, n := 0, 0
+	for _, k := range []Stat{StatSlash, StatPierce, StatBlunt} {
+		pct, ok := t.kindTaken[k]
+		if !ok {
+			return 0, false
+		}
+		most, n = max(most, pct), n+1
+	}
+	return most, n == 3 && most != 100
 }
 
 // petAbilities is the pet's template's abilities, none without one.
@@ -400,7 +428,7 @@ func (w *World) petShareHealLocked(ps *petState, a *templateAbility, now time.Ti
 func (w *World) tellPetHealLocked(ps *petState, n int) {
 	if sess := w.findSessionByEntityIDLocked(ps.owner.ServerID); sess != nil {
 		if id := w.objectIDForEntityLocked(sess, ps.npc.ServerID); id != 0 {
-			w.sendDamageIndication(sess, sess.PlayerObjectID(), n, id, numberHeal.byPet())
+			w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), n, id, numberHeal.byPet()) }) // dpsmerc.go
 		}
 	}
 }
@@ -416,10 +444,10 @@ func (w *World) petWantsLocked(ps *petState, a *templateAbility, now time.Time) 
 	switch a.Kind {
 	case database.AbilityHeal:
 		owner := func() bool {
-			o := ps.owner
-			top := o.MaxHPNow()
-			return top > 0 && !o.IsDead() && o.HP*100 < top*a.BelowOr() &&
-				w.npcSeesLocked(ps.npc, o.World, o.X, o.Y, o.Z) // in its sight (sight.go)
+			o := ps.petOwnerMate() // a merc's pet's merc (mercpetowner.go)
+			hp, top := o.hp()
+			return top > 0 && o.alive() && hp*100 < top*a.BelowOr() &&
+				w.petSeesMateLocked(ps.npc, o) // in its sight (sight.go)
 		}
 		switch w.petHealTargetLocked(ps, a) {
 		case database.AbilityOnOwner:
@@ -438,7 +466,7 @@ func (w *World) petWantsLocked(ps *petState, a *templateAbility, now time.Time) 
 			return false
 		}
 		if a.TargetOr() == database.AbilityOnOwner {
-			return !buffOn(ps.owner.Effects, s)
+			return !buffOn(ps.petOwnerMate().effects(), s) // a merc's pet's merc's (mercpetowner.go)
 		}
 		return !buffOn(ps.npc.Effects, s)
 	case database.AbilityRoot:
@@ -541,17 +569,19 @@ func (w *World) petCastLocked(ps *petState, i int, t *NPC, now time.Time) bool {
 			return false
 		}
 	case on == database.AbilityOnOwner:
-		if o := ps.owner; !w.npcSeesLocked(pet, o.World, o.X, o.Y, o.Z) {
+		o := ps.petOwnerMate() // a merc's pet's merc (mercpetowner.go)
+		if !w.petSeesMateLocked(pet, o) {
 			return false // its owner out of its sight: it waits (sight.go)
 		}
-		c.target = ps.owner.ServerID
+		c.target = o.id()
 	case on == database.AbilityOnEither:
-		// its owner or itself, the lower share of its hit points
+		// its owner (a merc's pet's merc: mercpetowner.go) or itself, the lower share of its hit points
 		c.target = pet.ServerID
-		if o := ps.owner; !o.IsDead() && o.MaxHPNow() > 0 && pet.MaxHP > 0 &&
-			float64(o.HP)/float64(o.MaxHPNow()) < float64(pet.HP)/float64(pet.MaxHP) &&
-			w.npcSeesLocked(pet, o.World, o.X, o.Y, o.Z) { // its owner in its sight (sight.go)
-			c.target = o.ServerID
+		o := ps.petOwnerMate()
+		if hp, top := o.hp(); o.alive() && top > 0 && pet.MaxHP > 0 &&
+			float64(hp)/float64(top) < float64(pet.HP)/float64(pet.MaxHP) &&
+			w.petSeesMateLocked(pet, o) { // its owner in its sight (sight.go)
+			c.target = o.id()
 		}
 	default:
 		c.target = pet.ServerID
@@ -619,6 +649,37 @@ func (w *World) petTemplateSpecialLocked(ps *petState, t *NPC, now time.Time) bo
 	log.Printf("Pet: %s's %q (%s) lands its %s on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, specialName(tm), t.Name, n)
 	// a charmed creature's lands as a creature's does, fixed (classtemplate.go)
 	return w.petLandHitLocked(ps, t, n, now, pet.Charm == nil, numberSpell)
+}
+
+// petTemplateKickLocked is a templated pet's kick (its template's KickDamage on its own clock,
+// KickEvery, the first KickFirst in, counted as the timed special's: time at its foe, none while
+// it casts), a fixed hit landed as its special lands: a charmed creature's own template's
+// (charmOwnCasts, Heirloom petition 3556). It reports whether it kicked. Must be called with the
+// lock held.
+func (w *World) petTemplateKickLocked(ps *petState, t *NPC, now time.Time) bool {
+	if ps.tmpl == nil {
+		return false
+	}
+	tm, pet := ps.tmpl.tmpl, ps.npc
+	if tm.KickDamage <= 0 || tm.KickEvery <= 0 {
+		return false
+	}
+	f := pet.fight()
+	switch gap := now.Sub(f.kickSeen); {
+	case f.kickSeen.IsZero():
+		f.kickLeft = templateJitter(tm.KickFirst, 0)
+	case gap > 0 && gap <= templateContactGap:
+		f.kickLeft -= gap // at its foe since its last turn
+	}
+	f.kickSeen = now
+	if f.kickLeft > 0 || now.Before(f.busy) {
+		return false
+	}
+	f.kickLeft = templateJitter(tm.KickEvery, 0)
+	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, templateSpecialFX)
+	pet.LastCombatTime = now
+	log.Printf("Pet: %s's %q (%s) lands its Kick on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, t.Name, tm.KickDamage)
+	return w.petLandHitLocked(ps, t, tm.KickDamage, now, pet.Charm == nil, numberSpell)
 }
 
 // petCastSystemLocked lands every templated pet's cast whose time has come,
@@ -1032,6 +1093,13 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		if pet.sheet != nil {
 			hit, drained = sheetFigure(pet, c.spell.Def.Effects, a.DamageOr(), false) // its stats scale it (petstats.go)
 		}
+		resist := c.spell.resist
+		if hit <= 0 && a.Damage > 0 && len(c.spell.Def.Effects) == 0 {
+			// a fixed hit of its own name (fixedHitSpell: no book's spell, no
+			// effects), its figure and resist the row's: a charmed toxic breath's
+			// 1,000 PR Toxic Breath (Heirloom petitions 3237/3239) had landed nothing
+			hit, resist = a.Damage, shieldResistStat(a.Resist)
+		}
 		if a.Kind == database.AbilityLifetap {
 			w.petDrainStatsLocked(ps, t, c.spell, now) // a drain of stats: Undead Bane's
 		}
@@ -1040,7 +1108,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		}
 		pet.LastCombatTime = now
 		log.Printf("Pet: %s's %q lands %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, t.Name, hit)
-		taken := -creatureResists(c.spell.resist, t, -hit, now)
+		taken := -creatureResists(resist, t, -hit, now)
 		if drained > 0 {
 			// a tap heals the pet by what it took (a player's tap's rule, lifetap.go):
 			// its drained share of the hit after the creature's resist and the
@@ -1089,7 +1157,11 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 			w.petMemberHealLocked(ps, c, n) // the one it was cast at, still of its side (petmemberheal.go)
 			return
 		}
-		if c.target == ps.owner.ServerID {
+		if ms := ps.merc; ms != nil && ms.npc != nil && c.target == ms.npc.ServerID {
+			w.mercPetHealsMercLocked(ps, c, n) // a merc's pet's heal of its owner: its merc's (mercpetowner.go)
+			return
+		}
+		if c.target == ps.owner.ServerID && ps.merc == nil {
 			o := ps.owner
 			if a.HealPct > 0 {
 				n = petShareAmount(o.MaxHPNow(), a.HealPct)
@@ -1108,7 +1180,8 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 			o.StatsDirty = true
 			if sess := w.findSessionByEntityIDLocked(o.ServerID); sess != nil {
 				if id := w.objectIDForEntityLocked(sess, pet.ServerID); id != 0 {
-					w.sendDamageIndication(sess, id, worth, sess.PlayerObjectID(), numberHeal.byPet()) // its pet's heal on it (numbertags.go)
+					filled := n
+					w.dpsWorthLocked(filled, func() { w.sendDamageIndication(sess, id, worth, sess.PlayerObjectID(), numberHeal.byPet()) }) // its pet's heal on it (numbertags.go); the meter's (dpsheal.go)
 				}
 			}
 			log.Printf("Pet: %s's %q heals its owner with %q for %d (HP %d/%d)", o.Name, pet.Name, c.spell.Name, n, o.HP, o.MaxHPNow())
@@ -1120,13 +1193,19 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		if worth := n; worth > 0 && pet.HP < pet.MaxHP {
 			n = min(n, pet.MaxHP-pet.HP)
 			pet.HP += n
-			w.tellPetHealLocked(ps, worth) // whole (cast.go's healLocked, petition 2016)
+			w.dpsWorthLocked(n, func() { w.tellPetHealLocked(ps, worth) }) // whole (cast.go's healLocked, petition 2016); the meter's, what it restored (dpsheal.go)
 			log.Printf("Pet: %s's %q heals itself with %q for %d (HP %d/%d)", ps.owner.Name, pet.Name, c.spell.Name, n, pet.HP, pet.MaxHP)
 		}
 	case database.AbilityBuff:
 		if c.target == pet.ServerID {
 			w.petBuffItselfLocked(ps, c.spell, now)
 			return
+		}
+		if ps.merc != nil {
+			if ms := ps.merc; ms.npc != nil && c.target == ms.npc.ServerID {
+				w.mercPetBuffsMercLocked(ps, c, now) // a merc's pet's buff of its owner: its merc's (mercpetowner.go)
+			}
+			return // never its hirer (petition 3133)
 		}
 		o := ps.owner
 		if o.IsDead() || buffOn(o.Effects, c.spell) {

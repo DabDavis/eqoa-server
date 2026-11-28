@@ -150,12 +150,22 @@ var snapshotRules = map[string]snapshotRule{
 		why: "the links mailed to the accounts (verify, password reset): each token's hash and the address it went to"},
 	"pwreset_meta": {clear: true, scan: []string{"value"},
 		why: "the salt the password reset form's senders' addresses are hashed with, as spellfx_meta's"},
+	"characters": {allow: []string{"surname", "surname_at"},
+		why: "the characters, kept whole (the game's own rows); a surname (surname.go, Live petition 5648) is a name a " +
+			"player chose for the character in the game, held to the pets' and mercs' name rules, as public as its " +
+			"first name (shown in /who and over its head), and surname_at when it was taken: no person's name"},
+	"charmerc": {allow: []string{"surname"},
+		why: "the characters' mercs, kept whole; a merc's surname (handlers/mercsurname.go, petition 3430) is a name its " +
+			"hirer chose for it in the game, held to a character's surname's rules and shown over its head: no person's name"},
 	"tokenshop": {allow: []string{"token"},
 		why: "the token shops' stock (handlers/tokenshop.go, the Toy Shoppe): a token is the item a ware is paid in, by " +
 			"its name (Holly Token), no secret"},
 	"tokenshop_purchases": {allow: []string{"token"},
 		why: "the token shops' purchases: who bought which item for how many of an item (token: its name, no secret), " +
 			"kept whole as heroes_purchases is"},
+	"petitionadopted": {
+		why: "the features petitions asked for that the game took up (ideaboard.go, the Idea Contributors board): a " +
+			"petition's number, the feature's name, when and which GM; no player's words (the petitions are cleared)"},
 	"campfix_reports": {clear: true,
 		why: "a player's camp report (handlers/campfix.go): the account and the character that sent it, its own note, " +
 			"and the GMs' review of it"},
@@ -181,11 +191,29 @@ var snapshotRules = map[string]snapshotRule{
 
 	// Heirloom Marks (marks.go, work 1927): game state, no person's data; kept whole, said here so a
 	// snapshot's reader knows them.
-	"charmarks":      {why: "each character's Heirloom Marks, its kill-mark hour, Ring of Guises rank and guise, Heirloom Rank (marks.go)"},
-	"charmarks_log":  {why: "each award and spending of Heirloom Marks: character, time, source, amount, what for (marks.go)"},
-	"charrelive":     {why: "a level 60's Relive: its level, experience, debt, since when, on or not (marks.go)"},
-	"hotzones":       {why: "the GMs' Hot zones: places and quest sets with a marks bonus; created_by is a GM's name, kept as the panel names GMs"},
-	"heirloomrankac": {why: "the AC an Heirloom Rank adds to each heirloom armour piece, by class and rank (marks.go)"},
+	"charmarks":       {why: "each character's Heirloom Marks, its kill-mark hour, Ring of Guises rank and guise, Heirloom Rank (marks.go)"},
+	"charlootlockout": {why: "each character's loot lockout scope and expiry (lootlockout.go)"},
+	"accountheirloom": {why: "each account's Heirloom Rank, the highest its characters bought (marks.go)"},
+	"charmarks_log":   {why: "each award and spending of Heirloom Marks: character, time, source, amount, what for (marks.go)"},
+	"charrelive":      {why: "a level 60's Relive: its level, experience, debt, since when, on or not (marks.go)"},
+	"hotzones":        {why: "the GMs' Hot zones: places and quest sets with a marks bonus; created_by is a GM's name, kept as the panel names GMs"},
+	"heirloomrankac":  {why: "the AC an Heirloom Rank adds to each heirloom armour piece, by class and rank (marks.go)"},
+
+	// The bestiary (bestiary.go, petition 3192): game state, no person's data; kept whole, said here so a
+	// snapshot's reader knows it.
+	"charbestiary": {why: "each character's bestiary: the creature kinds it met, by zone, when first, how many it killed (bestiary.go)"},
+
+	// A player's own setting, no person's data: kept whole, said here so a snapshot's reader knows it.
+	"charprefarm": {why: "each character's /prefarm choice (on or off: quest items dropped ahead on its kills) and when (handlers/prefarm.go)"},
+
+	// The pets creatures summon (npcpets.go, entity/creaturepets.go): game data, no person's; kept whole, said here
+	// so a snapshot's reader knows it.
+	"legacyforms": {why: "the older forms of abilities a class mastery gives: ability, the spell cast in its place, the rank, " +
+		"a note of its sources (handlers/legacyforms.go)"},
+	"legacy_forms_1126_log": {allow: []string{"rowkey"}, why: "tools/legacy_forms_20261126.py's log"},
+
+	"npcpets": {why: "the pets each creature summons, by its name or its row: a template npcs row, how many, their level " +
+		"against the owner's (npcpets.go)"},
 
 	// Named like a secret, holding none: the content tools' provenance (their
 	// --undo, and what the real-data tests read). A key column is a row's key
@@ -198,6 +226,7 @@ var snapshotRules = map[string]snapshotRule{
 	"eqoadata_extra_import_rows":  {allow: []string{"key", "key2"}, why: "tools/import_eqoadata_mastery_spells.py's log"},
 	"eqoadata_spell_import_meta":  {allow: []string{"key"}, why: "tools/import_eqoadata_spells.py's facts"},
 	"eqoadata_spell_import_rows":  {allow: []string{"key", "key2"}, why: "tools/import_eqoadata_spells.py's log"},
+	"creature_pets_1125_log":      {allow: []string{"rowkey"}, why: "tools/creature_pets_20261125.py's log"},
 	"cmcatalog_eqoaemu_chars_log": {allow: []string{"key"}, why: "tools/import_eqoaemu_cms.py's log of the characters' rows it changed (spells, charcms)"},
 	"eqoaemu_followup_log":        {allow: []string{"key"}, why: "tools/fix_eqoaemu_followup.py's log"},
 	"eqoaemu_followup_meta":       {allow: []string{"key"}, why: "tools/fix_eqoaemu_followup.py's facts"},
@@ -212,6 +241,7 @@ var snapshotRules = map[string]snapshotRule{
 	"grocer_stock":                {allow: []string{"key"}, why: "tools/stock_grocers.py's log"},
 	"heirloom_epics_log":          {allow: []string{"rowkey"}, why: "tools/heirloom_epics.py's log"},
 	"jib_lane2_1122_log":          {allow: []string{"rowkey"}, why: "tools/jib_lane2_20261122.py's log"},
+	"ideaboard_1125_log":          {allow: []string{"rowkey"}, why: "tools/ideaboard_20261125.py's log"},
 	"merchant_stock":              {allow: []string{"key"}, why: "tools/stock_merchants.py's log"},
 	"petition_fix_log":            {allow: []string{"rowkey"}, why: "the petition fixes' log, written on the live server (rowkey: the content row a fix changed; petition: a number, the petitions are cleared)"},
 	"pod_seed_meta":               {allow: []string{"key"}, why: "tools/seed_pod.py's facts"},

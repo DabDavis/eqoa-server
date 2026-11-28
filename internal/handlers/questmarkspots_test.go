@@ -104,17 +104,17 @@ func TestWayToAnotherWorld(t *testing.T) {
 		"dockmaster killeron": {spotAt(2, "Dockmaster Killeron", 2, 50, 50)},
 		"dockmaster bibbin":   {spotAt(3, "Dockmaster Bibbin", 2, 70, 70)},
 	}
-	h, ok := q.wayToLocked(spots, 0, 2, 0, 0)
+	h, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 2}, 0, 0, nil)
 	if !ok || h.from.ID != 1 || h.to != 2 {
 		t.Fatalf("Freeport's dockmaster to Odus: %+v %v", h, ok)
 	}
 	if got := wayLine(h, ""); got != "Travel with Dockmaster Yarnning to Arcadin" {
 		t.Errorf("its line %q", got)
 	}
-	if _, ok := q.wayToLocked(spots, 0, 9, 0, 0); ok {
+	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 9}, 0, 0, nil); ok {
 		t.Errorf("no trip to world 9: no way")
 	}
-	if _, ok := q.wayToLocked(spots, 0, 0, 0, 0); ok {
+	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 0}, 0, 0, nil); ok {
 		t.Errorf("the player's own world: no way")
 	}
 }
@@ -193,5 +193,28 @@ func TestHuntMarkAtTheStepsPlace(t *testing.T) {
 	plain := &database.QuestStep{Kind: database.StepLoot, Target: "giant widow"}
 	if _, at := q.stepSpotsLocked(spots, plain, 0, 0, 25000, 8800); len(at) == 0 || at[0].Z < 20000 {
 		t.Errorf("no place: the camp of six: %v", at)
+	}
+}
+
+// A step's marks go by world, never by a zone's name (Heirloom petition 3357:
+// "it glitches my quests on the map", from the Homelands' East Toxxulia): a
+// player in world 10, standing where Odus's (world 2) sirens camp, has the
+// mark in world 2 at their camp, never a world 10 spot at those coordinates;
+// the control: the same player in world 2 has it there too, and the nearest
+// of two camps.
+func TestStepMarksGoByWorldNotPlace(t *testing.T) {
+	q := &QuestEngine{}
+	spots := map[string][]entity.NPCSpot{"enchanting siren": {
+		spotAt(1, "enchanting siren", 2, 6000, 4400), spotAt(2, "enchanting siren", 2, 6050, 4420), spotAt(3, "enchanting siren", 2, 6010, 4460),
+		spotAt(4, "enchanting siren", 2, 9000, 4400), spotAt(5, "enchanting siren", 2, 9050, 4420), spotAt(6, "enchanting siren", 2, 9010, 4460),
+	}}
+	st := &database.QuestStep{Kind: database.StepLoot, Target: "enchanting siren"}
+	_, at := q.stepSpotsLocked(spots, st, 0, 10, 6075, 4440)
+	if len(at) != 1 || at[0].World != 2 {
+		t.Fatalf("from world 10's East Toxxulia: %v, want one mark at a camp of world 2", at)
+	}
+	_, here := q.stepSpotsLocked(spots, st, 0, 2, 9000, 4400)
+	if len(here) != 2 || here[0].World != 2 || here[0].X < 8000 {
+		t.Errorf("the control, in world 2 by the eastern camp: %v, want both camps, the eastern first", here)
 	}
 }

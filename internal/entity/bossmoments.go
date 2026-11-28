@@ -68,6 +68,7 @@ func (w *World) bossMomentsLocked(npc *NPC, f *templateFight, now time.Time) {
 		}
 	}
 	w.unreachedListLocked(npc, f, now) // who is on its hate list since when (unreached.go)
+	w.swarmDueLocked(npc, f, now)      // a swarm under way (swarm.go)
 	for i := range ms {
 		if now.Before(f.momentNext[i]) {
 			continue
@@ -100,6 +101,8 @@ func momentName(m *database.TemplateAbility) string {
 		return "Riptide"
 	case database.AbilityPortFoe:
 		return "Banishment"
+	case database.AbilitySwarm:
+		return swarmName(m)
 	}
 	return "Mind Drain"
 }
@@ -158,6 +161,8 @@ func (w *World) bossMomentLocked(npc *NPC, m *database.TemplateAbility, now time
 		w.portNearLocked(npc, m, now) // portnear.go
 	case database.AbilityPortFoe:
 		w.portFoeLocked(npc, m) // portfoe.go
+	case database.AbilitySwarm:
+		w.swarmStartLocked(npc, m, now) // swarm.go
 	}
 }
 
@@ -171,7 +176,9 @@ func (w *World) setHPMomentLocked(npc *NPC, m *database.TemplateAbility, now tim
 	}
 	ps, ns := w.setHPReachLocked(npc, m, now)
 	if m.Tick <= 0 {
-		ps = slices.DeleteFunc(ps, func(p *Player) bool { return p.HP <= to })
+		if !m.CapMaxHP { // a ceiling lands on a player at any hit points
+			ps = slices.DeleteFunc(ps, func(p *Player) bool { return p.HP <= to })
+		}
 		ns = slices.DeleteFunc(ns, func(n *NPC) bool { return n.HP <= to })
 	}
 	if len(ps) == 0 && len(ns) == 0 {
@@ -196,6 +203,9 @@ func (w *World) setHPMomentLocked(npc *NPC, m *database.TemplateAbility, now tim
 	}
 	for _, p := range ps {
 		p.LastCombatTime = now
+		if m.CapMaxHP {
+			w.setHPCapOnPlayerLocked(npc, m, p, now)
+		}
 		if p.HP <= to {
 			continue
 		}
@@ -230,10 +240,54 @@ func (w *World) setHPMomentLocked(npc *NPC, m *database.TemplateAbility, now tim
 	}
 }
 
+// setHPCapSpellID is the spell id a sethp's maximum hit point ceiling
+// (CapMaxHP) is kept under on a player (ours, beside setHPDoTSpellID), so a
+// second landing replaces the first and it is kept over a logout (buffsave.go:
+// no npcFoe, its rule HPCapped).
+const setHPCapSpellID = -1_990_002
+
+// setHPCapFor is a sethp's ceiling's time: its own, else
+// database.DefaultSetHPCapSeconds.
+func setHPCapFor(m *database.TemplateAbility) time.Duration {
+	if m.CapFor > 0 {
+		return time.Duration(m.CapFor * float64(time.Second))
+	}
+	return database.DefaultSetHPCapSeconds * time.Second
+}
+
+// setHPCapOnPlayerLocked puts a sethp's ceiling on p (the owner, 2026-11-26:
+// Dread Curse sets "MAXIMUM HP", not the current): its maximum hit points at
+// m.SetHP at most for its time, under the moment's name in its effects, no
+// resist; landing again replaces it (addEffectLocked), never two. Its hit
+// points above the ceiling are taken by the fall (setHPMomentLocked) as a
+// hit, the ceiling then holding them (effectsChangedLocked); at its end the
+// maximum is p's own, its hit points where they were. Its damage over time's
+// ticks never refresh it. Must be called with the lock held.
+func (w *World) setHPCapOnPlayerLocked(npc *NPC, m *database.TemplateAbility, p *Player, now time.Time) {
+	name := momentName(m)
+	ae := &ActiveEffect{SpellID: setHPCapSpellID, Name: name, Icon: setHPDoTIcon, Caster: npc.ServerID, Until: now.Add(setHPCapFor(m))}
+	ae.Rules.Harm = true
+	ae.Rules.HPCap, ae.Rules.HPCapped = max(m.SetHP, 1), true
+	before := p.HP
+	w.addEffectLocked(p, ae, now)
+	p.HP = before // the fall below is the hit (its line, its figure)
+	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
+		w.sendChatToSession(sess, fmt.Sprintf("%s's %s holds your maximum hit points at %d for %d seconds.", npc.Name, name,
+			ae.Rules.HPCap, int(setHPCapFor(m)/time.Second)))
+	}
+	log.Printf("Template: %s's %s caps %s's maximum hit points at %d for %s", npc.Name, name, p.Name, ae.Rules.HPCap, setHPCapFor(m))
+}
+
 // setHPDoTSpellID is the spell id a sethp's damage over time is kept under on
 // whom it lands (ours; no record: a merc's own are its spells' ids negated,
 // all above -1,000,000), so a second landing replaces the first.
 const setHPDoTSpellID = -1_990_001
+
+// setHPDoTIcon is the effect icon a sethp's damage over time shows in its
+// bearer's effects (it has no record to take one from; none drew a blank,
+// Heirloom petition 2927: the dreadnaught's Dread Curse): the curse icon of
+// Umbral Curse, Cursed Hand and Strangling Hold (a damage over time).
+const setHPDoTIcon = 667007739
 
 // bossDoTFor is a sethp's damage over time's time: its own, else a tick line's
 // with no time.
@@ -249,7 +303,7 @@ func bossDoTFor(m *database.TemplateAbility) time.Duration {
 // (npcTickLocked, on npc's template's dice), but at the cap its own share
 // (1 - TickAtCap/Tick), its first tick now. Must be called with the lock held.
 func (w *World) bossDoTOnPlayerLocked(npc *NPC, m *database.TemplateAbility, p *Player, now time.Time) {
-	ae := &ActiveEffect{SpellID: setHPDoTSpellID, Name: momentName(m), Caster: npc.ServerID, Until: now.Add(bossDoTFor(m)),
+	ae := &ActiveEffect{SpellID: setHPDoTSpellID, Name: momentName(m), Icon: setHPDoTIcon, Caster: npc.ServerID, Until: now.Add(bossDoTFor(m)),
 		NextTick: now, HPTick: -m.Tick, npcFoe: npc.ServerID, npcResist: shieldResistStat(m.Resist), npcAtCap: bossDoTAtCap(m)}
 	ae.Rules.Harm = true
 	w.breakInvisLocked(p, "a hit") // invis.go
@@ -271,7 +325,7 @@ func bossDoTAtCap(m *database.TemplateAbility) float64 {
 // held.
 func (w *World) bossDoTOnCreatureStartLocked(npc *NPC, m *database.TemplateAbility, n *NPC, now time.Time) {
 	n.Effects = slices.DeleteFunc(n.Effects, func(e *ActiveEffect) bool { return e.SpellID == setHPDoTSpellID })
-	ae := &ActiveEffect{SpellID: setHPDoTSpellID, Name: momentName(m), Caster: npc.ServerID, Until: now.Add(bossDoTFor(m)),
+	ae := &ActiveEffect{SpellID: setHPDoTSpellID, Name: momentName(m), Icon: setHPDoTIcon, Caster: npc.ServerID, Until: now.Add(bossDoTFor(m)),
 		NextTick: now, HPTick: -m.Tick, npcCaster: npc.ServerID, bossDoT: true,
 		Rules: EffectRules{Resist: shieldResistStat(m.Resist), Harm: true}}
 	n.Effects = append(n.Effects, ae)
@@ -287,7 +341,7 @@ func (w *World) bossDoTOnCreatureStartLocked(npc *NPC, m *database.TemplateAbili
 // pet's), its death at nothing. Must be called with the lock held.
 func (w *World) bossDoTOnCreatureLocked(src, t *NPC, n int, name string) {
 	n = w.npcTakesLocked(t, n, time.Now()) // nothing while held at 1 (deathhold.go)
-	t.HP = max(t.HP-n, 0)
+	t.HP = w.dpsTakeHPLocked(t, n)
 	log.Printf("Template: %s's %q ticks on %s for %d (HP %d/%d)", src.Name, name, t.Name, n, t.HP, t.MaxHP)
 	if t.HP > 0 {
 		return
@@ -325,8 +379,7 @@ func (w *World) setHPReachLocked(npc *NPC, m *database.TemplateAbility, now time
 	place := npcAreaPlace(npc, npc.X, npc.Y, npc.Z, false) // its line from its own heights too (sight.go)
 	for _, id := range w.SpatialIndex.QueryRadius(npc.X, npc.Z, r) {
 		if p := w.Players[id]; p != nil {
-			if p.IsDead() || !w.npcSharesLocked(npc, p) || !w.noticeableByLocked(npc, p) ||
-				(w.safeLocked(p) && !inFightLocked(npc, p)) || w.apartLocked(p, npc) {
+			if !w.areaTakesPlayerLocked(npc, p) { // safemode.go
 				continue
 			}
 			if dist3(p.X, p.Y, p.Z, npc.X, npc.Y, npc.Z) <= r && w.reachesLocked(place, p.X, p.Y, p.Z) {

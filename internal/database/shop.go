@@ -102,8 +102,12 @@ func (s *InventoryStore) AddCharItem(serverID uint32, patternID, stack, remainHP
 	if charges == 0 {
 		charges = s.ItemCharges(patternID) // a new one holds them all
 	}
+	return addCharItem(s.db.Exec, serverID, patternID, stack, remainHP, charges, location)
+}
+
+func addCharItem(exec func(string, ...any) (sql.Result, error), serverID uint32, patternID, stack, remainHP, charges, location int) (int, error) {
 	next, nargs := nextListSQL(serverID, location) // the account bank's end (accountbank.go)
-	res, err := s.db.Exec(`
+	res, err := exec(`
 		INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
 		VALUES (?, ?, ?, ?, ?, -1, ?, `+next+`)
 	`, append([]any{serverID, stack, remainHP, charges, patternID, location}, nargs...)...)
@@ -118,16 +122,19 @@ func (s *InventoryStore) AddCharItem(serverID uint32, patternID, stack, remainHP
 // like every change here to a row in the pack or the bank, never to one kept
 // for a larger client (itemlists.go): that is an error, as a row not there is.
 func (s *InventoryStore) SetItemStack(serverID uint32, itemID, stack int) error {
-	return s.execOne(`UPDATE charinventory SET stackleft = ? WHERE itemid = ? AND `+heldOf(serverID),
-		append([]any{stack, itemID}, heldArgsOf(serverID)...)...)
+	return s.execOne(`UPDATE charinventory SET stackleft = ?, remaincharge =
+		CASE WHEN patternid = ? AND stackleft = 2 AND ? = 1 THEN remaincharge % 10 ELSE remaincharge END
+		WHERE itemid = ? AND `+heldOf(serverID), append([]any{stack, DrunkUncleProtection, stack, itemID}, heldArgsOf(serverID)...)...)
 }
 
 // ItemCharges is how many uses a new one of the item holds (itemeffect.charges),
-// 0 for an item without them or one that stacks: a stack takes uses off itself.
+// Ordinary stacks take uses off their quantity. Giblet's two-copy stacks
+// retain each copy's charges.
 func (s *InventoryStore) ItemCharges(patternID int) int {
 	var n int
 	if err := s.db.QueryRow(`SELECT e.charges FROM itemeffect e JOIN itempattern p ON p.patternid = e.patternid
-		WHERE e.patternid = ? AND p.maxstack < 2`, patternID).Scan(&n); err != nil {
+		WHERE e.patternid = ? AND (p.maxstack < 2 OR (p.maxstack = 2 AND ?))`,
+		patternID, isGibletReward(patternID)).Scan(&n); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("Items: record %d's charges: %v", patternID, err)
 		}
@@ -198,7 +205,11 @@ func (s *InventoryStore) SetTunar(serverID uint32, tunar, bankTunar int) error {
 
 // execOne runs an UPDATE or DELETE that must touch exactly one row.
 func (s *InventoryStore) execOne(query string, args ...any) error {
-	res, err := s.db.Exec(query, args...)
+	return execInventoryRow(s.db.Exec, query, args...)
+}
+
+func execInventoryRow(exec func(string, ...any) (sql.Result, error), query string, args ...any) error {
+	res, err := exec(query, args...)
 	if err != nil {
 		return err
 	}

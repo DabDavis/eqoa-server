@@ -159,6 +159,14 @@ type petState struct {
 	// stacks is whether a stacking charm took it (Cat Magnetism: stackcharm.go),
 	// side whether it is kept beside its owner's pet (World.sidePets), not as it
 	stacks, side bool
+	// kindName is the name it was made under (petName's: the spell's, its
+	// sheet's), which what it is goes by (Grand Animation's taunt, an item's
+	// summoning) whatever its owner named it (petrename.go); renamed whether
+	// its owner did; retellAt when its owner's pet bar is told it again, so
+	// the bar takes the new name (petrename.go's retellPetLocked), zero none
+	kindName string
+	renamed  bool
+	retellAt time.Time
 }
 
 // petOfLocked is the player's pet, alive, or nil.
@@ -489,7 +497,11 @@ func (w *World) makePetLocked(spell *CastSpell, caster, owner *Player, ms *mercS
 		hitScale = was / petHitRate(pet)                               // its damage a second kept
 	}
 	ps := &petState{owner: owner, npc: pet, stance: petSheetStance(sheet), last: now,
-		taunts: caster.Class == classEnchanter && pt == nil, enchanter: caster.Class == classEnchanter, earth: earth, kind: kind, hitScale: hitScale, tmpl: pt, spell: spell.SpellID, merc: ms}
+		taunts: caster.Class == classEnchanter && pt == nil, enchanter: caster.Class == classEnchanter, earth: earth, kind: kind, hitScale: hitScale, tmpl: pt, spell: spell.SpellID, merc: ms,
+		kindName: petName(pet.Name)}
+	if given := owner.PetNames[spell.SpellID]; ms == nil && given != "" {
+		pet.Name, ps.renamed = given, true // the name its owner gave this spell's pet (petrename.go)
+	}
 	tmplName := "no template"
 	if pt != nil {
 		tmplName = fmt.Sprintf("template %q (class %d, swing %d)", pt.tmpl.Name, pet.Class, npcSwingKind(pet))
@@ -660,6 +672,12 @@ func (w *World) petBuffsGoLocked(ps *petState) {
 			continue
 		}
 		s := a.spellFor(petSpellClass(a, ps.npc), ps.npc.Level)
+		if s != nil && ps.merc != nil && ps.merc.npc != nil {
+			if w.mercPetBuffGoesLocked(ps, s.SpellID) { // its merc's (mercpetowner.go)
+				log.Printf("Pet: %s's %q goes, and its %q with it", o.Name, ps.npc.Name, s.Name)
+			}
+			continue
+		}
 		if s != nil && w.removeEffectLocked(o, s.SpellID) {
 			log.Printf("Pet: %s's %q goes, and its %q with it", o.Name, ps.npc.Name, s.Name)
 		}
@@ -854,7 +872,7 @@ var petStanceWords = map[petStance]string{
 func petMayFight(pet, npc *NPC) bool {
 	return npc != nil && npc != pet && !npc.Dead && npc.World == pet.World && npc.NPCType&0x80 == 0 && npc.Owner == 0 &&
 		!challengeBars(npc, pet.Owner) && // another's duel (metalmoogie.go)
-		!isMoogie(npc) // no player's pet or merc fights Mr. Moogie (moogie.go)
+		!moogieSpares(npc, moogiePlayer(pet), time.Now()) // Mr. Moogie, only for its master's consent (moogie.go)
 }
 
 func distXZ(ax, az, bx, bz float32) float32 {
@@ -905,6 +923,9 @@ func (w *World) petSystem(now time.Time) {
 		dt := float32(now.Sub(ps.last).Seconds())
 		ps.last = now
 		dt = min(max(dt, 0), 0.5)
+		if !ps.retellAt.IsZero() && !now.Before(ps.retellAt) {
+			w.retellPetLocked(ps, sess) // a new name onto its owner's pet bar (petrename.go)
+		}
 
 		w.petEffectsLocked(ps, now)
 		if pet.World != owner.World || distXZ(pet.X, pet.Z, owner.X, owner.Z) > petLost {
@@ -1313,6 +1334,9 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 	if w.petTemplateSpecialLocked(ps, t, now) { // a charm template's crit (pettemplate.go)
 		return
 	}
+	if w.petTemplateKickLocked(ps, t, now) { // its template's kick (pettemplate.go)
+		return
+	}
 	for pet.RoundHits < len(hits) && !now.Before(pet.RoundStart.Add(hits[pet.RoundHits])) {
 		pet.RoundHits++
 		if w.petHitLocked(ps, t, now) {
@@ -1332,7 +1356,7 @@ func (w *World) petTauntLocked(ps *petState, t *NPC, now time.Time) bool {
 	defer w.petTauntHateCutLocked(ps, t)() // an enchanter's pet's taunt: 70% of its threat, an earth pet's 95% (pettaunthate.go)
 	w.petTopHateLocked(pet, t)             // the top of its hate and a margin (pettemplate.go, pettauntmargin.go)
 	n := petMeleeHit(pet, t, meleeIntn)
-	if petName(pet.Name) == grandAnimation {
+	if ps.madeAs() == grandAnimation {
 		n = grandAnimationTaunt
 	}
 	log.Printf("Pet: %s's %q taunts %s (round %d)", ps.owner.Name, pet.Name, t.Name, ps.rounds)
@@ -1418,12 +1442,12 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 			// spectre's owner no hit of theirs (petrotation.go); the damage
 			// meters count them where the figure would be (dpsmeter.go)
 			if sess != nil && w.objectIDForEntityLocked(sess, t.ServerID) != 0 {
-				w.dpsCountLocked(owner, n, true, dpsMeterNow())
+				w.dpsPetAddLocked(ps, dpsDamage, n) // a merc's own pet's: its merc's line (dpsmerc.go)
 			}
 			return
 		}
 		if tid := w.objectIDForEntityLocked(sess, t.ServerID); tid != 0 {
-			w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet())
+			w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet()) }) // a merc's own pet's: its merc's line (dpsmerc.go)
 		}
 	}
 	raw := n
@@ -1432,6 +1456,7 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 	}
 	// the operator's formula for the hit's kind (dmgformula.go: pet_melee, pet_spell, ...)
 	n = w.formulaDamage(n, dmgIn{src: srcPet, kind: dmgKindOf(kind), an: pet, dn: t, owner: owner, raw: raw})
+	n = w.mercRoleDamage(ps.merc, n)
 	if t.Dummy != NotDummy {
 		// told, taken off nothing; the dummy's hate is the pet's (dummy.go)
 		tell()
@@ -1704,7 +1729,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
 	n = rampagePct(n, pct) // an area rampage's share (arearampage.go)
-	pet.HP = max(pet.HP-n, 0)
+	pet.HP = w.dpsTakeHPLocked(pet, n)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s hit the pet %q for %d (HP %d/%d)", npc.Name, pet.Name, n, pet.HP, pet.MaxHP)
 	npc.meleeLanded(n, now) // unreached.go
@@ -1720,6 +1745,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	if w.creatureProcOnPetLocked(npc, pet, now) { // a template's melee proc (creatureshield.go)
 		return true
 	}
+	w.npcDefenseHealsLocked(pet, now)        // its heals set off by a hit (Tribal Ward's: workbookmore.go)
 	return w.petShieldsLocked(pet, npc, now) // its damage shield and defensive procs (dshield.go)
 }
 
@@ -1746,8 +1772,9 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 			switch n := spellAmount(e, caster); {
 			case n > 0:
 				// told whole at full health too (healLocked: petition 2016)
+				was := pet.HP
 				pet.HP = min(pet.HP+n, pet.MaxHP)
-				w.tellAmountLocked(caster, casterSess, pet.ServerID, n, cs.spell.healKind())
+				w.dpsWorthLocked(pet.HP-was, func() { w.tellAmountLocked(caster, casterSess, pet.ServerID, n, cs.spell.healKind()) }) // dpsheal.go
 			case n < 0 && !e.Self && !pet.Dead:
 				// its owner's blast on it (the alchemist's Destroy
 				// Contraption, -20000: until 2026-11-01 a friendly spell's
@@ -1770,11 +1797,16 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 	for _, e := range cs.spell.Def.Effects {
 		if e.Kind == EffectPower && !e.Self && pet.MaxPower > 0 {
 			if n := spellAmount(e, caster); n > 0 && pet.Power < pet.MaxPower {
+				was := pet.Power
 				pet.Power = min(pet.Power+n, pet.MaxPower)
+				w.dpsPowerByLocked(caster, pet.ServerID, pet.Power-was) // the meter's power given (dpsheal.go)
 			}
 		}
 	}
 	if ae := lasting(cs, caster, now); ae != nil {
+		if ae.HPTick > 0 {
+			ae.HoTSlot = hotSlot(&cs.spell) // its slot, as on a player (hot.go)
+		}
 		if ae.HPTick > 0 && !w.placePetHoTLocked(pet, ae, now) { // hot.go: a recast takes over the running one's tick
 			log.Printf("Cast: %s's %q does not take on the pet %q: a stronger heal over time ticks", caster.Name, cs.spell.Name, pet.Name)
 		} else if over := putOnPetLocked(pet, &cs.spell, ae); over != nil {
@@ -1882,17 +1914,24 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 		if ae.HPTick <= 0 && ae.PowerTick <= 0 || ae.NextTick.IsZero() || now.Before(ae.NextTick) {
 			continue
 		}
+		if npcHoTHeld(pet, ae, now) { // a stronger heal of its slot ticks: this one waits (hot.go)
+			ae.NextTick = w.nextRegularTick(ae.NextTick, now)
+			continue
+		}
 		ae.NextTick = ae.NextTick.Add(effectTick)
 		n, pw := ae.HPTick, ae.PowerTick
 		if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go)
 			ae.Rules.Twice, n, pw = false, 2*n, 2*pw
 		}
 		if n > 0 {
+			was := pet.HP
 			pet.HP = min(pet.HP+n, pet.MaxHP)
-			w.tellNPCHoTLocked(pet, ae, n) // hotfigures.go
+			w.dpsWorthLocked(pet.HP-was, func() { w.tellNPCHoTLocked(pet, ae, n) }) // hotfigures.go; the meter's, what it restored (dpsheal.go)
 		}
 		if pw > 0 && pet.MaxPower > 0 && pet.Power < pet.MaxPower {
-			pet.Power = min(pet.Power+pw, pet.MaxPower) // its power over time (charm.go: what its master gives it)
+			was := pet.Power
+			pet.Power = min(pet.Power+pw, pet.MaxPower)              // its power over time (charm.go: what its master gives it)
+			w.dpsPowerLocked(ae.Caster, pet.ServerID, pet.Power-was) // dpsheal.go
 		}
 	}
 	pet.Effects = left
@@ -1944,6 +1983,9 @@ func (w *World) PetName(sess *session.Session) (string, bool) {
 	if ps == nil || ps.npc == nil || ps.npc.Dead {
 		return "", false
 	}
+	if ps.renamed {
+		return ps.npc.Name, true // the name its owner gave it (petrename.go)
+	}
 	return petName(ps.npc.Name), true
 }
 
@@ -1962,14 +2004,14 @@ func (w *World) SummonByItem(sess *session.Session, spell CastSpell, now, notBef
 	if s := w.templates.sheets[spell.SpellID]; s != nil && s.Name != "" {
 		name = s.Name
 	}
-	if old := w.pets[p.ServerID]; old != nil && old.npc != nil && !old.npc.Dead && petName(old.npc.Name) == petName(name) {
+	if old := w.pets[p.ServerID]; old != nil && old.npc != nil && !old.npc.Dead && old.madeAs() == petName(name) {
 		return ItemPetOut
 	}
 	if now.Before(notBefore) {
 		return ItemPetResting
 	}
 	w.summonPetLocked(&castState{spell: spell, caster: p.ServerID}, p, sess, now)
-	if ps := w.pets[p.ServerID]; ps == nil || ps.npc == nil || petName(ps.npc.Name) != petName(name) {
+	if ps := w.pets[p.ServerID]; ps == nil || ps.npc == nil || ps.madeAs() != petName(name) {
 		return ItemSummonNone
 	}
 	return ItemSummoned

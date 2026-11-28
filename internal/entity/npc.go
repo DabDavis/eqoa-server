@@ -68,6 +68,9 @@ type NPC struct {
 	WornMask   uint16
 	// WornItems: the copies a mercenary holds (MercLook's), none for others
 	WornItems [AuraSlots]int
+	// HiddenParts: the parts of a mercenary's look its hirer hides (MercLook's
+	// Hidden: /merc helm off), their auras too; none for others
+	HiddenParts uint16
 	// kit is what its row holds in the hands and on the arm, of which
 	// PrimaryWeapon, SecondaryWeapon and Shield carry what this spawn's roll
 	// gave it (heldgear.go)
@@ -228,6 +231,9 @@ type NPC struct {
 	// (gmcompanions.go), 0 none.
 	GMSpawn       bool
 	gmCompanionOf EntityID
+	// petOf is the creature whose own pet this is, made beside it from its npcpets rule (creaturepets.go): a copy
+	// (Temporary) of the rule's template row, paired with it alone. 0 for any other NPC.
+	petOf EntityID
 	// corpseLeft is a corpse a row's creature left where it fell (corpselinger.go)
 	// whose loot the handlers have not taken over yet: no one's to open until then
 	corpseLeft bool
@@ -342,6 +348,8 @@ type NPC struct {
 	tmpl   *ClassTemplate
 	tbase  templateBase
 	tfight *templateFight
+	// mythic is the scripted fight it is the boss of (mythicnagafen.go), nil for none
+	mythic *mythicFight
 	// kinIdleNext is when its heal of its kin out of its own fights may come
 	// next (kinheal.go)
 	kinIdleNext time.Time
@@ -369,6 +377,10 @@ type NPC struct {
 	// the one player it fights and the one alone who may hurt it, and whose its
 	// corpse's loot is; nil for every other NPC. Its corpse keeps it.
 	challenge *npcChallenge
+	// moogieWarned and moogieOK are Mr. Moogie's own (moogie.go, Heirloom petition 3331): the players
+	// he has warned off ("You are outmatched", when) and those who attacked him again after it, each with
+	// the time its consent lasts to once off his hate list; nil for every other NPC
+	moogieWarned, moogieOK map[EntityID]time.Time
 	// taunt is the last taunt that took it, a player's or a merc's (taunthold.go): who, and until when
 	// it fights the taunter whatever the others' hate
 	taunt tauntHold
@@ -379,6 +391,9 @@ type NPC struct {
 	// siege marks a siege's King or gate (siege.go): its match, the one side
 	// that may hurt it; nil for every other NPC. Its corpse keeps it.
 	siege *npcSiege
+	// reserve keeps it for the party that woke it (reserve.go): no one else may hurt it, and it
+	// notices no one else; nil for every other NPC
+	reserve *npcReserve
 
 	// add is its tie to the creature whose summon called it (summon.go): whose
 	// fight it joined, and its share of that creature's figures; nil for every

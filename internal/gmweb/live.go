@@ -37,9 +37,9 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveStoryteller(before, after)
 	case "characters":
 		return s.liveCharacter(a, action, before, after)
-	case "factions", "factionhits", "factionstart", "npcfaction":
+	case "factions", "factionhits", "factionstart", "npcfaction", "factionrefusetalk":
 		return s.liveFactions(t.Name)
-	case "npcaggro":
+	case "npcaggro", "npcaggroplace":
 		return s.liveAggro()
 	case "npcrespawn":
 		return s.liveRespawn()
@@ -55,6 +55,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveSocial()
 	case "npcspawnonly", "npcstands":
 		return s.liveSpawnOnly()
+	case "npcpets":
+		return s.liveCreaturePets()
 	case "gmseasons", "npcseason", "lighttemplates", "lightstrings", "decorart", "decorassets":
 		handlers.Rewards().Refresh() // a season turned: its currency (seasonrewards.go)
 		return s.liveSeasons()       // live_seasons.go
@@ -209,6 +211,8 @@ func (s *Server) liveFactions(table string) string {
 		return "at once: every faction window, target box and the next kill read it"
 	case "factionstart":
 		return "at once: every faction window, target box and look round (half a second) after it use it, for every faction a character has not moved"
+	case "factionrefusetalk":
+		return "at once: the next talk to one of the faction's people uses it"
 	case "npcfaction":
 		return "at once: " + s.d.World.FactionMembersSummary() + "; the next look round (half a second) and the next target box use it"
 	}
@@ -330,6 +334,20 @@ func (s *Server) liveSpawnOnly() string {
 	}
 	return fmt.Sprintf("at once: %d NPC(s) changed, %d out of the world in all; the quests' and triggers' spawns copy them as before",
 		changed, held)
+}
+
+// liveCreaturePets reads the pets creatures summon again (entity/creaturepets.go; the change is committed: the
+// database is free).
+func (s *Server) liveCreaturePets() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	owners, pets, err := s.d.World.LoadCreaturePets(s.d.DB)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return fmt.Sprintf("at once: %d owner(s) summon %d pet(s); an owner standing now gets its new pets within a second, "+
+		"the rest at their next spawn", owners, pets)
 }
 
 // liveTitles reads the NPCs' titles again (entity/npctitle.go; the change is

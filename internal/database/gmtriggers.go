@@ -146,6 +146,10 @@ const (
 	SeasonToggle = "toggle"
 )
 
+// TriggerReserveWaker is a spawn step's reserve that keeps its copies for the party
+// whose kill fired the run (TriggerStep.Reserve).
+const TriggerReserveWaker = "waker"
+
 // TriggerNearHeight is how far above or below a run's place an awaitnear's player
 // may stand: the Plane of Sky's isles lie over one another.
 const TriggerNearHeight float32 = 40
@@ -205,7 +209,10 @@ type TriggerStep struct {
 	// hostile and minutes its spawn's, text a line in its players' chat as it comes
 	By string `json:"by,omitempty"`
 	// Quest and QuestStep (queststep): the quest's id and the step done; (questset) the
-	// step set, From the first step it is set from
+	// step set, From the first step it is set from (before step: those on from..step-1 go
+	// on to it, the kill group's flag), or the last it puts back from (past step: those on
+	// step+1..from go back to it, its kills to count again: Night 3's bishops after a
+	// failed run, Heirloom petition 3144)
 	Quest     int `json:"quest,omitempty"`
 	QuestStep int `json:"step,omitempty"`
 	From      int `json:"from,omitempty"`
@@ -215,6 +222,11 @@ type TriggerStep struct {
 	// quest, a death) passes it by. A talk start with no text lets the NPC answer as
 	// ever (its quests, its lines) after the firing; with text that is its answer
 	Start bool `json:"start,omitempty"`
+	// Keep (awaitkill): the kills the run heard while waiting on the steps before it count
+	// too (any other await starts its count afresh): a race in stages, Night 3's dukes
+	// walking a stage on every five minutes while the bishops' two deaths are waited for
+	// over all of them (Heirloom petition 3201)
+	Keep bool `json:"keep,omitempty"`
 	// Gone (awaitkill): met at once, too, while no living NPC of its names stands within the
 	// run's reach (a standing guardian already dead when the run came: Tallon's Zek sentry)
 	Gone bool `json:"gone,omitempty"`
@@ -223,6 +235,11 @@ type TriggerStep struct {
 	// spawns taken away, the rest left undone (Night 3's bishops, dead before the dukes
 	// reach the maiden)
 	Fail string `json:"fail,omitempty"`
+	// OnFail (with fail): steps done as the run fails, for its players as they stand
+	// then, before its spawns go: questsets alone (Heirloom petition 3144: Night 3's
+	// race lost, a bishop killed in it no longer counts, those on the chain put back
+	// to the first bishop)
+	OnFail []TriggerStep `json:"onfail,omitempty"`
 	// Points (walk): a route walked in order before x/y/z (none: straight there), and
 	// Pace its speed (0: the run's; under 7 walked, not run)
 	Points [][3]float32 `json:"points,omitempty"`
@@ -244,10 +261,23 @@ type TriggerStep struct {
 	// of nothing (the Arbiter's first two lives)
 	Untouchable bool `json:"untouchable,omitempty"`
 	NoLoot      bool `json:"noloot,omitempty"`
+	// Reserve (spawn): "waker" keeps its copies for the party whose kill fired the run
+	// (a death row's: the killer, its group or raid), no one else able to hurt them or
+	// noticed by them, for ReserveMinutes (0: the copies' whole stay), lifting sooner
+	// when that party is all gone from the world or dead (entity/reserve.go). A run
+	// no kill fired (a GM's, a quest's, a start) spawns them free. The owner,
+	// 2026-11-26: Chimareon, woken by the Necrologist's death, killed by a bystander
+	// before the group that woke him got there
+	Reserve        string  `json:"reserve,omitempty"`
+	ReserveMinutes float64 `json:"reserveminutes,omitempty"`
 	// Face (spawn): the way its copies face, a compass word (north, northeast, east, ...,
 	// northwest; +z is south); none: each faces the middle of its ring (Heirloom petition
 	// 2253: Bertoxxulous "facing south")
 	Face string `json:"face,omitempty"`
+	// Exact (spawn): its copies stand at the place's own height, never put down on the
+	// ground's floor under it (a floor the ground files lack: Heirloom petition 3517, the
+	// Thulite Golem woken on its anvil in the hut, put down 15.7 under it in the tree)
+	Exact bool `json:"exact,omitempty"`
 	// Season (season): the season it turns (gmseasons, database/seasons.go), Turn on, off
 	// or toggle ("" toggle: the trigger fired again turns it back), Text said to its
 	// players (a broadcast) as it turns on, OffText as it turns off (none: nothing said)
@@ -540,6 +570,15 @@ func StepProblems(steps []TriggerStep) []string {
 			if s.Untouchable && (s.Hostile || s.Attackable) {
 				add(i, "spawn untouchable is neither hostile nor attackable")
 			}
+			if r := strings.TrimSpace(s.Reserve); r != "" && r != TriggerReserveWaker {
+				add(i, "spawn's reserve %q: waker or none", s.Reserve)
+			}
+			if s.ReserveMinutes < 0 || s.ReserveMinutes > TriggerMaxMinutes {
+				add(i, "spawn's reserveminutes %.1f: 0 (its whole stay) to %d", s.ReserveMinutes, TriggerMaxMinutes)
+			}
+			if s.ReserveMinutes > 0 && strings.TrimSpace(s.Reserve) == "" {
+				add(i, "spawn's reserveminutes is a reserve's: it has none")
+			}
 			if _, ok := TriggerFaceHeading(s.Face); !ok {
 				add(i, "spawn's face %q: north, northeast, east, southeast, south, southwest, west, northwest or none", s.Face)
 			}
@@ -614,8 +653,8 @@ func StepProblems(steps []TriggerStep) []string {
 		case TriggerQuestSet:
 			if s.Quest <= 0 || s.QuestStep <= 0 || s.From <= 0 {
 				add(i, "questset names no quest, step and from (quest, step, from)")
-			} else if s.From >= s.QuestStep {
-				add(i, "questset's from %d is not before its step %d", s.From, s.QuestStep)
+			} else if s.From == s.QuestStep {
+				add(i, "questset's from %d is its step: before it sets on, past it puts back", s.From)
 			}
 		case TriggerQuestStep:
 			if s.Quest <= 0 || s.QuestStep <= 0 {
@@ -664,6 +703,22 @@ func StepProblems(steps []TriggerStep) []string {
 				add(i, "start is an awaittalk's or an awaitnear's")
 			case !first:
 				add(i, "start is the trigger's first step (its locks before it)")
+			}
+		}
+		if s.Keep && s.Do != TriggerAwaitKill {
+			add(i, "keep is an awaitkill's")
+		}
+		if len(s.OnFail) > 0 && strings.TrimSpace(s.Fail) == "" {
+			add(i, "onfail is a fail's: the step has none")
+		}
+		for j, o := range s.OnFail {
+			switch {
+			case o.Do != TriggerQuestSet:
+				add(i, "onfail's step %d is %q: questsets alone", j+1, o.Do)
+			case o.Quest <= 0 || o.QuestStep <= 0 || o.From <= 0:
+				add(i, "onfail's questset %d names no quest, step and from", j+1)
+			case o.From == o.QuestStep:
+				add(i, "onfail's questset %d: from %d is its step", j+1, o.From)
 			}
 		}
 		if strings.TrimSpace(s.Fail) != "" {

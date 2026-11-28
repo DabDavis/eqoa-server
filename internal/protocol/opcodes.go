@@ -925,16 +925,16 @@ const (
 	// group did how much damage in the fight and how fast (entity/dpsmeter.go,
 	// handlers/dpsmeter.go; the owner, 2026-11-10: "lets add dps meters, will
 	// work solo, group, raid"). Server to client once the player is in the
-	// world: a u8, 1, OpcodeDPSMeterData's layout. A PS2 ignores it (CLIENT's
+	// world: a u8, the newest OpcodeDPSMeterData layout it writes. A PS2 ignores it (CLIENT's
 	// dispatcher has no case above 0x1402 and no default) and never answers.
 	OpcodeDPSMeterOffer GameOpcode = 0x7E3A
 
 	// OpcodeDPSMeterAnswer is a client's answer to OpcodeDPSMeterOffer, client
-	// to server, at once and whenever it changes: a u8, 1 to be sent the meter
-	// (OpcodeDPSMeterData), 0 to stop.
+	// to server, at once and whenever it changes: a u8, the layout of
+	// OpcodeDPSMeterData to be sent, capped at the newest, or 0 to stop.
 	OpcodeDPSMeterAnswer GameOpcode = 0x7E3B
 
-	// OpcodeDPSMeterData is the meter, server to a client that answered 1: at
+	// OpcodeDPSMeterData is the meter, server to a client that requested a layout: at
 	// most once a second while a fight in its group is on and something in it
 	// changed, and once more as the fight ends (a fight ends DPSMeterIdle after
 	// the last damage anyone in the group did). Little-endian: a u8 layout (1),
@@ -950,6 +950,46 @@ const (
 	// u32 its damage (its pet's included), u32 its pet's share of that, and its
 	// name (a u8 byte count and UTF-8, at most 23 bytes). Every member of the
 	// group in the world has a line, none of damage too.
+	//
+	// Layout 2 (Heirloom petition 3030: "DPS meter should have options to
+	// include healing per second, and if possible power provided per second";
+	// entity/dpsheal.go) is layout 1 with, after the u16 own place, u32 the
+	// healing of all its lines, u32 their power given, u16 the receiver's own
+	// place by healing and u16 by power (1 the most); and in each line, after its
+	// pet's damage, u32 its healing (what its heals restored: no overhealing;
+	// its pet's and merc's included), u32 its pet's and merc's share of that and
+	// u32 the power it gave others. Its lines are those with the best place by
+	// any of damage, healing and power (all of them when they fit), in the order
+	// of damage. Healing and power count only in a fight under way, which only
+	// damage starts and lengthens.
+	//
+	// Layout 3 (Heirloom petition 3134: "Mercenary DPS, HPS seem to fall under a
+	// broad 'Pet' category on the DPS meter. Recommend splitting them into the
+	// mercenary names"; entity/dpsmerc.go) is layout 2 with each merc's line
+	// apart: its owner's line without the merc's damage, healing and power (nor
+	// their pet's shares), and a line of the merc's own (its name and class)
+	// flagged 4, and 8 too when it is the receiver's own merc (2 with its
+	// owner's). Each line, after its name, has its owner's name (u8 byte count
+	// and UTF-8: none for a player's line, and none for any line of a message
+	// it would make too long). The wholes are layout 2's; the lines and places
+	// count the mercs' lines as lines.
+	//
+	// Layout 4 sends one row per player. After the layout 2 header and before
+	// the row count, it adds three u32 totals and three u16 ranks excluding
+	// mercenaries (damage, healing, power). The row's base figures exclude
+	// mercenaries. Flag 4 adds three u32 mercenary shares after the name,
+	// in the same metric order. See entity/dpsmeter.go.
+	//
+	// Layout 5 (Heirloom petition 3136) is layout 4 then each merc's own line
+	// after the rows (entity/dpsmeter.go's encodeDPSMeterLayout).
+	//
+	// Layout 6 (Heirloom petition 3397, entity/dpstaken.go) is layout 5 with
+	// the damage taken: after layout 4's places and before the row count, u32
+	// the damage all lines took and u16 the receiver's own place by its own
+	// taken; each row, last, u32 the damage it took (its mercs' left out) and
+	// u32 its mercs' share; each merc line, last, u32 the damage it took. And
+	// every merc out of a member in the group has a merc line, of nothing too.
+	// Taken counts only in a fight under way, as healing and power do.
 	OpcodeDPSMeterData GameOpcode = 0x7E3C
 
 	// OpcodeDPSMeterReset is a client's reset, client to server: a u8, 1. The
@@ -1048,6 +1088,77 @@ const (
 	OpcodeRide GameOpcode = 0x7E83
 )
 
+// The real offence and defence figures for a client's own stat window (vanilla's
+// Stat Window, statwnd.rs; petition 2925: "Would it be possible to also include
+// OFF MODS, DEF MODS"; the owner, 2026-11-24: "Yes, real figures"): the ranges the
+// server's rolls use, as #stats states them (entity/statfigures.go), which the
+// stat channel (0x42) does not carry. Not retail.
+const (
+	// OpcodeStatFigures is a u8 both ways. Server to client once the player is
+	// in the world, except where Character > Summary's stat caps are the game's
+	// (handlers/vanillaui.go QoLStatCaps: world.vanilla_ui, an [OG]
+	// character's QoLOGOff): 1, the layout of OpcodeStatFiguresData. Client to
+	// server: 1 while its stat window is open (it is sent the figures at once
+	// and whenever they change), 0 when it closes (nothing more). A PS2
+	// ignores the offer and is sent nothing.
+	OpcodeStatFigures GameOpcode = 0x7E84
+
+	// OpcodeStatFiguresData is the figures, server to a client that answered
+	// 1, the whole set each time, little-endian: a u8 count, then each a u8 id
+	// and an i32 value. A client skips an id it does not know. The ids
+	// (entity.StatFig*), each a hit's damage:
+	//   1, 2: melee low and high: a hit of the player's main hand (a monk's
+	//         bare hands) on a creature of its own level, its floor applied;
+	//   3, 4: ranged low and high: one arrow of its ranged weapon on such a
+	//         creature (sent instead of 1 and 2 while one is worn);
+	//   5, 6: defence low and high: a creature of its own level's hit on it,
+	//         after its AC and AGI.
+	OpcodeStatFiguresData GameOpcode = 0x7E85
+)
+
+// One faction's standing on the HUD, for a client that tracks one outside the
+// faction window (handlers/factiontrack.go, entity/factiontrack.go; Heirloom
+// petition 3216, Cucumber: "track one chosen faction on screen"). The window's
+// own pages (OpcodeClientFaction, OpcodeFactionPage) come only while it is
+// open; this follows a kill's, a quest's or a GM's change as it happens.
+const (
+	// OpcodeFactionTrackOffer is the offer, server to client at every world
+	// entry (none to an [OG] character or on world.vanilla_ui): a u8, 1, the
+	// layout of OpcodeFactionTrackData. A PS2 ignores it.
+	OpcodeFactionTrackOffer GameOpcode = 0x7E86
+
+	// OpcodeFactionTrackAnswer is the faction to follow, client to server, at
+	// once after the offer and whenever the player picks another: a wide string
+	// (a u32 count of UTF-16 units, then the units), its name in any case, or a
+	// part of one name; empty to follow none (nothing more is sent).
+	OpcodeFactionTrackAnswer GameOpcode = 0x7E87
+
+	// OpcodeFactionTrackData is the standing, server to a client that named a
+	// faction: at once after the answer and whenever the standing the faction
+	// window would show changes. A u8 layout (1), a u8 known (1 the name is a
+	// faction's, 0 none or several: the standing is then 0), the wide name (the
+	// faction's own, or the answer's as sent when unknown), and a zigzag
+	// standing, -2000..2000.
+	OpcodeFactionTrackData GameOpcode = 0x7E88
+)
+
+// Characters' surnames on the name plates of a client that draws them
+// (handlers/surname.go; Live petition 5648). A PS2 ignores the offer: its
+// players see a surname in /who alone.
+const (
+	// OpcodeSurnameOffer both ways. Server to client once the player is in
+	// the world: a u8, the layout of OpcodeSurnames (1). Client to server: a
+	// u8, 1 to be sent the surnames, 0 to stop.
+	OpcodeSurnameOffer GameOpcode = 0x7EF8
+	// OpcodeSurnames server to client, to one that answered 1: a u8 layout
+	// (1), a u16 count, and each: a character's name (its own, no tag), then
+	// its surname ("" none: forget the one held), each a u8 byte count and its
+	// UTF-8 bytes. Sent whole once after the answer (every character in the
+	// world with one), then a character at a time: its login with one, a
+	// surname taken, changed or cleared.
+	OpcodeSurnames GameOpcode = 0x7EF9
+)
+
 // A monster's name and level when the player talks to it (□, Q on vanilla's
 // keyboard) and it has nothing to say, for a client that shows them in the
 // target's details box (handlers/mobinfo.go, world.mob_info; a GM's
@@ -1084,6 +1195,49 @@ const (
 	// a u8 length and ASCII bytes (at most 63), drawn under the level: the
 	// commands of the player's own mercenary (handlers/mobinfo.go).
 	OpcodeMobInfo GameOpcode = 0x7E4E
+)
+
+// A creature's details and loot chart (handlers/mobdetails.go, world.mob_details;
+// Heirloom petition 3163: "view a mob's loot chart: right-click a mob to view its
+// details like stats and loot table"). Not retail; 0x7EFA-0x7EFC, past the surname's
+// 0x7EF8-0x7EF9.
+const (
+	// OpcodeMobDetailsOffer is the server's offer, server to client once the
+	// player is in the world, only where world.mob_details is on and the
+	// session has the quality-of-life additions (handlers.QoLOnFor: not on a
+	// world.vanilla_ui shard, not an [OG] character's): a u8, the layout of
+	// OpcodeMobDetails (1). A client that knows it (vanilla) asks with
+	// OpcodeMobDetailsAsk; it answers nothing to the offer. A PS2 ignores it
+	// (CLIENT's dispatcher has no case above 0x1402 and no default).
+	OpcodeMobDetailsOffer GameOpcode = 0x7EFA
+
+	// OpcodeMobDetailsAsk is a client's ask, client to server: a u8 layout (1)
+	// and the u32 id the client knows a creature by. Asks are rate limited per
+	// session (handlers/mobdetails.go: a few at once, then one every two
+	// seconds); one past the limit is answered with status 2.
+	OpcodeMobDetailsAsk GameOpcode = 0x7EFB
+
+	// OpcodeMobDetails is the answer, server to client. Little-endian: a u8
+	// layout (1), the u32 id asked about, a u8 status (0 shown; 1 no creature
+	// the client knows by that id, or not a creature: a player, an NPC with
+	// the NPC bit, a corpse, a pet; 2 asked too often, ask again in a moment;
+	// 3 not on this server). Status 0 goes on: the name (a u8 byte count and
+	// ASCII, at most 63), a u8 level, the class (u8-counted ASCII, "" for a
+	// creature of none), a u8 consider colour as 0x0010's (0 red, 1 yellow, 2
+	// white, 3 dark blue, 4 light blue, 5 green) for the asker, u32 hit
+	// points now and u32 their most, then a u8 count of info lines (each
+	// u8-counted ASCII: its kind of loot, its region's), then a u16 count of
+	// loot rows and a u8 of flags (1: rows were left out past the most sent),
+	// each row a u8 source (0 its own items, 1 what it holds, 2 a loot table,
+	// 3 a category of its region's, a row a category, 4 a quest's item, 5 a
+	// table every creature rolls), a u16 chance a kill in hundredths of a
+	// percent (10000 every kill; at least 1 for any chance above none), a u32
+	// item record id (0 for a category's row, which names its pool), and its
+	// text (u8-counted ASCII: the item's name, or the category and how many
+	// items its pool holds). Read off the loot model a corpse rolls with
+	// (handlers/loot.go rollCorpse, loottables/npcloot, lootcategory, the
+	// quests' loot steps): what can drop, never what will.
+	OpcodeMobDetails GameOpcode = 0x7EFC
 )
 
 // A target's level beside its name (handlers/conlevel.go, world.con_level; Live
@@ -1176,7 +1330,7 @@ const (
 	// OpcodeMercWindowOffer both ways. Server to client once the player is in
 	// the world, where world.mercs is on: a u8, 1, the layout of
 	// OpcodeMercWindowState and OpcodeMercSpellsState. Client to server: a u8,
-	// the layout it reads (1), 0 to stop. A client that answered 1 has the
+	// the layout it reads (1; 2 a client reading the state's kind 4), 0 to stop. A client that answered 1 has the
 	// merc's menu's Items > Inventory and Spells, and /merc [name] inv, open
 	// its windows in place of the boxes, and is sent the merc's state after
 	// every change to what it holds or casts, by any road (the boxes, /merc,
@@ -1199,9 +1353,13 @@ const (
 	//     the pack, at most a stack, as /merc stock takes it (NO TRADE and LORE
 	//     as for one summoned);
 	//   7 close: none; the window is down (no stock's change is sent it).
+	//   8 use: a u32 the merc's record id: a carried meal or grocer's drink
+	//     eaten or drunk now, its effect on the merc (/merc use; petition
+	//     3285).
 	// Each is answered by OpcodeMercWindowResult and, done, the state.
 	OpcodeMercWindowAsk GameOpcode = 0x7E73
-	// OpcodeMercWindowState server to client: a u8 layout (1); a u8 of flags
+	// OpcodeMercWindowState server to client: a u8 layout (the client's answer:
+	// 1, or 2, which adds the record kind 4 below); a u8 of flags
 	// (bit 0 open the window, bit 1 the hire is gone: close it); a u8 the
 	// merc's slot; its name; a u8 class, a u8 race, a u8 level; five u32s, its
 	// hit points and most, power and most, and AC; seven u32s, STR STA AGI DEX WIS INT CHA (its figures now
@@ -1210,7 +1368,8 @@ const (
 	// u32 its id (0 an heirloom, which is only shown), a u8 its kind (0
 	// carried, 1 worn, 2 an heirloom worn where it wears nothing of its own,
 	// 3 the owner's potion stock: an alchemist's window's, its id the item's
-	// id, its stack the stock's count), then the record as 0x003B carries it
+	// id, its stack the stock's count; 4, layout 2's, carried and a meal or a
+	// grocer's drink its owner may Use: ask 8; kind 0 in layout 1), then the record as 0x003B carries it
 	// (ReadNetItem: its equip slot the worn slot, -1 carried). While the
 	// window is open (from its open to ask 7) a brew or a throw's change to
 	// the stock sends it again, at most every 5 s.
@@ -1398,17 +1557,18 @@ const (
 	OpcodeCrashReportFiled GameOpcode = 0x7E66
 	// OpcodeSelectInfo is not retail: a client that shows more of each character
 	// at select (vanilla: its level, its mastery points, its race by name, its
-	// class; and a Wisp's colour at Customize) is offered it after a session's
-	// first character list: a u32, 1, both ways (handlers/selectinfo.go). A PS2
+	// class; and appearance options) is offered it after a session's first
+	// character list. The offer is u32 1, and the reply is the supported version. A PS2
 	// ignores the offer and is never sent OpcodeSelectInfoData.
 	OpcodeSelectInfo GameOpcode = 0x7E67
 	// OpcodeSelectInfoData is each character of the list a client that took
 	// OpcodeSelectInfo was last sent, after every list and at its answer: a u8
-	// version (1), a u16 count, then each character's u32 ServerID, u8 race (its
+	// version (1 or 2), a u16 count, then each character's u32 ServerID, u8 race (its
 	// own, racedefs' id where the list sends its wire race), u8-counted race name
 	// (racedefs' name; empty for a game race, which the client names itself),
 	// u16 mastery points (spent and unspent), and a u8 count of the race option
-	// rows its Customize re-chooses, each row's u8-counted key.
+	// rows Customize can re-choose, each row's u8-counted key. Version 2 appends
+	// each character's u8 sex, u8 value count, and u8-counted keys with u32 values.
 	OpcodeSelectInfoData GameOpcode = 0x7E68
 )
 
@@ -1476,6 +1636,44 @@ const (
 	// place, and a u16 of seconds until the server sends it to its login
 	// (0x0777).
 	OpcodeHardcoreFall GameOpcode = 0x7EB2
+	// OpcodeNpcRoles is what the server knows of its NPCs that a client cannot
+	// read off their names and flags, for vanilla's minimap colours (Heirloom
+	// petition 3092; handlers/npcroles.go): server to client only, to a client
+	// that answered OpcodeBugReportOffer (a PS2 never is), at that answer. A u8
+	// version (1), a u8 of flags (1 the first part: forget what the last said;
+	// 2 the last part), a u16 count, then each NPC: a u8 role (1 a spell
+	// merchant), a u8 class (0-14 the class whose scrolls it sells most, 255
+	// none), and its name (u8-counted UTF-8). A long list comes in parts.
+	OpcodeNpcRoles GameOpcode = 0x7EE0
+)
+
+// OpcodeCinderPool is the ground boundary of a Heroic Nagafen pool, sent reliably to its
+// instance. The body is world (u8), instance and remaining milliseconds (u32 each).
+// When time remains, four f32s follow: world x, y, z and the horizontal damage radius.
+// Zero milliseconds clears the boundary for that instance. All numbers are little endian.
+const OpcodeCinderPool GameOpcode = 0x7EC4
+
+// The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges
+// (0x7EC0-0x7EC3 the group effects' and the creatures' debuffs, 0x7ED0-0x7ED2 another
+// lane's, 0x7EF0 a test's unknown opcode).
+const (
+	// OpcodeBestiary is the bestiary's offer (Heirloom petition 3192: "some
+	// type of bestiary that shows mobs you encounter and the zones they are
+	// from"; handlers/bestiary.go): a u32 1, both ways, sent at the world entry
+	// by a server that keeps one (a database) to a session the quality-of-life
+	// additions are on for (not world.vanilla_ui, not an [OG] character). A
+	// client that shows one (vanilla's Character > Bestiary) answers 1; a PS2
+	// ignores it.
+	OpcodeBestiary GameOpcode = 0x7EF4
+	// OpcodeBestiaryData is a page of the bestiary. Client to server: a u16
+	// page (0 the first), asked as the window opens and at each turn. Server
+	// to client: a u8 version (1), a u16 page, a u16 count of pages, a u16 of
+	// the kinds met, then a u8 count of rows, each a u8 style (0 a zone's
+	// heading, 1 a kind) and two strings (u8 byte count, UTF-8): a heading's
+	// zone and "", or a kind and what is known of it ("12 killed, first Nov
+	// 3"). The kinds go by zone, then by name; a page holds bestiaryPageLines
+	// rows, its zone's heading again at its top.
+	OpcodeBestiaryData GameOpcode = 0x7EF5
 )
 
 // =============================================================================
@@ -1855,6 +2053,10 @@ func (op GameOpcode) String() string {
 		return "GroupEffects"
 	case OpcodeGroupEffectsData:
 		return "GroupEffectsData"
+	case OpcodeNPCDebuffs:
+		return "NPCDebuffs"
+	case OpcodeNPCDebuffsData:
+		return "NPCDebuffsData"
 	case OpcodeReadyCheckOffer:
 		return "ReadyCheckOffer"
 	case OpcodeReadyCheckAnswer:
@@ -1871,6 +2073,8 @@ func (op GameOpcode) String() string {
 		return "HardcoreChars"
 	case OpcodeHardcoreFall:
 		return "HardcoreFall"
+	case OpcodeNpcRoles:
+		return "NpcRoles"
 	case OpcodeVanillaUI:
 		return "VanillaUI"
 	case OpcodeConLevelOffer:
@@ -1901,6 +2105,20 @@ func (op GameOpcode) String() string {
 		return "DecorLights"
 	case OpcodeRide:
 		return "Ride"
+	case OpcodeStatFigures:
+		return "StatFigures"
+	case OpcodeFactionTrackOffer:
+		return "FactionTrackOffer"
+	case OpcodeFactionTrackAnswer:
+		return "FactionTrackAnswer"
+	case OpcodeFactionTrackData:
+		return "FactionTrackData"
+	case OpcodeSurnameOffer:
+		return "SurnameOffer"
+	case OpcodeSurnames:
+		return "Surnames"
+	case OpcodeStatFiguresData:
+		return "StatFiguresData"
 	case OpcodePetDyesOffer:
 		return "PetDyesOffer"
 	case OpcodePetDyesAnswer:

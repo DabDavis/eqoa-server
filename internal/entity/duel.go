@@ -61,8 +61,10 @@ const (
 	DuelStartRange float32 = 30
 	// DuelArenaRadius is how far from where the duel began either may go;
 	// past it, or in another world, the duel is forfeit (ours; the live
-	// client points its compass at the duel's centre, 0x1502 sub 8).
-	DuelArenaRadius float32 = 60
+	// client points its compass at the duel's centre, 0x1502 sub 8). 120
+	// since Heirloom petition 3476 ("make the dueling range u can run around
+	// larger"): at 60 a duelist kiting round the other forfeit within seconds.
+	DuelArenaRadius float32 = 120
 	// DuelLoserHP is what a hit the loser could not take leaves it.
 	DuelLoserHP = 1
 	// HardcoreDuelHP is what a Hardcore duelist is healed to at a duel's end
@@ -255,7 +257,11 @@ func (w *World) DuelOf(p *Player) (id uint32, on bool) {
 func (w *World) Dueling(p *Player) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	d := w.duels.of[p.ServerID]
+	return w.duelingLocked(p.ServerID)
+}
+
+func (w *World) duelingLocked(id EntityID) bool {
+	d := w.duels.of[id]
 	return d != nil && (d.Phase == duelOn || d.Phase == duelCountdown)
 }
 
@@ -561,6 +567,8 @@ func (w *World) duelGoneToChallengedLocked(b *Player, d *Duel, line string) {
 // first line. duelSystem says the rest and begins the fight.
 func (w *World) countdownDuelLocked(d *Duel, a, b *Player, now time.Time) {
 	d.Phase = duelCountdown
+	w.endMerchantFoodLocked(a)
+	w.endMerchantFoodLocked(b)
 	duration := DuelCountdown
 	if d.Arena {
 		duration = time.Minute
@@ -1087,10 +1095,9 @@ func (w *World) duelHitterLocked(attacker *Player, src EntityID) string {
 
 // duelHurtPetLocked lands n of attacker's duel damage (before the halving)
 // on the opponent's pet: told to the attacker as kind (numbertags.go); a hit
-// it cannot take leaves it at one hit point, out of the duel (its owner
-// told), as nothing dies of a duel. In a PvP fight it is a foe's pet
-// (pvp.go): both flags held, and a hit it cannot take kills it
-// (pvpPetDeathLocked), out of the fight.
+// it cannot take kills it (pvpPetDeathLocked), out of the duel (its owner
+// told): a duel's players yield, its pets die (petition 3193). In a PvP fight
+// it is a foe's pet (pvp.go): both flags held.
 func (w *World) duelHurtPetLocked(d *Duel, attacker *Player, pet *NPC, n int, now time.Time, kind numberKind) {
 	dmg := d.hit(n)
 	attacker.LastCombatTime = now
@@ -1106,7 +1113,7 @@ func (w *World) duelHurtPetLocked(d *Duel, attacker *Player, pet *NPC, n int, no
 		pvpPetStruckLocked(attacker, w.Players[pet.Owner], now) // pvp.go: both flags held from now
 	}
 	if dmg < pet.HP {
-		pet.HP -= dmg
+		pet.HP = w.dpsTakeHPLocked(pet, dmg)
 		if d.pvp {
 			log.Printf("%s: %s hits %s's %q for %d (%d before the share; HP %d/%d)", d.tag(), attacker.Name, w.nameOfLocked(pet.Owner), pet.Name, dmg, n, pet.HP, pet.MaxHP)
 		}
@@ -1114,21 +1121,15 @@ func (w *World) duelHurtPetLocked(d *Duel, attacker *Player, pet *NPC, n int, no
 	}
 	d.petOut[pet.Owner] = true
 	d.pets[pet.Owner] = false
-	if d.pvp {
-		w.pvpPetDeathLocked(attacker, pet, now) // pvp.go: a pet's death
-		return
+	// A duel's pet dies of it as a PvP fight's does (petition 3193, 2026-11-26: "in a duel the
+	// necro pet should die if it is killed"): its owner told by petSystem ("Your pet has died."),
+	// free to summon another, which joins the duel fresh (duelNewPetLocked); the players
+	// themselves still yield at a hit point (duelHurtLocked). Until then it yielded at a hit
+	// point, out of the duel.
+	if !d.pvp {
+		log.Printf("%s: %s's pet %q is slain", d.tag(), w.nameOfLocked(pet.Owner), pet.Name)
 	}
-	pet.HP = 1
-	pet.endRound()
-	pet.stopMoving()
-	if ps := w.pets[pet.Owner]; ps != nil {
-		ps.target = 0
-	}
-	log.Printf("%s: %s's pet %q yields", d.tag(), w.nameOfLocked(pet.Owner), pet.Name)
-	w.duelSayLocked(w.Players[pet.Owner], "Your pet yields and leaves the duel.", duelOrange)
-	if attacker.AttackTarget == pet.ServerID {
-		attacker.disengage()
-	}
+	w.pvpPetDeathLocked(attacker, pet, now) // pvp.go: a pet's death, in a duel or a PvP fight
 }
 
 // duelNewPetLocked is a new pet of owner's (a summoning, a charm, the animal
@@ -1275,9 +1276,11 @@ func (w *World) duelRoundLocked(p *Player, now time.Time) bool {
 				w.breakInvisLocked(p, "a swing")
 				if d.pvp {
 					p.pvp.hold = now.Add(PvPHoldTime)    // a swing given, landed or not (pvp.go)
-					w.breakBoardWolfLocked(p, "a swing") // boardwolf.go
 					w.ownHitLocked(p, "a swing")         // workbook.go: a run speed
 				}
+			}
+			if p.RoundHits == 1 && d.pvp && reach() {
+				w.breakBoardWolfLocked(p, "a swing") // boardwolf.go: a swing that reaches (petition 3253)
 			}
 			if hit() {
 				p.disengage()

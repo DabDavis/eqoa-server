@@ -11,7 +11,9 @@ import "time"
 //     then the next tick at normal time");
 //   - with a stronger one on, a weaker one does nothing;
 //   - over a weaker one with ticks left, no tick at once: the next regular
-//     tick is the new one's, and it has all its ticks.
+//     tick is the new one's, and it has all its ticks; the workbook's first
+//     tick twice is a landing at once's alone, so that tick lands once
+//     (Live petition 5643).
 //
 // The regular tick is the server's six-second regen tick (regenSystem,
 // regen.go). The reference server's recorded Minor Healing ticked at its landing and
@@ -34,6 +36,26 @@ import "time"
 // again at the regular tick for whatever of its time is left. It is kept over a
 // logout and a restart as any effect (buffsave.go: its slot with it).
 
+// hotOwnSlots are the heals over time that tick in a slot of their own, beside every other heal over time on the
+// bearer and never held under a stronger one (the owner, 2026-11-28: "elder, faithful, bard heals should stack", then
+// "savage heal should stack also with other HoT"): the cleric's Faithful Healing, the shaman's Savage Healing, and the
+// bard's heal songs, which share one bard slot (a higher Hymn or Celebration still takes a lower's place, as one
+// line). Tribal Ward's heal, the shaman's Elder mastery, is set off by a hit and has its proc's own slot
+// (workbookmore.go's procHoTSlot). A slot here is clear of the workbook's stack types (1-4) and of every proc's.
+var hotOwnSlots = map[int]int{
+	701138: 701138, // Faithful Healing (cleric 60)
+	700643: 700643, // Savage Healing (shaman 49)
+	// the bard's heal songs, one slot
+	144: hotBardSlot, 700034: hotBardSlot, // Celebration / Hymn of Vigor
+	166: hotBardSlot, 700234: hotBardSlot, // of Health
+	181: hotBardSlot, 700380: hotBardSlot, // of Life
+	197: hotBardSlot, 700524: hotBardSlot, // of Vitae
+	701117: hotBardSlot, 700788: hotBardSlot, // of Nife
+}
+
+// hotBardSlot is the bard's heal songs' slot (hotOwnSlots).
+const hotBardSlot = 1_000_005
+
 // hotTicks is how many ticks a heal over time of that duration has.
 func hotTicks(dur time.Duration) int {
 	return max(1, int((dur+effectTick/2)/effectTick))
@@ -43,6 +65,9 @@ func hotTicks(dur time.Duration) int {
 // the workbook's stack type, else its scope's (scopeStack: 1 a single target, 2
 // self, 3 a group).
 func hotSlot(s *CastSpell) int {
+	if slot, ok := hotOwnSlots[s.SpellID]; ok {
+		return slot
+	}
 	if s.Def.Workbook && s.Def.Stack > 0 {
 		return s.Def.Stack
 	}
@@ -89,6 +114,13 @@ func (w *World) placeHoTLocked(t *Player, ae *ActiveEffect, now time.Time) bool 
 	if !next.After(now) {
 		next = w.nextRegularTick(now, now)
 	}
+	// the workbook's first tick twice is a landing at once's alone: over one
+	// ticking, its first tick is the old one's next and lands once (Live
+	// petition 5643, "all healers heals stack with each other": kept, every
+	// heal cast over another, or recast, added a whole tick at the next
+	// regular one, so two healers taking turns healed half again as much as
+	// the stronger alone; petition 5561 had found it in Tribal Ward's proc)
+	ae.Rules.Twice = false
 	// an equal one of its slot is replaced; a weaker one stays on, held while
 	// this one ticks (hotHeldLocked)
 	for _, e := range append([]*ActiveEffect(nil), t.Effects...) {
@@ -158,11 +190,12 @@ func (w *World) advanceTickLocked(ae *ActiveEffect, now time.Time) {
 	ae.NextTick = next
 }
 
-// activeNPCHoT is activeHoT for a pet's effects.
-func activeNPCHoT(n *NPC, now time.Time) *ActiveEffect {
+// activeNPCHoT is activeHoT for a pet's (or a merc's) effects: its heal over
+// time of that slot with the most each tick that is still ticking.
+func activeNPCHoT(n *NPC, slot int, now time.Time) *ActiveEffect {
 	var best *ActiveEffect
 	for _, e := range n.Effects {
-		if e.HPTick <= 0 || e.NextTick.IsZero() || !now.Before(e.Until) {
+		if e.HPTick <= 0 || e.NextTick.IsZero() || !now.Before(e.Until) || e.HoTSlot != slot {
 			continue
 		}
 		if best == nil || e.HPTick > best.HPTick {
@@ -172,15 +205,26 @@ func activeNPCHoT(n *NPC, now time.Time) *ActiveEffect {
 	return best
 }
 
+// npcHoTHeld is hotHeldLocked for a pet's or a merc's heal over time: a
+// stronger one of its slot ticks, so this one waits (Heirloom petition 3364).
+func npcHoTHeld(n *NPC, ae *ActiveEffect, now time.Time) bool {
+	if ae.HPTick <= 0 || ae.PowerTick != 0 {
+		return false
+	}
+	best := activeNPCHoT(n, ae.HoTSlot, now)
+	return best != nil && best != ae && best.HPTick > ae.HPTick
+}
+
 // placePetHoTLocked is placeHoTLocked for a pet (Heirloom petitions 2496 and 2499, 2026-11-20: a druid's Celestial
 // Healing on an enchanter's pet showed "the initial tick" and none after, and "every time i get a 1500 stack ... on
 // live if you casted a tick on a player that already has a tick on them it wouldn't start it over"): a pet's heal
 // over time was put on as any effect, its first tick (twice, by the workbook's rule) due at once, so a recast every
 // cast time landed that first tick again and the regular ones never came. Now as on a player: with none ticking the
 // first tick lands at once; a weaker one does nothing; over one ticking, the next tick is the old one's, with all
-// the new one's ticks, the old one taken off. It reports whether the new one goes on.
+// the new one's ticks. Since petition 3364 by slots as a player's (hotSlot): within a slot an equal one is replaced
+// and a weaker one held (npcHoTHeld), and another slot's ticks beside it. It reports whether the new one goes on.
 func (w *World) placePetHoTLocked(pet *NPC, ae *ActiveEffect, now time.Time) bool {
-	old := activeNPCHoT(pet, now)
+	old := activeNPCHoT(pet, ae.HoTSlot, now)
 	if old == nil {
 		ae.NextTick = now
 		return true
@@ -188,13 +232,18 @@ func (w *World) placePetHoTLocked(pet *NPC, ae *ActiveEffect, now time.Time) boo
 	if ae.HPTick < old.HPTick {
 		return false
 	}
+	ae.Rules.Twice = false // its first tick is the old one's next, once (placeHoTLocked; Live petition 5643)
 	next := old.NextTick
 	if !next.After(now) {
 		next = w.nextRegularTick(now, now)
 	}
+	// an equal one of its slot is replaced; a weaker one stays on, held while
+	// this one ticks (npcHoTHeld), and a heal of another slot (a group's beside
+	// a single target's) ticks beside it, as on a player (Heirloom petition
+	// 3364: Radiance on a merc took Celestial Healing off it)
 	left := pet.Effects[:0]
 	for _, e := range pet.Effects {
-		if e.HPTick > 0 && !e.NextTick.IsZero() && e.SpellID != ae.SpellID {
+		if e.HPTick > 0 && !e.NextTick.IsZero() && e.SpellID != ae.SpellID && e.HoTSlot == ae.HoTSlot && e.HPTick >= ae.HPTick {
 			continue
 		}
 		left = append(left, e)

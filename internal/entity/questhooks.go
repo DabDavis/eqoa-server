@@ -36,9 +36,14 @@ type KillCredit struct {
 	// Group is the killer's group (Player.GroupID, a raid's too) at the death,
 	// 0 for none: the loot's kill group (handlers/lootrights.go)
 	Group uint32
+	// Leader is that group's leader's character (characters.serverid) at the death, 0
+	// for none: whose /prefarm choice holds for the group's kills (handlers/prefarm.go)
+	Leader uint32
 	// Raid is the killer's raid's loot rule and seats when it has one but free for
 	// all (raidrules.go's RaidKill), nil otherwise
 	Raid *RaidKill
+	// HeroicBoss identifies a credited clear with a mark catalog.
+	HeroicBoss string
 	// OpenAt is when the corpse is anyone's to loot, its kill group's or not: six
 	// minutes after the death, a raid's too; zero never (corpseopen.go)
 	OpenAt time.Time
@@ -100,6 +105,7 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	}
 	openAt := w.corpseOpenLocked(npc) // the corpse anyone's six minutes after the death (corpseopen.go)
 	if len(w.onKill) == 0 {
+		w.bestiaryKillLocked(npc, []uint32{p.CharServerID}, time.Now()) // the killer's, with no other hearer (bestiary.go)
 		return
 	}
 	spawn := npc.ServerID
@@ -108,10 +114,14 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	}
 	c := KillCredit{NPCName: npc.Name, NPCSpawn: spawn, NPCID: npc.ServerID, Died: npc.DeathTime, Level: npc.Level, World: npc.World, X: npc.X, Z: npc.Z, Raid: raid,
 		Group: p.GroupID, OpenAt: openAt, OriginalRow: npc.row()}
+	if l := w.leaderOfLocked(w.groups[p.GroupID]); p.GroupID != 0 && l != nil {
+		c.Leader = l.CharServerID
+	}
 	// a Hardcore character helped gets no credit, no loot right (hcrules.go)
 	c.Hardcore = p.HardcoreBound()
 	c.HCEarned = c.Hardcore && !w.hcBarredLocked(npc, p)
 	if !c.Hardcore || c.HCEarned {
+		c.HeroicBoss = w.heroicMarkBossLocked(npc)
 		c.Players = append(c.Players, KillPlayer{Session: sess, ServerID: p.CharServerID, Name: p.Name})
 	}
 	if g := w.groups[p.GroupID]; p.GroupID != 0 && g != nil {
@@ -133,6 +143,13 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 			c.Players = append(c.Players, KillPlayer{Session: w.sessionOfLocked(m), ServerID: m.CharServerID, Name: m.Name})
 		}
 	}
+	// the bestiary's kill: each player credited, and the killer whatever the
+	// Hardcore rules gave it (bestiary.go)
+	chars := []uint32{p.CharServerID}
+	for _, kp := range c.Players {
+		chars = append(chars, kp.ServerID)
+	}
+	w.bestiaryKillLocked(npc, chars, time.Now())
 	for _, fn := range w.onKill {
 		fn(c)
 	}

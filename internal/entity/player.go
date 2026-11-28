@@ -87,6 +87,9 @@ type Player struct {
 	// PetDyes: its pets' dyes by body, [area 1, area 2] each 0xRRGGBBAA (0
 	// none; petdyes.go, table petdyes), drawn by a client that asked for them
 	PetDyes map[uint32]PetDye
+	// PetNames: the names it gave its summoned pets, by summoning spell
+	// (petrename.go, table petnames), every summoning of that spell's pet
+	PetNames map[int]string
 	// CapeStyle is the worn cape's style (its record's model, 1-255; 0 none
 	// worn) and CapeColor its colour (0xRRGGBBAA, 0 the art's own): an equip
 	// slot of this server's own, told only to the clients that draw capes
@@ -201,7 +204,10 @@ type Player struct {
 	World uint8
 	// Instance is the copy of an instanced world it stands in (homes.go: a home, by its owner's character id);
 	// nothing outside an instanced world
-	Instance uint32
+	Instance  uint32
+	raidEntry uint32 // a seat reserved while travel into a Heroic Raid is queued
+	// raidEntrySeen is when raidSeatSettleLocked first found that seat waiting
+	raidEntrySeen time.Time
 
 	// Coaching / Teleport
 	TeleportCounter   uint32
@@ -344,10 +350,20 @@ type Player struct {
 	// GroupEffects: the player's client draws its group members' effects beside their
 	// bars and asked for them (groupeffects.go, opcodes 0x7EC0 and 0x7EC1);
 	// groupEffectsSent is the body it was last sent, so only a change goes out, and
-	// groupEffectsDue sends the next one whatever it is (just asked).
+	// groupEffectsDue sends the next one whatever it is (just asked); GroupEffectsV2: it
+	// answered 2, and each icon's time left and name go with it (petition 2962).
 	GroupEffects     bool
+	GroupEffectsV2   bool
 	groupEffectsSent string
 	groupEffectsDue  bool
+
+	// NPCDebuffs: the player's client draws the harmful effects it has on creatures under
+	// their name plates and asked for them (npcdebuffs.go, opcodes 0x7EC2 and 0x7EC3);
+	// npcDebuffsSent is what made the set it was last sent (each effect's icon, whose, name
+	// and end, not its time left), npcDebuffsDue sends the next whatever it is (just asked).
+	NPCDebuffs     bool
+	npcDebuffsSent string
+	npcDebuffsDue  bool
 
 	// BuffWindow: the player's client draws its own buff window and asked for its set
 	// (buffwindow.go, opcodes 0x7E57-0x7E59); buffWindowSent is what made the set it was
@@ -355,6 +371,14 @@ type Player struct {
 	BuffWindow     bool
 	buffWindowSent string
 	buffWindowDue  bool
+
+	// StatFigures: the player's client draws its stat window and asked for the
+	// real offence and defence figures (statfigures.go, opcodes 0x7E84 and
+	// 0x7E85); statFiguresSent is the body it was last sent, statFiguresDue
+	// sends the next whatever it is (just asked).
+	StatFigures     bool
+	statFiguresSent string
+	statFiguresDue  bool
 
 	// QuestHeadMarks: the player's client draws the quest marks over the
 	// NPCs' heads and asked for them (questheadmarks.go, opcodes
@@ -368,6 +392,9 @@ type Player struct {
 	// (dpsmeter.go, opcodes 0x7E3A-0x7E3D): its fight as that client is
 	// shown it; nil when it never asked or stopped
 	dps *dpsMeter
+	// factionTrack: the faction its client follows on the HUD and asked for
+	// (factiontrack.go, opcodes 0x7E86-0x7E88); nil when it follows none
+	factionTrack *factionTrack
 	// dpsSolo: the damage meter's fight of the player alone, in no group
 	// (dpsmeter.go; a group's is Group.dps), counted whatever its client draws
 	dpsSolo *dpsFight
@@ -400,6 +427,10 @@ type Player struct {
 	// read at the login and after each count.
 	RecordWindow bool
 	record       RecordSummary
+
+	// bestiaryMet is each creature kind and zone this login already told the
+	// bestiary of (bestiary.go): a meeting is written once a login, not a hit.
+	bestiaryMet map[string]bool
 
 	// Breath / underwater
 	Breath          int    // 0-255 (255 full), as the dump and stat channel byte 232 carry it; 32 every 6 s under liquid
@@ -559,6 +590,9 @@ type Player struct {
 	// deathCause and deathBy name the cause of the death about to be dealt by a
 	// hazard with no creature behind it (setDeathCause; hardcore.go)
 	deathCause, deathBy string
+	// priceDeath: the death about to be dealt is a quest's price (questdeath.go), never a
+	// Hardcore character's final one
+	priceDeath bool
 	// ArmorBody is its race's body for the armour on its chest, 0 its own (armorbody.go)
 	ArmorBody uint32
 	// stuckNext is when /stuck may be used again (stuck.go)
@@ -606,6 +640,16 @@ type CoachDest struct {
 	// to sign the player into every stable's ledger at once (handlers/
 	// coachledger.go), which asks Yes or No when picked.
 	Ledgers bool
+
+	// QuestStop marks a coachman's stop where a step of the player's quests
+	// is done, or the way there starts (handlers/questcoachway.go): the menu
+	// shows a " ?" after it.
+	QuestStop bool
+
+	// Coachman is the coachman whose stop it is (coachDestLocked), 0 for
+	// another trip's: one who would refuse a player (World.RefusesID) is no
+	// quest's way for that player (handlers/questcoachway.go).
+	Coachman EntityID
 }
 
 // SparPick is a sparring dummy's menu as far as the player has gone: the

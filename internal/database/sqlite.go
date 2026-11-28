@@ -22,15 +22,25 @@ type SQLiteDB struct {
 	path string
 	// view is the characters' view of item records (heirlooms.go)
 	view atomic.Pointer[PatternView]
+	// writers is its PRAGMA data_version as last asked (invversion.go)
+	writers otherWriters
 }
 
 // BusyTimeoutDSN is the query a database is opened with: how long a
 // statement waits for a lock another connection holds, in milliseconds.
 const BusyTimeoutDSN = "_pragma=busy_timeout(5000)"
 
+// SynchronousDSN is the server's database's fsync setting, run on every
+// connection NewSQLite opens (synchronous is per connection, not kept in the
+// file). NORMAL, the owner 2026-11-25: in WAL a commit no longer waits for an
+// fsync, only a checkpoint does. The trade is durability, never integrity: a
+// power loss or OS crash may lose the last transactions, but cannot corrupt
+// the database; a crash of the process alone loses nothing.
+const SynchronousDSN = "_pragma=synchronous(NORMAL)"
+
 // NewSQLite creates or opens a SQLite database.
 func NewSQLite(dbPath string) (*SQLiteDB, error) {
-	dsn := dbPath + "?" + BusyTimeoutDSN
+	dsn := dbPath + "?" + BusyTimeoutDSN + "&" + SynchronousDSN
 	if dbPath != "" && dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
 			return nil, err
@@ -41,7 +51,7 @@ func NewSQLite(dbPath string) (*SQLiteDB, error) {
 			return nil, err
 		}
 		u := url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(dbPath)}).EscapedPath()}
-		dsn = u.String() + "?" + BusyTimeoutDSN
+		dsn = u.String() + "?" + BusyTimeoutDSN + "&" + SynchronousDSN
 	}
 
 	// Open the database with a busy timeout: a statement that finds the
@@ -83,6 +93,7 @@ func NewSQLite(dbPath string) (*SQLiteDB, error) {
 		db.Close()
 		return nil, err
 	}
+	sqlite.checkInventoryColumns() // the pack versions' hooks read serverid there (invversion.go)
 
 	log.Printf("SQLite database opened: %s", dbPath)
 	return sqlite, nil
@@ -217,6 +228,13 @@ func (db *SQLiteDB) initSchema() error {
 		FOREIGN KEY (patternid) REFERENCES itempattern(patternid)
 	);
 
+	CREATE TABLE IF NOT EXISTS charlootlockout (
+		serverid INTEGER NOT NULL REFERENCES characters(serverid) ON DELETE CASCADE,
+		scope TEXT NOT NULL,
+		expires_ms INTEGER NOT NULL,
+		PRIMARY KEY (serverid, scope)
+	);
+
 	-- defaultcharacter
 	CREATE TABLE IF NOT EXISTS defaultcharacter (
 		defaultCharacterID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -349,6 +367,7 @@ func (db *SQLiteDB) initSchema() error {
 		FOREIGN KEY (npcid) REFERENCES npcs(id),
 		FOREIGN KEY (patternid) REFERENCES itempattern(patternid) ON DELETE CASCADE
 	);
+	CREATE INDEX IF NOT EXISTS idx_npcitem_pattern_npc ON npcitem(patternid, npcid);
 
 	-- npcs
 	CREATE TABLE IF NOT EXISTS npcs (
@@ -397,6 +416,7 @@ func (db *SQLiteDB) initSchema() error {
 		unk_n INTEGER,
 		unk_o INTEGER
 	);
+	CREATE INDEX IF NOT EXISTS idx_npcs_name_npc_id ON npcs(npc_name, npc_id);
 
 	-- quests, queststeps, charquests: initQuests (quests.go), which first
 	-- moves Return Home's quests and playerquest aside
@@ -587,6 +607,17 @@ func (db *SQLiteDB) initSchema() error {
 		source   TEXT NOT NULL DEFAULT 'gm'
 	);
 
+	-- factionrefusetalk: the factions whose people will not speak to a player
+	-- at or below -350 with them (no talk, no quest, no bank or blacksmith
+	-- window; line their refusal, '' the default: entity/talkrefusal.go;
+	-- petition 3111, Graumord's citizens)
+	CREATE TABLE IF NOT EXISTS factionrefusetalk (
+		faction TEXT PRIMARY KEY,
+		line    TEXT NOT NULL DEFAULT '',
+		note    TEXT NOT NULL DEFAULT '',
+		source  TEXT NOT NULL DEFAULT 'gm'
+	);
+
 	-- charmastery: a character's class mastery points, unspent and spent, the
 	-- share of its experience going to them and the experience gathered
 	-- toward the next (mastery.go, entity/mastery.go)
@@ -659,7 +690,13 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNPCAggro(); err != nil {
 		return err
 	}
+	if err := db.ensureNPCAggroPlace(); err != nil { // npcaggroplace.go
+		return err
+	}
 	if err := db.ensureNPCRespawn(); err != nil { // npcrespawn.go
+		return err
+	}
+	if err := db.ensureNPCPets(); err != nil { // npcpets.go: the pets creatures summon
 		return err
 	}
 	if err := db.ensureRaidBossList(); err != nil { // raidbosslist.go: #raidboss's bosses
@@ -779,6 +816,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCMCatalog(); err != nil {
 		return err
 	}
+	if _, err := db.Exec(LegacyFormsSchema); err != nil { // a mastery's older form of an ability (legacyforms.go)
+		return fmt.Errorf("legacyforms: %w", err)
+	}
 	if _, err := db.Exec(ImportedSchema); err != nil { // imported gear's copies (imported.go)
 		return fmt.Errorf("itemimported: %w", err)
 	}
@@ -816,6 +856,9 @@ func (db *SQLiteDB) initSchema() error {
 		return err
 	}
 	if err := db.ensurePetitions(); err != nil { // petitions.go
+		return err
+	}
+	if err := db.ensurePetitionAdopted(); err != nil { // ideaboard.go: the features petitions asked for that were adopted
 		return err
 	}
 	if err := db.ensureTransfers(); err != nil { // transfers.go
@@ -875,6 +918,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensurePetDyes(); err != nil { // petdyes.go: the Pet Groomer's dyes
 		return err
 	}
+	if err := db.ensurePetNames(); err != nil { // petnames.go: names players give their pets, renames asked
+		return err
+	}
 	if err := db.ensureCharHiddenLooks(); err != nil { // charhiddenlooks.go: worn looks a character hides
 		return err
 	}
@@ -917,6 +963,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCharHideMercs(); err != nil { // charhidemercs.go: who hid other players' mercenaries, /hide mercs
 		return err
 	}
+	if err := db.ensureCharPrefarm(); err != nil { // charprefarm.go: who has /prefarm off (no quest items dropped ahead)
+		return err
+	}
 	if err := db.ensureMercs(); err != nil { // mercs.go: the mercenaries hired and the familiars
 		return err
 	}
@@ -953,6 +1002,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCharRecord(); err != nil { // combatrecord.go: each character's PvP and duels
 		return err
 	}
+	if err := db.ensureCharBestiary(); err != nil { // bestiary.go: the creatures each character has met
+		return err
+	}
 	if err := db.ensureCharInfection(); err != nil { // wereinfection.go: a character's were infection (work 1463)
 		return err
 	}
@@ -984,6 +1036,12 @@ func (db *SQLiteDB) initSchema() error {
 		return err
 	}
 	if err := db.ensureHardcore(); err != nil { // hardcore.go: [HC] Hardcore characters and their falls
+		return err
+	}
+	if err := db.ensureNPCHidden(); err != nil { // npchidden.go: the rows a GM's /delete hid (the owner, 2026-11-28)
+		return err
+	}
+	if err := db.ensureSurname(); err != nil { // surname.go: a character's surname (Live petition 5648)
 		return err
 	}
 	if err := db.ensureCharOG(); err != nil { // ogchar.go: [OG] characters, chosen when new

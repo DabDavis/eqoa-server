@@ -65,6 +65,9 @@ import (
 // one merc named by its slot or its name (first or last: "/merc 2 stay",
 // "/merc dismiss Ithiel"), else for every one out (stance, follow, stay,
 // attack, charm, group, revive), else for the one hired (dismiss, path, pet).
+// "/merc [name or 1-3] rename <new name>" (or "/merc rename <old> <new>")
+// names one anew, the name held to a character's rules and the name filter,
+// every rename logged (petrename.go, with /pet rename for a summoned pet).
 
 // MercLiaisonName is the liaison's name: an NPC of it is one. Since
 // 2026-11-11 it is a bulletin board (the owner: "change mercenary liason NPC
@@ -111,7 +114,7 @@ const (
 	mercRestLine  = "Your mercenary %s rests for %d more seconds."
 	mercBackLine  = "Your mercenary %s is back at your side."
 	mercKitFailed = "The liaison's ledger is out of order. Try again."
-	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), charm [off], group, revive, dismiss, give [item], inv, equip|unequip|take <item>, aoe|single (a Cocktail alchemist), stock, claim: with no name, every merc out. /familiar dismiss sends a familiar away."
+	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), were [form|none] (a were form your book holds), charm [off], group, revive, dismiss [all], give [item], inv, equip|unequip|take <item>, use <food or drink> (it eats or drinks it now), aoe|single (a Cocktail alchemist), helm|look [on|off] (its helm, or all its armour's look, shown or hidden), stock, claim, rename <new name> (3 to 15 letters, as a character's name), surname <surname>|clear (one word, as a character's surname): with no name, every merc out. /pet rename <new name> names your summoned pet. /familiar dismiss sends a familiar away."
 )
 
 // mercRoles are the liaison's first answers, each role's classes in their
@@ -163,6 +166,7 @@ const (
 	mercStageStock      // the alchemists' stock, a page
 	mercStageMaster     // its Master Class's kinds (mercmaster.go)
 	mercStageMasterList // a kind's Master Classes, a page
+	mercStageWere       // its were form (mercwere.go)
 )
 
 // mercAsk is a liaison's open question: its box, its stage, what was chosen
@@ -288,7 +292,7 @@ var mercLiaisonCommands = []string{
 	"/merc attack: it attacks your target.",
 	"/merc group: it joins your group.",
 	"/merc revive: it comes back after its rest.",
-	"/merc dismiss: send it away; a liaison will hire you another.",
+	"/merc dismiss: send it away; a liaison will hire you another. /merc dismiss all lets every one go.",
 	"On a PS2, type /t merc and the word (/t merc dismiss).",
 }
 
@@ -441,7 +445,8 @@ func (m *Mercs) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 			m.askRaces(sess, p, a)
 		}
 	case mercStageMenu, mercStageSpells, mercStageStance, mercStageDismiss, mercStagePet, mercStageMore,
-		mercStageItems, mercStageInv, mercStageItem, mercStageGive, mercStageStock, mercStageMaster, mercStageMasterList:
+		mercStageItems, mercStageInv, mercStageItem, mercStageGive, mercStageStock, mercStageMaster, mercStageMasterList,
+		mercStageWere:
 		m.menuAnswer(sess, p, a, n) // its own menu (mercmenu.go)
 	case mercStagePath:
 		if n >= len(archivistPathLines[a.class]) {
@@ -771,7 +776,13 @@ func (m *Mercs) kit(row database.MercRow, level int) (entity.MercKit, error) {
 	l.Primary, l.Secondary, l.Shield = p.Primary, p.Secondary, p.Shield
 	l.PrimaryType, l.SecondaryType = p.PrimaryType, p.SecondaryType
 	l.WornPieces, l.WornMask, l.WornItems = p.WornPieces, p.WornMask, p.WornItems // its pieces' auras (entity/pieceaura.go)
-	if row.Class == mercAlchemist && !ownHand {                                   // its own in its hands shown as a player's
+	if row.HideHelm {
+		l.Hidden |= entity.HideHelm // /merc helm off (mercHide): worn, its look not shown
+	}
+	if row.HideLook {
+		l.Hidden |= entity.MercArmorLook // /merc look off (mercHide): its armour worn, none of it shown
+	}
+	if row.Class == mercAlchemist && !ownHand { // its own in its hands shown as a player's
 		if bottle := m.potionBottle(); bottle != 0 {
 			// in its second hand, as a player's potion worn in the ranged slot
 			// is shown (character.go's wornLook: slot 18 in the second hand),
@@ -803,7 +814,8 @@ func (m *Mercs) kit(row database.MercRow, level int) (entity.MercKit, error) {
 	k.PetPick = mercPetPick(row.Class, row.Pet)            // the pet kind its hirer picked (mercpetkind.go)
 	k.PetUsual = row.Pet == "" && len(k.PetPick) > 0       // its class's usual kind, no pick of its hirer's
 	if err == nil {
-		m.mercMasterKit(row, &k) // its race's pets, its Master Class (mercmaster.go)
+		m.mercMasterKit(row, &k)      // its race's pets, its Master Class (mercmaster.go)
+		k.Were = m.mercWereSpell(row) // its were form, while its hirer's book holds it (mercwere.go)
 	}
 	return k, err
 }
@@ -1187,7 +1199,19 @@ func (m *Mercs) Command(sess *session.Session, p *entity.Player, args string) {
 	if m.db != nil {
 		rows, _ = m.db.Mercs(p.CharServerID)
 	}
+	if pick, asked, ok := mercRenameLine(args); ok { // petrename.go: its name as typed, not lowered
+		m.rename(sess, p, rows, pick, asked)
+		return
+	}
+	if pick, rest, ok := mercSurnameLine(args); ok { // mercsurname.go: its surname as typed, not lowered
+		m.surname(sess, p, rows, pick, rest)
+		return
+	}
 	words := strings.Fields(strings.ToLower(args))
+	if len(words) == 2 && words[0] == "dismiss" && words[1] == "all" {
+		m.dismissAll(sess, p) // petition 3204: every hire at once
+		return
+	}
 	slot := 0
 	if len(words) > 0 && !mercVerbs[words[0]] {
 		if s, ok := mercPicked(rows, words[0]); ok {
@@ -1297,6 +1321,8 @@ func (m *Mercs) Command(sess *session.Session, p *entity.Player, args string) {
 		if slot = m.oneSlot(sess, rows, slot, "master"); slot > 0 {
 			m.master(sess, p, slot, strings.Join(words[1:], " ")) // mercmaster.go
 		}
+	case "were":
+		m.were(sess, p, rows, slot, strings.Join(words[1:], " ")) // mercwere.go
 	case "pet":
 		if slot = m.oneSlot(sess, rows, slot, "pet"); slot > 0 {
 			m.pet(sess, p, slot, strings.Join(words[1:], " ")) // mercpetkind.go
@@ -1313,11 +1339,15 @@ func (m *Mercs) Command(sess *session.Session, p *entity.Player, args string) {
 			return
 		}
 		SendClientMessage(sess, line)
+	case "helm":
+		m.mercHide(sess, p, rows, slot, words[1:], false)
+	case "look":
+		m.mercHide(sess, p, rows, slot, words[1:], true)
 	case "group":
 		if line := m.gw.AskMercGroup(sess); line != "" {
 			SendClientMessage(sess, line)
 		}
-	case "aoe", "single", "give", "inv", "inventory", "items", "equip", "unequip", "take", "stock", "claim":
+	case "aoe", "single", "give", "inv", "inventory", "items", "equip", "unequip", "take", "use", "stock", "claim":
 		m.invCommand(sess, p, rows, slot, verb, strings.Join(words[1:], " ")) // mercinv.go
 	default:
 		SendClientMessage(sess, mercHelpLine)
@@ -1381,25 +1411,58 @@ func mercNoneOut(slot int, rows []database.MercRow) string {
 // (mercui.go): the merc of the slot (out, on standby, or waiting outside the
 // arena) sent away and its hire ended.
 func (m *Mercs) dismiss(sess *session.Session, p *entity.Player, slot int) {
+	name, ok := m.dismissOne(p, sess, slot)
+	if !ok {
+		SendErrorMessage(sess, "You have no mercenary out.")
+		return
+	}
+	SendClientMessage(sess, fmt.Sprintf("You dismiss %s. The Mercenary Recruitment board will hire you another.", name))
+	if m.db != nil {
+		m.claimKeeping(sess, p, false) // what it held comes back (mercinv.go)
+	}
+}
+
+// dismissOne ends the hire of the slot's merc (out, on standby, waiting
+// outside the arena, or resting after its death: its row alone), saying
+// nothing. It reports the merc's name, and whether there was one.
+func (m *Mercs) dismissOne(p *entity.Player, sess *session.Session, slot int) (string, bool) {
 	name, ok := m.gw.DismissMerc(sess, slot, m.now())
 	if !ok && m.db != nil {
-		// one resting after its death: its row alone
 		if row, kept, err := m.db.Merc(p.CharServerID, slot); err == nil && kept {
 			name, ok = row.Name, true
 		}
 	}
 	if !ok {
-		SendErrorMessage(sess, "You have no mercenary out.")
-		return
+		return "", false
 	}
 	if m.db != nil {
 		if err := m.db.DeleteMerc(p.CharServerID, slot); err != nil {
 			log.Printf("Merc: %s's dismissal of %q not kept: %v", p.Name, name, err)
 		}
 	}
-	SendClientMessage(sess, fmt.Sprintf("You dismiss %s. The Mercenary Recruitment board will hire you another.", name))
+	return name, true
+}
+
+// dismissAll is /merc dismiss all (petition 3204, Packmaster): every merc the
+// player has hired sent away through dismissOne, one line for the count.
+func (m *Mercs) dismissAll(sess *session.Session, p *entity.Player) {
+	n := 0
+	for slot := 1; slot <= database.MercSlots; slot++ {
+		if _, ok := m.dismissOne(p, sess, slot); ok {
+			n++
+		}
+	}
+	if n == 0 {
+		SendErrorMessage(sess, "You have no mercenaries.")
+		return
+	}
+	word := "mercenaries"
+	if n == 1 {
+		word = "mercenary"
+	}
+	SendClientMessage(sess, fmt.Sprintf("You dismiss %d %s. The Mercenary Recruitment board will hire you more.", n, word))
 	if m.db != nil {
-		m.claimKeeping(sess, p, false) // what it held comes back (mercinv.go)
+		m.claimKeeping(sess, p, false) // what they held comes back (mercinv.go)
 	}
 }
 
@@ -1408,13 +1471,16 @@ func (m *Mercs) dismiss(sess *session.Session, p *entity.Player, slot int) {
 var mercVerbs = map[string]bool{"status": true, "dismiss": true, "stance": true, "follow": true, "stay": true, "camp": true, "attack": true,
 	"group": true, "revive": true, "help": true, "path": true, "pet": true, "charm": true, "list": true, "defensive": true,
 	"offensive": true, "menu": true, "master": true, "aoe": true, "single": true, "give": true, "inv": true, "inventory": true, "items": true,
-	"equip": true, "unequip": true, "take": true, "stock": true, "claim": true, "spells": true}
+	"equip": true, "unequip": true, "take": true, "use": true, "stock": true, "claim": true, "spells": true, "helm": true, "look": true,
+	"rename": true, "were": true, "surname": true}
 
 // mercWords reports a tell's body that is /merc's: none, or one of its words
-// first.
+// first, or second after a slot's number, or "rename" second after a merc's
+// name ("/t merc Jormonis rename Rennis": petrename.go).
 func mercWords(body string) bool {
 	f := strings.Fields(strings.ToLower(body))
-	return len(f) == 0 || mercVerbs[f[0]] || len(f) > 1 && mercVerbs[f[1]] && len(f[0]) == 1 && f[0][0] >= '1' && f[0][0] <= '3'
+	return len(f) == 0 || mercVerbs[f[0]] || len(f) > 1 && mercVerbs[f[1]] && len(f[0]) == 1 && f[0][0] >= '1' && f[0][0] <= '3' ||
+		len(f) > 2 && (f[1] == "rename" || f[1] == "surname")
 }
 
 // A healer's modes' lines (the owner, 2026-11-12: "add defensive/offensive
@@ -1430,8 +1496,8 @@ const mercModeHealersLine = "Only a healer (a cleric, druid or shaman) is defens
 // mercStanceWords are the stances' lines.
 var mercStanceWords = map[entity.MercStance]string{
 	entity.MercPassive:    "Your mercenary is passive: it fights only what /merc attack names. A healer still heals.",
-	entity.MercAssist:     "Your mercenary assists you: it fights what you attack, and what fights anyone you heal. It fights back what attacks it.",
-	entity.MercAggressive: "Your mercenary is aggressive: it fights what you or your group attack, and what fights anyone you or they heal, and it heals your group too. It fights back what attacks it.",
+	entity.MercAssist:     "Your mercenary assists you: it fights what you attack, and what fights anyone you heal, and it buffs your group (not a raid). It fights back what attacks it.",
+	entity.MercAggressive: "Your mercenary is aggressive: it fights what you or your group attack, and what fights anyone you or they heal, and it heals and buffs your group too. It fights back what attacks it.",
 }
 
 // status is /merc alone: each hire by slot, out (said), on standby, resting
@@ -1471,6 +1537,9 @@ func (m *Mercs) status(sess *session.Session, p *entity.Player, rows []database.
 				info.HP, info.MaxHP, info.Power, info.MaxPower, entity.MercStanceNames[info.Stance])
 			if info.Master != "" {
 				line += ", Master Class " + info.Master
+			}
+			if info.Were != "" {
+				line += ", in " + info.Were // mercwere.go
 			}
 			if mode := entity.MercModeName(info.Class, info.Offensive); mode != "" {
 				line += ", " + mode
@@ -1530,3 +1599,78 @@ func (m *Mercs) Restore(sess *session.Session, p *entity.Player, k entity.KeptMe
 	m.loadStock(p) // its alchemists' stock (mercinv.go)
 	m.gw.RestoreMerc(sess, kit, k, now)
 }
+
+// mercHide is /merc helm [on|off] (petition 2965, "hide helm from merc") and, look true, /merc look
+// [on|off] (its follow-up: a tank's whole appearance): off hides the helm's look (look: every armour
+// piece's, the robe and the helm, entity.MercArmorLook) of the merc of the slot (0 every hire), on
+// shows it again, neither turns each over. The pieces stay worn, their stats theirs; only what every
+// client is shown of them is bare (MercLook.Hidden), at once for a merc out (its kit made again) and
+// kept in its row (charmerc.hide_helm, hide_look) over logouts and restarts. Look off hides the helm
+// whatever /merc helm says; look on leaves a helm /merc helm hid hidden.
+func (m *Mercs) mercHide(sess *session.Session, p *entity.Player, rows []database.MercRow, slot int, args []string, look bool) {
+	if m.db == nil {
+		return
+	}
+	want := -1 // -1 turn over, 0 shown, 1 hidden
+	if len(args) > 0 {
+		switch args[0] {
+		case "on", "show", "shown":
+			want = 0
+		case "off", "hide", "hidden":
+			want = 1
+		default:
+			SendErrorMessage(sess, map[bool]string{false: mercHelmUsage, true: mercLookUsage}[look])
+			return
+		}
+	}
+	n := 0
+	for _, r := range rows {
+		if slot != 0 && r.Slot != slot {
+			continue
+		}
+		hide := !r.HideHelm
+		set := m.db.SetMercHideHelm
+		if look {
+			hide, set = !r.HideLook, m.db.SetMercHideLook
+		}
+		if want >= 0 {
+			hide = want == 1
+		}
+		if err := set(p.CharServerID, r.Slot, hide); err != nil {
+			log.Printf("Merc: %s's %q's helm or look not kept: %v", p.Name, r.Name, err)
+			SendErrorMessage(sess, mercKitFailed)
+			return
+		}
+		m.rekitSlot(p, r.Slot)
+		n++
+		line := map[bool]string{true: mercHelmHidden, false: mercHelmShown}[hide]
+		switch {
+		case look && hide:
+			line = mercLookHidden
+		case look && r.HideHelm:
+			line = mercLookShownHelmNot
+		case look:
+			line = mercLookShown
+		case r.HideLook && !hide:
+			line = mercHelmLookOff
+		}
+		SendClientMessage(sess, fmt.Sprintf(line, r.Name))
+	}
+	if n == 0 {
+		SendErrorMessage(sess, mercHelmNone)
+	}
+}
+
+// /merc helm's lines.
+const (
+	mercHelmUsage  = "/merc [name or 1-3] helm [on|off]: its helm shown or hidden."
+	mercHelmHidden = "%s's helm is hidden. It still wears it."
+	mercHelmShown  = "%s's helm is shown."
+	mercHelmNone   = "You have no mercenary."
+
+	mercLookUsage        = "/merc [name or 1-3] look [on|off]: its armour's look shown or hidden."
+	mercLookHidden       = "%s's armour is hidden. It still wears it."
+	mercLookShown        = "%s's armour is shown."
+	mercLookShownHelmNot = "%s's armour is shown, its helm still hidden (/merc helm on shows it)."
+	mercHelmLookOff      = "%s's helm will show once /merc look is on: its armour, the helm too, is hidden now."
+)

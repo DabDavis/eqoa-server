@@ -2438,19 +2438,19 @@
      "kind": "kill",
      "target": "ancient vassal",
      "count": 3,
-     "journal": "Kill the three ancient vassals."
+     "journal": "Kill the three ancient vassals: they come five minutes after the peasants fall."
     },
     {
      "kind": "kill",
      "target": "ancient denizen",
      "count": 3,
-     "journal": "Kill the three ancient denizens."
+     "journal": "Kill the three ancient denizens: they rise three minutes after the vassals fall."
     },
     {
      "kind": "kill",
      "target": "ancient squire",
      "count": 1,
-     "journal": "Kill the ancient squire by the exit portal."
+     "journal": "Kill the ancient squire by the exit portal: he comes five minutes after the denizens fall."
     },
     {
      "kind": "kill",
@@ -2845,8 +2845,8 @@
     {
      "kind": "kill",
      "target": "erych patroller",
-     "count": 4,
-     "journal": "Farm the scouts and scavengers of each quarter of the isle and kill the erych patrollers."
+     "count": 5,
+     "journal": "Farm the scouts and scavengers of each quarter of the isle and kill five erych patrollers."
     },
     {
      "kind": "kill",
@@ -2889,9 +2889,9 @@
     },
     {
      "kind": "kill",
-     "target": "warrior of Narcillian",
-     "count": 4,
-     "journal": "Defend the village: kill Narcillian's warriors."
+     "target": "the last wave of Narcillian",
+     "count": 1,
+     "journal": "Defend the village: hold off Narcillian's scouts and warriors, wave after wave, until their warlord comes."
     },
     {
      "kind": "kill",

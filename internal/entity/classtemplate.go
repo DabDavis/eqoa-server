@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -263,6 +264,8 @@ type templateFight struct {
 	rampRound time.Time
 	rampAt    time.Time
 	rampNext  time.Time
+	// swarm is its swarm under way, rooted, nil none (swarm.go)
+	swarm *swarmOn
 }
 
 // templateContactGap is the longest gap between two of a templated NPC's
@@ -440,8 +443,12 @@ func (w *World) namedTemplateLocked(npc *NPC) *ClassTemplate {
 // one away: its class (the template's, else its own) and its maximum hit
 // points (hp_pct of its own), its hit points at the new maximum when it is
 // not fighting, else in the same share, and a fresh fight by it. An NPC whose
-// template has not changed is left as it is. Must be called with the lock
-// held.
+// template has not changed is left as it is, its fight going on: the same
+// object, or a reload's new one of the same content (sameTemplateContent) —
+// every GM edit of a classtemplates or spell row reloads them all, and a
+// pointer compare had ended every templated creature's fight in progress
+// (its clocks back to first; enrage, summons, last stand, ward forgotten).
+// Must be called with the lock held.
 func (w *World) applyTemplateLocked(npc *NPC) {
 	if npc.Charm != nil {
 		npc.Charm.resists = w.charmResistsLocked(npc)
@@ -450,7 +457,8 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		return // an add of a share keeps its creature's template it was called with (summon.go)
 	}
 	t := w.templateForLocked(npc)
-	if t == npc.tmpl {
+	if t == npc.tmpl || sameTemplateContent(t, npc.tmpl) {
+		npc.tmpl = t                 // a reload's copy: its fight, kick zones and hit points go on
 		w.kinHealWatchLocked(npc, t) // a copy made with its row's template (kinheal.go)
 		return
 	}
@@ -486,6 +494,29 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 	if t == nil {
 		npc.tbase = templateBase{}
 	}
+}
+
+// sameTemplateContent is whether two templates are one in all a fight by them
+// reads: the same row (its name, figures and abilities; the GM's note aside),
+// a were's copy or not alike, and the same number of each list a fight's
+// state is indexed by (templateFight.next, summoned, buffNext, momentNext; the
+// kick zones' clocks), which a spell row's edit can change without the
+// template's row (a proc or a veil whose spell went, a buff that came). Then
+// the fight state of one is good for the other, place for place. Never for nil.
+func sameTemplateContent(a, b *ClassTemplate) bool {
+	if a == nil || b == nil || a.were != b.were {
+		return false
+	}
+	if len(a.abilities) != len(b.abilities) || len(a.summons) != len(b.summons) || len(a.moments) != len(b.moments) ||
+		len(a.selfBuffs) != len(b.selfBuffs) || len(a.kickZones) != len(b.kickZones) || len(a.procs) != len(b.procs) ||
+		len(a.veils) != len(b.veils) || (a.enrage == nil) != (b.enrage == nil) || (a.lastStand == nil) != (b.lastStand == nil) ||
+		(a.ward == nil) != (b.ward == nil) || (a.deathHold == nil) != (b.deathHold == nil) ||
+		(a.areaRampage == nil) != (b.areaRampage == nil) {
+		return false
+	}
+	ra, rb := a.ClassTemplate, b.ClassTemplate
+	ra.Note, rb.Note = "", ""
+	return reflect.DeepEqual(ra, rb)
 }
 
 // templateKindTakes reports whether a spell is of an ability's kind (the
@@ -669,7 +700,7 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				t.hitHeal += ra.Heal // hitheal.go
 				continue
 			case database.AbilitySelfDoT, database.AbilityRaidHeal, database.AbilityPowerZero, database.AbilitySetHP, database.AbilityUnreached,
-				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe:
+				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm:
 				t.moments = append(t.moments, ra) // bossmoments.go
 				continue
 			case database.AbilityPrefer:
@@ -1327,8 +1358,8 @@ func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID) 
 			continue
 		}
 		if p := w.Players[id]; p != nil {
-			// a player in safe mode (/testinvis, safemode.go) only once it is part of this fight
-			if w.npcSharesLocked(npc, p) && w.noticeableByLocked(npc, p) && (!w.safeLocked(p) || inFightLocked(npc, p)) && !w.apartLocked(p, npc) {
+			// a player in safe mode or a GM's Safe Mode only once it is part of this fight (safemode.go)
+			if w.areaTakesPlayerLocked(npc, p) {
 				if in, d := inArea(cone, cx, cy, cz, r, p.X, p.Y, p.Z, 0); in {
 					reached := w.reachesLocked(place, p.X, p.Y, p.Z)
 					seen.note(reached, p.Name, p.X, p.Y, p.Z)
@@ -1584,7 +1615,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			log.Printf("Template: %s's %q drains the pet %q's power by %d (power %d/%d)", npc.Name, c.spell.Name, pet.Name, lost, pet.Power, pet.MaxPower)
 		}
 		if hit > 0 {
-			pet.HP = max(pet.HP-hit, 0)
+			pet.HP = w.dpsTakeHPLocked(pet, hit)
 			pet.LastCombatTime = now
 			log.Printf("Template: %s's %q hits the pet %q for %d (HP %d/%d)", npc.Name, c.spell.Name, pet.Name, hit, pet.HP, pet.MaxHP)
 			if pet.HP == 0 {
@@ -1777,7 +1808,7 @@ func (w *World) templateHealLocked(c *npcCast) {
 		sess = w.findSessionByEntityIDLocked(p.ServerID)
 	}
 	if on != npc {
-		w.tellNPCHealOnLocked(sess, npc, on, n)
+		w.tellNPCHealOnLocked(sess, on, n)
 		log.Printf("Template: %s heals %s with %q for %d (HP %d/%d)", npc.Name, on.Name, c.spell.Name, n, on.HP, on.MaxHP)
 		return
 	}
@@ -1786,26 +1817,39 @@ func (w *World) templateHealLocked(c *npcCast) {
 	log.Printf("Template: %s heals itself with %q for %d (HP %d/%d)", npc.Name, c.spell.Name, n, npc.HP, npc.MaxHP)
 }
 
-// tellNPCHealOnLocked tells sess (the one the healed NPC fights) of from's heal
-// on another NPC (kinheal.go): a 0x00DB from the healer to the one healed.
-func (w *World) tellNPCHealOnLocked(sess *session.Session, from, on *NPC, n int) {
-	if sess == nil {
-		return
-	}
-	if oid := w.objectIDForEntityLocked(sess, on.ServerID); oid != 0 {
-		w.sendDamageIndication(sess, w.objectIDForEntityLocked(sess, from.ServerID), n, oid, 0)
-	}
+// tellNPCHealOnLocked tells sess (the one the healed NPC fights) of an NPC's heal
+// on another NPC (kinheal.go): a 0x00DB to the one healed, from the player's
+// own id (npcHealFigureLocked).
+func (w *World) tellNPCHealOnLocked(sess *session.Session, on *NPC, n int) {
+	w.npcHealFigureLocked(sess, on, n)
 }
 
 // tellNPCHealLocked tells sess (the one the NPC fights or hit) of the NPC's
-// heal on itself: a 0x00DB from the NPC to the NPC, as a player's on itself
-// is told.
+// heal on itself (npcHealFigureLocked).
 func (w *World) tellNPCHealLocked(sess *session.Session, npc *NPC, n int) {
+	w.npcHealFigureLocked(sess, npc, n)
+}
+
+// npcHealFigureLocked tells sess of a heal of n on the NPC on: a 0x00DB from
+// the player's own id to the NPC, untagged. CLIENT draws a 0x00DB whose
+// attacker is the player over the defender (DamageFromSelf) and any other over
+// the PLAYER (DamageFromOther, whoever the defender: vanilla's
+// play.rs damage_indication, VIClientPart4FD28), so the creature's own id as
+// the attacker put its heal's green figure over the player fighting it, as if
+// the creature healed the player (petition 3205, Kalamer: "siloth ritualist
+// is healing players aswell as each other"; the server never did). From the
+// player's id it floats over the creature healed, as a pet's figures do
+// (tellPetHealLocked); untagged, the player's DPS meter never counts it.
+func (w *World) npcHealFigureLocked(sess *session.Session, on *NPC, n int) {
 	if sess == nil {
 		return
 	}
-	if nid := w.objectIDForEntityLocked(sess, npc.ServerID); nid != 0 {
-		w.sendDamageIndication(sess, nid, n, nid, 0) // the creature's on itself: untagged
+	me := sess.PlayerObjectID()
+	if me == 0 {
+		return
+	}
+	if oid := w.objectIDForEntityLocked(sess, on.ServerID); oid != 0 {
+		w.sendDamageIndication(sess, me, n, oid, 0)
 	}
 }
 
@@ -1969,7 +2013,7 @@ func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time,
 		return
 	}
 	w.broadcastNPCSwingLocked(npc, target, 0, fx)
-	pet.HP = max(pet.HP-damage, 0)
+	pet.HP = w.dpsTakeHPLocked(pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)
 	if pet.HP == 0 {

@@ -24,7 +24,7 @@ const AT_NPC = new Set(['talk', 'show', 'give']);
 
 // A quest's events and a step's (handlers/questevents.go): when, and what.
 const QUEST_WHENS = { accept: 'When taken', finish: 'When finished' };
-const STEP_WHENS = { start: 'When it starts', done: 'When it is done' };
+const STEP_WHENS = { start: 'When it starts', done: 'When it is done', near: 'While the player on it stands at a place' };
 const DOS = {
   popup: 'A window the player closes',
   say: 'An NPC says',
@@ -34,7 +34,10 @@ const DOS = {
   visual: 'Play a spell visual on the player',
   teleport: 'Teleport the player',
   vampire: 'Make the player a vampire',
+  trigger: 'Fire a GM trigger',
   classquest: "Finish the player's city class quest of a level too",
+  die: 'An NPC near the player dies',
+  playerdeath: 'The player dies (no debt); the events after it wait for the respawn',
 };
 
 export async function render(box, parts) {
@@ -565,7 +568,7 @@ function eventsEditor(obj, key, whens, worlds) {
   };
   const row = (e, i) => {
     const when = h('select', null, ...Object.entries(whens).map(([k, label]) => h('option', { value: k, selected: e.on === k }, label)));
-    when.addEventListener('change', () => { e.on = when.value; });
+    when.addEventListener('change', () => { e.on = when.value; keep(); draw(); });
     const what = h('select', null, ...Object.entries(DOS).map(([k, label]) => h('option', { value: k, selected: e.do === k }, label)));
     what.addEventListener('change', () => { e.do = what.value; keep(); draw(); });
     const fields = [field('When', when), field('What', what)];
@@ -582,6 +585,8 @@ function eventsEditor(obj, key, whens, worlds) {
         field('', flag(e, 'hostile', 'Hostile: it may be attacked, and attacks the player')));
     } else if (e.do === 'attack') {
       fields.push(field('Who', npcInput(e, 'npc', "the step's target"), 'empty: the step\'s target; the nearest of that name within 30 turns on the player, the NPC itself (not a copy); one with the NPC bit is left alone', true));
+    } else if (e.do === 'die') {
+      fields.push(field('Who', npcInput(e, 'npc', "the step's target"), "empty: the step's target; the nearest of that name within 40 dies where it stands (its death played, no loot, no experience or credit) and is back on its own respawn", true));
     } else if (e.do === 'visual') {
       fields.push(field('Visual', text(e, 'fx', { placeholder: '0x1DAEB5B6', class: 'mono' }), "a 0x00B1 DictID (the Spell visuals page lists them)"),
         field('Casting part', num(e, 'seconds', { min: 0, max: 30, step: 0.1 }), 'seconds'));
@@ -591,9 +596,20 @@ function eventsEditor(obj, key, whens, worlds) {
       fields.push(field('World', w), field('x', num(e, 'x', { step: 'any' })), field('y', num(e, 'y', { step: 'any' })), field('z', num(e, 'z', { step: 'any' })));
     } else if (e.do === 'vampire') {
       fields.push(field('', h('p', { class: 'muted small' }, 'The character becomes a vampire: the sun burns it by day. The Vampires table (or #vampire off) undoes it.')));
+    } else if (e.do === 'trigger') {
+      fields.push(field('Trigger', text(e, 'trigger', { placeholder: "the trigger's name" }), 'a row of the Triggers page, by its name', true),
+        field('While its lock is held', area(e, 'text', 2), 'said instead when a run of its lock is in progress', true));
     } else if (e.do === 'classquest') {
       fields.push(field('Level', num(e, 'level', { min: 1, max: 60, step: 1 }),
         "a quest's, on its finish: every starting city's class quest of this level the character could take (its class, the race it passes as) is finished with it, no reward and no word (a homeland's starter quest stands for its city's)", true));
+    }
+    if (e.on === 'near') {
+      // handlers/questnear.go (petition 3332): once each coming in, not while a trigger among the place's events is held
+      const w = h('select', null, ...(worlds.length ? worlds : [{ value: 0, label: 'World 0' }]).map((x) => h('option', { value: x.value, selected: Number(e.world || 0) === x.value }, x.label)));
+      w.addEventListener('change', () => { e.world = Number(w.value); });
+      fields.push(field('Place: world', w), field('x', num(e, 'x', { step: 'any' })), field('z', num(e, 'z', { step: 'any' })),
+        field('Radius', num(e, 'radius', { min: 0, step: 'any' }), "x and z 0: the step's own place; radius 0: the step's (else 15)"),
+        field('', h('p', { class: 'muted small' }, "Run once each time the player on this step comes within the place (out and in again for another), not while a trigger among them is held by its lock: its text is said, and they run when it is free.")));
     }
     const move = (d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; keep(); draw(); };
     return h('div', { class: 'stack' }, h('div', { class: 'fields' }, ...fields),
@@ -756,12 +772,39 @@ async function wordsEditor(box, id) {
         writable(qMeta).includes('notes') ? card('Notes', h('div', { class: 'fields' }, word(qMeta, q, 'notes', ''))) : null)));
 }
 
+// offerPlace is a quest's place offer (handlers/questplaceoffer.go; petitions 3322/3325): its world, x, y, z,
+// radius (0: none) and height (0: any), and the GM's own spot to fill them.
+function offerPlace(q, worlds) {
+  const box = h('div', { class: 'row wrap' });
+  const draw = () => {
+    const w = h('select', null, ...(worlds.length ? worlds : [{ value: 0, label: 'World 0' }]).map((x) => h('option', { value: x.value, selected: Number(q.offerworld) === x.value }, x.label)));
+    w.addEventListener('change', () => { q.offerworld = Number(w.value); });
+    const here = button('Where my character stands', { onclick: async () => {
+      try {
+        const out = await op('online_players', {});
+        const me = out.players.find((p) => p.accountid === state.session?.user?.accountid);
+        if (!me) { toast('You have no character in the world', 'error'); return; }
+        Object.assign(q, { offerworld: me.world, offerx: me.x, offery: me.y, offerz: me.z });
+        if (!(Number(q.offerradius) > 0)) q.offerradius = 6;
+        draw();
+        toast(`${me.name} stands at ${me.x}, ${me.z} in ${me.worldName}`, 'ok');
+      } catch (e) { toast(e.message, 'error'); }
+    } });
+    mount(box, field('World', w), field('x', num(q, 'offerx', { step: 'any' })), field('y', num(q, 'offery', { step: 'any' })),
+      field('z', num(q, 'offerz', { step: 'any' })), field('Within', num(q, 'offerradius', { min: 0, step: 'any' }), '0: no place'),
+      field('Height', num(q, 'offerheight', { min: 0, step: 'any' }), '0: any'), field('', here));
+  };
+  draw();
+  return box;
+}
+
 // ---- the editor
 
 async function editor(box, id) {
   let data = {
     quest: { name: '', enabled: 0, giver: '', minlevel: 1, maxlevel: 60, classes: '', races: '', requires: '', repeatable: 0,
-      offer: '', accept: '', decline: '', declined: '', started: '', source: 'gm', notes: '', events: '', factionreq: '', asks: '', daygroup: '' },
+      offer: '', accept: '', decline: '', declined: '', started: '', source: 'gm', notes: '', events: '', factionreq: '', asks: '', daygroup: '',
+      offerworld: 0, offerx: 0, offery: 0, offerz: 0, offerradius: 0, offerheight: 0 },
     steps: [], unlocks: [], routes: [], problems: [], characters: [],
   };
   if (id) {
@@ -934,6 +977,7 @@ async function editor(box, id) {
           field('Quests finished first', text(q, 'requires', { placeholder: 'quest ids, comma separated; 11|12 for either', class: 'mono' }), null, true),
           field('Standings asked', factionReqs(q, 'factionreq'), 'offered, marked and done at its giver only while each is met (-2000 to 2000)', true),
           field('Day group', text(q, 'daygroup', { placeholder: 'a name, e.g. christmas-gifts' }), 'quests of one name are one a day: none while another is under way or was finished today', true),
+          field('Offered at a place', offerPlace(q, worlds), 'within above 0: a player who may take it is offered it on stepping there, once each time it comes in, its words a pop-up (no name before them); its giver still offers it when talked to. 0: its giver alone', true),
           data.marks ? field('Heirloom Marks', h('div', { class: 'muted' },
             `pays ${data.marks.pays} (computed ${data.marks.computed} from ${Math.round(data.marks.minutes * 10) / 10} minutes${data.marks.key ? ', key ' + data.marks.key : ''}; ` +
             (data.marks.set === null || data.marks.set === undefined ? 'marks column empty: computed' : `marks column ${data.marks.set}`) + ')'),

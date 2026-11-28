@@ -7,7 +7,6 @@ import (
 	"math"
 	"math/rand"
 	"os"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -634,7 +633,7 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 
 	// the look it plays in, before anything reads the character
 	h.keepSelectedLook(record, data)
-	h.keepSelectedOptions(sess, record, data)
+	pickedModel := h.keepSelectedOptions(sess, record, data)
 	// the Rock of Freeport, on a server that gives it, before its items are
 	// read (rockfreeport.go)
 	h.giveRockOfFreeport(uint32(record.ServerID), sessionListSizes(sess))
@@ -676,7 +675,7 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 		if player, took := h.gameWorld.TakeOverPlayer(sess, uint32(record.ServerID)); player != nil {
 			h.applyOG(sess, player)       // the session's own, an [OG] character's (ogaccount.go)
 			h.applyHardcore(sess, player) // a Hardcore character's (hardcore.go)
-			h.gameWorld.SetPlayerLook(uint32(record.ServerID), record.FaceOption, record.HairStyle, record.HairLength, record.HairColor)
+			h.gameWorld.SetSelectedPlayerLook(record, pickedModel)
 			h.placeTakenOver(sess, player, record)
 			log.Printf("SelectedChar: '%s' (serverID=%d) TAKEN OVER by %s as it stands: %s",
 				record.CharName, charID, sess.RemoteAddr(), took)
@@ -742,55 +741,41 @@ func (h *CharacterHandler) keepSelectedLook(record *database.CharacterRecord, da
 	record.FaceOption, record.HairStyle, record.HairLength, record.HairColor = int(face), int(style), int(length), int(color)
 }
 
-// keepSelectedOptions keeps the race options a 0x002A carries after its five
-// ints: a game race's skin shade re-chosen at character select's Customize, by
-// a client that shows them (it answered the race options' offer 2: vanilla
-// since 2026-11-11), as a creation's choices follow 0x002B's fields
-// (raceOptionsBlock). The rows chosen replace the character's charlook rows of
-// those parts (a first step: none, the race's own skin) and every client that
-// asked is told the looks again. A PS2's 0x002A has none; one with bytes that
-// are not a block, a block from a client that was not offered them, or one no
-// such client could make is left unkept.
-func (h *CharacterHandler) keepSelectedOptions(sess *session.Session, record *database.CharacterRecord, data []byte) {
+// keepSelectedOptions saves the choices carried after 0x002A's five ints and
+// returns the selected body for a live player taken over by this session.
+func (h *CharacterHandler) keepSelectedOptions(sess *session.Session, record *database.CharacterRecord, data []byte) int64 {
 	if len(data) <= 20 || h.store == nil || h.store.DB() == nil {
-		return
+		return 0
 	}
 	choices, present, ok := raceOptionsBlock(data[20:])
-	if !present {
-		return
+	if !present || (ok && len(choices) == 0) {
+		return 0
 	}
 	if !ok || !sess.RaceSkins() {
 		log.Printf("SelectedChar: '%s' sent race options (%d bytes) its client was not offered or that do not read: not kept", record.CharName, len(data)-20)
-		return
+		return 0
 	}
 	db := h.store.DB()
-	have, err := db.CharLooks(uint32(record.ServerID))
-	if err != nil {
-		log.Printf("SelectedChar: '%s' looks: %v", record.CharName, err)
-		return
-	}
-	looks, parts, err := entity.ReselectOptions(record.Race, record.Sex, have, choices)
+	model, reset, looks, err := entity.ReselectOptions(record.Race, record.Sex, sess.RaceLooksLevel(), sess.SelectInfoVersion() >= selectInfoAppearanceVersion, choices)
 	if err != nil {
 		log.Printf("SelectedChar: '%s' race options %v not kept: %v", record.CharName, choices, err)
-		return
+		return 0
 	}
-	if slices.Equal(looks, have) {
-		return
+	changed, err := db.SetSelectedRaceLook(uint32(record.ServerID), model, reset, looks)
+	if err != nil {
+		log.Printf("SelectedChar: '%s' race options not kept: %v", record.CharName, err)
+		return 0
 	}
-	var mine []database.CharLook
-	for _, l := range looks {
-		if slices.Contains(parts, l.Part) {
-			mine = append(mine, l)
+	if model != 0 {
+		record.ModelID = model
+	}
+	if changed {
+		log.Printf("SelectedChar: '%s' re-chose %v", record.CharName, choices)
+		if h.gameWorld != nil {
+			h.gameWorld.RefreshRaceLooks(db)
 		}
 	}
-	if err := db.SetCharLookParts(uint32(record.ServerID), parts, mine, "customize"); err != nil {
-		log.Printf("SelectedChar: '%s' race options not kept: %v", record.CharName, err)
-		return
-	}
-	log.Printf("SelectedChar: '%s' re-chose %v: %d looks", record.CharName, choices, len(looks))
-	if h.gameWorld != nil {
-		h.gameWorld.RefreshRaceLooks(db)
-	}
+	return model
 }
 
 // enterFromRecord builds the character's Player from its row, as a login
@@ -915,6 +900,7 @@ func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *databa
 	h.loadDyes(player, record.ServerID)
 	// and its pets' dyes, the Pet Groomers' (petgroomer.go)
 	h.loadPetDyes(record.ServerID)
+	h.loadPetNames(record.ServerID) // petrename.go: before a keep restart's pet is summoned again
 	// and the hit points and power it left the world with, and what its HoT
 	// and PoT gave back while it was away, within the maxima its gear gives
 	// it now (entity/linkdead.go): until 2026-10-31 every login filled them
@@ -1041,12 +1027,21 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and the group members' effects (groupeffects.go): a client that draws
 	// them beside its group's bars asks for them, a PS2 ignores it
 	SendGroupEffectsOffer(sess)
+	// and the player's harmful effects on creatures (npcdebuffs.go, petition 2997): a
+	// client that draws them under the creatures' plates asks for them, a PS2 ignores it
+	SendNPCDebuffsOffer(sess)
 	// and the buff window (buffwindow.go, petition 1761): a client that draws its own
 	// asks for the set, a PS2 ignores it and keeps channel 0x43's window
 	SendBuffWindowOffer(sess)
 	// and what made each figure (numbertags.go): a client that colours its
 	// numbers by it asks, a PS2 ignores it
 	SendNumberTagsOffer(sess)
+	// and one faction's standing on the HUD (factiontrack.go, petition 3216):
+	// a client that draws a tracker names its faction, a PS2 ignores it
+	SendFactionTrackOffer(sess)
+	// and the characters' surnames (surname.go, Live petition 5648): a client
+	// that draws them on its name plates asks, a PS2 ignores it
+	SendSurnameOffer(sess)
 	// and the NPCs' body tints (npctint.go): a client that draws them asks,
 	// a PS2 ignores it
 	SendNPCTintsOffer(sess)
@@ -1062,10 +1057,17 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and a damage meter (dpsmeter.go): a client that draws one asks, a PS2
 	// ignores it
 	SendDPSMeterOffer(sess)
+	// and the real offence and defence figures (statfigures.go): a client
+	// whose stat window is open asks, a PS2 ignores it
+	SendStatFiguresOffer(sess)
 	// and a monster's name and level in the details box (mobinfo.go), where
 	// world.mob_info is on: a client that shows them there asks, a PS2
 	// ignores it and is shown them in a dialogue box
 	SendMobInfoOffer(sess)
+	// and a creature's details and loot chart (mobdetails.go), where
+	// world.mob_details is on: a client that opens them on a right click asks,
+	// a PS2 ignores it
+	SendMobDetailsOffer(sess)
 	// and a target's level in the target box (conlevel.go), where
 	// world.con_level is on: a client that draws it shows it, a PS2 ignores
 	// it (its players type /con)
@@ -1133,6 +1135,10 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// Offer the combat record's window (combatrecord.go): vanilla's Character >
 	// Combat Record asks for it, a PS2 ignores the offer
 	SendCombatRecordOffer(sess)
+
+	// Offer the bestiary (bestiary.go): vanilla's Character > Bestiary asks for its
+	// pages, a PS2 ignores the offer; none where the QoL additions are off for it
+	SendBestiaryOffer(sess)
 
 	// The four weapon sets (gearsets.go): SOE's live client reads them, a PS2
 	// skips them
@@ -1678,6 +1684,9 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 			g.Add(id, v)
 		}
 		g.SpeedPct += entity.ItemSpeedPct(it.Pattern.PatternID) // its own run speed (entity/itemspeed.go)
+		if _, _, ok := database.HeroicRelicOf(it.Pattern.PatternID); ok {
+			g.HeroicRelics = append(g.HeroicRelics, it.Pattern.PatternID)
+		}
 		// what it does when its wearer is hit (entity/wornshield.go)
 		if s, ok := entity.WornShieldOf(it.Pattern.PatternID, it.Pattern.ItemName); ok {
 			g.Shields = append(g.Shields, s)
@@ -1750,10 +1759,20 @@ func (h *CharacterHandler) generateRandomName() string {
 	return prefix + suffix
 }
 
+// CharNameMin and CharNameMax are a character's name's length, in letters:
+// 15 at most (the owner, 2026-11-25; 12 before, CLIENT's own name box). Every
+// name buffer CLIENT has holds 23 (the channel's name at 116 is 24 bytes with
+// its NUL), so a PS2 shows 15; it only types 12 (VIWndCharCreateName::Activate,
+// SetMaxLength(13) counting the NUL) and 4 at least (its Validate).
+const (
+	CharNameMin = 3
+	CharNameMax = 15
+)
+
 // isValidName checks if a name is valid.
 func (h *CharacterHandler) isValidName(name string) bool {
 	// Check length
-	if len(name) < 3 || len(name) > 15 {
+	if len(name) < CharNameMin || len(name) > CharNameMax {
 		return false
 	}
 
@@ -2243,6 +2262,12 @@ func (h *CharacterHandler) queueMemoryDumpAt(sess *session.Session, player *enti
 	if h.gameWorld != nil {
 		defer h.gameWorld.PetDumped(sess)
 	}
+	// and CLIENT's prompt (Msg000D's SetMode(1) closes it unanswered): a rez's
+	// offer still waiting is shown again after it (entity/resurrect.go's
+	// RezOfferDumped; Live petition 5665, a rez in the 15 s before a respawn)
+	if h.gameWorld != nil {
+		defer h.gameWorld.RezOfferDumped(sess, time.Now())
+	}
 	// and a scene of its own: a client that draws capes is told its view's
 	// capes again whatever it was told before (capes.go)
 	if readsCapes(sess) {
@@ -2632,7 +2657,7 @@ func writeItem(w *buffer.Writer, e *database.CharInventoryEntry, key int, quick 
 	// Per-instance fields
 	w.Write7BitEncodedInt64(int64(e.StackLeft))
 	w.Write7BitEncodedInt64(int64(e.RemainHP))
-	w.Write7BitEncodedInt64(int64(e.Charges))
+	w.Write7BitEncodedInt64(int64(e.FrontCharges()))
 	w.Write7BitEncodedInt64(int64(wireEquipLoc(e.EquipLoc, capes)))
 	w.Write7BitEncodedInt64(quick)
 	w.WriteUint32(uint32(key)) // key = container position (see doc comment)

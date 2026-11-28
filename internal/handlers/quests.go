@@ -122,18 +122,27 @@ type QuestEngine struct {
 	cat          questCatalog
 	chars        map[uint32]*questChar
 	froglokLines map[[2]int]froglokQuestLine // [quest ID, step]; step zero is the offer
-	// skySyncing is set while a Plane of Sky chain's step or quest is done for
-	// a doer's groupmates (skygroup.go); skyKill is the characters the kill
-	// being counted is credited to (killed), whose kill steps count on their own
-	skySyncing bool
-	skyKill    map[uint32]bool
-	boxSeq     uint32
+	// prefarm is /prefarm's verdict on the kill being counted (prefarm.go), nil
+	// outside one
+	prefarm *prefarmKill
+	boxSeq  uint32
 	// owed are the steps whose spawns a keep restart took from a character,
 	// [quest, step] by character, made again by respawnLost wherever it stands
 	// (keep.go's QuestSpawns)
 	owed map[uint32]map[[2]int]bool
+	// afterDeath are the events a quest's price waits to run until its player's
+	// respawn, by character (questdeath.go)
+	afterDeath map[uint32]priceRest
 
 	kills chan entity.KillCredit
+	// queued is the kills in kills not yet taken to be worked, by NPC and death
+	// (queuedMu: taken under the World's lock, so never q.mu), and workMu is held
+	// across a kill's taking and its working (workKill): a corpse opened while its
+	// kill waits in the queue has the kill worked first, its loot steps' drops on
+	// it before its window opens (WorkKill; Heirloom petition 2980)
+	queuedMu sync.Mutex
+	queued   map[killKey]entity.KillCredit
+	workMu   sync.Mutex
 	// infections are the weres' bites that infect (wereinfect.go), cures
 	// the cures the campfire's advisors offered, by character
 	infections chan entity.InfectionHit
@@ -197,7 +206,10 @@ type QuestEngine struct {
 	// names is the steps' items' names by patternid, for the trackers
 	// (questprogress.go), made at Reload too
 	texts map[int]*questText
-	names map[int]string
+	// dropSrc is the creature names whose loot tables drop each item a give step
+	// names (questmarksdrops.go), read with the quests
+	dropSrc map[int][]string
+	names   map[int]string
 	// saysPlaces is the places quests' last words give their next givers
 	// (questpointers.go), as worked out, forgotten at Reload
 	saysPlaces map[string]string
@@ -207,6 +219,11 @@ type QuestEngine struct {
 	// trips (questmarkspots.go), made from spots and forgotten with them
 	camps map[string][]huntCamp
 	hops  []wayHop
+	// coachSigned reads a character's signed ledgers (charcoaches), signed
+	// keeps them a while for the way marks (questcoachway.go); nil: every
+	// coach stop counts
+	coachSigned func(serverID uint32) (map[string]bool, error)
+	signed      map[uint32]signedLedgers
 
 	// marked is table questmarks, the quests flagged for the marks over
 	// their NPCs' heads (questheadmarks.go), read at Reload; gen counts the
@@ -232,6 +249,13 @@ type QuestEngine struct {
 	unpublished map[int]bool
 	// loadHook runs as a publication begins (tests: a slow load)
 	loadHook func()
+
+	// noTakeCache and noPackCache make every marks pass ask every quest and
+	// read the pack, keeping nothing from the pass before (questtakecache.go;
+	// tests: the reference a kept pass is held to)
+	noTakeCache, noPackCache bool
+	// cacheIgnore switches invalidations off (tests: the controls)
+	cacheIgnore uint8
 }
 
 // questCatalog is the quests as last read.
@@ -263,6 +287,11 @@ type questCatalog struct {
 	// player each second (questmarks.go), made once
 	folded     map[int]string
 	giverOrder []string
+	// places is the enabled quests offered at a place (database.Quest.OfferAt;
+	// questplaceoffer.go), in id order
+	places []*database.Quest
+	// nears is the quests with a near event on a step, by id (questnear.go)
+	nears map[int]bool
 }
 
 // foldedName is the quest's name folded, as foldName.
@@ -297,6 +326,10 @@ type questChar struct {
 	// last set it was sent (questmarks.go)
 	marksOn   bool
 	marksSent string
+	// takes is the quests kept to ask mayTakeLocked of, pack its pack's
+	// last read, kept from one marks pass to the next (questtakecache.go)
+	takes *takeCands
+	pack  *packCache
 	// progressOn is whether its client draws the quest tracker,
 	// progressSent the last one it was sent (questprogress.go)
 	progressOn   bool
@@ -325,7 +358,7 @@ type questChar struct {
 	bulking bool
 	// pointerIDs is the quests of the pointer lines at the end of shown, in
 	// order (questpointers.go); dismissed the pointers the player deleted
-	// since its login
+	// (kept in charquestpointers over logins)
 	pointerIDs []int
 	dismissed  map[int]bool
 	// headKey is what the marks over the NPCs' heads were last worked out
@@ -340,6 +373,19 @@ type questChar struct {
 	// busyTold is when a reach step whose doing fires a trigger of a lock held
 	// last said so, by quest (checkReach): once a laterSayGap
 	busyTold map[int]time.Time
+	// trials is its trial states by quest, read once (questtrials.go: a
+	// clock, a standing owed); clockTold the minutes left a clock last said
+	trials    map[int]*database.QuestTrial
+	clockTold map[int]int
+	// atPlace is the quests whose place (questplaceoffer.go) it stands at and
+	// was offered at since it came in; placeBox the box of its last such
+	// offer, placeQuest that offer's quest
+	atPlace    map[int]bool
+	placeBox   uint32
+	placeQuest int
+	// nearAt is the near places of its steps (questnear.go) it stands in
+	// since it came in: told their lock held, or their events run
+	nearAt map[nearKey]int
 }
 
 // say is a text with %p the player's name (left as it is while the name is
@@ -404,6 +450,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 		sm:         sm,
 		chars:      map[uint32]*questChar{},
 		kills:      make(chan entity.KillCredit, 256),
+		queued:     map[killKey]entity.KillCredit{},
 		infections: make(chan entity.InfectionHit, 64),
 		cures:      map[uint32]advisorBox{},
 		wake:       make(chan struct{}, 1),
@@ -418,6 +465,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 		q.notYetLines = db.QuestNotYet
 		store := database.NewSQLiteCharacterStore(db)
 		q.binds, q.places = store, store
+		q.coachSigned = store.CoachTowns
 	}
 	if err := q.Reload(); err != nil {
 		return nil, err
@@ -430,6 +478,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 func (q *QuestEngine) Start() {
 	if q.gw != nil {
 		q.gw.OnKill(q.heardKill)
+		q.gw.OnKill(noteSkyBossKill) // a Plane of Sky passage's boss (skypass.go)
 		q.gw.OnInfection(q.heardInfection) // wereinfect.go
 	}
 	go q.run()
@@ -478,14 +527,67 @@ func (q *QuestEngine) Stop() {
 
 // heardKill takes a kill from the World (its lock held: never wait here).
 func (q *QuestEngine) heardKill(k entity.KillCredit) {
+	key := killKey{k.NPCID, k.Died.UnixNano()}
+	q.queuedMu.Lock()
+	if q.queued == nil {
+		q.queued = map[killKey]entity.KillCredit{}
+	}
+	q.queued[key] = k // before the queue: run may take it at once
+	q.queuedMu.Unlock()
 	select {
 	case q.kills <- k:
 		if q.pending != nil {
-			q.pending(k.NPCID, k.Died) // its corpse waits for its drops (placed, in run)
+			q.pending(k.NPCID, k.Died) // its corpse waits for its drops (placed, in workKill)
 		}
 	default:
+		q.queuedMu.Lock()
+		delete(q.queued, key)
+		q.queuedMu.Unlock()
 		log.Printf("Quests: a kill of %q was not counted (the queue is full)", k.NPCName)
 	}
+}
+
+// killKey is a kill in the queue: its NPC and its death.
+type killKey struct {
+	npc  entity.EntityID
+	died int64 // UnixNano
+}
+
+// workKill works the queued kill of NPC npc's death died, once, whoever comes
+// first, the queue (run) or a corpse's opening (WorkKill): its kill steps
+// counted, its loot steps' items on its corpse (killed), a raid's flag
+// (killFlags), and the corpse told (placed). With no quest lock held. It
+// reports whether it worked it (false: worked already, or never queued).
+func (q *QuestEngine) workKill(npc entity.EntityID, died time.Time) bool {
+	q.workMu.Lock()
+	defer q.workMu.Unlock()
+	key := killKey{npc, died.UnixNano()}
+	q.queuedMu.Lock()
+	k, ok := q.queued[key]
+	delete(q.queued, key)
+	q.queuedMu.Unlock()
+	if !ok {
+		return false
+	}
+	q.killed(k)
+	q.killFlags(k) // raidportal.go: a raid's flag at a kill
+	if q.placed != nil {
+		q.placed(k.NPCID, k.Died) // with no quest lock held: the loot's, then the World's
+	}
+	return true
+}
+
+// WorkKill is the loot windows' hook as a corpse opens whose kill waits in the
+// queue (questloot.go's QuestDropsPending): the kill worked now, ahead of the
+// queue, so its loot steps' drops lie on the corpse before its window opens,
+// never a moment after. Heirloom petition 2980 (2026-11-25, Matonxwiz at the
+// fungals of Guk): with the queue behind, the Flavored Mushroom came onto a
+// corpse one to ten seconds after its window opened, and the window was sent
+// again then, opening on a player who had looted and walked on. Called with no
+// lock held but the opener's item lists' (the handler's: the quests take none).
+// When the queue is working the kill already, it waits for that to end.
+func (q *QuestEngine) WorkKill(npc entity.EntityID, died time.Time) {
+	q.workKill(npc, died)
 }
 
 func (q *QuestEngine) run() {
@@ -496,11 +598,7 @@ func (q *QuestEngine) run() {
 		case <-q.stop:
 			return
 		case k := <-q.kills:
-			q.killed(k)
-			q.killFlags(k) // raidportal.go: a raid's flag at a kill
-			if q.placed != nil {
-				q.placed(k.NPCID, k.Died) // with no quest lock held: the loot's, then the World's
-			}
+			q.workKill(k.NPCID, k.Died) // unless a corpse's opening worked it already (WorkKill)
 		case h := <-q.infections:
 			q.infect(h) // wereinfect.go
 		case <-q.wake:
@@ -510,11 +608,14 @@ func (q *QuestEngine) run() {
 			q.syncHeadMarks(time.Now()) // questheadmarks.go
 		case <-tick.C:
 			q.checkReach()
-			q.checkSurvive() // questsurvive.go: the Trial of Endurance's kind of step
-			q.checkWaiting() // questroom.go: steps that waited for room
+			q.checkPlaceOffers() // questplaceoffer.go: a quest offered at a place
+			q.checkNear()        // questnear.go: a step's events at a place (petition 3332)
+			q.checkSurvive()     // questsurvive.go: the Trial of Endurance's kind of step
+			q.checkWaiting()     // questroom.go: steps that waited for room
 			q.expireSpawns()
 			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
 			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
+			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
 			q.syncMarks(time.Now())
 			q.syncProgress()
 			q.syncPointers()
@@ -580,6 +681,8 @@ func (q *QuestEngine) publishLocked() error {
 	cat.successors = successorsOf(cat.all)
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
 	cat.encounters = encounterLinks(cat.all)
+	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
+	cat.nears = nearQuestsOf(cat.all)   // questnear.go
 	texts, names := q.questTexts(cat.all)
 	marked, err := q.store.MarkedQuests()
 	if err != nil {
@@ -592,6 +695,7 @@ func (q *QuestEngine) publishLocked() error {
 	q.wereq = wereQuestsOf(cat)                            // wereinfect.go
 	q.marked = markedWithFollowUps(marked, cat.successors) // questheadmarks.go
 	q.texts, q.names = texts, names
+	q.dropSrc = dropSources(q.store, cat.all)
 	q.saysPlaces = nil
 	q.spots, q.camps, q.hops = nil, nil, nil // the marks read the NPCs' places again
 	for id := range q.unpublished {
@@ -648,6 +752,12 @@ func (q *QuestEngine) charLocked(serverID uint32) *questChar {
 	for i := range rows {
 		cq := rows[i]
 		c.quests[cq.QuestID] = &cq
+	}
+	// the pointers it deleted, kept over logins (questpointers.go)
+	if dropped, err := q.store.DroppedPointers(serverID); err != nil {
+		log.Printf("Quests: reading character %d's deleted pointers: %v", serverID, err)
+	} else if len(dropped) > 0 {
+		c.dismissed = dropped
 	}
 	q.chars[serverID] = c
 	return c
@@ -916,7 +1026,10 @@ func (q *QuestEngine) Talk(sess *session.Session, p *entity.Player, npc *entity.
 	// blades, 101674's hand-in at the Akessan Agent, kept the Agent refusing
 	// and never offering 101665, the quest before them in his line)
 	refusal := q.handInRefusalLocked(look, p, c, npc.Name)
-	if q.stepAtLocked(sess, p, c, look, npc.Name, npc.ServerID, false) {
+	// a step the giver will not do for the player's standing is said only
+	// when it has nothing else either (Heirloom petitions 3519/3532)
+	stepped, wontDeal := q.stepAtLineLocked(sess, p, c, look, npc.Name, npc.ServerID, false)
+	if stepped {
 		q.offerAfterFinishLocked(sess, p, c, npc.Name, done)
 		return true
 	}
@@ -930,6 +1043,11 @@ func (q *QuestEngine) Talk(sess *session.Session, p *entity.Player, npc *entity.
 	}
 	if refusal != "" {
 		q.tellLocked(c, sess, npc.Name, refusal)
+		return true
+	}
+	if wontDeal != "" {
+		q.tellLocked(c, sess, "", wontDeal)
+		log.Printf("Quests: %s: %s", p.Name, wontDeal)
 		return true
 	}
 	if line := q.untrustedLocked(look, p, c, npc.Name); line != "" {
@@ -1022,7 +1140,26 @@ func (q *QuestEngine) TalkStep(sess *session.Session, p *entity.Player, name str
 // another quest's at the same NPC (until 2026-11-07 the first in the journal
 // answered, whatever the player held).
 func (q *QuestEngine) stepAtLocked(sess *session.Session, p *entity.Player, c *questChar, look *factionLook, name string, spawn entity.EntityID, ready bool) bool {
-	wontDeal := ""
+	done, wontDeal := q.stepAtLineLocked(sess, p, c, look, name, spawn, ready)
+	if done {
+		return true
+	}
+	if wontDeal != "" && !ready {
+		q.tellLocked(c, sess, "", wontDeal)
+		log.Printf("Quests: %s: %s", p.Name, wontDeal)
+		return true
+	}
+	return false
+}
+
+// stepAtLineLocked is stepAtLocked that does a step but leaves the giver's
+// refusal unsaid: done whether a step answered, else wontDeal the line of the
+// first quest under way whose giver the player's standing keeps from its step
+// ("" none). Talk says it only when the giver has nothing else for the player
+// (Heirloom petitions 3519/3532: a repeatable taken again and left at a cap,
+// Hinder the Siloths, kept Djivan Mertshak saying "too high" and never
+// offering his other quests).
+func (q *QuestEngine) stepAtLineLocked(sess *session.Session, p *entity.Player, c *questChar, look *factionLook, name string, spawn entity.EntityID, ready bool) (done bool, wontDeal string) {
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]
 		if qu == nil || q.heldLocked(qu.ID) { // held for an edit: questdefgate.go
@@ -1045,15 +1182,10 @@ func (q *QuestEngine) stepAtLocked(sess *session.Session, p *entity.Player, c *q
 				continue
 			}
 			q.atNPCLocked(sess, p, c, qu, cq, st, false, -1)
-			return true
+			return true, ""
 		}
 	}
-	if wontDeal != "" && !ready {
-		q.tellLocked(c, sess, "", wontDeal)
-		log.Printf("Quests: %s: %s", p.Name, wontDeal)
-		return true
-	}
-	return false
+	return false, wontDeal
 }
 
 // nextOfferLocked is the quest a giver offers the player now, or nil: the
@@ -1457,7 +1589,7 @@ func containsInt(v []int, n int) bool {
 // once when nothing need be answered (its words said first).
 func (q *QuestEngine) offerLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest) {
 	if len(sayLines(qu.Accept)) == 0 {
-		q.tellLocked(c, sess, qu.Giver, sayLines(q.froglokWords(p, qu.ID, 0, qu.Giver, qu.Offer))...)
+		q.tellLocked(c, sess, questVoice(qu), sayLines(q.froglokWords(p, qu.ID, 0, qu.Giver, qu.Offer))...)
 		q.startLocked(sess, p, c, qu, 0, false)
 		return
 	}
@@ -1482,7 +1614,7 @@ func (q *QuestEngine) askStageLocked(sess *session.Session, p *entity.Player, c 
 	case k < len(paras):
 		words = paras[k]
 	}
-	q.askLocked(sess, c, qu.Giver, words, questAskOffer, offerChoices(qu, k, nil))
+	q.askLocked(sess, c, questVoice(qu), words, questAskOffer, offerChoices(qu, k, nil))
 }
 
 // offerChoices is the answers of an offer's stage k: the accept, the decline
@@ -1610,7 +1742,7 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	// give is the GM's to judge
 	if !gm {
 		if short := q.packShortLocked(sess, nil, startGains(qu, st)); short != "" {
-			q.tellLocked(c, sess, qu.Giver, fmt.Sprintf(questPackFull, short))
+			q.tellLocked(c, sess, questVoice(qu), fmt.Sprintf(questPackFull, short))
 			return "the pack is too full for what it hands over"
 		}
 	}
@@ -1628,7 +1760,7 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	// the live game's order (board 967: two tapes, 2009 and 2012): the
 	// journal's line, the giver's words, then "You received a quest!"
 	q.addLineLocked(sess, c, q.lineLocked(cq))
-	q.tellLocked(c, sess, qu.Giver, sayLines(qu.Started)...)
+	q.tellLocked(c, sess, questVoice(qu), sayLines(qu.Started)...)
 	q.tellLocked(c, sess, "", questReceived)
 	who := fmt.Sprintf("character %d", c.serverID)
 	if p != nil {
@@ -1638,9 +1770,6 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	// its events (questevents.go): the quest's on taking it, then its step's
 	q.questEventsLocked(sess, p, c, qu, database.EventAccept)
 	q.stepStartedLocked(sess, p, c, qu, cq, st)
-	if !gm {
-		q.skyGroupTakeLocked(p, qu, st.Step) // a Sky chain's, its group's too (skygroup.go)
-	}
 	return ""
 }
 
@@ -1659,9 +1788,22 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		q.tellLocked(c, sess, st.Target, line)
 		return
 	}
+	// a standing a trial's setback took, not yet earned back (questtrials.go)
+	if line := q.owesRefusalLocked(sess, c, qu, st); line != "" {
+		q.tellLocked(c, sess, st.Target, line)
+		log.Printf("Quests: %s at %q step %d still owes the standing a setback took", p.Name, qu.Name, st.Step)
+		return
+	}
 	if st.Kind == database.StepGive || st.Kind == database.StepShow {
 		if lack := q.lackingLocked(p, st); lack != "" {
 			log.Printf("Quests: %s at %q step %d still lacks %s", p.Name, qu.Name, st.Step, lack)
+			// met without it, a trial's price (questtrials.go: Nivaan D'Tarin
+			// without the Delegate's sealed letter): its words, then the events
+			if evs := database.EventsOn(st.Events, database.EventLacking); len(evs) > 0 {
+				q.tellLocked(c, sess, st.Target, sayLines(orText(st.NotYet, orText(st.Reminder, orText(st.Waiting, questNotYet))))...)
+				q.runEventsLocked(sess, p, c, qu, st.Step, st.Step, evs)
+				return
+			}
 			// the reference server's Norgam asks his question with only the not-yet
 			// answer while the belts lack; the completing one comes once
 			// they are held
@@ -1704,9 +1846,21 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			return
 		}
 		opt = &opts[pick]
+		// a trial's wrong answer: the setback, not the step (questtrials.go)
+		if opt.Back > 0 {
+			q.optionSetbackLocked(sess, p, c, qu, cq, st, opt)
+			return
+		}
 		if opt.Stay {
+			q.optionFactionsLocked(sess, p, opt) // a price that leaves the step to do
 			q.tellLocked(c, sess, st.Target, sayLines(opt.Says)...)
 			log.Printf("Quests: %s picked %q at %q step %d: the step stays", p.Name, opt.Answer, qu.Name, st.Step)
+			return
+		}
+		// another path than the one the Spell Archivist wrote: the step stays to do (questpathpick.go)
+		if line, refused := q.pathPickRefusedLocked(p, opt); refused {
+			q.tellLocked(c, sess, st.Target, fmt.Sprintf(questPathHeld, line))
+			log.Printf("Quests: %s picked %q at %q step %d: the book holds the archivist's path of %q", p.Name, opt.Answer, qu.Name, st.Step, line)
 			return
 		}
 		// a bribe the player cannot pay: the step stays to do
@@ -1715,6 +1869,7 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			log.Printf("Quests: %s picked %q at %q step %d without the %d tunar", p.Name, opt.Answer, qu.Name, st.Step, opt.Cost)
 			return
 		}
+		q.optionFactionsLocked(sess, p, opt) // the standings an option changes (questtrials.go)
 	}
 	// a held trigger (database.QuestEvent's Hold): the trigger fired, the step
 	// left to its queststep (questhold.go)
@@ -1869,7 +2024,7 @@ func (q *QuestEngine) Answer(sess *session.Session, p *entity.Player, box uint32
 				question = ls[len(ls)-1]
 			}
 		}
-		q.askLocked(sess, c, qu.Giver, strings.TrimSpace(a.Says+"\n"+question), questAskOffer, offerChoices(qu, ch.step, picked))
+		q.askLocked(sess, c, questVoice(qu), strings.TrimSpace(a.Says+"\n"+question), questAskOffer, offerChoices(qu, ch.step, picked))
 	case choiceBulk:
 		q.bulkHandInLocked(sess, p, c, qu, ch.option)
 	case choiceNotYet:
@@ -2072,11 +2227,8 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 	for i, kp := range k.Players {
 		chars[i] = q.namedLocked(kp.ServerID, kp.Name)
 	}
-	q.skyKill = make(map[uint32]bool, len(k.Players))
-	for _, kp := range k.Players {
-		q.skyKill[kp.ServerID] = true
-	}
-	defer func() { q.skyKill = nil }()
+	q.prefarm = &prefarmKill{k: k} // /prefarm (prefarm.go): read at its first need
+	defer func() { q.prefarm = nil }()
 	dropped := q.corpseDropsLocked(k, chars) // before the steps move on: who is on which, at the kill
 	defer q.placeDropsLocked(k, dropped)     // after: but those a full stack counted (lootKillLocked)
 	for i, kp := range k.Players {
@@ -2163,8 +2315,8 @@ func (q *QuestEngine) laterStepKillLocked(c *questChar, kp entity.KillPlayer, qu
 // drops it with the player not on the step yet (questpreloot.go: to anyone, or ahead of the
 // step for this player).
 func (q *QuestEngine) dropsAheadNameLocked(kp entity.KillPlayer, c *questChar, qu *database.Quest, later *database.QuestStep, killed string) (string, bool) {
-	if later.Kind != database.StepLoot || kp.Session == nil || q.items == nil {
-		return "", false
+	if later.Kind != database.StepLoot || kp.Session == nil || q.items == nil || q.aheadOffLocked() {
+		return "", false // /prefarm off: nothing drops ahead on this kill (prefarm.go)
 	}
 	pid, _, _ := later.LootItem()
 	pat, err := q.items.GetItemPattern(pid)
@@ -2301,8 +2453,6 @@ func (q *QuestEngine) completeStepLocked(sess *session.Session, p *entity.Player
 // st (a choice's Skip: the bribe that passes over the fight), none of their
 // events fired; past the last, the quest is finished.
 func (q *QuestEngine) completeStepSkipLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep, given *handedIn, extra *database.ClassReward, skip int) {
-	// a Plane of Sky chain's step is its group's by the doer (skygroup.go)
-	q.skyGroupStepLocked(p, qu, st)
 	delete(c.packTold, [2]int{qu.ID, st.Step})
 	idx := c.index(qu.ID)
 	next := qu.Next(st.Step)
@@ -2540,6 +2690,10 @@ func (q *QuestEngine) heldItems(p *entity.Player) []database.CharInventoryEntry 
 		log.Printf("Quests: %s's inventory: %v", p.Name, err)
 		return nil
 	}
+	if ps != nil && ps.kept != nil && ps.kept.heldOK { // made of the same kept read (questtakecache.go)
+		ps.held, ps.heldOK = ps.kept.held, true
+		return ps.held
+	}
 	var out, worn []database.CharInventoryEntry
 	for _, r := range rows {
 		if r.Location != 0 || r.StackLeft <= 0 {
@@ -2554,6 +2708,9 @@ func (q *QuestEngine) heldItems(p *entity.Player) []database.CharInventoryEntry 
 	out = append(out, worn...)
 	if ps != nil { // the same rows the rest of the pass (questpass.go)
 		ps.held, ps.heldOK = out, true
+		if ps.kept != nil {
+			ps.kept.held, ps.kept.heldOK = out, true
+		}
 	}
 	return out
 }

@@ -36,6 +36,10 @@ import (
 //   - /merc [name] inv: what it holds (the Inventory box, each record its
 //     Equip or Unequip and Take back), /merc [name] equip|unequip|take
 //     <item>.
+//   - /merc [name] use <item>, the Inventory box's Use and vanilla's window's
+//     (petition 3285): a meal or a grocer's drink it carries eaten or drunk
+//     now, its effect on the merc as its own turn would put it
+//     (entity.MercUse), whatever its health or power.
 //   - /merc [name] stock: an alchemist's owner's potions made (entity/
 //     mercbrew.go), each taken into the pack a stack at a time. A potion of
 //     the stock is the player's as any he made: its NO TRADE and LORE flags
@@ -54,7 +58,8 @@ import (
 // own item fills (and the slots that item's wear takes off) its item's, so
 // what it wears adds to its stats, AC and swing, and shows on its channel,
 // through the player's own gear and look (wornGear, wornLook). What it
-// carries it uses up: potions and draughts (an alchemist's), meals.
+// carries it uses up: potions and draughts (an alchemist's), meals and
+// grocers' drinks (every merc's: entity/mercmeal.go, petition 3061).
 //
 // Never lost: a record goes from the pack to the merc, and back, in one
 // transaction each (database/mercitems.go). A hire that ends (a dismissal,
@@ -93,6 +98,11 @@ const (
 	mercItemAsk      = "%s: %s"
 	mercStockAsk     = "Your alchemists' potions (%d of %d): take a stack."
 	mercItemsAsk     = "%s's items:"
+	mercUseEat       = "%s eats %s."
+	mercUseDrink     = "%s drinks %s."
+	mercUseNotOut    = "%s must be out with you to eat or drink."
+	mercUseNot       = "%s cannot eat or drink %s."
+	mercUseNoPower   = "%s has no power for %s to restore."
 )
 
 // mercInvPage is the records an items box lists (five and More).
@@ -181,6 +191,8 @@ func (m *Mercs) mercOwnItems(row database.MercRow, level int) (worn []database.C
 			if isRation(&p) {
 				c.HoT = 0 // a player's ration's (entity.RationRestore)
 			}
+		} else if ok {
+			c.Drink, c.PoT = true, food.Amount // a grocer's drink, its power a tick (entity/mercmeal.go)
 		}
 		carried = append(carried, c)
 	}
@@ -285,35 +297,96 @@ func (m *Mercs) giveItem(sess *session.Session, p *entity.Player, row database.M
 		SendErrorMessage(sess, "That is no longer in your pack.")
 		return false
 	}
-	name := inv.Pattern.ItemName
-	switch {
-	case inv.EquipLoc >= 0:
-		SendErrorMessage(sess, fmt.Sprintf(mercGiveWorn, name))
-		return false
-	case m.vanishes(inv.Pattern.PatternID):
-		SendErrorMessage(sess, fmt.Sprintf(mercGiveVanish, name))
+	n := min(rec.qty, max(inv.StackLeft, 1))
+	if line := m.giveN(sess, p, row, l, idx, inv, n); line != "" {
+		SendErrorMessage(sess, line)
 		return false
 	}
-	n := min(rec.qty, max(inv.StackLeft, 1))
-	_, _, err = m.db.GiveMercItem(p.CharServerID, row.Slot, itemID, n, inv.Pattern.MaxStack)
+	SendClientMessage(sess, fmt.Sprintf(mercGiveLine, inv.Pattern.ItemName, row.Name))
+	m.rekitSlot(p, row.Slot)
+	m.pushWindow(sess, p, row.Slot)
+	return true
+}
+
+// giveRefusal is the line the merc's give refuses the pack's record with,
+// "" when it may go (the file's doc): a worn item (taken off first), a No
+// Rent item that vanishes at logout. A NO TRADE or LORE item may go. The
+// one rule for every way in: /merc give, the Give box, vanilla's window and
+// the trade window (merctrade.go).
+func (m *Mercs) giveRefusal(inv database.CharInventoryEntry) string {
+	switch name := inv.Pattern.ItemName; {
+	case inv.EquipLoc >= 0:
+		return fmt.Sprintf(mercGiveWorn, name)
+	case m.vanishes(inv.Pattern.PatternID):
+		return fmt.Sprintf(mercGiveVanish, name)
+	}
+	return ""
+}
+
+// giveN moves n of the pack's record at index idx of l (inv its row) onto
+// the merc of row's slot, in one transaction (GiveMercItem: onto a stack it
+// carries, else a record of its own while it holds fewer than
+// MercItemsMax), and tells the client it left the pack (0x003C). It returns
+// the line refusing it ("" it went); the caller says what went and makes
+// the kit and the window again.
+func (m *Mercs) giveN(sess *session.Session, p *entity.Player, row database.MercRow, l *invList, idx int, inv database.CharInventoryEntry, n int) string {
+	if line := m.giveRefusal(inv); line != "" {
+		return line
+	}
+	name := inv.Pattern.ItemName
+	_, _, err := m.db.GiveMercItem(p.CharServerID, row.Slot, inv.ItemID, n, inv.Pattern.MaxStack)
 	switch {
 	case errors.Is(err, database.ErrMercFull):
-		SendErrorMessage(sess, fmt.Sprintf(mercGiveFull, row.Name, database.MercItemsMax))
-		return false
+		return fmt.Sprintf(mercGiveFull, row.Name, database.MercItemsMax)
 	case errors.Is(err, database.ErrMercItemWorn):
-		SendErrorMessage(sess, fmt.Sprintf(mercGiveWorn, name))
-		return false
+		return fmt.Sprintf(mercGiveWorn, name)
 	case err != nil:
 		log.Printf("Merc: %s gives %q to %q: %v", p.Name, name, row.Name, err)
-		SendErrorMessage(sess, mercKitFailed)
-		return false
+		return mercKitFailed
 	}
 	l.took(idx, n)
 	queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(idx, 0, n))
-	log.Printf("Merc: %s gives %d %q (item %d) to %q (slot %d)", p.Name, n, name, itemID, row.Name, row.Slot)
-	SendClientMessage(sess, fmt.Sprintf(mercGiveLine, name, row.Name))
-	m.rekitSlot(p, row.Slot)
-	m.pushWindow(sess, p, row.Slot)
+	log.Printf("Merc: %s gives %d %q (item %d) to %q (slot %d)", p.Name, n, name, inv.ItemID, row.Name, row.Slot)
+	return ""
+}
+
+// roomFor reports whether the merc of row's slot can take all the gives
+// together (pattern, count, its stack limit), as GiveMercItem would file
+// them one after another: each onto a stack it carries with room, else a
+// record of its own, MercItemsMax records in all.
+func (m *Mercs) roomFor(p *entity.Player, row database.MercRow, gives []invGive) bool {
+	items, err := m.db.MercItems(p.CharServerID, row.Slot)
+	if err != nil {
+		return false
+	}
+	type held struct{ pattern, stack int }
+	var carried []held
+	for _, it := range items {
+		if it.EquipLoc < 0 {
+			carried = append(carried, held{it.PatternID, max(it.Stack, 1)})
+		}
+	}
+	count := len(items)
+	for _, g := range gives {
+		onto := -1
+		if g.maxStack > 1 {
+			for i, c := range carried {
+				if c.pattern == g.patternID && c.stack+g.n <= g.maxStack {
+					onto = i
+					break
+				}
+			}
+		}
+		if onto >= 0 {
+			carried[onto].stack += g.n
+			continue
+		}
+		if count >= database.MercItemsMax {
+			return false
+		}
+		count++
+		carried = append(carried, held{g.patternID, g.n})
+	}
 	return true
 }
 
@@ -363,6 +436,48 @@ func (m *Mercs) toPack(sess *session.Session, p *entity.Player, it database.Merc
 		came += took
 	}
 	return came, ""
+}
+
+// mercUsable is whether a carried record is a meal or a grocer's drink its
+// owner may have the merc Use (consumableOf's: a player's own).
+func mercUsable(p *database.ItemPatternRecord) bool {
+	_, ok := consumableOf(p)
+	return ok
+}
+
+// useItem has the merc eat or drink the carried record now (the file's doc):
+// one of it used, the window sent again.
+func (m *Mercs) useItem(sess *session.Session, p *entity.Player, row database.MercRow, it database.MercItem) bool {
+	name := it.Pattern.ItemName
+	if it.EquipLoc >= 0 || !mercUsable(&it.Pattern) {
+		SendErrorMessage(sess, fmt.Sprintf(mercUseNot, row.Name, name))
+		return false
+	}
+	if m.gw == nil {
+		SendErrorMessage(sess, fmt.Sprintf(mercUseNotOut, row.Name))
+		return false
+	}
+	drink, err := m.gw.MercUse(sess, row.Slot, it.ID, m.now())
+	switch {
+	case errors.Is(err, entity.ErrMercUseNoPower):
+		SendErrorMessage(sess, fmt.Sprintf(mercUseNoPower, row.Name, name))
+		return false
+	case errors.Is(err, entity.ErrMercUseNone):
+		SendErrorMessage(sess, "Your mercenary no longer holds that.")
+		m.pushWindow(sess, p, row.Slot)
+		return false
+	case errors.Is(err, entity.ErrMercUseNotFood):
+		SendErrorMessage(sess, fmt.Sprintf(mercUseNot, row.Name, name))
+		return false
+	case err != nil:
+		SendErrorMessage(sess, fmt.Sprintf(mercUseNotOut, row.Name))
+		return false
+	}
+	m.gw.RunMercNotes() // the record's use kept before the window goes (noteSupply)
+	log.Printf("Merc: %s has %q (slot %d) use %q (record %d)", p.Name, row.Name, row.Slot, name, it.ID)
+	SendClientMessage(sess, fmt.Sprintf(map[bool]string{false: mercUseEat, true: mercUseDrink}[drink], row.Name, name))
+	m.pushWindow(sess, p, row.Slot)
+	return true
 }
 
 // takeItem takes the merc's record back into the pack (its kit made again).
@@ -546,8 +661,8 @@ func (m *Mercs) mercItemsOf(sess *session.Session, row database.MercRow) ([]data
 	return items, true
 }
 
-// invCommand is /merc's give, inv, equip, unequip, take, stock, claim, aoe
-// and single (the file's doc), for the merc of the slot.
+// invCommand is /merc's give, inv, equip, unequip, take, use, stock, claim,
+// aoe and single (the file's doc), for the merc of the slot.
 func (m *Mercs) invCommand(sess *session.Session, p *entity.Player, rows []database.MercRow, slot int, verb, rest string) {
 	if verb == "claim" {
 		m.claimKeeping(sess, p, false)
@@ -593,7 +708,7 @@ func (m *Mercs) invCommand(sess *session.Session, p *entity.Player, rows []datab
 		}
 		SendClientMessage(sess, strings.Join(names, ", ")+".")
 		m.menuInv(sess, p, slot, 0)
-	case "equip", "unequip", "take":
+	case "equip", "unequip", "take", "use":
 		items, ok := m.mercItemsOf(sess, row)
 		if !ok {
 			return
@@ -606,6 +721,8 @@ func (m *Mercs) invCommand(sess *session.Session, p *entity.Player, rows []datab
 		switch {
 		case verb == "take":
 			m.takeItem(sess, p, row, it)
+		case verb == "use":
+			m.useItem(sess, p, row, it)
 		case verb == "equip" && it.EquipLoc >= 0, verb == "unequip" && it.EquipLoc < 0:
 			SendClientMessage(sess, fmt.Sprintf(map[bool]string{true: mercEquipLine, false: "%s is not wearing %s."}[it.EquipLoc >= 0], row.Name, it.Pattern.ItemName))
 		default:
@@ -832,6 +949,8 @@ func (m *Mercs) menuItem(sess *session.Session, p *entity.Player, slot, id int) 
 			keys, answers = append(keys, "unequip"), append(answers, "Unequip")
 		case len(equipSlotsFor(it.Pattern.EquipSlot, row.Class)) > 0:
 			keys, answers = append(keys, "equip"), append(answers, "Equip")
+		case mercUsable(&it.Pattern):
+			keys, answers = append(keys, "use"), append(answers, "Use")
 		}
 		keys, answers = append(keys, "take", "back"), append(answers, "Take back", "Back")
 		m.mu.Lock()
@@ -950,6 +1069,8 @@ func (m *Mercs) itemsAnswer(sess *session.Session, p *entity.Player, a mercAsk, 
 				m.equip(sess, p, row, it, items)
 			case "take":
 				m.takeItem(sess, p, row, it)
+			case "use":
+				m.useItem(sess, p, row, it)
 			case "back":
 				m.menuInv(sess, p, a.slot, 0)
 			}

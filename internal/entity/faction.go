@@ -157,6 +157,19 @@ type factionCombo struct{ race, class, hum int }
 // raceFroglok is the race slot the froglok takes (handlers.RaceFroglok).
 const raceFroglok = 10
 
+// froglokInHeroicGukLocked checks the character's race and their shared dungeon instance.
+func (w *World) froglokInHeroicGukLocked(p *Player, npc *NPC) bool {
+	if p.Race != raceFroglok || npc.Instance == 0 || p.World != npc.World || p.Instance != npc.Instance {
+		return false
+	}
+	in := w.dungeons.insts[npc.Instance]
+	if in == nil {
+		return false
+	}
+	d := w.dungeons.defs[in.def]
+	return d.Key == "guk" && d.World == npc.World
+}
+
 // comboOf is the combo a character's starts are read for: a froglok as a
 // human of the east (the city it starts in, database.startPlace), a human
 // of no west city (humType 2) as the east's, and every other race's home city
@@ -216,6 +229,10 @@ type factionTable struct {
 	npcs   map[string][]npcFactionRow // by NPCClassKey, the most specific first
 	nStart int                        // starts kept
 	nNPC   int                        // npcfaction rows kept
+	// talkRefuse is the factions whose people will not speak to a player in
+	// their red bands (factionrefusetalk), by faction: its refusal line, ""
+	// the default (talkrefusal.go)
+	talkRefuse map[string]string
 
 	// what was worked out from starts and npcs (cacheMu: the world's read
 	// lock may be all a caller holds): a combo's starts, a raw NPC name's rows
@@ -563,6 +580,10 @@ func (w *World) LoadFactions(db *database.SQLiteDB) error {
 	if err != nil {
 		return fmt.Errorf("factionhitareas: %w", err)
 	}
+	silent, err := db.FactionTalkRefusals()
+	if err != nil {
+		return fmt.Errorf("factionrefusetalk: %w", err)
+	}
 	if len(defaults) > 0 {
 		w.SetFactionDefaults(defaults)
 	}
@@ -571,6 +592,9 @@ func (w *World) LoadFactions(db *database.SQLiteDB) error {
 	nKept, nUnknown := w.SetNPCFactions(members)
 	if aKept, aUnknown := w.SetFactionHitAreas(areas); aKept+aUnknown > 0 {
 		log.Printf("Factions: %d kill hits by place (%d naming no faction)", aKept, aUnknown)
+	}
+	if rKept, rUnknown := w.SetFactionTalkRefusals(silent); rKept+rUnknown > 0 {
+		log.Printf("Factions: %d whose people will not speak to the red bands (%d naming no faction)", rKept, rUnknown)
 	}
 	log.Printf("Factions: %d factions, %d kill hits on %d NPC names (%d naming no faction); %d starts by race, class and home city (%d naming no faction); %d npcfaction rows (%d naming no faction): %s",
 		len(defaults), kept, w.factionHitNames(), unknown, sKept, sUnknown, nKept, nUnknown, w.FactionMembersSummary())
@@ -684,6 +708,18 @@ func (w *World) refusesLocked(p *Player, npc *NPC) bool {
 	return Kos(w.standingLocked(p, f))
 }
 
+// RefusesID is Refuses for the player and the NPC of the id (false for none):
+// a coachman of a town that holds the player kill-on-sight is no quest's way
+// for it (handlers/questcoachway.go, Heirloom petition 3191).
+func (w *World) RefusesID(p *Player, id EntityID) bool {
+	if p == nil || id == 0 {
+		return false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.refusesLocked(p, w.NPCs[id])
+}
+
 // NPCFaction is the faction an NPC is of, "" none (npcfaction).
 func (w *World) NPCFaction(npc *NPC) string {
 	w.mu.RLock()
@@ -748,6 +784,9 @@ func (w *World) factionKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	// rule, the experience's and the quests'): each takes the hits (petition
 	// 5078, a player, 2026-11-14: only the killer's standings moved)
 	for _, m := range w.killSharersLocked(p, npc) {
+		if w.froglokInHeroicGukLocked(m, npc) {
+			continue
+		}
 		ms := sess
 		if m != p {
 			ms = w.sessionOfLocked(m)
@@ -1004,7 +1043,7 @@ func (w *World) StartThreats(spots []database.StartSpot) []StartThreat {
 		}
 		for _, npc := range near {
 			d := dist3(npc.SpawnX, npc.SpawnY, npc.SpawnZ, s.X, s.Y, s.Z)
-			if d > startThreatReach || !w.threatensLocked(npc, p) || !npc.EventAggro && greenTo(npc, p) {
+			if d > startThreatReach || !w.threatensLocked(npc, p) || !w.attacksGreensLocked(npc) && greenTo(npc, p) {
 				continue
 			}
 			t := StartThreat{Spot: s, NPC: npc.Name, Level: npc.Level, Distance: d}

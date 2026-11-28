@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -32,7 +33,9 @@ import (
 //   - it assists the merc and its hirer, by the merc's stance
 //     (mercPetChooseTargetLocked): its hirer's auto-attack's target, the
 //     merc's, what fights it, the merc or the hirer or the hirer hurt; a
-//     passive merc's only what the merc was told to attack. It follows the
+//     passive merc's only what the merc was told to attack; an aggressive
+//     merc's also what fights its hirer or a group mate, uncalled, as a
+//     player's aggressive pet (mercPetDefends, Heirloom petition 3471). It follows the
 //     merc out of a fight; never a player, never a duel's or Mr.
 //     Moogie's (mercMayFight), so it is in no duel, no PvP fight and no
 //     challenge (ownfight.go; duel.go leaves it out as it does the merc);
@@ -134,6 +137,31 @@ func (ms *mercState) mercPetSpell() *CastSpell {
 	return best
 }
 
+// mercPetWantLocked is the summoning the merc casts (mercPetSpell), nil when
+// that one's pet would do nothing (mercIdlePetLocked): a merc of a book with
+// no other summoning summons no racial pet of the workbook's non-combat sort
+// (Heirloom petition 3127, a troll bard merc's "Swamp Friend" out at level
+// 30: "my merc troll bard has the cm troll pet and the pet is attacking"; the
+// troll's Swamp Friends and the gnome's Invention, 90 HP, never fighting, no
+// ability, recast 3 s at a time whenever a splash took it). Must be called
+// with the lock held.
+func (w *World) mercPetWantLocked(ms *mercState) *CastSpell {
+	s := ms.mercPetSpell()
+	if s == nil || w.mercIdlePetLocked(s.SpellID) {
+		return nil
+	}
+	return s
+}
+
+// mercIdlePetLocked is whether a summoning's pet is a workbook non-combat pet
+// with no ability of its own (petstats.go: it fights nothing and casts
+// nothing; a Crazy Contraption's buff is something). Must be called with the
+// lock held.
+func (w *World) mercIdlePetLocked(spellID int) bool {
+	sh := w.templates.sheets[spellID]
+	return sh != nil && sh.Type == database.PetTypeNonCombat && len(sh.abilities) == 0
+}
+
 // mercPetUsualKeep is the share of the book's best summoning's level a class's
 // usual kind's best keeps up with to be taken (ours, ticket 2020): the
 // magician's earth line from 16 on (Earth Elementalkin of 16 beside Water
@@ -208,7 +236,7 @@ func (w *World) mercSummonTurnLocked(ms *mercState, now time.Time) bool {
 			return false // one on its way
 		}
 	}
-	s := ms.mercPetSpell()
+	s := w.mercPetWantLocked(ms)
 	if s == nil || !ms.mercReady(s, now) {
 		return false
 	}
@@ -316,6 +344,27 @@ func (w *World) mercPetTurnLocked(ms *mercState, sess *session.Session, fight bo
 	}
 }
 
+// mercPetDefends reports a creature fighting the hirer or one of its group mates
+// (mates, mercGroupMatesLocked), which an aggressive merc's pet takes on as a
+// player's aggressive pet does (pet.go petChooseTargetLocked: fightsGroupMate;
+// Heirloom petition 3471, the owner 2026-11-28: "make an aggressive merc's pet
+// defend the group like a player's aggressive pet"). The merc itself still
+// waits for a call (merccall.go).
+func mercPetDefends(owner *Player, mates []*Player, npc *NPC) bool {
+	if npc.CurrentEnemy == 0 {
+		return false
+	}
+	if owner != nil && npc.CurrentEnemy == owner.ServerID {
+		return true
+	}
+	for _, p := range mates {
+		if npc.CurrentEnemy == p.ServerID {
+			return true
+		}
+	}
+	return false
+}
+
 // mercPetChooseTargetLocked gives the merc's pet its target by its merc's
 // stance (the owner, 2026-11-11: "the mercenary pets should attack when player
 // or merc attacks"): a passive merc's pet only what its merc was told to
@@ -331,6 +380,13 @@ func (w *World) mercPetTurnLocked(ms *mercState, sess *session.Session, fight bo
 // the lock held.
 func (w *World) mercPetChooseTargetLocked(ms *mercState, ps *petState) {
 	pet, m, owner := ps.npc, ms.npc, ms.owner
+	if !pet.petFights() { // a workbook non-combat pet fights nothing (petstats.go; Heirloom petition 3127)
+		if ps.target != 0 {
+			ps.target = 0
+			pet.endRound()
+		}
+		return
+	}
 	valid := func(id EntityID) *NPC {
 		t := w.NPCs[id]
 		if id == 0 || t == nil || !mercMayFight(pet, t) || !w.mercGuardsLocked(ms, t.X, t.Z, petLeash) || w.walledOffLocked(owner, pet, t) {
@@ -366,7 +422,8 @@ func (w *World) mercPetChooseTargetLocked(ms *mercState, ps *petState) {
 	// (self-defence: GM ticket 1959)
 	mates := w.mercGroupMatesLocked(ms) // an aggressive merc's (GM ticket 2025)
 	mine := func(npc *NPC) bool {
-		return npc.CurrentEnemy == pet.ServerID || npc.CurrentEnemy == m.ServerID || w.mercCalledForLocked(ms, mates, npc)
+		return npc.CurrentEnemy == pet.ServerID || npc.CurrentEnemy == m.ServerID || w.mercCalledForLocked(ms, mates, npc) ||
+			ms.stance == MercAggressive && mercPetDefends(owner, mates, npc)
 	}
 	if t := valid(ps.target); t != nil && mine(t) {
 		return // still its fight

@@ -24,13 +24,12 @@ import "time"
 // (Power Flow to Power Flood: 24 s of power) go on the one of its team lowest
 // in power, under half of it.
 //
-// Its team for these is its owner's own alone (merccast.go's doc,
-// mercOwnTeamLocked: itself, its owner, its owner's other mercs; the owner,
-// 2026-11-13): a bard's group song lands on no other player of its owner's
-// group or raid, nor their mercs, unless it is aggressive (merccall.go, GM
-// ticket 2025): then its group songs land on its group mates in reach and
-// their mercs as well (petition 2805), in a raid those of its owner's group
-// number.
+// Its team for these is its buffs' (merccall.go's mercBuffTeamLocked, a GM's
+// request of 2026-11-28): on assist or aggressive, in a group that is no raid,
+// the whole group: its owner's own, the other players and their mercs. In a
+// raid, and on passive, its owner's own alone (the owner, 2026-11-13), but an
+// aggressive bard's group songs in a raid land on its owner's group number
+// (petition 2805).
 
 // mercBardSpare is the share of its power a bard keeps for its songs: its
 // arts only above it.
@@ -139,36 +138,36 @@ func (w *World) mercTeamBuffTurnLocked(ms *mercState, now time.Time) bool {
 	if ms.kit.Class != classEnchanter || m.MaxPower <= 0 || w.ownFightLocked(ms.owner) {
 		return false
 	}
-	team := w.mercOwnTeamLocked(ms) // its owner's own alone (merccast.go's doc)
+	team := w.mercBuffTeamLocked(ms) // its whole group, on assist or aggressive (merccall.go)
 	book := ms.mercBook()
 	reaches := func(s *CastSpell, mm mercMate) bool {
 		x, y, z := mm.place()
 		return mercReaches(m, s, x, y, z, 0)
 	}
-	// its power bursts in a fight: the lowest in power of its team
+	// its power bursts in a fight: the lowest in power of its team in reach
 	if w.mercInFightLocked(ms) {
-		var low *mercMate
-		lowShare := float64(mercPowerLow) / 100
-		for i := range team {
-			mm := team[i]
-			pw, top := mm.power()
-			if top <= 0 {
+		for _, sp := range book {
+			s := sp.s
+			if sp.use != useBuff || !sp.short || !mercGivesPower(s) || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
 				continue
 			}
-			if sh := float64(pw) / float64(top); sh < lowShare {
-				low, lowShare = &team[i], sh
-			}
-		}
-		if low != nil {
-			for _, sp := range book {
-				s := sp.s
-				if sp.use != useBuff || !sp.short || !mercGivesPower(s) || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) ||
-					!reaches(s, *low) || buffOn(low.effects(), s) {
+			var low *mercMate
+			lowShare := float64(mercPowerLow) / 100
+			for i := range team {
+				mm := team[i]
+				pw, top := mm.power()
+				if top <= 0 || mm.tooLow(s) || !reaches(s, mm) {
 					continue
 				}
-				w.mercCastLocked(ms, s, low.id(), false, now)
-				return true
+				if sh := float64(pw) / float64(top); sh < lowShare {
+					low, lowShare = &team[i], sh
+				}
 			}
+			if low == nil || buffOn(low.effects(), s) {
+				continue
+			}
+			w.mercCastLocked(ms, s, low.id(), false, now)
+			return true
 		}
 	}
 	if m.Power*100 < m.MaxPower*mercBuffSpare {
@@ -190,13 +189,15 @@ func (w *World) mercTeamBuffTurnLocked(ms *mercState, now time.Time) bool {
 			if _, top := mm.power(); power && !proc && top <= 0 {
 				continue
 			}
-			if mm.p != nil && s.Def.MinLevel > 0 && mm.p.Level < s.Def.MinLevel {
+			id := mm.id()
+			if mm.p != nil && mm.tooLow(s) || !reaches(s, mm) || ms.mateBuffHeld(s, id, now) {
 				continue
 			}
-			if buffOn(mm.effects(), s) || !reaches(s, mm) {
+			if buffOn(mm.effects(), s) || w.mercBuffComingLocked(ms, s, id) {
 				continue
 			}
-			w.mercCastLocked(ms, s, mm.id(), false, now)
+			w.mercMateBuffedLocked(ms, s, id, now)
+			w.mercCastLocked(ms, s, id, false, now)
 			return true
 		}
 	}

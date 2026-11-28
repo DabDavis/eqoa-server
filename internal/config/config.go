@@ -484,6 +484,12 @@ type WorldConfig struct {
 	// or false, /pvp says it is not available and nothing else changes.
 	PvP bool `yaml:"pvp"`
 
+	// VampireFemaleBody is the body (a model id, hex "0xD7540FDA" or decimal) a
+	// female vampire wears in Vampire Form (entity/illusion.go). Unset or 0: the
+	// human woman's, 0x0D537335, Vampire Tserrina's look. The male form is
+	// always the fledgling vampire's body. Live sets the Dawn Maiden's, 0xD7540FDA.
+	VampireFemaleBody uint32 `yaml:"vampire_female_body"`
+
 	// Jump lets players jump (entity/jump.go, handlers/jump.go): a client that
 	// can (vanilla) is offered it (protocol.OpcodeJump) and jumps about 0.9 up,
 	// and the movement check takes a jump's arc from it. Unset or false: nothing
@@ -707,6 +713,10 @@ type WorldConfig struct {
 	// Heirloom Test Server sets it.
 	Mercs bool `yaml:"mercs"`
 
+	// MercDPSReductionPct reduces outgoing damage from melee and caster
+	// mercenaries and their pets on this shard. Zero keeps full damage.
+	MercDPSReductionPct int `yaml:"merc_dps_reduction_pct"`
+
 	// MercBrewSeconds is how often an alchemist merc at ease (it and its owner
 	// standing, out of a fight) brews a batch of potions into its owner's
 	// stock (entity/mercbrew.go); unset or 0, 5. MercBrewBatch is a batch's
@@ -778,6 +788,16 @@ type WorldConfig struct {
 	// alive. Unset or false: such a talk answers nothing, as before. The
 	// Heirloom Test Server sets it.
 	MobInfo bool `yaml:"mob_info"`
+
+	// MobDetails answers a client's ask about a creature with its details and
+	// loot chart: its name, level, class, consider colour and hit points, and
+	// what its corpse can hold with each item's chance a kill, read off the
+	// loot model the corpses roll (handlers/mobdetails.go; Heirloom petition
+	// 3163). A client that can (vanilla: a right click on a creature) is
+	// offered it (protocol.OpcodeMobDetailsOffer); not on a world.vanilla_ui
+	// shard nor to an [OG] character. Unset or false: nothing is offered and
+	// an ask is refused.
+	MobDetails bool `yaml:"mob_details"`
 
 	// ConLevel lets every player see a target's level (handlers/conlevel.go;
 	// Live petition 5130, the owner 2026-11-15: "yes lets allow"): /con (a
@@ -889,6 +909,7 @@ type WorldConfig struct {
 // open (unset: 30m) and how many may be open at once (unset: 30).
 type DungeonsConfig struct {
 	Enabled      bool          `yaml:"enabled"`
+	HeroicMarks  bool          `yaml:"heroic_marks"`
 	World        int           `yaml:"world"`
 	CloseAfter   time.Duration `yaml:"close_after"`
 	MaxInstances int           `yaml:"max_instances"`
@@ -900,6 +921,10 @@ type DungeonsConfig struct {
 	// Lockout is how long a character who stood in a closed instance waits before it may enter a new instance of
 	// that dungeon (entity/dungeonlockout.go; unset: 10m, 0: off)
 	Lockout *ZeroDuration `yaml:"lockout"`
+	// Worlds are more server worlds (built, in server_worlds) whose recipes' dungeons are served beside world's,
+	// each in its own world: a dungeon whose disc zone shares a cell with another's (18, Mythic Lord Nagafen's
+	// island; work board 2429). Unset: none.
+	Worlds []int `yaml:"worlds"`
 }
 
 // ZeroDuration is a duration that also reads a bare 0 (yaml reads a time.Duration only from a string such as
@@ -972,7 +997,8 @@ type HomesConfig struct {
 // its default (entity.DefaultCTFSettings; claude-notes/ctf-world-20261110.md has the table).
 type CTFConfig struct {
 	// Enabled turns the arena on; World is its slot (unset: 12, the Spirit Ring, tools/worlds/ring.json; 11 is the
-	// Canyon of Banners, tools/worlds/arena.json), which must be in world.server_worlds.
+	// Canyon of Banners, tools/worlds/arena.json; 17 the Lightwolf Vale, tools/worlds/lightwolf.json), which must be in
+	// world.server_worlds.
 	Enabled bool `yaml:"enabled"`
 	World   int  `yaml:"world"`
 

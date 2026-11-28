@@ -400,10 +400,20 @@ func (w *World) takeCharmedLocked(owner *Player, npc *NPC, hold *charmHold) {
 }
 
 // Ebony Recluse keeps its wild elemental resists while charmed. Its attacks
-// and hit points continue to follow the ordinary charm rules.
+// and hit points continue to follow the ordinary charm rules. So does a
+// creature whose npccharm row names its own template (namedTemplateLocked) as
+// the one it fights by charmed: it is charmed as itself, its template's
+// abilities its pet's (charmTemplateLocked) and its resists kept (Heirloom
+// petitions 3237/3239: a charmed toxic breath kept none of its 90%; the lava
+// centipede, charmed by its own template since 2026-11-02, likewise).
 func (w *World) charmResistsLocked(npc *NPC) *ClassTemplate {
 	if database.NPCClassKey(npc.Name) == "ebony recluse" {
 		return w.namedTemplateLocked(npc)
+	}
+	if own := w.namedTemplateLocked(npc); own != nil {
+		if r, ok := w.charmRuleLocked(npc); ok && r.Template != "" && w.templates.byName[r.Template] == own {
+			return own
+		}
 	}
 	return nil
 }
@@ -421,6 +431,11 @@ func (n *NPC) charmResists() *ClassTemplate {
 func (w *World) charmTemplateLocked(npc *NPC) *petTemplate {
 	r, ok := w.charmRuleLocked(npc)
 	if !ok || r.Template == "" {
+		// no charm template of its own: the spells its own template casts as a creature
+		// (Heirloom petition 3556, Lany: "Charmed casters are not casting spells")
+		if t := charmOwnCasts(w.namedTemplateLocked(npc)); t != nil {
+			return &petTemplate{PetTemplate: database.PetTemplate{Template: t.Name, SwingClass: -1, Swing: -1}, tmpl: t}
+		}
 		return nil
 	}
 	t := w.templates.byName[r.Template]
@@ -428,6 +443,46 @@ func (w *World) charmTemplateLocked(npc *NPC) *petTemplate {
 		return nil
 	}
 	return &petTemplate{PetTemplate: database.PetTemplate{Template: t.Name, SwingClass: -1, Swing: -1}, tmpl: t}
+}
+
+// charmOwnCasts is what a charmed creature of no charm template (npccharm's) fights by as a pet:
+// the spells of its own template (a caster's nukes, damage over time, taps, heals, buffs, roots,
+// area spells, a taunt) and its melee skills (its timed special, a crit on its own clock, and its
+// kick: pettemplate.go), at its melee and the hits it takes as any charmed creature's (100%), and
+// nothing else of it (its procs, summons, enrage, a boss's moments, a per-round special chance:
+// an enemy's). Until Heirloom petition 3556 (Lany: "Charmed casters are not casting spells", then
+// "check that melee charms are using their skills too") such a creature only meleed plain, its
+// spells and skills left to the 50 names with a charm template. A chained ability is kept only
+// behind the one it follows. nil when it has no template or none of these.
+func charmOwnCasts(own *ClassTemplate) *ClassTemplate {
+	if own == nil {
+		return nil
+	}
+	var kept []templateAbility
+	prev := false
+	for _, a := range own.abilities {
+		ok := false
+		switch a.Kind {
+		case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap, database.AbilityDoT, database.AbilityHeal,
+			database.AbilityBuff, database.AbilityRoot, database.AbilityTaunt:
+			ok = !a.Chain || prev
+		}
+		if ok {
+			kept = append(kept, a)
+		}
+		prev = ok
+	}
+	ct := own.ClassTemplate
+	ct.MeleePct, ct.TakenPct = 100, 100
+	ct.SpecialChance = 0 // a creature's crit in its rounds is no pet's (only a timed one is)
+	skills := hasSpecial(own) && own.SpecialEvery > 0 || own.KickDamage > 0 && own.KickEvery > 0
+	if !skills {
+		ct.SpecialDamage, ct.SpecialFixed, ct.KickDamage = 0, 0, 0
+	}
+	if len(kept) == 0 && !skills {
+		return nil
+	}
+	return &ClassTemplate{ClassTemplate: ct, abilities: kept}
 }
 
 // charmFar reports whether a charmed creature of its own world home, at x, z

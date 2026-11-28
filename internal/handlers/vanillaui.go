@@ -24,7 +24,7 @@ import (
 //     (mobinfo.go: a vanilla client is answered with the dialogue box a PS2
 //     gets), a target's level in the target box (conlevel.go), the quest
 //     marks, the quest tracker and the marks over quest NPCs' heads
-//     (questmarks.go, questprogress.go, questheadmarks.go); an answer to any of them is taken as "off", and a keep restart into it
+//     (questmarks.go, questprogress.go, questheadmarks.go), the faction tracker (factiontrack.go); an answer to any of them is taken as "off", and a keep restart into it
 //     stops what a client had asked for;
 //   - answers /con (and a PS2's "/t con") as the game does, an unknown
 //     command, for every client, whatever world.con_level says (the owner,
@@ -152,8 +152,9 @@ func vanillaUIBits(sess *session.Session) uint32 {
 
 // stopKeptQoL ends, at a keep restart's resume into world.vanilla_ui, what the
 // client had asked for before it: others' power, the pet's effects, the buff
-// window, the meter, the number tags and the monster's details. (The quest
-// marks, tracker and head marks are not resumed: keep.go.)
+// window, the meter, the offence and defence figures, the number tags and the
+// monster's details. (The quest marks, tracker and head marks are not resumed:
+// keep.go.)
 func stopKeptQoL(w *entity.World, sess *session.Session) {
 	if QoLOnFor(sess) {
 		return
@@ -163,6 +164,8 @@ func stopKeptQoL(w *entity.World, sess *session.Session) {
 		w.SetPetEffects(sess, false)
 		w.SetBuffWindow(sess, false)
 		w.SetDPSMeter(sess, false)
+		w.SetStatFigures(sess, false) // statfigures.go
+		w.SetFactionTrack(sess, "")   // factiontrack.go
 	}
 	sess.SetNumberTagsLayout(0)
 	sess.SetMobInfo(false)

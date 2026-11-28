@@ -54,6 +54,11 @@ world:
   # flagged players can attack each other anywhere. Off unless set.
   # pvp: true
 
+  # The body a female vampire wears in Vampire Form, a model id (hex or
+  # decimal). Unset: the human woman's, 0x0D537335 (Vampire Tserrina's look).
+  # Live uses the Dawn Maiden's, 0xD7540FDA. The male form never changes.
+  # vampire_female_body: 0x0D537335
+
   # Lets players jump (entity/jump.go): a client that can (vanilla, opcode
   # 0x7E28) is offered it and jumps about 0.9 up, and the check of players' own
   # moves takes a jump's arc from it. A PS2 cannot jump and is never offered it.
@@ -94,6 +99,14 @@ world:
   # a player's, while the button is held; a PS2 in a dialogue box. Off unless
   # set.
   # mob_info: true
+
+  # A creature's details and loot chart (handlers/mobdetails.go): vanilla
+  # (offered it with opcode 0x7EFA) opens them on a right click on a creature:
+  # its name, level, class, consider colour, hit points, and what its corpse
+  # can hold with each item's chance a kill, read off the loot tables, its
+  # region's categories and the quests' loot steps. Not on a vanilla_ui shard
+  # nor to an [OG] character. Off unless set.
+  # mob_details: true
 
   # A target's level, for every player (handlers/conlevel.go): /con (a PS2's "/t con") says "<name> is level N." of the player's
   # target, and vanilla (offered it with opcode 0x7E70) shows the level in its
@@ -220,9 +233,11 @@ world:
   # Capture the flag (entity/ctf.go, handlers/ctf.go): an arena world of the
   # server's own (built by cmd/worldbuild and listed in server_worlds), joined
   # at the PvP Events herald beside Dabrish (tools/place_ctf_herald.py) or with
-  # /ctf join. Two arenas are kept: slot 12, the Spirit Ring
-  # (tools/worlds/ring.json: a round hollow, the default), and slot 11, the
-  # Canyon of Banners (tools/worlds/arena.json: the first, much larger field).
+  # /ctf join. Three arenas are kept: slot 12, the Spirit Ring
+  # (tools/worlds/ring.json: a round hollow, the default), slot 11, the
+  # Canyon of Banners (tools/worlds/arena.json: the first, much larger field),
+  # and slot 17, the Lightwolf Vale (tools/worlds/lightwolf.json: Castle
+  # Lightwolf against the werewolves' village south of it, as large a field).
   # Only the one `world` names is played; a world a server does not play need
   # not be in server_worlds (every client builds each listed world). Off unless
   # enabled; every number left out is its default (shown here;
@@ -299,6 +314,7 @@ world:
   # open at once. Only a client that holds the world goes in (vanilla). Off
   # unless enabled; world unset is 14 (claude-notes/dungeon-world-20261112.md).
   # dungeons:
+  #   heroic_marks: false # enable the Heroic Raids mark catalog for encounter testing
   #   enabled: true
   #   world: 14
   #   close_after: 30m
@@ -306,6 +322,9 @@ world:
   #   cap: 4              # players in a dungeon's instance (a dungeon's own cap wins)
   #   raid_cap: 50        # players in a raid's instance
   #   lockout: 10m        # after an instance closes, who stood in it waits this long for a new one (0: off)
+  #   worlds: [18]        # more built worlds (in server_worlds) whose dungeons stand in worlds of their own:
+  #                       # 18 is Mythic Lord Nagafen's island (tools/worlds/mythic_nagafen.json), entered
+  #                       # only at the Heroic Raids NPC (handlers/heroicraids.go)
 
   # How many records the pack (worn items among them, as CLIENT's 40 counts
   # them) and the bank hold for a client that holds more (vanilla, offered them
@@ -567,6 +586,9 @@ world:
   # none brewed). merc_draught_hp_floor_pct is the share of its health it
   # keeps when it drinks for power (unset: 50).
   # mercs: true
+  # Percent to remove from melee and caster mercenaries' outgoing damage,
+  # including their pets (0-100, default 0). Set to 25 for 75% damage.
+  # merc_dps_reduction_pct: 0
   # merc_brew_seconds: 5
   # merc_brew_batch: 20
   # merc_brew_settle_seconds: 3

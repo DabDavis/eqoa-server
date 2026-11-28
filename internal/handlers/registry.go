@@ -307,6 +307,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	}
 	if spellStore != nil {
 		classMasteryHandler.SetSpellbook(spellStore)
+		classMasteryHandler.legacyMastery = spellStore.IsLegacyMastery // an older form's rank (legacyforms.go)
 	}
 	chatHandler.SetClassMastery(classMasteryHandler)
 	connStatsHandler := NewConnStatsHandler()
@@ -416,6 +417,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	interactHandler.dabrishEpic = newDabrishEpics(invStore)                                                        // his epic exchange (dabrishepic.go)
 	interactHandler.favor = NewMoogieFavor(invStore, spellStore)                                                   // Mr. Moogie's favor (metalmoogie.go)
 	interactHandler.buffer = NewBuffer(gameWorld, spellStore)                                                      // Buffer's casts (buffer.go)
+	interactHandler.heroicMarkInventory = invStore
 	if invStore != nil {
 		interactHandler.recharge = invStore // Master Lizzlen's recharge (lizzlen.go)
 	}
@@ -433,8 +435,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			interactHandler.tokenShop.links = chatHandler.links
 			interactHandler.tokenShop.chars = charStore // a standing spent is kept at once
 		}
-		interactHandler.bugBoard = NewBugBoard(charStore.DB()) // the Bug Finder Leaderboard (bugboard.go)
-		memorialDB.Store(charStore.DB())                       // the Memorial of the Fallen, the Hardcore Leaderboard (memorial.go)
+		interactHandler.bugBoard = NewBugBoard(charStore.DB())   // the Bug Finder Leaderboard (bugboard.go)
+		interactHandler.ideaBoard = NewIdeaBoard(charStore.DB()) // the Idea Contributors board (ideaboard.go)
+		memorialDB.Store(charStore.DB())                         // the Memorial of the Fallen, the Hardcore Leaderboard (memorial.go)
 		equipHandler.training = charStore
 		interactHandler.binds = charStore
 		// the stables' ledgers (coachledger.go)
@@ -629,6 +632,11 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// and the answers it shows in an NPC's box (0x7E71; dialogroom.go)
 	NewDialogRoomHandler().RegisterHandlers(r)
 
+	// A creature's details and loot chart (0x7EFB; mobdetails.go): a client that
+	// opens them on a right click asks; the quests' loot step items join below
+	mobDetails := NewMobDetailsHandler(gameWorld, npcWindowHandler)
+	mobDetails.RegisterHandlers(r)
+
 	// The quests (quests.go): an NPC talked to asks them first, their boxes'
 	// answers, the kills and places that do steps, the journal and the
 	// player's own delete (0x007D); the GM panel edits them (questgm.go)
@@ -644,6 +652,8 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			tradeHandler.received = qe.Received           // a traded item on a loot step (petition 5248)
 			// a kill's corpse kept for its loot steps' drops (questloot.go)
 			qe.pending, qe.placed = npcWindowHandler.QuestDropsPending, npcWindowHandler.QuestDropsPlaced
+			npcWindowHandler.workKill = qe.WorkKill // a corpse opens with its quest drops on it (petition 2980)
+			mobDetails.questRows = qe.LootChartRows // a creature's chart lists its loot steps' items (mobdetails.go)
 			qe.Start()
 			r.Register(protocol.OpcodeDeleteQuest, qe.HandleDrop)
 		}
@@ -696,6 +706,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// The members' effects (0x7EC0; groupeffects.go): a client that draws them
 	// beside its group's bars
 	NewGroupEffectsHandler(gameWorld).RegisterHandlers(r)
+	NewNPCDebuffsHandler(gameWorld).RegisterHandlers(r)
 	NewBuffWindowHandler(gameWorld).RegisterHandlers(r)
 	// What made each figure (0x7E39; numbertags.go): a client that colours
 	// its numbers by it
@@ -707,6 +718,16 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	NewDyePickerHandler(gameWorld).RegisterHandlers(r) // the dyers' colour picker (dyepicker.go)
 	// A damage meter (0x7E3B, 0x7E3D; dpsmeter.go): a client that draws one
 	NewDPSMeterHandler(gameWorld).RegisterHandlers(r)
+	// One faction on the HUD (0x7E87; factiontrack.go, petition 3216)
+	NewFactionTrackHandler(gameWorld).RegisterHandlers(r)
+	// The characters' surnames (0x7EF8; surname.go, Live petition 5648): /surname,
+	// /who's, and a client that draws them on its name plates
+	if charStore != nil {
+		NewSurnames(gameWorld, charStore.DB(), sessionMgr).RegisterHandlers(r)
+	}
+	// The real offence and defence figures (0x7E84; statfigures.go): a client
+	// whose stat window is open
+	NewStatFiguresHandler(gameWorld).RegisterHandlers(r)
 	// The worn looks a character hides (0x7E6D; hidelook.go)
 	NewHideLookHandler(charHandler).RegisterHandlers(r)
 	// A monster's name and level in the details box (0x7E4D; mobinfo.go): a
@@ -722,6 +743,11 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// written, /record, the target window's lines, and a window's 0x7E20/0x7E21
 	if charStore != nil && charStore.DB() != nil {
 		NewCombatRecordHandler(gameWorld, charStore.DB()).RegisterHandlers(r)
+	}
+	// Each character's bestiary, the creatures met by zone (bestiary.go): its notes
+	// written, a window's 0x7EC0/0x7EC1
+	if charStore != nil && charStore.DB() != nil {
+		NewBestiaryHandler(gameWorld, charStore.DB()).RegisterHandlers(r)
 	}
 	NewQuestMarkersHandler(gameWorld).RegisterHandlers(r)
 	NewQuestHeadMarksHandler(gameWorld).RegisterHandlers(r) // questheadmarks.go
@@ -779,6 +805,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		// /hide mercs, kept (hidemercs.go)
 		chatHandler.SetMercsHiddenStore(charStore.DB())
 		chatHandler.SetGMTagHiddenStore(charStore.DB())
+		chatHandler.SetPrefarmStore(charStore.DB())   // /prefarm, kept (prefarm.go)
 		chatHandler.SetGMNoAggroStore(charStore.DB()) // a GM's Safe Mode, kept (gmnoaggro.go)
 
 		// the mercenaries (merc.go): the liaisons, /merc, the hires kept; and
@@ -786,6 +813,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		if gameWorld != nil {
 			mercs := NewMercs(gameWorld, charStore.DB(), charHandler.heirlooms)
 			interactHandler.mercs, chatHandler.mercs = mercs, mercs
+			tradeHandler.mercs = mercs // a trade with one's own merc (merctrade.go)
 			mercs.Start()
 			// their names told and Group > Dismiss Mercenary (mercui.go)
 			NewMercUIHandler(gameWorld, mercs).RegisterHandlers(r)

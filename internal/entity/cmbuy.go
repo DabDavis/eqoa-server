@@ -229,30 +229,84 @@ func (r *CMRank) BookChange() (gives, takes []CMAbility) {
 type CMClassStats struct {
 	Classes int
 	Stats   [7]int
+	// Any: one of the group's stats at its figure is enough, its stats written
+	// with "|" between them ("WIS:100|INT:100@909"; the owner, 2026-11-28,
+	// Heirloom petition 3561: the Focus line opens for the tanks and healers by
+	// 100 WIS or 100 INT); Order is their slots as written
+	Any   bool
+	Order []int
 }
 
-// MinStatsFor is the base stats the rank needs of a character of the class:
-// the last of its class groups that holds the class, else MinStats.
-func (r *CMRank) MinStatsFor(class int) [7]int {
-	out := r.MinStats
-	for _, g := range r.ClassMinStats {
-		if class >= 0 && class < 31 && g.Classes&(1<<class) != 0 {
-			out = g.Stats
+// classGroup is the last of the rank's class groups that holds the class, nil
+// for none.
+func (r *CMRank) classGroup(class int) *CMClassStats {
+	var out *CMClassStats
+	for i := range r.ClassMinStats {
+		if g := &r.ClassMinStats[i]; class >= 0 && class < 31 && g.Classes&(1<<class) != 0 {
+			out = g
 		}
 	}
 	return out
 }
 
+// MinStatsFor is the base stats the rank needs of a character of the class:
+// the last of its class groups that holds the class, else MinStats. Of a
+// group of either stats (Any) every one is given: minStatsShown is one's.
+func (r *CMRank) MinStatsFor(class int) [7]int {
+	if g := r.classGroup(class); g != nil {
+		return g.Stats
+	}
+	return r.MinStats
+}
+
+// minStatsShown is what the rank is shown to need of the player (the window's
+// requirements): MinStatsFor, and of a group of either stats only one, the
+// first the player has (its base and masteries, as cmBlockLocked counts),
+// else the first written.
+func (r *CMRank) minStatsShown(p *Player) [7]int {
+	g := r.classGroup(p.Class)
+	if g == nil || !g.Any || len(g.Order) == 0 {
+		return r.MinStatsFor(p.Class)
+	}
+	pick := g.Order[0]
+	have := cmBaseStats(p)
+	for _, i := range g.Order {
+		if have[i] >= g.Stats[i] {
+			pick = i
+			break
+		}
+	}
+	var out [7]int
+	out[pick] = g.Stats[pick]
+	return out
+}
+
+// cmBaseStats is the stats a rank's minstats are held to: the base and the
+// masteries' (no gear, no spells).
+func cmBaseStats(p *Player) [7]int {
+	base := [7]int{p.BaseStr, p.BaseSta, p.BaseAgi, p.BaseDex, p.BaseWis, p.BaseInt, p.BaseCha}
+	for i := range base {
+		base[i] += p.CMEffects[i]
+	}
+	return base
+}
+
 // parseMinStats reads minstats: "STR:100,STA:150" for every class, then any
 // groups after a ";" ending "@mask" for the classes of the mask (the classes
-// column's bits); a group without a mask adds to the first.
+// column's bits); a group without a mask adds to the first. A masked group
+// whose stats have "|" between them needs one of them (CMClassStats.Any).
 func parseMinStats(s string) (all [7]int, groups []CMClassStats) {
 	for _, part := range strings.Split(s, ";") {
 		stats, mask, masked := strings.Cut(part, "@")
+		anyOf := masked && strings.Contains(stats, "|")
 		var v [7]int
-		for k, n := range parseStatList(stats) {
-			if slot, ok := cmStatSlots[k]; ok && slot < 7 {
-				v[slot] = n
+		var order []int
+		for _, f := range strings.FieldsFunc(stats, func(c rune) bool { return c == ',' || c == '|' }) {
+			for k, n := range parseStatList(f) {
+				if slot, ok := cmStatSlots[k]; ok && slot < 7 {
+					v[slot] += n
+					order = append(order, slot)
+				}
 			}
 		}
 		if !masked {
@@ -267,7 +321,11 @@ func parseMinStats(s string) (all [7]int, groups []CMClassStats) {
 		if err != nil || m <= 0 {
 			continue
 		}
-		groups = append(groups, CMClassStats{Classes: m, Stats: v})
+		g := CMClassStats{Classes: m, Stats: v}
+		if anyOf {
+			g.Any, g.Order = true, order
+		}
+		groups = append(groups, g)
 	}
 	return all, groups
 }
@@ -468,13 +526,13 @@ func (r *CMRank) offered(p *Player) bool {
 		// one character's alone (OnlyFor), and of its classes and races
 		return p != nil && p.CharServerID == r.OnlyFor && r.classRaceOffered(p.Class, p.Race)
 	}
-	return r.OfferedTo(p.Class, p.Race)
+	return r.classRaceOffered(p.Class, p.Race)
 }
 
 // OfferedTo is whether the rank is listed for a character of the class and
 // race: enabled, and for both (the Spell Archivist's, handlers/archivistmastery.go).
 func (r *CMRank) OfferedTo(class, race int) bool {
-	return r.OnlyFor == 0 && r.classRaceOffered(class, race)
+	return r.OnlyFor == 0 && database.HeroicMasteryBoss(r.ID) == "" && r.classRaceOffered(class, race)
 }
 
 // classRaceOffered is OfferedTo whoever the rank is for: enabled, and for the
@@ -639,8 +697,14 @@ func CMStateOfPlayer(p *Player) CMState { return p.cmStateLocked() }
 // handler reads them, the book off the database and the quests off the quest
 // engine, before it asks the World).
 type CMKnows struct {
-	Book, Quests map[int]bool
-	QuestNames   map[int]string
+	Book, Quests  map[int]bool
+	QuestNames    map[int]string
+	HeroicUnlocks map[string]bool
+}
+
+func (r *CMRank) unlockedBy(k CMKnows) bool {
+	boss := database.HeroicMasteryBoss(r.ID)
+	return boss == "" || k.HeroicUnlocks[boss]
 }
 
 // cmBlockLocked is why the player cannot buy the rank now, "" when it can
@@ -685,10 +749,23 @@ func (w *World) cmBlockLocked(p *Player, r *CMRank, k CMKnows) string {
 	if p.Mastery.Spent < r.Spent {
 		return fmt.Sprintf("You must have spent %d mastery points to buy %s.", r.Spent, r.Name)
 	}
-	base := [7]int{p.BaseStr, p.BaseSta, p.BaseAgi, p.BaseDex, p.BaseWis, p.BaseInt, p.BaseCha}
-	for i, need := range r.MinStatsFor(p.Class) {
-		if need > 0 && base[i]+p.CMEffects[i] < need {
-			return fmt.Sprintf("Your %s must be at least %d to buy %s.", statNames[i], need, r.Name)
+	have := cmBaseStats(p)
+	if g := r.classGroup(p.Class); g != nil && g.Any && len(g.Order) > 0 {
+		// one of them is enough (CMClassStats.Any)
+		met := false
+		var words []string
+		for _, i := range g.Order {
+			met = met || have[i] >= g.Stats[i]
+			words = append(words, fmt.Sprintf("%s %d", statNames[i], g.Stats[i]))
+		}
+		if !met {
+			return fmt.Sprintf("You need %s to buy %s.", strings.Join(words, " or "), r.Name)
+		}
+	} else {
+		for i, need := range r.MinStatsFor(p.Class) {
+			if need > 0 && have[i] < need {
+				return fmt.Sprintf("Your %s must be at least %d to buy %s.", statNames[i], need, r.Name)
+			}
 		}
 	}
 	for _, a := range r.Requires {
@@ -728,7 +805,11 @@ func (r *CMRank) unmetQuests(k CMKnows) []string {
 }
 
 // CMList is the window's list for the session's player: every rank its
-// class and race are offered, owned and known flags its own.
+// class and race are offered, and every rank it owns whether or not they are
+// (a GM's race change keeps the old race's master class: Heirloom petition
+// 3023, an Erudite made a Gnoll who kept Scholar; its ranks still count,
+// refreshCMLocked, and are listed so the window shows them), owned and known
+// flags its own.
 func (w *World) CMList(sess *session.Session, k CMKnows) []CMEntry {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -738,10 +819,10 @@ func (w *World) CMList(sess *session.Session, k CMKnows) []CMEntry {
 	}
 	var out []CMEntry
 	for _, r := range w.cms.order {
-		if !r.offered(p) {
+		_, owned := p.CMs[r.ID]
+		if (!r.offered(p) || !r.unlockedBy(k)) && !owned {
 			continue
 		}
-		_, owned := p.CMs[r.ID]
 		out = append(out, CMEntry{ID: r.ID, Parent: r.Parent, Category: r.Category, Cost: r.Cost,
 			Owned: owned, Known: !owned && w.cmBlockLocked(p, r, k) == "", Name: r.Name})
 	}
@@ -762,7 +843,7 @@ func (w *World) CMOpenedBy(sess *session.Session, questID int, k CMKnows) []stri
 	}
 	var out []string
 	for _, r := range w.cms.order {
-		if !r.offered(p) || !slices.Contains(r.RequireQuests, questID) {
+		if !r.offered(p) || !r.unlockedBy(k) || !slices.Contains(r.RequireQuests, questID) {
 			continue
 		}
 		if _, owned := p.CMs[r.ID]; owned {
@@ -869,10 +950,13 @@ func (w *World) CMNodeOf(sess *session.Session, id int, k CMKnows) (CMNode, bool
 		return CMNode{}, false
 	}
 	_, owned := p.CMs[r.ID]
+	if !owned && !r.unlockedBy(k) {
+		return CMNode{}, false
+	}
 	block := w.cmBlockLocked(p, r, k)
 	n := CMNode{CMEntry: CMEntry{ID: r.ID, Parent: r.Parent, Category: r.Category, Cost: r.Cost,
 		Owned: owned, Known: !owned && block == "", Name: r.Name},
-		Level: r.Level, Spent: r.Spent, MinStats: r.MinStatsFor(p.Class), Rank: r.Rank, Title: r.Name}
+		Level: r.Level, Spent: r.Spent, MinStats: r.minStatsShown(p), Rank: r.Rank, Title: r.Name}
 	n.Text = r.Description
 	if n.Text == "" {
 		n.Text = r.Mastery
@@ -1004,7 +1088,7 @@ func (w *World) BuyCM(sess *session.Session, id int, k CMKnows) CMResult {
 		return CMResult{Refusal: "No mastery can be bought here."}
 	}
 	r := w.cms.byID[id]
-	if r == nil || !r.offered(p) {
+	if r == nil || !r.offered(p) || !r.unlockedBy(k) {
 		return CMResult{Refusal: "That mastery is not offered to you."}
 	}
 	if why := w.cmBlockLocked(p, r, k); why != "" {

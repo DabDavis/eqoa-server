@@ -226,9 +226,11 @@ func companionNamesOwner(named, owner string) bool {
 //
 // A GM's spawn (SpawnGMCopy) takes part too, but only in the pair its spawning
 // made (gmCompanionOf: gmcompanions.go), never one read off the spawns.
+//
+// A pet a creature summoned (creaturepets.go: petOf) takes part too, in the pair its making made alone.
 func companionFighter(n *NPC) bool {
 	return n != nil && n.Owner == 0 && n.Charm == nil && n.NPCType&0x80 == 0 && n.Dummy == NotDummy &&
-		(!n.Temporary || n.Instance != 0 || n.GMSpawn) && !n.SpawnOnly
+		(!n.Temporary || n.Instance != 0 || n.GMSpawn || n.petOf != 0) && !n.SpawnOnly
 }
 
 // companionPetRuleLocked is whether a creature called name is a pet by its name
@@ -312,6 +314,14 @@ func (w *World) linkCompanionsLocked() {
 	others := w.companionScratch[:0] // the other fighters, in the map's order
 	for _, n := range w.NPCs {
 		if !companionFighter(n) {
+			continue
+		}
+		if n.petOf != 0 {
+			// a pet its owner summoned: its owner's, no other (creaturepets.go)
+			if o := w.NPCs[n.petOf]; o != nil && companionFighter(o) {
+				w.companionOf[n.ServerID] = o.ServerID
+				w.companions[o.ServerID] = append(w.companions[o.ServerID], n.ServerID)
+			}
 			continue
 		}
 		if n.GMSpawn {
@@ -470,6 +480,26 @@ func (w *World) companionsBackLocked(owner *NPC) {
 			w.respawnNPCLocked(p)
 		}
 	}
+}
+
+// companionAwaitsOwnerLocked is whether a dead creature's own pet waits for its owner to come back before it
+// does (corpseSystem): its owner dead, it returns with it (companionsBackLocked) and never alone. Heirloom
+// petitions 2905/2907 (2026-11-24, Guk's froglok tal shamans: "companion spirits are not being summoned by froglok
+// tal shamans and are not attacking with them"): a Companion Spirit killed beside its shaman (by the same blows,
+// so no death with its master) came back on its own respawn 95 s later while the shaman lay dead, and stood alone
+// on its spawn, no one's to fight with; a pet killed first did the same. An owner alive (the pet killed alone),
+// gone, or no creature's pet at all: the pet's own respawn, as ever. Must be called with the lock held.
+func (w *World) companionAwaitsOwnerLocked(pet *NPC) bool {
+	if !companionFighter(pet) {
+		return false
+	}
+	w.linkCompanionsLocked()
+	o, ok := w.companionOf[pet.ServerID]
+	if !ok {
+		return false
+	}
+	m := w.NPCs[o]
+	return m != nil && companionFighter(m) && m.Dead
 }
 
 // companionsFollowLocked walks an owner's pets with it as it wanders (the

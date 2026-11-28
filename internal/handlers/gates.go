@@ -26,6 +26,9 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 	if gw == nil || t.Sess == nil || t.P == nil {
 		return
 	}
+	if t.RaidEntry != 0 {
+		defer gw.FinishRaidEntry(t.P.ServerID, t.RaidEntry)
+	}
 	to := t.To
 	if t.Home != 0 {
 		x, y, z, world, via, ok := homeOf(gw, gw.FindSessionByEntityID(t.Home), t.Home)
@@ -44,6 +47,17 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 	if _, err := ValidateTeleport(to.X, to.Y, to.Z, to.World); err != nil {
 		log.Printf("Gate: %q's landing for %s is no place to stand (%v); it stays", t.Spell, t.P.Name, err)
 		return
+	}
+	if t.Via != 0 {
+		// a summon into a dungeon instance: its player joins the summoner's
+		// instance by the door's rules, or stays (entity/dungeonsummon.go;
+		// petition 2972: it landed in none and was sent out)
+		if why, ok := gw.JoinInstanceOf(t.P.ServerID, t.Via, false); !ok {
+			portalRefuse(t.Sess, why)
+			portalRefuse(gw.FindSessionByEntityID(t.Via), why)
+			log.Printf("Gate: %q leaves %s behind: %s", t.Spell, t.P.Name, why)
+			return
+		}
 	}
 	// the world and the place set under the lock, standing still, as a
 	// respawn's are (the same move)

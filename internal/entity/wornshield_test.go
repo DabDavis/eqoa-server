@@ -182,6 +182,22 @@ func TestAWornShieldAnswersBesideASpellShield(t *testing.T) {
 	}
 }
 
+// Packmaster's Band of Darkness (Heirloom petition 3035) answers as the
+// Ascended Seraphic Planar Chestplate does, by its own name.
+func TestPackmastersBandIsTheAscendedSeraphic(t *testing.T) {
+	SetAscendedItems(map[int]int{980041: 8527})
+	defer SetAscendedItems(nil)
+	want, ok := WornShieldOf(980041, "Ascended Seraphic Planar Chestplate")
+	if !ok || want.Damage != 83 || want.DamageMax != 132 || want.Heal != 83 || want.HealMax != 132 || want.Scale != StatInt || !want.Line {
+		t.Fatalf("the Ascended Seraphic Planar: %+v %v", want, ok)
+	}
+	got, ok := WornShieldOf(1000819, "Packmaster's Band of Darkness")
+	want.Item = "Packmaster's Band of Darkness"
+	if !ok || got != want {
+		t.Errorf("the band: %+v %v, want %+v", got, ok, want)
+	}
+}
+
 // The Seraphic Planar (the user, 2026-11-05: "75 heal and damage. scales with
 // int higher, one of the very best in the game"): both 75 at no INT, 120 at
 // the wearer's INT cap (the user, 2026-11-08: "the damage/heal shield should
@@ -419,5 +435,31 @@ func TestThePositronianShieldsAnswer(t *testing.T) {
 		if s, ok := WornShieldOf(c.id, c.name); !ok || s.Damage != c.want || !s.Undead {
 			t.Errorf("%d %q: %+v %v, want %d on undead", c.id, c.name, s, ok, c.want)
 		}
+	}
+}
+
+// The Ascended Breastplate of the Anointed (980040, Heirloom petition 3210) heals on the
+// Seraphic Planar's curve driven by CHA: 75 at none to exactly 120 at the cap (not a
+// tenth more), its heal hate; the base record and an Ascended copy of another keep theirs.
+func TestAscendedAnointedHealsOnTheSeraphicCurveByCha(t *testing.T) {
+	SetAscendedItems(map[int]int{980040: 1076})
+	defer SetAscendedItems(nil)
+	s, ok := WornShieldOf(980040, "Ascended Breastplate of the Anointed")
+	if !ok || !s.Line || s.Scale != StatCha || s.Heal != 75 || s.HealMax != 120 || !s.Hate || s.Damage != 0 {
+		t.Fatalf("Ascended Anointed: %+v %v", s, ok)
+	}
+	c, _ := casterAndCrab(t)
+	capCha := c.p.StatCapOf(StatCha)
+	for _, k := range []struct{ cha, want int }{{0, 75}, {capCha / 2, 75 + 45*(capCha/2)/capCha}, {capCha, 120}, {capCha + 100, 120}} {
+		c.p.Cha, c.p.Mods.Cha = k.cha, 0
+		if _, heal, _ := s.forWearer(c.p, procIntn); heal != k.want {
+			t.Errorf("CHA %d: heals %d, want %d", k.cha, heal, k.want)
+		}
+	}
+	if b, _ := WornShieldOf(1076, "Breastplate of the Anointed"); b != func() WornShield { x := anointed; x.Item = "Breastplate of the Anointed"; return x }() {
+		t.Errorf("the base changed: %+v", b)
+	}
+	if h, _ := WornShieldOf(990165, "Breastplate of the Anointed"); h.Heal != 15 || h.HealMax != 75 || h.Line {
+		t.Errorf("the Heirloom copy changed: %+v", h)
 	}
 }

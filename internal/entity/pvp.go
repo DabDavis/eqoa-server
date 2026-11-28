@@ -314,7 +314,6 @@ func (w *World) pvpEngageOnLocked(p *Player, id EntityID, name string, objectID 
 	p.AttackTarget, p.AttackObjectID = id, objectID
 	p.pressed(now)
 	w.breakInvisLocked(p, "an attack")
-	w.breakBoardWolfLocked(p, "an attack")
 	log.Printf("PvP: %s engages %s (swing %d, %v, reach %.1f)", p.Name, name, swing.Kind, swing.Delay, swing.Reach)
 }
 
@@ -435,6 +434,9 @@ func (w *World) pvpSpellTargetLocked(p *Player, spell *CastSpell, target Entity)
 		return nil, "", false
 	}
 	if !p.pvpFoe(t) {
+		if hateDropAtFriend(spell) {
+			return nil, "", false // a hate-reducer on a friend (hatedrop.go)
+		}
 		if why := pvpRefusal(p, t); why != "" {
 			return nil, why, true
 		}

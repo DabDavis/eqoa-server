@@ -140,6 +140,8 @@ func main() {
 	accountStore := database.NewSQLiteAccountStore(db)
 	inventoryStore := database.NewInventoryStore(db)
 	spellbookStore := database.NewSpellbookStore(db)
+	// the spell merchants vanilla's minimap colours (handlers/npcroles.go)
+	handlers.SetNpcRoleStore(spellbookStore)
 
 	// Initialize game world
 	gameWorld := entity.NewWorld()
@@ -356,6 +358,7 @@ func main() {
 				map[bool]string{true: " (empty: no automatic weather, GM weather only)", false: ""}[pr == 0 && zn == 0])
 		}
 	}
+	gameWorld.SetMercDPSReductionPct(cfg.World.MercDPSReductionPct)
 	{ // an alchemist merc's stock and draughts (entity/mercbrew.go)
 		every, most, floor := time.Duration(0), -1, -1
 		if v := cfg.World.MercBrewSeconds; v != nil && *v > 0 {
@@ -466,6 +469,10 @@ func main() {
 	if _, _, err := gameWorld.LoadSpawnOnly(db); err != nil {
 		log.Printf("WARNING: %v; every NPC stands in the world", err)
 	}
+	// the pets creatures summon (table npcpets, entity/creaturepets.go)
+	if _, _, err := gameWorld.LoadCreaturePets(db); err != nil {
+		log.Printf("Creature pets: %v (no creature summons a pet)", err)
+	}
 	log.Printf("Creatures: %s", gameWorld.SpawnOnlySummary())
 	// The NPCs that stand only by day or only by night (entity/npctime.go,
 	// table npctime): after a keep restart the clock decides again
@@ -552,6 +559,12 @@ func main() {
 		log.Printf("Creatures: %s", l)
 	}
 	log.Printf("Creatures: %s", gameWorld.CharmSummary())
+	if cfg.World.Dungeons.HeroicMarks {
+		if err := gameWorld.LoadHeroicMarks(db); err != nil {
+			log.Fatalf("Heroic marks: %v", err)
+		}
+		log.Print("Heroic marks: enabled")
+	}
 	// The class masteries a character may buy (entity/cmbuy.go, table
 	// cmcatalog): with none, none is offered, and every stat cap is the
 	// level's
@@ -741,6 +754,7 @@ func main() {
 	formulaCtl.SetTell(func(line string) { handlers.TellGMs(sessionMgr, accountStore, nil, line) })
 	handlers.SetFormulaControl(formulaCtl, cfg.GM.AdminLevel)
 	go formulaCtl.Watch(nil)
+	gameWorld.SetVampireFemaleBody(cfg.World.VampireFemaleBody) // entity/illusion.go
 	gameWorld.SetJumps(cfg.World.Jump) // entity/jump.go, handlers/jump.go
 	handlers.SetJumps(cfg.World.Jump)
 	if cfg.World.Jump {
@@ -891,6 +905,10 @@ func main() {
 	handlers.SetMailPostage(cfg.World.MailPostage)
 	// a monster's name and level on the talk button (handlers/mobinfo.go)
 	handlers.SetMobInfo(cfg.World.MobInfo)
+	handlers.SetMobDetails(cfg.World.MobDetails)
+	if cfg.World.MobDetails {
+		log.Printf("Mob details: a creature's details and loot chart on a client's ask (world.mob_details)")
+	}
 	if cfg.World.MobInfo {
 		log.Printf("Mob info: a monster with nothing to say shows its name and level (world.mob_info)")
 	}

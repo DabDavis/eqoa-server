@@ -3,6 +3,7 @@ package entity
 import (
 	"encoding/binary"
 	"log"
+	"slices"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -71,6 +72,10 @@ import (
 // receiver's own always among them, with the count of all and their whole.
 // Nothing is kept over a restart but the client's answer (keep.go): a fight on
 // then ends there, and the next figure starts another.
+//
+// Layout 2 (since 2026-11-25, Heirloom petition 3030) adds each line's healing,
+// what its heals restored, and the power it gave others (dpsheal.go), counted on
+// the same fight: neither starts a fight nor lengthens one.
 
 // DPSMeterLinesMost is the most lines a message carries: a raid's top, the
 // receiver's own taking the last place when it is not among them. With names of
@@ -99,8 +104,27 @@ const dpsMeterEvery = time.Second
 // dpsMeterTicks is how often the system looks: half a second.
 const dpsMeterTicks = 5
 
-// dpsMeterLayout is OpcodeDPSMeterData's layout, the one the offer names.
+// dpsMeterLayout is OpcodeDPSMeterData's first layout, damage alone: every
+// client that asked before 2026-11-25 reads it.
 const dpsMeterLayout = 1
+
+// DPSMeterLayoutNewest is the newest layout the server writes, the one its
+// offer names. Layout 4 includes mercenary contributions on each player's
+// row so the client can show or hide them without losing the split to paging.
+// Layout 5 (Heirloom petition 3136) is layout 4 with each merc's own figures
+// after the rows, for a client that shows each merc as a row of its own.
+// Layout 6 (Heirloom petition 3397) is layout 5 with the damage each line took
+// (dpstaken.go) and a merc row for every merc out in the group, none of
+// anything too.
+const DPSMeterLayoutNewest = 6
+
+// dpsMeterLayoutMercRows is the first layout with each merc's figures after
+// layout 4's rows (encodeDPSMeterBody).
+const dpsMeterLayoutMercRows = 5
+
+// dpsMeterLayoutTaken is the first layout with the damage each line took
+// (dpstaken.go) and a merc row for every merc out (dpsIdleMercRows).
+const dpsMeterLayoutTaken = 6
 
 // dpsNameBytes is the most bytes of a name sent, as a roster's (writeName8).
 const dpsNameBytes = 23
@@ -110,12 +134,22 @@ var dpsMeterNow = time.Now
 
 // dpsLine is one maker's damage in a fight: its name and class as they were
 // when it first counted (it may leave the world before the fight ends), its
-// damage and its pet's share of it.
+// damage and its pet's share of it; and (layout 2) its healing, what its heals
+// restored (healPet its pet's and merc's share of it), and the power it gave
+// others (dpsheal.go).
 type dpsLine struct {
-	name   string
-	class  int
-	damage int64
-	pet    int64
+	name    string
+	class   int
+	damage  int64
+	pet     int64
+	heal    int64
+	healPet int64
+	power   int64
+	// Mercenary contributions to damage, healing and power, in dpsWhat order.
+	merc [3]int64
+	// taken: the damage it took (dpstaken.go), takenMerc its mercs' share of it
+	taken     int64
+	takenMerc int64
 }
 
 // dpsFight is one fight of a group (a raid group's too) or of a player alone:
@@ -129,6 +163,9 @@ type dpsFight struct {
 	lines       map[EntityID]*dpsLine
 	group       *Group
 	solo        *Player
+	// mercs is each merc's own line (dpsmerc.go), its counts its owner's
+	// line's too
+	mercs map[EntityID]*dpsMercLine
 }
 
 // dpsMeter is a client's meter: the fight it is shown (view, its player's
@@ -137,6 +174,9 @@ type dpsFight struct {
 // sent), and what it was last sent of its view (due: send at the next pass, just
 // asked).
 type dpsMeter struct {
+	// layout: the data's layout the client answered (1, damage alone; 2,
+	// healing and power too; 3, separate mercs; 4, per-player mercenary shares)
+	layout  uint8
 	view    *dpsFight
 	shown   uint32
 	dropped uint32
@@ -145,25 +185,49 @@ type dpsMeter struct {
 	due     bool
 }
 
-// SetDPSMeter makes sess's player's client be sent the meter (on) or stop (off,
-// its fight forgotten); on, a fight under way goes out at the next pass. False
-// when sess has no player.
+// SetDPSMeter makes sess's player's client be sent the meter (on), in layout 1,
+// or stop (off): SetDPSMeterLayout's 1 or 0.
 func (w *World) SetDPSMeter(sess *session.Session, on bool) bool {
+	layout := uint8(0)
+	if on {
+		layout = dpsMeterLayout
+	}
+	return w.SetDPSMeterLayout(sess, layout)
+}
+
+// SetDPSMeterLayout makes sess's player's client be sent the meter in layout
+// (1 damage alone, 2 healing and power too; one past the newest is the
+// newest), or stop (0, its fight forgotten); on, a fight under way goes out at
+// the next pass. False when sess has no player.
+func (w *World) SetDPSMeterLayout(sess *session.Session, layout uint8) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil {
 		return false
 	}
+	layout = min(layout, DPSMeterLayoutNewest)
 	switch {
-	case !on:
+	case layout == 0:
 		p.dps = nil
 	case p.dps == nil:
-		p.dps = &dpsMeter{}
+		p.dps = &dpsMeter{layout: layout}
 	default:
-		p.dps.due = true
+		p.dps.layout = layout
+		p.dps.sent, p.dps.due = "", true
 	}
 	return true
+}
+
+// DPSMeterLayout is the layout sess's player's client is sent the meter in, 0
+// when it asked for none.
+func (w *World) DPSMeterLayout(sess *session.Session) uint8 {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if p := w.sessionPlayerLocked(sess); p != nil && p.dps != nil {
+		return max(p.dps.layout, dpsMeterLayout)
+	}
+	return 0
 }
 
 // DPSMeter is whether sess's player's client asked for a damage meter.
@@ -233,7 +297,7 @@ func (w *World) dpsFigureLocked(sess *session.Session, n int, kind numberKind, t
 	if p == nil || n <= 0 || w.friendlyFigureLocked(sess, p, target) {
 		return
 	}
-	w.dpsCountLocked(p, n, kind.byHelper(), dpsMeterNow())
+	w.dpsAddByLocked(p, dpsDamage, n, kind, w.dpsFigureMercLocked(p, kind), dpsMeterNow())
 }
 
 // friendlyFigureLocked is whether a figure on target (the id sess's client knows
@@ -263,11 +327,46 @@ func (w *World) friendlyFigureLocked(sess *session.Session, p *Player, target ui
 // had. Every member's meter is shown that fight. Must be called with the lock
 // held.
 func (w *World) dpsCountLocked(maker *Player, n int, byPet bool, now time.Time) {
+	w.dpsAddLocked(maker, dpsDamage, n, byPet, now)
+}
+
+// dpsWhat is which of a line's figures a count adds to.
+type dpsWhat uint8
+
+const (
+	dpsDamage dpsWhat = iota
+	dpsHeal
+	dpsPower
+	// dpsTaken: damage taken (dpstaken.go), counted only into a fight under way
+	dpsTaken
+)
+
+// dpsAddLocked counts n of maker's what (byPet: its pet's or merc's) at now on
+// the fight of maker's group as it is (alone, maker's own). Damage starts a
+// fight when none is under way and is what its length runs to; healing and
+// power count only on a fight under way, and neither starts one nor lengthens
+// it: a heal out of a fight (a top-up, a long buff's heal over time) is no
+// fight, and a fight's length is its damage's. Must be called with the lock
+// held.
+func (w *World) dpsAddLocked(maker *Player, what dpsWhat, n int, byPet bool, now time.Time) {
+	var kind numberKind
+	if byPet {
+		kind = numberByPet
+	}
+	w.dpsAddByLocked(maker, what, n, kind, 0, now)
+}
+
+// dpsAddByLocked uses the figure's helper flags to attribute a contribution.
+// The mercenary's ID is optional. Must be called with the lock held.
+func (w *World) dpsAddByLocked(maker *Player, what dpsWhat, n int, kind numberKind, merc EntityID, now time.Time) {
 	if maker == nil || n <= 0 {
 		return
 	}
 	at := w.dpsScopeLocked(maker)
 	f := *at
+	if what != dpsDamage && (f == nil || !f.live) {
+		return
+	}
 	if f == nil || !f.live {
 		if w.dpsFight == 0 {
 			// numbers from the clock's milliseconds: a restarted process's
@@ -293,6 +392,36 @@ func (w *World) dpsCountLocked(maker *Player, n int, byPet bool, now time.Time) 
 		l = &dpsLine{name: maker.Name, class: maker.Class}
 		f.lines[maker.ServerID] = l
 	}
+	if kind&numberByMerc != 0 || merc != 0 {
+		if what < dpsTaken {
+			l.merc[what] += int64(n)
+		}
+		if merc != 0 {
+			ml := w.dpsMercLineLocked(f, maker, merc)
+			ml.add(what, n)
+			if kind&numberByPet != 0 {
+				ml.addPet(what, n) // the merc's own pet's (dpsmerc.go)
+			}
+		}
+	}
+	byPet := kind.byHelper()
+	switch what {
+	case dpsHeal:
+		l.heal += int64(n)
+		if byPet {
+			l.healPet += int64(n)
+		}
+		return
+	case dpsPower:
+		l.power += int64(n)
+		return
+	case dpsTaken:
+		l.taken += int64(n)
+		if kind&numberByMerc != 0 || merc != 0 {
+			l.takenMerc += int64(n)
+		}
+		return
+	}
 	l.damage += int64(n)
 	if byPet {
 		l.pet += int64(n)
@@ -307,6 +436,11 @@ type dpsRow struct {
 	id    EntityID
 	line  dpsLine
 	flags byte
+	// owner is a merc's line's owner's name (layout 3, dpsmerc.go)
+	owner string
+	// mercs is a player's line's mercs' own lines, the most damage first
+	// (layout 5: dpsMercRows)
+	mercs []dpsRow
 }
 
 // dpsRowsLocked is every line of fight f as p's meter is sent it, in the order
@@ -345,16 +479,23 @@ func (w *World) dpsRowsLocked(p *Player, m *dpsFight) []dpsRow {
 			rows[i].flags |= 2
 		}
 	}
-	sort.Slice(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if a.line.damage != b.line.damage {
-			return a.line.damage > b.line.damage
+	sortDPSRows(rows)
+	return rows
+}
+
+// dpsRowsForLocked is dpsRowsLocked's in layout: in 3, each merc's line
+// apart (dpsSplitMercs). Must be called with the lock held.
+func (w *World) dpsRowsForLocked(p *Player, f *dpsFight, layout uint8) []dpsRow {
+	rows := w.dpsRowsLocked(p, f)
+	switch {
+	case layout == 3:
+		rows = dpsSplitMercs(rows, f, p)
+	case layout >= dpsMeterLayoutMercRows:
+		dpsMercRows(rows, f, p)
+		if layout >= dpsMeterLayoutTaken {
+			w.dpsIdleMercRowsLocked(rows, p)
 		}
-		if a.line.name != b.line.name {
-			return a.line.name < b.line.name
-		}
-		return a.id < b.id
-	})
+	}
 	return rows
 }
 
@@ -372,21 +513,88 @@ func dpsName(s string) string {
 	return s[:end]
 }
 
-// encodeDPSMeter is OpcodeDPSMeterData's body (past its opcode) for a fight of
-// number fight, over or not, length long, of rows in their order: the first
-// DPSMeterLinesMost, the receiver's own (flag 1) in the last place when it is
-// not among them, its place among all of them said (0 for none).
+// encodeDPSMeter is OpcodeDPSMeterData's body (past its opcode) in layout 1
+// (encodeDPSMeterLayout's).
 func encodeDPSMeter(fight uint32, over bool, length time.Duration, rows []dpsRow) []byte {
-	var total int64
+	return encodeDPSMeterLayout(dpsMeterLayout, fight, over, length, rows)
+}
+
+// encodeDPSMeterLayout is OpcodeDPSMeterData's body (past its opcode) in layout
+// for a fight of number fight, over or not, length long, of rows in
+// their order (the most damage first). Layout 1: the first DPSMeterLinesMost,
+// the receiver's own (flag 1) in the last place when it is not among them, its
+// place among all of them said (0 for none). Layout 2: the same header, then the
+// healing and the power of all lines and the receiver's own places by each, and
+// the lines sent are those with the best place by any of the three (so a raid's
+// top healers and power givers are among them whatever their damage), still in
+// the order of damage, the receiver's own always among them; each line its
+// healing, its pet's share of it and its power after its pet's damage.
+//
+// Layout 3 (Heirloom petition 3134) is layout 2 with each merc's line apart
+// (dpsSplitMercs: flag 4, 8 the receiver's own merc), and each line its owner's
+// name after its own (u8 bytes and UTF-8; none but a merc's line's). The owners'
+// names are left out (each none) of a message they would make longer than
+// dpsMeterBodyMost.
+//
+// Layout 4 sends player rows with the combined totals in the layout 2 header.
+// Before the row count it adds three merc-free u32 totals and three u16 places
+// (damage, healing, power). Each row shows the player and their regular pet.
+// If flag 4 is set, three u32 mercenary contributions follow the player name.
+//
+// Layout 5 (Heirloom petition 3136: "Can we keep the option to see each merc's
+// DPS individually?") is layout 4's encoding of the rows (chosen with each
+// row's merc lines counted in the message's room), then a u8 count and each merc
+// line of the rows sent: u8 flags (4, 8 the receiver's own merc, 2 its owner
+// no longer in the group), u8 class, five u32s as a row's (damage, its own
+// pet's share, healing, its pet's share, power), u8 its owner's place among
+// the rows sent (0 the first), then its name (u8 bytes and UTF-8). An owner's
+// row's merc shares are its mercs' figures summed, so a client draws each merc
+// apart by taking them off it. The rows chosen leave room for their mercs; one
+// that still would not fit (dpsMeterBodyMost) is left out, the most damage kept,
+// and stays in its owner's merc shares.
+func encodeDPSMeterLayout(layout uint8, fight uint32, over bool, length time.Duration, rows []dpsRow) []byte {
+	out := encodeDPSMeterBody(layout, fight, over, length, rows, true)
+	if layout == 3 && len(out) > dpsMeterBodyMost {
+		out = encodeDPSMeterBody(layout, fight, over, length, rows, false)
+	}
+	return out
+}
+
+// dpsMeterBodyMost is the longest OpcodeDPSMeterData body a message carries
+// with room to spare (protocol.DefaultMessageSize, its opcode and more).
+const dpsMeterBodyMost = protocol.DefaultMessageSize - 16
+
+// encodeDPSMeterBody is encodeDPSMeterLayout's, owners false leaving layout 3's
+// owners' names out.
+func encodeDPSMeterBody(layout uint8, fight uint32, over bool, length time.Duration, rows []dpsRow, owners bool) []byte {
+	var total, heal, power, taken int64
+	var withoutMercs [3]int64
 	mine := -1
 	for i, r := range rows {
 		total += r.line.damage
+		heal += r.line.heal
+		power += r.line.power
+		taken += r.line.taken
+		if layout >= 4 {
+			withoutMercs[dpsDamage] += r.line.damage - r.line.merc[dpsDamage]
+			withoutMercs[dpsHeal] += r.line.heal - r.line.merc[dpsHeal]
+			withoutMercs[dpsPower] += r.line.power - r.line.merc[dpsPower]
+		}
 		if r.flags&1 != 0 && mine < 0 {
 			mine = i
 		}
 	}
 	shown := rows
-	if len(shown) > DPSMeterLinesMost {
+	healPlace, powerPlace, takenPlace := 0, 0, 0
+	var withoutMercPlaces [3]int
+	if layout >= 2 {
+		var keep []int
+		keep, healPlace, powerPlace, withoutMercPlaces, takenPlace = dpsBestRows(rows, mine, layout >= 4, layout >= dpsMeterLayoutMercRows, layout >= dpsMeterLayoutTaken)
+		shown = make([]dpsRow, len(keep))
+		for k, i := range keep {
+			shown[k] = rows[i]
+		}
+	} else if len(shown) > DPSMeterLinesMost {
 		shown = append([]dpsRow(nil), rows[:DPSMeterLinesMost]...)
 		if mine >= DPSMeterLinesMost {
 			shown[DPSMeterLinesMost-1] = rows[mine]
@@ -397,23 +605,250 @@ func encodeDPSMeter(fight uint32, over bool, length time.Duration, rows []dpsRow
 	if over {
 		state = 1
 	}
-	out := []byte{dpsMeterLayout}
+	out := []byte{max(layout, dpsMeterLayout)}
 	out = binary.LittleEndian.AppendUint32(out, fight)
 	out = append(out, state)
 	out = binary.LittleEndian.AppendUint32(out, clamp(length.Milliseconds()))
 	out = binary.LittleEndian.AppendUint32(out, clamp(total))
 	out = binary.LittleEndian.AppendUint16(out, uint16(min(len(rows), 0xFFFF)))
 	out = binary.LittleEndian.AppendUint16(out, uint16(min(mine+1, 0xFFFF)))
+	if layout >= 2 {
+		out = binary.LittleEndian.AppendUint32(out, clamp(heal))
+		out = binary.LittleEndian.AppendUint32(out, clamp(power))
+		out = binary.LittleEndian.AppendUint16(out, uint16(min(healPlace, 0xFFFF)))
+		out = binary.LittleEndian.AppendUint16(out, uint16(min(powerPlace, 0xFFFF)))
+	}
+	if layout >= 4 {
+		for _, amount := range withoutMercs {
+			out = binary.LittleEndian.AppendUint32(out, clamp(amount))
+		}
+		for _, place := range withoutMercPlaces {
+			out = binary.LittleEndian.AppendUint16(out, uint16(min(place, 0xFFFF)))
+		}
+	}
+	if layout >= dpsMeterLayoutTaken {
+		out = binary.LittleEndian.AppendUint32(out, clamp(taken))
+		out = binary.LittleEndian.AppendUint16(out, uint16(min(takenPlace, 0xFFFF)))
+	}
 	out = append(out, byte(len(shown)))
 	for _, r := range shown {
-		name := dpsName(r.line.name)
+		l := r.line
+		name := dpsName(l.name)
+		if layout >= 4 {
+			l.damage -= l.merc[dpsDamage]
+			l.pet -= l.merc[dpsDamage]
+			l.heal -= l.merc[dpsHeal]
+			l.healPet -= l.merc[dpsHeal]
+			l.power -= l.merc[dpsPower]
+			if l.merc != [3]int64{} {
+				r.flags |= 4
+			}
+		}
 		out = append(out, r.flags, byte(max(0, min(r.line.class, 255))))
-		out = binary.LittleEndian.AppendUint32(out, clamp(r.line.damage))
-		out = binary.LittleEndian.AppendUint32(out, clamp(r.line.pet))
+		out = binary.LittleEndian.AppendUint32(out, clamp(l.damage))
+		out = binary.LittleEndian.AppendUint32(out, clamp(l.pet))
+		if layout >= 2 {
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.heal))
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.healPet))
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.power))
+		}
 		out = append(out, byte(len(name)))
 		out = append(out, name...)
+		if layout == 3 {
+			owner := ""
+			if owners {
+				owner = dpsName(r.owner)
+			}
+			out = append(out, byte(len(owner)))
+			out = append(out, owner...)
+		}
+		if layout >= 4 && r.flags&4 != 0 {
+			for _, amount := range l.merc {
+				out = binary.LittleEndian.AppendUint32(out, clamp(amount))
+			}
+		}
+		if layout >= dpsMeterLayoutTaken {
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.taken-l.takenMerc))
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.takenMerc))
+		}
+	}
+	if layout >= dpsMeterLayoutMercRows {
+		out = appendDPSMercRows(out, shown, clamp, layout >= dpsMeterLayoutTaken)
 	}
 	return out
+}
+
+// appendDPSMercRows is layout 5's merc lines after the rows (encodeDPSMeterLayout):
+// those of the rows shown, the most damage first, while they fit.
+func appendDPSMercRows(out []byte, shown []dpsRow, clamp func(int64) uint32, taken bool) []byte {
+	type merc struct {
+		r     dpsRow
+		owner int
+	}
+	var all []merc
+	for i, r := range shown {
+		if i > 0xFF {
+			break
+		}
+		for _, m := range r.mercs {
+			all = append(all, merc{r: m, owner: i})
+		}
+	}
+	sort.SliceStable(all, func(a, b int) bool { return all[a].r.line.damage > all[b].r.line.damage })
+	at := len(out)
+	out = append(out, 0)
+	n := 0
+	for _, m := range all {
+		name := dpsName(m.r.line.name)
+		size := 24 + len(name)
+		if taken {
+			size += 4
+		}
+		if n == 0xFF || len(out)+size > dpsMeterBodyMost {
+			break
+		}
+		l := m.r.line
+		out = append(out, m.r.flags, byte(max(0, min(l.class, 255))))
+		for _, v := range []int64{l.damage, l.pet, l.heal, l.healPet, l.power} {
+			out = binary.LittleEndian.AppendUint32(out, clamp(v))
+		}
+		out = append(out, byte(m.owner), byte(len(name)))
+		out = append(out, name...)
+		if taken {
+			out = binary.LittleEndian.AppendUint32(out, clamp(l.taken))
+		}
+		n++
+	}
+	out[at] = byte(n)
+	return out
+}
+
+// dpsBestRows selects the highest-ranked rows across metrics and reserves a
+// row for the receiver. Layout 4 considers ranks with mercenaries hidden too;
+// layout 5 (mercRows) counts each row's merc lines (appendDPSMercRows) in its
+// room, so the rows sent carry their mercs.
+func dpsBestRows(rows []dpsRow, mine int, mercShares, mercRows, takenRows bool) (keep []int, healPlace, powerPlace int, withoutMercPlaces [3]int, takenPlace int) {
+	n := len(rows)
+	healRank, powerRank := dpsRanks(rows, func(l *dpsLine) int64 { return l.heal }), dpsRanks(rows, func(l *dpsLine) int64 { return l.power })
+	var takenRank []int
+	if takenRows {
+		takenRank = dpsRanks(rows, func(l *dpsLine) int64 { return l.taken - l.takenMerc })
+	}
+	if mine >= 0 {
+		healPlace, powerPlace = healRank[mine]+1, powerRank[mine]+1
+		if takenRows {
+			takenPlace = takenRank[mine] + 1
+		}
+	}
+	keep = make([]int, n)
+	for i := range keep {
+		keep[i] = i
+	}
+	var withoutMercRanks [3][]int
+	if mercShares {
+		withoutMercRanks = [3][]int{
+			dpsRanks(rows, func(l *dpsLine) int64 { return l.damage - l.merc[dpsDamage] }),
+			dpsRanks(rows, func(l *dpsLine) int64 { return l.heal - l.merc[dpsHeal] }),
+			dpsRanks(rows, func(l *dpsLine) int64 { return l.power - l.merc[dpsPower] }),
+		}
+		if mine >= 0 {
+			for metric, ranks := range withoutMercRanks {
+				withoutMercPlaces[metric] = ranks[mine] + 1
+			}
+		}
+	} else if n <= DPSMeterLinesMost {
+		return keep, healPlace, powerPlace, withoutMercPlaces, takenPlace
+	}
+	best := func(i int) int {
+		rank := min(i, healRank[i], powerRank[i])
+		if mercShares {
+			rank = min(rank, withoutMercRanks[dpsDamage][i], withoutMercRanks[dpsHeal][i], withoutMercRanks[dpsPower][i])
+		}
+		if takenRows {
+			rank = min(rank, takenRank[i])
+		}
+		return rank
+	}
+	sort.SliceStable(keep, func(a, b int) bool { return best(keep[a]) < best(keep[b]) })
+	if mercShares {
+		// 49 bytes for the layout 4 header, including the row count (and
+		// layout 5's merc count after the rows; layout 6's taken whole and
+		// place).
+		budget := dpsMeterBodyMost - 49
+		size := func(i int) int { return dpsLayout4RowBytes(rows[i].line) }
+		if mercRows {
+			budget--
+			size = func(i int) int { return dpsLayout4RowBytes(rows[i].line) + dpsMercRowsBytes(rows[i].mercs) }
+		}
+		if takenRows {
+			budget -= 6
+			size = func(i int) int {
+				return dpsLayout4RowBytes(rows[i].line) + 8 + dpsMercRowsBytes(rows[i].mercs) + 4*len(rows[i].mercs)
+			}
+		}
+		limit := DPSMeterLinesMost
+		if mine >= 0 {
+			budget -= size(mine)
+			limit--
+		}
+		selected := keep[:0]
+		for _, i := range keep {
+			if len(selected) == limit {
+				break
+			}
+			if i == mine {
+				continue
+			}
+			if n := size(i); n <= budget {
+				selected = append(selected, i)
+				budget -= n
+			}
+		}
+		if mine >= 0 {
+			selected = append(selected, mine)
+		}
+		sort.Ints(selected)
+		return selected, healPlace, powerPlace, withoutMercPlaces, takenPlace
+	}
+	keep = keep[:DPSMeterLinesMost]
+	if mine >= 0 && !slices.Contains(keep, mine) {
+		keep[DPSMeterLinesMost-1] = mine
+	}
+	sort.Ints(keep)
+	return keep, healPlace, powerPlace, withoutMercPlaces, takenPlace
+}
+
+// dpsMercRowsBytes is the bytes layout 5's merc lines of a row take.
+func dpsMercRowsBytes(mercs []dpsRow) int {
+	n := 0
+	for _, m := range mercs {
+		n += 24 + len(dpsName(m.line.name))
+	}
+	return n
+}
+
+func dpsLayout4RowBytes(l dpsLine) int {
+	// Flags, class, five metric fields, name length, and name.
+	size := 23 + len(dpsName(l.name))
+	if l.merc != [3]int64{} {
+		size += 12
+	}
+	return size
+}
+
+// dpsRanks is each row's place (0 the first) by of: the most first, a tie in
+// the rows' own order.
+func dpsRanks(rows []dpsRow, of func(*dpsLine) int64) []int {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return of(&rows[order[a]].line) > of(&rows[order[b]].line) })
+	rank := make([]int, len(rows))
+	for place, i := range order {
+		rank[i] = place
+	}
+	return rank
 }
 
 // dpsMeterSystem ends the fights gone quiet, DPSMeterIdle after the last figure
@@ -470,7 +905,7 @@ func (w *World) dpsMeterSystem(now time.Time) {
 			// another group, or none: the view of the last fight ends, told
 			// once more as it stands, over, when it was being told
 			if old := m.view; old != nil && old.live && m.shown == old.number {
-				send(s, m, encodeDPSMeter(old.number, true, old.last.Sub(old.start), w.dpsRowsLocked(p, old)))
+				send(s, m, encodeDPSMeterLayout(m.layout, old.number, true, old.last.Sub(old.start), w.dpsRowsForLocked(p, old, m.layout)))
 			}
 			m.view, m.shown, m.sent, m.due = f, 0, "", true
 		}
@@ -478,7 +913,7 @@ func (w *World) dpsMeterSystem(now time.Time) {
 			return true
 		}
 		over := ending[f]
-		body := encodeDPSMeter(f.number, over, f.last.Sub(f.start), w.dpsRowsLocked(p, f))
+		body := encodeDPSMeterLayout(m.layout, f.number, over, f.last.Sub(f.start), w.dpsRowsForLocked(p, f, m.layout))
 		switch {
 		case over:
 			log.Printf("DPSMeter: %s's fight %d over (%d ms)", p.Name, f.number, f.last.Sub(f.start).Milliseconds())

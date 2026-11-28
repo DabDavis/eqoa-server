@@ -113,6 +113,25 @@ CREATE TABLE IF NOT EXISTS charquests (
 );
 CREATE INDEX IF NOT EXISTS idx_queststeps_target ON queststeps(target);
 CREATE INDEX IF NOT EXISTS idx_charquests_quest ON charquests(questid);
+CREATE TABLE IF NOT EXISTS charquesttrials (
+	serverid INTEGER NOT NULL,
+	questid  INTEGER NOT NULL,
+	deadline INTEGER NOT NULL DEFAULT 0,
+	until    INTEGER NOT NULL DEFAULT 0,
+	back     INTEGER NOT NULL DEFAULT 0,
+	factions TEXT NOT NULL DEFAULT '',
+	regain   INTEGER NOT NULL DEFAULT 0,
+	says     TEXT NOT NULL DEFAULT '',
+	owes     TEXT NOT NULL DEFAULT '',
+	owestep  INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (serverid, questid)
+);
+CREATE TABLE IF NOT EXISTS charquestpointers (
+	serverid INTEGER NOT NULL,
+	questid  INTEGER NOT NULL,
+	at       TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (serverid, questid)
+);
 `
 
 // initQuests moves Return Home's quest tables aside and makes the quest
@@ -136,6 +155,10 @@ func (db *SQLiteDB) initQuests() error {
 		{"quests", "excludes", `TEXT NOT NULL DEFAULT ''`},
 		{"quests", "asks", `TEXT NOT NULL DEFAULT ''`}, {"quests", "daygroup", `TEXT NOT NULL DEFAULT ''`},
 		{"quests", "untrusted", `TEXT NOT NULL DEFAULT ''`},
+		// a quest offered at a place (Quest.OfferAt; handlers/questplaceoffer.go)
+		{"quests", "offerworld", `INTEGER NOT NULL DEFAULT 0`}, {"quests", "offerx", `REAL NOT NULL DEFAULT 0`},
+		{"quests", "offery", `REAL NOT NULL DEFAULT 0`}, {"quests", "offerz", `REAL NOT NULL DEFAULT 0`},
+		{"quests", "offerradius", `REAL NOT NULL DEFAULT 0`}, {"quests", "offerheight", `REAL NOT NULL DEFAULT 0`},
 		{"queststeps", "anyorder", `INTEGER NOT NULL DEFAULT 0`},
 		{"queststeps", "exactbase", `INTEGER NOT NULL DEFAULT 0`},
 	} {
@@ -261,7 +284,51 @@ const (
 	// 2026-11-20: "spawning as Level 63 separate mobs and the original NPC is still standing there in human
 	// form"). A step's.
 	EventHide = "hide"
+	// EventDie: the NPC named NPC (none: the step's target) nearest the player within HideReach laid down
+	// dead (entity.World.DieNear): its death played, a corpse of nothing, no experience, faction or kill
+	// credit to anyone, back on its own respawn (Live petition 5638, the owner 2026-11-26: Delwin
+	// Stitchfinger eats Ilenar's poisoned chocolates in the Assassination quests). A step's.
+	EventDie = "die"
+	// EventPlayerDeath: the player laid down dead as the quest's price (entity.World.QuestDeath): a death as
+	// any other on its client, the respawn at its bind point, but no experience debt, no tunar lost, and never
+	// a Hardcore character's fall. The events written after it in the same list wait for that respawn and run
+	// a few seconds after it (handlers/questdeath.go). A step's on its done, or a quest's on its finish.
+	// Heirloom petition 3488 (Nathan, 2026-11-28, the owner approved as asked): Envaric Ascension's turn-in
+	// kills the player, who then has the port told at the spirit master.
+	EventPlayerDeath = "playerdeath"
+	// A trial's three setbacks (handlers/questtrials.go; Live petition 5663, the owner 2026-11-26: "fix these",
+	// the Were-Hunter Trials as eqoa.forumotion.com t235 has them). Each puts the quest back to an earlier step
+	// (Back), its Factions changed and, with Regain, that step not done again until the standing lost is
+	// earned back; Text is said.
+	//
+	// EventClock (a step's, on its start or done): the time the player has from then (Minutes) to reach step
+	// Until; still short of it when the time is up, the setback. Trainer Iruko's ten minutes, Master Landaar's
+	// fifteen. A clock runs whether the player is in the world or not, and over a restart (charquesttrials).
+	EventClock = "clock"
+	// EventWard (a step's, on its start): a place (World, X, Z, Radius) the player must not come into while
+	// on the step; coming in is the setback. The captured were-beast scared off by a hunter who goes
+	// straight at it.
+	EventWard = "ward"
+	// EventBack (a give or show step's, on lacking): the setback, when the step's NPC is talked to without
+	// what the step needs. Nivaan D'Tarin met without the Delegate's sealed letter.
+	EventBack = "back"
 )
+
+// EventLacking is a give or show step's time when its NPC is talked to while the player lacks what the step
+// needs (its notyet or reminder said first; questtrials.go).
+const EventLacking = "lacking"
+
+// EventNear is a step's time while the player on it stands within a place: the event's own (World, X, Z, Radius),
+// or the step's (World, X, Z, Radius, Height) when its X and Z are 0. The events of one place run together, once
+// each time the player comes in (it steps out and in again for another), and not while a trigger among them is
+// kept from firing by its lock (its Text said, once that coming in; they run the second the lock is free while it
+// stays). Heirloom petition 3332 (Lonewulf, 2026-11-27): "Tallon Zek" (101327) wakes its fortress at step 4's
+// reach, so a player already past step 4 when a run ended could never wake it again; the owner, 2026-11-27: "yes
+// build the fortress restart fix" (handlers/questnear.go).
+const EventNear = "near"
+
+// NearReach is a near event's radius when neither it nor its step names one: a reach step's own.
+const NearReach = 15
 
 // HideReach is how far from the player a hide event finds its NPCs.
 const HideReach = 40
@@ -274,8 +341,8 @@ const TeleportMainland = "mainland"
 // a step's; QuestEventActions every action, in the order the panel offers them.
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
-	StepEventWhens    = []string{EventStart, EventDone}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide}
+	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -291,7 +358,7 @@ func DoesStep(st *QuestStep) bool {
 // QuestEvent is one thing a quest or a step does at one of its times, kept as
 // a JSON array in the events column.
 type QuestEvent struct {
-	On     string `json:"on"`               // when: accept or finish (a quest's), start or done (a step's)
+	On     string `json:"on"`               // when: accept or finish (a quest's), start, done, lacking or near (a step's)
 	Do     string `json:"do"`               // what: popup, say, give, spawn, attack, visual, teleport, vampire
 	Text   string `json:"text,omitempty"`   // popup, say: the words (%p the player's name); trigger: said when its lock is held
 	Answer string `json:"answer,omitempty"` // popup: its one answer ("OK" when none)
@@ -373,6 +440,18 @@ type QuestEvent struct {
 	// has it: "you'll have to farm another Writ of the Wild"). 0 or a step not
 	// before the firing one: the firing step, what was taken handed back.
 	PutBack int `json:"putback,omitempty"`
+	// Until (clock): the step the player must reach before the time is up
+	Until int `json:"until,omitempty"`
+	// Back (clock, ward, back): the earlier step the quest is put back to by the setback
+	Back int `json:"back,omitempty"`
+	// Factions (clock, ward, back): the standings the setback changes ("Werehunters of Tunaria:-75")
+	Factions string `json:"factions,omitempty"`
+	// Regain (clock, ward, back): the step put back to is not done again until the standing the setback
+	// took is earned back
+	Regain bool `json:"regain,omitempty"`
+	// Radius (ward): how near its place the player may not come; (near) how near its place (World, X, Z; or the
+	// step's when X and Z are 0) the player stands for its events to run (EventNear)
+	Radius float32 `json:"radius,omitempty"`
 }
 
 // HoldTrigger is a step's held trigger event (Hold), nil for none.
@@ -459,6 +538,9 @@ func EventProblems(s string, step bool) []string {
 		if !containsString(whens, e.On) {
 			add(i, "on %q is not one of %s", e.On, strings.Join(whens, ", "))
 		}
+		if e.On == EventNear {
+			nearProblems(e, func(format string, a ...any) { add(i, format, a...) })
+		}
 		switch e.Do {
 		case EventPopup, EventSay:
 			if strings.TrimSpace(e.Text) == "" {
@@ -500,6 +582,14 @@ func EventProblems(s string, step bool) []string {
 			if e.Minutes < 0 || e.Minutes > 120 {
 				add(i, "hide's minutes %g is not 0 to 120", e.Minutes)
 			}
+		case EventDie:
+			if !step {
+				add(i, "a die is a step's: the NPC near the player then, its target unless named")
+			}
+		case EventPlayerDeath:
+			if e.On != EventDone && e.On != EventFinish {
+				add(i, "a playerdeath is a step's on its done or a quest's on its finish: the price paid as it is done")
+			}
 		case EventAttack:
 			if !step {
 				add(i, "an attack is a step's: the NPC near the player then, its target unless named")
@@ -534,6 +624,30 @@ func EventProblems(s string, step bool) []string {
 			if !step || e.On != EventStart {
 				add(i, "a dostep is a step's, on its start: the step tried at once")
 			}
+		case EventClock, EventWard, EventBack:
+			if !step {
+				add(i, "a %s is a step's: it puts the quest back to an earlier step", e.Do)
+			}
+			switch {
+			case e.Do == EventClock && e.On != EventStart && e.On != EventDone:
+				add(i, "a clock is a step's, on its start or done")
+			case e.Do == EventWard && e.On != EventStart:
+				add(i, "a ward is a step's, on its start: the place held while the step is the one to do")
+			case e.Do == EventBack && e.On != EventLacking:
+				add(i, "a back is a give or show step's, on lacking: its NPC met without what the step needs")
+			}
+			if e.Back < 1 {
+				add(i, "%s's back names no step to put the quest back to", e.Do)
+			}
+			if e.Do == EventClock && (e.Minutes <= 0 || e.Minutes > 240 || e.Until <= e.Back) {
+				add(i, "clock's minutes %g is not above 0 and up to 240, or its until %d is not after its back %d", e.Minutes, e.Until, e.Back)
+			}
+			if e.Do == EventWard && (e.Radius <= 0 || e.X == 0 && e.Z == 0) {
+				add(i, "ward's place is 0, 0 or its radius is not above 0")
+			}
+			if len(nonEmptyParts(e.Factions)) != len(ParseFactionDeltas(e.Factions)) {
+				add(i, "%s's factions %q are not \"Faction Name:-75\", comma separated", e.Do, e.Factions)
+			}
 		case EventClassQuest:
 			if step || e.On != EventFinish {
 				add(i, "a classquest is a quest's, on its finish: the player's city class quests of its level finished too")
@@ -546,6 +660,43 @@ func EventProblems(s string, step bool) []string {
 		}
 	}
 	return out
+}
+
+// nearProblems is what is wrong with a near event (EventNear) as such: an action that is not done there, or a
+// place that is no place. Whether a near event with no place of its own has its step's is the step's to say
+// (NearPlace).
+func nearProblems(e QuestEvent, add func(string, ...any)) {
+	switch e.Do {
+	case EventSpawn, EventTeleport:
+		add("a near %s is not done: its place is the near's, so it has none of its own (a start or done event's)", e.Do)
+	case EventGive:
+		if !e.UnlessHeld {
+			add("a near give is unless_held: else stepping out and in again gives it again")
+		}
+	}
+	if e.Radius < 0 || e.World < 0 || e.World > 255 {
+		add("near's world %d is not 0 to 255, or its radius %g is below 0", e.World, e.Radius)
+	}
+}
+
+// NearPlace is where a near event (EventNear) of step st holds: its own place when its X or Z is not 0 (its
+// Radius, NearReach when 0; no height), else the step's (its Radius, NearReach when 0, and its Height). ok is
+// false when neither has one.
+func NearPlace(st *QuestStep, e QuestEvent) (pl QuestPlace, ok bool) {
+	if e.X != 0 || e.Z != 0 {
+		pl = QuestPlace{World: e.World, X: e.X, Y: e.Y, Z: e.Z, Radius: e.Radius}
+	} else if st != nil && (st.X != 0 || st.Z != 0) {
+		pl = QuestPlace{World: st.World, X: st.X, Y: st.Y, Z: st.Z, Radius: st.Radius, Height: st.Height}
+		if e.Radius > 0 {
+			pl.Radius = e.Radius
+		}
+	} else {
+		return QuestPlace{}, false
+	}
+	if pl.Radius <= 0 {
+		pl.Radius = NearReach
+	}
+	return pl, true
 }
 
 // ParseVisualID reads a visual's DictID as handlers.ParseVisual does (0x and
@@ -685,6 +836,39 @@ type Quest struct {
 	// Marks is the Heirloom Marks its first finish pays (the marks column, work 1927;
 	// marks.go): nil computes them from its steps and kind (QuestMarksFor)
 	Marks *int
+	// OfferAt is the place it is offered at besides its giver (the offerworld,
+	// offerx, offery, offerz, offerradius and offerheight columns; nil: its
+	// giver alone offers it): a player who may take it is offered it on
+	// stepping within the radius, once each time it comes in
+	// (handlers/questplaceoffer.go). Heirloom petitions 3322/3325
+	// (Underwater, 2026-11-27): the altars of Envaric Ascension are no
+	// creatures in the original game; standing on the altar gives the
+	// pop-up. The owner, 2026-11-27: "yes build the place-based quest offer".
+	OfferAt *QuestPlace
+}
+
+// QuestPlace is a spot a quest is offered at: within Radius of X, Z in World,
+// and within Height of Y when Height is above 0 (a reach step's floor).
+type QuestPlace struct {
+	World          int
+	X, Y, Z        float32
+	Radius, Height float32
+}
+
+// Within is whether a player at x, y, z in world stands at the place.
+func (pl *QuestPlace) Within(world int, x, y, z float32) bool {
+	if pl == nil || world != pl.World {
+		return false
+	}
+	if dx, dz := x-pl.X, z-pl.Z; dx*dx+dz*dz > pl.Radius*pl.Radius {
+		return false
+	}
+	if pl.Height > 0 {
+		if d := y - pl.Y; d > pl.Height || -d > pl.Height {
+			return false
+		}
+	}
+	return true
 }
 
 // EventsOn is the events of one time, in order.
@@ -866,6 +1050,15 @@ type StepOption struct {
 	// Skip is how many of the steps after this one the option passes over (the
 	// bribe passes over the fight that is the other answer's way).
 	Skip int
+	// Back, Factions, Regain: picked, the option is a trial's setback (handlers/questtrials.go) and not the
+	// step: the quest put back to step Back, the standings Factions changed, and with Regain step Back not
+	// done again until the standing lost is earned back. Trainer Iruko's wrong answer (Live petition 5663,
+	// the owner 2026-11-26: "fix these"; the guide: "If you HAPPEN to answer incorrectly ... you will LOSE 75
+	// faction with the WereHunters of Tunaria and will have to re-farm those 75 faction points back in order
+	// to take the test over"). Factions alone change the standings and the option goes on as written.
+	Back     int
+	Factions []FactionDelta
+	Regain   bool
 }
 
 // MaxStepOptions is how many answers a choice has room for (CLIENT's
@@ -877,15 +1070,18 @@ const MaxStepOptions = 6
 type stepChoicesJSON struct {
 	Ask     string `json:"ask,omitempty"`
 	Options []struct {
-		Answer string `json:"answer"`
-		Says   string `json:"says,omitempty"`
-		Stay   bool   `json:"stay,omitempty"`
-		Cost   int    `json:"cost,omitempty"`
-		Skip   int    `json:"skip,omitempty"`
-		XP     int    `json:"xp,omitempty"`
-		Tunar  int    `json:"tunar,omitempty"`
-		Items  string `json:"items,omitempty"`
-		Spells string `json:"spells,omitempty"`
+		Answer   string `json:"answer"`
+		Says     string `json:"says,omitempty"`
+		Stay     bool   `json:"stay,omitempty"`
+		Cost     int    `json:"cost,omitempty"`
+		Skip     int    `json:"skip,omitempty"`
+		XP       int    `json:"xp,omitempty"`
+		Tunar    int    `json:"tunar,omitempty"`
+		Items    string `json:"items,omitempty"`
+		Spells   string `json:"spells,omitempty"`
+		Back     int    `json:"back,omitempty"`
+		Factions string `json:"factions,omitempty"`
+		Regain   bool   `json:"regain,omitempty"`
 	} `json:"options"`
 }
 
@@ -909,7 +1105,8 @@ func ParseStepChoices(s string) (StepChoices, error) {
 			continue
 		}
 		out.Options = append(out.Options, StepOption{Answer: strings.TrimSpace(o.Answer), Says: o.Says, Stay: o.Stay,
-			Cost: o.Cost, Skip: o.Skip, Reward: ClassReward{XP: o.XP, Tunar: o.Tunar, Items: ParseItemCounts(o.Items), Spells: ParseIntList(o.Spells)}})
+			Cost: o.Cost, Skip: o.Skip, Reward: ClassReward{XP: o.XP, Tunar: o.Tunar, Items: ParseItemCounts(o.Items), Spells: ParseIntList(o.Spells)},
+			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain})
 	}
 	return out, nil
 }
@@ -925,7 +1122,7 @@ func ChoiceProblems(s, kind string) []string {
 	}
 	var raw stepChoicesJSON
 	if err := json.Unmarshal([]byte(s), &raw); err != nil {
-		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells"}]}: ` + err.Error()}
+		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain"}]}: ` + err.Error()}
 	}
 	var out []string
 	if !AtNPC(kind) {
@@ -950,6 +1147,12 @@ func ChoiceProblems(s, kind string) []string {
 		}
 		if o.Stay && (o.Cost > 0 || o.Skip > 0) {
 			out = append(out, where+": an option that stays neither costs nor skips")
+		}
+		if o.Back < 0 || o.Back > 0 && (o.Stay || o.Cost > 0 || o.Skip > 0) {
+			out = append(out, where+": an option that puts the quest back neither stays, costs nor skips")
+		}
+		if len(nonEmptyParts(o.Factions)) != len(ParseFactionDeltas(o.Factions)) {
+			out = append(out, fmt.Sprintf("%s: factions %q are not \"Faction Name:-75\", comma separated", where, o.Factions))
 		}
 		if len(nonEmptyParts(o.Items)) != len(ParseItemCounts(o.Items)) {
 			out = append(out, fmt.Sprintf("%s: items %q are not patternid*count, comma separated", where, o.Items))
@@ -1340,6 +1543,21 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 			}
 		}
 		mrs.Close()
+	}
+	// the places quests are offered at (a table without the columns has none:
+	// a database initQuests has not seen)
+	if prs, err := s.db.Query(`SELECT questid, offerworld, offerx, offery, offerz, offerradius, offerheight FROM quests
+		WHERE offerradius > 0`); err == nil {
+		for prs.Next() {
+			var id int
+			var pl QuestPlace
+			if prs.Scan(&id, &pl.World, &pl.X, &pl.Y, &pl.Z, &pl.Radius, &pl.Height) == nil {
+				if i, ok := byID[id]; ok {
+					out[i].OfferAt = &pl
+				}
+			}
+		}
+		prs.Close()
 	}
 	srs, err := s.db.Query(`SELECT questid, step, kind, target, npcid, items, tunar, count, world, x, y, z, radius,
 		journal, answer, says, waiting, notyet, reminder, xp, rewardtunar, rewarditems, factions, spells, chance, events, byclass,

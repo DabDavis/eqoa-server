@@ -131,12 +131,20 @@ type triggerRun struct {
 	gmChar  uint32 // the firing GM's character (serverid); 0 none
 	world   uint8
 	x, y, z float32
+	// inst is the instance of an instanced world it runs in (a heroic raid's: a
+	// dungeon's copy, entity/dungeons.go), 0 the world as one: its spawns stand in
+	// that copy alone, and only its players, kills and copies count (instance 0 is
+	// every run before heroic raids, unchanged)
+	inst    uint32
 	next    int       // the next step
 	at      time.Time // when it goes on (a wait's end)
 	start   time.Time
 	spawns  []triggerSpawn
 	stopped bool // ended by a stop: a tick in hand passes it by
 	quiet   bool // fired by a quest or a death: no GM to tell its steps
+	// waker is the party whose kill fired it (a death row's), nil for any other
+	// firing: whom a spawn step's reserve "waker" keeps its copies for
+	waker *entity.WakerParty
 
 	// lock is its trigger's (database.TriggerLockName); reach its own, once a
 	// place step set one (0: the trigger's)
@@ -186,6 +194,7 @@ type triggerResummon struct {
 type triggerPlaceAt struct {
 	world   uint8
 	x, y, z float32
+	inst    uint32 // its instance (0: none)
 }
 
 // triggerSpawn is an NPC a run's spawn step placed.
@@ -245,6 +254,12 @@ type TriggerFirer struct {
 	// At is the place of a trigger with none of its own, where no GM stands (a
 	// death's)
 	At *triggerPlaceAt
+	// Waker is the party whose kill fires it (Killed), nil for none
+	Waker *entity.WakerParty
+	// Instance is the instance it runs in (StartNear's per-instance start of a heroic
+	// raid's trigger), 0: At's, else the firing player's when it stands in the
+	// trigger's world, else none
+	Instance uint32
 }
 
 // TriggerRunInfo is a run as the GM panel lists it.
@@ -381,10 +396,11 @@ func (e *TriggerEngine) heardKill(k entity.KillCredit) {
 // Killed fires what a creature's death fires (table npcdeath) where it fell.
 func (e *TriggerEngine) Killed(k entity.KillCredit) {
 	world, x, y, z, ok := e.gw.NPCSpot(k.NPCID)
+	inst, _ := e.gw.NPCInstance(k.NPCID) // a heroic raid's instance (0: none)
 	e.mu.Lock()
 	rows := e.deaths[database.NPCClassKey(k.NPCName)]
 	if ok {
-		e.heardKillLocked(k, world, x, z)
+		e.heardKillLocked(k, world, inst, x, z)
 	}
 	by := e.spawnedBy[k.NPCID]
 	delete(e.spawnedBy, k.NPCID)
@@ -401,19 +417,40 @@ func (e *TriggerEngine) Killed(k entity.KillCredit) {
 			continue
 		}
 		if _, err := e.FireNamed(r.Trigger, TriggerFirer{Name: k.NPCName + "'s death", Quiet: true,
-			At: &triggerPlaceAt{world: world, x: x, y: y, z: z}}); err != nil && !errors.Is(err, ErrTriggerBusy) {
+			At: &triggerPlaceAt{world: world, x: x, y: y, z: z, inst: inst}, Waker: wakerOf(k)}); err != nil && !errors.Is(err, ErrTriggerBusy) && !errors.Is(err, ErrTriggerElsewhere) {
 			log.Printf("Triggers: %q's death fires %q: %v", k.NPCName, r.Trigger, err)
 		}
 	}
 }
 
+// wakerOf is the party a kill wakes a trigger's creature for: the characters it
+// counts for (its killer and the killer's group or raid near), nil for none.
+func wakerOf(k entity.KillCredit) *entity.WakerParty {
+	if len(k.Players) == 0 {
+		return nil
+	}
+	p := &entity.WakerParty{Name: k.Players[0].Name}
+	if k.Group != 0 {
+		p.Name += "'s group"
+	}
+	for _, kp := range k.Players {
+		if kp.ServerID != 0 {
+			p.Chars = append(p.Chars, kp.ServerID)
+		}
+	}
+	if len(p.Chars) == 0 {
+		return nil
+	}
+	return p
+}
+
 // heardKillLocked counts a credited kill for each run whose awaitkill waits on its
 // name within its reach: a creature of the world as well as its own (whose deaths
 // Tick counts, as its spawns' deaths ever were). Must be called with e.mu held.
-func (e *TriggerEngine) heardKillLocked(k entity.KillCredit, world uint8, x, z float32) {
+func (e *TriggerEngine) heardKillLocked(k entity.KillCredit, world uint8, inst uint32, x, z float32) {
 	for _, r := range e.runs {
 		s := r.await
-		if r.stopped || s == nil || s.Do != database.TriggerAwaitKill || world != r.world {
+		if r.stopped || s == nil || s.Do != database.TriggerAwaitKill || world != r.world || inst != r.inst {
 			continue
 		}
 		own := false
@@ -569,6 +606,9 @@ var (
 	ErrTriggerBroken  = errors.New("the trigger cannot run as written")
 	ErrTriggerNoPlace = errors.New("the trigger has no place")
 	ErrTriggerBusy    = errors.New("a run of the trigger's lock lives")
+	// ErrTriggerElsewhere is a run refused where it would go (misplacedRun): a death
+	// row's other world's trigger, not an error to log
+	ErrTriggerElsewhere = errors.New("the trigger runs in another world or instance")
 )
 
 // Fire runs the trigger in slot as by: its steps until a wait (Tick goes on
@@ -608,7 +648,7 @@ func (e *TriggerEngine) prepareRun(slot int, by TriggerFirer) (*triggerRun, []st
 		return nil, []string{fmt.Sprintf("%s cannot run: %s", t.Title(), probs[0])}, ErrTriggerBroken
 	}
 	steps, _ := database.ParseTriggerSteps(t.Steps)
-	r := &triggerRun{trig: t, steps: steps, by: strings.TrimSpace(by.Name), quiet: by.Quiet, lock: database.TriggerLockName(steps)}
+	r := &triggerRun{trig: t, steps: steps, by: strings.TrimSpace(by.Name), quiet: by.Quiet, lock: database.TriggerLockName(steps), waker: by.Waker}
 	if by.Player != nil {
 		r.gmChar = by.Player.CharServerID
 		if r.by == "" {
@@ -626,7 +666,76 @@ func (e *TriggerEngine) prepareRun(slot int, by TriggerFirer) (*triggerRun, []st
 		}
 		r.world, r.x, r.y, r.z = world, x, y, z
 	}
+	r.inst = e.runInstance(r, by)
+	if why := e.misplacedRun(r, by); why != "" {
+		return nil, []string{t.Title() + " cannot run here: " + why}, ErrTriggerElsewhere
+	}
+	if r.inst != 0 && r.lock != "" {
+		r.lock = instanceLock(r.lock, r.inst) // each instance's run its own (a heroic raid in every party's copy)
+	}
 	return r, nil, nil
+}
+
+// runInstance is the instance a run fires in: its firer's given one, else the place
+// At's (a death's: the dead creature's instance), else the firing player's when it
+// stands in the run's world; 0 for none. Only a dungeon's world has instances
+// triggers run in (entity.IsDungeonWorld): anywhere else it is 0, as ever.
+func (e *TriggerEngine) runInstance(r *triggerRun, by TriggerFirer) uint32 {
+	if !entity.IsDungeonWorld(r.world) {
+		return 0
+	}
+	switch {
+	case by.Instance != 0:
+		return by.Instance
+	case by.At != nil && by.At.world == r.world:
+		return by.At.inst
+	case by.Player != nil:
+		if inst, ok := e.gw.PlayerInstance(by.Player); ok {
+			if w, _, _, _, _, here := e.gw.PlayerSpot(by.Player); here && w == r.world {
+				return inst
+			}
+		}
+	}
+	return 0
+}
+
+// misplacedRun is why a run may not go where it would (none: ""): a heroic raid's
+// trigger (the dungeons' world) outside any party's copy, a run in a copy whose steps
+// place their spawns in another world, or one outside any copy whose steps place them
+// in a dungeon's world; or a fixed trigger of one world fired by a death or a drop
+// (its At) in another when either is a dungeon's (a heroic copy's death opening the
+// open world's portal, a world 14 flesh fiend's raining on the Plane of Sky). A death
+// row matches by name, so a creature of the open world
+// and its heroic copy fire both triggers: each runs where it belongs, the other is
+// refused here (quietly: ErrTriggerElsewhere), and neither stands a spawn in every
+// copy of a dungeon at once (a copy of instance 0 is every copy's) nor a heroic run's
+// in the open world.
+func (e *TriggerEngine) misplacedRun(r *triggerRun, by TriggerFirer) string {
+	if by.At != nil && r.trig.Fixed() && by.At.world != r.world &&
+		(entity.IsDungeonWorld(by.At.world) || entity.IsDungeonWorld(r.world)) {
+		return fmt.Sprintf("its place is in world %d, the death or drop that fired it in world %d", r.world, by.At.world)
+	}
+	if entity.IsDungeonWorld(r.world) && r.inst == 0 {
+		return "a dungeon's world runs its triggers in a party's instance alone"
+	}
+	for _, s := range r.steps {
+		if s.World == nil || *s.World < 0 || uint8(*s.World) == r.world {
+			continue
+		}
+		if r.inst != 0 {
+			return fmt.Sprintf("a step places its spawn in world %d, outside the party's instance", *s.World)
+		}
+		if entity.IsDungeonWorld(uint8(*s.World)) {
+			return fmt.Sprintf("a step places its spawn in world %d, a dungeon's, outside any party's instance", *s.World)
+		}
+	}
+	return ""
+}
+
+// instanceLock is a lock's name in one instance: a run of a heroic raid's trigger in
+// one party's copy holds it there alone.
+func instanceLock(lock string, inst uint32) string {
+	return fmt.Sprintf("%s#%d", lock, inst)
 }
 
 // admitLocked starts a prepared run: numbered, timed, its first steps done. The
@@ -743,7 +852,7 @@ func (e *TriggerEngine) Tick() {
 				// dead (its corpse goes as a GM's spawn's does) or gone
 				r.died = append(r.died, s.name)
 				if world, x, y, z, ok := e.gw.NPCSpot(s.id); ok {
-					r.dead = &triggerPlaceAt{world: world, x: x, y: y, z: z}
+					r.dead = &triggerPlaceAt{world: world, x: x, y: y, z: z, inst: r.inst}
 				}
 			default:
 				if gone, why := e.spawnLeavesLocked(&s, now); gone {
@@ -760,6 +869,13 @@ func (e *TriggerEngine) Tick() {
 		if r.stopped {
 			continue
 		}
+		if r.inst != 0 && !e.gw.InstanceOpen(r.inst) {
+			// its party's copy of the dungeon closed (its creatures, these spawns
+			// among them, went with it): nothing of it is left to run
+			log.Printf("Triggers: %s's run %d: its instance %d closed, the run ends", r.trig.Title(), r.id, r.inst)
+			e.stopLocked(func(o *triggerRun) bool { return o == r })
+			continue
+		}
 		if r.protect != nil && !e.gw.NPCAlive(r.protect.id) {
 			e.protectFailedLocked(r)
 			continue
@@ -773,7 +889,7 @@ func (e *TriggerEngine) Tick() {
 				continue
 			}
 			if t := strings.TrimSpace(r.await.Fail); t != "" && !e.awaitMetLocked(r) {
-				e.failLocked(r, t, "its "+r.await.Do+" ran out of time")
+				e.failLocked(r, t, "its "+r.await.Do+" ran out of time", r.await.OnFail)
 				continue
 			}
 			// over, by its death (a talk) or its seconds: its seconds were the
@@ -845,7 +961,10 @@ func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
 		}
 		if s.Do == database.TriggerAwaitTalk || s.Do == database.TriggerAwaitDead || s.Do == database.TriggerAwaitKill || s.Do == database.TriggerAwaitNear {
 			step := s
-			r.await, r.died, r.at = &step, nil, time.Time{}
+			r.await, r.at = &step, time.Time{}
+			if s.Do != database.TriggerAwaitKill || !s.Keep {
+				r.died = nil // a keep awaitkill counts the kills heard before it too
+			}
 			if s.Seconds > 0 {
 				r.at = e.now().Add(time.Duration(s.Seconds * float64(time.Second)))
 			}
@@ -902,6 +1021,11 @@ func (e *TriggerEngine) audience(r *triggerRun) []triggerMember {
 		world, x, _, z, dead, ok := e.gw.PlayerSpot(p)
 		if !ok {
 			continue
+		}
+		if r.inst != 0 && r.trig.Scope != database.TriggerScopeGM && r.trig.Scope != database.TriggerScopeAll {
+			if inst, _ := e.gw.PlayerInstance(p); inst != r.inst {
+				continue // another party's copy of the dungeon
+			}
 		}
 		switch r.trig.Scope {
 		case database.TriggerScopeGM:
@@ -1028,10 +1152,10 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		if s.World != nil {
 			world = uint8(*s.World)
 		}
-		return fmt.Sprintf("%d of %s set walking", e.gw.WalkNPCsRoute(strings.TrimSpace(s.NPC), r.world, r.x, r.z, e.reachOf(r, s),
+		return fmt.Sprintf("%d of %s set walking", e.gw.WalkNPCsRouteIn(strings.TrimSpace(s.NPC), r.world, r.inst, r.x, r.z, e.reachOf(r, s),
 			world, s.Points, s.X, s.Y, s.Z, s.Pace), s.NPC)
 	case database.TriggerHome:
-		return fmt.Sprintf("%d of %s sent home", e.gw.SendNPCsHome(strings.TrimSpace(s.NPC), r.world, r.x, r.z, e.reachOf(r, s)), s.NPC)
+		return fmt.Sprintf("%d of %s sent home", e.gw.SendNPCsHomeIn(strings.TrimSpace(s.NPC), r.world, r.inst, r.x, r.z, e.reachOf(r, s)), s.NPC)
 	case database.TriggerRouse:
 		n := 0
 		for _, sp := range r.spawns {
@@ -1062,7 +1186,7 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		}
 		return fmt.Sprintf("%d of %s set on %s", n, who, on)
 	case database.TriggerProtect:
-		id, ok := e.gw.NearestNPC(s.NPC, r.world, r.x, r.z, e.reachOf(r, s))
+		id, ok := e.gw.NearestNPCIn(s.NPC, r.world, r.inst, r.x, r.z, e.reachOf(r, s))
 		if !ok {
 			return fmt.Sprintf("no %s within reach to protect", strings.TrimSpace(s.NPC))
 		}
@@ -1095,12 +1219,16 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 			members = append(members, heldMember{sess: m.sess, p: m.p})
 		}
 		title, quest, from, to := r.trig.Title(), s.Quest, s.From, s.QuestStep
+		lo, hi, what := from, to-1, "set to"
+		if from > to {
+			lo, hi, what = to+1, from, "put back to"
+		}
 		// on its own goroutine, as queststep's: the quest engine's lock comes first
 		go func() {
 			n := qe.SetHeldSteps(members, quest, from, to)
-			log.Printf("Triggers: %s: quest %d set to step %d from %d-%d for %s", title, quest, to, from, to-1, players(n))
+			log.Printf("Triggers: %s: quest %d %s step %d from %d-%d for %s", title, quest, what, to, lo, hi, players(n))
 		}()
-		return fmt.Sprintf("quest %d set to step %d for those of %s on steps %d-%d", quest, to, players(len(members)), from, to-1)
+		return fmt.Sprintf("quest %d %s step %d for those of %s on steps %d-%d", quest, what, to, players(len(members)), lo, hi)
 	case database.TriggerSeason:
 		return e.seasonLocked(r, s)
 	case database.TriggerHide:
@@ -1108,7 +1236,7 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		if s.Minutes > 0 {
 			until = e.now().Add(time.Duration(s.Minutes * float64(time.Minute)))
 		}
-		return fmt.Sprintf("%d of %s out of view for %s", e.gw.HideNPCs(strings.TrimSpace(s.NPC), r.world, r.x, r.z, e.reachOf(r, s), until), s.NPC, seconds(s.Minutes*60))
+		return fmt.Sprintf("%d of %s out of view for %s", e.gw.HideNPCsIn(strings.TrimSpace(s.NPC), r.world, r.inst, r.x, r.z, e.reachOf(r, s), until), s.NPC, seconds(s.Minutes*60))
 	}
 	return ""
 }
@@ -1125,20 +1253,26 @@ func (e *TriggerEngine) protectFailedLocked(r *triggerRun) {
 	}
 	log.Printf("Triggers: %s's run %d failed: %s (%d) fell (%s told)", r.trig.Title(), r.id, r.protect.name, r.protect.id, players(len(who)))
 	if m := r.protect.minutes; m > 0 && e.gw != nil {
-		n := e.gw.HideNPCs(r.protect.name, r.world, r.x, r.z, r.protect.reach, e.now().Add(time.Duration(m*float64(time.Minute))))
+		n := e.gw.HideNPCsIn(r.protect.name, r.world, r.inst, r.x, r.z, r.protect.reach, e.now().Add(time.Duration(m*float64(time.Minute))))
 		log.Printf("Triggers: %s's run %d: %d of %s out of view for %s", r.trig.Title(), r.id, n, r.protect.name, seconds(m*60))
 	}
 	e.stopLocked(func(o *triggerRun) bool { return o == r })
 }
 
 // failLocked is a run failed (a wait's fail): its text in a window for its players,
+// the wait's onfail steps done for them (questsets: a lost race's kills put back),
 // its spawns taken away, its steps left undone. Must be called with e.mu held.
-func (e *TriggerEngine) failLocked(r *triggerRun, text, why string) {
+func (e *TriggerEngine) failLocked(r *triggerRun, text, why string, then []database.TriggerStep) {
 	who := e.audience(r)
 	for _, m := range who {
 		e.popupLocked(m.sess, triggerText(text, m.p.Name), "")
 	}
 	log.Printf("Triggers: %s's run %d failed: %s (%s told)", r.trig.Title(), r.id, why, players(len(who)))
+	for _, s := range then {
+		if line := e.stepLocked(r, s); line != "" {
+			log.Printf("Triggers: %s's run %d failed: %s", r.trig.Title(), r.id, line)
+		}
+	}
 	e.stopLocked(func(o *triggerRun) bool { return o == r })
 }
 
@@ -1165,7 +1299,7 @@ func (e *TriggerEngine) emptyLocked(r *triggerRun, now time.Time) bool {
 	if r.reach > 0 {
 		reach = r.reach
 	}
-	if e.gw.PlayerNear(r.world, r.x, r.z, reach) {
+	if e.gw.PlayerNearIn(r.world, r.inst, r.x, r.z, reach) {
 		r.lastNear = now
 		return false
 	}
@@ -1218,7 +1352,7 @@ func (e *TriggerEngine) awaitMetLocked(r *triggerRun) bool {
 		if s.Gone {
 			standing := 0
 			for _, n := range names {
-				standing += e.gw.CountNear(n, r.world, r.x, r.z, e.reachOf(r, *s))
+				standing += e.gw.CountNearIn(n, r.world, r.inst, r.x, r.z, e.reachOf(r, *s))
 			}
 			if standing == 0 {
 				return true
@@ -1245,7 +1379,7 @@ func (e *TriggerEngine) awaitMetLocked(r *triggerRun) bool {
 		}
 		return true
 	case database.TriggerAwaitNear:
-		return e.gw.PlayerNearAt(r.world, r.x, r.y, r.z, e.reachOf(r, *s), database.TriggerNearHeight)
+		return e.gw.PlayerNearAtIn(r.world, r.inst, r.x, r.y, r.z, e.reachOf(r, *s), database.TriggerNearHeight)
 	case database.TriggerAwaitDead:
 	default:
 		return false
@@ -1371,6 +1505,22 @@ func (e *TriggerEngine) busyLocked(ts *triggerStart) bool {
 	return e.runningLocked()[ts.slot] || e.lockHeldLocked(ts.lock)
 }
 
+// busyInLocked is busyLocked for one instance of a dungeon's world: a run of the
+// start's trigger in that instance, or its lock held there (instanceLock), and no
+// other instance's run (each party's copy of a heroic raid starts its own). inst 0 is
+// busyLocked. Must be called with e.mu held.
+func (e *TriggerEngine) busyInLocked(ts *triggerStart, inst uint32) bool {
+	if inst == 0 {
+		return e.busyLocked(ts)
+	}
+	for _, r := range e.runs {
+		if r.trig.Slot == ts.slot && r.inst == inst {
+			return true
+		}
+	}
+	return ts.lock != "" && e.lockHeldLocked(instanceLock(ts.lock, inst))
+}
+
 // startTalkLocked is the trigger a talk to npc fires (an awaittalk start of its name
 // whose place is within reach of it), nil for none. A class it does not take is told
 // its refusal, and a busy one its lock's words when the lock has some (else the NPC
@@ -1387,7 +1537,11 @@ func (e *TriggerEngine) startTalkLocked(sess *session.Session, p *entity.Player,
 			ts.answered = true
 			return ts
 		}
-		if e.busyLocked(ts) {
+		inst := uint32(0)
+		if entity.IsDungeonWorld(npc.World) {
+			inst = npc.Instance // the talker's copy of the dungeon (a heroic raid)
+		}
+		if e.busyInLocked(ts, inst) {
 			if ts.lockText == "" {
 				return nil
 			}
@@ -1407,18 +1561,32 @@ func (e *TriggerEngine) StartNear() {
 	if e == nil || e.gw == nil {
 		return
 	}
+	type nearStart struct {
+		slot int
+		inst uint32
+	}
 	e.mu.Lock()
-	var due []*triggerStart
+	var due []nearStart
 	for _, ts := range e.startsLocked(database.TriggerAwaitNear) {
 		t := ts.trig
-		if !e.busyLocked(ts) && e.gw.PlayerNearAt(uint8(t.World), t.X, t.Y, t.Z, ts.reach(), database.TriggerNearHeight) {
-			due = append(due, ts)
+		world := uint8(t.World)
+		if t.World >= 0 && entity.IsDungeonWorld(world) {
+			// a heroic raid's trigger: one run in each party's copy with a player near
+			for _, inst := range e.gw.InstancesNearAt(world, t.X, t.Y, t.Z, ts.reach(), database.TriggerNearHeight) {
+				if !e.busyInLocked(ts, inst) {
+					due = append(due, nearStart{slot: ts.slot, inst: inst})
+				}
+			}
+			continue
+		}
+		if !e.busyLocked(ts) && e.gw.PlayerNearAt(world, t.X, t.Y, t.Z, ts.reach(), database.TriggerNearHeight) {
+			due = append(due, nearStart{slot: ts.slot})
 		}
 	}
 	e.mu.Unlock()
-	for _, ts := range due {
-		if _, err := e.Fire(ts.slot, TriggerFirer{Name: "a player near", Quiet: true}); err != nil && !errors.Is(err, ErrTriggerBusy) {
-			log.Printf("Triggers: trigger %d's start near: %v", ts.slot, err)
+	for _, d := range due {
+		if _, err := e.Fire(d.slot, TriggerFirer{Name: "a player near", Quiet: true, Instance: d.inst}); err != nil && !errors.Is(err, ErrTriggerBusy) {
+			log.Printf("Triggers: trigger %d's start near: %v", d.slot, err)
 		}
 	}
 }
@@ -1428,7 +1596,8 @@ func (e *TriggerEngine) StartNear() {
 func (e *TriggerEngine) talkRunLocked(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
 	for _, r := range e.runs {
 		s := r.await
-		if r.stopped || s == nil || s.Do != database.TriggerAwaitTalk || !strings.EqualFold(strings.TrimSpace(s.NPC), strings.TrimSpace(npc.Name)) || npc.World != r.world {
+		if r.stopped || s == nil || s.Do != database.TriggerAwaitTalk || !strings.EqualFold(strings.TrimSpace(s.NPC), strings.TrimSpace(npc.Name)) || npc.World != r.world ||
+			r.inst != 0 && npc.Instance != r.inst {
 			continue
 		}
 		// one of the name elsewhere in the world (the main isle's Astral Light) is not this one
@@ -1630,7 +1799,7 @@ func (e *TriggerEngine) spawnLocked(r *triggerRun, s database.TriggerStep) strin
 	}
 	n := max(s.Count, 1)
 	if s.Max > 0 {
-		n = min(n, s.Max-e.gw.CountNear(e.gw.SpawnName(strings.TrimSpace(s.NPC), world), world, cx, cz, 300))
+		n = min(n, s.Max-e.gw.CountNearIn(e.gw.SpawnName(strings.TrimSpace(s.NPC), world), world, r.inst, cx, cz, 300))
 		if n <= 0 {
 			return fmt.Sprintf("%s: %d stand near already", s.NPC, s.Max)
 		}
@@ -1645,7 +1814,7 @@ func (e *TriggerEngine) spawnLocked(r *triggerRun, s database.TriggerStep) strin
 	}
 	until := e.now().Add(time.Duration(stay * float64(time.Minute)))
 	name := strings.TrimSpace(s.NPC)
-	placed, spelled := 0, name
+	placed, spelled, reserved := 0, name, ""
 	turn := e.rand() * 2 * math.Pi
 	face, _ := database.TriggerFaceHeading(s.Face) // -1: each faces the ring's middle
 	for i := 0; i < n; i++ {
@@ -1655,7 +1824,15 @@ func (e *TriggerEngine) spawnLocked(r *triggerRun, s database.TriggerStep) strin
 		d := float64(spread) * (0.4 + 0.6*e.rand())
 		x := cx + float32(d*math.Sin(a))
 		z := cz + float32(d*math.Cos(a))
-		id, sp, ok := e.gw.SpawnEventNPCFacing(name, world, cx, cy, cz, x, z, face, s.Hostile)
+		inst := r.inst
+		if world != r.world {
+			inst = 0 // a step's own world elsewhere: the world as one
+		}
+		spawn := e.gw.SpawnEventNPCFacingIn
+		if s.Exact {
+			spawn = e.gw.SpawnEventNPCExactIn // the place's own height (petition 3517)
+		}
+		id, sp, ok := spawn(name, world, inst, cx, cy, cz, x, z, face, s.Hostile)
 		if !ok {
 			return fmt.Sprintf("no NPC named %q to spawn", name)
 		}
@@ -1664,6 +1841,15 @@ func (e *TriggerEngine) spawnLocked(r *triggerRun, s database.TriggerStep) strin
 		}
 		if s.Untouchable || s.NoLoot {
 			e.gw.MarkSpawn(id, s.Untouchable, s.NoLoot)
+		}
+		if strings.TrimSpace(s.Reserve) == database.TriggerReserveWaker && r.waker != nil {
+			var end time.Time // its whole stay
+			if s.ReserveMinutes > 0 {
+				end = e.now().Add(time.Duration(s.ReserveMinutes * float64(time.Minute)))
+			}
+			if e.gw.ReserveNPC(id, *r.waker, end) {
+				reserved = r.waker.Name
+			}
 		}
 		if len(s.Patrol) > 0 {
 			e.gw.PatrolSpawn(id, s.Patrol, s.PingPong, time.Duration(s.Pause*float64(time.Second)), s.Pace)
@@ -1683,6 +1869,9 @@ func (e *TriggerEngine) spawnLocked(r *triggerRun, s database.TriggerStep) strin
 	}
 	if s.Engage > 0 {
 		how += fmt.Sprintf(" (to be engaged within %s)", seconds(s.Engage*60))
+	}
+	if reserved != "" {
+		how += " kept for " + reserved
 	}
 	return fmt.Sprintf("spawned %d%s %s within %.0f of (%.0f, %.0f) for %s", placed, how, spelled, spread, cx, cz, seconds(stay*60))
 }

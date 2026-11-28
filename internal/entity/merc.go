@@ -61,13 +61,13 @@ const (
 	MercPassive MercStance = 1
 	// MercAssist fights what its owner called it to (merccall.go): its
 	// owner's auto-attack's target, a creature its owner did a hostile act on
-	// or that fights one he healed or helped, and what fights the merc itself
-	// (the default)
+	// or that fights one he healed or helped, and what fights the merc itself;
+	// its buffs reach its whole group, but in a raid (the default)
 	MercAssist MercStance = 2
 	// MercAggressive answers its group mates' calls as its owner's (GM ticket
 	// 2025, merccall.go): what a player of the group it is in (in a raid, of
 	// its owner's group number) attacks, and what fights one he healed; its
-	// heals reach them and their mercs
+	// heals reach them and their mercs, its buffs as on assist
 	MercAggressive MercStance = 3
 )
 
@@ -168,15 +168,21 @@ type MercKit struct {
 	// RacialPets are the summonings its race's racial abilities put in its
 	// book (the gnome's Invention): its pet only when its book has no other
 	RacialPets []int
+	// Were is the were form its hirer gave it (/merc were: mercwere.go), one
+	// its hirer's own book holds, nil none
+	Were *CastSpell
 }
 
 // MercCarried is one record a merc carries to use (MercKit.Carried): its
-// charmercitem id, its item and how many; a meal's health a tick (Food).
+// charmercitem id, its item and how many; a meal's health a tick (Food), a
+// grocer's drink's power a tick (Drink: mercmeal.go).
 type MercCarried struct {
 	ID, PatternID, Count int
 	Name                 string
 	Food                 bool
 	HoT                  int
+	Drink                bool
+	PoT                  int
 }
 
 // MercLook is what a merc's channel shows of its body and its heirlooms.
@@ -196,11 +202,21 @@ type MercLook struct {
 	// WornItems: the copies held in the hands (Player.WornItems): its own
 	// records' (-charmercitem.id), 0 an heirloom it is lent
 	WornItems [AuraSlots]int `json:",omitempty"`
+	// Hidden is the parts of its look its hirer hides (HideHelm: /merc helm
+	// off; MercArmorLook: /merc look off; petition 2965): shown as nothing
+	// worn, their auras too
+	Hidden uint16 `json:",omitempty"`
 }
 
 // mercState is one merc, kept by its owner's id and its slot.
 type mercState struct {
 	owner *Player
+	// modsMemo is syncMercBody's last sum of its effects (linecache.go's
+	// effectModsMemo)
+	modsMemo effectModsMemo
+	// arenaWait: its owner is in an arena duel and was told it waits
+	// (mercArenaWaitLine)
+	arenaWait bool
 	// slot is its hire's (1 to MercSlots: charmerc.slot, /merc 2): its follow
 	// place (followslot.go) and its non-collide entry
 	slot int
@@ -209,7 +225,12 @@ type mercState struct {
 	// world: its stats and figures (the file's doc); its id is the NPC's
 	body *Player
 	kit  MercKit
-	role mercRole
+	// dyes is its owner's dyes as it shows them (mercdyes.go), made again
+	// when its owner's or its hidden parts change (dyesOf, dyesHid)
+	dyes, dyesOf Dyes
+	dyesHid      uint16
+	dyesMade     bool
+	role         mercRole
 	// life tells this hire's casts from an earlier one's (merccast.go)
 	life   uint64
 	stance MercStance
@@ -270,6 +291,9 @@ type mercState struct {
 	bowOut    bool
 	shot      *mercShot
 	shotReady time.Time
+	// closing: it walks to its melee target's side, until it stands there
+	// (mercfight.go's mercStandFrom)
+	closing bool
 	// throwing: an alchemist's potion on its way, throwReady when it may
 	// throw again (mercthrow.go)
 	throwing   *mercThrowing
@@ -279,6 +303,16 @@ type mercState struct {
 	// of its own (a stroll at ease aside)
 	brewAt      time.Time
 	brewStirred time.Time
+	// lowPowerSaid: it said its power ran low in this dip (mercmeal.go),
+	// lowPowerAt when
+	lowPowerSaid bool
+	lowPowerAt   time.Time
+	// mateBuffs is when it last began each buff for each of its group past
+	// its owner's own (merccast.go's mercMateBuffAgain)
+	mateBuffs map[mercMateBuff]time.Time
+	// wereTried is the were form it last tried to take and could not show
+	// (mercwere.go), so the log says so once
+	wereTried int
 }
 
 // mercNoCollideID is a merc's entry on its owner's non-collide list (0x1003:
@@ -355,6 +389,10 @@ type MercNote struct {
 	ItemID, PatternID, Count int
 }
 
+// mercArenaWaitLine is told the owner as it goes into an arena duel without
+// its merc (mercSystem).
+const mercArenaWaitLine = "%s waits for you outside the duel."
+
 // MercNoteFunc hears a merc's events (handlers/merc.go: its row, its kit).
 type MercNoteFunc func(MercNote)
 
@@ -385,6 +423,11 @@ func (w *World) runMercNotes() {
 		fn(n)
 	}
 }
+
+// RunMercNotes hands the merc events queued so far to the hook now, not at the
+// tick (a handler's move that used a carried record: MercUse). Must be called
+// WITHOUT the lock.
+func (w *World) RunMercNotes() { w.runMercNotes() }
 
 // mercHiredByLocked reports id a merc whose owner is owner (dead or not: a
 // heal over time it laid is still its own). Must be called with the lock held.
@@ -517,6 +560,8 @@ type MercInfo struct {
 	AoE bool
 	// Master is its Master Class (MercKit.Master), "" none
 	Master string
+	// Were is the were form it takes (MercKit.Were's name), "" none
+	Were string
 }
 
 // MercInfosOf is the session's player's mercs out, by slot.
@@ -529,6 +574,9 @@ func (w *World) MercInfosOf(sess *session.Session) []MercInfo {
 		info := MercInfo{Slot: ms.slot, Name: n.Name, Class: ms.kit.Class, Race: ms.kit.Race, Sex: ms.kit.Sex, Level: n.Level, HP: n.HP,
 			MaxHP: n.MaxHP, Power: n.Power, MaxPower: n.MaxPower, Stance: ms.stance, Stay: ms.stay, Camp: ms.camp != nil, Grouped: w.mercInOwnGroupLocked(ms), Offensive: ms.kit.Offensive,
 			AC: ms.body.StatNow(StatAC), Worn: ms.kit.Worn, AoE: ms.kit.AoE, Master: ms.kit.Master}
+		if ms.kit.Were != nil {
+			info.Were = ms.kit.Were.Name
+		}
 		if t := w.NPCs[ms.target]; t != nil {
 			info.Target = t.Name
 		}
@@ -603,7 +651,8 @@ func (w *World) dressMercLocked(n *NPC, k *MercKit, owner *Player) {
 	// the armour on its chest, as its players are (armorbody.go; the owner,
 	// 2026-11-11: "mercenaries arent always wearing armor visually, like uwu's
 	// merc ithiel", a hill giant necromancer in its robe)
-	if b := w.armorBodies[k.Race][k.Gear.Armor]; b != 0 && takesArmorBody(k.Race, uint32(n.ModelID)) {
+	// (none with its armour's look hidden: /merc look off shows its own body)
+	if b := w.armorBodies[k.Race][k.Gear.Armor]; b != 0 && l.Hidden&HideChest == 0 && takesArmorBody(k.Race, uint32(n.ModelID)) {
 		n.ModelID = int64(b)
 	}
 	n.Size = w.raceSizeLocked(k.Race)
@@ -619,8 +668,28 @@ func (w *World) dressMercLocked(n *NPC, k *MercKit, owner *Player) {
 	n.PrimaryWeapon, n.SecondaryWeapon, n.Shield = int(l.Primary), int(l.Secondary), int(l.Shield)
 	n.PrimaryType, n.SecondaryType = l.PrimaryType, l.SecondaryType
 	n.WornPieces, n.WornMask, n.WornItems = l.WornPieces, l.WornMask, l.WornItems
+	n.HiddenParts = l.Hidden
+	for _, h := range []struct {
+		part uint16
+		v    *int
+	}{{HideChest, &n.Torso}, {HideBracer, &n.Forearm}, {HideGloves, &n.NPCGloves}, {HideLegs, &n.NPCLegs}, {HideBoots, &n.Feet}, {HideHelm, &n.Head}} {
+		if l.Hidden&h.part != 0 {
+			*h.v = 0
+		}
+	}
+	if l.Hidden&HideRobe != 0 {
+		n.RobeStyle = ""
+	}
+	if l.Hidden&HideChest != 0 {
+		n.Tint = 0
+	}
 	n.Class = k.Class
 }
+
+// MercArmorLook is the parts /merc look off hides (petition 2965's
+// follow-up): every armour piece's look and the robe, the helm's too, and the
+// cape's aura; the hands' held items stay shown.
+const MercArmorLook = HideChest | HideBracer | HideGloves | HideLegs | HideBoots | HideHelm | HideRobe | HideCape
 
 // spawnMercLocked makes the merc of the kit beside its owner: its NPC dressed
 // and at a player's hit points and power, in the world, its owner's. Must be
@@ -926,9 +995,12 @@ func (w *World) rekitMercLocked(ms *mercState, kit MercKit) {
 	// is summoned at the merc's next turn (mercpet.go's mercSummonTurnLocked);
 	// a charmed creature is let go only for a new pick
 	if ps := w.mercPetOutLocked(ms); ps != nil && (picked || ps.npc.Charm == nil) {
-		if want := ms.mercPetSpell(); want != nil && want.SpellID != ps.spell {
+		if want := w.mercPetWantLocked(ms); want != nil && want.SpellID != ps.spell {
 			log.Printf("Merc: %s's %q's pet %q (spell %d) gives way to %q (spell %d)", ms.owner.Name, n.Name, ps.npc.Name,
 				ps.spell, want.Name, want.SpellID)
+			w.mercPetGoesLocked(ms, time.Now())
+		} else if want == nil && w.mercIdlePetLocked(ps.spell) { // one that does nothing (mercpet.go's mercPetWantLocked)
+			log.Printf("Merc: %s's %q's pet %q (spell %d) goes: it does nothing", ms.owner.Name, n.Name, ps.npc.Name, ps.spell)
 			w.mercPetGoesLocked(ms, time.Now())
 		}
 	}
@@ -959,7 +1031,7 @@ func share(v, top int) float64 {
 func syncMercBody(ms *mercState) {
 	n, b := ms.npc, ms.body
 	b.X, b.Y, b.Z, b.Facing, b.World = n.X, n.Y, n.Z, n.Facing, n.World
-	b.Mods = sumEffectMods(n.Effects)
+	b.Mods = ms.modsMemo.sum(n.Effects) // sumEffectMods, again only when an effect changed (linecache.go)
 	n.MaxHP, n.MaxPower = b.MaxHPNow(), b.MaxPowerNow()
 	n.effMaxHP = n.effectsMaxHP()
 	n.HP, n.Power = min(n.HP, n.MaxHP), min(max(n.Power, 0), n.MaxPower)
@@ -1073,6 +1145,7 @@ func (w *World) mercSystem(now time.Time) {
 		w.mercLevelLocked(ms, sess)
 		syncMercBody(ms)
 		w.mercBrewLocked(ms, now) // an alchemist's potions into its owner's stock (mercbrew.go)
+		w.mercWereLocked(ms, now) // its were form on it (mercwere.go)
 		if sess != nil {
 			w.mercTellLocked(ms, sess)
 		}
@@ -1100,6 +1173,26 @@ func (w *World) mercSystem(now time.Time) {
 			w.mercPetTurnLocked(ms, sess, false, dt, now)
 			continue
 		}
+		if owner.arenaStay != nil {
+			// its owner in a Neriak arena duel (duelarena.go): a duel is its two
+			// alone, no merc's (duel.go), so it waits where it was, out of every
+			// fight of its own, until its owner is back (Heirloom petition 3100:
+			// "Mercenaries followed into an instanced duel?")
+			if !ms.arenaWait {
+				ms.arenaWait = true
+				if sess != nil {
+					w.sendChatToSession(sess, fmt.Sprintf(mercArenaWaitLine, n.Name))
+				}
+			}
+			ms.target, ms.ordered = 0, 0
+			ms.combatReady = time.Time{}
+			n.endRound()
+			n.stopMoving()
+			w.mercPetTurnLocked(ms, sess, false, dt, now)
+			continue
+		}
+		ms.arenaWait = false
+		w.mercLowPowerLocked(ms, now)    // its word when its power runs low (mercmeal.go)
 		w.mercCampUpkeepLocked(ms, sess) // a camp its owner left breaks (merccamp.go)
 		if n.World != owner.World || distXZ(n.X, n.Z, owner.X, owner.Z) > w.mercLostLocked(ms) {
 			// a teleport, another world, a coach: it comes along, as a pet does
@@ -1137,13 +1230,20 @@ func (w *World) mercEffectsLocked(ms *mercState, now time.Time) {
 		if ae.HPTick <= 0 && ae.PowerTick <= 0 || ae.NextTick.IsZero() || now.Before(ae.NextTick) {
 			continue
 		}
+		if npcHoTHeld(n, ae, now) { // a stronger heal of its slot ticks: this one waits (hot.go)
+			ae.NextTick = w.nextRegularTick(ae.NextTick, now)
+			continue
+		}
 		ae.NextTick = ae.NextTick.Add(effectTick)
 		if ae.HPTick > 0 {
+			was := n.HP
 			n.HP = min(n.HP+ae.HPTick, n.MaxHP)
-			w.tellNPCHoTLocked(n, ae, ae.HPTick) // hotfigures.go
+			w.dpsWorthLocked(n.HP-was, func() { w.tellNPCHoTLocked(n, ae, ae.HPTick) }) // hotfigures.go; the meter's (dpsheal.go)
 		}
 		if ae.PowerTick > 0 && n.Power < n.MaxPower {
+			was := n.Power
 			n.Power = min(n.Power+ae.PowerTick, n.MaxPower)
+			w.dpsPowerLocked(ae.Caster, n.ServerID, n.Power-was) // dpsheal.go
 		}
 	}
 	for i := len(left); i < len(n.Effects); i++ {

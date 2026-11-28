@@ -42,6 +42,7 @@ func (w *World) tellNPCHoTLocked(npc *NPC, ae *ActiveEffect, n int) {
 	if n <= 0 || npc.Dead {
 		return
 	}
+	defer w.dpsBySetLocked(ae.Caster)() // a merc's tick: its meter line (dpsmerc.go)
 	caster := w.Players[ae.Caster]
 	if caster != nil {
 		w.tellAmountLocked(caster, w.findSessionByEntityIDLocked(caster.ServerID), npc.ServerID, n, ae.tickKind(true))
@@ -176,7 +177,7 @@ func (w *World) tellPlayerMealHoTLocked(p *Player) {
 		return
 	}
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
-		w.sendDamageIndication(sess, sess.PlayerObjectID(), n, sess.PlayerObjectID(), numberHoT)
+		w.dpsWorthLocked(0, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), n, sess.PlayerObjectID(), numberHoT) }) // food is no healer's (dpsheal.go)
 	}
 }
 

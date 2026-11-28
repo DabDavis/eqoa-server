@@ -84,7 +84,7 @@ func (w *World) heroicAttackProcsLocked(sess *session.Session, p *Player, npc *N
 	if archetypeOf(p.Class) == archTank {
 		for _, id := range p.Gear.HeroicRelics {
 			role, _, ok := database.HeroicRelicOf(id)
-			spell := role.Taunts[p.Class]
+			spell := role.Taunts[WireClass(p.Class)]
 			if !ok || spell == 0 || procIntn(100) >= role.AttackChance {
 				continue
 			}

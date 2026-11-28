@@ -705,7 +705,7 @@ func cannotWear(player *entity.Player, p *database.ItemPatternRecord) string {
 		return itemNotYours
 	}
 	switch {
-	case p.ClassUse != 0 && p.ClassUse&(1<<uint(player.Class)) == 0:
+	case p.ClassUse != 0 && p.ClassUse&(1<<uint(entity.WireClass(player.Class))) == 0: // a class of classdefs wears its wire class's, as every client judges it
 		return scribeWrongClass
 	case p.RaceUse != 0 && raceUseForWire(p.RaceUse)&(1<<uint(entity.WireRace(player.Race))) == 0:
 		return scribeWrongRace

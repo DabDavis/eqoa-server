@@ -281,7 +281,7 @@ func putPlayerUpdate(buf []byte, objectID uint32, p *Player) []byte {
 	// Offset 144: Race (Java-shifted)
 	buf[144] = byte(WireRace(p.Race))
 	// Offset 145: Class
-	buf[145] = byte(p.Class)
+	buf[145] = byte(WireClass(p.Class))
 
 	// Offset 145-146: NPCType (uint16 LE). Byte 145 is the low half, which
 	// carries the class, and 146 is the HIGH half, which must be ZERO for a

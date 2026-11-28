@@ -85,6 +85,7 @@ const swingNone = 12
 // what is worn in equip slots 14 (primary), 15 (secondary), 16 (two hands),
 // 18 (ranged), 17 (shield), 19 and 20 (held).
 func GetSwing(cls, level int, worn [21]bool) int {
+	cls = WireClass(cls) // CLIENT picks the swing by the class it was told
 	b14, b15, b16, b17, b18, b19, b20 := worn[14], worn[15], worn[16], worn[17], worn[18], worn[19], worn[20]
 	if b16 {
 		if b14 || b15 || b18 {

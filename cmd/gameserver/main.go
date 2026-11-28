@@ -200,6 +200,12 @@ func main() {
 		log.Printf("Entity world: %v (no race past the game's)", err)
 	}
 	log.Printf("Entity world: custom races: %s", entity.RaceDefSummary())
+	// the classes the game does not have (entity/class.go, table classdefs): as
+	// the races, before anyone is put back in the world
+	if err := entity.LoadClassDefs(db); err != nil {
+		log.Printf("Entity world: %v (no class past the game's)", err)
+	}
+	log.Printf("Entity world: custom classes: %s", entity.ClassDefSummary())
 	// what character creation takes past the game's own (entity/creation.go):
 	// the froglok and the custom races, every class for every race
 	creation := entity.CreationRules{Races: cfg.World.OpenRaces, AllClasses: cfg.World.AllClasses, Skins: cfg.World.SkinShades, Tattoos: cfg.World.Tattoos}

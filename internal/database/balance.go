@@ -484,8 +484,8 @@ func BalanceProblems(table string, level int, pcts ...float64) string {
 			bad = append(bad, fmt.Sprintf("diff %d is not -20 to 20", level))
 		}
 	case "balanceclass", "balanceclasslevel":
-		if level < 0 || level > 14 {
-			bad = append(bad, fmt.Sprintf("class %d is not 0-14", level))
+		if !ClassKnown(level) {
+			bad = append(bad, fmt.Sprintf("class %d is not 0-14 (or a class of classdefs)", level))
 		}
 	}
 	for _, p := range pcts {

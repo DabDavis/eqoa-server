@@ -179,7 +179,7 @@ func lfgResultsPayload(rows []entity.LFGRow) []byte {
 		for _, row := range rows {
 			writeString8(w, row.Name, 24)
 			w.WriteByte(byte(min(max(row.Level, 0), 255)))
-			w.Write7BitEncodedInt64(int64(row.Class))
+			w.Write7BitEncodedInt64(int64(entity.WireClass(row.Class)))
 			w.Write7BitEncodedInt64(int64(entity.WireRace(row.Race)))
 			w.WriteFloat32(row.X)
 			w.WriteFloat32(row.Y)

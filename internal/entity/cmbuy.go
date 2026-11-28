@@ -242,7 +242,7 @@ type CMClassStats struct {
 func (r *CMRank) classGroup(class int) *CMClassStats {
 	var out *CMClassStats
 	for i := range r.ClassMinStats {
-		if g := &r.ClassMinStats[i]; class >= 0 && class < 31 && g.Classes&(1<<class) != 0 {
+		if g := &r.ClassMinStats[i]; classInMask(g.Classes, class) {
 			out = g
 		}
 	}
@@ -540,7 +540,7 @@ func (r *CMRank) OfferedTo(class, race int) bool {
 // class and race, so no list made by class and race (the Spell Archivist's,
 // the mercs') shows it; offered shows it to its one character.
 func (r *CMRank) classRaceOffered(class, race int) bool {
-	return r.Enabled && class >= 0 && r.Classes&(1<<uint(class)) != 0 && raceInMask(r.Races, race)
+	return r.Enabled && classInMask(r.Classes, class) && raceInMask(r.Races, race)
 }
 
 // refreshCMLocked sums the player's ranks' effects again.
@@ -621,11 +621,18 @@ func (w *World) masterClassLocked(p *Player) string {
 // Giant Titan", to any viewer but one whose client asked for race labels
 // (racelabels.go): its race line says it, and the title stays "Titan". Under the
 // guild come the player's combat record's lines, "PvP 12-3" and "Duels 5-2", once
-// it has any (combatrecord.go, withRecord).
+// it has any (combatrecord.go, withRecord). A class of classdefs puts its name
+// first, "Kerran Totemcaller Titan" (class.go), on every client.
 func (w *World) TargetInfoLines(viewer, p *Player) (title, guild string) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	title = w.masterClassLocked(p)
+	if IsCustomClass(p.Class) {
+		// a class of classdefs passes as its wire class, whose word CLIENT
+		// shows when the title is empty: the title says the real one on
+		// every client, "Totemcaller" (class.go)
+		title = strings.TrimSpace(ClassName(p.Class) + " " + title)
+	}
 	if HasRaceLabel(p.Race) && (viewer == nil || !viewer.RaceLabels) {
 		title = strings.TrimSpace(RaceName(p.Race) + " " + title)
 	}

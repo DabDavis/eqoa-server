@@ -389,6 +389,11 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 		// its client keeps its list; a data step in the hold may have changed it
 		h.gameWorld.RefreshRaceLabels(h.store.DB())
 	}
+	if kp.ClassLabels {
+		// the same for the class labels, the session's (classlabels.go)
+		sess.SetClassLabels(true)
+		h.gameWorld.RefreshClassLabels(h.store.DB())
+	}
 	// and its race looks, the same (raceoptions.go)
 	h.gameWorld.RefreshRaceLooks(h.store.DB(), sess)
 	// and the NPCs' body tints, to a client that asked (npctint.go)

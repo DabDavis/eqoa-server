@@ -739,6 +739,12 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	} else {
 		NewRaceLabelsHandler(gameWorld, nil).RegisterHandlers(r)
 	}
+	// A class the game does not have, by its own words (0x7E98; classlabels.go)
+	if charStore != nil {
+		NewClassLabelsHandler(gameWorld, charStore.DB()).RegisterHandlers(r)
+	} else {
+		NewClassLabelsHandler(gameWorld, nil).RegisterHandlers(r)
+	}
 	// Each character's combat record, PvP and duels (combatrecord.go): its counts
 	// written, /record, the target window's lines, and a window's 0x7E20/0x7E21
 	if charStore != nil && charStore.DB() != nil {

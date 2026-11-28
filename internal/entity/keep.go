@@ -54,6 +54,8 @@ type KeptPlayer struct {
 	Place           [3]float32 `json:"place"`
 	World           uint8      `json:"world"`
 	RaceLabels      bool       `json:"race_labels,omitempty"`
+	// ClassLabels: the session's client asked for the class labels (classlabels.go)
+	ClassLabels bool `json:"class_labels,omitempty"`
 	// WeatherDraws: its client draws the weather's timelines (weather.go,
 	// 0x7E93): without it a resumed vanilla was sent no 0x7E94 again
 	WeatherDraws bool `json:"weather_draws,omitempty"`
@@ -179,6 +181,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.GroupEffects, k.GroupEffectsV2 = p.GroupEffects, p.GroupEffectsV2
 	k.NPCDebuffs = p.NPCDebuffs
 	k.RaceLabels = p.RaceLabels
+	k.ClassLabels = sess.ClassLabels()
 	k.WeatherDraws = p.WeatherDraws
 	k.RecordWindow = p.RecordWindow
 	k.Jumps = p.Jumps

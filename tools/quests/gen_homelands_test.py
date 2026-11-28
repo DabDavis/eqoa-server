@@ -123,10 +123,15 @@ class TheFile(unittest.TestCase):
                 self.assertEqual([st for st in q["steps"][:-1] if "rewards" in st], [], f"{w}: the reward is the last step's")
                 if k >= 3:
                     self.assertEqual(last["rewards"]["byclass"], {c: self.rewards[c][f"L{k}"] for c in map(str, range(15))}, w)
+                elif k == 1:
+                    # the piece handed back fitted to the class (gh.FITTED): every class one, its kind's
+                    piece = q["steps"][1]["items"][0]["item"]
+                    want = {str(c): {"items": [f"{piece} {word}"]} for word, classes, _ in gh.FITTED for c in classes}
+                    self.assertEqual(last["rewards"]["byclass"], {c: want[c] for c in map(str, range(15))}, w)
                 else:
                     self.assertNotIn("byclass", last["rewards"], w)
             kinds = {k: [st["kind"] for st in qs[f"L{k}"]["steps"]] for k in gh.LEVELS}
-            self.assertEqual(kinds[1], ["talk", "show"], race)
+            self.assertEqual(kinds[1], ["talk", "give"], race)
             piece = qs["L1"]["steps"][1]["items"]
             self.assertEqual(qs["L1"]["steps"][0]["events"], [{"on": "done", "do": "give", "items": piece}], race)
             self.assertEqual(kinds[2], ["talk", "talk", "talk"], race)
@@ -202,6 +207,8 @@ class TheFile(unittest.TestCase):
         names = [it["name"].lower() for it in self.doc["items"]]
         self.assertEqual(len(names), len(set(names)), "an item is made once")
         pieces = {q["steps"][1]["items"][0]["item"] for r in gh.RACES if self.how[r] == "spec" for q in [self.by_race[r]["L1"]]}
+        fitted = {f"{p} {word}": (p, word, classes, stat) for p in pieces for word, classes, stat in gh.FITTED}
+        self.assertTrue(all(f.lower() in names for f in fitted), "every piece fitted to every class kind")
         for it in self.doc["items"]:
             self.assertTrue(it["notrade"] and it["description"] and it["like"], it["name"])
             if it["name"] in pieces:
@@ -209,6 +216,16 @@ class TheFile(unittest.TestCase):
                 self.assertEqual({k: s[k] for k in gh.PIECE_FIXED}, gh.PIECE_FIXED, f"{it['name']}: every class's, level 1, free")
                 figures = {k: v for k, v in s.items() if k not in gh.PIECE_FIXED}
                 self.assertTrue(figures and all(0 < v <= gh.PIECE_FIGURES[k] for k, v in figures.items()), it["name"])
+            elif it["name"] in fitted:
+                # a piece fitted to a class kind: the piece's own figure, its like, one stat of the kind, the kind's alone
+                piece, word, classes, stat = fitted[it["name"]]
+                base = next(b for b in self.doc["items"] if b["name"] == piece)
+                s = it["set"]
+                self.assertEqual(it["like"], base["like"], it["name"])
+                self.assertEqual(s["classuse"], sum(1 << c for c in classes), it["name"])
+                self.assertEqual({k: v for k, v in s.items() if k in gh.PIECE_FIGURES},
+                                 {k: v for k, v in base["set"].items() if k in gh.PIECE_FIGURES}, it["name"])
+                self.assertEqual({k: s[k] for k in gh.FITTED_STATS if s[k]}, {stat: gh.FITTED_STAT.get(base["like"].lower(), 1)}, it["name"])
             else:
                 self.assertNotIn("set", it, it["name"])
 

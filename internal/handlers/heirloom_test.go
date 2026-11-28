@@ -457,3 +457,54 @@ func TestAHeldHeirloomShowsNoDamage(t *testing.T) {
 		t.Errorf("the held heirloom at 20: damage %d STR %d; want none and the share's 5", e.WeaponDamage, val(e.Str))
 	}
 }
+
+// An heirloom's resists by its role and its wearer's Heirloom Rank (jib board 435, owner-approved,
+// Heirloom petition 3499: a belt carried its best's several, most pieces none): rings, wrists, neck
+// and belt give each of the six 1, 3, 4, 5, 7, 8 at ranks 1-6 and none at rank 0; every other armour
+// piece none at any rank, whatever its best carried; a weapon keeps its own.
+func TestHeirloomResistsByRoleAndRank(t *testing.T) {
+	n := func(v int) *int { return &v }
+	withBest := func() *database.ItemPatternRecord {
+		return &database.ItemPatternRecord{PR: n(12), DR: n(12), FR: n(30), CR: n(0), LR: n(5), AR: n(9)}
+	}
+	six := func(p *database.ItemPatternRecord) []int {
+		out := []int{}
+		for _, v := range []*int{p.PR, p.DR, p.FR, p.CR, p.LR, p.AR} {
+			out = append(out, val(v))
+		}
+		return out
+	}
+	for _, role := range []string{"ring", "bracelet", "neck", "waist"} {
+		for rank, want := range []int{0, 1, 3, 4, 5, 7, 8} {
+			p := withBest()
+			heirloomResists(p, role, rank)
+			for _, got := range six(p) {
+				if got != want {
+					t.Fatalf("%s at rank %d: resists %v, want %d each", role, rank, six(p), want)
+				}
+			}
+			if rank == 0 && p.PR != nil {
+				t.Fatalf("%s at rank 0 carries a resist field", role)
+			}
+		}
+		p := withBest()
+		heirloomResists(p, role, 9) // past the top rank: the top's
+		if val(p.FR) != 8 {
+			t.Errorf("%s past rank 6: FR %d", role, val(p.FR))
+		}
+	}
+	for _, role := range []string{"head", "hands", "chest", "robe", "bracers", "legs", "feet", "shield", "ear"} {
+		p := withBest()
+		heirloomResists(p, role, 6)
+		if p.PR != nil || p.DR != nil || p.FR != nil || p.CR != nil || p.LR != nil || p.AR != nil {
+			t.Errorf("%s at rank 6: resists %v, want none", role, six(p))
+		}
+	}
+	for _, role := range []string{"main", "twohand", "ranged"} {
+		p := withBest()
+		heirloomResists(p, role, 6)
+		if got := six(p); got[2] != 30 || got[0] != 12 {
+			t.Errorf("the weapon %s's resists changed: %v", role, got)
+		}
+	}
+}

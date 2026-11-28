@@ -75,6 +75,20 @@ BOX, ASK, ANSWER, LINE = 217, 127, 63, 127
 PIECE_FIGURES = {"AC": 5, "HPMAX": 5, "POWMAX": 5}
 # every class, every race of the game's (a server's own race is asked about as its wire race), level 1, free
 PIECE_FIXED = {"classuse": 32767, "raceuse": 1023, "levelreq": 1, "itemcost": 0, "maxhp": 500}
+# The piece fitted to its wearer's class (Heirloom petition 3568, Hard: "the starter item for hillgiant sk and hillgiant
+# cl have the same stats. each one give cha ... each class should get a different one"; jibrish's board #435, owner-
+# approved 2026-11-28: "class-fitting stats on the level 1 gift in every custom homeland ... about as strong as now ...
+# Shadow Knights should get STR instead of CHA"). The merchant's piece is every class's (the one shown before, its
+# like's figures); handed to the giver at L1's last step, it comes back fitted: a record a class kind, named the piece
+# and the kind's word, the piece's own figure (set) and, in place of every stat its like carries, one stat of the kind
+# (tanks STR, the melee DEX, priests WIS, casters INT) as much as the like's best (FITTED_STAT), worn by that kind alone.
+FITTED = [("of Might", (0, 2, 3), "str"), ("of Grace", (1, 4, 5, 6), "dex"),
+          ("of Faith", (7, 8, 9), "wis"), ("of Wit", (10, 11, 12, 13, 14), "intelligence")]
+FITTED_STATS = ("str", "sta", "agi", "dex", "wis", "intelligence", "cha")
+# how much of its kind's stat a fitted piece gives, by its like: the like's best stat (glass trinket CHA 1, Dun Cloth
+# Belt AGI 7 and INT 7), 1 for a like that gives none
+FITTED_STAT = {"glass trinket": 1, "dun cloth belt": 7}
+FITTED_SAYS = "Hold still. There: fitted to your hands. Wear it."
 
 WHAT = {
     1: "the cities' level 1 quest: a piece of equipment fetched from a merchant and shown to the giver",
@@ -277,9 +291,37 @@ class Race:
         piece = self.make("L1 piece", q.get("piece") or {}, piece=True)
         fetch = self.step("L1 fetch", "talk", merchant, q.get("fetch") or {})
         fetch["events"] = [{"on": "done", "do": "give", "items": [{"item": piece, "count": 1}]}]
-        show = self.step("L1 show", "show", giver, q.get("show") or {}, items=[{"item": piece, "count": 1}])
-        show["rewards"] = self.reward(1)
+        # handed to the giver, it comes back fitted to the class (FITTED)
+        show = self.step("L1 show", "give", giver, q.get("show") or {}, items=[{"item": piece, "count": 1}])
+        if show.get("says"):
+            show["says"] = self.said("L1 show says", giver, show["says"].split("\n") + [FITTED_SAYS])
+        rw = self.reward(1)
+        rw["byclass"] = {str(c): {"items": [name]} for name, classes in self.fitted(q.get("piece") or {}, piece)
+                         for c in classes}
+        rw["byclass"] = {c: rw["byclass"][c] for c in sorted(rw["byclass"], key=int)}
+        show["rewards"] = rw
         out["steps"] = [fetch, show]
+        return out
+
+    def fitted(self, it, piece):
+        """The piece's class kinds' records (FITTED), made: (name, classes) a kind."""
+        out = []
+        base = next((m for m in self.items if m["name"] == piece), None)
+        if base is None or not isinstance(it, dict):
+            return out
+        amount = FITTED_STAT.get(str(base["like"]).strip().lower(), 1)
+        for word, classes, stat in FITTED:
+            name = f"{piece} {word}"
+            figures = {k: v for k, v in base["set"].items() if k not in PIECE_FIXED}
+            sets = {**figures, **{k: 0 for k in FITTED_STATS}, stat: amount, **PIECE_FIXED,
+                    "classuse": sum(1 << c for c in classes)}
+            made = {"name": name, "description": base["description"], "notrade": True, "like": base["like"],
+                    "set": {k: sets[k] for k in sorted(sets)}}
+            if any(m["name"].lower() == name.lower() and m != made for m in self.items):
+                self.bad("L1 piece", f"{name!r} is made twice, differently")
+            elif not any(m["name"].lower() == name.lower() for m in self.items):
+                self.items.append(made)
+            out.append((name, classes))
         return out
 
     def l2(self, q):

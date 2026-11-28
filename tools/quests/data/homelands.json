@@ -37,7 +37,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Hrolmog",
           "items": [
             {
@@ -46,9 +46,86 @@
             }
           ],
           "journal": "Show the young giant's tooth thong to Elder Hrolmog.",
-          "says": "Good tooth. Now the camp knows you. When you are big, you will pull your own from a rhino.",
+          "says": "Good tooth. Now the camp knows you. When you are big, you will pull your own from a rhino.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "young giant's tooth thong of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "young giant's tooth thong of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "young giant's tooth thong of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "young giant's tooth thong of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "young giant's tooth thong of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "young giant's tooth thong of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "young giant's tooth thong of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "young giant's tooth thong of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "young giant's tooth thong of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "young giant's tooth thong of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "young giant's tooth thong of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "young giant's tooth thong of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "young giant's tooth thong of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "young giant's tooth thong of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "young giant's tooth thong of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -2628,7 +2705,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Ssharu",
           "items": [
             {
@@ -2637,9 +2714,86 @@
             }
           ],
           "journal": "Show the cub's claw band to Elder Ssharu.",
-          "says": "It suits you. Wear it, and every kerran on the isle will know whose cub you are.",
+          "says": "It suits you. Wear it, and every kerran on the isle will know whose cub you are.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "cub's claw band of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "cub's claw band of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "cub's claw band of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "cub's claw band of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "cub's claw band of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "cub's claw band of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "cub's claw band of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "cub's claw band of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "cub's claw band of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "cub's claw band of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "cub's claw band of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "cub's claw band of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "cub's claw band of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "cub's claw band of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "cub's claw band of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -5192,7 +5346,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Hoshuk",
           "items": [
             {
@@ -5201,9 +5355,86 @@
             }
           ],
           "journal": "Show the river-shell charm to Elder Hoshuk.",
-          "says": "It hangs well on you. Wear it, and the river will know you for one of ours.",
+          "says": "It hangs well on you. Wear it, and the river will know you for one of ours.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "river-shell charm of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "river-shell charm of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "river-shell charm of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "river-shell charm of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "river-shell charm of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "river-shell charm of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "river-shell charm of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "river-shell charm of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "river-shell charm of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "river-shell charm of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "river-shell charm of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "river-shell charm of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "river-shell charm of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "river-shell charm of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "river-shell charm of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -7884,7 +8115,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Grikkis",
           "items": [
             {
@@ -7893,9 +8124,86 @@
             }
           ],
           "journal": "Show the pup's digging sash to Elder Grikkis.",
-          "says": "Good knot. Wear it, and no Kolbok will take you for a stray in the dark.",
+          "says": "Good knot. Wear it, and no Kolbok will take you for a stray in the dark.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "pup's digging sash of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "pup's digging sash of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "pup's digging sash of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "pup's digging sash of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "pup's digging sash of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "pup's digging sash of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "pup's digging sash of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "pup's digging sash of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "pup's digging sash of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "pup's digging sash of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "pup's digging sash of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "pup's digging sash of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "pup's digging sash of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "pup's digging sash of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "pup's digging sash of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -10595,7 +10903,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Skritch",
           "items": [
             {
@@ -10604,9 +10912,86 @@
             }
           ],
           "journal": "Show the tideline ring to Elder Skritch.",
-          "says": "Shiny enough. Wear it, and the camp will know you did not steal your place here.",
+          "says": "Shiny enough. Wear it, and the camp will know you did not steal your place here.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "tideline ring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "tideline ring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "tideline ring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "tideline ring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "tideline ring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "tideline ring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "tideline ring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "tideline ring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "tideline ring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "tideline ring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "tideline ring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "tideline ring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "tideline ring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "tideline ring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "tideline ring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -13186,7 +13571,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Pannoch",
           "items": [
             {
@@ -13195,9 +13580,86 @@
             }
           ],
           "journal": "Show the reveler's bangle to Elder Pannoch.",
-          "says": "Ha! Hear it click. Wear it, and the glade will never lose you in the dance.",
+          "says": "Ha! Hear it click. Wear it, and the glade will never lose you in the dance.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "reveler's bangle of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "reveler's bangle of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "reveler's bangle of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "reveler's bangle of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "reveler's bangle of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "reveler's bangle of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "reveler's bangle of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "reveler's bangle of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "reveler's bangle of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "reveler's bangle of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "reveler's bangle of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "reveler's bangle of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "reveler's bangle of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "reveler's bangle of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "reveler's bangle of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -15768,7 +16230,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Silverbough",
           "items": [
             {
@@ -15777,9 +16239,86 @@
             }
           ],
           "journal": "Show the acorn-cap earring to Elder Silverbough.",
-          "says": "It suits you. Wear it, and the old trees will know your step wherever you walk.",
+          "says": "It suits you. Wear it, and the old trees will know your step wherever you walk.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "acorn-cap earring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "acorn-cap earring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "acorn-cap earring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "acorn-cap earring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "acorn-cap earring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "acorn-cap earring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "acorn-cap earring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "acorn-cap earring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "acorn-cap earring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "acorn-cap earring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "acorn-cap earring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "acorn-cap earring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "acorn-cap earring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "acorn-cap earring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "acorn-cap earring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -18438,7 +18977,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Gorrak",
           "items": [
             {
@@ -18447,9 +18986,86 @@
             }
           ],
           "journal": "Show the stonewake band to Elder Gorrak.",
-          "says": "Good. Wear it. Wherever you roost, a piece of this crag roosts with you.",
+          "says": "Good. Wear it. Wherever you roost, a piece of this crag roosts with you.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "stonewake band of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "stonewake band of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "stonewake band of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "stonewake band of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "stonewake band of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "stonewake band of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "stonewake band of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "stonewake band of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "stonewake band of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "stonewake band of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "stonewake band of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "stonewake band of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "stonewake band of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "stonewake band of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "stonewake band of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -21132,7 +21748,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Ithrael",
           "items": [
             {
@@ -21141,9 +21757,86 @@
             }
           ],
           "journal": "Show the novice's prayer beads to Elder Ithrael.",
-          "says": "Count on them when the world grows loud. It will. Now you are one of the order, and the order is quiet.",
+          "says": "Count on them when the world grows loud. It will. Now you are one of the order, and the order is quiet.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "novice's prayer beads of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "novice's prayer beads of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "novice's prayer beads of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "novice's prayer beads of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "novice's prayer beads of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "novice's prayer beads of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "novice's prayer beads of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "novice's prayer beads of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "novice's prayer beads of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "novice's prayer beads of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "novice's prayer beads of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "novice's prayer beads of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "novice's prayer beads of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "novice's prayer beads of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "novice's prayer beads of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -23802,7 +24495,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Kraawk",
           "items": [
             {
@@ -23811,9 +24504,86 @@
             }
           ],
           "journal": "Show the fledgling's wingband to Elder Kraawk.",
-          "says": "It sits well on you. Wear it, and the Roost will always know its own.",
+          "says": "It sits well on you. Wear it, and the Roost will always know its own.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "fledgling's wingband of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "fledgling's wingband of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "fledgling's wingband of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "fledgling's wingband of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "fledgling's wingband of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "fledgling's wingband of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "fledgling's wingband of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "fledgling's wingband of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "fledgling's wingband of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "fledgling's wingband of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "fledgling's wingband of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "fledgling's wingband of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "fledgling's wingband of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "fledgling's wingband of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "fledgling's wingband of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -26478,7 +27248,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Snikkit",
           "items": [
             {
@@ -26487,9 +27257,86 @@
             }
           ],
           "journal": "Show the tunnel-runner's ear ring to Elder Snikkit.",
-          "says": "Good, good. Now the lookouts will know you for one of ours. Do not lose it, little one.",
+          "says": "Good, good. Now the lookouts will know you for one of ours. Do not lose it, little one.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "tunnel-runner's ear ring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "tunnel-runner's ear ring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "tunnel-runner's ear ring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "tunnel-runner's ear ring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "tunnel-runner's ear ring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "tunnel-runner's ear ring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "tunnel-runner's ear ring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "tunnel-runner's ear ring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "tunnel-runner's ear ring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "tunnel-runner's ear ring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "tunnel-runner's ear ring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "tunnel-runner's ear ring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "tunnel-runner's ear ring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "tunnel-runner's ear ring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "tunnel-runner's ear ring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -29062,7 +29909,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Hsslarn",
           "items": [
             {
@@ -29071,9 +29918,86 @@
             }
           ],
           "journal": "Show the hatchling's fang cord to Elder Hsslarn.",
-          "says": "It hangs well. Now the sentinels will lower their spears when you pass. Keep it at your throat.",
+          "says": "It hangs well. Now the sentinels will lower their spears when you pass. Keep it at your throat.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "hatchling's fang cord of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "hatchling's fang cord of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "hatchling's fang cord of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "hatchling's fang cord of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "hatchling's fang cord of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "hatchling's fang cord of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "hatchling's fang cord of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "hatchling's fang cord of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "hatchling's fang cord of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "hatchling's fang cord of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "hatchling's fang cord of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "hatchling's fang cord of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "hatchling's fang cord of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "hatchling's fang cord of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "hatchling's fang cord of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -31716,7 +32640,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Thimbleroot",
           "items": [
             {
@@ -31725,9 +32649,86 @@
             }
           ],
           "journal": "Show the acorn-cap sash to Elder Thimbleroot.",
-          "says": "Now you look a proper brownie. Keep a crumb tucked in it. You never know when you will want one.",
+          "says": "Now you look a proper brownie. Keep a crumb tucked in it. You never know when you will want one.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "acorn-cap sash of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "acorn-cap sash of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "acorn-cap sash of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "acorn-cap sash of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "acorn-cap sash of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "acorn-cap sash of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "acorn-cap sash of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "acorn-cap sash of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "acorn-cap sash of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "acorn-cap sash of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "acorn-cap sash of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "acorn-cap sash of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "acorn-cap sash of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "acorn-cap sash of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "acorn-cap sash of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -34410,7 +35411,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Brightwing",
           "items": [
             {
@@ -34419,9 +35420,86 @@
             }
           ],
           "journal": "Show the dewdrop ring to Elder Brightwing.",
-          "says": "How it shines! Now the mist will part for you, little spark, as it does for all of us.",
+          "says": "How it shines! Now the mist will part for you, little spark, as it does for all of us.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "dewdrop ring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "dewdrop ring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "dewdrop ring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "dewdrop ring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "dewdrop ring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "dewdrop ring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "dewdrop ring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "dewdrop ring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "dewdrop ring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "dewdrop ring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "dewdrop ring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "dewdrop ring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "dewdrop ring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "dewdrop ring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "dewdrop ring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -36996,7 +38074,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Moonpetal",
           "items": [
             {
@@ -37005,9 +38083,86 @@
             }
           ],
           "journal": "Show the moonpetal bracelet to Elder Moonpetal.",
-          "says": "Oh, it suits you! Wherever you go now, a little of the valley goes with you.",
+          "says": "Oh, it suits you! Wherever you go now, a little of the valley goes with you.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "moonpetal bracelet of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "moonpetal bracelet of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "moonpetal bracelet of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "moonpetal bracelet of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "moonpetal bracelet of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "moonpetal bracelet of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "moonpetal bracelet of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "moonpetal bracelet of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "moonpetal bracelet of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "moonpetal bracelet of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "moonpetal bracelet of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "moonpetal bracelet of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "moonpetal bracelet of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "moonpetal bracelet of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "moonpetal bracelet of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -39797,7 +40952,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Grawl",
           "items": [
             {
@@ -39806,9 +40961,86 @@
             }
           ],
           "journal": "Show the pup's pack collar to Elder Grawl.",
-          "says": "Good. Now you wear the pack's mark, and the pack will know you by sight as I know you by scent.",
+          "says": "Good. Now you wear the pack's mark, and the pack will know you by sight as I know you by scent.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "pup's pack collar of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "pup's pack collar of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "pup's pack collar of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "pup's pack collar of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "pup's pack collar of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "pup's pack collar of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "pup's pack collar of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "pup's pack collar of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "pup's pack collar of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "pup's pack collar of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "pup's pack collar of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "pup's pack collar of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "pup's pack collar of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "pup's pack collar of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "pup's pack collar of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -42351,7 +43583,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Gorruk",
           "items": [
             {
@@ -42360,9 +43592,86 @@
             }
           ],
           "journal": "Show the Thedruk war band to Elder Gorruk.",
-          "says": "Good. Now you wear the camp's mark. Dishonour it and I will take it back myself, arm and all.",
+          "says": "Good. Now you wear the camp's mark. Dishonour it and I will take it back myself, arm and all.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "Thedruk war band of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "Thedruk war band of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "Thedruk war band of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "Thedruk war band of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "Thedruk war band of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "Thedruk war band of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "Thedruk war band of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "Thedruk war band of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "Thedruk war band of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "Thedruk war band of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "Thedruk war band of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "Thedruk war band of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "Thedruk war band of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "Thedruk war band of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "Thedruk war band of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -44945,7 +46254,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Hornbrand",
           "items": [
             {
@@ -44954,9 +46263,86 @@
             }
           ],
           "journal": "Show the calf's nose ring to Elder Hornbrand.",
-          "says": "Good iron. Now any Rustel who sees you knows whose calf you are. Do not shame the ring.",
+          "says": "Good iron. Now any Rustel who sees you knows whose calf you are. Do not shame the ring.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "calf's nose ring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "calf's nose ring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "calf's nose ring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "calf's nose ring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "calf's nose ring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "calf's nose ring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "calf's nose ring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "calf's nose ring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "calf's nose ring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "calf's nose ring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "calf's nose ring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "calf's nose ring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "calf's nose ring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "calf's nose ring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "calf's nose ring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -47604,7 +48990,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Ossric",
           "items": [
             {
@@ -47613,9 +48999,86 @@
             }
           ],
           "journal": "Show the waking band to Elder Ossric.",
-          "says": "It fits, as far as anything fits us now. Wear it, and the tomb will know you for its own.",
+          "says": "It fits, as far as anything fits us now. Wear it, and the tomb will know you for its own.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "waking band of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "waking band of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "waking band of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "waking band of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "waking band of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "waking band of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "waking band of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "waking band of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "waking band of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "waking band of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "waking band of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "waking band of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "waking band of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "waking band of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "waking band of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -50378,7 +51841,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Moldcap",
           "items": [
             {
@@ -50387,9 +51850,86 @@
             }
           ],
           "journal": "Show the sprout's root sash to Elder Moldcap.",
-          "says": "It sits well. Wear it, and wherever you wander, a little of the hall goes with you.",
+          "says": "It sits well. Wear it, and wherever you wander, a little of the hall goes with you.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "sprout's root sash of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "sprout's root sash of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "sprout's root sash of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "sprout's root sash of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "sprout's root sash of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "sprout's root sash of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "sprout's root sash of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "sprout's root sash of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "sprout's root sash of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "sprout's root sash of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "sprout's root sash of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "sprout's root sash of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "sprout's root sash of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "sprout's root sash of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "sprout's root sash of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -52971,7 +54511,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Faintglow",
           "items": [
             {
@@ -52980,9 +54520,86 @@
             }
           ],
           "journal": "Show the marsh-glass bead to Elder Faintglow.",
-          "says": "See how it holds you. Keep it near, and you will not thin, however far the wind carries you.",
+          "says": "See how it holds you. Keep it near, and you will not thin, however far the wind carries you.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "marsh-glass bead of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "marsh-glass bead of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "marsh-glass bead of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "marsh-glass bead of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "marsh-glass bead of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "marsh-glass bead of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "marsh-glass bead of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "marsh-glass bead of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "marsh-glass bead of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "marsh-glass bead of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "marsh-glass bead of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "marsh-glass bead of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "marsh-glass bead of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "marsh-glass bead of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "marsh-glass bead of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -55630,7 +57247,7 @@
           ]
         },
         {
-          "kind": "show",
+          "kind": "give",
           "target": "Elder Coralyn",
           "items": [
             {
@@ -55639,9 +57256,86 @@
             }
           ],
           "journal": "Show the tide shell earring to Elder Coralyn.",
-          "says": "It suits you. Now the sea will know you, even on the land.",
+          "says": "It suits you. Now the sea will know you, even on the land.\nHold still. There: fitted to your hands. Wear it.",
           "rewards": {
-            "xp": 430
+            "xp": 430,
+            "byclass": {
+              "0": {
+                "items": [
+                  "tide shell earring of Might"
+                ]
+              },
+              "1": {
+                "items": [
+                  "tide shell earring of Grace"
+                ]
+              },
+              "2": {
+                "items": [
+                  "tide shell earring of Might"
+                ]
+              },
+              "3": {
+                "items": [
+                  "tide shell earring of Might"
+                ]
+              },
+              "4": {
+                "items": [
+                  "tide shell earring of Grace"
+                ]
+              },
+              "5": {
+                "items": [
+                  "tide shell earring of Grace"
+                ]
+              },
+              "6": {
+                "items": [
+                  "tide shell earring of Grace"
+                ]
+              },
+              "7": {
+                "items": [
+                  "tide shell earring of Faith"
+                ]
+              },
+              "8": {
+                "items": [
+                  "tide shell earring of Faith"
+                ]
+              },
+              "9": {
+                "items": [
+                  "tide shell earring of Faith"
+                ]
+              },
+              "10": {
+                "items": [
+                  "tide shell earring of Wit"
+                ]
+              },
+              "11": {
+                "items": [
+                  "tide shell earring of Wit"
+                ]
+              },
+              "12": {
+                "items": [
+                  "tide shell earring of Wit"
+                ]
+              },
+              "13": {
+                "items": [
+                  "tide shell earring of Wit"
+                ]
+              },
+              "14": {
+                "items": [
+                  "tide shell earring of Wit"
+                ]
+              }
+            }
           }
         }
       ],
@@ -58287,6 +59981,90 @@
       }
     },
     {
+      "name": "young giant's tooth thong of Might",
+      "description": "A rhino's tooth on a thong of thick hide. Every young giant of the West Plateau camp wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "young giant's tooth thong of Grace",
+      "description": "A rhino's tooth on a thong of thick hide. Every young giant of the West Plateau camp wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "young giant's tooth thong of Faith",
+      "description": "A rhino's tooth on a thong of thick hide. Every young giant of the West Plateau camp wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "young giant's tooth thong of Wit",
+      "description": "A rhino's tooth on a thong of thick hide. Every young giant of the West Plateau camp wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "plateau skink scale",
       "description": "A scale of a plateau skink from the plain west of the giants' camp.",
       "notrade": true,
@@ -58343,6 +60121,90 @@
       }
     },
     {
+      "name": "cub's claw band of Might",
+      "description": "A band of woven palm and soft fur. Every cub of Kerra Isle wears one until its first hunt.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "cub's claw band of Grace",
+      "description": "A band of woven palm and soft fur. Every cub of Kerra Isle wears one until its first hunt.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "cub's claw band of Faith",
+      "description": "A band of woven palm and soft fur. Every cub of Kerra Isle wears one until its first hunt.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "cub's claw band of Wit",
+      "description": "A band of woven palm and soft fur. Every cub of Kerra Isle wears one until its first hunt.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "isle crab claw",
       "description": "The claw of an isle crab from the sand spit north of the kerrans' village.",
       "notrade": true,
@@ -58381,6 +60243,90 @@
       }
     },
     {
+      "name": "river-shell charm of Might",
+      "description": "A chip of river shell on a reed cord. Every young kappa of the Dwell wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "river-shell charm of Grace",
+      "description": "A chip of river shell on a reed cord. Every young kappa of the Dwell wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "river-shell charm of Faith",
+      "description": "A chip of river shell on a reed cord. Every young kappa of the Dwell wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "river-shell charm of Wit",
+      "description": "A chip of river shell on a reed cord. Every young kappa of the Dwell wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "marsh rat tail",
       "description": "The tail of a marsh rat from the shore where the Dwell's causeway lands.",
       "notrade": true,
@@ -58416,6 +60362,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "pup's digging sash of Might",
+      "description": "A sash of tunnel-rat hide, knotted in clan Kolbok's way. Every pup of the Warrens wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 7,
+        "wis": 0
+      }
+    },
+    {
+      "name": "pup's digging sash of Grace",
+      "description": "A sash of tunnel-rat hide, knotted in clan Kolbok's way. Every pup of the Warrens wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 7,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "pup's digging sash of Faith",
+      "description": "A sash of tunnel-rat hide, knotted in clan Kolbok's way. Every pup of the Warrens wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 7
+      }
+    },
+    {
+      "name": "pup's digging sash of Wit",
+      "description": "A sash of tunnel-rat hide, knotted in clan Kolbok's way. Every pup of the Warrens wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 7,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58475,6 +60505,90 @@
       }
     },
     {
+      "name": "tideline ring of Might",
+      "description": "A ring of twisted wire scavenged from the tide line. Every young ratman of the shore camp wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tideline ring of Grace",
+      "description": "A ring of twisted wire scavenged from the tide line. Every young ratman of the shore camp wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tideline ring of Faith",
+      "description": "A ring of twisted wire scavenged from the tide line. Every young ratman of the shore camp wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "tideline ring of Wit",
+      "description": "A ring of twisted wire scavenged from the tide line. Every young ratman of the shore camp wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "dune snake fang",
       "description": "The fang of a dune snake from the sand east of the ratmen's shore camp.",
       "notrade": true,
@@ -58510,6 +60624,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "reveler's bangle of Might",
+      "description": "A bangle of carved vine-wood that clicks in time when its wearer dances. Every young satyr of the glade wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "reveler's bangle of Grace",
+      "description": "A bangle of carved vine-wood that clicks in time when its wearer dances. Every young satyr of the glade wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "reveler's bangle of Faith",
+      "description": "A bangle of carved vine-wood that clicks in time when its wearer dances. Every young satyr of the glade wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "reveler's bangle of Wit",
+      "description": "A bangle of carved vine-wood that clicks in time when its wearer dances. Every young satyr of the glade wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58569,6 +60767,90 @@
       }
     },
     {
+      "name": "acorn-cap earring of Might",
+      "description": "The cap of an acorn from the grove's first oak, hung on a thread of bark. Every young dryad of the grove wears one.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "acorn-cap earring of Grace",
+      "description": "The cap of an acorn from the grove's first oak, hung on a thread of bark. Every young dryad of the grove wears one.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "acorn-cap earring of Faith",
+      "description": "The cap of an acorn from the grove's first oak, hung on a thread of bark. Every young dryad of the grove wears one.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "acorn-cap earring of Wit",
+      "description": "The cap of an acorn from the grove's first oak, hung on a thread of bark. Every young dryad of the grove wears one.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "bark beetle shell",
       "description": "The shell of a bark beetle from the woods west of the dryads' lake.",
       "notrade": true,
@@ -58610,6 +60892,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "stonewake band of Might",
+      "description": "A band of crag-lizard hide set with a chip of the roost's own rock. Every newly woken gargoyle of the crag wears one.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "stonewake band of Grace",
+      "description": "A band of crag-lizard hide set with a chip of the roost's own rock. Every newly woken gargoyle of the crag wears one.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "stonewake band of Faith",
+      "description": "A band of crag-lizard hide set with a chip of the roost's own rock. Every newly woken gargoyle of the crag wears one.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "stonewake band of Wit",
+      "description": "A band of crag-lizard hide set with a chip of the roost's own rock. Every newly woken gargoyle of the crag wears one.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58663,6 +61029,90 @@
       }
     },
     {
+      "name": "novice's prayer beads of Might",
+      "description": "A string of grey stone beads from the temple of Envar. A novice of the Jal'Raeth counts its breaths on them.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "novice's prayer beads of Grace",
+      "description": "A string of grey stone beads from the temple of Envar. A novice of the Jal'Raeth counts its breaths on them.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "novice's prayer beads of Faith",
+      "description": "A string of grey stone beads from the temple of Envar. A novice of the Jal'Raeth counts its breaths on them.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "novice's prayer beads of Wit",
+      "description": "A string of grey stone beads from the temple of Envar. A novice of the Jal'Raeth counts its breaths on them.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "ash grub tooth",
       "description": "The tooth of an ash grub from the dead hills east of Envar.",
       "notrade": true,
@@ -58695,6 +61145,90 @@
       }
     },
     {
+      "name": "fledgling's wingband of Might",
+      "description": "A band of knotted reed and down. Every fledgling of the Roost wears one on its wing.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "fledgling's wingband of Grace",
+      "description": "A band of knotted reed and down. Every fledgling of the Roost wears one on its wing.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "fledgling's wingband of Faith",
+      "description": "A band of knotted reed and down. Every fledgling of the Roost wears one on its wing.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "fledgling's wingband of Wit",
+      "description": "A band of knotted reed and down. Every fledgling of the Roost wears one on its wing.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "scrub rat tail",
       "description": "The tail of a scrub rat from the grass north of the Roost.",
       "notrade": true,
@@ -58724,6 +61258,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "tunnel-runner's ear ring of Might",
+      "description": "A ring of rat bone and wire. Every goblin of Moss Mouth Cavern wears one, so the lookouts know it in the dark.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tunnel-runner's ear ring of Grace",
+      "description": "A ring of rat bone and wire. Every goblin of Moss Mouth Cavern wears one, so the lookouts know it in the dark.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tunnel-runner's ear ring of Faith",
+      "description": "A ring of rat bone and wire. Every goblin of Moss Mouth Cavern wears one, so the lookouts know it in the dark.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "tunnel-runner's ear ring of Wit",
+      "description": "A ring of rat bone and wire. Every goblin of Moss Mouth Cavern wears one, so the lookouts know it in the dark.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58765,6 +61383,90 @@
       }
     },
     {
+      "name": "hatchling's fang cord of Might",
+      "description": "A cord of swamp reed strung with a young gator's fang. Every hatchling of the Mirewatch wears one at its throat.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "hatchling's fang cord of Grace",
+      "description": "A cord of swamp reed strung with a young gator's fang. Every hatchling of the Mirewatch wears one at its throat.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "hatchling's fang cord of Faith",
+      "description": "A cord of swamp reed strung with a young gator's fang. Every hatchling of the Mirewatch wears one at its throat.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "hatchling's fang cord of Wit",
+      "description": "A cord of swamp reed strung with a young gator's fang. Every hatchling of the Mirewatch wears one at its throat.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "bog beetle shell",
       "description": "The green-black shell of a bog beetle from the south shore of the temple island.",
       "notrade": true,
@@ -58803,6 +61505,90 @@
       }
     },
     {
+      "name": "acorn-cap sash of Might",
+      "description": "A sash of plaited grass sewn with acorn caps. Every brownie of Mayfly Glade wears one, and keeps a crumb or two tucked in it.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 7,
+        "wis": 0
+      }
+    },
+    {
+      "name": "acorn-cap sash of Grace",
+      "description": "A sash of plaited grass sewn with acorn caps. Every brownie of Mayfly Glade wears one, and keeps a crumb or two tucked in it.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 7,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "acorn-cap sash of Faith",
+      "description": "A sash of plaited grass sewn with acorn caps. Every brownie of Mayfly Glade wears one, and keeps a crumb or two tucked in it.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 7
+      }
+    },
+    {
+      "name": "acorn-cap sash of Wit",
+      "description": "A sash of plaited grass sewn with acorn caps. Every brownie of Mayfly Glade wears one, and keeps a crumb or two tucked in it.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 7,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "mayfly wing",
       "description": "A glassy wing from a mayfly swarm of the hollow south of the stockade.",
       "notrade": true,
@@ -58832,6 +61618,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "dewdrop ring of Might",
+      "description": "A ring of spider silk holding one drop of morning dew that never dries. Every pixie of the Misty Thicket wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "dewdrop ring of Grace",
+      "description": "A ring of spider silk holding one drop of morning dew that never dries. Every pixie of the Misty Thicket wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "dewdrop ring of Faith",
+      "description": "A ring of spider silk holding one drop of morning dew that never dries. Every pixie of the Misty Thicket wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "dewdrop ring of Wit",
+      "description": "A ring of spider silk holding one drop of morning dew that never dries. Every pixie of the Misty Thicket wears one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58873,6 +61743,90 @@
       }
     },
     {
+      "name": "moonpetal bracelet of Might",
+      "description": "A bracelet braided from the pale flowers that open at moonrise in the valley of the Twisted Tower. They do not wilt.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "moonpetal bracelet of Grace",
+      "description": "A bracelet braided from the pale flowers that open at moonrise in the valley of the Twisted Tower. They do not wilt.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "moonpetal bracelet of Faith",
+      "description": "A bracelet braided from the pale flowers that open at moonrise in the valley of the Twisted Tower. They do not wilt.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "moonpetal bracelet of Wit",
+      "description": "A bracelet braided from the pale flowers that open at moonrise in the valley of the Twisted Tower. They do not wilt.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "dusk beetle eye",
       "description": "The faintly glowing eye of a dusk beetle from the west end of the valley.",
       "notrade": true,
@@ -58911,6 +61865,90 @@
       }
     },
     {
+      "name": "pup's pack collar of Might",
+      "description": "A collar of badger hide, branded with the mark of Blackburrow. Every pup of the pack wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "pup's pack collar of Grace",
+      "description": "A collar of badger hide, branded with the mark of Blackburrow. Every pup of the pack wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "pup's pack collar of Faith",
+      "description": "A collar of badger hide, branded with the mark of Blackburrow. Every pup of the pack wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "pup's pack collar of Wit",
+      "description": "A collar of badger hide, branded with the mark of Blackburrow. Every pup of the pack wears one.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "hill badger pelt",
       "description": "The striped pelt of a hill badger from the hill north-west of Blackburrow.",
       "notrade": true,
@@ -58940,6 +61978,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "Thedruk war band of Might",
+      "description": "A band of boiled hide, branded with the camp's mark. Every whelp of Thedruk wears one on its arm.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "Thedruk war band of Grace",
+      "description": "A band of boiled hide, branded with the camp's mark. Every whelp of Thedruk wears one on its arm.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "Thedruk war band of Faith",
+      "description": "A band of boiled hide, branded with the camp's mark. Every whelp of Thedruk wears one on its arm.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "Thedruk war band of Wit",
+      "description": "A band of boiled hide, branded with the camp's mark. Every whelp of Thedruk wears one on its arm.",
+      "notrade": true,
+      "like": "Tattered Bracers",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -58975,6 +62097,90 @@
       }
     },
     {
+      "name": "calf's nose ring of Might",
+      "description": "A ring of dark Gerntar iron. Every calf of the Rustel herd is given one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "calf's nose ring of Grace",
+      "description": "A ring of dark Gerntar iron. Every calf of the Rustel herd is given one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "calf's nose ring of Faith",
+      "description": "A ring of dark Gerntar iron. Every calf of the Rustel herd is given one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "calf's nose ring of Wit",
+      "description": "A ring of dark Gerntar iron. Every calf of the Rustel herd is given one.",
+      "notrade": true,
+      "like": "Chipped Ring",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "mine rat tail",
       "description": "The tail of a mine rat from the grass east of the Gerntar Mines.",
       "notrade": true,
@@ -59007,6 +62213,90 @@
       }
     },
     {
+      "name": "waking band of Might",
+      "description": "A band of tarnished bronze from the kings' stores. Each of the woken dead of the tomb wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "waking band of Grace",
+      "description": "A band of tarnished bronze from the kings' stores. Each of the woken dead of the tomb wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "waking band of Faith",
+      "description": "A band of tarnished bronze from the kings' stores. Each of the woken dead of the tomb wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "waking band of Wit",
+      "description": "A band of tarnished bronze from the kings' stores. Each of the woken dead of the tomb wears one.",
+      "notrade": true,
+      "like": "Carved Bracelet",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "tomb beetle shell",
       "description": "The cracked shell of a tomb beetle from the excavators' pit in the Tomb of Kings.",
       "notrade": true,
@@ -59036,6 +62326,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "sprout's root sash of Might",
+      "description": "A sash of braided rootlets, still damp. Every sprout of the hall in Guk wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 7,
+        "wis": 0
+      }
+    },
+    {
+      "name": "sprout's root sash of Grace",
+      "description": "A sash of braided rootlets, still damp. Every sprout of the hall in Guk wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 7,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "sprout's root sash of Faith",
+      "description": "A sash of braided rootlets, still damp. Every sprout of the hall in Guk wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 7
+      }
+    },
+    {
+      "name": "sprout's root sash of Wit",
+      "description": "A sash of braided rootlets, still damp. Every sprout of the hall in Guk wears one.",
+      "notrade": true,
+      "like": "Dun Cloth Belt",
+      "set": {
+        "AC": 4,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 7,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {
@@ -59077,6 +62451,90 @@
       }
     },
     {
+      "name": "marsh-glass bead of Might",
+      "description": "A bead of green marsh glass on a reed cord. A wisp's light gathers in it and does not thin.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "marsh-glass bead of Grace",
+      "description": "A bead of green marsh glass on a reed cord. A wisp's light gathers in it and does not thin.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "marsh-glass bead of Faith",
+      "description": "A bead of green marsh glass on a reed cord. A wisp's light gathers in it and does not thin.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "marsh-glass bead of Wit",
+      "description": "A bead of green marsh glass on a reed cord. A wisp's light gathers in it and does not thin.",
+      "notrade": true,
+      "like": "glass trinket",
+      "set": {
+        "HPMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
       "name": "bog rat tail",
       "description": "The tail of a bog rat from the reeds of the West Feerrott.",
       "notrade": true,
@@ -59112,6 +62570,90 @@
         "levelreq": 1,
         "itemcost": 0,
         "maxhp": 500
+      }
+    },
+    {
+      "name": "tide shell earring of Might",
+      "description": "A small spiral shell from the warm shallows of Erud's Crossing, carved for a young one of the merfolk.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 13,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 1,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tide shell earring of Grace",
+      "description": "A small spiral shell from the warm shallows of Erud's Crossing, carved for a young one of the merfolk.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 114,
+        "dex": 1,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
+      }
+    },
+    {
+      "name": "tide shell earring of Faith",
+      "description": "A small spiral shell from the warm shallows of Erud's Crossing, carved for a young one of the merfolk.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 896,
+        "dex": 0,
+        "intelligence": 0,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 1
+      }
+    },
+    {
+      "name": "tide shell earring of Wit",
+      "description": "A small spiral shell from the warm shallows of Erud's Crossing, carved for a young one of the merfolk.",
+      "notrade": true,
+      "like": "Shell Earring",
+      "set": {
+        "POWMAX": 5,
+        "agi": 0,
+        "cha": 0,
+        "classuse": 31744,
+        "dex": 0,
+        "intelligence": 1,
+        "itemcost": 0,
+        "levelreq": 1,
+        "maxhp": 500,
+        "raceuse": 1023,
+        "sta": 0,
+        "str": 0,
+        "wis": 0
       }
     },
     {

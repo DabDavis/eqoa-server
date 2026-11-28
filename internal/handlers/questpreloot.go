@@ -381,7 +381,7 @@ func eventKey(name string) bool {
 		}
 	}
 	for _, sp := range skyPasses {
-		if sp.Key != "" && strings.EqualFold(sp.Key, name) {
+		if sp.Key != "" && (strings.EqualFold(sp.Key, name) || sp.OldKey != "" && strings.EqualFold(sp.OldKey, name)) {
 			return true
 		}
 	}

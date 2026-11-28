@@ -307,7 +307,8 @@ const (
 	// (none: its Name and "!"); Hold seconds later (0: DefaultSwarmHold) it lands Count of its melee
 	// hits (0: DefaultSwarmHits, a quad) on the one it fights, and then every player within Radius
 	// (0: DefaultSwarmRadius) of it that it has a clear line to (sight.go) is killed outright, no resist
-	// and no mitigation. A spell of the players' named in Breaks (none: DefaultSwarmBreaks, the rogue's
+	// and no mitigation; with DamagePct (1-100) each is hit for that share of its most hit points instead
+	// (the owner, 2026-11-28, Heirloom petition 3483: Festering Jack's from a death touch to a heavy hit). A spell of the players' named in Breaks (none: DefaultSwarmBreaks, the rogue's
 	// Harass) landing on it while it is rooted ends it with no quad and no death. The root ends with it.
 	AbilitySwarm = "swarm"
 )
@@ -1191,9 +1192,11 @@ func checkSwarm(n int, a TemplateAbility) error {
 	case a.Damage != 0 || a.SetHP != 0 || a.Tick != 0 || a.TickAtCap != 0 || a.TickFor != 0 || a.Unhit != 0 || len(a.Foes) > 0 || a.Top ||
 		len(a.To) > 0 || a.PlayersOnly:
 		return fmt.Errorf("ability %d: a swarm takes none of the other moments' fields (damage, set_hp, tick, unhit, foes, top, to, players_only)", n)
-	case a.Chain || a.Spell != "" || a.SpellID != 0 || a.Line != "" || a.DamagePct != 0 || a.Below != 0 || a.HealPct != 0 ||
+	case a.DamagePct < 0 || a.DamagePct > 100:
+		return fmt.Errorf("ability %d: a swarm's damage_pct %d: 1 to 100 percent of each player's most hit points (0: it kills)", n, a.DamagePct)
+	case a.Chain || a.Spell != "" || a.SpellID != 0 || a.Line != "" || a.Below != 0 || a.HealPct != 0 ||
 		a.NPC != "" || a.Cooldown != 0 || a.Cast != 0:
-		return fmt.Errorf("ability %d: a swarm takes none of a cast's fields (chain, spell, line, damage_pct, below, cast, cooldown)", n)
+		return fmt.Errorf("ability %d: a swarm takes none of a cast's fields (chain, spell, line, below, cast, cooldown)", n)
 	}
 	for _, b := range a.Breaks {
 		if strings.TrimSpace(b) == "" || len(b) > StripNameMost*2 {

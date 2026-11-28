@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -65,7 +66,7 @@ func newSkyRig(t *testing.T) *skyRig {
 		(900001, 'A word with the rain', 1, 'Nobody', 1)`)
 	exec(fmt.Sprintf(`INSERT INTO queststeps (questid, step, kind, target, items, journal, choices) VALUES
 		(101301, 1, 'give', 'Liztin Misseliania', '', 'Buy a rain key.', ''),
-		(101301, 2, 'give', 'essence of rain', '%d', 'Use the rain key on the essence of rain.',
+		(101301, 2, 'show', 'essence of rain', '%d', 'Use the rain key on the essence of rain.',
 		 '{"ask":"Place your key in it?","options":[{"answer":"Place the key in the hole.","says":"The key turns, and the light takes you."},{"answer":"Step back from the light.","says":"The essence dims and waits.","stay":true}]}'),
 		(101301, 3, 'kill', 'Artiokanis', '', 'Kill Artiokanis.', ''),
 		(101302, 4, 'talk', 'essence of rain', '', 'Use the wand''s keys on the essence of rain.', ''),
@@ -169,7 +170,7 @@ func TestTheSecondIsleOfRainsEssenceTakesItsKey(t *testing.T) {
 	r.by("rain2")
 	r.talk(r.anna, r.npcs["rain2"])
 	got := r.msgs(r.anna)
-	if !hasMsg(got, "box:The essence of rain wants a Rain Key 2 before it will take you on.") || hasMsg(got, "teleport") {
+	if !hasMsg(got, "box:The essence of rain wants a Key of Mists before it will take you on.") || hasMsg(got, "teleport") {
 		t.Fatalf("no key: %q", got)
 	}
 	if s, _ := r.step(r.pa, 101302); s != 4 {
@@ -205,8 +206,9 @@ func TestTheSecondIsleOfRainsEssenceTakesItsKey(t *testing.T) {
 	}
 }
 
-// The main isle's essence takes the key Liztin sells: the chain's give step
-// takes it (one key, not two), its question answered by the passage.
+// The main isle's essence shows the key Liztin sells and keeps it with the
+// player (Heirloom petition 3563), the chain's show step done, its question
+// answered by the passage.
 func TestTheMainIslesEssenceTakesTheRainKeyOnce(t *testing.T) {
 	r := newSkyRig(t)
 	r.on(r.pa, 101301, 2)
@@ -217,16 +219,19 @@ func TestTheMainIslesEssenceTakesTheRainKeyOnce(t *testing.T) {
 	if !hasMsg(got, "teleport") || r.pa.X != 4225.0 || r.pa.Z != 5500.0 {
 		t.Fatalf("the first isle: %q at (%.1f, %.1f)", got, r.pa.X, r.pa.Z)
 	}
-	if n := r.held(r.pa, "rain key"); n != 1 {
-		t.Errorf("Anna holds %d rain keys, want 1", n)
+	if n := r.held(r.pa, "rain key"); n != 2 {
+		t.Errorf("Anna holds %d rain keys, want 2 (kept)", n)
+	}
+	if !hasMsg(got, "chat:essence of rain: your rain key turns in the light, and it takes you to the first isle of rain. The key stays with you.") {
+		t.Errorf("the kept key's words: %q", got)
 	}
 	if s, _ := r.step(r.pa, 101301); s != 3 {
-		t.Errorf("the give step: at %d, want 3", s)
+		t.Errorf("the show step: at %d, want 3", s)
 	}
-	// with no quest at all, the key alone
+	// with no quest at all, the key alone, kept
 	r.by("main")
 	r.talk(r.anna, r.npcs["main"])
-	if got := r.msgs(r.anna); !hasMsg(got, "teleport") || r.held(r.pa, "rain key") != 0 {
+	if got := r.msgs(r.anna); !hasMsg(got, "teleport") || r.held(r.pa, "rain key") != 2 {
 		t.Errorf("no quest: %q, %d keys left", got, r.held(r.pa, "rain key"))
 	}
 }
@@ -240,7 +245,7 @@ func TestGranaviksPortalTakesARainKey3(t *testing.T) {
 	r.own(r.pa, "Rain Key 2", 1)
 	r.by("portal")
 	r.talk(r.anna, r.npcs["portal"])
-	if got := r.msgs(r.anna); !hasMsg(got, "box:The Rain 3 Portal wants a Rain Key 3 before it will take you on.") || hasMsg(got, "teleport") {
+	if got := r.msgs(r.anna); !hasMsg(got, "box:The Rain 3 Portal wants a Key of Torrents before it will take you on.") || hasMsg(got, "teleport") {
 		t.Fatalf("the wrong key: %q", got)
 	}
 	r.own(r.pa, "Rain Key 3", 20)
@@ -401,8 +406,8 @@ func TestTheMainIslesSnowEssenceTakesTheSnowKey(t *testing.T) {
 	if got := r.msgs(r.anna); !hasMsg(got, "teleport") || r.pa.X != 5682.72 || r.pa.Z != 6418.1 {
 		t.Fatalf("the first isle of snow: %q at (%.1f, %.1f)", got, r.pa.X, r.pa.Z)
 	}
-	if r.held(r.pa, "snow key") != 0 {
-		t.Errorf("the key was not taken")
+	if r.held(r.pa, "snow key") != 1 {
+		t.Errorf("the snow key was taken (the main isle's keys are kept: Heirloom petition 3563)")
 	}
 	if r.pc.X != 5682.72 || r.pc.Z != 6418.1 {
 		t.Errorf("Cora, grouped by the essence, at (%.1f, %.1f)", r.pc.X, r.pc.Z)
@@ -413,7 +418,7 @@ func TestTheMainIslesSnowEssenceTakesTheSnowKey(t *testing.T) {
 	if got := r.msgs(r.anna); !hasMsg(got, "box:The essence of snow is dim: it takes no one from here.") || hasMsg(got, "teleport") {
 		t.Errorf("the first isle's essence: %q", got)
 	}
-	if r.held(r.pa, "snow key") != 1 {
+	if r.held(r.pa, "snow key") != 2 {
 		t.Errorf("the first isle's essence took a key")
 	}
 }
@@ -454,13 +459,13 @@ func TestTheMainIslesEssenceTakesUpTheChain(t *testing.T) {
 	if s, d := r.step(r.pa, 101301); s != 3 || d != 0 {
 		t.Errorf("Anna's chain: step %d done %d, want 3", s, d)
 	}
-	if n := r.held(r.pa, "rain key"); n != 1 {
-		t.Errorf("Anna holds %d rain keys, want 1", n)
+	if n := r.held(r.pa, "rain key"); n != 2 {
+		t.Errorf("Anna holds %d rain keys, want 2 (kept)", n)
 	}
-	// carried by the passage, Cora's own chain taken up and its give step done
-	// with her own key (each player's own steps: skygroup.go)
-	if s, _ := r.step(r.pc, 101301); s != 3 || r.held(r.pc, "rain key") != 0 {
-		t.Errorf("Cora's chain: step %d, %d keys, want 3 and her own key given", s, r.held(r.pc, "rain key"))
+	// carried by the passage, Cora's own chain taken up and its show step done
+	// with her own key, kept (each player's own steps: skygroup.go)
+	if s, _ := r.step(r.pc, 101301); s != 3 || r.held(r.pc, "rain key") != 1 {
+		t.Errorf("Cora's chain: step %d, %d keys, want 3 and her own key kept", s, r.held(r.pc, "rain key"))
 	}
 	if r.pc.X != r.pa.X || r.pc.Z != r.pa.Z {
 		t.Errorf("Cora was not taken along")
@@ -475,7 +480,7 @@ func TestTheMainIslesEssenceTakesUpTheChain(t *testing.T) {
 	r.gw.GroupLeave(r.anna)
 	r.by("main")
 	r.talk(r.anna, r.npcs["main"])
-	if got := r.msgs(r.anna); !hasMsg(got, "teleport") || r.held(r.pa, "rain key") != 0 {
+	if got := r.msgs(r.anna); !hasMsg(got, "teleport") || r.held(r.pa, "rain key") != 2 {
 		t.Errorf("below the level: %q, %d keys", got, r.held(r.pa, "rain key"))
 	}
 	if s, _ := r.step(r.pa, 101301); s != -1 {
@@ -536,5 +541,87 @@ func TestAChainAgainCrossesWithKeptKeys(t *testing.T) {
 	}
 	if s, d := r.step(r.pc, 101302); s != 1 || d != 0 {
 		t.Errorf("a first run: step %d done %d, want 1 done 0", s, d)
+	}
+}
+
+// Heirloom petition 3562: the first isle of rain's essence takes no one, a
+// Rain Key 1 held or not, until Artiokanis has died to the player (or its kill
+// group); then the key takes the player on, and two hours after the kill it
+// waits on him again.
+func TestTheFirstIsleOfRainWaitsOnArtiokanis(t *testing.T) {
+	r := newSkyRig(t)
+	res, err := r.db.Exec(`INSERT INTO itempattern
+		(itemcost, unk1, itemicon, unk2, equipslot, unk3, trade, rent, unk4, attacktype, weapondamage, unk5, levelreq, maxstack,
+		 maxhp, duration, classuse, raceuse, procanim, lore, unk6, craft, itemname, itemdesc, model, color)
+		VALUES (0, 0, 1342617881, 0, -1, 0, 1, 1, 0, 0, 0, 0, 0, 99, 0, 50, 0, 0, 0, 0, 0, 1, 'Rain Key 1', '', 0, 0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	r.keys["Rain Key 1"] = int(id)
+	r.essence("rain1", "essence of rain", 4222.7, 229.2, 5714.6)
+	r.own(r.pa, "Rain Key 1", 2)
+	r.by("rain1")
+
+	r.talk(r.anna, r.npcs["rain1"])
+	got := r.msgs(r.anna)
+	if !hasMsg(got, "box:The essence of rain will not take you on while Artiokanis still guards this isle.") || hasMsg(got, "teleport") {
+		t.Fatalf("Artiokanis alive, a key held: %q", got)
+	}
+	if n := r.held(r.pa, "Rain Key 1"); n != 2 {
+		t.Errorf("a key was taken while he lived: %d left", n)
+	}
+
+	// another creature's death opens nothing; Artiokanis's to Anna does
+	noteSkyBossKill(entity.KillCredit{NPCName: "flesh fiend", Died: time.Now(), Players: []entity.KillPlayer{{ServerID: r.pa.CharServerID}}})
+	r.talk(r.anna, r.npcs["rain1"])
+	if got := r.msgs(r.anna); hasMsg(got, "teleport") {
+		t.Fatalf("a flesh fiend's death opened it: %q", got)
+	}
+	noteSkyBossKill(entity.KillCredit{NPCName: "Artiokanis", Died: time.Now(), Players: []entity.KillPlayer{{ServerID: r.pa.CharServerID}}})
+	r.talk(r.anna, r.npcs["rain1"])
+	got = r.msgs(r.anna)
+	if !hasMsg(got, "chat:essence of rain: your Rain Key 1 turns in the light, and it takes you to the second isle of rain.") || !hasMsg(got, "teleport") {
+		t.Fatalf("Artiokanis dead, the key held: %q", got)
+	}
+	if n := r.held(r.pa, "Rain Key 1"); n != 1 {
+		t.Errorf("Anna holds %d keys, want 1", n)
+	}
+
+	// a kill older than the window opens nothing
+	noteSkyBossKill(entity.KillCredit{NPCName: "Artiokanis", Died: time.Now().Add(-skyBossWithin - time.Minute), Players: []entity.KillPlayer{{ServerID: r.pa.CharServerID}}})
+	r.by("rain1")
+	r.talk(r.anna, r.npcs["rain1"])
+	if got := r.msgs(r.anna); !hasMsg(got, "box:The essence of rain will not take you on while Artiokanis still guards this isle.") {
+		t.Fatalf("a kill past the window: %q", got)
+	}
+}
+
+// Heirloom petition 3564: the rain isles' keys are named for their isles'
+// shards (the second isle's Kaglanor drops the Shard of Mists and the Key of
+// Mists); a key still under its old name is taken as well.
+func TestTheRainKeysGoByTheirShardsNames(t *testing.T) {
+	r := newSkyRig(t)
+	res, err := r.db.Exec(`INSERT INTO itempattern
+		(itemcost, unk1, itemicon, unk2, equipslot, unk3, trade, rent, unk4, attacktype, weapondamage, unk5, levelreq, maxstack,
+		 maxhp, duration, classuse, raceuse, procanim, lore, unk6, craft, itemname, itemdesc, model, color)
+		VALUES (0, 0, 1342617881, 0, -1, 0, 1, 1, 0, 0, 0, 0, 0, 99, 0, 50, 0, 0, 0, 0, 0, 1, 'Key of Mists', '', 0, 0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	r.keys["Key of Mists"] = int(id)
+	if !eventKey("Key of Mists") || !eventKey("Rain Key 2") {
+		t.Errorf("the key's names are not event keys")
+	}
+	r.own(r.pa, "Key of Mists", 2)
+	r.by("rain2")
+	r.talk(r.anna, r.npcs["rain2"])
+	got := r.msgs(r.anna)
+	if !hasMsg(got, "chat:essence of rain: your Key of Mists turns in the light, and it takes you to the third isle of rain.") || !hasMsg(got, "teleport") {
+		t.Fatalf("the Key of Mists: %q", got)
+	}
+	if n := r.held(r.pa, "Key of Mists"); n != 1 {
+		t.Errorf("Anna holds %d Keys of Mists, want 1", n)
 	}
 }

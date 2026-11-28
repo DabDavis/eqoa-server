@@ -29,14 +29,18 @@ import (
 //     a fixed 570 a hit, four hits a six-second round (a level 65 warrior's Attack4): 380 a second on his tank, 2,280
 //     a round, under the 3,000 the request allows (melee_fixed, the data tool's).
 //   - Furnace Breath: its first warning 18 s after the pull (or a gate's release), then every 32 s. The warning is
-//     seven seconds; the cone (100 degrees, mythicBreathReach deep) is frozen toward his tank of the moment as it
-//     begins. His swings pause from 2 s before its impact to 1 s after. Its fire lands as a fire spell's on a player
-//     (its fire resist taking its share of mythicBreathFire) and at most 25% of a player's most hit points, 12% of a
-//     mercenary's.
+//     seven seconds, a fire gathering before his mouth, and he fights on until the last two, when he stops, turns to
+//     the one the warning named (or else his foe) and the beam's line is set: mythicBreathReach long and
+//     mythicBeamHalf to each side. Then he breathes along it for two seconds, not moving or swinging until it ends.
+//     Its four hits share what a whole beam takes of those in it at each: a fire spell's on a player (its fire resist
+//     taking its share of mythicBreathFire) and at most 25% of a player's most hit points, 12% of a mercenary's.
 //   - Furnace Valves at 70%, 50% and 35%. His hit points are held at each threshold (npcTakesLocked), where he shields
-//     (no damage lands), stops his swings and drops a breath or brand under way, and one Fire Giant Forgeguard (60,000
-//     hit points, its template's 200 a second) comes from the forge. The gate opens when the guard is dead and both
-//     valves have turned, in either order, by two different living players, the second within 15 s of the first.
+//     (no damage lands), stops his swings and drops a breath or brand under way. He runs to his spawn, calls his
+//     minions as he gets there (the valves slam shut), and a second later one Fire Giant Forgeguard (60,000 hit
+//     points, its template's 200 a second) comes from the forge. The Rising Heat's wait is held from the shield to
+//     the guard, when it goes on from where it was; and from the guard to the release fire round him burns each
+//     player in his melee reach for 500 every 2 s. The gate opens when the guard is dead and both valves have
+//     turned, in either order, by two different living players, the second within 15 s of the first.
 //     Each successful turn burns its player's hands for 60 s, locking them out of both valves. A missed window
 //     resets the first valve. A completed pair stays latched, and the guard's wounds and Nagafen's hate persist.
 //   - Cinder Brand starts after the 50% gate. Its first warning is 10 s after the release, then every 28 s. A living
@@ -75,12 +79,19 @@ const (
 	mythicBreathFirst  = 18 * time.Second
 	mythicBreathEvery  = 32 * time.Second
 	mythicBreathWarn   = 7 * time.Second
-	mythicBreathHalf   = 50 // degrees: a 100-degree cone
-	mythicBreathFire   = 5000
-	mythicBreathPlayer = 25 // % of most hit points at most
+	mythicBreathAim    = 2 * time.Second // before the beam: he stops, turns to his mark, and its line is set
+	mythicBeamFor      = 2 * time.Second
+	mythicBeamEvery    = 500 * time.Millisecond
+	mythicBeamHits     = int(mythicBeamFor / mythicBeamEvery)
+	mythicBreathFire   = 5000 // a whole beam's, shared between its hits
+	mythicBreathPlayer = 25   // % of most hit points at most, a whole beam's
 	mythicBreathMerc   = 12
-	mythicPauseBefore  = 2 * time.Second
-	mythicPauseAfter   = 1 * time.Second
+
+	mythicCallPause = time.Second     // from his call to the guard
+	mythicRunSpare  = 2 * time.Second // past the run's own time, when he is put at his spawn
+
+	mythicAuraEvery  = 2 * time.Second
+	mythicAuraDamage = 500
 
 	mythicValveWindow    = 15 * time.Second
 	mythicBurnedHandsFor = time.Minute
@@ -110,7 +121,9 @@ const (
 
 // The fight's places' sizes (world units; the layout's choices, claude-notes/mythic-nagafen-20261127.md).
 const (
-	mythicBreathReach float32 = 35 // the cone's depth from his middle
+	mythicBreathReach float32 = 35 // the beam's length from his middle
+	mythicBeamHalf    float32 = 4  // how far to each side of its line the beam burns
+	mythicAuraHeight  float32 = 6  // how far over or under him a player stands in the aura
 	mythicPoolRadius  float32 = 10
 	mythicPoolHeight  float32 = 4  // how far over or under a pool's floor a player stands in it
 	mythicValveReach  float32 = 10 // how near a valve a player turns it
@@ -125,13 +138,78 @@ var mythicGates = [...]int{70, 50, 35}
 // mythicIntn is the brand's pick (a test's own).
 var mythicIntn = rand.Intn
 
-// The fight's FX: his breath is his own spell's (Nagafen's Sweep, E78024DB), the brand Flame Arrow's, a pool's
-// Fire Storm's.
+// The fight's FX: his breath's warning is Lava Breath's, its beam the disc's dragon fire (a record no spell here
+// has), the rings on the ground along it and round him in his aura Fingers of Flame's, the brand Flame Arrow's, a
+// pool's Fire Storm's.
+//
+// An effect is a man's size whatever its caster's, so one cast by him is lost at his feet but the dragon fire, which
+// is made for a dragon and comes from his mouth as he lunges. The rest are cast by marks (mythicMarkLocked) stood
+// where they are to be seen. A cast names one mark: the others of an area's show nothing. CLIENT plays 24 effects at
+// once, everyone's, and these hold their places 4 to 6 s, long after their fire is gone: the aura holds 9 and a
+// breath 11 at most (measured on the client's own effects).
 const (
-	mythicBreathFX uint32 = 0xE78024DB
+	mythicBreathFX uint32 = 0x4FC10801
+	mythicBeamFX   uint32 = 0xED1D7C83
+	mythicFlameFX  uint32 = 0x889D7E79
 	mythicBrandFX  uint32 = 0x2425AAFC
 	mythicPoolFX   uint32 = 0x1AF4AF0D
 )
+
+// mythicSpot is a mark's place from him: ahead of him, to his side and up.
+type mythicSpot struct{ ahead, side, up float32 }
+
+// The marks' places, for his body at its size (2.25: his mouth 14 ahead of his middle and 18 up as he stands, 20 and
+// 13 as he lunges). mythicMouth are the warning's, together before his mouth; mythicLane the beam's: its line's end,
+// three on the ground along it (a ring's fire is 4 from its middle, as the beam is to each side), and one at a man's
+// height ahead of his feet, which the fire between his lunges is cast from.
+var (
+	mythicMouth = [...]mythicSpot{{17.5, 0, 16}, {17, 1.2, 15}, {17, -1.2, 15}}
+	mythicLane  = [...]mythicSpot{{mythicBreathReach, 0, 0}, {8, 0, 0}, {17, 0, 0}, {26, 0, 0}, {10, 0, 3}}
+)
+
+// mythicWarnShow are the warning's two casts at his mouth, from when it begins: from when, and to when it bursts. The
+// marks are in every view by the first; its fire fades in some four seconds, and the second's bursts as the beam
+// begins.
+var mythicWarnShow = [...]struct{ from, to time.Duration }{
+	{600 * time.Millisecond, 3500 * time.Millisecond},
+	{3500 * time.Millisecond, mythicBreathWarn},
+}
+
+// mythicHim is him, in mythicBeamShow.
+const mythicHim = -1
+
+// mythicBeamShow is the beam's fire, from when the beam begins: what casts which FX at which mark of mythicLane. A
+// lunge's fire comes 0.9 s after it is sent and lasts about one, and his next lunge waits for the last's end; the
+// mark ahead of his feet, with no lunge to wait for, keeps the fire going along the line for the whole beam. A ring's
+// fire comes half a second after it is sent.
+var mythicBeamShow = [...]struct {
+	at       time.Duration
+	from, to int
+	fx       uint32
+}{
+	{-900 * time.Millisecond, mythicHim, 0, mythicBeamFX},
+	{-500 * time.Millisecond, 1, 1, mythicFlameFX},
+	{-100 * time.Millisecond, 4, 0, mythicBeamFX},
+	{0, 2, 2, mythicFlameFX},
+	{500 * time.Millisecond, 3, 3, mythicFlameFX},
+	{500 * time.Millisecond, 4, 0, mythicBeamFX},
+	{600 * time.Millisecond, mythicHim, 0, mythicBeamFX},
+	{1100 * time.Millisecond, 4, 0, mythicBeamFX},
+}
+
+// The aura's marks stand in a ring round him, so their own rings of fire reach as far as he does (npcReach: 9.5), and
+// their fire, sent mythicAuraLead ahead of a pulse, is up as it burns.
+const (
+	mythicAuraMarks         = 3
+	mythicAuraRing  float32 = 5.5
+	mythicAuraLead          = 700 * time.Millisecond
+)
+
+// mythicAuraName is the aura's marks'.
+const mythicAuraName = "Furnace Flames"
+
+// mythicBreathName is the breath's, in the log and as its marks' name.
+const mythicBreathName = "Furnace Breath"
 
 // The valve's encounter effect uses Flame Arrow's fire icon.
 const (
@@ -144,9 +222,13 @@ const (
 const (
 	mythicLinePull      = "Lord Nagafen wakes in his fury, and the island's heat begins to rise!"
 	mythicLineBreath    = "Lord Nagafen draws a furnace breath toward %s! Get out of its path!"
+	mythicLineAimed     = "Lord Nagafen plants his feet and takes aim. Move!"
 	mythicLineBreathHit = "Furnace Breath burns you for %d."
 	mythicLineDropped   = "The forge's pull smothers the fire he was gathering."
-	mythicLineGate      = "Lord Nagafen shields himself as a Fire Giant Forgeguard appears! Rising Heat intensifies while the shield holds. Slay the guard. Two heroes must turn the East and West Valves within 15 seconds of each other to cool the forge."
+	mythicLineShield    = "Lord Nagafen shields himself and runs for his lair!"
+	mythicLineCall      = "Lord Nagafen says, 'Minions, defend me! I will burst the pipes below!' The valves slam shut."
+	mythicLineGate      = "A Fire Giant Forgeguard appears! Rising Heat intensifies and fire surrounds Lord Nagafen while his shield holds. Slay the guard. Two heroes must turn the East and West Valves within 15 seconds of each other to cool the forge."
+	mythicLineAuraHit   = "The fire around Lord Nagafen burns you for %d."
 	mythicLineTurned    = "%s turns the %s! The %s must turn within 15 seconds, by another hand."
 	mythicLinePair      = "%s turns the %s and both valves stand open."
 	mythicLinePairWait  = "Both valves stand open. The shield fails when the Forgeguard falls."
@@ -218,10 +300,28 @@ type mythicFight struct {
 	firstAt time.Time
 	latched bool
 
+	// a gate's opening: he runs to his spawn until homeBy at the latest, then calls his guard, who comes at
+	// guardAt; heatLeft is the Rising Heat's wait meanwhile. Both zero: the gate is on
+	homeBy   time.Time
+	guardAt  time.Time
+	heatLeft time.Duration
+
+	nextAura  time.Time // zero: no aura
+	auraShown bool      // its next pulse's fire was sent
+	auraMarks []EntityID
+
 	nextBreath   time.Time
-	breathImpact time.Time // zero: no breath under way
-	breathCone   areaCone
-	pauseFrom    time.Time // the swings' pause round an impact
+	breathImpact time.Time // when the beam begins; zero: no warning under way
+	breathOn     EntityID  // whom the warning named
+	mouthMarks   []EntityID
+	warnShown    int // how many of mythicWarnShow were sent
+	beam         mythicBeam
+	beamSet      bool // its line is set
+	beamShown    int  // how many of mythicBeamShow were sent
+	beamHits     int
+	beamUntil    time.Time // zero: no beam
+	laneMarks    []EntityID
+	pauseFrom    time.Time // he stands and does not swing: from the beam's aim to its end
 	pauseUntil   time.Time
 
 	nextBrand   time.Time // zero until the 50% gate releases
@@ -250,7 +350,10 @@ type MythicState struct {
 	Guard                 EntityID
 	Latched               bool
 	FirstValve            int
+	Opening               bool
 	BreathImpact          time.Time
+	BeamUntil             time.Time
+	NextAura              time.Time
 	NextBreath, NextBrand time.Time
 	BrandImpact           time.Time
 	BrandOn               EntityID
@@ -317,6 +420,7 @@ func (w *World) mythicClearSpawnsLocked(f *mythicFight) int {
 		n++
 	}
 	f.guard = 0
+	n += w.mythicDropBreathLocked(f) + w.mythicDropAuraLocked(f)
 	for _, p := range f.pools {
 		p.clearBoundary(f)
 		if c := w.NPCs[p.npc]; c != nil && p.npc != 0 && c.Temporary && c.Instance == f.inst {
@@ -417,13 +521,15 @@ func (w *World) mythicStepLocked(in *dungeonInst, f *mythicFight, now time.Time)
 		f.idleSince = time.Time{}
 	}
 	if f.phase == mythicActive && f.gates < len(mythicGates) && boss.HP <= mythicThreshold(boss, f.gates) {
-		w.mythicGateLocked(in, f, boss, now)
+		w.mythicGateLocked(f, boss, now)
 	}
 	switch f.phase {
 	case mythicGate:
+		w.mythicOpeningStepLocked(in, f, boss, now)
 		w.mythicGateStepLocked(f, now)
+		w.mythicAuraStepLocked(f, boss, now)
 	case mythicActive:
-		w.mythicBreathStepLocked(f, boss, now)
+		w.mythicBreathStepLocked(in, f, boss, now)
 		w.mythicBrandStepLocked(in, f, boss, now)
 	}
 	w.mythicHeatStepLocked(f, now)
@@ -469,7 +575,7 @@ func (w *World) mythicTakesLocked(npc *NPC, n int, now time.Time) int {
 	return n
 }
 
-// mythicHoldsLocked reports the boss holding his swings now: shielded at a gate, or round a breath's impact.
+// mythicHoldsLocked reports the boss holding his swings now: shielded at a gate, or aiming or breathing his beam.
 func (w *World) mythicHoldsLocked(npc *NPC, now time.Time) bool {
 	f := npc.mythic
 	if f == nil || npc.ServerID != f.boss || f.completed {
@@ -481,37 +587,115 @@ func (w *World) mythicHoldsLocked(npc *NPC, now time.Time) bool {
 	return !f.pauseFrom.IsZero() && !now.Before(f.pauseFrom) && now.Before(f.pauseUntil)
 }
 
-// mythicGateLocked begins gate f.gates: the shield, the guard, a breath or brand under way dropped.
-func (w *World) mythicGateLocked(in *dungeonInst, f *mythicFight, boss *NPC, now time.Time) {
+// mythicGateLocked begins gate f.gates: the shield, a breath or brand under way dropped, the Rising Heat held, and
+// his run to his spawn (mythicOpeningStepLocked).
+func (w *World) mythicGateLocked(f *mythicFight, boss *NPC, now time.Time) {
 	f.phase = mythicGate
-	if !f.breathImpact.IsZero() || f.brandOn != 0 {
+	if !f.breathImpact.IsZero() || !f.beamUntil.IsZero() || f.brandOn != 0 {
 		w.mythicTellLocked(f, mythicLineDropped, mythicInfoRGB)
 	}
-	f.breathImpact, f.pauseFrom, f.pauseUntil = time.Time{}, time.Time{}, time.Time{}
+	w.mythicDropBreathLocked(f)
 	f.brandImpact, f.brandOn = time.Time{}, 0
 	f.first, f.firstBy, f.firstAt, f.latched = -1, 0, time.Time{}, false
 	boss.HP = min(boss.HP, mythicThreshold(boss, f.gates))
 	boss.stopMoving()
 	boss.endRound()
+	boss.chaseStepDT(now) // the run's first step is from now
 	f.guard = 0
-	if g := w.mythicSpawnLocked(in, f, MythicGuardName, 0, 0, 0, false); g != nil {
-		g.tbase.maxHP = MythicGuardHP // a template's hp_pct scales from it (classtemplate.go)
-		g.MaxHP, g.HP = MythicGuardHP, MythicGuardHP
-		ids := make([]EntityID, 0, len(boss.Threats))
-		for id := range boss.Threats {
-			ids = append(ids, id)
+	f.heatLeft, f.nextHeat = max(0, f.nextHeat.Sub(now)), time.Time{}
+	run := float64(distXZ(boss.X, boss.Z, boss.SpawnX, boss.SpawnZ) / boss.chaseSpeed())
+	f.homeBy = now.Add(time.Duration(run*float64(time.Second)) + mythicRunSpare)
+	w.mythicTellLocked(f, mythicLineShield, mythicWarnRGB)
+	log.Printf("Mythic: instance %d gate %d at %d/%d hit points, %.1f s from his spawn", f.inst, f.gates+1, boss.HP, boss.MaxHP, run)
+}
+
+// opening reports a gate not on yet: he runs to his spawn, or has called his guard.
+func (f *mythicFight) opening() bool { return !f.homeBy.IsZero() || !f.guardAt.IsZero() }
+
+// mythicOpeningStepLocked is a gate's opening: his run to his spawn, his call as he reaches it (put there when
+// something holds him up past homeBy), and mythicCallPause later his guard, with the Rising Heat's wait taken up
+// where it was held and his aura lit.
+func (w *World) mythicOpeningStepLocked(in *dungeonInst, f *mythicFight, boss *NPC, now time.Time) {
+	switch {
+	case !f.homeBy.IsZero():
+		if !w.stepNPCToward(boss, boss.SpawnX, boss.SpawnZ, boss.chaseSpeed(), boss.chaseStepDT(now)) && now.Before(f.homeBy) {
+			return
 		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		for _, id := range ids {
-			if boss.Threats[id] > 0 {
-				w.addThreatLocked(g, id, 1)
-			}
+		x, z := boss.X, boss.Z
+		boss.X, boss.Y, boss.Z, boss.Facing = boss.SpawnX, boss.SpawnY, boss.SpawnZ, boss.SpawnFacing
+		boss.stopMoving()
+		if w.SpatialIndex != nil {
+			w.SpatialIndex.Update(boss.ServerID, x, z, boss.X, boss.Z)
 		}
-		w.retargetLocked(g)
-		f.guard = g.ServerID
+		f.homeBy, f.guardAt = time.Time{}, now.Add(mythicCallPause)
+		for i := range mythicAuraMarks {
+			f.auraMarks = append(f.auraMarks, w.mythicMarkLocked(in, f, mythicAuraName, boss.X, boss.Y, boss.Z,
+				float32(i)*2*math.Pi/mythicAuraMarks, mythicSpot{ahead: mythicAuraRing}))
+		}
+		w.mythicTellLocked(f, mythicLineCall, mythicWarnRGB)
+		log.Printf("Mythic: instance %d: he calls his guard from his spawn, %.1f from where his run ended", f.inst,
+			distXZ(x, z, boss.X, boss.Z))
+	case !f.guardAt.IsZero() && !now.Before(f.guardAt):
+		f.guardAt = time.Time{}
+		w.mythicGuardLocked(in, f, boss)
+		f.nextHeat, f.heatLeft = now.Add(f.heatLeft), 0
+		f.nextAura, f.auraShown = now.Add(mythicAuraEvery), false
+		w.mythicTellLocked(f, mythicLineGate, mythicWarnRGB)
+		log.Printf("Mythic: instance %d gate %d on (guard %d), the Rising Heat due in %v", f.inst, f.gates+1, f.guard,
+			f.nextHeat.Sub(now))
 	}
-	w.mythicTellLocked(f, mythicLineGate, mythicWarnRGB)
-	log.Printf("Mythic: instance %d gate %d at %d/%d hit points (guard %d)", f.inst, f.gates+1, boss.HP, boss.MaxHP, f.guard)
+}
+
+// mythicGuardLocked brings a gate's guard, at everyone on the boss's hate list.
+func (w *World) mythicGuardLocked(in *dungeonInst, f *mythicFight, boss *NPC) {
+	g := w.mythicSpawnLocked(in, f, MythicGuardName, 0, 0, 0, false)
+	if g == nil {
+		return
+	}
+	g.tbase.maxHP = MythicGuardHP // a template's hp_pct scales from it (classtemplate.go)
+	g.MaxHP, g.HP = MythicGuardHP, MythicGuardHP
+	ids := make([]EntityID, 0, len(boss.Threats))
+	for id := range boss.Threats {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		if boss.Threats[id] > 0 {
+			w.addThreatLocked(g, id, 1)
+		}
+	}
+	w.retargetLocked(g)
+	f.guard = g.ServerID
+}
+
+// mythicDropAuraLocked ends the aura; it reports how many marks went.
+func (w *World) mythicDropAuraLocked(f *mythicFight) int {
+	n := w.mythicDropMarksLocked(f, f.auraMarks)
+	f.nextAura, f.auraShown, f.auraMarks = time.Time{}, false, nil
+	return n
+}
+
+// mythicAuraStepLocked is the aura's tick: its marks' fire, sent mythicAuraLead ahead of each pulse, and the pulse
+// on every player within his melee reach.
+func (w *World) mythicAuraStepLocked(f *mythicFight, boss *NPC, now time.Time) {
+	if f.phase != mythicGate || f.nextAura.IsZero() {
+		return
+	}
+	if !f.auraShown && !now.Before(f.nextAura.Add(-mythicAuraLead)) {
+		f.auraShown = true
+		for _, id := range f.auraMarks {
+			w.mythicMarkCastLocked(id, id, 0, mythicFlameFX)
+		}
+	}
+	if now.Before(f.nextAura) {
+		return
+	}
+	for _, p := range w.mythicPlayersLocked(f) {
+		if distXZ(p.X, p.Z, boss.X, boss.Z) <= npcReach(boss) && absf(p.Y-boss.Y) <= mythicAuraHeight {
+			w.mythicHurtPlayerLocked(boss, p, mythicAuraDamage, mythicLineAuraHit, now)
+		}
+	}
+	f.nextAura, f.auraShown = f.nextAura.Add(mythicAuraEvery), false
 }
 
 // mythicSpawnLocked is a copy of the fight's template row of the name standing in the instance: at its row's spawn,
@@ -533,6 +717,45 @@ func (w *World) mythicSpawnLocked(in *dungeonInst, f *mythicFight, name string, 
 	c := w.spawnCopyLocked(t, x, y, z, t.SpawnFacing, t.World)
 	c.Instance = in.id
 	return c
+}
+
+// mythicMarkLocked stands a mark at a spot from (x, y, z) along the heading h and facing it: a body of model 0, which
+// CLIENT draws nothing for and nothing stops at, for FX to be cast from and at. 0 when the world has no row to copy
+// (the pool's).
+func (w *World) mythicMarkLocked(in *dungeonInst, f *mythicFight, name string, x, y, z, h float32, at mythicSpot) EntityID {
+	mx, my, mz := at.from(x, y, z, h)
+	c := w.mythicSpawnLocked(in, f, MythicPoolName, mx, my, mz, true)
+	if c == nil {
+		return 0
+	}
+	c.Name, c.ModelID, c.Facing, c.SpawnFacing = name, 0, h, h
+	return c.ServerID
+}
+
+// from is the spot's place from (x, y, z) along the heading h.
+func (at mythicSpot) from(x, y, z, h float32) (float32, float32, float32) {
+	sin, cos := math.Sincos(float64(h))
+	s, c := float32(sin), float32(cos)
+	return x + s*at.ahead + c*at.side, y + at.up, z + c*at.ahead - s*at.side
+}
+
+// mythicDropMarksLocked takes marks out of the world; it reports how many.
+func (w *World) mythicDropMarksLocked(f *mythicFight, marks []EntityID) int {
+	n := 0
+	for _, id := range marks {
+		if c := w.NPCs[id]; c != nil && id != 0 && c.Temporary && c.Instance == f.inst {
+			w.removeNPCLocked(c)
+			n++
+		}
+	}
+	return n
+}
+
+// mythicMarkCastLocked is a mark's cast of fx at another, or at itself.
+func (w *World) mythicMarkCastLocked(from, to EntityID, ms uint32, fx uint32) {
+	if c := w.NPCs[from]; c != nil && from != 0 && w.NPCs[to] != nil {
+		w.broadcastNPCCastLocked(c, to, ms, fx)
+	}
 }
 
 // MythicTurnValve is a player's turn of a valve (handlers/heroicraids.go's talk to it); it reports the line for the
@@ -564,7 +787,7 @@ func (w *World) MythicTurnValve(p *Player, valve EntityID, now time.Time) (line 
 		return mythicLineValveDead, true
 	case p.World != v.World || p.Instance != v.Instance || distXZ(p.X, p.Z, v.X, v.Z) > mythicValveReach:
 		return mythicLineValveFar, true
-	case f.phase != mythicGate:
+	case f.phase != mythicGate || f.opening():
 		return mythicLineValveCold, true
 	case f.latched:
 		return mythicLinePairWait, true
@@ -614,7 +837,7 @@ func (w *World) mythicMissLocked(f *mythicFight) {
 
 // mythicGateStepLocked is a gate's tick: a missed window, and the release once the guard is dead and the pair holds.
 func (w *World) mythicGateStepLocked(f *mythicFight, now time.Time) {
-	if f.phase != mythicGate {
+	if f.phase != mythicGate || f.opening() {
 		return
 	}
 	if f.first >= 0 && !f.latched && now.Sub(f.firstAt) > mythicValveWindow {
@@ -628,6 +851,7 @@ func (w *World) mythicGateStepLocked(f *mythicFight, now time.Time) {
 	f.gates++
 	f.phase = mythicActive
 	f.first, f.latched = -1, false
+	w.mythicDropAuraLocked(f)
 	f.nextBreath = now.Add(mythicBreathFirst)
 	if f.gates >= mythicBrandGate {
 		f.nextBrand = now.Add(mythicBrandFirst)
@@ -659,25 +883,86 @@ func (f *mythicFight) mythicImpactClear(at time.Time, self string) (time.Time, b
 	return at, true
 }
 
-// mythicTankSpotLocked is where the boss's foe of the moment stands.
-func (w *World) mythicTankSpotLocked(boss *NPC) (x, z float32, name string, ok bool) {
-	if p := w.Players[boss.CurrentEnemy]; p != nil {
+// mythicBeam is the breath's beam: from his middle along the unit direction (dx, dz), mythicBreathReach long and
+// mythicBeamHalf to each side.
+type mythicBeam struct{ x, z, dx, dz float32 }
+
+func (b *mythicBeam) holds(x, z float32) bool {
+	ox, oz := x-b.x, z-b.z
+	along := ox*b.dx + oz*b.dz
+	return along >= 0 && along <= mythicBreathReach && absf(ox*b.dz-oz*b.dx) <= mythicBeamHalf
+}
+
+// mythicSpotLocked is where the fight's living player or creature id stands.
+func (w *World) mythicSpotLocked(f *mythicFight, id EntityID) (x, z float32, name string, ok bool) {
+	if p := w.Players[id]; p != nil && p.World == f.world && p.Instance == f.inst && !p.IsDead() && !p.respawnPending() {
 		return p.X, p.Z, p.Name, true
 	}
-	if n := w.NPCs[boss.CurrentEnemy]; n != nil {
+	if n := w.NPCs[id]; n != nil && !n.Dead && n.World == f.world && w.npcInstanceLocked(n) == f.inst {
 		return n.X, n.Z, n.Name, true
 	}
 	return 0, 0, "", false
 }
 
-// mythicBreathStepLocked is the breath's tick: a warning due begun, an impact due landed.
-func (w *World) mythicBreathStepLocked(f *mythicFight, boss *NPC, now time.Time) {
-	if !f.breathImpact.IsZero() {
-		if !now.Before(f.breathImpact) {
-			w.mythicBreathLandLocked(f, boss, now)
-		}
+// mythicBreathStepLocked is the breath's tick: a warning due begun, the beam's line set mythicBreathAim before it,
+// its fire sent and its hits landed.
+func (w *World) mythicBreathStepLocked(in *dungeonInst, f *mythicFight, boss *NPC, now time.Time) {
+	if f.breathImpact.IsZero() && f.beamUntil.IsZero() {
+		w.mythicBreathWarnLocked(in, f, boss, now)
 		return
 	}
+	if !f.beamSet && !now.Before(f.pauseFrom) {
+		w.mythicBeamAimLocked(in, f, boss)
+	}
+	start := f.pauseUntil.Add(-mythicBeamFor)
+	w.mythicBreathShowLocked(f, boss, start, now)
+	if now.Before(start) {
+		return
+	}
+	if f.beamUntil.IsZero() {
+		f.beamUntil, f.lastImpact, f.breathImpact = f.pauseUntil, now, time.Time{}
+	}
+	for f.beamHits < mythicBeamHits && !now.Before(start.Add(time.Duration(f.beamHits)*mythicBeamEvery)) {
+		w.mythicBeamHitLocked(f, boss, now)
+	}
+	if !now.Before(f.beamUntil) {
+		w.mythicDropBreathLocked(f)
+	}
+}
+
+// mythicBreathShowLocked is the breath's FX: the fire its warning gathers before his mouth, which goes where he goes,
+// and the beam's (mythicBeamShow).
+func (w *World) mythicBreathShowLocked(f *mythicFight, boss *NPC, start, now time.Time) {
+	for i, id := range f.mouthMarks {
+		if c := w.NPCs[id]; c != nil && id != 0 {
+			x, z := c.X, c.Z
+			c.X, c.Y, c.Z = mythicMouth[i].from(boss.X, boss.Y, boss.Z, boss.Facing)
+			c.Facing = boss.Facing
+			if w.SpatialIndex != nil {
+				w.SpatialIndex.Update(id, x, z, c.X, c.Z)
+			}
+		}
+	}
+	for began := start.Add(-mythicBreathWarn); f.warnShown < len(mythicWarnShow) && !now.Before(began.Add(mythicWarnShow[f.warnShown].from)); {
+		bursts := began.Add(mythicWarnShow[f.warnShown].to)
+		f.warnShown++
+		for _, id := range f.mouthMarks {
+			w.mythicMarkCastLocked(id, id, uint32(max(0, bursts.Sub(now)).Milliseconds()), mythicBreathFX)
+		}
+	}
+	for f.beamSet && f.beamShown < len(mythicBeamShow) && !now.Before(start.Add(mythicBeamShow[f.beamShown].at)) {
+		show := mythicBeamShow[f.beamShown]
+		f.beamShown++
+		from := boss.ServerID
+		if show.from != mythicHim {
+			from = f.laneMarks[show.from]
+		}
+		w.mythicMarkCastLocked(from, f.laneMarks[show.to], 0, show.fx)
+	}
+}
+
+// mythicBreathWarnLocked begins a breath due: its fire before his mouth, and the line naming his foe of the moment.
+func (w *World) mythicBreathWarnLocked(in *dungeonInst, f *mythicFight, boss *NPC, now time.Time) {
 	if f.nextBreath.IsZero() || now.Before(f.nextBreath) {
 		return
 	}
@@ -686,46 +971,73 @@ func (w *World) mythicBreathStepLocked(f *mythicFight, boss *NPC, now time.Time)
 		f.nextBreath = at.Add(-mythicBreathWarn) // waits; its next comes from when it begins
 		return
 	}
-	tx, tz, tank, ok := w.mythicTankSpotLocked(boss)
-	a := SpellArea{Centre: AreaCone, Cone: mythicBreathHalf}
-	c := a.coneOf(boss.X, boss.Y, boss.Z, boss.Facing, ok, tx, tz)
-	c.r = mythicBreathReach
-	f.breathCone = *c
-	f.breathImpact = at
-	f.pauseFrom, f.pauseUntil = at.Add(-mythicPauseBefore), at.Add(mythicPauseAfter)
+	f.breathImpact, f.breathOn = at, boss.CurrentEnemy
+	f.pauseFrom, f.pauseUntil = at.Add(-mythicBreathAim), at.Add(mythicBeamFor)
 	f.nextBreath = now.Add(mythicBreathEvery)
+	_, _, tank, ok := w.mythicSpotLocked(f, f.breathOn)
 	if !ok {
 		tank = "the island"
 	}
-	w.broadcastNPCCastLocked(boss, boss.CurrentEnemy, uint32(mythicBreathWarn/time.Millisecond), mythicBreathFX)
+	for _, at := range mythicMouth {
+		f.mouthMarks = append(f.mouthMarks, w.mythicMarkLocked(in, f, mythicBreathName, boss.X, boss.Y, boss.Z, boss.Facing, at))
+	}
 	w.mythicTellLocked(f, fmt.Sprintf(mythicLineBreath, tank), mythicWarnRGB)
-	log.Printf("Mythic: instance %d: Furnace Breath toward %s, its impact in %v (cone (%.2f, %.2f))", f.inst, tank,
-		mythicBreathWarn, c.dx, c.dz)
+	log.Printf("Mythic: instance %d: Furnace Breath toward %s, its beam in %v", f.inst, tank, mythicBreathWarn)
 }
 
-// mythicBreathLandLocked is the breath's impact on everyone in its cone.
-func (w *World) mythicBreathLandLocked(f *mythicFight, boss *NPC, now time.Time) {
-	c := f.breathCone
-	f.breathImpact = time.Time{}
-	f.lastImpact = now
+// mythicBeamAimLocked sets the beam's line from where he stands now through the one the warning named, or else his
+// foe of the moment, and stands its marks along it. He faces along it until it ends.
+func (w *World) mythicBeamAimLocked(in *dungeonInst, f *mythicFight, boss *NPC) {
+	f.beamSet = true
+	x, z, _, ok := w.mythicSpotLocked(f, f.breathOn)
+	if !ok {
+		x, z, _, ok = w.mythicSpotLocked(f, boss.CurrentEnemy)
+	}
+	if ok && distXZ(x, z, boss.X, boss.Z) > 0.01 {
+		boss.Facing = headingTo(x-boss.X, z-boss.Z)
+	}
+	boss.stopMoving()
+	sin, cos := math.Sincos(float64(boss.Facing))
+	f.beam = mythicBeam{boss.X, boss.Z, float32(sin), float32(cos)}
+	for _, at := range mythicLane {
+		f.laneMarks = append(f.laneMarks, w.mythicMarkLocked(in, f, mythicBreathName, boss.X, boss.Y, boss.Z, boss.Facing, at))
+	}
+	w.mythicTellLocked(f, mythicLineAimed, mythicWarnRGB)
+	log.Printf("Mythic: instance %d: Furnace Breath's line set (%.2f, %.2f)", f.inst, f.beam.dx, f.beam.dz)
+}
+
+// mythicBeamHitLocked is one of the beam's hits: its share of a whole beam's damage on everyone in its path now.
+func (w *World) mythicBeamHitLocked(f *mythicFight, boss *NPC, now time.Time) {
+	k := f.beamHits
+	f.beamHits++
+	share := func(whole int) int { return whole*(k+1)/mythicBeamHits - whole*k/mythicBeamHits }
 	hit := 0
 	for _, p := range w.mythicPlayersLocked(f) {
-		if in, _ := c.holds(p.X, p.Y, p.Z, 0); !in {
+		if !f.beam.holds(p.X, p.Z) {
 			continue
 		}
 		n := resolvePlayerElemental(playerElem{d0: mythicBreathFire, resist: p.StatNow(StatFR)}).Taken
-		n = min(n, p.MaxHPNow()*mythicBreathPlayer/100)
-		w.mythicHurtPlayerLocked(boss, p, n, mythicLineBreathHit, now)
+		w.mythicHurtPlayerLocked(boss, p, share(min(n, p.MaxHPNow()*mythicBreathPlayer/100)), mythicLineBreathHit, now)
 		hit++
 	}
 	for _, m := range w.mythicMercsLocked(f) {
-		if in, _ := c.holds(m.X, m.Y, m.Z, 0); !in {
+		if !f.beam.holds(m.X, m.Z) {
 			continue
 		}
-		w.mythicHurtMercLocked(boss, m, min(mythicBreathFire, m.MaxHP*mythicBreathMerc/100), "Furnace Breath")
+		w.mythicHurtMercLocked(boss, m, share(min(mythicBreathFire, m.MaxHP*mythicBreathMerc/100)), mythicBreathName)
 		hit++
 	}
-	log.Printf("Mythic: instance %d: Furnace Breath lands on %d", f.inst, hit)
+	log.Printf("Mythic: instance %d: Furnace Breath hit %d of %d lands on %d", f.inst, k+1, mythicBeamHits, hit)
+}
+
+// mythicDropBreathLocked ends a breath: its warning, its beam, his stand and its marks, if any; it reports how many
+// marks went.
+func (w *World) mythicDropBreathLocked(f *mythicFight) int {
+	n := w.mythicDropMarksLocked(f, f.mouthMarks) + w.mythicDropMarksLocked(f, f.laneMarks)
+	f.breathImpact, f.beamUntil, f.pauseFrom, f.pauseUntil = time.Time{}, time.Time{}, time.Time{}, time.Time{}
+	f.mouthMarks, f.laneMarks = nil, nil
+	f.breathOn, f.beamSet, f.warnShown, f.beamShown, f.beamHits = 0, false, 0, 0, 0
+	return n
 }
 
 // mythicHurtPlayerLocked takes n off p, as a creature's fire: its number on the player, its line, its death.
@@ -1045,6 +1357,7 @@ func (w *World) MythicStateOf(inst uint32) (MythicState, bool) {
 	}
 	f := in.enc
 	st := MythicState{Phase: f.phase.String(), Gates: f.gates, Guard: f.guard, Latched: f.latched, FirstValve: f.first,
+		Opening: f.opening(), BeamUntil: f.beamUntil, NextAura: f.nextAura,
 		BreathImpact: f.breathImpact, NextBreath: f.nextBreath, NextBrand: f.nextBrand, BrandImpact: f.brandImpact,
 		BrandOn: f.brandOn, NextHeat: f.nextHeat, Pools: len(f.pools), Completed: f.completed, Boss: f.boss, Valves: f.valves}
 	for _, p := range f.pools {

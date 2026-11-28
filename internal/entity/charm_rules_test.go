@@ -370,3 +370,55 @@ func TestACharmedCasterCastsItsOwnTemplatesSpells(t *testing.T) {
 		t.Errorf("an npccharm template lost to its own: %+v", got)
 	}
 }
+
+// A charmed melee creature of no charm template uses its own template's melee skills as a pet
+// (Heirloom petition 3556, Lany: "check that melee charms are using their skills too"): a
+// roamer-like crab's timed Critical Hit (every 30 s, 5 s in) and its kick (every 10 s, 2 s in)
+// land on what it fights; its per-round crit chance and 400% melee stay an enemy's. The control: a
+// template of a per-round crit chance alone gives the pet nothing.
+func TestACharmedMeleeCreatureUsesItsOwnSkills(t *testing.T) {
+	defer func(f, g func(int) int) { charmIntn, templateIntn = f, g }(charmIntn, templateIntn)
+	charmIntn = dice(99)
+	r, _, _ := charmRig(t)
+	roamer := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "roamer", Class: -1, HPPct: 100, TakenPct: 100, MeleePct: 400,
+		Special: "Critical Hit", SpecialDamage: 10, SpecialEvery: 30, SpecialFirst: 5, SpecialChance: 20,
+		KickDamage: 150, KickEvery: 10, KickFirst: 2}}
+	r.w.templates.byName = map[string]*ClassTemplate{"roamer": roamer}
+	r.w.templates.use = map[string]string{"desert crab": "roamer"}
+	if began, _ := castCharm(t, r, captivation(), crabID, 0); !began || r.enemy.Owner != r.p.ServerID {
+		t.Fatalf("not charmed")
+	}
+	ps := r.w.pets[r.p.ServerID]
+	if ps.tmpl == nil || ps.tmpl.tmpl == roamer {
+		t.Fatalf("its pet template %+v, want its own skills' copy", ps.tmpl)
+	}
+	if tm := ps.tmpl.tmpl; tm.MeleePct != 100 || tm.SpecialChance != 0 || tm.SpecialEvery != 30 || tm.KickDamage != 150 {
+		t.Fatalf("its copy: melee %d%%, crit chance %d, special every %v, kick %d", tm.MeleePct, tm.SpecialChance, tm.SpecialEvery, tm.KickDamage)
+	}
+	foe := &NPC{ServerID: 3400, Name: "sand giant", Level: 33, HP: 50000, MaxHP: 50000, ModelID: 0x55432169, Size: 1,
+		X: r.enemy.X + 2, Y: r.enemy.Y, Z: r.enemy.Z, World: 2}
+	r.w.NPCs[foe.ServerID] = foe
+	crits, kicks := 0, 0
+	for d := 10 * time.Second; d <= 10*time.Second+36*time.Second; d += 100 * time.Millisecond {
+		r.w.mu.Lock()
+		hp := foe.HP
+		r.w.petTemplateSpecialLocked(ps, foe, r.at(d))
+		if foe.HP < hp {
+			crits++
+		}
+		hp = foe.HP
+		r.w.petTemplateKickLocked(ps, foe, r.at(d))
+		if foe.HP < hp {
+			kicks++
+		}
+		r.w.mu.Unlock()
+	}
+	// crits at 5 s and 35 s of its time at its foe; kicks at 2, 12, 22, 32 s
+	if crits != 2 || kicks != 4 {
+		t.Errorf("in 36 s at its foe: %d crits (want 2), %d kicks (want 4)", crits, kicks)
+	}
+	if got := charmOwnCasts(&ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "chancer", Special: "Critical Hit",
+		SpecialDamage: 10, SpecialChance: 20}}); got != nil {
+		t.Errorf("a per-round crit chance alone gave %+v", got.ClassTemplate)
+	}
+}

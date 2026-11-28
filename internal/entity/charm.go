@@ -445,13 +445,15 @@ func (w *World) charmTemplateLocked(npc *NPC) *petTemplate {
 	return &petTemplate{PetTemplate: database.PetTemplate{Template: t.Name, SwingClass: -1, Swing: -1}, tmpl: t}
 }
 
-// charmOwnCasts is what a charmed creature of no charm template (npccharm's) casts as a pet: the
-// spells of its own template (a caster's nukes, damage over time, taps, heals, buffs, roots, area
-// spells), at its melee and the hits it takes as any charmed creature's (100%), and nothing else
-// of it (its crits, procs, summons, enrage, a boss's moments: an enemy's). Until Heirloom petition
-// 3556 (Lany: "Charmed casters are not casting spells") such a creature only meleed, its spells
-// left to the 50 names with a charm template. A chained ability is kept only behind the one it
-// follows. nil when it has no template or casts nothing.
+// charmOwnCasts is what a charmed creature of no charm template (npccharm's) fights by as a pet:
+// the spells of its own template (a caster's nukes, damage over time, taps, heals, buffs, roots,
+// area spells, a taunt) and its melee skills (its timed special, a crit on its own clock, and its
+// kick: pettemplate.go), at its melee and the hits it takes as any charmed creature's (100%), and
+// nothing else of it (its procs, summons, enrage, a boss's moments, a per-round special chance:
+// an enemy's). Until Heirloom petition 3556 (Lany: "Charmed casters are not casting spells", then
+// "check that melee charms are using their skills too") such a creature only meleed plain, its
+// spells and skills left to the 50 names with a charm template. A chained ability is kept only
+// behind the one it follows. nil when it has no template or none of these.
 func charmOwnCasts(own *ClassTemplate) *ClassTemplate {
 	if own == nil {
 		return nil
@@ -462,7 +464,7 @@ func charmOwnCasts(own *ClassTemplate) *ClassTemplate {
 		ok := false
 		switch a.Kind {
 		case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap, database.AbilityDoT, database.AbilityHeal,
-			database.AbilityBuff, database.AbilityRoot:
+			database.AbilityBuff, database.AbilityRoot, database.AbilityTaunt:
 			ok = !a.Chain || prev
 		}
 		if ok {
@@ -470,11 +472,16 @@ func charmOwnCasts(own *ClassTemplate) *ClassTemplate {
 		}
 		prev = ok
 	}
-	if len(kept) == 0 {
-		return nil
-	}
 	ct := own.ClassTemplate
 	ct.MeleePct, ct.TakenPct = 100, 100
+	ct.SpecialChance = 0 // a creature's crit in its rounds is no pet's (only a timed one is)
+	skills := hasSpecial(own) && own.SpecialEvery > 0 || own.KickDamage > 0 && own.KickEvery > 0
+	if !skills {
+		ct.SpecialDamage, ct.SpecialFixed, ct.KickDamage = 0, 0, 0
+	}
+	if len(kept) == 0 && !skills {
+		return nil
+	}
 	return &ClassTemplate{ClassTemplate: ct, abilities: kept}
 }
 

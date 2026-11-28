@@ -138,3 +138,40 @@ func TestHomeHeldByTheGroundIsSetHome(t *testing.T) {
 		t.Errorf("at (%.2f, %.2f) returning %v, want home at (20, 3)", npc.X, npc.Y, npc.chase.returning)
 	}
 }
+
+// hallGround is terrain at 54 with a hall under it the ground leaves out
+// (Cazic Thule's lower hall, its floor at 36.9): no floor is found under 52.
+type hallGround struct{}
+
+func (hallGround) Floor(_ uint8, x, y, z float32) (float32, bool) {
+	if y+2 < 54 {
+		return y, false
+	}
+	return 54, true
+}
+
+// Heirloom petition 3572: a creature spawned on the hall's floor, which the
+// ground does not hold, is not lifted onto the terrain over it when it fights
+// (the thoughtbleeders "stuck inside the walls"); one whose spawn is on the
+// terrain and that went under it still is.
+func TestACreatureOfAHallTheGroundLeavesOutStaysOnItsFloor(t *testing.T) {
+	w := roamWorld(t)
+	w.SetGround(hallGround{})
+	hall := addNPC(w, 100, "thoughtbleeder", 20, 0, creatureModel, 40)
+	hall.Y, hall.SpawnY = 36.9, 36.9
+	w.mu.Lock()
+	w.chaseLocked(hall, 22, 36.9, 0, 0, 0, time.Unix(1_800_000_000, 0))
+	w.mu.Unlock()
+	if hall.Y > 40 {
+		t.Errorf("the hall's creature was lifted to y %.2f, want its floor 36.9", hall.Y)
+	}
+	top := addNPC(w, 101, "a sand giant", 40, 0, creatureModel, 40)
+	top.Y, top.SpawnY = 54, 54
+	w.mu.Lock()
+	top.Y = 36.9
+	w.chaseLocked(top, 42, 54, 0, 0, 0, time.Unix(1_800_000_000, 0))
+	w.mu.Unlock()
+	if top.Y != 54 {
+		t.Errorf("the control, a creature of the terrain under it: y %.2f, want 54", top.Y)
+	}
+}

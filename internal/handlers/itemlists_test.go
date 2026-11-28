@@ -813,3 +813,105 @@ func TestItemListsATradeFitsTheTakersClient(t *testing.T) {
 		t.Errorf("the control, a taker of 100: the giver holds %d, the taker %d", len(giver), len(taker))
 	}
 }
+
+// Heirloom petition 3570: a swap's room counts what each side gives away.
+// Two full packs of 40 trading four for four make room for each other and the
+// trade goes; four for two leaves the side giving two short and is refused,
+// nothing moved.
+func TestItemListsASwapCountsWhatGoesOut(t *testing.T) {
+	run := func(bOffers int) (a, b []database.CharInventoryEntry) {
+		db, err := database.NewSQLite(t.TempDir() + "/swap.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		inv := database.NewInventoryStore(db)
+		sword, axe := 900200, 900201
+		for _, it := range []struct {
+			id   int
+			name string
+		}{{sword, "plain sword"}, {axe, "plain axe"}} {
+			if err := database.NewItemPatternStore(db).UpsertItemPattern(&database.ItemPatternRecord{PatternID: it.id, ItemName: it.name,
+				EquipSlot: 14, MaxHP: 100, MaxStack: 1, ClassUse: 32767, RaceUse: 32767, Rent: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 40 {
+			if _, err := inv.AddCharItem(21, sword, 1, 100, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := inv.AddCharItem(22, axe, 1, 100, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w := entity.NewWorld()
+		sm := session.NewManager()
+		w.SessionManager = sm
+		mk := func(port int, account int) *session.Session {
+			s := sm.CreateSession(&net.UDPAddr{IP: net.IPv4(198, 51, 100, 23), Port: port}, uint32(port), uint32(port), uint16(port), 2, true)
+			s.SetAccountID(account)
+			s.SetInGame(true)
+			s.SetCharacterInWorld(true)
+			s.UpdateActivity()
+			return s
+		}
+		aSess, bSess := mk(7211, 1), mk(7212, 2)
+		w.CreatePlayer(aSess, &database.CharacterRecord{ServerID: 21, CharName: "Grind", AccountID: 1, Level: 10, X: 100, Y: 54, Z: 100})
+		tp := w.CreatePlayer(bSess, &database.CharacterRecord{ServerID: 22, CharName: "Buddy", AccountID: 2, Level: 10, X: 102, Y: 54, Z: 100})
+		rows, _ := inv.GetCharacterItems(21)
+		aSess.SetInventoryList(newInvList(rows))
+		rows, _ = inv.GetCharacterItems(22)
+		bSess.SetInventoryList(newInvList(rows))
+		h := NewTradeHandler(sm, &NPCWindowHandler{inv: inv})
+		h.SetGameWorld(w)
+		ui := func(s *session.Session, sub byte, fill func(w *buffer.Writer)) {
+			t.Helper()
+			msg := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeTradeUI)
+			b := make([]byte, 64)
+			wr := buffer.NewWriter(b)
+			wr.WriteByte(sub)
+			wr.WriteUint32(0)
+			if fill != nil {
+				fill(wr)
+			}
+			msg.SetData(b[:wr.Position()])
+			if err := h.HandleTradeUI(s, msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ask := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeTradeRequest)
+		ask.SetData(u32b(0x7F000000 | uint32(tp.ServerID)))
+		if err := h.HandleTradeRequest(aSess, ask); err != nil {
+			t.Fatal(err)
+		}
+		ui(bSess, 2, nil)
+		for key := range uint32(4) {
+			ui(aSess, 3, func(w *buffer.Writer) { w.WriteUint32(key); w.Write7BitEncodedInt64(1) })
+		}
+		for key := range uint32(bOffers) {
+			ui(bSess, 3, func(w *buffer.Writer) { w.WriteUint32(key); w.Write7BitEncodedInt64(1) })
+		}
+		ui(aSess, 6, nil)
+		ui(bSess, 6, nil)
+		a, _ = inv.GetCharacterItems(21)
+		b, _ = inv.GetCharacterItems(22)
+		return a, b
+	}
+	count := func(rows []database.CharInventoryEntry, pattern int) int {
+		n := 0
+		for _, r := range rows {
+			if r.Pattern.PatternID == pattern {
+				n++
+			}
+		}
+		return n
+	}
+	a, b := run(4)
+	if len(a) != 40 || len(b) != 40 || count(a, 900201) != 4 || count(b, 900200) != 4 {
+		t.Errorf("four for four between full packs: Grind holds %d (%d axes), Buddy %d (%d swords)", len(a), count(a, 900201), len(b), count(b, 900200))
+	}
+	a, b = run(2)
+	if len(a) != 40 || len(b) != 40 || count(a, 900201) != 0 || count(b, 900200) != 0 {
+		t.Errorf("four for two into a full pack moved something: Grind holds %d (%d axes), Buddy %d (%d swords)", len(a), count(a, 900201), len(b), count(b, 900200))
+	}
+}

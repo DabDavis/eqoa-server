@@ -389,7 +389,7 @@ func (r *mythicRig) turn(t *testing.T, p *Player, valve EntityID) string {
 	return line
 }
 
-// toGate takes the boss down to gate k's threshold with one hit far past it.
+// toGate takes the boss down to gate k's threshold with one hit far past it, and waits out the gate's opening.
 func (r *mythicRig) toGate(t *testing.T, inst uint32, b *NPC, k int) {
 	t.Helper()
 	want := int(int64(b.MaxHP) * int64(mythicGates[k]) / 100)
@@ -398,9 +398,29 @@ func (r *mythicRig) toGate(t *testing.T, inst uint32, b *NPC, k int) {
 		t.Fatalf("gate %d: HP %d, want it held at %d", k+1, b.HP, want)
 	}
 	r.step(100 * time.Millisecond)
+	for until := r.now.Add(30 * time.Second); r.state(t, inst).Opening && r.now.Before(until); {
+		r.step(100 * time.Millisecond)
+	}
 	if st := r.state(t, inst); st.Phase != "gate" || st.Guard == 0 {
 		t.Fatalf("gate %d not begun: %+v", k+1, st)
 	}
+}
+
+// marks is the instance's marks of the name, each a body CLIENT draws nothing for and nothing stops at.
+func (r *mythicRig) marks(t *testing.T, inst uint32, name string) (ms []*NPC) {
+	t.Helper()
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	for _, c := range r.w.NPCs {
+		if !c.Temporary || c.Name != name {
+			continue
+		}
+		if c.ModelID != 0 || c.Instance != inst || c.World != 18 || c.NPCType&0x80 == 0 {
+			t.Fatalf("a mark: model %d, instance %d, world %d, type %#x", c.ModelID, c.Instance, c.World, c.NPCType)
+		}
+		ms = append(ms, c)
+	}
+	return ms
 }
 
 func mythicHasLine(ls []string, sub string) bool {
@@ -750,24 +770,23 @@ func TestMythicMercsAloneStallAtTheFirstGate(t *testing.T) {
 	}
 }
 
-// Furnace Breath warns 18 s after the pull and lands 7 s later. Its cone stays aimed at the tank's position
-// at the warning. Targets in the cone take at most 25% of a player's maximum HP or 12% of a mercenary's.
-// Nagafen pauses swings around the impact and schedules the next warning 32 s from this one.
+// Furnace Breath warns 18 s after the pull and its beam begins 7 s later. He fights on until 2 s before it, when he
+// stops and its line is set from where he stands to where its mark does: it moves no more, whoever steps off it or
+// onto it. It lasts 2 s in four hits, at most 25% of a player's maximum HP or 12% of a mercenary's in all, and he
+// stands and does not swing until it ends.
 func TestMythicBreath(t *testing.T) {
-	r := newMythic(t, 3)
+	r := newMythic(t, 4)
 	r.group(r.ps...)
 	inst := r.enter(t, 0)
-	r.enter(t, 1)
-	r.enter(t, 2)
-	tank, out, in := r.ps[0], r.ps[1], r.ps[2]
+	for i := 1; i < 4; i++ {
+		r.enter(t, i)
+	}
+	tank, in, out, side := r.ps[0], r.ps[1], r.ps[2], r.ps[3]
 	boss := r.boss(t, inst)
-	// the tank south of him, one beside the tank (in the cone), one north (behind him)
-	tank.X, tank.Y, tank.Z = boss.X, boss.Y, boss.Z+6
-	in.X, in.Y, in.Z = boss.X+3, boss.Y, boss.Z+15
-	out.X, out.Y, out.Z = boss.X, boss.Y, boss.Z-12
+	at := func(p *Player, dx, dz float32) { p.X, p.Y, p.Z = boss.X+dx, boss.Y, boss.Z+dz }
+	at(tank, 0, 6)
 	r.w.mu.Lock()
-	m := &NPC{ServerID: 932001, Name: "merc", Level: 60, HP: 9000, MaxHP: 9000, X: boss.X - 2, Y: boss.Y, Z: boss.Z + 10,
-		World: 18, Owner: tank.ServerID}
+	m := &NPC{ServerID: 932001, Name: "merc", Level: 60, HP: 9000, MaxHP: 9000, World: 18, Owner: tank.ServerID}
 	m.merc = &mercState{owner: tank, npc: m, slot: 1, body: &Player{ServerID: m.ServerID, Name: "merc", HP: 9000, MaxHP: 9000}}
 	r.w.putNPCLocked(m)
 	if r.w.mercs == nil {
@@ -775,6 +794,11 @@ func TestMythicBreath(t *testing.T) {
 	}
 	r.w.mercs[tank.ServerID] = append(r.w.mercs[tank.ServerID], m.merc)
 	r.w.mu.Unlock()
+	holds := func() bool {
+		r.w.mu.Lock()
+		defer r.w.mu.Unlock()
+		return r.w.mythicHoldsLocked(boss, r.now)
+	}
 	r.pull(boss, tank)
 	pulled := r.now
 	r.step(18*time.Second - 200*time.Millisecond)
@@ -785,43 +809,286 @@ func TestMythicBreath(t *testing.T) {
 	st := r.state(t, inst)
 	began := r.now
 	if want := pulled.Add(25 * time.Second); st.BreathImpact.Sub(want).Abs() > 150*time.Millisecond {
-		t.Fatalf("its impact at %v, want 25s", st.BreathImpact.Sub(pulled))
+		t.Fatalf("its beam at %v, want 25s", st.BreathImpact.Sub(pulled))
 	}
 	if !mythicHasLine(redLines(r.ss[1]), "furnace breath toward Mythic0") {
 		t.Fatalf("the warning not told: %q", lines(r.ss[1]))
 	}
-	// the tank steps aside after the warning began: the cone stays where it was aimed
-	tank.X = boss.X + 30
-	r.step(mythicBreathWarn - mythicPauseBefore)
-	for _, p := range []*Player{tank, in, out} { // heal off the heat pulse at 20 s
+
+	// he moves and swings on while he draws it, his fire with him, and the line waits for both of them
+	if n := len(r.marks(t, inst, mythicBreathName)); n != len(mythicMouth) {
+		t.Fatalf("%d marks at his mouth, want %d", n, len(mythicMouth))
+	}
+	boss.X += 4
+	boss.Facing = 1
+	r.step(mythicBreathWarn - mythicBreathAim - 100*time.Millisecond)
+	mx, my, mz := mythicMouth[0].from(boss.X, boss.Y, boss.Z, boss.Facing)
+	if !slices.ContainsFunc(r.marks(t, inst, mythicBreathName), func(c *NPC) bool {
+		return c.X == mx && c.Y == my && c.Z == mz && c.Facing == boss.Facing
+	}) {
+		t.Fatalf("no mark at his mouth (%.1f, %.1f, %.1f) after he moved", mx, my, mz)
+	}
+	if holds() {
+		t.Fatal("he stands before he aims")
+	}
+	at(tank, 12, 0) // east of where he stands now
+	r.step(100 * time.Millisecond)
+	if !holds() || !mythicHasLine(redLines(r.ss[1]), "takes aim") {
+		t.Fatalf("he does not stand and aim 2 s before the beam: %q", lines(r.ss[1]))
+	}
+	if want := headingTo(1, 0); math.Abs(float64(boss.Facing-want)) > 0.01 {
+		t.Fatalf("he faces %.2f, want his mark at %.2f", boss.Facing, want)
+	}
+	lane := r.marks(t, inst, mythicBreathName)
+	if len(lane) != len(mythicMouth)+len(mythicLane) {
+		t.Fatalf("%d marks once he aims, want %d", len(lane), len(mythicMouth)+len(mythicLane))
+	}
+	if !slices.ContainsFunc(lane, func(c *NPC) bool {
+		return distXZ(c.X, c.Z, boss.X+mythicBreathReach, boss.Z) < 0.01 && c.Y == boss.Y && c.Facing == boss.Facing
+	}) {
+		t.Fatal("no mark at the end of the line")
+	}
+	// after the aim: the tank steps off the line, another onto it; one beside it and one behind him
+	at(tank, 12, mythicBeamHalf+1)
+	at(in, 20, mythicBeamHalf-1)
+	at(side, 20, -mythicBeamHalf-1)
+	at(out, -8, 0)
+	m.X, m.Y, m.Z = boss.X+30, boss.Y, boss.Z
+	r.step(mythicBreathAim - 100*time.Millisecond)
+	for _, p := range r.ps { // heal off the heat pulse at 20 s
 		p.HP = p.MaxHP
 	}
 	m.HP = m.MaxHP
-	r.w.mu.Lock()
-	holds := r.w.mythicHoldsLocked(boss, r.now)
-	r.w.mu.Unlock()
-	if !holds {
-		t.Fatal("his swings go on 2 s before the impact")
+	var took []int
+	for len(took) < mythicBeamHits {
+		hp := in.HP
+		r.step(100 * time.Millisecond)
+		if in.HP == hp {
+			t.Fatalf("hit %d of the beam did not land: %v", len(took)+1, took)
+		}
+		took = append(took, hp-in.HP)
+		if !holds() {
+			t.Fatalf("he moves in his breath, after hit %d", len(took))
+		}
+		hp = in.HP
+		r.step(mythicBeamEvery - 100*time.Millisecond)
+		if in.HP != hp {
+			t.Fatalf("the beam burned between its hits: %d", hp-in.HP)
+		}
 	}
-	r.step(mythicPauseBefore + 100*time.Millisecond)
-	if in.HP == in.MaxHP || out.HP != out.MaxHP || tank.HP != tank.MaxHP {
-		t.Fatalf("the breath took: in-cone %d, behind %d, the tank stepped aside %d", in.HP, out.HP, tank.HP)
+	whole := 0
+	for _, n := range took {
+		whole += n
 	}
-	if lost := in.MaxHP - in.HP; lost > in.MaxHP*25/100 {
-		t.Fatalf("it took %d of %d (more than 25%%)", lost, in.MaxHP)
+	if most := in.MaxHP * mythicBreathPlayer / 100; whole != most {
+		t.Fatalf("the whole beam took %d (%v), want the capped %d", whole, took, most)
 	}
-	if lost := m.MaxHP - m.HP; lost == 0 || lost > m.MaxHP*12/100 {
-		t.Fatalf("it took %d of the merc's %d (12%% at most)", lost, m.MaxHP)
+	if lost := m.MaxHP - m.HP; lost != m.MaxHP*mythicBreathMerc/100 {
+		t.Fatalf("the whole beam took %d of the merc's %d, want 12%%", lost, m.MaxHP)
 	}
-	r.step(mythicPauseAfter)
-	r.w.mu.Lock()
-	holds = r.w.mythicHoldsLocked(boss, r.now)
-	r.w.mu.Unlock()
-	if holds {
-		t.Fatal("his swings still pause 1 s after the impact")
+	for i, p := range []*Player{tank, side, out} {
+		if p.HP != p.MaxHP {
+			t.Fatalf("off the line, %d of (the tank stepped aside, beside it, behind him) lost %d", i, p.MaxHP-p.HP)
+		}
 	}
-	if st := r.state(t, inst); !st.NextBreath.Equal(began.Add(mythicBreathEvery)) {
-		t.Fatalf("the next breath at %v, want 32 s after this one began", st.NextBreath.Sub(began))
+	r.step(100 * time.Millisecond)
+	if holds() {
+		t.Fatal("he still stands after his breath")
+	}
+	hp := in.HP
+	r.step(time.Second)
+	if in.HP != hp {
+		t.Fatalf("the breath burned on for %d", hp-in.HP)
+	}
+	if st := r.state(t, inst); !st.BeamUntil.IsZero() || !st.NextBreath.Equal(began.Add(mythicBreathEvery)) {
+		t.Fatalf("after it: %+v, want the next 32 s after this one began", st)
+	}
+}
+
+// A gate opens with his run to his spawn, shielded: he calls his guard as he gets there, and the guard comes a second
+// later. The Rising Heat's wait is held meanwhile and goes on from where it was. Only then do the valves turn, and
+// his aura burns every player in his melee reach for 500 every 2 s, until the gate's release.
+func TestMythicGateOpening(t *testing.T) {
+	r := newMythic(t, 3)
+	r.group(r.ps...)
+	inst := r.enter(t, 0)
+	r.enter(t, 1)
+	r.enter(t, 2)
+	boss := r.boss(t, inst)
+	near, far := r.ps[1], r.ps[2]
+	for _, p := range r.ps {
+		p.HP, p.MaxHP = 60_000, 60_000
+	}
+	r.pull(boss, r.ps[0])
+	r.step(5 * time.Second)
+	const run = 30
+	boss.X += run
+	left := r.state(t, inst).NextHeat.Sub(r.now) - 100*time.Millisecond // as the gate begins, a tick on
+	r.hit(boss, boss.MaxHP)
+	r.step(100 * time.Millisecond)
+	st := r.state(t, inst)
+	if st.Phase != "gate" || !st.Opening || st.Guard != 0 || !st.NextHeat.IsZero() || !st.NextAura.IsZero() {
+		t.Fatalf("the opening: %+v", st)
+	}
+	if n := r.hit(boss, 1000); n != 0 {
+		t.Fatalf("a hit landed %d on him in his run", n)
+	}
+	if line := r.turn(t, r.ps[0], st.Valves[0]); line != mythicLineValveCold {
+		t.Fatalf("a valve in the opening: %q", line)
+	}
+	r.step(time.Second)
+	if boss.X >= boss.SpawnX+run || boss.X <= boss.SpawnX || boss.VelX >= 0 || boss.Loco != LocoRun {
+		t.Fatalf("not running home: x %.1f (spawn %.1f), velocity %.1f, locomotion %d", boss.X, boss.SpawnX, boss.VelX, boss.Loco)
+	}
+	if mythicHasLine(redLines(r.ss[1]), "defend me") {
+		t.Fatal("he called his guard before he was home")
+	}
+	called := time.Time{}
+	for until := r.now.Add(10 * time.Second); r.state(t, inst).Guard == 0 && r.now.Before(until); {
+		r.step(100 * time.Millisecond)
+		if called.IsZero() && mythicHasLine(redLines(r.ss[1]), "defend me") {
+			called = r.now
+			if boss.X != boss.SpawnX || boss.Z != boss.SpawnZ || boss.moving() {
+				t.Fatalf("he called from (%.1f, %.1f), moving %v", boss.X, boss.Z, boss.moving())
+			}
+		}
+	}
+	if got := r.now.Sub(called); called.IsZero() || got != mythicCallPause {
+		t.Fatalf("the guard came %v after his call, want %v", got, mythicCallPause)
+	}
+	st = r.state(t, inst)
+	if st.Opening || !st.NextHeat.Equal(r.now.Add(left)) {
+		t.Fatalf("the Rising Heat goes on with %v left, want %v", st.NextHeat.Sub(r.now), left)
+	}
+
+	ring := r.marks(t, inst, mythicAuraName)
+	if len(ring) != mythicAuraMarks {
+		t.Fatalf("%d marks of the aura, want %d", len(ring), mythicAuraMarks)
+	}
+	for _, c := range ring {
+		if d := distXZ(c.X, c.Z, boss.X, boss.Z); math.Abs(float64(d-mythicAuraRing)) > 0.01 {
+			t.Fatalf("a mark of the aura %.2f from him, want %.2f", d, mythicAuraRing)
+		}
+	}
+	reach := npcReach(boss)
+	near.X, near.Y, near.Z = boss.X+reach-0.1, boss.Y, boss.Z
+	far.X, far.Y, far.Z = boss.X+reach+0.1, boss.Y, boss.Z
+	for i := 0; i < 2; i++ {
+		nearHP, farHP := near.HP, far.HP
+		r.step(mythicAuraEvery - 100*time.Millisecond)
+		if near.HP != nearHP {
+			t.Fatalf("the aura burned %d early", nearHP-near.HP)
+		}
+		r.step(100 * time.Millisecond)
+		if got := nearHP - near.HP; got != 500 || far.HP != farHP {
+			t.Fatalf("the aura took %d in his reach and %d out of it, want 500 and 0", got, farHP-far.HP)
+		}
+	}
+	r.gateDone(t, inst, r.ps[0], far)
+	if st, left := r.state(t, inst), len(r.marks(t, inst, mythicAuraName)); !st.NextAura.IsZero() || left != 0 {
+		t.Fatalf("the aura outlived the gate: %+v, %d marks", st, left)
+	}
+}
+
+// A wipe in a gate takes the aura's marks too, and the fight's FX stay under what CLIENT plays at once: the beam's
+// come in order, each of a mark there is.
+func TestMythicMarksAndTheirFX(t *testing.T) {
+	r := newMythic(t, 1)
+	inst := r.enter(t, 0)
+	boss := r.boss(t, inst)
+	r.pull(boss, r.ps[0])
+	r.toGate(t, inst, boss, 0)
+	if n := len(r.marks(t, inst, mythicAuraName)); n != mythicAuraMarks {
+		t.Fatalf("%d marks of the aura, want %d", n, mythicAuraMarks)
+	}
+	r.ps[0].HP = 0
+	r.step(mythicWipeGrace + 200*time.Millisecond)
+	if n := len(r.marks(t, inst, mythicAuraName)); n != 0 {
+		t.Fatalf("%d marks of the aura after a wipe", n)
+	}
+	for i, show := range mythicBeamShow {
+		if show.from >= len(mythicLane) || show.to < 0 || show.to >= len(mythicLane) || i > 0 && show.at < mythicBeamShow[i-1].at ||
+			show.at <= -mythicBreathAim || show.at >= mythicBeamFor {
+			t.Fatalf("the beam's FX %d: %+v", i, show)
+		}
+	}
+	// every cast of a breath at once, though its warning's first are done by the beam, is within CLIENT's 24
+	if n := len(mythicMouth)*len(mythicWarnShow) + len(mythicBeamShow); n > 24 {
+		t.Fatalf("a breath casts %d FX", n)
+	}
+}
+
+// Whatever holds up his run, he is put at his spawn, so a gate always opens.
+func TestMythicGateOpeningEndsWhenHeIsHeldUp(t *testing.T) {
+	r := newMythic(t, 1)
+	inst := r.enter(t, 0)
+	boss := r.boss(t, inst)
+	r.pull(boss, r.ps[0])
+	boss.X += 20
+	r.hit(boss, boss.MaxHP)
+	r.step(100 * time.Millisecond)
+	held := 0
+	for ; held < 100 && boss.X != boss.SpawnX; held++ {
+		boss.X = boss.SpawnX + 20 // held where he was
+		r.step(100 * time.Millisecond)
+	}
+	if want := int((time.Duration(20/float64(boss.chaseSpeed())*float64(time.Second)) + mythicRunSpare) / (100 * time.Millisecond)); held < want-2 || held > want+2 {
+		t.Fatalf("held up for %d ticks, want about %d", held, want)
+	}
+	r.step(mythicCallPause)
+	if st := r.state(t, inst); st.Opening || st.Guard == 0 {
+		t.Fatalf("the gate did not open: %+v", st)
+	}
+}
+
+// A gate, a wipe and his death each end a breath under way, and its marks go with it.
+func TestMythicBreathDropped(t *testing.T) {
+	for _, end := range []string{"gate", "wipe", "death"} {
+		t.Run(end, func(t *testing.T) {
+			r := newMythic(t, 2)
+			r.group(r.ps...)
+			inst := r.enter(t, 0)
+			r.enter(t, 1)
+			boss := r.boss(t, inst)
+			r.pull(boss, r.ps[0])
+			if end == "death" { // past every gate, so a hit can kill him
+				for k := range mythicGates {
+					r.toGate(t, inst, boss, k)
+					r.gateDone(t, inst, r.ps[0], r.ps[1])
+				}
+			}
+			for until := r.now.Add(90 * time.Second); r.state(t, inst).BeamUntil.IsZero() && r.now.Before(until); {
+				r.step(100 * time.Millisecond)
+				for _, p := range r.ps {
+					p.HP = p.MaxHP
+				}
+			}
+			marks := func() int { return len(r.marks(t, inst, mythicBreathName)) }
+			if r.state(t, inst).BeamUntil.IsZero() || marks() == 0 {
+				t.Fatalf("no beam, or no mark of it: %+v", r.state(t, inst))
+			}
+			switch end {
+			case "gate":
+				r.hit(boss, boss.MaxHP)
+				r.step(100 * time.Millisecond)
+			case "wipe":
+				// a beam ends by itself before a wipe's grace does: its end is put off
+				r.w.mu.Lock()
+				f := r.w.dungeons.insts[inst].enc
+				f.pauseUntil, f.beamUntil = r.now.Add(time.Minute), r.now.Add(time.Minute)
+				r.w.mu.Unlock()
+				for _, p := range r.ps {
+					p.HP = 0
+				}
+				r.step(mythicWipeGrace + 200*time.Millisecond)
+			case "death":
+				r.hit(boss, boss.HP)
+				r.step(100 * time.Millisecond)
+			}
+			if st := r.state(t, inst); !st.BeamUntil.IsZero() || !st.BreathImpact.IsZero() || marks() != 0 {
+				t.Fatalf("the breath went on: %+v, %d marks", st, marks())
+			}
+		})
 	}
 }
 
@@ -1114,6 +1381,7 @@ func TestMythicRisingHeat(t *testing.T) {
 	pulse(1000, 105)
 	pulse(1121, 189)
 	r.toGate(t, inst, boss, 0)
+	due = due.Add(mythicCallPause) // he was at his spawn: the opening is his call's second alone
 	valves := r.state(t, inst).Valves
 	pulse(2068, 455)
 	r.killGuard(t, inst)
@@ -1126,6 +1394,7 @@ func TestMythicRisingHeat(t *testing.T) {
 	pulse(1603, 527)
 
 	r.toGate(t, inst, boss, 1)
+	due = due.Add(mythicCallPause)
 	pulse(2873, 1018)
 	r.step(2 * time.Second)
 	r.turn(t, tank, valves[1])

@@ -651,6 +651,37 @@ func (w *World) petTemplateSpecialLocked(ps *petState, t *NPC, now time.Time) bo
 	return w.petLandHitLocked(ps, t, n, now, pet.Charm == nil, numberSpell)
 }
 
+// petTemplateKickLocked is a templated pet's kick (its template's KickDamage on its own clock,
+// KickEvery, the first KickFirst in, counted as the timed special's: time at its foe, none while
+// it casts), a fixed hit landed as its special lands: a charmed creature's own template's
+// (charmOwnCasts, Heirloom petition 3556). It reports whether it kicked. Must be called with the
+// lock held.
+func (w *World) petTemplateKickLocked(ps *petState, t *NPC, now time.Time) bool {
+	if ps.tmpl == nil {
+		return false
+	}
+	tm, pet := ps.tmpl.tmpl, ps.npc
+	if tm.KickDamage <= 0 || tm.KickEvery <= 0 {
+		return false
+	}
+	f := pet.fight()
+	switch gap := now.Sub(f.kickSeen); {
+	case f.kickSeen.IsZero():
+		f.kickLeft = templateJitter(tm.KickFirst, 0)
+	case gap > 0 && gap <= templateContactGap:
+		f.kickLeft -= gap // at its foe since its last turn
+	}
+	f.kickSeen = now
+	if f.kickLeft > 0 || now.Before(f.busy) {
+		return false
+	}
+	f.kickLeft = templateJitter(tm.KickEvery, 0)
+	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, templateSpecialFX)
+	pet.LastCombatTime = now
+	log.Printf("Pet: %s's %q (%s) lands its Kick on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, t.Name, tm.KickDamage)
+	return w.petLandHitLocked(ps, t, tm.KickDamage, now, pet.Charm == nil, numberSpell)
+}
+
 // petCastSystemLocked lands every templated pet's cast whose time has come,
 // by a pet still its owner's, alive, by the row it was cast by. Every tick
 // (petSystem); must be called with the lock held.

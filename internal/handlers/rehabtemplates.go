@@ -625,10 +625,11 @@ func (h *ClassMasteryHandler) templateUsed(who *session.Session, p *entity.Playe
 	// replace the one before leaves its last step's spell alone
 	out, back := entity.CMRemovalBook(h.ranksOf(pl.Removed), h.ranksOf(pl.Kept))
 	h.takeAbilities(who, p, out)
-	h.giveAbilities(who, p, back)
+	h.giveAbilities(who, p, h.heldBack(p.CharServerID, pl.Removed, back)) // cmtaken.go
 	give, take := entity.CMAddBook(h.ranksOf(pl.Added))
 	h.giveAbilities(who, p, give)
-	h.takeAbilities(who, p, take)
+	_, took := h.takeAbilitiesIDs(who, p.CharServerID, take)
+	h.noteTaken(p.CharServerID, h.ranksOf(pl.Added), took)
 	if len(pl.Removed) == 0 && len(pl.Added) == 0 && pl.Before == pl.After {
 		return
 	}

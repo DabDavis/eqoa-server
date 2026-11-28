@@ -79,12 +79,21 @@ type campfixPetitionView struct {
 		Z        float64 `json:"z"`
 		Facing   float64 `json:"facing"`
 	} `json:"character"`
+	// Target is what the character targeted: an NPC's row (Row; a view written before the row was
+	// kept has none) and its spawn. Its npcid is the row's npc_id column (a merchant's wares), never
+	// the row: read as one it named no row near, so every removal from a petition whose player stood
+	// over 15 from the spawn was refused (Heirloom petitions 3510, 3543).
 	Target *struct {
-		Kind  string `json:"kind"`
-		Name  string `json:"name"`
-		NPCID int    `json:"npcid"`
+		Kind  string      `json:"kind"`
+		Name  string      `json:"name"`
+		Row   int         `json:"row"`
+		Spawn *[3]float32 `json:"spawn"`
 	} `json:"target"`
 }
+
+// campfixTargetSpawn is how near a row's spawn must lie to a petition's target's spawn to be
+// the target's row, for a view that names no row: the view rounds nothing, so a hair.
+const campfixTargetSpawn float32 = 0.5
 
 // campfixRing is where an add's mark i (from 0) stands round a petition's
 // place: the place itself, then rings 3 apart holding 6, 12, ... marks, so no
@@ -206,8 +215,20 @@ func PlanCampfixPetition(db *database.SQLiteDB, req CampfixPetition, now time.Ti
 	// the spawn a move, a turn or a removal names: the target when it is one of
 	// the name within reach, else the nearest of the name within stand
 	subject := func(reach, stand float32) (campfixRowNPC, bool, error) {
-		if t := v.Target; t != nil && t.NPCID != 0 {
-			if r, ok := rows.row(entity.EntityID(t.NPCID)); ok && campfixKey(r.Name) == key {
+		if t := v.Target; t != nil && t.Kind == "npc" {
+			r, ok := campfixRowNPC{}, false
+			switch {
+			case t.Row != 0:
+				r, ok = rows.row(entity.EntityID(t.Row))
+			case t.Spawn != nil: // a view of no row: the row of the name standing on its spawn
+				var err error
+				r, ok, err = rows.nearestNamed(name, t.Spawn[0], t.Spawn[1], t.Spawn[2])
+				if err != nil {
+					return r, false, err
+				}
+				ok = ok && r.Dist <= campfixTargetSpawn
+			}
+			if ok && campfixKey(r.Name) == key {
 				if d := campfixDist(r.X, r.Y, r.Z, x, y, z); d <= reach {
 					r.Dist = d
 					return r, true, nil

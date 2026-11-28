@@ -303,7 +303,7 @@ func TestCampfixFromAPetition(t *testing.T) {
 	}
 
 	// a move takes the petition's target of the name, 402, before the nearest, 401
-	id = file(view(`,"target":{"kind":"npc","name":"bandit","npcid":402}`))
+	id = file(view(`,"target":{"kind":"npc","name":"bandit","row":402}`))
 	plan, err = PlanCampfixPetition(w.db, CampfixPetition{Petition: id, Kind: "move", Name: "bandit"}, w.now)
 	if err != nil || len(plan.Marks) != 1 || plan.Marks[0].Row != cfBanditN || plan.Marks[0].Kind != "move" {
 		t.Fatalf("the move: %+v %v", plan.Marks, err)
@@ -354,5 +354,43 @@ func TestCampfixPetitionMatchesANameOfNonASCIILetters(t *testing.T) {
 	}
 	if _, err := PlanCampfixPetition(w.db, CampfixPetition{Petition: p.ID, Kind: "add", Name: "Ügre brute"}, w.now); err == nil {
 		t.Fatal("the control, a name no row has, was taken")
+	}
+}
+
+// A removal from a petition shaped like Heirloom 3543's: the player swam 44 from the spawn (more
+// than a removal's 15), its target the moss snake standing on its spawn, the view's npcid its
+// npc_id (0, so left out) and objectID the client's. The target is found by its spawn (a view of
+// no row) and by its row; the controls: a target of another spawn, or a npcid that is a row's id,
+// leave the removal refused as before.
+func TestCampfixPetitionRemovesTheTargetBySpawn(t *testing.T) {
+	w := campfixWorld(t)
+	file := func(target string) int64 {
+		w.t.Helper()
+		sv := `{"filed":"2026-11-28T17:50:00Z","via":"support","character":{"name":"Lany","serverid":3901,"level":11,` +
+			`"class":"Enchanter","race":"Human","world":0,"x":24960,"y":50,"z":15050,"facing":0.1473}` + target + `}`
+		p, err := w.db.FilePetition(database.Petition{ServerID: 3901, CharName: "Lany", AccountID: 2, Category: 1, Subcategory: 3,
+			Text: "theres a spider and a snake on the bottom of the lake", ServerView: sv}, w.now)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		return p.ID
+	}
+	// cfBanditN stands at (25000, 50, 15060): 41 from Lany
+	for _, tc := range []struct {
+		name, target string
+		ok           bool
+	}{
+		{"by its spawn", `,"target":{"kind":"npc","name":"bandit","objectID":105371,"level":20,"x":25001.5,"y":49,"z":15058,"spawn":[25000,50,15060]}`, true},
+		{"by its row", `,"target":{"kind":"npc","name":"bandit","objectID":105371,"row":402,"spawn":[25000,50,15060]}`, true},
+		{"another spawn", `,"target":{"kind":"npc","name":"bandit","objectID":105371,"spawn":[25003,50,15060]}`, false},
+		{"a npcid alone", `,"target":{"kind":"npc","name":"bandit","npcid":402}`, false},
+	} {
+		plan, err := PlanCampfixPetition(w.db, CampfixPetition{Petition: file(tc.target), Kind: "remove", Name: "bandit"}, w.now)
+		switch {
+		case tc.ok && (err != nil || len(plan.Marks) != 1 || plan.Marks[0].Row != cfBanditN || plan.Marks[0].Kind != "remove"):
+			t.Errorf("%s: %+v %v", tc.name, plan.Marks, err)
+		case !tc.ok && (err == nil || !strings.Contains(err.Error(), "there is none to remove")):
+			t.Errorf("%s (a control): %+v %v, want refused", tc.name, plan.Marks, err)
+		}
 	}
 }

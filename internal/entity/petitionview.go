@@ -49,10 +49,13 @@ type PetitionCharacter struct {
 // PetitionEntity is an entity the player targets or is shown: an NPC (with
 // its database id, its spawn and whom it fights) or a player.
 type PetitionEntity struct {
-	Kind     string      `json:"kind"`
-	Name     string      `json:"name"`
-	ObjectID uint32      `json:"objectID,omitempty"`
-	NPCID    int         `json:"npcid,omitempty"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	ObjectID uint32 `json:"objectID,omitempty"`
+	NPCID    int    `json:"npcid,omitempty"` // its npcs row's npc_id (a merchant's wares, a catalog), not its row
+	// Row is its npcs row's id (its ServerID), 0 for a GM's or a trigger's spawn of no row: what a camp
+	// report from the petition names (handlers/campfixpetition.go)
+	Row      uint32      `json:"row,omitempty"`
 	ServerID uint32      `json:"serverid,omitempty"`
 	Level    int         `json:"level"`
 	HP       int         `json:"hp"`
@@ -134,7 +137,11 @@ func (w *World) petitionEntityLocked(ent Entity, p *Player) (PetitionEntity, boo
 	switch e := ent.(type) {
 	case *NPC:
 		spawn := [3]float32{e.SpawnX, e.SpawnY, e.SpawnZ}
-		return PetitionEntity{Kind: "npc", Name: e.Name, NPCID: e.NPCID, Level: e.Level, HP: e.HP, MaxHP: e.MaxHP,
+		row := uint32(e.ServerID)
+		if e.Temporary {
+			row = 0
+		}
+		return PetitionEntity{Kind: "npc", Name: e.Name, NPCID: e.NPCID, Row: row, Level: e.Level, HP: e.HP, MaxHP: e.MaxHP,
 			X: e.X, Y: e.Y, Z: e.Z, Distance: dist(e.X, e.Y, e.Z), Dead: e.Dead,
 			Fighting: w.topThreatNameLocked(e), Spawn: &spawn}, true
 	case *Player:

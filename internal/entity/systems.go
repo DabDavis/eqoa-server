@@ -527,6 +527,7 @@ func (w *World) stateSyncSystem() {
 		return true
 	})
 	w.noteWispFormsLocked(mortal)
+	w.noteWispMercsLocked() // a Wisp merc's look of its own (wispform.go)
 }
 
 // entityChannelSyncSystem re-serializes all occupied entity channels every tick.

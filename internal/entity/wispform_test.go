@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"bytes"
 	"encoding/binary"
 	"net"
 	"slices"
@@ -379,5 +380,60 @@ func TestTheWispsColour(t *testing.T) {
 	}
 	if one := encodeRaceLooks(chars, map[string]bool{"Glim": true}); binary.LittleEndian.Uint16(one[1:3]) != 0 {
 		t.Errorf("a mortal-form Wisp keeps its colour: % x", one)
+	}
+}
+
+// Heirloom petition 3567 ("Merc is a wisp but not in wisp form"): a merc has no
+// character's charlook rows, so the race looks never named a Wisp merc and
+// vanilla drew it as the bare human body. The tick notes a Wisp merc out (its
+// name, its body, the wisp laid always) and the looks sent carry it by its name,
+// the characters' still beside it; it goes from them when the merc goes. The
+// controls: a human merc is no Wisp's and adds nothing, and the same mercs make
+// no new key.
+func TestAWispMercIsInTheLooks(t *testing.T) {
+	withWispRace(t)
+	r := newMercRig(t)
+	ms := r.hire(r.kit(0, 31, 0), MercAssist)
+	r.w.mu.Lock()
+	r.w.wispLooks.have = false // no client's looks to resend here
+	r.w.noteWispMercsLocked()
+	r.w.mu.Unlock()
+	m := r.w.wispLooks.mercLooks()
+	if len(m) != 1 || m[0].Name != ms.npc.Name || m[0].Race != 31 || m[0].ModelID != ms.npc.ModelID {
+		t.Fatalf("the Wisp merc's look: %+v", m)
+	}
+	if len(m[0].Looks) == 0 || m[0].Looks[0].Part != wispRowKey || m[0].Looks[0].Value != bodyWillOWisp {
+		t.Fatalf("its wisp laid always: %+v", m[0].Looks)
+	}
+	key := r.w.wispLooks.mercKey
+	r.w.mu.Lock()
+	r.w.noteWispMercsLocked()
+	r.w.mu.Unlock()
+	if r.w.wispLooks.mercKey != key {
+		t.Error("the control: the same merc, the same key")
+	}
+	char := []database.LookCharacter{{Name: "Glim", Race: 31, ModelID: signed(bodyHumanMale),
+		Looks: []database.CharLook{{Part: "wisp", Kind: database.LookTexture, Value: bodyWillOWisp}}}}
+	body := encodeRaceLooks(append(char, m...), nil)
+	if !bytes.Contains(body, []byte(ms.npc.Name)) || !bytes.Contains(body, []byte("Glim")) {
+		t.Errorf("the looks carry the merc and the character: % x", body)
+	}
+
+	// the control: a human merc is no Wisp's
+	r2 := newMercRig(t)
+	r2.hire(r2.kit(0, 0, 0), MercAssist)
+	r2.w.mu.Lock()
+	r2.w.noteWispMercsLocked()
+	r2.w.mu.Unlock()
+	if len(r2.w.wispLooks.mercLooks()) != 0 {
+		t.Errorf("a human merc in the looks: %+v", r2.w.wispLooks.mercLooks())
+	}
+	// the Wisp merc dismissed: out of them
+	r.w.mu.Lock()
+	delete(r.w.mercs, r.p.ServerID)
+	r.w.noteWispMercsLocked()
+	r.w.mu.Unlock()
+	if len(r.w.wispLooks.mercLooks()) != 0 {
+		t.Errorf("a merc gone still in the looks: %+v", r.w.wispLooks.mercLooks())
 	}
 }

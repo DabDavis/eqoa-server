@@ -2,6 +2,7 @@ package entity
 
 import (
 	"encoding/binary"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -159,7 +160,11 @@ type wispLooks struct {
 	key    string                   // the names, sorted and joined: a change is a new key
 	chars  []database.LookCharacter // RefreshRaceLooks' last
 	have   bool                     // chars was read once
-	send   sync.Mutex               // one making and sending at a time, in order
+	// mercs is the Wisp mercs out in the world as looks of their own (by their
+	// names: noteWispMercsLocked), mercKey their names and bodies joined
+	mercs   []database.LookCharacter
+	mercKey string
+	send    sync.Mutex // one making and sending at a time, in order
 }
 
 // mortalNames is the names of the Wisps in a mortal form (a map never changed
@@ -193,6 +198,54 @@ func (w *World) noteWispFormsLocked(names []string) {
 	if have {
 		go w.resendRaceLooks()
 	}
+}
+
+// noteWispMercsLocked is the tick's look at the mercs out of a Wisp race
+// (Heirloom petition 3567: "Merc is a wisp but not in wisp form"): a merc has
+// no character's charlook rows, so the race looks never named it and vanilla
+// drew a Wisp merc as the bare human body under it. Each is a look of its own,
+// by the merc's name and on its body, its race's rows laid always (the wisp,
+// ResolveOptions with no choice); when they are not those of the last tick the
+// race looks are made again and sent (on a goroutine of its own, as
+// noteWispFormsLocked). Must be called with the world's lock held.
+func (w *World) noteWispMercsLocked() {
+	var list []database.LookCharacter
+	var keys []string
+	for _, mine := range w.mercs {
+		for _, ms := range mine {
+			if ms == nil || ms.npc == nil || !IsWispRace(ms.kit.Race) {
+				continue
+			}
+			_, looks, err := ResolveOptions(ms.kit.Race, ms.kit.Sex, nil)
+			if err != nil || len(looks) == 0 {
+				continue
+			}
+			list = append(list, database.LookCharacter{Name: ms.npc.Name, Race: ms.kit.Race, Sex: ms.kit.Sex, ModelID: ms.npc.ModelID, Looks: looks})
+			keys = append(keys, fmt.Sprintf("%s\x01%d\x01%d", ms.npc.Name, ms.kit.Race, ms.npc.ModelID))
+		}
+	}
+	slices.Sort(keys)
+	key := strings.Join(keys, "\x00")
+	l := &w.wispLooks
+	l.mu.Lock()
+	if key == l.mercKey {
+		l.mu.Unlock()
+		return
+	}
+	slices.SortFunc(list, func(a, b database.LookCharacter) int { return strings.Compare(a.Name, b.Name) })
+	l.mercKey, l.mercs = key, list
+	have := l.have
+	l.mu.Unlock()
+	if have {
+		go w.resendRaceLooks()
+	}
+}
+
+// mercLooks is the Wisp mercs' looks last noted (noteWispMercsLocked).
+func (l *wispLooks) mercLooks() []database.LookCharacter {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.mercs
 }
 
 // resendRaceLooks makes the race looks again from the characters last read

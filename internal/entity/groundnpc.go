@@ -258,11 +258,24 @@ func (w *World) intoGroundLocked(npc *NPC, noFloor bool) bool {
 	return noFloor && !npc.walksTerrain() && w.inGroundLocked(npc.World, npc.X, npc.Y, npc.Z)
 }
 
+// liftKeep is how near its own spawn's height a creature spawned off the
+// ground is left where it stands by liftOutLocked: a climb's (bankClimb).
+const liftKeep float32 = 4
+
 // liftOutLocked sets a creature found in the ground on the floor over it, the
 // lowest one (a creature put there before this rule, or by anything else), and
 // reports whether it moved it. Must be called with the lock held.
 func (w *World) liftOutLocked(npc *NPC) bool {
 	if npc.walksTerrain() || !w.inGroundLocked(npc.World, npc.X, npc.Y, npc.Z) {
+		return false
+	}
+	// one whose own spawn is off the ground (it stands on what the ground leaves
+	// out: a temple's lower hall, a keep's floor) and that stands at its
+	// spawn's height is where it belongs, not in the ground: lifted, it went up
+	// onto the terrain over the hall and into its walls (Heirloom petition 3572:
+	// the Cazic Thule trial's thoughtbleeders, spawned on the hall's floor at
+	// 36.9, set on the terrain at 54.1 over it, "stuck inside the walls")
+	if !w.spawnOnGroundLocked(npc) && absf(npc.Y-npc.SpawnY) <= liftKeep {
 		return false
 	}
 	for up := floorStepUp; up <= groundOver; up += floorStepUp {

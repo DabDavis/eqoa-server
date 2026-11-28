@@ -478,6 +478,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 func (q *QuestEngine) Start() {
 	if q.gw != nil {
 		q.gw.OnKill(q.heardKill)
+		q.gw.OnKill(noteSkyBossKill) // a Plane of Sky passage's boss (skypass.go)
 		q.gw.OnInfection(q.heardInfection) // wereinfect.go
 	}
 	go q.run()

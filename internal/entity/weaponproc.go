@@ -107,6 +107,7 @@ const (
 	ProcSnare                   // the creature slowed for a while (procSnareFor, procSnarePct)
 	ProcPower                   // power to the wielder alone, up to its most: no hit, no hate (Power)
 	ProcMysteryTravel
+	ProcGuardian // a guardian called beside the creature: its nuke, then its hits (gust.go)
 )
 
 // procRootFor is how long a weapon's root holds (ours: no source gives one), unless
@@ -313,6 +314,11 @@ var weaponProcsByName = map[string]WeaponProc{
 	"bonesaw":               {Kind: ProcTap, Damage: 25},
 	"flamberge of wounding": {Kind: ProcDoT, Damage: 50},
 	"neuronite dirk":        {Kind: ProcHit, Damage: 75},
+	// the Binding an Elemental weapons' Gust (gust.go; jib's board #435, Heirloom
+	// petitions 3493, 3504): a 2% chance at any DEX
+	"ultimate windblade": {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
+	"ultimate windmace":  {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
+	"ultimate rod":       {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
 	// the file's doc. The body is the pixies' of the disc (CHAR.ESF 0x94BA77CD,
 	// the NPCs "pixie" and "pixie nettle"), the icon Faerie Form's. Its form's
 	// proc and stat are QuestMasters' list of procing items (2006, the owner's
@@ -607,6 +613,8 @@ func (wp WeaponProc) String() string {
 		s = fmt.Sprintf("%s for %s, which procs %s at %s a hit, at most %d a round", form, long, figure, chance, wp.RoundMost)
 	case ProcRoot, ProcSnare:
 		s = wp.holdWords()
+	case ProcGuardian:
+		s = fmt.Sprintf("Gust, a level %d air elemental: a %d nuke, then %d hits of %d-%d", GustLevel, wp.Damage, gustHits, GustHitFrom, GustHitTo)
 	default:
 		s = figure
 	}
@@ -689,6 +697,9 @@ func (w *World) weaponProcLocked(sess *session.Session, p *Player, npc *NPC, now
 	if wp.Kind == ProcPower {
 		w.powerProcLocked(p, wp)
 		return false
+	}
+	if wp.Kind == ProcGuardian {
+		return w.guardianProcLocked(sess, p, wp, npc, now)
 	}
 	// resisted, a proc that hurts does the least it can (workbook.go's leastHarm); one that
 	// only calms does nothing

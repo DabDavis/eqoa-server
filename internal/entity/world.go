@@ -250,6 +250,8 @@ type World struct {
 	monkeys map[EntityID][]*monkeyState
 	// Pegasus Plushies' winged horses by their owners' ids (plushie.go)
 	plushies map[EntityID]*monkeyState
+	// Gusts out, by their wielders' ids (gust.go)
+	gusts map[EntityID]*gustState
 	// monkeyThrown is when each player was last hit by a snowball of each
 	// owner's monkeys, by owner (monkeythrow.go)
 	monkeyThrown map[EntityID]map[EntityID]time.Time
@@ -698,6 +700,7 @@ func (w *World) leavingLocked(p *Player) []func(*Player) {
 	w.familiarLeavingLocked(p) // its familiar goes (familiar.go)
 	w.monkeysLeavingLocked(p)  // its monkeys go back into the barrel (monkeys.go)
 	w.plushieLeavingLocked(p)  // its plushie goes home (plushie.go)
+	w.gustLeavingLocked(p)     // its weapon's Gust goes (gust.go)
 	w.launcherLeavingLocked(p) // its snowball launcher stops (snowlauncher.go)
 	w.castsLeavingLocked(p)    // its casts on their way go unlanded (cast.go)
 	w.tourLeavingLocked(p)     // off its tour, set down beside the vehicle's home (npctour.go)

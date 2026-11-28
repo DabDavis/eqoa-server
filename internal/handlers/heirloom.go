@@ -251,6 +251,7 @@ func (h *Heirlooms) figuresFor(def database.HeirloomDef, race, level, rank int, 
 		// its best of the role deals (Heirloom petition 2680, 2026-11-22)
 		p.WeaponDamage = 0
 	}
+	heirloomResists(p, def.Role, rank)
 	ac := h.rankArmour(def, rank, p) // the rank's AC on an armour piece (heirloomrank.go)
 	p.ItemDesc = heirloomDesc(p.ItemDesc, level, rank, ac)
 }
@@ -449,6 +450,35 @@ func heirloomFigures(p, best *database.ItemPatternRecord) {
 		// (the ranger's heirloom bows reach 55, the user's)
 		p.Unk5 = max(p.Unk5, best.Unk5)
 	}
+}
+
+// heirloomResistRanks are the resists an heirloom of a jewellery role (heirloomResistRoles) gives, by
+// its wearer's Heirloom Rank (0-6): the same to all six (jibrish, owner-approved, jib board 435,
+// Heirloom petition 3499: "rank 0 none; rings, wrists, neck and belt ... ranks 1-6: 1, 3, 4, 5, 7, 8").
+var heirloomResistRanks = [...]int{0, 1, 3, 4, 5, 7, 8}
+
+// heirloomResistRoles are the roles whose heirlooms give resists by rank: rings, the wrists (the
+// bracelet role), the neck and the belt (waist).
+var heirloomResistRoles = map[string]bool{"ring": true, "bracelet": true, "neck": true, "waist": true}
+
+// heirloomResists sets an heirloom's resists by its role and its wearer's rank, in place of the ones
+// its best of the role (or its epic) carried, which gave a belt several and most pieces none (Heirloom
+// petition 3499): a jewellery role's heirloomResistRanks[rank] to each of the six, every other armour
+// role none at any rank; a weapon's (main, twohand, ranged) are left as they were.
+func heirloomResists(p *database.ItemPatternRecord, role string, rank int) {
+	if r, ok := heirloomRoles[role]; ok && r.weapon {
+		return
+	}
+	n := 0
+	if heirloomResistRoles[role] {
+		n = heirloomResistRanks[min(max(rank, 0), len(heirloomResistRanks)-1)]
+	}
+	if n == 0 {
+		p.PR, p.DR, p.FR, p.CR, p.LR, p.AR = nil, nil, nil, nil, nil, nil
+		return
+	}
+	v := func() *int { x := n; return &x }
+	p.PR, p.DR, p.FR, p.CR, p.LR, p.AR = v(), v(), v(), v(), v(), v()
 }
 
 // heirloomEpicFigures puts the epic's figures on p, as heirloomFigures puts a

@@ -213,6 +213,10 @@ world:
   # and classes.
   # open_races: true
   # all_classes: true
+  # The classes of table classdefs (entity/class.go: the Totemcaller), each to
+  # the races of its row, made on vanilla's create pages (with open_races on).
+  # Heirloom only. Unset: no class past the game's fifteen at creation.
+  # custom_classes: true
   # The game's ten races' skin shades (entity/skinshades.go): a skin row under
   # the create page's four and at select's Customize, for a client that shows
   # it (vanilla); a PS2 draws the race's own skin. Unset: none.

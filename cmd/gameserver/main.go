@@ -212,7 +212,8 @@ func main() {
 	}
 	// what character creation takes past the game's own (entity/creation.go):
 	// the froglok and the custom races, every class for every race
-	creation := entity.CreationRules{Races: cfg.World.OpenRaces, AllClasses: cfg.World.AllClasses, Skins: cfg.World.SkinShades, Tattoos: cfg.World.Tattoos}
+	creation := entity.CreationRules{Races: cfg.World.OpenRaces, AllClasses: cfg.World.AllClasses, Skins: cfg.World.SkinShades, Tattoos: cfg.World.Tattoos,
+		Classes: cfg.World.CustomClasses}
 	entity.SetCreationRules(creation)
 	if creation.Skins {
 		log.Printf("Character creation: the game's races' skin shades offered (world.skin_shades)")

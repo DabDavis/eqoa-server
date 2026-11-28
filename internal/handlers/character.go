@@ -1913,7 +1913,7 @@ func checkNewChar(race, class, sex, hairColor, hairLength, hairStyle, face, city
 	switch {
 	case !in(race, 0, entity.LastCustomRace):
 		return fmt.Sprintf("race %d", race)
-	case !in(class, 0, 14):
+	case !in(class, 0, entity.LastCustomClass): // past 14 only a class of classdefs (CheckCreation)
 		return fmt.Sprintf("class %d", class)
 	case !in(sex, 0, 1):
 		return fmt.Sprintf("sex %d", sex)

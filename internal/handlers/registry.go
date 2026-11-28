@@ -742,6 +742,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// A class the game does not have, by its own words (0x7E98; classlabels.go)
 	if charStore != nil {
 		NewClassLabelsHandler(gameWorld, charStore.DB()).RegisterHandlers(r)
+		RegisterClassGrants(gameWorld, charStore) // a class of classdefs' spells by level (classgrant.go)
 	} else {
 		NewClassLabelsHandler(gameWorld, nil).RegisterHandlers(r)
 	}

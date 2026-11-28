@@ -1224,6 +1224,11 @@ var ClassKnown = func(class int) bool { return class >= 0 && class <= MaxClassID
 // package entity): what an item's class mask and a heroic role are asked about.
 var WireClassOf = func(class int) int { return class }
 
+// LikeClassOf is the game's class whose rows a class of classdefs takes where
+// it has none of its own (entity.LikeClass, set by package entity): its start
+// spot and items.
+var LikeClassOf = func(class int) int { return class }
+
 // ParseClassRewards reads a byclass column: a JSON object by class id, each
 // {"xp", "tunar", "items": "patternid*count, ...", "spells": "id, ..."}
 // ("" none). A key that is not a class id is left out (ClassRewardProblems

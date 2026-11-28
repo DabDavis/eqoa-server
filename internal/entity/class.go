@@ -62,6 +62,7 @@ func init() {
 		return class >= 0 && class <= lastGameClass || IsCustomClass(class)
 	}
 	database.WireClassOf = WireClass
+	database.LikeClassOf = LikeClass
 }
 
 // CheckClassDef is why a row cannot be a class, "" when it can.

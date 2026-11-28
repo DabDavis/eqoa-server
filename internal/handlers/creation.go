@@ -22,8 +22,14 @@ import (
 // and a server with neither switch on offers nothing. The offer goes after the
 // list, so a PS2's list keeps the sequence number it always had.
 
-// creationRacesVersion is OpcodeCreationRaces' first byte.
-const creationRacesVersion = 1
+// creationRacesVersion is OpcodeCreationRaces' first byte; a client that
+// answers the offer 2 (vanilla since the Totemcaller) is sent version 2, the
+// races and then the classes of classdefs (encodeCreationClasses), an older one
+// answering 1 version 1 byte for byte as before.
+const (
+	creationRacesVersion   = 1
+	creationClassesVersion = 2
+)
 
 // buildCreationOffer is OpcodeCreationOffer from the server: a u32, 1.
 func buildCreationOffer() []byte {
@@ -53,6 +59,43 @@ func encodeCreationRaces(rules entity.CreationRules, races []entity.CreationRace
 		races = races[:255]
 	}
 	b := []byte{creationRacesVersion, flags, byte(len(races))}
+	return appendCreationRaces(b, races)
+}
+
+// encodeCreationClasses is version 2's body: version 1's with its first byte
+// 2, then a u8 count of classes, each: u8 id, u8 wire class (what it passes as),
+// u8 like class (whose archetype and formulas it takes), seven s8 bonuses, u8
+// stat mask (the class page's highlighted stats, bit N stat N), u64 races (bit
+// N race N: the races it is offered to), its name and short name (a u8 byte
+// count and UTF-8 each) and its description (a u16 byte count and UTF-8).
+func encodeCreationClasses(rules entity.CreationRules, races []entity.CreationRace, classes []entity.CreationClass) []byte {
+	b := encodeCreationRaces(rules, races)
+	b[0] = creationClassesVersion
+	if len(classes) > 255 {
+		classes = classes[:255]
+	}
+	b = append(b, byte(len(classes)))
+	for _, c := range classes {
+		b = append(b, byte(c.ID), byte(c.Wire), byte(c.Like))
+		for _, v := range c.Bonus {
+			b = append(b, byte(int8(max(-128, min(127, v)))))
+		}
+		b = append(b, byte(c.StatMask))
+		b = binary.LittleEndian.AppendUint64(b, uint64(c.Races))
+		b = appendStr8(b, c.Name)
+		b = appendStr8(b, c.Short)
+		d := c.Desc
+		if len(d) > 4000 {
+			d = d[:4000]
+		}
+		b = binary.LittleEndian.AppendUint16(b, uint16(len(d)))
+		b = append(b, d...)
+	}
+	return b
+}
+
+// appendCreationRaces is the races after version 1's three bytes.
+func appendCreationRaces(b []byte, races []entity.CreationRace) []byte {
 	short := func(s string) {
 		if len(s) > 255 {
 			s = s[:255]
@@ -107,10 +150,12 @@ func (h *CreationHandler) HandleCreationOffer(sess *session.Session, msg *protoc
 		log.Printf("CreationOffer: short (%d bytes) from %s", len(data), sess.RemoteAddr())
 		return nil
 	}
-	if binary.LittleEndian.Uint32(data[:4]) == 0 {
+	answer := binary.LittleEndian.Uint32(data[:4])
+	if answer == 0 {
 		log.Printf("CreationOffer: %s wants nothing", sess.RemoteAddr())
 		return nil
 	}
+	sess.SetCreationAnswer(answer)
 	sess.SetCreationAsked()
 	SendCreationRaces(sess)
 	return nil
@@ -122,6 +167,9 @@ func (h *CreationHandler) HandleCreationOffer(sess *session.Session, msg *protoc
 func SendCreationRaces(sess *session.Session) {
 	rules, races := entity.Creation(), entity.CreationRaces()
 	body := encodeCreationRaces(rules, races)
+	if sess.CreationAnswer() >= creationClassesVersion {
+		body = encodeCreationClasses(rules, races, entity.CreationClasses())
+	}
 	sess.Queue().AddWithSequence(creationRacesMessage(body))
 	log.Printf("CreationOffer: %s told %d races past the game's (every class for every race: %v), %d bytes",
 		sess.RemoteAddr(), len(races), rules.AllClasses, len(body))

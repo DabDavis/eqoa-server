@@ -75,6 +75,16 @@ func (s *SQLiteCharacterStore) CreateNew(c *CharacterRecord) (int, error) {
 	var err error
 	if rules.AllSpells {
 		n, err = s.GrantClassSpells(c.ServerID, c.TClass)
+	} else if c.TClass > MaxClassID {
+		// a class of classdefs (the Totemcaller) is granted its spells by
+		// level, no scrolls (the owner, 2026-11-28): its classspells to its
+		// level, then Return Home
+		var ids []int
+		if ids, err = s.GrantClassSpellsToLevel(c.ServerID, c.TClass, max(c.Level, 1)); err == nil {
+			var home int
+			home, err = s.grantSpells(c.ServerID, []int{returnHome})
+			n = len(ids) + home
+		}
 	} else {
 		n, err = s.grantSpells(c.ServerID, StartingAbilities(c.TClass))
 	}
@@ -155,8 +165,8 @@ func (s *SQLiteCharacterStore) placeOf(c *CharacterRecord, own bool) (string, bo
 	var world, rowHum, rowClass int
 	err := s.db.QueryRow(`SELECT x, y, COALESCE(z, 0), facing, COALESCE(world, 0), humType, tclass
 		FROM defaultcharacter WHERE race = ?`+disc+`
-		ORDER BY humType = ? DESC, tclass = ? DESC, (tclass = ? AND COALESCE(world, 0) >= ?) DESC, humType, tclass LIMIT 1`,
-		race, hum, c.TClass, c.TClass, discWorldCount).
+		ORDER BY humType = ? DESC, tclass = ? DESC, (tclass = ? AND COALESCE(world, 0) >= ?) DESC, tclass = ? DESC, humType, tclass LIMIT 1`,
+		race, hum, c.TClass, c.TClass, discWorldCount, LikeClassOf(c.TClass)).
 		Scan(&x, &y, &z, &facing, &world, &rowHum, &rowClass)
 	if err != nil {
 		if err != sql.ErrNoRows {
@@ -289,12 +299,26 @@ func (s *SQLiteCharacterStore) GrantEveryClassSpell(serverID uint32, class int) 
 }
 
 func (s *SQLiteCharacterStore) grantClassSpells(serverID uint32, class int, every bool) (int, error) {
+	n, _, err := s.grantClassSpellsTo(serverID, class, every, 1<<30)
+	return n, err
+}
+
+// GrantClassSpellsToLevel is GrantClassSpells of the spells its level has
+// reached (spellpattern.abilitylvl at most level): a class of classdefs'
+// grant at creation and at each level up (the Totemcaller learns no scrolls).
+// It returns the ids put in the book.
+func (s *SQLiteCharacterStore) GrantClassSpellsToLevel(serverID uint32, class, level int) ([]int, error) {
+	_, ids, err := s.grantClassSpellsTo(serverID, class, false, level)
+	return ids, err
+}
+
+func (s *SQLiteCharacterStore) grantClassSpellsTo(serverID uint32, class int, every bool, level int) (int, []int, error) {
 	rows, err := s.db.Query(`SELECT c.spellid, p.spellname, COALESCE(p.spelldesc, ''), COALESCE(c.source, '') FROM classspells c
 		JOIN spellpattern p ON p.spellid = c.spellid
-		WHERE c.class = ? AND c.spellid NOT IN (SELECT spellid FROM spells WHERE serverid = ?)
-		ORDER BY p.abilitylvl, p.spellname, c.spellid`, class, serverID)
+		WHERE c.class = ? AND COALESCE(p.abilitylvl, 0) <= ? AND c.spellid NOT IN (SELECT spellid FROM spells WHERE serverid = ?)
+		ORDER BY p.abilitylvl, p.spellname, c.spellid`, class, level, serverID)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	var ids []int
 	for rows.Next() {
@@ -302,7 +326,7 @@ func (s *SQLiteCharacterStore) grantClassSpells(serverID uint32, class int, ever
 		var name, desc, source string
 		if err := rows.Scan(&id, &name, &desc, &source); err != nil {
 			rows.Close()
-			return 0, err
+			return 0, nil, err
 		}
 		if !IsWereAbility(name, desc) && (every || Granted(source)) {
 			ids = append(ids, id)
@@ -310,9 +334,10 @@ func (s *SQLiteCharacterStore) grantClassSpells(serverID uint32, class int, ever
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return s.addToBook(serverID, ids)
+	n, err := s.addToBook(serverID, ids)
+	return n, ids[:min(n, len(ids))], err
 }
 
 // addToBook writes spells into a character's book after what it holds, in the

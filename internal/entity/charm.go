@@ -431,6 +431,11 @@ func (n *NPC) charmResists() *ClassTemplate {
 func (w *World) charmTemplateLocked(npc *NPC) *petTemplate {
 	r, ok := w.charmRuleLocked(npc)
 	if !ok || r.Template == "" {
+		// no charm template of its own: the spells its own template casts as a creature
+		// (Heirloom petition 3556, Lany: "Charmed casters are not casting spells")
+		if t := charmOwnCasts(w.namedTemplateLocked(npc)); t != nil {
+			return &petTemplate{PetTemplate: database.PetTemplate{Template: t.Name, SwingClass: -1, Swing: -1}, tmpl: t}
+		}
 		return nil
 	}
 	t := w.templates.byName[r.Template]
@@ -438,6 +443,39 @@ func (w *World) charmTemplateLocked(npc *NPC) *petTemplate {
 		return nil
 	}
 	return &petTemplate{PetTemplate: database.PetTemplate{Template: t.Name, SwingClass: -1, Swing: -1}, tmpl: t}
+}
+
+// charmOwnCasts is what a charmed creature of no charm template (npccharm's) casts as a pet: the
+// spells of its own template (a caster's nukes, damage over time, taps, heals, buffs, roots, area
+// spells), at its melee and the hits it takes as any charmed creature's (100%), and nothing else
+// of it (its crits, procs, summons, enrage, a boss's moments: an enemy's). Until Heirloom petition
+// 3556 (Lany: "Charmed casters are not casting spells") such a creature only meleed, its spells
+// left to the 50 names with a charm template. A chained ability is kept only behind the one it
+// follows. nil when it has no template or casts nothing.
+func charmOwnCasts(own *ClassTemplate) *ClassTemplate {
+	if own == nil {
+		return nil
+	}
+	var kept []templateAbility
+	prev := false
+	for _, a := range own.abilities {
+		ok := false
+		switch a.Kind {
+		case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap, database.AbilityDoT, database.AbilityHeal,
+			database.AbilityBuff, database.AbilityRoot:
+			ok = !a.Chain || prev
+		}
+		if ok {
+			kept = append(kept, a)
+		}
+		prev = ok
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	ct := own.ClassTemplate
+	ct.MeleePct, ct.TakenPct = 100, 100
+	return &ClassTemplate{ClassTemplate: ct, abilities: kept}
 }
 
 // charmFar reports whether a charmed creature of its own world home, at x, z

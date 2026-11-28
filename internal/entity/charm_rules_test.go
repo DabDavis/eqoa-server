@@ -305,3 +305,68 @@ func TestACharmedCreatureByItsOwnTemplateKeepsItsDefences(t *testing.T) {
 		t.Errorf("charmed by a template of no melee resists: took %d of 500", got)
 	}
 }
+
+// A charmed caster of no charm template casts its own template's spells as a pet (Heirloom petition
+// 3556, Lany: "Charmed casters are not casting spells"): a shaman-like crab's nuke and damage over
+// time at what it fights, its crit, proc and 300% melee left out (an enemy's), its melee 100%. The
+// controls: a creature whose own template casts nothing (a crit alone) fights by none, as before;
+// and an npccharm template still wins over its own.
+func TestACharmedCasterCastsItsOwnTemplatesSpells(t *testing.T) {
+	defer func(f func(int) int) { charmIntn = f }(charmIntn)
+	charmIntn = dice(99)
+	r, _, _ := charmRig(t)
+	nuke := &CastSpell{SpellID: 777, Level: 30, Scope: 1, Name: "Burst of Flame", CastTime: time.Second, PowerCost: 50,
+		Def: ParseSpellText("Target, Decrease Hitpoints by 200")}
+	dot := &CastSpell{SpellID: 778, Level: 30, Scope: 1, Name: "Tainted Breath", CastTime: time.Second, PowerCost: 50,
+		Def: ParseSpellText("Target, Decrease Hitpoints by 20 per tick, 24s")}
+	na := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityNuke, Every: 12, First: 3}, every: 12 * time.Second}
+	na.byClass[r.enemy.Class] = []*CastSpell{nuke}
+	da := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityDoT, Every: 24, First: 6}, every: 24 * time.Second}
+	da.byClass[r.enemy.Class] = []*CastSpell{dot}
+	crit := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityProc, Every: 30}}
+	shaman := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "shaman", Class: -1, HPPct: 100, TakenPct: 100, MeleePct: 300},
+		abilities: []templateAbility{na, crit, da}}
+	r.w.templates.byName = map[string]*ClassTemplate{"shaman": shaman}
+	r.w.templates.use = map[string]string{"desert crab": "shaman"}
+	if began, _ := castCharm(t, r, captivation(), crabID, 0); !began || r.enemy.Owner != r.p.ServerID {
+		t.Fatalf("not charmed")
+	}
+	crab := r.enemy
+	ps := r.w.pets[r.p.ServerID]
+	if ps.tmpl == nil || ps.tmpl.tmpl == shaman || ps.tmpl.tmpl.MeleePct != 100 || ps.tmpl.tmpl.TakenPct != 100 {
+		t.Fatalf("its pet template %+v", ps.tmpl)
+	}
+	kinds := []string{}
+	for _, a := range ps.petAbilities() {
+		kinds = append(kinds, a.Kind)
+	}
+	if len(kinds) != 2 || kinds[0] != database.AbilityNuke || kinds[1] != database.AbilityDoT {
+		t.Fatalf("its pet abilities %v, want its nuke and its damage over time", kinds)
+	}
+	foe := &NPC{ServerID: 3400, Name: "sand giant", Level: 33, HP: 5000, MaxHP: 5000, ModelID: 0x55432169, Size: 1,
+		X: crab.X + 2, Y: crab.Y, Z: crab.Z, World: 2}
+	r.w.NPCs[foe.ServerID] = foe
+	r.w.SpatialIndex.Insert(foe.ServerID, foe.X, foe.Z)
+	r.w.mu.Lock()
+	ps.target = foe.ServerID
+	n := len(r.w.petCasts)
+	r.w.petTemplateTurnLocked(ps, foe, r.at(10*time.Second))
+	cast := len(r.w.petCasts) > n
+	r.w.mu.Unlock()
+	if !cast {
+		t.Fatal("the charmed caster cast nothing at what it fights")
+	}
+	// the controls
+	if got := charmOwnCasts(&ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "brute"}, abilities: []templateAbility{crit}}); got != nil {
+		t.Errorf("a template of no spells gave %+v", got)
+	}
+	other := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "charm other", Class: -1, HPPct: 100, TakenPct: 100, MeleePct: 100}}
+	r.w.templates.byName["charm other"] = other
+	r.w.SetCharmRules(map[string]database.CharmRule{"desert crab": {Charmable: true, Template: "charm other"}})
+	r.w.mu.Lock()
+	got := r.w.charmTemplateLocked(crab)
+	r.w.mu.Unlock()
+	if got == nil || got.tmpl != other {
+		t.Errorf("an npccharm template lost to its own: %+v", got)
+	}
+}

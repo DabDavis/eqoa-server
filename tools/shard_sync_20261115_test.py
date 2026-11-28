@@ -221,5 +221,42 @@ class NPCMatching(unittest.TestCase):
         self.assertEqual(copies, [("copy_H_to_L", (SPLIT + 5,)), ("copy_L_to_H", (SPLIT + 5,))])
 
 
+class CustomClassesStayOnHeirloom(unittest.TestCase):
+    """The Totemcaller (classdefs, class 15; the owner 2026-11-28: "Live never gets it"): Heirloom's rows for a class
+    past the game's fifteen are never copied to Live; the control, a Shaman's row made the same way, is."""
+
+    def test_class_15_rows_are_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {}
+            for side in ("H", "L"):
+                paths[side] = os.path.join(tmp, side + ".db")
+                make(paths[side], side)
+                db = sqlite3.connect(paths[side])
+                db.executescript("""
+                    CREATE TABLE classspells (class INTEGER, spellid INTEGER, source TEXT DEFAULT '', PRIMARY KEY (class, spellid));
+                    CREATE TABLE startitems (id INTEGER PRIMARY KEY, race INTEGER, class INTEGER, humtype INTEGER, patternid INTEGER);
+                    INSERT INTO spellpattern VALUES (9001, 'Ember Totem', 1);
+                    INSERT INTO spellpattern VALUES (9002, 'Minor Healing', 1);
+                    INSERT INTO itempattern VALUES (77, 'a staff', 14, 1);""")
+                if side == "H":
+                    db.executescript("""
+                        INSERT INTO classspells VALUES (15, 9001, 'gm');
+                        INSERT INTO classspells VALUES (8, 9002, 'gm');
+                        INSERT INTO startitems VALUES (1, 12, 15, 0, 77);
+                        INSERT INTO startitems VALUES (2, 6, 8, 0, 77);""")
+                db.commit()
+                db.close()
+            sh = ss.Shards(paths["H"], paths["L"])
+            sh.compare()
+            out = sh.classify_all()
+            for c in sh.db.values():
+                c.close()
+            got = {t: sorted((r["key"][1 if t == "startitems" else 0], r["action"], r.get("group", "")) for r in out.get(t, []))
+                   for t in ("classspells", "startitems")}
+            self.assertEqual([(k, a) for k, a, _ in got["classspells"]], [(8, "copy_H_to_L"), (15, "leave")], got)
+            self.assertEqual([(k, a) for k, a, _ in got["startitems"]], [(8, "copy_H_to_L"), (15, "leave")], got)
+            self.assertTrue(all(g == "heirloom-classes" for k, _, g in got["classspells"] + got["startitems"] if k == 15), got)
+
+
 if __name__ == "__main__":
     unittest.main()

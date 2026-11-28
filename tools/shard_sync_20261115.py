@@ -94,9 +94,10 @@ JIB_CALLS = {
     ("npcrespawn", "enraged lady vox"): "board 1093: Enraged Lady Vox 2 h repop (jibrish; owner-approved for Live 2026-11-15)",
     ("classtemplates", "bertoxxulous"): "board 1299: Bertoxxulous -30% damage (jibrish; owner-approved for Live 2026-11-15)",
 }
+TOTEM_WORDS = re.compile(r"totem ?caller|totemcaller|classdefs|spiritcaller", re.I)
 CUSTOM_RACE_WORDS = re.compile(r"wisp|jal'?raeth|mermaid|homelands|custom race|racehomes|races11\d\d|open.races|racial", re.I)
 COSMETIC = {"source", "note", "made", "notes"}
-D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-ascended", "heirloom-races", "live-own", "orphan",
+D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "live-own", "orphan",
             "used-only-by-shard-specific", "cosmetic", "excluded")
 NPC_EXTRAS = (("npcrespawn", "npc_row"), ("npcwander", "npcid"), ("npcpaths", "npcid"), ("npcrare", "npc_row"),
               ("npctitle", "npcid"), ("signtext", "npcid"), ("campspawns", "npcid"), ("npcstands", "npc_row"),
@@ -778,6 +779,16 @@ class Shards:
                 return "d", "leave", "heirloom-ascended", "the tuned bosses' Ascended loot"
             if t in ("racedefs", "racesize", "defaultcharacter"):
                 return "d", "leave", "heirloom-races", "open_races/all_classes are Heirloom only"
+            # the custom classes (classdefs, the Totemcaller: the owner 2026-11-28, "Live never gets it"):
+            # a class past the game's fifteen, its masteries (a bit past 14), its start rows and balance rows,
+            # and anything its data tool wrote, stay on Heirloom
+            if t in ("classspells", "startitems", "balanceclass", "balanceclasslevel", "defaultspells", "defaultcharinventory") \
+                    and isinstance(kk[1 if t == "startitems" else 0], int) and kk[1 if t == "startitems" else 0] >= 15:
+                return "d", "leave", "heirloom-classes", "a custom class's rows (classdefs: Heirloom only)"
+            if t == "cmcatalog" and cls == "a" and (row.get("classes", 0) or 0) & ~0x7FFF and not (row.get("classes", 0) or 0) & 0x7FFF:
+                return "d", "leave", "heirloom-classes", "a mastery for custom classes only"
+            if TOTEM_WORDS.search(src) and cls in ("a", "c"):
+                return "d", "leave", "heirloom-classes", f"the Totemcaller's data ({src.strip()[:50]})"
             if t == "startitems" and cls == "a" and (kk[0] >= 11 or re.search(r"races|genie|wolffang|summonportal|mermaid", src)):
                 return "d", "leave", "heirloom-races", "start rows for custom races / the heirloom kit"
             if CUSTOM_RACE_WORDS.search(src) and cls in ("a", "c"):

@@ -494,10 +494,11 @@ class Sorter:
         if act == "leave":
             if grp == "cosmetic":
                 return "same", "only source/note text, npc_id or same-named duplicates differ", "leave"
-            if grp in ("heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-worlds", "used-only-by-shard-specific"):
+            if grp in ("heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "heirloom-worlds", "used-only-by-shard-specific"):
                 return "b", {"heirloom-items": "heirlooms and Heirloom's own features",
                              "heirloom-ascended": "the Ascended copies and their loot (Heirloom only)",
                              "heirloom-races": "custom races, their homelands and kits (Heirloom's open_races/all_classes)",
+                             "heirloom-classes": "custom classes (classdefs, the Totemcaller: Heirloom only)",
                              "heirloom-worlds": "Heirloom's own worlds 10-15 (homelands, CTF, homes, dungeons, siege)",
                              "used-only-by-shard-specific": "used only by rows that stay on their shard"}[grp], "leave"
             if grp == "live-own":

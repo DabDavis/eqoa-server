@@ -287,6 +287,20 @@ func TestMigrateRefuses(t *testing.T) {
 	if err := migrateErr(Migrate(db, p, true, false, io.Discard)); err == nil || !strings.Contains(err.Error(), "pack holds") {
 		t.Fatalf("full pack: %v", err)
 	}
+	// a character of a custom class this server has no row for (the Totemcaller
+	// on the Live Server): refused; with the row (Heirloom) taken
+	if _, err := db.Exec(`UPDATE characters SET tclass = 15 WHERE charName = ? COLLATE NOCASE`, testPlan().Character); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateErr(Migrate(db, testPlan(), false, false, io.Discard)); err == nil || !strings.Contains(err.Error(), "does not have") {
+		t.Fatalf("class 15 with no classdefs row: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO classdefs (id, name, wire_class, like_class) VALUES (15, 'Totemcaller', 8, 8)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateErr(Migrate(db, testPlan(), false, false, io.Discard)); err != nil {
+		t.Fatalf("class 15 with its row: %v", err)
+	}
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "p.json")
 	os.WriteFile(bad, []byte(`{"character": "Wanderer", "items": [{"pattern": 1297, "new": "x"}]}`), 0o600)

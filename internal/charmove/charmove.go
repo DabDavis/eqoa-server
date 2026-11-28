@@ -269,6 +269,15 @@ func Migrate(db *sql.DB, p Plan, apply, force bool, out io.Writer) (string, erro
 	if p.CharacterID != 0 && p.Character != "" && !strings.EqualFold(p.Character, ch.name) {
 		return "", fmt.Errorf("character %d is %q, not %q", ch.serverID, ch.name, p.Character)
 	}
+	if ch.class > 14 {
+		// a class of classdefs (the Totemcaller): Heirloom's alone (the owner,
+		// 2026-11-28: "Live never gets it"); a server with no row for it (the
+		// Live Server) refuses its character, which no client there could play
+		var rows int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM classdefs WHERE id = ?`, ch.class).Scan(&rows); err != nil || rows == 0 {
+			return "", fmt.Errorf("%s is of class %d, which this server does not have (classdefs: a custom class is Heirloom's alone)", ch.name, ch.class)
+		}
+	}
 	run, err := migrateTx(tx, ch, p, apply, force, out)
 	if err != nil || !apply {
 		return run, err

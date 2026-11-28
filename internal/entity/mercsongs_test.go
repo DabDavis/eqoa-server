@@ -13,8 +13,8 @@ import (
 // refused (the control). A bard keeps its short group songs up, cast again
 // as they run out, and its arts wait under half its power. An enchanter puts
 // its proc on its owner (not on a merc) and its power over time on it, and in
-// a fight its power burst on its own low in power; never on another of the
-// group (merccast.go, the owner 2026-11-13: its owner's own alone).
+// a fight its power burst on the lowest in power; on another player of its
+// group as well (merccall.go, a GM's request of 2026-11-28), never of a raid.
 
 // charmTarget makes the creature the owner's target, on its first channel.
 func (r *mercRig) charmTarget(n *NPC) {
@@ -112,13 +112,21 @@ func TestMercBardKeepsSongsUp(t *testing.T) {
 }
 
 func TestMercEnchanterGivesItsTeam(t *testing.T) {
+	for _, raid := range []bool{false, true} {
+		t.Run(fmt.Sprintf("raid %v", raid), func(t *testing.T) { testMercEnchanterGivesItsTeam(t, raid) })
+	}
+}
+
+// testMercEnchanterGivesItsTeam: in a group Bea, a mate, is given what its
+// owner is, its burst first (she is the lowest in power); in a raid nothing.
+func testMercEnchanterGivesItsTeam(t *testing.T, raid bool) {
 	r := newMercRig(t)
 	rune := bookSpell(900, "Chaotic Rune", 1, time.Second, time.Second, 65, "Target, proc 280 , 5min")
 	rune.Def.Effects = []SpellEffect{{Kind: EffectProc, Amount: 280}}
 	clarity := bookSpell(901, "Clarity", 1, 2*time.Second, 3*time.Second, 20, "Target, Increase Power per tic by 10 ; Increase 5% based on INT, 15min")
 	flow := bookSpell(902, "Power Flow", 1, 3*time.Second, 36*time.Second, 150, "Target, Increase Power per tic by 70 ; Increase 20% based on CHA, 24sec")
 	_, bea := r.player("Bea", 13, 0)
-	r.group(bea)
+	r.group(bea).flagged = raid
 	k := r.kit(classEnchanter, 0, 0, rune, clarity, flow)
 	ms := r.hire(k, MercAssist)
 	if !mercGivesProc(&rune) || !mercGivesPower(&clarity) || !mercKeepsShort(classEnchanter, &flow) {
@@ -128,27 +136,27 @@ func TestMercEnchanterGivesItsTeam(t *testing.T) {
 	if !buffOn(r.p.Effects, &rune) || !buffOn(r.p.Effects, &clarity) {
 		t.Errorf("its owner: rune %v clarity %v", buffOn(r.p.Effects, &rune), buffOn(r.p.Effects, &clarity))
 	}
-	// a group mate is not its owner's: nothing on her (merccast.go, the owner 2026-11-13)
-	if buffOn(bea.Effects, &rune) || buffOn(bea.Effects, &clarity) {
-		t.Errorf("Bea, a group mate: rune %v clarity %v", buffOn(bea.Effects, &rune), buffOn(bea.Effects, &clarity))
+	if buffOn(bea.Effects, &rune) == raid || buffOn(bea.Effects, &clarity) == raid {
+		t.Errorf("Bea, a mate: rune %v clarity %v, want %v", buffOn(bea.Effects, &rune), buffOn(bea.Effects, &clarity), !raid)
 	}
 	for _, e := range ms.npc.Effects {
 		if e.SpellID == rune.SpellID {
 			t.Error("a proc on the merc")
 		}
 	}
-	// a fight, Bea and its owner low on power: its burst on its owner alone
+	// a fight, Bea and its owner low on power, she the lower: its burst on her
+	// in a group, on its owner in a raid
 	crab := r.creature("Crab", 28, 8)
 	crab.HP, crab.MaxHP = 900000, 900000
 	r.p.AttackTarget, r.p.AutoAttack = crab.ServerID, true
 	bea.Power = bea.MaxPowerNow() / 10
 	r.p.Power = r.p.MaxPowerNow() / 5
 	r.run(30*time.Second+100*time.Millisecond, 40*time.Second)
-	if !buffOn(r.p.Effects, &flow) {
-		t.Error("its owner, low on power in a fight, got no Power Flow")
+	if got := buffOn(r.p.Effects, &flow); got != raid {
+		t.Errorf("its owner, low on power in a fight: Power Flow %v, want %v", got, raid)
 	}
-	if buffOn(bea.Effects, &flow) {
-		t.Error("Bea, a group mate, got its Power Flow")
+	if got := buffOn(bea.Effects, &flow); got == raid {
+		t.Errorf("Bea, the lowest on power: Power Flow %v, want %v", got, !raid)
 	}
 }
 

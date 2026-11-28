@@ -61,13 +61,13 @@ const (
 	MercPassive MercStance = 1
 	// MercAssist fights what its owner called it to (merccall.go): its
 	// owner's auto-attack's target, a creature its owner did a hostile act on
-	// or that fights one he healed or helped, and what fights the merc itself
-	// (the default)
+	// or that fights one he healed or helped, and what fights the merc itself;
+	// its buffs reach its whole group, but in a raid (the default)
 	MercAssist MercStance = 2
 	// MercAggressive answers its group mates' calls as its owner's (GM ticket
 	// 2025, merccall.go): what a player of the group it is in (in a raid, of
 	// its owner's group number) attacks, and what fights one he healed; its
-	// heals reach them and their mercs
+	// heals reach them and their mercs, its buffs as on assist
 	MercAggressive MercStance = 3
 )
 
@@ -307,6 +307,9 @@ type mercState struct {
 	// lowPowerAt when
 	lowPowerSaid bool
 	lowPowerAt   time.Time
+	// mateBuffs is when it last began each buff for each of its group past
+	// its owner's own (merccast.go's mercMateBuffAgain)
+	mateBuffs map[mercMateBuff]time.Time
 	// wereTried is the were form it last tried to take and could not show
 	// (mercwere.go), so the log says so once
 	wereTried int

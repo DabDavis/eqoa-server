@@ -38,13 +38,28 @@ func TestTheTotemcallerTool(t *testing.T) {
 	if out, err := run("--apply"); err == nil || !strings.Contains(out, "not Heirloom") {
 		t.Fatalf("a database with no heirlooms: %v\n%s", err, out)
 	}
-	if _, err := db.Exec(`INSERT INTO heirlooms (patternid, class, role) VALUES (1, 0, 'tank')`); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		`INSERT INTO heirlooms (patternid, class, role) VALUES (1, 0, 'tank')`,
+		// a homeland: the hill giant's Shaman start, its elder a few steps off,
+		// a farther quest giver; the froglok's start (an eastern human's) and its giver
+		`INSERT INTO racedefs (id, name, short_name, wire_race, body_male, body_female) VALUES (11, 'Hill Giant', 'HGT', 9, 1, 1)`,
+		`INSERT INTO defaultcharacter (tclass, race, humType, level, tunar, bankTunar, unusedTP, totalTP, x, y, z, facing, world)
+		 VALUES (8, 11, 0, 1, 0, 0, 0, 0, 6938.5, 57.7, 3356.6, 0, 10), (0, 0, 1, 1, 0, 0, 0, 0, 25486.5, 50, 15547, 0, 0)`,
+		`INSERT INTO npcs (id, npc_name, zone, x_coord, y_coord, z_coord, facing, world, modelid, size, npc_level, npc_type, npc_id)
+		 VALUES (165278, 'Elder Hrolmog', 61, 6947.5, 57.7, 3356.6, 192, 10, -5117396, 1, 30, 128, 165278),
+		        (165279, 'Far Giver', 61, 7947.5, 57.7, 3356.6, 0, 10, 1, 1, 30, 128, 165279),
+		        (900, 'Freeport Giver', 3, 25490, 50, 15550, 0, 0, 2, 1, 30, 128, 900)`,
+		`INSERT INTO quests (questid, name, giver) VALUES (1, 'a', 'Elder Hrolmog'), (2, 'b', 'Far Giver'), (3, 'c', 'Freeport Giver')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	snapshot := func() string {
 		var b strings.Builder
 		for _, q := range []string{`SELECT COUNT(*) FROM classdefs`, `SELECT COUNT(*) FROM totems`, `SELECT COUNT(*) FROM spellpattern`,
-			`SELECT COUNT(*) FROM spelleffect`, `SELECT COUNT(*) FROM classspells`, `SELECT COUNT(*) FROM npctint`} {
+			`SELECT COUNT(*) FROM spelleffect`, `SELECT COUNT(*) FROM classspells`, `SELECT COUNT(*) FROM npctint`,
+			`SELECT COUNT(*) FROM cmcatalog`, `SELECT COUNT(*) FROM npcs`} {
 			b.WriteString(strconv.Itoa(count(q)))
 			b.WriteByte('|')
 		}
@@ -107,6 +122,53 @@ func TestTheTotemcallerTool(t *testing.T) {
 	var lvl, power int
 	if err := db.QueryRow(`SELECT abilitylvl, power FROM spellpattern WHERE spellid = 913005`).Scan(&lvl, &power); err != nil || lvl != 16 || power != 350 {
 		t.Fatalf("Spirit of Red at level %d for %d power (%v), want 16 and 350", lvl, power, err)
+	}
+	// the masteries: twenty ranks of the class's alone, read as the totem masteries
+	cms, err := db.CMCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sum [totemMasteries]int
+	ranks := 0
+	for _, row := range cms {
+		if row.ID >= 913201 && row.ID <= 913245 {
+			ranks++
+			r := ParseCMRank(row)
+			if r.Classes != 1<<15 || ClassInMask(r.Classes, 8) || !ClassInMask(r.Classes, 15) {
+				t.Errorf("rank %d: classes %d", row.ID, r.Classes)
+			}
+			for i, v := range r.Totem {
+				sum[i] += v
+			}
+		}
+	}
+	if ranks != 20 || sum != [totemMasteries]int{50, 25, 25, 50} {
+		t.Fatalf("%d ranks, their totals %v", ranks, sum)
+	}
+	// the Spiritcallers: beside the hill giant's elder (not the far giver) and
+	// the froglok's Freeport giver, each its own npc_id
+	type sc struct {
+		x, z    float64
+		world   int
+		id, npc int
+		model   int64
+	}
+	var got []sc
+	rs, err := db.Query(`SELECT x_coord, z_coord, world, id, npc_id, modelid FROM npcs WHERE npc_name = 'Spiritcaller' ORDER BY world DESC`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rs.Next() {
+		var s sc
+		if err := rs.Scan(&s.x, &s.z, &s.world, &s.id, &s.npc, &s.model); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, s)
+	}
+	rs.Close()
+	if len(got) != 2 || got[0].world != 10 || got[0].x != 6950.5 || got[0].z != 3356.6 || got[0].model != -5117396 || got[0].npc != got[0].id ||
+		got[1].world != 0 || got[1].x != 25493 {
+		t.Fatalf("Spiritcallers: %+v", got)
 	}
 	if out, err := run("--apply"); err != nil || !strings.Contains(out, "nothing to do") {
 		t.Fatalf("a second --apply: %v\n%s", err, out)

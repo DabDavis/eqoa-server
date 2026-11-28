@@ -169,6 +169,10 @@ type CMRank struct {
 	// step of it taken BreathPct% later (effects "Breath:N", no slot of the
 	// window's: the Hold Breath line, the owner 2026-11-11)
 	BreathPct int
+	// Totem is the Totemcaller's totem masteries, in percent (effects
+	// "TotemLife:N", "TotemPotency:N", "TotemRecast:N", "TotemReach:N", no
+	// slot of the window's: totem.go's totemLife ... totemReach)
+	Totem [totemMasteries]int
 	// PetLook is the body its owner's pets take (a model DictID; effects
 	// "PetLook:N", no slot of the window's: cmpetlook.go): of the pets its
 	// Requires' spells summon (any of them, a require_spells "a|b|c"'s
@@ -385,6 +389,9 @@ func ParseCMRank(r database.CMRankRow) *CMRank {
 		if k == "breath" && v > 0 {
 			c.BreathPct += v
 		}
+		if i, ok := totemMasteryKeys[k]; ok && v > 0 {
+			c.Totem[i] += v
+		}
 		if k == cmPetLook && v > 0 && v <= 0xFFFFFFFF {
 			c.PetLook = uint32(v)
 		}
@@ -548,6 +555,7 @@ func (p *Player) refreshCMLocked(cat *cmCatalog) {
 	var s [CMSlots]int
 	ownBody, kick := false, false
 	breath, offRanks, defRanks := 0, 0, 0
+	var totem [totemMasteries]int
 	if cat != nil && p.Relive == nil { // a Relive's masteries sleep (marks.go)
 		for id := range p.CMs {
 			if r := cat.byID[id]; r != nil {
@@ -563,10 +571,14 @@ func (p *Player) refreshCMLocked(cat *cmCatalog) {
 				ownBody = ownBody || r.NoWereIllusion
 				kick = kick || r.GracefulKick
 				breath += r.BreathPct
+				for i, v := range r.Totem {
+					totem[i] += v
+				}
 			}
 		}
 	}
 	p.CMBreathPct = breath
+	p.CMTotem = totem
 	p.CMEffects = s
 	p.CMOffRanks, p.CMDefRanks = offRanks, defRanks
 	p.MoveRateBonus = s[cmSlotMoveRate]

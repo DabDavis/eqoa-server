@@ -310,3 +310,52 @@ func TestAKeepRestartCarriesTotems(t *testing.T) {
 		t.Errorf("TotemsOf: %q", got)
 	}
 }
+
+// The four totem masteries (the owner, 2026-11-28): life +10% plants 5500, potency
+// +10% heals 55 for 50, reach +10% reaches 21 away (22 for 20), recast -50% halves
+// the planting's recast; parsed from cmcatalog's effects words. The control: none,
+// as the row says.
+func TestTheTotemMasteries(t *testing.T) {
+	totemDefsForTest(t)
+	r := newPetRig(t)
+	rank := ParseCMRank(database.CMRankRow{ID: 1, Classes: 1 << 15, Races: 2047, Effects: "TotemLife:10, TotemPotency:10, TotemRecast:50, TotemReach:10", Enabled: true})
+	if rank.Totem != [totemMasteries]int{10, 10, 50, 10} {
+		t.Fatalf("parsed %v", rank.Totem)
+	}
+	r.p.MaxHP, r.p.HP = 900, 500
+	plain := r.plant(t, totemSpellMend, 0)
+	if plain.npc.MaxHP != 5000 || r.p.HP != 550 {
+		t.Fatalf("the control: %d HP, healed to %d", plain.npc.MaxHP, r.p.HP)
+	}
+	r.p.CMTotem = rank.Totem
+	r.p.HP = 500
+	r.p.X += 21
+	r.p.Lockouts = nil
+	ts := r.plant(t, totemSpellMend, 10*time.Second)
+	if ts.npc.MaxHP != 5500 || ts.npc.HP != 5500 {
+		t.Errorf("life: %d/%d, want 5500", ts.npc.HP, ts.npc.MaxHP)
+	}
+	if r.p.HP != 555 {
+		t.Errorf("potency: healed to %d, want 555 (the new totem's 55; the old one 21 away out of its 20)", r.p.HP)
+	}
+	ts.nextPulse = r.at(0)
+	ts.npc.X -= 21 // the new totem 21 off its owner: reached at 22
+	r.p.HP = 500
+	r.w.mu.Lock()
+	r.w.totemPulseLocked(ts, r.at(11*time.Second))
+	r.w.mu.Unlock()
+	if r.p.HP != 555 {
+		t.Errorf("reach: 21 away healed to %d, want 555", r.p.HP)
+	}
+	s := totemCast(totemSpellMend)
+	s.Recast = 300 * time.Second
+	TotemRecast(r.p, &s)
+	if s.Recast != 150*time.Second {
+		t.Errorf("recast: %v", s.Recast)
+	}
+	other := CastSpell{SpellID: 457, Recast: 10 * time.Second}
+	TotemRecast(r.p, &other)
+	if other.Recast != 10*time.Second {
+		t.Error("recast: a spell no totem's shortened")
+	}
+}

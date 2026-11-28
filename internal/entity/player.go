@@ -183,6 +183,8 @@ type Player struct {
 	// CMBreathPct is how much longer its breath lasts under water, in percent,
 	// from the ranks it owns (CMRank.BreathPct: Hold Breath)
 	CMBreathPct int
+	// CMTotem is its totem masteries in percent (CMRank.Totem: totem.go)
+	CMTotem [totemMasteries]int
 
 	// Currency
 	Tunar, BankTunar int

@@ -52,6 +52,63 @@ import (
 // totem sends that one away; any other command is answered that it does not
 // fight.
 
+// The Totemcaller's four totem masteries (the owner, 2026-11-28: lifetime,
+// potency, recast, reach), each a percent its ranks add up to (cmcatalog
+// effects "TotemLife:10" ...: CMRank.Totem, Player.CMTotem):
+//   - life: a totem's hit points, so its life, that much more (its drain kept);
+//   - potency: each pulse's figures that much more (hit points, power, stats,
+//     a damage shield; never a speed or a resurrection's share);
+//   - recast: a totem spell's recast that much shorter (at most 90%);
+//   - reach: a pulse's radius that much farther.
+const (
+	totemLife = iota
+	totemPotency
+	totemRecast
+	totemReach
+	totemMasteries
+)
+
+// totemMasteryKeys are their effects' words (cmbuy.go's parseStatList keys).
+var totemMasteryKeys = map[string]int{"totemlife": totemLife, "totempotency": totemPotency, "totemrecast": totemRecast, "totemreach": totemReach}
+
+// morePct is n that many percent more (fewer for a negative pct, never below 0).
+func morePct(n, pct int) int {
+	if pct == 0 {
+		return n
+	}
+	return max(n*(100+pct)/100, 0)
+}
+
+// totemPotent is a pulse spell with its figures pct percent more (the potency
+// mastery): a copy, the row's own untouched.
+func totemPotent(s CastSpell, pct int) CastSpell {
+	if pct <= 0 {
+		return s
+	}
+	s.Def.Effects = append([]SpellEffect(nil), s.Def.Effects...)
+	for i := range s.Def.Effects {
+		e := &s.Def.Effects[i]
+		switch e.Kind {
+		case EffectHP, EffectHPTick, EffectPower, EffectPowerTick, EffectStat, EffectShield:
+			e.Amount, e.AmountMax = e.Amount*(100+pct)/100, e.AmountMax*(100+pct)/100
+			e.LevelPct = e.LevelPct * (100 + pct) / 100
+			e.ScalePct = e.ScalePct * (100 + pct) / 100
+		}
+	}
+	return s
+}
+
+// TotemRecast is a totem spell's recast for its caster: shorter by its recast
+// mastery, at most 90% (StartCast).
+func TotemRecast(p *Player, s *CastSpell) {
+	if p == nil || TotemDefOf(s.SpellID) == nil {
+		return
+	}
+	if pct := min(p.CMTotem[totemRecast], 90); pct > 0 {
+		s.Recast = s.Recast * time.Duration(100-pct) / 100
+	}
+}
+
 // TotemDef is a totem as table totems has it, its pulse read.
 type TotemDef struct {
 	Spell   int // the spell that plants it
@@ -155,7 +212,7 @@ func (w *World) plantTotemLocked(p *Player, sess *session.Session, d *TotemDef, 
 	id := w.allocFreeIDLocked()
 	n := &NPC{ServerID: id, Name: d.Name, World: p.World, Level: p.Level, ModelID: int64(int32(d.Model)), Size: NPCSize(d.Size),
 		NPCType: 0x80, Faction: FactionFriendly, Temporary: true, RespawnTime: petCorpseTime, CorpseDecay: petCorpseTime,
-		MaxHP: max(d.HP, 1), HP: max(d.HP, 1), noHeal: true}
+		MaxHP: max(morePct(d.HP, p.CMTotem[totemLife]), 1), HP: max(morePct(d.HP, p.CMTotem[totemLife]), 1), noHeal: true}
 	n.X, n.Y, n.Z = w.followPlaceLocked(n, p, totemPlaceSlot)
 	n.Facing = p.Facing
 	n.SpawnX, n.SpawnY, n.SpawnZ, n.SpawnFacing = n.X, n.Y, n.Z, n.Facing
@@ -350,7 +407,7 @@ func (w *World) totemPulseLocked(ts *totemState, now time.Time) {
 		return
 	}
 	owner, n := ts.owner, ts.npc
-	cs := &castState{spell: *d.Pulse, caster: owner.ServerID, from: n}
+	cs := &castState{spell: totemPotent(*d.Pulse, owner.CMTotem[totemPotency]), caster: owner.ServerID, from: n}
 	cs.spell.Def.Target = TargetSelf // its others are its targets, picked here
 	cs.others = w.totemTargetsLocked(ts, cs, now)
 	fx := d.Pulse.FX
@@ -376,7 +433,7 @@ func (w *World) totemPulseLocked(ts *totemState, now time.Time) {
 // first. Must be called with the lock held.
 func (w *World) totemTargetsLocked(ts *totemState, cs *castState, now time.Time) []EntityID {
 	owner, n, d := ts.owner, ts.npc, ts.def
-	r := d.Radius
+	r := d.Radius * float32(100+max(owner.CMTotem[totemReach], 0)) / 100
 	near := func(world uint8, x, y, z float32) (float32, bool) {
 		dd := dist3(x, y, z, n.X, n.Y, n.Z)
 		return dd, world == n.World && dd <= r

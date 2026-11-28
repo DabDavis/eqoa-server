@@ -20,7 +20,8 @@ import (
 // creation races a vanilla is sent at its answer 1 (version 1), each
 // character's world-entry dump record, its state channel record, the who list
 // and the group search's results. It uses nothing this branch added, so the same
-// function ran on origin/main 1e2404d2 gave goldenNoClassRow.
+// function ran on origin/main 1e2404d2 gave goldenNoClassRow (and again on
+// 35b62964, the rebase's base, the same).
 func noClassRowWire(t *testing.T) []byte {
 	t.Helper()
 	entity.SetCharSlots(0)

@@ -849,6 +849,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	if p == nil || p.IsDead() {
 		return false
 	}
+	TotemRecast(p, &spell) // a totem's recast mastery (totem.go)
 	switch wait, until := p.castWaitFor(&spell, now); wait {
 	case castDuring:
 		log.Printf("Cast: %s casts %q during %q: not answered", p.Name, spell.Name, p.Casting.spell.Name)

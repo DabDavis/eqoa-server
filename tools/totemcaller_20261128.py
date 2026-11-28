@@ -13,13 +13,22 @@ What it writes (each row with a gm_audit line, logged in totemcaller_1128_log fo
    913001-913017, in the class's book by classspells at its level: granted at level up, no scroll, decision 9), its
    pulse spell (ids 913101-913117, in no book, workbook effects JSON or a line), its totems row and its aura
    (npctint by the totem's name, one glow per element, decision 12; vanilla only).
-3. Nothing else: no start rows (a class with none starts on its like class's defaultcharacter row of its race, the
-   homelands' Shaman rows, and carries the Shaman's startitems: database/newchar.go, startitems.go), no masteries
-   (the four totem masteries need engine hooks not built), no Spiritcaller NPCs (where they stand is the owner's).
+3. The four totem masteries (the owner, 2026-11-28): cmcatalog 913201-913245, the class's own (category 3, classes
+   32768: bit 15 alone, so no Shaman has them), five ranks each, 20 points a rank at levels 20 to 60 as the Shaman's
+   class masteries: Enduring Spirits (TotemLife +10% a rank: its totems' hit points, so their life), Spirit Potency
+   (TotemPotency +5%: their pulses' figures), Quickened Spirits (TotemRecast +5%: the totem spells' recasts shorter),
+   Spirit Reach (TotemReach +10%: their pulses' radius). entity/totem.go reads the words.
+4. A Spiritcaller beside each home's quest giver (the owner, 2026-11-28): for each race the row offers the class to
+   that the database has (the froglok, racedefs 11-32; the Dragon, 33, once its racedefs row is there: run the tool
+   again), the race's start spot as the server picks one for a Totemcaller (its Shaman row, else its first; the
+   froglok an eastern human's), the quest giver nearest it in that world, and a Spiritcaller 3 to its side, in its
+   body and zone (a copy of its npcs row: npc_type 128, no fight), npc_id its own id.
+5. Nothing else: no start rows (a class with none starts on its like class's defaultcharacter row of its race, the
+   homelands' Shaman rows, and carries the Shaman's startitems: database/newchar.go, startitems.go).
 
-The figures are the plan's placeholders until the balance re-fit. Slows and haste: the engine has no attack-speed
-effect; Stone Totem and Totem of Lethargy take the creatures' offence (off_mod) down 15 and 30, Gale Totem raises its
-group's 10 (the owner's to confirm). Storm Totem hits every creature in its radius (no cap of three in the engine).
+The figures are the plan's placeholders until the balance re-fit. Slows and haste (the owner, 2026-11-28: accepted):
+Stone Totem and Totem of Lethargy take the creatures' offence (off_mod) down 15 and 30, Gale Totem raises its group's
+10; the engine has no attack-speed effect and needs none. Storm Totem hits every creature in its radius (accepted).
 
 Refused, writing nothing: a database with no heirloom records (the Live Server: decision 10, "Live never gets it"),
 an id taken by another spell, a classdefs 15 or totems row of other figures not this tool's. Report by default;
@@ -162,6 +171,17 @@ TOTEMS = [
 ]
 PLANT0, PULSE0 = 913001, 913101
 
+# (mastery, its effects word, percent a rank, what it says)
+MASTERIES = [
+    ("Enduring Spirits", "TotemLife", 10, "Your totems stand longer: their hit points"),
+    ("Spirit Potency", "TotemPotency", 5, "Your totems' pulses are stronger: their figures"),
+    ("Quickened Spirits", "TotemRecast", 5, "Your totem spells come back sooner: their recasts"),
+    ("Spirit Reach", "TotemReach", 10, "Your totems' pulses reach farther: their radius"),
+]
+CM0 = 913201
+SPIRITCALLER = "Spiritcaller"
+SPIRITCALLER_OFFSET = 3.0
+
 LOG_DDL = f"""CREATE TABLE IF NOT EXISTS {LOG} (
     seq    INTEGER PRIMARY KEY AUTOINCREMENT,
     tbl    TEXT NOT NULL,
@@ -243,12 +263,59 @@ def wanted():
         out.append(("npctint", {"name": name}, {"color": 0xFFFFFFFF, "glow": GLOW[body], "aura_kind": 0, "aura_source": 0,
                                                  "aura_nodes": 0, "note": "the Totemcaller's totem: its element's glow (decision 12)",
                                                  "source": SOURCE}))
+    for m, (mastery, word, per, says) in enumerate(MASTERIES):
+        for rank in range(1, 6):
+            cid = CM0 + m * 10 + rank - 1
+            out.append(("cmcatalog", {"id": cid}, {"category": 3, "classes": 1 << CLASS, "races": 2047, "mastery": mastery,
+                                                   "rank": rank, "name": f"{mastery} {rank}", "parent": cid - 1 if rank > 1 else 0,
+                                                   "cost": 20, "level": 10 + 10 * rank, "spent": 0, "minstats": "",
+                                                   "requires": "", "require_spells": "", "effects": f"{word}:{per}",
+                                                   "adds": "", "add_spells": "", "removes": "", "remove_spells": "",
+                                                   "description": f"{says} {per}% more a rank.", "enabled": 1,
+                                                   "source": SOURCE}))
+    return out
+
+
+def start_spot(db, race):
+    """The start row a Totemcaller of race takes (database/newchar.go's placeOf: its own rows, the Shaman's first,
+    a server's own world first; the froglok an eastern human's), (x, y, z, world), or None."""
+    hum = 0
+    if race == 10:
+        race, hum = 0, 1
+    r = db.execute("""SELECT x, y, COALESCE(z, 0), COALESCE(world, 0) FROM defaultcharacter WHERE race = ?
+        ORDER BY humType = ? DESC, tclass = ? DESC, (tclass = ? AND COALESCE(world, 0) >= 6) DESC, tclass = 8 DESC, humType, tclass
+        LIMIT 1""", (race, hum, CLASS, CLASS)).fetchone()
+    return r
+
+
+def spiritcallers(db):
+    """[(race, the giver's row, the Spiritcaller's row)] for each race offered the class that has a home here."""
+    races = [10] + [r[0] for r in db.execute("SELECT id FROM racedefs WHERE id BETWEEN 11 AND 33 ORDER BY id")] \
+        if table(db, "racedefs") else [10]
+    out = []
+    for race in races:
+        if not (RACES >> race) & 1:
+            continue
+        spot = start_spot(db, race)
+        if spot is None:
+            continue
+        x, y, z, world = spot
+        g = db.execute("""SELECT * FROM npcs WHERE world = ? AND npc_name IN (SELECT DISTINCT giver FROM quests)
+            AND npc_name != ? ORDER BY (x_coord - ?) * (x_coord - ?) + (z_coord - ?) * (z_coord - ?) LIMIT 1""",
+                       (world, SPIRITCALLER, x, x, z, z)).fetchone() if table(db, "quests") else None
+        if g is None:
+            continue
+        cols = [d[1] for d in db.execute("PRAGMA table_info(npcs)")]
+        giver = dict(zip(cols, g))
+        want = {k: v for k, v in giver.items() if k not in ("id", "npc_id")}
+        want.update({"npc_name": SPIRITCALLER, "x_coord": giver["x_coord"] + SPIRITCALLER_OFFSET, "dt_kill": None})
+        out.append((race, giver, want))
     return out
 
 
 def plan(db):
     writes, lines, refusals = [], [], []
-    for t in ("spellpattern", "spelleffect", "classspells", "npctint", "gm_audit"):
+    for t in ("spellpattern", "spelleffect", "classspells", "npctint", "cmcatalog", "gm_audit"):
         if not table(db, t):
             refusals.append(f"no {t} table here")
     if refusals:
@@ -268,13 +335,22 @@ def plan(db):
         if tbl == "spellpattern" and cur is not None and cur["spellname"] != want["spellname"]:
             refusals.append(f"spellpattern {key['spellid']} is {cur['spellname']!r}, not free")
             continue
-        if tbl in ("classdefs", "totems", "npctint", "spelleffect") and cur is not None and not mine and \
+        if tbl in ("classdefs", "totems", "npctint", "spelleffect", "cmcatalog") and cur is not None and not mine and \
                 {k: cur.get(k) for k in want} != want:
             refusals.append(f"{tbl} {go_json(key)} holds another's row ({cur.get('name') or cur.get('line')!r}): not this tool's")
             continue
         if cur is not None and {k: cur.get(k) for k in want} == want:
             continue
         writes.append((tbl, key, want))
+    if table(db, "npcs"):
+        for race, giver, want in spiritcallers(db):
+            near = db.execute("""SELECT id FROM npcs WHERE npc_name = ? AND world = ? AND abs(x_coord - ?) < 6 AND abs(z_coord - ?) < 6""",
+                              (SPIRITCALLER, want["world"], want["x_coord"], want["z_coord"])).fetchone()
+            if near:
+                continue
+            writes.append(("npcs", None, want))
+            lines.append(f"  race {race}: a Spiritcaller beside {giver['npc_name']} (row {giver['id']}), world {want['world']} "
+                         f"({want['x_coord']:.1f}, {want['z_coord']:.1f})")
     n = {}
     for tbl, _, _ in writes:
         n[tbl] = n.get(tbl, 0) + 1
@@ -292,6 +368,9 @@ def apply(db, writes):
             n = audit(db, key, {}, "create", None, {"sql": want})
             db.execute(f"INSERT INTO {LOG} (tbl, rowkey, before, after, audit) VALUES ('ddl', ?, NULL, ?, ?)", (key, want, n))
             continue
+        if key is None:  # a new NPC: the next id, its npc_id its own
+            nid = db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM npcs").fetchone()[0]
+            key, want = {"id": nid}, dict(want, npc_id=nid)
         key, before, after, n = put(db, tbl, key, want)
         db.execute(f"INSERT INTO {LOG} (tbl, rowkey, before, after, audit) VALUES (?, ?, ?, ?, ?)",
                    (tbl, go_json(key), go_json(before), go_json(after), n))

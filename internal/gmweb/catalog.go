@@ -61,6 +61,17 @@ func raceEnum() []EnumValue {
 	return out
 }
 
+// classEnum is the classes by number: the game's fifteen and the classes of
+// table classdefs (entity/class.go) as they stand at this read.
+func classEnum() []EnumValue {
+	out := numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue",
+		"Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist")
+	for _, d := range entity.ClassDefs() {
+		out = append(out, EnumValue{Value: d.ID, Label: d.Name})
+	}
+	return out
+}
+
 // enums are the enumerations columns name; "world" and the races past the game's
 // are filled at each read.
 func enums() map[string][]EnumValue {
@@ -72,8 +83,9 @@ func enums() map[string][]EnumValue {
 	return map[string][]EnumValue{
 		// verified on the wire (root CLAUDE.md, "Race/Class IDs"); raceEnum
 		"race": raceEnum(),
-		"class": numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue",
-			"Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist"),
+		"class": classEnum(),
+		// classdefs.wire_class and like_class (entity/class.go): a class every client has
+		"wireclass": classEnum()[:15],
 		// racedefs.wire_race (entity/race.go): a race every client has
 		"wirerace": raceEnum()[:10],
 		"sex":      numbered("Male", "Female"),
@@ -105,7 +117,7 @@ func enums() map[string][]EnumValue {
 			{Value: -1, Label: "Not an area spell"}},
 		// factionstart (entity/faction.go): -1 any
 		"raceany":  append([]EnumValue{{Value: -1, Label: "Any race"}}, raceEnum()...),
-		"classany": append([]EnumValue{{Value: -1, Label: "Any class"}}, numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue", "Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist")...),
+		"classany": append([]EnumValue{{Value: -1, Label: "Any class"}}, classEnum()...),
 		"humtype":  {{Value: -1, Label: "Any city"}, {Value: 0, Label: "Not a human"}, {Value: 1, Label: "East (Freeport)"}, {Value: 2, Label: "West (Qeynos, Surefall Glade)"}},
 		// npcfaction.world (entity/faction.go)
 		"worldany": append([]EnumValue{{Value: -1, Label: "Any world"}}, w...),
@@ -3265,6 +3277,38 @@ var catalog = map[string]tableNote{
 			"description": {Label: "Description", Section: "Creation", Help: "the create page's text for the race (world.open_races: a client that can offers the race at creation)"},
 			"class_mask":  {Label: "Classes", Section: "Creation", Help: "the classes creation offers it when every class is not open to every race (world.all_classes off): bit N class N, WAR 1 ... ALC 16384; 0 its wire race's"},
 			"city":        {Label: "Human city", Section: "Creation", Help: "for a race passing as a human, the city it starts in where it has no start rows of its own: 1 Freeport (east), 2 Qeynos (west); 0 for any other"},
+		},
+	},
+	"classdefs": {
+		Label: "Custom classes", Group: "New characters", Title: "name", Sort: "id",
+		Help: "A class this server has and the game does not, a row a class (the Totemcaller). On every wire site it passes as the " +
+			"game's class it names (wire_class): what it may wear, a PS2's word and icon, the group search's filter. It is its own " +
+			"class for its stats (the bonuses), its spells (classspells by its id), its masteries (cmcatalog.classes: its own bit, " +
+			"and 32767 every class takes it in) and its name on the target's title line, and clients that can (vanilla) show its " +
+			"name and short name for its characters. Its HP, power, archetype, swing and balance rows are like_class's. Where " +
+			"world.custom_classes is on, vanilla's create pages offer it to the races of its mask. No row: the game's fifteen.",
+		Live:   "At once for names, wire classes and the masteries offered; its characters' stats at their next login. Deleting a class whose characters remain sends their number to the clients as it is (a PS2 reads a Warrior who wears nothing): move them first.",
+		Show:   []string{"id", "name", "short_name", "wire_class", "like_class", "races", "note"},
+		Search: []string{"name", "short_name", "note", "source", "description"},
+		Cols: map[string]colNote{
+			"id":          {Label: "Class", Help: "characters.tclass: 15 to 30 (0 to 14 are the game's); its bit in cmcatalog.classes is 1 << id"},
+			"name":        {Label: "Name", Section: "Identity", Help: "what clients that can, the target box's title and GMs' lines show"},
+			"short_name":  {Label: "Short name", Section: "Identity", Help: "the who list's and such columns' word, like SHA; empty: its first letters"},
+			"wire_class":  {Label: "Passes as", Enum: "wireclass", Section: "Identity", Help: "the game's class every client is told: what it wears, its word and icon"},
+			"like_class":  {Label: "Formulas of", Enum: "wireclass", Section: "Identity", Help: "the game's class whose HP, power, archetype, swing and balance rows it takes"},
+			"bonus_str":   {Label: "STR bonus", Section: "Stats"},
+			"bonus_sta":   {Label: "STA bonus", Section: "Stats"},
+			"bonus_agi":   {Label: "AGI bonus", Section: "Stats"},
+			"bonus_dex":   {Label: "DEX bonus", Section: "Stats"},
+			"bonus_wis":   {Label: "WIS bonus", Section: "Stats"},
+			"bonus_int":   {Label: "INT bonus", Section: "Stats"},
+			"bonus_cha":   {Label: "CHA bonus", Section: "Stats"},
+			"stat_mask":   {Label: "Highlighted stats", Section: "Stats", Help: "the create page's: bit N stat N, STR 1 STA 2 AGI 4 DEX 8 WIS 16 INT 32 CHA 64; 0 the bonuses of 10 and more"},
+			"hp_factor":   {Label: "HP factor", Section: "Stats", Help: "hit points a level before stamina (24 tank, 16 melee, 13 priest, 10 caster); 0 its like class's"},
+			"races":       {Label: "Races", Section: "Creation", Help: "the races creation offers it (world.custom_classes): bit N race N (the froglok 1024, race 11 2048 ...); 0 none"},
+			"description": {Label: "Description", Section: "Creation", Help: "the class page's text"},
+			"note":        {Label: "Note", Help: "why"},
+			"source":      {Label: "Source", Help: "gm, or the data tool that wrote it"},
 		},
 	},
 	"guilds": {

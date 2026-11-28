@@ -151,6 +151,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 			s.d.World.RefreshRaceLooks(s.d.DB) // a race's body is its options' key (raceoptions.go)
 		}
 		return msg
+	case "classdefs":
+		return s.liveClassDefs() // live_classdefs.go
 	case "chardyes":
 		return s.liveDyes(before, after) // live_dyes.go
 	case "petdyes":
@@ -1022,6 +1024,7 @@ func (s *Server) liveAccount(a *actor, action string, before, after map[string]a
 func (s *Server) liveCharacter(a *actor, action string, before, after map[string]any) string {
 	s.countTunarEdit(action, before, after) // ops_economy.go
 	s.refreshRaceLabels(before, after)      // live_racesize.go
+	s.refreshClassLabels(before, after)     // live_classdefs.go
 	s.refreshRaceLooks(before, after)       // live_racesize.go
 	row := after
 	if row == nil {

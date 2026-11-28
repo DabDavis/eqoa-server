@@ -389,7 +389,7 @@ func (w *World) dpsAddByLocked(maker *Player, what dpsWhat, n int, kind numberKi
 	}
 	l := f.lines[maker.ServerID]
 	if l == nil {
-		l = &dpsLine{name: maker.Name, class: maker.Class}
+		l = &dpsLine{name: maker.Name, class: WireClass(maker.Class)}
 		f.lines[maker.ServerID] = l
 	}
 	if kind&numberByMerc != 0 || merc != 0 {
@@ -468,7 +468,7 @@ func (w *World) dpsRowsLocked(p *Player, m *dpsFight) []dpsRow {
 			if o == nil {
 				continue
 			}
-			rows = append(rows, dpsRow{id: id, line: dpsLine{name: o.Name, class: o.Class}})
+			rows = append(rows, dpsRow{id: id, line: dpsLine{name: o.Name, class: WireClass(o.Class)}})
 		}
 	}
 	for i := range rows {

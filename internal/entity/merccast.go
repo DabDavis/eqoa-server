@@ -18,13 +18,13 @@ import (
 // player's of the merc's stats and level (cast.go's spellAmount on its body).
 //
 // Each turn the merc not already casting looks, in order, for:
-//   - a heal (mercHealTurnLocked): what it helps is its owner's alone
+//   - a heal (mercHealTurnLocked): what it heals is its owner's alone
 //     (mercOwnTeamLocked): itself, its owner and its owner's other mercs,
 //     alive in its world, never another player of its owner's group or raid,
 //     nor their mercs, unless it is aggressive (GM ticket 2025, merccall.go:
-//     its heals and its group buffs and songs, not its single-target buffs,
-//     reach its group mates and their mercs, in a raid those of its owner's
-//     group number: petition 2805) (the owner, 2026-11-13: "the mercs that belong to a
+//     its heals reach its group mates and their mercs, in a raid those of its
+//     owner's group number); its buffs reach its whole group on assist too
+//     (the buff's turn below) (the owner, 2026-11-13: "the mercs that belong to a
 //     player only can effect that player and their mercs, not the whole
 //     raid"; from 2026-11-12 to then its heals went to the whole raid, "let
 //     mercs heal raid members"); a healer heals one below mercHurtPct of
@@ -36,10 +36,9 @@ import (
 //     reach and it sees (sight.go, as a player's heal: petition 1243), the
 //     next when one is out of reach or sight. A heal lands only on one it
 //     still sees, a group heal on those of its own in reach it sees (its
-//     buffs are not held to its sight). Every beneficial spell of a merc, a
-//     group's buff or song too, lands on its own alone (mercLandLocked,
-//     mercHelpLocked), an aggressive merc's group heals, buffs and songs
-//     on its group mates and their mercs too; a player's group spell still reaches the mercs of
+//     buffs are not held to its sight). A beneficial spell of a merc lands on
+//     those it may be cast for alone (mercLandLocked, mercHelpLocked:
+//     mercSpellTeamLocked); a player's group spell still reaches the mercs of
 //     the caster's group (groupMercsLocked). Never a player in a duel, in Mr.
 //     Moogie's challenge or flagged for PvP (ownfight.go: no help in a fight
 //     that is a player's own). Pets: its own pet it tends (mercpetbuff.go);
@@ -59,13 +58,16 @@ import (
 //   - out of a fight, a buff (mercBuffTurnLocked): the best rank of each line
 //     its book holds of what lasts mercBuffLasts or more, on itself (a self
 //     buff, or one of a target's its owner already has), its owner (one of a
-//     target's), its owner's other mercs (one of a target's, after itself:
-//     mercMateLacksLocked, Heirloom petition 2904) or its group (one of the
-//     group's that it, its owner or one of its owner's other mercs lacks),
-//     while half its power or more is left; each line's best alone, the kinds
-//     of line across (mercBestBuffs), none far beneath its level
-//     (mercBuffFloor), and none another merc's cast (or its own) already
-//     brings (mercBuffComingLocked: three mercs of one owner buff him once);
+//     target's), its owner's other mercs, then on assist or aggressive, in a
+//     group that is no raid, its group's other players and their mercs (one
+//     of a target's, after itself: mercMateLacksLocked, Heirloom petition
+//     2904; a GM's request of 2026-11-28, merccall.go) or its group (one of
+//     the group's that any of those lacks), while half its power or more is
+//     left; each line's best alone, the kinds of line across (mercBestBuffs),
+//     none far beneath its level (mercBuffFloor), none another merc's cast (or
+//     its own) already brings (mercBuffComingLocked: the mercs of one owner,
+//     or of one group, buff each of it once), and none again within
+//     mercMateBuffAgain on one past its owner's own;
 //   - a tank's taunt (mercTauntTurnLocked): its target's hate on itself by
 //     its book's taunts (a hate line: Taunt, Provoke, the Pillars), the best
 //     that is ready, while its target fights another than itself (one of its
@@ -641,11 +643,11 @@ func (w *World) mercTeamLocked(ms *mercState) []mercMate {
 	return out
 }
 
-// mercOwnTeamLocked is what the merc's beneficial spells may land on (the
-// file's doc): itself, its owner, and its owner's other mercs, alive and in
-// its world; its owner left out in a duel, in Mr. Moogie's challenge or
-// flagged for PvP (ownfight.go). Never the other players of its owner's group
-// or raid, nor their mercs. Must be called with the lock held.
+// mercOwnTeamLocked is the merc's own: itself, its owner, and its owner's
+// other mercs, alive and in its world; its owner left out in a duel, in Mr.
+// Moogie's challenge or flagged for PvP (ownfight.go). Its beneficial spells
+// land on these on any stance; which land on others is merccall.go's
+// (mercSpellTeamLocked). Must be called with the lock held.
 func (w *World) mercOwnTeamLocked(ms *mercState) []mercMate {
 	m, o := ms.npc, ms.owner
 	out := []mercMate{{n: m}}
@@ -660,9 +662,10 @@ func (w *World) mercOwnTeamLocked(ms *mercState) []mercMate {
 	return out
 }
 
-// mercMayHelpLocked reports id one the merc's beneficial spell may land on:
-// itself, its owner, or another merc of its owner (mercOwnTeamLocked; its own
-// pet is mercPetLandLocked's). Must be called with the lock held.
+// mercMayHelpLocked reports id one of the merc's own, which any beneficial
+// spell of its may land on: itself, its owner, or another merc of its owner
+// (mercOwnTeamLocked; its own pet is mercPetLandLocked's). Must be called with
+// the lock held.
 func (w *World) mercMayHelpLocked(ms *mercState, id EntityID) bool {
 	o := ms.owner
 	return id == ms.npc.ServerID || o != nil && (id == o.ServerID || w.mercHiredByLocked(id, o.ServerID))
@@ -912,6 +915,7 @@ func (w *World) mercBuffTurnLocked(ms *mercState, now time.Time) bool {
 		return false
 	}
 	ownerNear := o.World == m.World
+	team := w.mercBuffTeamLocked(ms) // its whole group, on assist or aggressive (merccall.go)
 	for _, sp := range ms.mercBook() {
 		if sp.use != useBuff || sp.short || !ms.mercReady(sp.s, now) {
 			continue
@@ -931,15 +935,13 @@ func (w *World) mercBuffTurnLocked(ms *mercState, now time.Time) bool {
 				w.mercCastLocked(ms, s, o.ServerID, false, now)
 				return true
 			}
-			if mercGivesProc(s) { // a merc's swings run no procs (mercsongs.go): its own or another's
-				continue
-			}
-			if mine {
+			proc := mercGivesProc(s) // a merc's swings run no procs (mercsongs.go): the players' alone
+			if mine && !proc {
 				w.mercCastLocked(ms, s, m.ServerID, false, now)
 				return true
 			}
-			if n := w.mercMateLacksLocked(ms, s, s.Range); n != nil {
-				w.mercCastLocked(ms, s, n.ServerID, false, now)
+			if id := w.mercMateLacksLocked(ms, team, s, s.Range, proc, now); id != 0 {
+				w.mercCastLocked(ms, s, id, false, now)
 				return true
 			}
 		case 2:
@@ -947,7 +949,7 @@ func (w *World) mercBuffTurnLocked(ms *mercState, now time.Time) bool {
 			if s.Def.ShareRadius > 0 {
 				reach = s.Def.ShareRadius
 			}
-			if mine || theirs || w.mercMateLacksLocked(ms, s, reach) != nil {
+			if mine || theirs || w.mercMateLacksLocked(ms, team, s, reach, false, now) != 0 {
 				w.mercCastLocked(ms, s, m.ServerID, true, now)
 				return true
 			}
@@ -956,33 +958,86 @@ func (w *World) mercBuffTurnLocked(ms *mercState, now time.Time) bool {
 	return false
 }
 
-// mercMateLacksLocked is the first of its owner's other mercs (mercOwnTeamLocked)
-// within reach of the merc (0: no limit) that lacks s, has the level for it
-// and has no cast of it on the way, nil when none (Heirloom petition 2904: a
-// shaman merc buffed its owner and itself, never his other two mercs). Must be
-// called with the lock held.
-func (w *World) mercMateLacksLocked(ms *mercState, s *CastSpell, reach float32) *NPC {
+// mercMateLacksLocked is the first of team (mercBuffTeamLocked) past the merc
+// and its owner, a player alone when playersOnly, within reach of the merc (0:
+// no limit) that lacks s and is to be given it, 0 when none: its owner's other
+// mercs (Heirloom petition 2904: a shaman merc buffed its owner and itself,
+// never his other two mercs), then its group's other players and their mercs
+// (a GM's request of 2026-11-28, merccall.go). The one it names is noted as
+// given it (mercMateBuffAgain): the caller casts s for it. Must be called with
+// the lock held.
+func (w *World) mercMateLacksLocked(ms *mercState, team []mercMate, s *CastSpell, reach float32, playersOnly bool, now time.Time) EntityID {
 	m := ms.npc
-	for _, mm := range w.mercOwnTeamLocked(ms) {
-		n := mm.n
-		if n == nil || n == m {
+	for _, mm := range team {
+		id := mm.id()
+		if id == m.ServerID || id == ms.owner.ServerID || playersOnly && mm.p == nil {
 			continue
 		}
-		if reach > 0 && dist3(m.X, m.Y, m.Z, n.X, n.Y, n.Z) > reach {
+		x, y, z := mm.place()
+		if reach > 0 && dist3(m.X, m.Y, m.Z, x, y, z) > reach {
 			continue
 		}
-		if buffOn(n.Effects, s) || (s.Def.MinLevel > 0 && n.Level < s.Def.MinLevel) || w.mercBuffComingLocked(ms, s, n.ServerID) {
+		if mm.tooLow(s) || ms.mateBuffHeld(s, id, now) || buffOn(mm.effects(), s) || w.mercBuffComingLocked(ms, s, id) {
 			continue
 		}
-		return n
+		w.mercMateBuffedLocked(ms, s, id, now)
+		return id
 	}
-	return nil
+	return 0
+}
+
+// mercMateBuffAgain is the least time between two casts of one buff for one of
+// the merc's group past its owner's own: one it did not take on there (a
+// stronger heal over time or power over time of another's on it) or that the
+// player took off is not cast again turn after turn until the merc's power is
+// spent, as mercSelfPotionAgain is for its potions (ours).
+const mercMateBuffAgain = time.Minute
+
+// mercMateBuff is a buff and the one of the merc's group it was cast for.
+type mercMateBuff struct {
+	spell int
+	id    EntityID
+}
+
+// mateBuffHeld reports s cast for id within mercMateBuffAgain
+// (mercMateBuffedLocked).
+func (ms *mercState) mateBuffHeld(s *CastSpell, id EntityID, now time.Time) bool {
+	at, ok := ms.mateBuffs[mercMateBuff{s.SpellID, id}]
+	return ok && now.Sub(at) < mercMateBuffAgain
+}
+
+// mercMateBuffedLocked notes s cast for id, one of the merc's group past its
+// owner's own (those are cast for as ever), and drops the notes past their
+// time. Must be called with the lock held.
+func (w *World) mercMateBuffedLocked(ms *mercState, s *CastSpell, id EntityID, now time.Time) {
+	if w.mercMayHelpLocked(ms, id) {
+		return
+	}
+	if ms.mateBuffs == nil {
+		ms.mateBuffs = map[mercMateBuff]time.Time{}
+	}
+	for k, at := range ms.mateBuffs {
+		if now.Sub(at) >= mercMateBuffAgain {
+			delete(ms.mateBuffs, k)
+		}
+	}
+	ms.mateBuffs[mercMateBuff{s.SpellID, id}] = now
+}
+
+// tooLow reports one below the level s takes: a player as its landing has it
+// (belowLowestLevel), a merc below its lowest level.
+func (mm mercMate) tooLow(s *CastSpell) bool {
+	if mm.p != nil {
+		return belowLowestLevel(s, mm.p.Level)
+	}
+	return s.Def.MinLevel > 0 && mm.n.Level < s.Def.MinLevel
 }
 
 // mercBuffComingLocked is whether a merc's buff of s's line (or one that would
-// keep s off) is on its way to id: cast at it, or a group's cast by a merc of
-// the same owner (its team); its own cast too (a 5 s cast's landing comes
-// after its busy time ends). Three mercs of one owner each began
+// keep s off) is on its way to id, one of the merc's buffs' team: cast at it,
+// or a group's cast by a merc of the same owner (its team) or by one that
+// buffs the whole of this merc's group (mercBuffsGroupLocked); its own cast
+// too (a 5 s cast's landing comes after its busy time ends). Three mercs of one owner each began
 // the same buff on him within a second, none landed yet to be seen
 // (2026-11-12, a GM's three clerics: Group Resist Affliction landed
 // on him three times over); since then the first cast stands for all.
@@ -996,7 +1051,7 @@ func (w *World) mercBuffComingLocked(ms *mercState, s *CastSpell, id EntityID) b
 		if mercUseOf(&c.spell) != useBuff {
 			continue
 		}
-		if c.target != id && !(c.group && c.ms.owner == ms.owner) {
+		if c.target != id && !(c.group && (c.ms.owner == ms.owner || c.ms.owner.GroupID == ms.owner.GroupID && w.mercBuffsGroupLocked(c.ms))) {
 			continue
 		}
 		cl := EffectLine(&c.spell)
@@ -1294,10 +1349,10 @@ func (w *World) mercLandLocked(c *mercCast, now time.Time) {
 	if s.Def.ShareRadius > 0 {
 		reach = s.Def.ShareRadius
 	}
-	// its own team; an aggressive merc's group mates and their mercs too
-	// (merccall.go), its group heals' and its group buffs' and songs' alike
-	// (petition 2805: an aggressive bard's songs reached no group mate)
-	for _, mm := range w.mercHealTeamLocked(ms) {
+	// its own team, and its group mates and their mercs as its stance has it:
+	// a group heal's on aggressive, a buff's or song's on assist too
+	// (merccall.go)
+	for _, mm := range w.mercSpellTeamLocked(ms, s, true) {
 		if heal && !w.mercGroupReachesLocked(ms, s, mm) {
 			continue // a group heal: its reach and its sight
 		}
@@ -1377,9 +1432,9 @@ func (w *World) mercHelpLocked(ms *mercState, s *CastSpell, id EntityID, now tim
 	w.mercHelpToLocked(ms, s, id, false, now)
 }
 
-// mercHelpToLocked is mercHelpLocked, for one of a group's cast (group: an
-// aggressive merc's group mates and their mercs taking its group buffs as its
-// heals, merccall.go) or not. Must be called with the lock held.
+// mercHelpToLocked is mercHelpLocked, for one of a group's cast (group) or
+// not: who takes it is mercSpellTeamLocked's. Must be called with the lock
+// held.
 func (w *World) mercHelpToLocked(ms *mercState, s *CastSpell, id EntityID, group bool, now time.Time) {
 	defer w.dpsBySetLocked(ms.npc.ServerID)() // its figures on its meter line (dpsmerc.go)
 	cs := &castState{spell: *s, caster: ms.npc.ServerID, targets: []EntityID{id}}
@@ -1388,10 +1443,11 @@ func (w *World) mercHelpToLocked(ms *mercState, s *CastSpell, id EntityID, group
 	if w.mercPetLandLocked(ms, cs, id, now) {
 		return
 	}
-	// its owner's own alone (the file's doc): a cast at another, chosen before
-	// the owner's raid was its team, lands on no one
-	if !w.mercMayHelpLocked(ms, id) && !((group || mercHeals(s)) && w.mercHealsMateLocked(ms, id)) {
-		return // an aggressive merc's heal or group's buff on a group mate excepted (merccall.go)
+	// its own, and those of its group its stance has the spell reach
+	// (merccall.go): a cast at another (one who left the group since it was
+	// begun) lands on no one
+	if !w.mercMayHelpLocked(ms, id) && !mercTeamHas(w.mercSpellTeamLocked(ms, s, group), id) {
+		return
 	}
 	if p := w.Players[id]; p != nil {
 		// not on one whose fight became its own while the cast was on its way

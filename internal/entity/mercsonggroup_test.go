@@ -5,19 +5,19 @@ import (
 	"time"
 )
 
-// Petition 2805: an aggressive bard merc's group songs land on its owner's
-// group mates in reach and their mercs (merccall.go, GM ticket 2025: its heals
-// already did), as a player bard's do; a group mate out of the song's reach
-// does not take it. The control: the same bard on assist (or passive) keeps
-// its songs on its owner's own alone (the owner, 2026-11-13).
-func TestAnAggressiveBardMercSingsToItsGroup(t *testing.T) {
+// Petition 2805: a bard merc's group songs land on its owner's group mates in
+// reach and their mercs (merccall.go), as a player bard's do, on aggressive,
+// and since 2026-11-28 on assist too (a GM's request: mercgroupbuff_test.go);
+// a group mate out of the song's reach does not take it. The control: the same
+// bard on passive keeps its songs on its owner's own alone.
+func TestABardMercSingsToItsGroup(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		stance MercStance
 		mates  bool
 	}{
 		{"aggressive", MercAggressive, true},
-		{"assist", MercAssist, false},
+		{"assist", MercAssist, true},
 		{"passive", MercPassive, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,23 +61,29 @@ func TestAnAggressiveBardMercSingsToItsGroup(t *testing.T) {
 	}
 }
 
-// An aggressive merc's other group buffs reach its group mates the same way;
-// its buff at one target stays its owner's own.
+// An aggressive merc's other group buffs reach its group mates the same way,
+// and since 2026-11-28 its buff at one target (a GM's request), but in a raid.
 func TestAnAggressiveMercsGroupBuffReachesItsGroup(t *testing.T) {
 	r := newMercRig(t)
 	gra := mercGroupBuffSpell()
 	ms := r.hire(r.kit(9, 0, 0, gra), MercAggressive)
 	_, bea := r.player("Bea", 0, 0)
-	r.group(bea)
+	g := r.group(bea)
 	r.run(0, 10*time.Second)
 	if !buffOn(r.p.Effects, &gra) || !buffOn(bea.Effects, &gra) {
 		t.Fatalf("the group buff: owner %v, Bea %v", buffOn(r.p.Effects, &gra), buffOn(bea.Effects, &gra))
 	}
 	single := bookSpell(700805, "Order", 1, 5*time.Second, 0, 60, "Target, Increase AC by 650, Increase Maximum HP by 650, 30min")
 	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	g.flagged = true
 	r.w.mercHelpLocked(ms, &single, bea.ServerID, r.at(11*time.Second))
-	r.w.mu.Unlock()
 	if buffOn(bea.Effects, &single) {
-		t.Error("a merc's single-target buff landed on a group mate")
+		t.Error("a merc's single-target buff landed on a raid mate")
+	}
+	g.flagged = false
+	r.w.mercHelpLocked(ms, &single, bea.ServerID, r.at(12*time.Second))
+	if !buffOn(bea.Effects, &single) {
+		t.Error("a merc's single-target buff did not land on a group mate")
 	}
 }

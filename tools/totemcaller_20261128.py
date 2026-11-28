@@ -22,7 +22,10 @@ What it writes (each row with a gm_audit line, logged in totemcaller_1128_log fo
    that the database has (the froglok, racedefs 11-32; the Dragon, 33, once its racedefs row is there: run the tool
    again), the race's start spot as the server picks one for a Totemcaller (its Shaman row, else its first; the
    froglok an eastern human's), the quest giver nearest it in that world, and a Spiritcaller 3 to its side, in its
-   body and zone (a copy of its npcs row: npc_type 128, no fight), npc_id its own id.
+   body and zone (a copy of its npcs row: npc_type 128, no fight), npc_id its own id. It sells nothing (no npcitem
+   row, no merchant bit). Its words (npcdialog by its name, one line a hail, at random: the owner, 2026-11-28, "give
+   them dialog explaining the Totemcaller class"): what totems are, how long they stand and how they show on the pet
+   bar, the masteries, and that the spells come at level up.
 5. Nothing else: no start rows (a class with none starts on its like class's defaultcharacter row of its race, the
    homelands' Shaman rows, and carries the Shaman's startitems: database/newchar.go, startitems.go).
 
@@ -181,6 +184,19 @@ MASTERIES = [
 CM0 = 913201
 SPIRITCALLER = "Spiritcaller"
 SPIRITCALLER_OFFSET = 3.0
+# the Spiritcallers' words (%p the hearer's name, as npcdialog's)
+SPIRITCALLER_LINES = [
+    "The spirits of fire, water, earth and air answer a Totemcaller, %p. Call one into a totem and it works for you where it stands.",
+    "A totem is rooted where you plant it. No foe can strike it and no blade can find it; only time wears it away.",
+    "Watch your pet window when a totem stands: its strength there is its time. When it runs out, the spirit goes home.",
+    "Plant as many totems as the spirits allow. Each call must rest before it is made again, and each totem lasts its own while.",
+    "Fire totems burn and slow, water totems mend and snare, earth totems ward and weigh down, air totems quicken and strike.",
+    "A Totemcaller keeps no beast at heel. Your totems are your companions, and they leave you if you fall, leave the land or rest.",
+    "You need no scrolls, %p. As you grow, the spirits teach you their new calls themselves.",
+    "Masters of the totems learn four ways: Enduring Spirits for longer totems, Spirit Potency for stronger ones, Quickened Spirits to call them sooner, Spirit Reach to carry them farther.",
+    "At sixteen winters the Spirit of Red comes to you: it sends your companions running like the wolf.",
+    "The deepest of the calls brings back the fallen. Totem of Rebirth, it is named. Earn it.",
+]
 
 LOG_DDL = f"""CREATE TABLE IF NOT EXISTS {LOG} (
     seq    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -351,6 +367,15 @@ def plan(db):
             writes.append(("npcs", None, want))
             lines.append(f"  race {race}: a Spiritcaller beside {giver['npc_name']} (row {giver['id']}), world {want['world']} "
                          f"({want['x_coord']:.1f}, {want['z_coord']:.1f})")
+    if table(db, "npcdialog"):
+        cols = {r[1] for r in db.execute("PRAGMA table_info(npcdialog)")}
+        for line in SPIRITCALLER_LINES:
+            if len(line) > 250 or "|" in line:
+                refusals.append(f"a Spiritcaller line of {len(line)} characters (at most 250, no '|')")
+            if db.execute("SELECT 1 FROM npcdialog WHERE name = ? AND line = ?", (SPIRITCALLER, line)).fetchone():
+                continue
+            want = {"town": "", "role": "", "name": SPIRITCALLER, "mood": "", "race": -1, "line": line, "weight": 1, "source": SOURCE}
+            writes.append(("npcdialog", None, {k: v for k, v in want.items() if k in cols}))
     n = {}
     for tbl, _, _ in writes:
         n[tbl] = n.get(tbl, 0) + 1
@@ -368,9 +393,11 @@ def apply(db, writes):
             n = audit(db, key, {}, "create", None, {"sql": want})
             db.execute(f"INSERT INTO {LOG} (tbl, rowkey, before, after, audit) VALUES ('ddl', ?, NULL, ?, ?)", (key, want, n))
             continue
-        if key is None:  # a new NPC: the next id, its npc_id its own
+        if key is None and tbl == "npcs":  # a new NPC: the next id, its npc_id its own
             nid = db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM npcs").fetchone()[0]
             key, want = {"id": nid}, dict(want, npc_id=nid)
+        elif key is None:  # a new row of an autoincrement table
+            key = {"id": db.execute(f"SELECT COALESCE(MAX(id), 0) + 1 FROM {tbl}").fetchone()[0]}
         key, before, after, n = put(db, tbl, key, want)
         db.execute(f"INSERT INTO {LOG} (tbl, rowkey, before, after, audit) VALUES (?, ?, ?, ?, ?)",
                    (tbl, go_json(key), go_json(before), go_json(after), n))

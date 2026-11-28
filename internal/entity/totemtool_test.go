@@ -59,7 +59,7 @@ func TestTheTotemcallerTool(t *testing.T) {
 		var b strings.Builder
 		for _, q := range []string{`SELECT COUNT(*) FROM classdefs`, `SELECT COUNT(*) FROM totems`, `SELECT COUNT(*) FROM spellpattern`,
 			`SELECT COUNT(*) FROM spelleffect`, `SELECT COUNT(*) FROM classspells`, `SELECT COUNT(*) FROM npctint`,
-			`SELECT COUNT(*) FROM cmcatalog`, `SELECT COUNT(*) FROM npcs`} {
+			`SELECT COUNT(*) FROM cmcatalog`, `SELECT COUNT(*) FROM npcs`, `SELECT COUNT(*) FROM npcdialog`} {
 			b.WriteString(strconv.Itoa(count(q)))
 			b.WriteByte('|')
 		}
@@ -141,6 +141,10 @@ func TestTheTotemcallerTool(t *testing.T) {
 				sum[i] += v
 			}
 		}
+	}
+	var lines int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM npcdialog WHERE name = 'Spiritcaller'`).Scan(&lines); err != nil || lines != 10 {
+		t.Fatalf("%d Spiritcaller lines (%v)", lines, err)
 	}
 	if ranks != 20 || sum != [totemMasteries]int{50, 25, 25, 50} {
 		t.Fatalf("%d ranks, their totals %v", ranks, sum)

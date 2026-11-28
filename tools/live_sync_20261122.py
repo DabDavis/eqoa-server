@@ -280,6 +280,94 @@ LIVE_STANDS_IN = re.compile(r"no ascended|ascended record|unsold level \d+\+ scr
                             r"live's level \d+/\d+ and \d+ spell drops|scrolls at live's", re.I)
 
 
+# ---- a GM's deletion stays deleted (jib board 446, owner-approved, 2026-11-28) --------------------------------------
+# The 11-26 run (20261126T231622Z-heirloom) put back on Heirloom 35 spawns GMs had deleted with /delete: the engine pairs
+# NPC rows by id or by the row both were cloned from, so a spawn whose row a GM deleted and whose twin on the other shard
+# lives on under another id read as "lost on Heirloom with no audit: restored there" (row 198464: audit 171263 shows
+# forestwood deleting a sphere of annihilation at that exact spot, as row 196399), or as the other shard's addition.
+# Now an NPC row the plan would copy onto a shard is left off it when that shard's gm_audit records an npcs delete of a
+# row of the same name (any case) in the same world within GM_DELETE_SPOT on x and z, whatever its id, or a hide
+# (npchidden: /delete since 2026-11-28 hides, the row kept) of such a row; a row hidden on its own shard is never copied
+# from it either. Its extra rows (paths, respawns, ...) stay off with it.
+
+GM_DELETE_SPOT = 0.1
+
+
+def _spot_key(name, world):
+    return (str(name or "").strip().lower(), int(world or 0))
+
+
+def gm_deleted_spots(db):
+    """(name lower, world) -> [(x, z, why)] of every npcs row gm_audit records deleted on this shard, and every row
+    npchidden hides (its npcs row kept)"""
+    out = collections.defaultdict(list)
+    if ss.has(db, "gm_audit"):
+        for aid, before, who in db.execute("SELECT id, before, username FROM gm_audit WHERE tbl = 'npcs' AND action = 'delete' "
+                                           "AND before IS NOT NULL AND before <> ''"):
+            try:
+                b = json.loads(before)
+                x, z = float(b["x_coord"]), float(b["z_coord"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            out[_spot_key(b.get("npc_name"), b.get("world"))].append((x, z, f"deleted by {who} (audit {aid})"))
+    if ss.has(db, "npchidden"):
+        for rid, name, world, x, z, by in db.execute("SELECT n.id, n.npc_name, n.world, n.x_coord, n.z_coord, h.by FROM npchidden h "
+                                                    "JOIN npcs n ON n.id = h.npc_row"):
+            out[_spot_key(name, world)].append((float(x), float(z), f"hidden by {by or 'a GM'} (row {rid})"))
+    return out
+
+
+def hidden_rows(db):
+    """the npcs rows this shard hides (npchidden)"""
+    if not ss.has(db, "npchidden"):
+        return set()
+    return {r for (r,) in db.execute("SELECT npc_row FROM npchidden")}
+
+
+def _npc_row(db, rid):
+    row = db.execute("SELECT npc_name, world, x_coord, z_coord FROM npcs WHERE id = ?", (rid,)).fetchone()
+    return row
+
+
+def guard_gm_deletions(out, spots, hidden, dbs):
+    """leave off every NPC copy onto a shard where a GM deleted (or hid) that spawn, and every copy of a row its own shard
+    hides (the block's doc); returns the rows left, as (destination, name, why)"""
+    left = []
+    keys = {}
+    for r in out.get("npcs", []):
+        do = r.get("do")
+        if do not in ("copy_H_to_L", "copy_L_to_H"):
+            continue
+        src = "H" if do == "copy_H_to_L" else "L"
+        dst = ss.OTHER[src]
+        why = None
+        for rid in r.get(src + "id") or []:
+            if rid in hidden[src]:
+                why = f"hidden on {ss.NAMES[src]} (row {rid}): a GM's delete, never copied"
+                break
+            row = _npc_row(dbs[src], rid)
+            if not row:
+                continue
+            name, world, x, z = row
+            for (dx, dz, w) in spots[dst].get(_spot_key(name, world), []):
+                if abs(float(x) - dx) <= GM_DELETE_SPOT and abs(float(z) - dz) <= GM_DELETE_SPOT:
+                    why = f"a GM's deletion on {ss.NAMES[dst]} stays: {w} at this spot"
+                    break
+            if why:
+                break
+        if why:
+            r["cat"], r["why"], r["do"] = "b", why, "leave"
+            keys[r["key"][0]] = why
+            left.append((dst, r.get("name") or r["key"][0], why))
+    # its extras (keyed "N<npc key>") stay off with it
+    for t, _c in ss.NPC_EXTRAS:
+        for r in out.get(t, []):
+            n0 = r["key"][0] if r.get("key") else None
+            if isinstance(n0, str) and n0.startswith("N<") and n0[2:-1] in keys and r.get("do") in ("copy_H_to_L", "copy_L_to_H"):
+                r["cat"], r["why"], r["do"] = "b", keys[n0[2:-1]] + " (its NPC's)", "leave"
+    return left
+
+
 class Sorter:
     def __init__(self, sh):
         self.sh = sh
@@ -504,6 +592,8 @@ class Sorter:
         for t, rows in out.items():
             for r in rows:
                 r["cat"], r["why"], r["do"] = self.one(t, r)
+        guard_gm_deletions(out, {s: gm_deleted_spots(self.sh.db[s]) for s in "HL"},
+                           {s: hidden_rows(self.sh.db[s]) for s in "HL"}, {s: self.sh.db[s] for s in "HL"})
         self.consistency()
         return out
 

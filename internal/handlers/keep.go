@@ -380,6 +380,9 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	if kp.Familiar != nil {
 		familiarsH.Load().Restore(sess, *kp.Familiar, now) // its familiar (familiar.go)
 	}
+	if len(kp.Totems) > 0 {
+		h.gameWorld.RestoreTotems(sess, kp.Totems, now) // its totems, where they stood (entity/totem.go)
+	}
 	resumeRecord(player.CharServerID) // its target window's record lines (combatrecord.go)
 	if kp.Jumps && !h.gameWorld.JumpsAllowed() {
 		// offered the jump before a restart into a server without them (jump.go)

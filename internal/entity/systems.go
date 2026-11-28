@@ -83,6 +83,7 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.sidePetSystem(now)      // the animals beside the pets (stackcharm.go)
 	w.mercSystem(now)         // the mercenaries (merc.go)
 	w.familiarSystem(now)     // the familiars (familiar.go)
+	w.totemSystem(now)        // the totems (totem.go)
 	w.monkeySystem(now)       // the Barrel of Monkeys' monkeys (monkeys.go)
 	w.plushieSystem(now)      // the Pegasus Plushies' winged horses (plushie.go)
 	w.gustSystem(now)         // the Gusts of the Binding an Elemental weapons (gust.go)

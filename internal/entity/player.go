@@ -419,6 +419,9 @@ type Player struct {
 	// asked for them (racelabels.go, opcode 0x7E1C); raceLabelsSent is the list
 	// it was last sent, so only a change goes out ("" unknown, after a restart).
 	RaceLabels     bool
+	// totemTold is the object id its client was last told as its pet for a
+	// totem (0x007E: totem.go), 0 none
+	totemTold uint32
 	raceLabelsSent string
 
 	// RecordWindow: the player's client has a combat record window and answered

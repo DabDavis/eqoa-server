@@ -738,6 +738,10 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 	}
 	ps := w.petStateLocked(p)
 	if ps == nil {
+		if ts := w.totemOnBarLocked(p, sess); ts != nil {
+			w.totemCommandLocked(ts, sess, cmd) // a totem on the bar (totem.go)
+			return
+		}
 		if fs := w.familiarOnBarLocked(p); fs != nil {
 			w.familiarCommandLocked(fs, sess, cmd)
 			return

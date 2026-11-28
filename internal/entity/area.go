@@ -658,6 +658,9 @@ func (a SpellArea) asTaunt() SpellArea {
 // areaCentreLocked is where a cast's area lies now: on its first target for an
 // area round its target, else on its caster. Must be called with the lock held.
 func (w *World) areaCentreLocked(caster *Player, cs *castState) (x, y, z float32) {
+	if cs.from != nil {
+		return cs.from.X, cs.from.Y, cs.from.Z // a totem's pulse (totem.go)
+	}
 	if cs.spell.Area.Centre == AreaOnTarget && len(cs.targets) > 0 {
 		if t := w.Players[cs.targets[0]]; t != nil {
 			return t.X, t.Y, t.Z
@@ -673,6 +676,9 @@ func (w *World) areaCentreLocked(caster *Player, cs *castState) (x, y, z float32
 // with the lock held.
 func (w *World) areaPlaceLocked(caster *Player, cs *castState) areaPlace {
 	x, y, z := w.areaCentreLocked(caster, cs)
+	if cs.from != nil { // a totem's pulse: its sight is the totem's (totem.go)
+		return areaPlace{world: cs.from.World, caster: [3]float32{x, y, z}, centre: [3]float32{x, y, z}}
+	}
 	return areaPlace{world: caster.World, caster: [3]float32{caster.X, caster.Y, caster.Z}, centre: [3]float32{x, y, z},
 		onOther: cs.spell.Area.Centre == AreaOnTarget && len(cs.targets) > 0}
 }

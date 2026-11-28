@@ -86,6 +86,9 @@ func enums() map[string][]EnumValue {
 		"class": classEnum(),
 		// classdefs.wire_class and like_class (entity/class.go): a class every client has
 		"wireclass": classEnum()[:15],
+		// totems.targets (database/totems.go)
+		"totemtargets": {{Value: 0, Label: "Its owner's group"}, {Value: 1, Label: "Its owner's raid"}, {Value: 2, Label: "Every friendly player"},
+			{Value: 3, Label: "Creatures (and its owner's PvP foes)"}},
 		// racedefs.wire_race (entity/race.go): a race every client has
 		"wirerace": raceEnum()[:10],
 		"sex":      numbered("Male", "Female"),
@@ -3277,6 +3280,31 @@ var catalog = map[string]tableNote{
 			"description": {Label: "Description", Section: "Creation", Help: "the create page's text for the race (world.open_races: a client that can offers the race at creation)"},
 			"class_mask":  {Label: "Classes", Section: "Creation", Help: "the classes creation offers it when every class is not open to every race (world.all_classes off): bit N class N, WAR 1 ... ALC 16384; 0 its wire race's"},
 			"city":        {Label: "Human city", Section: "Creation", Help: "for a race passing as a human, the city it starts in where it has no start rows of its own: 1 Freeport (east), 2 Qeynos (west); 0 for any other"},
+		},
+	},
+	"totems": {
+		Label: "Totems", Group: "New characters", Title: "name", Sort: "spellid",
+		Help: "The Totemcaller's totems (entity/totem.go), a row a totem spell. The spell's landing plants a rooted totem at its caster's " +
+			"feet (no count limit), untargetable and fought by nothing, losing drain hit points every 6 s from hp (5000 and 100: five " +
+			"minutes; its hit points on the pet bar are its owner's timer), casting pulse_spell as its owner every pulse_every_ms on " +
+			"its targets within radius. It goes at its owner's death, logout and world change, and never stands in the CTF arena.",
+		Live:   "At once for new plantings; a totem standing keeps its row until it goes.",
+		Show:   []string{"spellid", "name", "model", "hp", "drain", "pulse_spell", "pulse_every_ms", "radius", "targets"},
+		Search: []string{"name", "note", "source", "aura"},
+		Cols: map[string]colNote{
+			"spellid":        {Label: "Spell", Help: "the spellpattern row in the caster's book whose landing plants it"},
+			"name":           {Label: "Name", Help: "its name over it (23 bytes at most)"},
+			"model":          {Label: "Body", Format: hex32, Look: lookChar, Store: storeInt32, Help: "CHAR.ESF DictID (the elementalings, spirits)"},
+			"size":           {Label: "Size", Help: "its body's size, 1 its own"},
+			"hp":             {Label: "Hit points", Help: "what it is planted with"},
+			"drain":          {Label: "Drain", Help: "hit points it loses each regen tick (6 s); its life is hp / drain x 6 s"},
+			"pulse_spell":    {Label: "Pulse spell", Help: "a spellpattern row (in no book) it casts as its owner; 0 none"},
+			"pulse_every_ms": {Label: "Pulse every (ms)", Help: "1000 to 600000; the first pulse at the planting"},
+			"radius":         {Label: "Radius", Help: "how far from it a pulse reaches"},
+			"targets":        {Label: "Targets", Enum: "totemtargets", Help: "whom a pulse lands on"},
+			"aura":           {Label: "Aura", Help: "an npctint row's name for vanilla's look (none on a PS2)"},
+			"note":           {Label: "Note", Help: "why"},
+			"source":         {Label: "Source", Help: "gm, or the data tool that wrote it"},
 		},
 	},
 	"classdefs": {

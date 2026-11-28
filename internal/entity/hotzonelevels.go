@@ -15,7 +15,7 @@ func (w *World) CreatureLevelsNear(world uint8, x, z, radius float32) (lo, hi in
 	r2 := radius * radius
 	for _, npc := range w.NPCs {
 		if npc == nil || npc.World != world || npc.NPCType&0x80 != 0 || npc.Dummy != NotDummy || npc.Owner != 0 ||
-			npc.Temporary || npc.isMerc() || npc.isFamiliar() || npc.Level <= 0 {
+			npc.Temporary || npc.isMerc() || npc.isFamiliar() || npc.isTotem() || npc.Level <= 0 {
 			continue
 		}
 		if dx, dz := npc.SpawnX-x, npc.SpawnZ-z; dx*dx+dz*dz > r2 {

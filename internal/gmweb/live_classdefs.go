@@ -69,3 +69,41 @@ func (s *Server) refreshClassLabels(before, after map[string]any) {
 		s.d.World.RefreshClassLabels(s.d.DB)
 	}
 }
+
+// checkTotemRow holds a totems row to one the game can use
+// (database.CheckTotemRow), on the columns the change has, the rest the
+// defaults.
+func checkTotemRow(row map[string]any) error {
+	r := database.TotemRow{SpellID: 1, Name: "x", Model: 1, Size: 1, HP: 5000, Drain: 100, PulseEvery: 6000, Radius: 20}
+	ints := map[string]*int{"spellid": &r.SpellID, "hp": &r.HP, "drain": &r.Drain, "pulse_spell": &r.PulseSpell,
+		"pulse_every_ms": &r.PulseEvery, "targets": &r.Targets}
+	for col, dst := range ints {
+		if v, ok := row[col]; ok {
+			f, fok := asFloat(v)
+			if !fok || f != math.Trunc(f) {
+				return badRequest("%s is a whole number", col)
+			}
+			*dst = int(f)
+		}
+	}
+	for col, dst := range map[string]*float64{"size": &r.Size, "radius": &r.Radius} {
+		if v, ok := row[col]; ok {
+			f, fok := asFloat(v)
+			if !fok {
+				return badRequest("%s is a number", col)
+			}
+			*dst = f
+		}
+	}
+	if v, ok := row["model"]; ok {
+		f, _ := asFloat(v)
+		r.Model = int64(f)
+	}
+	if v, ok := row["name"]; ok {
+		r.Name, _ = v.(string)
+	}
+	if why := database.CheckTotemRow(r); why != "" {
+		return badRequest("%s", why)
+	}
+	return nil
+}

@@ -321,6 +321,9 @@ type castState struct {
 	caster         EntityID
 	targets        []EntityID
 	others         []EntityID // an area spell's others (area.go)
+	// from is a totem whose pulse this is (totem.go): its area's centre and
+	// the place its sight is looked at from, its caster its owner
+	from *NPC
 	ends           time.Time  // the cast time over: the caster may cast again
 	lands          time.Time
 	castEnds       time.Time // the cast time itself over (ends less castBusy)
@@ -1532,6 +1535,10 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 	}
 	if f := cs.spell.Familiar; f != nil { // an item's familiar: its caster's, nothing else lands (familiar.go)
 		w.summonFamiliarLocked(caster, casterSess, f, now)
+		return false
+	}
+	if t := TotemDefOf(cs.spell.SpellID); t != nil && cs.from == nil { // a totem's spell: one more totem, nothing else lands (totem.go)
+		w.plantTotemLocked(caster, casterSess, t, now)
 		return false
 	}
 	for _, e := range d.Effects {

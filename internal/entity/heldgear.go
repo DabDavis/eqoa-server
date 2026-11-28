@@ -247,7 +247,7 @@ func (n *NPC) carryKit(without uint8) {
 // lock held.
 func (w *World) heldKeepsWholeLocked(npc *NPC, r HeldGearRules) (bool, HeldChance) {
 	if !r.On || npc.Owner != 0 || npc.Charm != nil || npc.Temporary || npc.SpawnOnly || npc.Dummy != NotDummy ||
-		npc.isMerc() || npc.isFamiliar() || npc.isMercPet() || npc.isMonkey() || npc.DuelSpawn() || npc.Summoned() ||
+		npc.isMerc() || npc.isFamiliar() || npc.isTotem() || npc.isMercPet() || npc.isMonkey() || npc.DuelSpawn() || npc.Summoned() ||
 		npc.NPCType&0x80 != 0 || npc.NoSelect || IsDungeonWorld(npc.World) {
 		return true, HeldChance{}
 	}

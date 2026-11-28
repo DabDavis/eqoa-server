@@ -103,6 +103,8 @@ type KeptPlayer struct {
 	Mercs    []KeptMerc    `json:"mercs,omitempty"`
 	Merc     *KeptMerc     `json:"merc,omitempty"`
 	Familiar *KeptFamiliar `json:"familiar,omitempty"`
+	// Totems are its totems standing (totem.go), oldest first
+	Totems []KeptTotem `json:"totems,omitempty"`
 	// GMModes: its GM modes, Safe Mode and the rest (keepgm.go), nil none
 	GMModes *KeptGMModes `json:"gm_modes,omitempty"`
 	// NPCDebuffs: its client draws its effects on creatures under their plates (npcdebuffs.go)
@@ -210,6 +212,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.SidePet = w.keptSidePetLocked(p, now) // stackcharm.go
 	k.Mercs = w.keptMercsLocked(p, now)     // keepmerc.go
 	k.Familiar = w.keptFamiliarLocked(p)
+	k.Totems = w.keptTotemsLocked(p, now)
 	w.ctfKeptAwayLocked(p, &k) // what waits outside the arena, carried as if out (ctfaway.go)
 	k.GMModes = w.keptGMModesLocked(p)
 	return k, true

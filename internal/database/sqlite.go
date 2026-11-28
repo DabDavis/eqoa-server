@@ -915,6 +915,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureClassDefs(); err != nil { // classdefs.go: the classes the game does not have
 		return err
 	}
+	if err := db.ensureTotems(); err != nil { // totems.go: the Totemcaller's totems
+		return err
+	}
 	if err := db.ensureCharDyes(); err != nil { // chardyes.go
 		return err
 	}

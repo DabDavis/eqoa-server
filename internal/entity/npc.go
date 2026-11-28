@@ -415,6 +415,8 @@ type NPC struct {
 	familiar *familiarState
 	// monkey is a Barrel of Monkeys' monkey's (monkeys.go: never owned)
 	monkey *monkeyState
+	// totem is a Totemcaller's totem's (totem.go: never owned)
+	totem *totemState
 	// mercPet is the merc whose pet this is (mercpet.go: Owner its merc's
 	// hirer's), nil for every other NPC
 	mercPet *mercState

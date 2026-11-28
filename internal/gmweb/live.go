@@ -153,6 +153,14 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return msg
 	case "classdefs":
 		return s.liveClassDefs() // live_classdefs.go
+	case "totems":
+		if s.d.DB == nil {
+			return "no world is running: at the next start"
+		}
+		if err := entity.LoadTotems(s.d.DB); err != nil {
+			return "not applied to the world: " + err.Error()
+		}
+		return "at once for new plantings"
 	case "chardyes":
 		return s.liveDyes(before, after) // live_dyes.go
 	case "petdyes":

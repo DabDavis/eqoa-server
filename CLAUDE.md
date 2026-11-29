@@ -163,6 +163,15 @@ change no entity**, or `tickLocked` hands the view's pass nil (`chancache.go`, "
 its roamers are the map's own while `npcGen` and the map's size hold (`roamersInWorldLocked`), so the map is written
 only by `putNPCLocked`/`dropNPCLocked`; tests check both (`chanViewCheck`, `roamKnownCheck`).
 
+**Split passes** (2026-11-29, `entity/tickpar.go`, `tickpar_passes.go`): the channels' pass and the view's run each
+session's part on `tick_workers` goroutines (config; 0 = GOMAXPROCS, at least 2; **1 = one thread**;
+`EQOA_TICK_WORKERS` wins) while the lock is held, with the same bytes. **Code called from `layChannelLocked`,
+`fillChanEntryLocked`, `viewCandidatesLocked`, `viewOrderLocked` or `viewAssignLocked` runs on several goroutines at
+once: it may write only the session's own tables and channels or its own entry, never a shared map, counter, RNG or
+log line**; a lazily kept value is made in the fill (as `classKey`). One session's turn reads another's tables only
+through a player's target (`targetOfLocked`); the split pass gives each the target of its turn (`tickPar.targetOf`).
+`TestTickParallelIsSerial` and `TestTickParallelTargetsAtTheirTurn` hold both ways equal; run `-race` after a change.
+
 **The tick timer** (`entity/ticktime.go`) times each system as a lap: a `Tick:` log line every minute, a turn past
 50 ms its own line, `#ticks` in the game.
 
@@ -282,7 +291,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Bestiary: the creature kinds each character met (hate) and killed, by the zone they spawn in (the map's camps' zones, a heroic dungeon, a town's wilds); vanilla's Character > Bestiary pages (0x7EF4/0x7EF5); off where the QoL additions are | `entity/bestiary.go`, `handlers/bestiary.go`, table `charbestiary` |
 | Capture the flag, the siege | `entity/ctf*.go`, `entity/siege.go`, `handlers/ctf.go`, `handlers/siege.go`, `world.ctf`, `world.siege` |
 | Player homes (instanced world) | `entity/homes.go`, `handlers/homes.go`, `world.homes` |
-| Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
+| Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`; its boss dead, the copy is locked to the players in the fight, their loot alone, and closes 5 min after the last roll, or sooner once everyone has left, `entity/raidclose.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
 | Mail, resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
 | Bug reports as petitions with the server's view | `handlers/bugreport.go`, `petitionview.go`; bug board `handlers/bugboard.go` |
 | Idea Contributors board (adopted feature requests) | `handlers/ideaboard.go`, table `petitionadopted`; mark with `tools/adopt_feature.py` or the panel's Adopted features |

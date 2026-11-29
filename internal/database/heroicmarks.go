@@ -255,6 +255,7 @@ func installHeroicTeleport(tx *sql.Tx, set *HeroicMarkSet) error {
 	rec := heroicItem(to.ID, to.Name,
 		fmt.Sprintf("Use to travel to %s. %d charges. %d-second cast.", to.Place, HeroicTeleportCharges, HeroicTeleportSeconds), 32767)
 	rec.ItemIcon = 414194432 // travel stone
+	rec.ProcAnim = ItemTypeGem // at 0 CLIENT files it as loot, with no Use
 	if err := ensureHeroicItem(tx, &rec); err != nil {
 		return err
 	}

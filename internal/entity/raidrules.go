@@ -287,12 +287,16 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 		return nil
 	}
 	k := &RaidKill{Group: g.ID, Rule: g.rules.loot, Leader: seatOf(w, leader, false)}
+	fought := w.raidFoughtLocked(npc) // a Heroic Raid's loot is its fighters' alone (raidclose.go)
+	if fought != nil && k.Rule == LootMaster && !fought[leader.CharServerID] {
+		k.Rule = LootNeedGreed
+	}
 	if npc.tmpl != nil {
 		k.TemplateHPPct = npc.tmpl.HPPct
 	}
 	for _, id := range g.Members {
 		m := w.Players[id]
-		if m == nil {
+		if m == nil || fought != nil && !fought[m.CharServerID] {
 			continue
 		}
 		s := seatOf(w, m, false)
@@ -310,14 +314,14 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 	}
 	for _, c := range claims {
 		m := w.Players[c.player]
-		if c.group != g.ID || m == nil || m.GroupID == g.ID {
-			continue // another raid's, gone, or back in this one (a seat already)
+		if c.group != g.ID || m == nil || m.GroupID == g.ID || fought != nil && !fought[m.CharServerID] {
+			continue // another raid's, gone, back in this one (a seat already), or not in the fight
 		}
 		s := seatOf(w, m, true)
 		k.Seats = append(k.Seats, s)
 		k.Members = append(k.Members, s)
 	}
-	log.Printf("Raid: group %d's kill of %q under %s: %d seats, %d members", g.ID, npc.Name, g.rules.loot, len(k.Seats), len(k.Members))
+	log.Printf("Raid: group %d's kill of %q under %s: %d seats, %d members", g.ID, npc.Name, k.Rule, len(k.Seats), len(k.Members))
 	return k
 }
 

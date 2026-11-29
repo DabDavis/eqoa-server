@@ -77,7 +77,7 @@ func TestHeroicMarksRedemption(t *testing.T) {
 	spend(HeroicRelic, 40, ErrHeroicClaimed)
 	for range 2 {
 		stone := spend(HeroicTeleport, 40, nil).Item
-		if stone.Charges != 50 || stone.Pattern.PatternID != set.Teleport.ID {
+		if stone.Charges != 50 || stone.Pattern.PatternID != set.Teleport.ID || stone.Pattern.ProcAnim != ItemTypeGem {
 			t.Fatalf("bad teleport item: %+v", stone)
 		}
 	}

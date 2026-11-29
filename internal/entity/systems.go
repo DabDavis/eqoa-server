@@ -113,6 +113,7 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.potionSystem(now)
 	t.mark(tsPotions)
 	gone := w.corpseSystem(now)
+	gone = append(gone, w.takeRaidCorpsesLocked()...)
 	w.creaturePetsSystem(now) // the pets creatures summon (creaturepets.go)
 	t.mark(tsCorpses)
 	w.roamSystem(now)
@@ -561,6 +562,9 @@ func (w *World) entityChannelSyncSystem() {
 	// mercs"; pprof: entity channel sync 13% of a shard's CPU)
 	cache := &w.chanCache
 	cache.reset()
+	if w.entityChannelsSplitLocked(cache) { // on the tick's workers (tickpar_passes.go)
+		return
+	}
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
 			return true

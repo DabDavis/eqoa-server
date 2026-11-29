@@ -42,6 +42,12 @@ server:
   # tick spends its time on. Loopback only: it is no one else's. Unset: off.
   # pprof_addr: "127.0.0.1:6061"
 
+  # The tick's per-player passes (entity channels, the view) split across
+  # this many goroutines under the world lock: 0 or unset the cores (at
+  # least 2), 1 one thread as before. The bytes sent are the same either
+  # way. EQOA_TICK_WORKERS, when set, wins.
+  # tick_workers: 0
+
 world:
   tick_rate: 100ms
 

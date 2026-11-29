@@ -42,6 +42,9 @@ type KillCredit struct {
 	// Raid is the killer's raid's loot rule and seats when it has one but free for
 	// all (raidrules.go's RaidKill), nil otherwise
 	Raid *RaidKill
+	// Fought are the characters in the raid fight the creature was part of, the
+	// only ones who may loot it; nil for any other creature (raidclose.go)
+	Fought map[uint32]bool
 	// HeroicBoss identifies a credited clear with a mark catalog.
 	HeroicBoss string
 	// OpenAt is when the corpse is anyone's to loot, its kill group's or not: six
@@ -113,7 +116,7 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 		spawn = 0
 	}
 	c := KillCredit{NPCName: npc.Name, NPCSpawn: spawn, NPCID: npc.ServerID, Died: npc.DeathTime, Level: npc.Level, World: npc.World, X: npc.X, Z: npc.Z, Raid: raid,
-		Group: p.GroupID, OpenAt: openAt, OriginalRow: npc.row()}
+		Group: p.GroupID, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc)}
 	if l := w.leaderOfLocked(w.groups[p.GroupID]); p.GroupID != 0 && l != nil {
 		c.Leader = l.CharServerID
 	}

@@ -1,0 +1,189 @@
+package entity
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+const (
+	testSlowBody  = 0x0A000001 // four swings of 1.5 s, holds nothing
+	testArmedBody = 0x0A000002 // holds items, each action a length of its own
+)
+
+// withBodySwings gives the server the tests' bodies for one test.
+func withBodySwings(t *testing.T) {
+	t.Helper()
+	was := bodySwings.Load()
+	t.Cleanup(func() { bodySwings.Store(was) })
+	ms := func(v int) time.Duration { return time.Duration(v) * time.Millisecond }
+	armed := map[int]time.Duration{}
+	for a := 22; a <= 42; a++ {
+		armed[a] = ms(500 + a)
+	}
+	SetBodySwings(map[uint32]BodySwings{
+		testSlowBody:  {Actions: map[int]time.Duration{22: ms(1500), 23: ms(1500), 24: ms(1500), 25: ms(1500), 26: ms(100)}},
+		testArmedBody: {Holds: true, Actions: armed},
+	})
+}
+
+// The hit's time is the body's four swings, by what it holds; a man's for a body not known; the other
+// visuals' own; none for a visual of no swings.
+func TestCritSwing(t *testing.T) {
+	npc := func(body int64, primary, secondary int, types ...byte) *NPC {
+		n := &NPC{ModelID: body, PrimaryWeapon: primary, SecondaryWeapon: secondary}
+		if len(types) == 2 {
+			n.PrimaryType, n.SecondaryType = types[0], types[1]
+		}
+		return n
+	}
+	sum := func(actions ...int) time.Duration {
+		var d time.Duration
+		for _, a := range actions {
+			d += time.Duration(500+a) * time.Millisecond
+		}
+		return d
+	}
+	if d := critSwing(npc(0x0A0000FF, 0, 0), templateSpecialFX); d != critSwingDefault {
+		t.Errorf("a body not known: %v, want %v", d, critSwingDefault)
+	}
+	withBodySwings(t)
+	for _, c := range []struct {
+		what string
+		npc  *NPC
+		fx   uint32
+		want time.Duration
+	}{
+		{"a body not known", npc(0x0A0000FF, 0, 0), templateSpecialFX, critSwingDefault},
+		{"the slow body", npc(testSlowBody, 0, 0), templateSpecialFX, 6 * time.Second},
+		{"the slow body given a two-hander it cannot hold", npc(testSlowBody, 5, 0, 2, 0), templateSpecialFX, 6 * time.Second},
+		{"bare hands", npc(testArmedBody, 0, 0), templateSpecialFX, sum(22, 23, 24, 25)},
+		{"a type with no weapon", npc(testArmedBody, 0, 0, 2, 0), templateSpecialFX, sum(22, 23, 24, 25)},
+		{"a one-hander", npc(testArmedBody, 5, 0, 1, 0), templateSpecialFX, sum(22, 25, 24, 41)},
+		{"two one-handers", npc(testArmedBody, 5, 6, 1, 1), templateSpecialFX, sum(24, 25, 40, 41)},
+		{"a two-hander", npc(testArmedBody, 5, 0, 2, 0), templateSpecialFX, sum(26, 26, 42, 42)},
+		{"three swings of their own", npc(testArmedBody, 5, 0, 1, 0), 0x768BAF20, sum(26, 29, 42) + critFXLead},
+		{"a shot", npc(testSlowBody, 0, 0), 0x45EAC4A3, 700 * time.Millisecond},
+		{"a visual of no swings", npc(testSlowBody, 0, 0), WereInfectFX, 0},
+	} {
+		if d := critSwing(c.npc, c.fx); d != c.want {
+			t.Errorf("%s: %v, want %v", c.what, d, c.want)
+		}
+	}
+}
+
+// On a body whose four swings take its whole 6 s round, the crit's animation begins at 0.5 s and its
+// hit lands at 6.5 s; the next round, due at 6 s, begins only after it, whole and on time with its own
+// swing (its four hits at their times, none of them due already).
+func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
+	withBodySwings(t)
+	r := newCritRig(t)
+	r.brute.ModelID = testSlowBody
+	p, sess := r.player("Hero", 2001.5, 100)
+	p.AC = 1763
+	r.fight(r.brute, p.ServerID)
+	var l fightLog
+	for d := time.Duration(0); d < 12*time.Second; d += 100 * time.Millisecond {
+		p.HP = p.MaxHP
+		r.tick(d)
+		l.take(r, d, drain(sess))
+	}
+	if got, want := fmt.Sprint(l.crits), ds(500); got != want {
+		t.Errorf("the crit's animation at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(6500); got != want {
+		t.Errorf("its hit at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(6600); got != want {
+		t.Errorf("the next swing at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(7100, 7600, 8300, 9000); got != want {
+		t.Errorf("its hits at %s, want %s", got, want)
+	}
+}
+
+// What was decided as the animation began stays so: the hit lands on a player who stepped out of
+// reach during it, and not on the one the creature turned to; no round begins at the other first.
+func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
+	r := newCritRig(t)
+	p, sess := r.player("Hero", 2001.5, 100)
+	q, qsess := r.player("Other", 2001.5, 101)
+	r.fight(r.brute, p.ServerID)
+	var l, lq fightLog
+	for d := time.Duration(0); d < 4*time.Second; d += 100 * time.Millisecond {
+		if d == time.Second {
+			p.X = r.brute.X + 15
+			r.fight(r.brute, q.ServerID)
+		}
+		r.tick(d)
+		l.take(r, d, drain(sess))
+		lq.take(r, d, drain(qsess))
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(3200); got != want {
+		t.Errorf("the hit on its target at %s, want %s", got, want)
+	}
+	if len(lq.critHits) != 0 {
+		t.Errorf("the hit on the other at %v", lq.critHits)
+	}
+	if len(lq.swings)+len(lq.crits) < 1 || len(lq.swings) > 0 && lq.swings[0] <= 3200*time.Millisecond {
+		t.Errorf("swings %v, crits %v: a round began before the hit", lq.swings, lq.crits)
+	}
+}
+
+// A crit under way lands nothing once its creature is dead, a new spawn, a pet or its fight is over.
+func TestACritUnderWayEnds(t *testing.T) {
+	for what, end := range map[string]func(r *critRig, p *Player){
+		"dead":              func(r *critRig, _ *Player) { r.brute.Dead = true },
+		"another spawn":     func(r *critRig, _ *Player) { r.brute.spawnGen++ },
+		"its fight over":    func(r *critRig, _ *Player) { r.brute.CurrentEnemy, r.brute.Threats = 0, nil },
+		"a pet":             func(r *critRig, p *Player) { r.brute.Owner = p.ServerID },
+		"its target dead":   func(_ *critRig, p *Player) { p.HP = 0 },
+		"nothing (it hits)": func(*critRig, *Player) {},
+	} {
+		r := newCritRig(t)
+		p, sess := r.player("Hero", 2001.5, 100)
+		r.fight(r.brute, p.ServerID)
+		var l fightLog
+		for d := time.Duration(0); d < 4*time.Second; d += 100 * time.Millisecond {
+			if d == 2*time.Second {
+				end(r, p)
+			}
+			r.tick(d)
+			l.take(r, d, drain(sess))
+		}
+		want := 0
+		if what == "nothing (it hits)" {
+			want = 1
+		}
+		if len(l.crits) == 0 || l.crits[0] != 500*time.Millisecond || len(l.critHits) != want {
+			t.Errorf("%s: animations %v, hits %v; want the first animation at 0.5 s and %d hits", what, l.crits, l.critHits, want)
+		}
+	}
+}
+
+// The file cmd/modelbake -swings writes: a line a body, # a comment.
+func TestLoadBodySwings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "swings.txt")
+	load := func(s string) (map[uint32]BodySwings, error) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return LoadBodySwings(path)
+	}
+	m, err := load("# swings\n0A000001 0 22:1500 23:900\n\n0A000002 1 26:1000  # armed\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := m[testSlowBody], m[testArmedBody]; len(m) != 2 || a.Holds || a.Actions[22] != 1500*time.Millisecond ||
+		a.Actions[23] != 900*time.Millisecond || !b.Holds || b.Actions[26] != time.Second {
+		t.Errorf("%v", m)
+	}
+	for _, bad := range []string{"0A000001\n", "0A000001 0\n", "0A000001 2 22:1\n", "0A000001 0 22\n", "0A000001 0 22:-5\n", "body 0 22:5\n"} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%q read", bad)
+		}
+	}
+}

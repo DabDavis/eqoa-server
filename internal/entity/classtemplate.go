@@ -229,6 +229,8 @@ type templateFight struct {
 	timedLeft  time.Duration
 	timedSeen  time.Time
 	critRounds bool
+	// critLands is when its last special's hit lands, its animation over (critswing.go)
+	critLands time.Time
 	// kickLeft and kickSeen are its kick's clock (KickEvery), as timedLeft's
 	kickLeft time.Duration
 	kickSeen time.Time
@@ -1401,6 +1403,7 @@ func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID) 
 // caster still there, alive, not since a pet, by the template it was cast
 // by. Every tick; must be called with the lock held.
 func (w *World) templateSystem(now time.Time) {
+	w.critLandSystem(now) // the specials' hits (critswing.go)
 	if len(w.npcCasts) == 0 {
 		return
 	}
@@ -1930,15 +1933,49 @@ func templateJitter(base, jitter float64) time.Duration {
 	return time.Duration(math.Max(d, 0) * float64(time.Second))
 }
 
-// templateSpecialHitLocked lands a templated NPC's special on target (a
-// player, or a player's pet): its 0x00B1 of cast 0 with its visual, the level
-// times special_damage (or special_fixed: specialFigure), fixed and through any armour, a death, and the
+// templateSpecialHitLocked is a templated NPC's special on target (a
+// player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and as
+// that animation ends (critswing.go) its hit, the level times special_damage
+// (or special_fixed: specialFigure), fixed and through any armour, a death, and the
 // target's damage shields' answer as to a melee hit. Must be called with the
 // lock held.
 func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Time) {
-	t := npc.tmpl
-	// an add's is its creature's of its level, at its share (summon.go)
-	w.templateStrikeLocked(npc, target, now, npc.shared(specialFigure(t, npc.figureLevel())), specialName(t))
+	t, fx := npc.tmpl, specialVisual(npc.tmpl)
+	after := critSwing(npc, fx)
+	if after <= 0 {
+		// an add's is its creature's of its level, at its share (summon.go)
+		w.templateStrikeLocked(npc, target, now, npc.shared(specialFigure(t, npc.figureLevel())), specialName(t))
+		return
+	}
+	if !w.templateStrikesLocked(npc, target) {
+		return
+	}
+	w.broadcastNPCSwingLocked(npc, target, 0, fx)
+	f := npc.fight()
+	f.critLands = now.Add(after)
+	w.critStrikes = append(w.critStrikes, critStrike{npc: npc, gen: npc.spawnGen, tmpl: t, fight: f, target: target, lands: f.critLands})
+}
+
+// specialVisual is the template's special's visual.
+func specialVisual(t *ClassTemplate) uint32 {
+	if t.SpecialFX != 0 {
+		return t.SpecialFX
+	}
+	return templateSpecialFX
+}
+
+// templateStrikesLocked reports target one a fixed hit of npc's template may land on: the NPC a
+// trigger set it on, a living player not apart from it, or a living pet. Must be called with the
+// lock held.
+func (w *World) templateStrikesLocked(npc *NPC, target EntityID) bool {
+	if w.castFoeLocked(npc, target) != nil {
+		return true
+	}
+	if p := w.Players[target]; p != nil {
+		return !p.IsDead() && !w.apartLocked(p, npc)
+	}
+	pet := w.NPCs[target]
+	return pet != nil && pet.Owner != 0 && !pet.Dead
 }
 
 // templateKickLocked is its template's kick on its own clock (KickEvery): the first KickFirst
@@ -1976,24 +2013,30 @@ func (w *World) templateStrikeLocked(npc *NPC, target EntityID, now time.Time, d
 // infection: werecrit.go). Must be called with the lock held.
 func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time, damage int, name string, fx uint32,
 	landed func(*session.Session, *Player)) {
-	t := npc.tmpl
 	if fx == 0 {
-		fx = t.SpecialFX
+		fx = specialVisual(npc.tmpl)
 	}
-	if fx == 0 {
-		fx = templateSpecialFX
+	if !w.templateStrikesLocked(npc, target) {
+		return
+	}
+	w.broadcastNPCSwingLocked(npc, target, 0, fx)
+	w.templateStrikeLandLocked(npc, target, now, damage, name, landed)
+}
+
+// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's as its
+// animation ends (critswing.go). Nothing on a target it may not land on by now. Must be called with
+// the lock held.
+func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string,
+	landed func(*session.Session, *Player)) {
+	if !w.templateStrikesLocked(npc, target) {
+		return
 	}
 	if foe := w.castFoeLocked(npc, target); foe != nil {
 		// the NPC a trigger set it on with casts (SetNPCOn): through any armour too
-		w.broadcastNPCSwingLocked(npc, target, 0, fx)
 		w.castFoeHitLocked(npc, foe, damage, name, now)
 		return
 	}
 	if p := w.Players[target]; p != nil {
-		if p.IsDead() || w.apartLocked(p, npc) {
-			return
-		}
-		w.broadcastNPCSwingLocked(npc, target, 0, fx)
 		damage = w.formulaDamage(damage, dmgIn{src: srcNPC, kind: dkSpecial, an: npc, dp: p, raw: damage}) // dmgformula.go
 		w.damagePlayerFromNPCLocked(npc, p, damage)
 		p.StatsDirty = true
@@ -2018,10 +2061,6 @@ func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time,
 		return
 	}
 	pet := w.NPCs[target]
-	if pet == nil || pet.Owner == 0 || pet.Dead {
-		return
-	}
-	w.broadcastNPCSwingLocked(npc, target, 0, fx)
 	pet.HP = w.dpsTakeHPLocked(pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)

@@ -430,28 +430,29 @@ func TestTheMeleeKicksAndTheTankTakesLess(t *testing.T) {
 		t.Errorf("a player's hit on the tank %d, on a plain creature %d", got, base)
 	}
 	r.fight(brute, p.ServerID)
-	var kicks []time.Duration
-	for d := time.Duration(0); d <= 4*time.Second; d += 100 * time.Millisecond {
+	var kicks, kickHits []time.Duration
+	for d := time.Duration(0); d <= 7*time.Second; d += 100 * time.Millisecond {
 		r.tick(d)
 		msgs := drain(sess)
+		for _, f := range damageIndications(msgs) {
+			if f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252 {
+				kickHits = append(kickHits, d)
+			}
+		}
 		for _, c := range castsIn(msgs) {
 			if c.caster == r.objectID(brute.ServerID) && c.fx == templateSpecialFX {
 				if c.ms != 0 {
 					t.Errorf("the kick's cast time %d", c.ms)
 				}
 				kicks = append(kicks, d)
-				found := false
-				for _, f := range damageIndications(msgs) {
-					found = found || f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252
-				}
-				if !found {
-					t.Errorf("no 0x00DB of 252 with the kick: %v", damageIndications(msgs))
-				}
 			}
 		}
 	}
 	if fmt.Sprint(kicks) != fmt.Sprint([]time.Duration{2500 * time.Millisecond}) {
 		t.Errorf("kicks at %v, want one at 2.5 s", kicks)
+	}
+	if got, want := fmt.Sprint(kickHits), ds(5200); got != want { // its animation over (critswing.go)
+		t.Errorf("the kick's 252 at %s, want %s", got, want)
 	}
 }
 
@@ -683,20 +684,18 @@ func TestATimedSpecialComesOnItsClock(t *testing.T) {
 			guard.endRound()
 			r.fight(brute, p.ServerID)
 			r.fight(guard, q.ServerID)
-			var at []time.Duration
+			var at, hits []time.Duration
 			for d := time.Duration(0); d <= 70*time.Second; d += 100 * time.Millisecond {
 				r.tick(d)
 				msgs := drain(sess)
+				for _, f := range damageIndications(msgs) {
+					if f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252 {
+						hits = append(hits, d-critSwingDefault)
+					}
+				}
 				for _, cc := range castsIn(msgs) {
 					if cc.caster == r.objectID(brute.ServerID) && cc.fx == templateSpecialFX {
 						at = append(at, d)
-						found := false
-						for _, f := range damageIndications(msgs) {
-							found = found || f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252
-						}
-						if !found {
-							t.Errorf("%s: no 0x00DB of 252 (7.4 x 34, through 1,763 AC) at %v: %v", c.label, d, damageIndications(msgs))
-						}
 					}
 				}
 				for _, cc := range castsIn(drain(qsess)) {
@@ -707,6 +706,9 @@ func TestATimedSpecialComesOnItsClock(t *testing.T) {
 			}
 			if fmt.Sprint(at) != fmt.Sprint(c.want) {
 				t.Errorf("%s: timed specials at %v, want %v", c.label, at, c.want)
+			}
+			if fmt.Sprint(hits) != fmt.Sprint(c.want) {
+				t.Errorf("%s: 0x00DBs of 252 (7.4 x 34, through 1,763 AC) %v after %v, want %v", c.label, critSwingDefault, hits, c.want)
 			}
 			delete(r.w.Players, p.ServerID)
 			delete(r.w.Players, q.ServerID)
@@ -780,25 +782,23 @@ func TestARoamerCritsFromLevelTen(t *testing.T) {
 		brute.endTemplateFight()
 		p, sess := r.player("Hero", 2001.5, 100)
 		r.fight(brute, p.ServerID)
-		crits := 0
+		crits, hits := 0, 0
 		for d := time.Duration(0); d <= 40*time.Second; d += 100 * time.Millisecond {
 			r.tick(d)
 			msgs := drain(sess)
+			for _, f := range damageIndications(msgs) {
+				if f[1] == -int64(math.Round(7.4*float64(c.level))) {
+					hits++
+				}
+			}
 			for _, cc := range castsIn(msgs) {
 				if cc.caster == r.objectID(brute.ServerID) && cc.fx == templateSpecialFX {
 					crits++
-					found := false
-					for _, f := range damageIndications(msgs) {
-						found = found || f[1] == -int64(math.Round(7.4*float64(c.level)))
-					}
-					if !found {
-						t.Errorf("level %d: no 0x00DB of %d: %v", c.level, int(7.4*float64(c.level)+0.5), damageIndications(msgs))
-					}
 				}
 			}
 		}
-		if crits != c.want {
-			t.Errorf("a level %d roamer: %d crits in 40 s, want %d", c.level, crits, c.want)
+		if crits != c.want || hits != c.want {
+			t.Errorf("a level %d roamer: %d crits and %d hits of theirs in 40 s, want %d", c.level, crits, hits, c.want)
 		}
 		// #stats says so
 		lines := strings.Join(r.w.StatsReport(sess, r.objectID(brute.ServerID), r.at(0)), "\n")

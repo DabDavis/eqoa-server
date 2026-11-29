@@ -8,7 +8,12 @@
 // reached at 4.5. Copy the file beside the server (worlds/, which git never
 // takes).
 //
+// With -swings it writes that file instead: each body's attack animations
+// (entity/critswing.go), from which the server times a creature's crit to the
+// end of its last swing. Without the file every crit takes a man's 2.7 s.
+//
 //	modelbake -iso /path/to/frontiers.iso [-out worlds/models.txt]
+//	modelbake -iso /path/to/frontiers.iso -swings worlds/swings.txt
 package main
 
 import (
@@ -25,10 +30,19 @@ import (
 func main() {
 	iso := flag.String("iso", "", "the game's disc image (EverQuest Online Adventures: Frontiers, SLUS-20744)")
 	out := flag.String("out", "worlds/models.txt", "the file the sizes go to")
+	swings := flag.String("swings", "", "write the bodies' attack animations to this file, and no sizes")
 	flag.Parse()
 	if *iso == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	if *swings != "" {
+		n, err := bakeSwings(*iso, *swings)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("%d bodies' swings to %s", n, *swings)
+		return
 	}
 	bodies, err := read(*iso)
 	if err != nil {

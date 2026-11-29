@@ -40,17 +40,17 @@ func TestSpecialFixedLandsItsFigureAtAnyLevel(t *testing.T) {
 		r.fight(r.brute, p.ServerID)
 		src := int64(r.objectID(r.brute.ServerID))
 		var crits []int64
-		for d := time.Duration(0); d < 13*time.Second; d += 100 * time.Millisecond {
+		lands := map[time.Duration]bool{}
+		for d := time.Duration(0); d < 16*time.Second; d += 100 * time.Millisecond {
 			p.HP = p.MaxHP
 			r.tick(d)
 			msgs := drain(sess)
-			crit := false
 			for _, c := range castsIn(msgs) {
 				if c.caster == uint32(src) && c.fx == templateSpecialFX {
-					crit = true
+					lands[d+critSwingDefault] = true // as its animation ends (critswing.go)
 				}
 			}
-			if !crit {
+			if !lands[d] {
 				continue
 			}
 			for _, f := range damageIndications(msgs) {
@@ -60,7 +60,7 @@ func TestSpecialFixedLandsItsFigureAtAnyLevel(t *testing.T) {
 			}
 		}
 		if len(crits) != 2 || crits[0] != 850 || crits[1] != 850 {
-			t.Errorf("level %d: crits for %v, want [850 850] (at 0.5 s and 12.5 s)", level, crits)
+			t.Errorf("level %d: crits for %v, want [850 850] (at 3.2 s and 15.2 s)", level, crits)
 		}
 		r.w.mu.RLock()
 		stats := r.w.templateLineLocked(r.brute, r.at(13*time.Second))

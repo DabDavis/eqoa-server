@@ -598,6 +598,10 @@ class Sorter:
         for t, rows in out.items():
             for r in rows:
                 r["cat"], r["why"], r["do"] = self.one(t, r)
+        # every way a Live drop could go to Heirloom (an R-deletes restore too): never beside its Ascended version there
+        for r in out.get("loottables", []):
+            if r.get("do") == "copy_L_to_H" and self.sh.ascended_shadows(r["key"]):
+                r["cat"], r["why"], r["do"] = "b", "Heirloom's table holds this item's Ascended version (jib board 470)", "leave"
         guard_gm_deletions(out, {s: gm_deleted_spots(self.sh.db[s]) for s in "HL"},
                            {s: hidden_rows(self.sh.db[s]) for s in "HL"}, {s: self.sh.db[s] for s in "HL"})
         self.consistency()

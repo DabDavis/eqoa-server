@@ -221,5 +221,97 @@ class NPCMatching(unittest.TestCase):
         self.assertEqual(copies, [("copy_H_to_L", (SPLIT + 5,)), ("copy_L_to_H", (SPLIT + 5,))])
 
 
+LOOT_SCHEMA = """
+CREATE TABLE loottables (id INTEGER PRIMARY KEY AUTOINCREMENT, tablename TEXT NOT NULL, patternid INTEGER NOT NULL,
+    weight INTEGER NOT NULL DEFAULT 1, minlevel INTEGER NOT NULL DEFAULT 1, maxlevel INTEGER NOT NULL DEFAULT 60,
+    source TEXT NOT NULL DEFAULT 'gm');
+CREATE TABLE lootpool (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, region TEXT NOT NULL DEFAULT '*',
+    npc_name TEXT NOT NULL DEFAULT '', patternid INTEGER NOT NULL, weight INTEGER NOT NULL DEFAULT 1,
+    minlevel INTEGER NOT NULL DEFAULT 1, maxlevel INTEGER NOT NULL DEFAULT 100, source TEXT NOT NULL DEFAULT 'gm');
+CREATE TABLE itemascended (patternid INTEGER PRIMARY KEY, base INTEGER NOT NULL UNIQUE, made TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '');
+"""
+
+
+def make_loot(path, side):
+    db = sqlite3.connect(path)
+    db.executescript(SCHEMA + LOOT_SCHEMA)
+    db.execute("CREATE TABLE shard_label(shard TEXT)")
+    db.execute("INSERT INTO shard_label VALUES (?)", ("heirloom" if side == "H" else "live",))
+    items = [(1001, "Bone Sword", 12, 40), (1002, "archon's heart", 0, 40), (1003, "Teledic's Coif", 1, 45),
+             (1004, "Snow Bracer", 7, 30), (700100, "Divinity", 0, 50)]
+    if side == "H":
+        items += [(990001, "Ascended Bone Sword", 12, 40), (994000, "Wolf Cloak", 2, 30), (994001, "Ascended Wolf Cloak", 2, 30),
+                  (985117, "  ascended DIVINITY ", 0, 50), (990050, "Ascended Snow Bracer", 7, 30)]
+    else:
+        items += [(993500, "Wolf Cloak", 2, 30)]  # the same record under Live's own id
+    db.executemany("INSERT INTO itempattern VALUES (?, ?, ?, ?)", items)
+    if side == "H":
+        db.executemany("INSERT INTO itemascended (patternid, base) VALUES (?, ?)", [(990001, 1001), (994001, 994000), (990050, 1004)])
+        # Heirloom's boss table holds the Ascended versions; work 2582 deleted its row 4585 (an Ascended bracer)
+        db.executemany("INSERT INTO loottables (id, tablename, patternid) VALUES (?, ?, ?)",
+                       [(10, "boss x", 990001), (11, "boss x", 994001), (12, "boss x", 985117)])
+        db.execute("INSERT INTO gm_audit (at, accountid, username, via, ip, action, tbl, rowkey, before, detail) VALUES "
+                   "('2026-11-29T01:00:00Z', 1, 'jibrish', 'panel', '', 'delete', 'loottables', '{\"id\":4585}', ?, 'work 2582')",
+                   (json.dumps({"id": 4585, "tablename": "boss snowgrin", "patternid": 990050}),))
+        db.execute("INSERT INTO gm_audit (at, accountid, username, via, ip, action, tbl, rowkey, before, detail) VALUES "
+                   "('2026-11-29T01:00:01Z', 1, 'jibrish', 'panel', '', 'delete', 'loottables', '{\"id\":4601}', ?, 'a drop gone')",
+                   (json.dumps({"id": 4601, "tablename": "boss y", "patternid": 1004}),))
+        db.execute("INSERT INTO gm_audit (at, accountid, username, via, ip, action, tbl, rowkey, before, detail) VALUES "
+                   "('2026-11-29T01:00:02Z', 1, 'jibrish', 'panel', '', 'delete', 'loottables', '{\"id\":4602}', NULL, 'no before')")
+    else:
+        db.executemany("INSERT INTO loottables (id, tablename, patternid) VALUES (?, ?, ?)",
+                       [(20, "boss x", 1001), (21, "boss x", 993500), (22, "boss x", 700100), (23, "boss x", 1002),
+                        (4585, "epic boss armour", 1003), (4601, "boss y", 1004), (4602, "boss z", 1002)])
+    db.commit()
+    db.close()
+
+
+class LootRows(unittest.TestCase):
+    """jib board 470: (1) a Live drop is not copied to Heirloom where Heirloom's table holds its Ascended version (by
+    itemascended, through a record of another id, a scroll by name), while (2) one with none there still is; (3) an
+    id Heirloom deleted is not Live's row of that id when the deleted row was another drop, or its before is missing;
+    (4) the same table and item still is."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.h, cls.l = os.path.join(cls.tmp.name, "h.db"), os.path.join(cls.tmp.name, "l.db")
+        make_loot(cls.h, "H")
+        make_loot(cls.l, "L")
+        cls.sh = ss.Shards(cls.h, cls.l)
+        cls.sh.compare()
+        cls.out = cls.sh.classify_all()
+        cls.loot = {tuple(r["key"]): r for r in cls.out["loottables"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        for c in cls.sh.db.values():
+            c.close()
+        cls.tmp.cleanup()
+
+    def act(self, table, item):
+        for k, r in self.loot.items():
+            if k[0] == table and item in str(k[1]):
+                return r["action"], r["group"]
+        self.fail(f"no row for {table} {item}: {list(self.loot)}")
+
+    def test_1_not_beside_its_ascended_version(self):
+        for item in ("#1001", "n:wolf cloak|2|30", "#700100"):
+            self.assertEqual(self.act("boss x", item), ("leave", "heirloom-ascended"), item)
+
+    def test_2_a_drop_with_no_ascended_version_still_syncs(self):
+        self.assertEqual(self.act("boss x", "#1002")[0], "copy_L_to_H")
+
+    def test_3_another_drop_under_the_deleted_id_is_not_deleted(self):
+        a, g = self.act("epic boss armour", "#1003")
+        self.assertNotEqual(a, "delete_on_L", "Teledic's coif deleted for Heirloom's Ascended bracer of that id")
+        a, g = self.act("boss z", "#1002")
+        self.assertNotEqual(a, "delete_on_L", "a delete with no before matched")
+
+    def test_4_the_same_drop_deleted_is_handled_as_before(self):
+        self.assertEqual(self.act("boss y", "#1004"), ("delete_on_L", "deleted-on-other"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,7 @@ var (
 	ErrConsumeNoPlayer = errors.New("no living player")
 	ErrConsumeFighting = errors.New("in a fight")
 	ErrConsumeDueling  = errors.New("merchant food or drink in a duel")
+	ErrConsumeCooling  = errors.New("food or drink used again too soon")
 )
 
 // consumable.go — food and drink (F3 20261025-172627, a GM's account of the
@@ -53,6 +54,13 @@ const (
 // ConsumableDuration is how long a meal or a drink lasts (a GM: "about 1
 // minute").
 const ConsumableDuration = time.Minute
+
+// ConsumeCooldown is the least time between a player's uses of food and
+// drink, one for both and every item of either (the user, 2026-11-28: "a
+// 500ms internal cooldown between uses"): each use gives its first tick at
+// once, so pressing it over and over healed as fast as it was pressed. It is
+// the server's alone; nothing is shown for it. A refused use starts none.
+const ConsumeCooldown = 500 * time.Millisecond
 
 // Consumable is a meal or a drink being taken: its item's name and icon, as
 // the effects channel shows them, and its HoT (a meal) or PoT (a drink); Also
@@ -120,7 +128,8 @@ func (c Consumable) effectID() int {
 
 // Consume puts a meal or a drink on the session's player for
 // ConsumableDuration: its effect replaces the last of its kind. It refuses
-// use by an absent or dead player and merchant food or drink during a duel.
+// use by an absent or dead player, merchant food or drink during a duel, and
+// any within ConsumeCooldown of the last taken.
 func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -131,6 +140,10 @@ func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) erro
 	if c.Merchant && w.duelingLocked(p.ServerID) {
 		return ErrConsumeDueling
 	}
+	if now.Before(p.consumeReady) {
+		return ErrConsumeCooling
+	}
+	p.consumeReady = now.Add(ConsumeCooldown)
 	// a meal or a drink is taken in a fight (the owner, 2026-11-13; petition
 	// 1919 had refused a meal in one), its first tick at once, and the fight
 	// ends a meal's heal over time at its next hit or aggressive act

@@ -193,6 +193,26 @@ func TestUseMealRefusals(t *testing.T) {
 	}
 }
 
+// A meal used again too soon (entity.ConsumeCooldown) is kept, with nothing
+// sent and no cheer. The control: the same one once it may be used is taken.
+func TestUseMealTooSoonIsKeptAndSilent(t *testing.T) {
+	f := newScribeFixture(t)
+	got := f.eats(entity.ErrConsumeCooling)
+	cheers := 0
+	f.h.consumed = func(*session.Session) { cheers++ }
+	f.own(f.ware("hearty bread", mealText, -1, 10, -1, -1), 3)
+	f.loadList()
+	mustOps(t, f.use(0))
+	if len(*got) != 1 || f.stackOf("hearty bread") != 3 || cheers != 0 {
+		t.Fatalf("too soon: %d tried, %d bread left, %d cheers; want 1, 3, 0", len(*got), f.stackOf("hearty bread"), cheers)
+	}
+	f.eats(nil)
+	mustOps(t, f.use(0), protocol.OpcodeRemoveInvItem)
+	if f.stackOf("hearty bread") != 2 || cheers != 1 {
+		t.Errorf("then: %d bread left, %d cheers; want 2, 1", f.stackOf("hearty bread"), cheers)
+	}
+}
+
 // The controls: an unworn item that is no meal or drink is not eaten, and
 // gear worn somewhere is no meal whatever its words.
 func TestUseNotAMeal(t *testing.T) {

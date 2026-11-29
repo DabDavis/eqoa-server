@@ -103,15 +103,12 @@ func (w *World) npcRoundLocked(npc *NPC, target *Player, now time.Time, hit func
 // npcRoundAtLocked is npcRoundLocked at anyone by its id (a dummy's round on a
 // pet: dummy.go).
 func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit func() bool) {
+	if npc.critSwinging(now) {
+		return // its crit's animation is on: its hit first (critswing.go)
+	}
 	length, delay, fx, hits := npcRound(npc)
 	if npc.RoundStart.IsZero() || !now.Before(npc.RoundStart.Add(length)) {
-		// a round on from the last one's start, a steady cadence as
-		// the reference server's; the first, or one after a pause, from now
-		next := npc.RoundStart.Add(length)
-		if npc.RoundStart.IsZero() || now.Sub(next) >= length {
-			next = now
-		}
-		npc.RoundStart = next
+		npc.RoundStart = npc.nextRoundStart(length, now)
 		w.npcRoundStartLocked(npc, target, now, delay, fx) // its crit or its swing (critround.go)
 	}
 	if npc.critDue(hits, now) {

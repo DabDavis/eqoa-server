@@ -522,6 +522,14 @@ type WorldConfig struct {
 	OpenRaces  bool `yaml:"open_races"`
 	AllClasses bool `yaml:"all_classes"`
 
+	// CustomClasses offers at character creation the classes of table
+	// classdefs (entity/class.go: the Totemcaller), each to the races of its
+	// row, to a client that can show them (vanilla answering creation's offer
+	// 2), and the server takes them. Unset, off: no class past the game's
+	// fifteen is made (a GM's hand aside). Heirloom only (the owner,
+	// 2026-11-28: "Live never gets it"): Live has no classdefs row either.
+	CustomClasses bool `yaml:"custom_classes"`
+
 	// SkinShades offers the game's ten races more skin shades (the owner,
 	// 2026-11-11: "humans, ogres, gnomes, elfs, etc. can have dark skin like
 	// erudites, erudites can have light skin like humans"): a skin row in the

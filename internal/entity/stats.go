@@ -82,6 +82,7 @@ var classBonus = [...][7]int{
 func LookupBaseStats(race, class int) baseStats {
 	var v [7]int
 	def, custom := customRace(race)
+	cdef, customCls := customClass(class) // a class of classdefs takes its row's bonus
 	for i := range v {
 		v[i] = 60
 		if custom {
@@ -89,7 +90,9 @@ func LookupBaseStats(race, class int) baseStats {
 		} else if race >= 0 && race < len(raceBonus) {
 			v[i] += raceBonus[race][i]
 		}
-		if class >= 0 && class < len(classBonus) {
+		if customCls {
+			v[i] += cdef.Bonus[i]
+		} else if class >= 0 && class < len(classBonus) {
 			v[i] += classBonus[class][i]
 		}
 	}
@@ -101,6 +104,14 @@ func LookupBaseStats(race, class int) baseStats {
 // ranger, monk, bard and rogue, 13 the priests, 10 the casters. The reference server's
 // are the same.
 func hpFactor(class int) int {
+	if d, ok := customClass(class); ok {
+		return d.HPFactor
+	}
+	return gameHPFactor(class)
+}
+
+// gameHPFactor is hpFactor for a class of the game's.
+func gameHPFactor(class int) int {
 	switch class {
 	case 0, 2, 3:
 		return 24
@@ -138,11 +149,20 @@ func calculateMaxHPFactor(level, factor, stamina int) int {
 // table had the warrior's, paladin's and shadow knight's swapped, the bard's
 // and monk's on AGI and WIS, the ranger's and rogue's swapped.
 func powerStats(class, str, sta, agi, dex, wis, intel, cha int) (primary, secondary int) {
-	if class < 0 || class >= len(classBonus) {
-		class = 0
+	bonus := [7]int{}
+	if d, ok := customClass(class); ok {
+		bonus = d.Bonus // its own +15 and +10; a row with neither takes its like class's
+		if !hasPowerPair(bonus) {
+			bonus = classBonus[d.Like]
+		}
+	} else {
+		if class < 0 || class >= len(classBonus) {
+			class = 0
+		}
+		bonus = classBonus[class]
 	}
 	stats := [7]int{str, sta, agi, dex, wis, intel, cha}
-	for i, b := range classBonus[class] {
+	for i, b := range bonus {
 		switch b {
 		case 15:
 			primary = stats[i]
@@ -268,4 +288,14 @@ func RollWeaponDamage(weaponDamage int) int {
 	min := float64(weaponDamage) - variance
 	max := float64(weaponDamage) + variance
 	return int(min + rand.Float64()*(max-min))
+}
+
+// hasPowerPair reports a bonus with a +15 and a +10: the two powerStats takes.
+func hasPowerPair(b [7]int) bool {
+	var p, s bool
+	for _, v := range b {
+		p = p || v == 15
+		s = s || v == 10
+	}
+	return p && s
 }

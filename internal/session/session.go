@@ -248,6 +248,14 @@ type Session struct {
 	// (protocol.OpcodeCreationOffer, handlers/creation.go), so a login's world
 	// entry sends it creation's races again (handlers/raceoptions.go)
 	creationAsked bool
+	// classLabels: the client answered the class labels' offer 1
+	// (protocol.OpcodeClassLabels, entity/classlabels.go); classLabelsSent the
+	// list it was last sent; classLabelsOffered the offer made
+	classLabels, classLabelsOffered bool
+	classLabelsSent                 string
+	// creationAnswer is the client's answer to creation's offer: 1 the races
+	// alone (version 1), 2 the classes too (version 2)
+	creationAnswer uint32
 
 	// clock is the game clock the session's client keeps, set by each 0x0013
 	// it was sent: its time of day (gameclock.go).
@@ -2090,4 +2098,64 @@ func (s *Session) CheckAckCallback(clientAck uint16) bool {
 
 	s.mu.Unlock()
 	return false
+}
+
+// SetClassLabels records the client's answer to the class labels' offer: on, it
+// is sent the list (from then on, and again now: the list it holds is none).
+func (s *Session) SetClassLabels(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.classLabels, s.classLabelsSent = on, ""
+}
+
+// ClassLabels is whether the client asked for the class labels.
+func (s *Session) ClassLabels() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.classLabels
+}
+
+// TakeClassLabels reports whether body, a list of the labels, is to go to this
+// session (it asked, and was last sent another), and records it as sent.
+func (s *Session) TakeClassLabels(body string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.classLabels || s.classLabelsSent == body {
+		return false
+	}
+	s.classLabelsSent = body
+	return true
+}
+
+// ClassLabelsAgain forgets the list last sent: the next refresh sends it again
+// (a login's world entry: it went on the lobby's connection).
+func (s *Session) ClassLabelsAgain() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.classLabelsSent = ""
+}
+
+// OfferClassLabelsOnce reports whether the class labels' offer is still to be
+// made to this session, and marks it made.
+func (s *Session) OfferClassLabelsOnce() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := !s.classLabelsOffered
+	s.classLabelsOffered = true
+	return first
+}
+
+// SetCreationAnswer records the client's answer to creation's offer (1 the
+// races, 2 the classes too).
+func (s *Session) SetCreationAnswer(v uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.creationAnswer = v
+}
+
+// CreationAnswer is the client's answer to creation's offer, 0 none.
+func (s *Session) CreationAnswer() uint32 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.creationAnswer
 }

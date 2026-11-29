@@ -16,6 +16,7 @@ import (
 //   - /merc [name or 1-3] surname <surname> (a PS2's "/t merc ..."): one word
 //     held to a character's surname's rules (surname.go: petNameShape's
 //     letters, 3 to 15, the name filter, the staff words; not its owner's name,
+//     its name and it read together held to the filter too (refusedFullName),
 //     a character's, nor a named individual's), cased as one, kept in
 //     charmerc.surname with its gm_audit row and logged as a rename is
 //     (petnamelog, kind "merc surname"). No level and no wait: a merc's name
@@ -137,6 +138,8 @@ func (m *Mercs) checkSurname(p *entity.Player, row database.MercRow, asked strin
 	}
 	name := v.name
 	switch {
+	case refusedFullName(row.Name, name):
+		return petVerdict{refusal: renameFiltered, reason: "a word the name filter refuses, read with its name " + row.Name, filtered: true}
 	case strings.EqualFold(name, row.Name):
 		return petVerdict{refusal: fmt.Sprintf(mercSurnameOwnName, name), reason: "its own name"}
 	case strings.EqualFold(name, p.Name):

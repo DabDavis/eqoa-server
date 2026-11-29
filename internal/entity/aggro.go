@@ -488,7 +488,7 @@ func (w *World) targetFaceLocked(p *Player, npc *NPC) byte {
 		return FaceHostile // a flagged foe's pet (pvp.go)
 	case npc.Owner != 0:
 		return FaceAlly
-	case npc.isFamiliar():
+	case npc.isFamiliar() || npc.isTotem():
 		return FaceAlly // a player's familiar (Healbot) is a pet to see, not a creature (petition 2378)
 	case p != nil && !npc.Dead && npc.CurrentEnemy == p.ServerID:
 		return FaceHostile

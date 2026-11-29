@@ -205,7 +205,8 @@ const debuffLinePrefix = "debuff"
 // rogue), caster (alchemist, enchanter, magician, necromancer, wizard), priest
 // (cleric, druid, shaman). A class outside the fifteen keeps a line of its own.
 func debuffArchetype(class int) string {
-	switch class {
+	switch LikeClass(class) { // a class of classdefs: its like class's
+
 	case 0, 2, 3:
 		return "tank"
 	case 1, 4, 5, 6:

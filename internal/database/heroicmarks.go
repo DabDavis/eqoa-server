@@ -73,6 +73,7 @@ func HeroicMarksFor(boss string) *HeroicMarkSet {
 }
 
 func (r HeroicRole) Matches(class int) bool {
+	class = WireClassOf(class) // a class of classdefs takes its wire class's role
 	return class >= 0 && r.Classes&(1<<uint(class)) != 0
 }
 

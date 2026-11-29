@@ -1215,6 +1215,20 @@ type classRewardJSON struct {
 // verified ids).
 const MaxClassID = 14
 
+// ClassKnown reports a class id a row may name: the game's fifteen, and (set by
+// package entity, entity/class.go) a class of classdefs. A server with no
+// classdefs row is the game's alone, as before.
+var ClassKnown = func(class int) bool { return class >= 0 && class <= MaxClassID }
+
+// WireClassOf is the game's class a class passes as (entity.WireClass, set by
+// package entity): what an item's class mask and a heroic role are asked about.
+var WireClassOf = func(class int) int { return class }
+
+// LikeClassOf is the game's class whose rows a class of classdefs takes where
+// it has none of its own (entity.LikeClass, set by package entity): its start
+// spot and items.
+var LikeClassOf = func(class int) int { return class }
+
 // ParseClassRewards reads a byclass column: a JSON object by class id, each
 // {"xp", "tunar", "items": "patternid*count, ...", "spells": "id, ..."}
 // ("" none). A key that is not a class id is left out (ClassRewardProblems
@@ -1230,7 +1244,7 @@ func ParseClassRewards(s string) (map[int]ClassReward, error) {
 	out := map[int]ClassReward{}
 	for k, v := range raw {
 		id, err := strconv.Atoi(strings.TrimSpace(k))
-		if err != nil || id < 0 || id > MaxClassID {
+		if err != nil || !ClassKnown(id) {
 			continue
 		}
 		out[id] = ClassReward{XP: v.XP, Tunar: v.Tunar, Items: ParseItemCounts(v.Items), Spells: ParseIntList(v.Spells)}
@@ -1279,7 +1293,7 @@ func ClassRewardProblems(s string) []string {
 	for _, k := range keys {
 		v := raw[k]
 		id, err := strconv.Atoi(strings.TrimSpace(k))
-		if err != nil || id < 0 || id > MaxClassID {
+		if err != nil || !ClassKnown(id) {
 			out = append(out, fmt.Sprintf("rewards for class %q: no such class (0 Warrior ... 14 Alchemist)", k))
 			continue
 		}

@@ -199,6 +199,12 @@ func TestHardcoreGroupsAndMercs(t *testing.T) {
 	if _, why, _ := r.w.HireMercAt(r.sb, 1, MercKit{Name: "Hired Blade"}, 0, r.at(0)); why != hcMercWords {
 		t.Errorf("Hardcore Bran hires: %q", why)
 	}
+	if why := r.w.MercTeamRefusal(r.sb); why != hcMercWords { // a saved team of them (mercteam.go)
+		t.Errorf("Hardcore Bran calls a saved team: %q", why)
+	}
+	if why := r.w.MercTeamRefusal(r.sa); why != "" {
+		t.Errorf("the control: Gnolie calls one: %q", why)
+	}
 	if r.w.RestoreMerc(r.sb, MercKit{Name: "Hired Blade"}, KeptMerc{Slot: 1}, r.at(0)) {
 		t.Error("a restart restored Hardcore Bran's merc")
 	}

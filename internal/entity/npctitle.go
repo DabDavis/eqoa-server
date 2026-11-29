@@ -21,6 +21,12 @@ import (
 // title. CLIENT's name plate is at the body's name node, wherever that is, so
 // the same body is the one whose node is known to stand over the NPC's.
 //
+// A body without a name node shows no name at all, its own or a title's, as
+// the boards' do not (boardplate.go). The titled ones (titleTops) bring a
+// human's body in its place, at the size that puts the title plateAbove over
+// their top: the portal's, the way out of Mythic Lord Nagafen's island
+// ("Hints / exit", a GM's request, 2026-11-28).
+//
 // A title's colour (a GM's petitions 1790 and 1791, 2026-11-12:
 // "Color the XP/CM title on Dabrish green, semi bright green so it shows but
 // not too green as to be unreadable", and the Testing Heroes Vendor's) is one
@@ -42,6 +48,11 @@ import (
 
 // titleScale is a title plate's size over its NPC's.
 const titleScale float32 = 1.25
+
+// titleTops is the top over its feet at size 1, by its box, of each titled
+// body without a name node that is no board's (boardTops): the dark portal's
+// (PortalModel; its CSprite header, node slots 0, 1 and 4 alone).
+var titleTops = map[uint32]float32{uint32(PortalModel): 3.224}
 
 // maxTitle is the longest title shown: a name's 24 letters (the entity
 // channel's name field).
@@ -125,12 +136,17 @@ func cleanTitle(t string) string {
 
 // serializeTitlePlate is the channel of n's title plate under objectID
 // (serializePlate's for a titled NPC): n's place, facing, world, NPC bits and
-// level, its body at titleScale of its size, under its title, nothing worn or
-// held, its skins hidden and not selectable, in its title's colour.
+// level, its body at titleScale of its size (a human's over its top for one of
+// titleTops), under its title, nothing worn or held, its skins hidden and not
+// selectable, in its title's colour.
 func serializeTitlePlate(objectID uint32, n *NPC) []byte {
 	model, size := n.Body()
 	if size <= 0 {
 		size = 1
+	}
+	plate, scale := int64(model), size*titleScale
+	if top, ok := titleTops[model]; ok {
+		plate, scale = bodyHumanMale, (top*size+plateAbove)/humanPlate
 	}
 	p := &NPC{
 		ServerID: plateID(n),
@@ -138,8 +154,8 @@ func serializeTitlePlate(objectID uint32, n *NPC) []byte {
 		X:        n.X, Y: n.Y, Z: n.Z,
 		Facing:  n.Facing,
 		World:   n.World,
-		ModelID: int64(model),
-		Size:    size * titleScale,
+		ModelID: plate,
+		Size:    scale,
 		NPCType: n.NPCType,
 		Level:   n.Level,
 		Race:    "0",

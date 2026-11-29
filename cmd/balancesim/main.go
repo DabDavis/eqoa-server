@@ -93,6 +93,15 @@ func ints(s string) []int {
 
 var classNames = [...]string{"WAR", "RAN", "PAL", "SK", "MNK", "BRD", "RGE", "DRD", "SHA", "CL", "MAG", "NEC", "ENC", "WIZ", "ALC"}
 
+// className is a class's short word: a class past the fifteen (classdefs) by
+// its row's, else its number (classNames was indexed unchecked).
+func className(class int) string {
+	if class >= 0 && class < len(classNames) {
+		return classNames[class]
+	}
+	return entity.ClassShort(class)
+}
+
 func main() {
 	dbPath := flag.String("db", "", "the server database (copied, never written)")
 	which := flag.String("balance", "db", "db: the database's tables; seed: the seed rows; none: no balance")
@@ -310,7 +319,7 @@ func main() {
 						k.Play.Charm, k.Play.CharmDiff, k.Play.Melee = true, c, false
 					}
 				}
-				fmt.Printf("%-4s %-6s %3d %-4v", classNames[class], entity.ArchetypeName(class), level, mode)
+				fmt.Printf("%-4s %-6s %3d %-4v", className(class), entity.ArchetypeName(class), level, mode)
 				for _, d := range ds {
 					c := entity.SimCellOf(k, foe, d, b, *fights, 1, *limit)
 					hp := c.HPLeft
@@ -343,7 +352,7 @@ func printResets(db *database.SQLiteDB, b *entity.Balance, foe entity.SimNPC, cl
 			if err != nil {
 				log.Fatal(err)
 			}
-			fmt.Printf("%-4s %3d", classNames[class], level)
+			fmt.Printf("%-4s %3d", className(class), level)
 			for _, d := range ds {
 				var npc, whole, hp0, hp1 float64
 				n := 0
@@ -390,7 +399,7 @@ func printGroups(db *database.SQLiteDB, b *entity.Balance, foe entity.SimNPC, cl
 				if err != nil {
 					log.Fatal(err)
 				}
-				fmt.Printf("%-4s %3d %-5s", classNames[class], level, fmt.Sprintf("g%d", size))
+				fmt.Printf("%-4s %3d %-5s", className(class), level, fmt.Sprintf("g%d", size))
 				for _, d := range ds {
 					c := entity.SimGroupCellOf(pls, foe, d, b, fights, 1, limit)
 					fmt.Printf(" | %3.0f%% %3.0f%% %4.1f %3.0f%% %4.0f", 100*c.WinShare(), 100*float64(c.Wiped)/float64(max(c.Fights, 1)),
@@ -425,7 +434,7 @@ func printLines(db *database.SQLiteDB, classes []int) {
 			}
 		}
 		sort.Strings(keys)
-		fmt.Printf("== %s: %d lines of two or more spells, %d of one\n", classNames[class], len(keys), single)
+		fmt.Printf("== %s: %d lines of two or more spells, %d of one\n", className(class), len(keys), single)
 		for _, k := range keys {
 			var names []string
 			for _, s := range byLine[k] {

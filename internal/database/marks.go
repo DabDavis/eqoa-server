@@ -30,6 +30,7 @@ import (
 //     key prefix or quest ids), each with its bonus (default +35%) and a note players are shown;
 //     camp names the #tele camp a zone was made on (its anchor's landing), "" none; level60 1 opens a
 //     camp zone to level 60s (not reliving), who earn kill marks nowhere else (handlers/marks.go killRoll);
+//   - heirloomweapon: the damage and HoT set for a heirloom weapon, by class, role and its figures' level;
 //   - heirloomrankac: the AC an Heirloom Rank adds to each worn heirloom armour piece, by class and
 //     rank;
 //   - charrelive: a 60's Relive, its level, the experience into it and its own debt, since when,
@@ -97,6 +98,14 @@ CREATE TABLE IF NOT EXISTS heirloomrankac (
 	rank  INTEGER NOT NULL,
 	ac    INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (class, rank)
+);
+CREATE TABLE IF NOT EXISTS heirloomweapon (
+	class  INTEGER NOT NULL,
+	role   TEXT NOT NULL,
+	level  INTEGER NOT NULL,
+	damage INTEGER NOT NULL,
+	hot    INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (class, role, level)
 );`
 
 // ensureMarks makes the tables and the columns added to older ones (initSchema, after quests and
@@ -528,6 +537,36 @@ func (db *SQLiteDB) HeirloomRankAC() (map[[2]int]int, error) {
 			return nil, err
 		}
 		out[[2]int{c, r}] = ac
+	}
+	return out, rs.Err()
+}
+
+// HeirloomWeaponKey is a heirloomweapon row's key: the heirloom's class and weapon role (main,
+// twohand, ranged) and the level its figures are of.
+type HeirloomWeaponKey struct {
+	Class int
+	Role  string
+	Level int
+}
+
+// HeirloomWeapon is a row's figures: the weapon's damage and HoT.
+type HeirloomWeapon struct{ Damage, HoT int }
+
+// HeirloomWeapons is the table: the damage and HoT set for a heirloom weapon.
+func (db *SQLiteDB) HeirloomWeapons() (map[HeirloomWeaponKey]HeirloomWeapon, error) {
+	rs, err := db.Query(`SELECT class, role, level, damage, hot FROM heirloomweapon`)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[HeirloomWeaponKey]HeirloomWeapon{}
+	for rs.Next() {
+		var k HeirloomWeaponKey
+		var w HeirloomWeapon
+		if err := rs.Scan(&k.Class, &k.Role, &k.Level, &w.Damage, &w.HoT); err != nil {
+			return nil, err
+		}
+		out[k] = w
 	}
 	return out, rs.Err()
 }

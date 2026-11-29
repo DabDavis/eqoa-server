@@ -1040,13 +1040,15 @@ func (w *World) mythicDropBreathLocked(f *mythicFight) int {
 	return n
 }
 
-// mythicHurtPlayerLocked takes n off p, as a creature's fire: its number on the player, its line, its death.
+// mythicHurtPlayerLocked takes n off p, as a creature's fire: its number on the player, its line, its death. The
+// number and the line are the whole hit, as a melee hit's are, whatever hit points p had left: a GM's #testmode at
+// 1 HP is shown every hit in full, and a killing hit reads as what it was.
 func (w *World) mythicHurtPlayerLocked(boss *NPC, p *Player, n int, line string, now time.Time) {
-	n = min(n, p.HP)
-	if n <= 0 {
+	if n <= 0 || p.IsDead() {
 		return
 	}
-	p.HP -= n
+	n = w.mitigateIncomingLocked(p, n, now) // workbook.go; the number and the line are what it leaves
+	p.HP = max(p.HP-n, 0)
 	p.StatsDirty = true
 	p.LastCombatTime = now
 	sess := w.findSessionByEntityIDLocked(p.ServerID)

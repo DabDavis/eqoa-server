@@ -101,6 +101,12 @@ func checkRow(table string, row map[string]any) error {
 	if table == "racedefs" && row != nil {
 		return checkRaceDefRow(row) // live_racesize.go
 	}
+	if table == "classdefs" && row != nil {
+		return checkClassDefRow(row) // live_classdefs.go
+	}
+	if table == "totems" && row != nil {
+		return checkTotemRow(row) // live_classdefs.go
+	}
 	if table == "chardyes" && row != nil {
 		return checkDyeRow(row) // live_dyes.go
 	}

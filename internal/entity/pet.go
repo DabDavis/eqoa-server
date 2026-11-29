@@ -722,6 +722,9 @@ func (w *World) PetDumped(sess *session.Session) {
 	if fs := w.familiars[p.idOrZero()]; fs != nil && fs.owner == p {
 		fs.told = 0
 	}
+	if p != nil {
+		p.totemTold = 0 // the bar's totem told again (totem.go)
+	}
 }
 
 // PetCommand is a 0x0041: the command byte, and for an attack the target as
@@ -738,6 +741,10 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 	}
 	ps := w.petStateLocked(p)
 	if ps == nil {
+		if ts := w.totemOnBarLocked(p, sess); ts != nil {
+			w.totemCommandLocked(ts, sess, cmd) // a totem on the bar (totem.go)
+			return
+		}
 		if fs := w.familiarOnBarLocked(p); fs != nil {
 			w.familiarCommandLocked(fs, sess, cmd)
 			return

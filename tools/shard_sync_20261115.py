@@ -94,9 +94,10 @@ JIB_CALLS = {
     ("npcrespawn", "enraged lady vox"): "board 1093: Enraged Lady Vox 2 h repop (jibrish; owner-approved for Live 2026-11-15)",
     ("classtemplates", "bertoxxulous"): "board 1299: Bertoxxulous -30% damage (jibrish; owner-approved for Live 2026-11-15)",
 }
+TOTEM_WORDS = re.compile(r"totem ?caller|totemcaller|classdefs|spiritcaller", re.I)
 CUSTOM_RACE_WORDS = re.compile(r"wisp|jal'?raeth|mermaid|homelands|custom race|racehomes|races11\d\d|open.races|racial", re.I)
 COSMETIC = {"source", "note", "made", "notes"}
-D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-ascended", "heirloom-races", "live-own", "orphan",
+D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "live-own", "orphan",
             "used-only-by-shard-specific", "cosmetic", "excluded")
 NPC_EXTRAS = (("npcrespawn", "npc_row"), ("npcwander", "npcid"), ("npcpaths", "npcid"), ("npcrare", "npc_row"),
               ("npctitle", "npcid"), ("signtext", "npcid"), ("campspawns", "npcid"), ("npcstands", "npc_row"),
@@ -223,6 +224,10 @@ class Unresolved(Exception):
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# the loot tables whose rows each shard numbers itself, keyed by their content (deleted_on: jib board 470)
+LOOT_ROW_TABLES = ("loottables", "lootpool")
 
 
 def has(db, t):
@@ -446,14 +451,67 @@ class Shards:
                     vals = (str(kk),)
                     idx[(tbl, str(kk))].append(ent)
                 if action == "delete" and rev is None:
-                    nm = ""
+                    nm, bd = "", None
                     try:
                         b = json.loads(before or "{}")
                         nm = str(b.get("npc_name") or b.get("name") or b.get("itemname") or "")
+                        bd = b if isinstance(b, dict) and b else None
                     except Exception:
                         pass
-                    dele[(tbl, vals)].append((at, aid, "delete", user, detail, nm))
+                    dele[(tbl, vals)].append((at, aid, "delete", user, detail, nm, bd))
             self.IDX[side], self.DET[side], self.DELETED[side] = idx, det, dele
+
+    # ---- loot rows (jib board 470) --------------------------------------------------------------------------------
+    def same_loot_row(self, side, t, before, kk):
+        """whether a loot row side's audit deleted (its before) is the row of key kk: each shard numbers loottables and
+        lootpool itself, so an id match is the same row only when the deleted row holds the same table (lootpool: its
+        category, region and NPC) and the same item, translated; a delete with no readable before matches nothing"""
+        if not isinstance(before, dict):
+            return False
+        try:
+            item = "I<" + self.ITEM[side].get(int(before.get("patternid")), "?missing") + ">"
+        except (TypeError, ValueError):
+            return False
+        if t == "loottables":
+            return [str(before.get("tablename") or ""), item] == [str(kk[0]), str(kk[1])]
+        if t == "lootpool":
+            return [str(before.get("category") or ""), str(before.get("region") or ""), str(before.get("npc_name") or ""), item] == \
+                [str(x or "") for x in kk[:3]] + [str(kk[3])]
+        return True
+
+    def _ascended_maps(self):
+        if getattr(self, "_asc", None) is None:
+            H = self.db["H"]
+            by_base = collections.defaultdict(set)
+            if has(H, "itemascended"):
+                for pid, base in H.execute("SELECT patternid, base FROM itemascended"):
+                    by_base[base].add(pid)
+            by_name = collections.defaultdict(set)
+            for pid, name in H.execute("SELECT patternid, itemname FROM itempattern"):
+                n = (name or "").strip().lower()
+                if n.startswith("ascended "):
+                    by_name[n].add(pid)
+            tables = collections.defaultdict(set)
+            for tb, pid in H.execute("SELECT tablename, patternid FROM loottables"):
+                tables[tb].add(pid)
+            self._asc = (by_base, by_name, tables)
+        return self._asc
+
+    def ascended_shadows(self, kk):
+        """whether a Live loottables row of key kk ([table, "I<item>"]) has its item's Ascended version in Heirloom's table
+        of that name: the item translated to Heirloom's record(s), then its Ascended copy by itemascended, or by name
+        ("Ascended " + its name, any case, outer spaces trimmed: the zp spells' scrolls, 985115-985125)"""
+        if not kk or len(kk) < 2 or not (isinstance(kk[1], str) and kk[1].startswith("I<")):
+            return False
+        by_base, by_name, tables = self._ascended_maps()
+        have = tables.get(kk[0])
+        if not have:
+            return False
+        asc = set()
+        for h in self.IDS[("item", "H")].get(kk[1][2:-1], []):
+            asc |= by_base.get(h, set())
+            asc |= by_name.get("ascended " + (self.ITEMNAME["H"].get(h) or "").strip().lower(), set())
+        return bool(asc & have)
 
     def deleted_twin(self, side, ids):
         """a row the same insert made on the other shard (its twin) that a GM deleted there, and no row of it left
@@ -699,6 +757,8 @@ class Shards:
                     if t == "npcs" and e[5] and e[5].lower() != npc_name(kk[0]).lower() and \
                             not (cnd[0].isdigit() and int(cnd[0]) < SHARED_NPC_IDS):
                         continue
+                    if t in LOOT_ROW_TABLES and not self.same_loot_row(side, t, e[6] if len(e) > 6 else None, kk):
+                        continue  # each shard numbers its loot rows: id N there is another drop (jib board 470)
                     return e
             return None
 
@@ -778,6 +838,16 @@ class Shards:
                 return "d", "leave", "heirloom-ascended", "the tuned bosses' Ascended loot"
             if t in ("racedefs", "racesize", "defaultcharacter"):
                 return "d", "leave", "heirloom-races", "open_races/all_classes are Heirloom only"
+            # the custom classes (classdefs, the Totemcaller: the owner 2026-11-28, "Live never gets it"):
+            # a class past the game's fifteen, its masteries (a bit past 14), its start rows and balance rows,
+            # and anything its data tool wrote, stay on Heirloom
+            if t in ("classspells", "startitems", "balanceclass", "balanceclasslevel", "defaultspells", "defaultcharinventory") \
+                    and isinstance(kk[1 if t == "startitems" else 0], int) and kk[1 if t == "startitems" else 0] >= 15:
+                return "d", "leave", "heirloom-classes", "a custom class's rows (classdefs: Heirloom only)"
+            if t == "cmcatalog" and cls == "a" and (row.get("classes", 0) or 0) & ~0x7FFF and not (row.get("classes", 0) or 0) & 0x7FFF:
+                return "d", "leave", "heirloom-classes", "a mastery for custom classes only"
+            if TOTEM_WORDS.search(src) and cls in ("a", "c"):
+                return "d", "leave", "heirloom-classes", f"the Totemcaller's data ({src.strip()[:50]})"
             if t == "startitems" and cls == "a" and (kk[0] >= 11 or re.search(r"races|genie|wolffang|summonportal|mermaid", src)):
                 return "d", "leave", "heirloom-races", "start rows for custom races / the heirloom kit"
             if CUSTOM_RACE_WORDS.search(src) and cls in ("a", "c"):
@@ -888,6 +958,11 @@ class Shards:
                     for s in "HL":
                         if n0[2:-1] in npc_del[s] and r["action"] not in ("leave",):
                             r.update(action=f"delete_on_{s}", group="deleted-on-other", reason="its NPC was deleted on the other shard")
+        # a Live drop never goes to Heirloom beside its Ascended version in the same table (jib board 470)
+        for r in out["loottables"]:
+            if r["action"] == "copy_L_to_H" and self.ascended_shadows(r["key"]):
+                r.update(cls="d", action="leave", group="heirloom-ascended",
+                         reason="Heirloom's table holds this item's Ascended version: the regular one is not added beside it")
         # loot tables: one that no Live row and no row to copy names stays with its users
         live_tables = {r[0] for r in L.execute("SELECT tablename FROM npcloot")}
         moving_tables = {r["key"][1] for r in out["npcloot"] if r["action"] in ("copy_H_to_L", "update_L_from_H")}

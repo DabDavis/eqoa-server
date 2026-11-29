@@ -169,6 +169,10 @@ type CMRank struct {
 	// step of it taken BreathPct% later (effects "Breath:N", no slot of the
 	// window's: the Hold Breath line, the owner 2026-11-11)
 	BreathPct int
+	// Totem is the Totemcaller's totem masteries, in percent (effects
+	// "TotemLife:N", "TotemPotency:N", "TotemRecast:N", "TotemReach:N", no
+	// slot of the window's: totem.go's totemLife ... totemReach)
+	Totem [totemMasteries]int
 	// PetLook is the body its owner's pets take (a model DictID; effects
 	// "PetLook:N", no slot of the window's: cmpetlook.go): of the pets its
 	// Requires' spells summon (any of them, a require_spells "a|b|c"'s
@@ -242,7 +246,7 @@ type CMClassStats struct {
 func (r *CMRank) classGroup(class int) *CMClassStats {
 	var out *CMClassStats
 	for i := range r.ClassMinStats {
-		if g := &r.ClassMinStats[i]; class >= 0 && class < 31 && g.Classes&(1<<class) != 0 {
+		if g := &r.ClassMinStats[i]; classInMask(g.Classes, class) {
 			out = g
 		}
 	}
@@ -384,6 +388,9 @@ func ParseCMRank(r database.CMRankRow) *CMRank {
 		}
 		if k == "breath" && v > 0 {
 			c.BreathPct += v
+		}
+		if i, ok := totemMasteryKeys[k]; ok && v > 0 {
+			c.Totem[i] += v
 		}
 		if k == cmPetLook && v > 0 && v <= 0xFFFFFFFF {
 			c.PetLook = uint32(v)
@@ -540,7 +547,7 @@ func (r *CMRank) OfferedTo(class, race int) bool {
 // class and race, so no list made by class and race (the Spell Archivist's,
 // the mercs') shows it; offered shows it to its one character.
 func (r *CMRank) classRaceOffered(class, race int) bool {
-	return r.Enabled && class >= 0 && r.Classes&(1<<uint(class)) != 0 && raceInMask(r.Races, race)
+	return r.Enabled && classInMask(r.Classes, class) && raceInMask(r.Races, race)
 }
 
 // refreshCMLocked sums the player's ranks' effects again.
@@ -548,6 +555,7 @@ func (p *Player) refreshCMLocked(cat *cmCatalog) {
 	var s [CMSlots]int
 	ownBody, kick := false, false
 	breath, offRanks, defRanks := 0, 0, 0
+	var totem [totemMasteries]int
 	if cat != nil && p.Relive == nil { // a Relive's masteries sleep (marks.go)
 		for id := range p.CMs {
 			if r := cat.byID[id]; r != nil {
@@ -563,10 +571,14 @@ func (p *Player) refreshCMLocked(cat *cmCatalog) {
 				ownBody = ownBody || r.NoWereIllusion
 				kick = kick || r.GracefulKick
 				breath += r.BreathPct
+				for i, v := range r.Totem {
+					totem[i] += v
+				}
 			}
 		}
 	}
 	p.CMBreathPct = breath
+	p.CMTotem = totem
 	p.CMEffects = s
 	p.CMOffRanks, p.CMDefRanks = offRanks, defRanks
 	p.MoveRateBonus = s[cmSlotMoveRate]
@@ -621,11 +633,18 @@ func (w *World) masterClassLocked(p *Player) string {
 // Giant Titan", to any viewer but one whose client asked for race labels
 // (racelabels.go): its race line says it, and the title stays "Titan". Under the
 // guild come the player's combat record's lines, "PvP 12-3" and "Duels 5-2", once
-// it has any (combatrecord.go, withRecord).
+// it has any (combatrecord.go, withRecord). A class of classdefs puts its name
+// first, "Kerran Totemcaller Titan" (class.go), on every client.
 func (w *World) TargetInfoLines(viewer, p *Player) (title, guild string) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	title = w.masterClassLocked(p)
+	if IsCustomClass(p.Class) {
+		// a class of classdefs passes as its wire class, whose word CLIENT
+		// shows when the title is empty: the title says the real one on
+		// every client, "Totemcaller" (class.go)
+		title = strings.TrimSpace(ClassName(p.Class) + " " + title)
+	}
 	if HasRaceLabel(p.Race) && (viewer == nil || !viewer.RaceLabels) {
 		title = strings.TrimSpace(RaceName(p.Race) + " " + title)
 	}

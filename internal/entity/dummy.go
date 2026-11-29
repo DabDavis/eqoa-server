@@ -244,6 +244,7 @@ func (w *World) dummyHitLocked(sess *session.Session, npc *NPC, p *Player, now t
 	// melee (npcMeleeOnPlayerLocked; the owner, 2026-11-22: "let damage reduction work", so a
 	// Forest's Might shows on a dummy); no balance, no damage formula: a dummy's roll is its own
 	damage = w.mitigateLocked(p, damage, now)
+	damage = w.mitigateIncomingLocked(p, damage, now)
 	if npc.Dummy == SparringDummy {
 		if w.sparHitLocked(sess, npc, p, damage, "", now) {
 			return true

@@ -90,6 +90,10 @@ func (h *CharacterHandler) resendPregameExtras(sess *session.Session) {
 	if sess.CreationAsked() {
 		SendCreationRaces(sess)
 	}
+	if sess.ClassLabels() && h.gameWorld != nil && h.store != nil && h.store.DB() != nil {
+		sess.ClassLabelsAgain() // they went on the lobby's connection (classlabels.go)
+		h.gameWorld.RefreshClassLabels(h.store.DB())
+	}
 	if !sess.RaceLooks() {
 		return
 	}

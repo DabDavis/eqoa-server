@@ -27,7 +27,8 @@ import (
 //
 // A name is held to a character's rules (CharacterHandler.isValidName:
 // letters only, 3 to 15 of them, no word the name filter refuses
-// (profanity_names.go), not a reserved name) and cased as a GM's Change Name
+// (profanity_names.go: the strictest the game has; a merc's read with its
+// surname too, refusedFullName), not a reserved name) and cased as a GM's Change Name
 // cases one (its first letter a capital, the rest small), and more, as a name
 // another player sees over a creature: not one of the staff words
 // (petStaffNames), not a character's (any one's: a GM's is the filter's), not
@@ -148,6 +149,9 @@ func (m *Mercs) checkName(p *entity.Player, asked string, merc bool, rows []data
 		return petVerdict{refusal: fmt.Sprintf(renameCharacter, name), reason: "its owner's name"}
 	}
 	for _, r := range rows {
+		if merc && r.Slot == exceptSlot && refusedFullName(name, r.Surname) {
+			return petVerdict{refusal: renameFiltered, reason: "a word the name filter refuses, read with its surname " + r.Surname, filtered: true}
+		}
 		if r.Slot != exceptSlot && strings.EqualFold(r.Name, name) {
 			return petVerdict{refusal: fmt.Sprintf(renameMercTaken, name), reason: "the player's other mercenary's name"}
 		}

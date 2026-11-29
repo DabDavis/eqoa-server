@@ -41,7 +41,8 @@ import (
 // the liaison hires no more until one is dismissed), kept in table charmerc
 // (its name, class, race, sex, face and hair, stance, the end of its rest
 // after a death) until dismissed. One with no place in its owner's group goes
-// on standby and comes back when a place frees (entity/mercbench.go).
+// on standby and comes back when a place frees (entity/mercbench.go). The
+// board keeps two teams of them as well, each called whole (mercteam.go).
 //
 // Its kit (mercKit) is what a player of its class, race and level would have
 // of the Heirloom Outfitters: the class's heirloom of each slot (the seed's
@@ -167,6 +168,12 @@ const (
 	mercStageMaster     // its Master Class's kinds (mercmaster.go)
 	mercStageMasterList // a kind's Master Classes, a page
 	mercStageWere       // its were form (mercwere.go)
+	mercStageTeams      // the saved teams (mercteam.go)
+	mercStageTeamSave   // which team the mercs are saved as
+	mercStageTeamOver   // the team it replaces, to be sure
+	mercStageTeamNamed  // a name for the team just saved
+	mercStageTeamName   // which team to name
+	mercStageTeamSure   // a team called over mercs in none, to be sure
 )
 
 // mercAsk is a liaison's open question: its box, its stage, what was chosen
@@ -187,6 +194,8 @@ type mercAsk struct {
 	npc  entity.EntityID
 	// kind is the Master Class kind a page lists (mercmaster.go)
 	kind string
+	// team is the saved team a box is of (mercteam.go)
+	team int
 }
 
 // Mercs is the handlers' half of the mercenaries.
@@ -201,6 +210,8 @@ type Mercs struct {
 	mu    sync.Mutex
 	seq   uint32
 	asked map[uint32]mercAsk
+	// naming is the players whose next line names a saved team (mercteam.go)
+	naming map[uint32]*mercTeamNaming
 
 	// winMu guards winOpen: each character's merc inventory window open in
 	// vanilla (mercwin.go), its merc's slot and when its stock was last sent
@@ -212,7 +223,7 @@ type Mercs struct {
 // gives the heirlooms' figures (nil: none, the merc in plain records).
 func NewMercs(gw *entity.World, db *database.SQLiteDB, heir *Heirlooms) *Mercs {
 	return &Mercs{gw: gw, db: db, heir: heir, now: time.Now, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
-		asked: map[uint32]mercAsk{}, winOpen: map[uint32]*mercWinOpen{}}
+		asked: map[uint32]mercAsk{}, naming: map[uint32]*mercTeamNaming{}, winOpen: map[uint32]*mercWinOpen{}}
 }
 
 // mercsH is the handler RegisterDefaultHandlers made (a keep restart's).
@@ -358,6 +369,7 @@ func (m *Mercs) Talk(sess *session.Session, p *entity.Player, npc *entity.NPC) b
 	for i, r := range mercRoles {
 		answers[i] = r.label
 	}
+	answers = append(answers, mercTeamsAnswer) // mercteam.go
 	m.mu.Lock()
 	m.askLocked(sess, p, mercAsk{stage: mercStageRole, npc: npc.ServerID}, mercAskRole, answers)
 	m.mu.Unlock()
@@ -386,6 +398,10 @@ func (m *Mercs) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 	n := int(option)
 	switch a.stage {
 	case mercStageRole:
+		if n == len(mercRoles) {
+			m.askTeams(sess, p, a.npc) // mercteam.go
+			return true
+		}
 		if n >= len(mercRoles) {
 			return true
 		}
@@ -448,6 +464,8 @@ func (m *Mercs) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 		mercStageItems, mercStageInv, mercStageItem, mercStageGive, mercStageStock, mercStageMaster, mercStageMasterList,
 		mercStageWere:
 		m.menuAnswer(sess, p, a, n) // its own menu (mercmenu.go)
+	case mercStageTeams, mercStageTeamSave, mercStageTeamOver, mercStageTeamNamed, mercStageTeamName, mercStageTeamSure:
+		m.teamsAnswer(sess, p, a, n) // the saved teams (mercteam.go)
 	case mercStagePath:
 		if n >= len(archivistPathLines[a.class]) {
 			return true

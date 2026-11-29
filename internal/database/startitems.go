@@ -57,6 +57,11 @@ func (db *SQLiteDB) StartItems(race, class, humType int) ([]StartItem, error) {
 	if err != nil || len(out) > 0 {
 		return out, err
 	}
+	if like := LikeClassOf(class); like != class {
+		// a class of classdefs with no rows of its own carries its like
+		// class's (the Totemcaller a Shaman's: the owner, 2026-11-28)
+		return db.StartItems(race, like, humType)
+	}
 	return db.startItemsFallback(race, class, humType)
 }
 

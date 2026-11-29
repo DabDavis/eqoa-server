@@ -33,7 +33,8 @@ const (
 )
 
 func archetypeOf(class int) archetype {
-	switch hpFactor(class) {
+	switch gameHPFactor(LikeClass(class)) { // a class of classdefs is its like class's
+
 	case 24:
 		return archTank
 	case 16:

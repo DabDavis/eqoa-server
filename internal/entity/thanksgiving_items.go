@@ -28,7 +28,7 @@ func (w *World) thanksgivingCharmRefusalLocked(npc *NPC, spell *CastSpell) strin
 	}
 	// never a raid boss, a quest or event spawn, a rare standing, a familiar or the barrel's monkeys:
 	// the same creatures the Puppet Strings refuse (charmcon.go), so a sure charm takes no boss
-	if npc.isMonkey() || npc.isMerc() || npc.isFamiliar() || npc.QuestSpawn || npc.EventAggro || w.raidBossLocked(npc) || w.rareStandingLocked(npc) {
+	if npc.isMonkey() || npc.isMerc() || npc.isFamiliar() || npc.isTotem() || npc.QuestSpawn || npc.EventAggro || w.raidBossLocked(npc) || w.rareStandingLocked(npc) {
 		return charmCannot
 	}
 	if rule, ok := w.charmRuleLocked(npc); ok && (!rule.Charmable || rule.ResistPct >= 100) {

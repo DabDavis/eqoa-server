@@ -269,7 +269,7 @@ func waresBut(wares []database.CharInventoryEntry, drop func(*database.ItemPatte
 func waresForClass(wares []database.CharInventoryEntry, class int) []database.CharInventoryEntry {
 	out := wares[:0:0]
 	for _, w := range wares {
-		if class >= 0 && w.Pattern.ClassUse&(1<<uint(class)) != 0 {
+		if class >= 0 && w.Pattern.ClassUse&(1<<uint(entity.WireClass(class))) != 0 {
 			out = append(out, w)
 		}
 	}

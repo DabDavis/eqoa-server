@@ -158,6 +158,9 @@ var snapshotRules = map[string]snapshotRule{
 	"charmerc": {allow: []string{"surname"},
 		why: "the characters' mercs, kept whole; a merc's surname (handlers/mercsurname.go, petition 3430) is a name its " +
 			"hirer chose for it in the game, held to a character's surname's rules and shown over its head: no person's name"},
+	"charmercteammerc": {allow: []string{"surname"},
+		why: "the mercs of the characters' saved teams (mercteams.go), kept whole: charmerc's columns as its mercs had " +
+			"them, a surname among them, no person's name"},
 	"tokenshop": {allow: []string{"token"},
 		why: "the token shops' stock (handlers/tokenshop.go, the Toy Shoppe): a token is the item a ware is paid in, by " +
 			"its name (Holly Token), no secret"},
@@ -198,6 +201,7 @@ var snapshotRules = map[string]snapshotRule{
 	"charmarks_log":   {why: "each award and spending of Heirloom Marks: character, time, source, amount, what for (marks.go)"},
 	"charrelive":      {why: "a level 60's Relive: its level, experience, debt, since when, on or not (marks.go)"},
 	"hotzones":        {why: "the GMs' Hot zones: places and quest sets with a marks bonus; created_by is a GM's name, kept as the panel names GMs"},
+	"heirloomweapon":  {why: "the damage and HoT set for a heirloom weapon, by class, role and level (marks.go)"},
 	"heirloomrankac":  {why: "the AC an Heirloom Rank adds to each heirloom armour piece, by class and rank (marks.go)"},
 
 	// The bestiary (bestiary.go, petition 3192): game state, no person's data; kept whole, said here so a

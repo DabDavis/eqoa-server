@@ -317,7 +317,7 @@ func TestEveryHeirloomCarriesTheSameStats(t *testing.T) {
 	for _, c := range []struct{ level, stat, pool int }{{60, 10, 40}, {65, 10, 40}, {30, 7, 25}, {49, 10, 40}, {45, 10, 37}, {1, 1, 1}} {
 		big := func(v int) *int { return &v }
 		p := database.ItemPatternRecord{Str: big(25), Wis: big(30), HPMAX: big(150), POWMAX: big(200)} // a best's, cut
-		heirloomStats(&p, c.level)
+		heirloomStats(&p, c.level, 0)
 		for i, v := range []*int{p.Str, p.Sta, p.Agi, p.Dex, p.Wis, p.Intelligence, p.Cha} {
 			if val(v) != c.stat {
 				t.Errorf("level %d: stat %d is %d, want %d", c.level, i, val(v), c.stat)

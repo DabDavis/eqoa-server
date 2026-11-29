@@ -112,6 +112,7 @@ func (w *World) sparRoundLocked(sess *session.Session, npc *NPC, p *Player, star
 	el := SparElements[npc.SparElement]
 	share, how := playerResistShareNow(p.StatNow(el.Resist), nil)              // elemental.go: a creature's strike on a player, the player's line
 	damage := npc.sparHits(sparStrikeDamage(npc.Level, share, rand.Float64())) // as hard as the dummy hits (dummy.go)
+	damage = w.mitigateIncomingLocked(p, damage, now)                          // workbook.go
 	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, sparFX)
 	line := fmt.Sprintf("%s strikes you with %s for %d (%s).", npc.Name, el.Name, damage, resistWords(share, how))
 	w.sparHitLocked(sess, npc, p, damage, line, now)

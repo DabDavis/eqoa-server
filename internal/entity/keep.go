@@ -54,6 +54,8 @@ type KeptPlayer struct {
 	Place           [3]float32 `json:"place"`
 	World           uint8      `json:"world"`
 	RaceLabels      bool       `json:"race_labels,omitempty"`
+	// ClassLabels: the session's client asked for the class labels (classlabels.go)
+	ClassLabels bool `json:"class_labels,omitempty"`
 	// WeatherDraws: its client draws the weather's timelines (weather.go,
 	// 0x7E93): without it a resumed vanilla was sent no 0x7E94 again
 	WeatherDraws bool `json:"weather_draws,omitempty"`
@@ -101,6 +103,8 @@ type KeptPlayer struct {
 	Mercs    []KeptMerc    `json:"mercs,omitempty"`
 	Merc     *KeptMerc     `json:"merc,omitempty"`
 	Familiar *KeptFamiliar `json:"familiar,omitempty"`
+	// Totems are its totems standing (totem.go), oldest first
+	Totems []KeptTotem `json:"totems,omitempty"`
 	// GMModes: its GM modes, Safe Mode and the rest (keepgm.go), nil none
 	GMModes *KeptGMModes `json:"gm_modes,omitempty"`
 	// NPCDebuffs: its client draws its effects on creatures under their plates (npcdebuffs.go)
@@ -179,6 +183,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.GroupEffects, k.GroupEffectsV2 = p.GroupEffects, p.GroupEffectsV2
 	k.NPCDebuffs = p.NPCDebuffs
 	k.RaceLabels = p.RaceLabels
+	k.ClassLabels = sess.ClassLabels()
 	k.WeatherDraws = p.WeatherDraws
 	k.RecordWindow = p.RecordWindow
 	k.Jumps = p.Jumps
@@ -207,6 +212,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.SidePet = w.keptSidePetLocked(p, now) // stackcharm.go
 	k.Mercs = w.keptMercsLocked(p, now)     // keepmerc.go
 	k.Familiar = w.keptFamiliarLocked(p)
+	k.Totems = w.keptTotemsLocked(p, now)
 	w.ctfKeptAwayLocked(p, &k) // what waits outside the arena, carried as if out (ctfaway.go)
 	k.GMModes = w.keptGMModesLocked(p)
 	return k, true

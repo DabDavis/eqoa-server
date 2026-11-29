@@ -163,7 +163,7 @@ func (w *World) LFGSearch(sess *session.Session, q LFGQuery) []LFGRow {
 		if g := w.groups[p.GroupID]; p.GroupID != 0 && g != nil && w.groupFullForPlayerLocked(g) && !w.mercOnlyGroupLocked(p) {
 			continue
 		}
-		if !lfgBit(q.Classes, p.Class) || !lfgBit(q.Races, WireRace(p.Race)) || (!anyLevel && (p.Level < q.MinLevel || p.Level > q.MaxLevel)) {
+		if !lfgBit(q.Classes, WireClass(p.Class)) || !lfgBit(q.Races, WireRace(p.Race)) || (!anyLevel && (p.Level < q.MinLevel || p.Level > q.MaxLevel)) {
 			continue
 		}
 		found = append(found, p)

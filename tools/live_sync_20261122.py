@@ -494,10 +494,11 @@ class Sorter:
         if act == "leave":
             if grp == "cosmetic":
                 return "same", "only source/note text, npc_id or same-named duplicates differ", "leave"
-            if grp in ("heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-worlds", "used-only-by-shard-specific"):
+            if grp in ("heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "heirloom-worlds", "used-only-by-shard-specific"):
                 return "b", {"heirloom-items": "heirlooms and Heirloom's own features",
                              "heirloom-ascended": "the Ascended copies and their loot (Heirloom only)",
                              "heirloom-races": "custom races, their homelands and kits (Heirloom's open_races/all_classes)",
+                             "heirloom-classes": "custom classes (classdefs, the Totemcaller: Heirloom only)",
                              "heirloom-worlds": "Heirloom's own worlds 10-15 (homelands, CTF, homes, dungeons, siege)",
                              "used-only-by-shard-specific": "used only by rows that stay on their shard"}[grp], "leave"
             if grp == "live-own":
@@ -598,6 +599,10 @@ class Sorter:
         for t, rows in out.items():
             for r in rows:
                 r["cat"], r["why"], r["do"] = self.one(t, r)
+        # every way a Live drop could go to Heirloom (an R-deletes restore too): never beside its Ascended version there
+        for r in out.get("loottables", []):
+            if r.get("do") == "copy_L_to_H" and self.sh.ascended_shadows(r["key"]):
+                r["cat"], r["why"], r["do"] = "b", "Heirloom's table holds this item's Ascended version (jib board 470)", "leave"
         guard_gm_deletions(out, {s: gm_deleted_spots(self.sh.db[s]) for s in "HL"},
                            {s: hidden_rows(self.sh.db[s]) for s in "HL"}, {s: self.sh.db[s] for s in "HL"})
         self.consistency()

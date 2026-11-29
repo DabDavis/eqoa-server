@@ -246,6 +246,8 @@ type World struct {
 	groupInvitesShut map[uint32]bool
 	// Familiars by their owners' ids (familiar.go)
 	familiars map[EntityID]*familiarState
+	// totems are each player's totems standing, oldest first (totem.go)
+	totems map[EntityID][]*totemState
 	// Barrels of Monkeys' monkeys by their owners' ids (monkeys.go)
 	monkeys map[EntityID][]*monkeyState
 	// Pegasus Plushies' winged horses by their owners' ids (plushie.go)
@@ -702,6 +704,7 @@ func (w *World) leavingLocked(p *Player) []func(*Player) {
 
 	w.mercLeavingLocked(p)     // its merc goes, its hire kept (merc.go)
 	w.familiarLeavingLocked(p) // its familiar goes (familiar.go)
+	w.totemsLeavingLocked(p)   // its totems go (totem.go)
 	w.monkeysLeavingLocked(p)  // its monkeys go back into the barrel (monkeys.go)
 	w.plushieLeavingLocked(p)  // its plushie goes home (plushie.go)
 	w.gustLeavingLocked(p)     // its weapon's Gust goes (gust.go)

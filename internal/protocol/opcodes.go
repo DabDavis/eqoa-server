@@ -557,6 +557,24 @@ const (
 	// Each one is the whole list: a name it leaves out reads as its wire race.
 	OpcodeRaceLabelsData GameOpcode = 0x7E1D
 
+	// OpcodeClassLabels is a class of classdefs' own words for a client that
+	// shows them (entity/classlabels.go, handlers/classlabels.go; the Totemcaller,
+	// claude-notes/totemcaller-class-plan-20261128.md): a u32 after the opcode,
+	// both ways. The server offers it (1) after a session's first character
+	// list, and only while classdefs has a row; a client that can answers 1 to
+	// have them and 0 to stop. A PS2 ignores the offer and keeps the wire
+	// class's word. Not retail; 0x7E98-0x7E99 are this lane's.
+	OpcodeClassLabels GameOpcode = 0x7E98
+
+	// OpcodeClassLabelsData is the list, server to a client that asked: a u8
+	// count of classes, then each class's u8 id, u8 wire class, name and short
+	// name, a u16 count of its characters and each one's name (a string is a
+	// u8 byte count and UTF-8). Each one is the whole list: a name it leaves out
+	// reads as its wire class. It goes at the answer, after a GM's edit, at a
+	// login of such a character, at a keep restart's resume and at every world
+	// entry (the pregame's went on the lobby's connection).
+	OpcodeClassLabelsData GameOpcode = 0x7E99
+
 	// OpcodeCreationOffer is not retail: what character creation takes past
 	// the game's own races and classes (entity/creation.go, handlers/creation.go,
 	// world.open_races and world.all_classes), a u32 after the opcode, both ways,

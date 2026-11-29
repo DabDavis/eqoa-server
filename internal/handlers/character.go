@@ -1913,7 +1913,7 @@ func checkNewChar(race, class, sex, hairColor, hairLength, hairStyle, face, city
 	switch {
 	case !in(race, 0, entity.LastCustomRace):
 		return fmt.Sprintf("race %d", race)
-	case !in(class, 0, 14):
+	case !in(class, 0, entity.LastCustomClass): // past 14 only a class of classdefs (CheckCreation)
 		return fmt.Sprintf("class %d", class)
 	case !in(sex, 0, 1):
 		return fmt.Sprintf("sex %d", sex)
@@ -2011,7 +2011,7 @@ func (h *CharacterHandler) SendCharacterSelectEQOA(sess *session.Session) {
 		// ModelID is int64 from C# bigint column, cast to int32 for zigzag encoding
 		writer.Write7BitEncodedInt64(int64(c.ServerID))
 		writer.Write7BitEncodedInt64(int64(int32(c.ModelID)))
-		writer.Write7BitEncodedInt64(int64(c.TClass))
+		writer.Write7BitEncodedInt64(int64(entity.WireClass(c.TClass)))
 		writer.Write7BitEncodedInt64(int64(entity.WireRace(c.Race)))
 		writer.Write7BitEncodedInt64(int64(c.Level))
 
@@ -2092,6 +2092,12 @@ func (h *CharacterHandler) SendCharacterSelectEQOA(sess *session.Session) {
 	// and Hardcore's (hardcore.go): the offer once, the states after every list
 	SendHardcoreOffer(sess)
 	h.sendHardcoreChars(sess, records, hcStates)
+	// and the class labels' (classlabels.go): the offer once, where classdefs
+	// has a row; a client that took it is sent a new character's name at once
+	SendClassLabelsOffer(sess)
+	if sess.ClassLabels() && h.gameWorld != nil && h.store != nil {
+		h.gameWorld.RefreshClassLabels(h.store.DB())
+	}
 }
 
 // worldPaths maps a world index to the esfPath the client loads it from.
@@ -2578,7 +2584,7 @@ func writeDumpRecordBank(writer *buffer.Writer, player *entity.Player, bankTunar
 	writer.Write7BitEncodedInt64(int64(player.CharServerID))
 	writer.WriteInt32(int32(len(player.Name)))
 	writer.WriteStringUTF8Raw(player.Name)
-	writer.Write7BitEncodedInt64(int64(player.Class))
+	writer.Write7BitEncodedInt64(int64(entity.WireClass(player.Class)))
 	writer.Write7BitEncodedInt64(int64(entity.WireRace(player.Race)))
 	writer.Write7BitEncodedInt64(int64(player.Level))
 	writer.Write7BitEncodedInt64(int64(player.BarXP())) // the HUD bar's: the level's, or the next mastery point's

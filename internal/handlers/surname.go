@@ -26,7 +26,9 @@ import (
 //     surnameLevel, one word held to a pet's or a merc's name rules
 //     (petNameShape: letters, 3 to 15, the name filter, the staff words, a
 //     character's name rules), cased as one, and not a character's name nor a
-//     named individual's of the world (who a surname would pass for). Kept in
+//     named individual's of the world (who a surname would pass for), and read
+//     with the character's name held to the filter too (refusedFullName; a GM's
+//     Change Name, gmchannel.go, reads the new name with it). Kept in
 //     characters.surname (database/surname.go). The first is taken at once; a
 //     change waits surnameEvery from the last one taken. A name the filter
 //     refuses is logged "Surname: FILTERED", as a pet's rename is.
@@ -406,10 +408,14 @@ func surnameShape(asked string) (v petVerdict, ok bool) {
 }
 
 // checkName holds a surname that passed surnameShape to the rules that need the
-// world: not the character's own name, nor a character's (a GM's is the
-// filter's), nor a named individual's.
+// world: not refused when read with the character's name (refusedFullName), not
+// that name itself, nor a character's (a GM's is the filter's), nor a named
+// individual's.
 func (s *Surnames) checkName(p *entity.Player, v petVerdict) petVerdict {
 	name := v.name
+	if refusedFullName(p.Name, name) {
+		return petVerdict{refusal: renameFiltered, reason: "a word the name filter refuses, read with its name " + p.Name, filtered: true}
+	}
 	if strings.EqualFold(name, p.Name) {
 		return petVerdict{refusal: fmt.Sprintf(surnameOwnName, name), reason: "its own name"}
 	}

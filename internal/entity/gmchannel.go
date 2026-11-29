@@ -242,4 +242,9 @@ func RaceName(race int) string {
 	}
 	return nameIn(raceNames, race)
 }
-func ClassName(class int) string { return nameIn(classNames, class) }
+func ClassName(class int) string {
+	if d, ok := customClass(class); ok {
+		return d.Name
+	}
+	return nameIn(classNames, class)
+}

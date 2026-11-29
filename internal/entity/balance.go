@@ -123,6 +123,9 @@ func (b *Balance) classLevelPct(class, level int, col func(database.BalanceClass
 		return 100
 	}
 	rs := b.classLevels[class]
+	if len(rs) == 0 && IsCustomClass(class) {
+		rs = b.classLevels[LikeClass(class)] // a class of classdefs with no rows of its own: its like class's
+	}
 	if len(rs) == 0 {
 		return 100
 	}
@@ -192,6 +195,9 @@ func (b *Balance) MeleeTakenPct(class int) float64 {
 		return 100
 	}
 	if r, ok := b.classes[class]; ok {
+		return r.MeleeTakenPct
+	}
+	if r, ok := b.classes[LikeClass(class)]; ok && IsCustomClass(class) {
 		return r.MeleeTakenPct
 	}
 	return 100

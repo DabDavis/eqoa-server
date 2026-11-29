@@ -106,7 +106,7 @@ func (w *World) raidRosterRecord(sess *session.Session, o *Player, sub uint8) []
 		hp = int(healthBar(o.HP, top))
 	}
 	power, _ := powerOf255(o)
-	return raidRosterRow{id: w.idSeenByLocked(sess, o), name: o.Name, class: o.Class, level: o.Level, hp: hp, power: power, sub: sub}.bytes()
+	return raidRosterRow{id: w.idSeenByLocked(sess, o), name: o.Name, class: WireClass(o.Class), level: o.Level, hp: hp, power: power, sub: sub}.bytes()
 }
 
 // raidRosterMercRecord is a living merc's record for sess's client, by the id that

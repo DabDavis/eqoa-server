@@ -148,11 +148,11 @@ func FamiliarCast(d FamiliarDef) CastSpell {
 // (monkeys.go), neither of which draws hate (addThreatLocked's refusal).
 // Must be called with the lock held.
 func (w *World) isFamiliarIDLocked(id EntityID) bool {
-	if len(w.familiars) == 0 && len(w.monkeys) == 0 && len(w.plushies) == 0 {
+	if len(w.familiars) == 0 && len(w.monkeys) == 0 && len(w.plushies) == 0 && len(w.totems) == 0 {
 		return false
 	}
 	n := w.NPCs[id]
-	return n.isFamiliar() || n.isMonkey()
+	return n.isFamiliar() || n.isMonkey() || n.isTotem()
 }
 
 // summonFamiliarLocked is a familiar item's cast landing: the familiar beside
@@ -222,7 +222,7 @@ func (w *World) familiarGoesLocked(fs *familiarState, sess *session.Session) {
 	if w.familiars[fs.owner.ServerID] == fs {
 		delete(w.familiars, fs.owner.ServerID)
 	}
-	if sess != nil && fs.told != 0 && w.pets[fs.owner.ServerID] == nil {
+	if sess != nil && fs.told != 0 && w.pets[fs.owner.ServerID] == nil && w.newestTotemLocked(fs.owner) == nil {
 		sendClearPet(sess)
 	}
 	fs.told = 0
@@ -255,7 +255,8 @@ func (w *World) familiarTellLocked(fs *familiarState, sess *session.Session) {
 // away: its own 0x007E and 0x007F are the bar's) it tells nothing and marks
 // itself off the bar. Must be called with the lock held.
 func (w *World) familiarBarLocked(fs *familiarState, sess *session.Session, now time.Time) {
-	if w.pets[fs.owner.ServerID] != nil {
+	if w.pets[fs.owner.ServerID] != nil || w.newestTotemLocked(fs.owner) != nil {
+		// a pet, else a totem, holds the bar (totem.go: the owner's order)
 		fs.told, fs.petOut = 0, true
 		return
 	}

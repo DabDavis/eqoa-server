@@ -22,8 +22,11 @@ import (
 // Past 49 an heirloom's best of its role never takes a raid's record: an Ascended one
 // (itemascended), one on a loot table whose name starts with "boss ", "raid", "dungeon ",
 // "heroic" or "epic ", or holds "ascended", nor any of patternids 965000-999999. An epic heirloom
-// keeps the 49 path epic's figures (heirloom.go). The stats' share (10 of each, 40 HP, 40 power)
-// still tops out at 49. A merc's heirlooms take its owner's rank (ViewForOwner).
+// keeps the 49 path epic's figures (heirloom.go). The stats' share still tops out at 49: 40 HP,
+// 40 power and, by the rank, 10 to 20 of each stat (heirloomStatRanks). Past 49 an armour or jewellery piece keeps its AC of 49 (the rank's AC is all
+// that raises it), its PoT and HoT never fall, a one-hander keeps its figures of 49, and table
+// heirloomweapon sets a weapon's damage and HoT by its figures' level (bestAt).
+// A merc's heirlooms take its owner's rank (ViewForOwner).
 //
 // All of it only with world.heirloom_marks (SetHeirloomMarks): off, every rank reads 0.
 
@@ -179,6 +182,88 @@ func (h *Heirlooms) rankACFor(class, rank int) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.rankAC[[2]int{class, rank}]
+}
+
+// heirloomRingPoT is the most PoT a heirloom ring gives (jibrish, 2026-11-29: the Ring of Ancestors'
+// 63 was "way too high").
+const heirloomRingPoT = 15
+
+// bestAt is bestOf with what a rank may not do to it (jibrish, 2026-11-29). The level's best is chosen
+// by its whole score, or a weapon's damage alone, so a level past 49 could take AC off a piece or put a
+// record's stray AC, PoT and HoT on a weapon:
+//   - past 49 an armour or jewellery piece has the AC of 49's, so each rank's AC (heirloomrankac) raises
+//     it, and its PoT and HoT are the most of any level from 49 on; a ring's PoT is at most
+//     heirloomRingPoT;
+//   - past 49 a one-hander (main) is 49's;
+//   - a row of table heirloomweapon for its class, role and level is a weapon's damage and HoT, with no
+//     AC, PoT or resists. An epic keeps its own of those and takes the damage, if more than its own.
+//
+// Up to 49, without a row, only a ring's PoT changes.
+func (h *Heirlooms) bestAt(def database.HeirloomDef, race, level int) (database.ItemPatternRecord, bool) {
+	at := level
+	if def.Role == "main" {
+		at = min(level, heirloomTopLevel)
+	}
+	best, ok := h.bestOf(def.Class, race, at, def.Role)
+	if !ok {
+		return best, false
+	}
+	if !heirloomRoles[def.Role].weapon {
+		if level > heirloomTopLevel {
+			if base, ok := h.bestOf(def.Class, race, heirloomTopLevel, def.Role); ok {
+				best.AC = base.AC
+			}
+			for lv := heirloomTopLevel; lv < level; lv++ {
+				if b, ok := h.bestOf(def.Class, race, lv, def.Role); ok {
+					best.PoT, best.HoT = heirloomMore(best.PoT, b.PoT), heirloomMore(best.HoT, b.HoT)
+				}
+			}
+		}
+		if def.Role == "ring" && best.PoT != nil && *best.PoT > heirloomRingPoT {
+			v := heirloomRingPoT
+			best.PoT = &v
+		}
+		return best, true
+	}
+	if w, ok := h.weaponFor(def.Class, def.Role, level); ok {
+		best.WeaponDamage = w.Damage
+		best.AC, best.PoT, best.HoT = nil, nil, nil
+		if w.HoT != 0 {
+			best.HoT = &w.HoT
+		}
+		best.PR, best.DR, best.FR, best.CR, best.LR, best.AR = nil, nil, nil, nil, nil, nil
+	}
+	return best, true
+}
+
+// heirloomMore is the greater figure, nil counted as none.
+func heirloomMore(a, b *int) *int {
+	if b != nil && (a == nil || *b > *a) {
+		return b
+	}
+	return a
+}
+
+// weaponFor is table heirloomweapon's row for a weapon of class and role whose figures are level's, the
+// table read again once heirloomRankTTL old.
+func (h *Heirlooms) weaponFor(class int, role string, level int) (database.HeirloomWeapon, bool) {
+	h.mu.Lock()
+	stale := h.weapons == nil || h.now().Sub(h.weapAt) > heirloomRankTTL
+	h.mu.Unlock()
+	if stale {
+		t, err := h.db.HeirloomWeapons()
+		if err != nil {
+			log.Printf("Heirlooms: table heirloomweapon: %v", err)
+			t = map[database.HeirloomWeaponKey]database.HeirloomWeapon{}
+		}
+		h.mu.Lock()
+		h.weapons, h.weapAt = t, h.now()
+		h.mu.Unlock()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w, ok := h.weapons[database.HeirloomWeaponKey{Class: class, Role: role, Level: level}]
+	return w, ok
 }
 
 // raidRecords is every record no heirloom takes past 49 (but the id range, heirloomRaidID), read

@@ -61,6 +61,17 @@ func raceEnum() []EnumValue {
 	return out
 }
 
+// classEnum is the classes by number: the game's fifteen and the classes of
+// table classdefs (entity/class.go) as they stand at this read.
+func classEnum() []EnumValue {
+	out := numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue",
+		"Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist")
+	for _, d := range entity.ClassDefs() {
+		out = append(out, EnumValue{Value: d.ID, Label: d.Name})
+	}
+	return out
+}
+
 // enums are the enumerations columns name; "world" and the races past the game's
 // are filled at each read.
 func enums() map[string][]EnumValue {
@@ -72,8 +83,12 @@ func enums() map[string][]EnumValue {
 	return map[string][]EnumValue{
 		// verified on the wire (root CLAUDE.md, "Race/Class IDs"); raceEnum
 		"race": raceEnum(),
-		"class": numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue",
-			"Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist"),
+		"class": classEnum(),
+		// classdefs.wire_class and like_class (entity/class.go): a class every client has
+		"wireclass": classEnum()[:15],
+		// totems.targets (database/totems.go)
+		"totemtargets": {{Value: 0, Label: "Its owner's group"}, {Value: 1, Label: "Its owner's raid"}, {Value: 2, Label: "Every friendly player"},
+			{Value: 3, Label: "Creatures (and its owner's PvP foes)"}},
 		// racedefs.wire_race (entity/race.go): a race every client has
 		"wirerace": raceEnum()[:10],
 		"sex":      numbered("Male", "Female"),
@@ -105,7 +120,7 @@ func enums() map[string][]EnumValue {
 			{Value: -1, Label: "Not an area spell"}},
 		// factionstart (entity/faction.go): -1 any
 		"raceany":  append([]EnumValue{{Value: -1, Label: "Any race"}}, raceEnum()...),
-		"classany": append([]EnumValue{{Value: -1, Label: "Any class"}}, numbered("Warrior", "Ranger", "Paladin", "Shadow Knight", "Monk", "Bard", "Rogue", "Druid", "Shaman", "Cleric", "Magician", "Necromancer", "Enchanter", "Wizard", "Alchemist")...),
+		"classany": append([]EnumValue{{Value: -1, Label: "Any class"}}, classEnum()...),
 		"humtype":  {{Value: -1, Label: "Any city"}, {Value: 0, Label: "Not a human"}, {Value: 1, Label: "East (Freeport)"}, {Value: 2, Label: "West (Qeynos, Surefall Glade)"}},
 		// npcfaction.world (entity/faction.go)
 		"worldany": append([]EnumValue{{Value: -1, Label: "Any world"}}, w...),
@@ -381,7 +396,7 @@ var catalog = map[string]tableNote{
 			"serverid":  {Label: "Character", Ref: "characters"},
 			"charname":  {Label: "Character name"},
 			"accountid": {Label: "Account", Ref: "accountinfo"},
-			"kind":      {Label: "What", Help: "merc or pet"},
+			"kind":      {Label: "What", Help: "merc, merc surname, merc team (a saved team of them) or pet"},
 			"oldname":   {Label: "Its name", Help: "before the rename"},
 			"asked":     {Label: "Name asked", Help: "as typed"},
 			"outcome":   {Label: "Outcome", Help: "renamed, refused, or filtered (the name filter's)"},
@@ -606,6 +621,20 @@ var catalog = map[string]tableNote{
 			"ac":    {Label: "AC a piece"},
 		},
 	},
+	"heirloomweapon": {
+		Label: "Heirloom weapons", Group: "Items & spells", Sort: "class",
+		Help: "The damage and HoT of a heirloom weapon by class, role (main, twohand, ranged) and the level its figures are of " +
+			"(at most 49 plus the Heirloom Rank), in place of its level's best, with no AC, PoT or resists. An epic keeps its " +
+			"own of those and takes the damage, if more than its own. No row: its level's best, a one-hander's of 49 past 49.",
+		Live: "Within 30 s, at the next look at the item; worn figures at the next gear change or level.",
+		Cols: map[string]colNote{
+			"class":  {Label: "Class", Enum: "class"},
+			"role":   {Label: "Role"},
+			"level":  {Label: "Level"},
+			"damage": {Label: "Damage"},
+			"hot":    {Label: "HoT"},
+		},
+	},
 	"charbestiary": {
 		Label: "Bestiaries", Group: "Players", Sort: "serverid",
 		Help: "Each character's bestiary (petition 3192; entity/bestiary.go): a row a creature kind (the NPC's name) and " +
@@ -705,6 +734,33 @@ var catalog = map[string]tableNote{
 			"cms": {Label: "Masteries", Help: "the ranks it held, cmcatalog id:cost in the order bought, comma separated " +
 				"(\"6634:10,6635:15\"); bought again in this order, at what each costs now"},
 			"saved": {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
+		},
+	},
+	"charmercteam": {
+		Label: "Saved merc teams", Group: "Players", Sort: "serverid",
+		Help: "Each character's two saved teams of mercenaries (handlers/mercteam.go), a row a team: saved, named and called " +
+			"under Saved teams at a Mercenary Recruitment board. Its mercs are in Saved merc teams' mercs. A team keeps no item: " +
+			"what a mercenary holds stays with its place, whichever team is called.",
+		Live: "Read each time the character asks the board: a change here counts the next time.",
+		Show: []string{"serverid", "team", "name", "saved"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"team":     {Label: "Team", Help: "1 or 2"},
+			"name":     {Label: "Name", Help: "up to 6 letters, numbers or spaces; empty: Team 1 or Team 2"},
+			"saved":    {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
+		},
+	},
+	"charmercteammerc": {
+		Label: "Saved merc teams' mercs", Group: "Players", Sort: "serverid",
+		Help: "The mercenaries of each saved team (Saved merc teams), a row a mercenary, as its hire (charmerc) was when the " +
+			"team was saved. A mercenary comes back by this name and surname each time its team is called, so one changed for a " +
+			"bad name is changed here too. Its rest and hire time are not used.",
+		Live: "Read each time the character asks the board: a change here counts the next time the team is called.",
+		Show: []string{"serverid", "team", "slot", "name", "surname", "class", "race", "path", "master"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"team":     {Label: "Team", Help: "1 or 2"},
+			"slot":     {Label: "Place", Help: "1 to 3: where it stood when it was saved"},
 		},
 	},
 	"charbuffs": {
@@ -3285,6 +3341,63 @@ var catalog = map[string]tableNote{
 			"description": {Label: "Description", Section: "Creation", Help: "the create page's text for the race (world.open_races: a client that can offers the race at creation)"},
 			"class_mask":  {Label: "Classes", Section: "Creation", Help: "the classes creation offers it when every class is not open to every race (world.all_classes off): bit N class N, WAR 1 ... ALC 16384; 0 its wire race's"},
 			"city":        {Label: "Human city", Section: "Creation", Help: "for a race passing as a human, the city it starts in where it has no start rows of its own: 1 Freeport (east), 2 Qeynos (west); 0 for any other"},
+		},
+	},
+	"totems": {
+		Label: "Totems", Group: "New characters", Title: "name", Sort: "spellid",
+		Help: "The Totemcaller's totems (entity/totem.go), a row a totem spell. The spell's landing plants a rooted totem at its caster's " +
+			"feet (no count limit), untargetable and fought by nothing, losing drain hit points every 6 s from hp (5000 and 100: five " +
+			"minutes; its hit points on the pet bar are its owner's timer), casting pulse_spell as its owner every pulse_every_ms on " +
+			"its targets within radius. It goes at its owner's death, logout and world change, and never stands in the CTF arena.",
+		Live:   "At once for new plantings; a totem standing keeps its row until it goes.",
+		Show:   []string{"spellid", "name", "model", "hp", "drain", "pulse_spell", "pulse_every_ms", "radius", "targets"},
+		Search: []string{"name", "note", "source", "aura"},
+		Cols: map[string]colNote{
+			"spellid":        {Label: "Spell", Help: "the spellpattern row in the caster's book whose landing plants it"},
+			"name":           {Label: "Name", Help: "its name over it (23 bytes at most)"},
+			"model":          {Label: "Body", Format: hex32, Look: lookChar, Store: storeInt32, Help: "CHAR.ESF DictID (the elementalings, spirits)"},
+			"size":           {Label: "Size", Help: "its body's size, 1 its own"},
+			"hp":             {Label: "Hit points", Help: "what it is planted with"},
+			"drain":          {Label: "Drain", Help: "hit points it loses each regen tick (6 s); its life is hp / drain x 6 s"},
+			"pulse_spell":    {Label: "Pulse spell", Help: "a spellpattern row (in no book) it casts as its owner; 0 none"},
+			"pulse_every_ms": {Label: "Pulse every (ms)", Help: "1000 to 600000; the first pulse at the planting"},
+			"radius":         {Label: "Radius", Help: "how far from it a pulse reaches"},
+			"targets":        {Label: "Targets", Enum: "totemtargets", Help: "whom a pulse lands on"},
+			"aura":           {Label: "Aura", Help: "an npctint row's name for vanilla's look (none on a PS2)"},
+			"note":           {Label: "Note", Help: "why"},
+			"source":         {Label: "Source", Help: "gm, or the data tool that wrote it"},
+		},
+	},
+	"classdefs": {
+		Label: "Custom classes", Group: "New characters", Title: "name", Sort: "id",
+		Help: "A class this server has and the game does not, a row a class (the Totemcaller). On every wire site it passes as the " +
+			"game's class it names (wire_class): what it may wear, a PS2's word and icon, the group search's filter. It is its own " +
+			"class for its stats (the bonuses), its spells (classspells by its id), its masteries (cmcatalog.classes: its own bit, " +
+			"and 32767 every class takes it in) and its name on the target's title line, and clients that can (vanilla) show its " +
+			"name and short name for its characters. Its HP, power, archetype, swing and balance rows are like_class's. Where " +
+			"world.custom_classes is on, vanilla's create pages offer it to the races of its mask. No row: the game's fifteen.",
+		Live:   "At once for names, wire classes and the masteries offered; its characters' stats at their next login. Deleting a class whose characters remain sends their number to the clients as it is (a PS2 reads a Warrior who wears nothing): move them first.",
+		Show:   []string{"id", "name", "short_name", "wire_class", "like_class", "races", "note"},
+		Search: []string{"name", "short_name", "note", "source", "description"},
+		Cols: map[string]colNote{
+			"id":          {Label: "Class", Help: "characters.tclass: 15 to 30 (0 to 14 are the game's); its bit in cmcatalog.classes is 1 << id"},
+			"name":        {Label: "Name", Section: "Identity", Help: "what clients that can, the target box's title and GMs' lines show"},
+			"short_name":  {Label: "Short name", Section: "Identity", Help: "the who list's and such columns' word, like SHA; empty: its first letters"},
+			"wire_class":  {Label: "Passes as", Enum: "wireclass", Section: "Identity", Help: "the game's class every client is told: what it wears, its word and icon"},
+			"like_class":  {Label: "Formulas of", Enum: "wireclass", Section: "Identity", Help: "the game's class whose HP, power, archetype, swing and balance rows it takes"},
+			"bonus_str":   {Label: "STR bonus", Section: "Stats"},
+			"bonus_sta":   {Label: "STA bonus", Section: "Stats"},
+			"bonus_agi":   {Label: "AGI bonus", Section: "Stats"},
+			"bonus_dex":   {Label: "DEX bonus", Section: "Stats"},
+			"bonus_wis":   {Label: "WIS bonus", Section: "Stats"},
+			"bonus_int":   {Label: "INT bonus", Section: "Stats"},
+			"bonus_cha":   {Label: "CHA bonus", Section: "Stats"},
+			"stat_mask":   {Label: "Highlighted stats", Section: "Stats", Help: "the create page's: bit N stat N, STR 1 STA 2 AGI 4 DEX 8 WIS 16 INT 32 CHA 64; 0 the bonuses of 10 and more"},
+			"hp_factor":   {Label: "HP factor", Section: "Stats", Help: "hit points a level before stamina (24 tank, 16 melee, 13 priest, 10 caster); 0 its like class's"},
+			"races":       {Label: "Races", Section: "Creation", Help: "the races creation offers it (world.custom_classes): bit N race N (the froglok 1024, race 11 2048 ...); 0 none"},
+			"description": {Label: "Description", Section: "Creation", Help: "the class page's text"},
+			"note":        {Label: "Note", Help: "why"},
+			"source":      {Label: "Source", Help: "gm, or the data tool that wrote it"},
 		},
 	},
 	"guilds": {

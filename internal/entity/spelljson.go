@@ -237,6 +237,10 @@ type mitigateJSON struct {
 	// damage over time and shields too), not its melee alone (Heirloom
 	// petition 2716: Forest's Might)
 	All bool `json:"all,omitempty"`
+	// Incoming: every hit on its bearer, a duel's and a PvP foe's of any kind
+	// too, its share off what would land, after the fight's share, the damage
+	// formula and any other mitigation (workbook.go mitigateIncomingLocked)
+	Incoming bool `json:"incoming,omitempty"`
 }
 
 // SpellItem is an item a spell makes or takes, by name.
@@ -866,8 +870,9 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 		if pct > 0 {
 			add(SpellEffect{Kind: EffectMitigate, Amount: min(pct, 100), AmountMax: most, ID: e.ID,
 				MitigateStat: capStat, MitigateStatPct: capPct,
-				Rune: e.Mitigation != nil && e.Mitigation.Rune && (most > 0 || capPct > 0),
-				MitigateAll: e.Mitigation != nil && e.Mitigation.All})
+				Rune:             e.Mitigation != nil && e.Mitigation.Rune && (most > 0 || capPct > 0),
+				MitigateAll:      e.Mitigation != nil && e.Mitigation.All,
+				MitigateIncoming: e.Mitigation != nil && e.Mitigation.Incoming})
 		}
 	case "lull":
 		se := effectOf(EffectLull, e)

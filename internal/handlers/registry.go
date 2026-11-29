@@ -739,6 +739,13 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	} else {
 		NewRaceLabelsHandler(gameWorld, nil).RegisterHandlers(r)
 	}
+	// A class the game does not have, by its own words (0x7E98; classlabels.go)
+	if charStore != nil {
+		NewClassLabelsHandler(gameWorld, charStore.DB()).RegisterHandlers(r)
+		RegisterClassGrants(gameWorld, charStore) // a class of classdefs' spells by level (classgrant.go)
+	} else {
+		NewClassLabelsHandler(gameWorld, nil).RegisterHandlers(r)
+	}
 	// Each character's combat record, PvP and duels (combatrecord.go): its counts
 	// written, /record, the target window's lines, and a window's 0x7E20/0x7E21
 	if charStore != nil && charStore.DB() != nil {
@@ -814,6 +821,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			mercs := NewMercs(gameWorld, charStore.DB(), charHandler.heirlooms)
 			interactHandler.mercs, chatHandler.mercs = mercs, mercs
 			tradeHandler.mercs = mercs // a trade with one's own merc (merctrade.go)
+			guildHandler.mercs = mercs // a saved team's name typed in guild chat's mode (mercteam.go)
 			mercs.Start()
 			// their names told and Group > Dismiss Mercenary (mercui.go)
 			NewMercUIHandler(gameWorld, mercs).RegisterHandlers(r)

@@ -248,6 +248,9 @@ func TestCTFNothingCallsThemIntoTheArena(t *testing.T) {
 	if _, why := r.w.HireMerc(r.ss[0], ctfMercKit(a, "Gorvak"), MercAssist, r.at(live)); why != fmt.Sprintf(ctfLineMercAway, "Gorvak") {
 		t.Fatalf("a hire in the arena: %q", why)
 	}
+	if why := r.w.MercTeamRefusal(r.ss[0]); why != mercTeamArenaLine { // a saved team (mercteam.go)
+		t.Errorf("a saved team called in the arena: %q", why)
+	}
 	if fs := r.callHealbot(0, live); fs != nil {
 		t.Fatal("the familiar's item called it into the arena")
 	}

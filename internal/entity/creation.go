@@ -36,10 +36,14 @@ type CreationRules struct {
 	// Tattoos: the barbarians' tattoo row (world.tattoos, tattoos.go),
 	// offered as the skin shades are, to a client that draws it.
 	Tattoos bool
+	// Classes: the classes of classdefs may be made, each by the races of
+	// its row, and a client that can (creation's offer answered 2) is told
+	// them (world.custom_classes, class.go).
+	Classes bool
 }
 
 // On reports anything past the game's own: a client that can is to be told.
-func (r CreationRules) On() bool { return r.Races || r.AllClasses }
+func (r CreationRules) On() bool { return r.Races || r.AllClasses || r.Classes && len(ClassDefs()) > 0 }
 
 var creationRules atomic.Value // CreationRules
 
@@ -156,13 +160,16 @@ func creationRace(race int) (CreationRace, bool) {
 // taken only while Races is on: any class while AllClasses is on, else its row's
 // classes (or its wire race's).
 func CheckCreation(race, class, city int) string {
+	r := Creation()
+	if class > lastGameClass {
+		return checkCustomClassCreation(r, race, class, city)
+	}
 	switch {
 	case class < 0 || class > 14:
 		return fmt.Sprintf("class %d", class)
 	case city < 0 || city > 2:
 		return fmt.Sprintf("city %d", city)
 	}
-	r := Creation()
 	if race >= 0 && race <= raceFroglok {
 		// The game's races (and the froglok) by the game's own rules unless
 		// every class is open (the owner, 2026-11-21: "enforce creation rules
@@ -243,4 +250,56 @@ func labelledRaces() []RaceDef {
 		defs = append([]RaceDef{d}, defs...)
 	}
 	return defs
+}
+
+// checkCustomClassCreation is CheckCreation for a class past the game's
+// fifteen: a class of classdefs while Classes is on, of a race its row names
+// that creation takes (the froglok and racedefs' while Races is on; never a
+// game race, as no row names one: the owner, 2026-11-28).
+func checkCustomClassCreation(r CreationRules, race, class, city int) string {
+	d, ok := customClass(class)
+	switch {
+	case !ok:
+		return fmt.Sprintf("class %d (classdefs has no such row)", class)
+	case !r.Classes:
+		return fmt.Sprintf("class %d (no class past the game's here: world.custom_classes)", class)
+	case city < 0 || city > 2:
+		return fmt.Sprintf("city %d", city)
+	case !ClassRaceAllowed(class, race):
+		return fmt.Sprintf("the %s is not offered to race %d (its row's races)", d.Name, race)
+	case race <= 9:
+		return fmt.Sprintf("the %s is no game race's", d.Name)
+	case !r.Races:
+		return fmt.Sprintf("race %d (no race past the game's here: world.open_races)", race)
+	}
+	if race != raceFroglok {
+		if _, ok := creationRace(race); !ok {
+			return fmt.Sprintf("race %d (racedefs has no such row)", race)
+		}
+	}
+	return ""
+}
+
+// CreationClass is a class creation offers past the game's own: a row of
+// classdefs, while Classes is on.
+type CreationClass struct {
+	ID, Wire, Like int
+	Name, Short    string
+	Desc           string
+	Bonus          [7]int
+	StatMask       int
+	Races          int64
+}
+
+// CreationClasses is every class creation offers past the game's own, by id.
+func CreationClasses() []CreationClass {
+	if !Creation().Classes {
+		return nil
+	}
+	var out []CreationClass
+	for _, d := range ClassDefs() {
+		out = append(out, CreationClass{ID: d.ID, Wire: d.Wire, Like: d.Like, Name: d.Name, Short: d.Short, Desc: d.Desc,
+			Bonus: d.Bonus, StatMask: d.StatMask, Races: d.Races})
+	}
+	return out
 }

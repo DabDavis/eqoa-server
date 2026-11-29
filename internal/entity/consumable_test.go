@@ -40,8 +40,8 @@ func TestMerchantFoodAndDrinkInDuel(t *testing.T) {
 	if match == nil {
 		t.Fatal("duel invitation missing")
 	}
-	for _, c := range []Consumable{meal, drink} {
-		if err := d.w.Consume(d.sa, c, d.at(0)); err != nil {
+	for i, c := range []Consumable{meal, drink} {
+		if err := d.w.Consume(d.sa, c, d.at(time.Duration(i)*ConsumeCooldown)); err != nil {
 			t.Fatalf("a pending invitation blocked %s: %v", c.Name, err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 	if err := w.Consume(sess, Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now); err != nil {
+	if err := w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now.Add(ConsumeCooldown)); err != nil {
 		t.Fatal(err)
 	}
 	if p.HoTNow() != 30 || p.PoTNow() != 12 {
@@ -161,7 +161,7 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 	}
 	// but a drink in a fight, as the reference server took Elven Wine mid-fight
 	p.AttackTarget, p.HP = 2002, 500
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, now); err != nil {
+	if err := w.Consume(sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, now.Add(11*time.Second)); err != nil {
 		t.Errorf("a drink in a fight: %v, want it drunk", err)
 	}
 	if p.PoTNow() != 10+5 {
@@ -230,7 +230,7 @@ func TestConsumableEndsInAFight(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			w, sess, p, now := newEater(t)
 			w.Consume(sess, Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}, now)
-			w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now)
+			w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now.Add(ConsumeCooldown))
 			c.fight(p, now)
 			w.mu.Lock()
 			w.consumableSystem(now.Add(6 * time.Second))
@@ -337,7 +337,7 @@ func TestConsumableRuleFromItsRow(t *testing.T) {
 	if err := w.Consume(sess, ale, now.Add(3*time.Second)); err != nil { // taken in a fight since 2026-11-13
 		t.Fatalf("a contact drink in a fight: %v, want it drunk", err)
 	}
-	if err := w.Consume(sess, cider, now.Add(3*time.Second)); err != nil {
+	if err := w.Consume(sess, cider, now.Add(3*time.Second+ConsumeCooldown)); err != nil {
 		t.Fatalf("a drink no fight ends, in a fight: %v", err)
 	}
 	p.AttackTarget = 0
@@ -374,11 +374,11 @@ func TestConsumableGivesBoth(t *testing.T) {
 	if p.HoTNow() != 53 || p.PoTNow() != 43 {
 		t.Fatalf("the fish: HoT %d PoT %d, want 53, 43", p.HoTNow(), p.PoTNow())
 	}
-	w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now)
+	w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now.Add(ConsumeCooldown))
 	if p.PoTNow() != 45 {
 		t.Fatalf("the fish and a drink: PoT %d, want 45", p.PoTNow())
 	}
-	w.Consume(sess, Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}, now)
+	w.Consume(sess, Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}, now.Add(2*ConsumeCooldown))
 	if p.HoTNow() != 30 || p.PoTNow() != 12 {
 		t.Errorf("bread after the fish: HoT %d PoT %d, want 30, 12", p.HoTNow(), p.PoTNow())
 	}
@@ -437,13 +437,13 @@ func TestConsumeMealTakenWhileFought(t *testing.T) {
 	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != nil {
 		t.Errorf("a meal while fought: %v, want it eaten (the owner, 2026-11-13)", err)
 	}
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now); err != nil {
+	if err := w.Consume(sess, Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}, now.Add(ConsumeCooldown)); err != nil {
 		t.Errorf("a drink while fought: %v", err)
 	}
 	w.mu.Lock()
 	delete(frog.Threats, p.ServerID)
 	w.mu.Unlock()
-	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != nil {
+	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now.Add(2*ConsumeCooldown)); err != nil {
 		t.Errorf("a meal out of the fight: %v", err)
 	}
 }
@@ -466,5 +466,55 @@ func TestAMealInAFightTicksOnceThenEnds(t *testing.T) {
 	w.mu.Unlock()
 	if p.HoTNow() >= 30 {
 		t.Errorf("the meal ran on through the fight: HoT %d", p.HoTNow())
+	}
+}
+
+// Food and drink share half a second between uses (the user, 2026-11-28):
+// within it neither is taken, whatever the item, and nothing is healed or
+// changed, and a refused use starts no wait of its own, so pressing it all
+// along still takes the next at the half second. The controls: one refused
+// for its eater's death starts none, and another player's use is its own.
+func TestConsumeCooldown(t *testing.T) {
+	w, sess, p, now := newEater(t)
+	bread := Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}
+	ration := Consumable{Name: "Food", Ration: true, Merchant: true, Genie: true}
+	water := Consumable{Drink: true, Name: "well water", Icon: waterIcon, Amount: 2}
+
+	p.HP = 0
+	if err := w.Consume(sess, bread, now); err != ErrConsumeNoPlayer {
+		t.Fatalf("dead: %v, want ErrConsumeNoPlayer", err)
+	}
+	p.HP = 500
+	if err := w.Consume(sess, bread, now); err != nil {
+		t.Fatalf("after a use refused: %v", err)
+	}
+	for _, after := range []time.Duration{0, 100 * time.Millisecond, 499 * time.Millisecond} {
+		for _, c := range []Consumable{bread, ration, water} {
+			if err := w.Consume(sess, c, now.Add(after)); err != ErrConsumeCooling {
+				t.Fatalf("%s %v after the bread: %v, want ErrConsumeCooling", c.Name, after, err)
+			}
+		}
+	}
+	if p.HP != 510 || p.Power != 100 || len(p.Effects) != 1 || p.HoTNow() != 30 {
+		t.Fatalf("refused uses changed something: HP %d power %d, %d effects, HoT %d; want 510, 100, 1, 30",
+			p.HP, p.Power, len(p.Effects), p.HoTNow())
+	}
+
+	other := &Player{ServerID: 1002, Name: "Other", Level: 20, HP: 500, MaxHP: 1000, Power: 100, MaxPower: 500}
+	w.Players[other.ServerID] = other
+	sess2 := w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 10), Port: 7000}, 3, 1, 3, 2, true)
+	sess2.SetECSEntity(other)
+	if err := w.Consume(sess2, bread, now.Add(100*time.Millisecond)); err != nil {
+		t.Errorf("another player's bread: %v", err)
+	}
+
+	if err := w.Consume(sess, water, now.Add(500*time.Millisecond)); err != nil {
+		t.Fatalf("water at the half second: %v", err)
+	}
+	if err := w.Consume(sess, bread, now.Add(999*time.Millisecond)); err != ErrConsumeCooling {
+		t.Errorf("bread 499 ms after the water: %v, want ErrConsumeCooling", err)
+	}
+	if err := w.Consume(sess, bread, now.Add(time.Second)); err != nil {
+		t.Errorf("bread half a second after the water: %v", err)
 	}
 }

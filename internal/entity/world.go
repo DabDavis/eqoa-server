@@ -334,6 +334,8 @@ type World struct {
 	undead map[string]bool
 	// noArea is table npcnoarea's names: no area touches them (noarea.go)
 	noArea map[string]bool
+	// npcSwing is table npcswing's rules: the attack types a GM set for creatures' hands (npcswing.go)
+	npcSwing npcSwingState
 	// armorBodies is each race's body for the armour on its chest (armorbody.go)
 	armorBodies map[int]map[ArmorKind]uint32
 	// The GMs' charm rules by NPC name, table npccharm (charm.go)

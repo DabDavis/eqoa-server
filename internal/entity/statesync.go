@@ -479,8 +479,7 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	binary.LittleEndian.PutUint32(buf[67:71], uint32(n.PrimaryWeapon))
 	binary.LittleEndian.PutUint32(buf[71:75], uint32(n.SecondaryWeapon))
 	binary.LittleEndian.PutUint32(buf[75:79], uint32(n.Shield))
-	buf[91] = n.PrimaryType
-	buf[92] = n.SecondaryType
+	buf[91], buf[92] = n.handTypes() // a GM's npcswing rule over its own (npcswing.go)
 
 	buf[93] = byte(n.Torso)
 	buf[94] = byte(n.Forearm)

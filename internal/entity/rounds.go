@@ -39,6 +39,14 @@ func npcSwingKind(npc *NPC) int {
 	worn[14] = npc.PrimaryWeapon != 0
 	worn[17] = npc.Shield != 0
 	worn[18] = npcShoots(npc)
+	if b14, b16, b18, ok := npc.swingWornPrimary(); ok { // a GM's npcswing rule (npcswing.go)
+		worn[14], worn[16] = b14, b16
+		if b18 {
+			worn[18] = true
+		} else if b16 {
+			worn[18] = false // a two-hander is swung, not a bow beside it
+		}
+	}
 	class := npc.Class
 	if class < 0 || class > 14 {
 		class = 0

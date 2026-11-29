@@ -49,6 +49,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveUndead()
 	case "npcnoarea":
 		return s.liveNoArea()
+	case "npcswing":
+		return s.liveNPCSwing()
 	case "npccharm":
 		return s.liveCharm()
 	case "npcsocial":
@@ -305,6 +307,42 @@ func (s *Server) liveNoArea() string {
 		return "not applied to the world: " + err.Error()
 	}
 	return "at once: the next area spell passes the creatures of that name by"
+}
+
+// liveNPCSwing reads the creatures' hand-set attack types again (entity/npcswing.go; the change is committed: the
+// database is free): every creature in the world takes them at once.
+func (s *Server) liveNPCSwing() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	n, err := s.d.World.LoadNPCSwing(s.d.DB)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return fmt.Sprintf("at once: %d rule(s); the creatures they name swing by them from their next round, and every client sees the hands' types", n)
+}
+
+// checkNPCSwingRow holds an npcswing row (Live petition 5712) to a key (an NPC's name or "#<npcs id>") and each hand
+// -1 (its own) or an attack type 0-10, one hand set at least.
+func checkNPCSwingRow(row map[string]any) error {
+	if v, ok := row["npc"]; ok {
+		key, _ := v.(string)
+		if _, _, ok := database.NPCSwingKey(key); !ok {
+			return badRequest("npc is an NPC's name (any case) or one row as #<its id in NPCs>")
+		}
+	}
+	for _, c := range []string{"primary_type", "secondary_type"} {
+		if _, ok := row[c]; ok && !database.NPCSwingTypeOK(rowInt(row, c)) {
+			return badRequest("%s is -1 (its own) or an attack type 0-10: 1 1H slash, 2 2H slash, 3 1H blunt, 4 2H blunt, "+
+				"5 1H pierce, 6 2H pierce, 7 bow, 9 crossbow, 10 thrown, 0 none", c)
+		}
+	}
+	_, hasP := row["primary_type"]
+	_, hasS := row["secondary_type"]
+	if hasP && hasS && rowInt(row, "primary_type") < 0 && rowInt(row, "secondary_type") < 0 {
+		return badRequest("set primary_type or secondary_type (both -1 changes nothing)")
+	}
+	return nil
 }
 
 // liveCharm reads how the creatures of a name take a charm again

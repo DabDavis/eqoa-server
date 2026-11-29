@@ -435,6 +435,12 @@ func main() {
 	} else if n > 0 {
 		log.Printf("Creatures: %d names no area touches (npcnoarea)", n)
 	}
+	// Creatures' melee attack types set by hand (entity/npcswing.go, table npcswing; Live petition 5712)
+	if n, err := gameWorld.LoadNPCSwing(db); err != nil {
+		log.Printf("WARNING: %v; every creature swings as its own hands", err)
+	} else if n > 0 {
+		log.Printf("Creatures: %d npcswing rules (attack types set by hand)", n)
+	}
 	// The bodies a race wears for the armour on its chest (entity/armorbody.go, table
 	// racearmorbody): the hill giant's in other giants' armoured bodies
 	if n, err := gameWorld.LoadRaceArmorBodies(db); err != nil {

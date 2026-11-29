@@ -1578,6 +1578,25 @@ var catalog = map[string]tableNote{
 			"source": {Label: "Source", Help: "gm, or the tool that wrote the row"},
 		},
 	},
+	"npcswing": {
+		Label: "NPC swing (attack types)", Group: "World", Title: "npc", Sort: "npc",
+		Help: "A creature's melee ATTACK TYPES set by hand (Live petition 5712), over the ones its held weapons give it: " +
+			"npc is an NPC's NAME (any case; every row of it and every copy) or one ROW as #<its id in NPCs>, ahead of " +
+			"its name's. Each hand takes an item's attack type: 1 one-handed slash, 2 two-handed slash, 3 one-handed " +
+			"blunt, 4 two-handed blunt, 5 one-handed pierce, 6 two-handed pierce, 7 bow, 9 crossbow, 10 thrown, 0 none, " +
+			"or -1 to leave that hand as it is. Every client draws the hand's swing by it, whatever the creature holds, " +
+			"and the primary's type sets its round as GetSwing swings what that hand carries (a two-handed type: a " +
+			"two-hander's round). Its damage is its own as before.",
+		Live:   "At once: every creature of the rule takes it; its next round swings by it.",
+		Search: []string{"npc", "note"},
+		Cols: map[string]colNote{
+			"npc":            {Label: "NPC (name or #row)", Help: "an NPC name (any case), or #<its id in NPCs> for one row"},
+			"primary_type":   {Label: "Primary type", Help: "-1 its own; 0 none, 1 1H slash, 2 2H slash, 3 1H blunt, 4 2H blunt, 5 1H pierce, 6 2H pierce, 7 bow, 9 crossbow, 10 thrown"},
+			"secondary_type": {Label: "Secondary type", Help: "-1 its own; as Primary type (the off hand or ranged)"},
+			"note":           {Label: "Note", Help: "why"},
+			"source":         {Label: "Source", Help: "gm, or the tool that wrote the row"},
+		},
+	},
 	"npccharm": {
 		Label: "Charm rules", Group: "World", Title: "name", Sort: "name",
 		Help: "How the creatures of an NPC NAME (lower case, no trailing $) take a charm (entity/charm.go), over the " +

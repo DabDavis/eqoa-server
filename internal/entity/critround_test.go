@@ -71,8 +71,8 @@ func ds(ms ...int) string {
 
 // The owner's example (work 1340): a 6 s round and a 10 s crit, in continuous
 // melee, pick crit, quad, crit, quad, crit at round starts 0, 6, 12, 18 and 24 s:
-// each crit lands alone at the round's impact (0.5 s in) for its fixed 296, the
-// crit round sends no swing and lands none of the quad's hits, and the quads are
+// each crit begins alone at the round's impact (0.5 s in) and lands its fixed 296
+// as its animation ends (a body not known: 2.7 s on, critswing.go), the crit round sends no swing and lands none of the quad's hits, and the quads are
 // whole (four hits at 0.5, 1, 1.7 and 2.4 s). The crit ready at 10 s and at 22 s
 // waits for the next round start. The fight opens with the crit.
 func TestACritReplacesARoundAndOpensTheFight(t *testing.T) {
@@ -89,7 +89,7 @@ func TestACritReplacesARoundAndOpensTheFight(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(500, 12500, 24500); got != want {
 		t.Errorf("crits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(500, 12500, 24500); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(3200, 15200, 27200); got != want {
 		t.Errorf("the crit's 296 at %s, want %s", got, want)
 	}
 	if got, want := fmt.Sprint(l.swings), ds(6000, 18000); got != want {
@@ -112,14 +112,11 @@ func TestACritRoundOnAPet(t *testing.T) {
 	r.fight(r.brute, pet.ServerID)
 	var l fightLog
 	hp := pet.HP
-	var critTaken []int
+	critTaken := map[time.Duration]int{}
 	for d := time.Duration(0); d < 30*time.Second; d += 100 * time.Millisecond {
 		r.tick(d)
-		before := len(l.crits)
 		l.take(r, d, drain(sess))
-		if len(l.crits) > before {
-			critTaken = append(critTaken, hp-pet.HP)
-		}
+		critTaken[d] = hp - pet.HP
 		hp = pet.HP
 	}
 	if got, want := fmt.Sprint(l.crits), ds(500, 12500, 24500); got != want {
@@ -128,9 +125,9 @@ func TestACritRoundOnAPet(t *testing.T) {
 	if got, want := fmt.Sprint(l.swings), ds(6000, 18000); got != want {
 		t.Errorf("quad swings at the pet at %s, want %s", got, want)
 	}
-	for i, n := range critTaken {
-		if n != 296 {
-			t.Errorf("crit %d took %d off the pet, want 296", i, n)
+	for _, at := range l.crits {
+		if n, m := critTaken[at], critTaken[at+critSwingDefault]; n != 0 || m != 296 {
+			t.Errorf("the crit at %v took %d off the pet as it began and %d as it ended, want 0 and 296", at, n, m)
 		}
 	}
 }
@@ -161,23 +158,24 @@ func TestEveryEngagementOpensWithTheCrit(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(500, 4600); got != want {
 		t.Errorf("crits at %s, want %s (the second fight's opening at 4.6 s)", got, want)
 	}
-	// the target changes at 7 s, 3 s into the crit's 10: the new round is a quad
+	// the target changes at 7 s, 3 s into the crit's 10: the new round is a quad, begun once the
+	// crit under way (from 4.6 s) is over at 7.3 s
 	drain(qsess) // what it saw of the fight with the other
 	r.fight(r.brute, q.ServerID)
 	for d := 7 * time.Second; d < 12*time.Second; d += 100 * time.Millisecond {
 		r.tick(d)
 		lq.take(r, d, drain(qsess))
 	}
-	if len(lq.crits) != 0 || fmt.Sprint(lq.swings) != ds(7000) {
-		t.Errorf("after the target change: crits %v, swings %v; want none and the quad at 7 s", lq.crits, lq.swings)
+	if len(lq.crits) != 0 || fmt.Sprint(lq.swings) != ds(7400) {
+		t.Errorf("after the target change: crits %v, swings %v; want none and the quad at 7.4 s", lq.crits, lq.swings)
 	}
-	// its clock ran on: ready at 14.1 s (10 s after 4.1 s), the round at 13 s a quad, 19 s the crit
+	// its clock ran on: ready at 14.1 s (10 s after 4.1 s), the round at 13.4 s a quad, 19.4 s the crit
 	for d := 12 * time.Second; d < 20*time.Second; d += 100 * time.Millisecond {
 		q.HP = q.MaxHP
 		r.tick(d)
 		lq.take(r, d, drain(qsess))
 	}
-	if got, want := fmt.Sprint(lq.crits), ds(19500); got != want {
+	if got, want := fmt.Sprint(lq.crits), ds(19900); got != want {
 		t.Errorf("crits on the new target at %s, want %s", got, want)
 	}
 }

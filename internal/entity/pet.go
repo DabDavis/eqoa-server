@@ -1703,13 +1703,12 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 			}
 		}()
 	}
+	if npc.critSwinging(now) {
+		return // its crit's animation is on: its hit first (critswing.go)
+	}
 	length, delay, fx, hits := npcRound(npc)
 	if npc.RoundStart.IsZero() || !now.Before(npc.RoundStart.Add(length)) {
-		next := npc.RoundStart.Add(length)
-		if npc.RoundStart.IsZero() || now.Sub(next) >= length {
-			next = now
-		}
-		npc.RoundStart = next
+		npc.RoundStart = npc.nextRoundStart(length, now)
 		w.npcRoundStartLocked(npc, pet.ServerID, now, delay, fx) // its crit or its swing, none while it casts (critround.go)
 	}
 	if npc.critDue(hits, now) {

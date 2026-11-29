@@ -388,8 +388,9 @@ func TestAWeresCritDamage(t *testing.T) {
 		p, _ := r.player("Hero", c.level, were)
 		hp := p.HP
 		r.w.mu.Lock()
-		r.w.critHitLocked(were, p.ServerID, r.at(0))           // the infection's
-		r.w.critHitLocked(were, p.ServerID, r.at(time.Second)) // the plain
+		r.w.critHitLocked(were, p.ServerID, r.at(0))             // the infection's
+		r.w.critHitLocked(were, p.ServerID, r.at(time.Second))   // the plain
+		r.w.critLandSystem(r.at(time.Second + critSwingDefault)) // its hit, its animation over
 		r.w.mu.Unlock()
 		want := 2 * int(math.Round(float64(c.level)*c.per))
 		if got := hp - p.HP; got != want {

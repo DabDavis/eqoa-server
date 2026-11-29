@@ -73,6 +73,7 @@ The server never ships game files; these are made from your own *Frontiers* disc
 ```bash
 go build -o groundbake ./cmd/groundbake && ./groundbake -iso frontiers.iso -out worlds/ground
 go build -o modelbake ./cmd/modelbake && ./modelbake -iso frontiers.iso -out worlds/models.txt
+./modelbake -iso frontiers.iso -swings worlds/swings.txt
 ```
 
 - `worlds/ground/` (about 100 MB): the terrain, the walls of what stands on it, and where the
@@ -81,6 +82,8 @@ go build -o modelbake ./cmd/modelbake && ./modelbake -iso frontiers.iso -out wor
   997 MB world file whole: run it on a machine with about 2 GB free and copy the folder over.
 - `worlds/models.txt`: each body's size, so a big creature is reached from farther away.
   Without it every creature is a man's size.
+- `worlds/swings.txt`: how long each body's attack animations run, so a creature's crit hits as its
+  last swing ends. Without it every crit hits as a man's would.
 - Optional, `go build -o groundmap ./cmd/groundmap && ./groundmap worlds/ground` (about 650 MB of
   files, a few seconds, no disc): each server then maps the collision read-only instead of decoding
   zones onto its heap, up to 650 MB less of it, and any servers on one machine share one copy.

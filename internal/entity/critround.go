@@ -12,10 +12,10 @@ import "time"
 // what the round is: its crit, when the crit is ready, else its normal round.
 // A crit round sends none of the normal round's swing and lands none of its
 // hits: at the round's first hit time (the normal impact, 0.5 s in) the crit
-// lands alone, through templateSpecialHitLocked as the special always did (its
-// 0x00B1 of cast 0 with its visual, the level times special_damage). The next
-// round, on the same cadence, is its normal round again unless the crit is
-// ready once more. The crit is ready at the start of every fight (a new
+// begins alone, through templateSpecialHitLocked (its 0x00B1 of cast 0 with its
+// visual), and its hit, the level times special_damage, lands as its swings end
+// (critswing.go). The next round, on the same cadence or after that hit when it
+// is later, is its normal round again unless the crit is ready once more. The crit is ready at the start of every fight (a new
 // engagement: the fight's end forgets it, endTemplateFight), so a creature's
 // first attack is its crit, whatever its special_first; after each it is ready
 // again special_every later (special_jitter either way), counted as the timed
@@ -93,7 +93,7 @@ func (n *NPC) critDue(hits []time.Duration, now time.Time) bool {
 	return n.RoundCrit && n.RoundHits == 0 && len(hits) > 0 && !now.Before(n.RoundStart.Add(hits[0]))
 }
 
-// critStrikeLocked lands a crit round's crit on target, the round's hits spent
+// critStrikeLocked begins a crit round's crit on target, the round's hits spent
 // with it. Must be called with the lock held.
 func (w *World) critStrikeLocked(npc *NPC, target EntityID, hits []time.Duration, now time.Time) {
 	npc.RoundHits = len(hits)

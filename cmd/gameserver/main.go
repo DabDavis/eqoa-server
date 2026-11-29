@@ -298,6 +298,15 @@ func main() {
 	} else {
 		log.Printf("Creatures: no bodies' sizes (%v): every creature is reached at 4.5, as before", err)
 	}
+	// The bodies' attack animations (entity/critswing.go), baked from the disc by
+	// cmd/modelbake -swings into <worlds>/swings.txt: a creature's crit hits as
+	// its last swing ends
+	if m, err := entity.LoadBodySwings(filepath.Join(worlds.Dir(cfg.Patch.WorldsDir), "swings.txt")); err == nil {
+		entity.SetBodySwings(m)
+		log.Printf("Creatures: the swings of %d bodies: a crit hits as its last one ends", len(m))
+	} else {
+		log.Printf("Creatures: no bodies' swings (%v): every crit hits as a man's ends", err)
+	}
 	// The paths GMs gave creatures (entity/path.go, the GM panel's map)
 	if recs, bad, err := database.NewNPCPathStore(db).All(); err != nil {
 		log.Printf("Creatures: the paths: %v (none walked)", err)

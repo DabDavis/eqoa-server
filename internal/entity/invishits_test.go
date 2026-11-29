@@ -66,6 +66,10 @@ func TestAPotionOrAHitEndsInvisibility(t *testing.T) {
 			npc := orc(c)
 			npc.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{SpecialDamage: 1}}
 			c.w.templateSpecialHitLocked(npc, c.p.ServerID, c.at(time.Second))
+			if !c.p.Invisible() {
+				t.Error("a creature's special ended the invisibility before its hit")
+			}
+			c.w.critLandSystem(c.at(time.Second + critSwingDefault))
 		}},
 	} {
 		c := newCaster(t)

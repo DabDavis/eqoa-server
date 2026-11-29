@@ -222,3 +222,49 @@ func TestSurnameColumns(t *testing.T) {
 		t.Error("a surname for no character")
 	}
 }
+
+// A character's surname is read with its name by the name filter: a refused
+// word split between the two, behind an apostrophe too, is refused, said to be
+// logged, and changes nothing, whether it would be the first surname or
+// another; a GM's own is held to it as well. The controls: the same surname on
+// another name, and another surname on the same name.
+func TestSurnameIsFilteredWithTheName(t *testing.T) {
+	r, s, db := surnameRig(t)
+	now := time.Unix(1_800_000_000, 0)
+	s.now = func() time.Time { return now }
+	surname := func(id uint32) string {
+		t.Helper()
+		v, _, err := db.CharacterSurname(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	take := func(asked, after string, refused bool) {
+		t.Helper()
+		r.drain()
+		r.say(r.cora, "/surname "+asked)
+		if got := r.msgs(r.cora); hasMsg(got, "red:"+renameFiltered) != refused {
+			t.Errorf("/surname %s: %q", asked, got)
+		}
+		if got := surname(2); got != after {
+			t.Errorf("after /surname %s it is %q, want %q", asked, got, after)
+		}
+		now = now.Add(surnameEvery + time.Hour) // past the wait
+	}
+	take("Kley", "Kley", false) // the control: Cora Kley
+	take("Vale", "Vale", false)
+	r.pc.Name = "Dic"
+	take("Kley", "Vale", true)
+	take("Stoneheart", "Stoneheart", false) // the control: Dic Stoneheart
+	r.pc.Name = "Bit"
+	take("C'hley", "Stoneheart", true) // the apostrophe within the word
+	take("O'Brien", "O'Brien", false)  // the control: Bit O'Brien
+
+	r.pa.Name = "Dic" // Anna, a GM
+	r.drain()
+	r.say(r.anna, "/surname Kley")
+	if got := r.msgs(r.anna); !hasMsg(got, "red:"+renameFiltered) || surname(1) != "" {
+		t.Errorf("a GM's: %q, kept %q", got, surname(1))
+	}
+}

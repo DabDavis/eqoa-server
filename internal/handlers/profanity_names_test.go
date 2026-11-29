@@ -139,13 +139,15 @@ func TestRefusedFullName(t *testing.T) {
 	if ways < 20 {
 		t.Errorf("only %d words could be split: the test tries nothing", ways)
 	}
-	for _, n := range [][2]string{{"Dic", "Kley"}, {"Dic", "Ks"}, {"Diiic", "Kley"}, {"Dickhead", ""}, {"Rennis", "Dickhead"}, {"Dickhead", "Vale"}} {
+	for _, n := range [][2]string{{"Dic", "Kley"}, {"Dic", "Ks"}, {"Diiic", "Kley"}, {"Dickhead", ""}, {"Rennis", "Dickhead"}, {"Dickhead", "Vale"},
+		{"Bit", "C'hley"}, {"Rennis", "Di'ckhead"}} { // an apostrophe within the word hides nothing
 		if !refusedFullName(n[0], n[1]) {
 			t.Errorf("%q with %q passed", n[0], n[1])
 		}
 	}
 	for _, n := range [][2]string{{"Rennis", ""}, {"Rennis", "Stoneheart"}, {"Boris", "Exley"}, {"Boris", "Hitower"}, {"Thalas", "Hitman"},
-		{"Rick", "Kane"}, {"Alanus", "Lorador"}, {"Grimjaw", "Vale"}} {
+		{"Rick", "Kane"}, {"Alanus", "Lorador"}, {"Grimjaw", "Vale"},
+		{"Rennis", "Do'Urden"}, {"Rennis", "O'Brien"}, {"Boris", "Ex'ley"}} {
 		if refusedFullName(n[0], n[1]) {
 			t.Errorf("the control: %q with %q was refused", n[0], n[1])
 		}

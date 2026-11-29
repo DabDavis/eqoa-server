@@ -235,7 +235,8 @@ type TriggerStep struct {
 	// spawns taken away, the rest left undone (Night 3's bishops, dead before the dukes
 	// reach the maiden)
 	Fail string `json:"fail,omitempty"`
-	// OnFail (with fail): steps done as the run fails, for its players as they stand
+	// OnFail (with fail, or on a protect: its NPC's death fails the run, Heirloom
+	// petition 3588's Sterie Glitterlight): steps done as the run fails, for its players as they stand
 	// then, before its spawns go: questsets alone (Heirloom petition 3144: Night 3's
 	// race lost, a bishop killed in it no longer counts, those on the chain put back
 	// to the first bishop)
@@ -708,8 +709,8 @@ func StepProblems(steps []TriggerStep) []string {
 		if s.Keep && s.Do != TriggerAwaitKill {
 			add(i, "keep is an awaitkill's")
 		}
-		if len(s.OnFail) > 0 && strings.TrimSpace(s.Fail) == "" {
-			add(i, "onfail is a fail's: the step has none")
+		if len(s.OnFail) > 0 && strings.TrimSpace(s.Fail) == "" && s.Do != TriggerProtect {
+			add(i, "onfail is a fail's (or a protect's): the step has none")
 		}
 		for j, o := range s.OnFail {
 			switch {

@@ -69,8 +69,8 @@ func newSkyRig(t *testing.T) *skyRig {
 		(101301, 2, 'show', 'essence of rain', '%d', 'Use the rain key on the essence of rain.',
 		 '{"ask":"Place your key in it?","options":[{"answer":"Place the key in the hole.","says":"The key turns, and the light takes you."},{"answer":"Step back from the light.","says":"The essence dims and waits.","stay":true}]}'),
 		(101301, 3, 'kill', 'Artiokanis', '', 'Kill Artiokanis.', ''),
-		(101302, 4, 'talk', 'essence of rain', '', 'Use the wand''s keys on the essence of rain.', ''),
-		(101302, 5, 'talk', 'Nobody', '', 'Then nothing.', ''),
+		(101302, 5, 'talk', 'essence of rain', '', 'Use the wand''s keys on the essence of rain.', ''),
+		(101302, 6, 'talk', 'Nobody', '', 'Then nothing.', ''),
 		(101303, 4, 'give', 'Singe Burnfeathers', '', 'Bring the black gem to Singe Burnfeathers.', ''),
 		(101303, 5, 'talk', 'essence of rain', '', 'Use the wand''s keys on the essence of rain down the road.', ''),
 		(101303, 6, 'talk', 'Nobody', '', 'Then nothing.', ''),
@@ -165,15 +165,15 @@ func (r *skyRig) group() {
 func TestTheSecondIsleOfRainsEssenceTakesItsKey(t *testing.T) {
 	r := newSkyRig(t)
 	r.group()
-	r.on(r.pa, 101302, 4)
-	r.on(r.pc, 101302, 4)
+	r.on(r.pa, 101302, 5)
+	r.on(r.pc, 101302, 5)
 	r.by("rain2")
 	r.talk(r.anna, r.npcs["rain2"])
 	got := r.msgs(r.anna)
 	if !hasMsg(got, "box:The essence of rain wants a Key of Mists before it will take you on.") || hasMsg(got, "teleport") {
 		t.Fatalf("no key: %q", got)
 	}
-	if s, _ := r.step(r.pa, 101302); s != 4 {
+	if s, _ := r.step(r.pa, 101302); s != 5 {
 		t.Errorf("the step without the key: %d", s)
 	}
 
@@ -190,16 +190,16 @@ func TestTheSecondIsleOfRainsEssenceTakesItsKey(t *testing.T) {
 	if n := r.held(r.pa, "Rain Key 2"); n != 3 {
 		t.Errorf("Anna holds %d keys, want 3 (kept: Heirloom petition 3584)", n)
 	}
-	if s, d := r.step(r.pa, 101302); s != 5 || d != 0 {
-		t.Errorf("Anna's step: %d done %d, want 5", s, d)
+	if s, d := r.step(r.pa, 101302); s != 6 || d != 0 {
+		t.Errorf("Anna's step: %d done %d, want 6", s, d)
 	}
 	cora := r.msgs(r.cora)
 	if !hasMsg(cora, "chat:essence of rain takes the group to the third isle of rain.") || !hasMsg(cora, "teleport") ||
 		r.pc.X != r.pa.X || r.pc.Z != r.pa.Z {
 		t.Errorf("Cora was not taken along: %q at (%.1f, %.1f)", cora, r.pc.X, r.pc.Z)
 	}
-	if s, _ := r.step(r.pc, 101302); s != 5 {
-		t.Errorf("Cora's step: %d, want 5", s)
+	if s, _ := r.step(r.pc, 101302); s != 6 {
+		t.Errorf("Cora's step: %d, want 6", s)
 	}
 	if hasMsg(r.msgs(r.bert), "teleport") || r.pb.X != 20000 {
 		t.Errorf("Bert, far off and ungrouped, was moved")
@@ -531,13 +531,15 @@ func TestAChainAgainCrossesWithKeptKeys(t *testing.T) {
 	if got := r.msgs(r.anna); !hasMsg(got, "teleport") {
 		t.Fatalf("no passage: %q", got)
 	}
-	if s, d := r.step(r.pa, 101302); s != 5 || d != 1 {
-		t.Errorf("the run again: step %d done %d, want 5 done 1", s, d)
+	if s, d := r.step(r.pa, 101302); s != 6 || d != 1 {
+		t.Errorf("the run again: step %d done %d, want 6 done 1", s, d)
 	}
+	// a first run that has not seen Sterie through the maze and told Trixie is
+	// not taken on (Heirloom petition 3588), its key kept
 	r.by("rain2")
 	r.talk(r.cora, r.npcs["rain2"])
-	if got := r.msgs(r.cora); !hasMsg(got, "teleport") {
-		t.Fatalf("no passage for Cora: %q", got)
+	if got := r.msgs(r.cora); hasMsg(got, "teleport") || !hasMsg(got, "box:The essence of rain stays dark to you: see Sterie Glitterlight safely back through the maze, then speak with Trixie Longwings.") {
+		t.Fatalf("a first run at the second isle's essence: %q", got)
 	}
 	if s, d := r.step(r.pc, 101302); s != 1 || d != 0 {
 		t.Errorf("a first run: step %d done %d, want 1 done 0", s, d)
@@ -615,6 +617,7 @@ func TestTheRainKeysGoByTheirShardsNames(t *testing.T) {
 		t.Errorf("the key's names are not event keys")
 	}
 	r.own(r.pa, "Key of Mists", 2)
+	r.on(r.pa, 101302, 5)
 	r.by("rain2")
 	r.talk(r.anna, r.npcs["rain2"])
 	got := r.msgs(r.anna)

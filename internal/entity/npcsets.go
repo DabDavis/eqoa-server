@@ -116,6 +116,7 @@ func (w *World) putNPCLocked(npc *NPC) {
 // npcChangedLocked is npc new in the world, or made again in place (the GM
 // panel's remake): every set looks at it. Must be called with the lock held.
 func (w *World) npcChangedLocked(npc *NPC) {
+	w.applyNPCSwingLocked(npc) // its npcswing rule (npcswing.go)
 	w.wakeNPCLocked(npc)
 	if w.guardRuleLocked(npc) {
 		w.sets.guard.add(npc)

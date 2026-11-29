@@ -334,6 +334,53 @@ func TestGMSilenceAndSnoop(t *testing.T) {
 	}
 }
 
+// A Snoop never sees a private line, a tell's or a whisper's, though the tell
+// still arrives. The control: a say before and after is copied.
+func TestSnoopNeverCopiesTellsOrWhispers(t *testing.T) {
+	c, gs, _, ps, pp := gmWorld(t)
+	friend, _ := c.join(3, "Friend", 25005, 15005, 0)
+	c.gm(gs, "22"+gmU32(0x7F000000|uint32(pp.ServerID)))
+	clear := func() {
+		for _, s := range []*session.Session{gs, ps, friend} {
+			s.Queue().GetPending()
+		}
+	}
+	copied := func(what string) {
+		t.Helper()
+		clear()
+		c.say(ps, what)
+		if got := gmReplies(t, gs); !hasLine(got, "Snoop: Player (say): "+what) {
+			t.Fatalf("a say was not copied: %q", got)
+		}
+	}
+	private := func(how string, send func()) {
+		t.Helper()
+		clear()
+		send()
+		if got := gmReplies(t, gs); hasLine(got, "Snoop:") {
+			t.Fatalf("%s was copied: %q", how, got)
+		}
+		for _, l := range heard(t, gs) {
+			if strings.Contains(l.text, "private words") {
+				t.Fatalf("%s reached the GM: %+v", how, l)
+			}
+		}
+	}
+	copied("in the open")
+	private("a tell", func() { c.say(ps, "/tell Friend private words") })
+	if got := strings.Join(texts(heard(t, friend)), "|"); !strings.Contains(got, "private words") {
+		t.Fatalf("the tell did not arrive: %q", got)
+	}
+	private("a short tell", func() { c.say(ps, "/t Friend private words") })
+	private("another server's tell", func() { c.say(ps, "/tell live.Friend private words") })
+	private("a whisper", func() {
+		c.mode(ps, ChatModeWhisper)
+		c.say(ps, "private words")
+	})
+	c.mode(ps, ChatModeSay)
+	copied("in the open again")
+}
+
 // Freeze: the player's speed 0 (told by 0x00F8), then its own again. The
 // control: a name no one has changes nothing.
 func TestGMFreeze(t *testing.T) {

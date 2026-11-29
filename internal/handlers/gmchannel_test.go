@@ -455,6 +455,29 @@ func TestGMRename(t *testing.T) {
 	if pp.Name != "Bobby" || kept[pp.CharServerID] != "Bobby" {
 		t.Fatalf("a rename: %q / %q", pp.Name, kept[pp.CharServerID])
 	}
+
+	// the new name is read with its surname by the name filter; with another
+	// surname, or none, it is taken (the controls)
+	s := NewSurnames(c.gw, nil, c.sm)
+	was := surnamesH.Load()
+	surnamesH.Store(s)
+	t.Cleanup(func() { surnamesH.Store(was) })
+	s.keep(pp.CharServerID, "Kley")
+	c.gm(gs, "21"+target+gmText("dic"))
+	if pp.Name != "Bobby" || kept[pp.CharServerID] != "Bobby" {
+		t.Fatalf("renamed to what the filter refuses with its surname: %q / %q", pp.Name, kept[pp.CharServerID])
+	}
+	s.keep(pp.CharServerID, "Vale")
+	c.gm(gs, "21"+target+gmText("dic"))
+	if pp.Name != "Dic" || kept[pp.CharServerID] != "Dic" {
+		t.Fatalf("with another surname: %q / %q", pp.Name, kept[pp.CharServerID])
+	}
+	s.keep(pp.CharServerID, "")
+	c.gm(gs, "21"+target+gmText("Rennis"))
+	c.gm(gs, "21"+target+gmText("dic"))
+	if pp.Name != "Dic" || kept[pp.CharServerID] != "Dic" {
+		t.Fatalf("with no surname: %q / %q", pp.Name, kept[pp.CharServerID])
+	}
 }
 
 // Give Item asks first: the item's name in 0x0700 50; No gives nothing, Yes

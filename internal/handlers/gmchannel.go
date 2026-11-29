@@ -1074,8 +1074,9 @@ func (h *ChatHandler) gmFreeze(sess *session.Session, gm *entity.Player, name st
 
 // gmRename is Change Name on the GM's target (or the GM): the creation's
 // rules (letters only, no reserved or profane word, CharNameMin to
-// CharNameMax), another character's name refused; kept in the characters
-// table and taken by the world at once.
+// CharNameMax), another character's name refused, and one the name filter
+// refuses read with the character's surname (refusedFullName); kept in the
+// characters table and taken by the world at once.
 func (h *ChatHandler) gmRename(sess *session.Session, gm *entity.Player, id uint32, name string) {
 	t, _, ok := h.gmPlayerTarget(sess, gm, id, "Change Name")
 	if !ok {
@@ -1087,6 +1088,10 @@ func (h *ChatHandler) gmRename(sess *session.Session, gm *entity.Player, id uint
 		return
 	}
 	name = strings.ToUpper(name[:1]) + strings.ToLower(name[1:])
+	if last := surnamesH.Load().Of(t.CharServerID); refusedFullName(name, last) {
+		h.gmReply(sess, fmt.Sprintf("Change Name: the name filter refuses %s with the surname %s (#surname clear %s takes it off)", name, last, t.Name))
+		return
+	}
 	h.gm.mu.Lock()
 	names := h.gm.names
 	h.gm.mu.Unlock()

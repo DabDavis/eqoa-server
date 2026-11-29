@@ -180,12 +180,14 @@ func refusedName(name string) bool {
 
 // refusedFullName is whether a name and the surname shown after it carry a
 // refused word (the GM Jibrish, 2026-11-28: "also apply our strictest word
-// filter to merc names"): either alone (refusedName), or one split between the
-// two, which each alone lets by and which is read whole over a merc's head. A
-// word split between them counts where it takes in all of one of them; one
-// made only of the end of the first and the start of the second ("Boris
-// Exley") is two fair names.
+// filter to merc names", then players' own): either alone (refusedName), or one
+// split between the two, which each alone lets by and which is read whole over
+// a merc's or a player's head. A word split between them counts where it takes
+// in all of one of them; one made only of the end of the first and the start
+// of the second ("Boris Exley") is two fair names. A player's surname's
+// apostrophes (surnameShape) hide nothing: they are left out.
 func refusedFullName(name, surname string) bool {
+	surname = strings.ReplaceAll(surname, string(surnameApostrophe), "")
 	if refusedName(name) {
 		return true
 	}

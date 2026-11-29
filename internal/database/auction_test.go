@@ -851,8 +851,8 @@ func TestAuctionBankSlotsAreTheHolders(t *testing.T) {
 	if sw, err := r.db.AuctionSettleDue(end); err != nil || len(sw.Settled) != 1 || sw.Settled[0].Delivery != nil {
 		t.Fatalf("into a bank of 40 holding 40: %+v %v", sw, err)
 	}
-	if BankSlotsOf(r.seller) != 40 {
-		t.Errorf("unsaid: %d", BankSlotsOf(r.seller))
+	if BankSlotsOf(r.db, r.seller) != 40 {
+		t.Errorf("unsaid: %d", BankSlotsOf(r.db, r.seller))
 	}
 	SetBankSlotsOf(func(holder uint32) int {
 		if holder == r.seller {
@@ -867,8 +867,8 @@ func TestAuctionBankSlotsAreTheHolders(t *testing.T) {
 	if n := len(r.rowsOf(r.seller, 1)); n != AuctionBankSlots+1 {
 		t.Errorf("%d bank rows, want %d", n, AuctionBankSlots+1)
 	}
-	if BankSlotsOf(r.a) != 40 {
-		t.Errorf("another holder: %d", BankSlotsOf(r.a))
+	if BankSlotsOf(r.db, r.a) != 40 {
+		t.Errorf("another holder: %d", BankSlotsOf(r.db, r.a))
 	}
 	r.audit()
 }

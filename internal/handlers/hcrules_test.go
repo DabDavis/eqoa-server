@@ -11,8 +11,8 @@ import (
 
 // The Hardcore isolation rules on the handlers' side (hcrules.go,
 // lootrights.go): a Hardcore character loots only what it earned, trades with
-// no one, uses no auction house, is carried by none of the server's own
-// conveniences and is handed nothing by Dabrish or a merc liaison.
+// no one, only buys common materials at the auction house, is carried by none of
+// the server's own conveniences and is handed nothing by Dabrish or a merc liaison.
 
 func hcOn(t *testing.T) {
 	t.Helper()
@@ -74,7 +74,8 @@ func TestHardcoreLootsOnlyWhatItEarned(t *testing.T) {
 	}
 }
 
-// Rules 5 and 6: no trade either way, no auction, none of the conveniences.
+// Rules 5 and 6: no trade either way, none of the conveniences (the auction
+// house: hcauction_test.go).
 func TestHardcoreRefusals(t *testing.T) {
 	hcOn(t)
 	s := testSession()
@@ -89,10 +90,6 @@ func TestHardcoreRefusals(t *testing.T) {
 	}
 	if hardcoreNoTrade(testSession(), liss, &entity.Player{Name: "Gnolie"}) {
 		t.Error("the control: Liss and Gnolie may not trade")
-	}
-	s = testSession()
-	if !hardcoreNoAuction(s, bran) || !hcSaid(s, hcNoAuctionWords) || hardcoreNoAuction(testSession(), liss) {
-		t.Error("the auction house")
 	}
 
 	gw := entity.NewWorld()

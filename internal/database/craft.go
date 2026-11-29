@@ -91,6 +91,7 @@ var CraftComponents = [CraftSkills]int{11, 11, 19, 11, 11, 13}
 // The bounds the client and the rules put on a recipe.
 const (
 	CraftLevelMin, CraftLevelMax = 1, 10
+	CraftRarityRare              = 2 // rare; 3 is ultra rare
 	CraftRarityMax               = 3
 	craftNameUnits               = 63  // wstr(64): the book's name, VIRec144_C017C0 +0x10
 	craftDescUnits               = 255 // wstr(256): VICraftDetail's description
@@ -318,6 +319,37 @@ func (c *CraftRecipes) ConsumedOnFail(item int) bool {
 // does (a recipe's scroll, say) is no part of an Experiment.
 func (c *CraftRecipes) Uses(item int) bool {
 	return c != nil && c.used[item]
+}
+
+// CommonMaterial is whether the item is a crafting material and not a rare
+// one: some recipe takes it and none makes it. One a recipe keeps on a failure
+// (a gem, an alloy) is rare when any recipe that keeps it is rare or ultra rare
+// (tools/ah_materials_20261114.py's rule); any other (an ore, a mold) when
+// every recipe that takes it is.
+func (c *CraftRecipes) CommonMaterial(item int) bool {
+	if !c.Uses(item) {
+		return false
+	}
+	kept, keptRare, common := false, false, false
+	for _, r := range c.list {
+		if r.Product == item {
+			return false
+		}
+		rare := r.Rarity >= CraftRarityRare
+		for _, in := range r.Ingredients {
+			if in.Item != item {
+				continue
+			}
+			common = common || !rare
+			if in.Keep {
+				kept, keptRare = true, keptRare || rare
+			}
+		}
+	}
+	if kept {
+		return !keptRare
+	}
+	return common
 }
 
 // craftRecipesFor is how long a read of craftrecipes is kept: a row a tool

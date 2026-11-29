@@ -48,20 +48,22 @@ type NPC struct {
 	SecondaryWeapon int
 	PrimaryType     byte
 	SecondaryType   byte
-	Shield          int
-	Torso           int
-	Tint            int // its armour's tint (npcs.unk_o): the channel's 99-104, $Tints' 0-14
-	Forearm         int
-	NPCGloves       int
-	NPCLegs         int
-	Feet            int
-	Head            int
-	HairColor       int
-	HairLength      int
-	HairStyle       int
-	Face            int
-	RobeStyle       string
-	Race            string
+	// swing is its npcswing rule (npcswing.go): the attack types a GM set for its hands
+	swing      npcSwingSet
+	Shield     int
+	Torso      int
+	Tint       int // its armour's tint (npcs.unk_o): the channel's 99-104, $Tints' 0-14
+	Forearm    int
+	NPCGloves  int
+	NPCLegs    int
+	Feet       int
+	Head       int
+	HairColor  int
+	HairLength int
+	HairStyle  int
+	Face       int
+	RobeStyle  string
+	Race       string
 	// WornPieces and WornMask: the item records a mercenary wears on the
 	// pieces an aura can be on (MercLook's; pieceaura.go), none for others
 	WornPieces [AuraSlots]int

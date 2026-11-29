@@ -726,6 +726,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNPCNoArea(); err != nil { // npcnoarea.go
 		return err
 	}
+	if err := db.ensureNPCSwing(); err != nil { // npcswing.go
+		return err
+	}
 	if err := db.ensureNPCCharm(); err != nil { // npccharm.go
 		return err
 	}

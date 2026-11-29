@@ -182,6 +182,7 @@ func (h *ChatHandler) HandleChangeChatMode(sess *session.Session, msg *protocol.
 	h.modes[player.ServerID] = mode
 	h.mu.Unlock()
 	h.portal.ModeChanged(player) // a line right after it is a /command's (summonportal.go)
+	h.mercs.ModeChanged(player)  // and no team's name (mercteam.go)
 	log.Printf("ChangeChatMode: %s mode=%d", player.Name, mode)
 	return nil
 }
@@ -708,6 +709,10 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 	if h.portal.TakeName(sess, player, message) {
 		return
 	}
+	// and the name a saved team of mercenaries is waiting for (mercteam.go)
+	if h.mercs.TakeTeamName(sess, player, message) {
+		return
+	}
 
 	if !h.gmChatGate(sess, player, chatModeName(h.chatMode(player)), message) {
 		return // a GM's Silence (gmchannel.go)
@@ -757,7 +762,7 @@ func (h *ChatHandler) HandleShoutChat(sess *session.Session, msg *protocol.Messa
 // too (summonportal.go), which takes the text alone.
 func (h *ChatHandler) shoutLine(sess *session.Session, player *entity.Player, line chatText) {
 	h.gameWorld.AFKActive(sess, "a shout") // an away tag ends (afk.go)
-	if h.portal.TakeName(sess, player, line.text) {
+	if h.portal.TakeName(sess, player, line.text) || h.mercs.TakeTeamName(sess, player, line.text) {
 		return
 	}
 	if !h.gmChatGate(sess, player, "shout", line.text) {

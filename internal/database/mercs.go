@@ -44,7 +44,15 @@ import (
 // none; petition 3430, the owner 2026-11-28). A merc on standby (out of a
 // full group for a player: entity/mercbench.go) keeps its row as it is.
 const charMercSchema = `
-	CREATE TABLE IF NOT EXISTS charmerc (
+	CREATE TABLE IF NOT EXISTS charmerc (` + mercColDefs + `
+		PRIMARY KEY (serverid, slot)
+	);`
+
+// mercColDefs is charmerc's columns, which a saved team's mercs have too
+// (charmercteammerc: mercteams.go). A column added here goes in
+// mercAddedCols, mercCols, scanMerc, mercMarks and mercArgs as well, and a
+// saved team then keeps it with the rest.
+const mercColDefs = `
 		serverid    INTEGER NOT NULL,
 		slot        INTEGER NOT NULL DEFAULT 1,
 		name        TEXT NOT NULL,
@@ -68,9 +76,15 @@ const charMercSchema = `
 		hide_helm   INTEGER NOT NULL DEFAULT 0,
 		hide_look   INTEGER NOT NULL DEFAULT 0,
 		were        TEXT NOT NULL DEFAULT '',
-		surname     TEXT NOT NULL DEFAULT '',
-		PRIMARY KEY (serverid, slot)
-	);`
+		surname     TEXT NOT NULL DEFAULT '',`
+
+// mercAddedCols is the columns added to mercColDefs' tables since they were
+// first made, in the order they came (addMercCols).
+var mercAddedCols = []struct{ name, def string }{{"path", "INTEGER NOT NULL DEFAULT -1"}, {"pet", "TEXT NOT NULL DEFAULT ''"},
+	{"offensive", "INTEGER NOT NULL DEFAULT 0"}, {"spells_off", "TEXT NOT NULL DEFAULT ''"}, {"aoe", "INTEGER NOT NULL DEFAULT 0"},
+	{"master", "TEXT NOT NULL DEFAULT ''"}, {"spell_slots", "TEXT NOT NULL DEFAULT ''"},
+	{"hide_helm", "INTEGER NOT NULL DEFAULT 0"}, {"hide_look", "INTEGER NOT NULL DEFAULT 0"},
+	{"were", "TEXT NOT NULL DEFAULT ''"}, {"surname", "TEXT NOT NULL DEFAULT ''"}}
 
 // MercSlots is how many mercs a character may have hired at once.
 const MercSlots = 3
@@ -107,20 +121,8 @@ func (db *SQLiteDB) ensureMercs() error {
 		return fmt.Errorf("charmerc: %w", err)
 	}
 	if n > 0 {
-		// path, pet, offensive and spells_off, to a table made before them
-		for _, col := range []struct{ name, def string }{{"path", "INTEGER NOT NULL DEFAULT -1"}, {"pet", "TEXT NOT NULL DEFAULT ''"},
-			{"offensive", "INTEGER NOT NULL DEFAULT 0"}, {"spells_off", "TEXT NOT NULL DEFAULT ''"}, {"aoe", "INTEGER NOT NULL DEFAULT 0"},
-			{"master", "TEXT NOT NULL DEFAULT ''"}, {"spell_slots", "TEXT NOT NULL DEFAULT ''"},
-			{"hide_helm", "INTEGER NOT NULL DEFAULT 0"}, {"hide_look", "INTEGER NOT NULL DEFAULT 0"},
-			{"were", "TEXT NOT NULL DEFAULT ''"}, {"surname", "TEXT NOT NULL DEFAULT ''"}} {
-			if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('charmerc') WHERE name = ?`, col.name).Scan(&n); err != nil {
-				return fmt.Errorf("charmerc: %w", err)
-			}
-			if n == 0 {
-				if _, err := db.Exec(`ALTER TABLE charmerc ADD COLUMN ` + col.name + ` ` + col.def); err != nil {
-					return fmt.Errorf("charmerc: its %s column: %w", col.name, err)
-				}
-			}
+		if err := db.addMercCols("charmerc"); err != nil {
+			return err
 		}
 		if err := db.mercSlotsTable(); err != nil {
 			return err
@@ -132,7 +134,28 @@ func (db *SQLiteDB) ensureMercs() error {
 	if _, err := db.Exec(familiarsSchema); err != nil {
 		return fmt.Errorf("familiars: %w", err)
 	}
+	if err := db.ensureMercTeams(); err != nil { // mercteams.go: the teams saved at the board
+		return err
+	}
 	return db.ensureMercItems() // mercitems.go: what mercs hold, the alchemists' stock
+}
+
+// addMercCols adds mercAddedCols' columns to a table of mercColDefs made
+// before them.
+func (db *SQLiteDB) addMercCols(table string) error {
+	for _, col := range mercAddedCols {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, col.name).Scan(&n); err != nil {
+			return fmt.Errorf("%s: %w", table, err)
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col.name + ` ` + col.def); err != nil {
+			return fmt.Errorf("%s: its %s column: %w", table, col.name, err)
+		}
+	}
+	return nil
 }
 
 // mercSlotsTable makes a table of one merc a character (its key the
@@ -282,6 +305,15 @@ func (db *SQLiteDB) Mercs(serverID uint32) ([]MercRow, error) {
 // SetMerc writes the character's hire of the row's slot in place of any it
 // had there.
 func (db *SQLiteDB) SetMerc(r MercRow) error {
+	_, err := db.Exec(`INSERT OR REPLACE INTO charmerc (`+mercCols+`) VALUES (`+mercMarks+`)`, mercArgs(r)...)
+	return err
+}
+
+// mercMarks is the placeholders of mercCols, and mercArgs a row's values for
+// them.
+const mercMarks = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+
+func mercArgs(r MercRow) []any {
 	dead, hired := "", ""
 	if !r.DeadUntil.IsZero() {
 		dead = r.DeadUntil.UTC().Format(time.RFC3339)
@@ -289,10 +321,9 @@ func (db *SQLiteDB) SetMerc(r MercRow) error {
 	if !r.Hired.IsZero() {
 		hired = r.Hired.UTC().Format(time.RFC3339)
 	}
-	_, err := db.Exec(`INSERT OR REPLACE INTO charmerc (`+mercCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ServerID,
-		max(r.Slot, 1), r.Name, r.Class, r.Race, r.Sex, r.Face, r.HairColor, r.HairLength, r.HairStyle, r.Stance, dead, hired, r.Path, r.Pet,
-		r.Offensive, joinSpellIDs(r.SpellsOff), r.AoE, r.Master, joinMercSpellSlots(r.SpellSlots), r.HideHelm, r.HideLook, r.Were, r.Surname)
-	return err
+	return []any{r.ServerID, max(r.Slot, 1), r.Name, r.Class, r.Race, r.Sex, r.Face, r.HairColor, r.HairLength, r.HairStyle, r.Stance, dead,
+		hired, r.Path, r.Pet, r.Offensive, joinSpellIDs(r.SpellsOff), r.AoE, r.Master, joinMercSpellSlots(r.SpellSlots), r.HideHelm,
+		r.HideLook, r.Were, r.Surname}
 }
 
 // SetMercPath keeps the character's merc's class path (-1 its class's
@@ -458,10 +489,12 @@ func (db *SQLiteDB) DeleteMerc(serverID uint32, slot int) error {
 }
 
 // DeleteMercs ends every hire of the character's (its deletion), what they
-// held and its alchemists' stock with it, as its own pack goes.
+// held, its alchemists' stock and its saved teams with it, as its own pack
+// goes.
 func (db *SQLiteDB) DeleteMercs(serverID uint32) error {
 	for _, q := range []string{`DELETE FROM charmerc WHERE serverid = ?`, `DELETE FROM charmercitem WHERE serverid = ?`,
-		`DELETE FROM charmercstock WHERE serverid = ?`} {
+		`DELETE FROM charmercstock WHERE serverid = ?`, `DELETE FROM charmercteam WHERE serverid = ?`,
+		`DELETE FROM charmercteammerc WHERE serverid = ?`} {
 		if _, err := db.Exec(q, serverID); err != nil {
 			return err
 		}

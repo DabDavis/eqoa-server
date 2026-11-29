@@ -1,6 +1,9 @@
 package handlers
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // A new character's name is held to the High profanity filter and more
 // (the GM Jibrish, 2026-11-18: "No words used in that can be created for
@@ -173,6 +176,73 @@ func refusedName(name string) bool {
 		return true
 	}
 	return false
+}
+
+// refusedFullName is whether a name and the surname shown after it carry a
+// refused word (the GM Jibrish, 2026-11-28: "also apply our strictest word
+// filter to merc names"): either alone (refusedName), or one split between the
+// two, which each alone lets by and which is read whole over a merc's head. A
+// word split between them counts where it takes in all of one of them; one
+// made only of the end of the first and the start of the second ("Boris
+// Exley") is two fair names.
+func refusedFullName(name, surname string) bool {
+	if refusedName(name) {
+		return true
+	}
+	if surname == "" {
+		return false
+	}
+	a, b := strings.ToLower(name), strings.ToLower(surname)
+	return refusedName(surname) || bannedAcross(a, b, false) ||
+		bannedAcross(squeezeRuns(a, 3, false), squeezeRuns(b, 3, false), false) ||
+		bannedAcross(squeezeRuns(a, 2, true), squeezeRuns(b, 2, true), true)
+}
+
+// bannedAcross is whether a word of nameBans runs from a into b and takes in
+// all of either (refusedFullName), where it counts in the two run together
+// (bannedIn's rules; squeezed as its).
+func bannedAcross(a, b string, squeezed bool) bool {
+	n := a + b
+	for _, w := range nameBans {
+		if squeezed && squeezeRuns(w.word, 2, true) != w.word {
+			continue
+		}
+		for _, at := range []int{0, len(n) - len(w.word), len(n) - len(w.word) - 1} {
+			end := at + len(w.word)
+			if at < 0 || at >= len(a) || end <= len(a) || end > len(n) || n[at:end] != w.word {
+				continue
+			}
+			if end == len(n)-1 && n[end] != 's' && at != 0 {
+				continue // all of b but a letter, and that no plural's s
+			}
+			if w.at&placeOf(n, at, len(w.word)) != 0 && !fairAt(n, at, len(w.word), w.fair, squeezed) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// refusedTeamName is whether the name of a saved team of mercenaries
+// (mercteam.go: letters, digits and spaces) carries a refused word: one of its
+// words, or all of them run together, with the digits as typed, left out, and
+// read as the letters they are typed for.
+func refusedTeamName(name string) bool {
+	for _, digits := range teamNameDigits {
+		as := digits.Replace(name)
+		if refusedName(strings.ReplaceAll(as, " ", "")) || slices.ContainsFunc(strings.Fields(as), refusedName) {
+			return true
+		}
+	}
+	return false
+}
+
+// teamNameDigits are the ways refusedTeamName reads a name's digits.
+var teamNameDigits = []*strings.Replacer{
+	strings.NewReplacer(),
+	strings.NewReplacer("0", "", "1", "", "2", "", "3", "", "4", "", "5", "", "6", "", "7", "", "8", "", "9", ""),
+	strings.NewReplacer("0", "o", "1", "i", "2", "z", "3", "e", "4", "a", "5", "s", "6", "g", "7", "t", "8", "b", "9", "g"),
+	strings.NewReplacer("0", "o", "1", "l", "2", "z", "3", "e", "4", "a", "5", "s", "6", "g", "7", "t", "8", "b", "9", "g"),
 }
 
 // bannedIn is whether n carries a word of nameBans where it counts;

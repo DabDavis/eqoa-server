@@ -99,3 +99,51 @@ func hasPair(pairs []surnamePair, name, surname string) bool {
 	}
 	return false
 }
+
+// A merc's name and surname are read together by the name filter, whichever
+// comes last: refused, nothing changed, and logged as the filter's catch. Each
+// alone passes (the control).
+func TestMercNameAndSurnameAreFilteredTogether(t *testing.T) {
+	r, m, db := newMercFixture(t)
+	m.hire(r.anna, r.pa, 0, 0, 0)
+	row := func() string {
+		t.Helper()
+		got, ok, err := db.Merc(r.pa.CharServerID, 1)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return strings.TrimSpace(got.Name + " " + got.Surname)
+	}
+	for _, c := range []struct {
+		say, after string
+		refused    bool
+	}{
+		{"/merc rename dic", "Dic", false},
+		{"/merc surname kley", "Dic", true},
+		{"/merc surname vale", "Dic Vale", false},
+		{"/merc rename rennis", "Rennis Vale", false},
+		{"/merc surname kley", "Rennis Kley", false},
+		{"/merc rename dic", "Rennis Kley", true},
+		{"/merc surname clear", "Rennis", false},
+		{"/merc rename dic", "Dic", false},
+	} {
+		r.drain()
+		r.say(r.anna, c.say)
+		got := r.msgs(r.anna)
+		if hasMsg(got, "red:"+renameFiltered) != c.refused {
+			t.Errorf("%s: %q", c.say, got)
+		}
+		if now := row(); now != c.after {
+			t.Errorf("after %s it is %q, want %q", c.say, now, c.after)
+		}
+	}
+	caught := 0
+	for _, l := range renameLog(t, db, r.pa.CharServerID) {
+		if strings.HasPrefix(l, "filtered merc surname kley: ") || strings.HasPrefix(l, "filtered merc dic: ") {
+			caught++
+		}
+	}
+	if caught != 2 {
+		t.Errorf("%d logged as the filter's, want 2: %q", caught, renameLog(t, db, r.pa.CharServerID))
+	}
+}

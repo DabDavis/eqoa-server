@@ -16,7 +16,10 @@ import (
 // (DeleteMerc moves its rows there in the same transaction) and waits for
 // room in its owner's pack. An item leaves this table only in the
 // transaction that puts it into charinventory (MercItemToPack), or used up by
-// its merc (UseMercItem), so none is lost between the two.
+// its merc (UseMercItem), so none is lost between the two. wore is what each
+// class that held the merc's place last did with the item, "class:equiploc"
+// comma-separated (-1 carried), so a class that comes back to the place by a
+// saved team wears what it wore there (mercteams.go's SwapMercs).
 //
 // charmercstock: the potions a character's alchemist mercs have made (the
 // owner: "the alc mercs should constantly make pots and they are saved for
@@ -32,7 +35,8 @@ const charMercItemSchema = `
 		remainhp  INTEGER NOT NULL DEFAULT 0,
 		charges   INTEGER NOT NULL DEFAULT 0,
 		equiploc  INTEGER NOT NULL DEFAULT -1,
-		added     TEXT NOT NULL DEFAULT ''
+		added     TEXT NOT NULL DEFAULT '',
+		wore      TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX IF NOT EXISTS idx_charmercitem_owner ON charmercitem(serverid, slot);
 	CREATE TABLE IF NOT EXISTS charmercstock (
@@ -54,6 +58,16 @@ func (db *SQLiteDB) ensureMercItems() error {
 	if _, err := db.Exec(charMercItemSchema); err != nil {
 		return fmt.Errorf("charmercitem: %w", err)
 	}
+	// wore, to a table made before it (2026-11-28)
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('charmercitem') WHERE name = 'wore'`).Scan(&n); err != nil {
+		return fmt.Errorf("charmercitem: %w", err)
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE charmercitem ADD COLUMN wore TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("charmercitem: its wore column: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -67,6 +81,7 @@ type MercItem struct {
 	Charges   int
 	EquipLoc  int
 	PatternID int
+	Wore      map[int]int // where each class of its place last had it (-1 carried)
 	Pattern   ItemPatternRecord
 }
 
@@ -74,7 +89,7 @@ type MercItem struct {
 // keeping), worn first in equip-slot order, then carried in the order given.
 // A row whose item record is gone is kept and left out.
 func (db *SQLiteDB) MercItems(serverID uint32, slot int) ([]MercItem, error) {
-	rows, err := db.Query(`SELECT id, stack, remainhp, charges, equiploc, patternid FROM charmercitem
+	rows, err := db.Query(`SELECT id, stack, remainhp, charges, equiploc, patternid, wore FROM charmercitem
 		WHERE serverid = ? AND slot = ? ORDER BY equiploc < 0, equiploc, id`, serverID, slot)
 	if err != nil {
 		return nil, err
@@ -82,10 +97,12 @@ func (db *SQLiteDB) MercItems(serverID uint32, slot int) ([]MercItem, error) {
 	var out []MercItem
 	for rows.Next() {
 		it := MercItem{ServerID: serverID, Slot: slot}
-		if err := rows.Scan(&it.ID, &it.Stack, &it.RemainHP, &it.Charges, &it.EquipLoc, &it.PatternID); err != nil {
+		var wore string
+		if err := rows.Scan(&it.ID, &it.Stack, &it.RemainHP, &it.Charges, &it.EquipLoc, &it.PatternID, &wore); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		it.Wore = parseMercWore(wore)
 		out = append(out, it)
 	}
 	rows.Close()

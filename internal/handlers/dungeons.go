@@ -44,6 +44,7 @@ const (
 	dungeonsAnsNew   = "Open %s"
 	dungeonsAnsOut   = "Leave the dungeon"
 	dungeonsAnsRules = "How instances work"
+	dungeonsAnsHints = "Hints for this fight"
 	// dungeonsAnsReset is the board's answer that closes an instance its player opened (the owner,
 	// 2026-11-13: "lets add a reset instance option at the instanced raids bulletin board")
 	dungeonsAnsReset = "Reset %s"
@@ -64,6 +65,7 @@ const (
 	dungeonsDoMore
 	dungeonsDoRules
 	dungeonsDoReset
+	dungeonsDoHints
 )
 
 // dungeonsRules are the instances' ground rules, the board's "How instances work" (petition 1840,
@@ -304,7 +306,12 @@ func (ds *Dungeons) askRoot(sess *session.Session, p *entity.Player, npc *entity
 		question = fmt.Sprintf(dungeonsAskIn, "the dungeons")
 		answers = append(answers, dungeonsAnswer{do: dungeonsDoOut, label: dungeonsAnsOut})
 		if p.World != world {
-			// a dungeon's world of its own (a hidden dungeon's island): its way out, nothing more
+			// a dungeon's world of its own (a hidden dungeon's island): its raid's hints (heroicraids.go) and its way
+			// out, nothing more
+			if len(heroicRaidHints(ds.gw, p.World)) > 0 {
+				question = heroicRaidsAskIn
+				answers = append([]dungeonsAnswer{{do: dungeonsDoHints, label: dungeonsAnsHints}}, answers...)
+			}
 			ds.ask(sess, p, as+question, answers, npc.ServerID)
 			return
 		}
@@ -386,6 +393,12 @@ func (h *InteractHandler) answerDungeons(sess *session.Session, p *entity.Player
 		dungeonsTell(sess, dungeonsRules...)
 	case dungeonsDoReset:
 		dungeonsTell(sess, gw.DungeonReset(sess, a.key))
+	case dungeonsDoHints:
+		as := dungeonsAs(gw.NPCByID(asked.npc))
+		for _, hint := range heroicRaidHints(gw, p.World) {
+			dungeonsSay(sess, as, hint)
+		}
+		log.Printf("Heroic Raids: %s asks for the hints in world %d", p.Name, p.World)
 	}
 	return true
 }

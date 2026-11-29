@@ -87,6 +87,37 @@ func TestATitledNPCBringsItsTitlePlate(t *testing.T) {
 	}
 }
 
+// The dark portal has no name node, so a name on its body shows nowhere: its title ("Hints / exit" over the way out
+// of Mythic Lord Nagafen's island) is on a human's body, plateAbove over the portal's top at any size, as green as
+// any other title and neither shown nor selectable itself.
+func TestAPortalsTitleStandsOverIt(t *testing.T) {
+	warden := &NPC{ServerID: 198635, Name: DungeonWardenName, X: 4852, Y: -29.08, Z: 4430, World: 18, ModelID: PortalModel,
+		Size: 1, NPCType: 0x80, Level: 60, HP: 10, MaxHP: 10, Title: "Hints / exit", TitleColor: 2}
+	if warden.isBoard() || !warden.hasPlate() {
+		t.Fatalf("board %v, plate %v; want a plate that is no board's", warden.isBoard(), warden.hasPlate())
+	}
+	for _, size := range []float32{1, 2} {
+		warden.Size = size
+		buf := serializePlate(7, warden)
+		if name := string(buf[116 : 116+len(warden.Title)]); name != warden.Title || buf[116+len(warden.Title)] != 0 {
+			t.Errorf("size %v: plate named %q", size, name)
+		}
+		if model := binary.LittleEndian.Uint32(buf[28:32]); model != bodyHumanMale {
+			t.Errorf("size %v: plate's body %#x, want the human's", size, model)
+		}
+		scale := math.Float32frombits(binary.LittleEndian.Uint32(buf[36:40]))
+		if at, want := scale*humanPlate, 3.224*size+plateAbove; math.Abs(float64(at-want)) > 1e-4 {
+			t.Errorf("size %v: the title stands %v over its feet, want %v", size, at, want)
+		}
+		if buf[26] != 0 || buf[154] != 1 {
+			t.Errorf("size %v: selectable %d, hidden %d; want 0, 1", size, buf[26], buf[154])
+		}
+		if buf[142] != 3 || buf[157] != 1 {
+			t.Errorf("size %v: colour bytes %d, %d; want green's 3, 1", size, buf[142], buf[157])
+		}
+	}
+}
+
 // A board keeps its own name on its plate, a title or not; a title is cut to a
 // name's 24 letters; an NPC made again from its row takes its row's title, a
 // copy of it (Temporary) none.

@@ -26,6 +26,10 @@ import (
 // be the only way: none is written). A talk is answered only within reach of the board (InteractRange), and an
 // answer only within heroicRaidsReach of it still (a dialogue left open and answered from afar does nothing).
 // Questions under box mark 0x6C000000.
+//
+// The warden standing in a raid is its sign as well ("Hints / exit" over it: npctitle): beside the way out it offers
+// the raid's hints (heroicRaidHintsOf; a GM's request, 2026-11-28: the basics of each mechanic, "don't say explicit
+// percentages, but give them a general guide").
 
 // heroicRaidsBoxMark marks the board's questions' ids (boxmarks_test.go keeps every feature's mark its own).
 const heroicRaidsBoxMark = 0x6C000000
@@ -42,7 +46,35 @@ const (
 	heroicRaidsClosed = "No raid stands open beyond these mountains now."
 	heroicRaidsNoOpen = "No raid of %s is open for your party, and only your group's leader may open one."
 	heroicRaidsTooFar = "Come back to the Heroic Raids board to answer."
+	heroicRaidsAskIn  = "Would you like some hints, or are you ready to leave?"
 )
+
+// heroicRaidHintsOf is each raid's hints by its fight (entity.DungeonDef.Encounter), a box each: what to do about each
+// of its mechanics, and never a number of it.
+var heroicRaidHintsOf = map[string][]string{
+	entity.EncounterMythicNagafen: {
+		"Nagafen will periodically call for help so he can burn you all to ash. Deal with the adds, then release the pressure with the valves!",
+		"It takes two heroes to work the valves, one at each, turning them close together. They burn the hands that turn them, so share the job.",
+		"Nothing can hurt Nagafen while he is shielded. Stay out of the fire around him, and expect the island to burn hotter until his shield breaks.",
+		"Fire gathering at Nagafen's mouth means his breath is coming for the hero he named. When he plants his feet and takes aim, get out of its path!",
+		"Later in the fight, Nagafen starts branding heroes. If he brands you, get away from the others. The brand bursts into a pool of fire, so stay out of it.",
+		"The island's heat burns everyone, and it keeps getting worse. Keep your healers ready, and don't let the fight drag on!",
+		"Nagafen's claws hit hard and can burn, so keep your tank healed. Fire resistance helps against his breath and his burning claws.",
+	},
+}
+
+// heroicRaidHints is the hints of the raid whose own world this is, nil for any other world.
+func heroicRaidHints(gw *entity.World, world uint8) []string {
+	if gw == nil {
+		return nil
+	}
+	for _, d := range gw.DungeonDefs() {
+		if d.World == world && d.Hidden() {
+			return heroicRaidHintsOf[d.Encounter]
+		}
+	}
+	return nil
+}
 
 type heroicRaidsAsked struct {
 	box     uint32

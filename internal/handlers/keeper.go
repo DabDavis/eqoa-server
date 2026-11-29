@@ -31,6 +31,9 @@ import (
 // HeirloomKeeperName is the Keeper's name.
 const HeirloomKeeperName = "Heirloom Keeper"
 
+// keeperQuestionMost is the most characters a 0x0034 question carries (buildQuestPopupMulti).
+const keeperQuestionMost = 127
+
 // keeperBoxMark marks the Keeper's questions.
 const keeperBoxMark = 0x76000000
 
@@ -209,8 +212,39 @@ func (m *HeirloomMarks) askBuy(sess *session.Session, p *entity.Player, npc enti
 		marksSay(sess, HeirloomKeeperName, fmt.Sprintf(keeperShort, commas(price), commas(row.Marks)))
 		return
 	}
+	question := fmt.Sprintf("%s for %s of your %s Heirloom Marks?", label, commas(price), commas(row.Marks))
+	if what == keeperRank {
+		next := row.HeirloomRank + 1
+		gain, _ := m.rankACGain(int(p.Class), next)
+		question = keeperRankQuestion(next, gain, price, row.Marks)
+	}
 	m.ask(sess, p, keeperBoxMark, marksBox{kind: keeperAskConfirm, npc: npc, opts: []int{what}},
-		fmt.Sprintf("%s for %s of your %s Heirloom Marks?", label, commas(price), commas(row.Marks)), []string{keeperYes, keeperNo})
+		question, []string{keeperYes, keeperNo})
+}
+
+// rankACGain is the AC rank adds to each heirloom armour piece of class over the rank before it, and
+// the AC the rank gives in all (heirloomrankac's rows are totals, not steps).
+func (m *HeirloomMarks) rankACGain(class, rank int) (gain, total int) {
+	if m.heir == nil || rank <= 0 {
+		return 0, 0
+	}
+	total = m.heir.rankACFor(class, rank)
+	if rank == 1 {
+		return total, total
+	}
+	return total - m.heir.rankACFor(class, rank-1), total
+}
+
+// keeperRankQuestion asks before a rank is bought, with what it gives: the heirlooms' top level, the AC
+// it adds to each armour piece, the top of each stat and the resists (heirloomResistRoles). CLIENT's
+// question holds keeperQuestionMost characters, held by a test.
+func keeperRankQuestion(rank, gain, price, marks int) string {
+	ac := ""
+	if gain > 0 {
+		ac = fmt.Sprintf("armour +%d AC each, ", gain)
+	}
+	return fmt.Sprintf("Heirloom Rank %d, to level %d: %sstats to %d, ring/wrist/neck/belt resists to %d. Spend %s of %s marks?",
+		rank, heirloomTopLevel+rank, ac, heirloomStatRanks[rank], heirloomResistRanks[rank], commas(price), commas(marks))
 }
 
 // offer is what a menu answer buys for row now: its words, its price, or why not.
@@ -315,26 +349,29 @@ func (m *HeirloomMarks) buy(sess *session.Session, p *entity.Player, what int) {
 	if what == keeperRank {
 		// what the rank did, said: two players read their heirlooms' "Level 1" (the level to wear
 		// them) as the rank not taken (Heirloom petitions 2910/2911)
-		ac := 0
-		if m.heir != nil {
-			ac = m.heir.rankACFor(int(p.Class), after.HeirloomRank)
-		}
-		SendClientMessage(sess, keeperRankWords(p.Level, after.HeirloomRank, ac))
+		gain, total := m.rankACGain(int(p.Class), after.HeirloomRank)
+		SendClientMessage(sess, keeperRankWords(p.Level, after.HeirloomRank, gain, total))
 	}
 }
 
-// keeperRankWords is what a rank just bought does for a character of level: its heirloom
-// armour's AC at once, the level its heirlooms may grow to, and when the item windows show it (the
-// records are sent at a login: heirloom.go).
-func keeperRankWords(level, rank, ac int) string {
+// keeperRankWords is what a rank just bought does for a character of level: the AC each armour piece
+// gains over the rank before (gain) and has from the rank in all (total), the top of each stat, the
+// resists, the level its heirlooms may grow to, that the rank is its account's, and when the item
+// windows show it (the records are sent at a login: heirloom.go).
+func keeperRankWords(level, rank, gain, total int) string {
 	top := heirloomTopLevel + rank
 	grow := fmt.Sprintf("Your heirlooms are now of level %d.", min(level, top))
 	if level < top {
 		grow = fmt.Sprintf("Your heirlooms grow with you up to level %d.", top)
 	}
-	words := grow
-	if ac > 0 {
-		words = fmt.Sprintf("Your heirloom armour gains %d AC now. %s", ac, grow)
+	words := fmt.Sprintf("Each heirloom's stats go up to %d, and heirloom rings, bracelets, necklaces and belts give %d of each resist. %s "+
+		"Every character on your account has this rank.", heirloomStatRanks[rank], heirloomResistRanks[rank], grow)
+	if gain > 0 {
+		ac := fmt.Sprintf("Each piece of your heirloom armour gains %d AC now", gain)
+		if total != gain {
+			ac += fmt.Sprintf(" (%d from your rank in all)", total)
+		}
+		words = ac + ". " + words
 	}
 	return words + " Your item windows show it from your next login; the Level 1 on an heirloom is the level to wear it."
 }

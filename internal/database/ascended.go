@@ -110,6 +110,10 @@ var ascendedLookColumns = map[string]bool{"model": true, "itemicon": true, "colo
 const ascendedOwnLookSQL = `EXISTS (SELECT 1 FROM itemascended a WHERE a.patternid = cp.patternid AND a.basemodel IS NOT NULL ` +
 	`AND (CAST(cp."model" AS INTEGER), CAST(cp."itemicon" AS INTEGER)) IS NOT (a.basemodel, a.baseicon))`
 
+// ascendedRuledColumns are the columns the start's sync rules on by itself (the race mask a GM widened, the look a GM
+// gave the copy: ascendedRaceKeptSQL, ascendedOwnLookSQL), left out of copyedits.go's GM edits.
+var ascendedRuledColumns = map[string]bool{"raceuse": true, "model": true, "itemicon": true, "color": true, "unk2": true}
+
 // AscendedFigure is a figure as an Ascended record has it.
 func AscendedFigure(v int) int {
 	if v <= 0 {
@@ -383,12 +387,18 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 		defer del.Close()
 	}
 	for _, p := range pairs {
-		// only a record that differs from what its base makes is written
-		res, err := upd.Exec(p[1], p[0], p[1])
+		// a column a GM changed on the copy since the last start is the copy's own (copyedits.go)
+		ed, err := copyEditsBefore(tx, p[0], cols, ascendedRuledColumns)
 		if err != nil {
+			return 0, fmt.Errorf("Ascended record %d: %w", p[0], err)
+		}
+		// only a record that differs from what its base makes is written
+		if _, err := upd.Exec(p[1], p[0], p[1]); err != nil {
 			return 0, fmt.Errorf("Ascended record %d of record %d: %w", p[0], p[1], err)
 		}
-		if n, _ := res.RowsAffected(); n > 0 {
+		if ch, err := ed.after(tx, cols); err != nil {
+			return 0, fmt.Errorf("Ascended record %d: %w", p[0], err)
+		} else if ch {
 			changed++
 		}
 		if del != nil {

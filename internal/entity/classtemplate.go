@@ -341,6 +341,15 @@ func (n *NPC) meleeFixed() int {
 	return n.shared(n.tmpl.MeleeFixed)
 }
 
+// meleeMin is the least a melee hit of the NPC's on a player lands for, after the player's mitigation
+// (its template's melee_min), an add's at its share; 0 for none.
+func (n *NPC) meleeMin() int {
+	if n == nil || n.tmpl == nil || n.tmpl.MeleeMin <= 0 {
+		return 0
+	}
+	return n.shared(n.tmpl.MeleeMin)
+}
+
 // specialFigure is a special's damage before an add's share: special_fixed when set, else level ×
 // special_damage, at least 1 (work board #1632).
 func specialFigure(t *ClassTemplate, level int) int {
@@ -2069,8 +2078,15 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 	t := npc.tmpl
 	parts := []string{fmt.Sprintf("Class template %s: a %s, hit points %d (%d%% of its %d), melee taken %d%%, its melee %d%%",
 		t.Name, nameIn(classNames, npc.Class), npc.MaxHP, t.HPPct, npc.tbase.maxHP, t.TakenPct, t.MeleePct)}
-	if f := npc.meleeFixed(); f > 0 {
+	f, least := npc.meleeFixed(), npc.meleeMin()
+	switch {
+	case f > 0 && least > 0:
+		parts = append(parts, fmt.Sprintf("each melee hit %d before a formula and mitigation on a player, a fixed %d on a pet or a mercenary (melee_fixed)", f, f))
+	case f > 0:
 		parts = append(parts, fmt.Sprintf("each melee hit a fixed %d, through any armour (melee_fixed)", f))
+	}
+	if least > 0 {
+		parts = append(parts, fmt.Sprintf("each melee hit on a player at least %d (melee_min)", least))
 	}
 	if npc.healBarred() {
 		parts = append(parts, "nothing heals it (Metal Moogie V5's malfunction)")

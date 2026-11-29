@@ -378,6 +378,12 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	src := npc.figures()
 	raw := npcMeleeOn(src, player, meleeIntn)
 	damage := npc.shared(w.npcHitPlayerLocked(src, player, raw))
+	// a template's fixed melee with a least hit (melee_min) is the figure the
+	// formula and the mitigation start from; with none it is put in after them
+	fixed, least := npc.meleeFixed(), npc.meleeMin()
+	if fixed > 0 && least > 0 {
+		damage = fixed
+	}
 	// the operator's formula (dmgformula.go: npc_melee) stands before the
 	// mitigation: live, its figure takes the built-in's place and the
 	// mitigation is taken off it, once; in shadow the built-in goes on and
@@ -388,9 +394,10 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 		stage: dmgStage{on: true, formulaBefore: true, pre: pre}})
 	damage, mit := w.mitigateSnapLocked(player, damage, now) // workbook.go: a mitigation's share off
 	w.formulaFinish(rec, damage, mit)
-	if fixed := npc.meleeFixed(); fixed > 0 {
+	if fixed > 0 && least == 0 {
 		damage = fixed // its template's fixed melee (melee_fixed): that figure, through any armour, not rolled
 	}
+	damage = max(damage, least)      // its template's least hit (melee_min), whatever the formula and the mitigation left
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
 	w.damagePlayerFromNPCLocked(npc, player, damage)
 	w.contactPlayerLocked(player)       // what ends at a hit (workbook.go)

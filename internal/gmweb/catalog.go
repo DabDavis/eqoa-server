@@ -2424,6 +2424,7 @@ var catalog = map[string]tableNote{
 			"taken_pct":      {Label: "Melee taken %", Help: "of a player's or a pet's melee hit on it that lands (1-1000): its armour", Section: "Stat profile"},
 			"melee_pct":      {Label: "Its melee %", Help: "of its own melee hits (10-1000)", Section: "Stat profile"},
 			"melee_fixed":    {Label: "Fixed melee", Help: "each of its melee hits that lands is this figure, through any armour, not rolled (0 its roll; 0-100000): the Moogie Gearling's 25", Section: "Stat profile"},
+			"melee_min":      {Label: "Least melee on a player", Help: "each of its melee hits on a player lands for at least this, after armour, a damage formula and mitigation, an invulnerability too (0 none; 0-100000, no more than Fixed melee when that is set). With Fixed melee, that figure becomes the hit on a player before the formula and mitigation; a pet or mercenary still takes it fixed. An area rampage takes its share after", Section: "Stat profile"},
 			"special_fixed":  {Label: "Fixed special", Help: "each special (its Critical Hit or kick) lands as this figure, through any armour, at any level (0: special_damage × its level; 0-100000)", Section: "Stat profile"},
 			"special":        {Label: "Special", Help: "its special melee's name (Kick); empty none", Section: "Special melee"},
 			"special_chance": {Label: "Special %", Help: "of its rounds it comes in, a second after the round's last hit (0-100)", Section: "Special melee"},

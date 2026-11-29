@@ -457,3 +457,44 @@ func TestAQueuedKillIsWorkedOnce(t *testing.T) {
 		t.Fatal("a kill never queued was worked")
 	}
 }
+
+// Live petition 5723 (2026-11-29, Wreckage): an empty corpse lay on after Take
+// all, gone only when opened again half a minute after the kill. The quests' queue
+// (run) took the kill between heardKill's send and its pending mark, worked it,
+// and told the loot (placed) before the loot was told it waited (pending): the
+// mark then held the corpse, emptied or not, for questPendingHold, with nothing to
+// lift it. The queue here takes the kill at the worst moment, inside the pending
+// hook where the send came first; the corpse must still go at its emptying.
+func TestAKillWorkedAheadOfItsPendingMarkKeepsNoCorpse(t *testing.T) {
+	f := newCorpseFixture(t, 1)
+	f.h.lootNow = func() time.Time { return f.npc.DeathTime.Add(time.Second) }
+	q := &QuestEngine{kills: make(chan entity.KillCredit, 4)}
+	runQueue := func() { // run: the queue's goroutine, each kill in it worked
+		for {
+			select {
+			case k := <-q.kills:
+				q.workKill(k.NPCID, k.Died)
+			default:
+				return
+			}
+		}
+	}
+	q.pending = func(id entity.EntityID, died time.Time) {
+		runQueue() // the queue's goroutine gets in first, where it can
+		f.h.QuestDropsPending(id, died)
+	}
+	q.placed = f.h.QuestDropsPlaced
+	f.h.workKill = q.WorkKill
+	q.heardKill(entity.KillCredit{NPCID: f.npc.ServerID, Died: f.npc.DeathTime, NPCName: f.npc.Name})
+	runQueue() // and where it cannot, after
+
+	f.h.OpenCorpse(f.sess, f.npc)
+	f.send(protocol.OpcodeLootTakeAll, nil)
+	f.sent()
+	if f.heldOf(f.sword) != 1 {
+		t.Fatalf("the corpse's item not taken: %d", f.heldOf(f.sword))
+	}
+	if len(f.cleared) != 1 {
+		t.Fatalf("its kill worked and the corpse emptied, it lay on: cleared %v", f.cleared)
+	}
+}

@@ -245,6 +245,16 @@ func (h *NPCWindowHandler) QuestDropsPending(id entity.EntityID, died time.Time)
 	h.loots().pending.Store(id, died)
 }
 
+// QuestDropsUnpending is the quests' hook for a kill marked waiting that will never
+// be worked (their queue full): the mark lifted, no lock taken (the World's lock is
+// held). The corpse then goes as any empty one does, at its window's close.
+func (h *NPCWindowHandler) QuestDropsUnpending(id entity.EntityID, died time.Time) {
+	ls := h.loots()
+	if v, ok := ls.pending.Load(id); ok && v.(time.Time).Equal(died) {
+		ls.pending.CompareAndDelete(id, v)
+	}
+}
+
 // QuestDropsPlaced is the quests' hook once a kill is worked, its drops on its
 // corpse (no quest lock held): the corpse no longer waits, each window open on it
 // is sent again with them, and a corpse with no window open and nothing on it goes.

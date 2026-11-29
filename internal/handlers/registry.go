@@ -808,6 +808,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			mercs := NewMercs(gameWorld, charStore.DB(), charHandler.heirlooms)
 			interactHandler.mercs, chatHandler.mercs = mercs, mercs
 			tradeHandler.mercs = mercs // a trade with one's own merc (merctrade.go)
+			guildHandler.mercs = mercs // a saved team's name typed in guild chat's mode (mercteam.go)
 			mercs.Start()
 			// their names told and Group > Dismiss Mercenary (mercui.go)
 			NewMercUIHandler(gameWorld, mercs).RegisterHandlers(r)

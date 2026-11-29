@@ -156,6 +156,9 @@ var snapshotRules = map[string]snapshotRule{
 	"charmerc": {allow: []string{"surname"},
 		why: "the characters' mercs, kept whole; a merc's surname (handlers/mercsurname.go, petition 3430) is a name its " +
 			"hirer chose for it in the game, held to a character's surname's rules and shown over its head: no person's name"},
+	"charmercteammerc": {allow: []string{"surname"},
+		why: "the mercs of the characters' saved teams (mercteams.go), kept whole: charmerc's columns as its mercs had " +
+			"them, a surname among them, no person's name"},
 	"tokenshop": {allow: []string{"token"},
 		why: "the token shops' stock (handlers/tokenshop.go, the Toy Shoppe): a token is the item a ware is paid in, by " +
 			"its name (Holly Token), no secret"},

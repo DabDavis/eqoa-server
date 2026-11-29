@@ -381,7 +381,7 @@ var catalog = map[string]tableNote{
 			"serverid":  {Label: "Character", Ref: "characters"},
 			"charname":  {Label: "Character name"},
 			"accountid": {Label: "Account", Ref: "accountinfo"},
-			"kind":      {Label: "What", Help: "merc or pet"},
+			"kind":      {Label: "What", Help: "merc, merc surname, merc team (a saved team of them) or pet"},
 			"oldname":   {Label: "Its name", Help: "before the rename"},
 			"asked":     {Label: "Name asked", Help: "as typed"},
 			"outcome":   {Label: "Outcome", Help: "renamed, refused, or filtered (the name filter's)"},
@@ -705,6 +705,33 @@ var catalog = map[string]tableNote{
 			"cms": {Label: "Masteries", Help: "the ranks it held, cmcatalog id:cost in the order bought, comma separated " +
 				"(\"6634:10,6635:15\"); bought again in this order, at what each costs now"},
 			"saved": {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
+		},
+	},
+	"charmercteam": {
+		Label: "Saved merc teams", Group: "Players", Sort: "serverid",
+		Help: "Each character's two saved teams of mercenaries (handlers/mercteam.go), a row a team: saved, named and called " +
+			"under Saved teams at a Mercenary Recruitment board. Its mercs are in Saved merc teams' mercs. A team keeps no item: " +
+			"what a mercenary holds stays with its place, whichever team is called.",
+		Live: "Read each time the character asks the board: a change here counts the next time.",
+		Show: []string{"serverid", "team", "name", "saved"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"team":     {Label: "Team", Help: "1 or 2"},
+			"name":     {Label: "Name", Help: "up to 6 letters, numbers or spaces; empty: Team 1 or Team 2"},
+			"saved":    {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
+		},
+	},
+	"charmercteammerc": {
+		Label: "Saved merc teams' mercs", Group: "Players", Sort: "serverid",
+		Help: "The mercenaries of each saved team (Saved merc teams), a row a mercenary, as its hire (charmerc) was when the " +
+			"team was saved. A mercenary comes back by this name and surname each time its team is called, so one changed for a " +
+			"bad name is changed here too. Its rest and hire time are not used.",
+		Live: "Read each time the character asks the board: a change here counts the next time the team is called.",
+		Show: []string{"serverid", "team", "slot", "name", "surname", "class", "race", "path", "master"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"team":     {Label: "Team", Help: "1 or 2"},
+			"slot":     {Label: "Place", Help: "1 to 3: where it stood when it was saved"},
 		},
 	},
 	"charbuffs": {

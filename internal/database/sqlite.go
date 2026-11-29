@@ -24,6 +24,8 @@ type SQLiteDB struct {
 	view atomic.Pointer[PatternView]
 	// writers is its PRAGMA data_version as last asked (invversion.go)
 	writers otherWriters
+	// reader is the long reads' own read-only pool (reader.go)
+	reader readerPool
 }
 
 // BusyTimeoutDSN is the query a database is opened with: how long a
@@ -1072,6 +1074,7 @@ func (db *SQLiteDB) initSchema() error {
 
 // Close closes the database connection.
 func (db *SQLiteDB) Close() error {
+	db.closeReader()
 	if db.DB != nil {
 		return db.DB.Close()
 	}

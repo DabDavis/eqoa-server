@@ -435,8 +435,8 @@ func TestAccountBankHolds2000(t *testing.T) {
 	if database.AccountBankSlots() != 2000 {
 		t.Fatalf("the account bank holds %d, want 2000", database.AccountBankSlots())
 	}
-	if database.BankSlotsOf(f.sid["Ash"]) != 2000 {
-		t.Fatalf("the auction files into %d, want 2000", database.BankSlotsOf(f.sid["Ash"]))
+	if database.BankSlotsOf(f.db, f.sid["Ash"]) != 2000 {
+		t.Fatalf("the auction files into %d, want 2000", database.BankSlotsOf(f.db, f.sid["Ash"]))
 	}
 	tx, _ := f.db.Begin()
 	for i := 0; i < 1999; i++ {
@@ -500,8 +500,8 @@ func TestAccountBankHolds2000(t *testing.T) {
 	g.login("Ash", 40)
 	g.bankItem("Ash", false, g.keyOf("Ash", false, s), 1)
 	mustOps(t, g.sent("Ash"), protocol.OpcodeErrorMessage, protocol.OpcodeCancelPending)
-	if database.BankSlotsOf(g.sid["Ash"]) != database.AuctionBankSlots {
-		t.Errorf("off, the auction files into %d", database.BankSlotsOf(g.sid["Ash"]))
+	if database.BankSlotsOf(g.db, g.sid["Ash"]) != database.AuctionBankSlots {
+		t.Errorf("off, the auction files into %d", database.BankSlotsOf(g.db, g.sid["Ash"]))
 	}
 }
 

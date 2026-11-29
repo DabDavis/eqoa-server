@@ -467,8 +467,8 @@ func (a *AuctionHouse) Handle(sess *session.Session, msg *protocol.Message) erro
 	if player == nil {
 		return nil
 	}
-	// a Hardcore character's: no auction house at all (hcitems.go)
-	if hardcoreNoAuction(sess, player) {
+	// a Hardcore character only looks and buys, a fallen one neither (hcrules.go)
+	if hardcoreNoAuction(sess, player, sub) {
 		refuse(sess)
 		return nil
 	}
@@ -484,6 +484,11 @@ func (a *AuctionHouse) Handle(sess *session.Session, msg *protocol.Message) erro
 	case 6:
 		lot, amount, count := r.signed(), r.signed(), r.signed()
 		if r.err || count < 1 {
+			refuse(sess)
+			return nil
+		}
+		if !a.hardcoreMayBuy(player, int(lot)) {
+			auctionLine(sess, hcMaterialsWords)
 			refuse(sess)
 			return nil
 		}

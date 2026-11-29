@@ -1030,8 +1030,11 @@ func SetBankSlotsOf(f func(holder uint32) int) {
 // AuctionBankSlots (CLIENT's 40) unless SetBankSlotsOf's answer says more. A
 // holder out of the world is filed as CLIENT's, and what waits is filed at its
 // login (handlers/auction.go's BeforeDump), as its client's list then holds.
-func BankSlotsOf(holder uint32) int {
-	if AccountBankOn() {
+// The account's bank holds its own size, but a Hardcore character's is never
+// the account's (personalBank): it holds what its client does. q is the open
+// transaction when there is one.
+func BankSlotsOf(q sqlRunner, holder uint32) int {
+	if !personalBank(q, holder) {
 		// the account's bank, of which a client is shown a page (accountbank.go)
 		return AccountBankSlots()
 	}
@@ -1145,7 +1148,7 @@ func fileItemTx(tx sqlRunner, holder uint32, item *CharInventoryEntry, n int) (i
 			return 0, false, false, err
 		}
 		return bank[onto].itemID, true, true, nil
-	case len(bank) >= BankSlotsOf(holder):
+	case len(bank) >= BankSlotsOf(tx, holder):
 		return 0, false, false, nil
 	}
 	next, nargs := nextListSQL(holder, LocBank)

@@ -51,8 +51,8 @@ func TestAccountBankAuction(t *testing.T) {
 		t.Errorf("the seller's account holds %d, want %d", got, 5998+250)
 	}
 	// a gem lot filed into account 1's bank counts both characters' rows
-	if BankSlotsOf(r.seller) != 2000 {
-		t.Errorf("an account bank's holder files into %d", BankSlotsOf(r.seller))
+	if BankSlotsOf(r.db, r.seller) != 2000 {
+		t.Errorf("an account bank's holder files into %d", BankSlotsOf(r.db, r.seller))
 	}
 	n, err := BankRowCount(r.db, r.alt)
 	if err != nil || n != 0 {
@@ -75,7 +75,7 @@ func TestAccountBankAuctionOff(t *testing.T) {
 	if r.bank(r.seller) != 1000 || r.bank(r.alt) != 5000 {
 		t.Errorf("banks %d / %d", r.bank(r.seller), r.bank(r.alt))
 	}
-	if BankSlotsOf(r.seller) != AuctionBankSlots {
-		t.Errorf("files into %d", BankSlotsOf(r.seller))
+	if BankSlotsOf(r.db, r.seller) != AuctionBankSlots {
+		t.Errorf("files into %d", BankSlotsOf(r.db, r.seller))
 	}
 }

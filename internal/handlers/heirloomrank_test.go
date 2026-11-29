@@ -10,7 +10,7 @@ import (
 
 // An Heirloom Rank raises the character's heirloom cap one level a rank past 49: at 60, rank 0 shows
 // the best helm of 49, rank 3 the best of 52 that no raid gives (a boss table's helm of 51 and a
-// record of 965000+ left out), and adds the AC table's figure to an armour piece, never a weapon.
+// record of 965000+ left out: their PoT is not taken) with the AC of 49's, and adds the AC table's figure to an armour piece, never a weapon.
 // The control: with the marks off every rank reads 0.
 func TestHeirloomRankRaisesTheCap(t *testing.T) {
 	f := newHeirloomFixture(t)
@@ -18,9 +18,9 @@ func TestHeirloomRankRaisesTheCap(t *testing.T) {
 	items := database.NewItemPatternStore(f.db)
 	for _, r := range []database.ItemPatternRecord{
 		{PatternID: 900049, ItemName: "helm 49", EquipSlot: 1, LevelReq: 49, AC: n(100)},
-		{PatternID: 900051, ItemName: "boss helm 51", EquipSlot: 1, LevelReq: 51, AC: n(400)},
-		{PatternID: 900052, ItemName: "helm 52", EquipSlot: 1, LevelReq: 52, AC: n(130)},
-		{PatternID: 965500, ItemName: "raid range helm", EquipSlot: 1, LevelReq: 50, AC: n(500)},
+		{PatternID: 900051, ItemName: "boss helm 51", EquipSlot: 1, LevelReq: 51, AC: n(400), PoT: n(9)},
+		{PatternID: 900052, ItemName: "helm 52", EquipSlot: 1, LevelReq: 52, AC: n(130), PoT: n(4)},
+		{PatternID: 965500, ItemName: "raid range helm", EquipSlot: 1, LevelReq: 50, AC: n(500), PoT: n(9)},
 		{PatternID: 900055, ItemName: "helm 55", EquipSlot: 1, LevelReq: 55, AC: n(160)},
 	} {
 		r.ClassUse, r.Rent, r.RaceUse, r.MaxStack = 1, 1, 32767, 1
@@ -46,14 +46,14 @@ func TestHeirloomRankRaisesTheCap(t *testing.T) {
 	t.Cleanup(func() { SetHeirloomMarks(false) })
 	f.h.ranks = nil
 	got = f.held()
-	if h := got[hlHelm]; val(h.AC) != 130+101 {
-		t.Fatalf("rank 3 at 60: helm AC %d, want the helm of 52's 130 + 101", val(h.AC))
+	if h := got[hlHelm]; val(h.AC) != 100+101 || val(h.PoT) != 4 {
+		t.Fatalf("rank 3 at 60: helm AC %d PoT %d, want 49's AC 100 + 101 and 52's PoT 4", val(h.AC), val(h.PoT))
 	}
 	if b := got[hlBlade]; val(b.AC) != 0 {
 		t.Errorf("the blade took rank AC: %d", val(b.AC))
 	}
-	if h := got[hlHelm]; val(h.Str) != heirloomStatTop {
-		t.Errorf("the stats' share past 49: STR %d, want %d", val(h.Str), heirloomStatTop)
+	if h := got[hlHelm]; val(h.Str) != 15 {
+		t.Errorf("rank 3's share past 49: STR %d, want 15", val(h.Str))
 	}
 	// a level 50 with rank 3: the cap is its level (the helm of 49 the best it may wear)
 	f.h.Note(f.sid, 0, 0, 50)
@@ -97,6 +97,121 @@ func TestHeirloomDescSaysTheLevel(t *testing.T) {
 	}
 	if got := heirloomDesc(strings.Repeat("x", 300), 60, 6, 213); len([]rune(got)) != itemDescMax {
 		t.Errorf("a long description: %d runes", len([]rune(got)))
+	}
+}
+
+// What a rank may not do (bestAt): the best helm of 50 here has no AC or HoT, the ring of 51 has 63
+// PoT, the one-hander of 50 deals 900 with AC, PoT and HoT. The helm keeps 49's AC and HoT, the ring's
+// PoT stops at 15 and the one-hander is 49's. A heirloomweapon row sets its damage and HoT by its
+// figures' level, not the rank alone; an epic takes the damage, never less than its own, and keeps its
+// own HoT. The control is rank 0: 49's figures.
+func TestHeirloomRankNeverLowersOrStrays(t *testing.T) {
+	f := newHeirloomFixture(t)
+	const ring, epicBlade = 714004, 714005
+	n := func(v int) *int { return &v }
+	items := database.NewItemPatternStore(f.db)
+	for _, r := range []database.ItemPatternRecord{
+		{PatternID: 900049, ItemName: "helm 49", EquipSlot: 1, LevelReq: 49, AC: n(141), HoT: n(10)},
+		{PatternID: 900050, ItemName: "helm 50", EquipSlot: 1, LevelReq: 50, Str: n(150)},
+		{PatternID: 900051, ItemName: "ring 51", EquipSlot: 8, LevelReq: 51, PoT: n(63)},
+		{PatternID: 900052, ItemName: "blade 49", EquipSlot: 12, LevelReq: 49, WeaponDamage: 666},
+		{PatternID: 900053, ItemName: "blade 50", EquipSlot: 12, LevelReq: 50, WeaponDamage: 900, AC: n(300), PoT: n(100), HoT: n(100)},
+		{PatternID: 900054, ItemName: "epic blade", EquipSlot: 12, LevelReq: 49, WeaponDamage: 580, HoT: n(8), HPMAX: n(50), ClassUse: 2},
+		{PatternID: ring, ItemName: "Heirloom Ring", EquipSlot: 8, LevelReq: 1},
+		{PatternID: epicBlade, ItemName: "Heirloom Epic Blade", EquipSlot: 14, LevelReq: 1},
+	} {
+		if r.ClassUse == 0 {
+			r.ClassUse = 1
+		}
+		r.Rent, r.RaceUse, r.MaxStack = 1, 32767, 1
+		if err := items.UpsertItemPattern(&r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO heirlooms (patternid, class, role) VALUES (714004, 0, 'ring')`,
+		`INSERT INTO heirlooms (patternid, class, role, epic) VALUES (714005, 0, 'main', 900054)`,
+		`INSERT INTO heirloomrankac (class, rank, ac) VALUES (0, 1, 50), (0, 2, 66), (0, 6, 249)`,
+	} {
+		if _, err := f.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []int{ring, epicBlade} {
+		if _, err := f.inv.AddCharItem(f.sid, id, 1, 100, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SetHeirloomMarks(true)
+	t.Cleanup(func() { SetHeirloomMarks(false) })
+	at := func(level, rank int) map[int]database.ItemPatternRecord {
+		f.h.Note(f.sid, 0, 0, level)
+		f.h.SetRank(f.sid, rank)
+		return f.held()
+	}
+	for _, c := range []struct{ level, rank, ac, pot int }{
+		{60, 0, 141, 0}, {60, 1, 191, 0}, {60, 2, 207, 15}, {60, 6, 390, 15}, {50, 6, 390, 0},
+	} {
+		got := at(c.level, c.rank)
+		if h := got[hlHelm]; val(h.AC) != c.ac || val(h.HoT) != 10 {
+			t.Errorf("level %d rank %d: helm AC %d HoT %d, want %d and 10", c.level, c.rank, val(h.AC), val(h.HoT), c.ac)
+		}
+		if r := got[ring]; val(r.PoT) != c.pot {
+			t.Errorf("level %d rank %d: ring PoT %d, want %d", c.level, c.rank, val(r.PoT), c.pot)
+		}
+		if b := got[hlBlade]; b.WeaponDamage != 666 || val(b.AC) != 0 || val(b.PoT) != 0 || val(b.HoT) != 0 {
+			t.Errorf("no row, level %d rank %d: blade %d, AC %d PoT %d HoT %d, want 49's",
+				c.level, c.rank, b.WeaponDamage, val(b.AC), val(b.PoT), val(b.HoT))
+		}
+	}
+	if _, err := f.db.Exec(`INSERT INTO heirloomweapon (class, role, level, damage, hot)
+		VALUES (0, 'main', 49, 500, 0), (0, 'main', 50, 688, 6), (0, 'main', 55, 800, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	f.h.weapons = nil
+	for _, c := range []struct{ level, rank, dmg, hot, epic int }{
+		{60, 0, 500, 0, 580}, {60, 1, 688, 6, 688}, {50, 6, 688, 6, 688}, {60, 6, 800, 0, 800},
+	} {
+		got := at(c.level, c.rank)
+		if b := got[hlBlade]; b.WeaponDamage != c.dmg || val(b.HoT) != c.hot || val(b.AC) != 0 {
+			t.Errorf("level %d rank %d: blade %d HoT %d AC %d, want %d, %d and 0",
+				c.level, c.rank, b.WeaponDamage, val(b.HoT), val(b.AC), c.dmg, c.hot)
+		}
+		if e := got[epicBlade]; e.WeaponDamage != c.epic || val(e.HoT) != 8 || val(e.HPMAX) != 50 {
+			t.Errorf("level %d rank %d: epic %d HoT %d HP %d, want %d, 8 and 50",
+				c.level, c.rank, e.WeaponDamage, val(e.HoT), val(e.HPMAX), c.epic)
+		}
+	}
+}
+
+// Each of the seven stats climbs from 10 to 20 with the rank, by its wearer's level's share, on armour
+// and on a weapon; hit points and power stay 40. The control is rank 0: 10 of each.
+func TestHeirloomRankRaisesTheStats(t *testing.T) {
+	for _, c := range []struct{ level, rank, stat, pool int }{
+		{60, 0, 10, 40}, {60, 1, 12, 40}, {60, 2, 13, 40}, {60, 3, 15, 40}, {60, 4, 17, 40}, {60, 5, 18, 40},
+		{60, 6, 20, 40}, {49, 6, 20, 40}, {20, 0, 5, 17}, {20, 6, 9, 17}, {1, 6, 1, 1}, {60, 9, 20, 40}, {60, -1, 10, 40},
+	} {
+		var p database.ItemPatternRecord
+		heirloomStats(&p, c.level, c.rank)
+		for i, v := range []*int{p.Str, p.Sta, p.Agi, p.Dex, p.Wis, p.Intelligence, p.Cha} {
+			if val(v) != c.stat {
+				t.Errorf("level %d rank %d: stat %d is %d, want %d", c.level, c.rank, i, val(v), c.stat)
+			}
+		}
+		if val(p.HPMAX) != c.pool || val(p.POWMAX) != c.pool {
+			t.Errorf("level %d rank %d: HP %d power %d, want %d", c.level, c.rank, val(p.HPMAX), val(p.POWMAX), c.pool)
+		}
+	}
+	f := newHeirloomFixture(t)
+	SetHeirloomMarks(true)
+	t.Cleanup(func() { SetHeirloomMarks(false) })
+	for rank, want := range map[int]int{0: 10, 6: 20} {
+		f.h.Note(f.sid, 0, 0, 60)
+		f.h.SetRank(f.sid, rank)
+		got := f.held()
+		if h, b := got[hlHelm], got[hlBlade]; val(h.Intelligence) != want || val(b.Dex) != want {
+			t.Errorf("rank %d: helm INT %d, blade DEX %d, want %d", rank, val(h.Intelligence), val(b.Dex), want)
+		}
 	}
 }
 

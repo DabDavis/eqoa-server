@@ -201,7 +201,7 @@ func TestHotZonesOpenToSixties(t *testing.T) {
 
 // Every table of the marks has a sanitiser rule.
 func TestMarksTablesHaveSnapshotRules(t *testing.T) {
-	for _, tbl := range []string{"charmarks", "charmarks_log", "charrelive", "hotzones", "heirloomrankac"} {
+	for _, tbl := range []string{"charmarks", "charmarks_log", "charrelive", "hotzones", "heirloomrankac", "heirloomweapon"} {
 		if _, ok := snapshotRules[tbl]; !ok {
 			t.Errorf("no snapshot rule for %s", tbl)
 		}

@@ -606,6 +606,20 @@ var catalog = map[string]tableNote{
 			"ac":    {Label: "AC a piece"},
 		},
 	},
+	"heirloomweapon": {
+		Label: "Heirloom weapons", Group: "Items & spells", Sort: "class",
+		Help: "The damage and HoT of a heirloom weapon by class, role (main, twohand, ranged) and the level its figures are of " +
+			"(at most 49 plus the Heirloom Rank), in place of its level's best, with no AC, PoT or resists. An epic keeps its " +
+			"own of those and takes the damage, if more than its own. No row: its level's best, a one-hander's of 49 past 49.",
+		Live: "Within 30 s, at the next look at the item; worn figures at the next gear change or level.",
+		Cols: map[string]colNote{
+			"class":  {Label: "Class", Enum: "class"},
+			"role":   {Label: "Role"},
+			"level":  {Label: "Level"},
+			"damage": {Label: "Damage"},
+			"hot":    {Label: "HoT"},
+		},
+	},
 	"charbestiary": {
 		Label: "Bestiaries", Group: "Players", Sort: "serverid",
 		Help: "Each character's bestiary (petition 3192; entity/bestiary.go): a row a creature kind (the NPC's name) and " +

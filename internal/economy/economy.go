@@ -60,6 +60,7 @@ const (
 	Postage       Source = "postage"        // the post's fee for a gram that carries something (world.mail_postage)
 	DeathLoss     Source = "death_loss"     // the carried tunar a PvE death takes (entity/deathtunar.go, world.death_tunar_pct)
 	GemSetting    Source = "gem_setting"    // Hogarth's price to set a Gem of Khalimet or take one out (handlers/gemsetter.go)
+	EpicAbility   Source = "epic_ability"   // a level 60 epic's ability swapped at a rehabilitator (handlers/rehabepic.go)
 )
 
 // Info says what a source is.
@@ -91,6 +92,7 @@ var Sources = []Info{
 	{AuctionFee, Sink, "Auction listing fees", "the auction house's fee for putting a lot up", "auction listing fees"},
 	{Postage, Sink, "Postage", "the post's fee for a gram carrying an item or tunar (world.mail_postage)", "postage"},
 	{GemSetting, Sink, "Gem setting", "Hogarth Bartholomew setting a Gem of Khalimet in a Khal weapon, or taking one out", "gem setting"},
+	{EpicAbility, Sink, "Epic ability swaps", "a rehabilitator swapping a level 60 epic's ability, past the free swaps", "epic ability swaps"},
 	{DeathLoss, Sink, "Lost at death", "the share of the carried tunar a death to a creature or the world takes (world.death_tunar_pct)", "deaths"},
 	{AuctionHouse, Sink, "Auction house's own lots", "buys from the house's standing lots, which have no seller", "the auction house's own lots"},
 	{GMTake, Sink, "GM removals", "#tunar, #banktunar and the panel's edits lowering a purse or a bank", "GM removals"},

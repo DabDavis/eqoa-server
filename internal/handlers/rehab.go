@@ -31,6 +31,8 @@ import (
 //     out of the book and its items taken back, the new one's spells taught
 //     and its items given, the pick kept, no quest done again (the user,
 //     2026-10-30: "choose again on the spot");
+//   - a level 60 epic's ability chosen again, with world.epic_ability_swap
+//     (rehabepic.go): the one thing here that costs, past its free swaps;
 //   - a build saved, or a saved build used (rehabtemplates.go; petitions 1322
 //     and 1344, two answers of the menu): how the training points and
 //     masteries are spent now kept in one of two slots, or every one given
@@ -38,9 +40,9 @@ import (
 //
 // Each is asked again before it is done, and refused when the character has
 // nothing of it, or (a path) wears what the path gave or has no room for what
-// the new pick gives (the quests' rule, questroom.go). Every reset is free,
-// every time, at every rehabilitator (the user, 2026-11-06: "lets make rehab
-// resets free from anja etc"). Until then a character had 1 free mastery
+// the new pick gives (the quests' rule, questroom.go). Every reset but an epic
+// ability's is free, every time, at every rehabilitator (the user,
+// 2026-11-06: "lets make rehab resets free from anja etc"). Until then a character had 1 free mastery
 // reset, 1 free stat point reset and 2 free path respecs, then paid tunar
 // ("1mil for cms, 2mil for both") and a Rose of Rehabilitation a path ("Roses
 // for paths"), sold here for 10,000,000 and given by a class's level 60 epic;
@@ -128,6 +130,10 @@ type rehabBox struct {
 	swap    *pathSwap  // a path's change, as it was asked
 	slot    int        // a template's slot (rehabtemplates.go)
 	tpl     string     // and what saving or using it does, as it was asked
+	// a level 60 epic's ability's swap (rehabepic.go), as it was asked, and on
+	// what terms
+	epic      *epicPlan
+	epicTerms epicTerms
 }
 
 // rehabRows is what a rehabilitator keeps: each character's counts and
@@ -137,6 +143,10 @@ type rehabRows interface {
 	MerchantScrollNames(icon int) ([]string, error)
 	RehabTemplates(serverID uint32) (map[int]database.RehabTemplate, error)
 	SaveRehabTemplate(serverID uint32, t database.RehabTemplate, at time.Time) error
+	// a level 60 epic's ability's swap (rehabepic.go)
+	RehabSettings() (database.RehabSettings, error)
+	CharResets(serverID uint32) (map[string]database.CharReset, error)
+	SwapEpicAbility(serverID uint32, x database.EpicSwap, at time.Time) error
 }
 
 // Rehab runs the rehabilitators.
@@ -242,6 +252,20 @@ func (r *Rehab) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 		if i < len(b.options) {
 			r.slotPicked(sess, p, b.speaker, b.what, b.options[i])
 		}
+	case rehabStageEpicWhich:
+		if i < len(b.picks) {
+			r.askEpicNew(sess, p, b.speaker, b.picks[i])
+		}
+	case rehabStageEpicNew:
+		if i < len(b.options) && b.pick != nil {
+			r.askEpicPay(sess, p, b.speaker, *b.pick, b.options[i])
+		}
+	case rehabStageEpicPay:
+		if i < len(b.options) {
+			r.doEpic(sess, p, b, database.EpicPay(b.options[i]))
+		} else {
+			r.say(sess, b.speaker, rehabAsYouWish)
+		}
 	case rehabStageConfirm:
 		if i == 0 {
 			r.confirmed(sess, p, b)
@@ -260,7 +284,11 @@ func (r *Rehab) picked(sess *session.Session, p *entity.Player, speaker string, 
 	case rehabMastery, rehabTraining, rehabBoth:
 		r.askReset(sess, p, speaker, what)
 	case rehabPath:
+		r.askEpicKind(sess, p, speaker) // rehabepic.go: the paths at once without an epic's ability
+	case rehabEpicPathPick:
 		r.askPaths(sess, p, speaker)
+	case rehabEpicPick:
+		r.askEpic(sess, p, speaker)
 	case rehabTplSave, rehabTplUse:
 		r.askSlot(sess, p, speaker, what)
 	case rehabRelive, rehabResume, rehabReliveEnd:
@@ -295,6 +323,9 @@ func (r *Rehab) confirmed(sess *session.Session, p *entity.Player, b *rehabBox) 
 func (r *Rehab) menu(sess *session.Session, p *entity.Player, speaker string) {
 	labels := []string{"Reset my masteries or stat points", "Choose a path again"}
 	options := []int{rehabResets, rehabPath}
+	if len(r.epicPicks(p)) > 0 {
+		labels[1] = rehabEpicMenuAnswer // rehabepic.go
+	}
 	if r.templatesServed() {
 		labels = append(labels, rehabSaveBuildAnswer, rehabUseBuildAnswer)
 		options = append(options, rehabTplSave, rehabTplUse)

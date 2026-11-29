@@ -963,13 +963,15 @@ func (h *ChatHandler) gmSilence(sess *session.Session, gm *entity.Player, name s
 
 // gmChatGate is every chat line's check (say, shout, tells, group, guild):
 // false for a silenced speaker or a muted account's (told so), and the line copied to the GMs who
-// snoop the speaker. kind names the channel for the copy.
+// snoop the speaker, but never a tell or a whisper (privateChat). kind names the channel for the copy.
 func (h *ChatHandler) gmChatGate(sess *session.Session, p *entity.Player, kind, text string) bool {
 	h.gm.mu.Lock()
 	silenced := h.gm.silenced[p.CharServerID]
 	var snoopers []entity.EntityID
-	for id := range h.gm.snoops[p.ServerID] {
-		snoopers = append(snoopers, id)
+	if !privateChat(kind) {
+		for id := range h.gm.snoops[p.ServerID] {
+			snoopers = append(snoopers, id)
+		}
 	}
 	h.gm.mu.Unlock()
 	for _, id := range snoopers {
@@ -988,8 +990,16 @@ func (h *ChatHandler) gmChatGate(sess *session.Session, p *entity.Player, kind, 
 	return true
 }
 
-// gmSnoop is Snoop on the GM's target (a player): its chat lines copied to
-// the GM until End Snoop or either leaves the world.
+// privateChat is whether a line of kind goes to one player alone (a tell, or
+// mode 1's whisper). No GM's Snoop copies one: the Player Terms and the
+// Privacy Notice say so (tcp/playerpolicy).
+func privateChat(kind string) bool {
+	return strings.HasPrefix(kind, "tell ") || kind == chatModeName(ChatModeWhisper)
+}
+
+// gmSnoop is Snoop on the GM's target (a player): its chat lines, but its
+// tells and whispers, copied to the GM until End Snoop or either leaves the
+// world.
 func (h *ChatHandler) gmSnoop(sess *session.Session, gm *entity.Player, id uint32) {
 	if id == 0xFFFFFFFF || id == 0 {
 		h.gmReply(sess, "Snoop takes a player: target one")
@@ -1012,7 +1022,7 @@ func (h *ChatHandler) gmSnoop(sess *session.Session, gm *entity.Player, id uint3
 	}
 	h.gm.snoops[t.ServerID][gm.ServerID] = true
 	h.gm.mu.Unlock()
-	h.gmReply(sess, fmt.Sprintf("Snooping %s: what it says comes to you until End Snoop", t.Name))
+	h.gmReply(sess, fmt.Sprintf("Snooping %s: its chat, but no tells or whispers, comes to you until End Snoop", t.Name))
 	log.Printf("GM: %s snoops %s", gm.Name, t.Name)
 }
 

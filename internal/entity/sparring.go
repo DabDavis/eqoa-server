@@ -27,8 +27,10 @@ import (
 // The strike's numbers are this server's own, chosen, not measured: no
 // recording of an NPC's spell on a player exists here.
 
-// SparLevels are the levels a sparring dummy is offered at.
-var SparLevels = [...]int{10, 20, 30, 40, 50, 60}
+// SparLevels are the levels a sparring dummy is offered at (65 and 70 asked
+// for on 2026-11-28): more than CLIENT's box of six holds, so its menu is
+// paged there (handlers/sparring.go).
+var SparLevels = [...]int{10, 20, 30, 40, 50, 60, 65, 70}
 
 // SparElements are the elements it strikes with, each the player's resist
 // to it.

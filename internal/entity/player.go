@@ -653,11 +653,12 @@ type CoachDest struct {
 }
 
 // SparPick is a sparring dummy's menu as far as the player has gone: the
-// dummy, the question open (1 its level, 2 its element; 0 none) and the
-// level picked (an index of SparLevels).
+// dummy, the question open (1 its level, 2 its element; 0 none), the page of
+// levels it shows and the level picked (an index of SparLevels).
 type SparPick struct {
 	NPC   EntityID
 	Asked int
+	Page  int
 	Level int
 }
 

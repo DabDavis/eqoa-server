@@ -408,5 +408,58 @@ class RealShards(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class GMDeletionsStay(unittest.TestCase):
+    """jib board 446: the 11-26 run restored on Heirloom spawns GMs had deleted (row 198464: forestwood deleted a sphere
+    of annihilation at that spot as row 196399). A copy onto a shard is left off when that shard's gm_audit deleted (or
+    npchidden hides) a row of the name in the world within 0.1 on x and z, under any id; a row hidden on its own shard
+    is never copied; its extras stay with it. The controls: a delete 0.5 off, or of another name, leaves the copy."""
+
+    def db(self):
+        d = sqlite3.connect(":memory:")
+        d.executescript("""
+            CREATE TABLE npcs (id INTEGER PRIMARY KEY, npc_name TEXT, world INTEGER, x_coord REAL, z_coord REAL);
+            CREATE TABLE gm_audit (id INTEGER PRIMARY KEY, at TEXT, username TEXT, action TEXT, tbl TEXT, rowkey TEXT,
+                before TEXT, after TEXT, detail TEXT);
+            CREATE TABLE npchidden (npc_row INTEGER PRIMARY KEY, by TEXT, at TEXT, note TEXT);""")
+        return d
+
+    def test_a_gm_deletion_stays_deleted(self):
+        H, L = self.db(), self.db()
+        # Heirloom: forestwood deleted the sphere (row 196399), a pirate is hidden (row 500)
+        H.execute("INSERT INTO gm_audit (id, username, action, tbl, rowkey, before) VALUES (171263, 'forestwood', 'delete', 'npcs', "
+                  "'{\"id\": 196399}', ?)", (json.dumps({"id": 196399, "npc_name": "sphere of annihilation", "world": 4,
+                                                          "x_coord": 5100.0, "z_coord": 5800.0}),))
+        H.execute("INSERT INTO npcs VALUES (500, 'skeleton pirate', 0, 100.0, 200.0)")
+        H.execute("INSERT INTO npchidden VALUES (500, 'forestwood', '', '')")
+        # Live: the sphere's twin, the pirate's twin, a sphere 0.5 off, a spirit on the sphere's spot, and one Live hides
+        L.executemany("INSERT INTO npcs VALUES (?, ?, ?, ?, ?)", [
+            (196498, "Sphere of Annihilation", 4, 5100.05, 5799.95), (196600, "skeleton pirate", 0, 100.0, 200.0),
+            (196700, "sphere of annihilation", 4, 5100.5, 5800.0), (196800, "spirit", 4, 5100.0, 5800.0),
+            (196900, "tree spirit", 0, 1.0, 1.0)])
+        L.execute("INSERT INTO npchidden VALUES (196900, 'Garrak', '', '')")
+        mk = lambda key, lid: {"key": [key], "name": key, "do": "copy_L_to_H", "cat": "R-deletes", "why": "lost", "Hid": [], "Lid": [lid]}
+        out = {"npcs": [mk("sphere", 196498), mk("pirate", 196600), mk("sphere off", 196700), mk("spirit", 196800), mk("tree", 196900)],
+               "npcpaths": [{"key": ["N<sphere>"], "do": "copy_L_to_H", "cat": "LH"}, {"key": ["N<spirit>"], "do": "copy_L_to_H", "cat": "LH"}]}
+        left = ls.guard_gm_deletions(out, {s: ls.gm_deleted_spots(d) for s, d in (("H", H), ("L", L))},
+                                     {s: ls.hidden_rows(d) for s, d in (("H", H), ("L", L))}, {"H": H, "L": L})
+        do = {r["key"][0]: r["do"] for r in out["npcs"]}
+        self.assertEqual(do["sphere"], "leave", "a sphere on the spot forestwood deleted one, under another id, came back")
+        self.assertIn("audit 171263", [r["why"] for r in out["npcs"] if r["key"][0] == "sphere"][0])
+        self.assertEqual(do["pirate"], "leave", "a pirate on the spot of a row Heirloom hides came back")
+        self.assertEqual(do["tree"], "leave", "a row Live hides was copied to Heirloom")
+        self.assertEqual(do["sphere off"], "copy_L_to_H", "the control: a sphere 0.5 off was left off")
+        self.assertEqual(do["spirit"], "copy_L_to_H", "the control: another name on the spot was left off")
+        paths = {r["key"][0]: r["do"] for r in out["npcpaths"]}
+        self.assertEqual(paths, {"N<sphere>": "leave", "N<spirit>": "copy_L_to_H"})
+        self.assertEqual(len(left), 3)
+
+    def test_the_grinch_event_stays_on_heirloom(self):
+        """jib board 450: the Grinch event's Enraged Gertrude is Heirloom's alone; Gertrude herself is everyone's"""
+        xmas = [rx for c, lab, rx in ls.RULES if lab.startswith("christmas")][0]
+        for name in ("Enraged Gertrude", "Mini Grinch", "the Grinch"):
+            self.assertTrue(xmas.search(name), name)
+        self.assertFalse(xmas.search("Gertrude"), "Gertrude herself kept off Live")
+
+
 if __name__ == "__main__":
     unittest.main()

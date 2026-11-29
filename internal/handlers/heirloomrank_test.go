@@ -215,16 +215,67 @@ func TestHeirloomRankRaisesTheStats(t *testing.T) {
 	}
 }
 
-// The Keeper's words at a rank bought: the AC at once where the class has a row, and the level the heirlooms
-// grow to (a level 20) or are now (a level 60).
+// The Keeper's words at a rank bought: the AC each piece gains over the rank before, not the rank's whole
+// AC again, the rank's stats and resists, and the level the heirlooms grow to (a level 20) or are now (a
+// level 60).
 func TestKeeperRankWords(t *testing.T) {
-	if got := keeperRankWords(20, 1, 50); !strings.HasPrefix(got, "Your heirloom armour gains 50 AC now. Your heirlooms grow with you up to level 50.") {
-		t.Errorf("level 20: %q", got)
+	for _, c := range []struct {
+		level, rank, gain, total int
+		start                    string
+		has                      []string
+	}{
+		{20, 1, 50, 50, "Each piece of your heirloom armour gains 50 AC now. Each heirloom's stats go up to 12,",
+			[]string{"give 1 of each resist", "Your heirlooms grow with you up to level 50."}},
+		{60, 2, 3, 53, "Each piece of your heirloom armour gains 3 AC now (53 from your rank in all). Each heirloom's stats go up to 13,",
+			[]string{"give 3 of each resist", "Your heirlooms are now of level 51.", "Every character on your account has this rank."}},
+		{60, 2, 0, 0, "Each heirloom's stats go up to 13,", []string{"Your heirlooms are now of level 51.", "next login"}},
+	} {
+		got := keeperRankWords(c.level, c.rank, c.gain, c.total)
+		if !strings.HasPrefix(got, c.start) {
+			t.Errorf("level %d rank %d: %q, want it to start %q", c.level, c.rank, got, c.start)
+		}
+		for _, h := range c.has {
+			if !strings.Contains(got, h) {
+				t.Errorf("level %d rank %d: %q, want %q in it", c.level, c.rank, got, h)
+			}
+		}
 	}
-	if got := keeperRankWords(60, 1, 50); !strings.HasPrefix(got, "Your heirloom armour gains 50 AC now. Your heirlooms are now of level 50.") {
-		t.Errorf("level 60: %q", got)
+}
+
+// The Keeper's question says what each rank gives, and CLIENT's box holds it whole; the AC is the
+// table's step from the rank before (its rows are totals).
+func TestKeeperRankQuestion(t *testing.T) {
+	f := newHeirloomFixture(t)
+	m := &HeirloomMarks{heir: f.h}
+	totals := []int{50, 53, 56, 61, 69, 80} // a rogue's
+	for i, ac := range totals {
+		if _, err := f.db.Exec(`INSERT INTO heirloomrankac (class, rank, ac) VALUES (6, ?, ?)`, i+1, ac); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := keeperRankWords(60, 2, 0); !strings.HasPrefix(got, "Your heirlooms are now of level 51.") || !strings.Contains(got, "next login") {
+	want := []string{
+		"Heirloom Rank 1, to level 50: armour +50 AC each, stats to 12, ring/wrist/neck/belt resists to 1. Spend 150 of 783 marks?",
+		"Heirloom Rank 2, to level 51: armour +3 AC each, stats to 13, ring/wrist/neck/belt resists to 3. Spend 300 of 783 marks?",
+		"Heirloom Rank 3, to level 52: armour +3 AC each, stats to 15, ring/wrist/neck/belt resists to 4. Spend 600 of 783 marks?",
+		"Heirloom Rank 4, to level 53: armour +5 AC each, stats to 17, ring/wrist/neck/belt resists to 5. Spend 700 of 783 marks?",
+		"Heirloom Rank 5, to level 54: armour +8 AC each, stats to 18, ring/wrist/neck/belt resists to 7. Spend 900 of 783 marks?",
+		"Heirloom Rank 6, to level 55: armour +11 AC each, stats to 20, ring/wrist/neck/belt resists to 8. Spend 1,000 of 783 marks?",
+	}
+	for i := range totals {
+		rank := i + 1
+		gain, total := m.rankACGain(6, rank)
+		if total != totals[i] {
+			t.Errorf("rank %d: %d AC in all, want %d", rank, total, totals[i])
+		}
+		if got := keeperRankQuestion(rank, gain, heirloomRankPrices[i], 783); got != want[i] {
+			t.Errorf("rank %d: %q, want %q", rank, got, want[i])
+		}
+		// the widest figures: a two-figure step and five figures of marks
+		if got := keeperRankQuestion(rank, 99, heirloomRankPrices[i], 99_999); len([]rune(got)) > keeperQuestionMost {
+			t.Errorf("rank %d: %d characters, a question holds %d: %q", rank, len([]rune(got)), keeperQuestionMost, got)
+		}
+	}
+	if got := keeperRankQuestion(2, 0, 300, 783); strings.Contains(got, "AC") {
 		t.Errorf("no AC row: %q", got)
 	}
 }

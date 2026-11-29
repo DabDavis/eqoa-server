@@ -1047,6 +1047,7 @@ func (w *World) mythicHurtPlayerLocked(boss *NPC, p *Player, n int, line string,
 	if n <= 0 || p.IsDead() {
 		return
 	}
+	n = w.mitigateIncomingLocked(p, n, now) // workbook.go; the number and the line are what it leaves
 	p.HP = max(p.HP-n, 0)
 	p.StatsDirty = true
 	p.LastCombatTime = now

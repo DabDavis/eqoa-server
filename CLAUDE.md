@@ -307,6 +307,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Testing Heroes faction | `entity/heroes.go`, `handlers/heroes.go`, `world.testing_heroes` |
 | Hazards, no-roam areas, teleport orbs | `entity/hazards.go`, `noroam.go`, `orbs.go` (tables of the same names) |
 | Quick chat kept, buyback, packs and banks past 40, account bank | `handlers/hotkeys.go`, `buyback.go`, `itemlists.go`, `accountbank.go`, `entity/itemslots.go` |
+| Mitigations by the effects JSON (`mitigation`): melee alone, `all` (a creature's every hit), `rune`; `incoming`: every hit, duels' and PvP's too, its share last (after the fight's share, the formula and the other mitigations). A new path that lands a hit on a player calls `mitigateIncomingLocked` once, last; what is no hit is in its doc | `entity/workbook.go`, `spelljson.go` |
 | Item effect clauses (unlimited uses, speed, HP cap, stat pin) | `entity/hpcap.go`, the spell/effect parsers |
 | Groups (any member invites, 0x7E17), raids, raid rules and loot | `entity/group.go`, `raid*.go`, `handlers/raidloot.go`, `handlers/raidcmds.go` |
 | Regional weather | `internal/weather`, `entity/weather.go`, `handlers/weather.go` |

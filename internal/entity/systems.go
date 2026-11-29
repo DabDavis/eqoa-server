@@ -399,13 +399,17 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	}
 	damage = max(damage, least)      // its template's least hit (melee_min), whatever the formula and the mitigation left
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
+	// an enrage's rampage goes by the hit before this player's incoming
+	// mitigation (workbook.go): its second foe's own is taken off its hit
+	whole := damage
+	damage = w.mitigateIncomingLocked(player, damage, now)
 	w.damagePlayerFromNPCLocked(npc, player, damage)
 	w.contactPlayerLocked(player)       // what ends at a hit (workbook.go)
 	w.breakInvisLocked(player, "a hit") // invis.go: every invisibility, whatever gave it
 	player.LastCombatTime = now
 	npc.meleeLanded(damage, now) // unreached.go
 	if !ramp {
-		w.rampageLocked(npc, playerID, damage, now) // an enraged creature's share on the second of its list (enrage.go)
+		w.rampageLocked(npc, playerID, whole, now) // an enraged creature's share on the second of its list (enrage.go)
 	}
 
 	// Find player session to send feedback

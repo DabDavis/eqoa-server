@@ -215,6 +215,10 @@ type SpellEffect struct {
 	// every hit, not its melee alone (the effects JSON's mitigation all;
 	// workbook.go mitigateAllLocked)
 	MitigateAll bool
+	// MitigateIncoming is an EffectMitigate that takes its share off every hit
+	// as it lands (the effects JSON's mitigation incoming; workbook.go
+	// mitigateIncomingLocked)
+	MitigateIncoming bool
 	// HateOff is the percent of a hit's damage that makes no hate on the
 	// creature it lands on (the workbook JSON's hate_pct, 100 less it): 0, all
 	// of it is hate, as every hit's is; 100, none (a player's Merciless

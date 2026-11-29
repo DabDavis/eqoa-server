@@ -1048,6 +1048,7 @@ func (w *World) duelHurtAtLocked(d *Duel, attacker *Player, src EntityID, t *Pla
 		fi.byPet, fi.ap, fi.an, fi.owner = true, nil, w.NPCs[src], attacker
 	}
 	dmg = w.formulaDamage(dmg, *fi)
+	dmg = w.mitigateIncomingLocked(t, dmg, now) // workbook.go: off what would land, of any kind
 	attacker.LastCombatTime, t.LastCombatTime = now, now
 	if d.pvp {
 		pvpAttackedLocked(attacker, t, now) // pvp.go: both flags held from now

@@ -139,6 +139,10 @@ Each shadow line holds the comparable figures:
 Compare `formula_after_effects` with `builtin_after_effects` (the summary
 does), and `formula_before_effects` with `builtin_before_effects`.
 
+An `incoming` mitigation (`workbook.go` `mitigateIncomingLocked`) is no part
+of a stage: on `pvp_*` and `npc_*` it takes its share off the hit once, after
+the stage and the formula, and neither side of a shadow line has it.
+
 A later step put after the duel's share and the mitigation, before the
 formula's hook (say a flat share off every incoming hit), would on
 `pvp_melee` be inside the stage: part of `builtin_after_effects`, and a

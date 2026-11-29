@@ -88,9 +88,12 @@ type EffectRules struct {
 	// MitigateAll: a creature's every hit on the bearer, its spells, procs,
 	// damage over time and shields too, not its melee alone
 	MitigateAll bool `json:",omitempty"`
-	Lull         bool `json:",omitempty"`
-	Breath       bool `json:",omitempty"`
-	Hide         bool `json:",omitempty"`
+	// MitigateIncoming: every hit on the bearer, a player's too, as it lands
+	// (mitigateIncomingLocked); it is none of the mitigations above
+	MitigateIncoming bool `json:",omitempty"`
+	Lull             bool `json:",omitempty"`
+	Breath           bool `json:",omitempty"`
+	Hide             bool `json:",omitempty"`
 	// Resist is the resist its harm goes by and Harm whether it was a
 	// harmful spell's (a cure's words go by them)
 	Resist Stat `json:",omitempty"`
@@ -207,6 +210,7 @@ func (ae *ActiveEffect) workbookLasting(e SpellEffect, d *SpellDef, caster *Play
 		ae.Rules.MitigateLeft, ae.Rules.MitigateCapped = most, most > 0
 		ae.Rules.MitigateRune = e.Rune && most > 0
 		ae.Rules.MitigateAll = ae.Rules.MitigateAll || e.MitigateAll
+		ae.Rules.MitigateIncoming = ae.Rules.MitigateIncoming || e.MitigateIncoming
 	case EffectLull:
 		ae.Rules.Lull = true
 	case EffectBreath:
@@ -622,15 +626,23 @@ func (m mitSnap) take(n int) int {
 // bestMitigation is the mitigation a melee hit on p meets now (the strongest
 // one with any left), nil for none; it changes nothing.
 func bestMitigation(p *Player, now time.Time) *ActiveEffect {
-	return bestMitigationOf(p, now, false)
+	return bestMitigationOf(p, now, mitMelee)
 }
 
-// bestMitigationOf is bestMitigation; allOnly counts only the mitigations of
-// every hit (MitigateAll), for a hit other than melee.
-func bestMitigationOf(p *Player, now time.Time, allOnly bool) *ActiveEffect {
+// mitKind is which mitigations a hit meets.
+type mitKind int
+
+const (
+	mitMelee    mitKind = iota // every one but the incoming (a melee hit)
+	mitAll                     // those of a creature's every hit (MitigateAll), for a hit other than melee
+	mitIncoming                // the incoming alone (MitigateIncoming), as any hit lands
+)
+
+// bestMitigationOf is bestMitigation among the mitigations of the kind.
+func bestMitigationOf(p *Player, now time.Time, kind mitKind) *ActiveEffect {
 	var best *ActiveEffect
 	for _, e := range p.Effects {
-		if allOnly && !e.Rules.MitigateAll {
+		if e.Rules.MitigateIncoming != (kind == mitIncoming) || kind == mitAll && !e.Rules.MitigateAll {
 			continue
 		}
 		if e.Rules.MitigatePct <= 0 || !now.Before(e.Until) || e.Rules.MitigateCapped && e.Rules.MitigateLeft <= 0 {
@@ -646,7 +658,7 @@ func bestMitigationOf(p *Player, now time.Time, allOnly bool) *ActiveEffect {
 // mitigateSnapLocked is mitigateLocked, also giving the mitigation as it was
 // before the hit (mitSnap).
 func (w *World) mitigateSnapLocked(p *Player, n int, now time.Time) (int, mitSnap) {
-	return w.mitigateOfLocked(p, n, now, false)
+	return w.mitigateOfLocked(p, n, now, mitMelee)
 }
 
 // mitigateAllLocked is a creature's hit of n on a player other than its melee
@@ -655,14 +667,29 @@ func (w *World) mitigateSnapLocked(p *Player, n int, now time.Time) (int, mitSna
 // 2716) take off, as mitigateLocked takes a melee hit's. Must be called with
 // the lock held.
 func (w *World) mitigateAllLocked(p *Player, n int, now time.Time) int {
-	n, _ = w.mitigateOfLocked(p, n, now, true)
+	n, _ = w.mitigateOfLocked(p, n, now, mitAll)
 	return n
 }
 
-// mitigateOfLocked is mitigateSnapLocked; allOnly meets only the mitigations
-// of every hit (bestMitigationOf).
-func (w *World) mitigateOfLocked(p *Player, n int, now time.Time, allOnly bool) (int, mitSnap) {
-	best := bestMitigationOf(p, now, allOnly)
+// mitigateIncomingLocked is a hit of n about to land on a player less its
+// incoming mitigation's share (MitigateIncoming: the Sage's Stoneskin, jibrish
+// 2026-11-28: its share of all damage up to its most, after a duel's share;
+// its most stopped, it breaks). Each path that lands a hit calls it once, last:
+// after its least hit (melee_min), its
+// resist, shares, formula and other mitigations. Not hits, so not here: a
+// spell's own price, the world's harm (a hazard, lava, drowning, the sun) and
+// hit points set. Nor is the fixed harm nothing cuts: a death touch, a ward's
+// answer, unreached, a swarm's share, a kick zone, the Leftovers' burst. Must
+// be called with the lock held.
+func (w *World) mitigateIncomingLocked(p *Player, n int, now time.Time) int {
+	n, _ = w.mitigateOfLocked(p, n, now, mitIncoming)
+	return n
+}
+
+// mitigateOfLocked is mitigateSnapLocked with the mitigations of the kind
+// (bestMitigationOf).
+func (w *World) mitigateOfLocked(p *Player, n int, now time.Time, kind mitKind) (int, mitSnap) {
+	best := bestMitigationOf(p, now, kind)
 	if best == nil {
 		return n, mitSnap{}
 	}

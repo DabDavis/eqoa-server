@@ -850,7 +850,9 @@ func (w *World) formulaDamage(base int, in dmgIn) int {
 		// a creature's hit other than its melee (which meets every mitigation:
 		// npcMeleeOnPlayerLocked) meets its mitigations of every hit (workbook.go
 		// mitigateAllLocked: Forest's Might, Heirloom petition 2716)
-		x = w.mitigateAllLocked(in.dp, x, time.Now())
+		now := time.Now()
+		x = w.mitigateAllLocked(in.dp, x, now)
+		x = w.mitigateIncomingLocked(in.dp, x, now) // last (a PvP hit's: duel.go)
 	}
 	return x
 }

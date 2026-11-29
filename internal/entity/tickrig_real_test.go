@@ -59,6 +59,8 @@ type tickRig struct {
 	tick    int
 	sent    int // bytes of channel deltas sent, for the figures
 	msgs    int
+	// tickTook is the last step's Tick (the world's work, the sends left out)
+	tickTook time.Duration
 }
 
 // rigEnv is an environment variable as an int, or def.
@@ -249,7 +251,9 @@ func (r *tickRig) step() [32]byte {
 		z := rp.cz + float32(30*math.Sin(a))
 		r.w.UpdatePosition(rp.p.ServerID, x, rp.p.Y, z, float32(a))
 	}
+	t0 := time.Now()
 	r.w.Tick(r.now)
+	r.tickTook = time.Since(t0)
 	h := sha256.New()
 	var b [8]byte
 	for _, rp := range r.players {
@@ -322,7 +326,7 @@ func TestTickRig(t *testing.T) {
 	var laps [tsCount]time.Duration
 	var lapMax [tsCount]time.Duration
 	var total, most time.Duration
-	var turns []time.Duration
+	var turns, tickTurns, locked, chans, views []time.Duration
 	var mem runtimeMem // the steps' own, the digests' left out
 	for i := 0; i < ticks; i++ {
 		m0 := readMem()
@@ -344,6 +348,18 @@ func TestTickRig(t *testing.T) {
 		total += took
 		most = max(most, took)
 		turns = append(turns, took)
+		tickTurns = append(tickTurns, r.tickTook)
+		var under time.Duration // the systems under the lock: every lap but the wait and the after
+		for k, d := range r.w.ticks.lap {
+			if k != tsLockWait && k != tsAfterLock {
+				under += d
+			}
+		}
+		locked = append(locked, under)
+		chans = append(chans, r.w.ticks.lap[tsEntityChannels])
+		if r.w.TickCount%VisibilityTickInterval == 0 {
+			views = append(views, r.w.ticks.lap[tsVisibility])
+		}
 		for k := range laps {
 			laps[k] += r.w.ticks.lap[k]
 			lapMax[k] = max(lapMax[k], r.w.ticks.lap[k])
@@ -354,6 +370,12 @@ func TestTickRig(t *testing.T) {
 	t.Logf("%d ticks measured: %.2f ms a step on average (tick + sends), p50 %.2f, p95 %.2f, most %.2f; %d channel bytes, %d messages",
 		m, float64(total)/float64(m)/1e6, ms(turns[len(turns)/2]), ms(turns[len(turns)*95/100]), ms(most), r.sent, r.msgs)
 	t.Logf("allocations a tick: %.0f (%.1f KB); GC cycles %d", float64(mem.mallocs)/float64(m), float64(mem.bytes)/float64(m)/1024, mem.gc)
+	for _, d := range []struct {
+		name string
+		v    []time.Duration
+	}{{"Tick", tickTurns}, {"under the lock", locked}, {"entitychannels", chans}, {"visibility (its ticks)", views}} {
+		t.Logf("  %-22s mean %7.3f ms  p95 %7.3f  max %7.3f  (%d)", d.name, ms(meanDur(d.v)), ms(pctDur(d.v, 95)), ms(pctDur(d.v, 100)), len(d.v))
+	}
 	type lapLine struct {
 		name     string
 		avg, top time.Duration
@@ -505,4 +527,26 @@ func BenchmarkRigRoam(b *testing.B) {
 		r.w.roamSystem(r.now)
 		r.w.mu.Unlock()
 	}
+}
+
+// meanDur is the mean of v.
+func meanDur(v []time.Duration) time.Duration {
+	if len(v) == 0 {
+		return 0
+	}
+	var sum time.Duration
+	for _, d := range v {
+		sum += d
+	}
+	return sum / time.Duration(len(v))
+}
+
+// pctDur is v's p-th percentile (100: the most).
+func pctDur(v []time.Duration, p int) time.Duration {
+	if len(v) == 0 {
+		return 0
+	}
+	s := append([]time.Duration(nil), v...)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+	return s[min(len(s)-1, len(s)*p/100)]
 }

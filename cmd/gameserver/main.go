@@ -94,6 +94,9 @@ func main() {
 		debug.SetGCPercent(cfg.Server.GCPercent)
 		log.Printf("Memory: the heap may grow %d%% past what is live before a collection", cfg.Server.GCPercent)
 	}
+	// the tick's per-player passes on more than one core (entity/tickpar.go)
+	entity.SetTickWorkers(cfg.Server.TickWorkers)
+	log.Printf("Tick: per-player passes on %d workers (tick_workers %d; 1 is one thread)", entity.TickWorkers(), cfg.Server.TickWorkers)
 	if a := cfg.Server.PprofAddr; a != "" {
 		if !strings.HasPrefix(a, "127.0.0.1:") && !strings.HasPrefix(a, "localhost:") && !strings.HasPrefix(a, "[::1]:") {
 			log.Printf("Profiler: %s is not a loopback address; not served", a)

@@ -31,6 +31,8 @@ type World struct {
 	// chanCache is entityChannelSyncSystem's pass's entities' own parts
 	// (chancache.go)
 	chanCache chanCache
+	// par is the tick's split passes' state (tickpar.go, tickpar_passes.go)
+	par tickPar
 	// a tick's route searches (chaseroute.go): its tick, the points they
 	// tried, and the floors a leg found
 	routeTick    uint64

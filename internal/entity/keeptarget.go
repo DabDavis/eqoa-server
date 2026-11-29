@@ -26,7 +26,14 @@ import "github.com/eqoa/server/internal/session"
 // keepFightLocked marks the candidates of p's fight kept (keepFight). Must
 // be called with the lock held.
 func (w *World) keepFightLocked(sess *session.Session, p *Player, cands []entityDist) {
-	ids := w.fightOfLocked(sess, p)
+	w.keepFightOfLocked(sess, p, cands, nil)
+}
+
+// keepFightOfLocked is keepFightLocked with the group's main assist's target
+// found by assistTarget (nil: targetOfLocked), the one part of the fight read
+// through another session's tables (the split view's pass: tickpar_passes.go).
+func (w *World) keepFightOfLocked(sess *session.Session, p *Player, cands []entityDist, assistTarget func(*Player) Entity) {
+	ids := w.fightOfLocked(sess, p, assistTarget)
 	for i := range cands {
 		c := &cands[i]
 		if c.DistSq < 0 { // a pet's, a merc's, a tour's: kept as ever
@@ -53,7 +60,7 @@ func (n *NPC) fightsLocked(p *Player) bool {
 
 // fightOfLocked is the targets p's view keeps first: its own, its group's
 // main assist's, its pet's, mercenaries' and familiar's enemies.
-func (w *World) fightOfLocked(sess *session.Session, p *Player) map[EntityID]struct{} {
+func (w *World) fightOfLocked(sess *session.Session, p *Player, assistTarget func(*Player) Entity) map[EntityID]struct{} {
 	ids := make(map[EntityID]struct{}, 4)
 	add := func(e Entity) {
 		if e != nil && e.GetEntityID() != p.ServerID {
@@ -65,7 +72,11 @@ func (w *World) fightOfLocked(sess *session.Session, p *Player) map[EntityID]str
 	}
 	if g := w.groups[p.GroupID]; p.GroupID != 0 && g != nil && g.rules.assist != 0 && g.rules.assist != p.ServerID {
 		if ma := w.Players[g.rules.assist]; ma != nil {
-			add(w.targetOfLocked(ma))
+			if assistTarget != nil {
+				add(assistTarget(ma))
+			} else {
+				add(w.targetOfLocked(ma))
+			}
 		}
 	}
 	enemy := func(n *NPC) {

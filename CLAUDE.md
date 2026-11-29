@@ -163,6 +163,15 @@ change no entity**, or `tickLocked` hands the view's pass nil (`chancache.go`, "
 its roamers are the map's own while `npcGen` and the map's size hold (`roamersInWorldLocked`), so the map is written
 only by `putNPCLocked`/`dropNPCLocked`; tests check both (`chanViewCheck`, `roamKnownCheck`).
 
+**Split passes** (2026-11-29, `entity/tickpar.go`, `tickpar_passes.go`): the channels' pass and the view's run each
+session's part on `tick_workers` goroutines (config; 0 = GOMAXPROCS, at least 2; **1 = one thread**;
+`EQOA_TICK_WORKERS` wins) while the lock is held, with the same bytes. **Code called from `layChannelLocked`,
+`fillChanEntryLocked`, `viewCandidatesLocked`, `viewOrderLocked` or `viewAssignLocked` runs on several goroutines at
+once: it may write only the session's own tables and channels or its own entry, never a shared map, counter, RNG or
+log line**; a lazily kept value is made in the fill (as `classKey`). One session's turn reads another's tables only
+through a player's target (`targetOfLocked`); the split pass gives each the target of its turn (`tickPar.targetOf`).
+`TestTickParallelIsSerial` and `TestTickParallelTargetsAtTheirTurn` hold both ways equal; run `-race` after a change.
+
 **The tick timer** (`entity/ticktime.go`) times each system as a lap: a `Tick:` log line every minute, a turn past
 50 ms its own line, `#ticks` in the game.
 

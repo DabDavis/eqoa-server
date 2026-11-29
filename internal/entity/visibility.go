@@ -145,6 +145,10 @@ func (w *World) visibilityPassLocked(cache *chanCache) {
 		return
 	}
 
+	if w.visibilitySplitLocked(cache) { // on the tick's workers (tickpar_passes.go)
+		return
+	}
+
 	var nearbyIDs []EntityID
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
@@ -165,200 +169,10 @@ func (w *World) visibilityPassLocked(cache *chanCache) {
 		vis.fit(conn)
 		slots := len(vis.ChannelEntity)
 
-		// Query nearby entities from spatial index
-		nearbyIDs = w.SpatialIndex.appendRadius(nearbyIDs[:0], player.X, player.Z, float32(conn.ViewDistance()))
-
-		// Filter out self, dead entities (unless recent corpse), and build
-		// distance list; and each papered board's name plate beside it
-		// (boardplate.go: found here with the board, put after every candidate
-		// in the order of their boards)
-		var candidates, plates []entityDist
-		now := time.Now() // the session's look at the spawns and corpses
-		for _, id := range nearbyIDs {
-			if id == player.ServerID {
-				continue
-			}
-
-			// Check NPC
-			if npc, ok := w.NPCs[id]; ok {
-				// The spatial index is keyed on (x, z) ONLY, so it cannot tell
-				// two worlds apart. guk's island sits at (750..1700, 750..1250)
-				// and Tunaria's NPCs at 13000..25000, so today the radius alone
-				// happens to separate them — but that is a coincidence of where
-				// the stub world was authored, not a rule, and the next world
-				// placed over inhabited coordinates would have its NPCs show up
-				// as ghosts in Tunaria. Filter on the world itself.
-				if npc.World != player.World {
-					continue
-				}
-				// an instanced world's other copies (homes.go): another's home, its pets
-				if !w.npcSharesLocked(npc, player) {
-					continue
-				}
-				// out of every view: the panel remaking it, or spawn-only
-				// (spawnonly.go)
-				if npc.hiddenAt(now) {
-					continue
-				}
-				// another player's mercenary, to a player that hid them (/hide
-				// mercs, hidemercs.go): out of its view alone, in the game as
-				// ever
-				if w.mercHiddenFromLocked(npc, player) {
-					continue
-				}
-				// a quest's wall the player is past: out of its view, so its
-				// client walks through (questwalls.go)
-				if w.wallPassedLocked(npc, player) {
-					continue
-				}
-				// A corpse is in view while it lies (corpse.go): emptied
-				// and closed, or decayed, it leaves every view.
-				if npc.Dead && !npc.corpseLies(now, w.corpseDecay) {
-					continue
-				}
-				dx := npc.X - player.X
-				dz := npc.Z - player.Z
-				candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
-				if npc.hasPlate() {
-					plates = append(plates, plateDist(npc, dx*dx+dz*dz))
-				}
-				continue
-			}
-
-			// Check other players
-			if other, ok := w.Players[id]; ok {
-				if !SamePlace(other, player) { // its world, and its instance (homes.go)
-					continue
-				}
-				dx := other.X - player.X
-				dz := other.Z - player.Z
-				candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
-			}
-		}
-
-		// each papered board's name plate beside it (boardplate.go)
-		candidates = append(candidates, plates...)
-
-		// The player's pet first, wherever it is (pet.go)
-		candidates = w.pinPetLocked(player, candidates)
-		// a tour's vehicle, its team and its other riders to a rider (npctour.go)
-		candidates = w.pinTourLocked(player, candidates)
-
-		// Sort by distance (closest first), a quest's wall near the player
-		// before everything (questwalls.go), and any other invisible blocker
-		// (a trigger's door ward: Tallon's fortress while its sentry lives):
-		// a crowd never pushes it out, so CLIENT keeps it solid
-		pinWall := func(c entityDist) bool {
-			if c.DistSq > questWallPin*questWallPin {
-				return false
-			}
-			n, ok := w.NPCs[c.ID]
-			return ok && (uint32(n.ModelID) == BlockerBody || w.isQuestWallLocked(n))
-		}
-		// (each candidate's pin found once, not at each comparison; and
-		// slices.SortFunc, the same pattern-defeating quicksort as
-		// sort.Slice's made from the same template, without its reflection:
-		// the same order, a profile of the Live shard's 2026-11-20)
-		for i := range candidates {
-			candidates[i].pin = pinWall(candidates[i])
-		}
-		// a crowd past the slots: the player's fight ahead of it (keeptarget.go)
-		if len(candidates) > slots {
-			w.keepFightLocked(sess, player, candidates)
-		}
-		sortView(candidates)
-
-		// Cap at the session's slots
-		if len(candidates) > slots {
-			candidates = candidates[:slots]
-		}
-
-		// Build set of currently visible entity IDs for fast lookup
-		visibleSet := make(map[EntityID]bool, len(candidates))
-		for _, c := range candidates {
-			visibleSet[c.ID] = true
-		}
-
-		// Phase 1: Identify channels to keep (entity still visible)
-		usedChannels := make(map[EntityID]int) // entity ID -> channel index
-		for i := 0; i < slots; i++ {
-			id := vis.ChannelEntity[i]
-			if id == 0 {
-				continue
-			}
-			if visibleSet[id] {
-				usedChannels[id] = i
-			}
-		}
-
-		// Phase 2: Deactivate channels for entities no longer visible
-		for i := 0; i < slots; i++ {
-			id := vis.ChannelEntity[i]
-			if id == 0 {
-				continue
-			}
-			if _, kept := usedChannels[id]; !kept {
-				// The entity's own id and type with the flag cleared, which
-				// CLIENT's ChannelEntity reads as "delete it, make nothing";
-				// 162 zero bytes would be type 0 (see MarkRemoved).
-				if state := conn.GetServerObject(i + 1); state != nil {
-					state.MarkRemoved()
-				}
-				vis.ChannelEntity[i] = 0
-				vis.ChannelObjectID[i] = 0
-			}
-		}
-
-		// Phase 3: Assign new entities to free channels
-		newCount := 0
-		for _, c := range candidates {
-			if _, already := usedChannels[c.ID]; already {
-				continue
-			}
-			// Find a free channel
-			freeIdx := -1
-			for i := 0; i < slots; i++ {
-				if vis.ChannelEntity[i] == 0 {
-					freeIdx = i
-					break
-				}
-			}
-			if freeIdx < 0 {
-				break
-			}
-			// Assign a stable object ID
-			vis.nextObjectID++
-			objectID := vis.nextObjectID
-
-			npcName := "???"
-			if npc, ok := w.NPCs[c.ID]; ok {
-				npcName = npc.Name
-			} else if p, ok := w.Players[c.ID]; ok {
-				npcName = p.Name
-			}
-			if debuglog.Packets() {
-				log.Printf("CHANNEL_MAP: NEW entity=%q objID=%d -> channel=%d (array idx=%d) distSq=%.0f",
-					npcName, objectID, session.EntityChannel(freeIdx+1), freeIdx, c.DistSq)
-			}
-
-			vis.ChannelEntity[freeIdx] = c.ID
-			vis.ChannelObjectID[freeIdx] = objectID
-			usedChannels[c.ID] = freeIdx
-			newCount++
-
-			// Send FullEntityCreate (0x00B3) reliable opcode for PS2 clients
-			if w.OnEntityEnter != nil {
-				var ent Entity
-				if npc, ok := w.NPCs[c.ID]; ok {
-					ent = npc
-				} else if p, ok := w.Players[c.ID]; ok {
-					ent = p
-				}
-				if ent != nil {
-					w.OnEntityEnter(sess, objectID, ent)
-				}
-			}
-		}
+		var candidates []entityDist
+		nearbyIDs, candidates, _ = w.viewCandidatesLocked(player, conn, nearbyIDs, nil, nil)
+		candidates = w.viewOrderLocked(sess, player, candidates, slots, nil)
+		newCount := w.viewAssignLocked(sess, conn, vis, candidates, slots, debuglog.Packets())
 
 		// this session's tables are as the pass leaves them: its player's
 		// target, which is read through them, is found again by the next
@@ -480,4 +294,229 @@ func putChannelTargetOfLocked(w *World, sess *session.Session, isPlayer bool, t 
 		}
 	}
 	binary.LittleEndian.PutUint32(buf[59:63], id)
+}
+
+// viewCandidatesLocked is what player's view may hold (the view's pass,
+// visibilityPassLocked): every NPC and player near it to its connection's
+// view distance it may see, each papered board's name plate beside its
+// board (after every candidate, in their boards' order), its pets and its
+// tour pinned. nearby, cands and plates are buffers to reuse (nil: new);
+// they come back with what they hold, cands the candidates. It reads the
+// world alone: the split pass runs it for every session at once
+// (tickpar_passes.go). Must be called with the lock held.
+func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionData, nearby []EntityID, cands, plates []entityDist) ([]EntityID, []entityDist, []entityDist) {
+	// Query nearby entities from spatial index
+	nearby = w.SpatialIndex.appendRadius(nearby[:0], player.X, player.Z, float32(conn.ViewDistance()))
+
+	// Filter out self, dead entities (unless recent corpse), and build
+	// distance list; and each papered board's name plate beside it
+	// (boardplate.go: found here with the board, put after every candidate
+	// in the order of their boards)
+	candidates, plates := cands[:0], plates[:0]
+	now := time.Now() // the session's look at the spawns and corpses
+	for _, id := range nearby {
+		if id == player.ServerID {
+			continue
+		}
+
+		// Check NPC
+		if npc, ok := w.NPCs[id]; ok {
+			// The spatial index is keyed on (x, z) ONLY, so it cannot tell
+			// two worlds apart. guk's island sits at (750..1700, 750..1250)
+			// and Tunaria's NPCs at 13000..25000, so today the radius alone
+			// happens to separate them — but that is a coincidence of where
+			// the stub world was authored, not a rule, and the next world
+			// placed over inhabited coordinates would have its NPCs show up
+			// as ghosts in Tunaria. Filter on the world itself.
+			if npc.World != player.World {
+				continue
+			}
+			// an instanced world's other copies (homes.go): another's home, its pets
+			if !w.npcSharesLocked(npc, player) {
+				continue
+			}
+			// out of every view: the panel remaking it, or spawn-only
+			// (spawnonly.go)
+			if npc.hiddenAt(now) {
+				continue
+			}
+			// another player's mercenary, to a player that hid them (/hide
+			// mercs, hidemercs.go): out of its view alone, in the game as
+			// ever
+			if w.mercHiddenFromLocked(npc, player) {
+				continue
+			}
+			// a quest's wall the player is past: out of its view, so its
+			// client walks through (questwalls.go)
+			if w.wallPassedLocked(npc, player) {
+				continue
+			}
+			// A corpse is in view while it lies (corpse.go): emptied
+			// and closed, or decayed, it leaves every view.
+			if npc.Dead && !npc.corpseLies(now, w.corpseDecay) {
+				continue
+			}
+			dx := npc.X - player.X
+			dz := npc.Z - player.Z
+			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
+			if npc.hasPlate() {
+				plates = append(plates, plateDist(npc, dx*dx+dz*dz))
+			}
+			continue
+		}
+
+		// Check other players
+		if other, ok := w.Players[id]; ok {
+			if !SamePlace(other, player) { // its world, and its instance (homes.go)
+				continue
+			}
+			dx := other.X - player.X
+			dz := other.Z - player.Z
+			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
+		}
+	}
+
+	// each papered board's name plate beside it (boardplate.go)
+	candidates = append(candidates, plates...)
+
+	// The player's pet first, wherever it is (pet.go)
+	candidates = w.pinPetLocked(player, candidates)
+	// a tour's vehicle, its team and its other riders to a rider (npctour.go)
+	candidates = w.pinTourLocked(player, candidates)
+	return nearby, candidates, plates
+}
+
+// viewOrderLocked is the candidates in the view's order, cut at the
+// session's slots: a quest's wall near the player first, the player's fight
+// ahead of a crowd past the slots (keeptarget.go), then the nearer.
+// assistTarget finds the group's main assist's target (nil: targetOfLocked;
+// keepFightOfLocked). Must be called with the lock held.
+func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidates []entityDist, slots int, assistTarget func(*Player) Entity) []entityDist {
+	// Sort by distance (closest first), a quest's wall near the player
+	// before everything (questwalls.go), and any other invisible blocker
+	// (a trigger's door ward: Tallon's fortress while its sentry lives):
+	// a crowd never pushes it out, so CLIENT keeps it solid
+	pinWall := func(c entityDist) bool {
+		if c.DistSq > questWallPin*questWallPin {
+			return false
+		}
+		n, ok := w.NPCs[c.ID]
+		return ok && (uint32(n.ModelID) == BlockerBody || w.isQuestWallLocked(n))
+	}
+	// (each candidate's pin found once, not at each comparison; and
+	// slices.SortFunc, the same pattern-defeating quicksort as
+	// sort.Slice's made from the same template, without its reflection:
+	// the same order, a profile of the Live shard's 2026-11-20)
+	for i := range candidates {
+		candidates[i].pin = pinWall(candidates[i])
+	}
+	// a crowd past the slots: the player's fight ahead of it (keeptarget.go)
+	if len(candidates) > slots {
+		w.keepFightOfLocked(sess, player, candidates, assistTarget)
+	}
+	sortView(candidates)
+
+	// Cap at the session's slots
+	if len(candidates) > slots {
+		candidates = candidates[:slots]
+	}
+	return candidates
+}
+
+// viewAssignLocked lays the view's candidates (viewOrderLocked's) on the
+// session's slots: an entity still in view keeps its slot, one gone marks
+// its channel removed and frees it, and each new one takes the first free
+// slot under a new object id (each a CHANNEL_MAP line when logPackets). It
+// returns the entities new to the view. It
+// writes the session's own tables and channels alone (the split pass runs it
+// for every session at once when there is no OnEntityEnter and no packet
+// log: tickpar_passes.go). Must be called with the lock held.
+func (w *World) viewAssignLocked(sess *session.Session, conn *session.ConnectionData, vis *VisibilityState, candidates []entityDist, slots int, logPackets bool) int {
+	// Build set of currently visible entity IDs for fast lookup
+	visibleSet := make(map[EntityID]bool, len(candidates))
+	for _, c := range candidates {
+		visibleSet[c.ID] = true
+	}
+
+	// Phase 1: Identify channels to keep (entity still visible)
+	usedChannels := make(map[EntityID]int) // entity ID -> channel index
+	for i := 0; i < slots; i++ {
+		id := vis.ChannelEntity[i]
+		if id == 0 {
+			continue
+		}
+		if visibleSet[id] {
+			usedChannels[id] = i
+		}
+	}
+
+	// Phase 2: Deactivate channels for entities no longer visible
+	for i := 0; i < slots; i++ {
+		id := vis.ChannelEntity[i]
+		if id == 0 {
+			continue
+		}
+		if _, kept := usedChannels[id]; !kept {
+			// The entity's own id and type with the flag cleared, which
+			// CLIENT's ChannelEntity reads as "delete it, make nothing";
+			// 162 zero bytes would be type 0 (see MarkRemoved).
+			if state := conn.GetServerObject(i + 1); state != nil {
+				state.MarkRemoved()
+			}
+			vis.ChannelEntity[i] = 0
+			vis.ChannelObjectID[i] = 0
+		}
+	}
+
+	// Phase 3: Assign new entities to free channels
+	newCount := 0
+	for _, c := range candidates {
+		if _, already := usedChannels[c.ID]; already {
+			continue
+		}
+		// Find a free channel
+		freeIdx := -1
+		for i := 0; i < slots; i++ {
+			if vis.ChannelEntity[i] == 0 {
+				freeIdx = i
+				break
+			}
+		}
+		if freeIdx < 0 {
+			break
+		}
+		// Assign a stable object ID
+		vis.nextObjectID++
+		objectID := vis.nextObjectID
+
+		if logPackets {
+			npcName := "???"
+			if npc, ok := w.NPCs[c.ID]; ok {
+				npcName = npc.Name
+			} else if p, ok := w.Players[c.ID]; ok {
+				npcName = p.Name
+			}
+			log.Printf("CHANNEL_MAP: NEW entity=%q objID=%d -> channel=%d (array idx=%d) distSq=%.0f",
+				npcName, objectID, session.EntityChannel(freeIdx+1), freeIdx, c.DistSq)
+		}
+
+		vis.ChannelEntity[freeIdx] = c.ID
+		vis.ChannelObjectID[freeIdx] = objectID
+		usedChannels[c.ID] = freeIdx
+		newCount++
+
+		// Send FullEntityCreate (0x00B3) reliable opcode for PS2 clients
+		if w.OnEntityEnter != nil {
+			var ent Entity
+			if npc, ok := w.NPCs[c.ID]; ok {
+				ent = npc
+			} else if p, ok := w.Players[c.ID]; ok {
+				ent = p
+			}
+			if ent != nil {
+				w.OnEntityEnter(sess, objectID, ent)
+			}
+		}
+	}
+	return newCount
 }

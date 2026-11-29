@@ -287,6 +287,13 @@ type ServerConfig struct {
 	// to loopback only (127.0.0.1:6061): it is no one else's. Empty: off.
 	PprofAddr string `yaml:"pprof_addr"`
 
+	// TickWorkers is how many goroutines the tick's per-player passes (the
+	// entity channels and the view's) split across under the world lock
+	// (entity/tickpar.go): 0 or unset GOMAXPROCS, at least 2; 1 runs them on
+	// the tick's one thread, as before 2026-11-29. The bytes sent are the
+	// same either way. EQOA_TICK_WORKERS, when set, wins.
+	TickWorkers int `yaml:"tick_workers"`
+
 	// PacketLog writes the packet path's debug lines: every packet received
 	// and sent, its DRDP and state channel work (internal/debuglog). Off by
 	// default: about 100 lines a second a player. cmd/movereplay reads the

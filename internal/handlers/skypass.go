@@ -17,9 +17,10 @@ import (
 // isle of rain's essence: "This needs to ask for a key from the boss and then
 // teleport people to the next island"; petition 1612, at Granavik: "after
 // granavik dies he needs to drop 20 keys, and open a portal to the next island
-// called Rain Key 3"). Each isle's essence takes one key of its isle and sends
+// called Rain Key 3"). Each isle's essence asks for a key of its isle and sends
 // the player on to the next isle, the group standing by it along (moveGroup,
-// as the Teleporter's trips were until petition 1938): one key, one trip for the giver and the
+// as the Teleporter's trips were until petition 1938): the giver's key, which
+// it keeps (KeepKey: Heirloom petitions 3563, 3584), takes the giver and the
 // group. The keys of the main isle's essences are the ones Liztin Misseliania
 // sells (rain key, sun key, key of the ancients) and the snow key the Mark of
 // the Majestic gives (petitions 2077-2079); every other
@@ -65,13 +66,14 @@ type skyPass struct {
 	// Back is its way back for a player of a chain who still has business
 	// behind it (nil none)
 	Back *skyBack
-	// KeepKey is a main isle essence's: the key (Liztin's, or the snow key the
-	// Mark of the Majestic gives) shown, not taken, so one bought key opens its
-	// chain every run (Heirloom petition 3563: "the essence of rain of the
-	// main island shouldn't consume the rain key when you port to the 1st
-	// island"; the sun, night and snow essences alike). The chains' own steps
-	// there show it (quests 101301, 101304, 101306 step 2: tools'
-	// petfix_3563_main_isle_keys_20261128.py)
+	// KeepKey: the key shown, not taken, so one key opens its passage every
+	// run. First the main isle's essences (Heirloom petition 3563: "the essence
+	// of rain of the main island shouldn't consume the rain key when you port
+	// to the 1st island"; the chains' own steps there show it, quests 101301,
+	// 101304, 101306 step 2: petfix_3563_main_isle_keys_20261128.py), then every
+	// isle's (Heirloom petition 3584: "when you port from rain chain in PoS
+	// island 1 to island 2 it shouldn't take the key away"; the isles' steps
+	// there are talk steps): every passage with a key keeps it
 	KeepKey bool
 	// OldKey is the key's name before Heirloom petition 3564 renamed the rain
 	// isles' keys for their isles' shards (Rain Key 1 the Key of Drizzle, as
@@ -170,20 +172,20 @@ var skyPasses = []skyPass{
 	// player stood (Heirloom petition 3048: "when you port from rain one to rain 2, you should be here"), the
 	// terrain's floor at 180.06 off world 4's ground file, facing north (-z) into the isle as he faced
 	// it waits on Artiokanis's death (Heirloom petition 3562)
-	{NPC: "essence of rain", X: 4222.7, Z: 5714.6, Key: "Key of Drizzle", OldKey: "Rain Key 1", To: "the second isle of rain",
+	{NPC: "essence of rain", X: 4222.7, Z: 5714.6, KeepKey: true, Key: "Key of Drizzle", OldKey: "Rain Key 1", To: "the second isle of rain",
 		At: wayPlace{World: 4, X: 4144.2, Y: 180.06, Z: 5237.6, Facing: 3.12}, Steps: [][2]int{{101301, 4}}, Boss: "Artiokanis"},
 	// lands where a GM stood (petition 2042); a player's spot (2053) was on Day Chain 3 (the owner, 2026-11-14: back on the rain isles)
-	{NPC: "essence of rain", X: 4158.6, Z: 5122.5, Key: "Key of Mists", OldKey: "Rain Key 2", To: "the third isle of rain",
+	{NPC: "essence of rain", X: 4158.6, Z: 5122.5, KeepKey: true, Key: "Key of Mists", OldKey: "Rain Key 2", To: "the third isle of rain",
 		At: wayPlace{World: 4, X: 4397.54, Y: 110.80, Z: 4559.93, Facing: 1.10}, Steps: [][2]int{{101302, 4}}},
-	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
+	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}},
 	// Granavik's portal, standing where he fell (petition 1612)
-	{NPC: "Rain 3 Portal", Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
+	{NPC: "Rain 3 Portal", KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}, StepsAs: "essence of rain",
 		Back: skyBurnfeathers},
-	{NPC: "essence of rain", X: 4199.7, Z: 4148.3, Key: "Key of Squalls", OldKey: "Rain Key 4", To: "the fifth isle of rain",
+	{NPC: "essence of rain", X: 4199.7, Z: 4148.3, KeepKey: true, Key: "Key of Squalls", OldKey: "Rain Key 4", To: "the fifth isle of rain",
 		At: wayPlace{World: 4, X: 4869.0, Y: 26.75, Z: 4316.0, Facing: 4.67}, Steps: [][2]int{{101303, 9}}},
-	{NPC: "essence of rain", X: 4516.5, Z: 4271.6, Key: "Key of Deluge", OldKey: "Rain Key 5", To: "the Isle of Wonder",
+	{NPC: "essence of rain", X: 4516.5, Z: 4271.6, KeepKey: true, Key: "Key of Deluge", OldKey: "Rain Key 5", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101303, 11}}},
 
 	// the chain of the sun
@@ -199,14 +201,14 @@ var skyPasses = []skyPass{
 	// the nearest fairy (the old Sun 1 spot is 28.9 from one: in its aggro)
 	{NPC: "essence of day", X: 5656.6, Z: 5107.4, To: "the first isle of day",
 		At: wayPlace{World: 4, X: 5597.0, Y: 235.06, Z: 5330.0, Facing: 0.42}},
-	{NPC: "essence of day", X: 5597.3, Z: 5343.1, Key: "Day Key 1", To: "the second isle of day",
+	{NPC: "essence of day", X: 5597.3, Z: 5343.1, KeepKey: true, Key: "Day Key 1", To: "the second isle of day",
 		At: wayPlace{World: 4, X: 5608.0, Y: 374.06, Z: 4715.0, Facing: 3.66}, Steps: [][2]int{{101304, 4}}},
-	{NPC: "essence of day", X: 5380.8, Z: 4755.9, Key: "Day Key 2", To: "the third isle of day",
+	{NPC: "essence of day", X: 5380.8, Z: 4755.9, KeepKey: true, Key: "Day Key 2", To: "the third isle of day",
 		At: wayPlace{World: 4, X: 5463.3, Y: 380.19, Z: 4231.8, Facing: 1.76}, Steps: [][2]int{{101305, 4}}},
 	// lands where a player stood (petition 2054)
-	{NPC: "essence of day", X: 5459.6, Z: 4237.5, Key: "Day Key 3", To: "the fourth isle of day",
+	{NPC: "essence of day", X: 5459.6, Z: 4237.5, KeepKey: true, Key: "Day Key 3", To: "the fourth isle of day",
 		At: wayPlace{World: 4, X: 5215.63, Y: 430.88, Z: 4216.92, Facing: 4.786}, Steps: [][2]int{{101305, 7}}},
-	{NPC: "essence of day", X: 5054.4, Z: 4243.1, Key: "Day Key 4", To: "the Isle of Wonder",
+	{NPC: "essence of day", X: 5054.4, Z: 4243.1, KeepKey: true, Key: "Day Key 4", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101305, 10}}},
 
 	// the chain of night: the main isle's essence, south of Liztin's hut
@@ -214,17 +216,17 @@ var skyPasses = []skyPass{
 	{NPC: "essence of night", X: 4621.4, Z: 5729.6, KeepKey: true, Key: "key of the ancients", To: "the first isle of night",
 		At: wayPlace{World: 4, X: 4160.69, Y: 612.38, Z: 6064.46, Facing: 0.025}, Steps: [][2]int{{101306, 2}}},
 	// lands where a player stood (petition 2062)
-	{NPC: "essence of night", X: 4160.7, Z: 6404.1, Key: "Night Key 1", To: "the second isle of night",
+	{NPC: "essence of night", X: 4160.7, Z: 6404.1, KeepKey: true, Key: "Night Key 1", To: "the second isle of night",
 		At: wayPlace{World: 4, X: 4441.49, Y: 448.69, Z: 6229.33, Facing: 3.093}, Steps: [][2]int{{101306, 8}}},
 	// lands where a player stood (petition 2064, his "rain chain 3": the spot is on this isle)
-	{NPC: "essence of night", X: 4441.2, Z: 6436.7, Key: "Night Key 2", To: "the third isle of night",
+	{NPC: "essence of night", X: 4441.2, Z: 6436.7, KeepKey: true, Key: "Night Key 2", To: "the third isle of night",
 		At: wayPlace{World: 4, X: 4250.22, Y: 569.56, Z: 6556.09, Facing: 6.258}, Steps: [][2]int{{101306, 10}}},
 	// lands where a player stood (petition 2066)
-	{NPC: "essence of night", X: 4250.0, Z: 6806.4, Key: "Night Key 3", To: "the fourth isle of night",
+	{NPC: "essence of night", X: 4250.0, Z: 6806.4, KeepKey: true, Key: "Night Key 3", To: "the fourth isle of night",
 		At: wayPlace{World: 4, X: 4129.56, Y: 353.09, Z: 7583.49, Facing: 1.571}},
-	{NPC: "essence of night", X: 4322.6, Z: 7754.4, Key: "Night Key 4", To: "the fifth isle of night",
+	{NPC: "essence of night", X: 4322.6, Z: 7754.4, KeepKey: true, Key: "Night Key 4", To: "the fifth isle of night",
 		At: wayPlace{World: 4, X: 4160.0, Y: 208.25, Z: 6980.0, Facing: 0.97}, Steps: [][2]int{{101306, 15}}},
-	{NPC: "essence of night", X: 4400.0, Z: 7135.8, Key: "Night Key 5", To: "the Isle of Wonder",
+	{NPC: "essence of night", X: 4400.0, Z: 7135.8, KeepKey: true, Key: "Night Key 5", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101306, 17}}},
 
 	// the chain of snow: the main isle's essence, south-east of Liztin's hut,
@@ -242,24 +244,24 @@ var skyPasses = []skyPass{
 	// then from the igloo village below the first isle's mountain (Ryini's
 	// walk, or the Mark of the Majestic's trip to the first isle for those who
 	// finished the chain: waysender.go)
-	{NPC: "essence of snow", X: 5766.8, Z: 6702.1, Key: "Snow Key 2", To: "the third isle of snow",
+	{NPC: "essence of snow", X: 5766.8, Z: 6702.1, KeepKey: true, Key: "Snow Key 2", To: "the third isle of snow",
 		At: wayPlace{World: 4, X: 5832.8, Y: 176.62, Z: 7079.7, Facing: 0.07}, Steps: [][2]int{{101307, 8}}},
-	{NPC: "essence of snow", X: 5906.3, Z: 7570.5, Key: "Snow Key 3", To: "the fourth isle of snow",
+	{NPC: "essence of snow", X: 5906.3, Z: 7570.5, KeepKey: true, Key: "Snow Key 3", To: "the fourth isle of snow",
 		At: wayPlace{World: 4, X: 5527.8, Y: 95.00, Z: 7704.7, Facing: 3.69}, Steps: [][2]int{{101307, 11}}},
-	{NPC: "essence of snow", X: 5525.1, Z: 7708.0, Key: "Snow Key 4", To: "the Isle of Wonder",
+	{NPC: "essence of snow", X: 5525.1, Z: 7708.0, KeepKey: true, Key: "Snow Key 4", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101307, 18}}}, // 17 before the herb's step (tools/snow_chain_20261118.py)
 
 	// the chain of desolation (the Mark of Desolation's trip to its first
 	// isle: waysender.go); its essence steps are 7, 12, 15 and 17 since the
 	// chain's guide steps were added (Heirloom petition 2675: the old 4/9/12/14
 	// left a quester on the third isle at step 12, the harpies not counting)
-	{NPC: "essence of desolation", X: 4751.5, Z: 6418.5, Key: "Desolation Key 1", To: "the second isle of desolation",
+	{NPC: "essence of desolation", X: 4751.5, Z: 6418.5, KeepKey: true, Key: "Desolation Key 1", To: "the second isle of desolation",
 		At: wayPlace{World: 4, X: 5127.7, Y: 615.75, Z: 6625.2, Facing: 4.77}, Steps: [][2]int{{101308, 7}}},
-	{NPC: "essence of desolation", X: 5146.8, Z: 6620.1, Key: "Desolation Key 2", To: "the third isle of desolation",
+	{NPC: "essence of desolation", X: 5146.8, Z: 6620.1, KeepKey: true, Key: "Desolation Key 2", To: "the third isle of desolation",
 		At: wayPlace{World: 4, X: 5199.3, Y: 709.38, Z: 6897.8, Facing: 6.12}, Steps: [][2]int{{101308, 12}}},
-	{NPC: "essence of desolation", X: 5116.0, Z: 7174.8, Key: "Desolation Key 3", To: "the fourth isle of desolation",
+	{NPC: "essence of desolation", X: 5116.0, Z: 7174.8, KeepKey: true, Key: "Desolation Key 3", To: "the fourth isle of desolation",
 		At: wayPlace{World: 4, X: 4798.0, Y: 858.7, Z: 7616.6, Facing: 3.77}, Steps: [][2]int{{101308, 15}}},
-	{NPC: "essence of desolation", X: 4734.2, Z: 7688.3, Key: "Desolation Key 4", To: "the Isle of Wonder",
+	{NPC: "essence of desolation", X: 4734.2, Z: 7688.3, KeepKey: true, Key: "Desolation Key 4", To: "the Isle of Wonder",
 		At: skyIsleOfWonder, Steps: [][2]int{{101308, 17}}},
 }
 

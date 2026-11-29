@@ -694,17 +694,19 @@ var catalog = map[string]tableNote{
 		Help: "Each character's resets at a rehabilitator (handlers/rehab.go: Rehabilitator Anja in Muniel's Tea Garden, " +
 			"Rehabilitator Frejo near Freeport), a row a kind: mastery (its Combat Masteries unlearned, their points back), " +
 			"training (its stat points back), path (a level 20, 30, 40 or 49 path's pick chosen again) and template (a template " +
-			"used: rehabtemplates). Every reset is free, " +
+			"used: rehabtemplates). Every one of those is free, " +
 			"every time, since 2026-11-06: used counts each it had (and the free ones before), paid those it paid for before " +
-			"(tunar for masteries and stat points, a Rose of Rehabilitation for a path), bonus free ones a GM gave it then. A " +
-			"record: nothing here decides a reset any more.",
-		Live: "Nothing to apply: the rehabilitators only count here.",
+			"(tunar for masteries and stat points, a Rose of Rehabilitation for a path), bonus free ones a GM gave it then: a " +
+			"record, which decides nothing. The kind epic does (handlers/rehabepic.go, world.epic_ability_swap): a level 60 epic's " +
+			"ability swapped, free while used is below rehabsettings' free_epic plus bonus, then paid for with a rose of renewal " +
+			"or price_epic tunar, counted in paid.",
+		Live: "The kind epic is read at each question, so a change counts at once (raise bonus to give free swaps); the others are only a record.",
 		Show: []string{"serverid", "kind", "used", "paid", "bonus", "updated"},
 		Cols: map[string]colNote{
 			"serverid": {Label: "Character", Ref: "characters"},
-			"kind":     {Label: "Kind", Help: "mastery, training, path or template (a template used: rehabtemplates)"},
+			"kind":     {Label: "Kind", Help: "mastery, training, path, template (a template used: rehabtemplates) or epic (a level 60 epic's ability swapped)"},
 			"used":     {Label: "Free used", Help: "the free resets of this kind it has used"},
-			"paid":     {Label: "Paid for", Help: "the resets of this kind it paid for: tunar, or a rose for a path"},
+			"paid":     {Label: "Paid for", Help: "the resets of this kind it paid for: tunar, or a rose for a path or an epic's ability"},
 			"bonus":    {Label: "Free given", Help: "free resets of this kind a GM gave it, besides everyone's"},
 			"updated":  {Label: "Updated", Format: "stamp", ReadOnly: true, Help: "its last reset at a rehabilitator, RFC 3339 in UTC"},
 		},
@@ -2222,12 +2224,14 @@ var catalog = map[string]tableNote{
 	},
 	"rehabsettings": {
 		Label: "Rehabilitators' prices", Group: "World", Title: "setting", Sort: "setting",
-		Help: "NOT READ since 2026-11-06 (the user: every reset at a rehabilitator is free, every time; handlers/rehab.go). " +
+		Help: "free_epic and price_epic are READ (handlers/rehabepic.go, world.epic_ability_swap): the free swaps of a level 60 " +
+			"epic's ability a character has, and the tunar each costs after them, when not paid with a rose of renewal (item 1001). " +
+			"The rest are NOT READ since 2026-11-06 (the user: every other reset at a rehabilitator is free, every time; handlers/rehab.go). " +
 			"Until then: the free resets every character had (free_mastery, free_training, free_path) and then the prices in " +
 			"tunar (price_mastery, price_training, price_both: masteries and stat points together when neither had a free one " +
 			"left), and the Rose of Rehabilitation's (price_rose): past the free path respecs a path cost a rose, which the " +
-			"rehabilitators sold and a class's level 60 epic gives. Kept for the record and its audit; a change here does nothing.",
-		Live:   "Nothing: the game does not read it.",
+			"rehabilitators sold and a class's level 60 epic gives. Kept for the record and its audit; a change to those does nothing.",
+		Live:   "free_epic and price_epic are read at each question, so a change counts at once; the game does not read the rest.",
 		Search: []string{"setting", "note"},
 		Cols: map[string]colNote{
 			"setting": {Label: "Setting", Help: rehabSettingHelp()},

@@ -10,8 +10,10 @@ import (
 
 // The rehabilitators in the panel (handlers/rehab.go): their old prices and
 // free resets (table rehabsettings, a row a setting), which nothing reads
-// since every reset is free (2026-11-06), and each character's counts
-// (charresets, a row a kind), a record of its resets; a GM sees and edits
+// since every such reset is free (2026-11-06), but a level 60 epic's
+// ability's (free_epic, price_epic), read at each question, and each
+// character's counts (charresets, a row a kind), a record of its resets but
+// for the kind epic, which decides what a swap costs; a GM sees and edits
 // them as any row, audited and revertible, and nothing needs doing to the
 // running world.
 
@@ -40,7 +42,7 @@ func wholeAtLeast0(row map[string]any, col string, most float64) error {
 }
 
 // checkCharResetRow holds a charresets row to a character, a kind the game
-// counts (mastery, training, path, as spelled) and counts of 0 or more.
+// counts (database.ResetKinds, as spelled) and counts of 0 or more.
 func checkCharResetRow(row map[string]any) error {
 	id, ok := asFloat(row["serverid"])
 	if !ok || id != math.Trunc(id) || id <= 0 {

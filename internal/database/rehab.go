@@ -17,6 +17,11 @@ import (
 // and a class's level 60 epic gives ("1 free path respec w/ 60 epic. Or rose
 // as reward").
 //
+// A level 60 epic's ability swapped (handlers/rehabepic.go; the owner,
+// 2026-11-29) is the one reset that costs: free_epic free ones a character,
+// then a rose of renewal (epicswap.go) or price_epic tunar each. The rest of
+// rehabsettings is what follows.
+//
 // rehabsettings was the GMs' (the GM panel's "Rehabilitators' prices"): the
 // free resets every character had and the prices, a row a setting. Nothing
 // reads it since resets are free; it is kept, and still made at the start, so
@@ -42,10 +47,13 @@ const (
 	// a template used (rehabtemplates.go): every training point and mastery
 	// given back and spent again as a slot keeps them
 	ResetTemplate = "template"
+	// a level 60 epic's ability swapped (handlers/rehabepic.go), the one kind
+	// whose free ones run out: then paid, a rose of renewal or tunar each
+	ResetEpic = "epic"
 )
 
 // ResetKinds is every kind, in the menu's order.
-var ResetKinds = []string{ResetMastery, ResetTraining, ResetPath, ResetTemplate}
+var ResetKinds = []string{ResetMastery, ResetTraining, ResetPath, ResetTemplate, ResetEpic}
 
 // RehabSettings is rehabsettings read: the free resets a character has and
 // what a rehabilitator asks, in tunar.
@@ -55,6 +63,9 @@ type RehabSettings struct {
 	// both together when neither has a free one left; PriceRose a Rose of
 	// Rehabilitation
 	PriceMastery, PriceTraining, PriceBoth, PriceRose int
+	// FreeEpic is the free swaps of a level 60 epic's ability a character has,
+	// PriceEpic what each costs in tunar after them, when not a rose of renewal
+	FreeEpic, PriceEpic int
 }
 
 // Free is the free resets of a kind every character has.
@@ -66,6 +77,8 @@ func (s RehabSettings) Free(kind string) int {
 		return s.FreeTraining
 	case ResetPath:
 		return s.FreePath
+	case ResetEpic:
+		return s.FreeEpic
 	}
 	return 0
 }
@@ -80,8 +93,9 @@ type RehabSetting struct {
 
 // RehabSettingRows are the settings, in the panel's order, with their
 // defaults: the user's prices of 2026-10-30, and 1,000,000 for a stat point
-// reset alone, which the user did not price. None is read since every reset
-// is free (2026-11-06): each note says so, for the panel.
+// reset alone, which the user did not price. None of those is read since every
+// such reset is free (2026-11-06): each note says so, for the panel. The last
+// two, a level 60 epic's ability's (2026-11-29), are read at each question.
 var RehabSettingRows = []RehabSetting{
 	{"free_mastery", 1, "not read: every reset is free since 2026-11-06 (was: free Combat Mastery resets a character has)",
 		func(s *RehabSettings, v int) { s.FreeMastery = v }},
@@ -97,6 +111,10 @@ var RehabSettingRows = []RehabSetting{
 		func(s *RehabSettings, v int) { s.PriceBoth = v }},
 	{"price_rose", 10_000_000, "not read: the rehabilitators sell no rose since 2026-11-06 (was: tunar for a Rose of Rehabilitation at a rehabilitator)",
 		func(s *RehabSettings, v int) { s.PriceRose = v }},
+	{"free_epic", 2, "free swaps of a level 60 epic's ability a character has (world.epic_ability_swap)",
+		func(s *RehabSettings, v int) { s.FreeEpic = v }},
+	{"price_epic", 5_000_000, "tunar for each swap of a level 60 epic's ability after the free ones, when not paid with a rose of renewal",
+		func(s *RehabSettings, v int) { s.PriceEpic = v }},
 }
 
 // DefaultRehabSettings is every setting at its default.

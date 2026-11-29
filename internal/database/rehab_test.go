@@ -21,7 +21,7 @@ func TestRehabSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := RehabSettings{FreeMastery: 1, FreeTraining: 1, FreePath: 2, PriceMastery: 1_000_000, PriceTraining: 1_000_000,
-		PriceBoth: 2_000_000, PriceRose: 10_000_000}
+		PriceBoth: 2_000_000, PriceRose: 10_000_000, FreeEpic: 2, PriceEpic: 5_000_000}
 	if s != want || DefaultRehabSettings() != want {
 		t.Fatalf("the defaults: %+v, want %+v", s, want)
 	}
@@ -61,7 +61,7 @@ func TestCharResetCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	all, err := db.CharResets(a.ServerID)
-	if _, ok := all[ResetTemplate]; err != nil || len(all) != 4 || !ok || all[ResetPath].Left(2) != 2 {
+	if _, ok := all[ResetTemplate]; err != nil || len(all) != len(ResetKinds) || !ok || all[ResetEpic].Left(2) != 2 || all[ResetPath].Left(2) != 2 {
 		t.Fatalf("at first: %+v %v", all, err)
 	}
 	now := time.Date(2026, 10, 30, 4, 0, 0, 0, time.UTC)

@@ -125,12 +125,12 @@ func TestAGreenCreatureComesWhenYouHealYourself(t *testing.T) {
 	}
 }
 
-// A bear 20 off a player ten levels above it (light blue, not green) attacks
+// A bear 15 off a player ten levels above it (light blue, not green) attacks
 // it, as a hit would (its threat on the player), and shows it the red face;
 // one 35 off shows the red face too but has not noticed it.
 func TestAHostileCreatureAttacksAPlayerWhoComesNear(t *testing.T) {
 	f := newAggroFix(t, 40)
-	near := f.npc(2001, "Brown Bear", 30, bearBody, 1020, 1000)
+	near := f.npc(2001, "Brown Bear", 30, bearBody, 1015, 1000)
 	far := f.npc(2002, "Brown Bear", 30, bearBody, 1035, 1000)
 	f.look()
 	if !f.attacks(near) || near.Threats[f.p.ServerID] <= 0 {
@@ -415,7 +415,7 @@ func TestWhoLooksAndWhoIsSeen(t *testing.T) {
 // chase) and swings once in reach.
 func TestTheFightAggroStartsIsTheChases(t *testing.T) {
 	f := newAggroFix(t, 20)
-	bear := f.npc(2001, "Brown Bear", 20, bearBody, 1020, 1000)
+	bear := f.npc(2001, "Brown Bear", 20, bearBody, 1015, 1000) // inside the default 18
 	bear.OffMod, bear.WeaponDamage = NPCOffMod(20), NPCWeaponDamage(20)
 	f.look()
 	if !f.attacks(bear) {
@@ -472,14 +472,14 @@ func TestTheFaceAndTheAttackAgree(t *testing.T) {
 }
 
 // Wildlife of level 5 and under is neutral (the user, 2026-10-29): a level 5
-// rat 20 off a level 1 player leaves it alone and shows it no red face; the
+// rat 15 off a level 1 player leaves it alone and shows it no red face; the
 // controls: a level 6 rat and a level 5 orc pawn (no animal) attack it, and a
 // GM's rule for the rat's name sets even the level 5 one on it.
 func TestLowWildlifeIsNeutral(t *testing.T) {
 	f := newAggroFix(t, 1)
-	rat := f.npc(2001, "Giant Rat", NeutralWildlifeLevel, bearBody, 1020, 1000)
-	big := f.npc(2002, "Giant Rat", NeutralWildlifeLevel+1, bearBody, 1000, 1020)
-	orc := f.npc(2003, "Orc Pawn", NeutralWildlifeLevel, bearBody, 980, 1000)
+	rat := f.npc(2001, "Giant Rat", NeutralWildlifeLevel, bearBody, 1015, 1000)
+	big := f.npc(2002, "Giant Rat", NeutralWildlifeLevel+1, bearBody, 1000, 1015)
+	orc := f.npc(2003, "Orc Pawn", NeutralWildlifeLevel, bearBody, 985, 1000)
 	f.look()
 	if f.attacks(rat) || f.face(rat) == FaceHostile {
 		t.Errorf("the level %d rat attacked (%v) or showed the red face (%d)", rat.Level, f.attacks(rat), f.face(rat))
@@ -494,22 +494,33 @@ func TestLowWildlifeIsNeutral(t *testing.T) {
 	}
 }
 
-// Petition 1123: "Lower the hostile mob agro radius by a blanket 30%": a creature
-// as the loader makes it notices a player at 21, 30 less 30%: 20 off it attacks,
-// 22 off it does not, where 22 was inside the old 30.
-func TestTheBlanketAggroRadiusIsThirtyPercentLess(t *testing.T) {
-	if DefaultAggroRadius != 21 {
-		t.Fatalf("DefaultAggroRadius %v, want 30 less 30%%", DefaultAggroRadius)
+// Petition 1123 ("Lower the hostile mob agro radius by a blanket 30%": 30 to 21)
+// and Live petition 5726 (2026-11-29, the owner: 18 for every creature, under the
+// 20 Lull and Calm reach): a creature as the loader makes it notices a player at
+// 18: 17 off it attacks, 19 off it does not, where 19 was inside the old 21.
+func TestTheDefaultAggroRadiusIsUnderALullsReach(t *testing.T) {
+	if DefaultAggroRadius != 18 {
+		t.Fatalf("DefaultAggroRadius %v, want 18", DefaultAggroRadius)
 	}
 	f := newAggroFix(t, 40)
-	near := f.npc(2001, "Brown Bear", 30, bearBody, 1020, 1000)
-	far := f.npc(2002, "Brown Bear", 30, bearBody, 1022, 1000)
+	near := f.npc(2001, "Brown Bear", 30, bearBody, 1017, 1000)
+	far := f.npc(2002, "Brown Bear", 30, bearBody, 1019, 1000)
 	f.look()
 	if !f.attacks(near) {
-		t.Error("the bear 20 off did not attack")
+		t.Error("the bear 17 off did not attack")
 	}
 	if f.attacks(far) {
-		t.Error("the bear 22 off attacked: inside the old 30, outside the new 21")
+		t.Error("the bear 19 off attacked: inside the old 21, outside the new 18")
+	}
+}
+
+// Lull and Calm reach 20 (their spellpattern range 16800, a float's top half):
+// past the default aggro radius, so a bard or an enchanter can lull a creature
+// from where it does not see them (Live petition 5726).
+func TestALullReachesPastTheDefaultAggroRadius(t *testing.T) {
+	const lullRange = 20 // math.Float32frombits(16800 << 16)
+	if !(DefaultAggroRadius < lullRange) {
+		t.Fatalf("DefaultAggroRadius %v is not under a Lull's %v", DefaultAggroRadius, lullRange)
 	}
 }
 

@@ -73,7 +73,7 @@ import (
 //     such NPCs hold a human yeoman at Freeport's gate (0x800, the big
 //     creature's reach) and players' pets. With no race models (an empty
 //     charactermodel) nothing attacks but by a GM's rule;
-//   - the radius: the creature's AggroRadius, 21 (DefaultAggroRadius), a GM's
+//   - the radius: the creature's AggroRadius, 18 (DefaultAggroRadius), a GM's
 //     per name;
 //   - a line of sight to the player (sight.go), so no one is noticed through a
 //     wall, a floor or a ceiling; and no social pull on sight: the NPCs of a
@@ -91,9 +91,13 @@ import (
 // DefaultAggroRadius is how near a creature notices a player it attacks on
 // sight when nothing else says: every NPC's AggroRadius from the loader. It was
 // 30, under the 38.9 a red-faced creature stood off without attacking (the
-// file's doc); 30% off that (petition 1123: "Lower the hostile
-// mob agro radius by a blanket 30%. It is far too long right now.").
-const DefaultAggroRadius float32 = 21
+// file's doc); 30% off that, 21 (petition 1123: "Lower the hostile
+// mob agro radius by a blanket 30%. It is far too long right now."); and 18
+// since 2026-11-29, under the 20 Lull and Calm reach, so a lull can be cast on
+// a creature from outside its sight (Live petition 5726: "When I get in range
+// to cast they pull. Make's lull pointless."; the owner chose 18 for every
+// creature). A GM's per-name radius (npcaggro) still takes the place of it.
+const DefaultAggroRadius float32 = 18
 
 // aggroScanTicks: the creatures near each player look for it every this many
 // ticks (half a second at the world's 100 ms).

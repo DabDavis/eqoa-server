@@ -1188,8 +1188,7 @@ func (w *World) duelEngageLocked(p *Player, ent Entity, objectID uint32, swing S
 	}
 	p.AttackTarget = id
 	p.AttackObjectID = objectID
-	p.pressed(now)
-	w.breakInvisLocked(p, "an attack")
+	p.pressed(now) // no invisibility ends at a press: the first swing that reaches ends it (Live petition 5719)
 	log.Printf("Duel: %s engages %s (swing %d, %v, reach %.1f)", p.Name, entityNameLocked(ent), swing.Kind, swing.Delay, swing.Reach)
 	return true
 }
@@ -1273,7 +1272,9 @@ func (w *World) duelRoundLocked(p *Player, now time.Time) bool {
 		for p.RoundHits < len(hits) && !now.Before(p.RoundStart.Add(hits[p.RoundHits])) {
 			p.RoundHits++
 			if p.RoundHits == 1 {
-				w.breakInvisLocked(p, "a swing")
+				if reach() {
+					w.breakInvisLocked(p, "a swing") // a swing that reaches (Live petition 5719)
+				}
 				if d.pvp {
 					p.pvp.hold = now.Add(PvPHoldTime)    // a swing given, landed or not (pvp.go)
 					w.ownHitLocked(p, "a swing")         // workbook.go: a run speed

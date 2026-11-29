@@ -381,8 +381,10 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 	p.AttackTarget = npc.ServerID
 	p.AttackObjectID = objectID
 	p.pressed(now)
-	w.breakInvisLocked(p, "an attack")     // invis.go
-	w.seenThroughLocked(p, "an attack")    // racefaction.go
+	// no invisibility ends here: a press is no swing (Live petition 5719, "invis seems to break if I
+	// hit attack at something way too far away"); the round's first swing that reaches ends it
+	// (playerRoundHitsLocked)
+	w.seenThroughLocked(p, "an attack") // racefaction.go
 	log.Printf("Combat: %s engages %s (swing %d, %v, reach %.1f)", p.Name, npc.Name, swing.Kind, swing.Delay, swing.Reach)
 	return true
 }
@@ -688,15 +690,16 @@ func (w *World) playerRoundHitsLocked(p *Player, npc *NPC, now time.Time) bool {
 		p.RoundHits++
 		if p.RoundHits == 1 {
 			// the client swung: a round a 0x00D8 calls off ends nothing
-			w.breakInvisLocked(p, "a swing")     // invis.go
-			w.ownHitLocked(p, "a swing")         // workbook.go: a run speed
+			w.ownHitLocked(p, "a swing") // workbook.go: a run speed
 		}
 		if !inReach(p, npc) {
 			continue // swung at a target that stepped away
 		}
 		if p.RoundHits == 1 {
 			// a swing that reaches its target is the hostile act; one at the air of a
-			// distant foe ends nothing (Heirloom petition 3253)
+			// distant foe ends nothing (Heirloom petition 3253), nor invisibility
+			// (Live petition 5719: CLIENT swings at nothing out of reach)
+			w.breakInvisLocked(p, "a swing")     // invis.go
 			w.breakBoardWolfLocked(p, "a swing") // boardwolf.go
 		}
 		sess := w.findSessionByEntityIDLocked(p.ServerID)

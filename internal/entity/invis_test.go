@@ -7,8 +7,8 @@ import (
 )
 
 // Casting a spell or swinging at something ends invisibility (byte 154 off
-// again): the cast at its start, the attack at its engagement and at every
-// round it swings. The control: a spell landing ON the invisible player
+// again): the cast at its start, the attack at the first swing of a round that
+// reaches its target (not the press: Live petition 5719). The control: a spell landing ON the invisible player
 // from someone else leaves it.
 func TestInvisibilityEndsWithACastOrAnAttack(t *testing.T) {
 	invis := CastSpell{SpellID: 509, DisplayIndex: 6, Scope: 1, Name: "Invisibility", Icon: 0x7777,
@@ -36,13 +36,12 @@ func TestInvisibilityEndsWithACastOrAnAttack(t *testing.T) {
 	if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(6*time.Second)) {
 		t.Fatal("no fight")
 	}
-	if !seen(c.p) {
-		t.Error("an attack engaged left the attacker invisible")
+	if seen(c.p) {
+		t.Error("the attack button alone, no swing yet, showed the attacker (Live petition 5719)")
 	}
 
-	// invisible again mid-fight: the next round's first hit shows it (the
-	// client swung; a round its 0x00D8 calls off before then ends nothing)
-	c.land(t, invis, c.me, 7*time.Second)
+	// the next round's first hit shows it (the client swung; a round its
+	// 0x00D8 calls off before then ends nothing)
 	c.p.AutoAttack = true
 	c.p.NextSwing = c.at(11 * time.Second)
 	c.w.mu.Lock()
@@ -100,5 +99,39 @@ func TestInvisibilityOnAFriendOrAPet(t *testing.T) {
 	c.land(t, invis, 0x01312EA0, 0)
 	if SerializePlayerUpdate(1, friend)[154] != 1 || c.p.Invisible() {
 		t.Errorf("Invisibility at a friend: the friend's byte 154 %d, the caster invisible %v", SerializePlayerUpdate(1, friend)[154], c.p.Invisible())
+	}
+}
+
+// Live petition 5719 (Deathsloth): "invis seems to break if I hit attack at something way too far
+// away". The attack pressed at a creature out of reach swings at nothing: invisibility stays, round
+// after round, until the attacker walks into reach and a swing lands there.
+func TestAnAttackOutOfReachLeavesInvisibility(t *testing.T) {
+	invis := CastSpell{SpellID: 509, DisplayIndex: 6, Scope: 1, Name: "Invisibility", Icon: 0x7777,
+		CastTime: 2 * time.Second, PowerCost: 10, Range: 30, Def: ParseSpellNamed("Invisibility", "Target, invis, 5.5min", "")}
+	seen := func(p *Player) bool { return SerializePlayerUpdate(1, p)[154] == 0 }
+	c := newCaster(t)
+	c.land(t, invis, c.me, 0)
+	c.npc.X = c.p.X + 60 // far out of a 5 reach
+	if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(6*time.Second)) {
+		t.Fatal("no fight")
+	}
+	c.p.AutoAttack = true
+	for _, at := range []time.Duration{6 * time.Second, 6*time.Second + 500*time.Millisecond, 9*time.Second + 500*time.Millisecond, 12*time.Second + 500*time.Millisecond} {
+		c.w.mu.Lock()
+		c.w.attackSystem(c.at(at))
+		c.w.mu.Unlock()
+	}
+	if !c.p.Invisible() || seen(c.p) {
+		t.Fatal("rounds swung at a creature 60 off ended invisibility")
+	}
+	// the control: in reach, the next round's swing ends it
+	c.npc.X = c.p.X + 2
+	for _, at := range []time.Duration{15 * time.Second, 15*time.Second + 500*time.Millisecond, 18*time.Second + 500*time.Millisecond} {
+		c.w.mu.Lock()
+		c.w.attackSystem(c.at(at))
+		c.w.mu.Unlock()
+	}
+	if c.p.Invisible() || !seen(c.p) {
+		t.Error("a swing in reach left the attacker invisible")
 	}
 }

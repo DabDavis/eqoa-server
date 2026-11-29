@@ -17,8 +17,8 @@ import (
 // Through the registry as the server wires it (RegisterDefaultHandlers),
 // the four emotes, square at a creature (0x0004, talking to it) and the
 // other messages that ended it from F3 20261026-014527 to that day (a loot,
-// a pet command, a merchant, a trade) leave an invisible player invisible;
-// the attack button at the creature ends it (the control; a cast's end is
+// a pet command, a merchant, a trade) leave an invisible player invisible,
+// and so does the attack button until a swing reaches (Live petition 5719; a cast's end is
 // entity's TestInvisibilityEndsWithACastOrAnAttack, a potion's and a hit's
 // its TestAPotionOrAHitEndsInvisibility: "potions should still break it,
 // hits too").
@@ -104,8 +104,10 @@ func TestOnlyACastOrAnAttackEndsInvisibility(t *testing.T) {
 			hide()
 		}
 	}
+	// the attack button itself is no swing either (Live petition 5719): the round's first swing that
+	// reaches ends it, entity's TestInvisibilityEndsWithACastOrAnAttack
 	send(protocol.OpcodeAttack, at(protocol.OpcodeAttack))
-	if invisible() {
-		t.Error("the attack button at the creature left the player invisible")
+	if !invisible() {
+		t.Error("the attack button at the creature, before any swing, ended the invisibility")
 	}
 }

@@ -81,6 +81,14 @@ type skyPass struct {
 	// too, so the rename (petfix_3564_rain_key_names_20261128.py) may land
 	// before or after this build; "" none
 	OldKey string
+	// Earned is a quest step the passage waits on (quest, step): it takes no one,
+	// key or not, who has not done it (on the quest past it, or the quest
+	// finished), saying EarnedSay (Heirloom petition 3588: the second isle of
+	// rain's essence opens once Sterie Glitterlight is seen safely through the
+	// maze, quest 101302 step 3, done by trigger "Rain 2: Kaglanor", and Trixie
+	// Longwings told, step 4; the essence's own step is 5); zero none
+	Earned    [2]int
+	EarnedSay string
 	// Boss is the isle's boss whose death the passage waits on: it takes no
 	// one, key or not, who has not been credited with the boss's kill (the
 	// player's own, or as one of its kill group) within skyBossWithin
@@ -176,7 +184,8 @@ var skyPasses = []skyPass{
 		At: wayPlace{World: 4, X: 4144.2, Y: 180.06, Z: 5237.6, Facing: 3.12}, Steps: [][2]int{{101301, 4}}, Boss: "Artiokanis"},
 	// lands where a GM stood (petition 2042); a player's spot (2053) was on Day Chain 3 (the owner, 2026-11-14: back on the rain isles)
 	{NPC: "essence of rain", X: 4158.6, Z: 5122.5, KeepKey: true, Key: "Key of Mists", OldKey: "Rain Key 2", To: "the third isle of rain",
-		At: wayPlace{World: 4, X: 4397.54, Y: 110.80, Z: 4559.93, Facing: 1.10}, Steps: [][2]int{{101302, 4}}},
+		At: wayPlace{World: 4, X: 4397.54, Y: 110.80, Z: 4559.93, Facing: 1.10}, Steps: [][2]int{{101302, 5}},
+		Earned: [2]int{101302, 4}, EarnedSay: "The essence of rain stays dark to you: see Sterie Glitterlight safely back through the maze, then speak with Trixie Longwings."},
 	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}},
 	// Granavik's portal, standing where he fell (petition 1612)
@@ -346,6 +355,12 @@ func (h *InteractHandler) skyPassTalk(sess *session.Session, p *entity.Player, n
 		h.skyBack(sess, p, npc, pass.Back)
 		return true
 	}
+	if pass != nil && pass.Earned[0] != 0 && !q.StepDone(p, pass.Earned[0], pass.Earned[1]) {
+		forgetDialogs(p)
+		h.sendDialogueBox(sess, pass.EarnedSay)
+		log.Printf("SkyPass: %s has not done step %d of quest %d: %s's passage to %s stays shut", p.Name, pass.Earned[1], pass.Earned[0], npc.Name, pass.To)
+		return true
+	}
 	if pass != nil && pass.Boss != "" && !skyBossKilled(p.CharServerID, pass.Boss, time.Now()) {
 		forgetDialogs(p)
 		h.sendDialogueBox(sess, fmt.Sprintf(skyPassGuarded, npc.Name, pass.Boss))
@@ -454,6 +469,18 @@ func (q *QuestEngine) AtStepBefore(p *entity.Player, quest, before int) bool {
 	defer q.mu.Unlock()
 	cq := q.namedLocked(p.CharServerID, p.Name).quests[quest]
 	return cq != nil && cq.Active() && cq.Step < before
+}
+
+// StepDone is whether the character has done the quest's step: finished the
+// quest once, or on it past that step.
+func (q *QuestEngine) StepDone(p *entity.Player, quest, step int) bool {
+	if q == nil || p == nil {
+		return false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	cq := q.namedLocked(p.CharServerID, p.Name).quests[quest]
+	return cq != nil && (cq.Done > 0 || cq.Active() && cq.Step > step)
 }
 
 // questName is a quest's name, "" for none.

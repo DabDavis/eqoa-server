@@ -179,6 +179,10 @@ type triggerProtect struct {
 	text    string
 	minutes float64
 	reach   float32
+	// onFail is the protect step's onfail: questsets done for the run's players
+	// as its NPC's death fails it (Heirloom petition 3588: Sterie fallen in the
+	// maze puts the quest back to its start)
+	onFail []database.TriggerStep
 }
 
 // triggerResummon is one resummon step a run keeps: the step, when its NPC's last
@@ -1190,7 +1194,7 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		if !ok {
 			return fmt.Sprintf("no %s within reach to protect", strings.TrimSpace(s.NPC))
 		}
-		r.protect = &triggerProtect{id: id, name: strings.TrimSpace(s.NPC), text: s.Text, minutes: s.Minutes, reach: e.reachOf(r, s)}
+		r.protect = &triggerProtect{id: id, name: strings.TrimSpace(s.NPC), text: s.Text, minutes: s.Minutes, reach: e.reachOf(r, s), onFail: s.OnFail}
 		return fmt.Sprintf("%s (%d) protected to the run's end", strings.TrimSpace(s.NPC), id)
 	case database.TriggerQuestStep:
 		qe := Quests()
@@ -1255,6 +1259,11 @@ func (e *TriggerEngine) protectFailedLocked(r *triggerRun) {
 	if m := r.protect.minutes; m > 0 && e.gw != nil {
 		n := e.gw.HideNPCsIn(r.protect.name, r.world, r.inst, r.x, r.z, r.protect.reach, e.now().Add(time.Duration(m*float64(time.Minute))))
 		log.Printf("Triggers: %s's run %d: %d of %s out of view for %s", r.trig.Title(), r.id, n, r.protect.name, seconds(m*60))
+	}
+	for _, s := range r.protect.onFail {
+		if line := e.stepLocked(r, s); line != "" {
+			log.Printf("Triggers: %s's run %d failed: %s", r.trig.Title(), r.id, line)
+		}
 	}
 	e.stopLocked(func(o *triggerRun) bool { return o == r })
 }

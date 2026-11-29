@@ -176,3 +176,48 @@ func TestHeldTriggerAndNewStepsProblems(t *testing.T) {
 		t.Fatalf("a held trigger on a step's done: %v", p)
 	}
 }
+
+// Heirloom petition 3588: a protect step's onfail (Sterie Glitterlight fallen in
+// the maze puts the quest back to its start): the protected NPC's death fails
+// the run and its questsets put the players on the quest back.
+func TestProtectsOnfailPutsTheQuestBack(t *testing.T) {
+	r := newHoldRig(t, `[{"do":"lock","lock":"guk herbalist"},
+	{"do":"protect","npc":"froglok herbalist","text":"The herbalist falls.","onfail":[{"do":"questset","quest":77,"step":1,"from":2}]},
+	{"do":"wait","seconds":300}]`)
+	r.talk()
+	r.exec(`UPDATE charquests SET step = 2 WHERE serverid = ? AND questid = 77`, r.sid)
+	r.qe.ReloadCharacter(r.sid)
+	if step, _ := r.progress(77); step != 2 {
+		t.Fatalf("set up: step %d", step)
+	}
+	r.tick(10 * time.Second)
+	r.herb.Dead, r.herb.HP = true, 0
+	r.tick(time.Second)
+	if len(r.e.Runs()) != 0 {
+		t.Fatalf("the run lives on: %+v", r.e.Runs())
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if step, _ := r.progress(77); step == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			step, _ := r.progress(77)
+			t.Fatalf("after the fall: step %d, want 1", step)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// the problems: an onfail on a protect is no problem now; elsewhere it still wants a fail
+	if p := database.StepProblems(mustSteps(t, `[{"do":"protect","npc":"x","onfail":[{"do":"questset","quest":5,"step":1,"from":3}]}]`)); len(p) != 0 {
+		t.Errorf("a protect's onfail: %v", p)
+	}
+}
+
+func mustSteps(t *testing.T, js string) []database.TriggerStep {
+	t.Helper()
+	steps, err := database.ParseTriggerSteps(js)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return steps
+}

@@ -123,6 +123,8 @@ type Heirlooms struct {
 	ranks    map[uint32]heirloomRankOf
 	rankAC   map[[2]int]int
 	rankACAt time.Time
+	weapons  map[database.HeirloomWeaponKey]database.HeirloomWeapon // table heirloomweapon
+	weapAt   time.Time
 	raidRecs map[int]bool
 	raidAt   time.Time
 }
@@ -226,7 +228,7 @@ func (h *Heirlooms) figuresFor(def database.HeirloomDef, race, level, rank int, 
 			epicNow, bare = true, epicStatless(&epic)
 		}
 	}
-	if best, ok := h.bestOf(def.Class, race, level, def.Role); ok {
+	if best, ok := h.bestAt(def, race, level); ok {
 		if !epicNow {
 			heirloomFigures(p, &best)
 		} else if best.WeaponDamage > p.WeaponDamage {
@@ -243,7 +245,7 @@ func (h *Heirlooms) figuresFor(def database.HeirloomDef, race, level, rank int, 
 	// (petition 2521, 2026-11-20: an epic with no stats of its own, Downfall's,
 	// left its heirloom with none; it keeps the heirloom's)
 	if !epicNow || bare {
-		heirloomStats(p, level)
+		heirloomStats(p, level, rank)
 	}
 	if p.EquipSlot == wearHeld {
 		// a held heirloom (the casters' Rod of Elemental Union, of the twohand
@@ -289,6 +291,11 @@ const (
 	heirloomPoolTop  = 40
 )
 
+// heirloomStatRanks is the top of each stat by the wearer's Heirloom Rank (0-6): heirloomStatTop with
+// none, 20 at the highest (jibrish, 2026-11-29: "scale up to 20 at max upgrade rank"). As the rank's
+// AC and resists, it counts at every level, by heirloomShare. Hit points and power do not change.
+var heirloomStatRanks = [HeirloomRankMost + 1]int{heirloomStatTop, 12, 13, 15, 17, 18, 20}
+
 // heirloomShare is top's share at the wearer's level: top at heirloomTopLevel
 // and over, rounded up below it.
 func heirloomShare(top, level int) int {
@@ -297,11 +304,13 @@ func heirloomShare(top, level int) int {
 }
 
 // heirloomStats sets an heirloom's stats, hit points and power for its
-// wearer's level, in place of its best's: heirloomStatTop's share of each
-// stat and heirloomPoolTop's of hit points and power (10, 40 and 40 at 49 and
+// wearer's level and Heirloom Rank, in place of its best's: the share of
+// heirloomStatRanks[rank] of each stat and heirloomPoolTop's of hit points
+// and power (with no rank 10, 40 and 40 at 49 and
 // on; 7, 25 and 25 at 30; 1, 1 and 1 at 1).
-func heirloomStats(p *database.ItemPatternRecord, level int) {
-	stat, pool := heirloomShare(heirloomStatTop, level), heirloomShare(heirloomPoolTop, level)
+func heirloomStats(p *database.ItemPatternRecord, level, rank int) {
+	top := heirloomStatRanks[min(max(rank, 0), HeirloomRankMost)]
+	stat, pool := heirloomShare(top, level), heirloomShare(heirloomPoolTop, level)
 	n := func(v int) *int { return &v }
 	p.Str, p.Sta, p.Agi, p.Dex = n(stat), n(stat), n(stat), n(stat)
 	p.Wis, p.Intelligence, p.Cha = n(stat), n(stat), n(stat)

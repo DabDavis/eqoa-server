@@ -201,6 +201,7 @@ var snapshotRules = map[string]snapshotRule{
 	"charmarks_log":   {why: "each award and spending of Heirloom Marks: character, time, source, amount, what for (marks.go)"},
 	"charrelive":      {why: "a level 60's Relive: its level, experience, debt, since when, on or not (marks.go)"},
 	"hotzones":        {why: "the GMs' Hot zones: places and quest sets with a marks bonus; created_by is a GM's name, kept as the panel names GMs"},
+	"heirloomweapon":  {why: "the damage and HoT set for a heirloom weapon, by class, role and level (marks.go)"},
 	"heirloomrankac":  {why: "the AC an Heirloom Rank adds to each heirloom armour piece, by class and rank (marks.go)"},
 
 	// The bestiary (bestiary.go, petition 3192): game state, no person's data; kept whole, said here so a

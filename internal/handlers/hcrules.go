@@ -19,8 +19,12 @@ import (
 //
 //   - trades with no one, Hardcore or not, either way (trade.go: the ask
 //     refused, both told);
-//   - uses no part of the auction house: no listing, bid, buy or search
-//     (auction.go's Handle refuses every request);
+//   - at the auction house only looks, and buys (a bid or a buyout) crafting
+//     materials that are not rare (database CommonMaterial), out of and into
+//     its own bank (jibrish, 2026-11-29; until then it used no part of it, as
+//     the owner's words above say): it lists nothing. A fallen one, still
+//     connected for a moment after its death, uses no part of it (auction.go's
+//     Handle);
 //   - never shares the account bank: its bank is its own, rows and tunar
 //     (database/accountbank.go's hcBankSplit, turned on here);
 //   - uses no mail (the owner, 2026-11-19: "[HC] can't use mail"; mail.go,
@@ -47,7 +51,9 @@ func init() {
 const (
 	hcNoTradeWords       = "A Hardcore adventurer trades with no one."
 	hcNoTradeThemWords   = "%s is a Hardcore adventurer and trades with no one."
-	hcNoAuctionWords     = "A Hardcore adventurer cannot use the auction house."
+	hcFallenAuctionWords = "The fallen cannot use the auction house."
+	hcNoSellWords        = "A Hardcore adventurer sells nothing at the auction house."
+	hcMaterialsWords     = "A Hardcore adventurer may buy only crafting materials here, and no rare ones."
 	hcTeleporterWords    = "The Teleporter will not carry a Hardcore adventurer."
 	hcPortalWords        = "No portal carries a Hardcore adventurer."
 	hcPortalTargetWords  = "%s is a Hardcore adventurer: no portal carries them."
@@ -74,14 +80,41 @@ func hardcoreNoTrade(sess *session.Session, me, them *entity.Player) bool {
 	return true
 }
 
-// hardcoreNoAuction reports an auction request of a Hardcore character,
-// refused and told.
-func hardcoreNoAuction(sess *session.Session, p *entity.Player) bool {
-	if !p.HardcoreBound() {
+// hardcoreNoAuction reports an auction request of a Hardcore character
+// refused and told: any of a fallen one's, a living one's listing (sub-op 5).
+// What it may bid on is hardcoreMayBuy's.
+func hardcoreNoAuction(sess *session.Session, p *entity.Player, sub byte) bool {
+	switch {
+	case !p.HardcoreBound():
+		return false
+	case p.Fallen:
+		auctionLine(sess, hcFallenAuctionWords)
+	case sub == 5:
+		auctionLine(sess, hcNoSellWords)
+	default:
 		return false
 	}
-	auctionLine(sess, hcNoAuctionWords)
 	return true
+}
+
+// hardcoreMayBuy reports whether p may bid on the lot or buy it: anyone but a
+// Hardcore character, which may only where the lot is of a crafting material
+// that is not rare. A lot or recipes that cannot be read are refused.
+func (a *AuctionHouse) hardcoreMayBuy(p *entity.Player, lot int) bool {
+	if !p.HardcoreBound() {
+		return true
+	}
+	lots, err := a.db.AuctionLotsByID([]int{lot})
+	if err != nil || len(lots) == 0 {
+		log.Printf("Hardcore: %s's bid on lot %d refused: not read (%v)", p.Name, lot, err)
+		return false
+	}
+	recipes, err := a.db.CraftRecipes()
+	if err != nil {
+		log.Printf("Hardcore: %s's bid on lot %d refused: the recipes: %v", p.Name, lot, err)
+		return false
+	}
+	return recipes.CommonMaterial(lots[0].Item.Pattern.PatternID)
 }
 
 // hcSay says a refusal in red.

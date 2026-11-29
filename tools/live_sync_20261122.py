@@ -203,7 +203,9 @@ RULES = [
     ("b", "christmas season (Heirloom only, owner 2026-11-17)",
      r"christmas|holiday elf|\bsanta\b|santa's|grinch|toymaker|tinsel|holly token|snowball|reindeer|\bblitzen\b|\bcomet\b|"
      r"\bcupid\b|\bdonner\b|\bdasher\b|\bprancer\b|\bvixen\b|\brudolph\b|gingerbread|candy cane|pegasus plushie|"
-     r"string of lights|puppet strings|\bsleigh\b|toy shoppe|toy-shoppe|seasongift"),
+     r"string of lights|puppet strings|\bsleigh\b|toy shoppe|toy-shoppe|seasongift|"
+     # the Grinch's event (jib board 450: its Enraged Gertrude came back to Live in the 11-26 run; Gertrude herself stays)
+     r"enraged gertrude|mini grinch"),
     ("b", "Heirloom Marks (Heirloom only)",
      r"ring of guises|mastery tome|hot zone herald|heirloom keeper|heirloom marks|heirloom_marks|heirloomrank"),
     ("b", "heirlooms and Heirloom's own features",
@@ -516,6 +518,10 @@ class Sorter:
                 if self.logged_delete(ss.OTHER[s], r):
                     return "R-deletes", f"a tool's log on {ss.NAMES[ss.OTHER[s]]} records the delete: deleted on {ss.NAMES[s]} too", \
                         (TO_H if s == "H" else TO_L)["delete"]
+                if s == "H":
+                    cat, lab, _ = self.rule(t, r, "H")
+                    if cat == "b":  # a Heirloom feature's row Live lost is never restored there (jib board 450)
+                        return cat, lab, "leave"
                 return "R-deletes", f"lost on {ss.NAMES[ss.OTHER[s]]} with no audit and no tool's log: restored there", \
                     (TO_L if s == "H" else TO_H)["copy"]
             return "c", f"left by the engine ({grp})", "leave"

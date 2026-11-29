@@ -453,6 +453,13 @@ class GMDeletionsStay(unittest.TestCase):
         self.assertEqual(paths, {"N<sphere>": "leave", "N<spirit>": "copy_L_to_H"})
         self.assertEqual(len(left), 3)
 
+    def test_the_grinch_event_stays_on_heirloom(self):
+        """jib board 450: the Grinch event's Enraged Gertrude is Heirloom's alone; Gertrude herself is everyone's"""
+        xmas = [rx for c, lab, rx in ls.RULES if lab.startswith("christmas")][0]
+        for name in ("Enraged Gertrude", "Mini Grinch", "the Grinch"):
+            self.assertTrue(xmas.search(name), name)
+        self.assertFalse(xmas.search("Gertrude"), "Gertrude herself kept off Live")
+
 
 if __name__ == "__main__":
     unittest.main()

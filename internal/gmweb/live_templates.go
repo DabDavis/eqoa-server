@@ -130,7 +130,7 @@ func checkClassTemplateRow(row map[string]any) error {
 	}
 	t := database.ClassTemplate{Name: fmt.Sprint(name), Class: -1, HPPct: 100, TakenPct: 100, MeleePct: 100}
 	ints := map[string]*int{"class": &t.Class, "hp_pct": &t.HPPct, "taken_pct": &t.TakenPct, "melee_pct": &t.MeleePct,
-		"special_chance": &t.SpecialChance, "special_from": &t.SpecialFrom, "kick_damage": &t.KickDamage, "fight_regen": &t.FightRegen, "shield_damage": &t.ShieldDamage, "proc_chance": &t.ProcChance, "proc_damage": &t.ProcDamage, "resist_pct": &t.ResistPct, "melee_fixed": &t.MeleeFixed, "special_fixed": &t.SpecialFixed}
+		"special_chance": &t.SpecialChance, "special_from": &t.SpecialFrom, "kick_damage": &t.KickDamage, "fight_regen": &t.FightRegen, "shield_damage": &t.ShieldDamage, "proc_chance": &t.ProcChance, "proc_damage": &t.ProcDamage, "resist_pct": &t.ResistPct, "melee_fixed": &t.MeleeFixed, "melee_min": &t.MeleeMin, "special_fixed": &t.SpecialFixed}
 	for col, dst := range ints {
 		v, ok := row[col]
 		if !ok || v == nil {

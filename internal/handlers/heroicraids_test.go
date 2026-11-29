@@ -221,7 +221,7 @@ func TestHeroicRaidsBoardEntry(t *testing.T) {
 	if st, ok := r.gw.MythicStateOf(r.pa.InstanceKey()); !ok || st.Phase != "staging" || st.Boss == 0 {
 		t.Fatalf("the fight: %+v %v", st, ok)
 	}
-	// inside, the warden standing there offers the way out alone
+	// inside, the warden standing there offers the fight's hints and the way out, nothing more
 	inner := r.gw.NPCByID(7804)
 	r.drain()
 	r.pa.X, r.pa.Z = inner.X+1, inner.Z+1
@@ -229,8 +229,85 @@ func TestHeroicRaidsBoardEntry(t *testing.T) {
 	dungeonsH.Load().mu.Lock()
 	in := dungeonsH.Load().asked[r.pa.CharServerID]
 	dungeonsH.Load().mu.Unlock()
-	if len(in.answers) != 1 || in.answers[0].do != dungeonsDoOut {
+	if len(in.answers) != 2 || in.answers[0].do != dungeonsDoHints || in.answers[1].do != dungeonsDoOut {
 		t.Fatalf("the island's warden offers %+v", in.answers)
+	}
+	if ask := askOf(t, r.msgs(r.anna)); !strings.Contains(ask, heroicRaidsAskIn) ||
+		!strings.HasSuffix(ask, "|"+dungeonsAnsHints+"|"+dungeonsAnsOut) {
+		t.Fatalf("the island's warden asks %q", ask)
+	}
+
+	// the hints: each a box of its own, and she stays where she is
+	hints := heroicRaidHintsOf[entity.EncounterMythicNagafen]
+	r.ih.answerDungeons(r.anna, r.pa, in.box, 0)
+	r.travel()
+	var boxes []string
+	for _, m := range r.msgs(r.anna) {
+		if strings.Contains(m, entity.DungeonWardenName+": ") {
+			boxes = append(boxes, m)
+		}
+	}
+	if len(boxes) != len(hints) {
+		t.Fatalf("%d boxes for %d hints: %q", len(boxes), len(hints), boxes)
+	}
+	for i, hint := range hints {
+		if !strings.HasSuffix(boxes[i], entity.DungeonWardenName+": "+hint) {
+			t.Errorf("box %d is %q, want %q", i, boxes[i], hint)
+		}
+	}
+	if r.pa.World != 18 {
+		t.Fatalf("the hints moved her to world %d", r.pa.World)
+	}
+
+	// and the way out, now the second answer, still leaves
+	r.pa.X, r.pa.Z = inner.X+1, inner.Z+1
+	dungeonsH.Load().askRoot(r.anna, r.pa, inner, 0)
+	dungeonsH.Load().mu.Lock()
+	in = dungeonsH.Load().asked[r.pa.CharServerID]
+	dungeonsH.Load().mu.Unlock()
+	r.ih.answerDungeons(r.anna, r.pa, in.box, 1)
+	r.travel()
+	if r.pa.World == 18 {
+		t.Fatalf("the way out left her on the island: %q", r.msgs(r.anna))
+	}
+}
+
+// A raid's hints are a general guide: each fits one box under the warden's name and gives no number (a GM's request,
+// 2026-11-28: "don't say explicit percentages"). Only the raid's own world has them, so no other warden offers any.
+func TestHeroicRaidHints(t *testing.T) {
+	r, _, warden := mythicPortalRig(t)
+	hints := heroicRaidHints(r.gw, 18)
+	if len(hints) == 0 {
+		t.Fatal("the island has no hints")
+	}
+	for _, hint := range hints {
+		if strings.ContainsAny(hint, "0123456789%") {
+			t.Errorf("a number in %q", hint)
+		}
+		if got := splitSay(entity.DungeonWardenName+": "+hint, questBoxChars); len(got) != 1 {
+			t.Errorf("%d boxes for %q", len(got), hint)
+		}
+	}
+	if n := len([]rune(entity.DungeonWardenName + ": " + heroicRaidsAskIn)); n > questAskChars {
+		t.Errorf("the question is %d characters, %d at most", n, questAskChars)
+	}
+	for _, world := range []uint8{0, 14} {
+		if got := heroicRaidHints(r.gw, world); got != nil {
+			t.Errorf("world %d has hints: %q", world, got)
+		}
+		r.pa.World = world
+		dungeonsH.Load().askRoot(r.anna, r.pa, warden, 0)
+		dungeonsH.Load().mu.Lock()
+		a := dungeonsH.Load().asked[r.pa.CharServerID]
+		dungeonsH.Load().mu.Unlock()
+		if len(a.answers) == 0 {
+			t.Errorf("world %d's warden offers nothing", world)
+		}
+		for _, x := range a.answers {
+			if x.do == dungeonsDoHints {
+				t.Errorf("world %d's warden offers the hints", world)
+			}
+		}
 	}
 }
 

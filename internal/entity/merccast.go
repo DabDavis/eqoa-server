@@ -415,12 +415,11 @@ func mercBestBuffs(book []mercSpell) []mercSpell {
 				// two songs of one line: the bigger figure wins, its rank
 				// only between two as big (mercSongFigure)
 				if fa, fb := mercSongFigure(a.s), mercSongFigure(b.s); fa != fb {
-					// the weaker stays only to fill the stronger's gaps: when
-					// the stronger cannot hold the line up alone (its recast
-					// longer than it lasts) and the weaker can (Harmony beside
-					// Power Vibe; Power Jig, gaps of its own, goes, its power
-					// Power Vibe's: mercsongs.go)
-					if fb > fa && (mercSongHolds(b.s) || !mercSongHolds(a.s)) {
+					// the weaker stays to fill the stronger's gaps while the
+					// stronger cannot hold the line up alone (its recast
+					// longer than it lasts): the power path's songs, 24 s on a
+					// 48 s recast, sung in turn (mercsongs.go)
+					if fb > fa && mercSongHolds(b.s) {
 						beaten = true
 						break
 					}

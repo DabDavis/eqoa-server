@@ -42,7 +42,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 16
+const SnapshotVersion = 17
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -170,6 +170,9 @@ var snapshotRules = map[string]snapshotRule{
 	"petitionadopted": {
 		why: "the features petitions asked for that the game took up (ideaboard.go, the Idea Contributors board): a " +
 			"petition's number, the feature's name, when and which GM; no player's words (the petitions are cleared)"},
+	"memoryboard": {clear: true,
+		why: "who each player was on other servers, by account (the Board of Memories, memoryboard.go), which the " +
+			"board promises nothing ties to the player's characters here"},
 	"campfix_reports": {clear: true,
 		why: "a player's camp report (handlers/campfix.go): the account and the character that sent it, its own note, " +
 			"and the GMs' review of it"},

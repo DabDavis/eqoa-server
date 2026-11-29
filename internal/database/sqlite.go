@@ -864,6 +864,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensurePetitionAdopted(); err != nil { // ideaboard.go: the features petitions asked for that were adopted
 		return err
 	}
+	if err := db.ensureMemoryBoard(); err != nil { // memoryboard.go: who the players were on other servers
+		return err
+	}
 	if err := db.ensureTransfers(); err != nil { // transfers.go
 		return err
 	}

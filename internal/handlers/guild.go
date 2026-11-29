@@ -76,8 +76,9 @@ type GuildHandler struct {
 	// gmchannel.go): false keeps it from the guild.
 	chatGate func(sess *session.Session, p *entity.Player, kind, text string) bool
 
-	portal *Portal // the name typed for a Summoning Portal (summonportal.go)
-	mercs  *Mercs  // and for a saved team of mercenaries (mercteam.go)
+	portal   *Portal      // the name typed for a Summoning Portal (summonportal.go)
+	mercs    *Mercs       // and for a saved team of mercenaries (mercteam.go)
+	memories *MemoryBoard // and what the Board of Memories waits for (memoryboard.go)
 }
 
 type guildInvite struct {
@@ -170,7 +171,8 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	if line = line.clean(chatLineMost); line.text == "" {
 		return
 	}
-	if h.portal.TakeName(sess, p, line.text) || h.mercs.TakeTeamName(sess, p, line.text) {
+	if h.portal.TakeName(sess, p, line.text) || h.mercs.TakeTeamName(sess, p, line.text) ||
+		h.memories.TakeLine(sess, p, line.text) {
 		return
 	}
 	g := h.gameWorld.GuildOf(p)

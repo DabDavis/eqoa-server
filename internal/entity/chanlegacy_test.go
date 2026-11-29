@@ -46,7 +46,7 @@ func (w *World) legacySerializeEntityDiscIn(to []byte, sess *session.Session, id
 	}
 	// a board's name plate, from its board as it stands (boardplate.go)
 	if board := w.plateBoardLocked(id); board != nil {
-		return serializePlate(objectID, board), nil
+		return serializePlateID(id, objectID, board), nil
 	}
 
 	// Check NPC first

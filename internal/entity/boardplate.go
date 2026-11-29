@@ -35,6 +35,22 @@ import (
 // it from the board as it stands now (serializePlate), so a board moved,
 // renamed, resized or out of view takes its plate with it.
 //
+// A board with a title (npctitle's: the Board of Memories' "Find old friends",
+// the GM Jibrish, 2026-11-29) brings a third, its title's: the plate again,
+// titleOver higher and titleBehind it, under the title and in its colour
+// (boardTitleID). A board without one brings its name's alone.
+//
+// Both clients drop a plate whose words meet a nearer plate's on the screen
+// (VINameSprite's RasterDeferred; vanilla's play.rs labels, unless its
+// Overlapping Names shows them). Their words stay one size and the gap between
+// two plates shrinks with distance, so far enough off the two always meet. At
+// half a unit over the name and on its spot the title met it 10 units off, and
+// was the nearer to a camera above it: the board's name went, and its
+// neighbour's (a local client, 2026-11-29). So the title is high enough to
+// clear the name nearly 16 units from the camera (words 47 pixels high in 960
+// at a 55 degree view), and far enough behind that past there the name is the
+// nearer one, and the title goes instead.
+//
 // A board is an NPC on the papered board, whatever its name, or one on
 // another body without a name node (boardTops) named as a board
 // (boardNamed): the sign post's other NPCs are signs, and 0x6DE5B2CC's are
@@ -66,6 +82,16 @@ const plateAbove float32 = 0.5
 // id (an entity id, never sent: the client knows it by its object id): a
 // board's plate is plateIDBase + the board's id.
 const plateIDBase EntityID = 0x6F000000
+
+// boardTitleIDBase is plateIDBase's for a titled board's title.
+const boardTitleIDBase EntityID = 0x6E000000
+
+// titleOver and titleBehind are how far a board's title is over its name and
+// behind it (the file's doc).
+const (
+	titleOver   float32 = 0.8
+	titleBehind float32 = 0.35
+)
 
 // hasPlate reports whether n is a board shown with a plate: named, alive, a
 // board by its body as it is drawn now (and its name, off the papered board).
@@ -129,9 +155,24 @@ func plateSize(board *NPC) float32 {
 // plateID is the id of n's plate.
 func plateID(n *NPC) EntityID { return plateIDBase + n.ServerID }
 
-// plateBoardLocked is the board whose plate id is id, nil when id is no
-// plate of a board that has one. Must be called with the lock held.
+// boardTitleID is the id of n's title over its name's plate.
+func boardTitleID(n *NPC) EntityID { return boardTitleIDBase + n.ServerID }
+
+// isBoardTitleID is whether id is a board's title's.
+func isBoardTitleID(id EntityID) bool { return id >= boardTitleIDBase && id < plateIDBase }
+
+// hasBoardTitle reports whether n is a board shown with a title over its name.
+func (n *NPC) hasBoardTitle() bool { return n.hasPlate() && n.Title != "" && n.isBoard() }
+
+// plateBoardLocked is the board whose plate (or title) id is id, nil when id
+// is none of a board that has one. Must be called with the lock held.
 func (w *World) plateBoardLocked(id EntityID) *NPC {
+	if isBoardTitleID(id) {
+		if n := w.NPCs[id-boardTitleIDBase]; n.hasBoardTitle() {
+			return n
+		}
+		return nil
+	}
 	if id < plateIDBase {
 		return nil
 	}
@@ -147,6 +188,32 @@ func plateDist(n *NPC, distSq float32) entityDist {
 	return entityDist{ID: plateID(n), DistSq: math.Nextafter32(distSq, math.MaxFloat32)}
 }
 
+// boardTitleDist is the candidate of n's title, just past its plate.
+func boardTitleDist(n *NPC, distSq float32) entityDist {
+	return entityDist{ID: boardTitleID(n), DistSq: math.Nextafter32(plateDist(n, distSq).DistSq, math.MaxFloat32)}
+}
+
+// serializePlateID is the channel under objectID of board's plate, or of its
+// title, as id says (plateBoardLocked's).
+func serializePlateID(id EntityID, objectID uint32, board *NPC) []byte {
+	if isBoardTitleID(id) {
+		return serializeBoardTitle(objectID, board)
+	}
+	return serializePlate(objectID, board)
+}
+
+// serializeBoardTitle is the channel of a titled board's title: its name's
+// plate, titleOver higher and titleBehind it, under the title in the title's
+// colour.
+func serializeBoardTitle(objectID uint32, board *NPC) []byte {
+	p := boardPlate(board)
+	p.ServerID, p.Name = boardTitleID(board), board.Title
+	p.Size += titleOver / humanPlate
+	p.X -= titleBehind * float32(math.Sin(float64(board.Facing)))
+	p.Z -= titleBehind * float32(math.Cos(float64(board.Facing)))
+	return titleColored(plateBytes(objectID, p), board.TitleColor)
+}
+
 // serializePlate is the channel of board's plate under objectID: the
 // board's own (its place, facing, world, name, NPC bits), on the human's
 // body at plateSize, with nothing worn or held, its
@@ -155,7 +222,12 @@ func serializePlate(objectID uint32, board *NPC) []byte {
 	if !board.isBoard() {
 		return serializeTitlePlate(objectID, board) // npctitle.go
 	}
-	p := &NPC{
+	return plateBytes(objectID, boardPlate(board))
+}
+
+// boardPlate is a board's plate as an NPC.
+func boardPlate(board *NPC) *NPC {
+	return &NPC{
 		ServerID: plateID(board),
 		Name:     board.Name,
 		X:        board.X, Y: board.Y, Z: board.Z,
@@ -167,7 +239,6 @@ func serializePlate(objectID uint32, board *NPC) []byte {
 		Level:   board.Level,
 		Race:    "0",
 	}
-	return plateBytes(objectID, p)
 }
 
 // plateLoco is a plate's locomotion (byte 58), which holds its body still

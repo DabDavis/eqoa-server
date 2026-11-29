@@ -361,6 +361,9 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
 			if npc.hasPlate() {
 				plates = append(plates, plateDist(npc, dx*dx+dz*dz))
+				if npc.hasBoardTitle() {
+					plates = append(plates, boardTitleDist(npc, dx*dx+dz*dz))
+				}
 			}
 			continue
 		}

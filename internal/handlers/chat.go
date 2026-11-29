@@ -86,6 +86,9 @@ type ChatHandler struct {
 	// #reward's record and its audit log (reward.go)
 	rewards     rewardStore
 	rewardAudit rewardAuditor
+	// #makeguild's guilds and audit log (guildgm.go)
+	guildGM    *GuildHandler
+	guildAudit rewardAuditor
 
 	// announces is the GMs' announcement at login, #announce's (loginannounce.go)
 	announces *LoginAnnounces
@@ -1771,6 +1774,9 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 	case "#servdown":
 		// #servdown: the server restarted, an admin's, asked twice (gmresets.go)
 		h.servDownCommand(sess, player)
+	case "#makeguild":
+		// #makeguild <guild name> <character>: the character the guild's master (guildgm.go)
+		h.makeGuildCommand(sess, player, strings.TrimSpace(message[len(parts[0]):]))
 	case "#mute", "#muteall", "#unmute":
 		// an account's chat mutes by the hour (chatmute.go)
 		h.muteCommand(sess, player, cmd, parts[1:])
@@ -2008,6 +2014,7 @@ var gmHelpLines = []string{
 	"  #rem_abil <name> <ability> - an ability (its name or spell id) out of a character's book",
 	"  #banktunar [name] <amount> - added to a bank (negative takes away; no name: your target, else you)",
 	"  #servdown - restart the server, everyone saved (an admin's; say it twice)",
+	"  #makeguild <guild name> <character> - the character (online or not) made the guild's master, the guild made if there is none (its masters set to Elder; out of another guild first); quote a name of several words (#makeguild \"Bad Boys\" Bob) or the last word is the character",
 	"  #mute <name> <hours> - that character's account cannot shout for so long, every character of it (.5 is 30 minutes; 0 lifts; no hours: its mutes)",
 	"  #muteall <name> <hours> - that account cannot say, shout, tell, group or guild for so long (0 lifts)",
 	"  #unmute <name> - both mutes of that character's account lifted",

@@ -103,11 +103,7 @@ func (w *World) entitySeenByLocked(sender *session.Session, id uint32) Entity {
 func (w *World) targetOfLocked(e Entity) Entity {
 	switch t := e.(type) {
 	case *Player:
-		s := w.sessionOfLocked(t)
-		if s == nil {
-			return nil
-		}
-		return w.entitySeenByLocked(s, t.TargetObjectID)
+		return w.playerTargetLocked(t, w.sessionOfLocked(t))
 	case *NPC:
 		if t.Dead {
 			return nil
@@ -127,6 +123,15 @@ func (w *World) targetOfLocked(e Entity) Entity {
 		}
 	}
 	return nil
+}
+
+// playerTargetLocked is targetOfLocked of player p, s its session
+// (sessionOfLocked's; nil: none). Must be called with the lock held.
+func (w *World) playerTargetLocked(p *Player, s *session.Session) Entity {
+	if s == nil {
+		return nil
+	}
+	return w.entitySeenByLocked(s, p.TargetObjectID)
 }
 
 // assistIDLocked is the id the sender knows e by (its own player's, or its

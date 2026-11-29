@@ -125,6 +125,18 @@ func byPinThenDistance(a, b entityDist) int {
 // visibilitySystem assigns nearby entities to each player session's entity
 // slots: state channels 1-23, or as many more as its client asked for.
 func (w *World) visibilitySystem() {
+	w.visibilityPassLocked(nil)
+}
+
+// visibilityPassLocked is visibilitySystem, each occupied channel's record
+// made with the entities' own parts out of cache when it is not nil: the
+// tick's (tickLocked hands it entityChannelSyncSystem's pass's, the systems
+// between changing nothing a channel reads: chancache.go's "The view's pass").
+// A session's player's own part is made again once the pass has changed that
+// session's tables, as whom it targets is read through them (targetOfLocked);
+// every other part is the entity's alone, which nothing here changes. Must be
+// called with the lock held.
+func (w *World) visibilityPassLocked(cache *chanCache) {
 	if w.SessionManager == nil {
 		return
 	}
@@ -348,6 +360,13 @@ func (w *World) visibilitySystem() {
 			}
 		}
 
+		// this session's tables are as the pass leaves them: its player's
+		// target, which is read through them, is found again by the next
+		// viewer to see the player (the function's doc)
+		if cache != nil {
+			cache.forget(player.ServerID)
+		}
+
 		// Phase 4: Serialize state for all occupied channels
 		var occupiedChannels []int
 		for i := 0; i < slots; i++ {
@@ -357,7 +376,15 @@ func (w *World) visibilitySystem() {
 			}
 			objectID := vis.ChannelObjectID[i]
 
-			stateData := w.serializeEntityForChannelIn(&w.chanScratch, sess, id, objectID)
+			var stateData []byte
+			if cache != nil {
+				stateData = w.serializeEntityChannelCached(cache, &w.chanScratch, sess, id, objectID)
+				if chanViewCheck {
+					w.checkViewRecordLocked(sess, id, objectID, stateData)
+				}
+			} else {
+				stateData = w.serializeEntityForChannelIn(&w.chanScratch, sess, id, objectID)
+			}
 			if stateData != nil {
 				SetEntityState(conn.GetServerObject(i+1), stateData)
 				if debuglog.Packets() {
@@ -406,7 +433,7 @@ const chanScratchSize = LiveEntityStateSize + trimBytes + PieceAuraSize*AuraWire
 // code path for both.
 func (w *World) serializeEntityForChannelIn(s *chanScratch, sess *session.Session, id EntityID, objectID uint32) []byte {
 	var e chanEntry
-	w.fillChanEntryLocked(&e, id)
+	w.fillChanEntryLocked(&e, id, nil)
 	return w.layChannelLocked(&e, s, sess, objectID)
 }
 
@@ -420,7 +447,7 @@ func (w *World) serializeEntityDiscLocked(sess *session.Session, id EntityID, ob
 // EntityStateSize bytes (nil: a new buffer).
 func (w *World) serializeEntityDiscIn(to []byte, sess *session.Session, id EntityID, objectID uint32) ([]byte, *Player) {
 	var e chanEntry
-	w.fillChanEntryLocked(&e, id)
+	w.fillChanEntryLocked(&e, id, nil)
 	return w.layDiscLocked(&e, to, sess, objectID), e.p
 }
 

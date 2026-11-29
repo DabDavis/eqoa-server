@@ -10,15 +10,20 @@ import (
 // figures (the sets' full scans, the class keys made again), back at the
 // end of the test.
 func rigChecksOff(tb testing.TB) {
-	sets, keys := npcSetsCheck, npcKeyCheck
-	npcSetsCheck, npcKeyCheck = false, false
+	sets, keys, view, roam := npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck
+	npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck = false, false, false, false
 	session.SetBaseCheck(false)
-	tb.Cleanup(func() { npcSetsCheck, npcKeyCheck = sets, keys; session.SetBaseCheck(true) })
+	tb.Cleanup(func() {
+		npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck = sets, keys, view, roam
+		session.SetBaseCheck(true)
+	})
 }
 
 // rigChecksOn turns back on the checks of the work the rig measures (not
 // the sets' full scans, which would only cost).
 func rigChecksOn(tb testing.TB) {
 	npcKeyCheck = true
+	chanViewCheck = true
+	roamKnownCheck = true
 	session.SetBaseCheck(true)
 }

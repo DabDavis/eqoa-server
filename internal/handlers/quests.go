@@ -2526,6 +2526,12 @@ func (q *QuestEngine) completeStepSkipLocked(sess *session.Session, p *entity.Pl
 	if extra != nil {
 		rw = rw.Plus(*extra)
 	}
+	if p != nil {
+		// a Lore reward held already: an unheld piece of its set, else its value (lorereward.go)
+		var swapped []string
+		rw, swapped = q.swapHeldLoreLocked(sess, p.Class, qu, rw, who)
+		lines = append(lines, swapped...)
+	}
 	if given != nil && given.ascended {
 		// met with Ascended items: its reward gear Ascended (questascended.go)
 		rw = q.ascendRewardLocked(rw, who)

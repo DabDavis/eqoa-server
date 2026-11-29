@@ -109,9 +109,10 @@ type KeptResummon struct {
 
 // KeptProtect is a run's protected NPC.
 type KeptProtect struct {
-	ID   uint32 `json:"id"`
-	Name string `json:"name"`
-	Text string `json:"text,omitempty"`
+	ID     uint32                 `json:"id"`
+	Name   string                 `json:"name"`
+	Text   string                 `json:"text,omitempty"`
+	OnFail []database.TriggerStep `json:"onfail,omitempty"`
 }
 
 // KeepTriggers is the running engine's runs at now (the file's doc); nil with
@@ -151,7 +152,7 @@ func (e *TriggerEngine) keep(now time.Time) *KeptTriggers {
 			kr.Resummons = append(kr.Resummons, KeptResummon{Step: rs.step, Fell: rs.fell, CallerSeen: rs.callerSeen})
 		}
 		if r.protect != nil {
-			kr.Protect = &KeptProtect{ID: uint32(r.protect.id), Name: r.protect.name, Text: r.protect.text}
+			kr.Protect = &KeptProtect{ID: uint32(r.protect.id), Name: r.protect.name, Text: r.protect.text, OnFail: r.protect.onFail}
 		}
 		k.Runs = append(k.Runs, kr)
 	}
@@ -258,7 +259,7 @@ func (e *TriggerEngine) restore(k *KeptTriggers, copies map[entity.EntityID]enti
 			if to, ok := mapped(kr.Protect.ID); ok {
 				id = to
 			}
-			run.protect = &triggerProtect{id: id, name: kr.Protect.Name, text: kr.Protect.Text}
+			run.protect = &triggerProtect{id: id, name: kr.Protect.Name, text: kr.Protect.Text, onFail: kr.Protect.OnFail}
 		}
 		e.runSeq = max(e.runSeq, run.id)
 		e.runs = append(e.runs, run)

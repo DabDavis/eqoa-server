@@ -61,6 +61,7 @@ const (
 	instLineNoOne      = "No player of that name is in the world."
 	instLineOwner      = "The one who opened the instance cannot be taken out of it."
 	instLineRaidPull   = "The raid roster is locked during the pull."
+	instLineRaidWon    = "The raid roster is locked until the raid resets."
 )
 
 // dungeonCapLocked is how many players the instance holds (the file's doc). Must be called with the lock held.
@@ -194,6 +195,9 @@ func (w *World) DungeonAddMember(sess *session.Session, name string, targetID ui
 		if w.raidPullActiveLocked(in) {
 			return instLineRaidPull
 		}
+		if w.raidWonLocked(in) {
+			return instLineRaidWon // raidclose.go
+		}
 		if why := w.raidEntryRefusalLocked(in, t.CharServerID); why != "" {
 			return why
 		}
@@ -241,6 +245,9 @@ func (w *World) DungeonRemoveMember(sess *session.Session, name string, targetID
 	d := &w.dungeons.defs[in.def]
 	if d.heroicRaid() && w.raidPullActiveLocked(in) {
 		return instLineRaidPull
+	}
+	if w.raidWonLocked(in) {
+		return instLineRaidWon // raidclose.go
 	}
 	var char uint32
 	who := ""

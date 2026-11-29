@@ -180,8 +180,15 @@ type dungeonInst struct {
 	stood map[uint32]bool
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc *mythicFight
-	// raidPull is the set of Heroic Raid characters seated when the pull began.
+	// raidPull is the set of Heroic Raid characters seated when the pull began,
+	// kept once the boss is dead (raidclose.go); a wipe clears it
 	raidPull map[uint32]bool
+	// left are the characters who used a won raid's way out, closeAt when it
+	// closes (zero: its rolls are on), closeWarned its last warning told
+	// (raidclose.go)
+	left        map[uint32]bool
+	closeAt     time.Time
+	closeWarned bool
 }
 
 // dungeonStay is where a character in the dungeons came from.
@@ -212,6 +219,8 @@ type dungeonsState struct {
 	// returns are each character's way back into an instance, kept by a Scroll of Returning read in it
 	// (dungeonreturn.go)
 	returns map[uint32]dungeonReturn
+	// raidCorpses are closed raids' corpses, not yet told gone (raidclose.go)
+	raidCorpses []EntityID
 	// clock is the time of a call that takes none (nil: time.Now; tests set it)
 	clock func() time.Time
 }
@@ -620,6 +629,9 @@ func (w *World) dungeonCloseLocked(in *dungeonInst, why string, now time.Time) {
 	gone := w.encounterCloseLocked(in) // its encounter's own spawns (mythicnagafen.go)
 	for _, id := range in.npcs {
 		if c := w.NPCs[id]; c != nil && c.Temporary && c.Instance == in.id {
+			if c.Dead && w.dungeons.defs[in.def].heroicRaid() {
+				w.dungeons.raidCorpses = append(w.dungeons.raidCorpses, id) // raidclose.go
+			}
 			w.removeNPCLocked(c)
 			gone++
 		}
@@ -678,6 +690,12 @@ func (w *World) DungeonLeave(sess *session.Session) (string, bool) {
 	}
 	if !w.dungeonSendOutLocked(p, dungeonLineLeft) {
 		return "You cannot leave now.", false
+	}
+	if in := w.dungeons.insts[p.Instance]; w.raidWonLocked(in) {
+		if in.left == nil {
+			in.left = map[uint32]bool{}
+		}
+		in.left[p.CharServerID] = true // raidclose.go
 	}
 	return "", true
 }
@@ -857,6 +875,7 @@ func (w *World) dungeonsSystem(now time.Time) {
 		if in != nil && w.dungeonAllowsLocked(in, p) {
 			in.lastIn = now
 			in.markStood(p.CharServerID)
+			delete(in.left, p.CharServerID) // in it again (raidclose.go)
 			delete(w.dungeons.badAt, p.ServerID)
 			continue
 		}
@@ -882,6 +901,9 @@ func (w *World) dungeonsSystem(now time.Time) {
 		w.dungeonSendOutLocked(p, line)
 	}
 	for _, in := range w.dungeons.insts {
+		if w.raidCloseStepLocked(in, now) {
+			continue
+		}
 		if now.Sub(in.lastIn) >= w.dungeons.set.CloseAfter && w.dungeonPeopleLocked(in) == 0 {
 			w.dungeonCloseLocked(in, fmt.Sprintf("no one in it for %v", w.dungeons.set.CloseAfter), now)
 		}

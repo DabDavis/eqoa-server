@@ -206,6 +206,7 @@ func (h *NPCWindowHandler) SetGameWorld(gw *entity.World) {
 	h.groupIDOf = gw.GroupIDOf
 	gw.OnKill(h.heardKillRight) // the kill group's alone (lootrights.go)
 	h.setRaidHooks(gw)          // a raid's loot rules (raidloot.go)
+	gw.SetRaidLoot(h.raidLootState)
 }
 
 // RegisterHandlers registers the window requests.

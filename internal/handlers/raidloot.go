@@ -149,7 +149,10 @@ type raidCorpse struct {
 	until      time.Time
 	// members are whom the master looter may give to, as the kill had them
 	members []entity.RaidSeat
-	held    []*heldItem
+	// locked: a Heroic Raid's (KillCredit.Fought): members alone, its fighters,
+	// and no one who joined since
+	locked bool
+	held   []*heldItem
 }
 
 // raidHooks are the World's, for the rules (setRaidHooks); tests stand in for them.
@@ -425,7 +428,7 @@ func (h *NPCWindowHandler) startRaidLootLocked(ls *lootState, npc *entity.NPC, k
 		return // a corpse like any other
 	}
 	now := h.raidClock()
-	rc := &raidCorpse{rule: r.Rule, group: r.Group, from: npc.Name, members: r.Members}
+	rc := &raidCorpse{rule: r.Rule, group: r.Group, from: npc.Name, members: r.Members, locked: k.Fought != nil}
 	c.raid = rc
 	if r.Rule == entity.LootMaster {
 		rc.master, rc.masterName, rc.until = r.Leader.ServerID, r.Leader.Name, now.Add(raidHoldFor)
@@ -1115,7 +1118,7 @@ func (h *NPCWindowHandler) masterCandidatesLocked(rc *raidCorpse) []masterCandid
 	for _, m := range rc.members {
 		add(m.ServerID)
 	}
-	if h.raid.sessions != nil && h.playerOf != nil {
+	if !rc.locked && h.raid.sessions != nil && h.playerOf != nil {
 		for _, s := range h.raid.sessions(rc.group) {
 			if p := h.playerOf(s); p != nil {
 				add(p.CharServerID)
@@ -1333,6 +1336,34 @@ func (h *NPCWindowHandler) RaidTick(now time.Time) {
 	}
 }
 
+// raidLootState is how far the loot of a boss has got, for the World's close of its raid
+// (entity/raidclose.go). The World's lock is held, and the loot's is taken before it
+// elsewhere: it never waits for the loot's (ok false: held now, ask again).
+func (h *NPCWindowHandler) raidLootState(boss entity.EntityID) (state entity.RaidLoot, ok bool) {
+	ls := h.loots()
+	if !ls.mu.TryLock() {
+		return entity.RaidLootRolling, false
+	}
+	defer ls.mu.Unlock()
+	if _, heard := h.raids.kills.Load(boss); heard {
+		return entity.RaidLootRolling, true // killed, not rolled yet
+	}
+	c := ls.corpses[boss]
+	if c == nil || c.raid == nil {
+		return entity.RaidLootDone, true
+	}
+	now := h.raidClock()
+	for _, hi := range c.raid.held {
+		switch {
+		case hi.roll != nil:
+			return entity.RaidLootRolling, true
+		case now.Before(hi.until):
+			state = entity.RaidLootWaits
+		}
+	}
+	return state, true
+}
+
 // raidCorpseGoneLocked ends the rolls on a corpse that went (corpseGoneLocked). Must be
 // called with ls.mu held.
 func (h *NPCWindowHandler) raidCorpseGoneLocked(ls *lootState, id entity.EntityID) {
@@ -1393,6 +1424,7 @@ type KeptRaidCorpse struct {
 	MasterName string          `json:"master_name,omitempty"`
 	MasterLeft int64           `json:"master_left_ms,omitempty"`
 	Members    []KeptRaidSeat  `json:"members,omitempty"`
+	Locked     bool            `json:"locked,omitempty"`
 	Held       []KeptHeldItem  `json:"held,omitempty"`
 }
 
@@ -1436,7 +1468,7 @@ func keepRaid(ls *lootState, c *corpse, now time.Time) *KeptRaidCorpse {
 	if rc == nil {
 		return nil
 	}
-	k := &KeptRaidCorpse{Rule: rc.rule, Group: rc.group, From: rc.from, Master: rc.master, MasterName: rc.masterName}
+	k := &KeptRaidCorpse{Rule: rc.rule, Group: rc.group, From: rc.from, Master: rc.master, MasterName: rc.masterName, Locked: rc.locked}
 	if rc.master != 0 {
 		k.MasterLeft = max(0, rc.until.Sub(now).Milliseconds())
 	}
@@ -1466,7 +1498,7 @@ func restoreRaid(ls *lootState, id entity.EntityID, c *corpse, k *KeptRaidCorpse
 	if k == nil {
 		return false
 	}
-	rc := &raidCorpse{rule: k.Rule, group: k.Group, from: k.From, master: k.Master, masterName: k.MasterName,
+	rc := &raidCorpse{rule: k.Rule, group: k.Group, from: k.From, master: k.Master, masterName: k.MasterName, locked: k.Locked,
 		until: now.Add(time.Duration(k.MasterLeft) * time.Millisecond)}
 	for _, m := range k.Members {
 		rc.members = append(rc.members, m.seat())

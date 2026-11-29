@@ -30,6 +30,9 @@ import (
 // both from the kill and the World, so it tells either rule. Considering a corpse (0x0010 on it) says so in one line
 // (corpseConLine).
 //
+// A Heroic Raid's corpse (KillCredit.Fought, entity/raidclose.go) is its fighters'
+// alone instead, in the killer's group or not, and never anyone's.
+//
 // One looter at a time (petition 1540: "should only allow one person to
 // loot corpse at a time"): while a corpse's window is open for one player, another
 // opening it is told word 673, "That corpse is already being looted by another
@@ -57,6 +60,9 @@ type lootRight struct {
 	// hcEarned: a Hardcore group's kill it earned alone (KillCredit.HCEarned,
 	// entity/hcrules.go), which its members farther off may open too
 	hcEarned bool
+	// fought are a Heroic Raid's fighters (KillCredit.Fought), nil for any other
+	// corpse
+	fought map[uint32]bool
 }
 
 // heardKillRight takes a kill from the World (its lock held: never wait here)
@@ -65,9 +71,14 @@ func (h *NPCWindowHandler) heardKillRight(k entity.KillCredit) {
 	if len(k.Players) == 0 && !k.Hardcore {
 		return
 	}
-	r := lootRight{died: k.Died, chars: map[uint32]bool{}, group: k.Group, openAt: k.OpenAt, hcEarned: k.HCEarned}
+	r := lootRight{died: k.Died, chars: map[uint32]bool{}, group: k.Group, openAt: k.OpenAt, hcEarned: k.HCEarned, fought: k.Fought}
+	if r.fought != nil {
+		r.openAt = time.Time{}
+	}
 	for _, p := range k.Players {
-		r.chars[p.ServerID] = true
+		if r.fought == nil || r.fought[p.ServerID] {
+			r.chars[p.ServerID] = true
+		}
 	}
 	h.killRights.Store(k.NPCID, r)
 }
@@ -76,6 +87,11 @@ func (h *NPCWindowHandler) heardKillRight(k entity.KillCredit) {
 // file's doc).
 func (h *NPCWindowHandler) mayLoot(player *entity.Player, id entity.EntityID, died time.Time) bool {
 	v, ok := h.killRights.Load(id)
+	if ok && player != nil {
+		if r := v.(lootRight); r.died.Equal(died) && r.fought != nil && !r.fought[player.CharServerID] {
+			return false
+		}
+	}
 	if player != nil && player.HardcoreBound() {
 		return h.hardcoreMayLoot(player, v, ok, died)
 	}
@@ -83,7 +99,7 @@ func (h *NPCWindowHandler) mayLoot(player *entity.Player, id entity.EntityID, di
 		return true
 	}
 	r := v.(lootRight)
-	if !r.died.Equal(died) || player == nil || r.chars[player.CharServerID] {
+	if !r.died.Equal(died) || player == nil || r.chars[player.CharServerID] || r.fought[player.CharServerID] {
 		return true
 	}
 	if r.group != 0 && h.groupIDOf != nil && h.groupIDOf(player) == r.group {
@@ -177,8 +193,8 @@ func (h *NPCWindowHandler) corpseConLine(sess *session.Session, npc *entity.NPC,
 			if h.playerOf != nil {
 				opener = h.playerOf(sess)
 			}
-			mine := opener != nil && (r.chars[opener.CharServerID] ||
-				r.group != 0 && h.groupIDOf != nil && h.groupIDOf(opener) == r.group)
+			mine := opener != nil && (r.chars[opener.CharServerID] || r.fought[opener.CharServerID] ||
+				r.fought == nil && r.group != 0 && h.groupIDOf != nil && h.groupIDOf(opener) == r.group)
 			switch {
 			case r.openAt.IsZero() && mine:
 				return "This corpse is yours alone."

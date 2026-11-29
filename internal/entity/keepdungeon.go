@@ -85,6 +85,9 @@ type KeptDungeonInst struct {
 	Removed []KeptInstMember `json:"removed,omitempty"`
 	// Done: its scripted fight completed (mythicnagafen.go); a pull under way is not carried
 	Done bool `json:"done,omitempty"`
+	// Fought are a won raid's fighters, CloseAt when it closes (raidclose.go)
+	Fought  []uint32  `json:"fought,omitempty"`
+	CloseAt time.Time `json:"close_at,omitempty"`
 }
 
 // KeptInstMember is a character an instance added (its name) or took out (when).
@@ -167,6 +170,13 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 			ki.Stood = append(ki.Stood, c)
 		}
 		sort.Slice(ki.Stood, func(i, j int) bool { return ki.Stood[i] < ki.Stood[j] })
+		if w.raidWonLocked(in) { // raidclose.go
+			ki.CloseAt = in.closeAt
+			for c := range in.raidPull {
+				ki.Fought = append(ki.Fought, c)
+			}
+			sort.Slice(ki.Fought, func(i, j int) bool { return ki.Fought[i] < ki.Fought[j] })
+		}
 		for c, n := range in.invited {
 			ki.Added = append(ki.Added, KeptInstMember{Char: c, Name: n})
 		}
@@ -230,7 +240,13 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 			continue
 		}
 		in := &dungeonInst{id: ki.ID, def: def, owner: ki.Owner, ownerName: ki.OwnerName, group: ki.Group,
-			opened: ki.Opened, lastIn: ki.LastIn, creatures: ki.Creatures}
+			opened: ki.Opened, lastIn: ki.LastIn, creatures: ki.Creatures, closeAt: ki.CloseAt}
+		for _, c := range ki.Fought { // raidclose.go
+			if in.raidPull == nil {
+				in.raidPull = map[uint32]bool{}
+			}
+			in.raidPull[c] = true
+		}
 		for _, c := range ki.Stood { // dungeonlockout.go
 			in.markStood(c)
 		}

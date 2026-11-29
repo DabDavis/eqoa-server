@@ -55,7 +55,8 @@ import (
 //     The valve shield boosts each pulse to 5/3 of normal, reaching 7,500 on players at 10 min as the ramp continues.
 //   - A wipe (no living player of the instance on the island for mythicWipeGrace, or the boss out of every fight for
 //     mythicIdleGrace outside a gate) puts the room back to staging: the boss at his spawn at full health, his gates
-//     closed again, the guard and the pools gone. His death completes the instance, once.
+//     closed again, the guard and the pools gone. His death completes the instance, once, and locks it to those
+//     in the fight until it closes (raidclose.go).
 //
 // A restart that keeps the sessions (keepdungeon.go) keeps an instance's completion; a pull under way is put back to
 // staging as a wipe would (its clocks, the guard and the pools are not written down), the boss at full health.
@@ -1275,9 +1276,11 @@ func (w *World) mythicResetLocked(f *mythicFight, why string, now time.Time) {
 
 // mythicCompleteLocked is the boss's death: the instance complete, once.
 func (w *World) mythicCompleteLocked(in *dungeonInst, f *mythicFight, now time.Time) {
-	in.raidPull = nil
 	if f.completed {
 		return
+	}
+	if in.raidPull == nil { // killed before the fight's next step saved its roster
+		in.raidPull = w.raidOccupantsLocked(in)
 	}
 	f.completed = true
 	f.phase = mythicDone

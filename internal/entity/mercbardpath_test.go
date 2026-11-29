@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -11,10 +12,10 @@ import (
 // up between them (the owner, 2026-11-29: "it should keep mana songs up and
 // use the power path off cooldown also"). Its book holds Power Jig and Power
 // Vibe (the path's 40 and 49, 24 s on a 48 s recast) and Harmony (55, of the
-// Concerto line, 150 s), all three the workbook's stack 3 +PoT line. Power
-// Vibe, the strongest, cannot hold the line up alone, so Harmony, which can,
-// stays to fill its gaps; Power Jig, gaps of its own, goes (its power is
-// Power Vibe's). Power Vibe is sung each time it is ready, over Harmony.
+// Concerto line, 150 s), all three the workbook's stack 3 +PoT line here (the
+// database gives the Concerto line a stack of its own, 171). Power Vibe, the
+// strongest, cannot hold the line up alone, so the others stay to fill its
+// gaps, and Power Vibe is sung each time it is ready, over a weaker one on.
 func TestMercBardSingsPowerPath(t *testing.T) {
 	song := func(id int, name string, level int, recast time.Duration, power int, line, json string) CastSpell {
 		def := SpellDefFrom(name, line, "", json) // as the book's loader reads it
@@ -36,8 +37,8 @@ func TestMercBardSingsPowerPath(t *testing.T) {
 			kept = append(kept, sp.s.Name)
 		}
 	}
-	if len(kept) != 2 || kept[0] != "Harmony" || kept[1] != "Power Vibe" {
-		t.Fatalf("the bard's songs kept: %q, want Harmony and Power Vibe", kept)
+	if len(kept) != 3 {
+		t.Fatalf("the bard's songs kept: %q, want Harmony, Power Vibe and Power Jig", kept)
 	}
 	// Power Vibe sung within its first turns, then on its recast: on its owner
 	// and the bard as it lands, each time; and a mana song of the line on the
@@ -119,5 +120,82 @@ func TestMercBardKeepsItsHealSongUp(t *testing.T) {
 	}
 	if on*100 < n*95 {
 		t.Errorf("Hymn of Vigor on the owner at full health %d of %d ticks, want 95%% or more", on, n)
+	}
+}
+
+// A level 60 bard sings the power path's songs in turn (the owner, 2026-11-29:
+// "also cause the bard merc to cast power jig, and the level 40, 50, 60
+// versions. The Power over time should quickly offset the cost"): Power Jig
+// (40), Power Groove (49) and Celedonicus' Inspiring Performance (60), as the
+// database holds them (stack 3, PoT for 24 s on a 48 s recast). All three stay
+// in its book, staggered (the owner: "only cast lower once the higher is over
+// and not off cooldown"): the strongest goes each time it is ready, a lower one
+// only once the higher is over and still on its recast, so a power song of the
+// path is on its owner throughout once the first is sung; its songs' power
+// over time on the bard pays for them (the bard keeps most of its power).
+func TestMercBardSingsThePowerPathInTurn(t *testing.T) {
+	song := func(id int, name string, level int, power int, line, json string) CastSpell {
+		def := SpellDefFrom(name, line, "", json)
+		return CastSpell{SpellID: id, DisplayIndex: id, Level: level, Scope: 2, Name: name, Range: 30, Def: def,
+			Recast: 48 * time.Second, PowerCost: power, Area: ReadSpellArea(name, line, def)}
+	}
+	pot := func(level, min, amount int, id string) string {
+		return fmt.Sprintf(`{"v":1,"scope":"group","target_type":"Friendly","harmful":false,"duration_s":24,"stack":3,"level":%d,"min_level":%d,"radius":30,"effects":[{"id":"%s","type":"Statistic Change","kind":"stat","stat":"pot","amount":%d,"scale":"cha","scale_pct":20}]}`, level, min, id, amount)
+	}
+	jig := song(192, "Power Jig", 40, 440, "Group, Increase Power per tic by 101 ; Increase 20% based on CHA, Radius 30, 24sec", pot(40, 24, 101, "00D1"))
+	groove := song(701201, "Power Groove", 49, 700, "Group, Increase Power per tic by 175 ; Increase 20% based on CHA, Radius 30, 24sec", pot(49, 29, 175, "0300"))
+	celed := song(701119, "Celedonicus' Inspiring Performance", 60, 860, "Group, Increase Power per tic by 353 ; Increase 20% based on CHA, Radius 30, 24sec", pot(60, 36, 353, "0301"))
+	r := newMercRig(t)
+	r.p.Level = 60
+	ms := r.hire(r.kit(classBard, 0, 0, jig, groove, celed), MercAssist)
+	kept := 0
+	for _, sp := range ms.mercBook() {
+		if sp.use == useBuff {
+			kept++
+		}
+	}
+	if kept != 3 {
+		t.Fatalf("the bard keeps %d of the path's three songs", kept)
+	}
+	sung := map[int]int{}
+	var on, n int
+	was := map[int]bool{}
+	for d := time.Duration(0); d <= 2*time.Minute; d += 100 * time.Millisecond {
+		r.tick(d)
+		// the regen tick the rig does not run (npcregen.go: a merc's PoT, its
+		// songs' with it, every effectTick): the power its songs give back
+		if d > 0 && d%effectTick == 0 {
+			r.w.mu.Lock()
+			ms.npc.mercRegen()
+			r.w.mu.Unlock()
+		}
+		some := false
+		for _, s := range []*CastSpell{&jig, &groove, &celed} {
+			up := false
+			for _, e := range r.p.Effects {
+				up = up || e.SpellID == s.SpellID
+			}
+			if up && !was[s.SpellID] {
+				sung[s.SpellID]++
+			}
+			was[s.SpellID] = up
+			some = some || up
+		}
+		if d >= 5*time.Second {
+			n++
+			if some {
+				on++
+			}
+		}
+	}
+	if on*100 < n*95 {
+		t.Errorf("a power path song on the owner %d of %d ticks after the first 5 s, want 95%% or more", on, n)
+	}
+	if ms.npc.Power*2 < ms.npc.MaxPower {
+		t.Errorf("the bard's power %d of %d after two minutes: its songs did not pay for themselves", ms.npc.Power, ms.npc.MaxPower)
+	}
+	if sung[celed.SpellID] < 2 || sung[groove.SpellID] < 2 {
+		t.Errorf("in two minutes Celedonicus' landed %d times, Power Groove %d, Power Jig %d: want the two strongest each time ready",
+			sung[celed.SpellID], sung[groove.SpellID], sung[jig.SpellID])
 	}
 }

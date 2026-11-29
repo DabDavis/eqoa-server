@@ -171,8 +171,18 @@ type World struct {
 	// Creatures' wandering (roam.go): how far from its spawn one goes, those
 	// near a player (the ones that move), the players' race models (whose
 	// NPCs are townsfolk and stand) and the wander's random source.
-	roamRadius   float32
-	roamers      []*NPC
+	roamRadius float32
+	roamers    []*NPC
+	roamSeen   map[EntityID]roamSeen // findRoamersLocked's look, its room kept
+	roamNearby []EntityID            // and its spatial query's
+	// the roamers known to be the map's own (roamersInWorldLocked): at npcGen
+	// roamGen and the map's size roamLen
+	roamKnown bool
+	roamGen   uint64
+	roamLen   int
+	// npcGen is raised at every NPC put into or taken out of the map
+	// (putNPCLocked, dropNPCLocked)
+	npcGen       uint64
 	returning    []*NPC   // NPCs on their way home after a fight (chase.go)
 	towns        townGrid // the towns' people, for the wander to keep out of (towns.go); nil until first asked
 	townFolk     int

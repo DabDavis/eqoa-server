@@ -2,6 +2,7 @@ package entity
 
 import (
 	"encoding/binary"
+	"fmt"
 	"time"
 
 	"github.com/eqoa/server/internal/session"
@@ -46,6 +47,19 @@ import (
 // piece auras) is now read once an entity a pass, as a pass that ran a little
 // faster would have; the clock (byte 155) is still read per viewer, as
 // before.
+//
+// The view's pass (visibilityPassLocked; the owner 2026-11-29, the tick's
+// CPU: the view's records were 4% of Heirloom's, each entity's part made again
+// for every viewer) runs in the same tick after the channels' pass with only
+// statChannelSyncSystem, buffChannelSyncSystem and guildAnnounceSystem
+// between, which write the stat and effects channels, a player's StatsDirty
+// and the guilds' announcements: nothing an entity's part reads. So tickLocked
+// hands it this pass's cache, and the bytes are the ones it made for itself.
+// The one part the view's pass changes is a player's target, which is read
+// through its own session's tables (targetOfLocked): the pass forgets a
+// session's player's entry once it has laid that session's tables, so its next
+// viewer finds the target again. A system put between the two that changes an
+// entity must make the view's pass take nil (tickLocked's comment).
 
 // chanEntry is one entity's part of its channels this pass (the doc above).
 type chanEntry struct {
@@ -74,6 +88,32 @@ const (
 type chanCache struct {
 	at      map[EntityID]int32
 	entries []chanEntry
+	// each in-world player's session, the first ForEach finds with it as
+	// sessionOfLocked's walk does, made at the pass's first player (a walk
+	// over every session for each player seen: a profile of Heirloom
+	// 2026-11-29); nothing in the pass binds a session's player
+	sessOf   map[*Player]*session.Session
+	sessMade bool
+}
+
+// chanViewCheck has the view's pass check every record it makes out of the
+// tick's cache against one made afresh (this package's tests: main_test.go),
+// and panic on a byte apart.
+var chanViewCheck = false
+
+// checkViewRecordLocked is chanViewCheck's check of got, the cached record of
+// id to sess under objectID. Must be called with the lock held.
+func (w *World) checkViewRecordLocked(sess *session.Session, id EntityID, objectID uint32, got []byte) {
+	want := w.serializeEntityForChannelIn(nil, sess, id, objectID)
+	if string(got) != string(want) || (got == nil) != (want == nil) {
+		panic(fmt.Sprintf("the view's pass: entity %d (id %#x) from the tick's cache %x, made afresh %x", id, objectID, got, want))
+	}
+}
+
+// forget drops id's entry, made again at its next viewer (the view's pass:
+// visibilityPassLocked).
+func (c *chanCache) forget(id EntityID) {
+	delete(c.at, id)
 }
 
 // reset empties the cache for a new pass.
@@ -83,6 +123,31 @@ func (c *chanCache) reset() {
 	}
 	clear(c.at)
 	c.entries = c.entries[:0]
+	clear(c.sessOf)
+	c.sessMade = false
+}
+
+// sessionOfLocked is w.sessionOfLocked(p) out of the pass's index of the
+// sessions (sessOf). Must be called with the lock held.
+func (c *chanCache) sessionOfLocked(w *World, p *Player) *session.Session {
+	if w.SessionManager == nil || p == nil {
+		return nil
+	}
+	if !c.sessMade {
+		if c.sessOf == nil {
+			c.sessOf = make(map[*Player]*session.Session)
+		}
+		w.SessionManager.ForEach(func(s *session.Session) bool {
+			if q := w.sessionPlayerLocked(s); q != nil {
+				if _, ok := c.sessOf[q]; !ok {
+					c.sessOf[q] = s // the first, as sessionOfLocked's walk stops at
+				}
+			}
+			return true
+		})
+		c.sessMade = true
+	}
+	return c.sessOf[p]
 }
 
 // entryLocked is id's entry, made on its first viewer this pass. Must be
@@ -94,7 +159,7 @@ func (c *chanCache) entryLocked(w *World, id EntityID) *chanEntry {
 	c.entries = append(c.entries, chanEntry{})
 	e := &c.entries[len(c.entries)-1]
 	c.at[id] = int32(len(c.entries) - 1)
-	w.fillChanEntryLocked(e, id)
+	w.fillChanEntryLocked(e, id, c)
 	return e
 }
 
@@ -102,7 +167,10 @@ func (c *chanCache) entryLocked(w *World, id EntityID) *chanEntry {
 // channel takes (the file's doc), as the serializer made them before the
 // cache (ca939510's serializeEntityDiscIn and serializeEntityForChannelIn,
 // kept as chanlegacy_test.go's oracle). Must be called with the lock held.
-func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID) {
+//
+// c, when not nil, is the pass's cache the entry is made for: a player's
+// session is found out of its index (chanCache.sessionOfLocked).
+func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID, c *chanCache) {
 	if board := w.plateBoardLocked(id); board != nil {
 		e.kind, e.board = chanPlate, board
 		if n, ok := w.NPCs[id]; ok { // the old path looked for an NPC of any id, a plate's too
@@ -140,7 +208,11 @@ func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID) {
 		e.kind, e.p = chanPlayer, p
 		putPlayerUpdate(e.base[:], 0, p)
 		e.base[155] = 0 // the battle music's, read per viewer as before (layDiscLocked)
-		e.target = w.targetOfLocked(p)
+		if c != nil {
+			e.target = w.playerTargetLocked(p, c.sessionOfLocked(w, p))
+		} else {
+			e.target = w.targetOfLocked(p)
+		}
 		e.dyes, e.auras = p.LookDyes(), w.PieceAurasOf(p)
 	}
 }

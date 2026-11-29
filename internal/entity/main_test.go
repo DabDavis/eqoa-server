@@ -16,6 +16,12 @@ func TestMain(m *testing.M) {
 	npcSetsCheck = true
 	// every NPC class key kept is checked against one made afresh (npckey.go)
 	npcKeyCheck = true
+	// every record the view's pass makes out of the tick's channel cache is
+	// checked against one made afresh (chancache.go)
+	chanViewCheck = true
+	// every roamer the wander knows to be in the world is checked against
+	// the map (roam.go)
+	roamKnownCheck = true
 	// every channel's kept compare with its base is checked against a fresh
 	// one (session.StateUpdateData.GenerateXORDelta)
 	session.SetBaseCheck(true)

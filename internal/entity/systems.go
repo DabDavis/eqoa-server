@@ -149,7 +149,10 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	t.mark(tsBuffChannels)
 	w.guildAnnounceSystem()
 	t.mark(tsGuildAnnounce)
-	w.visibilitySystem()
+	// the view's records with the channels' pass's parts of the entities:
+	// nothing since that pass changes an entity (chancache.go's "The view's
+	// pass"); a system that does, put here, makes this nil
+	w.visibilityPassLocked(&w.chanCache)
 	w.capesSyncSystem()      // the capes on this tick's slots, to the clients that draw them (capes.go)
 	w.petDyesSyncSystem()    // the dyed pets on this tick's slots, to the clients that draw them (petdyes.go)
 	w.questHeadMarksSystem() // the quest marks over the NPCs on this tick's slots (questheadmarks.go)

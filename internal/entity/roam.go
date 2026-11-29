@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"time"
@@ -141,6 +142,15 @@ const roamActiveRange float32 = 1000
 // roamRestSkip is roamStepLocked's way past a creature resting and standing
 // (on; its tests turn it off to hold the two ways the same).
 var roamRestSkip = true
+
+// roamSeen is what findRoamersLocked's look made of an NPC near a player.
+type roamSeen uint8
+
+const (
+	roamUnseen roamSeen = iota // not yet asked (or not sharing a player's place)
+	roamFound                  // it wanders: one of the roamers
+	roamStands                 // it does not wander
+)
 
 // roamRefreshTicks is how often the creatures near players are found again.
 const roamRefreshTicks = 10
@@ -305,10 +315,43 @@ func (w *World) roamSystem(now time.Time) {
 	if w.TickCount%roamRefreshTicks == 0 || w.roamers == nil {
 		w.findRoamersLocked(now)
 	}
+	gen, n := w.npcGen, len(w.NPCs)
+	known, allIn := w.roamersInWorldLocked(), true
 	for _, npc := range w.roamers {
-		w.roamStepLocked(npc, now)
+		if w.roamersInWorldLocked() || w.NPCs[npc.ServerID] == npc {
+			if roamKnownCheck && w.NPCs[npc.ServerID] != npc {
+				panic(fmt.Sprintf("the wander: roamer %d (%s) known in the world, but the map's is %p, not %p", npc.ServerID, npc.Name, w.NPCs[npc.ServerID], npc))
+			}
+			w.roamStepInWorldLocked(npc, now)
+		} else {
+			allIn = false // taken out of the world since the creatures were found
+		}
 		w.companionsFollowLocked(npc, now) // its own pets beside it (companion.go)
 	}
+	if !known && allIn && w.npcGen == gen && len(w.NPCs) == n {
+		w.roamKnown, w.roamGen, w.roamLen = true, gen, n // every one asked of the map, and in it
+	}
+}
+
+// roamAskMap has the wander ask the map of every roamer every tick, as it did
+// before roamersInWorldLocked (its test holds the two ways the same).
+var roamAskMap = false
+
+// roamKnownCheck has the wander check each roamer it knows to be in the world
+// against the map, and panic on one that is not (this package's tests:
+// main_test.go; a test that swaps an NPC in the map by hand, keeping its
+// size, puts it through putNPCLocked instead).
+var roamKnownCheck = false
+
+// roamersInWorldLocked reports every roamer the map's own NPC under its id,
+// known without asking the map one by one (a profile of Heirloom 2026-11-29:
+// the map's look a fifth of the wander's turn): the roamers were found in the
+// map, or each asked of it, and nothing has come into or left the map since
+// (putNPCLocked and dropNPCLocked raise npcGen, and are the only ways in and
+// out but a test's by hand, which changes the map's size). Must be called
+// with the lock held.
+func (w *World) roamersInWorldLocked() bool {
+	return !roamAskMap && w.roamKnown && w.npcGen == w.roamGen && len(w.NPCs) == w.roamLen
 }
 
 // findRoamersLocked finds the wandering kind within roamActiveRange of a
@@ -316,22 +359,39 @@ func (w *World) roamSystem(now time.Time) {
 // is. Must be called with the lock held.
 func (w *World) findRoamersLocked(now time.Time) {
 	w.linkCompanionsLocked() // the creatures' own pets, who walk with them and not of themselves (companion.go)
-	found := make(map[EntityID]bool)
+	// each NPC near a player: found, or one that does not wander, which it
+	// does not near the next player either (wanders reads the NPC and the
+	// world alone, and nothing here changes them), so a town's crowd near
+	// many players is asked once a look, not once a player (the owner
+	// 2026-11-29, the tick's CPU); kept from look to look for its room
+	if w.roamSeen == nil {
+		w.roamSeen = make(map[EntityID]roamSeen)
+	}
+	seen := w.roamSeen
+	clear(seen)
 	var next []*NPC
-	var nearby []EntityID
+	nearby := w.roamNearby[:0]
 	for _, p := range w.Players {
 		nearby = w.SpatialIndex.appendRadius(nearby[:0], p.X, p.Z, roamActiveRange)
 		for _, id := range nearby {
-			npc, ok := w.NPCs[id]
-			if !ok || found[id] || !w.npcSharesLocked(npc, p) || !w.wanders(npc) {
+			if seen[id] != roamUnseen {
 				continue
 			}
-			found[id] = true
+			npc, ok := w.NPCs[id]
+			if !ok || !w.npcSharesLocked(npc, p) {
+				continue
+			}
+			if !w.wanders(npc) {
+				seen[id] = roamStands
+				continue
+			}
+			seen[id] = roamFound
 			next = append(next, npc)
 		}
 	}
+	w.roamNearby = nearby
 	for _, npc := range w.roamers {
-		if !found[npc.ServerID] {
+		if seen[npc.ServerID] != roamFound {
 			npc.stopMoving()
 			npc.roam = roamState{}
 		}
@@ -345,6 +405,7 @@ func (w *World) findRoamersLocked(now time.Time) {
 		next = []*NPC{}
 	}
 	w.roamers = next
+	w.roamKnown, w.roamGen, w.roamLen = true, w.npcGen, len(w.NPCs) // each taken from the map
 }
 
 // roamStepLocked is one tick of a creature's wander. Must be called with the
@@ -353,6 +414,12 @@ func (w *World) roamStepLocked(npc *NPC, now time.Time) {
 	if w.NPCs[npc.ServerID] != npc {
 		return // taken out of the world since the creatures were found
 	}
+	w.roamStepInWorldLocked(npc, now)
+}
+
+// roamStepInWorldLocked is roamStepLocked of a creature known to be in the
+// world. Must be called with the lock held.
+func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 	dt := float32(now.Sub(npc.roam.last).Seconds())
 	npc.roam.last = now
 	if dt > 0.5 {

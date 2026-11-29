@@ -106,6 +106,7 @@ func (w *World) wakeNPCLocked(npc *NPC) {
 func (w *World) putNPCLocked(npc *NPC) {
 	known := len(w.NPCs) == w.sets.n
 	w.NPCs[npc.ServerID] = npc
+	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
 	w.npcChangedLocked(npc)
 	if known {
 		w.sets.n = len(w.NPCs)
@@ -129,6 +130,7 @@ func (w *World) dropNPCLocked(npc *NPC) {
 	id := npc.ServerID
 	known := len(w.NPCs) == w.sets.n
 	delete(w.NPCs, id)
+	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
 	delete(w.sets.ai.m, id)
 	delete(w.sets.corpse.m, id)
 	delete(w.sets.regen.m, id)

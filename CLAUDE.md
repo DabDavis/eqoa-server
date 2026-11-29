@@ -157,7 +157,11 @@ every such place in one run).
 lays each viewer's part over it (`entity/chancache.go`: a new viewer-dependent write goes in
 `serializeEntityChannelCached` too, in `serializeEntityDiscIn`'s order); buff lines are read once a text and a
 spell's lines kept while its figures are unchanged (`entity/linecache.go`). Both are held to the old paths
-byte for byte by their tests (`chancache_test.go`, `linecache_test.go`).
+byte for byte by their tests (`chancache_test.go`, `linecache_test.go`). Since 2026-11-29 `visibilitySystem`'s
+records in a tick reuse that pass's cache: **a system put between `entityChannelSyncSystem` and the view's pass must
+change no entity**, or `tickLocked` hands the view's pass nil (`chancache.go`, "The view's pass"). The wander knows
+its roamers are the map's own while `npcGen` and the map's size hold (`roamersInWorldLocked`), so the map is written
+only by `putNPCLocked`/`dropNPCLocked`; tests check both (`chanViewCheck`, `roamKnownCheck`).
 
 **The tick timer** (`entity/ticktime.go`) times each system as a lap: a `Tick:` log line every minute, a turn past
 50 ms its own line, `#ticks` in the game.

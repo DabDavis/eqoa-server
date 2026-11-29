@@ -516,6 +516,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	guildHandler.RegisterHandlers(r)
 	// a line with links said to the guild (itemlinks.go: OpcodeItemLinkSay's route 2)
 	chatHandler.guildChat = guildHandler.chatLine
+	chatHandler.SetGuildGM(guildHandler, nil) // #makeguild (guildgm.go); its audit log below
 
 	// Register group handlers (the group is the World's: entity/group.go)
 	NewGroupHandler(gameWorld).RegisterHandlers(r)
@@ -805,6 +806,8 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		if spellStore != nil {
 			chatHandler.SetRewardStore(spellStore, charStore.DB()) // #reward (reward.go)
 		}
+		// #makeguild's audit lines (guildgm.go)
+		chatHandler.SetGuildGM(guildHandler, charStore.DB())
 
 		// /testinvis's safe mode (safemode.go)
 		chatHandler.SetSafeModeStore(charStore.DB())

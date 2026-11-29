@@ -824,6 +824,12 @@ func main() {
 	if cfg.World.HeirloomMarks {
 		log.Printf("Heirloom Marks: on (world.heirloom_marks): marks, Hot zones, the Heirloom Keeper, Relive")
 	}
+	// a level 60 epic's ability swapped at the rehabilitators
+	// (world.epic_ability_swap, handlers/rehabepic.go): off unless set
+	handlers.SetEpicAbilitySwap(cfg.World.EpicAbilitySwap)
+	if cfg.World.EpicAbilitySwap {
+		log.Printf("Rehabilitators: level 60 epic abilities swapped (world.epic_ability_swap)")
+	}
 	// /testinvis, every player's safe mode (handlers/safemode.go)
 	handlers.SetTestInvis(cfg.World.TestInvis)
 	// /noclip's GMs (handlers/noclip.go)

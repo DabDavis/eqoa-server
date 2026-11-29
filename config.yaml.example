@@ -371,6 +371,12 @@ world:
   # Off unless set.
   # heirloom_marks: true
 
+  # The rehabilitators swap a level 60 epic's ability for another of its pick
+  # (handlers/rehabepic.go): free twice a character, then a rose of renewal (item
+  # 1001, in the pack) or 5,000,000 tunar each (table rehabsettings: free_epic,
+  # price_epic). Off unless set.
+  # epic_ability_swap: true
+
   # Heirloom only. Froglok refugees from Guk hear extra lines in their class quests.
   # froglok_refugee_dialogue: true
 

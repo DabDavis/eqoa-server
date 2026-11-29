@@ -299,7 +299,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Camp fix reports | `handlers/campfixreview.go`, `cmd/campfixfile` |
 | Character transfers | `internal/transfers`, `database/transfers.go`, `internal/charmove` |
 | Password resets, account e-mail | `tcp/accountpassword.go`, `internal/accountmail`, `internal/mailer`, `tcp/station*.go`, `handlers/emailgate.go` |
-| Rehabilitators (resets) | `handlers/rehab*.go`, `database/rehab.go` |
+| Rehabilitators (resets, all free but one: a level 60 epic's ability swapped for another of its pick, twice free a character, then a rose of renewal (item 1001, unworn in the pack) or 5,000,000 tunar; `rehabsettings` `free_epic` and `price_epic`, `charresets` kind `epic`; the book, pick, count and cost in one transaction) | `handlers/rehab*.go` (the swap: `rehabepic.go`), `database/rehab.go`, `epicswap.go`, `world.epic_ability_swap` |
 | Quest marks, quest items waiting for room | `handlers/questheadmarks.go`, `handlers/questroom.go`, `quests.markers` |
 | A quest offered at a place, not only by its giver (`quests.offerworld/x/y/z/radius/height`): offered to one who may take it on stepping in, once each coming in, its words a pop-up; its map "!" there (petitions 3322/3325) | `handlers/questplaceoffer.go` |
 | A step's events at a place (`{"on":"near", ...}`, its own place or the step's): run once each coming in by a player on the step, not while a trigger among them is held by its lock (petition 3332, Tallon's fortress woken again) | `handlers/questnear.go` |

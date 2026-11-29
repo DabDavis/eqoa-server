@@ -103,15 +103,15 @@ func TestAnNPCWithNoRowIsOfTheFactionsItsKillLowers(t *testing.T) {
 
 // A creature noticing a player on its own (aggro.go) calls no one: a GM's
 // "the other won't assist unless they see you hit them". The friend stands 8
-// off the creature and 28 off the player: out of its own notice, in the call's
+// off the creature and 23 off the player: out of its own notice, in the call's
 // radius.
 func TestACreaturesOwnNoticeCallsNoOne(t *testing.T) {
 	f := newSocialFix(t)
 	f.w.SetSocialRules(map[string]SocialRule{"Gnoll Pup": {Social: true, Faction: "Blackburrow Gnolls"}})
 	// level 32: light blue to the level 40, so it notices on sight
-	a := f.npc(200, "Gnoll Pup", 32, bearBody, 1020, 1000)
-	b := f.npc(201, "Gnoll Pup", 32, bearBody, 1028, 1000)
-	c := f.npc(202, "Gnoll Pup", 32, bearBody, 1045, 1000)
+	a := f.npc(200, "Gnoll Pup", 32, bearBody, 1015, 1000)
+	b := f.npc(201, "Gnoll Pup", 32, bearBody, 1023, 1000)
+	c := f.npc(202, "Gnoll Pup", 32, bearBody, 1040, 1000)
 	f.look()
 	if !f.attacks(a) {
 		t.Fatalf("the near gnoll noticed the player: enemy %d", a.CurrentEnemy)

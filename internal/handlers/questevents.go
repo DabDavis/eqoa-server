@@ -86,8 +86,10 @@ const questSpawnLife = 10 * time.Minute
 
 // questRespawnReach is how near where a spawn-only creature stands a player on
 // a step must come for the step's lost spawns of it to be made again
-// (respawnLost): an aggressive creature's own radius.
-const questRespawnReach = entity.DefaultAggroRadius
+// (respawnLost): an aggressive creature's own radius as it was, 21. It stays 21
+// when the creatures' sight came down to 18 (entity.DefaultAggroRadius, Live
+// petition 5726): a quest's reach is not a creature's sight.
+const questRespawnReach = 21
 
 // questPopupAnswer is a popup's answer when its event names none.
 const questPopupAnswer = "OK"

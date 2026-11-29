@@ -269,3 +269,31 @@ func TestAKillWorthNothingSaysZero(t *testing.T) {
 		t.Errorf("the control, a level 5's rat: %q", lines)
 	}
 }
+
+// Live petition 5717: a kill credited to the group's most damaging member
+// (killcredit.go), who had died in the fight and stood up at a spiritmaster far
+// off, gave that member its share there. The killer is held to the range as the
+// rest are: the members by the kill share it, the one away gets none and counts
+// for none.
+func TestAKillCreditedToAFarMemberGivesItNothing(t *testing.T) {
+	k := newKillWorld(t, 60, 60, 60)
+	credited, a, b := k.players[0], k.players[1], k.players[2]
+	credited.X += 5000 // at its spiritmaster
+	npc := &NPC{ServerID: 5002, Name: "cutthroat", Level: 60, X: 1000, Z: 1000}
+
+	k.w.awardKillXPLocked(k.sess[0], credited, npc)
+	if got := earned(credited, 0); got != 0 {
+		t.Errorf("the credited member 5000 off got %d", got)
+	}
+	want := groupExp(60, 60, []int{60, 60})
+	if earned(a, 0) != want || earned(b, 0) != want {
+		t.Errorf("members by the kill %d and %d, want %d each (two sharing)", earned(a, 0), earned(b, 0), want)
+	}
+
+	// the control: the credited member by the kill shares it with them
+	k2 := newKillWorld(t, 60, 60, 60)
+	k2.w.awardKillXPLocked(k2.sess[0], k2.players[0], npc)
+	if want3 := groupExp(60, 60, []int{60, 60, 60}); earned(k2.players[0], 0) != want3 {
+		t.Errorf("credited member by the kill %d, want %d", earned(k2.players[0], 0), want3)
+	}
+}

@@ -240,7 +240,7 @@ func TestASparringDummyAsksLevelAndElement(t *testing.T) {
 		Dummy: entity.SparringDummy}
 	id := tw.add(1, spar)
 	tw.talk(id)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Level 10", "Level 20", "Level 30", "Level 40", "Level 50", "Level 60"}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Level 10", "Level 20", "Level 30", "Level 40", "Level 50", "More..."}) {
 		t.Fatalf("its first question offered %q", got)
 	}
 	tw.pick(id, 3)
@@ -260,5 +260,65 @@ func TestASparringDummyAsksLevelAndElement(t *testing.T) {
 	tw.talk(td)
 	if got := opcodes(tw.s); len(got) != 0 {
 		t.Errorf("the control: a Training Dummy answered %v", got)
+	}
+}
+
+// Every level of a sparring dummy can be picked, the 65 and 70 of 2026-11-28
+// too: on CLIENT's box of six past "More...", whose last box's "More..." goes
+// back to the first, and in one box on a client that shows them all. A number
+// past a box's answers sets nothing.
+func TestEverySparringLevelCanBePicked(t *testing.T) {
+	first := []string{"Level 10", "Level 20", "Level 30", "Level 40", "Level 50", "More..."}
+	second := []string{"Level 60", "Level 65", "Level 70", "More..."}
+	all := []string{"Level 10", "Level 20", "Level 30", "Level 40", "Level 50", "Level 60", "Level 65", "Level 70"}
+	sevens := []string{"Level 10", "Level 20", "Level 30", "Level 40", "Level 50", "Level 60", "More..."}
+	for _, tt := range []struct {
+		name  string
+		room  int        // what the client said it shows; 0 a PS2, which says nothing
+		boxes [][]string // each box in turn, the picks between them
+		picks []byte
+		level int // the level its element then sets; 0 none
+	}{
+		{"PS2, 10", 0, [][]string{first}, []byte{0}, 10},
+		{"PS2, 50", 0, [][]string{first}, []byte{4}, 50},
+		{"PS2, 60", 0, [][]string{first, second}, []byte{5, 0}, 60},
+		{"PS2, 65", 0, [][]string{first, second}, []byte{5, 1}, 65},
+		{"PS2, 70", 0, [][]string{first, second}, []byte{5, 2}, 70},
+		{"PS2, round to 20", 0, [][]string{first, second, first}, []byte{5, 3, 1}, 20},
+		{"PS2, past the second box", 0, [][]string{first, second}, []byte{5, 4}, 0},
+		{"seven answers, 70", 7, [][]string{sevens, {"Level 65", "Level 70", "More..."}}, []byte{6, 1}, 70},
+		{"eight answers, 65", 8, [][]string{all}, []byte{6}, 65},
+		{"the most answers, 70", session.MaxDialogRoom, [][]string{all}, []byte{7}, 70},
+		{"the most answers, past the box", session.MaxDialogRoom, [][]string{all}, []byte{8}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tw := newTalkWorld(t, 25362, 15716)
+			if tt.room != 0 {
+				tw.s.SetDialogRoom(tt.room)
+			}
+			spar := &entity.NPC{ServerID: 7001, Name: "Sparring Dummy", Level: 1, SpawnX: 25362, SpawnY: 54.1, SpawnZ: 15719,
+				Dummy: entity.SparringDummy}
+			id := tw.add(1, spar)
+			tw.talk(id)
+			for i, want := range tt.boxes {
+				if got := optionBox(t, tw.s); !slices.Equal(got, want) {
+					t.Fatalf("box %d offered %q, want %q", i+1, got, want)
+				}
+				tw.pick(id, tt.picks[i])
+			}
+			if tt.level == 0 {
+				if spar.Level != 1 || tw.p.PendingSpar.Asked != 0 {
+					t.Errorf("a number past the box: level %d, question %d open; want 1 and none", spar.Level, tw.p.PendingSpar.Asked)
+				}
+				return
+			}
+			if got := optionBox(t, tw.s); len(got) != len(entity.SparElements) || got[0] != "Fire" {
+				t.Fatalf("after the level it offered %q, want the elements", got)
+			}
+			tw.pick(id, 0)
+			if spar.Level != tt.level || spar.MaxHP != entity.NPCMaxHP(tt.level) {
+				t.Errorf("set to level %d with %d hit points, want %d with %d", spar.Level, spar.MaxHP, tt.level, entity.NPCMaxHP(tt.level))
+			}
+		})
 	}
 }

@@ -158,6 +158,8 @@ func (h *EquipHandler) consume(sess *session.Session, player *entity.Player, idx
 		}
 	}
 	switch err := h.eat(sess, c, time.Now()); {
+	case errors.Is(err, entity.ErrConsumeCooling):
+		return // within half a second of the last: kept, and nothing said
 	case errors.Is(err, entity.ErrConsumeDueling):
 		refuse(consumeDueling)
 		return

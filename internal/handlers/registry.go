@@ -653,8 +653,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			tradeHandler.received = qe.Received           // a traded item on a loot step (petition 5248)
 			// a kill's corpse kept for its loot steps' drops (questloot.go)
 			qe.pending, qe.placed = npcWindowHandler.QuestDropsPending, npcWindowHandler.QuestDropsPlaced
-			npcWindowHandler.workKill = qe.WorkKill // a corpse opens with its quest drops on it (petition 2980)
-			mobDetails.questRows = qe.LootChartRows // a creature's chart lists its loot steps' items (mobdetails.go)
+			qe.unpending = npcWindowHandler.QuestDropsUnpending // a kill the full queue dropped
+			npcWindowHandler.workKill = qe.WorkKill             // a corpse opens with its quest drops on it (petition 2980)
+			mobDetails.questRows = qe.LootChartRows             // a creature's chart lists its loot steps' items (mobdetails.go)
 			qe.Start()
 			r.Register(protocol.OpcodeDeleteQuest, qe.HandleDrop)
 		}

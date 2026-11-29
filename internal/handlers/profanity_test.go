@@ -221,3 +221,48 @@ func TestProfanityChoiceTiers(t *testing.T) {
 		t.Fatal("/filter from Off is not High")
 	}
 }
+
+// A shout's slurs are masked for everyone (jibrish, 2026-11-29), whichever way
+// it is sent (0x0C01, a line typed in shout mode) and on the other shard too:
+// Off hears the rest of it as said, Medium the same, High the swear starred
+// too. The controls: a say and a tell are still as said to a player with the
+// filter off, and no one's setting changes.
+func TestShoutsAlwaysMaskSlurs(t *testing.T) {
+	home, other := newChatWorld(t), newChatWorld(t)
+	linkChatWorlds(t, home, other)
+	as, ap := home.join(1, "Ann", 100, 100, 0)
+	bs, bp := home.join(2, "Bob", 110, 110, 0)
+	cs, cp := home.join(3, "Cid", 120, 120, 0)
+	ds, dp := other.join(1, "Dot", 100, 100, 0)
+	ap.ProfanityFilterOff, bp.ProfanityFilterMedium, dp.ProfanityFilterOff = true, true, true
+	slurred := "well shit " + "wet" + "backs"
+	mild, high := "well shit ********", "well **** ********"
+	rgb := [3]byte{0x3f, 0xff, 0x3f}
+	shouted := func(who, text string) line {
+		return line{op: protocol.OpcodeColoredChat, text: who + " shouts: " + text, rgb: rgb}
+	}
+	check := func() {
+		t.Helper()
+		fenceShardChat(t, home.h.shards)
+		wantShardLines(t, as, shouted("Ann", mild))
+		wantShardLines(t, bs, shouted("Ann", mild))
+		wantShardLines(t, cs, shouted("Ann", high))
+		wantShardLines(t, ds, shouted("s.Ann", mild))
+	}
+	home.send(as, protocol.OpcodeClientShout, append([]byte{2}, wide(slurred, 0)...))
+	check()
+	home.mode(as, ChatModeShout)
+	home.say(as, slurred)
+	check()
+
+	home.say(cs, slurred)
+	if got := texts(heard(t, as)); len(got) != 1 || got[0] != "Cid: "+slurred {
+		t.Errorf("a say to Ann (filter off): %v", got)
+	}
+	drainAll(as, bs, cs)
+	home.say(cs, "/tell Ann "+slurred)
+	wantShardLines(t, as, line{op: protocol.OpcodeReplyName, text: "Cid"}, tellPacket("Cid tells you, '"+slurred+"'"))
+	if !ap.ProfanityFilterOff || !bp.ProfanityFilterMedium || cp.ProfanityFilterOff || cp.ProfanityFilterMedium || !dp.ProfanityFilterOff {
+		t.Error("a shout changed someone's setting")
+	}
+}

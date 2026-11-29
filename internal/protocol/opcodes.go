@@ -1543,7 +1543,8 @@ const (
 const (
 	// OpcodeProfanityChoice is not retail, both ways. Server to client at
 	// every world entry: a u8, 1, the layout. Client to server, at once and
-	// whenever its setting changes: a u8, 0 off (lines as said), 2 Medium
+	// whenever its setting changes: a u8, 0 off (lines as said, but a shout's
+	// slurs: shoutLineFor), 2 Medium
 	// (only racial slurs masked: petition 1625), any other (1, which an older
 	// client sends for its On) High (every profane word masked); a wider
 	// answer is read by its first byte. Nothing

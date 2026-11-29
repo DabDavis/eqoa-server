@@ -848,13 +848,15 @@ func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, messag
 	}
 }
 
+// broadcastShout is a shout to every player in the world here, this shard's or
+// the other's (shardchat.go), its slurs masked for all of them (shoutLineFor).
 func (h *ChatHandler) broadcastShout(name string, message chatText, sess *session.Session, player *entity.Player) {
 	line := message.wrap(name+" shouts: ", "").made()
 	n := 0
 	self := false
 	sessions := playerSessions(h.gameWorld)
 	to := func(s *session.Session, p *entity.Player) {
-		shown := lineFor(p, line.text)
+		shown := shoutLineFor(p, line.text)
 		relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, 0x3F, 0xFF, 0x3F), line, shown, wideLineMost)
 		n++
 	}

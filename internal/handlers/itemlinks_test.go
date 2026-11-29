@@ -687,6 +687,16 @@ func TestItemLinkLinesAreFilteredWithTheNamesCounted(t *testing.T) {
 	drain(alice)
 	drain(carl)
 
+	// a shout's slurs masked for Dana too (shoutLineFor), the link still on its name
+	text = "shit, " + "wet" + "backs: Ass Kicker"
+	w.linkSay(alice, itemLinkRouteShout, noTarget, text, linkOn(text, "Ass Kicker", 0, 1))
+	if got, names := shown(dana); got != "Alice shouts: shit, ********: Ass Kicker" || !reflect.DeepEqual(names, []string{"Ass Kicker"}) {
+		t.Errorf("Dana is shown %q, links on %q", got, names)
+	}
+	drain(alice)
+	drain(bob)
+	drain(carl)
+
 	// the cut at 127 with the names counted: through the name, no link (what is
 	// left of it plain text); ending at the cut, a link (the control)
 	for _, c := range []struct {

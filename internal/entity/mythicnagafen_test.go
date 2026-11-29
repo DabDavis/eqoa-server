@@ -1093,8 +1093,8 @@ func TestMythicBreathDropped(t *testing.T) {
 }
 
 // Cinder Brand starts 10 s after the 50% gate releases on a living player other than the tank. Its burst is
-// 6 s on where that player stands; a pool lies 12 s, burning 22% of each player's maximum HP every 2 s
-// (six burns), and is put off the pads.
+// 6 s on where that player stands; a pool lies 13 s, burning 22% of each player's maximum HP from a second after
+// the burst and every 2 s (six burns).
 func TestMythicBrandAndPool(t *testing.T) {
 	r := newMythic(t, 3)
 	r.group(r.ps...)
@@ -1157,6 +1157,14 @@ func TestMythicBrandAndPool(t *testing.T) {
 	if p := st.PoolSpots[0]; distXZ(p[0], p[2], 4790, 4425) > 0.01 {
 		t.Fatalf("the pool at %v, not where its carrier stood", p)
 	}
+	if carrier.HP != startingHP || other.HP != startingHP {
+		t.Fatalf("a burn at the burst: carrier HP %d, other HP %d", carrier.HP, other.HP)
+	}
+	r.step(mythicPoolDelay - 100*time.Millisecond)
+	if carrier.HP != startingHP || other.HP != startingHP {
+		t.Fatalf("a burn within the first second: carrier HP %d, other HP %d", carrier.HP, other.HP)
+	}
+	r.step(100 * time.Millisecond)
 	if lost := startingHP - carrier.HP; lost != 2200 {
 		t.Errorf("carrier's first burn took %d, want 2200", lost)
 	}
@@ -1189,9 +1197,13 @@ func TestMythicBrandAndPool(t *testing.T) {
 			t.Fatalf("burn %d at offset %+v took %d, want %d", tick, pos, lost, want)
 		}
 	}
-	r.step(2 * time.Second)
+	r.step(1900 * time.Millisecond)
+	if st := r.state(t, inst); st.Pools != 1 {
+		t.Fatalf("the pool went before 13 s: %+v", st)
+	}
+	r.step(100 * time.Millisecond)
 	if st := r.state(t, inst); st.Pools != 0 {
-		t.Fatalf("the pool outlived 12 s: %+v", st)
+		t.Fatalf("the pool outlived 13 s: %+v", st)
 	}
 	if carrier.HP != startingHP-2200 || other.HP != startingHP {
 		t.Fatalf("unexpected extra burn: carrier HP %d, other HP %d", carrier.HP, other.HP)
@@ -1202,14 +1214,14 @@ func TestMythicPoolSendsBoundaryToItsInstance(t *testing.T) {
 	r := newMythic(t, 3)
 	inst := r.enter(t, 0)
 	f := r.w.dungeons.insts[inst].enc
-	f.brandX, f.brandY, f.brandZ = 4884, -28.72, 4398 // on the east valve, so the pool moves
+	f.brandX, f.brandY, f.brandZ = 4884, -28.72, 4398 // on the east valve
 	// A witness in another copy of the same arena must never see this marker.
 	r.ps[2].World, r.ps[2].Instance = f.world, inst+1
 	r.w.mythicBrandBurstLocked(r.w.dungeons.insts[inst], f, r.now)
 	r.w.mythicPoolsStepLocked(f, r.now)
 	pool := f.pools[0]
-	if pool.x == f.brandX && pool.z == f.brandZ {
-		t.Fatal("test pool did not move off the valve")
+	if pool.x != f.brandX || pool.z != f.brandZ {
+		t.Fatal("the pool was moved off the valve")
 	}
 	check := func(viewer int, want ...uint32) {
 		t.Helper()
@@ -1243,35 +1255,70 @@ func TestMythicPoolSendsBoundaryToItsInstance(t *testing.T) {
 			t.Fatalf("viewer %d got %v, want %v", viewer, got, want)
 		}
 	}
-	check(0, 12000)
+	check(0, 13000)
 	check(1)
 	check(2)
 	r.ps[1].World, r.ps[1].Instance = f.world, inst
 	r.w.mythicPoolsStepLocked(f, r.now.Add(5*time.Second))
-	check(0, 12000)
-	check(1, 7000)
+	check(0, 13000)
+	check(1, 8000)
 	r.ps[1].Instance = inst + 1
 	r.w.mythicPoolsStepLocked(f, r.now.Add(6*time.Second))
-	check(1, 7000, 0)
+	check(1, 8000, 0)
 	r.w.mythicClearSpawnsLocked(f) // the wipe, victory and close path
-	check(0, 12000, 0)
+	check(0, 13000, 0)
 	check(2)
 }
 
-// A pool is put off the landing, the way out and the valves.
-func TestMythicPoolOffThePads(t *testing.T) {
-	pads := [][3]float32{{4867.64, 4423.88, mythicLandingPad}, {4852, 4430, mythicExitPad}, {4884, 4398, mythicValvePad},
-		{4798, 4398, mythicValvePad}}
-	for _, at := range [][2]float32{{4867.64, 4423.88}, {4852, 4430}, {4884, 4399}, {4798, 4398}, {4860, 4427}, {4790, 4425}} {
-		x, z := mythicOffPads(at[0], at[1], pads)
-		for _, p := range pads {
-			if d := distXZ(x, z, p[0], p[1]); d < p[2]+mythicPoolRadius {
-				t.Fatalf("a pool burst at %v lies at (%.1f, %.1f), %.1f from the pad %v", at, x, z, d, p)
+// A pool lies where its player stands as the timer ends, not where it was marked or stood a tick before: on a valve,
+// at the landing and at the way out too. The player who steps out of it within its first second is not burned; one
+// who stays is.
+func TestMythicPoolWhereItsPlayerStands(t *testing.T) {
+	for name, at := range map[string][3]float32{
+		"the east valve": {4884, -28.72, 4398}, "the west valve": {4798, -29.09, 4398},
+		"by the east valve": {4876.2, -28.6, 4390}, "the landing": {4867.64, -28.79, 4423.88},
+		"the way out": {4852, -29.08, 4430}, "open ground": {4816, -28.64, 4370},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newMythic(t, 3)
+			r.group(r.ps...)
+			inst := r.enter(t, 0)
+			r.enter(t, 1)
+			in, p, stays := r.w.dungeons.insts[inst], r.ps[0], r.ps[1]
+			f, boss := in.enc, r.boss(t, inst)
+			p.X, p.Y, p.Z = 4830, -28.3, 4400 // marked here
+			f.brandOn, f.brandImpact = p.ServerID, r.now.Add(mythicBrandWarn)
+			burst := f.brandImpact
+			r.w.mythicBrandStepLocked(in, f, boss, r.now)
+			p.X, p.Y, p.Z = at[0]-1.5, at[1], at[2]
+			r.w.mythicBrandStepLocked(in, f, boss, burst.Add(-100*time.Millisecond))
+			if len(f.pools) != 0 {
+				t.Fatal("a pool before its time")
 			}
-		}
-	}
-	if x, z := mythicOffPads(4790, 4425, pads); x != 4790 || z != 4425 {
-		t.Fatalf("a pool on the west lane was moved to (%.1f, %.1f)", x, z)
+			p.X, p.Y, p.Z = at[0], at[1], at[2]
+			stays.X, stays.Y, stays.Z = at[0], at[1], at[2]
+			r.w.mythicBrandStepLocked(in, f, boss, burst)
+			if len(f.pools) != 1 {
+				t.Fatal("no pool at the burst")
+			}
+			if pl := f.pools[0]; pl.x != at[0] || pl.y != at[1] || pl.z != at[2] {
+				t.Fatalf("its player at %v, the pool at (%.1f, %.1f, %.1f)", at, pl.x, pl.y, pl.z)
+			}
+			if c := r.w.NPCs[f.pools[0].npc]; c == nil || c.X != at[0] || c.Y != at[1] || c.Z != at[2] {
+				t.Fatalf("its player at %v, the pool's body is not", at)
+			}
+			hp, stayed := p.HP, stays.HP
+			r.w.mythicPoolsStepLocked(f, burst)
+			r.w.mythicPoolsStepLocked(f, burst.Add(900*time.Millisecond))
+			if p.HP != hp || stays.HP != stayed {
+				t.Fatalf("burned within the first second: %d and %d lost", hp-p.HP, stayed-stays.HP)
+			}
+			p.X += mythicPoolRadius + 0.5
+			r.w.mythicPoolsStepLocked(f, burst.Add(time.Second))
+			if p.HP != hp || stays.HP >= stayed {
+				t.Fatalf("a second on: the one who left lost %d, the one who stayed %d", hp-p.HP, stayed-stays.HP)
+			}
+		})
 	}
 }
 

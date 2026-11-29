@@ -44,9 +44,10 @@ import (
 //     Each successful turn burns its player's hands for 60 s, locking them out of both valves. A missed window
 //     resets the first valve. A completed pair stays latched, and the guard's wounds and Nagafen's hate persist.
 //   - Cinder Brand starts after the 50% gate. Its first warning is 10 s after the release, then every 28 s. A living
-//     player other than his tank is marked and has six seconds to carry it away. A fire pool with a ten-unit radius
-//     lasts 12 s and burns each player inside for 22% of their maximum HP every 2 s, starting immediately. A pool
-//     is put off the landing, the valves and the way out.
+//     player other than his tank is marked and has six seconds to carry it away. It bursts where that player stands
+//     as the six seconds end, wherever that is, on a valve too: misplacing it is a mistake they can make. The fire
+//     pool has a ten-unit radius and lasts 13 s. Its first burn is a second after the burst, so the player who
+//     drops it can get out, then every 2 s (six burns), each 22% of the maximum HP of each player inside.
 //   - Avoidable impacts (the breath's, the brand's) at least 10 s apart, a Rising Heat pulse at least 3 s from
 //     either: a warning that would break that waits until it does not, and its next comes from when it began.
 //   - Rising Heat pulses every 20 s, starting at 1,000 damage to players and rising to 4,500 at 10 min on the
@@ -100,7 +101,8 @@ const (
 	mythicBrandFirst = 10 * time.Second
 	mythicBrandEvery = 28 * time.Second
 	mythicBrandWarn  = 6 * time.Second
-	mythicPoolFor    = 12 * time.Second
+	mythicPoolFor    = 13 * time.Second
+	mythicPoolDelay  = time.Second // from the burst to the first burn
 	mythicPoolEvery  = 2 * time.Second
 	mythicPoolPct    = 22
 
@@ -127,9 +129,6 @@ const (
 	mythicPoolRadius  float32 = 10
 	mythicPoolHeight  float32 = 4  // how far over or under a pool's floor a player stands in it
 	mythicValveReach  float32 = 10 // how near a valve a player turns it
-	mythicLandingPad  float32 = 6
-	mythicExitPad     float32 = 5
-	mythicValvePad    float32 = 5
 )
 
 // mythicGates are the gates' thresholds, in percent of his most hit points.
@@ -269,12 +268,11 @@ func (p mythicPhase) String() string {
 
 // mythicPool is a cinder pool lying.
 type mythicPool struct {
-	npc       EntityID // its body (0: none, no template row)
-	x, y, z   float32
-	until     time.Time
-	nextBurn  time.Time
-	landedAtT time.Time
-	viewers   map[*session.Session]struct{}
+	npc      EntityID // its body (0: none, no template row)
+	x, y, z  float32
+	until    time.Time
+	nextBurn time.Time
+	viewers  map[*session.Session]struct{}
 }
 
 // mythicFight is one instance's fight.
@@ -282,12 +280,8 @@ type mythicFight struct {
 	inst  uint32
 	world uint8
 	boss  EntityID
-	// valves are the East and West Valves' copies, exit the way out (its warden), landing the arrival
-	valves  [2]EntityID
-	exitX   float32
-	exitZ   float32
-	hasExit bool
-	landing HomeSpot
+	// valves are the East and West Valves' copies
+	valves [2]EntityID
 
 	phase  mythicPhase
 	pulled time.Time
@@ -371,7 +365,7 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	if !strings.EqualFold(d.Encounter, EncounterMythicNagafen) {
 		return
 	}
-	f := &mythicFight{inst: in.id, world: d.World, landing: d.Entrance, first: -1}
+	f := &mythicFight{inst: in.id, world: d.World, first: -1}
 	for _, id := range in.npcs {
 		c := w.NPCs[id]
 		if c == nil {
@@ -387,21 +381,11 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 			f.valves[1] = c.ServerID
 		}
 	}
-	// the way out: the warden standing in every instance, the nearest the landing
-	best := float32(-1)
-	for _, n := range w.NPCs {
-		if n.Temporary || n.World != d.World || !IsDungeonWarden(n.Name) {
-			continue
-		}
-		if dd := distXZ(n.X, n.Z, d.Entrance.X, d.Entrance.Z); best < 0 || dd < best {
-			best, f.exitX, f.exitZ, f.hasExit = dd, n.X, n.Z, true
-		}
-	}
 	in.enc = f
 	if f.boss == 0 {
 		log.Printf("Mythic: instance %d of %s has no %q among its creatures: no fight", in.id, d.Name, MythicBossName)
 	}
-	log.Printf("Mythic: instance %d's fight set (boss %d, valves %v, exit %v)", in.id, f.boss, f.valves, f.hasExit)
+	log.Printf("Mythic: instance %d's fight set (boss %d, valves %v)", in.id, f.boss, f.valves)
 }
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
@@ -1129,56 +1113,15 @@ func (w *World) mythicBrandStepLocked(in *dungeonInst, f *mythicFight, boss *NPC
 	log.Printf("Mythic: instance %d: Cinder Brand on %s, its burst in %v", f.inst, p.Name, mythicBrandWarn)
 }
 
-// mythicPadsLocked are the places a pool keeps off: the landing, the way out and the valves (x, z, radius).
-func (w *World) mythicPadsLocked(f *mythicFight) [][3]float32 {
-	pads := [][3]float32{{f.landing.X, f.landing.Z, mythicLandingPad}}
-	if f.hasExit {
-		pads = append(pads, [3]float32{f.exitX, f.exitZ, mythicExitPad})
-	}
-	for _, id := range f.valves {
-		if v := w.NPCs[id]; v != nil && id != 0 {
-			pads = append(pads, [3]float32{v.X, v.Z, mythicValvePad})
-		}
-	}
-	return pads
-}
-
-// mythicOffPads is (x, z) moved off every pad: a pool whose edge would reach one is put at the nearest place (on
-// rings round where it burst, a unit apart, every 15 degrees, the nearest first) whose edge reaches none.
-func mythicOffPads(x, z float32, pads [][3]float32) (float32, float32) {
-	clear := func(px, pz float32) bool {
-		for _, p := range pads {
-			if distXZ(px, pz, p[0], p[1]) < p[2]+mythicPoolRadius+0.5 {
-				return false
-			}
-		}
-		return true
-	}
-	if clear(x, z) {
-		return x, z
-	}
-	for r := float32(1); r <= 60; r++ {
-		for a := 0; a < 360; a += 15 {
-			s, c := math.Sincos(float64(a) * math.Pi / 180)
-			px, pz := x+r*float32(s), z+r*float32(c)
-			if clear(px, pz) {
-				return px, pz
-			}
-		}
-	}
-	return x, z
-}
-
-// mythicBrandBurstLocked is the brand's burst: a pool where its player stood, off the pads.
+// mythicBrandBurstLocked is the brand's burst: a pool where its player stands, whatever is there. Its fire comes with
+// its first burn: its body is in no view yet, so a cast by it now would reach no one.
 func (w *World) mythicBrandBurstLocked(in *dungeonInst, f *mythicFight, now time.Time) {
-	x, z := mythicOffPads(f.brandX, f.brandZ, w.mythicPadsLocked(f))
-	y := f.brandY
+	x, y, z := f.brandX, f.brandY, f.brandZ
 	f.brandOn, f.brandImpact = 0, time.Time{}
 	f.lastImpact = now
-	pool := mythicPool{x: x, y: y, z: z, until: now.Add(mythicPoolFor), nextBurn: now, landedAtT: now}
+	pool := mythicPool{x: x, y: y, z: z, until: now.Add(mythicPoolFor), nextBurn: now.Add(mythicPoolDelay)}
 	if c := w.mythicSpawnLocked(in, f, MythicPoolName, x, y, z, true); c != nil {
 		pool.npc = c.ServerID
-		w.broadcastNPCCastLocked(c, c.ServerID, 0, mythicPoolFX)
 	}
 	f.pools = append(f.pools, pool)
 	w.mythicTellLocked(f, mythicLinePool, mythicWarnRGB)
@@ -1202,7 +1145,7 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 					w.mythicHurtPlayerLocked(boss, p, max(1, p.MaxHPNow()*mythicPoolPct/100), mythicLinePoolHit, now)
 				}
 			}
-			if c := w.NPCs[pl.npc]; c != nil && pl.npc != 0 && pl.nextBurn.After(pl.landedAtT) {
+			if c := w.NPCs[pl.npc]; c != nil && pl.npc != 0 {
 				w.broadcastNPCCastLocked(c, c.ServerID, 0, mythicPoolFX)
 			}
 			pl.nextBurn = pl.nextBurn.Add(mythicPoolEvery)
@@ -1243,7 +1186,7 @@ func (pl *mythicPool) clearBoundary(f *mythicFight) {
 }
 
 // Send on arrival (including a reconnect partway through the burn) and clear on departure.
-// Brands are 28 seconds apart, so each instance has at most one 12-second boundary.
+// Brands are 28 seconds apart, so each instance has at most one 13-second boundary.
 func (w *World) mythicShowBoundaryLocked(f *mythicFight, pl *mythicPool, now time.Time) {
 	if w.SessionManager == nil {
 		return
@@ -1326,8 +1269,7 @@ func (w *World) mythicResetLocked(f *mythicFight, why string, now time.Time) {
 	w.mythicTellLocked(f, mythicLineWipe, mythicInfoRGB)
 	log.Printf("Mythic: instance %d back to staging (%s) after %v, %d gates released", f.inst, why,
 		now.Sub(f.pulled).Round(time.Second), f.gates)
-	*f = mythicFight{inst: f.inst, world: f.world, boss: f.boss, valves: f.valves, exitX: f.exitX, exitZ: f.exitZ,
-		hasExit: f.hasExit, landing: f.landing, first: -1}
+	*f = mythicFight{inst: f.inst, world: f.world, boss: f.boss, valves: f.valves, first: -1}
 }
 
 // mythicCompleteLocked is the boss's death: the instance complete, once.

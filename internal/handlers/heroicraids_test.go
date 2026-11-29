@@ -77,8 +77,8 @@ func mythicDistXZ(a, b [3]float32) float32 {
 
 // The recipe: world 18, Lavastorm's zone record 0 (its cell (2, 2)), one hidden dungeon entered only at the Heroic
 // Raids board, its encounter, the guard and the pool left to it; every staged place inside its box, the landing
-// and the way out beyond the boss's aggro (21), the valves on opposite sides of him, the lanes clear of the pads a
-// pool keeps off.
+// and the way out beyond the boss's aggro (21), the valves on opposite sides of him, the lanes clear of
+// the landing, the way out and the valves.
 func TestMythicNagafenRecipe(t *testing.T) {
 	r := mythicRecipe(t)
 	if r.World != 18 || len(r.Zones) != 1 || r.Zones[0].From != "LAVASTM.ESF" || r.Zones[0].Zone != 0 {

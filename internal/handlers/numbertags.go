@@ -14,18 +14,19 @@ import (
 //
 // Once the player is in the world the server offers the tags (a u8, the
 // newest layout it tells); a client that colours its numbers answers
-// OpcodeNumberTagsAnswer, a u8, the layout it reads (1 or 2) to have them and
+// OpcodeNumberTagsAnswer, a u8, the layout it reads (1 to 3) to have them and
 // 0 to stop, and from then on each 0x00DB it is sent of its own, its pet's or
 // its merc's figure carries one byte more. Layout 1 (every vanilla before
 // 2026-11-11 answers 1, whatever the offer names) has a merc's figures told as
 // its pet's; layout 2 gives them the merc's bit (petition 1613: "Is there a
 // way that the text color for mercs damage be changed to be different than
-// the chars?"). A PS2 ignores the offer, as it ignores OpcodePetEffects', and
+// the chars?"); layout 3 gives a merc's own pet's damage the merc's bit beside
+// the pet's. A PS2 ignores the offer, as it ignores OpcodePetEffects', and
 // is sent the retail body alone.
 
 // numberTagsLayout is the newest tags' layout the offer names:
 // entity/numbertags.go's.
-const numberTagsLayout = 2
+const numberTagsLayout = 3
 
 // buildNumberTagsOffer is OpcodeNumberTagsOffer from the server: a u8, the
 // layout.

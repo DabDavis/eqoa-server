@@ -561,6 +561,9 @@ func (w *World) entityChannelSyncSystem() {
 	// mercs"; pprof: entity channel sync 13% of a shard's CPU)
 	cache := &w.chanCache
 	cache.reset()
+	if w.entityChannelsSplitLocked(cache) { // on the tick's workers (tickpar_passes.go)
+		return
+	}
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
 			return true

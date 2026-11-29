@@ -25,6 +25,10 @@ func TestMain(m *testing.M) {
 	// every channel's kept compare with its base is checked against a fresh
 	// one (session.StateUpdateData.GenerateXORDelta)
 	session.SetBaseCheck(true)
+	// every scene's channel and view passes split across the tick's workers,
+	// a session or more (tickpar.go); TestTickParallelIsSerial holds both
+	// ways equal
+	tickParMin = 1
 	code := m.Run()
 	if petFixture.db != nil {
 		petFixture.db.Close()

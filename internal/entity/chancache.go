@@ -88,6 +88,7 @@ const (
 type chanCache struct {
 	at      map[EntityID]int32
 	entries []chanEntry
+	ids     []EntityID // each entry's entity
 	// each in-world player's session, the first ForEach finds with it as
 	// sessionOfLocked's walk does, made at the pass's first player (a walk
 	// over every session for each player seen: a profile of Heirloom
@@ -123,6 +124,7 @@ func (c *chanCache) reset() {
 	}
 	clear(c.at)
 	c.entries = c.entries[:0]
+	c.ids = c.ids[:0]
 	clear(c.sessOf)
 	c.sessMade = false
 }
@@ -133,21 +135,28 @@ func (c *chanCache) sessionOfLocked(w *World, p *Player) *session.Session {
 	if w.SessionManager == nil || p == nil {
 		return nil
 	}
-	if !c.sessMade {
-		if c.sessOf == nil {
-			c.sessOf = make(map[*Player]*session.Session)
-		}
-		w.SessionManager.ForEach(func(s *session.Session) bool {
-			if q := w.sessionPlayerLocked(s); q != nil {
-				if _, ok := c.sessOf[q]; !ok {
-					c.sessOf[q] = s // the first, as sessionOfLocked's walk stops at
-				}
-			}
-			return true
-		})
-		c.sessMade = true
-	}
+	c.makeSessIndex(w)
 	return c.sessOf[p]
+}
+
+// makeSessIndex makes the pass's index of the sessions by player (sessOf)
+// if it has none yet. Must be called with the lock held.
+func (c *chanCache) makeSessIndex(w *World) {
+	if c.sessMade || w.SessionManager == nil {
+		return
+	}
+	if c.sessOf == nil {
+		c.sessOf = make(map[*Player]*session.Session)
+	}
+	w.SessionManager.ForEach(func(s *session.Session) bool {
+		if q := w.sessionPlayerLocked(s); q != nil {
+			if _, ok := c.sessOf[q]; !ok {
+				c.sessOf[q] = s // the first, as sessionOfLocked's walk stops at
+			}
+		}
+		return true
+	})
+	c.sessMade = true
 }
 
 // entryLocked is id's entry, made on its first viewer this pass. Must be
@@ -157,6 +166,7 @@ func (c *chanCache) entryLocked(w *World, id EntityID) *chanEntry {
 		return &c.entries[i]
 	}
 	c.entries = append(c.entries, chanEntry{})
+	c.ids = append(c.ids, id)
 	e := &c.entries[len(c.entries)-1]
 	c.at[id] = int32(len(c.entries) - 1)
 	w.fillChanEntryLocked(e, id, c)
@@ -229,6 +239,13 @@ func (w *World) serializeEntityChannelCached(c *chanCache, s *chanScratch, sess 
 // the next call): the disc's look (layDiscLocked) in the look sess's client
 // asked for (forViewerAuras). Must be called with the lock held.
 func (w *World) layChannelLocked(e *chanEntry, s *chanScratch, sess *session.Session, objectID uint32) []byte {
+	return w.layChannelTargetLocked(e, e.target, s, sess, objectID)
+}
+
+// layChannelTargetLocked is layChannelLocked with target as whom e's entity
+// targets in place of e.target (the split view's pass: a player's target as
+// its session's tables stood at this viewer's turn, tickpar_passes.go).
+func (w *World) layChannelTargetLocked(e *chanEntry, target Entity, s *chanScratch, sess *session.Session, objectID uint32) []byte {
 	var disc, live []byte
 	if s != nil {
 		if s.disc == nil {
@@ -236,7 +253,7 @@ func (w *World) layChannelLocked(e *chanEntry, s *chanScratch, sess *session.Ses
 		}
 		disc, live = s.disc, s.live
 	}
-	buf := w.layDiscLocked(e, disc, sess, objectID)
+	buf := w.layDiscTargetLocked(e, target, disc, sess, objectID)
 	if buf == nil {
 		return nil
 	}
@@ -249,6 +266,12 @@ func (w *World) layChannelLocked(e *chanEntry, s *chanScratch, sess *session.Ses
 // write laid over it, in the order they always ran. Must be called with the
 // lock held.
 func (w *World) layDiscLocked(e *chanEntry, to []byte, sess *session.Session, objectID uint32) []byte {
+	return w.layDiscTargetLocked(e, e.target, to, sess, objectID)
+}
+
+// layDiscTargetLocked is layDiscLocked with target in place of e.target
+// (layChannelTargetLocked).
+func (w *World) layDiscTargetLocked(e *chanEntry, target Entity, to []byte, sess *session.Session, objectID uint32) []byte {
 	switch e.kind {
 	case chanNone:
 		return nil
@@ -270,7 +293,7 @@ func (w *World) layDiscLocked(e *chanEntry, to []byte, sess *session.Session, ob
 		w.petArtViewLocked(sess, npc, buf)    // a pet's art (a rank's PetArt), to a client that draws it (decorlights.go)
 		putNPCDyeTints(e.dyes, buf)           // its dyes' nearest tints (npcdyes.go, mercdyes.go)
 		putNPCDyeRobeKey(e.key, buf)          // and the robe its dyes put on
-		putChannelTargetOfLocked(w, sess, false, e.target, buf)
+		putChannelTargetOfLocked(w, sess, false, target, buf)
 		if npc.NoSelect && !npc.Dead {
 			buf[26] &^= 1 // not selectable: no Tab, no click, no target box (npctitle.go's noselect)
 		}
@@ -304,6 +327,6 @@ func (w *World) layDiscLocked(e *chanEntry, to []byte, sess *session.Session, ob
 	w.duelViewLocked(sess, p.ServerID, buf) // a duel opponent as a creature (duel.go)
 	w.pvpViewLocked(sess, p, buf)           // a foe, to be swung at (pvp.go)
 	w.ctfViewLocked(sess, p, buf)           // the arena's teams by their names' colours (ctf.go)
-	putChannelTargetOfLocked(w, sess, true, e.target, buf)
+	putChannelTargetOfLocked(w, sess, true, target, buf)
 	return buf
 }

@@ -178,14 +178,20 @@ func SyncImportedCopies(db *sql.DB, now time.Time) (int, error) {
 	rows.Close()
 	changed := 0
 	for _, p := range pairs {
-		// only a copy that differs from what its base makes is written
-		res, err := tx.Exec(fmt.Sprintf(`UPDATE itempattern SET (%s) = (SELECT %s FROM itempattern WHERE patternid = ?)
-			WHERE patternid = ? AND (%s) IS NOT (SELECT %s FROM itempattern WHERE patternid = ?)`,
-			set, from, set, from), p[1], p[0], p[1])
+		// a column a GM changed on the copy since the last start is the copy's own (copyedits.go)
+		ed, err := copyEditsBefore(tx, p[0], cols, nil)
 		if err != nil {
+			return 0, fmt.Errorf("copy %d: %w", p[0], err)
+		}
+		// only a copy that differs from what its base makes is written
+		if _, err := tx.Exec(fmt.Sprintf(`UPDATE itempattern SET (%s) = (SELECT %s FROM itempattern WHERE patternid = ?)
+			WHERE patternid = ? AND (%s) IS NOT (SELECT %s FROM itempattern WHERE patternid = ?)`,
+			set, from, set, from), p[1], p[0], p[1]); err != nil {
 			return 0, fmt.Errorf("copy %d of record %d: %w", p[0], p[1], err)
 		}
-		if n, _ := res.RowsAffected(); n > 0 {
+		if ch, err := ed.after(tx, cols); err != nil {
+			return 0, fmt.Errorf("copy %d: %w", p[0], err)
+		} else if ch {
 			changed++
 		}
 		if _, err := tx.Exec(`DELETE FROM itemeffect WHERE patternid = ?`, p[0]); err != nil && !strings.Contains(err.Error(), "no such table") {

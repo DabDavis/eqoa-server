@@ -49,7 +49,7 @@ import (
 // next return (campTable.revert).
 
 // campKeepOut is how near a camp's spawns no wander leg comes: a creature's
-// aggro reach (DefaultAggroRadius, 21) and more, so a roamer passing by walks
+// aggro reach (DefaultAggroRadius, 18) and more, so a roamer passing by walks
 // into none of the camp's fights.
 const campKeepOut float32 = 30
 

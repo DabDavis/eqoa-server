@@ -158,6 +158,7 @@ type World struct {
 	corpseOpenAfter time.Duration
 	respawnRows     map[EntityID]time.Duration // a GM's by the npcs row (corpse.go, table npcrespawn)
 	onCorpseGone    CorpseGoneFunc
+	raidLoot        RaidLootFunc // raidclose.go
 	// onCorpseLeft hears the corpses left as copies, and corpsesLeft are those left
 	// in a tick, told after it (corpselinger.go); corpseLinger is how long a lootable
 	// corpse lies from its death

@@ -55,6 +55,9 @@ func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 			return fmt.Sprintf("%s is in progress. New players can enter after the pull ends.", d.Name)
 		}
 	}
+	if in.raidPull != nil && !in.raidPull[char] && w.raidWonLocked(in) {
+		return fmt.Sprintf(raidLineLocked, d.Name) // raidclose.go
+	}
 	chars := w.raidOccupantsLocked(in)
 	if !chars[char] && len(chars) >= heroicRaidCap {
 		return fmt.Sprintf("%s already has %d players. Wait for a spot to open.", d.Name, heroicRaidCap)

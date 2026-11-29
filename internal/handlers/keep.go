@@ -197,6 +197,8 @@ type KeptRight struct {
 	Group uint32   `json:"group,omitempty"`
 	// OpenAt is when the corpse is anyone's (lootrights.go), absent never
 	OpenAt *time.Time `json:"open_at,omitempty"`
+	// Fought are a Heroic Raid's fighters (lootrights.go), absent for any other
+	Fought []uint32 `json:"fought,omitempty"`
 }
 
 // keptRight is the kill group h holds for the corpse of the death died, nil
@@ -219,6 +221,10 @@ func (h *NPCWindowHandler) keptRight(id entity.EntityID, died time.Time) *KeptRi
 		k.Chars = append(k.Chars, c)
 	}
 	sort.Slice(k.Chars, func(i, j int) bool { return k.Chars[i] < k.Chars[j] })
+	for c := range r.fought {
+		k.Fought = append(k.Fought, c)
+	}
+	sort.Slice(k.Fought, func(i, j int) bool { return k.Fought[i] < k.Fought[j] })
 	return k
 }
 
@@ -310,6 +316,12 @@ func RestoreCorpsesAs(kept []KeptCorpse, ids map[entity.EntityID]entity.EntityID
 			}
 			for _, c := range k.Right.Chars {
 				r.chars[c] = true
+			}
+			for _, c := range k.Right.Fought {
+				if r.fought == nil {
+					r.fought = map[uint32]bool{}
+				}
+				r.fought[c] = true
 			}
 			h.killRights.Store(id, r)
 		}

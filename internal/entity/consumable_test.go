@@ -469,10 +469,10 @@ func TestAMealInAFightTicksOnceThenEnds(t *testing.T) {
 	}
 }
 
-// Food and drink share half a second between uses (the user, 2026-11-28):
+// Food and drink share a second between uses (the user, 2026-11-29):
 // within it neither is taken, whatever the item, and nothing is healed or
 // changed, and a refused use starts no wait of its own, so pressing it all
-// along still takes the next at the half second. The controls: one refused
+// along still takes the next at the second. The controls: one refused
 // for its eater's death starts none, and another player's use is its own.
 func TestConsumeCooldown(t *testing.T) {
 	w, sess, p, now := newEater(t)
@@ -488,7 +488,7 @@ func TestConsumeCooldown(t *testing.T) {
 	if err := w.Consume(sess, bread, now); err != nil {
 		t.Fatalf("after a use refused: %v", err)
 	}
-	for _, after := range []time.Duration{0, 100 * time.Millisecond, 499 * time.Millisecond} {
+	for _, after := range []time.Duration{0, 500 * time.Millisecond, 999 * time.Millisecond} {
 		for _, c := range []Consumable{bread, ration, water} {
 			if err := w.Consume(sess, c, now.Add(after)); err != ErrConsumeCooling {
 				t.Fatalf("%s %v after the bread: %v, want ErrConsumeCooling", c.Name, after, err)
@@ -508,13 +508,13 @@ func TestConsumeCooldown(t *testing.T) {
 		t.Errorf("another player's bread: %v", err)
 	}
 
-	if err := w.Consume(sess, water, now.Add(500*time.Millisecond)); err != nil {
-		t.Fatalf("water at the half second: %v", err)
+	if err := w.Consume(sess, water, now.Add(time.Second)); err != nil {
+		t.Fatalf("water at the second: %v", err)
 	}
-	if err := w.Consume(sess, bread, now.Add(999*time.Millisecond)); err != ErrConsumeCooling {
-		t.Errorf("bread 499 ms after the water: %v, want ErrConsumeCooling", err)
+	if err := w.Consume(sess, bread, now.Add(1999*time.Millisecond)); err != ErrConsumeCooling {
+		t.Errorf("bread 999 ms after the water: %v, want ErrConsumeCooling", err)
 	}
-	if err := w.Consume(sess, bread, now.Add(time.Second)); err != nil {
-		t.Errorf("bread half a second after the water: %v", err)
+	if err := w.Consume(sess, bread, now.Add(2*time.Second)); err != nil {
+		t.Errorf("bread a second after the water: %v", err)
 	}
 }

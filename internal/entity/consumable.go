@@ -56,11 +56,11 @@ const (
 const ConsumableDuration = time.Minute
 
 // ConsumeCooldown is the least time between a player's uses of food and
-// drink, one for both and every item of either (the user, 2026-11-28: "a
-// 500ms internal cooldown between uses"): each use gives its first tick at
-// once, so pressing it over and over healed as fast as it was pressed. It is
-// the server's alone; nothing is shown for it. A refused use starts none.
-const ConsumeCooldown = 500 * time.Millisecond
+// drink, one for both and every item of either (the user, 2026-11-29: "1
+// second", the 500 ms it was from 2026-11-28): each use gives its first tick
+// at once, so pressing it over and over healed as fast as it was pressed. It
+// is the server's alone; nothing is shown for it. A refused use starts none.
+const ConsumeCooldown = time.Second
 
 // Consumable is a meal or a drink being taken: its item's name and icon, as
 // the effects channel shows them, and its HoT (a meal) or PoT (a drink); Also

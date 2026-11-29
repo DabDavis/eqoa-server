@@ -1411,6 +1411,88 @@ func TestMythicRisingHeat(t *testing.T) {
 	pulse(7500, 4258)
 }
 
+// shownHit fails unless the messages sent to player i since the last look hold one number of n on it and the line
+// saying so, and no smaller one.
+func (r *mythicRig) shownHit(t *testing.T, i, n int, line string) {
+	t.Helper()
+	me := r.ss[i].PlayerObjectID()
+	var got []int64
+	msgs := drain(r.ss[i])
+	for _, m := range msgs {
+		if opOfMsg(m) != protocol.OpcodeDamageIndication {
+			continue
+		}
+		rd := &vims{b: m[2:]}
+		rd.u32() // whose it is
+		if amount := int64(rd.signed()); rd.u32() == me {
+			got = append(got, amount)
+		}
+	}
+	if !slices.Equal(got, []int64{int64(-n)}) {
+		t.Errorf("numbers on the player %v, want one of %d", got, -n)
+	}
+	if want, ls := fmt.Sprintf(line, n), linesOf(msgs); !mythicHasLine(ls, want) {
+		t.Errorf("no line %q in %q", want, ls)
+	}
+}
+
+// Every one of his fires is shown whole, whatever hit points are left: a GM in #testmode at 1 HP reads the Rising
+// Heat's and the aura's real figures and stands at 1 HP, and one out of it reads its killing hit's, dead at 0 HP.
+func TestMythicFireShownInFull(t *testing.T) {
+	r := newMythic(t, 2)
+	r.group(r.ps...)
+	inst := r.enter(t, 0)
+	r.enter(t, 1)
+	boss := r.boss(t, inst)
+	gm, mortal := r.ps[0], r.ps[1]
+	if on, ok := r.w.ToggleGMTestMode(gm.ServerID); !on || !ok {
+		t.Fatalf("test mode on: %v %v", on, ok)
+	}
+	clear := func() {
+		for _, s := range r.ss {
+			for len(drain(s)) > 0 {
+			}
+		}
+	}
+	r.pull(boss, gm)
+
+	// the Rising Heat's first pulse: 1,000 on the GM at 1 HP, and on one with 600 left, whom it kills
+	r.step(r.state(t, inst).NextHeat.Sub(r.now) - 100*time.Millisecond)
+	gm.HP, mortal.HP = 1, 600
+	clear()
+	r.step(100 * time.Millisecond)
+	r.shownHit(t, 0, 1000, mythicLineHeat)
+	r.shownHit(t, 1, 1000, mythicLineHeat)
+	if gm.HP != 1 || gm.respawnPending() {
+		t.Fatalf("the GM in test mode: HP %d, respawn pending %v", gm.HP, gm.respawnPending())
+	}
+	if mortal.HP != 0 || !mortal.respawnPending() {
+		t.Fatalf("the player killed: HP %d, respawn pending %v", mortal.HP, mortal.respawnPending())
+	}
+
+	// nothing more lands on, or is shown to, the dead
+	clear()
+	r.w.mu.Lock()
+	r.w.mythicHurtPlayerLocked(boss, mortal, 1000, mythicLineHeat, r.now)
+	r.w.mu.Unlock()
+	if msgs := drain(r.ss[1]); mortal.HP != 0 || len(msgs) != 0 {
+		t.Fatalf("a hit on the dead: HP %d, %d messages", mortal.HP, len(msgs))
+	}
+
+	// the fire around him while he shields: 500 on the GM at 1 HP
+	gm.HP = gm.MaxHP
+	r.toGate(t, inst, boss, 0)
+	gm.X, gm.Y, gm.Z = boss.X+npcReach(boss)-0.1, boss.Y, boss.Z
+	r.step(r.state(t, inst).NextAura.Sub(r.now) - 100*time.Millisecond)
+	gm.HP = 1
+	clear()
+	r.step(100 * time.Millisecond)
+	r.shownHit(t, 0, mythicAuraDamage, mythicLineAuraHit)
+	if gm.HP != 1 || gm.respawnPending() {
+		t.Fatalf("the GM in his fire: HP %d, respawn pending %v", gm.HP, gm.respawnPending())
+	}
+}
+
 // A wipe puts the room back to staging: no living player on the island for 3 s, and the boss is home at full
 // health, his gates closed again, the guard gone; the next pull starts over.
 func TestMythicWipeResets(t *testing.T) {

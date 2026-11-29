@@ -409,7 +409,8 @@ func (h *ClassMasteryHandler) buy(sess *session.Session, token uint32, id int) [
 	SendColoredChat(sess, fmt.Sprintf("You have bought %s for %d mastery points.", res.Rank.Name, res.Paid), 255, 255, 0)
 	gives, takes := res.Rank.BookChange()
 	h.giveAbilities(sess, p, gives)
-	h.takeAbilities(sess, p, takes)
+	_, took := h.takeAbilitiesIDs(sess, p.CharServerID, takes)
+	h.noteTaken(p.CharServerID, []*entity.CMRank{res.Rank}, took) // cmtaken.go
 	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
 	bought := cmBig(func(w *buffer.Writer) {
 		w.WriteByte(cmRespBought)
@@ -505,7 +506,8 @@ func (h *ClassMasteryHandler) remove(sess *session.Session, token uint32, id int
 	if res.Rank != nil {
 		name = res.Rank.Name
 		h.takeAbilities(sess, p, res.TakeOut) // what the ranks kept give or replace stays (entity's cmRemovalBookLocked)
-		h.giveAbilities(sess, p, res.GiveBack)
+		// what it replaced, back as far as it took it (cmtaken.go)
+		h.giveAbilities(sess, p, h.heldBack(p.CharServerID, res.Removed, res.GiveBack))
 	}
 	SendColoredChat(sess, fmt.Sprintf("You have removed %s: its %d mastery points are gone, to be earned again.", name, res.Paid), 255, 255, 0)
 	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
@@ -594,8 +596,15 @@ func (h *ClassMasteryHandler) takeAbilities(sess *session.Session, p *entity.Pla
 // book gave it); one the book holds at an index of 252 or more (no index of
 // its own) the client shows gone at the next login, as it says.
 func (h *ClassMasteryHandler) takeAbilitiesFrom(sess *session.Session, serverID uint32, abilities []entity.CMAbility) []string {
+	gone, _ := h.takeAbilitiesIDs(sess, serverID, abilities)
+	return gone
+}
+
+// takeAbilitiesIDs is takeAbilitiesFrom, also giving the ids of the spells it took (those
+// the book held).
+func (h *ClassMasteryHandler) takeAbilitiesIDs(sess *session.Session, serverID uint32, abilities []entity.CMAbility) ([]string, []int) {
 	if h.store == nil {
-		return nil
+		return nil, nil
 	}
 	defer lockBook(serverID)() // booklock.go: one change to a book at a time
 	index := map[int]int{}     // spell -> display index, the book's before the change
@@ -607,6 +616,7 @@ func (h *ClassMasteryHandler) takeAbilitiesFrom(sess *session.Session, serverID 
 		}
 	}
 	var gone, later []string
+	var ids []int
 	for _, a := range abilities {
 		if a.SpellID <= 0 {
 			continue
@@ -620,6 +630,7 @@ func (h *ClassMasteryHandler) takeAbilitiesFrom(sess *session.Session, serverID 
 			continue
 		}
 		gone = append(gone, a.Name)
+		ids = append(ids, a.SpellID)
 		if i, known := index[a.SpellID]; sess != nil && known && i < 252 {
 			SendAbilityRemove(sess, i)
 		} else {
@@ -629,7 +640,7 @@ func (h *ClassMasteryHandler) takeAbilitiesFrom(sess *session.Session, serverID 
 	if sess != nil && len(later) > 0 {
 		SendColoredChat(sess, strings.Join(later, ", ")+" will be gone from your book at your next login.", 255, 255, 0)
 	}
-	return gone
+	return gone, ids
 }
 
 // setShare keeps the player's share of experience going to mastery points
@@ -755,7 +766,7 @@ func (h *ClassMasteryHandler) resetMasteries(who *session.Session) cmReset {
 	list := h.gameWorld.CMList(who, h.cmKnowsOf(p))
 	gone, back := entity.CMRemovalBook(h.ranksOf(res.Removed), nil) // the ranks as one (entity.CMRemovalBook)
 	h.takeAbilities(who, p, gone)
-	h.giveAbilities(who, p, back)
+	h.giveAbilities(who, p, h.heldBack(p.CharServerID, res.Removed, back)) // cmtaken.go
 	for i, id := range res.Removed {
 		flags := flagsLastOf(i, len(res.Removed), list)
 		queueReliable(who, protocol.OpcodeClassMasteryServer, cmBig(func(w *buffer.Writer) {
@@ -824,7 +835,7 @@ func (h *ClassMasteryHandler) ResetOffline(serverID uint32, name string) string 
 	if h.gameWorld != nil {
 		out, back := entity.CMRemovalBook(h.ranksOf(ids), nil) // the ranks as one (entity.CMRemovalBook)
 		h.takeAbilitiesFrom(nil, serverID, out)
-		h.giveAbilitiesTo(nil, serverID, name, back)
+		h.giveAbilitiesTo(nil, serverID, name, h.heldBack(serverID, ids, back)) // cmtaken.go
 	}
 	log.Printf("GM: masteries of '%s' (offline) reset, %d ranks, %d points back (%s)", name, len(ids), back, entity.MasteryLine(PlayerMastery(m)))
 	return fmt.Sprintf("%s (not in the world: at the next login): %d masteries taken away, %d points back: %s",

@@ -1140,6 +1140,10 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// pages, a PS2 ignores the offer; none where the QoL additions are off for it
 	SendBestiaryOffer(sess)
 
+	// Offer the Board of Memories' window (memoryboard.go): a client without one, a PS2
+	// among them, ignores it and is asked in the board's boxes
+	SendMemoryBoardOffer(sess)
+
 	// The four weapon sets (gearsets.go): SOE's live client reads them, a PS2
 	// skips them
 	if h.gearSets != nil {

@@ -1695,6 +1695,29 @@ const (
 	OpcodeBestiaryData GameOpcode = 0x7EF5
 )
 
+// The Board of Memories' window (handlers/memoryboard.go). Not retail. A PS2 and an
+// older vanilla ignore the offer and never answer it: the board lists in its boxes.
+const (
+	// OpcodeMemoryBoard is the window's offer, a u32 1, sent at the world entry.
+	// A client that shows it answers with a u32, nonzero to be shown it.
+	OpcodeMemoryBoard GameOpcode = 0x7ED8
+	// OpcodeMemoryBoardData, server to client, is a part of the board's list: a u8
+	// version (1), a u8 of flags (1 the list's first part, which empties the one
+	// kept; 2 its last; 4 the window is to open, with the first alone), a zigzag
+	// count, then for each row a zigzag id, the zigzag id of the row it is an alt of
+	// (0 none), a u8 (1 the player's own), a u8 of how many accounts claim that
+	// character on that server (255 at most), and four strings (as a who list's
+	// name: a u32 count and the bytes): the name, the guild ("" none), the server
+	// and the character here its player shows beside it ("" hidden).
+	//
+	// Client to server: a u8, 1 the list asked for again (answered whole when the
+	// board is in reach, else with an empty first and last part), or 2 a letter: a
+	// zigzag id of the row it is for, the wide subject and the wide text. A letter
+	// is answered as the mail answers a send (0x0D41 sub 1: 1 sent, 12 not), a
+	// refusal said in red before it.
+	OpcodeMemoryBoardData GameOpcode = 0x7ED9
+)
+
 // =============================================================================
 // Game Version Constants
 // =============================================================================
@@ -2132,6 +2155,10 @@ func (op GameOpcode) String() string {
 		return "FactionTrackAnswer"
 	case OpcodeFactionTrackData:
 		return "FactionTrackData"
+	case OpcodeMemoryBoard:
+		return "MemoryBoard"
+	case OpcodeMemoryBoardData:
+		return "MemoryBoardData"
 	case OpcodeSurnameOffer:
 		return "SurnameOffer"
 	case OpcodeSurnames:

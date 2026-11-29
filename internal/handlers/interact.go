@@ -133,6 +133,8 @@ type InteractHandler struct {
 	bugBoard *BugBoard
 	// ideaBoard is the Idea Contributors board's talk (ideaboard.go); nil: the board says it cannot be read
 	ideaBoard *IdeaBoard
+	// memories is the Board of Memories (memoryboard.go); nil: the board says it cannot be read
+	memories *MemoryBoard
 }
 
 // SetDialogLines gives the handler npcdialog's reader (database.NPCDialog).
@@ -428,6 +430,11 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	}
 	// The Idea Contributors board (ideaboard.go): the players whose feature requests were adopted.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.ideaBoard.Talk(sess, player, npc) {
+		return nil
+	}
+
+	// The Board of Memories (memoryboard.go): who the players were on other servers.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.memories.Talk(sess, player, npc) {
 		return nil
 	}
 
@@ -853,6 +860,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// a board's offer (boardinvis.go); an old one does nothing
 	if h.answerBoardInvis(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// the Board of Memories' (memoryboard.go); an old one does nothing
+	if h.memories.Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// a talk tree's (npctalk.go); an old one does nothing

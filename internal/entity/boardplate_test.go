@@ -152,6 +152,140 @@ func TestAKeepRestartKeepsAPlate(t *testing.T) {
 	}
 }
 
+// A titled board brings its title after its plate: the same plate titleOver
+// higher and titleBehind it, under the title in its colour, its name still on
+// its own. To a camera before the board the name is the nearer of the two
+// wherever their words meet, so it is the title a client drops. A keep
+// restart keeps both. Its title taken off, or the board dead, it brings none; a
+// board without one, and a titled NPC that is no board, bring what they did.
+func TestATitledBoardBringsItsTitleToo(t *testing.T) {
+	w, sess := slotsFixture(t, 0)
+	board := &NPC{ServerID: 162678, Name: "Board of Memories", Title: "Find old friends", TitleColor: 2, X: 1005, Y: 54, Z: 1000, Facing: 1.25,
+		ModelID: int64(PaperedBoardBody), Size: 1, NPCType: 0x80, Level: 1, HP: 10, MaxHP: 10}
+	plain := &NPC{ServerID: 162679, Name: "Idea Contributors", X: 1006, Z: 1000, ModelID: int64(PaperedBoardBody), Size: 1, NPCType: 0x80, Level: 1, HP: 10, MaxHP: 10}
+	person := &NPC{ServerID: 162680, Name: "Dabrish", Title: "XP/CM's", X: 1007, Z: 1000, ModelID: bodyHumanMale, Size: 1, NPCType: 0x80, Level: 1, HP: 10, MaxHP: 10}
+	for _, n := range []*NPC{board, plain, person} {
+		w.NPCs[n.ServerID] = n
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	}
+	visible(w, sess)
+	vs := GetOrCreateVisibility(sess)
+	want := []EntityID{board.ServerID, plateID(board), boardTitleID(board), plain.ServerID, plateID(plain), person.ServerID, plateID(person), 0}
+	for i, id := range want {
+		if vs.ChannelEntity[i] != id {
+			t.Fatalf("slots %#x, want %#x", vs.ChannelEntity[:len(want)], want)
+		}
+	}
+	plate := w.serializeEntityForChannel(sess, plateID(board), 7)
+	title := w.serializeEntityForChannel(sess, boardTitleID(board), 7)
+	named := func(b []byte, s string) bool { return string(b[116:116+len(s)]) == s && b[116+len(s)] == 0 }
+	if !named(plate, board.Name) || !named(title, board.Title) {
+		t.Errorf("named %q and %q", plate[116:140], title[116:140])
+	}
+	height := func(b []byte) float64 {
+		return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[36:40])) * humanPlate)
+	}
+	if p, ti := height(plate), height(title); math.Abs(p-3.5) > 1e-5 || math.Abs(ti-4.3) > 1e-5 {
+		t.Errorf("the plate's name at %v, the title's at %v; want 3.5, 4.3", p, ti)
+	}
+	// where a client has it (three bytes a coordinate, 128 to the unit), its words at their height over the feet
+	at := func(b []byte) (x, y, z float64) {
+		c := func(i int) float64 { return float64(int32(b[i])<<16|int32(b[i+1])<<8|int32(b[i+2])) / 128 }
+		return c(6), c(9) + height(b), c(12)
+	}
+	met := 0
+	for _, facing := range []float64{0, math.Pi / 2, 1.25, -2.5} {
+		board.Facing = float32(facing)
+		px, py, pz := at(serializePlateID(plateID(board), 7, board))
+		tx, ty, tz := at(serializePlateID(boardTitleID(board), 7, board))
+		for away := 8.0; away <= 22; away += 2 {
+			for up := 1.0; up <= 7; up++ { // the camera's height over the board's foot
+				for side := -0.6; side <= 0.6; side += 0.3 { // and how far round it, in radians
+					ex, ey, ez := px+away*math.Sin(facing+side), 54+up, pz+away*math.Cos(facing+side)
+					far := func(x, y, z float64) float64 { return math.Sqrt((x-ex)*(x-ex) + (y-ey)*(y-ey) + (z-ez)*(z-ez)) }
+					n, ti := far(px, py, pz), far(tx, ty, tz)
+					// the gap between the two on a screen 960 high at a 55 degree view, their words 47 high:
+					// from 60, with room to spare, they may meet
+					gap := (ty - py) * (away / n) / n * 480 / math.Tan(55*math.Pi/360)
+					if gap < 60 {
+						met++
+					}
+					if gap < 60 && n >= ti {
+						t.Errorf("facing %.2f, the camera %v off, %v up, %.1f round: the name %.3f away, the title %.3f", facing, away, up, side, n, ti)
+					}
+				}
+			}
+		}
+	}
+	if met == 0 {
+		t.Error("the two never met: nothing was checked")
+	}
+	board.Facing = 1.25
+	if title[26] != 0 || title[154] != 1 || title[142] != 3 || title[157] != 1 || plate[142] == 3 {
+		t.Errorf("the title: selectable %d, hidden %d, colour %d %d; the plate's %d", title[26], title[154], title[142], title[157], plate[142])
+	}
+
+	k := w.KeepView(sess)
+	clearView := func() {
+		for i := range vs.ChannelEntity {
+			vs.ChannelEntity[i], vs.ChannelObjectID[i] = 0, 0
+		}
+	}
+	clearView()
+	if kept, gone := w.RestoreView(sess, k); kept != 7 || gone != 0 || vs.ChannelEntity[1] != plateID(board) || vs.ChannelEntity[2] != boardTitleID(board) {
+		t.Errorf("restored %d kept, %d gone: %#x", kept, gone, vs.ChannelEntity[:8])
+	}
+	board.Title = ""
+	if w.plateBoardLocked(boardTitleID(board)) != nil || w.plateBoardLocked(plateID(board)) != board {
+		t.Error("the title taken off: its plate alone")
+	}
+	clearView()
+	if kept, gone := w.RestoreView(sess, k); kept != 6 || gone != 1 {
+		t.Errorf("the title off, restored %d kept, %d gone", kept, gone)
+	}
+	board.Title, board.Dead = "Find old friends", true
+	for _, id := range []EntityID{boardTitleID(board), boardTitleID(plain), boardTitleID(person), boardTitleIDBase + 999} {
+		if w.plateBoardLocked(id) != nil {
+			t.Errorf("%#x is a board's title", id)
+		}
+	}
+}
+
+// The tick's workers show a titled board as one thread does, to the byte (splitBoth), its title and its name in
+// several viewers' slots, as the title is changed, taken off and given again.
+func TestATitledBoardInASplitPass(t *testing.T) {
+	c := newChanScene(t)
+	w := c.r.w
+	board := &NPC{ServerID: 990001, Name: "Board of Memories", Title: "Find old friends", TitleColor: 2, X: c.r.p.X + 0.5, Y: c.r.p.Y, Z: c.r.p.Z,
+		World: c.r.p.World, ModelID: int64(PaperedBoardBody), Size: 1, NPCType: 0x80, Level: 1, HP: 10, MaxHP: 10}
+	w.mu.Lock()
+	w.putNPCLocked(board)
+	w.SpatialIndex.Insert(board.ServerID, board.X, board.Z)
+	w.mu.Unlock()
+	for step, title := range []string{"Find old friends", "Find old friends", "Old friends", "", "", "Find old friends"} {
+		w.mu.Lock()
+		board.Title = title
+		w.mu.Unlock()
+		splitBoth(t, w, c.viewers, true, "cached: "+title)
+		splitBoth(t, w, c.viewers, false, "alone: "+title)
+		names, titles := 0, 0
+		for _, s := range c.viewers {
+			for _, id := range GetOrCreateVisibility(s).ChannelEntity {
+				switch id {
+				case plateID(board):
+					names++
+				case boardTitleID(board):
+					titles++
+				}
+			}
+		}
+		if want := title != ""; names < 4 || want && titles < 4 || !want && titles != 0 {
+			t.Errorf("step %d (%q): %d of %d viewers see its name, %d its title", step, title, names, len(c.viewers), titles)
+		}
+		c.tick()
+	}
+}
+
 // Which NPCs are boards with a plate: the papered board whatever its name; on
 // the sign post and the grave's body (no name node either) one named as a
 // board; nothing else on them, and no CSprite with a name node of its own.

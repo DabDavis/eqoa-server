@@ -546,6 +546,15 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	mailHandler.SetItems(npcWindowHandler) // what a gram carries moves through its lists (mailattach.go)
 	mailHandler.RegisterHandlers(r)
 
+	// Register the Board of Memories (0x7ED8, 0x7ED9 both ways; memoryboard.go):
+	// its letters go through the mail
+	if charStore != nil && charStore.DB() != nil {
+		memories := NewMemoryBoard(gameWorld, charStore.DB(), mailHandler.deliverToAccount)
+		memories.RegisterHandlers(r)
+		// a line for it comes in any chat mode, the guild's by its own message
+		interactHandler.memories, chatHandler.memories, guildHandler.memories = memories, memories, memories
+	}
+
 	// Register customer service (0x0AA1 in, 0x07B0 out; support.go): the
 	// petitions table, which the GM panel's Petitions page answers
 	var petitions petitionStore

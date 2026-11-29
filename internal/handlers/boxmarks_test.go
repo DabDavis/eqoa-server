@@ -58,6 +58,7 @@ var boxMarks = map[string]uint32{
 	"keeperBoxMark":      keeperBoxMark,  // keeper.go
 	"reliveBoxMark":      reliveBoxMark,  // relive.go
 	"talkBoxMark":        talkBoxMark,
+	"memoryBoxMark":      memoryBoxMark,             // memoryboard.go
 	"introBoxMark":       introBoxMark,              // cityintro.go
 	"placeTextBoxMark":   entity.PlaceTextBoxMark(), // entity/placetexts.go
 }

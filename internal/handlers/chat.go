@@ -118,6 +118,7 @@ type ChatHandler struct {
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
 	// mercs and familiars are /merc's and /familiar's (merc.go, familiar.go)
 	mercs     *Mercs
+	memories  *MemoryBoard // the line the Board of Memories waits for (memoryboard.go)
 	familiars *Familiars
 
 	// raid is the raid's handler: its loot's rolls and master looter (raidcmds.go)
@@ -184,8 +185,9 @@ func (h *ChatHandler) HandleChangeChatMode(sess *session.Session, msg *protocol.
 	h.mu.Lock()
 	h.modes[player.ServerID] = mode
 	h.mu.Unlock()
-	h.portal.ModeChanged(player) // a line right after it is a /command's (summonportal.go)
-	h.mercs.ModeChanged(player)  // and no team's name (mercteam.go)
+	h.portal.ModeChanged(player)   // a line right after it is a /command's (summonportal.go)
+	h.mercs.ModeChanged(player)    // and no team's name (mercteam.go)
+	h.memories.ModeChanged(player) // nor the Board of Memories' (memoryboard.go)
 	log.Printf("ChangeChatMode: %s mode=%d", player.Name, mode)
 	return nil
 }
@@ -716,6 +718,10 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 	if h.mercs.TakeTeamName(sess, player, message) {
 		return
 	}
+	// and what the Board of Memories is waiting for (memoryboard.go)
+	if h.memories.TakeLine(sess, player, message) {
+		return
+	}
 
 	if !h.gmChatGate(sess, player, chatModeName(h.chatMode(player)), message) {
 		return // a GM's Silence (gmchannel.go)
@@ -765,7 +771,8 @@ func (h *ChatHandler) HandleShoutChat(sess *session.Session, msg *protocol.Messa
 // too (summonportal.go), which takes the text alone.
 func (h *ChatHandler) shoutLine(sess *session.Session, player *entity.Player, line chatText) {
 	h.gameWorld.AFKActive(sess, "a shout") // an away tag ends (afk.go)
-	if h.portal.TakeName(sess, player, line.text) || h.mercs.TakeTeamName(sess, player, line.text) {
+	if h.portal.TakeName(sess, player, line.text) || h.mercs.TakeTeamName(sess, player, line.text) ||
+		h.memories.TakeLine(sess, player, line.text) {
 		return
 	}
 	if !h.gmChatGate(sess, player, "shout", line.text) {

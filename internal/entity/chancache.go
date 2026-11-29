@@ -64,9 +64,10 @@ import (
 // chanEntry is one entity's part of its channels this pass (the doc above).
 type chanEntry struct {
 	kind   chanKind
-	board  *NPC    // chanPlate: the board whose plate it is
-	npc    *NPC    // chanNPC: the NPC; chanPlate: w.NPCs[id], nil when none
-	p      *Player // chanPlayer
+	board  *NPC     // chanPlate: the board whose plate it is
+	plate  EntityID // and the plate's own id, its name's or its title's
+	npc    *NPC     // chanNPC: the NPC; chanPlate: w.NPCs[id], nil when none
+	p      *Player  // chanPlayer
 	base   [EntityStateSize]byte
 	dyes   *Dyes
 	auras  *PieceAuras
@@ -182,7 +183,7 @@ func (c *chanCache) entryLocked(w *World, id EntityID) *chanEntry {
 // session is found out of its index (chanCache.sessionOfLocked).
 func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID, c *chanCache) {
 	if board := w.plateBoardLocked(id); board != nil {
-		e.kind, e.board = chanPlate, board
+		e.kind, e.board, e.plate = chanPlate, board, id
 		if n, ok := w.NPCs[id]; ok { // the old path looked for an NPC of any id, a plate's too
 			e.npc = n
 			if n.WornMask != 0 {
@@ -276,7 +277,7 @@ func (w *World) layDiscTargetLocked(e *chanEntry, target Entity, to []byte, sess
 	case chanNone:
 		return nil
 	case chanPlate:
-		return serializePlate(objectID, e.board) // a board's name plate, from its board as it stands (boardplate.go)
+		return serializePlateID(e.plate, objectID, e.board) // a board's name plate, from its board as it stands (boardplate.go)
 	}
 	if to == nil {
 		to = make([]byte, EntityStateSize)

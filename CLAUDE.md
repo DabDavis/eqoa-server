@@ -295,6 +295,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Mail, resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
 | Bug reports as petitions with the server's view | `handlers/bugreport.go`, `petitionview.go`; bug board `handlers/bugboard.go` |
 | Idea Contributors board (adopted feature requests) | `handlers/ideaboard.go`, table `petitionadopted`; mark with `tools/adopt_feature.py` or the panel's Adopted features |
+| Board of Memories ("Find old friends": who players were on other servers, searched and written to without saying who they are here; a letter goes by its row id to every character of the account, each copy for that character alone; the same answer whatever happened to it and limits by row, never by account: keep it so), vanilla's window 0x7ED8/0x7ED9, boxes and typed lines for the rest | `handlers/memoryboard.go`, `database/memoryboard.go` (table `memoryboard`), `MailHandler.deliverToAccount`, `tools/memoryboard_20261129.py`; a titled board's second plate `entity/boardplate.go` |
 | Camp fix reports | `handlers/campfixreview.go`, `cmd/campfixfile` |
 | Character transfers | `internal/transfers`, `database/transfers.go`, `internal/charmove` |
 | Password resets, account e-mail | `tcp/accountpassword.go`, `internal/accountmail`, `internal/mailer`, `tcp/station*.go`, `handlers/emailgate.go` |

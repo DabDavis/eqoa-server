@@ -736,6 +736,48 @@ func (h *MailHandler) deliverFrom(from string, fromID uint32, to []string, subje
 	return out
 }
 
+// deliverToAccount files a letter in the box of every character of an account
+// that can take one, once each, and says how many did (the Board of Memories,
+// memoryboard.go). Each copy says it is for its own character alone, so it
+// names none of the account's others, and a Reply All to it is the sender's
+// alone. A Hardcore character and a full box are passed over. The sender is
+// told of none of it, so the unread letters it has waiting in one box
+// (unreadPerSender) are not looked at either: they would say whose box it is.
+// The board limits its senders itself.
+func (h *MailHandler) deliverToAccount(from string, fromID uint32, account int, subject, text string) int {
+	if h.db == nil {
+		return 0
+	}
+	all, err := h.db.GramAccountCharacters(account)
+	if err != nil {
+		log.Printf("Mail: the characters of account %d: %v", account, err)
+		return 0
+	}
+	to := all[:0]
+	for _, r := range all {
+		if !h.hardcoreNamed(r.Name) {
+			to = append(to, r)
+		}
+	}
+	now := mailNow()
+	var got []string
+	h.mu.Lock()
+	for _, r := range to {
+		if len(h.boxes[strings.ToLower(r.Name)]) >= mailboxMax {
+			continue
+		}
+		g := &gram{from: from, fromID: fromID, ownerID: r.ServerID, to: []string{r.Name}, subject: subject, text: text, date: now}
+		if h.fileLocked(r.Name, g) {
+			got = append(got, r.Name)
+		}
+	}
+	h.mu.Unlock()
+	for _, n := range got {
+		h.tellArrived(n)
+	}
+	return len(got)
+}
+
 // tellArrived tells the player of that name, when on line, that a gram came.
 func (h *MailHandler) tellArrived(name string) {
 	if h.gameWorld == nil {

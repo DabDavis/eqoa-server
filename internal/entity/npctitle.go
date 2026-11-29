@@ -160,11 +160,15 @@ func serializeTitlePlate(objectID uint32, n *NPC) []byte {
 		Level:   n.Level,
 		Race:    "0",
 	}
-	buf := plateBytes(objectID, p)
-	if n.TitleColor != 0 {
+	return titleColored(plateBytes(objectID, p), n.TitleColor)
+}
+
+// titleColored is a plate's channel in a title's colour (TitleColor's).
+func titleColored(buf []byte, color uint8) []byte {
+	if color != 0 {
 		buf[142] = 3 // m_p256 >= 2: a pet's name colour, not selectable
 		buf[157] = 0
-		if n.TitleColor == 2 {
+		if color == 2 {
 			buf[157] = 1 // m_p299 bit 0: NameColors[2], green
 		}
 	}

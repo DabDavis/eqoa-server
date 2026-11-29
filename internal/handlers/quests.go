@@ -168,6 +168,8 @@ type QuestEngine struct {
 	// petition 2833: a quest ring placed two seconds after its corpse was emptied
 	// and gone). pending runs under the World's lock; nil, neither
 	pending, placed func(npc entity.EntityID, died time.Time)
+	// unpending lifts pending's mark from a kill the full queue dropped (no lock taken)
+	unpending func(npc entity.EntityID, died time.Time)
 	// questItems is every item a quest step names (questItemsOf), for the loot's sharing
 	// (QuestItem): read with no lock, so a corpse's roll never waits on the quests
 	questItems atomic.Pointer[map[int]bool]
@@ -478,7 +480,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 func (q *QuestEngine) Start() {
 	if q.gw != nil {
 		q.gw.OnKill(q.heardKill)
-		q.gw.OnKill(noteSkyBossKill) // a Plane of Sky passage's boss (skypass.go)
+		q.gw.OnKill(noteSkyBossKill)       // a Plane of Sky passage's boss (skypass.go)
 		q.gw.OnInfection(q.heardInfection) // wereinfect.go
 	}
 	go q.run()
@@ -534,15 +536,22 @@ func (q *QuestEngine) heardKill(k entity.KillCredit) {
 	}
 	q.queued[key] = k // before the queue: run may take it at once
 	q.queuedMu.Unlock()
+	// its corpse waits for its drops (placed, in workKill) from BEFORE the send: run
+	// may take the kill and tell the corpse it is worked at once, and a mark made
+	// after that held the corpse, emptied or not, for questPendingHold with nothing
+	// to lift it (Live petition 5723: an empty corpse looted again to make it go)
+	if q.pending != nil {
+		q.pending(k.NPCID, k.Died)
+	}
 	select {
 	case q.kills <- k:
-		if q.pending != nil {
-			q.pending(k.NPCID, k.Died) // its corpse waits for its drops (placed, in workKill)
-		}
 	default:
 		q.queuedMu.Lock()
 		delete(q.queued, key)
 		q.queuedMu.Unlock()
+		if q.unpending != nil {
+			q.unpending(k.NPCID, k.Died) // never to be worked: the corpse waits no more
+		}
 		log.Printf("Quests: a kill of %q was not counted (the queue is full)", k.NPCName)
 	}
 }

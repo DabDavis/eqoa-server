@@ -536,18 +536,19 @@ func (s *Server) sqlQuery(c *opCtx, query string, limit int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// the audit line only once the connection is let go: the database has one
+	// the audit line only once the connection is let go: an in-memory database has one
 	s.audit(c.a, "sql", "", nil, nil, nil, "query: "+clip(q, 500))
 	return map[string]any{"columns": cols, "rows": out, "more": more, "ms": time.Since(start).Milliseconds()}, nil
 }
 
-// readOnlyQuery runs one statement on a connection of its own held with
-// query_only on, so nothing it does can write; the game waits for it (the
-// database has one connection), at most 5 s.
+// readOnlyQuery runs one statement on a connection of the database's reader
+// (database.SQLiteDB.Reader: a read-only pool of its own, so the game never waits
+// for it; Heirloom petition 3652, the game stood still while a query held its one
+// connection), held with query_only on, so nothing it does can write; at most 5 s.
 func (s *Server) readOnlyQuery(q string, limit int) ([]string, [][]any, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, err := s.d.DB.Conn(ctx)
+	conn, err := s.d.DB.Reader().Conn(ctx)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -671,7 +672,9 @@ func (s *Server) backup(label string) (string, int64, error) {
 		os.Remove(path)
 		return "", 0, err
 	}
-	if _, err := s.d.DB.Exec(`VACUUM INTO ?`, path); err != nil {
+	// on the reader: the copy reads the whole file, and on the game's one
+	// connection it held the game's writes 8 to 9 s (petition 3652)
+	if _, err := s.d.DB.Reader().Exec(`VACUUM INTO ?`, path); err != nil {
 		os.Remove(path)
 		return "", 0, err
 	}

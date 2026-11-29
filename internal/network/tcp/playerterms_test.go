@@ -47,7 +47,8 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 	if privacy.Code != 200 {
 		t.Fatalf("signed-out privacy notice: %d", privacy.Code)
 	}
-	for _, disclosure := range []string{"Version 1.1", "up to 24 hours", "detailed network logging", "including tells"} {
+	for _, disclosure := range []string{"Version 1.2", "up to 24 hours", "detailed network logging", "but not its tells or whispers",
+		"including tells and whispers, can also be included in a support report", "accept once more"} {
 		if !strings.Contains(privacy.Body.String(), disclosure) {
 			t.Fatalf("privacy notice missing %q", disclosure)
 		}
@@ -319,5 +320,106 @@ func TestPlayerTermsStationPagesPreserveDiscAgreement(t *testing.T) {
 	served := (&PatchServer{cfg: cfg}).repointStationPak(pak)
 	if bytes.Count(served, []byte(playerTermsAddress)) < 2 || !bytes.Contains(served, pakEntry("DATA/EULA.TXT", "original disc agreement sentinel")) {
 		t.Fatal("account pages must direct players to the project agreement and preserve the existing EULA bytes")
+	}
+}
+
+// After a temporary password: the owner sets their own on the password page,
+// which then opens the agreement, once; a later change opens nothing.
+func TestPlayerTermsOpenOnceAfterATemporaryPassword(t *testing.T) {
+	r := newPwRig(t)
+	r.s.EnablePlayerTerms(true)
+	r.h = r.s.Handler()
+	account, err := r.s.accountStore.GetByUsername("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accept := func(password string) *httptest.ResponseRecorder {
+		t.Helper()
+		age := termsRequest(r.h, "POST", "/terms", url.Values{"step": {"age"}, "age": {"25"}}, nil)
+		cookie := age.Result().Cookies()[0]
+		return termsRequest(r.h, "POST", "/terms", url.Values{"step": {"accept"}, "agree": {PlayerTermsVersion},
+			"username": {"alice"}, "password": {password}, "proof": {cookie.Value}}, cookie)
+	}
+	change := func(from, to string, opens bool) {
+		t.Helper()
+		_, out, _ := r.post("/api/password/change", "203.0.113.9", true, map[string]any{"account": "alice", "current": from, "password": to})
+		if out["ok"] != true {
+			t.Fatalf("the change: %v", out)
+		}
+		if next, ok := out["next"]; ok != opens || (opens && next != playerTermsAfterPassword) {
+			t.Fatalf("after the change next = %v; want the agreement: %v", next, opens)
+		}
+	}
+	allowed := func(want bool) {
+		t.Helper()
+		if ok, err := r.db.HasPlayerTerms(account.ID, PlayerTermsVersion); err != nil || ok != want {
+			t.Fatalf("allowed %v, %v; want %v", ok, err, want)
+		}
+	}
+	if resp := accept("pw-alice"); resp.Code != 200 {
+		t.Fatalf("the first acceptance: %d", resp.Code)
+	}
+	change("pw-alice", "own-one", false)
+	allowed(true)
+
+	r.setTemp("alice", "otter-maple-lantern-42")
+	allowed(false)
+	if resp := accept("otter-maple-lantern-42"); resp.Code != 403 || !strings.Contains(resp.Body.String(), TempPasswordRefusal) ||
+		!strings.Contains(resp.Body.String(), "/eqoa/password?temporary=1#change") {
+		t.Fatalf("a temporary password on the agreement: %d", resp.Code)
+	}
+	change("otter-maple-lantern-42", "own-two", true)
+	allowed(false)
+	page := termsRequest(r.h, "GET", playerTermsAfterPassword, nil, nil).Body.String()
+	if !strings.Contains(page, "Your password is set. Accept the Player Terms to play.") || !strings.Contains(page, "How old are you?") {
+		t.Fatal("the agreement did not open with its reason and the age question")
+	}
+	if resp := accept("own-two"); resp.Code != 200 || !strings.Contains(resp.Body.String(), "Agreement recorded") {
+		t.Fatalf("accepting once more: %d", resp.Code)
+	}
+	allowed(true)
+	change("own-two", "own-three", false)
+	allowed(true)
+
+	// the password page itself opens only that address
+	if body := termsRequest(r.h, "GET", "/password", nil, nil).Body.String(); strings.Count(body, "terms(r);") != 2 ||
+		!strings.Contains(body, "r.next === '"+playerTermsAfterPassword+"'") {
+		t.Fatal("the password page does not open the agreement after a change and a reset")
+	}
+	// with the agreement off, a change opens nothing
+	off := newPwRig(t)
+	off.setTemp("bob", "otter-maple-lantern-42")
+	if _, out, _ := off.post("/api/password/change", "203.0.113.9", true, map[string]any{"account": "bob", "current": "otter-maple-lantern-42", "password": "own-one"}); out["ok"] != true || out["next"] != nil {
+		t.Fatalf("with the agreement off: %v", out)
+	}
+}
+
+// A browser sends a page's own form with its site as the Origin only when the
+// page's referrer policy lets it: under "no-referrer" it sends "null", which is
+// refused here as another site's (found in a real browser: no one could pass
+// the age question).
+func TestPlayerTermsTakesItsOwnFormFromABrowser(t *testing.T) {
+	r := newPwRig(t)
+	r.s.EnablePlayerTerms(true)
+	h := r.s.Handler()
+	for _, path := range []string{"/terms", "/terms?mode=create", playerTermsAfterPassword, "/privacy"} {
+		if got := termsRequest(h, "GET", path, nil, nil).Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("%s: Referrer-Policy %q; want same-origin", path, got)
+		}
+	}
+	for origin, want := range map[string]int{
+		"http://example.com":    http.StatusSeeOther, // httptest's Host
+		"https://example.com":   http.StatusSeeOther, // the same, behind the HTTPS proxy
+		"https://other.example": http.StatusForbidden,
+		"null":                  http.StatusForbidden,
+	} {
+		req := httptest.NewRequest("POST", "/terms", strings.NewReader(url.Values{"step": {"age"}, "age": {"25"}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Origin %q: %d; want %d", origin, rec.Code, want)
+		}
 	}
 }

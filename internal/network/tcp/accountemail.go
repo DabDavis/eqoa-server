@@ -232,6 +232,6 @@ func (s *AccountServer) handleAPIPasswordReset(w http.ResponseWriter, r *http.Re
 	// as the Change form: a session made with the old password goes with it
 	s.endWebSessions(st.AccountID)
 	log.Printf("AccountServer: '%s' set a new password by an e-mailed link from %s", st.Username, s.getClientIP(r))
-	pwJSON(w, http.StatusOK, map[string]any{"ok": true,
-		"message": "Your password is set for account " + st.Username + ": use it in the game and on these pages from now on."})
+	s.passwordSet(w, st.AccountID,
+		"Your password is set for account "+st.Username+": use it in the game and on these pages from now on.")
 }

@@ -82,6 +82,7 @@ type snapshotRule struct {
 // leaves out is these rules.
 var snapshotRules = map[string]snapshotRule{
 	"account_terms_acceptances": {clear: true, why: "private agreement receipts tied to individual accounts"},
+	"account_terms_renewals":    {clear: true, why: "private agreement renewals tied to individual accounts"},
 	// Credentials and the people behind the accounts.
 	"accountinfo": {
 		keep: []string{"accountid", "username", "acctstatus", "acctlevel", "acctcreation",

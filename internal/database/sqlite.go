@@ -1020,6 +1020,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensurePwResets(); err != nil { // pwresets.go: forgotten passwords, a GM's to reset
 		return err
 	}
+	if err := db.ensurePlayerTermsRenewals(); err != nil { // playerterms.go: accepted once more after a temporary password
+		return err
+	}
 	if err := db.ensureEmailVerify(); err != nil { // emailverify.go: the accounts' e-mail, verified and reset links
 		return err
 	}

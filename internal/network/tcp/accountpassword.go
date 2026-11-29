@@ -374,7 +374,24 @@ func (s *AccountServer) handleAPIChangePassword(w http.ResponseWriter, r *http.R
 	// a session made with the old password goes with it
 	s.endWebSessions(account.ID)
 	log.Printf("AccountServer: '%s' set a new password from %s", account.Username, s.getClientIP(r))
-	pwJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Your password is set: use it in the game and on these pages from now on."})
+	s.passwordSet(w, account.ID, "Your password is set: use it in the game and on these pages from now on.")
+}
+
+// passwordSet answers that the account's own password is kept. When its
+// Player Terms are to be accepted before it may play (after a temporary
+// password, once more: database/playerterms.go), next is their page, which the
+// password page opens.
+func (s *AccountServer) passwordSet(w http.ResponseWriter, accountID int, message string) {
+	out := map[string]any{"ok": true, "message": message}
+	if s.playerTerms != nil && s.playerTerms.authority {
+		accepted, err := s.db.HasPlayerTerms(accountID, PlayerTermsVersion)
+		if err != nil {
+			log.Printf("Player Terms: checking acceptance after a password change: %v", err)
+		} else if !accepted {
+			out["next"] = playerTermsAfterPassword
+		}
+	}
+	pwJSON(w, http.StatusOK, out)
 }
 
 // endWebSessions ends the account pages' sessions of an account.
@@ -560,6 +577,8 @@ const passwordPage = `<!DOCTYPE html>
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'The server did not answer: try again later' }; }); })
       .catch(function () { return { ok: false, error: 'Connection error: try again later' }; });
   }
+  // the Player Terms are to be accepted next: the one page a reply may open
+  function terms(r) { if (r.next === '/terms?after=password') location.assign(r.next); }
   function say(id, text, ok) { var m = $(id); m.textContent = text || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
   document.querySelectorAll('.mailonly').forEach(function (e) { e.classList.toggle('hidden', !mail); });
   document.querySelectorAll('.nomail').forEach(function (e) { e.classList.toggle('hidden', mail); });
@@ -608,6 +627,7 @@ const passwordPage = `<!DOCTYPE html>
       say('changeMsg', r.message, true);
       $('tempNote').classList.add('hidden');
       $('cc').value = $('cp').value = $('cq').value = '';
+      terms(r);
     });
   });
   function who() { return { account: $('ea').value, password: $('ep').value, code: $('et').value }; }
@@ -660,6 +680,7 @@ const passwordPage = `<!DOCTYPE html>
       b.disabled = true;
       say('resetMsg', r.message, true);
       $('rp').value = $('rq').value = '';
+      terms(r);
     });
   });
 })();

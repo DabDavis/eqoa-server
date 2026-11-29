@@ -15,11 +15,15 @@ import (
 	"time"
 )
 
-const PlayerTermsVersion = "1.4"
+const PlayerTermsVersion = "1.5"
 const playerTermsAddress = "eqoaclassic.com/terms"
 const playerTermsURL = "https://" + playerTermsAddress
 const playerTermsInstruction = "Use " + playerTermsAddress + " to create or accept for your account."
 const eligibilityCookie = "eqoa_terms_eligibility"
+
+// playerTermsAfterPassword is where the password page goes on to when the
+// account's agreement is due (passwordSet).
+const playerTermsAfterPassword = "/terms?after=password"
 
 // The versioned files preserve the wording associated with a receipt.
 //
@@ -43,7 +47,7 @@ func (s *AccountServer) EnablePlayerTerms(authority bool) {
 
 type policyView struct {
 	Stage, Message, Proof, Version, Username, Email string
-	Signup, Mail                                    bool
+	Signup, Mail, TempPassword                      bool
 }
 
 func (s *AccountServer) policyLinks() string {
@@ -53,9 +57,15 @@ func (s *AccountServer) policyLinks() string {
 	return `<a href="https://eqoaclassic.com/terms">Read and accept Player Terms</a> <a href="https://eqoaclassic.com/privacy">Privacy Notice</a>`
 }
 
+// policyReferrer keeps the pages' addresses from every other site. It is not
+// "no-referrer": under that a browser sends this page's own form with
+// "Origin: null", which handlePlayerTerms refuses as another site's, so no one
+// could pass the age question.
+const policyReferrer = "same-origin"
+
 func writePolicy(w http.ResponseWriter, status int, v policyView) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", policyReferrer)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -116,7 +126,7 @@ func (p *playerTermsPortal) eligibility(r *http.Request) (outcome, proof string)
 
 func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", policyReferrer)
 	if !s.playerTerms.authority {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			http.Redirect(w, r, playerTermsURL, http.StatusSeeOther)
@@ -135,6 +145,9 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
+		if outcome != "ineligible" && r.URL.Query().Get("after") == "password" {
+			v.Message = "Your password is set. Accept the Player Terms to play."
+		}
 		writePolicy(w, http.StatusOK, v)
 		return
 	case http.MethodPost:
@@ -213,6 +226,7 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 		account, refusal := s.CheckLogin(r, v.Username, form.Get("password"))
 		if account == nil {
 			v.Message = refusal
+			v.TempPassword = refusal == TempPasswordRefusal
 			writePolicy(w, http.StatusForbidden, v)
 			return
 		}

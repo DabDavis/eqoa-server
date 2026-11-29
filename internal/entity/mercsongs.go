@@ -1,6 +1,10 @@
 package entity
 
-import "time"
+import (
+	"slices"
+	"sort"
+	"time"
+)
 
 // mercsongs.go — a bard merc's songs and an enchanter merc's gifts to its
 // team (the owner, 2026-11-11: "enchanter cast procs on party members and
@@ -15,6 +19,20 @@ import "time"
 // recasts, while it has the power for them (its power's return is what it
 // sings with). Its arts only above half its power (mercBardSpare): until then its songs
 // went once and its arts took the rest, its songs gone two minutes on.
+//
+// Its songs are kept up, never sung to a need (the owner, 2026-11-29: "Bard
+// songs aren't meant to be reactive, just continous. The bard merc should
+// focus on keeping songs going once the buffs expire"; Heirloom petition
+// 3664): a heal song (Hymn of Vigor, a heal over time of its team) is one of
+// them, not a heal waiting for a team mate under mercEmergencyPct
+// (mercBardSongHeal). Of one line its songs are tried the strongest first
+// (mercSongFigure), so a power path song (Power Vibe: PoT 134 a tick for 24 s
+// on a 48 s recast) goes each time it is ready, over the line's weaker song,
+// which a stronger song of its line still on keeps back (mercSongCovered);
+// and a weaker song of the line stays in the book while the stronger cannot
+// hold the line up alone and the weaker can (mercSongHolds), so its gaps are sung too (the
+// owner: "it should keep mana songs up and use the power path off cooldown
+// also"): Harmony, Power Vibe's line at 30 a tick for 150 s, between them.
 //
 // An enchanter's procs (the Chaotic line: a melee proc) and its power over
 // time (the Clarity line, Empathy) go on each player of its team that lacks
@@ -57,6 +75,83 @@ func mercKeepsShort(class int, s *CastSpell) bool {
 		return s.Scope == 1 || s.Scope == 2
 	case classEnchanter:
 		return s.Scope == 1 && mercGivesPower(s)
+	}
+	return false
+}
+
+// mercBardSongHeal is whether a spell of a bard's book is a heal song it
+// keeps up (the file's doc): one that heals its team over time (scope 1 or 2,
+// lasting) and that mercUseOf reads as a heal of the hurt.
+func mercBardSongHeal(class int, s *CastSpell, u mercUse) bool {
+	if class != classBard || u != useGroupHeal && u != useHoT || s.Scope != 1 && s.Scope != 2 || s.Def.Duration <= 0 {
+		return false
+	}
+	for _, e := range s.Def.Effects {
+		if !e.Self && e.Kind == EffectHPTick && e.Amount > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// mercSongHolds is whether a song alone keeps its line up: sung again as it
+// runs out, its recast no longer than it lasts.
+func mercSongHolds(s *CastSpell) bool {
+	return s.Recast <= s.Def.Duration
+}
+
+// mercSongUp is mercBuffUp for a bard's song: s, or a song of its line as
+// strong, on effects with more than lead to run. A song of the book is weighed
+// by what it gives (mercSongFigure), as the line's verdict weighs it
+// (lineVerdict, since 2026-11-14), not by rank: by rank Harmony (55, PoT 30)
+// on its owner read as Power Vibe (49, PoT 134) up, and Power Vibe was never
+// sung again; one of no book's (another bard's) by mercBuffUp's rank.
+func mercSongUp(book []mercSpell, effects []*ActiveEffect, s *CastSpell, now time.Time, lead time.Duration) bool {
+	line, fig := BuffLine(s), mercSongFigure(s)
+	for _, e := range effects {
+		if e.SpellID != s.SpellID && !sameLine(e.Line, line) {
+			continue
+		}
+		if !e.Until.IsZero() && e.Until.Sub(now) <= lead {
+			continue
+		}
+		if e.SpellID == s.SpellID {
+			return true
+		}
+		if o := mercBookSpell(book, e.SpellID); o != nil {
+			if mercSongFigure(o) >= fig {
+				return true
+			}
+			continue
+		}
+		if e.Rank >= lineRank(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// mercBookSpell is the book's spell of that id, nil for none.
+func mercBookSpell(book []mercSpell, id int) *CastSpell {
+	for _, sp := range book {
+		if sp.s.SpellID == id {
+			return sp.s
+		}
+	}
+	return nil
+}
+
+// mercSongCovered is whether a stronger song of s's line in the book is on
+// effects (the file's doc): s, the weaker, waits for it to end.
+func mercSongCovered(book []mercSpell, effects []*ActiveEffect, s *CastSpell, now time.Time) bool {
+	line, fig := EffectLine(s), mercSongFigure(s)
+	for _, sp := range book {
+		if sp.s == s || sp.use != useBuff || mercSongFigure(sp.s) <= fig || !sameLine(line, EffectLine(sp.s)) {
+			continue
+		}
+		if mercSongUp(book, effects, sp.s, now, 0) {
+			return true
+		}
 	}
 	return false
 }
@@ -112,12 +207,17 @@ func (w *World) mercSongTurnLocked(ms *mercState, now time.Time) bool {
 	if ms.kit.Class != classBard || m.MaxPower <= 0 || w.ownFightLocked(ms.owner) {
 		return false
 	}
-	for _, sp := range ms.mercBook() {
+	book := ms.mercBook()
+	// the strongest of each line first (the file's doc): a power path song
+	// the moment it is ready
+	songs := slices.Clone(book)
+	sort.SliceStable(songs, func(i, j int) bool { return mercSongFigure(songs[i].s) > mercSongFigure(songs[j].s) })
+	for _, sp := range songs {
 		s := sp.s
 		if sp.use != useBuff || s.Scope != 2 && s.Scope != 1 || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
 			continue
 		}
-		if mercBuffUp(m.Effects, s, now, s.CastTime+castLand+mercSongLead) {
+		if mercSongUp(book, m.Effects, s, now, s.CastTime+castLand+mercSongLead) || mercSongCovered(book, m.Effects, s, now) {
 			continue
 		}
 		if s.Scope == 2 {

@@ -325,6 +325,9 @@ func (ms *mercState) mercBook() []mercSpell {
 		if ms.mercThrowsPotions() && mercPotionSpell(s) {
 			continue // an alchemist's potion spell is thrown, not cast (mercthrow.go)
 		}
+		if mercBardSongHeal(ms.kit.Class, s, u) {
+			u = useBuff // a bard's heal song kept up as its other songs (mercsongs.go)
+		}
 		short := false
 		if u == useBuff {
 			if s.Def.Duration < mercBuffLasts {
@@ -412,7 +415,12 @@ func mercBestBuffs(book []mercSpell) []mercSpell {
 				// two songs of one line: the bigger figure wins, its rank
 				// only between two as big (mercSongFigure)
 				if fa, fb := mercSongFigure(a.s), mercSongFigure(b.s); fa != fb {
-					if fb > fa {
+					// the weaker stays only to fill the stronger's gaps: when
+					// the stronger cannot hold the line up alone (its recast
+					// longer than it lasts) and the weaker can (Harmony beside
+					// Power Vibe; Power Jig, gaps of its own, goes, its power
+					// Power Vibe's: mercsongs.go)
+					if fb > fa && (mercSongHolds(b.s) || !mercSongHolds(a.s)) {
 						beaten = true
 						break
 					}

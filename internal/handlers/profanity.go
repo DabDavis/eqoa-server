@@ -16,9 +16,10 @@ import (
 // opcode 0x0045 with nothing in it, and the server answers 0x0045 with the
 // filter's new state, a zigzag on/off, which Msg0045 shows as "Profanity
 // Filter: On" or "Off" (WORDS.TXT 550-552). The server masks what a player
-// with the filter on hears; it is on at every login. A character's name is
-// refused at creation when it carries a word of the High filter or worse
-// (profanity_names.go).
+// with the filter on hears; it is on at every login. A shout's slurs are
+// masked for everyone, whatever their setting (shoutLineFor). A character's
+// name is refused at creation when it carries a word of the High filter or
+// worse (profanity_names.go).
 
 // profaneRoots mask any word they begin ("fucking", "shitty"): roots no
 // clean word begins.
@@ -75,6 +76,15 @@ func lineFor(p *entity.Player, line string) string {
 		return maskWords(line, slur)
 	}
 	return maskProfanity(line)
+}
+
+// shoutLineFor is the shout p hears: lineFor's, but never less than Medium,
+// so a player with the filter off has its slurs masked too (jibrish,
+// 2026-11-29: "turn the slur word filter (the middle one) on always in /shout
+// chat on both servers"). High stays High, and no one's setting changes: every
+// other channel is still lineFor's.
+func shoutLineFor(p *entity.Player, line string) string {
+	return maskWords(lineFor(p, line), slur)
 }
 
 // maskProfanity is text with every profane word's or slur's letters starred

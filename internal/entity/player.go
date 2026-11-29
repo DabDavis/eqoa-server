@@ -294,7 +294,8 @@ type Player struct {
 
 	// ProfanityFilterOff: the player turned the profanity filter off
 	// (handlers/profanity.go: opcode 0x0045, /filter, or its client's setting
-	// by OpcodeProfanityChoice); it is on at every login.
+	// by OpcodeProfanityChoice); it is on at every login. A shout's slurs are
+	// masked whatever this is (shoutLineFor).
 	ProfanityFilterOff bool
 	// ProfanityFilterMedium: its client's setting is Medium (petition 1625):
 	// only racial slurs masked, not swears. Read only while the filter is on

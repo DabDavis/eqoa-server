@@ -122,18 +122,25 @@ func groupExp(mob, level int, levels []int) int {
 
 // killSharersLocked is who shares a player's kill of npc: the player and its
 // group's members in npc's world within KillShareRange of it, alive (the
-// quest kills' rule, questhooks.go). Must be called with the lock held.
+// quest kills' rule, questhooks.go). The killer too must stand in npc's world
+// within KillShareRange of it (Live petition 5717): a kill credited to the
+// group's most damaging member (killcredit.go) may name one who died in the
+// fight and stood up at a spiritmaster far off, and it was given its share
+// there, the range never asked of it. Must be called with the lock held.
 func (w *World) killSharersLocked(killer *Player, npc *NPC) []*Player {
+	near := func(m *Player) bool {
+		if !w.npcSharesLocked(npc, m) {
+			return false
+		}
+		dx, dz := m.X-npc.X, m.Z-npc.Z
+		return dx*dx+dz*dz <= KillShareRange*KillShareRange
+	}
 	var out []*Player
-	if !w.hcBarredLocked(npc, killer) { // a Hardcore character helped earns nothing (hcrules.go)
+	if !w.hcBarredLocked(npc, killer) && near(killer) { // a Hardcore character helped earns nothing (hcrules.go)
 		out = append(out, killer)
 	}
 	for _, m := range w.groupMembersLocked(killer) {
-		if m == killer || !w.npcSharesLocked(npc, m) || m.IsDead() || w.hcBarredLocked(npc, m) {
-			continue
-		}
-		dx, dz := m.X-npc.X, m.Z-npc.Z
-		if dx*dx+dz*dz > KillShareRange*KillShareRange {
+		if m == killer || m.IsDead() || w.hcBarredLocked(npc, m) || !near(m) {
 			continue
 		}
 		out = append(out, m)

@@ -236,8 +236,8 @@ def quests(ids, guardian):
          "army on the shore. Find Lecon.",
          "I will find him.", "Not now.", "Then the warlord gathers his army.", "Find Recon Lecon on the island.",
          [step("talk", "Recon Lecon", "Find Recon Lecon on the small island east of the clockwork town.",
-               says="Their camp is on the shore due west of here. Kill them until their warlord comes out."),
-          step("reach", "the shore camp", "Go to the corroded camp on the shore west of Recon Lecon's island.",
+               says="Their camp is on the shore to the north-east of here. Kill them until their warlord comes out."),
+          step("reach", "the shore camp", "Go to the corroded camp on the shore north-east of Recon Lecon's island.",
                x=SHORE[0], y=SHORE[1], z=SHORE[2], radius=40.0, height=20.0,
                events=js([spawn("corroded clockwork", SHORE, count=3, minutes=20)]), **w),
           step("kill", "corroded clockwork", "Kill the corroded clockworks at the shore camp until the Corroded "

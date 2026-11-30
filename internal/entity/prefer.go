@@ -21,6 +21,9 @@ func (w *World) pickEnemyLocked(npc *NPC) EntityID {
 	if id := w.preferredFoeLocked(npc); id != 0 {
 		return id
 	}
+	if w.tauntAddPct > 0 {
+		return w.highestHateLocked(npc) // tauntadd.go: the highest hate, no hold or lead counted
+	}
 	if id := w.tauntHolderLocked(npc); id != 0 {
 		return id // taunthold.go: a taunt's hold
 	}

@@ -53,6 +53,7 @@ import (
 	"github.com/eqoa/server/internal/formulamode"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/shardchat"
+	"github.com/eqoa/server/internal/tauntadd"
 )
 
 //go:embed static
@@ -97,6 +98,10 @@ type Deps struct {
 	// Formula is the damage formula mode's switch (internal/formulamode); nil:
 	// the panel offers none.
 	Formula *formulamode.Control
+	// TauntAdd is the taunt rule's switch (internal/tauntadd): update_settings'
+	// player_taunt_add_pct hands it the value once written. Nil: the value is
+	// set on the World alone, told to no one.
+	TauntAdd *tauntadd.Control
 	// AccountMail is the accounts' e-mail (internal/accountmail): the E-mail
 	// page's resend. Nil: e-mail off, or a shard (the owner's panel mails).
 	AccountMail *accountmail.Service

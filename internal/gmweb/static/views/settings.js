@@ -31,6 +31,8 @@ export async function render(box) {
   // the boon a town's announcement board gives (entity/boon.go)
   const boonPct = h('input', { type: 'number', min: '100', max: '1000', value: live.boon_xp_pct, disabled: !admin });
   const boonMinutes = h('input', { type: 'number', min: '1', max: '10080', value: live.boon_minutes, disabled: !admin });
+  // this server's taunt rule (entity/tauntadd.go; /tauntadd in the game): sent only when changed
+  const tauntAdd = h('input', { type: 'number', min: '0', max: '300', step: '1', value: live.player_taunt_add_pct || 0, disabled: !admin });
 
   const save = button('Save settings', { class: 'primary', icon: 'save', disabled: !admin, onclick: async () => {
     const npc_text = {};
@@ -38,10 +40,19 @@ export async function render(box) {
       const [n, t] = r.querySelectorAll('input');
       if (n.value.trim()) npc_text[n.value.trim()] = t.value;
     }
+    const change = { npc_text, start_level: Number(level.value), start_all_spells: allSpells.checked, allow_auto_register: autoReg.checked,
+      vampire_sun_damage: Number(sunDamage.value), vampire_sun_interval: Number(sunInterval.value), vampire_sun_shade: sunShade.checked, vampire_sun_gms: sunGMs.checked,
+      boon_xp_pct: Number(boonPct.value), boon_minutes: Number(boonMinutes.value) };
+    const taunt = Number(tauntAdd.value);
+    if (taunt !== (live.player_taunt_add_pct || 0)) {
+      if (!(await confirmBox({ title: `Set the taunt rule to ${taunt}?`, confirmLabel: 'Set it',
+        message: taunt === 0 ? 'Taunts raise to the top of the hate and hold, as before. Hate already built up stays.'
+          : `Every taunt on this server adds ${taunt}% of its hate and nothing more; creatures fight the highest hate. Hate already built up stays.` }))) return;
+      change.player_taunt_add_pct = taunt;
+    }
     try {
-      const out = await op('update_settings', { npc_text, start_level: Number(level.value), start_all_spells: allSpells.checked, allow_auto_register: autoReg.checked,
-        vampire_sun_damage: Number(sunDamage.value), vampire_sun_interval: Number(sunInterval.value), vampire_sun_shade: sunShade.checked, vampire_sun_gms: sunGMs.checked,
-        boon_xp_pct: Number(boonPct.value), boon_minutes: Number(boonMinutes.value) });
+      const out = await op('update_settings', change);
+      live.player_taunt_add_pct = out.settings ? out.settings.player_taunt_add_pct : live.player_taunt_add_pct;
       toast('Settings saved and applied', 'ok', out.configBackup ? 'config.yaml backed up to ' + out.configBackup : '');
     } catch (e) { toast(e.message, 'error'); }
   } });
@@ -119,7 +130,10 @@ export async function render(box) {
       card('The towns\' boon', h('div', { class: 'stack' },
         h('label', null, 'Experience while it lasts, percent (200: double; 100: no boon)', boonPct),
         h('label', null, 'Minutes of play it lasts (240: four hours)', boonMinutes),
-        h('p', { class: 'muted small' }, 'Talking to a town\'s announcement board (Freeport Announcements and the rest) gives the player this boon, or puts it back to its whole time. The percent counts at once for every boon on; the minutes for boons given after. Its time runs only while the character is in the world, and a death does not end it.')))),
+        h('p', { class: 'muted small' }, 'Talking to a town\'s announcement board (Freeport Announcements and the rest) gives the player this boon, or puts it back to its whole time. The percent counts at once for every boon on; the minutes for boons given after. Its time runs only while the character is in the world, and a death does not end it.'))),
+      card('Taunts', h('div', { class: 'stack' },
+        h('label', null, 'Taunt rule: 0, or the percent a taunt adds (100-300)', tauntAdd),
+        h('p', { class: 'muted small' }, '0: taunts raise the taunter to the top of the creature\'s hate and hold it, as before. 100 to 300: every taunt (players\' and pets\') only adds that percent of the hate it gave, with no raise or hold, and a creature fights whoever has the most hate. This server only; at once for later taunts, hate already built up stays; told to the GMs in the game (/tauntadd there). Set 0 to go back.')))),
     card('Damage formula', formulaBox),
     card('What NPCs say', h('div', { class: 'stack' },
       h('p', { class: 'muted small' }, 'An NPC of this exact name answers a talk with these words instead of the debug box.'),

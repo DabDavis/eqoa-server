@@ -148,6 +148,9 @@ type World struct {
 	Weather *weather.Engine
 	// What the towns' boards' boon gives and for how long (boon.go)
 	boon Boon
+	// tauntAddPct is the server's player taunt rule (tauntadd.go): 0 the taunts' raise and hold,
+	// else the percent of a taunt's hate that is added; read under the lock
+	tauntAddPct int
 
 	// Corpses (corpse.go): how long one lies unlooted, how long after it
 	// goes its creature comes back, and the hook told which went.

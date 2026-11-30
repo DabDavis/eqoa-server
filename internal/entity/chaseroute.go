@@ -19,7 +19,9 @@ import (
 // legRoute: a floor every routeSample, no steeper up or down than a wander
 // leg's slope, legDrop in legSample, and nothing placed across it at its knee:
 // a house's wall, a fence, a trunk; the terrain's own steep faces are its
-// slope's), and while that way is clear runs straight, as before; a straight
+// slope's, and a wall of the terrain's across the whole leg at its knee, as a
+// building or a city's wall that is terrain stands on a flat floor either side
+// of it), and while that way is clear runs straight, as before; a straight
 // step that would still drop it past legDrop (a gap the look's points stepped
 // over, or the water below a ledge) is not taken, and the way is searched.
 // Where the way is not clear, it searches the ground for one (planRouteLocked:

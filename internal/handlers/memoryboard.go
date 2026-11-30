@@ -29,12 +29,16 @@ import (
 //   - Find old friends: everyone registered. A client with the window (OpcodeMemoryBoard) is sent the list whole and
 //     filters and sorts it itself, by name, guild, server or any of them together; every other client has the same
 //     in boxes. A row's name opens its details and "Mail them".
-//   - Register a character: its name, its server (the game's own, or another's name) and, if it had one, its guild;
-//     then whether to show the character here. My characters: an alt added to one, the guild changed, the character
+//   - Register a character: its server (the game's own, or another's name), its name and, if it had one, its guild;
+//     then whether to show the character here. A client with the form fills in all three at once, an alt's too (the
+//     GM Jibrish, 2026-11-30: "It should ask me to fill out a server, character name, optional guild name"); every
+//     other client is asked for them in turn. My characters: an alt added to one, the guild changed, the character
 //     here shown or hidden, the row taken off.
 //
-// What is typed (a name, another server's, a guild, a box client's letter) is the player's next chat line in any
-// mode, say, group, shout or guild, which no one else hears or is logged, as a Summoning Portal's name (summonportal.go).
+// What is typed outside the form (a name, another server's, a guild, a box client's letter) is the player's next chat
+// line in any mode, say, group, shout or guild, which no one else hears or is logged, as a Summoning Portal's name
+// (summonportal.go). It is asked for in a box as well as in the chat, where a line alone goes unseen: choosing to
+// register seemed to do nothing.
 //
 // Live's builds leave the mercenaries' code out: nothing here may use it.
 //
@@ -54,7 +58,9 @@ import (
 // and every one of them says how many accounts claim it. A name and a server are one another's in any case, spacing
 // and punctuation.
 //
-// Names are held to the name filter. Each shard keeps its own board, as its own characters and mail. A Hardcore
+// Names, servers' and guilds' too, are held to the strictest name filter, a new character's (profanity_names.go), in the
+// form and typed alike (the GM Jibrish, 2026-11-30: "make sure the strict word filter is on for the registrations on
+// the board"). One spelled over several words is refused too (memoryRefusedWords). Each shard keeps its own board, as its own characters and mail. A Hardcore
 // character registers and reads; it has no mail (mail.go).
 
 // The board's name, and the line over it (npctitle's, and the window's title).
@@ -90,8 +96,11 @@ const (
 
 	memoryBoxMark = 0x78000000
 
-	memoryFirst, memoryLast, memoryOpen = 1, 2, 4 // OpcodeMemoryBoardData's flags
-	memoryAskList, memoryAskLetter      = 1, 2    // and a client's asks
+	memoryShowsForm = 2 // the form's bit of a client's answer to OpcodeMemoryBoard
+
+	memorySendList, memorySendForm, memorySendAdded = 1, 2, 3 // what OpcodeMemoryBoardData is from the server,
+	memoryFirst, memoryLast, memoryOpen             = 1, 2, 4 // the list's flags
+	memoryAskList, memoryAskLetter, memoryAskAdd    = 1, 2, 3 // and a client's asks
 )
 
 // The board's words.
@@ -328,8 +337,7 @@ func memoryNameOf(line string) (name, why string) {
 	return strings.ToUpper(name[:1]) + strings.ToLower(name[1:]), ""
 }
 
-// memoryPlaceOf is line as a guild's or a server's name, or why it is none. Its words are held to the name filter
-// each alone (two fair words run together may hold one: "Knights Hitting"), and together when they are letters apart.
+// memoryPlaceOf is line as a guild's or a server's name, or why it is none.
 func memoryPlaceOf(line string) (name, why string) {
 	name = strings.Join(strings.Fields(line), " ")
 	for _, c := range name {
@@ -341,12 +349,10 @@ func memoryPlaceOf(line string) (name, why string) {
 		return "", memoryBadPlace
 	}
 	words := strings.FieldsFunc(name, func(c rune) bool { return c == ' ' || c == '.' || c == '-' })
-	apart := true
 	for i, w := range words {
 		words[i] = memoryKey(w)
-		apart = apart && len(words[i]) <= 2
 	}
-	if slices.ContainsFunc(words, memoryRefusedWord) || apart && memoryRefusedWord(strings.Join(words, "")) || ProfaneLabel(name) {
+	if memoryRefusedWords(words) || ProfaneLabel(name) {
 		return "", memoryRefused
 	}
 	return name, ""
@@ -360,9 +366,72 @@ var memoryDigits = []*strings.Replacer{
 	strings.NewReplacer("0", "o", "1", "l", "2", "z", "3", "e", "4", "a", "5", "s", "6", "g", "7", "t", "8", "b", "9", "g"),
 }
 
-// memoryRefusedWord is whether the name filter refuses a word, its digits read as letters too.
-func memoryRefusedWord(word string) bool {
-	return slices.ContainsFunc(memoryDigits, func(d *strings.Replacer) bool { return refusedName(d.Replace(word)) })
+// memoryRefusedWords is whether the name filter refuses words (lower case letters and digits), their digits read as
+// letters too: one of them, those of one or two letters in a row run together ("f u c k you"), or a refused word
+// split between them (memorySplit).
+func memoryRefusedWords(words []string) bool {
+	for _, d := range memoryDigits {
+		var as, thrice, vowels []string // as read, and drawn in as refusedName draws a name in
+		short := ""
+		for _, w := range words {
+			w = d.Replace(w)
+			if w == "" {
+				continue
+			}
+			as, thrice, vowels = append(as, w), append(thrice, squeezeRuns(w, 3, false)), append(vowels, squeezeRuns(w, 2, true))
+			if len(w) <= 2 {
+				short += w
+			} else {
+				if refusedName(short) {
+					return true
+				}
+				short = ""
+			}
+			if refusedName(w) {
+				return true
+			}
+		}
+		if refusedName(short) || memorySplit(as, false) || memorySplit(thrice, false) || memorySplit(vowels, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// memorySplit is whether a word of nameBans is split between words and takes in all of one of them, or all of the
+// last but a plural's s ("Cu nts", "Fuc king"), where it counts in those it touches run together (bannedIn's rules;
+// squeezed as its). One made only of the end of a word and the start of the next ("Knights Hitting") is two fair words.
+func memorySplit(words []string, squeezed bool) bool {
+	n := strings.Join(words, "")
+	begin, in := []int{0}, make([]int, 0, len(n)) // where each word begins, then n's end; and the word each letter is in
+	for i, w := range words {
+		begin = append(begin, begin[i]+len(w))
+		for range len(w) {
+			in = append(in, i)
+		}
+	}
+	for _, b := range nameBans {
+		if squeezed && squeezeRuns(b.word, 2, true) != b.word {
+			continue
+		}
+		for next := 0; ; {
+			at := strings.Index(n[next:], b.word)
+			if at < 0 {
+				break
+			}
+			at += next
+			next = at + 1
+			end := at + len(b.word)
+			first, last := in[at], in[end-1]
+			from, to := begin[first], begin[last+1]
+			whole := at == from || end == to || last > first+1 || end == to-1 && n[end] == 's'
+			if first != last && whole && b.at&placeOf(n[from:to], at-from, len(b.word)) != 0 &&
+				!fairAt(n[from:to], at-from, len(b.word), b.fair, squeezed) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // memoryServerOf is a server's name as the board spells it: the game's own, else as it was first written here.
@@ -401,12 +470,13 @@ func (m *MemoryBoard) near(p *entity.Player, npc entity.EntityID) bool {
 	return here && ok && !dead && w == pw && (x-px)*(x-px)+(z-pz)*(z-pz) <= memoryReach*memoryReach
 }
 
-// listen has the board take the player's next line, saying what for.
+// listen has the board take the player's next line, saying what for in a box, and in the chat for once it is closed.
 func (m *MemoryBoard) listen(sess *session.Session, p *entity.Player, npc entity.EntityID, ask string,
 	take func(sess *session.Session, p *entity.Player, line string) string) {
 	m.mu.Lock()
 	m.waits[p.CharServerID] = &memoryWait{npc: npc, until: m.now().Add(memoryLineWait), take: take}
 	m.mu.Unlock()
+	sayPacked(sess, "", []string{ask})
 	SendClientMessage(sess, ask)
 }
 
@@ -764,8 +834,13 @@ func (m *MemoryBoard) details(sess *session.Session, p *entity.Player, npc entit
 
 // --- registering ---
 
-// register asks for a character's name, then its server and guild: an alt's of main when main is a row.
+// register asks for a character, an alt of main when main is a row: in the client's form, else its name, then its
+// server and guild.
 func (m *MemoryBoard) register(sess *session.Session, p *entity.Player, npc entity.EntityID, main database.Memory) {
+	if sess.MemoryForm() {
+		sendMemoryForm(sess, main)
+		return
+	}
 	ask := memoryTypeName
 	if main.ID != 0 {
 		ask = memoryTypeAlt
@@ -780,22 +855,28 @@ func (m *MemoryBoard) register(sess *session.Session, p *entity.Player, npc enti
 	})
 }
 
-// askServer asks draft's server: an alt's main's first, the game's own, or another's name typed.
-func (m *MemoryBoard) askServer(sess *session.Session, p *entity.Player, npc entity.EntityID, main, draft database.Memory) {
-	on := func(server string) memoryPick {
-		return memoryPick{server, func(sess *session.Session, p *entity.Player) {
-			draft.Server = server
-			m.askGuild(sess, p, npc, main, draft)
-		}}
-	}
-	var picks []memoryPick
+// memoryServersFor is the servers to choose from: an alt's main's first, then the game's own.
+func memoryServersFor(main database.Memory) []string {
+	var out []string
 	if main.ID != 0 {
-		picks = append(picks, on(main.Server))
+		out = append(out, main.Server)
 	}
 	for _, s := range MemoryServers {
 		if s != main.Server {
-			picks = append(picks, on(s))
+			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// askServer asks draft's server: one to choose from, or another's name typed.
+func (m *MemoryBoard) askServer(sess *session.Session, p *entity.Player, npc entity.EntityID, main, draft database.Memory) {
+	var picks []memoryPick
+	for _, server := range memoryServersFor(main) {
+		picks = append(picks, memoryPick{server, func(sess *session.Session, p *entity.Player) {
+			draft.Server = server
+			m.askGuild(sess, p, npc, main, draft)
+		}})
 	}
 	picks = append(picks, memoryPick{"Another server", func(sess *session.Session, p *entity.Player) {
 		m.listen(sess, p, npc, memoryTypeServer, func(sess *session.Session, p *entity.Player, line string) string {
@@ -853,26 +934,78 @@ func (m *MemoryBoard) typeGuild(sess *session.Session, p *entity.Player, npc ent
 	})
 }
 
-// add writes draft and opens its box, a main's with whether to show the character here.
+// add writes draft and opens its box, or says why not.
 func (m *MemoryBoard) add(sess *session.Session, p *entity.Player, npc entity.EntityID, draft database.Memory) {
-	if draft.AccountID == 0 || draft.AccountID != sess.AccountID() {
-		SendErrorMessage(sess, memoryClosed)
+	id, why := m.write(sess, p, draft)
+	if why != "" {
+		SendErrorMessage(sess, why)
 		return
+	}
+	m.added(sess, p, npc, id, draft)
+}
+
+// filled takes the form as a client sent it, main the row an alt is for: it says why it was not taken, or that it was
+// and then opens its box.
+func (m *MemoryBoard) filled(sess *session.Session, p *entity.Player, main int64, name, server, guild string) {
+	npc, draft, why := m.draft(sess, p, main, name, server, guild)
+	var id int64
+	if why == "" {
+		id, why = m.write(sess, p, draft)
+	}
+	sendMemoryAdded(sess, why)
+	if why == "" {
+		m.added(sess, p, npc, id, draft)
+	}
+}
+
+// draft is the form as a row, each part held to what a typed line is, and the board in reach; or why it is none.
+func (m *MemoryBoard) draft(sess *session.Session, p *entity.Player, main int64, name, server, guild string) (npc entity.EntityID, d database.Memory, why string) {
+	npc, ok := m.gw.NearestNPC(MemoryBoardName, p.World, p.X, p.Z, memoryReach)
+	if !ok || !m.near(p, npc) {
+		return 0, d, memoryAway
+	}
+	rows, err := m.list()
+	if err != nil {
+		return 0, d, memoryClosed
+	}
+	d = database.Memory{AccountID: sess.AccountID(), Main: main}
+	if server, why = memoryPlaceOf(server); why != "" {
+		return 0, d, "Server: " + why
+	}
+	d.Server = memoryServerOf(server, rows)
+	if d.Name, why = memoryNameOf(name); why != "" {
+		return 0, d, why
+	}
+	if strings.TrimSpace(guild) != "" {
+		if guild, why = memoryPlaceOf(guild); why != "" {
+			return 0, d, "Guild: " + why
+		}
+		d.Guild = memoryGuildOf(guild, rows)
+	}
+	return npc, d, ""
+}
+
+// write writes draft, and gives its row's id or why there is none.
+func (m *MemoryBoard) write(sess *session.Session, p *entity.Player, draft database.Memory) (id int64, why string) {
+	if draft.AccountID == 0 || draft.AccountID != sess.AccountID() {
+		return 0, memoryClosed
 	}
 	id, err := m.db.AddMemory(draft, m.now())
 	switch {
 	case errors.Is(err, database.ErrMemoryTwice):
-		SendErrorMessage(sess, fmt.Sprintf(memoryTwice, draft.Name, draft.Server))
-		return
+		return 0, fmt.Sprintf(memoryTwice, draft.Name, draft.Server)
 	case errors.Is(err, database.ErrMemoryFull):
-		SendErrorMessage(sess, memoryFullUp)
-		return
+		return 0, memoryFullUp
 	case err != nil:
-		m.failed(sess, p, "adding a row", err)
-		return
+		return 0, memoryFailed(p, "adding a row", err)
 	}
 	m.changed()
 	log.Printf("MemoryBoard: %s added row %d", p.Name, id)
+	return id, ""
+}
+
+// added opens the box of draft, written as row id: a main's with whether to show the character here.
+func (m *MemoryBoard) added(sess *session.Session, p *entity.Player, npc entity.EntityID, id int64, draft database.Memory) {
 	if draft.Main != 0 {
 		m.own(sess, p, npc, id)
 		return
@@ -885,21 +1018,20 @@ func (m *MemoryBoard) add(sess *session.Session, p *entity.Player, npc entity.En
 		}})
 }
 
-// failed says a change could not be made, and why, when it is the player's to know.
-func (m *MemoryBoard) failed(sess *session.Session, p *entity.Player, what string, err error) {
+// memoryFailed is why a change could not be made, as its player is told it: anything but a row gone is logged.
+func memoryFailed(p *entity.Player, what string, err error) string {
 	if errors.Is(err, database.ErrMemoryGone) {
-		SendErrorMessage(sess, memoryGone)
-		return
+		return memoryGone
 	}
 	log.Printf("MemoryBoard: %s: %s: %v", p.Name, what, err)
-	SendErrorMessage(sess, memoryClosed)
+	return memoryClosed
 }
 
 // keep is a change of the player's own row made (err nil): its box again, as it is now.
 func (m *MemoryBoard) keep(sess *session.Session, p *entity.Player, npc entity.EntityID, id int64, what string, err error) {
 	m.changed()
 	if err != nil {
-		m.failed(sess, p, what, err)
+		SendErrorMessage(sess, memoryFailed(p, what, err))
 		return
 	}
 	m.own(sess, p, npc, id)
@@ -973,7 +1105,7 @@ func (m *MemoryBoard) own(sess *session.Session, p *entity.Player, npc entity.En
 				err := m.db.RemoveMemory(account, id)
 				m.changed()
 				if err != nil {
-					m.failed(sess, p, "taking a row off", err)
+					SendErrorMessage(sess, memoryFailed(p, "taking a row off", err))
 					return
 				}
 				log.Printf("MemoryBoard: %s took row %d off", p.Name, id)
@@ -1066,19 +1198,21 @@ func SendMemoryBoardOffer(sess *session.Session) {
 	}
 }
 
-// HandleAnswer keeps the client's answer to the offer on its session: a u32, nonzero for the window.
+// HandleAnswer keeps the client's answer to the offer on its session: a u32, nonzero for the window, memoryShowsForm
+// in it for the form too.
 func (m *MemoryBoard) HandleAnswer(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 4 {
 		return nil
 	}
-	on := binary.LittleEndian.Uint32(data[:4]) != 0
-	sess.SetMemoryBoard(on)
-	log.Printf("MemoryBoard: %s shows the window: %v", sess.RemoteAddr(), on)
+	shows := binary.LittleEndian.Uint32(data[:4])
+	window, form := shows != 0, shows&memoryShowsForm != 0
+	sess.SetMemoryBoard(window, form)
+	log.Printf("MemoryBoard: %s shows the window: %v, the form: %v", sess.RemoteAddr(), window, form)
 	return nil
 }
 
-// HandleAsk is a client's OpcodeMemoryBoardData: the list again, or a letter.
+// HandleAsk is a client's OpcodeMemoryBoardData: the list again, a letter, or the form filled in.
 func (m *MemoryBoard) HandleAsk(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 1 || m.gw == nil {
@@ -1111,8 +1245,46 @@ func (m *MemoryBoard) HandleAsk(sess *session.Session, msg *protocol.Message) er
 			status = 12 // the compose stays, to try again
 		}
 		gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(status) })
+	case memoryAskAdd:
+		main, err := r.Read7BitEncodedInt64()
+		name, ok1 := readString8(r)
+		server, ok2 := readString8(r)
+		guild, ok3 := readString8(r)
+		if err != nil || !ok1 || !ok2 || !ok3 {
+			sendMemoryAdded(sess, memoryClosed)
+			return nil
+		}
+		m.filled(sess, p, main, name, server, guild)
 	}
 	return nil
+}
+
+// sendMemoryForm opens the client's form: an alt's when main is a row, its main's server and guild filled in.
+func sendMemoryForm(sess *session.Session, main database.Memory) {
+	words, servers := []string{main.Name, main.Server, main.Guild}, memoryServersFor(main)
+	size := 2 + 1 + 2*10
+	for _, s := range slices.Concat(words, servers) {
+		size += 4 + len(s)
+	}
+	queueReliable(sess, protocol.OpcodeMemoryBoardData, build(protocol.OpcodeMemoryBoardData, size, func(w *buffer.Writer) {
+		w.WriteByte(memorySendForm)
+		w.Write7BitEncodedInt64(main.ID)
+		for _, s := range words {
+			w.WriteStringUTF8(s)
+		}
+		w.Write7BitEncodedInt64(int64(len(servers)))
+		for _, s := range servers {
+			w.WriteStringUTF8(s)
+		}
+	}))
+}
+
+// sendMemoryAdded answers the form: why it was not taken, "" it was.
+func sendMemoryAdded(sess *session.Session, why string) {
+	queueReliable(sess, protocol.OpcodeMemoryBoardData, build(protocol.OpcodeMemoryBoardData, 2+1+4+len(why), func(w *buffer.Writer) {
+		w.WriteByte(memorySendAdded)
+		w.WriteStringUTF8(why)
+	}))
 }
 
 // sendList sends the whole list in its parts, the first with flags.
@@ -1156,7 +1328,7 @@ func sendMemoryPart(sess *session.Session, flags byte, rows []database.Memory, c
 		size += memoryRowBytes(r)
 	}
 	queueReliable(sess, protocol.OpcodeMemoryBoardData, build(protocol.OpcodeMemoryBoardData, size, func(w *buffer.Writer) {
-		w.WriteByte(1)
+		w.WriteByte(memorySendList)
 		w.WriteByte(flags)
 		w.Write7BitEncodedInt64(int64(len(rows)))
 		for _, r := range rows {

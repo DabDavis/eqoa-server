@@ -251,6 +251,15 @@ func (w *World) landOnCasterLocked(cs *castState, caster *Player, sess *session.
 	lasting := d.Duration > 0
 	if stats && lasting && !caster.IsDead() {
 		w.casterShareLocked(cs, caster, mods, now)
+		if len(rest) == 0 {
+			// every part was its caster's (and its group's) share, which lasts
+			// as its own effect: the cast left for its targets is nothing, and
+			// its duration alone made a second, empty effect of the spell's
+			// name on each, "a duration over nothing" (lastingParts), shown as
+			// the song twice (Live petition 5724: a bard's Chant of
+			// Battle, a PB AE song, listed twice after one cast)
+			out.spell.Def.Duration = 0
+		}
 	}
 	// a mastery's form of it shares the group's part with the caster's group
 	// in its radius (the user, 2026-11-01: "SK drain should land on themself

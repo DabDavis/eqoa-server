@@ -477,6 +477,7 @@ func (f *simFight) tick() {
 	w := f.w
 	w.mu.Lock()
 	w.TickCount++
+	w.critLandSystem(f.now) // the specials' hits first (critswing.go)
 	w.aiSystem(f.now)
 	w.templateSystem(f.now) // a templated foe's casts landing (classtemplate.go)
 	w.homeSystem(f.now)

@@ -74,9 +74,10 @@ func TestCritSwing(t *testing.T) {
 	}
 }
 
-// On a body whose four swings take its whole 6 s round, the crit's animation begins at 0.5 s and its
-// hit lands at 6.5 s; the next round, due at 6 s, begins only after it, whole and on time with its own
-// swing (its four hits at their times, none of them due already).
+// On a body whose four swings take its whole 6 s round, the opening crit's animation begins at once
+// and its hit lands at 6 s; the fight's first round begins after it (6.5 s: its first hit at 7 s,
+// earlier than 2.1 s after the landing), whole and with its own swing, its four hits at their times.
+// The next crit begins at 10 s.
 func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	withBodySwings(t)
 	r := newCritRig(t)
@@ -90,22 +91,23 @@ func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 		r.tick(d)
 		l.take(r, d, drain(sess))
 	}
-	if got, want := fmt.Sprint(l.crits), ds(500); got != want {
+	if got, want := fmt.Sprint(l.crits), ds(0, 10000); got != want {
 		t.Errorf("the crit's animation at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(6500); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(6000); got != want {
 		t.Errorf("its hit at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(6600); got != want {
+	if got, want := fmt.Sprint(l.swings), ds(6500); got != want {
 		t.Errorf("the next swing at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.hits), ds(7100, 7600, 8300, 9000); got != want {
+	if got, want := fmt.Sprint(l.hits), ds(7000, 7500, 8200, 8900); got != want {
 		t.Errorf("its hits at %s, want %s", got, want)
 	}
 }
 
 // What was decided as the animation began stays so: the hit lands on a player who stepped out of
-// reach during it, and not on the one the creature turned to; no round begins at the other first.
+// reach during it, and not on the one the creature turned to; no round begins at the other before it
+// lands.
 func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 	r := newCritRig(t)
 	p, sess := r.player("Hero", 2001.5, 100)
@@ -121,13 +123,13 @@ func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 		l.take(r, d, drain(sess))
 		lq.take(r, d, drain(qsess))
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(3200); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(2700); got != want {
 		t.Errorf("the hit on its target at %s, want %s", got, want)
 	}
 	if len(lq.critHits) != 0 {
 		t.Errorf("the hit on the other at %v", lq.critHits)
 	}
-	if len(lq.swings)+len(lq.crits) < 1 || len(lq.swings) > 0 && lq.swings[0] <= 3200*time.Millisecond {
+	if len(lq.swings)+len(lq.crits) < 1 || len(lq.swings) > 0 && lq.swings[0] < 2700*time.Millisecond {
 		t.Errorf("swings %v, crits %v: a round began before the hit", lq.swings, lq.crits)
 	}
 }
@@ -157,8 +159,8 @@ func TestACritUnderWayEnds(t *testing.T) {
 		if what == "nothing (it hits)" {
 			want = 1
 		}
-		if len(l.crits) == 0 || l.crits[0] != 500*time.Millisecond || len(l.critHits) != want {
-			t.Errorf("%s: animations %v, hits %v; want the first animation at 0.5 s and %d hits", what, l.crits, l.critHits, want)
+		if len(l.crits) == 0 || l.crits[0] != 0 || len(l.critHits) != want {
+			t.Errorf("%s: animations %v, hits %v; want the first animation at 0 s and %d hits", what, l.crits, l.critHits, want)
 		}
 	}
 }

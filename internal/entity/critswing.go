@@ -20,13 +20,16 @@ import (
 // off the disc into <worlds>/swings.txt; a body it has none for (no file, or a body of no attack
 // animation) takes critSwingDefault, a man's.
 //
-// So a template's special (templateSpecialHitLocked: the crit of a crit round, a special by chance,
-// one on its own clock at another NPC) plays its visual when it always did, and what is decided then
-// stays decided then: its reach, its target, its clock. Its hit lands critSwing later
+// So a template's special (templateSpecialHitLocked: a creature's crit on its own clock, critround.go;
+// a special by chance; one on its own clock at another NPC) plays its visual when it begins, and what
+// is decided then stays decided then: its reach, its target, its clock. Its hit lands critSwing later
 // (critLandSystem), on that target, wherever it has stepped. It lands nothing when by then the
 // creature is dead, gone, another spawn, a pet or of another template, its fight is over, or a hold
-// keeps it from swinging. The creature's next round waits for the hit (critSwinging), so no swing
-// cuts the animation short: a slow body's crit round is longer than its others.
+// keeps it from swinging. From its start to its hit it is winding up (critSwinging): no other special
+// of the creature's begins, nor a round of its at a player or a pet (critround.go).
+//
+// A two-hit creature's special with the default visual (twoHitSpecial) lands twoHitSpecialLands
+// after it begins, whatever its body, and shows as two single red swings (swingqueue.go).
 //
 // As they were, at once: a kick on its own clock (kick_every), an enrage's rampage, a were's infection (a cloud, no swings) and a
 // player's pet's special.
@@ -148,6 +151,19 @@ func attackAction(types [2]int, hand int, alt bool) int {
 	return 0
 }
 
+// attackTypes is the hands' attack types npc swings with on this body: what it holds, bare-handed
+// on a body that holds nothing.
+func (b BodySwings) attackTypes(npc *NPC) [2]int {
+	types := [2]int{AttackTypeEmptyHand, AttackTypeEmptyHand}
+	if b.Holds && npc.PrimaryWeapon != 0 {
+		types[0] = int(npc.PrimaryType)
+	}
+	if b.Holds && npc.SecondaryWeapon != 0 {
+		types[1] = int(npc.SecondaryType)
+	}
+	return types
+}
+
 // critSwing is how long after its special's visual fx begins the creature's hit lands: the
 // animation's end on its body, with what it holds (the file's doc). 0 for a visual of no swings
 // known, whose hit comes with it.
@@ -168,13 +184,7 @@ func critSwing(npc *NPC, fx uint32) time.Duration {
 		return critSwingDefault
 	}
 	if !own {
-		types := [2]int{AttackTypeEmptyHand, AttackTypeEmptyHand}
-		if b.Holds && npc.PrimaryWeapon != 0 {
-			types[0] = int(npc.PrimaryType)
-		}
-		if b.Holds && npc.SecondaryWeapon != 0 {
-			types[1] = int(npc.SecondaryType)
-		}
+		types := b.attackTypes(npc)
 		// the visual's four, in its order
 		actions = []int{attackAction(types, 1, false), attackAction(types, 0, false),
 			attackAction(types, 1, true), attackAction(types, 0, true)}
@@ -192,7 +202,22 @@ func critSwing(npc *NPC, fx uint32) time.Duration {
 	return d
 }
 
-// critStrike is a creature's special under way: its visual begun, its hit to land.
+// twoHitSpecialLands is how long after a two-hit creature's special begins its hit lands
+// (twoHitSpecial), on any body.
+const twoHitSpecialLands = 2 * time.Second
+
+// twoHitSpecial reports a creature's special of visual fx that lands at twoHitSpecialLands: the
+// default visual, on a creature of no owner whose round has two hits and who does not shoot.
+func twoHitSpecial(npc *NPC, fx uint32) bool {
+	if fx != templateSpecialFX || npc.Owner != 0 || npc.tmpl == nil || npcShoots(npc) {
+		return false
+	}
+	_, _, _, hits := npcRound(npc)
+	return len(hits) == 2
+}
+
+// critStrike is a creature's special under way: its visual begun, its hit to land; id its own,
+// red that it shows as two red swings (swingqueue.go).
 type critStrike struct {
 	npc    *NPC
 	gen    uint32
@@ -200,11 +225,16 @@ type critStrike struct {
 	fight  *templateFight
 	target EntityID
 	lands  time.Time
+	id     uint64
+	red    bool
 }
 
-// critLandSystem lands the specials whose animation is over, in the order they began. Every tick;
-// must be called with the lock held.
+// critLandSystem shows the swings whose time has come (swingQueueSystem), then lands the specials
+// whose animation is over, in the order they began. Every tick, once, before the creatures' turns
+// (aiSystem), so a round's first hit waiting on a special lands after it in the same tick; must be
+// called with the lock held.
 func (w *World) critLandSystem(now time.Time) {
+	w.swingQueueSystem(now)
 	if len(w.critStrikes) == 0 {
 		return
 	}
@@ -222,8 +252,12 @@ func (w *World) critLandSystem(now time.Time) {
 	for _, c := range due {
 		npc := c.npc
 		if npc.Dead || npc.Owner != 0 || w.NPCs[npc.ServerID] != npc || npc.spawnGen != c.gen || npc.tmpl != c.tmpl ||
-			npc.tfight != c.fight || npc.heldNow(now) || w.mythicHoldsLocked(npc, now) {
+			npc.tfight != c.fight || npc.heldNow(now) || w.mythicHoldsLocked(npc, now) || !w.templateStrikesLocked(npc, c.target) {
+			c.fight.dropCritSwings(c.id) // its red swings with it (swingqueue.go)
 			continue
+		}
+		if c.red {
+			w.queueSwingLocked(npc, c.target, 0, redSwingFX, c.lands, now, c.id) // its second red swing, as it lands
 		}
 		// an add's is its creature's of its level, at its share (summon.go)
 		damage := npc.shared(specialFigure(c.tmpl, npc.figureLevel()))
@@ -231,18 +265,8 @@ func (w *World) critLandSystem(now time.Time) {
 	}
 }
 
-// critSwinging reports the creature's special under way this fight: no round of its begins.
+// critSwinging reports a special of the creature's winding up this fight, from its start to its hit
+// (critLands): no other special of its begins, nor a round at a player or a pet (critround.go).
 func (n *NPC) critSwinging(now time.Time) bool {
-	return n.tfight != nil && !n.tfight.critLands.IsZero() && !now.After(n.tfight.critLands)
-}
-
-// nextRoundStart is when the creature's round that begins now started: a round's length on from the
-// last one's start, a steady cadence as the reference server's; from now for the first, one after a
-// pause, and one its special's animation held back.
-func (n *NPC) nextRoundStart(length time.Duration, now time.Time) time.Time {
-	next := n.RoundStart.Add(length)
-	if n.RoundStart.IsZero() || now.Sub(next) >= length || n.tfight != nil && next.Before(n.tfight.critLands) {
-		return now
-	}
-	return next
+	return n.tfight != nil && now.Before(n.tfight.critLands)
 }

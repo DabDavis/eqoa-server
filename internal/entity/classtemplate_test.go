@@ -161,10 +161,12 @@ func (r *templateRig) fight(n *NPC, foe EntityID) {
 	n.CurrentEnemy = foe
 }
 
-// tick runs the fights and the templates' landings at d.
+// tick runs the specials' hits, the fights and the templates' landings at d, in the world tick's
+// order (systems.go).
 func (r *templateRig) tick(d time.Duration) {
 	r.w.mu.Lock()
 	defer r.w.mu.Unlock()
+	r.w.critLandSystem(r.at(d))
 	r.w.aiSystem(r.at(d))
 	r.w.templateSystem(r.at(d))
 }
@@ -405,7 +407,7 @@ func TestTheWizardChainCastsAnAreaThenASingleTarget(t *testing.T) {
 
 // The melee's template kicks in its share of rounds (the dice here always
 // say yes), a second after the round's last hit (Attack2's at 1.5 s): a
-// 0x00B1 of cast 0 with the reference server's creature special's visual and the level
+// two-hit creature's special, two single red swings of cast 0, and the level
 // times 7.4, whatever the player's armour; its melee hits are 115% of its
 // roll. The tank's takes 85% of a player's melee and has 130% of its level's
 // hit points.
@@ -441,6 +443,9 @@ func TestTheMeleeKicksAndTheTankTakesLess(t *testing.T) {
 		}
 		for _, c := range castsIn(msgs) {
 			if c.caster == r.objectID(brute.ServerID) && c.fx == templateSpecialFX {
+				t.Errorf("the default visual at %v: a two-hit creature's kick shows as red swings", d)
+			}
+			if c.caster == r.objectID(brute.ServerID) && c.fx == redSwingFX {
 				if c.ms != 0 {
 					t.Errorf("the kick's cast time %d", c.ms)
 				}
@@ -448,10 +453,13 @@ func TestTheMeleeKicksAndTheTankTakesLess(t *testing.T) {
 			}
 		}
 	}
-	if fmt.Sprint(kicks) != fmt.Sprint([]time.Duration{2500 * time.Millisecond}) {
-		t.Errorf("kicks at %v, want one at 2.5 s", kicks)
+	// a two-hit creature's special (critswing.go): a red swing as it begins (2.5 s) and as it lands,
+	// 2 s on (4.5 s); the next round's (from 4 s, begun as the kick landed) at 6.5 s, its red swing
+	// shown as the round's swing (sent after the 4.5 s red one) ends (swingqueue.go)
+	if got, want := fmt.Sprint(kicks), ds(2500, 4500, 6600); got != want {
+		t.Errorf("the kicks' red swings at %v, want %v", got, want)
 	}
-	if got, want := fmt.Sprint(kickHits), ds(5200); got != want { // its animation over (critswing.go)
+	if got, want := fmt.Sprint(kickHits), ds(4500); got != want {
 		t.Errorf("the kick's 252 at %s, want %s", got, want)
 	}
 }
@@ -666,11 +674,11 @@ func TestATimedSpecialComesOnItsClock(t *testing.T) {
 		want  []time.Duration
 		label string
 	}{
-		// work 1340: the crit opens the fight at the first round's impact (0.5 s), whatever
-		// special_first, and is a round of its own at the first round start (4 s rounds) once
-		// it is ready again
-		{func(int) int { return 0 }, []time.Duration{500 * time.Millisecond, 28500 * time.Millisecond, 56500 * time.Millisecond}, "low end: the opening, then ready every 25 s"},
-		{func(n int) int { return n - 1 }, []time.Duration{500 * time.Millisecond, 36500 * time.Millisecond}, "high end: the opening, then ready every 35 s"},
+		// the crit opens the fight on its first turn in reach, whatever special_first, and begins
+		// again as soon as it is ready (critround.go); a level 34 brute's round has two hits, so
+		// its crit lands 2 s after it begins and shows as red swings (critswing.go)
+		{func(int) int { return 0 }, []time.Duration{0, 25 * time.Second, 50 * time.Second}, "low end: the opening, then ready every 25 s"},
+		{func(n int) int { return n - 1 }, []time.Duration{0, 35 * time.Second}, "high end: the opening, then ready every 35 s"},
 	} {
 		func() {
 			defer func(f func(int) int) { templateIntn = f }(templateIntn)
@@ -689,12 +697,15 @@ func TestATimedSpecialComesOnItsClock(t *testing.T) {
 				r.tick(d)
 				msgs := drain(sess)
 				for _, f := range damageIndications(msgs) {
-					if f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252 {
-						hits = append(hits, d-critSwingDefault)
+					if f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252 && d <= 68*time.Second {
+						hits = append(hits, d-twoHitSpecialLands)
 					}
 				}
 				for _, cc := range castsIn(msgs) {
 					if cc.caster == r.objectID(brute.ServerID) && cc.fx == templateSpecialFX {
+						t.Errorf("%s: the default visual at %v", c.label, d)
+					}
+					if cc.caster == r.objectID(brute.ServerID) && cc.fx == redSwingFX && len(at) < 2*len(c.want) {
 						at = append(at, d)
 					}
 				}
@@ -704,11 +715,11 @@ func TestATimedSpecialComesOnItsClock(t *testing.T) {
 					}
 				}
 			}
-			if fmt.Sprint(at) != fmt.Sprint(c.want) {
-				t.Errorf("%s: timed specials at %v, want %v", c.label, at, c.want)
+			if len(at) != 2*len(c.want) || at[0] != c.want[0] {
+				t.Errorf("%s: red swings at %v, want two for each of %v", c.label, at, c.want)
 			}
 			if fmt.Sprint(hits) != fmt.Sprint(c.want) {
-				t.Errorf("%s: 0x00DBs of 252 (7.4 x 34, through 1,763 AC) %v after %v, want %v", c.label, critSwingDefault, hits, c.want)
+				t.Errorf("%s: 0x00DBs of 252 (7.4 x 34, through 1,763 AC) %v after %v, want %v", c.label, twoHitSpecialLands, hits, c.want)
 			}
 			delete(r.w.Players, p.ServerID)
 			delete(r.w.Players, q.ServerID)
@@ -750,10 +761,10 @@ func TestATimedSpecialWaitsForACast(t *testing.T) {
 			}
 		}
 	}
-	// work 1340: the crit opens the fight (0.5 s, the first round's impact), and the next comes
-	// at a round's start once its clock, stopped through the casts, has run out
-	if len(specials) < 2 || len(casts) == 0 || specials[0] != 500*time.Millisecond {
-		t.Fatalf("specials at %v (want the first at 0.5 s, then another after the casts), casts at %v", specials, casts)
+	// the crit opens the fight on its first turn, and the next comes once its clock, stopped
+	// through the casts, has run out
+	if len(specials) < 2 || len(casts) == 0 || specials[0] != 0 {
+		t.Fatalf("specials at %v (want the first at 0 s, then another after the casts), casts at %v", specials, casts)
 	}
 	for _, s := range specials {
 		for i, c := range casts {
@@ -804,7 +815,7 @@ func TestARoamerCritsFromLevelTen(t *testing.T) {
 		lines := strings.Join(r.w.StatsReport(sess, r.objectID(brute.ServerID), r.at(0)), "\n")
 		want := "no Critical Hit below level 10"
 		if c.level >= 10 {
-			want = "Critical Hit for 74 in place of a round: the first of every fight, then ready every 25-35 s at its enemy"
+			want = "Critical Hit for 74 beside its rounds: the first of every fight, then ready every 25-35 s at its enemy"
 		}
 		if !strings.Contains(lines, want) {
 			t.Errorf("a level %d roamer's #stats has no %q:\n%s", c.level, want, lines)
@@ -831,6 +842,7 @@ func TestATimedSpecialCountsTimeAtItsEnemy(t *testing.T) {
 		brute.endRound()
 		brute.Effects = nil
 		p, sess := r.player("Hero", 2001.5, 100)
+		p.AC = 1763
 		r.fight(brute, p.ServerID)
 		var crits []time.Duration
 		for d := time.Duration(0); d <= 60*time.Second; d += 100 * time.Millisecond {
@@ -841,20 +853,20 @@ func TestATimedSpecialCountsTimeAtItsEnemy(t *testing.T) {
 			if held && d == 35*time.Second {
 				p.X = brute.X + 1.5
 			}
+			p.HP = p.MaxHP
 			r.tick(d)
-			for _, c := range castsIn(drain(sess)) {
-				if c.caster == r.objectID(brute.ServerID) && c.fx == templateSpecialFX {
-					crits = append(crits, d)
+			for _, f := range damageIndications(drain(sess)) {
+				if f[0] == int64(r.objectID(brute.ServerID)) && f[1] == -252 {
+					crits = append(crits, d-twoHitSpecialLands) // a two-hit brute's crit lands 2 s on (critswing.go)
 				}
 			}
 		}
-		// work 1340: the opening crit at 0.5 s, then ready 25 s of time at its enemy later, at a
-		// round start (4 s rounds): in reach throughout, 25 s (the round at 28 s); held off from
-		// 5 s to 35 s, 4.9 s counted before and 20.1 s after its return (55.1 s: the round at 59 s,
-		// its rounds begun again at 35 s)
-		want := []time.Duration{500 * time.Millisecond, 28500 * time.Millisecond, 56500 * time.Millisecond}
+		// the opening crit on the first turn, then ready 25 s of time at its enemy later, begun at
+		// once: in reach throughout, at 25 s and 50 s; held off from 5 s to 35 s, 4.9 s counted
+		// before and 20.1 s after its return (55.1 s)
+		want := []time.Duration{0, 25 * time.Second, 50 * time.Second}
 		if held {
-			want = []time.Duration{500 * time.Millisecond, 59500 * time.Millisecond}
+			want = []time.Duration{0, 55100 * time.Millisecond}
 		}
 		if fmt.Sprint(crits) != fmt.Sprint(want) {
 			t.Errorf("held off %v: crits at %v, want %v", held, crits, want)

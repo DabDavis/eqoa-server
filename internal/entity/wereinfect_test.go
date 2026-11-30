@@ -136,6 +136,7 @@ func (r *wereRig) fightFor(n *NPC, foe EntityID, sess *session.Session, from, to
 			p.HP = p.MaxHP
 		}
 		r.w.mu.Lock()
+		r.w.critLandSystem(r.at(d))
 		r.w.aiSystem(r.at(d))
 		r.w.templateSystem(r.at(d))
 		r.w.mu.Unlock()
@@ -205,10 +206,10 @@ func TestEveryWereHasItsOwnCrit(t *testing.T) {
 	}
 }
 
-// The opening crit carries the infection: at the fight's first impact (0.5 s)
+// The opening crit carries the infection: on the fight's first turn (0 s)
 // with Disease Cloud's visual, for the crit's damage (7.4 x 30 = 222), one roll;
-// the crits after it every 30 s at a round's start are plain (the special's
-// visual) and roll nothing, nor do the quads. A roll under the chance infects
+// the crits after it every 30 s are plain (a two-hit creature's red swings) and
+// roll nothing, nor do the rounds. A roll under the chance infects
 // and is heard with the character, its line, the were and a key.
 func TestTheOpeningCritCarriesTheInfection(t *testing.T) {
 	r := newWereRig(t)
@@ -217,23 +218,28 @@ func TestTheOpeningCritCarriesTheInfection(t *testing.T) {
 	r.roll = 499
 	hp := p.MaxHP
 	seen := r.fightFor(were, p.ServerID, sess, 0, 70*time.Second)
-	if got := fmt.Sprint(seen[WereInfectFX]); got != ds(500) {
-		t.Errorf("the infection's visual at %s, want at 0.5 s alone", got)
+	if got := fmt.Sprint(seen[WereInfectFX]); got != ds(0) {
+		t.Errorf("the infection's visual at %s, want at 0 s alone", got)
 	}
-	// Attack2 (level 30): 4 s rounds; ready again at 30 s, the round at 32 s; then 62 s -> 64 s
-	if got := fmt.Sprint(seen[templateSpecialFX]); got != ds(32500, 64500) {
-		t.Errorf("plain crits at %s, want 32.5 and 64.5 s", got)
+	// ready again at 30 s and 60 s, begun at once; Attack2 (level 30) has two hits, so each shows as
+	// two single red swings (critswing.go), never the default visual
+	if got := seen[templateSpecialFX]; len(got) != 0 {
+		t.Errorf("the default visual at %v", got)
+	}
+	if got := seen[redSwingFX]; len(got) != 4 || got[0] < 30*time.Second || got[0] > 31*time.Second ||
+		got[2] < 60*time.Second || got[2] > 61*time.Second {
+		t.Errorf("plain crits' red swings at %v, want two from 30 s and two from 60 s", got)
 	}
 	if r.rolls != 1 || len(r.heard) != 1 {
 		t.Fatalf("%d rolls, %d heard; want 1 and 1", r.rolls, len(r.heard))
 	}
 	h := r.heard[0]
 	if h.ServerID != p.CharServerID || h.Line != "wolfwere" || h.NPCName != "wolfwere" || h.Session != sess || h.Key == "" ||
-		h.NPCID != uint32(were.ServerID) || !h.At.Equal(r.at(500*time.Millisecond)) {
+		h.NPCID != uint32(were.ServerID) || !h.At.Equal(r.at(0)) {
 		t.Errorf("heard %+v", h)
 	}
 	_ = hp
-	if !r.at(500 * time.Millisecond).Add(WereInfectCooldown).Equal(were.wereReady) {
+	if !r.at(0).Add(WereInfectCooldown).Equal(were.wereReady) {
 		t.Errorf("ready again at %v, want a day after the opening crit", were.wereReady)
 	}
 }

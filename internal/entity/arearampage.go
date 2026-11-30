@@ -44,7 +44,7 @@ import (
 // every seconds, each due time going off at chance percent (0: always), due only while it is at
 // what it fights (a due time waits for its next turn in reach, and for a cast's hold to end); with
 // no every, chance percent of its melee rounds, rolled as each round begins, the rampage landing
-// at the round's first hit (none in a round that is a crit, critround.go, and none owed by a round
+// at the round's first hit (every round: a crit is no round, critround.go; none owed by a round
 // that went by out of reach). A creature's add (summon.go) does not rampage, as no add has its
 // boss's moments.
 
@@ -96,7 +96,7 @@ func (w *World) areaRampageTurnLocked(npc *NPC, target EntityID, now time.Time) 
 		w.areaRampageLocked(npc, target, now)
 		return
 	}
-	if npc.RoundStart.IsZero() || npc.RoundCrit {
+	if npc.RoundStart.IsZero() {
 		return
 	}
 	if !npc.RoundStart.Equal(f.rampRound) {

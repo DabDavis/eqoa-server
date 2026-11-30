@@ -51,13 +51,13 @@ func (w *World) skyLostLocked(p *Player, now time.Time) bool {
 	if p.World != skyWorld || p.IsDead() || p.respawnPending() || p.flyingNow(now) {
 		return false
 	}
-	return w.overNothingLocked(skyWorld, p.X, p.Y, p.Z, skyBottom)
+	return w.overNothingLocked(skyWorld, p.X, p.Y, p.Z, mcFloorAbove, skyBottom)
 }
 
 // overNothingLocked reports a place below bottom, or one where the ground is
-// known and has no floor under it down to there. Must be called with the lock
-// held.
-func (w *World) overNothingLocked(world uint8, x, y, z, bottom float32) bool {
+// known and has no floor from up over it down to there. Must be called with
+// the lock held.
+func (w *World) overNothingLocked(world uint8, x, y, z, up, bottom float32) bool {
 	if y < bottom {
 		return true
 	}
@@ -65,7 +65,7 @@ func (w *World) overNothingLocked(world uint8, x, y, z, bottom float32) bool {
 	if !ok || !mg.Knows(world) {
 		return false
 	}
-	_, held := mg.Support(world, x, y, z, mcFloorAbove, y-bottom)
+	_, held := mg.Support(world, x, y, z, up, y-bottom)
 	return !held
 }
 

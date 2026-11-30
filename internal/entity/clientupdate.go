@@ -193,6 +193,7 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 		p.X, p.Y, p.Z = x, y, z
 		w.SpatialIndex.Update(id, oldX, oldZ, x, z)
 	}
+	p.twinsFall.at = [3]float32{p.X, p.Y, p.Z} // skytwinsfall.go
 	// a door an NPC keeps that the report steps through (questdoors.go)
 	if w.doorStepLocked(p, before, &u, now) {
 		take = false

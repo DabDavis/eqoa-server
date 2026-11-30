@@ -68,6 +68,7 @@ type skyTwinsDiver struct {
 	x, y, z        float32
 	toX, toZ       float32
 	fall           float32       // how fast it falls
+	air            bool          // it has no floor
 	silent, gone   bool          // says only that it left the ground; has no link
 	late           time.Duration // how long it takes to hear of a teleport
 	obeyAt         time.Time
@@ -134,7 +135,8 @@ func (r *skyTwinsFallRig) twin(i int) *NPC {
 	return n
 }
 
-// stand puts raider i at (x, z) on the isle.
+// stand puts raider i at (x, z) on the isle, as if long ago, and its client
+// says it is there.
 func (r *skyTwinsFallRig) stand(i int, x, z float32) {
 	d := r.divers[i]
 	y := isleY
@@ -144,7 +146,19 @@ func (r *skyTwinsFallRig) stand(i int, x, z float32) {
 	r.w.mu.Lock()
 	r.w.putAtLocked(d.p, d.p.World, x, y, z)
 	r.w.mu.Unlock()
-	d.x, d.y, d.z, d.toX, d.toZ = x, y, z, x, z
+	d.x, d.y, d.z, d.toX, d.toZ, d.air = x, y, z, x, z, false
+	r.report(d)
+	r.w.mu.Lock()
+	d.p.twinsStance, d.p.mv.pendAt, d.p.mv.pendFixAt = skyTwinsStance{y: y, told: true}, time.Time{}, time.Time{}
+	r.w.mu.Unlock()
+}
+
+// forgive forgets the counted falls so far, as if they were long ago: the next
+// is a first one.
+func (r *skyTwinsFallRig) forgive() {
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	clear(r.f.fell)
 }
 
 // hate gives twin i's raiders this much threat, the most for its tank.
@@ -202,6 +216,7 @@ func (r *skyTwinsFallRig) tick() {
 				d.offAt = r.now
 			}
 		}
+		d.air = falling
 		if !falling || !d.silent || d.offAt.Equal(r.now) {
 			r.report(d)
 		}
@@ -238,7 +253,11 @@ func (r *skyTwinsFallRig) tick() {
 }
 
 func (r *skyTwinsFallRig) report(d *skyTwinsDiver) {
-	r.w.ApplyClientUpdate(d.p.ServerID, ClientUpdate{X: d.x, Y: d.y, Z: d.z, World: 19, HasWorld: true, At: r.now})
+	u := ClientUpdate{X: d.x, Y: d.y, Z: d.z, World: 19, HasWorld: true, At: r.now, HasWalkFlags: true}
+	if !d.air {
+		u.WalkFlags = walkFlagsOnFloor
+	}
+	r.w.ApplyClientUpdate(d.p.ServerID, u)
 }
 
 func (r *skyTwinsFallRig) run(d time.Duration, each func()) {
@@ -391,12 +410,12 @@ func TestSkyTwinsFallKeepsAggro(t *testing.T) {
 					}
 					r.run(12*time.Second, watch)
 					r.same("later", before, r.state(d.p))
-					if d.teleports != 1 || distXZ(d.p.X, d.p.Z, r.home.X, r.home.Z) > 1 || !d.p.twinsFallSince.IsZero() {
+					if d.teleports != 1 || distXZ(d.p.X, d.p.Z, r.home.X, r.home.Z) > 1 || !d.p.twinsFall.since.IsZero() {
 						t.Errorf("%d teleports, and %.1f from the landing", d.teleports, distXZ(d.p.X, d.p.Z, r.home.X, r.home.Z))
 					}
 					told := 0
 					for _, line := range d.lines {
-						if line == skyTwinsFallLine {
+						if strings.HasPrefix(line, skyTwinsFallLine) {
 							told++
 						}
 					}
@@ -417,7 +436,7 @@ func TestSkyTwinsFallKeepsAggro(t *testing.T) {
 // told is how many times chat told raider i of a return.
 func (r *skyTwinsFallRig) told(i int) (n int) {
 	for _, line := range r.divers[i].lines {
-		if line == skyTwinsFallLine {
+		if strings.HasPrefix(line, skyTwinsFallLine) {
 			n++
 		}
 	}
@@ -472,7 +491,7 @@ func TestSkyTwinsFallHeardLate(t *testing.T) {
 					if moved == "" && (p.X != r.home.X || p.Y != r.home.Y || p.Z != r.home.Z) {
 						moved = fmt.Sprintf("%v after the return, the server moved them to (%.1f, %.1f, %.1f)", r.now.Sub(returned), p.X, p.Y, p.Z)
 					}
-					if fell == "" && !p.twinsFallSince.IsZero() {
+					if fell == "" && !p.twinsFall.since.IsZero() {
 						fell = fmt.Sprintf("%v after the return, another fall began", r.now.Sub(returned))
 					}
 					if moved == "" && fell == "" {
@@ -493,8 +512,8 @@ func TestSkyTwinsFallHeardLate(t *testing.T) {
 				if len(d.sent) != tc.sent || r.told(0) != 1 {
 					t.Errorf("%d teleports and told %d times, want %d and once", len(d.sent), r.told(0), tc.sent)
 				}
-				if !p.twinsFallSent.IsZero() || mode != MoveCheckOff && (p.mv.pending || p.mv.snapping) {
-					t.Errorf("it arrived, and is still waited for: %v, %v, %v", p.twinsFallSent, p.mv.pending, p.mv.snapping)
+				if !p.twinsFall.sent.IsZero() || mode != MoveCheckOff && (p.mv.pending || p.mv.snapping) {
+					t.Errorf("it arrived, and is still waited for: %v, %v, %v", p.twinsFall.sent, p.mv.pending, p.mv.snapping)
 				}
 
 				d.toX, d.toZ = r.home.X+6, r.home.Z+6
@@ -506,9 +525,10 @@ func TestSkyTwinsFallHeardLate(t *testing.T) {
 				r.same("after the first fall", before, r.state(p))
 
 				d.late, d.silent = 300*time.Millisecond, false
+				r.forgive()
 				r.jump(0, 5000, 5745, watch)
 				r.run(3*time.Second, watch)
-				if len(d.sent) != tc.sent+1 || r.told(0) != 2 || !p.twinsFallSent.IsZero() || distXZ(p.X, p.Z, r.home.X, r.home.Z) > 1 {
+				if len(d.sent) != tc.sent+1 || r.told(0) != 2 || !p.twinsFall.sent.IsZero() || distXZ(p.X, p.Z, r.home.X, r.home.Z) > 1 {
 					t.Errorf("a fall later: %d more teleports, told %d times in all, %.1f from the landing", len(d.sent)-tc.sent,
 						r.told(0), distXZ(p.X, p.Z, r.home.X, r.home.Z))
 				}
@@ -563,9 +583,9 @@ func TestSkyTwinsFallLeavesASnapbackToTheCheck(t *testing.T) {
 		}
 		for i := range 110 { // off the isle
 			report(5185, isleY-float32(i), isleZ)
-			if !p.mv.snapping || !p.twinsFallSince.IsZero() || !p.twinsFallSent.IsZero() || [3]float32{p.X, p.Y, p.Z} != from {
+			if !p.mv.snapping || !p.twinsFall.since.IsZero() || !p.twinsFall.sent.IsZero() || [3]float32{p.X, p.Y, p.Z} != from {
 				t.Fatalf("%v: %v into the burst, at (%.1f, %.1f, %.1f): the check drops it %v, falling since %v, returned %v", mode,
-					time.Duration(i)*100*time.Millisecond, p.X, p.Y, p.Z, p.mv.snapping, p.twinsFallSince, p.twinsFallSent)
+					time.Duration(i)*100*time.Millisecond, p.X, p.Y, p.Z, p.mv.snapping, p.twinsFall.since, p.twinsFall.sent)
 			}
 		}
 		if !slices.Equal(sent, [][3]float32{from, from}) || at[1].Sub(at[0]) != mcResend || told != 0 {
@@ -753,14 +773,14 @@ func TestSkyTwinsFallDodgesNoBreathOrRampage(t *testing.T) {
 	r.w.mu.Lock()
 	ps, _ := r.w.areaRampageReachLocked(talon, r.ps[0].ServerID, r.now)
 	r.w.mu.Unlock()
-	if !slices.Contains(ps, r.ps[1]) || r.ps[1].twinsFallSince.IsZero() {
+	if !slices.Contains(ps, r.ps[1]) || r.ps[1].twinsFall.since.IsZero() {
 		t.Errorf("a rampage missed a raider 2 s into a fall beside it (%.1f away, falling since %v)",
-			distXZ(talon.X, talon.Z, r.ps[1].X, r.ps[1].Z), r.ps[1].twinsFallSince)
+			distXZ(talon.X, talon.Z, r.ps[1].X, r.ps[1].Z), r.ps[1].twinsFall.since)
 	}
 }
 
-// Both tanks fall at once, and one falls again and again: no reset, and
-// neither twin leaves the isle or its target.
+// Both tanks fall at once, and one falls again and again, each long after the
+// last: no reset, and neither twin leaves the isle or its target.
 func TestSkyTwinsFallTogetherAndAgain(t *testing.T) {
 	r := newSkyTwinsFall(t, 2, skyTwinsIsle{})
 	r.stand(0, 5062, 5758)
@@ -775,6 +795,7 @@ func TestSkyTwinsFallTogetherAndAgain(t *testing.T) {
 	r.run(10*time.Second, watch)
 	r.same("after both fell", before, r.state(r.ps[0]))
 	for n := 0; n < 6; n++ {
+		r.forgive()
 		r.jump(0, 5000, 5745, watch) // the rim nearest Talon's way, from the landing
 		r.run(500*time.Millisecond, watch)
 	}
@@ -917,8 +938,8 @@ func TestSkyTwinsFallDeath(t *testing.T) {
 	r.kill(0)
 	r.run(4*time.Second, r.watch([2]int{1, 1}))
 	_, listed := r.twin(0).Threats[p.ServerID]
-	if d.teleports != 0 || slices.Contains(d.lines, skyTwinsFallLine) || p.HP != 0 || listed || !p.twinsFallSince.IsZero() {
-		t.Errorf("dead in a fall: %d returns, %d HP, on Talon's list %v, counted %v", d.teleports, p.HP, listed, p.twinsFallSince)
+	if d.teleports != 0 || slices.Contains(d.lines, skyTwinsFallLine) || p.HP != 0 || listed || !p.twinsFall.since.IsZero() {
+		t.Errorf("dead in a fall: %d returns, %d HP, on Talon's list %v, counted %v", d.teleports, p.HP, listed, p.twinsFall.since)
 	}
 }
 
@@ -949,6 +970,7 @@ func TestSkyTwinsFallAtTheFirstDeathAndAfter(t *testing.T) {
 		threat := maps.Clone(r.twin(survives).Threats)
 		r.returned(survives, r.watch(target))
 		r.run(10*time.Second, r.watch(target))
+		r.forgive()
 		r.jump(survives, jump[0], jump[1], r.watch(target))
 		r.run(10*time.Second, r.watch(target))
 		if r.f.locked != locked || r.f.healthBonus != health || !r.f.defeated[dies] || r.f.completed {
@@ -991,10 +1013,10 @@ func TestSkyTwinsFallOnlyRealFalls(t *testing.T) {
 	}{
 		{"standing on the edge", func(int) (float32, float32, float32) { return isleX, isleY, rimZ + 0.1 }, 60},
 		{"a jump on the spot", func(i int) (float32, float32, float32) {
-			return isleX, isleY + 3*float32(math.Sin(float64(i)*math.Pi/10)), rimZ + 1
+			return isleX, isleY + 3*float32(math.Abs(math.Sin(float64(i)*math.Pi/10))), rimZ + 1
 		}, 60},
 		{"a step over the rim and back, again and again", func(i int) (float32, float32, float32) {
-			if i%24 < 23 {
+			if i%24 < 21 { // the other 3 reports are longer than skyTwinsFallGap
 				return isleX, isleY - float32(i%24), rimZ - 1
 			}
 			return isleX, isleY, rimZ + 1
@@ -1030,14 +1052,14 @@ func TestSkyTwinsFallOnlyRealFalls(t *testing.T) {
 	}
 }
 
-// The rule leaves alone a flying GM, the dead, a client loading the world and
-// reports from another world.
+// The rule returns no flying GM, none of the dead, no client loading the world,
+// and goes by no report from another world. Only the dead stay where they are.
 func TestSkyTwinsFallLeavesOthersAlone(t *testing.T) {
 	for name, set := range map[string]func(r *skyTwinsFallRig, u *ClientUpdate){
 		"a flying GM": func(r *skyTwinsFallRig, _ *ClientUpdate) { r.ps[0].Flying = true },
 		"the dead":    func(r *skyTwinsFallRig, _ *ClientUpdate) { r.ps[0].HP = 0 },
 		"one waiting to respawn": func(r *skyTwinsFallRig, _ *ClientUpdate) {
-			r.ps[0].HP, r.ps[0].DiedAt = 0, r.now
+			r.ps[0].DiedAt = r.now
 		},
 		"one loading the world":       func(r *skyTwinsFallRig, _ *ClientUpdate) { r.ss[0].HoldStateChannels(time.Hour) },
 		"reports from another world":  func(_ *skyTwinsFallRig, u *ClientUpdate) { u.World = 4 },
@@ -1056,7 +1078,7 @@ func TestSkyTwinsFallLeavesOthersAlone(t *testing.T) {
 			r.w.mu.Lock()
 			r.w.skyTwinsFallsLocked(r.in, r.now)
 			r.w.mu.Unlock()
-			if !r.ps[0].twinsFallSince.IsZero() {
+			if !r.ps[0].twinsFall.since.IsZero() {
 				t.Errorf("%s: counted as falling", name)
 				break
 			}
@@ -1066,8 +1088,8 @@ func TestSkyTwinsFallLeavesOthersAlone(t *testing.T) {
 				t.Errorf("%s: was returned", name)
 			}
 		}
-		if name != "reports from another world" && r.ps[0].Y != 200 {
-			t.Errorf("%s: the report's place was not taken", name)
+		if kept := name == "the dead" || name == "one waiting to respawn"; name != "reports from another world" && (r.ps[0].Y != 200) != kept {
+			t.Errorf("%s: at a height of %.1f, kept %v", name, r.ps[0].Y, kept)
 		}
 	}
 }
@@ -1258,6 +1280,15 @@ func TestSkyTwinsFallOfAPetAndMercOwner(t *testing.T) {
 // World 4's falls are as they were: taken as reported, counted by their own
 // rule and sent home after 15 seconds (TestSkyFallSendsHome).
 func TestSkyTwinsFallLeavesWorld4Alone(t *testing.T) {
+	var up float32
+	w := NewWorld()
+	w.SetGround(skyTwinsAsked{func(u float32) { up = u }})
+	w.mu.Lock()
+	w.skyLostLocked(&Player{World: skyWorld, HP: 1}, time.Now())
+	w.mu.Unlock()
+	if up != mcFloorAbove {
+		t.Errorf("world 4 looks for a floor %v over the feet, not %v", up, mcFloorAbove)
+	}
 	if skyFallAfter != 15*time.Second || skyWorld != 4 || skyBottom != -354 {
 		t.Errorf("world %d's rule: %v, %v", skyWorld, skyFallAfter, skyBottom)
 	}
@@ -1268,12 +1299,32 @@ func TestSkyTwinsFallLeavesWorld4Alone(t *testing.T) {
 		at := c.at(time.Duration(i) * 100 * time.Millisecond)
 		y := 400 - float32(i)
 		c.w.ApplyClientUpdate(c.p.ServerID, ClientUpdate{X: 110, Y: y, Z: 50, World: skyWorld, HasWorld: true, At: at})
-		if c.p.Y != y || c.p.skyFallSince.IsZero() || !c.p.twinsFallSince.IsZero() {
+		if c.p.Y != y || c.p.skyFallSince.IsZero() || !c.p.twinsFall.since.IsZero() {
 			t.Fatalf("%v into a fall in world 4: at %.1f, counted %v by its rule and %v by the raid's", at.Sub(c.at(0)),
-				c.p.Y, c.p.skyFallSince, c.p.twinsFallSince)
+				c.p.Y, c.p.skyFallSince, c.p.twinsFall.since)
 		}
 	}
 }
+
+// skyTwinsAsked is a ground that tells how far over the feet it is asked.
+type skyTwinsAsked struct{ up func(float32) }
+
+func (g skyTwinsAsked) Support(_ uint8, _, _, _, up, _ float32) (float32, bool) {
+	g.up(up)
+	return 0, false
+}
+
+func (skyTwinsAsked) Floor(uint8, float32, float32, float32) (float32, bool) { return 0, false }
+
+func (skyTwinsAsked) Blocked(uint8, float32, float32, float32, float32, float32, float32) (string, bool) {
+	return "", false
+}
+
+func (skyTwinsAsked) Sees(uint8, float32, float32, float32, float32, float32, float32) bool {
+	return true
+}
+
+func (skyTwinsAsked) Knows(uint8) bool { return true }
 
 // skyTwinsRealGround is the baked ground with its water.
 type skyTwinsRealGround struct {

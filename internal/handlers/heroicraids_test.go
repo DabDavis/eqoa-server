@@ -172,7 +172,7 @@ func TestSkyTwinsSignFitsItsBoxes(t *testing.T) {
 			Topics []struct{ Label, Text string }
 		} `json:"sign_hints"`
 	}
-	if err := json.Unmarshal(r.Dungeons, &rooms); err != nil || len(rooms) != 1 || len(rooms[0].Hints.Topics) != 4 {
+	if err := json.Unmarshal(r.Dungeons, &rooms); err != nil || len(rooms) != 1 || len(rooms[0].Hints.Topics) != 5 {
 		t.Fatalf("the sign's hints: %v %+v", err, rooms)
 	}
 	check := func(says string, choices []database.TalkChoice) {

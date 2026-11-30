@@ -320,7 +320,7 @@ func (e *skyTwinsEdge) fallsAndLands(leaps, dies map[int]time.Duration, keepsUp 
 			if die, ok := dies[k]; ok && at == die {
 				e.kill(k)
 			}
-			if place := [3]float32{p.X, p.Y, p.Z}; !p.twinsFallSince.IsZero() && place != ground[k] {
+			if place := [3]float32{p.X, p.Y, p.Z}; !p.twinsFall.since.IsZero() && place != ground[k] {
 				e.t.Fatalf("raider %d falls at %v, and the server moved them from %v to %v", k, at, ground[k], place)
 			}
 		}
@@ -438,8 +438,8 @@ func TestSkyTwinsRampageMissesAFallerOutOfReach(t *testing.T) {
 			case 300 * time.Millisecond:
 				e.leap(0)
 			case skyTwinsRampageWarn:
-				if off := distXZ(p.X, p.Z, n.X, n.Z); p.twinsFallSince.IsZero() || off < 11 || off > 12.5 {
-					t.Fatalf("%s's tank has been falling since %v, %.1f from it", name, p.twinsFallSince, off)
+				if off := distXZ(p.X, p.Z, n.X, n.Z); p.twinsFall.since.IsZero() || off < 11 || off > 12.5 {
+					t.Fatalf("%s's tank has been falling since %v, %.1f from it", name, p.twinsFall.since, off)
 				}
 			}
 		})
@@ -467,9 +467,9 @@ func TestSkyTwinsWipeWithAFallerInARampageWarning(t *testing.T) {
 					e.kill(k)
 				}
 			case 2 * time.Second:
-				if !e.f.active || e.f.rampage == 0 || e.ps[2].twinsFallSince.IsZero() {
+				if !e.f.active || e.f.rampage == 0 || e.ps[2].twinsFall.since.IsZero() {
 					t.Fatalf("%s: with one raider left, falling since %v: active %v, rampaging %d", name,
-						e.ps[2].twinsFallSince, e.f.active, e.f.rampage)
+						e.ps[2].twinsFall.since, e.f.active, e.f.rampage)
 				}
 				e.kill(2)
 			case 2100 * time.Millisecond:

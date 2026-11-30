@@ -281,7 +281,7 @@ func (w *World) aiSystem(now time.Time) {
 		npc.chase.forRoute(enemy.ServerID)
 		var in, giveUp bool
 		if w.skyTwinsFallenLocked(npc, enemy) {
-			in = w.skyTwinsChaseFallLocked(npc, enemy, now) // never off its isle (skytwinsfall.go)
+			in, giveUp = w.skyTwinsChaseFallLocked(npc, enemy, now) // never off its isle (skytwinsfall.go)
 		} else {
 			in, giveUp = w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
 		}

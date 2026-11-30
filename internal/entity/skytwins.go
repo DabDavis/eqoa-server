@@ -66,6 +66,8 @@ type skyTwinsFight struct {
 	active       bool
 	evaded       bool
 	completed    bool
+	held         [2]skyTwinsHeld      // each twin's, by its falling target (skytwinsfall.go)
+	fell         map[uint32]time.Time // when each character's last counted fall ended
 
 	// The death that completed the fight, which alone drops its marks
 	// (heroicmarks.go). Neither a reset nor a restart carries it over.
@@ -111,6 +113,9 @@ func (w *World) skyTwinsOpenLocked(in *dungeonInst) {
 		}
 	}
 	in.skyTwins = f
+	if w.skyTwinsGroundLocked(in) == nil {
+		log.Printf("Sky twins: instance %d has no ground with a floor at its landing: falls go by height alone, and none counts", in.id)
+	}
 }
 
 func (w *World) skyTwinLocked(f *skyTwinsFight, i int) *NPC {

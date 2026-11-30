@@ -33,7 +33,7 @@ import (
 //     the one the warning named (or else his foe) and the beam's line is set: mythicBreathReach long and
 //     mythicBeamHalf to each side. Then he breathes along it for two seconds, not moving or swinging until it ends.
 //     Its four hits share what a whole beam takes of those in it at each: a fire spell's on a player (its fire resist
-//     taking its share of mythicBreathFire) and at most 25% of a player's most hit points, 12% of a mercenary's.
+//     taking its share of mythicBreathFire, with no cap), and at most 29% of a mercenary's most hit points.
 //   - Furnace Valves at 70%, 50% and 35%. His hit points are held at each threshold (npcTakesLocked), where he shields
 //     (no damage lands), stops his swings and drops a breath or brand under way. He runs to his spawn, calls his
 //     minions as he gets there (the valves slam shut), and a second later one Fire Giant Forgeguard (60,000 hit
@@ -78,16 +78,15 @@ const (
 	MythicBossHP  = 2_000_158
 	MythicGuardHP = 60_000
 
-	mythicBreathFirst  = 18 * time.Second
-	mythicBreathEvery  = 32 * time.Second
-	mythicBreathWarn   = 7 * time.Second
-	mythicBreathAim    = 2 * time.Second // before the beam: he stops, turns to his mark, and its line is set
-	mythicBeamFor      = 2 * time.Second
-	mythicBeamEvery    = 500 * time.Millisecond
-	mythicBeamHits     = int(mythicBeamFor / mythicBeamEvery)
-	mythicBreathFire   = 5000 // a whole beam's, shared between its hits
-	mythicBreathPlayer = 25   // % of most hit points at most, a whole beam's
-	mythicBreathMerc   = 12
+	mythicBreathFirst = 18 * time.Second
+	mythicBreathEvery = 32 * time.Second
+	mythicBreathWarn  = 7 * time.Second
+	mythicBreathAim   = 2 * time.Second // before the beam: he stops, turns to his mark, and its line is set
+	mythicBeamFor     = 2 * time.Second
+	mythicBeamEvery   = 500 * time.Millisecond
+	mythicBeamHits    = int(mythicBeamFor / mythicBeamEvery)
+	mythicBreathFire  = 12000 // a whole beam's, shared between its hits: 3,000 each before resists
+	mythicBreathMerc  = 29    // % of a mercenary's most hit points at most, a whole beam's
 
 	mythicCallPause = time.Second     // from his call to the guard
 	mythicRunSpare  = 2 * time.Second // past the run's own time, when he is put at his spawn
@@ -1002,7 +1001,7 @@ func (w *World) mythicBeamHitLocked(f *mythicFight, boss *NPC, now time.Time) {
 			continue
 		}
 		n := resolvePlayerElemental(playerElem{d0: mythicBreathFire, resist: p.StatNow(StatFR)}).Taken
-		w.mythicHurtPlayerLocked(boss, p, share(min(n, p.MaxHPNow()*mythicBreathPlayer/100)), mythicLineBreathHit, now)
+		w.mythicHurtPlayerLocked(boss, p, share(n), mythicLineBreathHit, now)
 		hit++
 	}
 	for _, m := range w.mythicMercsLocked(f) {

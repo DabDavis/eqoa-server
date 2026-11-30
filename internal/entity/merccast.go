@@ -405,13 +405,19 @@ func mercBestBuffs(book []mercSpell) []mercSpell {
 			continue
 		}
 		la, ra := EffectLine(a.s), lineRank(a.s)
+		if a.short {
+			la = mercSongLine(a.s) // a heal song's slot for its line (mercsongs.go)
+		}
 		beaten := false
 		for j, b := range book {
 			if j == i || b.use != useBuff || b.short != a.short || la == "" {
 				continue
 			}
 			lb, rb := EffectLine(b.s), lineRank(b.s)
-			if a.short && sameLine(la, lb) {
+			if b.short {
+				lb = mercSongLine(b.s)
+			}
+			if a.short && mercSameSongLine(la, lb) {
 				// two songs of one line: the bigger figure wins, its rank
 				// only between two as big (mercSongFigure)
 				if fa, fb := mercSongFigure(a.s), mercSongFigure(b.s); fa != fb {

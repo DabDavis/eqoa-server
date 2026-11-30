@@ -199,3 +199,47 @@ func TestMercBardSingsThePowerPathInTurn(t *testing.T) {
 			sung[celed.SpellID], sung[groove.SpellID], sung[jig.SpellID])
 	}
 }
+
+// The ranks of one heal song are one line (Heirloom petition 3673: "He isn't
+// following me. He's standing in one spot ... and spam casting some AE heal"):
+// a level 40 bard holding Celebration of Vigor, Health and Life (heals over
+// time, which have no buff line, their stacking their heal slot's) kept all
+// three, none counted up while another was on, and it sang Vigor and Health
+// every two seconds, each held off by Life on and never on, standing still.
+// Now Life alone is kept and sung, once in its two minutes.
+func TestMercBardSingsOneRankOfAHealSong(t *testing.T) {
+	song := func(id int, name string, level, power, amount int, hex string) CastSpell {
+		line := fmt.Sprintf("Group, Increase HP per tic by %d ; Increase 86%% based on CHA, Radius 20, 2min", amount)
+		js := fmt.Sprintf(`{"v":1,"scope":"group","target_type":"Friendly","harmful":false,"duration_s":120,"stack":3,"level":%d,"min_level":1,"radius":20,"req_equipment":"Any","sheet_type":"Statistic Change","arch_type":"Buff HoT","effects":[{"id":"%s","type":"Statistic Change","kind":"hp_tick","amount":%d,"scale":"cha","scale_pct":86}]}`, level, hex, amount)
+		def := SpellDefFrom(name, line, "", js)
+		return CastSpell{SpellID: id, DisplayIndex: id, Level: level, Scope: 2, Name: name, Range: 30, Def: def, CastTime: 2 * time.Second,
+			Recast: time.Second, PowerCost: power, Area: ReadSpellArea(name, line, def)}
+	}
+	vigor := song(144, "Celebration of Vigor", 4, 46, 11, "0098")
+	health := song(166, "Celebration of Health", 23, 69, 34, "00B1")
+	life := song(181, "Celebration of Life", 34, 391, 58, "00C3")
+	r := newMercRig(t)
+	r.p.Level = 40
+	ms := r.hire(r.kit(classBard, 0, 0, vigor, health, life), MercAssist)
+	var kept []string
+	for _, sp := range ms.mercBook() {
+		kept = append(kept, sp.s.Name)
+	}
+	if len(kept) != 1 || kept[0] != life.Name {
+		t.Fatalf("the bard's book: %q, want Celebration of Life alone", kept)
+	}
+	casts := 0
+	seen := map[*mercCast]bool{}
+	for d := time.Duration(0); d <= time.Minute; d += 100 * time.Millisecond {
+		r.tick(d)
+		for _, c := range r.w.mercCasts {
+			if c.ms == ms && !seen[c] {
+				seen[c] = true
+				casts++
+			}
+		}
+	}
+	if casts != 1 || !buffOn(r.p.Effects, &life) {
+		t.Errorf("in a minute the bard began %d casts, Celebration of Life on its owner %v: want one cast, on", casts, buffOn(r.p.Effects, &life))
+	}
+}

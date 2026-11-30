@@ -18,6 +18,7 @@ import (
 //     starts, at raidCloseWarn left and at the close.
 //   - It closes sooner once everyone has left: no one is in it or on the way in, someone used the way out, and no
 //     fighter logged out without using it. It still waits for the rolls, and for a won item its winner has yet to take.
+//     A visiting GM (dungeonvisit.go) counts for none of this: it neither holds the instance open nor closes it.
 //   - Its fighters are the pull's roster (dungeonInst.raidPull), kept after the kill. They alone may go back in
 //     (raidEntryRefusalLocked), in its party or not, and the roster takes no changes. They alone may roll on its loot,
 //     open its corpses or be given an item by a master looter (KillCredit.Fought; handlers/lootrights.go and

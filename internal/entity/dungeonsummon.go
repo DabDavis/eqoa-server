@@ -18,8 +18,9 @@ import (
 // dungeon. The summon's callers ask first (InstanceJoinCheck) and refuse the call up front, the words to both
 // players, rather than moving a player the dungeon would put out again. A GM's summon (force) may bring anyone: the
 // player is added to the instance as /addinstance adds one (a GM
-// is put in it alone: dungeonsSystem lets a GM visit). #gotoplayer joins its GM to the player's instance so. A summon landing anywhere but the dungeons' world
-// changes nothing.
+// is put in it alone: dungeonsSystem lets a GM visit). #gotoplayer joins its GM to the player's instance so, past
+// a Heroic Raid's cap and locks too (dungeonvisit.go). A summon landing anywhere but the dungeons' world changes
+// nothing.
 
 // The lines a summon into an instance its player may not stand in says to both players (ours).
 const (
@@ -99,7 +100,11 @@ func (w *World) InstanceJoinCheck(player, via EntityID, force bool) (string, boo
 func (w *World) JoinInstanceOf(player, via EntityID, force bool) (string, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	p, v := w.Players[player], w.Players[via]
+	return w.joinInstanceLocked(w.Players[player], w.Players[via], force)
+}
+
+// joinInstanceLocked is JoinInstanceOf. Must be called with the lock held.
+func (w *World) joinInstanceLocked(p, v *Player, force bool) (string, bool) {
 	now := w.dungeonNowLocked()
 	if why, ok := w.instanceJoinCheckLocked(p, v, force, now); !ok {
 		return why, false
@@ -115,16 +120,22 @@ func (w *World) JoinInstanceOf(player, via EntityID, force bool) (string, bool) 
 		in.invited[p.CharServerID] = p.Name
 		delete(in.removed, p.CharServerID)
 	}
+	w.dungeonArriveLocked(p, in, now)
+	in.markStood(p.CharServerID)
+	log.Printf("Dungeons: %s is summoned into %s (instance %d, %s's) by %s", p.Name, w.dungeons.defs[in.def].Name,
+		in.id, in.ownerName, v.Name)
+	return "", true
+}
+
+// dungeonArriveLocked puts p in the instance just before its move there: its way out (where it stands now, when
+// outside the dungeons), its instance and the stray check's grace. Must be called with the lock held.
+func (w *World) dungeonArriveLocked(p *Player, in *dungeonInst, now time.Time) {
 	if !w.inDungeonsLocked(p) {
 		w.dungeons.stays[p.CharServerID] = dungeonStay{From: GateSpot{World: p.World, X: p.X, Y: p.Y, Z: p.Z,
 			Place: "where you were"}, FromFacing: p.Facing}
 	}
 	w.setDungeonInstanceLocked(p, in)
 	in.lastIn = now
-	in.markStood(p.CharServerID)
 	w.dungeons.movedAt[p.ServerID] = now
 	delete(w.dungeons.badAt, p.ServerID)
-	log.Printf("Dungeons: %s is summoned into %s (instance %d, %s's) by %s", p.Name, w.dungeons.defs[in.def].Name,
-		in.id, in.ownerName, v.Name)
-	return "", true
 }

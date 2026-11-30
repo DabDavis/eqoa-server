@@ -19,12 +19,13 @@ func (d *DungeonDef) heroicRaid() bool {
 }
 
 // raidOccupantsLocked counts characters already inside and arrivals queued by
-// the door. A dead player still on the island occupies their seat.
+// the door. A dead player still on the island occupies their seat; a visiting
+// GM takes none (dungeonvisit.go).
 func (w *World) raidOccupantsLocked(in *dungeonInst) map[uint32]bool {
 	world := w.dungeons.defs[in.def].World
 	chars := make(map[uint32]bool)
 	for _, p := range w.Players {
-		if p.Instance == in.id && (p.World == world || p.raidEntry == in.id) {
+		if p.Instance == in.id && (p.World == world || p.raidEntry == in.id) && !p.visitsRaid(in.id) {
 			chars[p.CharServerID] = true
 		}
 	}
@@ -66,9 +67,12 @@ func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 }
 
 func (w *World) setDungeonInstanceLocked(p *Player, in *dungeonInst) {
+	d := &w.dungeons.defs[in.def]
+	if p.Instance != in.id || p.World != d.World {
+		p.raidVisit = 0 // one moved within it stays the visitor it was
+	}
 	p.Instance = in.id
 	p.raidEntry, p.raidEntrySeen = 0, time.Time{}
-	d := &w.dungeons.defs[in.def]
 	if d.heroicRaid() && p.World != d.World {
 		p.raidEntry = in.id
 	}

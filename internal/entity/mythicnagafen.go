@@ -429,11 +429,12 @@ func (w *World) encounterSystem(now time.Time) {
 	}
 }
 
-// mythicPlayersLocked is the living players of the fight's instance on its island, by id.
+// mythicPlayersLocked is the living players of the fight's instance on its island, by id. A visiting GM is not in the
+// fight (dungeonvisit.go): his moves neither pick nor hurt it, and it alone standing there is a wipe.
 func (w *World) mythicPlayersLocked(f *mythicFight) []*Player {
 	var ps []*Player
 	for _, p := range w.Players {
-		if p.World == f.world && p.Instance == f.inst && !p.IsDead() && !p.respawnPending() {
+		if p.World == f.world && p.Instance == f.inst && !p.visitsRaid(f.inst) && !p.IsDead() && !p.respawnPending() {
 			ps = append(ps, p)
 		}
 	}

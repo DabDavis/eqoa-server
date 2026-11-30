@@ -97,8 +97,18 @@ import (
 // call of a player, a reagent's or an item's, a backstab, a spell for animals
 // or summoned creatures alone, a harmful area spell (it pulls what its owner
 // did not ask for), a pet's and a corpse's spell; and a harmful spell that
-// hits nothing (a debuff, a root, a slow alone). A spell for undead alone goes
+// hits nothing but holds (a root, a snare alone). A spell for undead alone goes
 // only at undead.
+//
+// A debuff (useDebuff: a stat, armour or a resist taken down for its time, no
+// hit; Heirloom petition 3704, Tims: "sha mystic mercs dont get mca debuff",
+// the owner, 2026-11-30: "yes to tim"), until then never cast (the Mystic's
+// Umbral Curse, the shaman's Crippled Arms, the enchanter's Paralytic line):
+// the merc keeps it up on its target (mercDebuffTurnLocked) after its heals and
+// a tank's taunt, before its attacks, defensive or not, as a healer while
+// mercHealerSpare of its power is left; once on a target, and again only when
+// it is about to run out, and never while the target carries it or a stronger
+// one of its line from anyone (mercDebuffUpLocked).
 
 // The merc's heal thresholds and spare power (ours: EverQuest's mercenaries
 // heal a little below three quarters).
@@ -141,6 +151,7 @@ const (
 	useBuff              // what lasts on a friend: itself, one or the group
 	usePower             // power now for one of its team, or its group
 	useSelfPower         // power now for itself alone (a wizard's Harvest): mercSelfPowerTurnLocked
+	useDebuff            // what lasts on a creature and hurts nothing: a stat, armour or resist taken down (mercDebuffTurnLocked)
 )
 
 // MercUseName is what a merc casts a spell for, in words ("" for a spell it
@@ -153,7 +164,7 @@ func MercUseName(s *CastSpell) string {
 func (u mercUse) name() string {
 	return [...]string{useNone: "", useNuke: "hit", useDoT: "damage over time", useTaunt: "taunt", useHeal: "heal",
 		useHoT: "heal over time", useGroupHeal: "group heal", useBuff: "buff", usePower: "give power",
-		useSelfPower: "own power"}[u]
+		useSelfPower: "own power", useDebuff: "debuff"}[u]
 }
 
 // MercBuffsKept is the buffs a merc of the kit keeps up, as its book holds
@@ -171,7 +182,7 @@ func MercBuffsKept(kit MercKit) []*CastSpell {
 }
 
 // atFoe is whether the use is cast at a creature.
-func (u mercUse) atFoe() bool { return u == useNuke || u == useDoT || u == useTaunt }
+func (u mercUse) atFoe() bool { return u == useNuke || u == useDoT || u == useTaunt || u == useDebuff }
 
 // mercSkips is whether a merc never casts the spell (the file's doc).
 func mercSkips(s *CastSpell) bool {
@@ -202,6 +213,10 @@ func mercUseOf(s *CastSpell) mercUse {
 	}
 	d := &s.Def
 	var hate, hit, tick, heal, hot, lasting, gift, selfGift bool
+	// a debuff: a stat (armour, a resist) taken down on the target for the
+	// spell's time; held: what holds or slows its moving (a root, a snare) or
+	// takes its hate away, which a merc never casts (mercSkips' doc)
+	var debuff, held bool
 	for _, e := range d.Effects {
 		// power now for the caster alone, as its own line gives it (a self
 		// spell's, or one marked to Self): the wizard's Harvest and Bountiful
@@ -212,6 +227,13 @@ func mercUseOf(s *CastSpell) mercUse {
 		}
 		if e.Self {
 			continue
+		}
+		switch e.Kind {
+		case EffectRoot, EffectSnare, EffectForget, EffectCancel:
+			held = true
+		}
+		if e.Kind == EffectStat && e.Amount < 0 {
+			debuff = true
 		}
 		switch e.Kind {
 		case EffectHate:
@@ -249,6 +271,8 @@ func mercUseOf(s *CastSpell) mercUse {
 			return useNuke
 		case tick:
 			return useDoT
+		case debuff && !held && !hate && d.lasts():
+			return useDebuff // Heirloom petition 3704 (the owner, 2026-11-30: "yes to tim")
 		}
 		return useNone
 	}
@@ -400,7 +424,7 @@ func mercResistBuff(s *CastSpell) bool {
 func mercBestBuffs(book []mercSpell) []mercSpell {
 	out := book[:0:0]
 	for i, a := range book {
-		if a.use != useBuff {
+		if a.use != useBuff && a.use != useDebuff {
 			out = append(out, a)
 			continue
 		}
@@ -410,7 +434,7 @@ func mercBestBuffs(book []mercSpell) []mercSpell {
 		}
 		beaten := false
 		for j, b := range book {
-			if j == i || b.use != useBuff || b.short != a.short || la == "" {
+			if j == i || b.use != a.use || b.short != a.short || la == "" {
 				continue
 			}
 			lb, rb := EffectLine(b.s), lineRank(b.s)
@@ -468,7 +492,7 @@ func mercSongFigure(s *CastSpell) int {
 // figure as its body would roll it on average (a tick's times its ticks), a
 // taunt's hate and hit, a power gift's power, a buff's level.
 func mercWorth(s *CastSpell, u mercUse, b *Player) float64 {
-	if u == useBuff {
+	if u == useBuff || u == useDebuff {
 		return float64(s.Level)
 	}
 	// a tick's figure counts each time it ticks: its "N ticks", else every
@@ -564,6 +588,9 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 		return w.mercBuffTurnLocked(ms, now)
 	}
 	if ms.role == roleTank && w.mercTauntTurnLocked(ms, t, now) {
+		return true
+	}
+	if w.mercDebuffTurnLocked(ms, w.NPCs[ms.target], now) { // its debuffs kept up on its target
 		return true
 	}
 	if w.mercThrowTurnLocked(ms, w.NPCs[ms.target], now) { // an alchemist's potion (mercthrow.go)
@@ -1653,4 +1680,57 @@ func spellOutranks(a, b *CastSpell, ra, rb int, first bool) bool {
 		return sa > sb
 	}
 	return ra > rb || ra == rb && first
+}
+
+// mercDebuffTurnLocked is a debuff the merc puts on its target now, if one is
+// due (the file's doc). It reports a cast begun. Must be called with the
+// lock held.
+func (w *World) mercDebuffTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
+	if t == nil || t.Dead {
+		return false
+	}
+	m := ms.npc
+	if (ms.role == roleHealer || ms.kit.Class == classBard) && m.Power*100 < m.MaxPower*mercHealerSpare {
+		return false // its power for its heals, its songs
+	}
+	if !ms.mercReactedLocked(t, now) {
+		return false // a moment before it turns on a new foe (mercoffbeat.go)
+	}
+	for _, sp := range ms.mercBook() {
+		s := sp.s
+		if sp.use != useDebuff || !ms.mercReady(s, now) || !mercReaches(m, s, t.X, t.Y, t.Z, npcReachExtra(t)) ||
+			!w.petUndeadMayLocked(s, t) || w.mercDebuffUpLocked(ms, s, t, now) {
+			continue
+		}
+		w.mercCastLocked(ms, s, t.ServerID, false, now)
+		return true
+	}
+	return false
+}
+
+// mercDebuffUpLocked is whether the debuff s is up on t, from anyone: a
+// merc's cast of it (or of its line) on its way to t, or on t with more than
+// its cast's time and landing to run, or one of its line on t that ranks with
+// it or above (creatureLine, as a merc's lands: mercHarmLocked). Must be
+// called with the lock held.
+func (w *World) mercDebuffUpLocked(ms *mercState, s *CastSpell, t *NPC, now time.Time) bool {
+	line, rank := creatureLine(s, ms.npc.Class), lineRank(s)
+	for _, c := range w.mercCasts {
+		if c.target != t.ServerID {
+			continue
+		}
+		if c.spell.SpellID == s.SpellID || line != "" && sameLine(creatureLine(&c.spell, c.ms.npc.Class), line) {
+			return true
+		}
+	}
+	lead := s.CastTime + castLand
+	for _, e := range t.Effects {
+		if e.Until.Sub(now) <= lead {
+			continue
+		}
+		if oneSpell(e.SpellID, s.SpellID) || line != "" && e.Line != "" && sameLine(e.Line, line) && e.Rank >= rank {
+			return true
+		}
+	}
+	return false
 }

@@ -401,6 +401,11 @@ type ActiveEffect struct {
 	// Food is a meal's or a drink's rule (consumable.go), nil for every
 	// other effect and for one with no foodeffect row
 	Food *FoodRule
+	// powerBack is its bearer's power as a player's harmful cap on its power
+	// landed on it (Harass in a duel or a PvP fight: duelfight.go), given back
+	// as it comes off (removeEffectLocked); powerBackSet that there is one
+	powerBack    int
+	powerBackSet bool
 	// duelFoe is the duel opponent that put a harmful effect on a player
 	// (duelfight.go), 0 for every other effect: it alone holds and slows a
 	// player (SpeedNow), comes off at the duel's end and is never kept over
@@ -1949,6 +1954,10 @@ func (w *World) removeEffectLocked(t *Player, spellID int) bool {
 			}
 		}
 		w.effectsChangedLocked(t, speed)
+		if e.powerBackSet && !t.IsDead() { // a player's cap on its power given back (duelfight.go)
+			t.Power = max(t.Power, min(e.powerBack, t.MaxPowerNow()))
+			t.StatsDirty = true
+		}
 		return true
 	}
 	return false

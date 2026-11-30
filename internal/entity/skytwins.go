@@ -273,9 +273,8 @@ func (w *World) skyTwinDiedLocked(npc *NPC) {
 		}
 		return
 	}
-	f.completed = true
+	f.completed = true // its roster stays the raid's (raidclose.go)
 	f.lastTwin, f.lastDied = npc.ServerID, npc.DeathTime
-	in.raidPull = nil
 	w.skyTwinsDropWarningLocked(f)
 	w.dungeonTellLocked(in.id, npc.World, "Both twins have fallen. The Plane of Sky raid is complete.", dungeonColour)
 	log.Printf("Sky twins: instance %d (%s's) complete", in.id, in.ownerName)

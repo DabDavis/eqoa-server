@@ -219,7 +219,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 				t.Fatalf("the second pull kept the first pull's roster: %v", in.raidPull)
 			}
 
-			// Both dead: the raid is over and its roster with it.
+			// Both dead: the raid is over, and its roster's alone (raidclose.go).
 			w.mu.Lock()
 			for i := range f.bosses {
 				n := w.skyTwinLocked(f, i)
@@ -227,12 +227,15 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 				w.killNPC(n)
 			}
 			w.mu.Unlock()
-			if !in.encounterDone() || in.raidPull != nil || w.raidPullActiveLocked(in) {
-				t.Fatalf("completion kept the roster locked: done %v, %v", in.encounterDone(), in.raidPull)
+			if !in.encounterDone() || !in.raidPull[r.ps[late].CharServerID] || w.raidPullActiveLocked(in) {
+				t.Fatalf("after the kill: done %v, roster %v, a pull %v", in.encounterDone(), in.raidPull, w.raidPullActiveLocked(in))
 			}
 			leave(late)
-			if why, ok := tryEnter(spare); !ok {
-				t.Fatalf("entry after the kill was refused: %s", why)
+			if why, ok := tryEnter(spare); ok || !strings.Contains(why, "Only the players who were in the fight") {
+				t.Fatalf("one not in the fight, after the kill: %q, %v", why, ok)
+			}
+			if why, ok := tryEnter(late); !ok {
+				t.Fatalf("a fighter's way back after the kill was refused: %s", why)
 			}
 		})
 	}

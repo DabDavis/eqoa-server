@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -30,5 +31,162 @@ func TestSkyTwinsVisitingGMHoldsNoReset(t *testing.T) {
 	w.mu.Unlock()
 	if active || gm.Instance != in.id {
 		t.Fatalf("the GM alone holds the pull (%v), in instance %d", active, gm.Instance)
+	}
+}
+
+// skyTwinsWon is a raid of the first in players, won by both twins' deaths.
+func skyTwinsWon(t *testing.T, players, in int) (*dungeonsRig, *dungeonInst) {
+	t.Helper()
+	r := newSkyTwins(t, players)
+	r.group(r.ps...)
+	var inst *dungeonInst
+	for i := range in {
+		inst = enterSkyTwins(t, r, i)
+	}
+	w := r.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.updateAggro(w.skyTwinLocked(inst.skyTwins, 0), r.ps[0].ServerID, 10)
+	for i := range inst.skyTwins.bosses {
+		if w.raidWonLocked(inst) {
+			t.Fatal("won with a twin alive")
+		}
+		n := w.skyTwinLocked(inst.skyTwins, i)
+		n.HP = 0
+		w.killNPC(n)
+		if k := w.raidFoughtLocked(n); len(k) != in {
+			t.Fatalf("%s's loot is of %d fighters, want %d", n.Name, len(k), in)
+		}
+	}
+	if !w.raidWonLocked(inst) {
+		t.Fatal("not won with both twins dead")
+	}
+	return r, inst
+}
+
+// skyTwinsLook runs the dungeons' look once a second over d.
+func skyTwinsLook(r *dungeonsRig, d time.Duration) {
+	for end := r.now.Add(d); r.now.Before(end); {
+		r.now = r.now.Add(time.Second)
+		r.w.mu.Lock()
+		r.w.dungeonsSystem(r.now)
+		r.w.mu.Unlock()
+	}
+}
+
+// The won raid closes five minutes after its last roll, whichever twin's
+// corpse the rolls are on, and is its fighters' alone.
+func TestSkyTwinsWonRaidWaitsForBothTwinsLoot(t *testing.T) {
+	for on := range 2 {
+		r, in := skyTwinsWon(t, 3, 2)
+		w, state, known := r.w, RaidLootRolling, true
+		bosses, asked := in.skyTwins.bosses, map[EntityID]bool{}
+		w.SetRaidLoot(func(id EntityID) (RaidLoot, bool) {
+			asked[id] = true
+			if id != bosses[on] {
+				return RaidLootDone, true
+			}
+			return state, known
+		})
+		skyTwinsLook(r, 10*time.Minute)
+		if !w.InstanceOpen(in.id) || len(asked) != 2 || !asked[bosses[0]] || !asked[bosses[1]] {
+			t.Fatalf("twin %d's roll on: open %v, asked of %v, the twins are %v", on, w.InstanceOpen(in.id), asked, bosses)
+		}
+		if why, ok := w.DungeonEnterVia(r.ss[2], EncounterMythicSkyTwins, HeroicRaidBoardName, r.now); ok || !strings.Contains(why, "Only the players who were in the fight") {
+			t.Fatalf("one not in the fight at the board: %q, %v", why, ok)
+		}
+		state = RaidLootDone
+		skyTwinsLook(r, RaidCloseAfter-time.Second)
+		known = false
+		skyTwinsLook(r, 5*time.Second)
+		if !w.InstanceOpen(in.id) {
+			t.Fatalf("twin %d's loot not answering: closed", on)
+		}
+		known = true
+		skyTwinsLook(r, 2*time.Second)
+		if w.InstanceOpen(in.id) {
+			t.Fatalf("twin %d's rolls over: still open after its five minutes", on)
+		}
+	}
+}
+
+// Everyone leaving closes it, but not while a won item on either twin's corpse
+// waits for its winner.
+func TestSkyTwinsWonRaidClosesOnceEveryoneHasLeft(t *testing.T) {
+	for on := range 2 {
+		r, in := skyTwinsWon(t, 2, 2)
+		w, state := r.w, RaidLootWaits
+		w.SetRaidLoot(func(id EntityID) (RaidLoot, bool) {
+			if id != in.skyTwins.bosses[on] {
+				return RaidLootDone, true
+			}
+			return state, true
+		})
+		for i := range r.ps {
+			if !w.InstanceOpen(in.id) {
+				t.Fatalf("closed with %d left in it", len(r.ps)-i)
+			}
+			if why, ok := w.DungeonLeave(r.ss[i]); !ok {
+				t.Fatalf("player %d could not leave: %s", i, why)
+			}
+			r.arrive()
+			skyTwinsLook(r, 2*time.Second)
+		}
+		if !w.InstanceOpen(in.id) {
+			t.Fatalf("closed with a won item on twin %d's corpse", on)
+		}
+		state = RaidLootDone
+		skyTwinsLook(r, time.Second)
+		if w.InstanceOpen(in.id) {
+			t.Fatal("still open with everyone out and the loot done")
+		}
+	}
+}
+
+// A restart that keeps the sessions keeps the won raid's fighters and its
+// time, even with the twins' corpses gone.
+func TestSkyTwinsWonRaidKeepRestart(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		r, in := skyTwinsWon(t, 3, 2)
+		skyTwinsLook(r, 2*time.Minute)
+		if gone {
+			r.w.mu.Lock()
+			for i := range in.skyTwins.bosses {
+				r.w.removeNPCLocked(r.w.skyTwinLocked(in.skyTwins, i))
+			}
+			r.w.mu.Unlock()
+		}
+		b, err := json.Marshal(r.w.KeepDungeons(r.now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var k KeptDungeons
+		if err := json.Unmarshal(b, &k); err != nil {
+			t.Fatal(err)
+		}
+		left := k.Insts[0].CloseAt.Sub(r.now)
+		if left <= 2*time.Minute || left >= RaidCloseAfter || len(k.Insts[0].Fought) != 2 {
+			t.Fatalf("kept %v and the fighters %v", left, k.Insts[0].Fought)
+		}
+		r2 := newSkyTwins(t, 3)
+		r2.now = r.now
+		r2.group(r2.ps...)
+		k.Insts[0].Group = r2.ps[0].GroupID
+		r2.w.RestoreDungeons(&k)
+		if why, ok := r2.w.DungeonEnterVia(r2.ss[2], EncounterMythicSkyTwins, HeroicRaidBoardName, r2.now); ok {
+			t.Fatalf("one not in the fight went in after the restart: %q", why)
+		}
+		if why, ok := r2.w.DungeonEnterVia(r2.ss[1], EncounterMythicSkyTwins, HeroicRaidBoardName, r2.now); !ok || r2.ps[1].Instance != in.id {
+			t.Fatalf("a fighter after the restart: %q, instance %d", why, r2.ps[1].Instance)
+		}
+		r2.arrive()
+		skyTwinsLook(r2, left-time.Second)
+		if !r2.w.InstanceOpen(in.id) {
+			t.Fatal("closed early after the restart")
+		}
+		skyTwinsLook(r2, 2*time.Second)
+		if r2.w.InstanceOpen(in.id) {
+			t.Fatal("still open after its time")
+		}
 	}
 }

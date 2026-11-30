@@ -371,6 +371,10 @@ func (s *Server) grantSpell(a *actor, who, what any) (any, error) {
 				continue
 			}
 			v, _ := asFloat(r["spellid"])
+			// nor one no bulk grant gives (database.NoFreeGrant): by name alone
+			if database.NoFreeGrant(int(v)) {
+				continue
+			}
 			ids = append(ids, int64(v))
 		}
 		if len(ids) == 0 {

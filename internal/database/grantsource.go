@@ -15,7 +15,8 @@ import "strings"
 // lists it with its class (internal/spellfx), but no class grant gives it:
 // world.start_all_spells (GrantClassSpells), grant_spell's
 // "all" (the GM panel) and a necromancer pet's taps (ClassSpellLines) skip
-// it, as they skip the were forms (IsWereAbility). #template deliberately
+// it, as they skip the were forms (IsWereAbility) and the spells no bulk
+// grant gives (NoFreeGrant). #template deliberately
 // uses GrantEveryClassSpell and includes these abilities under the owner's
 // explicit GM template policy. tools/import_eqoadata_mastery_spells.py writes
 // them; a GM may write one by hand (the "eqoa-data " is optional).
@@ -55,6 +56,25 @@ func MasterOf(source string) string {
 // Granted reports whether a class grant gives a classspells row of that
 // source: every source but a mastery's, an epic's, a quest's and a master class's.
 func Granted(source string) bool { return GotBy(source) == "" }
+
+// NoFreeGrant reports whether a spell is one no bulk grant may put in a
+// player's book, whatever its classspells row says: the Zaoran Plateau
+// Fingers (Flame, Frost, Thunder), their Ascended copies and the mastery made
+// of them, Warlock's Wiggling Fingers (the co-owner, 2026-11-30: they are
+// earned in the Plateau, never given for free). GrantClassSpells (and so
+// world.start_all_spells and a class of classdefs' level grants), grant_spell's
+// "all", a character move's class spells and the Spell Archivist's grants skip
+// them. A drop's scroll, a quest's scroll, a trade, the mastery's purchase and
+// its undo, and a GM's grant of the spell by name still give them; an NPC's,
+// a pet's and a mercenary's spells (classspells read for them) are not grants
+// to a player and are untouched.
+func NoFreeGrant(spellID int) bool { return noFreeGrant[spellID] }
+
+var noFreeGrant = map[int]bool{
+	900776: true, 900777: true, 900778: true, // Fingers of Flame, Frost, Thunder
+	900784: true,                             // Warlock's Wiggling Fingers
+	907245: true, 907246: true, 907247: true, // their Ascended copies
+}
 
 // sourceKind is a source with "eqoa-data " taken off its front.
 func sourceKind(source string) string {

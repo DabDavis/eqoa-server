@@ -100,3 +100,85 @@ func TestClassSpellLinesLeaveOutWhatNoLevelGives(t *testing.T) {
 		t.Errorf("lines %+v, want Siphon Life alone", lines)
 	}
 }
+
+// The Plateau Fingers, their Ascended copies and the mastery made of them are
+// never put in a book by a class grant (NoFreeGrant), though their rows read
+// as leveled ones: GrantClassSpells (start_all_spells) and a classdefs level
+// grant give every other spell of the list as before, in the same order. The
+// controls: #template's GrantEveryClassSpell is unchanged, and a spell next
+// to the blocked ids is given.
+func TestClassGrantsSkipTheFingers(t *testing.T) {
+	blocked := []int{900776, 900777, 900778, 900784, 907245, 907246, 907247}
+	for _, id := range blocked {
+		if !NoFreeGrant(id) {
+			t.Errorf("NoFreeGrant(%d) = false", id)
+		}
+	}
+	for _, id := range []int{0, 875, 900775, 900779, 900783, 900785, 907244, 907248} {
+		if NoFreeGrant(id) {
+			t.Errorf("NoFreeGrant(%d) = true", id)
+		}
+	}
+	setup := func(t *testing.T) (*SQLiteDB, *SQLiteCharacterStore, uint32) {
+		db, s := newCharDB(t)
+		for _, q := range []string{
+			`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			 VALUES (875, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Burn', ''),
+			        (900775, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Blessing', ''),
+			        (900776, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Fingers of Flame', ''),
+			        (900777, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Fingers of Frost', ''),
+			        (900778, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Fingers of Thunder', ''),
+			        (900779, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Gale', ''),
+			        (900784, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Wiggling Fingers', ''),
+			        (907245, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Ascended Fingers of Flame', '')`,
+			`INSERT INTO classspells (class, spellid, source) VALUES (13, 875, 'dump'), (13, 900775, 'eqoaemu'),
+			 (13, 900776, 'eqoaemu'), (13, 900777, 'eqoaemu'), (13, 900778, 'eqoaemu'), (13, 900779, 'eqoaemu'),
+			 (13, 900784, 'eqoaemu'), (13, 907245, 'eqoa-data')`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ch := &CharacterRecord{CharName: "Wiz", AccountID: 1, TClass: 13}
+		if err := s.Create(ch); err != nil {
+			t.Fatal(err)
+		}
+		return db, s, ch.ServerID
+	}
+	ids := func(t *testing.T, db *SQLiteDB, sid uint32) string {
+		var v []int
+		for _, r := range book(t, db, sid) {
+			v = append(v, r.spell)
+		}
+		return fmt.Sprint(v)
+	}
+	t.Run("start_all_spells", func(t *testing.T) {
+		db, s, sid := setup(t)
+		n, err := s.GrantClassSpells(sid, 13)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(t, db, sid); n != 3 || got != "[875 900775 900779]" {
+			t.Errorf("gave %d, book %s, want 3: [875 900775 900779]", n, got)
+		}
+	})
+	t.Run("level grant", func(t *testing.T) {
+		db, s, sid := setup(t)
+		got, err := s.GrantClassSpellsToLevel(sid, 13, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(got) != "[875 900775 900779]" || ids(t, db, sid) != "[875 900775 900779]" {
+			t.Errorf("gave %v, book %s", got, ids(t, db, sid))
+		}
+	})
+	t.Run("template unchanged", func(t *testing.T) {
+		db, s, sid := setup(t)
+		if _, err := s.GrantEveryClassSpell(sid, 13); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(t, db, sid); got != "[875 907245 900775 900776 900777 900778 900779 900784]" {
+			t.Errorf("book %s", got)
+		}
+	})
+}

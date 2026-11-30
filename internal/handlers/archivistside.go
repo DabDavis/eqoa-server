@@ -130,6 +130,8 @@ func sideSpells(qe *QuestEngine, arch *spellArchive, class, level int) []databas
 			continue
 		case database.IsWereAbility(s.Name, arch.descs[s.SpellID]) || !grantedTo(arch.sources[s.SpellID], class):
 			continue
+		case database.NoFreeGrant(s.SpellID):
+			continue
 		}
 		seen[s.SpellID] = true
 		out = append(out, s)

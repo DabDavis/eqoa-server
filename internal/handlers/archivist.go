@@ -589,7 +589,8 @@ func loadSpellArchive(s *database.SpellbookStore) (*spellArchive, error) {
 //     class's (Granted), and, where the class has no row of it, a spell any
 //     class has so: merchants sell master classes' and masteries' scrolls
 //     too (the magician's Djinni Bolt and Summon Djinn, the rogue's Silent
-//     Blade Burglar and Remove Mask, the monk's Freezing Strike).
+//     Blade Burglar and Remove Mask, the monk's Freezing Strike);
+//   - nor a spell no bulk grant gives (database.NoFreeGrant), sold or not.
 //
 // It is not every classspells row a level gives, which #template grants: the
 // class quests give spells no merchant sells (Kick, Taunt, Rapid Strike,
@@ -608,7 +609,7 @@ func (a *spellArchive) basic(class, race, level int) []database.SpellName {
 			continue
 		}
 		seen[s.SpellID] = true
-		if database.IsWereAbility(s.Name, a.descs[s.SpellID]) || !grantedTo(a.sources[s.SpellID], class) {
+		if database.IsWereAbility(s.Name, a.descs[s.SpellID]) || !grantedTo(a.sources[s.SpellID], class) || database.NoFreeGrant(s.SpellID) {
 			continue
 		}
 		out = append(out, s)

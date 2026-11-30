@@ -197,6 +197,37 @@ func TestMigrateAndUndo(t *testing.T) {
 	}
 }
 
+// A move's class spells never include the Plateau Fingers or the mastery
+// made of them (database.NoFreeGrant), though their rows read as leveled ones;
+// the class's other spells go in as before.
+func TestAMoveGivesNoFingers(t *testing.T) {
+	db, _ := migrateDB(t)
+	for _, q := range []string{
+		`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			VALUES (900776, 60, 0, 0, 0, 2, 50, 0, 1, 1, 3, 0, 'Fingers of Flame', ''),
+			       (900784, 60, 0, 0, 0, 2, 50, 0, 1, 1, 3, 0, 'Wiggling Fingers', '')`,
+		`INSERT INTO classspells (class, spellid, source) VALUES (3, 900776, 'eqoaemu'), (3, 900784, 'eqoaemu')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateErr(Migrate(db, testPlan(), true, false, io.Discard)); err != nil {
+		t.Fatal(err)
+	}
+	var spells []string
+	rows, _ := db.Query(`SELECT p.spellname FROM spells s JOIN spellpattern p ON p.spellid = s.spellid WHERE s.serverid = 126 ORDER BY s.addedorder`)
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		spells = append(spells, s)
+	}
+	rows.Close()
+	if strings.Join(spells, ",") != "Suffering,Dark Shroud" {
+		t.Fatalf("spells %v", spells)
+	}
+}
+
 // Undo leaves a row changed since the run as it is (the control: the rest go
 // back), unless forced.
 func TestUndoLeavesWhatChangedSince(t *testing.T) {

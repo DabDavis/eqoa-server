@@ -146,8 +146,9 @@ type Session struct {
 	// gram carries.
 	mailAttach bool
 	// memoryBoard is the client's answer to the Board of Memories' offer
-	// (OpcodeMemoryBoard, handlers/memoryboard.go): it shows the board's window.
-	memoryBoard bool
+	// (OpcodeMemoryBoard, handlers/memoryboard.go): it shows the board's window,
+	// and its form to register in.
+	memoryBoard, memoryForm bool
 	// liveLook: the client asked for SOE's live game's look
 	// (protocol.OpcodeLiveLook) and was told it is in force: its entity
 	// channels are the live 201 bytes and its character lists the live
@@ -402,11 +403,12 @@ func (s *Session) MailAttach() bool {
 	return s.mailAttach
 }
 
-// SetMemoryBoard records the client's answer to the Board of Memories' offer.
-func (s *Session) SetMemoryBoard(on bool) {
+// SetMemoryBoard records the client's answer to the Board of Memories' offer:
+// whether it shows the board's window, and its form.
+func (s *Session) SetMemoryBoard(window, form bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.memoryBoard = on
+	s.memoryBoard, s.memoryForm = window, form
 }
 
 // MemoryBoard is whether the client said it shows the Board of Memories'
@@ -415,6 +417,14 @@ func (s *Session) MemoryBoard() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.memoryBoard
+}
+
+// MemoryForm is whether the client said it shows the Board of Memories' form to
+// register in. One that did not (a PS2, an older vanilla) is asked in boxes.
+func (s *Session) MemoryForm() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.memoryForm
 }
 
 // SetBugReports records the client's answer to the bug report offer.

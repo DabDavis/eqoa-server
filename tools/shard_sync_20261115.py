@@ -97,7 +97,7 @@ JIB_CALLS = {
 TOTEM_WORDS = re.compile(r"totem ?caller|totemcaller|classdefs|spiritcaller", re.I)
 CUSTOM_RACE_WORDS = re.compile(r"wisp|jal'?raeth|mermaid|homelands|custom race|racehomes|races11\d\d|open.races|racial", re.I)
 COSMETIC = {"source", "note", "made", "notes"}
-D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "live-own", "orphan",
+D_GROUPS = ("heirloom-worlds", "heirloom-items", "heirloom-heroic", "deleted-other-id", "heirloom-ascended", "heirloom-races", "heirloom-classes", "live-own", "orphan",
             "used-only-by-shard-specific", "cosmetic", "excluded")
 NPC_EXTRAS = (("npcrespawn", "npc_row"), ("npcwander", "npcid"), ("npcpaths", "npcid"), ("npcrare", "npc_row"),
               ("npctitle", "npcid"), ("signtext", "npcid"), ("campspawns", "npcid"), ("npcstands", "npc_row"),
@@ -228,6 +228,9 @@ def now():
 
 # the loot tables whose rows each shard numbers itself, keyed by their content (deleted_on: jib board 470)
 LOOT_ROW_TABLES = ("loottables", "lootpool")
+# heroic dungeon gear (an item record whose itemdesc says "Raid gear of <dungeon>'s instance"): Heirloom only, it and
+# every row that names it (a loot row that drops it in the open world too) are never synced to Live (jib board 594)
+HEROIC_GEAR = re.compile(r"raid gear of .+'s instance", re.I)
 
 
 def has(db, t):
@@ -290,6 +293,13 @@ class Shards:
             self.TRIG[s] = ({r[0]: (r[1] or "").strip().lower() for r in db.execute("SELECT slot, name FROM gmtriggers")}
                             if has(db, "gmtriggers") else {})
             self.NPCMODEL[s] = {r[0]: r[1] for r in db.execute("SELECT id, modelid FROM npcs")}
+        # heroic dungeon gear by its description, on either shard (jib board 594)
+        self.HEROIC = set()
+        for s, db in self.db.items():
+            if "itemdesc" in cols(db, "itempattern"):
+                for pid, desc in db.execute("SELECT patternid, itemdesc FROM itempattern"):
+                    if HEROIC_GEAR.search(desc or ""):
+                        self.HEROIC.add(self.ITEM[s][pid])
         # spells: an id both shards have is the same spell (renames kept it: 900429 Dead Hills Port, 700020 Mortal
         # Mask's level); one shard's own id (each minted the Ascended epic spells apart) by lower(name)|level
         both = set(self.SPELL["H"]) & set(self.SPELL["L"])
@@ -762,6 +772,27 @@ class Shards:
                     return e
             return None
 
+        loot_deletes = {}
+
+        def deleted_by_content(side, t, r):
+            """a loot row side's audit deleted that holds the same drop as r (same table, item translated; lootpool: same
+            category, region and NPC) under ANY id: each shard numbers its loot rows, so the deleted row's id there need
+            not be r's id (jib board 594: Live's 3963 is Heirloom's 4354)"""
+            if (side, t) not in loot_deletes:
+                loot_deletes[(side, t)] = [e for (tb, _v), es in self.DELETED[side].items() if tb == t for e in es]
+            for e in loot_deletes[(side, t)]:
+                if self.same_loot_row(side, t, e[6] if len(e) > 6 else None, r["key"]):
+                    return e
+            return None
+
+        def heroic_in(t, r):
+            """the heroic dungeon gear a row names (its key; a row only one shard has, its values too)"""
+            if not self.HEROIC:
+                return []
+            blob = json.dumps([r["key"], r.get("H"), r.get("L")] if r["cls"] in ("a", "b") or t in LOOT_ROW_TABLES
+                              else [r["key"]], default=str)
+            return sorted({m for m in re.findall(r"I<([^<>]*)>", blob) if m in self.HEROIC})
+
         def decide(t, r, eh=None, el=None, do_probe=True):
             if do_probe:
                 eh, el = probe(t, r, "H", unique=True), probe(t, r, "L", unique=True)
@@ -792,6 +823,11 @@ class Shards:
                 return "x", "leave", "excluded", "another lane's (Liztin Misseliania's shop)"
             if any(isinstance(x, str) and "?missing" in x for x in kk):
                 return "d", "leave", "orphan", "points at an NPC or item its own shard no longer has"
+            heroic = heroic_in(t, r)
+            if heroic and (cls in ("a", "b") or t in LOOT_ROW_TABLES):
+                # never to Live, nor a delete matched across the shards (a row only one shard has, or a loot row of it)
+                return "d", "leave", "heirloom-heroic", \
+                    f"heroic dungeon gear (Raid gear of a dungeon's instance: {heroic[0]}): Heirloom only, never synced"
             if cls == "c" and not r.get("multi"):
                 ch = set(r["changed"])
                 if ch <= COSMETIC:
@@ -878,6 +914,14 @@ class Shards:
                 if dele:
                     return cls, ("delete_on_H" if cls == "a" else "delete_on_L"), "deleted-on-other", \
                         f"{NAMES[OTHER[side]]} deleted it: audit {dele[1]} {dele[0][:16]} {dele[3]}: {(dele[4] or '(panel/game edit)')[:80]}"
+                if t in LOOT_ROW_TABLES:
+                    dele = deleted_by_content(OTHER[side], t, r)
+                    if dele:
+                        # the same drop, deleted there under another id: listed for a person, neither copied back
+                        # nor deleted here (jib board 594)
+                        return "d", "leave", "deleted-other-id", \
+                            (f"{NAMES[OTHER[side]]} deleted the same drop under another id: audit {dele[1]} {dele[0][:16]} "
+                             f"{dele[3]}: {(dele[4] or '(panel/game edit)')[:80]}; listed for a person to decide")
                 if t == "npcs":
                     tw = self.deleted_twin(side, r.get(side + "id") or [])
                     if tw:

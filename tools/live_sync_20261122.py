@@ -494,8 +494,10 @@ class Sorter:
         if act == "leave":
             if grp == "cosmetic":
                 return "same", "only source/note text, npc_id or same-named duplicates differ", "leave"
-            if grp in ("heirloom-items", "heirloom-ascended", "heirloom-races", "heirloom-classes", "heirloom-worlds", "used-only-by-shard-specific"):
+            if grp in ("heirloom-items", "heirloom-heroic", "heirloom-ascended", "heirloom-races", "heirloom-classes", "heirloom-worlds",
+                       "used-only-by-shard-specific"):
                 return "b", {"heirloom-items": "heirlooms and Heirloom's own features",
+                             "heirloom-heroic": "heroic dungeon gear and its loot (Heirloom only, jib board 594)",
                              "heirloom-ascended": "the Ascended copies and their loot (Heirloom only)",
                              "heirloom-races": "custom races, their homelands and kits (Heirloom's open_races/all_classes)",
                              "heirloom-classes": "custom classes (classdefs, the Totemcaller: Heirloom only)",
@@ -514,6 +516,8 @@ class Sorter:
                                  "Dyers/Groomers"), "leave"
                 return "R-deletes", (f"deliberate: {ss.NAMES[ss.OTHER[s]]} deleted its own row of the same insert "
                                      f"(audited): deleted on {ss.NAMES[s]} too"), (TO_H if s == "H" else TO_L)["delete"]
+            if grp == "deleted-other-id":   # the same loot drop deleted on the other shard under another id (jib board 594)
+                return "c", r["reason"], "leave"
             if grp == "deleted-unaudited":
                 s = self.side_of(r)   # the shard that still has it
                 if self.logged_delete(ss.OTHER[s], r):

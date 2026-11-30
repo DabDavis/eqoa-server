@@ -350,5 +350,87 @@ class LootRows(unittest.TestCase):
         self.assertEqual(self.act("boss y", "#1004"), ("delete_on_L", "deleted-on-other"))
 
 
+def make_heroic(path, side, same_id):
+    """heroic dungeon gear (an item whose description says "Raid gear of <dungeon>'s instance") dropped by an open-world
+    boss on Heirloom; Live's copy of that drop deleted on Live (under Live's own id, or under Heirloom's); and an ordinary
+    drop, in each loot table, deleted on Live under another id"""
+    db = sqlite3.connect(path)
+    db.executescript(SCHEMA + LOOT_SCHEMA)
+    db.execute("ALTER TABLE itempattern ADD COLUMN itemdesc TEXT")
+    db.execute("CREATE TABLE shard_label(shard TEXT)")
+    db.execute("INSERT INTO shard_label VALUES (?)", ("heirloom" if side == "H" else "live",))
+    coil = 995016 if side == "H" else 1000065   # each shard minted its own record id
+    db.executemany("INSERT INTO itempattern VALUES (?, ?, ?, ?, ?)", [
+        (coil, "Abyssal Coil", 9, 60, "Raid gear of Blackburrow's instance, as strong as a raid belt."),
+        (1001, "Bone Sword", 12, 40, "A sword."), (1002, "archon's heart", 0, 40, "")])
+    delete = "INSERT INTO gm_audit (at, accountid, username, via, ip, action, tbl, rowkey, before, detail) VALUES " \
+             "(?, 1, 'gm', 'panel', '', 'delete', ?, ?, ?, ?)"
+    coil_row = 3963 if same_id else 4354
+    if side == "H":
+        db.execute("INSERT INTO loottables (id, tablename, patternid, maxlevel) VALUES (?, 'boss megaladon', ?, 70)", (coil_row, coil))
+        db.execute("INSERT INTO loottables (id, tablename, patternid) VALUES (600, 'boss y', 1001)")
+        db.execute("INSERT INTO lootpool (id, category, region, npc_name, patternid) VALUES (610, 'rare', '*', 'a bandit', 1002)")
+    else:
+        # Live's own row under the coil's Heirloom id is another drop
+        if not same_id:
+            db.execute("INSERT INTO loottables (id, tablename, patternid) VALUES (4354, 'grimrik trolls', 1002)")
+        db.execute(delete, ("2026-11-30T13:21:20Z", "loottables", json.dumps({"id": 3963}),
+                            json.dumps({"id": 3963, "tablename": "boss megaladon", "patternid": coil, "maxlevel": 70}),
+                            "heroic dungeon gear off the open-world boss"))
+        db.execute(delete, ("2026-11-30T13:22:00Z", "loottables", json.dumps({"id": 700}),
+                            json.dumps({"id": 700, "tablename": "boss y", "patternid": 1001}), "a drop gone"))
+        db.execute(delete, ("2026-11-30T13:23:00Z", "lootpool", json.dumps({"id": 710}),
+                            json.dumps({"id": 710, "category": "rare", "region": "*", "npc_name": "a bandit", "patternid": 1002}),
+                            "a drop gone"))
+    db.commit()
+    db.close()
+
+
+class HeroicGearAndLootDeletes(unittest.TestCase):
+    """jib board 594: heroic dungeon gear (Abyssal Coil) is Heirloom's alone: neither it nor a loot row that drops it
+    goes to Live, and a delete of it on Live deletes nothing on Heirloom, whether the shards' rows share an id or not.
+    A loot row one shard deleted under another id than the other shard's row of the same drop is listed for a person:
+    neither copied back nor deleted."""
+
+    def plan(self, same_id):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {}
+            for side in ("H", "L"):
+                paths[side] = os.path.join(tmp, side + ".db")
+                make_heroic(paths[side], side, same_id)
+            sh = ss.Shards(paths["H"], paths["L"])
+            sh.compare()
+            out = sh.classify_all()
+            for c in sh.db.values():
+                c.close()
+        return out
+
+    def coil_rows(self, out):
+        return [(t, r) for t, rows in out.items() for r in rows if "abyssal coil" in json.dumps(r["key"], default=str)]
+
+    def assert_coil_untouched(self, out):
+        rows = self.coil_rows(out)
+        self.assertTrue(rows, "no Abyssal Coil row compared")
+        for t, r in rows:
+            self.assertEqual(r["action"], "leave", (t, r["key"], r["action"], r["reason"]))
+            self.assertEqual(r["group"], "heirloom-heroic", (t, r["key"], r["reason"]))
+
+    def test_heroic_gear_with_different_ids_is_left_on_both(self):
+        self.assert_coil_untouched(self.plan(same_id=False))
+
+    def test_heroic_gear_with_the_same_id_is_left_on_both(self):
+        self.assert_coil_untouched(self.plan(same_id=True))
+
+    def test_ordinary_drop_deleted_under_another_id_is_listed(self):
+        out = self.plan(same_id=False)
+        for t, key in (("loottables", ["boss y", "I<#1001>"]), ("lootpool", ["rare", "*", "a bandit", "I<#1002>"])):
+            rows = [r for r in out[t] if r["key"] == key]
+            self.assertEqual(len(rows), 1, (t, out[t]))
+            self.assertEqual((rows[0]["action"], rows[0]["group"]), ("leave", "deleted-other-id"), rows[0])
+            self.assertIn("listed for a person", rows[0]["reason"])
+        # Live's own drop under the coil's Heirloom id is its own row, still compared as before
+        self.assertEqual([r["action"] for r in out["loottables"] if r["key"] == ["grimrik trolls", "I<#1002>"]], ["copy_L_to_H"])
+
+
 if __name__ == "__main__":
     unittest.main()

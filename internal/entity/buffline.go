@@ -596,9 +596,42 @@ func spellCovers(a, b *CastSpell) bool {
 	return covers(staticMods(a), staticMods(b)) && (ia || !ib) && sa >= sb
 }
 
+// Radiance's group power (jibrish, 2026-11-29: "Yes, match live"; after Heirloom petitions 3666 and 3667). The three
+// Zaoran Plateau heals have a stack type of their own (radianceStack), so a song never keeps Radiance's heal off and
+// neither takes the other off. But its 100 PoT is Vibrance's, which "doesn't stack with other ticks" (QuestMasters
+// id632, 2007-10-07), and is a group buff's: of it and a group PoT buff of the workbook's stack type 3 (the bard's
+// Power Dance to Celedonicus', the enchanter's Empathic line), a bearer counts the larger once (the Ability Stacking
+// Guide's second example: "The best ability will stay and the other one will not affect the group"). Both stay on, so
+// when the larger ends the other counts again. The healer's own 150 (its share, Influence's) adds to the song: there
+// Radiance's 100 is under the 150, as before (petition 2886). The bard's Harmony line (stack type 171), the single
+// target and self PoT buffs, and the heals themselves are as they were.
+
+// radianceStack is the stack type of Divinity, Radiance and Ascended Divinity: Radiance (900491) is the one with PoT.
+const radianceStack = 900491
+
+// groupStack is the workbook's stack type of a group's buffs (the file's doc).
+const groupStack = 3
+
+// radianceSongPoT reports r Radiance's landing (not its healer's share) and g a group PoT buff whose PoT count as one:
+// not on a healer with its own share on.
+func radianceSongPoT(r, g *ActiveEffect, effects []*ActiveEffect) bool {
+	pr, okr := parseLine(r.Line)
+	pg, okg := parseLine(g.Line)
+	if !okr || !okg || pr.stack != radianceStack || r.SpellID < 0 || pr.bearer != pg.bearer ||
+		pg.stack != groupStack && (pg.stack != 0 || pg.as != groupStack) {
+		return false
+	}
+	for _, e := range effects {
+		if e.SpellID == -r.SpellID {
+			return false
+		}
+	}
+	return true
+}
+
 // sumEffectMods is what a bearer's effects add to its stats: each one's, but a
 // stat nested lines share (nestedLines, linked one to another) counts its
-// largest once.
+// largest once, and so does the PoT of Radiance and a group's (radianceSongPoT).
 func sumEffectMods(effects []*ActiveEffect) StatMods {
 	var m StatMods
 	for _, e := range effects {
@@ -655,7 +688,8 @@ func sumEffectMods(effects []*ActiveEffect) StatMods {
 		}
 		for i := range on {
 			for j := i + 1; j < len(on); j++ {
-				if nestedLines(effects[on[i]].Line, effects[on[j]].Line) {
+				x, y := effects[on[i]], effects[on[j]]
+				if nestedLines(x.Line, y.Line) || st == StatPoT && (radianceSongPoT(x, y, effects) || radianceSongPoT(y, x, effects)) {
 					group[root(j)] = root(i)
 				}
 			}

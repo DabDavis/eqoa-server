@@ -16,7 +16,8 @@ import (
 // #template (also /template): a character made a level-60 one of its class at
 // once, for testing (a GM's ask, F3 pass 13, 2026-10-25): level 60 with no experience
 // into it (one past it stays where it is), every spell of its class in the book
-// (classspells, a mastery's, an epic's and a master class's too: all but a were's),
+// (classspells, a mastery's, an epic's and a master class's too: all but a were's
+// and the Plateau Fingers and Wiggling Fingers, database.NoFreeGrant, owner 2026-11-30),
 // at least 1,000,000 tunar in the purse (never fewer than it had), and of equipment
 // only the class's heirlooms it lacks (the user, 2026-11-07: "lets make template
 // only add all the class spells not all the extra equipment either, only heirloom if

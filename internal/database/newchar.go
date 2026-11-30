@@ -293,7 +293,9 @@ func (s *SQLiteCharacterStore) GrantClassSpells(serverID uint32, class int) (int
 // GrantEveryClassSpell is GrantClassSpells with what no level gives as well: a
 // mastery's, an epic's, a master class's (the user, 2026-11-07: "template on a player
 // should grant all spells also"). A were's stays out: that is a line of its own,
-// which a form or a bite gives.
+// which a form or a bite gives; and so does a spell NoFreeGrant names (the
+// owner, 2026-11-30: the Plateau Fingers and Wiggling Fingers are earned, not
+// given by a template either).
 func (s *SQLiteCharacterStore) GrantEveryClassSpell(serverID uint32, class int) (int, error) {
 	return s.grantClassSpells(serverID, class, true)
 }
@@ -328,7 +330,7 @@ func (s *SQLiteCharacterStore) grantClassSpellsTo(serverID uint32, class int, ev
 			rows.Close()
 			return 0, nil, err
 		}
-		if !IsWereAbility(name, desc) && (every || Granted(source) && !NoFreeGrant(id)) {
+		if !IsWereAbility(name, desc) && (every || Granted(source)) && !NoFreeGrant(id) {
 			ids = append(ids, id)
 		}
 	}

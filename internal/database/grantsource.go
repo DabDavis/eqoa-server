@@ -18,7 +18,7 @@ import "strings"
 // it, as they skip the were forms (IsWereAbility) and the spells no bulk
 // grant gives (NoFreeGrant). #template deliberately
 // uses GrantEveryClassSpell and includes these abilities under the owner's
-// explicit GM template policy. tools/import_eqoadata_mastery_spells.py writes
+// explicit GM template policy, but not those NoFreeGrant names. tools/import_eqoadata_mastery_spells.py writes
 // them; a GM may write one by hand (the "eqoa-data " is optional).
 
 // GotBy is how a spell of a classspells row of that source is got when no
@@ -61,7 +61,8 @@ func Granted(source string) bool { return GotBy(source) == "" }
 // player's book, whatever its classspells row says: the Zaoran Plateau
 // Fingers (Flame, Frost, Thunder), their Ascended copies and the mastery made
 // of them, Warlock's Wiggling Fingers (the co-owner, 2026-11-30: they are
-// earned in the Plateau, never given for free). GrantClassSpells (and so
+// earned in the Plateau, never given for free). #template's
+// GrantEveryClassSpell (the owner, 2026-11-30), GrantClassSpells (and so
 // world.start_all_spells and a class of classdefs' level grants), grant_spell's
 // "all", a character move's class spells and the Spell Archivist's grants skip
 // them. A drop's scroll, a quest's scroll, a trade, the mastery's purchase and

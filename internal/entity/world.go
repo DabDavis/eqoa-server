@@ -315,8 +315,11 @@ type World struct {
 	// templated NPCs' casts on their way to landing (classtemplate.go)
 	templates classTemplates
 	npcCasts  []*npcCast
-	// critStrikes are the creatures' specials under way, their hits to land (critswing.go)
+	// critStrikes are the creatures' specials under way, their hits to land (critswing.go), critSeq
+	// the last one's id; swingNPCs the creatures with swings waiting to be shown (swingqueue.go)
 	critStrikes []critStrike
+	critSeq     uint64
+	swingNPCs   []*NPC
 	// the templated pets' casts on their way to landing (pettemplate.go)
 	petCasts []*petCast
 

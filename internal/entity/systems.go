@@ -69,6 +69,7 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.guardWatchSystem(now) // the town guards on creatures hitting players before them (guards.go)
 	w.doorWardSystem(now)   // doors' wards up while their guardians live (doorwards.go)
 	t.mark(tsGuards)
+	w.critLandSystem(now) // the specials' hits, before the turns a hit may wait on (critswing.go)
 	w.aiSystem(now)
 	t.mark(tsAI)
 	w.templateSystem(now) // templated NPCs' casts landing (classtemplate.go)

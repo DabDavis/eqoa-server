@@ -24,8 +24,9 @@ func newFixedCritRig(t *testing.T, level int) *critRig {
 	return &critRig{templateRig: r, brute: b}
 }
 
-// A template with special_fixed 850 and special_damage 0 crits by rounds, and each crit lands for 850 at
-// level 55 and at level 30 alike; #stats tells the 850.
+// A template with special_fixed 850 and special_damage 0 crits on its clock, and each crit lands for 850 at
+// level 55 and at level 30 alike (its first 0x00DB in the tick it lands: a round's first hit waiting
+// on it lands after it); #stats tells the 850.
 func TestSpecialFixedLandsItsFigureAtAnyLevel(t *testing.T) {
 	for _, level := range []int{55, 30} {
 		r := newFixedCritRig(t, level)
@@ -39,33 +40,35 @@ func TestSpecialFixedLandsItsFigureAtAnyLevel(t *testing.T) {
 		p.AC = 1763
 		r.fight(r.brute, p.ServerID)
 		src := int64(r.objectID(r.brute.ServerID))
+		// begun at 0 and 10 s; landing as its four swings end (2.7 s on a body not known), a two-hit
+		// creature's (level 30) 2 s on (critswing.go)
+		after := critSwingDefault
+		if level == 30 {
+			after = twoHitSpecialLands
+		}
+		lands := map[time.Duration]bool{after: true, 10*time.Second + after: true}
 		var crits []int64
-		lands := map[time.Duration]bool{}
 		for d := time.Duration(0); d < 16*time.Second; d += 100 * time.Millisecond {
 			p.HP = p.MaxHP
 			r.tick(d)
 			msgs := drain(sess)
-			for _, c := range castsIn(msgs) {
-				if c.caster == uint32(src) && c.fx == templateSpecialFX {
-					lands[d+critSwingDefault] = true // as its animation ends (critswing.go)
-				}
-			}
 			if !lands[d] {
 				continue
 			}
 			for _, f := range damageIndications(msgs) {
 				if f[0] == src {
 					crits = append(crits, -f[1])
+					break
 				}
 			}
 		}
 		if len(crits) != 2 || crits[0] != 850 || crits[1] != 850 {
-			t.Errorf("level %d: crits for %v, want [850 850] (at 3.2 s and 15.2 s)", level, crits)
+			t.Errorf("level %d: crits for %v, want [850 850] (at %v and %v)", level, crits, after, 10*time.Second+after)
 		}
 		r.w.mu.RLock()
 		stats := r.w.templateLineLocked(r.brute, r.at(13*time.Second))
 		r.w.mu.RUnlock()
-		if !strings.Contains(stats, "Critical Hit for 850 in place of a round") {
+		if !strings.Contains(stats, "Critical Hit for 850 beside its rounds") {
 			t.Errorf("level %d: #stats %q does not tell the crit's 850", level, stats)
 		}
 	}

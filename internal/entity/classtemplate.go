@@ -224,13 +224,25 @@ type templateFight struct {
 	special time.Time
 	// timedLeft is its timed special's time at its enemy still to go, from
 	// timedSeen, its last turn in reach (zero: its clock not begun);
-	// critRounds that the special comes as a round of its own this fight
-	// (critround.go), its rounds spending the clock
+	// critRounds that the special is its crit on its own clock this fight
+	// (critround.go)
 	timedLeft  time.Duration
 	timedSeen  time.Time
 	critRounds bool
-	// critLands is when its last special's hit lands, its animation over (critswing.go)
+	// critLands is when its last special's hit lands, its animation over (critswing.go): a special
+	// is winding up until then
 	critLands time.Time
+	// roundBegun is that a normal round of its has begun this fight, openAt when its first one
+	// begins after its opening crit (zero: no wait), roundHeld that a round due waits for a
+	// special's wind-up (critround.go)
+	roundBegun bool
+	openAt     time.Time
+	roundHeld  bool
+	// swings are its swing messages waiting to be shown, swingEnds when the last shown ends on its
+	// body, swingListed that it is on the world's list of them (swingqueue.go)
+	swings      []queuedSwing
+	swingEnds   time.Time
+	swingListed bool
 	// kickLeft and kickSeen are its kick's clock (KickEvery), as timedLeft's
 	kickLeft time.Duration
 	kickSeen time.Time
@@ -292,6 +304,10 @@ func (n *NPC) castHeld(now time.Time) bool {
 // draws of it until then. Must be called with the lock held.
 func (w *World) npcSwingLocked(npc *NPC, target EntityID, delayMS uint32, fx uint32, now time.Time) {
 	if npc.castHeld(now) {
+		return
+	}
+	if npc.swingsInTurn() {
+		w.queueSwingLocked(npc, target, delayMS, fx, now, now, 0) // one after another (swingqueue.go)
 		return
 	}
 	w.broadcastNPCSwingLocked(npc, target, delayMS, fx)
@@ -1403,7 +1419,6 @@ func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID) 
 // caster still there, alive, not since a pet, by the template it was cast
 // by. Every tick; must be called with the lock held.
 func (w *World) templateSystem(now time.Time) {
-	w.critLandSystem(now) // the specials' hits (critswing.go)
 	if len(w.npcCasts) == 0 {
 		return
 	}
@@ -1867,12 +1882,14 @@ func (w *World) npcHealFigureLocked(sess *session.Session, on *NPC, n int) {
 
 // templateSpecialLocked is a templated NPC's special in its fight with target
 // (after its round's hits, at each of its turns in reach): on its clock of
-// time at its enemy (special_every), and by chance (special_chance) rolled
-// once a round, landing templateSpecialAfter past the round's last hit; one
-// its NPC was too busy or too far to land in time (casting, closing in) is
-// lost with its round. While its cast holds it (castHeld) neither clock
-// counts and none comes: its melee rounds go on through a cast (petition
-// 1593), its specials wait as they did. Must be called with the lock held.
+// time at its enemy (special_every; a creature's crit at a player or a pet
+// runs on its crit clock instead, critround.go), and by chance (special_chance)
+// rolled once a round, landing templateSpecialAfter past the round's last hit,
+// not while another special winds up; one its NPC was too busy or too far to
+// land in time (casting, closing in, another special) is lost with its round.
+// While its cast holds it (castHeld) neither clock counts and none comes: its
+// melee rounds go on through a cast (petition 1593), its specials wait as they
+// did. Must be called with the lock held.
 func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) {
 	t := npc.tmpl
 	if t == nil {
@@ -1887,9 +1904,7 @@ func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) 
 		return // a creature below its template's special_from fights with its melee alone
 	}
 	f := npc.fight()
-	if t.SpecialEvery > 0 && f.critRounds {
-		critClock(f, now) // its crit is a round of its own: its rounds pick it (critround.go)
-	} else if t.SpecialEvery > 0 {
+	if t.SpecialEvery > 0 && !f.critRounds { // a crit's clock runs before its round (critround.go)
 		switch gap := now.Sub(f.timedSeen); {
 		case f.timedSeen.IsZero():
 			f.timedLeft = templateJitter(t.SpecialFirst, t.SpecialJitter)
@@ -1902,8 +1917,8 @@ func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) 
 			w.templateSpecialHitLocked(npc, target, now)
 		}
 	}
-	if t.SpecialChance <= 0 || npc.RoundStart.IsZero() || npc.RoundCrit {
-		return // a crit round is the round: no chance special beside it (critround.go)
+	if t.SpecialChance <= 0 || npc.RoundStart.IsZero() {
+		return
 	}
 	if !npc.RoundStart.Equal(f.round) {
 		f.round, f.special = npc.RoundStart, time.Time{}
@@ -1915,11 +1930,14 @@ func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) 
 	if f.special.IsZero() || now.Before(f.special) {
 		return
 	}
-	late := now.Sub(f.special)
-	f.special = time.Time{}
-	if late > templateSpecialAfter {
-		return // its round went by out of reach or casting: the kick with it
+	if late := now.Sub(f.special); late > templateSpecialAfter {
+		f.special = time.Time{}
+		return // its round went by out of reach, casting or behind another special: the kick with it
 	}
+	if npc.critSwinging(now) {
+		return // another special winding up: it waits, inside its time (critswing.go)
+	}
+	f.special = time.Time{}
 	w.templateSpecialHitLocked(npc, target, now)
 }
 
@@ -1935,25 +1953,38 @@ func templateJitter(base, jitter float64) time.Duration {
 
 // templateSpecialHitLocked is a templated NPC's special on target (a
 // player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and as
-// that animation ends (critswing.go) its hit, the level times special_damage
-// (or special_fixed: specialFigure), fixed and through any armour, a death, and the
-// target's damage shields' answer as to a melee hit. Must be called with the
-// lock held.
-func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Time) {
+// that animation ends (critswing.go; a two-hit creature's at twoHitSpecialLands,
+// its visual two single red swings: swingqueue.go) its hit, the level times
+// special_damage (or special_fixed: specialFigure), fixed and through any armour,
+// a death, and the target's damage shields' answer as to a melee hit. It reports
+// when the hit lands (zero: at once, or not at all) and whether the special
+// began. Must be called with the lock held.
+func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Time) (time.Time, bool) {
 	t, fx := npc.tmpl, specialVisual(npc.tmpl)
 	after := critSwing(npc, fx)
+	red := twoHitSpecial(npc, fx)
+	if red {
+		after = twoHitSpecialLands
+	}
+	if !w.templateStrikesLocked(npc, target) {
+		return time.Time{}, false
+	}
 	if after <= 0 {
 		// an add's is its creature's of its level, at its share (summon.go)
 		w.templateStrikeLocked(npc, target, now, npc.shared(specialFigure(t, npc.figureLevel())), specialName(t))
-		return
+		return time.Time{}, true
 	}
-	if !w.templateStrikesLocked(npc, target) {
-		return
-	}
-	w.broadcastNPCSwingLocked(npc, target, 0, fx)
 	f := npc.fight()
 	f.critLands = now.Add(after)
-	w.critStrikes = append(w.critStrikes, critStrike{npc: npc, gen: npc.spawnGen, tmpl: t, fight: f, target: target, lands: f.critLands})
+	w.critSeq++
+	c := critStrike{npc: npc, gen: npc.spawnGen, tmpl: t, fight: f, target: target, lands: f.critLands, id: w.critSeq, red: red}
+	if red {
+		w.queueSwingLocked(npc, target, 0, redSwingFX, now, now, c.id) // its first red swing (swingqueue.go)
+	} else {
+		w.broadcastNPCSwingLocked(npc, target, 0, fx)
+	}
+	w.critStrikes = append(w.critStrikes, c)
+	return f.critLands, true
 }
 
 // specialVisual is the template's special's visual.
@@ -2140,12 +2171,12 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 			specialFigure(t, npc.Level)))
 	}
 	if specials && t.SpecialEvery > 0 && npc.Owner == 0 {
-		// its crit is a round of its own (critround.go)
+		// its crit on its own clock, beside its rounds (critround.go)
 		every := fmt.Sprintf("%g", t.SpecialEvery)
 		if t.SpecialJitter > 0 {
 			every = fmt.Sprintf("%g-%g", t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter)
 		}
-		parts = append(parts, fmt.Sprintf("%s for %d in place of a round: the first of every fight, then ready every %s s at its enemy",
+		parts = append(parts, fmt.Sprintf("%s for %d beside its rounds: the first of every fight, then ready every %s s at its enemy",
 			specialName(t), specialFigure(t, npc.Level), every))
 	} else if specials && t.SpecialEvery > 0 {
 		parts = append(parts, fmt.Sprintf("%s every %g-%g s at its enemy for %d, the first %g-%g s in", specialName(t),

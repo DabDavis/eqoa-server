@@ -1703,24 +1703,8 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 			}
 		}()
 	}
-	if npc.critSwinging(now) {
-		return // its crit's animation is on: its hit first (critswing.go)
-	}
-	length, delay, fx, hits := npcRound(npc)
-	if npc.RoundStart.IsZero() || !now.Before(npc.RoundStart.Add(length)) {
-		npc.RoundStart = npc.nextRoundStart(length, now)
-		w.npcRoundStartLocked(npc, pet.ServerID, now, delay, fx) // its crit or its swing, none while it casts (critround.go)
-	}
-	if npc.critDue(hits, now) {
-		w.critStrikeLocked(npc, pet.ServerID, hits, now) // the crit in place of the round's hits (critround.go)
-		return
-	}
-	for npc.RoundHits < len(hits) && !now.Before(npc.RoundStart.Add(hits[npc.RoundHits])) {
-		npc.RoundHits++
-		if w.npcMeleeOnPetLocked(npc, pet, 100, false, now) {
-			return
-		}
-	}
+	// its crit first, then its round, as at a player (rounds.go, critround.go)
+	w.npcRoundAtLocked(npc, pet.ServerID, now, func() bool { return w.npcMeleeOnPetLocked(npc, pet, 100, false, now) })
 }
 
 // npcMeleeOnPetLocked is one melee hit of the creature's on a pet or a mercenary, at pct percent of

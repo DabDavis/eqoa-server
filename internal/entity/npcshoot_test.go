@@ -192,7 +192,7 @@ func TestASicWithCastsFightsByTheWholeTemplate(t *testing.T) {
 						t.Errorf("casts %v: the tap at %#x, not the pup", casts, c.target)
 					}
 					taps++
-				case c.caster == r.objectID(brute.ServerID) && c.fx == templateSpecialFX && c.ms == 0:
+				case c.caster == r.objectID(brute.ServerID) && (c.fx == templateSpecialFX || c.fx == redSwingFX) && c.ms == 0: // a two-hit brute's red swings (critswing.go)
 					crits++
 				case c.caster == r.objectID(mage.ServerID) && c.fx == fxFireStorm:
 					storms++

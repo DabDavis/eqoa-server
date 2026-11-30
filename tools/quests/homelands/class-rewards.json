@@ -28,7 +28,7 @@
          "why7": "Qeynos, the monks' one city; it gives nothing at 10: Brass Nuckles, the monk's own level 10 weapon, are ours here"},
     "5": {"class": "bard", "L3": {"spells": ["Chant of Battle"]}, "L4": {"items": ["Traveler's Rapier"]}, "L5": {"spells": ["Funeral March"]},
          "L7": {"spells": ["Artful Strike"]}, "L10": {"items": ["Sturdy Short Sword"]}, "L13": {"spells": ["Anthem of Light"]}, "L15": {"spells": ["Crashing Verses"]},
-         "L20": {"choices": [{"answer": "Power Dance", "items": ["Power Dance"]}, {"answer": "Sweeping Combat", "items": ["Sweeping Combat"]}]},
+         "L20": {"choices": [{"answer": "Power Dance", "items": ["Power Dance"]}, {"answer": "Sweeping Flurry", "items": ["Sweeping Flurry"]}]},
          "why": "Chant of Battle and Funeral March in 3 of 3; Traveler's Rapier in 2 of 3 (Qeynos: Troupe Foil)",
          "why7": "3 of 3 each ability; Sturdy Short Sword 2 of 3; the path in 2 of 3 (Freeport teaches Power Dance with a foil)"},
     "6": {"class": "rogue", "L3": {"spells": ["Sneak"]}, "L4": {"items": ["tiger dirk"]}, "L5": {"spells": ["Shadow Strike"]},

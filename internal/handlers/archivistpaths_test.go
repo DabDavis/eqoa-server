@@ -611,3 +611,26 @@ func TestTheArchivistsPathsBeginAtTheLevel20Pick(t *testing.T) {
 	f.p.Level = 19
 	f.wantMsgs("at 19", f.pick(f.menu(), archivistPath), "box:Spell Archivist: "+fmt.Sprintf(archivistPathsTooLow, 20))
 }
+
+// The bard's combat path is the Flurry attacks, level 30 to 49 and then the
+// level 20 pick (the co-owner, 2026-11-30); none of its old group buffs, the
+// Combats, is in any of the bard's lines, and no bulk grant gives them.
+func TestTheBardsCombatPathIsTheFlurries(t *testing.T) {
+	want := []string{"Flowing Flurry", "Fluid Flurry", "Decisive Flurry", "Elegant Flurry", "Sweeping Flurry"}
+	lines := archivistPathLines[5]
+	if len(lines) != 2 || strings.Join(lines[1], ",") != strings.Join(want, ",") {
+		t.Fatalf("bard lines %q, want the second %q", lines, want)
+	}
+	for _, line := range lines {
+		for _, name := range line {
+			if strings.HasSuffix(name, " Combat") {
+				t.Errorf("bard line names %q", name)
+			}
+		}
+	}
+	for _, id := range []int{700225, 700329, 700455, 700585, 700593} {
+		if !database.NoFreeGrant(id) {
+			t.Errorf("NoFreeGrant(%d) = false", id)
+		}
+	}
+}

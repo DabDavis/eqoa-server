@@ -75,6 +75,12 @@ var noFreeGrant = map[int]bool{
 	900776: true, 900777: true, 900778: true, // Fingers of Flame, Frost, Thunder
 	900784: true,                             // Warlock's Wiggling Fingers
 	907245: true, 907246: true, 907247: true, // their Ascended copies
+
+	// The bard's old combat path buffs (the co-owner, 2026-11-30): the path
+	// gives the Flurry attacks in their place, so no bulk grant gives Sweeping,
+	// Flowing, Fluid, Decisive or Elegant Combat. Their records and scroll
+	// stay; the Flurries are given as before.
+	700225: true, 700329: true, 700455: true, 700585: true, 700593: true,
 }
 
 // sourceKind is a source with "eqoa-data " taken off its front.

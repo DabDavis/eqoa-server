@@ -189,3 +189,89 @@ func TestClassGrantsSkipTheFingers(t *testing.T) {
 		}
 	})
 }
+
+// The bard's old combat path buffs (Sweeping, Flowing, Fluid, Decisive and
+// Elegant Combat) are never put in a book by a class grant (NoFreeGrant),
+// though their rows read as leveled ones; the Flurry attacks that replace
+// them, and every other spell of the list, are given as before.
+func TestClassGrantsSkipTheBardsOldCombatBuffs(t *testing.T) {
+	old := []int{700225, 700329, 700455, 700585, 700593}
+	flurries := []int{900165, 900178, 900191, 900203, 900204}
+	for _, id := range old {
+		if !NoFreeGrant(id) {
+			t.Errorf("NoFreeGrant(%d) = false", id)
+		}
+	}
+	for _, id := range append([]int{164, 707029}, flurries...) {
+		if NoFreeGrant(id) {
+			t.Errorf("NoFreeGrant(%d) = true", id)
+		}
+	}
+	setup := func(t *testing.T) (*SQLiteDB, *SQLiteCharacterStore, uint32) {
+		db, s := newCharDB(t)
+		for _, q := range []string{
+			`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			 VALUES (164, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Power Dance', ''),
+			        (700225, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Sweeping Combat', ''),
+			        (700329, 30, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Flowing Combat', ''),
+			        (700455, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Fluid Combat', ''),
+			        (700585, 49, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Decisive Combat', ''),
+			        (700593, 49, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Elegant Combat', ''),
+			        (900165, 20, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 'Sweeping Flurry', ''),
+			        (900178, 30, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 'Flowing Flurry', ''),
+			        (900191, 40, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 'Fluid Flurry', ''),
+			        (900203, 49, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 'Decisive Flurry', ''),
+			        (900204, 49, 0, 0, 0, 0, 0, 0, 0, 1, 0, 19, 'Elegant Flurry', '')`,
+			`INSERT INTO classspells (class, spellid, source) VALUES (5, 164, 'eqoa-data'),
+			 (5, 700225, 'eqoa-data'), (5, 700329, 'eqoa-data'), (5, 700455, 'eqoa-data'), (5, 700585, 'eqoa-data'),
+			 (5, 700593, 'eqoa-data'), (5, 900165, 'eqoaemu'), (5, 900178, 'eqoaemu'), (5, 900191, 'eqoaemu'),
+			 (5, 900203, 'eqoaemu'), (5, 900204, 'eqoaemu')`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ch := &CharacterRecord{CharName: "Brd", AccountID: 1, TClass: 5}
+		if err := s.Create(ch); err != nil {
+			t.Fatal(err)
+		}
+		return db, s, ch.ServerID
+	}
+	ids := func(t *testing.T, db *SQLiteDB, sid uint32) string {
+		var v []int
+		for _, r := range book(t, db, sid) {
+			v = append(v, r.spell)
+		}
+		return fmt.Sprint(v)
+	}
+	const want = "[164 900165 900178 900191 900203 900204]"
+	t.Run("start_all_spells", func(t *testing.T) {
+		db, s, sid := setup(t)
+		n, err := s.GrantClassSpells(sid, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(t, db, sid); n != 6 || got != want {
+			t.Errorf("gave %d, book %s, want 6: %s", n, got, want)
+		}
+	})
+	t.Run("level grant", func(t *testing.T) {
+		db, s, sid := setup(t)
+		got, err := s.GrantClassSpellsToLevel(sid, 5, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(got) != want || ids(t, db, sid) != want {
+			t.Errorf("gave %v, book %s, want %s", got, ids(t, db, sid), want)
+		}
+	})
+	t.Run("template", func(t *testing.T) {
+		db, s, sid := setup(t)
+		if _, err := s.GrantEveryClassSpell(sid, 5); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(t, db, sid); got != want {
+			t.Errorf("book %s, want %s", got, want)
+		}
+	})
+}

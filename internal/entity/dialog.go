@@ -322,7 +322,7 @@ func (w *World) dialogMoodLocked(p *Player, npc *NPC) string {
 	if f == "" || w.aggro.factionOff {
 		return MoodNeutral
 	}
-	switch StandingDisposition(w.standingLocked(p, f)) {
+	switch StandingDisposition(w.npcStandingLocked(p, npc, f)) {
 	case DispAggressive, DispDubious:
 		return MoodHostile
 	case DispCautious:

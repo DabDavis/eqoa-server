@@ -188,7 +188,7 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 	if f, ok := w.factionAggroLocked(npc); ok && viewer != nil {
 		// of a faction, its body counts for nothing: the viewer's standing
 		// decides (aggro.go), and the line above is what it would do without
-		s := w.standingLocked(viewer, f)
+		s := w.npcStandingLocked(viewer, npc, f)
 		out = append(out, fmt.Sprintf("Of %s: %s's standing %d, %s; attacks %s on sight: %s (at or below %d)",
 			f, viewer.Name, s, DispositionWords[StandingDisposition(s)], viewer.Name, yesNo(w.threatensLocked(npc, viewer)), FactionKOSAt))
 	}

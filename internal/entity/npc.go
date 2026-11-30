@@ -329,12 +329,12 @@ type NPC struct {
 	charmDied bool
 	charmHome uint8
 
-	// calmTicks counts the six-second ticks it has been out of a fight;
-	// past npcCalmTicks it heals fast (npcregen.go). Any threat puts it
-	// back to 0. healing: it has begun to heal and is not yet whole (for the
-	// log's one line a fight).
-	calmTicks int
-	healing   bool
+	// regenAt is when it next heals out of a fight (npcregen.go), zero with
+	// no clock running: in a fight, whole, or not yet seen out of one. Any
+	// threat, hit or damage over time zeroes it. healing: it has begun to
+	// heal and is not yet whole (for the log's one line a fight).
+	regenAt time.Time
+	healing bool
 
 	// GMHeld keeps it from coming back after its death: a GM's Kill
 	// Spawner (gmchannel.go), until Unkill Spawner or a cold restart (one

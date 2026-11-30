@@ -176,7 +176,8 @@ func spellLinesOf(s *CastSpell) *spellLines {
 
 // effectModsMemo is a bearer's sumEffectMods kept with what it was summed of
 // (syncMercBody's, every merc every tick: pprof 2.1% of a shard's CPU): each
-// effect, its Mods and its Line, the only figures sumEffectMods reads. A sum
+// effect, its Mods and its Line, the only figures sumEffectMods reads (and
+// its SpellID, which an effect keeps). A sum
 // is used again only while the bearer has the same effects, in the same
 // order, with the same Mods and Lines, so any change (an effect on or off, a
 // recast's new Mods, an effect replaced in place) sums again.

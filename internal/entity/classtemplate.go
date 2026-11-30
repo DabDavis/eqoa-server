@@ -1284,9 +1284,10 @@ func scriptedPair(a, b *NPC) bool {
 
 // castFoeHitLocked lands n of a templated NPC's cast or special on the NPC a
 // trigger set it on (castFoeLocked): its hit points, its hate for the caster,
-// and its death, as an NPC's melee hit on it does (npcHitNPCLocked). Must be
-// called with the lock held.
-func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, now time.Time) {
+// and its death, as an NPC's melee hit on it does (npcHitNPCLocked). It reports
+// the damage, not cut to the hit points left (tapTake). Must be called with the
+// lock held.
+func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, now time.Time) int {
 	n = w.npcTakesLocked(foe, n, now) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now
@@ -1294,13 +1295,14 @@ func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, now time.Tim
 	log.Printf("Template: %s's %s hits %s for %d (HP %d/%d)", npc.Name, what, foe.Name, n, foe.HP, foe.MaxHP)
 	if foe.HP > 0 {
 		w.hitLandedLocked(foe, n, nil, npc.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-		return
+		return n
 	}
 	foe.Effects = nil
 	w.killNPC(foe)
 	w.dropAggroLocked(foe.ServerID)
 	log.Printf("Combat: %s killed by %s", foe.Name, npc.Name)
 	w.killSaidLocked(npc, foe.Name) // its line at the kill (selfbuff.go)
+	return n
 }
 
 // templateAreaCentreLocked is where a templated NPC's area spell lies now:
@@ -1655,10 +1657,10 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			resist = c.fixedResist // a fixed figure's own, none for none
 		}
 		taken := -creatureResists(resist, foe, -hit, now)
-		if taken < hit {
-			drained = int(math.Round(float64(drained) * float64(taken) / float64(hit)))
+		took := w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), now)
+		if back := foe.tapTake(min(taken, hit), took); back != hit {
+			drained = int(math.Round(float64(drained) * float64(back) / float64(hit)))
 		}
-		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), now)
 	} else if pet := w.NPCs[id]; pet != nil && pet.Owner != 0 && !pet.Dead {
 		resist := c.spell.resist
 		resistible := !c.spell.unresistable || pet.charmResists() == nil

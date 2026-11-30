@@ -217,6 +217,19 @@ func (w *World) skyTwinsTakesLocked(npc *NPC, damage int) int {
 	return max(1, int(math.Round(taken)))
 }
 
+// tapTake is the damage a life tap on n heals from, before the tap's own
+// share. On any creature but a twin it is dealt, that kind of tap's own figure.
+// On a twin it is took, what the hit did (the owner, 2026-11-29: "Match the
+// damage"), as the hit itself reports it: worked out again after a blow that
+// kills a twin, it would have no distance bonus. A killing blow's took is the
+// whole hit, as dealt is, not the hit points the twin had left.
+func (n *NPC) tapTake(dealt, took int) int {
+	if n.skyTwins == nil {
+		return dealt
+	}
+	return took
+}
+
 func (w *World) skyTwinsMeleeLocked(npc *NPC, damage int) int {
 	f := npc.skyTwins
 	if f == nil {

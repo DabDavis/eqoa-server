@@ -49,8 +49,8 @@ import (
 //     the spell's name on the caster;
 //   - a drained effect lands on its target as before, and then the caster
 //     (or each of its group in range) gains what was taken: a tap's figure in
-//     hit points, the power, or the stat for the line's duration
-//     (drainLocked);
+//     hit points (what its hit did, on a sky twin: tapTake), the power, or the
+//     stat for the line's duration (drainLocked);
 //   - a cast is harmful by what it does to its target: a price does not make
 //     a pact one, so it is cast at a friend, oneself included, and on oneself
 //     the price is paid first and the heal comes after.

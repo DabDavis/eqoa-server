@@ -380,6 +380,9 @@ func TestSkyTwinsTakeEveryKindOfDamageOnce(t *testing.T) {
 						if hit.name != "creature melee" && (got.told != got.lost || got.credit != got.lost) {
 							t.Errorf("%s: %+v, not what it lost", what, got)
 						}
+						if hit.name == "life tap" { // a fifth of its heal of a raider at full health
+							got.hate, base.hate = got.hate-got.lost/5, base.hate-base.lost/5
+						}
 						if hit.name != "pet taunt" && got.hate != base.hate { // which tops the hate list
 							t.Errorf("%s: %d more hate than damage, want %d", what, got.hate, base.hate)
 						}

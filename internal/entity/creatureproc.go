@@ -313,8 +313,8 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 		take := v.tapOf(npc)
 		taken := -creatureResists(v.resist, foe, -take, now)
 		w.veilLookLocked(npc, foe.ServerID, v)
-		w.castFoeHitLocked(npc, foe, taken, v.name, now)
-		w.veilHealLocked(npc, v, taken, nil)
+		took := w.castFoeHitLocked(npc, foe, taken, v.name, now)
+		w.veilHealLocked(npc, v, foe.tapTake(taken, took), nil)
 		if foe.Dead {
 			return true
 		}

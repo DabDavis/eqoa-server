@@ -204,7 +204,11 @@ func (a *aggroState) ruleFor(name string) (AggroRule, bool) {
 // werewolves attack, the name's rule leaving every other werewolf peaceful).
 func (w *World) aggroRuleLocked(npc *NPC) (AggroRule, bool) {
 	r, ok := w.aggro.ruleFor(npc.Name)
-	if ok && r.PetName && !r.Aggressive && (IsDungeonWorld(npc.World) || w.placedCreatureLocked(npc)) {
+	// a creature's own pet (creaturepets.go: petOf its owner) is no player's pet
+	// of its name either (Live petition 5734: a spiritfeather aviak's Kindred
+	// Spirit showed white, held by the seed's row for a player's Kindred Spirit,
+	// while its owner showed red)
+	if ok && r.PetName && !r.Aggressive && (IsDungeonWorld(npc.World) || w.placedCreatureLocked(npc) || npc.petOf != 0) {
 		r, ok = AggroRule{}, false
 	}
 	if pl, found := w.aggro.placeFor(npc); found {

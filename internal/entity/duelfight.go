@@ -92,6 +92,9 @@ func (w *World) duelLandLocked(cs *castState, caster *Player, casterSess *sessio
 	}
 	if ae := lasting(cs, caster, now); ae != nil {
 		ae.duelFoe = caster.ServerID
+		if ae.PowerCapped {
+			pvpPowerCap(ae, t, now)
+		}
 		// what lasts of a harmful spell is its harm: a heal over time or a
 		// stat raised in it is not the opponent's to have
 		ae.HPTick = min(ae.HPTick, 0)
@@ -331,4 +334,29 @@ func (d *SpellDef) meleeStrike() bool {
 		}
 	}
 	return false
+}
+
+// PlayerPowerCapLasts is the longest a player's harmful cap on another
+// player's power lasts (the owner, 2026-11-30: "harass is super unfair in
+// duels", then "make it 5 seconds for players and return the power after
+// duration is up to pre harass level"). Harass (the rogue's 901290: "Set
+// Maximum Power to 1, 10sec", instant, 5 min recast) held a caster's power
+// under 1 for its 10 s and left it there: in a duel a caster lost its whole
+// pool to one instant ability. On a creature it stays as it is.
+const PlayerPowerCapLasts = 5 * time.Second
+
+// pvpPowerCap makes ae, a cap on t's power from a duel or PvP opponent, a
+// player's: at most PlayerPowerCapLasts, and t's power as it landed given back
+// as it comes off (removeEffectLocked). A cap recast while its last is on keeps
+// the power the first found, not the capped power it left.
+func pvpPowerCap(ae *ActiveEffect, t *Player, now time.Time) {
+	if ae.Until.Sub(now) > PlayerPowerCapLasts {
+		ae.Until = now.Add(PlayerPowerCapLasts)
+	}
+	ae.powerBack, ae.powerBackSet = t.Power, true
+	for _, e := range t.Effects {
+		if e.SpellID == ae.SpellID && e.powerBackSet {
+			ae.powerBack = max(ae.powerBack, e.powerBack)
+		}
+	}
 }

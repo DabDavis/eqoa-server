@@ -472,6 +472,9 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 		// and attack you if you have Cazic's Scent on you" (t196)
 		return r.Aggressive && w.holdsLocked(p, r.Holding)
 	}
+	if druidPeaceLocked(npc, p) {
+		return false // Surefall Glade's and Sycamore Joy's Rest's animals leave a druid be (druidpeace.go)
+	}
 	if npc.Level <= NeutralWildlifeLevel {
 		if r, ruled := w.aggroRuleLocked(npc); ruled {
 			if !r.Aggressive {

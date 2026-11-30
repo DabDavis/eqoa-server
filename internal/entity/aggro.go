@@ -467,7 +467,7 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 		if p.disguised(time.Now()) {
 			return false // a disguise: no faction attacks it on sight (workbookmore.go)
 		}
-		return Kos(w.standingLocked(p, f))
+		return Kos(w.npcStandingLocked(p, npc, f))
 	}
 	if r, ok := w.aggroRuleLocked(npc); ok && r.Aggressive {
 		// a GM's aggressive rule for its name: the red face to every level, no level window (the owner,
@@ -505,7 +505,7 @@ func (w *World) targetFaceLocked(p *Player, npc *NPC) byte {
 	}
 	if p != nil && !w.aggro.factionOff {
 		if f := w.npcFactionLocked(npc); f != "" {
-			return max(StandingDisposition(w.standingLocked(p, f)), DispDubious)
+			return max(StandingDisposition(w.npcStandingLocked(p, npc, f)), DispDubious)
 		}
 	}
 	switch npc.Faction {

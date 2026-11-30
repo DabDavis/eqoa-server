@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
@@ -634,13 +635,34 @@ func (w *World) startForLocked(race, class, hum int, faction string) int {
 
 // standingLocked is p's standing with a faction as the world sees it: its
 // own (ownStandingLocked), shifted while a race illusion with "Race Faction"
-// lasts (racefaction.go). Must be called with the lock held.
+// lasts (racefaction.go), and at least DisguiseFloor with a city while Master
+// of Disguise lasts (disguisefloor.go). Must be called with the lock held.
 func (w *World) standingLocked(p *Player, faction string) int {
+	v := w.illusionStandingLocked(p, faction)
+	if disguiseFloorFaction(faction) && p.disguised(time.Now()) {
+		v = max(v, DisguiseFloor) // a city taken in by Master of Disguise (disguisefloor.go)
+	}
+	return v
+}
+
+// illusionStandingLocked is standingLocked without the disguise's floor: its
+// own, shifted by a race illusion. Must be called with the lock held.
+func (w *World) illusionStandingLocked(p *Player, faction string) int {
 	v := w.ownStandingLocked(p, faction)
 	if race, ok := w.factionRaceLocked(p); ok {
 		v = clampFaction(v + w.startForLocked(race, p.Class, p.HumType, faction) - w.startLocked(p, faction))
 	}
 	return v
+}
+
+// npcStandingLocked is p's standing with faction as npc sees it: standingLocked,
+// but without the disguise's floor for an NPC a disguise does not take in
+// (disguiseFloorExempt). Must be called with the lock held.
+func (w *World) npcStandingLocked(p *Player, npc *NPC, faction string) int {
+	if npc != nil && disguiseFloorExempt(npc.Name) {
+		return w.illusionStandingLocked(p, faction)
+	}
+	return w.standingLocked(p, faction)
 }
 
 // ownStandingLocked is p's own standing with a faction: its own, else its
@@ -705,7 +727,7 @@ func (w *World) refusesLocked(p *Player, npc *NPC) bool {
 	if f == "" {
 		return false
 	}
-	return Kos(w.standingLocked(p, f))
+	return Kos(w.npcStandingLocked(p, npc, f))
 }
 
 // RefusesID is Refuses for the player and the NPC of the id (false for none):
@@ -1048,7 +1070,7 @@ func (w *World) StartThreats(spots []database.StartSpot) []StartThreat {
 			}
 			t := StartThreat{Spot: s, NPC: npc.Name, Level: npc.Level, Distance: d}
 			if f, ok := w.factionAggroLocked(npc); ok {
-				t.Faction, t.Standing = f, w.standingLocked(p, f)
+				t.Faction, t.Standing = f, w.npcStandingLocked(p, npc, f)
 			}
 			out = append(out, t)
 		}

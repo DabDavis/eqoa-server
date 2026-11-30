@@ -1300,9 +1300,9 @@ func petTauntFigure(hits [][3]float64, level int) (n int, ok bool) {
 // through the balance as its hits are.
 func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC, now time.Time) bool {
 	pet := ps.npc
-	defer w.petTauntHateCutLocked(ps, t)() // an enchanter's pet's taunt: 70% of its threat, an earth pet's 95% (pettaunthate.go)
-	w.petTopHateLocked(pet, t)
-	w.showPetTauntLocked(pet, t.ServerID) // pet.go
+	defer w.petTauntHateCutLocked(ps, t)()          // an enchanter's pet's taunt: 70% of its threat, an earth pet's 95% (pettaunthate.go)
+	w.petTauntHateLocked(pet, t, ps.secondTaunt(a)) // the top of its hate, or its hate added (tauntadd.go)
+	w.showPetTauntLocked(pet, t.ServerID)           // pet.go
 	pet.LastCombatTime = now
 	if n, ok := petTauntFigure(a.Hits, pet.Level); ok {
 		if n == 0 {
@@ -1319,6 +1319,22 @@ func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC,
 	m := ps.meleeOut(int(math.Round(n * float64(a.DamageOr()) / 100)))
 	log.Printf("Pet: %s's %q taunts %s (a melee hit of %d)", ps.owner.Name, pet.Name, t.Name, m)
 	return w.petDamageLocked(ps, t, m, now, numberSpell) // a taunt's: an ability's
+}
+
+// secondTaunt reports a taunt of the pet's abilities after another taunt there (tauntadd.go: its
+// figure the step below).
+func (ps *petState) secondTaunt(a *templateAbility) bool {
+	abilities := ps.petAbilities()
+	n := 0
+	for i := range abilities {
+		if &abilities[i] == a {
+			return n > 0
+		}
+		if abilities[i].Kind == database.AbilityTaunt {
+			n++
+		}
+	}
+	return false
 }
 
 // petTopHateLocked puts the pet at the top of t's hate and a margin over it

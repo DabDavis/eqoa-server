@@ -444,6 +444,14 @@ type WorldConfig struct {
 	BoonXPPct    *int          `yaml:"boon_xp_pct"`
 	BoonDuration time.Duration `yaml:"boon_duration"`
 
+	// PlayerTauntAddPct is the server's taunt rule (entity/tauntadd.go): 0 or
+	// unset, taunts raise their taunter to the top of the hate and hold the
+	// creature; 100 to 300, a taunt only adds hate, that percent of what it
+	// added before, and a creature fights the highest. Each server's own; an
+	// admin changes it while the server runs (the GM panel's settings,
+	// /tauntadd in the game).
+	PlayerTauntAddPct int `yaml:"player_taunt_add_pct"`
+
 	// RestartNotice is the line every player in the world is sent when the
 	// server stops (SIGINT or SIGTERM, or the GM panel's restart), in a GM
 	// broadcast's colour, RestartNoticeWait (unset or 0: 5s) before the game

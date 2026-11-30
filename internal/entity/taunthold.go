@@ -26,6 +26,9 @@ import "time"
 //     dealers' stays within a tenth of his. Anyone else the creature fights is chosen as before
 //     (the highest), so nothing changes for a fight with no taunt in it.
 //
+// With the server's taunt setting above 0 (tauntadd.go) nothing holds: no taunt sets a hold, and
+// pickEnemyLocked counts no hold or lead set before.
+//
 // Not changed: a pet's taunt (pettauntmargin.go: its margin, no hold: a pet taunts off its owner,
 // and pettaunttank.go keeps it off a tank), a dummy's hate (dummy.go), a Metal Moogie's
 // challenge (metalmoogie.go), a familiar (no hate).

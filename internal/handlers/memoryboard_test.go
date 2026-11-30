@@ -184,6 +184,7 @@ func TestMemoryBoardRegisters(t *testing.T) {
 	}
 	w.choose(id, said, "Type")
 	w.c.say(w.s, "Sh1t Lords")
+	w.c.say(w.s, "f u c k you")
 	w.c.say(w.s, "Knights  Hitting Hard")
 	id, said = w.box()
 	checked(said)
@@ -303,14 +304,25 @@ func TestMemoryBoardNames(t *testing.T) {
 	if g, n := memoryGuildOf("the old guard", rows), memoryGuildOf("New", rows); g != "The Old Guard" || n != "New" {
 		t.Errorf("guilds %q, %q", g, n)
 	}
-	for _, ok := range append([]string{"Knights Hitting Hard", "O'Malley's 12th Co.", "Semi-Circle"}, MemoryServers...) {
+	// two fair words that hold one where they meet, and real guilds' names
+	for _, ok := range append([]string{"Knights Hitting Hard", "O'Malley's 12th Co.", "Semi-Circle", "Rites of the Four Horsemen",
+		"Brotherhood of Eternal Sleep", "Defenders of Liberty and Justice", "Day N Night", "We Reject Our Earthly Fires",
+		"Curb Your Enthusiasm", "Cosa Nostra", "Art of War"}, MemoryServers...) {
 		if got, why := memoryPlaceOf(ok); got != ok {
 			t.Errorf("%q: %q, %q", ok, got, why)
 		}
 	}
-	for _, bad := range []string{"", "...", "<b>", "100%", strings.Repeat("a", 41), "f u c k", "F.U.C.K", "Fu'ck Off", "The Sh1ts"} {
-		if got, why := memoryPlaceOf(bad); why == "" {
-			t.Errorf("%q taken as %q", bad, got)
+	for _, bad := range []string{"", "...", "<b>", "100%", strings.Repeat("a", 41)} {
+		if got, why := memoryPlaceOf(bad); why != memoryBadPlace {
+			t.Errorf("%q: %q, %q", bad, got, why)
+		}
+	}
+	// the strictest name filter: a word of it, its digits as letters, drawn out, or spelled over several, beside fair
+	// words or not
+	for _, bad := range []string{"f u c k", "F.U.C.K", "Fu'ck Off", "The Sh1ts", "The Fuuuck", "f u c k you", "We F.u.c.k Up", "f uu uu ck you",
+		"Cu nts", "Cu nts Rule", "The Cu-nts", "Fuc king Legends", "The Fu-ckers", "Sh it Lords", "sh 1t lords", "Old Sh 1 t Lords"} {
+		if got, why := memoryPlaceOf(bad); why != memoryRefused {
+			t.Errorf("%q: %q, %q", bad, got, why)
 		}
 	}
 }
@@ -753,6 +765,8 @@ func TestMemoryBoardForm(t *testing.T) {
 		{"Xanadu", "The Sh1ts", "", "Server: " + memoryRefused},
 		{"Xanadu", "Hodstock", long, "Guild: " + memoryBadPlace},
 		{"Xanadu", "Hodstock", "Sh1t Lords", "Guild: " + memoryRefused},
+		{"Xanadu", "Hodstock", "Cu nts Rule", "Guild: " + memoryRefused},
+		{"Xanadu", "Fuc king Server", "", "Server: " + memoryRefused},
 	} {
 		if got, id, _ := w.memoryFill(0, c.name, c.server, c.guild); got != "answer "+c.want || id != 0 {
 			t.Errorf("%+v: %q, box %d", c, got, id)

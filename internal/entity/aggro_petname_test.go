@@ -95,3 +95,24 @@ func TestAPlaceRowMakesAPetNamedCreatureACreature(t *testing.T) {
 		t.Error("an Earth Elementalkin outside the place became hostile")
 	}
 }
+
+// A creature's own pet (creaturepets.go) with a player's pet's name is its
+// owner's side, not the seed's peaceful row for that name (Live petition 5734:
+// a spiritfeather aviak's Kindred Spirit white beside its red owner). The
+// control: a recorded pet of the name, out on its own, stays peaceful.
+func TestACreaturesPetWithAPetsNameIsHostile(t *testing.T) {
+	f := newAggroFix(t, 20)
+	owner := f.npc(3041, "spiritfeather aviak", 24, bearBody, 1300, 1000)
+	pet := f.npc(3042, "Kindred Spirit", 20, bearBody, 1302, 1000)
+	pet.petOf = owner.ServerID
+	alone := f.npc(3043, "Kindred Spirit", 20, bearBody, 1600, 1000)
+	f.w.SetAggroRules(map[string]AggroRule{"Kindred Spirit": {Aggressive: false, PetName: true}})
+	f.w.mu.Lock()
+	defer f.w.mu.Unlock()
+	if !f.w.hostileLocked(pet) {
+		t.Error("the aviak's own Kindred Spirit is not hostile")
+	}
+	if f.w.hostileLocked(alone) {
+		t.Error("a recorded Kindred Spirit on its own became hostile")
+	}
+}

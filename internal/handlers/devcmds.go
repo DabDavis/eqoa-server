@@ -141,7 +141,7 @@ var gmCommands = map[string]bool{
 	"#mute": true, "#muteall": true, "#unmute": true, "#makeguild": true,
 	"#giveitem": true, "#size": true, "#mark": true, "#marks": true, "#camp": true, "#path": true,
 	"#markportal": true, "#delete": true, "#clone": true, "#place": true, "#move": true, "#roamer": true,
-	"#noclip": true, "#raidboss": true, "#aura": true, "#hazard": true, "#announce": true, "#formula": true,
+	"#noclip": true, "#raidboss": true, "#aura": true, "#hazard": true, "#announce": true, "#formula": true, "#tauntadd": true,
 	"#safemode": true, "#copy": true, // #copy: #clone (gmAliases)
 	"#ph": true, "#placeholder": true, // #placeholder: #ph (gmAliases; placeholder.go)
 	"#phcheck": true, // placeholders looked at, read only (phcheck.go)

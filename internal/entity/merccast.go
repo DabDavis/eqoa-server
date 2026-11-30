@@ -1585,7 +1585,12 @@ func (w *World) mercHarmLocked(ms *mercState, s *CastSpell, t *NPC, now time.Tim
 			// taunt does (pet.go's petTopHateLocked), its line's hate on top:
 			// a tank holds what it taunts, as a player's taunt does since
 			// 2026-11-11 (taunt.go); a hit's hate (Hero's Blow) is added alone
-			if isTaunt(s) {
+			if add := w.tauntAddPct; isTaunt(s) && add > 0 && t.Dummy == NotDummy && t.challenge == nil {
+				// tauntadd.go: a player's taunt of its class, its hate added alone; no raise or
+				// hold, and none left from before
+				t.taunt = tauntHold{}
+				w.updateAggro(t, m.ServerID, int(pctOf(pctOf(int64(playerTauntHate(max(spellAmount(e, b), 1))), add), playerTauntHatePct(b.Class))))
+			} else if isTaunt(s) {
 				w.petTopHateLocked(m, t)
 				if t.Dummy == NotDummy && t.challenge == nil {
 					t.taunt = tauntHold{by: m.ServerID, until: holdNow().Add(tauntHoldFor)} // taunthold.go

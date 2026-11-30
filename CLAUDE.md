@@ -359,6 +359,13 @@ real formula, table or number, nor hint at one** (tests use toy files in `testda
 formula's text. A new damage path calls `w.formulaDamage(base, dmgIn{...})` and is added to the doc's tables. The
 mode (off, live, shadow: `entity/dmgshadow.go`, `internal/formulamode`, table `formula_setting`) is per shard.
 
+**The taunt rule** (`world.player_taunt_add_pct`, `entity/tauntadd.go`, `internal/tauntadd`): each server's own,
+in its config.yaml; an admin's change (panel settings / `update_settings`, `/tauntadd` in the game) applies at once,
+is audited and told to the GMs. 0 (unset): taunts raise to the top and hold (`taunt.go`, `taunthold.go`,
+`pettauntmargin.go`), exactly as before. 100-300: players', pets' and mercenaries' taunts only add that percent of
+their hate; `pickEnemyLocked` takes the highest hate (a tie: the current enemy while it stands, else the lowest id),
+no hold or lead counted. Read `w.tauntAddPct` under the lock once per taunt or choice.
+
 ## The GM panel (`internal/gmweb`)
 
 A web page for GMs, and the same work for an AI agent, over the database and the running world. **Off unless

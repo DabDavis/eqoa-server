@@ -35,6 +35,7 @@ import (
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/spellfx"
+	"github.com/eqoa/server/internal/tauntadd"
 	"github.com/eqoa/server/internal/transfers"
 	"github.com/eqoa/server/internal/weather"
 	"github.com/eqoa/server/internal/worlds"
@@ -783,6 +784,14 @@ func main() {
 	formulaCtl.SetTell(func(line string) { handlers.TellGMs(sessionMgr, accountStore, nil, line) })
 	handlers.SetFormulaControl(formulaCtl, cfg.GM.AdminLevel)
 	go formulaCtl.Watch(nil)
+	// the taunt rule (world.player_taunt_add_pct, entity/tauntadd.go): this server's own,
+	// an admin's change in the panel's settings or by /tauntadd (internal/tauntadd)
+	tauntCtl, err := tauntadd.New(gameWorld, db, cfg, *configPath, tauntServerName(cfg))
+	if err != nil {
+		log.Printf("Taunts: %v", err)
+	}
+	tauntCtl.SetTell(func(line string) { handlers.TellGMs(sessionMgr, accountStore, nil, line) })
+	handlers.SetTauntAddControl(tauntCtl, cfg.GM.AdminLevel)
 	gameWorld.SetVampireFemaleBody(cfg.World.VampireFemaleBody) // entity/illusion.go
 	gameWorld.SetJumps(cfg.World.Jump) // entity/jump.go, handlers/jump.go
 	handlers.SetJumps(cfg.World.Jump)
@@ -1401,6 +1410,7 @@ func main() {
 			AccountsShared: sharedAccounts,
 			NoTransfers:    accountServer == nil,
 			Formula:        formulaCtl,
+			TauntAdd:       tauntCtl,
 			AccountMail:    accountMail,
 		})
 		if err != nil {
@@ -1727,4 +1737,19 @@ func setupHeldGear(cfg config.WorldConfig, w *entity.World, inv *database.Invent
 	for look, n := range rep.Unmapped {
 		log.Printf("Held drops: no record looks like %08X (shield %v), held %d times: nothing extra drops", look[0], look[1] != 0, n)
 	}
+}
+
+// tauntServerName is this server's name in the taunt setting's lines: the GM panel's label for it
+// (gm.shard_label), else its id (gm.shard_id), else the damage formula's shard name, else its first
+// shard's name in the list.
+func tauntServerName(cfg *config.Config) string {
+	for _, n := range []string{cfg.GM.ShardLabel, cfg.GM.ShardID, cfg.Combat.FormulaShard} {
+		if n = strings.TrimSpace(n); n != "" {
+			return strings.ToUpper(n[:1]) + n[1:]
+		}
+	}
+	if len(cfg.Shards) > 0 {
+		return cfg.Shards[0].Name
+	}
+	return ""
 }

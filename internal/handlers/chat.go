@@ -1726,6 +1726,10 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// #formula [jibs|default|shadow <shard>]: each shard's damage formula
 		// mode, and an admin's switch of one (formulacmd.go)
 		h.formulaCommand(sess, parts[1:])
+	case "#tauntadd":
+		// #tauntadd [0|100-300]: this server's taunt rule, and an admin's
+		// change of it (tauntaddcmd.go)
+		h.tauntAddCommand(sess, parts[1:])
 	case "#noclip":
 		// #noclip [on|off]: the server's own GMs' flight through walls, alone it
 		// turns over (noclip.go, petition 1904)

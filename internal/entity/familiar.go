@@ -86,6 +86,11 @@ type FamiliarDef struct {
 	HealBelow int
 	HealEvery time.Duration
 	HealFX    uint32
+	// ShowsInfo is whether a talk to it shows its level and its Class (its
+	// name's npcclass row, Heirloom petition 3685: Mini Metal Moogie); false,
+	// a talk shows nothing, as before
+	ShowsInfo bool
+	Class     int
 }
 
 // familiarState is one familiar, kept by its owner's id.
@@ -96,6 +101,9 @@ type familiarState struct {
 	nextHeal  time.Time
 	last      time.Time
 	noCollide bool
+	// showsInfo is whether a talk to it is answered with its level and class
+	// (FamiliarShowsInfo; FamiliarDef.ShowsInfo)
+	showsInfo bool
 	// told is the object id its owner's client was told as its pet (0x007E:
 	// familiarBarLocked), 0 none: a pet's on the bar, or not yet
 	told uint32
@@ -177,6 +185,9 @@ func (w *World) summonFamiliarLocked(p *Player, sess *session.Session, d *Famili
 	n.Facing = headingTo(p.X-n.X, p.Z-n.Z)
 	n.SpawnX, n.SpawnY, n.SpawnZ, n.SpawnFacing = n.X, n.Y, n.Z, n.Facing
 	fs := &familiarState{owner: p, npc: n, def: *d, last: now}
+	if d.ShowsInfo {
+		n.Class, fs.showsInfo = d.Class, true // its level and class to a talk (FamiliarShowsInfo)
+	}
 	n.familiar = fs
 	w.putNPCLocked(n)
 	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
@@ -430,4 +441,12 @@ func FamiliarLine(d FamiliarDef) string {
 	}
 	return fmt.Sprintf("%s heals you %d whenever you are below %d%% of your hit points, every %v at most.", d.Name, d.Heal, d.HealBelow,
 		d.HealEvery.Round(time.Second))
+}
+
+// FamiliarShowsInfo reports a familiar whose level and class a talk to it is
+// answered with, as a monster's name and level are (handlers' mobinfo.go): one
+// its definition gives a class (FamiliarDef.ShowsInfo, the data's switch: a
+// familiar with none shows nothing, as before). Its level is its owner's.
+func (n *NPC) FamiliarShowsInfo() bool {
+	return n.isFamiliar() && n.familiar.showsInfo
 }

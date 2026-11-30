@@ -104,7 +104,8 @@ func familiarWords(body string) bool {
 func familiarDefOf(r database.FamiliarRow) entity.FamiliarDef {
 	return entity.FamiliarDef{Item: r.PatternID, Name: strings.TrimSpace(r.Name), Model: r.Model, Size: float32(r.Size), HP: r.HP,
 		Regen: r.Regen, Cast: time.Duration(r.CastMS) * time.Millisecond, CastFX: r.CastFX, Heal: r.Heal, HealBelow: r.HealBelow,
-		HealEvery: time.Duration(r.HealEveryMS) * time.Millisecond, HealFX: r.HealFX}
+		HealEvery: time.Duration(r.HealEveryMS) * time.Millisecond, HealFX: r.HealFX,
+		ShowsInfo: r.Class >= 0, Class: max(r.Class, 0)}
 }
 
 // Use is the Use of an item that calls a familiar: its cast, its familiar

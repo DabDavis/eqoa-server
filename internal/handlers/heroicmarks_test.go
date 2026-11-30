@@ -42,7 +42,7 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 		r.p[i].Class = class
 		seats[i] = entity.RaidSeat{ServerID: r.p[i].CharServerID, Class: class, Name: r.p[i].Name, Level: 60}
 	}
-	r.dice = []int{0, 1, 2, 3, 0}
+	r.dice = []int{0} // the one random mark
 	ls := r.f.h.loots()
 	npc := r.f.npc
 	r.f.h.startRaidLootLocked(ls, npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime, HeroicBoss: set.Boss,
@@ -51,8 +51,10 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 	if len(ls.rolls) != 5 || len(c.items) != 0 || len(c.shares) != 0 {
 		t.Fatalf("marks should be five individual rolls, got %d rolls %d items %d shares", len(ls.rolls), len(c.items), len(c.shares))
 	}
+	dropped := make(map[int]int)
 	for _, roll := range ls.rolls {
 		pattern := roll.item.rec.Pattern
+		dropped[pattern.PatternID]++
 		if pattern.MaxStack != 99 || pattern.Trade != 1 || roll.item.rec.StackLeft != 1 {
 			t.Fatalf("bad mark record: %+v", roll.item.rec)
 		}
@@ -62,13 +64,51 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 			}
 		}
 	}
-	r.dice = []int{0, 0, 0, 0, 0}
+	for i, role := range set.Roles {
+		want := 1
+		if i == 0 {
+			want = 2
+		}
+		if dropped[role.MarkID] != want {
+			t.Errorf("%s rolled %d times, want %d", role.MarkName, dropped[role.MarkID], want)
+		}
+	}
+	// one of each role's mark, then one of any role, each as its own drop
+	for die, extra := range set.Roles {
+		r.dice = []int{die}
+		drops := r.f.h.rollHeroicMarks(set.Boss)
+		if len(drops) != 5 || len(r.dice) != 0 {
+			t.Fatalf("die %d: got %d drops with %d dice left, want 5 from one die", die, len(drops), len(r.dice))
+		}
+		for i, drop := range drops {
+			want := extra.MarkID
+			if i < len(set.Roles) {
+				want = set.Roles[i].MarkID
+			}
+			if drop.StackLeft != 1 || drop.Pattern.PatternID != want {
+				t.Errorf("die %d, drop %d: got mark %d x%d, want one %d", die, i, drop.Pattern.PatternID, drop.StackLeft, want)
+			}
+		}
+	}
+}
+
+// Without drop_each_role every mark is a pick of any role.
+func TestHeroicMarksWithoutOneOfEach(t *testing.T) {
+	r := newRaidLootRig(t, 1)
+	seedHeroicMarkPrerequisites(t, r.f.db)
+	if err := r.f.db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
+	set.DropEachRole = false
+	t.Cleanup(func() { set.DropEachRole = true })
+	r.dice = []int{3, 3, 3, 3, 3}
 	drops := r.f.h.rollHeroicMarks(set.Boss)
-	if len(drops) != 5 {
-		t.Fatalf("got %d drops, want 5", len(drops))
+	if len(drops) != 5 || len(r.dice) != 0 {
+		t.Fatalf("got %d drops with %d dice left, want 5 from five dice", len(drops), len(r.dice))
 	}
 	for _, drop := range drops {
-		if drop.StackLeft != 1 || drop.Pattern.PatternID != set.Roles[0].MarkID {
+		if drop.StackLeft != 1 || drop.Pattern.PatternID != set.Roles[3].MarkID {
 			t.Fatalf("an identical drop was combined: %+v", drop)
 		}
 	}
@@ -113,7 +153,7 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 			h.raid.intn = func(n int) int {
 				switch n {
 				case 4:
-					return 0 // five Steel marks, which must be separate rolls
+					return 0 // the fifth mark is a second Steel, a roll of its own
 				}
 				votes++
 				if votes%2 == 1 {
@@ -181,15 +221,23 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				if len(rolls) != 5 || corpseItems > 0 {
 					t.Fatalf("expected five separate rolls and no freely lootable marks, got %v and %d", rolls, corpseItems)
 				}
-				// Both Need bids are in before either roll settles. The second
-				// award falls through to Greed even though Need would win it.
-				for _, id := range rolls[:2] {
+				// Both Need bids on the Steel marks (the first and the fifth)
+				// are in before either roll settles. The second award falls
+				// through to Greed even though Need would win it.
+				for _, id := range []int{rolls[0], rolls[4]} {
 					h.RaidRollChoice(r.anna, id, rollNeed)
 				}
-				for _, id := range rolls {
+				for _, id := range []int{rolls[0], rolls[4]} {
 					h.RaidRollChoice(r.cora, id, rollGreed)
-					if id != rolls[0] && id != rolls[1] {
-						h.RaidRollChoice(r.anna, id, rollNeed)
+				}
+				// Both are locked out now, so every bid passes, even a Need on
+				// the bidder's own role's mark (Cora's Brawn).
+				for i, id := range rolls[1:4] {
+					h.RaidRollChoice(r.anna, id, rollGreed)
+					if i == 0 {
+						h.RaidRollChoice(r.cora, id, rollNeed)
+					} else {
+						h.RaidRollChoice(r.cora, id, rollGreed)
 					}
 				}
 				if votes != 4 {
@@ -249,9 +297,13 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				t.Fatalf("expected three marks left for other eligible players, got %d", len(corpse.items))
 			}
 			for _, p := range []*entity.Player{r.pa, r.pc} {
+				want := "Nagafen's Mark of Steel"
+				if p == r.pc && !mode.need {
+					want = "Nagafen's Mark of Brawn" // the corpse's next, its first Steel taken
+				}
 				pack, err := inv.GetPackItems(p.CharServerID)
-				if err != nil || len(pack) != 1 || pack[0].Pattern.ItemName != "Nagafen's Mark of Steel" || pack[0].StackLeft != 1 {
-					t.Fatalf("%s should have one mark, got %+v (%v)", p.Name, pack, err)
+				if err != nil || len(pack) != 1 || pack[0].Pattern.ItemName != want || pack[0].StackLeft != 1 {
+					t.Fatalf("%s should have one %s, got %+v (%v)", p.Name, want, pack, err)
 				}
 				lock := lootLockoutFor(pack[0].Pattern.PatternID)
 				expires, err := inv.LootLockoutUntil(p.CharServerID, lock.Key)
@@ -272,7 +324,7 @@ func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
 	h, npc := r.f.h, r.f.npc
 	h.lootNow = h.raid.now
 	seats := []entity.RaidSeat{{ServerID: r.p[0].CharServerID, Name: r.p[0].Name}, {ServerID: r.p[1].CharServerID, Name: r.p[1].Name}}
-	r.dice = []int{0, 1, 2, 3, 0}
+	r.dice = []int{0}
 	h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime,
 		HeroicBoss: entity.EncounterMythicNagafen,
 		Raid:       &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})

@@ -38,8 +38,9 @@ type HeroicRole struct {
 // actual components from the character's inventory.
 type HeroicMarkSet struct {
 	Boss, Name, Element string
-	DropCount           int `json:"drop_count"`
-	LootLockoutHours    int `json:"loot_lockout_hours"`
+	DropCount           int  `json:"drop_count"`
+	DropEachRole        bool `json:"drop_each_role"` // one mark of each role, then random ones up to DropCount
+	LootLockoutHours    int  `json:"loot_lockout_hours"`
 	Roles               []HeroicRole
 	Mastery             struct {
 		Base, ID int

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,7 +156,11 @@ func TestMemoryBoardRegisters(t *testing.T) {
 	if !strings.HasPrefix(said, "Board of Memories: Find old friends.") || !strings.HasSuffix(said, "|Find old friends|Register a character") {
 		t.Fatalf("the menu: %q", said)
 	}
-	w.choose(id, said, "Register")
+	w.s.Queue().GetPending()
+	w.pick(id, 1)
+	if got := strings.Join(questMsgs(w.s), "|"); got != "box:"+memoryTypeName+"|chat:"+memoryTypeName {
+		t.Fatalf("what to type, in a box and the chat: %q", got)
+	}
 	for _, bad := range []string{"x", "Two Words", "Xan4du", "Bigcunt", strings.Repeat("a", 21)} {
 		w.c.say(w.s, bad)
 		if id, said := w.box(); id != 0 {
@@ -550,11 +555,12 @@ func TestMemoryBoardWindow(t *testing.T) {
 		t.Fatalf("the offer: %v", got)
 	}
 	for _, c := range []struct {
-		data []byte
-		on   bool
-	}{{[]byte{1, 0}, false}, {[]byte{1, 0, 0, 0}, true}, {[]byte{0, 0, 0, 0}, false}, {[]byte{1, 0, 0, 0}, true}} {
-		if err := w.m.HandleAnswer(w.s, incoming(protocol.OpcodeMemoryBoard, c.data)); err != nil || w.s.MemoryBoard() != c.on {
-			t.Fatalf("%v: %v, %v", c.data, w.s.MemoryBoard(), err)
+		data     []byte
+		on, form bool
+	}{{[]byte{3, 0}, false, false}, {[]byte{3, 0, 0, 0}, true, true}, {[]byte{0, 0, 0, 0}, false, false}, {[]byte{1, 0, 0, 0}, true, false}} {
+		err := w.m.HandleAnswer(w.s, incoming(protocol.OpcodeMemoryBoard, c.data))
+		if err != nil || w.s.MemoryBoard() != c.on || w.s.MemoryForm() != c.form {
+			t.Fatalf("%v: %v, %v, %v", c.data, w.s.MemoryBoard(), w.s.MemoryForm(), err)
 		}
 	}
 
@@ -630,6 +636,186 @@ func TestMemoryBoardWindow(t *testing.T) {
 	}
 	if parts, _ := memoryParts(t, w.s); len(parts) != 1 || parts[0].flags != memoryFirst|memoryLast || len(parts[0].rows) != 0 {
 		t.Errorf("away: %+v", parts)
+	}
+}
+
+// memoryFormSent is what the player's client was told of the form since the last look: "form" and its parts, or
+// "answer" and why it was not taken.
+func (w *memoryWorld) memoryFormSent() string {
+	w.t.Helper()
+	var out []string
+	for _, m := range w.s.Queue().PeekPending() {
+		d := m.Data()
+		if len(d) < 3 || protocol.GameOpcode(binary.LittleEndian.Uint16(d)) != protocol.OpcodeMemoryBoardData {
+			continue
+		}
+		r := buffer.NewReader(d[3:])
+		str := func() string {
+			s, ok := readString8(r)
+			if !ok {
+				w.t.Fatalf("cut short: %x", d)
+			}
+			return s
+		}
+		switch d[2] {
+		case memorySendForm:
+			main, _ := r.Read7BitEncodedInt64()
+			s := fmt.Sprintf("form %d|%s|%s|%s|", main, str(), str(), str())
+			n, _ := r.Read7BitEncodedInt64()
+			for range n {
+				s += str() + ";"
+			}
+			out = append(out, s)
+		case memorySendAdded:
+			out = append(out, "answer "+str())
+		}
+		if r.Remaining() != 0 {
+			w.t.Fatalf("%d bytes left: %x", r.Remaining(), d)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// memoryFill is the form filled in; what the client was told of it, and the box then asked.
+func (w *memoryWorld) memoryFill(main int64, name, server, guild string) (answer string, id uint32, said string) {
+	w.t.Helper()
+	buf := make([]byte, 8192)
+	b := buffer.NewWriter(buf)
+	b.WriteByte(memoryAskAdd)
+	b.Write7BitEncodedInt64(main)
+	for _, s := range []string{name, server, guild} {
+		b.WriteStringUTF8(s)
+	}
+	w.s.Queue().GetPending()
+	if err := w.m.HandleAsk(w.s, incoming(protocol.OpcodeMemoryBoardData, buf[:b.Position()])); err != nil {
+		w.t.Fatal(err)
+	}
+	answer = w.memoryFormSent()
+	id, said = w.box()
+	return answer, id, said
+}
+
+// A client with the form is sent it, for a character and for an alt (its main's server first, with its guild), and is
+// asked nothing to type: its next line is the room's. Filled in, each part is held to what a typed line is, one that is
+// not taken says which, and nothing is written; taken, the row is the account's own, hidden, and its box follows the
+// answer. An alt is of the account's own main alone. Away from the board, or cut short, it is answered too. The
+// control: a client that shows the window and not the form is asked to type, and is sent no form.
+func TestMemoryBoardForm(t *testing.T) {
+	w := newMemoryWorld(t)
+	near, _ := w.c.join(50, "Nosy", 25312, 15708, 0)
+	listed := func() string {
+		t.Helper()
+		rows, err := w.db.Memories()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := ""
+		for _, r := range rows {
+			s += fmt.Sprintf("%d/%s/%s/%s/%v/%s ", r.AccountID, r.Name, r.Server, r.Guild, r.Main, r.Shown)
+		}
+		return strings.TrimSpace(s)
+	}
+	register := func() string {
+		t.Helper()
+		w.talk(w.board)
+		id, _ := w.box()
+		w.s.Queue().GetPending()
+		w.pick(id, 1)
+		return w.memoryFormSent()
+	}
+
+	w.s.SetMemoryBoard(true, false)
+	if got, said := register(), strings.Join(questMsgs(w.s), "|"); got != "" || said != "box:"+memoryTypeName+"|chat:"+memoryTypeName {
+		t.Fatalf("the window alone: %q, %q", got, said)
+	}
+	w.c.say(w.s, "cancel")
+	w.s.Queue().GetPending()
+
+	w.s.SetMemoryBoard(true, true)
+	if got, want := register(), "form 0||||"+strings.Join(MemoryServers, ";")+";"; got != want {
+		t.Fatalf("the form: %q, want %q", got, want)
+	}
+	if sent := strings.Join(questMsgs(w.s), "|"); sent != "op:7ED9" {
+		t.Fatalf("more than the form: %q", sent)
+	}
+	w.c.say(w.s, "Xanadu")
+	if s := strings.Join(texts(heard(t, near)), "|"); !strings.Contains(s, "Xanadu") {
+		t.Fatalf("a line after the form is the room's: %q", s)
+	}
+
+	long := strings.Repeat("a", 41)
+	for _, c := range []struct{ name, server, guild, want string }{
+		{"", "Hodstock", "", memoryBadName},
+		{"Two Words", "Hodstock", "", memoryBadName},
+		{"Bigcunt", "Hodstock", "", memoryRefused},
+		{"Xanadu", " ", "", "Server: " + memoryBadPlace},
+		{"Xanadu", long, "", "Server: " + memoryBadPlace},
+		{"Xanadu", "The Sh1ts", "", "Server: " + memoryRefused},
+		{"Xanadu", "Hodstock", long, "Guild: " + memoryBadPlace},
+		{"Xanadu", "Hodstock", "Sh1t Lords", "Guild: " + memoryRefused},
+	} {
+		if got, id, _ := w.memoryFill(0, c.name, c.server, c.guild); got != "answer "+c.want || id != 0 {
+			t.Errorf("%+v: %q, box %d", c, got, id)
+		}
+	}
+	if err := w.m.HandleAsk(w.s, incoming(protocol.OpcodeMemoryBoardData, []byte{memoryAskAdd, 0, 2, 0, 0, 0, 'X'})); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.memoryFormSent(); got != "answer "+memoryClosed {
+		t.Errorf("cut short: %q", got)
+	}
+	w.p.X += memoryReach * 2
+	if got, _, _ := w.memoryFill(0, "Xanadu", "Hodstock", ""); got != "answer "+memoryAway {
+		t.Errorf("away: %q", got)
+	}
+	w.p.X -= memoryReach * 2
+	theirs := w.row(1, 0, "Other", "Elsewhere", "The Old Guard")
+	if got, _, _ := w.memoryFill(theirs, "Xanalt", "Hodstock", ""); got != "answer "+memoryGone {
+		t.Errorf("an alt of another account's: %q", got)
+	}
+	if got := listed(); got != "1/Other/Elsewhere/The Old Guard/0/" {
+		t.Fatalf("nothing taken, but listed %q", got)
+	}
+
+	answer, id, said := w.memoryFill(0, " xANADU ", "direns hold", " the  old guard ")
+	if answer != "answer " || !strings.HasPrefix(said, "Xanadu of Diren Hold is on the board. Show who you are now, Talker,") {
+		t.Fatalf("taken: %q, %q", answer, said)
+	}
+	mine := theirs + 1
+	if got, want := listed(), "1/Other/Elsewhere/The Old Guard/0/ 9/Xanadu/Diren Hold/The Old Guard/0/"; got != want {
+		t.Fatalf("listed %q, want %q", got, want)
+	}
+	if got, _, _ := w.memoryFill(0, "Xanadu", "Diren Hold", ""); got != "answer "+fmt.Sprintf(memoryTwice, "Xanadu", "Diren Hold") {
+		t.Errorf("twice: %q", got)
+	}
+
+	w.m.own(w.s, w.p, 900, mine)
+	id, said = w.box()
+	w.pick(id, byte(slices.Index(strings.Split(said, "|")[1:], "Add an alt")))
+	want := fmt.Sprintf("form %d|Xanadu|Diren Hold|The Old Guard|Diren Hold;Castle Lightwolf;Marr's Fist;Proudpine Outpost;Ferran's Hope;Hodstock;Hagley (Test);", mine)
+	if got := w.memoryFormSent(); got != want {
+		t.Fatalf("an alt's form: %q, want %q", got, want)
+	}
+	answer, _, said = w.memoryFill(mine, "Xanalt", "Hodstock", "")
+	if answer != "answer " || !strings.HasPrefix(said, "Xanalt of Hodstock. An alt of Xanadu.") {
+		t.Fatalf("an alt: %q, %q", answer, said)
+	}
+	if got, want := listed(), fmt.Sprintf("9/Xanalt/Hodstock//%d/", mine); !strings.HasSuffix(got, want) {
+		t.Fatalf("listed %q, want %q last", got, want)
+	}
+	if got, _, _ := w.memoryFill(mine+1, "Xanaltalt", "Hodstock", ""); got != "answer "+memoryGone {
+		t.Errorf("an alt of an alt: %q", got)
+	}
+
+	for i := 2; i < database.MemoryMost; i++ {
+		w.row(9, 0, "Row"+string(rune('a'+i)), "Hodstock", "")
+	}
+	if got, _, _ := w.memoryFill(0, "Onemore", "Hodstock", ""); got != "answer "+memoryFullUp {
+		t.Errorf("full: %q", got)
+	}
+	w.s.SetAccountID(0)
+	if got, _, _ := w.memoryFill(0, "Noone", "Hodstock", ""); got != "answer "+memoryClosed {
+		t.Errorf("no account: %q", got)
 	}
 }
 

@@ -1699,7 +1699,8 @@ const (
 // older vanilla ignore the offer and never answer it: the board lists in its boxes.
 const (
 	// OpcodeMemoryBoard is the window's offer, a u32 1, sent at the world entry.
-	// A client that shows it answers with a u32, nonzero to be shown it.
+	// A client that shows it answers with a u32, nonzero to be shown it: 1 the
+	// window alone, 3 its form to register in too (the bit 2).
 	OpcodeMemoryBoard GameOpcode = 0x7ED8
 	// OpcodeMemoryBoardData, server to client, is a part of the board's list: a u8
 	// version (1), a u8 of flags (1 the list's first part, which empties the one
@@ -1708,13 +1709,19 @@ const (
 	// (0 none), a u8 (1 the player's own), a u8 of how many accounts claim that
 	// character on that server (255 at most), and four strings (as a who list's
 	// name: a u32 count and the bytes): the name, the guild ("" none), the server
-	// and the character here its player shows beside it ("" hidden).
+	// and the character here its player shows beside it ("" hidden). To a client
+	// that shows the form, two more, their strings as the list's: a u8 2 opens it
+	// (a zigzag id of the row an alt is for, 0 a main; that row's name, server and
+	// guild, "" for a main; a zigzag count and the servers to choose from), and a
+	// u8 3 answers it (why it was not taken, "" it was).
 	//
 	// Client to server: a u8, 1 the list asked for again (answered whole when the
-	// board is in reach, else with an empty first and last part), or 2 a letter: a
-	// zigzag id of the row it is for, the wide subject and the wide text. A letter
-	// is answered as the mail answers a send (0x0D41 sub 1: 1 sent, 12 not), a
-	// refusal said in red before it.
+	// board is in reach, else with an empty first and last part), 2 a letter (a
+	// zigzag id of the row it is for, the wide subject and the wide text), or 3 the
+	// form (the zigzag id it was opened with, then the name, the server and the
+	// guild, "" none, as the list's strings). A letter is answered as the mail
+	// answers a send (0x0D41 sub 1: 1 sent, 12 not), a refusal said in red before
+	// it.
 	OpcodeMemoryBoardData GameOpcode = 0x7ED9
 )
 

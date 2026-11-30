@@ -347,6 +347,8 @@ func (h *ChatHandler) gotoCommand(sess *session.Session, player *entity.Player, 
 }
 
 // gotoPlayerCommand is #gotoplayer <name>: to an online player, in its world.
+// A GM's, never a sub GM's, goes into a full or locked Heroic Raid as a
+// visitor (entity/dungeonvisit.go).
 func (h *ChatHandler) gotoPlayerCommand(sess *session.Session, player *entity.Player, args []string) {
 	if len(args) == 0 {
 		h.gmReply(sess, "Usage: #gotoplayer <name>")
@@ -362,17 +364,29 @@ func (h *ChatHandler) gotoPlayerCommand(sess *session.Session, player *entity.Pl
 		h.gmReply(sess, "That is you.")
 		return
 	}
+	visit := ""
 	if CanLoadWorld(sess, t.World) {
 		// into the player's dungeon instance, if it stands in one (entity/dungeonsummon.go)
-		if why, ok := h.gameWorld.JoinInstanceOf(player.ServerID, t.ServerID, true); !ok {
-			h.gmReply(sess, why)
+		var line string
+		var ok bool
+		if h.isGM(sess) { // its account's level now: a sub GM has this command too
+			line, ok = h.gameWorld.VisitInstanceOf(player.ServerID, t.ServerID)
+		} else {
+			line, ok = h.gameWorld.JoinInstanceOf(player.ServerID, t.ServerID, true)
+		}
+		if !ok {
+			h.gmReply(sess, line)
 			return
 		}
+		visit = line
 	}
 	if !h.teleportTo(sess, sess, player, t.X, t.Y, t.Z, player.Facing, t.World) {
 		return
 	}
 	h.gmReply(sess, fmt.Sprintf("Teleported to %s - (%.0f, %.0f, %.0f) world=%s", t.Name, t.X, t.Y, t.Z, placeName(t.World, t.X, t.Y, t.Z)))
+	if visit != "" {
+		h.gmReply(sess, visit)
+	}
 	log.Printf("GM: %s went to %s", player.Name, t.Name)
 }
 

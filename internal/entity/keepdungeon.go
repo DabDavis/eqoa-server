@@ -77,6 +77,8 @@ type KeptDungeonInst struct {
 	NPCs []KeptInstNPC `json:"npcs,omitempty"`
 	// In are the characters standing in it
 	In []uint32 `json:"in,omitempty"`
+	// Visiting are those of In who are a Heroic Raid's visitors (dungeonvisit.go)
+	Visiting []uint32 `json:"visiting,omitempty"`
 	// Stood are the characters who stood in it, locked out of its dungeon when it closes (dungeonlockout.go)
 	Stood []uint32 `json:"stood,omitempty"`
 	// Added are the characters added to it beyond its party, Removed those it took out
@@ -163,9 +165,13 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		for _, p := range w.Players {
 			if w.inDungeonsLocked(p) && p.Instance == in.id {
 				ki.In = append(ki.In, p.CharServerID)
+				if p.visitsRaid(in.id) {
+					ki.Visiting = append(ki.Visiting, p.CharServerID)
+				}
 			}
 		}
 		sort.Slice(ki.In, func(i, j int) bool { return ki.In[i] < ki.In[j] })
+		sort.Slice(ki.Visiting, func(i, j int) bool { return ki.Visiting[i] < ki.Visiting[j] })
 		for c := range in.stood {
 			ki.Stood = append(ki.Stood, c)
 		}
@@ -320,6 +326,12 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 			w.dungeons.resumeIn[c] = in.id
 			r.Players++
 		}
+		for _, c := range ki.Visiting {
+			if w.dungeons.resumeVisit == nil {
+				w.dungeons.resumeVisit = map[uint32]bool{}
+			}
+			w.dungeons.resumeVisit[c] = true
+		}
 		r.Insts++
 		log.Printf("Dungeons: instance %d of %s (%s's, group %d) made again: %d of %d creatures alive, %d corpses lying, %d inside",
 			in.id, w.dungeons.defs[def].Name, in.ownerName, in.group, w.dungeonAliveLocked(in), in.creatures,
@@ -351,7 +363,7 @@ func (w *World) DungeonResumeIn(char uint32, world int) (uint32, bool) {
 func (w *World) DungeonsResumed(now time.Time) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.dungeons.resumeIn = nil
+	w.dungeons.resumeIn, w.dungeons.resumeVisit = nil, nil
 	if !w.dungeons.on {
 		return 0
 	}

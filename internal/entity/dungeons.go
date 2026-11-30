@@ -214,6 +214,8 @@ type dungeonsState struct {
 	// resumeIn is, while a restart that keeps the sessions puts them back, the instance each character stood in
 	// (keepdungeon.go); empty otherwise
 	resumeIn map[uint32]uint32
+	// resumeVisit are those of resumeIn who were visitors (dungeonvisit.go)
+	resumeVisit map[uint32]bool
 	// lockouts are when each character's lockout from a dungeon (by key) began (dungeonlockout.go)
 	lockouts map[dungeonLock]time.Time
 	// returns are each character's way back into an instance, kept by a Scroll of Returning read in it
@@ -691,7 +693,7 @@ func (w *World) DungeonLeave(sess *session.Session) (string, bool) {
 	if !w.dungeonSendOutLocked(p, dungeonLineLeft) {
 		return "You cannot leave now.", false
 	}
-	if in := w.dungeons.insts[p.Instance]; w.raidWonLocked(in) {
+	if in := w.dungeons.insts[p.Instance]; w.raidWonLocked(in) && !p.visitsRaid(in.id) {
 		if in.left == nil {
 			in.left = map[uint32]bool{}
 		}
@@ -820,8 +822,12 @@ func (w *World) dungeonInstanceOnLoadLocked(p *Player) uint32 {
 	if !w.inDungeonsLocked(p) {
 		return 0
 	}
-	if id, ok := w.dungeons.resumeIn[p.CharServerID]; ok && w.dungeons.insts[id] != nil &&
-		w.raidEntryRefusalLocked(w.dungeons.insts[id], p.CharServerID) == "" {
+	id, ok := w.dungeons.resumeIn[p.CharServerID]
+	if ok && w.dungeons.resumeVisit[p.CharServerID] {
+		p.raidVisit = id // a GM's visit goes on (dungeonvisit.go)
+	}
+	if ok && w.dungeons.insts[id] != nil &&
+		(p.visitsRaid(id) || w.raidEntryRefusalLocked(w.dungeons.insts[id], p.CharServerID) == "") {
 		// carried through a restart standing in it: back in it where it stood (keepdungeon.go), left alone a while
 		w.dungeons.movedAt[p.ServerID] = time.Now()
 		return id

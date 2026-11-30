@@ -1983,7 +1983,7 @@ func stuckCommand(w *entity.World, sess *session.Session) {
 var gmHelpLines = []string{
 	"GM Commands (each also as /name):",
 	"  #goto <x> <y> <z> [world] | <town or NPC> - teleport (#teleport too)",
-	"  #gotoplayer <name> - go to an online player",
+	"  #gotoplayer <name> - go to an online player (a GM may visit a full or locked heroic raid)",
 	"  #giveitem <item id> <player> [count] - give an online player an item",
 	"  #summon <name> - bring an online player to you",
 	"  #grpsummon - bring every other member of your group or raid to you",

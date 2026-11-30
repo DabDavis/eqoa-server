@@ -210,6 +210,8 @@ type Player struct {
 	raidEntry uint32 // a seat reserved while travel into a Heroic Raid is queued
 	// raidEntrySeen is when raidSeatSettleLocked first found that seat waiting
 	raidEntrySeen time.Time
+	// raidVisit is the Heroic Raid instance a GM came into as a visitor (dungeonvisit.go), 0 for none
+	raidVisit uint32
 
 	// Coaching / Teleport
 	TeleportCounter   uint32

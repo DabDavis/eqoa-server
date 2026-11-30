@@ -58,7 +58,9 @@ import (
 // and every one of them says how many accounts claim it. A name and a server are one another's in any case, spacing
 // and punctuation.
 //
-// Names are held to the name filter. Each shard keeps its own board, as its own characters and mail. A Hardcore
+// Names, servers' and guilds' too, are held to the strictest name filter, a new character's (profanity_names.go), in the
+// form and typed alike (the GM Jibrish, 2026-11-30: "make sure the strict word filter is on for the registrations on
+// the board"). One spelled over several words is refused too (memoryRefusedWords). Each shard keeps its own board, as its own characters and mail. A Hardcore
 // character registers and reads; it has no mail (mail.go).
 
 // The board's name, and the line over it (npctitle's, and the window's title).
@@ -335,8 +337,7 @@ func memoryNameOf(line string) (name, why string) {
 	return strings.ToUpper(name[:1]) + strings.ToLower(name[1:]), ""
 }
 
-// memoryPlaceOf is line as a guild's or a server's name, or why it is none. Its words are held to the name filter
-// each alone (two fair words run together may hold one: "Knights Hitting"), and together when they are letters apart.
+// memoryPlaceOf is line as a guild's or a server's name, or why it is none.
 func memoryPlaceOf(line string) (name, why string) {
 	name = strings.Join(strings.Fields(line), " ")
 	for _, c := range name {
@@ -348,12 +349,10 @@ func memoryPlaceOf(line string) (name, why string) {
 		return "", memoryBadPlace
 	}
 	words := strings.FieldsFunc(name, func(c rune) bool { return c == ' ' || c == '.' || c == '-' })
-	apart := true
 	for i, w := range words {
 		words[i] = memoryKey(w)
-		apart = apart && len(words[i]) <= 2
 	}
-	if slices.ContainsFunc(words, memoryRefusedWord) || apart && memoryRefusedWord(strings.Join(words, "")) || ProfaneLabel(name) {
+	if memoryRefusedWords(words) || ProfaneLabel(name) {
 		return "", memoryRefused
 	}
 	return name, ""
@@ -367,9 +366,72 @@ var memoryDigits = []*strings.Replacer{
 	strings.NewReplacer("0", "o", "1", "l", "2", "z", "3", "e", "4", "a", "5", "s", "6", "g", "7", "t", "8", "b", "9", "g"),
 }
 
-// memoryRefusedWord is whether the name filter refuses a word, its digits read as letters too.
-func memoryRefusedWord(word string) bool {
-	return slices.ContainsFunc(memoryDigits, func(d *strings.Replacer) bool { return refusedName(d.Replace(word)) })
+// memoryRefusedWords is whether the name filter refuses words (lower case letters and digits), their digits read as
+// letters too: one of them, those of one or two letters in a row run together ("f u c k you"), or a refused word
+// split between them (memorySplit).
+func memoryRefusedWords(words []string) bool {
+	for _, d := range memoryDigits {
+		var as, thrice, vowels []string // as read, and drawn in as refusedName draws a name in
+		short := ""
+		for _, w := range words {
+			w = d.Replace(w)
+			if w == "" {
+				continue
+			}
+			as, thrice, vowels = append(as, w), append(thrice, squeezeRuns(w, 3, false)), append(vowels, squeezeRuns(w, 2, true))
+			if len(w) <= 2 {
+				short += w
+			} else {
+				if refusedName(short) {
+					return true
+				}
+				short = ""
+			}
+			if refusedName(w) {
+				return true
+			}
+		}
+		if refusedName(short) || memorySplit(as, false) || memorySplit(thrice, false) || memorySplit(vowels, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// memorySplit is whether a word of nameBans is split between words and takes in all of one of them, or all of the
+// last but a plural's s ("Cu nts", "Fuc king"), where it counts in those it touches run together (bannedIn's rules;
+// squeezed as its). One made only of the end of a word and the start of the next ("Knights Hitting") is two fair words.
+func memorySplit(words []string, squeezed bool) bool {
+	n := strings.Join(words, "")
+	begin, in := []int{0}, make([]int, 0, len(n)) // where each word begins, then n's end; and the word each letter is in
+	for i, w := range words {
+		begin = append(begin, begin[i]+len(w))
+		for range len(w) {
+			in = append(in, i)
+		}
+	}
+	for _, b := range nameBans {
+		if squeezed && squeezeRuns(b.word, 2, true) != b.word {
+			continue
+		}
+		for next := 0; ; {
+			at := strings.Index(n[next:], b.word)
+			if at < 0 {
+				break
+			}
+			at += next
+			next = at + 1
+			end := at + len(b.word)
+			first, last := in[at], in[end-1]
+			from, to := begin[first], begin[last+1]
+			whole := at == from || end == to || last > first+1 || end == to-1 && n[end] == 's'
+			if first != last && whole && b.at&placeOf(n[from:to], at-from, len(b.word)) != 0 &&
+				!fairAt(n[from:to], at-from, len(b.word), b.fair, squeezed) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // memoryServerOf is a server's name as the board spells it: the game's own, else as it was first written here.

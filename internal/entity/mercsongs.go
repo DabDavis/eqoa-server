@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"time"
@@ -88,6 +89,33 @@ func mercSongHolds(s *CastSpell) bool {
 	return s.Recast <= s.Def.Duration
 }
 
+// mercSongLine is the line a bard's song is weighed in: its buff line, or for
+// a heal over time, which has none (its stacking is its heal slot's: hot.go),
+// its slot's, so the ranks of one heal song (Celebration of Vigor, Health,
+// Life) are one line. Until then each was a line of its own: all three stayed
+// in the book, none was up while another was on, and the bard sang the lower
+// ones every two seconds, each held off by the stronger on (hotHeldLocked) and
+// never on, and stood singing instead of following (Heirloom petition 3673).
+func mercSongLine(s *CastSpell) string {
+	if l := EffectLine(s); l != "" {
+		return l
+	}
+	for _, e := range s.Def.Effects {
+		if !e.Self && e.Kind == EffectHPTick && e.Amount > 0 {
+			return fmt.Sprintf("hot slot %d", hotSlot(s))
+		}
+	}
+	return ""
+}
+
+// mercSameSongLine is whether two songs are of one line (mercSongLine).
+func mercSameSongLine(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return a == b || sameLine(a, b)
+}
+
 // mercSongUp is mercBuffUp for a bard's song: s, or a song of its line as
 // strong, on effects with more than lead to run. A song of the book is weighed
 // by what it gives (mercSongFigure), as the line's verdict weighs it
@@ -95,11 +123,8 @@ func mercSongHolds(s *CastSpell) bool {
 // on its owner read as Power Vibe (49, PoT 134) up, and Power Vibe was never
 // sung again; one of no book's (another bard's) by mercBuffUp's rank.
 func mercSongUp(book []mercSpell, effects []*ActiveEffect, s *CastSpell, now time.Time, lead time.Duration) bool {
-	line, fig := BuffLine(s), mercSongFigure(s)
+	line, songLine, fig := BuffLine(s), mercSongLine(s), mercSongFigure(s)
 	for _, e := range effects {
-		if e.SpellID != s.SpellID && !sameLine(e.Line, line) {
-			continue
-		}
 		if !e.Until.IsZero() && e.Until.Sub(now) <= lead {
 			continue
 		}
@@ -107,12 +132,12 @@ func mercSongUp(book []mercSpell, effects []*ActiveEffect, s *CastSpell, now tim
 			return true
 		}
 		if o := mercBookSpell(book, e.SpellID); o != nil {
-			if mercSongFigure(o) >= fig {
+			if mercSameSongLine(songLine, mercSongLine(o)) && mercSongFigure(o) >= fig {
 				return true
 			}
 			continue
 		}
-		if e.Rank >= lineRank(s) {
+		if sameLine(e.Line, line) && e.Rank >= lineRank(s) {
 			return true
 		}
 	}
@@ -137,9 +162,9 @@ func mercBookSpell(book []mercSpell, id int) *CastSpell {
 // they landed and their power spent: it had too little left for the path's
 // strongest when it came ready. Must be called with the lock held.
 func (w *World) mercSongCoveredLocked(ms *mercState, book []mercSpell, s *CastSpell, now time.Time) bool {
-	line, fig := EffectLine(s), mercSongFigure(s)
+	line, fig := mercSongLine(s), mercSongFigure(s)
 	for _, sp := range book {
-		if sp.s == s || sp.use != useBuff || mercSongFigure(sp.s) <= fig || !sameLine(line, EffectLine(sp.s)) {
+		if sp.s == s || sp.use != useBuff || mercSongFigure(sp.s) <= fig || !mercSameSongLine(line, mercSongLine(sp.s)) {
 			continue
 		}
 		if mercSongUp(book, ms.npc.Effects, sp.s, now, 0) || w.mercCastingLocked(ms, sp.s) {

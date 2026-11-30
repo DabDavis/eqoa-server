@@ -1035,6 +1035,31 @@ func TestGrantSpellAllSkipsWhatNoLevelGives(t *testing.T) {
 	}
 }
 
+// grant_spell's "all" never gives the Plateau Fingers or the mastery made of
+// them (database.NoFreeGrant), though their rows read as leveled ones; the
+// fixture's two other spells still go in. A GM's grant of one by name still
+// gives it.
+func TestGrantSpellAllSkipsTheFingers(t *testing.T) {
+	f := newFixture(t)
+	mustExec(t, f.db, `INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon,
+		scope, recast, eqprequire, spellname, spelldesc) VALUES (900776, 60, 0, 0, 30, 2000, 5, 0, 0, 0, 6000, 0, 'Fingers of Flame', ''),
+		(900784, 60, 0, 0, 30, 2000, 5, 0, 0, 0, 6000, 0, 'Wiggling Fingers', '')`)
+	mustExec(t, f.db, `INSERT INTO classspells (class, spellid, source) VALUES (0, 900776, 'eqoaemu'), (0, 900784, 'eqoaemu')`)
+	cl := f.browser()
+	cl.login("gm")
+	code, out := cl.op("grant_spell", map[string]any{"character": "Hero", "spell": "all"})
+	if code != 200 {
+		t.Fatalf("grant: %d %v", code, out)
+	}
+	if n := len(out["added"].([]any)); n != 2 || strings.Contains(fmt.Sprint(out["added"]), "Fingers") {
+		t.Errorf("added %v, want the two others alone", out["added"])
+	}
+	if code, out := cl.op("grant_spell", map[string]any{"character": "Hero", "spell": "Fingers of Flame"}); code != 200 ||
+		!strings.Contains(fmt.Sprint(out["added"]), "Fingers of Flame") {
+		t.Fatalf("by name: %d %v", code, out)
+	}
+}
+
 // An offline give of a record of charges (itemeffect.charges, one that does not
 // stack: the Puppet Strings' 10) holds them all, as one bought does; until
 // 2026-11-17 it held none, so its first use took it. The control: Bread, no charges.

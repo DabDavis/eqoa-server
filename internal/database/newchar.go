@@ -284,8 +284,8 @@ func (s *SQLiteCharacterStore) grantSpells(serverID uint32, spells []int) (int, 
 // off the bar, with no lockout and -1 at VIAbility+0x14, as a scribed spell
 // goes in. A were form or a were's ability is not a class's (IsWereAbility),
 // and a mastery's, an epic's or a master class's row (Granted: its source)
-// is not got by level: neither is ever given this way. It returns how many
-// went in.
+// is not got by level: neither is ever given this way, nor is a spell
+// NoFreeGrant names. It returns how many went in.
 func (s *SQLiteCharacterStore) GrantClassSpells(serverID uint32, class int) (int, error) {
 	return s.grantClassSpells(serverID, class, false)
 }
@@ -328,7 +328,7 @@ func (s *SQLiteCharacterStore) grantClassSpellsTo(serverID uint32, class int, ev
 			rows.Close()
 			return 0, nil, err
 		}
-		if !IsWereAbility(name, desc) && (every || Granted(source)) {
+		if !IsWereAbility(name, desc) && (every || Granted(source) && !NoFreeGrant(id)) {
 			ids = append(ids, id)
 		}
 	}

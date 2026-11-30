@@ -597,8 +597,9 @@ func (m *migration) addMastery(points int) error {
 }
 
 // classSpells is database.GrantClassSpells inside the run's transaction: every
-// spell of the class's list it lacks, but a were's and those a level does not
-// give, in level then name order after what its book holds.
+// spell of the class's list it lacks, but a were's, those a level does not
+// give and those no bulk grant gives (database.NoFreeGrant), in level then
+// name order after what its book holds.
 func (m *migration) classSpells() error {
 	rows, err := m.tx.Query(`SELECT c.spellid, p.spellname, COALESCE(p.spelldesc, ''), COALESCE(c.source, '') FROM classspells c
 		JOIN spellpattern p ON p.spellid = c.spellid
@@ -620,7 +621,7 @@ func (m *migration) classSpells() error {
 			rows.Close()
 			return err
 		}
-		if !seen[id] && !database.IsWereAbility(name, desc) && database.Granted(source) {
+		if !seen[id] && !database.IsWereAbility(name, desc) && database.Granted(source) && !database.NoFreeGrant(id) {
 			seen[id] = true
 			give = append(give, sp{id, name})
 		}

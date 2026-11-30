@@ -680,3 +680,18 @@ func TestTheArchivistReadsTheMerchantsAgainAfterTenMinutes(t *testing.T) {
 	clock = clock.Add(time.Second)
 	f.wantMsgs("past ten minutes", f.grant(), "add:102@1 flag 0", "box:*1 spell of your calling*")
 }
+
+// He never grants the Plateau Fingers (database.NoFreeGrant), even where a
+// merchant sells their scroll and the class's row reads as a leveled one;
+// the other scroll sold beside them is granted as before.
+func TestTheArchivistGrantsNoFingers(t *testing.T) {
+	f := newArchivistFixture(t, nil)
+	f.p.Level = 60
+	const wiz = 1 << archivistWizard
+	f.spell(101, "Fire Bolt", 5, "")
+	f.spell(900776, "Fingers of Flame", 60, "")
+	f.classSpell(archivistWizard, 101, "dump")
+	f.classSpell(archivistWizard, 900776, "eqoaemu")
+	f.shop("Scroll Merchant", 0x81, 41, f.scroll("Fire Bolt", wiz, 5), f.scroll("Fingers of Flame", wiz, 60))
+	f.wantMsgs("the grant", f.grant(), "add:101@0 flag 0", "box:*1 spell of your calling*")
+}

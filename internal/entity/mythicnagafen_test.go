@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/elemental"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
@@ -772,7 +773,7 @@ func TestMythicMercsAloneStallAtTheFirstGate(t *testing.T) {
 
 // Furnace Breath warns 18 s after the pull and its beam begins 7 s later. He fights on until 2 s before it, when he
 // stops and its line is set from where he stands to where its mark does: it moves no more, whoever steps off it or
-// onto it. It lasts 2 s in four hits, at most 25% of a player's maximum HP or 12% of a mercenary's in all, and he
+// onto it. It lasts 2 s in four hits, 12,000 before resists or at most 29% of a mercenary's maximum HP in all, and he
 // stands and does not swing until it ends.
 func TestMythicBreath(t *testing.T) {
 	r := newMythic(t, 4)
@@ -854,6 +855,7 @@ func TestMythicBreath(t *testing.T) {
 	at(side, 20, -mythicBeamHalf-1)
 	at(out, -8, 0)
 	m.X, m.Y, m.Z = boss.X+30, boss.Y, boss.Z
+	in.MaxHP = 20_000 // lives through a whole beam
 	r.step(mythicBreathAim - 100*time.Millisecond)
 	for _, p := range r.ps { // heal off the heat pulse at 20 s
 		p.HP = p.MaxHP
@@ -880,11 +882,11 @@ func TestMythicBreath(t *testing.T) {
 	for _, n := range took {
 		whole += n
 	}
-	if most := in.MaxHP * mythicBreathPlayer / 100; whole != most {
-		t.Fatalf("the whole beam took %d (%v), want the capped %d", whole, took, most)
+	if whole != mythicBreathFire {
+		t.Fatalf("the whole beam took %d (%v), want %d", whole, took, mythicBreathFire)
 	}
 	if lost := m.MaxHP - m.HP; lost != m.MaxHP*mythicBreathMerc/100 {
-		t.Fatalf("the whole beam took %d of the merc's %d, want 12%%", lost, m.MaxHP)
+		t.Fatalf("the whole beam took %d of the merc's %d, want 29%%", lost, m.MaxHP)
 	}
 	for i, p := range []*Player{tank, side, out} {
 		if p.HP != p.MaxHP {
@@ -902,6 +904,48 @@ func TestMythicBreath(t *testing.T) {
 	}
 	if st := r.state(t, inst); !st.BeamUntil.IsZero() || !st.NextBreath.Equal(began.Add(mythicBreathEvery)) {
 		t.Fatalf("after it: %+v, want the next 32 s after this one began", st)
+	}
+}
+
+// Furnace Breath's numbers (jibrish, 2026-11-29): each of its four hits is 3,000 before resists, with no cap on a
+// player ("no cap"): only a player's fire resist takes its share. A whole beam is at most 29% of a mercenary's maximum HP.
+func TestMythicBreathDamage(t *testing.T) {
+	was := CurrentResistModel()
+	t.Cleanup(func() { SetResistModel(was) })
+	SetResistModel(ResistModel{Version: ResistModelElemental, Mode: elemental.ModeMagnitudeOnly})
+	r := newMythic(t, 3)
+	r.group(r.ps...)
+	inst := r.enter(t, 0)
+	r.enter(t, 1)
+	r.enter(t, 2)
+	boss := r.boss(t, inst)
+	high, low, half := r.ps[0], r.ps[1], r.ps[2]
+	high.HP, high.MaxHP = 60_000, 60_000
+	low.HP, low.MaxHP = 10_000, 10_000
+	half.HP, half.MaxHP, half.FireR = 10_000, 10_000, 175 // of 350: half of it
+	for _, p := range r.ps {
+		p.X, p.Y, p.Z = boss.X, boss.Y, boss.Z+10
+	}
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	m := &NPC{ServerID: 932001, Name: "merc", Level: 60, HP: 9000, MaxHP: 9000, World: 18, Owner: high.ServerID,
+		X: boss.X, Y: boss.Y, Z: boss.Z + 10}
+	m.merc = &mercState{owner: high, npc: m, slot: 1, body: &Player{ServerID: m.ServerID, Name: "merc", HP: 9000, MaxHP: 9000}}
+	r.w.putNPCLocked(m)
+	r.w.mercs = map[EntityID][]*mercState{high.ServerID: {m.merc}}
+	f := &mythicFight{inst: inst, world: 18, beam: mythicBeam{boss.X, boss.Z, 0, 1}}
+	for k := 1; k <= 4; k++ {
+		r.w.mythicBeamHitLocked(f, boss, r.now)
+		if a, b, c := high.MaxHP-high.HP, low.MaxHP-low.HP, half.MaxHP-half.HP; a != 3000*k || b != min(3000*k, 10_000) || c != 1500*k {
+			t.Fatalf("after hit %d: %d on 60,000 HP, %d on 10,000 and %d on 10,000 with half resisted, want %d, %d and %d",
+				k, a, b, c, 3000*k, min(3000*k, 10_000), 1500*k)
+		}
+	}
+	if !low.IsDead() || half.IsDead() {
+		t.Fatalf("after a whole beam, dead: %v on 10,000 HP, %v with half resisted, want only the first", low.IsDead(), half.IsDead())
+	}
+	if lost := m.MaxHP - m.HP; lost != 2610 {
+		t.Fatalf("a whole beam took %d of the merc's 9,000, want 2610", lost)
 	}
 }
 

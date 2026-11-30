@@ -319,7 +319,8 @@ func (w *World) skyTwinsStepLocked(in *dungeonInst, now time.Time) {
 	world := w.dungeons.defs[in.def].World
 	living := false
 	for _, p := range w.Players {
-		if p.World == world && p.Instance == in.id && !p.IsDead() && !p.respawnPending() {
+		// a visiting GM is not in the fight (dungeonvisit.go)
+		if p.World == world && p.Instance == in.id && !p.visitsRaid(in.id) && !p.IsDead() && !p.respawnPending() {
 			living = true
 			break
 		}

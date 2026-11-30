@@ -223,7 +223,7 @@ func (w *World) landOnCasterLocked(cs *castState, caster *Player, sess *session.
 	// given back rather than given nothing and charged)
 	sort.SliceStable(own, func(i, j int) bool { return own[i].Amount < 0 && own[j].Amount >= 0 })
 	for _, e := range own {
-		n := spellAmount(e, caster)
+		n := spellAmountOf(e, caster, cs.spell.SpellID) // its own running share left out of its scale (cast.go)
 		switch e.Kind {
 		case EffectHP:
 			if n < 0 {

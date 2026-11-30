@@ -1633,6 +1633,41 @@ func spellAmount(e SpellEffect, caster *Player) int {
 	return n
 }
 
+// spellAmountOf is spellAmount for a lasting part of the spell id: its share of
+// the caster's stat leaves out what that spell's own running effect on the
+// caster adds to it (its id, or its caster share's negated id). Until then a
+// buff scaled on a stat it raises counted itself at every recast while still
+// on: Anthem of Hope (+35 STR, STA and CHA, and 20% of the bard's STA) settled
+// about a quarter above its figure (Live petition 5729; the owner, 2026-11-30:
+// fix it, for every such buff).
+func spellAmountOf(e SpellEffect, caster *Player, id int) int {
+	if e.Scale == StatNone || e.ScalePct == 0 || id == 0 {
+		return spellAmount(e, caster)
+	}
+	own := 0
+	for _, a := range caster.Effects {
+		if a.SpellID == id || a.SpellID == -id {
+			own += a.Mods.get(e.Scale)
+		}
+	}
+	if own <= 0 {
+		return spellAmount(e, caster)
+	}
+	n := rollAmount(e)
+	bonus := max(caster.StatNow(e.Scale)-own, 0) * e.ScalePct / 100
+	bonus += caster.Level * e.LevelPct / 100
+	if n < 0 {
+		n -= bonus
+	} else {
+		n += bonus
+	}
+	n = capAmount(n, e.Cap)
+	if n > 0 && (e.Kind == EffectHP || e.Kind == EffectHPTick) && len(caster.Gear.HeroicRelics) > 0 {
+		n += heroicHealBonus(caster)
+	}
+	return n
+}
+
 // rollAmount is one effect's figure before any caster's stat: a roll in its
 // range, signed as the effect is.
 func rollAmount(e SpellEffect) int {
@@ -1692,15 +1727,15 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 		}
 		switch e.Kind {
 		case EffectHPTick:
-			ae.HPTick += spellAmount(e, caster)
+			ae.HPTick += spellAmountOf(e, caster, cs.spell.SpellID)
 			if e.Drain != DrainNone && e.Amount < 0 {
 				ae.TickDrain, ae.TickRange = e.Drain, cs.spell.Range
 			}
 		case EffectPowerTick:
-			ae.PowerTick += spellAmount(e, caster)
+			ae.PowerTick += spellAmountOf(e, caster, cs.spell.SpellID)
 		case EffectStat:
 			if !e.Set { // a stat set is its bearer's to measure (setStatsLocked)
-				ae.Mods.add(e.Stat, spellAmount(e, caster))
+				ae.Mods.add(e.Stat, spellAmountOf(e, caster, cs.spell.SpellID))
 			}
 		case EffectRoot:
 			ae.Root = true

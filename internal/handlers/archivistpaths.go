@@ -95,9 +95,10 @@ var archivistPathLines = map[int][][]string{
 		{"Adamant Stance", "Iron Stance", "Diamond Stance", "Steel Stance", "Stone Stance"},
 		{"Deft Strike", "Balanced Strike", "Masterful Strike", "Facile Strike", "Stasis Strike"},
 	},
-	5: { // bard: the group's power; the group's stats
+	5: { // bard: the group's power; the combat path's attacks (the co-owner, 2026-11-30: the
+		// Flurries after Class Balancing, where the line had been the group's stat buffs, the Combats)
 		{"Power Twist", "Power Jig", "Power Groove", "Power Vibe", "Power Dance"},
-		{"Flowing Combat", "Fluid Combat", "Decisive Combat", "Elegant Combat", "Sweeping Combat"},
+		{"Flowing Flurry", "Fluid Flurry", "Decisive Flurry", "Elegant Flurry", "Sweeping Flurry"},
 	},
 	6: { // rogue: hate lost; a direct strike
 		{"Evasion", "Evade", "Elude", "Escape", "Avoidance"},

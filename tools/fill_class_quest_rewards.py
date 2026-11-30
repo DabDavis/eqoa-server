@@ -80,9 +80,11 @@ DECISIONS = {
 # class lists; no reference-server vendor sells any of the thirty), so a level-20 quest with no reward is
 # given the choice of the two scrolls (the weapons differ by city and are left out).
 # The shaman's pet path is Spiritual Guide (Oggok's guide; Grobb's names Feral Spirit, which vendors sell).
+# The bard's combat path is Sweeping Flurry, an attack (the co-owner, 2026-11-30), where the guides name the
+# group buff of before Class Balancing, Sweeping Combat: its scroll stays, no quest gives it.
 L20_PATHS = {
     0: ("bellow", "pillar of might"), 1: ("sparrow eye", "strikeblade"), 2: ("fortify", "shining bastion"),
-    3: ("bloodwasp", "shadow tower"), 4: ("stone stance", "stasis strike"), 5: ("power dance", "sweeping combat"),
+    3: ("bloodwasp", "shadow tower"), 4: ("stone stance", "stasis strike"), 5: ("power dance", "sweeping flurry"),
     6: ("avoidance", "minor wound"), 7: ("enkindle", "creeping health"), 8: ("decaying wind", "spiritual guide"),
     9: ("disease ward", "field dress"), 10: ("frozen mark", "lava stone"), 11: ("blood gale", "power gale"),
     12: ("spacious mind", "power boon"), 13: ("blazing clash", "mental focus"), 14: ("student's knack", "klik'anon cocktail"),

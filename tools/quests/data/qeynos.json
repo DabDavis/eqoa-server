@@ -6376,11 +6376,11 @@
        }
       },
       {
-       "answer": "Sweeping Combat",
+       "answer": "Sweeping Flurry",
        "says": "Then it is yours.",
        "rewards": {
         "items": [
-         "Sweeping Combat"
+         "Sweeping Flurry"
         ]
        }
       }

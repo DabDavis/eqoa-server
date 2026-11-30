@@ -22,7 +22,7 @@ SCROLLS = [
     (707018, 6, 700021, "Sneak (RGE)", 3),
     (707013, 2, 700188, "Fortify", 20),
     (707014, 2, 700213, "Shining Bastion", 20),
-    (707029, 5, 700225, "Sweeping Combat", 20),
+    (707029, 5, 900165, "Sweeping Flurry", 20),
 ]
 NAMED = [
     (100360, 707100, 0, "Guard Sword", 8571, None, False, "Forged by Sergeant Grem from an oilstone.", "the warrior's sword"),
@@ -55,6 +55,7 @@ SPELLS = [  # id, name, level, [(class, source)]
     (700013, "Sneak", 1, [(1, "eqoa-data")]), (700021, "Sneak", 3, [(6, "eqoa-data")]),
     (700188, "Fortify", 20, [(2, "eqoa-data")]), (700213, "Shining Bastion", 20, [(2, "eqoa-data")]),
     (700203, "Power Dance", 20, [(5, "eqoa-data")]), (700225, "Sweeping Combat", 20, [(5, "eqoa-data")]),
+    (900165, "Sweeping Flurry", 20, [(5, "eqoaemu")]),
 ]
 ITEMS = [  # patternid, name, icon, slot, level, classuse, raceuse, maxhp, duration, damage, desc
     (8553, "Malice", SCROLL, -1, 3, 8, 1023, 0, 0, 0, "This allows you to scribe Malice into your spell book."),
@@ -288,7 +289,7 @@ class SeedClassQuestRewards(unittest.TestCase):
         self.assertEqual(json.dumps(d, indent=1) + "\n", text, "the file's own layout")
         last = d["quests"][0]["steps"][-1]
         self.assertEqual(last["rewards"]["items"], ["magic foil"], "the moved path's scroll out of the step's own")
-        self.assertEqual([o["rewards"]["items"] for o in last["choices"]], [["Power Dance"], ["Sweeping Combat"]])
+        self.assertEqual([o["rewards"]["items"] for o in last["choices"]], [["Power Dance"], ["Sweeping Flurry"]])
         self.assertEqual(d["quests"][1]["steps"][-1]["rewards"]["items"], ["Small Stilletto"])
         out = os.path.join(self.dir, "review.md")
         self.assertEqual(sc.item_review(db, p, out), 1)

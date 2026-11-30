@@ -20,7 +20,7 @@ other cities' are. Each quest's reward step (its last) gets a choice (queststeps
 spell and its weapon, the step's own spell and item cleared:
   Freeport  warrior    Bellow + ensorcelled greataxe / Pillar of Might + ensorcelled longsword
             alchemist  Student's Knack + alchemized club / Klik'Anon Cocktail + alchemical tome (NEW, "a book")
-            bard       Power Dance + magic foil / Sweeping Combat + magic sabre
+            bard       Power Dance + magic foil / Sweeping Flurry + magic sabre (Sweeping Combat until 2026-11-30)
             cleric     Disease Ward + magic staff / Field Dress + enchanted mace
             magician   Frozen Mark + magical staff / Lava Stone + Mystical Tome
             rogue      Avoidance + magic dagger / Minor Wound + magic rapier
@@ -78,7 +78,7 @@ SAYS = "Then it is yours."
 # spells
 BELLOW, PILLAR = 1588, 1534
 KNACK, COCKTAIL = 700223, 700195
-DANCE, SWEEP = 164, 700225
+DANCE, SWEEP = 164, 900165  # Sweeping Flurry: the combat path since 2026-11-30 (Sweeping Combat before)
 DWARD, FDRESS = 700184, 700187
 FMARK, LSTONE = 664, 700197
 AVOID, WOUND = 700167, 700205
@@ -183,7 +183,7 @@ def choices_json(paths, ids, names):
 
 
 WEAPON_BY_SPELL = {"Bellow": 8575, "Pillar of Might": 8576, "Student's Knack": 8402, "Klik'Anon Cocktail": "alchemical tome",
-                   "Power Dance": 8371, "Sweeping Combat": 8372, "Disease Ward": 8414, "Field Dress": 8413,
+                   "Power Dance": 8371, "Sweeping Flurry": 8372, "Disease Ward": 8414, "Field Dress": 8413,
                    "Frozen Mark": 8453, "Lava Stone": 8454, "Avoidance": 8550, "Minor Wound": 8551, "Spacious Mind": 8427,
                    "Power Boon": 8428, "Blood Gale": 8530, "Power Gale": 8531, "Shadow Tower": 5501, "Bloodwasp": 8562,
                    "Decaying Wind": "magic greatclub", "Feral Spirit": "magic spear", "Spiritual Guide": "magic spear"}

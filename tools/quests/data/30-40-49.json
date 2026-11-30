@@ -9567,11 +9567,11 @@
        }
       },
       {
-       "answer": "Flowing Combat and the Rapier of Rapidity",
+       "answer": "Flowing Flurry and the Rapier of Rapidity",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Flowing Combat"
+         "Flowing Flurry"
         ],
         "items": [
          "Rapier of Rapidity"
@@ -9579,11 +9579,11 @@
        }
       },
       {
-       "answer": "Flowing Combat and the Shimmering Saber",
+       "answer": "Flowing Flurry and the Shimmering Saber",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Flowing Combat"
+         "Flowing Flurry"
         ],
         "items": [
          "Shimmering Saber"
@@ -9937,11 +9937,11 @@
        }
       },
       {
-       "answer": "Fluid Combat and the Strike of Harmony",
+       "answer": "Fluid Flurry and the Strike of Harmony",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Fluid Combat"
+         "Fluid Flurry"
         ],
         "items": [
          "Strike of Harmony"
@@ -9949,11 +9949,11 @@
        }
       },
       {
-       "answer": "Fluid Combat and the Slash of Resonance",
+       "answer": "Fluid Flurry and the Slash of Resonance",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Fluid Combat"
+         "Fluid Flurry"
         ],
         "items": [
          "Slash of Resonance"
@@ -10307,11 +10307,11 @@
        }
       },
       {
-       "answer": "Decisive Combat",
+       "answer": "Decisive Flurry",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Decisive Combat"
+         "Decisive Flurry"
         ]
        }
       },
@@ -10325,11 +10325,11 @@
        }
       },
       {
-       "answer": "Elegant Combat",
+       "answer": "Elegant Flurry",
        "says": "Then it is yours.",
        "rewards": {
         "spells": [
-         "Elegant Combat"
+         "Elegant Flurry"
         ]
        }
       }

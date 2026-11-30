@@ -87,7 +87,8 @@ SCROLLS = [  # (id, class, its spell, the scroll's name, its level): the scrolls
     (707026, 8, 700130, "Endure Poison", 15),
     (707027, 11, 333, "Ward Death (NEC)", 13),      # "Ward Death" is the cleric's scroll 8408
     (707028, 13, 767, "Arcane Bindings", 3),        # the record is of level 4, the quest of 3
-    (707029, 5, 700225, "Sweeping Combat", 20),
+    (707029, 5, 700225, "Sweeping Combat", 20),   # kept; no quest gives it since 2026-11-30 (the path
+                                                  # is Sweeping Flurry, scroll 8370: fill_class_quest_rewards.L20_PATHS)
 ]
 
 # The guides' items: (quest, the new record's id, the quest's class, the guide's name, the record copied,

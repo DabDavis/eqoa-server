@@ -152,7 +152,8 @@ func TestAnOwnersHealCallsHisMercs(t *testing.T) {
 }
 
 // Self-defence: a crab fighting the merc itself is fought back by the merc
-// and its pet; one fighting the pet alone by the pet, not the merc.
+// and its pet; one fighting the pet alone by the pet, and its merc joins the
+// pet's fight (Heirloom petition 3617: until then the merc stayed out).
 func TestAMercFightsBackWhatHitsIt(t *testing.T) {
 	r := newMercRig(t)
 	ms := mercWithPet(t, r, MercAssist)
@@ -167,8 +168,8 @@ func TestAMercFightsBackWhatHitsIt(t *testing.T) {
 	crab.CurrentEnemy, crab.Threats = 0, nil
 	r.w.addThreatLocked(crab, ms.pet.npc.ServerID, 10)
 	r.w.mu.Unlock()
-	if m, p := chooseOnce(r, ms); m != 0 || p != crab.ServerID {
-		t.Errorf("a crab on the pet: the merc's target %d (want 0), its pet's %d (want %d)", m, p, crab.ServerID)
+	if m, p := chooseOnce(r, ms); m != crab.ServerID || p != crab.ServerID {
+		t.Errorf("a crab on the pet: the merc's target %d, its pet's %d, want %d", m, p, crab.ServerID)
 	}
 }
 

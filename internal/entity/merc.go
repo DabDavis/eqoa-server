@@ -280,6 +280,10 @@ type mercState struct {
 	reactAt time.Time
 	// pet is its own pet, nil for none out (mercpet.go)
 	pet *petState
+	// petCall is the creature its owner's auto-attack last sent its pet to,
+	// kept while its owner stays engaged on it, 0 none (mercpet.go
+	// mercPetCallLocked)
+	petCall EntityID
 	// idle is its ease while its owner stands (mercidle.go)
 	idle mercIdle
 	// petBook is its pet's heals and buffs (mercpetbuff.go), made for
@@ -1209,7 +1213,9 @@ func (w *World) mercSystem(now time.Time) {
 		}
 		w.mercTurnLocked(ms, dt, now, engaged[id])
 		syncMercBody(ms)
-		fight := ms.ordered != 0 || !now.Before(ms.combatReady)
+		// a pet already in its fight is not held back by the merc's wait
+		// (Heirloom petition 3617: it stood a second as its merc joined)
+		fight := ms.ordered != 0 || !now.Before(ms.combatReady) || w.mercPetFightLocked(ms) != nil
 		w.mercPetTurnLocked(ms, sess, fight, dt, now) // its own pet (mercpet.go)
 	}
 }

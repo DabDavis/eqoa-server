@@ -17,12 +17,13 @@ const mercCombatWait = time.Second
 // auto-attack's target, a creature he did a hostile act on, or one fighting
 // someone he healed or helped; never one only because it fights his group or
 // raid or has him on its hate list. In self-defence it fights back a creature
-// fighting the merc itself. By its stance (/merc stance): passive, only what
+// fighting the merc itself, and it joins its own pet's fight (Heirloom
+// petition 3617: mercPetFightLocked) once the pet has struck. By its stance (/merc stance): passive, only what
 // /merc attack names; assist (its default) and aggressive (the same since
 // 1959), what its owner called it to, its owner's auto-attack's target first.
 // /merc attack sets it on its owner's target whatever its stance, until that
 // dies or goes. A target petLeash from its owner is let go, as a pet's; one not
-// ordered and not its owner's auto-attack's, already past petAssist from its
+// ordered and not its owner's auto-attack's or its pet's fight, already past petAssist from its
 // owner (its owner walked off from it), too (mercLeftBehindLocked).
 //
 // A tank or a melee fighter goes to its target and swings a player's rounds of
@@ -94,6 +95,12 @@ func (w *World) mercChooseTargetLocked(ms *mercState) {
 	if ms.target != 0 {
 		return
 	}
+	// its own pet's fight (Heirloom petition 3617: "merc pets do not trigger
+	// mercs to attack"): what the pet has struck or fights it
+	if t := w.mercPetFightLocked(ms); t != nil && valid(t.ServerID) != nil {
+		ms.target = t.ServerID
+		return
+	}
 	var best *NPC
 	var bestD float32
 	mates := w.mercGroupMatesLocked(ms)                    // an aggressive merc's (GM ticket 2025)
@@ -127,7 +134,26 @@ func (w *World) mercLeftBehindLocked(ms *mercState, id EntityID) bool {
 	if t == nil || id == ms.ordered || owner.Attacking() && owner.AttackTarget == id {
 		return false
 	}
+	if pt := w.mercPetFightLocked(ms); pt != nil && pt.ServerID == id {
+		return false // its pet's fight, kept to petLeash as the pet's is
+	}
 	return !w.mercGuardsLocked(ms, t.X, t.Z, petAssist)
+}
+
+// mercPetFightLocked is the creature the merc's own pet is fighting: its
+// pet's target, once the pet has struck it or it fights the pet; nil for
+// none (no pet out, a pet following or on its way). Must be called with the
+// lock held.
+func (w *World) mercPetFightLocked(ms *mercState) *NPC {
+	ps := w.mercPetOutLocked(ms)
+	if ps == nil || ps.target == 0 {
+		return nil
+	}
+	t, pet := w.NPCs[ps.target], ps.npc
+	if t == nil || t.Dead || t.Threats[pet.ServerID] <= 0 && t.CurrentEnemy != pet.ServerID {
+		return nil
+	}
+	return t
 }
 
 // mercTurnLocked is the merc's turn: its target, then a cast its role wants

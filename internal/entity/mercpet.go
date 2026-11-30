@@ -308,6 +308,7 @@ func (w *World) mercPetTurnLocked(ms *mercState, sess *session.Session, fight bo
 	if w.mercCharmTurnLocked(ms, sess, now) { // a charm's end (mercharm.go)
 		return
 	}
+	mercPetCallLocked(ms)
 	ps.last = now
 	w.petEffectsLocked(ps, now)
 	if pet.Charm != nil && pet.World == m.World && distXZ(pet.X, pet.Z, m.X, m.Z) > petLost {
@@ -344,6 +345,26 @@ func (w *World) mercPetTurnLocked(ms *mercState, sess *session.Session, fight bo
 	}
 }
 
+// mercPetCallLocked keeps the creature its owner's auto-attack sent the pet to
+// (mercState.petCall): set at every turn the owner's auto-attack is on, kept
+// while the owner stays engaged on it with the button up, let go as the owner
+// engages another or none (a new target ends the engagement: attack.go
+// StopAttackOnRetarget). A press from out of reach is often a tap, the button
+// up again before the pet's wait at the start of a fight is over or before it
+// gets there (Heirloom petition 3617: pets joined a fight started from range
+// "inconsistently"); the press still sends the pet. Its turn runs whether or
+// not the pet may fight yet, so a press in that wait is kept. Must be called
+// with the lock held.
+func mercPetCallLocked(ms *mercState) {
+	owner := ms.owner
+	switch {
+	case owner.Attacking() && owner.AttackTarget != 0:
+		ms.petCall = owner.AttackTarget
+	case owner.AttackTarget != ms.petCall:
+		ms.petCall = 0
+	}
+}
+
 // mercPetDefends reports a creature fighting the hirer or one of its group mates
 // (mates, mercGroupMatesLocked), which an aggressive merc's pet takes on as a
 // player's aggressive pet does (pet.go petChooseTargetLocked: fightsGroupMate;
@@ -370,7 +391,8 @@ func mercPetDefends(owner *Player, mates []*Player, npc *NPC) bool {
 // or merc attacks"): a passive merc's pet only what its merc was told to
 // attack (/merc attack: the merc's target), nothing of its own; any other's,
 // in turn, its hirer's auto-attack's target (so it switches when its hirer
-// starts on another), its merc's target, the one it fights while that still
+// starts on another; kept while its hirer stays engaged on it with the
+// button up: mercPetCallLocked), its merc's target, the one it fights while that still
 // fights it or its merc or is still called, else the nearest creature within
 // petAssist of its hirer its hirer called his mercs onto (GM ticket 1959,
 // merccall.go: a hostile act of his, or a help on one it fights) or fighting
@@ -408,7 +430,7 @@ func (w *World) mercPetChooseTargetLocked(ms *mercState, ps *petState) {
 		set(valid(ms.target))
 		return
 	}
-	if owner.Attacking() {
+	if owner.Attacking() || ms.petCall != 0 && ms.petCall == owner.AttackTarget {
 		if t := valid(owner.AttackTarget); t != nil {
 			set(t)
 			return

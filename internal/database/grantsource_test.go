@@ -104,9 +104,9 @@ func TestClassSpellLinesLeaveOutWhatNoLevelGives(t *testing.T) {
 // The Plateau Fingers, their Ascended copies and the mastery made of them are
 // never put in a book by a class grant (NoFreeGrant), though their rows read
 // as leveled ones: GrantClassSpells (start_all_spells) and a classdefs level
-// grant give every other spell of the list as before, in the same order. The
-// controls: #template's GrantEveryClassSpell is unchanged, and a spell next
-// to the blocked ids is given.
+// grant give every other spell of the list as before, in the same order, and
+// #template's GrantEveryClassSpell skips them too, giving a mastery's row
+// still. The control: a spell next to the blocked ids is given.
 func TestClassGrantsSkipTheFingers(t *testing.T) {
 	blocked := []int{900776, 900777, 900778, 900784, 907245, 907246, 907247}
 	for _, id := range blocked {
@@ -172,12 +172,19 @@ func TestClassGrantsSkipTheFingers(t *testing.T) {
 			t.Errorf("gave %v, book %s", got, ids(t, db, sid))
 		}
 	})
-	t.Run("template unchanged", func(t *testing.T) {
+	t.Run("template", func(t *testing.T) {
 		db, s, sid := setup(t)
+		if _, err := db.Exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			VALUES (900790, 60, 0, 0, 0, 0, 0, 0, 0, 1, 0, -1, 'Mastered Bolt', '')`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO classspells (class, spellid, source) VALUES (13, 900790, 'cm (eqoaemu)')`); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := s.GrantEveryClassSpell(sid, 13); err != nil {
 			t.Fatal(err)
 		}
-		if got := ids(t, db, sid); got != "[875 907245 900775 900776 900777 900778 900779 900784]" {
+		if got := ids(t, db, sid); got != "[875 900775 900779 900790]" {
 			t.Errorf("book %s", got)
 		}
 	})

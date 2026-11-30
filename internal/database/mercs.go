@@ -515,6 +515,9 @@ type FamiliarRow struct {
 	HealBelow   int
 	HealEveryMS int
 	HealFX      uint32
+	// Class is its name's npcclass row's class, -1 for none: with a row, a
+	// talk to it shows its level and class (entity.FamiliarDef.ShowsInfo)
+	Class int
 }
 
 // Familiar is the familiar the item calls, false for an item that calls none.
@@ -531,6 +534,16 @@ func (db *SQLiteDB) Familiar(patternID int) (FamiliarRow, bool, error) {
 		return FamiliarRow{}, false, err
 	}
 	r.Model, r.CastFX, r.HealFX = uint32(model), uint32(castFX), uint32(healFX)
+	// its name's class, as NPCClassOf reads one; none: -1
+	key := NPCClassKey(r.Name)
+	err = db.QueryRow(`SELECT class FROM npcclass WHERE `+RuleKeySQL("name")+` = ?
+		ORDER BY name = ? DESC LIMIT 1`, key, key).Scan(&r.Class)
+	if errors.Is(err, sql.ErrNoRows) {
+		r.Class, err = -1, nil
+	}
+	if err != nil {
+		return FamiliarRow{}, false, err
+	}
 	return r, true, nil
 }
 

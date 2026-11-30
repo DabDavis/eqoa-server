@@ -99,6 +99,16 @@ func mobInfoOf(npc *entity.NPC) (name string, level int, ok bool) {
 	return consoleLine(name, mobInfoNameMost), npc.Level, true
 }
 
+// familiarInfoOf is mobInfoOf for a familiar whose level and class a talk is
+// answered with (entity.NPC.FamiliarShowsInfo); ok is false for any other.
+func familiarInfoOf(npc *entity.NPC) (name string, level int, ok bool) {
+	if npc == nil || npc.Dead || !npc.FamiliarShowsInfo() {
+		return "", 0, false
+	}
+	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(npc.Name), "$"))
+	return consoleLine(name, mobInfoNameMost), npc.Level, true
+}
+
 // mobInfoLines is the two lines as CLIENT's details box draws a pet's: the
 // name, then "Level" (word 503) and the level.
 func mobInfoLines(name string, level int) string {
@@ -158,14 +168,20 @@ func showMobInfo(sess *session.Session, player *entity.Player, npc *entity.NPC, 
 		return false
 	}
 	name, level, ok := mobInfoOf(npc)
+	var extra []string
 	if !ok {
-		return false
+		// a familiar the data gives a class (FamiliarShowsInfo: Heirloom
+		// petition 3685, Mini Metal Moogie): its name and level, its class
+		// under them, to anyone who talks to it
+		if name, level, ok = familiarInfoOf(npc); !ok {
+			return false
+		}
+		extra = []string{entity.ClassName(npc.Class)}
 	}
 	// the talker's own mercenary lists its commands under its level (board
 	// entry 680): in layout 2's extra lines, else in the dialogue box, which a
 	// layout 1 client is sent for its own merc so they are never lost; any
 	// other merc or monster shows its name and level alone
-	var extra []string
 	if player != nil && npc.IsMerc() && npc.Owner == player.ServerID {
 		extra = slices.Clone(mercOwnCommands)
 	}

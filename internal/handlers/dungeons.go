@@ -158,11 +158,14 @@ func ReadDungeons(b worlds.Built) ([]entity.DungeonDef, error) {
 		if j.Cap < 0 || j.Cap > 200 {
 			return nil, fmt.Errorf("world %d's dungeon %q: cap %d: 0 (world.dungeons.cap) to 200 players", b.World, j.Key, j.Cap)
 		}
-		if j.Encounter != "" && !strings.EqualFold(j.Encounter, entity.EncounterMythicNagafen) {
+		encounter := strings.ToLower(strings.TrimSpace(j.Encounter))
+		switch encounter {
+		case "", entity.EncounterMythicNagafen, entity.EncounterMythicSkyTwins:
+		default:
 			return nil, fmt.Errorf("world %d's dungeon %q: encounter %q is none the server knows", b.World, j.Key, j.Encounter)
 		}
 		d := entity.DungeonDef{Key: key, Name: j.Name, Cap: j.Cap, World: uint8(b.World), Via: strings.TrimSpace(j.Via),
-			Encounter: strings.ToLower(strings.TrimSpace(j.Encounter)), Spawned: j.Spawned}
+			Encounter: encounter, Spawned: j.Spawned}
 		for _, bx := range j.Boxes {
 			x0, z0, x1, z1 := min(bx[0], bx[2]), min(bx[1], bx[3]), max(bx[0], bx[2]), max(bx[1], bx[3])
 			d.Boxes = append(d.Boxes, entity.DungeonBox{X0: x0, Z0: z0, X1: x1, Z1: z1})

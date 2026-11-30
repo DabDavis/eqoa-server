@@ -6,7 +6,7 @@
     "drop_count": 5,
     "drop_each_role": true,
     "loot_lockout_hours": 18,
-    "mastery": {"base": 211, "id": 29211, "name": "God Touched II"},
+    "mastery": {"base": 211, "id": 29211, "name": "God Touched II", "cost": 75},
     "teleport": {
       "id": 995309,
       "name": "Solusek Bridge Stone",
@@ -58,6 +58,70 @@
         "relic_id": 995308,
         "relic_name": "Nagafen's Wildfire Ring",
         "relic_description": "Your damaging spells have a 50% chance to deal 75 fire damage on landing.",
+        "spell_chance": 50,
+        "spell_damage": 75
+      }
+    ]
+  },
+  {
+    "boss": "mythic_sky_twins",
+    "name": "Sky Twins",
+    "element": "lightning",
+    "drop_count": 5,
+    "drop_each_role": true,
+    "loot_lockout_hours": 18,
+    "mastery": {"base": 141, "id": 29141, "name": "Godborn II", "cost": 100},
+    "teleport": {
+      "id": 995318,
+      "name": "Sky Isle Stone",
+      "spell": 789902,
+      "world": 4,
+      "x": 5180,
+      "y": 434.2,
+      "z": 4314,
+      "place": "the twins' isle in the Plane of Sky"
+    },
+    "roles": [
+      {
+        "name": "tank",
+        "classes": 13,
+        "mark_id": 995310,
+        "mark_name": "Sky Twins' Mark of Steel",
+        "relic_id": 995314,
+        "relic_name": "Sky Twins' Steelstorm Ring",
+        "relic_description": "Your landed attacks have a 25% chance to add the threat of Bait. Does not stack with other raid rings.",
+        "attack_chance": 25,
+        "taunts": {"0": 1608, "2": 675, "3": 1608}
+      },
+      {
+        "name": "melee",
+        "classes": 114,
+        "mark_id": 995311,
+        "mark_name": "Sky Twins' Mark of Brawn",
+        "relic_id": 995315,
+        "relic_name": "Sky Twins' Stormblade Ring",
+        "relic_description": "Your landed auto attacks have a 25% chance to deal 25 lightning damage. Does not stack with other raid rings.",
+        "attack_chance": 25,
+        "attack_damage": 25
+      },
+      {
+        "name": "healer",
+        "classes": 896,
+        "mark_id": 995312,
+        "mark_name": "Sky Twins' Mark of Wisdom",
+        "relic_id": 995316,
+        "relic_name": "Sky Twins' Stormheart Ring",
+        "relic_description": "Your heals gain 5% of your charisma. Does not stack with other raid rings.",
+        "heal_charisma_pct": 5
+      },
+      {
+        "name": "caster",
+        "classes": 31744,
+        "mark_id": 995313,
+        "mark_name": "Sky Twins' Mark of Intellect",
+        "relic_id": 995317,
+        "relic_name": "Sky Twins' Wildstorm Ring",
+        "relic_description": "Your damaging spells have a 50% chance to deal 75 lightning damage on landing. Does not stack with other raid rings.",
         "spell_chance": 50,
         "spell_damage": 75
       }

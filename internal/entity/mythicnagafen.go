@@ -362,6 +362,10 @@ type MythicState struct {
 // encounterOpenLocked gives a new instance its dungeon's fight. Must be called with the lock held.
 func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	d := &w.dungeons.defs[in.def]
+	if strings.EqualFold(d.Encounter, EncounterMythicSkyTwins) {
+		w.skyTwinsOpenLocked(in)
+		return
+	}
 	if !strings.EqualFold(d.Encounter, EncounterMythicNagafen) {
 		return
 	}
@@ -390,6 +394,9 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
+	if in.skyTwins != nil {
+		return w.skyTwinsDropWarningLocked(in.skyTwins)
+	}
 	if in.enc == nil {
 		return 0
 	}
@@ -425,6 +432,10 @@ func (w *World) encounterSystem(now time.Time) {
 		if in.enc != nil {
 			w.mythicStepLocked(in, in.enc, now)
 		}
+		if in.skyTwins != nil {
+			w.skyTwinsFallsLocked(in, now) // pull or not (skytwinsfall.go)
+			w.skyTwinsStepLocked(in, now)
+		}
 	}
 }
 
@@ -455,14 +466,7 @@ func (w *World) mythicMercsLocked(f *mythicFight) []*NPC {
 
 // mythicTellLocked tells every player of the instance on its island a line.
 func (w *World) mythicTellLocked(f *mythicFight, line string, rgb [3]byte) {
-	for _, p := range w.Players {
-		if p.World != f.world || p.Instance != f.inst {
-			continue
-		}
-		if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil {
-			w.sendColoredLocked(s, line, rgb)
-		}
-	}
+	w.dungeonTellLocked(f.inst, f.world, line, rgb)
 }
 
 // mythicStepLocked is a tick of the fight. Must be called with the lock held.
@@ -1318,6 +1322,14 @@ func (w *World) MythicStateOf(inst uint32) (MythicState, bool) {
 // held.
 func (w *World) encounterRestoreLocked(in *dungeonInst, done bool, now time.Time) {
 	w.encounterOpenLocked(in, now)
+	if f := in.skyTwins; f != nil {
+		if done {
+			f.completed = true
+		} else {
+			w.skyTwinsResetLocked(in)
+		}
+		return
+	}
 	f := in.enc
 	if f == nil {
 		return
@@ -1336,5 +1348,7 @@ func (w *World) encounterRestoreLocked(in *dungeonInst, done bool, now time.Time
 	}
 }
 
-// mythicDone reports an instance's fight completed (keepdungeon.go).
-func (in *dungeonInst) mythicDone() bool { return in.enc != nil && in.enc.completed }
+// encounterDone reports an instance's scripted fight completed (keepdungeon.go).
+func (in *dungeonInst) encounterDone() bool {
+	return in.enc != nil && in.enc.completed || in.skyTwins != nil && in.skyTwins.completed
+}

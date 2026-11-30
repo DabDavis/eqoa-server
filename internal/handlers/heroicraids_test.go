@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/ground"
 	"github.com/eqoa/server/internal/session"
@@ -139,38 +140,116 @@ func TestMythicNagafenRecipe(t *testing.T) {
 	}
 }
 
+func TestSkyTwinsRecipe(t *testing.T) {
+	r, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.World != 19 || len(r.Zones) != 1 || r.Zones[0].From != "PLANESKY.ESF" || r.Zones[0].Zone != 0 {
+		t.Fatalf("the twins' source cell: world %d zones %+v", r.World, r.Zones)
+	}
+	defs, err := ReadDungeons(worlds.Built{Recipe: r})
+	if err != nil || len(defs) != 1 {
+		t.Fatalf("the twins' dungeon: %v %+v", err, defs)
+	}
+	d := defs[0]
+	if d.Key != entity.EncounterMythicSkyTwins || d.Encounter != entity.EncounterMythicSkyTwins ||
+		d.World != 19 || d.Via != HeroicRaidsName || d.Cap != 10 || !d.Hidden() || len(d.Spawned) != 0 {
+		t.Fatalf("the twins' dungeon: %+v", d)
+	}
+}
+
+// The hint sign as tools/mythic_sky_twins.py makes its nodes: each within
+// what a dialogue box, its question and its answers hold.
+func TestSkyTwinsSignFitsItsBoxes(t *testing.T) {
+	r, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rooms []struct {
+		Hints struct {
+			Prompt string
+			Topics []struct{ Label, Text string }
+		} `json:"sign_hints"`
+	}
+	if err := json.Unmarshal(r.Dungeons, &rooms); err != nil || len(rooms) != 1 || len(rooms[0].Hints.Topics) != 4 {
+		t.Fatalf("the sign's hints: %v %+v", err, rooms)
+	}
+	check := func(says string, choices []database.TalkChoice) {
+		t.Helper()
+		b, err := json.Marshal(choices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range database.TalkNodeProblems(says, string(b)) {
+			t.Errorf("%q: %s", says, p)
+		}
+		lines := strings.Split(says, "\n")
+		for _, l := range lines[:len(lines)-1] { // the last is the question
+			if n := len(splitSay(entity.SkyTwinsSignName+": "+l, questBoxChars)); n != 1 {
+				t.Errorf("%q takes %d boxes", l, n)
+			}
+		}
+	}
+	hints := rooms[0].Hints
+	var topics []database.TalkChoice
+	for i, topic := range hints.Topics {
+		topics = append(topics, database.TalkChoice{Text: topic.Label, Next: i + 2})
+		check(topic.Text, []database.TalkChoice{{Text: "Back to hints", Next: 1}})
+	}
+	check(hints.Prompt, topics)
+}
+
 // mythicPortalRig is the portal rig with the dungeons on: a test dungeon in world 14 and the island in world 18 (its
 // boss, valves and way out as rows), the Heroic Raids board beside Anna, a Dungeon Warden beside her too.
 func mythicPortalRig(t *testing.T) (*portalRig, *entity.NPC, *entity.NPC) {
 	t.Helper()
-	r := newPortalRig(t)
-	block := `[{"key":"bb","name":"Test Burrow","boxes":[[900,900,1100,1100]],"entrance":{"x":1000,"y":50,"z":1150,"toward":[1000,1000]}}]`
-	island := mythicRecipe(t)
-	SetServerWorlds([]worlds.Built{{Recipe: worlds.Recipe{World: 14, Name: "the Test Dungeons", Dungeons: json.RawMessage(block)}},
-		{Recipe: island}})
-	t.Cleanup(func() {
-		SetServerWorlds(nil)
-		r.gw.SetDungeons(false, 14, nil, entity.DungeonSettings{})
-		entity.SetInstancedWorld(18, false)
-	})
-	for i, n := range []*entity.NPC{
+	return heroicPortalRig(t, mythicRecipe(t), []*entity.NPC{
 		{ServerID: 7801, Name: entity.MythicBossName, X: 4841.72, Y: -28.25, Z: 4369.27, World: 18, Level: 65, HP: entity.MythicBossHP, MaxHP: entity.MythicBossHP},
 		{ServerID: 7802, Name: entity.MythicEastValveName, X: 4884, Y: -28.72, Z: 4398, World: 18, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1},
 		{ServerID: 7803, Name: entity.MythicWestValveName, X: 4798, Y: -29.09, Z: 4398, World: 18, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1},
 		{ServerID: 7804, Name: entity.DungeonWardenName, X: 4852, Y: -29.08, Z: 4430, World: 18, NPCType: 0x80, Level: 60, HP: 1, MaxHP: 1},
-	} {
-		_ = i
+	})
+}
+
+// skyTwinsPortalRig is mythicPortalRig for the twins' raid, in world 19.
+func skyTwinsPortalRig(t *testing.T) (*portalRig, *entity.NPC, *entity.NPC) {
+	t.Helper()
+	recipe, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return heroicPortalRig(t, recipe, []*entity.NPC{
+		{ServerID: 7801, Name: entity.SkyTwinsTalonName, X: 5105, Y: 236.78, Z: 5748, World: 19, Level: 65, HP: 1000, MaxHP: 1000},
+		{ServerID: 7802, Name: entity.SkyTwinsBulwarkName, X: 5105, Y: 235.85, Z: 5768, World: 19, Level: 65, HP: 1000, MaxHP: 1000},
+		{ServerID: 7804, Name: entity.DungeonWardenName, X: 5114, Y: 235.79, Z: 5711, World: 19, NPCType: 0x80, Level: 60, HP: 1, MaxHP: 1},
+	})
+}
+
+func heroicPortalRig(t *testing.T, raid worlds.Recipe, npcs []*entity.NPC) (*portalRig, *entity.NPC, *entity.NPC) {
+	t.Helper()
+	world := uint8(raid.World)
+	r := newPortalRig(t)
+	block := `[{"key":"bb","name":"Test Burrow","boxes":[[900,900,1100,1100]],"entrance":{"x":1000,"y":50,"z":1150,"toward":[1000,1000]}}]`
+	SetServerWorlds([]worlds.Built{{Recipe: worlds.Recipe{World: 14, Name: "the Test Dungeons", Dungeons: json.RawMessage(block)}},
+		{Recipe: raid}})
+	t.Cleanup(func() {
+		SetServerWorlds(nil)
+		r.gw.SetDungeons(false, 14, nil, entity.DungeonSettings{})
+		entity.SetInstancedWorld(world, false)
+	})
+	for _, n := range npcs {
 		n.SpawnX, n.SpawnY, n.SpawnZ = n.X, n.Y, n.Z
 		r.gw.NPCs[n.ServerID] = n
 	}
-	if !SetupDungeons(r.gw, config.DungeonsConfig{Enabled: true, Worlds: []int{18}}, nil) {
+	if !SetupDungeons(r.gw, config.DungeonsConfig{Enabled: true, Worlds: []int{raid.World}}, nil) {
 		t.Fatal("the dungeons are not on")
 	}
-	if !r.gw.InDungeonWorld(18) {
-		t.Fatal("world 18 is not a dungeon's")
+	if !r.gw.InDungeonWorld(world) {
+		t.Fatalf("world %d is not a dungeon's", world)
 	}
 	for _, s := range []*session.Session{r.anna, r.cora, r.bert} {
-		s.SetServerWorlds([]uint8{14, 18})
+		s.SetServerWorlds([]uint8{14, world})
 	}
 	board := &entity.NPC{ServerID: 7810, Name: HeroicRaidsName, X: 5001, Y: 50, Z: 5002, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}
 	warden := &entity.NPC{ServerID: 7811, Name: entity.DungeonWardenName, X: 5002, Y: 50, Z: 5001, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}

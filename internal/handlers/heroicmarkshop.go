@@ -23,6 +23,25 @@ func heroicRewardName(reward database.HeroicReward, set *database.HeroicMarkSet,
 	return ""
 }
 
+// heroicMarkBosses asks which boss's marks to spend, in the catalog's order;
+// with one boss its shop opens at once.
+func (h *InteractHandler) heroicMarkBosses(sess *session.Session, p *entity.Player, npc entity.EntityID, sets []database.HeroicMarkSet) {
+	if len(sets) == 1 {
+		h.heroicMarkShop(sess, p, npc, sets[0].Boss)
+		return
+	}
+	if !h.gameWorld.HeroicMarksEnabled() || h.heroicMarkInventory == nil || p.Reliving() {
+		return
+	}
+	asked := heroicRaidsAsked{npc: npc}
+	var labels []string
+	for _, set := range sets {
+		asked.bosses = append(asked.bosses, set.Boss)
+		labels = append(labels, set.Name)
+	}
+	askHeroicRaids(sess, p, asked, "Which boss's marks would you like to spend?", append(labels, "Leave"))
+}
+
 func (h *InteractHandler) heroicMarkShop(sess *session.Session, p *entity.Player, npc entity.EntityID, boss string) {
 	set := database.HeroicMarksFor(boss)
 	if !h.gameWorld.HeroicMarksEnabled() || h.heroicMarkInventory == nil || set == nil || p.Reliving() {
@@ -75,7 +94,7 @@ func (h *InteractHandler) answerHeroicMarkShop(sess *session.Session, p *entity.
 	prompt := fmt.Sprintf("Spend %d of %s on this reward?", reward.MarkCost(), role.MarkName)
 	switch reward {
 	case database.HeroicUnlock:
-		prompt += fmt.Sprintf(" %s costs %d mastery points and requires rank I.", set.Mastery.Name, database.HeroicCMCost)
+		prompt += fmt.Sprintf(" %s costs %d mastery points and requires rank I.", set.Mastery.Name, set.Mastery.Cost)
 	case database.HeroicRelic:
 		prompt += " " + role.RelicDescription + " One relic from this boss per character."
 	case database.HeroicTeleport:

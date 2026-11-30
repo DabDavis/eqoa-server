@@ -54,7 +54,8 @@ type Gear struct {
 	// SpeedPct is the worn items' own run speed, a percent of the base run
 	// (itemspeed.go)
 	SpeedPct float64
-	// HeroicRelics are the equipped reward patterns.
+	// HeroicRelics are the equipped reward patterns. One works at a time
+	// (heroicRelic).
 	HeroicRelics []int
 }
 

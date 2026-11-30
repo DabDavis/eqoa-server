@@ -14,8 +14,8 @@ import (
 
 // heroicraids.go — the Heroic Raids NPC (work board 2429, a GM's request approved as submitted: "publish Mythic
 // Nagafen's Island through the northwest Heroic Raids NPC"): one board by Tunaria's north-west mountains, north of
-// Permafrost, that sends a party into the hidden dungeons it names (entity.DungeonDef.Via "Heroic Raids": today
-// Mythic Lord Nagafen alone, entity/mythicnagafen.go). Ordinary players use it; the party's leader (or a player
+// Permafrost, that sends a party into the hidden dungeons it names (entity.DungeonDef.Via "Heroic Raids").
+// Ordinary players use it; the party's leader (or a player
 // alone) opens its instance and members near come along, others enter theirs later from the same board, as the
 // Dungeon Warden's door does (dungeons.go: the same DungeonEnterVia, the same takeGroup, the way out by the warden
 // standing in the instance, a login back into an open instance).
@@ -80,6 +80,7 @@ type heroicRaidsAsked struct {
 	box     uint32
 	keys    []string
 	npc     entity.EntityID
+	bosses  []string // the boss whose marks to spend is asked
 	boss    string
 	rewards []database.HeroicReward
 	confirm database.HeroicReward
@@ -161,7 +162,11 @@ func askHeroicRaids(sess *session.Session, p *entity.Player, asked heroicRaidsAs
 	for i := range labels {
 		labels[i] = clipRunes(labels[i], questAnswerChars)
 	}
-	SendQuestPopupMulti(sess, asked.box, clipRunes(prompt, questAskChars), labels)
+	short := clipRunes(prompt, questAskChars)
+	if short != prompt {
+		dungeonsTell(sess, prompt) // the box cuts it: a relic's rules in full
+	}
+	SendQuestPopupMulti(sess, asked.box, short, labels)
 }
 
 // answerHeroicRaids is HandleDialogueOption's question for the board's box. It reports whether the box was its.
@@ -185,6 +190,12 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 		log.Printf("Heroic Raids: %s answered from afar: refused", p.Name)
 		return true
 	}
+	if asked.bosses != nil {
+		if int(option) < len(asked.bosses) {
+			h.heroicMarkShop(sess, p, asked.npc, asked.bosses[option])
+		}
+		return true
+	}
 	if asked.boss != "" {
 		h.answerHeroicMarkShop(sess, p, asked, option)
 		return true
@@ -193,7 +204,7 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 		return true
 	}
 	if asked.keys[option] == heroicSpendMarks {
-		h.heroicMarkShop(sess, p, asked.npc, entity.EncounterMythicNagafen)
+		h.heroicMarkBosses(sess, p, asked.npc, database.HeroicMarkSets())
 		return true
 	}
 	ds.enter(sess, p, asked.keys[option], HeroicRaidsName) // its world held, the party's instance (dungeons.go)

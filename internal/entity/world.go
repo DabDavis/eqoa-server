@@ -1197,6 +1197,9 @@ func (w *World) killNPC(npc *NPC) {
 	npc.stopMoving()
 	npc.roam = roamState{}
 	w.wakeNPCLocked(npc) // a corpse, and its fight to put away (npcsets.go)
+	if npc.skyTwins != nil {
+		w.skyTwinDiedLocked(npc)
+	}
 
 	log.Printf("Combat: NPC '%s' killed (entity ID=%d)", npc.Name, npc.ServerID)
 	w.companionsDieLocked(npc, npc.DeathTime) // its own pets die with it (companion.go)
@@ -1259,6 +1262,9 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 	// its enemy the highest threat, or a preferred foe of its on the list (prefer.go)
 	if id := w.pickEnemyLocked(npc); id != 0 {
 		npc.CurrentEnemy = id
+	}
+	if npc.skyTwins != nil {
+		w.skyTwinsEngageLocked(npc)
 	}
 }
 

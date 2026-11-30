@@ -34,7 +34,8 @@ import (
 //     pick from;
 //   - has hp_pct of the hit points it had without one (its level's), from its
 //     spawn and at every respawn; taken_pct of a player's or a pet's melee hit
-//     on it lands (offence.go, pet.go), and its own melee hits on a player or
+//     on it lands (offence.go, pet.go; on the Mythic Sky Twins, of every kind
+//     of damage: skytwins.go), and its own melee hits on a player or
 //     a pet are melee_pct of its roll (defence.go), each at least 1;
 //   - kicks (its special) in special_chance of its rounds, a second after the
 //     round's last hit: a 0x00B1 of cast 0 with the reference server's creature special's
@@ -381,7 +382,8 @@ func specialFigure(t *ClassTemplate, level int) int {
 func hasSpecial(t *ClassTemplate) bool { return t.SpecialDamage > 0 || t.SpecialFixed > 0 }
 
 // meleeTaken is a player's or a pet's melee hit on the NPC as its template
-// takes it (taken_pct), at least 1.
+// takes it (taken_pct), at least 1. The Mythic Sky Twins' taken_pct is of every
+// hit, so it comes once, as the hit lands (skyTwinsTakesLocked).
 func (n *NPC) meleeTaken(hit int) int {
 	if n.tmpl == nil {
 		return hit
@@ -392,6 +394,9 @@ func (n *NPC) meleeTaken(hit int) int {
 	}
 	if n.tmpl.TakenPct == 100 {
 		return hit
+	}
+	if n.skyTwins != nil {
+		return max(1, hit)
 	}
 	return max(1, int(math.Round(float64(hit)*float64(n.tmpl.TakenPct)/100)))
 }
@@ -1067,6 +1072,8 @@ func (w *World) templateWantsLocked(npc *NPC, a *templateAbility, target EntityI
 			return true
 		} // caster-centred even when a pet has aggro
 		return w.Players[target] != nil // a pet: it waits (a root is a player's: creatureroot.go)
+	case database.AbilityAoE:
+		return npc.skyTwinsAreaReady(now)
 	case database.AbilityDoT:
 		return w.creatureDoTWantedLocked(npc, a, target, now) // creaturedot.go
 	}
@@ -1158,6 +1165,9 @@ type npcCast struct {
 	target      EntityID
 	others      []EntityID
 	lands       time.Time
+	// caught is a Sky Twin's breath whose target was returned from a fall while
+	// it was cast: what stands between them does not spare it (skytwinsfall.go)
+	caught bool
 }
 
 // templateCastLocked begins the NPC's cast of its ability i at target (a
@@ -1204,10 +1214,13 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 		// NPC a trigger set it on, an area spell takes it alone: the players and
 		// pets near (a raid fighting beside it) are no one's foes
 		if spell.Area.Centre != AreaNone && !c.strip && w.castFoeLocked(npc, target) == nil {
-			c.others = w.templateAreaLocked(npc, spell, target)
+			c.others = w.templateAreaLocked(npc, spell, target, true)
 		}
 	}
 	w.npcCasts = append(w.npcCasts, c)
+	if npc.skyTwins != nil && a.Kind == database.AbilityAoE {
+		w.skyTwinsWarnLocked(npc, c, now) // skytwinswarn.go
+	}
 	npc.startCooldown(a, now) // from its cast's start, across fights (abilitytimes.go)
 	f := npc.fight()
 	f.busy = now.Add(ct + castBusy)
@@ -1351,8 +1364,8 @@ func (w *World) templateSparedLocked(c *npcCast, place areaPlace, id EntityID, s
 	return !reached
 }
 
-// templateAreaLocked is a templated NPC's area spell's others as its cast
-// begins, as a player's are chosen (area.go): round its target (or itself,
+// templateAreaLocked chooses a templated NPC's area spell's others as its
+// cast begins or a breath lands: round its target (or itself,
 // a caster's area), within its radius and reached by it (sight.go: from the
 // creature's own heights too, clearFromBodyLocked), the nearest first; the
 // players a creature may notice (aggro.go: not hidden, not a GM who turned
@@ -1368,7 +1381,7 @@ func (w *World) templateSparedLocked(c *npcCast, place areaPlace, id EntityID, s
 // area spell is chosen here, a wizard's Fire Storm as a dragon's breath:
 // range is the rule. The 0x00B1 names the nearest seven (areaSeenLocked);
 // the others take it unnamed, as a raid group's do.
-func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID) []EntityID {
+func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID, castStart bool) []EntityID {
 	if w.SpatialIndex == nil {
 		return nil
 	}
@@ -1378,7 +1391,9 @@ func (w *World) templateAreaLocked(npc *NPC, spell *CastSpell, target EntityID) 
 	place := w.templateAreaPlaceLocked(npc, spell, target)
 	cone := w.templateConeLocked(npc, spell, target) // area.go: a cone in front of it, at its target
 	var seen areaLog
-	defer func() { seen.write("begins", npc.Name, spell.Name, place) }()
+	if castStart {
+		defer func() { seen.write("begins", npc.Name, spell.Name, place) }()
+	}
 	var near []areaNear
 	for _, id := range w.SpatialIndex.QueryRadius(cx, cz, queryRadius(cone, r)) {
 		if id == target {
@@ -1437,8 +1452,18 @@ func (w *World) templateSystem(now time.Time) {
 	w.npcCasts = keep
 	for _, c := range due {
 		npc := c.npc
+		area := npc.skyTwins != nil && npc.skyTwins.areaCast == c
+		if area {
+			npc.skyTwins.areaCast = nil
+		}
 		if npc.Dead || npc.Owner != 0 || w.NPCs[npc.ServerID] != npc || npc.tmpl != c.tmpl {
 			continue
+		}
+		if f := npc.skyTwins; f != nil && (f.evaded || f.completed) {
+			continue
+		}
+		if area {
+			npc.skyTwinsReserveArea(now)
 		}
 		w.templateLandLocked(c, now)
 		w.templateLandedLocked(c) // its line in /say, the proc it gives (abilitytimes.go)
@@ -1478,9 +1503,16 @@ func (w *World) templateLandLocked(c *npcCast, now time.Time) {
 		w.templateRootLocked(c, now) // creatureroot.go
 		return
 	}
+	if npc.skyTwins != nil && c.spell.Area.Centre != AreaNone {
+		if !w.templateMayHitLocked(npc, c.target) {
+			return
+		}
+		// The breath warning gives the raid time to move out of the impact area.
+		c.others = w.templateAreaLocked(npc, c.spell, c.target, false)
+	}
 	place := w.templateAreaPlaceLocked(npc, c.spell, c.target)
 	var seen areaLog
-	if !w.templateSparedLocked(c, place, c.target, &seen) {
+	if c.caught || !w.templateSparedLocked(c, place, c.target, &seen) {
 		w.templateHitLocked(c, c.target, c.spell.Def.Effects, now)
 	}
 	share := c.spell.Def.Effects
@@ -1592,6 +1624,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if hit > 0 {
 			taken := res.Taken
 			taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkSpell, an: npc, dp: p, raw: hit, spell: c.spell, resist: resist}) // dmgformula.go
+			taken = w.skyTwinsDamageLocked(npc, taken)
 			drained = int(math.Round(float64(drained) * (1 - share)))
 			w.damagePlayerFromNPCLocked(npc, p, taken)
 			if sess != nil {
@@ -1625,7 +1658,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if taken < hit {
 			drained = int(math.Round(float64(drained) * float64(taken) / float64(hit)))
 		}
-		w.castFoeHitLocked(npc, foe, taken, fmt.Sprintf("%q", c.spell.Name), now)
+		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), now)
 	} else if pet := w.NPCs[id]; pet != nil && pet.Owner != 0 && !pet.Dead {
 		resist := c.spell.resist
 		resistible := !c.spell.unresistable || pet.charmResists() == nil
@@ -1642,6 +1675,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			log.Printf("Template: %s's %q drains the pet %q's power by %d (power %d/%d)", npc.Name, c.spell.Name, pet.Name, lost, pet.Power, pet.MaxPower)
 		}
 		if hit > 0 {
+			hit = w.skyTwinsDamageLocked(npc, hit)
 			pet.HP = w.dpsTakeHPLocked(pet, hit)
 			pet.LastCombatTime = now
 			log.Printf("Template: %s's %q hits the pet %q for %d (HP %d/%d)", npc.Name, c.spell.Name, pet.Name, hit, pet.HP, pet.MaxHP)
@@ -2064,11 +2098,12 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if foe := w.castFoeLocked(npc, target); foe != nil {
 		// the NPC a trigger set it on with casts (SetNPCOn): through any armour too
-		w.castFoeHitLocked(npc, foe, damage, name, now)
+		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, damage), name, now)
 		return
 	}
 	if p := w.Players[target]; p != nil {
 		damage = w.formulaDamage(damage, dmgIn{src: srcNPC, kind: dkSpecial, an: npc, dp: p, raw: damage}) // dmgformula.go
+		damage = w.skyTwinsDamageLocked(npc, damage)
 		w.damagePlayerFromNPCLocked(npc, p, damage)
 		p.StatsDirty = true
 		p.LastCombatTime = now
@@ -2092,6 +2127,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		return
 	}
 	pet := w.NPCs[target]
+	damage = w.skyTwinsDamageLocked(npc, damage)
 	pet.HP = w.dpsTakeHPLocked(pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)
@@ -2146,8 +2182,12 @@ var templateElements = []struct {
 // templateLineLocked says a templated NPC's template for #stats.
 func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 	t := npc.tmpl
-	parts := []string{fmt.Sprintf("Class template %s: a %s, hit points %d (%d%% of its %d), melee taken %d%%, its melee %d%%",
-		t.Name, nameIn(classNames, npc.Class), npc.MaxHP, t.HPPct, npc.tbase.maxHP, t.TakenPct, t.MeleePct)}
+	taken := "melee taken"
+	if npc.skyTwins != nil {
+		taken = "damage of every kind taken" // skytwins.go
+	}
+	parts := []string{fmt.Sprintf("Class template %s: a %s, hit points %d (%d%% of its %d), %s %d%%, its melee %d%%",
+		t.Name, nameIn(classNames, npc.Class), npc.MaxHP, t.HPPct, npc.tbase.maxHP, taken, t.TakenPct, t.MeleePct)}
 	f, least := npc.meleeFixed(), npc.meleeMin()
 	switch {
 	case f > 0 && least > 0:

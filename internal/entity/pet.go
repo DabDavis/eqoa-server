@@ -1718,6 +1718,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	if fixed := npc.meleeFixed(); fixed > 0 {
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
+	n = w.skyTwinsMeleeLocked(npc, n)
 	n = rampagePct(n, pct) // an area rampage's share (arearampage.go)
 	pet.HP = w.dpsTakeHPLocked(pet, n)
 	pet.LastCombatTime = now

@@ -47,11 +47,23 @@ func (w *World) HeroicMarksEnabled() bool {
 	return w.heroicMarks
 }
 
+// heroicMarkBossLocked is the boss whose marks npc's death drops, "" for none.
 func (w *World) heroicMarkBossLocked(npc *NPC) string {
-	if w.heroicMarks && npc.Instance != 0 && npc.mythic != nil && npc.ServerID == npc.mythic.boss {
+	switch {
+	case !w.heroicMarks || npc.Instance == 0:
+		return ""
+	case npc.mythic != nil && npc.ServerID == npc.mythic.boss:
 		return EncounterMythicNagafen
+	case npc.skyTwinsLastDeath(): // the death that completed the fight alone
+		return EncounterMythicSkyTwins
 	}
 	return ""
+}
+
+// heroicRelic is the role and element of the player's one working relic, which
+// every relic effect goes by.
+func (p *Player) heroicRelic() (database.HeroicRole, string) {
+	return database.HeroicRelicFor(p.Class, p.Gear.HeroicRelics)
 }
 
 func heroicElement(element string) Stat {
@@ -82,12 +94,8 @@ func (w *World) heroicDamageLocked(sess *session.Session, p *Player, npc *NPC, a
 // and effect procs. Threat is additive, including when another player leads.
 func (w *World) heroicAttackProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
 	if archetypeOf(p.Class) == archTank {
-		for _, id := range p.Gear.HeroicRelics {
-			role, _, ok := database.HeroicRelicOf(id)
-			spell := role.Taunts[WireClass(p.Class)]
-			if !ok || spell == 0 || procIntn(100) >= role.AttackChance {
-				continue
-			}
+		role, _ := p.heroicRelic()
+		if spell := role.Taunts[WireClass(p.Class)]; spell != 0 && procIntn(100) < role.AttackChance {
 			var hate int
 			for _, effect := range w.heroicTaunts[spell] {
 				hate += spellAmount(effect, p)
@@ -101,20 +109,12 @@ func (w *World) heroicAttackProcsLocked(sess *session.Session, p *Player, npc *N
 }
 
 func (p *Player) heroicDamageProcs(spell bool, hit func(int, string) bool) bool {
-	for _, id := range p.Gear.HeroicRelics {
-		role, element, ok := database.HeroicRelicOf(id)
-		if !ok || !role.Matches(p.Class) {
-			continue
-		}
-		chance, damage := role.AttackChance, role.AttackDamage
-		if spell {
-			chance, damage = role.SpellChance, role.SpellDamage
-		}
-		if damage > 0 && procIntn(100) < chance && hit(damage, element) {
-			return true
-		}
+	role, element := p.heroicRelic()
+	chance, damage := role.AttackChance, role.AttackDamage
+	if spell {
+		chance, damage = role.SpellChance, role.SpellDamage
 	}
-	return false
+	return damage > 0 && procIntn(100) < chance && hit(damage, element)
 }
 
 // One roll per spell with landed damage effects, including DoTs and area
@@ -149,14 +149,9 @@ func (w *World) heroicDuelProcsLocked(d *Duel, p *Player, m duelMark, spell bool
 }
 
 func heroicHealBonus(p *Player) int {
-	var pct int
-	for _, id := range p.Gear.HeroicRelics {
-		if role, _, ok := database.HeroicRelicOf(id); ok && role.Matches(p.Class) {
-			pct += role.HealCharismaPct
-		}
-	}
-	if pct == 0 {
+	role, _ := p.heroicRelic()
+	if role.HealCharismaPct == 0 {
 		return 0
 	}
-	return p.StatNow(StatCha) * pct / 100
+	return p.StatNow(StatCha) * role.HealCharismaPct / 100
 }

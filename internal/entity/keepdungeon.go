@@ -147,7 +147,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		in := w.dungeons.insts[id]
 		w.dungeonFollowOwnerLocked(in)
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
-			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.mythicDone()}
+			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
 		for _, cid := range in.npcs {
 			c := w.NPCs[cid]
 			if c == nil || !c.Temporary || c.Instance != in.id || c.CopyOf == 0 || c.petOf != 0 {

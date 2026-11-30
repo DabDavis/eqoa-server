@@ -2,17 +2,262 @@ package database
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
+
+const (
+	godTouched = "FR:25,CR:25,LR:25,AR:25,PR:25,DR:25"
+	godborn    = "STR:5,STA:5,AGI:5,DEX:5,WIS:5,INT:5,CHA:5," +
+		"STRMax:25,STAMax:25,AGIMax:25,DEXMax:25,WISMax:25,INTMax:25,CHAMax:25"
+)
+
+// seedHeroicMasteries puts in the first ranks the bosses' masteries follow.
+func seedHeroicMasteries(t *testing.T, db *SQLiteDB) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO cmcatalog (id,name,mastery,rank,cost,level,spent,effects) VALUES
+		(211, 'God Touched', 'God Touched', 1, 75, 50, 500, ?), (141, 'Godborn', 'Godborn', 1, 100, 50, 500, ?)`,
+		godTouched, godborn); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// heroicRows is every record the install writes, in full.
+func heroicRows(t *testing.T, db *SQLiteDB, items, masteries, spells string) string {
+	t.Helper()
+	var out strings.Builder
+	for _, q := range []string{
+		"SELECT * FROM itempattern WHERE patternid IN (" + items + ") ORDER BY patternid",
+		"SELECT * FROM cmcatalog WHERE id IN (" + masteries + ") ORDER BY id",
+		"SELECT * FROM spellpattern WHERE spellid IN (" + spells + ") ORDER BY spellid",
+		"SELECT * FROM spelleffect WHERE spellid IN (" + spells + ") ORDER BY spellid",
+		"SELECT * FROM spellgates WHERE spell IN (SELECT lower(spellname) FROM spellpattern WHERE spellid IN (" + spells + ")) ORDER BY spell",
+		"SELECT * FROM itemeffect WHERE patternid IN (" + items + ") ORDER BY patternid",
+		"SELECT * FROM itemspell WHERE patternid IN (" + items + ") ORDER BY patternid",
+	} {
+		rows, err := db.Query(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols, err := rows.Columns()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			row, at := make([]any, len(cols)), make([]any, len(cols))
+			for i := range row {
+				at[i] = &row[i]
+			}
+			if err := rows.Scan(at...); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintln(&out, row...)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out.String()
+}
+
+const (
+	nagafenItems = "995301,995302,995303,995304,995305,995306,995307,995308,995309"
+	twinsItems   = "995310,995311,995312,995313,995314,995315,995316,995317,995318"
+)
+
+// The twins' rewards are Nagafen's in lightning, under ids and names of their
+// own, and every class has one role in each set.
+func TestHeroicMarksCatalog(t *testing.T) {
+	sets := HeroicMarkSets()
+	if len(sets) != 2 || sets[0].Boss != "mythic_nagafen" || sets[1].Boss != "mythic_sky_twins" ||
+		sets[0].Element != "fire" || sets[1].Element != "lightning" {
+		t.Fatalf("the bosses in the catalog: %+v", sets)
+	}
+	ids, spells, masteries, names := map[int]bool{}, map[int]bool{}, map[int]bool{}, map[string]bool{}
+	once := func(seen map[int]bool, id int, name string) {
+		t.Helper()
+		if id <= 0 || seen[id] || name == "" || names[name] {
+			t.Errorf("%q (%d) is missing or used twice", name, id)
+		}
+		seen[id], names[name] = true, true
+		if utf8.RuneCountInString(name) > 63 {
+			t.Errorf("%q is longer than an item's or a mastery's name", name)
+		}
+	}
+	for _, set := range sets {
+		if set.DropCount <= 0 || set.LootLockoutHours <= 0 || set.Mastery.Cost <= 0 || set.Mastery.Base <= 0 {
+			t.Errorf("%s: %+v", set.Name, set)
+		}
+		once(ids, set.Teleport.ID, set.Teleport.Name)
+		once(spells, set.Teleport.Spell, set.Name)
+		once(masteries, set.Mastery.ID, set.Mastery.Name)
+		for _, role := range set.Roles {
+			once(ids, role.MarkID, role.MarkName)
+			once(ids, role.RelicID, role.RelicName)
+			if n := utf8.RuneCountInString(role.RelicDescription); n == 0 || n > 255 {
+				t.Errorf("%s's description has %d characters", role.RelicName, n)
+			}
+			if set.Boss != sets[0].Boss && !strings.HasSuffix(role.RelicDescription, "Does not stack with other raid rings.") {
+				t.Errorf("%s does not say it does not stack: %q", role.RelicName, role.RelicDescription)
+			}
+			if damage := role.AttackDamage + role.SpellDamage; damage > 0 &&
+				!strings.Contains(role.RelicDescription, fmt.Sprintf("%d %s damage", damage, set.Element)) {
+				t.Errorf("%s does not say its %s damage: %q", role.RelicName, set.Element, role.RelicDescription)
+			}
+			for class := range role.Taunts {
+				if !role.Matches(class) {
+					t.Errorf("%s's taunt for class %d is another role's", role.RelicName, class)
+				}
+			}
+		}
+		for class := range 15 {
+			in := 0
+			for _, role := range set.Roles {
+				if role.Matches(class) {
+					in++
+				}
+			}
+			if in != 1 {
+				t.Errorf("%s: class %d is in %d roles", set.Name, class, in)
+			}
+		}
+	}
+	for i, role := range sets[1].Roles {
+		was := sets[0].Roles[i]
+		role.MarkID, role.MarkName = was.MarkID, was.MarkName
+		role.RelicID, role.RelicName, role.RelicDescription = was.RelicID, was.RelicName, was.RelicDescription
+		if !reflect.DeepEqual(role, was) {
+			t.Errorf("the twins' %s role %+v is not Nagafen's %+v", role.Name, role, was)
+		}
+	}
+	if sets[0].Mastery.Cost != 75 || sets[1].Mastery.Cost != 100 {
+		t.Errorf("God Touched II costs %d and Godborn II %d, want 75 and 100", sets[0].Mastery.Cost, sets[1].Mastery.Cost)
+	}
+}
+
+// A server with Nagafen's marks gains the twins' and keeps his records as
+// they were. Their words are checked against the ones in use, since an item
+// that differs from its record there would stop every boss's marks.
+func TestHeroicMarksInstallBesideNagafens(t *testing.T) {
+	db, _ := newCharDB(t)
+	seedHeroicMasteries(t, db)
+	all := heroicMarkSets
+	defer func() { heroicMarkSets = all }()
+	install := func() {
+		t.Helper()
+		if err := db.InstallHeroicMarks(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heroicMarkSets = all[:1]
+	install()
+	for id, want := range map[int][2]string{
+		995301: {"Nagafen's Mark of Steel", "A tank mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
+		995302: {"Nagafen's Mark of Brawn", "A melee mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
+		995303: {"Nagafen's Mark of Wisdom", "A healer mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
+		995304: {"Nagafen's Mark of Intellect", "A caster mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
+		995305: {"Nagafen's Steelfire Ring", "Your landed attacks have a 25% chance to add the threat of Bait."},
+		995306: {"Nagafen's Emberblade Ring", "Your landed auto attacks have a 25% chance to deal 25 fire damage."},
+		995307: {"Nagafen's Hearthfire Ring", "Your heals gain 5% of your charisma."},
+		995308: {"Nagafen's Wildfire Ring", "Your damaging spells have a 50% chance to deal 75 fire damage on landing."},
+		995309: {"Solusek Bridge Stone", "Use to travel to the bridge in Solusek's Eye. 50 charges. 2-second cast."},
+	} {
+		var got [2]string
+		if err := db.QueryRow(`SELECT itemname,itemdesc FROM itempattern WHERE patternid=?`, id).Scan(&got[0], &got[1]); err != nil || got != want {
+			t.Errorf("item %d is %q, want %q (%v)", id, got, want, err)
+		}
+	}
+	nagafen := func() string { return heroicRows(t, db, nagafenItems, "211,29211", "789901") }
+	before := nagafen()
+	if n := strings.Count(before, "\n"); n != 9+2+1+1+1+1+1 {
+		t.Fatalf("Nagafen's records: %d\n%s", n, before)
+	}
+	heroicMarkSets = all
+	install()
+	twins := heroicRows(t, db, twinsItems, "141,29141", "789902")
+	if n := strings.Count(twins, "\n"); n != 9+2+1+1+1+1+1 {
+		t.Fatalf("the twins' records: %d\n%s", n, twins)
+	}
+	install()
+	if got := nagafen(); got != before {
+		t.Errorf("Nagafen's records changed:\n%s\nwas:\n%s", got, before)
+	}
+	if got := heroicRows(t, db, twinsItems, "141,29141", "789902"); got != twins {
+		t.Errorf("a second install changed the twins' records:\n%s\nwas:\n%s", got, twins)
+	}
+	for _, want := range []struct {
+		id, parent, cost       int
+		name, mastery, effects string
+	}{
+		{29211, 211, 75, "God Touched II", "God Touched", godTouched},
+		{29141, 141, 100, "Godborn II", "Godborn", godborn},
+	} {
+		got := want
+		var rank, level, spent, enabled int
+		if err := db.QueryRow(`SELECT id,parent,cost,name,mastery,effects,rank,level,spent,enabled FROM cmcatalog WHERE id=?`, want.id).
+			Scan(&got.id, &got.parent, &got.cost, &got.name, &got.mastery, &got.effects, &rank, &level, &spent, &enabled); err != nil {
+			t.Fatal(err)
+		}
+		if got != want || rank != 2 || level != 50 || spent != 500 || enabled != 1 {
+			t.Errorf("mastery %+v rank %d level %d spent %d enabled %d, want %+v", got, rank, level, spent, enabled, want)
+		}
+	}
+}
+
+// A record of something else under one of the twins' ids, or no Godborn to
+// follow, refuses the install and leaves the database as it was.
+func TestHeroicMarksInstallRefusesAConflict(t *testing.T) {
+	all := heroicMarkSets
+	defer func() { heroicMarkSets = all }()
+	item := func(id int) string {
+		return fmt.Sprintf(`CREATE TEMP TABLE rock AS SELECT * FROM itempattern WHERE patternid=995301;
+			UPDATE rock SET patternid=%d, itemname='Plain Rock';
+			INSERT INTO itempattern SELECT * FROM rock`, id)
+	}
+	for name, clash := range map[string]string{
+		"mark":        item(995310),
+		"ring":        item(995317),
+		"stone":       item(995318),
+		"mastery":     `INSERT INTO cmcatalog (id,name,mastery) VALUES (29141,'Brawn 9','Brawn')`,
+		"no Godborn":  `DELETE FROM cmcatalog WHERE id=141`,
+		"Godborn off": `UPDATE cmcatalog SET enabled=0 WHERE id=141`,
+		"spell": `INSERT INTO spellpattern (spellid,abilitylvl,unk2,unk3,range,casttime,power,iconColor,icon,scope,recast,eqprequire,spellname,spelldesc)
+			VALUES (789902,1,0,0,0,0,0,0,0,0,0,0,'Spark','')`,
+		"destination": `INSERT INTO spellgates (spell,kind,place,world,x,y,z,source) VALUES ('sky isle stone','self','Freeport',0,1,2,3,'gm')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, _ := newCharDB(t)
+			seedHeroicMasteries(t, db)
+			heroicMarkSets = all[:1]
+			if err := db.InstallHeroicMarks(); err != nil {
+				t.Fatal(err)
+			}
+			heroicMarkSets = all
+			if _, err := db.Exec(clash); err != nil {
+				t.Fatal(err)
+			}
+			rows := func() string {
+				return heroicRows(t, db, nagafenItems+","+twinsItems, "141,211,29141,29211", "789901,789902")
+			}
+			before := rows()
+			if err := db.InstallHeroicMarks(); err == nil {
+				t.Fatal("installed over the conflict")
+			}
+			if got := rows(); got != before {
+				t.Errorf("a refused install left:\n%s\nwas:\n%s", got, before)
+			}
+		})
+	}
+}
 
 func TestHeroicMarksRedemption(t *testing.T) {
 	db, chars := newCharDB(t)
 	set := HeroicMarksFor("mythic_nagafen")
-	const godTouched = "FR:25,CR:25,LR:25,AR:25,PR:25,DR:25"
-	if _, err := db.Exec(`INSERT INTO cmcatalog (id,name,mastery,rank,cost,level,spent,effects)
-		VALUES (?, 'God Touched', 'God Touched', 1, 75, 50, 500, ?)`, set.Mastery.Base, godTouched); err != nil {
-		t.Fatal(err)
-	}
+	seedHeroicMasteries(t, db)
 	for range 2 {
 		if err := db.InstallHeroicMarks(); err != nil {
 			t.Fatal(err)
@@ -85,5 +330,69 @@ func TestHeroicMarksRedemption(t *testing.T) {
 	spell, err := NewSpellbookStore(db).SpellPattern(set.Teleport.Spell)
 	if err != nil || spell.CastTime != 2 {
 		t.Fatalf("teleport definition: %+v, %v", spell, err)
+	}
+}
+
+// Each boss's rewards take that boss's marks alone, and a reward claimed from
+// one is still there to claim from the other.
+func TestHeroicMarksAreEachBossesOwn(t *testing.T) {
+	db, chars := newCharDB(t)
+	seedHeroicMasteries(t, db)
+	if err := db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	c := &CharacterRecord{AccountID: 1, CharName: "Ember"}
+	if err := chars.Create(c); err != nil {
+		t.Fatal(err)
+	}
+	inv := NewInventoryStore(db)
+	const class = 10
+	marks := func(set *HeroicMarkSet) (n int) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT COALESCE(SUM(stackleft),0) FROM charinventory WHERE serverid=? AND patternid=?`,
+			c.ServerID, set.RoleFor(class).MarkID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sets := HeroicMarkSets()
+	for i := range sets {
+		spent, other := &sets[i], &sets[1-i]
+		if _, err := inv.AddCharItem(c.ServerID, spent.RoleFor(class).MarkID, 9, 0, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		for _, reward := range []HeroicReward{HeroicUnlock, HeroicRelic, HeroicTeleport} {
+			otherHad := marks(other)
+			if _, err := inv.RedeemHeroicMarks(c.ServerID, class, 40, other.Boss, reward); !errors.Is(err, ErrHeroicShort) && !errors.Is(err, ErrHeroicClaimed) {
+				t.Fatalf("%s's reward %d with %s's marks: %v", other.Name, reward, spent.Name, err)
+			}
+			was := marks(spent)
+			got, err := inv.RedeemHeroicMarks(c.ServerID, class, 40, spent.Boss, reward)
+			if err != nil || marks(spent) != was-reward.MarkCost() || marks(other) != otherHad {
+				t.Fatalf("%s's reward %d: %v, %d of its marks left of %d, %d of %s's of %d",
+					spent.Name, reward, err, marks(spent), was, marks(other), other.Name, otherHad)
+			}
+			if reward == HeroicRelic && got.Item.Pattern.ItemName != spent.RoleFor(class).RelicName ||
+				reward == HeroicTeleport && (got.Item.Pattern.ItemName != spent.Teleport.Name || got.Item.Charges != HeroicTeleportCharges) {
+				t.Fatalf("%s's reward %d was %+v", spent.Name, reward, got.Item)
+			}
+		}
+		unlocked, err := chars.HeroicMasteryUnlocks(c.ServerID)
+		if err != nil || !unlocked[spent.Boss] || unlocked[other.Boss] != (i == 1) {
+			t.Fatalf("unlocked after %s: %v (%v)", spent.Name, unlocked, err)
+		}
+	}
+	for i := range sets {
+		if _, err := inv.AddCharItem(c.ServerID, sets[i].RoleFor(class).MarkID, 9, 0, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		for _, reward := range []HeroicReward{HeroicUnlock, HeroicRelic} {
+			if _, err := inv.RedeemHeroicMarks(c.ServerID, class, 40, sets[i].Boss, reward); !errors.Is(err, ErrHeroicClaimed) {
+				t.Fatalf("%s's reward %d a second time: %v", sets[i].Name, reward, err)
+			}
+		}
+		if n := marks(&sets[i]); n != 9 {
+			t.Fatalf("a refused claim took %s's marks: %d left of 9", sets[i].Name, n)
+		}
 	}
 }

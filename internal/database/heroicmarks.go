@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 const (
 	HeroicMarkStack       = 99
-	HeroicCMCost          = 75
 	HeroicTeleportCharges = 50
 	HeroicTeleportSeconds = 2
 	heroicMarksSource     = "heroic raid marks"
@@ -43,8 +43,8 @@ type HeroicMarkSet struct {
 	LootLockoutHours    int  `json:"loot_lockout_hours"`
 	Roles               []HeroicRole
 	Mastery             struct {
-		Base, ID int
-		Name     string
+		Base, ID, Cost int
+		Name           string
 	}
 	Teleport struct {
 		ID, Spell, World int
@@ -63,6 +63,9 @@ var heroicMarkSets = func() []HeroicMarkSet {
 	}
 	return sets
 }()
+
+// HeroicMarkSets is every boss's rewards, in the catalog's order.
+func HeroicMarkSets() []HeroicMarkSet { return heroicMarkSets }
 
 func HeroicMarksFor(boss string) *HeroicMarkSet {
 	for i := range heroicMarkSets {
@@ -127,6 +130,19 @@ func HeroicRelicOf(id int) (HeroicRole, string, bool) {
 		}
 	}
 	return HeroicRole{}, "", false
+}
+
+// HeroicRelicFor is the role of the one worn relic that works for a class, and
+// its element; the zero role when none does. Relics never stack: of those of
+// the class's own role, on whichever fingers, the set listed last wins.
+func HeroicRelicFor(class int, worn []int) (HeroicRole, string) {
+	for i := len(heroicMarkSets) - 1; i >= 0; i-- {
+		set := &heroicMarkSets[i]
+		if role := set.RoleFor(class); role != nil && slices.Contains(worn, role.RelicID) {
+			return *role, set.Element
+		}
+	}
+	return HeroicRole{}, ""
 }
 
 func HeroicMasteryBoss(id int) string {
@@ -236,7 +252,7 @@ func installHeroicMastery(tx *sql.Tx, set *HeroicMarkSet) error {
 		require_spells=excluded.require_spells, require_ranks=excluded.require_ranks, require_quests=excluded.require_quests,
 		effects=excluded.effects, adds=excluded.adds, add_spells=excluded.add_spells, removes=excluded.removes,
 		remove_spells=excluded.remove_spells, description=excluded.description, enabled=excluded.enabled
-		WHERE cmcatalog.source=excluded.source`, m.ID, m.Name, HeroicCMCost, heroicMarksSource, m.Base)
+		WHERE cmcatalog.source=excluded.source`, m.ID, m.Name, m.Cost, heroicMarksSource, m.Base)
 	return heroicInstalled(res, err, fmt.Sprintf("mastery %d (base %d)", m.ID, m.Base))
 }
 

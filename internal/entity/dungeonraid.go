@@ -33,6 +33,9 @@ func (w *World) raidOccupantsLocked(in *dungeonInst) map[uint32]bool {
 }
 
 func (w *World) raidPullActiveLocked(in *dungeonInst) bool {
+	if twins := in.skyTwins; twins != nil {
+		return twins.active && !twins.completed
+	}
 	f := in.enc
 	if f == nil || f.completed {
 		return false

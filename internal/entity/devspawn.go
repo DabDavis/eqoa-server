@@ -229,6 +229,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.endDummyFight()
 	c.tfight = nil                        // its template's fight is its own (classtemplate.go)
 	c.challenge = nil                     // a duel's is its own (metalmoogie.go)
+	c.skyTwins = nil                      // only a dungeon instance attaches its twins (skytwins.go)
 	c.noHeal, c.selfHealed = false, false // its own life's (metalv5.go)
 	c.path = pathState{}
 	if c.carriesOfKit() {

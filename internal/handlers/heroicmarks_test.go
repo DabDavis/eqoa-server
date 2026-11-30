@@ -42,14 +42,14 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 		r.p[i].Class = class
 		seats[i] = entity.RaidSeat{ServerID: r.p[i].CharServerID, Class: class, Name: r.p[i].Name, Level: 60}
 	}
-	r.dice = []int{0, 1, 2, 3}
+	r.dice = []int{0, 1, 2, 3, 0}
 	ls := r.f.h.loots()
 	npc := r.f.npc
 	r.f.h.startRaidLootLocked(ls, npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime, HeroicBoss: set.Boss,
 		Raid: &entity.RaidKill{Group: 1, Rule: entity.LootNeedGreed, Leader: seats[0], Seats: seats, Members: seats}})
 	c := ls.corpses[npc.ServerID]
-	if len(ls.rolls) != 4 || len(c.items) != 0 || len(c.shares) != 0 {
-		t.Fatalf("marks should be four individual rolls, got %d rolls %d items %d shares", len(ls.rolls), len(c.items), len(c.shares))
+	if len(ls.rolls) != 5 || len(c.items) != 0 || len(c.shares) != 0 {
+		t.Fatalf("marks should be five individual rolls, got %d rolls %d items %d shares", len(ls.rolls), len(c.items), len(c.shares))
 	}
 	for _, roll := range ls.rolls {
 		pattern := roll.item.rec.Pattern
@@ -62,10 +62,10 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 			}
 		}
 	}
-	r.dice = []int{0, 0, 0, 0}
+	r.dice = []int{0, 0, 0, 0, 0}
 	drops := r.f.h.rollHeroicMarks(set.Boss)
-	if len(drops) != 4 {
-		t.Fatalf("got %d drops, want 4", len(drops))
+	if len(drops) != 5 {
+		t.Fatalf("got %d drops, want 5", len(drops))
 	}
 	for _, drop := range drops {
 		if drop.StackLeft != 1 || drop.Pattern.PatternID != set.Roles[0].MarkID {
@@ -113,7 +113,7 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 			h.raid.intn = func(n int) int {
 				switch n {
 				case 4:
-					return 0 // four Steel marks, which must be separate rolls
+					return 0 // five Steel marks, which must be separate rolls
 				}
 				votes++
 				if votes%2 == 1 {
@@ -178,8 +178,8 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 			}
 			until := map[uint32]time.Time{r.pa.CharServerID: now.Add(18 * time.Hour), r.pc.CharServerID: now.Add(18 * time.Hour)}
 			if mode.need {
-				if len(rolls) != 4 || corpseItems > 0 {
-					t.Fatalf("expected four separate rolls and no freely lootable marks, got %v and %d", rolls, corpseItems)
+				if len(rolls) != 5 || corpseItems > 0 {
+					t.Fatalf("expected five separate rolls and no freely lootable marks, got %v and %d", rolls, corpseItems)
 				}
 				// Both Need bids are in before either roll settles. The second
 				// award falls through to Greed even though Need would win it.
@@ -188,7 +188,7 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				}
 				for _, id := range rolls {
 					h.RaidRollChoice(r.cora, id, rollGreed)
-					if id == rolls[2] || id == rolls[3] {
+					if id != rolls[0] && id != rolls[1] {
 						h.RaidRollChoice(r.anna, id, rollNeed)
 					}
 				}
@@ -196,8 +196,8 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 					t.Fatalf("expected bids only while eligible, got %d", votes)
 				}
 			} else {
-				if len(rolls) != 0 || corpseItems != 4 {
-					t.Fatalf("expected four marks in the corpse window, got %v and %d", rolls, corpseItems)
+				if len(rolls) != 0 || corpseItems != 5 {
+					t.Fatalf("expected five marks in the corpse window, got %v and %d", rolls, corpseItems)
 				}
 				takeAll := incoming(protocol.OpcodeLootTakeAll, nil)
 				takeOne := incoming(protocol.OpcodeClientLoot, append(u32b(0), u32b(1)...))
@@ -245,8 +245,8 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				now = now.Add(2 * time.Second)
 				try(r.cora, r.pc, h.HandleLootAll, takeAll, 1)
 			}
-			if corpse := h.loots().corpses[boss.ServerID]; len(corpse.items) != 2 {
-				t.Fatalf("expected two marks left for other eligible players, got %d", len(corpse.items))
+			if corpse := h.loots().corpses[boss.ServerID]; len(corpse.items) != 3 {
+				t.Fatalf("expected three marks left for other eligible players, got %d", len(corpse.items))
 			}
 			for _, p := range []*entity.Player{r.pa, r.pc} {
 				pack, err := inv.GetPackItems(p.CharServerID)
@@ -272,14 +272,14 @@ func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
 	h, npc := r.f.h, r.f.npc
 	h.lootNow = h.raid.now
 	seats := []entity.RaidSeat{{ServerID: r.p[0].CharServerID, Name: r.p[0].Name}, {ServerID: r.p[1].CharServerID, Name: r.p[1].Name}}
-	r.dice = []int{0, 1, 2, 3}
+	r.dice = []int{0, 1, 2, 3, 0}
 	h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime,
 		HeroicBoss: entity.EncounterMythicNagafen,
 		Raid:       &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})
 	h.OpenCorpse(r.sess[0], npc)
 	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name)
 	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name) // a different mark now sits in slot zero
-	if left := len(r.corpse().items); left != 3 {
+	if left := len(r.corpse().items); left != 4 {
 		t.Fatalf("expected one assignment, %d marks left", left)
 	}
 	h.MasterAbandon(r.sess[0])
@@ -288,7 +288,7 @@ func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
 	if err := h.HandleLootAll(r.sess[1], incoming(protocol.OpcodeLootTakeAll, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if left := len(r.corpse().items); left != 3 {
+	if left := len(r.corpse().items); left != 4 {
 		t.Fatalf("changing to FFA let the locked player take another mark, %d left", left)
 	}
 }

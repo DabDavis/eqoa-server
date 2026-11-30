@@ -23,8 +23,10 @@ stand-in for their kind (entity/cast.go). --visuals adds others recorded
 some other way, one `name<TAB>0xDICTID` a line (# comments), as from a
 capture's casts.
 
-The table is this tool's alone: --apply replaces every row in one
-transaction, --clear empties it. Report only by default.
+--apply replaces every row in one transaction, --clear empties it. Report
+only by default. Both refuse once any row carries effects (written_elsewhere):
+the table has been other tools' and the GM panel's since, and replacing it
+would put back the old lines.
 
     tools/import_spell_effects.py --eqoa-data ../external/EQOA-Data/Information/databases/spells \\
         [--harvest <recording.json> ...] [--visuals <file.tsv>] [--db eqoa.db] [--apply | --clear]
@@ -149,6 +151,18 @@ def plan(db, lines, visuals):
     return rows, missing, conflicts
 
 
+def written_elsewhere(db):
+    """How many spelleffect rows this import did not write as they stand: any row with effects (a column this
+    import never fills), 0 with no table. Since the import, other tools and the GM panel keep the table, so
+    --apply and --clear (which replace or empty all of it) refuse on such a database."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'spelleffect'").fetchone():
+        return 0
+    cols = [r[1] for r in db.execute("PRAGMA main.table_info(spelleffect)")]
+    if "effects" not in cols:
+        return 0
+    return db.execute("SELECT count(*) FROM main.spelleffect WHERE COALESCE(effects, '') != ''").fetchone()[0]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", default=DEFAULT_DB)
@@ -159,6 +173,9 @@ def main():
     ap.add_argument("--clear", action="store_true", help="empty the table")
     a = ap.parse_args()
     db = sqlite3.connect(a.db, isolation_level=None)
+    if (a.apply or a.clear) and (n := written_elsewhere(db)):
+        sys.exit(f"refused: {n} spelleffect rows carry effects or lines other tools and GMs wrote since this "
+                 "import; replacing or emptying the table would put back the old lines and lose them")
     if a.clear:
         db.executescript(DDL)
         db.execute("DELETE FROM main.spelleffect")

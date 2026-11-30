@@ -35,8 +35,7 @@ func regenTicks(w *World, k int) {
 }
 
 // The sets hold the NPCs with work and no others: a world of quiet NPCs
-// leaves the fights' set after one look and the regeneration's once the calm
-// ticks are counted; a hit puts its NPC in both, its death in the corpses',
+// leaves the fights' set after one look and the regeneration's too; a hit puts its NPC in both, its death in the corpses',
 // and its respawn takes it out of that one again.
 func TestNPCSetsHoldOnlyTheNPCsWithWork(t *testing.T) {
 	w, p := setsWorld(t, 500)
@@ -53,14 +52,9 @@ func TestNPCSetsHoldOnlyTheNPCsWithWork(t *testing.T) {
 	if len(w.sets.ai.m) != 0 {
 		t.Fatalf("after one look %d quiet NPCs are still in the fights' set", len(w.sets.ai.m))
 	}
-	regenTicks(w, npcCalmTicks+2) // the calm ticks counted, then one look at them whole and calm
+	regenTicks(w, 1) // one look at them whole and calm
 	if len(w.sets.regen.m) != 0 {
 		t.Fatalf("%d whole, calm NPCs still in the regeneration's set", len(w.sets.regen.m))
-	}
-	for _, npc := range w.NPCs {
-		if npc.calmTicks <= npcCalmTicks {
-			t.Fatalf("%s's calm ticks are %d: the set left before its count was done", npc.Name, npc.calmTicks)
-		}
 	}
 
 	rat := w.NPCs[10007]

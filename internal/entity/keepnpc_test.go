@@ -269,7 +269,7 @@ func TestTheCreaturesComeThroughARestartAsTheyWere(t *testing.T) {
 				if err := standsAt(w, npc, npc.SpawnX, npc.SpawnY, npc.SpawnZ, npc.SpawnFacing); err != nil {
 					return err
 				}
-				// its regeneration runs on: past its two calm ticks it heals, the sets knowing it
+				// its regeneration runs on: 10 s out of its fight it heals, the sets knowing it
 				was := npc.HP
 				for i := 0; i < 8; i++ {
 					w.TickCount += uint64(RegenInterval/(100*time.Millisecond)) - 1

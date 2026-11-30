@@ -114,6 +114,11 @@ goes on the work board above; a personal board is for talking about it.
   `formula_modes` shows each shard's damage formula mode (default, jibs = the file applied, shadow = the built-in
   applied and the formula recorded beside it); `set_formula_mode` and `formula_shadow_summary` are an admin's. The
   summary is figures alone; do not try to infer the formula from it.
+- `player_taunt_add_pct` in `get_settings` / `update_settings` (an admin's) is this server's taunt rule: 0, taunts
+  raise their taunter to the top of the hate and hold the creature; 100 to 300, every taunt only adds that percent
+  of the hate it gave and creatures fight the highest hate. Each shard keeps its own: name the shard, and change
+  one at a time. It applies at once, is audited and told to the GMs in the game (`/tauntadd` there); 0 sets it
+  back. A change of how abilities work: only on the owners' word.
 
 ## The data
 

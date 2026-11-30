@@ -16,6 +16,7 @@ import (
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/handlers"
+	"github.com/eqoa/server/internal/tauntadd"
 )
 
 // The audit log and its reverts; the server's own settings; raw SQL; database
@@ -134,8 +135,9 @@ func (s *Server) registerAdminOps() {
 			"start_level and start_all_spells for new characters; allow_auto_register: whether an unknown name " +
 			"registers itself at login; vampire_sun_damage, vampire_sun_interval (seconds), vampire_sun_shade and " +
 			"vampire_sun_gms: what the sun does to a vampire by day; boon_xp_pct and boon_minutes: the boon a town's " +
-			"announcement board gives whoever talks to it, its experience and its time of play), and the rest of the " +
-			"configuration, read-only.",
+			"announcement board gives whoever talks to it, its experience and its time of play; player_taunt_add_pct: " +
+			"this server's taunt rule, 0 the taunts' raise to the top and hold, 100-300 the percent of its hate a taunt " +
+			"adds, nothing more), and the rest of the configuration, read-only.",
 		Handler: func(c *opCtx) (any, error) { return c.s.settingsView(), nil },
 	})
 	s.addOp(&Op{
@@ -155,6 +157,10 @@ func (s *Server) registerAdminOps() {
 				"it lasts, 100-1000 (200: double); 100, the boards give none. Counts at once for every boon on"),
 			"boon_minutes": integer("how long a board's boon lasts, in minutes of play, 1-10080 (240: four hours); " +
 				"for the boons given after the change"),
+			"player_taunt_add_pct": integer("this server's taunt rule (an admin's; this server alone): 0, taunts raise " +
+				"their taunter to the top of the hate and hold the creature (as before); 100-300, every taunt only adds " +
+				"that percent of the hate it gave, and a creature fights the highest hate. At once, for later taunts; " +
+				"hate already built up stays. Told to the GMs in the game; 0 sets it back"),
 		}),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
@@ -164,12 +170,13 @@ func (s *Server) registerAdminOps() {
 				AllowAutoRegister *bool             `json:"allow_auto_register"`
 				vampireSunChange
 				boonChange
+				TauntAdd *int `json:"player_taunt_add_pct"`
 			}
 			if err := c.decode(&req); err != nil {
 				return nil, err
 			}
 			return c.s.updateSettings(c.a, req.NPCText, req.StartLevel, req.StartAllSpells, req.AllowAutoRegister, req.vampireSunChange,
-				req.boonChange)
+				req.boonChange, req.TauntAdd)
 		},
 	})
 	s.addOp(&Op{
@@ -296,9 +303,9 @@ func (s *Server) settingsNow() map[string]any {
 	} else {
 		auto = s.d.Config.Auth.AllowAutoRegister
 	}
-	sun, boon := entity.DefaultVampireSun, entity.DefaultBoon
+	sun, boon, taunt := entity.DefaultVampireSun, entity.DefaultBoon, 0
 	if s.d.World != nil {
-		sun, boon = s.d.World.VampireSun(), s.d.World.Boon()
+		sun, boon, taunt = s.d.World.VampireSun(), s.d.World.Boon(), s.d.World.PlayerTauntAddPct()
 	}
 	return map[string]any{
 		"npc_text":             handlers.NPCText(),
@@ -311,6 +318,7 @@ func (s *Server) settingsNow() map[string]any {
 		"vampire_sun_gms":      sun.GMs,
 		"boon_xp_pct":          boon.Percent,
 		"boon_minutes":         int(boon.Duration / time.Minute),
+		"player_taunt_add_pct": taunt,
 	}
 }
 
@@ -409,7 +417,7 @@ func (s *Server) settingsView() map[string]any {
 }
 
 func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel *int, allSpells, autoReg *bool, sunChange vampireSunChange,
-	boonCh boonChange) (any, error) {
+	boonCh boonChange, tauntAdd *int) (any, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	before := s.settingsNow()
@@ -462,6 +470,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 	if err != nil {
 		return nil, err
 	}
+	if tauntAdd != nil {
+		if err := entity.CheckPlayerTauntAddPct(*tauntAdd); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		changes[tauntadd.ConfigKey] = *tauntAdd
+	}
 	if len(changes) == 0 {
 		return nil, badRequest("nothing to change")
 	}
@@ -494,6 +508,21 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		s.d.World.SetBoon(boon)
 		w := &s.d.Config.World
 		w.BoonXPPct, w.BoonDuration = &boon.Percent, boon.Duration
+	}
+	// the taunt rule (internal/tauntadd): told to the GMs in the game when it changed
+	tauntWas := before["player_taunt_add_pct"]
+	if tauntAdd != nil {
+		switch {
+		case s.d.TauntAdd != nil && tauntWas != *tauntAdd:
+			if _, err := s.d.TauntAdd.Applied(*tauntAdd, a.Username, "panel"); err != nil {
+				return nil, err
+			}
+		case s.d.World != nil:
+			if err := s.d.World.SetPlayerTauntAddPct(*tauntAdd); err != nil {
+				return nil, badRequest("%v", err)
+			}
+			s.d.Config.World.PlayerTauntAddPct = *tauntAdd
+		}
 	}
 	after := s.settingsNow()
 	s.audit(a, "settings", "", nil, before, after, "changed server settings")

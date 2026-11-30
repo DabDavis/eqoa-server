@@ -446,6 +446,17 @@ world:
   # boon_xp_pct: 200
   # boon_duration: 4h
 
+  # The taunt rule (entity/tauntadd.go), this server's own. 0 or unset: a
+  # taunt raises its taunter to the top of the creature's hate and holds it a
+  # while, a pet's taunt puts the pet over the top. 100 to 300: every taunt
+  # (players', pets', mercenaries') only adds hate, that percent of what it
+  # gave before, and a creature fights whoever has the most. An admin changes
+  # it while the server runs: the GM panel's settings (update_settings) or
+  # /tauntadd <0|100-300> in the game; it is audited, told to the GMs in the
+  # game and written here. Set it back to 0 for the old rule at any time;
+  # hate already built up stays.
+  # player_taunt_add_pct: 0
+
   # A line every player in the world gets when the server stops (a restart:
   # SIGTERM from systemctl, or the GM panel's restart), restart_notice_wait
   # (5s when unset) before the game goes back to its login. Unset: none.

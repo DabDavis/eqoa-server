@@ -7,10 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+// setInFileMu keeps one SetInFile at a time: each reads the file, changes it and writes it.
+var setInFileMu sync.Mutex
 
 // SetInFile changes settings in a config file in place, by dotted key
 // ("world.start_level"), and leaves the rest of it as it was: its comments,
@@ -20,6 +24,8 @@ import (
 // a backup first, whose name it returns ("" when there was no file); the new
 // one must still load, or nothing is written.
 func SetInFile(path string, changes map[string]any) (string, error) {
+	setInFileMu.Lock() // the panel's settings and a command in the game may write at once
+	defer setInFileMu.Unlock()
 	old, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err

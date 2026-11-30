@@ -119,12 +119,24 @@ func pctOf(n int64, pct int) int64 {
 //
 // level is the player's (pettaunttank.go: the hate is at least the margin a pet of that level's
 // taunt takes the creature by, playerTauntFloor); 0 keeps the taunt's own hate.
+//
+// With the server's taunt setting above 0 (tauntadd.go) there is no raise, floor or hold: the hate
+// at the setting's percent, then pct, is added alone, and a hold from before is cleared.
 func (w *World) tauntHateLocked(npc *NPC, by EntityID, hate, pct, level int) {
 	if hate <= 0 {
 		w.updateAggro(npc, by, hate) // a taunt's hate that takes away (none of the records'): as ever
 		return
 	}
+	add := w.tauntAddPct // tauntadd.go: once a taunt
 	if npc.Dummy == NotDummy && npc.challenge == nil && !w.isFamiliarIDLocked(by) {
+		if add > 0 {
+			// tauntadd.go: its hate added alone, at the setting's percent; no raise, floor or
+			// hold, and none left from before
+			w.noteHateLocked(npc, by) // hcrules.go
+			npc.taunt = tauntHold{}
+			w.updateAggro(npc, by, int(pctOf(pctOf(int64(hate), add), pct)))
+			return
+		}
 		var top int64
 		for id, v := range npc.Threats {
 			if id != by && v > top {

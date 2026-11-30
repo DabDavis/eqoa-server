@@ -474,6 +474,11 @@ func (m *HeirloomMarks) ringCast(p *entity.Player) (entity.CastSpell, string) {
 		return entity.CastSpell{}, marksOffLine
 	}
 	row, err := m.db.CharMarksOf(p.CharServerID)
+	if err == nil && row.RingRank > 0 && row.RingGuise == 0 {
+		// a rank its account's (database.accountRingRank) and no guise of its own picked yet:
+		// the first, as a first purchase gives
+		row.RingGuise = ringGuises[0]
+	}
 	if err != nil || row.RingRank == 0 || row.RingGuise == 0 || !m.guiseUnlocked(p.CharServerID, row.RingGuise) {
 		return entity.CastSpell{}, ringNoGuise
 	}

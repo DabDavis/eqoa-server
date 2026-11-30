@@ -23,7 +23,9 @@ import (
 //     every character of the account reads it (Heirloom petition 3415, the owner 2026-11-28:
 //     "heirloom rank account wide"). CharMarksOf hands back the higher of it and the character's
 //     own charmarks.heirloom_rank, so a character's row is written with the account's at its next
-//     write, and a write raises the account's (never lowers it);
+//     write, and a write raises the account's (never lowers it). Its Ring of Guises rank is the
+//     account's the same way, the highest ring_rank any of the account's characters bought
+//     (accountRingRank, Heirloom petition 3640), its guise (ring_guise) still its own;
 //   - charmarks_log: each award and spending (source quest, kill, spend or gm), its whole marks,
 //     what it was for (ref: a quest id, an NPC row, what was bought) and its bonus factor;
 //   - hotzones: the GMs' Hot zones (a camp, by its place and radius, or a quest set, by an import
@@ -202,7 +204,19 @@ func charMarksTx(q querier, serverID uint32) (CharMarks, error) {
 		return m, err
 	}
 	m.HeirloomRank = max(m.HeirloomRank, accountHeirloomRank(q, serverID))
+	m.RingRank = max(m.RingRank, accountRingRank(q, serverID))
 	return m, nil
+}
+
+// accountRingRank is the highest Ring of Guises rank any character of serverID's account bought
+// (Heirloom petition 3640; jibrish's yes, his board #539: "Ring of Guises unlocks are shared
+// across the account, using the highest ring_rank any of its characters has bought"; each
+// character still picks its own guise, ring_guise). 0: none, or no account known.
+func accountRingRank(q querier, serverID uint32) int {
+	var r sql.NullInt64
+	q.QueryRow(`SELECT MAX(m.ring_rank) FROM characters c JOIN charmarks m ON m.serverid = c.serverid
+		WHERE c.accountid = (SELECT accountid FROM characters WHERE serverid = ?)`, serverID).Scan(&r)
+	return int(r.Int64)
 }
 
 func writeCharMarks(tx *sql.Tx, m CharMarks) error {

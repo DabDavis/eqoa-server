@@ -145,22 +145,23 @@ func skyBossKilled(char uint32, boss string, now time.Time) bool {
 	return ok && now.Sub(v.(time.Time)) <= skyBossWithin
 }
 
-// skyBack is a passage's way back: a player on Quest at a step before Before
-// is taken, with no key, to At (To its name) instead of on.
+// skyBack is a passage's way back: a player who has not done step Done of
+// Quest (StepDone: on it past that step, or finished it once) is taken, with no
+// key, to At (To its name) instead of on.
 type skyBack struct {
-	Quest, Before int
-	To            string
-	At            wayPlace
+	Quest, Done int
+	To          string
+	At          wayPlace
 }
 
-// skyBurnfeathers is Singe Burnfeathers' hut on the third isle of rain, where
-// the black gem of Ghizilanve's cave goes (quest 101303 step 4): its floor,
-// 3 north of him, facing him (petition 2451: Granavik's portal, in her cave,
-// "sends to rain 4 ... it should send back to burnfeathers instead"; the cave
-// has no walk up, so the quest stalled until the player came round by the
-// main isle). The hut's floor walks to the isle's own essence of rain.
-var skyBurnfeathers = &skyBack{Quest: 101303, Before: 5, To: "Singe Burnfeathers' hut",
-	At: wayPlace{World: 4, X: 4611.2, Y: 113.02, Z: 4936.0, Facing: 0}}
+// skyRain3Arrival is the third isle of rain's arrival, where its second isle's
+// essence lands: the way out of the boss's cave for a player who has not yet
+// brought her black gem to the isle's hut (quest 101303 step 4). The cave has no
+// walk up (petition 2451, when this sent the player to the hut itself); the
+// owner's board answer of 2026-12-01 has the cave's essence take such a player
+// to the isle's arrival, and on with the key once the gem is turned in.
+var skyRain3Arrival = &skyBack{Quest: 101303, Done: 4, To: "the third isle of rain",
+	At: wayPlace{World: 4, X: 4397.54, Y: 110.80, Z: 4559.93, Facing: 1.10}}
 
 // skyPassReach is how near its spot an essence of a name stands.
 const skyPassReach = 20
@@ -188,10 +189,18 @@ var skyPasses = []skyPass{
 		Earned: [2]int{101302, 4}, EarnedSay: "The essence of rain stays dark to you: see Sterie Glitterlight safely back through the maze, then speak with Trixie Longwings."},
 	{NPC: "essence of rain", X: 4638.6, Z: 4655.2, KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}},
-	// Granavik's portal, standing where he fell (petition 1612)
+	// the boss's cave's essence: a trigger's spawn on her death, for fifteen
+	// minutes, at the cavern's edge (the owner's board answer of 2026-12-01: her
+	// death opens the way out at once; it was Granavik's "Rain 3 Portal", petition
+	// 1612); until the gem is turned in it takes the player out to the isle's
+	// arrival instead
+	{NPC: "essence of rain", X: 4265.7, Z: 4707.0, KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
+		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}, Back: skyRain3Arrival},
+	// its old name, for a portal a restart that keeps the sessions carried over
+	// with its trigger's run (any spot)
 	{NPC: "Rain 3 Portal", KeepKey: true, Key: "Key of Torrents", OldKey: "Rain Key 3", To: "the fourth isle of rain",
 		At: wayPlace{World: 4, X: 4242.0, Y: 80.06, Z: 4305.3, Facing: 3.37}, Steps: [][2]int{{101303, 5}}, StepsAs: "essence of rain",
-		Back: skyBurnfeathers},
+		Back: skyRain3Arrival},
 	{NPC: "essence of rain", X: 4199.7, Z: 4148.3, KeepKey: true, Key: "Key of Squalls", OldKey: "Rain Key 4", To: "the fifth isle of rain",
 		At: wayPlace{World: 4, X: 4869.0, Y: 26.75, Z: 4316.0, Facing: 4.67}, Steps: [][2]int{{101303, 9}}},
 	{NPC: "essence of rain", X: 4516.5, Z: 4271.6, KeepKey: true, Key: "Key of Deluge", OldKey: "Rain Key 5", To: "the Isle of Wonder",
@@ -284,6 +293,7 @@ const (
 	skyPassGuarded = "The %s will not take you on while %s still guards this isle."
 	skyGroupWords  = "%s takes the group to %s."
 	skyBackGo      = "%s: the light takes you back to %s: %q is not done there yet. Your key stays with you."
+	skyBackKeyless = "%s: the light takes you back to %s: %q is not done there yet."
 )
 
 // keyHeld is the name of the passage's key the player holds: its own, else
@@ -351,7 +361,7 @@ func (h *InteractHandler) skyPassTalk(sess *session.Session, p *entity.Player, n
 	if q.StepHereBesides(p, npc.Name, npc.ServerID, skyPassSteps()) {
 		return false
 	}
-	if pass != nil && pass.Back != nil && q.AtStepBefore(p, pass.Back.Quest, pass.Back.Before) {
+	if pass != nil && pass.Back != nil && !q.StepDone(p, pass.Back.Quest, pass.Back.Done) {
 		h.skyBack(sess, p, npc, pass.Back)
 		return true
 	}
@@ -452,24 +462,17 @@ func (h *InteractHandler) skyBack(sess *session.Session, p *entity.Player, npc *
 		log.Printf("SkyPass: %s's way back to %s refused: %v", npc.Name, back.To, err)
 		return
 	}
-	SendClientMessage(sess, fmt.Sprintf(skyBackGo, npc.Name, back.To, Quests().questName(back.Quest)))
-	log.Printf("SkyPass: %s is taken back by %s to %s (quest %d before step %d)", p.Name, npc.Name, back.To, back.Quest, back.Before)
+	words := skyBackKeyless
+	if pass, _ := skyPassOf(npc); pass != nil && Quests().HeldNamed(p, pass.keyHeld(Quests(), p)) > 0 {
+		words = skyBackGo
+	}
+	SendClientMessage(sess, fmt.Sprintf(words, npc.Name, back.To, Quests().questName(back.Quest)))
+	log.Printf("SkyPass: %s is taken back by %s to %s (step %d of quest %d not done)", p.Name, npc.Name, back.To, back.Done, back.Quest)
 	h.warp(sess, p, dest)
 	h.moveGroup(p, npc.ServerID, dest, fmt.Sprintf(skyGroupWords, npc.Name, back.To), "SkyPass", nil)
 }
 
 // --- the quests' side ---
-
-// AtStepBefore is whether the player is on the quest, at a step before that one.
-func (q *QuestEngine) AtStepBefore(p *entity.Player, quest, before int) bool {
-	if q == nil || p == nil {
-		return false
-	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	cq := q.namedLocked(p.CharServerID, p.Name).quests[quest]
-	return cq != nil && cq.Active() && cq.Step < before
-}
 
 // StepDone is whether the character has done the quest's step: finished the
 // quest once, or on it past that step.

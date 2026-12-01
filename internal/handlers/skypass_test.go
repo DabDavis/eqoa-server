@@ -262,12 +262,13 @@ func TestGranaviksPortalTakesARainKey3(t *testing.T) {
 	}
 }
 
-// Petition 2451: Granavik's portal stands in Ghizilanve's cave, where the
-// black gem drops; a player of the chain who has yet to bring it to Singe
-// Burnfeathers (step 4) is taken back up to his hut, the group by it along,
-// and keeps the key, the step waiting for him there; once it is done the
-// portal takes the key on to the fourth isle.
-func TestGranaviksPortalTakesTheGemBackToBurnfeathers(t *testing.T) {
+// Petition 2451: the cave's way out stands where the black gem drops; a player
+// of the chain who has yet to bring it to the hut (step 4) is taken back out,
+// the group by it along, and keeps the key, the step waiting for him there
+// (since the owner's board answer of 2026-12-01, to the isle's arrival, not the
+// hut); once it is done the portal takes the key on to the fourth isle. The
+// portal's old name, as a restart that keeps the sessions may carry one over.
+func TestGranaviksPortalTakesTheGemBackOut(t *testing.T) {
 	r := newSkyRig(t)
 	r.group()
 	r.on(r.pa, 101303, 4)
@@ -275,11 +276,11 @@ func TestGranaviksPortalTakesTheGemBackToBurnfeathers(t *testing.T) {
 	r.by("portal")
 	r.talk(r.anna, r.npcs["portal"])
 	got := r.msgs(r.anna)
-	if !hasMsg(got, `chat:Rain 3 Portal: the light takes you back to Singe Burnfeathers' hut: "The Necrologist of Rain" is not done there yet. Your key stays with you.`) ||
+	if !hasMsg(got, `chat:Rain 3 Portal: the light takes you back to the third isle of rain: "The Necrologist of Rain" is not done there yet. Your key stays with you.`) ||
 		!hasMsg(got, "teleport") {
 		t.Fatalf("the way back: %q", got)
 	}
-	if r.pa.X != 4611.2 || r.pa.Y != 113.02 || r.pa.Z != 4936.0 {
+	if r.pa.X != 4397.54 || r.pa.Y != 110.80 || r.pa.Z != 4559.93 {
 		t.Errorf("Anna landed at (%.2f, %.2f, %.2f)", r.pa.X, r.pa.Y, r.pa.Z)
 	}
 	if n := r.held(r.pa, "Rain Key 3"); n != 20 {
@@ -288,7 +289,7 @@ func TestGranaviksPortalTakesTheGemBackToBurnfeathers(t *testing.T) {
 	if s, _ := r.step(r.pa, 101303); s != 4 {
 		t.Errorf("Anna's step: %d, want 4 still", s)
 	}
-	if cora := r.msgs(r.cora); !hasMsg(cora, "chat:Rain 3 Portal takes the group to Singe Burnfeathers' hut.") || r.pc.Z != r.pa.Z {
+	if cora := r.msgs(r.cora); !hasMsg(cora, "chat:Rain 3 Portal takes the group to the third isle of rain.") || r.pc.Z != r.pa.Z {
 		t.Errorf("Cora was not taken along: %q", cora)
 	}
 

@@ -109,6 +109,7 @@ var wornShields = map[string]WornShield{
 	"baleful hide chestguard":   {Damage: 23, DamageTo: 24},
 	"coat of jagged rust":       {Damage: 39, DamageTo: 40},
 	"golden spiked boots":       {Damage: 30},
+	"oppressive boots":          {Damage: 25}, // the owner, 2026-12-01 (Heirloom petition 3785)
 	"guard of the deep":         {Damage: 20},
 	"rune crested gloves":       {Damage: 30},
 	"stinging kite shield":      {Damage: 20},

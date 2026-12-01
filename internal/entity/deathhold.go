@@ -57,6 +57,7 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	if npc.heldNow(now) {
 		return 0
 	}
+	w.armHoptorAmbushLocked(npc, n)
 	t := npc.tmpl
 	if t == nil || t.deathHold == nil || npc.Dead || n < npc.HP || npc.Owner != 0 || npc.add != nil || npc.Dummy != NotDummy {
 		return n

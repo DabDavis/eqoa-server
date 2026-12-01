@@ -216,6 +216,8 @@ type templateBase struct {
 // index + 1; 0 none), the round its special was rolled for and when it
 // lands, and when its timed special next comes (zero: not yet set).
 type templateFight struct {
+	hoptorAmbush ambushPhase // one crossing per pull in Heroic Guk
+
 	on      bool
 	next    [database.MaxTemplateAbilities]time.Time
 	busy    time.Time

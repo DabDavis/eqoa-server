@@ -1183,6 +1183,7 @@ func (w *World) findSessionByEntityIDLocked(id EntityID) *session.Session {
 // killNPC marks an NPC as dead: a fresh corpse (corpse.go), standing where
 // it fell (a walk's velocity would carry the corpse on on every client).
 func (w *World) killNPC(npc *NPC) {
+	w.resolveHoptorAmbushLocked(npc)      // a lethal threshold hit, before the hate list is cleared
 	w.mercForgetCallsLocked(npc.ServerID) // its owners' calls onto it (merccall.go)
 	w.siegeNPCDownLocked(npc)             // a siege's gate broken or its King slain, while its hate still says by whom (siege.go)
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)

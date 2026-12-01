@@ -155,6 +155,7 @@ func (w *World) hitLandedLocked(npc *NPC, n int, sess *session.Session, by Entit
 	if n <= 0 || npc.Dead || npc.HP <= 0 {
 		return
 	}
+	w.resolveHoptorAmbushLocked(npc)
 	w.hitHealLocked(npc, n, sess)
 	w.wardHitLocked(npc, by)
 }

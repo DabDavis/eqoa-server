@@ -680,6 +680,10 @@ func (db *SQLiteDB) initSchema() error {
 	if _, err := db.Exec(accountBankSchema); err != nil {
 		return err
 	}
+	// the sub GMs' in-game moves (subgm.go), apart from the GM panel's tables
+	if _, err := db.Exec(SubGMMovesSchema); err != nil {
+		return err
+	}
 	if err := db.seedFactions(); err != nil {
 		return fmt.Errorf("factions: %w", err)
 	}

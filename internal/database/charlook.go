@@ -142,7 +142,7 @@ func scanCharLook(rows *sql.Rows) (CharLook, error) {
 type LookCharacter struct {
 	Name    string
 	GM      bool
-	Sub     bool // a sub GM's (subGMCharacters): its channel name may carry the [Test] tag
+	Sub     bool // the [Test] tag's: set by nothing since 2026-12-01, when the sub GMs lost the tag (subgm.go)
 	OG      bool // an [OG] character (ogchar.go): its channel name may carry the tag
 	HC      bool // a Hardcore character (hardcore.go): its channel name may carry the tag
 	Race    int
@@ -194,10 +194,6 @@ func (db *SQLiteDB) LookCharacters(serverIDs ...uint32) ([]LookCharacter, error)
 		return nil, err
 	}
 	rows.Close() // its one connection free for the next query
-	subs := db.subGMCharacters()
-	for i := range out {
-		out[i].Sub = subs[out[i].Name]
-	}
 	return out, nil
 }
 

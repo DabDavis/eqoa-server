@@ -1,37 +1,30 @@
 package database
 
-// SubGM reports whether the account is a sub GM (the user, 2026-11-08: "make
-// his account a sub gm new category above tester than can fly"): a tester
-// (gm_testers, internal/gmweb/tester.go) whose row says subgm. In the panel it
-// is a tester; in the game a player but for a sub GM's commands
-// (handlers/devcmds.go: #fly). Read on each use, as the account's level is; an
-// error where the table or its column is missing (a server with no panel's
-// tables), which the game reads as no.
+// subgm.go — a sub GM in the game: an account of subgm_moves. The owner,
+// 2026-12-01: "lets remove all players access to the gm panel, except gms", and
+// for the sub GMs: "take away everything but /fly /speed /goto /gotoplayer the
+// click to teleport on map". A sub GM's in-game moves were read off the panel's
+// tester table (gm_testers.subgm) until then; they are their own table now, which
+// the GM panel never reads (a row here gives no panel access), and gm_testers
+// gives nothing in the game.
+
+// SubGMMovesSchema is the sub GMs' table: an account in it may use a sub GM's
+// moves (handlers/devcmds.go's subGMCommands, maptravel.go), nothing more.
+const SubGMMovesSchema = `CREATE TABLE IF NOT EXISTS subgm_moves (
+	accountid  INTEGER PRIMARY KEY,
+	granted_by TEXT NOT NULL DEFAULT '',
+	granted_at TEXT NOT NULL DEFAULT '',
+	note       TEXT NOT NULL DEFAULT ''
+)`
+
+// SubGM reports whether the account is a sub GM: a row of subgm_moves. Read on
+// each use, as the account's level is; an error where the table is missing,
+// which the game reads as no.
 func (s *SQLiteAccountStore) SubGM(accountID int) (bool, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM gm_testers WHERE accountid = ? AND subgm != 0`, accountID).Scan(&n)
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM subgm_moves WHERE accountid = ?`, accountID).Scan(&n)
 	if err != nil {
 		return false, err
 	}
 	return n > 0, nil
-}
-
-// subGMCharacters is the names of the characters of sub GMs' accounts, for the
-// lists vanilla keys by a drawn name (CharactersOfRaces, LookCharacters: a sub
-// GM's is drawn "[Test] Name", entity.TestTag). None where the panel's table or
-// its column is missing, as SubGM reads it.
-func (db *SQLiteDB) subGMCharacters() map[string]bool {
-	rows, err := db.Query(`SELECT c.charName FROM characters c JOIN gm_testers t ON t.accountid = c.accountid WHERE t.subgm != 0`)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var n string
-		if rows.Scan(&n) == nil {
-			out[n] = true
-		}
-	}
-	return out
 }

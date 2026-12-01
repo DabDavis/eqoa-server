@@ -45,7 +45,7 @@ func (h *ChatHandler) aggroCommand(sess *session.Session, args []string) {
 // safeModeCommand is #safemode [on|off] (the owner, 2026-11-20: "make /safemode
 // for GMs same as the ingame GM menu works also for sub GMs"): the TEST menu's
 // Safe Mode (gmchannel.go's gmSubSafeMode), #aggro off's flag, kept over
-// logouts and restarts. Alone it turns over; on and off set it.
+// logouts and restarts; a GM's alone since 2026-12-01 (devcmds.go's subGMCommands). Alone it turns over; on and off set it.
 func (h *ChatHandler) safeModeCommand(sess *session.Session, args []string) {
 	ignored, _, ok := h.gameWorld.AggroIgnored(sess)
 	if !ok {

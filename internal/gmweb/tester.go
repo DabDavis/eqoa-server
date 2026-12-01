@@ -74,9 +74,10 @@ CREATE TABLE IF NOT EXISTS gm_testers (
 `
 
 // A sub GM (the user, 2026-11-08: "make his account a sub gm new category above
-// tester than can fly") is a tester whose row says subgm: the tester's panel,
-// and in the game, a player still, the sub GM's commands (handlers/devcmds.go's
-// subGMCommands: #fly). An admin sets the column on the Testers table.
+// tester than can fly") is a tester whose row says subgm: the tester's panel
+// and the map's moves (subgm.go). It gives nothing in the game since 2026-12-01:
+// the game's sub GMs are database's subgm_moves, which this panel never reads.
+// An admin sets the column on the Testers table.
 // subGMColumn is the column a table made before them is given.
 const subGMColumn = `ALTER TABLE gm_testers ADD COLUMN subgm INTEGER NOT NULL DEFAULT 0`
 

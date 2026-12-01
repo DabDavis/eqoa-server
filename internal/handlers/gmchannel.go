@@ -322,17 +322,18 @@ func buildGMPrompt(name string) []byte {
 // SendGMChannel gives a GM's client the channel (0x0700 35, on) at its world
 // entry, and offers it the triggers' names (0x7E07, gmtriggers.go) and travel
 // by its map (0x7E34, maptravel.go); anyone else's is sent nothing, but a sub
-// GM's (devcmds.go: it may #fly), whose
-// client is offered the names alone: vanilla says it flies in its answer
-// (fly.go), and the names themselves go to a GM alone (HandleGMTriggerNames). A
+// GM's (devcmds.go: it may #fly and travel by its map), whose client is offered
+// the names and the map's travel: vanilla says it flies in its answer (fly.go),
+// and the names themselves go to a GM alone (HandleGMTriggerNames). A
 // client keeps the channel until its next login (vanilla) or the console's next
 // boot (a PS2), whichever comes.
 func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 	if !h.isGM(sess) {
-		// a sub GM's character is drawn "[Test] Name" (entity/testtag.go), an
-		// account no longer one's bare again
+		// no character is drawn "[Test] Name" since the sub GMs lost the tag
+		// (the owner, 2026-12-01; entity/testtag.go): one kept over a restart
+		// is bare again
 		if h.gameWorld != nil {
-			h.gameWorld.SetPlayerSubGM(sess, h.isSubGM(sess))
+			h.gameWorld.SetPlayerSubGM(sess, false)
 		}
 		if h.isSubGM(sess) {
 			queueReliable(sess, protocol.OpcodeGMTriggers, buildTriggerNamesOffer())
@@ -340,9 +341,6 @@ func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 			// control and click map teleport"; HandleMapTravelTo takes theirs)
 			queueReliable(sess, protocol.OpcodeMapTravel, buildMapTravelOffer())
 			log.Printf("Fly: account %d (a sub GM) offered the flight", sess.AccountID())
-			if h.gameWorld != nil {
-				h.restoreGMNoAggro(sess) // its #safemode, kept as a GM's is (gmnoaggro.go)
-			}
 		}
 		return
 	}

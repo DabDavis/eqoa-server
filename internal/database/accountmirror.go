@@ -404,12 +404,12 @@ func (m *AccountMirror) PullOne(username string) error {
 
 // mirrorRoleTables are the panel's role tables, keyed by accountid, that go
 // with the accounts (gmweb/shard.go: "Testers and storytellers go with the
-// accounts: one is made on the owner's panel"): a tester, a sub GM (a tester's
-// row marked subgm: handlers/devcmds.go's subGMCommands) and a storyteller of
-// the main shard are one here too. Until 2026-11-14 a Pull copied accountinfo
+// accounts: one is made on the owner's panel"): a tester (its row's subgm the
+// panel's sub GM role alone), a storyteller, and the game's sub GM (subgm_moves,
+// subgm.go) of the main shard are one here too. Until 2026-11-14 a Pull copied accountinfo
 // alone, so on the Live Server nobody was a tester, a sub GM or a storyteller,
 // and its panel refused to make one ("change them on that server's GM panel").
-var mirrorRoleTables = []string{"gm_testers", "gm_storytellers"}
+var mirrorRoleTables = []string{"gm_testers", "gm_storytellers", "subgm_moves"}
 
 // mirrorRoles makes each of mirrorRoleTables here, inside tx, the other
 // database's (src) rows of it, in the columns both have; a table either side

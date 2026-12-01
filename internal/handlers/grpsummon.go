@@ -5,9 +5,9 @@ package handlers
 // summons whole raid or group that they are in. also give [a player] the ability
 // to his account").
 //
-// Who may: a GM (acctlevel 1 or more, as every # command), a sub GM (a tester's
-// row marked subgm: devcmds.go's isSubGM; the owner, 2026-11-21: "sub gms can
-// /grpsummon"), or an account of world.grpsummon_accounts (SetGrpSummon; usernames in any case, the username
+// Who may: a GM (acctlevel 1 or more, as every # command) or an account of
+// world.grpsummon_accounts (a sub GM's was taken away 2026-12-01: devcmds.go's
+// subGMCommands) (SetGrpSummon; usernames in any case, the username
 // read on each use as /noclip's). Anyone else is answered as an unknown command,
 // and a PS2's "/t grpsummon" stays a tell. Spelled /grpsummon, #grpsummon or, from
 // a PS2 (which forwards only tells), "/t grpsummon".
@@ -112,14 +112,11 @@ func grpSummonLine(message string) bool {
 	return false
 }
 
-// mayGrpSummon reports whether sess's account may /grpsummon: a GM's, a sub
-// GM's, or one of world.grpsummon_accounts. gm says a GM's (no wait).
+// mayGrpSummon reports whether sess's account may /grpsummon: a GM's or one of
+// world.grpsummon_accounts. gm says a GM's (no wait).
 func (h *ChatHandler) mayGrpSummon(sess *session.Session) (may, gm bool) {
 	if h.isGM(sess) {
 		return true, true
-	}
-	if h.isSubGM(sess) {
-		return true, false
 	}
 	u, ok := h.access.(usernames)
 	if !ok || sess == nil || sess.AccountID() == 0 {

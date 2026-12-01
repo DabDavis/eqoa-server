@@ -548,9 +548,9 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.whoList(sess)
 			return
 		}
-		// a GM's or sub GM's "/t delete", "/t delete undo", "/t clone", "/t place
-		// <name>" and "/t move" (with their options, gmnpcrow.go); anyone else's
-		// is a tell
+		// a GM's "/t delete", "/t delete undo", "/t clone", "/t place <name>"
+		// and "/t move" (with their options, gmnpcrow.go); anyone else's is a
+		// tell
 		if w, b, ok := npcRowTell(name, body); ok && (h.isGM(sess) || h.granted(sess, "#"+w)) {
 			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+b))
 			return
@@ -1335,8 +1335,8 @@ func worldName(w byte) string {
 
 // handleGMCommand processes server-side GM commands (start with #): a GM's
 // alone (devcmds.go: accountinfo.acctlevel 1 or more), but #hddsetup, which
-// is everyone's, and a sub GM's (devcmds.go's subGMCommands: #fly, #speed), those
-// alone for a sub GM.
+// is everyone's, and a sub GM's (devcmds.go's subGMCommands: #fly, #speed,
+// #goto, #gotoplayer), those alone for a sub GM.
 func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Player, message string) {
 	parts := strings.Fields(message)
 	if len(parts) == 0 {
@@ -1510,8 +1510,7 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 			h.gmReply(sess, "Usage: #size <factor> (or /size): your target, else you; 2.5 is two and a half times its own size, 1 its own")
 			return
 		}
-		// a sub GM's as a GM's: a creature, a player or itself (the owner,
-		// 2026-11-20: "make /size work for players also for sub gms")
+		// a creature, a player or the GM itself
 		line, ok := h.gameWorld.GMScale(player, float32(f))
 		h.gmReply(sess, line)
 		if ok {
@@ -1700,7 +1699,7 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		h.aggroCommand(sess, parts[1:])
 	case "#safemode":
 		// #safemode [on|off]: the TEST menu's Safe Mode, a toggle alone
-		// (aggrocmd.go): #aggro off's flag, a sub GM's too
+		// (aggrocmd.go): #aggro off's flag
 		h.safeModeCommand(sess, parts[1:])
 	case "#tour":
 		// #tour [name]: a tour started as its host's talk starts it, the GM
@@ -2003,7 +2002,7 @@ var gmHelpLines = []string{
 	"  #hddsetup [check|create|format] - hard disk setup",
 	"  #speed <1-10> - your run speed at that many times your own; 1 gives it back",
 	"  #setlevel [name] <lvl> - set a level, nothing else (no name: your target player, else you)",
-	"  #size <factor> - your target (player or NPC), else you, at factor of its own size; 1 gives it back; a creature keeps it in its row (a sub GM's: a creature alone)",
+	"  #size <factor> - your target (player or NPC), else you, at factor of its own size; 1 gives it back; a creature keeps it in its row",
 	"  #roamer [radius] - the target creature roams (300, or radius) from its spawn; #roamer off (stop, none, no, stay): it stands on its spawn whatever its name's rule",
 	"  #aura <kind> <RRGGBBAA> [source] [nodes] | off - an aura on every NPC of your target's name (kind default/none/shell/particles/both); #aura item <id> ... the item's worn piece",
 	"  #delete [undo] - your target creature's row deleted for good (/t delete on a PS2); undo puts your last back",

@@ -8,7 +8,7 @@ import (
 	"github.com/eqoa/server/internal/entity"
 )
 
-// #phcheck (phcheck.go): a GM's and a sub GM's, as /phcheck, #phcheck and a
+// #phcheck (phcheck.go): a GM's (a sub GM's until 2026-12-01), as /phcheck, #phcheck and a
 // PS2's "/t phcheck"; a player's an unknown command (or a tell). By name or
 // target, a named's placeholders (row, where, state, odds) and whether it is
 // up; a placeholder's named, its odds and its state; alone, the nameds near.
@@ -17,7 +17,7 @@ import (
 // pariah of Xrag 10", the far wolf (102) npcrare's "pariah of Xrag" at 20%,
 // the pariahs' own row (103) up.
 
-func TestPhCheckIsAGMsAndASubGMsAndReadOnly(t *testing.T) {
+func TestPhCheckIsAGMsAndReadOnly(t *testing.T) {
 	c, db, _, gs, gp, ps, pp := campWorldWithPlayer(t)
 	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0, 3: 0}, map[int]bool{3: true}})
 	ts, tp := c.join(3, "Tester", 25020, 15020, 0)
@@ -152,19 +152,15 @@ func TestPhCheckIsAGMsAndASubGMsAndReadOnly(t *testing.T) {
 		t.Fatalf("alone: %q", l)
 	}
 
-	// the sub GM: /phcheck, and a PS2's /t phcheck
+	// the sub GM's is refused since 2026-12-01 (devcmds.go's subGMCommands)
 	tp.TargetObjectID = 0xFFFFFFFF
 	c.say(ts, "/phcheck pariah of xrag")
-	if l = gmReplies(t, ts); !hasLine(l, "pariah of Xrag: 2 placeholders, not up.") {
+	if l = gmReplies(t, ts); !hasLine(l, `Unrecognized command "/phcheck"`) {
 		t.Fatalf("the sub GM's /phcheck: %q", l)
 	}
-	c.say(ts, "/t phcheck wolf")
-	if l = gmReplies(t, ts); !hasLine(l, "wolf is a placeholder on 2 spots") {
-		t.Fatalf("the sub GM's /t phcheck: %q", l)
-	}
-	// /help: the sub GM's has it, the GM's #help, the player's not
+	// /help: the GM's #help has it, the sub GM's and the player's not
 	c.say(ts, "/help")
-	if l = gmReplies(t, ts); !hasLine(l, "/phcheck [name]") {
+	if l = gmReplies(t, ts); hasLine(l, "phcheck") {
 		t.Fatalf("the sub GM's /help: %q", l)
 	}
 	c.say(gs, "#help")

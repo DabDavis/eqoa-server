@@ -184,19 +184,18 @@ func TestAWornShieldAnswersBesideASpellShield(t *testing.T) {
 	}
 }
 
-// Packmaster's Band of Darkness (Heirloom petition 3035) answers as the
-// Ascended Seraphic Planar Chestplate does, by its own name.
-func TestPackmastersBandIsTheAscendedSeraphic(t *testing.T) {
+// Packmaster's Band of Darkness (Heirloom petition 3035) answers no hit at
+// all since build 507h (its effect removed); the Ascended Seraphic Planar
+// Chestplate answers as before.
+func TestPackmastersBandAnswersNothing(t *testing.T) {
 	SetAscendedItems(map[int]int{980041: 8527})
 	defer SetAscendedItems(nil)
 	want, ok := WornShieldOf(980041, "Ascended Seraphic Planar Chestplate")
 	if !ok || want.Damage != 83 || want.DamageMax != 132 || want.Heal != 83 || want.HealMax != 132 || want.Scale != StatInt || !want.Line {
 		t.Fatalf("the Ascended Seraphic Planar: %+v %v", want, ok)
 	}
-	got, ok := WornShieldOf(1000819, "Packmaster's Band of Darkness")
-	want.Item = "Packmaster's Band of Darkness"
-	if !ok || got != want {
-		t.Errorf("the band: %+v %v, want %+v", got, ok, want)
+	if got, ok := WornShieldOf(1000819, "Packmaster's Band of Darkness"); ok {
+		t.Errorf("the band answers: %+v", got)
 	}
 }
 

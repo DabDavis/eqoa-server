@@ -73,7 +73,9 @@ creatures, mercenaries, GM spawns and creatures' state (place, hit points, death
 - The snapshot is read only by the same PID, in its format, under 60 s old. A failed exec leaves the server
   running. A binary that predates the keep ignores SIGUSR2 (`swap_keep.sh` exits 3 and swaps nothing), and
   state an older binary never wrote down comes back as a cold start makes it.
-- **A new system holding an NPC's or a session's state decides here what a restart does with it.**
+- **A new system holding an NPC's or a session's state decides here what a restart does with it.** A session's flag
+  not carried leaves everyone on line as an older client: `TestEveryAnswerComesThroughARestart` fails until it is
+  in `session.Kept` or listed with why not.
 - `tools/swap_keep.sh` runs a staging's `before.sh` in the hold (at most 12 s, `EQOA_BEFORE_MAX`) and `after.sh` once
   the new server is up; a staging with a file named `cold` is refused (swap it cold). `tools/swap_when_empty.sh`
   (cron) swaps a staged `pending/gameserver` + `sha256` in only when nobody has been connected for two minutes,

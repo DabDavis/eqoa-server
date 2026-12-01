@@ -430,9 +430,11 @@ func petSheetStance(s *petSheet) petStance {
 }
 
 // petFights is whether the pet takes a fight at all: not a workbook
-// non-combat pet's, nor a wizard's familiar (petition 1952).
+// non-combat pet's, nor a wizard's familiar (petition 1952), nor a row's that
+// never attacks (petstats.never_attacks: told to or not, its type's defence
+// kept).
 func (n *NPC) petFights() bool {
-	return n.sheet == nil || n.sheet.Type != database.PetTypeNonCombat && n.sheet.familiar() != familiarPlain
+	return n.sheet == nil || n.sheet.Type != database.PetTypeNonCombat && n.sheet.familiar() != familiarPlain && !n.sheet.NeverAttacks
 }
 
 // A wizard's familiar as petition 1952 has it (a GM, 2026-11-13: "Only the CM

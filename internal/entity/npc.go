@@ -427,6 +427,8 @@ type NPC struct {
 	monkey *monkeyState
 	// totem is a Totemcaller's totem's (totem.go: never owned)
 	totem *totemState
+	// cloud is the cloud a body standing in one is of (groundcloud.go: never a target)
+	cloud *groundCloud
 	// mercPet is the merc whose pet this is (mercpet.go: Owner its merc's
 	// hirer's), nil for every other NPC
 	mercPet *mercState

@@ -150,6 +150,8 @@ type ClassTemplate struct {
 	killSays  []templateKillSay
 	// kickZones are its zones that kick who steps in (AbilityKickZone: kickzone.go)
 	kickZones []database.TemplateAbility
+	// clouds are the clouds its casts leave on the ground (AbilityCloud: groundcloud.go)
+	clouds []database.TemplateAbility
 	// areaRampage is its melee on everyone round it (AbilityRampage: arearampage.go; one at most)
 	areaRampage *database.TemplateAbility
 	// farCasts: one of its abilities is cast only out of its reach (OutOfReach)
@@ -547,7 +549,7 @@ func sameTemplateContent(a, b *ClassTemplate) bool {
 		return false
 	}
 	if len(a.abilities) != len(b.abilities) || len(a.summons) != len(b.summons) || len(a.moments) != len(b.moments) ||
-		len(a.selfBuffs) != len(b.selfBuffs) || len(a.kickZones) != len(b.kickZones) || len(a.procs) != len(b.procs) ||
+		len(a.selfBuffs) != len(b.selfBuffs) || len(a.kickZones) != len(b.kickZones) || len(a.clouds) != len(b.clouds) || len(a.procs) != len(b.procs) ||
 		len(a.veils) != len(b.veils) || (a.enrage == nil) != (b.enrage == nil) || (a.lastStand == nil) != (b.lastStand == nil) ||
 		(a.ward == nil) != (b.ward == nil) || (a.deathHold == nil) != (b.deathHold == nil) ||
 		(a.areaRampage == nil) != (b.areaRampage == nil) {
@@ -814,6 +816,9 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				continue
 			case database.AbilityKickZone:
 				t.kickZones = append(t.kickZones, ra) // kickzone.go
+				continue
+			case database.AbilityCloud:
+				t.clouds = append(t.clouds, ra) // groundcloud.go
 				continue
 			case database.AbilityRampage:
 				if t.areaRampage == nil {
@@ -1453,7 +1458,8 @@ func (w *World) templateSystem(now time.Time) {
 			continue
 		}
 		w.templateLandLocked(c, now)
-		w.templateLandedLocked(c) // its line in /say, the proc it gives (abilitytimes.go)
+		w.templateLandedLocked(c)   // its line in /say, the proc it gives (abilitytimes.go)
+		w.cloudOnLandLocked(c, now) // the cloud it leaves on the ground (groundcloud.go)
 	}
 }
 

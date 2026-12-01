@@ -148,11 +148,11 @@ func FamiliarCast(d FamiliarDef) CastSpell {
 // (monkeys.go), neither of which draws hate (addThreatLocked's refusal).
 // Must be called with the lock held.
 func (w *World) isFamiliarIDLocked(id EntityID) bool {
-	if len(w.familiars) == 0 && len(w.monkeys) == 0 && len(w.plushies) == 0 && len(w.totems) == 0 {
+	if len(w.familiars) == 0 && len(w.monkeys) == 0 && len(w.plushies) == 0 && len(w.totems) == 0 && len(w.clouds) == 0 {
 		return false
 	}
 	n := w.NPCs[id]
-	return n.isFamiliar() || n.isMonkey() || n.isTotem()
+	return n.isFamiliar() || n.isMonkey() || n.isTotem() || n.isCloud()
 }
 
 // summonFamiliarLocked is a familiar item's cast landing: the familiar beside

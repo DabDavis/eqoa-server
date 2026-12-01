@@ -17,7 +17,9 @@ import (
 // once, for testing (a GM's ask, F3 pass 13, 2026-10-25): level 60 with no experience
 // into it (one past it stays where it is), every spell of its class in the book
 // (classspells, a mastery's, an epic's and a master class's too: all but a were's
-// and the Plateau Fingers and Wiggling Fingers, database.NoFreeGrant, owner 2026-11-30),
+// and the Plateau Fingers and Wiggling Fingers, database.NoFreeGrant, owner 2026-11-30;
+// on a character not the GM's own, the normal class abilities alone, and no mastery
+// points: board #704, 2026-12-01),
 // at least 1,000,000 tunar in the purse (never fewer than it had), and of equipment
 // only the class's heirlooms it lacks (the user, 2026-11-07: "lets make template
 // only add all the class spells not all the extra equipment either, only heirloom if
@@ -187,9 +189,12 @@ func templateFreeSlot(wear int, taken map[int]bool) int {
 	return -1
 }
 
-// ApplyTemplate is #template on the session's character (the file's doc). It
-// returns the lines the GM is answered with.
-func (h *CharacterHandler) ApplyTemplate(sess *session.Session) ([]string, error) {
+// ApplyTemplate is #template on the session's character (the file's doc). own
+// is whether it is the GM's own: every spell of its class (GrantEveryClassSpell);
+// on any other character the normal class abilities alone (GrantClassSpells: no
+// mastery's, master class's, epic's or quest-earned one; the owner's rule, board
+// #704). It returns the lines the GM is answered with.
+func (h *CharacterHandler) ApplyTemplate(sess *session.Session, own bool) ([]string, error) {
 	gw := h.gameWorld
 	if gw == nil || h.store == nil || h.inventoryStore == nil {
 		return nil, errors.New("the server has no character store")
@@ -221,7 +226,11 @@ func (h *CharacterHandler) ApplyTemplate(sess *session.Session) ([]string, error
 		return nil, fmt.Errorf("the tunar: %w", err)
 	}
 	economy.GMChange(sid, player.Name, purse-snap.Tunar)
-	added, err := h.store.GrantEveryClassSpell(sid, snap.Class)
+	grant := h.store.GrantEveryClassSpell
+	if !own {
+		grant = h.store.GrantClassSpells
+	}
+	added, err := grant(sid, snap.Class)
 	if err != nil {
 		return nil, fmt.Errorf("the spells: %w", err)
 	}

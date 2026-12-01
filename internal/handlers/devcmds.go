@@ -52,8 +52,9 @@ func (h *ChatHandler) SetStores(p progressStore, t purseStore) {
 	h.progress, h.purse = p, t
 }
 
-// SetTemplate gives #template its work (CharacterHandler.ApplyTemplate).
-func (h *ChatHandler) SetTemplate(fn func(*session.Session) ([]string, error)) {
+// SetTemplate gives #template its work (CharacterHandler.ApplyTemplate): own is
+// whether the character is the GM's own.
+func (h *ChatHandler) SetTemplate(fn func(sess *session.Session, own bool) ([]string, error)) {
 	h.template = fn
 }
 
@@ -670,7 +671,10 @@ func (h *ChatHandler) setTunar(sess *session.Session, player *entity.Player, amo
 // templateCommand is #template (template.go): a character at 60, its class's
 // spells, 1,000,000 tunar and the best gear it may wear. The GM's own, or (the
 // user, 2026-11-07: "let gms /template a player") the player it names, in the world
-// now, who is told. The GM reads what it came to.
+// now, who is told. The GM reads what it came to. On any character but the one
+// the GM plays (a player's, another GM's) it gives the normal class abilities
+// alone (GrantClassSpells: no mastery, master class, epic or quest-earned one)
+// and no mastery points (the owner's rule, board #704, 2026-12-01).
 func (h *ChatHandler) templateCommand(gm *session.Session, args []string) {
 	if h.template == nil {
 		h.gmReply(gm, "Template: this server keeps no characters")
@@ -684,17 +688,19 @@ func (h *ChatHandler) templateCommand(gm *session.Session, args []string) {
 		}
 		sess = ts
 	}
-	lines, err := h.template(sess)
+	own := sess == gm
+	lines, err := h.template(sess, own)
 	if err != nil {
 		h.gmReply(gm, "Template: "+err.Error())
 		return
 	}
-	if sess != gm {
-		SendColoredChat(sess, "A GM gave your character the template: level 60, your class's spells, 1,000,000 tunar, the best gear you may wear, and mastery points.", 255, 255, 0)
+	if !own {
+		SendColoredChat(sess, "A GM gave your character the template: level 60, your class's normal abilities, 1,000,000 tunar and the best gear you may wear.", 255, 255, 0)
 	}
 	// and the mastery points, to the most a character holds, spent and
-	// unspent (the user: "let template also give 1500 CM points to the GM")
-	if h.gameWorld != nil {
+	// unspent (the user: "let template also give 1500 CM points to the GM"):
+	// the GM's own character alone (board #704)
+	if h.gameWorld != nil && own {
 		switch give, m, ok, err := h.giveMastery(sess, entity.MasteryCap); {
 		case !ok:
 		case err != nil:

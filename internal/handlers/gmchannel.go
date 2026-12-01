@@ -329,11 +329,11 @@ func buildGMPrompt(name string) []byte {
 // boot (a PS2), whichever comes.
 func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 	if !h.isGM(sess) {
-		// no character is drawn "[Test] Name" since the sub GMs lost the tag
-		// (the owner, 2026-12-01; entity/testtag.go): one kept over a restart
-		// is bare again
+		// a sub GM's character is drawn "[Test] Name" (entity/testtag.go; the
+		// tag given back 2026-12-01, its moves alone kept), an account no
+		// longer one's bare again
 		if h.gameWorld != nil {
-			h.gameWorld.SetPlayerSubGM(sess, false)
+			h.gameWorld.SetPlayerSubGM(sess, h.isSubGM(sess))
 		}
 		if h.isSubGM(sess) {
 			queueReliable(sess, protocol.OpcodeGMTriggers, buildTriggerNamesOffer())

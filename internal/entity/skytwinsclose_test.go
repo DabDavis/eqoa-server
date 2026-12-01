@@ -190,3 +190,55 @@ func TestSkyTwinsWonRaidKeepRestart(t *testing.T) {
 		}
 	}
 }
+
+// Once its owner, the last raider, has died, a mercenary's pet fights no more,
+// though the owner's press from range had sent it. The twins reset once, and
+// neither the pet nor the mercenary pulls them again.
+func TestSkyTwinsWipeWithAMercsPet(t *testing.T) {
+	r := newSkyTwinsFall(t, 1, skyTwinsIsle{})
+	w, owner, talon := r.w, r.ps[0], r.twin(0)
+	r.stand(0, talon.X, talon.Z-25)
+	w.mu.Lock()
+	kit := MercKit{Class: 0, Level: 60, Name: "Merc", Base: [7]int{300, 100, 100, 300}, Gear: Gear{WeaponCond: 1, WeaponDamage: 60}}
+	ms := w.spawnMercLocked(owner, 1, kit, MercAssist, r.now)
+	g := w.formGroupLocked(owner)
+	g.Members = append(g.Members, ms.npc.ServerID)
+	pet := &NPC{ServerID: 940201, Name: "Merc's Pet", Level: 60, Owner: owner.ServerID, mercPet: ms, World: 19,
+		X: owner.X, Y: isleY, Z: owner.Z - 2}
+	w.putNPCLocked(pet)
+	w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+	ms.pet = &petState{owner: owner, npc: pet, stance: petDefensive}
+	for _, n := range []*NPC{ms.npc, pet} {
+		n.Instance, n.HP, n.MaxHP = r.in.id, skyTwinsTestHP, skyTwinsTestHP
+	}
+	owner.AutoAttack, owner.AttackTarget = true, talon.ServerID
+	w.mu.Unlock()
+	r.run(200*time.Millisecond, nil)
+	owner.AutoAttack = false // a tap
+	for start := r.now; talon.Threats[pet.ServerID] == 0 || ms.target != talon.ServerID; {
+		if r.now.Sub(start) > 15*time.Second {
+			t.Fatalf("the pet (sent to %d, on %d) has %d threat, and its mercenary is on %d", ms.petCall, ms.pet.target,
+				talon.Threats[pet.ServerID], ms.target)
+		}
+		r.run(100*time.Millisecond, nil)
+	}
+	if !r.f.active {
+		t.Fatal("the pet pulled no one")
+	}
+	r.kill(0)
+	r.run(200*time.Millisecond, nil)
+	r.run(15*time.Second, func() {
+		if r.f.active || r.in.raidPull != nil || talon.HP != talon.MaxHP || len(talon.Threats)+len(r.twin(1).Threats) != 0 {
+			t.Fatalf("after the wipe: a pull %v, %d of %d health, threats %v and %v", r.f.active, talon.HP, talon.MaxHP, talon.Threats, r.twin(1).Threats)
+		}
+	})
+	resets := 0
+	for _, line := range r.divers[0].lines {
+		if strings.HasPrefix(line, "The twins retreat") {
+			resets++
+		}
+	}
+	if resets != 1 || ms.petCall != 0 {
+		t.Errorf("%d resets in one wipe, and the pet is still sent to %d", resets, ms.petCall)
+	}
+}

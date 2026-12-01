@@ -468,6 +468,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 		// the session down. One that shows none ignores the offer, as at the world entry.
 		SendMemoryBoardOffer(sess)
 	}
+	resumeMailOffer(sess)
 	if q := Quests(); q != nil {
 		q.oweSpawns(player.CharServerID, ex.QuestSpawns)
 	}

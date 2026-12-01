@@ -141,6 +141,10 @@ type Session struct {
 	// mailLiveForms is the client's answer to the mail form offer
 	// (OpcodeMailForm, handlers/mail.go): it sends SOE's live mail forms.
 	mailLiveForms bool
+	// mailRealms is the rest of that answer: it keeps the server's mark in a
+	// name a gram is for ("v.Bob", shardchat.Address). One that sends the live
+	// forms and did not say so drops the dot ("Vbob").
+	mailRealms bool
 	// mailAttach is the client's answer to the mail attachments' offer
 	// (OpcodeMailAttach, handlers/mailattach.go): it shows and takes what a
 	// gram carries.
@@ -386,6 +390,22 @@ func (s *Session) SetMailLiveForms(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.mailLiveForms = on
+}
+
+// SetMailRealms records whether the client said it keeps the server's mark in
+// a name a gram is for.
+func (s *Session) SetMailRealms(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mailRealms = on
+}
+
+// MailRealms is whether the client said it keeps the server's mark in a name a
+// gram is for ("v.Bob").
+func (s *Session) MailRealms() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mailRealms
 }
 
 // SetMailAttach records the client's answer to the mail attachments' offer.

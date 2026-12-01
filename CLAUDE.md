@@ -294,10 +294,10 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Capture the flag, the siege | `entity/ctf*.go`, `entity/siege.go`, `handlers/ctf.go`, `handlers/siege.go`, `world.ctf`, `world.siege` |
 | Player homes (instanced world) | `entity/homes.go`, `handlers/homes.go`, `world.homes` |
 | Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`; its boss dead, the copy is locked to the players in the fight, their loot alone, and closes 5 min after the last roll, or sooner once everyone has left, `entity/raidclose.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
-| Mail, resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
+| Mail (to the other server too, as "v.Name"/"s.Name", text alone: never let items or tunar cross), resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailshard.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
 | Bug reports as petitions with the server's view | `handlers/bugreport.go`, `petitionview.go`; bug board `handlers/bugboard.go` |
 | Idea Contributors board (adopted feature requests) | `handlers/ideaboard.go`, table `petitionadopted`; mark with `tools/adopt_feature.py` or the panel's Adopted features |
-| Board of Memories ("Find old friends": who players were on other servers, searched and written to without saying who they are here; a letter goes by its row id to every character of the account, each copy for that character alone; the same answer whatever happened to it and limits by row, never by account: keep it so), vanilla's window and its form to register in 0x7ED8/0x7ED9, boxes and typed lines (each asked for in a box as well as the chat) for the rest | `handlers/memoryboard.go`, `database/memoryboard.go` (table `memoryboard`), `MailHandler.deliverToAccount`, `tools/memoryboard_20261129.py`; a titled board's second plate `entity/boardplate.go` |
+| Board of Memories ("Find old friends": who players were on other servers, searched and written to without saying who they are here; a letter goes by its row id to every character of the account, each copy for that character alone; the same answer whatever happened to it and limits by row, never by account: keep it so), one board on both servers kept in the accounts' owner's database (Heirloom; a shown character is checked by its own server, a letter goes to both), vanilla's window and its form to register in 0x7ED8/0x7ED9, boxes and typed lines (each asked for in a box as well as the chat) for the rest | `handlers/memoryboard.go`, `handlers/memoryshare.go`, `database/memoryboard.go` (table `memoryboard`), `MailHandler.deliverToAccount`, `tools/memoryboard_20261129.py`; a titled board's second plate `entity/boardplate.go` |
 | Camp fix reports | `handlers/campfixreview.go`, `cmd/campfixfile` |
 | Character transfers | `internal/transfers`, `database/transfers.go`, `internal/charmove` |
 | Password resets, account e-mail | `tcp/accountpassword.go`, `internal/accountmail`, `internal/mailer`, `tcp/station*.go`, `handlers/emailgate.go` |
@@ -450,8 +450,13 @@ The PS2 CLIENT (and its decomp) and packet captures are the source of truth, not
 
 ## Shards: several game servers behind one login
 
-A shard is a process of its own (database, characters, guilds, mail, log, panel, keep restart); they share the
+A shard is a process of its own (database, characters, guilds, mailboxes, log, panel, keep restart); they share the
 list, the accounts and the collision.
+
+- **Two links join them**, both over the panels on one machine (`gmweb/shardchat.go`; Heirloom connects to Live, each
+  link with a credential of its own): the chat's (`internal/shardchat`) and the mail's and the Board of Memories'
+  (`internal/shardpost`, an ask and its answer, 2 s at most). Never ask holding a game or world lock, nor from an answer. A
+  Live from before a link (404) leaves Heirloom on its own.
 
 - **The list** (`shards` in config, `handlers.ShardList`, 0x07B3): every process carries the same. CLIENT keeps a
   name of 31 characters and draws it whole only under 237 pixels (`ShardNameWidth` warns at start).

@@ -641,9 +641,10 @@ var catalog = map[string]tableNote{
 			"(handlers/memoryboard.go): a row a character, its alts each a row of their own. Players see the name, guild " +
 			"and server, and how many accounts claim one name on one server; the account is never shown, nor who the " +
 			"player is here unless it chose to show a character. Delete a row to take a bad name down (a main's alts " +
-			"too). Never tell one player whose account a row is.",
+			"too). Never tell one player whose account a row is. Heirloom and Live show one board, kept in Heirloom's " +
+			"table: Live's stays empty.",
 		Live:   "At the next look at the board.",
-		Show:   []string{"id", "name", "guild", "server", "main", "accountid", "shown", "added"},
+		Show:   []string{"id", "name", "guild", "server", "main", "accountid", "shown", "shownon", "added"},
 		Search: []string{"name", "guild", "server"},
 		Cols: map[string]colNote{
 			"accountid": {Label: "Account", Ref: "accountinfo", Help: "who registered it: private"},
@@ -653,6 +654,7 @@ var catalog = map[string]tableNote{
 			"guild":     {Label: "Guild", Help: "its guild there, empty for none"},
 			"shown":     {Label: "Shown as", Help: "the character here shown beside a main and its alts (characters.serverid), 0 hidden"},
 			"shownname": {Label: "Shown name", Help: "its name as it was shown: a character of another name there is hidden"},
+			"shownon":   {Label: "Shown on", Help: "the other server the shown character is of (v: Live), empty for this one"},
 			"added":     {Label: "Added", Format: "stamp"},
 		},
 	},

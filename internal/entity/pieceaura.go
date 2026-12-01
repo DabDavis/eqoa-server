@@ -449,7 +449,7 @@ func (w *World) NPCPieceAurasOf(n *NPC) *PieceAuras {
 	if n == nil {
 		return nil
 	}
-	if n.hoptorPaladin() {
+	if n.hoptorGuard() {
 		return &hoptorSwordGlow
 	}
 	var own *[database.CharAuraSlots]database.ItemAura

@@ -24,16 +24,23 @@ type hoptorFight struct {
 }
 
 const (
-	virtueSword      = 0x88EC092D
-	gukFroglokKnight = 337378828 // the model of the Heroic Guk froglok templar
-	hoptorShieldName = "Lord Hoptor (Shielded)"
+	hoptorGuardName   = "Froglok Shadow Knight"
+	shadowKnightClass = 3
+	virtueSword       = 0x88EC092D
+	gukFroglokKnight  = 337378828 // the model of the Heroic Guk froglok templar
+	hoptorShieldName  = "Lord Hoptor (Shielded)"
 )
 
 var hoptorShell = database.NPCTint{Name: "lord hoptor (shielded)", Color: 0xFFFFFFFF, Glow: 0x3060FFFF, AuraKind: database.AuraShell}
 var hoptorSwordGlow = PieceAuras{AuraMainHand: {Kind: database.AuraEpic, Source: virtueSword}}
 
 func (w *World) isHoptorLocked(n *NPC) bool {
-	if n.CopyOf != hoptorRow || n.stepPlaced || n.Dead || n.Owner != 0 || n.World != 14 || !w.gukWardEnabled {
+	return !n.Dead && n.Owner == 0 && w.heroicHoptorLocked(n)
+}
+
+// The regular Guk lord has the same name and a different spawn row.
+func (w *World) heroicHoptorLocked(n *NPC) bool {
+	if n.CopyOf != hoptorRow || n.stepPlaced || n.World != 14 || !w.gukWardEnabled {
 		return false
 	}
 	in := w.dungeons.insts[n.Instance]
@@ -44,8 +51,8 @@ func (n *NPC) hoptorShielded() bool {
 	return n.tfight != nil && n.tfight.hoptor != nil && n.gukProtected
 }
 
-func (n *NPC) hoptorPaladin() bool {
-	return n.add != nil && n.add.by != nil && n.add.by.CopyOf == hoptorRow && n.Name == "Froglok Paladin"
+func (n *NPC) hoptorGuard() bool {
+	return n.add != nil && n.add.by != nil && n.add.by.CopyOf == hoptorRow && n.Name == hoptorGuardName
 }
 
 func (w *World) gukSayLocked(h *NPC, words string) {
@@ -75,6 +82,8 @@ func (w *World) openHoptorLocked(h *NPC) {
 	w.gukSayLocked(h, "To me, my oathsworn! Swords at my flanks. Let no blade reach your lord!")
 	w.hoptorRaiseShieldLocked(h)
 	p := w.hoptorTargetLocked(h)
+	level := max(1, h.Level-2)
+	hp := max(1, h.MaxHP/5)
 	for i, side := range [...]float64{-math.Pi / 2, math.Pi / 2} {
 		x, y, z := h.X, h.Y, h.Z
 		s, c := math.Sincos(float64(h.Facing) + side)
@@ -86,12 +95,11 @@ func (w *World) openHoptorLocked(h *NPC) {
 				break
 			}
 		}
-		hp := max(1, h.MaxHP/5)
-		g := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Froglok Paladin", Temporary: true, NoLoot: true,
+		g := &NPC{ServerID: w.allocFreeIDLocked(), Name: hoptorGuardName, Temporary: true, NoLoot: true,
 			World: h.World, Instance: h.Instance, ModelID: gukFroglokKnight, Size: h.Size, Race: h.Race,
-			Level: h.Level, Class: 2, HP: hp, MaxHP: hp, PrimaryWeapon: virtueSword,
+			Level: level, Class: shadowKnightClass, HP: hp, MaxHP: hp, PrimaryWeapon: virtueSword,
 			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Facing: h.Facing, SpawnFacing: h.Facing,
-			tmpl: h.tmpl, add: &addTie{by: h, fight: h.tfight, pct: 50, level: h.Level, class: 2}}
+			tmpl: h.tmpl, add: &addTie{by: h, fight: h.tfight, pct: 50, level: level, class: shadowKnightClass}}
 		w.putNPCLocked(g)
 		w.SpatialIndex.Insert(g.ServerID, x, z)
 		f.guards[i] = g.ServerID
@@ -133,7 +141,7 @@ func (w *World) hoptorTakesLocked(h *NPC, damage int) int {
 }
 
 func (w *World) hoptorDeathLocked(n *NPC) {
-	if n.hoptorPaladin() {
+	if n.hoptorGuard() {
 		h := n.add.by
 		if h.Dead || h.tfight != n.add.fight || !h.hoptorShielded() {
 			return

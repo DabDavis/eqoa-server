@@ -44,7 +44,7 @@ func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {
 		t.Fatal("missing guards on opposite sides")
 	}
 	for _, g := range []*NPC{a, b} {
-		if g.Class != 2 || g.Instance != h.Instance || g.CurrentEnemy != p.ServerID || g.ModelID != gukFroglokKnight || !g.CorpseOfNothing() || g.PrimaryWeapon != virtueSword || w.NPCPieceAurasOf(g)[AuraMainHand].Kind != database.AuraEpic {
+		if g.Name != "Froglok Shadow Knight" || g.Class != 3 || g.figures().Class != 3 || g.Instance != h.Instance || g.CurrentEnemy != p.ServerID || g.ModelID != gukFroglokKnight || !g.CorpseOfNothing() || g.PrimaryWeapon != virtueSword || w.NPCPieceAurasOf(g)[AuraMainHand].Kind != database.AuraEpic {
 			t.Fatal("wrong guard class, instance, target, appearance or loot")
 		}
 	}
@@ -62,6 +62,26 @@ func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {
 	buf = putNPCUpdate(make([]byte, EntityStateSize), 1, h)
 	if !b.Dead || h.hoptorShielded() || h.NPCType&0x80 != 0 || bytes.Contains(buf, []byte("(Shielded)")) || f.phase != hoptorDuel {
 		t.Fatal("second guard did not lower shield")
+	}
+}
+
+func TestHoptorShadowKnightScalingAndSpells(t *testing.T) {
+	r, _, h, _ := ambushRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	h.Level, h.MaxHP, h.HP = 66, 501, 330
+	tap := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityLifetap, Classes: []int{3, 11}}}
+	tap.byClass[3] = []*CastSpell{{Name: "Knight tap", Level: 64}, {Name: "Higher tap", Level: 65}}
+	heal := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityHeal, Classes: []int{2, 9}}, pinned: &CastSpell{Name: "Paladin heal"}}
+	h.tmpl = &ClassTemplate{abilities: []templateAbility{tap, heal}}
+	w.spellHitLocked(p, r.ss[0], h, 1, numberProc)
+	for _, id := range h.tfight.hoptor.guards {
+		g := w.NPCs[id]
+		if g.Level != 64 || g.figures().Level != 64 || g.HP != 100 || g.MaxHP != 100 {
+			t.Fatalf("guard level %d, combat level %d, HP %d/%d", g.Level, g.figures().Level, g.HP, g.MaxHP)
+		}
+		if w.templateCastLocked(g, 1, p.ServerID, r.now) || !w.templateCastLocked(g, 0, p.ServerID, r.now) || w.npcCasts[len(w.npcCasts)-1].spell != tap.byClass[3][0] {
+			t.Fatal("guard failed to select its level's Shadow Knight lifetap")
+		}
 	}
 }
 
@@ -103,6 +123,10 @@ func TestHoptorAmbushPrekillAndShardScope(t *testing.T) {
 	for _, shard := range []string{"heirloom", "live"} {
 		r, _, h, a := ambushRig(t, shard)
 		other := enterGukWard(t, r, 1)
+		line, _ := r.w.undeadStartLocked([]EntityID{h.ServerID})
+		if (line == "") != (shard == "heirloom") || r.w.undeadLocked(a) || r.w.undeadLocked(&NPC{Name: "Lord Hoptor", ServerID: 107812}) {
+			t.Fatalf("wrong undead eligibility on %s", shard)
+		}
 		if shard == "heirloom" {
 			r.w.killNPC(a)
 			defeatHoptorGuards(t, r, h)

@@ -491,7 +491,7 @@ func TestSkyTwinsDealEveryKindOfDamageOnce(t *testing.T) {
 			s := newSkyTwinsSide(t)
 			w, now := s.w, s.now
 			twin, other := s.twin(i), s.twin(1-i)
-			crit := [2]int{2969, 1307}[i]
+			crit := skyTwinsInstalled(t, i).SpecialFixed
 			twin.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleePct: 100, TakenPct: 100, SpecialFixed: crit, SpecialEvery: 10},
 				areaRampage: &database.TemplateAbility{Kind: database.AbilityRampage, Radius: 10, DamagePct: 100}}
 			w.updateAggro(twin, s.p.ServerID, 10)

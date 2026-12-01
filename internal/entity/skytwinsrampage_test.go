@@ -34,7 +34,7 @@ func newSkyTwinsRampage(t *testing.T, i int) (*skyTwinsSide, *NPC) {
 	s := newSkyTwinsSide(t)
 	skyTwinsTestSign(s.w)
 	for k := range 2 {
-		s.twin(k).tmpl = skyTwinsRampager()
+		s.twin(k).tmpl = skyTwinsTraits(t, k, skyTwinsRampager())
 	}
 	twin := s.twin(i)
 	s.w.updateAggro(twin, s.p.ServerID, 10)
@@ -405,7 +405,7 @@ func TestSkyTwinsRampageIsNotCalledOff(t *testing.T) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			twin, other := w.skyTwinLocked(f, 0), w.skyTwinLocked(f, 1)
-			twin.tmpl, other.tmpl = skyTwinsRampager(), skyTwinsRampager()
+			twin.tmpl, other.tmpl = skyTwinsTraits(t, 0, skyTwinsRampager()), skyTwinsTraits(t, 1, skyTwinsRampager())
 			for _, n := range []*NPC{twin, other} {
 				w.SpatialIndex.Remove(n.ServerID, n.X, n.Z)
 			}

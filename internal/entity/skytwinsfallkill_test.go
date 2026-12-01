@@ -719,10 +719,10 @@ func TestSkyTwinsFallHoldsATwinOnlySoLong(t *testing.T) {
 // A step a twin doesn't take after its falling target, off the isle or past
 // its leash, leaves all of it as it was.
 func TestSkyTwinsFallUndoesAllOfAStep(t *testing.T) {
-	for _, past := range []string{"the rim", "its leash"} {
+	for k, past := range []string{"the rim", "its leash", "the rim", "its leash"} {
 		for _, under := range [][2]bool{{true, false}, {false, true}, {false, false}} {
 			r := newSkyTwinsHard(t)
-			n, w := r.twin(0), r.w
+			n, w := r.twin(k/2), r.w
 			x, z, to := isleX-isleR+0.3, isleZ, isleX-isleR-20
 			if past == "its leash" {
 				x, z, to = n.SpawnX-54.8, n.SpawnZ, n.SpawnX-64
@@ -739,11 +739,11 @@ func TestSkyTwinsFallUndoesAllOfAStep(t *testing.T) {
 			n.under, n.wasUnder = under[0], under[1]
 			_, giveUp := w.skyTwinsChaseFallLocked(n, r.p, r.now.Add(400*time.Millisecond))
 			if n.X != x || n.Z != z || n.Y != isleY || n.under != under[0] || n.wasUnder != under[1] || n.moving() || giveUp {
-				t.Errorf("past %s: at (%.2f, %.2f, %.2f) from (%.2f, %.2f), under %v and %v from %v, moving %v, giving up %v", past,
+				t.Errorf("%s past %s: at (%.2f, %.2f, %.2f) from (%.2f, %.2f), under %v and %v from %v, moving %v, giving up %v", n.Name, past,
 					n.X, n.Y, n.Z, x, z, n.under, n.wasUnder, under, n.moving(), giveUp)
 			}
-			if r.f.held[0].last.IsZero() {
-				t.Errorf("past %s: it took no step, and isn't held back", past)
+			if r.f.held[k/2].last.IsZero() {
+				t.Errorf("%s past %s: it took no step, and isn't held back", n.Name, past)
 			}
 			w.mu.Unlock()
 		}

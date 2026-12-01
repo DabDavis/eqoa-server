@@ -3,8 +3,10 @@ package entity
 import (
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -37,6 +39,44 @@ func readSkyTwinsRoom(t *testing.T) (uint8, skyTwinsRoom) {
 	return uint8(recipe.World), rooms[0]
 }
 
+// skyTwinsInstalled is the numbers the raid's installer gives a twin.
+func skyTwinsInstalled(t *testing.T, i int) database.ClassTemplate {
+	t.Helper()
+	tool, err := os.ReadFile("../../tools/mythic_sky_twins.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out database.ClassTemplate
+	for _, row := range []struct {
+		line string
+		into []any
+	}{
+		{`    ` + []string{"TALON", "BULWARK"}[i] + `: \("[^"]+", (\d+), (\d+), (\d+), (\d+), ([\d.]+), \d+, \d+, \d+\),`,
+			[]any{&out.HPPct, &out.TakenPct, &out.MeleePct, &out.SpecialFixed, &out.RunSpeed}},
+		{`RESIST = \("([^"]+)", (\d+)\)`, []any{&out.ResistKind, &out.ResistPct}},
+	} {
+		found := regexp.MustCompile(`(?m)^` + row.line).FindStringSubmatch(string(tool))
+		if found == nil {
+			t.Fatalf("the installer has no line like %s", row.line)
+		}
+		for k, into := range row.into {
+			if _, err := fmt.Sscan(found[k+1], into); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return out
+}
+
+// skyTwinsTraits gives a twin's template the resist and the run speed the
+// installer does.
+func skyTwinsTraits(t *testing.T, i int, tmpl *ClassTemplate) *ClassTemplate {
+	t.Helper()
+	installed := skyTwinsInstalled(t, i)
+	tmpl.ResistKind, tmpl.ResistPct, tmpl.RunSpeed = installed.ResistKind, installed.ResistPct, installed.RunSpeed
+	return tmpl
+}
+
 func newSkyTwins(t *testing.T, players int) *dungeonsRig {
 	t.Helper()
 	r := newDungeons(t, players)
@@ -48,9 +88,10 @@ func newSkyTwins(t *testing.T, players int) *dungeonsRig {
 	}
 	for i, actor := range []struct{ name, place string }{{SkyTwinsTalonName, "talon"}, {SkyTwinsBulwarkName, "bulwark"}} {
 		spot := room.Layout[actor.place]
+		tmpl := &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleeFixed: 300, MeleePct: 100, TakenPct: 100}}
 		n := &NPC{ServerID: EntityID(930901 + i), Name: actor.name, Level: 65, World: world, HP: 10000, MaxHP: 10000,
 			ModelID: 2957408071, Size: 1.4, X: spot[0], Y: spot[1], Z: spot[2], SpawnX: spot[0], SpawnY: spot[1], SpawnZ: spot[2],
-			tmpl: &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleeFixed: 300, MeleePct: 100, TakenPct: 100}}}
+			tmpl: skyTwinsTraits(t, i, tmpl)}
 		r.w.putNPCLocked(n)
 		r.w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
 	}
@@ -612,16 +653,16 @@ func TestSkyTwinsTankPressure(t *testing.T) {
 	f := &skyTwinsFight{bosses: [2]EntityID{1001, 1002}}
 	armour := [4]int{2500, 4500, 6850, 10000}
 	twins := [2]struct {
-		name       string
-		melee, cap int
-		quad       [len(armour)]float64
+		name string
+		cap  int
+		quad [len(armour)]float64
 	}{
-		{"Talon", 2616, 1950, [...]float64{7772.5, 7169.8, 6643.5, 6289.5}},
-		{"Bulwark", 1173, 900, [...]float64{3553.1, 3215.0, 2979.3, 2821.0}},
+		{"Talon", 1950, [...]float64{7772.5, 7169.8, 6643.5, 6289.5}},
+		{"Bulwark", 900, [...]float64{3553.1, 3215.0, 2979.3, 2821.0}},
 	}
-	for i, twin := range twins {
+	for i := range twins {
 		n := &NPC{ServerID: f.bosses[i], Level: 65, skyTwins: f, X: float32(i) * skyTwinsNeutral,
-			tmpl: &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleePct: twin.melee}}}
+			tmpl: &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleePct: skyTwinsInstalled(t, i).MeleePct}}}
 		w.NPCs[n.ServerID] = n
 	}
 	for i, twin := range twins {

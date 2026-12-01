@@ -42,10 +42,12 @@ ACTORS = (
     (462, 0, "Freeport Announcements", 1786918188, SIGN, "sign"),
 )
 TEMPLATES = {
-    # Name, hp_pct, taken_pct, melee_pct, crit damage, breath, debuff, opening offset.
-    TALON: ("mythic sky talon", 7752, 100, 2616, 2969, 905005, 905007, 0),
-    BULWARK: ("mythic sky bulwark", 17889, 60, 1173, 1307, 905006, 905008, 16),
+    # Name, hp_pct, taken_pct, melee_pct, crit damage, run_speed (0: a
+    # creature's usual), breath, debuff, opening offset.
+    TALON: ("mythic sky talon", 7752, 100, 2616, 2969, 0, 905005, 905007, 0),
+    BULWARK: ("mythic sky bulwark", 17889, 60, 1173, 1307, 11.48, 905006, 905008, 16),
 }
+RESIST = ("CR", 30)  # both twins' resist_kind and resist_pct
 SPELLS = {
     905005: ("Talon's Breath", "fr", "breath"),
     905006: ("Bulwark's Breath", "cr", "breath"),
@@ -174,16 +176,18 @@ def apply(db, actors, spells, nodes):
         spell_ids[source_id] = spell_id
         written += [("spellpattern", (spell_id,)), ("spelleffect", (spell_id,))]
 
-    for template, hp, taken, melee, crit, breath, debuff, offset in TEMPLATES.values():
+    for template, hp, taken, melee, crit, speed, breath, debuff, offset in TEMPLATES.values():
         abilities = [
             {"kind": "aoe", "spell_id": spell_ids[breath], "every": 32, "first": 12 + offset, "cast": 3},
             {"kind": "debuff", "spell_id": spell_ids[debuff], "every": 64, "first": 5 + offset, "cast": 1},
             {"kind": "rampage", "every": 32, "first": 20 + offset, "radius": 10, "damage_pct": 100},
         ]
         db.execute("""INSERT INTO classtemplates
-                      (name,class,hp_pct,taken_pct,melee_pct,special,special_fixed,special_every,abilities,note,source)
-                      VALUES (?,0,?,?,?,'Critical Hit',?,10,?,?,?)""",
-                   (template, hp, taken, melee, crit, json.dumps(abilities, separators=(",", ":")), note, SOURCE))
+                      (name,class,hp_pct,taken_pct,melee_pct,special,special_fixed,special_every,
+                       run_speed,resist_kind,resist_pct,abilities,note,source)
+                      VALUES (?,0,?,?,?,'Critical Hit',?,10,?,?,?,?,?,?)""",
+                   (template, hp, taken, melee, crit, speed, *RESIST,
+                    json.dumps(abilities, separators=(",", ":")), note, SOURCE))
         written.append(("classtemplates", (template,)))
 
     installed = []

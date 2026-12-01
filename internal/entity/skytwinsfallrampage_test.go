@@ -51,7 +51,7 @@ func newSkyTwinsEdge(t *testing.T, twin int) *skyTwinsEdge {
 	w := e.w
 	skyTwinsTestSign(w)
 	for k := range e.f.bosses {
-		tmpl := skyTwinsRampager()
+		tmpl := skyTwinsTraits(t, k, skyTwinsRampager())
 		tmpl.areaRampage.Every, tmpl.areaRampage.First, tmpl.areaRampage.DamagePct = 1000, 1000, 1000
 		tmpl.abilities = []templateAbility{{TemplateAbility: database.TemplateAbility{Kind: database.AbilityAoE},
 			every: time.Hour, first: time.Hour, pinned: skyTwinsTestBreath(990002+k, "Test Breath", StatFR)}}

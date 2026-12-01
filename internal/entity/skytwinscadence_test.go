@@ -65,16 +65,17 @@ func skyTwinsPlay(t *testing.T, length time.Duration, later [2]float64, moves bo
 		secs := func(s float64) time.Duration { return time.Duration((s + later[i]) * float64(time.Second)) }
 		debuff := &CastSpell{SpellID: 990110 + i, Name: "Debuff", CastTime: time.Second, resist: []Stat{StatFR, StatCR}[i],
 			Def: SpellDef{Harmful: true, Duration: 24 * time.Second, Effects: []SpellEffect{{Kind: EffectStat, Stat: StatAgi, Amount: -25, AmountMax: -25}}}}
-		n.tmpl = &ClassTemplate{
-			ClassTemplate: database.ClassTemplate{MeleePct: [2]int{2616, 1173}[i], TakenPct: 100,
-				SpecialFixed: [2]int{2969, 1307}[i], SpecialEvery: 10},
+		installed := skyTwinsInstalled(t, i)
+		n.tmpl = skyTwinsTraits(t, i, &ClassTemplate{
+			ClassTemplate: database.ClassTemplate{MeleePct: installed.MeleePct, TakenPct: 100,
+				SpecialFixed: installed.SpecialFixed, SpecialEvery: 10},
 			areaRampage: &database.TemplateAbility{Kind: database.AbilityRampage, Every: 32, First: 20 + later[i], Radius: 10, DamagePct: 100},
 			abilities: []templateAbility{
 				{TemplateAbility: database.TemplateAbility{Kind: database.AbilityAoE}, every: 32 * time.Second, first: secs(12),
 					pinned: skyTwinsTestBreath(990002+i, "Breath", []Stat{StatFR, StatCR}[i])},
 				{TemplateAbility: database.TemplateAbility{Kind: database.AbilityDebuff}, every: 64 * time.Second, first: secs(5), pinned: debuff},
 			},
-		}
+		})
 		p := r.ps[i]
 		p.AC, p.Agi, p.Level = 4500, 400, 60
 		skyTwinsStep(w, p, n.X, n.Y, n.Z+6)
@@ -149,9 +150,9 @@ func TestSkyTwinsAreaCadence(t *testing.T) {
 		takes [2]float64
 	}{
 		{"the raid's own timers", [2]float64{0, 16}, false, [2]float64{1251, 580}},
-		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1144, 531}},
+		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1152, 538}},
 		{"both twins' clocks together", [2]float64{0, 0}, false, [2]float64{1251, 580}},
-		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1144, 531}},
+		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1152, 538}},
 	} {
 		lands, taken := skyTwinsPlay(t, length, tc.later, tc.moves)
 		var count [2][2]int

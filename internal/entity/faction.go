@@ -158,7 +158,24 @@ type factionCombo struct{ race, class, hum int }
 // raceFroglok is the race slot the froglok takes (handlers.RaceFroglok).
 const raceFroglok = 10
 
-// froglokInHeroicGukLocked checks the character's race and their shared dungeon instance.
+// inHeroicGukLocked is whether the creature stands in a Heroic Guk instance (a
+// dungeon instance of the "guk" dungeon in its own world). A kill there moves no
+// one's standings (factionKillLocked).
+func (w *World) inHeroicGukLocked(npc *NPC) bool {
+	if npc.Instance == 0 {
+		return false
+	}
+	in := w.dungeons.insts[npc.Instance]
+	if in == nil {
+		return false
+	}
+	d := w.dungeons.defs[in.def]
+	return d.Key == "guk" && d.World == npc.World
+}
+
+// froglokInHeroicGukLocked checks the character's race and their shared dungeon
+// instance: Heroic Guk's frogloks never attack a froglok for its standing
+// (aggro.go).
 func (w *World) froglokInHeroicGukLocked(p *Player, npc *NPC) bool {
 	if p.Race != raceFroglok || npc.Instance == 0 || p.World != npc.World || p.Instance != npc.Instance {
 		return false
@@ -797,6 +814,12 @@ func (w *World) factionKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	// every kill a player is credited with passes here (melee, a spell, a
 	// pet, a GM's #kill): the quests hear it (questhooks.go)
 	w.creditKillLocked(sess, p, npc)
+	if w.inHeroicGukLocked(npc) {
+		// a kill in Heroic Guk moves no one's standings, of any race, its
+		// killer's, a pet's or merc's owner's or a group's (the owner's rule,
+		// board #703); the quests heard it above
+		return
+	}
 	w.factions.ensure()
 	hits := w.factions.hitsAt(npc) // its name's, or its place's (factionhitareas)
 	if len(hits) == 0 {
@@ -806,9 +829,6 @@ func (w *World) factionKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	// rule, the experience's and the quests'): each takes the hits (petition
 	// 5078, a player, 2026-11-14: only the killer's standings moved)
 	for _, m := range w.killSharersLocked(p, npc) {
-		if w.froglokInHeroicGukLocked(m, npc) {
-			continue
-		}
 		ms := sess
 		if m != p {
 			ms = w.sessionOfLocked(m)

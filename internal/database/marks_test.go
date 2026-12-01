@@ -67,7 +67,7 @@ func TestQuestMarksAreTheQuestsLength(t *testing.T) {
 	}
 }
 
-// Kill marks stop at 38 an hour and start again once the hour is over; a bonus's fraction is carried
+// Kill marks stop at 46 an hour and start again once the hour is over; a bonus's fraction is carried
 // (1.3 four times: 5, with 0.2 left); a spending past the marks held is refused.
 func TestMarksHourAndFraction(t *testing.T) {
 	db := marksDB(t)
@@ -78,7 +78,7 @@ func TestMarksHourAndFraction(t *testing.T) {
 		}
 	}
 	if _, _, ok, _ := db.AwardMarks(7, MarksAward{Source: "kill", Base: 1, Bonus: 1}, now.Add(time.Minute)); ok {
-		t.Fatal("the 39th kill mark in the hour was given")
+		t.Fatal("a kill mark past the hour's cap was given")
 	}
 	// a quest's is not a kill's: no cap
 	if _, _, ok, _ := db.AwardMarks(7, MarksAward{Source: "quest", Base: 10, Bonus: 1}, now.Add(time.Minute)); !ok {

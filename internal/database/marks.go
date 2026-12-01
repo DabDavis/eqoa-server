@@ -245,9 +245,11 @@ func logMarks(tx *sql.Tx, serverID uint32, at time.Time, source string, amount i
 }
 
 // The kill marks' hour (work 1927 section 4): KillMarksAnHour kill marks, before bonuses, in
-// KillHour of world time from kill_hour_start.
+// KillHour of world time from kill_hour_start. 46 (jibrish, 2026-11-30; 38 before): a full group
+// (x1.3) in a 35% Hot zone (x1.35) earns about 80 marks each in the hour. It also sets a kill's
+// chance (handlers/marks.go killMarkChance).
 const (
-	KillMarksAnHour = 38
+	KillMarksAnHour = 46
 	KillHour        = 3600
 )
 

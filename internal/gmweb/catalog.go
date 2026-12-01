@@ -2548,7 +2548,7 @@ var catalog = map[string]tableNote{
 			"str_max..cha_max cap its stats (0 none). abilities is what it casts, as Class templates' abilities (its own " +
 			"spells pinned by spell_id; target either: its owner or itself, the lower), in place of its Pet class " +
 			"templates row's (keep_template 1: those after); that row's class and swing it keeps. stances lists the " +
-			"stances it takes (empty: all four). No row: the pet as before.",
+			"stances it takes (empty: all four); never_attacks 1: it never fights, told to or not, its type kept. No row: the pet as before.",
 		Live:   "From the next summoning: a pet out now keeps what it was summoned with.",
 		Search: []string{"name", "sheet_pet_id", "type", "note", "source"},
 		Show:   []string{"spellid", "sheet_pet_id", "name", "level", "type", "model", "hp", "ac", "wpn1_dmg", "abilities"},
@@ -2561,6 +2561,7 @@ var catalog = map[string]tableNote{
 			"level":           {Label: "Level", Help: "0: the spell's; never above the caster's"},
 			"type":            {Label: "Type", Help: "tank, melee, priest, caster or non-combat"},
 			"stances":         {Label: "Stances", Help: "passive, defensive, neutral, aggressive (empty: all four)"},
+			"never_attacks":   {Label: "Never attacks", Help: "1: the pet never fights, told to or not; its type's defence, stats and abilities stay (0: as its type fights)"},
 			"hp":              {Label: "Hit points", Help: "before the balance's pet columns; 0 its level's"},
 			"wpn1_type":       {Label: "Main hand kind", Help: "slash, blunt or pierce"},
 			"wpn2_type":       {Label: "Off hand kind", Help: "slash, blunt or pierce"},

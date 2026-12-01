@@ -795,7 +795,7 @@ func (w *World) mercHealTurnLocked(ms *mercState, now time.Time) bool {
 		return false
 	}
 	for _, low := range hurts {
-		if !w.mercSeesLocked(ms, low.mm) {
+		if !ms.mercAnyReaches(book, low.mm, now, useHeal, useHoT, useGroupHeal) || !w.mercSeesLocked(ms, low.mm) {
 			continue
 		}
 		if low.share*100 < mercEmergencyPct {
@@ -844,7 +844,7 @@ func (w *World) mercPowerTurnLocked(ms *mercState, now time.Time) bool {
 	}
 	sort.SliceStable(lows, func(i, j int) bool { return lows[i].share < lows[j].share })
 	for _, lo := range lows {
-		if !w.mercSeesLocked(ms, lo.mm) {
+		if !ms.mercAnyReaches(book, lo.mm, now, usePower) || !w.mercSeesLocked(ms, lo.mm) {
 			continue
 		}
 		x, y, z := lo.mm.place()
@@ -931,20 +931,46 @@ func (w *World) mercSeesLocked(ms *mercState, mm mercMate) bool {
 	return w.inSightLocked(m.World, m.X, m.Y, m.Z, x, y, z)
 }
 
-// mercGroupReachesLocked reports one of the merc's team in its group spell's
-// reach (its share radius, else its range) and in its sight, as the spell
-// lands (mercLandLocked). Must be called with the lock held.
-func (w *World) mercGroupReachesLocked(ms *mercState, s *CastSpell, mm mercMate) bool {
-	m := ms.npc
+// mercGroupReach is whether the merc's group spell reaches one of its team by
+// distance alone: its share radius, else its range, 0 no limit.
+func mercGroupReach(m *NPC, s *CastSpell, mm mercMate) bool {
 	reach := s.Range
 	if s.Def.ShareRadius > 0 {
 		reach = s.Def.ShareRadius
 	}
 	x, y, z := mm.place()
-	if reach > 0 && dist3(m.X, m.Y, m.Z, x, y, z) > reach {
-		return false
+	return reach <= 0 || dist3(m.X, m.Y, m.Z, x, y, z) <= reach
+}
+
+// mercGroupReachesLocked reports one of the merc's team in its group spell's
+// reach (mercGroupReach) and in its sight, as the spell lands
+// (mercLandLocked). Must be called with the lock held.
+func (w *World) mercGroupReachesLocked(ms *mercState, s *CastSpell, mm mercMate) bool {
+	return mercGroupReach(ms.npc, s, mm) && w.mercSeesLocked(ms, mm)
+}
+
+// mercAnyReaches reports a ready spell of book, of one of uses, that reaches
+// one of the merc's team by distance alone, as the turn that casts it asks. It
+// is asked before the line of sight to that one: an aggressive merc's team has
+// no distance limit (a raid member back at its bind point, half a world away),
+// and a line of sight is looked for through everything in the box between its
+// ends, so a line that long holds up the whole world, and the turn asked one
+// for each low member out of reach, every turn.
+func (ms *mercState) mercAnyReaches(book []mercSpell, mm mercMate, now time.Time, uses ...mercUse) bool {
+	x, y, z := mm.place()
+	for _, sp := range book {
+		if !slices.Contains(uses, sp.use) || !ms.mercReady(sp.s, now) {
+			continue
+		}
+		if sp.use == useGroupHeal || sp.use == usePower && sp.s.Scope == 2 {
+			if mercGroupReach(ms.npc, sp.s, mm) {
+				return true
+			}
+		} else if mercReaches(ms.npc, sp.s, x, y, z, 0) {
+			return true
+		}
 	}
-	return w.mercSeesLocked(ms, mm)
+	return false
 }
 
 // mercBuffTurnLocked is a buff the merc puts up out of a fight, if any (the

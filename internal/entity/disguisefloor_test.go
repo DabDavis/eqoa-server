@@ -77,3 +77,19 @@ func TestMasterOfDisguiseCountsAtLeastAThousandWithTheCities(t *testing.T) {
 		t.Error("the control: undisguised, Forkwatch's guard does not attack at -500")
 	}
 }
+
+// Every undead a city counts as its own sees no disguise's floor (petition
+// 3630: nine names); a living city creature still sees it.
+func TestDisguiseFloorLeavesOutEveryCityUndead(t *testing.T) {
+	for _, n := range []string{"mummified guardian", "skeletal guard", "the dead guardian", "decaying zombie",
+		"ghoul servant", "mummified servant", "necorik the ghost", "skeletal minion", "Unsettled Bones "} {
+		if !disguiseFloorExempt(n) {
+			t.Errorf("%q sees the disguise's floor, want it left out", n)
+		}
+	}
+	for _, n := range []string{"a freeport guard", "decaying watchdog", "skeleton"} {
+		if disguiseFloorExempt(n) {
+			t.Errorf("%q is left out of the floor, want it to see it", n)
+		}
+	}
+}

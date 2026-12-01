@@ -62,3 +62,40 @@ func TestIllusionBodyInEitherByteOrder(t *testing.T) {
 		t.Errorf("no table: model %#08x, want the sprite turned round as read, %#08x", m, bits.ReverseBytes32(wolf))
 	}
 }
+
+// A workbook illusion's body at a size of its own ("body_size", as a line's
+// "Body Size N"): shown at that scale whatever the bearer's own size, bounded
+// as a line's is; without it, at the bearer's own size.
+func TestWorkbookIllusionBodySize(t *testing.T) {
+	const bear uint32 = 0x13FAFD75 // a white bear body (CHAR.ESF)
+	SetModelRadii(map[uint32]float32{bear: 1, gnomeMale: 0.5})
+	t.Cleanup(func() { SetModelRadii(nil) })
+
+	form := func(extra string) CastSpell {
+		s := illusionSpell(700999, "Bear Shape", "", "")
+		s.Scope = 0
+		s.Def = SpellDefFrom("Bear Shape", "", "",
+			`{"v":1,"scope":"self","target_type":"Self","duration_s":600,"effects":[{"kind":"illusion","sprite":"0x75FDFA13"`+extra+`}]}`)
+		return s
+	}
+	cases := []struct {
+		name, extra string
+		own, want   float32
+	}{
+		{"no size: the bearer's own", "", 1, 1},
+		{"no size on a smaller bearer", "", 0.9, 0.9},
+		{"its own size", `,"body_size":0.75`, 1, 0.75},
+		{"its own size on a smaller bearer", `,"body_size":0.75`, 0.9, 0.75},
+		{"bounded below", `,"body_size":0.01`, 1, FormSizeLeast},
+		{"bounded above", `,"body_size":400`, 1, FormSizeMost},
+	}
+	for _, tc := range cases {
+		c := illusionRig(t)
+		c.p.Size = tc.own
+		c.land(t, form(tc.extra), 0xFFFFFFFF, 0)
+		m, size := channelBody(c.p)
+		if m != bear || size != tc.want {
+			t.Errorf("%s: model %#08x size %.2f, want %#08x at %.2f", tc.name, m, size, bear, tc.want)
+		}
+	}
+}

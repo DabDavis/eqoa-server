@@ -47,6 +47,8 @@ func TestWornShieldOf(t *testing.T) {
 		"Vambracers of Toxicity": {Damage: 64}, "Wristguards of Toxicity": {Damage: 64},
 		// heroic Guk's (work board 1312)
 		"Fungal Spore Tunic": {Heal: 20},
+		// the owner's (2026-12-01)
+		"Oppressive Boots": {Damage: 25},
 	} {
 		want.Item = name
 		if s, ok := of(name); !ok || s != want {

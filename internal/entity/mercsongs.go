@@ -45,10 +45,6 @@ const mercBardSpare = 50
 // mercSongLead is how long before a song runs out a bard sings it again.
 const mercSongLead = 6 * time.Second
 
-// mercPowerLow is the share of its power under which a team mate is given an
-// enchanter's power burst in a fight.
-const mercPowerLow = 50
-
 // classBard is the bard's class id.
 const classBard = 5
 
@@ -248,9 +244,9 @@ func (w *World) mercSongTurnLocked(ms *mercState, now time.Time) bool {
 	return false
 }
 
-// mercTeamBuffTurnLocked is an enchanter's proc or power on one of its team,
-// or its power burst in a fight (the file's doc). It reports a cast begun.
-// Must be called with the lock held.
+// mercTeamBuffTurnLocked is an enchanter's proc or lasting power on one of its
+// team (its power bursts: mercpower.go). It reports a cast begun. Must be
+// called with the lock held.
 func (w *World) mercTeamBuffTurnLocked(ms *mercState, now time.Time) bool {
 	m := ms.npc
 	if ms.kit.Class != classEnchanter || m.MaxPower <= 0 || w.ownFightLocked(ms.owner) {
@@ -261,32 +257,6 @@ func (w *World) mercTeamBuffTurnLocked(ms *mercState, now time.Time) bool {
 	reaches := func(s *CastSpell, mm mercMate) bool {
 		x, y, z := mm.place()
 		return mercReaches(m, s, x, y, z, 0)
-	}
-	// its power bursts in a fight: the lowest in power of its team in reach
-	if w.mercInFightLocked(ms) {
-		for _, sp := range book {
-			s := sp.s
-			if sp.use != useBuff || !sp.short || !mercGivesPower(s) || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
-				continue
-			}
-			var low *mercMate
-			lowShare := float64(mercPowerLow) / 100
-			for i := range team {
-				mm := team[i]
-				pw, top := mm.power()
-				if top <= 0 || mm.tooLow(s) || !reaches(s, mm) {
-					continue
-				}
-				if sh := float64(pw) / float64(top); sh < lowShare {
-					low, lowShare = &team[i], sh
-				}
-			}
-			if low == nil || buffOn(low.effects(), s) {
-				continue
-			}
-			w.mercCastLocked(ms, s, low.id(), false, now)
-			return true
-		}
 	}
 	if m.Power*100 < m.MaxPower*mercBuffSpare {
 		return false

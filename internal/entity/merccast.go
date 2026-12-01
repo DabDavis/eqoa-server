@@ -51,7 +51,9 @@ import (
 //     under mercPowerGiftPct, a body with no power never; its best gift that
 //     is ready and reaches it, in its sight, held while its heals are held
 //     (Heirloom petition 2551, Kang: "boon path Enchanter Merc does not have
-//     any of the boon spells. Probly why it sucks at giving power");
+//     any of the boon spells. Probly why it sucks at giving power"); a
+//     group's gift first with two or more low, then an enchanter's power
+//     burst (mercpower.go);
 //   - with no pet of its own out, its summoning (mercpet.go);
 //   - its pet's heal when it is hurt, then its pet's buffs, the best of
 //     each line kept on it (mercpetbuff.go);
@@ -81,6 +83,9 @@ import (
 //     with the taunt setting above 0 a holding tank keeps a lead, and its
 //     attacks and debuffs leave a round of its quick taunts' power
 //     (mercholdtaunt.go);
+//   - a group power tap (mercTapTurnLocked: the necromancer's Power path),
+//     only with one of its team low on power, before its debuffs and its
+//     attacks (mercpower.go);
 //   - its attacks at its target (mercAttackTurnLocked): its damage over time
 //     kept up (cast again only once the one it put on is about to run out),
 //     then its biggest hit that is ready. A healer casts them only when
@@ -155,6 +160,7 @@ const (
 	usePower             // power now for one of its team, or its group
 	useSelfPower         // power now for itself alone (a wizard's Harvest): mercSelfPowerTurnLocked
 	useDebuff            // what lasts on a creature and hurts nothing: a stat, armour or resist taken down (mercDebuffTurnLocked)
+	usePowerTap          // a creature's power drained to the group, no damage: mercTapTurnLocked
 )
 
 // MercUseName is what a merc casts a spell for, in words ("" for a spell it
@@ -167,7 +173,7 @@ func MercUseName(s *CastSpell) string {
 func (u mercUse) name() string {
 	return [...]string{useNone: "", useNuke: "hit", useDoT: "damage over time", useTaunt: "taunt", useHeal: "heal",
 		useHoT: "heal over time", useGroupHeal: "group heal", useBuff: "buff", usePower: "give power",
-		useSelfPower: "own power", useDebuff: "debuff"}[u]
+		useSelfPower: "own power", useDebuff: "debuff", usePowerTap: "power tap"}[u]
 }
 
 // MercBuffsKept is the buffs a merc of the kit keeps up, as its book holds
@@ -185,7 +191,9 @@ func MercBuffsKept(kit MercKit) []*CastSpell {
 }
 
 // atFoe is whether the use is cast at a creature.
-func (u mercUse) atFoe() bool { return u == useNuke || u == useDoT || u == useTaunt || u == useDebuff }
+func (u mercUse) atFoe() bool {
+	return u == useNuke || u == useDoT || u == useTaunt || u == useDebuff || u == usePowerTap
+}
 
 // mercSkips is whether a merc never casts the spell (the file's doc).
 func mercSkips(s *CastSpell) bool {
@@ -215,7 +223,7 @@ func mercUseOf(s *CastSpell) mercUse {
 		return useNone
 	}
 	d := &s.Def
-	var hate, hit, tick, heal, hot, lasting, gift, selfGift bool
+	var hate, hit, tap, tick, heal, hot, lasting, gift, selfGift bool
 	// a debuff: a stat (armour, a resist) taken down on the target for the
 	// spell's time; held: what holds or slows its moving (a root, a snare) or
 	// takes its hate away, which a merc never casts (mercSkips' doc)
@@ -246,11 +254,11 @@ func mercUseOf(s *CastSpell) mercUse {
 			heal = heal || e.Amount > 0 && e.Drain == DrainNone
 		case EffectPower:
 			// a foe's power drained to the caster's group (the necromancer's
-			// Power path: Power Gale to Power Vortex), cast at a foe as the
-			// Blood path's hit points are (Heirloom petition 2302,
-			// 2026-11-17: "I picked power path and they have no power path
-			// spells")
-			hit = hit || e.Amount < 0 && e.Drain == DrainGroup
+			// Power path: Power Gale to Power Vortex), cast at a foe
+			// (Heirloom petition 2302, 2026-11-17: "I picked power path
+			// and they have no power path spells"): a hit only with hit
+			// points taken too, else a power tap (mercpower.go)
+			tap = tap || e.Amount < 0 && e.Drain == DrainGroup
 			// power given now to a friend (the enchanter's Boon path: Power
 			// Jet to Power Boon; Heirloom petition 2551, Kang: "boon path
 			// Enchanter Merc does not have any of the boon spells")
@@ -272,6 +280,8 @@ func mercUseOf(s *CastSpell) mercUse {
 			return useTaunt
 		case hit:
 			return useNuke
+		case tap:
+			return usePowerTap
 		case tick:
 			return useDoT
 		case debuff && !held && !hate && d.lasts():
@@ -543,13 +553,18 @@ func mercWorth(s *CastSpell, u mercUse, b *Player) float64 {
 // mercReady is whether the merc may begin the spell now: its lockout over,
 // the arts' cooldown for an art, its power.
 func (ms *mercState) mercReady(s *CastSpell, now time.Time) bool {
+	return ms.npc.Power >= s.PowerCost && ms.mercOffLockout(s, now)
+}
+
+// mercOffLockout is mercReady but for its power.
+func (ms *mercState) mercOffLockout(s *CastSpell, now time.Time) bool {
 	if until, ok := ms.ready[s.SpellID]; ok && now.Before(until) {
 		return false
 	}
 	if isArt(s) && now.Before(ms.artReady) {
 		return false
 	}
-	return ms.npc.Power >= s.PowerCost && (s.Def.ReqEquip == "" || equipFits(ms.body, s.Def.ReqEquip))
+	return s.Def.ReqEquip == "" || equipFits(ms.body, s.Def.ReqEquip)
 }
 
 // mercReaches is whether the spell reaches from the merc to a place: its
@@ -559,11 +574,12 @@ func mercReaches(m *NPC, s *CastSpell, x, y, z, extra float32) bool {
 }
 
 // mercCastTurnLocked is the merc's cast this turn, if any (the file's doc):
-// a heal, else a power gift, else its pet's summoning, heal or buff, else out of a fight a
-// buff, else a tank's taunt, else an attack. It reports a cast begun. Must
-// be called with the lock held.
+// a heal, else a power gift or burst, else its pet's summoning, heal or buff,
+// else out of a fight a buff, else a tank's taunt, else a power tap, a debuff
+// or an attack. It reports a cast begun. Must be called with the lock held.
 func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
-	if w.mercHealTurnLocked(ms, now) || w.mercPowerTurnLocked(ms, now) || w.mercSelfPowerTurnLocked(ms, now) {
+	if w.mercHealTurnLocked(ms, now) || w.mercPowerTurnLocked(ms, now) || w.mercBurstTurnLocked(ms, now) ||
+		w.mercSelfPowerTurnLocked(ms, now) {
 		return true
 	}
 	// an alchemist's draught for its power, its Master Class's buff and heal
@@ -579,8 +595,8 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 	if w.mercPetCareTurnLocked(ms, now) { // its pet's heal, then its pet's buffs (mercpetbuff.go)
 		return true
 	}
-	// a bard's songs kept up, an enchanter's procs and power on its team, in
-	// a fight or out of one (mercsongs.go)
+	// a bard's songs kept up, an enchanter's procs and lasting power on its
+	// team, in a fight or out of one (mercsongs.go)
 	if w.mercSongTurnLocked(ms, now) || w.mercTeamBuffTurnLocked(ms, now) {
 		return true
 	}
@@ -591,6 +607,9 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 		return w.mercBuffTurnLocked(ms, now)
 	}
 	if ms.role == roleTank && w.mercTauntTurnLocked(ms, t, now) {
+		return true
+	}
+	if w.mercTapTurnLocked(ms, w.NPCs[ms.target], now) { // its team low on power (mercpower.go)
 		return true
 	}
 	if w.mercDebuffTurnLocked(ms, w.NPCs[ms.target], now) { // its debuffs kept up on its target
@@ -844,6 +863,10 @@ func (w *World) mercPowerTurnLocked(ms *mercState, now time.Time) bool {
 	}
 	if len(lows) == 0 || w.mercHealHeldLocked(ms) { // held as its heals are (merccall.go)
 		return false
+	}
+	if s := w.mercGroupGiftLocked(ms, now); s != nil { // two or more low (mercpower.go)
+		w.mercCastLocked(ms, s, m.ServerID, true, now)
+		return true
 	}
 	sort.SliceStable(lows, func(i, j int) bool { return lows[i].share < lows[j].share })
 	for _, lo := range lows {
@@ -1217,7 +1240,9 @@ func (w *World) mercAttackTurnLocked(ms *mercState, t *NPC, now time.Time) bool 
 			}
 		}
 	}
-	keep := w.mercTauntKeepLocked(ms, t) // a tank's round of quick taunts (mercholdtaunt.go)
+	// a tank's round of quick taunts (mercholdtaunt.go), a power spell its
+	// team waits for (mercpower.go)
+	keep := max(w.mercTauntKeepLocked(ms, t), w.mercPowerKeepLocked(ms, t, now))
 	can := func(sp mercSpell, best bool) bool {
 		s := sp.s
 		if !ms.mercReady(s, now) || !mercReaches(m, s, t.X, t.Y, t.Z, npcReachExtra(t)) || !w.petUndeadMayLocked(s, t) {

@@ -98,10 +98,10 @@ func TestCharactersOfRaces(t *testing.T) {
 	}
 }
 
-// A sub GM's characters are marked Sub (their names drawn "[Test] Name",
-// entity.TestTag) once the panel's gm_testers table says so; with no such table
-// none are, and the list is still read.
-func TestCharactersOfRacesMarksSubGMs(t *testing.T) {
+// No character is marked Sub since the sub GMs lost the [Test] tag (the owner,
+// 2026-12-01; subgm.go): neither an old gm_testers row marked subgm nor a
+// subgm_moves row marks one, and the list is read all the same.
+func TestCharactersOfRacesMarksNoSubGMs(t *testing.T) {
 	db, err := NewSQLite(filepath.Join(t.TempDir(), "racesub.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -113,16 +113,13 @@ func TestCharactersOfRacesMarksSubGMs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := db.CharactersOfRaces([]int{11})
-	if err != nil || len(got) != 2 || got[0].Sub || got[1].Sub {
-		t.Fatalf("no gm_testers: %+v, %v", got, err)
-	}
 	if _, err := db.Exec(`CREATE TABLE gm_testers (accountid INTEGER PRIMARY KEY, subgm INTEGER NOT NULL DEFAULT 0);
-		INSERT INTO gm_testers (accountid, subgm) VALUES (1, 1), (2, 0)`); err != nil {
+		INSERT INTO gm_testers (accountid, subgm) VALUES (1, 1), (2, 0);
+		INSERT INTO subgm_moves (accountid) VALUES (1), (2)`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = db.CharactersOfRaces([]int{11})
-	if err != nil || len(got) != 2 || got[0].Name != "Bob" || got[0].Sub || !got[1].Sub {
-		t.Fatalf("with gm_testers: %+v, %v", got, err)
+	got, err := db.CharactersOfRaces([]int{11})
+	if err != nil || len(got) != 2 || got[0].Sub || got[1].Sub {
+		t.Fatalf("%+v, %v", got, err)
 	}
 }

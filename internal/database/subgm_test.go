@@ -5,23 +5,23 @@ import (
 	"testing"
 )
 
-// A sub GM is a tester whose gm_testers row says subgm (the user, 2026-11-08:
-// "make his account a sub gm new category above tester than can fly"): SubGM
-// reads it at each call. The controls: a plain tester, an account with no row,
-// and a server whose tester table is missing (an error, read in the game as no).
-func TestASubGMIsATestersRowMarkedSo(t *testing.T) {
+// A sub GM is an account of subgm_moves (the owner, 2026-12-01: "take away
+// everything but /fly /speed /goto /gotoplayer the click to teleport on map";
+// subgm.go): SubGM reads it at each call. The controls: an account with no row,
+// an account whose old gm_testers row says subgm (the panel's, nothing in the
+// game now), a row taken away, and a server whose table is missing (an error,
+// read in the game as no).
+func TestASubGMIsASubGMMovesRow(t *testing.T) {
 	db, err := NewSQLite(filepath.Join(t.TempDir(), "subgm.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	s := NewSQLiteAccountStore(db)
-	if _, err := s.SubGM(94); err == nil {
-		t.Error("no tester table, and no error")
-	}
 	if _, err := db.Exec(`CREATE TABLE gm_testers (accountid INTEGER PRIMARY KEY, granted_by TEXT NOT NULL DEFAULT '',
 		granted_at TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', subgm INTEGER NOT NULL DEFAULT 0);
-		INSERT INTO gm_testers (accountid, subgm) VALUES (94, 1), (130, 0)`); err != nil {
+		INSERT INTO gm_testers (accountid, subgm) VALUES (130, 1);
+		INSERT INTO subgm_moves (accountid, granted_by, granted_at, note) VALUES (94, 'test', '2026-12-01', 'moves')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -32,10 +32,16 @@ func TestASubGMIsATestersRowMarkedSo(t *testing.T) {
 			t.Errorf("account %d: %v (%v), want %v", c.id, got, err, c.want)
 		}
 	}
-	if _, err := db.Exec(`UPDATE gm_testers SET subgm = 0 WHERE accountid = 94`); err != nil {
+	if _, err := db.Exec(`DELETE FROM subgm_moves WHERE accountid = 94`); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.SubGM(94); got {
-		t.Error("the mark taken away, still a sub GM")
+		t.Error("the row taken away, still a sub GM")
+	}
+	if _, err := db.Exec(`DROP TABLE subgm_moves`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.SubGM(94); err == nil || got {
+		t.Errorf("no table: %v, %v; want an error", got, err)
 	}
 }

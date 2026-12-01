@@ -58,34 +58,23 @@ func (h *ChatHandler) SetTemplate(fn func(*session.Session) ([]string, error)) {
 }
 
 // isGM is whether sess's account has acctlevel 1 or more.
-// subGMs is an accessLevels that also knows the sub GMs (database's SubGM: a
-// tester's row marked subgm).
+// subGMs is an accessLevels that also knows the sub GMs (database's SubGM: an
+// account of subgm_moves, which the GM panel never reads).
 type subGMs interface {
 	SubGM(accountID int) (bool, error)
 }
 
-// subGMCommands are the GM commands a sub GM may use (the user, 2026-11-08:
-// "make his account a sub gm new category above tester than can fly"): a sub
-// GM is a tester in the panel and in the game a player but for these.
-// The owner, 2026-11-12: "players with the /fly /speed can use also" /delete,
-// /clone and /place (gmnpcrow.go).
-// The owner, 2026-11-14: "lets give the account for [a GM], [a player] access to use
-// ./size in addition to the rest he has": a sub GM's /size is on a creature alone
-// (chat.go), and kept in its row as any GM's (gmnpcrow.go's keepNPCSize).
-// The owner, 2026-11-20 (Garrak, Zerkziee): "also give sub GM ./goto and
-// ./gotoplayer": #goto (#teleport, its other name) and #gotoplayer, the GM's
-// own moves; #tele stays a GM's. Later the same day: "give sub GM
-// /testmode" (the GM's #testmode on its own character alone: chat.go), then
-// "make /safemode for GMs same as the ingame GM menu works also for sub GMs"
-// (#safemode, aggrocmd.go: the TEST menu's Safe Mode), and "give sub GMs /summon
-// too" (#summon <name>: an online player brought beside it, told who did it).
-// A GM, Heirloom petition 2741: "testers and gm's need a command to /ph ...
-// when I say testers, I mean the GM flag tester that actually displays TEST
-// next to their name": #ph (#placeholder), placeholder.go.
-// The owner, 2026-11-26: "GMs and sub GMs ... a command to check
-// placeholders": #phcheck, read only (phcheck.go).
-var subGMCommands = map[string]bool{"#ph": true, "#phcheck": true, "#summon": true, "#goto": true, "#teleport": true, "#gotoplayer": true, "#testmode": true, "#safemode": true, "#fly": true, "#speed": true, "#delete": true, "#clone": true, "#place": true, "#move": true, "#roamer": true,
-	"#size": true}
+// subGMCommands are the GM commands a sub GM may use, and the whole of what it
+// may: the owner, 2026-12-01, taking the sub GMs' panel away: "take away
+// everything but /fly /speed /goto /gotoplayer the click to teleport on map"
+// (the map's travel, maptravel.go; /campfix is everyone's, campfix.go). #teleport
+// is #goto's other name; #tele stays a GM's. Before then a sub GM also had #ph,
+// #phcheck, #summon, #testmode, #safemode, #delete, #clone (#copy), #place,
+// #move, #roamer, #size and /grpsummon, and its name the [Test] tag.
+var subGMCommands = map[string]bool{"#fly": true, "#speed": true, "#goto": true, "#teleport": true, "#gotoplayer": true}
+
+// subGMHelp is /help's line for a sub GM's commands (a GM's are in #help).
+const subGMHelp = "  Sub GM: /fly [on|off], /speed <1-10>, /goto <x> <y> <z> [world] or <place>, /gotoplayer <name>, and travel by clicking your map"
 
 // isSubGM reports whether sess's account is a sub GM.
 func (h *ChatHandler) isSubGM(sess *session.Session) bool {

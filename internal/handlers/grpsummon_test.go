@@ -262,39 +262,31 @@ func TestGrpSummonNamesWhoStays(t *testing.T) {
 	}
 }
 
-// The owner, 2026-11-21: "sub gms can /grpsummon". A sub GM (a tester's row marked
-// subgm) may, told without [GM], and waits the cooldown as a listed account does;
-// the control: a plain player of the same group is answered as an unknown command.
-func TestGrpSummonForASubGM(t *testing.T) {
+// The owner, 2026-11-21: "sub gms can /grpsummon", taken away 2026-12-01
+// ("take away everything but /fly /speed /goto /gotoplayer the click to
+// teleport on map"): a sub GM's /grpsummon, in every spelling, is answered as a
+// plain player's is (an unknown command; "/t grpsummon" a tell) and summons no
+// one.
+func TestGrpSummonIsNoSubGMs(t *testing.T) {
 	c, ss, ps := grpSummonRig(t, 4)
 	raidUp(t, c, ss[1:], ps[1:]) // MemberB leads B, C, D
 	c.h.SetAccessLevels(subs{levels: levels{1: 1}, sub: map[int]bool{2: true}})
-
-	c.say(ss[2], "/grpsummon")
-	if got := heard(t, ss[2]); len(got) != 1 || got[0].text != `Unrecognized command "/grpsummon".` {
-		t.Fatalf("a plain player's /grpsummon: %+v", got)
-	}
-	if _, _, _, ok := teleported(ss[3]); ok {
-		t.Fatal("a plain player summoned")
-	}
-	ss[2].Queue().GetPending()
-
 	ps[1].X, ps[1].Z = 27000, 13000
-	c.say(ss[1], "/t grpsummon") // a PS2's
-	if _, _, _, ok := teleported(ss[2]); !ok {
-		t.Fatal("the sub GM summoned no one")
+	for _, word := range []string{"/grpsummon", "#grpsummon"} {
+		c.say(ss[1], word)
+		if got := heard(t, ss[1]); len(got) != 1 || !strings.HasPrefix(got[0].text, "Unrecognized command") {
+			t.Fatalf("a sub GM's %s: %+v", word, got)
+		}
+		ss[1].Queue().GetPending()
 	}
-	if got := texts(heard(t, ss[1])); !slices.Equal(got, []string{"Summoned your group: MemberC, MemberD."}) {
-		t.Fatalf("the sub GM heard %q", got)
-	}
+	c.say(ss[1], "/t grpsummon")
 	ss[1].Queue().GetPending()
-	ss[2].Queue().GetPending()
-	ss[2].ReleaseStateChannels()
-	c.say(ss[1], "#grpsummon")
-	if got := texts(heard(t, ss[1])); len(got) != 1 || !strings.HasPrefix(got[0], "Group summon is ready again in ") {
-		t.Fatalf("a sub GM again at once: %q", got)
+	for _, s := range ss[2:] {
+		if _, _, _, ok := teleported(s); ok {
+			t.Fatal("a sub GM summoned its group")
+		}
 	}
-	if _, _, _, ok := teleported(ss[2]); ok {
-		t.Fatal("the sub GM's cooldown summoned")
+	if may, _ := c.h.mayGrpSummon(ss[1]); may {
+		t.Fatal("mayGrpSummon: a sub GM may")
 	}
 }

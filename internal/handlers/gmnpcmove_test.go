@@ -258,53 +258,33 @@ func TestGMSizeKeptInTheRow(t *testing.T) {
 }
 
 // The owner, 2026-11-14: "lets give the account for [a GM], [a player] access to use
-// ./size ... will set that mobs size in the database so will stay that size and also
-// update it instantly". A player's /size is an unknown command (the control); made
-// a sub GM (a GM's tester row, marked sub GM), its /size on a creature sizes it at once and
-// keeps it in the row, audited; with no creature targeted it sizes itself (a player, as a
-// GM's /size does: 2026-11-20), no row touched.
-func TestSubGMSizeKeptInTheRow(t *testing.T) {
+// ./size", taken away 2026-12-01 (devcmds.go's subGMCommands). A sub GM's /size,
+// on a creature or on itself, is an unknown command as a player's is: no row,
+// creature or player sized, nothing audited.
+func TestSubGMSizeRefused(t *testing.T) {
 	c, db, _, _, _, ps := campWorld(t)
 	pp := c.gw.SessionPlayer(ps)
+	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0}, map[int]bool{2: true}})
 	before := npcRowMap(t, db, campWolfNear)["size"].(float64)
+	own := pp.Size
 	targetAs(pp, campWolfNear, 100101, ps)
 	c.say(ps, "/size 2")
 	if l := gmReplies(t, ps); !hasLine(l, `Unrecognized command "/size"`) {
-		t.Fatalf("a player's /size: %q", l)
-	}
-	if got := npcRowMap(t, db, campWolfNear)["size"].(float64); got != before {
-		t.Fatalf("a player's /size changed the row: %v", got)
-	}
-
-	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0}, map[int]bool{2: true}})
-	c.say(ps, "/size 2")
-	if l := gmReplies(t, ps); !hasLine(l, "keeps size") {
 		t.Fatalf("a sub GM's /size: %q", l)
 	}
-	if got := npcRowMap(t, db, campWolfNear)["size"].(float64); math.Abs(got-2*before) > 0.01 {
-		t.Fatalf("the row's size %v, want 2x %v", got, before)
-	}
-	if got := c.gw.NPCSize(campWolfNear); math.Abs(float64(got)-2*before) > 0.01 {
-		t.Fatalf("the creature's size in the world %v, want 2x %v", got, before)
-	}
-	if n := auditLines(t, db, "npcs", "update"); n != 1 {
-		t.Fatalf("%d npcs updates audited", n)
-	}
-
-	// a player too, since 2026-11-20 ("make /size work for players also for sub
-	// gms"): with nothing targeted its own, three times its size, and 1 back
-	own := pp.Size
 	pp.TargetObjectID = 0
-	c.say(ps, "/size 3")
-	if l := gmReplies(t, ps); math.Abs(float64(pp.Size-3*own)) > 0.01 {
-		t.Fatalf("a sub GM's /size on itself: %q, size %v, own %v", l, pp.Size, own)
+	c.say(ps, "#size 3")
+	if l := gmReplies(t, ps); !hasLine(l, `Unrecognized command "#size"`) {
+		t.Fatalf("a sub GM's #size: %q", l)
 	}
-	c.say(ps, "/size 1")
-	if math.Abs(float64(pp.Size-own)) > 0.01 {
-		t.Fatalf("/size 1 left it at %v, own %v", pp.Size, own)
+	if got := npcRowMap(t, db, campWolfNear)["size"].(float64); got != before {
+		t.Fatalf("a sub GM's /size changed the row: %v", got)
 	}
-	if n := auditLines(t, db, "npcs", "update"); n != 1 {
-		t.Fatalf("a player's size touched the npcs rows: %d updates audited", n)
+	if pp.Size != own {
+		t.Fatalf("a sub GM's /size sized itself: %v, own %v", pp.Size, own)
+	}
+	if n := auditLines(t, db, "npcs", "update"); n != 0 {
+		t.Fatalf("%d npcs updates audited", n)
 	}
 }
 

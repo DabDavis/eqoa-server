@@ -21,8 +21,8 @@ import (
 // they can bind multiple mobs to a spawn point ... /ph deathfist reaver90,
 // deathfist prophet10 ... set the percentage of 100 odds that each one pops.
 // This needs to be able to set up to 5 different monster"). A GM's (acctlevel
-// 1 or more) and a sub GM's, the tester drawn [Test] (devcmds.go's
-// subGMCommands); as /ph, #ph, or a PS2's "/t ph ...":
+// 1 or more; a sub GM's until 2026-12-01, devcmds.go's subGMCommands); as /ph,
+// #ph, or a PS2's "/t ph ...":
 //
 //   - /ph <name>[odds], <name>[odds], ...: the target, an NPC of a row (not a
 //     player, a pet, a mercenary, a spawn of no row: npcRowTarget), pops one
@@ -46,9 +46,6 @@ import (
 
 // phUsage is /ph's usage line, with its example.
 const phUsage = "Usage: /ph <name>[odds], up to 5, odds adding to 100 - e.g. /ph deathfist reaver90, deathfist prophet10"
-
-// phHelp is /help's line for /ph, to a sub GM (a GM's is in #help).
-const phHelp = "  /ph <name>[odds], ... - your target's spawn point pops 1-5 kinds, odds adding to 100 (/ph deathfist reaver90, deathfist prophet10); /ph alone shows them, /ph clear; /t ph on a PS2"
 
 // phMore is /ph's other forms.
 const phMore = "Target the creature first. No odds = even odds. /ph alone shows its kinds; /ph clear takes them off."

@@ -42,7 +42,8 @@ func buildMapTravelOffer() []byte {
 // moved there (and told so in a [GM] line), unless the spot is no world's
 // place, the GM's client cannot load its world (teleportTo says so) or the
 // ground knows no floor there (said, with #goto for a spot of the GM's own
-// height). A sub GM's is taken as a GM's (devcmds.go; the owner, 2026-11-21).
+// height). A sub GM's (an account of subgm_moves, devcmds.go) is taken as a
+// GM's (the owner, 2026-11-21; kept 2026-12-01).
 // Anyone else's ask, or one too short, moves no one.
 func (h *ChatHandler) HandleMapTravelTo(sess *session.Session, msg *protocol.Message) error {
 	d := msg.Data()

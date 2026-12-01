@@ -3617,7 +3617,7 @@ var catalog = map[string]tableNote{
 			"granted_by": {Label: "Given by"},
 			"granted_at": {Label: "Given at"},
 			"note":       {Label: "Note", Help: "why"},
-			"subgm":      {Label: "Sub GM", Help: "1: a sub GM, above a tester: the tester's panel and the World map (moving creatures: subgm.go), and in the game /fly, /goto, /gotoplayer, the NPC moves, /ph and /phcheck (handlers/devcmds.go subGMCommands); 0: a tester"},
+			"subgm":      {Label: "Sub GM", Help: "1: a panel sub GM, above a tester: the tester's panel and the World map (moving creatures: subgm.go); 0: a tester. Nothing in the game: the game's sub GMs (/fly, /speed, /goto, /gotoplayer, map travel) are the subgm_moves table, which gives no panel access"},
 		},
 	},
 	"gm_storytellers": {

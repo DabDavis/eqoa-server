@@ -433,8 +433,9 @@ func (w *World) legFloorsLocked(npc *NPC, x, z float32, heights *[]float32) bool
 // every routeSample, no steeper than a wander leg's slope, and what is placed
 // across it (a chase's way, chaseroute.go: a running creature steps a unit a
 // tick, and a gap between two points legSample apart took it off a ledge; the
-// terrain's own steep faces are its slope's, most of a search's cost asked
-// again); or all of it, the floor, the walls, CLIENT's set-down and the water
+// terrain's own steep faces are its slope's at every sample, most of a
+// search's cost asked again, and the whole leg at once at its knee: a wall of
+// the terrain's standing on a floor flat either side of it); or all of it, the floor, the walls, CLIENT's set-down and the water
 // (legCheckLocked).
 type legChecks int
 
@@ -477,13 +478,18 @@ func (w *World) legFromLocked(npc *NPC, fx, fy, fz, x, z float32, heights *[]flo
 	}
 	y := fy
 	var walls, solid Walls
+	kneeOnly := false // solid's wall at the knee is enough (a creature's chase)
 	var placed, placedWalls Placed
 	switch checks { // else the floor alone
 	case legRoute:
 		placedWalls, _ = w.ground.(Placed)
-		if npc.walksTerrain() {
-			solid, _ = w.ground.(Walls) // a pet's way: no wall of the terrain's either (petwalk.go)
-		}
+		// and no wall of the terrain's across the whole leg: a pet's way
+		// (petwalk.go) from its knee to its head; a creature's chase at its
+		// knee alone, low walls too. A building's or a city's wall that is
+		// terrain stands on a floor flat either side of it, no slope the
+		// floor's samples meet, and a chase's way round ran through one
+		solid, _ = w.ground.(Walls)
+		kneeOnly = !npc.walksTerrain()
 	case legWhole:
 		walls, _ = w.ground.(Walls)
 		placed, _ = w.ground.(Placed)
@@ -553,7 +559,7 @@ func (w *World) legFromLocked(npc *NPC, fx, fy, fz, x, z float32, heights *[]flo
 			if onGround && heights != nil && len(*heights) > 0 {
 				y0 = (*heights)[len(*heights)-n-1]
 			}
-			if solid.Wall(npc.World, fx, y0+knee, fz, sx, y+knee, sz) && solid.Wall(npc.World, fx, y0+legHead, fz, sx, y+legHead, sz) {
+			if solid.Wall(npc.World, fx, y0+knee, fz, sx, y+knee, sz) && (kneeOnly || solid.Wall(npc.World, fx, y0+legHead, fz, sx, y+legHead, sz)) {
 				return false
 			}
 		}

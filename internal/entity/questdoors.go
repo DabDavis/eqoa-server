@@ -141,8 +141,9 @@ func (w *World) doorPassedLocked(p *Player, id EntityID) bool {
 // ApplyClientUpdate's. Must be called with the lock held.
 func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, now time.Time) bool {
 	ward := w.playerGukWardLocked(p)
+	room := w.sealedBuggupRoomLocked(p)
 	st := &p.door
-	if len(w.qdoors) == 0 && ward == nil && !st.back {
+	if len(w.qdoors) == 0 && ward == nil && room == nil && !st.back {
 		return false
 	}
 	if st.outside == nil {
@@ -177,6 +178,15 @@ func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, no
 	}
 	if p.IsDead() {
 		return false
+	}
+	if room != nil {
+		for i, door := range buggupDoors {
+			if door.crosses(before, p.X, p.Y, p.Z) {
+				d := database.QuestDoor{Outside: before, Text: "Buggup's ward bars the passage."}
+				w.turnBackLocked(p, room.seals[i][0], d, before, now)
+				return true
+			}
+		}
 	}
 	if ward != nil && crossesGukWard(before, p.X, p.Y, p.Z) {
 		d := database.QuestDoor{Outside: before, Text: ward.clue()}

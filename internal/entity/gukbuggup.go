@@ -49,6 +49,7 @@ const (
 )
 
 type buggupTrial struct {
+	seals             [2][2]EntityID
 	phase             buggupPhase
 	boss, player, pet EntityID
 	order             [4]int
@@ -103,6 +104,7 @@ func (w *World) TalkBuggup(p *Player, id EntityID) bool {
 	}
 	rand.Shuffle(len(f.order), func(i, j int) { f.order[i], f.order[j] = f.order[j], f.order[i] })
 	f.player, f.phase = p.ServerID, buggupWalking
+	w.sealBuggupRoomLocked(f, b)
 	w.gukSayLocked(b, "Come to the pool. We shall see what answers me.")
 	w.setPathLocked(id, &NPCPath{World: b.World, Mode: PathOnce, Points: []PathPoint{{X: buggupPool.X, Y: buggupPool.Y, Z: buggupPool.Z, Pause: -1}}})
 	return true
@@ -110,7 +112,10 @@ func (w *World) TalkBuggup(p *Player, id EntityID) bool {
 
 func (w *World) buggupPlayerLocked(b *NPC, id EntityID) *Player {
 	eligible := func(p *Player) bool {
-		return p != nil && !p.IsDead() && !p.respawnPending() && !p.visitsRaid(b.Instance) && w.npcSharesLocked(b, p) && dist3(b.X, b.Y, b.Z, p.X, p.Y, p.Z) <= 48
+		return p != nil && !p.IsDead() && !p.respawnPending() &&
+			!p.visitsRaid(b.Instance) && w.npcSharesLocked(b, p) &&
+			p.X <= buggupDoors[0].plane && p.Z <= buggupDoors[1].plane &&
+			dist3(b.X, b.Y, b.Z, p.X, p.Y, p.Z) <= 48
 	}
 	if p := w.Players[id]; eligible(p) {
 		return p
@@ -129,6 +134,7 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 	b := w.NPCs[f.boss]
 	if b == nil || b.Dead {
 		w.clearBuggupWaveLocked(f)
+		w.openBuggupRoomLocked(f, in.id)
 		in.buggup = nil
 		return
 	}
@@ -136,6 +142,11 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 	if p == nil || (f.phase == buggupFighting && b.CurrentEnemy == 0) {
 		w.resetBuggupLocked(f, b)
 		return
+	}
+	for _, member := range w.Players {
+		if member.Instance == in.id || member.buggupMud == in.id {
+			w.updateBuggupMudLocked(member)
+		}
 	}
 	f.player = p.ServerID
 	switch f.phase {
@@ -257,6 +268,7 @@ func (w *World) clearBuggupWaveLocked(f *buggupTrial) {
 
 func (w *World) resetBuggupLocked(f *buggupTrial, b *NPC) {
 	w.clearBuggupWaveLocked(f)
+	w.openBuggupRoomLocked(f, b.Instance)
 	delete(w.paths.byNPC, b.ServerID)
 	delete(w.paths.home, b.ServerID)
 	b.path = pathState{}

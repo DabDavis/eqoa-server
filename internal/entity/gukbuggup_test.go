@@ -2,6 +2,7 @@ package entity
 
 import (
 	"github.com/eqoa/server/internal/database"
+	"math"
 	"testing"
 	"time"
 )
@@ -104,7 +105,7 @@ func TestBuggupFullTrial(t *testing.T) {
 		r.now = r.now.Add(buggupGap)
 		w.stepBuggupLocked(in, r.now)
 	}
-	if b.buggupShell || b.gukProtected || f.phase != buggupFighting || b.CurrentEnemy != p.ServerID || len(w.gates.due) != 0 || other.buggup.phase != buggupIdle {
+	if f.seals[0][0] == 0 || f.seals[1][0] == 0 || b.buggupShell || b.gukProtected || f.phase != buggupFighting || b.CurrentEnemy != p.ServerID || len(w.gates.due) != 0 || other.buggup.phase != buggupIdle {
 		t.Fatal("wrong final phase, target, teleport or instance")
 	}
 	w.killNPC(b)
@@ -135,6 +136,9 @@ func TestBuggupWipeAndClose(t *testing.T) {
 	}
 	r.w.spawnBuggupPetLocked(f, b, p, r.now)
 	ids = append([]EntityID{f.pet}, f.marks...)
+	for _, row := range f.seals {
+		ids = append(ids, row[:]...)
+	}
 	r.w.dungeonCloseLocked(in, "test", r.now)
 	for _, id := range ids {
 		if r.w.NPCs[id] != nil {
@@ -171,5 +175,99 @@ func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 	placed, changed, ok := w.PlaceRespawn(p.ServerID, travel.To.X, travel.To.Y, travel.To.Z, travel.To.World)
 	if !ok || changed || placed.Instance != in.id || placed.X != buggupWater.X || placed.Y != buggupWater.Y || placed.Z != buggupWater.Z {
 		t.Fatal("undertow left the instance or missed the water mark")
+	}
+}
+
+func TestBuggupRoomPassages(t *testing.T) {
+	r, in, _ := startBuggupTest(t)
+	w, p, f := r.w, r.ps[0], in.buggup
+	other := enterGukWard(t, r, 1)
+	visitor := r.ps[1]
+	mode := MoveCheck()
+	SetMoveCheck(MoveCheckOff)
+	t.Cleanup(func() { SetMoveCheck(mode) })
+	seals := f.seals
+	step := func(p *Player, a, b [3]float32, blocked bool) {
+		t.Helper()
+		p.door = doorWatch{}
+		w.putAtLocked(p, 14, a[0], a[1], a[2])
+		w.ApplyClientUpdate(p.ServerID, ClientUpdate{X: b[0], Y: b[1], Z: b[2], At: r.now})
+		if p.door.back != blocked || (blocked && [3]float32{p.X, p.Y, p.Z} != a) || (!blocked && [3]float32{p.X, p.Y, p.Z} != b) {
+			t.Fatalf("passage %v to %v, wanted blocked=%v, got %v", a, b, blocked, p.door)
+		}
+	}
+	for i, pair := range [][2][3]float32{
+		{{24810, -2, 28995.9}, {24818, -2, 28995.9}},
+		{{24787.4, 4, 29019}, {24787.4, 4, 29026}},
+	} {
+		for _, id := range seals[i] {
+			if n := w.NPCs[id]; n == nil || n.Instance != in.id || n.NPCType&0x80 == 0 {
+				t.Fatal("missing door graphic")
+			}
+		}
+		a, b := pair[0], pair[1]
+		step(p, a, b, true)
+		step(p, b, a, true)
+		step(visitor, a, b, false)
+		a[1] += 8
+		b[1] += 8
+		step(p, a, b, false)
+	}
+	if other.buggup.seals[0][0] != 0 {
+		t.Fatal("other instance was sealed")
+	}
+	step(p, [3]float32{24785, 4, 29026}, [3]float32{24785, 4, 29020}, true)
+	w.stepBuggupLocked(in, r.now) // the only player is outside the exit
+	if f.phase != buggupIdle || p.door.back {
+		t.Fatal("exterior player kept the fight running or stayed blocked")
+	}
+	step(p, [3]float32{24785, 4, 29026}, [3]float32{24785, 4, 29020}, false)
+	for _, row := range seals {
+		for _, id := range row {
+			if w.NPCs[id] != nil {
+				t.Fatal("ward left on wipe")
+			}
+		}
+	}
+}
+
+func TestBuggupPoolMud(t *testing.T) {
+	r, in, b := startBuggupTest(t)
+	w, p := r.w, r.ps[0]
+	w.SetEnv(seaWater{})
+	p.Speed = RunSpeed
+	p.MoveRateBonus = 40
+	normal := p.SpeedNow()
+	move := func(x, y, z float32) {
+		t.Helper()
+		if _, _, ok := w.PlaceRespawn(p.ServerID, x, y, z, 14); !ok {
+			t.Fatal("placement failed")
+		}
+	}
+	move(buggupWater.X, buggupWater.Y, buggupWater.Z)
+	if p.buggupMud != in.id || math.Abs(float64(p.SpeedNow()-normal*3/RunSpeed)) > .0001 {
+		t.Fatal("undertow failed to slow buffed player", p.SpeedNow(), normal)
+	}
+	move(buggupFront.X, buggupFront.Y, buggupFront.Z)
+	if p.buggupMud != 0 || p.SpeedNow() != normal {
+		t.Fatal("dry ledge failed to restore speed")
+	}
+	move(buggupWater.X, buggupWater.Y, buggupWater.Z)
+	saved := in.buggup.seals
+	w.killNPC(b)
+	w.stepBuggupLocked(in, r.now)
+	if p.buggupMud != 0 || p.SpeedNow() != normal {
+		t.Fatal("boss death left a slow")
+	}
+	for _, row := range saved {
+		for _, id := range row {
+			if w.NPCs[id] != nil {
+				t.Fatal("boss death left a ward")
+			}
+		}
+	}
+	move(buggupWater.X, buggupWater.Y, buggupWater.Z)
+	if p.buggupMud != 0 {
+		t.Fatal("idle pool slowed the player")
 	}
 }

@@ -133,7 +133,8 @@ type Player struct {
 	// bought (cmbuy.go).
 	MoveRateBonus int
 	// seaSpeed: a sea folk race in water moves at Spirit of the Wolf's rate (seaspeed.go)
-	seaSpeed bool
+	seaSpeed  bool
+	buggupMud uint32 // instance whose active pool is slowing this player
 
 	// Factions is the character's standing with each faction it has moved
 	// off the faction's starting standing (faction.go; table charfactions).

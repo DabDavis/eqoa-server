@@ -814,6 +814,10 @@ func (p *Player) SpeedNow() float32 {
 			slow = duelSnare
 		}
 	}
+	if p.buggupMud != 0 {
+		// Mud uses the client walker's walk speed (3) in place of its base run speed.
+		slow *= 3 / RunSpeed
+	}
 	slow *= p.slowFactor()                 // a buff's own slow (workbook.go)
 	worn := float32(p.Gear.SpeedPct / 100) // the worn items' own speed, beside the rest (itemspeed.go)
 	switch r := p.MoveRate(); {

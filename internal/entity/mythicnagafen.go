@@ -395,6 +395,7 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
 	if in.buggup != nil {
 		w.clearBuggupWaveLocked(in.buggup)
+		w.openBuggupRoomLocked(in.buggup, in.id)
 	}
 	if in.enc == nil {
 		return 0

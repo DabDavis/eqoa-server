@@ -148,6 +148,7 @@ type effectJSON struct {
 	Item            *itemJSON     `json:"item"`
 	Consume         *itemJSON     `json:"consume"`
 	Sprite          string        `json:"sprite"`
+	BodySize        float64       `json:"body_size,omitempty"` // an illusion's body's own scale, a line's "Body Size N" (0: the bearer's size)
 	Location        string        `json:"location"`
 	Removes         string        `json:"removes"`
 	RezPct          float64       `json:"rez_pct"`
@@ -773,6 +774,9 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 			d.Effects = append(d.Effects, SpellEffect{Kind: EffectIllusion, ID: e.ID})
 		}
 		d.FormModel = spriteBody(uint32(v))
+		if e.BodySize > 0 { // its body at a size of its own, bounded as a line's is
+			d.FormSize = min(max(float32(e.BodySize), FormSizeLeast), FormSizeMost)
+		}
 		if d.Form == "" {
 			d.Form = strings.ToLower(strings.TrimSpace(e.Sprite))
 		}

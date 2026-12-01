@@ -201,7 +201,9 @@ func (a *aggroState) ruleFor(name string) (AggroRule, bool) {
 //
 // A GM's place row for its name (npcaggroplace, SetAggroPlaces) holding where it spawned has the last word on
 // whether it attacks on sight, the rest of the name's rule kept (Heirloom petition 3508: the Unkempt Woods'
-// werewolves attack, the name's rule leaving every other werewolf peaceful).
+// werewolves attack, the name's rule leaving every other werewolf peaceful). A place row with aggressive -1
+// has no word on it and is no rule here at all: the result is exactly what it would be without that row (a
+// rule turns off the creature's faction aggro, and one that isn't aggressive stops it attacking on sight).
 func (w *World) aggroRuleLocked(npc *NPC) (AggroRule, bool) {
 	r, ok := w.aggro.ruleFor(npc.Name)
 	// a creature's own pet (creaturepets.go: petOf its owner) is no player's pet
@@ -211,7 +213,7 @@ func (w *World) aggroRuleLocked(npc *NPC) (AggroRule, bool) {
 	if ok && r.PetName && !r.Aggressive && (IsDungeonWorld(npc.World) || w.placedCreatureLocked(npc) || npc.petOf != 0) {
 		r, ok = AggroRule{}, false
 	}
-	if pl, found := w.aggro.placeFor(npc); found {
+	if pl, found := w.aggro.placeFor(npc, placeAggroWord); found {
 		if !ok {
 			r = AggroRule{}
 		}
@@ -222,22 +224,35 @@ func (w *World) aggroRuleLocked(npc *NPC) (AggroRule, bool) {
 }
 
 // aggroPlace is a row of npcaggroplace: the creatures of its name that spawned
-// within r of (x, z) in world attack on sight, or never.
+// within r of (x, z) in world attack on sight, or never (aggroWord: the row's
+// aggressive is 1 or 0, not -1), and see invisible players, or don't
+// (invisWord: its see_invis is 1 or 0, not -1).
 type aggroPlace struct {
 	world      uint8
 	x, z, r    float32
+	aggroWord  bool
 	aggressive bool
+	invisWord  bool
+	seeInvis   bool
 }
 
-// placeFor is the smallest place row of npc's name holding where it spawned.
-func (a *aggroState) placeFor(npc *NPC) (aggroPlace, bool) {
+// placeAggroWord and placeInvisWord pick the place rows with a word on one
+// setting (placeFor): each setting is decided apart.
+func placeAggroWord(pl aggroPlace) bool { return pl.aggroWord }
+func placeInvisWord(pl aggroPlace) bool { return pl.invisWord }
+
+// placeFor is the smallest place row of npc's name holding where it spawned
+// that has a word on the setting has picks. Places go by the creature's world,
+// its current name and where it spawned, so one pulled out of the circle is
+// still its place's.
+func (a *aggroState) placeFor(npc *NPC, has func(aggroPlace) bool) (aggroPlace, bool) {
 	if len(a.places) == 0 {
 		return aggroPlace{}, false
 	}
 	var best aggroPlace
 	found := false
 	for _, pl := range a.places[database.NPCClassKey(npc.Name)] {
-		if npc.World != pl.world || distXZ(npc.SpawnX, npc.SpawnZ, pl.x, pl.z) > pl.r {
+		if !has(pl) || npc.World != pl.world || distXZ(npc.SpawnX, npc.SpawnZ, pl.x, pl.z) > pl.r {
 			continue
 		}
 		if !found || pl.r < best.r {
@@ -261,7 +276,11 @@ func (w *World) SetAggroPlaces(rows []database.NPCAggroPlace) {
 			places = make(map[string][]aggroPlace)
 		}
 		k := database.NPCClassKey(r.Name)
-		places[k] = append(places[k], aggroPlace{world: uint8(r.World), x: float32(r.X), z: float32(r.Z), r: float32(r.Radius), aggressive: r.Aggressive})
+		places[k] = append(places[k], aggroPlace{
+			world: uint8(r.World), x: float32(r.X), z: float32(r.Z), r: float32(r.Radius),
+			aggroWord: !r.AggroNoWord, aggressive: r.Aggressive && !r.AggroNoWord,
+			invisWord: r.SeeInvisWord, seeInvis: r.SeeInvisWord && r.SeeInvis,
+		})
 	}
 	w.aggro.places = places
 	w.aggro.gen++
@@ -548,16 +567,29 @@ func (w *World) noticeableByLocked(npc *NPC, p *Player) bool {
 	return w.noticeableSeenLocked(p)
 }
 
-// seesInvisLocked reports npc seeing p through its invisibility: its name's
-// npcaggro row says see_invis (petition 1814: "make all moth larva
-// npc in the game see through invisibility"). A GM hidden by Toggle Invis is
-// never seen. Being seen leaves the invisibility on; a hit ends it (invis.go).
-// Must be called with the lock held.
+// seesInvisLocked reports npc seeing p through its invisibility: the smallest
+// GM place row of its name holding where it spawned with a word on see_invis
+// (npcaggroplace's 1 or 0) decides first; with none, its name's npcaggro row
+// says see_invis (petition 1814: "make all moth larva npc in the game see
+// through invisibility"). A GM hidden by Toggle Invis is never seen. Being seen
+// leaves the invisibility on; a hit ends it (invis.go). Must be called with the
+// lock held.
 func (w *World) seesInvisLocked(npc *NPC, p *Player) bool {
 	if npc == nil || p.GMHidden {
 		return false
 	}
+	if pl, ok := w.aggro.placeFor(npc, placeInvisWord); ok {
+		return pl.seeInvis
+	}
 	return len(w.aggro.seeInvis) > 0 && w.aggro.lookup(npc.Name).seeInvis
+}
+
+// SeesInvisible reports whether npc sees invisible players (seesInvisLocked,
+// for a player who is no hidden GM): for the GM panel's checks and tests.
+func (w *World) SeesInvisible(npc *NPC) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.seesInvisLocked(npc, &Player{})
 }
 
 // noticeableSeenLocked is noticeableLocked but for invisibility. Must be

@@ -101,3 +101,64 @@ func TestNPCAggroPetName(t *testing.T) {
 		}
 	}
 }
+
+// npcaggroplace's see_invis: a table made before it gets the column at the
+// start, -1 (no word) on its old rows, which read back as before (a word on
+// aggressive, none on see_invis); a second start changes nothing; a row's
+// aggressive -1 reads as no word. Made-up names.
+func TestNPCAggroPlaceGainsSeeInvis(t *testing.T) {
+	path := t.TempDir() + "/old.db"
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`CREATE TABLE npcaggroplace (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, npc_name TEXT NOT NULL, world INTEGER NOT NULL DEFAULT 0,
+		x REAL NOT NULL DEFAULT 0, z REAL NOT NULL DEFAULT 0, radius REAL NOT NULL DEFAULT 0,
+		aggressive INTEGER NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'gm',
+		UNIQUE (npc_name, world, x, z, radius));
+		INSERT INTO npcaggroplace (npc_name, world, x, z, radius, aggressive) VALUES ('test howler', 0, 100, 200, 300, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	for start := 1; start <= 2; start++ {
+		db, err := NewSQLite(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n, si int
+		if err := db.QueryRow(`SELECT COUNT(*), MIN(see_invis) FROM npcaggroplace`).Scan(&n, &si); err != nil || n != 1 || si != -1 {
+			t.Fatalf("start %d: %d rows, see_invis %d (%v)", start, n, si, err)
+		}
+		rows, err := db.NPCAggroPlaces()
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("start %d: %+v (%v)", start, rows, err)
+		}
+		if r := rows[0]; !r.Aggressive || r.AggroNoWord || r.SeeInvisWord || r.SeeInvis || r.Radius != 300 {
+			t.Errorf("start %d: the old row reads %+v", start, r)
+		}
+		db.Close()
+	}
+	db, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO npcaggroplace (npc_name, world, x, z, radius, aggressive, see_invis)
+		VALUES ('test seer', 3, 10, 20, 90, -1, 1), ('test blind', 3, 10, 20, 90, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := db.NPCAggroPlaces()
+	for _, r := range rows {
+		switch r.Name {
+		case "test seer":
+			if r.Aggressive || !r.AggroNoWord || !r.SeeInvisWord || !r.SeeInvis {
+				t.Errorf("the -1/1 row: %+v", r)
+			}
+		case "test blind":
+			if r.Aggressive || r.AggroNoWord || !r.SeeInvisWord || r.SeeInvis {
+				t.Errorf("the 0/0 row: %+v", r)
+			}
+		}
+	}
+}

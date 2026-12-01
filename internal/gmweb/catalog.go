@@ -1416,12 +1416,15 @@ var catalog = map[string]tableNote{
 	},
 	"npcaggroplace": {
 		Label: "Creature aggro by place", Group: "World", Title: "npc_name", Sort: "npc_name",
-		Help: "Whether the creatures of one name that spawned in one place attack a player on sight, over the " +
-			"Creature aggro row for the name (entity/aggro.go): those that spawned within radius of (x, z) in the world " +
-			"attack on sight (aggressive 1) or never (0); the name's row still gives their radius, leash, see_invis, " +
-			"holds and greens. The smallest place holding a creature decides; a radius of 0 holds nothing. By NPC name " +
-			"as NPC classes key it (any case). Heirloom petition 3508: the Unkempt Woods' werewolves attack, every other " +
-			"werewolf left peaceful by its name's row.",
+		Help: "Whether the creatures of one name that spawned in one place attack a player on sight and see invisible " +
+			"players, over the Creature aggro row for the name (entity/aggro.go): those that spawned within radius of " +
+			"(x, z) in the world attack on sight (aggressive 1), never (0) or as the name's row says (-1: no word, and the " +
+			"place row is then no aggro rule at all); they see invisible players (see_invis 1), don't (0) or as the " +
+			"name's row says (-1, the default). Each setting is decided apart: the smallest place holding a creature " +
+			"with a word on that setting decides it. The name's row still gives their radius, leash, holds and greens. " +
+			"A place goes by where the creature spawned, so one pulled out of the circle is still its place's. A radius " +
+			"of 0 holds nothing. By NPC name as NPC classes key it (any case). Heirloom petition 3508: the Unkempt " +
+			"Woods' werewolves attack, every other werewolf left peaceful by its name's row.",
 		Live:   "At once: the next look round (half a second) and the next target box use it.",
 		Search: []string{"npc_name", "note"},
 		Cols: map[string]colNote{
@@ -1430,7 +1433,8 @@ var catalog = map[string]tableNote{
 			"x":          {Label: "Place x", Help: "the middle of the place"},
 			"z":          {Label: "Place z"},
 			"radius":     {Label: "Radius", Help: "the NPCs that spawned this near (x, z); 0 holds none"},
-			"aggressive": {Label: "Attacks on sight", Help: "1 yes, 0 never"},
+			"aggressive": {Label: "Attacks on sight", Help: "1 yes, 0 never, -1 no word: the name's row (or none) decides, as if this row weren't there"},
+			"see_invis":  {Label: "Sees invisible", Help: "1 they see invisible players (a GM's Toggle Invis excepted), 0 they don't, -1 no word: the name's row decides (the default)"},
 			"note":       {Label: "Note"},
 			"source":     {Label: "Source", Help: "gm"},
 		},

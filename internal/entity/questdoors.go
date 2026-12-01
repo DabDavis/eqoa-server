@@ -140,10 +140,11 @@ func (w *World) doorPassedLocked(p *Player, id EntityID) bool {
 // report's place is not taken (p stands where the turn back put it). It is
 // ApplyClientUpdate's. Must be called with the lock held.
 func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, now time.Time) bool {
-	if len(w.qdoors) == 0 {
+	ward := w.playerGukWardLocked(p)
+	st := &p.door
+	if len(w.qdoors) == 0 && ward == nil && !st.back {
 		return false
 	}
-	st := &p.door
 	if st.outside == nil {
 		st.outside = map[EntityID]bool{}
 	}
@@ -176,6 +177,11 @@ func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, no
 	}
 	if p.IsDead() {
 		return false
+	}
+	if ward != nil && crossesGukWard(before, p.X, p.Y, p.Z) {
+		d := database.QuestDoor{Outside: before, Text: ward.clue()}
+		w.turnBackLocked(p, ward.seals[0], d, before, now)
+		return true
 	}
 	// a report from before the client heard of a server move (movecheck's
 	// pending: it was not from where the server put it) says nothing of the

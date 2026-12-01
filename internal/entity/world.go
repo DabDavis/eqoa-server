@@ -296,7 +296,8 @@ type World struct {
 	// homes are the players' homes in their instanced world (homes.go)
 	homes homesState
 	// dungeons are the instanced raid dungeons in their world (dungeons.go)
-	dungeons dungeonsState
+	dungeons       dungeonsState
+	gukWardEnabled bool
 	// testReturns holds the GM-issued scroll's marks and cooldowns by character.
 	testReturns map[uint32]testReturn
 	// jumpsAllowed is world.jump: whether players may jump (jump.go)
@@ -1187,6 +1188,7 @@ func (w *World) killNPC(npc *NPC) {
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)
 	npc.Dead = true
 	npc.DeathTime = time.Now()
+	w.gukWardDeathLocked(npc)
 	npc.CorpseGone = time.Time{}
 	npc.corpseChecks = 0
 	npc.soloDecay = w.soloDecayLocked(npc) // the rule outside a raid; a raid's kill takes it off (corpsesolo.go)
@@ -1208,6 +1210,9 @@ func (w *World) killNPC(npc *NPC) {
 // it come to its help (socialaggro.go). A creature noticing a player on its
 // own (aggro.go) takes addThreatLocked alone.
 func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
+	if npc.gukProtected {
+		return
+	}
 	if npc.Dummy != NotDummy {
 		return // a dummy holds no grudge: it fights its one player (dummy.go)
 	}
@@ -1228,6 +1233,17 @@ func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
 // begun or kept up, and no one else told of it. Must be called with the lock
 // held.
 func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
+	if npc.gukProtected {
+		return
+	}
+	opening := npc.Instance != 0 && npc.CurrentEnemy == 0
+	w.addSingleThreatLocked(npc, attackerID, damage)
+	if opening && npc.CurrentEnemy != 0 {
+		w.joinGukCourtLocked(npc, npc.CurrentEnemy)
+	}
+}
+
+func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 	if npc.Dummy != NotDummy || challengeBars(npc, attackerID) {
 		return // a dummy's one player (dummy.go), a Metal Moogie's challenger (metalmoogie.go)
 	}

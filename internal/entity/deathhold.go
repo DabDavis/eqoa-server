@@ -43,6 +43,9 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	if npc == nil || n <= 0 {
 		return n
 	}
+	if npc.gukProtected {
+		return 0
+	}
 	w.npcRegenResetLocked(npc) // a hit: its healing out of a fight waits anew (npcregen.go)
 	if npc.mythic != nil {
 		// a scripted fight's boss: nothing while he shields, never past his next gate (mythicnagafen.go)

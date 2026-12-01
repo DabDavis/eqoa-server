@@ -179,7 +179,9 @@ type dungeonInst struct {
 	// closes (dungeonlockout.go)
 	stood map[uint32]bool
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
-	enc *mythicFight
+	enc      *mythicFight
+	gukWard  *gukWard
+	gukCourt []EntityID
 	// raidPull is the set of Heroic Raid characters seated when the pull began,
 	// kept once the boss is dead (raidclose.go); a wipe clears it
 	raidPull map[uint32]bool
@@ -482,7 +484,7 @@ func (w *World) dungeonAliveLocked(in *dungeonInst) int {
 // it, the attack refuses it), a training dummy's or a spawn-only original's (a player's ticket 2010, 2026-11-13,
 // "I've killed 306 of 307. Is the last npc the teleport? If so that shouldn't be counted").
 func dungeonKillable(c *NPC) bool {
-	return c != nil && c.NPCType&0x80 == 0 && c.Dummy == NotDummy && !c.SpawnOnly
+	return c != nil && (c.NPCType&0x80 == 0 || c.gukProtected) && c.Dummy == NotDummy && !c.SpawnOnly
 }
 
 // dungeonKillableCountLocked is how many of an instance's creatures a player can kill (dungeonKillable), alive
@@ -616,6 +618,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	in.creatures = w.dungeonKillableCountLocked(in) // none a player cannot kill (dungeonKillable)
 	w.companionOf = nil                             // its shamans and their pets pair within it (companion.go), read again
 	w.dungeons.insts[in.id] = in
+	w.openGukWardLocked(in)
 	w.encounterOpenLocked(in, now) // its scripted fight (mythicnagafen.go)
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 		w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineOpened, p.Name, d.Name, in.creatures), dungeonColour)
@@ -628,6 +631,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 // its dungeon (dungeonlockout.go).
 func (w *World) dungeonCloseLocked(in *dungeonInst, why string, now time.Time) {
 	w.dungeonLockOutLocked(in, now)
+	w.removeGukWardLocked(in)
 	gone := w.encounterCloseLocked(in) // its encounter's own spawns (mythicnagafen.go)
 	for _, id := range in.npcs {
 		if c := w.NPCs[id]; c != nil && c.Temporary && c.Instance == in.id {

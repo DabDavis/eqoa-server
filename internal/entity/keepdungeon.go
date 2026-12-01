@@ -100,6 +100,10 @@ type KeptDungeonInst struct {
 	Removed []KeptInstMember `json:"removed,omitempty"`
 	// Done: its scripted fight completed (mythicnagafen.go); a pull under way is not carried
 	Done bool `json:"done,omitempty"`
+	// GukCourt distinguishes a run with the ward lowered from one that predates the encounter.
+	GukCourt bool `json:"guk_court,omitempty"`
+	// GukCaster is the template row sustaining a closed ward.
+	GukCaster EntityID `json:"guk_caster,omitempty"`
 	// Fought are a won raid's fighters, CloseAt when it closes (raidclose.go)
 	Fought  []uint32  `json:"fought,omitempty"`
 	CloseAt time.Time `json:"close_at,omitempty"`
@@ -199,6 +203,10 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		w.dungeonFollowOwnerLocked(in)
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
 			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.mythicDone()}
+		ki.GukCourt = len(in.gukCourt) > 0
+		if in.gukWard != nil {
+			ki.GukCaster = in.gukWard.row
+		}
 		for _, cid := range in.npcs {
 			c := w.NPCs[cid]
 			if c == nil || !c.Temporary || c.Instance != in.id || c.CopyOf == 0 || c.petOf != 0 {
@@ -385,6 +393,9 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		}
 		w.dungeons.insts[in.id] = in
 		w.dungeons.next = max(w.dungeons.next, in.id)
+		if ki.GukCourt || ki.GukCaster != 0 {
+			w.restoreGukCourtLocked(in, ki.GukCaster)
+		}
 		w.encounterRestoreLocked(in, ki.Done, time.Now()) // its scripted fight, at staging or done (mythicnagafen.go)
 		for _, c := range ki.In {
 			if w.dungeons.resumeIn == nil {

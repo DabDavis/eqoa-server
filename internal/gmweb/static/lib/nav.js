@@ -34,6 +34,11 @@ export function isStoryteller() {
   return roles().includes('storyteller');
 }
 
+// the GM wiki's upload permission (wiki_panel.go): its Wiki page, nothing else
+export function isWikiUploader() {
+  return roles().includes('wikiupload');
+}
+
 // a sub GM (a tester whose row says so): the World map too, moving creatures (subgm.go)
 export function isSubGM() {
   return roles().includes('subgm');

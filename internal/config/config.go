@@ -228,6 +228,38 @@ type GMConfig struct {
 	ShardLabel   string         `yaml:"shard_label"`
 	OtherShards  []GMShardPanel `yaml:"other_shards"`
 	ShardKeyFile string         `yaml:"shard_key_file"`
+
+	// Wiki is a private set of pages for GMs only, served on a host name of
+	// its own (gmweb/wiki*.go). Off unless Wiki.Enabled.
+	Wiki GMWikiConfig `yaml:"wiki"`
+}
+
+// GMWikiConfig is the GM-only wiki (gmweb/wiki*.go): a private set of plain
+// pages, kept as checked zips in Dir and served by a listener of its own
+// (Bind:Port, behind a TLS proxy on PublicURL's host) that serves nothing
+// else. A GM opens it from the panel; an admin, or an account given the
+// wiki's upload permission, replaces it from the panel's Wiki page or with an
+// upload key. Everything is off unless Enabled, Port, PublicURL and Dir are
+// all set.
+type GMWikiConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// Port is the wiki host's own listener, on gm.bind.
+	Port int `yaml:"port"`
+	// PublicURL is the wiki host's origin, no path ("https://wiki.example.org").
+	PublicURL string `yaml:"public_url"`
+	// Dir is the private folder (made mode 700) holding the versions, the
+	// state file, the uploads in progress and the page log. Never inside the
+	// backups, a repository or a folder a web server shares.
+	Dir string `yaml:"dir"`
+	// PageLogDays is how long the page log is kept (unset: 90).
+	PageLogDays int `yaml:"page_log_days"`
+	// KeepVersions is how many versions are kept (unset or below 5: 5).
+	KeepVersions int `yaml:"keep_versions"`
+	// MinFreeMB is the disk space an upload leaves free besides its own size
+	// (unset: 1024).
+	MinFreeMB int `yaml:"min_free_mb"`
+	// UploadTimeout is the time an upload's body may take (unset: 15m).
+	UploadTimeout time.Duration `yaml:"upload_timeout"`
 }
 
 // GMShardPanel is another shard's GM panel (GMConfig.OtherShards).

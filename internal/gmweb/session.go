@@ -449,6 +449,13 @@ func (s *Server) authenticate(r *http.Request) (*actor, error) {
 	if err != nil {
 		return nil, &authError{http.StatusUnauthorized, "not signed in"}
 	}
+	// a page of another origin (the GM wiki's host, a same-site neighbour whose
+	// requests carry this SameSite=Strict cookie) gets nothing with it, a read
+	// included: the browser says where a request came from in Sec-Fetch-Site
+	// ("none": the person typed or bookmarked the address)
+	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" && sfs != "none" {
+		return nil, &authError{http.StatusForbidden, "cross-origin request refused"}
+	}
 	sess := s.sessions.get(c.Value)
 	if sess == nil {
 		return nil, &authError{http.StatusUnauthorized, "not signed in"}

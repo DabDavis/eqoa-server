@@ -169,6 +169,13 @@ type Server struct {
 	peers       []*shardPeer
 	shardKey    string
 	ownShardArg map[string]bool
+
+	// wiki is the GM-only wiki (wiki*.go); nil when gm.wiki is off
+	wiki *wikiSite
+
+	// readTimeout and writeTimeout are every request's (a wiki upload raises
+	// its own: wiki_panel.go)
+	readTimeout, writeTimeout time.Duration
 }
 
 // New builds the panel. It creates its own tables (gm_audit, gm_totp,
@@ -215,6 +222,9 @@ func New(d Deps) (*Server, error) {
 		regRate:       newBucketLimiter(0.5, 10),
 		regAll:        newBucketLimiter(2, 60),
 		sessRate:      newBucketLimiter(600, 300),
+
+		readTimeout:  30 * time.Second,
+		writeTimeout: 60 * time.Second,
 	}
 	if s.limiter == nil {
 		s.limiter = auth.NewLimiter()
@@ -234,6 +244,9 @@ func New(d Deps) (*Server, error) {
 		s.preview = u
 	}
 	if err := s.initSchema(); err != nil {
+		return nil, err
+	}
+	if err := s.initWiki(); err != nil {
 		return nil, err
 	}
 	s.tokens = newTokenCache(s)
@@ -288,6 +301,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/oauth/token", s.handleOAuthToken)
 	mux.HandleFunc("/oauth/revoke", s.handleOAuthRevoke)
 
+	// the GM wiki's management (wiki_panel.go): never an operation, so no
+	// token, agent or MCP client reaches it; the wiki itself is on a host of
+	// its own (WikiHandler)
+	mux.HandleFunc("/api/wiki/", s.handleWikiAPI)
+
 	return s.secure(mux)
 }
 
@@ -298,13 +316,10 @@ func (s *Server) Start() error {
 	if err != nil {
 		return fmt.Errorf("gm panel: %w", err)
 	}
-	s.srv = &http.Server{
-		Handler:           s.Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    64 << 10,
+	s.srv = s.newHTTPServer(s.Handler())
+	if err := s.startWiki(); err != nil {
+		ln.Close()
+		return err
 	}
 	go func() {
 		if err := s.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -325,11 +340,24 @@ func (s *Server) Start() error {
 	return nil
 }
 
+// newHTTPServer is a listener's server with the panel's limits.
+func (s *Server) newHTTPServer(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       s.readTimeout,
+		WriteTimeout:      s.writeTimeout,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+}
+
 // Stop closes the listener, and deletes the snapshots no one fetched.
 func (s *Server) Stop() {
 	if s.stopChat != nil {
 		s.stopChat()
 	}
+	s.stopWiki()
 	s.dropSnapshots()
 	if s.srv != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -362,7 +390,12 @@ func (s *Server) secure(next http.Handler) http.Handler {
 		if s.public != nil && s.public.Scheme == "https" {
 			h.Set("Strict-Transport-Security", "max-age=63072000")
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+		// 4 MiB a request; only the wiki's two upload routes take a zip
+		limit := int64(4 << 20)
+		if s.wiki != nil && isWikiUploadPath(r.URL.Path) {
+			limit = s.wiki.lim.MaxZip + 1
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		defer func() {
 			if v := recover(); v != nil {
 				log.Printf("GM panel: panic on %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())

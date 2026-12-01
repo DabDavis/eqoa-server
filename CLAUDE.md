@@ -410,6 +410,19 @@ kept in `gm_sessions` by the token's SHA-256, so they outlive a restart.
   the GM by ITS account (same id and name; its min/admin level; the authenticator not asked again) and audits there
   (via `"... via heirloom panel"`). An op with its own `shard` (economy, set_formula_mode) keeps it for non-shard
   values; the work and personal boards (`hereOnlyOps`) always run here.
+- **GM wiki** (`wiki*.go`, off unless `gm.wiki.enabled` + `port` + `public_url` + `dir`; Heirloom only): a private
+  set of plain pages for GMs, served by a listener of its own on a host name of its own that serves nothing else
+  (`WikiHandler`: the wiki's files and the `/_gm/` handoff). The panel's Wiki page mints a one-minute, once-only code
+  (hash kept, tied to the panel session) that the wiki host's `/_gm/enter` swaps for its own `__Host-` cookie; EVERY
+  wiki request re-checks the panel session, `isGM`, and an authenticator sign-in (`wikiReaderCheck`), and is not
+  counted in `sessRate`. Versions are checked zips (`wiki_zip.go`: names, kinds, sizes counted as read, CRCs,
+  manifest) kept as `<dir>/zips/<sha256>.zip`, served straight from the zip, switched in one step (`installWiki`),
+  at least 5 kept; `state.json` survives a restart; pages opened go to `<dir>/pagelog/` (not `gm_audit`). Uploads
+  (`api/wiki/upload` cookie, `api/wiki/upload-key` an upload key in `X-Wiki-Upload-Key`) are the only routes with a
+  raised body/time limit (`secure`, `wikiReceive`). **Never an operation**: no token, OAuth or MCP client reaches the
+  wiki or its management. `gm_wiki_keys` / `gm_wiki_uploaders` are cleared by the snapshot sanitiser. A cookie
+  request whose `Sec-Fetch-Site` is not same-origin/none is refused panel-wide (`authenticate`). Tests use made-up
+  pages only; **never put the real wiki's files, pages or layout in this repo**.
 - Tests: `go test ./internal/gmweb/`.
 
 ## Key protocol details

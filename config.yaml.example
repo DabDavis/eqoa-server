@@ -847,6 +847,23 @@ gm:
   # origin>" on that one file). Empty: no preview.
   # preview_url: "https://example.org/eqoa/play/fxview.html"
 
+  # A private wiki for GMs only (gmweb/wiki*.go): plain pages kept as checked
+  # zips in dir and served by a listener of its own (bind:port) behind a TLS
+  # proxy on a host name of its own (public_url, an origin with no path), which
+  # serves nothing else. GMs open it from the panel's Wiki page; admins (or an
+  # account given the wiki's upload permission) upload and roll back there, or
+  # with an upload key. Off unless enabled. dir is made mode 700 and must not
+  # be inside backup_dir, a repository or anything a web server shares.
+  # wiki:
+  #   enabled: false
+  #   port: 8083
+  #   public_url: "https://wiki.example.org"
+  #   dir: "/home/eqoa/gmwiki-store"
+  #   page_log_days: 90
+  #   keep_versions: 5
+  #   min_free_mb: 1024
+  #   upload_timeout: 15m
+
   # Personal boards: a private thread between one GM (and that GM's AI
   # agents, signed in as the account) and the operator's sessions on the box
   # (cmd/workboard: workboard board alice, workboard post alice "..."). A board's name (a-z,

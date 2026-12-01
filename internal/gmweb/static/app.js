@@ -3,7 +3,7 @@
 
 import { h, mount, icon, toast, debounce, store } from './lib/dom.js';
 import { api, op, setCSRF, onUnauthorized, setShard, currentShard } from './lib/api.js';
-import { state, go, isTester, isStoryteller, isSubGM, isLimited } from './lib/nav.js';
+import { state, go, isTester, isStoryteller, isSubGM, isLimited, isWikiUploader } from './lib/nav.js';
 
 const NAV = [
   ['Overview', [
@@ -12,6 +12,7 @@ const NAV = [
     ['online', 'Players online', 'users'],
     ['economy', 'Economy', 'chart'],
     ['map', 'World map', 'map'],
+    ['wiki', 'Wiki (GMs only)', 'book', 'wiki'],
   ]],
   ['Players', [
     ['accounts', 'Accounts', 'user'],
@@ -59,12 +60,15 @@ const TESTER_PAGES = new Set(['items', 'spells', 'visuals', 'tables', 'audit', '
 const STORYTELLER_PAGES = new Set(['quests', 'tables', 'audit', 'ai', 'security']);
 // The pages a sub GM has beside a tester's (subgm.go): the World map, to move creatures.
 const SUBGM_PAGES = new Set(['map']);
+// The pages of an account with the GM wiki's upload permission alone (wiki_panel.go).
+const WIKIUP_PAGES = new Set(['wiki', 'security']);
 
 // mayOpen is whether a page is the signed-in account's: a GM's every one;
 // below a GM those of its roles.
 function mayOpen(id) {
   if (!isLimited()) return true;
-  return (isTester() && TESTER_PAGES.has(id)) || (isStoryteller() && STORYTELLER_PAGES.has(id)) || (isSubGM() && SUBGM_PAGES.has(id));
+  return (isTester() && TESTER_PAGES.has(id)) || (isStoryteller() && STORYTELLER_PAGES.has(id)) || (isSubGM() && SUBGM_PAGES.has(id))
+    || (isWikiUploader() && WIKIUP_PAGES.has(id));
 }
 
 // the label of the tables page, as a role below a GM sees it
@@ -106,6 +110,7 @@ const VIEWS = {
   ai: () => import('./views/ai.js'),
   security: () => import('./views/security.js'),
   disc: () => import('./views/disc.js'),
+  wiki: () => import('./views/wiki.js'),
 };
 
 const app = document.getElementById('app');
@@ -224,7 +229,7 @@ function start(session) {
   app.className = '';
   nav = h('nav', { class: 'nav', 'aria-label': 'Sections' });
   for (const [group, items] of NAV) {
-    const shown = items.filter(([id, , , need]) => (need !== 'admin' || session.user.admin) && mayOpen(id)
+    const shown = items.filter(([id, , , need]) => (need !== 'admin' || session.user.admin) && (need !== 'wiki' || session.wiki) && mayOpen(id)
       && !(id === 'transfers' && session.server.noTransfers));
     if (!shown.length) continue;
     nav.appendChild(h('div', { class: 'nav-group' }, group));
@@ -234,7 +239,7 @@ function start(session) {
   }
   main = h('main', { id: 'main', tabindex: '-1' });
   const menuBtn = h('button', { class: 'ghost icon menu-btn', type: 'button', 'aria-label': 'Menu', onclick: () => shell.classList.toggle('nav-open') }, icon('menu'));
-  const lvl = isLimited() ? h('span', { class: 'badge ok' }, [isSubGM() ? 'Sub GM' : isTester() ? 'Tester' : null, isStoryteller() ? 'Storyteller' : null].filter(Boolean).join(' · ') || 'No role')
+  const lvl = isLimited() ? h('span', { class: 'badge ok' }, [isSubGM() ? 'Sub GM' : isTester() ? 'Tester' : null, isStoryteller() ? 'Storyteller' : null, isWikiUploader() ? 'Wiki uploads' : null].filter(Boolean).join(' · ') || 'No role')
     : session.user.admin ? h('span', { class: 'badge accent' }, 'Admin') : h('span', { class: 'badge info' }, 'GM');
   const themeBtn = h('button', { class: 'ghost icon', type: 'button', title: 'Light or dark', 'aria-label': 'Theme', onclick: () => {
     const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
@@ -297,7 +302,7 @@ let current = null;
 async function route() {
   if (!state.session) return;
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  const home = !isLimited() ? 'dashboard' : isTester() ? 'items' : isStoryteller() ? 'quests' : 'security';
+  const home = !isLimited() ? 'dashboard' : isTester() ? 'items' : isStoryteller() ? 'quests' : isWikiUploader() && state.session.wiki ? 'wiki' : 'security';
   const page = VIEWS[parts[0]] && mayOpen(parts[0]) ? parts[0] : home;
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('on', a.dataset.page === page);
   shell.classList.remove('nav-open');

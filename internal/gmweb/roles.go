@@ -353,6 +353,9 @@ func (s *Server) panelRole(a accountState) string {
 	if s.storytellerFlag(a.ID) {
 		roles = append(roles, roleStoryteller)
 	}
+	if s.wikiUploaderFlag(a.ID) { // the wiki's upload permission alone (wiki_panel.go)
+		roles = append(roles, roleWikiUploader)
+	}
 	return strings.Join(roles, "+")
 }
 

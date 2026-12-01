@@ -1238,7 +1238,7 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 		return
 	}
 	opening := npc.Instance != 0 && npc.CurrentEnemy == 0
-	if opening && damage == 0 && w.isHoptorLocked(npc) {
+	if opening && damage == 0 && (w.isHoptorLocked(npc) || (npc.tfight != nil && npc.tfight.chareek != nil && npc.tfight.chareek.pending)) {
 		damage = 1
 	}
 	w.addSingleThreatLocked(npc, attackerID, damage)
@@ -1282,6 +1282,9 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 	// its enemy the highest threat, or a preferred foe of its on the list (prefer.go)
 	if id := w.pickEnemyLocked(npc); id != 0 {
 		npc.CurrentEnemy = id
+		if npc.CopyOf == chareekRow && w.isChareekLocked(npc) {
+			w.stepChareekLocked(npc)
+		}
 	}
 }
 

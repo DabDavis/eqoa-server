@@ -431,6 +431,9 @@ func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now t
 // its round with them, and the way home begun. Must be called with the
 // lock held.
 func (w *World) giveUpLocked(npc *NPC) {
+	if npc.tfight != nil && npc.tfight.chareek != nil {
+		npc.endTemplateFight() // detach his previous bodyguards even on an immediate repull
+	}
 	if npc.tfight != nil && npc.tfight.hoptor != nil {
 		w.resetHoptorLocked(npc)
 	}

@@ -204,6 +204,9 @@ func (w *World) aiSystem(now time.Time) {
 		if npc = w.setMember(w.sets.ai.m, id, npc); npc == nil {
 			continue
 		}
+		if npc.CopyOf == chareekRow && npc.CurrentEnemy != 0 && w.isChareekLocked(npc) {
+			w.stepChareekLocked(npc)
+		}
 		if npc.CopyOf == hoptorRow && npc.CurrentEnemy != 0 && w.isHoptorLocked(npc) && npc.fight().hoptor == nil {
 			w.openHoptorLocked(npc)
 		}

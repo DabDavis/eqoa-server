@@ -216,7 +216,8 @@ type templateBase struct {
 // index + 1; 0 none), the round its special was rolled for and when it
 // lands, and when its timed special next comes (zero: not yet set).
 type templateFight struct {
-	hoptor *hoptorFight
+	hoptor  *hoptorFight
+	chareek *chareekFight
 
 	on      bool
 	next    [database.MaxTemplateAbilities]time.Time

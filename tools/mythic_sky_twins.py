@@ -35,11 +35,13 @@ TALON = "Mythic Veeshan's Talon"
 BULWARK = "Mythic Veeshan's Bulwark"
 WARDEN = "Dungeon Warden"
 SIGN = "Twins Raid Sign"
+BOARD = "Test Heroic Raids"
 ACTORS = (
     (162494, 4, "Veeshan's Talon", 2957408071, TALON, "talon"),
     (162495, 4, "Veeshan's Bulwark", 2957408071, BULWARK, "bulwark"),
     (198635, 18, WARDEN, 2012826467, WARDEN, "exit"),
     (462, 0, "Freeport Announcements", 1786918188, SIGN, "sign"),
+    (198629, 0, "Heroic Raids", 638497839, BOARD, "test_board"),  # not in the raid's world
 )
 TEMPLATES = {
     # Name, hp_pct, taken_pct, melee_pct, crit damage, run_speed (0: a
@@ -118,9 +120,11 @@ def prepare(db, recipe):
         raise ValueError("already applied: --undo it first")
     world = recipe["world"]
     room = recipe["dungeons"][0]
+    if room["via"] != BOARD:
+        raise ValueError(f"the raid is entered at {room['via']}, not {BOARD}")
     if db.execute("SELECT id FROM npcs WHERE world=? LIMIT 1", (world,)).fetchone():
         raise ValueError(f"world {world} already has NPCs")
-    for name in (TALON.lower(), BULWARK.lower(), SIGN.lower()):
+    for name in (TALON.lower(), BULWARK.lower(), SIGN.lower(), BOARD.lower()):
         if db.execute("SELECT npc_name FROM npcaggro WHERE npc_name=? COLLATE NOCASE", (name,)).fetchone():
             raise ValueError(f"aggro rule already exists: {name}")
         if db.execute("SELECT id FROM npcs WHERE npc_name=? COLLATE NOCASE LIMIT 1", (name,)).fetchone():
@@ -138,10 +142,16 @@ def prepare(db, recipe):
             raise ValueError(f"source NPC {row_id} no longer matches {source_name} in world {source_world}")
         if bool(row["npc_type"] & 0x80) != (name not in TEMPLATES):
             raise ValueError(f"source NPC {row_id} has unexpected interaction flags")
-        x, y, z = room["layout"][spot]
         clone = dict(row)
         del clone["id"]
-        clone.update(npc_name=name, world=world, zone=0, x_coord=x, y_coord=y, z_coord=z,
+        if spot == "test_board":
+            at = room[spot]
+            x, y, z = at["x"], at["y"], at["z"]
+            clone.update(world=at["world"], facing=at["facing"])
+        else:
+            x, y, z = room["layout"][spot]
+            clone.update(world=world, zone=0)
+        clone.update(npc_name=name, x_coord=x, y_coord=y, z_coord=z,
                      dt_kill=None, hp=1, hp_percent=100, npc_id=0)
         if name in TEMPLATES:
             clone.update(npc_level=65)
@@ -278,7 +288,7 @@ def main():
             print(f"NPC {source_id} -> {row_id}: {name}")
         for source_id, spell_id in spell_ids.items():
             print(f"Spell {source_id} -> {spell_id}")
-        print(f"Applied 4 NPC rows, 2 templates, 2 template bindings, 2 aggro rules, 4 spell pairs and {len(nodes)} talk nodes."
+        print(f"Applied 5 NPC rows, 2 templates, 2 template bindings, 2 aggro rules, 4 spell pairs and {len(nodes)} talk nodes."
               if args.apply else "Dry run passed. The database was opened read-only.")
     except (sqlite3.Error, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"{error}\n")

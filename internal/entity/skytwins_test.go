@@ -121,7 +121,7 @@ func (r *dungeonsRig) arrive() {
 
 func enterSkyTwins(t *testing.T, r *dungeonsRig, i int) *dungeonInst {
 	t.Helper()
-	if why, ok := r.w.DungeonEnterVia(r.ss[i], EncounterMythicSkyTwins, "Heroic Raids", r.now); !ok {
+	if why, ok := r.w.DungeonEnterVia(r.ss[i], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r.now); !ok {
 		t.Fatalf("player %d could not enter: %s", i, why)
 	}
 	r.arrive()
@@ -135,10 +135,13 @@ func enterSkyTwins(t *testing.T, r *dungeonsRig, i int) *dungeonInst {
 func TestSkyTwinsEntryAndSeparateThreat(t *testing.T) {
 	r := newSkyTwins(t, heroicRaidCap+1)
 	r.group(r.ps[:heroicRaidCap]...)
+	if _, ok := r.w.DungeonEnterVia(r.ss[0], EncounterMythicSkyTwins, HeroicRaidBoardName, r.now); ok {
+		t.Fatal("the raid in testing could be entered at the players' board")
+	}
 	if _, ok := r.w.DungeonEnter(r.ss[0], EncounterMythicSkyTwins, r.now); ok {
 		t.Fatal("the hidden raid could be entered by key")
 	}
-	if _, ok := r.w.DungeonEnterVia(r.ss[1], EncounterMythicSkyTwins, "Heroic Raids", r.now); ok {
+	if _, ok := r.w.DungeonEnterVia(r.ss[1], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r.now); ok {
 		t.Fatal("a raid member opened before their leader")
 	}
 	first := enterSkyTwins(t, r, 0)
@@ -174,7 +177,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 			r.group(r.ps...)
 			w := r.w
 			tryEnter := func(i int) (string, bool) {
-				return w.DungeonEnterVia(r.ss[i], EncounterMythicSkyTwins, HeroicRaidBoardName, r.now)
+				return w.DungeonEnterVia(r.ss[i], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r.now)
 			}
 			leave := func(i int) {
 				t.Helper()

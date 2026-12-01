@@ -399,7 +399,19 @@ func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
 	}
 }
 
+// heroicMarksAtOneBoard has the players' board spend every boss's marks, as it
+// will once each raid is there.
+func heroicMarksAtOneBoard(t *testing.T) {
+	sets := database.HeroicMarkSets()
+	for i := range sets {
+		was := sets[i].Board
+		sets[i].Board = HeroicRaidsName
+		t.Cleanup(func() { sets[i].Board = was })
+	}
+}
+
 func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
+	heroicMarksAtOneBoard(t)
 	for i, set := range database.HeroicMarkSets() {
 		t.Run(set.Name, func(t *testing.T) { heroicMarksBoardAndChargedPort(t, byte(i), &set) })
 	}
@@ -519,6 +531,7 @@ func heroicMarksBoardAndChargedPort(t *testing.T, at byte, set *database.HeroicM
 // back to it. Any answer that is not a boss, or not of the open box, does
 // nothing. With one boss its shop opens at once.
 func TestHeroicMarksBossMenu(t *testing.T) {
+	heroicMarksAtOneBoard(t)
 	r, board, _ := mythicPortalRig(t)
 	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "menu.db"))
 	if err != nil {

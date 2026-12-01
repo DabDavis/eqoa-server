@@ -9,7 +9,9 @@
     {
       "key": "mythic_sky_twins",
       "name": "Mythic Plane of Sky Twins",
-      "via": "Heroic Raids",
+      "via": "Test Heroic Raids",
+      "test_board": {"world": 0, "x": 5510, "y": 132.56, "z": 4012, "facing": 0,
+        "note": "Tunaria's north-west ledge, out of players' reach, 10 west of the first Heroic Raids board: dry terrain, level within 0.3 for 2 around"},
       "encounter": "mythic_sky_twins",
       "cap": 10,
       "boxes": [[5050, 5690, 5160, 5794]],

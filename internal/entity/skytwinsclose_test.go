@@ -92,7 +92,7 @@ func TestSkyTwinsWonRaidWaitsForBothTwinsLoot(t *testing.T) {
 		if !w.InstanceOpen(in.id) || len(asked) != 2 || !asked[bosses[0]] || !asked[bosses[1]] {
 			t.Fatalf("twin %d's roll on: open %v, asked of %v, the twins are %v", on, w.InstanceOpen(in.id), asked, bosses)
 		}
-		if why, ok := w.DungeonEnterVia(r.ss[2], EncounterMythicSkyTwins, HeroicRaidBoardName, r.now); ok || !strings.Contains(why, "Only the players who were in the fight") {
+		if why, ok := w.DungeonEnterVia(r.ss[2], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r.now); ok || !strings.Contains(why, "Only the players who were in the fight") {
 			t.Fatalf("one not in the fight at the board: %q, %v", why, ok)
 		}
 		state = RaidLootDone
@@ -173,10 +173,10 @@ func TestSkyTwinsWonRaidKeepRestart(t *testing.T) {
 		r2.group(r2.ps...)
 		k.Insts[0].Group = r2.ps[0].GroupID
 		r2.w.RestoreDungeons(&k)
-		if why, ok := r2.w.DungeonEnterVia(r2.ss[2], EncounterMythicSkyTwins, HeroicRaidBoardName, r2.now); ok {
+		if why, ok := r2.w.DungeonEnterVia(r2.ss[2], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r2.now); ok {
 			t.Fatalf("one not in the fight went in after the restart: %q", why)
 		}
-		if why, ok := r2.w.DungeonEnterVia(r2.ss[1], EncounterMythicSkyTwins, HeroicRaidBoardName, r2.now); !ok || r2.ps[1].Instance != in.id {
+		if why, ok := r2.w.DungeonEnterVia(r2.ss[1], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r2.now); !ok || r2.ps[1].Instance != in.id {
 			t.Fatalf("a fighter after the restart: %q, instance %d", why, r2.ps[1].Instance)
 		}
 		r2.arrive()

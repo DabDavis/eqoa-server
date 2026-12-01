@@ -38,6 +38,7 @@ type HeroicRole struct {
 // actual components from the character's inventory.
 type HeroicMarkSet struct {
 	Boss, Name, Element string
+	Board               string // the raid board that spends its marks
 	DropCount           int  `json:"drop_count"`
 	DropEachRole        bool `json:"drop_each_role"` // one mark of each role, then random ones up to DropCount
 	LootLockoutHours    int  `json:"loot_lockout_hours"`
@@ -66,6 +67,17 @@ var heroicMarkSets = func() []HeroicMarkSet {
 
 // HeroicMarkSets is every boss's rewards, in the catalog's order.
 func HeroicMarkSets() []HeroicMarkSet { return heroicMarkSets }
+
+// HeroicMarkSetsAt is the rewards of the bosses whose marks a raid board
+// spends, in the catalog's order.
+func HeroicMarkSetsAt(board string) (sets []HeroicMarkSet) {
+	for _, set := range heroicMarkSets {
+		if set.Board == board {
+			sets = append(sets, set)
+		}
+	}
+	return sets
+}
 
 func HeroicMarksFor(boss string) *HeroicMarkSet {
 	for i := range heroicMarkSets {

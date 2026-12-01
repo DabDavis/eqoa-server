@@ -50,6 +50,7 @@ type Kept struct {
 	LootMessagesOff    bool   `json:"loot_messages_off,omitempty"`
 	MailLiveForms      bool   `json:"mail_live_forms,omitempty"`
 	MailAttach         bool   `json:"mail_attach,omitempty"`
+	MailRealms         bool   `json:"mail_realms,omitempty"`
 	LiveLook           bool   `json:"live_look,omitempty"`
 	LiveLookOffered    bool   `json:"live_look_offered,omitempty"`
 	ManyChars          bool   `json:"many_chars,omitempty"`
@@ -114,6 +115,12 @@ type Kept struct {
 
 	// Surnames: the client reads the surnames (handlers/surname.go)
 	Surnames bool `json:"surnames,omitempty"`
+
+	// MemoryBoard and MemoryForm are its answer to the Board of Memories' offer: without them a kept session was
+	// asked in boxes as an older client is, its window gone until the next login (2026-12-01). A file from before
+	// them has neither, so ResumeCharacter offers the window again.
+	MemoryBoard bool `json:"memory_board,omitempty"`
+	MemoryForm  bool `json:"memory_form,omitempty"`
 
 	Clock *KeptClock `json:"clock,omitempty"`
 	Conn  KeptConn   `json:"conn"`
@@ -224,6 +231,9 @@ func (s *Session) Keep() Kept {
 		LootMessagesOff:    s.lootMessagesOff,
 		MailLiveForms:      s.mailLiveForms,
 		MailAttach:         s.mailAttach,
+		MailRealms:         s.mailRealms,
+		MemoryBoard:        s.memoryBoard,
+		MemoryForm:         s.memoryForm,
 		LiveLook:           s.liveLook,
 		LiveLookOffered:    s.liveLookOffered,
 		ManyChars:          s.manyChars,
@@ -401,6 +411,8 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.lootMessagesOff = k.LootMessagesOff
 	s.mailLiveForms = k.MailLiveForms
 	s.mailAttach = k.MailAttach
+	s.mailRealms = k.MailRealms
+	s.memoryBoard, s.memoryForm = k.MemoryBoard, k.MemoryForm
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered
 	s.manyChars = k.ManyChars

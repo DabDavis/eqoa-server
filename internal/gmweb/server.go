@@ -53,6 +53,7 @@ import (
 	"github.com/eqoa/server/internal/formulamode"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/shardchat"
+	"github.com/eqoa/server/internal/shardpost"
 	"github.com/eqoa/server/internal/tauntadd"
 )
 
@@ -65,6 +66,7 @@ type Deps struct {
 	Config     *config.Config
 	ConfigPath string
 	Chat       *shardchat.Bridge
+	Post       *shardpost.Link
 
 	DB         *database.SQLiteDB
 	World      *entity.World
@@ -257,9 +259,10 @@ func New(d Deps) (*Server, error) {
 	if err := s.initShards(); err != nil {
 		return nil, err
 	}
-	if d.Chat != nil {
+	if d.Chat != nil || d.Post != nil {
 		s.chatCtx, s.stopChat = context.WithCancel(context.Background())
 	}
+	s.pairShardPost()
 	return s, nil
 }
 
@@ -288,6 +291,7 @@ func (s *Server) Handler() http.Handler {
 	// an operation another shard's panel on this machine hands over (forward.go)
 	mux.HandleFunc("/api/shard/op/", s.handleShardOp)
 	mux.HandleFunc(shardChatPath, s.handleShardChat)
+	mux.HandleFunc(shardPostPath, s.handleShardPost)
 
 	// a sanitised snapshot's link, which is its own credential: once, for
 	// minutes, for the admin it was made for (ops_snapshot.go)
@@ -336,6 +340,7 @@ func (s *Server) Start() error {
 	}
 	s.indexAuditInBackground()
 	s.startShardChat()
+	s.startShardPost()
 	log.Printf("GM panel on %s for acctlevel %d+ (admin %d+), %s", where, s.cfg.MinLevel, s.cfg.AdminLevel, totp)
 	return nil
 }

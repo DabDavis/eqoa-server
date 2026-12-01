@@ -463,6 +463,12 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	// and it is told what is off (vanillaui.go)
 	stopKeptQoL(h.gameWorld, sess)
 	SendVanillaUI(sess)
+	if !sess.MemoryBoard() {
+		// its client may show the Board of Memories' window, its answer lost: a server from before it was kept wrote
+		// the session down. One that shows none ignores the offer, as at the world entry.
+		SendMemoryBoardOffer(sess)
+	}
+	resumeMailOffer(sess)
 	if q := Quests(); q != nil {
 		q.oweSpawns(player.CharServerID, ex.QuestSpawns)
 	}

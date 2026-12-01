@@ -163,3 +163,127 @@ func TestGramAccountCharacters(t *testing.T) {
 		t.Errorf("no account: %+v, %v", got, err)
 	}
 }
+
+// Another server's character beside a row is kept as that server gave it, with the server, and is never looked for
+// here: not even one of the same id, name and account is shown for it. An alt's is its main's. A character of this
+// server shown instead, or none, forgets it. Only a main of the account's own takes one, and one that is whole. The
+// control: the same character shown as this server's own.
+func TestMemoryBoardShowsAnotherServersCharacter(t *testing.T) {
+	db := memoryDB(t)
+	row := func(m Memory) int64 {
+		t.Helper()
+		id, err := db.AddMemory(m, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	main := row(Memory{AccountID: 1, Name: "Xanadu", Server: "Hodstock"})
+	alt := row(Memory{AccountID: 1, Main: main, Name: "Xanalt", Server: "Hodstock"})
+	list := func(what, want string) {
+		t.Helper()
+		rows, err := db.Memories()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, r := range rows {
+			got += fmt.Sprintf("%s/%s/%d/%s ", r.Shown, r.ShownOn, r.ShownID, r.ShownName)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	list("hidden", "//0/ //0/ ")
+	if err := db.ShowMemoryOn(1, main, "v", 101, "Ann"); err != nil {
+		t.Fatal(err)
+	}
+	list("another server's", "/v/101/Ann /v/101/Ann ")
+	for what, err := range map[string]error{
+		"an alt":            db.ShowMemoryOn(1, alt, "v", 101, "Ann"),
+		"another account's": db.ShowMemoryOn(2, main, "v", 201, "Bob"),
+	} {
+		if !errors.Is(err, ErrMemoryGone) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for what, err := range map[string]error{
+		"no server": db.ShowMemoryOn(1, main, "", 101, "Ann"),
+		"no id":     db.ShowMemoryOn(1, main, "v", 0, "Ann"),
+		"no name":   db.ShowMemoryOn(1, main, "v", 101, ""),
+	} {
+		if err == nil {
+			t.Errorf("%s: taken", what)
+		}
+	}
+	list("unchanged", "/v/101/Ann /v/101/Ann ")
+	if err := db.ShowMemory(1, main, 101); err != nil {
+		t.Fatal(err)
+	}
+	list("this server's", "Ann//101/Ann Ann//101/Ann ")
+	if err := db.ShowMemoryOn(1, main, "v", 101, "Ann"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ShowMemory(1, main, 0); err != nil {
+		t.Fatal(err)
+	}
+	list("hidden again", "//0/ //0/ ")
+
+	for _, c := range []struct {
+		account int
+		id      uint32
+		want    string
+	}{{1, 101, "Ann"}, {2, 101, ""}, {1, 999, ""}, {1, 0, ""}} {
+		if got, err := db.AccountCharacterName(c.account, c.id); err != nil || got != c.want {
+			t.Errorf("account %d's %d: %q, %v", c.account, c.id, got, err)
+		}
+	}
+}
+
+// The table of before two servers shared the board is given its column, once, and its rows, ids and the characters
+// they show are as they were.
+func TestMemoryBoardOfBeforeItWasShared(t *testing.T) {
+	path := t.TempDir() + "/eqoa.db"
+	db, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DROP TABLE memoryboard`,
+		`CREATE TABLE memoryboard (id INTEGER PRIMARY KEY AUTOINCREMENT, accountid INTEGER NOT NULL, main INTEGER NOT NULL DEFAULT 0,
+			name TEXT NOT NULL, server TEXT NOT NULL, guild TEXT NOT NULL DEFAULT '', shown INTEGER NOT NULL DEFAULT 0,
+			shownname TEXT NOT NULL DEFAULT '', added TEXT NOT NULL DEFAULT '')`,
+		`INSERT INTO accountinfo (accountid, username) VALUES (1, 'acct1')`,
+		`INSERT INTO characters (serverid, charName, accountid, modelid, tclass, race, humType, level, haircolor, hairlength, hairstyle,
+			faceoption, sex) VALUES (101, 'Ann', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0)`,
+		`INSERT INTO memoryboard (id, accountid, main, name, server, guild, shown, shownname) VALUES
+			(7, 1, 0, 'Xanadu', 'Hodstock', 'Old Guard', 101, 'Ann'), (9, 1, 7, 'Xanalt', 'Hodstock', '', 0, ''),
+			(44, 1, 0, 'Solo', 'Hodstock', '', 0, '')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	want := "[{7 1 0 Xanadu Hodstock Old Guard Ann  101 Ann} {9 1 7 Xanalt Hodstock  Ann  101 Ann} {44 1 0 Solo Hodstock    0 }]"
+	for range 2 {
+		if db, err = NewSQLite(path); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := db.Memories()
+		if got := fmt.Sprint(rows); err != nil || got != want {
+			t.Errorf("%s, %v\nwant %s", got, err, want)
+		}
+		if err := db.ensureMemoryBoard(); err != nil {
+			t.Error(err)
+		}
+		db.Close()
+	}
+	if db, err = NewSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if id, err := db.AddMemory(Memory{AccountID: 1, Name: "New", Server: "Hodstock"}, time.Now()); err != nil || id != 45 {
+		t.Errorf("the next row: %d, %v", id, err)
+	}
+}

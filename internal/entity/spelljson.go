@@ -177,6 +177,9 @@ type effectJSON struct {
 	// number or a "0x..." string, on the proc's own entry or on its Offensive Proc (for each
 	// of its procs); none, the stand-in of its kind (proc.go)
 	ProcFX fxJSON `json:"proc_fx"`
+	// Cap is the most an offensive proc's hit does, its bearer's scale included
+	// ("max 500"); 0 or absent, no most (readProcsJSON: SpellEffect.Cap)
+	Cap float64 `json:"cap"`
 }
 
 // fxJSON is a visual's DictID in the effects JSON: a number (2198702743) or a hex string
@@ -1003,6 +1006,11 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 			se.ProcFX = uint32(p.ProcFX)
 			if se.ProcFX == 0 {
 				se.ProcFX = uint32(e.ProcFX) // its Offensive Proc's, for each of its procs
+			}
+			if !def {
+				// an offensive proc's most, its bearer's scale included (proc.go's
+				// capAmount at each roll, a resisted one's base too)
+				se.Cap = max(round(p.Cap), 0)
 			}
 			if def {
 				se.Kind = EffectShield

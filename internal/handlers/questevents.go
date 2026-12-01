@@ -1079,6 +1079,10 @@ func (q *QuestEngine) Looted(sess *session.Session, p *entity.Player, pattern, n
 			continue
 		}
 		st := qu.Step(cq.Step)
+		if pattern == stuffing && turkeyKill(qu, st) { // the Turkey King's kill step (thanksgiving.go)
+			q.stuffingLootedLocked(sess, p, c, qu, cq, st)
+			continue
+		}
 		if st == nil || st.Kind != database.StepLoot {
 			continue
 		}

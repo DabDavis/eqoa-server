@@ -63,7 +63,7 @@ type encounterLink struct {
 	putback int
 	trigger string
 	targets []string
-	loot    bool // the kill step is a loot step: its corpses are looted after the kill
+	loot    bool // the kill step is a loot step, or one a corpse's loot does too (turkeyKill): its corpses are looted after the kill
 	// between is the creatures (targets) of each kill or loot step after from and before
 	// kill: the link holds only while the trigger spawns every one of them too, so a kill
 	// step reached past kills of the world's own standing creatures is not the encounter's
@@ -104,7 +104,7 @@ func encounterLinks(all []*database.Quest) []encounterLink {
 						pb = e.PutBack
 					}
 					out = append(out, encounterLink{quest: qu.ID, from: from, kill: st.Step, putback: pb, trigger: e.Trigger, targets: targets,
-						loot: st.Kind == database.StepLoot, between: append([][]string(nil), between...)})
+						loot: st.Kind == database.StepLoot || turkeyKill(qu, st), between: append([][]string(nil), between...)})
 					between = append(between, targets)
 				}
 			}

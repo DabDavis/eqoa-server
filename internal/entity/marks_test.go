@@ -17,22 +17,21 @@ func marksHeard(w *World) *[]KillMarks {
 	return &got
 }
 
-// A creature's kill hands each earning sharer to the marks' hook with its weight (an even-con
-// solo kill 1); a level 60 not reliving is handed on marked At60 (the hook takes it only in a zone
+// A creature's kill that gives experience hands each earning sharer to the marks' hook; a level 60 not reliving is handed on marked At60 (the hook takes it only in a zone
 // open to 60s), a reliving one as an earner; the controls: a GM and a green kill are not handed on.
 func TestAKillHandsEarnersToTheMarks(t *testing.T) {
 	k := newKillWorld(t, 20)
 	got := marksHeard(k.w)
 	npc := &NPC{ServerID: 5101, Name: "orc pawn", Level: 20, X: 1000, Z: 1000, SpawnX: 1010, SpawnZ: 990, World: 0}
 	k.w.awardKillXPLocked(k.sess[0], k.players[0], npc)
-	if len(*got) != 1 || (*got)[0].Weight != 1 || (*got)[0].SpawnX != 1010 || (*got)[0].At60 {
-		t.Fatalf("an even-con solo kill: %+v, want one at weight 1 with its spawn, not At60", *got)
+	if len(*got) != 1 || (*got)[0].SpawnX != 1010 || (*got)[0].At60 {
+		t.Fatalf("an even-con solo kill: %+v, want one with its spawn, not At60", *got)
 	}
-	// a red kill weighs more, to 1.5
+	// a red kill is handed on once, as any other
 	*got = nil
 	k.w.awardKillXPLocked(k.sess[0], k.players[0], &NPC{ServerID: 5102, Name: "orc boss", Level: 30, X: 1000, Z: 1000})
-	if len(*got) != 1 || (*got)[0].Weight != KillMarksWeightMost {
-		t.Fatalf("a red kill: %+v, want weight %v", *got, KillMarksWeightMost)
+	if len(*got) != 1 {
+		t.Fatalf("a red kill: %+v, want one", *got)
 	}
 	// a green kill gives no experience: no roll
 	*got = nil
@@ -45,8 +44,8 @@ func TestAKillHandsEarnersToTheMarks(t *testing.T) {
 	g60 := marksHeard(sixty.w)
 	drake := &NPC{ServerID: 5104, Name: "drake", Level: 60, X: 1000, Z: 1000}
 	sixty.w.awardKillXPLocked(sixty.sess[0], sixty.players[0], drake)
-	if len(*g60) != 1 || !(*g60)[0].At60 || (*g60)[0].Weight != 1 {
-		t.Fatalf("a level 60's even-con kill: %+v, want one At60 at weight 1", *g60)
+	if len(*g60) != 1 || !(*g60)[0].At60 {
+		t.Fatalf("a level 60's even-con kill: %+v, want one At60", *g60)
 	}
 	*g60 = nil
 	sixty.players[0].Relive = &ReliveState{Level: 60}

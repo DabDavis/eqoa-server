@@ -45,9 +45,11 @@ func (r *marksRig) marks() database.CharMarks {
 	return m
 }
 
-// kill is a kill heard of Anna's at weight 1, of a creature spawned at (x, z) in world 0.
+// kill is a kill heard of Anna's, a whole roll's time after the last, of a creature spawned at
+// (x, z) in world 0.
 func (r *marksRig) kill(group int, x, z float32) {
-	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Weight: 1, Group: group,
+	r.now = r.now.Add(killMarksEvery)
+	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Group: group,
 		NPCRow: 900, NPCName: "orc pawn", World: 0, SpawnX: x, SpawnZ: z})
 }
 
@@ -198,7 +200,7 @@ func TestKillMarksCapGroupAndHotZone(t *testing.T) {
 		t.Fatalf("past the cap: rolled %v, %d marks", r.rolls != rolled, r.marks().Marks)
 	}
 	r.now = r.now.Add(time.Hour)
-	r.roll = 0.5 // the control: a lost roll
+	r.roll = 0.6 // the control: a lost roll (a whole one is won under 0.575)
 	r.kill(0, 0, 0)
 	if r.marks().Marks != database.KillMarksAnHour {
 		t.Fatal("a lost roll paid")
@@ -243,10 +245,82 @@ func TestKillMarksCapGroupAndHotZone(t *testing.T) {
 	}
 }
 
-// kill60 is a kill heard of Anna's as a level 60 not reliving (At60) at weight 1, its group's earners
-// group and with its 60s group60.
+// Kill marks go by the time hunted, not the kills (jibrish, 2026-11-30): an hour of kills 1, 15 or
+// 45 s apart, or ten at once every 3 min, hands out about the hour's 80 whole rolls; kills 90 s
+// apart roll whole, 40 of them. Time away is kept, to 4 whole rolls; each character has its own.
+func TestKillMarksGoByTimeNotKills(t *testing.T) {
+	r := newMarksRig(t)
+	start := r.now
+	for i, c := range []struct {
+		every time.Duration
+		burst int
+		want  float64
+	}{{time.Second, 1, 80}, {15 * time.Second, 1, 80}, {45 * time.Second, 1, 80}, {90 * time.Second, 1, 40},
+		{3 * time.Minute, 10, 77}} { // the first burst has only its first kill's whole roll
+		sum := 0.0
+		for at := time.Duration(0); at < time.Hour; at += c.every {
+			for n := 0; n < c.burst; n++ {
+				sum += r.m.killShare(uint32(1000+i), start.Add(at))
+			}
+		}
+		if sum < c.want-0.1 || sum > c.want+1.1 {
+			t.Errorf("%d kills every %v: %.2f whole rolls in the hour, want about %v", c.burst, c.every, sum, c.want)
+		}
+	}
+	// an hour away: the first four kills roll whole, the fifth not at all
+	r.m.killShare(2000, start)
+	for i, want := range []float64{1, 1, 1, 1, 0} {
+		if got := r.m.killShare(2000, start.Add(time.Hour)); got != want {
+			t.Fatalf("kill %d after an hour away: %v of a roll, want %v", i+1, got, want)
+		}
+	}
+	// another character's kill at the same moment is its own
+	if got := r.m.killShare(2001, start.Add(time.Hour)); got != 1 {
+		t.Fatalf("another character's first kill: %v of a roll, want 1", got)
+	}
+}
+
+// A whole roll is won 46 times in 80 (57.5%), one 15 s after the last kill a third of that, one at
+// the same moment never; kills past the cap use their time too, so a new hour starts with no burst.
+func TestKillMarkChanceByTime(t *testing.T) {
+	r := newMarksRig(t)
+	kill := func(after time.Duration, roll float64) bool {
+		r.now, r.roll = r.now.Add(after), roll
+		before := r.marks().Marks
+		r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, NPCRow: 900, NPCName: "orc pawn"})
+		return r.marks().Marks > before
+	}
+	for i, c := range []struct {
+		after time.Duration
+		roll  float64
+		won   bool
+	}{{0, 0.574, true}, {45 * time.Second, 0.576, false}, {45 * time.Second, 0.574, true},
+		{15 * time.Second, 0.191, true}, {15 * time.Second, 0.192, false}, {0, 0, false}} {
+		if got := kill(c.after, c.roll); got != c.won {
+			t.Fatalf("kill %d, %v after the last, a roll of %v: won %v, want %v", i+1, c.after, c.roll, got, c.won)
+		}
+	}
+	for r.marks().KillHourNow(r.now) < database.KillMarksAnHour {
+		if !kill(killMarksEvery, 0) {
+			t.Fatal("a whole roll of 0 lost under the cap")
+		}
+	}
+	// five minutes of kills past the cap: none pays, and none of their time is kept
+	for i := 0; i < 20; i++ {
+		if kill(15*time.Second, 0) {
+			t.Fatal("a kill past the cap paid")
+		}
+	}
+	if got := r.m.killShare(r.pa.CharServerID, r.now.Add(15*time.Second)); got < 0.33 || got > 0.34 {
+		t.Fatalf("the next kill, 15 s on: %.2f of a roll, want a third (no time kept past the cap)", got)
+	}
+}
+
+// kill60 is a kill heard of Anna's as a level 60 not reliving (At60), a whole roll's time after the
+// last, its group's earners group and with its 60s group60.
 func (r *marksRig) kill60(group, group60 int, x, z float32) {
-	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Weight: 1, Group: group,
+	r.now = r.now.Add(killMarksEvery)
+	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Group: group,
 		At60: true, Group60: group60, NPCRow: 901, NPCName: "drake", World: 0, SpawnX: x, SpawnZ: z})
 }
 
@@ -292,7 +366,8 @@ func TestKillMarksAtSixtyOnlyWhereAZoneIsOpenToThem(t *testing.T) {
 	if bonus < 1.349 || bonus > 1.351 {
 		t.Fatalf("a level 30 alone in the open zone: bonus %v", bonus)
 	}
-	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Weight: 1, Group: 0, Group60: 3,
+	r.now = r.now.Add(killMarksEvery)
+	r.m.killHeard(entity.KillMarks{Sess: r.anna, ServerID: r.pa.CharServerID, Name: r.pa.Name, Group: 0, Group60: 3,
 		NPCRow: 900, NPCName: "orc pawn", World: 0, SpawnX: 5010, SpawnZ: 5010})
 	r.db.QueryRow(`SELECT bonus FROM charmarks_log ORDER BY id DESC LIMIT 1`).Scan(&bonus)
 	if bonus < 1.754 || bonus > 1.756 {
@@ -326,7 +401,7 @@ func TestMarksCommand(t *testing.T) {
 	r.drain()
 	r.m.marksCommand(r.anna, r.pa)
 	got := r.msgs(r.anna)
-	want := []string{"chat:Heirloom Marks: 412 (1,960 earned in all).", "chat:Kill marks this hour: 0 of 38.",
+	want := []string{"chat:Heirloom Marks: 412 (1,960 earned in all).", "chat:Kill marks this hour: 0 of 46.",
 		"chat:Ring of Guises: none yet. Heirloom rank: 51.", "chat:Hot zones: none."}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("/marks: %q", got)

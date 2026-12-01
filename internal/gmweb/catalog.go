@@ -519,7 +519,7 @@ var catalog = map[string]tableNote{
 	"charmarks": {
 		Label: "Heirloom Marks", Group: "Players", Sort: "serverid",
 		Help: "Each character's Heirloom Marks (handlers/marks.go, world.heirloom_marks): marks unspent, the fraction carried " +
-			"(frac), every mark earned (lifetime), its hour of kill marks (kill_hour_start, unix seconds; kill_hour_marks of 38), " +
+			"(frac), every mark earned (lifetime), its hour of kill marks (kill_hour_start, unix seconds; kill_hour_marks of 46), " +
 			"its Ring of Guises rank (0-14) and the guise picked (a spell id), its Heirloom Rank (0-6, heirlooms to 49 + rank). " +
 			"Earned below 60 or while reliving, for quests and kills; spent at an Heirloom Keeper. A row edit is kept; log it in charmarks_log.",
 		Live: "At once for /marks and the Keeper; an Heirloom Rank's figures within 30 s.",
@@ -530,7 +530,7 @@ var catalog = map[string]tableNote{
 			"frac":            {Label: "Fraction carried", Help: "0-0.999: a 1.3 bonus adds up"},
 			"lifetime":        {Label: "Earned in all"},
 			"kill_hour_start": {Label: "Kill hour began", Help: "unix seconds"},
-			"kill_hour_marks": {Label: "Kill marks this hour", Help: "of 38, before bonuses"},
+			"kill_hour_marks": {Label: "Kill marks this hour", Help: "of 46, before bonuses"},
 			"ring_rank":       {Label: "Ring of Guises rank", Help: "0-14"},
 			"ring_guise":      {Label: "Guise", Help: "the spell id of the illusion the ring lands"},
 			"heirloom_rank":   {Label: "Heirloom Rank", Help: "0-6; the character has its account's when that is higher (Heirloom Rank by account)"},

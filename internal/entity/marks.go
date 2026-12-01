@@ -15,11 +15,10 @@ import (
 // not reliving at a kill in a Hot zone the GMs opened to level 60s (hotzones.level60), which the
 // hook decides (KillMarks.At60).
 // A kill's roll: each sharer of a kill that gives it experience (awardKillXPLocked), but a GM, is
-// handed to the hook (OnKillMarks) with the kill's weight (the experience it gives this
-// character before any boon or reward, over an even-con solo kill's at its level, at most
-// KillMarksWeightMost) and the earners of its group near it (and those with its 60s, for a zone
-// open to them); the hook rolls and counts (its hour's cap, the Hot zones, the bonuses) off the
-// lock. Only a creature's kill comes here: a player's death (PvP, a duel, the arenas) never gives
+// handed to the hook (OnKillMarks) with the earners of its group near it (and those with its 60s,
+// for a zone open to them); the hook rolls and counts (the time since its last kill, its hour's
+// cap, the Hot zones, the bonuses) off the lock. Every kill that gives experience counts the same,
+// however much it gives. Only a creature's kill comes here: a player's death (PvP, a duel, the arenas) never gives
 // experience and so never a mark.
 //
 // Relive: a 60 goes back down to a level it picks (StartRelive) and plays as that level for
@@ -30,9 +29,6 @@ import (
 // Relive level's bar, a full bar raising it a level, to ReliveTop; a death's debt is the Relive
 // level's, paid from Relive experience. EndRelive puts the 60 back.
 
-// KillMarksWeightMost is the most a kill's weight is.
-const KillMarksWeightMost = 1.5
-
 // MarksGroupRange is how near another earner of the group stands to count for the group bonus.
 const MarksGroupRange = KillShareRange
 
@@ -41,7 +37,6 @@ type KillMarks struct {
 	Sess     *session.Session
 	ServerID uint32 // the character's
 	Name     string
-	Weight   float64
 	Group    int // the other earners of its group in its world within MarksGroupRange
 	// At60 is a level 60 that does not relive: it earns only where a Hot zone opened to 60s takes the
 	// kill's spawn (handlers/marks.go killRoll); Group60 is Group with the group's 60s counted, for such
@@ -75,20 +70,6 @@ func MarksEarner(p *Player) bool {
 // experience (handlers/marks.go QuestDone).
 func MarksEarnerAt(p *Player, level int) bool {
 	return p != nil && !p.GM && (level < MaxLevel || p.Relive != nil)
-}
-
-// soloEvenExp is what an even-con solo kill gives a character of level: the weight's measure.
-func soloEvenExp(level int) int {
-	return groupExp(level, level, []int{level})
-}
-
-// killMarksWeight is a kill's weight for a character of level given xp by it.
-func killMarksWeight(xp, level int) float64 {
-	solo := soloEvenExp(level)
-	if xp <= 0 || solo <= 0 {
-		return 0
-	}
-	return min(float64(xp)/float64(solo), KillMarksWeightMost)
 }
 
 // marksGroupLocked is how many other earners of p's group stand in p's world within
@@ -125,14 +106,10 @@ func (w *World) MarksGroup(p *Player) int {
 // the hook: an earner's, and a 60's not reliving marked At60 (the hook takes it only in a Hot zone
 // opened to 60s); never a GM's. Must be called with the lock held.
 func (w *World) killMarksLocked(sess *session.Session, p *Player, npc *NPC, xp int) {
-	if w.killMarks == nil || p == nil || p.GM || p.CharServerID == 0 || npc == nil {
+	if w.killMarks == nil || p == nil || p.GM || p.CharServerID == 0 || npc == nil || xp <= 0 {
 		return
 	}
-	weight := killMarksWeight(xp, p.Level)
-	if weight <= 0 {
-		return
-	}
-	w.killMarks(KillMarks{Sess: sess, ServerID: p.CharServerID, Name: p.Name, Weight: weight,
+	w.killMarks(KillMarks{Sess: sess, ServerID: p.CharServerID, Name: p.Name,
 		Group: w.marksGroupLocked(p, false), At60: !MarksEarner(p), Group60: w.marksGroupLocked(p, true),
 		NPCRow: npc.ServerID, NPCName: npc.Name, World: npc.World, SpawnX: npc.SpawnX, SpawnZ: npc.SpawnZ})
 }

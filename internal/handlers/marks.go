@@ -31,8 +31,12 @@ import (
 //     more than its minlevel + 5, pays quests.marks or the
 //     computed figure (database.QuestMarksFor), at most twice the real minutes since it was taken
 //     (charquests.taken) in marks.
-//   - A kill (entity's OnKillMarks): each sharer given experience rolls once for a mark at 20% x
-//     the kill's weight (at most 1.5: 30%); KillMarksAnHour (38) kill marks an hour, past which a
+//   - A kill (entity's OnKillMarks): each sharer given experience rolls for a mark by the time it
+//     has hunted, not by how many it kills, so its marks come evenly over the hour (jibrish,
+//     2026-11-30: "as if you are getting one kill every 45 seconds"). A whole roll is 45 s of
+//     time, KillMarksAnHour (46) / 80 = 57.5%; kills 15 s apart roll a third of that each. Time a
+//     kill does not use is kept for the next ones, up to 3 min (killShare), so a group that kills
+//     in bursts earns as one that kills steadily. KillMarksAnHour kill marks an hour, past which a
 //     kill does not roll. Only a creature's kill rolls: no player's death gives experience, so no
 //     PvP kill, duel or arena death ever gives a mark.
 //   - Bonuses: x(1 + 0.10 x the other earners of the group within 200 in its world; in a zone open
@@ -47,13 +51,20 @@ import (
 
 // The figures (work 1927 sections 4 and 5).
 const (
-	killMarkChance    = 0.20 // a kill's chance at weight 1
 	marksGroupStep    = 0.10 // a member's share of the group bonus
 	marksGroupMost    = 3    // members counted: x1.3 at most
 	marksLevelOver    = 5    // a quest pays to its minlevel + 5
 	marksZonesTTL     = 30 * time.Second
 	marksKeysTTL      = 10 * time.Minute
 	marksEventsQueued = 4096
+)
+
+// A kill's roll (killShare): a whole one is killMarksEvery of time, won KillMarksAnHour times in the
+// hour's whole rolls (46 in 80), and a character keeps up to killMarksSaved of them unused (3 min).
+const (
+	killMarksEvery = 45 * time.Second
+	killMarksSaved = 4.0
+	killMarkChance = float64(database.KillMarksAnHour) * float64(killMarksEvery) / float64(database.KillHour*time.Second)
 )
 
 // The lines (ours).
@@ -104,6 +115,8 @@ type HeirloomMarks struct {
 	seq     uint32
 	ringAt  map[uint32]time.Time // a ring's last use, by character
 
+	pace map[uint32]killPace // each character's kill time (killShare); the worker's alone, no lock
+
 	// levels is each camp zone's creature levels (hotzones.go zoneLevels), kept zoneLevelsTTL; its
 	// own lock, never held while the World's is taken
 	levMu  sync.Mutex
@@ -127,7 +140,8 @@ type marksBox struct {
 func NewHeirloomMarks(db *database.SQLiteDB, gw *entity.World, heir *Heirlooms, inv *database.InventoryStore,
 	spells *database.SpellbookStore) *HeirloomMarks {
 	m := &HeirloomMarks{db: db, gw: gw, heir: heir, inv: inv, spells: spells, now: time.Now, roll: rand.Float64,
-		boxes: map[uint32]marksBox{}, ringAt: map[uint32]time.Time{}, events: make(chan func(), marksEventsQueued)}
+		boxes: map[uint32]marksBox{}, ringAt: map[uint32]time.Time{},
+		pace: map[uint32]killPace{}, events: make(chan func(), marksEventsQueued)}
 	if db != nil {
 		m.items = database.NewItemPatternStore(db)
 	}
@@ -172,8 +186,8 @@ func (m *HeirloomMarks) queue(fn func()) {
 
 // --- kills ---
 
-// killHeard is the World's kill (its lock held): rolled and written on the worker. A 60's (At60)
-// goes no further unless a zone open to 60s took its spawn at the last read, so the 60s' kills
+// killHeard is the World's kill (its lock held): rolled and written on the worker, at the time it
+// was heard. A 60's (At60) goes no further unless a zone open to 60s took its spawn at the last read, so the 60s' kills
 // elsewhere cost nothing.
 func (m *HeirloomMarks) killHeard(k entity.KillMarks) {
 	if !HeirloomMarksOn() {
@@ -182,7 +196,8 @@ func (m *HeirloomMarks) killHeard(k entity.KillMarks) {
 	if k.At60 && !fits60(m.zones60.Load(), k) {
 		return
 	}
-	m.queue(func() { m.killRoll(k) })
+	at := m.now()
+	m.queue(func() { m.killRoll(k, at) })
 }
 
 // fits60 is whether one of zones opens k's creature's spawn to level 60s.
@@ -198,9 +213,35 @@ func fits60(zones *[]database.HotZone, k entity.KillMarks) bool {
 	return false
 }
 
-// killRoll is a kill's roll: under the hour's cap, at 20% x its weight, a mark x the bonuses. A
-// 60's (At60) rolls only in a zone open to 60s, where the group's 60s count for the group bonus too.
-func (m *HeirloomMarks) killRoll(k entity.KillMarks) {
+// killPace is a character's kill time: its last kill and the whole rolls it has not used.
+type killPace struct {
+	at    time.Time
+	saved float64
+}
+
+// killShare is how much of a whole roll (0-1) character id's kill at the time at gets: the time
+// since its last kill over killMarksEvery, with what earlier kills left, at most one; the rest is
+// kept, at most killMarksSaved. Its first kill since the server started gets a whole one. Called
+// on the worker alone.
+func (m *HeirloomMarks) killShare(id uint32, at time.Time) float64 {
+	p, ok := m.pace[id]
+	switch {
+	case !ok:
+		p = killPace{at: at, saved: 1}
+	case at.After(p.at):
+		p.saved = min(p.saved+float64(at.Sub(p.at))/float64(killMarksEvery), killMarksSaved)
+		p.at = at
+	}
+	share := min(p.saved, 1)
+	p.saved -= share
+	m.pace[id] = p
+	return share
+}
+
+// killRoll is the roll of a kill heard at now: under the hour's cap, at killMarkChance x its share
+// of a whole roll (killShare), a mark x the bonuses. A 60's (At60) rolls only in a zone open to
+// 60s, where the group's 60s count for the group bonus too.
+func (m *HeirloomMarks) killRoll(k entity.KillMarks, now time.Time) {
 	open60 := false
 	for _, z := range m.hotZones() {
 		if z.Fits60(int(k.World), k.SpawnX, k.SpawnZ) {
@@ -215,7 +256,7 @@ func (m *HeirloomMarks) killRoll(k entity.KillMarks) {
 	if open60 {
 		others = k.Group60
 	}
-	now := m.now()
+	share := m.killShare(k.ServerID, now) // past the cap too: no time is kept for the next hour's start
 	row, err := m.db.CharMarksOf(k.ServerID)
 	if err != nil {
 		log.Printf("Marks: %s's row: %v", k.Name, err)
@@ -224,7 +265,7 @@ func (m *HeirloomMarks) killRoll(k entity.KillMarks) {
 	if row.KillHourNow(now) >= database.KillMarksAnHour {
 		return // past the cap a kill does not roll
 	}
-	if m.roll() >= killMarkChance*k.Weight {
+	if m.roll() >= killMarkChance*share {
 		return
 	}
 	group := groupFactor(others)

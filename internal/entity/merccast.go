@@ -78,6 +78,9 @@ import (
 //     make melee/tanks use their damage abilities also"; until then a tank
 //     taunted on every cooldown, and its taunts, Bait to Rage of Zek, ran its
 //     power out: a level 60 warrior's 5,650 in a minute, its strikes waiting);
+//     with the taunt setting above 0 a holding tank keeps a lead, and its
+//     attacks and debuffs leave a round of its quick taunts' power
+//     (mercholdtaunt.go);
 //   - its attacks at its target (mercAttackTurnLocked): its damage over time
 //     kept up (cast again only once the one it put on is about to run out),
 //     then its biggest hit that is ready. A healer casts them only when
@@ -1143,6 +1146,9 @@ func (w *World) mercTauntTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 		}
 	}
 	if t.CurrentEnemy == m.ServerID {
+		if w.mercHoldsLocked(ms, t) {
+			return w.mercHoldTauntLocked(ms, t, now) // a lead kept with the setting above 0 (mercholdtaunt.go)
+		}
 		return false // it holds it: its power for its attacks (the owner, 2026-11-11)
 	}
 	for _, sp := range ms.mercBook() {
@@ -1185,9 +1191,13 @@ func (w *World) mercAttackTurnLocked(ms *mercState, t *NPC, now time.Time) bool 
 			}
 		}
 	}
+	keep := w.mercTauntKeepLocked(ms, t) // a tank's round of quick taunts (mercholdtaunt.go)
 	can := func(sp mercSpell, best bool) bool {
 		s := sp.s
 		if !ms.mercReady(s, now) || !mercReaches(m, s, t.X, t.Y, t.Z, npcReachExtra(t)) || !w.petUndeadMayLocked(s, t) {
+			return false
+		}
+		if mercKeepsFor(m, s, keep) {
 			return false
 		}
 		if ms.mercArtAwayLocked(s, t) {
@@ -1701,10 +1711,11 @@ func (w *World) mercDebuffTurnLocked(ms *mercState, t *NPC, now time.Time) bool 
 	if !ms.mercReactedLocked(t, now) {
 		return false // a moment before it turns on a new foe (mercoffbeat.go)
 	}
+	keep := w.mercTauntKeepLocked(ms, t) // a tank's round of quick taunts (mercholdtaunt.go)
 	for _, sp := range ms.mercBook() {
 		s := sp.s
 		if sp.use != useDebuff || !ms.mercReady(s, now) || !mercReaches(m, s, t.X, t.Y, t.Z, npcReachExtra(t)) ||
-			!w.petUndeadMayLocked(s, t) || w.mercDebuffUpLocked(ms, s, t, now) {
+			!w.petUndeadMayLocked(s, t) || w.mercDebuffUpLocked(ms, s, t, now) || mercKeepsFor(m, s, keep) {
 			continue
 		}
 		w.mercCastLocked(ms, s, t.ServerID, false, now)

@@ -458,10 +458,17 @@ func (w *World) drainLocked(cs *castState, caster *Player, sess *session.Session
 	}
 }
 
-// drainShare is the part of a take of n its caster gets: DrainPct percent of
-// it, rounded, where the effect gives only a share (Vampiric Strike's half),
-// else all of it.
+// drainShare is the part of a take of n its caster gets: DrainFlat where the
+// effect gives a fixed amount (Vampiric Strike's flat heal) and something was
+// taken, else DrainPct percent of it, rounded, where the effect gives only a
+// share, else all of it.
 func drainShare(e SpellEffect, n int) int {
+	if n <= 0 {
+		return 0
+	}
+	if e.DrainFlat > 0 {
+		return e.DrainFlat
+	}
 	if e.DrainPct <= 0 || e.DrainPct >= 100 {
 		return n
 	}

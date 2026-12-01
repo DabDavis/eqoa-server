@@ -280,7 +280,7 @@ func (pe *PotionEffect) duration() time.Duration {
 // castSpell is the potion as a spell for the cast code's landing: its effect
 // id, name and icon, its line, scope 0 (self) or 1 (target).
 func (pe *PotionEffect) castSpell() CastSpell {
-	s := CastSpell{SpellID: PotionEffectID(pe.PatternID), Name: pe.Name, Icon: pe.Icon, Def: pe.Def, FX: pe.FX}
+	s := CastSpell{SpellID: PotionEffectID(pe.PatternID), Name: pe.Name, Icon: pe.Icon, Def: pe.Def, FX: pe.FX, ItemCast: true}
 	// "Target, Glorious Experience, 1hr" uses the ordinary timed buff path.
 	if pe.Def.Target == TargetSingle && !pe.Def.Harmful && pe.Def.Duration > 0 && slices.Contains(pe.Def.Unread, "glorious experience") {
 		s.SpellID = gloriousXPEffectID

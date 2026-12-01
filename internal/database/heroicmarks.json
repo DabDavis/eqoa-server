@@ -25,7 +25,7 @@
         "mark_name": "Nagafen's Mark of Steel",
         "relic_id": 995305,
         "relic_name": "Nagafen's Steelfire Ring",
-        "relic_description": "Your landed attacks have a 25% chance to add the threat of Bait.",
+        "relic_description": "Your landed auto attacks have a 25% chance to add the threat of Bait.",
         "attack_chance": 25,
         "taunts": {"0": 1608, "2": 675, "3": 1608}
       },

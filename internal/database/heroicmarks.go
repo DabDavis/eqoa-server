@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"strings"
 )
 
 const (
@@ -14,6 +16,7 @@ const (
 	HeroicTeleportCharges = 50
 	HeroicTeleportSeconds = 2
 	heroicMarksSource     = "heroic raid marks"
+	heroicRingIcon        = -1505803670 // the Forgefire rings' (0xA63F426A)
 )
 
 // HeroicRole describes a currency and one physical reward for a class mask.
@@ -151,7 +154,9 @@ func HeroicTauntSpellIDs() map[int]bool {
 }
 
 // InstallHeroicMarks stages the catalog in the shard database in one
-// transaction. The server calls it only when heroic marks are enabled.
+// transaction. The server calls it only when heroic marks are enabled. A set's
+// first install refuses an ID another record holds. Once the set is in, a row
+// that differs was edited: it is logged and kept, and the marks go on.
 func (db *SQLiteDB) InstallHeroicMarks() error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -167,25 +172,29 @@ func (db *SQLiteDB) InstallHeroicMarks() error {
 		return err
 	}
 	for _, set := range heroicMarkSets {
+		installed, err := heroicSetInstalled(tx, &set)
+		if err != nil {
+			return err
+		}
 		for _, role := range set.Roles {
 			mark := heroicItem(role.MarkID, role.MarkName, fmt.Sprintf("A %s mark from Heroic %s. Spend it at the Heroic Raids board.", role.Name, set.Name), role.Classes)
 			mark.MaxStack = HeroicMarkStack
-			if err := ensureHeroicItem(tx, &mark); err != nil {
+			if err := ensureHeroicItem(tx, &mark, installed); err != nil {
 				return err
 			}
 			relic := heroicItem(role.RelicID, role.RelicName, role.RelicDescription, role.Classes)
-			relic.EquipSlot, relic.Lore = 8, 1 // ring
-			if err := ensureHeroicItem(tx, &relic); err != nil {
+			relic.EquipSlot, relic.Lore, relic.ItemIcon = 8, 1, heroicRingIcon // ring
+			if err := ensureHeroicItem(tx, &relic, installed); err != nil {
 				return err
 			}
 		}
 		if set.Mastery.ID != 0 {
-			if err := installHeroicMastery(tx, &set); err != nil {
+			if err := installHeroicMastery(tx, &set, installed); err != nil {
 				return err
 			}
 		}
 		if set.Teleport.ID != 0 {
-			if err := installHeroicTeleport(tx, &set); err != nil {
+			if err := installHeroicTeleport(tx, &set, installed); err != nil {
 				return err
 			}
 		}
@@ -201,7 +210,20 @@ func heroicItem(id int, name, description string, classes int) ItemPatternRecord
 	}
 }
 
-func ensureHeroicItem(tx *sql.Tx, rec *ItemPatternRecord) error {
+// heroicSetInstalled is whether an earlier start put the set in: its mastery is
+// there, or without one its stone's spell, written in the items' transaction.
+func heroicSetInstalled(tx *sql.Tx, set *HeroicMarkSet) (in bool, err error) {
+	if set.Mastery.ID != 0 {
+		err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM cmcatalog WHERE id = ? AND source = ?)`,
+			set.Mastery.ID, heroicMarksSource).Scan(&in)
+	} else if set.Teleport.ID != 0 {
+		err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM itemspell WHERE patternid = ? AND source = ?)`,
+			set.Teleport.ID, heroicMarksSource).Scan(&in)
+	}
+	return in, err
+}
+
+func ensureHeroicItem(tx *sql.Tx, rec *ItemPatternRecord, installed bool) error {
 	var existing ItemPatternRecord
 	err := tx.QueryRow(`SELECT itemname, itemdesc, trade, rent, maxstack, classuse, equipslot, lore
 		FROM itempattern WHERE patternid = ?`, rec.PatternID).Scan(&existing.ItemName, &existing.ItemDesc, &existing.Trade,
@@ -212,15 +234,31 @@ func ensureHeroicItem(tx *sql.Tx, rec *ItemPatternRecord) error {
 	if err != nil {
 		return err
 	}
-	if existing.ItemName != rec.ItemName || existing.ItemDesc != rec.ItemDesc || existing.Trade != rec.Trade ||
-		existing.Rent != rec.Rent || existing.MaxStack != rec.MaxStack || existing.ClassUse != rec.ClassUse ||
-		existing.EquipSlot != rec.EquipSlot || existing.Lore != rec.Lore {
+	var differs []string
+	for _, c := range []struct {
+		column    string
+		is, wants any
+	}{
+		{"itemname", existing.ItemName, rec.ItemName}, {"itemdesc", existing.ItemDesc, rec.ItemDesc},
+		{"trade", existing.Trade, rec.Trade}, {"rent", existing.Rent, rec.Rent},
+		{"maxstack", existing.MaxStack, rec.MaxStack}, {"classuse", existing.ClassUse, rec.ClassUse},
+		{"equipslot", existing.EquipSlot, rec.EquipSlot}, {"lore", existing.Lore, rec.Lore},
+	} {
+		if c.is != c.wants {
+			differs = append(differs, fmt.Sprintf("%s is %#v, not %#v", c.column, c.is, c.wants))
+		}
+	}
+	switch {
+	case len(differs) == 0:
+	case !installed:
 		return fmt.Errorf("heroic item %d conflicts with %q", rec.PatternID, existing.ItemName)
+	default:
+		log.Printf("Heroic marks: WARNING: item %d is kept as edited: %s", rec.PatternID, strings.Join(differs, "; "))
 	}
 	return nil
 }
 
-func installHeroicMastery(tx *sql.Tx, set *HeroicMarkSet) error {
+func installHeroicMastery(tx *sql.Tx, set *HeroicMarkSet, installed bool) error {
 	m := set.Mastery
 	res, err := tx.Exec(`INSERT INTO cmcatalog
 		(id, category, classes, races, mastery, rank, name, parent, cost, level, spent,
@@ -237,27 +275,30 @@ func installHeroicMastery(tx *sql.Tx, set *HeroicMarkSet) error {
 		effects=excluded.effects, adds=excluded.adds, add_spells=excluded.add_spells, removes=excluded.removes,
 		remove_spells=excluded.remove_spells, description=excluded.description, enabled=excluded.enabled
 		WHERE cmcatalog.source=excluded.source`, m.ID, m.Name, HeroicCMCost, heroicMarksSource, m.Base)
-	return heroicInstalled(res, err, fmt.Sprintf("mastery %d (base %d)", m.ID, m.Base))
+	return heroicInstalled(res, err, fmt.Sprintf("mastery %d (base %d)", m.ID, m.Base), installed)
 }
 
-func heroicInstalled(res sql.Result, err error, name string) error {
+func heroicInstalled(res sql.Result, err error, name string, installed bool) error {
 	if err != nil {
 		return fmt.Errorf("heroic %s: %w", name, err)
 	}
 	n, err := res.RowsAffected()
 	if err == nil && n != 1 {
-		return fmt.Errorf("heroic %s: missing base record or conflicting ID", name)
+		if !installed {
+			return fmt.Errorf("heroic %s: missing base record or conflicting ID", name)
+		}
+		log.Printf("Heroic marks: WARNING: %s was edited, or its base is missing or off; its row is kept", name)
 	}
 	return err
 }
 
-func installHeroicTeleport(tx *sql.Tx, set *HeroicMarkSet) error {
+func installHeroicTeleport(tx *sql.Tx, set *HeroicMarkSet, installed bool) error {
 	to := set.Teleport
 	rec := heroicItem(to.ID, to.Name,
 		fmt.Sprintf("Use to travel to %s. %d charges. %d-second cast.", to.Place, HeroicTeleportCharges, HeroicTeleportSeconds), 32767)
 	rec.ItemIcon = 414194432 // travel stone
 	rec.ProcAnim = ItemTypeGem // at 0 CLIENT files it as loot, with no Use
-	if err := ensureHeroicItem(tx, &rec); err != nil {
+	if err := ensureHeroicItem(tx, &rec, installed); err != nil {
 		return err
 	}
 	line := "Self, Teleport to " + to.Place
@@ -266,28 +307,28 @@ func installHeroicTeleport(tx *sql.Tx, set *HeroicMarkSet) error {
 		VALUES (?,1,0,0,0,?,0,0,0,0,0,0,?,?)
 		ON CONFLICT(spellid) DO UPDATE SET casttime=excluded.casttime, spelldesc=excluded.spelldesc
 		WHERE spellpattern.spellname=excluded.spellname AND spellpattern.scope=0`, to.Spell, HeroicTeleportSeconds, to.Name, line)
-	if err := heroicInstalled(res, err, "teleport spell"); err != nil {
+	if err := heroicInstalled(res, err, "teleport spell", installed); err != nil {
 		return err
 	}
 	res, err = tx.Exec(`INSERT INTO spelleffect (spellid,line,fxdict,source) VALUES (?,?,?,?)
 		ON CONFLICT(spellid) DO UPDATE SET line=excluded.line, fxdict=excluded.fxdict WHERE spelleffect.source=excluded.source`,
 		to.Spell, line, 0x8FB28233, heroicMarksSource)
-	if err := heroicInstalled(res, err, "teleport effect"); err != nil {
+	if err := heroicInstalled(res, err, "teleport effect", installed); err != nil {
 		return err
 	}
 	res, err = tx.Exec(`INSERT INTO spellgates (spell,kind,place,world,x,y,z,source) VALUES (?,'self',?,?,?,?,?,?)
 		ON CONFLICT(spell) DO UPDATE SET place=excluded.place,world=excluded.world,x=excluded.x,y=excluded.y,z=excluded.z
 		WHERE spellgates.source=excluded.source AND spellgates.kind='self'`,
 		SpellGateKey(to.Name), to.Place, to.World, to.X, to.Y, to.Z, heroicMarksSource)
-	if err := heroicInstalled(res, err, "teleport destination"); err != nil {
+	if err := heroicInstalled(res, err, "teleport destination", installed); err != nil {
 		return err
 	}
 	res, err = tx.Exec(`INSERT INTO itemeffect (patternid,line,charges,source) VALUES (?,?,?,?)
 		ON CONFLICT(patternid) DO UPDATE SET charges=excluded.charges WHERE itemeffect.source=excluded.source`, to.ID, line, HeroicTeleportCharges, heroicMarksSource)
-	if err := heroicInstalled(res, err, "teleport charges"); err != nil {
+	if err := heroicInstalled(res, err, "teleport charges", installed); err != nil {
 		return err
 	}
 	res, err = tx.Exec(`INSERT INTO itemspell (patternid,spellid,source) VALUES (?,?,?)
 		ON CONFLICT(patternid) DO UPDATE SET spellid=excluded.spellid WHERE itemspell.source=excluded.source`, to.ID, to.Spell, heroicMarksSource)
-	return heroicInstalled(res, err, "teleport item spell")
+	return heroicInstalled(res, err, "teleport item spell", installed)
 }

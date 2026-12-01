@@ -229,8 +229,8 @@ type CastSpell struct {
 	// book, as Travel's
 	Familiar *FamiliarDef
 	// ItemCast: an item's Use casts it (handlers/itemspell.go: table itemspell, the
-	// Rune of Defilement's), its spell's own landing in every other way; no ability
-	// of the book, as Travel's: no lockout and no 0x00CD
+	// Rune of Defilement's; a potion's: potion.go), its spell's own landing in every
+	// other way; no ability of the book, as Travel's: no lockout and no 0x00CD
 	ItemCast bool
 	// RecastGroup is the spell's recast group, "" for none, and GroupMates
 	// the spells of it with their places in the caster's book (recastgroup.go):
@@ -328,6 +328,9 @@ type castState struct {
 	lands          time.Time
 	castEnds       time.Time // the cast time itself over (ends less castBusy)
 	heroicProcUsed *bool
+	// heals: the spell heals its target, though this area's share of it has no
+	// heal of its own but a HoT stat (Divinity's group: heroicmarks.go)
+	heals bool
 }
 
 // castLockout is one ability's lockout: 0x00CD again when it is over.
@@ -1632,8 +1635,8 @@ func spellAmount(e SpellEffect, caster *Player) int {
 		n += bonus
 	}
 	n = capAmount(n, e.Cap)
-	if n > 0 && (e.Kind == EffectHP || e.Kind == EffectHPTick) && len(caster.Gear.HeroicRelics) > 0 {
-		n += heroicHealBonus(caster)
+	if n > 0 {
+		n += e.HealBonus
 	}
 	return n
 }
@@ -1667,8 +1670,8 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 		n += bonus
 	}
 	n = capAmount(n, e.Cap)
-	if n > 0 && (e.Kind == EffectHP || e.Kind == EffectHPTick) && len(caster.Gear.HeroicRelics) > 0 {
-		n += heroicHealBonus(caster)
+	if n > 0 {
+		n += e.HealBonus
 	}
 	return n
 }
@@ -1815,6 +1818,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 		return
 	}
 	w.mercCallHelpLocked(caster, t.ServerID, t.World, t.X, t.Z) // a help on one fought calls the caster's mercs (merccall.go)
+	cs = heroicHealCast(cs, caster)                             // heroicmarks.go
 	illusion := false
 	// a spell that raises the maximum heals after the raise (spellnotes.go),
 	// or a target at full health would get none of it

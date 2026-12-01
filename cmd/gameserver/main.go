@@ -590,10 +590,12 @@ func main() {
 	}
 	log.Printf("Creatures: %s", gameWorld.CharmSummary())
 	if cfg.World.Dungeons.HeroicMarks {
+		// a failure closes the marks, their shop and their relics, never the server
 		if err := gameWorld.LoadHeroicMarks(db); err != nil {
-			log.Fatalf("Heroic marks: %v", err)
+			log.Printf("Heroic marks: OFF until the next start: %v", err)
+		} else {
+			log.Print("Heroic marks: enabled")
 		}
-		log.Print("Heroic marks: enabled")
 	}
 	// The class masteries a character may buy (entity/cmbuy.go, table
 	// cmcatalog): with none, none is offered, and every stat cap is the

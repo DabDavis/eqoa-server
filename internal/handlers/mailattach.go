@@ -40,6 +40,8 @@ import (
 //     a gram back in the sender's box, "Returned: ...", carrying it (its
 //     sender gone, it is dropped, logged). A returned gram is not returned
 //     again: it cannot be deleted until what it carries is taken.
+//   - A gram to a character of the other server (mailshard.go) carries nothing:
+//     what is of one server stays on it.
 //   - A Hardcore character uses no mail (mail.go): it sends nothing and nothing
 //     is sent it, and it takes nothing from a gram it held from before.
 //   - Every send, take, return and drop is logged (mail_attachment_log, the GM
@@ -221,7 +223,7 @@ func (h *MailHandler) sendAttached(sess *session.Session, me *entity.Player, req
 	}
 	if len(items) == 0 && tunar == 0 {
 		// nothing attached: a plain send
-		out := h.deliverFrom(me.Name, me.CharServerID, req.to, req.subject, req.text, sess)
+		out := h.sendGram(sess, me, req.to, req.subject, req.text)
 		gramReply(sess, 1, out.writeLive)
 		return
 	}
@@ -229,7 +231,20 @@ func (h *MailHandler) sendAttached(sess *session.Session, me *entity.Player, req
 		refuseSend(sess, "This server's mail carries no items or tunar.")
 		return
 	}
-	names := gramRecipients(req.to)
+	addresses, why := h.gramAddresses(sess, me, req.to)
+	if why != "" {
+		refuseSend(sess, why)
+		return
+	}
+	var names []string
+	for _, a := range addresses {
+		if a.other {
+			// what is of one server stays on it
+			refuseSend(sess, "Items and tunar cannot be mailed to the other server. Nothing was sent.")
+			return
+		}
+		names = append(names, a.name)
+	}
 	switch {
 	case len(names) == 0:
 		gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(gramUnknown); w.Write7BitEncodedInt64(0) })

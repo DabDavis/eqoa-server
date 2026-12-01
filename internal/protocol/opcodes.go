@@ -452,8 +452,11 @@ const (
 	// u32 after the opcode, both ways. The server offers it (1) once the
 	// player is in the world; a client that sends the live forms answers 1
 	// and from then sends them (0 goes back to the disc's). Each request is
-	// answered by its own form whatever the answer, which is kept on the
-	// session for the log. A PS2 ignores the offer; the server never offers 0.
+	// answered by its own form whatever the answer. A PS2 ignores the offer;
+	// the server never offers 0. Its bit 2, either way, is for a name with a
+	// server's mark ("v.Bob", handlers/mailshard.go): the server reads one
+	// and mails it there (3 offered), the client keeps the dot that SOE's
+	// live client drops (3 answered).
 	OpcodeMailForm GameOpcode = 0x7E0A
 	// OpcodeAuctionForm is not retail: whether a client has SOE's live
 	// auction forms (the stack UI of feature bit 0x08, handlers/auction.go),

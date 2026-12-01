@@ -14,6 +14,7 @@ import (
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
+	"github.com/eqoa/server/internal/shardpost"
 )
 
 // Tell-grams, the in-game mail, as CLIENT's gram client drives it
@@ -84,7 +85,8 @@ const (
 	gramUnknown   byte = 9
 	gramBoxFull   byte = 10
 	gramTooMany   byte = 11
-	gramFailOther byte = 0 // a reason neither 10 nor 11: the live client's "Unknown error."
+	gramBusy      byte = 12 // both forms: the compose stays
+	gramFailOther byte = 0  // a reason neither 10 nor 11: the live client's "Unknown error."
 )
 
 type gram struct {
@@ -122,6 +124,8 @@ type MailHandler struct {
 	// hardcore is whether the character of a name is a Hardcore character
 	// world.hardcore binds (no mail to it); nil: hardcoreNamed
 	hardcore func(name string) bool
+	// post is the link to the other server (mailshard.go); nil: none
+	post *shardpost.Link
 
 	mu     sync.Mutex
 	boxes  map[string][]*gram
@@ -260,15 +264,21 @@ func (h *MailHandler) RegisterHandlers(r *Registry) {
 // ways. The server offers it (1) with the other offers at the world entry; a
 // client that sends the live forms (vanilla, once it has them) answers 1 and
 // from then sends them, 0 to go back to the disc's. Every request is still
-// answered by its own form (gramEnvelope), so the answer is kept on the
-// session (MailLiveForms) only to tell a form the client did not announce in
-// the log; a client that never answers (a PS2, an S2-era client) is
+// answered by its own form (gramEnvelope). The answer, kept on the session,
+// tells the log of a form the client did not announce (MailLiveForms), and
+// whether it keeps a server's mark in a name (mailFormRealms, MailRealms:
+// mailshard.go). A client that never answers (a PS2, an S2-era client) is
 // answered as ever.
 
-// buildMailFormOffer is OpcodeMailForm from the server: a u32, 1.
+// buildMailFormOffer is OpcodeMailForm from the server: a u32, 1, and
+// mailFormRealms when mail goes to another server.
 func buildMailFormOffer() []byte {
+	offer := uint32(1)
+	if mailRealmsOn() {
+		offer |= mailFormRealms
+	}
 	return build(protocol.OpcodeMailForm, 6, func(w *buffer.Writer) {
-		w.WriteUint32(1)
+		w.WriteUint32(offer)
 	})
 }
 
@@ -279,16 +289,27 @@ func SendMailOffer(sess *session.Session) {
 	sendMailAttachOffer(sess) // what a gram carries, when this server's mail carries anything
 }
 
+// resumeMailOffer offers a session carried through a restart the forms again
+// when its client has not said it keeps a server's mark in a name: it was
+// offered them before mail went to another server. A PS2 never took them.
+func resumeMailOffer(sess *session.Session) {
+	if mailRealmsOn() && sess.MailLiveForms() && !sess.MailRealms() {
+		queueReliable(sess, protocol.OpcodeMailForm, buildMailFormOffer())
+	}
+}
+
 // HandleMailForm keeps the client's answer to the offer on its session: a
-// u32, nonzero for the live forms.
+// u32, nonzero for the live forms, mailFormRealms in it for a server's mark.
 func (h *MailHandler) HandleMailForm(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 4 {
 		log.Printf("MailForm: short (%d bytes) from %s", len(data), sess.RemoteAddr())
 		return nil
 	}
-	on := binary.LittleEndian.Uint32(data[:4]) != 0
+	answer := binary.LittleEndian.Uint32(data[:4])
+	on := answer != 0
 	sess.SetMailLiveForms(on)
+	sess.SetMailRealms(answer&mailFormRealms != 0)
 	log.Printf("MailForm: %s %s", sess.RemoteAddr(), map[bool]string{true: "sends the live mail forms", false: "sends the disc's"}[on])
 	return nil
 }
@@ -475,7 +496,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 			gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(0) })
 			return nil
 		}
-		out := h.deliverFrom(me.Name, me.CharServerID, req.to, consoleLine(req.subject, gramSubjectMost), consoleBlock(req.text, gramTextMost), sess)
+		out := h.sendGram(sess, me, req.to, consoleLine(req.subject, gramSubjectMost), consoleBlock(req.text, gramTextMost))
 		gramReply(sess, 1, func(w *buffer.Writer) {
 			if disc {
 				w.WriteByte(out.discStatus())
@@ -561,10 +582,12 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 	return nil
 }
 
-// gramOutcome is what a send did: whether it named anyone, the names no
-// character has (then it went to nobody), the names it did not go to with
-// each one's reason, and how many got it.
+// gramOutcome is what a send did: whether it went nowhere, to be sent again
+// (mailshard.go), whether it named anyone, the names no character has (then it
+// went to nobody), the names it did not go to with each one's reason, and how
+// many got it.
 type gramOutcome struct {
+	busy      bool
 	noNames   bool
 	unknown   []string
 	failed    []string
@@ -576,6 +599,8 @@ type gramOutcome struct {
 // no name or an unknown one, the reason it did not go (10, 11), else 1.
 func (o gramOutcome) discStatus() byte {
 	switch {
+	case o.busy:
+		return gramBusy
 	case o.noNames || len(o.unknown) > 0:
 		return gramUnknown
 	case len(o.reasons) > 0:
@@ -598,6 +623,8 @@ func (o gramOutcome) writeLive(w *buffer.Writer) {
 		}
 	}
 	switch {
+	case o.busy:
+		w.WriteByte(gramBusy)
 	case o.noNames || len(o.unknown) > 0:
 		w.WriteByte(gramUnknown)
 		names(o.unknown)
@@ -654,6 +681,13 @@ func gramRecipients(to []string) []string {
 // given, told why). Every copy keeps the names the gram was for (up to the
 // cap).
 func (h *MailHandler) deliverFrom(from string, fromID uint32, to []string, subject, text string, sess *session.Session) gramOutcome {
+	return h.deliverAs(from, fromID, to, nil, subject, text, sess)
+}
+
+// deliverAs is deliverFrom of a gram that is not only for the names to: all is
+// every name its copies keep (nil: to), the other server's among them
+// (mailshard.go).
+func (h *MailHandler) deliverAs(from string, fromID uint32, to, all []string, subject, text string, sess *session.Session) gramOutcome {
 	names := gramRecipients(to)
 	if len(names) == 0 {
 		return gramOutcome{noNames: true}
@@ -661,6 +695,9 @@ func (h *MailHandler) deliverFrom(from string, fromID uint32, to []string, subje
 	addressed, over := names, []string(nil)
 	if len(names) > gramRecipientsMax {
 		addressed, over = names[:gramRecipientsMax], names[gramRecipientsMax:]
+	}
+	if all == nil {
+		all = addressed
 	}
 	var out gramOutcome
 	if h.names != nil {
@@ -712,7 +749,7 @@ func (h *MailHandler) deliverFrom(from string, fromID uint32, to []string, subje
 			out.failed, out.reasons = append(out.failed, n), append(out.reasons, gramTooMany)
 			continue
 		}
-		g := &gram{from: from, fromID: fromID, ownerID: ownerIDs[key], to: append([]string(nil), addressed...), subject: subject, text: text, date: now}
+		g := &gram{from: from, fromID: fromID, ownerID: ownerIDs[key], to: append([]string(nil), all...), subject: subject, text: text, date: now}
 		if !h.fileLocked(n, g) {
 			out.failed, out.reasons = append(out.failed, n), append(out.reasons, gramFailOther)
 			continue

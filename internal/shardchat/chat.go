@@ -38,6 +38,17 @@ func (r Realm) Other() Realm {
 
 func (r Realm) Name(character string) string { return string(r) + "." + character }
 
+// Title is what players call the server.
+func (r Realm) Title() string {
+	switch r {
+	case Vanilla:
+		return "Vanilla"
+	case Sandbox:
+		return "Sandbox"
+	}
+	return ""
+}
+
 // Address separates an explicit player address. An unqualified name stays local.
 func Address(target string) (Realm, string) {
 	prefix, name, dotted := strings.Cut(target, ".")

@@ -50,6 +50,7 @@ type Kept struct {
 	LootMessagesOff    bool   `json:"loot_messages_off,omitempty"`
 	MailLiveForms      bool   `json:"mail_live_forms,omitempty"`
 	MailAttach         bool   `json:"mail_attach,omitempty"`
+	MailRealms         bool   `json:"mail_realms,omitempty"`
 	LiveLook           bool   `json:"live_look,omitempty"`
 	LiveLookOffered    bool   `json:"live_look_offered,omitempty"`
 	ManyChars          bool   `json:"many_chars,omitempty"`
@@ -230,6 +231,7 @@ func (s *Session) Keep() Kept {
 		LootMessagesOff:    s.lootMessagesOff,
 		MailLiveForms:      s.mailLiveForms,
 		MailAttach:         s.mailAttach,
+		MailRealms:         s.mailRealms,
 		MemoryBoard:        s.memoryBoard,
 		MemoryForm:         s.memoryForm,
 		LiveLook:           s.liveLook,
@@ -409,6 +411,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.lootMessagesOff = k.LootMessagesOff
 	s.mailLiveForms = k.MailLiveForms
 	s.mailAttach = k.MailAttach
+	s.mailRealms = k.MailRealms
 	s.memoryBoard, s.memoryForm = k.MemoryBoard, k.MemoryForm
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered

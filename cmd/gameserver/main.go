@@ -689,6 +689,7 @@ func main() {
 		}
 	}
 	shardChat := handlerRegistry.SetShardChat(cfg.GM.ShardID)
+	shardPost := handlerRegistry.SetShardPost(cfg.GM.ShardID) // the mail and the Board of Memories both servers share
 	// a temporary password a GM set (a password reset): the world says to set
 	// one's own on the website (handlers/pwtemp.go), on every shard
 	gameWorld.OnPlayerEntered(handlers.PasswordTempNotice(db, cfg.Auth.PasswordURL))
@@ -1394,6 +1395,7 @@ func main() {
 		gm, err := gmweb.New(gmweb.Deps{
 			Config: cfg, ConfigPath: *configPath, DB: db, World: gameWorld, Sessions: sessionMgr,
 			Chat:       shardChat,
+			Post:       shardPost,
 			Characters: charStore, Accounts: accountStore, NPCs: npcStore,
 			ApplyNewCharacterRules: func(r database.NewCharacterRules) {
 				charStore.SetNewCharacterRules(r)

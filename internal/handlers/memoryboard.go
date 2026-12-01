@@ -17,6 +17,7 @@ import (
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
+	"github.com/eqoa/server/internal/shardpost"
 )
 
 // memoryboard.go — the Board of Memories, "Find old friends" (the GM Jibrish, 2026-11-29): a board by Freeport's
@@ -60,7 +61,9 @@ import (
 //
 // Names, servers' and guilds' too, are held to the strictest name filter, a new character's (profanity_names.go), in the
 // form and typed alike (the GM Jibrish, 2026-11-30: "make sure the strict word filter is on for the registrations on
-// the board"). One spelled over several words is refused too (memoryRefusedWords). Each shard keeps its own board, as its own characters and mail. A Hardcore
+// the board"). One spelled over several words is refused too (memoryRefusedWords).
+//
+// Both servers show one board, and a letter goes to the account's characters on both (memoryshare.go). A Hardcore
 // character registers and reads; it has no mail (mail.go).
 
 // The board's name, and the line over it (npctitle's, and the window's title).
@@ -126,6 +129,7 @@ const (
 	memoryMailOwn   = "That is your own character."
 	memoryMailEmpty = "Your letter is empty."
 	memoryMailMany  = "You have written enough letters for today. Try again tomorrow."
+	memoryMailAway  = "Letters cannot be sent just now. Try again in a while."
 	memoryMailNot   = "Your letter could not be delivered."
 	memoryMailSent  = "Your letter is on its way to %s."
 )
@@ -186,6 +190,8 @@ type MemoryBoard struct {
 	// mail writes a letter to every character of an account and says how many had it (MailHandler.deliverToAccount)
 	mail func(from string, fromID uint32, account int, subject, text string) int
 	now  func() time.Time
+	// post is the link to the other server (memoryshare.go); nil: none
+	post *shardpost.Link
 
 	mu      sync.Mutex
 	seq     uint32
@@ -1159,7 +1165,10 @@ func (m *MemoryBoard) letter(sess *session.Session, p *entity.Player, id int64, 
 	if !m.mayWrite(account, id) {
 		return memoryMailMany
 	}
-	n := m.mail(p.Name, p.CharServerID, r.AccountID, subject, memoryNote(text, r))
+	n, why := m.deliver(p, account, r, subject, memoryNote(text, r))
+	if why != "" {
+		return why
+	}
 	log.Printf("MemoryBoard: %s wrote to row %d: %d copies", p.Name, id, n)
 	if n == 0 {
 		return memoryMailNot
@@ -1187,6 +1196,19 @@ func (m *MemoryBoard) mayWrite(account int, id int64) bool {
 	}
 	m.letters[account] = sent
 	return ok
+}
+
+// notWritten takes back the last letter mayWrite counted from account to row id: it was not sent.
+func (m *MemoryBoard) notWritten(account int, id int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sent := m.letters[account]
+	for i := len(sent) - 1; i >= 0; i-- {
+		if sent[i].row == id {
+			m.letters[account] = slices.Delete(sent, i, i+1)
+			return
+		}
+	}
 }
 
 // --- the window ---

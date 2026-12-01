@@ -34,6 +34,19 @@ package entity
 // they have (DungeonsResumed) every player in the dungeons is given the grace a
 // move gets.
 //
+// A creature a step placed in the instance (a heroic raid's trigger spawn:
+// SpawnNPCCopyIn, stepPlaced) is no creature its opening made: its spawn is the
+// step's place, not its row's, and the step made it hostile (its NPC bit cleared,
+// EventAggro), or named, levelled or reserved it otherwise. It is written with
+// what the step made of it (KeptInstOwn), and made again on its own spawn so made,
+// its place and its way home from a fight kept as a row's creature's are. Until
+// this (Heirloom petition 3774) such a boss was taken for a row a data step had
+// moved: made again on its row's spawn far off in the dungeon (its clients let go
+// of it), its fight's way home dropped and with its row's flags, not its step's,
+// so the party mid-fight saw it vanish and it healed whole out of their reach.
+// (The triggers' own keep, keeptrigger.go, passes over an instance's spawns: they
+// are written here, once.)
+//
 // Not carried, as for a row's creature: a fight (threats, the target, a
 // template fight's clocks: one in a fight runs back to where it began), the
 // spells on a creature. A dungeon gone from the recipe, or the dungeons off,
@@ -104,6 +117,44 @@ type KeptInstMember struct {
 type KeptInstNPC struct {
 	KeptNPC
 	Row uint32 `json:"row"`
+	// Own is what a step that placed it made of it (stepPlaced), nil for one its
+	// instance's opening made
+	Own *KeptInstOwn `json:"own,omitempty"`
+}
+
+// KeptInstOwn is a creature a step placed in an instance, as the step made it
+// (keeptrigger.go's KeptEventNPC's part beyond its state): it is made again on its
+// own spawn (KeptNPC.Spawn), not its row's.
+type KeptInstOwn struct {
+	RowName string `json:"row_name"` // its row's name at the writing: another creature on the row since is not it
+	Level   int    `json:"level"`
+	FullHP  int    `json:"full_hp"` // its hit points' maximum
+	NPCType int    `json:"npc_type"`
+	Event   bool   `json:"event,omitempty"`  // EventAggro: attacks any player on sight
+	NoLoot  bool   `json:"noloot,omitempty"` // a corpse of nothing
+	// Enemy is the NPC a sic set it on (0 none), Casts whether it fights it by its class template's casts too
+	Enemy uint32 `json:"enemy,omitempty"`
+	Casts bool   `json:"casts,omitempty"`
+	// Reserve is the party it is kept for (reserve.go), nil none
+	Reserve *KeptReserve `json:"reserve,omitempty"`
+}
+
+// keptInstOwnLocked is what a step made of c, which it placed in an instance; nil
+// for one its opening made. Must be called with the lock held.
+func (w *World) keptInstOwnLocked(c *NPC) *KeptInstOwn {
+	if !c.stepPlaced {
+		return nil
+	}
+	o := &KeptInstOwn{Level: c.Level, FullHP: c.MaxHP, NPCType: c.NPCType, Event: c.EventAggro, NoLoot: c.NoLoot,
+		Reserve: keptReserveLocked(c)}
+	if t := w.NPCs[c.CopyOf]; t != nil {
+		o.RowName = t.Name
+	}
+	if e := w.NPCs[c.CurrentEnemy]; c.CurrentEnemy != 0 && e != nil && !e.Dead {
+		o.Enemy = uint32(c.CurrentEnemy)
+		o.Casts = c.castsAt == c.CurrentEnemy
+	}
+	return o
 }
 
 // KeptDungeonStay is where a character in the dungeons came from.
@@ -160,7 +211,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 			if !ok {
 				continue
 			}
-			ki.NPCs = append(ki.NPCs, KeptInstNPC{KeptNPC: kn, Row: uint32(c.CopyOf)})
+			ki.NPCs = append(ki.NPCs, KeptInstNPC{KeptNPC: kn, Row: uint32(c.CopyOf), Own: w.keptInstOwnLocked(c)})
 		}
 		for _, p := range w.Players {
 			if w.inDungeonsLocked(p) && p.Instance == in.id {
@@ -272,6 +323,22 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		for j := range ki.NPCs {
 			kn := &ki.NPCs[j]
 			t := w.NPCs[EntityID(kn.Row)]
+			if kn.Own != nil {
+				// placed by a step: made again on its own spawn, as the step made it
+				c, ok := w.restoreInstOwnLocked(t, kn, in.id, &nr)
+				if !ok {
+					r.NPCsLost++
+					continue
+				}
+				in.npcs = append(in.npcs, c.ServerID)
+				ids[EntityID(kn.ID)] = c.ServerID
+				if c.Dead {
+					r.Dead++
+				} else {
+					r.Alive++
+				}
+				continue
+			}
 			if t == nil || !w.dungeonTemplateLocked(t) {
 				r.NPCsLost++
 				continue
@@ -339,6 +406,61 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 	}
 	w.companionOf = nil // shamans and their pets pair within each again (companion.go)
 	return ids, r
+}
+
+// restoreInstOwnLocked makes again a creature a step placed in instance inst (the
+// file's doc), a copy of row t: on its own spawn, under its old id when free, as
+// the step made it, then given what was kept as a row's creature on its row is
+// (restoreNPCLocked): where it stood at its hit points, one in a fight running back
+// to where it began; one set on an NPC still standing is set on it again. False
+// (not made) for a row gone or another creature's now. Must be called with the
+// lock held.
+func (w *World) restoreInstOwnLocked(t *NPC, kn *KeptInstNPC, inst uint32, nr *NPCsRestored) (*NPC, bool) {
+	o := kn.Own
+	if t == nil || t.Temporary || o.RowName != "" && !strings.EqualFold(o.RowName, t.Name) {
+		log.Printf("Dungeons: %q (copy %d of row %d) placed in instance %d not made again: its row is gone or another's",
+			kn.Name, kn.ID, kn.Row, inst)
+		return nil, false
+	}
+	want := EntityID(kn.ID)
+	if _, taken := w.NPCs[want]; taken {
+		want = 0
+	} else if _, taken := w.Players[want]; taken {
+		want = 0
+	}
+	// as SpawnNPCCopyIn made it, on its own spawn (and its row's path) ...
+	c := w.spawnCopyAsLocked(t, kn.Spawn[0], kn.Spawn[1], kn.Spawn[2], kn.Spawn[3], kn.World, want)
+	if p := w.paths.byNPC[t.ServerID]; p != nil && p.World == kn.World {
+		w.setPathLocked(c.ServerID, p)
+	}
+	c.Instance, c.stepPlaced = inst, true
+	c.RespawnTime = t.RespawnTime
+	c.Name, c.NPCType, c.EventAggro, c.NoLoot = kn.Name, o.NPCType, o.Event, o.NoLoot
+	if o.Level > 0 {
+		c.Level = o.Level
+	}
+	if o.FullHP > 0 {
+		c.MaxHP = o.FullHP
+	}
+	c.HP = c.MaxHP
+	// ... then as it was (keepnpc.go); one set on an NPC still standing is set on it again, not sent home
+	k := kn.KeptNPC
+	enemy := w.NPCs[EntityID(o.Enemy)]
+	if o.Enemy == 0 || enemy == nil || enemy.Dead {
+		enemy = nil
+	} else {
+		k.Home = nil
+	}
+	w.restoreNPCLocked(c, &k, true, nr)
+	w.restoreReserveLocked(c, o.Reserve) // the party it was kept for (reserve.go)
+	if enemy != nil && !c.Dead {
+		w.addThreatLocked(c, enemy.ServerID, 1)
+		c.CurrentEnemy = enemy.ServerID
+		if o.Casts {
+			c.castsAt = enemy.ServerID
+		}
+	}
+	return c, true
 }
 
 // DungeonResumeIn is the instance a character carried through a restart stood

@@ -723,6 +723,8 @@ func main() {
 	if cfg.World.PvP {
 		log.Printf("PvP: players may flag themselves (world.pvp)")
 	}
+	entity.SetWornShieldShard(cfg.GM.ShardID) // entity/wornshield.go: the Live shard's own items
+
 	entity.SetCapes(cfg.World.Capes) // entity/capes.go
 	if cfg.World.Capes {
 		log.Printf("Capes: worn in equip slot 22 by a client that draws them (world.capes)")

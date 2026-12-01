@@ -278,7 +278,7 @@ func TestNumberTagsByPath(t *testing.T) {
 		}, []int{6, 6}, []int{none}},
 		{"a worn item's answer and heal", func(r *tagRig) {
 			r.p.Gear.Shields = []WornShield{{Item: "Test Crown", Damage: 30, Heal: 15}}
-			r.w.wornShieldsLocked(r.sess, r.p, r.npc)
+			r.w.wornShieldsLocked(r.sess, r.p, r.npc, r.t0)
 		}, []int{5, 6}, nil},
 		{"a mark's heal at a weapon's hit", func(r *tagRig) {
 			r.npc.Effects = []*ActiveEffect{{SpellID: 9204, Name: "Test Mark", Until: r.later, Rules: EffectRules{MarkHeal: 65}}}

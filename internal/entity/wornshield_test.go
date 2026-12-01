@@ -309,7 +309,7 @@ func TestTheAnointedHoldsHate(t *testing.T) {
 		}
 		r.npc.Threats = nil
 		r.w.mu.Lock()
-		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc)
+		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
 		r.w.mu.Unlock()
 		if got := r.npc.Threats[r.friend.ServerID]; got != want {
 			t.Errorf("%s: hate %d, want %d", name, got, want)
@@ -321,7 +321,7 @@ func TestTheAnointedHoldsHate(t *testing.T) {
 	r.w.mu.Lock()
 	r.w.addThreatLocked(r.npc, r.p.ServerID, 56) // the wizard's area spell
 	for range 2 {
-		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc)
+		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
 	}
 	r.w.mu.Unlock()
 	if r.npc.CurrentEnemy != r.friend.ServerID {

@@ -7,10 +7,10 @@ const (
 	gukAssassinRow EntityID = 166216
 )
 
-func (w *World) livingGukAssassinLocked(h *NPC) *NPC {
+func (w *World) livingGukBossLocked(h *NPC, row EntityID) *NPC {
 	for _, id := range w.dungeons.insts[h.Instance].npcs {
 		a := w.NPCs[id]
-		if a != nil && a.CopyOf == gukAssassinRow && !a.stepPlaced && a.Instance == h.Instance && a.World == h.World && !a.Dead && a.HP > 0 {
+		if a != nil && a.CopyOf == row && !a.stepPlaced && a.Instance == h.Instance && a.World == h.World && !a.Dead && a.HP > 0 {
 			return a
 		}
 	}
@@ -31,27 +31,36 @@ func (w *World) resolveHoptorAmbushLocked(h *NPC) {
 		f.phase = hoptorFinal
 		return
 	}
-	if a.Charm != nil {
-		if ps := w.pets[a.Owner]; ps != nil && ps.npc == a {
-			w.releaseCharmLocked(ps, w.findSessionByEntityIDLocked(a.Owner), "Lord Hoptor calls the assassin back to his service.", false)
-		}
-	}
 	x, y, z := w.assassinLandingLocked(p)
-	w.SpatialIndex.Update(a.ServerID, a.X, a.Z, x, z)
-	a.X, a.Y, a.Z = x, y, z
-	a.Facing = p.Facing
+	facing := p.Facing
 	if x != p.X || z != p.Z {
-		a.Facing = headingTo(p.X-x, p.Z-z)
+		facing = headingTo(p.X-x, p.Z-z)
 	}
-	a.roam = roamState{}
-	a.stopMoving()
-	a.endRound()
-	a.chase = chaseState{on: true, fromX: x, fromY: y, fromZ: z, returnToSpawn: true}
+	w.recallGukBossLocked(a, x, y, z, facing, "Lord Hoptor calls the assassin back to his service.")
 	w.hoptorEngagePlayerLocked(a, p)
 	f.phase = hoptorAssassin
 	w.hoptorRaiseShieldLocked(h)
 	w.gukSayLocked(h, "I kept one blade in reserve. Assassin, strike from the shadows!")
 	w.mercCallLocked(p, a)
+}
+
+// Move the existing boss, taking it out of any player's charm and keeping
+// its original camp as the place it returns to after the fight.
+func (w *World) recallGukBossLocked(a *NPC, x, y, z, facing float32, charmBreak string) {
+	if a.Charm != nil {
+		for _, ps := range [...]*petState{w.pets[a.Owner], w.sidePets[a.Owner]} {
+			if ps != nil && ps.npc == a {
+				w.releaseCharmLocked(ps, w.findSessionByEntityIDLocked(a.Owner), charmBreak, false)
+				break
+			}
+		}
+	}
+	w.SpatialIndex.Update(a.ServerID, a.X, a.Z, x, z)
+	a.X, a.Y, a.Z, a.Facing = x, y, z, facing
+	a.roam = roamState{}
+	a.stopMoving()
+	a.endRound()
+	a.chase = chaseState{on: true, fromX: x, fromY: y, fromZ: z, returnToSpawn: true}
 }
 
 func (w *World) hoptorEngagePlayerLocked(n *NPC, p *Player) {

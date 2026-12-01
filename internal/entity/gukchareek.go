@@ -2,7 +2,10 @@ package entity
 
 import "math/rand/v2"
 
-const chareekRow EntityID = 165992
+const (
+	chareekRow EntityID = 165992
+	gukAgraRow EntityID = 165995
+)
 
 // Four clear patches of floor inside the heroic spawn's room. Each has
 // space for a bodyguard 1.5 units to either side along the X axis.
@@ -15,6 +18,7 @@ var chareekLandings = [...]PathPoint{
 
 type chareekFight struct {
 	announced, pending bool
+	calledAgra         bool
 	waves              int
 	used               [len(chareekLandings)]bool
 }
@@ -37,7 +41,7 @@ func (n *NPC) chareekFight() *chareekFight {
 
 // An opening hit can land before the attacker is on the hate list. Hold at
 // this threshold until the pair can inherit a target, including on a DoT tick.
-func (n *NPC) chareekTakes(damage int) int {
+func (w *World) chareekTakesLocked(n *NPC, damage int) int {
 	f := n.chareekFight()
 	if f.pending {
 		return 0
@@ -46,6 +50,12 @@ func (n *NPC) chareekTakes(damage int) int {
 		gate := max(1, n.MaxHP*(4-f.waves)/5)
 		if n.HP-damage <= gate {
 			f.pending = true
+			return max(0, n.HP-gate)
+		}
+	} else if gate := max(1, n.MaxHP/10); !f.calledAgra && n.CurrentEnemy != 0 && n.HP-damage <= gate {
+		f.calledAgra = true
+		if a := w.livingGukBossLocked(n, gukAgraRow); a != nil {
+			w.callAgraLocked(n, a)
 			return max(0, n.HP-gate)
 		}
 	}
@@ -106,4 +116,18 @@ func (w *World) spawnChareekGuardLocked(n *NPC, x float32) {
 	w.joinAddLocked(g, n)
 	n.tfight.adds = append(n.tfight.adds, g.ServerID)
 	w.adds = append(w.adds, g)
+}
+
+func (w *World) callAgraLocked(n, agra *NPC) {
+	x, y, z := n.X, n.Y, n.Z
+	for _, offset := range [...][2]float32{{0, 2.5}, {0, -2.5}, {2.5, 0}, {-2.5, 0}} {
+		px, pz := n.X+offset[0], n.Z+offset[1]
+		if floor, ok := w.gukLandingFloorLocked(n.World, n.X, n.Y, n.Z, px, pz); ok {
+			x, y, z = px, floor, pz
+			break
+		}
+	}
+	w.gukSayLocked(n, "Agra, to my side! Take their flank!")
+	w.recallGukBossLocked(agra, x, y, z, n.Facing, "Agra breaks free at Chareek's call.")
+	w.joinAddLocked(agra, n)
 }

@@ -131,7 +131,7 @@ func (w *World) hoptorTakesLocked(h *NPC, damage int) int {
 	if f.phase != hoptorDuel || h.HP-damage > half {
 		return damage
 	}
-	if a := w.livingGukAssassinLocked(h); a != nil {
+	if a := w.livingGukBossLocked(h, gukAssassinRow); a != nil {
 		f.phase, f.assassin = hoptorCalling, a.ServerID
 		return min(damage, max(0, h.HP-half))
 	}

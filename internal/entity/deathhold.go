@@ -61,7 +61,7 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 		n = w.shutakiTakesLocked(npc, n, now)
 	}
 	if npc.CopyOf == chareekRow && w.isChareekLocked(npc) {
-		n = npc.chareekTakes(n)
+		n = w.chareekTakesLocked(npc, n)
 	}
 	if npc.CopyOf == hoptorRow {
 		n = w.hoptorTakesLocked(npc, n)

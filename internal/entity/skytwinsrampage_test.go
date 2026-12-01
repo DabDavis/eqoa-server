@@ -733,3 +733,29 @@ func TestSkyTwinsWarningsFitTheEffectSlots(t *testing.T) {
 		t.Errorf("the twins' warnings hold %d effects, want 16 at most", most)
 	}
 }
+
+// A rampage hits its twin's own target in its reach, though something stands
+// between them, as its rounds do. It spares anyone else it can't see.
+func TestSkyTwinsRampageOnATargetItCannotSee(t *testing.T) {
+	for i := range 2 {
+		r := newSkyTwinsFall(t, 3, skyTwinsIsle{wall: true})
+		w, twin := r.w, r.twin(i)
+		w.mu.Lock()
+		w.SpatialIndex.Update(twin.ServerID, twin.X, twin.Z, twin.X, isleWallZ+3)
+		twin.Y, twin.Z = isleY, isleWallZ+3
+		twin.tmpl.areaRampage = &database.TemplateAbility{Kind: database.AbilityRampage, Radius: 10}
+		for k, p := range r.ps {
+			skyTwinsStep(w, p, twin.X, isleY, isleWallZ+[]float32{-3, -3, 6}[k]) // the third on its own side
+			w.addThreatLocked(twin, p.ServerID, []int{1000, 10, 10}[k])
+		}
+		lands := r.now.Add(skyTwinsRampageWarn)
+		w.skyTwinsRampageWarnLocked(twin, r.now, lands)
+		w.skyTwinsRampageStepLocked(r.f, lands)
+		for k, p := range r.ps {
+			if hit := p.HP < p.MaxHP; hit != (k != 1) {
+				t.Errorf("%s's rampage hit raider %d: %v, want %v", twin.Name, k, hit, k != 1)
+			}
+		}
+		w.mu.Unlock()
+	}
+}

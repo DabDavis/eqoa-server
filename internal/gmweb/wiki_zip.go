@@ -2,6 +2,7 @@ package gmweb
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -110,13 +111,12 @@ func wikiNameProblem(name string) string {
 	return ""
 }
 
-// zipEntryCount reads the count of entries the zip's end record gives, before
-// the directory is parsed: a directory of millions of entries is refused
-// without being read into memory.
-func zipEntryCount(f io.ReaderAt, size int64) (uint64, error) {
+// zipDirectory finds the central directory from the zip's end record (its
+// zip64 one too): where it starts and how long it is.
+func zipDirectory(f io.ReaderAt, size int64) (off, length int64, err error) {
 	const eocdLen = 22
 	if size < eocdLen {
-		return 0, errors.New("too short to be a zip")
+		return 0, 0, errors.New("too short to be a zip")
 	}
 	tail := int64(eocdLen + 65535)
 	if tail > size {
@@ -124,7 +124,7 @@ func zipEntryCount(f io.ReaderAt, size int64) (uint64, error) {
 	}
 	buf := make([]byte, tail)
 	if _, err := f.ReadAt(buf, size-tail); err != nil && err != io.EOF {
-		return 0, err
+		return 0, 0, err
 	}
 	pos := -1
 	for i := len(buf) - eocdLen; i >= 0; i-- {
@@ -136,36 +136,74 @@ func zipEntryCount(f io.ReaderAt, size int64) (uint64, error) {
 		}
 	}
 	if pos < 0 {
-		return 0, errors.New("no end-of-directory record (a broken or cut-off zip)")
+		return 0, 0, errors.New("no end-of-directory record (a broken or cut-off zip)")
 	}
-	count := uint64(binary.LittleEndian.Uint16(buf[pos+10:]))
-	if count != 0xFFFF && binary.LittleEndian.Uint32(buf[pos+12:]) != 0xFFFFFFFF && binary.LittleEndian.Uint32(buf[pos+16:]) != 0xFFFFFFFF {
-		return count, nil
+	length = int64(binary.LittleEndian.Uint32(buf[pos+12:]))
+	off = int64(binary.LittleEndian.Uint32(buf[pos+16:]))
+	if binary.LittleEndian.Uint16(buf[pos+10:]) == 0xFFFF || length == 0xFFFFFFFF || off == 0xFFFFFFFF {
+		// zip64: the locator sits just before the end record
+		at := size - tail + int64(pos) - 20
+		if at >= 0 {
+			loc := make([]byte, 20)
+			if _, err := f.ReadAt(loc, at); err != nil {
+				return 0, 0, err
+			}
+			if binary.LittleEndian.Uint32(loc) == 0x07064b50 {
+				roff := int64(binary.LittleEndian.Uint64(loc[8:]))
+				if roff < 0 || roff+56 > size {
+					return 0, 0, errors.New("a zip64 record out of the file")
+				}
+				rec := make([]byte, 56)
+				if _, err := f.ReadAt(rec, roff); err != nil {
+					return 0, 0, err
+				}
+				if binary.LittleEndian.Uint32(rec) != 0x06064b50 {
+					return 0, 0, errors.New("a broken zip64 record")
+				}
+				length = int64(binary.LittleEndian.Uint64(rec[40:]))
+				off = int64(binary.LittleEndian.Uint64(rec[48:]))
+			}
+		}
 	}
-	// zip64: the locator sits just before the end record
-	at := size - tail + int64(pos) - 20
-	if at < 0 {
-		return 0, errors.New("a zip64 zip without its locator")
+	if off < 0 || length < 0 || off > size || length > size-off {
+		return 0, 0, errors.New("its directory lies outside the file")
 	}
-	loc := make([]byte, 20)
-	if _, err := f.ReadAt(loc, at); err != nil {
+	return off, length, nil
+}
+
+// zipEntryCount counts the central directory's entries by walking them, up
+// to max+1, before archive/zip reads it: the end record's count is a 16-bit
+// number a zip may set to anything, and archive/zip reads every header it
+// finds, so a directory of millions of tiny entries must be refused unread.
+func zipEntryCount(f io.ReaderAt, size int64, max int) (int, error) {
+	off, length, err := zipDirectory(f, size)
+	if err != nil {
 		return 0, err
 	}
-	if binary.LittleEndian.Uint32(loc) != 0x07064b50 {
-		return count, nil // not zip64 after all: the 16-bit count stands
+	if length/46 > int64(max) { // a header is 46 bytes at least
+		return max + 1, nil
 	}
-	off := int64(binary.LittleEndian.Uint64(loc[8:]))
-	if off < 0 || off+56 > size {
-		return 0, errors.New("a zip64 record out of the file")
+	r := bufio.NewReaderSize(io.NewSectionReader(f, off, length), 64<<10)
+	var h [46]byte
+	n := 0
+	for {
+		if _, err := io.ReadFull(r, h[:]); err == io.EOF {
+			return n, nil
+		} else if err != nil {
+			return 0, errors.New("a cut-off directory entry")
+		}
+		if binary.LittleEndian.Uint32(h[:]) != 0x02014b50 {
+			return 0, errors.New("a broken directory entry")
+		}
+		n++
+		if n > max {
+			return n, nil
+		}
+		skip := int64(binary.LittleEndian.Uint16(h[28:])) + int64(binary.LittleEndian.Uint16(h[30:])) + int64(binary.LittleEndian.Uint16(h[32:]))
+		if _, err := r.Discard(int(skip)); err != nil {
+			return 0, errors.New("a cut-off directory entry")
+		}
 	}
-	rec := make([]byte, 56)
-	if _, err := f.ReadAt(rec, off); err != nil {
-		return 0, err
-	}
-	if binary.LittleEndian.Uint32(rec) != 0x06064b50 {
-		return 0, errors.New("a broken zip64 record")
-	}
-	return binary.LittleEndian.Uint64(rec[32:]), nil
 }
 
 // checkWikiZip checks the zip at path in full: every check of the wiki's
@@ -183,12 +221,12 @@ func checkWikiZip(path string, lim wikiLimits) (*wikiSummary, error) {
 	if st.Size() > lim.MaxZip {
 		return nil, refuseZip(fmt.Sprintf("the zip is over %s", humanBytes(lim.MaxZip)))
 	}
-	n, err := zipEntryCount(f, st.Size())
+	n, err := zipEntryCount(f, st.Size(), lim.MaxFiles)
 	if err != nil {
 		return nil, refuseZip("not a readable zip: " + err.Error())
 	}
-	if n > uint64(lim.MaxFiles) {
-		return nil, refuseZip(fmt.Sprintf("%d entries: over the limit of %d files", n, lim.MaxFiles))
+	if n > lim.MaxFiles {
+		return nil, refuseZip(fmt.Sprintf("more entries than the limit of %d files", lim.MaxFiles))
 	}
 	zr, err := zip.NewReader(f, st.Size())
 	if err != nil {

@@ -204,11 +204,32 @@ func TestWhoUploadsAndRollsBackTheWiki(t *testing.T) {
 	if bad == 0 {
 		t.Fatal("wrong keys are not limited")
 	}
+	// wrong keys: one audit line an address a window, not one a try
+	keyLines := func() int {
+		n := 0
+		for _, l := range w.auditDetails("wiki") {
+			if strings.HasPrefix(l, "(upload key)") {
+				n++
+			}
+		}
+		return n
+	}
+	if n := keyLines(); n != 1 {
+		t.Fatalf("%d audit lines for %d wrong keys", n, 19)
+	}
+	w.s.wiki.hmu.Lock()
+	w.s.wiki.wrongKeys["127.0.0.1"].written = time.Now().Add(-wrongKeyEvery - time.Second)
+	w.s.wiki.hmu.Unlock()
+	w.s.wiki.badKeys = newBucketLimiter(1000, 1000)
+	kc.uploadAs("/api/wiki/upload-key", v2, shaHex(v2), wikiKeyPrefix+"again")
+	if n := keyLines(); n != 2 {
+		t.Fatalf("after a window: %d key lines", n)
+	}
 	// the audit log: every step, by name
 	lines := strings.Join(w.auditDetails("wiki"), "\n")
 	for _, want := range []string{"wiki upload installed", "wiki rolled back", "gave the wiki upload permission to uploader",
 		"took the wiki upload permission from uploader", "made wiki upload key", "cancelled wiki upload key", "wikikey:ci",
-		"wiki upload refused: the account may not upload", "has expired", "no longer an admin"} {
+		"wiki upload refused: the account may not upload", "wiki upload refused: no upload key", "wrong upload keys from this address since"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("no audit line %q in:\n%s", want, lines)
 		}

@@ -125,10 +125,16 @@ export async function render(box) {
       if (!v) return;
       try { await api('api/wiki/uploaders', { account: v.account, on: v.on }); toast('Saved', 'ok'); loadUps(); } catch (e) { toast(e.message, 'error'); }
     } })));
+    const me = state.session.user.username;
+    const readers = st.closedReaders || [];
     parts.push(card('Who reads it', h('div', { class: 'stack' },
-      h('p', null, st.openToGMs ? 'Every GM and admin signed in with an authenticator code reads the wiki.'
-        : 'Closed: only admins read it (a new install starts so, to be checked before the GMs see it).'),
-      button(st.openToGMs ? 'Close it to all but the admins' : 'Open it to every GM', { class: 'small' + (st.openToGMs ? ' danger' : ' primary'), onclick: async () => {
+      h('p', null, st.openToGMs ? 'Every GM signed in with an authenticator code reads the wiki.'
+        : 'Closed: only its test readers read it (' + (readers.length ? readers.join(', ') : 'none') + '). A new install starts so, to be checked before the GMs see it.'),
+      st.openToGMs ? null : button(readers.includes(me) ? 'Stop reading it while closed' : 'Let me read it while closed', { class: 'small', onclick: async () => {
+        const next = readers.includes(me) ? readers.filter((n) => n !== me) : [...readers, me];
+        try { await api('api/wiki/readers', { closedReaders: next }); render(box); } catch (e) { toast(e.message, 'error'); }
+      } }),
+      button(st.openToGMs ? 'Close it to all but its test readers' : 'Open it to every GM', { class: 'small' + (st.openToGMs ? ' danger' : ' primary'), onclick: async () => {
         try { await api('api/wiki/readers', { openToGMs: !st.openToGMs }); render(box); } catch (e) { toast(e.message, 'error'); }
       } }))));
     parts.push(card('Pages opened per GM per day', pages));

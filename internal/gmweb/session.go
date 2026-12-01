@@ -91,6 +91,11 @@ type gmSession struct {
 	// one since.
 	MFA bool
 
+	// mfaEnrol is gm_totp.enabled of the authenticator the session gave a
+	// code of (signed in with, or enrolled): the wiki holds a session to it
+	// (wiki.go mfaCurrent). Not kept over a restart.
+	mfaEnrol string
+
 	// totpSecret is an authenticator being enrolled, not yet confirmed (not kept over
 	// a restart: an enrolment begun before one starts again)
 	totpSecret string
@@ -222,11 +227,12 @@ func (st *sessionStore) end(token string) {
 
 // setMFA marks a session signed in with an authenticator (it has just enrolled one), in
 // memory and in gm_sessions.
-func (st *sessionStore) setMFA(s *gmSession) {
+func (st *sessionStore) setMFA(s *gmSession, enrol string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s.totpSecret = ""
 	s.MFA = true
+	s.mfaEnrol = enrol
 	st.dbExec(`UPDATE gm_sessions SET mfa = 1 WHERE hash = ?`, hashToken(s.Token))
 }
 

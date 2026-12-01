@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,7 +79,7 @@ func (s *Server) wikiUploaderFlag(accountID int) bool {
 
 // wikiMayUpload is whether a browser session may upload and roll back.
 func (s *Server) wikiMayUpload(a *actor) bool {
-	if a.sess == nil || !a.MFA || a.mustEnrol {
+	if a.sess == nil || !a.MFA || a.mustEnrol || !s.mfaCurrent(a.sess) {
 		return false
 	}
 	return a.Admin || s.wikiUploaderFlag(a.AccountID)
@@ -93,11 +94,7 @@ func (s *Server) wikiAccess(acc accountState, role string, sess *gmSession, admi
 	}
 	upload := false
 	if sess != nil {
-		on, _ := s.totpEnabled(acc.ID)
-		s.sessions.mu.Lock()
-		mfa := sess.MFA
-		s.sessions.mu.Unlock()
-		upload = on && mfa && (admin || s.wikiUploaderFlag(acc.ID))
+		upload = s.mfaCurrent(sess) && (admin || s.wikiUploaderFlag(acc.ID))
 	}
 	return map[string]any{"read": read, "upload": upload, "admin": admin && sess != nil, "url": s.wiki.origin.String(),
 		"onlyUpload": s.wikiOnly(role)}
@@ -187,17 +184,43 @@ func (s *Server) handleWikiAPI(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "opening the wiki to the GMs is an admin's, signed in with an authenticator code")
 			return
 		}
+		// {"openToGMs": bool} opens or closes it; {"closedReaders": [names]}
+		// are who reads it while it is closed (a test session's account)
 		var req struct {
-			OpenToGMs *bool `json:"openToGMs"`
+			OpenToGMs     *bool     `json:"openToGMs"`
+			ClosedReaders *[]string `json:"closedReaders"`
 		}
-		if err := decodeBody(r, &req); err != nil || req.OpenToGMs == nil {
-			writeError(w, http.StatusBadRequest, `{"openToGMs": true|false}`)
+		if err := decodeBody(r, &req); err != nil || (req.OpenToGMs == nil && req.ClosedReaders == nil) {
+			writeError(w, http.StatusBadRequest, `{"openToGMs": true|false} or {"closedReaders": ["account", ...]}`)
 			return
+		}
+		var ids []int
+		var names []string
+		if req.ClosedReaders != nil {
+			if len(*req.ClosedReaders) > 20 {
+				writeError(w, http.StatusBadRequest, "at most 20 test readers")
+				return
+			}
+			for _, n := range *req.ClosedReaders {
+				acc, err := s.accountByName(strings.TrimSpace(n))
+				if err != nil || !s.isGM(acc) {
+					writeError(w, http.StatusBadRequest, fmt.Sprintf("%q is not a GM's account", clip(n, 60)))
+					return
+				}
+				if !slices.Contains(ids, acc.ID) {
+					ids, names = append(ids, acc.ID), append(names, acc.Username)
+				}
+			}
 		}
 		ws := s.wiki
 		ws.stateMu.Lock()
 		next := ws.state
-		next.OpenToGMs = *req.OpenToGMs
+		if req.OpenToGMs != nil {
+			next.OpenToGMs = *req.OpenToGMs
+		}
+		if req.ClosedReaders != nil {
+			next.ClosedReaders = ids
+		}
 		err := ws.writeState(next)
 		if err == nil {
 			ws.state = next
@@ -207,12 +230,21 @@ func (s *Server) handleWikiAPI(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		what := "closed the wiki to all but the admins"
-		if *req.OpenToGMs {
-			what = "opened the wiki to every GM"
+		if req.OpenToGMs != nil {
+			what := "closed the wiki to all but its test readers"
+			if *req.OpenToGMs {
+				what = "opened the wiki to every GM"
+			}
+			s.audit(a, "wiki", "", nil, nil, nil, what)
 		}
-		s.audit(a, "wiki", "", nil, nil, nil, what)
-		writeJSON(w, http.StatusOK, map[string]any{"openToGMs": *req.OpenToGMs})
+		if req.ClosedReaders != nil {
+			list := strings.Join(names, ", ")
+			if list == "" {
+				list = "(none)"
+			}
+			s.audit(a, "wiki", "", nil, nil, nil, "the wiki's test readers while closed: "+list)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"openToGMs": next.OpenToGMs, "closedReaders": names})
 	case "/api/wiki/pages":
 		if !get {
 			writeError(w, http.StatusMethodNotAllowed, "GET")
@@ -264,11 +296,22 @@ func (s *Server) wikiStateAPI(w http.ResponseWriter, a *actor) {
 	ws.stateMu.Lock()
 	st := ws.state
 	ws.stateMu.Unlock()
-	if l := ws.cur.Load(); l != nil {
+	_, readSt := s.wikiReaderCheck(a.sess)
+	mayUpload := s.wikiMayUpload(a)
+	if l := ws.cur.Load(); l != nil && (readSt == 0 || mayUpload) {
 		out["current"] = l.meta
 	}
 	out["openToGMs"] = st.OpenToGMs
-	if s.wikiMayUpload(a) {
+	if a.Admin {
+		var readers []string
+		for _, id := range st.ClosedReaders {
+			if acc, err := s.accountByID(id); err == nil {
+				readers = append(readers, acc.Username)
+			}
+		}
+		out["closedReaders"] = readers
+	}
+	if mayUpload {
 		vs := st.Versions
 		if vs == nil {
 			vs = []*wikiVersion{}
@@ -307,7 +350,7 @@ func (s *Server) wikiKeyActor(r *http.Request) (*actor, error) {
 	}
 	fail := func(why string) (*actor, error) {
 		ws.badKeys.allow(ip)
-		s.audit(&actor{Username: "(upload key)", Via: "wikikey", IP: ip}, "wiki", "", nil, nil, nil, "wiki upload refused: "+why)
+		s.auditWrongKey(ip, why)
 		return nil, &authError{http.StatusUnauthorized, "unknown, expired or cancelled upload key (send it in the " + wikiKeyHeader + " header)"}
 	}
 	v := strings.TrimSpace(r.Header.Get(wikiKeyHeader))
@@ -354,6 +397,59 @@ func (s *Server) wikiKeyActor(r *http.Request) (*actor, error) {
 	s.d.DB.Exec(`UPDATE gm_wiki_keys SET last_used = ?, last_ip = ? WHERE id = ?`, now(), ip, id)
 	return &actor{AccountID: acc.ID, Username: acc.Username, Level: acc.Level, Role: roleAdmin,
 		Via: "wikikey:" + name, IP: ip}, nil
+}
+
+// wrongKeyEvery is how often the audit log is told of an address's wrong
+// upload keys: one line a window, with the count, never one a try.
+const wrongKeyEvery = 10 * time.Minute
+
+type wrongKeys struct {
+	since   time.Time // when the window's first unwritten try came
+	written time.Time // when a line was last written
+	count   int       // tries not yet written
+	last    string    // the last one's reason
+}
+
+// auditWrongKey counts a wrong upload key and writes the address's line at
+// most once a window: the first try at once, then the count of the window's.
+func (s *Server) auditWrongKey(ip, why string) {
+	ws := s.wiki
+	now := time.Now()
+	ws.hmu.Lock()
+	if ws.wrongKeys == nil {
+		ws.wrongKeys = map[string]*wrongKeys{}
+	}
+	for k, v := range ws.wrongKeys { // forget quiet addresses
+		if now.Sub(v.written) > 2*wrongKeyEvery && v.count == 0 {
+			delete(ws.wrongKeys, k)
+		}
+	}
+	e := ws.wrongKeys[ip]
+	if e == nil {
+		if len(ws.wrongKeys) >= 10000 {
+			ws.hmu.Unlock()
+			return
+		}
+		e = &wrongKeys{}
+		ws.wrongKeys[ip] = e
+	}
+	if e.count == 0 {
+		e.since = now
+	}
+	e.count++
+	e.last = why
+	if now.Sub(e.written) < wrongKeyEvery {
+		ws.hmu.Unlock()
+		return
+	}
+	n, since, last := e.count, e.since, e.last
+	e.count, e.written = 0, now
+	ws.hmu.Unlock()
+	detail := "wiki upload refused: " + last
+	if n > 1 {
+		detail = fmt.Sprintf("wiki upload refused: %d wrong upload keys from this address since %s (the last: %s)", n, stamp(since), last)
+	}
+	s.audit(&actor{Username: "(upload key)", Via: "wikikey", IP: ip}, "wiki", "", nil, nil, nil, detail)
 }
 
 // errWriter is a file whose write failure (a full disk) is told apart from

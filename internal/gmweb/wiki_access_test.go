@@ -2,6 +2,7 @@ package gmweb
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -179,9 +180,10 @@ func TestOnlyAGMSignedInWithACodeReadsTheWiki(t *testing.T) {
 	}
 }
 
-// A first version is the admins' alone until an admin opens it to the GMs;
+// A first version is read by nobody but its test readers (admins included:
+// on a server whose every GM is an admin) until an admin opens it to the GMs;
 // closing it shuts the GMs out at once.
-func TestTheWikiIsTheAdminsUntilOpened(t *testing.T) {
+func TestTheWikiIsClosedUntilOpened(t *testing.T) {
 	w := newWikiFixture(t)
 	boss := w.browser()
 	boss.login("boss")
@@ -193,9 +195,24 @@ func TestTheWikiIsTheAdminsUntilOpened(t *testing.T) {
 	if _, st := w.openCode(gm); st != 403 {
 		t.Fatalf("a GM before it is opened: %d", st)
 	}
+	if _, st := w.openCode(boss); st != 403 {
+		t.Fatalf("an admin before it is opened, not a test reader: %d", st)
+	}
+	if st, _ := gm.do("POST", "/api/wiki/readers", map[string]any{"closedReaders": []string{"gm"}}); st != 403 {
+		t.Fatalf("a GM named itself a test reader: %d", st)
+	}
+	if st, _ := boss.do("POST", "/api/wiki/readers", map[string]any{"closedReaders": []string{"player"}}); st != 400 {
+		t.Fatalf("a player as a test reader: %d", st)
+	}
+	if st, out := boss.do("POST", "/api/wiki/readers", map[string]any{"closedReaders": []string{"boss"}}); st != 200 {
+		t.Fatalf("test reader: %d %v", st, out)
+	}
 	w.enter(boss)
 	if st, _, _ := w.wikiGet(boss, "/"); st != 200 {
-		t.Fatalf("the admin before it is opened: %d", st)
+		t.Fatalf("the test reader: %d", st)
+	}
+	if _, st := w.openCode(gm); st != 403 {
+		t.Fatalf("a GM while closed: %d", st)
 	}
 	if st, _ := gm.do("POST", "/api/wiki/readers", map[string]any{"openToGMs": true}); st != 403 {
 		t.Fatalf("a GM opened it: %d", st)
@@ -210,11 +227,13 @@ func TestTheWikiIsTheAdminsUntilOpened(t *testing.T) {
 		t.Fatalf("a GM after it is closed again: %d", st)
 	}
 	if st, _, _ := w.wikiGet(boss, "/"); st != 200 {
-		t.Fatalf("the admin after it is closed again: %d", st)
+		t.Fatalf("the test reader after it is closed again: %d", st)
 	}
 	lines := strings.Join(w.auditDetails("wiki"), "\n")
-	if !strings.Contains(lines, "opened the wiki to every GM") || !strings.Contains(lines, "closed the wiki to all but the admins") {
-		t.Fatalf("audit: %s", lines)
+	for _, want := range []string{"opened the wiki to every GM", "closed the wiki to all but its test readers", "test readers while closed: boss"} {
+		if !strings.Contains(lines, want) {
+			t.Fatalf("audit lacks %q: %s", want, lines)
+		}
 	}
 }
 
@@ -596,5 +615,171 @@ func TestReadingTheWikiIsLoggedNotLimited(t *testing.T) {
 	}
 	if strings.Contains(logged.String(), "inn") {
 		t.Fatal("a page's name is in the server's log")
+	}
+}
+
+// Requests another site's page makes (a same-site neighbour's included) get
+// nothing from the wiki host but its handoff page; the handoff's claim only
+// from its own page.
+func TestTheWikiHostRefusesOtherSitesRequests(t *testing.T) {
+	w := newWikiFixture(t)
+	w.install(wikiZip(t, "v1"))
+	gm := w.browser()
+	gm.loginMFA("gm")
+	w.enter(gm)
+	for _, site := range []string{"same-site", "cross-site"} {
+		st, body, h := w.wikiDo(gm, "GET", "/town/inn.html", map[string]string{"Sec-Fetch-Site": site})
+		if st != 403 || strings.Contains(body, "inn") {
+			t.Fatalf("%s: %d", site, st)
+		}
+		wikiHeadersOK(t, site, h)
+		for _, p := range []string{"/_gm/enter", "/_gm/enter.js"} {
+			if st, _, _ := w.wikiDo(gm, "GET", p, map[string]string{"Sec-Fetch-Site": site}); st != 200 {
+				t.Fatalf("%s %s: %d", site, p, st)
+			}
+		}
+	}
+	for _, site := range []string{"same-origin", "none", ""} {
+		if st, _, _ := w.wikiDo(gm, "GET", "/town/inn.html", map[string]string{"Sec-Fetch-Site": site}); st != 200 {
+			t.Fatalf("%q: %d", site, st)
+		}
+	}
+	// no page line for the refused ones
+	files, _ := filepath.Glob(filepath.Join(w.dir, "pagelog", "pages-*.log"))
+	raw, _ := os.ReadFile(files[0])
+	if n := strings.Count(string(raw), "\n"); n != 3 {
+		t.Fatalf("%d page lines, want 3", n)
+	}
+	code, _ := w.openCode(gm)
+	req, _ := http.NewRequest("POST", w.wts.URL+"/_gm/claim", strings.NewReader(`{"code":"`+code+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", w.origin)
+	req.Header.Set("Sec-Fetch-Site", "same-site")
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 403 {
+		t.Fatalf("a claim another site's page made: %d", resp.StatusCode)
+	}
+}
+
+// The Wiki page's state shows the version only to those who may read or
+// upload it, and never an address.
+func TestTheWikiStateShowsOnlyWhatTheAccountMay(t *testing.T) {
+	w := newWikiFixture(t)
+	boss := w.browser()
+	boss.login("boss")
+	if st, _ := boss.upload(wikiZip(t, "v1")); st != 200 {
+		t.Fatal("upload")
+	}
+	// closed: a GM sees no version
+	gm := w.browser()
+	gm.loginMFA("gm")
+	if _, out := gm.do("GET", "/api/wiki/state", nil); out["current"] != nil || out["versions"] != nil {
+		t.Fatalf("a GM of a closed wiki: %v", out)
+	}
+	boss.do("POST", "/api/wiki/readers", map[string]any{"openToGMs": true})
+	if _, out := gm.do("GET", "/api/wiki/state", nil); out["current"] == nil || out["versions"] != nil {
+		t.Fatalf("a GM of an open wiki: %v", out)
+	}
+	// a GM without a code, a tester: nothing
+	w.addAccount(12, "gmplain", 1)
+	plain := w.browser()
+	plain.login("gmplain")
+	w.newTester()
+	tess := w.browser()
+	tess.loginMFA("tess")
+	for name, c := range map[string]*client{"a GM without a code": plain, "a tester": tess} {
+		if _, out := c.do("GET", "/api/wiki/state", nil); out["current"] != nil || out["versions"] != nil {
+			t.Fatalf("%s: %v", name, out)
+		}
+	}
+	// an uploader alone: the versions, no address anywhere
+	w.addAccount(11, "uploader", 0)
+	boss.do("POST", "/api/wiki/uploaders", map[string]any{"account": "uploader", "on": true})
+	up := w.browser()
+	up.loginMFA("uploader")
+	_, out := up.do("GET", "/api/wiki/state", nil)
+	if out["versions"] == nil {
+		t.Fatalf("an uploader: %v", out)
+	}
+	for name, c := range map[string]*client{"admin": boss, "gm": gm, "uploader": up} {
+		code, raw := c.do("GET", "/api/wiki/state", nil)
+		b, _ := json.Marshal(raw)
+		if code != 200 || strings.Contains(string(b), `"ip"`) || strings.Contains(string(b), `"127.0.0.1"`) {
+			t.Fatalf("%s sees an address: %s", name, b)
+		}
+	}
+	if st, _ := os.ReadFile(filepath.Join(w.dir, "state.json")); strings.Contains(string(st), "127.0.0.1") {
+		t.Fatal("state.json keeps an address")
+	}
+}
+
+// The wiki holds a session to the authenticator it signed in with: one
+// removed and enrolled again, by any way, shuts an older session out.
+func TestTheWikiNeedsTheCurrentAuthenticator(t *testing.T) {
+	w := newWikiFixture(t)
+	w.install(wikiZip(t, "v1"))
+	gm := w.browser()
+	gm.loginMFA("gm")
+	w.enter(gm)
+	if st, _, _ := w.wikiGet(gm, "/"); st != 200 {
+		t.Fatal("before")
+	}
+	// removed and enrolled again behind the panel's back (admin SQL, a tool)
+	mustExec(t, w.db, `UPDATE gm_totp SET enabled = ? WHERE accountid = 2`, stamp(time.Now().Add(time.Hour)))
+	if st, _, _ := w.wikiGet(gm, "/"); st != 403 {
+		t.Fatalf("a session of the old enrolment: %d", st)
+	}
+	if _, st := w.openCode(gm); st != 403 {
+		t.Fatalf("a code for a session of the old enrolment: %d", st)
+	}
+	// a new sign-in with the new one reads it
+	gm2 := w.browser()
+	mustExec(t, w.db, `UPDATE gm_totp SET last_step = 0 WHERE accountid = 2`)
+	code, out := gm2.do("POST", "/api/auth/login", map[string]any{"username": "gm", "password": testPassword, "code": totpNow(testTOTPSecret)})
+	if code != 200 {
+		t.Fatalf("sign-in: %d %v", code, out)
+	}
+	gm2.csrf = out["csrf"].(string)
+	w.enter(gm2)
+	// a session read back after a restart (enrolment unknown): an enrolment
+	// older than the session passes, a newer one does not
+	w.s.sessions.mu.Lock()
+	for _, ss := range w.s.sessions.m {
+		ss.mfaEnrol = ""
+	}
+	w.s.sessions.mu.Unlock()
+	mustExec(t, w.db, `UPDATE gm_totp SET enabled = ? WHERE accountid = 2`, stamp(time.Now().Add(-time.Hour)))
+	if st, _, _ := w.wikiGet(gm2, "/"); st != 200 {
+		t.Fatalf("an older enrolment after a restart: %d", st)
+	}
+	mustExec(t, w.db, `UPDATE gm_totp SET enabled = ? WHERE accountid = 2`, stamp(time.Now().Add(time.Hour)))
+	if st, _, _ := w.wikiGet(gm2, "/"); st != 403 {
+		t.Fatalf("a newer enrolment after a restart: %d", st)
+	}
+}
+
+// The wiki's folder is never among the backups, the served payloads or
+// worlds, or in a git repository.
+func TestTheWikiFolderMustBePrivate(t *testing.T) {
+	w := newWikiFixture(t)
+	tmp := t.TempDir()
+	os.MkdirAll(filepath.Join(tmp, "repo", ".git"), 0o700)
+	patches := filepath.Join(tmp, "patches")
+	worlds := filepath.Join(tmp, "worlds")
+	for _, tc := range []struct{ dir, want string }{
+		{filepath.Join(w.s.backupDir(), "wiki"), "inside the backups"},
+		{filepath.Join(tmp, "repo", "a", "wiki"), "inside a git repository"},
+		{filepath.Join(patches, "wiki"), "patch payloads"},
+		{filepath.Join(worlds, "x", "wiki"), "served worlds"},
+	} {
+		d := withWikiDir(w.s.d, tc.dir)
+		d.Config.Patch.Dir, d.Config.Patch.WorldsDir = patches, worlds
+		if _, err := New(d); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", tc.dir, err)
+		}
+	}
+	d := withWikiDir(w.s.d, filepath.Join(tmp, "private", "wiki"))
+	d.Config.Patch.Dir, d.Config.Patch.WorldsDir = patches, worlds
+	if _, err := New(d); err != nil {
+		t.Fatalf("a private folder: %v", err)
 	}
 }

@@ -43,16 +43,19 @@ type wikiVersion struct {
 	UploadedBy  string `json:"uploadedBy"`
 	Via         string `json:"via"`
 	UploadedAt  string `json:"uploadedAt"`
-	IP          string `json:"ip"`
+	IP          string `json:"-"` // the audit log keeps it; never shown or stored here
 	MadeCurrent string `json:"madeCurrent"`
 }
 
 type wikiState struct {
 	Current  string         `json:"current"`
 	Versions []*wikiVersion `json:"versions"`
-	// OpenToGMs: every GM reads it; false (a new install's), the admins
-	// alone, so a first version is checked before the GMs see it
-	OpenToGMs bool `json:"openToGMs"`
+	// OpenToGMs: every GM reads it. False (a new install's): only the
+	// accounts in ClosedReaders (none at first, admins included: on a server
+	// whose every GM is an admin, "admins" would be everyone), so a first
+	// version is checked by one test session before the GMs see it.
+	OpenToGMs     bool  `json:"openToGMs"`
+	ClosedReaders []int `json:"closedReaders,omitempty"`
 }
 
 // wikiLive is the version being served: its zip open, its files by name.
@@ -288,7 +291,7 @@ func (s *Server) installWiki(tmp string, meta *wikiVersion) (pruned []*wikiVersi
 		return nil, err
 	}
 	ws.stateMu.Lock()
-	next := wikiState{Current: meta.SHA256, OpenToGMs: ws.state.OpenToGMs}
+	next := wikiState{Current: meta.SHA256, OpenToGMs: ws.state.OpenToGMs, ClosedReaders: ws.state.ClosedReaders}
 	for _, v := range ws.state.Versions {
 		if v.SHA256 != meta.SHA256 {
 			next.Versions = append(next.Versions, v)

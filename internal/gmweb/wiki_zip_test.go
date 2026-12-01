@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"os"
@@ -177,7 +178,7 @@ func TestEveryBadWikiZipIsRefused(t *testing.T) {
 			&wikiLimits{MaxZip: 1 << 20, MaxUnpacked: 4000, MaxFiles: 100, MaxFile: 5000}, "together pass"},
 		{"overlapping entries", duplicateEntry(t, rawZip(t, append(goodWith(), manifestFor(3, 2))...)), nil, "overlaps"},
 		{"too many files", rawZip(t, append(goodWith(plain("c.html", "x"), plain("d.html", "x")), manifestFor(5, 4))...),
-			&wikiLimits{MaxZip: 1 << 20, MaxUnpacked: 1 << 20, MaxFiles: 4, MaxFile: 1 << 20}, "over the limit of 4 files"},
+			&wikiLimits{MaxZip: 1 << 20, MaxUnpacked: 1 << 20, MaxFiles: 4, MaxFile: 1 << 20}, "the limit of 4 files"},
 		{"too big", good, &wikiLimits{MaxZip: 100, MaxUnpacked: 1 << 20, MaxFiles: 10, MaxFile: 1 << 20}, "the zip is over"},
 		{"not UTF-8", rawZip(t, append(goodWith(plain("c.html", "\xff\xfe")), manifestFor(4, 3))...), nil, "UTF-8"},
 		{"cut off", good[:len(good)-30], nil, "not a readable zip"},
@@ -238,7 +239,43 @@ func TestAHugeDirectoryIsRefusedUnread(t *testing.T) {
 	binary.LittleEndian.PutUint16(b[eocd+10:], 0xFFFE)
 	lim := defaultWikiLimits
 	lim.MaxFiles = 1000
-	if err := checkBytes(t, b, lim); err == nil || !strings.Contains(err.Error(), "over the limit") {
-		t.Fatalf("a huge directory: %v", err)
+	if err := checkBytes(t, b, lim); err == nil {
+		t.Fatal("a directory whose count is wrong passed")
+	}
+}
+
+// The end record's 16-bit count is not believed: a directory of more entries
+// than the limit whose end record says few (the count mod 65536, as
+// archive/zip checks it) is refused by walking the directory, before
+// archive/zip reads a header of it.
+func TestADirectoryLongerThanItsCountIsRefused(t *testing.T) {
+	var entries []func(*zip.Writer)
+	for i := 0; i < 70; i++ {
+		entries = append(entries, plain(fmt.Sprintf("p%d.html", i), "x"))
+	}
+	b := rawZip(t, entries...)
+	eocd := bytes.LastIndex(b, []byte{0x50, 0x4b, 0x05, 0x06})
+	binary.LittleEndian.PutUint16(b[eocd+8:], 3)
+	binary.LittleEndian.PutUint16(b[eocd+10:], 3)
+	lim := defaultWikiLimits
+	lim.MaxFiles = 10
+	if err := checkBytes(t, b, lim); err == nil || !strings.Contains(err.Error(), "the limit of 10 files") {
+		t.Fatalf("a directory longer than its count: %v", err)
+	}
+	n, err := zipEntryCount(bytes.NewReader(b), int64(len(b)), 1000)
+	if err != nil || n != 70 {
+		t.Fatalf("the walk counted %d, %v", n, err)
+	}
+	// a directory too long to hold no more than the limit is refused from its size alone
+	if n, _ := zipEntryCount(bytes.NewReader(b), int64(len(b)), 2); n <= 2 {
+		t.Fatalf("a long directory under a limit of 2: %d", n)
+	}
+	// a broken directory entry
+	cdOff := int(binary.LittleEndian.Uint32(b[eocd+16:]))
+	bad := append([]byte{}, b...)
+	second := cdOff + 4 + bytes.Index(bad[cdOff+4:], []byte{0x50, 0x4b, 0x01, 0x02})
+	copy(bad[second:], []byte{0, 0, 0, 0})
+	if _, err := zipEntryCount(bytes.NewReader(bad), int64(len(bad)), 1000); err == nil {
+		t.Fatal("a broken directory entry was walked")
 	}
 }

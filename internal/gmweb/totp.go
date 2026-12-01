@@ -201,12 +201,13 @@ func (s *Server) handleTOTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "that code is not right; check the phone's clock")
 			return
 		}
+		enabled := now()
 		if _, err := s.d.DB.Exec(`INSERT OR REPLACE INTO gm_totp (accountid, secret, enabled, last_step) VALUES (?, ?, ?, ?)`,
-			a.AccountID, secret, now(), step); err != nil {
+			a.AccountID, secret, enabled, step); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		s.sessions.setMFA(a.sess) // it has just given the authenticator's code
+		s.sessions.setMFA(a.sess, enabled) // it has just given the authenticator's code
 		s.audit(a, "security", "", nil, nil, nil, "authenticator enrolled")
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
 	case "disable":

@@ -166,6 +166,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := s.sessions.create(acc.ID, acc.Username, ip, mfa)
+	if mfa {
+		enrol := s.totpEnrolment(acc.ID)
+		s.sessions.mu.Lock()
+		sess.mfaEnrol = enrol
+		s.sessions.mu.Unlock()
+	}
 	s.setSessionCookie(w, sess.Token, int(sessionMaxAge.Seconds()))
 	a := &actor{AccountID: acc.ID, Username: acc.Username, Level: acc.Level, Via: "web", IP: ip}
 	s.audit(a, "login", "", nil, nil, nil, "signed in to the panel")

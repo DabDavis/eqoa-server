@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -87,8 +88,10 @@ type wikiSite struct {
 	codes map[string]*wikiCode
 	sess  map[string]*wikiSess
 
-	// wrong upload keys and wrong codes, per address
+	// wrong upload keys and wrong codes, per address; the wrong keys not yet
+	// in the audit log (under hmu)
 	badKeys, badCodes *bucketLimiter
+	wrongKeys         map[string]*wrongKeys
 
 	plog *pageLog
 	srv  *http.Server
@@ -130,11 +133,8 @@ func (s *Server) initWiki() error {
 	if err != nil {
 		return err
 	}
-	// never among the backups (or the snapshots waiting there)
-	if bd, err := filepath.Abs(s.backupDir()); err == nil {
-		if rel, err := filepath.Rel(bd, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			return fmt.Errorf("gm.wiki.dir %s is inside the backups (%s): give it a private folder of its own", dir, bd)
-		}
+	if err := s.wikiDirAllowed(dir); err != nil {
+		return err
 	}
 	w := &wikiSite{
 		origin: u, dir: dir, lim: defaultWikiLimits, keep: max(5, c.KeepVersions),
@@ -169,6 +169,47 @@ func (s *Server) initWiki() error {
 		return err
 	}
 	return nil
+}
+
+// wikiDirAllowed refuses a wiki folder inside the backups (or the snapshots
+// waiting there), the patch payloads or the worlds the server serves, or any
+// git repository.
+func (s *Server) wikiDirAllowed(dir string) error {
+	inside := func(root string) bool {
+		rel, err := filepath.Rel(root, dir)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	}
+	type named struct{ what, path string }
+	roots := []named{{"the backups", s.backupDir()}}
+	base := []string{""}
+	if s.d.Config.Server.DBPath != "" {
+		base = append(base, filepath.Dir(s.d.Config.Server.DBPath))
+	}
+	for _, p := range []named{{"the patch payloads (patch.dir)", s.d.Config.Patch.Dir}, {"the served worlds (patch.worlds_dir)", s.d.Config.Patch.WorldsDir}} {
+		if p.path == "" {
+			continue
+		}
+		if filepath.IsAbs(p.path) {
+			roots = append(roots, p)
+			continue
+		}
+		for _, b := range base {
+			roots = append(roots, named{p.what, filepath.Join(b, p.path)})
+		}
+	}
+	for _, r := range roots {
+		if abs, err := filepath.Abs(r.path); err == nil && inside(abs) {
+			return fmt.Errorf("gm.wiki.dir %s is inside %s (%s): give it a private folder of its own", dir, r.what, abs)
+		}
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return fmt.Errorf("gm.wiki.dir %s is inside a git repository (%s): give it a private folder of its own", dir, d)
+		}
+		if filepath.Dir(d) == d {
+			return nil
+		}
+	}
 }
 
 // startWiki listens on the wiki host's own port.
@@ -268,6 +309,12 @@ func (s *Server) WikiHandler() http.Handler {
 			wikiText(w, http.StatusMethodNotAllowed, "GET only")
 			return
 		}
+		// a page of another origin (a same-site neighbour's included) makes
+		// a GM's browser fetch nothing here: no page log line, no read
+		if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" && sfs != "none" {
+			wikiText(w, http.StatusForbidden, wikiNotAllowed)
+			return
+		}
 		acc, status := s.wikiCheck(r)
 		if status != 0 {
 			msg := wikiNotSignedIn
@@ -325,22 +372,45 @@ func (s *Server) wikiReaderCheck(panel *gmSession) (accountState, int) {
 		return acc, http.StatusForbidden
 	}
 	s.wiki.stateMu.Lock()
-	open := s.wiki.state.OpenToGMs
+	open := s.wiki.state.OpenToGMs || slices.Contains(s.wiki.state.ClosedReaders, acc.ID)
 	s.wiki.stateMu.Unlock()
-	if !open && acc.Level < s.cfg.AdminLevel {
-		return acc, http.StatusForbidden // not opened to the GMs yet: the admins alone
+	if !open {
+		return acc, http.StatusForbidden // not opened to the GMs yet: its test readers alone
 	}
-	on, err := s.totpEnabled(acc.ID)
-	if err != nil {
-		return acc, http.StatusForbidden
-	}
-	s.sessions.mu.Lock()
-	mfa := panel.MFA
-	s.sessions.mu.Unlock()
-	if !on || !mfa {
+	if !s.mfaCurrent(panel) {
 		return acc, http.StatusForbidden
 	}
 	return acc, 0
+}
+
+// mfaCurrent is whether a session signed in with (or enrolled) the
+// authenticator the account has NOW: an authenticator removed, however (the
+// page, admin SQL, a tool), and enrolled again elsewhere does not carry an
+// old session's sign-in over. A session read back after a restart, whose
+// enrolment is not known, holds only an enrolment older than itself.
+func (s *Server) mfaCurrent(panel *gmSession) bool {
+	enabled := s.totpEnrolment(panel.AccountID)
+	if enabled == "" {
+		return false
+	}
+	s.sessions.mu.Lock()
+	mfa, enrol, created := panel.MFA, panel.mfaEnrol, panel.Created
+	s.sessions.mu.Unlock()
+	if !mfa {
+		return false
+	}
+	if enrol != "" {
+		return enrol == enabled
+	}
+	t := parseStamp(enabled)
+	return !t.IsZero() && !t.After(created)
+}
+
+// totpEnrolment is when the account's authenticator was enrolled, or "".
+func (s *Server) totpEnrolment(accountID int) string {
+	var enabled string
+	s.d.DB.QueryRow(`SELECT enabled FROM gm_totp WHERE accountid = ?`, accountID).Scan(&enabled)
+	return enabled
 }
 
 // newWikiCode makes the handoff code for a panel session (wiki_panel.go has
@@ -412,6 +482,10 @@ func (s *Server) wikiClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// the handoff page's own request: same origin, as JSON
+	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" {
+		wikiText(w, http.StatusForbidden, "cross-origin request refused")
+		return
+	}
 	if o := r.Header.Get("Origin"); o == "" || !strings.EqualFold(strings.TrimRight(o, "/"), s.wiki.origin.String()) {
 		wikiText(w, http.StatusForbidden, "cross-origin request refused")
 		return

@@ -31,7 +31,11 @@ Local run, against the test harness (made-up accounts and pages only):
     # panel's own checks must stop everything)
 
 Against the deployed hosts (an admin's account; the code is asked for, or
-EQOA_GM_CODE; nothing is printed of the session):
+EQOA_GM_CODE; nothing is printed of the session). BEWARE: on a live server
+this UPLOADS an attack page as a new wiki version (made current while it
+runs, so any GM reading the wiki meanwhile gets it), and the kept-versions
+limit may push the oldest kept version out; it rolls back afterwards. Run it
+while the wiki is empty or closed to the GMs, and clear its version after:
 
     python3 tools/gmwiki_browser_check.py --panel https://gm.example.org --wiki https://wiki.example.org --user NAME
 
@@ -256,6 +260,9 @@ async def main(a):
         state = await panel.js("(%s)('api/wiki/state')" % api)
         before = (state["body"] or {}).get("current", {}).get("sha256")
         was_open = (state["body"] or {}).get("openToGMs")
+        was_readers = (state["body"] or {}).get("closedReaders") or []
+        if not was_open and a.user not in was_readers:
+            await panel.js("(%s)('api/wiki/readers', {closedReaders: %s})" % (api, json.dumps(was_readers + [a.user])))
         z = evil_zip(a.panel)
         sha = hashlib.sha256(z).hexdigest()
         up = await panel.js("fetch('api/wiki/upload', {method: 'POST', headers: {'Content-Type': 'application/zip', 'X-CSRF-Token': %s, "
@@ -304,7 +311,7 @@ async def main(a):
             rb = await panel.js("(%s)('api/wiki/rollback', {sha256: %s})" % (api, json.dumps(before)))
             print("rolled back to", before[:16], rb["status"])
         if not was_open:
-            await panel.js("(%s)('api/wiki/readers', {openToGMs: false})" % api)
+            await panel.js("(%s)('api/wiki/readers', {closedReaders: %s})" % (api, json.dumps(was_readers)))
     finally:
         chrome.terminate()
         chrome.wait(10)

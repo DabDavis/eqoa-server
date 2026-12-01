@@ -48,7 +48,7 @@ func (n *NPC) hoptorPaladin() bool {
 	return n.add != nil && n.add.by != nil && n.add.by.CopyOf == hoptorRow && n.Name == "Froglok Paladin"
 }
 
-func (w *World) hoptorSayLocked(h *NPC, words string) {
+func (w *World) gukSayLocked(h *NPC, words string) {
 	for _, p := range w.Players {
 		if p.Instance == h.Instance && p.World == h.World {
 			if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil {
@@ -72,7 +72,7 @@ func (w *World) hoptorRaiseShieldLocked(h *NPC) {
 func (w *World) openHoptorLocked(h *NPC) {
 	f := &hoptorFight{phase: hoptorGuards}
 	h.fight().hoptor = f
-	w.hoptorSayLocked(h, "To me, my oathsworn! Swords at my flanks. Let no blade reach your lord!")
+	w.gukSayLocked(h, "To me, my oathsworn! Swords at my flanks. Let no blade reach your lord!")
 	w.hoptorRaiseShieldLocked(h)
 	p := w.hoptorTargetLocked(h)
 	for i, side := range [...]float64{-math.Pi / 2, math.Pi / 2} {
@@ -128,7 +128,7 @@ func (w *World) hoptorTakesLocked(h *NPC, damage int) int {
 		return min(damage, max(0, h.HP-half))
 	}
 	f.phase = hoptorFinal
-	w.hoptorSayLocked(h, "Assassin! ... So you found my blade before I could draw it. Then face mine!")
+	w.gukSayLocked(h, "Assassin! ... So you found my blade before I could draw it. Then face mine!")
 	return damage
 }
 
@@ -159,7 +159,7 @@ func (w *World) hoptorDeathLocked(n *NPC) {
 		return
 	}
 	if n.tfight != nil && n.tfight.hoptor != nil {
-		w.hoptorSayLocked(n, "My watch... is ended.")
+		w.gukSayLocked(n, "My watch... is ended.")
 		n.setGukProtection(false)
 		return
 	}
@@ -180,7 +180,7 @@ func (w *World) hoptorDeathLocked(n *NPC) {
 func (w *World) hoptorResumeLocked(h, defeated *NPC, words string) {
 	h.setGukProtection(false)
 	h.endRound()
-	w.hoptorSayLocked(h, words)
+	w.gukSayLocked(h, words)
 	p := w.hoptorTargetLocked(h)
 	if p == nil {
 		p = w.hoptorTargetLocked(defeated)
@@ -222,7 +222,7 @@ func (w *World) hoptorWaitLocked(h *NPC) bool {
 
 func (w *World) resetHoptorLocked(h *NPC) {
 	f := h.tfight.hoptor
-	w.hoptorSayLocked(h, "Still these halls belong to Guk. Take your posts.")
+	w.gukSayLocked(h, "Still these halls belong to Guk. Take your posts.")
 	if a := w.NPCs[f.assassin]; f.phase == hoptorAssassin && a != nil && !a.Dead {
 		w.giveUpLocked(a)
 	}

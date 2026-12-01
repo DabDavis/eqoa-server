@@ -544,6 +544,8 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	name := n.Name
 	if n.hoptorShielded() {
 		name = hoptorShieldName
+	} else if n.buggupShell {
+		name = buggupShellName
 	}
 	nameBytes := []byte(name)
 	for i := 0; i < len(nameBytes) && i < 24; i++ {

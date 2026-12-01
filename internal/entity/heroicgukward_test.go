@@ -83,6 +83,12 @@ func TestGukWardKillAndLinkedPull(t *testing.T) {
 		t.Fatal("crossed closed ward")
 	}
 	selected := w.NPCs[ward.caster]
+	if selected.CopyOf == buggupRow {
+		// This ward test lands the killing blow after Buggup's fourth wave.
+		// TestBuggupFullTrial exercises that transition through the encounter.
+		in.buggup.phase = buggupFighting
+		selected.setGukProtection(false)
+	}
 	merc := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Test mercenary", Level: 60, World: 14, Instance: in.id, Owner: p.ServerID, HP: 100, MaxHP: 100}
 	w.putNPCLocked(merc)
 	ms := &mercState{owner: p, npc: merc}

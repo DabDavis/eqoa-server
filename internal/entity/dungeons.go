@@ -180,6 +180,7 @@ type dungeonInst struct {
 	stood map[uint32]bool
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc      *mythicFight
+	buggup   *buggupTrial
 	gukWard  *gukWard
 	gukCourt []EntityID
 	// raidPull is the set of Heroic Raid characters seated when the pull began,

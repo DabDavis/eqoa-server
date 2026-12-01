@@ -485,6 +485,9 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 	if npc.Charm != nil {
 		npc.Charm.resists = w.charmResistsLocked(npc)
 	}
+	if in := w.dungeons.insts[npc.Instance]; in != nil && in.buggup != nil && in.buggup.pet == npc.ServerID {
+		return
+	} // the current wave keeps its summoning spell's template
 	if npc.add != nil && npc.add.pct > 0 {
 		return // an add of a share keeps its creature's template it was called with (summon.go)
 	}

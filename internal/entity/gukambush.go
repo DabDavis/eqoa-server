@@ -50,7 +50,7 @@ func (w *World) resolveHoptorAmbushLocked(h *NPC) {
 	w.hoptorEngagePlayerLocked(a, p)
 	f.phase = hoptorAssassin
 	w.hoptorRaiseShieldLocked(h)
-	w.hoptorSayLocked(h, "I kept one blade in reserve. Assassin, strike from the shadows!")
+	w.gukSayLocked(h, "I kept one blade in reserve. Assassin, strike from the shadows!")
 	w.mercCallLocked(p, a)
 }
 

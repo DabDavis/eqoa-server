@@ -219,6 +219,7 @@ type NPC struct {
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
 	EventAggro   bool
+	buggupShell  bool
 	gukProtected bool // held passive and unattackable while its instance's Guk ward stands
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
 	// template (SetNPCOn's casts, classtemplate.go): its casts and specials land

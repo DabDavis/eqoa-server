@@ -1,0 +1,175 @@
+package entity
+
+import (
+	"github.com/eqoa/server/internal/database"
+	"testing"
+	"time"
+)
+
+func startBuggupTest(t *testing.T) (*dungeonsRig, *dungeonInst, *NPC) {
+	t.Helper()
+	r := gukWardRig(t, "heirloom")
+	in := enterGukWard(t, r, 0)
+	w, p, f := r.w, r.ps[0], in.buggup
+	b := w.NPCs[f.boss]
+	w.templates.sheets = map[int]*petSheet{}
+	for i, e := range buggupElements {
+		w.templates.sheets[e.spell] = &petSheet{PetStats: database.PetStats{Name: e.name, Level: 60, Model: uint32(100 + i), Size: 1.5}}
+	}
+	w.SpatialIndex.Update(b.ServerID, b.X, b.Z, 24783.2, 29006.6)
+	b.X, b.Y, b.Z = 24783.2, 4, 29006.6
+	b.SpawnX, b.SpawnY, b.SpawnZ = b.X, b.Y, b.Z
+	p.X, p.Y, p.Z = b.X, b.Y, b.Z
+	w.addThreatLocked(b, p.ServerID, 400)
+	if b.CurrentEnemy != 0 || w.npcTakesLocked(b, 99, r.now) != 0 || b.buggupShell {
+		t.Fatal("premature fight or shell")
+	}
+	if !w.TalkBuggup(p, b.ServerID) || !w.TalkBuggup(p, b.ServerID) || f.phase != buggupWalking || f.pet != 0 {
+		t.Fatal("talk failed to start one walking event")
+	}
+	for i := 0; i < 140 && f.phase == buggupWalking; i++ {
+		r.now = r.now.Add(100 * time.Millisecond)
+		w.pathSystem(r.now)
+		w.stepBuggupLocked(in, r.now)
+	}
+	if !b.buggupShell || f.phase != buggupWave || distXZ(b.X, b.Z, buggupPool.X, buggupPool.Z) > .15 {
+		t.Fatalf("did not walk to the mark: %v %v, phase %v", b.X, b.Z, f.phase)
+	}
+	return r, in, b
+}
+
+func TestBuggupFullTrial(t *testing.T) {
+	r, in, b := startBuggupTest(t)
+	w, p, f := r.w, r.ps[0], in.buggup
+	// Exercise the trial with Buggup chosen as the caster for the King.
+	w.removeGukWardLocked(in)
+	w.restoreGukCourtLocked(in, buggupRow)
+	other := enterGukWard(t, r, 1)
+	spectator := r.ps[1]
+	spectator.X, spectator.Y, spectator.Z = p.X, p.Y, p.Z
+	otherHP := spectator.HP
+	seen := map[int]bool{}
+	for i := 0; i < 4; i++ {
+		idx := f.order[i]
+		e := buggupElements[idx]
+		pet := w.NPCs[f.pet]
+		if f.waves != i+1 || seen[idx] || pet.Name != e.name || pet.sheet != w.templates.sheets[e.spell] || pet.Level != 60 || pet.HP != (b.HP*15+50)/100 || pet.X != buggupFront.X || pet.Instance != in.id {
+			t.Fatal("incorrect pet", i, pet.Name)
+		}
+		seen[idx] = true
+		if f.reach == 0 || len(f.marks) < 2 || !b.buggupShell || b.NPCType&0x80 == 0 {
+			t.Fatal("missing boss shield or marked lane")
+		}
+		p.X, p.Y, p.Z = b.X+4*f.beam.dx, b.Y, b.Z+4*f.beam.dz
+		old := p.HP
+		w.stepBuggupLocked(in, f.impact.Add(-time.Millisecond))
+		if p.HP != old {
+			t.Fatal("damage before the warning ended")
+		}
+		w.stepBuggupLocked(in, f.impact)
+		if p.HP >= old || spectator.HP != otherHP {
+			t.Fatal("lane failed to hit in-instance player only", p.HP, old)
+		}
+		p.X += 10 * f.beam.dz
+		p.Z -= 10 * f.beam.dx
+		old = p.HP
+		w.stepBuggupLocked(in, f.impact.Add(mythicBeamEvery))
+		if p.HP != old {
+			t.Fatal("stepping sideways failed to avoid damage")
+		}
+		r.now = f.impact.Add(time.Second)
+		marks := append([]EntityID(nil), f.marks...)
+		w.killNPC(pet)
+		w.stepBuggupLocked(in, r.now)
+		for _, id := range marks {
+			if w.NPCs[id] != nil {
+				t.Fatal("totem survived its wave")
+			}
+		}
+		if in.gukWard == nil {
+			t.Fatal("a pet death lowered the King's ward")
+		}
+		if i == 3 {
+			break
+		}
+		if !b.buggupShell || len(w.gates.due) != 1 || w.gates.due[0].P != p || w.gates.due[0].To != buggupWater {
+			t.Fatal("missing single DROWN teleport", w.gates.due)
+		}
+		w.gates.due = nil
+		p.X, p.Y, p.Z = buggupWater.X, buggupWater.Y, buggupWater.Z
+		w.stepBuggupLocked(in, r.now.Add(buggupGap-time.Millisecond))
+		if f.pet != 0 {
+			t.Fatal("early summon")
+		}
+		r.now = r.now.Add(buggupGap)
+		w.stepBuggupLocked(in, r.now)
+	}
+	if b.buggupShell || b.gukProtected || f.phase != buggupFighting || b.CurrentEnemy != p.ServerID || len(w.gates.due) != 0 || other.buggup.phase != buggupIdle {
+		t.Fatal("wrong final phase, target, teleport or instance")
+	}
+	w.killNPC(b)
+	w.stepBuggupLocked(in, r.now)
+	if in.buggup != nil || in.gukWard != nil || other.gukWard == nil {
+		t.Fatal("trial survived Buggup's death")
+	}
+}
+
+func TestBuggupWipeAndClose(t *testing.T) {
+	r, in, b := startBuggupTest(t)
+	p, f := r.ps[0], in.buggup
+	ids := append([]EntityID{f.pet}, f.marks...)
+	p.HP = 0
+	r.w.stepBuggupLocked(in, r.now)
+	if f.phase != buggupIdle || b.buggupShell || !b.gukProtected || b.X != b.SpawnX {
+		t.Fatal("wipe failed to reset boss")
+	}
+	for _, id := range ids {
+		if r.w.NPCs[id] != nil {
+			t.Fatal("wipe left a summon")
+		}
+	}
+	p.HP = p.MaxHP
+	p.X, p.Y, p.Z = b.X, b.Y, b.Z
+	if !r.w.TalkBuggup(p, b.ServerID) {
+		t.Fatal("could not restart after wipe")
+	}
+	r.w.spawnBuggupPetLocked(f, b, p, r.now)
+	ids = append([]EntityID{f.pet}, f.marks...)
+	r.w.dungeonCloseLocked(in, "test", r.now)
+	for _, id := range ids {
+		if r.w.NPCs[id] != nil {
+			t.Fatal("instance close left a summon")
+		}
+	}
+}
+
+func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
+	r, in, b := startBuggupTest(t)
+	w, p, f := r.w, r.ps[0], in.buggup
+	first, next := f.impact, f.nextCast
+	for i := 0; i < mythicBeamHits; i++ {
+		w.stepBuggupLocked(in, first.Add(time.Duration(i)*mythicBeamEvery))
+	}
+	if len(f.marks) != 0 || !f.impact.IsZero() {
+		t.Fatal("first lane did not expire")
+	}
+	p.X, p.Z = b.X, b.Z+5
+	w.stepBuggupLocked(in, next.Add(-time.Millisecond))
+	if len(f.marks) != 0 {
+		t.Fatal("early repeat")
+	}
+	w.stepBuggupLocked(in, next)
+	if f.beam.dz < .99 || len(f.marks) == 0 || f.impact != next.Add(mythicBreathWarn) {
+		t.Fatal("second cast did not aim at the player's new position")
+	}
+	w.killNPC(w.NPCs[f.pet])
+	w.stepBuggupLocked(in, next.Add(time.Millisecond))
+	if !f.impact.IsZero() || len(f.marks) != 0 || len(w.gates.due) != 1 {
+		t.Fatal("cast survived the death of its pet")
+	}
+	travel := w.gates.due[0]
+	placed, changed, ok := w.PlaceRespawn(p.ServerID, travel.To.X, travel.To.Y, travel.To.Z, travel.To.World)
+	if !ok || changed || placed.Instance != in.id || placed.X != buggupWater.X || placed.Y != buggupWater.Y || placed.Z != buggupWater.Z {
+		t.Fatal("undertow left the instance or missed the water mark")
+	}
+}

@@ -362,6 +362,9 @@ type MythicState struct {
 // encounterOpenLocked gives a new instance its dungeon's fight. Must be called with the lock held.
 func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	d := &w.dungeons.defs[in.def]
+	if w.gukWardEnabled && d.Key == "guk" && d.World == 14 {
+		w.openBuggupLocked(in)
+	}
 	if !strings.EqualFold(d.Encounter, EncounterMythicNagafen) {
 		return
 	}
@@ -390,6 +393,9 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
+	if in.buggup != nil {
+		w.clearBuggupWaveLocked(in.buggup)
+	}
 	if in.enc == nil {
 		return 0
 	}
@@ -422,6 +428,9 @@ func (w *World) encounterSystem(now time.Time) {
 		return
 	}
 	for _, in := range w.dungeons.insts {
+		if in.buggup != nil && in.buggup.phase != buggupIdle {
+			w.stepBuggupLocked(in, now)
+		}
 		if in.enc != nil {
 			w.mythicStepLocked(in, in.enc, now)
 		}
@@ -873,9 +882,13 @@ func (f *mythicFight) mythicImpactClear(at time.Time, self string) (time.Time, b
 type mythicBeam struct{ x, z, dx, dz float32 }
 
 func (b *mythicBeam) holds(x, z float32) bool {
+	return b.contains(x, z, mythicBreathReach, mythicBeamHalf)
+}
+
+func (b *mythicBeam) contains(x, z, reach, halfWidth float32) bool {
 	ox, oz := x-b.x, z-b.z
 	along := ox*b.dx + oz*b.dz
-	return along >= 0 && along <= mythicBreathReach && absf(ox*b.dz-oz*b.dx) <= mythicBeamHalf
+	return along >= 0 && along <= reach && absf(ox*b.dz-oz*b.dx) <= halfWidth
 }
 
 // mythicSpotLocked is where the fight's living player or creature id stands.

@@ -21,6 +21,8 @@ func TestAnOpenWorldCreatureRollsItsRowsLoot(t *testing.T) {
 		{&entity.NPC{ServerID: 190044, Name: "elder spirit", World: 2}, []string{"elder spirit", "#190044", "*"}},
 		{&entity.NPC{ServerID: 9, Name: "elder spirit", World: 2, Temporary: true, CopyOf: 190044}, []string{"elder spirit", "#190044", "*"}},
 		{&entity.NPC{ServerID: 9, Name: "elder spirit", Temporary: true}, []string{"elder spirit", "*"}},
+		// a placeholder standing as its npcrare rare: the rare's row, not the placeholder's, once each
+		{&entity.NPC{ServerID: 9, Name: "rare one", World: 2, RareRow: 190044}, []string{"rare one", "#190044", "*"}},
 	} {
 		got := lootNames(c.n)
 		if len(got) != len(c.want) {

@@ -294,6 +294,12 @@ type NPC struct {
 	// made from, 0 for any other NPC (npcrow.go): a table's row key ("#n")
 	// holds for the copies of that row too.
 	CopyOf EntityID
+	// RareRow is the npcs row of the rare an npcrare placeholder stands as
+	// (npcrare.go), 0 for any other NPC: while it stands so, row() is the
+	// rare's row and every table keyed by row ("#n") gives it the rare's
+	// rules, not its placeholder's. Its ServerID (its spot, respawn, rule,
+	// spawn-only check and kept state) stays the placeholder's.
+	RareRow EntityID
 
 	// Owner is the player whose pet it is (pet.go), 0 for any other NPC.
 	Owner EntityID

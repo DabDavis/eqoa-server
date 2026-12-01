@@ -33,10 +33,14 @@ func ParseRowKey(s string) (EntityID, bool) {
 }
 
 // row is the npcs row the NPC came from: its own id, or for a copy (a spawn's,
-// SpawnNPCCopy) the row it was copied from; 0 for a copy of no row.
+// SpawnNPCCopy) the row it was copied from; 0 for a copy of no row. A
+// placeholder standing as its npcrare rare came from the rare's row (RareRow).
 func (n *NPC) row() EntityID {
 	if n.Temporary {
 		return n.CopyOf
+	}
+	if n.RareRow != 0 {
+		return n.RareRow
 	}
 	return n.ServerID
 }

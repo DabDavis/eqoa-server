@@ -287,6 +287,9 @@ def undo(db):
 
 
 def main():
+    # Board #683 section 9 (the owner, 2026-12-01): the eye is the scuzz toad eye again and the quest's text with it;
+    # neither this tool nor its undo may run again (it would rename the eye back, or undo past that change).
+    sys.exit("pluxklez_quest_20261112.py is retired (board #683 section 9): do not run it or its undo")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", required=True)
     g = ap.add_mutually_exclusive_group()

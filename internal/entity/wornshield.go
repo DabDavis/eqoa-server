@@ -3,6 +3,8 @@ package entity
 import (
 	"log"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/eqoa/server/internal/session"
 )
@@ -83,6 +85,11 @@ type WornShield struct {
 	HealPct            int
 	// Hate: its heal's figure is hate on the creature whose hit called it
 	Hate bool
+	// HealResist is the resist of the creature that hit which lowers the heal
+	// (StatNone: none does), in a line from Heal at none of it to ResistedHeal
+	// at all of it (atResist). Damage is never resisted.
+	HealResist   Stat
+	ResistedHeal int
 }
 
 // wornShields are the items that do so, by their record's name in any case
@@ -169,6 +176,55 @@ var wornShieldsByPattern = map[int]WornShield{
 	2251: {Power: 15}, // Mithril Breastplate
 }
 
+// liveWornShield is one of the Live shard's own worn items: its record's name,
+// as its key in wornShields would be, and what it does there.
+type liveWornShield struct {
+	name   string
+	shield WornShield
+}
+
+// liveWornShields are the items that do something else on the Live shard
+// (SetWornShieldShard), by record and name both, so no copy, namesake or other
+// record takes one (a GM, 2026-12-01, work board 2689 and 2691):
+//   - the Firesheen shield's 25 is Cryptic Souls' (procingarmour.htm, 2009-10-25:
+//     "25 Heal shield"); at every hit is ours;
+//   - the Tower of Woe's 50 and 25 are the same page's ("25 heal proc/50 dmg
+//     shield"). A players' list of 2006 (Allakhazam, "A List of PROCing Items")
+//     has the heal at 5 against a creature of the most AR; from 25 at none, in a
+//     line to it, and the rounding are ours.
+var liveWornShields = map[int]liveWornShield{
+	6069: {"firesheen shield", WornShield{Heal: 25}},
+	6089: {"tower of woe", WornShield{Damage: 50, Heal: 25, HealResist: StatAR, ResistedHeal: 5}},
+}
+
+// wornShieldsLive is whether this server is the Live shard.
+var wornShieldsLive atomic.Bool
+
+// SetWornShieldShard says which shard this server is (gm.shard_id; unset is
+// Heirloom's, as the GM panel's ownShard has it). Only Live's has items of its
+// own (liveWornShields). Call it before any gear is read.
+func SetWornShieldShard(id string) {
+	live := strings.EqualFold(strings.TrimSpace(id), "live")
+	wornShieldsLive.Store(live)
+	if live {
+		log.Printf("Worn shields: the Live shard's own (%d items)", len(liveWornShields))
+	}
+}
+
+// liveWornShieldOf is the item's on the Live shard, false on any other and for
+// an item with none of its own there.
+func liveWornShieldOf(patternID int, itemName string) (WornShield, bool) {
+	if !wornShieldsLive.Load() {
+		return WornShield{}, false
+	}
+	l, ok := liveWornShields[patternID]
+	if !ok || !strings.EqualFold(strings.TrimSpace(itemName), l.name) {
+		return WornShield{}, false
+	}
+	l.shield.Item = itemName
+	return l.shield, true
+}
+
 // anointed is the Breastplate of the Anointed's: 15 and a tenth of the wearer's CHA
 // back at each hit, 75 at most, the heal's figure hate (the file's doc).
 var anointed = WornShield{Heal: 15, HealPct: 10, HealMax: 75, Scale: StatCha, Hate: true}
@@ -212,7 +268,11 @@ var seraphicPlanar = WornShield{Damage: 75, DamageMax: 120, Heal: 75, HealMax: 1
 // "Weakened <name>" its base's, weakened); false for an item that does nothing at
 // a hit. A copy's is its base's: an import's damped (imported.go), an Ascended
 // record's a tenth more (ascended.go), both for an import of an Ascended record.
+// The Live shard's own items come first (liveWornShieldOf).
 func WornShieldOf(patternID int, itemName string) (WornShield, bool) {
+	if s, ok := liveWornShieldOf(patternID, itemName); ok {
+		return s, true
+	}
 	record, lookup, imported, ascended := copyRecord(patternID, itemName)
 	s, ok := wornShieldsByPattern[record]
 	weak := false
@@ -278,14 +338,26 @@ func (s WornShield) forWearer(p *Player, intn func(int) int) (damage, heal, powe
 	return damage, heal, power
 }
 
+// atResist is a heal of heal (forWearer's) when what hit the wearer has pct
+// percent of HealResist, 0 to npcResistMax: in a line down to ResistedHeal, to
+// the nearest whole number. Any other item's heal is as it was.
+func (s WornShield) atResist(heal, pct int) int {
+	if s.HealResist == StatNone || heal <= s.ResistedHeal {
+		return heal
+	}
+	pct = max(0, min(pct, npcResistMax))
+	return roundHalfUp(float64(heal) - float64((heal-s.ResistedHeal)*pct)/float64(npcResistMax))
+}
+
 // wornShieldsLocked answers a creature's melee hit on a player with what its
 // worn items do (Gear.Shields, handlers' wornGear): each one's damage, then
 // its heal and power. It reports the creature's death. Must be called with
 // the lock held, the player standing.
-func (w *World) wornShieldsLocked(sess *session.Session, p *Player, npc *NPC) bool {
+func (w *World) wornShieldsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
 	died := false
 	for _, s := range p.Gear.Shields {
 		damage, n, power := s.forWearer(p, procIntn)
+		n = s.atResist(n, creatureResistPct(s.HealResist, npc, now)) // before its damage, which may kill the creature
 		if damage > 0 && !npc.Dead && (!s.Undead || w.undeadLocked(npc)) {
 			w.broadcastCastLocked(p, npc.ServerID, 0, fxShieldHit)
 			log.Printf("Shield: %s's %q answers %s for %d", p.Name, s.Item, npc.Name, damage)

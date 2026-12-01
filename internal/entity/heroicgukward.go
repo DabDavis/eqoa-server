@@ -35,6 +35,10 @@ func (w *World) ConfigureGukWard(shard string) {
 	defer w.mu.Unlock()
 	shard = strings.TrimSpace(shard)
 	w.gukWardEnabled = shard == "" || strings.EqualFold(shard, "heirloom")
+	w.npcTints.mu.Lock()
+	w.npcTints.hoptor = w.gukWardEnabled
+	w.npcTints.body = nil
+	w.npcTints.mu.Unlock()
 }
 
 func (w *World) openGukWardLocked(in *dungeonInst) {

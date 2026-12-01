@@ -210,7 +210,7 @@ func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID, c *chanCache) {
 		e.dyes = w.npcDyesLocked(npc)
 		e.key = npc.classKey()
 		e.target = w.targetOfLocked(npc)
-		if npc.WornMask != 0 {
+		if npc.WornMask != 0 || npc.hoptorPaladin() {
 			e.auras = w.NPCPieceAurasOf(npc)
 		}
 		return

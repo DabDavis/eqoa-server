@@ -431,6 +431,9 @@ func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now t
 // its round with them, and the way home begun. Must be called with the
 // lock held.
 func (w *World) giveUpLocked(npc *NPC) {
+	if npc.tfight != nil && npc.tfight.hoptor != nil {
+		w.resetHoptorLocked(npc)
+	}
 	npc.Threats = nil
 	npc.damageBy = nil // its fight over: a new one's damage counts anew (killcredit.go)
 	forgetHate(npc)    // and its hate's holders (hcrules.go)

@@ -216,7 +216,7 @@ type templateBase struct {
 // index + 1; 0 none), the round its special was rolled for and when it
 // lands, and when its timed special next comes (zero: not yet set).
 type templateFight struct {
-	hoptorAmbush ambushPhase // one crossing per pull in Heroic Guk
+	hoptor *hoptorFight
 
 	on      bool
 	next    [database.MaxTemplateAbilities]time.Time
@@ -328,6 +328,9 @@ func (n *NPC) fight() *templateFight {
 // its summons called go with the fight (summon.go's addsSystem).
 func (n *NPC) endTemplateFight() {
 	if n.tfight != nil {
+		if n.tfight.hoptor != nil {
+			n.setGukProtection(false)
+		}
 		if e := n.tfight.enraged; e != nil {
 			n.Size = e.size
 		}

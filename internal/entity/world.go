@@ -1183,13 +1183,13 @@ func (w *World) findSessionByEntityIDLocked(id EntityID) *session.Session {
 // killNPC marks an NPC as dead: a fresh corpse (corpse.go), standing where
 // it fell (a walk's velocity would carry the corpse on on every client).
 func (w *World) killNPC(npc *NPC) {
-	w.resolveHoptorAmbushLocked(npc)      // a lethal threshold hit, before the hate list is cleared
 	w.mercForgetCallsLocked(npc.ServerID) // its owners' calls onto it (merccall.go)
 	w.siegeNPCDownLocked(npc)             // a siege's gate broken or its King slain, while its hate still says by whom (siege.go)
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)
 	npc.Dead = true
 	npc.DeathTime = time.Now()
 	w.gukWardDeathLocked(npc)
+	w.hoptorDeathLocked(npc)
 	npc.CorpseGone = time.Time{}
 	npc.corpseChecks = 0
 	npc.soloDecay = w.soloDecayLocked(npc) // the rule outside a raid; a raid's kill takes it off (corpsesolo.go)
@@ -1238,7 +1238,13 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 		return
 	}
 	opening := npc.Instance != 0 && npc.CurrentEnemy == 0
+	if opening && damage == 0 && w.isHoptorLocked(npc) {
+		damage = 1
+	}
 	w.addSingleThreatLocked(npc, attackerID, damage)
+	if opening && npc.CurrentEnemy != 0 && w.isHoptorLocked(npc) && npc.fight().hoptor == nil {
+		w.openHoptorLocked(npc)
+	}
 	if opening && npc.CurrentEnemy != 0 {
 		w.joinGukCourtLocked(npc, npc.CurrentEnemy)
 	}

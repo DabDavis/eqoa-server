@@ -1,8 +1,11 @@
 package entity
 
 import (
+	"bytes"
+	"github.com/eqoa/server/internal/database"
 	"math"
 	"testing"
+	"time"
 )
 
 func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *NPC) {
@@ -28,40 +31,71 @@ func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *N
 	return r, in, h, a
 }
 
+func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {
+	t.Helper()
+	w, p := r.w, r.ps[0]
+	w.spellHitLocked(p, r.ss[0], h, h.MaxHP*5, numberProc)
+	if h.tfight == nil || h.tfight.hoptor == nil || !h.hoptorShielded() || h.HP != h.MaxHP || h.NPCType&0x80 == 0 {
+		t.Fatal("opening hit bypassed the guard phase")
+	}
+	f := h.tfight.hoptor
+	a, b := w.NPCs[f.guards[0]], w.NPCs[f.guards[1]]
+	if a == nil || b == nil || a == b || a.X >= h.X || b.X <= h.X {
+		t.Fatal("missing guards on opposite sides")
+	}
+	for _, g := range []*NPC{a, b} {
+		if g.Class != 2 || g.Instance != h.Instance || g.CurrentEnemy != p.ServerID || g.ModelID != gukFroglokKnight || !g.CorpseOfNothing() || g.PrimaryWeapon != virtueSword || w.NPCPieceAurasOf(g)[AuraMainHand].Kind != database.AuraEpic {
+			t.Fatal("wrong guard class, instance, target, appearance or loot")
+		}
+	}
+	buf := putNPCUpdate(make([]byte, EntityStateSize), 1, h)
+	palette, _ := w.npcTints.messageLocked(3)
+	if !bytes.Contains(buf, []byte(hoptorShieldName)) || !bytes.Contains(palette, []byte(hoptorShell.Name)) || hoptorShell.AuraKind != database.AuraShell || hoptorShell.Glow != 0x3060FFFF {
+		t.Fatal("missing whole-body blue shell")
+	}
+	w.spellHitLocked(p, r.ss[0], a, a.MaxHP*2, numberProc)
+	w.spellHitLocked(p, r.ss[0], h, 90, numberProc)
+	if !a.Dead || !h.hoptorShielded() || h.HP != h.MaxHP {
+		t.Fatal("one guard did not hold the shield")
+	}
+	w.spellHitLocked(p, r.ss[0], b, b.MaxHP*2, numberProc)
+	buf = putNPCUpdate(make([]byte, EntityStateSize), 1, h)
+	if !b.Dead || h.hoptorShielded() || h.NPCType&0x80 != 0 || bytes.Contains(buf, []byte("(Shielded)")) || f.phase != hoptorDuel {
+		t.Fatal("second guard did not lower shield")
+	}
+}
+
 func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 	r, in, h, a := ambushRig(t, "heirloom")
 	w, p, q := r.w, r.ps[0], r.ps[1]
+	defeatHoptorGuards(t, r, h)
 	q.Instance, q.World = in.id, 14
 	q.X, q.Y, q.Z, q.Facing = 1010, 50, 1015, math.Pi/2
-	h.MaxHP, h.HP = 100, 51
-	h.Threats = map[EntityID]int64{p.ServerID: 50, q.ServerID: 48}
-	w.spellHitLocked(p, r.ss[0], h, 1, numberProc)
-	if h.HP != 50 || a.X != a.SpawnX {
-		t.Fatalf("at half: Hoptor HP %d assassin at %v", h.HP, a.X)
+	h.Threats = map[EntityID]int64{p.ServerID: 40, q.ServerID: 70}
+	w.spellHitLocked(p, r.ss[0], h, 49, numberProc)
+	if h.HP != 51 || a.X != a.SpawnX {
+		t.Fatal("assassin called early")
 	}
+	// The final point of Hoptor's half-health budget gives q the lead.
+	h.Threats[p.ServerID], h.Threats[q.ServerID] = 50, 50
 	initialHP := a.HP
-	w.spellHitLocked(q, r.ss[1], h, 10, numberProc)
-	if a.X != q.X-2.5 || a.Z != q.Z || a.CurrentEnemy != q.ServerID || a.HP != initialHP || w.NPCs[a.ServerID] != a {
-		t.Fatalf("ambush at %v %v, target %d; want behind %s", a.X, a.Z, a.CurrentEnemy, q.Name)
+	ownTemplate := &ClassTemplate{}
+	a.tmpl = ownTemplate
+	w.spellHitLocked(q, r.ss[1], h, h.MaxHP*10, numberProc)
+	if h.HP != 50 || !h.hoptorShielded() || a.X != q.X-2.5 || a.Z != q.Z || a.CurrentEnemy != q.ServerID || a.HP != initialHP || a.tmpl != ownTemplate {
+		t.Fatalf("half-health ambush failed, Hoptor HP %d, assassin target %d", h.HP, a.CurrentEnemy)
 	}
-	if !a.chase.returnToSpawn {
-		t.Fatal("lost assassin's way back to camp")
+	w.spellHitLocked(q, r.ss[1], h, 1000, numberProc)
+	if h.Dead || h.HP != 50 {
+		t.Fatal("assassin phase bypassed")
 	}
-	h.HP = 60
-	q.X += 30
-	w.spellHitLocked(q, r.ss[1], h, 12, numberProc)
-	if a.X == q.X-2.5 {
-		t.Fatal("second ambush on same pull")
+	w.spellHitLocked(q, r.ss[1], a, a.MaxHP*4, numberProc)
+	if !a.Dead || h.hoptorShielded() || h.CurrentEnemy != q.ServerID || h.tfight.hoptor.phase != hoptorFinal {
+		t.Fatal("Hoptor failed to resume on assassin death")
 	}
-	w.giveUpLocked(a)
-	if a.chase.fromX != a.SpawnX || a.chase.fromZ != a.SpawnZ {
-		t.Fatal("assassin did not return toward its camp")
-	}
-	h.endTemplateFight()
-	h.HP = h.MaxHP
-	w.spellHitLocked(q, r.ss[1], h, 51, numberProc)
-	if a.X != q.X-2.5 {
-		t.Fatal("ambush missing after a fresh pull")
+	w.spellHitLocked(q, r.ss[1], h, h.MaxHP, numberProc)
+	if !h.Dead {
+		t.Fatal("Hoptor did not finish normally")
 	}
 }
 
@@ -71,28 +105,48 @@ func TestHoptorAmbushPrekillAndShardScope(t *testing.T) {
 		other := enterGukWard(t, r, 1)
 		if shard == "heirloom" {
 			r.w.killNPC(a)
+			defeatHoptorGuards(t, r, h)
 		}
-		r.w.spellHitLocked(r.ps[0], r.ss[0], h, h.MaxHP, numberProc)
-		if !h.Dead || a.X != a.SpawnX || a.Z != a.SpawnZ || a.Dead != (shard == "heirloom") {
-			t.Fatalf("wrong assassin state on %s", shard)
+		r.w.spellHitLocked(r.ps[0], r.ss[0], h, h.MaxHP*3, numberProc)
+		if !h.Dead || a.X != a.SpawnX || a.Dead != (shard == "heirloom") {
+			t.Fatalf("wrong encounter on %s", shard)
 		}
 		for _, id := range other.npcs {
 			n := r.w.NPCs[id]
-			if n.CopyOf == gukAssassinRow && (n.X != n.SpawnX || n.Z != n.SpawnZ || n.CurrentEnemy != 0) {
-				t.Fatal("moved another instance's assassin")
+			if n.hoptorShielded() || n.CopyOf == gukAssassinRow && (n.X != n.SpawnX || n.CurrentEnemy != 0) {
+				t.Fatal("affected another instance")
 			}
 		}
 	}
 }
 
-func TestHoptorAmbushMercenaryKill(t *testing.T) {
+func TestHoptorAmbushMercenaryAndWipe(t *testing.T) {
 	r, in, h, a := ambushRig(t, "heirloom")
-	p := r.ps[0]
-	merc := &NPC{ServerID: r.w.allocFreeIDLocked(), Owner: p.ServerID, Level: 60, World: 14, Instance: in.id, HP: 100, MaxHP: 100}
-	r.w.putNPCLocked(merc)
-	ms := &mercState{owner: p, npc: merc}
-	if !r.w.petLandHitLocked(&petState{owner: p, npc: merc, merc: ms}, h, 100000, r.now, false, numberMelee) || a.CurrentEnemy != p.ServerID {
-		t.Fatal("lethal mercenary hit failed to summon behind its owner")
+	p, w := r.ps[0], r.w
+	defeatHoptorGuards(t, r, h)
+	m := &NPC{ServerID: w.allocFreeIDLocked(), Owner: p.ServerID, Level: 60, World: 14, Instance: in.id, HP: 100, MaxHP: 100}
+	w.putNPCLocked(m)
+	h.Threats = nil
+	ps := &petState{owner: p, npc: m, merc: &mercState{owner: p, npc: m}}
+	w.petLandHitLocked(ps, h, 100000, r.now, false, numberMelee)
+	if h.Dead || h.HP != 50 || a.CurrentEnemy != p.ServerID {
+		t.Fatal("merc-only ambush failed")
+	}
+	p.HP = 0
+	w.aiSystem(time.Now())
+	if h.hoptorShielded() || h.tfight != nil || h.HP != h.MaxHP || a.CurrentEnemy != 0 || a.chase.fromX != a.SpawnX {
+		t.Fatal("did not reset on wipe")
+	}
+	p.HP = p.MaxHP
+	w.spellHitLocked(p, r.ss[0], h, 1000, numberProc)
+	if !h.hoptorShielded() || h.tfight.hoptor.phase != hoptorGuards {
+		t.Fatal("second pull did not call guards")
+	}
+	ids := h.tfight.hoptor.guards
+	w.giveUpLocked(h)
+	w.addsSystem(time.Now())
+	if w.NPCs[ids[0]] != nil || w.NPCs[ids[1]] != nil {
+		t.Fatal("wipe left guards in the instance")
 	}
 }
 

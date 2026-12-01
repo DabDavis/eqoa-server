@@ -37,6 +37,8 @@ const npcTintNameMost = 24
 
 // npcTintState is the world's tints and the messages that tell them.
 type npcTintState struct {
+	hoptor bool // include the encounter-only shielded name in the client palette
+
 	mu    sync.Mutex
 	tints []database.NPCTint
 	body  map[uint8][]byte // OpcodeNPCTints's body for tints, by layout; nil until made
@@ -131,7 +133,11 @@ func (s *npcTintState) messageLocked(layout uint8) ([]byte, bool) {
 	}
 	b, ok := s.body[layout]
 	if !ok {
-		b = EncodeNPCTintsLayout(s.tints, layout)
+		rows := s.tints
+		if s.hoptor && layout >= 2 {
+			rows = append([]database.NPCTint{hoptorShell}, rows...)
+		}
+		b = EncodeNPCTintsLayout(rows, layout)
 		s.body[layout] = b
 	}
 	return b, binary.LittleEndian.Uint16(b) == 0

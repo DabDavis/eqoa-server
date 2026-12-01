@@ -541,7 +541,11 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	buf[111] = 6
 
 	// Offset 116-139: Name (24 bytes null-padded)
-	nameBytes := []byte(n.Name)
+	name := n.Name
+	if n.hoptorShielded() {
+		name = hoptorShieldName
+	}
+	nameBytes := []byte(name)
 	for i := 0; i < len(nameBytes) && i < 24; i++ {
 		buf[116+i] = nameBytes[i]
 	}

@@ -7,68 +7,61 @@ const (
 	gukAssassinRow EntityID = 166216
 )
 
-type ambushPhase byte
-
-const (
-	ambushArmed ambushPhase = iota + 1
-	ambushSpent
-)
-
-// Remember the crossing while the pre-hit HP is still known. Resolve it after
-// the hit updates hate, including when the crossing hit kills Hoptor.
-func (w *World) armHoptorAmbushLocked(h *NPC, damage int) {
-	if h.CopyOf != hoptorRow || h.World != 14 || !w.gukWardEnabled || h.stepPlaced || h.Dead || h.Owner != 0 {
-		return
+func (w *World) livingGukAssassinLocked(h *NPC) *NPC {
+	for _, id := range w.dungeons.insts[h.Instance].npcs {
+		a := w.NPCs[id]
+		if a != nil && a.CopyOf == gukAssassinRow && !a.stepPlaced && a.Instance == h.Instance && a.World == h.World && !a.Dead && a.HP > 0 {
+			return a
+		}
 	}
-	half := (h.MaxHP + 1) / 2
-	if h.HP < half || h.HP-damage >= half {
-		return
-	}
-	in := w.dungeons.insts[h.Instance]
-	if in != nil && w.dungeons.defs[in.def].Key == "guk" && h.fight().hoptorAmbush == 0 {
-		h.tfight.hoptorAmbush = ambushArmed
-	}
+	return nil
 }
 
 func (w *World) resolveHoptorAmbushLocked(h *NPC) {
-	if h.CopyOf != hoptorRow || h.tfight == nil || h.tfight.hoptorAmbush != ambushArmed {
+	if h.CopyOf != hoptorRow || h.tfight == nil || h.tfight.hoptor == nil {
 		return
 	}
-	h.tfight.hoptorAmbush = ambushSpent
-	in := w.dungeons.insts[h.Instance]
-	if in == nil {
+	f := h.tfight.hoptor
+	if f.phase != hoptorCalling {
 		return
 	}
-	for _, id := range in.npcs {
-		a := w.NPCs[id]
-		if a == nil || a.CopyOf != gukAssassinRow || a.stepPlaced || a.Instance != in.id || a.World != h.World || a.Dead || a.HP <= 0 {
-			continue
-		}
-		p := w.hoptorTargetLocked(h)
-		if p == nil {
-			return
-		}
-		x, y, z := w.assassinLandingLocked(p)
-		w.SpatialIndex.Update(id, a.X, a.Z, x, z)
-		a.X, a.Y, a.Z = x, y, z
-		a.Facing = p.Facing
-		if x != p.X || z != p.Z {
-			a.Facing = headingTo(p.X-x, p.Z-z)
-		}
-		a.roam = roamState{}
-		a.stopMoving()
-		if a.Charm == nil {
-			a.endRound()
-			a.chase = chaseState{on: true, fromX: x, fromY: y, fromZ: z, returnToSpawn: true}
-			a.taunt = tauntHold{}
-			var top int64
-			for _, hate := range a.Threats {
-				top = max(top, hate)
-			}
-			w.addThreatLocked(a, p.ServerID, int(top-a.Threats[p.ServerID])+1)
-		}
+	a := w.NPCs[f.assassin]
+	p := w.hoptorTargetLocked(h)
+	if a == nil || a.Dead || p == nil {
+		f.phase = hoptorFinal
 		return
 	}
+	if a.Charm != nil {
+		if ps := w.pets[a.Owner]; ps != nil && ps.npc == a {
+			w.releaseCharmLocked(ps, w.findSessionByEntityIDLocked(a.Owner), "Lord Hoptor calls the assassin back to his service.", false)
+		}
+	}
+	x, y, z := w.assassinLandingLocked(p)
+	w.SpatialIndex.Update(a.ServerID, a.X, a.Z, x, z)
+	a.X, a.Y, a.Z = x, y, z
+	a.Facing = p.Facing
+	if x != p.X || z != p.Z {
+		a.Facing = headingTo(p.X-x, p.Z-z)
+	}
+	a.roam = roamState{}
+	a.stopMoving()
+	a.endRound()
+	a.chase = chaseState{on: true, fromX: x, fromY: y, fromZ: z, returnToSpawn: true}
+	w.hoptorEngagePlayerLocked(a, p)
+	f.phase = hoptorAssassin
+	w.hoptorRaiseShieldLocked(h)
+	w.hoptorSayLocked(h, "I kept one blade in reserve. Assassin, strike from the shadows!")
+	w.mercCallLocked(p, a)
+}
+
+func (w *World) hoptorEngagePlayerLocked(n *NPC, p *Player) {
+	var top int64
+	for _, hate := range n.Threats {
+		top = max(top, hate)
+	}
+	n.taunt = tauntHold{}
+	w.addThreatLocked(n, p.ServerID, int(top-n.Threats[p.ServerID])+1)
+	n.CurrentEnemy = p.ServerID
 }
 
 // Rank living players by their own positive threat. When only companions
@@ -107,13 +100,9 @@ func (w *World) assassinLandingLocked(p *Player) (float32, float32, float32) {
 		for _, offset := range [...]float64{0, math.Pi / 4, -math.Pi / 4} {
 			s, c := math.Sincos(float64(p.Facing) + offset)
 			x, z := p.X-distance*float32(s), p.Z-distance*float32(c)
-			y := p.Y
-			if w.ground != nil {
-				floor, _, roofed, ok := w.standLocked(p.World, x, p.Y, z)
-				if !ok || roofed || absf(floor-p.Y) > 1.5 || w.inPlacedLocked(p.World, x, floor, z) || !w.inSightLocked(p.World, p.X, p.Y, p.Z, x, floor, z) {
-					continue
-				}
-				y = floor
+			y, ok := w.gukLandingFloorLocked(p.World, p.X, p.Y, p.Z, x, z)
+			if !ok {
+				continue
 			}
 			return x, y, z
 		}

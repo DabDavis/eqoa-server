@@ -152,10 +152,10 @@ func wardWords(npc *NPC) string {
 // none): its heal at every hit (hitheal.go, a ward's added) and its ward's answer owed. Must be called with
 // the lock held.
 func (w *World) hitLandedLocked(npc *NPC, n int, sess *session.Session, by EntityID) {
-	if n <= 0 || npc.Dead || npc.HP <= 0 {
+	w.resolveHoptorAmbushLocked(npc)
+	if n <= 0 || npc.Dead || npc.HP <= 0 || npc.gukProtected {
 		return
 	}
-	w.resolveHoptorAmbushLocked(npc)
 	w.hitHealLocked(npc, n, sess)
 	w.wardHitLocked(npc, by)
 }

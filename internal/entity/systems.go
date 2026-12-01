@@ -204,6 +204,12 @@ func (w *World) aiSystem(now time.Time) {
 		if npc = w.setMember(w.sets.ai.m, id, npc); npc == nil {
 			continue
 		}
+		if npc.CopyOf == hoptorRow && npc.CurrentEnemy != 0 && w.isHoptorLocked(npc) && npc.fight().hoptor == nil {
+			w.openHoptorLocked(npc)
+		}
+		if npc.tfight != nil && npc.tfight.hoptor != nil && w.hoptorWaitLocked(npc) {
+			continue
+		}
 		if aiQuiet(npc) {
 			delete(w.sets.ai.m, id) // nothing to do for it until its next fight
 			continue

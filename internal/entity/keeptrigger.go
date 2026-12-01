@@ -28,7 +28,10 @@ package entity
 // slots keep describing it (keptEvent: keep.go's RestoreView).
 //
 // A dead spawn is not written here: its corpse, if it lies, is keepcopy.go's
-// (and the run finds it by the id RestoreCopies returns).
+// (and the run finds it by the id RestoreCopies returns). Nor is a spawn in a
+// dungeon's instance (a heroic raid's): its instance carries it, alive or dead,
+// as the step made it (keepdungeon.go's KeptInstOwn), and the run finds it by the
+// id RestoreDungeons returns.
 
 import (
 	"log"

@@ -243,6 +243,10 @@ type NPC struct {
 	// having moved its spawn (keepnpc.go): every client that had it in view is made to
 	// let go of it (RestoreView), so it comes in again where it stands, not sliding there
 	keptMoved bool
+	// stepPlaced is a creature a step placed in a dungeon's instance (SpawnNPCCopyIn: a
+	// heroic raid's trigger spawn), not one its opening made: on its own spawn, with
+	// what the step made of it, which a keep restart carries (keepdungeon.go)
+	stepPlaced bool
 
 	// Its melee round (rounds.go): when it began, how many of its hits
 	// have landed, and at whom

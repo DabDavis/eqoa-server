@@ -241,6 +241,10 @@ func (e *TriggerEngine) restore(k *KeptTriggers, copies map[entity.EntityID]enti
 			}
 			if _, live := alive[entity.EntityID(s.ID)]; live {
 				r.Alive++
+			} else if e.gw.NPCAlive(id) {
+				// a heroic raid's spawn, made again alive with its instance (entity/keepdungeon.go)
+				r.Alive++
+				e.gw.DelayReserve(id, gap)
 			} else {
 				r.Corpses++
 			}

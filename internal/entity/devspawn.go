@@ -162,6 +162,7 @@ func (w *World) SpawnNPCCopyIn(name string, x, y, z, facing float32, world uint8
 	}
 	c := w.spawnCopyLocked(t, x, y, z, facing, world)
 	c.Instance = inst
+	c.stepPlaced = true // its own spawn, not its row's (keepdungeon.go)
 	if in := w.dungeons.insts[inst]; in != nil {
 		in.npcs = append(in.npcs, c.ServerID)
 	}
@@ -225,6 +226,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.Effects = nil
 	c.Temporary = true
 	c.GMSpawn, c.gmCompanionOf, c.keptEvent = false, 0, false // a GM's spawn says so itself (gmcompanions.go)
+	c.stepPlaced = false                                      // SpawnNPCCopyIn's says so itself
 	c.SpawnOnly, c.HiddenUntil = false, time.Time{}           // in every view near it
 	c.endDummyFight()
 	c.tfight = nil                        // its template's fight is its own (classtemplate.go)

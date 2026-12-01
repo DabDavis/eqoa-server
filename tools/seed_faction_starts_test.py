@@ -115,7 +115,7 @@ class SeedFactionStartsTest(unittest.TestCase):
         for combo, want in [((0, 9, 2), 900), ((0, 0, 2), 400), ((0, 9, 1), -1000), ((2, 3, 0), -2000)]:
             self.assertEqual(sfs.resolve(qeynos, -2000, combo), want, combo)
         # the server's combo: a froglok and a human of no city as the east's
-        self.assertEqual(sfs.combo_of(10, 3, 0), (0, 3, 1))
+        self.assertEqual(sfs.combo_of(10, 3, 0), (10, 3, 1))
         self.assertEqual(sfs.combo_of(0, 9, 0), (0, 9, 1))
         self.assertEqual(sfs.combo_of(2, 0, 1), (2, 0, 0))
         # race and class over race and city over class and city

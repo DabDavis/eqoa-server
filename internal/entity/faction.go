@@ -188,14 +188,17 @@ func (w *World) froglokInHeroicGukLocked(p *Player, npc *NPC) bool {
 	return d.Key == "guk" && d.World == npc.World
 }
 
-// comboOf is the combo a character's starts are read for: a froglok as a
-// human of the east (the city it starts in, database.startPlace), a human
-// of no west city (humType 2) as the east's, and every other race's home city
-// 0, the only one defaultcharacter gives them (a client may send another).
+// comboOf is the combo a character's starts are read for: a froglok by its own
+// race (10) with the east's city (1), so only rows naming race 10 or any race
+// hold it, never a human's; a human of no west city (humType 2) as the east's;
+// and every other race's home city 0, the only one defaultcharacter gives them
+// (a client may send another). Until 2026-12 a froglok read the rows of a human
+// of the east: its race-10 rows were copied from what those gave it, so no
+// froglok's start moved.
 func comboOf(race, class, hum int) factionCombo {
 	switch {
 	case race == raceFroglok:
-		return factionCombo{0, class, 1}
+		return factionCombo{raceFroglok, class, 1}
 	case race == 0 && hum != 2:
 		return factionCombo{0, class, 1}
 	case race != 0:

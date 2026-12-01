@@ -1315,7 +1315,8 @@ var catalog = map[string]tableNote{
 		Label: "Faction starts", Group: "World", Title: "faction", Sort: "faction",
 		Help: "The standing the characters of a race, class and home city start with in a faction where it is not the " +
 			"faction's own (Factions): -1 in a column is any, and the row naming most of the three wins (then the one " +
-			"naming the race, then the class). A froglok starts as a human of the east. A character takes its start for " +
+			"naming the race, then the class). A froglok reads only its own race's rows (10) and rows for any race, " +
+			"never a human's; it is read with home city 1 (east). A character takes its start for " +
 			"every faction it has not moved (Character factions). Rows of source seed are tools/seed_faction_starts.py's, " +
 			"Sandstorm's starts measured per race, class and city; its --undo takes them out.",
 		Live:   "At once: every faction window, target box and look round (half a second) after it uses it.",

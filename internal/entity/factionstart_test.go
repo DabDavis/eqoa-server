@@ -17,7 +17,7 @@ const ghoulBody uint32 = 0x2C2C2C2C // a creature's body that no player race has
 
 // The most specific row a character matches is its start: race and class over
 // race alone over class alone, a human's city telling east from west, a
-// froglok and a human of no city as the east's, a non-human's city ignored;
+// human of no city as the east's, a froglok by its own race's rows, a non-human's city ignored;
 // its own standing over any start; a row naming no faction kept out.
 func TestStartStandingResolution(t *testing.T) {
 	f := newAggroFix(t, 10)
@@ -28,10 +28,11 @@ func TestStartStandingResolution(t *testing.T) {
 		{Race: 0, Class: -1, HumType: 1, Faction: "Citizens of Qeynos", Standing: -1000},
 		{Race: 0, Class: -1, HumType: 2, Faction: "Citizens of Qeynos", Standing: 400},
 		{Race: 0, Class: 9, HumType: 2, Faction: "Citizens of Qeynos", Standing: 900},
+		{Race: raceFroglok, Class: -1, HumType: -1, Faction: "Citizens of Qeynos", Standing: -900},
 		{Race: -1, Class: -1, HumType: -1, Faction: "Citizens of Freeport", Standing: 77},
 		{Race: 2, Class: -1, HumType: -1, Faction: "No Such Faction", Standing: 5},
 	})
-	if kept != 7 || unknown != 1 {
+	if kept != 8 || unknown != 1 {
 		t.Fatalf("kept %d, unknown %d", kept, unknown)
 	}
 	cases := []struct {
@@ -49,7 +50,8 @@ func TestStartStandingResolution(t *testing.T) {
 		{"a western human warrior", 0, 0, 2, "Citizens of Qeynos", 400},
 		{"an eastern human cleric", 0, 9, 1, "Citizens of Qeynos", -1000},
 		{"a human of no city: the east's", 0, 9, 0, "Citizens of Qeynos", -1000},
-		{"a froglok: a human of the east", raceFroglok, 3, 0, "Citizens of Qeynos", -1000},
+		{"a froglok: its own race's row, not a human's", raceFroglok, 3, 0, "Citizens of Qeynos", -900},
+		{"a froglok: an any-race row", raceFroglok, 1, 0, "Citizens of Freeport", 77},
 		{"an elf: the row for everyone", 1, 1, 0, "Citizens of Freeport", 77},
 	}
 	for _, c := range cases {

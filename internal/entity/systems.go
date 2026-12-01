@@ -233,7 +233,7 @@ func (w *World) aiSystem(now time.Time) {
 			}
 			continue
 		}
-		if npc.heldNow(now) {
+		if npc.shutakiMist || npc.heldNow(now) {
 			// held at 1 hit point: frozen where it stands, nothing of its own done (deathhold.go)
 			npc.stopMoving()
 			npc.loseDueHits(now)

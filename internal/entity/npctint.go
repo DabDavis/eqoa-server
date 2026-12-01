@@ -135,7 +135,8 @@ func (s *npcTintState) messageLocked(layout uint8) ([]byte, bool) {
 	if !ok {
 		rows := s.tints
 		if s.gukShells && layout >= 2 {
-			rows = append([]database.NPCTint{hoptorShell, buggupTint}, rows...)
+			special := append([]database.NPCTint{hoptorShell, buggupTint}, shutakiTints...)
+			rows = append(special, rows...)
 		}
 		b = EncodeNPCTintsLayout(rows, layout)
 		s.body[layout] = b

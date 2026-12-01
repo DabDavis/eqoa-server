@@ -85,7 +85,7 @@ func (w *World) metalV5Locked(d *metalDuel, npc *NPC, now time.Time) {
 }
 
 // healBarred reports an NPC nothing may heal now: Metal Moogie V5 after his malfunction (the file's doc).
-func (n *NPC) healBarred() bool { return n != nil && (n.noHeal || n.hoptorShielded()) }
+func (n *NPC) healBarred() bool { return n != nil && (n.noHeal || n.shutakiMist || n.hoptorShielded()) }
 
 // duelAddsGoLocked takes the adds of a metal duel's creature out of the world, the living ones (his corpse's
 // adds died with him already), and every root a creature of the duel put on its challenger: the duel is

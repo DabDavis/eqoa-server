@@ -181,6 +181,7 @@ type dungeonInst struct {
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc      *mythicFight
 	buggup   *buggupTrial
+	shutaki  *shutakiFight
 	gukWard  *gukWard
 	gukCourt []EntityID
 	// raidPull is the set of Heroic Raid characters seated when the pull began,

@@ -134,6 +134,8 @@ type Player struct {
 	MoveRateBonus int
 	// seaSpeed: a sea folk race in water moves at Spirit of the Wolf's rate (seaspeed.go)
 	seaSpeed  bool
+	sporePR int // signed poison resistance from the occupied Shutaki bed; lightning gets its opposite
+	sporeInst uint32
 	buggupMud uint32 // instance whose active pool is slowing this player
 
 	// Factions is the character's standing with each faction it has moved

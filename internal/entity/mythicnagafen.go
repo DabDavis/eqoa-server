@@ -364,6 +364,7 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	d := &w.dungeons.defs[in.def]
 	if w.gukWardEnabled && d.Key == "guk" && d.World == 14 {
 		w.openBuggupLocked(in)
+		w.openShutakiLocked(in)
 	}
 	if !strings.EqualFold(d.Encounter, EncounterMythicNagafen) {
 		return
@@ -393,6 +394,9 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
+	if in.shutaki != nil {
+		w.clearShutakiLocked(in)
+	}
 	if in.buggup != nil {
 		w.clearBuggupWaveLocked(in.buggup)
 		w.openBuggupRoomLocked(in.buggup, in.id)
@@ -429,6 +433,9 @@ func (w *World) encounterSystem(now time.Time) {
 		return
 	}
 	for _, in := range w.dungeons.insts {
+		if in.shutaki != nil && in.shutaki.party != nil {
+			w.stepShutakiLocked(in, now)
+		}
 		if in.buggup != nil && in.buggup.phase != buggupIdle {
 			w.stepBuggupLocked(in, now)
 		}
@@ -1063,7 +1070,11 @@ func (w *World) mythicHurtPlayerLocked(boss *NPC, p *Player, n int, line string,
 		w.sendColoredLocked(sess, fmt.Sprintf(line, n), mythicHurtRGB)
 	}
 	if p.HP <= 0 {
-		p.setDeathCause(CauseCreature, MythicBossName) // hardcore.go
+		name := MythicBossName
+		if boss != nil {
+			name = boss.Name
+		}
+		p.setDeathCause(CauseCreature, name) // hardcore.go
 		w.playerDiedLocked(sess, p, now)
 	}
 }

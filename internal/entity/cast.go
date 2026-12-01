@@ -707,11 +707,11 @@ func (p *Player) StatNow(st Stat) int {
 	case StatCR:
 		return p.ColdR + m.CR + p.wisResistNow()
 	case StatPR:
-		return p.PoisonR + m.PR + p.wisResistNow()
+		return p.PoisonR + m.PR + p.wisResistNow() + p.sporePR
 	case StatDR:
 		return p.DiseaseR + m.DR + p.wisResistNow()
 	case StatLR:
-		return p.LightningR + m.LR + p.wisResistNow()
+		return p.LightningR + m.LR + p.wisResistNow() - p.sporePR
 	case StatAR:
 		return p.ArcaneR + m.AR + p.wisResistNow()
 	}

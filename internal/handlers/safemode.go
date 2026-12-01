@@ -31,6 +31,7 @@ const (
 	safeOffLine   = "Safe mode off: creatures attack you on sight again."
 	safeLoginLine = "You are in safe mode: no creature attacks you on sight. Type /testinvis to turn it off."
 	safeOffServer = "Safe mode (/testinvis) is off on this server."
+	safeGMOnly    = "Safe mode (/testinvis) is for GMs only."
 )
 
 var testInvisOn atomic.Bool
@@ -57,6 +58,12 @@ func (h *ChatHandler) testInvisCommand(sess *session.Session, player *entity.Pla
 	}
 	if !TestInvisOn() {
 		SendErrorMessage(sess, safeOffServer)
+		return
+	}
+	// GMs only (the owner, 2026-12-01): a player can no longer turn it on,
+	// and a player's mode left on is cleared by data.
+	if !h.isGM(sess) {
+		SendErrorMessage(sess, safeGMOnly)
 		return
 	}
 	on, ok := h.gameWorld.SafeMode(sess)

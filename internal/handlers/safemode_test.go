@@ -16,15 +16,17 @@ func newSafeDB(t *testing.T) (*database.SQLiteDB, *database.SQLiteCharacterStore
 	return db, database.NewSQLiteCharacterStore(db)
 }
 
-// Petition 1424: /testinvis is everyone's. A player with no GM
-// or tester standing turns safe mode on and off with each spelling
+// /testinvis is a GM's (it was every player's until 2026-12-01). A GM turns
+// safe mode on and off with each spelling
 // ("/testinvis", "#testinvis", a PS2's "/t testinvis", any case), told so to
 // itself alone, the mode kept in charsafemode; "/t testinvis hello" is a tell.
-func TestTestInvisForEveryone(t *testing.T) {
+func TestTestInvisForAGM(t *testing.T) {
 	db, _ := newSafeDB(t)
 	c := newChatWorld(t)
 	c.h.SetSafeModeStore(db)
+	c.h.SetAccessLevels(levels{5: 1})
 	s, p := c.join(5, "Plain", 100, 100, 0)
+	s.SetAccountID(5)
 	other, _ := c.join(6, "Near", 101, 100, 0)
 	SetTestInvis(true)
 	want := true
@@ -55,6 +57,30 @@ func TestTestInvisForEveryone(t *testing.T) {
 	}
 	if on, _ := c.gw.SafeMode(s); on {
 		t.Error("the tell changed safe mode")
+	}
+}
+
+// A player (no GM level) is refused, told so, and its mode doesn't change.
+func TestTestInvisRefusesAPlayer(t *testing.T) {
+	db, _ := newSafeDB(t)
+	c := newChatWorld(t)
+	c.h.SetSafeModeStore(db)
+	c.h.SetAccessLevels(levels{5: 0})
+	s, p := c.join(5, "Plain", 100, 100, 0)
+	s.SetAccountID(5)
+	SetTestInvis(true)
+	for _, word := range []string{"/testinvis", "#testinvis", "/t testinvis"} {
+		c.say(s, word)
+		if got := texts(heard(t, s)); len(got) != 1 || got[0] != safeGMOnly {
+			t.Fatalf("%s: told %q, want %q", word, got, safeGMOnly)
+		}
+		s.Queue().GetPending()
+	}
+	if on, _ := c.gw.SafeMode(s); on {
+		t.Error("a player turned safe mode on")
+	}
+	if kept, _ := db.SafeMode(p.CharServerID); kept {
+		t.Error("a player's safe mode kept")
 	}
 }
 

@@ -43,6 +43,14 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	if npc == nil || n <= 0 {
 		return n
 	}
+	if npc.shadowOf != nil {
+		return npc.HP
+	}
+	if npc.CopyOf == gukAssassinRow {
+		if f := w.assassinFightLocked(npc, now); f != nil {
+			n = w.assassinTakesLocked(f, n, now)
+		}
+	}
 	if npc.gukProtected {
 		return 0
 	}

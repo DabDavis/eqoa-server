@@ -319,6 +319,9 @@ func rollHitFX(h procRoll) uint32 {
 // playerProcsLocked runs a player's procs after one of its melee hits on a
 // creature still standing. It reports a kill.
 func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
+	if p.hasEffect(assassinNumb) && procIntn(2) == 0 {
+		return false
+	}
 	undead := func() bool { return w.undeadLocked(npc) }
 	hits, resisted := procRollsOf(p.Effects, p.StatNow, p.Level, npc.Level, npcResistOffPct(npc, now), undead, now, procIntn)
 	if resisted > 0 {

@@ -109,6 +109,19 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 	if h.Dead || h.HP != 50 {
 		t.Fatal("assassin phase bypassed")
 	}
+	for wave := 1; wave <= 5; wave++ {
+		w.spellHitLocked(q, r.ss[1], a, a.MaxHP*4, numberProc)
+		f := in.assassin
+		if f == nil || f.waves != wave || !h.hoptorShielded() {
+			t.Fatal("missing summoned assassin wave", wave)
+		}
+		w.stepAssassinLocked(in, f.reveal)
+		clone := f.shadows[0]
+		w.spellHitLocked(q, r.ss[1], clone, 1, numberProc)
+		if !h.hoptorShielded() || w.NPCs[clone.ServerID] != nil {
+			t.Fatal("decoy death freed Hoptor or left a corpse")
+		}
+	}
 	w.spellHitLocked(q, r.ss[1], a, a.MaxHP*4, numberProc)
 	if !a.Dead || h.hoptorShielded() || h.CurrentEnemy != q.ServerID || h.tfight.hoptor.phase != hoptorFinal {
 		t.Fatal("Hoptor failed to resume on assassin death")

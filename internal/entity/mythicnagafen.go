@@ -394,6 +394,7 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
+	w.endAssassinLocked(in)
 	if in.shutaki != nil {
 		w.clearShutakiLocked(in)
 	}
@@ -433,6 +434,9 @@ func (w *World) encounterSystem(now time.Time) {
 		return
 	}
 	for _, in := range w.dungeons.insts {
+		if in.assassin != nil {
+			w.stepAssassinLocked(in, now)
+		}
 		if in.shutaki != nil && in.shutaki.party != nil {
 			w.stepShutakiLocked(in, now)
 		}

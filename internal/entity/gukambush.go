@@ -31,6 +31,11 @@ func (w *World) resolveHoptorAmbushLocked(h *NPC) {
 		f.phase = hoptorFinal
 		return
 	}
+	if af := w.dungeons.insts[h.Instance].assassin; af != nil && af.boss == a {
+		// The living assassin keeps his health gates and poison clock when
+		// called out of his own room. His old images cannot fight from there.
+		w.clearShadowsLocked(af)
+	}
 	x, y, z := w.assassinLandingLocked(p)
 	facing := p.Facing
 	if x != p.X || z != p.Z {

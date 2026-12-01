@@ -431,7 +431,9 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 
 	// HP
 	buf[26] = 1
-	if n.MaxHP > 0 {
+	if n.shadowOf != nil {
+		buf[27] = healthBar(n.shadowOf.HP, n.shadowOf.MaxHP)
+	} else if n.MaxHP > 0 {
 		buf[27] = healthBar(n.HP, n.MaxHP)
 	} else {
 		buf[27] = 255

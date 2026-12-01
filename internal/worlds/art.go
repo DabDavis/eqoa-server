@@ -31,9 +31,10 @@ import (
 
 // ArtRecipe is what goes into a patch art file (tools/art/*.json).
 type ArtRecipe struct {
-	Shutaki bool       `json:"shutaki,omitempty"`
-	Note    string     `json:"note,omitempty"`
-	Pieces  []ArtPiece `json:"pieces"`
+	AssassinSmoke bool       `json:"assassin_smoke,omitempty"`
+	Shutaki       bool       `json:"shutaki,omitempty"`
+	Note          string     `json:"note,omitempty"`
+	Pieces        []ArtPiece `json:"pieces"`
 }
 
 // ArtPiece is a sprite of the disc added to it: its DictID and where its
@@ -168,8 +169,8 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 		built.Brought = append(built.Brought, brought)
 	}
 
-	if r.Shutaki {
-		sprites, err := shutakiArt(src)
+	if r.Shutaki || r.AssassinSmoke {
+		sprites, err := gukEncounterArt(src, r)
 		if err != nil {
 			return fail(err)
 		}
@@ -185,7 +186,7 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 				}
 			})
 			if conflict != 0 {
-				return fail(fmt.Errorf("Shutaki art conflicts at %#x", conflict))
+				return fail(fmt.Errorf("Guk encounter art conflicts at %#x", conflict))
 			}
 			added = append(added, n)
 		}

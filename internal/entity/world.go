@@ -1183,6 +1183,11 @@ func (w *World) findSessionByEntityIDLocked(id EntityID) *session.Session {
 // killNPC marks an NPC as dead: a fresh corpse (corpse.go), standing where
 // it fell (a walk's velocity would carry the corpse on on every client).
 func (w *World) killNPC(npc *NPC) {
+	if npc.shadowOf != nil {
+		w.popShadowLocked(npc, time.Now())
+		return
+	}
+	w.endAssassinBossLocked(npc)
 	w.mercForgetCallsLocked(npc.ServerID) // its owners' calls onto it (merccall.go)
 	w.siegeNPCDownLocked(npc)             // a siege's gate broken or its King slain, while its hate still says by whom (siege.go)
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)
@@ -1238,8 +1243,12 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 		return
 	}
 	opening := npc.Instance != 0 && npc.CurrentEnemy == 0
-	if opening && damage == 0 && (w.isHoptorLocked(npc) || (npc.tfight != nil && npc.tfight.chareek != nil && npc.tfight.chareek.pending)) {
-		damage = 1
+	if opening && damage == 0 {
+		in := w.dungeons.insts[npc.Instance]
+		vanishing := in != nil && in.assassin != nil && in.assassin.boss == npc && !in.assassin.reveal.IsZero()
+		if vanishing || w.isHoptorLocked(npc) || (npc.tfight != nil && npc.tfight.chareek != nil && npc.tfight.chareek.pending) {
+			damage = 1
+		}
 	}
 	w.addSingleThreatLocked(npc, attackerID, damage)
 	if opening && npc.CurrentEnemy != 0 && w.isHoptorLocked(npc) && npc.fight().hoptor == nil {

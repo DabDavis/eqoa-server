@@ -181,6 +181,7 @@ type dungeonInst struct {
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc      *mythicFight
 	buggup   *buggupTrial
+	assassin *assassinFight
 	shutaki  *shutakiFight
 	gukWard  *gukWard
 	gukCourt []EntityID

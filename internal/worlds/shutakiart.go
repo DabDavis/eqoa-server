@@ -9,7 +9,7 @@ import (
 // The Heirloom release builds the encounter art from its disc. Each body,
 // palette, texture and vertex buffer has its own ID, so other Guk foliage
 // and the native ground fog keep their original colors.
-func shutakiArt(src Source) ([]*node, error) {
+func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 	a, err := openArt(src, ArtSource{From: "TUNARIA.ESF", Zone: 157})
 	if err != nil {
 		return nil, err
@@ -19,7 +19,10 @@ func shutakiArt(src Source) ([]*node, error) {
 		return nil, fmt.Errorf("Guk mushroom, two-sided card or ground fog texture missing")
 	}
 	var out []*node
-	for i, base := range []uint32{ShutakiGreenCap, ShutakiBlueCap, ShutakiGreenMist, ShutakiBlueMist} {
+	for i, base := range []uint32{ShutakiGreenCap, ShutakiBlueCap, ShutakiGreenMist, ShutakiBlueMist, GukAssassinSmoke} {
+		if base == GukAssassinSmoke && !r.AssassinSmoke || base != GukAssassinSmoke && !r.Shutaki {
+			continue
+		}
 		mist, blue := i >= 2, i%2 != 0
 		source := cap
 		if mist {
@@ -54,6 +57,9 @@ func shutakiArt(src Source) ([]*node, error) {
 		if mist {
 			surfaces.kids = []*node{cloneNode(fog)}
 			bb := [6]float32{-2.85, 0, -4.1, 2.85, .8, 4.1}
+			if base == GukAssassinSmoke {
+				bb = [6]float32{-1.8, 0, -1.8, 1.8, 3.2, 1.8}
+			}
 			for j, v := range bb {
 				binary.LittleEndian.PutUint32(header.tail[4+j*4:], math.Float32bits(v))
 			}
@@ -79,7 +85,10 @@ func shutakiArt(src Source) ([]*node, error) {
 					v = max(125, v)
 					p[3] = byte(min(190, int(p[3])*2))
 				}
-				if blue {
+				if base == GukAssassinSmoke {
+					shade := byte(v * 2 / 3)
+					p[0], p[1], p[2] = shade, shade, shade
+				} else if blue {
 					p[0], p[1], p[2] = byte(v/4), byte(v*3/5), byte(v)
 				} else {
 					p[0], p[1], p[2] = byte(v/3), byte(v), byte(v/3)
@@ -96,6 +105,7 @@ const (
 	ShutakiBlueCap   = 0x53470410
 	ShutakiGreenMist = 0x53470420
 	ShutakiBlueMist  = 0x53470430
+	GukAssassinSmoke = 0x53470440
 )
 
 // The four caps share an entity slot and one footprint, even on a retail client.
@@ -154,6 +164,12 @@ func shutakiFogMesh(id uint32) []byte {
 				y := float32(.12) + float32(v)*.48
 				if sheet == 1 {
 					y = .77 - float32(u)*.52
+				}
+				if id == GukAssassinSmoke+2 {
+					x, y, z = float32(2*u-1)*1.8, float32(1-v)*3.2, 0
+					if sheet == 1 {
+						x, z = z, x
+					}
 				}
 				for _, n := range []int16{int16(x * 4096), int16(y * 4096), int16(z * 4096), int16(u * 1024), int16(v * 1024)} {
 					b = binary.LittleEndian.AppendUint16(b, uint16(n))

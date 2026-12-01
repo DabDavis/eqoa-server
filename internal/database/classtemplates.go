@@ -312,6 +312,30 @@ const (
 	// (the owner, 2026-11-28, Heirloom petition 3483: Festering Jack's from a death touch to a heavy hit). A spell of the players' named in Breaks (none: DefaultSwarmBreaks, the rogue's
 	// Harass) landing on it while it is rooted ends it with no quad and no death. The root ends with it.
 	AbilitySwarm = "swarm"
+	// AbilityCloud: a cloud left on the ground where its creature stands when its spell SpellID (one of
+	// its own casts, an area burst) lands (entity/groundcloud.go): for TickFor seconds (0:
+	// DefaultCloudSeconds) it stays there, whatever its creature does, and every Every seconds (0:
+	// DefaultCloudEvery) each player within Radius of it across (and as far up or down) takes Damage,
+	// cut by Resist (none: unresisted) down to TickAtCap at a resist at the cap (0: the server's own
+	// share there), in proportion between; a player who steps out takes nothing and one who steps back
+	// in is hit again. Players' pets and mercenaries in it are hit as its creature's area spells hit
+	// them. It goes when its creature dies, leaves the world or its fight ends (it goes home, it
+	// resets). Its look is a creature body (Model, at Size; Count of them: one at its centre, the rest
+	// on a ring round it) that stands in it, never a target; Model 0 is a cloud that is not seen. Name
+	// is what its lines call it (DefaultCloudName for none). A second landing while one is up moves it.
+	AbilityCloud = "cloud"
+)
+
+// A cloud's figures with none of its own, and their bounds.
+const (
+	DefaultCloudEvery   = 2.5
+	DefaultCloudSeconds = 15
+	DefaultCloudName    = "Cloud"
+	MostCloudRadius     = 200
+	MostCloudSeconds    = 600
+	MostCloudDamage     = 1000000
+	MostCloudBodies     = 12
+	MostCloudSize       = 200
 )
 
 // A swarm's figures with none of its own, and their bounds.
@@ -371,7 +395,7 @@ const (
 var AbilityKinds = []string{AbilityNuke, AbilityAoE, AbilityLifetap, AbilityHeal, AbilityTaunt, AbilityBuff, AbilityRoot, AbilityDebuff,
 	AbilityStrip, AbilityHealShield, AbilityMeleeKind, AbilityDoT, AbilityHitHeal, AbilityPrefer, AbilitySummon, AbilityEnrage,
 	AbilityProc, AbilityVeil, AbilityKillSay, AbilityLastStand, AbilityWard, AbilityDeathHold, AbilitySelfDoT, AbilityRaidHeal,
-	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityKickZone, AbilityRampage, AbilitySwarm}
+	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityKickZone, AbilityRampage, AbilitySwarm, AbilityCloud}
 
 // passiveKind is whether an ability of the kind casts nothing on a clock of its
 // own: what it does is a rule its creature keeps (a heal shield, a melee kind,
@@ -672,6 +696,26 @@ type TemplateAbility struct {
 	// Breaks are a swarm's (AbilitySwarm): the names (any case) of the players' spells that, landing
 	// on its creature while it is rooted for it, break it; none: DefaultSwarmBreaks.
 	Breaks []string `json:"breaks,omitempty"`
+	// Model and Size are a cloud's look (AbilityCloud): the creature body (its DictID) that stands in
+	// it and its size (0: 1); Model 0, none seen.
+	Model uint32  `json:"model,omitempty"`
+	Size  float64 `json:"size,omitempty"`
+}
+
+// CloudEveryOr is a cloud's tick: its own (Every), else DefaultCloudEvery.
+func (a TemplateAbility) CloudEveryOr() float64 {
+	if a.Every <= 0 {
+		return DefaultCloudEvery
+	}
+	return a.Every
+}
+
+// CloudSecondsOr is a cloud's life: its own (TickFor), else DefaultCloudSeconds.
+func (a TemplateAbility) CloudSecondsOr() float64 {
+	if a.TickFor <= 0 {
+		return DefaultCloudSeconds
+	}
+	return a.TickFor
 }
 
 // SwarmHoldOr is a swarm's wind-up: its own (Hold), else DefaultSwarmHold.
@@ -955,6 +999,15 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 			}
 			continue
 		}
+		if (a.Model != 0 || a.Size != 0) && a.Kind != AbilityCloud {
+			return fmt.Errorf("ability %d: model and size are a cloud's", n)
+		}
+		if a.Kind == AbilityCloud {
+			if err := checkCloud(n, a); err != nil {
+				return err
+			}
+			continue
+		}
 		if len(a.Breaks) > 0 && a.Kind != AbilitySwarm {
 			return fmt.Errorf("ability %d: breaks are a swarm's", n)
 		}
@@ -1165,6 +1218,49 @@ func checkKindFields(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a visual (fx) is an ability's that pins no spell (its spell's is its look), or a proc's or a veil's hit's", n)
 	case a.FX != 0 && k != AbilityStrip && !(k == AbilityHeal && a.HealPct > 0) && (a.Damage == 0 || k == AbilityWard) && k != AbilityProc && k != AbilityVeil:
 		return fmt.Errorf("ability %d: a visual (fx) is a named strip's, heal of its share's, fixed hit's, proc's or veil's", n)
+	}
+	return nil
+}
+
+// checkCloud holds a cloud (AbilityCloud) to its fields: the spell whose landing lays it (spell_id),
+// its damage a tick (1 to MostCloudDamage) and at the cap (0, or 1 to its damage), a resist or none,
+// its tick (every: 0 or 0.5 to 60 seconds), life (tick_for: 0 or 1 to MostCloudSeconds), radius (1 to
+// MostCloudRadius), look (model, size up to MostCloudSize, count up to MostCloudBodies) and name;
+// nothing else.
+func checkCloud(n int, a TemplateAbility) error {
+	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+	k := a
+	k.Kind, k.SpellID, k.Damage, k.TickAtCap, k.Resist, k.Every, k.TickFor, k.Radius, k.Model, k.Size, k.Count, k.Name =
+		"", 0, 0, 0, "", 0, 0, 0, 0, 0, 0, ""
+	switch {
+	case !finite(a.Every) || !finite(a.TickFor) || !finite(a.Radius) || !finite(a.Size):
+		return fmt.Errorf("ability %d: a number that is not one", n)
+	case a.SpellID <= 0:
+		return fmt.Errorf("ability %d: a cloud's spell_id: the spell of its creature's whose landing lays it", n)
+	case a.Damage < 1 || a.Damage > MostCloudDamage:
+		return fmt.Errorf("ability %d: a cloud's damage %d: 1 to %d a tick", n, a.Damage, MostCloudDamage)
+	case a.TickAtCap < 0 || a.TickAtCap > a.Damage:
+		return fmt.Errorf("ability %d: a cloud's tick_at_cap %d: 0 (the server's share) or 1 to its damage", n, a.TickAtCap)
+	case !shieldResistKnown(a.Resist):
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or none", n, a.Resist)
+	case a.TickAtCap != 0 && a.Resist == "":
+		return fmt.Errorf("ability %d: a cloud's tick_at_cap is a resisted one's", n)
+	case a.Every != 0 && (a.Every < 0.5 || a.Every > 60):
+		return fmt.Errorf("ability %d: a cloud's every %.1f: 0 (%.1f s) or 0.5 to 60 seconds", n, a.Every, DefaultCloudEvery)
+	case a.TickFor != 0 && (a.TickFor < 1 || a.TickFor > MostCloudSeconds):
+		return fmt.Errorf("ability %d: a cloud's tick_for %.1f: 0 (%d s) or 1 to %d seconds", n, a.TickFor, DefaultCloudSeconds, MostCloudSeconds)
+	case a.Radius < 1 || a.Radius > MostCloudRadius:
+		return fmt.Errorf("ability %d: a cloud's radius %.1f: 1 to %d", n, a.Radius, MostCloudRadius)
+	case a.Size < 0 || a.Size > MostCloudSize:
+		return fmt.Errorf("ability %d: a cloud's size %.2f: 0 (1) to %d", n, a.Size, MostCloudSize)
+	case a.Count < 0 || a.Count > MostCloudBodies:
+		return fmt.Errorf("ability %d: a cloud's count %d: 0 (1) to %d bodies", n, a.Count, MostCloudBodies)
+	case a.Model == 0 && (a.Size != 0 || a.Count != 0):
+		return fmt.Errorf("ability %d: a cloud's size and count are its model's", n)
+	case len(a.Name) > StripNameMost:
+		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
+	case !reflect.DeepEqual(k, TemplateAbility{}):
+		return fmt.Errorf("ability %d: a cloud takes spell_id, damage, tick_at_cap, resist, every, tick_for, radius, model, size, count and name alone", n)
 	}
 	return nil
 }

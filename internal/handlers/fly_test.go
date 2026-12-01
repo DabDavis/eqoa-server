@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -230,10 +231,12 @@ type subs struct {
 
 func (g subs) SubGM(id int) (bool, error) { return g.sub[id], nil }
 
-// A sub GM (the user, 2026-11-08: "make his account a sub gm new category above
-// tester than can fly"): its world entry offers its client the flight (0x7E07),
-// never the GM channel (0x0700); /fly and #fly turn it over; /goto and
-// /gotoplayer move it, /summon brings a player and /testmode turns over (2026-11-20); no other GM command (/tele, #pos) is its. The control: an account that is no sub GM is offered
+// A sub GM (an account of subgm_moves; the owner, 2026-12-01: "take away
+// everything but /fly /speed /goto /gotoplayer the click to teleport on map"):
+// its world entry offers its client the flight (0x7E07), never the GM channel
+// (0x0700); /fly and #fly turn it over; /goto and /gotoplayer move it; /speed
+// sets its speed; every other GM command (/tele, #pos, /safemode, /testmode,
+// /summon, /ph, /size, /delete ...) is refused. The control: an account that is no sub GM is offered
 // nothing and its /fly is an unknown command.
 func TestASubGMFlies(t *testing.T) {
 	c := newChatWorld(t)
@@ -295,31 +298,21 @@ func TestASubGMFlies(t *testing.T) {
 		t.Fatalf("the sub GM's /gotoplayer: moved %v to x %v, Player at %v", moved, x, pp.X)
 	}
 	fs.Queue().GetPending()
-	c.say(fs, "/safemode")
-	if ignored, _, _ := c.gw.AggroIgnored(fs); !ignored {
-		t.Fatal("the sub GM's /safemode did not turn Safe Mode on")
+	base := fp.GMSpeedBase()
+	c.say(fs, "/speed 3")
+	if math.Abs(float64(fp.Speed-3*base)) > 0.01 {
+		t.Fatalf("the sub GM's /speed 3: %v, its own %v", fp.Speed, base)
 	}
-	c.say(fs, "#safemode off")
-	if ignored, _, _ := c.gw.AggroIgnored(fs); ignored {
-		t.Fatal("#safemode off did not turn it off")
-	}
-	fs.Queue().GetPending()
-	c.say(fs, "/testmode")
-	if !fp.GMTestMode {
-		t.Fatal("the sub GM's /testmode did not turn it on")
-	}
-	c.say(fs, "#testmode")
-	if fp.GMTestMode {
-		t.Fatal("#testmode again did not turn it off")
+	c.say(fs, "#speed 1")
+	if math.Abs(float64(fp.Speed-base)) > 0.01 {
+		t.Fatalf("#speed 1: %v, its own %v", fp.Speed, base)
 	}
 	fs.Queue().GetPending()
-	c.say(fs, "/summon Player")
-	if _, _, _, moved := teleported(ps); !moved {
-		t.Fatal("the sub GM's /summon did not bring the player")
-	}
-	ps.Queue().GetPending()
-	fs.Queue().GetPending()
-	for _, other := range []string{"/tele vaal", "#pos"} {
+	// the rest of what a sub GM had before 2026-12-01 is a GM's again, refused
+	// as any player's is ("take away everything but /fly /speed /goto
+	// /gotoplayer the click to teleport on map")
+	for _, other := range []string{"/tele vaal", "#pos", "/safemode", "/testmode", "/summon Player", "/grpsummon",
+		"/ph wolf", "/phcheck", "/size 2", "/delete", "/clone", "/copy", "/place wolf", "/move", "/roamer", "#aggro off"} {
 		c.say(fs, other)
 		if got := heard(t, fs); len(got) != 1 || !strings.HasPrefix(got[0].text, "Unrecognized command") {
 			t.Fatalf("the sub GM's %s, a GM's command: %+v", other, got)
@@ -327,7 +320,13 @@ func TestASubGMFlies(t *testing.T) {
 		if _, _, _, moved := teleported(fs); moved {
 			t.Fatalf("the sub GM's %s moved it", other)
 		}
+		if _, _, _, moved := teleported(ps); moved {
+			t.Fatalf("the sub GM's %s moved the player", other)
+		}
 		fs.Queue().GetPending()
+	}
+	if ignored, _, _ := c.gw.AggroIgnored(fs); ignored || fp.GMTestMode {
+		t.Fatalf("a refused command turned on Safe Mode %v or test mode %v", ignored, fp.GMTestMode)
 	}
 
 	c.say(ps, "/fly")
@@ -348,31 +347,21 @@ func TestASubGMFlies(t *testing.T) {
 	}
 }
 
-// The owner, 2026-11-21: "lets give sub gms a tag [Test]". A sub GM's world entry
-// (SendGMChannel) draws its name "[Test] Neo" and a tell typed to that drawn name
-// reaches it; a plain player's entry leaves its name bare (the control), and an
-// account no longer a sub GM's loses the tag at its next entry.
-func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
+// The owner, 2026-11-21: "lets give sub gms a tag [Test]", taken away
+// 2026-12-01. A sub GM's world entry (SendGMChannel) draws its name bare, and a
+// tag kept over a restart (a Player still marked SubGM) is cleared there.
+func TestASubGMIsDrawnWithNoTestTag(t *testing.T) {
 	c := newChatWorld(t)
 	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0}, map[int]bool{1: true}})
 	fs, fp := c.join(1, "Neo", 25000, 15000, 0)
 	fs.SetAccountID(1)
-	ps, pp := c.join(2, "Player", 25010, 15010, 0)
-	ps.SetAccountID(2)
 	c.h.SendGMChannel(fs)
-	c.h.SendGMChannel(ps)
-	if fp.ShownName() != "[Test] Neo" || pp.ShownName() != "Player" {
-		t.Fatalf("drawn %q and %q", fp.ShownName(), pp.ShownName())
+	if fp.ShownName() != "Neo" || fp.SubGM {
+		t.Fatalf("drawn %q (SubGM %v)", fp.ShownName(), fp.SubGM)
 	}
-	flushQueue(fs)
-	flushQueue(ps)
-	c.say(ps, "/t [Test] Neo hail")
-	if got := heard(t, fs); len(got) != 2 || got[1].text != "Player tells you, 'hail'" {
-		t.Fatalf("Neo heard %+v", got)
-	}
-	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0}, map[int]bool{}})
+	fp.SubGM = true // kept over a restart from before
 	c.h.SendGMChannel(fs)
-	if fp.ShownName() != "Neo" {
-		t.Fatalf("no longer a sub GM: drawn %q", fp.ShownName())
+	if fp.ShownName() != "Neo" || fp.SubGM {
+		t.Fatalf("a kept tag: drawn %q", fp.ShownName())
 	}
 }

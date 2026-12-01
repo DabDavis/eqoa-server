@@ -340,9 +340,9 @@ func TestTheMirrorAndTheOwnerTakeTurns(t *testing.T) {
 	}
 }
 
-// The panel's roles go with the accounts (gmweb/shard.go): a tester, a sub GM
-// and a storyteller of the owner's are one in the copy too, a role taken away
-// there is gone here, and a SubGM check here reads it. The control: a shard
+// The panel's roles go with the accounts (gmweb/shard.go): a tester, a game's
+// sub GM (subgm_moves) and a storyteller of the owner's are one in the copy too,
+// a role taken away there is gone here, and a SubGM check here reads it. The control: a shard
 // whose database has no role table (its panel not started yet) is passed over.
 func TestTheMirrorCarriesTheRoles(t *testing.T) {
 	owner, shard, m, _ := twoShards(t)
@@ -361,6 +361,9 @@ func TestTheMirrorCarriesTheRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := owner.Exec(`INSERT INTO gm_storytellers (accountid, granted_by) VALUES (?, 'dax')`, story.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(`INSERT INTO subgm_moves (accountid, granted_by) VALUES (?, 'dax')`, kobe.ID); err != nil {
 		t.Fatal(err)
 	}
 	// the shard's panel has not made its tables yet: accounts copied, roles passed over
@@ -392,6 +395,9 @@ func TestTheMirrorCarriesTheRoles(t *testing.T) {
 	}
 	// a role taken away there
 	if _, err := owner.Exec(`DELETE FROM gm_testers WHERE accountid = ?`, kobe.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(`DELETE FROM subgm_moves WHERE accountid = ?`, kobe.ID); err != nil {
 		t.Fatal(err)
 	}
 	m.force()

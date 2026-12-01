@@ -12,7 +12,7 @@ import (
 )
 
 // /ph (placeholder.go): its list read into kinds and odds, or one clear line
-// of what is wrong; a GM's and a sub GM's (the tester drawn [Test]), as /ph,
+// of what is wrong; a GM's (a sub GM's until 2026-12-01), as /ph,
 // /placeholder, #ph and a PS2's "/t ph", a player's an unknown command (or a
 // tell); the target's campspawns row written with its gm_audit line, read
 // into the world, shown and cleared.
@@ -139,8 +139,9 @@ func TestPhParse(t *testing.T) {
 	}
 }
 
-// The GM's, the sub GM's and the player's /ph on the near wolf (row 101).
-func TestPhIsAGMsAndASubGMsAndBindsTheTarget(t *testing.T) {
+// The GM's, the sub GM's and the player's /ph on the near wolf (row 101): the
+// GM's alone binds it.
+func TestPhIsAGMsAndBindsTheTarget(t *testing.T) {
 	c, db, _, gs, gp, ps, pp := campWorldWithPlayer(t)
 	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0, 3: 0}, map[int]bool{3: true}})
 	ts, tp := c.join(3, "Tester", 25020, 15020, 0)
@@ -227,17 +228,31 @@ func TestPhIsAGMsAndASubGMsAndBindsTheTarget(t *testing.T) {
 		t.Fatalf("a placeholder stands as a camp's: %q", st.Movement)
 	}
 
-	// the sub GM's /t ph (a PS2) and /placeholder change it
-	c.say(ts, "/t ph wolf, pariah of Xrag")
-	if l := gmReplies(t, ts); !hasLine(l, "it pops wolf 50%, pariah of Xrag 50%") {
-		t.Fatalf("the sub GM's /t ph: %q", l)
+	// a sub GM's is refused since 2026-12-01 (devcmds.go's subGMCommands): an
+	// unknown command, "/t ph" a tell; nothing changed
+	for _, line := range []string{"/ph wolf", "/placeholder wolf", "#ph wolf"} {
+		c.say(ts, line)
+		if l := gmReplies(t, ts); !hasLine(l, "Unrecognized command") {
+			t.Fatalf("a sub GM's %s: %q", line, l)
+		}
 	}
-	if r, _, _ := db.CampSpawnOf(campWolfNear); r.Weights != nil || len(r.Kinds) != 2 {
+	c.say(ts, "/t ph wolf")
+	gmReplies(t, ts)
+	if r, _, _ := db.CampSpawnOf(campWolfNear); len(r.Weights) != 2 || r.Weights[0] != 90 {
 		t.Fatalf("after the sub GM's: %+v", r)
 	}
-	c.say(ts, "/placeholder pariah of Xrag 75, wolf 25")
-	if l := gmReplies(t, ts); !hasLine(l, "it pops pariah of Xrag 75%, wolf 25%") {
-		t.Fatalf("the sub GM's /placeholder: %q", l)
+
+	// the GM's /t ph (a PS2) and /placeholder change it
+	c.say(gs, "/t ph wolf, pariah of Xrag")
+	if l := gmReplies(t, gs); !hasLine(l, "it pops wolf 50%, pariah of Xrag 50%") {
+		t.Fatalf("the GM's /t ph: %q", l)
+	}
+	if r, _, _ := db.CampSpawnOf(campWolfNear); r.Weights != nil || len(r.Kinds) != 2 {
+		t.Fatalf("after the GM's: %+v", r)
+	}
+	c.say(gs, "/placeholder pariah of Xrag 75, wolf 25")
+	if l := gmReplies(t, gs); !hasLine(l, "it pops pariah of Xrag 75%, wolf 25%") {
+		t.Fatalf("the GM's /placeholder: %q", l)
 	}
 	if n := auditLines(t, db, "campspawns", "update"); n != 2 {
 		t.Fatalf("%d campspawns updates audited", n)
@@ -246,9 +261,9 @@ func TestPhIsAGMsAndASubGMsAndBindsTheTarget(t *testing.T) {
 	if l := gmReplies(t, gs); !hasLine(l, "wolf (row 101) pops pariah of Xrag 75%, wolf 25% each time it comes back.") {
 		t.Fatalf("#ph alone: %q", l)
 	}
-	// /help: the sub GM's has it, the GM's #help
+	// /help: the sub GM's no longer has it, the GM's #help does
 	c.say(ts, "/help")
-	if l := gmReplies(t, ts); !hasLine(l, "/ph <name>[odds]") {
+	if l := gmReplies(t, ts); hasLine(l, "/ph <name>[odds]") || !hasLine(l, subGMHelp) {
 		t.Fatalf("the sub GM's /help: %q", l)
 	}
 	c.say(gs, "#help")

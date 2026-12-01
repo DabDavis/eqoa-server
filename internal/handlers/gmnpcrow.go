@@ -17,8 +17,8 @@ import (
 // gmnpcrow.go — a GM's /delete and /clone (the owner, 2026-11-12: "add
 // /delete for the mob you target (GM only), /clone target at the spot the GM
 // is standing and facing"; then "/place <mob name>", and "players with the
-// /fly /speed can use also"). A GM's (acctlevel 1 or more) and a sub GM's
-// (devcmds.go's subGMCommands, as /fly and /speed), as /delete, #delete or a
+// /fly /speed can use also"). A GM's (acctlevel 1 or more; a sub GM's until
+// 2026-12-01, devcmds.go's subGMCommands), as /delete, #delete or a
 // PS2's "/t delete" (and the same for clone and place):
 //
 //   - /delete: the GM's target, an NPC of a row, out of the shard at once and

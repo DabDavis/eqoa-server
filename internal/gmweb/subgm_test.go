@@ -1,6 +1,7 @@
 package gmweb
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -93,4 +94,30 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+// The game's sub GMs (database's subgm_moves; the owner, 2026-12-01: "lets
+// remove all players access to the gm panel, except gms") hold no panel: an
+// account of that table, acctlevel 0 and no tester's row, is refused at
+// sign-in as any player is, and its role is none. The control: a GM in the
+// same table signs in as a GM.
+func TestTheGamesSubGMsHaveNoPanel(t *testing.T) {
+	f := newFixture(t)
+	mustExec(t, f.db, `INSERT INTO subgm_moves (accountid, granted_by, granted_at, note) VALUES (3, 'test', '2026-12-01', 'moves'), (2, 'test', '2026-12-01', 'moves')`)
+	c := f.browser()
+	code, out := c.do("POST", "/api/auth/login", map[string]any{"username": "player", "password": testPassword})
+	if code != 401 || !strings.Contains(fmt.Sprint(out["error"]), "not a GM account") {
+		t.Fatalf("the game's sub GM signed in: %d %v", code, out)
+	}
+	if role := f.s.panelRole(accountState{ID: 3, Level: 0, Status: 1}); role != "" {
+		t.Fatalf("the game's sub GM's panel role %q, want none", role)
+	}
+	if roles := f.s.lowerRoles(3); len(roles) != 0 {
+		t.Fatalf("the game's sub GM's lower roles %v, want none", roles)
+	}
+	g := f.browser()
+	g.login("gm")
+	if code, out := g.do("GET", "/api/auth/session", nil); code != 200 || out["csrf"] == nil {
+		t.Fatalf("the GM's session: %d %v", code, out)
+	}
 }

@@ -263,23 +263,27 @@ func TestPlaceAndSubGMs(t *testing.T) {
 		t.Fatalf("close names: %q", l)
 	}
 
-	// the player made a sub GM
+	// the player made a sub GM: since 2026-12-01 (devcmds.go's subGMCommands)
+	// its /place, #clone, /delete and /move are refused as a player's are, and
+	// "/t place" is a tell; nothing made or taken
 	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0}, map[int]bool{2: true}})
 	pp := c.gw.SessionPlayer(ps)
 	stand(c, pp, 25700, 53, 15700, 0)
+	rows := count(t, db, `SELECT COUNT(*) FROM npcs`)
 	c.say(ps, "/t place pariah of Xrag")
-	db.QueryRow(`SELECT MAX(id) FROM npcs`).Scan(&nid)
-	if l := gmReplies(t, ps); !hasLine(l, fmt.Sprintf("Placed pariah of Xrag as row %d (a copy of row %d).", nid, campPariah)) {
-		t.Fatalf("a sub GM's /t place: %q", l)
-	}
+	gmReplies(t, ps)
 	targetAs(pp, entity.EntityID(nid), 100700, ps)
-	c.say(ps, "#clone")
-	c.say(ps, "/delete")
-	c.say(ps, "/spawn wolf")
-	l := gmReplies(t, ps)
-	if !hasLine(l, "Cloned pariah of Xrag as row") || !hasLine(l, fmt.Sprintf("Deleted pariah of Xrag (row %d) from the world", nid)) ||
-		!hasLine(l, `Unrecognized command "/spawn"`) {
-		t.Fatalf("a sub GM's: %q", l)
+	for _, word := range []string{"/place wolf", "#clone", "/delete", "/move", "/spawn wolf"} {
+		c.say(ps, word)
+		if l := gmReplies(t, ps); !hasLine(l, "Unrecognized command") {
+			t.Fatalf("a sub GM's %s: %q", word, l)
+		}
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM npcs`); n != rows {
+		t.Fatalf("%d rows after a sub GM's, want %d", n, rows)
+	}
+	if st, ok := c.gw.NPCStateOf(entity.EntityID(nid)); !ok || st.Dead {
+		t.Fatalf("the placed NPC after a sub GM's /delete: %+v %v", st, ok)
 	}
 }
 

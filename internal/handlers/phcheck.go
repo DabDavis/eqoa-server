@@ -12,7 +12,8 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-// phcheck.go — #phcheck, a GM's and a sub GM's look at placeholders (the
+// phcheck.go — #phcheck, a GM's look at placeholders (a sub GM's until
+// 2026-12-01: devcmds.go's subGMCommands) (the
 // owner, 2026-11-26: "GMs and sub GMs ... a command to check placeholders":
 // the placeholder spawns that roll a named). Read off the world as it stands
 // (entity/phcheck.go: npcrare's rares and /ph's bindings, a binding's named
@@ -30,9 +31,6 @@ import (
 
 // phCheckUsage is #phcheck's usage line.
 const phCheckUsage = "Usage: /phcheck [named or placeholder name] - target one, name one, or alone for those near you (read only)"
-
-// phCheckHelp is /help's line for /phcheck, to a sub GM (a GM's is in #help).
-const phCheckHelp = "  /phcheck [name] - placeholders: a named's PH spawns (up/dead, respawn, odds), a PH's named, or alone those near you; /t phcheck on a PS2"
 
 // phCheckRadius is how near #phcheck alone looks.
 const phCheckRadius = 400

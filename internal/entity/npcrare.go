@@ -187,6 +187,18 @@ func (w *World) kindOnRowLocked(spot *database.NPCRecord, kind *campRec) *NPC {
 	rec.ID = spot.ID
 	rec.World, rec.XCoord, rec.YCoord, rec.ZCoord, rec.Facing = spot.World, spot.XCoord, spot.YCoord, spot.ZCoord, spot.Facing
 	n := NPCFromRecord(&rec, kind.class, w.rangedModels)
+	n.RareRow = w.rareRowLocked(spot.ID, kind)
 	w.applyNPCSettingsLocked(n)
 	return n
+}
+
+// rareRowLocked is the rare's own npcs row when kind is the rare of spot's
+// npcrare rule (the placeholder made its rare: makeKindLocked, kindOnRowLocked),
+// 0 for every other kind, a camp's among them: the NPC's row() then gives the
+// rare's "#row" rules, not the placeholder's. Must be called with the lock held.
+func (w *World) rareRowLocked(spot int, kind *campRec) EntityID {
+	if r := w.rares[EntityID(spot)]; r != nil && kind != nil && kind == r.rare && kind.rec.ID != spot {
+		return EntityID(kind.rec.ID)
+	}
+	return 0
 }

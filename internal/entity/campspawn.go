@@ -470,6 +470,7 @@ func (w *World) makeKindLocked(npc *NPC, spot database.NPCRecord, kind *campRec,
 	rec.ID = spot.ID
 	rec.World, rec.XCoord, rec.YCoord, rec.ZCoord, rec.Facing = spot.World, spot.XCoord, spot.YCoord, spot.ZCoord, spot.Facing
 	fresh := NPCFromRecord(&rec, kind.class, w.rangedModels)
+	fresh.RareRow = w.rareRowLocked(spot.ID, kind) // before its template is picked (npcrare.go)
 	w.applyNPCSettingsLocked(fresh)
 	fresh.HiddenUntil = npc.HiddenUntil
 	if hold.After(fresh.HiddenUntil) {

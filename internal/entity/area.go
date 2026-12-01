@@ -854,6 +854,7 @@ func (w *World) landOthersLocked(cs *castState, caster *Player, casterSess *sess
 	share := cs
 	if e := cs.spell.Area.Effects; e != nil {
 		c := *cs
+		c.heals = healsTarget(cs.spell.Def.Effects)
 		c.spell.Def.Effects = e
 		share = &c
 	}

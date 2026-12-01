@@ -214,6 +214,7 @@ func (w *World) landOnCasterLocked(cs *castState, caster *Player, sess *session.
 	}
 	out := *cs
 	out.spell.Def.Effects = rest
+	own = heroicHealEffects(cs, caster, own) // heroicmarks.go
 
 	var mods, shared StatMods
 	stats, group, sharedStats, always := false, false, false, false

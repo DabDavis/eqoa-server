@@ -2,6 +2,7 @@ package entity
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
@@ -9,7 +10,8 @@ import (
 )
 
 // LoadHeroicMarks enables the feature after checking the reference taunts and
-// installing the catalog. A load failure leaves the reward paths closed.
+// installing the catalog. A load failure leaves the reward paths closed, and
+// the server runs without them.
 func (w *World) LoadHeroicMarks(db *database.SQLiteDB) error {
 	book := database.NewSpellbookStore(db)
 	taunts := make(map[int][]SpellEffect)
@@ -148,6 +150,67 @@ func (w *World) heroicDuelProcsLocked(d *Duel, p *Player, m duelMark, spell bool
 	})
 }
 
+// healsTarget is whether the effects give their target hit points, now or a tick.
+func healsTarget(effects []SpellEffect) bool {
+	return slices.ContainsFunc(effects, func(e SpellEffect) bool {
+		return !e.Self && e.Amount > 0 && (e.Kind == EffectHP || e.Kind == EffectHPTick)
+	})
+}
+
+// heroicHealEffects is what a cast lands on one target, with the caster's relic
+// bonus on it once for what it heals now and once for each of its ticks,
+// however many parts either has (Radiance's two ticks, Ascended Divinity's two
+// heals). Ticks given only as a HoT stat count in a spell that also heals
+// (Flowering Health's, Divinity's group's), never a regeneration buff's
+// (Regenerative Aura's). An item's cast, a potion's too, takes no bonus.
+func heroicHealEffects(cs *castState, caster *Player, effects []SpellEffect) []SpellEffect {
+	if len(caster.Gear.HeroicRelics) == 0 || cs.spell.ItemCast {
+		return effects
+	}
+	bonus := heroicHealBonus(caster)
+	if bonus == 0 {
+		return effects
+	}
+	now, tick, stat := -1, -1, -1
+	for i, e := range effects {
+		switch {
+		case e.Amount <= 0:
+		case e.Kind == EffectHP && now < 0:
+			now = i
+		case e.Kind == EffectHPTick && tick < 0:
+			tick = i
+		case e.Kind == EffectStat && e.Stat == StatHoT && !e.Set && stat < 0:
+			stat = i
+		}
+	}
+	if tick < 0 && (now >= 0 || cs.heals) {
+		tick = stat
+	}
+	if now < 0 && tick < 0 {
+		return effects
+	}
+	out := slices.Clone(effects)
+	for _, i := range []int{now, tick} {
+		if i >= 0 {
+			out[i].HealBonus = bonus
+		}
+	}
+	return out
+}
+
+// heroicHealCast is the cast as it lands on one target: heroicHealEffects's.
+func heroicHealCast(cs *castState, caster *Player) *castState {
+	if len(caster.Gear.HeroicRelics) == 0 {
+		return cs
+	}
+	out := *cs
+	out.spell.Def.Effects = heroicHealEffects(cs, caster, cs.spell.Def.Effects)
+	return &out
+}
+
+// heroicHealBonus is what the player's relics add to a heal. A spell's landing
+// takes it once a target (heroicHealEffects), a life tap's and a proc's heal
+// each once (drainLocked, procHealLocked).
 func heroicHealBonus(p *Player) int {
 	var pct int
 	for _, id := range p.Gear.HeroicRelics {

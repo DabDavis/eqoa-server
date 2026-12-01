@@ -181,6 +181,9 @@ type SpellEffect struct {
 	// Cap is the most the effect does, its scale included ("max 250"); 0
 	// for no cap
 	Cap int
+	// HealBonus is what a worn relic adds to a heal, past its Cap: set only
+	// as a cast lands, on that landing's effects (heroicmarks.go)
+	HealBonus int
 	// ProcFX is an offensive proc's own look on what each of its procs hits (a SPELLFX.CSF
 	// DictID, the effects JSON's proc_fx: spelljson.go); 0, the stand-in of its kind (proc.go)
 	ProcFX uint32

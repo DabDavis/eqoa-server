@@ -12,7 +12,8 @@ import (
 // his scuzz toad eyes (the name the guides give, back since board #683) are
 // offered at any standing with The Pusling (the owner over the petition's
 // 150), the start's -400 too; each turn-in, again and again, gives one scuzz
-// toad stew and 10 with The Pusling and no experience; the eye trades.
+// toad stew, 10 with The Pusling and 1,200,000 experience (the H&G givers'
+// figure, kept by board #683); the eye trades.
 func TestRealPluxklezEyesForPusling(t *testing.T) {
 	src := os.Getenv("EQOA_REAL_DB")
 	if src == "" {
@@ -75,7 +76,7 @@ func TestRealPluxklezEyesForPusling(t *testing.T) {
 			t.Errorf("after turn-in %d: %d eyes still held", turn, n)
 		}
 	}
-	if w.p.TotalXP != xp {
-		t.Errorf("experience %d -> %d: the turn-in gives none", xp, w.p.TotalXP)
+	if want := xp + 2*1200000; w.p.TotalXP != want {
+		t.Errorf("experience %d -> %d after two turn-ins, want %d (1,200,000 each)", xp, w.p.TotalXP, want)
 	}
 }

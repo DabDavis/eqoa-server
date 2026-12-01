@@ -38,8 +38,8 @@ func TestBalanceColumnsAddedToAnOlderTable(t *testing.T) {
 	if len(rows) != 2 || got[30] != 1500 || got[33] != 0 {
 		t.Errorf("after the open: %+v (want the seed row 1500, the GM's 0, no rows added)", rows)
 	}
-	if regen[30] != 5 || regen[33] != 15 {
-		t.Errorf("regen_pct: seed row %g, GM's %g; want 5 (the seed's) and 15 (the column's default)", regen[30], regen[33])
+	if regen[30] != 20 || regen[33] != 15 {
+		t.Errorf("regen_pct: seed row %g, GM's %g; want 20 (the seed's) and 15 (the column's default)", regen[30], regen[33])
 	}
 
 	fresh, err := NewSQLite(t.TempDir() + "/new.db")

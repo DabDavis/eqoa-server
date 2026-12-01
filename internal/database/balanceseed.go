@@ -128,37 +128,34 @@ const balanceNewPlayersNote = "levels 1-12 balanced apart for new players (tools
 // seven tenths of them, which tools/tune_balance.py then takes to 2026-10-30's
 // and tools/refit_eqoaemu_balance.py to these.
 //
-// A creature's heal out of a fight (regen_pct): 5% of its hit points a tick
-// from its third tick (the user: "Mobs regen slower"; a GM's was 15%), so one
-// left empty is whole in about 2 min 10 s, one left at half in 1 min 12 s:
-// longer than an even fight (about 40 s) and a red's (70-90 s), so a fight
-// broken off and taken up again inside that time is not lost, and still
-// shorter than a player's rest (2-3% a tick: 3-5 minutes from empty), so
-// no player out-rests a creature to wear it down over pulls.
+// A creature's heal out of a fight (regen_pct): 20% of its hit points at each
+// heal, the first 10 s after its fight and one every 6 s after (the owner's
+// rule of 2026-11-30, npcregen.go; 5% on the old shared clock before it), so
+// one left empty is whole in about 34 s.
 var (
 	BalanceSeedLevels = []BalanceLevel{
-		{Level: 1, HPPct: 225, DamagePct: 79, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 2, HPPct: 209.0625, DamagePct: 79, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 3, HPPct: 193.125, DamagePct: 61, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 4, HPPct: 177.1875, DamagePct: 112, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 5, HPPct: 161.25, DamagePct: 102, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 6, HPPct: 163.75, DamagePct: 168, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 7, HPPct: 166.25, DamagePct: 162, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 8, HPPct: 168.75, DamagePct: 248, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 9, HPPct: 166.875, DamagePct: 230, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 10, HPPct: 165, DamagePct: 229, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
-		{Level: 11, HPPct: 222, DamagePct: 208, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, Note: balanceNewPlayersNote},
-		{Level: 12, HPPct: 224, DamagePct: 232, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, Note: balanceNewPlayersNote},
-		{Level: 13, HPPct: 226, DamagePct: 234, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, Note: balanceFloorNote},
-		{Level: 14, HPPct: 228, DamagePct: 258, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5, Note: balanceFloorNote},
-		{Level: 15, HPPct: 230, DamagePct: 255, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 18, HPPct: 230, DamagePct: 250, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 25, HPPct: 250, DamagePct: 220, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 30, HPPct: 300, DamagePct: 200, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 35, HPPct: 300, DamagePct: 195, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 45, HPPct: 330, DamagePct: 190, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 50, HPPct: 340, DamagePct: 190, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
-		{Level: 60, HPPct: 400, DamagePct: 160, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 5},
+		{Level: 1, HPPct: 225, DamagePct: 79, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 2, HPPct: 209.0625, DamagePct: 79, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 3, HPPct: 193.125, DamagePct: 61, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 4, HPPct: 177.1875, DamagePct: 112, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 5, HPPct: 161.25, DamagePct: 102, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 6, HPPct: 163.75, DamagePct: 168, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 7, HPPct: 166.25, DamagePct: 162, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 8, HPPct: 168.75, DamagePct: 248, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 9, HPPct: 166.875, DamagePct: 230, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 10, HPPct: 165, DamagePct: 229, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, PlayerMeleePct: 75, Note: balanceNewPlayersNote},
+		{Level: 11, HPPct: 222, DamagePct: 208, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, Note: balanceNewPlayersNote},
+		{Level: 12, HPPct: 224, DamagePct: 232, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, Note: balanceNewPlayersNote},
+		{Level: 13, HPPct: 226, DamagePct: 234, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, Note: balanceFloorNote},
+		{Level: 14, HPPct: 228, DamagePct: 258, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20, Note: balanceFloorNote},
+		{Level: 15, HPPct: 230, DamagePct: 255, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 18, HPPct: 230, DamagePct: 250, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 25, HPPct: 250, DamagePct: 220, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 30, HPPct: 300, DamagePct: 200, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 35, HPPct: 300, DamagePct: 195, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 45, HPPct: 330, DamagePct: 190, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 50, HPPct: 340, DamagePct: 190, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
+		{Level: 60, HPPct: 400, DamagePct: 160, ConPct: 100, PetHPPct: 100, PetDamagePct: 100, ArtCooldownMS: 1500, RegenPct: 20},
 	}
 	// BalanceSeedClasses: every class's row 100 (2026-10-30). 2026-10-29's
 	// ranger 70, bard 80 and rogue 65 moved into BalanceSeedClassLevels: one

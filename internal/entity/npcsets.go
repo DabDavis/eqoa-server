@@ -19,9 +19,10 @@ import (
 //     enemy, a dummy's player, a round, a chase, a template's fight or a
 //     guard's mark (aiQuiet is the opposite);
 //   - corpse: the dead (corpseSystem);
-//   - regen: an NPC npcRegenSystem has something to do for every six
-//     seconds: a pet, one in a fight, one counting its calm ticks after
-//     one, one short of its hit points (regenQuiet);
+//   - regen: an NPC npcRegenSystem has something to do for: a pet, one in
+//     a fight, one short of its hit points (regenQuiet) whose clock out of
+//     a fight is yet to begin; one whose clock runs waits on the regen
+//     wheel instead (npcregen.go);
 //   - guard: every NPC whose name has a social rule that comes to help, the
 //     only NPCs townGuardLocked can find a town's guard (guardWatchSystem).
 //
@@ -42,6 +43,9 @@ import (
 // did), and any other value panics.
 type npcSets struct {
 	ai, corpse, regen, guard npcSet
+	// regenWheel: the creatures out of a fight whose healing clock runs,
+	// out of the regen set until each is due (npcregen.go)
+	regenWheel npcRegenWheel
 
 	n        int    // len(w.NPCs) when the sets last knew it
 	guardGen uint32 // the social rules' generation the guard set was made for
@@ -188,12 +192,12 @@ func aiQuiet(npc *NPC) bool {
 }
 
 // regenQuiet reports an NPC npcRegenSystem has nothing to do for: a corpse,
-// a dummy, or a creature out of a fight, past its calm ticks and whole.
+// a dummy, or a creature with no enemy and whole.
 func regenQuiet(npc *NPC) bool {
 	if npc.Dead || npc.Dummy != NotDummy || npc.siege != nil { // a siege's heals from its defenders alone (siege.go)
 		return true
 	}
-	return npc.Owner == 0 && npc.CurrentEnemy == 0 && npc.calmTicks > npcCalmTicks && npc.HP >= npc.MaxHP
+	return npc.Owner == 0 && npc.CurrentEnemy == 0 && npc.HP >= npc.MaxHP
 }
 
 // corpseQuiet reports an NPC corpseSystem has nothing to do for: a living one.
@@ -253,10 +257,10 @@ func (w *World) checkNPCSetLocked(set string, members *npcSet, quiet func(*NPC) 
 			continue
 		}
 		msg := fmt.Sprintf("NPC sets: %q (id %d) has work for the %s set and is not in it: "+
-			"enemy %d dead %v owner %d dummy %d/%d round %v tfight %v guardHit %v chase %v calm %d HP %d/%d "+
+			"enemy %d dead %v owner %d dummy %d/%d round %v tfight %v guardHit %v chase %v regen at %v HP %d/%d "+
 			"(an NPC's state changed without wakeNPCLocked; a test that sets it by hand calls it too)%s",
 			npc.Name, id, set, npc.CurrentEnemy, npc.Dead, npc.Owner, npc.Dummy, npc.DummyTarget,
-			!npc.RoundStart.IsZero(), npc.tfight != nil, npc.guardHit, npc.chase.on, npc.calmTicks, npc.HP, npc.MaxHP,
+			!npc.RoundStart.IsZero(), npc.tfight != nil, npc.guardHit, npc.chase.on, npc.regenAt, npc.HP, npc.MaxHP,
 			testCaller())
 		if !npcSetsCheckLog {
 			panic(msg)

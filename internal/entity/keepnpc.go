@@ -24,7 +24,7 @@ package entity
 //     point). Neither a leg's nor a pause's state is carried: both start over
 //     from where it stands.
 //   - its hit points. A maximum a data step changed (a level, the balance) keeps
-//     the same share. Its regeneration counts its calm ticks anew.
+//     the same share. Its regeneration's clock out of a fight starts anew (never an early heal).
 //   - its death: the times of the death and of its corpse's going, as they are,
 //     so corpseSystem decays the corpse and brings it back when each comes due,
 //     one whose time came during the restart at its first tick. A corpse opened

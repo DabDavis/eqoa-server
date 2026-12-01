@@ -329,8 +329,9 @@ func (b *Balance) ArtCooldown(level int) time.Duration {
 	return time.Duration(math.Round(b.Level(level).ArtCooldownMS)) * time.Millisecond
 }
 
-// RegenPct is what a creature of the level heals each tick out of a fight
-// (npcregen.go), a percent of its maximum: a GM's 15 with no rows.
+// RegenPct is what a creature of the level heals at each heal out of a fight
+// (npcregen.go: 10 s after it, then every 6 s), a percent of its maximum:
+// npcCalmHealPct (20) with no rows.
 func (b *Balance) RegenPct(level int) float64 {
 	return b.Level(level).RegenPct
 }

@@ -136,6 +136,7 @@ type effectJSON struct {
 	Scale           string        `json:"scale"`
 	ScalePct        float64       `json:"scale_pct"`
 	GivePct         float64       `json:"give_pct"` // a drain's share of its take for the caster, percent (0: all)
+	GiveFlat        float64       `json:"give_flat"` // a drain's fixed heal for the caster at each take that lands (0: by give_pct)
 	LevelPct        float64       `json:"level_pct"`
 	Resist          string        `json:"resist"`
 	Hate            *float64      `json:"hate"`
@@ -819,6 +820,9 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 			se.Drain = to
 			if g := round(e.GivePct); g > 0 && g < 100 {
 				se.DrainPct = g
+			}
+			if g := round(e.GiveFlat); g > 0 {
+				se.DrainFlat = g
 			}
 			add(se)
 		}

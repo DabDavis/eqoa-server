@@ -2212,7 +2212,7 @@ var catalog = map[string]tableNote{
 			"line between them, one below the first or past the last the end row's; no rows, 100 everywhere (the " +
 			"formulas alone). art_cooldown_ms is the one column by a PLAYER's level: the combat arts' global cooldown " +
 			"(an art sent within it is not answered, as a cast sent during another). regen_pct is a creature's heal out of " +
-			"a fight, every 6 s from its third tick (a pet heals as a player does, whatever this says). pet_special_hits, " +
+			"a fight, the first 10 s after it, then every 6 s until whole (a pet heals as a player does, whatever this says). pet_special_hits, " +
 			"by a summoned pet's owner's level as the pet columns are, is how many of its own melee hits a necromancer's " +
 			"spectre (Howling and Ancient Death) lands with its instant, the shake it gives its target 1-6 swings apart " +
 			"from 20 s into a fight (3, the default; 0 the visual alone). player_melee_pct is the share of a player's own " +
@@ -2233,8 +2233,8 @@ var catalog = map[string]tableNote{
 			"pet_damage_pct": {Label: "Pet damage %", Help: "all a summoned pet of this level deals"},
 			"art_cooldown_ms": {Label: "Arts' cooldown ms", Help: "by a PLAYER's level: after a combat art (no cast time, " +
 				"cast at a creature) starts, how long before another may; 0 none"},
-			"regen_pct": {Label: "Regen % a tick", Help: "0-100: what a creature of this level heals each 6 s out of a fight, " +
-				"from its third tick, of its most hit points (15 with no rows)"},
+			"regen_pct": {Label: "Regen % a heal", Help: "0-100: what a creature of this level heals out of a fight at each " +
+				"heal (the first 10 s after its fight, then every 6 s), of its most hit points (20 with no rows)"},
 			"pet_special_hits": {Label: "Spectre's instant, hits", Help: "0-20, by its owner's level: how many of a " +
 				"necromancer's spectre's own melee hits its instant lands in one blow (3; 0 the visual alone)"},
 			"player_melee_pct": {Label: "Players' melee %", Help: "of a player's own auto-attack melee on an NPC of this " +

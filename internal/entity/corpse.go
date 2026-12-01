@@ -331,6 +331,8 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	npc.CorpseGone = time.Time{}
 	npc.corpseHeld = time.Time{}
 	npc.soloDecay, npc.corpseChecks = 0, 0 // a new life (corpsesolo.go)
+	// a new life's clock out of a fight (npcregen.go)
+	npc.regenAt, npc.healing = time.Time{}, false
 	npc.Threats = nil
 	npc.damageBy = nil // a new life (killcredit.go)
 	forgetHate(npc)    // and its hate's holders (hcrules.go)

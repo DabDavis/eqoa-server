@@ -200,8 +200,12 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 		}
 		helps = fmt.Sprintf("%s within %.0f", w.socialFactionLocked(npc), radius)
 	}
-	out = append(out, fmt.Sprintf("Undead: %s; helps %s; heals out of a fight 15%% a tick from the third (out %d ticks)",
-		yesNo(w.undeadLocked(npc)), helps, npc.calmTicks))
+	heals := "no clock running"
+	if !npc.regenAt.IsZero() {
+		heals = fmt.Sprintf("next heal in %.1fs", time.Until(npc.regenAt).Seconds())
+	}
+	out = append(out, fmt.Sprintf("Undead: %s; helps %s; heals out of a fight %.3g%% every %v from %v after it (%s)",
+		yesNo(w.undeadLocked(npc)), helps, w.balance.RegenPct(npc.Level), npcCalmEvery, npcCalmFirst, heals))
 	if len(npc.Threats) == 0 {
 		out = append(out, "Hate: none")
 	} else {

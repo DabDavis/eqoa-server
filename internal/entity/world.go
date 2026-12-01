@@ -1192,7 +1192,8 @@ func (w *World) killNPC(npc *NPC) {
 	npc.soloDecay = w.soloDecayLocked(npc) // the rule outside a raid; a raid's kill takes it off (corpsesolo.go)
 	npc.Threats = nil
 	npc.CurrentEnemy = 0
-	npc.taunt = tauntHold{} // taunthold.go
+	npc.regenAt, npc.healing = time.Time{}, false // its clock out of a fight dies with it (npcregen.go)
+	npc.taunt = tauntHold{}                       // taunthold.go
 	npc.stopMoving()
 	npc.roam = roamState{}
 	w.wakeNPCLocked(npc) // a corpse, and its fight to put away (npcsets.go)
@@ -1246,7 +1247,7 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 		return // nothing on its list to take from (hatefloor.go)
 	}
 	w.wakeNPCLocked(npc)                            // a fight, and its regeneration's count after it (npcsets.go)
-	npc.calmTicks, npc.healing = 0, false           // in a fight: no regeneration after it for a while (npcregen.go)
+	npc.regenAt, npc.healing = time.Time{}, false   // in a fight: its clock out of one starts again after it (npcregen.go)
 	w.noteHateLocked(npc, attackerID)               // who held its hate, for a Hardcore character's kill (hcrules.go)
 	w.moogieHateLocked(npc, attackerID, time.Now()) // a consent to fight Mr. Moogie kept on (moogie.go)
 	if npc.Threats == nil {

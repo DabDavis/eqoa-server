@@ -53,9 +53,9 @@ import (
 // with no row takes all of it.
 //
 // balancelevel's regen_pct is what a creature of the level heals out of a
-// fight each six-second tick after its two calm ones, a percent of its most
-// (entity/npcregen.go; 15, a GM's, is the column's default and the rate with
-// no rows).
+// fight at each heal, a percent of its most: the first 10 s after its fight,
+// then one every 6 s until whole (entity/npcregen.go; 15, a GM's, is the
+// column's default; 20 the rate with no rows).
 //
 // balancelevel's art_cooldown_ms is by a PLAYER's level, the one column that
 // is: the global cooldown of the combat arts (an ability with no cast time
@@ -134,7 +134,7 @@ type BalanceLevel struct {
 	PetHPPct, PetDamagePct float64
 	// ArtCooldownMS is by a player's level (the file's doc)
 	ArtCooldownMS float64
-	// RegenPct is what a creature of the level heals each tick out of a
+	// RegenPct is what a creature of the level heals at each heal out of a
 	// fight (entity/npcregen.go), a percent of its maximum
 	RegenPct float64
 	// PetSpecialHits is how many of a spectre's own melee hits its instant

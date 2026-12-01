@@ -292,7 +292,8 @@ func (s *SQLiteCharacterStore) GrantClassSpells(serverID uint32, class int) (int
 
 // GrantEveryClassSpell is GrantClassSpells with what no level gives as well: a
 // mastery's, an epic's, a master class's (the user, 2026-11-07: "template on a player
-// should grant all spells also"). A were's stays out: that is a line of its own,
+// should grant all spells also"; since 2026-12-01, board #704, #template gives these
+// on the GM's own character alone, GrantClassSpells on any other). A were's stays out: that is a line of its own,
 // which a form or a bite gives; and so does a spell NoFreeGrant names (the
 // owner, 2026-11-30: the Plateau Fingers and Wiggling Fingers are earned, not
 // given by a template either).

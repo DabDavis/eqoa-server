@@ -68,7 +68,7 @@ type ChatHandler struct {
 	// where a GM's level and purse are kept, and #template (devcmds.go)
 	progress progressStore
 	purse    purseStore
-	template func(*session.Session) ([]string, error)
+	template func(sess *session.Session, own bool) ([]string, error)
 	mastery  masteryStore         // #grantcm's (mastery.go)
 	cm       *ClassMasteryHandler // #cm's and #cmreset's (classmastery.go)
 	resets   resetStore           // #rst_mastr's, #rst_both's, #banktunar's rows (gmresets.go)
@@ -1670,7 +1670,8 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		h.factionCommand(sess, parts[1:])
 	case "#template":
 		// level 60, every class spell, 1,000,000 tunar, the best gear worn
-		// (template.go); #template <player>: theirs
+		// (template.go); #template <player>: theirs, with its normal class
+		// abilities alone and no mastery points
 		h.templateCommand(sess, parts[1:])
 	case "#grantcm":
 		// #grantcm <amount> [name]: mastery points to the named player, the target or the GM, never past entity.MasteryCap in all
@@ -2012,7 +2013,7 @@ var gmHelpLines = []string{
 	"  #tankprofile1 / 2 / 3 - toggle: AGI 400 and AC 1000 / 2000 / 3000",
 	"  #hp <cur> [max] - set HP",
 	"  #tunar <amt> - set gold",
-	"  #template [player] - level 60, every spell of your class, 1,000,000 tunar, the best gear you may wear",
+	"  #template [player] - level 60, every spell of your class, 1,000,000 tunar, the best gear you may wear (another's: normal class abilities, no mastery points)",
 	"  #effect [<icon hex> [name] | clear] - list, add or clear the effects channel's slots (the spells behind them go on)",
 	"  #clearbuffs - every buff on you ended now, as its time running out ends it (#nukebuffs too)",
 	"  #reward [player] - GM's Reward on your target (a player) for an hour: DS 25, heal 25 when hit, +100 AC, +50 stats",

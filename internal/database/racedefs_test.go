@@ -98,28 +98,68 @@ func TestCharactersOfRaces(t *testing.T) {
 	}
 }
 
-// No character is marked Sub since the sub GMs lost the [Test] tag (the owner,
-// 2026-12-01; subgm.go): neither an old gm_testers row marked subgm nor a
-// subgm_moves row marks one, and the list is read all the same.
-func TestCharactersOfRacesMarksNoSubGMs(t *testing.T) {
+// A sub GM's characters are marked Sub (their names drawn "[Test] Name",
+// entity.TestTag; the owner gave the tag back 2026-12-01) once subgm_moves says
+// so; an old gm_testers row marked subgm marks none, and with no subgm_moves
+// table none are and the list is still read. The race, class and look lists
+// read it alike.
+func TestCharactersOfRacesMarksSubGMs(t *testing.T) {
 	db, err := NewSQLite(filepath.Join(t.TempDir(), "racesub.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	store := NewSQLiteCharacterStore(db)
-	for _, c := range []CharacterRecord{{CharName: "Neo", AccountID: 1, Race: 11}, {CharName: "Bob", AccountID: 2, Race: 11}} {
+	for _, c := range []CharacterRecord{{CharName: "Neo", AccountID: 1, Race: 11, TClass: 3}, {CharName: "Bob", AccountID: 2, Race: 11, TClass: 3}} {
 		if err := store.Create(&c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(`CREATE TABLE gm_testers (accountid INTEGER PRIMARY KEY, subgm INTEGER NOT NULL DEFAULT 0);
-		INSERT INTO gm_testers (accountid, subgm) VALUES (1, 1), (2, 0);
-		INSERT INTO subgm_moves (accountid) VALUES (1), (2)`); err != nil {
-		t.Fatal(err)
-	}
 	got, err := db.CharactersOfRaces([]int{11})
 	if err != nil || len(got) != 2 || got[0].Sub || got[1].Sub {
-		t.Fatalf("%+v, %v", got, err)
+		t.Fatalf("no rows: %+v, %v", got, err)
+	}
+	if _, err := db.Exec(`CREATE TABLE gm_testers (accountid INTEGER PRIMARY KEY, subgm INTEGER NOT NULL DEFAULT 0);
+		INSERT INTO gm_testers (accountid, subgm) VALUES (2, 1);
+		INSERT INTO subgm_moves (accountid) VALUES (1)`); err != nil {
+		t.Fatal(err)
+	}
+	got, err = db.CharactersOfRaces([]int{11})
+	if err != nil || len(got) != 2 || got[0].Name != "Bob" || got[0].Sub || !got[1].Sub {
+		t.Fatalf("with subgm_moves: %+v, %v", got, err)
+	}
+	cls, err := db.CharactersOfClasses([]int{3})
+	if err != nil || len(cls) != 2 {
+		t.Fatalf("classes: %+v, %v", cls, err)
+	}
+	for _, c := range cls {
+		if c.Sub != (c.Name == "Neo") {
+			t.Errorf("classes: %+v", c)
+		}
+	}
+	for _, n := range []string{"Neo", "Bob"} {
+		var id uint32
+		if err := db.QueryRow(`SELECT serverid FROM characters WHERE charName = ?`, n).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetCharLooks(id, []CharLook{{Part: "cap", Kind: LookColour, Value: 1}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	looks, err := db.LookCharacters()
+	if err != nil || len(looks) != 2 {
+		t.Fatalf("looks: %+v, %v", looks, err)
+	}
+	for _, c := range looks {
+		if c.Sub != (c.Name == "Neo") {
+			t.Errorf("looks: %+v", c)
+		}
+	}
+	if _, err := db.Exec(`DROP TABLE subgm_moves`); err != nil {
+		t.Fatal(err)
+	}
+	got, err = db.CharactersOfRaces([]int{11})
+	if err != nil || len(got) != 2 || got[0].Sub || got[1].Sub {
+		t.Fatalf("no table: %+v, %v", got, err)
 	}
 }

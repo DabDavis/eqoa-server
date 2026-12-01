@@ -137,8 +137,9 @@ type RaceCharacter struct {
 	// GM: its account's acctlevel is 1 or more, so its name is drawn with a tag
 	// (entity.GMTag)
 	GM bool
-	// Sub: the [Test] tag's (entity.TestTag); set by nothing since 2026-12-01,
-	// when the sub GMs lost the tag (subgm.go)
+	// Sub: its account is a sub GM's (subgm_moves), so its name is drawn with
+	// a tag where it is no GM's (entity.TestTag; subGMCharacters). The owner
+	// gave the tag back 2026-12-01, a sub GM's moves-only restrictions kept.
 	Sub bool
 	// OG: an [OG] character (ogchar.go), whose name a shard with
 	// world.og_accounts draws with its tag (entity.OGTag)
@@ -181,5 +182,9 @@ func (db *SQLiteDB) CharactersOfRaces(races []int) ([]RaceCharacter, error) {
 		return nil, err
 	}
 	rows.Close() // its one connection free for the next query
+	subs := db.subGMCharacters()
+	for i := range out {
+		out[i].Sub = subs[out[i].Name]
+	}
 	return out, nil
 }

@@ -225,6 +225,9 @@ func (s WornShield) Explain() string {
 				h += fmt.Sprintf(", %d at most", s.HealMax)
 			}
 		}
+		if s.HealResist != StatNone {
+			h = fmt.Sprintf("%s (at none of the creature's %s) down to %d (at all of it)", h, StatName(s.HealResist), s.ResistedHeal)
+		}
 		parts = append(parts, h+" health back to the wearer")
 	}
 	if s.Power > 0 {

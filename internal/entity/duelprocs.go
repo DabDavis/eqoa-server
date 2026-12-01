@@ -60,6 +60,16 @@ func (pet *NPC) duelElementalHit(damage int, resist Stat, now time.Time) int {
 	return damage
 }
 
+// duelResistPct is the percent of that resist a duel's pet has by a resist
+// profile of its own (duelElementalHit's); 0 for any other pet, and for a
+// duelist (a nil pet), whose resists are a player's (ours).
+func (pet *NPC) duelResistPct(resist Stat, now time.Time) int {
+	if t := pet.charmResists(); t != nil {
+		return t.effectiveResistPct(pet, resist, now)
+	}
+	return 0
+}
+
 // duelHurtMarkLocked lands n of from's duel damage on the mark, told to from as kind
 // (numbertags.go); it reports the duel over, or the pet out of it.
 func (w *World) duelHurtMarkLocked(d *Duel, from *Player, m duelMark, n int, now time.Time, kind numberKind) bool {
@@ -90,6 +100,7 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 	}
 	for _, s := range t.Gear.Shields {
 		damage, heal, power := s.forWearer(t, procIntn)
+		heal = s.atResist(heal, m.pet.duelResistPct(s.HealResist, now))
 		if damage > 0 && !s.Undead {
 			w.broadcastCastLocked(t, m.id(), 0, fxShieldHit)
 			log.Printf("%s: %s's %q answers %s for %d", d.tag(), t.Name, s.Item, m.name(), damage)

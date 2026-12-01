@@ -70,7 +70,7 @@ func TestAWornHealIsItsWearersHate(t *testing.T) {
 	r.npc.Threats = map[EntityID]int64{r.friend.ServerID: 1000}
 	r.npc.CurrentEnemy = r.friend.ServerID
 	r.friend.HP = r.friend.MaxHPNow() - 100
-	r.w.wornShieldsLocked(r.fsess, r.friend, r.npc)
+	r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
 	if got := r.npc.Threats[r.friend.ServerID]; got != 1025 {
 		t.Errorf("hate %d, want 1025", got)
 	}

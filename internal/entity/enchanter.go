@@ -251,6 +251,23 @@ func creatureResists(resist Stat, npc *NPC, n int, now time.Time) int {
 	return n
 }
 
+// creatureResistPct is how strong a creature is in that resist now, in percent:
+// its template's, as creatureResists takes it (a charmed creature's own, if it
+// kept them), less what a debuff of that kind takes off; 0 for none.
+func creatureResistPct(resist Stat, npc *NPC, now time.Time) int {
+	if npc == nil || resist == StatNone {
+		return 0
+	}
+	t := npc.tmpl
+	if inherited := npc.charmResists(); inherited != nil {
+		t = inherited
+	}
+	if t == nil {
+		return 0
+	}
+	return t.effectiveResistPct(npc, resist, now)
+}
+
 func (t *ClassTemplate) effectiveResistPct(npc *NPC, resist Stat, now time.Time) int {
 	if !elementStat(resist) {
 		return 0

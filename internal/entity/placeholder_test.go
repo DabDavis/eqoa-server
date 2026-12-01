@@ -211,3 +211,122 @@ func TestCampSpawnsWeightsColumn(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+// campInstancePariah is a row of the pariah's name in another world (an
+// instance's copy of a zone, of another level).
+const campInstancePariah EntityID = 206
+
+// addInstancePariah puts a pariah row of level 64 in world 14 on the
+// spawn's own spot, nearer it than any row of world 0.
+func addInstancePariah(t *testing.T, db *database.SQLiteDB) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO npcs (id, npc_name, world, x_coord, y_coord, z_coord, facing, modelid, size, npc_level, npc_type, race)
+		VALUES (?, 'pariah of Xrag', 14, 2700, 10, 2000, 0, ?, 1.0, 64, 0, '0')`, campInstancePariah, pariahModel); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// savedPariahLevel is the level of the pariah's record campspawns keeps for
+// the spawn.
+func savedPariahLevel(t *testing.T, db *database.SQLiteDB) (int, int) {
+	t.Helper()
+	rows, err := db.CampSpawns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.NPCID == int(campMixed) {
+			rec, ok := r.Templates[database.NPCClassKey("pariah of Xrag")]
+			if !ok {
+				return 0, 0
+			}
+			return rec.NPCLevel, rec.World
+		}
+	}
+	t.Fatal("no campspawns row for the spawn")
+	return 0, 0
+}
+
+// rollPariahs respawns the spawn until it has popped the pariah n times,
+// and returns the levels and model it stood with.
+func rollPariahs(t *testing.T, w *World, n int) map[int]bool {
+	t.Helper()
+	levels := map[int]bool{}
+	for i := 0; i < 400 && n > 0; i++ {
+		w.KillNPCNow(campMixed)
+		w.RespawnNPCNow(campMixed)
+		if npc := w.NPCs[campMixed]; npc.Name == "pariah of Xrag" {
+			levels[npc.Level] = true
+			n--
+		}
+	}
+	if n > 0 {
+		t.Fatal("the pariah never rolled")
+	}
+	return levels
+}
+
+// A spawn's kind whose only row in the spawn's world is gone (hidden or
+// deleted) keeps its saved record: it never binds to the row of that name in
+// another world, nor rewrites the saved record to it.
+func TestACampKindNeverBindsARowInAnotherWorld(t *testing.T) {
+	rows := []campRow{
+		{campMixed, "wolf", 2700, 2000, 32, creatureModel, 20},
+		{campPariah, "pariah of Xrag", 2800, 2000, 0, pariahModel, 33},
+	}
+	db := phDB(t, rows, campMixed, "wolf, pariah of Xrag", "50, 50")
+	campProcess(t, db) // the saved record: world 0's pariah, level 33
+	if lvl, world := savedPariahLevel(t, db); lvl != 33 || world != 0 {
+		t.Fatalf("saved pariah at first load: level %d, world %d", lvl, world)
+	}
+	if _, err := db.Exec("DELETE FROM npcs WHERE id = ?", campPariah); err != nil {
+		t.Fatal(err)
+	}
+	addInstancePariah(t, db)
+	w := campProcess(t, db)
+	if levels := rollPariahs(t, w, 20); len(levels) != 1 || !levels[33] {
+		t.Fatalf("pariah levels with only another world's row: %v, want the saved 33", levels)
+	}
+	if lvl, world := savedPariahLevel(t, db); lvl != 33 || world != 0 {
+		t.Fatalf("saved pariah rewritten to level %d, world %d", lvl, world)
+	}
+	for _, id := range w.camps.spawns[campMixed].kinds {
+		if id == int(campInstancePariah) {
+			t.Fatal("the spawn's kinds include another world's row")
+		}
+	}
+
+	// with no saved record either, the kind is left out, never bound there
+	if _, err := db.Exec("UPDATE campspawns SET templates = '' WHERE npcid = ?", campMixed); err != nil {
+		t.Fatal(err)
+	}
+	w = campProcess(t, db)
+	if kinds := w.camps.spawns[campMixed].kinds; len(kinds) != 1 || kinds[0] != int(campMixed) {
+		t.Fatalf("kinds with no row in the world and none saved: %v, want the spawn's own only", kinds)
+	}
+	if lvl, _ := savedPariahLevel(t, db); lvl != 0 {
+		t.Fatalf("a record of level %d saved from another world", lvl)
+	}
+}
+
+// A row of the kind's name in the spawn's own world is its kind's row though
+// another world's stands nearer.
+func TestACampKindPrefersItsOwnWorldsRow(t *testing.T) {
+	rows := []campRow{
+		{campMixed, "wolf", 2700, 2000, 32, creatureModel, 20},
+		{campPariah, "pariah of Xrag", 4800, 2000, 0, pariahModel, 33},
+	}
+	db := phDB(t, rows, campMixed, "wolf, pariah of Xrag", "50, 50")
+	addInstancePariah(t, db)
+	w := campProcess(t, db)
+	kinds := w.camps.spawns[campMixed].kinds
+	if len(kinds) != 2 || kinds[1] != int(campPariah) {
+		t.Fatalf("kinds %v, want the pariah of world 0 (%d)", kinds, campPariah)
+	}
+	if levels := rollPariahs(t, w, 20); len(levels) != 1 || !levels[33] {
+		t.Fatalf("pariah levels: %v, want world 0's 33", levels)
+	}
+	if lvl, world := savedPariahLevel(t, db); lvl != 33 || world != 0 {
+		t.Fatalf("saved pariah: level %d, world %d", lvl, world)
+	}
+}

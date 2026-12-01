@@ -28,7 +28,8 @@ import (
 //     (NPCFromRecord, then the world's settings: its balance, its class
 //     template, its respawn time by its own row) on its own row's spot. The
 //     kind it was made as comes from its own row, another from the row of
-//     that name nearest it, not a camp's (/camp copied the same); the rows
+//     that name nearest it in its world, not a camp's (/camp copied the
+//     same), or with none there its saved record of the kind; the rows
 //     are read with the camps (LoadCampSpawns: at the start, after a /camp
 //     or its undo, at a GM's edit of campspawns in the panel) and kept up
 //     with a GM's edit of them (UpsertNPC, ReloadNPCs) and of their names'
@@ -234,7 +235,8 @@ func (w *World) LoadCampSpawns(db *database.SQLiteDB) (int, error) {
 		}
 		own[r.NPCID] = rec
 	}
-	// the rows the other kinds are made from: the nearest of each name, not a camp's
+	// the rows the other kinds are made from: the nearest of each name in
+	// the spawn's world, not a camp's
 	type need struct {
 		spawn int
 		want  *campWant
@@ -265,11 +267,17 @@ func (w *World) LoadCampSpawns(db *database.SQLiteDB) (int, error) {
 	kindRow := map[spawnKind]int{} // the row a spawn's kind is made from
 	others := map[int]*database.NPCRecord{}
 	for _, n := range needs {
-		id := int(n.want.id)
+		// a kind is made only from a row in its spawn's own world: a row of
+		// the name elsewhere (an instance's copy, of another level) is none,
+		// and the spawn keeps its saved record of the kind instead
+		id := 0
+		if n.want.same {
+			id = int(n.want.id)
+		}
 		if id == 0 {
 			// no row of the name but a camp's spawn made as it: its own row
 			for oid, o := range own {
-				if database.NPCClassKey(o.NPCName) == n.want.key && (id == 0 || oid < id) {
+				if database.NPCClassKey(o.NPCName) == n.want.key && uint8(o.World) == n.want.world && (id == 0 || oid < id) {
 					id = oid
 				}
 			}

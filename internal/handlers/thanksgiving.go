@@ -188,6 +188,30 @@ func (q *QuestEngine) stuffingLootedLocked(sess *session.Session, p *entity.Play
 	q.completeStepLocked(sess, p, c, qu, cq, st, nil, nil)
 }
 
+// turkeyHelpedLocked counts the King's kill for everyone who helped kill him
+// (KillCredit.Helpers), on his own quest's kill step alone. Must be called with
+// q.mu held.
+func (q *QuestEngine) turkeyHelpedLocked(k entity.KillCredit) {
+	if len(k.Helpers) == 0 || !isThanksgivingQuest(turkeyQuest) || q.heldLocked(turkeyQuest) {
+		return
+	}
+	qu := q.cat.byID[turkeyQuest]
+	if qu == nil {
+		return
+	}
+	for _, kp := range k.Helpers {
+		c := q.namedLocked(kp.ServerID, kp.Name)
+		cq := c.quests[turkeyQuest]
+		if cq == nil || !cq.Active() {
+			continue
+		}
+		if st := qu.Step(cq.Step); st != nil && st.Kind == database.StepKill && stepKill(st, k) {
+			log.Printf("Quests: %s helped kill %q: step %d of %q counts", kp.Name, k.NPCName, st.Step, qu.Name)
+			q.countKillLocked(k, kp, c, qu, cq, st)
+		}
+	}
+}
+
 func (q *QuestEngine) thanksgivingOpen() bool {
 	on, err := q.db.SeasonActive("Thanksgiving")
 	return err == nil && on

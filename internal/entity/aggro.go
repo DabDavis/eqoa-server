@@ -807,6 +807,7 @@ func (w *World) healHateLocked(healer, t *Player, amount, restored int) {
 			continue
 		}
 		w.addThreatLocked(npc, healer.ServerID, hate)
+		w.turkeyHealedLocked(npc, healer, t) // thanksgiving.go
 	}
 }
 

@@ -67,7 +67,7 @@ func (w *World) killCreditLocked(npc *NPC, sess *session.Session, killer *Player
 	var to *Player
 	for id, n := range npc.damageBy {
 		p := w.Players[id]
-		if p == nil || key(p) != best || p.World != npc.World {
+		if p == nil || n == 0 || key(p) != best || p.World != npc.World { // 0: a healer of the King's fight (thanksgiving.go)
 			continue
 		}
 		if to == nil || n > npc.damageBy[to.ServerID] || n == npc.damageBy[to.ServerID] && p.ServerID < to.ServerID {

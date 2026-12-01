@@ -1,6 +1,8 @@
 package entity
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/eqoa/server/internal/session"
@@ -60,6 +62,66 @@ func (w *World) leftoverDeathLocked(n *NPC, s *session.Session, p *Player) {
 	if p.HP == 0 {
 		w.playerDiedLocked(s, p, p.LastCombatTime)
 	}
+}
+
+// turkeyHealedLocked keeps healer, who healed another player in the fight with the
+// King, among those who fought him: on his damage tally at no damage, so the kill
+// goes to the same group as before and the tally's resets (a fight given up, a new
+// life) drop the healer too. Must be called with the lock held.
+func (w *World) turkeyHealedLocked(n *NPC, healer, healed *Player) {
+	if !n.turkeyKing() || !n.Temporary || healer == healed {
+		return
+	}
+	if n.damageBy == nil {
+		n.damageBy = map[EntityID]int64{}
+	}
+	n.damageBy[healer.ServerID] += 0
+}
+
+// turkeyHelpersLocked is everyone but credited who helped kill the King: whoever
+// damaged him (a pet's or a merc's owner) or healed another player in the fight,
+// wherever it is now (a lone player who died is at its bind), and the members of
+// its group as a credited group's are (memberSharesKillLocked). A kill went to the
+// group that made the most damage alone (killcredit.go), so the rest were put back
+// from his kill step (Heirloom, 2026-12-01). A Hardcore character helped gets
+// nothing, as for any kill (hcrules.go). nil for any other creature. Must be
+// called with the lock held.
+func (w *World) turkeyHelpersLocked(n *NPC, fallen map[EntityID]uint32, credited []KillPlayer) []KillPlayer {
+	if !n.turkeyKing() || !n.Temporary {
+		return nil
+	}
+	seen := make(map[uint32]bool, len(credited))
+	for _, kp := range credited {
+		seen[kp.ServerID] = true
+	}
+	var out []KillPlayer
+	add := func(p *Player) {
+		if seen[p.CharServerID] {
+			return
+		}
+		seen[p.CharServerID] = true
+		if !w.hcBarredLocked(n, p) {
+			out = append(out, KillPlayer{Session: w.sessionOfLocked(p), ServerID: p.CharServerID, Name: p.Name})
+		}
+	}
+	fought := slices.Sorted(maps.Keys(n.damageBy))
+	for _, id := range fought {
+		if p := w.Players[id]; p != nil {
+			add(p)
+		}
+	}
+	for _, id := range fought {
+		p := w.Players[id]
+		if p == nil || p.GroupID == 0 || w.groups[p.GroupID] == nil {
+			continue
+		}
+		for _, member := range w.groups[p.GroupID].Members {
+			if m := w.Players[member]; m != nil && w.memberSharesKillLocked(fallen, p.GroupID, m, n) {
+				add(m)
+			}
+		}
+	}
+	return out
 }
 
 // SceneStrike operates only on the two temporary entities selected from a single trigger run.

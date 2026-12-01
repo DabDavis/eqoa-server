@@ -2256,26 +2256,33 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 				q.laterStepKillLocked(c, kp, qu, st, k)
 				continue
 			}
-			cq.Count++
-			need := max(st.Count, 1)
-			var p *entity.Player
-			if kp.Session != nil && q.playerOf != nil {
-				p = q.playerOf(kp.Session)
-			}
-			if cq.Count < need || p == nil {
-				q.saveLocked(cq)
-				if kp.Session != nil {
-					SendClientMessage(kp.Session, fmt.Sprintf("%s: %d of %d.", k.NPCName, min(cq.Count, need), need))
-				}
-				q.nextWaveLocked(p, c, qu, st, k.NPCID, need-cq.Count) // questevents.go
-				continue
-			}
-			if q.waitsForRoomLocked(kp.Session, p, c, qu, cq, st) {
-				continue
-			}
-			q.completeStepLocked(kp.Session, p, c, qu, cq, st, nil, nil)
+			q.countKillLocked(k, kp, c, qu, cq, st)
 		}
 	}
+	q.turkeyHelpedLocked(k) // thanksgiving.go
+}
+
+// countKillLocked is a kill counted on a player's kill step to do: the step done at
+// its count, else the count said. Must be called with q.mu held.
+func (q *QuestEngine) countKillLocked(k entity.KillCredit, kp entity.KillPlayer, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep) {
+	cq.Count++
+	need := max(st.Count, 1)
+	var p *entity.Player
+	if kp.Session != nil && q.playerOf != nil {
+		p = q.playerOf(kp.Session)
+	}
+	if cq.Count < need || p == nil {
+		q.saveLocked(cq)
+		if kp.Session != nil {
+			SendClientMessage(kp.Session, fmt.Sprintf("%s: %d of %d.", k.NPCName, min(cq.Count, need), need))
+		}
+		q.nextWaveLocked(p, c, qu, st, k.NPCID, need-cq.Count) // questevents.go
+		return
+	}
+	if q.waitsForRoomLocked(kp.Session, p, c, qu, cq, st) {
+		return
+	}
+	q.completeStepLocked(kp.Session, p, c, qu, cq, st, nil, nil)
 }
 
 // laterStepKillLocked tells a player whose kill is a later step's of a quest

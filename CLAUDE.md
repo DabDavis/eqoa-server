@@ -305,6 +305,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Quest marks, quest items waiting for room | `handlers/questheadmarks.go`, `handlers/questroom.go`, `quests.markers` |
 | A quest offered at a place, not only by its giver (`quests.offerworld/x/y/z/radius/height`): offered to one who may take it on stepping in, once each coming in, its words a pop-up; its map "!" there (petitions 3322/3325) | `handlers/questplaceoffer.go` |
 | A step's events at a place (`{"on":"near", ...}`, its own place or the step's): run once each coming in by a player on the step, not while a trigger among them is held by its lock (petition 3332, Tallon's fortress woken again) | `handlers/questnear.go` |
+| A boss's port between its spawn and a second place (template moment `port`: whole, its fight forgotten, as a fresh spawn; never giving up at the water's edge, keeping to its side), and a step's rune that binds the group's spawn (event `bind`: its raiser, before any fight; rooted, no port; carried over a keep restart) | `entity/port.go`, `handlers/questrune.go` |
 | The live client's feature word, group search, auction stacks | `handlers/livefeatures.go`, `lfg.go`, `auction*.go` |
 | Ascended raid gear | `database/ascended.go`, `entity/ascended.go`, `tools/ascend_boss_loot.py` |
 | Heirloom gear, armour dyers, capes | `handlers/heirloom.go`, `handlers/dyer.go`, `entity/capes.go`, `world.heirlooms`, `world.capes` |

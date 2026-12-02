@@ -261,7 +261,10 @@ goes on the work board above; a personal board is for talking about it.
   (`every` seconds, `first` into the fight) or `chain`ed right after the one before it, at `damage_pct` of the
   spell's figures, less the player's resist to its element; a spell's lasting part is not put on a player. `#stats`
   on one says what it casts at its level. Make a template of your own with `insert_row` into `classtemplates`
-  (or `clone_row` a seed with changes); a row the server cannot fight by is refused with the reason. Delete the
+  (or `clone_row` a seed with changes); a row the server cannot fight by is refused with the reason. A boss's
+  `port` (`{"kind":"port","every":45,"first":45,"to":[world,x,y,z],"say":"..."}`) moves it, the same NPC, to the
+  other of its spawn and `to` in its fights, whole and its fight forgotten, as Graal between the shore and the sea;
+  with one it never gives up at the water's edge and keeps to the side it is on. Delete the
   `npctemplate` row to take it away (revertible). The seeds' numbers are the server's own: try one on a single
   creature (`#spawn` a copy) before giving it to a camp.
 - **A raid boss you tune drops Ascended gear** (petition 1446): its gear as "Ascended <name>" records, every stat a
@@ -366,7 +369,13 @@ goes on the work board above; a personal board is for talking about it.
   reward and no word: a homeland's starter quest stands for its city's, so leave these on the homelands'
   quests), `die` (a step's, `npc` or none for the step's target: the nearest of that name within 40 of the
   player dies where it stands, its death played, no loot, experience, faction or kill credit, back on its own
-  respawn: Delwin at the Assassination quests' poisoned chocolates). A trial's setbacks (Live petition 5663, the
+  respawn: Delwin at the Assassination quests' poisoned chocolates), `bind` (a step's, on `start`: a rune, Graal
+  the Leviathan's Rune of Earth and Rune of Tide; `npc` as the step's spawn event names it, `items` the pattern ids
+  that bind, `to` `spawn` or `port`, `radius` (25), `text` and `says`: a player on the step holding one who comes
+  within the radius of its group's spawn of `npc`, alive and not bound, uses one: its raiser, with nobody fighting
+  it, binds it there, rooted and porting no more for the rest of its life, `text` said in white to it and its group;
+  anyone else, or once its fight is on, loses the item for nothing, `says` said; `%n`, `%i`, `%p` the NPC's, the
+  item's and the player's names; once each coming within). A trial's setbacks (Live petition 5663, the
   Were-Hunter Trials) put the quest back to an earlier step `back`, change `factions` (`Faction Name:-75`) and, with
   `regain`, keep that step's NPC from doing it again until the standing lost is earned back; the steps passed back over
   are undone (what their give steps took handed back, what they gave taken back), their spawns gone: `clock` (a

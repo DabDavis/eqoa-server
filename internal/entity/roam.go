@@ -648,6 +648,9 @@ func (n *NPC) rooted(now time.Time) bool {
 	if n.swarmRooted() {
 		return true // rooted for its swarm (swarm.go)
 	}
+	if n.portBound {
+		return true // bound by a quest's rune (port.go): no hit frees it
+	}
 	for _, e := range n.Effects {
 		if e.Root && now.Before(e.Until) {
 			return true

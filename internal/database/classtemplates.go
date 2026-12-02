@@ -284,6 +284,18 @@ const (
 	// time"; a GM's board 615, code ask 1: "the player with her
 	// aggro is sent off the plane, to its bind point ... pets never").
 	AbilityPortFoe = "portfoe"
+	// AbilityPort: its creature itself, the same NPC, moved at once to the other
+	// of its two places, its spawn and To ([world, x, y, z], its own world), as
+	// a fresh spawn there: its hit points full, its hate, enemy and chase
+	// forgotten, everything harmful on it gone; its fight's clocks begun again
+	// with the next fight. A line to those who were fighting it, and Say in
+	// /say as it goes. Never while bound (a quest's bind event: rooted, no
+	// port). A creature with one never gives up at the water's edge, and keeps
+	// in a chase to the side it is on, the water or the land
+	// (entity/port.go; Graal the Leviathan, the live game's port between the
+	// shore and the sea that healed him; a GM, 2026-12-02: "Count it as a
+	// reset").
+	AbilityPort = "port"
 	// AbilityKickZone: a zone round its creature it guards in or out of a fight
 	// (entity/kickzone.go; a GM's petition 1956, the Anvil of Sarek:
 	// "If a player hits the distance my character is currently at from him he
@@ -353,7 +365,7 @@ const DefaultUnhitSeconds = 60
 // BossMomentKind is whether an ability is one of a boss's moments.
 func BossMomentKind(k string) bool {
 	return k == AbilitySelfDoT || k == AbilityRaidHeal || k == AbilityPowerZero || k == AbilitySetHP || k == AbilityUnreached ||
-		k == AbilityDeathTouch || k == AbilityPortNear || k == AbilityPortFoe
+		k == AbilityDeathTouch || k == AbilityPortNear || k == AbilityPortFoe || k == AbilityPort
 }
 
 // MostSetHPRadius is the widest a sethp's area reaches.
@@ -371,7 +383,8 @@ const (
 var AbilityKinds = []string{AbilityNuke, AbilityAoE, AbilityLifetap, AbilityHeal, AbilityTaunt, AbilityBuff, AbilityRoot, AbilityDebuff,
 	AbilityStrip, AbilityHealShield, AbilityMeleeKind, AbilityDoT, AbilityHitHeal, AbilityPrefer, AbilitySummon, AbilityEnrage,
 	AbilityProc, AbilityVeil, AbilityKillSay, AbilityLastStand, AbilityWard, AbilityDeathHold, AbilitySelfDoT, AbilityRaidHeal,
-	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityKickZone, AbilityRampage, AbilitySwarm}
+	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityPort, AbilityKickZone, AbilityRampage,
+	AbilitySwarm}
 
 // passiveKind is whether an ability of the kind casts nothing on a clock of its
 // own: what it does is a rule its creature keeps (a heal shield, a melee kind,
@@ -661,7 +674,8 @@ type TemplateAbility struct {
 	// DefaultUnhitSeconds).
 	Unhit float64 `json:"unhit,omitempty"`
 	// To is a portfoe's landing, [world, x, y, z]; none: the player's own bind
-	// point (AbilityPortFoe).
+	// point (AbilityPortFoe). A port's (AbilityPort): the other of its
+	// creature's two places, its spawn the first, in its own world.
 	To []float64 `json:"to,omitempty"`
 	// SpareQuest (a kickzone's): a player whose quest step to do is at its
 	// creature (a talk, show or give step naming it) is not kicked, so the one
@@ -922,8 +936,8 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 		if !finite(a.CapFor) || a.CapFor < 0 || a.CapFor > MostSetHPCapSeconds {
 			return fmt.Errorf("ability %d: cap_for %.1f s: 0 (%d) to %d", n, a.CapFor, DefaultSetHPCapSeconds, MostSetHPCapSeconds)
 		}
-		if len(a.To) > 0 && a.Kind != AbilityPortFoe {
-			return fmt.Errorf("ability %d: to is a portfoe's", n)
+		if len(a.To) > 0 && a.Kind != AbilityPortFoe && a.Kind != AbilityPort {
+			return fmt.Errorf("ability %d: to is a portfoe's or a port's", n)
 		}
 		if a.SpareQuest && a.Kind != AbilityKickZone {
 			return fmt.Errorf("ability %d: spare_quest is a kickzone's", n)
@@ -1245,8 +1259,8 @@ func checkBossMoment(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: top is a portnear's", n)
 	case a.Top && a.Count > 1:
 		return fmt.Errorf("ability %d: a portnear with top sends the one it fights alone (count 0 or 1)", n)
-	case a.Say != "" && a.Kind != AbilityPortNear:
-		return fmt.Errorf("ability %d: a say is a portnear's (of the moments)", n)
+	case a.Say != "" && a.Kind != AbilityPortNear && a.Kind != AbilityPort:
+		return fmt.Errorf("ability %d: a say is a portnear's or a port's (of the moments)", n)
 	case len(a.Say) > SayMost || strings.ContainsAny(a.Say, "|\n\r"):
 		return fmt.Errorf("ability %d: a say of more than %d characters, or with a | or a line break", n, SayMost)
 	case a.Kind == AbilityPortNear && (a.Radius < 1 || a.Radius > MostPortRadius):
@@ -1257,7 +1271,9 @@ func checkBossMoment(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a portnear's foes: up to %d names", n, MostFoes)
 	case len(a.To) != 0 && (len(a.To) != 4 || a.To[0] < 0 || a.To[0] > 255 || a.To[0] != math.Trunc(a.To[0]) ||
 		!finite(a.To[1]) || !finite(a.To[2]) || !finite(a.To[3])):
-		return fmt.Errorf("ability %d: a portfoe's to: [world, x, y, z] (none: the player's bind point)", n)
+		return fmt.Errorf("ability %d: a portfoe's to: [world, x, y, z] (none: the player's bind point); a port's the same", n)
+	case a.Kind == AbilityPort && len(a.To) != 4:
+		return fmt.Errorf("ability %d: a port's to: [world, x, y, z], the other of its two places (its spawn the first)", n)
 	case a.Kind == AbilitySetHP && (a.SetHP < 1 || a.SetHP > 1000000):
 		return fmt.Errorf("ability %d: a sethp's set_hp %d: 1 to 1000000 hit points (it never kills)", n, a.SetHP)
 	case a.Kind == AbilitySetHP && (a.Radius < 0 || a.Radius > MostSetHPRadius):

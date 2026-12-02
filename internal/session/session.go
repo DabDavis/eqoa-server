@@ -153,6 +153,9 @@ type Session struct {
 	// (OpcodeMemoryBoard, handlers/memoryboard.go): it shows the board's window,
 	// and its form to register in.
 	memoryBoard, memoryForm bool
+	// loreBooks is the client's answer to the lore books' offer
+	// (OpcodeLoreBooks, handlers/librarian.go): it shows a book in its own window.
+	loreBooks bool
 	// liveLook: the client asked for SOE's live game's look
 	// (protocol.OpcodeLiveLook) and was told it is in force: its entity
 	// channels are the live 201 bytes and its character lists the live
@@ -429,6 +432,22 @@ func (s *Session) SetMemoryBoard(window, form bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.memoryBoard, s.memoryForm = window, form
+}
+
+// SetLoreBooks records the client's answer to the lore books' offer.
+func (s *Session) SetLoreBooks(window bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loreBooks = window
+}
+
+// LoreBooks is whether the client said it shows the lore books' window. A
+// client that never answered (a PS2, an older vanilla) did not: it reads a book
+// in the librarian's boxes.
+func (s *Session) LoreBooks() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.loreBooks
 }
 
 // MemoryBoard is whether the client said it shows the Board of Memories'

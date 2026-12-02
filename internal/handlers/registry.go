@@ -466,6 +466,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		interactHandler.recentDuels = charStore.DB().RecentArenaDuels
 		interactHandler.SetTalkTrees(charStore.DB().NPCTalk)      // npctalk.go: NPC talk trees (work board 883)
 		npcWindowHandler.SetDialogLines(charStore.DB().NPCDialog) // a refusing merchant's own words (factionrefusal.go), a shop's greeting (merchant.go)
+		// the librarians' lore books (librarian.go, petition 3831) and their window's 0x7EA8/0x7EA9
+		interactHandler.library = NewLibrarian(gameWorld, charStore.DB().LoreBooks)
+		interactHandler.library.RegisterHandlers(r)
 		if gameWorld != nil {
 			gameWorld.SetAmbientLines(charStore.DB().NPCDialog) // the NPCs' unprompted lines (entity/ambient.go)
 		}

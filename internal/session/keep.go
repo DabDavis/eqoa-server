@@ -121,6 +121,8 @@ type Kept struct {
 	// them has neither, so ResumeCharacter offers the window again.
 	MemoryBoard bool `json:"memory_board,omitempty"`
 	MemoryForm  bool `json:"memory_form,omitempty"`
+	// LoreBooks is its answer to the lore books' offer (handlers/librarian.go).
+	LoreBooks bool `json:"lore_books,omitempty"`
 
 	Clock *KeptClock `json:"clock,omitempty"`
 	Conn  KeptConn   `json:"conn"`
@@ -234,6 +236,7 @@ func (s *Session) Keep() Kept {
 		MailRealms:         s.mailRealms,
 		MemoryBoard:        s.memoryBoard,
 		MemoryForm:         s.memoryForm,
+		LoreBooks:          s.loreBooks,
 		LiveLook:           s.liveLook,
 		LiveLookOffered:    s.liveLookOffered,
 		ManyChars:          s.manyChars,
@@ -413,6 +416,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.mailAttach = k.MailAttach
 	s.mailRealms = k.MailRealms
 	s.memoryBoard, s.memoryForm = k.MemoryBoard, k.MemoryForm
+	s.loreBooks = k.LoreBooks
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered
 	s.manyChars = k.ManyChars

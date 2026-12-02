@@ -14,19 +14,29 @@ import (
 // A bard's book's group songs (its anthems, dirges, Concerto to Harmony, the
 // Power Jig line: two minutes and less, mostly, which a merc's book left out
 // as a fight's buffs, mercBuffLasts) are kept up on its team, in a fight and
-// out of one: each, the best rank of its line, cast again as it is about to
-// run out on the bard (mercSongLead before its end, or gone), the first of
-// them that is ready by its level, so they come round in turn on their short
+// out of one: each, the best rank of its line, sung again only as it wears off
+// on the bard (its cast timed to land as the old one ends, or gone), the first
+// of them that is ready by its level, so they come round in turn on their short
 // recasts, while it has the power for them (its power's return is what it
 // sings with). Its arts only above half its power (mercBardSpare): until then its songs
 // went once and its arts took the rest, its songs gone two minutes on.
 //
-// Its songs are kept up, never sung to a need (the owner, 2026-11-29: "Bard
-// songs aren't meant to be reactive, just continous. The bard merc should
-// focus on keeping songs going once the buffs expire"; Heirloom petition
-// 3664): a heal song (Hymn of Vigor, a heal over time of its team) is one of
-// them, not a heal waiting for a team mate under mercEmergencyPct
-// (mercBardSongHeal). Of one line its songs are tried the strongest first
+// A power song and a heal song are sung only to a need (the owner, 2026-12-02,
+// Heirloom petition 3880: "a bard mercenary will sit and keep casting spells
+// while you are idle until he goes oom"; his yes to "a power or healing song
+// only when someone in the group is missing power or health, a buff song only
+// once it has worn off"; one bard sang 645 songs in a day for a team at full):
+// a song that gives power over time while one of the team it reaches, not the
+// bard itself (its own power is mercSelfPowerTurnLocked's: a song it pays for
+// would sing for itself for ever), lacks power; a song that heals over time
+// while one of them (the bard too) lacks health (mercSongWantedLocked). Until
+// then its songs were kept up whatever the need (the owner, 2026-11-29: "Bard
+// songs aren't meant to be reactive, just continous"; Heirloom petition 3664),
+// and each was sung again six seconds before it ended. A heal song (Hymn of
+// Vigor, a heal over time of its team) is still one of its songs, not a heal
+// waiting for a team mate under mercEmergencyPct (mercBardSongHeal).
+//
+// Of one line its songs are tried the strongest first
 // (mercSongFigure), so a power path song (Celedonicus' Inspiring Performance,
 // Power Groove, Power Vibe, Power Jig: PoT for 24 s on a 48 s recast) goes the
 // moment it is ready, over the line's weaker song on, which a stronger song of
@@ -41,9 +51,6 @@ import (
 // mercBardSpare is the share of its power a bard keeps for its songs: its
 // arts only above it.
 const mercBardSpare = 50
-
-// mercSongLead is how long before a song runs out a bard sings it again.
-const mercSongLead = 6 * time.Second
 
 // classBard is the bard's class id.
 const classBard = 5
@@ -71,12 +78,7 @@ func mercBardSongHeal(class int, s *CastSpell, u mercUse) bool {
 	if class != classBard || u != useGroupHeal && u != useHoT || s.Scope != 1 && s.Scope != 2 || s.Def.Duration <= 0 {
 		return false
 	}
-	for _, e := range s.Def.Effects {
-		if !e.Self && e.Kind == EffectHPTick && e.Amount > 0 {
-			return true
-		}
-	}
-	return false
+	return mercSongHeals(s)
 }
 
 // mercSongHolds is whether a song alone keeps its line up: sung again as it
@@ -96,10 +98,8 @@ func mercSongLine(s *CastSpell) string {
 	if l := EffectLine(s); l != "" {
 		return l
 	}
-	for _, e := range s.Def.Effects {
-		if !e.Self && e.Kind == EffectHPTick && e.Amount > 0 {
-			return fmt.Sprintf("hot slot %d", hotSlot(s))
-		}
+	if mercSongHeals(s) {
+		return fmt.Sprintf("hot slot %d", hotSlot(s))
 	}
 	return ""
 }
@@ -231,8 +231,11 @@ func (w *World) mercSongTurnLocked(ms *mercState, now time.Time) bool {
 		if sp.use != useBuff || s.Scope != 2 && s.Scope != 1 || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
 			continue
 		}
-		if mercSongUp(book, m.Effects, s, now, s.CastTime+castLand+mercSongLead) || w.mercSongCoveredLocked(ms, book, s, now) {
+		if mercSongUp(book, m.Effects, s, now, s.CastTime+castLand) || w.mercSongCoveredLocked(ms, book, s, now) {
 			continue
+		}
+		if !w.mercSongWantedLocked(ms, s) {
+			continue // a power or heal song with no one short of it (the file's doc)
 		}
 		if s.Scope == 2 {
 			w.mercCastLocked(ms, s, m.ServerID, true, now)
@@ -240,6 +243,53 @@ func (w *World) mercSongTurnLocked(ms *mercState, now time.Time) bool {
 			w.mercCastLocked(ms, s, m.ServerID, false, now)
 		}
 		return true
+	}
+	return false
+}
+
+// mercSongHeals is whether a song heals its team over time.
+func mercSongHeals(s *CastSpell) bool {
+	for _, e := range s.Def.Effects {
+		if !e.Self && e.Kind == EffectHPTick && e.Amount > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// mercSongWantedLocked is whether a bard's song is wanted now (the file's
+// doc): a song of neither power nor health always; a power song while one of
+// the team it reaches, alive and not the bard, lacks power; a heal song while
+// one of them, the bard too, lacks health. A group song's team is whom it
+// lands on (mercLandLocked: mercSpellTeamLocked within its reach), another's
+// the bard alone. Must be called with the lock held.
+func (w *World) mercSongWantedLocked(ms *mercState, s *CastSpell) bool {
+	power, heal := mercGivesPower(s), mercSongHeals(s)
+	if !power && !heal {
+		return true
+	}
+	m := ms.npc
+	team := []mercMate{{n: m}}
+	if s.Scope == 2 {
+		team = w.mercSpellTeamLocked(ms, s, true)
+	}
+	reach := s.Range
+	if s.Def.ShareRadius > 0 {
+		reach = s.Def.ShareRadius
+	}
+	for _, mm := range team {
+		if !mm.alive() || mm.world() != m.World {
+			continue
+		}
+		if x, y, z := mm.place(); reach > 0 && dist3(m.X, m.Y, m.Z, x, y, z) > reach {
+			continue
+		}
+		if hp, top := mm.hp(); heal && hp < top {
+			return true
+		}
+		if pw, top := mm.power(); power && mm.id() != m.ServerID && top > 0 && pw < top {
+			return true
+		}
 	}
 	return false
 }

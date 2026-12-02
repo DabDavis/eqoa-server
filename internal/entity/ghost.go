@@ -19,7 +19,8 @@ import (
 // view alone adds it, to the accounts that see it. Its client can target it
 // (byte 26), and every request that names it (attack, cast, talk, trade, loot,
 // a pet's order) finds nothing, as entitySeenByLocked looks in World.NPCs and
-// World.Players alone; only its target box is answered (GhostTarget). To its
+// World.Players alone; only its target box is answered (GhostTarget, with a
+// chat line saying whose it is: handlers' target.go). To its
 // client it is an NPC nobody may fight (NPCType's 0x80, byte 143 clear).
 
 // ghostIDBase puts a ghost's entity id under the plates' and their titles', far

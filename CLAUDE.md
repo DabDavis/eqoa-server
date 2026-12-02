@@ -245,7 +245,8 @@ GM's `/place`, `/clone` (`/copy`), `/move`, `/delete` and `/roamer` are its OWN 
 `testerAliases`), never the GM's: each only files a row of `testersuggestions`. Nothing real changes until a GM's
 `#review` (by camp: go there, see the ghosts) approves it, audited as the GM's, refused when the NPC changed since.
 **Ghosts** (`entity/ghost.go`) show them to their tester and the GMs reviewing: never in `World.NPCs` (as a board's
-plate), so a client can target one and nothing else finds it. Keep it so.
+plate), so a client can target one and nothing else finds it; targeting one says in the chat whose it is (a client
+draws a box's title for a player alone). Keep it so.
 
 **Chat mutes by the hour** (`handlers/chatmute.go`, `database/chatmutes.go`): `#mute <name> <hours>` stops the shouts
 of that character's ACCOUNT, `#muteall` its every chat line (what `gmChatGate` passes, the Hardcore channel too); 0

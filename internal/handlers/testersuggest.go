@@ -337,6 +337,16 @@ func (h *ChatHandler) testerWithdraw(sess *session.Session, player *entity.Playe
 	log.Printf("Tester: %s (account %d) withdrew suggestion %d", player.Name, s.AccountID, s.ID)
 }
 
+// ghostTargetLine is the chat line a ghost's targeting sends (target.go): its
+// target box's line (Ghost.Line) and its suggestion's number. A client draws a
+// box's title under a player's name alone, never a creature's (CLIENT's
+// DrawTargetInfo, mobinfo.go; the vanilla client's too), so the line goes to
+// the chat as well.
+func ghostTargetLine(ghostID uint32, line string) string {
+	return fmt.Sprintf("[Ghost] %s (suggestion %d): only its tester and a GM reviewing it see it; nothing is real until a GM approves it.",
+		line, ghostID/ghostsEach)
+}
+
 // showTesterGhosts is at a tester's world entry: after a restart, the ghosts.
 func (h *ChatHandler) showTesterGhosts() {
 	h.reviews.mu.Lock()

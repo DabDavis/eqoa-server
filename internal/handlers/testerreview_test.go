@@ -340,12 +340,20 @@ func TestAGhostsTargetBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := buildClassicTargetInfo(7, entity.FaceNeutral, calcConColor(w.tp.Level, 12), 1, "Suggested by "+w.tp.Name, "")
+	var lines []string
+	for _, l := range heard(t, w.ts) {
+		lines = append(lines, l.text)
+	}
+	told := hasLine(lines, "[Ghost] Suggested by "+w.tp.Name+" (suggestion 1)")
 	found := false
 	for _, m := range w.ts.Queue().GetPending() {
 		found = found || reflect.DeepEqual(m.Data(), want) || strings.Contains(string(m.Span()), string(want[2:]))
 	}
 	if !found {
 		t.Fatal("no target box for the ghost")
+	}
+	if !told {
+		t.Fatal("no chat line saying whose the ghost is")
 	}
 	ih := NewInteractHandler(w.sm)
 	ih.SetGameWorld(w.gw)

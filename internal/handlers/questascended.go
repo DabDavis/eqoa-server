@@ -45,8 +45,12 @@ import (
 // give step takes and how many of it, what still lacks (lackingLocked's
 // words), and whether the step comes Ascended.
 type handIn struct {
-	takes    []handInTake
-	lack     []string
+	takes []handInTake
+	lack  []string
+	// lackIDs are the step's records the pack holds too few of (with their
+	// Ascended records), in the step's order: the quest marks' sellers
+	// (questmarkssellers.go)
+	lackIDs  []int
 	ascended bool
 }
 
@@ -119,6 +123,7 @@ func (q *QuestEngine) planHandInLocked(p *entity.Player, st *database.QuestStep)
 	for _, id := range order {
 		if have := own[id] + standIn[id]; have < need[id] {
 			plan.lack = append(plan.lack, fmt.Sprintf("%d of item %d", need[id]-have, id))
+			plan.lackIDs = append(plan.lackIDs, id)
 		}
 	}
 	if p.Tunar < st.Tunar {

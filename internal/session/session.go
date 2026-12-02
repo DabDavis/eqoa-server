@@ -522,7 +522,8 @@ func (s *Session) SetNumberTags(on bool) {
 
 // SetNumberTagsLayout records the client's answer to the number tags' offer
 // as the tags' layout it reads: 0 none, 1 the kinds and the pet's bit, 2 the
-// merc's bit as well (entity/numbertags.go).
+// merc's bit as well, 3 both on a merc's own pet's damage
+// (entity/numbertags.go).
 func (s *Session) SetNumberTagsLayout(layout uint8) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

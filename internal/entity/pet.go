@@ -1454,7 +1454,13 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 			return
 		}
 		if tid := w.objectIDForEntityLocked(sess, t.ServerID); tid != 0 {
-			w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet()) }) // a merc's own pet's: its merc's line (dpsmerc.go)
+			told := kind.byPet()
+			if dpsMercOfPet(ps) != 0 {
+				told = kind.byMercPet() // a merc's own pet's, to the client alone (numbertags.go)
+			}
+			w.dpsByPetLocked(ps, func() {
+				w.sendDamageIndicationAs(sess, sess.PlayerObjectID(), -n, tid, kind.byPet(), told)
+			}) // a merc's own pet's: its merc's line (dpsmerc.go)
 		}
 	}
 	raw := n

@@ -1429,6 +1429,13 @@ func (w *World) sendGrantXP(sess *session.Session, level, xpInLevel int) {
 // whoever asked for tags; a heal of a kind (a positive amount) the same, as its
 // healing, at what it restored (dpsheal.go).
 func (w *World) sendDamageIndication(sess *session.Session, sourceObjectID uint32, amount int, targetObjectID uint32, kind numberKind) {
+	w.sendDamageIndicationAs(sess, sourceObjectID, amount, targetObjectID, kind, kind)
+}
+
+// sendDamageIndicationAs is sendDamageIndication, the meters counting the
+// figure as kind and the client told it as told (a merc's own pet's damage:
+// numbertags.go).
+func (w *World) sendDamageIndicationAs(sess *session.Session, sourceObjectID uint32, amount int, targetObjectID uint32, kind, told numberKind) {
 	if amount < 0 && targetObjectID == sess.PlayerObjectID() {
 		w.dpsTakenFigureLocked(w.sessionPlayerLocked(sess), -amount) // damage taken (dpstaken.go)
 	}
@@ -1444,7 +1451,7 @@ func (w *World) sendDamageIndication(sess *session.Session, sourceObjectID uint3
 	writer.WriteUint32(sourceObjectID)
 	writer.Write7BitEncodedInt64(int64(amount))
 	writer.WriteUint32(targetObjectID)
-	if b, ok := kind.wireByte(sess.NumberTagsLayout()); ok {
+	if b, ok := told.wireByte(sess.NumberTagsLayout()); ok {
 		writer.WriteByte(b)
 	}
 

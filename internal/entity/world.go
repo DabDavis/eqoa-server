@@ -135,6 +135,8 @@ type World struct {
 	noRoam noRoamState
 	// kickZones are the creatures whose template guards the ground round them (kickzone.go)
 	kickZones map[EntityID]*kickZoneState
+	// clouds are the clouds on the ground creatures' bursts left (groundcloud.go)
+	clouds []*groundCloud
 	// kinHealers are the creatures whose template heals their kin, for their
 	// heals out of their own fights (kinheal.go)
 	kinHealers map[EntityID]*NPC

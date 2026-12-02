@@ -63,39 +63,39 @@ func TestTrainingDummyFightsInRounds(t *testing.T) {
 		t.Fatalf("target %d, threats %v, enemy %d: the dummy fights the hitter and holds no aggro", c.npc.DummyTarget, c.npc.Threats, c.npc.CurrentEnemy)
 	}
 
-	// The round: the swing at once, Attack4 over its 6 s
+	// The round: the swing at once, Attack4 over its 6 s, its first hit with it
+	// (npcSwingHits: 0, 1, 2 and 3 s)
 	start := c.dummyTick(0)
 	want := unhex(t, "b100982e3101d0a12414007017000014ea9bda") // 0x00B1 dummy -> player, 0 more, 6000 ms, Attack4
-	if len(start) != 1 || !bytes.Equal(start[0], want) {
-		t.Fatalf("round start % X, want % X", start, want)
-	}
-	if got := c.dummyTick(499 * time.Millisecond); len(got) != 0 {
-		t.Fatalf("a hit before 0.5 s: %x", got)
+	if len(start) != 3 || !bytes.Equal(start[0], want) {
+		t.Fatalf("round start % X, want % X and the first hit", start, want)
 	}
 	// each hit 14 off and a 300 heal after it, within the most
-	first := c.dummyTick(500 * time.Millisecond)
-	if len(first) != 2 || !bytes.Equal(first[0], damageMsg(t, c.npcO, -14, c.me)) || !bytes.Equal(first[1], damageMsg(t, c.npcO, 300, c.me)) {
+	if first := start[1:]; !bytes.Equal(first[0], damageMsg(t, c.npcO, -14, c.me)) || !bytes.Equal(first[1], damageMsg(t, c.npcO, 300, c.me)) {
 		t.Fatalf("first hit %x", first)
 	}
 	if c.p.HP != 536 {
 		t.Errorf("HP %d after 500 -14 +300, want the most, 536", c.p.HP)
 	}
-	if got := c.dummyTick(2400 * time.Millisecond); len(got) != 6 {
-		t.Fatalf("hits at 1, 1.7 and 2.4 s: %d messages", len(got))
+	if got := c.dummyTick(999 * time.Millisecond); len(got) != 0 {
+		t.Fatalf("a second hit before 1 s: %x", got)
+	}
+	if got := c.dummyTick(3 * time.Second); len(got) != 6 {
+		t.Fatalf("hits at 1, 2 and 3 s: %d messages", len(got))
 	}
 	if got := c.dummyTick(5999 * time.Millisecond); len(got) != 0 {
 		t.Fatalf("more than four hits a round: %x", got)
 	}
-	if got := c.dummyTick(6 * time.Second); len(got) != 1 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat {
-		t.Fatalf("the second round's swing: %x", got)
+	if got := c.dummyTick(6 * time.Second); len(got) != 3 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat {
+		t.Fatalf("the second round's swing and first hit: %x", got)
 	}
 	// The player lets go: the dummy fights on, as the reference server's did, until
 	// the player walks out of its reach.
 	c.p.disengage()
-	if got := c.dummyTick(8400 * time.Millisecond); len(got) != 8 {
-		t.Errorf("the round's four hits after a letting go: %d messages", len(got))
+	if got := c.dummyTick(9 * time.Second); len(got) != 6 {
+		t.Errorf("the round's last three hits after a letting go: %d messages", len(got))
 	}
-	if got := c.dummyTick(12 * time.Second); len(got) != 1 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat {
+	if got := c.dummyTick(12 * time.Second); len(got) != 3 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat {
 		t.Errorf("no third round for a player still beside it: %x", got)
 	}
 	c.p.X += 20
@@ -110,9 +110,8 @@ func TestRegularDummyNoHeal(t *testing.T) {
 	c.w.mu.Lock()
 	c.w.dummyEngagedLocked(c.npc, c.p.ServerID, 1, c.at(0))
 	c.w.mu.Unlock()
-	c.dummyTick(0)
-	got := c.dummyTick(500 * time.Millisecond)
-	if len(got) != 1 || opOfMsg(got[0]) != protocol.OpcodeDamageIndication || c.p.HP >= 500 {
+	got := c.dummyTick(0) // its swing, its first hit with it
+	if len(got) != 2 || opOfMsg(got[1]) != protocol.OpcodeDamageIndication || c.p.HP >= 500 {
 		t.Errorf("a Regular Dummy's hit: %x, HP %d", got, c.p.HP)
 	}
 }
@@ -222,7 +221,7 @@ func TestADummyFightsItsMostHate(t *testing.T) {
 	r.w.dummyEngagedLocked(dummy, r.p.ServerID, 100, r.at(0))
 	r.w.dummyEngagedLocked(dummy, pet.ServerID, 300, r.at(0))
 	r.w.mu.Unlock()
-	// its round's hits come at 0.5, 1, 1.7 and 2.4 s
+	// its round's hits come at 0, 1, 2 and 3 s
 	hp := pet.HP
 	if got := foe(0, 600*time.Millisecond); got != pet.ServerID || pet.HP >= hp || r.p.HP != r.p.MaxHP {
 		t.Fatalf("300 of the pet's against 100 of its owner's: the dummy fights %d, pet HP %d -> %d, owner %d", got, hp, pet.HP, r.p.HP)
@@ -238,16 +237,16 @@ func TestADummyFightsItsMostHate(t *testing.T) {
 	r.w.mu.Lock()
 	r.w.petTopHateLocked(pet, dummy)
 	r.w.mu.Unlock()
-	if got := foe(1200*time.Millisecond, 1800*time.Millisecond); got != pet.ServerID || pet.HP >= hp {
+	if got := foe(1200*time.Millisecond, 2000*time.Millisecond); got != pet.ServerID || pet.HP >= hp {
 		t.Fatalf("after the pet's taunt the dummy fights %d, pet HP %d -> %d", got, hp, pet.HP)
 	}
 	// the pet out of its reach: its owner again; the owner out too: no one
 	pet.X += 30
-	if got := foe(1900*time.Millisecond, 1900*time.Millisecond); got != r.p.ServerID {
+	if got := foe(2100*time.Millisecond, 2100*time.Millisecond); got != r.p.ServerID {
 		t.Fatalf("the pet 30 off, the dummy fights %d", got)
 	}
 	r.p.X -= 30
-	if got := foe(2*time.Second, 2*time.Second); got != 0 || dummy.dummyHate != nil {
+	if got := foe(2200*time.Millisecond, 2200*time.Millisecond); got != 0 || dummy.dummyHate != nil {
 		t.Fatalf("everyone gone, the dummy fights %d (hate %v)", got, dummy.dummyHate)
 	}
 	// a Regular Dummy may kill a pet

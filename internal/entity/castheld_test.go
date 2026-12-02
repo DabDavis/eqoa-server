@@ -59,10 +59,10 @@ func TestACastingCreatureKeepsItsMeleeInReach(t *testing.T) {
 	if spells != 2 {
 		t.Errorf("%d spells landed, want Fire Storm and Burning Gaze", spells)
 	}
-	// its rounds of 3.2 s, a hit 0.5 s in, on their cadence through the casts
-	// (before, its round at 3.2 s was lost and the next began at 6.8 s: hits
-	// at 0.5 and 7.3 s alone)
-	if want := []time.Duration{500 * time.Millisecond, 3700 * time.Millisecond, 6900 * time.Millisecond}; fmt.Sprint(at) != fmt.Sprint(want) {
+	// its rounds of 3.2 s, a hit with each swing, on their cadence through the
+	// casts (before, its round at 3.2 s was lost and the next began at 6.8 s:
+	// two rounds' hits alone)
+	if want := []time.Duration{0, 3200 * time.Millisecond, 6400 * time.Millisecond}; fmt.Sprint(at) != fmt.Sprint(want) {
 		t.Errorf("melee hits at %v, want %v: its rounds on through the casts", at, want)
 	}
 	if swingsHeld != 0 || swingsFree == 0 {

@@ -52,8 +52,8 @@ const (
 	// sparNukeEvery is how many rounds go to a strike: every second one.
 	sparNukeEvery = 2
 	// sparStrikeAt is when in its round the strike comes: after the four
-	// hits (0.5 to 2.4 s), before the next round (6 s).
-	sparStrikeAt = 3 * time.Second
+	// hits (0 to 3 s: npcSwingHits), before the next round (6 s).
+	sparStrikeAt = 4 * time.Second
 	// sparStrikePerLevel is a strike's damage a level, before its spread
 	// (±20%) and the resist's share: a level 60's 600, a level 10's 100.
 	sparStrikePerLevel = 10

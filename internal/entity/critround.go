@@ -24,7 +24,8 @@ import "time"
 //     due time when that is later than critLands less the first hit's time; one round waits, however
 //     long the wind-up; its swing goes out when it begins;
 //   - a round that is the first at a new target (endRound: a target change) begins at once, or as a
-//     winding special lands, its first hit a first hit's time after that, never with the special.
+//     winding special lands, its first hit a first hit's time after that (npcSwingHits: with the
+//     special, after it in the same tick).
 //
 // The opening: a crit begun before any normal round of the fight is its opening crit.
 //
@@ -160,7 +161,7 @@ func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time
 	case f != nil && f.roundHeld:
 		f.roundHeld = false
 		if fresh {
-			start = f.critLands // a new target's: its first hit after the special's
+			start = f.critLands // a new target's: its first hit with the special, after it
 		} else if len(hits) > 0 {
 			if back := f.critLands.Add(-hits[0]); back.After(start) {
 				start = back // its first hit as the special lands

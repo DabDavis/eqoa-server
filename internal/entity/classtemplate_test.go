@@ -453,13 +453,14 @@ func TestTheMeleeKicksAndTheTankTakesLess(t *testing.T) {
 			}
 		}
 	}
-	// a two-hit creature's special (critswing.go): a red swing as it begins (2.5 s) and as it lands,
-	// 2 s on (4.5 s); the next round's (from 4 s, begun as the kick landed) at 6.5 s, its red swing
-	// shown as the round's swing (sent after the 4.5 s red one) ends (swingqueue.go)
-	if got, want := fmt.Sprint(kicks), ds(2500, 4500, 6600); got != want {
+	// a two-hit creature's special (critswing.go): a red swing as it begins (2 s: 1 s after the
+	// round's last hit, 1 s) and as it lands, 2 s on (4 s); the next round's (from 4 s, as the kick
+	// landed) at 6 s, its red swing shown as the round's swing (sent after the 4 s red one) ends
+	// (swingqueue.go)
+	if got, want := fmt.Sprint(kicks), ds(2000, 4000, 6100); got != want {
 		t.Errorf("the kicks' red swings at %v, want %v", got, want)
 	}
-	if got, want := fmt.Sprint(kickHits), ds(4500); got != want {
+	if got, want := fmt.Sprint(kickHits), ds(4000); got != want {
 		t.Errorf("the kick's 252 at %s, want %s", got, want)
 	}
 }

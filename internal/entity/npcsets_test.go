@@ -5,13 +5,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/session"
 )
 
 // setsWorld is a world of n quiet NPCs put in it the server's way, and a
-// player among them.
+// player among them (no session: a session manager of none, as the server's
+// always has one, for an NPC's hit, which lands as its round begins).
 func setsWorld(t *testing.T, n int) (*World, *Player) {
 	t.Helper()
 	w := NewWorld()
+	w.SessionManager = session.NewManager()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for i := 0; i < n; i++ {

@@ -110,7 +110,10 @@ type CMAbility struct {
 	// Static Destruction each replace Explode, Detonate, Annihilate, Nova
 	// and Supernova and each give the Fiery one, which the other then
 	// accepts (petition 1583, 2026-11-11: "Wizard lightning Nova CM
-	// line is missing")
+	// line is missing"). In remove_spells, whichever of them the book holds
+	// is taken out, and given back at the rank's removal (handlers'
+	// takeAbilitiesIDs, cmtaken.go): an Ascended spell standing for its base
+	// (Warlock's Wiggling Fingers, Heirloom petition 3826)
 	Alts []int
 }
 

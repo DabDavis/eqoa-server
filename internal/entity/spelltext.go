@@ -138,6 +138,17 @@ const (
 	StatHPFactor
 	StatOffMod
 	StatDefMod
+	// StatMind is the mind resist (ours, a GM's ask of 2026-12-02): a hidden
+	// resist for tuning creatures and abilities by hand. An effect, or a
+	// template's ability, proc or damage shield, that names it ("resist":
+	// "mind"; MIND) lands as if no resist were there: no creature resists it
+	// whole by its level (a resist debuff put on it always lands), none takes
+	// less of it but one whose template names MIND (resist_kind,
+	// taken_resist), and no player, pet or merc has any (a hit of it lands
+	// whole and its line names no resist). It is no stat: nothing raises or
+	// lowers it. Last, so no other Stat's number moves (saved effects and the
+	// formula's "resist" input carry the numbers)
+	StatMind
 )
 
 // SpellEffect is one effect of a spell as its line gives it: Amount, plus

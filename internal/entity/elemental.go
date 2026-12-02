@@ -133,8 +133,21 @@ func CurrentResistModel() ResistModel { return *resistModel.Load() }
 
 func legacyResists() bool { return resistModel.Load().Version == ResistModelLegacy }
 
-// elementStat is whether st is one of the six elements' resists.
-func elementStat(st Stat) bool { return st >= StatFR && st <= StatAR }
+// elementStat is whether st is a spell resist the model takes: the six
+// elements' and the mind resist (spelltext.go's StatMind: a creature's
+// template may name it; a player has none, so a hit of it lands whole).
+func elementStat(st Stat) bool { return st >= StatFR && st <= StatAR || st == StatMind }
+
+// playerSideResist is the resist a creature's hit on a player is cut by,
+// StatNone for none: the mind resist is no player's (spelltext.go's
+// StatMind), so a hit of it lands whole and its line names no resist; any
+// other as it is.
+func playerSideResist(st Stat) Stat {
+	if st == StatMind {
+		return StatNone
+	}
+	return st
+}
 
 // roundHalfUp is a positive figure rounded, a half up.
 func roundHalfUp(x float64) int { return int(math.Floor(x + 0.5)) }

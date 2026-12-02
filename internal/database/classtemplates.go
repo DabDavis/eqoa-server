@@ -1198,7 +1198,7 @@ func checkKindFields(n int, a TemplateAbility) error {
 	case math.IsNaN(a.Range) || math.IsInf(a.Range, 0) || a.Range < 0 || a.Range > 1000:
 		return fmt.Errorf("ability %d: range %.1f: 0 (%d) to 1000 units", n, a.Range, DefaultOutOfReachRange)
 	case !shieldResistKnown(a.Resist):
-		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or none", n, a.Resist)
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR, MIND or none", n, a.Resist)
 	case a.Resist != "" && k == AbilityWard:
 		return fmt.Errorf("ability %d: a ward's damage is pure: no resist", n)
 	case a.Resist != "" && a.Damage == 0 && k != AbilityVeil && !(k == AbilityProc && !pinned) && a.ProcChance <= 0:
@@ -1313,7 +1313,7 @@ func checkBossMoment(n int, a TemplateAbility) error {
 	case a.Tick == 0 && (a.TickAtCap != 0 || a.TickFor != 0):
 		return fmt.Errorf("ability %d: tick_at_cap and tick_for are a tick's", n)
 	case !shieldResistKnown(a.Resist) || a.Resist != "" && a.Tick == 0:
-		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR or DR, and a sethp's tick's alone", n, a.Resist)
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or MIND, and a sethp's tick's alone", n, a.Resist)
 	case len(a.Name) > StripNameMost:
 		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
 	case a.Chain || a.Spell != "" || a.SpellID != 0 || a.Line != "" || a.DamagePct != 0 || a.Below != 0 || a.HealPct != 0 ||
@@ -1565,7 +1565,7 @@ const (
 // shieldResistKnown is whether a template's shield_resist names a resist.
 func shieldResistKnown(s string) bool {
 	switch strings.ToUpper(strings.TrimSpace(s)) {
-	case "", "FR", "CR", "LR", "AR", "PR", "DR":
+	case "", "FR", "CR", "LR", "AR", "PR", "DR", "MIND": // MIND: the mind resist (ours, entity.StatMind)
 		return true
 	}
 	return false
@@ -1582,8 +1582,8 @@ func resistKindsKnown(s string) bool {
 	return true
 }
 
-// ResistKindPct reads one of a resist_kind's resists: its name (FR, CR, LR, AR, PR or
-// DR, upper case; "" for none) and its own percent, "LR:75", 1 to 100 (0 when it gives
+// ResistKindPct reads one of a resist_kind's resists: its name (FR, CR, LR, AR, PR,
+// DR or MIND, upper case; "" for none) and its own percent, "LR:75", 1 to 100 (0 when it gives
 // none, and resist_pct is its figure). A raid boss can so be very strong in one resist
 // and strong in the rest (QuestMasters' raid list, 2006: "Avatar of Fear- *LR* AR PR DR",
 // the star its strongest: tools/questmasters_1112.py). False for anything else.
@@ -1617,7 +1617,7 @@ func takenResistsKnown(s string) bool {
 	return true
 }
 
-// TakenResistPct reads one of a taken_resist's resists: its name (FR, CR, LR, AR, PR or DR,
+// TakenResistPct reads one of a taken_resist's resists: its name (FR, CR, LR, AR, PR, DR or MIND,
 // upper case) and the percent of its damage taken, "LR:115", 1 to 1000. False for anything else
 // (a resist with no percent too).
 func TakenResistPct(tok string) (kind string, pct int, ok bool) {
@@ -1651,7 +1651,7 @@ func CheckClassTemplate(t ClassTemplate) error {
 	case t.ShieldDamage < 0 || t.ShieldDamage > MaxTemplateShield:
 		return fmt.Errorf("shield_damage %d: 0 to %d a melee hit", t.ShieldDamage, MaxTemplateShield)
 	case !shieldResistKnown(t.ShieldResist):
-		return fmt.Errorf("shield_resist %q: FR, CR, LR, AR, PR, DR or none", t.ShieldResist)
+		return fmt.Errorf("shield_resist %q: FR, CR, LR, AR, PR, DR, MIND or none", t.ShieldResist)
 	case t.ProcChance < 0 || t.ProcChance > 100:
 		return fmt.Errorf("proc_chance %d: 0 to 100 percent of its melee hits", t.ProcChance)
 	case t.ProcDamage < 0 || t.ProcDamage > MaxTemplateShield:
@@ -1659,17 +1659,17 @@ func CheckClassTemplate(t ClassTemplate) error {
 	case t.ProcChance > 0 && t.ProcDamage == 0:
 		return fmt.Errorf("a proc on %d%% of its hits needs a proc_damage above 0", t.ProcChance)
 	case !shieldResistKnown(t.ProcResist):
-		return fmt.Errorf("proc_resist %q: FR, CR, LR, AR, PR, DR or none", t.ProcResist)
+		return fmt.Errorf("proc_resist %q: FR, CR, LR, AR, PR, DR, MIND or none", t.ProcResist)
 	case math.IsNaN(t.ResistFail) || t.ResistFail < 0 || t.ResistFail > MaxTemplateResistFail:
 		return fmt.Errorf("resist_fail %v: 0 to %d percent", t.ResistFail, MaxTemplateResistFail)
 	case !resistKindsKnown(t.ResistKind):
-		return fmt.Errorf("resist_kind %q: FR, CR, LR, AR, PR, DR, several with commas (each may have its own percent: LR:75), or none", t.ResistKind)
+		return fmt.Errorf("resist_kind %q: FR, CR, LR, AR, PR, DR, MIND, several with commas (each may have its own percent: LR:75), or none", t.ResistKind)
 	case t.ResistPct < 0 || t.ResistPct > 100:
 		return fmt.Errorf("resist_pct %d: 0 to 100 percent of spell damage of its kind", t.ResistPct)
 	case t.ResistPct > 0 && strings.TrimSpace(t.ResistKind) == "":
 		return fmt.Errorf("a resist_pct of %d needs a resist_kind", t.ResistPct)
 	case !takenResistsKnown(t.TakenResist):
-		return fmt.Errorf("taken_resist %q: FR, CR, LR, AR, PR or DR with the percent of its damage taken (1-1000), several with commas (LR:115), or none", t.TakenResist)
+		return fmt.Errorf("taken_resist %q: FR, CR, LR, AR, PR, DR or MIND with the percent of its damage taken (1-1000), several with commas (LR:115), or none", t.TakenResist)
 	case t.TakenPct < 1 || t.TakenPct > 1000:
 		return fmt.Errorf("taken_pct %d: 1 to 1000 percent of a melee hit on it", t.TakenPct)
 	case t.MeleeFixed < 0 || t.MeleeFixed > MaxTemplateShield:

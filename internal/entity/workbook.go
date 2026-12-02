@@ -436,8 +436,12 @@ func debuffScaled(e SpellEffect, npc *NPC, n int, now time.Time) int {
 }
 
 // npcSpellResistPct is the chance, in percent, a creature resists a workbook
-// effect of that resist from a caster of that level (the file's doc).
+// effect of that resist from a caster of that level (the file's doc); none
+// of the mind resist's (spelltext.go's StatMind).
 func npcSpellResistPct(casterLevel int, npc *NPC, st Stat, now time.Time) int {
+	if st == StatMind {
+		return 0
+	}
 	return max(procResistPct(casterLevel, npc.Level)-npcResistKindPct(npc, st, now), 0)
 }
 
@@ -497,13 +501,13 @@ func (w *World) resistLocked(cs *castState, caster *Player, casterSess *session.
 
 // workbookResist is the resist a templated creature's workbook spell's hit
 // on a player goes by (classtemplate.go): its first hit's, a player's resist
-// (FR to AR), else none.
+// (FR to AR, or the mind resist: elementStat), else none.
 func workbookResist(d *SpellDef) (Stat, bool) {
 	if !d.Workbook {
 		return StatNone, false
 	}
 	for _, e := range d.Effects {
-		if e.Kind == EffectHP && e.Amount < 0 && e.Resist >= StatFR && e.Resist <= StatAR {
+		if e.Kind == EffectHP && e.Amount < 0 && elementStat(e.Resist) {
 			return e.Resist, true
 		}
 	}

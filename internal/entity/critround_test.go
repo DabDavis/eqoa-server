@@ -9,7 +9,8 @@ import (
 // critRig is the template rig's Gnoll Brute at level 40 (Attack4: a round every
 // 6 s, hits at 0.5, 1, 1.7 and 2.4 s) on a template whose Critical Hit is ready
 // every 10 s, no jitter, 7.4 a level (296 at 40). Its body is not one the server
-// knows, so a crit's animation is critSwingDefault (2.7 s).
+// knows, so a crit's hit lands critHitDefault (1.35 s: the 1.4 s tick) after it
+// begins, two of the four swings of its animation (critSwingDefault, 2.7 s).
 type critRig struct {
 	*templateRig
 	brute *NPC
@@ -113,6 +114,12 @@ func (r *critRig) run(from, to time.Duration, logs map[*Player]*fightLog, at fun
 	}
 }
 
+// tickOf is the first of the rigs' 100 ms ticks at or after d: when what is due at d is seen.
+func tickOf(d time.Duration) time.Duration {
+	const tick = 100 * time.Millisecond
+	return (d + tick - 1) / tick * tick
+}
+
 func ds(ms ...int) string {
 	out := make([]time.Duration, len(ms))
 	for i, m := range ms {
@@ -121,14 +128,14 @@ func ds(ms ...int) string {
 	return fmt.Sprint(out)
 }
 
-// 1. The opening on one target: the crit begins on the first turn in reach and lands as its
-// animation ends (2.7 s); the first normal hit comes 2.1 s after that (4.8 s: the round from 4.3 s),
-// earlier than after a whole crit round (6.5 s). The crit is ready again 10 s after it began, in
-// the middle of no round's hits (10 s, the round from 4.3 s over at 10.3 s): the round due at 10.3 s
-// waits for it and its first hit lands with it at 12.7 s, after it in the same tick, the next round
-// one round on (18.2 s). The crit at 20 s comes in the middle of that round: its last hit (20.6 s)
-// lands on time inside the wind-up and the next round (24.2 s, first hit 24.7 s after the 22.7 s
-// landing) is not late.
+// 1. The opening on one target: the crit begins on the first turn in reach, and the fight's first
+// round begins on that same turn, its swing after the crit's visual; the round's hits land at their
+// times (0.5, 1, 1.7, 2.4 s) straight through the crit's wind-up, the crit landing among them, after
+// two of its swings (1.35 s: the 1.4 s tick), between the second and third. Nothing is held back:
+// the next round comes on time (6 s). The crit is ready again 10 s after it began, in no round's hits
+// (the round from 6 s over at 8.4 s), and lands at 11.4 s before the round due at 12 s, which is on
+// time. The crit at 20 s comes in the middle of the round from 18 s: its last hit (20.4 s) lands on
+// time inside the wind-up (to 21.4 s) and the next round (24 s) is not late.
 func TestTheOpeningCritAndTheRoundsBesideIt(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
@@ -139,18 +146,22 @@ func TestTheOpeningCritAndTheRoundsBesideIt(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(0, 10000, 20000); got != want {
 		t.Errorf("crits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(2700, 12700, 22700); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 11400, 21400); got != want {
 		t.Errorf("the crit's 296 at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(4300, 12700, 18200, 24200); got != want {
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 12000, 18000, 24000); got != want {
 		t.Errorf("round swings at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.hits), ds(4800, 5300, 6000, 6700, 12700, 13200, 13900, 14600, 18700, 19200, 19900, 20600,
-		24700, 25200, 25900, 26600); got != want {
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 12500, 13000, 13700, 14400,
+		18500, 19000, 19700, 20400, 24500, 25000, 25700, 26400); got != want {
 		t.Errorf("normal hits at %s, want %s", got, want)
 	}
-	if !inOrder(l.order, "critHit@12.7s", "hit@12.7s") {
-		t.Errorf("at 12.7 s the round's hit before the crit's: %v", l.order)
+	if !inOrder(l.order, "crit@0s", "swing@0s") || !inOrder(l.order, "hit@1s", "critHit@1.4s") ||
+		!inOrder(l.order, "critHit@1.4s", "hit@1.7s") {
+		t.Errorf("the opening: want the crit's visual, the round's swing, then the crit's hit between its second and third hits: %v", l.order)
+	}
+	if !inOrder(l.order, "crit@20s", "hit@20.4s") || !inOrder(l.order, "hit@20.4s", "critHit@21.4s") {
+		t.Errorf("the crit at 20 s: want the round's last hit inside its wind-up: %v", l.order)
 	}
 }
 
@@ -168,9 +179,9 @@ func inOrder(order []string, a, b string) bool {
 	return ia >= 0 && ib > ia
 }
 
-// 1. On a slow body (four swings of 1.5 s: a 6 s animation, as long as its round) the opening's
-// first hit comes when it did after a whole crit round, at 7 s: earlier than 2.1 s after the crit's
-// 6 s landing.
+// 1. On a slow body (four swings of 1.5 s: a 6 s animation, as long as its round) the opening crit
+// lands after two of them (3 s), after the first round's last hit (2.4 s): that round began with the
+// crit and lands whole at its times, and the next comes on time (6 s), nothing held back.
 func TestTheOpeningOnASlowBody(t *testing.T) {
 	withBodySwings(t)
 	r := newCritRig(t)
@@ -180,20 +191,57 @@ func TestTheOpeningOnASlowBody(t *testing.T) {
 	r.fight(r.brute, p.ServerID)
 	l := &fightLog{}
 	r.run(0, 9*time.Second, map[*Player]*fightLog{p: l}, nil)
-	if fmt.Sprint(l.crits) != ds(0) || fmt.Sprint(l.critHits) != ds(6000) {
-		t.Errorf("crit at %v landing at %v, want 0 s and 6 s", l.crits, l.critHits)
+	if fmt.Sprint(l.crits) != ds(0) || fmt.Sprint(l.critHits) != ds(3000) {
+		t.Errorf("crit at %v landing at %v, want 0 s and 3 s", l.crits, l.critHits)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(6500); got != want {
-		t.Errorf("the first round's swing at %s, want %s", got, want)
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000); got != want {
+		t.Errorf("round swings at %s, want %s", got, want)
 	}
-	if len(l.hits) == 0 || l.hits[0] != 7*time.Second {
-		t.Errorf("normal hits at %v, want the first at 7 s", l.hits)
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400); got != want {
+		t.Errorf("normal hits at %s, want %s", got, want)
 	}
 }
 
-// 2. An aggro change during the opening crit's wind-up: the crit still lands on the first player
-// (2.7 s); the new target's round begins as it lands, its first hit 0.5 s after (3.2 s); the first
-// player takes no normal hit.
+// 1. The opening as the live game's four-hit creatures fought it (2026-12-01): on a body as the
+// filmed ancient gharial's (bare-handed swings of 750 and 900 ms: its crit lands after those two,
+// 1.65 s in), the crit's visual and the first round's swing both at 0 s, the round's hits at 0.5, 1,
+// 1.7 and 2.4 s, the crit's damage at the first tick at or after 1.65 s (1.7 s), after the second
+// hit and before the third in that tick, and the next round's swing on time at 6 s.
+func TestTheOpeningLikeLive(t *testing.T) {
+	withBareBody(t, testFilmedBody, 750, 900, 750, 900)
+	r := newCritRig(t)
+	r.brute.ModelID = testFilmedBody
+	if d, a := critSwing(r.brute, templateSpecialFX), critAnimation(r.brute, templateSpecialFX); d != 1650*time.Millisecond ||
+		a != 3300*time.Millisecond {
+		t.Fatalf("the crit's hit %v into its %v animation, want 1.65 s into 3.3 s", d, a)
+	}
+	p, _ := r.player("Hero", 2001.5, 100)
+	p.AC = 1763
+	r.fight(r.brute, p.ServerID)
+	l := &fightLog{}
+	r.run(0, 7*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0); got != want {
+		t.Errorf("the crit's visual at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000); got != want {
+		t.Errorf("round swings at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500); got != want {
+		t.Errorf("normal hits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), fmt.Sprint([]time.Duration{tickOf(1650 * time.Millisecond)}); got != want {
+		t.Errorf("the crit's 296 at %s, want %s", got, want)
+	}
+	if !inOrder(l.order, "crit@0s", "swing@0s") || !inOrder(l.order, "hit@1s", "critHit@1.7s") ||
+		!inOrder(l.order, "critHit@1.7s", "hit@1.7s") {
+		t.Errorf("want the crit's visual, the round's swing, its two hits, the crit's hit, then its third: %v", l.order)
+	}
+}
+
+// 2. An aggro change during the opening crit's wind-up (1 s): the crit still lands on the first
+// player (1.4 s); the new target's round begins at once, not held by the opening's wind-up (1 s, its
+// first hit at 1.5 s, the next round at 7 s); the first player took only the first round's first hit
+// (0.5 s). No second opening crit: the clock runs on (the next at 10 s).
 func TestTheOpeningWithATargetChangeInTheWindUp(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
@@ -205,21 +253,26 @@ func TestTheOpeningWithATargetChangeInTheWindUp(t *testing.T) {
 			r.fight(r.brute, q.ServerID)
 		}
 	})
-	if fmt.Sprint(lp.critHits) != ds(2700) || len(lp.hits) != 0 {
-		t.Errorf("the first player: the crit at %v, normal hits %v; want the crit at 2.7 s and none", lp.critHits, lp.hits)
+	if fmt.Sprint(lp.critHits) != ds(1400) || fmt.Sprint(lp.hits) != ds(500) {
+		t.Errorf("the first player: the crit at %v, normal hits %v; want the crit at 1.4 s and a hit at 0.5 s", lp.critHits, lp.hits)
 	}
-	if len(lq.critHits) != 0 || len(lq.hits) == 0 || lq.hits[0] != 3200*time.Millisecond {
-		t.Errorf("the new target: crits %v, hits %v; want none and the first at 3.2 s", lq.critHits, lq.hits)
+	if len(lq.critHits) != 0 || fmt.Sprint(lq.hits) != ds(1500, 2000, 2700, 3400, 7500) {
+		t.Errorf("the new target: crits %v, hits %v; want none and hits from 1.5 s", lq.critHits, lq.hits)
 	}
-	if fmt.Sprint(lq.swings) != ds(2700) {
-		t.Errorf("the new target's swings at %v, want 2.7 s", lq.swings)
+	// the swings it sees: the first round's at the first player (0 s), then its own
+	if fmt.Sprint(lq.swings) != ds(0, 1000, 7000) {
+		t.Errorf("the new target's swings at %v, want 0, 1 and 7 s", lq.swings)
+	}
+	if fmt.Sprint(lq.crits) != ds(0) {
+		t.Errorf("crits seen by the new target at %v, want only the opening's at the first player (0 s)", lq.crits)
 	}
 }
 
-// 3. An aggro change after the opening crit lands and before the first round (3.5 s): the new
-// target's round begins at once; the first player takes no normal hit; the new target gets no
-// opening crit (the clock runs on: the next at 10 s).
-func TestTheOpeningWithATargetChangeBeforeTheFirstRound(t *testing.T) {
+// 3. An aggro change after the opening crit lands and the first round's hits, before the second round
+// (3.5 s): the new target's round begins at once; the first player took the first round whole and
+// takes no more normal hits; the new target gets no opening crit (the clock runs on: the next at
+// 10 s, whose wind-up holds the first hit, 10 s, of the round from 9.5 s).
+func TestTheOpeningWithATargetChangeBeforeTheSecondRound(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
 	q, _ := r.player("Other", 2001.5, 101)
@@ -230,11 +283,12 @@ func TestTheOpeningWithATargetChangeBeforeTheFirstRound(t *testing.T) {
 			r.fight(r.brute, q.ServerID)
 		}
 	})
-	if len(lp.hits) != 0 || fmt.Sprint(lp.critHits) != ds(2700) {
+	if fmt.Sprint(lp.hits) != ds(500, 1000, 1700, 2400) || fmt.Sprint(lp.critHits) != ds(1400) {
 		t.Errorf("the first player: normal hits %v, the crit %v", lp.hits, lp.critHits)
 	}
-	if fmt.Sprint(lq.swings) != ds(3500, 9500) || len(lq.hits) == 0 || lq.hits[0] != 4*time.Second {
-		t.Errorf("the new target: swings %v, hits %v; want rounds from 3.5 s and 9.5 s, the first hit at 4 s", lq.swings, lq.hits)
+	// the swings it sees: the first round's at the first player (0 s), then its own
+	if fmt.Sprint(lq.swings) != ds(0, 3500, 9500) || fmt.Sprint(lq.hits) != ds(4000, 4500, 5200, 5900) {
+		t.Errorf("the new target: swings %v, hits %v; want rounds from 3.5 s and 9.5 s, hits from 4 s", lq.swings, lq.hits)
 	}
 	var after []time.Duration // its crits seen since it turned (the opening's at the first player was seen too)
 	for _, d := range lq.crits {
@@ -247,65 +301,93 @@ func TestTheOpeningWithATargetChangeBeforeTheFirstRound(t *testing.T) {
 	}
 }
 
-// 4 and 5. A crit in the middle of a round, before its first hit (every 10.5 s: at 10.5 s, the
-// round from 10.3 s): that first hit waits and lands with the crit at 13.2 s, after it, the round set
-// back to 12.7 s, the next one round on (18.7 s). Then a crit at 21 s, in the round from 18.7 s
-// after its first hits: its last hit (21.1 s) lands on time, inside the wind-up, and the next round
-// (24.7 s) is not late, its first hit (25.2 s) after the 23.7 s landing.
+// 4 and 5. A later crit in the middle of a round, before its first hit (every 12.2 s: at 12.2 s,
+// the round from 12 s): that first hit waits and lands with the crit at 13.6 s (13.55 s), after it in
+// the same tick, the round set back to 13.05 s, its other hits and the next round (19.05 s: the
+// 19.1 s tick) following from there. And a later crit in a round after its first hits (every 13.5 s:
+// at 13.5 s, the round from 12 s): its last two hits (13.7 and 14.4 s) land on time, inside the
+// wind-up (to 14.9 s), and the next round (18 s) is not late.
 func TestACritInTheMiddleOfARound(t *testing.T) {
-	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 0, 10.5, 0, 0`)
+	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 0, 12.2, 0, 0`)
 	p, _ := r.player("Hero", 2001.5, 100)
 	p.AC = 1763
 	r.fight(r.brute, p.ServerID)
 	l := &fightLog{}
-	r.run(0, 26*time.Second, map[*Player]*fightLog{p: l}, nil)
-	if got, want := fmt.Sprint(l.crits), ds(0, 10500, 21000); got != want {
+	r.run(0, 21*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 12200); got != want {
+		t.Errorf("before its first hit: crits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 13600); got != want {
+		t.Errorf("before its first hit: crit hits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 12000, 19100); got != want {
+		t.Errorf("before its first hit: round swings at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 13600, 14100, 14800, 15500,
+		19600, 20100, 20800); got != want {
+		t.Errorf("before its first hit: normal hits at %s, want %s", got, want)
+	}
+	if !inOrder(l.order, "critHit@13.6s", "hit@13.6s") {
+		t.Errorf("at 13.6 s the round's hit before the crit's: %v", l.order)
+	}
+
+	r = newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 0, 13.5, 0, 0`)
+	p, _ = r.player("Hero", 2001.5, 100)
+	p.AC = 1763
+	r.fight(r.brute, p.ServerID)
+	l = &fightLog{}
+	r.run(0, 21*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 13500); got != want {
+		t.Errorf("after its first hits: crits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 14900); got != want {
+		t.Errorf("after its first hits: crit hits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 12000, 18000); got != want {
+		t.Errorf("after its first hits: round swings at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 12500, 13000, 13700, 14400,
+		18500, 19000, 19700, 20400); got != want {
+		t.Errorf("after its first hits: normal hits at %s, want %s", got, want)
+	}
+	if !inOrder(l.order, "crit@13.5s", "hit@13.7s") || !inOrder(l.order, "hit@14.4s", "critHit@14.9s") {
+		t.Errorf("want the round's last two hits inside the crit's wind-up: %v", l.order)
+	}
+}
+
+// 6. A round due in the last 0.5 s of a later crit's wind-up (every 11 s: the crit lands at 12.4 s
+// (12.35 s), the round due at 12 s) begins as the crit lands, keeping its due time: its first hit at
+// 12.5 s, not 0.5 s after the landing.
+func TestARoundDueAtAWindUpsEndKeepsItsTime(t *testing.T) {
+	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 0, 11, 0, 0`)
+	p, _ := r.player("Hero", 2001.5, 100)
+	p.AC = 1763
+	r.fight(r.brute, p.ServerID)
+	l := &fightLog{}
+	r.run(0, 15*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 11000); got != want {
 		t.Errorf("crits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(2700, 13200, 23700); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 12400); got != want {
 		t.Errorf("crit hits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(4300, 10300, 18700, 24700); got != want {
-		t.Errorf("round swings at %s, want %s", got, want)
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 12400); got != want {
+		t.Errorf("round swings at %s, want %s (the third sent as the crit lands)", got, want)
 	}
-	if got, want := fmt.Sprint(l.hits), ds(4800, 5300, 6000, 6700, 13200, 13700, 14400, 15100, 19200, 19700, 20400, 21100,
-		25200, 25700); got != want {
-		t.Errorf("normal hits at %s, want %s", got, want)
-	}
-	if !inOrder(l.order, "critHit@13.2s", "hit@13.2s") {
-		t.Errorf("at 13.2 s the round's hit before the crit's: %v", l.order)
-	}
-}
-
-// 6. A round due in the last 0.5 s of a wind-up (every 7.8 s: the crit lands at 10.5 s, the round
-// due at 10.3 s) begins as the crit lands, keeping its due time: its first hit at 10.8 s, not 10.5 s.
-func TestARoundDueAtAWindUpsEndKeepsItsTime(t *testing.T) {
-	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 0, 7.8, 0, 0`)
-	p, _ := r.player("Hero", 2001.5, 100)
-	p.AC = 1763
-	r.fight(r.brute, p.ServerID)
-	l := &fightLog{}
-	r.run(0, 12*time.Second, map[*Player]*fightLog{p: l}, nil)
-	if got, want := fmt.Sprint(l.crits), ds(0, 7800); got != want {
-		t.Errorf("crits at %s, want %s", got, want)
-	}
-	if got, want := fmt.Sprint(l.swings), ds(4300, 10500); got != want {
-		t.Errorf("round swings at %s, want %s (the second sent as the crit lands)", got, want)
-	}
-	if got, want := fmt.Sprint(l.hits), ds(4800, 5300, 6000, 6700, 10800, 11300); got != want {
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 12500, 13000, 13700, 14400); got != want {
 		t.Errorf("normal hits at %s, want %s", got, want)
 	}
 }
 
-// 6. A wind-up longer than a round holds back one round only: a slow body's 6 s crit at level 15
-// (Attack1: a 3.2 s round, its hit at 0.5 s). The opening's first hit at 7 s (the round from 6.5 s),
-// the next round from 9.7 s; the crit at 10 s, before that round's hit, lands at 16 s: the round
-// waits, set back to 15.5 s, its hit with the crit, and the next follows at 18.7 s (the rounds due
-// at 12.9 s and 16.1 s are not both held: one round waited).
+// 6. A later crit's wind-up longer than a round holds back one round only: a long body's 6 s crit
+// (two swings of 3 s) at level 15 (Attack1: a 3.2 s round, its hit at 0.5 s). The opening crit's
+// 6 s wind-up holds none: rounds from 0, 3.2 and 6.4 s, the next from 9.6 s; the crit at 10 s, before
+// that round's hit, lands at 16 s: the round waits, set back to 15.5 s, its hit with the crit, and
+// the next follows at 18.7 s (the rounds due at 12.8 s and 16 s are not both held: one round waited).
 func TestALongWindUpHoldsOneRound(t *testing.T) {
-	withBodySwings(t)
+	withBareBody(t, testLongBody, 3000, 3000, 3000, 3000)
 	r := newCritRigWith(t, 15, `'Critical Hit', 0, 5555, 0, 10, 0, 0`)
-	r.brute.ModelID = testSlowBody
+	r.brute.ModelID = testLongBody
 	p, _ := r.player("Hero", 2001.5, 100)
 	p.AC = 1763
 	r.fight(r.brute, p.ServerID)
@@ -314,16 +396,69 @@ func TestALongWindUpHoldsOneRound(t *testing.T) {
 	if got, want := fmt.Sprint(l.critHits), ds(6000, 16000); got != want {
 		t.Errorf("crit hits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.hits), ds(7000, 16000, 19200); got != want {
+	if got, want := fmt.Sprint(l.hits), ds(500, 3700, 6900, 16000, 19200); got != want {
 		t.Errorf("normal hits at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(6500, 9700, 18700); got != want {
+	if got, want := fmt.Sprint(l.swings), ds(0, 3200, 6400, 9600, 18700); got != want {
 		t.Errorf("round swings at %s, want %s", got, want)
 	}
 }
 
-// twoHitBody's swings: bare-handed, Attack2 is actions 22 then 23, the red swing 23.
-const testTwoHitBody = 0x0A000003
+// 6. Only the opening crit's wind-up holds no round: a chance special begun after it holds rounds
+// as any later special's does. A long body (two swings of 3 s: a 6 s wind-up), Attack4, a chance
+// special every round (1 s after its last hit), the crit every 30 s. The opening crit (0 s, landing
+// 6 s) holds nothing: the first round's hits at 0.5, 1, 1.7 and 2.4 s, the next round at 6 s; that
+// round's chance due at 3.4 s is lost behind it. The round from 6 s's chance begins at 9.4 s and
+// lands at 15.4 s: the round due at 12 s waits, set back to 14.9 s, its first hit with the special
+// (15.4 s, after it), the rest from there. Its own chance (18.3 s, landing 24.3 s) holds the next,
+// due at 20.9 s, the same way: set back to 23.8 s, its first hit with that special at 24.3 s.
+func TestAChanceSpecialAfterTheOpeningHoldsItsRound(t *testing.T) {
+	withBareBody(t, testLongBody, 3000, 3000, 3000, 3000)
+	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 100, 30, 0, 0`)
+	r.brute.ModelID = testLongBody
+	p, _ := r.player("Hero", 2001.5, 100)
+	p.AC = 1763
+	r.fight(r.brute, p.ServerID)
+	l := &fightLog{}
+	r.run(0, 27*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 9400, 18300); got != want {
+		t.Errorf("specials at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(6000, 15400, 24300); got != want {
+		t.Errorf("their hits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 15400, 24300); got != want {
+		t.Errorf("round swings at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 15400, 15900, 16600, 17300,
+		24300, 24800, 25500, 26200); got != want {
+		t.Errorf("normal hits at %s, want %s", got, want)
+	}
+	if !inOrder(l.order, "critHit@15.4s", "hit@15.4s") || !inOrder(l.order, "critHit@24.3s", "hit@24.3s") {
+		t.Errorf("a waiting round's first hit before the special's: %v", l.order)
+	}
+}
+
+const (
+	// twoHitBody's swings: bare-handed, Attack2 is actions 22 then 23, the red swing 23.
+	testTwoHitBody = 0x0A000003
+	// testLongBody holds nothing, its bare-handed swings set by the test (withBareBody).
+	testLongBody = 0x0A000004
+	// testFilmedBody is as the filmed ancient gharial's body (swings.txt): bare-handed, actions 22
+	// and 24 of 750 ms, 23 and 25 of 900 ms.
+	testFilmedBody = 0x0A000005
+)
+
+// withBareBody gives the server one body for one test, holding nothing: its bare-handed swings,
+// actions 22, 23, 24 and 25 (the crit's visual plays them in that order, its hit landing as the
+// second ends), of these lengths in ms.
+func withBareBody(t *testing.T, body uint32, a22, a23, a24, a25 int) {
+	t.Helper()
+	was := bodySwings.Load()
+	t.Cleanup(func() { bodySwings.Store(was) })
+	ms := func(v int) time.Duration { return time.Duration(v) * time.Millisecond }
+	SetBodySwings(map[uint32]BodySwings{body: {Actions: map[int]time.Duration{22: ms(a22), 23: ms(a23), 24: ms(a24), 25: ms(a25)}}})
+}
 
 func withTwoHitBody(t *testing.T, ms int) {
 	t.Helper()
@@ -412,9 +547,10 @@ func TestATwoHitCreaturesLateSwingsAreDropped(t *testing.T) {
 	}
 }
 
-// 8. The other creatures' crits keep their hit's time and visual: a four-hit one's at the end of its
-// four swings (2.7 s on a body not known), a one-hit one's the same; a two-hit creature that shoots,
-// or whose special has a visual of its own (a shot: 0.7 s), as before.
+// 8. The other creatures' crits keep their hit's time (critSwing) and visual: a four-hit one's after
+// the first two of its four swings (1.35 s on a body not known: the 1.4 s tick), a one-hit one's the
+// same; a two-hit creature that shoots the same, and one whose special has a visual of its own (a
+// shot: 0.7 s) at that visual's time.
 func TestOtherCreaturesCritsKeepTheirTimes(t *testing.T) {
 	const shot = 0x45EAC4A3
 	for _, c := range []struct {
@@ -424,9 +560,9 @@ func TestOtherCreaturesCritsKeepTheirTimes(t *testing.T) {
 		shoots bool
 		lands  time.Duration
 	}{
-		{"four hits", 40, 0, false, critSwingDefault},
-		{"one hit", 15, 0, false, critSwingDefault},
-		{"two hits, shooting", 25, 0, true, critSwingDefault},
+		{"four hits", 40, 0, false, tickOf(critHitDefault)},
+		{"one hit", 15, 0, false, tickOf(critHitDefault)},
+		{"two hits, shooting", 25, 0, true, tickOf(critHitDefault)},
 		{"two hits, a visual of its own", 25, shot, false, 700 * time.Millisecond},
 	} {
 		r := newCritRigWith(t, c.level, fmt.Sprintf(`'Critical Hit', 0, 5555, 0, 10, 0, %d`, c.fx))
@@ -461,33 +597,40 @@ func TestOtherCreaturesCritsKeepTheirTimes(t *testing.T) {
 	}
 }
 
-// 9. No special overlaps another: a chance special (every round, 1 s after its last hit) due while
-// the crit winds up waits for it, and is lost when the wind-up outlasts its 1 s; the crit ready
-// while a chance special winds up waits for that one's hit.
+// 9. No special overlaps another: a chance special (every round, 1 s after its last hit: 3.4 s into
+// it) due while the crit winds up waits for it, and is lost when the wind-up outlasts its 1 s; the
+// crit ready while a chance special winds up waits for that one's hit.
 func TestNoSpecialOverlapsAnother(t *testing.T) {
-	// a crit every 7 s: at 7 s, landing 9.7 s; the round from 4.3 s's chance due at 7.7 s is lost
-	// (1 s on, still winding); the round from 10.3 s's at 13.7 s begins, and the crit ready at 14 s
-	// waits for its hit.
-	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 100, 7, 0, 0`)
+	// a crit every 9.2 s: the opening's lands at 1.4 s, the round from 0's chance at 3.4 s begins;
+	// the crit at 9.2 s lands at 10.6 s (10.55 s), so the round from 6 s's chance due at 9.4 s is lost
+	// (1 s on, at 10.5 s, still winding); the round from 12 s's at 15.4 s begins.
+	r := newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 100, 9.2, 0, 0`)
 	p, _ := r.player("Hero", 2001.5, 100)
 	p.AC = 1763
 	r.fight(r.brute, p.ServerID)
 	l := &fightLog{}
-	r.run(0, 15*time.Second, map[*Player]*fightLog{p: l}, nil)
-	if got, want := fmt.Sprint(l.crits), ds(0, 7000, 13700); got != want {
+	r.run(0, 17*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 3400, 9200, 15400); got != want {
 		t.Errorf("specials at %s, want %s", got, want)
 	}
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 4800, 10600, 16800); got != want {
+		t.Errorf("their hits at %s, want %s", got, want)
+	}
 	noOverlap(t, l)
-	// a crit every 8 s: the chance special at 7.7 s winds up until 10.4 s; the crit ready at 8 s
-	// begins as it lands
-	r = newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 100, 8, 0, 0`)
+	// a crit every 8.2 s: the crit at 8.2 s lands at 9.6 s (9.55 s); the round from 6 s's chance due
+	// at 9.4 s waits for it and begins as it lands (9.6 s), within its 1 s. The round from 12 s's
+	// chance at 15.4 s winds up until 16.8 s (16.75 s); the crit ready at 16.4 s begins as it lands.
+	r = newCritRigWith(t, 40, `'Critical Hit', 0, 5555, 100, 8.2, 0, 0`)
 	p, _ = r.player("Hero", 2001.5, 100)
 	p.AC = 1763
 	r.fight(r.brute, p.ServerID)
 	l = &fightLog{}
-	r.run(0, 11*time.Second, map[*Player]*fightLog{p: l}, nil)
-	if got, want := fmt.Sprint(l.crits), ds(0, 7700, 10400); got != want {
+	r.run(0, 18*time.Second, map[*Player]*fightLog{p: l}, nil)
+	if got, want := fmt.Sprint(l.crits), ds(0, 3400, 8200, 9600, 15400, 16800); got != want {
 		t.Errorf("specials at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.critHits), ds(1400, 4800, 9600, 11000, 16800); got != want {
+		t.Errorf("their hits at %s, want %s", got, want)
 	}
 	noOverlap(t, l)
 }
@@ -520,8 +663,8 @@ func TestACastingCreatureBeginsNoCrit(t *testing.T) {
 	}
 }
 
-// 9. Stepping away does not dodge a crit begun: it lands on the player out of reach. A crit is still
-// dropped for its old reasons (here its creature's death).
+// 9. Stepping away does not dodge a crit begun: it lands on the player out of reach (1.4 s). A crit
+// is still dropped for its old reasons (here its creature's death at 1 s, in its wind-up).
 func TestSteppingAwayDoesNotDodgeACrit(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
@@ -533,8 +676,8 @@ func TestSteppingAwayDoesNotDodgeACrit(t *testing.T) {
 			p.X = r.brute.X + 15
 		}
 	})
-	if fmt.Sprint(l.crits) != ds(0) || fmt.Sprint(l.critHits) != ds(2700) {
-		t.Errorf("the crit at %v landing at %v, want 0 s and 2.7 s", l.crits, l.critHits)
+	if fmt.Sprint(l.crits) != ds(0) || fmt.Sprint(l.critHits) != ds(1400) {
+		t.Errorf("the crit at %v landing at %v, want 0 s and 1.4 s", l.crits, l.critHits)
 	}
 	r = newCritRig(t)
 	p, _ = r.player("Hero", 2001.5, 100)
@@ -569,9 +712,10 @@ func TestACritWaitsForReach(t *testing.T) {
 	}
 }
 
-// 10. The same rules against a player's pet: the opening crit on it and its first round 2.1 s after
-// the crit lands; a later crit's waiting round; and a target change in the wind-up to the pet's
-// owner, whose round begins as the crit lands.
+// 10. The same rules against a player's pet: the opening crit on it with its first round begun on
+// the same turn, the round's hits through the wind-up and the crit landing among them (1.4 s); a
+// later crit (10 s, landing 11.4 s) and the rounds on time; and a target change in the opening's
+// wind-up to the pet's owner, whose round begins at once.
 func TestCritRulesOnAPet(t *testing.T) {
 	r := newCritRig(t)
 	owner, sess := r.player("Owner", 2001.5, 101)
@@ -581,28 +725,31 @@ func TestCritRulesOnAPet(t *testing.T) {
 	r.fight(r.brute, pet.ServerID)
 	l := &fightLog{}
 	taken := map[time.Duration]int{}
+	var hurt []time.Duration // the ticks the pet lost hit points in
 	hp := pet.HP
 	for d := time.Duration(0); d < 20*time.Second; d += 100 * time.Millisecond {
 		r.tick(d)
 		l.take(r, d, drain(sess))
 		taken[d] = hp - pet.HP
+		if taken[d] != 0 {
+			hurt = append(hurt, d)
+		}
 		hp = pet.HP
 	}
 	if got, want := fmt.Sprint(l.crits), ds(0, 10000); got != want {
 		t.Errorf("crits on the pet at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.swings), ds(4300, 12700, 18200); got != want {
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 12000, 18000); got != want {
 		t.Errorf("round swings at the pet at %s, want %s", got, want)
 	}
-	for _, at := range []time.Duration{2700 * time.Millisecond, 12700 * time.Millisecond} {
-		if taken[at] < 296 {
-			t.Errorf("the pet took %d at %v, want the crit's 296 and more", taken[at], at)
+	for _, at := range []time.Duration{1400 * time.Millisecond, 11400 * time.Millisecond} {
+		if taken[at] != 296 {
+			t.Errorf("the pet took %d at %v, want the crit's 296 alone", taken[at], at)
 		}
 	}
-	for at := time.Duration(0); at < 4800*time.Millisecond; at += 100 * time.Millisecond {
-		if n := taken[at]; n != 0 && at != 2700*time.Millisecond {
-			t.Errorf("the pet took %d at %v, before the opening's first hit (4.8 s)", n, at)
-		}
+	if got, want := fmt.Sprint(hurt), ds(500, 1000, 1400, 1700, 2400, 6500, 7000, 7700, 8400, 11400, 12500, 13000, 13700, 14400,
+		18500, 19000, 19700); got != want {
+		t.Errorf("the pet hit at %s, want %s", got, want)
 	}
 
 	// the target change in the opening's wind-up, from the pet to its owner
@@ -627,11 +774,15 @@ func TestCritRulesOnAPet(t *testing.T) {
 		}
 		hp = pet.HP
 	}
-	if fmt.Sprint(petHit) != ds(2700) {
-		t.Errorf("the pet hit at %v, want only the crit at 2.7 s", petHit)
+	if fmt.Sprint(petHit) != ds(500, 1400) {
+		t.Errorf("the pet hit at %v, want the first round's first hit (0.5 s) and the crit (1.4 s)", petHit)
 	}
-	if len(l.hits) == 0 || l.hits[0] != 3200*time.Millisecond {
-		t.Errorf("the owner's hits at %v, want the first at 3.2 s", l.hits)
+	if fmt.Sprint(l.hits) != ds(1500, 2000, 2700, 3400) || len(l.critHits) != 0 {
+		t.Errorf("the owner's hits at %v, the crit's %v; want hits from 1.5 s and no crit", l.hits, l.critHits)
+	}
+	// the swings the owner sees: the first round's at the pet (0 s), then his own from 1 s
+	if fmt.Sprint(l.swings) != ds(0, 1000) {
+		t.Errorf("round swings at %v, want 0 and 1 s", l.swings)
 	}
 }
 
@@ -653,7 +804,7 @@ func TestEveryEngagementOpensWithTheCrit(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(0, 4100); got != want {
 		t.Errorf("crits at %s, want %s (the second fight's opening at 4.1 s)", got, want)
 	}
-	// the target changes at 7 s, after the crit landed (6.8 s): the new round at once, no crit
+	// the target changes at 7 s, after the crit landed (5.5 s): the new round at once, no crit
 	r.fight(r.brute, q.ServerID)
 	r.run(7*time.Second, 12*time.Second, map[*Player]*fightLog{q: lq}, nil)
 	if len(lq.crits) != 0 || fmt.Sprint(lq.swings) != ds(7000) {

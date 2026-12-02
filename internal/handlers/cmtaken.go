@@ -44,8 +44,13 @@ func (h *ClassMasteryHandler) noteTaken(serverID uint32, ranks []*entity.CMRank,
 		}
 		var mine []int
 		for _, a := range takes {
-			if a.SpellID > 0 && gone[a.SpellID] {
-				mine = append(mine, a.SpellID)
+			if a.SpellID <= 0 {
+				continue
+			}
+			for _, id := range append([]int{a.SpellID}, a.Alts...) { // the one the book held (takeAbilitiesIDs)
+				if id > 0 && gone[id] {
+					mine = append(mine, id)
+				}
 			}
 		}
 		if err := ts.NoteCMTaken(serverID, r.ID, mine); err != nil {
@@ -71,27 +76,42 @@ func (h *ClassMasteryHandler) heldBack(serverID uint32, removed []int, back []en
 		return back
 	}
 	// each spell: whether a removed rank without a row replaces it (back as before), or a
-	// tracked one took it
+	// tracked one took it (an ability's stand-in among them: the one the book held,
+	// takeAbilitiesIDs)
 	asBefore, took := map[int]bool{}, map[int]bool{}
 	for _, r := range h.ranksOf(removed) {
 		_, takes := r.BookChange()
 		set, tracked := taken[r.ID]
 		for _, a := range takes {
-			switch {
-			case !tracked:
+			if !tracked {
 				asBefore[a.SpellID] = true
-			case set[a.SpellID]:
-				took[a.SpellID] = true
+				continue
+			}
+			for _, id := range append([]int{a.SpellID}, a.Alts...) {
+				if set[id] {
+					took[id] = true
+				}
 			}
 		}
 	}
 	var out []entity.CMAbility
 	for _, a := range back {
-		if a.SpellID <= 0 || asBefore[a.SpellID] || took[a.SpellID] {
+		if a.SpellID <= 0 || asBefore[a.SpellID] {
 			out = append(out, a)
 			continue
 		}
-		log.Printf("ClassMastery: character %d never had %s before its mastery: not given back", serverID, a.Name)
+		// what was taken goes back: the spell itself, or the stand-in the book held in
+		// its place (an Ascended Fingers for Warlock's Wiggling Fingers)
+		given := false
+		for _, id := range append([]int{a.SpellID}, a.Alts...) {
+			if id > 0 && took[id] {
+				out = append(out, entity.CMAbility{Name: a.Name, Level: a.Level, SpellID: id})
+				given = true
+			}
+		}
+		if !given {
+			log.Printf("ClassMastery: character %d never had %s before its mastery: not given back", serverID, a.Name)
+		}
 	}
 	if err := ts.ClearCMTaken(serverID, removed); err != nil {
 		log.Printf("ClassMastery: character %d: what its masteries took not forgotten: %v", serverID, err)

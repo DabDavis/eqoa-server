@@ -55,6 +55,10 @@ type KeptExtras struct {
 	// at the resume those steps are owed theirs again, made before the player at
 	// once (questevents.go's respawnLost; petition 2569: owt gone mid-trial).
 	QuestSpawns [][2]int `json:"quest_spawns,omitempty"`
+	// QuestPorts: of those, the ports (entity/port.go) a fresh spawn would not
+	// have: on its port's place, bound by a rune (questrune.go). Put back on
+	// the spawns made again
+	QuestPorts []KeptQuestPort `json:"quest_ports,omitempty"`
 	// LootOpen: its client has a corpse's window open (ResumeCharacter closes it)
 	LootOpen bool `json:"loot_open,omitempty"`
 	// Trading: it was in a trade, asked or open. A trade does not come
@@ -141,6 +145,7 @@ func KeepExtras(sess *session.Session, p *entity.Player) KeptExtras {
 		k.QuestMarks, k.QuestProgress = q.keptFlags(p)
 		k.QuestHeadMarks = q.headMarksOn(p)
 		k.QuestSpawns = q.standingSpawns(p.CharServerID)
+		k.QuestPorts = q.standingPorts(p.CharServerID)
 	}
 	if h := keepWindows.Load(); h != nil {
 		ls := h.loots()
@@ -474,6 +479,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	resumeMailOffer(sess)
 	if q := Quests(); q != nil {
 		q.oweSpawns(player.CharServerID, ex.QuestSpawns)
+		q.owePorts(player.CharServerID, ex.QuestPorts)
 	}
 	if q := Quests(); q != nil && QoLOnFor(sess) {
 		if ex.QuestMarks {

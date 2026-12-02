@@ -312,6 +312,32 @@ const (
 	// EventBack (a give or show step's, on lacking): the setback, when the step's NPC is talked to without
 	// what the step needs. Nivaan D'Tarin met without the Delegate's sealed letter.
 	EventBack = "back"
+	// EventBind (a step's, on its start: held while the step is the one to do): a rune that binds the step's own
+	// spawn of NPC where it stands (entity/port.go; Graal the Leviathan's Rune of Earth and Rune of Tide, as the
+	// live game's players used them: walked up to him "just out of aggro range" before anyone pulled him, by the
+	// one who raised him; handlers/questrune.go). A player on the step who holds one of Items (pattern ids, comma
+	// separated; one is used) and comes within Radius (0: BindReach) of its group's spawn of NPC alive and not
+	// yet bound uses one: the spawn's raiser, nobody fighting it, binds it (rooted, no port for the rest of its
+	// life) on To's side ("spawn", or "" its spawn; "port" its port's place: AbilityPort's To), and Text is said
+	// (none: BindDoneLine); anyone else, or with its fight begun, loses the item for nothing, and Says is said
+	// (none: BindFailLine). %p the player's name, %n the NPC's, %i the item's. Once each coming within; the
+	// first of a step's bind events whose item is held is the one used.
+	EventBind = "bind"
+)
+
+// BindReach is a bind event's radius when it names none (ours: past a creature's sight, 18, as "just out of
+// aggro range").
+const BindReach = 25
+
+// MostBindReach is the widest a bind event's radius may be.
+const MostBindReach = 200
+
+// The bind event's lines with none of its own (ours), and the sides its To names.
+const (
+	BindDoneLine = "%n is held fast. Your %i crumbles."
+	BindFailLine = "%n swallows your %i. Nothing happens."
+	BindToSpawn  = "spawn"
+	BindToPort   = "port"
 )
 
 // EventLacking is a give or show step's time when its NPC is talked to while the player lacks what the step
@@ -342,7 +368,7 @@ const TeleportMainland = "mainland"
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
 	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -360,14 +386,14 @@ func DoesStep(st *QuestStep) bool {
 type QuestEvent struct {
 	On     string `json:"on"`               // when: accept or finish (a quest's), start, done, lacking or near (a step's)
 	Do     string `json:"do"`               // what: popup, say, give, spawn, attack, visual, teleport, vampire
-	Text   string `json:"text,omitempty"`   // popup, say: the words (%p the player's name); trigger: said when its lock is held
+	Text   string `json:"text,omitempty"`   // popup, say: the words (%p the player's name); trigger: said when its lock is held; bind: said as it binds
 	Answer string `json:"answer,omitempty"` // popup: its one answer ("OK" when none)
 	NPC    string `json:"npc,omitempty"`    // say: who says it (nobody: no name before it); spawn: whom; attack: who (none: the step's target)
 	// Trigger (trigger): the name of the row of gmtriggers it fires
 	Trigger string `json:"trigger,omitempty"`
 	// Spell (cast): the spell's id (spellpattern; its effects its spelleffect row's)
 	Spell int    `json:"spell,omitempty"`
-	Items string `json:"items,omitempty"` // give: patternid*count, comma separated
+	Items string `json:"items,omitempty"` // give: patternid*count, comma separated; bind: the pattern ids of the items that bind
 	// UnlessHeld (give): only what the player's inventory lacks of them, so a quest's
 	// kit handed out again when the quest is taken again tops up what was used
 	UnlessHeld bool `json:"unless_held,omitempty"`
@@ -400,7 +426,9 @@ type QuestEvent struct {
 	// To (teleport): "mainland" sends the player to its race's spot on the disc's
 	// worlds instead of World/X/Y/Z: its wire race's start row for its class
 	// (SQLiteCharacterStore.MainlandPlace), where it would have started before
-	// its race had a homeland, by its class's guild; a homeland's gatekeeper
+	// its race had a homeland, by its class's guild; a homeland's gatekeeper.
+	// (bind) the side it binds its NPC on: "spawn" (or none) its spawn, "port"
+	// its port's place (EventBind)
 	To string `json:"to,omitempty"`
 	// Bind (teleport): the player bound where it lands, as a spiritmaster binds
 	// (NPC: who bound it, for the log; none: the quest's giver), so Return Home
@@ -430,7 +458,8 @@ type QuestEvent struct {
 	// its scope takes who is on the step and holds what it needs (petition 1617, the
 	// Froglok Herbalist's brew, "Since the popups have an Area of Effect, your quest
 	// will still be advanced if you have the necessary items"); the step done so
-	// does not fire it again. Says: what the step's NPC says as it fires.
+	// does not fire it again. Says: what the step's NPC says as it fires; (bind)
+	// what is said when its item is used for nothing (EventBind).
 	Hold bool   `json:"hold,omitempty"`
 	Says string `json:"says,omitempty"`
 	// PutBack (trigger): when the encounter the trigger raises ends without its
@@ -450,7 +479,8 @@ type QuestEvent struct {
 	// took is earned back
 	Regain bool `json:"regain,omitempty"`
 	// Radius (ward): how near its place the player may not come; (near) how near its place (World, X, Z; or the
-	// step's when X and Z are 0) the player stands for its events to run (EventNear)
+	// step's when X and Z are 0) the player stands for its events to run (EventNear); (bind) how near its NPC
+	// the player comes to use its item (EventBind; 0: BindReach)
 	Radius float32 `json:"radius,omitempty"`
 }
 
@@ -647,6 +677,22 @@ func EventProblems(s string, step bool) []string {
 			}
 			if len(nonEmptyParts(e.Factions)) != len(ParseFactionDeltas(e.Factions)) {
 				add(i, "%s's factions %q are not \"Faction Name:-75\", comma separated", e.Do, e.Factions)
+			}
+		case EventBind:
+			if !step || e.On != EventStart {
+				add(i, "a bind is a step's, on its start: held while the step is the one to do")
+			}
+			if strings.TrimSpace(e.NPC) == "" {
+				add(i, "bind names no NPC (the step's spawn it binds)")
+			}
+			if len(ParseItemCounts(e.Items)) == 0 {
+				add(i, "bind names no items (pattern ids, comma separated: one held is used)")
+			}
+			if e.Radius < 0 || e.Radius > MostBindReach {
+				add(i, "bind's radius %g is not 0 (%d) to %d", e.Radius, BindReach, MostBindReach)
+			}
+			if to := strings.ToLower(strings.TrimSpace(e.To)); to != "" && to != BindToSpawn && to != BindToPort {
+				add(i, "bind's to %q is not %q (its spawn, the default) or %q (its port's place)", e.To, BindToSpawn, BindToPort)
 			}
 		case EventClassQuest:
 			if step || e.On != EventFinish {

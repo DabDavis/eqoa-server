@@ -92,7 +92,7 @@ func TestMercBardKeepsSongsUp(t *testing.T) {
 			sung = append(sung, d)
 		}
 	}
-	// 30 s songs, cast again mercSongLead and its cast before they end
+	// 30 s songs, each cast again to land as the last ends
 	if len(sung) < 3 {
 		t.Fatalf("the anthem sung at %v over 90 s: want it kept up", sung)
 	}

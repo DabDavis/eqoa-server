@@ -33,6 +33,8 @@ func shieldResistStat(s string) Stat {
 		return StatPR
 	case "DR":
 		return StatDR
+	case "MIND":
+		return StatMind
 	}
 	return StatNone
 }
@@ -50,7 +52,7 @@ func (w *World) creatureShieldLocked(sess *session.Session, p *Player, npc *NPC,
 		return false // a bow's shot
 	}
 	taken, words := npc.shared(t.ShieldDamage), "" // an add's at its share (summon.go)
-	if st := shieldResistStat(t.ShieldResist); st != StatNone {
+	if st := playerSideResist(shieldResistStat(t.ShieldResist)); st != StatNone {
 		res := resolvePlayerElemental(playerElem{d0: taken, resist: p.StatNow(st), tmpl: t}) // elemental.go
 		taken = res.Taken
 		words = " (" + resistWords(res.Share, res.How) + ")"
@@ -137,7 +139,7 @@ func (w *World) creatureProcLocked(sess *session.Session, p *Player, npc *NPC, n
 // names ("" none), its 0x00B1, a line and any death. It reports whether the player died of it.
 func (w *World) creatureProcHitLocked(sess *session.Session, p *Player, npc *NPC, name string, damage int, resist string, now time.Time) bool {
 	taken, words := damage, ""
-	if st := shieldResistStat(resist); st != StatNone {
+	if st := playerSideResist(shieldResistStat(resist)); st != StatNone {
 		res := resolvePlayerElemental(playerElem{d0: taken, resist: p.StatNow(st), tmpl: npc.tmpl}) // elemental.go
 		taken = res.Taken
 		words = " (" + resistWords(res.Share, res.How) + ")"

@@ -269,6 +269,16 @@ func jsonStat(s string) (Stat, bool) {
 	return st, ok
 }
 
+// jsonResist is an effect's resist by its name in the workbook's words: a
+// stat's (jsonStat), or "mind", the mind resist (spelltext.go's StatMind),
+// which is a resist's name alone, never a stat's.
+func jsonResist(s string) (Stat, bool) {
+	if strings.EqualFold(strings.TrimSpace(s), "mind") {
+		return StatMind, true
+	}
+	return jsonStat(s)
+}
+
 // invisibleSprite is the invisible body (either byte order): an illusion of
 // it is invisibility, as the workbook's invisibilities "alter appearance" to
 // it.
@@ -638,7 +648,7 @@ func effectOf(k EffectKind, e effectJSON) SpellEffect {
 			out.Scale, out.ScalePct = StatNone, 0 // a scale goes by STR to CHA alone
 		}
 	}
-	if st, ok := jsonStat(e.Resist); ok {
+	if st, ok := jsonResist(e.Resist); ok {
 		out.Resist = st
 	}
 	if ds := e.DebuffScale; ds != nil && ds.Pct != 0 {

@@ -199,7 +199,7 @@ func (w *World) abilityProcsOnPlayerLocked(sess *session.Session, p *Player, npc
 		v := &t.veils[i]
 		take := v.tapOf(npc)
 		share, how, taken := 0.0, ResistFailed, take
-		if v.resist != StatNone {
+		if playerSideResist(v.resist) != StatNone {
 			res := resolvePlayerElemental(playerElem{d0: take, resist: p.StatNow(v.resist), tmpl: t, noFloor: true}) // elemental.go
 			share, how, taken = res.Share, res.How, res.Taken
 		}
@@ -216,7 +216,7 @@ func (w *World) abilityProcsOnPlayerLocked(sess *session.Session, p *Player, npc
 				w.sendDamageIndication(sess, nid, -taken, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 			}
 			words := ""
-			if v.resist != StatNone {
+			if playerSideResist(v.resist) != StatNone {
 				words = " (" + resistWords(share, how) + ")"
 			}
 			w.sendChatToSession(sess, fmt.Sprintf("%s's %s takes %d from you%s.", npc.Name, v.name, taken, words))
@@ -339,7 +339,7 @@ func (w *World) veilHealLocked(npc *NPC, v *templateVeil, taken int, sess *sessi
 func (w *World) creatureProcStatHitLocked(sess *session.Session, p *Player, npc *NPC, name string, damage int, resist Stat, fx uint32,
 	now time.Time) bool {
 	taken, words := damage, ""
-	if resist != StatNone {
+	if playerSideResist(resist) != StatNone {
 		res := resolvePlayerElemental(playerElem{d0: taken, resist: p.StatNow(resist), tmpl: npc.tmpl}) // elemental.go
 		taken = res.Taken
 		words = " (" + resistWords(res.Share, res.How) + ")"
@@ -418,6 +418,8 @@ func statName(s Stat) string {
 		return "PR"
 	case StatDR:
 		return "DR"
+	case StatMind:
+		return "MIND"
 	}
 	return "unresisted"
 }

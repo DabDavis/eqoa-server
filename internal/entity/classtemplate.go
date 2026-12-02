@@ -1581,6 +1581,10 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if c.fixed > 0 {
 			el, resisted = c.fixedResist, c.fixedResist != StatNone
 		}
+		hidden := playerSideResist(el) != el // the mind resist: no player's, so whole, its lines naming no resist
+		if hidden {
+			resisted = false
+		}
 		res := elemResult{Taken: max(hit, 1), Real: float64(hit), How: ResistFailed}
 		if resisted {
 			res = resolvePlayerElemental(playerElem{d0: max(hit, 1), resist: p.StatNow(el), tmpl: c.tmpl}) // a power tap's share too
@@ -1596,7 +1600,11 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			lost := min(max(int(math.Round(float64(power)*(1-ps))), 1), p.Power)
 			p.Power -= lost
 			if sess != nil {
-				w.sendChatToSession(sess, fmt.Sprintf("%s's %s drains %d of your power (%s).", npc.Name, c.spell.Name, lost, resistWords(ps, how)))
+				line := fmt.Sprintf("%s's %s drains %d of your power (%s).", npc.Name, c.spell.Name, lost, resistWords(ps, how))
+				if hidden {
+					line = fmt.Sprintf("%s's %s drains %d of your power.", npc.Name, c.spell.Name, lost)
+				}
+				w.sendChatToSession(sess, line)
 			}
 			log.Printf("Template: %s's %q drains %s's power by %d of %d (resist %.0f%%; power %d/%d)", npc.Name, c.spell.Name, p.Name, lost, power,
 				ps*100, p.Power, p.MaxPower)
@@ -1611,7 +1619,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 					w.sendDamageIndication(sess, nid, -taken, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 				}
 				line := fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, c.spell.Name, taken, resistWords(share, how))
-				if c.fixed > 0 && c.fixedResist == StatNone {
+				if c.fixed > 0 && c.fixedResist == StatNone || hidden {
 					line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, c.spell.Name, taken) // no resist of it
 				}
 				w.sendChatToSession(sess, line)
@@ -1727,7 +1735,7 @@ func (w *World) templateDebuffLocked(c *npcCast, now time.Time) {
 		// creature's spell does, at its element's resist (npcTickLocked)
 		if e.Kind == EffectHPTick && e.Amount < 0 {
 			ae.HPTick -= templateTickFigure(e, c.pct)
-			if e.Resist >= StatFR && e.Resist <= StatAR {
+			if elementStat(e.Resist) {
 				tickResist = e.Resist
 			}
 		}
@@ -1786,7 +1794,8 @@ func (w *World) npcTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 	// its element's resist (elemental.go, rolled at each tick), at a boss's own share at the
 	// cap (npcAtCap: bossmoments.go)
 	res := elemResult{Taken: max(-ae.HPTick, 1), How: ResistFailed}
-	if ae.npcResist != StatNone && npc.tmpl != nil {
+	hidden := playerSideResist(ae.npcResist) != ae.npcResist // the mind resist: no player's, so whole, its line naming no resist
+	if ae.npcResist != StatNone && !hidden && npc.tmpl != nil {
 		res = resolvePlayerElemental(playerElem{d0: -ae.HPTick, resist: t.StatNow(ae.npcResist), tmpl: npc.tmpl, atCap: ae.npcAtCap})
 	}
 	share, how := res.Share, res.How
@@ -1802,7 +1811,11 @@ func (w *World) npcTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 		if nid := w.objectIDForEntityLocked(sess, npc.ServerID); nid != 0 {
 			w.sendDamageIndication(sess, nid, -taken, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 		}
-		w.sendChatToSession(sess, fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, ae.Name, taken, resistWords(share, how)))
+		line := fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, ae.Name, taken, resistWords(share, how))
+		if hidden {
+			line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, ae.Name, taken)
+		}
+		w.sendChatToSession(sess, line)
 	}
 	log.Printf("Template: %s's %q ticks on %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, ae.Name, t.Name, taken, -ae.HPTick,
 		share*100, t.HP, t.MaxHPNow())

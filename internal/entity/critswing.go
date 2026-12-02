@@ -10,15 +10,18 @@ import (
 	"time"
 )
 
-// critswing.go — a creature's crit hits as its animation ends (a GM's report of 2026-11-28: "damage
-// from crits appears to be firing at the beginning of the animation ... The damage should pop up at
-// the very end of the quad animation instead, for all mobs").
+// critswing.go — a creature's crit hits partway through its animation, after its first two swings.
 //
 // The special's visual (templateSpecialFX) is a quad: CLIENT plays four swings, each begun as the one
 // before it ends, so how long it runs is its body's own: 2.7 s on a man, 6 s on a slow one. Which
 // four is the hands' attack types' (attackAction). cmd/modelbake -swings reads each body's actions
 // off the disc into <worlds>/swings.txt; a body it has none for (no file, or a body of no attack
 // animation) takes critSwingDefault, a man's.
+//
+// Its hit lands as the second of the four swings ends (critHitSwings), and the other two play on
+// after it. So the live game's creatures crit (2026-12-01, the camera player's own damage numbers
+// and hit points): a minotaur 1.4 s into its fight (two of its swings: 1.33-1.43 s), an ancient
+// gharial about 1.5 s in (1.65 s), an orc siegemaster 2.0 s after his swing began (2.02 s).
 //
 // So a template's special (templateSpecialHitLocked: a creature's crit on its own clock, critround.go;
 // a special by chance; one on its own clock at another NPC) plays its visual when it begins, and what
@@ -36,6 +39,13 @@ import (
 
 // critSwingDefault is a man's four bare-handed swings: a body's the server does not know.
 const critSwingDefault = 2700 * time.Millisecond
+
+// critHitSwings is how many of the default visual's four swings play before its hit lands, and
+// critHitDefault when that is on a body the server does not know (two of a man's four).
+const (
+	critHitSwings  = 2
+	critHitDefault = critSwingDefault * critHitSwings / 4
+)
 
 const critFXLead = 200 * time.Millisecond
 
@@ -164,10 +174,22 @@ func (b BodySwings) attackTypes(npc *NPC) [2]int {
 	return types
 }
 
-// critSwing is how long after its special's visual fx begins the creature's hit lands: the
-// animation's end on its body, with what it holds (the file's doc). 0 for a visual of no swings
-// known, whose hit comes with it.
+// critSwing is how long after its special's visual fx begins the creature's hit lands, on its body,
+// with what it holds (the file's doc): the default visual's after its first critHitSwings swings,
+// another's of its own swings as they end. 0 for a visual of no swings known, whose hit comes with
+// it.
 func critSwing(npc *NPC, fx uint32) time.Duration {
+	return critSwings(npc, fx, critHitSwings)
+}
+
+// critAnimation is how long the special's visual fx plays on npc's body: the default visual's four
+// swings, another's as critSwing. 0 for a visual of no swings known.
+func critAnimation(npc *NPC, fx uint32) time.Duration {
+	return critSwings(npc, fx, 4)
+}
+
+// critSwings is critSwing with the default visual's first n swings.
+func critSwings(npc *NPC, fx uint32, n int) time.Duration {
 	if d, ok := critFXEnd[fx]; ok {
 		return d
 	}
@@ -175,26 +197,30 @@ func critSwing(npc *NPC, fx uint32) time.Duration {
 	if !own && fx != templateSpecialFX {
 		return 0
 	}
+	fallback := critSwingDefault
+	if !own {
+		fallback = critSwingDefault * time.Duration(n) / 4
+	}
 	m := bodySwings.Load()
 	if m == nil {
-		return critSwingDefault
+		return fallback
 	}
 	b, ok := (*m)[uint32(npc.ModelID)]
 	if !ok {
-		return critSwingDefault
+		return fallback
 	}
 	if !own {
 		types := b.attackTypes(npc)
-		// the visual's four, in its order
+		// the visual's four, in its order: the first n
 		actions = []int{attackAction(types, 1, false), attackAction(types, 0, false),
-			attackAction(types, 1, true), attackAction(types, 0, true)}
+			attackAction(types, 1, true), attackAction(types, 0, true)}[:n]
 	}
 	var d time.Duration
 	for _, a := range actions {
 		d += b.Actions[a]
 	}
 	if d <= 0 {
-		return critSwingDefault
+		return fallback
 	}
 	if own {
 		d += critFXLead

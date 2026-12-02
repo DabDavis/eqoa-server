@@ -40,9 +40,9 @@ func TestSpecialFixedLandsItsFigureAtAnyLevel(t *testing.T) {
 		p.AC = 1763
 		r.fight(r.brute, p.ServerID)
 		src := int64(r.objectID(r.brute.ServerID))
-		// begun at 0 and 10 s; landing as its four swings end (2.7 s on a body not known), a two-hit
-		// creature's (level 30) 2 s on (critswing.go)
-		after := critSwingDefault
+		// begun at 0 and 10 s; landing after the first two of its four swings (1.35 s on a body not
+		// known: the 1.4 s tick), a two-hit creature's (level 30) 2 s on (critswing.go)
+		after := tickOf(critHitDefault)
 		if level == 30 {
 			after = twoHitSpecialLands
 		}

@@ -26,16 +26,27 @@ import "time"
 //   - a round that is the first at a new target (endRound: a target change) begins at once, or as a
 //     winding special lands, its first hit a first hit's time after that, never with the special.
 //
-// The opening: a crit before any normal round of the fight is its opening crit, and the fight's
-// first round waits for it a while (openingRoundStart): its first hit comes at the earlier of
-// openingGap after the crit lands and when the round after a whole crit round came before crits ran
-// on their own clock. A target change drops that wait.
+// The opening: a crit begun before any normal round of the fight is its opening crit.
+//
+//   - Its wind-up holds no round (openingWind): the fight's first round begins with it, on the same
+//     turn, and its hits land through the wind-up at their usual times, the crit landing among them.
+//     So the live game's creatures fought (2026-12-01, the camera player's own damage numbers and hit
+//     points: two ancient gharials and a minotaur, each four hits a round): the first normal hit with
+//     the fight's first exchange or within 0.8 s of it, the crit 0.8-1.6 s in, between the first
+//     round's hits, and that round whole, the next on time.
+//   - But a two-hit creature's (twoHitSpecial), whose crit shows as two single red swings with its
+//     rounds' swings queued between (swingqueue.go): its first round waits (openingRoundStart), its
+//     first hit at the earlier of openingGap after the crit lands and when the round after a whole
+//     crit round came before crits ran on their own clock. So an orc siegemaster fought (a live film
+//     of 2009): the first normal hit 2.1 s after his opening special landed. A target change drops
+//     that wait.
 //
 // What is left on the old clock: a creature's fight with another NPC (guards.go, a trigger's),
 // which keeps templateSpecialLocked's own clock, and a player's pet's specials (pettemplate.go),
 // which are no creature's crits.
 
-// openingGap is how long after the opening crit lands the fight's first normal hit comes, at most.
+// openingGap is how long after a two-hit creature's opening crit lands the fight's first normal hit
+// comes, at most.
 const openingGap = 2100 * time.Millisecond
 
 // critRounds reports a creature whose timed special runs on its crit clock (the file's doc): a
@@ -60,7 +71,8 @@ func critClock(f *templateFight, now time.Time) {
 
 // critTurnLocked is the creature's crit at its turn in reach at target, before its round: its
 // clock counted, and the crit begun when it is ready and no special of its is winding up; an
-// opening crit sets when the fight's first round begins. Must be called with the lock held.
+// opening crit's wind-up holding no round (openingWind), or a two-hit creature's setting when the
+// fight's first round begins. Must be called with the lock held.
 func (w *World) critTurnLocked(npc *NPC, target EntityID, now time.Time, length time.Duration, hits []time.Duration) {
 	if !npc.critRounds() {
 		return
@@ -78,14 +90,22 @@ func (w *World) critTurnLocked(npc *NPC, target EntityID, now time.Time, length 
 	f.timedLeft = templateJitter(t.SpecialEvery, t.SpecialJitter)
 	opening := !f.roundBegun && npc.RoundStart.IsZero()
 	lands, ok := w.critHitLocked(npc, target, now)
-	if opening && ok {
+	if !ok {
+		return
+	}
+	f.openingWind = false
+	switch {
+	case !opening:
+	case twoHitSpecial(npc, specialVisual(t)):
 		f.openAt = openingRoundStart(npc, now, lands, length, hits)
+	default:
+		f.openingWind = true
 	}
 }
 
-// openingRoundStart is when the fight's first round begins after its opening crit, begun at start
-// and landing at lands (zero: no wind-up): its first hit at the earlier of openingGap after the crit
-// lands (after its start, with no wind-up) and start + max(length, first hit + the crit's
+// openingRoundStart is when a two-hit creature's first round begins after its opening crit, begun at
+// start and landing at lands (zero: no wind-up): its first hit at the earlier of openingGap after the
+// crit lands (after its start, with no wind-up) and start + max(length, first hit + the crit's
 // animation) + first hit, the round after a whole crit round.
 func openingRoundStart(npc *NPC, start, lands time.Time, length time.Duration, hits []time.Duration) time.Time {
 	var first time.Duration
@@ -96,7 +116,7 @@ func openingRoundStart(npc *NPC, start, lands time.Time, length time.Duration, h
 	var swing time.Duration
 	if !lands.IsZero() {
 		soon = lands
-		swing = critSwing(npc, specialVisual(npc.tmpl)) // the animation's, whatever its hit's time
+		swing = critAnimation(npc, specialVisual(npc.tmpl)) // the animation's, whatever its hit's time
 	}
 	at := soon.Add(openingGap)
 	if was := start.Add(max(length, first+swing) + first); was.Before(at) {
@@ -115,10 +135,10 @@ func (w *World) critHitLocked(npc *NPC, target EntityID, now time.Time) (time.Ti
 }
 
 // roundDue is when the creature's round due now begins, a new round being due (none, or the last
-// over): ok false while it waits (the opening's, or a special winding up: the file's doc). A round
-// begins a round's length on from the last one's start, a steady cadence as the reference
-// server's; the first from now; one after a pause of a round or more from now (not one a wind-up
-// held back).
+// over): ok false while it waits (a two-hit creature's opening, or a special winding up but the
+// opening crit: the file's doc). A round begins a round's length on from the last one's start, a
+// steady cadence as the reference server's; the first from now; one after a pause of a round or more
+// from now (not one a wind-up held back).
 func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time) (time.Time, bool) {
 	f := n.tfight
 	fresh := n.RoundStart.IsZero()
@@ -127,14 +147,14 @@ func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time
 		due = now
 		if f != nil && !f.openAt.IsZero() {
 			if now.Before(f.openAt) {
-				return time.Time{}, false // the opening crit's wait
+				return time.Time{}, false // a two-hit creature's opening wait
 			}
 			due, fresh = f.openAt, false
 		}
 	}
 	start := due
 	switch {
-	case f != nil && now.Before(f.critLands):
+	case f != nil && now.Before(f.critLands) && !f.openingWind:
 		f.roundHeld = true
 		return time.Time{}, false // none begins inside a wind-up
 	case f != nil && f.roundHeld:
@@ -160,10 +180,11 @@ func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time
 }
 
 // critHoldsRound sets the creature's round back when its first hit falls inside a special's
-// wind-up (no hit of it landed yet): that hit lands as the special lands, after it.
+// wind-up (no hit of it landed yet), but the opening crit's: that hit lands as the special lands,
+// after it.
 func (n *NPC) critHoldsRound(hits []time.Duration, now time.Time) {
 	f := n.tfight
-	if f == nil || !now.Before(f.critLands) || n.RoundStart.IsZero() || n.RoundHits > 0 || len(hits) == 0 {
+	if f == nil || f.openingWind || !now.Before(f.critLands) || n.RoundStart.IsZero() || n.RoundHits > 0 || len(hits) == 0 {
 		return
 	}
 	if n.RoundStart.Add(hits[0]).Before(f.critLands) {

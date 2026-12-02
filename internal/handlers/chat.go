@@ -116,6 +116,7 @@ type ChatHandler struct {
 	mutes chatMutes // #mute's, #muteall's and #unmute's (chatmute.go)
 
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
+	reviews testerReviews  // the open reviews of the testers' suggestions (testerreview.go)
 	// mercs and familiars are /merc's and /familiar's (merc.go, familiar.go)
 	mercs     *Mercs
 	memories  *MemoryBoard // the line the Board of Memories waits for (memoryboard.go)
@@ -549,10 +550,20 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			return
 		}
 		// a GM's "/t delete", "/t delete undo", "/t clone", "/t place <name>"
-		// and "/t move" (with their options, gmnpcrow.go); anyone else's is a
-		// tell
-		if w, b, ok := npcRowTell(name, body); ok && (h.isGM(sess) || h.granted(sess, "#"+w)) {
+		// and "/t move" (with their options, gmnpcrow.go), and a tester's of
+		// its own (testersuggest.go); anyone else's is a tell
+		if w, b, ok := npcRowTell(name, body); ok && h.isGM(sess) {
 			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+b))
+			return
+		}
+		if w, b, ok := testerRowTell(name, body); ok && !h.isGM(sess) && h.granted(sess, "#"+w) {
+			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+b))
+			return
+		}
+		// a GM's "/t review ..." and "/t reviewport", and a tester's "/t
+		// review" (testerreview.go)
+		if w := strings.ToLower(name); (w == "review" || w == "reviewport") && (h.isGM(sess) || h.granted(sess, "#"+w)) {
+			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+body))
 			return
 		}
 		// and their "/t ph ..." and "/t placeholder ..." (placeholder.go)
@@ -1336,16 +1347,19 @@ func worldName(w byte) string {
 // handleGMCommand processes server-side GM commands (start with #): a GM's
 // alone (devcmds.go: accountinfo.acctlevel 1 or more), but #hddsetup, which
 // is everyone's, and a sub GM's (devcmds.go's subGMCommands: #fly, #speed,
-// #goto, #gotoplayer), those alone for a sub GM.
+// #goto, #gotoplayer, and its own suggestions, testersuggest.go), those alone for a sub GM.
 func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Player, message string) {
 	parts := strings.Fields(message)
 	if len(parts) == 0 {
 		return
 	}
 	cmd := gmAlias(strings.ToLower(parts[0])) // "#copy" is "#clone" (devcmds.go)
-	if cmd != "#hddsetup" && !h.isGM(sess) && !h.granted(sess, cmd) {
-		SendErrorMessage(sess, fmt.Sprintf("Unrecognized command %q.", parts[0]))
-		return
+	if cmd != "#hddsetup" && !h.isGM(sess) {
+		if !h.granted(sess, cmd) {
+			SendErrorMessage(sess, fmt.Sprintf("Unrecognized command %q.", parts[0]))
+			return
+		}
+		cmd = testerAlias(cmd) // a tester's "#place" is "#tplace" (testersuggest.go)
 	}
 
 	switch cmd {
@@ -1812,6 +1826,18 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 	case "#marks":
 		// #marks [undo|clear]: the GM's marks (gmcamps.go)
 		h.marksCommand(sess, parts[1:])
+	case "#review":
+		// #review: the ghost switch; a GM's #review
+		// [<number>|here|approve|deny|list|close]: what the testers suggest
+		// (testerreview.go)
+		h.reviewCommand(sess, player, parts[1:])
+	case "#reviewport":
+		// #reviewport: to the next camp of the testers' suggestions (testerreview.go)
+		h.reviewPortCommand(sess, player)
+
+	case "#tplace", "#tclone", "#tmove", "#tdelete", "#troamer":
+		h.testerCommand(sess, player, cmd, parts[1:]) // testersuggest.go
+
 	case "#delete":
 		h.deleteCommand(sess, player, parts[1:]) // gmnpcrow.go
 
@@ -2009,6 +2035,9 @@ var gmHelpLines = []string{
 	"  #delete [undo] - your target creature's row deleted for good (/t delete on a PS2); undo puts your last back",
 	"  #clone - a copy of your target creature's row where you stand, facing as you face (/t clone on a PS2); #copy is the same",
 	"  #place <name> - a new creature of that name where you stand, facing as you face (/t place <name> on a PS2)",
+	"  #review - the testers' suggestions' ghosts on or off; #reviewport - to the next camp of them, oldest first, again for the one after",
+	"  #review list - the camps waiting; #review <number> goes to one, #review here the one around you",
+	"  #review approve | deny [n ...] - make them real, or drop them (all, or those of the list's numbers); #review close",
 	"  #testmode - toggle: you take every hit in full and cannot die (1 HP left)",
 	"  #tankprofile1 / 2 / 3 - toggle: AGI 400 and AC 1000 / 2000 / 3000",
 	"  #hp <cur> [max] - set HP",

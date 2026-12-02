@@ -143,7 +143,7 @@ var (
 		"accountinfo": "accounts", "gm_testers": "accounts", "gm_storytellers": "accounts", "gm_totp": "accounts",
 		"gmtriggers": "triggers", "orbs": "world", "hazards": "world", "noroam": "world", "mapmarks": "world", "racedefs": "world", "classdefs": "world", "totems": "world",
 		"racesize": "world", "fxland": "spells", "racearmorbody": "world", "guide_set_log": "world",
-		"gmcamps": "camps", "campspawns": "camps", "gmmarks": "camps", "campfix_reports": "camps",
+		"gmcamps": "camps", "campspawns": "camps", "gmmarks": "camps", "campfix_reports": "camps", "testersuggestions": "camps",
 	}
 	groupPrefix = []struct{ prefix, group string }{
 		{"workboard", "work"}, {"npc", "npcs"}, {"item", "items"}, {"spell", "spells"},

@@ -334,6 +334,12 @@ func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 		// longer one's bare again
 		if h.gameWorld != nil {
 			h.gameWorld.SetPlayerSubGM(sess, h.isSubGM(sess))
+			// no GM's now: no GM's ghosts either, and none at all, the /review
+			// switch off, for an account no tester's either (entity/ghost.go)
+			h.gameWorld.SetPlayerGM(sess, false)
+			if !h.isSubGM(sess) {
+				h.gameWorld.SetGhostView(sess.AccountID(), false)
+			}
 		}
 		if h.isSubGM(sess) {
 			queueReliable(sess, protocol.OpcodeGMTriggers, buildTriggerNamesOffer())
@@ -341,6 +347,7 @@ func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 			// control and click map teleport"; HandleMapTravelTo takes theirs)
 			queueReliable(sess, protocol.OpcodeMapTravel, buildMapTravelOffer())
 			log.Printf("Fly: account %d (a sub GM) offered the flight", sess.AccountID())
+			h.showTesterGhosts() // its suggestions' (testersuggest.go)
 		}
 		return
 	}
@@ -350,6 +357,7 @@ func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 		h.gameWorld.SetPlayerGM(sess, true)
 		h.restoreGMTagHidden(sess) // and the [GM] tag it hid, /hide gmtag (hidegmtag.go)
 		h.restoreGMNoAggro(sess)   // and its Safe Mode, #aggro off (gmnoaggro.go)
+		h.showTesterGhosts()       // the testers' suggestions' (testersuggest.go)
 	}
 	queueReliable(sess, protocol.OpcodeAdminCode, buildGMEnabled(1))
 	queueReliable(sess, protocol.OpcodeGMTriggers, buildTriggerNamesOffer())

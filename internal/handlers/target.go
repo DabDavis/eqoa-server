@@ -132,6 +132,14 @@ func (h *TargetHandler) HandleTarget(sess *session.Session, msg *protocol.Messag
 	targetEntity, targetFound := h.gameWorld.FindEntityByObjectID(sess, targetObjectID)
 
 	if !targetFound {
+		// a ghost: its box alone (entity/ghost.go), and whose it is in the
+		// chat, as a client draws a box's title for a player alone
+		if gid, level, line, ok := h.gameWorld.GhostTarget(sess, targetObjectID); ok && player != nil {
+			sendTargetInfo(sess, &targetInfo{objectID: targetObjectID, counter: token, level: level, title: line,
+				faceColor: entity.FaceNeutral, conColor: calcConColor(player.Level, level)})
+			sess.Queue().AddWithSequence(buildClientMessage(ghostTargetLine(gid, line)))
+			return nil
+		}
 		log.Printf("Target: entity with objectID %d not found", targetObjectID)
 		return nil
 	}

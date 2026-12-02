@@ -18,7 +18,7 @@ import (
 // /delete for the mob you target (GM only), /clone target at the spot the GM
 // is standing and facing"; then "/place <mob name>", and "players with the
 // /fly /speed can use also"). A GM's (acctlevel 1 or more; a sub GM's until
-// 2026-12-01, devcmds.go's subGMCommands), as /delete, #delete or a
+// 2026-12-01, whose same words only suggest since: testersuggest.go), as /delete, #delete or a
 // PS2's "/t delete" (and the same for clone and place):
 //
 //   - /delete: the GM's target, an NPC of a row, out of the shard at once and
@@ -198,6 +198,10 @@ func (h *ChatHandler) npcRowTarget(sess *session.Session, player *entity.Player,
 	}
 	ent, ok := h.gameWorld.FindEntityByObjectID(sess, player.TargetObjectID)
 	if !ok {
+		if _, _, _, ghost := h.gameWorld.GhostTarget(sess, player.TargetObjectID); ghost {
+			h.gmReply(sess, cmd+": that is a ghost, a tester's suggestion: /review approve or /review deny decides it")
+			return 0, nil, false
+		}
 		h.gmReply(sess, cmd+": your target has left the world")
 		return 0, nil, false
 	}
@@ -444,17 +448,15 @@ func closeNames(names []string, q string) []string {
 	return out
 }
 
-// placeCommand is /place <name> (the file's doc).
-func (h *ChatHandler) placeCommand(sess *session.Session, player *entity.Player, args []string) {
-	if h.camps.db == nil {
-		h.gmReply(sess, "/place: no database here")
-		return
-	}
+// placeSource reads /place's args: the name, the row to copy and the wander
+// option, or false, said why.
+func (h *ChatHandler) placeSource(sess *session.Session, player *entity.Player, args []string) (string, int64,
+	*database.NPCWanderSet, bool) {
 	q, wander, bad := h.placeArgs(args)
 	if q == "" || bad != "" {
 		h.gmReply(sess, `Usage: /place "<creature name>" - a new one where you stand, facing as you face, a copy of a row of that name `+
 			`(of any world; the quotes may be left off); `+wanderUsage)
-		return
+		return "", 0, nil, false
 	}
 	name, ok := h.pickNPCName(sess, q)
 	if !ok {
@@ -470,6 +472,28 @@ func (h *ChatHandler) placeCommand(sess *session.Session, player *entity.Player,
 			}
 			h.gmReply(sess, line)
 		}
+		return "", 0, nil, false
+	}
+	src, err := h.camps.db.PlaceSourceRow(name, int(player.World))
+	if errors.Is(err, sql.ErrNoRows) {
+		h.gmReply(sess, fmt.Sprintf("/place: no NPC row is called %q (a GM's or an event's spawn has none): nothing made.", name))
+		return "", 0, nil, false
+	}
+	if err != nil {
+		h.gmReply(sess, "/place: "+err.Error())
+		return "", 0, nil, false
+	}
+	return name, src, wander, true
+}
+
+// placeCommand is /place <name> (the file's doc).
+func (h *ChatHandler) placeCommand(sess *session.Session, player *entity.Player, args []string) {
+	if h.camps.db == nil {
+		h.gmReply(sess, "/place: no database here")
+		return
+	}
+	name, src, wander, ok := h.placeSource(sess, player, args)
+	if !ok {
 		return
 	}
 	// a spawn-only name (npcspawnonly: a quest's or a trigger's spawn copies
@@ -478,15 +502,6 @@ func (h *ChatHandler) placeCommand(sess *session.Session, player *entity.Player,
 	stands := ""
 	if h.gameWorld.SpawnOnlyNamed(name) {
 		stands = fmt.Sprintf("a GM's /place of %s, a quest's or trigger's spawn (npcspawnonly): this row stands", name)
-	}
-	src, err := h.camps.db.PlaceSourceRow(name, int(player.World))
-	if errors.Is(err, sql.ErrNoRows) {
-		h.gmReply(sess, fmt.Sprintf("/place: no NPC row is called %q (a GM's or an event's spawn has none): nothing made.", name))
-		return
-	}
-	if err != nil {
-		h.gmReply(sess, "/place: "+err.Error())
-		return
 	}
 	at := database.NPCClone{World: int(player.World), X: float64(player.X), Y: float64(player.Y), Z: float64(player.Z),
 		Facing: facingByte(float64(player.Facing))}
@@ -727,6 +742,25 @@ func (h *ChatHandler) roamerCommand(sess *session.Session, player *entity.Player
 	}
 	said := h.applyWander(sess, int64(id), w, fmt.Sprintf("/roamer on %s (row %d)", rec.NPCName, id))
 	h.gmReply(sess, fmt.Sprintf("%s (row %d):%s", rec.NPCName, id, said))
+}
+
+// roamerOption reads /roamer's args: the wander, or nil and what is wrong.
+func roamerOption(args []string) (*database.NPCWanderSet, string) {
+	if len(args) == 1 && roamerOff[strings.ToLower(args[0])] {
+		return &database.NPCWanderSet{Stand: true, Note: "a GM's /roamer off"}, ""
+	}
+	opt := args
+	if len(args) < 2 {
+		opt = append([]string{"roamer"}, args...)
+	}
+	w, rest, bad := wanderOption(opt)
+	if bad == "" && (w == nil || len(rest) > 0) {
+		bad = "use /roamer, /roamer <radius>, or /roamer off (it stands on its spawn)"
+	}
+	if bad != "" {
+		return nil, bad
+	}
+	return w, ""
 }
 
 // roamerOff are /roamer's words for "this creature stops roaming".

@@ -155,6 +155,7 @@ func seededDB(t *testing.T) (*SQLiteDB, string) {
 	}
 	exec(`INSERT INTO campfix_reports (accountid, charname, note, created) VALUES (2, 'Hero', ?, '2026-11-10T12:00:00Z')`,
 		p["campfix_reports.note"])
+	exec(`INSERT INTO testersuggestions (kind, npc_row, accountid, charname) VALUES ('add', 1, 2, 'Hero')`)
 	exec(petitionFixLogForTest)
 	exec(`INSERT INTO petition_fix_log (petition, tbl, rowkey, col, before, after, at) VALUES
 		(?, 'itempattern', 10, 'weapondamage', '5', '7', '2026-10-29T10:04:00Z'),
@@ -245,7 +246,7 @@ func TestASnapshotTakesOutEverySecretAndKeepsTheGame(t *testing.T) {
 		}
 	}
 	for _, table := range []string{"gm_tokens", "gm_totp", "gm_oauth_clients", "gm_audit", "spellfx_meta", "mapmark_meta", "workboard", "petitions",
-		"campfix_reports"} {
+		"campfix_reports", "testersuggestions"} {
 		if n := count(snap, `SELECT COUNT(*) FROM `+table); n != 0 {
 			t.Errorf("%s kept %d rows", table, n)
 		}

@@ -418,6 +418,9 @@ type World struct {
 	// table npcmove (movement.go)
 	env            Env
 	moveRules      map[string]database.NPCMoveRule
+	ghosts         map[EntityID]*ghostNPC // what some accounts are shown and no system sees, by id (ghost.go)
+	ghostList      []*ghostNPC            // and in their order
+	ghostView      map[int]bool           // the accounts whose ghost switch is on, /review (ghost.go)
 	rowWander      map[EntityID]float32   // npcwander: a row's own wander, its radius (movement.go)
 	npcTitles      map[EntityID]string    // npctitle: a line over an NPC's name, by its row (npctitle.go)
 	npcTitleColors map[EntityID]uint8     // npctitle's color: its NameColors index, by its row (npctitle.go)

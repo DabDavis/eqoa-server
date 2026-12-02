@@ -312,7 +312,7 @@ func TestASubGMFlies(t *testing.T) {
 	// as any player's is ("take away everything but /fly /speed /goto
 	// /gotoplayer the click to teleport on map")
 	for _, other := range []string{"/tele vaal", "#pos", "/safemode", "/testmode", "/summon Player", "/grpsummon",
-		"/ph wolf", "/phcheck", "/size 2", "/delete", "/clone", "/copy", "/place wolf", "/move", "/roamer", "#aggro off"} {
+		"/ph wolf", "/phcheck", "/size 2", "/reviewport", "#aggro off"} {
 		c.say(fs, other)
 		if got := heard(t, fs); len(got) != 1 || !strings.HasPrefix(got[0].text, "Unrecognized command") {
 			t.Fatalf("the sub GM's %s, a GM's command: %+v", other, got)
@@ -353,7 +353,8 @@ func TestASubGMFlies(t *testing.T) {
 // "[Test] Neo" and a tell typed to that drawn name reaches it; a plain player's
 // entry leaves its name bare, a GM whose account is a sub GM's too is drawn
 // with [GM] alone, an account no longer a sub GM's loses the tag at its next
-// entry, and the tag gives back none of the commands taken away.
+// entry, and the tag gives back none of the commands taken away: its /place
+// and the like only suggest (testerreview_test.go).
 func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
 	c := newChatWorld(t)
 	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0, 3: 1}, map[int]bool{1: true, 3: true}})
@@ -369,7 +370,7 @@ func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
 	if fp.ShownName() != "[Test] Neo" || pp.ShownName() != "Player" || gp.ShownName() != "[GM] Boss" {
 		t.Fatalf("drawn %q, %q and %q", fp.ShownName(), pp.ShownName(), gp.ShownName())
 	}
-	for _, cmd := range []string{"#summon", "#placeholder", "#ph", "#place", "#move", "#roamer", "#delete", "#clone", "#copy", "#testmode", "#safemode", "#size", "#grpsummon"} {
+	for _, cmd := range []string{"#summon", "#placeholder", "#ph", "#testmode", "#safemode", "#size", "#grpsummon", "#reviewport"} {
 		if c.h.granted(fs, cmd) {
 			t.Errorf("the tagged sub GM granted %s", cmd)
 		}

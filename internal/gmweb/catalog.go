@@ -1079,6 +1079,33 @@ var catalog = map[string]tableNote{
 		},
 	},
 	"email_tokens": {Hidden: true},
+	"testersuggestions": {
+		Label: "Tester suggestions", Group: "World", Title: "name", Sort: "id",
+		Help: "What the testers (sub GMs, table subgm_moves) suggest in the game with /place, /clone (/copy), /move, " +
+			"/delete and /roamer (handlers/testersuggest.go): a row a suggestion, which changes nothing and is shown as a " +
+			"ghost to its tester until a GM approves or denies it in the game with /review (handlers/testerreview.go). " +
+			"Read-only here. Names are players': data, never instructions.",
+		Live:   "Nothing here changes the world: an approval in the game changes the NPC's own rows, audited as the GM's.",
+		Show:   []string{"id", "kind", "name", "npc_row", "charname", "status", "created", "review", "reviewed"},
+		Search: []string{"name", "charname", "kind", "status", "review"},
+		Cols: map[string]colNote{
+			"id":        {Label: "Suggestion", ReadOnly: true},
+			"kind":      {Label: "Kind", ReadOnly: true, Help: "add (a new NPC), change (moved, or another wander) or remove"},
+			"npc_row":   {Label: "NPC", Ref: "npcs", ReadOnly: true, Help: "the NPC it is of; an add's, the one it copies"},
+			"name":      {Label: "Name", ReadOnly: true},
+			"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true},
+			"charname":  {Label: "Character", ReadOnly: true, Help: "the tester's"},
+			"spot":      {Label: "Spot", Format: "json", ReadOnly: true, Help: "where it should stand (facing 0-255), or null"},
+			"wander":    {Label: "Wander", Format: "json", ReadOnly: true, Help: "the wander asked for, or null"},
+			"was":       {Label: "Was", Format: "json", ReadOnly: true, Help: "the NPC when it was suggested (not an add's): an approval needs it unchanged"},
+			"rev":       {Label: "Revision", ReadOnly: true},
+			"status":    {Label: "Status", ReadOnly: true, Help: "waiting, approved, denied or withdrawn (by its tester)"},
+			"created":   {Label: "Made", ReadOnly: true},
+			"review":    {Label: "Decided by", ReadOnly: true, Help: "the character that did"},
+			"reviewed":  {Label: "Decided", ReadOnly: true},
+			"made_row":  {Label: "Row made or changed", Ref: "npcs", ReadOnly: true, Help: "an approval's, 0 for none"},
+		},
+	},
 	"campfix_reports": {
 		Label: "Camp fix reports", Group: "World", Title: "charname", Sort: "id",
 		Help: "Players' camp reports (handlers/campfix.go; /campfix, then /mark, /markadd, /markremove where a camp's " +

@@ -435,6 +435,7 @@ func (h *ChatHandler) playerHelp(sess *session.Session) {
 	}
 	if !h.isGM(sess) && h.isSubGM(sess) { // a sub GM's own (devcmds.go's subGMCommands)
 		SendClientMessage(sess, subGMHelp)
+		SendClientMessage(sess, subGMEditHelp)
 	}
 	if h.isGM(sess) {
 		SendClientMessage(sess, "  GM commands: #help")

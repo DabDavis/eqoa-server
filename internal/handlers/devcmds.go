@@ -72,10 +72,18 @@ type subGMs interface {
 // is #goto's other name; #tele stays a GM's. Before then a sub GM also had #ph,
 // #phcheck, #summon, #testmode, #safemode, #delete, #clone (#copy), #place,
 // #move, #roamer, #size and /grpsummon, and its name the [Test] tag.
-var subGMCommands = map[string]bool{"#fly": true, "#speed": true, "#goto": true, "#teleport": true, "#gotoplayer": true}
+// jibrish, later that day: a tester's own place, clone (copy), move, delete and
+// roamer, each a suggestion for a GM to approve (testersuggest.go), which the GM's words name
+// for a tester (testerAliases): never the GM's commands.
+var subGMCommands = map[string]bool{"#fly": true, "#speed": true, "#goto": true, "#teleport": true, "#gotoplayer": true,
+	"#tplace": true, "#tclone": true, "#tmove": true, "#tdelete": true, "#troamer": true,
+	"#review": true} // its ghost switch alone (testerreview.go)
 
 // subGMHelp is /help's line for a sub GM's commands (a GM's are in #help).
 const subGMHelp = "  Sub GM: /fly [on|off], /speed <1-10>, /goto <x> <y> <z> [world] or <place>, /gotoplayer <name>, and travel by clicking your map"
+
+// subGMEditHelp is /help's line for a sub GM's suggestions (testersuggest.go).
+const subGMEditHelp = "  Sub GM, each a suggestion shown as a ghost until a GM approves it: /place <name>, /clone (/copy), /move, /delete, /roamer; add undo to withdraw your last (/t place, /t move ... on a PS2); /review shows every tester's ghosts, or yours alone"
 
 // isSubGM reports whether sess's account is a sub GM.
 func (h *ChatHandler) isSubGM(sess *session.Session) bool {
@@ -89,9 +97,10 @@ func (h *ChatHandler) isSubGM(sess *session.Session) bool {
 
 // granted reports whether sess's account may use the GM command cmd (spelled
 // "#fly") though it is no GM's: a sub GM's commands (subGMCommands), none of a
-// GM's others.
+// GM's others. A word a tester's own command goes by too (testerAliases) is that
+// command, never the GM's: handleGMCommand takes it so.
 func (h *ChatHandler) granted(sess *session.Session, cmd string) bool {
-	return subGMCommands[gmAlias(cmd)] && h.isSubGM(sess)
+	return subGMCommands[testerAlias(cmd)] && h.isSubGM(sess)
 }
 
 // gmAliases are GM commands' other names (spelled "#copy"): the same command,
@@ -134,7 +143,11 @@ var gmCommands = map[string]bool{
 	"#noclip": true, "#raidboss": true, "#aura": true, "#hazard": true, "#announce": true, "#formula": true, "#tauntadd": true,
 	"#safemode": true, "#copy": true, // #copy: #clone (gmAliases)
 	"#ph": true, "#placeholder": true, // #placeholder: #ph (gmAliases; placeholder.go)
-	"#phcheck": true, // placeholders looked at, read only (phcheck.go)
+	"#phcheck":    true, // placeholders looked at, read only (phcheck.go)
+	"#review":     true, // the testers' suggestions, approved or denied (testerreview.go)
+	"#reviewport": true, // to the next camp of them (testerreview.go)
+	// the testers' own (testersuggest.go), a GM's to try: suggestions too
+	"#tplace": true, "#tclone": true, "#tmove": true, "#tdelete": true, "#troamer": true,
 }
 
 // slashGM is the # spelling of a /command line that names a GM command

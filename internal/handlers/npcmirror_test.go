@@ -50,11 +50,11 @@ func TestCopyIsClone(t *testing.T) {
 		t.Fatalf("/copy's audit line: %q", detail)
 	}
 
-	// a sub GM's is refused since 2026-12-01 (devcmds.go's subGMCommands)
+	// a sub GM's only suggests (testersuggest.go)
 	c.h.SetAccessLevels(subs{levels{1: 2, 2: 0}, map[int]bool{2: true}})
 	db.QueryRow(`SELECT MAX(id) FROM npcs`).Scan(&nid)
 	c.say(ps, "/copy")
-	if l := gmReplies(t, ps); !hasLine(l, `Unrecognized command "/copy"`) {
+	if l := gmReplies(t, ps); !hasLine(l, "nothing changes until a GM approves it") {
 		t.Fatalf("a sub GM's /copy: %q", l)
 	}
 	var after int64

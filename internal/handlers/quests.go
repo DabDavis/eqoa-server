@@ -212,6 +212,9 @@ type QuestEngine struct {
 	// names (questmarksdrops.go), read with the quests
 	dropSrc map[int][]string
 	names   map[int]string
+	// sellerSrc is the merchants that sell each item a give or show step
+	// wants (questmarkssellers.go), read with the quests
+	sellerSrc map[int][]string
 	// saysPlaces is the places quests' last words give their next givers
 	// (questpointers.go), as worked out, forgotten at Reload
 	saysPlaces map[string]string
@@ -699,12 +702,14 @@ func (q *QuestEngine) publishLocked() error {
 	}
 	items := questItemsOf(cat.all)
 	q.questItems.Store(&items)
+	sellers := sellerSources(q.store, cat.all) // read before the lock (questmarkssellers.go)
 	q.mu.Lock()
 	q.cat = cat
 	q.wereq = wereQuestsOf(cat)                            // wereinfect.go
 	q.marked = markedWithFollowUps(marked, cat.successors) // questheadmarks.go
 	q.texts, q.names = texts, names
 	q.dropSrc = dropSources(q.store, cat.all)
+	q.sellerSrc = sellers
 	q.saysPlaces = nil
 	q.spots, q.camps, q.hops = nil, nil, nil // the marks read the NPCs' places again
 	for id := range q.unpublished {

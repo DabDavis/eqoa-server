@@ -29,6 +29,7 @@ var qolOffers = []protocol.GameOpcode{
 	protocol.OpcodeFactionTrackOffer, // the faction tracker (factiontrack.go)
 	protocol.OpcodeBestiary,          // the bestiary (bestiary.go): none where the QoL additions are off
 	protocol.OpcodeSurnameOffer,      // the surnames on the name plates (surname.go)
+	protocol.OpcodeLoreBooks,         // the lore books' window (librarian.go), where a server has books
 }
 
 // bestiaryKept has the bestiary offered for one test (a server with a database keeps
@@ -38,6 +39,17 @@ func bestiaryKept(t *testing.T) {
 	was := bestiaries.Load()
 	bestiaries.Store(&BestiaryHandler{})
 	t.Cleanup(func() { bestiaries.Store(was) })
+}
+
+// librarianKept has the lore books' window offered for one test (a server with a database keeps a
+// librarian: librarian.go), whatever another test left.
+func librarianKept(t *testing.T) {
+	t.Helper()
+	librarians.Lock()
+	was := librarians.l
+	librarians.l = &Librarian{}
+	librarians.Unlock()
+	t.Cleanup(func() { librarians.Lock(); librarians.l = was; librarians.Unlock() })
 }
 
 // worldEntryOps is what a world entry (two 0x0014s, as a client sends) queues,
@@ -60,7 +72,8 @@ func worldEntryOps(t *testing.T) []protocol.GameOpcode {
 // still nothing of OpcodeVanillaUI (it goes only to a client that answered the
 // bug report offer). The world entry's other offers stay either way.
 func TestVanillaUIStopsTheWorldEntrysOffers(t *testing.T) {
-	bestiaryKept(t) // the bestiary offered, as by a server with a database
+	bestiaryKept(t)  // the bestiary offered, as by a server with a database
+	librarianKept(t) // the lore books offered, as by a server with a database
 	SetConLevel(true)
 	SetMobInfo(true)
 	t.Cleanup(func() { SetConLevel(false); SetMobInfo(false) })

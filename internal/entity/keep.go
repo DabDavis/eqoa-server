@@ -129,7 +129,7 @@ type KeptView struct {
 // character's (its entity id may be another, CreatePlayer), with its name to
 // tell the same one; and the id the client knows it by.
 type KeptSlot struct {
-	Kind   string `json:"kind,omitempty"` // "npc", "player", "plate" (a board's name plate: boardplate.go), "boardtitle" (its title over it), "" empty
+	Kind   string `json:"kind,omitempty"` // "npc", "player", "plate" (a board's name plate: boardplate.go), "boardtitle" (its title over it), "ghost" (ghost.go: let go of at a restart, and shown anew), "" empty
 	ID     uint32 `json:"id,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Object uint32 `json:"object,omitempty"`
@@ -299,6 +299,8 @@ func (w *World) KeepView(sess *session.Session) KeptView {
 				kind = "boardtitle"
 			}
 			k.Slots[i] = KeptSlot{Kind: kind, ID: uint32(b.ServerID), Name: b.Name, Object: vs.ChannelObjectID[i]}
+		} else if w.ghosts[id] != nil {
+			k.Slots[i] = KeptSlot{Kind: "ghost", ID: uint32(id), Object: vs.ChannelObjectID[i]}
 		} else if p, ok := w.Players[id]; ok {
 			k.Slots[i] = KeptSlot{Kind: "player", ID: p.CharServerID, Name: p.Name, Object: vs.ChannelObjectID[i]}
 		}

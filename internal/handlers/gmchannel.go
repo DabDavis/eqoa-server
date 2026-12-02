@@ -341,6 +341,7 @@ func (h *ChatHandler) SendGMChannel(sess *session.Session) {
 			// control and click map teleport"; HandleMapTravelTo takes theirs)
 			queueReliable(sess, protocol.OpcodeMapTravel, buildMapTravelOffer())
 			log.Printf("Fly: account %d (a sub GM) offered the flight", sess.AccountID())
+			h.showTesterGhosts() // its suggestions' (testersuggest.go)
 		}
 		return
 	}

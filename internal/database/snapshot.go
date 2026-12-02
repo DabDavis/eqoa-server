@@ -180,6 +180,9 @@ var snapshotRules = map[string]snapshotRule{
 	"campfix_reports": {clear: true,
 		why: "a player's camp report (handlers/campfix.go): the account and the character that sent it, its own note, " +
 			"and the GMs' review of it"},
+	"testersuggestions": {clear: true,
+		why: "a tester's suggestion (testersuggest.go): the account and the character that made it, and the GM who " +
+			"decided it"},
 	// SQLite's index statistics: stat4 keeps sample KEYS of the indexes, so
 	// a sample of an index on a column taken out above
 	"sqlite_stat4": {clear: true, why: "samples of the indexes' keys"},

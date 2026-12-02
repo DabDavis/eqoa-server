@@ -240,6 +240,13 @@ CLIENT forwards only tells, so some commands also take `/t <word>`. Players' own
 `/noclip`, the GM TEST menu, and **triggers**: GM-scripted events (spawns, steps, walls, encounter runs) kept over a
 keep restart, edited in the panel.
 
+**Testers' suggestions** (`handlers/testersuggest.go`, `handlers/testerreview.go`, `database/testersuggest.go`): a sub
+GM's `/place`, `/clone` (`/copy`), `/move`, `/delete` and `/roamer` are its OWN commands (`#tplace` ...;
+`testerAliases`), never the GM's: each only files a row of `testersuggestions`. Nothing real changes until a GM's
+`#review` (by camp: go there, see the ghosts) approves it, audited as the GM's, refused when the NPC changed since.
+**Ghosts** (`entity/ghost.go`) show them to their tester and the GMs reviewing: never in `World.NPCs` (as a board's
+plate), so a client can target one and nothing else finds it. Keep it so.
+
 **Chat mutes by the hour** (`handlers/chatmute.go`, `database/chatmutes.go`): `#mute <name> <hours>` stops the shouts
 of that character's ACCOUNT, `#muteall` its every chat line (what `gmChatGate` passes, the Hardcore channel too); 0
 lifts one, `#mute <name>` says what holds, `#unmute` lifts both; never an account at or above the GM's level. Table

@@ -1032,6 +1032,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCampfix(); err != nil { // campfix.go: the players' camp reports
 		return err
 	}
+	if err := db.ensureTesterSuggestions(); err != nil { // testersuggest.go: the testers' suggestions, for the GMs' review
+		return err
+	}
 	if err := db.ensureAccountOG(); err != nil { // ogaccount.go: [OG] accounts, chosen at creation
 		return err
 	}

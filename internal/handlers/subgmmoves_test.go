@@ -7,7 +7,8 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// The sub GMs' commands are /fly, /speed, /goto (#teleport its other name) and
+// The sub GMs' commands are their own suggestions (testersuggest.go: the GM's
+// words name them, testerAliases, tested in testerreview_test.go), and /fly, /speed, /goto (#teleport its other name) and
 // /gotoplayer alone (the owner, 2026-12-01: "take away everything but /fly
 // /speed /goto /gotoplayer the click to teleport on map"; devcmds.go's
 // subGMCommands): granted gives a sub GM those and refuses it every other GM
@@ -18,7 +19,8 @@ func TestSubGMCommandsAreTheMovesAlone(t *testing.T) {
 		got = append(got, cmd)
 	}
 	slices.Sort(got)
-	if want := []string{"#fly", "#goto", "#gotoplayer", "#speed", "#teleport"}; !slices.Equal(got, want) {
+	if want := []string{"#fly", "#goto", "#gotoplayer", "#speed",
+		"#tclone", "#tdelete", "#teleport", "#tmove", "#tplace", "#troamer"}; !slices.Equal(got, want) {
 		t.Fatalf("subGMCommands %v, want %v", got, want)
 	}
 	c := newChatWorld(t)
@@ -33,11 +35,11 @@ func TestSubGMCommandsAreTheMovesAlone(t *testing.T) {
 		}
 	}
 	for cmd := range gmCommands {
-		if !subGMCommands[cmd] && c.h.granted(fs, cmd) {
+		if !subGMCommands[testerAlias(cmd)] && c.h.granted(fs, cmd) {
 			t.Errorf("a sub GM granted %s", cmd)
 		}
 	}
-	for _, cmd := range []string{"#copy", "#placeholder", "#tele", "#grpsummon", "#summon", "#safemode", "#testmode"} {
+	for _, cmd := range []string{"#review", "#placeholder", "#tele", "#grpsummon", "#summon", "#safemode", "#testmode"} {
 		if c.h.granted(fs, cmd) {
 			t.Errorf("a sub GM granted %s", cmd)
 		}

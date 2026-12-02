@@ -195,6 +195,7 @@ func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step floa
 func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
 	left := speed * dt
 	oldX, oldZ := npc.X, npc.Z
+	side, wet := w.portSideLocked(npc) // one with a port keeps to its side of the water's edge (port.go)
 	var ux, uz float32
 	for left > 0 && len(r.pts) > 0 {
 		p := r.pts[0]
@@ -218,9 +219,10 @@ func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
 			npc.Y, npc.swimming = y0, swim0 // a gap between the search's points: across it at its height
 			noFloor = true                  // no floor of its own taken here
 		}
-		if w.intoGroundLocked(npc, noFloor) || w.movedUnderLocked(npc) {
+		if w.intoGroundLocked(npc, noFloor) || w.movedUnderLocked(npc) || side && !w.portStepKeepsLocked(npc, wet, npc.X, npc.Z) {
 			// across it at its height would be in the ground, or under a floor
-			// (groundnpc.go): not taken, the route dropped and the way searched
+			// (groundnpc.go), or across the water's edge for one with a port
+			// (port.go): not taken, the route dropped and the way searched
 			// again
 			npc.X, npc.Y, npc.Z, npc.swimming, npc.under = x0, y0, z0, swim0, npc.wasUnder
 			r.pts, r.edge = nil, true

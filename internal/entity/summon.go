@@ -138,7 +138,9 @@ func (w *World) templatePhasesLocked(npc *NPC, now time.Time) {
 		w.selfBuffsLocked(npc, npc.fight(), now) // selfbuff.go
 	}
 	if len(t.moments) > 0 && npc.add == nil {
-		w.bossMomentsLocked(npc, npc.fight(), now) // bossmoments.go
+		if w.bossMomentsLocked(npc, npc.fight(), now) { // bossmoments.go
+			return // it ported: its fight is over (port.go)
+		}
 	}
 	if npc.add != nil || (len(t.summons) == 0 && t.enrage == nil && t.lastStand == nil && t.ward == nil && len(t.thresholdHeals) == 0) {
 		return

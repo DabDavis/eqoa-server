@@ -745,7 +745,7 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				t.hitHeal += ra.Heal // hitheal.go
 				continue
 			case database.AbilitySelfDoT, database.AbilityRaidHeal, database.AbilityPowerZero, database.AbilitySetHP, database.AbilityUnreached,
-				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm:
+				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm, database.AbilityPort:
 				if row.Name == "iod cazicthule" && ra.Kind == database.AbilitySetHP && ra.Name == "Touch of Cazic" {
 					// Keep the existing effect, with the trigger now on its normal melee swings.
 					t.cazicTouch = &ra

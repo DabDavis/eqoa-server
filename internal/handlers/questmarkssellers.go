@@ -15,9 +15,14 @@ import (
 // Small Dirk's blessed water from Alana at the Temple of Marr, The Blue Ravens' yerg oil from Merchant Lorili Ashgo
 // at Marr's Fist). The marks now add, for a give or show step's item the player lacks that merchants sell
 // (npcitem), a "?" at those merchants: the ones the step's journal line names, when it names any ("Buy yerg oil from
-// Merchant Lorili Ashgo at Marr's Fist": some 150 merchants sell yerg oil), else the nearest of all of them; at most
-// maxMarkSpots spawns, as every step's. Once the player holds it, the hand-in NPC alone is marked. A PS2 is sent no
-// marks at all (questmarks.go).
+// Merchant Lorili Ashgo at Marr's Fist": some 150 merchants sell yerg oil; at most maxMarkSpots spawns, as every
+// step's), else the one of all of them nearest the player. Once the player holds it, the hand-in NPC alone is marked.
+// A PS2 is sent no marks at all (questmarks.go).
+//
+// The nearest one alone (Live petition 5771): until 2026-12-02 a line naming no merchant marked the nearest two of
+// all of them, as two spawns of one name are marked. For a bough of wood three bowyers sell, that was the one 210
+// from the hand-in NPC, whose "?" sat on the hand-in NPC's own on the map, and one 1,100 off in another town, the
+// only seller's mark the player could pick out, so the far one read as the quest's merchant.
 
 // maxSellerItems bounds the items of one step whose merchants are marked.
 const maxSellerItems = 3
@@ -63,6 +68,9 @@ func (q *QuestEngine) sellerNames(st *database.QuestStep) []string {
 type sellerMark struct {
 	step   *database.QuestStep
 	detail string
+	// nearest: the step's journal line names none of the merchants, so the
+	// one nearest the player alone is marked (the file's doc)
+	nearest bool
 }
 
 // sellerStepsLocked is, for a give or show step, a mark at the merchants that sell each of its items the player
@@ -80,7 +88,7 @@ func (q *QuestEngine) sellerStepsLocked(p *entity.Player, st *database.QuestStep
 	}
 	var out []sellerMark
 	for _, id := range q.planHandInLocked(p, st).lackIDs {
-		names := sellersFor(q.sellerSrc[id], st.Journal)
+		names, named := sellersFor(q.sellerSrc[id], st.Journal)
 		if len(names) == 0 {
 			continue
 		}
@@ -89,8 +97,9 @@ func (q *QuestEngine) sellerStepsLocked(p *entity.Player, st *database.QuestStep
 			name = fmt.Sprintf("item %d", id)
 		}
 		out = append(out, sellerMark{
-			step:   &database.QuestStep{Kind: database.StepTalk, Target: names[0], Also: append([]string(nil), names[1:]...)},
-			detail: "Sells " + name,
+			step:    &database.QuestStep{Kind: database.StepTalk, Target: names[0], Also: append([]string(nil), names[1:]...)},
+			detail:  "Sells " + name,
+			nearest: !named,
 		})
 		if len(out) == maxSellerItems {
 			break
@@ -99,19 +108,19 @@ func (q *QuestEngine) sellerStepsLocked(p *entity.Player, st *database.QuestStep
 	return out
 }
 
-// sellersFor is the merchants of sellers a step's journal line names (the quest's own seller), else all of them.
-func sellersFor(sellers []string, journal string) []string {
+// sellersFor is the merchants of sellers a step's journal line names (the quest's own seller; named true), else all
+// of them (named false: the one nearest the player is marked).
+func sellersFor(sellers []string, journal string) (names []string, named bool) {
 	j := foldName(journal)
-	var named []string
 	for _, n := range sellers {
 		if namesWhole(j, foldName(n)) {
-			named = append(named, n)
+			names = append(names, n)
 		}
 	}
-	if len(named) > 0 {
-		return named
+	if len(names) > 0 {
+		return names, true
 	}
-	return sellers
+	return sellers, false
 }
 
 // namesWhole is whether text holds name as whole words (no letter or digit just before or after it).

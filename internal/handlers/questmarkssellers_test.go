@@ -29,7 +29,8 @@ func marksAt(marks []questMark) []string {
 
 // Petitions 3825 and 3827: a give step's item bought from a merchant marked only the NPC it is handed in to. With the
 // pincers sold by three merchants (and held by a creature as loot, no merchant), the give step marks Kellina and the
-// nearest two merchants (maxMarkSpots), each "Sells cracked ant pincer"; once the player holds them, Kellina alone.
+// nearest merchant, "Sells cracked ant pincer" (its line names none: the nearest alone, Live petition 5771); once the
+// player holds them, Kellina alone.
 func TestQuestMarksTheSellersOfAGiveStepsItem(t *testing.T) {
 	f := newQuestFixture(t)
 	f.qe.mu.Lock()
@@ -63,8 +64,7 @@ func TestQuestMarksTheSellersOfAGiveStepsItem(t *testing.T) {
 	f.qe.syncMarks(time.Now())
 	marks, _ := sentMarks(t, f.tw.s)
 	got := marksAt(marks)
-	want := []string{"Kellina ?: 2 cracked ant pincer", "Merchant Nearer ?: Sells cracked ant pincer",
-		"Merchant Near ?: Sells cracked ant pincer"}
+	want := []string{"Kellina ?: 2 cracked ant pincer", "Merchant Nearer ?: Sells cracked ant pincer"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the give step's marks\n got %q\nwant %q", got, want)
 	}
@@ -90,15 +90,16 @@ func TestQuestSellerMarkIsTheOneTheStepNames(t *testing.T) {
 	for _, c := range []struct {
 		journal string
 		want    []string
+		named   bool
 	}{
-		{"Buy yerg oil from Merchant Lorili Ashgo at Marr's Fist, west of Freeport, for Dilina McNerian.", []string{"Merchant Lorili Ashgo"}},
-		{"Buy a bottle of blessed water from Alana at the Temple of Marr, north-east of Freeport, for Dilina.", []string{"Alana"}},
-		{"Bring Dilina some yerg oil.", sellers},
+		{"Buy yerg oil from Merchant Lorili Ashgo at Marr's Fist, west of Freeport, for Dilina McNerian.", []string{"Merchant Lorili Ashgo"}, true},
+		{"Buy a bottle of blessed water from Alana at the Temple of Marr, north-east of Freeport, for Dilina.", []string{"Alana"}, true},
+		{"Bring Dilina some yerg oil.", sellers, false},
 		// a name inside another word is no name ("Alanaria", "Merchant Ashgo" is not "Merchant Ash")
-		{"Ask at Alanaria's stall, or Merchant Ashgo's.", sellers},
+		{"Ask at Alanaria's stall, or Merchant Ashgo's.", sellers, false},
 	} {
-		if got := sellersFor(sellers, c.journal); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%q: %q, want %q", c.journal, got, c.want)
+		if got, named := sellersFor(sellers, c.journal); !reflect.DeepEqual(got, c.want) || named != c.named {
+			t.Errorf("%q: %q (named %v), want %q (named %v)", c.journal, got, named, c.want, c.named)
 		}
 	}
 }

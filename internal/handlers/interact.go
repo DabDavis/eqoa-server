@@ -135,6 +135,8 @@ type InteractHandler struct {
 	ideaBoard *IdeaBoard
 	// memories is the Board of Memories (memoryboard.go); nil: the board says it cannot be read
 	memories *MemoryBoard
+	// library is the librarians' lore books (librarian.go); nil: no NPC lends a book
+	library *Librarian
 }
 
 // SetDialogLines gives the handler npcdialog's reader (database.NPCDialog).
@@ -637,6 +639,12 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// A librarian (librarian.go, petition 3831): its shelf of lore books, after
+	// its quests and before a talk tree or a town's line.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.library.Talk(sess, player, npc, targetObjectID) {
+		return nil
+	}
+
 	// An NPC's talk tree (npctalk.go, work board 883): its conversation, in
 	// place of a town's line.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.talkTree(sess, player, npc) {
@@ -864,6 +872,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// the Board of Memories' (memoryboard.go); an old one does nothing
 	if h.memories.Answer(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// a librarian's (librarian.go); an old one does nothing
+	if h.library.Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// a talk tree's (npctalk.go); an old one does nothing

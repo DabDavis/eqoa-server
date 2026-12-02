@@ -1634,6 +1634,28 @@ const (
 	OpcodeMailAttach GameOpcode = 0x7EA1
 )
 
+// The librarians' lore books (handlers/librarian.go, Heirloom petition 3831). Not
+// retail, 0x7EA8-0x7EA9 (past the mail's 0x7EA1). A PS2 and a vanilla without the
+// window ignore the offer and never answer: they read a book in the librarian's
+// dialogue boxes, a page at a time.
+const (
+	// OpcodeLoreBooks is the window's offer, a u32 1, sent at the world entry
+	// where the quality-of-life additions are on for the session (QoLOnFor). A
+	// client that shows the window answers a u32, 1 to be sent it (0 not).
+	OpcodeLoreBooks GameOpcode = 0x7EA8
+	// OpcodeLoreBookData, server to client: a u8 version (1), then a u8 kind.
+	// Kind 1, the shelf (a talk to a librarian opens it): u32 the librarian's
+	// entity id as the client knows it, its name, a u16 count, then each book a
+	// u32 id, its title, its author ("" none) and a u16 count of its pages.
+	// Kind 2, a page (asked for): u32 the book's id, u16 the page (0-based),
+	// u16 the book's count of pages and the page's text. Every text is a u16
+	// byte count and UTF-8 (a page at most 1,100 bytes: one fragment).
+	// Client to server: a u8 1, a u32 book id and a u16 page, a book off the
+	// shelf last sent, answered while that librarian is in reach (else a line
+	// in red).
+	OpcodeLoreBookData GameOpcode = 0x7EA9
+)
+
 // [HC] Hardcore characters (world.hardcore, handlers/hardcore.go; the owner
 // 2026-11-18: "lets add [HC] tag for characters. Hardcore mode chars stay dead
 // and cannot respawn"). Not retail.
@@ -1948,6 +1970,10 @@ func (op GameOpcode) String() string {
 		return "MailForm"
 	case OpcodeMailAttach:
 		return "MailAttach"
+	case OpcodeLoreBooks:
+		return "LoreBooks"
+	case OpcodeLoreBookData:
+		return "LoreBookData"
 	case OpcodeAuctionForm:
 		return "AuctionForm"
 	case OpcodeLFG:

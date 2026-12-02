@@ -888,6 +888,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureSignText(); err != nil { // signtext.go
 		return err
 	}
+	if err := db.ensureLoreBooks(); err != nil { // lorebooks.go: the librarians' lore books (petition 3831)
+		return err
+	}
 	if err := db.ensureQuestNotYet(); err != nil { // questnotyet.go
 		return err
 	}

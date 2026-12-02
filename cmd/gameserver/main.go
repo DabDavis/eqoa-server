@@ -581,7 +581,10 @@ func main() {
 	log.Printf("Pets: %s", gameWorld.PetTapSummary())
 	// The NPCs' class templates and the names given them (entity/
 	// classtemplate.go, tables classtemplates and npctemplate): with none
-	// given, as the table is made, every NPC fights as before
+	// given, as the table is made, every NPC fights as before. A fighter of no
+	// template of its own crits and rampages by the roamer's
+	// (entity/genericcrit.go) unless world.creature_crits is false.
+	gameWorld.SetGenericCrits(cfg.World.CreatureCrits == nil || *cfg.World.CreatureCrits)
 	if _, err := gameWorld.LoadClassTemplates(db); err != nil {
 		log.Printf("WARNING: %v; no NPC fights by a class template", err)
 	}

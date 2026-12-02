@@ -161,6 +161,8 @@ type ClassTemplate struct {
 	problems []string
 	// were marks a were's own copy of its template (werecrit.go, work 1461)
 	were bool
+	// generic marks the roamer's copy a creature of no template fights by (genericcrit.go)
+	generic bool
 }
 
 // templateAbility is one of a template's abilities: its row's fields, its
@@ -433,10 +435,14 @@ type classTemplates struct {
 	// weres is the weres' own copies of the templates, by the template (nil:
 	// of none), made as they are first given (werecrit.go)
 	weres map[*ClassTemplate]*ClassTemplate
+	// generic is the copy of the roamer's that the creatures of no template
+	// fight by, by the roamer's template (genericcrit.go)
+	generic map[*ClassTemplate]*ClassTemplate
 }
 
 // templateForLocked is the template the NPC fights by: its name's
-// npctemplate row's, if the template is there. Never a pet's nor a training
+// npctemplate row's, if the template is there; for a fighter of none, the
+// roamer's crit and rampage (genericcrit.go). Never a pet's nor a training
 // dummy's (they fight their own ways). Must be called with the lock held.
 func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	if npc.Owner != 0 || npc.Dummy != NotDummy {
@@ -445,6 +451,9 @@ func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	t := w.namedTemplateLocked(npc)
 	if WereLine(npc.Name) != "" {
 		return w.wereTemplateLocked(t) // a were's own copy of it, or of none (werecrit.go)
+	}
+	if t == nil {
+		return w.genericTemplateLocked(npc)
 	}
 	return t
 }
@@ -534,7 +543,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 // template's row (a proc or a veil whose spell went, a buff that came). Then
 // the fight state of one is good for the other, place for place. Never for nil.
 func sameTemplateContent(a, b *ClassTemplate) bool {
-	if a == nil || b == nil || a.were != b.were {
+	if a == nil || b == nil || a.were != b.were || a.generic != b.generic {
 		return false
 	}
 	if len(a.abilities) != len(b.abilities) || len(a.summons) != len(b.summons) || len(a.moments) != len(b.moments) ||
@@ -1974,7 +1983,7 @@ func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if after <= 0 {
 		// an add's is its creature's of its level, at its share (summon.go)
-		w.templateStrikeLocked(npc, target, now, npc.shared(specialFigure(t, npc.figureLevel())), specialName(t))
+		w.templateStrikeLocked(npc, target, now, npc.shared(creatureSpecialFigure(t, npc.figureLevel())), specialName(t))
 		return time.Time{}, true
 	}
 	f := npc.fight()
@@ -2152,6 +2161,9 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 	t := npc.tmpl
 	parts := []string{fmt.Sprintf("Class template %s: a %s, hit points %d (%d%% of its %d), melee taken %d%%, its melee %d%%",
 		t.Name, nameIn(classNames, npc.Class), npc.MaxHP, t.HPPct, npc.tbase.maxHP, t.TakenPct, t.MeleePct)}
+	if t.generic {
+		parts = append(parts, "no template of its own: the roamer's crit and rampage (a fighter's, world.creature_crits)")
+	}
 	f, least := npc.meleeFixed(), npc.meleeMin()
 	switch {
 	case f > 0 && least > 0:
@@ -2170,9 +2182,12 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 		parts = append(parts, fmt.Sprintf("no %s below level %d", specialName(t), t.SpecialFrom))
 		specials = false
 	}
+	figure := specialFigure(t, npc.Level)
+	if npc.Owner == 0 {
+		figure = creatureSpecialFigure(t, npc.Level) // softer below level 20 (critlevel.go)
+	}
 	if specials && t.SpecialChance > 0 {
-		parts = append(parts, fmt.Sprintf("%s in %d%% of its rounds for %d", specialName(t), t.SpecialChance,
-			specialFigure(t, npc.Level)))
+		parts = append(parts, fmt.Sprintf("%s in %d%% of its rounds for %d", specialName(t), t.SpecialChance, figure))
 	}
 	if specials && t.SpecialEvery > 0 && npc.Owner == 0 {
 		// its crit on its own clock, beside its rounds (critround.go)
@@ -2181,7 +2196,7 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 			every = fmt.Sprintf("%g-%g", t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter)
 		}
 		parts = append(parts, fmt.Sprintf("%s for %d beside its rounds: the first of every fight, then ready every %s s at its enemy",
-			specialName(t), specialFigure(t, npc.Level), every))
+			specialName(t), figure, every))
 	} else if specials && t.SpecialEvery > 0 {
 		parts = append(parts, fmt.Sprintf("%s every %g-%g s at its enemy for %d, the first %g-%g s in", specialName(t),
 			t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter, specialFigure(t, npc.Level),

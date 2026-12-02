@@ -318,6 +318,8 @@ type World struct {
 	// templated NPCs' casts on their way to landing (classtemplate.go)
 	templates classTemplates
 	npcCasts  []*npcCast
+	// genericCrits: the creatures of no template crit and rampage by the roamer's (genericcrit.go)
+	genericCrits bool
 	// critStrikes are the creatures' specials under way, their hits to land (critswing.go), critSeq
 	// the last one's id; swingNPCs the creatures with swings waiting to be shown (swingqueue.go)
 	critStrikes []critStrike

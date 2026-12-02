@@ -286,7 +286,7 @@ func (w *World) critLandSystem(now time.Time) {
 			w.queueSwingLocked(npc, c.target, 0, redSwingFX, c.lands, now, c.id) // its second red swing, as it lands
 		}
 		// an add's is its creature's of its level, at its share (summon.go)
-		damage := npc.shared(specialFigure(c.tmpl, npc.figureLevel()))
+		damage := npc.shared(creatureSpecialFigure(c.tmpl, npc.figureLevel()))
 		w.templateStrikeLandLocked(npc, c.target, now, damage, specialName(c.tmpl), nil)
 	}
 }

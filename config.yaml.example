@@ -505,6 +505,11 @@ world:
   # An NPC of a faction (table npcfaction) attacks, and shows its con face, by
   # the player's standing with it. Unset: it does; false: no faction counts.
   # faction_aggro: true
+  # A creature of a fighting class (warrior to rogue) with no class template
+  # of its own crits and, from level 50 as a warrior or a monk, rampages by
+  # the roamer template's (entity/genericcrit.go). Unset: it does; false:
+  # only a template's creatures crit.
+  # creature_crits: true
 
   # How long a creature's corpse lies when nothing empties it (unset or 0: 3m),
   # and how long after its corpse goes the creature comes back (unset or 0:

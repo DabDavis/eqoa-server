@@ -42,7 +42,11 @@ const eventsHelp = `a JSON list of events, each {"on", "do", ...}: popup {text, 
 	`spawn {npc, hostile} a copy of that NPC before the player for the step (hostile: it may be attacked and attacks); ` +
 	`visual {fx: "0x1DAEB5B6", seconds} a spell visual on the player; teleport {world, x, y, z}; ` +
 	`die {npc} (a step's) the NPC of that name (none: the step's target) nearest the player within 40 dies where it stands: ` +
-	`its death played, no loot, no experience, faction or kill credit, back on its own respawn. ` +
+	`its death played, no loot, no experience, faction or kill credit, back on its own respawn; ` +
+	`bind {npc, items: "patternid, ...", to: "spawn" | "port", radius, text, says} (a step's, on start) a rune: a player on the step ` +
+	`holding one of items who comes within radius (25) of its group's spawn of npc, alive and not bound, uses one; its raiser, ` +
+	`with nobody fighting it, binds it (rooted, no port for the rest of its life) at its spawn or its port's place, text said ` +
+	`(%n, %i: the NPC's and the item's names); anyone else, or with its fight on, loses the item for nothing, says said. ` +
 	`text may hold %p, the player's name. Empty: none`
 
 func (s *Server) registerQuestOps() {
@@ -960,6 +964,18 @@ func (s *Server) eventProblems(events string, step bool, what string, add func(s
 			}
 		case database.EventGive:
 			s.itemProblems(database.ParseItemCounts(e.Items), where+" gives", add)
+		case database.EventBind:
+			// its NPC as the step's spawn event names it ("#n" a row)
+			var n int
+			if id, ok := entity.ParseRowKey(strings.TrimSpace(e.NPC)); ok {
+				s.d.DB.QueryRow(`SELECT COUNT(*) FROM npcs WHERE id = ?`, int64(id)).Scan(&n)
+			} else {
+				s.d.DB.QueryRow(`SELECT COUNT(*) FROM npcs WHERE LOWER(TRIM(npc_name)) = LOWER(TRIM(?))`, strings.TrimSpace(e.NPC)).Scan(&n)
+			}
+			if n == 0 && strings.TrimSpace(e.NPC) != "" {
+				add("%s binds %q, which this server has no NPC of", where, e.NPC)
+			}
+			s.itemProblems(database.ParseItemCounts(e.Items), where+" binds with", add)
 		}
 	}
 }

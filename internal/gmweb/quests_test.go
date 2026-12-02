@@ -649,3 +649,39 @@ func TestNearEventsProblems(t *testing.T) {
 		}
 	}
 }
+
+// A step's bind event (a rune: handlers/questrune.go) saved through the panel:
+// with an NPC and an item this server has, no problem; with an NPC and an item
+// it lacks, or on the wrong time, its problems named.
+func TestBindEventsProblems(t *testing.T) {
+	f := newFixture(t)
+	c := f.browser()
+	c.login("gm")
+	good := `[{"on":"start","do":"spawn","npc":"a decaying skeleton","group":true},{"on":"start","do":"bind","npc":"a decaying skeleton","items":"11","to":"port"}]`
+	code, out := c.op("quest_save", map[string]any{
+		"quest": map[string]any{"name": "The Rune", "enabled": 1, "giver": "Guard Dahvel"},
+		"steps": []map[string]any{{"kind": "loot", "target": "a decaying skeleton", "items": "11", "chance": 1, "journal": "Its scale.", "events": good}},
+	})
+	if code != 200 {
+		t.Fatalf("quest_save: %d %v", code, out)
+	}
+	if ps := problemsOf(out); strings.Contains(ps, "event") {
+		t.Errorf("the control: a right bind has problems:\n%s", ps)
+	}
+	id, _ := asFloat(out["quest"].(map[string]any)["questid"])
+	code, out = c.op("quest_save", map[string]any{
+		"quest": map[string]any{"questid": id, "name": "The Rune"},
+		"steps": []map[string]any{{"kind": "loot", "target": "a decaying skeleton", "items": "11", "chance": 1, "journal": "Its scale.",
+			"events": `[{"on":"start","do":"bind","npc":"Nobody At All","items":"999"},{"on":"done","do":"bind","npc":"a decaying skeleton","items":"11","to":"sea"}]`}},
+	})
+	if code != 200 {
+		t.Fatalf("quest_save again: %d %v", code, out)
+	}
+	ps := problemsOf(out)
+	for _, want := range []string{`binds "Nobody At All", which this server has no NPC of`, "binds with item 999, which does not exist",
+		"a bind is a step's, on its start", `bind's to "sea" is not`} {
+		if !strings.Contains(ps, want) {
+			t.Errorf("problems lack %q:\n%s", want, ps)
+		}
+	}
+}

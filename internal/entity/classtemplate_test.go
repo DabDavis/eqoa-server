@@ -780,7 +780,8 @@ func TestATimedSpecialWaitsForACast(t *testing.T) {
 // get it around level 10 starting, but before only auto attack"), read off
 // the creature's own level at each fight, not its name: the same creature at
 // level 9 fights a minute with its melee alone, at level 10 it crits on its
-// clock (7.4 x 10 = 74).
+// clock, softly below level 20 (critlevel.go: 7.4 x 10 x 10/20 = 37, where it
+// was 74).
 func TestARoamerCritsFromLevelTen(t *testing.T) {
 	r := newTemplateRig(t)
 	r.assign("gnoll brute", "roamer")
@@ -799,7 +800,7 @@ func TestARoamerCritsFromLevelTen(t *testing.T) {
 			r.tick(d)
 			msgs := drain(sess)
 			for _, f := range damageIndications(msgs) {
-				if f[1] == -int64(math.Round(7.4*float64(c.level))) {
+				if f[1] == -int64(math.Round(7.4*float64(c.level)*float64(c.level)/CritFullLevel)) {
 					hits++
 				}
 			}
@@ -816,7 +817,7 @@ func TestARoamerCritsFromLevelTen(t *testing.T) {
 		lines := strings.Join(r.w.StatsReport(sess, r.objectID(brute.ServerID), r.at(0)), "\n")
 		want := "no Critical Hit below level 10"
 		if c.level >= 10 {
-			want = "Critical Hit for 74 beside its rounds: the first of every fight, then ready every 25-35 s at its enemy"
+			want = "Critical Hit for 37 beside its rounds: the first of every fight, then ready every 25-35 s at its enemy"
 		}
 		if !strings.Contains(lines, want) {
 			t.Errorf("a level %d roamer's #stats has no %q:\n%s", c.level, want, lines)

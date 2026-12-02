@@ -312,7 +312,11 @@ const (
 	// and on the one it fights; by Chance percent of its melee rounds, or with Every on a clock of its
 	// fight (First the first, Chance then the share of its due times that go off); its hits DamagePct
 	// percent of its melee's (0: 100); Name its lines' (DefaultRampageName), FX its swing's look
-	// (0: its own round's), Say its line in /say as it goes.
+	// (0: its own round's), Say its line in /say as it goes. From (a level) and Classes (its
+	// creature's class) say which of a template's creatures rampage at all; Front keeps it off
+	// those behind its creature; CritPct makes each hit its crit at that share, fixed, in place
+	// of a melee roll (the era's generic "AoE crit" of warrior creatures from about 50: the
+	// roamer's, entity/genericcrit.go).
 	AbilityRampage = "rampage"
 	// AbilitySwarm: a boss's announced wind-up (entity/swarm.go; Packmaster's petition 3122, the owner
 	// 2026-11-25, "do the Festering Jack proposal": Festering Jack's Swarm Mentality): on a clock of its
@@ -647,6 +651,16 @@ type TemplateAbility struct {
 	// other creature: Siliskor's poison round himself (work board 708), which
 	// would otherwise wear down Pomus Magemell and the worshippers beside him.
 	PlayersOnly bool `json:"players_only,omitempty"`
+	// Front is a rampage's: beside the one it fights it reaches only those in front of its
+	// creature, none of its rear (where a backstab is made from: entity/backstab.go). Era
+	// posts: "if the DD is behind the giant said DD wont get hit" (Allakhazam, 2006-04-25).
+	Front bool `json:"front,omitempty"`
+	// CritPct is a rampage's: each one it reaches takes its creature's crit (its template's
+	// special, at the creature's level: entity/critlevel.go) at this percent, fixed and
+	// through any armour as the crit itself, in place of a melee roll (0: a melee hit at
+	// DamagePct). The era's "AoE crit" (2004-08: "800 crit, 650 AoE"; 2004-10: "700 or so
+	// crit ... then 700 or so AoE").
+	CritPct int `json:"crit_pct,omitempty"`
 	// Tick, TickAtCap and TickFor are a sethp's damage over time on everyone
 	// it reaches (the owner, 2026-11-13: the dreadnaught's "aoe that debuffs
 	// to 700hp also has a damage over time ticks 650 with no CR, with max CR
@@ -942,6 +956,9 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 		if a.SpareQuest && a.Kind != AbilityKickZone {
 			return fmt.Errorf("ability %d: spare_quest is a kickzone's", n)
 		}
+		if (a.Front || a.CritPct != 0) && a.Kind != AbilityRampage {
+			return fmt.Errorf("ability %d: front and crit_pct are a rampage's", n)
+		}
 		if a.Kind == AbilityHealShield {
 			if a.Below < 1 || a.Below > 100 {
 				return fmt.Errorf("ability %d: a heal shield's below %d: 1 to 100 percent of its hit points", n, a.Below)
@@ -1077,11 +1094,13 @@ func checkKickZone(n int, a TemplateAbility) error {
 // checkAreaRampage holds an area rampage (AbilityRampage) to its fields: a radius of 0 (10) or 1 to
 // MostAreaRampageRadius; a chance of its rounds (1 to 100) with no clock, or a clock (every 2 to 3600
 // seconds, first 0 to 3600 into the fight) and a chance of its due times (0: every one); a damage_pct
-// of 0 (100) to 1000; a name, a visual and a say as any; nothing else.
+// of 0 (100) to 1000, or a crit_pct of 1 to 1000 in its place; from a level 0 to 100; classes each
+// 0 to 14; front; a name, a visual and a say as any; nothing else.
 func checkAreaRampage(n int, a TemplateAbility) error {
 	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 	k := a
 	k.Kind, k.Radius, k.Chance, k.Every, k.First, k.DamagePct, k.Name, k.FX, k.Say = "", 0, 0, 0, 0, 0, "", 0, ""
+	k.From, k.Classes, k.Front, k.CritPct = 0, nil, false, 0
 	switch {
 	case !finite(a.Radius) || !finite(a.Every) || !finite(a.First):
 		return fmt.Errorf("ability %d: a number that is not one", n)
@@ -1097,12 +1116,21 @@ func checkAreaRampage(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a rampage goes by a chance of its rounds (1 to 100) or on a clock (every)", n)
 	case a.DamagePct < 0 || a.DamagePct > 1000:
 		return fmt.Errorf("ability %d: a rampage's damage_pct %d: 0 (100) to 1000 percent of its melee", n, a.DamagePct)
+	case a.CritPct < 0 || a.CritPct > 1000:
+		return fmt.Errorf("ability %d: a rampage's crit_pct %d: 0 (a melee hit) or 1 to 1000 percent of its crit", n, a.CritPct)
+	case a.CritPct > 0 && a.DamagePct > 0:
+		return fmt.Errorf("ability %d: a rampage hits for its crit (crit_pct) or its melee (damage_pct), not both", n)
+	case a.From < 0 || a.From > 100:
+		return fmt.Errorf("ability %d: a rampage's from %d: 0 (any level) to 100", n, a.From)
+	case slices.ContainsFunc(a.Classes, func(c int) bool { return c < 0 || c > 14 }):
+		return fmt.Errorf("ability %d: classes %v: each 0 (Warrior) to 14 (Alchemist)", n, a.Classes)
 	case len(a.Name) > StripNameMost:
 		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
 	case len(a.Say) > SayMost || strings.ContainsAny(a.Say, "|\n\r"):
 		return fmt.Errorf("ability %d: a say of more than %d characters, or with a | or a line break", n, SayMost)
 	case !reflect.DeepEqual(k, TemplateAbility{}):
-		return fmt.Errorf("ability %d: a rampage takes radius, chance, every, first, damage_pct, name, fx and say alone", n)
+		return fmt.Errorf("ability %d: a rampage takes radius, chance, every, first, damage_pct, crit_pct, from, classes, "+
+			"front, name, fx and say alone", n)
 	}
 	return nil
 }
@@ -1720,13 +1748,32 @@ var SeedClassTemplates = []ClassTemplate{
 		Note: "the user's wisp (2026-10-30, \"28%\"): jib's wizard with its abilities at 28% of a player's figures where " +
 			"his are 35% (at 35% a rogue of 35-45 and a cleric of 35 lost every wisp yellow); tools/seed_roamers.py gives " +
 			"it to the wisps"},
-	{Name: "roamer", Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, Special: "Critical Hit", SpecialDamage: 7.4,
+	{Name: RoamerTemplateName, Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, Special: "Critical Hit", SpecialDamage: 7.4,
 		SpecialEvery: 30, SpecialFirst: 15, SpecialJitter: 5, SpecialFrom: 10,
+		Abilities: []TemplateAbility{RoamerRampage},
 		Note: "SOE's basic roamer (the user, 2026-10-30): a warrior \"stripped down to just a 'crit' attack once every 30 " +
 			"secs or so\", which \"they get around level 10 starting, but before only auto attack\": from level 10 a " +
-			"Critical Hit every 25-35 s from 10-20 s into a fight, 7.4 a level, fixed and through any armour (Sandstorm's " +
-			"crab's 251 at 34); tools/seed_roamers.py gives it to the creatures"},
+			"Critical Hit every 25-35 s, 7.4 a level from level 20 and softer below it, fixed and through any armour (the " +
+			"reference server's crab's 251 at 34); from level 50 a warrior's or a monk's rampage, its crit on everyone in " +
+			"front of it within 10 every 30 s, the first 3 s in (the user, 2026-12-02); tools/seed_roamers.py gives it " +
+			"to the creatures, and every fighter with no template of its own fights by its crit and rampage " +
+			"(entity/genericcrit.go)"},
 }
+
+// RoamerTemplateName is the roamer's template: SOE's generic warrior crit and rampage, which a
+// creature of a fighting class and no template of its own fights by too (entity/genericcrit.go).
+const RoamerTemplateName = "roamer"
+
+// RoamerRampage is the roamer's rampage (the user, 2026-12-02: "once mobs are level 50 or 51 and up,
+// the melee versions should rampage aka aoe crit, as a second cooldown crit"): from level 50, a
+// warrior's or a monk's (Prima's 2003 bestiary gives "Rampage (AE Melee) at high levels" to the
+// warrior kind alone, the knights, rogues and rangers other specials), its crit at 100% on everyone
+// in front of it within 10, every 30 s, the first 3 s into the fight (after its opening crit). Era
+// posts: the area crit comes "along after the crit", "after like 50 or so", about the crit's size
+// ("800 crit, 650 AoE", "700 or so crit ... then 700 or so AoE"), and misses those behind its
+// creature. The radius, the clock and the 100% are ours: no source gives them.
+var RoamerRampage = TemplateAbility{Kind: AbilityRampage, Every: 30, First: 3, From: 50, Classes: []int{0, 4},
+	Front: true, CritPct: 100}
 
 // classTemplateColumns are the columns added to classtemplates since it was
 // first made (2026-10-29): a table made before gets each at 0, so no template

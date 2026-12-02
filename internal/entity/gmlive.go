@@ -224,8 +224,9 @@ func (w *World) TemporaryNPCs() []NPCState {
 // SetNPCClass gives every NPC whose npcclass key (database.NPCClassKey) is key
 // the class: an npcclass row written or deleted (class 0, a warrior's, for a
 // deleted one). One whose class template names a class keeps that one, the
-// new class its own for when the template goes (classtemplate.go). It
-// returns how many NPCs it changed.
+// new class its own for when the template goes (classtemplate.go). One of no
+// template of its own takes or leaves the fighters' generic crit with it
+// (genericcrit.go). It returns how many NPCs it changed.
 func (w *World) SetNPCClass(key string, class int) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -245,6 +246,9 @@ func (w *World) SetNPCClass(key string, class int) int {
 			npc.Class = class
 			npc.endRound()
 			n++
+		}
+		if npc.tmpl == nil || npc.tmpl.generic {
+			w.applyTemplateLocked(npc) // a fighter's generic crit, or a caster's none
 		}
 	}
 	return n

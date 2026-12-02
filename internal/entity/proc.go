@@ -187,7 +187,7 @@ func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targ
 				continue
 			}
 			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0}
-			if intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff {
+			if l.Resist != StatMind && intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff { // mind: never resisted
 				// resisted, it does the least it can (workbook.go's leastHarm): its range's
 				// low end, no bearer's stat
 				resisted++

@@ -388,7 +388,7 @@ func shieldAnswers(effects []*ActiveEffect, bearerLevel, attackerLevel, resistOf
 		if intn(100) >= defProcChancePct {
 			continue
 		}
-		if intn(100) < procResistPct(bearerLevel, attackerLevel)-resistOff {
+		if ae.Rules.Resist != StatMind && intn(100) < procResistPct(bearerLevel, attackerLevel)-resistOff { // mind: never resisted
 			// resisted, it does the least it can (workbook.go's leastHarm)
 			resisted++
 			hits = append(hits, shieldHit{n: ae.Shield.ProcMin, name: ae.Name, proc: true, resist: ae.Rules.Resist})

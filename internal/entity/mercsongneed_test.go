@@ -42,8 +42,13 @@ func TestABardMercSingsPowerAndHealSongsOnlyToANeed(t *testing.T) {
 	// its team short of health until their regen fills them, which counts)
 	anthem := bookSpell(800, "Anthem of Guard", 2, 2*time.Second, 5*time.Second, 50,
 		"Group, Increase AC by 45, Radius 30, 30sec")
-	if !mercGivesPower(&jig) || !mercSongHeals(&hymn) || mercGivesPower(&anthem) || mercSongHeals(&anthem) {
-		t.Fatal("the rig's songs: a power song, a heal song and a buff song")
+	for _, c := range []struct {
+		s           CastSpell
+		power, heal bool
+	}{{jig, true, false}, {hymn, false, true}, {anthem, false, false}, {marrsBlessing(), false, false}} {
+		if p, h := mercSongNeeds(&c.s); p != c.power || h != c.heal {
+			t.Fatalf("%s answers power %v, health %v; want %v, %v (Marr's Blessing's AC makes it a buff song)", c.s.Name, p, h, c.power, c.heal)
+		}
 	}
 	r := newMercRig(t)
 	r.p.Level = 45

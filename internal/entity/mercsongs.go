@@ -29,7 +29,9 @@ import (
 // a song that gives power over time while one of the team it reaches, not the
 // bard itself (its own power is mercSelfPowerTurnLocked's: a song it pays for
 // would sing for itself for ever), lacks power; a song that heals over time
-// while one of them (the bard too) lacks health (mercSongWantedLocked). Until
+// while one of them (the bard too) lacks health (mercSongWantedLocked). A song
+// that gives anything more (Marr's Blessing's AC beside its heal) is a buff
+// song (mercSongNeeds), kept up whatever the need. Until
 // then its songs were kept up whatever the need (the owner, 2026-11-29: "Bard
 // songs aren't meant to be reactive, just continous"; Heirloom petition 3664),
 // and each was sung again six seconds before it ended. A heal song (Hymn of
@@ -257,14 +259,33 @@ func mercSongHeals(s *CastSpell) bool {
 	return false
 }
 
+// mercSongNeeds is what a song answers when that is all it gives its team:
+// power over time (power), health over time (heal), or both. A song that
+// gives anything more (Marr's Blessing's +200 AC beside its heal: Heirloom
+// petition 2660, a buff kept up) answers none: a buff song.
+func mercSongNeeds(s *CastSpell) (power, heal bool) {
+	for _, e := range s.Def.Effects {
+		switch {
+		case e.Self:
+		case e.Kind == EffectStat && e.Stat == StatPoT && e.Amount > 0, e.Kind == EffectPowerTick && e.Amount > 0:
+			power = true
+		case e.Kind == EffectHPTick && e.Amount > 0:
+			heal = true
+		default:
+			return false, false
+		}
+	}
+	return power, heal
+}
+
 // mercSongWantedLocked is whether a bard's song is wanted now (the file's
-// doc): a song of neither power nor health always; a power song while one of
-// the team it reaches, alive and not the bard, lacks power; a heal song while
-// one of them, the bard too, lacks health. A group song's team is whom it
-// lands on (mercLandLocked: mercSpellTeamLocked within its reach), another's
-// the bard alone. Must be called with the lock held.
+// doc): a buff song always (mercSongNeeds); a power song while one of the
+// team it reaches, alive and not the bard, lacks power; a heal song while one
+// of them, the bard too, lacks health. A group song's team is whom it lands
+// on (mercLandLocked: mercSpellTeamLocked within its reach), another's the
+// bard alone. Must be called with the lock held.
 func (w *World) mercSongWantedLocked(ms *mercState, s *CastSpell) bool {
-	power, heal := mercGivesPower(s), mercSongHeals(s)
+	power, heal := mercSongNeeds(s)
 	if !power && !heal {
 		return true
 	}

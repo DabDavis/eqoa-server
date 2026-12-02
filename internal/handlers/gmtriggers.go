@@ -355,6 +355,7 @@ func (e *TriggerEngine) Reload() error {
 	}
 	if e.gw != nil {
 		e.gw.SetTriggerCompanions(triggerCompanions(all)) // entity/gmcompanions.go
+		e.gw.SetDungeonBossStarts(triggerBossStarts(all)) // entity/dungeonboss.go
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -386,6 +387,29 @@ func triggerCompanions(all []database.GMTrigger) map[string]string {
 		}
 	}
 	return pets
+}
+
+// triggerBossStarts is every enabled trigger that starts itself when a player comes near its place (an awaitnear
+// start, as readStartsLocked takes them), with its place and reach. A dungeon's opening line tells the party of each
+// in its boxes, where to walk to start it (entity/dungeonboss.go: a heroic raid's boss comes only then).
+func triggerBossStarts(all []database.GMTrigger) []entity.DungeonBossStart {
+	var out []entity.DungeonBossStart
+	for _, t := range all {
+		if !t.Enabled || !t.Fixed() || t.World > 255 {
+			continue
+		}
+		steps, err := database.ParseTriggerSteps(t.Steps)
+		if err != nil {
+			continue
+		}
+		st := database.StartStep(steps)
+		if st == nil || st.Do != database.TriggerAwaitNear || len(database.TriggerProblems(t)) > 0 {
+			continue
+		}
+		ts := triggerStart{trig: t, step: *st}
+		out = append(out, entity.DungeonBossStart{World: uint8(t.World), X: t.X, Y: t.Y, Z: t.Z, Radius: ts.reach()})
+	}
+	return out
 }
 
 // heardKill takes a kill from the World (its lock held: never wait here).

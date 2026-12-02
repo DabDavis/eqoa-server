@@ -601,7 +601,11 @@ func (h *ClassMasteryHandler) takeAbilitiesFrom(sess *session.Session, serverID 
 }
 
 // takeAbilitiesIDs is takeAbilitiesFrom, also giving the ids of the spells it took (those
-// the book held).
+// the book held). An ability with stand-ins (remove_spells "a|b": entity.CMAbility.Alts) is
+// taken in whichever of its spells the book holds: a rank whose requirement an Ascended spell
+// meets in its base's place takes that one out as it would the base (Warlock's Wiggling
+// Fingers and the Ascended Fingers, the owner's ruling of 2026-12-02: "ascended can upgrade to
+// wiggling"), and noteTaken keeps which, so the rank's removal gives back what was used.
 func (h *ClassMasteryHandler) takeAbilitiesIDs(sess *session.Session, serverID uint32, abilities []entity.CMAbility) ([]string, []int) {
 	if h.store == nil {
 		return nil, nil
@@ -621,20 +625,29 @@ func (h *ClassMasteryHandler) takeAbilitiesIDs(sess *session.Session, serverID u
 		if a.SpellID <= 0 {
 			continue
 		}
-		ok, err := h.store.RemoveSpellFromBook(serverID, a.SpellID)
-		if err != nil {
-			log.Printf("ClassMastery: character %d's %s not taken out: %v", serverID, a.Name, err)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		gone = append(gone, a.Name)
-		ids = append(ids, a.SpellID)
-		if i, known := index[a.SpellID]; sess != nil && known && i < 252 {
-			SendAbilityRemove(sess, i)
-		} else {
-			later = append(later, a.Name)
+		named := false // its name once, whichever of its spells went
+		for _, id := range append([]int{a.SpellID}, a.Alts...) {
+			if id <= 0 {
+				continue
+			}
+			ok, err := h.store.RemoveSpellFromBook(serverID, id)
+			if err != nil {
+				log.Printf("ClassMastery: character %d's %s (spell %d) not taken out: %v", serverID, a.Name, id, err)
+				continue
+			}
+			if !ok {
+				continue
+			}
+			if !named {
+				gone = append(gone, a.Name)
+			}
+			ids = append(ids, id)
+			if i, known := index[id]; sess != nil && known && i < 252 {
+				SendAbilityRemove(sess, i)
+			} else if !named {
+				later = append(later, a.Name)
+			}
+			named = true
 		}
 	}
 	if sess != nil && len(later) > 0 {

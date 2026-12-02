@@ -18,15 +18,23 @@ import (
 // this, use a /command to review it that spawns the mobs where they suggested,
 // then approve or deny"):
 //
-//   - #review: the camps with suggestions waiting, each by its first one's number;
+//   - #review, a GM's or a tester's: its ghost switch (jibrish, later: "/review
+//     as a toggle for gm's and testers then, and if on they can see the
+//     suggestions"): on, every suggestion's ghosts (entity/ghost.go) shown to
+//     the account, off, a tester's own alone. All the rest is a GM's;
+//   - #reviewport (jibrish: "to teleport to pending reviews ... it takes you to
+//     one, you sign off or decline it, hit it again to go"): the GM taken to
+//     the next camp, oldest first, and its review opened, the switch on; a
+//     camp another GM reviews skipped;
+//   - #review list: the camps with suggestions waiting, each by its first
+//     one's number (with a review open, its list as it is now);
 //   - #review <number>, or #review here: that camp's review opened (a number
-//     takes the GM there): its ghosts (entity/ghost.go) shown to the GM, and a
-//     list, a line each. Nothing real changes;
+//     takes the GM there) and listed, a line each, the switch on. Nothing real
+//     changes;
 //   - #review approve [n ...]: every one, or those of the list's numbers, made
 //     real at once, for everyone, audited as the GM's;
 //   - #review deny [n ...]: the same, dropped;
-//   - #review list: the list again, as they are now; #review close: nothing
-//     decided, the ghosts gone from the GM's view.
+//   - #review close: nothing decided, the list let go of.
 //
 // One its tester changed since the GM's list is not decided until the GM lists
 // it again, nor is one whose creature changed since it was suggested approved.
@@ -49,10 +57,6 @@ type testerReview struct {
 type reviewItem struct {
 	database.TesterSuggestion
 	done bool // decided or withdrawn
-}
-
-func (r *testerReview) has(id int64) bool {
-	return slices.ContainsFunc(r.list, func(s reviewItem) bool { return !s.done && s.ID == id })
 }
 
 // suggestionSpots is where s is: where its creature should stand, and stands.
@@ -102,8 +106,8 @@ func testerCamps(all []database.TesterSuggestion) [][]database.TesterSuggestion 
 	return camps
 }
 
-const reviewUsage = "Usage: /review (what waits), /review <number> or /review here (open one, with its ghosts), then " +
-	"/review approve [n ...], /review deny [n ...], /review list, /review close"
+const reviewUsage = "Usage: /review (ghosts on or off), /reviewport (the next camp), /review list (what waits), " +
+	"/review <number> or /review here (open one), then /review approve [n ...], /review deny [n ...], /review close"
 
 // reviewCommand is #review (the file's doc).
 func (h *ChatHandler) reviewCommand(sess *session.Session, player *entity.Player, args []string) {
@@ -119,7 +123,11 @@ func (h *ChatHandler) reviewCommand(sess *session.Session, player *entity.Player
 		return
 	}
 	if len(args) == 0 {
-		h.reviewWaiting(sess, waiting)
+		h.reviewSwitch(sess, waiting)
+		return
+	}
+	if !h.isGM(sess) {
+		h.gmReply(sess, "/review alone turns the suggestions' ghosts on or off; a GM approves or denies them.")
 		return
 	}
 	r := h.reviews.open[sess.AccountID()]
@@ -133,8 +141,10 @@ func (h *ChatHandler) reviewCommand(sess *session.Session, player *entity.Player
 		h.reviewOpen(sess, player, waiting, 0)
 	case !decide && (word != "list" && word != "close" || len(args) > 1):
 		h.gmReply(sess, reviewUsage)
+	case word == "list" && r == nil:
+		h.reviewWaiting(sess, waiting)
 	case r == nil:
-		h.gmReply(sess, "You have no review open. /review lists what waits; /review <number> or /review here opens one.")
+		h.gmReply(sess, "You have no review open. /reviewport takes you to the next camp; /review list lists them, /review <number> or /review here opens one.")
 	case decide:
 		h.reviewDecide(sess, player, r, word == "approve", args[1:])
 	case word == "list":
@@ -144,6 +154,85 @@ func (h *ChatHandler) reviewCommand(sess *session.Session, player *entity.Player
 		h.refreshGhosts()
 		h.gmReply(sess, "Review closed. What you did not decide still waits.")
 	}
+}
+
+// reviewSwitch turns sess's account's ghost switch over and says so, and how
+// many suggestions wait.
+func (h *ChatHandler) reviewSwitch(sess *session.Session, waiting []database.TesterSuggestion) {
+	if h.gameWorld == nil {
+		return
+	}
+	on := !h.gameWorld.GhostView(sess.AccountID())
+	h.gameWorld.SetGhostView(sess.AccountID(), on)
+	line := fmt.Sprintf("Suggestions' ghosts off: %d suggestion(s) waiting.", len(waiting))
+	if on {
+		line = fmt.Sprintf("Suggestions' ghosts on: %d suggestion(s) waiting in %d camp(s).", len(waiting), len(testerCamps(waiting)))
+	}
+	switch {
+	case h.isGM(sess) && on && len(waiting) > 0:
+		line += " /reviewport takes you to the oldest; /review list lists them."
+	case !h.isGM(sess) && !on:
+		line += " Your own still show."
+	}
+	h.gmReply(sess, line+" /review again turns them "+map[bool]string{true: "off.", false: "on."}[on])
+	log.Printf("Review: account %d turned the ghosts %s", sess.AccountID(), map[bool]string{true: "on", false: "off"}[on])
+}
+
+// reviewPortCommand is #reviewport: the GM taken to the next camp with
+// suggestions waiting, oldest first (by its first suggestion), after the one
+// its last #reviewport took it to, round again past the last; a camp another
+// GM has a review of open is skipped. Its review opened, the switch on.
+func (h *ChatHandler) reviewPortCommand(sess *session.Session, player *entity.Player) {
+	if h.camps.db == nil {
+		h.gmReply(sess, "/reviewport: no database here")
+		return
+	}
+	h.reviews.mu.Lock()
+	defer h.reviews.mu.Unlock()
+	waiting, err := h.camps.db.WaitingTesterSuggestions()
+	if err != nil {
+		h.gmReply(sess, "/reviewport: "+err.Error())
+		return
+	}
+	others := map[int64]bool{} // in another GM's open review
+	for account, r := range h.reviews.open {
+		if account == sess.AccountID() {
+			continue
+		}
+		for _, it := range r.list {
+			if !it.done {
+				others[it.ID] = true
+			}
+		}
+	}
+	var camps [][]database.TesterSuggestion
+	for _, camp := range testerCamps(waiting) {
+		if !slices.ContainsFunc(camp, func(s database.TesterSuggestion) bool { return others[s.ID] }) {
+			camps = append(camps, camp)
+		}
+	}
+	slices.SortFunc(camps, func(a, b []database.TesterSuggestion) int { return int(a[0].ID - b[0].ID) })
+	if len(camps) == 0 {
+		line := "No tester suggestions are waiting."
+		if len(waiting) > 0 {
+			line = fmt.Sprintf("Every waiting suggestion (%d) is in another GM's review now.", len(waiting))
+		}
+		h.gmReply(sess, line)
+		return
+	}
+	last := h.reviews.port[sess.AccountID()]
+	next := camps[0]
+	if i := slices.IndexFunc(camps, func(c []database.TesterSuggestion) bool { return c[0].ID > last }); i >= 0 {
+		next = camps[i]
+	}
+	if h.reviews.port == nil {
+		h.reviews.port = map[int]int64{}
+	}
+	h.reviews.port[sess.AccountID()] = next[0].ID
+	if len(camps) == 1 && next[0].ID == last {
+		h.gmReply(sess, "No other camp is waiting: this one again.")
+	}
+	h.reviewOpen(sess, player, waiting, next[0].ID)
 }
 
 // reviewWaiting lists the camps with suggestions waiting.
@@ -223,9 +312,12 @@ func (h *ChatHandler) reviewOpen(sess *session.Session, player *entity.Player, w
 		h.reviews.open = map[int]*testerReview{}
 	}
 	h.reviews.open[sess.AccountID()] = r
+	if h.gameWorld != nil {
+		h.gameWorld.SetGhostView(sess.AccountID(), true)
+	}
 	h.reviewList(sess, r, waiting)
 	h.gmReply(sess, "You see the ghosts; nothing is real yet. /review approve or /review deny decides them all; add list "+
-		"numbers for some (/review approve 1 3). /review close leaves them waiting.")
+		"numbers for some (/review approve 1 3). /review close leaves them waiting; /reviewport goes to the next camp.")
 	log.Printf("Review: %s opened %d tester suggestion(s) from %d", player.Name, len(found), found[0].ID)
 }
 

@@ -242,11 +242,17 @@ keep restart, edited in the panel.
 
 **Testers' suggestions** (`handlers/testersuggest.go`, `handlers/testerreview.go`, `database/testersuggest.go`): a sub
 GM's `/place`, `/clone` (`/copy`), `/move`, `/delete` and `/roamer` are its OWN commands (`#tplace` ...;
-`testerAliases`), never the GM's: each only files a row of `testersuggestions`. Nothing real changes until a GM's
-`#review` (by camp: go there, see the ghosts) approves it, audited as the GM's, refused when the NPC changed since.
-**Ghosts** (`entity/ghost.go`) show them to their tester and the GMs reviewing: never in `World.NPCs` (as a board's
-plate), so a client can target one and nothing else finds it; targeting one says in the chat whose it is (a client
-draws a box's title for a player alone). Keep it so.
+`testerAliases`), never the GM's: each only files a row of `testersuggestions`. Nothing real changes until a
+GM approves it (`#reviewport`: to the next camp, oldest first, skipping one another GM reviews; or `#review <n>` /
+`here`; then `#review approve|deny [n ...]`), audited as the GM's, refused when the NPC changed since. Only a GM decides.
+**Ghosts** (`entity/ghost.go`) show a suggestion to its own tester always, and to every GM and tester whose `/review`
+switch is on (`World.SetGhostView`, per account, in memory until the server stops; `ghostShownLocked`), never to a
+player. GM and tester status are `Player.GM` / `SubGM`, which `SendGMChannel` sets at each world entry; an account no
+longer either loses the switch there. Only its own tester changes or withdraws a ghost. Never in `World.NPCs` (as a
+board's plate), so a client can target one and nothing else finds it; targeting one says in the chat whose it is (a
+client draws a box's title for a player alone). A ghost is named "<creature> Ghost" (`ghostName`, within 24 bytes) and
+its body is sent in `entity.GhostTint` (near black) as an NPC tint to the clients shown it alone
+(`ghostTintNamesLocked`); no client draws a body see-through, and a PS2 draws no tint. Keep it so.
 
 **Chat mutes by the hour** (`handlers/chatmute.go`, `database/chatmutes.go`): `#mute <name> <hours>` stops the shouts
 of that character's ACCOUNT, `#muteall` its every chat line (what `gmChatGate` passes, the Hardcore channel too); 0

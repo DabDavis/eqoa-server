@@ -312,7 +312,7 @@ func TestASubGMFlies(t *testing.T) {
 	// as any player's is ("take away everything but /fly /speed /goto
 	// /gotoplayer the click to teleport on map")
 	for _, other := range []string{"/tele vaal", "#pos", "/safemode", "/testmode", "/summon Player", "/grpsummon",
-		"/ph wolf", "/phcheck", "/size 2", "/review", "#aggro off"} {
+		"/ph wolf", "/phcheck", "/size 2", "/reviewport", "#aggro off"} {
 		c.say(fs, other)
 		if got := heard(t, fs); len(got) != 1 || !strings.HasPrefix(got[0].text, "Unrecognized command") {
 			t.Fatalf("the sub GM's %s, a GM's command: %+v", other, got)
@@ -370,7 +370,7 @@ func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
 	if fp.ShownName() != "[Test] Neo" || pp.ShownName() != "Player" || gp.ShownName() != "[GM] Boss" {
 		t.Fatalf("drawn %q, %q and %q", fp.ShownName(), pp.ShownName(), gp.ShownName())
 	}
-	for _, cmd := range []string{"#summon", "#placeholder", "#ph", "#testmode", "#safemode", "#size", "#grpsummon", "#review"} {
+	for _, cmd := range []string{"#summon", "#placeholder", "#ph", "#testmode", "#safemode", "#size", "#grpsummon", "#reviewport"} {
 		if c.h.granted(fs, cmd) {
 			t.Errorf("the tagged sub GM granted %s", cmd)
 		}

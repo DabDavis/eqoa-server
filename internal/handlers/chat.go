@@ -560,9 +560,10 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+b))
 			return
 		}
-		// a GM's "/t review ..." (testerreview.go)
-		if strings.EqualFold(name, "review") && h.isGM(sess) {
-			h.handleGMCommand(sess, player, strings.TrimSpace("#review "+body))
+		// a GM's "/t review ..." and "/t reviewport", and a tester's "/t
+		// review" (testerreview.go)
+		if w := strings.ToLower(name); (w == "review" || w == "reviewport") && (h.isGM(sess) || h.granted(sess, "#"+w)) {
+			h.handleGMCommand(sess, player, strings.TrimSpace("#"+w+" "+body))
 			return
 		}
 		// and their "/t ph ..." and "/t placeholder ..." (placeholder.go)
@@ -1826,9 +1827,13 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// #marks [undo|clear]: the GM's marks (gmcamps.go)
 		h.marksCommand(sess, parts[1:])
 	case "#review":
-		// #review [<number>|here|approve|deny|list|close]: what the
-		// testers suggest (testerreview.go)
+		// #review: the ghost switch; a GM's #review
+		// [<number>|here|approve|deny|list|close]: what the testers suggest
+		// (testerreview.go)
 		h.reviewCommand(sess, player, parts[1:])
+	case "#reviewport":
+		// #reviewport: to the next camp of the testers' suggestions (testerreview.go)
+		h.reviewPortCommand(sess, player)
 
 	case "#tplace", "#tclone", "#tmove", "#tdelete", "#troamer":
 		h.testerCommand(sess, player, cmd, parts[1:]) // testersuggest.go
@@ -2030,8 +2035,9 @@ var gmHelpLines = []string{
 	"  #delete [undo] - your target creature's row deleted for good (/t delete on a PS2); undo puts your last back",
 	"  #clone - a copy of your target creature's row where you stand, facing as you face (/t clone on a PS2); #copy is the same",
 	"  #place <name> - a new creature of that name where you stand, facing as you face (/t place <name> on a PS2)",
-	"  #review - the testers' suggestions waiting, by camp; #review <number> goes to one and shows its ghosts, #review here the one around you",
-	"  #review approve | deny [n ...] - make them real, or drop them (all, or those of the list's numbers); #review list, #review close",
+	"  #review - the testers' suggestions' ghosts on or off; #reviewport - to the next camp of them, oldest first, again for the one after",
+	"  #review list - the camps waiting; #review <number> goes to one, #review here the one around you",
+	"  #review approve | deny [n ...] - make them real, or drop them (all, or those of the list's numbers); #review close",
 	"  #testmode - toggle: you take every hit in full and cannot die (1 HP left)",
 	"  #tankprofile1 / 2 / 3 - toggle: AGI 400 and AC 1000 / 2000 / 3000",
 	"  #hp <cur> [max] - set HP",

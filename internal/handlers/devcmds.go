@@ -76,13 +76,14 @@ type subGMs interface {
 // roamer, each a suggestion for a GM to approve (testersuggest.go), which the GM's words name
 // for a tester (testerAliases): never the GM's commands.
 var subGMCommands = map[string]bool{"#fly": true, "#speed": true, "#goto": true, "#teleport": true, "#gotoplayer": true,
-	"#tplace": true, "#tclone": true, "#tmove": true, "#tdelete": true, "#troamer": true}
+	"#tplace": true, "#tclone": true, "#tmove": true, "#tdelete": true, "#troamer": true,
+	"#review": true} // its ghost switch alone (testerreview.go)
 
 // subGMHelp is /help's line for a sub GM's commands (a GM's are in #help).
 const subGMHelp = "  Sub GM: /fly [on|off], /speed <1-10>, /goto <x> <y> <z> [world] or <place>, /gotoplayer <name>, and travel by clicking your map"
 
 // subGMEditHelp is /help's line for a sub GM's suggestions (testersuggest.go).
-const subGMEditHelp = "  Sub GM, each a suggestion shown to you as a ghost until a GM approves it: /place <name>, /clone (/copy), /move, /delete, /roamer; add undo to withdraw your last (/t place, /t move ... on a PS2)"
+const subGMEditHelp = "  Sub GM, each a suggestion shown as a ghost until a GM approves it: /place <name>, /clone (/copy), /move, /delete, /roamer; add undo to withdraw your last (/t place, /t move ... on a PS2); /review shows every tester's ghosts, or yours alone"
 
 // isSubGM reports whether sess's account is a sub GM.
 func (h *ChatHandler) isSubGM(sess *session.Session) bool {
@@ -142,8 +143,9 @@ var gmCommands = map[string]bool{
 	"#noclip": true, "#raidboss": true, "#aura": true, "#hazard": true, "#announce": true, "#formula": true, "#tauntadd": true,
 	"#safemode": true, "#copy": true, // #copy: #clone (gmAliases)
 	"#ph": true, "#placeholder": true, // #placeholder: #ph (gmAliases; placeholder.go)
-	"#phcheck": true, // placeholders looked at, read only (phcheck.go)
-	"#review":  true, // the testers' suggestions, approved or denied (testerreview.go)
+	"#phcheck":    true, // placeholders looked at, read only (phcheck.go)
+	"#review":     true, // the testers' suggestions, approved or denied (testerreview.go)
+	"#reviewport": true, // to the next camp of them (testerreview.go)
 	// the testers' own (testersuggest.go), a GM's to try: suggestions too
 	"#tplace": true, "#tclone": true, "#tmove": true, "#tdelete": true, "#troamer": true,
 }

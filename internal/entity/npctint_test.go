@@ -3,6 +3,7 @@ package entity
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -209,5 +210,69 @@ func TestEncodeNPCTintsDarkTrim(t *testing.T) {
 	}
 	if !bytes.Contains(b, append(le(0xFFC040FF), database.AuraTrimShell)) {
 		t.Fatal("the trim and shell's kind byte")
+	}
+}
+
+// A ghost's body is tinted (GhostTint) for the clients shown it alone: a GM's
+// or tester's with its /review switch on, and its own tester's, its name
+// first, the world's tints after; a mark (a name alone) is not, and once the
+// ghosts are gone, a switch is off or a tester is one no more, those clients
+// hold the world's tints again. The controls: a player's client with the
+// switch on holds the world's alone, and a tester's PS2 is sent nothing.
+func TestAGhostsBodyIsTintedForThoseShownItAlone(t *testing.T) {
+	w := NewWorld()
+	w.SessionManager = session.NewManager()
+	at := func(n int, asks bool, set func(*Player)) (*session.Session, *Player) {
+		s := w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(198, 51, 100, byte(n)), Port: 6000 + n}, uint32(n), uint32(n), 1, 2, true)
+		p := &Player{ServerID: EntityID(n), Name: fmt.Sprintf("P%d", n), AccountID: 100 + n}
+		set(p)
+		w.Players[p.ServerID] = p
+		s.SetECSEntity(p)
+		if asks {
+			s.SetNPCTintsLayout(NPCTintsLayoutMost)
+		}
+		return s, p
+	}
+	tester, tp := at(1, true, func(p *Player) { p.SubGM = true }) // the ghost's own, its switch off
+	gm, _ := at(2, true, func(p *Player) { p.GM = true })
+	other, _ := at(3, true, func(p *Player) { p.SubGM = true }) // another tester, its switch off
+	player, _ := at(4, true, func(*Player) {})
+	ps2, _ := at(5, false, func(p *Player) { p.SubGM = true })
+	for _, a := range []int{102, 104, 105} {
+		w.SetGhostView(a, true)
+	}
+	w.SetNPCTints([]database.NPCTint{{Name: "yhafiran", Color: 0x558C50FF}})
+	body := Ghost{ID: 16, Rec: database.NPCRecord{ID: 5, NPCName: "wolf Ghost", ModelID: 1234, Size: 1}, Owner: 101}
+	mark := Ghost{ID: 32, Rec: database.NPCRecord{ID: 6, NPCName: "[Remove] bear", ModelID: 1234, Size: 1}, Mark: true, Owner: 101}
+	w.SetGhosts([]Ghost{body, mark})
+	want := EncodeNPCTintsLayout([]database.NPCTint{{Name: "wolf Ghost", Color: GhostTint, Glow: GhostGlow},
+		{Name: "yhafiran", Color: 0x558C50FF}}, NPCTintsLayoutMost)
+	for name, s := range map[string]*session.Session{"tester": tester, "GM": gm} {
+		if sent := tintsSent(s); len(sent) != 2 || !bytes.Equal(sent[1], want) || bytes.Contains(sent[1], []byte("bear")) {
+			t.Fatalf("the %s's sets: %q, want the last %q", name, sent, want)
+		}
+	}
+	for name, s := range map[string]*session.Session{"another tester, its switch off": other, "a player": player} {
+		if sent := tintsSent(s); len(sent) != 1 || bytes.Contains(sent[0], []byte("Ghost")) {
+			t.Fatalf("%s: %q", name, sent)
+		}
+	}
+	if len(tintsSent(ps2)) != 0 {
+		t.Fatal("a PS2 was sent tints")
+	}
+	w.SetGhostView(102, false) // the GM's switch off
+	if s := tintsSent(gm); len(s) != 3 || bytes.Contains(s[2], []byte("Ghost")) {
+		t.Fatalf("the GM's switch off: %q", s)
+	}
+	tp.SubGM = false // a tester no more, at its next world entry
+	w.RefreshNPCTints()
+	if s := tintsSent(tester); len(s) != 3 || bytes.Contains(s[2], []byte("Ghost")) {
+		t.Fatalf("a tester no more: %q", s)
+	}
+	tp.SubGM = true
+	w.RefreshNPCTints()
+	w.SetGhosts(nil)
+	if s := tintsSent(tester); len(s) != 5 || bytes.Contains(s[4], []byte("Ghost")) || !bytes.Contains(s[4], []byte("yhafiran")) {
+		t.Fatalf("after the ghosts went: %q", s)
 	}
 }

@@ -31,17 +31,66 @@ const ghostIDBase EntityID = 0x6D000000
 // spot, clear of most creatures' own.
 const ghostMarkSize float32 = 1.8
 
+// GhostTint and GhostGlow are the body tint and glow (0xRRGGBBAA, npctint.go's)
+// a ghost's body is drawn in by a client that draws tints (the vanilla one), so
+// it is told apart from a real creature at a glance (jibrish, 2026-12-01: "maybe
+// just recolor them straight black"): sent by its name, to the sessions shown
+// them alone (ghostSeenLocked). No client can draw a body see-through (its channel
+// has no such byte), and a PS2 draws no tint: there the name alone says it.
+var (
+	GhostTint uint32 = 0x181818FF
+	GhostGlow uint32 = 0
+)
+
 // Ghost is one to show: its ID (kept while it is the same ghost, under 1<<24),
 // the row it looks like, at its place and under its name to show, its class,
-// whether only its name is shown (Mark), the line of its target box, and the
-// accounts that see it.
+// whether only its name is shown (Mark), the line of its target box and the
+// account of the tester whose suggestion it is (Owner).
 type Ghost struct {
-	ID     uint32
-	Rec    database.NPCRecord
-	Class  int
-	Mark   bool
-	Line   string
-	SeenBy []int
+	ID    uint32
+	Rec   database.NPCRecord
+	Class int
+	Mark  bool
+	Line  string
+	Owner int
+}
+
+// ghostViewer reports whether player may be shown ghosts at all: a GM's or a
+// sub GM's (a tester's, the [Test] tag) character, as its account was at its
+// world entry (handlers' SendGMChannel), never a player's.
+func ghostViewer(player *Player) bool {
+	return player.GM || player.SubGM
+}
+
+// SetGhostView turns an account's ghost switch on or off (handlers' /review;
+// jibrish, 2026-12-01: "/review as a toggle for gm's and testers then, and if
+// on they can see the suggestions"), and reports whether it was on. On, a ghost
+// viewer of the account is shown every ghost; off, its own tester's alone. It
+// holds until the server stops, an account that is no ghost viewer turned off
+// at its world entry.
+func (w *World) SetGhostView(accountID int, on bool) bool {
+	w.mu.Lock()
+	was := w.ghostView[accountID]
+	if on {
+		if w.ghostView == nil {
+			w.ghostView = map[int]bool{}
+		}
+		w.ghostView[accountID] = true
+	} else {
+		delete(w.ghostView, accountID)
+	}
+	w.mu.Unlock()
+	if was != on {
+		w.RefreshNPCTints()
+	}
+	return was
+}
+
+// GhostView reports whether an account's ghost switch is on.
+func (w *World) GhostView(accountID int) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.ghostView[accountID]
 }
 
 type ghostNPC struct {
@@ -50,10 +99,17 @@ type ghostNPC struct {
 }
 
 // SetGhosts makes ghosts all there are. One whose record is as it was keeps its
-// body (the weapons a spawn rolls: heldgear.go).
+// body (the weapons a spawn rolls: heldgear.go). The clients that draw tints
+// are told the bodies' (GhostTint), after the world's lock.
 func (w *World) SetGhosts(ghosts []Ghost) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.setGhostsLocked(ghosts)
+	w.mu.Unlock()
+	w.RefreshNPCTints()
+}
+
+// setGhostsLocked is SetGhosts's under the world's lock.
+func (w *World) setGhostsLocked(ghosts []Ghost) {
 	made := make([]*ghostNPC, 0, len(ghosts))
 	byID := make(map[EntityID]*ghostNPC, len(ghosts))
 	for _, g := range ghosts {
@@ -79,10 +135,30 @@ func (w *World) SetGhosts(ghosts []Ghost) {
 	w.ghosts, w.ghostList = byID, made
 }
 
-// seenBy reports whether player is shown g: its account sees it, in its world,
-// and not from inside an instance.
-func (g *ghostNPC) seenBy(player *Player) bool {
-	return g.npc.World == player.World && player.Instance == 0 && slices.Contains(g.SeenBy, player.AccountID)
+// ghostTintNamesLocked is the names of the bodies of the ghosts player is
+// shown anywhere (ghostSeenLocked but its place), for their tint: a mark is a
+// name alone, no body. Must be called with the lock held.
+func (w *World) ghostTintNamesLocked(player *Player) []string {
+	var names []string
+	for _, g := range w.ghostList {
+		if !g.Mark && w.ghostShownLocked(g, player) && !slices.Contains(names, g.Rec.NPCName) {
+			names = append(names, g.Rec.NPCName)
+		}
+	}
+	return names
+}
+
+// ghostShownLocked reports whether player is shown g wherever it stands: a
+// ghost viewer (ghostViewer) whose switch is on, or its own tester. Must be
+// called with the lock held.
+func (w *World) ghostShownLocked(g *ghostNPC, player *Player) bool {
+	return ghostViewer(player) && (w.ghostView[player.AccountID] || g.Owner == player.AccountID)
+}
+
+// ghostSeenLocked reports whether player is shown g: ghostShownLocked, in its
+// world, and not from inside an instance. Must be called with the lock held.
+func (w *World) ghostSeenLocked(g *ghostNPC, player *Player) bool {
+	return g.npc.World == player.World && player.Instance == 0 && w.ghostShownLocked(g, player)
 }
 
 // ghostCandidatesLocked is cands with the ghosts player sees within dist of it.
@@ -90,7 +166,7 @@ func (g *ghostNPC) seenBy(player *Player) bool {
 func (w *World) ghostCandidatesLocked(player *Player, dist float32, cands []entityDist) []entityDist {
 	for _, g := range w.ghostList {
 		dx, dz := g.npc.X-player.X, g.npc.Z-player.Z
-		if d := dx*dx + dz*dz; d <= dist*dist && g.seenBy(player) {
+		if d := dx*dx + dz*dz; d <= dist*dist && w.ghostSeenLocked(g, player) {
 			cands = append(cands, entityDist{ID: g.npc.ServerID, DistSq: d})
 		}
 	}
@@ -128,7 +204,7 @@ func (w *World) GhostTarget(sess *session.Session, objectID uint32) (id uint32, 
 		if o != objectID {
 			continue
 		}
-		if g := w.ghosts[vs.ChannelEntity[i]]; g != nil && g.seenBy(p) {
+		if g := w.ghosts[vs.ChannelEntity[i]]; g != nil && w.ghostSeenLocked(g, p) {
 			return g.ID, g.npc.Level, g.Line, true
 		}
 	}

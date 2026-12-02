@@ -25,8 +25,9 @@ import (
 // until the GM approves".
 //
 // Each only files a suggestion (database/testersuggest.go): nothing of the world
-// or of an NPC's rows changes. Its tester sees it as a ghost (entity/ghost.go),
-// which nobody else is shown but a GM reviewing it (testerreview.go): the
+// or of an NPC's rows changes. It shows as a ghost (entity/ghost.go) to its
+// tester, and to every GM and tester whose /review switch is on (jibrish, later
+// that day; testerreview.go), never a player: the
 // creature where it should stand, or, to be taken out or to wander otherwise,
 // its name alone over its spot. The real creature goes on as it is. On its own
 // ghost, a tester's /move and /roamer change the suggestion, /delete withdraws
@@ -76,14 +77,16 @@ type testerReviews struct {
 	mu   sync.Mutex
 	open map[int]*testerReview
 	told map[int]time.Time
+	port map[int]int64 // the camp each GM's last #reviewport took it to, by its first suggestion
 }
 
 // ghostsEach is how many ghosts a suggestion may have: its own and its
 // companions'. A ghost's ID is its suggestion's times this, and which it is.
 const ghostsEach = 16
 
-// refreshGhosts shows every waiting suggestion's ghosts to its tester and to
-// the GMs reviewing it (reviews.mu held).
+// refreshGhosts makes every waiting suggestion's ghosts, shown to the GMs and
+// testers whose /review switch is on, and each to its own tester
+// (entity/ghost.go; reviews.mu held).
 func (h *ChatHandler) refreshGhosts() {
 	if h.camps.db == nil || h.gameWorld == nil {
 		return
@@ -96,12 +99,6 @@ func (h *ChatHandler) refreshGhosts() {
 	npcs := database.NewNPCStore(h.camps.db)
 	var ghosts []entity.Ghost
 	for _, s := range waiting {
-		seen := []int{s.AccountID}
-		for account, r := range h.reviews.open {
-			if r.has(s.ID) {
-				seen = append(seen, account)
-			}
-		}
 		n := uint32(0)
 		show := func(row int64, label string, at database.NPCClone, mark bool) {
 			rec, err := npcs.GetNPCHiddenToo(row)
@@ -115,13 +112,13 @@ func (h *ChatHandler) refreshGhosts() {
 			class, _ := npcs.NPCClassOf(rec.NPCName)
 			rec.World, rec.Facing = at.World, at.Facing
 			rec.XCoord, rec.YCoord, rec.ZCoord = float32(at.X), float32(at.Y), float32(at.Z)
-			tag := "[Ghost] "
 			if mark {
-				tag = "[" + label + "] "
+				rec.NPCName = "[" + label + "] " + rec.NPCName
+			} else {
+				rec.NPCName = ghostName(rec.NPCName)
 			}
-			rec.NPCName = tag + rec.NPCName
 			ghosts = append(ghosts, entity.Ghost{ID: uint32(s.ID)*ghostsEach + n, Rec: *rec, Class: class, Mark: mark,
-				Line: line, SeenBy: seen})
+				Line: line, Owner: s.AccountID})
 			n++
 		}
 		switch {
@@ -313,7 +310,7 @@ func (h *ChatHandler) testerSave(sess *session.Session, player *entity.Player, s
 	if player.Flying && s.At != nil && say != "/roamer" {
 		line += " (you fly: it is in the air)"
 	}
-	h.gmReply(sess, fmt.Sprintf("%s Only you see its ghost: nothing changes until a GM approves it. %s undo withdraws your last like it.", line, testerUndo[s.Kind]))
+	h.gmReply(sess, fmt.Sprintf("%s Its ghost shows to you, and to the GMs and testers whose /review is on: nothing changes until a GM approves it. %s undo withdraws your last like it.", line, testerUndo[s.Kind]))
 	log.Printf("Tester: %s (account %d) suggestion %d rev %d: %s", player.Name, s.AccountID, s.ID, s.Rev, suggestionWords(s))
 	now := time.Now()
 	if now.Sub(h.reviews.told[s.AccountID]) < testerTellEvery {
@@ -337,13 +334,32 @@ func (h *ChatHandler) testerWithdraw(sess *session.Session, player *entity.Playe
 	log.Printf("Tester: %s (account %d) withdrew suggestion %d", player.Name, s.AccountID, s.ID)
 }
 
+// ghostSuffix follows a ghost's creature's name (jibrish, 2026-12-01: "display in
+// game as with mob name + Ghost"), and ghostNameMost is the bytes the entity
+// channel carries a name in (entity/statesync.go: 116-139).
+const (
+	ghostSuffix   = " Ghost"
+	ghostNameMost = 24
+)
+
+// ghostName is the name a ghost of the creature name shows: the name, its
+// trailing '$' off (as a player sees it: mobinfo.go), cut to leave room for
+// ghostSuffix within ghostNameMost, and ghostSuffix.
+func ghostName(name string) string {
+	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(name), "$"))
+	if room := ghostNameMost - len(ghostSuffix); len(name) > room {
+		name = strings.TrimSpace(name[:room])
+	}
+	return name + ghostSuffix
+}
+
 // ghostTargetLine is the chat line a ghost's targeting sends (target.go): its
 // target box's line (Ghost.Line) and its suggestion's number. A client draws a
 // box's title under a player's name alone, never a creature's (CLIENT's
 // DrawTargetInfo, mobinfo.go; the vanilla client's too), so the line goes to
 // the chat as well.
 func ghostTargetLine(ghostID uint32, line string) string {
-	return fmt.Sprintf("[Ghost] %s (suggestion %d): only its tester and a GM reviewing it see it; nothing is real until a GM approves it.",
+	return fmt.Sprintf("[Ghost] %s (suggestion %d): only GMs and testers with /review on see it; nothing is real until a GM approves it.",
 		line, ghostID/ghostsEach)
 }
 

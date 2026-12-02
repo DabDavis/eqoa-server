@@ -19,7 +19,7 @@ func TestSubGMCommandsAreTheMovesAlone(t *testing.T) {
 		got = append(got, cmd)
 	}
 	slices.Sort(got)
-	if want := []string{"#fly", "#goto", "#gotoplayer", "#speed",
+	if want := []string{"#fly", "#goto", "#gotoplayer", "#review", "#speed",
 		"#tclone", "#tdelete", "#teleport", "#tmove", "#tplace", "#troamer"}; !slices.Equal(got, want) {
 		t.Fatalf("subGMCommands %v, want %v", got, want)
 	}
@@ -39,7 +39,7 @@ func TestSubGMCommandsAreTheMovesAlone(t *testing.T) {
 			t.Errorf("a sub GM granted %s", cmd)
 		}
 	}
-	for _, cmd := range []string{"#review", "#placeholder", "#tele", "#grpsummon", "#summon", "#safemode", "#testmode"} {
+	for _, cmd := range []string{"#reviewport", "#placeholder", "#tele", "#grpsummon", "#summon", "#safemode", "#testmode"} {
 		if c.h.granted(fs, cmd) {
 			t.Errorf("a sub GM granted %s", cmd)
 		}

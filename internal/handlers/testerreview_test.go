@@ -32,6 +32,8 @@ func newReviewWorld(t *testing.T) *reviewWorld {
 	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0, 3: 1}, map[int]bool{2: true, 5: true}})
 	gp.AccountID, tp.AccountID = 1, 2
 	w := &reviewWorld{c, t, db, gs, ts, gp, tp, 100300}
+	c.h.SendGMChannel(gs) // their world entries: a GM's, a tester's
+	c.h.SendGMChannel(ts)
 	for i := range 3 {
 		w.exec(`INSERT INTO npcs (id, npc_name, world, x_coord, y_coord, z_coord, facing, modelid, size, npc_level, npc_type,
 			race, zone) SELECT ?, npc_name, world, ?, 50, ?, 0, modelid, size, npc_level, npc_type, race, zone FROM npcs WHERE id = ?`,
@@ -150,10 +152,13 @@ func (w *reviewWorld) suggestCamp() (old []int64) {
 	return old
 }
 
-// A tester places 5, copies 3 and deletes 3 in a camp: nothing real changes,
-// and only the tester sees the ghosts. A GM is taken to the camp and sees them
-// while it reviews them, nothing changed still; approved, all of it is real at
-// once, audited as the GM's, and no ghost is left.
+// A tester places 5, copies 3 and deletes 3 in a camp: nothing real changes.
+// Its tester sees its own ghosts always; a GM or another tester sees them while
+// its /review switch is on, a review open or not, and a player never; a GM or
+// tester who is one no more sees none and has its switch off at its next world
+// entry, and another tester changes none of them. A GM is taken to the camp,
+// nothing changed still; approved, all of it is real at once, audited as the
+// GM's, and no ghost is left.
 func TestAGMApprovesATestersCamp(t *testing.T) {
 	w := newReviewWorld(t)
 	ps, pp := w.join(4, "Player", 25100, 15000, 0)
@@ -167,23 +172,72 @@ func TestAGMApprovesATestersCamp(t *testing.T) {
 		t.Fatalf("the tester sees %d ghosts", n)
 	}
 	if w.sees(ps) != 0 || w.sees(w.gs) != 0 {
-		t.Fatal("a player, or a GM with no review, sees ghosts")
+		t.Fatal("a player, or a GM with its switch off, sees ghosts")
+	}
+	w.must(w.gs, "/review", "ghosts on: 11 suggestion(s) waiting in 1 camp(s)")
+	if w.sees(w.gs) != 11 {
+		t.Fatal("a GM with its switch on does not see the ghosts")
+	}
+	w.must(w.gs, "/review", "ghosts off: 11 suggestion(s) waiting")
+	if w.sees(w.gs) != 0 {
+		t.Fatal("a GM with its switch off sees the ghosts")
+	}
+	w.must(w.ts, "/review", "ghosts on")
+	w.must(w.ts, "/review", "Your own still show")
+	if w.sees(w.ts) != 11 {
+		t.Fatal("the tester, its switch off, does not see its own ghosts")
+	}
+	t2s, t2p := w.join(5, "Othertester", 25100, 15000, 0) // a tester too (subs: 2 and 5)
+	t2s.SetAccountID(5)
+	t2p.AccountID = 5
+	w.h.SendGMChannel(t2s)
+	g2s, g2p := w.join(3, "Othergm", 25100, 15000, 0) // a GM too (levels: 1 and 3)
+	g2s.SetAccountID(3)
+	g2p.AccountID = 3
+	w.h.SendGMChannel(g2s)
+	if w.sees(t2s) != 0 || w.sees(g2s) != 0 {
+		t.Fatal("another tester, or another GM, sees the ghosts with its switch off")
+	}
+	w.must(t2s, "/review", "ghosts on")
+	w.must(g2s, "/t review", "ghosts on")
+	if w.sees(t2s) != 11 || w.sees(g2s) != 11 {
+		t.Fatal("another tester, or another GM, does not see the ghosts with its switch on")
+	}
+	// seeing them, no tester decides them, the one whose they are neither
+	for _, ts := range []*session.Session{t2s, w.ts} {
+		for _, line := range []string{"/review approve", "/review deny", "/review approve 1", "/review here",
+			"/review 1", "/t review approve", "/t review deny 1"} {
+			w.must(ts, line, "a GM approves or denies them")
+		}
+		w.must(ts, "/reviewport", "Unrecognized command")
+	}
+	if w.status("waiting") != 11 || w.state() != was {
+		t.Fatal("a tester decided a suggestion")
+	}
+	w.target(t2p, t2s, ghost(1))
+	w.must(t2s, "/move", "that ghost is "+w.tp.Name+"'s suggestion, not yours")
+	w.must(t2s, "/delete", "that ghost is "+w.tp.Name+"'s suggestion, not yours")
+	w.h.SetAccessLevels(subs{levels{1: 1, 2: 0, 3: 0}, map[int]bool{2: true}}) // 3 a GM, 5 a tester no more
+	w.h.SendGMChannel(t2s)                                                     // their next world entries
+	w.h.SendGMChannel(g2s)
+	if w.sees(t2s) != 0 || w.sees(g2s) != 0 || w.sees(w.ts) != 11 || w.gw.GhostView(3) || w.gw.GhostView(5) {
+		t.Fatal("a GM or tester no more still sees the ghosts or has its switch on, or the tester does not see its own")
 	}
 	stand(w.chatWorld, w.gp, 1000, 50, 1000, 0)
-	w.must(w.gs, "/review", "8 add, 3 remove, by "+w.tp.Name)
+	w.must(w.gs, "/review list", "8 add, 3 remove, by "+w.tp.Name)
 	w.must(w.gs, "/review 1", "11. take out wolf")
 	if w.gp.X < 25000 || w.gp.X > 25200 {
 		t.Fatalf("the GM is at %v", w.gp.X)
 	}
 	if w.sees(w.gs) != 11 || w.sees(ps) != 0 {
-		t.Fatal("not the reviewing GM alone sees the ghosts")
+		t.Fatal("the reviewing GM does not see the ghosts, or a player does")
 	}
 	if now := w.state(); now != was {
 		t.Fatalf("changed before an approval:\n%s\nwas\n%s", now, was)
 	}
 	w.must(w.gs, "/review close", "still waits")
-	if w.sees(w.gs) != 0 || w.sees(w.ts) != 11 {
-		t.Fatal("the GM's ghosts are not gone, or the tester's are")
+	if w.sees(w.gs) != 11 || w.sees(w.ts) != 11 {
+		t.Fatal("a closed review took the ghosts away")
 	}
 
 	w.must(w.gs, "/review here", "1. add wolf")
@@ -203,7 +257,8 @@ func TestAGMApprovesATestersCamp(t *testing.T) {
 	if w.sees(w.gs) != 0 || w.sees(w.ts) != 0 {
 		t.Fatal("ghosts are left")
 	}
-	w.must(w.gs, "/review", "No tester suggestions are waiting")
+	w.must(w.gs, "/review list", "No tester suggestions are waiting")
+	w.must(w.gs, "/reviewport", "No tester suggestions are waiting")
 }
 
 // Denied, nothing ever changes and the ghosts go.
@@ -372,12 +427,15 @@ func TestOnlyTestersSuggestAndOnlyGMsReview(t *testing.T) {
 	w := newReviewWorld(t)
 	ps, pp := w.join(4, "Player", 25080, 15080, 0)
 	ps.SetAccountID(4)
-	for _, s := range []string{"/place wolf", "/tplace wolf", "#clone", "#tdelete", "/review"} {
+	for _, s := range []string{"/place wolf", "/tplace wolf", "#clone", "#tdelete", "/review", "/reviewport"} {
 		w.target(pp, ps, campWolfNear)
 		w.must(ps, s, "Unrecognized command")
 	}
-	for _, s := range []string{"/review", "#review approve", "#camp wolf", "/size 2"} {
+	for _, s := range []string{"/reviewport", "#camp wolf", "/size 2"} {
 		w.must(w.ts, s, "Unrecognized command")
+	}
+	for _, s := range []string{"#review approve", "/review list", "/t review 1"} {
+		w.must(w.ts, s, "a GM approves or denies them")
 	}
 	for word, own := range testerAliases {
 		if !gmCommands[word] || !gmCommands[own] || !subGMCommands[own] || subGMCommands[word] ||
@@ -395,11 +453,61 @@ func TestOnlyTestersSuggestAndOnlyGMsReview(t *testing.T) {
 	w.must(w.ts, "/place wolf", "Suggestion 1")
 	stand(w.chatWorld, w.tp, 30000, 50, 20000, 0)
 	w.must(w.ts, "/place wolf", "Suggestion 2")
-	w.must(w.gs, "/review", "waiting in 2 camp(s)")
+	w.must(w.gs, "/review list", "waiting in 2 camp(s)")
 	w.must(w.gs, "/review approve", "no review open")
 	id := w.next()
 	w.must(w.gs, "/place wolf", "Placed wolf")
 	if _, ok := w.gw.NPCStateOf(entity.EntityID(id)); !ok || w.status("waiting") != 2 {
 		t.Fatal("a GM's /place is not real at once")
 	}
+}
+
+// A ghost's name is its creature's and " Ghost", within the 24 bytes a name
+// has: a long one cut to make room, a trailing '$' off.
+func TestAGhostsName(t *testing.T) {
+	for name, want := range map[string]string{
+		"wolf":                         "wolf Ghost",
+		"beetle$":                      "beetle Ghost",
+		"Coachman Ronks":               "Coachman Ronks Ghost",
+		"a very long creature name ab": "a very long creatu Ghost",
+		"exactly eighteen c":           "exactly eighteen c Ghost",
+	} {
+		if got := ghostName(name); got != want || len(got) > ghostNameMost {
+			t.Errorf("ghostName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// /reviewport takes a GM to each camp in turn, oldest first, round again past
+// the last, its review opened and its switch on; a camp another GM reviews is
+// skipped; with none left it says so.
+func TestReviewportGoesToEachCampInTurn(t *testing.T) {
+	w := newReviewWorld(t)
+	w.exec(database.GMAuditSchema)
+	for _, at := range [][2]float32{{25080, 15080}, {30000, 20000}, {25090, 15090}} {
+		stand(w.chatWorld, w.tp, at[0], 50, at[1], 0)
+		w.must(w.ts, "/place wolf", "Suggestion")
+	}
+	stand(w.chatWorld, w.gp, 1000, 50, 1000, 0)
+	w.must(w.gs, "/reviewport", "1. add wolf")
+	if w.gp.X < 25000 || w.gp.X > 25200 || !w.gw.GhostView(1) || w.sees(w.gs) != 2 {
+		t.Fatalf("the first: the GM is at %v, switch %v", w.gp.X, w.gw.GhostView(1))
+	}
+	w.must(w.gs, "/t reviewport", "1. add wolf")
+	if w.gp.X < 29900 {
+		t.Fatalf("the second: the GM is at %v", w.gp.X)
+	}
+	w.must(w.gs, "/reviewport", "2. add wolf") // round again: the first camp, its two
+	if w.gp.X > 25200 {
+		t.Fatalf("round again: the GM is at %v", w.gp.X)
+	}
+	w.must(w.gs, "/review approve", "Approved 2")
+	g2s, g2p := w.join(3, "Othergm", 1000, 1000, 0)
+	g2s.SetAccountID(3)
+	g2p.AccountID = 3
+	w.h.SendGMChannel(g2s)
+	w.must(g2s, "/reviewport", "1. add wolf") // the far camp, the one left
+	w.must(w.gs, "/reviewport", "in another GM's review")
+	w.must(g2s, "/review deny", "Denied 1")
+	w.must(w.gs, "/reviewport", "No tester suggestions are waiting")
 }

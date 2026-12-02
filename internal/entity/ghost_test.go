@@ -8,9 +8,9 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-func testGhost(id uint32, x float32, seenBy ...int) Ghost {
+func testGhost(id uint32, x float32) Ghost {
 	return Ghost{ID: id, Rec: database.NPCRecord{ID: 5, NPCName: "[Ghost] wolf", XCoord: x, ZCoord: 1000, ModelID: 1234,
-		Size: 1, NPCLevel: 12, PrimaryWeapon: 77, Race: "0"}, Line: "Suggested by Tess", SeenBy: seenBy}
+		Size: 1, NPCLevel: 12, PrimaryWeapon: 77, Race: "0"}, Line: "Suggested by Tess", Owner: 7}
 }
 
 // A ghost is shown to the accounts that see it alone, in its world, out of an
@@ -21,10 +21,12 @@ func TestAGhostIsSeenAndTargetedAndNothingElse(t *testing.T) {
 	w, sess := slotsFixture(t, 0)
 	p := w.sessionPlayerLocked(sess)
 	p.AccountID, p.HP, p.MaxHP, p.Level = 2, 100, 100, 12 // alive, or no press is a fight
+	p.SubGM = true                                        // a tester's
+	w.SetGhostView(2, true)                               // its /review switch on: shown every ghost
 	wolf := &NPC{ServerID: 163625, Name: "wolf", X: 1002, Z: 1000, ModelID: 1234, Size: 1, Level: 12, HP: 10, MaxHP: 10}
 	w.NPCs[wolf.ServerID] = wolf
 	w.SpatialIndex.Insert(wolf.ServerID, wolf.X, wolf.Z)
-	w.SetGhosts([]Ghost{testGhost(16, 1001, 7, 2)})
+	w.SetGhosts([]Ghost{testGhost(16, 1001)})
 	id := ghostIDBase + 16
 	vs := GetOrCreateVisibility(sess)
 	objectOf := func(id EntityID) uint32 {
@@ -79,7 +81,8 @@ func TestAGhostIsSeenAndTargetedAndNothingElse(t *testing.T) {
 		set  func()
 		undo func()
 	}{
-		{"another account", func() { p.AccountID = 3 }, func() { p.AccountID = 2 }},
+		{"a player (no tester or GM)", func() { p.SubGM = false }, func() { p.SubGM = true }},
+		{"its switch off", func() { w.SetGhostView(2, false) }, func() { w.SetGhostView(2, true) }},
 		{"another world", func() { p.World = 5 }, func() { p.World = 0 }},
 		{"an instance", func() { p.Instance = 9 }, func() { p.Instance = 0 }},
 		{"far away", func() { p.X = 9000 }, func() { p.X = 1000 }},
@@ -93,11 +96,25 @@ func TestAGhostIsSeenAndTargetedAndNothingElse(t *testing.T) {
 			t.Errorf("after %s: the ghost is not back", c.what)
 		}
 	}
-	p.AccountID = 3
-	if _, _, _, ok := w.GhostTarget(sess, object); ok {
-		t.Error("another account targets the ghost it was shown")
+	p.SubGM, p.GM = false, true // a GM's, no tester's
+	if object = objectOf(id); object == 0 {
+		t.Error("a GM does not see the ghost")
 	}
-	p.AccountID = 2
+	p.GM = false
+	if _, _, _, ok := w.GhostTarget(sess, object); ok {
+		t.Error("a player, no tester or GM, targets the ghost it was shown")
+	}
+	p.SubGM = true
+	w.SetGhostView(2, false) // off, a tester's own ghost still shows
+	if objectOf(id) != 0 {
+		t.Error("another tester's ghost shows with the switch off")
+	}
+	own := testGhost(16, 1001)
+	own.Owner = 2
+	w.SetGhosts([]Ghost{own})
+	if objectOf(id) == 0 {
+		t.Error("its own ghost does not show to its tester")
+	}
 	w.SetGhosts(nil)
 	if objectOf(id) != 0 {
 		t.Error("a ghost taken away is in view")
@@ -109,11 +126,12 @@ func TestAGhostIsSeenAndTargetedAndNothingElse(t *testing.T) {
 // its client drops it.
 func TestAGhostsMarkBodyAndRestart(t *testing.T) {
 	w, sess := slotsFixture(t, 0)
-	w.sessionPlayerLocked(sess).AccountID = 2
-	g := testGhost(16, 1001, 2)
+	w.sessionPlayerLocked(sess).SubGM = true
+	w.SetGhostView(0, true)
+	g := testGhost(16, 1001)
 	w.SetGhosts([]Ghost{g})
 	body := w.ghosts[ghostIDBase+16].npc
-	w.SetGhosts([]Ghost{g, testGhost(32, 1003, 2)})
+	w.SetGhosts([]Ghost{g, testGhost(32, 1003)})
 	if w.ghosts[ghostIDBase+16].npc != body {
 		t.Error("a ghost set again has another body")
 	}

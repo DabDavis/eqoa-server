@@ -431,6 +431,12 @@ type WorldConfig struct {
 	// unset, it does; false, every NPC by the rules of no faction.
 	FactionAggro *bool `yaml:"faction_aggro"`
 
+	// CreatureCrits is whether a creature of a fighting class with no class
+	// template of its own crits and rampages by the roamer template's
+	// (entity/genericcrit.go): unset, it does; false, only a template's
+	// creatures crit, as before 2026-12-02.
+	CreatureCrits *bool `yaml:"creature_crits"`
+
 	// Weather is whether the regional weather runs (entity/weather.go,
 	// internal/weather): unset, it does; false, no engine, nothing is sent
 	// and #weather says it is off.

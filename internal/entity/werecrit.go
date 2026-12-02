@@ -107,7 +107,7 @@ func (w *World) wereCritLocked(npc *NPC, target EntityID, now time.Time) bool {
 	}
 	npc.wereReady = now.Add(WereInfectCooldown)
 	t := npc.tmpl
-	damage := npc.shared(specialFigure(t, npc.figureLevel()))
+	damage := npc.shared(creatureSpecialFigure(t, npc.figureLevel()))
 	struck := false
 	w.templateStrikeFXLocked(npc, target, now, damage, specialName(t), WereInfectFX, func(sess *session.Session, p *Player) {
 		struck = true

@@ -135,9 +135,9 @@ func (w *World) npcRegenSystem(now time.Time) {
 			}
 			continue
 		}
-		if npc.HP >= npc.MaxHP || npc.healBarred() {
+		if npc.HP >= npc.MaxHP || npc.healBarred() || npc.turkeyKeepsHurt() {
 			npc.regenAt = time.Time{}
-			continue // nothing heals it (metalv5.go)
+			continue // nothing heals it (metalv5.go), or the King keeps his hurt (thanksgiving.go)
 		}
 		if npc.regenAt.IsZero() {
 			w.npcRegenAtLocked(npc, now.Add(npcCalmFirst)) // out of its fight: its clock begins
@@ -164,7 +164,7 @@ func (w *World) npcRegenDueLocked(npc *NPC, now time.Time) {
 	if w.NPCs[npc.ServerID] != npc || npc.regenAt.IsZero() || now.Before(npc.regenAt) {
 		return // gone, or its clock reset (and maybe begun again: its own entry)
 	}
-	if fight := npcInFightLocked(npc, now); fight || npc.sceneDown || regenQuiet(npc) || npc.Owner != 0 || npc.healBarred() {
+	if fight := npcInFightLocked(npc, now); fight || npc.sceneDown || regenQuiet(npc) || npc.Owner != 0 || npc.healBarred() || npc.turkeyKeepsHurt() {
 		npc.regenAt = time.Time{}
 		npc.healing = npc.healing && !fight
 		w.sets.regen.add(npc) // the set's to see to

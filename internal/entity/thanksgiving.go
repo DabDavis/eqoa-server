@@ -25,6 +25,18 @@ func (n *NPC) turkeyHP(normal int) int {
 	return normal
 }
 
+// turkeyKeepsHurt reports the event's Turkey King (a trigger's copy) keeping his
+// hit points as they are for as long as he is up: no healing out of a fight
+// (npcregen.go) and no refill home from a fight he gave up (chase.go's
+// wholeAgainLocked), so a raid that wipes or loses him finds him as it left him
+// (Heirloom, a GM, 2026-12-01: "make it so the turkey kings Hp doesn't reset
+// while he's up for his normal duration"). The Leftovers waves he called stay
+// called with it (turkeyWaves). His trigger takes him away when its time is up,
+// and the next one comes whole. The court King at Blackwater never fights.
+func (n *NPC) turkeyKeepsHurt() bool {
+	return n.turkeyKing() && n.Temporary
+}
+
 func (n *NPC) leftover() bool {
 	return n != nil && n.row() == leftoverRow && n.Name == "Leftovers" && n.summoner().turkeyKing()
 }

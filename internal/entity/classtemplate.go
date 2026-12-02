@@ -313,21 +313,27 @@ func (w *World) npcSwingLocked(npc *NPC, target EntityID, delayMS uint32, fx uin
 	w.broadcastNPCSwingLocked(npc, target, delayMS, fx)
 }
 
-// fight is the NPC's fight by its template, begun if it had none.
+// fight is the NPC's fight by its template, begun if it had none: the event's
+// Turkey King's with the Leftovers waves he called before it (turkeyWaves).
 func (n *NPC) fight() *templateFight {
 	if n.tfight == nil {
-		n.tfight = &templateFight{}
+		n.tfight = &templateFight{summoned: n.turkeyWaves}
 	}
 	return n.tfight
 }
 
 // endTemplateFight forgets the NPC's fight by its template: the next one
 // starts its clocks again. Its enrage's size goes back (enrage.go); the adds
-// its summons called go with the fight (summon.go's addsSystem).
+// its summons called go with the fight (summon.go's addsSystem). The event's
+// Turkey King keeps the waves he called, as he keeps his hurt (turkeyKeepsHurt):
+// his next fight calls only those still below him.
 func (n *NPC) endTemplateFight() {
 	if n.tfight != nil {
 		if e := n.tfight.enraged; e != nil {
 			n.Size = e.size
+		}
+		if n.turkeyKeepsHurt() {
+			n.turkeyWaves = n.tfight.summoned
 		}
 		n.tfight = nil
 	}

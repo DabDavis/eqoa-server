@@ -2,21 +2,23 @@ package handlers
 
 import (
 	"encoding/binary"
-	"path/filepath"
-	"strings"
-	"testing"
-	"time"
-
+	"fmt"
+	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
 )
 
 func seedHeroicMarkPrerequisites(t *testing.T, db *database.SQLiteDB) {
 	t.Helper()
 	for _, q := range []string{
-		`INSERT INTO cmcatalog (id,name,mastery,rank,cost) VALUES (211, 'God Touched', 'God Touched', 1, 75)`,
+		`INSERT INTO cmcatalog (id,name,mastery,rank,cost) VALUES (211, 'God Touched', 'God Touched', 1, 75), (141, 'Godborn', 'Godborn', 1, 100)`,
 		`INSERT INTO spellpattern (spellid,abilitylvl,unk2,unk3,range,casttime,power,iconColor,icon,scope,recast,eqprequire,spellname,spelldesc)
 		  VALUES (675,34,0,0,0,0,0,0,0,1,0,0,'Bait',''), (1608,34,0,0,0,0,0,0,0,1,0,0,'Bait','')`,
 		`INSERT INTO spelleffect (spellid,line,fxdict,source,effects) VALUES
@@ -31,12 +33,104 @@ func seedHeroicMarkPrerequisites(t *testing.T, db *database.SQLiteDB) {
 }
 
 func TestHeroicMarksRaidLoot(t *testing.T) {
-	r := newRaidLootRig(t, 4)
+	for _, set := range database.HeroicMarkSets() {
+		t.Run(set.Name, func(t *testing.T) { heroicMarksRaidLoot(t, &set) })
+	}
+}
+
+// Without drop_each_role every mark is a pick of any role.
+func TestHeroicMarksWithoutOneOfEach(t *testing.T) {
+	r := newRaidLootRig(t, 1)
 	seedHeroicMarkPrerequisites(t, r.f.db)
 	if err := r.f.db.InstallHeroicMarks(); err != nil {
 		t.Fatal(err)
 	}
 	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
+	set.DropEachRole = false
+	t.Cleanup(func() { set.DropEachRole = true })
+	r.dice = []int{3, 3, 3, 3, 3}
+	drops := r.f.h.rollHeroicMarks(set.Boss)
+	if len(drops) != 5 || len(r.dice) != 0 {
+		t.Fatalf("got %d drops with %d dice left, want 5 from five dice", len(drops), len(r.dice))
+	}
+	for _, drop := range drops {
+		if drop.StackLeft != 1 || drop.Pattern.PatternID != set.Roles[3].MarkID {
+			t.Fatalf("an identical drop was combined: %+v", drop)
+		}
+	}
+}
+
+func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
+	for _, set := range database.HeroicMarkSets() {
+		rig, orders := mythicPortalRig, [][]string{{entity.MythicBossName}}
+		if set.Boss == entity.EncounterMythicSkyTwins {
+			rig, orders = skyTwinsPortalRig, [][]string{
+				{entity.SkyTwinsTalonName, entity.SkyTwinsBulwarkName},
+				{entity.SkyTwinsBulwarkName, entity.SkyTwinsTalonName},
+			}
+		}
+		for _, names := range orders {
+			t.Run(strings.Join(names, " then "), func(t *testing.T) { heroicMarksFromTheInstanceCorpse(t, &set, rig, names) })
+		}
+	}
+}
+
+func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
+	r := newRaidLootRig(t, 2)
+	seedHeroicMarkPrerequisites(t, r.f.db)
+	if err := r.f.db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	h, npc := r.f.h, r.f.npc
+	h.lootNow = h.raid.now
+	seats := []entity.RaidSeat{{ServerID: r.p[0].CharServerID, Name: r.p[0].Name}, {ServerID: r.p[1].CharServerID, Name: r.p[1].Name}}
+	r.dice = []int{0}
+	h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime,
+		HeroicBoss: entity.EncounterMythicNagafen,
+		Raid:       &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})
+	h.OpenCorpse(r.sess[0], npc)
+	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name)
+	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name) // a different mark now sits in slot zero
+	if left := len(r.corpse().items); left != 4 {
+		t.Fatalf("expected one assignment, %d marks left", left)
+	}
+	h.MasterAbandon(r.sess[0])
+	h.closeLoot(r.sess[0])
+	h.OpenCorpse(r.sess[1], npc)
+	if err := h.HandleLootAll(r.sess[1], incoming(protocol.OpcodeLootTakeAll, nil)); err != nil {
+		t.Fatal(err)
+	}
+	if left := len(r.corpse().items); left != 4 {
+		t.Fatalf("changing to FFA let the locked player take another mark, %d left", left)
+	}
+}
+
+func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
+	heroicMarksAtOneBoard(t)
+	for i, set := range database.HeroicMarkSets() {
+		t.Run(set.Name, func(t *testing.T) { heroicMarksBoardAndChargedPort(t, byte(i), &set) })
+	}
+}
+
+// Each of Nagafen's rings' questions fits its box, the one-a-character rule and
+// what the ring does both in it.
+func TestHeroicMarksRelicQuestionFits(t *testing.T) {
+	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
+	for i := range set.Roles {
+		role := &set.Roles[i]
+		ask := heroicRelicAsk(role)
+		if ask != "Spend 5 marks? One ring per boss per character. "+role.RelicDescription || clipRunes(ask, questAskChars) != ask {
+			t.Errorf("%s: %q is %d characters, the box shows %d", role.RelicName, ask, len([]rune(ask)), questAskChars)
+		}
+	}
+}
+
+func heroicMarksRaidLoot(t *testing.T, set *database.HeroicMarkSet) {
+	r := newRaidLootRig(t, 4)
+	seedHeroicMarkPrerequisites(t, r.f.db)
+	if err := r.f.db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
 	seats := make([]entity.RaidSeat, len(r.p))
 	for i, class := range []int{0, 1, 7, 10} {
 		r.p[i].Class = class
@@ -48,8 +142,8 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 	r.f.h.startRaidLootLocked(ls, npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime, HeroicBoss: set.Boss,
 		Raid: &entity.RaidKill{Group: 1, Rule: entity.LootNeedGreed, Leader: seats[0], Seats: seats, Members: seats}})
 	c := ls.corpses[npc.ServerID]
-	if len(ls.rolls) != 5 || len(c.items) != 0 || len(c.shares) != 0 {
-		t.Fatalf("marks should be five individual rolls, got %d rolls %d items %d shares", len(ls.rolls), len(c.items), len(c.shares))
+	if len(ls.rolls) != set.DropCount || len(c.items) != 0 || len(c.shares) != 0 {
+		t.Fatalf("marks should be %d individual rolls, got %d rolls %d items %d shares", set.DropCount, len(ls.rolls), len(c.items), len(c.shares))
 	}
 	dropped := make(map[int]int)
 	for _, roll := range ls.rolls {
@@ -77,8 +171,8 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 	for die, extra := range set.Roles {
 		r.dice = []int{die}
 		drops := r.f.h.rollHeroicMarks(set.Boss)
-		if len(drops) != 5 || len(r.dice) != 0 {
-			t.Fatalf("die %d: got %d drops with %d dice left, want 5 from one die", die, len(drops), len(r.dice))
+		if len(drops) != set.DropCount || len(r.dice) != 0 {
+			t.Fatalf("die %d: got %d drops with %d dice left, want %d from one die", die, len(drops), len(r.dice), set.DropCount)
 		}
 		for i, drop := range drops {
 			want := extra.MarkID
@@ -92,35 +186,15 @@ func TestHeroicMarksRaidLoot(t *testing.T) {
 	}
 }
 
-// Without drop_each_role every mark is a pick of any role.
-func TestHeroicMarksWithoutOneOfEach(t *testing.T) {
-	r := newRaidLootRig(t, 1)
-	seedHeroicMarkPrerequisites(t, r.f.db)
-	if err := r.f.db.InstallHeroicMarks(); err != nil {
-		t.Fatal(err)
-	}
-	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
-	set.DropEachRole = false
-	t.Cleanup(func() { set.DropEachRole = true })
-	r.dice = []int{3, 3, 3, 3, 3}
-	drops := r.f.h.rollHeroicMarks(set.Boss)
-	if len(drops) != 5 || len(r.dice) != 0 {
-		t.Fatalf("got %d drops with %d dice left, want 5 from five dice", len(drops), len(r.dice))
-	}
-	for _, drop := range drops {
-		if drop.StackLeft != 1 || drop.Pattern.PatternID != set.Roles[3].MarkID {
-			t.Fatalf("an identical drop was combined: %+v", drop)
-		}
-	}
-}
-
-func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
+func heroicMarksFromTheInstanceCorpse(t *testing.T, set *database.HeroicMarkSet,
+	rig func(*testing.T) (*portalRig, *entity.NPC, *entity.NPC), names []string) {
+	lockout := time.Duration(set.LootLockoutHours) * time.Hour
 	for _, mode := range []struct {
 		name string
 		need bool
 	}{{"free for all", false}, {"raid need before greed", true}} {
 		t.Run(mode.name, func(t *testing.T) {
-			r, board, _ := mythicPortalRig(t)
+			r, board, _ := rig(t)
 			db, err := database.NewSQLite(filepath.Join(t.TempDir(), "corpse.db"))
 			if err != nil {
 				t.Fatal(err)
@@ -175,51 +249,80 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 			r.ih.answerHeroicRaids(r.anna, r.pa, box, 0)
 			r.travel()
 			inst := r.pa.InstanceKey()
-			state, ok := r.gw.MythicStateOf(inst)
-			if !ok || inst == 0 || r.pc.InstanceKey() != inst {
-				t.Fatalf("the party did not enter the same Nagafen instance (%d)", inst)
+			if inst == 0 || r.pc.InstanceKey() != inst {
+				t.Fatalf("the party did not enter the same instance (%d)", inst)
 			}
-			boss := r.gw.NPCByID(state.Boss)
-			if boss == nil || boss.World != 18 || boss.Instance != inst {
-				t.Fatalf("no Nagafen in world 18 instance %d: %+v", inst, boss)
-			}
-			r.gw.UpdatePosition(r.pa.ServerID, boss.X, boss.Y, boss.Z+2, 0)
-			r.gw.UpdatePosition(r.pc.ServerID, boss.X, boss.Y, boss.Z+3, 0)
-			const objectID = 0x18001ABC
-			vis := entity.GetOrCreateVisibility(r.anna)
-			vis.ChannelEntity[0], vis.ChannelObjectID[0] = boss.ServerID, objectID
-			r.drain()
-			if !r.gw.KillNPCNowBy(r.anna, boss.ServerID) {
-				t.Fatal("could not exercise the actual instance's credited death")
-			}
-			if !mode.need {
-				h.takeRaidKills()
-			}
-			if err := h.HandleLootCorpse(r.anna, incoming(protocol.OpcodeLootCorpse, u32b(objectID))); err != nil {
-				t.Fatal(err)
-			}
+			var boss *entity.NPC
 			var rolls []int
-			warned := false
-			corpseItems := int64(-1)
-			for _, m := range r.anna.Queue().GetPending() {
-				data := m.Data()
-				switch opOf(data) {
-				case protocol.OpcodeColoredChat:
-					line, _ := readWideLine(data[2:])
-					warned = warned || strings.Contains(line, "18-hour Lord Nagafen loot lockout")
-				case protocol.OpcodeLoot:
-					corpseItems = lootCount(t, data)
-				case protocol.OpcodeRaidRoll:
-					rolls = append(rolls, int(binary.LittleEndian.Uint32(data[2:])))
+			var warned bool
+			var corpseItems int64
+			// the bosses die in order, each one's corpse opened before the
+			// next falls: the last alone has marks
+			for i, name := range names {
+				if i > 0 {
+					if len(rolls) != 0 || corpseItems > 0 || warned {
+						t.Fatalf("%s's corpse had %d rolls and %d items (lockout warning %v)", boss.Name, len(rolls), corpseItems, warned)
+					}
+					h.closeLoot(r.anna)
+				}
+				boss = nil
+				for _, n := range r.gw.NPCs {
+					if n.Instance == inst && n.Name == name {
+						boss = n
+					}
+				}
+				if boss == nil || boss.World != r.pa.World {
+					t.Fatalf("no %s in world %d instance %d: %+v", name, r.pa.World, inst, boss)
+				}
+				r.gw.UpdatePosition(r.pa.ServerID, boss.X, boss.Y, boss.Z+2, 0)
+				r.gw.UpdatePosition(r.pc.ServerID, boss.X, boss.Y, boss.Z+3, 0)
+				objectID := uint32(0x18001ABC + i)
+				vis := entity.GetOrCreateVisibility(r.anna)
+				vis.ChannelEntity[0], vis.ChannelObjectID[0] = boss.ServerID, objectID
+				r.drain()
+				if !r.gw.KillNPCNowBy(r.anna, boss.ServerID) {
+					t.Fatal("could not exercise the actual instance's credited death")
+				}
+				if !mode.need {
+					h.takeRaidKills()
+				}
+				if err := h.HandleLootCorpse(r.anna, incoming(protocol.OpcodeLootCorpse, u32b(objectID))); err != nil {
+					t.Fatal(err)
+				}
+				rolls, warned, corpseItems = nil, false, -1
+				for _, m := range r.anna.Queue().GetPending() {
+					data := m.Data()
+					switch opOf(data) {
+					case protocol.OpcodeColoredChat:
+						line, _ := readWideLine(data[2:])
+						warned = warned || strings.Contains(line, fmt.Sprintf("%d-hour %s loot lockout", set.LootLockoutHours, set.Name))
+					case protocol.OpcodeLoot:
+						corpseItems = lootCount(t, data)
+					case protocol.OpcodeRaidRoll:
+						rolls = append(rolls, int(binary.LittleEndian.Uint32(data[2:])))
+					}
 				}
 			}
 			if !warned {
 				t.Fatal("no loot lockout warning before choosing loot")
 			}
-			until := map[uint32]time.Time{r.pa.CharServerID: now.Add(18 * time.Hour), r.pc.CharServerID: now.Add(18 * time.Hour)}
+			var marks, wantMarks []int
+			for _, id := range rolls {
+				marks = append(marks, h.loots().rolls[id].item.rec.Pattern.PatternID)
+			}
+			for _, item := range h.loots().corpses[boss.ServerID].items {
+				marks = append(marks, item.Pattern.PatternID)
+			}
+			for _, role := range append(slices.Clone(set.Roles), set.Roles[0]) { // one of each role, then the die's
+				wantMarks = append(wantMarks, role.MarkID)
+			}
+			if !slices.Equal(marks, wantMarks) {
+				t.Fatalf("%s dropped marks %v, want %v", set.Name, marks, wantMarks)
+			}
+			until := map[uint32]time.Time{r.pa.CharServerID: now.Add(lockout), r.pc.CharServerID: now.Add(lockout)}
 			if mode.need {
-				if len(rolls) != 5 || corpseItems > 0 {
-					t.Fatalf("expected five separate rolls and no freely lootable marks, got %v and %d", rolls, corpseItems)
+				if len(rolls) != set.DropCount || corpseItems > 0 {
+					t.Fatalf("expected %d separate rolls and no freely lootable marks, got %v and %d", set.DropCount, rolls, corpseItems)
 				}
 				// Both Need bids on the Steel marks (the first and the fifth)
 				// are in before either roll settles. The second award falls
@@ -244,8 +347,8 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 					t.Fatalf("expected bids only while eligible, got %d", votes)
 				}
 			} else {
-				if len(rolls) != 0 || corpseItems != 5 {
-					t.Fatalf("expected five marks in the corpse window, got %v and %d", rolls, corpseItems)
+				if len(rolls) != 0 || corpseItems != int64(set.DropCount) {
+					t.Fatalf("expected %d marks in the corpse window, got %v and %d", set.DropCount, rolls, corpseItems)
 				}
 				takeAll := incoming(protocol.OpcodeLootTakeAll, nil)
 				takeOne := incoming(protocol.OpcodeClientLoot, append(u32b(0), u32b(1)...))
@@ -278,7 +381,7 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				try(r.anna, r.pa, h.HandleLootAll, takeAll, 0)
 				now = now.Add(lootLockoutAskLeast)
 				try(r.anna, r.pa, h.HandleLootAll, takeAll, 1)
-				until[r.pa.CharServerID] = now.Add(18 * time.Hour)
+				until[r.pa.CharServerID] = now.Add(lockout)
 				now = now.Add(2 * time.Second)
 				try(r.anna, r.pa, h.HandleLootItem, takeOne, 1)
 				h.closeLoot(r.anna)
@@ -289,17 +392,17 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 				try(r.cora, r.pc, h.HandleLootItem, takeOne, 0)
 				now = now.Add(lootLockoutAskLeast)
 				try(r.cora, r.pc, h.HandleLootItem, takeOne, 1)
-				until[r.pc.CharServerID] = now.Add(18 * time.Hour)
+				until[r.pc.CharServerID] = now.Add(lockout)
 				now = now.Add(2 * time.Second)
 				try(r.cora, r.pc, h.HandleLootAll, takeAll, 1)
 			}
-			if corpse := h.loots().corpses[boss.ServerID]; len(corpse.items) != 3 {
-				t.Fatalf("expected three marks left for other eligible players, got %d", len(corpse.items))
+			if corpse := h.loots().corpses[boss.ServerID]; len(corpse.items) != set.DropCount-2 {
+				t.Fatalf("expected %d marks left for other eligible players, got %d", set.DropCount-2, len(corpse.items))
 			}
 			for _, p := range []*entity.Player{r.pa, r.pc} {
-				want := "Nagafen's Mark of Steel"
+				want := set.Roles[0].MarkName
 				if p == r.pc && !mode.need {
-					want = "Nagafen's Mark of Brawn" // the corpse's next, its first Steel taken
+					want = set.Roles[1].MarkName // the corpse's next, its first Steel taken
 				}
 				pack, err := inv.GetPackItems(p.CharServerID)
 				if err != nil || len(pack) != 1 || pack[0].Pattern.ItemName != want || pack[0].StackLeft != 1 {
@@ -315,37 +418,20 @@ func TestHeroicMarksFromTheInstanceCorpse(t *testing.T) {
 	}
 }
 
-func TestHeroicMarksMasterLooterSharesOneLockoutAcrossMarkTypes(t *testing.T) {
-	r := newRaidLootRig(t, 2)
-	seedHeroicMarkPrerequisites(t, r.f.db)
-	if err := r.f.db.InstallHeroicMarks(); err != nil {
-		t.Fatal(err)
-	}
-	h, npc := r.f.h, r.f.npc
-	h.lootNow = h.raid.now
-	seats := []entity.RaidSeat{{ServerID: r.p[0].CharServerID, Name: r.p[0].Name}, {ServerID: r.p[1].CharServerID, Name: r.p[1].Name}}
-	r.dice = []int{0}
-	h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime,
-		HeroicBoss: entity.EncounterMythicNagafen,
-		Raid:       &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})
-	h.OpenCorpse(r.sess[0], npc)
-	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name)
-	h.MasterAssign(r.sess[0], 0, 0, r.p[1].Name) // a different mark now sits in slot zero
-	if left := len(r.corpse().items); left != 4 {
-		t.Fatalf("expected one assignment, %d marks left", left)
-	}
-	h.MasterAbandon(r.sess[0])
-	h.closeLoot(r.sess[0])
-	h.OpenCorpse(r.sess[1], npc)
-	if err := h.HandleLootAll(r.sess[1], incoming(protocol.OpcodeLootTakeAll, nil)); err != nil {
-		t.Fatal(err)
-	}
-	if left := len(r.corpse().items); left != 4 {
-		t.Fatalf("changing to FFA let the locked player take another mark, %d left", left)
+// heroicMarksAtOneBoard has the players' board spend every boss's marks, as it
+// will once each raid is there.
+func heroicMarksAtOneBoard(t *testing.T) {
+	sets := database.HeroicMarkSets()
+	for i := range sets {
+		was := sets[i].Board
+		sets[i].Board = HeroicRaidsName
+		t.Cleanup(func() { sets[i].Board = was })
 	}
 }
 
-func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
+// heroicMarksBoardAndChargedPort buys the rewards of the boss at its place on
+// the board's list.
+func heroicMarksBoardAndChargedPort(t *testing.T, at byte, set *database.HeroicMarkSet) {
 	r, board, _ := mythicPortalRig(t)
 	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "marks.db"))
 	if err != nil {
@@ -367,7 +453,6 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 		VALUES (?, 'Anna', 1, 0, 7, 0, 0, 60, 0, 0, 0, 0, 0)`, r.pa.CharServerID); err != nil {
 		t.Fatal(err)
 	}
-	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
 	role := set.RoleFor(r.pa.Class)
 	if _, err := inv.AddCharItem(r.pa.CharServerID, role.MarkID, 4, 0, 0, 0); err != nil {
 		t.Fatal(err)
@@ -387,17 +472,18 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 		t.Fatal(got)
 	}
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1)
-	if got := askOf(t, r.msgs(r.anna)); !strings.Contains(got, role.MarkName) ||
-		!strings.Contains(got, "|Unlock God Touched II (3 marks)|Nagafen's Hearthfire Ring (5 marks)|Solusek Bridge Stone (1 mark)|") {
+	if got := askOf(t, r.msgs(r.anna)); !strings.HasSuffix(got, "|Lord Nagafen|Sky Twins|Leave") {
 		t.Fatal(got)
 	}
-	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1)
-	if got, want := askOf(t, r.msgs(r.anna)), "Spend 5 marks? One ring per boss per character. "+
-		role.RelicDescription+"|Spend marks|Back"; !strings.HasSuffix(got, want) {
-		t.Fatalf("the ring's question is %q, want %q", got, want)
+	r.ih.answerHeroicRaids(r.anna, r.pa, box(), at)
+	if got := askOf(t, r.msgs(r.anna)); !strings.Contains(got, "4 of "+role.MarkName) ||
+		!strings.Contains(got, fmt.Sprintf("|Unlock %s (3 marks)|%s (5 marks)|%s (1 mark)|", set.Mastery.Name, role.RelicName, set.Teleport.Name)) {
+		t.Fatal(got)
 	}
-	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1) // back
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 0)
+	if got := askOf(t, r.msgs(r.anna)); !strings.Contains(got, fmt.Sprintf("%s costs %d mastery points", set.Mastery.Name, set.Mastery.Cost)) {
+		t.Fatal(got)
+	}
 	old := box()
 	r.ih.answerHeroicRaids(r.anna, r.pa, old, 0)
 	r.ih.answerHeroicRaids(r.anna, r.pa, old, 0)
@@ -407,11 +493,12 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 	cm := NewClassMasteryHandler(r.sm)
 	cm.SetGameWorld(r.gw)
 	cm.SetStore(database.NewSQLiteCharacterStore(db))
-	if !cm.cmKnowsOf(r.pa).HeroicUnlocks[set.Boss] || cm.cmKnowsOf(r.pc).HeroicUnlocks[set.Boss] {
-		t.Fatal("mastery unlock was not character-specific")
+	if unlocks := cm.cmKnowsOf(r.pa).HeroicUnlocks; !unlocks[set.Boss] || len(unlocks) != 1 || cm.cmKnowsOf(r.pc).HeroicUnlocks[set.Boss] {
+		t.Fatal("mastery unlock was not the boss's and the character's alone")
 	}
 	r.talk(r.anna, board)
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1)
+	r.ih.answerHeroicRaids(r.anna, r.pa, box(), at)
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 2)
 	confirm := box()
 	r.gw.UpdatePosition(r.pa.ServerID, 5100, 50, 5100, 0)
@@ -422,6 +509,7 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 	r.gw.UpdatePosition(r.pa.ServerID, 5000, 50, 5000, 0)
 	r.talk(r.anna, board)
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1)
+	r.ih.answerHeroicRaids(r.anna, r.pa, box(), at)
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 2)
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 0)
 	pack, err = inv.GetPackItems(r.pa.CharServerID)
@@ -431,7 +519,7 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 	h := &EquipHandler{inventoryStore: inv, gameWorld: r.gw, spells: database.NewSpellbookStore(db)}
 	now := time.Now()
 	if !h.useItemSpell(r.anna, r.pa, 0, &pack[0], 0) {
-		t.Fatal("the bridge stone did not start a cast")
+		t.Fatal("the stone did not start a cast")
 	}
 	r.gw.Tick(now.Add(time.Second))
 	if r.pa.World != 0 {
@@ -451,15 +539,227 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 	}
 }
 
-// Each of Nagafen's rings' questions fits its box, the one-a-character rule and
-// what the ring does both in it.
-func TestHeroicMarksRelicQuestionFits(t *testing.T) {
-	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
-	for i := range set.Roles {
-		role := &set.Roles[i]
-		ask := heroicRelicAsk(role)
-		if ask != "Spend 5 marks? One ring per boss per character. "+role.RelicDescription || clipRunes(ask, questAskChars) != ask {
-			t.Errorf("%s: %q is %d characters, the box shows %d", role.RelicName, ask, len([]rune(ask)), questAskChars)
+// "Spend marks" asks whose: each boss opens its own shop, whose "Back" comes
+// back to it. Any answer that is not a boss, or not of the open box, does
+// nothing. With one boss its shop opens at once.
+func TestHeroicMarksBossMenu(t *testing.T) {
+	heroicMarksAtOneBoard(t)
+	r, board, _ := mythicPortalRig(t)
+	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "menu.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	seedHeroicMarkPrerequisites(t, db)
+	if err := r.gw.LoadHeroicMarks(db); err != nil {
+		t.Fatal(err)
+	}
+	r.ih.heroicMarkInventory = database.NewInventoryStore(db)
+	r.pa.Class, r.pa.Level = 10, 60
+	r.anna.SetInventoryList(newInvList(nil))
+	sets := database.HeroicMarkSets()
+	box := func() uint32 {
+		heroicRaids.mu.Lock()
+		defer heroicRaids.mu.Unlock()
+		return heroicRaids.asked[r.pa.CharServerID].box
+	}
+	// answer is what she is told at an answer to a box
+	answer := func(box uint32, option byte) []string {
+		r.drain()
+		r.ih.answerHeroicRaids(r.anna, r.pa, box, option)
+		return r.msgs(r.anna)
+	}
+	menu := func() uint32 {
+		t.Helper()
+		r.talk(r.anna, board)
+		if got := askOf(t, answer(box(), 1)); !strings.HasSuffix(got, "|Lord Nagafen|Sky Twins|Leave") {
+			t.Fatal(got)
+		}
+		return box()
+	}
+	shop := func(got []string, set int) {
+		t.Helper()
+		if ask, mark := askOf(t, got), sets[set].RoleFor(10).MarkName; !strings.Contains(ask, "0 of "+mark) {
+			t.Fatalf("%s's shop: %q", sets[set].Name, ask)
+		}
+	}
+	silent := func(what string, got []string) {
+		t.Helper()
+		if len(got) != 0 {
+			t.Fatalf("%s: %q", what, got)
+		}
+	}
+	for set := range sets {
+		shop(answer(menu(), byte(set)), set)
+		relic := sets[set].RoleFor(10)
+		got := answer(box(), 1)
+		if ask := askOf(t, got); !strings.HasSuffix(ask, "|Spend marks|Back") {
+			t.Fatal(ask)
+		}
+		// a question the box cuts is said in full in the chat; one that fits is not
+		if full := heroicRelicAsk(relic); hasMsg(got, "colour:"+full) != (clipRunes(full, questAskChars) != full) {
+			t.Fatalf("%s's question %q (%d characters, the box shows %d): %q", relic.RelicName, full, len([]rune(full)), questAskChars, got)
+		}
+		shop(answer(box(), 1), set)
+		silent("the shop's Leave", answer(box(), 3))
+	}
+	for _, option := range []byte{2, 3, 200, 255} {
+		silent(fmt.Sprintf("the menu's answer %d", option), answer(menu(), option))
+	}
+	used := menu()
+	shop(answer(used, 1), 1)
+	silent("a box answered twice", answer(used, 0))
+	stale := menu()
+	current := menu()
+	silent("a box since replaced", answer(stale, 0))
+	shop(answer(current, 0), 0)
+
+	open := menu()
+	r.gw.UpdatePosition(r.pa.ServerID, 5100, 50, 5100, 0)
+	if got := answer(open, 1); len(got) != 1 || got[0] != "colour:"+heroicRaidsTooFar {
+		t.Fatalf("the menu answered from afar: %q", got)
+	}
+	r.gw.UpdatePosition(r.pa.ServerID, 5000, 50, 5000, 0)
+	for _, reach := range []func() uint32{
+		func() uint32 { return menu() },
+		func() uint32 { r.talk(r.anna, board); return box() },
+	} {
+		open, option := reach(), byte(1)
+		r.pa.Relive = &entity.ReliveState{}
+		silent("in a Relive", answer(open, option))
+		r.pa.Relive = nil
+	}
+
+	r.drain()
+	r.ih.heroicMarkBosses(r.anna, r.pa, board.ServerID, sets[:1])
+	shop(r.msgs(r.anna), 0)
+}
+
+// Something else under one boss's id leaves every boss's marks off.
+func TestHeroicMarksStayOffAtAConflict(t *testing.T) {
+	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "conflict.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	seedHeroicMarkPrerequisites(t, db)
+	if _, err := db.Exec(`INSERT INTO cmcatalog (id,name,mastery) VALUES (29141,'Brawn 9','Brawn')`); err != nil {
+		t.Fatal(err)
+	}
+	gw := entity.NewWorld()
+	if err := gw.LoadHeroicMarks(db); err == nil || gw.HeroicMarksEnabled() {
+		t.Fatalf("the marks are on (%v) over another mastery: %v", gw.HeroicMarksEnabled(), err)
+	}
+}
+
+// A lockout of one boss's loot leaves the other's free, and each boss's second
+// mark is refused.
+func TestHeroicMarkLockoutsAreEachBossesOwn(t *testing.T) {
+	r := newRaidLootRig(t, 2)
+	seedHeroicMarkPrerequisites(t, r.f.db)
+	if err := r.f.db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	h, npc := r.f.h, r.f.npc
+	h.lootNow = h.raid.now
+	seats := []entity.RaidSeat{{ServerID: r.p[0].CharServerID, Name: r.p[0].Name}, {ServerID: r.p[1].CharServerID, Name: r.p[1].Name}}
+	locked := func(i int, set database.HeroicMarkSet) bool {
+		t.Helper()
+		until, err := h.inv.LootLockoutUntil(r.p[i].CharServerID, lootLockoutFor(set.Roles[0].MarkID).Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return until.Equal(r.now.Add(time.Duration(set.LootLockoutHours) * time.Hour).Truncate(time.Millisecond))
+	}
+	assign := func(to, left int) {
+		t.Helper()
+		h.MasterAssign(r.sess[0], 0, 0, r.p[to].Name)
+		if got := len(r.corpse().items); got != left {
+			t.Fatalf("a mark to %s leaves %d, want %d", r.p[to].Name, got, left)
+		}
+	}
+	sets := database.HeroicMarkSets()
+	for i, set := range sets {
+		npc.DeathTime = npc.DeathTime.Add(time.Second)
+		r.dice = []int{0, 1, 2, 3, 0}[:set.DropCount]
+		h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime, HeroicBoss: set.Boss,
+			Raid: &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})
+		h.OpenCorpse(r.sess[0], npc)
+		if locked(1, set) {
+			t.Fatalf("%s's loot is locked by another boss's", set.Name)
+		}
+		assign(1, set.DropCount-1)
+		assign(1, set.DropCount-1) // this boss's second
+		if i == 1 {
+			assign(0, set.DropCount-2) // free to one locked by neither
+		}
+		if !locked(1, sets[0]) || locked(1, sets[1]) != (i == 1) || locked(0, sets[0]) || locked(0, sets[1]) != (i == 1) {
+			t.Fatalf("after %s the lockouts are %v %v and %v %v", set.Name, locked(0, sets[0]), locked(0, sets[1]), locked(1, sets[0]), locked(1, sets[1]))
+		}
+		h.closeLoot(r.sess[0])
+	}
+}
+
+// The item menu puts the rings on either finger and takes them off: whatever
+// is on them, the lightning ring works whenever it is worn, the fire ring
+// comes back the moment it is off, and a login finds the same.
+func TestHeroicRingsOnAndOffThroughTheItemMenu(t *testing.T) {
+	sets := database.HeroicMarkSets()
+	for _, class := range []int{0, 1, 7, 10} {
+		for _, order := range [][2]int{{0, 1}, {1, 0}} { // which set's ring goes on first
+			f := newGearFixture(t)
+			seedHeroicMarkPrerequisites(t, f.db)
+			gw := entity.NewWorld()
+			if err := gw.LoadHeroicMarks(f.db); err != nil {
+				t.Fatal(err)
+			}
+			f.player.Class, f.player.Level = class, 60
+			gw.Players[f.player.ServerID] = f.player
+			ch := &CharacterHandler{inventoryStore: f.inv, gameWorld: gw}
+			f.h.charHandler = ch
+			ids := [2]int{}
+			for i, set := range sets {
+				ids[i] = f.own(set.RoleFor(class).RelicID, -1)
+			}
+			f.loadList()
+			toggle := func(ring int) {
+				t.Helper()
+				f.send(protocol.OpcodeInteractItem, func(w *buffer.Writer) {
+					w.WriteUint32(uint32(ring))
+					w.WriteUint32(0xFFFFFFFF)
+					w.WriteByte(0)
+				})
+			}
+			check := func(what string, worn map[int]int, element string) {
+				t.Helper()
+				if got := f.worn(); fmt.Sprint(got) != fmt.Sprint(worn) {
+					t.Fatalf("class %d, %s: worn %v, want %v", class, what, got, worn)
+				}
+				for range 2 { // as it is, and after a login
+					role, got := database.HeroicRelicFor(f.player.Class, f.player.Gear.HeroicRelics)
+					if got != element || (element != "") != role.Matches(class) {
+						t.Fatalf("class %d, %s: %q's %s ring works, want %q's", class, what, got, role.Name, element)
+					}
+					f.player.Gear = entity.Gear{}
+					ch.applyEquipmentFromDB(f.player, f.sid, true)
+				}
+			}
+			finger := [2]int{9, 10}
+			if order[0] == 1 {
+				finger = [2]int{10, 9}
+			}
+			check("none", map[int]int{}, "")
+			toggle(order[0])
+			check("one", map[int]int{9: ids[order[0]]}, sets[order[0]].Element)
+			toggle(order[1])
+			both := map[int]int{finger[0]: ids[0], finger[1]: ids[1]}
+			check("both", both, sets[1].Element)
+			toggle(1)
+			check("the lightning ring off", map[int]int{finger[0]: ids[0]}, sets[0].Element)
+			toggle(1)
+			check("the lightning ring back on", both, sets[1].Element)
+			toggle(0)
+			check("the fire ring off", map[int]int{finger[1]: ids[1]}, sets[1].Element)
 		}
 	}
 }

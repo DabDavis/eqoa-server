@@ -9,8 +9,8 @@ import (
 
 // rollHeroicMarks is a heroic boss's marks, each its own drop: DropCount picks
 // of any role, each role as likely. With DropEachRole every role's mark drops
-// once first, and only the marks past those are picked (Nagafen's: the four
-// roles' and one of any; jibrish, 2026-11-30).
+// once first, and only the marks past those are picked (Nagafen's and the Sky
+// Twins': the four roles' and one of any; jibrish, 2026-11-30).
 func (h *NPCWindowHandler) rollHeroicMarks(boss string) []database.CharInventoryEntry {
 	set := database.HeroicMarksFor(boss)
 	if set == nil {

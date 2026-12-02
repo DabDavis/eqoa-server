@@ -1109,15 +1109,16 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		pet.LastCombatTime = now
 		log.Printf("Pet: %s's %q lands %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, t.Name, hit)
 		taken := -creatureResists(resist, t, -hit, now)
+		dealt := w.petDealtLocked(pet, t, taken)
+		w.petSplashLocked(ps, t, c, a, now) // an area spell's others (before the target's hit, which may kill it)
+		_, took := w.petHitTookLocked(ps, t, taken, now, true, numberSpell)
 		if drained > 0 {
 			// a tap heals the pet by what it took (a player's tap's rule, lifetap.go):
 			// its drained share of the hit after the creature's resist and the
 			// balance, whole though the hit kills (petition 1388: until then the
-			// figure before either)
-			drained = int(math.Round(float64(w.petDealtLocked(pet, t, taken)) * float64(drained) / float64(hit)))
+			// figure before either); on a sky twin, of all its hit did
+			drained = int(math.Round(float64(t.tapTake(dealt, took)) * float64(drained) / float64(hit)))
 		}
-		w.petSplashLocked(ps, t, c, a, now) // an area spell's others (before the target's hit, which may kill it)
-		w.petDamageLocked(ps, t, taken, now, numberSpell)
 		if drained > 0 && pet.HP < pet.MaxHP {
 			n := min(drained, pet.MaxHP-pet.HP)
 			pet.HP += n

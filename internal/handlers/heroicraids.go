@@ -14,8 +14,10 @@ import (
 
 // heroicraids.go — the Heroic Raids NPC (work board 2429, a GM's request approved as submitted: "publish Mythic
 // Nagafen's Island through the northwest Heroic Raids NPC"): one board by Tunaria's north-west mountains, north of
-// Permafrost, that sends a party into the hidden dungeons it names (entity.DungeonDef.Via "Heroic Raids": today
-// Mythic Lord Nagafen alone, entity/mythicnagafen.go). Ordinary players use it; the party's leader (or a player
+// Permafrost, that sends a party into the hidden dungeons it names (entity.DungeonDef.Via "Heroic Raids").
+// A second board, "Test Heroic Raids", stands out of players' reach and has the raids still in testing: each board
+// opens its own raids and spends its own bosses' marks, and neither has the other's.
+// Ordinary players use it; the party's leader (or a player
 // alone) opens its instance and members near come along, others enter theirs later from the same board, as the
 // Dungeon Warden's door does (dungeons.go: the same DungeonEnterVia, the same takeGroup, the way out by the warden
 // standing in the instance, a login back into an open instance).
@@ -80,6 +82,8 @@ type heroicRaidsAsked struct {
 	box     uint32
 	keys    []string
 	npc     entity.EntityID
+	board   string   // the raid board asked at
+	bosses  []string // the boss whose marks to spend is asked
 	boss    string
 	rewards []database.HeroicReward
 	confirm database.HeroicReward
@@ -94,9 +98,9 @@ var heroicRaids = struct {
 	asked map[uint32]heroicRaidsAsked
 }{asked: map[uint32]heroicRaidsAsked{}}
 
-// isHeroicRaids reports an NPC the Heroic Raids board.
+// isHeroicRaids reports an NPC a raid board: the Heroic Raids board or the test one.
 func isHeroicRaids(npc *entity.NPC) bool {
-	return npc != nil && strings.EqualFold(strings.TrimSpace(npc.Name), HeroicRaidsName)
+	return npc != nil && entity.HeroicRaidBoard(npc.Name) != ""
 }
 
 // heroicRaidsNear reports p within reach of the board npc in its world.
@@ -106,14 +110,15 @@ func heroicRaidsNear(gw *entity.World, p *entity.Player, npc entity.EntityID, re
 	return here && ok && !dead && w == pw && (x-px)*(x-px)+(z-pz)*(z-pz) <= reach*reach
 }
 
-// heroicRaidsTalk is a talk to the Heroic Raids board: its question, else false for any other NPC.
+// heroicRaidsTalk is a talk to a raid board: its question, else false for any other NPC.
 func (h *InteractHandler) heroicRaidsTalk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
 	if !isHeroicRaids(npc) || npc.Dead {
 		return false
 	}
 	forgetDialogs(p)
 	gw := h.gameWorld
-	as := HeroicRaidsName + ": "
+	board := entity.HeroicRaidBoard(npc.Name)
+	as := board + ": "
 	if gw == nil || dungeonsH.Load() == nil {
 		dungeonsSay(sess, as, heroicRaidsClosed)
 		return true
@@ -126,7 +131,7 @@ func (h *InteractHandler) heroicRaidsTalk(sess *session.Session, p *entity.Playe
 		dungeonsSay(sess, as, WardenReliveLine) // relive.go
 		return true
 	}
-	choices := gw.DungeonViaChoices(sess, HeroicRaidsName)
+	choices := gw.DungeonViaChoices(sess, board)
 	var labels, keys []string
 	for _, c := range choices {
 		if !c.Open && !c.MayOpen {
@@ -135,7 +140,7 @@ func (h *InteractHandler) heroicRaidsTalk(sess *session.Session, p *entity.Playe
 		labels = append(labels, c.Name)
 		keys = append(keys, c.Key)
 	}
-	if h.heroicMarkInventory != nil && gw.HeroicMarksEnabled() {
+	if h.heroicMarkInventory != nil && gw.HeroicMarksEnabled() && len(database.HeroicMarkSetsAt(board)) > 0 {
 		labels = append(labels, "Spend marks")
 		keys = append(keys, heroicSpendMarks)
 	}
@@ -147,8 +152,8 @@ func (h *InteractHandler) heroicRaidsTalk(sess *session.Session, p *entity.Playe
 		dungeonsSay(sess, as, fmt.Sprintf(heroicRaidsNoOpen, choices[0].Name))
 		return true
 	}
-	askHeroicRaids(sess, p, heroicRaidsAsked{keys: keys, npc: npc.ServerID}, as+heroicRaidsAsk, labels)
-	log.Printf("Heroic Raids: %s asks at the board (%s)", p.Name, strings.Join(keys, ", "))
+	askHeroicRaids(sess, p, heroicRaidsAsked{keys: keys, npc: npc.ServerID, board: board}, as+heroicRaidsAsk, labels)
+	log.Printf("%s: %s asks at the board (%s)", board, p.Name, strings.Join(keys, ", "))
 	return true
 }
 
@@ -161,7 +166,11 @@ func askHeroicRaids(sess *session.Session, p *entity.Player, asked heroicRaidsAs
 	for i := range labels {
 		labels[i] = clipRunes(labels[i], questAnswerChars)
 	}
-	SendQuestPopupMulti(sess, asked.box, clipRunes(prompt, questAskChars), labels)
+	short := clipRunes(prompt, questAskChars)
+	if short != prompt {
+		dungeonsTell(sess, prompt) // the box cuts it: a relic's rules in full
+	}
+	SendQuestPopupMulti(sess, asked.box, short, labels)
 }
 
 // answerHeroicRaids is HandleDialogueOption's question for the board's box. It reports whether the box was its.
@@ -185,6 +194,12 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 		log.Printf("Heroic Raids: %s answered from afar: refused", p.Name)
 		return true
 	}
+	if asked.bosses != nil {
+		if int(option) < len(asked.bosses) {
+			h.heroicMarkShop(sess, p, asked.npc, asked.bosses[option])
+		}
+		return true
+	}
 	if asked.boss != "" {
 		h.answerHeroicMarkShop(sess, p, asked, option)
 		return true
@@ -193,10 +208,10 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 		return true
 	}
 	if asked.keys[option] == heroicSpendMarks {
-		h.heroicMarkShop(sess, p, asked.npc, entity.EncounterMythicNagafen)
+		h.heroicMarkBosses(sess, p, asked.npc, database.HeroicMarkSetsAt(asked.board))
 		return true
 	}
-	ds.enter(sess, p, asked.keys[option], HeroicRaidsName) // its world held, the party's instance (dungeons.go)
+	ds.enter(sess, p, asked.keys[option], asked.board) // its world held, the party's instance (dungeons.go)
 	return true
 }
 

@@ -9,13 +9,29 @@ import (
 )
 
 const HeroicRaidBoardName = "Heroic Raids"
+
+// HeroicRaidTestBoardName is the board of the raids still in testing, out of
+// players' reach (the owner, 2026-12-01). Each board has only its own raids
+// and marks.
+const HeroicRaidTestBoardName = "Test Heroic Raids"
+
 const heroicRaidCap = 10
+
+// HeroicRaidBoard is the raid board an NPC of this name is, "" for none.
+func HeroicRaidBoard(name string) string {
+	for _, board := range []string{HeroicRaidBoardName, HeroicRaidTestBoardName} {
+		if strings.EqualFold(strings.TrimSpace(name), board) {
+			return board
+		}
+	}
+	return ""
+}
 
 // raidEntryHold is how long a reserved seat waits for its player to arrive.
 const raidEntryHold = 10 * time.Second
 
 func (d *DungeonDef) heroicRaid() bool {
-	return d.Encounter != "" || strings.EqualFold(d.Via, HeroicRaidBoardName)
+	return d.Encounter != "" || HeroicRaidBoard(d.Via) != ""
 }
 
 // raidOccupantsLocked counts characters already inside and arrivals queued by
@@ -33,6 +49,9 @@ func (w *World) raidOccupantsLocked(in *dungeonInst) map[uint32]bool {
 }
 
 func (w *World) raidPullActiveLocked(in *dungeonInst) bool {
+	if twins := in.skyTwins; twins != nil {
+		return twins.active && !twins.completed
+	}
 	f := in.enc
 	if f == nil || f.completed {
 		return false

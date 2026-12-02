@@ -413,6 +413,8 @@ func fallVerb(cause, killer string) string {
 		return "burned by the sun"
 	case entity.CauseHazard:
 		return "lost when " + killer + " gave way"
+	case entity.CauseFall:
+		return "lost to a fall"
 	case entity.CauseSelf:
 		return "undone by their own spell"
 	case entity.CauseGM:
@@ -445,8 +447,10 @@ func fallPlace(world uint8, x, y, z float32) string {
 	return worldName(world)
 }
 
-// fallWorldNames are the disc's worlds by the names players know them by.
-var fallWorldNames = map[uint8]string{1: "the Rathe Mountains", 2: "Odus", 3: "Lavastorm", 5: "the Plane of Disease", 7: "the Plane of Disease"}
+// fallWorldNames are the disc's worlds by the names players know them by, and the Sky Twins' raid's
+// (tools/worlds/mythic_sky_twins.json).
+var fallWorldNames = map[uint8]string{1: "the Rathe Mountains", 2: "Odus", 3: "Lavastorm", 5: "the Plane of Disease", 7: "the Plane of Disease",
+	19: "the Plane of Sky"}
 
 // HardcoreFallLine is the shard's announcement of a fall: "a player the level
 // 52 Shadow Knight has fallen in Freeport, slain by a Zek sentry."

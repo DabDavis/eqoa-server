@@ -41,7 +41,7 @@ const (
 	raidLineLocked    = "%s is over. Only the players who were in the fight can enter until it resets."
 )
 
-// RaidLoot is how far a boss's loot has got.
+// RaidLoot is how far a boss's loot has got, the least done the highest.
 type RaidLoot int
 
 const (
@@ -61,13 +61,27 @@ func (w *World) SetRaidLoot(fn RaidLootFunc) {
 	w.raidLoot = fn
 }
 
-// raidWonLocked reports the instance's fight won. Must be called with the lock held.
+// raidWonLocked reports the instance's fight won: the Sky Twins' by both deaths. Must be called with the lock held.
 func (w *World) raidWonLocked(in *dungeonInst) bool {
-	if in == nil || in.enc == nil {
+	if in == nil {
+		return false
+	}
+	if in.skyTwins != nil {
+		return in.skyTwins.completed
+	}
+	if in.enc == nil {
 		return false
 	}
 	boss := w.NPCs[in.enc.boss]
 	return in.enc.completed || boss != nil && boss.Dead
+}
+
+// raidBosses is the bosses of the instance's fight, all of whose loot its close waits for.
+func (in *dungeonInst) raidBosses() []EntityID {
+	if in.skyTwins != nil {
+		return in.skyTwins.bosses[:]
+	}
+	return []EntityID{in.enc.boss}
 }
 
 // raidFoughtLocked is (a copy of) the characters in the raid fight npc belongs to, nil for a creature of none. Must be
@@ -116,9 +130,12 @@ func (w *World) raidCloseStepLocked(in *dungeonInst, now time.Time) bool {
 	}
 	loot := RaidLootDone
 	if w.raidLoot != nil {
-		var ok bool
-		if loot, ok = w.raidLoot(in.enc.boss); !ok {
-			return false // asked again at the next look
+		for _, boss := range in.raidBosses() {
+			got, ok := w.raidLoot(boss)
+			if !ok {
+				return false // asked again at the next look
+			}
+			loot = max(loot, got)
 		}
 	}
 	name := w.dungeons.defs[in.def].Name

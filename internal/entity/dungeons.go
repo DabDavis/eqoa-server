@@ -95,6 +95,18 @@ type DungeonBox struct{ X0, Z0, X1, Z1 float32 }
 
 func (b DungeonBox) has(x, z float32) bool { return x >= b.X0 && x <= b.X1 && z >= b.Z0 && z <= b.Z1 }
 
+// dungeonTellLocked sends a fight's announcements only to players in its instance.
+func (w *World) dungeonTellLocked(inst uint32, world uint8, line string, rgb [3]byte) {
+	for _, p := range w.Players {
+		if p.World != world || p.Instance != inst {
+			continue
+		}
+		if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil {
+			w.sendColoredLocked(s, line, rgb)
+		}
+	}
+}
+
 // DungeonDef is one dungeon of the world: its key ("guk"), its name, the boxes its creatures stand in, and where a
 // player sent in lands (facing the dungeon).
 type DungeonDef struct {
@@ -180,6 +192,8 @@ type dungeonInst struct {
 	stood map[uint32]bool
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc *mythicFight
+	// skyTwins is the Plane of Sky twins' fight (skytwins.go), nil for none
+	skyTwins *skyTwinsFight
 	// raidPull is the set of Heroic Raid characters seated when the pull began,
 	// kept once the boss is dead (raidclose.go); a wipe clears it
 	raidPull map[uint32]bool

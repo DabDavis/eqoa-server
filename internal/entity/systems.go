@@ -279,7 +279,12 @@ func (w *World) aiSystem(now time.Time) {
 		// (chase.go). Until 2026-10-25 an enemy more than 10 off was dropped
 		// at once and the NPC never moved (F3 20261025-165533).
 		npc.chase.forRoute(enemy.ServerID)
-		in, giveUp := w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
+		var in, giveUp bool
+		if w.skyTwinsFallenLocked(npc, enemy) {
+			in, giveUp = w.skyTwinsChaseFallLocked(npc, enemy, now) // never off its isle (skytwinsfall.go)
+		} else {
+			in, giveUp = w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
+		}
 		if giveUp || !w.npcSharesLocked(npc, enemy) {
 			w.giveUpLocked(npc)
 			continue
@@ -402,7 +407,8 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	if fixed > 0 && least == 0 {
 		damage = fixed // its template's fixed melee (melee_fixed): that figure, through any armour, not rolled
 	}
-	damage = max(damage, least)      // its template's least hit (melee_min), whatever the formula and the mitigation left
+	damage = max(damage, least) // its template's least hit (melee_min), whatever the formula and the mitigation left
+	damage = w.skyTwinsMeleeLocked(npc, damage)
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
 	// an enrage's rampage goes by the hit before this player's incoming
 	// mitigation (workbook.go): its second foe's own is taken off its hit

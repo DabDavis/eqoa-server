@@ -47,6 +47,11 @@ const merchantRate = 100
 // roseNotSold is a merchant's refusal of a Rose of Rehabilitation (ours).
 const roseNotSold = "Merchants will not buy a Rose of Rehabilitation."
 
+// wornNotSold is a merchant's refusal of an item the player wears (ours: a
+// worn tool, such as a smith's hammer in the tool slot, was refused with no
+// word, and the player could not tell why it would not sell).
+const wornNotSold = "Take it off before you sell it."
+
 // merchantGreeting is the line 0x00B7 ends with (m_merchantName, at most 127
 // UTF-16 characters) for a merchant with no greeting of its own: its own is
 // an npcdialog line of use shop (shopGreeting).
@@ -656,6 +661,7 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 		return false
 	}
 	if row.EquipLoc != -1 {
+		SendColoredChat(sess, wornNotSold, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 		log.Printf("MerchantSell: %s tried to sell %q while wearing it", player.Name, row.Pattern.ItemName)
 		return false
 	}

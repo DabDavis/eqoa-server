@@ -24,16 +24,16 @@ type cmTakenStore interface {
 }
 
 // noteTaken keeps, for each of the ranks bought that replaces spells, which of them the
-// purchase took out of the book (took: every spell taken, of all of them).
+// purchase took out of the book (took: every spell taken, of all of them): the one the book
+// held of an entry with stand-ins (takeAbilitiesIDs), and of several bought at once a spell
+// one gives that another's entry takes (entity.CMAddTaken: a template's Sorcerer's Fingers
+// and Warlock's Wiggling Fingers).
 func (h *ClassMasteryHandler) noteTaken(serverID uint32, ranks []*entity.CMRank, took []int) {
 	ts, ok := h.store.(cmTakenStore)
 	if !ok {
 		return
 	}
-	gone := map[int]bool{}
-	for _, id := range took {
-		gone[id] = true
-	}
+	byRank := entity.CMAddTaken(ranks, took)
 	for _, r := range ranks {
 		if r == nil {
 			continue
@@ -42,17 +42,7 @@ func (h *ClassMasteryHandler) noteTaken(serverID uint32, ranks []*entity.CMRank,
 		if len(takes) == 0 {
 			continue
 		}
-		var mine []int
-		for _, a := range takes {
-			if a.SpellID <= 0 {
-				continue
-			}
-			for _, id := range append([]int{a.SpellID}, a.Alts...) { // the one the book held (takeAbilitiesIDs)
-				if id > 0 && gone[id] {
-					mine = append(mine, id)
-				}
-			}
-		}
+		mine := byRank[r.ID]
 		if err := ts.NoteCMTaken(serverID, r.ID, mine); err != nil {
 			log.Printf("ClassMastery: character %d's %s: what it took not kept: %v", serverID, r.Name, err)
 		}

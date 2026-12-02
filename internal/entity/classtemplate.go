@@ -229,15 +229,17 @@ type templateFight struct {
 	timedLeft  time.Duration
 	timedSeen  time.Time
 	critRounds bool
-	// critLands is when its last special's hit lands, its animation over (critswing.go): a special
+	// critLands is when its last special's hit lands (critSwing on: critswing.go): a special
 	// is winding up until then
 	critLands time.Time
-	// roundBegun is that a normal round of its has begun this fight, openAt when its first one
-	// begins after its opening crit (zero: no wait), roundHeld that a round due waits for a
-	// special's wind-up (critround.go)
-	roundBegun bool
-	openAt     time.Time
-	roundHeld  bool
+	// roundBegun is that a normal round of its has begun this fight, openingWind that its last
+	// special to begin was the fight's opening crit, whose wind-up holds no round, openAt when a
+	// two-hit creature's first round begins after its opening crit (zero: no wait), roundHeld that
+	// a round due waits for a special's wind-up (critround.go)
+	roundBegun  bool
+	openingWind bool
+	openAt      time.Time
+	roundHeld   bool
 	// swings are its swing messages waiting to be shown, swingEnds when the last shown ends on its
 	// body, swingListed that it is on the world's list of them (swingqueue.go)
 	swings      []queuedSwing
@@ -1952,8 +1954,8 @@ func templateJitter(base, jitter float64) time.Duration {
 }
 
 // templateSpecialHitLocked is a templated NPC's special on target (a
-// player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and as
-// that animation ends (critswing.go; a two-hit creature's at twoHitSpecialLands,
+// player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and
+// critSwing on (critswing.go: the default quad's after its second swing; a two-hit creature's at twoHitSpecialLands,
 // its visual two single red swings: swingqueue.go) its hit, the level times
 // special_damage (or special_fixed: specialFigure), fixed and through any armour,
 // a death, and the target's damage shields' answer as to a melee hit. It reports
@@ -1976,6 +1978,7 @@ func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	f := npc.fight()
 	f.critLands = now.Add(after)
+	f.openingWind = false // a wind-up holds rounds but the opening crit's, which critTurnLocked marks
 	w.critSeq++
 	c := critStrike{npc: npc, gen: npc.spawnGen, tmpl: t, fight: f, target: target, lands: f.critLands, id: w.critSeq, red: red}
 	if red {
@@ -2054,8 +2057,8 @@ func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time,
 	w.templateStrikeLandLocked(npc, target, now, damage, name, landed)
 }
 
-// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's as its
-// animation ends (critswing.go). Nothing on a target it may not land on by now. Must be called with
+// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's when
+// it lands (critswing.go). Nothing on a target it may not land on by now. Must be called with
 // the lock held.
 func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string,
 	landed func(*session.Session, *Player)) {

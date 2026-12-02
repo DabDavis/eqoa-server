@@ -112,7 +112,8 @@ func (w *World) npcRoundLocked(npc *NPC, target *Player, now time.Time, hit func
 // pet: dummy.go; a creature's on a pet: npcFightPetLocked). A creature's crit
 // is checked first, on its own clock (critround.go), and its rounds go on
 // beside it: a round's hits land through a special's wind-up but a first hit
-// falling inside one, which waits for it, and no round begins inside one.
+// falling inside one, which waits for it, and no round begins inside one; the
+// opening crit's wind-up holds none.
 func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit func() bool) {
 	length, delay, fx, hits := npcRound(npc)
 	w.critTurnLocked(npc, target, now, length, hits) // its crit, before its round (critround.go)
@@ -120,7 +121,7 @@ func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit f
 	if npc.RoundStart.IsZero() || !now.Before(npc.RoundStart.Add(length)) {
 		start, ok := npc.roundDue(length, hits, now)
 		if !ok {
-			return // waiting: on the opening crit, or a special winding up (critround.go)
+			return // waiting: a two-hit creature's opening, or a special winding up (critround.go)
 		}
 		npc.RoundStart, npc.RoundHits = start, 0
 		w.npcSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, now) // none while it casts (classtemplate.go)
@@ -147,8 +148,9 @@ func (n *NPC) loseDueHits(now time.Time) {
 }
 
 // endRound forgets the NPC's round: its next fight, or its fight with a new
-// target, starts a new one, without the opening crit's wait (critround.go);
-// the swing of it still waiting to be shown goes with it (swingqueue.go).
+// target, starts a new one, without a two-hit creature's opening wait
+// (critround.go); the swing of it still waiting to be shown goes with it
+// (swingqueue.go).
 func (n *NPC) endRound() {
 	n.RoundStart = time.Time{}
 	n.RoundHits = 0

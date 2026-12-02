@@ -130,6 +130,13 @@ type QuestEngine struct {
 	// [quest, step] by character, made again by respawnLost wherever it stands
 	// (keep.go's QuestSpawns)
 	owed map[uint32]map[[2]int]bool
+	// owedPorts are the ports (entity/port.go) of the owed spawns, by character:
+	// on the port's place, bound (questrune.go's owePorts)
+	owedPorts map[uint32]map[[2]int]KeptQuestPort
+	// runeIn is the spawns each character stood within a bind event's reach of
+	// at the last look, by character (questrune.go): a rune is used once each
+	// coming within
+	runeIn map[uint32]map[entity.EntityID]bool
 	// afterDeath are the events a quest's price waits to run until its player's
 	// respawn, by character (questdeath.go)
 	afterDeath map[uint32]priceRest
@@ -625,6 +632,7 @@ func (q *QuestEngine) run() {
 			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
 			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
 			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
+			q.checkRunes()              // questrune.go: a bind event's rune
 			q.syncMarks(time.Now())
 			q.syncProgress()
 			q.syncPointers()

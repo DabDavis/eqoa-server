@@ -361,13 +361,19 @@ func TestMerchantSellRefusesWornAndMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.loadLists()
-	for _, key := range []uint32{0, 9} { // worn; no such key
+	for _, c := range []struct {
+		key  uint32
+		want []protocol.GameOpcode
+	}{
+		{0, []protocol.GameOpcode{protocol.OpcodeColoredChat, protocol.OpcodeCancelPending}}, // worn: said why (wornNotSold)
+		{9, []protocol.GameOpcode{protocol.OpcodeCancelPending}},                             // no such key
+	} {
 		f.send(protocol.OpcodeMerchantSell, func(w *buffer.Writer) {
-			w.WriteUint32(key)
+			w.WriteUint32(c.key)
 			w.Write7BitEncodedInt64(1)
 			w.WriteUint32(shopMerchantID)
 		})
-		mustOps(t, f.sent(), protocol.OpcodeCancelPending)
+		mustOps(t, f.sent(), c.want...)
 	}
 	if len(f.rows()) != 1 {
 		t.Error("a refused sale removed the item")

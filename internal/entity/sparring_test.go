@@ -49,7 +49,7 @@ func TestASparStrikeFollowsLevelAndResist(t *testing.T) {
 }
 
 // A sparring dummy set to level 40 and cold fights in Attack4 rounds, and
-// on every second round strikes with cold 3 s in, said in the chat; it
+// on every second round strikes with cold 4 s in, said in the chat; it
 // never kills, but stops at one hit point.
 func TestASparringFight(t *testing.T) {
 	c := newDummy(t, "Sparring Dummy", 10)
@@ -79,7 +79,7 @@ func TestASparringFight(t *testing.T) {
 		}
 	}
 	// rounds start at 0, 6 and 12 s: 4 + 4 + 1 (the third's first at 12.5)
-	// melee hits, the strike 3 s into the second round, 9 s
+	// melee hits, the strike 4 s into the second round, 10 s
 	if strikes != 1 || hits != 4+4+1+1 {
 		t.Errorf("%d hits and %d strikes in 12.5 s, want 9 hits and 1 strike (10 0x00DB)", hits, strikes)
 	}
@@ -141,7 +141,7 @@ func TestASparringDummyX2HitsTwiceAsHard(t *testing.T) {
 		c.w.playerHitLocked(c.sess, c.p, c.npc, c.npcO)
 		c.w.mu.Unlock()
 		c.sent()
-		for d := time.Duration(0); d <= 2900*time.Millisecond; d += 100 * time.Millisecond {
+		for d := time.Duration(0); d <= 3*time.Second; d += 100 * time.Millisecond { // its first round's four hits (0 to 3 s)
 			c.dummyTick(d)
 		}
 		return 100000 - c.p.HP

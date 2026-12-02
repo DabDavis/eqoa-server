@@ -83,8 +83,8 @@ func TestCritSwing(t *testing.T) {
 // On a body whose four swings take its whole 6 s round, a crit's hit lands after two of them, 3 s
 // in. The opening crit (0 s, landing 3 s) holds no round: the first begins with it and the next on
 // time (6 s). A later crit holds its next round: the crit at 10 s lands at 13 s, and the round due at
-// 12 s, inside its wind-up, begins as it lands, set back to 12.5 s (its first hit with the crit, after
-// it in the same tick), whole and with its own swing, its four hits at their times from there.
+// 12 s, inside its wind-up, begins as it lands (its first hit with the crit, after it in the same
+// tick), whole and with its own swing, its four hits at their times from there.
 func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	withBodySwings(t)
 	r := newCritRig(t)
@@ -107,7 +107,7 @@ func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 13000); got != want {
 		t.Errorf("round swings at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.hits), ds(500, 1000, 1700, 2400, 6500, 7000, 7700, 8400, 13000, 13500, 14200, 14900); got != want {
+	if got, want := fmt.Sprint(l.hits), ds(0, 1000, 2000, 3000, 6000, 7000, 8000, 9000, 13000, 14000, 15000); got != want {
 		t.Errorf("normal hits at %s, want %s", got, want)
 	}
 	if !inOrder(l.order, "critHit@13s", "hit@13s") {
@@ -140,8 +140,8 @@ func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 		t.Errorf("the hit on the other at %v", lq.critHits)
 	}
 	// the swings the other sees: the first round's at its target (0 s), then its own from 1 s
-	if fmt.Sprint(lq.swings) != ds(0, 1000) || fmt.Sprint(lq.hits) != ds(1500, 2000, 2700, 3400) {
-		t.Errorf("the other: swings %v, hits %v; want its round from 1 s, its hits from 1.5 s", lq.swings, lq.hits)
+	if fmt.Sprint(lq.swings) != ds(0, 1000) || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000) {
+		t.Errorf("the other: swings %v, hits %v; want its round from 1 s, its hits from 1 s", lq.swings, lq.hits)
 	}
 }
 

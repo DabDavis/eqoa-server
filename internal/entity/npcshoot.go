@@ -45,7 +45,7 @@ func npcShoots(n *NPC) bool {
 
 // npcShotHits is the times of a shooting creature's hits in its round: an arrow
 // each, as the Range effects loose them (Range3 and Range4 two, the second as
-// Attack3's second hit; Range1 and Range2 one).
+// a player's Attack3's second hit, 1 s in; Range1 and Range2 one).
 func npcShotHits(kind int) []time.Duration {
 	switch SwingEffectName(kind) {
 	case "Range3", "Range4":

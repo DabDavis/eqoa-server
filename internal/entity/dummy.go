@@ -24,8 +24,10 @@ import (
 //     among several in its reach, the one with its most hate, a pet or a
 //     mercenary too.
 //   - It fights in rounds as every NPC does (rounds.go): the Lv20-30 swing
-//     Attack2 every 4 s and hit at 0.5 and 1.5 s; from Lv35, Attack4 every
-//     6 s with hits at 0.5, 1, 1.7 and 2.4 s.
+//     Attack2 every 4 s; from Lv35, Attack4 every 6 s. Its hits are the live
+//     game's on film (npcSwingHits: Attack2's at 0 and 1 s, Attack4's at 0,
+//     1, 2 and 3 s); the reference server's came at 0.5 and 1.5 s, and 0.5,
+//     1, 1.7 and 2.4 s.
 //   - A dummy's hit is its level's roll on the player's AC, AGI and
 //     archetype (defence.go, dummyRolls): the floor on a well-armoured tank
 //     (two tanks of 1763 and 1430 AC took the Lv45's 24 every time), up to

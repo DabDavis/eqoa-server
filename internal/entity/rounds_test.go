@@ -11,8 +11,9 @@ import (
 )
 
 // The NPC rounds held to the reference server's: the swing by level and gear, its
-// length and hit times, the swing to everyone who sees the NPC and the hits
-// to the player hit, and the fight's end with the enemy.
+// length, the swing to everyone who sees the NPC and the hits to the player
+// hit, and the fight's end with the enemy; the hit times the live game's on
+// film (npcSwingHits).
 
 func TestNPCRoundShapes(t *testing.T) {
 	ms := func(d ...time.Duration) []int {
@@ -29,19 +30,22 @@ func TestNPCRoundShapes(t *testing.T) {
 		fx            uint32
 		hits          []int
 	}{
-		{"a Lv10 creature: Attack1 of 3000 every 3.2 s", NPC{Level: 10}, 3200, 3000, 0xDA9BEA11, []int{500}},
-		{"the Lv34 crab: Attack2 every 4 s", NPC{Level: 34}, 4000, 4000, 0xDA9BEA12, []int{500, 1500}},
-		{"the Lv35 gharial: Attack4 every 6 s", NPC{Level: 35}, 6000, 6000, 0xDA9BEA14, []int{500, 1000, 1700, 2400}},
-		{"a Lv49 guard with sword and shield: Attack3 every 4 s", NPC{Level: 49, PrimaryWeapon: 0x64B86194, Shield: 0x77CAADDE}, 4000, 4000, 0xDA9BEA13, []int{500, 1000}},
-		{"a Lv60 with a sword alone: Attack4", NPC{Level: 60, PrimaryWeapon: 1}, 6000, 6000, 0xDA9BEA14, []int{500, 1000, 1700, 2400}},
+		{"a Lv10 creature: Attack1 of 3000 every 3.2 s", NPC{Level: 10}, 3200, 3000, 0xDA9BEA11, []int{0}},
+		{"the Lv34 crab: Attack2 every 4 s", NPC{Level: 34}, 4000, 4000, 0xDA9BEA12, []int{0, 1000}},
+		{"the Lv35 gharial: Attack4 every 6 s", NPC{Level: 35}, 6000, 6000, 0xDA9BEA14, []int{0, 1000, 2000, 3000}},
+		{"a Lv49 guard with sword and shield: Attack3 every 4 s", NPC{Level: 49, PrimaryWeapon: 0x64B86194, Shield: 0x77CAADDE}, 4000, 4000, 0xDA9BEA13, []int{0, 1000}},
+		{"a Lv60 with a sword alone: Attack4", NPC{Level: 60, PrimaryWeapon: 1}, 6000, 6000, 0xDA9BEA14, []int{0, 1000, 2000, 3000}},
+		// a two-hander (an npcswing rule: npcswing.go): Attack3 every 5 s, its hits 1.4 s apart
+		{"a Lv60 with a two-hander: Attack3 every 5 s", NPC{Level: 60, swing: npcSwingSet{set: true, primary: 2, secondary: -1}}, 5000, 5000, 0xDA9BEA13, []int{0, 1400}},
+		{"a Lv25 with a two-hander: Attack3 every 5 s", NPC{Level: 25, swing: npcSwingSet{set: true, primary: 4, secondary: -1}}, 5000, 5000, 0xDA9BEA13, []int{0, 1400}},
 		// the class's swing, as a player's (the reference server's classes: a Crag Wisp
 		// is a magician, Guard Findel a shadow knight)
-		{"a Lv27 magician: Attack1 always", NPC{Level: 27, Class: 10}, 3200, 3000, 0xDA9BEA11, []int{500}},
-		{"a Lv60 enchanter: Attack1 always", NPC{Level: 60, Class: 12}, 3200, 3000, 0xDA9BEA11, []int{500}},
-		{"a Lv70 shadow knight: Attack3", NPC{Level: 70, Class: 3}, 4000, 4000, 0xDA9BEA13, []int{500, 1000}},
-		{"a Lv25 paladin: Attack3 from Lv20", NPC{Level: 25, Class: 2}, 4000, 4000, 0xDA9BEA13, []int{500, 1000}},
-		{"a Lv40 rogue: Attack4", NPC{Level: 40, Class: 6}, 6000, 6000, 0xDA9BEA14, []int{500, 1000, 1700, 2400}},
-		{"a class out of range is a warrior's", NPC{Level: 40, Class: 224}, 6000, 6000, 0xDA9BEA14, []int{500, 1000, 1700, 2400}},
+		{"a Lv27 magician: Attack1 always", NPC{Level: 27, Class: 10}, 3200, 3000, 0xDA9BEA11, []int{0}},
+		{"a Lv60 enchanter: Attack1 always", NPC{Level: 60, Class: 12}, 3200, 3000, 0xDA9BEA11, []int{0}},
+		{"a Lv70 shadow knight: Attack3", NPC{Level: 70, Class: 3}, 4000, 4000, 0xDA9BEA13, []int{0, 1000}},
+		{"a Lv25 paladin: Attack3 from Lv20", NPC{Level: 25, Class: 2}, 4000, 4000, 0xDA9BEA13, []int{0, 1000}},
+		{"a Lv40 rogue: Attack4", NPC{Level: 40, Class: 6}, 6000, 6000, 0xDA9BEA14, []int{0, 1000, 2000, 3000}},
+		{"a class out of range is a warrior's", NPC{Level: 40, Class: 224}, 6000, 6000, 0xDA9BEA14, []int{0, 1000, 2000, 3000}},
 	}
 	for _, tt := range tests {
 		length, delay, fx, hits := npcRound(&tt.npc)
@@ -61,8 +65,8 @@ func TestNPCRoundShapes(t *testing.T) {
 
 // A creature's fight: the swing at the round's start to the player and to a
 // bystander who sees the creature, the hits to the player alone at their
-// times, a new round when the last is over, and none once the enemy is out
-// of reach.
+// times (the first with the swing, the second 1 s on: npcSwingHits), a new
+// round when the last is over, and none once the enemy is out of reach.
 func TestNPCFightsInRounds(t *testing.T) {
 	c := newCaster(t)
 	c.npc.Name, c.npc.Level, c.npc.HP, c.npc.MaxHP = "Desert Crab", 34, 2000, 2000
@@ -81,8 +85,8 @@ func TestNPCFightsInRounds(t *testing.T) {
 
 	tick(0)
 	start := c.sent()
-	if len(start) != 1 || opOfMsg(start[0]) != protocol.OpcodeCastingCombat {
-		t.Fatalf("round start sent %x, want the swing", start)
+	if len(start) != 2 || opOfMsg(start[0]) != protocol.OpcodeCastingCombat || opOfMsg(start[1]) != protocol.OpcodeDamageIndication || c.p.HP >= 500 {
+		t.Fatalf("round start sent %x, HP %d; want the swing, then the first hit", start, c.p.HP)
 	}
 	want := unhex(t, "b100982e3101d0a1241400a00f000012ea9bda") // crab -> player, 4000 ms, Attack2
 	if string(start[0]) != string(want) {
@@ -92,16 +96,11 @@ func TestNPCFightsInRounds(t *testing.T) {
 		t.Errorf("the bystander got %x, want the swing alone", seen)
 	}
 
-	tick(499 * time.Millisecond)
+	tick(999 * time.Millisecond)
 	if got := c.sent(); len(got) != 0 {
-		t.Errorf("a hit before 0.5 s: %x", got)
+		t.Errorf("a hit before 1 s: %x", got)
 	}
-	tick(500 * time.Millisecond)
-	hit := c.sent()
-	if len(hit) != 1 || opOfMsg(hit[0]) != protocol.OpcodeDamageIndication || c.p.HP >= 500 {
-		t.Fatalf("the first hit: %x, HP %d", hit, c.p.HP)
-	}
-	tick(1500 * time.Millisecond)
+	tick(time.Second)
 	if got := c.sent(); len(got) != 1 || opOfMsg(got[0]) != protocol.OpcodeDamageIndication {
 		t.Errorf("the second hit: %x", got)
 	}
@@ -113,7 +112,7 @@ func TestNPCFightsInRounds(t *testing.T) {
 		t.Errorf("the bystander got the hits: %x", seen)
 	}
 	tick(4 * time.Second)
-	if got := c.sent(); len(got) != 1 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat {
+	if got := c.sent(); len(got) != 2 || opOfMsg(got[0]) != protocol.OpcodeCastingCombat || opOfMsg(got[1]) != protocol.OpcodeDamageIndication {
 		t.Errorf("no second round at 4 s: %x", got)
 	}
 

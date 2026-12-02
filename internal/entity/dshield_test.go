@@ -176,9 +176,8 @@ func TestAShieldHurtsTheAttacker(t *testing.T) {
 		c.w.mu.Unlock()
 		return c.sent()
 	}
-	ai(0) // the crab's swing
 	hp := c.p.HP
-	got := ai(500 * time.Millisecond)
+	got := withoutRoundSwing(ai(0)) // the crab's swing, its first hit with it
 	want := [][]byte{damageMsg(t, c.npcO, -17, c.me), castMsg(c.me, c.npcO, 0, fxShieldHit), damageMsg(t, c.me, -8, c.npcO)}
 	if !sameMsgs(got, want) {
 		t.Fatalf("the crab's first hit sent\n% X\nwant\n% X", got, want)
@@ -190,7 +189,7 @@ func TestAShieldHurtsTheAttacker(t *testing.T) {
 	// the shield kills: the druid's kill, its XP, the crab a corpse
 	crab.HP = 5
 	xp := c.p.TotalXP
-	ai(1500 * time.Millisecond)
+	ai(time.Second) // its second hit
 	if !crab.Dead || crab.HP != 0 || c.p.TotalXP <= xp || crab.CurrentEnemy != 0 {
 		t.Errorf("after the shield's kill: dead %v, HP %d, XP %d (was %d), enemy %d", crab.Dead, crab.HP, c.p.TotalXP, xp, crab.CurrentEnemy)
 	}
@@ -440,13 +439,11 @@ func TestAPetsShieldAnswersForItsOwner(t *testing.T) {
 
 	r.w.mu.Lock()
 	petID := r.w.objectIDForEntityLocked(r.sess, pet.ServerID)
-	r.w.npcFightPetLocked(r.enemy, pet, r.at(30*time.Second)) // the swing
-	r.sent()
 	hp, crab := pet.HP, r.enemy.HP
-	r.w.npcFightPetLocked(r.enemy, pet, r.at(30*time.Second+500*time.Millisecond))
+	r.w.npcFightPetLocked(r.enemy, pet, r.at(30*time.Second)) // the swing, its first hit with it
 	r.w.mu.Unlock()
 	want := [][]byte{castMsg(petID, 0x0133E8A0, 0, fxShieldHit), damageMsg(t, r.me, -10, 0x0133E8A0)}
-	if got := r.sent(); pet.HP >= hp || pet.Dead || r.enemy.HP != crab-10 || r.enemy.Threats[pet.ServerID] < 10 || !sameMsgs(got, want) {
+	if got := withoutRoundSwing(r.sent()); pet.HP >= hp || pet.Dead || r.enemy.HP != crab-10 || r.enemy.Threats[pet.ServerID] < 10 || !sameMsgs(got, want) {
 		t.Errorf("the pet %d HP (was %d), the crab %d (was %d), its hate for the pet %d; sent\n% X\nwant\n% X",
 			pet.HP, hp, r.enemy.HP, crab, r.enemy.Threats[pet.ServerID], got, want)
 	}
@@ -455,7 +452,7 @@ func TestAPetsShieldAnswersForItsOwner(t *testing.T) {
 	pet.Effects = nil
 	crab = r.enemy.HP
 	r.w.mu.Lock()
-	r.w.npcFightPetLocked(r.enemy, pet, r.at(31*time.Second+500*time.Millisecond))
+	r.w.npcFightPetLocked(r.enemy, pet, r.at(31*time.Second))
 	r.w.mu.Unlock()
 	if r.enemy.HP != crab {
 		t.Errorf("no mark: the crab lost %d", crab-r.enemy.HP)
@@ -474,8 +471,7 @@ func TestADummysHitsAreAnswered(t *testing.T) {
 	c.w.mu.Unlock()
 	c.p.Effects = []*ActiveEffect{shieldEffect("Chilling Aura", 2, 0, c.at(time.Hour))}
 	c.sent()
-	c.dummyTick(0) // its swing
-	got := c.dummyTick(500 * time.Millisecond)
+	got := withoutRoundSwing(c.dummyTick(0)) // its swing, its first hit with it
 	want := [][]byte{damageMsg(t, c.npcO, -14, c.me), castMsg(c.me, c.npcO, 0, fxShieldHit), damageMsg(t, c.me, -2, c.npcO), damageMsg(t, c.npcO, 300, c.me)}
 	if !sameMsgs(got, want) || c.npc.HP != 4000 || c.npc.Dead || c.npc.DummyTarget != c.p.ServerID {
 		t.Errorf("the dummy's hit sent\n% X\nwant\n% X\nits HP %d, dead %v", got, want, c.npc.HP, c.npc.Dead)
@@ -499,6 +495,19 @@ func TestADummysHitsAreAnswered(t *testing.T) {
 			t.Errorf("its strike was answered: % X", strike)
 		}
 	}
+}
+
+// withoutRoundSwing is msgs less a creature's round swing (an AttackN's 0x00B1), which goes out
+// with the round's first hit (npcSwingHits).
+func withoutRoundSwing(msgs [][]byte) [][]byte {
+	var out [][]byte
+	for _, m := range msgs {
+		if cs := castsIn([][]byte{m}); len(cs) == 1 && attackFXs[cs[0].fx] {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // Divine Protection's record says it hurts undead: it answers the rotting

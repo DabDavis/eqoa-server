@@ -104,7 +104,8 @@ import (
 const templateSpecialFX uint32 = 0x66CD778E
 
 // templateSpecialAfter is how long after its round's last hit a special
-// comes: inside every round's length (Attack1's last hit at 0.5 s of 3.2).
+// comes: inside every round's length (Attack1's last hit at 0 s of 3.2, a
+// two-hander's at 1.4 of 5, Attack4's at 3 of 6: npcSwingHits).
 const templateSpecialAfter = time.Second
 
 // templateIntn is the templates' dice (a test's own).

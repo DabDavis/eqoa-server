@@ -462,6 +462,9 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				sq := mq
 				sq.detail = sm.detail
 				sk, sat := q.stepSpotsLocked(spots, sm.step, c.serverID, world, x, z)
+				if sm.nearest && len(sat) > 1 {
+					sat = sat[:1] // a line naming no seller: the nearest alone (Live petition 5771)
+				}
 				for _, s := range sat {
 					addAt(sk, s, sq)
 				}

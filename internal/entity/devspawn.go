@@ -233,6 +233,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.challenge = nil                     // a duel's is its own (metalmoogie.go)
 	c.noHeal, c.selfHealed = false, false // its own life's (metalv5.go)
 	c.path = pathState{}
+	c.portBound = false // a bind is its own (port.go)
 	if c.carriesOfKit() {
 		c.carryKit(0) // its row's whole kit, whatever the original's spawn rolled (heldgear.go)
 	}

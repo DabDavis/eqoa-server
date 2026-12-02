@@ -338,6 +338,11 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 		return d <= reach, false
 	}
 	ux, uz := (x-npc.X)/d, (z-npc.Z)/d
+	if keep, wet := w.portSideLocked(npc); keep && !w.portStepKeepsLocked(npc, wet, npc.X+ux*step, npc.Z+uz*step) {
+		// a creature with a port keeps to its side of the water's edge, and
+		// waits at it, never giving up there (port.go)
+		return w.portEdgeLocked(npc, wet, x, y, z, d, reach)
+	}
 	inWater := w.staysInWaterLocked(npc)
 	if inWater && !w.waterAheadLocked(npc, npc.X+ux*step, npc.Z+uz*step) {
 		// a creature of the water stops at its edge, turned to its enemy
@@ -417,6 +422,9 @@ func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now t
 	}
 	if w.wetAtLocked(npc.World, x, y, z) {
 		return d <= reach, false // its enemy in the water with it
+	}
+	if npc.porter() {
+		return false, false // it waits at the edge, its hate kept, never whole by giving up (port.go)
 	}
 	if held.IsZero() {
 		held = now

@@ -351,6 +351,10 @@ type NPC struct {
 	// that keeps the sessions keeps it too: keepnpc.go).
 	GMHeld bool
 
+	// portBound is a quest's bind on it (port.go): rooted, no port, for this
+	// life; a hit never frees it
+	portBound bool
+
 	// tmpl is the class template it fights by (classtemplate.go), nil for
 	// none; tbase what it was without one, kept while it has one; tfight its
 	// fight by it (its abilities' clocks, its cast's time, its special), nil

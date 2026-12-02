@@ -56,9 +56,10 @@ const bossHealReach float32 = 60
 // bossMomentIntn is the raid heal's pick (a test's own).
 var bossMomentIntn = rand.Intn
 
-// bossMomentsLocked runs npc's moments due in its fight f. Must be called with
-// the lock held.
-func (w *World) bossMomentsLocked(npc *NPC, f *templateFight, now time.Time) {
+// bossMomentsLocked runs npc's moments due in its fight f, and reports a port
+// that ended the fight (port.go): f is then no longer npc's, and nothing more of
+// it is run this turn. Must be called with the lock held.
+func (w *World) bossMomentsLocked(npc *NPC, f *templateFight, now time.Time) (ported bool) {
 	ms := npc.tmpl.moments
 	if len(f.momentNext) != len(ms) {
 		f.landedAt = now // the fight's start: no hit landed yet (unreached.go)
@@ -77,8 +78,15 @@ func (w *World) bossMomentsLocked(npc *NPC, f *templateFight, now time.Time) {
 		if c := ms[i].Chance; c > 0 && c < 100 && bossMomentIntn(100) >= c {
 			continue
 		}
+		if ms[i].Kind == database.AbilityPort {
+			if w.portLocked(npc, &ms[i], now) { // port.go
+				return true
+			}
+			continue
+		}
 		w.bossMomentLocked(npc, &ms[i], now)
 	}
+	return false
 }
 
 // momentName is what a moment's lines call it.
@@ -103,6 +111,8 @@ func momentName(m *database.TemplateAbility) string {
 		return "Banishment"
 	case database.AbilitySwarm:
 		return swarmName(m)
+	case database.AbilityPort:
+		return "Port"
 	}
 	return "Mind Drain"
 }

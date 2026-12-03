@@ -1598,6 +1598,9 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 			continue
 		}
 		if npc := w.NPCs[id]; npc != nil && !npc.Dead {
+			if npc.shadowOf != nil && cs.spell.Area.Centre != AreaNone {
+				continue
+			}
 			if d.Charms() {
 				w.charmLandLocked(cs, caster, casterSess, npc, now) // charm.go
 				continue

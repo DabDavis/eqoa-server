@@ -63,6 +63,7 @@ func (w *World) assassinTakesLocked(f *assassinFight, damage int, now time.Time)
 	f.waves++
 	f.reveal = now.Add(NPCRefreshHold)
 	w.clearShadowsLocked(f)
+	w.gukSayLocked(n, "Fourfold Shadow. Which blade is mine?")
 	w.assassinSmokeLocked(f, n, now)
 	w.breakAssassinLockLocked(n)
 	n.HiddenUntil = f.reveal.Add(time.Second)

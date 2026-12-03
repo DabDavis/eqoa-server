@@ -99,3 +99,25 @@ func TestGukTestBoardUsesPlacedRow(t *testing.T) {
 		}
 	}
 }
+
+func TestGukCriticalNamesOnlyOnScriptedBosses(t *testing.T) {
+	set := map[string]bool{}
+	for _, row := range []EntityID{166246, hoptorRow, gukAssassinRow, buggupRow, shutakiRow, chareekRow, 166193} {
+		n := &NPC{CopyOf: row}
+		if n.gukCriticalName() != "" {
+			t.Fatal("public dungeon received a test attack", row)
+		}
+		n.gukTest = true
+		name := n.gukCriticalName()
+		if name == "" || set[name] {
+			t.Fatal("missing or repeated attack", row, name)
+		}
+		set[name] = true
+		if row == gukAssassinRow && (&NPC{shadowOf: n}).gukCriticalName() != name {
+			t.Fatal("the attack identified the real assassin")
+		}
+	}
+	if (&NPC{gukTest: true, CopyOf: gukAgraRow}).gukCriticalName() != "" {
+		t.Fatal("unscripted add received a boss attack")
+	}
+}

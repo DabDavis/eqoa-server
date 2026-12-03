@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -186,5 +187,36 @@ func TestShutakiRecallWipeAndScope(t *testing.T) {
 	l, li, lb := shutakiRig(t, "live")
 	if li.shutaki != nil || l.w.TalkShutaki(l.ps[0], lb.ServerID) || lb.gukProtected || w.NPCs[shutakiRow].gukProtected {
 		t.Fatal("non-heroic or non-Heirloom spawn modified")
+	}
+}
+
+func TestShutakiLocalMistVisibleInCrowd(t *testing.T) {
+	r, in, boss := shutakiRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	if !w.TalkShutaki(p, boss.ServerID) {
+		t.Fatal("encounter did not start")
+	}
+	w.putAtLocked(p, 14, 24690, -2, 28991)
+	for i := 0; i < 32; i++ {
+		n := &NPC{ServerID: w.allocFreeIDLocked(), World: 14, Instance: in.id, X: p.X, Y: p.Y, Z: p.Z, HP: 1, MaxHP: 1}
+		w.putNPCLocked(n)
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	}
+	w.spellHitLocked(p, r.ss[0], boss, 5000, numberProc)
+	f := in.shutaki
+	w.stepShutakiLocked(in, f.start.Add(mythicBreathWarn))
+	w.visibilitySystem()
+	view := GetOrCreateVisibility(r.ss[0]).ChannelEntity
+	found := 0
+	for _, bank := range f.fog {
+		if distXZ(bank.x, bank.z, p.X, p.Z) <= 9 {
+			found++
+			if bank.id == 0 || !slices.Contains(view, bank.id) {
+				t.Fatalf("nearby mist bank missing from player's channels: %v", bank)
+			}
+		}
+	}
+	if found < 2 {
+		t.Fatal("expected overlapping banks near the player")
 	}
 }

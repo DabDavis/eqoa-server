@@ -1217,6 +1217,11 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	if spell == nil || npc.coolingDown(a, now) {
 		return false
 	}
+	if npc.gukTest && !npc.stepPlaced && npc.CopyOf == 166246 && spell.SpellID == 905023 {
+		venom := *spell
+		venom.Name = "Venom of the Drowned Crown"
+		spell = &venom
+	}
 	ct := a.castTime(spell)
 	c := &npcCast{npc: npc, tmpl: t, spell: spell, pct: npc.shared(a.DamageOr()), target: target,
 		debuff: a.Kind == database.AbilityDebuff, noCure: a.NoCure, strip: a.Kind == database.AbilityStrip,
@@ -2114,6 +2119,13 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	if !w.templateStrikesLocked(npc, target) {
 		return
 	}
+	gukName := ""
+	if name == "Critical Hit" {
+		gukName = npc.gukCriticalName()
+		if gukName != "" {
+			name = gukName
+		}
+	}
 	if foe := w.castFoeLocked(npc, target); foe != nil {
 		// the NPC a trigger set it on with casts (SetNPCOn): through any armour too
 		w.castFoeHitLocked(npc, foe, damage, name, now)
@@ -2127,6 +2139,9 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		w.breakInvisLocked(p, "a hit") // invis.go: every invisibility, whatever gave it
 		sess := w.findSessionByEntityIDLocked(p.ServerID)
 		if sess != nil {
+			if gukName != "" {
+				w.sendChatToSession(sess, fmt.Sprintf("%s's %s hits you for %d.", npc.Name, name, damage))
+			}
 			w.sendDamageIndication(sess, w.objectIDForEntityLocked(sess, npc.ServerID), -damage, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 		}
 		log.Printf("Template: %s's %s hits %s for %d (HP %d/%d)", npc.Name, name, p.Name, damage, p.HP, p.MaxHPNow())
@@ -2144,6 +2159,11 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		return
 	}
 	pet := w.NPCs[target]
+	if gukName != "" {
+		if s := w.findSessionByEntityIDLocked(pet.Owner); s != nil {
+			w.sendChatToSession(s, fmt.Sprintf("%s's %s hits %s for %d.", npc.Name, name, pet.Name, damage))
+		}
+	}
 	pet.HP = w.dpsTakeHPLocked(pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)

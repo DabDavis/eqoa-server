@@ -53,3 +53,31 @@ func (n *NPC) GukTestLootKey() string {
 	}
 	return ""
 }
+
+// gukCriticalName names the existing timed melee special of each scripted
+// boss. An assassin image must give the same cue as the real assassin.
+func (n *NPC) gukCriticalName() string {
+	if n.shadowOf != nil {
+		n = n.shadowOf
+	}
+	if !n.gukTest || n.stepPlaced {
+		return ""
+	}
+	switch n.CopyOf {
+	case 166246:
+		return "Scepter of the Mire"
+	case hoptorRow:
+		return "Graveknight's Reprisal"
+	case gukAssassinRow:
+		return "Blackveil Shiv"
+	case buggupRow:
+		return "Pactbreaker's Fist"
+	case shutakiRow:
+		return "Splitcap Strike"
+	case chareekRow:
+		return "Flanking Thrust"
+	case 166193:
+		return "Carrion Bite"
+	}
+	return ""
+}

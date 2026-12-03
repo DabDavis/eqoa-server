@@ -750,7 +750,9 @@ func (w *World) throwLocked(sess *session.Session, p *Player, pe *PotionEffect, 
 		own.spell.Def.Effects = append(append([]SpellEffect(nil), pe.TargetShare...), cs.spell.Def.Effects...)
 		target = &own
 	}
-	w.landOnNPCLocked(target, p, sess, npc, now)
+	if npc.shadowOf == nil || pe.Area <= 0 {
+		w.landOnNPCLocked(target, p, sess, npc, now)
+	}
 	if pe.Area > 0 {
 		place := areaPlace{world: npc.World, caster: [3]float32{p.X, p.Y, p.Z}, centre: [3]float32{npc.X, npc.Y, npc.Z}, onOther: true}
 		for _, id := range w.SpatialIndex.QueryRadius(npc.X, npc.Z, pe.Area) {

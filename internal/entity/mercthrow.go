@@ -427,7 +427,9 @@ func (w *World) mercThrowLandLocked(ms *mercState, now time.Time) bool {
 			splash = append(splash, o)
 		}
 	}
-	w.mercHarmLocked(ms, &own, t, now)
+	if t.shadowOf == nil || pe.Area <= 0 {
+		w.mercHarmLocked(ms, &own, t, now)
+	}
 	for _, o := range splash {
 		if !o.Dead && w.mercLiveLocked(ms) {
 			w.mercHarmLocked(ms, &s, o, now)

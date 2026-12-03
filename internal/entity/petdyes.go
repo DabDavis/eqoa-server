@@ -126,13 +126,13 @@ type PetLook struct {
 	Rule, Clothed bool
 }
 
-// PetLookOf is the player's pet, alive, as the Groomer dyes it; false when
-// it has none.
+// PetLookOf is the player's pet, alive, as the Groomer dyes it (its
+// familiar with no pet out: groomedOfLocked); false when it has neither.
 func (w *World) PetLookOf(sess *session.Session) (PetLook, bool) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	pet := w.petOfLocked(p)
+	pet := w.groomedOfLocked(p)
 	if pet == nil {
 		return PetLook{}, false
 	}
@@ -151,8 +151,40 @@ func (n *NPC) isOwnedPet() bool {
 	return n != nil && n.Owner != 0 && !n.isMerc() && !n.isMercPet() && !n.isFamiliar()
 }
 
+// groomedOfLocked is what the Pet Groomer dyes of the player: its pet, alive,
+// else its familiar (jibrish, 2026-12-02: a familiar "that works with the pet
+// groomer for color change"), else nil. A familiar's dyes are kept by its body
+// as a pet's are (table petdyes), so the two never share a dye unless they
+// share a body. Must be called with the lock held.
+func (w *World) groomedOfLocked(p *Player) *NPC {
+	if pet := w.petOfLocked(p); pet != nil {
+		return pet
+	}
+	if p == nil {
+		return nil
+	}
+	if fs := w.familiars[p.ServerID]; fs != nil && fs.owner == p && !fs.npc.Dead && w.NPCs[fs.npc.ServerID] == fs.npc {
+		return fs.npc
+	}
+	return nil
+}
+
+// dyeOwnerLocked is the player whose pet dyes the NPC is drawn in: a player's
+// pet's owner, a familiar's, or nil (any other NPC, a merc's or its pet's).
+// Must be called with the lock held.
+func (w *World) dyeOwnerLocked(n *NPC) *Player {
+	switch {
+	case n.isOwnedPet():
+		return w.Players[n.Owner]
+	case n.isFamiliar():
+		return n.familiar.owner
+	}
+	return nil
+}
+
 // petDyesInViewLocked is the dyed pets on sess's entity slots, by the slot's
-// id, in slot order: each a pet whose owner has dyes on its body. A body of a
+// id, in slot order: each a pet or a familiar whose owner has dyes on its
+// body (dyeOwnerLocked). A body of a
 // petdyeareas row is split by its mask; one without, in layout 2 by the
 // client's rule (both colours), in layout 1 (a client before the rule) as it
 // was: one area, area 1's colour on the whole body. Must be called with the
@@ -168,10 +200,10 @@ func (w *World) petDyesInViewLocked(sess *session.Session, layout uint8) []petDy
 			continue
 		}
 		n := w.NPCs[id]
-		if !n.isOwnedPet() || n.Dead {
+		if n == nil || n.Dead {
 			continue
 		}
-		owner := w.Players[n.Owner]
+		owner := w.dyeOwnerLocked(n)
 		if owner == nil || len(owner.PetDyes) == 0 {
 			continue
 		}
@@ -271,12 +303,13 @@ func PetBodyClothed(look uint32) bool { return petClothedBodies[look] }
 // client, for the dyers' colour picker (handlers/dyepicker.go) to preview its
 // dyes on: the id the client knows it by (0 when it is not in its view), its
 // body, its dyes now, area 2's materials and whether the client's rule tells
-// the areas apart. False when the player has no pet.
+// the areas apart. With no pet out it is the familiar (groomedOfLocked).
+// False when the player has neither.
 func (w *World) PetDyePreview(sess *session.Session) (id, look uint32, dye PetDye, mask uint64, rule, ok bool) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	pet := w.petOfLocked(p)
+	pet := w.groomedOfLocked(p)
 	if pet == nil {
 		return 0, 0, PetDye{}, 0, false, false
 	}

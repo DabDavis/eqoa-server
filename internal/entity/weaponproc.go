@@ -63,6 +63,9 @@ import (
 //     first at once, a proc on a creature already bearing it begun again;
 //   - Sunsilver's anti-aggro: the creature's hate for the wielder halved
 //     (ours: no figure is known), and a buff's visual on the wielder;
+//   - a stat debuff (the Bonesaw's 30 STR): the creature's stat lowered as a
+//     spell's debuff lowers it (pet.go's creatureMods), for procDebuffFor, a
+//     proc on a creature already bearing it begun again; resisted, nothing;
 //   - a root or a snare (petition 1821: "Enable code for
 //     weapons to have working root or snare procs"): any record whose words
 //     name one in the sentence of a proc ("Procs a root.", "Procs: Snare",
@@ -108,6 +111,7 @@ const (
 	ProcPower                   // power to the wielder alone, up to its most: no hit, no hate (Power)
 	ProcMysteryTravel
 	ProcGuardian // a guardian called beside the creature: its nuke, then its hits (gust.go)
+	ProcDebuff   // a stat of the creature's lowered for a while (DebuffStat, DebuffBy, Duration)
 )
 
 // procRootFor is how long a weapon's root holds (ours: no source gives one), unless
@@ -123,8 +127,15 @@ const (
 )
 
 // procRestoreReach is how far from the wielder a group member a restoring
-// proc reaches stands at most (ours: the group spells' radius).
-const procRestoreReach = 30
+// proc reaches stands at most: t203's Hammer of Paragon, "procs for a 50 hp aoe
+// heal range is around 15" (A List of PROCing Items, Singz, 2005-10, the Order of
+// the Sleepless Knights board; jibrish, 2026-12-03). Until then 30, the group
+// spells' radius (ours).
+const procRestoreReach = 15
+
+// procDebuffFor is how long a weapon's stat debuff lasts (ours: no source gives
+// one; a weapon's damage over time's time, procDoTFor).
+const procDebuffFor = procDoTFor
 
 // WeaponProc is a weapon's proc.
 type WeaponProc struct {
@@ -185,6 +196,11 @@ type WeaponProc struct {
 	// work board 1258: "a 10% chance each hit, plus 0.15% for each point of its
 	// wielder's highest DEX, INT or WIS (100% at 600)"); in place of Chance
 	ChanceBase, ChanceStatPer float64
+	// DebuffStat and DebuffBy are a debuff's stat and how much it takes off the
+	// creature's (ProcDebuff), for Duration: what the creature's effects add to its
+	// stats in its fights (pet.go's creatureMods)
+	DebuffStat Stat
+	DebuffBy   int
 }
 
 // rootFor is how long its root holds.
@@ -293,10 +309,12 @@ const fxProcLifeTap uint32 = 0xAF72B893
 var weaponProcsByName = map[string]WeaponProc{
 	// EQOA-Data's "proc" figures of the level 49 epic weapons
 	"selo's jeweled rapier": {Kind: ProcHit, Damage: 140},
-	// petition 1048: "Hammer of the paragon should be hp50 50
-	// power AoE proc" (and 1047, a player: it never procced in 150 swings): 50
-	// hit points and 50 power to its wielder and the group round it
-	"hammer of the paragon": {Kind: ProcRestore, Damage: 50, Power: 50},
+	// t203 (A List of PROCing Items, Singz, 2005-10, the Order of the Sleepless
+	// Knights board; jibrish, 2026-12-03: "set it to that list"): "Hammer of
+	// Paragon; procs for a 50 hp aoe heal range is around 15": 50 hit points to
+	// its wielder and the group round it (procRestoreReach), no power. Until then
+	// petition 1048's "hp50 50 power AoE proc" (1047: it never procced in 150 swings).
+	"hammer of the paragon": {Kind: ProcRestore, Damage: 50},
 	"scimitar of fury":      {Kind: ProcHit, Damage: 100},
 	"virtus ferrum":         {Kind: ProcHit, Damage: 100},
 	// its "50 DoT": a dagger's, read as a poison (ours), for procDoTFor
@@ -308,10 +326,14 @@ var weaponProcsByName = map[string]WeaponProc{
 	"greater corrosive stick": {Kind: ProcHit, Damage: 5, Resist: StatPR},
 	// petition 2043: "was 900 on live" (EQOA-Data's 5 is likely its chance, not its damage)
 	"superior corrosive stick": {Kind: ProcHit, Damage: 900, Resist: StatPR},
-	// described with no figure (ours): the Flamberge of Horror's 25, the one
-	// lifetap with a figure; Blacktongue's 50, the other level 49 DoT; the
+	// Bonesaw: t203's board admin, "bone saw is a 30 STR debuff" (A List of PROCing
+	// Items, the Order of the Sleepless Knights board, 2005-10-26; jibrish, 2026-12-03:
+	// "bonesaw: str debuff"), as its record's own words have it, "It saps strength from
+	// its victims"; for procDebuffFor (ours). Until then a 25 tap (ours, the Flamberge of
+	// Horror's figure, from its record's "Procs a Lifetap").
+	"bonesaw": {Kind: ProcDebuff, DebuffStat: StatStr, DebuffBy: 30, Duration: procDebuffFor},
+	// described with no figure (ours): Blacktongue's 50, the other level 49 DoT; the
 	// low end of the level 47-49 weapons' hits (Thornsting's 75-100)
-	"bonesaw":               {Kind: ProcTap, Damage: 25},
 	"flamberge of wounding": {Kind: ProcDoT, Damage: 50},
 	"neuronite dirk":        {Kind: ProcHit, Damage: 75},
 	// the Binding an Elemental weapons' Gust (gust.go; jib's board #435, Heirloom
@@ -596,7 +618,10 @@ func (wp WeaponProc) String() string {
 	case ProcCalm:
 		s = "its hate halved"
 	case ProcRestore:
-		s = fmt.Sprintf("%s hit points and %d power to its wielder and group", figure, wp.Power)
+		s = figure + " hit points to its wielder and group"
+		if wp.Power > 0 {
+			s = fmt.Sprintf("%s hit points and %d power to its wielder and group", figure, wp.Power)
+		}
 	case ProcForm:
 		long := wp.formLong()
 		if wp.Scale != StatNone && wp.ScalePct != 0 {
@@ -613,6 +638,8 @@ func (wp WeaponProc) String() string {
 		s = fmt.Sprintf("%s for %s, which procs %s at %s a hit, at most %d a round", form, long, figure, chance, wp.RoundMost)
 	case ProcRoot, ProcSnare:
 		s = wp.holdWords()
+	case ProcDebuff:
+		s = fmt.Sprintf("-%d %s for %.0f s", wp.DebuffBy, procStatWord(wp.DebuffStat), wp.debuffFor().Seconds())
 	case ProcGuardian:
 		s = fmt.Sprintf("Gust, a level %d air elemental: a %d nuke, then %d hits of %d-%d", GustLevel, wp.Damage, gustHits, GustHitFrom, GustHitTo)
 	default:
@@ -704,7 +731,7 @@ func (w *World) weaponProcLocked(sess *session.Session, p *Player, npc *NPC, now
 	// resisted, a proc that hurts does the least it can (workbook.go's leastHarm); one that
 	// only calms does nothing
 	resisted := wp.Kind != ProcRestore && npc.Dummy == NotDummy && procIntn(100) < npcSpellResistPct(p.Level, npc, wp.Resist, now)
-	if resisted && (wp.Kind == ProcCalm || wp.Kind == ProcRoot || wp.Kind == ProcSnare) {
+	if resisted && (wp.Kind == ProcCalm || wp.Kind == ProcRoot || wp.Kind == ProcSnare || wp.Kind == ProcDebuff) {
 		log.Printf("Proc: %s's %q resisted by %s", p.Name, wp.Item, npc.Name)
 		return false
 	}
@@ -729,6 +756,11 @@ func (w *World) weaponProcLocked(sess *session.Session, p *Player, npc *NPC, now
 	case ProcRoot, ProcSnare:
 		w.broadcastCastLocked(p, npc.ServerID, 0, wp.FX)
 		w.weaponHoldLocked(sess, p, wp, npc, now)
+		return npc.Dead
+	case ProcDebuff:
+		w.broadcastCastLocked(p, npc.ServerID, 0, wp.FX)
+		log.Printf("Proc: %s's %q takes %d %s off %s for %v", p.Name, wp.Item, wp.DebuffBy, procStatWord(wp.DebuffStat), npc.Name, wp.debuffFor())
+		w.landOnNPCLocked(weaponDebuffCast(p, wp, npc.ServerID), p, sess, npc, now)
 		return npc.Dead
 	case ProcDoT:
 		w.broadcastCastLocked(p, npc.ServerID, 0, wp.FX)
@@ -891,6 +923,24 @@ func weaponHoldSpellID(wp *WeaponProc) int {
 		return weaponProcSpellID(wp.pattern)
 	}
 	return -4_000_000 - wp.pattern
+}
+
+// debuffFor is how long its debuff lasts: Duration, else procDebuffFor.
+func (wp *WeaponProc) debuffFor() time.Duration {
+	if wp.Duration > 0 {
+		return wp.Duration
+	}
+	return procDebuffFor
+}
+
+// weaponDebuffCast is a weapon proc's stat debuff as a spell of p's at target, for its
+// time: the stat lowered by DebuffBy (an EffectStat that lasts, pet.go's creatureMods),
+// a proc on a creature already bearing it begun again (its own id, weaponProcSpellID).
+func weaponDebuffCast(p *Player, wp *WeaponProc, target EntityID) *castState {
+	return &castState{spell: CastSpell{SpellID: weaponProcSpellID(wp.pattern), Name: wp.Item, Level: p.Level, Scope: 1,
+		Def: SpellDef{Effects: []SpellEffect{{Kind: EffectStat, Stat: wp.DebuffStat, Amount: -wp.DebuffBy, AmountMax: -wp.DebuffBy}},
+			Duration: wp.debuffFor(), Harmful: true}},
+		caster: p.ServerID, targets: []EntityID{target}}
 }
 
 // weaponDoTCast is a weapon proc's damage over time as a spell of p's at target, n a tick.

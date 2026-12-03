@@ -772,6 +772,10 @@ def faq_camps(zones, rows, fitted, taken):
 # half) and its zone, a side where a name repeats. One within SAME of a placed camp of its kind is that camp (said).
 # The comment after each: the cluster's size and levels, and the guide's camps it matches.
 # (key, name, world, the cluster's middle (x, z), its kinds (a regex on npcs.npc_name, any case), reach)
+# A census camp's zone where the map's nearest zone name is wrong (players' word): key -> zone. Keys stay as first
+# written. Heirloom petition 3931: these two Geomancer's Pass camps stand in the Dead Hills (north).
+CENSUS_ZONE = {"cryptkeepersgeomancerspass": "Dead Hills", "toxicmistsgeomancerspass": "Dead Hills"}
+
 CENSUS_CAMPS = [
     ("alkaradghastsputridskeletonsalkaradruins", "Al'karad Ghasts & Putrid Skeletons (Al Karad Ruins)", 0, (10762.0, 14853.8), r"^(al'karad ghast|putrid skeleton|al'karad ghoul|rotbone skeleton)$", 140.0),  # n 26, 27-29
     ("ancientgharielsserpenthills", "Ancient Ghariels (Serpent Hills)", 0, (16273.5, 22215.4), r"^(ancient ghariel)$", 70.0),  # n 9, 45-45
@@ -872,7 +876,7 @@ CENSUS_CAMPS = [
     ("woodfaeriesunkemptglade", "Wood Faeries (Unkempt Glade)", 0, (7889.3, 9208.5), r"^(wood faerie|faerie druid)$", 60.0),  # n 10, 43-45
     ("ankextetogreruins", "Ankextet (Ogre Ruins)", 1, (6489.8, 6754.9), r"^(ankextet soldier|ankextet guard|ankextet caster|ankextet priest|ankextet servant|ankextet noble)$", 210.0),  # n 46, 30-32
     ("ateshahlakerathe", "Atesh-Ah (Lake Rathe)", 1, (6347.5, 4768.7), r"^(atesh\-ah scout|atesh\-ah guard|atesh\-ah warrior|atesh\-ah spiritist|atesh\-ah soldier|atesh\-ah fisher|atesh\-ah ritualist|atesh\-ah embalmer)$", 420.0),  # n 66, 40-45
-    ("cryptkeepersgeomancerspass", "Crypt Keepers (Geomancer's Pass)", 1, (4605.3, 6202.0), r"^(crypt keeper|malign wisp|toxic mist|revenant)$", 160.0),  # n 12, 46-50
+    ("cryptkeepersgeomancerspass", "Crypt Keepers (Dead Hills, north)", 1, (4605.3, 6202.0), r"^(crypt keeper|malign wisp|toxic mist|revenant)$", 160.0),  # n 12, 46-50
     ("cyclopssentriescyclopsfortresseast", "Cyclops Sentries (Cyclops' Fortress, east)", 1, (6996.3, 2613.5), r"^(cyclops sentry)$", 90.0),  # n 9, 45-53
     ("cyclopssentriescyclopsfortresssouth", "Cyclops Sentries (Cyclops' Fortress, south)", 1, (6730.4, 3087.0), r"^(cyclops sentry)$", 90.0),  # n 10, 51-53
     ("cyclopssentriescyclopsfortresswest", "Cyclops Sentries (Cyclops' Fortress, west)", 1, (6247.2, 2693.2), r"^(cyclops sentry)$", 90.0),  # n 9, 45-53
@@ -903,7 +907,7 @@ CENSUS_CAMPS = [
     ("timberwolvessphinxpyramid", "Timber Wolves (Sphinx Pyramid)", 1, (9270.4, 4770.6), r"^(timber wolf|filth bug)$", 150.0),  # n 14, 19-22
     ("tombserpentsgeomancerspass", "Tomb Serpents (Geomancer's Pass)", 1, (4462.6, 5982.1), r"^(tomb serpent|skeletal giant|pyre ash elemental|mummified ogre|revenant)$", 320.0),  # n 23, 48-55
     ("torturedelementalslakerathe", "Tortured Elementals (Lake Rathe)", 1, (6797.1, 4657.4), r"^(tortured elemental|frenzied protectors|tortured guardian|wandering wisp)$", 100.0),  # n 13, 48-55
-    ("toxicmistsgeomancerspass", "Toxic Mists (Geomancer's Pass)", 1, (4954.2, 6220.7), r"^(toxic mist|revenant)$", 150.0),  # n 9, 46-50
+    ("toxicmistsgeomancerspass", "Toxic Mists (Dead Hills, north)", 1, (4954.2, 6220.7), r"^(toxic mist|revenant)$", 150.0),  # n 9, 46-50
     ("treantsdeadhills", "Treants (Dead Hills)", 1, (5494.7, 7755.3), r"^(treant|revenant)$", 130.0),  # n 18, 48-53
     ("widowspiderlingsmoggoksgate", "Widow Spiderlings (Moggok's Gate)", 1, (9471.3, 8852.7), r"^(widow spiderling|giant mosquito|marrow bat|roach|giant centipede)$", 130.0),  # n 26, 7-16
     ("widowmakerswestfeerrott", "Widowmakers (West Feerrott)", 1, (6665.8, 9270.3), r"^(widowmaker|plague wasp|slitnose alligator|scythe beetle)$", 280.0),  # n 19, 21-24
@@ -974,7 +978,7 @@ def census_camps(zones, rows, fitted, taken):
         creatures = [cc.most_common(1)[0][0] for _, cc in sorted(spell.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))]
         (a, b, c, d), _, _, _ = fitted[w]
         mx, my = (anchor[2] - b) / a, (anchor[4] - d) / c
-        zone, _ = zone_of(zones, mx, my)
+        zone = CENSUS_ZONE.get(key) or zone_of(zones, mx, my)[0]
         label = name if zone.lower() in name.lower() else f"{name}, {zone}"
         placed.append({"key": key, "name": name, "map": "", "zone": zone, "label": label, "world": w, "npc": anchor[1],
                        "x": anchor[2], "y": anchor[3], "z": anchor[4], "levels": levels_of(near), "guide": "",

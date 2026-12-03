@@ -144,6 +144,9 @@ type chaseState struct {
 	evaded bool
 	// homeHeldSince is the same on its way home (homeSystem)
 	homeHeldSince time.Time
+	// shoreSince is when every player of a creature of the water's fight
+	// (shoreHeldLocked) began to stand dry on the land; zero while one is wet
+	shoreSince time.Time
 	// wetHome is a way home whose dry search found nothing: the rest of it as
 	// before, through the water where that is the way (landwater.go)
 	wetHome bool
@@ -274,6 +277,9 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	d := distXZ(npc.X, npc.Z, x, z)
 	leash := w.leashLocked(npc)
 	if d > npcGiveUp || distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ) > leash {
+		return false, true
+	}
+	if w.shoreHeldLocked(npc, now) {
 		return false, true
 	}
 	reach, stop := npcReach(npc), npcStop(npc)
@@ -435,6 +441,51 @@ func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now t
 	return false, now.Sub(held) >= chaseHeld
 }
 
+// shoreHeldLocked reports a creature of the water whose fight's players have
+// all stood dry on the land for chaseHeld: it gives up, as waterEdgeLocked's
+// chase of one does, even while it fights a pet or mercenary in the water with
+// it (the owner, 2026-12-03: "mercs are killing megaladon on shore while he is
+// in water": Gainz's mercenaries and pets tanked the Isle of Dread's Megaladon
+// at the water's edge while he stood 17.8 off on the beach and cast, and it
+// never gave up). A fight's players are those on its hate list and the owners
+// of the pets and mercenaries on it. No hit passes the water's edge between a
+// body in the water and a dry one (apartBodies), so a dry player is out of its
+// reach wherever he stands; one wet (in the water, or wading) keeps the fight
+// on. A fight with no player in it (a charmed creature's alone) is as before,
+// and so is a porter's (port.go). Must be called with the lock held.
+func (w *World) shoreHeldLocked(npc *NPC, now time.Time) bool {
+	if npc.porter() || npc.Owner != 0 || !w.staysInWaterLocked(npc) {
+		npc.chase.shoreSince = time.Time{}
+		return false
+	}
+	players, wet := 0, false
+	see := func(id EntityID) {
+		p := w.Players[id]
+		if p == nil || p.IsDead() || p.World != npc.World {
+			return
+		}
+		players++
+		if w.wetAtLocked(p.World, p.X, p.Y, p.Z) {
+			wet = true
+		}
+	}
+	for id := range npc.Threats {
+		if _, ok := w.Players[id]; ok {
+			see(id)
+		} else if o := w.NPCs[id]; o != nil && o.Owner != 0 {
+			see(o.Owner)
+		}
+	}
+	if players == 0 || wet {
+		npc.chase.shoreSince = time.Time{}
+		return false
+	}
+	if npc.chase.shoreSince.IsZero() {
+		npc.chase.shoreSince = now
+	}
+	return now.Sub(npc.chase.shoreSince) >= chaseHeld
+}
+
 // giveUpLocked ends an NPC's fight past its leash: its threats dropped,
 // its round with them, and the way home begun. Must be called with the
 // lock held.
@@ -492,7 +543,7 @@ func (w *World) goHomeLocked(npc *NPC) {
 	npc.chase.on = false
 	npc.chase.route = chaseRoute{} // the fight's way round: home is found anew
 	npc.chase.wetHome = false      // its dry way searched for anew (landwater.go)
-	npc.chase.heldSince, npc.chase.homeHeldSince = time.Time{}, time.Time{}
+	npc.chase.heldSince, npc.chase.homeHeldSince, npc.chase.shoreSince = time.Time{}, time.Time{}, time.Time{}
 	if distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ) < 0.5 {
 		w.atHomeLocked(npc)
 		return

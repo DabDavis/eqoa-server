@@ -96,7 +96,7 @@ func (w *World) InstanceJoinCheck(player, via EntityID, force bool) (string, boo
 // JoinInstanceOf puts the player in via's instance as it is summoned there: the check again (things change while a
 // call is answered), then its instance, its way out (where it stands now, when outside the dungeons), the instance's
 // stood list and the stray check's grace, as the door does. Call it just before the move; it changes nothing for a
-// summon that lands outside the dungeons. A forced join (a GM's) adds the player to the instance.
+// summon that lands outside the dungeons. A summon adds the player to the instance (its relog resumes it there).
 func (w *World) JoinInstanceOf(player, via EntityID, force bool) (string, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -113,7 +113,10 @@ func (w *World) joinInstanceLocked(p, v *Player, force bool) (string, bool) {
 	if p == nil || !dungeon || in == nil {
 		return "", true
 	}
-	if force && !p.GM && !w.dungeonAllowsLocked(in, p) { // a GM visits any instance it is put in (dungeonsSystem)
+	// One summoned in is one of the instance: a relog resumes it there (dungeonLoginInstLocked), a GM's too (Heirloom
+	// 2026-12-03: GM Jibrish, summoned into a Heroic Guk (Test) instance, was put out at the relog after a relay blip
+	// while its owner resumed in it). A GM still visits any instance it stands in (dungeonsSystem).
+	if !w.dungeonAllowsLocked(in, p) {
 		if in.invited == nil {
 			in.invited = map[uint32]string{}
 		}

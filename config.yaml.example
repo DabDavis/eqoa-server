@@ -223,6 +223,10 @@ world:
   # the races of its row, made on vanilla's create pages (with open_races on).
   # Heirloom only. Unset: no class past the game's fifteen at creation.
   # custom_classes: true
+  # Heroic Guk's floor markers (entity/gukfloor.go): their art
+  # (tools/art/heirloom-guk-barriers.json) must be in the served ss-art.csf.
+  # Unset: none spawned.
+  # guk_floor_marks: true
   # The game's ten races' skin shades (entity/skinshades.go): a skin row under
   # the create page's four and at select's Customize, for a client that shows
   # it (vanilla); a PS2 draws the race's own skin. Unset: none.

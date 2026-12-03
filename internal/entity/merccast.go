@@ -209,7 +209,7 @@ func mercSkips(s *CastSpell) bool {
 		switch e.Kind {
 		case EffectGate, EffectSummon, EffectCharm, EffectIllusion, EffectEndIllusion, EffectResurrect, EffectInvis, EffectHide,
 			EffectSpeed, EffectSize, EffectSummonPlayer, EffectPickpocket, EffectForget, EffectLull, EffectCure, EffectPowerCap,
-			EffectBreath, EffectDisguise, EffectMarkHeal, EffectRaiment, EffectHPCap, EffectStatPin:
+			EffectBreath, EffectDisguise, EffectMarkHeal, EffectRaiment, EffectHPCap, EffectStatPin, EffectXPBonus, EffectNoXP:
 			return true
 		}
 	}
@@ -605,6 +605,15 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 			return false
 		}
 		return w.mercBuffTurnLocked(ms, now)
+	}
+	// nothing harmful across the water's edge, nor at a creature held at its edge
+	// out of the merc's reach: a taunt, a tap, a debuff, a throw or an attack
+	// (water.go)
+	if w.npcsApartLocked(ms.npc, t) {
+		return false
+	}
+	if foe := w.NPCs[ms.target]; foe != nil && foe != t && w.npcsApartLocked(ms.npc, foe) {
+		return false
 	}
 	if ms.role == roleTank && w.mercTauntTurnLocked(ms, t, now) {
 		return true

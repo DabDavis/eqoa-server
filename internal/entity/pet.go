@@ -1442,6 +1442,9 @@ func (w *World) petDamageLocked(ps *petState, t *NPC, n int, now time.Time, kind
 // templated pet's taunt of a fixed figure: pettemplate.go).
 func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind) bool {
 	owner, pet := ps.owner, ps.npc
+	if w.npcsApartLocked(pet, t) {
+		return false // across the water's edge: its melee, spells and their ticks lost (water.go)
+	}
 	sess := w.findSessionByEntityIDLocked(owner.ServerID)
 	tell := func() {
 		if sess == nil || ps.kind != petKindOurs {
@@ -1718,6 +1721,9 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 // further. It reports the fight with the pet over for this round: the pet dead, or a proc's or a
 // shield's answer having ended it. Must be called with the lock held.
 func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.Time) bool {
+	if w.npcsApartLocked(npc, pet) {
+		return false // across the water's edge (water.go)
+	}
 	src := npc.figures()                                                                                        // an add's are its creature's (summon.go)
 	n := npc.shared(w.npcHitLocked(src, w.balanceLevelOf(pet), src.meleeOut(npcHitOnPet(src, pet, meleeIntn)))) // balance.go, then its class template
 	n = w.petTakenLocked(pet, n)                                                                                // the pet's template's taken_pct (pettemplate.go)

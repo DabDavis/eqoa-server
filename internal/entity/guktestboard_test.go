@@ -121,3 +121,41 @@ func TestGukCriticalNamesOnlyOnScriptedBosses(t *testing.T) {
 		t.Fatal("unscripted add received a boss attack")
 	}
 }
+
+func TestHeroicGukMobsSeeInvis(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	w := r.w
+	in := enterGukWard(t, r, 0)
+	if why, ok := w.DungeonEnter(r.ss[1], "guk", r.now); !ok {
+		t.Fatal(why)
+	}
+	r.land()
+	for i, p := range r.ps {
+		knight := r.copies(p.Instance)["froglok vis knight"]
+		w.putAtLocked(p, 14, knight.X+2, knight.Y, knight.Z)
+		p.Effects = []*ActiveEffect{{Invis: true}}
+		w.drawNearLocked(p, r.now, true)
+		if (knight.CurrentEnemy == p.ServerID) != (i == 0) || !p.Invisible() {
+			t.Fatalf("wrong on-sight aggro in instance %d: knight targets %d", p.Instance, knight.CurrentEnemy)
+		}
+	}
+	mobs := r.copies(in.id)
+	for _, name := range []string{"froglok tal wizard", "froglok king", "Summoner Buggup", "elder spirit"} {
+		if n := mobs[name]; n == nil || !w.SeesInvisible(n) {
+			t.Fatalf("%s did not see invisibility", name)
+		}
+	}
+	buggup := mobs["Summoner Buggup"]
+	if !buggup.gukProtected || w.threatensLocked(buggup, r.ps[0]) {
+		t.Fatal("seeing the player bypassed Buggup's talk start")
+	}
+	engageBuggupTest(t, r, in)
+	pet := w.NPCs[in.buggup.pet]
+	if !w.SeesInvisible(pet) {
+		t.Fatal("summoned elemental missed an invisible player")
+	}
+	r.ps[0].GMHidden = true
+	if w.seesInvisLocked(pet, r.ps[0]) {
+		t.Fatal("summoned elemental saw a GM using Toggle Invis")
+	}
+}

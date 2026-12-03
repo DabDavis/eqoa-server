@@ -133,6 +133,7 @@ PETSTATS_SCHEMA = """CREATE TABLE IF NOT EXISTS petstats (
 		keep_template   INTEGER NOT NULL DEFAULT 0,
 		size            REAL NOT NULL DEFAULT 0,
 		melee_pct       INTEGER NOT NULL DEFAULT 100,
+		never_attacks   INTEGER NOT NULL DEFAULT 0,
 		note            TEXT NOT NULL DEFAULT '',
 		source          TEXT NOT NULL DEFAULT 'gm'
 	)"""

@@ -173,14 +173,18 @@ func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) erro
 		ae.Food = &r
 	}
 	w.addEffectLocked(p, ae, now)
-	if ae.Mods.HoT > 0 || ae.Mods.PoT > 0 { // its first tick at once (petition 1942)
-		p.HP = min(p.HP+max(ae.Mods.HoT, 0), max(p.HP, p.MaxHPNow()))
+	firstHoT := max(ae.Mods.HoT, 0)
+	if w.foodHeldLocked(p, now) {
+		firstHoT = 0 // food heals nothing in a fight or a duel (foodfight.go)
+	}
+	if firstHoT > 0 || ae.Mods.PoT > 0 { // its first tick at once (petition 1942)
+		p.HP = min(p.HP+firstHoT, max(p.HP, p.MaxHPNow()))
 		p.Power = min(p.Power+max(ae.Mods.PoT, 0), max(p.Power, p.MaxPowerNow()))
 		p.StatsDirty = true
 	}
-	if ae.Mods.HoT > 0 { // its first tick's figure (hotfigures.go, petition 2688)
+	if firstHoT > 0 { // its first tick's figure (hotfigures.go, petition 2688)
 		w.dpsWorthLocked(0, func() {
-			w.sendDamageIndication(sess, sess.PlayerObjectID(), ae.Mods.HoT, sess.PlayerObjectID(), numberHoT)
+			w.sendDamageIndication(sess, sess.PlayerObjectID(), firstHoT, sess.PlayerObjectID(), numberHoT)
 		}) // food is no healer's (dpsheal.go)
 	}
 	log.Printf("Consume: %s has %q (HoT %d, PoT %d for %v)", p.Name, c.Name, ae.Mods.HoT, ae.Mods.PoT, d)

@@ -448,17 +448,19 @@ func TestConsumeMealTakenWhileFought(t *testing.T) {
 	}
 }
 
-// A meal eaten in a fight gives its first tick at once and ends at its
-// eater's next hit taken or aggressive act (a GM's petition 1942).
-func TestAMealInAFightTicksOnceThenEnds(t *testing.T) {
+// A meal eaten in a fight is taken but heals nothing, its first tick
+// included (the owner, 2026-12-03: "food should not ever heal in combat or
+// duels"; until then its first tick came at once, petition 1942), and ends
+// at its eater's next hit taken or aggressive act (a GM's petition 1942).
+func TestAMealInAFightHealsNothingThenEnds(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	p.AttackTarget = 2002
+	p.AttackTarget, p.AutoAttack = 2002, true
 	hp := p.HP
 	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != nil {
 		t.Fatal(err)
 	}
-	if p.HP != hp+10 {
-		t.Fatalf("the first tick: HP %d, want %d", p.HP, hp+10)
+	if p.HP != hp {
+		t.Fatalf("eaten in a fight: HP %d, want %d (no heal)", p.HP, hp)
 	}
 	p.LastCombatTime = now.Add(time.Second)
 	w.mu.Lock()

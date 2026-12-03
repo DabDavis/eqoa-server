@@ -49,7 +49,7 @@ func TestAnAscendedRecordsProcAndWornEffectAreATenthMore(t *testing.T) {
 	if whole.Chance != 10 || more.Chance != whole.Chance || more.Kind != whole.Kind || more.Damage != 110 {
 		t.Errorf("the Ascended record's chance or kind moved: %+v against %+v", more, whole)
 	}
-	if hp, _ := WeaponProcOf(1102, "Hammer of the Paragon", ""); hp.Damage != 50 || hp.Power != 50 {
+	if hp, _ := WeaponProcOf(1102, "Hammer of the Paragon", ""); hp.Damage != 50 || hp.Power != 0 { // t203: no power (jibrish, 2026-12-03)
 		t.Errorf("Hammer of the Paragon: %+v", hp)
 	}
 

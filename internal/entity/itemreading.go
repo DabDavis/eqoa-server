@@ -148,7 +148,13 @@ func (wp WeaponProc) Explain() string {
 	case ProcCalm:
 		what = "halves the creature's hate for the wielder"
 	case ProcRestore:
-		what = fmt.Sprintf("gives %s health and %d power to the wielder and its group within %d", figure, wp.Power, procRestoreReach)
+		if wp.Power > 0 {
+			what = fmt.Sprintf("gives %s health and %d power to the wielder and its group within %d", figure, wp.Power, procRestoreReach)
+		} else {
+			what = fmt.Sprintf("gives %s health to the wielder and its group within %d", figure, procRestoreReach)
+		}
+	case ProcDebuff:
+		what = fmt.Sprintf("takes %d %s off the creature for %.0f s", wp.DebuffBy, procStatWord(wp.DebuffStat), wp.debuffFor().Seconds())
 	case ProcPower:
 		what = fmt.Sprintf("gives %d power to the wielder (no hit, no hate)", wp.Power)
 	case ProcForm:
@@ -190,7 +196,7 @@ func (wp WeaponProc) Explain() string {
 		what += onlyWords(wp.Only)
 	}
 	switch wp.Kind {
-	case ProcHit, ProcTap, ProcDoT, ProcCalm, ProcRoot, ProcSnare:
+	case ProcHit, ProcTap, ProcDoT, ProcCalm, ProcRoot, ProcSnare, ProcDebuff:
 		what += fmt.Sprintf("; a creature resists it all or nothing, %d%% at the wielder's level and more above (a resisted hit does its least)", resistAtPar)
 	}
 	return what

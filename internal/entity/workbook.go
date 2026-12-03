@@ -160,6 +160,10 @@ type EffectRules struct {
 	// FactionRace is a race illusion's race + 1 whose line said "Race Faction"
 	// (racefaction.go): its bearer's standings shown as that race's; 0 none
 	FactionRace int `json:",omitempty"`
+	// XPPct is how many percent more each experience award to its bearer is
+	// (EffectXPBonus), NoXP that its bearer earns none (EffectNoXP): xpforms.go
+	XPPct int  `json:",omitempty"`
+	NoXP  bool `json:",omitempty"`
 }
 
 // healsOverTime reports whether the spell gives hit points or power over time

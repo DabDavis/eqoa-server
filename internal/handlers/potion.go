@@ -358,6 +358,13 @@ func (h *EquipHandler) summonItem(sess *session.Session, charServerID uint32, it
 	if p == nil || p.CharServerID != charServerID {
 		return // gone, or another character on the session now
 	}
+	// a LORE item of charges carried already: refilled, not given twice (lizzlen.go)
+	if refilled, err := refillHeld(sess, p, h.inventoryStore, pattern); err != nil {
+		log.Printf("Potion: %q refills %q for %s: %v", spell, pattern.ItemName, p.Name, err)
+		return
+	} else if refilled {
+		return
+	}
 	n, err := GiveItemNow(sess, h.gameWorld, h.inventoryStore, pattern, count)
 	if err != nil {
 		log.Printf("Potion: %q summons %d %q for %s: %v", spell, count, pattern.ItemName, p.Name, err)

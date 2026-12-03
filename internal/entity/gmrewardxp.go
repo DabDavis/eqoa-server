@@ -68,8 +68,12 @@ func (w *World) GiveRewardXP(sess *session.Session, gm string, now time.Time) (n
 }
 
 // xpPctLocked returns the player's effective XP percentage and its chat tag.
-// Glorious Experience sets the total while its timer runs. Must be called with the lock held.
+// Glorious Experience sets the total while its timer runs. A form that stops experience
+// (xpforms.go) makes it 0, its tag the effect's name. Must be called with the lock held.
 func (w *World) xpPctLocked(p *Player) (int, string) {
+	if name := noXPOf(p); name != "" {
+		return 0, name
+	}
 	if p.hasEffect(gloriousXPEffectID) {
 		return 1500, "glorious experience x15"
 	}
@@ -91,6 +95,13 @@ func (w *World) xpPctLocked(p *Player) (int, string) {
 			tag += ", "
 		}
 		tag += rewardXPTag
+	}
+	if add, name := xpBonusOf(p); add > 0 {
+		pct = pct * (100 + add) / 100 // a spell's bonus (xpforms.go: the Song of Ages)
+		if tag != "" {
+			tag += ", "
+		}
+		tag += xpBonusTag(name, add)
 	}
 	return pct, tag
 }

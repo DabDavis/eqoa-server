@@ -95,6 +95,12 @@ const (
 	// case) off the target at the landing, as a cure takes one off ("Cancel
 	// Sacred Shield": Take a Shield Break, board 875); its recast untouched
 	EffectCancel
+	// EffectXPBonus makes each experience award to its bearer Amount percent more while it
+	// lasts (xpforms.go: the bard's Song of Ages, a group's 5% for 30 minutes)
+	EffectXPBonus
+	// EffectNoXP: its bearer earns no experience while it lasts (xpforms.go: the Rune of the
+	// White Wolf's form)
+	EffectNoXP
 )
 
 // Stat names the stat an EffectStat changes, and the one an amount scales

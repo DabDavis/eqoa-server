@@ -48,6 +48,9 @@ import (
 //   - dispel_on_cast, dispel_on_contact, cure, mitigation, invulnerable,
 //     lull, breath, hide and the lowest level that may receive it
 //     (workbook.go);
+//   - xp_bonus (its amount a percent) and no_xp (ours, xpforms.go), and a
+//     stat_set of maxhp at 1 or more, a line's "Set Maximum HP to N"
+//     (hpcap.go);
 //   - what the engine has no rule for (melee resist debuffs, off and def
 //     mods, the hp factor, pickpocket, faction changes, calling a player) is
 //     kept in SpellDef.Unsupported and logged, never acted on.
@@ -736,6 +739,11 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 		case kind == "stat_set" && st == StatMaxPower:
 			n := max(round(e.Amount), 0)
 			add(SpellEffect{Kind: EffectPowerCap, Amount: n, AmountMax: n, ID: e.ID})
+		case kind == "stat_set" && st == StatMaxHP && round(e.Amount) >= 1:
+			// the most hit points, as a line's "Set Maximum HP to N" (hpcap.go; the
+			// Spiritstone's 1 beside its invulnerability)
+			n := round(e.Amount)
+			add(SpellEffect{Kind: EffectHPCap, Amount: n, AmountMax: n, ID: e.ID})
 		case kind == "stat_set" && (st == StatMaxHP || st > StatCha):
 			d.unsupported("%s set to %g", e.Stat, e.Amount)
 		case kind == "stat_set":
@@ -901,6 +909,16 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 		add(se)
 	case "breath":
 		add(SpellEffect{Kind: EffectBreath, ID: e.ID})
+	case "xp_bonus":
+		// ours (xpforms.go): each experience award amount percent more
+		if n := round(e.Amount); n > 0 {
+			add(SpellEffect{Kind: EffectXPBonus, Amount: n, AmountMax: n, ID: e.ID})
+		} else {
+			d.unsupported("an xp_bonus of %v", e.Amount)
+		}
+	case "no_xp":
+		// ours (xpforms.go): no experience while it lasts
+		add(SpellEffect{Kind: EffectNoXP, ID: e.ID})
 	case "mark_heal":
 		// ours (markheal.go): a mark on a creature that heals whoever hits it
 		if n := round(e.Amount); n > 0 {

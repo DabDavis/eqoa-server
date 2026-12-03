@@ -1762,6 +1762,10 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 			}
 		case EffectStatPin:
 			ae.Rules.StatPin, ae.Rules.StatPinned = max(e.Amount, 0), true
+		case EffectXPBonus:
+			ae.Rules.XPPct = max(ae.Rules.XPPct, e.Amount) // xpforms.go
+		case EffectNoXP:
+			ae.Rules.NoXP = true // xpforms.go
 		case EffectInvis:
 			ae.Invis = true
 		case EffectProc:

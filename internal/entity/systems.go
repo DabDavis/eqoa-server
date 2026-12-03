@@ -205,6 +205,20 @@ func (w *World) aiSystem(now time.Time) {
 		if npc = w.setMember(w.sets.ai.m, id, npc); npc == nil {
 			continue
 		}
+		if npc.CopyOf == gukAssassinRow && npc.CurrentEnemy != 0 {
+			if f := w.assassinFightLocked(npc, now); f != nil && !f.reveal.IsZero() {
+				continue
+			}
+		}
+		if npc.CopyOf == chareekRow && npc.CurrentEnemy != 0 && w.isChareekLocked(npc) {
+			w.stepChareekLocked(npc)
+		}
+		if npc.CopyOf == hoptorRow && npc.CurrentEnemy != 0 && w.isHoptorLocked(npc) && npc.fight().hoptor == nil {
+			w.openHoptorLocked(npc)
+		}
+		if npc.tfight != nil && npc.tfight.hoptor != nil && w.hoptorWaitLocked(npc) {
+			continue
+		}
 		if aiQuiet(npc) {
 			delete(w.sets.ai.m, id) // nothing to do for it until its next fight
 			continue
@@ -228,7 +242,7 @@ func (w *World) aiSystem(now time.Time) {
 			}
 			continue
 		}
-		if npc.heldNow(now) {
+		if npc.shutakiMist || npc.heldNow(now) {
 			// held at 1 hit point: frozen where it stands, nothing of its own done (deathhold.go)
 			npc.stopMoving()
 			npc.loseDueHits(now)

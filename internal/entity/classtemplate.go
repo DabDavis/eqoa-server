@@ -221,6 +221,9 @@ type templateBase struct {
 // index + 1; 0 none), the round its special was rolled for and when it
 // lands, and when its timed special next comes (zero: not yet set).
 type templateFight struct {
+	hoptor  *hoptorFight
+	chareek *chareekFight
+
 	on      bool
 	next    [database.MaxTemplateAbilities]time.Time
 	busy    time.Time
@@ -336,6 +339,9 @@ func (n *NPC) fight() *templateFight {
 // his next fight calls only those still below him.
 func (n *NPC) endTemplateFight() {
 	if n.tfight != nil {
+		if n.tfight.hoptor != nil {
+			n.setGukProtection(false)
+		}
 		if e := n.tfight.enraged; e != nil {
 			n.Size = e.size
 		}
@@ -456,6 +462,11 @@ func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	if npc.Owner != 0 || npc.Dummy != NotDummy {
 		return nil
 	}
+	if npc.gukTest && npc.CopyOf == 166200 && npc.petOf != 0 {
+		if t := w.templates.byName[gukTestPetTemplate]; t != nil {
+			return t
+		}
+	}
 	t := w.namedTemplateLocked(npc)
 	if WereLine(npc.Name) != "" {
 		return w.wereTemplateLocked(t) // a were's own copy of it, or of none (werecrit.go)
@@ -500,6 +511,9 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 	if npc.Charm != nil {
 		npc.Charm.resists = w.charmResistsLocked(npc)
 	}
+	if in := w.dungeons.insts[npc.Instance]; in != nil && in.buggup != nil && in.buggup.pet == npc.ServerID {
+		return
+	} // the current wave keeps its summoning spell's template
 	if npc.add != nil && npc.add.pct > 0 {
 		return // an add of a share keeps its creature's template it was called with (summon.go)
 	}

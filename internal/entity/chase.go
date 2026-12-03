@@ -125,6 +125,8 @@ func (w *World) leashLocked(npc *NPC) float32 {
 // chaseState is a fight's movement: where it began (the leash's centre, and
 // home after it), its last step, and the way home.
 type chaseState struct {
+	returnToSpawn bool // a summoned assassin fights at the ambush spot, then goes back to camp
+
 	on           bool
 	fromX, fromY float32
 	fromZ        float32
@@ -437,6 +439,13 @@ func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now t
 // its round with them, and the way home begun. Must be called with the
 // lock held.
 func (w *World) giveUpLocked(npc *NPC) {
+	w.endAssassinBossLocked(npc)
+	if npc.tfight != nil && npc.tfight.chareek != nil {
+		npc.endTemplateFight() // detach his previous bodyguards even on an immediate repull
+	}
+	if npc.tfight != nil && npc.tfight.hoptor != nil {
+		w.resetHoptorLocked(npc)
+	}
 	npc.Threats = nil
 	npc.damageBy = nil // its fight over: a new one's damage counts anew (killcredit.go)
 	forgetHate(npc)    // and its hate's holders (hcrules.go)
@@ -475,6 +484,10 @@ func (w *World) wholeAgainLocked(npc *NPC) {
 func (w *World) goHomeLocked(npc *NPC) {
 	if !npc.chase.on {
 		return
+	}
+	if npc.chase.returnToSpawn {
+		npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ = npc.SpawnX, npc.SpawnY, npc.SpawnZ
+		npc.chase.returnToSpawn = false
 	}
 	npc.chase.on = false
 	npc.chase.route = chaseRoute{} // the fight's way round: home is found anew

@@ -352,6 +352,7 @@ func (w *World) bossDoTOnCreatureStartLocked(npc *NPC, m *database.TemplateAbili
 func (w *World) bossDoTOnCreatureLocked(src, t *NPC, n int, name string) {
 	n = w.npcTakesLocked(t, n, time.Now()) // nothing while held at 1 (deathhold.go)
 	t.HP = w.dpsTakeHPLocked(t, n)
+	w.resolveHoptorAmbushLocked(t)
 	log.Printf("Template: %s's %q ticks on %s for %d (HP %d/%d)", src.Name, name, t.Name, n, t.HP, t.MaxHP)
 	if t.HP > 0 {
 		return

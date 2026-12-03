@@ -170,7 +170,7 @@ func (w *World) inHeroicGukLocked(npc *NPC) bool {
 		return false
 	}
 	d := w.dungeons.defs[in.def]
-	return d.Key == "guk" && d.World == npc.World
+	return (d.Key == "guk" || d.Key == gukTestKey) && d.World == npc.World
 }
 
 // froglokInHeroicGukLocked checks the character's race and their shared dungeon
@@ -185,7 +185,7 @@ func (w *World) froglokInHeroicGukLocked(p *Player, npc *NPC) bool {
 		return false
 	}
 	d := w.dungeons.defs[in.def]
-	return d.Key == "guk" && d.World == npc.World
+	return (d.Key == "guk" || d.Key == gukTestKey) && d.World == npc.World
 }
 
 // comboOf is the combo a character's starts are read for: a froglok by its own

@@ -220,6 +220,9 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 		}
 		if npc.chase.on || npc.chase.returning {
 			k.Home = &[3]float32{npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ}
+			if npc.chase.returnToSpawn {
+				k.Home = &[3]float32{npc.SpawnX, npc.SpawnY, npc.SpawnZ}
+			}
 		}
 		if npc.swimming {
 			k.Surface = npc.surface

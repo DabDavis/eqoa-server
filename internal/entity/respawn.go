@@ -255,6 +255,7 @@ func (w *World) place(id EntityID, x, y, z float32, world uint8, facing *float32
 	p.X, p.Y, p.Z = x, y, z
 	p.VelX, p.VelY, p.VelZ = 0, 0, 0
 	p.noteStood()
+	w.updateBuggupMudLocked(p)
 	w.SpatialIndex.Update(id, oldX, oldZ, x, z)
 	return *p, worldChanged, true
 }

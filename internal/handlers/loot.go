@@ -292,6 +292,9 @@ func lootNames(npc *entity.NPC) []string {
 	// drops, tools/dungeons_20261112.py), never those of its namesakes in the open world
 	if entity.IsDungeonWorld(npc.World) {
 		if r := npc.Row(); r != 0 {
+			if key := npc.GukTestLootKey(); key != "" {
+				return []string{entity.RowKey(r), key, lootEveryCreature}
+			}
 			return []string{entity.RowKey(r), lootEveryCreature}
 		}
 	}

@@ -43,6 +43,17 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	if npc == nil || n <= 0 {
 		return n
 	}
+	if npc.shadowOf != nil {
+		return npc.HP
+	}
+	if npc.CopyOf == gukAssassinRow {
+		if f := w.assassinFightLocked(npc, now); f != nil {
+			n = w.assassinTakesLocked(f, n, now)
+		}
+	}
+	if npc.gukProtected {
+		return 0
+	}
 	w.npcRegenResetLocked(npc) // a hit: its healing out of a fight waits anew (npcregen.go)
 	if npc.mythic != nil {
 		// a scripted fight's boss: nothing while he shields, never past his next gate (mythicnagafen.go)
@@ -53,6 +64,15 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	w.turkeyWavesLocked(npc, n, now)
 	if npc.heldNow(now) {
 		return 0
+	}
+	if npc.CopyOf == shutakiRow {
+		n = w.shutakiTakesLocked(npc, n, now)
+	}
+	if npc.CopyOf == chareekRow && w.isChareekLocked(npc) {
+		n = w.chareekTakesLocked(npc, n)
+	}
+	if npc.CopyOf == hoptorRow {
+		n = w.hoptorTakesLocked(npc, n)
 	}
 	t := npc.tmpl
 	if t == nil || t.deathHold == nil || npc.Dead || n < npc.HP || npc.Owner != 0 || npc.add != nil || npc.Dummy != NotDummy {

@@ -314,6 +314,7 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 	// in the order of their boards)
 	candidates, plates := cands[:0], plates[:0]
 	now := time.Now() // the session's look at the spawns and corpses
+	blind := player.hasEffect(assassinBlind)
 	for _, id := range nearby {
 		if id == player.ServerID {
 			continue
@@ -337,7 +338,7 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			}
 			// out of every view: the panel remaking it, or spawn-only
 			// (spawnonly.go)
-			if npc.hiddenAt(now) {
+			if npc.hiddenAt(now) || (blind && npc.NPCType&0x80 == 0 && npc.Owner == 0) {
 				continue
 			}
 			// another player's mercenary, to a player that hid them (/hide

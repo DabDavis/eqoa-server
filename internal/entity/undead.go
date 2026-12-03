@@ -88,9 +88,12 @@ func (w *World) LoadUndeadTags(db *database.SQLiteDB) (names, undead int, err er
 	return len(tags), undead, nil
 }
 
-// undeadLocked reports whether a creature is undead: its name's row in
-// npcundead, else its name. Must be called with the lock held.
+// Raid-specific creature types apply to their instance copy. Other creatures
+// use the npcundead tag or the name fallback. Must be called with the lock held.
 func (w *World) undeadLocked(npc *NPC) bool {
+	if w.heroicHoptorLocked(npc) {
+		return true
+	}
 	if u, ok := w.undead[database.NPCClassKey(npc.Name)]; ok {
 		return u
 	}

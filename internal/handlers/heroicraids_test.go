@@ -533,3 +533,45 @@ func TestMythicNagafenLayoutOnTheGround(t *testing.T) {
 		}
 	}
 }
+
+func TestGukTestBoardPartyEntry(t *testing.T) {
+	r, _, _ := mythicPortalRig(t)
+	defs := r.gw.DungeonDefs()
+	d := defs[0]
+	d.Key, d.Name, d.World = "guk", "Heroic Guk", 14
+	r.gw.ConfigureGukWard("heirloom")
+	r.gw.SetDungeons(true, 14, append(defs, d), entity.DungeonSettings{})
+	var board *entity.NPC
+	for _, n := range r.gw.NPCs {
+		if r.gw.IsGukTestBoard(n.ServerID) {
+			board = n
+			break
+		}
+	}
+	if board == nil {
+		t.Fatal("test board missing")
+	}
+	if r.ih.heroicRaidsTalk(r.anna, r.pa, &entity.NPC{Name: entity.GukTestBoardName}) {
+		t.Fatal("unregistered board opened the test dungeon")
+	}
+	r.group(t, r.anna, r.pa, r.cora, r.pc)
+	for _, p := range []*entity.Player{r.pa, r.pc} {
+		p.X, p.Y, p.Z = board.X, board.Y, board.Z
+	}
+	r.drain()
+	if !r.ih.heroicRaidsTalk(r.anna, r.pa, board) {
+		t.Fatal("test board did not answer")
+	}
+	ask := askOf(t, r.msgs(r.anna))
+	if !strings.HasSuffix(ask, "|Heroic Guk (Test)") || strings.Count(ask, "|") != 1 {
+		t.Fatalf("test board menu: %s", ask)
+	}
+	heroicRaids.mu.Lock()
+	asked := heroicRaids.asked[r.pa.CharServerID]
+	heroicRaids.mu.Unlock()
+	r.ih.answerHeroicRaids(r.anna, r.pa, asked.box, 0)
+	r.travel()
+	if r.pa.World != 14 || r.pa.InstanceKey() == 0 || r.pc.InstanceKey() != r.pa.InstanceKey() {
+		t.Fatal("test board did not take the group into its instance")
+	}
+}

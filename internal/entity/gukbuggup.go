@@ -1,0 +1,360 @@
+package entity
+
+import (
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"time"
+
+	"github.com/eqoa/server/internal/database"
+)
+
+const (
+	buggupRow       EntityID = 166042
+	buggupShellName          = "Summoner Buggup (Ward)"
+	buggupGap                = 5 * time.Second
+	buggupFacing             = 1.59534
+)
+
+// Necromancer's two Heirloom marks. The lip faces east; the walkable apron
+// ends at X 24787 before dropping into the water at the second mark.
+var buggupPool = PathPoint{X: 24775.7, Y: 4.2, Z: 29006.1}
+var buggupFront = PathPoint{X: 24785.7, Y: 4, Z: 29006.1}
+var buggupWater = GateSpot{World: 14, X: 24790.1, Y: -0.4, Z: 29006.1, Place: "Buggup's pool"}
+var buggupTint = database.NPCTint{Name: "summoner buggup (ward)", Color: 0xFFFFFFFF, Glow: 0x30FF40FF, AuraKind: database.AuraShell}
+
+type buggupElement struct {
+	spell        int
+	summon, name string
+	resist       Stat
+	totemModel   int64
+	call, defeat string
+}
+
+var buggupElements = [...]buggupElement{
+	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
+	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
+	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, "Djinni Vizier, loose the storm!", "So the storm falls silent."},
+	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
+}
+
+type buggupPhase byte
+
+const (
+	buggupIdle buggupPhase = iota
+	buggupWalking
+	buggupWave
+	buggupWaiting
+	buggupFighting
+)
+
+type buggupTrial struct {
+	seals             [2][2]EntityID
+	phase             buggupPhase
+	boss, player, pet EntityID
+	order             [4]int
+	waves             int
+	due               time.Time
+	beam              mythicBeam
+	reach             float32
+	marks             []EntityID
+	hits              int
+	impact, nextCast  time.Time
+	fx                uint32
+}
+
+func (w *World) openBuggupLocked(in *dungeonInst) {
+	for _, id := range in.npcs {
+		n := w.NPCs[id]
+		if n != nil && n.CopyOf == buggupRow && !n.stepPlaced && !n.Dead && n.Instance == in.id {
+			in.buggup = &buggupTrial{boss: id}
+			w.resetBuggupLocked(in.buggup, n)
+			return
+		}
+	}
+}
+
+// TalkBuggup starts the script only from a talk to this instance's copy.
+func (w *World) TalkBuggup(p *Player, id EntityID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if p == nil {
+		return false
+	}
+	in := w.dungeons.insts[p.Instance]
+	if in == nil || in.buggup == nil || in.buggup.boss != id {
+		return false
+	}
+	b := w.NPCs[id]
+	if b == nil || b.Dead || !w.npcSharesLocked(b, p) || p.IsDead() || p.respawnPending() || p.visitsRaid(in.id) || dist3(b.X, b.Y, b.Z, p.X, p.Y, p.Z) > InteractRange {
+		return false
+	}
+	f := in.buggup
+	if f.phase != buggupIdle {
+		return f.phase != buggupFighting
+	}
+	for _, e := range buggupElements {
+		if w.templates.sheets[e.spell] == nil {
+			w.gukSayLocked(b, "The circle is incomplete.")
+			return true
+		}
+	}
+	for i := range f.order {
+		f.order[i] = i
+	}
+	rand.Shuffle(len(f.order), func(i, j int) { f.order[i], f.order[j] = f.order[j], f.order[i] })
+	f.player, f.phase = p.ServerID, buggupWalking
+	w.sealBuggupRoomLocked(f, b)
+	w.gukSayLocked(b, "Come to the pool. We shall see what answers me.")
+	w.setPathLocked(id, &NPCPath{World: b.World, Mode: PathOnce, Points: []PathPoint{{X: buggupPool.X, Y: buggupPool.Y, Z: buggupPool.Z, Pause: -1}}})
+	return true
+}
+
+func (w *World) buggupPlayerLocked(b *NPC, id EntityID) *Player {
+	eligible := func(p *Player) bool {
+		return p != nil && !p.IsDead() && !p.respawnPending() &&
+			!p.visitsRaid(b.Instance) && w.npcSharesLocked(b, p) &&
+			p.X <= buggupDoors[0].plane && p.Z <= buggupDoors[1].plane &&
+			dist3(b.X, b.Y, b.Z, p.X, p.Y, p.Z) <= 48
+	}
+	if p := w.Players[id]; eligible(p) {
+		return p
+	}
+	var best *Player
+	for _, p := range w.Players {
+		if eligible(p) && (best == nil || p.ServerID < best.ServerID) {
+			best = p
+		}
+	}
+	return best
+}
+
+func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
+	f := in.buggup
+	b := w.NPCs[f.boss]
+	if b == nil || b.Dead {
+		w.clearBuggupWaveLocked(f)
+		w.openBuggupRoomLocked(f, in.id)
+		in.buggup = nil
+		return
+	}
+	p := w.buggupPlayerLocked(b, f.player)
+	if p == nil || (f.phase == buggupFighting && b.CurrentEnemy == 0) {
+		w.resetBuggupLocked(f, b)
+		return
+	}
+	for _, member := range w.Players {
+		if member.Instance == in.id || member.buggupMud == in.id {
+			w.updateBuggupMudLocked(member)
+		}
+	}
+	f.player = p.ServerID
+	switch f.phase {
+	case buggupWalking:
+		if distXZ(b.X, b.Z, buggupPool.X, buggupPool.Z) > 0.15 {
+			return
+		}
+		b.Facing = buggupFacing
+		b.stopMoving()
+		b.buggupShell = true
+		w.spawnBuggupPetLocked(f, b, p, now)
+	case buggupWaiting:
+		if !now.Before(f.due) {
+			w.spawnBuggupPetLocked(f, b, p, now)
+		}
+	case buggupWave:
+		pet := w.NPCs[f.pet]
+		if pet == nil {
+			w.resetBuggupLocked(f, b)
+			return
+		}
+		if pet.Dead {
+			e := buggupElements[f.order[f.waves-1]]
+			w.clearBuggupWaveLocked(f)
+			if f.waves == len(f.order) {
+				b.buggupShell = false
+				b.setGukProtection(false)
+				delete(w.paths.byNPC, b.ServerID)
+				b.path = pathState{}
+				f.phase = buggupFighting
+				w.gukSayLocked(b, "Four pacts, four broken promises. My minions have failed me. I'll finish this myself!")
+				w.addThreatLocked(b, p.ServerID, 1)
+				w.mercCallLocked(p, b)
+				return
+			}
+			w.gukSayLocked(b, e.defeat+" DROWN!")
+			if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil && !s.StateChannelsHeld() && !w.travelDueLocked(p) {
+				w.gates.due = append(w.gates.due, GateTravel{P: p, Sess: s, To: buggupWater, Spell: "Buggup's undertow"})
+			}
+			f.phase, f.due = buggupWaiting, now.Add(buggupGap)
+			return
+		}
+		if pet.CurrentEnemy == 0 {
+			w.addThreatLocked(pet, p.ServerID, 1)
+		}
+		w.buggupLaneStepLocked(f, b, p, now)
+	}
+}
+
+func (w *World) spawnBuggupPetLocked(f *buggupTrial, b *NPC, p *Player, now time.Time) {
+	e := buggupElements[f.order[f.waves]]
+	s := w.templates.sheets[e.spell]
+	if s == nil {
+		w.resetBuggupLocked(f, b)
+		return
+	}
+	spell := &CastSpell{SpellID: e.spell, Name: e.summon}
+	pt := petSheetTemplate(s, spell, w.petTemplateForLocked(spell))
+	// Pet sheets include casts intended for a player's pet bar and its owner.
+	// Give hostile summons their offensive casts, self heals and self buffs.
+	abilities := pt.tmpl.abilities[:0]
+	for _, a := range pt.tmpl.abilities {
+		switch a.Kind {
+		case database.AbilityBuff:
+			if a.Target == "self" && a.pinned != nil {
+				pt.tmpl.selfBuffs = append(pt.tmpl.selfBuffs, *selfBuffOf(a.pinned))
+			}
+		case database.AbilityTaunt:
+			// This is a player's tank pet taunting an NPC. Players have no hate list.
+		default:
+			if a.Target != "group" && a.Target != "owner" {
+				abilities = append(abilities, a)
+			}
+		}
+	}
+	pt.tmpl.abilities = abilities
+	hp := max(1, (b.HP*15+50)/100)
+	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: s.Name, Level: s.Level, World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, Size: 1, MaxHP: hp, HP: hp,
+		X: buggupFront.X, Y: buggupFront.Y, Z: buggupFront.Z, SpawnX: buggupFront.X, SpawnY: buggupFront.Y, SpawnZ: buggupFront.Z, tmpl: pt.tmpl}
+	applyPetSheet(n, s)
+	w.applyPetTemplateLocked(n, pt)
+	w.putNPCLocked(n)
+	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	w.addThreatLocked(n, p.ServerID, 1)
+	w.mercCallLocked(p, n)
+	f.pet, f.phase, f.waves = n.ServerID, buggupWave, f.waves+1
+	f.fx = templateSpecialFX
+	for _, a := range s.abilities {
+		if a.pinned != nil && (a.Kind == database.AbilityNuke || a.Kind == database.AbilityDebuff) {
+			f.fx = a.pinned.visual()
+			if a.Kind == database.AbilityNuke {
+				break
+			}
+		}
+	}
+	w.gukSayLocked(b, e.call)
+	w.buggupAimLocked(f, b, p, now)
+}
+
+func (w *World) clearBuggupMarksLocked(f *buggupTrial) {
+	for _, id := range f.marks {
+		if n := w.NPCs[id]; n != nil {
+			w.removeNPCLocked(n)
+		}
+	}
+	f.marks = nil
+	f.impact = time.Time{}
+	f.hits = 0
+}
+
+func (w *World) clearBuggupWaveLocked(f *buggupTrial) {
+	w.clearBuggupMarksLocked(f)
+	if n := w.NPCs[f.pet]; n != nil {
+		w.dropAggroLocked(n.ServerID)
+		w.removeNPCLocked(n)
+	}
+	f.pet = 0
+}
+
+func (w *World) resetBuggupLocked(f *buggupTrial, b *NPC) {
+	w.clearBuggupWaveLocked(f)
+	w.openBuggupRoomLocked(f, b.Instance)
+	delete(w.paths.byNPC, b.ServerID)
+	delete(w.paths.home, b.ServerID)
+	b.path = pathState{}
+	w.giveUpLocked(b)
+	b.chase = chaseState{}
+	b.endTemplateFight()
+	b.stopMoving()
+	w.SpatialIndex.Update(b.ServerID, b.X, b.Z, b.SpawnX, b.SpawnZ)
+	b.X, b.Y, b.Z, b.Facing = b.SpawnX, b.SpawnY, b.SpawnZ, b.SpawnFacing
+	b.HP = b.MaxHP
+	b.buggupShell = false
+	b.setGukProtection(true)
+	*f = buggupTrial{boss: b.ServerID}
+}
+
+func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time) {
+	e := buggupElements[f.order[f.waves-1]]
+	h := b.Facing
+	if distXZ(b.X, b.Z, p.X, p.Z) > .1 {
+		h = headingTo(p.X-b.X, p.Z-b.Z)
+	}
+	sn, cs := math.Sincos(float64(h))
+	f.beam = mythicBeam{b.X, b.Z, float32(sn), float32(cs)}
+	f.reach = 0
+	// The totems trace a line from the summoner towards the player. Stop at
+	// the chamber wall instead of projecting Nagafen's outdoor lane through it.
+	for d := float32(1); d <= mythicBreathReach; d += 3 {
+		x, z := b.X+d*f.beam.dx, b.Z+d*f.beam.dz
+		y := b.Y
+		if w.ground != nil {
+			floor, _, roof, ok := w.standLocked(b.World, x, b.Y, z)
+			if !ok || roof || absf(floor-b.Y) > 6 || !w.inSightLocked(b.World, b.X, b.Y, b.Z, x, floor, z) {
+				break
+			}
+			y = floor
+		}
+		mark := &NPC{ServerID: w.allocFreeIDLocked(), Name: e.name + " Totem", World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, NPCType: 0x80, ModelID: e.totemModel, Size: 0.65, Level: 1, MaxHP: 1, HP: 1,
+			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z}
+		w.putNPCLocked(mark)
+		w.SpatialIndex.Insert(mark.ServerID, x, z)
+		f.marks = append(f.marks, mark.ServerID)
+		f.reach = d
+	}
+	if len(f.marks) > 0 {
+		w.mythicMarkCastLocked(b.ServerID, f.marks[len(f.marks)-1], uint32(mythicBreathWarn/time.Millisecond), f.fx)
+		w.gukSayLocked(b, fmt.Sprintf("%s totems mark your path. Stand there and perish!", e.name))
+	}
+	f.impact = now.Add(mythicBreathWarn)
+	f.nextCast = now.Add(mythicBreathEvery)
+}
+
+func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time.Time) {
+	if f.impact.IsZero() {
+		if !now.Before(f.nextCast) {
+			w.buggupAimLocked(f, b, p, now)
+		}
+		return
+	}
+	if now.Before(f.impact.Add(time.Duration(f.hits) * mythicBeamEvery)) {
+		return
+	}
+	e := buggupElements[f.order[f.waves-1]]
+	if f.hits == 0 {
+		for _, id := range f.marks {
+			w.mythicMarkCastLocked(id, id, 0, f.fx)
+		}
+	}
+	inside := func(x, y, z float32) bool {
+		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, 2.5) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
+	}
+	// Four pulses over two seconds. Together they cost 24% of maximum HP
+	// before the active element's resist, giving a solo player room to recover.
+	name := e.name + " totem"
+	for _, q := range w.Players {
+		if !q.IsDead() && !q.respawnPending() && !q.visitsRaid(b.Instance) && w.npcSharesLocked(b, q) && inside(q.X, q.Y, q.Z) {
+			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*6/100), e.resist, f.fx, now)
+		}
+	}
+	for _, ms := range w.allMercsLocked() {
+		m := ms.npc
+		if m != nil && !m.Dead && w.npcsShareLocked(b, m) && inside(m.X, m.Y, m.Z) {
+			w.creatureProcPetHitStatLocked(b, m, name, max(1, m.MaxHP*6/100), e.resist, f.fx, now)
+		}
+	}
+	f.hits++
+	if f.hits == mythicBeamHits {
+		w.clearBuggupMarksLocked(f)
+	}
+}

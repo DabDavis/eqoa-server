@@ -710,11 +710,11 @@ func (p *Player) StatNow(st Stat) int {
 	case StatCR:
 		return p.ColdR + m.CR + p.wisResistNow()
 	case StatPR:
-		return p.PoisonR + m.PR + p.wisResistNow()
+		return p.PoisonR + m.PR + p.wisResistNow() + p.sporePR
 	case StatDR:
 		return p.DiseaseR + m.DR + p.wisResistNow()
 	case StatLR:
-		return p.LightningR + m.LR + p.wisResistNow()
+		return p.LightningR + m.LR + p.wisResistNow() - p.sporePR
 	case StatAR:
 		return p.ArcaneR + m.AR + p.wisResistNow()
 	}
@@ -816,6 +816,10 @@ func (p *Player) SpeedNow() float32 {
 		if e.duelFoe != 0 && e.Snare { // a duel opponent's slow
 			slow = duelSnare
 		}
+	}
+	if p.buggupMud != 0 {
+		// Mud uses the client walker's walk speed (3) in place of its base run speed.
+		slow *= 3 / RunSpeed
 	}
 	slow *= p.slowFactor()                 // a buff's own slow (workbook.go)
 	worn := float32(p.Gear.SpeedPct / 100) // the worn items' own speed, beside the rest (itemspeed.go)

@@ -1,0 +1,190 @@
+package entity
+
+import (
+	"testing"
+	"time"
+
+	"github.com/eqoa/server/internal/worlds"
+)
+
+func shutakiRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC) {
+	t.Helper()
+	r := newDungeons(t, 2)
+	r.w.ConfigureGukWard(shard)
+	n := &NPC{ServerID: shutakiRow, Name: "Shutaki", World: 14, HP: 1000, MaxHP: 1000, Level: 66, X: 24676, Y: -2, Z: 28989.1, SpawnX: 24676, SpawnY: -2, SpawnZ: 28989.1}
+	r.w.putNPCLocked(n)
+	r.w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	defs := dungeonsTestDefs()
+	defs[0].Boxes = append(defs[0].Boxes, DungeonBox{X0: 24670, X1: 24710, Z0: 28984, Z1: 28998})
+	r.w.SetDungeons(true, 14, defs, DungeonSettings{})
+	in := enterGukWard(t, r, 0)
+	for _, id := range in.npcs {
+		if b := r.w.NPCs[id]; b.CopyOf == shutakiRow {
+			r.w.putAtLocked(r.ps[0], 14, b.X, b.Y, b.Z)
+			return r, in, b
+		}
+	}
+	t.Fatal("missing raid copy")
+	return nil, nil, nil
+}
+
+func TestShutakiMists(t *testing.T) {
+	r, in, b := shutakiRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	other := enterGukWard(t, r, 1)
+	q := r.ps[1]
+	w.putAtLocked(q, 14, p.X, p.Y, p.Z)
+	pr, lr := p.StatNow(StatPR), p.StatNow(StatLR)
+	f := in.shutaki
+	if w.npcTakesLocked(b, 100, r.now) != 0 || w.TalkShutaki(q, b.ServerID) || f.party != nil || !w.TalkShutaki(p, b.ServerID) {
+		t.Fatal("passive talk-start or instance isolation failed")
+	}
+	nprops := len(f.props)
+	if nprops != len(shutakiBeds) || !w.TalkShutaki(p, b.ServerID) || len(f.props) != nprops {
+		t.Fatal("wrong or duplicated beds")
+	}
+	if w.NPCs[f.props[0]].ModelID != worlds.ShutakiGreenCap || w.NPCs[f.props[1]].ModelID != worlds.ShutakiBlueCap {
+		t.Fatal("incorrect mushroom bodies")
+	}
+	now := r.now
+	prev := 0
+	for stage := 1; stage <= 3; stage++ {
+		// Even an otherwise lethal blow must stop at this quarter.
+		w.spellHitLocked(p, r.ss[0], b, 5000, numberProc)
+		if b.HP != 1000-250*stage || !b.shutakiMist || !b.gukProtected || w.npcTakesLocked(b, 9999, now) != 0 || f.color == prev {
+			t.Fatal("mist gate skipped", stage, b.HP)
+		}
+		prev = f.color
+		at := f.start
+		w.stepShutakiLocked(in, at)
+		if f.fog[0].id == 0 || f.fog[len(f.fog)-1].id != 0 {
+			t.Fatal("mist failed to start at the boss")
+		}
+		for _, bed := range shutakiBeds {
+			if bed.pr == f.color {
+				w.putAtLocked(p, 14, bed.x, -2, bed.z)
+				break
+			}
+		}
+		before := p.HP
+		w.stepShutakiLocked(in, at.Add(mythicBreathWarn))
+		if p.HP != before || p.StatNow(StatPR) != pr+f.color || p.StatNow(StatLR) != lr-f.color {
+			t.Fatal("matching bed or resist sign failed", stage)
+		}
+		for _, m := range f.fog {
+			n := w.NPCs[m.id]
+			if n == nil || n.Y != shutakiFloor || (n.ModelID == worlds.ShutakiGreenMist) != (f.color == shutakiGreen) {
+				t.Fatal("missing floor mist or wrong color")
+			}
+		}
+		for _, bed := range shutakiBeds {
+			if bed.pr == -f.color {
+				w.putAtLocked(p, 14, bed.x, -2, bed.z)
+				break
+			}
+		}
+		w.stepShutakiLocked(in, f.next)
+		if p.HP >= before || before-p.HP < max(1, p.MaxHPNow()*22/100/4) || p.sporePR != -f.color {
+			t.Fatal("wrong color did not take Nagafen pool damage")
+		}
+		p.HP = before
+		w.putAtLocked(p, 14, 24689, -2, 28991)
+		w.stepShutakiLocked(in, f.next)
+		if b.shutakiMist || b.gukProtected || len(f.fog) != 0 || p.sporePR != 0 || p.HP >= before {
+			t.Fatal("mist did not clear after the third pulse")
+		}
+		p.HP = before
+	}
+	if q.sporePR != 0 || other.shutaki.party != nil {
+		t.Fatal("cross-instance fight")
+	}
+	ids := append([]EntityID(nil), f.props...)
+	w.spellHitLocked(p, r.ss[0], b, 5000, numberProc)
+	w.stepShutakiLocked(in, now)
+	if !b.Dead || in.shutaki != nil {
+		t.Fatal("no kill after final mist")
+	}
+	for _, id := range ids {
+		if w.NPCs[id] != nil {
+			t.Fatal("mushrooms persisted after kill")
+		}
+	}
+}
+
+func TestShutakiMercenaryCover(t *testing.T) {
+	r, in, b := shutakiRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	w.TalkShutaki(p, b.ServerID)
+	m := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Mercenary", Level: 60, HP: 1000, MaxHP: 1000, Owner: p.ServerID, World: 14, Instance: in.id, X: 24689, Y: -2, Z: 28991}
+	m.merc = &mercState{owner: p, npc: m, slot: 1, body: &Player{Level: 60, HP: 1000, MaxHP: 1000}}
+	w.putNPCLocked(m)
+	w.mercs = map[EntityID][]*mercState{p.ServerID: {m.merc}}
+	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
+	f := in.shutaki
+	var safe sporeBed
+	for _, bed := range shutakiBeds {
+		if bed.pr == f.color {
+			safe = bed
+			break
+		}
+	}
+	w.putAtLocked(p, 14, safe.x, -2, safe.z)
+	w.stepShutakiLocked(in, f.next)
+	if m.HP != m.MaxHP {
+		t.Fatal("mercenary's owner reached safety but the mercenary still took damage")
+	}
+	w.putAtLocked(p, 14, 24689, -2, 28991)
+	m.X, m.Z = safe.x, safe.z
+	w.stepShutakiLocked(in, f.next)
+	if m.HP != m.MaxHP {
+		t.Fatal("matching bed failed to protect the mercenary")
+	}
+	m.X, m.Z = p.X, p.Z
+	w.stepShutakiLocked(in, f.next)
+	if m.HP >= m.MaxHP {
+		t.Fatal("exposed mercenary escaped mist")
+	}
+}
+
+func TestShutakiRecallWipeAndScope(t *testing.T) {
+	r, in, b := shutakiRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	q := r.ps[1]
+	q.World, q.Instance = 14, in.id
+	w.putAtLocked(q, 14, 24702, -2, 28975)
+	if !w.TalkShutaki(p, b.ServerID) {
+		t.Fatal("could not start")
+	}
+	w.putAtLocked(p, 14, 24702, -2, 28979)
+	w.stepShutakiLocked(in, r.now)
+	if !shutakiHall(p.X, p.Y, p.Z) || p.sporePR != 0 || q.Z != 28975 {
+		t.Fatal("incorrect recall or bystander summoned")
+	}
+	w.putAtLocked(p, 14, 24677, -2, 28989)
+	w.stepShutakiLocked(in, r.now)
+	if p.sporePR != 300 {
+		t.Fatal("no green cover")
+	}
+	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
+	w.stepShutakiLocked(in, in.shutaki.start.Add(time.Second))
+	p.HP = 0
+	w.stepShutakiLocked(in, r.now)
+	if p.sporePR != 0 || in.shutaki.party != nil || in.shutaki.fog != nil || !b.gukProtected || b.shutakiMist || b.HP != b.MaxHP {
+		t.Fatal("wipe failed to reset the room")
+	}
+	p.HP = p.MaxHP
+	if !w.TalkShutaki(p, b.ServerID) {
+		t.Fatal("could not restart")
+	}
+	ids := append([]EntityID(nil), in.shutaki.props...)
+	w.dungeonCloseLocked(in, "test", r.now)
+	for _, id := range ids {
+		if w.NPCs[id] != nil {
+			t.Fatal("room art survived instance close")
+		}
+	}
+	l, li, lb := shutakiRig(t, "live")
+	if li.shutaki != nil || l.w.TalkShutaki(l.ps[0], lb.ServerID) || lb.gukProtected || w.NPCs[shutakiRow].gukProtected {
+		t.Fatal("non-heroic or non-Heirloom spawn modified")
+	}
+}

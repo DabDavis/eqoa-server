@@ -111,7 +111,7 @@ func (w *World) LoadCreaturePets(db *database.SQLiteDB) (owners, pets int, err e
 // a pet of any kind, a player's or charmed creature, one with the NPC bit or a dummy. Must be called with the lock
 // held.
 func (w *World) creaturePetRulesLocked(owner *NPC) []creaturePetRule {
-	if len(w.cpets.byName)+len(w.cpets.byRow) == 0 || owner == nil || owner.petOf != 0 || owner.Owner != 0 || owner.NPCType&0x80 != 0 ||
+	if len(w.cpets.byName)+len(w.cpets.byRow) == 0 || owner == nil || owner.petOf != 0 || owner.Owner != 0 || (owner.NPCType&0x80 != 0 && !owner.gukProtected) ||
 		owner.Dummy != NotDummy || owner.GenieOf != 0 || owner.PortalOf != 0 || w.cpets.templates[owner.ServerID] {
 		return nil
 	}
@@ -237,6 +237,14 @@ func (w *World) makeCreaturePetLocked(owner, t *NPC, offset, slot int) *NPC {
 	c.SpawnFacing = owner.SpawnFacing
 	c.Instance = owner.Instance
 	c.petOf = owner.ServerID
+	if owner.gukTest && owner.CopyOf == 166193 && t.ServerID == 166200 {
+		c.gukTest = true
+		c.Name, c.ModelID, c.Size = "Swarming Death", 1851657770, 1.3
+		w.applyTemplateLocked(c)
+	}
+	if owner.gukProtected {
+		c.setGukProtection(true)
+	}
 	c.RespawnTime = owner.RespawnTime
 	c.EventAggro = owner.EventAggro
 	w.setCreaturePetLevelLocked(c, max(1, owner.Level+offset))

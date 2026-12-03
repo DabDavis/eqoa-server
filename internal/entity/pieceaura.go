@@ -449,6 +449,9 @@ func (w *World) NPCPieceAurasOf(n *NPC) *PieceAuras {
 	if n == nil {
 		return nil
 	}
+	if n.hoptorGuard() {
+		return &hoptorSwordGlow
+	}
 	var own *[database.CharAuraSlots]database.ItemAura
 	var own2 *[2]database.ItemAura
 	if k, ok := n.MercAuraKey(); ok {

@@ -269,6 +269,12 @@ func dungeonsTell(sess *session.Session, lines ...string) {
 
 // dungeonsTalk is a talk to npc: the warden's question when npc is a Dungeon Warden, else false.
 func (h *InteractHandler) dungeonsTalk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
+	if npc != nil && npc.Name == entity.GukWardName && h.gameWorld != nil {
+		if clue := h.gameWorld.GukWardClue(p, npc.ServerID); clue != "" {
+			dungeonsTell(sess, clue)
+			return true
+		}
+	}
 	if npc == nil || npc.Dead || !entity.IsDungeonWarden(npc.Name) {
 		return false
 	}

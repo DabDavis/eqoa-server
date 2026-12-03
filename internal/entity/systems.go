@@ -504,7 +504,7 @@ func (w *World) regenSystem(now time.Time) {
 		// HoT and PoT, in a fight or out of one (regen.go); a spell's price
 		// over time may take the last hit point (the Lich form's)
 		hp, power := p.HP, p.Power
-		if p.regenTick() {
+		if p.regenTickFood(w.foodHeldLocked(p, now)) { // food heals nothing in a fight (foodfight.go)
 			dead = append(dead, p)
 			continue
 		}

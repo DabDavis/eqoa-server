@@ -74,6 +74,7 @@ const (
 	rehabNotNow      = "Not now."
 	rehabMasteryIs   = "I will draw every Combat Mastery out of you, and the points you spent on them come back to be spent again."
 	rehabTrainingIs  = "Every training point you have spent comes back to you, and your stats return to what your birth and calling gave you."
+	rehabLapsesIs    = "Some of your masteries stand on the stats those points gave, and leave you with them, their points yours to spend again: %s."
 	rehabBothIs      = "Every mastery and every training point comes back to you, to be spent as you choose."
 	rehabNoMastery   = "You hold no Combat Mastery for me to draw out."
 	rehabNoTraining  = "You have spent no training points for me to give back."
@@ -115,6 +116,9 @@ const (
 // resets. Two asks agree only on equal terms.
 type rehabTerms struct {
 	mastery, training bool
+	// lapses are the masteries a reset of the stat points alone takes with
+	// them (entity.World.TrainingLapses), their names in id order
+	lapses string
 }
 
 // rehabBox is the question a rehabilitator asked a character last.
@@ -348,22 +352,22 @@ func (r *Rehab) resetMenu(sess *session.Session, p *entity.Player, speaker strin
 
 // resetParts is what the character has to reset: whether it holds a
 // mastery, whether it spent a training point.
-func (r *Rehab) resetParts(sess *session.Session, p *entity.Player) (mastery, training bool) {
+func (r *Rehab) resetParts(sess *session.Session, p *entity.Player) (mastery, training bool, spent [7]int) {
 	mastery = r.gw.CMCount(sess) > 0
 	if r.chars != nil {
 		if rec, err := r.chars.GetByServerID(p.CharServerID); err == nil {
-			spent := database.TrainingSpent([7]int{rec.TPStrength, rec.TPStamina, rec.TPAgility, rec.TPDexterity,
+			spent = database.TrainingSpent([7]int{rec.TPStrength, rec.TPStamina, rec.TPAgility, rec.TPDexterity,
 				rec.TPWisdom, rec.TPIntel, rec.TPCharisma})
 			training = database.TrainingReset{Spent: spent}.Refund() > 0
 		}
 	}
-	return mastery, training
+	return mastery, training, spent
 }
 
 // resetPlan is a reset asked for (rehabMastery, rehabTraining, rehabBoth)
 // as the character stands: the parts done, or why nothing.
 func (r *Rehab) resetPlan(sess *session.Session, p *entity.Player, what int) (rehabTerms, string) {
-	hasM, hasT := r.resetParts(sess, p)
+	hasM, hasT, spent := r.resetParts(sess, p)
 	switch what {
 	case rehabMastery:
 		if !hasM {
@@ -374,7 +378,15 @@ func (r *Rehab) resetPlan(sess *session.Session, p *entity.Player, what int) (re
 		if !hasT {
 			return rehabTerms{}, rehabNoTraining
 		}
-		return rehabTerms{training: true}, ""
+		// the masteries whose stats the points gave go with them (the
+		// player's report of 2026-12-02: entity/statlapse.go)
+		var names []string
+		if lapses, ok := r.gw.TrainingLapses(sess, spent); ok {
+			for _, l := range lapses {
+				names = append(names, l.Name)
+			}
+		}
+		return rehabTerms{training: true, lapses: strings.Join(names, ", ")}, ""
 	}
 	if !hasM && !hasT {
 		return rehabTerms{}, rehabNothing
@@ -403,6 +415,9 @@ func (r *Rehab) askReset(sess *session.Session, p *entity.Player, speaker string
 		is = rehabTrainingIs
 		if what == rehabBoth {
 			is = "You hold no Combat Mastery, so I will give back your training points alone. " + is
+		}
+		if t.lapses != "" {
+			is += " " + fmt.Sprintf(rehabLapsesIs, t.lapses)
 		}
 	}
 	r.say(sess, speaker, is)
@@ -437,7 +452,7 @@ func (r *Rehab) doReset(sess *session.Session, p *entity.Player, b *rehabBox) {
 		}
 	}
 	if t.training && r.chars != nil {
-		tr, ok, err := trainingBack(r.gw, r.chars, sess, p.CharServerID)
+		tr, ok, err := trainingBack(r.gw, r.chars, r.cm, sess, p.CharServerID)
 		switch {
 		case !ok:
 			if err != nil {
@@ -449,6 +464,10 @@ func (r *Rehab) doReset(sess *session.Session, p *entity.Player, b *rehabBox) {
 		default:
 			didT = true
 			lines = append(lines, fmt.Sprintf("%d training points are yours to spend again.", tr.Refund()))
+			if n := len(tr.lapsed.Removed); n > 0 {
+				lines = append(lines, fmt.Sprintf("%d %s, and %d mastery points are yours to spend again.",
+					n, plural(n, "mastery that needed those stats is unlearned", "masteries that needed those stats are unlearned"), tr.lapsed.Paid))
+			}
 		}
 	}
 	if !didM && !didT {

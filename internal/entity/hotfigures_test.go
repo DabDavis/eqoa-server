@@ -269,13 +269,13 @@ func TestStatHoTOnAWholeMercIsToldItsCasterAndOwner(t *testing.T) {
 func TestAMealsFirstTickIsTold(t *testing.T) {
 	r := newTagRig(t)
 	r.p.HP = 100
-	if err := r.w.Consume(r.sess, Consumable{Name: "foraged berries", Amount: 25}, r.t0); err != nil {
+	if err := eatNow(r.w, r.sess, Consumable{Name: "foraged berries", Amount: 25}, r.t0); err != nil {
 		t.Fatal(err)
 	}
 	if got := figTags(t, r.sess); len(got) != 1 || got[0].src != r.me || got[0].dst != r.me || got[0].amount != 25 || got[0].tag != 7 {
 		t.Errorf("a meal eaten: told %v, want (me, 25, me) tag 7", got)
 	}
-	if err := r.w.Consume(r.sess, Consumable{Drink: true, Name: "well water", Amount: 9}, r.t0.Add(ConsumeCooldown)); err != nil {
+	if err := eatNow(r.w, r.sess, Consumable{Drink: true, Name: "well water", Amount: 9}, r.t0.Add(ConsumeCooldown)); err != nil {
 		t.Fatal(err)
 	}
 	if got := figTags(t, r.sess); len(got) != 0 {

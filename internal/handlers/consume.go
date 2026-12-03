@@ -58,6 +58,11 @@ import (
 // Fish: the meal's slot, entity/consumable.go), and an item's foodeffect row
 // (database/foodeffect.go, read at each use) gives it its own time and what
 // ends it.
+//
+// A use is a 1 s cast (the owner, 2026-12-03; entity.ConsumeCastTime): the
+// item is taken and the cast shown (Consumed) as it begins, the meal or drink
+// on at its end, the next use 2 s after that end (entity.ConsumeCooldown),
+// and a hostile act before then stops it, the item spent.
 
 var (
 	mealDesc   = regexp.MustCompile(`(?i)\bmeal\b.*\bhealth regeneration\b`)
@@ -159,7 +164,7 @@ func (h *EquipHandler) consume(sess *session.Session, player *entity.Player, idx
 	}
 	switch err := h.eat(sess, c, time.Now()); {
 	case errors.Is(err, entity.ErrConsumeCooling):
-		return // within a second of the last: kept, and nothing said
+		return // during the last cast or within ConsumeCooldown of its end: kept, and nothing said
 	case errors.Is(err, entity.ErrConsumeDueling):
 		refuse(consumeDueling)
 		return

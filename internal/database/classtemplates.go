@@ -28,8 +28,8 @@ import (
 //     own (npcclass);
 //   - its stat profile, each a percent of what its level gives: hp_pct its
 //     maximum hit points, taken_pct the share of a player's or a pet's melee
-//     hit on it that lands (its armour: 85 takes 15% less), melee_pct its own
-//     melee hits;
+//     hit on it that lands (its armour: 85 takes 15% less; on the Mythic Sky
+//     Twins, the share of every kind of damage), melee_pct its own melee hits;
 //   - its special melee (a kick): special its name ("" none), special_chance
 //     the percent of its rounds it comes in, special_damage its damage a
 //     level, fixed and through any armour as the reference server's creatures' specials

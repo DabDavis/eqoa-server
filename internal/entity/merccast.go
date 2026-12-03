@@ -1634,10 +1634,10 @@ func (w *World) mercHarmLocked(ms *mercState, s *CastSpell, t *NPC, now time.Tim
 				continue
 			}
 			dealt := mercSpellShare(ms, w.dealtLocked(t, b, -n))
-			killed := w.mercDamageLocked(ms, t, dealt, numberSpell, now)
+			killed, took := w.mercHitTookLocked(ms, t, dealt, numberSpell, now)
 			angered = true
 			if e.Drain != DrainNone {
-				w.mercDrainHPLocked(ms, s, e, drainShare(e, dealt)) // a life tap's take, whole though it killed (lifetap.go; dpsmerc.go)
+				w.mercDrainHPLocked(ms, s, e, drainShare(e, t.tapTake(dealt, took))) // a life tap's take, whole though it killed (lifetap.go; dpsmerc.go)
 			}
 			if killed {
 				return

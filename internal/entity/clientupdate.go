@@ -178,7 +178,12 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 		return
 	}
 	before := [3]float32{p.X, p.Y, p.Z}
-	take, at := w.judgeMoveLocked(p, &u, now)
+	var take bool
+	var at *[3]float32
+	// a report of a fall off the Sky Twins' isle is not taken (skytwinsfall.go)
+	if !w.skyTwinsFallStepLocked(p, &u, now) {
+		take, at = w.judgeMoveLocked(p, &u, now)
+	}
 	if take {
 		x, y, z := u.X, u.Y, u.Z
 		if at != nil {
@@ -188,6 +193,7 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 		p.X, p.Y, p.Z = x, y, z
 		w.SpatialIndex.Update(id, oldX, oldZ, x, z)
 	}
+	p.twinsFall.at = [3]float32{p.X, p.Y, p.Z} // skytwinsfall.go
 	// a door an NPC keeps that the report steps through (questdoors.go)
 	if w.doorStepLocked(p, before, &u, now) {
 		take = false

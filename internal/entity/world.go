@@ -1213,6 +1213,9 @@ func (w *World) killNPC(npc *NPC) {
 	npc.stopMoving()
 	npc.roam = roamState{}
 	w.wakeNPCLocked(npc) // a corpse, and its fight to put away (npcsets.go)
+	if npc.skyTwins != nil {
+		w.skyTwinDiedLocked(npc)
+	}
 
 	log.Printf("Combat: NPC '%s' killed (entity ID=%d)", npc.Name, npc.ServerID)
 	w.companionsDieLocked(npc, npc.DeathTime) // its own pets die with it (companion.go)
@@ -1302,6 +1305,9 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 		if npc.CopyOf == chareekRow && w.isChareekLocked(npc) {
 			w.stepChareekLocked(npc)
 		}
+	}
+	if npc.skyTwins != nil {
+		w.skyTwinsEngageLocked(npc)
 	}
 }
 

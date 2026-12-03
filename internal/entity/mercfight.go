@@ -406,9 +406,16 @@ func (w *World) mercMeleeHitLocked(ms *mercState, t *NPC, now time.Time) bool {
 // pet's kill. A training dummy takes nothing, its hate the merc's (dummy.go).
 // It reports a kill. Must be called with the lock held.
 func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, now time.Time) bool {
+	killed, _ := w.mercHitTookLocked(ms, t, n, kind, now)
+	return killed
+}
+
+// mercHitTookLocked is mercDamageLocked's hit. It reports the damage too, not
+// cut to the hit points left (tapTake).
+func (w *World) mercHitTookLocked(ms *mercState, t *NPC, n int, kind numberKind, now time.Time) (killed bool, took int) {
 	owner, m := ms.owner, ms.npc
 	if w.npcsApartLocked(m, t) {
-		return false // across the water's edge: its melee, shots, throws, spells and their ticks lost (water.go)
+		return false, 0 // across the water's edge: its melee, shots, throws, spells and their ticks lost (water.go)
 	}
 	// the operator's formula for the hit's kind (dmgformula.go: merc_melee, merc_spell, ...)
 	n = w.formulaDamage(n, dmgIn{src: srcMerc, kind: dmgKindOf(kind), ap: ms.body, an: m, dn: t, owner: owner, raw: n,
@@ -434,7 +441,7 @@ func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, 
 	if t.Dummy != NotDummy {
 		tell()
 		w.dummyEngagedLocked(t, m.ServerID, n, now)
-		return false
+		return false, n
 	}
 	n = w.npcTakesLocked(t, n, now)             // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the hirer's
@@ -445,7 +452,7 @@ func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, 
 	log.Printf("Merc: %s's %q hit %s for %d (HP %d/%d)", owner.Name, m.Name, t.Name, n, t.HP, t.MaxHP)
 	if t.HP > 0 {
 		w.hitLandedLocked(t, n, sess, m.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-		return false
+		return false, n
 	}
 	t.Effects = nil
 	w.killNPC(t)
@@ -462,7 +469,7 @@ func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, 
 	if ms.ordered == t.ServerID {
 		ms.ordered = 0
 	}
-	return true
+	return true, n
 }
 
 // mercTickLocked is a tick of a merc's damage over time on the creature

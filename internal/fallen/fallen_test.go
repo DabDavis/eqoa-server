@@ -53,6 +53,12 @@ func TestThePage(t *testing.T) {
 	}
 }
 
+func TestAFallsKillerIsAFall(t *testing.T) {
+	if got := killerWords(Hero{Cause: "fall", Killer: "a fall"}); got != "a fall" {
+		t.Errorf("slain by %q", got)
+	}
+}
+
 // The page names no site unless world.hardcore.site_name does.
 func TestPageSiteName(t *testing.T) {
 	p := &Page{}

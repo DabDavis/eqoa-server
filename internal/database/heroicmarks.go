@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 )
 
 const (
 	HeroicMarkStack       = 99
-	HeroicCMCost          = 75
 	HeroicTeleportCharges = 50
 	HeroicTeleportSeconds = 2
 	heroicMarksSource     = "heroic raid marks"
@@ -41,13 +41,14 @@ type HeroicRole struct {
 // actual components from the character's inventory.
 type HeroicMarkSet struct {
 	Boss, Name, Element string
-	DropCount           int  `json:"drop_count"`
-	DropEachRole        bool `json:"drop_each_role"` // one mark of each role, then random ones up to DropCount
-	LootLockoutHours    int  `json:"loot_lockout_hours"`
+	Board               string // the raid board that spends its marks
+	DropCount           int    `json:"drop_count"`
+	DropEachRole        bool   `json:"drop_each_role"` // one mark of each role, then random ones up to DropCount
+	LootLockoutHours    int    `json:"loot_lockout_hours"`
 	Roles               []HeroicRole
 	Mastery             struct {
-		Base, ID int
-		Name     string
+		Base, ID, Cost int
+		Name           string
 	}
 	Teleport struct {
 		ID, Spell, World int
@@ -66,6 +67,20 @@ var heroicMarkSets = func() []HeroicMarkSet {
 	}
 	return sets
 }()
+
+// HeroicMarkSets is every boss's rewards, in the catalog's order.
+func HeroicMarkSets() []HeroicMarkSet { return heroicMarkSets }
+
+// HeroicMarkSetsAt is the rewards of the bosses whose marks a raid board
+// spends, in the catalog's order.
+func HeroicMarkSetsAt(board string) (sets []HeroicMarkSet) {
+	for _, set := range heroicMarkSets {
+		if set.Board == board {
+			sets = append(sets, set)
+		}
+	}
+	return sets
+}
 
 func HeroicMarksFor(boss string) *HeroicMarkSet {
 	for i := range heroicMarkSets {
@@ -130,6 +145,19 @@ func HeroicRelicOf(id int) (HeroicRole, string, bool) {
 		}
 	}
 	return HeroicRole{}, "", false
+}
+
+// HeroicRelicFor is the role of the one worn relic that works for a class, and
+// its element; the zero role when none does. Relics never stack: of those of
+// the class's own role, on whichever fingers, the set listed last wins.
+func HeroicRelicFor(class int, worn []int) (HeroicRole, string) {
+	for i := len(heroicMarkSets) - 1; i >= 0; i-- {
+		set := &heroicMarkSets[i]
+		if role := set.RoleFor(class); role != nil && slices.Contains(worn, role.RelicID) {
+			return *role, set.Element
+		}
+	}
+	return HeroicRole{}, ""
 }
 
 func HeroicMasteryBoss(id int) string {
@@ -274,7 +302,7 @@ func installHeroicMastery(tx *sql.Tx, set *HeroicMarkSet, installed bool) error 
 		require_spells=excluded.require_spells, require_ranks=excluded.require_ranks, require_quests=excluded.require_quests,
 		effects=excluded.effects, adds=excluded.adds, add_spells=excluded.add_spells, removes=excluded.removes,
 		remove_spells=excluded.remove_spells, description=excluded.description, enabled=excluded.enabled
-		WHERE cmcatalog.source=excluded.source`, m.ID, m.Name, HeroicCMCost, heroicMarksSource, m.Base)
+		WHERE cmcatalog.source=excluded.source`, m.ID, m.Name, m.Cost, heroicMarksSource, m.Base)
 	return heroicInstalled(res, err, fmt.Sprintf("mastery %d (base %d)", m.ID, m.Base), installed)
 }
 
@@ -296,7 +324,7 @@ func installHeroicTeleport(tx *sql.Tx, set *HeroicMarkSet, installed bool) error
 	to := set.Teleport
 	rec := heroicItem(to.ID, to.Name,
 		fmt.Sprintf("Use to travel to %s. %d charges. %d-second cast.", to.Place, HeroicTeleportCharges, HeroicTeleportSeconds), 32767)
-	rec.ItemIcon = 414194432 // travel stone
+	rec.ItemIcon = 414194432   // travel stone
 	rec.ProcAnim = ItemTypeGem // at 0 CLIENT files it as loot, with no Use
 	if err := ensureHeroicItem(tx, &rec, installed); err != nil {
 		return err

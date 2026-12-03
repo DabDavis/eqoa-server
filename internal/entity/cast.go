@@ -2109,11 +2109,11 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 		switch e.Kind {
 		case EffectHP:
 			if n := creatureResists(e.Resist, npc, arcaneDebuffed(e.Resist, npc, meleeArtDebuffed(&cs.spell.Def, e, caster, npc, debuffScaled(e, npc, spellAmount(e, caster), now), now), now), now); n < 0 {
-				killed := w.spellHitHateLocked(caster, casterSess, npc, -n, e.HateOff, cs.spell.hitKind(),
+				killed, took := w.spellHitHateLocked(caster, casterSess, npc, -n, e.HateOff, cs.spell.hitKind(),
 					&dmgIn{spell: &cs.spell, resist: e.Resist})
 				// a life tap's heal (lifetap.go): what landed, after the
-				// con's cut (balance.go)
-				w.drainLocked(cs, caster, casterSess, e, w.dealtLocked(npc, caster, -n), now)
+				// con's cut (balance.go); on a sky twin, all its hit did
+				w.drainLocked(cs, caster, casterSess, e, npc.tapTake(w.dealtLocked(npc, caster, -n), took), now)
 				if killed {
 					return
 				}
@@ -2193,7 +2193,8 @@ func refreshNPCDoT(old, ae *ActiveEffect, now time.Time) {
 // caster (told as kind: numbertags.go), the hate, and on a kill the XP and
 // the faction hits. It reports the kill.
 func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc *NPC, n int, kind numberKind) bool {
-	return w.spellHitHateLocked(caster, casterSess, npc, n, 0, kind, nil)
+	killed, _ := w.spellHitHateLocked(caster, casterSess, npc, n, 0, kind, nil)
+	return killed
 }
 
 // spellHitHateLocked is spellHitLocked with hateOff percent of the damage
@@ -2202,8 +2203,9 @@ func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc 
 // called, its companion), so a hit of no hate still makes a fight. The
 // figure is the balance's (dealtLocked), then the operator's formula's for
 // the hit's kind (dmgformula.go: player_spell, player_dot, player_proc,
-// player_shield), what it knows of the spell in fi (nil: nothing).
-func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) bool {
+// player_shield), what it knows of the spell in fi (nil: nothing). It reports
+// the damage too, not cut to the hit points left (tapTake).
+func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) (killed bool, took int) {
 	raw := n
 	n = w.dealtLocked(npc, caster, n) // balance.go (a dummy's figure as it is: unbalanced)
 	if fi == nil {
@@ -2216,10 +2218,10 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 		w.tellAmountLocked(caster, casterSess, npc.ServerID, -n, kind)
 		w.dummyEngagedLocked(npc, caster.ServerID, n, time.Now())
 		w.notePetDamageLocked(caster, npc, n)
-		return false
+		return false, n
 	}
 	if npc.duelHeld() {
-		return false // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
+		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
 	n = w.npcTakesLocked(npc, n, time.Now())         // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, caster, min(n, npc.HP)) // killcredit.go
@@ -2231,7 +2233,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	log.Printf("Cast: %s's spell hit %s for %d (HP %d/%d)", caster.Name, npc.Name, n, npc.HP, npc.MaxHP)
 	if npc.HP > 0 {
 		w.hitLandedLocked(npc, n, casterSess, caster.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-		return false
+		return false, n
 	}
 	npc.Effects = nil
 	w.killNPC(npc)
@@ -2241,7 +2243,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	if caster.AttackTarget == npc.ServerID {
 		caster.disengage()
 	}
-	return true
+	return true, n
 }
 
 // tickNPCEffectLocked runs a damage tick on a creature when one is due.
@@ -2280,8 +2282,9 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 		if caster := w.Players[ae.Caster]; caster != nil && !npc.Dead {
 			sess := w.findSessionByEntityIDLocked(caster.ServerID)
 			hit := -creatureResists(ae.Rules.Resist, npc, arcaneDebuffed(ae.Rules.Resist, npc, ae.HPTick, now), now)
-			died := w.spellHitHateLocked(caster, sess, npc, hit, 0, ae.tickKind(false),
+			died, took := w.spellHitHateLocked(caster, sess, npc, hit, 0, ae.tickKind(false),
 				&dmgIn{spellID: ae.SpellID, spellLevel: ae.spellLevel, resist: ae.Rules.Resist})
+			hit = npc.tapTake(hit, took) // on a sky twin, what the tick did
 			// a drain over time: each tick's figure to the caster (or its
 			// group), whole, as a tap's is though it killed (lifetap.go)
 			if ae.TickDrain != DrainNone && !caster.IsDead() {

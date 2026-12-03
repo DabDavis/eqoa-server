@@ -512,6 +512,9 @@ func (w *World) giveUpLocked(npc *NPC) {
 	if npc.tfight != nil && npc.tfight.hoptor != nil {
 		w.resetHoptorLocked(npc)
 	}
+	if f := npc.skyTwins; f != nil && f.active {
+		f.evaded = true
+	}
 	npc.Threats = nil
 	npc.damageBy = nil // its fight over: a new one's damage counts anew (killcredit.go)
 	forgetHate(npc)    // and its hate's holders (hcrules.go)

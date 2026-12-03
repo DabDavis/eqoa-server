@@ -617,6 +617,9 @@ type Player struct {
 	// skyFallSince is when it began to be lost under the Plane of Sky's
 	// islands (skyfall.go), zero when it is not
 	skyFallSince time.Time
+	// twinsFall is its fall off the Sky Twins' isle (skytwinsfall.go).
+	twinsFall   skyTwinsFall
+	twinsStance skyTwinsStance
 }
 
 // BuffSlot is one active effect as CLIENT's Channel43 reads it into

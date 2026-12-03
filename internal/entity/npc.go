@@ -368,7 +368,8 @@ type NPC struct {
 	tbase  templateBase
 	tfight *templateFight
 	// mythic is the scripted fight it is the boss of (mythicnagafen.go), nil for none
-	mythic *mythicFight
+	mythic   *mythicFight
+	skyTwins *skyTwinsFight
 	// kinIdleNext is when its heal of its kin out of its own fights may come
 	// next (kinheal.go)
 	kinIdleNext time.Time

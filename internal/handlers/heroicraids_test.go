@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/ground"
 	"github.com/eqoa/server/internal/session"
@@ -139,40 +141,238 @@ func TestMythicNagafenRecipe(t *testing.T) {
 	}
 }
 
+func TestSkyTwinsRecipe(t *testing.T) {
+	r, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.World != 19 || len(r.Zones) != 1 || r.Zones[0].From != "PLANESKY.ESF" || r.Zones[0].Zone != 0 {
+		t.Fatalf("the twins' source cell: world %d zones %+v", r.World, r.Zones)
+	}
+	defs, err := ReadDungeons(worlds.Built{Recipe: r})
+	if err != nil || len(defs) != 1 {
+		t.Fatalf("the twins' dungeon: %v %+v", err, defs)
+	}
+	d := defs[0]
+	if d.Key != entity.EncounterMythicSkyTwins || d.Encounter != entity.EncounterMythicSkyTwins ||
+		d.World != 19 || d.Via != entity.HeroicRaidTestBoardName || d.Cap != 10 || !d.Hidden() || len(d.Spawned) != 0 {
+		t.Fatalf("the twins' dungeon: %+v", d)
+	}
+	var rooms []struct {
+		Board struct {
+			World   uint8
+			X, Y, Z float64
+		} `json:"test_board"`
+	}
+	if err := json.Unmarshal(r.Dungeons, &rooms); err != nil {
+		t.Fatal(err)
+	}
+	// clear of the first board, so that each can be picked
+	b := rooms[0].Board
+	if apart := math.Hypot(b.X-5520, b.Z-4012); b.World != 0 || apart < 8 || apart > 15 || math.Abs(b.Y-132.21) > 1 {
+		t.Errorf("the test board %+v is not beside the first Heroic Raids board", b)
+	}
+}
+
+// Each board has its own raids and marks: the players' has Nagafen's, and the
+// test board the twins'. Neither opens the other's raid.
+func TestHeroicRaidBoardsAreSeparate(t *testing.T) {
+	twins, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, board, _ := heroicPortalRig(t, mythicRecipe(t), nil, twins)
+	test := &entity.NPC{ServerID: 7812, Name: " test heroic raids ", X: 5002, Y: 50, Z: 5003, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}
+	r.gw.NPCs[test.ServerID] = test
+	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "boards.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	seedHeroicMarkPrerequisites(t, db)
+	if err := r.gw.LoadHeroicMarks(db); err != nil {
+		t.Fatal(err)
+	}
+	r.ih.heroicMarkInventory = database.NewInventoryStore(db)
+	r.pa.Class, r.pa.Level = 10, 60
+	r.anna.SetInventoryList(newInvList(nil))
+	for _, tc := range []struct {
+		npc               *entity.NPC
+		name, raid, stone string
+		others            []string
+	}{
+		{board, HeroicRaidsName, "Nagafen", "Solusek Bridge Stone", []string{"Twins", "Sky", "Test"}},
+		{test, entity.HeroicRaidTestBoardName, "Sky Twins", "Sky Isle Stone", []string{"Nagafen", "Solusek"}},
+	} {
+		check := func(what, got string, want ...string) {
+			t.Helper()
+			for _, w := range want {
+				if !strings.Contains(got, w) {
+					t.Errorf("%s, %s: no %q in %q", tc.name, what, w, got)
+				}
+			}
+			for _, o := range tc.others {
+				if strings.Contains(got, o) {
+					t.Errorf("%s, %s: the other board's %q in %q", tc.name, what, o, got)
+				}
+			}
+		}
+		r.drain()
+		r.talk(r.anna, tc.npc)
+		ask := askOf(t, r.msgs(r.anna))
+		check("the board", ask, ":"+tc.name+": ", tc.raid, "|Spend marks")
+		heroicRaids.mu.Lock()
+		box, keys := heroicRaids.asked[r.pa.CharServerID].box, heroicRaids.asked[r.pa.CharServerID].keys
+		heroicRaids.mu.Unlock()
+		if len(keys) != 2 {
+			t.Fatalf("%s offers %q, want its one raid and its marks", tc.name, keys)
+		}
+		r.drain()
+		r.ih.answerHeroicRaids(r.anna, r.pa, box, 1)
+		check("its marks", askOf(t, r.msgs(r.anna)), tc.stone)
+	}
+	for raid, via := range map[string]string{
+		entity.EncounterMythicSkyTwins: HeroicRaidsName,
+		entity.EncounterMythicNagafen:  entity.HeroicRaidTestBoardName,
+	} {
+		if _, ok := r.gw.DungeonEnterVia(r.anna, raid, via, time.Now()); ok {
+			t.Errorf("%s opened at %s", raid, via)
+		}
+	}
+	r.talk(r.anna, test)
+	heroicRaids.mu.Lock()
+	box := heroicRaids.asked[r.pa.CharServerID].box
+	heroicRaids.mu.Unlock()
+	r.ih.answerHeroicRaids(r.anna, r.pa, box, 0)
+	r.travel()
+	if r.pa.World != 19 || r.pa.InstanceKey() == 0 {
+		t.Errorf("the test board sent its leader to world %d, instance %d", r.pa.World, r.pa.InstanceKey())
+	}
+}
+
+// Every boss's marks are spent at the board its raid is entered at.
+func TestHeroicMarksAreSpentAtTheirRaidsBoard(t *testing.T) {
+	for _, file := range []string{"mythic_nagafen.json", "mythic_sky_twins.json"} {
+		r, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defs, err := ReadDungeons(worlds.Built{Recipe: r})
+		if err != nil || len(defs) != 1 {
+			t.Fatalf("%s: %v %+v", file, err, defs)
+		}
+		if set := database.HeroicMarksFor(defs[0].Encounter); set == nil || set.Board != defs[0].Via {
+			t.Errorf("%s is entered at %q, and its marks are %+v", file, defs[0].Via, set)
+		}
+	}
+}
+
+// The hint sign as tools/mythic_sky_twins.py makes its nodes: each within
+// what a dialogue box, its question and its answers hold.
+func TestSkyTwinsSignFitsItsBoxes(t *testing.T) {
+	r, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rooms []struct {
+		Hints struct {
+			Prompt string
+			Topics []struct{ Label, Text string }
+		} `json:"sign_hints"`
+	}
+	if err := json.Unmarshal(r.Dungeons, &rooms); err != nil || len(rooms) != 1 || len(rooms[0].Hints.Topics) != 5 {
+		t.Fatalf("the sign's hints: %v %+v", err, rooms)
+	}
+	check := func(says string, choices []database.TalkChoice) {
+		t.Helper()
+		b, err := json.Marshal(choices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range database.TalkNodeProblems(says, string(b)) {
+			t.Errorf("%q: %s", says, p)
+		}
+		lines := strings.Split(says, "\n")
+		for _, l := range lines[:len(lines)-1] { // the last is the question
+			if n := len(splitSay(entity.SkyTwinsSignName+": "+l, questBoxChars)); n != 1 {
+				t.Errorf("%q takes %d boxes", l, n)
+			}
+		}
+	}
+	hints := rooms[0].Hints
+	var topics []database.TalkChoice
+	for i, topic := range hints.Topics {
+		topics = append(topics, database.TalkChoice{Text: topic.Label, Next: i + 2})
+		check(topic.Text, []database.TalkChoice{{Text: "Back to hints", Next: 1}})
+	}
+	check(hints.Prompt, topics)
+}
+
 // mythicPortalRig is the portal rig with the dungeons on: a test dungeon in world 14 and the island in world 18 (its
 // boss, valves and way out as rows), the Heroic Raids board beside Anna, a Dungeon Warden beside her too.
 func mythicPortalRig(t *testing.T) (*portalRig, *entity.NPC, *entity.NPC) {
 	t.Helper()
-	r := newPortalRig(t)
-	block := `[{"key":"bb","name":"Test Burrow","boxes":[[900,900,1100,1100]],"entrance":{"x":1000,"y":50,"z":1150,"toward":[1000,1000]}}]`
-	island := mythicRecipe(t)
-	SetServerWorlds([]worlds.Built{{Recipe: worlds.Recipe{World: 14, Name: "the Test Dungeons", Dungeons: json.RawMessage(block)}},
-		{Recipe: island}})
-	t.Cleanup(func() {
-		SetServerWorlds(nil)
-		r.gw.SetDungeons(false, 14, nil, entity.DungeonSettings{})
-		entity.SetInstancedWorld(18, false)
-	})
-	for i, n := range []*entity.NPC{
+	return heroicPortalRig(t, mythicRecipe(t), []*entity.NPC{
 		{ServerID: 7801, Name: entity.MythicBossName, X: 4841.72, Y: -28.25, Z: 4369.27, World: 18, Level: 65, HP: entity.MythicBossHP, MaxHP: entity.MythicBossHP},
 		{ServerID: 7802, Name: entity.MythicEastValveName, X: 4884, Y: -28.72, Z: 4398, World: 18, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1},
 		{ServerID: 7803, Name: entity.MythicWestValveName, X: 4798, Y: -29.09, Z: 4398, World: 18, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1},
 		{ServerID: 7804, Name: entity.DungeonWardenName, X: 4852, Y: -29.08, Z: 4430, World: 18, NPCType: 0x80, Level: 60, HP: 1, MaxHP: 1},
-	} {
-		_ = i
+	})
+}
+
+// skyTwinsPortalRig is mythicPortalRig for the twins' raid, in world 19.
+func skyTwinsPortalRig(t *testing.T) (*portalRig, *entity.NPC, *entity.NPC) {
+	t.Helper()
+	recipe, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "mythic_sky_twins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return heroicPortalRig(t, recipe, []*entity.NPC{
+		{ServerID: 7801, Name: entity.SkyTwinsTalonName, X: 5105, Y: 236.78, Z: 5748, World: 19, Level: 65, HP: 1000, MaxHP: 1000},
+		{ServerID: 7802, Name: entity.SkyTwinsBulwarkName, X: 5105, Y: 235.85, Z: 5768, World: 19, Level: 65, HP: 1000, MaxHP: 1000},
+		{ServerID: 7804, Name: entity.DungeonWardenName, X: 5114, Y: 235.79, Z: 5711, World: 19, NPCType: 0x80, Level: 60, HP: 1, MaxHP: 1},
+	})
+}
+
+func heroicPortalRig(t *testing.T, raid worlds.Recipe, npcs []*entity.NPC, more ...worlds.Recipe) (*portalRig, *entity.NPC, *entity.NPC) {
+	t.Helper()
+	world := uint8(raid.World)
+	r := newPortalRig(t)
+	block := `[{"key":"bb","name":"Test Burrow","boxes":[[900,900,1100,1100]],"entrance":{"x":1000,"y":50,"z":1150,"toward":[1000,1000]}}]`
+	built := []worlds.Built{{Recipe: worlds.Recipe{World: 14, Name: "the Test Dungeons", Dungeons: json.RawMessage(block)}},
+		{Recipe: raid}}
+	slots, known := []int{raid.World}, []uint8{14, world}
+	for _, recipe := range more {
+		built, slots, known = append(built, worlds.Built{Recipe: recipe}), append(slots, recipe.World), append(known, uint8(recipe.World))
+	}
+	SetServerWorlds(built)
+	t.Cleanup(func() {
+		SetServerWorlds(nil)
+		r.gw.SetDungeons(false, 14, nil, entity.DungeonSettings{})
+		for _, slot := range slots {
+			entity.SetInstancedWorld(uint8(slot), false)
+		}
+	})
+	for _, n := range npcs {
 		n.SpawnX, n.SpawnY, n.SpawnZ = n.X, n.Y, n.Z
 		r.gw.NPCs[n.ServerID] = n
 	}
-	if !SetupDungeons(r.gw, config.DungeonsConfig{Enabled: true, Worlds: []int{18}}, nil) {
+	if !SetupDungeons(r.gw, config.DungeonsConfig{Enabled: true, Worlds: slots}, nil) {
 		t.Fatal("the dungeons are not on")
 	}
-	if !r.gw.InDungeonWorld(18) {
-		t.Fatal("world 18 is not a dungeon's")
+	if !r.gw.InDungeonWorld(world) {
+		t.Fatalf("world %d is not a dungeon's", world)
 	}
 	for _, s := range []*session.Session{r.anna, r.cora, r.bert} {
-		s.SetServerWorlds([]uint8{14, 18})
+		s.SetServerWorlds(known)
 	}
-	board := &entity.NPC{ServerID: 7810, Name: HeroicRaidsName, X: 5001, Y: 50, Z: 5002, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}
+	name := ""
+	for _, d := range r.gw.DungeonDefs() {
+		if d.World == world {
+			name = d.Via
+		}
+	}
+	board := &entity.NPC{ServerID: 7810, Name: name, X: 5001, Y: 50, Z: 5002, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}
 	warden := &entity.NPC{ServerID: 7811, Name: entity.DungeonWardenName, X: 5002, Y: 50, Z: 5001, World: 0, Level: 60, HP: 1, MaxHP: 1, NPCType: 0x80}
 	r.gw.NPCs[board.ServerID], r.gw.NPCs[warden.ServerID] = board, warden
 	r.drain()

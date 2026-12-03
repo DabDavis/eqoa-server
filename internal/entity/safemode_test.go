@@ -68,7 +68,7 @@ func TestSafeModeAreaTakesOnlyThoseInTheFight(t *testing.T) {
 	taken := func() bool {
 		f.w.mu.Lock()
 		defer f.w.mu.Unlock()
-		for _, id := range f.w.templateAreaLocked(boss, spell, ally.ServerID) {
+		for _, id := range f.w.templateAreaLocked(boss, spell, ally.ServerID, true) {
 			if id == f.p.ServerID {
 				return true
 			}
@@ -148,7 +148,7 @@ func TestGMSafeModeAreaTakesOnlyThoseInTheFight(t *testing.T) {
 	taken := func() bool {
 		f.w.mu.Lock()
 		defer f.w.mu.Unlock()
-		for _, id := range f.w.templateAreaLocked(boss, spell, ally.ServerID) {
+		for _, id := range f.w.templateAreaLocked(boss, spell, ally.ServerID, true) {
 			if id == f.p.ServerID {
 				return true
 			}

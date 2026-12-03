@@ -52,9 +52,10 @@ const (
 	CauseDrowning = "drowning"
 	CauseLava     = "lava"
 	CauseSun      = "sun"    // a vampire's daylight
-	CauseHazard   = "hazard" // the ground giving way, a fall
-	CauseGM       = "gm"     // a GM's KILL
-	CauseSelf     = "self"   // a spell's price on its caster
+	CauseHazard   = "hazard" // the ground giving way
+	CauseFall     = "fall"
+	CauseGM       = "gm"   // a GM's KILL
+	CauseSelf     = "self" // a spell's price on its caster
 	CauseOther    = "other"
 )
 

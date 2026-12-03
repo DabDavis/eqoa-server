@@ -1,0 +1,48 @@
+{
+  "world": 19,
+  "name": "Plane of Sky: The Twins",
+  "note": "A copy of the Plane of Sky's cell that holds the Isle of the Constructs, where the raid is fought. The regular Talon and Bulwark don't stand there: they appear only in their Day Chain 4 event. Build from the operator's Frontiers disc. The raid copies, a hint sign and the exit warden are placed here.",
+  "zones": [
+    {"name": "Isle of the Constructs", "from": "PLANESKY.ESF", "zone": 0, "note": "Cell (2, 2) of world 4. The raid's twins are copied from NPC rows 162494 and 162495."}
+  ],
+  "dungeons": [
+    {
+      "key": "mythic_sky_twins",
+      "name": "Mythic Plane of Sky Twins",
+      "via": "Test Heroic Raids",
+      "test_board": {"world": 0, "x": 5510, "y": 132.56, "z": 4012, "facing": 0,
+        "note": "Tunaria's north-west ledge, out of players' reach, 10 west of the first Heroic Raids board: dry terrain, level within 0.3 for 2 around"},
+      "encounter": "mythic_sky_twins",
+      "cap": 10,
+      "boxes": [[5050, 5690, 5160, 5794]],
+      "entrance": {"x": 5105, "y": 235.446, "z": 5712, "toward": [5105, 5748]},
+      "sign_hints": {
+        "prompt": "Read a hint about Talon and Bulwark.",
+        "topics": [
+          {"label": "Pulling the twins", "text": "Pulling either twin brings both. Have one tank hold Talon and the other hold Bulwark.\nFight on open ground: if a twin can't reach its target, the fight can reset."},
+          {"label": "Positioning", "text": "Close together, both twins deal and take up to 30% more damage: faster but more dangerous. Far apart, up to 30% less: safer but slower. Chat says when either is at its full 30%.\nThe first death locks this in for the other twin until the fight ends."},
+          {"label": "Keeping their health even", "text": "The healthier twin hits harder: a 5% health gap adds 5% damage. Gaps under 2% don't count. When one twin dies, the other keeps a bonus equal to its own health.\nBulwark is much tougher than Talon, so it needs far more of the raid's damage."},
+          {"label": "Breaths and rampage", "text": "Move away from whoever the breath warning names. Step back when a twin is about to rampage."},
+          {"label": "Falling off the isle", "text": "Fall off during the fight and you return to the landing with your aggro. Fall again within 5 minutes and you die. A Hardcore character's death is permanent.\nAfter a fall, tanks should move back toward the middle, or the fight can reset."}
+        ]
+      },
+      "layout": {
+        "talon": [5105, 236.780, 5748],
+        "bulwark": [5105, 235.848, 5768],
+        "sign": [5109, 235.871, 5715],
+        "exit": [5114, 235.786, 5711],
+        "middle": [5101, 236.687, 5745],
+        "talon_tank_run_out": [5065.5, 234.152, 5738.7],
+        "bulwark_tank_run_out": [5136.5, 235.980, 5751.3],
+        "talon_far": [5073.6, 235.053, 5740],
+        "bulwark_far": [5128, 236.552, 5749.4],
+        "talon_tank_far": [5079.3, 235.535, 5741.2],
+        "bulwark_tank_far": [5122.7, 236.824, 5748.8],
+        "talon_tank_merged": [5109.9, 237.052, 5746.6],
+        "bulwark_tank_merged": [5092.1, 236.322, 5743.4],
+        "healers_merged_landing_side": [5104.3, 236.422, 5726.3],
+        "healers_merged_far_side": [5097.7, 235.810, 5763.7]
+      }
+    }
+  ]
+}

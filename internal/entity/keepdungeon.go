@@ -203,7 +203,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		in := w.dungeons.insts[id]
 		w.dungeonFollowOwnerLocked(in)
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
-			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.mythicDone()}
+			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
 		ki.GukCourt = len(in.gukCourt) > 0
 		if in.gukWard != nil {
 			ki.GukCaster = in.gukWard.row

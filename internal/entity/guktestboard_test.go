@@ -2,6 +2,7 @@ package entity
 
 import (
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -97,5 +98,73 @@ func TestGukTestBoardUsesPlacedRow(t *testing.T) {
 				t.Fatal("a second test board appeared")
 			}
 		}
+	}
+}
+
+func TestGukTestGMFreshRun(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	w, p := r.w, r.ps[0]
+	board := w.NPCs[w.gukTestBoard]
+	// The other player stays behind in the original test run.
+	r.group(p, r.ps[1])
+	old := enterGukWard(t, r, 0)
+	enterGukWard(t, r, 1)
+	var victim *NPC
+	for _, n := range r.copies(old.id) {
+		if n.CopyOf == 920001 {
+			victim = n
+			break
+		}
+	}
+	if victim == nil {
+		t.Fatal("missing test creature")
+	}
+	w.killNPC(victim)
+	if _, ok := w.DungeonLeave(r.ss[0]); !ok {
+		t.Fatal("failed to leave initial instance")
+	}
+	r.land()
+	p.X, p.Y, p.Z = board.X, board.Y, board.Z
+	key := dungeonLock{p.CharServerID, gukTestKey}
+	public := dungeonLock{p.CharServerID, "guk"}
+	w.dungeons.set.Lockout = time.Hour
+	w.dungeons.lockouts[key], w.dungeons.lockouts[public] = r.now, r.now
+	fresh := func() string { return w.StartGukTestRun(r.ss[0], board.ServerID, r.ss[1:], r.now) }
+	if fresh() == "" {
+		t.Fatal("ordinary player opened a new run")
+	}
+	w.SetPlayerGM(r.ss[0], true)
+	if why := w.StartGukTestRun(r.ss[0], board.ServerID+1, nil, r.now); why == "" {
+		t.Fatal("wrong board accepted")
+	}
+	limit := w.dungeons.set.MaxInstances
+	w.dungeons.set.MaxInstances = len(w.dungeons.insts)
+	if why := fresh(); why != dungeonLineFull || w.dungeons.lockouts[key] != r.now {
+		t.Fatal("full server changed the GM's lockout or admitted a new instance")
+	}
+	w.dungeons.set.MaxInstances = limit
+	if why := fresh(); why != "" {
+		t.Fatal(why)
+	}
+	if fresh() == "" {
+		t.Fatal("duplicate entry queued")
+	}
+	r.land()
+	curr := w.dungeons.insts[p.Instance]
+	if curr == nil || curr == old || curr.gukWard == nil || !victim.Dead || r.ps[1].Instance != old.id {
+		t.Fatal("old or new instance lost its encounter progress")
+	}
+	if copy := r.copies(curr.id)[victim.Name]; copy == nil || copy.Dead {
+		t.Fatal("old or new instance lost its encounter progress")
+	}
+	if _, ok := w.dungeons.lockouts[key]; ok || w.dungeons.lockouts[public] != r.now {
+		t.Fatal("wrong lockout cleared")
+	}
+	if _, ok := w.DungeonLeave(r.ss[0]); !ok {
+		t.Fatal("could not leave GM run")
+	}
+	r.land()
+	if _, ok := w.DungeonEnterVia(r.ss[0], gukTestKey, GukTestBoardName, r.now); !ok || p.Instance != curr.id {
+		t.Fatal("ordinary board choice did not resume latest run")
 	}
 }

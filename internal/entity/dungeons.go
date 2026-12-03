@@ -522,6 +522,9 @@ const (
 	dungeonLineResetNo = "Only the one who opened the instance may close it, and only with no one inside."
 )
 
+const DungeonBoardReplyReach = 15
+const GroupTravelReach = 30
+
 // DungeonEnter sends the session's player into its party's instance of the dungeon key, opening one when it may
 // (alone or its group's leader) and none is open. It reports why not (false). A hidden dungeon (DungeonDef.Via) is
 // no dungeon here: DungeonEnterVia.
@@ -562,6 +565,12 @@ func (w *World) DungeonEnterVia(sess *session.Session, key, via string, now time
 	if why := w.raidEntryRefusalLocked(in, p.CharServerID); why != "" {
 		return why, false
 	}
+	w.sendIntoDungeonLocked(sess, p, in, now)
+	return "", true
+}
+
+func (w *World) sendIntoDungeonLocked(sess *session.Session, p *Player, in *dungeonInst, now time.Time) {
+	d := &w.dungeons.defs[in.def]
 	if !w.inDungeonsLocked(p) {
 		w.dungeons.stays[p.CharServerID] = dungeonStay{From: GateSpot{World: p.World, X: p.X, Y: p.Y, Z: p.Z,
 			Place: "where you were"}, FromFacing: p.Facing}
@@ -577,7 +586,6 @@ func (w *World) DungeonEnterVia(sess *session.Session, key, via string, now time
 	w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineEnter, d.Name, in.ownerName), dungeonColour)
 	log.Printf("Dungeons: %s enters %s (instance %d, %s's), %d creatures alive", p.Name, d.Name, in.id, in.ownerName,
 		w.dungeonAliveLocked(in))
-	return "", true
 }
 
 // dungeonByKeyViaLocked is the dungeon of the key (or name) as an entry from the NPC named via may name it: a hidden

@@ -152,14 +152,18 @@ func (h *ChatHandler) resetTraining(s gmSubject) string {
 		return "Training reset: this server keeps no characters"
 	}
 	if s.sess != nil {
-		r, ok, err := trainingBack(h.gameWorld, h.resets, s.sess, s.serverID)
+		r, ok, err := trainingBack(h.gameWorld, h.resets, h.cm, s.sess, s.serverID)
 		switch {
 		case ok && err != nil:
 			log.Printf("GM: the training reset of '%s' not kept: %v", s.name, err)
 			return fmt.Sprintf("%s's training points were reset but not kept: %v", s.name, err)
 		case ok:
 			log.Printf("GM: training of '%s' reset, %d points back (%d unspent of %d)", s.name, r.Refund(), r.Unused, r.Total)
-			return fmt.Sprintf("%s: %d training points back (%s), %d unspent of %d", s.name, r.Refund(), spentLine(r.Spent), r.Unused, r.Total)
+			line := fmt.Sprintf("%s: %d training points back (%s), %d unspent of %d", s.name, r.Refund(), spentLine(r.Spent), r.Unused, r.Total)
+			if n := len(r.lapsed.Removed); n > 0 {
+				line += fmt.Sprintf("; %d masteries the stats no longer met taken with them, %d mastery points back", n, r.lapsed.Paid)
+			}
+			return line
 		case err != nil:
 			return fmt.Sprintf("Training reset of %s: %v", s.name, err)
 		}
@@ -176,31 +180,49 @@ func (h *ChatHandler) resetTraining(s gmSubject) string {
 
 // trainingBack gives a character in the world back every training point it
 // spent, for the GM's #rst_both and a rehabilitator's reset (rehab.go) alike:
-// the game's first (its base stats and unspent points), then its row's tp
-// columns lowered by what came back (TakeTraining: points a trainer took
-// meanwhile stay), then its client told: 0x001D with old - new (the trainer
-// takes z off what it shows, so a negative z gives back), the stats channel
-// again and TrainingResetText. ok is false when it is not in the world
-// (nothing done); err is a row not read, or, with ok, the reset not kept.
-func trainingBack(gw *entity.World, store resetStore, sess *session.Session, serverID uint32) (database.TrainingReset, bool, error) {
+// the game's first (its base stats and unspent points, and the masteries the
+// base left no longer holds up taken away, their points back:
+// entity.TakeBackTraining), then its row's tp columns lowered by what came back
+// (TakeTraining: points a trainer took meanwhile stay), then those masteries
+// kept by cm (keepRemoved: their rows, the book, the window), then its client
+// told: 0x001D with old - new (the trainer takes z off what it shows, so a
+// negative z gives back), the stats channel again and TrainingResetText. ok is
+// false when it is not in the world (nothing done); err is a row not read, or,
+// with ok, the reset not kept.
+func trainingBack(gw *entity.World, store resetStore, cm *ClassMasteryHandler, sess *session.Session, serverID uint32) (trainingBackResult, bool, error) {
 	rec, err := store.GetByServerID(serverID)
 	if err != nil {
-		return database.TrainingReset{}, false, err
+		return trainingBackResult{}, false, err
 	}
 	spent := database.TrainingSpent([7]int{rec.TPStrength, rec.TPStamina, rec.TPAgility, rec.TPDexterity,
 		rec.TPWisdom, rec.TPIntel, rec.TPCharisma})
-	before, after, total, ok := gw.TakeBackTraining(serverID, spent)
+	before, after, total, lapsed, ok := gw.TakeBackTraining(serverID, spent)
 	if !ok {
-		return database.TrainingReset{}, false, nil
+		return trainingBackResult{}, false, nil
 	}
-	r := database.TrainingReset{Spent: spent, Unused: after, Total: total}
-	if err := store.TakeTraining(serverID, r); err != nil {
-		return r, true, err
+	out := trainingBackResult{TrainingReset: database.TrainingReset{Spent: spent, Unused: after, Total: total}, lapsed: lapsed}
+	if err := store.TakeTraining(serverID, out.TrainingReset); err != nil {
+		return out, true, err
+	}
+	if len(lapsed.Removed) > 0 {
+		if p := gw.SessionPlayer(sess); cm != nil && p != nil {
+			if err := cm.keepRemoved(sess, p, lapsed); err != nil {
+				return out, true, fmt.Errorf("the masteries it took: %w", err)
+			}
+		}
+		log.Printf("Training reset of %d: masteries %v taken with it, %d points back", serverID, lapsed.Removed, lapsed.Paid)
 	}
 	SendTrainingPointsSpent(sess, int32(before-after))
 	sendStatsOf(gw, sess)
 	SendColoredChat(sess, TrainingResetText, 255, 255, 0)
-	return r, true, nil
+	return out, true, nil
+}
+
+// trainingBackResult is what trainingBack did: the training given back, and
+// the masteries it took with it (lapsed.Removed, their points lapsed.Paid).
+type trainingBackResult struct {
+	database.TrainingReset
+	lapsed entity.CMResult
 }
 
 // spentLine is what each stat gave back, the stats that gave none left out.

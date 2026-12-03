@@ -140,14 +140,14 @@ func TestTakeBackTraining(t *testing.T) {
 	if p.BaseStr != bs.Str+4 || p.BaseWis != bs.Wis+6 {
 		t.Fatalf("the login's base: STR %d WIS %d", p.BaseStr, p.BaseWis)
 	}
-	before, after, total, ok := w.TakeBackTraining(9, [7]int{4, 0, 0, 0, 9, 0, 0})
+	before, after, total, _, ok := w.TakeBackTraining(9, [7]int{4, 0, 0, 0, 9, 0, 0})
 	if !ok || before != 2 || after != 15 || total != 15 {
 		t.Fatalf("unspent %d -> %d of %d, %v", before, after, total, ok)
 	}
 	if p.BaseStr != bs.Str || p.BaseWis != bs.Wis || p.UnusedTP != 15 || !p.StatsDirty {
 		t.Errorf("after: STR %d (want %d), WIS %d (want %d), unspent %d", p.BaseStr, bs.Str, p.BaseWis, bs.Wis, p.UnusedTP)
 	}
-	if _, _, _, ok := w.TakeBackTraining(10, [7]int{1}); ok {
+	if _, _, _, _, ok := w.TakeBackTraining(10, [7]int{1}); ok {
 		t.Error("the control: character 10 is in no world")
 	}
 }

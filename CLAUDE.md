@@ -271,7 +271,7 @@ lifts one, `#mute <name>` says what holds, `#unmute` lifts both; never an accoun
 | `npcRegenSystem` | every 6 s | creatures heal out of a fight (`npcregen.go`, by level's `regen_pct`); pets regenerate as players |
 | `attackSystem` | every tick | players' auto-attack in rounds (`attack.go`, `offence.go`): a 0x000F engages, CLIENT's swing timer and reach; bows (`playerShotHit`) |
 | `corpseSystem` | every tick | corpses (channel byte 26 = 3), looting (`handlers/loot.go`), decay and respawn |
-| `roamSystem` | every tick | wandering within `world.roam_radius` in measured legs (`roam.go`, `npcmove.go`); no-roam areas (`noroam`) |
+| `roamSystem` | every tick | wandering within `world.roam_radius` in measured legs (`roam.go`, `npcmove.go`); no-roam areas (`noroam`); the water's edge (`water.go`): no damage of a player's, pet's or merc's passes it, and a creature of the water held at it, its enemy out of its reach (wading too), gives up at `chaseHeld`, nothing passing between them meanwhile |
 | `pathSystem` | every tick | GM-drawn NPC paths (`path.go`, `npcpaths`) |
 | `petSystem`, `mercSystem`, `familiarSystem` | every tick | summoned/charmed pets, mercenaries (`merc*.go`), familiars |
 | `ctfSystem`, `duelSystem` | every tick | capture the flag / siege arenas; duels and wagers |

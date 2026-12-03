@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+
+	"github.com/eqoa/server/internal/worlds"
 	"strings"
 )
 
@@ -75,7 +77,7 @@ func (w *World) restoreGukCourtLocked(in *dungeonInst, row EntityID) {
 			z := gukZ1 + (gukZ2-gukZ1)*t
 			y := gukFloor + float32(i/columns)*gukHeight/2
 			n := &NPC{ServerID: w.allocFreeIDLocked(), Name: GukWardName, Temporary: true,
-				Instance: in.id, World: d.World, ModelID: PortalModel, Size: 2.05,
+				Instance: in.id, World: d.World, ModelID: worlds.GukThroneBarrier, Size: 2,
 				NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1, Facing: math.Pi / 2, SpawnFacing: math.Pi / 2,
 				X: gukX, Y: y, Z: z, SpawnX: gukX, SpawnY: y, SpawnZ: z}
 			w.putNPCLocked(n)

@@ -1,10 +1,12 @@
 package entity
 
 import (
-	"github.com/eqoa/server/internal/database"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/worlds"
 )
 
 func startBuggupTest(t *testing.T) (*dungeonsRig, *dungeonInst, *NPC) {
@@ -201,7 +203,7 @@ func TestBuggupRoomPassages(t *testing.T) {
 		{{24787.4, 4, 29019}, {24787.4, 4, 29026}},
 	} {
 		for _, id := range seals[i] {
-			if n := w.NPCs[id]; n == nil || n.Instance != in.id || n.NPCType&0x80 == 0 {
+			if n := w.NPCs[id]; n == nil || n.ModelID != worlds.GukDoorBarrier || n.Instance != in.id || n.NPCType&0x80 == 0 {
 				t.Fatal("missing door graphic")
 			}
 		}

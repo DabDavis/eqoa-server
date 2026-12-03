@@ -3,6 +3,8 @@ package entity
 import (
 	"math"
 	"slices"
+
+	"github.com/eqoa/server/internal/worlds"
 )
 
 // Heirloom world 14. Each six-unit throat has a ceiling six units above its floor.
@@ -49,7 +51,7 @@ func (w *World) sealBuggupRoomLocked(f *buggupTrial, b *NPC) {
 				facing = math.Pi / 2
 			}
 			n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Buggup's Ward", Temporary: true, NoLoot: true,
-				Instance: b.Instance, World: b.World, ModelID: PortalModel, Size: 2, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
+				Instance: b.Instance, World: b.World, ModelID: worlds.GukDoorBarrier, Size: 2, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
 				X: x, Y: d.floor, Z: z, SpawnX: x, SpawnY: d.floor, SpawnZ: z, Facing: facing, SpawnFacing: facing}
 			w.putNPCLocked(n)
 			w.SpatialIndex.Insert(n.ServerID, x, z)

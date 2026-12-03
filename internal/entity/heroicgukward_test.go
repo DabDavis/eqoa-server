@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/worlds"
 )
 
 func gukWardRig(t *testing.T, shard string) *dungeonsRig {
@@ -48,6 +49,11 @@ func TestGukWardKillAndLinkedPull(t *testing.T) {
 		t.Fatalf("missing ward or guards: %+v", in)
 	}
 	w, p := r.w, r.ps[0]
+	for _, id := range ward.seals {
+		if n := w.NPCs[id]; n == nil || n.ModelID != worlds.GukThroneBarrier {
+			t.Fatal("missing throne barrier panel")
+		}
+	}
 	if clue := w.GukWardClue(p, ward.seals[0]); !strings.Contains(clue, ward.name) || w.GukWardClue(r.ps[1], ward.seals[0]) != "" {
 		t.Fatal("clue visible in wrong instance or wrong caster", clue)
 	}

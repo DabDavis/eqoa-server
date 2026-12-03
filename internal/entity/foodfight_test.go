@@ -19,7 +19,7 @@ func regenOnce(w *World, now time.Time) {
 // The control: out of a fight a meal's first tick and its ticks heal.
 func TestFoodHealsOutOfAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	if err := w.Consume(sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 107 {
@@ -38,7 +38,7 @@ func TestFoodHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	foodRunsThroughFights = true // the meal kept through the fight, to see it paused
 	defer func() { foodRunsThroughFights = false }()
-	if err := w.Consume(sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 107 {
@@ -66,7 +66,7 @@ func TestFoodHealsNothingInAFight(t *testing.T) {
 // still can be spammed in combat").
 func TestDrinkHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 109 {
@@ -78,7 +78,7 @@ func TestDrinkHealsNothingInAFight(t *testing.T) {
 		t.Fatalf("a tick in a fight: %d HP; want 620", p.HP)
 	}
 	power := p.Power
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != ErrConsumeFighting {
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != ErrConsumeFighting {
 		t.Fatalf("a drink in a fight: %v, want ErrConsumeFighting", err)
 	}
 	if p.HP != 620 || p.Power != power {
@@ -92,7 +92,7 @@ func TestFoodHealsNothingInADuel(t *testing.T) {
 	d := newDuelists(t)
 	d.a.HP, d.a.MaxHP = 500, 1000
 	d.w.DuelChallenge(d.sa, d.aSeesB, "", 0, d.at(0))
-	if err := d.w.Consume(d.sa, Consumable{Name: "Crafted meal", Amount: 100}, d.at(0)); err != nil {
+	if err := eatNow(d.w, d.sa, Consumable{Name: "Crafted meal", Amount: 100}, d.at(0)); err != nil {
 		t.Fatal(err)
 	}
 	if d.a.HP != 600 {

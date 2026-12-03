@@ -546,6 +546,7 @@ func (w *World) dispelOnCastLocked(p *Player, harmful bool) {
 // "Spirit of the wolf is dropped when hit, it should only drop when player
 // hits mob").
 func (w *World) contactPlayerLocked(p *Player) {
+	w.foodHostileLocked(p, "a hit") // consumable.go: a hostile act ends food and drink
 	for _, e := range append([]*ActiveEffect(nil), p.Effects...) {
 		if e.Rules.DispelOnContact {
 			w.endOnPlayerLocked(p, e, partOnPlayerHit, "a hit")
@@ -558,6 +559,7 @@ func (w *World) contactPlayerLocked(p *Player) {
 // contactPlayerLocked no longer does at a hit taken; a harmful cast ends it as
 // a cast (dispelOnCastLocked). What else of the effect lasts stays.
 func (w *World) ownHitLocked(p *Player, why string) {
+	w.foodHostileLocked(p, why) // consumable.go: a hostile act ends food and drink
 	for _, e := range append([]*ActiveEffect(nil), p.Effects...) {
 		if e.Rules.DispelOnContact && e.Speed {
 			w.endOnPlayerLocked(p, e, partOnOwnHit, why)

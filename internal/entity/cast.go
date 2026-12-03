@@ -933,6 +933,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	w.breakInvisLocked(p, "a spell cast")         // invis.go
 	w.afkActiveLocked(p, "a cast")                // afk.go
 	if spell.Def.Harmful {
+		w.foodHostileLocked(p, "a harmful spell")    // consumable.go: a hostile act ends food and drink
 		w.breakBoardWolfLocked(p, "a harmful spell") // boardwolf.go
 		for _, id := range targets {
 			if w.NPCs[id] != nil {

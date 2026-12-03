@@ -57,6 +57,7 @@ func (w *World) duelLandLocked(cs *castState, caster *Player, casterSess *sessio
 		return true
 	}
 	caster.LastCombatTime = now
+	w.foodHostileLocked(t, "a harmful spell") // consumable.go: a hostile act taken ends food and drink
 	if d.pvp {
 		pvpAttackedLocked(caster, t, now) // pvp.go: both flags held from now
 	}

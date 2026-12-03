@@ -885,6 +885,7 @@ func (w *World) dungeonsSystem(now time.Time) {
 		if !w.inDungeonsLocked(p) || p.IsDead() || p.respawnPending() {
 			continue
 		}
+		w.announceGukWardLocked(p, now)
 		if now.Sub(w.dungeons.movedAt[p.ServerID]) < dungeonsGrace {
 			continue
 		}

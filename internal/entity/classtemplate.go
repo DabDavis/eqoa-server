@@ -1036,7 +1036,7 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 		return false
 	}
 	f := npc.fight()
-	f.begin(t, now)
+	f.begin(npc, now)
 	if now.Before(f.busy) {
 		return true
 	}
@@ -1055,7 +1055,7 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 		if !w.templateWantsLocked(npc, a, target, now) {
 			continue // it waits, due
 		}
-		f.next[i] = now.Add(a.every)
+		f.next[i] = now.Add(npc.castInterval(a, a.every))
 		if c := a.ChanceOr(); c < 100 && templateIntn(100) >= c {
 			continue
 		}
@@ -1068,13 +1068,14 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 
 // begin sets the fight's clocks at its first turn: each ability first its
 // first into the fight.
-func (f *templateFight) begin(t *ClassTemplate, now time.Time) {
+func (f *templateFight) begin(npc *NPC, now time.Time) {
 	if f.on {
 		return
 	}
 	f.on = true
-	for i := range t.abilities {
-		f.next[i] = now.Add(t.abilities[i].first)
+	for i := range npc.tmpl.abilities {
+		a := &npc.tmpl.abilities[i]
+		f.next[i] = now.Add(npc.castInterval(a, a.first))
 	}
 }
 
@@ -1127,7 +1128,7 @@ func (w *World) templateFarTurnLocked(npc *NPC, target EntityID, now time.Time) 
 		return false
 	}
 	f := npc.fight()
-	f.begin(t, now)
+	f.begin(npc, now)
 	if now.Before(f.busy) {
 		return false
 	}
@@ -1217,7 +1218,7 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	if spell == nil || npc.coolingDown(a, now) {
 		return false
 	}
-	if npc.gukTest && !npc.stepPlaced && npc.CopyOf == 166246 && spell.SpellID == 905023 {
+	if npc.gukKingVenom(spell.SpellID) {
 		venom := *spell
 		venom.Name = "Venom of the Drowned Crown"
 		spell = &venom

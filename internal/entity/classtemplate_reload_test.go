@@ -40,7 +40,7 @@ func reloadRig(t *testing.T) (*templateRig, *NPC) {
 	r.fight(guard, p.ServerID)
 	guard.HP = guard.MaxHP / 20
 	f := guard.fight()
-	f.begin(guard.tmpl, r.at(0))
+	f.begin(guard, r.at(0))
 	f.next[0] = r.at(7 * time.Second)
 	f.summoned = 1
 	f.adds = []EntityID{4242}
@@ -112,7 +112,7 @@ func TestAChangedTemplatesReloadStartsTheFightAgain(t *testing.T) {
 			}
 			// its next fight begins by the new template's clocks
 			f := guard.fight()
-			f.begin(guard.tmpl, r.at(time.Minute))
+			f.begin(guard, r.at(time.Minute))
 			if !f.next[0].Equal(r.at(time.Minute+2*time.Second)) || f.summoned != 0 || f.enraged != nil {
 				t.Errorf("the new fight: %+v", f)
 			}

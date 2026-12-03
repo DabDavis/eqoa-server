@@ -186,6 +186,25 @@ func TestGukWardKeepAndScope(t *testing.T) {
 	}
 }
 
+func TestGukThronePanelsStayVisibleInACrowd(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	in := enterGukWard(t, r, 0)
+	w, p := r.w, r.ps[0]
+	w.putAtLocked(p, 14, gukX-10, gukFloor, (gukZ1+gukZ2)/2)
+	for range 30 {
+		n := &NPC{ServerID: w.allocFreeIDLocked(), World: p.World, Instance: in.id, X: p.X, Y: p.Y, Z: p.Z, HP: 1, MaxHP: 1}
+		w.putNPCLocked(n)
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	}
+	w.visibilitySystem()
+	visible := GetOrCreateVisibility(r.ss[0]).ChannelEntity
+	for _, id := range in.gukWard.seals {
+		if !slices.Contains(visible, id) {
+			t.Fatalf("throne panel %d missing from the player's view", id)
+		}
+	}
+}
+
 func TestGukWardSpansRoom(t *testing.T) {
 	for _, tt := range []struct {
 		z, y   float32

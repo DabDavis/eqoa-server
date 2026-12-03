@@ -19,7 +19,7 @@ func TestGukTestBoardIsolation(t *testing.T) {
 	w.templates.byName = map[string]*ClassTemplate{gukTestPetTemplate: testPet}
 	w.SetDungeons(true, 14, w.DungeonDefs(), DungeonSettings{})
 	b := w.NPCs[w.gukTestBoard]
-	if b == nil || !w.IsGukTestBoard(b.ServerID) || b.Name != GukTestBoardName || b.World != 0 || !b.Temporary || b.X != 4796.5 || b.Y != 180.7 || b.Z != 4112.4 {
+	if b == nil || !w.IsGukTestBoard(b.ServerID) || b.Name != GukTestBoardName || b.World != 0 || !b.Temporary || b.X != 21136.5 || b.Y != 56 || b.Z != 5576.4 {
 		t.Fatal("missing test board at the marked position")
 	}
 	if choices := w.DungeonViaChoices(r.ss[0], GukTestBoardName); len(choices) != 1 || choices[0].Key != gukTestKey {
@@ -77,5 +77,25 @@ func TestGukTestBoardIsolation(t *testing.T) {
 	w.SetDungeons(true, 14, w.DungeonDefs(), DungeonSettings{})
 	if w.IsGukTestBoard(b.ServerID) || w.NPCs[b.ServerID] != nil || len(w.DungeonViaChoices(r.ss[0], GukTestBoardName)) > 0 {
 		t.Fatal("test board survived outside Heirloom")
+	}
+}
+
+func TestGukTestBoardUsesPlacedRow(t *testing.T) {
+	r := newDungeons(t, 1)
+	w := r.w
+	placed := &NPC{ServerID: gukTestBoardRow, Name: GukTestBoardName, X: 21136.5, Y: 56, Z: 5576.4, World: 0, NPCType: 0x80, HP: 1, MaxHP: 1}
+	w.putNPCLocked(placed)
+	w.SpatialIndex.Insert(placed.ServerID, placed.X, placed.Z)
+	w.ConfigureGukWard("heirloom")
+	for _, on := range []bool{true, true, false, true} {
+		w.SetDungeons(on, 14, dungeonsTestDefs(), DungeonSettings{})
+		if w.NPCs[gukTestBoardRow] != placed || w.IsGukTestBoard(gukTestBoardRow) != on {
+			t.Fatalf("placed board registration with dungeons enabled=%v", on)
+		}
+		for id, n := range w.NPCs {
+			if n.Name == GukTestBoardName && id != gukTestBoardRow {
+				t.Fatal("a second test board appeared")
+			}
+		}
 	}
 }

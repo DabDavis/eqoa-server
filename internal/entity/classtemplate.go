@@ -462,6 +462,11 @@ func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	if npc.Owner != 0 || npc.Dummy != NotDummy {
 		return nil
 	}
+	if npc.gukTest && npc.CopyOf == 166200 && npc.petOf != 0 {
+		if t := w.templates.byName[gukTestPetTemplate]; t != nil {
+			return t
+		}
+	}
 	t := w.namedTemplateLocked(npc)
 	if WereLine(npc.Name) != "" {
 		return w.wereTemplateLocked(t) // a were's own copy of it, or of none (werecrit.go)

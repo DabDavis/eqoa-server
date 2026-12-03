@@ -198,6 +198,7 @@ type dungeonInst struct {
 
 // dungeonStay is where a character in the dungeons came from.
 type dungeonStay struct {
+	GukTest    uint32
 	From       GateSpot
 	FromFacing float32
 }
@@ -255,6 +256,7 @@ func (w *World) SetDungeons(on bool, world uint8, defs []DungeonDef, set Dungeon
 		}
 		ws[defs[i].World] = true
 	}
+	defs = w.configureGukTestBoardLocked(on, defs)
 	if set.CloseAfter <= 0 {
 		set.CloseAfter = DefaultDungeonCloseAfter
 	}
@@ -613,6 +615,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	for _, t := range ts {
 		c := w.spawnCopyLocked(t, t.SpawnX, t.SpawnY, t.SpawnZ, t.SpawnFacing, t.World)
 		c.Instance = in.id
+		c.gukTest = d.Key == gukTestKey
 		c.RespawnTime = t.RespawnTime
 		in.npcs = append(in.npcs, c.ServerID)
 		// and the pets it summons, in the instance with it (creaturepets.go)
@@ -800,7 +803,12 @@ func (w *World) DungeonEntrance(inst uint32) (HomeSpot, bool) {
 // in.
 func (w *World) dungeonLoginInstLocked(char, groupID uint32, world uint8, x, z float32) *dungeonInst {
 	var best *dungeonInst
+	test := w.dungeons.stays[char].GukTest
 	for _, in := range w.dungeons.insts {
+		key := w.dungeons.defs[in.def].Key
+		if (key == gukTestKey && test != in.id) || (key == "guk" && test != 0) {
+			continue
+		}
 		w.dungeonFollowOwnerLocked(in)
 		if w.dungeons.defs[in.def].World != world {
 			continue

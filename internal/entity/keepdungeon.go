@@ -163,9 +163,10 @@ func (w *World) keptInstOwnLocked(c *NPC) *KeptInstOwn {
 
 // KeptDungeonStay is where a character in the dungeons came from.
 type KeptDungeonStay struct {
-	Char   uint32   `json:"char"`
-	From   GateSpot `json:"from"`
-	Facing float32  `json:"facing,omitempty"`
+	GukTest uint32   `json:"guk_test,omitempty"`
+	Char    uint32   `json:"char"`
+	From    GateSpot `json:"from"`
+	Facing  float32  `json:"facing,omitempty"`
 }
 
 // DungeonsRestored says what RestoreDungeons did.
@@ -253,7 +254,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		k.Insts = append(k.Insts, ki)
 	}
 	for c, s := range w.dungeons.stays {
-		k.Stays = append(k.Stays, KeptDungeonStay{Char: c, From: s.From, Facing: s.FromFacing})
+		k.Stays = append(k.Stays, KeptDungeonStay{GukTest: s.GukTest, Char: c, From: s.From, Facing: s.FromFacing})
 	}
 	sort.Slice(k.Stays, func(i, j int) bool { return k.Stays[i].Char < k.Stays[j].Char })
 	return k
@@ -277,7 +278,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 	}
 	w.dungeons.next = max(w.dungeons.next, k.Next)
 	for _, s := range k.Stays {
-		w.dungeons.stays[s.Char] = dungeonStay{From: s.From, FromFacing: s.Facing}
+		w.dungeons.stays[s.Char] = dungeonStay{GukTest: s.GukTest, From: s.From, FromFacing: s.Facing}
 	}
 	if w.dungeons.lockouts == nil {
 		w.dungeons.lockouts = map[dungeonLock]time.Time{}
@@ -368,6 +369,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 				w.setPathLocked(c.ServerID, p)
 			}
 			c.Instance = in.id
+			c.gukTest = w.dungeons.defs[def].Key == gukTestKey
 			c.RespawnTime = t.RespawnTime
 			// ... then as it was (keepnpc.go)
 			w.restoreNPCLocked(c, &kn.KeptNPC, onRow, &nr)

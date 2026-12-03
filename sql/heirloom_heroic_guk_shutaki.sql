@@ -1,4 +1,4 @@
--- Run once on Heirloom with the Shutaki encounter release. Safe to run again.
+-- Run on Heirloom with the dedicated Guk test board release. Safe to run again.
 -- Assign item IDs at installation so another release can allocate its own IDs.
 BEGIN IMMEDIATE;
 CREATE TEMP TABLE shutaki_forms(item TEXT PRIMARY KEY, form TEXT, body INTEGER, pool TEXT UNIQUE, chance REAL);
@@ -18,7 +18,7 @@ INSERT OR ROLLBACK INTO shutaki_guard SELECT NOT EXISTS(
  WHERE l.source!='heroic-guk-shutaki');
 INSERT OR ROLLBACK INTO shutaki_guard SELECT NOT EXISTS(
  SELECT 1 FROM shutaki_forms f JOIN npcloot n ON n.tablename=f.pool
- WHERE n.source!='heroic-guk-shutaki' OR n.npc_name!='#166170');
+ WHERE n.source!='heroic-guk-shutaki' OR n.npc_name!='heroic guk test shutaki');
 
 INSERT INTO itempattern(itemname,itemdesc,itemcost,unk1,itemicon,unk2,equipslot,unk3,trade,rent,unk4,
  attacktype,weapondamage,unk5,levelreq,maxstack,maxhp,duration,classuse,raceuse,procanim,lore,unk6,
@@ -37,14 +37,14 @@ SELECT f.pool,p.patternid,1,1,100,'heroic-guk-shutaki'
 FROM shutaki_forms f JOIN itempattern p ON p.itemname=f.item
 WHERE NOT EXISTS(SELECT 1 FROM loottables l WHERE l.tablename=f.pool);
 INSERT INTO npcloot(npc_name,tablename,chance,rolls,note,source)
-SELECT '#166170',f.pool,f.chance,1,'Heroic Shutaki illusion','heroic-guk-shutaki'
-FROM shutaki_forms f WHERE NOT EXISTS(SELECT 1 FROM npcloot n WHERE n.npc_name='#166170' AND n.tablename=f.pool);
+SELECT 'heroic guk test shutaki',f.pool,f.chance,1,'Heroic Shutaki illusion','heroic-guk-shutaki'
+FROM shutaki_forms f WHERE NOT EXISTS(SELECT 1 FROM npcloot n WHERE n.npc_name='heroic guk test shutaki' AND n.tablename=f.pool);
 
 INSERT OR ROLLBACK INTO shutaki_guard SELECT count(*)=3 FROM shutaki_forms f
  JOIN itempattern p ON p.itemname=f.item AND p.trade=0 AND p.rent=1
  JOIN itemeffect e ON e.patternid=p.patternid AND e.body=f.body AND e.charges=0 AND e.line='Self, Unlimited Uses, 30min'
  JOIN loottables l ON l.tablename=f.pool AND l.patternid=p.patternid AND 66 BETWEEN l.minlevel AND l.maxlevel
- JOIN npcloot n ON n.npc_name='#166170' AND n.tablename=f.pool AND n.chance=f.chance AND n.rolls=1;
+ JOIN npcloot n ON n.npc_name='heroic guk test shutaki' AND n.tablename=f.pool AND n.chance=f.chance AND n.rolls=1;
 DROP TABLE shutaki_guard;
 DROP TABLE shutaki_forms;
 COMMIT;

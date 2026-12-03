@@ -1,5 +1,5 @@
--- Install on Heirloom with the Heroic Guk release, before loading the NPCs.
--- Reuse Rubbip's single pet slot so it keeps the normal summon and death rules.
+-- Build a separate combat template for Rubbip's pet in the Guk test instance.
+-- Public NPC rows, pet assignments and combat templates are shared inputs.
 BEGIN IMMEDIATE;
 CREATE TEMP TABLE rubbip_guard(ok INTEGER NOT NULL CHECK (ok=1));
 
@@ -10,8 +10,8 @@ INSERT OR ROLLBACK INTO rubbip_guard SELECT EXISTS (
   JOIN npctemplate t ON t.name='#166200' AND t.template='heroic guk howling death'
   JOIN classtemplates c ON c.name=t.template
   WHERE owner.id=166193 AND owner.world=14 AND owner.npc_name='Rubbip'
-    AND p.count=1 AND p.level_offset=0 AND p.pet IN ('howling death','swarming death')
-    AND pet.npc_name IN ('Howling Death','Swarming Death')
+    AND p.count=1 AND p.level_offset=0 AND p.pet='howling death'
+    AND pet.npc_name='Howling Death'
     AND NOT EXISTS (SELECT 1 FROM npcpets other WHERE other.template_row=166200 AND other.owner!=p.owner)
     AND NOT EXISTS (SELECT 1 FROM npctemplate other WHERE other.template=t.template AND other.name!=t.name)
 );
@@ -26,15 +26,19 @@ INSERT OR ROLLBACK INTO rubbip_guard SELECT EXISTS (
          WHERE spellid IN (905100,905101,905102))=3
 );
 
-UPDATE npcs SET (npc_name,modelid,size,primary_weapon,secondary_weapon)=
-  (SELECT name,model,size,primary_model,secondary_model FROM petstats WHERE spellid=700823)
-WHERE id=166200 AND world=14;
-UPDATE npcpets SET pet='swarming death' WHERE owner='#166193' AND template_row=166200;
-UPDATE classtemplates SET abilities=(SELECT abilities FROM petstats WHERE spellid=700823),
+INSERT OR ROLLBACK INTO rubbip_guard SELECT NOT EXISTS (
+  SELECT 1 FROM classtemplates WHERE name='heroic guk test swarming death' AND source!='heroic-guk-test'
+);
+CREATE TEMP TABLE rubbip_test AS
+  SELECT * FROM classtemplates WHERE name='heroic guk howling death';
+UPDATE rubbip_test SET name='heroic guk test swarming death',
+  note='Swarming Death for Rubbip in the Heroic Guk test board instance', source='heroic-guk-test',
+  abilities=(SELECT abilities FROM petstats WHERE spellid=700823),
   (class,proc_chance,proc_damage,proc_name,proc_resist)=
   (SELECT t.class,t.proc_chance,t.proc_damage,t.proc_name,t.proc_resist FROM pettemplate p
-   JOIN classtemplates t ON t.name=p.template WHERE p.spell='swarming death' AND p.weapon=0)
-WHERE name=(SELECT template FROM npctemplate WHERE name='#166200');
-
+   JOIN classtemplates t ON t.name=p.template WHERE p.spell='swarming death' AND p.weapon=0);
+INSERT INTO classtemplates SELECT * FROM rubbip_test
+  WHERE NOT EXISTS (SELECT 1 FROM classtemplates WHERE name='heroic guk test swarming death');
+DROP TABLE rubbip_test;
 DROP TABLE rubbip_guard;
 COMMIT;

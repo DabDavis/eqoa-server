@@ -362,7 +362,7 @@ type MythicState struct {
 // encounterOpenLocked gives a new instance its dungeon's fight. Must be called with the lock held.
 func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	d := &w.dungeons.defs[in.def]
-	if w.gukWardEnabled && d.Key == "guk" && d.World == 14 {
+	if w.gukWardEnabled && d.Key == gukTestKey && d.World == 14 {
 		w.openBuggupLocked(in)
 		w.openShutakiLocked(in)
 	}

@@ -31,7 +31,7 @@ func (w *World) assassinFightLocked(n *NPC, now time.Time) *assassinFight {
 		return nil
 	}
 	in := w.dungeons.insts[n.Instance]
-	if in == nil || w.dungeons.defs[in.def].Key != "guk" {
+	if in == nil || w.dungeons.defs[in.def].Key != gukTestKey {
 		return nil
 	}
 	if in.assassin == nil {

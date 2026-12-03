@@ -68,6 +68,13 @@ func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 
 func (w *World) setDungeonInstanceLocked(p *Player, in *dungeonInst) {
 	d := &w.dungeons.defs[in.def]
+	if st, ok := w.dungeons.stays[p.CharServerID]; ok {
+		st.GukTest = 0
+		if d.Key == gukTestKey {
+			st.GukTest = in.id
+		}
+		w.dungeons.stays[p.CharServerID] = st
+	}
 	if p.Instance != in.id || p.World != d.World {
 		p.raidVisit = 0 // one moved within it stays the visitor it was
 	}

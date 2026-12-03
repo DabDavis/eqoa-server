@@ -299,6 +299,7 @@ type World struct {
 	homes homesState
 	// dungeons are the instanced raid dungeons in their world (dungeons.go)
 	dungeons       dungeonsState
+	gukTestBoard   EntityID
 	gukWardEnabled bool
 	// testReturns holds the GM-issued scroll's marks and cooldowns by character.
 	testReturns map[uint32]testReturn

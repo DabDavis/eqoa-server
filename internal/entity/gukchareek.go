@@ -28,7 +28,7 @@ func (w *World) isChareekLocked(n *NPC) bool {
 		return false
 	}
 	in := w.dungeons.insts[n.Instance]
-	return in != nil && w.dungeons.defs[in.def].Key == "guk"
+	return in != nil && w.dungeons.defs[in.def].Key == gukTestKey
 }
 
 func (n *NPC) chareekFight() *chareekFight {

@@ -237,6 +237,11 @@ func (w *World) makeCreaturePetLocked(owner, t *NPC, offset, slot int) *NPC {
 	c.SpawnFacing = owner.SpawnFacing
 	c.Instance = owner.Instance
 	c.petOf = owner.ServerID
+	if owner.gukTest && owner.CopyOf == 166193 && t.ServerID == 166200 {
+		c.gukTest = true
+		c.Name, c.ModelID, c.Size = "Swarming Death", 1851657770, 1.3
+		w.applyTemplateLocked(c)
+	}
 	if owner.gukProtected {
 		c.setGukProtection(true)
 	}

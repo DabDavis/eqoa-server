@@ -42,7 +42,7 @@ func (w *World) ConfigureGukWard(shard string) {
 }
 
 func (w *World) openGukWardLocked(in *dungeonInst) {
-	if w.gukWardEnabled && w.dungeons.defs[in.def].Key == "guk" {
+	if w.gukWardEnabled && w.dungeons.defs[in.def].Key == gukTestKey {
 		w.restoreGukCourtLocked(in, gukCasters[rand.IntN(len(gukCasters))])
 	}
 }
@@ -51,7 +51,7 @@ func (w *World) openGukWardLocked(in *dungeonInst) {
 // A missing or dead copy leaves the passage open.
 func (w *World) restoreGukCourtLocked(in *dungeonInst, row EntityID) {
 	d := w.dungeons.defs[in.def]
-	if !w.gukWardEnabled || d.World != 14 || d.Key != "guk" {
+	if !w.gukWardEnabled || d.World != 14 || d.Key != gukTestKey {
 		return
 	}
 	// Bind the King's court by original spawn, including after an open ward is restored.

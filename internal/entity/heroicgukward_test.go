@@ -28,7 +28,11 @@ func gukWardRig(t *testing.T, shard string) *dungeonsRig {
 
 func enterGukWard(t *testing.T, r *dungeonsRig, i int) *dungeonInst {
 	t.Helper()
-	if why, ok := r.w.DungeonEnter(r.ss[i], "guk", r.now); !ok {
+	key, via := "guk", ""
+	if r.w.gukWardEnabled {
+		key, via = gukTestKey, GukTestBoardName
+	}
+	if why, ok := r.w.DungeonEnterVia(r.ss[i], key, via, r.now); !ok {
 		t.Fatal(why)
 	}
 	r.land()
@@ -138,6 +142,12 @@ func TestGukWardKeepAndScope(t *testing.T) {
 		fresh := gukWardRig(t, shard)
 		fresh.w.RestoreDungeons(k)
 		got := fresh.w.dungeons.insts[in.id]
+		if shard == "live" {
+			if got != nil {
+				t.Fatal("Heirloom test instance restored on Live")
+			}
+			return
+		}
 		if got == nil || (got.gukWard != nil) != wantClosed {
 			t.Fatalf("restore on %s, wanted closed %v", shard, wantClosed)
 		}
@@ -146,9 +156,6 @@ func TestGukWardKeepAndScope(t *testing.T) {
 		}
 		if shard == "heirloom" && !wantClosed && len(got.gukCourt) != len(in.gukCourt) {
 			t.Fatal("open ward lost its linked court on restore")
-		}
-		if shard == "live" && len(got.gukCourt) > 0 {
-			t.Fatal("court linked on Live")
 		}
 	}
 	check("heirloom", true)

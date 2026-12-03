@@ -99,3 +99,52 @@ func TestACreatureOfTheWaterTakesUpNoOneOnTheLand(t *testing.T) {
 		t.Error("the ray did not attack the player in the water with it")
 	}
 }
+
+// The owner, 2026-12-03: the Isle of Dread's Megaladon killed from the shore.
+// A creature of the water fighting a pet in the water
+// with it, while the pet's owner (on its hate list too, having cast at
+// it) stands dry on the beach out of its reach, gives up at chaseHeld and goes
+// home, whole again there. The controls: the owner in the water, and the owner
+// wading at the edge, keep the fight on.
+func TestACreatureOfTheWaterGivesUpWhenItsPlayersStandOnTheShore(t *testing.T) {
+	fight := func(px, py float32, secs int) (ray *NPC, gaveUp time.Duration) {
+		w := beachWorld(t, true)
+		ray = addNPC(w, 100, "Megaladon", 2015, 1000, creatureModel, 0)
+		ray.Y, ray.SpawnY = 45, 45 // a swimmer over the sea floor at 40
+		pet := addNPC(w, 101, "Goran's pet", 2012, 1000, creatureModel, 0)
+		pet.Y = 45
+		p := w.Players[1]
+		pet.Owner = p.ServerID
+		p.X, p.Y, p.HP = px, py, 100
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if !w.staysInWaterLocked(ray) {
+			t.Fatalf("the ray at (%.1f, %.1f) is not a creature of the water in it", ray.X, ray.Y)
+		}
+		ray.Threats = map[EntityID]int64{pet.ServerID: 500, p.ServerID: 100}
+		ray.CurrentEnemy = pet.ServerID
+		start := time.Unix(1_800_000_000, 0)
+		now := start
+		ray.chase.on, ray.chase.fromX, ray.chase.fromY, ray.chase.fromZ = true, ray.X, ray.Y, ray.Z
+		for i := 0; i < secs*10; i++ {
+			now = now.Add(100 * time.Millisecond)
+			ray.chase.last = now.Add(-100 * time.Millisecond)
+			if _, give := w.chaseLocked(ray, pet.X, pet.Y, pet.Z, 0, 0, now); give {
+				return ray, now.Sub(start)
+			}
+		}
+		return ray, 0
+	}
+
+	// the owner dry on the beach, 25 off: the ray gives up on the pet
+	if _, gaveUp := fight(1990, 60, 20); gaveUp < chaseHeld || gaveUp > chaseHeld+time.Second {
+		t.Errorf("its player dry on the shore: the ray gave up after %v; want chaseHeld (%v)", gaveUp, chaseHeld)
+	}
+	// the controls: the owner in the water, and wading at the edge
+	if _, gaveUp := fight(2020, 46, 20); gaveUp != 0 {
+		t.Errorf("its player in the water: the ray gave up after %v; want the fight kept", gaveUp)
+	}
+	if _, gaveUp := fight(2000.5, beachFloor(2000.5), 20); gaveUp != 0 {
+		t.Errorf("its player wading at the edge (y %.2f): the ray gave up after %v; want the fight kept", beachFloor(2000.5), gaveUp)
+	}
+}

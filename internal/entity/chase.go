@@ -150,6 +150,11 @@ type chaseState struct {
 	// wetHome is a way home whose dry search found nothing: the rest of it as
 	// before, through the water where that is the way (landwater.go)
 	wetHome bool
+	// edgeHeld is a creature of the water held at its edge this tick, its enemy
+	// out of its reach (waterEdgeLocked), kept on its way home from there:
+	// nothing passes between it and anyone out of its reach (water.go's
+	// edgeHeldFrom)
+	edgeHeld bool
 }
 
 // chaseHeld is how long a chase's steps may be refused, the ground in their way
@@ -263,6 +268,7 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 		npc.chase = chaseState{on: true, fromX: fx, fromY: fy, fromZ: fz}
 	}
 	npc.chase.returning = false
+	npc.chase.edgeHeld = false // set again while its edge holds it (waterEdgeLocked)
 	if w.liftOutLocked(npc) {
 		log.Printf("Chase: %s was in the ground at (%.1f, %.1f, %.1f): set on the floor over it", npc.Name, npc.X, npc.Y, npc.Z)
 	}
@@ -341,6 +347,12 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 				held = now
 			}
 			npc.chase.heldSince = held
+			if w.staysInWaterLocked(npc) && !w.waterAtLocked(npc.World, x, y+bodyAbove, z) {
+				// a creature of the water under an enemy wading on a shelf over it
+				// (the Isle of Dread's shallows, Megaladon's: water.go): held at its
+				// edge, nothing passes between them while it is
+				npc.chase.edgeHeld = true
+			}
 			return false, now.Sub(held) >= chaseHeld
 		}
 		return d <= reach, false
@@ -418,19 +430,22 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 
 // waterEdgeLocked is a creature of the water held at the water's edge in its
 // chase of an enemy at (x, y, z), d off: standing, turned to it. An enemy in
-// the water, or wading at the edge, within its reach it fights; one out on the
-// dry land it cannot reach (no hit passes the edge: apartLocked), and once it
+// the water, or wading at the edge, within its reach it fights; one out of its
+// reach, on the dry land or wading in shallows it cannot come to, it cannot
+// fight (nothing passes between them: water.go's edgeHeldFrom), and once it
 // has stood so for chaseHeld it breaks off and goes home, as a chase the
 // ground holds does (Heirloom petitions 2189/2190, the owner, 2026-11-15: "the
-// sting rays chased players out of water at isle of dread"). Must be called
-// with the lock held.
+// sting rays chased players out of water at isle of dread"). A wader out of its
+// reach held it at its edge for ever, unhit and unhitting (Heirloom, 2026-12-03:
+// water.go). Must be called with the lock held.
 func (w *World) waterEdgeLocked(npc *NPC, x, y, z, d, reach float32, held, now time.Time) (inReach, giveUp bool) {
 	if npc.moving() {
 		npc.stopMoving()
 	}
-	if w.wetAtLocked(npc.World, x, y, z) {
-		return d <= reach, false // its enemy in the water with it
+	if d <= reach && w.wetAtLocked(npc.World, x, y, z) {
+		return true, false // its enemy in the water with it, in its reach
 	}
+	npc.chase.edgeHeld = true
 	if npc.porter() {
 		return false, false // it waits at the edge, its hate kept, never whole by giving up (port.go)
 	}
@@ -572,6 +587,7 @@ func (w *World) returningHas(npc *NPC) bool {
 // raid").
 func (w *World) atHomeLocked(npc *NPC) {
 	npc.chase.returning = false
+	npc.chase.edgeHeld = false // home: its edge's hold over (water.go)
 	if npc.chase.evaded {
 		w.wholeAgainLocked(npc) // a fight it gave up: whole again
 	}
@@ -596,6 +612,7 @@ func (w *World) homeSystem(now time.Time) {
 		if w.NPCs[npc.ServerID] != npc || npc.Dead || !npc.chase.returning || npc.CurrentEnemy != 0 {
 			if npc.CurrentEnemy == 0 {
 				npc.chase.returning = false
+				npc.chase.edgeHeld = false
 			}
 			continue
 		}

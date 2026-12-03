@@ -31,6 +31,7 @@ import (
 
 // ArtRecipe is what goes into a patch art file (tools/art/*.json).
 type ArtRecipe struct {
+	GukBarriers   bool       `json:"guk_barriers,omitempty"`
 	AssassinSmoke bool       `json:"assassin_smoke,omitempty"`
 	Shutaki       bool       `json:"shutaki,omitempty"`
 	Note          string     `json:"note,omitempty"`
@@ -169,27 +170,35 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 		built.Brought = append(built.Brought, brought)
 	}
 
+	var sprites []*node
 	if r.Shutaki || r.AssassinSmoke {
-		sprites, err := gukEncounterArt(src, r)
+		sprites, err = gukEncounterArt(src, r)
 		if err != nil {
 			return fail(err)
 		}
-		for _, n := range sprites {
-			rootID := word(n.child(0x2001).tail, 0)
-			if old := reg[rootID]; old != nil && bytes.Equal(recordBytes(old), recordBytes(n)) {
-				continue
-			}
-			var conflict uint32
-			registers(n, func(id uint32, m *node) {
-				if reg[id] != nil {
-					conflict = id
-				}
-			})
-			if conflict != 0 {
-				return fail(fmt.Errorf("Guk encounter art conflicts at %#x", conflict))
-			}
-			added = append(added, n)
+	}
+	if r.GukBarriers {
+		barriers, err := gukBarrierArt(src)
+		if err != nil {
+			return fail(err)
 		}
+		sprites = append(sprites, barriers...)
+	}
+	for _, n := range sprites {
+		rootID := word(n.child(0x2001).tail, 0)
+		if old := reg[rootID]; old != nil && bytes.Equal(recordBytes(old), recordBytes(n)) {
+			continue
+		}
+		var conflict uint32
+		registers(n, func(id uint32, m *node) {
+			if reg[id] != nil {
+				conflict = id
+			}
+		})
+		if conflict != 0 {
+			return fail(fmt.Errorf("Guk encounter art conflicts at %#x", conflict))
+		}
+		added = append(added, n)
 	}
 
 	// a DictID a resident file registers as other bytes would be drawn as

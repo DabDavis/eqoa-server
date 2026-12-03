@@ -399,6 +399,50 @@ func TestRehabStatPointsResetAlwaysFree(t *testing.T) {
 	}
 }
 
+// A stat point reset takes with the points the masteries they held up (the
+// player's report of 2026-12-02: STR trained to buy Brawn, reset, spent
+// elsewhere, Brawn kept): said before it is done, then each one unlearned, its
+// points back, its row gone. The control: a rank the points did not hold up
+// (Brawn 1 on an untrained STR, a GM's grant) is left.
+func TestRehabStatPointsResetTakesTheMasteriesTheyHeldUp(t *testing.T) {
+	f := newRehabFixture(t)
+	f.spendTraining(25, 3) // STR 75 + 25: Brawn 1's 100
+	f.giveMastery()
+	f.tw.w.RestoreCMs(f.tw.s, []database.OwnedCM{{ID: 1, Cost: 10}})
+	f.resets()
+	m := f.pick(1)
+	if !rehabSays(m, "Some of your masteries stand on the stats those points gave") || !rehabSays(m, "spend again: Brawn 1.") {
+		t.Fatalf("the reset's words: %q", m)
+	}
+	m = f.pick(0)
+	if len(f.tw.p.CMs) != 0 || f.tw.p.Mastery.Points != 100 || f.tw.p.Mastery.Spent != 0 {
+		t.Fatalf("after: %v %+v (%q)", f.tw.p.CMs, f.tw.p.Mastery, m)
+	}
+	if owned, _ := f.store.LoadOwnedCMs(f.sid); len(owned) != 0 {
+		t.Errorf("the rank kept in its rows: %v", owned)
+	}
+	if row, _ := f.store.LoadMastery(f.sid); row.Points != 100 || row.Spent != 0 {
+		t.Errorf("the points' row: %+v", row)
+	}
+	if !rehabSays(m, "28 training points are yours to spend again. 1 mastery that needed those stats is unlearned, and 10 mastery points are yours to spend again.") {
+		t.Errorf("the lines: %q", m)
+	}
+
+	f.tw.p.UnusedTP = 0
+	f.exec(`UPDATE characters SET unusedTP = 0 WHERE serverid = ?`, f.sid)
+	f.spendTraining(0, 10) // STR untrained: Brawn 1 given, not held up by it
+	f.giveMastery()
+	f.tw.w.RestoreCMs(f.tw.s, []database.OwnedCM{{ID: 1, Cost: 10}})
+	f.resets()
+	if m := f.pick(1); rehabSays(m, "Some of your masteries") {
+		t.Errorf("the control's words: %q", m)
+	}
+	m = f.pick(0)
+	if len(f.tw.p.CMs) != 1 || !rehabSays(m, "10 training points are yours to spend again.") || rehabSays(m, "unlearned") {
+		t.Errorf("the control: %v (%q)", f.tw.p.CMs, m)
+	}
+}
+
 // Both together, free every time: four in a row with the GMs' old prices
 // set, each counted as one of each kind, the purse untouched; with only the
 // masteries to reset, both does them alone (said so).

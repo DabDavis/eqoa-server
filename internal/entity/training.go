@@ -183,33 +183,37 @@ func (w *World) LiveTrainingPoints(id EntityID) (unused, total int, ok bool) {
 }
 
 // TakeBackTraining undoes the training of an online character (a GM's
-// training reset, handlers/gmresets.go): each stat's base lowered by the
-// points it had taken (spent, STR..CHA, as the character's tp columns held
-// them: its base is its race's and class's plus those), never below its
-// race's and class's (what its next login makes of the columns at 0, should a
-// hand's edit of them have left the game's base behind), the points added to
-// its unspent ones, the stats, maxima, hit points and power worked out again
-// and the stat channel sent again. It gives the unspent points before and
-// after and the total; false when the character is not in the world.
-func (w *World) TakeBackTraining(serverID uint32, spent [7]int) (before, after, total int, ok bool) {
+// training reset, handlers/gmresets.go, and a rehabilitator's): each stat's
+// base lowered by the points it had taken (spent, STR..CHA, as the character's
+// tp columns held them: its base is its race's and class's plus those), never
+// below its race's and class's (what its next login makes of the columns at 0,
+// should a hand's edit of them have left the game's base behind), the points
+// added to its unspent ones, the masteries the base left no longer holds up
+// taken away and what they cost given back (statlapse.go: lapsed, nothing for
+// none; the caller keeps them and tells the client), the stats, maxima, hit
+// points and power worked out again and the stat channel sent again. It gives
+// the unspent points before and after and the total; false when the character
+// is not in the world.
+func (w *World) TakeBackTraining(serverID uint32, spent [7]int) (before, after, total int, lapsed CMResult, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.playerByCharacterLocked(serverID)
 	if p == nil {
-		return 0, 0, 0, false
+		return 0, 0, 0, CMResult{}, false
 	}
-	bs := LookupBaseStats(p.Race, p.Class)
-	floor := [7]int{bs.Str, bs.Sta, bs.Agi, bs.Dex, bs.Wis, bs.Int, bs.Cha}
-	base := []*int{&p.BaseStr, &p.BaseSta, &p.BaseAgi, &p.BaseDex, &p.BaseWis, &p.BaseInt, &p.BaseCha}
+	base := trainingTakenBase(p, spent)
+	lapses := w.trainingLapsesLocked(p, base) // on the base before it is lowered
+	p.BaseStr, p.BaseSta, p.BaseAgi, p.BaseDex, p.BaseWis, p.BaseInt, p.BaseCha =
+		base[0], base[1], base[2], base[3], base[4], base[5], base[6]
 	refund := 0
-	for i, v := range spent {
-		*base[i] = max(*base[i]-v, floor[i])
+	for _, v := range spent {
 		refund += v
 	}
 	before = p.UnusedTP
 	p.UnusedTP += refund
 	p.TotalTP = max(p.TotalTP, p.UnusedTP)
+	lapsed = w.takeLapsedCMsLocked(p, lapses)
 	p.RecalcStats(false)
 	p.StatsDirty = true
-	return before, p.UnusedTP, p.TotalTP, true
+	return before, p.UnusedTP, p.TotalTP, lapsed, true
 }

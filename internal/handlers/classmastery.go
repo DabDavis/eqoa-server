@@ -769,11 +769,27 @@ func (h *ClassMasteryHandler) resetMasteries(who *session.Session) cmReset {
 	if len(res.Removed) == 0 {
 		return out
 	}
+	if err := h.keepRemoved(who, p, res); err != nil {
+		log.Printf("GM: the mastery reset of '%s' not kept: %v", p.Name, err)
+		out.notKept = err
+		return out
+	}
+	SendColoredChat(who, MasteryResetText, 255, 255, 0)
+	log.Printf("GM: masteries of '%s' reset, %d ranks, %d points back (%s)", p.Name, len(res.Removed), res.Paid, entity.MasteryLine(res.Mastery))
+	return out
+}
+
+// keepRemoved keeps ranks the game took from the player of session who and
+// gave back what they cost (res: a reset's, or the ranks a training reset
+// left without their stats, entity.TakeBackTraining), and tells its client as
+// the disc's reads a removal: their rows gone and the points kept, the
+// abilities they added out of the book and those they replaced back, Recv06 a
+// rank (0x1402 sub-op 6, the stats the masteries left), then the points
+// (sub-op 3). The error is the rows not kept (nothing else done then).
+func (h *ClassMasteryHandler) keepRemoved(who *session.Session, p *entity.Player, res entity.CMResult) error {
 	if h.store != nil {
 		if err := h.store.RemoveCMs(p.CharServerID, res.Removed, MasteryRow(res.Mastery)); err != nil {
-			log.Printf("GM: the mastery reset of '%s' not kept: %v", p.Name, err)
-			out.notKept = err
-			return out
+			return err
 		}
 	}
 	list := h.gameWorld.CMList(who, h.cmKnowsOf(p))
@@ -790,9 +806,7 @@ func (h *ClassMasteryHandler) resetMasteries(who *session.Session) cmReset {
 		}))
 	}
 	queueReliable(who, protocol.OpcodeClassMasteryServer, cmPoints(res.Mastery))
-	SendColoredChat(who, MasteryResetText, 255, 255, 0)
-	log.Printf("GM: masteries of '%s' reset, %d ranks, %d points back (%s)", p.Name, len(res.Removed), res.Paid, entity.MasteryLine(res.Mastery))
-	return out
+	return nil
 }
 
 // ranksOf is the catalog's ranks of the ids (one it lacks left out).

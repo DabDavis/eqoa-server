@@ -14,6 +14,7 @@ const (
 	buggupRow       EntityID = 166042
 	buggupShellName          = "Summoner Buggup (Ward)"
 	buggupGap                = 5 * time.Second
+	buggupPulsePct           = 30
 	buggupFacing             = 1.59534
 )
 
@@ -52,6 +53,7 @@ const (
 
 type buggupTrial struct {
 	seals             [2][2]EntityID
+	blockers          [2]EntityID
 	phase             buggupPhase
 	boss, player, pet EntityID
 	order             [4]int
@@ -142,7 +144,7 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	p := w.buggupPlayerLocked(b, f.player)
-	if p == nil || (f.phase == buggupFighting && b.CurrentEnemy == 0) {
+	if p == nil {
 		w.resetBuggupLocked(f, b)
 		return
 	}
@@ -153,6 +155,10 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 	}
 	f.player = p.ServerID
 	switch f.phase {
+	case buggupFighting:
+		if b.CurrentEnemy == 0 {
+			w.addThreatLocked(b, p.ServerID, 1)
+		}
 	case buggupWalking:
 		if distXZ(b.X, b.Z, buggupPool.X, buggupPool.Z) > 0.15 {
 			return
@@ -355,18 +361,17 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 	inside := func(x, y, z float32) bool {
 		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, worlds.BuggupLaneHalfWidth) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
 	}
-	// Four pulses over two seconds. Together they cost 24% of maximum HP
-	// before the active element's resist, giving a solo player room to recover.
+	// Each of the four pulses checks the lane and the active element's resist again.
 	name := e.name + " totem"
 	for _, q := range w.Players {
 		if !q.IsDead() && !q.respawnPending() && !q.visitsRaid(b.Instance) && w.npcSharesLocked(b, q) && inside(q.X, q.Y, q.Z) {
-			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*6/100), e.resist, f.fx, now)
+			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*buggupPulsePct/100), e.resist, f.fx, now)
 		}
 	}
 	for _, ms := range w.allMercsLocked() {
 		m := ms.npc
 		if m != nil && !m.Dead && w.npcsShareLocked(b, m) && inside(m.X, m.Y, m.Z) {
-			w.creatureProcPetHitStatLocked(b, m, name, max(1, m.MaxHP*6/100), e.resist, f.fx, now)
+			w.creatureProcPetHitStatLocked(b, m, name, max(1, m.MaxHP*buggupPulsePct/100), e.resist, f.fx, now)
 		}
 	}
 	f.hits++

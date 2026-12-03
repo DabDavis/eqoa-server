@@ -2,6 +2,7 @@ package entity
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,6 +14,11 @@ func startBuggupTest(t *testing.T) (*dungeonsRig, *dungeonInst, *NPC) {
 	t.Helper()
 	r := gukWardRig(t, "heirloom")
 	in := enterGukWard(t, r, 0)
+	return r, in, engageBuggupTest(t, r, in)
+}
+
+func engageBuggupTest(t *testing.T, r *dungeonsRig, in *dungeonInst) *NPC {
+	t.Helper()
 	w, p, f := r.w, r.ps[0], in.buggup
 	b := w.NPCs[f.boss]
 	w.templates.sheets = map[int]*petSheet{}
@@ -38,7 +44,7 @@ func startBuggupTest(t *testing.T) (*dungeonsRig, *dungeonInst, *NPC) {
 	if !b.buggupShell || f.phase != buggupWave || distXZ(b.X, b.Z, buggupPool.X, buggupPool.Z) > .15 {
 		t.Fatalf("did not walk to the mark: %v %v, phase %v", b.X, b.Z, f.phase)
 	}
-	return r, in, b
+	return b
 }
 
 func TestBuggupFullTrial(t *testing.T) {
@@ -51,6 +57,10 @@ func TestBuggupFullTrial(t *testing.T) {
 	spectator := r.ps[1]
 	spectator.X, spectator.Y, spectator.Z = p.X, p.Y, p.Z
 	otherHP := spectator.HP
+	merc := &NPC{ServerID: w.allocFreeIDLocked(), Owner: p.ServerID, World: 14, Instance: in.id, HP: 10000, MaxHP: 10000}
+	merc.merc = &mercState{owner: p, npc: merc, body: &Player{HP: merc.HP, MaxHP: merc.MaxHP}}
+	w.putNPCLocked(merc)
+	w.mercs = map[EntityID][]*mercState{p.ServerID: {merc.merc}}
 	seen := map[int]bool{}
 	for i := 0; i < 4; i++ {
 		idx := f.order[i]
@@ -84,13 +94,15 @@ func TestBuggupFullTrial(t *testing.T) {
 			t.Fatal("floor extends beyond or falls short of the damage zone")
 		}
 		p.X, p.Y, p.Z = b.X+4*f.beam.dx, b.Y, b.Z+4*f.beam.dz
+		merc.X, merc.Y, merc.Z, merc.HP = p.X, p.Y, p.Z, merc.MaxHP
+		p.HP = p.MaxHPNow()
 		old := p.HP
 		w.stepBuggupLocked(in, f.impact.Add(-time.Millisecond))
 		if p.HP != old {
 			t.Fatal("damage before the warning ended")
 		}
 		w.stepBuggupLocked(in, f.impact)
-		if p.HP >= old || spectator.HP != otherHP {
+		if merc.HP != 7000 || old-p.HP != p.MaxHPNow()*30/100 || spectator.HP != otherHP {
 			t.Fatal("lane failed to hit in-instance player only", p.HP, old)
 		}
 		p.X += 10 * f.beam.dz
@@ -174,6 +186,7 @@ func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 	r, in, b := startBuggupTest(t)
 	w, p, f := r.w, r.ps[0], in.buggup
 	first, next := f.impact, f.nextCast
+	p.X, p.Z = b.X-8*f.beam.dx, b.Z-8*f.beam.dz
 	for i := 0; i < mythicBeamHits; i++ {
 		w.stepBuggupLocked(in, first.Add(time.Duration(i)*mythicBeamEvery))
 	}
@@ -292,5 +305,84 @@ func TestBuggupPoolMud(t *testing.T) {
 	move(buggupWater.X, buggupWater.Y, buggupWater.Z)
 	if p.buggupMud != 0 {
 		t.Fatal("idle pool slowed the player")
+	}
+}
+
+func TestBuggupFourPlayerDoorSeals(t *testing.T) {
+	r := gukWardRigWithPlayers(t, "heirloom", 5)
+	w := r.w
+	party, visitor := r.ps[:4], r.ps[4]
+	r.group(party...)
+	in := enterGukWard(t, r, 0)
+	for i := 1; i < len(party); i++ {
+		if enterGukWard(t, r, i) != in {
+			t.Fatal("party split between instances")
+		}
+	}
+	enterGukWard(t, r, 4)
+	boss := engageBuggupTest(t, r, in)
+	trial := in.buggup
+	for _, p := range r.ps {
+		w.putAtLocked(p, 14, buggupFront.X, buggupFront.Y, buggupFront.Z)
+	}
+	// More nearby actors than the retail client can display, even before
+	// the pet's totems and lane markers enter view.
+	for i := 0; i < 30; i++ {
+		n := &NPC{ServerID: w.allocFreeIDLocked(), World: 14, Instance: in.id, X: buggupFront.X, Y: buggupFront.Y, Z: buggupFront.Z, HP: 1, MaxHP: 1}
+		w.putNPCLocked(n)
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	}
+	w.visibilitySystem()
+	var seals []EntityID
+	for i, row := range trial.seals {
+		seals = append(seals, row[:]...)
+		seals = append(seals, trial.blockers[i])
+	}
+	for i, p := range r.ps {
+		visible := GetOrCreateVisibility(r.ss[i]).ChannelEntity
+		for _, id := range seals {
+			if slices.Contains(visible, id) != (p != visitor) {
+				t.Fatalf("incorrect visibility of seal %d for %s", id, p.Name)
+			}
+		}
+		for _, d := range buggupDoors {
+			for _, along := range []float32{d.low + .05, d.low + 3, d.low + 5.95} {
+				ax, az := d.axes(d.plane-5, along)
+				bx, bz := d.axes(d.plane+5, along)
+				for _, h := range []float32{d.floor + .1, d.floor + 5.9} {
+					_, out := w.blockerBetweenLocked(p, 14, ax, h, az, bx, h, bz, r.now)
+					_, back := w.blockerBetweenLocked(p, 14, bx, h, bz, ax, h, az, r.now)
+					if out != (p != visitor) || back != out {
+						t.Fatalf("incorrect collision at %v for %s", d, p.Name)
+					}
+				}
+			}
+		}
+	}
+	for wave := 0; wave < 4; wave++ {
+		w.killNPC(w.NPCs[trial.pet])
+		w.stepBuggupLocked(in, r.now)
+		if wave < 3 {
+			r.now = r.now.Add(buggupGap)
+			w.stepBuggupLocked(in, r.now)
+		}
+	}
+	party[0].HP = 0
+	boss.Threats, boss.CurrentEnemy = nil, 0
+	w.stepBuggupLocked(in, r.now)
+	if trial.phase != buggupFighting || boss.CurrentEnemy != party[1].ServerID {
+		t.Fatal("losing the first target interrupted the fight")
+	}
+	for _, id := range seals {
+		if w.NPCs[id] == nil {
+			t.Fatal("losing the target opened a door")
+		}
+	}
+	w.killNPC(boss)
+	w.stepBuggupLocked(in, r.now)
+	for _, id := range seals {
+		if w.NPCs[id] != nil {
+			t.Fatal("encounter left a door closed")
+		}
 	}
 }

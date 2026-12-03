@@ -5,6 +5,7 @@ import (
 	"math/rand"
 	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -475,5 +476,187 @@ func TestThanksgivingKillRulesOnlyForTheEventsQuests(t *testing.T) {
 	thanksgivingQuests.Store(&loaded)
 	if stepKill(&database.QuestStep{Quest: turkeyQuest, Kind: database.StepKill, Target: "a rat"}, rat) {
 		t.Error("the event's King step took a rat")
+	}
+}
+
+// A Stuffing taken off the King's corpse does his kill step as the kill does, for a
+// player on that step alone, whoever the kill was credited to; a player on it stays
+// on it while his corpse lies, as on a loot step, and is put back once it is gone.
+// The controls: another item, the steps before and after it, the credited kill as
+// before, and another shard's quest of the same id.
+func TestStuffingLootedCountsAsTheKingsKill(t *testing.T) {
+	f := newQuestFixture(t)
+	w := f.tw.w
+	w.NPCs[704] = &entity.NPC{ServerID: 704, Name: "Turkey King", HP: 100, MaxHP: 100, Level: 5, NPCType: 0x80, X: 100, Y: 50, Z: 100, World: 0}
+	e := NewTriggerEngine(f.db, w, f.tw.mgr, f.inv)
+	triggerEngine.Store(e)
+	t.Cleanup(func() { triggerEngine.CompareAndSwap(e, nil) })
+	f.exec(`INSERT INTO gmtriggers (slot, name, world, steps) VALUES (23, 'King Fight', -1, '[{"do":"spawn","npc":"Turkey King","hostile":true,"minutes":30}]')`)
+	if err := e.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, offer, accept, source) VALUES (?, 'The King', 1, 'Nobody', 'x', 'y', ?)`, turkeyQuest, thanksgivingSource)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, events) VALUES (?, 1, 'talk', 'Herald', 'Find the King.',
+		'[{"on":"done","do":"trigger","trigger":"King Fight"}]')`, turkeyQuest)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES (?, 2, 'kill', 'Turkey King', 'Defeat the King.')`, turkeyQuest)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, items) VALUES (?, 3, 'give', 'Santa Claus', 'Take one Stuffing to Santa.', '1000811')`, turkeyQuest)
+	reload := func() {
+		t.Helper()
+		if err := f.qe.Reload(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reload()
+	check := func(what string, want int) {
+		t.Helper()
+		if step, done := f.progress(turkeyQuest); step != want || done != 0 {
+			t.Fatalf("%s: step %d done %d, want step %d", what, step, done, want)
+		}
+	}
+	set := func(step int) {
+		t.Helper()
+		if _, err := f.qe.SetCharacterQuest(f.sid, turkeyQuest, QuestSetStep, step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	looted := func(pattern int) { f.qe.Looted(f.tw.s, f.tw.p, pattern, 1) }
+
+	set(1)
+	looted(stuffing)
+	check("Stuffing looted before the kill step", 1)
+	set(2)
+	looted(f.bone)
+	check("another item looted on it", 2)
+	f.msgs()
+	looted(stuffing)
+	check("Stuffing looted on it", 3)
+	if m := strings.Join(f.msgs(), "|"); !strings.Contains(m, "Take one Stuffing to Santa.") || !strings.Contains(m, questFinished) {
+		t.Fatalf("the player was not told as for a kill: %s", m)
+	}
+	looted(stuffing)
+	check("Stuffing looted after it", 3)
+
+	// the credited kill does it as before, and a Stuffing looted then does nothing more
+	set(2)
+	f.qe.killed(entity.KillCredit{NPCName: "Turkey King", NPCID: 4000, OriginalRow: 197601, Died: time.Now(),
+		Players: []entity.KillPlayer{{Session: f.tw.s, ServerID: f.sid, Name: "Talker"}}})
+	check("the credited kill", 3)
+	looted(stuffing)
+	check("Stuffing looted after the kill", 3)
+
+	// another group's kill: the run over and his corpse lying, the step waits for it
+	corpse := &entity.NPC{ServerID: 705, Name: "Turkey King", Temporary: true, Dead: true, DeathTime: time.Now()}
+	w.NPCs[705] = corpse
+	set(2)
+	at := time.Now().Add(time.Hour) // past any check the engine's own second makes
+	wait := func() {
+		at = at.Add(time.Hour)
+		for _, d := range []time.Duration{0, strandGrace + time.Second, 7 * time.Minute} {
+			f.qe.checkStranded(at.Add(d))
+		}
+	}
+	wait()
+	check("his corpse lying", 2)
+	looted(stuffing)
+	check("Stuffing looted off another group's kill", 3)
+
+	// the corpse gone unlooted: put back as ever, and a Stuffing does not do the step before
+	set(2)
+	corpse.CorpseGone = time.Now()
+	wait()
+	check("his corpse gone", 1)
+	looted(stuffing)
+	check("Stuffing looted once put back", 1)
+
+	// another shard's quest of the id: its kill step is no Stuffing's, and waits for no corpse
+	f.exec(`UPDATE quests SET source='gm' WHERE questid=?`, turkeyQuest)
+	reload()
+	set(2)
+	corpse.CorpseGone = time.Time{}
+	looted(stuffing)
+	check("another quest of the id", 2)
+	wait()
+	check("another quest of the id, a corpse lying", 1)
+}
+
+// The event's own rows and the loot window's own take: the King's kill credited to
+// another group alone, his run over, a player of the fight with no credit still on
+// the kill step when the corpse opens to them, done by one Stuffing taken off it
+// and finished with it at Santa's tree.
+func TestThanksgivingUncreditedLooterFinishes(t *testing.T) {
+	f, e := holidayTestFixture(t)
+	w, player := f.tw.w, f.tw.p
+	check := func(what string, step, done int) {
+		t.Helper()
+		if s, d := f.progress(turkeyQuest); s != step || d != done {
+			t.Fatalf("%s: quest %d/%d, expected %d/%d", what, s, d, step, done)
+		}
+	}
+	if _, err := f.qe.SetCharacterQuest(f.sid, turkeyQuest, QuestSetStep, 4); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.now = func() time.Time { return now }
+	player.World, player.Y, player.Z = 0, 54.1, 15760
+	player.X = 25225
+	f.qe.checkReach()
+	player.X = 25217
+	f.qe.checkReach()
+	check("through the gate", 5, 0)
+	var king *entity.NPC
+	for i := 0; i < 40 && (king == nil || !king.EventAggro); i++ {
+		now = now.Add(2 * time.Second)
+		e.Tick()
+		for _, s := range e.runs[0].spawns {
+			if s.name == "Turkey King" {
+				king = w.NPCs[s.id]
+			}
+		}
+	}
+	if king == nil || !king.EventAggro {
+		t.Fatal("the King never turned hostile")
+	}
+	// killed by another group: no one on the quest is credited
+	king.HP, king.Dead, king.DeathTime = 0, true, time.Now()
+	f.qe.killed(entity.KillCredit{NPCName: "Turkey King", NPCID: king.ServerID, OriginalRow: 197601, Died: king.DeathTime,
+		Players: []entity.KillPlayer{{ServerID: f.sid + 1000, Name: "Stranger"}}})
+	check("another group's kill", 5, 0)
+	for i := 0; i < 20 && e.RunningNamed("The King's Last Thanksgiving"); i++ {
+		now = now.Add(5 * time.Second)
+		e.Tick()
+	}
+	if e.RunningNamed("The King's Last Thanksgiving") {
+		t.Fatal("the run outlived the King")
+	}
+	later := time.Now().Add(time.Hour)
+	for _, d := range []time.Duration{0, strandGrace + time.Second, 7 * time.Minute} {
+		f.qe.checkStranded(later.Add(d))
+	}
+	check("the run over, his corpse lying", 5, 0)
+
+	loot := NewNPCWindowHandler(f.tw.mgr, f.inv)
+	loot.SetGameWorld(w)
+	player.World, player.X, player.Y, player.Z = king.World, king.X+1, king.Y, king.Z
+	if !loot.OpenCorpse(f.tw.s, king) {
+		t.Fatal("the corpse did not open")
+	}
+	take := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeClientLoot)
+	take.SetData([]byte{0, 0, 0, 0, 1, 0, 0, 0})
+	if err := loot.HandleLootItem(f.tw.s, take); err != nil || f.held(stuffing) != 1 {
+		t.Fatalf("loot one parcel: %v, %d held", err, f.held(stuffing))
+	}
+	check("one Stuffing looted", 6, 0)
+	loot.closeLoot(f.tw.s)
+
+	santa := w.NPCs[190715]
+	player.World, player.X, player.Y, player.Z = santa.World, santa.X+1, santa.Y, santa.Z
+	f.msgs()
+	f.tw.talk(f.tw.add(2, santa))
+	if box := boxID(f.msgs()); box != 0 {
+		f.tw.pick(box, 0)
+	}
+	check("Santa", 0, 1)
+	if f.held(stuffing) != 0 || f.held(turkeyClub) != 1 {
+		t.Fatalf("Santa's exchange: %d Stuffing, %d clubs", f.held(stuffing), f.held(turkeyClub))
 	}
 }

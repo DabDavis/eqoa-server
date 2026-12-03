@@ -222,8 +222,10 @@ func (m *Mercs) addRanks(k *entity.MercKit, ranks []*entity.CMRank) (given []int
 	give, take := entity.CMAddBook(ranks)
 	out := map[int]bool{}
 	for _, a := range take {
-		if a.SpellID > 0 {
-			out[a.SpellID] = true
+		for _, id := range append([]int{a.SpellID}, a.Alts...) { // every form of it (entity.CMAbility.Alts)
+			if id > 0 {
+				out[id] = true
+			}
 		}
 	}
 	book := k.Spells[:0:0]

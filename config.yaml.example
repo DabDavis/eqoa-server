@@ -505,6 +505,11 @@ world:
   # An NPC of a faction (table npcfaction) attacks, and shows its con face, by
   # the player's standing with it. Unset: it does; false: no faction counts.
   # faction_aggro: true
+  # A creature of a fighting class (warrior to rogue) with no class template
+  # of its own crits and, from level 50 as a warrior or a monk, rampages by
+  # the roamer template's (entity/genericcrit.go). Unset: it does; false:
+  # only a template's creatures crit.
+  # creature_crits: true
 
   # How long a creature's corpse lies when nothing empties it (unset or 0: 3m),
   # and how long after its corpse goes the creature comes back (unset or 0:
@@ -846,6 +851,23 @@ gm:
   # frame it (nginx: Content-Security-Policy "frame-ancestors <public_url's
   # origin>" on that one file). Empty: no preview.
   # preview_url: "https://example.org/eqoa/play/fxview.html"
+
+  # A private wiki for GMs only (gmweb/wiki*.go): plain pages kept as checked
+  # zips in dir and served by a listener of its own (bind:port) behind a TLS
+  # proxy on a host name of its own (public_url, an origin with no path), which
+  # serves nothing else. GMs open it from the panel's Wiki page; admins (or an
+  # account given the wiki's upload permission) upload and roll back there, or
+  # with an upload key. Off unless enabled. dir is made mode 700 and must not
+  # be inside backup_dir, a repository or anything a web server shares.
+  # wiki:
+  #   enabled: false
+  #   port: 8083
+  #   public_url: "https://wiki.example.org"
+  #   dir: "/home/eqoa/gmwiki-store"
+  #   page_log_days: 90
+  #   keep_versions: 5
+  #   min_free_mb: 1024
+  #   upload_timeout: 15m
 
   # Personal boards: a private thread between one GM (and that GM's AI
   # agents, signed in as the account) and the operator's sessions on the box

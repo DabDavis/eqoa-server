@@ -122,5 +122,9 @@ func (db *SQLiteDB) CharactersOfClasses(classes []int) ([]ClassCharacter, error)
 		return nil, err
 	}
 	rows.Close()
+	subs := db.subGMCharacters()
+	for i := range out {
+		out[i].Sub = subs[out[i].Name]
+	}
 	return out, nil
 }

@@ -193,6 +193,14 @@ func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID, c *chanCache) {
 		}
 		return
 	}
+	if g := w.ghosts[id]; g != nil { // in no world, seen by a few (ghost.go)
+		e.kind, e.npc = chanNPC, g.npc
+		putGhost(e.base[:], g)
+		if !g.Mark {
+			e.dyes, e.key = w.npcDyesLocked(g.npc), g.npc.classKey()
+		}
+		return
+	}
 	if npc, ok := w.NPCs[id]; ok {
 		e.kind, e.npc = chanNPC, npc
 		buf := putNPCUpdate(e.base[:], 0, npc)

@@ -388,7 +388,7 @@ func shieldAnswers(effects []*ActiveEffect, bearerLevel, attackerLevel, resistOf
 		if intn(100) >= defProcChancePct {
 			continue
 		}
-		if intn(100) < procResistPct(bearerLevel, attackerLevel)-resistOff {
+		if ae.Rules.Resist != StatMind && intn(100) < procResistPct(bearerLevel, attackerLevel)-resistOff { // mind: never resisted
 			// resisted, it does the least it can (workbook.go's leastHarm)
 			resisted++
 			hits = append(hits, shieldHit{n: ae.Shield.ProcMin, name: ae.Name, proc: true, resist: ae.Rules.Resist})
@@ -431,7 +431,7 @@ func (w *World) playerShieldsLocked(sess *session.Session, p *Player, npc *NPC, 
 	}
 	// its worn items' answers (wornshield.go): their heals at a hit that
 	// killed the creature too, their damage only on one still standing
-	died = w.wornShieldsLocked(sess, p, npc) || died
+	died = w.wornShieldsLocked(sess, p, npc, now) || died
 	w.wornBuffsLocked(sess, p, now)
 	// the creature's own brand answers its hit, its caster's (markhit.go)
 	if !died {

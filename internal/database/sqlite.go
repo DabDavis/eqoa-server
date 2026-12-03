@@ -888,6 +888,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureSignText(); err != nil { // signtext.go
 		return err
 	}
+	if err := db.ensureLoreBooks(); err != nil { // lorebooks.go: the librarians' lore books (petition 3831)
+		return err
+	}
 	if err := db.ensureQuestNotYet(); err != nil { // questnotyet.go
 		return err
 	}
@@ -1030,6 +1033,9 @@ func (db *SQLiteDB) initSchema() error {
 		return err
 	}
 	if err := db.ensureCampfix(); err != nil { // campfix.go: the players' camp reports
+		return err
+	}
+	if err := db.ensureTesterSuggestions(); err != nil { // testersuggest.go: the testers' suggestions, for the GMs' review
 		return err
 	}
 	if err := db.ensureAccountOG(); err != nil { // ogaccount.go: [OG] accounts, chosen at creation

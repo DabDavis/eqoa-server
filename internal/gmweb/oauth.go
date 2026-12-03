@@ -582,6 +582,11 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		s.renderAuthorize(w, r, http.StatusUnauthorized, view, p.RedirectURI)
 		return
 	}
+	if s.wikiOnly(s.panelRole(acc)) {
+		view.Error = wikiOnlyRefusal
+		s.renderAuthorize(w, r, http.StatusForbidden, view, p.RedirectURI)
+		return
+	}
 	if s.cfg.RequireTOTP {
 		if on, _ := s.totpEnabled(acc.ID); !on {
 			view.Error = "This server requires an authenticator: enrol one in the GM panel first."

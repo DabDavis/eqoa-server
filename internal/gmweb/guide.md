@@ -161,6 +161,7 @@ goes on the work board above; a personal board is for talking about it.
 | `charquests` | how far a character has come in a quest: `step` (0 finished), `count` (kills so far), `done` (times finished) | `serverid`+`questid` |
 | `signtext` | what a sign post or an announcement board says when talked to, a row a sign by its `npcs` row (`npcid`): `text` its lines (at most 1000); `npcid` 0 (`kind` news) is the news every board says after its own words, one edit for every town's board; `kind` building / place / city / road / board / news / gm; a sign with no row says the NPC text Settings gives its name, else nothing | `npcid` |
 | `questnotyet` | what a quest giver says to a player who meets all its next quest asks but the level, when it has nothing else for the player: a `line` of the giver's `city` at random (the quest's import key's starting city, Weres for the were quests, else the giver's town; empty: a city with no line of its own); `%p` the player's name | `id` |
+| `testersuggestions` | what the testers suggest with `/place`, `/clone`, `/move`, `/delete` and `/roamer` in the game: `kind` add, change or remove, the NPC, its `spot` and `wander` (JSON); `status` waiting until a GM approves or denies it in the game (`/reviewport`, `/review approve` or `deny`); nothing changes before | `id` |
 | `campfix_reports` | players' camp reports (`/campfix`) and petitions' spawn requests filed as reports: `marks` (JSON) moving, adding, removing or turning spawns, the creatures `near` them and the `flags` the server raised; `status` waiting until a GM approves or declines it (the Camp reports recipe below), decided by `campfix_approve` and `campfix_decline` alone | `id` |
 
 ## Conventions
@@ -261,7 +262,10 @@ goes on the work board above; a personal board is for talking about it.
   (`every` seconds, `first` into the fight) or `chain`ed right after the one before it, at `damage_pct` of the
   spell's figures, less the player's resist to its element; a spell's lasting part is not put on a player. `#stats`
   on one says what it casts at its level. Make a template of your own with `insert_row` into `classtemplates`
-  (or `clone_row` a seed with changes); a row the server cannot fight by is refused with the reason. Delete the
+  (or `clone_row` a seed with changes); a row the server cannot fight by is refused with the reason. A boss's
+  `port` (`{"kind":"port","every":45,"first":45,"to":[world,x,y,z],"say":"..."}`) moves it, the same NPC, to the
+  other of its spawn and `to` in its fights, whole and its fight forgotten, as Graal between the shore and the sea;
+  with one it never gives up at the water's edge and keeps to the side it is on. Delete the
   `npctemplate` row to take it away (revertible). The seeds' numbers are the server's own: try one on a single
   creature (`#spawn` a copy) before giving it to a camp.
 - **A raid boss you tune drops Ascended gear** (petition 1446): its gear as "Ascended <name>" records, every stat a
@@ -366,7 +370,13 @@ goes on the work board above; a personal board is for talking about it.
   reward and no word: a homeland's starter quest stands for its city's, so leave these on the homelands'
   quests), `die` (a step's, `npc` or none for the step's target: the nearest of that name within 40 of the
   player dies where it stands, its death played, no loot, experience, faction or kill credit, back on its own
-  respawn: Delwin at the Assassination quests' poisoned chocolates). A trial's setbacks (Live petition 5663, the
+  respawn: Delwin at the Assassination quests' poisoned chocolates), `bind` (a step's, on `start`: a rune, Graal
+  the Leviathan's Rune of Earth and Rune of Tide; `npc` as the step's spawn event names it, `items` the pattern ids
+  that bind, `to` `spawn` or `port`, `radius` (25), `text` and `says`: a player on the step holding one who comes
+  within the radius of its group's spawn of `npc`, alive and not bound, uses one: its raiser, with nobody fighting
+  it, binds it there, rooted and porting no more for the rest of its life, `text` said in white to it and its group;
+  anyone else, or once its fight is on, loses the item for nothing, `says` said; `%n`, `%i`, `%p` the NPC's, the
+  item's and the player's names; once each coming within). A trial's setbacks (Live petition 5663, the
   Were-Hunter Trials) put the quest back to an earlier step `back`, change `factions` (`Faction Name:-75`) and, with
   `regain`, keep that step's NPC from doing it again until the standing lost is earned back; the steps passed back over
   are undone (what their give steps took handed back, what they gave taken back), their spawns gone: `clock` (a

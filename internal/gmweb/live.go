@@ -99,6 +99,9 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 	case "npctalk":
 		database.InvalidateNPCTalk()
 		return "at once: the next talk to that NPC"
+	case "lorebooks", "lorebookpages":
+		database.InvalidateLoreBooks()
+		return "at once: the next talk to a librarian"
 	case "npcoverseer":
 		database.InvalidateNPCOverseer()
 		return "at once: the next talk to the overseer"

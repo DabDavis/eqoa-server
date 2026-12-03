@@ -71,9 +71,16 @@ func TestClassTemplatesAreSeededAndNoneApplied(t *testing.T) {
 			t.Errorf("ability %d: the wisp's %+v is not the wizard's %+v but for its figure", i, ws.Abilities[i], b)
 		}
 	}
+	// the roamer's one ability: its rampage from level 50 (the user, 2026-12-02), a warrior's or a
+	// monk's, its crit on those in front of it every 30 s
 	if r := got["roamer"]; r.Class != 0 || r.HPPct != 100 || r.SpecialChance != 0 || r.SpecialDamage != 7.4 ||
-		r.SpecialEvery != 30 || r.SpecialFirst != 15 || r.SpecialJitter != 5 || r.SpecialFrom != 10 || len(r.Abilities) != 0 {
+		r.SpecialEvery != 30 || r.SpecialFirst != 15 || r.SpecialJitter != 5 || r.SpecialFrom != 10 ||
+		!reflect.DeepEqual(r.Abilities, []TemplateAbility{RoamerRampage}) {
 		t.Errorf("the roamer: %+v", r)
+	}
+	if a := RoamerRampage; a.Kind != AbilityRampage || a.From != 50 || !reflect.DeepEqual(a.Classes, []int{0, 4}) || !a.Front ||
+		a.CritPct != 100 || a.Every != 30 || a.First != 3 || a.DamagePct != 0 || a.Radius != 0 {
+		t.Errorf("the roamer's rampage: %+v", a)
 	}
 	var source string
 	if err := db.QueryRow(`SELECT source FROM classtemplates WHERE name = 'wizard'`).Scan(&source); err != nil || source != "seed" {

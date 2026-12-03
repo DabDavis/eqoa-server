@@ -838,7 +838,14 @@ func (q *QuestEngine) respawnLost() {
 					continue // no kill wanted: no hunt wave (entry 1290)
 				}
 			}
+			from := len(q.spawns[id])
 			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left)
+			if owed[[2]int{qu.ID, st.Step}] {
+				q.restorePortsLocked(id, qu.ID, st.Step, from) // as the restart found them (questrune.go)
+			}
+		}
+		if owed != nil {
+			delete(q.owedPorts, id) // the rest dropped with the owed spawns
 		}
 	}
 }
@@ -1079,6 +1086,10 @@ func (q *QuestEngine) Looted(sess *session.Session, p *entity.Player, pattern, n
 			continue
 		}
 		st := qu.Step(cq.Step)
+		if pattern == stuffing && turkeyKill(qu, st) { // the Turkey King's kill step (thanksgiving.go)
+			q.stuffingLootedLocked(sess, p, c, qu, cq, st)
+			continue
+		}
 		if st == nil || st.Kind != database.StepLoot {
 			continue
 		}

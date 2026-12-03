@@ -130,6 +130,13 @@ type QuestEngine struct {
 	// [quest, step] by character, made again by respawnLost wherever it stands
 	// (keep.go's QuestSpawns)
 	owed map[uint32]map[[2]int]bool
+	// owedPorts are the ports (entity/port.go) of the owed spawns, by character:
+	// on the port's place, bound (questrune.go's owePorts)
+	owedPorts map[uint32]map[[2]int]KeptQuestPort
+	// runeIn is the spawns each character stood within a bind event's reach of
+	// at the last look, by character (questrune.go): a rune is used once each
+	// coming within
+	runeIn map[uint32]map[entity.EntityID]bool
 	// afterDeath are the events a quest's price waits to run until its player's
 	// respawn, by character (questdeath.go)
 	afterDeath map[uint32]priceRest
@@ -212,6 +219,9 @@ type QuestEngine struct {
 	// names (questmarksdrops.go), read with the quests
 	dropSrc map[int][]string
 	names   map[int]string
+	// sellerSrc is the merchants that sell each item a give or show step
+	// wants (questmarkssellers.go), read with the quests
+	sellerSrc map[int][]string
 	// saysPlaces is the places quests' last words give their next givers
 	// (questpointers.go), as worked out, forgotten at Reload
 	saysPlaces map[string]string
@@ -625,6 +635,7 @@ func (q *QuestEngine) run() {
 			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
 			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
 			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
+			q.checkRunes()              // questrune.go: a bind event's rune
 			q.syncMarks(time.Now())
 			q.syncProgress()
 			q.syncPointers()
@@ -699,12 +710,14 @@ func (q *QuestEngine) publishLocked() error {
 	}
 	items := questItemsOf(cat.all)
 	q.questItems.Store(&items)
+	sellers := sellerSources(q.store, cat.all) // read before the lock (questmarkssellers.go)
 	q.mu.Lock()
 	q.cat = cat
 	q.wereq = wereQuestsOf(cat)                            // wereinfect.go
 	q.marked = markedWithFollowUps(marked, cat.successors) // questheadmarks.go
 	q.texts, q.names = texts, names
 	q.dropSrc = dropSources(q.store, cat.all)
+	q.sellerSrc = sellers
 	q.saysPlaces = nil
 	q.spots, q.camps, q.hops = nil, nil, nil // the marks read the NPCs' places again
 	for id := range q.unpublished {
@@ -2256,26 +2269,33 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 				q.laterStepKillLocked(c, kp, qu, st, k)
 				continue
 			}
-			cq.Count++
-			need := max(st.Count, 1)
-			var p *entity.Player
-			if kp.Session != nil && q.playerOf != nil {
-				p = q.playerOf(kp.Session)
-			}
-			if cq.Count < need || p == nil {
-				q.saveLocked(cq)
-				if kp.Session != nil {
-					SendClientMessage(kp.Session, fmt.Sprintf("%s: %d of %d.", k.NPCName, min(cq.Count, need), need))
-				}
-				q.nextWaveLocked(p, c, qu, st, k.NPCID, need-cq.Count) // questevents.go
-				continue
-			}
-			if q.waitsForRoomLocked(kp.Session, p, c, qu, cq, st) {
-				continue
-			}
-			q.completeStepLocked(kp.Session, p, c, qu, cq, st, nil, nil)
+			q.countKillLocked(k, kp, c, qu, cq, st)
 		}
 	}
+	q.turkeyHelpedLocked(k) // thanksgiving.go
+}
+
+// countKillLocked is a kill counted on a player's kill step to do: the step done at
+// its count, else the count said. Must be called with q.mu held.
+func (q *QuestEngine) countKillLocked(k entity.KillCredit, kp entity.KillPlayer, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep) {
+	cq.Count++
+	need := max(st.Count, 1)
+	var p *entity.Player
+	if kp.Session != nil && q.playerOf != nil {
+		p = q.playerOf(kp.Session)
+	}
+	if cq.Count < need || p == nil {
+		q.saveLocked(cq)
+		if kp.Session != nil {
+			SendClientMessage(kp.Session, fmt.Sprintf("%s: %d of %d.", k.NPCName, min(cq.Count, need), need))
+		}
+		q.nextWaveLocked(p, c, qu, st, k.NPCID, need-cq.Count) // questevents.go
+		return
+	}
+	if q.waitsForRoomLocked(kp.Session, p, c, qu, cq, st) {
+		return
+	}
+	q.completeStepLocked(kp.Session, p, c, qu, cq, st, nil, nil)
 }
 
 // laterStepKillLocked tells a player whose kill is a later step's of a quest

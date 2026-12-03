@@ -415,6 +415,16 @@ func (db *SQLiteDB) copyNPCRowAudited(from int64, at NPCClone, who GMEdit, detai
 	}
 	defer tx.Rollback()
 	fillWho(tx, &who)
+	id, copied, err := copyNPCRowTx(tx, from, at, who, detail, stands)
+	if err != nil {
+		return 0, nil, err
+	}
+	return id, copied, tx.Commit()
+}
+
+// copyNPCRowTx is copyNPCRowAudited in tx (table npcstands is there already
+// when stands is not "").
+func copyNPCRowTx(tx *sql.Tx, from int64, at NPCClone, who GMEdit, detail, stands string) (int64, []string, error) {
 	cols, err := npcCopyColumns(tx)
 	if err != nil {
 		return 0, nil, err
@@ -495,7 +505,7 @@ func (db *SQLiteDB) copyNPCRowAudited(from int64, at NPCClone, who GMEdit, detai
 		}
 		copied = append(copied, "npcstands")
 	}
-	return id, copied, tx.Commit()
+	return id, copied, nil
 }
 
 func hasString(list []string, s string) bool {

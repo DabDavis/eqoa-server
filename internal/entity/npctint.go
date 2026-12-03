@@ -144,6 +144,18 @@ func (s *npcTintState) messageLocked(layout uint8) ([]byte, bool) {
 	return b, binary.LittleEndian.Uint16(b) == 0
 }
 
+// ghostMessageLocked is messageLocked's body with the ghosts' names (ghost.go)
+// first, each in GhostTint and GhostGlow, so the most a message carries never
+// leaves one out. Must be called with s.mu held.
+func (s *npcTintState) ghostMessageLocked(layout uint8, names []string) []byte {
+	layout = min(max(layout, 1), NPCTintsLayoutMost)
+	all := make([]database.NPCTint, 0, len(names)+len(s.tints))
+	for _, n := range names {
+		all = append(all, database.NPCTint{Name: n, Color: GhostTint, Glow: GhostGlow})
+	}
+	return EncodeNPCTintsLayout(append(all, s.tints...), layout)
+}
+
 // SetNPCTints sets the NPCs' body tints (table npctint, as database.NPCTints
 // reads it) and tells every client that asked for them where that changes what
 // it holds. It reports how many it told.
@@ -181,6 +193,23 @@ func (w *World) RefreshNPCTints(only ...*session.Session) int {
 	if w == nil {
 		return 0
 	}
+	// the ghosts' bodies each session is shown (ghost.go), read before the
+	// tints' lock, which is never held under the world's
+	ghosts := map[*session.Session][]string{}
+	if w.SessionManager != nil {
+		w.mu.RLock()
+		if len(w.ghostList) > 0 {
+			w.SessionManager.ForEach(func(s *session.Session) bool {
+				if p := w.sessionPlayerLocked(s); p != nil {
+					if names := w.ghostTintNamesLocked(p); len(names) > 0 {
+						ghosts[s] = names
+					}
+				}
+				return true
+			})
+		}
+		w.mu.RUnlock()
+	}
 	// held throughout, so no refresh sends a set older than one sent before it
 	// (a client's answer while a GM's edit goes out)
 	w.npcTints.mu.Lock()
@@ -191,6 +220,9 @@ func (w *World) RefreshNPCTints(only ...*session.Session) int {
 			return true
 		}
 		body, empty := w.npcTints.messageLocked(s.NPCTintsLayout())
+		if names := ghosts[s]; len(names) > 0 {
+			body, empty = w.npcTints.ghostMessageLocked(s.NPCTintsLayout(), names), false
+		}
 		if s.TakeNPCTints(string(body), empty) {
 			s.Queue().AddWithSequence(NPCTintsMessage(body))
 			sent++

@@ -136,6 +136,7 @@ type effectJSON struct {
 	Scale           string        `json:"scale"`
 	ScalePct        float64       `json:"scale_pct"`
 	GivePct         float64       `json:"give_pct"` // a drain's share of its take for the caster, percent (0: all)
+	GiveFlat        float64       `json:"give_flat"` // a drain's fixed heal for the caster at each take that lands (0: by give_pct)
 	LevelPct        float64       `json:"level_pct"`
 	Resist          string        `json:"resist"`
 	Hate            *float64      `json:"hate"`
@@ -266,6 +267,16 @@ var jsonStats = map[string]Stat{
 func jsonStat(s string) (Stat, bool) {
 	st, ok := jsonStats[strings.ToLower(strings.TrimSpace(s))]
 	return st, ok
+}
+
+// jsonResist is an effect's resist by its name in the workbook's words: a
+// stat's (jsonStat), or "mind", the mind resist (spelltext.go's StatMind),
+// which is a resist's name alone, never a stat's.
+func jsonResist(s string) (Stat, bool) {
+	if strings.EqualFold(strings.TrimSpace(s), "mind") {
+		return StatMind, true
+	}
+	return jsonStat(s)
 }
 
 // invisibleSprite is the invisible body (either byte order): an illusion of
@@ -637,7 +648,7 @@ func effectOf(k EffectKind, e effectJSON) SpellEffect {
 			out.Scale, out.ScalePct = StatNone, 0 // a scale goes by STR to CHA alone
 		}
 	}
-	if st, ok := jsonStat(e.Resist); ok {
+	if st, ok := jsonResist(e.Resist); ok {
 		out.Resist = st
 	}
 	if ds := e.DebuffScale; ds != nil && ds.Pct != 0 {
@@ -819,6 +830,9 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 			se.Drain = to
 			if g := round(e.GivePct); g > 0 && g < 100 {
 				se.DrainPct = g
+			}
+			if g := round(e.GiveFlat); g > 0 {
+				se.DrainFlat = g
 			}
 			add(se)
 		}

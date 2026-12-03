@@ -73,7 +73,9 @@ creatures, mercenaries, GM spawns and creatures' state (place, hit points, death
 - The snapshot is read only by the same PID, in its format, under 60 s old. A failed exec leaves the server
   running. A binary that predates the keep ignores SIGUSR2 (`swap_keep.sh` exits 3 and swaps nothing), and
   state an older binary never wrote down comes back as a cold start makes it.
-- **A new system holding an NPC's or a session's state decides here what a restart does with it.**
+- **A new system holding an NPC's or a session's state decides here what a restart does with it.** A session's flag
+  not carried leaves everyone on line as an older client: `TestEveryAnswerComesThroughARestart` fails until it is
+  in `session.Kept` or listed with why not.
 - `tools/swap_keep.sh` runs a staging's `before.sh` in the hold (at most 12 s, `EQOA_BEFORE_MAX`) and `after.sh` once
   the new server is up; a staging with a file named `cold` is refused (swap it cold). `tools/swap_when_empty.sh`
   (cron) swaps a staged `pending/gameserver` + `sha256` in only when nobody has been connected for two minutes,
@@ -238,6 +240,20 @@ CLIENT forwards only tells, so some commands also take `/t <word>`. Players' own
 `/noclip`, the GM TEST menu, and **triggers**: GM-scripted events (spawns, steps, walls, encounter runs) kept over a
 keep restart, edited in the panel.
 
+**Testers' suggestions** (`handlers/testersuggest.go`, `handlers/testerreview.go`, `database/testersuggest.go`): a sub
+GM's `/place`, `/clone` (`/copy`), `/move`, `/delete` and `/roamer` are its OWN commands (`#tplace` ...;
+`testerAliases`), never the GM's: each only files a row of `testersuggestions`. Nothing real changes until a
+GM approves it (`#reviewport`: to the next camp, oldest first, skipping one another GM reviews; or `#review <n>` /
+`here`; then `#review approve|deny [n ...]`), audited as the GM's, refused when the NPC changed since. Only a GM decides.
+**Ghosts** (`entity/ghost.go`) show a suggestion to its own tester always, and to every GM and tester whose `/review`
+switch is on (`World.SetGhostView`, per account, in memory until the server stops; `ghostShownLocked`), never to a
+player. GM and tester status are `Player.GM` / `SubGM`, which `SendGMChannel` sets at each world entry; an account no
+longer either loses the switch there. Only its own tester changes or withdraws a ghost. Never in `World.NPCs` (as a
+board's plate), so a client can target one and nothing else finds it; targeting one says in the chat whose it is (a
+client draws a box's title for a player alone). A ghost is named "<creature> Ghost" (`ghostName`, within 24 bytes) and
+its body is sent in `entity.GhostTint` (near black) as an NPC tint to the clients shown it alone
+(`ghostTintNamesLocked`); no client draws a body see-through, and a PS2 draws no tint. Keep it so.
+
 **Chat mutes by the hour** (`handlers/chatmute.go`, `database/chatmutes.go`): `#mute <name> <hours>` stops the shouts
 of that character's ACCOUNT, `#muteall` its every chat line (what `gmChatGate` passes, the Hardcore channel too); 0
 lifts one, `#mute <name>` says what holds, `#unmute` lifts both; never an account at or above the GM's level. Table
@@ -291,18 +307,20 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Bestiary: the creature kinds each character met (hate) and killed, by the zone they spawn in (the map's camps' zones, a heroic dungeon, a town's wilds); vanilla's Character > Bestiary pages (0x7EF4/0x7EF5); off where the QoL additions are | `entity/bestiary.go`, `handlers/bestiary.go`, table `charbestiary` |
 | Capture the flag, the siege | `entity/ctf*.go`, `entity/siege.go`, `handlers/ctf.go`, `handlers/siege.go`, `world.ctf`, `world.siege` |
 | Player homes (instanced world) | `entity/homes.go`, `handlers/homes.go`, `world.homes` |
-| Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`; its boss dead, the copy is locked to the players in the fight, their loot alone, and closes 5 min after the last roll, or sooner once everyone has left, `entity/raidclose.go`; a GM's `#gotoplayer`, never a sub GM's, goes in past the cap and locks as a visitor: no seat, no loot, `entity/dungeonvisit.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
-| Mail, resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
+| Instanced raid dungeons (world 14; a dungeon of its own world by `world.dungeons.worlds`, a hidden one entered only at its NPC: Mythic Lord Nagafen's island, world 18, at the Heroic Raids board, `entity/mythicnagafen.go`, `handlers/heroicraids.go`; its boss dead, the copy is locked to the players in the fight, their loot alone, and closes 5 min after the last roll, or sooner once everyone has left, `entity/raidclose.go`; a GM's `#gotoplayer`, never a sub GM's, goes in past the cap and locks as a visitor: no seat, no loot, `entity/dungeonvisit.go`), the lockout before a new instance; heroic raids (a trigger of the dungeons' world runs in each party's instance: its spawns, kills, locks and lines that copy's alone, `handlers/gmtriggers.go`'s `inst`; the opening line says a boss an awaitnear start brings later waits, and how far and which way from the landing to walk, `entity/dungeonboss.go`; a death or drop fires no trigger of another world's dungeon, `misplacedRun`; Kratas's Deep, `tools/heroic_kratas_20261128.py`; ten more, `tools/heroic_raids2_20261128.py`); the Scroll of Returning (read in an instance: home, the place marked; read again within 30 min: back to it, spent; kept over a keep restart; no Hardcore, no QoL-off session) | `entity/dungeons.go`, `dungeonlockout.go`, `dungeonreturn.go`, `handlers/dungeons.go`, `handlers/dungeonreturn.go`, `tools/scroll_of_returning_20261126.py` (record + Freeport's Spell Archivist), `world.dungeons` |
+| Mail (to the other server too, as "v.Name"/"s.Name", text alone: never let items or tunar cross), resets, Master Class, petitions (the live client's) | `handlers/mail.go`, `mailshard.go`, `mailattach.go`, `gmresets.go`, `classmastery.go`, `petitionview.go` |
 | Bug reports as petitions with the server's view | `handlers/bugreport.go`, `petitionview.go`; bug board `handlers/bugboard.go` |
 | Idea Contributors board (adopted feature requests) | `handlers/ideaboard.go`, table `petitionadopted`; mark with `tools/adopt_feature.py` or the panel's Adopted features |
-| Board of Memories ("Find old friends": who players were on other servers, searched and written to without saying who they are here; a letter goes by its row id to every character of the account, each copy for that character alone; the same answer whatever happened to it and limits by row, never by account: keep it so), vanilla's window and its form to register in 0x7ED8/0x7ED9, boxes and typed lines (each asked for in a box as well as the chat) for the rest | `handlers/memoryboard.go`, `database/memoryboard.go` (table `memoryboard`), `MailHandler.deliverToAccount`, `tools/memoryboard_20261129.py`; a titled board's second plate `entity/boardplate.go` |
+| Board of Memories ("Find old friends": who players were on other servers, searched and written to without saying who they are here; a letter goes by its row id to every character of the account, each copy for that character alone; the same answer whatever happened to it and limits by row, never by account: keep it so), one board on both servers kept in the accounts' owner's database (Heirloom; a shown character is checked by its own server, a letter goes to both), vanilla's window and its form to register in 0x7ED8/0x7ED9, boxes and typed lines (each asked for in a box as well as the chat) for the rest | `handlers/memoryboard.go`, `handlers/memoryshare.go`, `database/memoryboard.go` (table `memoryboard`), `MailHandler.deliverToAccount`, `tools/memoryboard_20261129.py`; a titled board's second plate `entity/boardplate.go` |
 | Camp fix reports | `handlers/campfixreview.go`, `cmd/campfixfile` |
 | Character transfers | `internal/transfers`, `database/transfers.go`, `internal/charmove` |
 | Password resets, account e-mail | `tcp/accountpassword.go`, `internal/accountmail`, `internal/mailer`, `tcp/station*.go`, `handlers/emailgate.go` |
 | Rehabilitators (resets, all free but one: a level 60 epic's ability swapped for another of its pick, twice free a character, then a rose of renewal (item 1001, unworn in the pack) or 5,000,000 tunar; `rehabsettings` `free_epic` and `price_epic`, `charresets` kind `epic`; the book, pick, count and cost in one transaction) | `handlers/rehab*.go` (the swap: `rehabepic.go`), `database/rehab.go`, `epicswap.go`, `world.epic_ability_swap` |
-| Quest marks, quest items waiting for room | `handlers/questheadmarks.go`, `handlers/questroom.go`, `quests.markers` |
+| A stat point reset (a rehabilitator's, a GM's) takes with it the masteries whose stat requirement those points met (and what follows from them), their mastery points back; a rank the stats did not meet before the reset is left for a GM | `entity/statlapse.go`, `entity/training.go` (`TakeBackTraining`), `handlers/gmresets.go` (`trainingBack`), `handlers/rehab.go` |
+| Quest marks (a give or show step's item the player lacks also marks the merchants that sell it: those its journal line names, else the nearest), quest items waiting for room | `handlers/questheadmarks.go`, `handlers/questmarkssellers.go`, `handlers/questroom.go`, `quests.markers` |
 | A quest offered at a place, not only by its giver (`quests.offerworld/x/y/z/radius/height`): offered to one who may take it on stepping in, once each coming in, its words a pop-up; its map "!" there (petitions 3322/3325) | `handlers/questplaceoffer.go` |
 | A step's events at a place (`{"on":"near", ...}`, its own place or the step's): run once each coming in by a player on the step, not while a trigger among them is held by its lock (petition 3332, Tallon's fortress woken again) | `handlers/questnear.go` |
+| A boss's port between its spawn and a second place (template moment `port`: whole, its fight forgotten, as a fresh spawn; never giving up at the water's edge, keeping to its side), and a step's rune that binds the group's spawn (event `bind`: its raiser, before any fight; rooted, no port; carried over a keep restart) | `entity/port.go`, `handlers/questrune.go` |
 | The live client's feature word, group search, auction stacks | `handlers/livefeatures.go`, `lfg.go`, `auction*.go` |
 | Ascended raid gear | `database/ascended.go`, `entity/ascended.go`, `tools/ascend_boss_loot.py` |
 | Heirloom gear, armour dyers, capes | `handlers/heirloom.go`, `handlers/dyer.go`, `entity/capes.go`, `world.heirlooms`, `world.capes` |
@@ -314,7 +332,7 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Genie's Lamp, Fang of the Wolf, Summoning Portal, Barrel of Monkeys, Rock of Freeport | `handlers/genie.go`, `wolffang.go`, `summonportal.go`, `monkeybarrel.go`, `rockfreeport.go` |
 | Safe mode, hiding others' mercenaries, the welcome guide (daily box, /tutorial: the guide's pages and the Commands/features topics, one 0x0034 window at a time, CLIENT's Close the exit; the topics' words all in `welcometopics.go`) | `handlers/safemode.go`, `hidemercs.go`, `welcome.go`, `welcometopics.go` |
 | The Teleporter | `handlers/teleporter.go`, `world.teleporter` |
-| Mercenaries; `/merc camp` (holds until its owner goes 125 off; kept over a keep restart); food and drink given, shown, and a low-power line (`entity/mercmeal.go`); `/merc were` (a were form its owner's book holds: `mercwere.go`) | `entity/merc*.go`, `entity/merccamp.go`, `handlers/merc.go`, `world.mercs` |
+| Mercenaries; `/merc camp` (holds until its owner goes 125 off; kept over a keep restart); food and drink given, shown, and a low-power line (`entity/mercmeal.go`); power gifts, bursts and taps before damage while its team is low (`entity/mercpower.go`); `/merc were` (a were form its owner's book holds: `mercwere.go`) | `entity/merc*.go`, `entity/merccamp.go`, `handlers/merc.go`, `world.mercs` |
 | Saved teams of mercs at the board (two a character, named in chat, up to 6 characters): every hire's row kept whole and called at once; the items stay with their places, never copied or moved between mercs, each class wearing again what it last wore there (`charmercitem.wore`); a place left empty gives its items back as a dismissal does | `handlers/mercteam.go`, `entity/mercteam.go`, `database/mercteams.go` (tables `charmercteam`, `charmercteammerc`: `charmerc`'s own columns, `mercColDefs`) |
 | Trading items to one's own merc through the trade window (vanilla asks it; CLIENT's RequestTrade asks only a player, so never the PS2): the merc's give rules (`giveRefusal`, `giveN`, `roomFor`), no tunar | `handlers/merctrade.go`, `mercinv.go` |
 | Players name their mercs and summoned pets (`/merc [name or 1-3] rename <name>`, `/pet rename <name>`; a character's name rules + the name filter (the strictest, `profanity_names.go`; a merc's name and surname read together too) + names the world holds; a pet's kept by spell in `petnames`; every ask in `petnamelog`, the filter's catches as outcome `filtered` and `PetRename: FILTERED` log lines) | `handlers/petrename.go`, `entity/petrename.go`, `database/petnames.go` |
@@ -322,12 +340,15 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 | Hazards, no-roam areas, teleport orbs | `entity/hazards.go`, `noroam.go`, `orbs.go` (tables of the same names) |
 | Quick chat kept, buyback, packs and banks past 40, account bank | `handlers/hotkeys.go`, `buyback.go`, `itemlists.go`, `accountbank.go`, `entity/itemslots.go` |
 | Mitigations by the effects JSON (`mitigation`): melee alone, `all` (a creature's every hit), `rune`; `incoming`: every hit, duels' and PvP's too, its share last (after the fight's share, the formula and the other mitigations). A new path that lands a hit on a player calls `mitigateIncomingLocked` once, last; what is no hit is in its doc | `entity/workbook.go`, `spelljson.go` |
+| The mind resist (`StatMind`, ours, a GM's ask of 2026-12-02): a hidden resist for tuning by hand, given by nothing (no stat, buff, item, WIS or stat channel). An effect's `"resist": "mind"`, or `MIND` as a template ability's, proc's or damage shield's resist, lands as if no resist were there: no creature resists it whole by level (a resist debuff on mind always lands; `npcSpellResistPct`, procs, defensive procs), none takes less of it but one whose `resist_kind`/`taken_resist` names `MIND`, and a player, pet or merc takes it whole with no resist words (`playerSideResist`). Its Stat is last, so no other Stat's number moved | `entity/spelltext.go`, `elemental.go` |
 | Item effect clauses (unlimited uses, speed, HP cap, stat pin) | `entity/hpcap.go`, the spell/effect parsers |
 | Groups (any member invites, 0x7E17), raids, raid rules and loot | `entity/group.go`, `raid*.go`, `handlers/raidloot.go`, `handlers/raidcmds.go` |
 | Regional weather | `internal/weather`, `entity/weather.go`, `handlers/weather.go` |
 | NPC talk trees (live conversations, per-question quest refusals, trades by talk) | `handlers/npctalk.go`, `questtrade.go`, `database/npctalk.go` (table `npctalk`), `quests.decline` a line a question |
+| Librarians' lore books (petition 3831; a prototype, in no shard yet): an NPC named `Librarian` lends the books shelved under `''`, any NPC the books shelved under its name; a PS2 reads a page in dialogue boxes then a Next/Previous/Shelf/Close box (mark 0x6A), a vanilla that answers 0x7EA8 gets the shelf and asks each page by 0x7EA9; sample books `sql/lorebooks_sample.sql` (ours, retold) | `handlers/librarian.go`, `database/lorebooks.go` (tables `lorebooks`, `lorebookpages`) |
 | Combat arts landing when their graphic ends | `entity/fxland.go`, table `fxland` |
-| Creatures' crits landing when their swings end | `entity/critswing.go`, `cmd/modelbake -swings` (`worlds/swings.txt`) |
+| Creatures' crits landing after the first two of their four red swings (a two-hit creature's at 2 s), the opening crit holding no round but a two-hit creature's | `entity/critswing.go`, `entity/critround.go`, `cmd/modelbake -swings` (`worlds/swings.txt`) |
+| Every fighter creature (warrior to rogue) with no template of its own crits by the roamer template's (from 10) and, a warrior or monk from 50, rampages: its crit on those in front within 10 (`world.creature_crits`); a creature's crit below level 20 is its figure times level/20 | `entity/genericcrit.go`, `entity/critlevel.go`, `entity/arearampage.go` (`front`, `crit_pct`, `from`, `classes`) |
 | Corpse tunar, the live game's: 1 + 0..level/4, wildlife none, named creatures by table `npccoins` (live-era footage: very little tunar dropped); pickpocket the ordinary amount | `handlers/corpsecoins.go`, `database/npccoins.go` |
 | A reviewed quest content patch as one guarded change (admin op `quest_definition_patch`: whole-row manifest, drift and anyone-has-it refused, quests held until published once) | `gmweb/ops_questpatch.go`, `handlers/questdefgate.go` |
 | A hand-in that fires an encounter is one outcome (trigger run reserved, items + progress one transaction) | `handlers/questatomic.go`, `gmtriggerreserve.go`, `database/handin.go` |
@@ -410,6 +431,19 @@ kept in `gm_sessions` by the token's SHA-256, so they outlive a restart.
   the GM by ITS account (same id and name; its min/admin level; the authenticator not asked again) and audits there
   (via `"... via heirloom panel"`). An op with its own `shard` (economy, set_formula_mode) keeps it for non-shard
   values; the work and personal boards (`hereOnlyOps`) always run here.
+- **GM wiki** (`wiki*.go`, off unless `gm.wiki.enabled` + `port` + `public_url` + `dir`; Heirloom only): a private
+  set of plain pages for GMs, served by a listener of its own on a host name of its own that serves nothing else
+  (`WikiHandler`: the wiki's files and the `/_gm/` handoff). The panel's Wiki page mints a one-minute, once-only code
+  (hash kept, tied to the panel session) that the wiki host's `/_gm/enter` swaps for its own `__Host-` cookie; EVERY
+  wiki request re-checks the panel session, `isGM`, and an authenticator sign-in (`wikiReaderCheck`), and is not
+  counted in `sessRate`. Versions are checked zips (`wiki_zip.go`: names, kinds, sizes counted as read, CRCs,
+  manifest) kept as `<dir>/zips/<sha256>.zip`, served straight from the zip, switched in one step (`installWiki`),
+  at least 5 kept; `state.json` survives a restart; pages opened go to `<dir>/pagelog/` (not `gm_audit`). Uploads
+  (`api/wiki/upload` cookie, `api/wiki/upload-key` an upload key in `X-Wiki-Upload-Key`) are the only routes with a
+  raised body/time limit (`secure`, `wikiReceive`). **Never an operation**: no token, OAuth or MCP client reaches the
+  wiki or its management. `gm_wiki_keys` / `gm_wiki_uploaders` are cleared by the snapshot sanitiser. A cookie
+  request whose `Sec-Fetch-Site` is not same-origin/none is refused panel-wide (`authenticate`). Tests use made-up
+  pages only; **never put the real wiki's files, pages or layout in this repo**.
 - Tests: `go test ./internal/gmweb/`.
 
 ## Key protocol details
@@ -448,8 +482,13 @@ The PS2 CLIENT (and its decomp) and packet captures are the source of truth, not
 
 ## Shards: several game servers behind one login
 
-A shard is a process of its own (database, characters, guilds, mail, log, panel, keep restart); they share the
+A shard is a process of its own (database, characters, guilds, mailboxes, log, panel, keep restart); they share the
 list, the accounts and the collision.
+
+- **Two links join them**, both over the panels on one machine (`gmweb/shardchat.go`; Heirloom connects to Live, each
+  link with a credential of its own): the chat's (`internal/shardchat`) and the mail's and the Board of Memories'
+  (`internal/shardpost`, an ask and its answer, 2 s at most). Never ask holding a game or world lock, nor from an answer. A
+  Live from before a link (404) leaves Heirloom on its own.
 
 - **The list** (`shards` in config, `handlers.ShardList`, 0x07B3): every process carries the same. CLIENT keeps a
   name of 31 characters and draws it whole only under 237 pixels (`ShardNameWidth` warns at start).

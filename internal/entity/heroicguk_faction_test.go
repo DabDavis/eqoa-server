@@ -6,6 +6,11 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
+// In Heroic Guk no kill moves anyone's standings, of any race, alone or in a
+// group (a pet's and a merc's kill reach factionKillLocked as their owner's,
+// pet.go and mercfight.go), and the quests still hear each kill; Heroic Guk's
+// frogloks still spare a friendly froglok and no one else's aggro changes.
+// Regular Guk and another heroic dungeon keep their kill hits.
 func TestFroglokFactionInHeroicGuk(t *testing.T) {
 	const guk = "The Frogloks of Guk"
 	const rivals = "The Dark Ones"
@@ -81,12 +86,21 @@ func TestFroglokFactionInHeroicGuk(t *testing.T) {
 			}
 
 			// Both races get the kill as the killer and as a group member.
+			heard := 0
+			w.onKill = append(w.onKill, func(c KillCredit) {
+				if c.NPCID == npc.ServerID {
+					heard++
+				}
+			})
 			for i, killer := range r.ps {
 				w.factionKillLocked(r.ss[i], killer, npc)
 			}
+			if heard != len(r.ps) {
+				t.Errorf("the quests heard %d kills, want %d", heard, len(r.ps))
+			}
 			for i, p := range r.ps {
 				wantGuk, wantRivals, wantLines := friendly-20, 10, 4
-				if p == frog && tc.protected {
+				if tc.protected {
 					wantGuk, wantRivals, wantLines = friendly, 0, 0
 				}
 				if gotGuk, gotRivals := p.Factions[guk], p.Factions[rivals]; gotGuk != wantGuk || gotRivals != wantRivals {

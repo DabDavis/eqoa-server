@@ -391,6 +391,12 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 		!strings.Contains(got, "|Unlock God Touched II (3 marks)|Nagafen's Hearthfire Ring (5 marks)|Solusek Bridge Stone (1 mark)|") {
 		t.Fatal(got)
 	}
+	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1)
+	if got, want := askOf(t, r.msgs(r.anna)), "Spend 5 marks? One ring per boss per character. "+
+		role.RelicDescription+"|Spend marks|Back"; !strings.HasSuffix(got, want) {
+		t.Fatalf("the ring's question is %q, want %q", got, want)
+	}
+	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 1) // back
 	r.ih.answerHeroicRaids(r.anna, r.pa, box(), 0)
 	old := box()
 	r.ih.answerHeroicRaids(r.anna, r.pa, old, 0)
@@ -442,5 +448,18 @@ func TestHeroicMarksBoardAndChargedPort(t *testing.T) {
 	stone, err := inv.GetCharItem(r.pa.CharServerID, pack[0].ItemID)
 	if err != nil || stone.Charges != 49 {
 		t.Fatalf("after cast: %d charges, %v", stone.Charges, err)
+	}
+}
+
+// Each of Nagafen's rings' questions fits its box, the one-a-character rule and
+// what the ring does both in it.
+func TestHeroicMarksRelicQuestionFits(t *testing.T) {
+	set := database.HeroicMarksFor(entity.EncounterMythicNagafen)
+	for i := range set.Roles {
+		role := &set.Roles[i]
+		ask := heroicRelicAsk(role)
+		if ask != "Spend 5 marks? One ring per boss per character. "+role.RelicDescription || clipRunes(ask, questAskChars) != ask {
+			t.Errorf("%s: %q is %d characters, the box shows %d", role.RelicName, ask, len([]rune(ask)), questAskChars)
+		}
 	}
 }

@@ -217,9 +217,8 @@ func TestGMDeleteAndClone(t *testing.T) {
 // /place <name> makes a new NPC of the name where the GM stands, facing as it
 // faces: a copy of a row of the name, of the most common body and level in the
 // GM's world, with its respawn time, in the database and the world at once,
-// audited. A sub GM may /place, /clone and /delete as it may /fly (the owner:
-// "players with the /fly /speed can use also"), "/t place <name>" too; still
-// no other GM command (/spawn; /goto and /summon are a sub GM's since 2026-11-20). The controls: a player's /place is an unknown
+// audited. A sub GM's /place and "/t place <name>" only suggest
+// (testersuggest.go): no row is made; /spawn is refused. The controls: a player's /place is an unknown
 // command and "/t place wolf" a tell; a name no NPC has is refused with close
 // names; nothing made.
 func TestPlaceAndSubGMs(t *testing.T) {
@@ -263,27 +262,25 @@ func TestPlaceAndSubGMs(t *testing.T) {
 		t.Fatalf("close names: %q", l)
 	}
 
-	// the player made a sub GM: since 2026-12-01 (devcmds.go's subGMCommands)
-	// its /place, #clone, /delete and /move are refused as a player's are, and
-	// "/t place" is a tell; nothing made or taken
+	// the player made a sub GM: its "/t place" only suggests
+	// (testersuggest.go), and /spawn is refused; nothing made
 	c.h.SetAccessLevels(subs{levels{1: 1, 2: 0}, map[int]bool{2: true}})
 	pp := c.gw.SessionPlayer(ps)
 	stand(c, pp, 25700, 53, 15700, 0)
 	rows := count(t, db, `SELECT COUNT(*) FROM npcs`)
 	c.say(ps, "/t place pariah of Xrag")
-	gmReplies(t, ps)
-	targetAs(pp, entity.EntityID(nid), 100700, ps)
-	for _, word := range []string{"/place wolf", "#clone", "/delete", "/move", "/spawn wolf"} {
-		c.say(ps, word)
-		if l := gmReplies(t, ps); !hasLine(l, "Unrecognized command") {
-			t.Fatalf("a sub GM's %s: %q", word, l)
-		}
+	if l := gmReplies(t, ps); !hasLine(l, "add pariah of Xrag") || !hasLine(l, "nothing changes until a GM approves it") {
+		t.Fatalf("a sub GM's /t place: %q", l)
+	}
+	c.say(ps, "/spawn wolf")
+	if l := gmReplies(t, ps); !hasLine(l, "Unrecognized command") {
+		t.Fatalf("a sub GM's /spawn: %q", l)
 	}
 	if n := count(t, db, `SELECT COUNT(*) FROM npcs`); n != rows {
 		t.Fatalf("%d rows after a sub GM's, want %d", n, rows)
 	}
 	if st, ok := c.gw.NPCStateOf(entity.EntityID(nid)); !ok || st.Dead {
-		t.Fatalf("the placed NPC after a sub GM's /delete: %+v %v", st, ok)
+		t.Fatalf("the placed NPC after a sub GM's: %+v %v", st, ok)
 	}
 }
 

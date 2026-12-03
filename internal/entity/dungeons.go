@@ -228,6 +228,8 @@ type dungeonsState struct {
 	returns map[uint32]dungeonReturn
 	// raidCorpses are closed raids' corpses, not yet told gone (raidclose.go)
 	raidCorpses []EntityID
+	// bossStarts are the triggers' bosses that come later, for the opening line (dungeonboss.go)
+	bossStarts []DungeonBossStart
 	// clock is the time of a call that takes none (nil: time.Now; tests set it)
 	clock func() time.Time
 }
@@ -267,7 +269,7 @@ func (w *World) SetDungeons(on bool, world uint8, defs []DungeonDef, set Dungeon
 	}
 	w.dungeons = dungeonsState{on: on, world: world, worlds: ws, defs: defs, set: set, insts: map[uint32]*dungeonInst{},
 		stays: map[uint32]dungeonStay{}, movedAt: map[EntityID]time.Time{}, badAt: map[EntityID]time.Time{},
-		lockouts: map[dungeonLock]time.Time{}}
+		lockouts: map[dungeonLock]time.Time{}, bossStarts: w.dungeons.bossStarts} // the triggers' (dungeonboss.go)
 	if !on {
 		w.dungeons.worlds = map[uint8]bool{}
 	}
@@ -624,7 +626,8 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	w.openGukWardLocked(in)
 	w.encounterOpenLocked(in, now) // its scripted fight (mythicnagafen.go)
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
-		w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineOpened, p.Name, d.Name, in.creatures), dungeonColour)
+		w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineOpened, p.Name, d.Name, in.creatures)+w.dungeonBossLineLocked(def),
+			dungeonColour)
 	}
 	log.Printf("Dungeons: %s opens instance %d of %s (group %d): %d creatures", p.Name, in.id, d.Name, in.group, in.creatures)
 	return in

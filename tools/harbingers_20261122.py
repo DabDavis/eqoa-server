@@ -122,7 +122,7 @@ OBL_LOOK = (-1903315937, -955781738)
 WEAPONS = {
     "Obliterator": None,  # 1054, kept
     "Anarchy": dict(equipslot=12, attacktype=1, classuse=classes("ROG"), look=OBL_LOOK),
-    "Rapture": dict(equipslot=14, attacktype=5, classuse=classes("MNK"), look=OBL_LOOK),
+    "Rapture": dict(equipslot=12, attacktype=5, classuse=classes("MNK"), look=OBL_LOOK),  # primary (board #683 s7)
     "Bloodstaff": dict(equipslot=12, attacktype=3, classuse=classes("MAG", "NEC", "ENC", "WIZ"), look=(1660958085, 25125364)),
     "Mourning Star": dict(equipslot=12, attacktype=3, classuse=classes("CL", "DRD", "SHA"), look=(724832212, -2055321559)),
     "Warfire Ring": dict(equipslot=4, attacktype=0, classuse=classes("ALC"), look=(0, 756343796), weapondamage=0,

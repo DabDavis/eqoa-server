@@ -38,6 +38,7 @@ const DOS = {
   classquest: "Finish the player's city class quest of a level too",
   die: 'An NPC near the player dies',
   playerdeath: 'The player dies (no debt); the events after it wait for the respawn',
+  bind: "A rune binds the step's spawn (rooted, no port)",
 };
 
 export async function render(box, parts) {
@@ -599,6 +600,19 @@ function eventsEditor(obj, key, whens, worlds) {
     } else if (e.do === 'trigger') {
       fields.push(field('Trigger', text(e, 'trigger', { placeholder: "the trigger's name" }), 'a row of the Triggers page, by its name', true),
         field('While its lock is held', area(e, 'text', 2), 'said instead when a run of its lock is in progress', true));
+    } else if (e.do === 'bind') {
+      // handlers/questrune.go, entity/port.go: a step's, on its start
+      const side = h('select', null,
+        h('option', { value: 'spawn', selected: (e.to || 'spawn') === 'spawn' }, 'At its spawn'),
+        h('option', { value: 'port', selected: e.to === 'port' }, "At its port's place (its port ability's to)"));
+      side.addEventListener('change', () => { if (side.value === 'spawn') delete e.to; else e.to = side.value; keep(); });
+      fields.push(field('Whom', npcInput(e, 'npc', "the step's spawn it binds"), "as the step's spawn event names it: its group's spawn of it", true),
+        field('Items', itemsInput(e, 'items'), 'any one held is used (one of the stack); the first bind event whose item is held is the one used', true),
+        field('Binds it', side),
+        field('Radius', num(e, 'radius', { min: 0, max: 200, step: 'any' }), "0: 25, past a creature's sight"),
+        field('Said as it binds', area(e, 'text', 2), '%n the NPC, %i the item, %p the player; empty: "%n is held fast. Your %i crumbles."', true),
+        field('Said when it is used for nothing', area(e, 'says', 2), 'someone else raised it, or its fight is on; empty: "%n swallows your %i. Nothing happens."', true),
+        field('', h('p', { class: 'muted small' }, "Held while the step is the one to do (on its start). A player on the step holding the item who comes within the radius of its group's spawn, alive and not bound, uses one: its raiser, nobody fighting it, binds it (moved to that side first); anyone else, or with its fight on, loses the item for nothing. Once each coming within.")));
     } else if (e.do === 'classquest') {
       fields.push(field('Level', num(e, 'level', { min: 1, max: 60, step: 1 }),
         "a quest's, on its finish: every starting city's class quest of this level the character could take (its class, the race it passes as) is finished with it, no reward and no word (a homeland's starter quest stands for its city's)", true));

@@ -132,4 +132,14 @@ func TestPetStatsMeleePct(t *testing.T) {
 			t.Errorf("spell %d: melee_pct %d, want %d", id, got, want)
 		}
 	}
+	// never_attacks: the old table gains it too, its rows 0; a row of 1 reads true
+	if rows[591].NeverAttacks || rows[586].NeverAttacks {
+		t.Error("an old row or one without never_attacks reads as never attacking")
+	}
+	if _, err := db.Exec(`INSERT INTO petstats (spellid, name, type, never_attacks) VALUES (590, 'Test Servant', 'melee', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _, err = db.PetStatsRows(); err != nil || !rows[590].NeverAttacks || rows[590].Type != PetTypeMelee {
+		t.Errorf("never_attacks 1: %+v %v", rows[590], err)
+	}
 }

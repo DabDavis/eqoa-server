@@ -33,6 +33,10 @@ type KillCredit struct {
 	// X and Z are where it died (an AnyCreature step's area: database.QuestStep.TakesKillAt)
 	X, Z    float32
 	Players []KillPlayer
+	// Helpers are the others who helped bring down the Thanksgiving King, credited
+	// with his quest step alone: no experience, faction, loot or anything else of the
+	// kill (thanksgiving.go); nil for any other creature
+	Helpers []KillPlayer
 	// Group is the killer's group (Player.GroupID, a raid's too) at the death,
 	// 0 for none: the loot's kill group (handlers/lootrights.go)
 	Group uint32
@@ -133,19 +137,13 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 			if m == nil || m == p || w.hcBarredLocked(npc, m) {
 				continue
 			}
-			// one who died in the fight counts wherever it is (fallen.go); else in the
-			// creature's world within reach, alive or lying dead
-			if !w.fellInFightLocked(fallen, g.ID, m, npc) {
-				if m.World != npc.World {
-					continue
-				}
-				if dx, dz := m.X-npc.X, m.Z-npc.Z; dx*dx+dz*dz > KillShareRange*KillShareRange {
-					continue
-				}
+			if !w.memberSharesKillLocked(fallen, g.ID, m, npc) {
+				continue
 			}
 			c.Players = append(c.Players, KillPlayer{Session: w.sessionOfLocked(m), ServerID: m.CharServerID, Name: m.Name})
 		}
 	}
+	c.Helpers = w.turkeyHelpersLocked(npc, fallen, c.Players) // thanksgiving.go
 	// the bestiary's kill: each player credited, and the killer whatever the
 	// Hardcore rules gave it (bestiary.go)
 	chars := []uint32{p.CharServerID}
@@ -156,6 +154,20 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	for _, fn := range w.onKill {
 		fn(c)
 	}
+}
+
+// memberSharesKillLocked reports whether m, a member of group g, shares npc's kill:
+// one who died in the fight wherever it is (fallen.go); else one in the creature's
+// world within KillShareRange, alive or lying dead. Must be called with the lock held.
+func (w *World) memberSharesKillLocked(fallen map[EntityID]uint32, g uint32, m *Player, npc *NPC) bool {
+	if w.fellInFightLocked(fallen, g, m, npc) {
+		return true
+	}
+	if m.World != npc.World {
+		return false
+	}
+	dx, dz := m.X-npc.X, m.Z-npc.Z
+	return dx*dx+dz*dz <= KillShareRange*KillShareRange
 }
 
 // AwardXP gives a player experience as a kill does: levels, the masteries'

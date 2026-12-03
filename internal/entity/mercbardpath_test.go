@@ -16,6 +16,8 @@ import (
 // database gives the Concerto line a stack of its own, 171). Power Vibe, the
 // strongest, cannot hold the line up alone, so the others stay to fill its
 // gaps, and Power Vibe is sung each time it is ready, over a weaker one on.
+// Its owner is short of power throughout: a power song is sung only to a need
+// (2026-12-02: mercsongneed_test.go).
 func TestMercBardSingsPowerPath(t *testing.T) {
 	song := func(id int, name string, level int, recast time.Duration, power int, line, json string) CastSpell {
 		def := SpellDefFrom(name, line, "", json) // as the book's loader reads it
@@ -31,6 +33,7 @@ func TestMercBardSingsPowerPath(t *testing.T) {
 	r := newMercRig(t)
 	r.p.Level = 60
 	ms := r.hire(r.kit(classBard, 0, 0, jig, harmony, vibe), MercAssist)
+	ownerShortOfPower(t, r)
 	var kept []string
 	for _, sp := range ms.mercBook() {
 		if sp.use == useBuff {
@@ -77,12 +80,13 @@ func TestMercBardSingsPowerPath(t *testing.T) {
 	}
 }
 
-// A bard keeps its heal song up as it does its other songs, the team at full
-// health or not (the owner, 2026-11-29: "Bard songs aren't meant to be
-// reactive, just continous"; Heirloom petition 3664). Hymn of Vigor (a group
-// heal over time, 2 min, as the database holds it) was read as a heal of the
-// hurt (useGroupHeal), and a bard is no healer, so it sang it only for a team
-// mate under mercEmergencyPct: a team at full health never had it.
+// A bard keeps its heal song up as it does its other songs while one of its
+// team is hurt, at any share of health (Heirloom petition 3664). Hymn of Vigor
+// (a group heal over time, 2 min, as the database holds it) was read as a heal
+// of the hurt (useGroupHeal), and a bard is no healer, so it sang it only for a
+// team mate under mercEmergencyPct: a team scratched never had it. Since
+// 2026-12-02 it is sung only while one of them lacks health (Heirloom petition
+// 3880: mercsongneed_test.go), no longer to a team at full health too.
 func TestMercBardKeepsItsHealSongUp(t *testing.T) {
 	line := "Group, Increase HP per tic by 6 ; Increase 43% based on CHA, Radius 20, 2min"
 	def := SpellDefFrom("Hymn of Vigor", line, "",
@@ -106,20 +110,20 @@ func TestMercBardKeepsItsHealSongUp(t *testing.T) {
 	}
 	var on, n int
 	for d := time.Duration(0); d <= 5*time.Minute; d += 100 * time.Millisecond {
+		if d%time.Second == 0 {
+			ownerScratched(t, r) // hurt throughout, as in a fight: its heals never fill it
+		}
 		r.tick(d)
 		if d < 5*time.Second {
 			continue
 		}
 		n++
-		if r.p.HP < r.p.MaxHPNow() {
-			t.Fatalf("the owner hurt at %v: the rig is of a team at full health", d)
-		}
 		if buffOn(r.p.Effects, &hymn) {
 			on++
 		}
 	}
 	if on*100 < n*95 {
-		t.Errorf("Hymn of Vigor on the owner at full health %d of %d ticks, want 95%% or more", on, n)
+		t.Errorf("Hymn of Vigor on the scratched owner %d of %d ticks, want 95%% or more", on, n)
 	}
 }
 
@@ -132,7 +136,8 @@ func TestMercBardKeepsItsHealSongUp(t *testing.T) {
 // and not off cooldown"): the strongest goes each time it is ready, a lower one
 // only once the higher is over and still on its recast, so a power song of the
 // path is on its owner throughout once the first is sung; its songs' power
-// over time on the bard pays for them (the bard keeps most of its power).
+// over time on the bard pays for them (the bard keeps most of its power). Its
+// owner is short of power throughout (a power song only to a need, 2026-12-02).
 func TestMercBardSingsThePowerPathInTurn(t *testing.T) {
 	song := func(id int, name string, level int, power int, line, json string) CastSpell {
 		def := SpellDefFrom(name, line, "", json)
@@ -148,6 +153,7 @@ func TestMercBardSingsThePowerPathInTurn(t *testing.T) {
 	r := newMercRig(t)
 	r.p.Level = 60
 	ms := r.hire(r.kit(classBard, 0, 0, jig, groove, celed), MercAssist)
+	ownerShortOfPower(t, r)
 	kept := 0
 	for _, sp := range ms.mercBook() {
 		if sp.use == useBuff {
@@ -206,7 +212,8 @@ func TestMercBardSingsThePowerPathInTurn(t *testing.T) {
 // time, which have no buff line, their stacking their heal slot's) kept all
 // three, none counted up while another was on, and it sang Vigor and Health
 // every two seconds, each held off by Life on and never on, standing still.
-// Now Life alone is kept and sung, once in its two minutes.
+// Now Life alone is kept and sung, once in its two minutes (its owner hurt: a
+// heal song only to a need, 2026-12-02).
 func TestMercBardSingsOneRankOfAHealSong(t *testing.T) {
 	song := func(id int, name string, level, power, amount int, hex string) CastSpell {
 		line := fmt.Sprintf("Group, Increase HP per tic by %d ; Increase 86%% based on CHA, Radius 20, 2min", amount)
@@ -221,6 +228,7 @@ func TestMercBardSingsOneRankOfAHealSong(t *testing.T) {
 	r := newMercRig(t)
 	r.p.Level = 40
 	ms := r.hire(r.kit(classBard, 0, 0, vigor, health, life), MercAssist)
+	ownerScratched(t, r)
 	var kept []string
 	for _, sp := range ms.mercBook() {
 		kept = append(kept, sp.s.Name)

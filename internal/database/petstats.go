@@ -57,6 +57,10 @@ import (
 //     pet with no row: a workbook pet takes none of its template's (Live
 //     petition 5555, 2026-11-23, the owner's yes: the enchanter's animations
 //     and golems at 200, "very weak compared to how they were on live");
+//   - never_attacks: 1, the pet never fights, told to or not, though it is of
+//     a type that does: its type's defence, stats and abilities (its buffs on
+//     its owner) stay as they are (a familiar that only follows; 0: as its
+//     type fights);
 //   - note; source eqoaemu (the tool's rows) or gm.
 const petStatsSchema = `
 	CREATE TABLE IF NOT EXISTS petstats (
@@ -106,6 +110,7 @@ const petStatsSchema = `
 		keep_template   INTEGER NOT NULL DEFAULT 0,
 		size            REAL NOT NULL DEFAULT 0,
 		melee_pct       INTEGER NOT NULL DEFAULT 100,
+		never_attacks   INTEGER NOT NULL DEFAULT 0,
 		note            TEXT NOT NULL DEFAULT '',
 		source          TEXT NOT NULL DEFAULT 'gm'
 	);`
@@ -167,6 +172,7 @@ type PetStats struct {
 	KeepTemplate                 bool
 	Size                         float32 // its scale; 0 its body's wearers'
 	MeleePct                     int     // its melee hits' share (100: as made; 0 read as 100)
+	NeverAttacks                 bool    // it never fights, its type's defence kept (never_attacks)
 	Note                         string
 }
 
@@ -244,7 +250,7 @@ func CheckPetStats(p PetStats) error {
 }
 
 // ensurePetStats makes petstats (initSchema), empty: the tool fills it, and
-// adds size and melee_pct to a table made before them.
+// adds size, melee_pct and never_attacks to a table made before them.
 func (db *SQLiteDB) ensurePetStats() error {
 	if _, err := db.Exec(petStatsSchema); err != nil {
 		return fmt.Errorf("petstats: %w", err)
@@ -252,6 +258,7 @@ func (db *SQLiteDB) ensurePetStats() error {
 	for _, c := range []struct{ name, def string }{
 		{"size", "REAL NOT NULL DEFAULT 0"},
 		{"melee_pct", "INTEGER NOT NULL DEFAULT 100"},
+		{"never_attacks", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		has, err := hasColumn(db.DB, "petstats", c.name)
 		if err != nil {
@@ -269,7 +276,7 @@ func (db *SQLiteDB) ensurePetStats() error {
 const petStatsColumns = `spellid, sheet_pet_id, name, model, primary_model, secondary_model, level, type, element, stances,
 	ac, str, sta, agi, dex, wis, intelligence, cha, hp, power, hot, pot, ar, cr, lr, fr, pr, dr,
 	str_max, sta_max, agi_max, dex_max, wis_max, int_max, cha_max, hp_factor, off_mod, def_mod,
-	wpn1_dmg, wpn1_type, wpn2_dmg, wpn2_type, abilities, keep_template, size, melee_pct, note`
+	wpn1_dmg, wpn1_type, wpn2_dmg, wpn2_type, abilities, keep_template, size, melee_pct, never_attacks, note`
 
 // PetStatsRows is petstats' rows by summoning spell; bad says each row it
 // could not use and why (it is left out: its pets are as before).
@@ -284,13 +291,13 @@ func (db *SQLiteDB) PetStatsRows() (rows map[int]PetStats, bad []string, err err
 		var p PetStats
 		var model, primary, secondary int64
 		var stances, abilities string
-		var keep int
+		var keep, never int
 		var size float64
 		if err := q.Scan(&p.SpellID, &p.SheetPetID, &p.Name, &model, &primary, &secondary, &p.Level, &p.Type, &p.Element,
 			&stances, &p.AC, &p.Str, &p.Sta, &p.Agi, &p.Dex, &p.Wis, &p.Int, &p.Cha, &p.HP, &p.Power, &p.HoT, &p.PoT,
 			&p.AR, &p.CR, &p.LR, &p.FR, &p.PR, &p.DR, &p.StrMax, &p.StaMax, &p.AgiMax, &p.DexMax, &p.WisMax, &p.IntMax,
 			&p.ChaMax, &p.HPFactor, &p.OffMod, &p.DefMod, &p.Wpn1Dmg, &p.Wpn1Type, &p.Wpn2Dmg, &p.Wpn2Type, &abilities,
-			&keep, &size, &p.MeleePct, &p.Note); err != nil {
+			&keep, &size, &p.MeleePct, &never, &p.Note); err != nil {
 			return nil, nil, err
 		}
 		p.Model, p.PrimaryModel, p.SecondaryModel = uint32(model), uint32(primary), uint32(secondary)
@@ -299,6 +306,7 @@ func (db *SQLiteDB) PetStatsRows() (rows map[int]PetStats, bad []string, err err
 		p.Wpn1Type = strings.ToLower(strings.TrimSpace(p.Wpn1Type))
 		p.Wpn2Type = strings.ToLower(strings.TrimSpace(p.Wpn2Type))
 		p.KeepTemplate = keep != 0
+		p.NeverAttacks = never != 0
 		p.Size = float32(size)
 		if p.MeleePct == 0 {
 			p.MeleePct = 100

@@ -141,6 +141,10 @@ type Session struct {
 	// mailLiveForms is the client's answer to the mail form offer
 	// (OpcodeMailForm, handlers/mail.go): it sends SOE's live mail forms.
 	mailLiveForms bool
+	// mailRealms is the rest of that answer: it keeps the server's mark in a
+	// name a gram is for ("v.Bob", shardchat.Address). One that sends the live
+	// forms and did not say so drops the dot ("Vbob").
+	mailRealms bool
 	// mailAttach is the client's answer to the mail attachments' offer
 	// (OpcodeMailAttach, handlers/mailattach.go): it shows and takes what a
 	// gram carries.
@@ -149,6 +153,9 @@ type Session struct {
 	// (OpcodeMemoryBoard, handlers/memoryboard.go): it shows the board's window,
 	// and its form to register in.
 	memoryBoard, memoryForm bool
+	// loreBooks is the client's answer to the lore books' offer
+	// (OpcodeLoreBooks, handlers/librarian.go): it shows a book in its own window.
+	loreBooks bool
 	// liveLook: the client asked for SOE's live game's look
 	// (protocol.OpcodeLiveLook) and was told it is in force: its entity
 	// channels are the live 201 bytes and its character lists the live
@@ -388,6 +395,22 @@ func (s *Session) SetMailLiveForms(on bool) {
 	s.mailLiveForms = on
 }
 
+// SetMailRealms records whether the client said it keeps the server's mark in
+// a name a gram is for.
+func (s *Session) SetMailRealms(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mailRealms = on
+}
+
+// MailRealms is whether the client said it keeps the server's mark in a name a
+// gram is for ("v.Bob").
+func (s *Session) MailRealms() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mailRealms
+}
+
 // SetMailAttach records the client's answer to the mail attachments' offer.
 func (s *Session) SetMailAttach(on bool) {
 	s.mu.Lock()
@@ -409,6 +432,22 @@ func (s *Session) SetMemoryBoard(window, form bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.memoryBoard, s.memoryForm = window, form
+}
+
+// SetLoreBooks records the client's answer to the lore books' offer.
+func (s *Session) SetLoreBooks(window bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loreBooks = window
+}
+
+// LoreBooks is whether the client said it shows the lore books' window. A
+// client that never answered (a PS2, an older vanilla) did not: it reads a book
+// in the librarian's boxes.
+func (s *Session) LoreBooks() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.loreBooks
 }
 
 // MemoryBoard is whether the client said it shows the Board of Memories'
@@ -502,7 +541,8 @@ func (s *Session) SetNumberTags(on bool) {
 
 // SetNumberTagsLayout records the client's answer to the number tags' offer
 // as the tags' layout it reads: 0 none, 1 the kinds and the pet's bit, 2 the
-// merc's bit as well (entity/numbertags.go).
+// merc's bit as well, 3 both on a merc's own pet's damage
+// (entity/numbertags.go).
 func (s *Session) SetNumberTagsLayout(layout uint8) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

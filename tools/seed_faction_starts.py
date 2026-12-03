@@ -116,9 +116,12 @@ def combo_name(combo):
 # specificity, the most specific row that holds it, else the faction's own.
 
 def combo_of(race, cls, hum):
-    """The combo a character's starts are read for: a froglok and a human of
-    no west city as the east's, any other race's city 0 (comboOf)."""
-    if race == RACE_FROGLOK or (race == 0 and hum != 2):
+    """The combo a character's starts are read for: a froglok by its own race
+    with the east's city, a human of no west city as the east's, any other
+    race's city 0 (comboOf)."""
+    if race == RACE_FROGLOK:
+        return (RACE_FROGLOK, cls, 1)
+    if race == 0 and hum != 2:
         return (0, cls, 1)
     if race != 0:
         hum = 0

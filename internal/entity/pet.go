@@ -1454,7 +1454,13 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 			return
 		}
 		if tid := w.objectIDForEntityLocked(sess, t.ServerID); tid != 0 {
-			w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet()) }) // a merc's own pet's: its merc's line (dpsmerc.go)
+			told := kind.byPet()
+			if dpsMercOfPet(ps) != 0 {
+				told = kind.byMercPet() // a merc's own pet's, to the client alone (numbertags.go)
+			}
+			w.dpsByPetLocked(ps, func() {
+				w.sendDamageIndicationAs(sess, sess.PlayerObjectID(), -n, tid, kind.byPet(), told)
+			}) // a merc's own pet's: its merc's line (dpsmerc.go)
 		}
 	}
 	raw := n
@@ -1751,6 +1757,7 @@ func (w *World) retargetLocked(npc *NPC) {
 // npcHitOnPet and petMeleeHit; its other stats a pet does not use).
 func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *session.Session, pet *NPC, now time.Time) {
 	w.mercCallHelpLocked(caster, pet.ServerID, pet.World, pet.X, pet.Z) // a help on one fought calls the caster's mercs (merccall.go)
+	cs = heroicHealCast(cs, caster)                                     // heroicmarks.go
 	// a spell that raises the maximum heals after the raise, as on a player
 	// (landOnPlayerLocked), or a pet at full health would get none of it
 	raises := cs.spell.Def.RaisesMaxHP()

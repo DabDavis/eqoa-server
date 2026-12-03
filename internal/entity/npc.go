@@ -298,6 +298,12 @@ type NPC struct {
 	// made from, 0 for any other NPC (npcrow.go): a table's row key ("#n")
 	// holds for the copies of that row too.
 	CopyOf EntityID
+	// RareRow is the npcs row of the rare an npcrare placeholder stands as
+	// (npcrare.go), 0 for any other NPC: while it stands so, row() is the
+	// rare's row and every table keyed by row ("#n") gives it the rare's
+	// rules, not its placeholder's. Its ServerID (its spot, respawn, rule,
+	// spawn-only check and kept state) stays the placeholder's.
+	RareRow EntityID
 
 	// Owner is the player whose pet it is (pet.go), 0 for any other NPC.
 	Owner EntityID
@@ -349,6 +355,10 @@ type NPC struct {
 	// that keeps the sessions keeps it too: keepnpc.go).
 	GMHeld bool
 
+	// portBound is a quest's bind on it (port.go): rooted, no port, for this
+	// life; a hit never frees it
+	portBound bool
+
 	// tmpl is the class template it fights by (classtemplate.go), nil for
 	// none; tbase what it was without one, kept while it has one; tfight its
 	// fight by it (its abilities' clocks, its cast's time, its special), nil
@@ -395,6 +405,9 @@ type NPC struct {
 	// noHeal: nothing heals it (Metal Moogie V5 after his malfunction: metalv5.go); selfHealed: a heal of
 	// its template's own has landed on it this life (V5's Self Repair, his script's)
 	noHeal, selfHealed bool
+	// turkeyWaves is the summons the event's Turkey King called in his fights before this one, his
+	// templateFight.summoned kept as his hurt is (thanksgiving.go's turkeyKeepsHurt); 0 for every other NPC
+	turkeyWaves uint32
 
 	// siege marks a siege's King or gate (siege.go): its match, the one side
 	// that may hurt it; nil for every other NPC. Its corpse keeps it.
@@ -425,6 +438,8 @@ type NPC struct {
 	monkey *monkeyState
 	// totem is a Totemcaller's totem's (totem.go: never owned)
 	totem *totemState
+	// cloud is the cloud a body standing in one is of (groundcloud.go: never a target)
+	cloud *groundCloud
 	// mercPet is the merc whose pet this is (mercpet.go: Owner its merc's
 	// hirer's), nil for every other NPC
 	mercPet *mercState

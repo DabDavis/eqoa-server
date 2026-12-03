@@ -73,7 +73,16 @@ package entity
 // (Session.NumberTagsLayout); to one that answered 1 (every vanilla before
 // 2026-11-11) a merc's figure goes as it went before (wireByte): a hit or a
 // tick as its pet's, bit 7 in place of bit 6, a heal and a heal over time's
-// tick untagged. A merc's own pet's figures are a pet's (bit 7), as they were.
+// tick untagged.
+//
+// A merc's own pet's figures are a pet's (bit 7), as they were. From layout 3
+// its damage (petLandHitLocked, the one place a pet's hit on a creature is
+// told) carries the merc's bit as well (numberByMercPet), so a client that
+// hides its mercs' numbers can hide it too (jibrish, 2026-11-28: "fix the
+// mercenary pet display damage, the heals are fine tho": its heals stay a
+// pet's). Only the byte says so: the damage meter counts the hit as a pet's,
+// on its merc's line, as before (sendDamageIndicationAs). To layouts 1 and 2
+// it is a pet's, as it was.
 type numberKind uint8
 
 const (
@@ -88,6 +97,9 @@ const (
 	numberByPet numberKind = 0x80
 	// numberByMerc marks a kind its maker's merc made (bit 6, layout 2).
 	numberByMerc numberKind = 0x40
+	// numberByMercPet marks a kind the maker's merc's own pet made, on the
+	// wire alone (layout 3).
+	numberByMercPet = numberByPet | numberByMerc
 )
 
 // tagged is whether a figure of kind k is told with its byte: any kind but
@@ -102,17 +114,29 @@ func (k numberKind) byMerc() numberKind {
 	return k&^numberByPet | numberByMerc
 }
 
+// byMercPet is k as its maker's merc's own pet made it, for the wire alone
+// (sendDamageIndicationAs); none stays none.
+func (k numberKind) byMercPet() numberKind {
+	if !k.tagged() {
+		return 0
+	}
+	return k | numberByMercPet
+}
+
 // byHelper is whether k's maker's pet or merc made it (the damage meter's
 // pet's share: dpsmeter.go).
 func (k numberKind) byHelper() bool { return k&(numberByPet|numberByMerc) != 0 }
 
-// wireByte is k's byte to a client that reads the tags' layout: from 2, as k
-// is; to 1, a merc's figure as layout 1 told it: a hurt as its pet's (the
+// wireByte is k's byte to a client that reads the tags' layout: from 3, as k
+// is; to an older one a merc's pet's figure as its pet's; to 1, a merc's figure as layout 1 told it: a hurt as its pet's (the
 // merc's bit read as the pet's), a heal or a heal over time's tick none (they
 // went untagged); 0 is no byte at all, nor is a kind of none.
 func (k numberKind) wireByte(layout uint8) (byte, bool) {
 	if layout == 0 || !k.tagged() {
 		return 0, false
+	}
+	if layout < 3 && k&numberByMercPet == numberByMercPet {
+		k &^= numberByMerc
 	}
 	if layout < 2 && k&numberByMerc != 0 {
 		if base := k &^ (numberByPet | numberByMerc); base == numberHeal || base == numberHoT {

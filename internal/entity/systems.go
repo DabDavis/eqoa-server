@@ -133,10 +133,11 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.npcRegenSystem(now) // creatures out of a fight (npcregen.go)
 	t.mark(tsNPCRegen)
 	w.breathSystem(now)
-	w.hazardSystem(now)   // hazards.go
-	w.placeTextSystem()   // placetexts.go
-	w.lavaSystem(now)     // lava.go
-	w.kickZoneSystem(now) // kickzone.go
+	w.hazardSystem(now)      // hazards.go
+	w.placeTextSystem()      // placetexts.go
+	w.lavaSystem(now)        // lava.go
+	w.kickZoneSystem(now)    // kickzone.go
+	w.groundCloudSystem(now) // groundcloud.go
 	t.mark(tsBreath)
 	w.silentAirSystem(now)                         // movecheck.go
 	gates = append(gates, w.skyFallSystem(now)...) // a fall off the Plane of Sky's islands, home (skyfall.go)

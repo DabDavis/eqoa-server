@@ -24,16 +24,16 @@ type cmTakenStore interface {
 }
 
 // noteTaken keeps, for each of the ranks bought that replaces spells, which of them the
-// purchase took out of the book (took: every spell taken, of all of them).
+// purchase took out of the book (took: every spell taken, of all of them): the one the book
+// held of an entry with stand-ins (takeAbilitiesIDs), and of several bought at once a spell
+// one gives that another's entry takes (entity.CMAddTaken: a template's Sorcerer's Fingers
+// and Warlock's Wiggling Fingers).
 func (h *ClassMasteryHandler) noteTaken(serverID uint32, ranks []*entity.CMRank, took []int) {
 	ts, ok := h.store.(cmTakenStore)
 	if !ok {
 		return
 	}
-	gone := map[int]bool{}
-	for _, id := range took {
-		gone[id] = true
-	}
+	byRank := entity.CMAddTaken(ranks, took)
 	for _, r := range ranks {
 		if r == nil {
 			continue
@@ -42,12 +42,7 @@ func (h *ClassMasteryHandler) noteTaken(serverID uint32, ranks []*entity.CMRank,
 		if len(takes) == 0 {
 			continue
 		}
-		var mine []int
-		for _, a := range takes {
-			if a.SpellID > 0 && gone[a.SpellID] {
-				mine = append(mine, a.SpellID)
-			}
-		}
+		mine := byRank[r.ID]
 		if err := ts.NoteCMTaken(serverID, r.ID, mine); err != nil {
 			log.Printf("ClassMastery: character %d's %s: what it took not kept: %v", serverID, r.Name, err)
 		}
@@ -71,27 +66,42 @@ func (h *ClassMasteryHandler) heldBack(serverID uint32, removed []int, back []en
 		return back
 	}
 	// each spell: whether a removed rank without a row replaces it (back as before), or a
-	// tracked one took it
+	// tracked one took it (an ability's stand-in among them: the one the book held,
+	// takeAbilitiesIDs)
 	asBefore, took := map[int]bool{}, map[int]bool{}
 	for _, r := range h.ranksOf(removed) {
 		_, takes := r.BookChange()
 		set, tracked := taken[r.ID]
 		for _, a := range takes {
-			switch {
-			case !tracked:
+			if !tracked {
 				asBefore[a.SpellID] = true
-			case set[a.SpellID]:
-				took[a.SpellID] = true
+				continue
+			}
+			for _, id := range append([]int{a.SpellID}, a.Alts...) {
+				if set[id] {
+					took[id] = true
+				}
 			}
 		}
 	}
 	var out []entity.CMAbility
 	for _, a := range back {
-		if a.SpellID <= 0 || asBefore[a.SpellID] || took[a.SpellID] {
+		if a.SpellID <= 0 || asBefore[a.SpellID] {
 			out = append(out, a)
 			continue
 		}
-		log.Printf("ClassMastery: character %d never had %s before its mastery: not given back", serverID, a.Name)
+		// what was taken goes back: the spell itself, or the stand-in the book held in
+		// its place (an Ascended Fingers for Warlock's Wiggling Fingers)
+		given := false
+		for _, id := range append([]int{a.SpellID}, a.Alts...) {
+			if id > 0 && took[id] {
+				out = append(out, entity.CMAbility{Name: a.Name, Level: a.Level, SpellID: id})
+				given = true
+			}
+		}
+		if !given {
+			log.Printf("ClassMastery: character %d never had %s before its mastery: not given back", serverID, a.Name)
+		}
 	}
 	if err := ts.ClearCMTaken(serverID, removed); err != nil {
 		log.Printf("ClassMastery: character %d: what its masteries took not forgotten: %v", serverID, err)

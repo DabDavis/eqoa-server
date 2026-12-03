@@ -166,6 +166,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := s.sessions.create(acc.ID, acc.Username, ip, mfa)
+	if mfa {
+		enrol := s.totpEnrolment(acc.ID)
+		s.sessions.mu.Lock()
+		sess.mfaEnrol = enrol
+		s.sessions.mu.Unlock()
+	}
 	s.setSessionCookie(w, sess.Token, int(sessionMaxAge.Seconds()))
 	a := &actor{AccountID: acc.ID, Username: acc.Username, Level: acc.Level, Via: "web", IP: ip}
 	s.audit(a, "login", "", nil, nil, nil, "signed in to the panel")
@@ -249,6 +255,10 @@ func (s *Server) sessionInfo(accountID int, sess *gmSession, admin bool) map[str
 			out[g.role] = map[string]any{"tables": g.tables}
 		}
 	}
+	// the GM wiki: what this account may do with it (wiki_panel.go)
+	if s.wiki != nil {
+		out["wiki"] = s.wikiAccess(acc, role, sess, admin)
+	}
 	// the spell-visual preview the Spell visuals page frames (gm.preview_url)
 	if s.preview != nil {
 		out["preview"] = s.preview.String()
@@ -303,6 +313,10 @@ func (s *Server) handleTokenLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeAuthError(w, err)
+		return
+	}
+	if s.wikiOnly(s.panelRole(acc)) {
+		writeError(w, http.StatusForbidden, wikiOnlyRefusal)
 		return
 	}
 	if s.cfg.RequireTOTP {

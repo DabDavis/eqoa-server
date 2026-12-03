@@ -135,6 +135,8 @@ type World struct {
 	noRoam noRoamState
 	// kickZones are the creatures whose template guards the ground round them (kickzone.go)
 	kickZones map[EntityID]*kickZoneState
+	// clouds are the clouds on the ground creatures' bursts left (groundcloud.go)
+	clouds []*groundCloud
 	// kinHealers are the creatures whose template heals their kin, for their
 	// heals out of their own fights (kinheal.go)
 	kinHealers map[EntityID]*NPC
@@ -319,6 +321,8 @@ type World struct {
 	// templated NPCs' casts on their way to landing (classtemplate.go)
 	templates classTemplates
 	npcCasts  []*npcCast
+	// genericCrits: the creatures of no template crit and rampage by the roamer's (genericcrit.go)
+	genericCrits bool
 	// critStrikes are the creatures' specials under way, their hits to land (critswing.go), critSeq
 	// the last one's id; swingNPCs the creatures with swings waiting to be shown (swingqueue.go)
 	critStrikes []critStrike
@@ -419,6 +423,9 @@ type World struct {
 	// table npcmove (movement.go)
 	env            Env
 	moveRules      map[string]database.NPCMoveRule
+	ghosts         map[EntityID]*ghostNPC // what some accounts are shown and no system sees, by id (ghost.go)
+	ghostList      []*ghostNPC            // and in their order
+	ghostView      map[int]bool           // the accounts whose ghost switch is on, /review (ghost.go)
 	rowWander      map[EntityID]float32   // npcwander: a row's own wander, its radius (movement.go)
 	npcTitles      map[EntityID]string    // npctitle: a line over an NPC's name, by its row (npctitle.go)
 	npcTitleColors map[EntityID]uint8     // npctitle's color: its NameColors index, by its row (npctitle.go)
@@ -1464,6 +1471,13 @@ func (w *World) sendGrantXP(sess *session.Session, level, xpInLevel int) {
 // whoever asked for tags; a heal of a kind (a positive amount) the same, as its
 // healing, at what it restored (dpsheal.go).
 func (w *World) sendDamageIndication(sess *session.Session, sourceObjectID uint32, amount int, targetObjectID uint32, kind numberKind) {
+	w.sendDamageIndicationAs(sess, sourceObjectID, amount, targetObjectID, kind, kind)
+}
+
+// sendDamageIndicationAs is sendDamageIndication, the meters counting the
+// figure as kind and the client told it as told (a merc's own pet's damage:
+// numbertags.go).
+func (w *World) sendDamageIndicationAs(sess *session.Session, sourceObjectID uint32, amount int, targetObjectID uint32, kind, told numberKind) {
 	if amount < 0 && targetObjectID == sess.PlayerObjectID() {
 		w.dpsTakenFigureLocked(w.sessionPlayerLocked(sess), -amount) // damage taken (dpstaken.go)
 	}
@@ -1479,7 +1493,7 @@ func (w *World) sendDamageIndication(sess *session.Session, sourceObjectID uint3
 	writer.WriteUint32(sourceObjectID)
 	writer.Write7BitEncodedInt64(int64(amount))
 	writer.WriteUint32(targetObjectID)
-	if b, ok := kind.wireByte(sess.NumberTagsLayout()); ok {
+	if b, ok := told.wireByte(sess.NumberTagsLayout()); ok {
 		writer.WriteByte(b)
 	}
 

@@ -185,7 +185,10 @@ func totpNow(secret string) string {
 // test may sign in with the same code more than once.
 func (f *fixture) enrolTOTP(accountID int) {
 	f.t.Helper()
-	mustExec(f.t, f.db, `INSERT OR REPLACE INTO gm_totp (accountid, secret, enabled, last_step) VALUES (?, ?, ?, 0)`,
+	// an enrolment there already keeps its date: re-enrolling would end the
+	// GM wiki's hold of older sessions' sign-ins (wiki.go mfaCurrent)
+	mustExec(f.t, f.db, `INSERT INTO gm_totp (accountid, secret, enabled, last_step) VALUES (?, ?, ?, 0)
+		ON CONFLICT(accountid) DO UPDATE SET secret = excluded.secret, last_step = 0`,
 		accountID, testTOTPSecret, now())
 }
 

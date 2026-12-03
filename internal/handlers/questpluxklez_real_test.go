@@ -9,10 +9,11 @@ import (
 
 // A real server's Pluxklez (EQOA_REAL_DB names its database, a copy of which
 // is walked; skipped before tools/pluxklez_quest_20261112.py, petition 1651):
-// his bulging toad eyes are offered at any standing with The Pusling (the
-// owner over the petition's 150), the start's -400 too; each turn-in, again
-// and again, gives one scuzz toad stew and 10 with The Pusling and no
-// experience; the eye trades.
+// his scuzz toad eyes (the name the guides give, back since board #683) are
+// offered at any standing with The Pusling (the owner over the petition's
+// 150), the start's -400 too; each turn-in, again and again, gives one scuzz
+// toad stew, 10 with The Pusling and 1,200,000 experience (the H&G givers'
+// figure, kept by board #683); the eye trades.
 func TestRealPluxklezEyesForPusling(t *testing.T) {
 	src := os.Getenv("EQOA_REAL_DB")
 	if src == "" {
@@ -21,18 +22,28 @@ func TestRealPluxklezEyesForPusling(t *testing.T) {
 	w := newQuestWalker(t, src)
 	defer w.db.Close()
 	var id, eye, stew, trade int
+	var eyeName, eyeDesc string
 	if err := w.db.QueryRow(`SELECT questid FROM quests WHERE giver = 'Pluxklez' AND name = 'Scuzz Toad Eyes'`).Scan(&id); err != nil {
 		t.Skip("no Pluxklez quest here")
 	}
 	qu := w.quest(id)
-	if err := w.db.QueryRow(`SELECT patternid, trade FROM itempattern WHERE itemname = 'bulging toad eye'`).Scan(&eye, &trade); err != nil {
-		t.Skip("tools/pluxklez_quest_20261112.py is not applied here")
+	if err := w.db.QueryRow(`SELECT patternid, trade, itemname, itemdesc FROM itempattern
+		WHERE itemname IN ('scuzz toad eye', 'bulging toad eye') ORDER BY itemname = 'scuzz toad eye' DESC LIMIT 1`).Scan(&eye, &trade, &eyeName, &eyeDesc); err != nil {
+		t.Skip("no toad eye here")
+	}
+	if eyeName != "scuzz toad eye" || eyeDesc != "The eye of a scuzz toad." {
+		t.Errorf("the eye is %q, %q: want the scuzz toad eye and its own words", eyeName, eyeDesc)
+	}
+	var started string
+	w.db.QueryRow(`SELECT started FROM quests WHERE questid = ?`, id).Scan(&started)
+	if started != "Four eyes!" {
+		t.Errorf("the quest's started line is %q, want %q", started, "Four eyes!")
 	}
 	if len(qu.FactionReqs) != 0 {
 		t.Errorf("the quest asks %v: anyone takes it", qu.FactionReqs)
 	}
 	if trade != 0 {
-		t.Errorf("the bulging toad eye's trade is %d: NO TRADE", trade)
+		t.Errorf("the scuzz toad eye's trade is %d: NO TRADE", trade)
 	}
 	if err := w.db.QueryRow(`SELECT patternid FROM itempattern WHERE itemname = 'scuzz toad stew'`).Scan(&stew); err != nil {
 		t.Fatal(err)
@@ -65,7 +76,7 @@ func TestRealPluxklezEyesForPusling(t *testing.T) {
 			t.Errorf("after turn-in %d: %d eyes still held", turn, n)
 		}
 	}
-	if w.p.TotalXP != xp {
-		t.Errorf("experience %d -> %d: the turn-in gives none", xp, w.p.TotalXP)
+	if want := xp + 2*1200000; w.p.TotalXP != want {
+		t.Errorf("experience %d -> %d after two turn-ins, want %d (1,200,000 each)", xp, w.p.TotalXP, want)
 	}
 }

@@ -42,7 +42,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 17
+const SnapshotVersion = 18
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -106,6 +106,10 @@ var snapshotRules = map[string]snapshotRule{
 		why: "the GMs' authenticator secrets"},
 	"gm_oauth_clients": {clear: true, scan: []string{"client_id"},
 		why: "the OAuth clients registered and the addresses they return to"},
+	"gm_wiki_keys": {clear: true, scan: []string{"hash", "last_ip"},
+		why: "the GM wiki's upload keys (hashes), who made them and the address each was last used from (gmweb/wiki_panel.go)"},
+	"gm_wiki_uploaders": {clear: true,
+		why: "who may upload the GM wiki, and who gave it them; the wiki itself, its page log and its zips are files outside the database"},
 	"gm_testers": {clear: true,
 		why: "who may sign in to the panel as a tester, and who gave it them; a copy on a GM's machine has no panel users to know"},
 	"gm_storytellers": {clear: true,
@@ -176,6 +180,9 @@ var snapshotRules = map[string]snapshotRule{
 	"campfix_reports": {clear: true,
 		why: "a player's camp report (handlers/campfix.go): the account and the character that sent it, its own note, " +
 			"and the GMs' review of it"},
+	"testersuggestions": {clear: true,
+		why: "a tester's suggestion (testersuggest.go): the account and the character that made it, and the GM who " +
+			"decided it"},
 	// SQLite's index statistics: stat4 keeps sample KEYS of the indexes, so
 	// a sample of an index on a column taken out above
 	"sqlite_stat4": {clear: true, why: "samples of the indexes' keys"},

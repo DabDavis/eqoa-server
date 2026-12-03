@@ -91,6 +91,11 @@ type gmSession struct {
 	// one since.
 	MFA bool
 
+	// mfaEnrol is gm_totp.enabled of the authenticator the session gave a
+	// code of (signed in with, or enrolled): the wiki holds a session to it
+	// (wiki.go mfaCurrent). Not kept over a restart.
+	mfaEnrol string
+
 	// totpSecret is an authenticator being enrolled, not yet confirmed (not kept over
 	// a restart: an enrolment begun before one starts again)
 	totpSecret string
@@ -222,11 +227,12 @@ func (st *sessionStore) end(token string) {
 
 // setMFA marks a session signed in with an authenticator (it has just enrolled one), in
 // memory and in gm_sessions.
-func (st *sessionStore) setMFA(s *gmSession) {
+func (st *sessionStore) setMFA(s *gmSession, enrol string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s.totpSecret = ""
 	s.MFA = true
+	s.mfaEnrol = enrol
 	st.dbExec(`UPDATE gm_sessions SET mfa = 1 WHERE hash = ?`, hashToken(s.Token))
 }
 
@@ -448,6 +454,13 @@ func (s *Server) authenticate(r *http.Request) (*actor, error) {
 	c, err := r.Cookie(s.cookieName())
 	if err != nil {
 		return nil, &authError{http.StatusUnauthorized, "not signed in"}
+	}
+	// a page of another origin (the GM wiki's host, a same-site neighbour whose
+	// requests carry this SameSite=Strict cookie) gets nothing with it, a read
+	// included: the browser says where a request came from in Sec-Fetch-Site
+	// ("none": the person typed or bookmarked the address)
+	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" && sfs != "none" {
+		return nil, &authError{http.StatusForbidden, "cross-origin request refused"}
 	}
 	sess := s.sessions.get(c.Value)
 	if sess == nil {

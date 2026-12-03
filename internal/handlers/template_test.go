@@ -137,31 +137,94 @@ func TestAGMTemplatesAPlayer(t *testing.T) {
 		return strings.Join(all, "|")
 	}
 	var got []*session.Session
-	c.h.SetTemplate(func(s *session.Session) ([]string, error) {
+	var owns []bool
+	c.h.SetTemplate(func(s *session.Session, own bool) ([]string, error) {
 		got = append(got, s)
+		owns = append(owns, own)
 		return []string{"Template: the line"}, nil
 	})
+	kept := &keptMastery{}
+	c.h.SetMasteryStore(kept)
+	pp := c.gw.SessionPlayer(ps)
+	gp := c.gw.SessionPlayer(gs)
+	pp.Mastery = entity.Mastery{Points: 3, Spent: 7}
 	c.say(gs, "#template player")
-	if len(got) != 1 || got[0] != ps {
-		t.Fatalf("#template player: %d calls, on the player's session %v", len(got), len(got) == 1 && got[0] == ps)
+	if len(got) != 1 || got[0] != ps || owns[0] {
+		t.Fatalf("#template player: %d calls, on the player's session %v, own %v", len(got), len(got) == 1 && got[0] == ps, owns)
 	}
-	if text := chatText(ps); !strings.Contains(text, "A GM gave your character the template") {
+	text := chatText(ps)
+	if !strings.Contains(text, "A GM gave your character the template: level 60, your class's normal abilities, 1,000,000 tunar and the best gear you may wear.") ||
+		strings.Contains(strings.ToLower(text), "mastery") {
 		t.Errorf("the player's told: %q", text)
 	}
-	if text := chatText(gs); !strings.Contains(text, "Template: the line") {
+	// another's character: no mastery points (board #704)
+	if pp.Mastery.Points != 3 || pp.Mastery.Spent != 7 || len(kept.rows) != 0 {
+		t.Errorf("the player's mastery points: %+v, kept %+v", pp.Mastery, kept.rows)
+	}
+	if text := chatText(gs); !strings.Contains(text, "Template: the line") || strings.Contains(text, "Mastery points") {
 		t.Errorf("the GM's told: %q", text)
 	}
 	c.say(gs, "#template")
-	if len(got) != 2 || got[1] != gs {
-		t.Fatalf("#template alone: %d calls", len(got))
+	if len(got) != 2 || got[1] != gs || !owns[1] {
+		t.Fatalf("#template alone: %d calls, own %v", len(got), owns)
+	}
+	if gp.Mastery.Points+gp.Mastery.Spent != entity.MasteryCap {
+		t.Errorf("the GM's own: mastery points %+v, want the cap", gp.Mastery)
+	}
+	chatText(gs)
+	// the GM's own character by its name: as without it
+	c.say(gs, "#template "+gp.Name)
+	if len(got) != 3 || got[2] != gs || !owns[2] {
+		t.Fatalf("#template <own name>: %d calls, own %v", len(got), owns)
 	}
 	c.say(gs, "#template Nobody")
-	if len(got) != 2 {
+	if len(got) != 3 {
 		t.Errorf("#template Nobody ran: %d calls", len(got))
 	}
 	c.say(ps, "#template Gm")
-	if len(got) != 2 {
+	if len(got) != 3 {
 		t.Errorf("a player's #template ran: %d calls", len(got))
+	}
+}
+
+// On a character not the GM's own the template's book takes the normal class
+// abilities alone (GrantClassSpells): no mastery's, epic's or master class's,
+// and what the character holds stays (board #704). The GM's own takes them all.
+func TestTemplateOnAnotherGivesNormalAbilitiesOnly(t *testing.T) {
+	f := newGearFixture(t)
+	for _, q := range []string{
+		`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+		 VALUES (10, 4, 0, 0, 16880, 2, 15, 1, 2, 1, 1, -1, 'Plain', ''), (11, 4, 0, 0, 16880, 2, 15, 1, 2, 1, 1, -1, 'Of A Mastery', ''),
+		        (12, 4, 0, 0, 16880, 2, 15, 1, 2, 1, 1, -1, 'Of An Epic', ''), (13, 4, 0, 0, 16880, 2, 15, 1, 2, 1, 1, -1, 'Of A Master', ''),
+		        (14, 4, 0, 0, 16880, 2, 15, 1, 2, 1, 1, -1, 'Already Held', '')`,
+		`INSERT INTO classspells (class, spellid, source) VALUES (12, 10, 'eqoa-data'), (12, 11, 'eqoa-data cm'), (12, 12, 'eqoa-data epic'),
+		        (12, 13, 'eqoa-data master Faithful'), (12, 14, 'eqoa-data cm')`,
+	} {
+		if _, err := f.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.db.Exec(`INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide) VALUES (?, 14, 0, 0, 0, 0, 1)`, f.sid); err != nil {
+		t.Fatal(err)
+	}
+	c, gs, gp, _, _ := gmWorld(t)
+	store := database.NewSQLiteCharacterStore(f.db)
+	gp.CharServerID, gp.Class, gp.Race = f.sid, 12, 3
+	h := &CharacterHandler{store: store, sessionManager: c.sm, gameWorld: c.gw, inventoryStore: f.inv}
+	if _, err := h.ApplyTemplate(gs, false); err != nil {
+		t.Fatal(err)
+	}
+	if b := book(t, f.db, f.sid); !slices.Equal(b, []int{14, 10}) {
+		t.Errorf("another's book %v, want the one held, then the plain one alone", b)
+	}
+	if gp.Level != 60 || gp.Tunar != templateTunar {
+		t.Errorf("another's: level %d, %d tunar", gp.Level, gp.Tunar)
+	}
+	if _, err := h.ApplyTemplate(gs, true); err != nil {
+		t.Fatal(err)
+	}
+	if b := book(t, f.db, f.sid); len(b) != 5 {
+		t.Errorf("the GM's own book %v, want all five", b)
 	}
 }
 
@@ -354,7 +417,7 @@ func TestTheTemplateKeepsAFullerPurseAndAHigherLevel(t *testing.T) {
 	gp.CharServerID, gp.Class, gp.Race = f.sid, 12, 3
 	gp.Level, gp.Tunar = 100, 5_000_000
 	h := &CharacterHandler{store: store, sessionManager: c.sm, gameWorld: c.gw, inventoryStore: f.inv}
-	lines, err := h.ApplyTemplate(gs)
+	lines, err := h.ApplyTemplate(gs, true)
 	if err != nil {
 		t.Fatal(err)
 	}

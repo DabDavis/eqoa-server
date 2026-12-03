@@ -312,7 +312,7 @@ func TestASubGMFlies(t *testing.T) {
 	// as any player's is ("take away everything but /fly /speed /goto
 	// /gotoplayer the click to teleport on map")
 	for _, other := range []string{"/tele vaal", "#pos", "/safemode", "/testmode", "/summon Player", "/grpsummon",
-		"/ph wolf", "/phcheck", "/size 2", "/delete", "/clone", "/copy", "/place wolf", "/move", "/roamer", "#aggro off"} {
+		"/ph wolf", "/phcheck", "/size 2", "/reviewport", "#aggro off"} {
 		c.say(fs, other)
 		if got := heard(t, fs); len(got) != 1 || !strings.HasPrefix(got[0].text, "Unrecognized command") {
 			t.Fatalf("the sub GM's %s, a GM's command: %+v", other, got)
@@ -347,21 +347,43 @@ func TestASubGMFlies(t *testing.T) {
 	}
 }
 
-// The owner, 2026-11-21: "lets give sub gms a tag [Test]", taken away
-// 2026-12-01. A sub GM's world entry (SendGMChannel) draws its name bare, and a
-// tag kept over a restart (a Player still marked SubGM) is cleared there.
-func TestASubGMIsDrawnWithNoTestTag(t *testing.T) {
+// The owner, 2026-11-21: "lets give sub gms a tag [Test]", taken away and given
+// back 2026-12-01 ("the players that had the [Test] tag give back, but keep our
+// current restrictions"). A sub GM's world entry (SendGMChannel) draws its name
+// "[Test] Neo" and a tell typed to that drawn name reaches it; a plain player's
+// entry leaves its name bare, a GM whose account is a sub GM's too is drawn
+// with [GM] alone, an account no longer a sub GM's loses the tag at its next
+// entry, and the tag gives back none of the commands taken away: its /place
+// and the like only suggest (testerreview_test.go).
+func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
 	c := newChatWorld(t)
-	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0}, map[int]bool{1: true}})
+	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0, 3: 1}, map[int]bool{1: true, 3: true}})
 	fs, fp := c.join(1, "Neo", 25000, 15000, 0)
 	fs.SetAccountID(1)
+	ps, pp := c.join(2, "Player", 25010, 15010, 0)
+	ps.SetAccountID(2)
+	gs, gp := c.join(3, "Boss", 25020, 15020, 0)
+	gs.SetAccountID(3)
 	c.h.SendGMChannel(fs)
-	if fp.ShownName() != "Neo" || fp.SubGM {
-		t.Fatalf("drawn %q (SubGM %v)", fp.ShownName(), fp.SubGM)
+	c.h.SendGMChannel(ps)
+	c.h.SendGMChannel(gs)
+	if fp.ShownName() != "[Test] Neo" || pp.ShownName() != "Player" || gp.ShownName() != "[GM] Boss" {
+		t.Fatalf("drawn %q, %q and %q", fp.ShownName(), pp.ShownName(), gp.ShownName())
 	}
-	fp.SubGM = true // kept over a restart from before
+	for _, cmd := range []string{"#summon", "#placeholder", "#ph", "#testmode", "#safemode", "#size", "#grpsummon", "#reviewport"} {
+		if c.h.granted(fs, cmd) {
+			t.Errorf("the tagged sub GM granted %s", cmd)
+		}
+	}
+	flushQueue(fs)
+	flushQueue(ps)
+	c.say(ps, "/t [Test] Neo hail")
+	if got := heard(t, fs); len(got) != 2 || got[1].text != "Player tells you, 'hail'" {
+		t.Fatalf("Neo heard %+v", got)
+	}
+	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0}, map[int]bool{}})
 	c.h.SendGMChannel(fs)
-	if fp.ShownName() != "Neo" || fp.SubGM {
-		t.Fatalf("a kept tag: drawn %q", fp.ShownName())
+	if fp.ShownName() != "Neo" {
+		t.Fatalf("no longer a sub GM: drawn %q", fp.ShownName())
 	}
 }

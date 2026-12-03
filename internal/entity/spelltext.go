@@ -138,6 +138,17 @@ const (
 	StatHPFactor
 	StatOffMod
 	StatDefMod
+	// StatMind is the mind resist (ours, a GM's ask of 2026-12-02): a hidden
+	// resist for tuning creatures and abilities by hand. An effect, or a
+	// template's ability, proc or damage shield, that names it ("resist":
+	// "mind"; MIND) lands as if no resist were there: no creature resists it
+	// whole by its level (a resist debuff put on it always lands), none takes
+	// less of it but one whose template names MIND (resist_kind,
+	// taken_resist), and no player, pet or merc has any (a hit of it lands
+	// whole and its line names no resist). It is no stat: nothing raises or
+	// lowers it. Last, so no other Stat's number moves (saved effects and the
+	// formula's "resist" input carry the numbers)
+	StatMind
 )
 
 // SpellEffect is one effect of a spell as its line gives it: Amount, plus
@@ -170,10 +181,13 @@ type SpellEffect struct {
 	// caster's (lifetap.go)
 	Drain DrainTo
 	// DrainPct is the percent of a drained effect's take that reaches the
-	// caster (or the group); 0 is all of it (the workbook's "give_pct": the
-	// owner, 2026-11-18, petition 2377: Vampiric Strike heals half the
-	// damage it deals)
+	// caster (or the group); 0 is all of it (the workbook's "give_pct")
 	DrainPct int
+	// DrainFlat is a fixed amount a drained effect gives the caster (or each
+	// of the group) at every take that lands, whatever its size, in place of
+	// DrainPct's share; a take of nothing (all resisted, no damage) gives
+	// nothing (the effects JSON's "give_flat": Vampiric Strike's flat heal)
+	DrainFlat int
 	// ScaleBearer: the scale is its bearer's stat, taken each time it is
 	// used ("; Increase 20% based on bearer's STR"): a proc's, the stat of
 	// the one whose hits proc it, not its caster's at its landing (proc.go)
@@ -181,6 +195,9 @@ type SpellEffect struct {
 	// Cap is the most the effect does, its scale included ("max 250"); 0
 	// for no cap
 	Cap int
+	// HealBonus is what a worn relic adds to a heal, past its Cap: set only
+	// as a cast lands, on that landing's effects (heroicmarks.go)
+	HealBonus int
 	// ProcFX is an offensive proc's own look on what each of its procs hits (a SPELLFX.CSF
 	// DictID, the effects JSON's proc_fx: spelljson.go); 0, the stand-in of its kind (proc.go)
 	ProcFX uint32

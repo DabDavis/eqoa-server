@@ -658,7 +658,7 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	// all zero above 161.
 
 	// a Barrel of Monkeys' monkey is never a target (monkeys.go)
-	if n.isMonkey() || n.isTotem() { // a totem neither (totem.go)
+	if n.isMonkey() || n.isTotem() || n.isCloud() { // a totem neither (totem.go), nor a cloud's body (groundcloud.go)
 		monkeyChannel(buf)
 	}
 

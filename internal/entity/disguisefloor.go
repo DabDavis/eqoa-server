@@ -41,9 +41,13 @@ var disguiseTownFactions = map[string]bool{
 }
 
 // disguiseExemptNames are the NPCs (lower case) of a city's faction that a
-// disguise does not take in: the undead a city counts as its own.
+// disguise does not take in: the undead a city counts as its own (petition
+// 3630: the first three, then the six other undead that carry a city's
+// faction).
 var disguiseExemptNames = map[string]bool{
 	"mummified guardian": true, "skeletal guard": true, "the dead guardian": true,
+	"decaying zombie": true, "ghoul servant": true, "mummified servant": true, "necorik the ghost": true,
+	"skeletal minion": true, "unsettled bones": true,
 }
 
 // disguiseFloorExempt reports an NPC of this name sees no disguise's floor.

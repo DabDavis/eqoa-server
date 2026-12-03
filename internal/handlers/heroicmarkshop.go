@@ -77,12 +77,20 @@ func (h *InteractHandler) answerHeroicMarkShop(sess *session.Session, p *entity.
 	case database.HeroicUnlock:
 		prompt += fmt.Sprintf(" %s costs %d mastery points and requires rank I.", set.Mastery.Name, database.HeroicCMCost)
 	case database.HeroicRelic:
-		prompt += " " + role.RelicDescription + " One relic from this boss per character."
+		prompt = heroicRelicAsk(role)
 	case database.HeroicTeleport:
 		prompt += fmt.Sprintf(" %s has %d charges and a %d-second cast.", set.Teleport.Name, database.HeroicTeleportCharges, database.HeroicTeleportSeconds)
 	}
 	askHeroicRaids(sess, p, heroicRaidsAsked{npc: asked.npc, boss: asked.boss, confirm: reward}, prompt,
 		[]string{"Spend marks", "Back"})
+}
+
+// heroicRelicAsk is the question before a relic is bought: its cost and that a
+// character has one from each boss, then what it does. The box shows
+// questAskChars of it, so the rule comes first.
+func heroicRelicAsk(role *database.HeroicRole) string {
+	return fmt.Sprintf("Spend %d marks? One ring per boss per character. %s",
+		database.HeroicRelic.MarkCost(), role.RelicDescription)
 }
 
 func (h *InteractHandler) redeemHeroicMarks(sess *session.Session, p *entity.Player, set *database.HeroicMarkSet, role *database.HeroicRole, reward database.HeroicReward) {

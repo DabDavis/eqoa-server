@@ -452,8 +452,11 @@ const (
 	// u32 after the opcode, both ways. The server offers it (1) once the
 	// player is in the world; a client that sends the live forms answers 1
 	// and from then sends them (0 goes back to the disc's). Each request is
-	// answered by its own form whatever the answer, which is kept on the
-	// session for the log. A PS2 ignores the offer; the server never offers 0.
+	// answered by its own form whatever the answer. A PS2 ignores the offer;
+	// the server never offers 0. Its bit 2, either way, is for a name with a
+	// server's mark ("v.Bob", handlers/mailshard.go): the server reads one
+	// and mails it there (3 offered), the client keeps the dot that SOE's
+	// live client drops (3 answered).
 	OpcodeMailForm GameOpcode = 0x7E0A
 	// OpcodeAuctionForm is not retail: whether a client has SOE's live
 	// auction forms (the stack UI of feature bit 0x08, handlers/auction.go),
@@ -876,21 +879,23 @@ const (
 	// handlers/numbertags.go; the user, 2026-11-09, of a player's ask to "see/
 	// change colors of damage/procs/healing for player/pets similar to the way
 	// SS does": "we can add the number colors to extended menu"). Server to
-	// client once the player is in the world: a u8, 1, the tag's layout below.
+	// client once the player is in the world: a u8, the newest tag layout it
+	// tells (3), below.
 	// A PS2 ignores it (CLIENT's dispatcher has no case above 0x1402 and no
 	// default) and never answers.
 	OpcodeNumberTagsOffer GameOpcode = 0x7E38
 
 	// OpcodeNumberTagsAnswer is a client's answer to OpcodeNumberTagsOffer,
-	// client to server, at once and whenever it changes: a u8, 1 to have its
-	// figures tagged, 0 to stop. From a 1 on, each 0x00DB the session is sent
+	// client to server, at once and whenever it changes: a u8, the layout it
+	// reads (1 to 3) to have its figures tagged, 0 to stop. From then on, each 0x00DB the session is sent
 	// of a figure its player or its player's pet made carries one byte after
-	// the retail body (u32 attacker, zigzag amount, u32 defender): its low 7
+	// the retail body (u32 attacker, zigzag amount, u32 defender): its low 6
 	// bits what made it (1 melee, 2 a spell or an ability, 3 a damage over
 	// time's tick, 4 a damage shield, 5 a proc, 6 a heal, 7 a heal over time's
-	// tick), bit 7 set when the player's pet made it. Every other 0x00DB (a
+	// tick), bit 7 set when the player's pet made it, bit 6 (from layout 2) when
+	// its merc did, both (layout 3) on its merc's own pet's damage. Every other 0x00DB (a
 	// figure on the player that another made, any to a session that never
-	// answered 1) is the retail body alone.
+	// answered or stopped) is the retail body alone.
 	OpcodeNumberTagsAnswer GameOpcode = 0x7E39
 
 	// The raid's windows (a GM's petitions 1448 and 1451: the leader's
@@ -1631,6 +1636,28 @@ const (
 	OpcodeMailAttach GameOpcode = 0x7EA1
 )
 
+// The librarians' lore books (handlers/librarian.go, Heirloom petition 3831). Not
+// retail, 0x7EA8-0x7EA9 (past the mail's 0x7EA1). A PS2 and a vanilla without the
+// window ignore the offer and never answer: they read a book in the librarian's
+// dialogue boxes, a page at a time.
+const (
+	// OpcodeLoreBooks is the window's offer, a u32 1, sent at the world entry
+	// where the quality-of-life additions are on for the session (QoLOnFor). A
+	// client that shows the window answers a u32, 1 to be sent it (0 not).
+	OpcodeLoreBooks GameOpcode = 0x7EA8
+	// OpcodeLoreBookData, server to client: a u8 version (1), then a u8 kind.
+	// Kind 1, the shelf (a talk to a librarian opens it): u32 the librarian's
+	// entity id as the client knows it, its name, a u16 count, then each book a
+	// u32 id, its title, its author ("" none) and a u16 count of its pages.
+	// Kind 2, a page (asked for): u32 the book's id, u16 the page (0-based),
+	// u16 the book's count of pages and the page's text. Every text is a u16
+	// byte count and UTF-8 (a page at most 1,100 bytes: one fragment).
+	// Client to server: a u8 1, a u32 book id and a u16 page, a book off the
+	// shelf last sent, answered while that librarian is in reach (else a line
+	// in red).
+	OpcodeLoreBookData GameOpcode = 0x7EA9
+)
+
 // [HC] Hardcore characters (world.hardcore, handlers/hardcore.go; the owner
 // 2026-11-18: "lets add [HC] tag for characters. Hardcore mode chars stay dead
 // and cannot respawn"). Not retail.
@@ -1945,6 +1972,10 @@ func (op GameOpcode) String() string {
 		return "MailForm"
 	case OpcodeMailAttach:
 		return "MailAttach"
+	case OpcodeLoreBooks:
+		return "LoreBooks"
+	case OpcodeLoreBookData:
+		return "LoreBookData"
 	case OpcodeAuctionForm:
 		return "AuctionForm"
 	case OpcodeLFG:

@@ -581,7 +581,10 @@ func main() {
 	log.Printf("Pets: %s", gameWorld.PetTapSummary())
 	// The NPCs' class templates and the names given them (entity/
 	// classtemplate.go, tables classtemplates and npctemplate): with none
-	// given, as the table is made, every NPC fights as before
+	// given, as the table is made, every NPC fights as before. A fighter of no
+	// template of its own crits and rampages by the roamer's
+	// (entity/genericcrit.go) unless world.creature_crits is false.
+	gameWorld.SetGenericCrits(cfg.World.CreatureCrits == nil || *cfg.World.CreatureCrits)
 	if _, err := gameWorld.LoadClassTemplates(db); err != nil {
 		log.Printf("WARNING: %v; no NPC fights by a class template", err)
 	}
@@ -590,10 +593,12 @@ func main() {
 	}
 	log.Printf("Creatures: %s", gameWorld.CharmSummary())
 	if cfg.World.Dungeons.HeroicMarks {
+		// a failure closes the marks, their shop and their relics, never the server
 		if err := gameWorld.LoadHeroicMarks(db); err != nil {
-			log.Fatalf("Heroic marks: %v", err)
+			log.Printf("Heroic marks: OFF until the next start: %v", err)
+		} else {
+			log.Print("Heroic marks: enabled")
 		}
-		log.Print("Heroic marks: enabled")
 	}
 	// The class masteries a character may buy (entity/cmbuy.go, table
 	// cmcatalog): with none, none is offered, and every stat cap is the
@@ -689,6 +694,7 @@ func main() {
 		}
 	}
 	shardChat := handlerRegistry.SetShardChat(cfg.GM.ShardID)
+	shardPost := handlerRegistry.SetShardPost(cfg.GM.ShardID) // the mail and the Board of Memories both servers share
 	// a temporary password a GM set (a password reset): the world says to set
 	// one's own on the website (handlers/pwtemp.go), on every shard
 	gameWorld.OnPlayerEntered(handlers.PasswordTempNotice(db, cfg.Auth.PasswordURL))
@@ -722,6 +728,8 @@ func main() {
 	if cfg.World.PvP {
 		log.Printf("PvP: players may flag themselves (world.pvp)")
 	}
+	entity.SetWornShieldShard(cfg.GM.ShardID) // entity/wornshield.go: the Live shard's own items
+
 	entity.SetCapes(cfg.World.Capes) // entity/capes.go
 	if cfg.World.Capes {
 		log.Printf("Capes: worn in equip slot 22 by a client that draws them (world.capes)")
@@ -1394,6 +1402,7 @@ func main() {
 		gm, err := gmweb.New(gmweb.Deps{
 			Config: cfg, ConfigPath: *configPath, DB: db, World: gameWorld, Sessions: sessionMgr,
 			Chat:       shardChat,
+			Post:       shardPost,
 			Characters: charStore, Accounts: accountStore, NPCs: npcStore,
 			ApplyNewCharacterRules: func(r database.NewCharacterRules) {
 				charStore.SetNewCharacterRules(r)

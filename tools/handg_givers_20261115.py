@@ -182,7 +182,7 @@ SHIELD = ("Sharkskin Shield", "Wooden Shield",
 SAME = [(25, "Tuskmaster Helgley", "plagueswine tusk", (46, 50), 251680,
          "teamjosh H&G key 25 (the owner's source, 2026-11-15): Tuskcarver, N of the 'prot in' in the Plane of Disease, is this "
          "quest's Tuskmaster Helgley: its levels and experience (its '800ish' tunar left as the 956 here)."),
-        (30, "Pluxklez", "bulging toad eye", (58, 58), 1200000,
+        (30, "Pluxklez", "scuzz toad eye", (58, 58), 1200000,  # the eye's name since board #683
          "teamjosh H&G key 30 (the owner's source, 2026-11-15): its 'NPC - near banker in PoD' with toad eyes for a soup is "
          "this quest's Pluxklez (the stew): its level and experience.")]
 

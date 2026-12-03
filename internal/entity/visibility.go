@@ -382,6 +382,8 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 
 	// each papered board's name plate beside it (boardplate.go)
 	candidates = append(candidates, plates...)
+	// and the ghosts its account sees (ghost.go)
+	candidates = w.ghostCandidatesLocked(player, float32(conn.ViewDistance()), candidates)
 
 	// The player's pet first, wherever it is (pet.go)
 	candidates = w.pinPetLocked(player, candidates)

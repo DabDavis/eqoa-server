@@ -164,6 +164,54 @@ func expireTurkeyLists(sm *session.Manager) {
 	})
 }
 
+// turkeyKill is whether st is the event's kill of the Turkey King. A Stuffing taken
+// off a corpse does that step as the kill does, whoever the kill was credited to
+// (stuffingLootedLocked), so a character on it waits for the King's corpse as on a
+// loot step (encounterLinks): a corpse credited to another group opens to the others
+// only minutes after the run has ended, when their quest had long been put back.
+func turkeyKill(qu *database.Quest, st *database.QuestStep) bool {
+	return qu != nil && st != nil && qu.ID == turkeyQuest && qu.Source == thanksgivingSource && st.Kind == database.StepKill
+}
+
+// stuffingLootedLocked does the King's kill step (turkeyKill) of a player who took a
+// Stuffing off a corpse (only his holds it), as killed does it for a kill's credited
+// players. Must be called with q.mu held.
+func (q *QuestEngine) stuffingLootedLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep) {
+	if q.heldLocked(qu.ID) { // held for an edit: questdefgate.go
+		return
+	}
+	cq.Count = max(st.Count, 1)
+	log.Printf("Quests: %s looted Stuffing: step %d of %q counts as the kill", p.Name, st.Step, qu.Name)
+	if q.waitsForRoomLocked(sess, p, c, qu, cq, st) {
+		return
+	}
+	q.completeStepLocked(sess, p, c, qu, cq, st, nil, nil)
+}
+
+// turkeyHelpedLocked counts the King's kill for everyone who helped kill him
+// (KillCredit.Helpers), on his own quest's kill step alone. Must be called with
+// q.mu held.
+func (q *QuestEngine) turkeyHelpedLocked(k entity.KillCredit) {
+	if len(k.Helpers) == 0 || !isThanksgivingQuest(turkeyQuest) || q.heldLocked(turkeyQuest) {
+		return
+	}
+	qu := q.cat.byID[turkeyQuest]
+	if qu == nil {
+		return
+	}
+	for _, kp := range k.Helpers {
+		c := q.namedLocked(kp.ServerID, kp.Name)
+		cq := c.quests[turkeyQuest]
+		if cq == nil || !cq.Active() {
+			continue
+		}
+		if st := qu.Step(cq.Step); st != nil && st.Kind == database.StepKill && stepKill(st, k) {
+			log.Printf("Quests: %s helped kill %q: step %d of %q counts", kp.Name, k.NPCName, st.Step, qu.Name)
+			q.countKillLocked(k, kp, c, qu, cq, st)
+		}
+	}
+}
+
 func (q *QuestEngine) thanksgivingOpen() bool {
 	on, err := q.db.SeasonActive("Thanksgiving")
 	return err == nil && on

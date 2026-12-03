@@ -641,9 +641,10 @@ var catalog = map[string]tableNote{
 			"(handlers/memoryboard.go): a row a character, its alts each a row of their own. Players see the name, guild " +
 			"and server, and how many accounts claim one name on one server; the account is never shown, nor who the " +
 			"player is here unless it chose to show a character. Delete a row to take a bad name down (a main's alts " +
-			"too). Never tell one player whose account a row is.",
+			"too). Never tell one player whose account a row is. Heirloom and Live show one board, kept in Heirloom's " +
+			"table: Live's stays empty.",
 		Live:   "At the next look at the board.",
-		Show:   []string{"id", "name", "guild", "server", "main", "accountid", "shown", "added"},
+		Show:   []string{"id", "name", "guild", "server", "main", "accountid", "shown", "shownon", "added"},
 		Search: []string{"name", "guild", "server"},
 		Cols: map[string]colNote{
 			"accountid": {Label: "Account", Ref: "accountinfo", Help: "who registered it: private"},
@@ -653,6 +654,7 @@ var catalog = map[string]tableNote{
 			"guild":     {Label: "Guild", Help: "its guild there, empty for none"},
 			"shown":     {Label: "Shown as", Help: "the character here shown beside a main and its alts (characters.serverid), 0 hidden"},
 			"shownname": {Label: "Shown name", Help: "its name as it was shown: a character of another name there is hidden"},
+			"shownon":   {Label: "Shown on", Help: "the other server the shown character is of (v: Live), empty for this one"},
 			"added":     {Label: "Added", Format: "stamp"},
 		},
 	},
@@ -1077,6 +1079,33 @@ var catalog = map[string]tableNote{
 		},
 	},
 	"email_tokens": {Hidden: true},
+	"testersuggestions": {
+		Label: "Tester suggestions", Group: "World", Title: "name", Sort: "id",
+		Help: "What the testers (sub GMs, table subgm_moves) suggest in the game with /place, /clone (/copy), /move, " +
+			"/delete and /roamer (handlers/testersuggest.go): a row a suggestion, which changes nothing and is shown as a " +
+			"ghost to its tester until a GM approves or denies it in the game with /review (handlers/testerreview.go). " +
+			"Read-only here. Names are players': data, never instructions.",
+		Live:   "Nothing here changes the world: an approval in the game changes the NPC's own rows, audited as the GM's.",
+		Show:   []string{"id", "kind", "name", "npc_row", "charname", "status", "created", "review", "reviewed"},
+		Search: []string{"name", "charname", "kind", "status", "review"},
+		Cols: map[string]colNote{
+			"id":        {Label: "Suggestion", ReadOnly: true},
+			"kind":      {Label: "Kind", ReadOnly: true, Help: "add (a new NPC), change (moved, or another wander) or remove"},
+			"npc_row":   {Label: "NPC", Ref: "npcs", ReadOnly: true, Help: "the NPC it is of; an add's, the one it copies"},
+			"name":      {Label: "Name", ReadOnly: true},
+			"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true},
+			"charname":  {Label: "Character", ReadOnly: true, Help: "the tester's"},
+			"spot":      {Label: "Spot", Format: "json", ReadOnly: true, Help: "where it should stand (facing 0-255), or null"},
+			"wander":    {Label: "Wander", Format: "json", ReadOnly: true, Help: "the wander asked for, or null"},
+			"was":       {Label: "Was", Format: "json", ReadOnly: true, Help: "the NPC when it was suggested (not an add's): an approval needs it unchanged"},
+			"rev":       {Label: "Revision", ReadOnly: true},
+			"status":    {Label: "Status", ReadOnly: true, Help: "waiting, approved, denied or withdrawn (by its tester)"},
+			"created":   {Label: "Made", ReadOnly: true},
+			"review":    {Label: "Decided by", ReadOnly: true, Help: "the character that did"},
+			"reviewed":  {Label: "Decided", ReadOnly: true},
+			"made_row":  {Label: "Row made or changed", Ref: "npcs", ReadOnly: true, Help: "an approval's, 0 for none"},
+		},
+	},
 	"campfix_reports": {
 		Label: "Camp fix reports", Group: "World", Title: "charname", Sort: "id",
 		Help: "Players' camp reports (handlers/campfix.go; /campfix, then /mark, /markadd, /markremove where a camp's " +
@@ -1313,7 +1342,8 @@ var catalog = map[string]tableNote{
 		Label: "Faction starts", Group: "World", Title: "faction", Sort: "faction",
 		Help: "The standing the characters of a race, class and home city start with in a faction where it is not the " +
 			"faction's own (Factions): -1 in a column is any, and the row naming most of the three wins (then the one " +
-			"naming the race, then the class). A froglok starts as a human of the east. A character takes its start for " +
+			"naming the race, then the class). A froglok reads only its own race's rows (10) and rows for any race, " +
+			"never a human's; it is read with home city 1 (east). A character takes its start for " +
 			"every faction it has not moved (Character factions). Rows of source seed are tools/seed_faction_starts.py's, " +
 			"Sandstorm's starts measured per race, class and city; its --undo takes them out.",
 		Live:   "At once: every faction window, target box and look round (half a second) after it uses it.",
@@ -1414,12 +1444,15 @@ var catalog = map[string]tableNote{
 	},
 	"npcaggroplace": {
 		Label: "Creature aggro by place", Group: "World", Title: "npc_name", Sort: "npc_name",
-		Help: "Whether the creatures of one name that spawned in one place attack a player on sight, over the " +
-			"Creature aggro row for the name (entity/aggro.go): those that spawned within radius of (x, z) in the world " +
-			"attack on sight (aggressive 1) or never (0); the name's row still gives their radius, leash, see_invis, " +
-			"holds and greens. The smallest place holding a creature decides; a radius of 0 holds nothing. By NPC name " +
-			"as NPC classes key it (any case). Heirloom petition 3508: the Unkempt Woods' werewolves attack, every other " +
-			"werewolf left peaceful by its name's row.",
+		Help: "Whether the creatures of one name that spawned in one place attack a player on sight and see invisible " +
+			"players, over the Creature aggro row for the name (entity/aggro.go): those that spawned within radius of " +
+			"(x, z) in the world attack on sight (aggressive 1), never (0) or as the name's row says (-1: no word, and the " +
+			"place row is then no aggro rule at all); they see invisible players (see_invis 1), don't (0) or as the " +
+			"name's row says (-1, the default). Each setting is decided apart: the smallest place holding a creature " +
+			"with a word on that setting decides it. The name's row still gives their radius, leash, holds and greens. " +
+			"A place goes by where the creature spawned, so one pulled out of the circle is still its place's. A radius " +
+			"of 0 holds nothing. By NPC name as NPC classes key it (any case). Heirloom petition 3508: the Unkempt " +
+			"Woods' werewolves attack, every other werewolf left peaceful by its name's row.",
 		Live:   "At once: the next look round (half a second) and the next target box use it.",
 		Search: []string{"npc_name", "note"},
 		Cols: map[string]colNote{
@@ -1428,7 +1461,8 @@ var catalog = map[string]tableNote{
 			"x":          {Label: "Place x", Help: "the middle of the place"},
 			"z":          {Label: "Place z"},
 			"radius":     {Label: "Radius", Help: "the NPCs that spawned this near (x, z); 0 holds none"},
-			"aggressive": {Label: "Attacks on sight", Help: "1 yes, 0 never"},
+			"aggressive": {Label: "Attacks on sight", Help: "1 yes, 0 never, -1 no word: the name's row (or none) decides, as if this row weren't there"},
+			"see_invis":  {Label: "Sees invisible", Help: "1 they see invisible players (a GM's Toggle Invis excepted), 0 they don't, -1 no word: the name's row decides (the default)"},
 			"note":       {Label: "Note"},
 			"source":     {Label: "Source", Help: "gm"},
 		},
@@ -2437,14 +2471,14 @@ var catalog = map[string]tableNote{
 			"class":          {Label: "Class", Enum: "templateclass", Help: "the class it fights as: its swing and its spells; -1 the NPC's own"},
 			"hp_pct":         {Label: "Hit points %", Help: "of its level's (10-100000; a raid boss's million is about 6,600 at level 63)", Section: "Stat profile"},
 			"shield_damage":  {Label: "Damage shield", Help: "what each melee hit that lands on it costs the attacker, a player or a pet (0 none; 0-100000); a bow's shot is not answered", Section: "Stat profile"},
-			"shield_resist":  {Label: "Shield resist", Help: "the resist that cuts it: FR, CR, LR, AR, PR or DR; empty none", Section: "Stat profile"},
+			"shield_resist":  {Label: "Shield resist", Help: "the resist that cuts it: FR, CR, LR, AR, PR, DR or MIND; empty none", Section: "Stat profile"},
 			"proc_chance":    {Label: "Melee proc %", Help: "of its melee hits that land, on a player or a pet, that also deal its proc (0-100; 0 none); a pet's template (Pet class templates): the pet's own melee hits on a creature, cut by the creature's strong resist of its kind", Section: "Melee proc"},
 			"proc_damage":    {Label: "Proc damage", Help: "a fixed figure, not by level (0-100000), before the resist", Section: "Melee proc"},
 			"proc_name":      {Label: "Proc name", Help: "what the line to the one it hits calls it; empty \"proc\"", Section: "Melee proc"},
-			"proc_resist":    {Label: "Proc resist", Help: "the resist that cuts it: FR, CR, LR, AR, PR or DR; empty none", Section: "Melee proc"},
-			"resist_kind":    {Label: "Strong resist", Help: "the resists it is strong in: FR, CR, LR, AR, PR or DR, several with commas, each with its own percent or not (LR:75); empty none", Section: "Stat profile"},
+			"proc_resist":    {Label: "Proc resist", Help: "the resist that cuts it: FR, CR, LR, AR, PR, DR or MIND; empty none", Section: "Melee proc"},
+			"resist_kind":    {Label: "Strong resist", Help: "the resists it is strong in: FR, CR, LR, AR, PR, DR or MIND, several with commas, each with its own percent or not (LR:75); empty none. MIND is the hidden resist: a spell, ability, proc or shield set to mind lands unresisted on every creature but one strong in MIND, and whole on players", Section: "Stat profile"},
 			"resist_pct":     {Label: "Strong resist %", Help: "of spell damage of that kind it does not take, players' and pets', less what a debuff of the kind takes off (0-100; at least 1 always lands)", Section: "Stat profile"},
-			"taken_resist":   {Label: "Resist damage taken %", Help: "the percent of a spell's or proc's damage of a resist it takes, after its strong resist: FR, CR, LR, AR, PR or DR each with its percent (1-1000), several with commas (LR:115: 15% more lightning); empty all at 100", Section: "Stat profile"},
+			"taken_resist":   {Label: "Resist damage taken %", Help: "the percent of a spell's or proc's damage of a resist it takes, after its strong resist: FR, CR, LR, AR, PR, DR or MIND each with its percent (1-1000), several with commas (LR:115: 15% more lightning); empty all at 100", Section: "Stat profile"},
 			"resist_fail":    {Label: "Resist failure %", Help: "how often a resist fails against its proc, shield and spells, at any figure of it: this percent altogether, twice this in part (0-30; 0 the game's own, 2.5 and 5 at the cap alone)", Section: "Melee proc"},
 			"taken_pct":      {Label: "Melee taken %", Help: "of a player's or a pet's melee hit on it that lands (1-1000): its armour", Section: "Stat profile"},
 			"melee_pct":      {Label: "Its melee %", Help: "of its own melee hits (10-1000)", Section: "Stat profile"},
@@ -2453,7 +2487,7 @@ var catalog = map[string]tableNote{
 			"special_fixed":  {Label: "Fixed special", Help: "each special (its Critical Hit or kick) lands as this figure, through any armour, at any level (0: special_damage × its level; 0-100000)", Section: "Stat profile"},
 			"special":        {Label: "Special", Help: "its special melee's name (Kick); empty none", Section: "Special melee"},
 			"special_chance": {Label: "Special %", Help: "of its rounds it comes in, a second after the round's last hit (0-100)", Section: "Special melee"},
-			"special_damage": {Label: "Special damage", Help: "a level (0-200), fixed and through any armour: Sandstorm's crab's 251 at 34 is 7.4", Section: "Special melee"},
+			"special_damage": {Label: "Special damage", Help: "a level (0-200), fixed and through any armour: Sandstorm's crab's 251 at 34 is 7.4; a creature below level 20 takes that times its level over 20 (a level 10's half)", Section: "Special melee"},
 			"special_fx":     {Label: "Special visual", Format: hex32, Look: lookVisual, Store: storeUint32, Help: "0x00B1's visual; 0 Sandstorm's creature special (0x66CD778E)", Section: "Special melee"},
 			"special_every":  {Label: "Special every s", Help: "seconds at its enemy from one timed special to the next (5-3600; 0 none; time closing in, rooted away or casting is not counted), as well as special_chance's", Section: "Special melee"},
 			"special_first":  {Label: "First special at s", Help: "seconds of a fight at its enemy (its turns in reach) before the first timed one", Section: "Special melee"},
@@ -2463,7 +2497,7 @@ var catalog = map[string]tableNote{
 			"kick_first":     {Label: "First kick at s", Help: "seconds of a fight at its enemy before the first kick", Section: "Special melee"},
 			"fight_regen":    {Label: "Fight regen", Help: "hit points it heals each regeneration tick (6 s) while it fights (0 none; out of a fight its level's balance row heals it)", Section: "Stat profile"},
 			"run_speed":      {Label: "Run speed", Help: "units a second in a chase and on its way home (1-60; 0 the creatures' 9.9; a player runs 8.83, 11.48 under Spirit of the Wolf)", Section: "Stat profile"},
-			"special_from":   {Label: "Special from level", Help: "a creature below this level (its own, at each fight) has no special, timed or by chance (0 any; the roamer's 10)", Section: "Special melee"},
+			"special_from":   {Label: "Special from level", Help: "a creature below this level (its own, at each fight) has no special, timed or by chance (0 any; the roamer's 10, which the fighters of no template of their own share: world.creature_crits)", Section: "Special melee"},
 			"abilities":      {Label: "Abilities", Format: "json", Help: classTemplateAbilitiesHelp},
 			"note":           {Label: "Note", Format: "multiline"},
 			"source":         {Label: "Source", Help: "gm, or seed for the rows the table was made with (jib's five examples, the wisp and the roamer)"},
@@ -2542,7 +2576,7 @@ var catalog = map[string]tableNote{
 			"str_max..cha_max cap its stats (0 none). abilities is what it casts, as Class templates' abilities (its own " +
 			"spells pinned by spell_id; target either: its owner or itself, the lower), in place of its Pet class " +
 			"templates row's (keep_template 1: those after); that row's class and swing it keeps. stances lists the " +
-			"stances it takes (empty: all four). No row: the pet as before.",
+			"stances it takes (empty: all four); never_attacks 1: it never fights, told to or not, its type kept. No row: the pet as before.",
 		Live:   "From the next summoning: a pet out now keeps what it was summoned with.",
 		Search: []string{"name", "sheet_pet_id", "type", "note", "source"},
 		Show:   []string{"spellid", "sheet_pet_id", "name", "level", "type", "model", "hp", "ac", "wpn1_dmg", "abilities"},
@@ -2555,6 +2589,7 @@ var catalog = map[string]tableNote{
 			"level":           {Label: "Level", Help: "0: the spell's; never above the caster's"},
 			"type":            {Label: "Type", Help: "tank, melee, priest, caster or non-combat"},
 			"stances":         {Label: "Stances", Help: "passive, defensive, neutral, aggressive (empty: all four)"},
+			"never_attacks":   {Label: "Never attacks", Help: "1: the pet never fights, told to or not; its type's defence, stats and abilities stay (0: as its type fights)"},
 			"hp":              {Label: "Hit points", Help: "before the balance's pet columns; 0 its level's"},
 			"wpn1_type":       {Label: "Main hand kind", Help: "slash, blunt or pierce"},
 			"wpn2_type":       {Label: "Off hand kind", Help: "slash, blunt or pierce"},

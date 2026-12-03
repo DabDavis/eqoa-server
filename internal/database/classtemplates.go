@@ -284,6 +284,18 @@ const (
 	// time"; a GM's board 615, code ask 1: "the player with her
 	// aggro is sent off the plane, to its bind point ... pets never").
 	AbilityPortFoe = "portfoe"
+	// AbilityPort: its creature itself, the same NPC, moved at once to the other
+	// of its two places, its spawn and To ([world, x, y, z], its own world), as
+	// a fresh spawn there: its hit points full, its hate, enemy and chase
+	// forgotten, everything harmful on it gone; its fight's clocks begun again
+	// with the next fight. A line to those who were fighting it, and Say in
+	// /say as it goes. Never while bound (a quest's bind event: rooted, no
+	// port). A creature with one never gives up at the water's edge, and keeps
+	// in a chase to the side it is on, the water or the land
+	// (entity/port.go; Graal the Leviathan, the live game's port between the
+	// shore and the sea that healed him; a GM, 2026-12-02: "Count it as a
+	// reset").
+	AbilityPort = "port"
 	// AbilityKickZone: a zone round its creature it guards in or out of a fight
 	// (entity/kickzone.go; a GM's petition 1956, the Anvil of Sarek:
 	// "If a player hits the distance my character is currently at from him he
@@ -300,7 +312,11 @@ const (
 	// and on the one it fights; by Chance percent of its melee rounds, or with Every on a clock of its
 	// fight (First the first, Chance then the share of its due times that go off); its hits DamagePct
 	// percent of its melee's (0: 100); Name its lines' (DefaultRampageName), FX its swing's look
-	// (0: its own round's), Say its line in /say as it goes.
+	// (0: its own round's), Say its line in /say as it goes. From (a level) and Classes (its
+	// creature's class) say which of a template's creatures rampage at all; Front keeps it off
+	// those behind its creature; CritPct makes each hit its crit at that share, fixed, in place
+	// of a melee roll (the era's generic "AoE crit" of warrior creatures from about 50: the
+	// roamer's, entity/genericcrit.go).
 	AbilityRampage = "rampage"
 	// AbilitySwarm: a boss's announced wind-up (entity/swarm.go; Packmaster's petition 3122, the owner
 	// 2026-11-25, "do the Festering Jack proposal": Festering Jack's Swarm Mentality): on a clock of its
@@ -312,6 +328,30 @@ const (
 	// (the owner, 2026-11-28, Heirloom petition 3483: Festering Jack's from a death touch to a heavy hit). A spell of the players' named in Breaks (none: DefaultSwarmBreaks, the rogue's
 	// Harass) landing on it while it is rooted ends it with no quad and no death. The root ends with it.
 	AbilitySwarm = "swarm"
+	// AbilityCloud: a cloud left on the ground where its creature stands when its spell SpellID (one of
+	// its own casts, an area burst) lands (entity/groundcloud.go): for TickFor seconds (0:
+	// DefaultCloudSeconds) it stays there, whatever its creature does, and every Every seconds (0:
+	// DefaultCloudEvery) each player within Radius of it across (and as far up or down) takes Damage,
+	// cut by Resist (none: unresisted) down to TickAtCap at a resist at the cap (0: the server's own
+	// share there), in proportion between; a player who steps out takes nothing and one who steps back
+	// in is hit again. Players' pets and mercenaries in it are hit as its creature's area spells hit
+	// them. It goes when its creature dies, leaves the world or its fight ends (it goes home, it
+	// resets). Its look is a creature body (Model, at Size; Count of them: one at its centre, the rest
+	// on a ring round it) that stands in it, never a target; Model 0 is a cloud that is not seen. Name
+	// is what its lines call it (DefaultCloudName for none). A second landing while one is up moves it.
+	AbilityCloud = "cloud"
+)
+
+// A cloud's figures with none of its own, and their bounds.
+const (
+	DefaultCloudEvery   = 2.5
+	DefaultCloudSeconds = 15
+	DefaultCloudName    = "Cloud"
+	MostCloudRadius     = 200
+	MostCloudSeconds    = 600
+	MostCloudDamage     = 1000000
+	MostCloudBodies     = 12
+	MostCloudSize       = 200
 )
 
 // A swarm's figures with none of its own, and their bounds.
@@ -353,7 +393,7 @@ const DefaultUnhitSeconds = 60
 // BossMomentKind is whether an ability is one of a boss's moments.
 func BossMomentKind(k string) bool {
 	return k == AbilitySelfDoT || k == AbilityRaidHeal || k == AbilityPowerZero || k == AbilitySetHP || k == AbilityUnreached ||
-		k == AbilityDeathTouch || k == AbilityPortNear || k == AbilityPortFoe
+		k == AbilityDeathTouch || k == AbilityPortNear || k == AbilityPortFoe || k == AbilityPort
 }
 
 // MostSetHPRadius is the widest a sethp's area reaches.
@@ -371,7 +411,8 @@ const (
 var AbilityKinds = []string{AbilityNuke, AbilityAoE, AbilityLifetap, AbilityHeal, AbilityTaunt, AbilityBuff, AbilityRoot, AbilityDebuff,
 	AbilityStrip, AbilityHealShield, AbilityMeleeKind, AbilityDoT, AbilityHitHeal, AbilityPrefer, AbilitySummon, AbilityEnrage,
 	AbilityProc, AbilityVeil, AbilityKillSay, AbilityLastStand, AbilityWard, AbilityDeathHold, AbilitySelfDoT, AbilityRaidHeal,
-	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityKickZone, AbilityRampage, AbilitySwarm}
+	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityPort, AbilityKickZone, AbilityRampage,
+	AbilitySwarm, AbilityCloud}
 
 // passiveKind is whether an ability of the kind casts nothing on a clock of its
 // own: what it does is a rule its creature keeps (a heal shield, a melee kind,
@@ -634,6 +675,16 @@ type TemplateAbility struct {
 	// other creature: Siliskor's poison round himself (work board 708), which
 	// would otherwise wear down Pomus Magemell and the worshippers beside him.
 	PlayersOnly bool `json:"players_only,omitempty"`
+	// Front is a rampage's: beside the one it fights it reaches only those in front of its
+	// creature, none of its rear (where a backstab is made from: entity/backstab.go). Era
+	// posts: "if the DD is behind the giant said DD wont get hit" (Allakhazam, 2006-04-25).
+	Front bool `json:"front,omitempty"`
+	// CritPct is a rampage's: each one it reaches takes its creature's crit (its template's
+	// special, at the creature's level: entity/critlevel.go) at this percent, fixed and
+	// through any armour as the crit itself, in place of a melee roll (0: a melee hit at
+	// DamagePct). The era's "AoE crit" (2004-08: "800 crit, 650 AoE"; 2004-10: "700 or so
+	// crit ... then 700 or so AoE").
+	CritPct int `json:"crit_pct,omitempty"`
 	// Tick, TickAtCap and TickFor are a sethp's damage over time on everyone
 	// it reaches (the owner, 2026-11-13: the dreadnaught's "aoe that debuffs
 	// to 700hp also has a damage over time ticks 650 with no CR, with max CR
@@ -661,7 +712,8 @@ type TemplateAbility struct {
 	// DefaultUnhitSeconds).
 	Unhit float64 `json:"unhit,omitempty"`
 	// To is a portfoe's landing, [world, x, y, z]; none: the player's own bind
-	// point (AbilityPortFoe).
+	// point (AbilityPortFoe). A port's (AbilityPort): the other of its
+	// creature's two places, its spawn the first, in its own world.
 	To []float64 `json:"to,omitempty"`
 	// SpareQuest (a kickzone's): a player whose quest step to do is at its
 	// creature (a talk, show or give step naming it) is not kicked, so the one
@@ -672,6 +724,26 @@ type TemplateAbility struct {
 	// Breaks are a swarm's (AbilitySwarm): the names (any case) of the players' spells that, landing
 	// on its creature while it is rooted for it, break it; none: DefaultSwarmBreaks.
 	Breaks []string `json:"breaks,omitempty"`
+	// Model and Size are a cloud's look (AbilityCloud): the creature body (its DictID) that stands in
+	// it and its size (0: 1); Model 0, none seen.
+	Model uint32  `json:"model,omitempty"`
+	Size  float64 `json:"size,omitempty"`
+}
+
+// CloudEveryOr is a cloud's tick: its own (Every), else DefaultCloudEvery.
+func (a TemplateAbility) CloudEveryOr() float64 {
+	if a.Every <= 0 {
+		return DefaultCloudEvery
+	}
+	return a.Every
+}
+
+// CloudSecondsOr is a cloud's life: its own (TickFor), else DefaultCloudSeconds.
+func (a TemplateAbility) CloudSecondsOr() float64 {
+	if a.TickFor <= 0 {
+		return DefaultCloudSeconds
+	}
+	return a.TickFor
 }
 
 // SwarmHoldOr is a swarm's wind-up: its own (Hold), else DefaultSwarmHold.
@@ -922,11 +994,14 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 		if !finite(a.CapFor) || a.CapFor < 0 || a.CapFor > MostSetHPCapSeconds {
 			return fmt.Errorf("ability %d: cap_for %.1f s: 0 (%d) to %d", n, a.CapFor, DefaultSetHPCapSeconds, MostSetHPCapSeconds)
 		}
-		if len(a.To) > 0 && a.Kind != AbilityPortFoe {
-			return fmt.Errorf("ability %d: to is a portfoe's", n)
+		if len(a.To) > 0 && a.Kind != AbilityPortFoe && a.Kind != AbilityPort {
+			return fmt.Errorf("ability %d: to is a portfoe's or a port's", n)
 		}
 		if a.SpareQuest && a.Kind != AbilityKickZone {
 			return fmt.Errorf("ability %d: spare_quest is a kickzone's", n)
+		}
+		if (a.Front || a.CritPct != 0) && a.Kind != AbilityRampage {
+			return fmt.Errorf("ability %d: front and crit_pct are a rampage's", n)
 		}
 		if a.Kind == AbilityHealShield {
 			if a.Below < 1 || a.Below > 100 {
@@ -951,6 +1026,15 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 		}
 		if a.Kind == AbilityRampage {
 			if err := checkAreaRampage(n, a); err != nil {
+				return err
+			}
+			continue
+		}
+		if (a.Model != 0 || a.Size != 0) && a.Kind != AbilityCloud {
+			return fmt.Errorf("ability %d: model and size are a cloud's", n)
+		}
+		if a.Kind == AbilityCloud {
+			if err := checkCloud(n, a); err != nil {
 				return err
 			}
 			continue
@@ -1063,11 +1147,13 @@ func checkKickZone(n int, a TemplateAbility) error {
 // checkAreaRampage holds an area rampage (AbilityRampage) to its fields: a radius of 0 (10) or 1 to
 // MostAreaRampageRadius; a chance of its rounds (1 to 100) with no clock, or a clock (every 2 to 3600
 // seconds, first 0 to 3600 into the fight) and a chance of its due times (0: every one); a damage_pct
-// of 0 (100) to 1000; a name, a visual and a say as any; nothing else.
+// of 0 (100) to 1000, or a crit_pct of 1 to 1000 in its place; from a level 0 to 100; classes each
+// 0 to 14; front; a name, a visual and a say as any; nothing else.
 func checkAreaRampage(n int, a TemplateAbility) error {
 	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 	k := a
 	k.Kind, k.Radius, k.Chance, k.Every, k.First, k.DamagePct, k.Name, k.FX, k.Say = "", 0, 0, 0, 0, 0, "", 0, ""
+	k.From, k.Classes, k.Front, k.CritPct = 0, nil, false, 0
 	switch {
 	case !finite(a.Radius) || !finite(a.Every) || !finite(a.First):
 		return fmt.Errorf("ability %d: a number that is not one", n)
@@ -1083,12 +1169,21 @@ func checkAreaRampage(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a rampage goes by a chance of its rounds (1 to 100) or on a clock (every)", n)
 	case a.DamagePct < 0 || a.DamagePct > 1000:
 		return fmt.Errorf("ability %d: a rampage's damage_pct %d: 0 (100) to 1000 percent of its melee", n, a.DamagePct)
+	case a.CritPct < 0 || a.CritPct > 1000:
+		return fmt.Errorf("ability %d: a rampage's crit_pct %d: 0 (a melee hit) or 1 to 1000 percent of its crit", n, a.CritPct)
+	case a.CritPct > 0 && a.DamagePct > 0:
+		return fmt.Errorf("ability %d: a rampage hits for its crit (crit_pct) or its melee (damage_pct), not both", n)
+	case a.From < 0 || a.From > 100:
+		return fmt.Errorf("ability %d: a rampage's from %d: 0 (any level) to 100", n, a.From)
+	case slices.ContainsFunc(a.Classes, func(c int) bool { return c < 0 || c > 14 }):
+		return fmt.Errorf("ability %d: classes %v: each 0 (Warrior) to 14 (Alchemist)", n, a.Classes)
 	case len(a.Name) > StripNameMost:
 		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
 	case len(a.Say) > SayMost || strings.ContainsAny(a.Say, "|\n\r"):
 		return fmt.Errorf("ability %d: a say of more than %d characters, or with a | or a line break", n, SayMost)
 	case !reflect.DeepEqual(k, TemplateAbility{}):
-		return fmt.Errorf("ability %d: a rampage takes radius, chance, every, first, damage_pct, name, fx and say alone", n)
+		return fmt.Errorf("ability %d: a rampage takes radius, chance, every, first, damage_pct, crit_pct, from, classes, "+
+			"front, name, fx and say alone", n)
 	}
 	return nil
 }
@@ -1156,7 +1251,7 @@ func checkKindFields(n int, a TemplateAbility) error {
 	case math.IsNaN(a.Range) || math.IsInf(a.Range, 0) || a.Range < 0 || a.Range > 1000:
 		return fmt.Errorf("ability %d: range %.1f: 0 (%d) to 1000 units", n, a.Range, DefaultOutOfReachRange)
 	case !shieldResistKnown(a.Resist):
-		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or none", n, a.Resist)
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR, MIND or none", n, a.Resist)
 	case a.Resist != "" && k == AbilityWard:
 		return fmt.Errorf("ability %d: a ward's damage is pure: no resist", n)
 	case a.Resist != "" && a.Damage == 0 && k != AbilityVeil && !(k == AbilityProc && !pinned) && a.ProcChance <= 0:
@@ -1165,6 +1260,49 @@ func checkKindFields(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a visual (fx) is an ability's that pins no spell (its spell's is its look), or a proc's or a veil's hit's", n)
 	case a.FX != 0 && k != AbilityStrip && !(k == AbilityHeal && a.HealPct > 0) && (a.Damage == 0 || k == AbilityWard) && k != AbilityProc && k != AbilityVeil:
 		return fmt.Errorf("ability %d: a visual (fx) is a named strip's, heal of its share's, fixed hit's, proc's or veil's", n)
+	}
+	return nil
+}
+
+// checkCloud holds a cloud (AbilityCloud) to its fields: the spell whose landing lays it (spell_id),
+// its damage a tick (1 to MostCloudDamage) and at the cap (0, or 1 to its damage), a resist or none,
+// its tick (every: 0 or 0.5 to 60 seconds), life (tick_for: 0 or 1 to MostCloudSeconds), radius (1 to
+// MostCloudRadius), look (model, size up to MostCloudSize, count up to MostCloudBodies) and name;
+// nothing else.
+func checkCloud(n int, a TemplateAbility) error {
+	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+	k := a
+	k.Kind, k.SpellID, k.Damage, k.TickAtCap, k.Resist, k.Every, k.TickFor, k.Radius, k.Model, k.Size, k.Count, k.Name =
+		"", 0, 0, 0, "", 0, 0, 0, 0, 0, 0, ""
+	switch {
+	case !finite(a.Every) || !finite(a.TickFor) || !finite(a.Radius) || !finite(a.Size):
+		return fmt.Errorf("ability %d: a number that is not one", n)
+	case a.SpellID <= 0:
+		return fmt.Errorf("ability %d: a cloud's spell_id: the spell of its creature's whose landing lays it", n)
+	case a.Damage < 1 || a.Damage > MostCloudDamage:
+		return fmt.Errorf("ability %d: a cloud's damage %d: 1 to %d a tick", n, a.Damage, MostCloudDamage)
+	case a.TickAtCap < 0 || a.TickAtCap > a.Damage:
+		return fmt.Errorf("ability %d: a cloud's tick_at_cap %d: 0 (the server's share) or 1 to its damage", n, a.TickAtCap)
+	case !shieldResistKnown(a.Resist):
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or none", n, a.Resist)
+	case a.TickAtCap != 0 && a.Resist == "":
+		return fmt.Errorf("ability %d: a cloud's tick_at_cap is a resisted one's", n)
+	case a.Every != 0 && (a.Every < 0.5 || a.Every > 60):
+		return fmt.Errorf("ability %d: a cloud's every %.1f: 0 (%.1f s) or 0.5 to 60 seconds", n, a.Every, DefaultCloudEvery)
+	case a.TickFor != 0 && (a.TickFor < 1 || a.TickFor > MostCloudSeconds):
+		return fmt.Errorf("ability %d: a cloud's tick_for %.1f: 0 (%d s) or 1 to %d seconds", n, a.TickFor, DefaultCloudSeconds, MostCloudSeconds)
+	case a.Radius < 1 || a.Radius > MostCloudRadius:
+		return fmt.Errorf("ability %d: a cloud's radius %.1f: 1 to %d", n, a.Radius, MostCloudRadius)
+	case a.Size < 0 || a.Size > MostCloudSize:
+		return fmt.Errorf("ability %d: a cloud's size %.2f: 0 (1) to %d", n, a.Size, MostCloudSize)
+	case a.Count < 0 || a.Count > MostCloudBodies:
+		return fmt.Errorf("ability %d: a cloud's count %d: 0 (1) to %d bodies", n, a.Count, MostCloudBodies)
+	case a.Model == 0 && (a.Size != 0 || a.Count != 0):
+		return fmt.Errorf("ability %d: a cloud's size and count are its model's", n)
+	case len(a.Name) > StripNameMost:
+		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
+	case !reflect.DeepEqual(k, TemplateAbility{}):
+		return fmt.Errorf("ability %d: a cloud takes spell_id, damage, tick_at_cap, resist, every, tick_for, radius, model, size, count and name alone", n)
 	}
 	return nil
 }
@@ -1245,8 +1383,8 @@ func checkBossMoment(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: top is a portnear's", n)
 	case a.Top && a.Count > 1:
 		return fmt.Errorf("ability %d: a portnear with top sends the one it fights alone (count 0 or 1)", n)
-	case a.Say != "" && a.Kind != AbilityPortNear:
-		return fmt.Errorf("ability %d: a say is a portnear's (of the moments)", n)
+	case a.Say != "" && a.Kind != AbilityPortNear && a.Kind != AbilityPort:
+		return fmt.Errorf("ability %d: a say is a portnear's or a port's (of the moments)", n)
 	case len(a.Say) > SayMost || strings.ContainsAny(a.Say, "|\n\r"):
 		return fmt.Errorf("ability %d: a say of more than %d characters, or with a | or a line break", n, SayMost)
 	case a.Kind == AbilityPortNear && (a.Radius < 1 || a.Radius > MostPortRadius):
@@ -1257,7 +1395,9 @@ func checkBossMoment(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: a portnear's foes: up to %d names", n, MostFoes)
 	case len(a.To) != 0 && (len(a.To) != 4 || a.To[0] < 0 || a.To[0] > 255 || a.To[0] != math.Trunc(a.To[0]) ||
 		!finite(a.To[1]) || !finite(a.To[2]) || !finite(a.To[3])):
-		return fmt.Errorf("ability %d: a portfoe's to: [world, x, y, z] (none: the player's bind point)", n)
+		return fmt.Errorf("ability %d: a portfoe's to: [world, x, y, z] (none: the player's bind point); a port's the same", n)
+	case a.Kind == AbilityPort && len(a.To) != 4:
+		return fmt.Errorf("ability %d: a port's to: [world, x, y, z], the other of its two places (its spawn the first)", n)
 	case a.Kind == AbilitySetHP && (a.SetHP < 1 || a.SetHP > 1000000):
 		return fmt.Errorf("ability %d: a sethp's set_hp %d: 1 to 1000000 hit points (it never kills)", n, a.SetHP)
 	case a.Kind == AbilitySetHP && (a.Radius < 0 || a.Radius > MostSetHPRadius):
@@ -1269,7 +1409,7 @@ func checkBossMoment(n int, a TemplateAbility) error {
 	case a.Tick == 0 && (a.TickAtCap != 0 || a.TickFor != 0):
 		return fmt.Errorf("ability %d: tick_at_cap and tick_for are a tick's", n)
 	case !shieldResistKnown(a.Resist) || a.Resist != "" && a.Tick == 0:
-		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR or DR, and a sethp's tick's alone", n, a.Resist)
+		return fmt.Errorf("ability %d: resist %q: FR, CR, LR, AR, PR, DR or MIND, and a sethp's tick's alone", n, a.Resist)
 	case len(a.Name) > StripNameMost:
 		return fmt.Errorf("ability %d: a name of more than %d characters", n, StripNameMost)
 	case a.Chain || a.Spell != "" || a.SpellID != 0 || a.Line != "" || a.DamagePct != 0 || a.Below != 0 || a.HealPct != 0 ||
@@ -1521,7 +1661,7 @@ const (
 // shieldResistKnown is whether a template's shield_resist names a resist.
 func shieldResistKnown(s string) bool {
 	switch strings.ToUpper(strings.TrimSpace(s)) {
-	case "", "FR", "CR", "LR", "AR", "PR", "DR":
+	case "", "FR", "CR", "LR", "AR", "PR", "DR", "MIND": // MIND: the mind resist (ours, entity.StatMind)
 		return true
 	}
 	return false
@@ -1538,8 +1678,8 @@ func resistKindsKnown(s string) bool {
 	return true
 }
 
-// ResistKindPct reads one of a resist_kind's resists: its name (FR, CR, LR, AR, PR or
-// DR, upper case; "" for none) and its own percent, "LR:75", 1 to 100 (0 when it gives
+// ResistKindPct reads one of a resist_kind's resists: its name (FR, CR, LR, AR, PR,
+// DR or MIND, upper case; "" for none) and its own percent, "LR:75", 1 to 100 (0 when it gives
 // none, and resist_pct is its figure). A raid boss can so be very strong in one resist
 // and strong in the rest (QuestMasters' raid list, 2006: "Avatar of Fear- *LR* AR PR DR",
 // the star its strongest: tools/questmasters_1112.py). False for anything else.
@@ -1573,7 +1713,7 @@ func takenResistsKnown(s string) bool {
 	return true
 }
 
-// TakenResistPct reads one of a taken_resist's resists: its name (FR, CR, LR, AR, PR or DR,
+// TakenResistPct reads one of a taken_resist's resists: its name (FR, CR, LR, AR, PR, DR or MIND,
 // upper case) and the percent of its damage taken, "LR:115", 1 to 1000. False for anything else
 // (a resist with no percent too).
 func TakenResistPct(tok string) (kind string, pct int, ok bool) {
@@ -1607,7 +1747,7 @@ func CheckClassTemplate(t ClassTemplate) error {
 	case t.ShieldDamage < 0 || t.ShieldDamage > MaxTemplateShield:
 		return fmt.Errorf("shield_damage %d: 0 to %d a melee hit", t.ShieldDamage, MaxTemplateShield)
 	case !shieldResistKnown(t.ShieldResist):
-		return fmt.Errorf("shield_resist %q: FR, CR, LR, AR, PR, DR or none", t.ShieldResist)
+		return fmt.Errorf("shield_resist %q: FR, CR, LR, AR, PR, DR, MIND or none", t.ShieldResist)
 	case t.ProcChance < 0 || t.ProcChance > 100:
 		return fmt.Errorf("proc_chance %d: 0 to 100 percent of its melee hits", t.ProcChance)
 	case t.ProcDamage < 0 || t.ProcDamage > MaxTemplateShield:
@@ -1615,17 +1755,17 @@ func CheckClassTemplate(t ClassTemplate) error {
 	case t.ProcChance > 0 && t.ProcDamage == 0:
 		return fmt.Errorf("a proc on %d%% of its hits needs a proc_damage above 0", t.ProcChance)
 	case !shieldResistKnown(t.ProcResist):
-		return fmt.Errorf("proc_resist %q: FR, CR, LR, AR, PR, DR or none", t.ProcResist)
+		return fmt.Errorf("proc_resist %q: FR, CR, LR, AR, PR, DR, MIND or none", t.ProcResist)
 	case math.IsNaN(t.ResistFail) || t.ResistFail < 0 || t.ResistFail > MaxTemplateResistFail:
 		return fmt.Errorf("resist_fail %v: 0 to %d percent", t.ResistFail, MaxTemplateResistFail)
 	case !resistKindsKnown(t.ResistKind):
-		return fmt.Errorf("resist_kind %q: FR, CR, LR, AR, PR, DR, several with commas (each may have its own percent: LR:75), or none", t.ResistKind)
+		return fmt.Errorf("resist_kind %q: FR, CR, LR, AR, PR, DR, MIND, several with commas (each may have its own percent: LR:75), or none", t.ResistKind)
 	case t.ResistPct < 0 || t.ResistPct > 100:
 		return fmt.Errorf("resist_pct %d: 0 to 100 percent of spell damage of its kind", t.ResistPct)
 	case t.ResistPct > 0 && strings.TrimSpace(t.ResistKind) == "":
 		return fmt.Errorf("a resist_pct of %d needs a resist_kind", t.ResistPct)
 	case !takenResistsKnown(t.TakenResist):
-		return fmt.Errorf("taken_resist %q: FR, CR, LR, AR, PR or DR with the percent of its damage taken (1-1000), several with commas (LR:115), or none", t.TakenResist)
+		return fmt.Errorf("taken_resist %q: FR, CR, LR, AR, PR, DR or MIND with the percent of its damage taken (1-1000), several with commas (LR:115), or none", t.TakenResist)
 	case t.TakenPct < 1 || t.TakenPct > 1000:
 		return fmt.Errorf("taken_pct %d: 1 to 1000 percent of a melee hit on it", t.TakenPct)
 	case t.MeleeFixed < 0 || t.MeleeFixed > MaxTemplateShield:
@@ -1704,13 +1844,32 @@ var SeedClassTemplates = []ClassTemplate{
 		Note: "the user's wisp (2026-10-30, \"28%\"): jib's wizard with its abilities at 28% of a player's figures where " +
 			"his are 35% (at 35% a rogue of 35-45 and a cleric of 35 lost every wisp yellow); tools/seed_roamers.py gives " +
 			"it to the wisps"},
-	{Name: "roamer", Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, Special: "Critical Hit", SpecialDamage: 7.4,
+	{Name: RoamerTemplateName, Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, Special: "Critical Hit", SpecialDamage: 7.4,
 		SpecialEvery: 30, SpecialFirst: 15, SpecialJitter: 5, SpecialFrom: 10,
+		Abilities: []TemplateAbility{RoamerRampage},
 		Note: "SOE's basic roamer (the user, 2026-10-30): a warrior \"stripped down to just a 'crit' attack once every 30 " +
 			"secs or so\", which \"they get around level 10 starting, but before only auto attack\": from level 10 a " +
-			"Critical Hit every 25-35 s from 10-20 s into a fight, 7.4 a level, fixed and through any armour (Sandstorm's " +
-			"crab's 251 at 34); tools/seed_roamers.py gives it to the creatures"},
+			"Critical Hit every 25-35 s, 7.4 a level from level 20 and softer below it, fixed and through any armour (the " +
+			"reference server's crab's 251 at 34); from level 50 a warrior's or a monk's rampage, its crit on everyone in " +
+			"front of it within 10 every 30 s, the first 3 s in (the user, 2026-12-02); tools/seed_roamers.py gives it " +
+			"to the creatures, and every fighter with no template of its own fights by its crit and rampage " +
+			"(entity/genericcrit.go)"},
 }
+
+// RoamerTemplateName is the roamer's template: SOE's generic warrior crit and rampage, which a
+// creature of a fighting class and no template of its own fights by too (entity/genericcrit.go).
+const RoamerTemplateName = "roamer"
+
+// RoamerRampage is the roamer's rampage (the user, 2026-12-02: "once mobs are level 50 or 51 and up,
+// the melee versions should rampage aka aoe crit, as a second cooldown crit"): from level 50, a
+// warrior's or a monk's (Prima's 2003 bestiary gives "Rampage (AE Melee) at high levels" to the
+// warrior kind alone, the knights, rogues and rangers other specials), its crit at 100% on everyone
+// in front of it within 10, every 30 s, the first 3 s into the fight (after its opening crit). Era
+// posts: the area crit comes "along after the crit", "after like 50 or so", about the crit's size
+// ("800 crit, 650 AoE", "700 or so crit ... then 700 or so AoE"), and misses those behind its
+// creature. The radius, the clock and the 100% are ours: no source gives them.
+var RoamerRampage = TemplateAbility{Kind: AbilityRampage, Every: 30, First: 3, From: 50, Classes: []int{0, 4},
+	Front: true, CritPct: 100}
 
 // classTemplateColumns are the columns added to classtemplates since it was
 // first made (2026-10-29): a table made before gets each at 0, so no template

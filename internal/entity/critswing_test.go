@@ -29,8 +29,9 @@ func withBodySwings(t *testing.T) {
 	})
 }
 
-// The hit's time is the body's four swings, by what it holds; a man's for a body not known; the other
-// visuals' own; none for a visual of no swings.
+// The hit's time is the first two of the body's four swings, by what it holds (critAnimation: all
+// four); half a man's four for a body not known; the other visuals' own, whole; none for a visual of
+// no swings.
 func TestCritSwing(t *testing.T) {
 	npc := func(body int64, primary, secondary int, types ...byte) *NPC {
 		n := &NPC{ModelID: body, PrimaryWeapon: primary, SecondaryWeapon: secondary}
@@ -46,38 +47,44 @@ func TestCritSwing(t *testing.T) {
 		}
 		return d
 	}
-	if d := critSwing(npc(0x0A0000FF, 0, 0), templateSpecialFX); d != critSwingDefault {
-		t.Errorf("a body not known: %v, want %v", d, critSwingDefault)
+	unknown := npc(0x0A0000FF, 0, 0)
+	if d, a := critSwing(unknown, templateSpecialFX), critAnimation(unknown, templateSpecialFX); d != critHitDefault || a != critSwingDefault {
+		t.Errorf("a body not known: %v of %v, want %v of %v", d, a, critHitDefault, critSwingDefault)
 	}
 	withBodySwings(t)
+	own := sum(26, 29, 42) + critFXLead
 	for _, c := range []struct {
-		what string
-		npc  *NPC
-		fx   uint32
-		want time.Duration
+		what      string
+		npc       *NPC
+		fx        uint32
+		hit, anim time.Duration
 	}{
-		{"a body not known", npc(0x0A0000FF, 0, 0), templateSpecialFX, critSwingDefault},
-		{"the slow body", npc(testSlowBody, 0, 0), templateSpecialFX, 6 * time.Second},
-		{"the slow body given a two-hander it cannot hold", npc(testSlowBody, 5, 0, 2, 0), templateSpecialFX, 6 * time.Second},
-		{"bare hands", npc(testArmedBody, 0, 0), templateSpecialFX, sum(22, 23, 24, 25)},
-		{"a type with no weapon", npc(testArmedBody, 0, 0, 2, 0), templateSpecialFX, sum(22, 23, 24, 25)},
-		{"a one-hander", npc(testArmedBody, 5, 0, 1, 0), templateSpecialFX, sum(22, 25, 24, 41)},
-		{"two one-handers", npc(testArmedBody, 5, 6, 1, 1), templateSpecialFX, sum(24, 25, 40, 41)},
-		{"a two-hander", npc(testArmedBody, 5, 0, 2, 0), templateSpecialFX, sum(26, 26, 42, 42)},
-		{"three swings of their own", npc(testArmedBody, 5, 0, 1, 0), 0x768BAF20, sum(26, 29, 42) + critFXLead},
-		{"a shot", npc(testSlowBody, 0, 0), 0x45EAC4A3, 700 * time.Millisecond},
-		{"a visual of no swings", npc(testSlowBody, 0, 0), WereInfectFX, 0},
+		{"a body not known", npc(0x0A0000FF, 0, 0), templateSpecialFX, critHitDefault, critSwingDefault},
+		{"the slow body", npc(testSlowBody, 0, 0), templateSpecialFX, 3 * time.Second, 6 * time.Second},
+		{"the slow body given a two-hander it cannot hold", npc(testSlowBody, 5, 0, 2, 0), templateSpecialFX, 3 * time.Second, 6 * time.Second},
+		{"bare hands", npc(testArmedBody, 0, 0), templateSpecialFX, sum(22, 23), sum(22, 23, 24, 25)},
+		{"a type with no weapon", npc(testArmedBody, 0, 0, 2, 0), templateSpecialFX, sum(22, 23), sum(22, 23, 24, 25)},
+		{"a one-hander", npc(testArmedBody, 5, 0, 1, 0), templateSpecialFX, sum(22, 25), sum(22, 25, 24, 41)},
+		{"two one-handers", npc(testArmedBody, 5, 6, 1, 1), templateSpecialFX, sum(24, 25), sum(24, 25, 40, 41)},
+		{"a two-hander", npc(testArmedBody, 5, 0, 2, 0), templateSpecialFX, sum(26, 26), sum(26, 26, 42, 42)},
+		{"three swings of their own", npc(testArmedBody, 5, 0, 1, 0), 0x768BAF20, own, own},
+		{"a shot", npc(testSlowBody, 0, 0), 0x45EAC4A3, 700 * time.Millisecond, 700 * time.Millisecond},
+		{"a visual of no swings", npc(testSlowBody, 0, 0), WereInfectFX, 0, 0},
 	} {
-		if d := critSwing(c.npc, c.fx); d != c.want {
-			t.Errorf("%s: %v, want %v", c.what, d, c.want)
+		if d := critSwing(c.npc, c.fx); d != c.hit {
+			t.Errorf("%s: its hit at %v, want %v", c.what, d, c.hit)
+		}
+		if d := critAnimation(c.npc, c.fx); d != c.anim {
+			t.Errorf("%s: its animation %v, want %v", c.what, d, c.anim)
 		}
 	}
 }
 
-// On a body whose four swings take its whole 6 s round, the opening crit's animation begins at once
-// and its hit lands at 6 s; the fight's first round begins after it (6.5 s: its first hit at 7 s,
-// earlier than 2.1 s after the landing), whole and with its own swing, its four hits at their times.
-// The next crit begins at 10 s.
+// On a body whose four swings take its whole 6 s round, a crit's hit lands after two of them, 3 s
+// in. The opening crit (0 s, landing 3 s) holds no round: the first begins with it and the next on
+// time (6 s). A later crit holds its next round: the crit at 10 s lands at 13 s, and the round due at
+// 12 s, inside its wind-up, begins as it lands (its first hit with the crit, after it in the same
+// tick), whole and with its own swing, its four hits at their times from there.
 func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	withBodySwings(t)
 	r := newCritRig(t)
@@ -86,7 +93,7 @@ func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	p.AC = 1763
 	r.fight(r.brute, p.ServerID)
 	var l fightLog
-	for d := time.Duration(0); d < 12*time.Second; d += 100 * time.Millisecond {
+	for d := time.Duration(0); d < 16*time.Second; d += 100 * time.Millisecond {
 		p.HP = p.MaxHP
 		r.tick(d)
 		l.take(r, d, drain(sess))
@@ -94,20 +101,23 @@ func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(0, 10000); got != want {
 		t.Errorf("the crit's animation at %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(6000); got != want {
-		t.Errorf("its hit at %s, want %s", got, want)
-	}
-	if got, want := fmt.Sprint(l.swings), ds(6500); got != want {
-		t.Errorf("the next swing at %s, want %s", got, want)
-	}
-	if got, want := fmt.Sprint(l.hits), ds(7000, 7500, 8200, 8900); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(3000, 13000); got != want {
 		t.Errorf("its hits at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.swings), ds(0, 6000, 13000); got != want {
+		t.Errorf("round swings at %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(l.hits), ds(0, 1000, 2000, 3000, 6000, 7000, 8000, 9000, 13000, 14000, 15000); got != want {
+		t.Errorf("normal hits at %s, want %s", got, want)
+	}
+	if !inOrder(l.order, "critHit@13s", "hit@13s") {
+		t.Errorf("at 13 s the round's hit before the crit's: %v", l.order)
 	}
 }
 
 // What was decided as the animation began stays so: the hit lands on a player who stepped out of
-// reach during it, and not on the one the creature turned to; no round begins at the other before it
-// lands.
+// reach during it (1.4 s), and not on the one the creature turned to (1 s); the opening crit's
+// wind-up holds no round, so the round at the other begins at once.
 func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 	r := newCritRig(t)
 	p, sess := r.player("Hero", 2001.5, 100)
@@ -123,18 +133,20 @@ func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 		l.take(r, d, drain(sess))
 		lq.take(r, d, drain(qsess))
 	}
-	if got, want := fmt.Sprint(l.critHits), ds(2700); got != want {
+	if got, want := fmt.Sprint(l.critHits), ds(1400); got != want {
 		t.Errorf("the hit on its target at %s, want %s", got, want)
 	}
 	if len(lq.critHits) != 0 {
 		t.Errorf("the hit on the other at %v", lq.critHits)
 	}
-	if len(lq.swings)+len(lq.crits) < 1 || len(lq.swings) > 0 && lq.swings[0] < 2700*time.Millisecond {
-		t.Errorf("swings %v, crits %v: a round began before the hit", lq.swings, lq.crits)
+	// the swings the other sees: the first round's at its target (0 s), then its own from 1 s
+	if fmt.Sprint(lq.swings) != ds(0, 1000) || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000) {
+		t.Errorf("the other: swings %v, hits %v; want its round from 1 s, its hits from 1 s", lq.swings, lq.hits)
 	}
 }
 
-// A crit under way lands nothing once its creature is dead, a new spawn, a pet or its fight is over.
+// A crit under way lands nothing once its creature is dead, a new spawn, a pet or its fight is over,
+// or its target dead: each set at 1 s, inside the wind-up (the hit due at 1.4 s).
 func TestACritUnderWayEnds(t *testing.T) {
 	for what, end := range map[string]func(r *critRig, p *Player){
 		"dead":              func(r *critRig, _ *Player) { r.brute.Dead = true },
@@ -149,7 +161,7 @@ func TestACritUnderWayEnds(t *testing.T) {
 		r.fight(r.brute, p.ServerID)
 		var l fightLog
 		for d := time.Duration(0); d < 4*time.Second; d += 100 * time.Millisecond {
-			if d == 2*time.Second {
+			if d == time.Second {
 				end(r, p)
 			}
 			r.tick(d)

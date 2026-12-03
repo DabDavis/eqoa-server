@@ -53,8 +53,9 @@ import (
 //     for it is the other path's in the same version, the regular record for a
 //     regular one, the Ascended record for an Ascended one (refused when the
 //     other has none), an imported copy for an imported one (the transfer's
-//     damper, database/imported.go: the other's copy, made when it has none).
-//     With several, he asks which first;
+//     damper, database/imported.go: the other's copy, made when it has none),
+//     and an imported copy of the other's Ascended record for an imported
+//     copy of an Ascended one. With several, he asks which first;
 //   - refused, each with its own line: one worn (taken off first, as a
 //     rehabilitator's path change refuses, rehab.go), one banked, the other
 //     path's epic owned already in any version and anywhere (no duplicates), a
@@ -416,26 +417,41 @@ type epicVersions struct {
 	asc, imp map[int]int
 }
 
-// base is a record's base and its version: "Ascended", "imported" or "".
+// epicImportedAscended is the version of an imported copy of an Ascended
+// record (a transfer's Ascended epic, the damper's copy of it).
+const epicImportedAscended = "imported Ascended"
+
+// base is a record's base and its version: "Ascended", "imported",
+// epicImportedAscended or "". An imported copy of an Ascended record is a
+// version of the Ascended record's base (Heirloom petition 3811: a transferred
+// necromancer's imported Ascended Rod of Consuming Hatred and Totem of Ancient
+// Reanimation read as bases of their own, of no path and no pick, and he was
+// told he held no path epic).
 func (v epicVersions) base(id int) (int, string) {
 	if b, ok := v.asc[id]; ok {
 		return b, "Ascended"
 	}
 	if b, ok := v.imp[id]; ok {
+		if bb, ok := v.asc[b]; ok {
+			return bb, epicImportedAscended
+		}
 		return b, "imported"
 	}
 	return id, ""
 }
 
 // of is every record that is base in some version: itself, its Ascended
-// records, its imported copies.
+// records, its imported copies and its Ascended records' imported copies.
 func (v epicVersions) of(base int) []int {
 	out := []int{base}
-	for _, m := range []map[int]int{v.asc, v.imp} {
-		for c, b := range m {
-			if b == base {
-				out = append(out, c)
-			}
+	for c, b := range v.asc {
+		if b == base {
+			out = append(out, c)
+		}
+	}
+	for c, b := range v.imp {
+		if b == base || v.asc[b] == base && v.asc[b] != 0 {
+			out = append(out, c)
 		}
 	}
 	sort.Ints(out[1:])
@@ -450,6 +466,12 @@ func (v epicVersions) copyOf(base int, version string) (int, bool) {
 		return base, true
 	case "Ascended":
 		m = v.asc
+	case epicImportedAscended:
+		a, ok := v.copyOf(base, "Ascended")
+		if !ok {
+			return 0, false
+		}
+		return v.copyOf(a, "imported")
 	default:
 		m = v.imp
 	}
@@ -698,6 +720,14 @@ func (e *dabrishEpics) plan(p *entity.Player) ([]epicSwap, string, error) {
 				case version == "imported":
 					g.ImportedOf = t // the damper's copy, made at the exchange
 					names = append(names, e.name(t))
+				case version == epicImportedAscended:
+					a, ok := v.copyOf(t, "Ascended")
+					if !ok {
+						no = append(no, fmt.Sprintf(dabrishEpicNoMatch, version, e.name(t), fromName))
+						continue others
+					}
+					g.ImportedOf = a // the damper's copy of the Ascended record, made at the exchange
+					names = append(names, e.name(a))
 				default:
 					no = append(no, fmt.Sprintf(dabrishEpicNoMatch, version, e.name(t), fromName))
 					continue others

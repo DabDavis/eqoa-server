@@ -44,7 +44,11 @@ import (
 //     guide marks one;
 //   - a kill or loot step's creatures: kind 3, "?" too, at the nearest of
 //     their spawns (of every name the step counts), with the kills or drops
-//     done of those needed.
+//     done of those needed;
+//   - a give or show step's item the player lacks that merchants sell: kind
+//     2, "?", at the merchants the step's journal line names, else the
+//     nearest of every one that sells it, the item's name for the detail
+//     (questmarkssellers.go); once held, the hand-in NPC alone is marked.
 //
 // A PS2 ignores the offer and is sent nothing. Each NPC's mark is at its spawn
 // (its nearest few when the name stands in more than one place); the marks
@@ -305,6 +309,9 @@ func (q *QuestEngine) markSpotsLocked(now time.Time) map[string][]entity.NPCSpot
 					names[foldName(t)] = true
 				}
 			}
+			for _, t := range q.sellerNames(st) {
+				names[foldName(t)] = true
+			}
 		}
 	}
 	// the travel NPCs and where their trips land, for a step in another world
@@ -446,6 +453,20 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				hk, hat := q.stepSpotsLocked(spots, h, c.serverID, world, x, z)
 				for _, s := range hat {
 					addAt(hk, s, hq)
+				}
+			}
+			// a give or show step's item that merchants sell, while the player
+			// lacks it: the merchants too (questmarkssellers.go; petitions 3825,
+			// 3827)
+			for _, sm := range q.sellerStepsLocked(p, st) {
+				sq := mq
+				sq.detail = sm.detail
+				sk, sat := q.stepSpotsLocked(spots, sm.step, c.serverID, world, x, z)
+				if sm.nearest && len(sat) > 1 {
+					sat = sat[:1] // a line naming no seller: the nearest alone (Live petition 5771)
+				}
+				for _, s := range sat {
+					addAt(sk, s, sq)
 				}
 			}
 		}

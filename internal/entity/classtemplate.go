@@ -104,7 +104,8 @@ import (
 const templateSpecialFX uint32 = 0x66CD778E
 
 // templateSpecialAfter is how long after its round's last hit a special
-// comes: inside every round's length (Attack1's last hit at 0.5 s of 3.2).
+// comes: inside every round's length (Attack1's last hit at 0 s of 3.2, a
+// two-hander's at 1.4 of 5, Attack4's at 3 of 6: npcSwingHits).
 const templateSpecialAfter = time.Second
 
 // templateIntn is the templates' dice (a test's own).
@@ -149,6 +150,8 @@ type ClassTemplate struct {
 	killSays  []templateKillSay
 	// kickZones are its zones that kick who steps in (AbilityKickZone: kickzone.go)
 	kickZones []database.TemplateAbility
+	// clouds are the clouds its casts leave on the ground (AbilityCloud: groundcloud.go)
+	clouds []database.TemplateAbility
 	// areaRampage is its melee on everyone round it (AbilityRampage: arearampage.go; one at most)
 	areaRampage *database.TemplateAbility
 	// farCasts: one of its abilities is cast only out of its reach (OutOfReach)
@@ -160,6 +163,8 @@ type ClassTemplate struct {
 	problems []string
 	// were marks a were's own copy of its template (werecrit.go, work 1461)
 	were bool
+	// generic marks the roamer's copy a creature of no template fights by (genericcrit.go)
+	generic bool
 }
 
 // templateAbility is one of a template's abilities: its row's fields, its
@@ -232,15 +237,17 @@ type templateFight struct {
 	timedLeft  time.Duration
 	timedSeen  time.Time
 	critRounds bool
-	// critLands is when its last special's hit lands, its animation over (critswing.go): a special
+	// critLands is when its last special's hit lands (critSwing on: critswing.go): a special
 	// is winding up until then
 	critLands time.Time
-	// roundBegun is that a normal round of its has begun this fight, openAt when its first one
-	// begins after its opening crit (zero: no wait), roundHeld that a round due waits for a
-	// special's wind-up (critround.go)
-	roundBegun bool
-	openAt     time.Time
-	roundHeld  bool
+	// roundBegun is that a normal round of its has begun this fight, openingWind that its last
+	// special to begin was the fight's opening crit, whose wind-up holds no round, openAt when a
+	// two-hit creature's first round begins after its opening crit (zero: no wait), roundHeld that
+	// a round due waits for a special's wind-up (critround.go)
+	roundBegun  bool
+	openingWind bool
+	openAt      time.Time
+	roundHeld   bool
 	// swings are its swing messages waiting to be shown, swingEnds when the last shown ends on its
 	// body, swingListed that it is on the world's list of them (swingqueue.go)
 	swings      []queuedSwing
@@ -316,17 +323,20 @@ func (w *World) npcSwingLocked(npc *NPC, target EntityID, delayMS uint32, fx uin
 	w.broadcastNPCSwingLocked(npc, target, delayMS, fx)
 }
 
-// fight is the NPC's fight by its template, begun if it had none.
+// fight is the NPC's fight by its template, begun if it had none: the event's
+// Turkey King's with the Leftovers waves he called before it (turkeyWaves).
 func (n *NPC) fight() *templateFight {
 	if n.tfight == nil {
-		n.tfight = &templateFight{}
+		n.tfight = &templateFight{summoned: n.turkeyWaves}
 	}
 	return n.tfight
 }
 
 // endTemplateFight forgets the NPC's fight by its template: the next one
 // starts its clocks again. Its enrage's size goes back (enrage.go); the adds
-// its summons called go with the fight (summon.go's addsSystem).
+// its summons called go with the fight (summon.go's addsSystem). The event's
+// Turkey King keeps the waves he called, as he keeps his hurt (turkeyKeepsHurt):
+// his next fight calls only those still below him.
 func (n *NPC) endTemplateFight() {
 	if n.tfight != nil {
 		if n.tfight.hoptor != nil {
@@ -334,6 +344,9 @@ func (n *NPC) endTemplateFight() {
 		}
 		if e := n.tfight.enraged; e != nil {
 			n.Size = e.size
+		}
+		if n.turkeyKeepsHurt() {
+			n.turkeyWaves = n.tfight.summoned
 		}
 		n.tfight = nil
 	}
@@ -436,10 +449,14 @@ type classTemplates struct {
 	// weres is the weres' own copies of the templates, by the template (nil:
 	// of none), made as they are first given (werecrit.go)
 	weres map[*ClassTemplate]*ClassTemplate
+	// generic is the copy of the roamer's that the creatures of no template
+	// fight by, by the roamer's template (genericcrit.go)
+	generic map[*ClassTemplate]*ClassTemplate
 }
 
 // templateForLocked is the template the NPC fights by: its name's
-// npctemplate row's, if the template is there. Never a pet's nor a training
+// npctemplate row's, if the template is there; for a fighter of none, the
+// roamer's crit and rampage (genericcrit.go). Never a pet's nor a training
 // dummy's (they fight their own ways). Must be called with the lock held.
 func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	if npc.Owner != 0 || npc.Dummy != NotDummy {
@@ -448,6 +465,9 @@ func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	t := w.namedTemplateLocked(npc)
 	if WereLine(npc.Name) != "" {
 		return w.wereTemplateLocked(t) // a were's own copy of it, or of none (werecrit.go)
+	}
+	if t == nil {
+		return w.genericTemplateLocked(npc)
 	}
 	return t
 }
@@ -540,11 +560,11 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 // template's row (a proc or a veil whose spell went, a buff that came). Then
 // the fight state of one is good for the other, place for place. Never for nil.
 func sameTemplateContent(a, b *ClassTemplate) bool {
-	if a == nil || b == nil || a.were != b.were {
+	if a == nil || b == nil || a.were != b.were || a.generic != b.generic {
 		return false
 	}
 	if len(a.abilities) != len(b.abilities) || len(a.summons) != len(b.summons) || len(a.moments) != len(b.moments) ||
-		len(a.selfBuffs) != len(b.selfBuffs) || len(a.kickZones) != len(b.kickZones) || len(a.procs) != len(b.procs) ||
+		len(a.selfBuffs) != len(b.selfBuffs) || len(a.kickZones) != len(b.kickZones) || len(a.clouds) != len(b.clouds) || len(a.procs) != len(b.procs) ||
 		len(a.veils) != len(b.veils) || (a.enrage == nil) != (b.enrage == nil) || (a.lastStand == nil) != (b.lastStand == nil) ||
 		(a.ward == nil) != (b.ward == nil) || (a.deathHold == nil) != (b.deathHold == nil) ||
 		(a.areaRampage == nil) != (b.areaRampage == nil) {
@@ -736,7 +756,7 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				t.hitHeal += ra.Heal // hitheal.go
 				continue
 			case database.AbilitySelfDoT, database.AbilityRaidHeal, database.AbilityPowerZero, database.AbilitySetHP, database.AbilityUnreached,
-				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm:
+				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm, database.AbilityPort:
 				t.moments = append(t.moments, ra) // bossmoments.go
 				continue
 			case database.AbilityPrefer:
@@ -811,6 +831,9 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				continue
 			case database.AbilityKickZone:
 				t.kickZones = append(t.kickZones, ra) // kickzone.go
+				continue
+			case database.AbilityCloud:
+				t.clouds = append(t.clouds, ra) // groundcloud.go
 				continue
 			case database.AbilityRampage:
 				if t.areaRampage == nil {
@@ -1450,7 +1473,8 @@ func (w *World) templateSystem(now time.Time) {
 			continue
 		}
 		w.templateLandLocked(c, now)
-		w.templateLandedLocked(c) // its line in /say, the proc it gives (abilitytimes.go)
+		w.templateLandedLocked(c)   // its line in /say, the proc it gives (abilitytimes.go)
+		w.cloudOnLandLocked(c, now) // the cloud it leaves on the ground (groundcloud.go)
 	}
 }
 
@@ -1578,6 +1602,10 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if c.fixed > 0 {
 			el, resisted = c.fixedResist, c.fixedResist != StatNone
 		}
+		hidden := playerSideResist(el) != el // the mind resist: no player's, so whole, its lines naming no resist
+		if hidden {
+			resisted = false
+		}
 		res := elemResult{Taken: max(hit, 1), Real: float64(hit), How: ResistFailed}
 		if resisted {
 			res = resolvePlayerElemental(playerElem{d0: max(hit, 1), resist: p.StatNow(el), tmpl: c.tmpl}) // a power tap's share too
@@ -1593,7 +1621,11 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			lost := min(max(int(math.Round(float64(power)*(1-ps))), 1), p.Power)
 			p.Power -= lost
 			if sess != nil {
-				w.sendChatToSession(sess, fmt.Sprintf("%s's %s drains %d of your power (%s).", npc.Name, c.spell.Name, lost, resistWords(ps, how)))
+				line := fmt.Sprintf("%s's %s drains %d of your power (%s).", npc.Name, c.spell.Name, lost, resistWords(ps, how))
+				if hidden {
+					line = fmt.Sprintf("%s's %s drains %d of your power.", npc.Name, c.spell.Name, lost)
+				}
+				w.sendChatToSession(sess, line)
 			}
 			log.Printf("Template: %s's %q drains %s's power by %d of %d (resist %.0f%%; power %d/%d)", npc.Name, c.spell.Name, p.Name, lost, power,
 				ps*100, p.Power, p.MaxPower)
@@ -1608,7 +1640,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 					w.sendDamageIndication(sess, nid, -taken, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 				}
 				line := fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, c.spell.Name, taken, resistWords(share, how))
-				if c.fixed > 0 && c.fixedResist == StatNone {
+				if c.fixed > 0 && c.fixedResist == StatNone || hidden {
 					line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, c.spell.Name, taken) // no resist of it
 				}
 				w.sendChatToSession(sess, line)
@@ -1724,7 +1756,7 @@ func (w *World) templateDebuffLocked(c *npcCast, now time.Time) {
 		// creature's spell does, at its element's resist (npcTickLocked)
 		if e.Kind == EffectHPTick && e.Amount < 0 {
 			ae.HPTick -= templateTickFigure(e, c.pct)
-			if e.Resist >= StatFR && e.Resist <= StatAR {
+			if elementStat(e.Resist) {
 				tickResist = e.Resist
 			}
 		}
@@ -1783,7 +1815,8 @@ func (w *World) npcTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 	// its element's resist (elemental.go, rolled at each tick), at a boss's own share at the
 	// cap (npcAtCap: bossmoments.go)
 	res := elemResult{Taken: max(-ae.HPTick, 1), How: ResistFailed}
-	if ae.npcResist != StatNone && npc.tmpl != nil {
+	hidden := playerSideResist(ae.npcResist) != ae.npcResist // the mind resist: no player's, so whole, its line naming no resist
+	if ae.npcResist != StatNone && !hidden && npc.tmpl != nil {
 		res = resolvePlayerElemental(playerElem{d0: -ae.HPTick, resist: t.StatNow(ae.npcResist), tmpl: npc.tmpl, atCap: ae.npcAtCap})
 	}
 	share, how := res.Share, res.How
@@ -1799,7 +1832,11 @@ func (w *World) npcTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 		if nid := w.objectIDForEntityLocked(sess, npc.ServerID); nid != 0 {
 			w.sendDamageIndication(sess, nid, -taken, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 		}
-		w.sendChatToSession(sess, fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, ae.Name, taken, resistWords(share, how)))
+		line := fmt.Sprintf("%s's %s hits you for %d (%s).", npc.Name, ae.Name, taken, resistWords(share, how))
+		if hidden {
+			line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, ae.Name, taken)
+		}
+		w.sendChatToSession(sess, line)
 	}
 	log.Printf("Template: %s's %q ticks on %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, ae.Name, t.Name, taken, -ae.HPTick,
 		share*100, t.HP, t.MaxHPNow())
@@ -1961,8 +1998,8 @@ func templateJitter(base, jitter float64) time.Duration {
 }
 
 // templateSpecialHitLocked is a templated NPC's special on target (a
-// player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and as
-// that animation ends (critswing.go; a two-hit creature's at twoHitSpecialLands,
+// player, or a player's pet): its 0x00B1 of cast 0 with its visual now, and
+// critSwing on (critswing.go: the default quad's after its second swing; a two-hit creature's at twoHitSpecialLands,
 // its visual two single red swings: swingqueue.go) its hit, the level times
 // special_damage (or special_fixed: specialFigure), fixed and through any armour,
 // a death, and the target's damage shields' answer as to a melee hit. It reports
@@ -1980,11 +2017,12 @@ func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if after <= 0 {
 		// an add's is its creature's of its level, at its share (summon.go)
-		w.templateStrikeLocked(npc, target, now, npc.shared(specialFigure(t, npc.figureLevel())), specialName(t))
+		w.templateStrikeLocked(npc, target, now, npc.shared(creatureSpecialFigure(t, npc.figureLevel())), specialName(t))
 		return time.Time{}, true
 	}
 	f := npc.fight()
 	f.critLands = now.Add(after)
+	f.openingWind = false // a wind-up holds rounds but the opening crit's, which critTurnLocked marks
 	w.critSeq++
 	c := critStrike{npc: npc, gen: npc.spawnGen, tmpl: t, fight: f, target: target, lands: f.critLands, id: w.critSeq, red: red}
 	if red {
@@ -2063,8 +2101,8 @@ func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time,
 	w.templateStrikeLandLocked(npc, target, now, damage, name, landed)
 }
 
-// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's as its
-// animation ends (critswing.go). Nothing on a target it may not land on by now. Must be called with
+// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's when
+// it lands (critswing.go). Nothing on a target it may not land on by now. Must be called with
 // the lock held.
 func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string,
 	landed func(*session.Session, *Player)) {
@@ -2157,6 +2195,9 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 	t := npc.tmpl
 	parts := []string{fmt.Sprintf("Class template %s: a %s, hit points %d (%d%% of its %d), melee taken %d%%, its melee %d%%",
 		t.Name, nameIn(classNames, npc.Class), npc.MaxHP, t.HPPct, npc.tbase.maxHP, t.TakenPct, t.MeleePct)}
+	if t.generic {
+		parts = append(parts, "no template of its own: the roamer's crit and rampage (a fighter's, world.creature_crits)")
+	}
 	f, least := npc.meleeFixed(), npc.meleeMin()
 	switch {
 	case f > 0 && least > 0:
@@ -2175,9 +2216,12 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 		parts = append(parts, fmt.Sprintf("no %s below level %d", specialName(t), t.SpecialFrom))
 		specials = false
 	}
+	figure := specialFigure(t, npc.Level)
+	if npc.Owner == 0 {
+		figure = creatureSpecialFigure(t, npc.Level) // softer below level 20 (critlevel.go)
+	}
 	if specials && t.SpecialChance > 0 {
-		parts = append(parts, fmt.Sprintf("%s in %d%% of its rounds for %d", specialName(t), t.SpecialChance,
-			specialFigure(t, npc.Level)))
+		parts = append(parts, fmt.Sprintf("%s in %d%% of its rounds for %d", specialName(t), t.SpecialChance, figure))
 	}
 	if specials && t.SpecialEvery > 0 && npc.Owner == 0 {
 		// its crit on its own clock, beside its rounds (critround.go)
@@ -2186,7 +2230,7 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 			every = fmt.Sprintf("%g-%g", t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter)
 		}
 		parts = append(parts, fmt.Sprintf("%s for %d beside its rounds: the first of every fight, then ready every %s s at its enemy",
-			specialName(t), specialFigure(t, npc.Level), every))
+			specialName(t), figure, every))
 	} else if specials && t.SpecialEvery > 0 {
 		parts = append(parts, fmt.Sprintf("%s every %g-%g s at its enemy for %d, the first %g-%g s in", specialName(t),
 			t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter, specialFigure(t, npc.Level),

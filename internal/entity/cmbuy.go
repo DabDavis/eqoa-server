@@ -110,7 +110,10 @@ type CMAbility struct {
 	// Static Destruction each replace Explode, Detonate, Annihilate, Nova
 	// and Supernova and each give the Fiery one, which the other then
 	// accepts (petition 1583, 2026-11-11: "Wizard lightning Nova CM
-	// line is missing")
+	// line is missing"). In remove_spells, whichever of them the book holds
+	// is taken out, and given back at the rank's removal (handlers'
+	// takeAbilitiesIDs, cmtaken.go): an Ascended spell standing for its base
+	// (Warlock's Wiggling Fingers, Heirloom petition 3826)
 	Alts []int
 }
 
@@ -125,6 +128,39 @@ func (a CMAbility) heldIn(book map[int]bool) bool {
 		}
 	}
 	return false
+}
+
+// ids is the ability's spell and its Alts (those above 0).
+func (a CMAbility) ids() []int {
+	var out []int
+	for _, id := range append([]int{a.SpellID}, a.Alts...) {
+		if id > 0 {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// only is the ability with only the spells of it that keep takes: the first
+// its SpellID, the rest its Alts; false when none. An "a|b|c" entry is a line
+// in any of its forms, and each form is judged alone (CMRemovalBook): until
+// jib's board #875 (2026-12-02) a whole entry stood or fell by its first id,
+// so Warlock's Wiggling Fingers bought on a Sorcerer's Fingers gave back
+// nothing at its removal (the upgrade kept had replaced the plain Fingers,
+// the entry's first id), and a reset gave back both forms.
+func (a CMAbility) only(keep func(id int) bool) (CMAbility, bool) {
+	out := CMAbility{Name: a.Name, Level: a.Level}
+	for _, id := range a.ids() {
+		if !keep(id) {
+			continue
+		}
+		if out.SpellID == 0 {
+			out.SpellID = id
+		} else {
+			out.Alts = append(out.Alts, id)
+		}
+	}
+	return out, out.SpellID > 0
 }
 
 // CMRank is one rank of cmcatalog, read.
@@ -227,6 +263,34 @@ func (r *CMRank) BookChange() (gives, takes []CMAbility) {
 		}
 	}
 	return gives, takes
+}
+
+// takesGiftOf is whether r's purchase takes out, in any form of an entry
+// (CMAbility.Alts), a spell o's gives: r was bought on o's spell, as Warlock's
+// Wiggling Fingers on a Sorcerer's Fingers. Removed before r, o would leave r
+// holding a spell no rank gives, to hand back at r's own removal (jib's board
+// #875, 2026-12-02): RemoveCM refuses it, and a template takes r off and buys
+// it again (planRespecLocked).
+func (r *CMRank) takesGiftOf(o *CMRank) bool {
+	if r == nil || o == nil || r == o {
+		return false
+	}
+	gives, _ := o.BookChange()
+	given := map[int]bool{}
+	for _, a := range gives {
+		if a.SpellID > 0 {
+			given[a.SpellID] = true
+		}
+	}
+	_, takes := r.BookChange()
+	for _, a := range takes {
+		for _, id := range a.ids() {
+			if given[id] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // CMClassStats is a minstats group for the classes of a mask.
@@ -1130,8 +1194,9 @@ func (w *World) BuyCM(sess *session.Session, id int, k CMKnows) CMResult {
 // RemoveCM removes a rank the session's player has, giving nothing back
 // (the file's doc): its points leave the spent ones, so the character holds
 // that many fewer and earns them again. Not one another of its ranks
-// follows, nor one a rank it keeps needs the points spent of. Paid is what
-// the rank cost.
+// follows, nor one a rank it keeps needs the points spent of, nor one whose
+// spell a rank it keeps was bought on (takesGiftOf). Paid is what the rank
+// cost.
 func (w *World) RemoveCM(sess *session.Session, id int) CMResult {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1154,6 +1219,13 @@ func (w *World) RemoveCM(sess *session.Session, id int) CMResult {
 	// a later rank of it first, and a rank of another mastery that needs it
 	for oid := range p.CMs {
 		if o := w.cmRank(oid); o != nil && (o.Parent == id || slices.Contains(o.RequireRanks, id)) {
+			return CMResult{Refusal: fmt.Sprintf("Remove %s before %s.", o.Name, name), Rank: r}
+		}
+	}
+	// and one bought on a spell it gives (takesGiftOf): Warlock's Wiggling
+	// Fingers before a Sorcerer's Fingers it took
+	for oid := range p.CMs {
+		if o := w.cmRank(oid); o != nil && oid != id && o.takesGiftOf(r) {
 			return CMResult{Refusal: fmt.Sprintf("Remove %s before %s.", o.Name, name), Rank: r}
 		}
 	}
@@ -1201,6 +1273,16 @@ func (w *World) cmRemovalBookLocked(p *Player, r *CMRank) (giveBack, takeOut []C
 // before (Hydromancy 2 the first rank's pet; the necromancer's pet looks,
 // petition 1994) the first rank's spell went back in after the second's
 // was taken out: a book with the line's spells side by side.
+//
+// A replaced entry with stand-ins ("a|b|c": CMAbility.Alts) is judged form by
+// form, and goes back with the forms that may (CMAbility.only); a kept rank's
+// entry stays out in every form. The caller gives back the form the removed
+// rank took (handlers' heldBack). So Warlock's Wiggling Fingers, bought on
+// three Sorcerer's Fingers and removed with the Sorcerer's upgrades kept,
+// gives back the Sorcerer's Fingers it took (the plain Fingers the upgrades
+// replaced stay out), and a reset of the upgrades and Wiggling gives back the
+// plain Fingers alone (the Sorcerer's ones go with their upgrades): jib's
+// board #875.
 func CMRemovalBook(removed, kept []*CMRank) (takeOut, giveBack []CMAbility) {
 	keptGives, keptTakes, removedGives := map[int]bool{}, map[int]bool{}, map[int]bool{}
 	for _, o := range kept {
@@ -1209,7 +1291,9 @@ func CMRemovalBook(removed, kept []*CMRank) (takeOut, giveBack []CMAbility) {
 			keptGives[a.SpellID] = true
 		}
 		for _, a := range t {
-			keptTakes[a.SpellID] = true
+			for _, id := range a.ids() {
+				keptTakes[id] = true
+			}
 		}
 	}
 	for _, r := range removed {
@@ -1229,11 +1313,18 @@ func CMRemovalBook(removed, kept []*CMRank) (takeOut, giveBack []CMAbility) {
 			takeOut = append(takeOut, a)
 		}
 		for _, a := range t {
-			if a.SpellID > 0 && (keptTakes[a.SpellID] || removedGives[a.SpellID] || backSeen[a.SpellID]) {
+			if a.SpellID <= 0 {
+				giveBack = append(giveBack, a)
 				continue
 			}
-			backSeen[a.SpellID] = a.SpellID > 0
-			giveBack = append(giveBack, a)
+			back, ok := a.only(func(id int) bool { return !keptTakes[id] && !removedGives[id] && !backSeen[id] })
+			if !ok {
+				continue
+			}
+			for _, id := range back.ids() {
+				backSeen[id] = true
+			}
+			giveBack = append(giveBack, back)
 		}
 	}
 	return takeOut, giveBack
@@ -1242,13 +1333,18 @@ func CMRemovalBook(removed, kept []*CMRank) (takeOut, giveBack []CMAbility) {
 // CMAddBook is the book's change at the purchase of several ranks at once (a
 // template's): in, every spell an added rank gives but one another added
 // rank replaces (a line's step bought past); out, every spell an added rank
-// replaces. Whatever order the ranks are in (CMRemovalBook's doc).
+// replaces. Whatever order the ranks are in (CMRemovalBook's doc). A
+// replaced entry with stand-ins replaces every form of it ("a|b|c":
+// CMAbility.Alts), so a Sorcerer's Fingers bought with Warlock's Wiggling
+// Fingers, which takes it, is never given (jib's board #875).
 func CMAddBook(added []*CMRank) (give, take []CMAbility) {
 	takes := map[int]bool{}
 	for _, r := range added {
 		_, t := r.BookChange()
 		for _, a := range t {
-			takes[a.SpellID] = true
+			for _, id := range a.ids() {
+				takes[id] = true
+			}
 		}
 	}
 	giveSeen, takeSeen := map[int]bool{}, map[int]bool{}
@@ -1262,14 +1358,71 @@ func CMAddBook(added []*CMRank) (give, take []CMAbility) {
 			give = append(give, a)
 		}
 		for _, a := range t {
-			if a.SpellID > 0 && takeSeen[a.SpellID] {
+			if a.SpellID <= 0 {
+				take = append(take, a)
 				continue
 			}
-			takeSeen[a.SpellID] = a.SpellID > 0
-			take = append(take, a)
+			out, ok := a.only(func(id int) bool { return !takeSeen[id] })
+			if !ok {
+				continue
+			}
+			for _, id := range out.ids() {
+				takeSeen[id] = true
+			}
+			take = append(take, out)
 		}
 	}
 	return give, take
+}
+
+// CMAddTaken is, for each of several ranks bought at once (CMAddBook), the
+// spells its purchase took (cmtaken; handlers' noteTaken), took being every
+// spell the book gave up. An entry that holds a spell another rank of them
+// gives (a Sorcerer's Fingers bought with Warlock's Wiggling Fingers) took
+// that spell, never given; any other took the forms of it the book gave up.
+// One rank bought alone took what the book gave up of its entries, as ever.
+func CMAddTaken(added []*CMRank, took []int) map[int][]int {
+	gone := map[int]bool{}
+	for _, id := range took {
+		gone[id] = true
+	}
+	givers := map[int][]*CMRank{} // spell -> the ranks of them giving it
+	for _, r := range added {
+		g, _ := r.BookChange()
+		for _, a := range g {
+			if a.SpellID > 0 {
+				givers[a.SpellID] = append(givers[a.SpellID], r)
+			}
+		}
+	}
+	out := map[int][]int{}
+	for _, r := range added {
+		_, t := r.BookChange()
+		for _, a := range t {
+			if a.SpellID <= 0 { // no spell found for it: never taken (takeAbilitiesIDs)
+				continue
+			}
+			var fed []int // forms of it another rank of them gives
+			for _, id := range a.ids() {
+				for _, o := range givers[id] {
+					if o != r {
+						fed = append(fed, id)
+						break
+					}
+				}
+			}
+			if len(fed) > 0 {
+				out[r.ID] = append(out[r.ID], fed...)
+				continue
+			}
+			for _, id := range a.ids() {
+				if gone[id] {
+					out[r.ID] = append(out[r.ID], id)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // CMRankByID is a rank of the catalog (nil when none). The catalog is never

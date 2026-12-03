@@ -180,6 +180,9 @@ func (s *Server) tokenActor(value, ip string) (*actor, error) {
 	if role == "" {
 		return nil, &authError{http.StatusUnauthorized, "the token's account no longer has the panel"}
 	}
+	if s.wikiOnly(role) {
+		return nil, &authError{http.StatusForbidden, wikiOnlyRefusal}
+	}
 	if limitedRole(role) && t.Scope == scopeAdmin {
 		// a GM's old token on an account that came down to a tester or a
 		// storyteller
@@ -300,6 +303,10 @@ func (s *Server) handleTokens(w http.ResponseWriter, r *http.Request) {
 		}
 		switch req.Action {
 		case "create":
+			if s.wikiOnly(a.Role) {
+				writeError(w, http.StatusForbidden, wikiOnlyRefusal)
+				return
+			}
 			if s.cfg.RequireTOTP {
 				if on, _ := s.totpEnabled(a.AccountID); !on {
 					writeError(w, http.StatusForbidden, "enrol an authenticator first")

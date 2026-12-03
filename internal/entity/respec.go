@@ -283,8 +283,8 @@ func (w *World) planRespecLocked(p *Player, from, saved [7]int, ranks []CMTempla
 					}
 				}
 				for _, a := range takes {
-					if a.SpellID > 0 {
-						delete(book, a.SpellID)
+					for _, id := range a.ids() { // every form of it, as the window takes it
+						delete(book, id)
 					}
 				}
 				bought = true
@@ -301,8 +301,9 @@ func (w *World) planRespecLocked(p *Player, from, saved [7]int, ranks []CMTempla
 	pl.After = s.Mastery
 	trainRaised(&pl, s, born, saved)
 
+	redo := w.cmRedoLocked(p, s)
 	for id := range p.CMs {
-		if _, ok := s.CMs[id]; ok {
+		if _, ok := s.CMs[id]; ok && !redo[id] {
 			pl.Kept = append(pl.Kept, id)
 		} else {
 			pl.Removed = append(pl.Removed, id)
@@ -311,11 +312,52 @@ func (w *World) planRespecLocked(p *Player, from, saved [7]int, ranks []CMTempla
 	sort.Ints(pl.Kept)
 	sort.Ints(pl.Removed)
 	for _, b := range pl.Bought {
-		if _, ok := p.CMs[b.ID]; !ok {
+		if _, ok := p.CMs[b.ID]; !ok || redo[b.ID] {
 			pl.Added = append(pl.Added, b.ID)
 		}
 	}
 	return pl, s
+}
+
+// cmRedoLocked is the ranks p holds and the plan keeps (s holds them too)
+// that were bought on a spell a rank the plan takes away gives
+// (CMRank.takesGiftOf), and on theirs in turn: each is taken away and bought
+// again, so the book goes back through what it took. Kept as it was, Warlock's
+// Wiggling Fingers bought on a Sorcerer's Fingers whose upgrade the template
+// leaves out would hold the Sorcerer's Fingers no rank gives any more, and
+// hand it back at its removal (jib's board #875; RemoveCM refuses that
+// removal in the window).
+func (w *World) cmRedoLocked(p, s *Player) map[int]bool {
+	var gone []*CMRank
+	var kept []int
+	for id := range p.CMs {
+		if _, ok := s.CMs[id]; !ok {
+			if r := w.cmRank(id); r != nil {
+				gone = append(gone, r)
+			}
+		} else {
+			kept = append(kept, id)
+		}
+	}
+	sort.Ints(kept)
+	redo := map[int]bool{}
+	for again := true; again; {
+		again = false
+		for _, id := range kept {
+			k := w.cmRank(id)
+			if redo[id] || k == nil {
+				continue
+			}
+			for _, g := range gone {
+				if k.takesGiftOf(g) {
+					redo[id], again = true, true
+					gone = append(gone, k)
+					break
+				}
+			}
+		}
+	}
+	return redo
 }
 
 // trainRaised is the plan's training after its ranks are bought (the file's

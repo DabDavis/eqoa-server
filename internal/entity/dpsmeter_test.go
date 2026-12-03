@@ -214,7 +214,7 @@ func TestDPSMeterCountsTheFiguresTold(t *testing.T) {
 		}, true},
 		{"a worn item's answer", func(r *tagRig) {
 			r.p.Gear.Shields = []WornShield{{Item: "Test Crown", Damage: 30, Heal: 15}}
-			r.w.wornShieldsLocked(r.sess, r.p, r.npc)
+			r.w.wornShieldsLocked(r.sess, r.p, r.npc, r.t0)
 		}, true},
 		{"a spell proc's hit and tick, not its heal", func(r *tagRig) {
 			procIntn = dice(0, 99)

@@ -11,6 +11,7 @@ import (
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/shardchat"
+	"github.com/eqoa/server/internal/shardpost"
 )
 
 // Handler is a function that handles a game message.
@@ -25,6 +26,9 @@ type Registry struct {
 	// handlers are built.
 	authHandler *AuthHandler
 	chatHandler *ChatHandler
+	mailHandler *MailHandler
+	memories    *MemoryBoard // nil without a database
+	memoryTable memoryTable
 }
 
 // SetShardChat binds the registered game handlers to their local panel before serving players.
@@ -35,6 +39,21 @@ func (r *Registry) SetShardChat(id string) *shardchat.Bridge {
 	}
 	h.shards = shardchat.New(shardchat.FromConfig(id), h.receiveShardChat)
 	return h.shards
+}
+
+// SetShardPost joins the mail (mailshard.go) and the Board of Memories (memoryshare.go) to the other server's, before
+// serving players. id is this server's gm.shard_id.
+func (r *Registry) SetShardPost(id string) *shardpost.Link {
+	if r.mailHandler == nil {
+		return nil
+	}
+	post := shardpost.New(shardchat.FromConfig(id))
+	r.mailHandler.Share(post)
+	if r.memories != nil {
+		r.memories.Share(r.memoryTable, post)
+		go r.memories.AdoptRows()
+	}
+	return post
 }
 
 // SetPlayerTermsAllowed checks the account at the handshake and at character selection.
@@ -447,6 +466,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		interactHandler.recentDuels = charStore.DB().RecentArenaDuels
 		interactHandler.SetTalkTrees(charStore.DB().NPCTalk)      // npctalk.go: NPC talk trees (work board 883)
 		npcWindowHandler.SetDialogLines(charStore.DB().NPCDialog) // a refusing merchant's own words (factionrefusal.go), a shop's greeting (merchant.go)
+		// the librarians' lore books (librarian.go, petition 3831) and their window's 0x7EA8/0x7EA9
+		interactHandler.library = NewLibrarian(gameWorld, charStore.DB().LoreBooks)
+		interactHandler.library.RegisterHandlers(r)
 		if gameWorld != nil {
 			gameWorld.SetAmbientLines(charStore.DB().NPCDialog) // the NPCs' unprompted lines (entity/ambient.go)
 		}
@@ -545,12 +567,14 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	mailHandler := NewMailHandler(gameWorld, charStore)
 	mailHandler.SetItems(npcWindowHandler) // what a gram carries moves through its lists (mailattach.go)
 	mailHandler.RegisterHandlers(r)
+	r.mailHandler = mailHandler
 
 	// Register the Board of Memories (0x7ED8, 0x7ED9 both ways; memoryboard.go):
 	// its letters go through the mail
 	if charStore != nil && charStore.DB() != nil {
 		memories := NewMemoryBoard(gameWorld, charStore.DB(), mailHandler.deliverToAccount)
 		memories.RegisterHandlers(r)
+		r.memories, r.memoryTable = memories, charStore.DB()
 		// a line for it comes in any chat mode, the guild's by its own message
 		interactHandler.memories, chatHandler.memories, guildHandler.memories = memories, memories, memories
 	}

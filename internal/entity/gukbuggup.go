@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/worlds"
 )
 
 const (
@@ -28,14 +29,15 @@ type buggupElement struct {
 	summon, name string
 	resist       Stat
 	totemModel   int64
+	floor        worlds.LaneFloorArt
 	call, defeat string
 }
 
 var buggupElements = [...]buggupElement{
-	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
-	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
-	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, "Djinni Vizier, loose the storm!", "So the storm falls silent."},
-	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
+	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, worlds.EarthLaneFloor, "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
+	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, worlds.FireLaneFloor, "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
+	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, worlds.AirLaneFloor, "Djinni Vizier, loose the storm!", "So the storm falls silent."},
+	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, worlds.WaterLaneFloor, "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
 }
 
 type buggupPhase byte
@@ -58,6 +60,7 @@ type buggupTrial struct {
 	beam              mythicBeam
 	reach             float32
 	marks             []EntityID
+	floorMarks        []EntityID
 	hits              int
 	impact, nextCast  time.Time
 	fx                uint32
@@ -253,6 +256,12 @@ func (w *World) clearBuggupMarksLocked(f *buggupTrial) {
 		}
 	}
 	f.marks = nil
+	for _, id := range f.floorMarks {
+		if n := w.NPCs[id]; n != nil {
+			w.removeNPCLocked(n)
+		}
+	}
+	f.floorMarks = nil
 	f.impact = time.Time{}
 	f.hits = 0
 }
@@ -310,6 +319,13 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 		w.putNPCLocked(mark)
 		w.SpatialIndex.Insert(mark.ServerID, x, z)
 		f.marks = append(f.marks, mark.ServerID)
+		model := e.floor.Body
+		if f.reach == 0 {
+			model = e.floor.Lead
+		}
+		middle := (f.reach + d) / 2
+		f.floorMarks = append(f.floorMarks, w.gukFloorMarkerLocked(b, e.name+" Lane", model,
+			b.X+middle*f.beam.dx, y, b.Z+middle*f.beam.dz, h, 1))
 		f.reach = d
 	}
 	if len(f.marks) > 0 {
@@ -337,7 +353,7 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 		}
 	}
 	inside := func(x, y, z float32) bool {
-		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, 2.5) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
+		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, worlds.BuggupLaneHalfWidth) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
 	}
 	// Four pulses over two seconds. Together they cost 24% of maximum HP
 	// before the active element's resist, giving a solo player room to recover.

@@ -63,6 +63,26 @@ func TestBuggupFullTrial(t *testing.T) {
 		if f.reach == 0 || len(f.marks) < 2 || !b.buggupShell || b.NPCType&0x80 == 0 {
 			t.Fatal("missing boss shield or marked lane")
 		}
+		if len(f.floorMarks) != len(f.marks) {
+			t.Fatal("unmarked section of the lane")
+		}
+		end := float32(0)
+		for j, id := range f.floorMarks {
+			m := w.NPCs[id]
+			length, model := float32(3), e.floor.Body
+			if j == 0 {
+				length, model = 1, e.floor.Lead
+			}
+			mid := end + length/2
+			if m == nil || m.Instance != in.id || m.ModelID != model || distXZ(m.X, m.Z, b.X+mid*f.beam.dx, b.Z+mid*f.beam.dz) > .01 ||
+				absf(float32(math.Sin(float64(m.Facing)))-f.beam.dx) > .001 || absf(float32(math.Cos(float64(m.Facing)))-f.beam.dz) > .001 {
+				t.Fatal("floor does not follow the locked aim")
+			}
+			end += length
+		}
+		if end != f.reach {
+			t.Fatal("floor extends beyond or falls short of the damage zone")
+		}
 		p.X, p.Y, p.Z = b.X+4*f.beam.dx, b.Y, b.Z+4*f.beam.dz
 		old := p.HP
 		w.stepBuggupLocked(in, f.impact.Add(-time.Millisecond))
@@ -82,6 +102,7 @@ func TestBuggupFullTrial(t *testing.T) {
 		}
 		r.now = f.impact.Add(time.Second)
 		marks := append([]EntityID(nil), f.marks...)
+		marks = append(marks, f.floorMarks...)
 		w.killNPC(pet)
 		w.stepBuggupLocked(in, r.now)
 		for _, id := range marks {

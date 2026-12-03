@@ -1,4 +1,5 @@
 {
-  "note": "Append the Freeport caster guild blue barrier panels to Heirloom's current ss-art.csf.",
-  "guk_barriers": true
+  "note": "Append the Freeport caster guild blue barrier panels and Guk encounter floor markings to Heirloom's current ss-art.csf.",
+  "guk_barriers": true,
+  "guk_floors": true
 }

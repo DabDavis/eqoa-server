@@ -42,6 +42,7 @@ func startBuggupTest(t *testing.T) (*dungeonsRig, *dungeonInst, *NPC) {
 }
 
 func TestBuggupFullTrial(t *testing.T) {
+	floorMarksOn(t)
 	r, in, b := startBuggupTest(t)
 	w, p, f := r.w, r.ps[0], in.buggup
 	// Exercise the trial with Buggup chosen as the caster for the King.

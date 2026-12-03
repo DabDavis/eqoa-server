@@ -583,6 +583,11 @@ type WorldConfig struct {
 	// 2026-11-28: "Live never gets it"): Live has no classdefs row either.
 	CustomClasses bool `yaml:"custom_classes"`
 
+	// GukFloorMarks spawns Heroic Guk's floor markers (entity/gukfloor.go):
+	// their art is not in the served ss-art.csf (the owner, 2026-12-03), so
+	// unset, off: no marker, and no client draws a placeholder for one.
+	GukFloorMarks bool `yaml:"guk_floor_marks"`
+
 	// SkinShades offers the game's ten races more skin shades (the owner,
 	// 2026-11-11: "humans, ogres, gnomes, elfs, etc. can have dark skin like
 	// erudites, erudites can have light skin like humans"): a skin row in the

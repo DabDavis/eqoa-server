@@ -1316,6 +1316,13 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 // first (boon.go), and its lines say so.
 func (w *World) awardXP(sess *session.Session, player *Player, xp int) {
 	pct, tag := w.xpPctLocked(player) // a boon's, a GM's reward's (gmrewardxp.go)
+	if pct <= 0 {
+		// a form that stops experience (xpforms.go): none of the award, the debt untouched
+		if sess != nil {
+			w.sendChatToSession(sess, fmt.Sprintf(noXPLine, tag))
+		}
+		return
+	}
 	xp = xp * pct / 100
 	boon := ""
 	if tag != "" {

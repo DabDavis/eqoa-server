@@ -102,26 +102,75 @@ func rechargeItems(sess *session.Session, p *entity.Player, inv rechargeStore) (
 			worn = append(worn, name)
 			continue
 		}
-		at := -1
-		if l != nil {
-			at = l.indexOfItem(r.ItemID)
-		}
-		if at < 0 {
-			continue // not in the client's list: nothing to tell it by
-		}
-		if err := inv.SetItemCharges(p.CharServerID, r.ItemID, full); err != nil {
+		ok, err := rechargeRow(sess, p, inv, l, r, full)
+		if err != nil {
 			return done, worn, err
 		}
-		if l.took(at, 1) {
-			queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(at, 0, 1))
-		}
-		rec := wireRecord(r)
-		rec.StackLeft, rec.Charges = 1, full
-		if key, took := l.add(r.ItemID, r.Pattern.PatternID, 1, r.Pattern.MaxStack); took > 0 {
-			queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(&rec, key, readsCapes(sess)))
+		if !ok {
+			continue // not in the client's list: nothing to tell it by
 		}
 		done = append(done, fmt.Sprintf("%s (%d charges)", name, full))
 		log.Printf("Lizzlen: %s's %q (row %d) recharged %d -> %d", p.Name, name, r.ItemID, r.Charges, full)
 	}
 	return done, worn, nil
+}
+
+// rechargeRow sets one pack item's charges to full and tells the client, as an exchange does: the
+// item taken off its list and given again with them (CLIENT has no message that sets an item's
+// charges). False, with nothing changed, when the item is not in the client's list.
+func rechargeRow(sess *session.Session, p *entity.Player, inv rechargeStore, l *invList, r database.CharInventoryEntry,
+	full int) (bool, error) {
+	at := -1
+	if l != nil {
+		at = l.indexOfItem(r.ItemID)
+	}
+	if at < 0 {
+		return false, nil
+	}
+	if err := inv.SetItemCharges(p.CharServerID, r.ItemID, full); err != nil {
+		return false, err
+	}
+	if l.took(at, 1) {
+		queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(at, 0, 1))
+	}
+	rec := wireRecord(r)
+	rec.StackLeft, rec.Charges = 1, full
+	if key, took := l.add(r.ItemID, r.Pattern.PatternID, 1, r.Pattern.MaxStack); took > 0 {
+		queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(&rec, key, readsCapes(sess)))
+	}
+	return true, nil
+}
+
+// refillHeld is a spell's summon of a LORE item of charges that p already carries in its pack, not
+// worn (the Returning Stone's Alchemist's Returning Potion; the owner, 2026-12-03: "This refills to 3
+// when the alc uses the stone"): that copy's charges set back to full, as Lizzlen's are, in place of
+// the second copy its lore would refuse. True when such a copy was found (one full already is left
+// as it is); false lets the summon give as ever.
+func refillHeld(sess *session.Session, p *entity.Player, inv rechargeStore, pattern database.ItemPatternRecord) (bool, error) {
+	if pattern.Lore == 0 || pattern.MaxStack >= 2 {
+		return false, nil
+	}
+	full := inv.ItemCharges(pattern.PatternID)
+	if full <= 0 {
+		return false, nil
+	}
+	rows, err := inv.GetCharacterItems(p.CharServerID)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if r.Pattern.PatternID != pattern.PatternID || r.Location != database.LocPack || r.EquipLoc >= 0 {
+			continue
+		}
+		if r.Charges >= full {
+			return true, nil
+		}
+		ok, err := rechargeRow(sess, p, inv, sessionInvList(sess), r, full)
+		if err != nil || !ok {
+			return false, err
+		}
+		log.Printf("Summon: %s's %q (row %d) refilled %d -> %d", p.Name, r.Pattern.ItemName, r.ItemID, r.Charges, full)
+		return true, nil
+	}
+	return false, nil
 }

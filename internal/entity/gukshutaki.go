@@ -16,7 +16,7 @@ const (
 	shutakiFloor  float32  = -2
 	shutakiGreen           = 300
 	shutakiBlue            = -300
-	shutakiRadius float32  = 1.8
+	shutakiRadius float32  = worlds.ShutakiBedRadius
 	shutakiPulses          = 3
 )
 
@@ -46,6 +46,7 @@ type shutakiFight struct {
 	// A nil party means the talk-start encounter is idle.
 	party                   map[EntityID]*Player
 	props                   []EntityID
+	floors                  [len(shutakiBeds)]EntityID
 	fog                     []mistPoint
 	quarters, color, pulses int
 	start, next             time.Time
@@ -120,12 +121,39 @@ func (w *World) TalkShutaki(p *Player, id EntityID) bool {
 		}
 		f.props = append(f.props, w.shutakiPropLocked(b, name, model, bed.x, bed.z, 1))
 	}
+	// Each pair of beds sits inside one eight-unit tile. Its cutouts leave
+	// the exact circular cover regions free of the exposed-floor hatching.
+	for i := 0; i < len(shutakiBeds); i += 2 {
+		first, second := shutakiBeds[i], shutakiBeds[i+1]
+		f.props = append(f.props, w.gukFloorMarkerLocked(b, "Exposed Ground", worlds.ShutakiExposedFloor, first.x, shutakiFloor, (first.z+second.z)/2, 0, 1))
+	}
+	w.showShutakiFloorLocked(f, b)
 	b.setGukProtection(false)
 	w.refreshShutakiPartyLocked(in, b, time.Now())
-	w.shutakiSayLocked(f, b, "Green caps drink venom. Blue caps drink lightning. Remember that when the spores rise.")
+	w.shutakiSayLocked(f, b, "Green caps drink venom. Blue caps drink lightning. When the mist rises, stand in a double ring. Crossed ground will burn you.")
 	w.addThreatLocked(b, p.ServerID, 1)
 	w.mercCallLocked(p, b)
 	return true
+}
+
+func (w *World) showShutakiFloorLocked(f *shutakiFight, b *NPC) {
+	for i, bed := range shutakiBeds {
+		art := worlds.GreenSporeFloor
+		if bed.pr == shutakiBlue {
+			art = worlds.BlueSporeFloor
+		}
+		model := art.Ready
+		if b.shutakiMist {
+			model = art.Unsafe
+			if bed.pr == f.color {
+				model = art.Safe
+			}
+		}
+		if prev := w.NPCs[f.floors[i]]; prev != nil {
+			w.removeNPCLocked(prev)
+		}
+		f.floors[i] = w.gukFloorMarkerLocked(b, "Spore Glow", model, bed.x, shutakiFloor, bed.z, 0, shutakiRadius)
+	}
 }
 
 func (w *World) shutakiPropLocked(b *NPC, name string, model int64, x, z, size float32) EntityID {
@@ -209,6 +237,7 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 		f.fog = append(f.fog, mistPoint{x: x, z: 28991})
 	}
 	b.shutakiMist = true
+	w.showShutakiFloorLocked(f, b)
 	b.setGukProtection(true)
 	b.stopMoving()
 	b.endRound()
@@ -291,6 +320,7 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 	}
 	w.clearShutakiFogLocked(f)
 	b.shutakiMist = false
+	w.showShutakiFloorLocked(f, b)
 	b.setGukProtection(false)
 	if p := w.refreshShutakiPartyLocked(in, b, now); p != nil {
 		if b.CurrentEnemy == 0 {
@@ -327,6 +357,11 @@ func (w *World) clearShutakiLocked(in *dungeonInst) {
 		}
 	}
 	w.clearShutakiFogLocked(f)
+	for _, id := range f.floors {
+		if n := w.NPCs[id]; n != nil {
+			w.removeNPCLocked(n)
+		}
+	}
 	for _, id := range f.props {
 		if n := w.NPCs[id]; n != nil {
 			w.removeNPCLocked(n)

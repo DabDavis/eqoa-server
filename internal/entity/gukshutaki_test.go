@@ -40,7 +40,7 @@ func TestShutakiMists(t *testing.T) {
 		t.Fatal("passive talk-start or instance isolation failed")
 	}
 	nprops := len(f.props)
-	if nprops != len(shutakiBeds) || !w.TalkShutaki(p, b.ServerID) || len(f.props) != nprops {
+	if nprops != len(shutakiBeds)+len(shutakiBeds)/2 || !w.TalkShutaki(p, b.ServerID) || len(f.props) != nprops {
 		t.Fatal("wrong or duplicated beds")
 	}
 	if w.NPCs[f.props[0]].ModelID != worlds.ShutakiGreenCap || w.NPCs[f.props[1]].ModelID != worlds.ShutakiBlueCap {

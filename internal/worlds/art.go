@@ -31,6 +31,7 @@ import (
 
 // ArtRecipe is what goes into a patch art file (tools/art/*.json).
 type ArtRecipe struct {
+	GukFloors     bool       `json:"guk_floors,omitempty"`
 	GukBarriers   bool       `json:"guk_barriers,omitempty"`
 	AssassinSmoke bool       `json:"assassin_smoke,omitempty"`
 	Shutaki       bool       `json:"shutaki,omitempty"`
@@ -183,6 +184,13 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 			return fail(err)
 		}
 		sprites = append(sprites, barriers...)
+	}
+	if r.GukFloors {
+		floors, err := gukFloorArt(src)
+		if err != nil {
+			return fail(err)
+		}
+		sprites = append(sprites, floors...)
 	}
 	for _, n := range sprites {
 		rootID := word(n.child(0x2001).tail, 0)

@@ -11,7 +11,12 @@ import (
 
 func gukWardRig(t *testing.T, shard string) *dungeonsRig {
 	t.Helper()
-	r := newDungeons(t, 2)
+	return gukWardRigWithPlayers(t, shard, 2)
+}
+
+func gukWardRigWithPlayers(t *testing.T, shard string, count int) *dungeonsRig {
+	t.Helper()
+	r := newDungeons(t, count)
 	r.w.ConfigureGukWard(shard)
 	names := map[EntityID]string{
 		165988: "High Shaman Mugwerp", 166193: "Rubbip", 166042: "Summoner Buggup", 166029: "Vahk'Kiv",

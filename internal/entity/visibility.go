@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/session"
+	"github.com/eqoa/server/internal/worlds"
 )
 
 const (
@@ -407,7 +408,7 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 			return false
 		}
 		n, ok := w.NPCs[c.ID]
-		return ok && (uint32(n.ModelID) == BlockerBody || w.isQuestWallLocked(n))
+		return ok && (uint32(n.ModelID) == BlockerBody || n.ModelID == worlds.GukDoorBarrier || w.isQuestWallLocked(n))
 	}
 	// (each candidate's pin found once, not at each comparison; and
 	// slices.SortFunc, the same pattern-defeating quicksort as

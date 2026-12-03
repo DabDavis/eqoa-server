@@ -43,20 +43,26 @@ func (d buggupDoor) crosses(from [3]float32, x, y, z float32) bool {
 
 func (w *World) sealBuggupRoomLocked(f *buggupTrial, b *NPC) {
 	for i, d := range buggupDoors {
-		for j := range f.seals[i] {
-			x, z := d.low+1.5+3*float32(j), d.plane
+		spawn := func(model int64, size, along, y float32) EntityID {
+			x, z := along, d.plane
 			facing := float32(0)
 			if d.acrossX {
 				x, z = z, x
 				facing = math.Pi / 2
 			}
 			n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Buggup's Ward", Temporary: true, NoLoot: true,
-				Instance: b.Instance, World: b.World, ModelID: worlds.GukDoorBarrier, Size: 2, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
-				X: x, Y: d.floor, Z: z, SpawnX: x, SpawnY: d.floor, SpawnZ: z, Facing: facing, SpawnFacing: facing}
+				Instance: b.Instance, World: b.World, ModelID: model, Size: size, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
+				X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Facing: facing, SpawnFacing: facing}
 			w.putNPCLocked(n)
 			w.SpatialIndex.Insert(n.ServerID, x, z)
-			f.seals[i][j] = n.ServerID
+			return n.ServerID
 		}
+		for j := range f.seals[i] {
+			f.seals[i][j] = spawn(worlds.GukDoorBarrier, 2, d.low+1.5+3*float32(j), d.floor)
+		}
+		// The stock collision box is five units wide at scale one. Center
+		// it vertically so it spans the opening from sill to lintel.
+		f.blockers[i] = spawn(int64(BlockerBody), 6.5/(2*blockerHalf), d.low+3, d.floor+3)
 	}
 }
 
@@ -64,7 +70,10 @@ func (w *World) openBuggupRoomLocked(f *buggupTrial, inst uint32) {
 	if f.seals[0][0] == 0 {
 		return
 	}
-	for _, row := range f.seals {
+	for i, row := range f.seals {
+		if n := w.NPCs[f.blockers[i]]; n != nil {
+			w.removeNPCLocked(n)
+		}
 		for _, id := range row {
 			if n := w.NPCs[id]; n != nil {
 				w.removeNPCLocked(n)
@@ -83,6 +92,7 @@ func (w *World) openBuggupRoomLocked(f *buggupTrial, inst uint32) {
 		}
 	}
 	f.seals = [2][2]EntityID{}
+	f.blockers = [2]EntityID{}
 }
 
 func (w *World) sealedBuggupRoomLocked(p *Player) *buggupTrial {

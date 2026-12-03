@@ -554,7 +554,7 @@ func (w *World) judgeLocked(p *Player, st *moveState, u *ClientUpdate, now time.
 			recv := now.Sub(start).Seconds()
 			t := min(recv, max(float64(n)*mcCadence, recv-mcLag))
 			need := fallMin(t - mcFallGrace)
-			if u.Y > from-need+mcFallTol && !w.nearBlockerLocked(world, u.X, u.Y, u.Z) {
+			if u.Y > from-need+mcFallTol && !w.nearBlockerLocked(p, u.X, u.Y, u.Z) {
 				j.why = fmt.Sprintf("held up in the air: %.1f s off its floor (%d reports), %.1f under where it left it (%.1f asked)",
 					t, n, from-u.Y, need)
 				return j
@@ -693,9 +693,9 @@ func (w *World) underLiquidLocked(p *Player) (under, known bool) {
 // nearBlockerLocked is a place over an invisible blocker's box (the reference server's
 // collision-only SimpleSprite, 5 a side, which a body may stand on and the
 // ground does not hold). Must be called with the lock held.
-func (w *World) nearBlockerLocked(world uint8, x, y, z float32) bool {
+func (w *World) nearBlockerLocked(p *Player, x, y, z float32) bool {
 	for _, n := range w.NPCs {
-		if n.World != world || uint32(n.ModelID) != BlockerBody {
+		if uint32(n.ModelID) != BlockerBody || !w.npcSharesLocked(n, p) {
 			continue
 		}
 		if dx, dz := n.X-x, n.Z-z; dx*dx+dz*dz < 6*6 && y > n.Y-1 && y < n.Y+8 {
@@ -721,7 +721,7 @@ func (w *World) blockerBetweenLocked(p *Player, world uint8, x0, y0, z0, x1, y1,
 	half := float32(math.Hypot(float64(x1-x0), float64(z1-z0))) / 2
 	for _, id := range w.SpatialIndex.QueryRadius(mx, mz, half+blockerLook) {
 		n := w.NPCs[id]
-		if n == nil || n.World != world || uint32(n.ModelID) != BlockerBody || n.Dead || n.hiddenAt(now) || w.wallPassedLocked(n, p) {
+		if n == nil || n.World != world || uint32(n.ModelID) != BlockerBody || !w.npcSharesLocked(n, p) || n.Dead || n.hiddenAt(now) || w.wallPassedLocked(n, p) {
 			continue
 		}
 		size := n.Size

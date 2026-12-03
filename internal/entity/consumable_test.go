@@ -70,8 +70,13 @@ func TestMerchantFoodAndDrinkInDuel(t *testing.T) {
 	assertBlocked(d.at(time.Second))
 	d.countDown(t, match, time.Second)
 	assertBlocked(d.at(time.Second))
-	if err := d.w.Consume(d.sa, Consumable{Name: "Crafted meal", Amount: 15}, d.at(2*time.Second)); err != nil {
-		t.Fatalf("duel blocked a non-merchant meal: %v", err)
+	// no meal of any kind in a duel (the owner, 2026-12-03)
+	hp := d.a.HP
+	if err := d.w.Consume(d.sa, Consumable{Name: "Crafted meal", Amount: 15}, d.at(2*time.Second)); err != ErrConsumeFighting {
+		t.Fatalf("a non-merchant meal in a duel: %v, want ErrConsumeFighting", err)
+	}
+	if d.a.HP != hp || len(d.a.Effects) != 0 {
+		t.Fatal("a refused meal in a duel healed or applied an effect")
 	}
 	d.w.DuelCancel(d.sa, d.at(3*time.Second))
 	if err := d.w.Consume(d.sa, drink, d.at(4*time.Second)); err != nil {
@@ -150,8 +155,7 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 		t.Errorf("the new meal goes last on the channel: %+v", p.Buffs)
 	}
 
-	// nothing for the dead; nothing changes (a meal in a fight is taken: the
-	// owner, 2026-11-13, TestConsumeMealTakenWhileFought)
+	// nothing for the dead; nothing changes
 	p.HP = 0
 	if err := w.Consume(sess, Consumable{Name: "boiled egg", Amount: 14}, now); err != ErrConsumeNoPlayer {
 		t.Errorf("dead: %v, want ErrConsumeNoPlayer", err)
@@ -159,13 +163,14 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 	if p.HoTNow() != 20+49 || len(p.Effects) != 2 {
 		t.Errorf("after the refusals: HoT %d, %d effects", p.HoTNow(), len(p.Effects))
 	}
-	// but a drink in a fight, as the reference server took Elven Wine mid-fight
+	// and no drink in a fight (the owner, 2026-12-03: "drinks still can be
+	// spammed in combat"): refused, the drink before it kept
 	p.AttackTarget, p.HP = 2002, 500
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, now.Add(11*time.Second)); err != nil {
-		t.Errorf("a drink in a fight: %v, want it drunk", err)
+	if err := w.Consume(sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, now.Add(11*time.Second)); err != ErrConsumeFighting {
+		t.Errorf("a drink in a fight: %v, want ErrConsumeFighting", err)
 	}
-	if p.PoTNow() != 10+5 {
-		t.Errorf("the drink in a fight: PoT %d, want 15", p.PoTNow())
+	if p.PoTNow() != 12 || len(p.Effects) != 2 {
+		t.Errorf("after the drink refused in a fight: PoT %d, %d effects; want 12, 2", p.PoTNow(), len(p.Effects))
 	}
 }
 
@@ -333,13 +338,19 @@ func TestConsumableRuleFromItsRow(t *testing.T) {
 	if len(p.Effects) != 0 {
 		t.Fatalf("a contact drink through a fight: %d effects", len(p.Effects))
 	}
+	// no drink in a fight at all (the owner, 2026-12-03); the cider is drunk
+	// before the fight begins, and a fight does not end it
 	p.AttackTarget = 2002
-	if err := w.Consume(sess, ale, now.Add(3*time.Second)); err != nil { // taken in a fight since 2026-11-13
-		t.Fatalf("a contact drink in a fight: %v, want it drunk", err)
+	if err := w.Consume(sess, ale, now.Add(3*time.Second)); err != ErrConsumeFighting {
+		t.Fatalf("a contact drink in a fight: %v, want ErrConsumeFighting", err)
 	}
+	p.AttackTarget = 0
+	p.LastCombatTime = time.Time{}
 	if err := w.Consume(sess, cider, now.Add(3*time.Second+ConsumeCooldown)); err != nil {
-		t.Fatalf("a drink no fight ends, in a fight: %v", err)
+		t.Fatalf("a drink no fight ends, out of a fight: %v", err)
 	}
+	p.AttackTarget = 2002
+	p.LastCombatTime = now.Add(3*time.Second + ConsumeCooldown)
 	p.AttackTarget = 0
 	w.mu.Lock()
 	w.consumableSystem(now.Add(4 * time.Second))
@@ -349,7 +360,8 @@ func TestConsumableRuleFromItsRow(t *testing.T) {
 		t.Fatalf("the cider through a fight and a cast: PoT %d, want 15", p.PoTNow())
 	}
 	// over a logout the rule comes back with it (the ale replaces the cider:
-	// one drink at a time)
+	// one drink at a time), drunk once the fight is over
+	p.LastCombatTime = time.Time{}
 	w.Consume(sess, ale, now.Add(5*time.Second))
 	rows, _ := w.SavedEffects(p.ServerID, now.Add(10*time.Second))
 	w2, sess2, p2, later := newEater(t)
@@ -425,9 +437,9 @@ func TestARationIsItsEatersTenth(t *testing.T) {
 	}
 }
 
-// A meal and a drink are taken while a creature fights their eater (the
-// owner, 2026-11-13: eating and drinking allowed in a fight; petition 1919
-// had refused the meal), and out of the fight too.
+// A creature's hate alone, no blow traded in the last moments and no attack
+// on, is no fight: a meal and a drink are taken (the owner, 2026-11-13). A
+// fight refuses them (the owner, 2026-12-03: TestAMealInAFightIsRefused).
 func TestConsumeMealTakenWhileFought(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	frog := &NPC{ServerID: 3003, Name: "froglok zol knight", Level: 62, HP: 100, MaxHP: 100, Threats: map[EntityID]int64{p.ServerID: 50}}
@@ -448,23 +460,28 @@ func TestConsumeMealTakenWhileFought(t *testing.T) {
 	}
 }
 
-// A meal eaten in a fight is taken but heals nothing, its first tick
-// included (the owner, 2026-12-03: "food should not ever heal in combat or
-// duels"; until then its first tick came at once, petition 1942), and ends
-// at its eater's next hit taken or aggressive act (a GM's petition 1942).
-func TestAMealInAFightHealsNothingThenEnds(t *testing.T) {
+// A meal in a fight is refused, nothing taken and nothing healed (the owner,
+// 2026-12-03: "food should not ever heal in combat or duels", then "drinks
+// still can be spammed in combat"; 2026-11-13 had allowed it, petition 1919
+// had refused it before). A meal eaten before the fight ends at its eater's
+// next hit taken or aggressive act (a GM's petition 1942).
+func TestAMealInAFightIsRefused(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	p.AttackTarget, p.AutoAttack = 2002, true
 	hp := p.HP
-	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != nil {
+	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != ErrConsumeFighting {
+		t.Fatalf("a meal in a fight: %v, want ErrConsumeFighting", err)
+	}
+	if p.HP != hp || len(p.Effects) != 0 {
+		t.Fatalf("a refused meal: HP %d (want %d), %d effects", p.HP, hp, len(p.Effects))
+	}
+	p.AttackTarget, p.AutoAttack = 0, false
+	if err := w.Consume(sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now.Add(ConsumeCooldown)); err != nil {
 		t.Fatal(err)
 	}
-	if p.HP != hp {
-		t.Fatalf("eaten in a fight: HP %d, want %d (no heal)", p.HP, hp)
-	}
-	p.LastCombatTime = now.Add(time.Second)
+	p.LastCombatTime = now.Add(2 * time.Second)
 	w.mu.Lock()
-	w.consumableSystem(now.Add(2 * time.Second))
+	w.consumableSystem(now.Add(3 * time.Second))
 	w.mu.Unlock()
 	if p.HoTNow() >= 30 {
 		t.Errorf("the meal ran on through the fight: HoT %d", p.HoTNow())

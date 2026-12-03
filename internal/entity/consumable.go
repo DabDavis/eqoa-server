@@ -128,8 +128,8 @@ func (c Consumable) effectID() int {
 
 // Consume puts a meal or a drink on the session's player for
 // ConsumableDuration: its effect replaces the last of its kind. It refuses
-// use by an absent or dead player, merchant food or drink during a duel, and
-// any within ConsumeCooldown of the last taken.
+// use by an absent or dead player, merchant food or drink during a duel, any
+// within ConsumeCooldown of the last taken, and any in a fight or a duel.
 func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -142,6 +142,14 @@ func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) erro
 	}
 	if now.Before(p.consumeReady) {
 		return ErrConsumeCooling
+	}
+	// no meal or drink in a fight or a duel at all (the owner, 2026-12-03:
+	// "food should not ever heal in combat or duels", then "drinks still can
+	// be spammed in combat"), over the 2026-11-13 ruling that let them be
+	// taken in one: its countdown, Mr. Moogie's challenge and the battle
+	// music's fight (foodHeldLocked) all refuse it
+	if w.foodHeldLocked(p, now) {
+		return ErrConsumeFighting
 	}
 	p.consumeReady = now.Add(ConsumeCooldown)
 	// a meal or a drink is taken in a fight (the owner, 2026-11-13; petition

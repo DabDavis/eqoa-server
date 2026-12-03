@@ -16,9 +16,10 @@ import (
 // petgroomer.go — the Pet Groomers (the owner, 2026-11-16: a player's
 // drachnid pet should "have 2 different color areas that can be changed like
 // armor dye(will be a template for pet color dye). then add Pet Groomer near
-// Equipment Dyer also"). Talked to with a pet out, a groomer asks what to dye
-// of it (its clothing, its body, both, or every dye off, as the client tells
-// clothing from body: a body that wears none is dyed whole; a petdyeareas
+// Equipment Dyer also"). Talked to with a pet out (with none, a familiar:
+// entity.PetLookOf), a groomer asks what to dye of it (its clothing, its
+// body, both, or every dye off, as the client tells clothing from body: a
+// body that wears none is dyed whole; a petdyeareas
 // row names a body's areas in place of the rule),
 // then a family of the dyers' colours and a colour of it (database.DyeFamilies,
 // the Equipment Dyer's own, dyer.go), and dyes it at once, for nothing, as the
@@ -164,7 +165,7 @@ func (g *Groomer) offer(sess *session.Session, p *entity.Player, speaker string,
 	}
 	pet, ok := g.gw.PetLookOf(sess)
 	if !ok {
-		g.say(sess, speaker, "I groom and dye pets, free of charge. Call yours to your side and I will color its coat. Only those who see the live game's colors see a dye.")
+		g.say(sess, speaker, "I groom and dye pets and familiars, free of charge. Call yours to your side and I will color its coat. Only those who see the live game's colors see a dye.")
 		return
 	}
 	line := fmt.Sprintf("What a fine %s! I dye pets any color you like, free of charge, and it keeps its colors for this form. Only those who see the live game's colors see a dye.", pet.Name)

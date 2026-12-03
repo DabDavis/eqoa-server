@@ -329,8 +329,51 @@ func (w *World) apartLocked(p *Player, npc *NPC) bool {
 	if w.env == nil {
 		return false
 	}
+	if edgeHeldFrom(npc, p.X, p.Y, p.Z) {
+		return true // a creature held at its water's edge, the player out of its reach
+	}
 	return apartBodies(w.edgeInLocked(p.World, p.X, p.Y, p.Z), w.edgeWetLocked(p.World, p.X, p.Y, p.Z),
 		w.edgeInLocked(npc.World, npc.X, npc.Y, npc.Z), w.edgeWetLocked(npc.World, npc.X, npc.Y, npc.Z))
+}
+
+// The water's edge for pets and mercs, and a creature of the water held at its edge (Heirloom, 2026-12-03, the
+// owner: "megaladon was just killed without being able to hit the player, he had his merc hit it from the land
+// (which shouldnt happen), and then he walked barely in water with mega floating above it and killed it without
+// risk"). The edge's rule was a player's alone: a pet's and a merc's melee, shots, throws and spells reached a
+// creature in the water from the land, and a creature's reached them. And a creature of the water stops where its
+// water no longer holds it (keepsInLocked: at its depth the sea's bed rises into the shallows), so one wading in
+// the shallows past its reach was "in the water with it": it stood at its edge for ever, never giving up and never
+// hit back, while the wader's spells and his pets' and mercs' hits all landed. Now:
+//
+//   - no damage of a pet's or a merc's passes the edge, either way (npcsApartLocked: its melee, shots, throws,
+//     spells and their ticks are lost);
+//   - a creature of the water held at its edge (waterEdgeLocked) with its enemy out of its reach, in the shallows
+//     or on the land, gives up at chaseHeld as it did for one on the land, and goes home whole (giveUpLocked); so
+//     does one under a wader on a shelf over it, past routeLevel (chase.go's floor rule), as it did already;
+//   - while it is held there, and on its way home from there, nothing from out of its reach touches it, nor it
+//     anyone out of its reach (edgeHeldFrom): a fight with it is inside its reach, or none. Ours: no recording of
+//     the live game's water shows its rule.
+
+// npcsApartLocked is apartLocked for two NPCs: a pet or a merc and the creature it fights, either way. Must be
+// called with the lock held.
+func (w *World) npcsApartLocked(a, b *NPC) bool {
+	if w.env == nil {
+		return false
+	}
+	if edgeHeldFrom(b, a.X, a.Y, a.Z) || edgeHeldFrom(a, b.X, b.Y, b.Z) {
+		return true
+	}
+	return apartBodies(w.edgeInLocked(a.World, a.X, a.Y, a.Z), w.edgeWetLocked(a.World, a.X, a.Y, a.Z),
+		w.edgeInLocked(b.World, b.X, b.Y, b.Z), w.edgeWetLocked(b.World, b.X, b.Y, b.Z))
+}
+
+// edgeHeldFrom reports a creature held at its water's edge (waterEdgeLocked; or under an enemy out of the water on a
+// shelf over it, chase.go), in its fight or on its way home from it, and (x, y, z) out of its reach: past npcReach
+// across, or over or under it past routeLevel, where its rounds do not reach either (chase.go): nothing passes
+// between them.
+func edgeHeldFrom(npc *NPC, x, y, z float32) bool {
+	return npc.chase.edgeHeld && (npc.CurrentEnemy != 0 || npc.chase.returning) &&
+		(distXZ(x, z, npc.X, npc.Z) > npcReach(npc) || absf(y-npc.Y) > routeLevel)
 }
 
 // edgeInLocked and edgeWetLocked are the water's edge's in-the-water and wet-feet tests: water, slime and mud
@@ -357,6 +400,9 @@ func (w *World) waterRefusalLocked(caster *Player, targets []EntityID) string {
 	wet := w.edgeWetLocked(caster.World, caster.X, caster.Y, caster.Z)
 	var theirs, theirsWet bool
 	if npc := w.NPCs[targets[0]]; npc != nil {
+		if edgeHeldFrom(npc, caster.X, caster.Y, caster.Z) {
+			return castTargetInWater // held at its edge, its caster out of its reach
+		}
 		theirs, theirsWet = w.edgeInLocked(npc.World, npc.X, npc.Y, npc.Z), w.edgeWetLocked(npc.World, npc.X, npc.Y, npc.Z)
 	} else if p := w.Players[targets[0]]; p != nil && p != caster {
 		theirs, theirsWet = w.edgeInLocked(p.World, p.X, p.Y, p.Z), w.edgeWetLocked(p.World, p.X, p.Y, p.Z)

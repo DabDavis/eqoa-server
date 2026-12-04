@@ -24,10 +24,17 @@ import (
 // Only the twin's death or the fight's end calls it off, as they do a breath:
 // not its tank's death, another target, a root, or no one left in reach.
 //
+// A breath shows its way too (the owner, 2026-12-04: "need more spell effects
+// to see them"): skyTwinsBreathLine marks on the line from the mouth to its
+// target, and skyTwinsBreathRing round the target at the breath's reach, each
+// casting the twin's element from the same moment as the mouth's, and
+// following both as they move.
+//
 // CLIENT plays 24 effects at once, everyone's, and goes on with one whose mark
-// is gone. A breath uses four (the twin's and its marks'), each to four seconds
-// after it lands, and a ring eight, each to six. At the closest the two twins'
-// can come, two rings, that is sixteen.
+// is gone. A breath uses ten (the twin's and its marks'), each to four seconds
+// after it lands, and a ring eight, each to six. Only one of them is under way
+// at a time (skyTwinsAreaReady), but for a home twin's pulsing ring and the
+// sides' marks (skytwinssides.go).
 
 // SkyTwinsSignName is the hint sign at the landing, whose row the marks copy.
 const SkyTwinsSignName = "Twins Raid Sign"
@@ -37,6 +44,13 @@ const (
 	skyTwinsWarnTail = 1500 * time.Millisecond
 
 	skyTwinsRampageWarn = 3 * time.Second
+	// skyTwinsRampageFaster is how many times its template's every a twin's
+	// rampage comes (the owner, 2026-12-04: the violet ring "more often"):
+	// every 16 s of the installer's 32.
+	skyTwinsRampageFaster = 2
+
+	skyTwinsBreathLine = 2
+	skyTwinsBreathRing = 4
 
 	skyTwinsRingMarks = 8
 	// skyTwinsRingFX is violet, for neither twin's element, from its first
@@ -62,7 +76,10 @@ var skyTwinsMouth = [...][3]float32{{7.6, 0, 8.2}, {7.3, 0.8, 7.5}, {7.3, -0.8, 
 type skyTwinsWarning struct {
 	twin  int
 	fx    uint32
-	ring  float32 // how far out a rampage's marks stand, 0 for a breath's at the mouth
+	ring  float32  // how far out a rampage's marks stand, 0 for a breath's at the mouth
+	of    int      // a ring's marks, 0 for skyTwinsRingMarks
+	aim   EntityID // a breath's target, its line's and ring's
+	reach float32  // a breath's reach round its target
 	marks []EntityID
 	from  time.Time // when the marks cast
 	lands time.Time // when the breath or rampage does
@@ -81,13 +98,36 @@ func skyTwinsMouthOf(n *NPC, at [3]float32) (x, y, z float32) {
 // the lock held.
 func (w *World) skyTwinsMarkAtLocked(n *NPC, warn *skyTwinsWarning, i int) (x, y, z float32) {
 	if warn.ring == 0 {
-		return skyTwinsMouthOf(n, skyTwinsMouth[i])
+		if i < len(skyTwinsMouth) {
+			return skyTwinsMouthOf(n, skyTwinsMouth[i])
+		}
+		mx, my, mz := skyTwinsMouthOf(n, skyTwinsMouth[0])
+		tx, ty, tz, world, ok := w.fightSpotLocked(warn.aim)
+		if !ok || world != n.World {
+			return mx, my, mz // its target gone: its marks at the mouth
+		}
+		if k := i - len(skyTwinsMouth); k < skyTwinsBreathLine {
+			t := float32(k+1) / float32(skyTwinsBreathLine+1)
+			return mx + (tx-mx)*t, my + (ty-my)*t, mz + (tz-mz)*t
+		}
+		k := i - len(skyTwinsMouth) - skyTwinsBreathLine
+		return w.skyTwinsRingAtLocked(n.World, tx, ty, tz, warn.reach, k, skyTwinsBreathRing)
 	}
-	sin, cos := math.Sincos((float64(i) + 0.5) * 2 * math.Pi / skyTwinsRingMarks)
-	x, y, z = n.X+warn.ring*float32(sin), n.Y, n.Z+warn.ring*float32(cos)
+	of := skyTwinsRingMarks
+	if warn.of > 0 {
+		of = warn.of
+	}
+	return w.skyTwinsRingAtLocked(n.World, n.X, n.Y, n.Z, warn.ring, i, of)
+}
+
+// skyTwinsRingAtLocked is where mark i of a ring of marks, reach out from
+// (cx, cy, cz), stands. Must be called with the lock held.
+func (w *World) skyTwinsRingAtLocked(world uint8, cx, cy, cz, reach float32, i, marks int) (x, y, z float32) {
+	sin, cos := math.Sincos((float64(i) + 0.5) * 2 * math.Pi / float64(marks))
+	x, y, z = cx+reach*float32(sin), cy, cz+reach*float32(cos)
 	if w.ground != nil {
 		// from high enough to find one that far up, not only a creature's step
-		if floor, ok := w.floorLocked(n.World, x, y+skyTwinsRingStep-floorStepUp, z); ok && absf(floor-y) <= skyTwinsRingStep {
+		if floor, ok := w.floorLocked(world, x, y+skyTwinsRingStep-floorStepUp, z); ok && absf(floor-y) <= skyTwinsRingStep {
 			y = floor
 		}
 	}
@@ -102,8 +142,18 @@ func (w *World) skyTwinsWarnLocked(npc *NPC, c *npcCast, now time.Time) {
 	w.dungeonTellLocked(npc.Instance, npc.World, fmt.Sprintf("%s prepares %s on %s. Spread from the target!",
 		npc.Name, c.spell.Name, w.entityNameLocked(c.target)), dungeonColour)
 	w.skyTwinsDropMarksLocked(&f.warn)
-	f.warn = w.skyTwinsMarksLocked(npc, c.spell.Name, len(skyTwinsMouth), skyTwinsWarning{fx: skyTwinsWarnFX[f.index(npc)],
-		from: now.Add(skyTwinsWarnFrom), lands: c.lands, until: c.lands, gone: c.lands.Add(skyTwinsWarnTail)})
+	f.warn = w.skyTwinsMarksLocked(npc, c.spell.Name, len(skyTwinsMouth)+skyTwinsBreathLine+skyTwinsBreathRing,
+		skyTwinsWarning{fx: skyTwinsWarnFX[f.index(npc)], aim: c.target, reach: c.spell.Area.radiusFor(true),
+			from: now.Add(skyTwinsWarnFrom), lands: c.lands, until: c.lands, gone: c.lands.Add(skyTwinsWarnTail)})
+}
+
+// rampageEvery is n's rampage's clock: its template's every, a Sky Twin's
+// skyTwinsRampageFaster times as often.
+func (n *NPC) rampageEvery(every float64) time.Duration {
+	if n.skyTwins != nil {
+		every /= skyTwinsRampageFaster
+	}
+	return time.Duration(every * float64(time.Second))
 }
 
 // rampageWarning is how long before its rampage lands n warns of it: none but
@@ -159,27 +209,38 @@ func (w *World) skyTwinsRampageStepLocked(f *skyTwinsFight, now time.Time) {
 func (w *World) skyTwinsMarksLocked(npc *NPC, name string, n int, warn skyTwinsWarning) skyTwinsWarning {
 	f := npc.skyTwins
 	in := w.dungeons.insts[npc.Instance]
-	if in == nil || in.skyTwins != f {
-		return skyTwinsWarning{}
-	}
-	var sign *NPC
-	for _, row := range w.NPCs {
-		if w.skyTwinsRoomRowLocked(&w.dungeons.defs[in.def], row) && strings.EqualFold(row.Name, SkyTwinsSignName) {
-			sign = row
-			break
-		}
-	}
-	if sign == nil {
-		return skyTwinsWarning{}
-	}
 	warn.twin = f.index(npc)
+	if in == nil || in.skyTwins != f || w.skyTwinsSignLocked(in) == nil {
+		return skyTwinsWarning{twin: warn.twin}
+	}
+	warn.of = n
+	sign := w.skyTwinsSignLocked(in)
 	for i := range n {
 		x, y, z := w.skyTwinsMarkAtLocked(npc, &warn, i)
-		m := w.spawnCopyLocked(sign, x, y, z, npc.Facing, npc.World)
-		m.Name, m.ModelID, m.Size, m.Instance = name, 0, 1, in.id
+		m := w.skyTwinsMarkFromLocked(in, sign, name, x, y, z, npc.World)
+		m.Facing = npc.Facing
 		warn.marks = append(warn.marks, m.ServerID)
 	}
 	return warn
+}
+
+// skyTwinsSignLocked is the room's sign, whose row the marks copy: nil for
+// none. Must be called with the lock held.
+func (w *World) skyTwinsSignLocked(in *dungeonInst) *NPC {
+	for _, row := range w.NPCs {
+		if w.skyTwinsRoomRowLocked(&w.dungeons.defs[in.def], row) && strings.EqualFold(row.Name, SkyTwinsSignName) {
+			return row
+		}
+	}
+	return nil
+}
+
+// skyTwinsMarkFromLocked stands a mark named name at (x, y, z) in the
+// instance, a copy of the sign. Must be called with the lock held.
+func (w *World) skyTwinsMarkFromLocked(in *dungeonInst, sign *NPC, name string, x, y, z float32, world uint8) *NPC {
+	m := w.spawnCopyLocked(sign, x, y, z, sign.Facing, world)
+	m.Name, m.ModelID, m.Size, m.Instance = name, 0, 1, in.id
+	return m
 }
 
 // skyTwinsWarnStepLocked is a tick of the warnings under way. Must be called
@@ -223,7 +284,7 @@ func (w *World) skyTwinsMarksStepLocked(f *skyTwinsFight, warn *skyTwinsWarning,
 // skyTwinsDropWarningLocked calls off a rampage on its way and takes every
 // warning's marks away; it reports how many. Must be called with the lock held.
 func (w *World) skyTwinsDropWarningLocked(f *skyTwinsFight) int {
-	return w.skyTwinsDropMarksLocked(&f.warn) + w.skyTwinsDropRampageLocked(f)
+	return w.skyTwinsDropMarksLocked(&f.warn) + w.skyTwinsDropRampageLocked(f) + w.skyTwinsDropPhaseMarksLocked(f)
 }
 
 // skyTwinsDropRampageLocked calls off a rampage on its way, which frees the

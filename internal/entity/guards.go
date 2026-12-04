@@ -339,7 +339,7 @@ func (w *World) npcHitNPCLocked(npc, foe *NPC, now time.Time) bool {
 	src := npc.figures()
 	n := foe.meleeTaken(npc.shared(w.npcHitLocked(src, foe.Level, src.meleeOut(npcHitOnPet(src, foe, meleeIntn)))))
 	n = w.skyTwinsMeleeLocked(npc, n)
-	n = w.npcTakesLocked(foe, n, now) // nothing while held at 1 (deathhold.go)
+	n = w.npcTakesAsLocked(foe, n, now, hitMelee) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now
 	if w.townGuardLocked(npc) {

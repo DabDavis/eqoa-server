@@ -149,10 +149,12 @@ func TestSkyTwinsAreaCadence(t *testing.T) {
 		moves bool
 		takes [2]float64
 	}{
-		{"the raid's own timers", [2]float64{0, 16}, false, [2]float64{1487, 684}}, // today's (jibrish 2026-12-03, #936 item 13); 1251, 580 before main's combat changes of 12-01..03
-		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1286, 617}},      // today's; 1152, 538 before
-		{"both twins' clocks together", [2]float64{0, 0}, false, [2]float64{1487, 684}},
-		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1286, 617}},
+		// with the rampage every 16 s (the owner, 2026-12-04: "more often"); 1487, 684 and 1286, 617 at 32 s
+		// (jibrish 2026-12-03, #936 item 13); 1251, 580 before main's combat changes of 12-01..03
+		{"the raid's own timers", [2]float64{0, 16}, false, [2]float64{1543, 709}},
+		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1340, 627}},
+		{"both twins' clocks together", [2]float64{0, 0}, false, [2]float64{1543, 709}},
+		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1342, 629}},
 	} {
 		lands, taken := skyTwinsPlay(t, length, tc.later, tc.moves)
 		var count [2][2]int
@@ -188,22 +190,30 @@ func TestSkyTwinsAreaCadence(t *testing.T) {
 		if least < skyTwinsAreaGap {
 			t.Errorf("%s: two landed %v apart", tc.name, least)
 		}
-		// Without a warning each came 37 or 38 times, 32 s apart at most on
-		// the stand and 35.7 s on the move. A rampage's warning begins in
-		// reach, so one due out of reach lands up to the warning later.
+		// A breath every 32 s comes 36 to 38 times in twenty minutes, a
+		// rampage every 16 s (skyTwinsRampageFaster) 71 to 75: twice as many
+		// share the twins' one slot, so a breath waits a little more than it
+		// did (32 s at most on the stand before, 33.4 s measured now). A
+		// rampage's warning begins in reach, so one due out of reach lands
+		// up to the warning later.
 		for i := range count {
 			for kind, n := range count[i] {
-				if n < 37 || n > 38 {
-					t.Errorf("%s: twin %d's kind %d came %d times, not 37 or 38", tc.name, i, kind, n)
+				if least, most := []int{36, 71}[kind], []int{38, 75}[kind]; n < least || n > most {
+					t.Errorf("%s: twin %d's kind %d came %d times, not %d to %d", tc.name, i, kind, n, least, most)
 				}
 			}
 		}
-		limit := 32 * time.Second
+		// A rampage due can wait out the other twin's breath under way (its
+		// 3 s cast) and skyTwinsAreaGap after it.
+		ramp := 32*time.Second/skyTwinsRampageFaster + 3*time.Second + skyTwinsAreaGap
+		limits := [2]time.Duration{34 * time.Second, ramp}
 		if tc.moves {
-			limit = 35700*time.Millisecond + skyTwinsRampageWarn
+			limits = [2]time.Duration{41 * time.Second, ramp + skyTwinsRampageWarn}
 		}
-		if most := max(longest[0], longest[1]); most > limit {
-			t.Errorf("%s: a twin went %v between its own, want %v at most", tc.name, most, limit)
+		for kind, limit := range limits {
+			if longest[kind] > limit {
+				t.Errorf("%s: a twin went %v between its own of kind %d, want %v at most", tc.name, longest[kind], kind, limit)
+			}
 		}
 		if !tc.moves && dodged > 0 {
 			t.Errorf("%s: %d rampages missed a tank that stood still", tc.name, dodged)

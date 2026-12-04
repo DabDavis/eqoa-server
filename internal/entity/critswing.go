@@ -278,7 +278,7 @@ func (w *World) critLandSystem(now time.Time) {
 	for _, c := range due {
 		npc := c.npc
 		if npc.Dead || npc.Owner != 0 || w.NPCs[npc.ServerID] != npc || npc.spawnGen != c.gen || npc.tmpl != c.tmpl ||
-			npc.tfight != c.fight || npc.heldNow(now) || w.mythicHoldsLocked(npc, now) || !w.templateStrikesLocked(npc, c.target) {
+			npc.tfight != c.fight || npc.heldNow(now) || w.mythicHoldsLocked(npc, now) || npc.skyTwinsHolds() || !w.templateStrikesLocked(npc, c.target) {
 			c.fight.dropCritSwings(c.id) // its red swings with it (swingqueue.go)
 			continue
 		}

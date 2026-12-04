@@ -648,7 +648,7 @@ func (w *World) petTemplateSpecialLocked(ps *petState, t *NPC, now time.Time) bo
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s's %q (%s) lands its %s on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, specialName(tm), t.Name, n)
 	// a charmed creature's lands as a creature's does, fixed (classtemplate.go)
-	return w.petLandHitLocked(ps, t, n, now, pet.Charm == nil, numberSpell)
+	return w.petLandHitAsLocked(ps, t, n, now, pet.Charm == nil, numberSpell, hitMelee) // a strike (deathhold.go)
 }
 
 // petTemplateKickLocked is a templated pet's kick (its template's KickDamage on its own clock,
@@ -679,7 +679,7 @@ func (w *World) petTemplateKickLocked(ps *petState, t *NPC, now time.Time) bool 
 	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, templateSpecialFX)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s's %q (%s) lands its Kick on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, t.Name, tm.KickDamage)
-	return w.petLandHitLocked(ps, t, tm.KickDamage, now, pet.Charm == nil, numberSpell)
+	return w.petLandHitAsLocked(ps, t, tm.KickDamage, now, pet.Charm == nil, numberSpell, hitMelee)
 }
 
 // petCastSystemLocked lands every templated pet's cast whose time has come,
@@ -1124,7 +1124,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		taken := -creatureResists(resist, t, -hit, now)
 		dealt := w.petDealtLocked(pet, t, taken)
 		w.petSplashLocked(ps, t, c, a, now) // an area spell's others (before the target's hit, which may kill it)
-		_, took := w.petHitTookLocked(ps, t, taken, now, true, numberSpell)
+		_, took := w.petHitTookAsLocked(ps, t, taken, now, true, numberSpell, resistClass(resist))
 		if drained > 0 {
 			// a tap heals the pet by what it took (a player's tap's rule, lifetap.go):
 			// its drained share of the hit after the creature's resist and the
@@ -1324,7 +1324,7 @@ func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC,
 			return false
 		}
 		log.Printf("Pet: %s's %q taunts %s for %d", ps.owner.Name, pet.Name, t.Name, n)
-		return w.petLandHitLocked(ps, t, n, now, false, numberSpell)
+		return w.petLandHitAsLocked(ps, t, n, now, false, numberSpell, hitMelee)
 	}
 	n := float64(petMeleeHit(pet, t, meleeIntn))
 	if ps.hitScale > 0 {
@@ -1332,7 +1332,7 @@ func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC,
 	}
 	m := ps.meleeOut(int(math.Round(n * float64(a.DamageOr()) / 100)))
 	log.Printf("Pet: %s's %q taunts %s (a melee hit of %d)", ps.owner.Name, pet.Name, t.Name, m)
-	return w.petDamageLocked(ps, t, m, now, numberSpell) // a taunt's: an ability's
+	return w.petDamageAsLocked(ps, t, m, now, numberSpell, hitMelee) // a taunt's: an ability's, a strike
 }
 
 // secondTaunt reports a taunt of the pet's abilities after another taunt there (tauntadd.go: its

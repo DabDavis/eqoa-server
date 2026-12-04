@@ -31,8 +31,8 @@ const (
 
 	// The healthier twin deals the whole health gap more, Talon as much as
 	// Bulwark, once the gap is this many percentage points. A smaller one
-	// adds nothing.
-	skyTwinsGapFrom = 2
+	// adds nothing (the owner, 2026-12-04: from 1%, was 2%).
+	skyTwinsGapFrom = 1
 	// Chat names the gap bonus again at each further step of ten points, or
 	// once it is this far under the last step named.
 	skyTwinsGapSlack = 0.05
@@ -67,6 +67,7 @@ type skyTwinsFight struct {
 	evaded       bool
 	completed    bool
 	held         [2]skyTwinsHeld      // each twin's, by its falling target (skytwinsfall.go)
+	phase        skyTwinsPhase        // the run home at 75%, and the red and blue sides (skytwinssides.go)
 	fell         map[uint32]time.Time // when each character's last counted fall ended
 
 	// The death that completed the fight, which alone drops its marks
@@ -205,15 +206,23 @@ func (w *World) skyTwinsProximityLocked(n *NPC) float64 {
 	return skyTwinsDistanceBonus(n, other)
 }
 
-// skyTwinsTakesLocked is what a twin takes of a hit above 0, of any kind: its
-// template's taken_pct (which meleeTaken leaves to this) and its distance
-// bonus, rounded once, at least 1. Any other creature's taken_pct is of melee
-// and bows alone.
-func (w *World) skyTwinsTakesLocked(npc *NPC, damage int) int {
+// skyTwinsTakesLocked is what a twin takes of a hit above 0 of class: nothing
+// while it is immune (skytwinssides.go), else its template's taken_pct (which
+// meleeTaken leaves to this), its distance bonus, and its side's share and
+// stacks, rounded once, at least 1. npcTakesAsLocked then cuts it at the
+// twin's 75% before its run home (gateCap).
+// Any other creature's taken_pct is of melee and bows alone.
+func (w *World) skyTwinsTakesLocked(npc *NPC, damage int, class hitClass) int {
+	f := npc.skyTwins
+	i := f.index(npc)
+	if f.immune(i) {
+		return 0
+	}
 	taken := float64(damage) * (1 + w.skyTwinsProximityLocked(npc))
 	if npc.tmpl != nil {
 		taken = taken * float64(npc.tmpl.TakenPct) / 100
 	}
+	taken *= f.sideTaken(npc, i, class)
 	return max(1, int(math.Round(taken)))
 }
 
@@ -348,6 +357,7 @@ func (w *World) skyTwinsStepLocked(in *dungeonInst, now time.Time) {
 	}
 	w.skyTwinsRampageStepLocked(f, now)
 	w.skyTwinsWarnStepLocked(f, now)
+	w.skyTwinsPhaseStepLocked(in, f, now) // skytwinssides.go
 	talon, bulwark := w.skyTwinLocked(f, 0), w.skyTwinLocked(f, 1)
 	var engaged *NPC
 	for _, n := range []*NPC{talon, bulwark} {
@@ -356,22 +366,23 @@ func (w *World) skyTwinsStepLocked(in *dungeonInst, now time.Time) {
 			break
 		}
 	}
-	if engaged == nil {
-		if f.idleSince.IsZero() {
-			f.idleSince = now
-		} else if now.Sub(f.idleSince) >= skyTwinsIdleGrace {
-			w.skyTwinsResetLocked(in)
-			return
-		}
-	} else {
+	switch {
+	case engaged != nil:
 		f.idleSince = time.Time{}
 		w.skyTwinsEngageLocked(engaged)
+	case !f.phase.wake.IsZero():
+		f.idleSince = time.Time{} // both home, their return due: no reset in its 10 s (skytwinssides.go)
+	case f.idleSince.IsZero():
+		f.idleSince = now
+	case now.Sub(f.idleSince) >= skyTwinsIdleGrace:
+		w.skyTwinsResetLocked(in)
+		return
 	}
 	if now.Before(f.nextBalance) || f.defeated[0] || f.defeated[1] || talon == nil || bulwark == nil {
 		return
 	}
 	if f.nextBalance.IsZero() {
-		w.dungeonTellLocked(in.id, world, "Close together, the twins deal and take up to 30% more damage: faster but more dangerous. Far apart, up to 30% less: safer but slower. From a 2% health gap, the healthier twin hits harder.", dungeonColour)
+		w.dungeonTellLocked(in.id, world, fmt.Sprintf("Close together, the twins deal and take up to 30%% more damage: faster but more dangerous. Far apart, up to 30%% less: safer but slower. From a %d%% health gap, the healthier twin hits harder.", skyTwinsGapFrom), dungeonColour)
 	}
 	f.nextBalance = now.Add(skyTwinsBalancePeriod)
 	gap := skyTwinsGap(talon, bulwark)

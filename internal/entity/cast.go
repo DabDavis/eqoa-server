@@ -2263,6 +2263,20 @@ func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc 
 	return killed
 }
 
+// spellHitClass is a player's spell hit's side (hitClass): a proc's and a damage shield's a spell's; any
+// other's melee when its resist is pierce, slash, blunt or ranged (an ability's: a knight's, a warrior's,
+// a rogue's strikes), or none on a backstab (meleeArtDebuffed), else a spell's.
+func spellHitClass(kind numberKind, fi *dmgIn) hitClass {
+	switch kind &^ (numberByPet | numberByMerc) {
+	case numberProc, numberShield:
+		return hitSpell
+	}
+	if fi.resist == StatNone && fi.spell != nil && fi.spell.Def.Backstab {
+		return hitMelee
+	}
+	return resistClass(fi.resist)
+}
+
 // spellHitHateLocked is spellHitLocked with hateOff percent of the damage
 // dealt making no hate (SpellEffect.HateOff): the rest is the hate, and the
 // hit angers the creature all the same (updateAggro's contact, its kind
@@ -2289,7 +2303,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	if npc.duelHeld() {
 		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
-	n = w.npcTakesLocked(npc, n, time.Now())         // nothing while held at 1 (deathhold.go)
+	n = w.npcTakesAsLocked(npc, n, time.Now(), spellHitClass(kind, fi)) // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, caster, min(n, npc.HP)) // killcredit.go
 	npc.HP = max(npc.HP-n, 0)
 	w.notePetDamageLocked(caster, npc, n)

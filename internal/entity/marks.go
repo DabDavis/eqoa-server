@@ -24,8 +24,8 @@ import (
 // Relive: a 60 goes back down to a level it picks (StartRelive) and plays as that level for
 // everything the level decides (Player.Level is the Relive level); its true level, experience
 // and debt are kept on Player.Relive and every save writes those (SavedProgress), never the
-// Relive level. Its masteries sleep (refreshCMLocked gives none of their stats; a mastery's
-// spell, or any above the Relive level, is refused: reliveCastRefusal). Its experience fills the
+// Relive level. Its masteries sleep (refreshCMLocked gives none of their stats); its own spells,
+// a mastery's too, are cast, those above the Relive level scaled down to it (relivescale.go). Its experience fills the
 // Relive level's bar, a full bar raising it a level, to ReliveTop; a death's debt is the Relive
 // level's, paid from Relive experience. EndRelive puts the 60 back.
 
@@ -332,14 +332,16 @@ func (w *World) EndRelive(sess *session.Session) (ReliveSave, bool) {
 	return s, true
 }
 
-// reliveCastRefusal is why a reliving p may not cast spell: one above its Relive level, or one a
-// mastery rank adds; "" otherwise (and always for one not reliving, or an item's cast). Must be
-// called with the lock held.
+// reliveCastRefusal is why a reliving p may not cast spell: one above its true level, which it could
+// not cast at 60 either; "" otherwise (and always for one not reliving, or an item's cast). A spell
+// above its Relive level, or one a mastery adds, is its own and is cast, its figures scaled down to
+// the Relive level (relivescale.go; the owner, 2026-12-03, Heirloom petition 3890). Must be called with the lock
+// held.
 func (w *World) reliveCastRefusalLocked(p *Player, spell *CastSpell) string {
 	if p == nil || p.Relive == nil || spell.ItemCast || spell.Travel != nil || spell.Familiar != nil {
 		return ""
 	}
-	if spell.Level > p.Level || w.masterySpellLocked(spell.SpellID) {
+	if spell.Level > p.Relive.Level {
 		return ReliveCastLine
 	}
 	return ""

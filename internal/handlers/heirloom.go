@@ -127,6 +127,8 @@ type Heirlooms struct {
 	weapAt   time.Time
 	raidRecs map[int]bool
 	raidAt   time.Time
+	// relive is the reliving characters' Relive levels, by serverid: their gear's view (relivegear.go)
+	relive map[uint32]int
 }
 
 type heirloomKey struct {
@@ -183,10 +185,14 @@ func (h *Heirlooms) Forget(serverID uint32) {
 }
 
 // View puts the heirloom's figures for the character on p; any other record
-// is left as it is (database.PatternView).
+// is left as it is (database.PatternView), but a reliving character's gear
+// above its Relive level, scaled down to it (relivegear.go).
 func (h *Heirlooms) View(serverID uint32, p *database.ItemPatternRecord) {
 	def, ok := h.def(p.PatternID)
 	if !ok {
+		if level := h.reliveLevel(serverID); level > 0 {
+			reliveGearView(p, level) // a reliving character's own gear, scaled (relivegear.go)
+		}
 		return
 	}
 	race, level, ok := h.who(serverID)

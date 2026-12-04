@@ -16,6 +16,10 @@ const (
 	assassinVenom
 )
 
+type assassinPuff struct {
+	cast, expires time.Time
+}
+
 type assassinFight struct {
 	boss               *NPC
 	waves              int
@@ -23,7 +27,7 @@ type assassinFight struct {
 	poisons            [4]int
 	poisonIndex        int
 	shadows            []*NPC
-	smoke              map[*NPC]time.Time
+	smoke              map[*NPC]assassinPuff
 }
 
 func (w *World) assassinFightLocked(n *NPC, now time.Time) *assassinFight {
@@ -38,7 +42,7 @@ func (w *World) assassinFightLocked(n *NPC, now time.Time) *assassinFight {
 		if !slices.Contains(in.npcs, n.ServerID) {
 			return nil
 		}
-		f := &assassinFight{boss: n, nextPoison: now.Add(8 * time.Second), poisons: [4]int{assassinSnare, assassinBlind, assassinNumb, assassinVenom}, smoke: make(map[*NPC]time.Time)}
+		f := &assassinFight{boss: n, nextPoison: now.Add(8 * time.Second), poisons: [4]int{assassinSnare, assassinBlind, assassinNumb, assassinVenom}, smoke: make(map[*NPC]assassinPuff)}
 		rand.Shuffle(4, func(i, j int) { f.poisons[i], f.poisons[j] = f.poisons[j], f.poisons[i] })
 		in.assassin = f
 	}
@@ -120,10 +124,10 @@ func (w *World) breakAssassinLockLocked(n *NPC) {
 }
 
 func (w *World) assassinSmokeLocked(f *assassinFight, at *NPC, now time.Time) {
-	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Smoke", NoSelect: true, World: at.World, Instance: at.Instance, ModelID: worlds.GukAssassinSmoke, Size: 1, Temporary: true, NoLoot: true, NPCType: 0x80, HP: 1, MaxHP: 1, Level: 1, X: at.X, Y: at.Y, Z: at.Z, SpawnX: at.X, SpawnY: at.Y, SpawnZ: at.Z}
+	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Smoke", NoSelect: true, World: at.World, Instance: at.Instance, ModelID: worlds.ShutakiMistAnchor, Size: 1, Temporary: true, NoLoot: true, NPCType: 0x80, HP: 1, MaxHP: 1, Level: 1, X: at.X, Y: at.Y, Z: at.Z, SpawnX: at.X, SpawnY: at.Y, SpawnZ: at.Z}
 	w.putNPCLocked(n)
 	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
-	f.smoke[n] = now.Add(1500 * time.Millisecond)
+	f.smoke[n] = assassinPuff{cast: now.Add(200 * time.Millisecond), expires: now.Add(2 * time.Second)}
 }
 
 func (w *World) popShadowLocked(n *NPC, now time.Time) {
@@ -255,6 +259,13 @@ func (w *World) revealAssassinLocked(f *assassinFight, p *Player) {
 		f.shadows = append(f.shadows, n)
 	}
 	b.HiddenUntil, f.reveal = time.Time{}, time.Time{}
+	// The ambush is aimed at the player inside the ring, even if a mercenary
+	// led the old hate list. The normal AI takes its opening swing on the
+	// first tick after the new objects enter each player's view.
+	w.hoptorEngagePlayerLocked(b, p)
+	for _, shadow := range f.shadows {
+		w.hoptorEngagePlayerLocked(shadow, p)
+	}
 }
 
 func (w *World) stepAssassinLocked(in *dungeonInst, now time.Time) {
@@ -264,10 +275,14 @@ func (w *World) stepAssassinLocked(in *dungeonInst, now time.Time) {
 		w.endAssassinLocked(in)
 		return
 	}
-	for n, until := range f.smoke {
-		if !now.Before(until) {
+	for n, puff := range f.smoke {
+		if !now.Before(puff.expires) {
 			w.removeNPCLocked(n)
 			delete(f.smoke, n)
+		} else if !puff.cast.IsZero() && !now.Before(puff.cast) {
+			w.mythicMarkCastLocked(n.ServerID, n.ServerID, 0, worlds.GukShadowCloud)
+			puff.cast = time.Time{}
+			f.smoke[n] = puff
 		}
 	}
 	if !f.reveal.IsZero() {

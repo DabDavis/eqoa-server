@@ -412,8 +412,10 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 			return false
 		}
 		switch n.ModelID {
-		case worlds.ShutakiMistAnchor:
-			// Reserve channels for the banks reaching this player, even in a crowded hall.
+		case worlds.ShutakiMistAnchor, worlds.BuggupEarth.Lead, worlds.BuggupEarth.Body,
+			worlds.BuggupFire.Lead, worlds.BuggupFire.Body, worlds.BuggupAir.Lead, worlds.BuggupAir.Body,
+			worlds.BuggupWater.Lead, worlds.BuggupWater.Body:
+			// Reserve channels for the encounter effects reaching this player, even in a crowded hall.
 			return c.DistSq <= 9*9
 		case int64(BlockerBody), worlds.GukDoorBarrier, worlds.GukThroneBarrier:
 			return true

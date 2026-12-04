@@ -18,7 +18,7 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 	if cap == nil || card == nil || fog == nil {
 		return nil, fmt.Errorf("Guk mushroom, two-sided card or ground fog texture missing")
 	}
-	var out []*node
+	out := []*node{shutakiWispTexture()}
 	for i, base := range []uint32{ShutakiGreenCap, ShutakiBlueCap, ShutakiGreenMist, ShutakiBlueMist, GukAssassinSmoke} {
 		if base == GukAssassinSmoke && !r.AssassinSmoke || base != GukAssassinSmoke && !r.Shutaki {
 			continue
@@ -97,12 +97,12 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 		}
 		out = append(out, sprite)
 	}
-	if r.Shutaki {
+	if r.Shutaki || r.AssassinSmoke {
 		// Keep a full-scale transform for the particles. Collapse the disc
 		// card's two triangle strips so the anchor itself draws no pixels.
 		anchor := cloneNode(card)
 		h, pal, prim := anchor.child(0x2001), anchor.child(0x1110), anchor.child(0x1200)
-		if len(prim.tail) != 184 || len(pal.child(0x1101).kids) != 1 {
+		if h == nil || len(h.tail) != 32 || prim == nil || len(prim.tail) != 184 || pal == nil || pal.child(0x1101) == nil || len(pal.child(0x1101).kids) != 1 {
 			return nil, fmt.Errorf("unexpected Shutaki particle anchor geometry")
 		}
 		anchor.kids = []*node{h, pal, prim}
@@ -117,8 +117,20 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 				clear(prim.tail[pos : pos+6])
 			}
 		}
-		out = append(out, shutakiMistArt()...)
 		out = append(out, anchor)
+	}
+	if r.Shutaki {
+		out = append(out, shutakiMistArt()...)
+	}
+	if r.AssassinSmoke {
+		out = append(out, assassinCloudArt()...)
+	}
+	if r.BuggupLanes {
+		lanes, err := buggupLaneArt(card)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, lanes...)
 	}
 	return out, nil
 }

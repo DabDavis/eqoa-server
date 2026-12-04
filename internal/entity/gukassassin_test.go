@@ -34,16 +34,31 @@ func TestAssassinShadowRing(t *testing.T) {
 		if w.entitySeenByLocked(s, old) != nil || p.TargetObjectID != 0 || p.AttackTarget != 0 || c.targets[0] != 0 {
 			t.Fatal("old target or cast followed the boss")
 		}
-		for n := range f.smoke {
-			if n.ModelID != worlds.GukAssassinSmoke || !n.NoSelect {
+		w.visibilitySystem()
+		drain(s)
+		for n, puff := range f.smoke {
+			if n.ModelID != worlds.ShutakiMistAnchor || !n.NoSelect {
 				t.Fatal("incorrect puff")
 			}
+			if !puff.cast.IsZero() {
+				w.stepAssassinLocked(in, puff.cast)
+				break
+			}
 		}
-		w.stepAssassinLocked(in, f.reveal)
+		casts := castsIn(drain(s))
+		if !slices.ContainsFunc(casts, func(c b1) bool { return c.caster == c.target && c.fx == worlds.GukShadowCloud }) {
+			t.Fatal("missing native smoke cast")
+		}
+		reveal := f.reveal
+		w.stepAssassinLocked(in, reveal)
 		w.visibilitySystem()
 		if w.entitySeenByLocked(s, old) != nil || len(f.shadows) != 3 || !b.HiddenUntil.IsZero() {
 			t.Fatal("reveal failed")
 		}
+		drain(s)
+		opening := reveal.Add(50 * time.Millisecond)
+		w.aiSystem(opening)
+		swings := castsIn(drain(s))
 		real := putNPCUpdate(make([]byte, EntityStateSize), 1, b)
 		all := append(slices.Clone(f.shadows), b)
 		for j, n := range all {
@@ -55,6 +70,13 @@ func TestAssassinShadowRing(t *testing.T) {
 				if distXZ(m.X, m.Z, n.X, n.Z) < 4 {
 					t.Fatal("overlapping images")
 				}
+			}
+			if n.RoundTarget != p.ServerID || !n.RoundStart.Equal(opening) || n.RoundHits == 0 {
+				t.Fatalf("%s did not open its melee round on reveal", n.Name)
+			}
+			obj := w.objectIDSeenByLocked(s, n.ServerID)
+			if obj == 0 || !slices.ContainsFunc(swings, func(c b1) bool { return c.caster == obj && c.target == s.PlayerObjectID() }) {
+				t.Fatalf("%s did not swing from its new visible object", n.Name)
 			}
 			if n == b {
 				continue

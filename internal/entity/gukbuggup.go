@@ -29,16 +29,15 @@ type buggupElement struct {
 	spell                int
 	summon, name         string
 	resist               Stat
-	totemModel           int64
-	floor                worlds.LaneFloorArt
+	art                  worlds.BuggupLaneArt
 	attack, call, defeat string
 }
 
 var buggupElements = [...]buggupElement{
-	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, worlds.EarthLaneFloor, "Faultline", "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
-	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, worlds.FireLaneFloor, "Efreeti's Cinder Trail", "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
-	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, worlds.AirLaneFloor, "Vizier's Squall", "Djinni Vizier, loose the storm!", "So the storm falls silent."},
-	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, worlds.WaterLaneFloor, "Riptide Lash", "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
+	{701086, "Summon Badi Elder", "Earth", StatDR, worlds.BuggupEarth, "Faultline", "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
+	{701087, "Summon Efreeti Lord", "Fire", StatFR, worlds.BuggupFire, "Efreeti's Cinder Trail", "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
+	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, worlds.BuggupAir, "Vizier's Squall", "Djinni Vizier, loose the storm!", "So the storm falls silent."},
+	{701088, "Summon Ghilan Noble", "Water", StatCR, worlds.BuggupWater, "Riptide Lash", "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
 }
 
 type buggupPhase byte
@@ -62,7 +61,6 @@ type buggupTrial struct {
 	beam              mythicBeam
 	reach             float32
 	marks             []EntityID
-	floorMarks        []EntityID
 	hits              int
 	impact, nextCast  time.Time
 	fx                uint32
@@ -279,12 +277,6 @@ func (w *World) clearBuggupMarksLocked(f *buggupTrial) {
 		}
 	}
 	f.marks = nil
-	for _, id := range f.floorMarks {
-		if n := w.NPCs[id]; n != nil {
-			w.removeNPCLocked(n)
-		}
-	}
-	f.floorMarks = nil
 	f.impact = time.Time{}
 	f.hits = 0
 }
@@ -325,9 +317,19 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 	sn, cs := math.Sincos(float64(h))
 	f.beam = mythicBeam{b.X, b.Z, float32(sn), float32(cs)}
 	f.reach = 0
-	// The totems trace a line from the summoner towards the player. Stop at
+	// The floor tiles trace a line from the summoner towards the player. Stop at
 	// the chamber wall instead of projecting Nagafen's outdoor lane through it.
-	for d := float32(1); d <= mythicBreathReach; d += 3 {
+	for f.reach < mythicBreathReach {
+		// The raised lip beside the caster changes height within a long
+		// tile. Trace its first four units with individually grounded tiles.
+		length, model := float32(3), e.art.Body
+		if f.reach < 4 {
+			length, model = 1, e.art.Lead
+		}
+		d := f.reach + length
+		if d > mythicBreathReach {
+			break
+		}
 		x, z := b.X+d*f.beam.dx, b.Z+d*f.beam.dz
 		y := b.Y
 		if w.ground != nil {
@@ -337,23 +339,13 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 			}
 			y = floor
 		}
-		mark := &NPC{ServerID: w.allocFreeIDLocked(), Name: e.name + " Totem", World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, NPCType: 0x80, ModelID: e.totemModel, Size: 0.65, Level: 1, MaxHP: 1, HP: 1,
-			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z}
-		w.putNPCLocked(mark)
-		w.SpatialIndex.Insert(mark.ServerID, x, z)
-		f.marks = append(f.marks, mark.ServerID)
-		model := e.floor.Body
-		if f.reach == 0 {
-			model = e.floor.Lead
-		}
 		middle := (f.reach + d) / 2
-		f.floorMarks = append(f.floorMarks, w.gukFloorMarkerLocked(b, e.name+" Lane", model,
-			b.X+middle*f.beam.dx, y, b.Z+middle*f.beam.dz, h, 1))
+		id := w.placeGukFloorLocked(b, e.name+" Lane", model, b.X+middle*f.beam.dx, y, b.Z+middle*f.beam.dz, h, 1)
+		f.marks = append(f.marks, id)
 		f.reach = d
 	}
 	if len(f.marks) > 0 {
-		w.mythicMarkCastLocked(b.ServerID, f.marks[len(f.marks)-1], uint32(mythicBreathWarn/time.Millisecond), f.fx)
-		w.gukSayLocked(b, fmt.Sprintf("%s! My %s totems mark your path. Stand there and perish!", e.attack, e.name))
+		w.gukSayLocked(b, fmt.Sprintf("%s! The ground is marked. Stand there and perish!", e.attack))
 	}
 	f.impact = now.Add(mythicBreathWarn)
 	f.nextCast = now.Add(mythicBreathEvery)
@@ -369,11 +361,13 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 	if now.Before(f.impact.Add(time.Duration(f.hits) * mythicBeamEvery)) {
 		return
 	}
+	if f.hits == mythicBeamHits {
+		w.clearBuggupMarksLocked(f)
+		return
+	}
 	e := buggupElements[f.order[f.waves-1]]
-	if f.hits == 0 {
-		for _, id := range f.marks {
-			w.mythicMarkCastLocked(id, id, 0, f.fx)
-		}
+	for _, id := range f.marks {
+		w.mythicMarkCastLocked(id, id, 0, e.art.Effect)
 	}
 	inside := func(x, y, z float32) bool {
 		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, worlds.BuggupLaneHalfWidth) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
@@ -392,7 +386,4 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 		}
 	}
 	f.hits++
-	if f.hits == mythicBeamHits {
-		w.clearBuggupMarksLocked(f)
-	}
 }

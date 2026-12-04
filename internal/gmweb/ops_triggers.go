@@ -201,10 +201,11 @@ func (s *Server) triggerList() (any, error) {
 		running, runs = e.Running(), e.Runs()
 	}
 	out := make([]triggerRow, 0, len(all))
+	look := s.triggerLook(all)
 	for _, t := range all {
 		steps, _ := database.ParseTriggerSteps(t.Steps)
 		out = append(out, triggerRow{Slot: t.Slot, Name: t.Name, Enabled: t.Enabled, Scope: t.Scope, Radius: t.Radius,
-			World: t.World, X: t.X, Y: t.Y, Z: t.Z, Steps: len(steps), Problems: len(s.triggerProblems(t)),
+			World: t.World, X: t.X, Y: t.Y, Z: t.Z, Steps: len(steps), Problems: len(look.problems(t)),
 			Running: running[t.Slot], Menu: t.Slot >= 1 && t.Slot <= database.TriggerMenuSlots})
 	}
 	return map[string]any{"triggers": out, "runs": listOf(runs), "scopes": database.TriggerScopes,
@@ -215,29 +216,69 @@ func (s *Server) triggerList() (any, error) {
 // NPC a say or spawn names (say's speaker is only words, so only a spawn's),
 // an item a give names.
 func (s *Server) triggerProblems(t database.GMTrigger) []string {
+	return s.triggerLook([]database.GMTrigger{t}).problems(t)
+}
+
+// triggerLook is what triggers' problems are checked against: the NPCs their
+// spawn steps name, all looked up in one pass over the world's NPCs under one
+// read lock (World.NPCNamesInWorld), and each item a give names read once. The
+// trigger list asked the world once a spawn step, a pass over every NPC each,
+// every 3 s its page stood open: on Heirloom from 2026-12-03 07:05 UTC that held
+// the tick at 100-240 ms a turn.
+type triggerLook struct {
+	npcs  map[string]bool // a spawn step's NPC name: in the world (nil: no world to ask)
+	items *database.ItemPatternStore
+	item  map[int]bool // an item id: one with that pattern
+}
+
+func (s *Server) triggerLook(ts []database.GMTrigger) *triggerLook {
+	look := &triggerLook{item: map[int]bool{}}
+	if s.d.DB != nil {
+		look.items = database.NewItemPatternStore(s.d.DB)
+	}
+	if s.d.World == nil {
+		return look
+	}
+	var names []string
+	for _, t := range ts {
+		steps, err := database.ParseTriggerSteps(t.Steps)
+		if err != nil {
+			continue
+		}
+		for _, st := range steps {
+			if n := strings.TrimSpace(st.NPC); st.Do == database.TriggerSpawn && n != "" {
+				names = append(names, n)
+			}
+		}
+	}
+	look.npcs = s.d.World.NPCNamesInWorld(names)
+	return look
+}
+
+func (look *triggerLook) problems(t database.GMTrigger) []string {
 	out := database.TriggerProblems(t)
 	steps, err := database.ParseTriggerSteps(t.Steps)
 	if err != nil {
 		return out
 	}
-	var items *database.ItemPatternStore
-	if s.d.DB != nil {
-		items = database.NewItemPatternStore(s.d.DB)
-	}
 	for i, st := range steps {
 		switch st.Do {
 		case database.TriggerSpawn:
-			if n := strings.TrimSpace(st.NPC); n != "" && s.d.World != nil {
-				if _, _, _, _, _, ok := s.d.World.NPCByName(n); !ok {
-					out = append(out, fmt.Sprintf("step %d: no NPC named %q is in the world to copy", i+1, n))
-				}
+			if n := strings.TrimSpace(st.NPC); n != "" && look.npcs != nil && !look.npcs[n] {
+				out = append(out, fmt.Sprintf("step %d: no NPC named %q is in the world to copy", i+1, n))
 			}
 		case database.TriggerGive:
 			for _, it := range database.ParseItemCounts(st.Items) {
-				if items == nil {
+				if look.items == nil {
 					break
 				}
-				if p, err := items.GetItemPattern(it.PatternID); err != nil || p == nil {
+				ok, seen := look.item[it.PatternID]
+				if !seen {
+					p, err := look.items.GetItemPattern(it.PatternID)
+					ok = err == nil && p != nil
+					look.item[it.PatternID] = ok
+				}
+				if !ok {
 					out = append(out, fmt.Sprintf("step %d: no item %d", i+1, it.PatternID))
 				}
 			}

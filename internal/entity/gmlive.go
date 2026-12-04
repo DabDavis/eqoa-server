@@ -145,6 +145,8 @@ type NPCState struct {
 	ModelID    int64    `json:"modelID"`
 	NPCType    int      `json:"npcType"`
 	RespawnSec float64  `json:"respawnSec"`
+	// RespawnMaxSec is the end of a GM's respawn window (npcrespawn.max_seconds), 0 none.
+	RespawnMaxSec float64 `json:"respawnMaxSec,omitempty"`
 	// Movement is whether it wanders round its spawn and why (movement.go)
 	Movement string `json:"movement"`
 	// Template is the class template it fights by (classtemplate.go)
@@ -165,7 +167,7 @@ func (w *World) npcStateLocked(npc *NPC) NPCState {
 		Level: npc.Level, HP: npc.HP, MaxHP: npc.MaxHP, Dead: npc.Dead,
 		Class: npc.Class, Faction: npc.Faction, Temporary: npc.Temporary,
 		ModelID: npc.ModelID, NPCType: npc.NPCType,
-		RespawnSec: npc.RespawnTime.Seconds(), SpawnOnly: npc.SpawnOnly,
+		RespawnSec: npc.RespawnTime.Seconds(), RespawnMaxSec: npc.RespawnMax.Seconds(), SpawnOnly: npc.SpawnOnly,
 	}
 	_, why, word := w.movementLocked(npc)
 	s.Movement = MoveWhyText(why, word)

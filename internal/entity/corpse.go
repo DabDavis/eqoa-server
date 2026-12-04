@@ -52,49 +52,74 @@ func (w *World) SetCorpseTimes(decay, respawnAfter time.Duration) {
 		w.respawnAfter = respawnAfter
 	}
 	for _, npc := range w.NPCs {
-		npc.RespawnTime = w.respawnTimeLocked(npc.ServerID)
+		npc.RespawnTime, npc.RespawnMax = w.respawnWindowLocked(npc.ServerID)
 	}
 }
 
 // respawnTimeLocked is how long after its corpse goes the NPC comes back: the
-// world's figure, or a GM's for its row (npcrespawn). Must be called with the lock
-// held.
+// world's figure, or a GM's for its row (npcrespawn), the shortest of its window.
+// Must be called with the lock held.
 func (w *World) respawnTimeLocked(id EntityID) time.Duration {
-	if d, ok := w.respawnRows[id]; ok {
-		return d
+	d, _ := w.respawnWindowLocked(id)
+	return d
+}
+
+// respawnWindowLocked is respawnTimeLocked and the end of the GM's window for the
+// row (npcrespawn.max_seconds; 0 none). Must be called with the lock held.
+func (w *World) respawnWindowLocked(id EntityID) (time.Duration, time.Duration) {
+	if r, ok := w.respawnRows[id]; ok {
+		return r.Min, r.Max
 	}
-	return w.respawnAfter
+	return w.respawnAfter, 0
 }
 
 // LoadRespawnRules reads table npcrespawn into the world, at the start and at a
 // change on the GM panel; it reports the rows read.
 func (w *World) LoadRespawnRules(db *database.SQLiteDB) (int, error) {
-	rows, err := db.NPCRespawns()
+	rows, err := db.NPCRespawnWindows()
 	if err != nil {
 		return 0, fmt.Errorf("npcrespawn: %w", err)
 	}
-	rules := make(map[EntityID]time.Duration, len(rows))
-	for id, s := range rows {
-		rules[EntityID(id)] = time.Duration(s * float64(time.Second))
+	rules := make(map[EntityID]RespawnRule, len(rows))
+	for id, r := range rows {
+		rules[EntityID(id)] = RespawnRule{
+			Min: time.Duration(r.Min * float64(time.Second)),
+			Max: time.Duration(r.Max * float64(time.Second)),
+		}
 	}
-	w.SetRespawnRules(rules)
+	w.SetRespawnWindows(rules)
 	return len(rules), nil
 }
 
-// SetRespawnRules puts a GM's respawn times in force, an NPC whose row lost its rule back
-// on the world's figure. A corpse already gone waits the new time from when it went.
+// SetRespawnRules puts a GM's fixed respawn times in force (SetRespawnWindows).
 func (w *World) SetRespawnRules(rules map[EntityID]time.Duration) {
+	ws := make(map[EntityID]RespawnRule, len(rules))
+	for id, d := range rules {
+		ws[id] = RespawnRule{Min: d}
+	}
+	w.SetRespawnWindows(ws)
+}
+
+// SetRespawnWindows puts a GM's respawn times in force, an NPC whose row lost its rule back
+// on the world's figure. A corpse already gone waits the new time from when it went.
+func (w *World) SetRespawnWindows(rules map[EntityID]RespawnRule) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for id := range w.respawnRows {
 		if npc := w.NPCs[id]; npc != nil {
-			npc.RespawnTime = w.respawnAfter
+			npc.RespawnTime, npc.RespawnMax = w.respawnAfter, 0
+		}
+	}
+	for id, r := range rules {
+		if r.Max <= r.Min {
+			r.Max = 0
+			rules[id] = r
 		}
 	}
 	w.respawnRows = rules
-	for id, d := range rules {
+	for id, r := range rules {
 		if npc := w.NPCs[id]; npc != nil {
-			npc.RespawnTime = d
+			npc.RespawnTime, npc.RespawnMax = r.Min, r.Max
 		}
 	}
 }
@@ -117,7 +142,7 @@ func (w *World) OnCorpseGone(fn CorpseGoneFunc) {
 // respawn time and wander radius, its balance, its class template and
 // whether it stands out of the world. Must be called with the lock held.
 func (w *World) applyNPCSettingsLocked(npc *NPC) {
-	npc.RespawnTime = w.respawnTimeLocked(npc.ServerID)
+	npc.RespawnTime, npc.RespawnMax = w.respawnWindowLocked(npc.ServerID)
 	npc.RoamRadius = w.roamRadius
 	w.applyBalanceLocked(npc)  // its hit points (balance.go)
 	w.applyTemplateLocked(npc) // its name's class template (classtemplate.go)
@@ -230,7 +255,7 @@ func (w *World) ClearCorpse(id EntityID, died time.Time) bool {
 		return false
 	}
 	npc.CorpseGone = now
-	log.Printf("Corpse: '%s' (entity ID=%d) emptied and closed; back in %v", npc.Name, npc.ServerID, npc.RespawnTime)
+	log.Printf("Corpse: '%s' (entity ID=%d) emptied and closed; back in %v", npc.Name, npc.ServerID, npc.respawnDue())
 	return true
 }
 
@@ -281,7 +306,7 @@ func (w *World) corpseSystem(now time.Time) []EntityID {
 			log.Printf("CorpseSystem: removed spawned NPC '%s' (entity ID=%d)", npc.Name, npc.ServerID)
 			continue
 		}
-		if now.Sub(npc.CorpseGone) < npc.RespawnTime || npc.GMHeld {
+		if now.Sub(npc.CorpseGone) < npc.respawnDue() || npc.GMHeld {
 			continue // a GM's Kill Spawner holds it (gmchannel.go)
 		}
 		if w.companionAwaitsOwnerLocked(npc) {
@@ -310,7 +335,7 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	if npc.Dead {
 		// a new spawn: a were's infection ready again (werecrit.go)
 		npc.wereReady, npc.spawnGen = time.Time{}, npc.spawnGen+1
-		npc.lootSeed = 0 // a new spawn's loot (spawnloot.go)
+		npc.lootSeed = 0           // a new spawn's loot (spawnloot.go)
 		npc.pickedAt = time.Time{} // a new spawn's pockets full again (workbookmore.go; petition 2447)
 		// a camp's spawn back from a death pops one of its kinds (campspawn.go)
 		w.campRekindLocked(npc, time.Now())

@@ -1629,6 +1629,9 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			drained = c.fixed
 		}
 	}
+	if npc.gukKingVenom(c.spell.SpellID) {
+		hit += (hit + 2) / 4
+	}
 	if hit <= 0 && power <= 0 {
 		return
 	}

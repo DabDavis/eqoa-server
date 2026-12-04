@@ -311,3 +311,25 @@ func TestGukKingPoisonCadence(t *testing.T) {
 		t.Fatal("public king inherited test timing")
 	}
 }
+
+func TestGukKingVenomQuarterMoreDamage(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	in := enterGukWard(t, r, 0)
+	r.w.removeGukWardLocked(in)
+	king := r.copies(in.id)["froglok king"]
+	p := r.ps[0]
+	for _, tc := range []struct {
+		test          bool
+		spell, damage int
+	}{
+		{true, 905023, 625}, {true, 905024, 500}, {false, 905023, 500},
+	} {
+		king.gukTest = tc.test
+		p.HP = 2000
+		c := &npcCast{npc: king, spell: &CastSpell{SpellID: tc.spell, unresistable: true}, pct: 25}
+		r.w.templateHitLocked(c, p.ServerID, []SpellEffect{{Kind: EffectHP, Amount: -2000, AmountMax: -2000}}, r.now)
+		if got := 2000 - p.HP; got != tc.damage {
+			t.Fatalf("test king %v spell %d dealt %d, want %d", tc.test, tc.spell, got, tc.damage)
+		}
+	}
+}

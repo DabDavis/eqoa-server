@@ -48,7 +48,6 @@ func engageBuggupTest(t *testing.T, r *dungeonsRig, in *dungeonInst) *NPC {
 }
 
 func TestBuggupFullTrial(t *testing.T) {
-	floorMarksOn(t)
 	r, in, b := startBuggupTest(t)
 	w, p, f := r.w, r.ps[0], in.buggup
 	// Exercise the trial with Buggup chosen as the caster for the King.
@@ -74,18 +73,15 @@ func TestBuggupFullTrial(t *testing.T) {
 		if f.reach == 0 || len(f.marks) < 2 || !b.buggupShell || b.NPCType&0x80 == 0 {
 			t.Fatal("missing boss shield or marked lane")
 		}
-		if len(f.floorMarks) != len(f.marks) {
-			t.Fatal("unmarked section of the lane")
-		}
 		end := float32(0)
-		for j, id := range f.floorMarks {
+		for j, id := range f.marks {
 			m := w.NPCs[id]
-			length, model := float32(3), e.floor.Body
-			if j == 0 {
-				length, model = 1, e.floor.Lead
+			length, model := float32(3), e.art.Body
+			if j < 4 {
+				length, model = 1, e.art.Lead
 			}
 			mid := end + length/2
-			if m == nil || m.Instance != in.id || m.ModelID != model || distXZ(m.X, m.Z, b.X+mid*f.beam.dx, b.Z+mid*f.beam.dz) > .01 ||
+			if m == nil || !m.NoSelect || m.Instance != in.id || m.ModelID != model || distXZ(m.X, m.Z, b.X+mid*f.beam.dx, b.Z+mid*f.beam.dz) > .01 ||
 				absf(float32(math.Sin(float64(m.Facing)))-f.beam.dx) > .001 || absf(float32(math.Cos(float64(m.Facing)))-f.beam.dz) > .001 {
 				t.Fatal("floor does not follow the locked aim")
 			}
@@ -98,11 +94,34 @@ func TestBuggupFullTrial(t *testing.T) {
 		merc.X, merc.Y, merc.Z, merc.HP = p.X, p.Y, p.Z, merc.MaxHP
 		p.HP = p.MaxHPNow()
 		old := p.HP
+		w.visibilitySystem()
+		drain(r.ss[0])
 		w.stepBuggupLocked(in, f.impact.Add(-time.Millisecond))
+		checkAnimation := func(active bool) {
+			t.Helper()
+			casts := castsIn(drain(r.ss[0]))
+			visible := 0
+			for _, id := range f.marks {
+				obj := w.objectIDSeenByLocked(r.ss[0], id)
+				if obj == 0 {
+					continue
+				}
+				visible++
+				found := slices.ContainsFunc(casts, func(c b1) bool { return c.caster == obj && c.target == obj && c.fx == e.art.Effect })
+				if found != active {
+					t.Fatalf("%s lane segment %d: animated=%v, want %v", e.name, id, found, active)
+				}
+			}
+			if visible == 0 {
+				t.Fatal("no lane segments visible")
+			}
+		}
+		checkAnimation(false)
 		if p.HP != old {
 			t.Fatal("damage before the warning ended")
 		}
 		w.stepBuggupLocked(in, f.impact)
+		checkAnimation(true)
 		if merc.HP != 7000 || old-p.HP != p.MaxHPNow()*30/100 || spectator.HP != otherHP {
 			t.Fatal("lane failed to hit in-instance player only", p.HP, old)
 		}
@@ -110,6 +129,7 @@ func TestBuggupFullTrial(t *testing.T) {
 		p.Z -= 10 * f.beam.dx
 		old = p.HP
 		w.stepBuggupLocked(in, f.impact.Add(mythicBeamEvery))
+		checkAnimation(true)
 		if p.HP != old {
 			t.Fatal("stepping sideways failed to avoid damage")
 		}
@@ -117,7 +137,6 @@ func TestBuggupFullTrial(t *testing.T) {
 		w.putAtLocked(p, 14, buggupFront.X, buggupFront.Y, buggupFront.Z)
 		r.now = f.impact.Add(time.Second)
 		marks := append([]EntityID(nil), f.marks...)
-		marks = append(marks, f.floorMarks...)
 		w.killNPC(pet)
 		w.stepBuggupLocked(in, r.now)
 		for _, id := range marks {
@@ -193,6 +212,10 @@ func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 	for i := 0; i < mythicBeamHits; i++ {
 		w.stepBuggupLocked(in, first.Add(time.Duration(i)*mythicBeamEvery))
 	}
+	if len(f.marks) == 0 {
+		t.Fatal("last pulse lost its emitter before it could play")
+	}
+	w.stepBuggupLocked(in, first.Add(mythicBeamFor))
 	if len(f.marks) != 0 || !f.impact.IsZero() {
 		t.Fatal("first lane did not expire")
 	}

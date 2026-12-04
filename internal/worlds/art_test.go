@@ -212,7 +212,7 @@ func TestAddArtBoardOffTheDisc(t *testing.T) {
 	}
 }
 
-func TestShutakiParticleArtFromDisc(t *testing.T) {
+func TestGukCombatArtFromDisc(t *testing.T) {
 	iso := os.Getenv("EQOA_ISO")
 	if iso == "" {
 		t.Skip("EQOA_ISO not set")
@@ -222,7 +222,7 @@ func TestShutakiParticleArtFromDisc(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	recipe := ArtRecipe{Shutaki: true}
+	recipe := ArtRecipe{Shutaki: true, AssassinSmoke: true, BuggupLanes: true}
 	out, _, err := AddArt(d, objf(), recipe, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -231,9 +231,13 @@ func TestShutakiParticleArtFromDisc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []uint32{ShutakiMistAnchor, ShutakiPoisonCloud, ShutakiPoisonCloud + 1, ShutakiStormCloud, ShutakiStormCloud + 1, shutakiCloudTexture} {
+	wantIDs := []uint32{ShutakiMistAnchor, ShutakiPoisonCloud, ShutakiPoisonCloud + 1, ShutakiStormCloud, ShutakiStormCloud + 1, shutakiCloudTexture, GukShadowCloud, GukShadowCloud + 1, GukShadowCloud + 2}
+	for _, lane := range []BuggupLaneArt{BuggupEarth, BuggupFire, BuggupAir, BuggupWater} {
+		wantIDs = append(wantIDs, uint32(lane.Lead), uint32(lane.Body), lane.Effect, lane.Effect+1)
+	}
+	for _, want := range wantIDs {
 		if !slices.Contains(ids, DictID(want)) {
-			t.Fatalf("missing mist art %#x", want)
+			t.Fatalf("missing encounter art %#x", want)
 		}
 	}
 	again, _, err := AddArt(d, out, recipe, nil)

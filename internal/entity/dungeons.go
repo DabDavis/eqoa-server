@@ -604,7 +604,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	for _, t := range ts {
 		c := w.spawnCopyLocked(t, t.SpawnX, t.SpawnY, t.SpawnZ, t.SpawnFacing, t.World)
 		c.Instance = in.id
-		c.RespawnTime = t.RespawnTime
+		c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
 		in.npcs = append(in.npcs, c.ServerID)
 		// and the pets it summons, in the instance with it (creaturepets.go)
 		for _, p := range w.creaturePetsForLocked(c, now) {

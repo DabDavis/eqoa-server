@@ -53,7 +53,7 @@ func (w *World) BossState(name string, world uint8, now time.Time) BossState {
 		if gone.IsZero() {
 			gone = n.corpseEnds(w.corpseDecay)
 		}
-		back := gone.Add(n.RespawnTime)
+		back := gone.Add(n.respawnDue())
 		if back.Before(now) {
 			back = now // due at the next tick
 		}

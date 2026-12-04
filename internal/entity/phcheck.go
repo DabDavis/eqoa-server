@@ -197,7 +197,7 @@ func (w *World) PHGroups(now time.Time) []PHGroup {
 					gone = npc.corpseEnds(w.corpseDecay)
 				}
 				if !npc.GMHeld {
-					s.Back = gone.Add(npc.RespawnTime)
+					s.Back = gone.Add(npc.respawnDue())
 					if s.Back.Before(now) {
 						s.Back = now // due at the next tick
 					}

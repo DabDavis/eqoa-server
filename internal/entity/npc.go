@@ -120,8 +120,11 @@ type NPC struct {
 	// SpawnPoint
 	SpawnX, SpawnY, SpawnZ float32
 	SpawnFacing            float32
-	// RespawnTime is how long after its corpse goes (corpse.go) it comes back.
+	// RespawnTime is how long after its corpse goes (corpse.go) it comes back; with
+	// RespawnMax above it, the shortest of a window, each death's time drawn in it
+	// (respawnDue, respawnwindow.go).
 	RespawnTime time.Duration
+	RespawnMax  time.Duration
 	DeathTime   time.Time
 	// CorpseGone is when its corpse left the world: emptied and closed, or
 	// decayed (corpse.go). Zero while it is alive or its corpse still lies.

@@ -277,6 +277,9 @@ func (s *Server) registerWorldOps() {
 					return nil, badRequest("%s is dead already, or a training dummy", st.Name)
 				}
 				msg = fmt.Sprintf("%s killed; back in %.0f s", st.Name, st.RespawnSec)
+				if st.RespawnMaxSec > st.RespawnSec {
+					msg = fmt.Sprintf("%s killed; back in %.0f to %.0f s", st.Name, st.RespawnSec, st.RespawnMaxSec)
+				}
 			case "refresh":
 				msg = c.s.liveNPC("update", nil, map[string]any{"id": req.ID})
 			case "despawn":

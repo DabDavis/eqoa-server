@@ -237,7 +237,7 @@ func (w *World) makeCreaturePetLocked(owner, t *NPC, offset, slot int) *NPC {
 	c.SpawnFacing = owner.SpawnFacing
 	c.Instance = owner.Instance
 	c.petOf = owner.ServerID
-	c.RespawnTime = owner.RespawnTime
+	c.RespawnTime, c.RespawnMax = owner.RespawnTime, owner.RespawnMax
 	c.EventAggro = owner.EventAggro
 	w.setCreaturePetLevelLocked(c, max(1, owner.Level+offset))
 	st := w.cpets.owners[owner.ServerID]

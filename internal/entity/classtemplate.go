@@ -1636,7 +1636,8 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		}
 	}
 	if npc.gukKingVenom(c.spell.SpellID) {
-		hit += (hit + 2) / 4
+		// Multiply the existing heroic hit, including its rounded 25% bonus.
+		hit = 12 * (hit + (hit+2)/4)
 	}
 	if hit <= 0 && power <= 0 {
 		return

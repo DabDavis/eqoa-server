@@ -312,23 +312,27 @@ func TestGukKingPoisonCadence(t *testing.T) {
 	}
 }
 
-func TestGukKingVenomQuarterMoreDamage(t *testing.T) {
+func TestGukKingVenomTwelveTimesHeroicDamage(t *testing.T) {
 	r := gukWardRig(t, "heirloom")
 	in := enterGukWard(t, r, 0)
 	r.w.removeGukWardLocked(in)
 	king := r.copies(in.id)["froglok king"]
 	p := r.ps[0]
 	for _, tc := range []struct {
-		test          bool
-		spell, damage int
+		test                bool
+		spell, base, damage int
 	}{
-		{true, 905023, 625}, {true, 905024, 500}, {false, 905023, 500},
+		{true, 905023, 500, 7500},
+		{true, 905023, 498, 7476},
+		{true, 905024, 500, 500},
+		{false, 905023, 500, 500},
 	} {
 		king.gukTest = tc.test
-		p.HP = 2000
+		p.HP = p.MaxHPNow()
+		before := p.HP
 		c := &npcCast{npc: king, spell: &CastSpell{SpellID: tc.spell, unresistable: true}, pct: 25}
-		r.w.templateHitLocked(c, p.ServerID, []SpellEffect{{Kind: EffectHP, Amount: -2000, AmountMax: -2000}}, r.now)
-		if got := 2000 - p.HP; got != tc.damage {
+		r.w.templateHitLocked(c, p.ServerID, []SpellEffect{{Kind: EffectHP, Amount: -4 * tc.base, AmountMax: -4 * tc.base}}, r.now)
+		if got := before - p.HP; got != tc.damage {
 			t.Fatalf("test king %v spell %d dealt %d, want %d", tc.test, tc.spell, got, tc.damage)
 		}
 	}

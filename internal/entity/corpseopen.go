@@ -42,7 +42,7 @@ func (w *World) corpseOpenLocked(npc *NPC) time.Time {
 	if npc.soloDecay > 0 && w.corpseOpenSolo > 0 {
 		after = w.corpseOpenSolo // outside a raid, 7 minutes (corpsesolo.go)
 	}
-	if after <= 0 || npc.DeathTime.IsZero() || npc.Owner != 0 || npc.CorpseOfNothing() ||
+	if after <= 0 || npc.inZaoranPlateau() || npc.DeathTime.IsZero() || npc.Owner != 0 || npc.CorpseOfNothing() ||
 		npc.Charm != nil || npc.Dummy != NotDummy || npc.DuelSpawn() ||
 		npc.challenge != nil || IsMetalMoogieName(npc.Name) {
 		return time.Time{}

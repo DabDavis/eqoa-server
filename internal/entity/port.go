@@ -157,8 +157,8 @@ func (w *World) portJumpLocked(npc *NPC, x, y, z float32) {
 	}
 	// its fight, as a new spawn's (respawnNPCLocked)
 	npc.Threats = nil
-	npc.damageBy = nil // killcredit.go
-	forgetHate(npc)    // hcrules.go
+	npc.resetKillCreditLocked()
+	forgetHate(npc) // hcrules.go
 	npc.CurrentEnemy = 0
 	npc.endRound()
 	npc.endTemplateFight() // its clocks begin with its next fight (classtemplate.go)

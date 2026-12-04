@@ -328,6 +328,7 @@ type castState struct {
 	lands          time.Time
 	castEnds       time.Time // the cast time itself over (ends less castBusy)
 	heroicProcUsed *bool
+	playerAction   bool // a player's accepted spell or art
 }
 
 // castLockout is one ability's lockout: 0x00CD again when it is over.
@@ -960,7 +961,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 		w.lockRecastGroupLocked(sess, p, &spell, now, now.Add(lockout)) // recastgroup.go: its group's spells too
 	}
 	cs := &castState{spell: spell, caster: p.ServerID, targets: targets, ends: now.Add(spell.CastTime + busy), lands: now.Add(spell.CastTime + land),
-		castEnds: now.Add(spell.CastTime)}
+		castEnds: now.Add(spell.CastTime), playerAction: !spell.ItemCast}
 	w.areaStartLocked(p, cs, now) // area.go: an area spell's others
 	p.Casting = cs
 	w.endFoodOnCastLocked(p) // consumable.go: a meal or drink a cast ends
@@ -1909,6 +1910,8 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	// a self spell's lost hit points are its caster's price, paid in full
 	// (lifetap.go selfCostLocked): a price that kills lands nothing more
 	ownPrice := cs.spell.ownPrice(caster, t)
+	beforeHP := t.HP
+	supportsFight := false
 	var heals []int
 	for _, e := range cs.spell.Def.Effects {
 		switch e.Kind {
@@ -1976,9 +1979,13 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 		}
 		setStatsLocked(&cs.spell.Def, t, ae) // vampire.go: "Set STR to 500"
 		w.addEffectLocked(t, ae, now)
+		supportsFight = cs.playerAction && ae.zaoranCombatSupport()
 	}
 	for _, n := range heals {
 		w.healLocked(caster, casterSess, t, n, cs.spell.healKind())
+	}
+	if cs.playerAction && (t.HP > beforeHP || supportsFight) {
+		w.noteZaoranSupportLocked(caster, t)
 	}
 	log.Printf("Cast: %s's %q lands on %s (%d/%d HP, %d effects)", caster.Name, cs.spell.Name, t.Name, t.HP, t.MaxHPNow(), len(t.Effects))
 }
@@ -2172,6 +2179,9 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
 	// or defensive proc's, figuresProc) is added as a hit's
 	taunt := cs.spell.figures != figuresProc && isTaunt(&cs.spell)
+	if cs.playerAction && (taunt || cs.spell.Def.Harmful && len(cs.spell.Def.Effects) > 0) {
+		w.noteZaoranActionLocked(caster, npc)
+	}
 	cs, took := w.resistLocked(cs, caster, casterSess, npc, now) // workbook.go: its resists
 	if !took {
 		w.updateAggro(npc, caster.ServerID, 1) // resisted, it is angered all the same
@@ -2308,9 +2318,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	}
 	npc.Effects = nil
 	w.killNPC(npc)
-	cs, cp := w.killCreditLocked(npc, casterSess, caster) // killcredit.go: the most damage's group
-	w.awardKillXPLocked(cs, cp, npc)                      // killexp.go
-	w.factionKillLocked(cs, cp, npc)
+	w.awardNPCKillLocked(casterSess, caster, npc)
 	if caster.AttackTarget == npc.ServerID {
 		caster.disengage()
 	}

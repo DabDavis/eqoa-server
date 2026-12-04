@@ -420,9 +420,7 @@ func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, 
 	}
 	t.Effects = nil
 	w.killNPC(t)
-	cs, cp := w.killCreditLocked(t, sess, owner) // killcredit.go: the most damage's group
-	w.awardKillXPLocked(cs, cp, t)               // killexp.go: the players' split, the merc in no share
-	w.factionKillLocked(cs, cp, t)               // faction.go, and the quests
+	w.awardNPCKillLocked(sess, owner, t)
 	if owner.AttackTarget == t.ServerID {
 		owner.disengage()
 	}

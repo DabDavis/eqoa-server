@@ -516,8 +516,8 @@ func (w *World) shoreHeldLocked(npc *NPC, now time.Time) bool {
 // lock held.
 func (w *World) giveUpLocked(npc *NPC) {
 	npc.Threats = nil
-	npc.damageBy = nil // its fight over: a new one's damage counts anew (killcredit.go)
-	forgetHate(npc)    // and its hate's holders (hcrules.go)
+	npc.resetKillCreditLocked()
+	forgetHate(npc) // and its hate's holders (hcrules.go)
 	npc.CurrentEnemy = 0
 	npc.endRound()
 	if npc.chase.on {

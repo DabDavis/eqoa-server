@@ -312,28 +312,50 @@ func TestGukKingPoisonCadence(t *testing.T) {
 	}
 }
 
-func TestGukKingVenomTwelveTimesHeroicDamage(t *testing.T) {
+func TestGukKingVenomDamageSplit(t *testing.T) {
 	r := gukWardRig(t, "heirloom")
+	r.group(r.ps...)
 	in := enterGukWard(t, r, 0)
+	if enterGukWard(t, r, 1) != in {
+		t.Fatal("group did not enter together")
+	}
 	r.w.removeGukWardLocked(in)
 	king := r.copies(in.id)["froglok king"]
-	p := r.ps[0]
+	p, q := r.ps[0], r.ps[1]
+	for _, target := range r.ps {
+		r.w.putAtLocked(target, king.World, king.X+1, king.Y, king.Z)
+	}
+	q.PoisonR = 175
+	pet := &NPC{ServerID: r.w.allocFreeIDLocked(), Owner: p.ServerID, World: king.World, Instance: in.id,
+		X: king.X + 2, Y: king.Y, Z: king.Z, HP: 5000, MaxHP: 5000}
+	pet.merc = &mercState{npc: pet, owner: p, body: &Player{PoisonR: 175}}
+	pet.merc.body.Mods.Slash = 50
+	r.w.putNPCLocked(pet)
+	r.w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+
 	for _, tc := range []struct {
-		test                bool
-		spell, base, damage int
+		test                                 bool
+		id, slashResist, first, second, merc int
 	}{
-		{true, 905023, 500, 7500},
-		{true, 905023, 498, 7476},
-		{true, 905024, 500, 500},
-		{false, 905023, 500, 500},
+		{true, 905023, 0, 1000, 650, 500},
+		{true, 905023, 50, 850, 650, 500},
+		{true, 905024, 0, 500, 500, 500},
+		{false, 905023, 0, 500, 500, 500},
 	} {
 		king.gukTest = tc.test
-		p.HP = p.MaxHPNow()
-		before := p.HP
-		c := &npcCast{npc: king, spell: &CastSpell{SpellID: tc.spell, unresistable: true}, pct: 25}
-		r.w.templateHitLocked(c, p.ServerID, []SpellEffect{{Kind: EffectHP, Amount: -4 * tc.base, AmountMax: -4 * tc.base}}, r.now)
-		if got := before - p.HP; got != tc.damage {
-			t.Fatalf("test king %v spell %d dealt %d, want %d", tc.test, tc.spell, got, tc.damage)
+		p.Mods.Slash = tc.slashResist
+		spell := &CastSpell{SpellID: tc.id, Name: "Test breath", Area: SpellArea{Centre: AreaOnTarget, Radius: 10},
+			Def: SpellDef{Effects: []SpellEffect{{Kind: EffectHP, Amount: -500, AmountMax: -500}}}, unresistable: true}
+		king.tmpl = &ClassTemplate{abilities: []templateAbility{{TemplateAbility: database.TemplateAbility{Kind: database.AbilityAoE, SpellID: tc.id}, pinned: spell}}}
+		beforeP, beforeQ, beforePet := p.HP, q.HP, pet.HP
+		if !r.w.templateCastLocked(king, 0, p.ServerID, r.now) {
+			t.Fatal("King failed to cast")
 		}
+		c := r.w.npcCasts[len(r.w.npcCasts)-1]
+		r.w.templateLandLocked(c, c.lands)
+		if a, b, d := beforeP-p.HP, beforeQ-q.HP, beforePet-pet.HP; a != tc.first || b != tc.second || d != tc.merc {
+			t.Fatalf("test king %v spell %d: primary %d, secondary %d, merc %d; want %d, %d, %d", tc.test, tc.id, a, b, d, tc.first, tc.second, tc.merc)
+		}
+		r.now = r.now.Add(time.Minute)
 	}
 }

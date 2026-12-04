@@ -612,7 +612,7 @@ func TestSkyTwinsBreathWarningAtTheMouth(t *testing.T) {
 				t.Fatalf("a raider was sent %d of the warning's %d casts", n, all)
 			}
 			for i, id := range in.skyTwins.warn.marks {
-				x, y, z := w.skyTwinsMarkAtLocked(boss, &in.skyTwins.warn, i)
+				x, y, z := w.skyTwinsMarkAtLocked(boss, &in.skyTwins.warn, i, r.now.Add(skyTwinsWarnFrom))
 				if i < len(skyTwinsMouth) {
 					x, y, z = skyTwinsMouthOf(boss, skyTwinsMouth[i])
 				}

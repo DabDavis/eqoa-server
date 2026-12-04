@@ -245,8 +245,8 @@ func TestSkyTwinsRunSpeed(t *testing.T) {
 	}
 }
 
-// A rampage's ring stays round its twin as it runs after its tank. It lands on
-// a tank the twin has kept up with, and on no one the twin has left behind.
+// A rampage's ring follows the marked tank through the chase, and the tank
+// takes the hit even when it has outrun the twin's normal melee.
 func TestSkyTwinsRampageOfARunningTwin(t *testing.T) {
 	for i := range 2 {
 		for _, speed := range []float32{RunSpeed, skyTwinsWolf} {
@@ -257,7 +257,7 @@ func TestSkyTwinsRampageOfARunningTwin(t *testing.T) {
 				for k := range 2 {
 					r.twin(k).tmpl.areaRampage = &database.TemplateAbility{Kind: database.AbilityRampage, Every: 1000, First: 1000, Radius: 10}
 				}
-				r.w.skyTwinsRampageWarnLocked(r.twin(i), r.now, r.now.Add(skyTwinsRampageWarn))
+				r.w.skyTwinsRampageWarnLocked(r.twin(i), r.ps[i].ServerID, r.now, r.now.Add(skyTwinsRampageWarn))
 			}, func(r *skyTwinsFallRig) {
 				if r.f.rampage == 0 {
 					return
@@ -268,15 +268,16 @@ func TestSkyTwinsRampageOfARunningTwin(t *testing.T) {
 					x, z = x+r.w.NPCs[id].X, z+r.w.NPCs[id].Z
 				}
 				twin, n := r.twin(i), float32(len(r.f.rampageWarn.marks))
-				if off := distXZ(x/n, z/n, twin.X, twin.Z); n != skyTwinsRingMarks || off > 0.01 {
-					t.Errorf("%s's ring of %.0f marks is %.2f off it as it runs", twin.Name, n, off)
+				p := r.ps[i]
+				if off := distXZ(x/n, z/n, p.X, p.Z); n != skyTwinsRingMarks || off > 0.01 {
+					t.Errorf("%s's ring of %.0f marks is %.2f from its marked target", twin.Name, n, off)
 				}
 			})
 			if ringed < 29 || r.f.rampage != 0 {
 				t.Fatalf("the rampage was %d ticks on its way, and is %d's now", ringed, r.f.rampage)
 			}
 			want := [3]bool{}
-			want[i] = i == 1 || speed == RunSpeed
+			want[i] = true
 			for k, d := range r.divers {
 				hit := slices.ContainsFunc(d.lines, func(line string) bool { return strings.Contains(line, "goes on a RAMPAGE!") })
 				if hit != want[k] {

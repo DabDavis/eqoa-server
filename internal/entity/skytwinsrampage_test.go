@@ -77,7 +77,7 @@ func (s *skyTwinsSide) marks() (out []*NPC) {
 func (s *skyTwinsSide) movePlayer(p *Player, x, y, z float32) { skyTwinsStep(s.w, p, x, y, z) }
 
 // The warning from its clock to its end: one line, a ring of marks that follows
-// the twin and casts once, no damage until it lands, and the next one 16 s on.
+// the target and casts once, no damage until it lands, and the next one 16 s on.
 func TestSkyTwinsRampageWarning(t *testing.T) {
 	for i, name := range []string{"Talon", "Bulwark"} {
 		t.Run(name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestSkyTwinsRampageWarning(t *testing.T) {
 			if f.rampage != twin.ServerID || !f.rampageLands.Equal(s.now.Add(20*time.Second)) {
 				t.Fatalf("the rampage lands at %v, want 20 s in as before", f.rampageLands.Sub(s.now))
 			}
-			line := twin.Name + " is about to rampage. Step back!"
+			line := twin.Name + " is about to rampage on " + s.p.Name + ". Spread from the target!"
 			if got := skyTwinsChat(t, sess); !slices.Equal(got, []string{line}) {
 				t.Fatalf("chat said %q, want %q alone", got, line)
 			}
@@ -128,19 +128,20 @@ func TestSkyTwinsRampageWarning(t *testing.T) {
 			w.visibilitySystem()
 			twin.Facing++
 			s.move(twin, twin.X+2, twin.Z)
+			s.movePlayer(s.p, s.p.X+1, s.p.Y, s.p.Z+1)
 			w.encounterSystem(start.Add(skyTwinsWarnFrom))
 			if n := casts(); n != skyTwinsRingMarks {
 				t.Fatalf("a raider was sent %d of the ring's %d casts", n, skyTwinsRingMarks)
 			}
 			turns := map[int]bool{}
 			for _, m := range s.marks() {
-				if d := distXZ(m.X, m.Z, twin.X, twin.Z); math.Abs(float64(d)-10) > 0.01 || m.Y != twin.Y {
-					t.Errorf("a mark stands %.2f from the twin and %.2f over it, not on its rampage's edge", d, m.Y-twin.Y)
+				if d := distXZ(m.X, m.Z, s.p.X, s.p.Z); math.Abs(float64(d)-10) > 0.01 || m.Y != s.p.Y {
+					t.Errorf("a mark stands %.2f from the target and %.2f over it, want a radius of 10", d, m.Y-s.p.Y)
 				}
-				turns[int(math.Round(float64(headingTo(m.X-twin.X, m.Z-twin.Z))*skyTwinsRingMarks/math.Pi))] = true
+				turns[int(math.Round(float64(headingTo(m.X-s.p.X, m.Z-s.p.Z))*skyTwinsRingMarks/math.Pi))] = true
 			}
 			if len(turns) != skyTwinsRingMarks {
-				t.Errorf("the marks stand at %d places round the twin, want %d", len(turns), skyTwinsRingMarks)
+				t.Errorf("the marks stand at %d places round the target, want %d", len(turns), skyTwinsRingMarks)
 			}
 			turn(first + time.Second)
 			w.encounterSystem(lands.Add(-time.Millisecond))
@@ -193,12 +194,12 @@ func (g skyTwinsFloors) Floor(_ uint8, x, y, z float32) (h float32, ok bool) {
 	return h, ok
 }
 
-// A ring's marks stand on the floor, up to 4 over or under the twin. Past that,
-// or with no floor, they stand at the twin's height.
+// A ring's marks stand on the floor within 4 of the target's height. With
+// more separation or no floor, the marks stand at the target's height.
 func TestSkyTwinsRingOnUnevenGround(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		floors []float32 // on the twin's east, over its own flat floor
+		floors []float32 // east of the target, over its own flat floor
 		want   float32
 	}{
 		{"flat", []float32{0}, 0},
@@ -218,12 +219,13 @@ func TestSkyTwinsRingOnUnevenGround(t *testing.T) {
 	} {
 		for i := range 2 {
 			s, twin := newSkyTwinsRampage(t, i)
+			p := s.p
 			s.w.SetGround(skyTwinsFloors(func(x, _ float32) (floors []float32) {
-				if x <= twin.X {
-					return []float32{twin.Y}
+				if x <= p.X {
+					return []float32{p.Y}
 				}
 				for _, f := range tc.floors {
-					floors = append(floors, twin.Y+f)
+					floors = append(floors, p.Y+f)
 				}
 				return floors
 			}))
@@ -232,12 +234,12 @@ func TestSkyTwinsRingOnUnevenGround(t *testing.T) {
 				east, wrong := 0, ""
 				for _, m := range s.marks() {
 					want := float32(0)
-					if m.X > twin.X {
+					if m.X > p.X {
 						east++
 						want = tc.want
 					}
-					if d := distXZ(m.X, m.Z, twin.X, twin.Z); absf(m.Y-twin.Y-want) > 0.001 || absf(d-10) > 0.01 {
-						wrong = fmt.Sprintf("%.1f from %s and %.2f over it, want %.2f", d, twin.Name, m.Y-twin.Y, want)
+					if d := distXZ(m.X, m.Z, p.X, p.Z); absf(m.Y-p.Y-want) > 0.001 || absf(d-10) > 0.01 {
+						wrong = fmt.Sprintf("%.1f from %s and %.2f over them, want %.2f", d, p.Name, m.Y-p.Y, want)
 					}
 				}
 				if wrong != "" {
@@ -249,10 +251,9 @@ func TestSkyTwinsRingOnUnevenGround(t *testing.T) {
 			}
 			s.warn(twin, s.now)
 			check("as it begins")
-			s.move(twin, twin.X+6, twin.Z-3)
-			twin.Y += 2
+			s.movePlayer(p, p.X+6, p.Y+2, p.Z-3)
 			s.w.encounterSystem(s.now.Add(time.Second))
-			check("after the twin has moved")
+			check("after the target has moved")
 		}
 	}
 }
@@ -275,7 +276,7 @@ func TestSkyTwinsRingOnBakedGround(t *testing.T) {
 			places++
 			inRock := 0
 			for k := range skyTwinsRingMarks {
-				x, y, z := r.w.skyTwinsMarkAtLocked(twin, &skyTwinsWarning{ring: 10}, k)
+				x, y, z := r.w.skyTwinsMarkAtLocked(twin, &skyTwinsWarning{ring: 10}, k, r.now)
 				marks++
 				if _, ok := g.Support(19, x, y, z, 0.05, 0.05); !ok {
 					t.Errorf("round %s at (%.1f, %.1f), mark %d is off the floor at (%.1f, %.1f, %.1f)", name, twin.X, twin.Z, k, x, y, z)
@@ -313,14 +314,13 @@ func TestSkyTwinsRingOnBakedGround(t *testing.T) {
 	}
 }
 
-// A rampage hits those within its reach when the warning ends, not when it
-// begins: whoever steps out in time takes nothing, whoever steps in is hit.
+// A rampage's splash uses each companion's distance from the target at impact.
 func TestSkyTwinsRampageHitsWhoIsThereAtTheEnd(t *testing.T) {
 	for i := range 2 {
-		for _, who := range []string{"player", "pet", "mercenary"} {
+		for _, who := range []string{"pet", "mercenary"} {
 			for _, tc := range []struct {
 				name        string
-				first, last float32 // from the twin
+				first, last float32 // from the target
 				want        int
 			}{
 				{"stepped out", 3, 10.1, 0},
@@ -329,15 +329,12 @@ func TestSkyTwinsRampageHitsWhoIsThereAtTheEnd(t *testing.T) {
 				{"stepped in, not far enough", 25, 10.1, 0},
 			} {
 				s, twin := newSkyTwinsRampage(t, i)
+				companion := s.pet.npc
+				if who == "mercenary" {
+					companion = s.merc.npc
+				}
 				put := func(d float32) {
-					switch who {
-					case "player":
-						s.movePlayer(s.p, twin.X+d, twin.Y, twin.Z)
-					case "pet":
-						s.move(s.pet.npc, twin.X+d, twin.Z)
-					default:
-						s.move(s.merc.npc, twin.X+d, twin.Z)
-					}
+					s.move(companion, s.p.X, s.p.Z+d)
 				}
 				put(tc.first)
 				lands := s.warn(twin, s.now)
@@ -368,14 +365,15 @@ func TestSkyTwinsRampageIsNotCalledOff(t *testing.T) {
 	}{
 		{"nothing", func(*dungeonsRig, *skyTwinsFight, *NPC) {}, 700, 700, 1},
 		{"a taunt", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
+			skyTwinsStep(r.w, r.ps[0], n.X+30, n.Y, n.Z)
 			r.w.tauntHateLocked(n, r.ps[1].ServerID, 50, 100, 60)
 			if n.CurrentEnemy != r.ps[1].ServerID {
 				panic("the taunt did not take")
 			}
-		}, 700, 700, 1},
+		}, 700, 0, 1},
 		{"its tank out of reach", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
 			skyTwinsStep(r.w, r.ps[0], n.X+30, n.Y, n.Z)
-		}, 0, 700, 1},
+		}, 700, 0, 1},
 		{"its tank dead", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
 			r.ps[0].HP = 0
 			r.w.aiSystem(r.now.Add(time.Second))
@@ -390,11 +388,11 @@ func TestSkyTwinsRampageIsNotCalledOff(t *testing.T) {
 		{"its own debuff's cast", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
 			n.fight().busy = r.now.Add(time.Minute)
 		}, 700, 700, 0},
-		{"everyone out of reach", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
+		{"everyone moves with the marked target", func(r *dungeonsRig, _ *skyTwinsFight, n *NPC) {
 			for _, p := range r.ps {
 				skyTwinsStep(r.w, p, n.X+30, n.Y, n.Z)
 			}
-		}, 0, 0, 0},
+		}, 700, 700, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newSkyTwins(t, 2)
@@ -582,9 +580,10 @@ func TestSkyTwinsRampageWithoutTheSign(t *testing.T) {
 	if got := s.took(); got != [3]int{} {
 		t.Fatalf("before it lands, it took %v", got)
 	}
+	s.movePlayer(s.p, twin.X, twin.Y, twin.Z+30)
 	s.w.encounterSystem(lands)
-	if got := s.took(); got != [3]int{700, 700, 700} {
-		t.Errorf("it took %v, want 700 each", got)
+	if got := s.took(); got != [3]int{700, 0, 0} {
+		t.Errorf("it took %v, want 700 on the marked target alone", got)
 	}
 }
 
@@ -735,8 +734,8 @@ func TestSkyTwinsWarningsFitTheEffectSlots(t *testing.T) {
 	}
 }
 
-// A rampage hits its twin's own target in its reach, though something stands
-// between them, as its rounds do. It spares anyone else it can't see.
+// A rampage reaches its primary through an obstruction. Splash in front
+// still needs a clear line from the twin.
 func TestSkyTwinsRampageOnATargetItCannotSee(t *testing.T) {
 	for i := range 2 {
 		r := newSkyTwinsFall(t, 3, skyTwinsIsle{wall: true})
@@ -746,11 +745,11 @@ func TestSkyTwinsRampageOnATargetItCannotSee(t *testing.T) {
 		twin.Y, twin.Z = isleY, isleWallZ+3
 		twin.tmpl.areaRampage = &database.TemplateAbility{Kind: database.AbilityRampage, Radius: 10}
 		for k, p := range r.ps {
-			skyTwinsStep(w, p, twin.X, isleY, isleWallZ+[]float32{-3, -3, 6}[k]) // the third on its own side
+			skyTwinsStep(w, p, twin.X+[]float32{4, 4, 6}[k], isleY, isleWallZ+[]float32{-3, -3, 4}[k])
 			w.addThreatLocked(twin, p.ServerID, []int{1000, 10, 10}[k])
 		}
 		lands := r.now.Add(skyTwinsRampageWarn)
-		w.skyTwinsRampageWarnLocked(twin, r.now, lands)
+		w.skyTwinsRampageWarnLocked(twin, r.ps[0].ServerID, r.now, lands)
 		w.skyTwinsRampageStepLocked(r.f, lands)
 		for k, p := range r.ps {
 			if hit := p.HP < p.MaxHP; hit != (k != 1) {

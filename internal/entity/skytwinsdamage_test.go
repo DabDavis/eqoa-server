@@ -522,7 +522,7 @@ func TestSkyTwinsDealEveryKindOfDamageOnce(t *testing.T) {
 				}
 			}
 			rampage := func() { // through its warning
-				w.skyTwinsRampageWarnLocked(twin, now, now.Add(skyTwinsRampageWarn))
+				w.skyTwinsRampageWarnLocked(twin, s.p.ServerID, now, now.Add(skyTwinsRampageWarn))
 				w.skyTwinsRampageStepLocked(s.in.skyTwins, now.Add(skyTwinsRampageWarn))
 			}
 			swingCap := [2]int{skyTwinsTalonSwingCap, skyTwinsBulwarkSwingCap}[i]

@@ -10,7 +10,7 @@ import (
 
 // The fighters' generic crit and rampage (genericcrit.go, critlevel.go) on the template rig: the
 // seeded roamer row (from level 10 a Critical Hit, 7.4 a level, every 25-35 s; from level 50 a
-// warrior's or a monk's rampage, its crit on those in front of it within 10).
+// warrior's or a monk's rampage, its crit in front of it within 10 of its target).
 
 // genericRig is the template rig with the generic crits on and the seeded templates read, the
 // Gnoll Necro a necromancer's template of its own; the rest have none.
@@ -138,26 +138,25 @@ func TestAFighterOfNoTemplateCritsInItsFights(t *testing.T) {
 	}
 }
 
-// The user, 2026-12-02: "once mobs are level 50 or 51 and up, the melee versions should rampage aka
-// aoe crit, as a second cooldown crit". The roamer's rampage on a level 55 warrior of no template:
-// its crit (7.4 a level: 407) on the one it fights and everyone in front of it within 10, fixed;
-// none on a player behind it (where a backstab is made from) or 11 off, and a line to each it hit.
+// A level 55 warrior's roamer rampage deals its fixed crit (407) to the tank
+// and players within 10 of the tank who are in front of the warrior.
 func TestTheGenericRampageIsItsCritOnThoseInFront(t *testing.T) {
 	r := genericRig(t)
 	guard := r.genericFighter("Gnoll Guard", 55)
 	if !guard.rampages() {
 		t.Fatalf("a level 55 warrior of no template has no rampage")
 	}
-	tank, tankSess := r.rampagePlayer("Tank", guard.X+1.5, guard.Z)
+	tank, tankSess := r.rampagePlayer("Tank", guard.X+5, guard.Z)
 	side, sideSess := r.rampagePlayer("Side", guard.X+4, guard.Z+6)
-	behind, behindSess := r.rampagePlayer("Behind", guard.X-5, guard.Z+1)
-	far, _ := r.rampagePlayer("Far", guard.X+11, guard.Z)
+	beyondMob, _ := r.rampagePlayer("Beyond the mob's radius", guard.X+12, guard.Z)
+	behind, behindSess := r.rampagePlayer("Behind", guard.X-2, guard.Z+1)
+	far, _ := r.rampagePlayer("Outside the target's radius", guard.X+1, guard.Z+9.5)
 	r.fight(guard, tank.ServerID)
 	drain(tankSess)
-	if n := r.rampageNow(guard, tank.ServerID); n != 2 {
-		t.Errorf("it hit %d, want the tank and the one beside it in front", n)
+	if n := r.rampageNow(guard, tank.ServerID); n != 3 {
+		t.Errorf("it hit %d, want the tank and both in-range players in front", n)
 	}
-	for _, p := range []*Player{tank, side} {
+	for _, p := range []*Player{tank, side, beyondMob} {
 		if got := p.MaxHP - p.HP; got != 407 {
 			t.Errorf("%s took %d, want the crit's 407", p.Name, got)
 		}

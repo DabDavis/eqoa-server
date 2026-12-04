@@ -129,6 +129,34 @@ func TestTheArchivistGrantsTheQuestsSideSpells(t *testing.T) {
 	}
 }
 
+func TestTheArchivistSkipsPlateauRewards(t *testing.T) {
+	const warrior = 0
+	f := newArchivistFixture(t, nil)
+	f.p.Class = warrior
+	f.p.Level = 60
+	f.spell(101, "Guard", 5, "")
+	f.spell(5873, "Protection of Marr", 60, "")
+	f.spell(901615, "Fury of the Akessan", 60, "")
+	f.spell(907251, "Ascended Fury of the Akessan", 60, "")
+	f.classSpell(warrior, 901615, "eqoaemu")
+	f.shop("Scroll Merchant", 0x81, 41,
+		f.scroll("Guard", 1<<warrior, 5),
+		f.scroll("Fury of the Akessan", 1<<warrior, 60))
+	marr := f.scroll("Protection of Marr", 1<<warrior, 60)
+	akessan := f.scroll("Ascended Fury of the Akessan", 1<<warrior, 60)
+	f.sideQuest(101677, "ZP/factions/marr/ability", true, "0", 60, "", "",
+		fmt.Sprintf(`{"0":{"items":"%d"}}`, marr), "")
+	f.sideQuest(101678, "ZP/factions/akessan/ability", true, "0", 60, "", "",
+		fmt.Sprintf(`{"0":{"items":"%d"}}`, akessan), "")
+	qe, err := NewQuestEngine(f.db, f.w, f.mgr, f.inv, f.spells)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.a.quests = func() *QuestEngine { return qe }
+	f.wantMsgs("the grant at 60", f.grant(), "add:101@0 flag 0",
+		"box:Spell Archivist: "+fmt.Sprintf(archivistGranted, spellCount(1), 60))
+}
+
 // With no quests running the grant is the merchants' alone, as before petition
 // 1361: the control of the side spells' source.
 func TestTheArchivistGrantsTheMerchantsAloneWithNoQuests(t *testing.T) {

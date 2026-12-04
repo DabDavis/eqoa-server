@@ -58,10 +58,10 @@ func MasterOf(source string) string {
 func Granted(source string) bool { return GotBy(source) == "" }
 
 // NoFreeGrant reports whether a spell is one no bulk grant may put in a
-// player's book, whatever its classspells row says: the Zaoran Plateau
-// Fingers (Flame, Frost, Thunder), their Ascended copies and the mastery made
-// of them, Warlock's Wiggling Fingers (the co-owner, 2026-11-30: they are
-// earned in the Plateau, never given for free). #template's
+// player's book, whatever its classspells row says. Zaoran Plateau rewards,
+// their Ascended versions and their combined masteries require their quest,
+// scroll or mastery acquisition path (the co-owner, 2026-11-30 and 2026-12-04).
+// #template's
 // GrantEveryClassSpell (the owner, 2026-11-30), GrantClassSpells (and so
 // world.start_all_spells and a class of classdefs' level grants), grant_spell's
 // "all", a character move's class spells and the Spell Archivist's grants skip
@@ -75,6 +75,18 @@ var noFreeGrant = map[int]bool{
 	900776: true, 900777: true, 900778: true, // Fingers of Flame, Frost, Thunder
 	900784: true,                             // Warlock's Wiggling Fingers
 	907245: true, 907246: true, 907247: true, // their Ascended copies
+
+	// Tank rewards and Planar Fury.
+	5873: true, 901615: true, 901620: true, 901618: true,
+	907251: true, 907252: true,
+
+	// Melee rewards and Brawler's Aegis.
+	901204: true, 901207: true, 901212: true, 901206: true,
+	907248: true, 907249: true, 907250: true,
+
+	// Healer rewards and Radiance.
+	900487: true, 900488: true, 900493: true, 900491: true,
+	907242: true, 907243: true, 907244: true,
 
 	// The bard's old combat path buffs (the co-owner, 2026-11-30): the path
 	// gives the Flurry attacks in their place, so no bulk grant gives Sweeping,

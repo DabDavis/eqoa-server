@@ -101,20 +101,25 @@ func TestClassSpellLinesLeaveOutWhatNoLevelGives(t *testing.T) {
 	}
 }
 
-// The Plateau Fingers, their Ascended copies and the mastery made of them are
+// The Plateau rewards, their Ascended copies and their combined masteries are
 // never put in a book by a class grant (NoFreeGrant), though their rows read
 // as leveled ones: GrantClassSpells (start_all_spells) and a classdefs level
 // grant give every other spell of the list as before, in the same order, and
 // #template's GrantEveryClassSpell skips them too, giving a mastery's row
 // still. The control: a spell next to the blocked ids is given.
-func TestClassGrantsSkipTheFingers(t *testing.T) {
-	blocked := []int{900776, 900777, 900778, 900784, 907245, 907246, 907247}
+func TestClassGrantsSkipPlateauRewards(t *testing.T) {
+	blocked := []int{
+		900776, 900777, 900778, 900784, 907245, 907246, 907247,
+		5873, 901615, 901620, 901618, 907251, 907252,
+		901204, 901207, 901212, 901206, 907248, 907249, 907250,
+		900487, 900488, 900493, 900491, 907242, 907243, 907244,
+	}
 	for _, id := range blocked {
 		if !NoFreeGrant(id) {
 			t.Errorf("NoFreeGrant(%d) = false", id)
 		}
 	}
-	for _, id := range []int{0, 875, 900775, 900779, 900783, 900785, 907244, 907248} {
+	for _, id := range []int{0, 875, 900775, 900779, 900783, 900785, 907241, 907253} {
 		if NoFreeGrant(id) {
 			t.Errorf("NoFreeGrant(%d) = true", id)
 		}

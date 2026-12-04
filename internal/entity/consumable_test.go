@@ -85,13 +85,14 @@ func TestMerchantFoodAndDrinkInDuel(t *testing.T) {
 	assertBlocked(d.at(time.Second))
 	d.countDown(t, match, time.Second)
 	assertBlocked(d.at(time.Second))
-	// no meal of any kind in a duel (the owner, 2026-12-03)
+	// a meal not store-bought is eaten in a duel (the owner, 2026-12-03
+	// later: "they can"), its first tick at once
 	hp := d.a.HP
-	if err := eatNow(d.w, d.sa, Consumable{Name: "Crafted meal", Amount: 15}, d.at(2*time.Second)); err != ErrConsumeFighting {
-		t.Fatalf("a non-merchant meal in a duel: %v, want ErrConsumeFighting", err)
+	if err := eatNow(d.w, d.sa, Consumable{Name: "Crafted meal", Amount: 15}, d.at(2*time.Second)); err != nil {
+		t.Fatalf("a non-merchant meal in a duel: %v", err)
 	}
-	if d.a.HP != hp || len(d.a.Effects) != 0 {
-		t.Fatal("a refused meal in a duel healed or applied an effect")
+	if d.a.HP != hp+15 || len(d.a.Effects) != 1 {
+		t.Fatalf("a meal in a duel: HP %d, %d effects; want %d, 1", d.a.HP, len(d.a.Effects), hp+15)
 	}
 	d.w.DuelCancel(d.sa, d.at(3*time.Second))
 	if err := eatNow(d.w, d.sa, drink, d.at(4*time.Second)); err != nil {
@@ -178,14 +179,22 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 	if p.HoTNow() != 20+49 || len(p.Effects) != 2 {
 		t.Errorf("after the refusals: HoT %d, %d effects", p.HoTNow(), len(p.Effects))
 	}
-	// and no drink in a fight (the owner, 2026-12-03: "drinks still can be
-	// spammed in combat"): refused, the drink before it kept
+	// a drink in a fight is drunk (the owner, 2026-12-03: "they can"): its
+	// first tick lands, then the auto-attack ends every meal and drink
 	p.AttackTarget, p.HP = 2002, 500
-	if err := eatNow(w, sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, now.Add(10*time.Second+ConsumeCooldown)); err != ErrConsumeFighting {
-		t.Errorf("a drink in a fight: %v, want ErrConsumeFighting", err)
+	at := now.Add(10*time.Second + ConsumeCooldown)
+	power := p.Power
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "Elven Wine", Amount: 5}, at); err != nil {
+		t.Fatalf("a drink in a fight: %v", err)
 	}
-	if p.PoTNow() != 12 || len(p.Effects) != 2 {
-		t.Errorf("after the drink refused in a fight: PoT %d, %d effects; want 12, 2", p.PoTNow(), len(p.Effects))
+	if p.Power != power+5 {
+		t.Errorf("a drink in a fight: power %d; want %d (its first tick)", p.Power, power+5)
+	}
+	w.mu.Lock()
+	w.consumableSystem(at)
+	w.mu.Unlock()
+	if p.PoTNow() != 10 || p.HoTNow() != 20 || len(p.Effects) != 0 {
+		t.Errorf("swinging after it: HoT %d, PoT %d, %d effects; want 20, 10, 0", p.HoTNow(), p.PoTNow(), len(p.Effects))
 	}
 }
 
@@ -358,11 +367,17 @@ func TestConsumableRuleFromItsRow(t *testing.T) {
 	if len(p.Effects) != 0 {
 		t.Fatalf("a contact drink through a fight: %d effects", len(p.Effects))
 	}
-	// no drink in a fight at all (the owner, 2026-12-03); the cider is drunk
-	// before the fight begins, and a fight does not end it
+	// a drink in a fight is drunk (the owner, 2026-12-03 later), its effect
+	// gone at the next tick of auto-attack
 	p.AttackTarget = 2002
-	if err := eatNow(w, sess, ale, now.Add(3*time.Second)); err != ErrConsumeFighting {
-		t.Fatalf("a contact drink in a fight: %v, want ErrConsumeFighting", err)
+	if err := eatNow(w, sess, ale, now.Add(3*time.Second)); err != nil {
+		t.Fatalf("a contact drink in a fight: %v", err)
+	}
+	w.mu.Lock()
+	w.consumableSystem(now.Add(3 * time.Second))
+	w.mu.Unlock()
+	if len(p.Effects) != 0 {
+		t.Fatalf("a contact drink swinging: %d effects", len(p.Effects))
 	}
 	p.AttackTarget = 0
 	p.LastCombatTime = time.Time{}
@@ -464,7 +479,7 @@ func TestARationIsItsEatersTenth(t *testing.T) {
 
 // A creature's hate alone, no blow traded in the last moments and no attack
 // on, is no fight: a meal and a drink are taken (the owner, 2026-11-13). A
-// fight refuses them (the owner, 2026-12-03: TestAMealInAFightIsRefused).
+// fight takes them too (the owner, 2026-12-03 later: TestAMealInAFightIsEaten).
 func TestConsumeMealTakenWhileFought(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	frog := &NPC{ServerID: 3003, Name: "froglok zol knight", Level: 62, HP: 100, MaxHP: 100, Threats: map[EntityID]int64{p.ServerID: 50}}
@@ -485,31 +500,45 @@ func TestConsumeMealTakenWhileFought(t *testing.T) {
 	}
 }
 
-// A meal in a fight is refused, nothing taken and nothing healed (the owner,
-// 2026-12-03: "food should not ever heal in combat or duels", then "drinks
-// still can be spammed in combat"; 2026-11-13 had allowed it, petition 1919
-// had refused it before). A meal eaten before the fight ends at its eater's
-// next hit taken or aggressive act (a GM's petition 1942).
-func TestAMealInAFightIsRefused(t *testing.T) {
+// A meal in a fight is eaten (the owner, 2026-12-03 later: "its saying they
+// cant use in combat which is wrong, they can, but the BUFF it gives AFTER
+// the initial heal or mana tick dispels on any hostile inbound or outbound
+// action"; earlier that day refused, 2026-11-13 allowed, petition 1919
+// refused): its first tick lands, and the effect after it ends at the next
+// hostile act. The control: with no act after it, the effect stays.
+func TestAMealInAFightIsEaten(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	p.AttackTarget, p.AutoAttack = 2002, true
-	hp := p.HP
-	if err := eatNow(w, sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != ErrConsumeFighting {
-		t.Fatalf("a meal in a fight: %v, want ErrConsumeFighting", err)
+	p.LastCombatTime = now.Add(-time.Second) // a blow just before
+	if err := eatNow(w, sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now); err != nil {
+		t.Fatalf("a meal in a fight: %v", err)
 	}
-	if p.HP != hp || len(p.Effects) != 0 {
-		t.Fatalf("a refused meal: HP %d (want %d), %d effects", p.HP, hp, len(p.Effects))
+	if p.HP != 510 || len(p.Effects) != 1 {
+		t.Fatalf("a meal in a fight: HP %d, %d effects; want 510 (its first tick), 1", p.HP, len(p.Effects))
 	}
-	p.AttackTarget, p.AutoAttack = 0, false
-	if err := eatNow(w, sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, now.Add(ConsumeCooldown)); err != nil {
-		t.Fatal(err)
-	}
-	p.LastCombatTime = now.Add(ConsumeCooldown + time.Second)
 	w.mu.Lock()
-	w.consumableSystem(now.Add(ConsumeCooldown + 2*time.Second))
+	w.consumableSystem(now.Add(time.Second))
 	w.mu.Unlock()
-	if p.HoTNow() >= 30 {
-		t.Errorf("the meal ran on through the fight: HoT %d", p.HoTNow())
+	if len(p.Effects) != 1 {
+		t.Fatalf("no act since: %d effects; want the meal kept", len(p.Effects))
+	}
+	p.LastCombatTime = now.Add(2 * time.Second) // the next blow
+	w.mu.Lock()
+	w.consumableSystem(now.Add(2 * time.Second))
+	w.mu.Unlock()
+	if len(p.Effects) != 0 || p.HoTNow() != 20 || p.HP != 510 {
+		t.Errorf("after the next blow: %d effects, HoT %d, HP %d; want 0, 20, 510", len(p.Effects), p.HoTNow(), p.HP)
+	}
+	// with auto-attack on, as well: eaten, its first tick, then gone
+	p.AttackTarget, p.AutoAttack = 2002, true
+	at := now.Add(2*time.Second + ConsumeCooldown)
+	if err := eatNow(w, sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, at); err != nil {
+		t.Fatalf("a meal swinging: %v", err)
+	}
+	w.mu.Lock()
+	w.consumableSystem(at)
+	w.mu.Unlock()
+	if p.HP != 520 || len(p.Effects) != 0 {
+		t.Errorf("a meal swinging: HP %d, %d effects; want 520, 0", p.HP, len(p.Effects))
 	}
 }
 
@@ -517,8 +546,8 @@ func TestAMealInAFightIsRefused(t *testing.T) {
 // (the owner, 2026-12-03: "1 second cast, 2 second recast that starts after
 // the cast"; a second from the use from 2026-11-29): during the cast and the
 // two seconds after it neither is taken, whatever the item, and nothing is
-// healed or changed, and a refused use starts no wait of its own. A cast a
-// hostile act stopped starts it at its planned end. The controls: one refused
+// healed or changed, and a refused use starts no wait of its own. A hit
+// during a cast does not stop it. The controls: one refused
 // for its eater's death starts none, and another player's use is its own.
 func TestConsumeCooldown(t *testing.T) {
 	w, sess, p, now := newEater(t)
@@ -565,8 +594,9 @@ func TestConsumeCooldown(t *testing.T) {
 		t.Errorf("another player's bread: %v", err)
 	}
 
-	// the water at the recast's end; a hit stops its cast, and the next
-	// waits the recast from where its cast would have ended
+	// the water at the recast's end; a hit does not stop its cast (the
+	// owner, 2026-12-03 later: food and drink are taken in a fight), and the
+	// next waits the recast from its end
 	at := landed.Add(ConsumeCooldown)
 	if err := w.Consume(sess, water, at); err != nil {
 		t.Fatalf("water at the recast's end: %v", err)
@@ -574,10 +604,14 @@ func TestConsumeCooldown(t *testing.T) {
 	w.mu.Lock()
 	w.contactPlayerLocked(p)
 	w.mu.Unlock()
-	if p.eating != nil {
-		t.Fatal("the hit did not stop the water's cast")
+	if p.eating == nil {
+		t.Fatal("the hit stopped the water's cast")
 	}
-	refused(at.Add(ConsumeCastTime+ConsumeCooldown-time.Millisecond), "after a stopped cast, short of its recast")
+	tick(at.Add(ConsumeCastTime))
+	if p.eating != nil || p.Power != 102 {
+		t.Fatalf("the water after its cast: eating %v, power %d; want landed, 102", p.eating != nil, p.Power)
+	}
+	refused(at.Add(ConsumeCastTime+ConsumeCooldown-time.Millisecond), "after the water, short of its recast")
 	if err := w.Consume(sess, bread, at.Add(ConsumeCastTime+ConsumeCooldown)); err != nil {
 		t.Errorf("bread a recast after the stopped cast's end: %v", err)
 	}
@@ -619,20 +653,23 @@ func TestEatingIsACast(t *testing.T) {
 	}
 }
 
-// A hostile act before the cast has run stops it: nothing is put on and the
-// eater is told. Its own swing, a hit taken, auto-attack engaged, and a blow
-// the tick finds. The control: none, and the meal is on.
-func TestAHostileActStopsEating(t *testing.T) {
+// A hostile act before the cast has run does not stop it (the owner,
+// 2026-12-03 later: "they can [eat and drink in combat], but the BUFF it
+// gives AFTER the initial heal or mana tick dispels on any hostile inbound or
+// outbound action"): the meal lands with its first tick whatever came during
+// its cast, and its effect stays but for an act after it lands (auto-attack
+// still engaged). The control: no act.
+func TestAHostileActDoesNotStopEating(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		act     func(w *World, p *Player, at time.Time)
-		stopped bool
+		effects int
 	}{
-		{"nothing", func(*World, *Player, time.Time) {}, false},
-		{"its own swing", func(w *World, p *Player, _ time.Time) { w.ownHitLocked(p, "a swing") }, true},
-		{"a hit taken", func(w *World, p *Player, _ time.Time) { w.contactPlayerLocked(p) }, true},
-		{"auto-attack engaged", func(_ *World, p *Player, _ time.Time) { p.AttackTarget = 2002 }, true},
-		{"a blow the tick finds", func(_ *World, p *Player, at time.Time) { p.LastCombatTime = at }, true},
+		{"nothing", func(*World, *Player, time.Time) {}, 1},
+		{"its own swing", func(w *World, p *Player, _ time.Time) { w.ownHitLocked(p, "a swing") }, 1},
+		{"a hit taken", func(w *World, p *Player, _ time.Time) { w.contactPlayerLocked(p) }, 1},
+		{"a blow the tick finds", func(_ *World, p *Player, at time.Time) { p.LastCombatTime = at }, 1},
+		{"auto-attack engaged", func(_ *World, p *Player, _ time.Time) { p.AttackTarget = 2002 }, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w, sess, p, now := newEater(t)
@@ -640,22 +677,19 @@ func TestAHostileActStopsEating(t *testing.T) {
 			if err := w.Consume(sess, Consumable{Name: "hearty bread", Icon: breadIcon, Amount: 10}, now); err != nil {
 				t.Fatal(err)
 			}
-			sess.Queue().GetPending()
 			w.mu.Lock()
 			c.act(w, p, now.Add(ConsumeCastTime/2))
 			w.consumableSystem(now.Add(ConsumeCastTime / 2))
+			w.mu.Unlock()
+			if p.eating == nil {
+				t.Fatal("the cast was stopped")
+			}
+			w.mu.Lock()
 			w.consumableSystem(now.Add(ConsumeCastTime))
 			w.mu.Unlock()
-			told := len(sess.Queue().GetPending()) > 0
-			if c.stopped {
-				if len(p.Effects) != 0 || p.HP != 500 || p.eating != nil || !told {
-					t.Errorf("stopped: %d effects, HP %d, eating %v, told %v; want 0, 500, none, told",
-						len(p.Effects), p.HP, p.eating != nil, told)
-				}
-				return
-			}
-			if len(p.Effects) != 1 || p.HP != 510 {
-				t.Errorf("not stopped: %d effects, HP %d; want 1, 510", len(p.Effects), p.HP)
+			if p.HP != 510 || p.eating != nil || len(p.Effects) != c.effects {
+				t.Errorf("after the cast: HP %d, eating %v, %d effects; want 510, landed, %d",
+					p.HP, p.eating != nil, len(p.Effects), c.effects)
 			}
 		})
 	}

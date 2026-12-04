@@ -58,6 +58,9 @@ import (
 // at the round's first hit (every round: a crit is no round, critround.go; none owed by a round
 // that went by out of reach). A creature's add (summon.go) does not rampage, as no add has its
 // boss's moments.
+//
+// A Sky Twin's is warned of first, its clock's time still when it lands, and reaches those round it
+// then (skytwinswarn.go). Every other creature's comes at once, as above.
 
 // areaRampageIntn is the rampage's own chance (a test's own).
 var areaRampageIntn = rand.Intn
@@ -98,11 +101,16 @@ func (w *World) areaRampageTurnLocked(npc *NPC, target EntityID, now time.Time) 
 		if f.rampNext.IsZero() {
 			f.rampNext = now.Add(time.Duration(a.First * float64(time.Second)))
 		}
-		if now.Before(f.rampNext) || npc.castHeld(now) {
+		lands := now.Add(npc.rampageWarning()) // now, but for a Sky Twin (skytwinswarn.go)
+		if lands.Before(f.rampNext) || npc.castHeld(now) || !npc.skyTwinsAreaReady(lands) {
 			return
 		}
-		f.rampNext = now.Add(time.Duration(a.Every * float64(time.Second)))
+		f.rampNext = lands.Add(time.Duration(a.Every * float64(time.Second)))
 		if c := a.Chance; c > 0 && c < 100 && areaRampageIntn(100) >= c {
+			return
+		}
+		if npc.skyTwins != nil {
+			w.skyTwinsRampageWarnLocked(npc, now, lands)
 			return
 		}
 		w.areaRampageLocked(npc, target, now)
@@ -153,6 +161,13 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 	if len(ps) == 0 && len(pets) == 0 {
 		return 0
 	}
+	if target == 0 { // a Sky Twin's, whose enemy has stepped out: its swing is at one it hits
+		if len(ps) > 0 {
+			target = ps[0].ServerID
+		} else {
+			target = pets[0].ServerID
+		}
+	}
 	others := make([]EntityID, 0, len(ps)+len(pets))
 	for _, p := range ps {
 		if p.ServerID != target {
@@ -168,7 +183,9 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 	if a.FX != 0 {
 		fx = a.FX
 	}
-	w.broadcastNPCSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, others...)
+	if !npc.castHeld(now) { // a Sky Twin's can land as it casts its debuff: no swing over a cast (npcSwingLocked)
+		w.broadcastNPCSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, others...)
+	}
 	if a.Say != "" {
 		w.sayNearLocked(npc.Name, npc.World, npc.X, npc.Z, a.Say)
 	}

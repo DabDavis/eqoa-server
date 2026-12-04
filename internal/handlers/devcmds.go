@@ -80,7 +80,7 @@ var subGMCommands = map[string]bool{"#fly": true, "#speed": true, "#goto": true,
 	"#review": true} // its ghost switch alone (testerreview.go)
 
 // subGMHelp is /help's line for a sub GM's commands (a GM's are in #help).
-const subGMHelp = "  Sub GM: /fly [on|off], /speed <1-10>, /goto <x> <y> <z> [world] or <place>, /gotoplayer <name>, and travel by clicking your map"
+const subGMHelp = "  Sub GM: /fly [on|off], /speed <1-10>, /goto <x> <y> <z> [world] or <place>, /gotoplayer <name>, /testinvis (safe mode), and travel by clicking your map"
 
 // subGMEditHelp is /help's line for a sub GM's suggestions (testersuggest.go).
 const subGMEditHelp = "  Sub GM, each a suggestion shown as a ghost until a GM approves it: /place <name>, /clone (/copy), /move, /delete, /roamer; add undo to withdraw your last (/t place, /t move ... on a PS2); /review shows every tester's ghosts, or yours alone"

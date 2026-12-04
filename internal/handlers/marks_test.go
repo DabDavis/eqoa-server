@@ -471,32 +471,74 @@ func TestMasteryTomeRefusals(t *testing.T) {
 	}
 }
 
-// Relive: refused while something worn (an heirloom aside) asks more than the level picked, naming it;
-// at that level or higher it starts, the row active, the player at its level and its save the 60's;
-// /relive end puts the 60 back with the row kept for Resume, which the menu then offers.
+// Relive: it starts with gear above the level picked worn (the owner, 2026-12-03, Heirloom petition 3890: it was
+// refused, "Take off what asks more than level 30 first"), the row active, the player at its level
+// and its save the 60's; while it lasts the character's own gear above the Relive level is its to
+// wear, scaled down to it (relivegear.go: Plate of 55's 300 AC at 30 is 164, asking level 30), and
+// gear at or below the level is its own; /relive end puts the 60 back, its gear whole, with the row
+// kept for Resume, which the menu then offers.
 func TestReliveAtTheRehabilitators(t *testing.T) {
 	r := newMarksRig(t)
 	r.gw.OnReliveSave(r.m.saveRelive)
+	r.m.heir = NewHeirlooms(r.db)
+	r.db.SetPatternView(r.m.heir.View)
+	t.Cleanup(func() { r.db.SetPatternView(nil) })
 	r.pa.Level = 60
 	n := func(v int) *int { return &v }
 	items := database.NewItemPatternStore(r.db)
-	if err := items.UpsertItemPattern(&database.ItemPatternRecord{PatternID: 900100, ItemName: "Plate of 55", EquipSlot: 5, LevelReq: 55,
-		AC: n(300), ClassUse: 1, RaceUse: 32767, Rent: 1, MaxStack: 1}); err != nil {
-		t.Fatal(err)
+	for _, rec := range []*database.ItemPatternRecord{
+		{PatternID: 900100, ItemName: "Plate of 55", EquipSlot: 5, LevelReq: 55, AC: n(300), Sta: n(11), ClassUse: 1, RaceUse: 32767, Rent: 1, MaxStack: 1},
+		{PatternID: 900101, ItemName: "Bow of 60", EquipSlot: 16, LevelReq: 60, AttackType: 7, WeaponDamage: 600, Unk5: 25, Dex: n(1), ClassUse: 1, RaceUse: 32767, Rent: 1, MaxStack: 1},
+		{PatternID: 900102, ItemName: "Ring of 12", EquipSlot: 8, LevelReq: 12, AC: n(20), ClassUse: 1, RaceUse: 32767, Rent: 1, MaxStack: 1},
+	} {
+		if err := items.UpsertItemPattern(rec); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := r.db.Exec(`INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
-		VALUES (?, 1, 100, 0, 900100, 5, 0, 0)`, r.pa.CharServerID); err != nil {
+		VALUES (?, 1, 100, 0, 900100, 5, 0, 0), (?, 1, 100, 0, 900101, -1, 0, 1), (?, 1, 100, 0, 900102, 8, 0, 2)`,
+		r.pa.CharServerID, r.pa.CharServerID, r.pa.CharServerID); err != nil {
 		t.Fatal(err)
+	}
+	inv := database.NewInventoryStore(r.db)
+	seen := func() map[int]database.ItemPatternRecord {
+		t.Helper()
+		got, err := inv.GetCharacterItems(r.pa.CharServerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[int]database.ItemPatternRecord{}
+		for _, it := range got {
+			out[it.Pattern.PatternID] = it.Pattern
+		}
+		return out
 	}
 	if l, _ := r.m.reliveMenu(r.pa); len(l) != 1 || l[0] != reliveAnswer {
 		t.Fatalf("a 60's menu: %q", l)
 	}
 	r.drain()
 	r.m.start(r.anna, r.pa, "Rehabilitator Anja", 30, 0, 0)
-	if r.pa.Reliving() || !hasMsg(r.msgs(r.anna), "box:Rehabilitator Anja: Take off what asks more than level 30 first: Plate of 55.") {
-		t.Fatal("not refused for the plate")
+	if !r.pa.Reliving() || r.pa.Level != 30 {
+		t.Fatalf("not reliving at 30 with the plate worn: level %d, %q", r.pa.Level, r.msgs(r.anna))
 	}
+	v := seen()
+	plate, bow, ring := v[900100], v[900101], v[900102]
+	if plate.LevelReq != 30 || *plate.AC != 164 || *plate.Sta != 6 || bow.LevelReq != 30 || bow.WeaponDamage != 300 ||
+		*bow.Dex != 1 || bow.Unk5 != 25 || ring.LevelReq != 12 || *ring.AC != 20 {
+		t.Fatalf("reliving at 30: plate %d AC %d STA %d, bow %d DMG %d DEX %d range %d, ring %d AC %d", plate.LevelReq, *plate.AC,
+			*plate.Sta, bow.LevelReq, bow.WeaponDamage, *bow.Dex, bow.Unk5, ring.LevelReq, *ring.AC)
+	}
+	if why := cannotWear(r.pa, &bow); why != "" {
+		t.Fatalf("the bow at Relive 30: %q", why)
+	}
+	if rec, _ := items.GetItemPattern(900100); rec == nil || *rec.AC != 300 || rec.LevelReq != 55 {
+		t.Fatalf("the record itself changed: %+v", rec)
+	}
+	r.m.end(r.anna, r.pa, "")
 	r.m.start(r.anna, r.pa, "Rehabilitator Anja", 55, 0, 0)
+	if v := seen(); v[900100].LevelReq != 55 || *v[900100].AC != 300 || v[900101].WeaponDamage != 550 {
+		t.Fatalf("reliving at 55: plate %d AC %d, bow DMG %d", v[900100].LevelReq, *v[900100].AC, v[900101].WeaponDamage)
+	}
 	row, ok, _ := r.db.CharReliveOf(r.pa.CharServerID)
 	if !r.pa.Reliving() || r.pa.Level != 55 || !ok || !row.Active || row.Level != 55 {
 		t.Fatalf("level %d, row %+v %v", r.pa.Level, row, ok)
@@ -514,6 +556,9 @@ func TestReliveAtTheRehabilitators(t *testing.T) {
 	}
 	if l, _ := r.m.reliveMenu(r.pa); len(l) != 2 || l[1] != "Resume at 55" {
 		t.Fatalf("after: %q", l)
+	}
+	if v := seen(); v[900100].LevelReq != 55 || *v[900100].AC != 300 || v[900101].WeaponDamage != 600 {
+		t.Fatalf("back at 60: plate %d AC %d, bow DMG %d", v[900100].LevelReq, *v[900100].AC, v[900101].WeaponDamage)
 	}
 }
 

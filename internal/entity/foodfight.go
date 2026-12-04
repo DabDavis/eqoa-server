@@ -6,10 +6,12 @@ import "time"
 // not ever heal in combat or duels", after a paladin's meal, eaten 24 s
 // before a duel's start, ran its 880 a tick through the duel). A meal's or a
 // drink's heal over time (its Mods.HoT) gives no hit points while its eater
-// fights (foodHeldLocked): neither its first tick, taken at once (Consume),
-// nor the regen ticks (regenSystem). Its effect is kept, paused: out of the
-// fight its ticks run again until it runs out, unless the fight ended it
-// (consumableSystem). Power over time (PoT) is not healing and still runs.
+// fights (foodHeldLocked): its regen ticks (regenSystem) pause, its effect
+// kept: out of the fight they run again until it runs out, unless a hostile
+// act ended it (consumableSystem). Its first tick, at its cast's end, lands
+// in a fight too (the owner, 2026-12-03 later: "the BUFF it gives AFTER the
+// initial heal or mana tick dispels on any hostile inbound or outbound
+// action"). Power over time (PoT) is not healing and still runs.
 
 // foodHeldLocked reports a player whose food heals nothing now: its
 // auto-attack on, a blow given or taken within CombatMusicHold of now (the

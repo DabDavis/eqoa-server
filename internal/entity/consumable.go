@@ -11,7 +11,6 @@ import (
 // Consume refusal reasons.
 var (
 	ErrConsumeNoPlayer = errors.New("no living player")
-	ErrConsumeFighting = errors.New("in a fight")
 	ErrConsumeDueling  = errors.New("merchant food or drink in a duel")
 	ErrConsumeCooling  = errors.New("food or drink used again too soon")
 )
@@ -27,8 +26,8 @@ var (
 // effect on 0x43 with the heal-over-time icon, and a drink drunk mid-fight
 // (its owner's pet and a training dummy at it) giving its power on, +196 a
 // tick, through the 13 s recorded. So a drink is taken in a fight and a
-// fight does not end it; a meal keeps a GM's rule (refused in a fight, ended
-// by one). The amount is the item's own HoT or PoT (itempattern, so a GM can
+// fight does not end it; a meal keeps a GM's rule (ended by a fight; until
+// 2026-12-03 refused in one too). The amount is the item's own HoT or PoT (itempattern, so a GM can
 // change it; tools/stock_grocers.py sets each to the item's level), added to
 // the six-second regen (regen.go) and so to the stat channel's HoT and PoT;
 // the time is a GM's minute.
@@ -37,11 +36,29 @@ var (
 // the import of 2026-11-01: "yes add the food too") lasts its row's time and
 // ends as its row says: on any spell its eater casts (ends_on_cast, the
 // workbook's DisspellOnCast) and in a fight (ends_on_contact, its
-// DisspellOnContact: the meal's rule above, a drink's too then, and refused
-// in a fight as a meal is); a meal or drink with no row keeps the minute and
+// DisspellOnContact: the meal's rule above, a drink's too then); a meal or drink with no row keeps the minute and
 // the rules above. An item with both a HoT and a PoT (Blessed Fish) gives
 // both from its one slot: a meal's (its description says what it is), so a
 // drink beside it adds its own PoT and another meal replaces it whole.
+//
+// Since 2026-12-03 (the owner: "adjust the cast time of all food and drink,
+// including whats on the genie, to 2 seconds and recast to 2 seconds. This
+// buff should drop the moment someone commits a hostile act or receives
+// one", then "lets do 1 second cast, 2 second recast that starts after the
+// cast"): a use is a cast of ConsumeCastTime, the meal or drink
+// on at its end, ConsumeCooldown from that end to the next use, and any
+// hostile act given or taken ends every
+// meal and drink at once (foodHostileLocked), the drink and a row's rule
+// above notwithstanding.
+//
+// Since 2026-12-03 later (the owner: "its saying they cant use in combat
+// which is wrong, they can, but the BUFF it gives AFTER the initial heal or
+// mana tick dispels on any hostile inbound or outbound action"): a meal or a
+// drink is taken in a fight or a duel as out of one (but store-bought food
+// in a duel, ErrConsumeDueling), its cast runs through hostile acts, and its
+// first tick of health and power lands at the cast's end; only the effect
+// left on after that tick ends at the next hostile act (foodHostileLocked,
+// consumableSystem).
 
 // FoodEffectID and DrinkEffectID key the two effects among a player's
 // spells': a new meal replaces the last, a drink the last drink, and a meal
@@ -55,12 +72,35 @@ const (
 // minute").
 const ConsumableDuration = time.Minute
 
-// ConsumeCooldown is the least time between a player's uses of food and
-// drink, one for both and every item of either (the user, 2026-11-29: "1
-// second", the 500 ms it was from 2026-11-28): each use gives its first tick
-// at once, so pressing it over and over healed as fast as it was pressed. It
+// ConsumeCooldown is the least time between a player's meal or drink taken
+// and its next use of either, one for both and every item of either, counted
+// from the end of the cast (the owner, 2026-12-03: "2 second recast that
+// starts after the cast"; 1 s from the use from 2026-11-29, 500 ms from
+// 2026-11-28): a use may begin ConsumeCastTime+ConsumeCooldown after the
+// last. A cast stopped (store-bought food as a duel begins, or its eater's
+// death) starts it at its own planned end. It
 // is the server's alone; nothing is shown for it. A refused use starts none.
-const ConsumeCooldown = time.Second
+const ConsumeCooldown = 2 * time.Second
+
+// ConsumeCastTime is how long a meal or a drink takes (the owner, 2026-12-03:
+// "1 second cast", every meal and drink, the genie's rations too): its use begins
+// a cast of this time at the eater (0x00B1, the eating visual: Consumed), and
+// the meal or drink is on at its end (mealCastSystem), in a fight too: a
+// hostile act does not stop it.
+const ConsumeCastTime = time.Second
+
+// mealCast is a meal or a drink being taken: begun at begun, on at lands.
+type mealCast struct {
+	c     Consumable
+	begun time.Time
+	lands time.Time
+}
+
+// The lines a meal or a drink stopped before its cast ended says (ours).
+const (
+	eatingStopped   = "You stop eating."
+	drinkingStopped = "You stop drinking."
+)
 
 // Consumable is a meal or a drink being taken: its item's name and icon, as
 // the effects channel shows them, and its HoT (a meal) or PoT (a drink); Also
@@ -126,10 +166,13 @@ func (c Consumable) effectID() int {
 	return FoodEffectID
 }
 
-// Consume puts a meal or a drink on the session's player for
-// ConsumableDuration: its effect replaces the last of its kind. It refuses
-// use by an absent or dead player, merchant food or drink during a duel, any
-// within ConsumeCooldown of the last taken, and any in a fight or a duel.
+// Consume begins the session's player's meal or drink: a cast of
+// ConsumeCastTime, at whose end (mealCastSystem) it is on for
+// ConsumableDuration, its effect replacing the last of its kind. It refuses
+// use by an absent or dead player, merchant food or drink during a duel, and
+// any during the last one's cast or within ConsumeCooldown of its end. A
+// fight refuses none (the owner, 2026-12-03 later: "they can").
+// The handler takes the item and plays the cast (Consumed) once it begins.
 func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -143,20 +186,27 @@ func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) erro
 	if now.Before(p.consumeReady) {
 		return ErrConsumeCooling
 	}
-	// no meal or drink in a fight or a duel at all (the owner, 2026-12-03:
-	// "food should not ever heal in combat or duels", then "drinks still can
-	// be spammed in combat"), over the 2026-11-13 ruling that let them be
-	// taken in one: its countdown, Mr. Moogie's challenge and the battle
-	// music's fight (foodHeldLocked) all refuse it
-	if w.foodHeldLocked(p, now) {
-		return ErrConsumeFighting
+	// the recast runs from the cast's end (landMealLocked sets it again
+	// from the moment it lands); a stopped cast's from its planned end
+	p.consumeReady = now.Add(ConsumeCastTime + ConsumeCooldown)
+	p.eating = &mealCast{c: c, begun: now, lands: now.Add(ConsumeCastTime)}
+	log.Printf("Consume: %s begins %q (%v)", p.Name, c.Name, ConsumeCastTime)
+	return nil
+}
+
+// landMealLocked puts the player's meal or drink being taken on it now: its
+// first tick at once (petition 1942), in a fight or a duel too, the rest
+// with the regen (paused while it fights, foodfight.go) until a hostile act
+// ends it. Must be called with the lock held.
+func (w *World) landMealLocked(p *Player, now time.Time) {
+	m := p.eating
+	p.eating = nil
+	if m == nil || p.IsDead() {
+		return
 	}
-	p.consumeReady = now.Add(ConsumeCooldown)
-	// a meal or a drink is taken in a fight (the owner, 2026-11-13; petition
-	// 1919 had refused a meal in one), its first tick at once, and the fight
-	// ends a meal's heal over time at its next hit or aggressive act
-	// (consumableSystem: a GM's petition 1942, "you can eat food and
-	// get the first tick instantly but the Heal over time would remove")
+	p.consumeReady = now.Add(ConsumeCooldown) // the recast from the cast's end
+	c := m.c
+	sess := w.findSessionByEntityIDLocked(p.ServerID)
 	d := c.Duration
 	if d <= 0 {
 		d = ConsumableDuration
@@ -181,22 +231,82 @@ func (w *World) Consume(sess *session.Session, c Consumable, now time.Time) erro
 		ae.Food = &r
 	}
 	w.addEffectLocked(p, ae, now)
+	// its first tick lands in a fight as out of one (the owner, 2026-12-03
+	// later: "the BUFF it gives AFTER the initial heal or mana tick dispels")
 	firstHoT := max(ae.Mods.HoT, 0)
-	if w.foodHeldLocked(p, now) {
-		firstHoT = 0 // food heals nothing in a fight or a duel (foodfight.go)
-	}
 	if firstHoT > 0 || ae.Mods.PoT > 0 { // its first tick at once (petition 1942)
 		p.HP = min(p.HP+firstHoT, max(p.HP, p.MaxHPNow()))
 		p.Power = min(p.Power+max(ae.Mods.PoT, 0), max(p.Power, p.MaxPowerNow()))
 		p.StatsDirty = true
 	}
-	if firstHoT > 0 { // its first tick's figure (hotfigures.go, petition 2688)
+	if firstHoT > 0 && sess != nil { // its first tick's figure (hotfigures.go, petition 2688)
 		w.dpsWorthLocked(0, func() {
 			w.sendDamageIndication(sess, sess.PlayerObjectID(), firstHoT, sess.PlayerObjectID(), numberHoT)
 		}) // food is no healer's (dpsheal.go)
 	}
 	log.Printf("Consume: %s has %q (HoT %d, PoT %d for %v)", p.Name, c.Name, ae.Mods.HoT, ae.Mods.PoT, d)
-	return nil
+}
+
+// mealCastSystem puts on each meal or drink whose cast has run, a fight
+// notwithstanding, and stops store-bought food or drink a duel came to
+// first. Every tick; must be called with the lock held.
+func (w *World) mealCastSystem(now time.Time) {
+	for _, p := range w.Players {
+		m := p.eating
+		if m == nil {
+			continue
+		}
+		if p.IsDead() {
+			p.eating = nil
+			continue
+		}
+		if m.c.Merchant && w.duelingLocked(p.ServerID) {
+			w.stopEatingLocked(p, "a duel")
+			continue
+		}
+		if !now.Before(m.lands) {
+			w.landMealLocked(p, now)
+		}
+	}
+}
+
+// stopEatingLocked ends the player's meal or drink being taken, unlanded,
+// and tells it so. The item stays taken, as a spell's power stays spent.
+// Must be called with the lock held.
+func (w *World) stopEatingLocked(p *Player, why string) {
+	m := p.eating
+	if m == nil {
+		return
+	}
+	p.eating = nil
+	line := eatingStopped
+	if m.c.Drink {
+		line = drinkingStopped
+	}
+	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
+		w.sendColoredLocked(sess, line, castRefusalRGB)
+	}
+	log.Printf("Consume: %s's %q stopped before it was taken: %s", p.Name, m.c.Name, why)
+}
+
+// foodHostileLocked is a hostile act the player commits or receives (the
+// owner, 2026-12-03: "This buff should drop the moment someone commits a
+// hostile act or receives one"): every meal and drink on it ends at once,
+// whatever its row or kind. One being taken runs on, its first tick still to
+// land at its cast's end (the owner, 2026-12-03 later). Called where the act
+// happens (a harmful cast begun, its own swing or throw, a hit or harmful
+// spell taken); consumableSystem catches any other within a tick. Must be
+// called with the lock held.
+func (w *World) foodHostileLocked(p *Player, why string) {
+	if p == nil {
+		return
+	}
+	for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
+		if ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID {
+			w.removeEffectLocked(p, ae.SpellID)
+			log.Printf("Consume: %s's %q ends: %s", p.Name, ae.Name, why)
+		}
+	}
 }
 
 // endMerchantFoodLocked removes vendor effects when the duel is accepted.
@@ -220,30 +330,34 @@ func (w *World) endFoodOnCastLocked(p *Player) {
 	}
 }
 
-// foodRunsThroughFights keeps meals through a fight. False (a GM's
-// petition 1942, 2026-11-13, which the owner took: "lets tackle jibs request
-// first"): a meal eaten in a fight or out of one ends at its eater's next hit
-// taken or aggressive act, a drink runs on, as the reference server's did.
+// foodRunsThroughFights keeps meals and drinks through a fight: false, and
+// never set but by a test. Since 2026-12-03 every meal and drink ends at its
+// eater's first hostile act, given or taken (foodHostileLocked), whatever its
+// kind or foodeffect row: a drink no longer runs on, nor a row's
+// ends_on_contact 0.
 var foodRunsThroughFights = false
 
-// consumableSystem ends a player's meal once it takes an aggressive action
-// or is hit after eating: auto-attack engaged, or a fight marked since
-// (LastCombatTime: its swing or harmful spell landing, a creature's or a
-// dummy's hit on it). A drink runs on through a fight (the reference server's did); a
-// meal or a drink with a rule (FoodRule) ends so as its rule says. Every
-// tick; must be called with the lock held.
+// consumableSystem puts on the meals and drinks whose cast has run
+// (mealCastSystem), then ends every meal and drink whose eater has made or
+// taken a hostile act since it was taken and no hook ended it at once:
+// auto-attack engaged, or a fight marked since (LastCombatTime: its swing or
+// harmful spell landing, a creature's or a dummy's hit on it). Every tick;
+// must be called with the lock held.
 func (w *World) consumableSystem(now time.Time) {
+	w.mealCastSystem(now)
+	if foodRunsThroughFights {
+		return
+	}
 	for _, p := range w.Players {
 		for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
 			if ae.SpellID != FoodEffectID && ae.SpellID != DrinkEffectID {
 				continue
 			}
-			ends, since := ae.SpellID == FoodEffectID, ae.Until.Add(-ConsumableDuration)
+			since := ae.Until.Add(-ConsumableDuration)
 			if ae.Food != nil {
-				ends, since = ae.Food.EndsOnContact, ae.Food.Since
+				since = ae.Food.Since
 			}
-			ends = ends && !foodRunsThroughFights
-			if !ends || !p.Attacking() && !p.LastCombatTime.After(since) {
+			if !p.Attacking() && !p.LastCombatTime.After(since) {
 				continue
 			}
 			w.removeEffectLocked(p, ae.SpellID)
@@ -254,17 +368,18 @@ func (w *World) consumableSystem(now time.Time) {
 
 // fxConsumed is the visual the reference server played on whoever ate or drank (Elven
 // Wine, Spiced Jerky, mine rations): the player's own 0x00B1 at itself, cast
-// 0, in the moment the item was taken, to it and to those around, as a cast
-// is. The effect's own events (SPELLFX.CSF) play the cheer (SetAction 61,
+// 0 there (here ConsumeCastTime, the owner's 1 s, 2026-12-03), in the moment
+// the item was taken, to it and to those around, as a cast is. The effect's own events (SPELLFX.CSF) play the cheer (SetAction 61,
 // claude-notes/anim-slot-semantics.md), a sound and its particles: no other
 // message carries them.
 const fxConsumed uint32 = 0xCF84F260
 
-// Consumed plays the eating-and-drinking visual on the session's player.
+// Consumed plays the eating-and-drinking visual on the session's player, a
+// cast of ConsumeCastTime.
 func (w *World) Consumed(sess *session.Session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if p := w.sessionPlayerLocked(sess); p != nil && !p.IsDead() {
-		w.broadcastCastLocked(p, p.ServerID, 0, fxConsumed)
+		w.broadcastCastLocked(p, p.ServerID, ConsumeCastTime, fxConsumed)
 	}
 }

@@ -50,7 +50,7 @@ func TestWeaponProcsByName(t *testing.T) {
 		"SCIMITAR OF FURY":      {Kind: ProcHit, Damage: 100, Resist: StatAR, FX: fxDamage},
 		"Blacktongue":           {Kind: ProcDoT, Damage: 50, Resist: StatPR, FX: fxDamage},
 		"Sunsilver Blade":       {Kind: ProcCalm, Resist: StatAR, FX: fxBuff},
-		"Bonesaw":               {Kind: ProcTap, Damage: 25, Resist: StatAR, FX: fxProcLifeTap},
+		"Bonesaw":               {Kind: ProcDebuff, DebuffStat: StatStr, DebuffBy: 30, Duration: procDebuffFor, Resist: StatAR, FX: fxDamage},
 	} {
 		got, ok := WeaponProcOf(42, name, "A reward of the path quests.")
 		want.Item, want.pattern = name, 42

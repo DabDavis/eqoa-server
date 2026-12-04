@@ -165,8 +165,8 @@ func (w *World) petTapLocked(ps *petState, t *NPC, now time.Time) bool {
 	}
 	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, tap.FX)
 	log.Printf("Pet: %s's %q casts %s on %s for %d", ps.owner.Name, pet.Name, tap.Name, t.Name, n)
-	killed := w.petDamageLocked(ps, t, n, now, numberSpell)
-	if pet.HP < pet.MaxHP {
+	killed, took := w.petHitTookLocked(ps, t, n, now, true, numberSpell)
+	if n = t.tapTake(n, took); n > 0 && pet.HP < pet.MaxHP {
 		was := pet.HP
 		pet.HP = min(pet.HP+n, pet.MaxHP)
 		if sess := w.findSessionByEntityIDLocked(ps.owner.ServerID); sess != nil {

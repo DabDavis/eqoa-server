@@ -84,6 +84,35 @@ func TestTestInvisRefusesAPlayer(t *testing.T) {
 	}
 }
 
+// A sub GM (the [Test] tag, an account of subgm_moves; the owner, 2026-12-04:
+// "give [Test] ./testinvis back") turns safe mode on and off as a GM does, kept.
+func TestTestInvisForASubGM(t *testing.T) {
+	db, _ := newSafeDB(t)
+	c := newChatWorld(t)
+	c.h.SetSafeModeStore(db)
+	c.h.SetAccessLevels(subs{levels{5: 0}, map[int]bool{5: true}})
+	s, p := c.join(5, "Tester", 100, 100, 0)
+	s.SetAccountID(5)
+	SetTestInvis(true)
+	for i, want := range []bool{true, false} {
+		c.say(s, "/testinvis")
+		line := safeOffLine
+		if want {
+			line = safeOnLine
+		}
+		if got := texts(heard(t, s)); len(got) != 1 || got[0] != line {
+			t.Fatalf("%d: told %q, want %q", i, got, line)
+		}
+		if on, ok := c.gw.SafeMode(s); !ok || on != want {
+			t.Fatalf("%d: safe mode %v, want %v", i, on, want)
+		}
+		if kept, err := db.SafeMode(p.CharServerID); err != nil || kept != want {
+			t.Fatalf("%d: kept %v (%v), want %v", i, kept, err, want)
+		}
+		s.Queue().GetPending()
+	}
+}
+
 // With world.testinvis off the command says so and changes nothing.
 func TestTestInvisOffOnTheServer(t *testing.T) {
 	db, _ := newSafeDB(t)

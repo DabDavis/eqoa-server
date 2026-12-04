@@ -170,10 +170,11 @@ func TestUseMealPlaysTheCheerAfterTheTake(t *testing.T) {
 }
 
 // Refused and kept: a meal above the player's level (the reference server's line for
-// an item used too low) and one in a fight (ours); nothing is taken.
+// an item used too low); nothing is taken. No refusal is for a fight (the
+// owner, 2026-12-03: "they can"): the control, a meal of its level, is taken.
 func TestUseMealRefusals(t *testing.T) {
 	f := newScribeFixture(t)
-	got := f.eats(entity.ErrConsumeFighting)
+	got := f.eats(nil)
 	f.own(f.ware("levain", mealText, -1, 30, -1, -1), 3)
 	f.own(f.ware("hearty bread", mealText, -1, 10, -1, -1), 3)
 	f.loadList()
@@ -183,13 +184,9 @@ func TestUseMealRefusals(t *testing.T) {
 	if !bytes.Contains(msgs[0], utf16le("You are not high enough level to equip that item.")) {
 		t.Errorf("too low: % X", msgs[0])
 	}
-	msgs = f.use(1)
-	mustOps(t, msgs, protocol.OpcodeColoredChat)
-	if !bytes.Contains(msgs[0], utf16le(consumeFighting)) {
-		t.Errorf("fighting: % X", msgs[0])
-	}
-	if len(*got) != 1 || f.stackOf("levain") != 3 || f.stackOf("hearty bread") != 3 {
-		t.Errorf("%d meals tried, levain %d, bread %d; want 1, 3, 3", len(*got), f.stackOf("levain"), f.stackOf("hearty bread"))
+	f.use(1)
+	if len(*got) != 1 || f.stackOf("levain") != 3 || f.stackOf("hearty bread") != 2 {
+		t.Errorf("%d meals tried, levain %d, bread %d; want 1, 3, 2", len(*got), f.stackOf("levain"), f.stackOf("hearty bread"))
 	}
 }
 

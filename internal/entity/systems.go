@@ -22,38 +22,17 @@ const (
 // the players whose respawn came due are then handed to the respawn hook
 // with the lock let go (respawn.go).
 func (w *World) Tick(now time.Time) {
-	due, gates, gone := w.tickLocked(now)
+	var after afterLock
+	w.tickLocked(now, &after)
 	w.ticks.mark(tsAfterLock) // unlocking and returning from tickLocked
-	w.runDuelPurse()          // a duel's wager held or paid (duelpurse.go)
-	w.ticks.markPost("duel purse")
-	w.runCombatRecords() // a PvP death or a duel's end counted (combatrecord.go)
-	w.ticks.markPost("combat records")
-	w.runBestiary() // the creatures met and killed, written (bestiary.go)
-	w.ticks.markPost("bestiary")
-	w.runProgressSaves(now) // a level gained, and experience every few minutes, written (progresssave.go)
-	w.ticks.markPost("progress saves")
-	w.runRespawns(due)
-	w.ticks.markPost("respawns")
-	w.runGates(gates)
-	w.ticks.markPost("gates")
-	w.runTravels() // the spells that send players to a named place (gates.go)
-	w.ticks.markPost("travels")
-	w.runHeroCalls() // Call of the Hero's members asked (callhero.go)
-	w.ticks.markPost("hero calls")
-	w.runHandsBack() // the hands a switch took off for a cast, back after it (cast.go)
-	w.ticks.markPost("hands back")
-	w.runMercNotes() // what became of the mercs, to the handlers (merc.go)
-	w.ticks.markPost("merc notes")
-	w.runAmbient(now) // the NPCs' unprompted lines, npcdialog read with no lock held (ambient.go)
-	w.ticks.markPost("ambient dialogue")
-	w.runCorpsesGone(gone)
-	w.ticks.markPost("corpses gone")
+	w.runAfterLock(now, &after)
 }
 
-// tickLocked is the tick's systems under the world lock. It returns the
-// players whose respawn came due, for runRespawns, those a gate sends home,
-// for runGates, and the creatures whose corpses decayed, for runCorpsesGone.
-func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityID) {
+// tickLocked is the tick's systems under the world lock. Before it lets go it
+// fills after (when not nil) with the work after the lock (afterlock.go): the
+// players whose respawn came due, those a gate sends home, the creatures whose
+// corpses decayed, and every other queue a hook hears with the lock let go.
+func (w *World) tickLocked(now time.Time, after *afterLock) {
 	asked := time.Now()
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -175,7 +154,10 @@ func (w *World) tickLocked(now time.Time) ([]respawnDue, []respawnDue, []EntityI
 	w.factionTrackSystem()  // a followed faction's standing, to the clients that track one (factiontrack.go)
 	t.mark(tsPowerSync)
 	w.tickSeenLocked()
-	return due, gates, gone
+	if after != nil {
+		after.due, after.gates, after.gone = due, gates, gone
+		w.takeAfterLocked(now, after)
+	}
 }
 
 // aiSystem runs every aggro'd NPC's melee in rounds, as the reference server's
@@ -294,7 +276,12 @@ func (w *World) aiSystem(now time.Time) {
 		// (chase.go). Until 2026-10-25 an enemy more than 10 off was dropped
 		// at once and the NPC never moved (F3 20261025-165533).
 		npc.chase.forRoute(enemy.ServerID)
-		in, giveUp := w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
+		var in, giveUp bool
+		if w.skyTwinsFallenLocked(npc, enemy) {
+			in, giveUp = w.skyTwinsChaseFallLocked(npc, enemy, now) // never off its isle (skytwinsfall.go)
+		} else {
+			in, giveUp = w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
+		}
 		if giveUp || !w.npcSharesLocked(npc, enemy) {
 			w.giveUpLocked(npc)
 			continue
@@ -417,7 +404,8 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	if fixed > 0 && least == 0 {
 		damage = fixed // its template's fixed melee (melee_fixed): that figure, through any armour, not rolled
 	}
-	damage = max(damage, least)      // its template's least hit (melee_min), whatever the formula and the mitigation left
+	damage = max(damage, least) // its template's least hit (melee_min), whatever the formula and the mitigation left
+	damage = w.skyTwinsMeleeLocked(npc, damage)
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
 	// an enrage's rampage goes by the hit before this player's incoming
 	// mitigation (workbook.go): its second foe's own is taken off its hit

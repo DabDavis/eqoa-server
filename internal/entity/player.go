@@ -526,6 +526,9 @@ type Player struct {
 	// consumeReady is when a meal or a drink may be taken again
 	// (ConsumeCooldown, consumable.go); not kept over a logout
 	consumeReady time.Time
+	// eating is the meal or drink being taken, its ConsumeCastTime not yet
+	// run (consumable.go); nil when none
+	eating *mealCast
 	// recoveryAnswered is when a cast into its own recovery was last
 	// answered (cast.go recoveryAnswerLocked)
 	recoveryAnswered time.Time
@@ -614,6 +617,9 @@ type Player struct {
 	// skyFallSince is when it began to be lost under the Plane of Sky's
 	// islands (skyfall.go), zero when it is not
 	skyFallSince time.Time
+	// twinsFall is its fall off the Sky Twins' isle (skytwinsfall.go).
+	twinsFall   skyTwinsFall
+	twinsStance skyTwinsStance
 }
 
 // BuffSlot is one active effect as CLIENT's Channel43 reads it into

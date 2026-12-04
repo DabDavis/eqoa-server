@@ -467,6 +467,8 @@ func killerWords(h Hero) string {
 		return "the sun"
 	case entity.CauseHazard:
 		return h.Killer + " (gave way)"
+	case entity.CauseFall:
+		return "a fall"
 	case entity.CauseSelf:
 		return "their own spell"
 	case entity.CauseGM:

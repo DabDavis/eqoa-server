@@ -1441,9 +1441,16 @@ func (w *World) petDamageLocked(ps *petState, t *NPC, n int, now time.Time, kind
 // petLandHitLocked is petDamageLocked, balanced or landing as it is (a
 // templated pet's taunt of a fixed figure: pettemplate.go).
 func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind) bool {
+	killed, _ := w.petHitTookLocked(ps, t, n, now, balanced, kind)
+	return killed
+}
+
+// petHitTookLocked is petLandHitLocked's hit. It reports the damage too, not
+// cut to the hit points left (tapTake).
+func (w *World) petHitTookLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind) (killed bool, took int) {
 	owner, pet := ps.owner, ps.npc
 	if w.npcsApartLocked(pet, t) {
-		return false // across the water's edge: its melee, spells and their ticks lost (water.go)
+		return false, 0 // across the water's edge: its melee, spells and their ticks lost (water.go)
 	}
 	sess := w.findSessionByEntityIDLocked(owner.ServerID)
 	tell := func() {
@@ -1477,10 +1484,10 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 		// told, taken off nothing; the dummy's hate is the pet's (dummy.go)
 		tell()
 		w.dummyEngagedLocked(t, pet.ServerID, n, now)
-		return false
+		return false, n
 	}
 	if t.duelHeld() {
-		return false // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
+		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
 	n = w.npcTakesLocked(t, n, now)             // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the owner's
@@ -1492,7 +1499,7 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 	log.Printf("Pet: %s's %q hit %s for %d (HP %d/%d)", owner.Name, pet.Name, t.Name, n, t.HP, t.MaxHP)
 	if t.HP > 0 {
 		w.hitLandedLocked(t, n, sess, pet.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-		return false
+		return false, n
 	}
 	t.Effects = nil
 	w.killNPC(t)
@@ -1509,7 +1516,7 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 		ps.target = 0
 		pet.endRound()
 	}
-	return true
+	return true, n
 }
 
 // petMeleeHit is a pet's hit on a creature: a creature's roll of the pet's
@@ -1730,6 +1737,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	if fixed := npc.meleeFixed(); fixed > 0 {
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
+	n = w.skyTwinsMeleeLocked(npc, n)
 	n = rampagePct(n, pct) // an area rampage's share (arearampage.go)
 	pet.HP = w.dpsTakeHPLocked(pet, n)
 	pet.LastCombatTime = now
@@ -1764,6 +1772,7 @@ func (w *World) retargetLocked(npc *NPC) {
 func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *session.Session, pet *NPC, now time.Time) {
 	w.mercCallHelpLocked(caster, pet.ServerID, pet.World, pet.X, pet.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                                     // heroicmarks.go
+	cs = cs.forBearer(false)                                            // its caster's parts alone are not a pet's (cast.go)
 	// a spell that raises the maximum heals after the raise, as on a player
 	// (landOnPlayerLocked), or a pet at full health would get none of it
 	raises := cs.spell.Def.RaisesMaxHP()

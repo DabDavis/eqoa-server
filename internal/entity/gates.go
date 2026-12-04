@@ -563,9 +563,21 @@ func (w *World) GateRingSpot(at GateSpot, ring int) GateSpot {
 // called WITHOUT the lock.
 func (w *World) runTravels() {
 	w.mu.Lock()
+	due, fn := w.takeTravelsLocked()
+	w.mu.Unlock()
+	deliverTravels(due, fn)
+}
+
+// takeTravelsLocked empties the travellers' queue, with the travel hook. Must be
+// called with the lock held.
+func (w *World) takeTravelsLocked() ([]GateTravel, TravelFunc) {
 	due, fn := w.gates.due, w.gates.travel
 	w.gates.due = nil
-	w.mu.Unlock()
+	return due, fn
+}
+
+// deliverTravels hands each traveller to the hook. Must be called WITHOUT the lock.
+func deliverTravels(due []GateTravel, fn TravelFunc) {
 	if fn == nil {
 		return
 	}

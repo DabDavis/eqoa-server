@@ -1485,14 +1485,16 @@ var catalog = map[string]tableNote{
 	"npcrespawn": {
 		Label: "Respawn times", Group: "World", Title: "npc_row", Sort: "npc_row",
 		Help: "How long one NPC takes to come back after its corpse goes, by its row in NPCs, where the world's one figure " +
-			"(60 s) is wrong for it. A row with no entry here, or seconds of 0, comes back at the world's figure.",
+			"(60 s) is wrong for it. A row with no entry here, or seconds of 0, comes back at the world's figure. Max seconds above " +
+			"seconds makes it a window: each death comes back at a time between the two, drawn for that death.",
 		Live:   "At once: the next time it comes back uses it.",
 		Search: []string{"note"},
 		Cols: map[string]colNote{
-			"npc_row": {Label: "NPC row", Ref: "npcs", Help: "its id in NPCs"},
-			"seconds": {Label: "Seconds", Help: "after its corpse goes"},
-			"note":    {Label: "Note"},
-			"source":  {Label: "Source", Help: "gm, or the tool that wrote it"},
+			"npc_row":     {Label: "NPC row", Ref: "npcs", Help: "its id in NPCs"},
+			"seconds":     {Label: "Seconds", Help: "after its corpse goes"},
+			"max_seconds": {Label: "Max seconds", Help: "0 for exactly Seconds; above it, each death's time is drawn between the two"},
+			"note":        {Label: "Note"},
+			"source":      {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
 	"weatherprofiles": {
@@ -2480,7 +2482,7 @@ var catalog = map[string]tableNote{
 			"resist_pct":     {Label: "Strong resist %", Help: "of spell damage of that kind it does not take, players' and pets', less what a debuff of the kind takes off (0-100; at least 1 always lands)", Section: "Stat profile"},
 			"taken_resist":   {Label: "Resist damage taken %", Help: "the percent of a spell's or proc's damage of a resist it takes, after its strong resist: FR, CR, LR, AR, PR, DR or MIND each with its percent (1-1000), several with commas (LR:115: 15% more lightning); empty all at 100", Section: "Stat profile"},
 			"resist_fail":    {Label: "Resist failure %", Help: "how often a resist fails against its proc, shield and spells, at any figure of it: this percent altogether, twice this in part (0-30; 0 the game's own, 2.5 and 5 at the cap alone)", Section: "Melee proc"},
-			"taken_pct":      {Label: "Melee taken %", Help: "of a player's or a pet's melee hit on it that lands (1-1000): its armour", Section: "Stat profile"},
+			"taken_pct":      {Label: "Melee taken %", Help: "of a player's or a pet's melee hit on it that lands (1-1000): its armour. On the Mythic Sky Twins, of every kind of damage", Section: "Stat profile"},
 			"melee_pct":      {Label: "Its melee %", Help: "of its own melee hits (10-1000)", Section: "Stat profile"},
 			"melee_fixed":    {Label: "Fixed melee", Help: "each of its melee hits that lands is this figure, through any armour, not rolled (0 its roll; 0-100000): the Moogie Gearling's 25", Section: "Stat profile"},
 			"melee_min":      {Label: "Least melee on a player", Help: "each of its melee hits on a player lands for at least this, after armour, a damage formula and mitigation, an invulnerability too (0 none; 0-100000, no more than Fixed melee when that is set). With Fixed melee, that figure becomes the hit on a player before the formula and mitigation; a pet or mercenary still takes it fixed. An area rampage takes its share after", Section: "Stat profile"},

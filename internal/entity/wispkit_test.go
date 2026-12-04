@@ -46,7 +46,7 @@ func TestWispKitAbilities(t *testing.T) {
 	g := newCaster(t)
 	g.p.Level, g.p.Int = 60, 400
 	g.castOn(t, spell(760173, 6, 16528, 3, 10, 0, 10, "Ponder", ponder), 0)
-	if err := g.w.Consume(g.sess, Consumable{Drink: true, Name: "gnomish spirits", Amount: 54}, g.at(10*time.Second)); err != nil {
+	if err := eatNow(g.w, g.sess, Consumable{Drink: true, Name: "gnomish spirits", Amount: 54}, g.at(10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if want := 48 + 12 + 54; g.p.Mods.PoT != want {

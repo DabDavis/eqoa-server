@@ -30,8 +30,9 @@ func stripTemplate(t *testing.T, r *templateRig, abilities string) *NPC {
 }
 
 // Every kind of effect a strip decides on, as landings put them on (addEffectLocked): the first
-// five what it leaves, the last nine buffs it takes off (the client keeps eight slots, so the
-// first eight have one).
+// five what it leaves, the last eight buffs it takes off (the client keeps eight slots, so the
+// first eight have one). No meal: a fight's first hit ends it before any strip (consumable.go,
+// the owner, 2026-12-03).
 var kept = []string{"Withering Plague", "Recluse Venom", "Duelist's Bane", "Infernal Pact", "Boon of Freeport"}
 
 func wearEverything(r *templateRig, p *Player, creature EntityID) {
@@ -51,7 +52,6 @@ func wearEverything(r *templateRig, p *Player, creature EntityID) {
 		{SpellID: 105, Name: "Spirit of the Wolf", Until: until, Speed: true},
 		{SpellID: 106, Name: "Talimus's Adamantine Barrier", Until: until, Root: true, Rules: EffectRules{MitigatePct: 65, MitigateLeft: 15000, MitigateCapped: true}},
 		{SpellID: 107, Name: "Lich", Until: until, Form: 0x0E030048, HPTick: -196, Mods: StatMods{Int: 30}},
-		{SpellID: FoodEffectID, Name: "Field Rations", Until: until, Mods: StatMods{HoT: 5}},
 		{SpellID: 108, Name: "Mystic Glyph", Until: until}, // a buff whose effect the server does not read
 	} {
 		r.w.addEffectLocked(p, ae, r.at(0))
@@ -89,7 +89,7 @@ func TestATemplatesStripTakesEveryBuff(t *testing.T) {
 	for _, p := range []*Player{hero, ctl} {
 		wearEverything(r, p, guard.ServerID)
 		p.GMTestMode = true
-		if p.SpeedNow() != 0 || len(p.Effects) != 14 || len(p.Buffs) != MaxEffects {
+		if p.SpeedNow() != 0 || len(p.Effects) != 13 || len(p.Buffs) != MaxEffects {
 			t.Fatalf("%s wears %d effects in %d slots, speed %v (the barrier's hold: 0)", p.Name, len(p.Effects), len(p.Buffs), p.SpeedNow())
 		}
 	}
@@ -116,7 +116,7 @@ func TestATemplatesStripTakesEveryBuff(t *testing.T) {
 	if got := strips(drain(sess)); len(got) != 1 || got[0].ms != 0 {
 		t.Fatalf("its cast at 30 s: %+v, want one of no cast time", got)
 	}
-	if len(hero.Effects) != 14 {
+	if len(hero.Effects) != 13 {
 		t.Fatalf("taken off before its landing: %q", effectNames(hero))
 	}
 	r.tick(30*time.Second + castLand)
@@ -124,7 +124,7 @@ func TestATemplatesStripTakesEveryBuff(t *testing.T) {
 	lines := linesOf(msgs)
 	want := []string{
 		"Gnoll Guard's Royal Decree strips your buffs: Courage, Thistlecoat, Mending Breeze, Divine Intervention, Spirit of the Wolf, " +
-			"Talimus's Adamantine Barrier, Lich and 2 more.",
+			"Talimus's Adamantine Barrier, Lich and 1 more.",
 		"Gnoll Guard's Royal Decree strips your god mode: #testmode is off.",
 	}
 	if got := strings.Join(lines, "|"); got != strings.Join(want, "|") {
@@ -157,7 +157,7 @@ func TestATemplatesStripTakesEveryBuff(t *testing.T) {
 	}
 
 	// the control keeps everything, and says nothing of a strip
-	if len(ctl.Effects) != 14 || len(ctl.Buffs) != MaxEffects || !ctl.GMTestMode {
+	if len(ctl.Effects) != 13 || len(ctl.Buffs) != MaxEffects || !ctl.GMTestMode {
 		t.Errorf("the control: %q, %d slots, god mode %v", effectNames(ctl), len(ctl.Buffs), ctl.GMTestMode)
 	}
 	if got := strings.Join(linesOf(drain(csess)), "|"); strings.Contains(got, "strips") {

@@ -883,6 +883,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 		w.sendColoredLocked(sess, why, castRefusalRGB)
 		return false
 	}
+	reliveScaleSpell(p, &spell) // above the Relive level: its figures scaled down to it (relivescale.go)
 	targets, refusal, fizzle := w.castRefusalLocked(sess, p, &spell, targetObjectID, now, true)
 	if refusal == MoogieOutmatched {
 		// a harmful spell at Mr. Moogie: the first warned, one within MoogieAgainWindow after it
@@ -933,6 +934,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	w.breakInvisLocked(p, "a spell cast")         // invis.go
 	w.afkActiveLocked(p, "a cast")                // afk.go
 	if spell.Def.Harmful {
+		w.foodHostileLocked(p, "a harmful spell")    // consumable.go: a hostile act ends food and drink
 		w.breakBoardWolfLocked(p, "a harmful spell") // boardwolf.go
 		for _, id := range targets {
 			if w.NPCs[id] != nil {
@@ -1187,6 +1189,14 @@ func (w *World) queueHandsBackLocked(caster *Player) {
 // Must be called WITHOUT the lock.
 func (w *World) runHandsBack() {
 	w.mu.Lock()
+	back, fn := w.takeHandsBackLocked()
+	w.mu.Unlock()
+	handPlayers(back, fn)
+}
+
+// takeHandsBackLocked empties the hands-back queue: those whose hands go back
+// (no cast begun, not dead) and the hook. Must be called with the lock held.
+func (w *World) takeHandsBackLocked() ([]respawnDue, HandsBackFunc) {
 	due, fn := w.handsBack, w.onHandsBack
 	w.handsBack = nil
 	back := due[:0]
@@ -1195,13 +1205,7 @@ func (w *World) runHandsBack() {
 			back = append(back, d)
 		}
 	}
-	w.mu.Unlock()
-	if fn == nil {
-		return
-	}
-	for _, d := range back {
-		fn(d.sess, d.p)
-	}
+	return back, fn
 }
 
 // castTargetsLocked is whom a cast will land on, or the line refusing it.
@@ -1635,7 +1639,7 @@ func spellAmount(e SpellEffect, caster *Player) int {
 		bonus = caster.StatNow(e.Scale) * e.ScalePct / 100
 	}
 	// the workbook's level scaling: the caster's level times its share
-	bonus += caster.Level * e.LevelPct / 100
+	bonus += levelShare(e, caster.Level)
 	if n < 0 {
 		n -= bonus
 	} else {
@@ -1670,7 +1674,7 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 	}
 	n := rollAmount(e)
 	bonus := max(caster.StatNow(e.Scale)-own, 0) * e.ScalePct / 100
-	bonus += caster.Level * e.LevelPct / 100
+	bonus += levelShare(e, caster.Level)
 	if n < 0 {
 		n -= bonus
 	} else {
@@ -1681,6 +1685,64 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 		n += e.HealBonus
 	}
 	return n
+}
+
+// levelShare is what an effect's level scaling adds for a caster of this
+// level, in size (spellAmount signs it as the effect is): the level times
+// LevelPct/100, or, when the effect bounds its levels (LevelFrom, LevelTo),
+// only the levels past LevelFrom and up to LevelTo count, so its Amount is
+// its figure at LevelFrom and below; with AmountTo each of those levels adds
+// its even share of the way from Amount to AmountTo, the figure at LevelTo
+// and above. SOE's revamped Glamours (2006-08-01): Glamour: Human's 50 HP at
+// level 20 and below, 250 at 60 and the levels between in step, is
+// {"amount": 50, "amount_to": 250, "level_from": 20, "level_to": 60}.
+func levelShare(e SpellEffect, level int) int {
+	if e.LevelFrom <= 0 && e.LevelTo <= 0 {
+		return level * e.LevelPct / 100
+	}
+	l := max(level, e.LevelFrom)
+	if e.LevelTo > 0 {
+		l = min(l, max(e.LevelTo, e.LevelFrom))
+	}
+	if e.AmountTo != 0 && e.LevelTo > e.LevelFrom {
+		from, to := e.Amount, e.AmountTo
+		if from < 0 {
+			from = -from
+		}
+		if to < 0 {
+			to = -to
+		}
+		way := to - from
+		return way * (l - e.LevelFrom) / (e.LevelTo - e.LevelFrom)
+	}
+	return (l - e.LevelFrom) * e.LevelPct / 100
+}
+
+// forBearer is the cast as one bearer takes it: its parts for its caster
+// alone (SelfOnly) left out unless that bearer is the caster (own). The
+// cast itself is given back when it has no such part.
+func (cs *castState) forBearer(own bool) *castState {
+	if own {
+		return cs
+	}
+	n := 0
+	for _, e := range cs.spell.Def.Effects {
+		if e.SelfOnly {
+			n++
+		}
+	}
+	if n == 0 {
+		return cs
+	}
+	rest := make([]SpellEffect, 0, len(cs.spell.Def.Effects)-n)
+	for _, e := range cs.spell.Def.Effects {
+		if !e.SelfOnly {
+			rest = append(rest, e)
+		}
+	}
+	out := *cs
+	out.spell.Def.Effects = rest
+	return &out
 }
 
 // rollAmount is one effect's figure before any caster's stat: a roll in its
@@ -1830,6 +1892,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	}
 	w.mercCallHelpLocked(caster, t.ServerID, t.World, t.X, t.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                             // heroicmarks.go
+	cs = cs.forBearer(t == caster)                              // a part for its caster alone (Glamour: Brownie's speed)
 	illusion := false
 	// a spell that raises the maximum heals after the raise (spellnotes.go),
 	// or a target at full health would get none of it
@@ -2097,6 +2160,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	if challengeBars(npc, caster.ServerID) || moogieSpares(npc, caster.ServerID, now) {
 		return // another's duel: nothing of the spell lands (metalmoogie.go); Mr. Moogie, but a consented player's (moogie.go)
 	}
+	cs = cs.forBearer(false) // its caster's parts alone are not a creature's
 	caster.LastCombatTime = now
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
 	// or defensive proc's, figuresProc) is added as a hit's
@@ -2111,11 +2175,11 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 		switch e.Kind {
 		case EffectHP:
 			if n := creatureResists(e.Resist, npc, arcaneDebuffed(e.Resist, npc, meleeArtDebuffed(&cs.spell.Def, e, caster, npc, debuffScaled(e, npc, spellAmount(e, caster), now), now), now), now); n < 0 {
-				killed := w.spellHitHateLocked(caster, casterSess, npc, -n, e.HateOff, cs.spell.hitKind(),
+				killed, took := w.spellHitHateLocked(caster, casterSess, npc, -n, e.HateOff, cs.spell.hitKind(),
 					&dmgIn{spell: &cs.spell, resist: e.Resist})
 				// a life tap's heal (lifetap.go): what landed, after the
-				// con's cut (balance.go)
-				w.drainLocked(cs, caster, casterSess, e, w.dealtLocked(npc, caster, -n), now)
+				// con's cut (balance.go); on a sky twin, all its hit did
+				w.drainLocked(cs, caster, casterSess, e, npc.tapTake(w.dealtLocked(npc, caster, -n), took), now)
 				if killed {
 					return
 				}
@@ -2195,7 +2259,8 @@ func refreshNPCDoT(old, ae *ActiveEffect, now time.Time) {
 // caster (told as kind: numbertags.go), the hate, and on a kill the XP and
 // the faction hits. It reports the kill.
 func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc *NPC, n int, kind numberKind) bool {
-	return w.spellHitHateLocked(caster, casterSess, npc, n, 0, kind, nil)
+	killed, _ := w.spellHitHateLocked(caster, casterSess, npc, n, 0, kind, nil)
+	return killed
 }
 
 // spellHitHateLocked is spellHitLocked with hateOff percent of the damage
@@ -2204,8 +2269,9 @@ func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc 
 // called, its companion), so a hit of no hate still makes a fight. The
 // figure is the balance's (dealtLocked), then the operator's formula's for
 // the hit's kind (dmgformula.go: player_spell, player_dot, player_proc,
-// player_shield), what it knows of the spell in fi (nil: nothing).
-func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) bool {
+// player_shield), what it knows of the spell in fi (nil: nothing). It reports
+// the damage too, not cut to the hit points left (tapTake).
+func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) (killed bool, took int) {
 	raw := n
 	n = w.dealtLocked(npc, caster, n) // balance.go (a dummy's figure as it is: unbalanced)
 	if fi == nil {
@@ -2218,10 +2284,10 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 		w.tellAmountLocked(caster, casterSess, npc.ServerID, -n, kind)
 		w.dummyEngagedLocked(npc, caster.ServerID, n, time.Now())
 		w.notePetDamageLocked(caster, npc, n)
-		return false
+		return false, n
 	}
 	if npc.duelHeld() {
-		return false // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
+		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
 	n = w.npcTakesLocked(npc, n, time.Now())         // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, caster, min(n, npc.HP)) // killcredit.go
@@ -2233,7 +2299,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	log.Printf("Cast: %s's spell hit %s for %d (HP %d/%d)", caster.Name, npc.Name, n, npc.HP, npc.MaxHP)
 	if npc.HP > 0 {
 		w.hitLandedLocked(npc, n, casterSess, caster.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-		return false
+		return false, n
 	}
 	npc.Effects = nil
 	w.killNPC(npc)
@@ -2243,7 +2309,7 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	if caster.AttackTarget == npc.ServerID {
 		caster.disengage()
 	}
-	return true
+	return true, n
 }
 
 // tickNPCEffectLocked runs a damage tick on a creature when one is due.
@@ -2282,8 +2348,9 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 		if caster := w.Players[ae.Caster]; caster != nil && !npc.Dead {
 			sess := w.findSessionByEntityIDLocked(caster.ServerID)
 			hit := -creatureResists(ae.Rules.Resist, npc, arcaneDebuffed(ae.Rules.Resist, npc, ae.HPTick, now), now)
-			died := w.spellHitHateLocked(caster, sess, npc, hit, 0, ae.tickKind(false),
+			died, took := w.spellHitHateLocked(caster, sess, npc, hit, 0, ae.tickKind(false),
 				&dmgIn{spellID: ae.SpellID, spellLevel: ae.spellLevel, resist: ae.Rules.Resist})
+			hit = npc.tapTake(hit, took) // on a sky twin, what the tick did
 			// a drain over time: each tick's figure to the caster (or its
 			// group), whole, as a tap's is though it killed (lifetap.go)
 			if ae.TickDrain != DrainNone && !caster.IsDead() {

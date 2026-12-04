@@ -58,6 +58,13 @@ import (
 // Fish: the meal's slot, entity/consumable.go), and an item's foodeffect row
 // (database/foodeffect.go, read at each use) gives it its own time and what
 // ends it.
+//
+// A use is a 1 s cast (the owner, 2026-12-03; entity.ConsumeCastTime): the
+// item is taken and the cast shown (Consumed) as it begins, the meal or drink
+// on at its end, the next use 2 s after that end (entity.ConsumeCooldown).
+// It is taken in a fight too, its first tick landing at the cast's end; the
+// effect left after that ends at the next hostile act (the owner,
+// 2026-12-03).
 
 var (
 	mealDesc   = regexp.MustCompile(`(?i)\bmeal\b.*\bhealth regeneration\b`)
@@ -81,13 +88,11 @@ const consumableEffectIcon uint32 = 0x828563AF
 const rationEffectName = "Food"
 
 // Refusals. The level one is the line the reference server gives an item used below its
-// level (scribe.go); the fight one is ours, a meal's alone: a meal ends in a
-// fight (entity/consumable.go), so one taken in a fight would be gone at
-// once. A drink is taken mid-fight, as the reference server took one.
+// level (scribe.go). None is for a fight: food and drink are taken in one,
+// as the reference server took a drink mid-fight (the owner, 2026-12-03).
 const (
-	consumeFighting = "You can't eat or drink that while you are fighting."
-	consumeDueling  = "You can't use store-bought food or drink in a duel."
-	consumeTooLow   = scribeTooLow
+	consumeDueling = "You can't use store-bought food or drink in a duel."
+	consumeTooLow  = scribeTooLow
 )
 
 // isRation is whether an item is a plain ration (the starting rations): of
@@ -159,12 +164,9 @@ func (h *EquipHandler) consume(sess *session.Session, player *entity.Player, idx
 	}
 	switch err := h.eat(sess, c, time.Now()); {
 	case errors.Is(err, entity.ErrConsumeCooling):
-		return // within a second of the last: kept, and nothing said
+		return // during the last cast or within ConsumeCooldown of its end: kept, and nothing said
 	case errors.Is(err, entity.ErrConsumeDueling):
 		refuse(consumeDueling)
-		return
-	case errors.Is(err, entity.ErrConsumeFighting):
-		refuse(consumeFighting)
 		return
 	case err != nil:
 		log.Printf("Consume: %s, %q: %v", player.Name, row.Pattern.ItemName, err)

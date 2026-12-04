@@ -153,18 +153,19 @@ func TestReliveSavesTheTrueLevel(t *testing.T) {
 	}
 }
 
-// A reliving character may not cast a spell above its Relive level, and spends nothing for it; the
-// control casts it at 60.
-func TestReliveRefusesSpellsAboveItsLevel(t *testing.T) {
+// A reliving character casts its own spells above its Relive level (the owner, 2026-12-03, Heirloom petition 3890:
+// they were refused, a mastery's too); one above its true level, which it could not cast at 60, is
+// still refused. The control: one not reliving is never refused here.
+func TestReliveRefusesOnlySpellsAboveItsTrueLevel(t *testing.T) {
 	w := NewWorld()
 	p := &Player{Name: "R", Level: 20, Relive: &ReliveState{Level: 60}}
-	if why := w.reliveCastRefusalLocked(p, &CastSpell{SpellID: 1, Level: 40}); why != ReliveCastLine {
+	if why := w.reliveCastRefusalLocked(p, &CastSpell{SpellID: 1, Level: 40}); why != "" {
 		t.Fatalf("a level 40 spell at Relive 20: %q", why)
 	}
-	if why := w.reliveCastRefusalLocked(p, &CastSpell{SpellID: 1, Level: 20}); why != "" {
-		t.Fatalf("a level 20 spell: %q", why)
+	if why := w.reliveCastRefusalLocked(p, &CastSpell{SpellID: 1, Level: 61}); why != ReliveCastLine {
+		t.Fatalf("a spell above its true 60: %q", why)
 	}
-	if why := w.reliveCastRefusalLocked(&Player{Level: 60}, &CastSpell{SpellID: 1, Level: 40}); why != "" {
+	if why := w.reliveCastRefusalLocked(&Player{Level: 60}, &CastSpell{SpellID: 1, Level: 61}); why != "" {
 		t.Fatalf("not reliving: %q", why)
 	}
 }

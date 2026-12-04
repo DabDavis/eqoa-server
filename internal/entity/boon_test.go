@@ -155,7 +155,7 @@ func TestABoonOutlivesADeath(t *testing.T) {
 	p := k.players[0]
 	now := time.Now()
 	k.w.GiveBoon(k.sess[0], "Neriak", now)
-	if err := k.w.Consume(k.sess[0], Consumable{Name: "Spiced Jerky", Icon: 7, Amount: 5}, now); err != nil {
+	if err := eatNow(k.w, k.sess[0], Consumable{Name: "Spiced Jerky", Icon: 7, Amount: 5}, now); err != nil {
 		t.Fatal(err)
 	}
 	if len(p.Effects) != 2 || len(p.Buffs) != 2 {

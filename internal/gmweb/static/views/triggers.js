@@ -142,7 +142,9 @@ async function list(box) {
     mount(runsBox, runsTable(out.runs, worlds, load));
   };
   await load();
-  const timer = setInterval(load, 3000);
+  // only while the page is in sight: a tab left open behind others asked the
+  // server every 3 s for a day (Heirloom, 2026-12-03)
+  const timer = setInterval(() => { if (!document.hidden) load(); }, 3000);
   return { leave: () => clearInterval(timer) };
 }
 

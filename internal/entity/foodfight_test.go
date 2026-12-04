@@ -19,7 +19,7 @@ func regenOnce(w *World, now time.Time) {
 // The control: out of a fight a meal's first tick and its ticks heal.
 func TestFoodHealsOutOfAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	if err := w.Consume(sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 107 {
@@ -32,13 +32,13 @@ func TestFoodHealsOutOfAFight(t *testing.T) {
 }
 
 // A meal eaten just before a fight: its ticks are paused while the fight
-// lasts and run again after (eating in the fight is refused,
-// TestAMealInAFightIsRefused).
+// lasts and run again after (eaten in the fight, its first tick lands and a
+// hostile act ends it, TestAMealInAFightIsEaten).
 func TestFoodHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	foodRunsThroughFights = true // the meal kept through the fight, to see it paused
 	defer func() { foodRunsThroughFights = false }()
-	if err := w.Consume(sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Name: "bread", Amount: 100, Also: 7}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 107 {
@@ -61,12 +61,13 @@ func TestFoodHealsNothingInAFight(t *testing.T) {
 	}
 }
 
-// A drink's heal over time is food's too: drunk before a fight, none of it
-// in the fight; and no drink is taken in one (the owner, 2026-12-03: "drinks
-// still can be spammed in combat").
+// A drink's heal over time is food's too: drunk before a fight, none of its
+// ticks in the fight. One drunk in the fight is taken, its first tick of
+// health and power at once (the owner, 2026-12-03 later: "the BUFF it gives
+// AFTER the initial heal or mana tick dispels").
 func TestDrinkHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now); err != nil {
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now); err != nil {
 		t.Fatal(err)
 	}
 	if p.HP != 600 || p.Power != 109 {
@@ -78,11 +79,11 @@ func TestDrinkHealsNothingInAFight(t *testing.T) {
 		t.Fatalf("a tick in a fight: %d HP; want 620", p.HP)
 	}
 	power := p.Power
-	if err := w.Consume(sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != ErrConsumeFighting {
-		t.Fatalf("a drink in a fight: %v, want ErrConsumeFighting", err)
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != nil {
+		t.Fatalf("a drink in a fight: %v", err)
 	}
-	if p.HP != 620 || p.Power != power {
-		t.Fatalf("a refused drink: %d HP, %d power; want 620, %d", p.HP, p.Power, power)
+	if p.HP != 720 || p.Power != power+9 {
+		t.Fatalf("a drink in a fight: %d HP, %d power; want 720, %d (its first tick)", p.HP, p.Power, power+9)
 	}
 }
 
@@ -92,7 +93,7 @@ func TestFoodHealsNothingInADuel(t *testing.T) {
 	d := newDuelists(t)
 	d.a.HP, d.a.MaxHP = 500, 1000
 	d.w.DuelChallenge(d.sa, d.aSeesB, "", 0, d.at(0))
-	if err := d.w.Consume(d.sa, Consumable{Name: "Crafted meal", Amount: 100}, d.at(0)); err != nil {
+	if err := eatNow(d.w, d.sa, Consumable{Name: "Crafted meal", Amount: 100}, d.at(0)); err != nil {
 		t.Fatal(err)
 	}
 	if d.a.HP != 600 {

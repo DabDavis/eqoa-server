@@ -63,6 +63,55 @@ func (w *World) NPCByName(name string) (x, y, z, facing float32, world uint8, ok
 	return 0, 0, 0, 0, 0, false
 }
 
+// NPCNamesInWorld reports which of names an NPC in the world answers to, as
+// NPCByName finds one (a "#n" row, or the name in any case, never a temporary
+// copy), under one read lock and one pass over the NPCs however many names are
+// asked. NPCByName's own pass is over every NPC (~61,000 on Heirloom) for each
+// name: the GM panel's trigger list asked it once a spawn step of every trigger,
+// a read lock each, every 3 s while its page stood open, and from 2026-12-03
+// 07:05 UTC that page, left open, held the tick behind those read locks at
+// 100-240 ms a turn (it ran at 13-16 ms before).
+func (w *World) NPCNamesInWorld(names []string) map[string]bool {
+	found := make(map[string]bool, len(names))
+	byName := make(map[string][]string, len(names)) // lower-cased name: the names asked as
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	for _, name := range names {
+		if _, done := found[name]; done {
+			continue
+		}
+		found[name] = false
+		if id, ok := ParseRowKey(name); ok {
+			npc := w.NPCs[id]
+			found[name] = npc != nil && !npc.Temporary
+			continue
+		}
+		low := strings.ToLower(name)
+		byName[low] = append(byName[low], name)
+	}
+	if len(byName) == 0 {
+		return found
+	}
+	left := len(byName)
+	for _, npc := range w.NPCs {
+		if npc.Temporary {
+			continue
+		}
+		asked, ok := byName[strings.ToLower(npc.Name)]
+		if !ok {
+			continue
+		}
+		for _, name := range asked {
+			found[name] = true
+		}
+		delete(byName, strings.ToLower(npc.Name))
+		if left--; left == 0 {
+			break
+		}
+	}
+	return found
+}
+
 func (w *World) npcByNameLocked(name string) *NPC {
 	if id, ok := ParseRowKey(name); ok {
 		// "#n": that npcs row, whatever its name (npcrow.go)
@@ -232,6 +281,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.tfight = nil                        // its template's fight is its own (classtemplate.go)
 	c.turkeyWaves = 0                     // the waves of its own fights (thanksgiving.go)
 	c.challenge = nil                     // a duel's is its own (metalmoogie.go)
+	c.skyTwins = nil                      // only a dungeon instance attaches its twins (skytwins.go)
 	c.noHeal, c.selfHealed = false, false // its own life's (metalv5.go)
 	c.path = pathState{}
 	c.portBound = false // a bind is its own (port.go)

@@ -104,7 +104,7 @@ func procBonus(e SpellEffect, caster *Player) int {
 	}
 	// the workbook's level scaling, as spellAmount has it (petition 1155,
 	// a player: Shroud of Hate, 1 and the level's whole share, answered for 1)
-	bonus := caster.Level * e.LevelPct / 100
+	bonus := levelShare(e, caster.Level) // cast.go
 	if e.Scale != StatNone && e.ScalePct != 0 {
 		bonus += caster.StatNow(e.Scale) * e.ScalePct / 100
 	}

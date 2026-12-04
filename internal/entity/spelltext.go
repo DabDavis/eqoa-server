@@ -258,6 +258,23 @@ type SpellEffect struct {
 	// LevelPct: the caster's level times LevelPct/100 more, signed as the
 	// effect is (the workbook's "Level Scaling?", spelljson.go)
 	LevelPct int
+	// LevelFrom and LevelTo bound the caster's levels that scale it (the
+	// effects JSON's level_from, level_to): Amount is the figure at
+	// LevelFrom and below; each level past it adds LevelPct/100, or, with
+	// AmountTo, the even share of the way to AmountTo, the figure at LevelTo
+	// and above (0: no top). Both 0, the whole of the caster's level counts by
+	// LevelPct, as it always has (levelShare, cast.go). SOE's revamped
+	// enchanter Glamours of 2006-08-01: tier 1 grows from level 20 to 60,
+	// tier 2 from 30, tier 3 from 40, tier 4 from 50
+	LevelFrom, LevelTo int
+	// AmountTo is the figure at LevelTo (the effects JSON's amount_to), its
+	// size as Amount's is signed; 0, none
+	AmountTo int
+	// SelfOnly: this part lands only when the spell's bearer is its caster
+	// (the effects JSON's self_only; cast.go forBearer): the Glamour:
+	// Brownie's run speed, its caster's alone, the rest of it on whoever it
+	// is cast on
+	SelfOnly bool
 	// Resist is the resist a harmful effect is resisted by (the workbook's
 	// "Resist Basis", workbook.go); StatNone for none
 	Resist Stat

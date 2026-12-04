@@ -58,7 +58,7 @@ func TestMermaidKitAbilities(t *testing.T) {
 	g := newCaster(t)
 	g.p.Level = 54
 	g.castOn(t, hydrateSp, 0)
-	if err := g.w.Consume(g.sess, Consumable{Drink: true, Name: "gnomish spirits", Amount: 54}, g.at(10*time.Second)); err != nil {
+	if err := eatNow(g.w, g.sess, Consumable{Drink: true, Name: "gnomish spirits", Amount: 54}, g.at(10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if want := 43 + 54; g.p.Mods.PoT != want {

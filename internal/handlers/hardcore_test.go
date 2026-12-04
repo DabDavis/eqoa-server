@@ -328,6 +328,15 @@ func TestHardcoreFallWrittenAnnouncedAndSentToLogin(t *testing.T) {
 	}
 }
 
+// A fall off the Sky Twins' isle is announced as one, in the Plane of Sky.
+func TestHardcoreFallOffTheTwinsIsle(t *testing.T) {
+	line := HardcoreFallLine(database.FallRecord{Name: "Grim", Level: 60, Class: 3, Cause: entity.CauseFall, Killer: "a fall",
+		Place: fallPlace(19, 5046, 235.4, 5737)})
+	if want := "Grim the level 60 Shadow Knight has fallen in the Plane of Sky, lost to a fall."; line != want {
+		t.Errorf("%q, want %q", line, want)
+	}
+}
+
 // A keep restart never puts a fallen character back.
 func TestHardcoreFallenNotResumed(t *testing.T) {
 	r := newHCWorld(t)

@@ -124,5 +124,5 @@ func (w *World) npcDoTTickLocked(t *NPC, ae *ActiveEffect, now time.Time) {
 	}
 	ae.ticking = true // its own tick is no contact for itself (contactNPCLocked)
 	defer func() { ae.ticking = false }()
-	w.castFoeHitLocked(src, t, n, fmt.Sprintf("%q tick", ae.Name), now)
+	w.castFoeHitLocked(src, t, n, fmt.Sprintf("%q tick", ae.Name), hitSpell, now)
 }

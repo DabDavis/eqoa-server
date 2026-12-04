@@ -119,7 +119,17 @@ func (r *dungeonsRig) arrive() {
 	}
 }
 
+// enterSkyTwins enters player i and puts its twins past their run home at 75%
+// (skyTwinsPastGates), as every test of the fight before it was written;
+// enterSkyTwinsFresh leaves them before it.
 func enterSkyTwins(t *testing.T, r *dungeonsRig, i int) *dungeonInst {
+	t.Helper()
+	in := enterSkyTwinsFresh(t, r, i)
+	skyTwinsPastGates(in.skyTwins)
+	return in
+}
+
+func enterSkyTwinsFresh(t *testing.T, r *dungeonsRig, i int) *dungeonInst {
 	t.Helper()
 	if why, ok := r.w.DungeonEnterVia(r.ss[i], EncounterMythicSkyTwins, HeroicRaidTestBoardName, r.now); !ok {
 		t.Fatalf("player %d could not enter: %s", i, why)
@@ -565,13 +575,17 @@ func TestSkyTwinsBreathWarningAtTheMouth(t *testing.T) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			alive := w.dungeonAliveLocked(in)
-			if got := marks(r, in); len(got) != len(skyTwinsMouth) || alive != 2 {
-				t.Fatalf("%d marks and %d creatures to kill, want %d and 2", len(got), alive, len(skyTwinsMouth))
+			all := len(skyTwinsMouth) + skyTwinsBreathLine + skyTwinsBreathRing
+			if got := marks(r, in); len(got) != all || alive != 2 {
+				t.Fatalf("%d marks and %d creatures to kill, want %d and 2", len(got), alive, all)
 			}
 			for _, m := range marks(r, in) {
 				if dungeonKillable(m) || m.tmpl != nil || m.skyTwins != nil || slices.Contains(in.npcs, m.ServerID) {
 					t.Fatalf("a mark is more than a mark: %+v", m)
 				}
+			}
+			for _, id := range in.skyTwins.warn.marks[:len(skyTwinsMouth)] {
+				m := w.NPCs[id]
 				if d := distXZ(m.X, m.Z, boss.X, boss.Z); d < 7 || d > 8 || m.Y < boss.Y+7 {
 					t.Errorf("a mark stands %.1f from the twin and %.1f over it, not at its mouth", d, m.Y-boss.Y)
 				}
@@ -594,12 +608,15 @@ func TestSkyTwinsBreathWarningAtTheMouth(t *testing.T) {
 			w.visibilitySystem()
 			boss.X, boss.Facing = boss.X+2, boss.Facing+1
 			w.encounterSystem(r.now.Add(skyTwinsWarnFrom))
-			if n := casts(); n != len(skyTwinsMouth) {
-				t.Fatalf("a raider was sent %d of the warning's %d casts", n, len(skyTwinsMouth))
+			if n := casts(); n != all {
+				t.Fatalf("a raider was sent %d of the warning's %d casts", n, all)
 			}
 			for i, id := range in.skyTwins.warn.marks {
-				x, y, z := skyTwinsMouthOf(boss, skyTwinsMouth[i])
-				if m := w.NPCs[id]; m.X != x || m.Y != y || m.Z != z || m.Facing != boss.Facing {
+				x, y, z := w.skyTwinsMarkAtLocked(boss, &in.skyTwins.warn, i)
+				if i < len(skyTwinsMouth) {
+					x, y, z = skyTwinsMouthOf(boss, skyTwinsMouth[i])
+				}
+				if m := w.NPCs[id]; m.X != x || m.Y != y || m.Z != z {
 					t.Errorf("mark %d did not follow the twin", i)
 				}
 			}
@@ -609,8 +626,8 @@ func TestSkyTwinsBreathWarningAtTheMouth(t *testing.T) {
 			}
 			w.templateSystem(breath.lands)
 			w.encounterSystem(breath.lands.Add(skyTwinsWarnTail - time.Millisecond))
-			if got := len(marks(r, in)); got != len(skyTwinsMouth) {
-				t.Fatalf("%d marks as the breath's burst ends, want %d", got, len(skyTwinsMouth))
+			if got := len(marks(r, in)); got != all {
+				t.Fatalf("%d marks as the breath's burst ends, want %d", got, all)
 			}
 			w.encounterSystem(breath.lands.Add(skyTwinsWarnTail))
 			if got := len(marks(r, in)); got != 0 {

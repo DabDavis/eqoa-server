@@ -1324,8 +1324,8 @@ func scriptedPair(a, b *NPC) bool {
 // and its death, as an NPC's melee hit on it does (npcHitNPCLocked). It reports
 // the damage, not cut to the hit points left (tapTake). Must be called with the
 // lock held.
-func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, now time.Time) int {
-	n = w.npcTakesLocked(foe, n, now) // nothing while held at 1 (deathhold.go)
+func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, class hitClass, now time.Time) int {
+	n = w.npcTakesAsLocked(foe, n, now, class) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now
 	w.addThreatLocked(foe, npc.ServerID, n)
@@ -1703,7 +1703,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			resist = c.fixedResist // a fixed figure's own, none for none
 		}
 		taken := -creatureResists(resist, foe, -hit, now)
-		took := w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), now)
+		took := w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), hitSpell, now)
 		if back := foe.tapTake(min(taken, hit), took); back != hit {
 			drained = int(math.Round(float64(drained) * float64(back) / float64(hit)))
 		}
@@ -2152,7 +2152,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if foe := w.castFoeLocked(npc, target); foe != nil {
 		// the NPC a trigger set it on with casts (SetNPCOn): through any armour too
-		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, damage), name, now)
+		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, damage), name, hitMelee, now) // a special: a strike
 		return
 	}
 	if p := w.Players[target]; p != nil {

@@ -413,6 +413,12 @@ func (w *World) mercDamageLocked(ms *mercState, t *NPC, n int, kind numberKind, 
 // mercHitTookLocked is mercDamageLocked's hit. It reports the damage too, not
 // cut to the hit points left (tapTake).
 func (w *World) mercHitTookLocked(ms *mercState, t *NPC, n int, kind numberKind, now time.Time) (killed bool, took int) {
+	return w.mercHitTookAsLocked(ms, t, n, kind, hitClassOf(kind), now)
+}
+
+// mercHitTookAsLocked is mercHitTookLocked of a hit on the side class (hitClass):
+// an art's strike told as a spell's figure is melee (deathhold.go).
+func (w *World) mercHitTookAsLocked(ms *mercState, t *NPC, n int, kind numberKind, class hitClass, now time.Time) (killed bool, took int) {
 	owner, m := ms.owner, ms.npc
 	if w.npcsApartLocked(m, t) {
 		return false, 0 // across the water's edge: its melee, shots, throws, spells and their ticks lost (water.go)
@@ -443,7 +449,7 @@ func (w *World) mercHitTookLocked(ms *mercState, t *NPC, n int, kind numberKind,
 		w.dummyEngagedLocked(t, m.ServerID, n, now)
 		return false, n
 	}
-	n = w.npcTakesLocked(t, n, now)             // nothing while held at 1 (deathhold.go)
+	n = w.npcTakesAsLocked(t, n, now, class)    // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the hirer's
 	t.HP = max(t.HP-n, 0)
 	tell()

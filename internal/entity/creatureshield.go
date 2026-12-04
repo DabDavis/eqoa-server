@@ -45,7 +45,7 @@ func shieldResistStat(s string) Stat {
 // round. Called after the hit, while the creature stands.
 func (w *World) creatureShieldLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
 	t := npc.tmpl
-	if t == nil || t.ShieldDamage <= 0 || npc.Dead || p.IsDead() {
+	if t == nil || t.ShieldDamage <= 0 || npc.Dead || p.IsDead() || npc.skyTwinsHolds() { // an immune Sky Twin answers nothing (skytwinssides.go)
 		return false
 	}
 	if k := p.Swing.Kind; k >= swingRange1 && k <= swingRange4 {
@@ -83,7 +83,7 @@ func (w *World) creatureShieldLocked(sess *session.Session, p *Player, npc *NPC,
 // reports whether the pet died of it, which ends the pet's round.
 func (w *World) creatureShieldOnPetLocked(ps *petState, npc *NPC, now time.Time) bool {
 	t, pet := npc.tmpl, ps.npc
-	if t == nil || t.ShieldDamage <= 0 || npc.Dead || pet.Dead {
+	if t == nil || t.ShieldDamage <= 0 || npc.Dead || pet.Dead || npc.skyTwinsHolds() {
 		return false
 	}
 	taken := npc.shared(t.ShieldDamage)

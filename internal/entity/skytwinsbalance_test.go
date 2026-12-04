@@ -300,6 +300,7 @@ func TestSkyTwinsResetsClearTheLockedBonuses(t *testing.T) {
 				if f := m.in.skyTwins; f.active || f.locked != 0 || f.healthBonus != [2]float64{} || f.defeated != [2]bool{} {
 					t.Fatalf("the reset left %+v", f)
 				}
+				skyTwinsPastGates(m.in.skyTwins) // the next pull's hits past 75% (skytwinssides.go)
 				w.updateAggro(m.twin(first), p.ServerID, 10)
 				skyTwinsApart(m.twin(0), m.twin(1), skyTwinsNeutral)
 				w.encounterSystem(m.now.Add(time.Minute))
@@ -335,6 +336,7 @@ func TestSkyTwinsRestartClearsTheLockedBonuses(t *testing.T) {
 	if m.in = m.w.dungeons.insts[id]; m.in == nil || m.in.skyTwins == nil {
 		t.Fatal("the restart lost the fight")
 	}
+	skyTwinsPastGates(m.in.skyTwins) // hits past 75% (skytwinssides.go)
 	m.w.OnKill(func(c KillCredit) { m.drops = append(m.drops, c.HeroicBoss) })
 	check := func(when string, i, takes, deals int) {
 		t.Helper()
@@ -381,9 +383,10 @@ func skyTwinsHeroicHP(talon, bulwark *NPC) {
 	bulwark.HP, bulwark.MaxHP = skyTwinsBulwarkHP, skyTwinsBulwarkHP
 }
 
-// The healthier twin's bonus starts at a gap of exactly 2 points and is the
-// whole gap, whichever twin it is and whatever their health.
-func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
+// The healthier twin's bonus starts at a gap of exactly 1 point (the owner,
+// 2026-12-04; 2 before) and is the whole gap, whichever twin it is and
+// whatever their health.
+func TestSkyTwinsGapBonusStartsAtOnePoint(t *testing.T) {
 	r := newSkyTwins(t, 1)
 	in := enterSkyTwins(t, r, 0)
 	w, f := r.w, in.skyTwins
@@ -417,17 +420,17 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 		for _, tc := range []struct {
 			gap  int // in hundredths of a point
 			want float64
-		}{{0, 0}, {100, 0}, {199, 0}, {200, 0.02}, {201, 0.0201}, {250, 0.025}, {300, 0.03}, {500, 0.05}, {2000, 0.2},
-			{199, 0}, {200, 0.02}, {100, 0}} { // and back and forth over the line
+		}{{0, 0}, {50, 0}, {99, 0}, {100, 0.01}, {101, 0.0101}, {250, 0.025}, {300, 0.03}, {500, 0.05}, {2000, 0.2},
+			{99, 0}, {100, 0.01}, {50, 0}} { // and back and forth over the line
 			for _, under := range []int{0, 1, 5000, 8000} {
 				lead.HP, trail.HP = under+tc.gap, 3*under
 				check(fmt.Sprintf("%s %.2f points over %.2f%%", lead.Name, float64(tc.gap)/100, float64(under)/100), ahead, tc.want)
 			}
 		}
 	}
-	for percent := 2; percent <= 100; percent++ { // 0.52 - 0.50 and the like
-		twins[0].HP, twins[0].MaxHP, twins[1].HP, twins[1].MaxHP = percent, 100, percent-2, 100
-		check(fmt.Sprintf("%d%% and %d%%", percent, percent-2), 0, 0.02)
+	for percent := 1; percent <= 100; percent++ { // 0.51 - 0.50 and the like
+		twins[0].HP, twins[0].MaxHP, twins[1].HP, twins[1].MaxHP = percent, 100, percent-1, 100
+		check(fmt.Sprintf("%d%% and %d%%", percent, percent-1), 0, 0.01)
 	}
 
 	// At the raid's health, one hit point moves Talon's share by 0.00008
@@ -438,9 +441,9 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 		lead, trail := twins[ahead], twins[1-ahead]
 		for _, down := range []float64{0, 0.25, 0.5, 0.97} {
 			lead.HP = int(float64(lead.MaxHP) * (1 - down))
-			// the trailing twin's most at 2 points or more behind: the
-			// floor of its maximum times the leader's share less 0.02
-			most := int((100*int64(lead.HP) - 2*int64(lead.MaxHP)) * int64(trail.MaxHP) / (100 * int64(lead.MaxHP)))
+			// the trailing twin's most at 1 point or more behind: the
+			// floor of its maximum times the leader's share less 0.01
+			most := int((100*int64(lead.HP) - int64(lead.MaxHP)) * int64(trail.MaxHP) / (100 * int64(lead.MaxHP)))
 			for _, hp := range []int{most, most + 1} {
 				trail.HP = hp
 				gap := float64(lead.HP)/float64(lead.MaxHP) - float64(hp)/float64(trail.MaxHP)
@@ -448,7 +451,7 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 				if hp > most {
 					want = 0
 				}
-				if math.Abs(gap-0.02) > 1.0/float64(trail.MaxHP) {
+				if math.Abs(gap-0.01) > 1.0/float64(trail.MaxHP) {
 					t.Fatalf("a gap of %v is not next to the line", gap)
 				}
 				check(fmt.Sprintf("%s at %d, the other at %d", lead.Name, lead.HP, hp), ahead, want)
@@ -456,7 +459,7 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 		}
 		lead.HP, trail.HP = lead.MaxHP, trail.MaxHP
 	}
-	// No hit points of those two maxima are exactly 2 points apart, so try
+	// No hit points of those two maxima are exactly 1 point apart, so try
 	// each against a round one, at a fifth of its own, which is whole.
 	for i, n := range twins {
 		skyTwinsHeroicHP(twins[0], twins[1])
@@ -466,8 +469,8 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 			hp, others, ahead int
 			want              float64
 		}{
-			{fifth - 1, 1800, i, 0}, {fifth, 1800, i, 0.02}, {fifth + 1, 1800, i, 0.02 + point},
-			{fifth + 1, 2200, 1 - i, 0}, {fifth, 2200, 1 - i, 0.02}, {fifth - 1, 2200, 1 - i, 0.02 + point},
+			{fifth - 1, 1900, i, 0}, {fifth, 1900, i, 0.01}, {fifth + 1, 1900, i, 0.01 + point},
+			{fifth + 1, 2100, 1 - i, 0}, {fifth, 2100, 1 - i, 0.01}, {fifth - 1, 2100, 1 - i, 0.01 + point},
 		} {
 			n.HP, other.HP = tc.hp, tc.others
 			check(fmt.Sprintf("%s at %d, the other at %d of 10000", n.Name, tc.hp, tc.others), tc.ahead, tc.want)
@@ -476,18 +479,18 @@ func TestSkyTwinsGapBonusStartsAtTwoPoints(t *testing.T) {
 }
 
 // The first death goes by the same line: the dead twin counts as 0%, so a
-// survivor under 2% keeps no health bonus, and from 2% its exact health. The
+// survivor under 1% keeps no health bonus, and from 1% its exact health. The
 // distance bonus locks in either way and multiplies with it.
-func TestSkyTwinsSurvivorHealthBonusStartsAtTwoPercent(t *testing.T) {
+func TestSkyTwinsSurvivorHealthBonusStartsAtOnePercent(t *testing.T) {
 	const hit = 1_000_000
 	for first := range 2 {
 		for _, tc := range []struct {
 			hp, most int
 			want     float64
 		}{
-			{1, 10_000, 0}, {199, 10_000, 0}, {200, 10_000, 0.02}, {201, 10_000, 0.0201}, {250, 10_000, 0.025}, {10_000, 10_000, 1},
-			{26_000, skyTwinsTalonHP, 0}, {26_001, skyTwinsTalonHP, 26_001.0 / skyTwinsTalonHP},
-			{59_999, skyTwinsBulwarkHP, 0}, {60_000, skyTwinsBulwarkHP, 60_000.0 / skyTwinsBulwarkHP},
+			{1, 10_000, 0}, {99, 10_000, 0}, {100, 10_000, 0.01}, {101, 10_000, 0.0101}, {250, 10_000, 0.025}, {10_000, 10_000, 1},
+			{13_000, skyTwinsTalonHP, 0}, {13_001, skyTwinsTalonHP, 13_001.0 / skyTwinsTalonHP},
+			{29_999, skyTwinsBulwarkHP, 0}, {30_000, skyTwinsBulwarkHP, 30_000.0 / skyTwinsBulwarkHP},
 		} {
 			for _, place := range []struct{ distance, bonus float64 }{
 				{skyTwinsClose, skyTwinsDistanceMax}, {skyTwinsNeutral, 0}, {skyTwinsFar, -skyTwinsDistanceMax},
@@ -520,7 +523,7 @@ func TestSkyTwinsSurvivorHealthBonusStartsAtTwoPercent(t *testing.T) {
 // when it changes sides, and says it is over once it has stayed so. Whatever
 // it names is the bonus in force, and no boundary makes it repeat itself.
 func TestSkyTwinsGapLines(t *testing.T) {
-	const over = "The health gap is under 2%. Neither twin gets a bonus from it."
+	const over = "The health gap is under 1%. Neither twin gets a bonus from it."
 	for ahead := range 2 {
 		r := newSkyTwins(t, 1)
 		in := enterSkyTwins(t, r, 0)
@@ -558,10 +561,10 @@ func TestSkyTwinsGapLines(t *testing.T) {
 				t.Errorf("twin %d ahead, step %d at %g points: chat has not named the bonus %v", ahead, n, points, b)
 			}
 		}
-		for _, points := range []float64{0, 1, 1.9, 1.99} {
+		for _, points := range []float64{0, 0.5, 0.9, 0.99} {
 			check(points, "")
 		}
-		check(2, "2")
+		check(1, "1")
 		check(2.5, "")
 		check(9.9, "")
 		check(10, "10")
@@ -573,21 +576,21 @@ func TestSkyTwinsGapLines(t *testing.T) {
 		check(4.9, "4.9")
 		check(10, "10")
 		check(20.5, "20.5")
-		check(1.9, "")
-		check(1.9, "")
-		check(1.9, "over")
-		check(1.9, "")
-		check(1.9, "")
-		check(2, "2")
-		for range 10 { // about 2 points
-			check(1.9, "")
-			check(2.1, "")
-			check(1.9, "")
-			check(1.9, "")
-			check(2, "")
+		check(0.9, "")
+		check(0.9, "")
+		check(0.9, "over")
+		check(0.9, "")
+		check(0.9, "")
+		check(1, "1")
+		for range 10 { // about 1 point
+			check(0.9, "")
+			check(1.1, "")
+			check(0.9, "")
+			check(0.9, "")
+			check(1, "")
 		}
 		check(-2.5, "2.5")
-		check(-1.9, "")
+		check(-0.9, "")
 		check(2.5, "2.5")
 	}
 }

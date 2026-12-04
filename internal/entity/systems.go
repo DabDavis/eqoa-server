@@ -230,9 +230,9 @@ func (w *World) aiSystem(now time.Time) {
 			npc.loseDueHits(now)
 			continue
 		}
-		if npc.mythic != nil && w.mythicHoldsLocked(npc, now) {
-			// a scripted fight's boss shielded at a gate, or round his breath's impact: no swing, his hate
-			// kept (mythicnagafen.go)
+		if npc.mythic != nil && w.mythicHoldsLocked(npc, now) || npc.skyTwinsHolds() {
+			// a scripted fight's boss shielded at a gate, or round his breath's impact; a Sky Twin gone
+			// home at 75% (skytwinssides.go): no swing, his hate kept (mythicnagafen.go)
 			npc.stopMoving()
 			npc.loseDueHits(now)
 			continue

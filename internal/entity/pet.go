@@ -1369,7 +1369,7 @@ func (w *World) petTauntLocked(ps *petState, t *NPC, now time.Time) bool {
 	log.Printf("Pet: %s's %q taunts %s (round %d)", ps.owner.Name, pet.Name, t.Name, ps.rounds)
 	w.showPetTauntLocked(pet, t.ServerID)
 	pet.LastCombatTime = now
-	return w.petDamageLocked(ps, t, n, now, numberSpell) // an ability's hit (numbertags.go)
+	return w.petDamageAsLocked(ps, t, n, now, numberSpell, hitMelee) // an ability's hit (numbertags.go): a strike
 }
 
 // petTauntFX is the visual a pet's taunt shows on its target: the Taunt
@@ -1435,19 +1435,35 @@ func (w *World) charmedHitLocked(pet, t *NPC, intn func(int) int) int {
 // pet's: numbertags.go), the target's hate for the pet, and on a kill the
 // owner's XP and faction hits. It reports a kill.
 func (w *World) petDamageLocked(ps *petState, t *NPC, n int, now time.Time, kind numberKind) bool {
-	return w.petLandHitLocked(ps, t, n, now, true, kind)
+	return w.petLandHitAsLocked(ps, t, n, now, true, kind, hitClassOf(kind))
+}
+
+// petDamageAsLocked is petDamageLocked of a hit on the side class (hitClass): an
+// ability's strike told as a spell's figure is melee (deathhold.go).
+func (w *World) petDamageAsLocked(ps *petState, t *NPC, n int, now time.Time, kind numberKind, class hitClass) bool {
+	return w.petLandHitAsLocked(ps, t, n, now, true, kind, class)
 }
 
 // petLandHitLocked is petDamageLocked, balanced or landing as it is (a
 // templated pet's taunt of a fixed figure: pettemplate.go).
 func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind) bool {
-	killed, _ := w.petHitTookLocked(ps, t, n, now, balanced, kind)
+	return w.petLandHitAsLocked(ps, t, n, now, balanced, kind, hitClassOf(kind))
+}
+
+// petLandHitAsLocked is petLandHitLocked of a hit on the side class.
+func (w *World) petLandHitAsLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind, class hitClass) bool {
+	killed, _ := w.petHitTookAsLocked(ps, t, n, now, balanced, kind, class)
 	return killed
 }
 
 // petHitTookLocked is petLandHitLocked's hit. It reports the damage too, not
 // cut to the hit points left (tapTake).
 func (w *World) petHitTookLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind) (killed bool, took int) {
+	return w.petHitTookAsLocked(ps, t, n, now, balanced, kind, hitClassOf(kind))
+}
+
+// petHitTookAsLocked is petHitTookLocked of a hit on the side class.
+func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind, class hitClass) (killed bool, took int) {
 	owner, pet := ps.owner, ps.npc
 	if w.npcsApartLocked(pet, t) {
 		return false, 0 // across the water's edge: its melee, spells and their ticks lost (water.go)
@@ -1489,7 +1505,7 @@ func (w *World) petHitTookLocked(ps *petState, t *NPC, n int, now time.Time, bal
 	if t.duelHeld() {
 		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
-	n = w.npcTakesLocked(t, n, now)             // nothing while held at 1 (deathhold.go)
+	n = w.npcTakesAsLocked(t, n, now, class)    // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the owner's
 	t.HP = max(t.HP-n, 0)
 	tell()

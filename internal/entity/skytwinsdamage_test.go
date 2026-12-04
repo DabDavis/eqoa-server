@@ -488,13 +488,13 @@ func TestSkyTwinsDealEveryKindOfDamageOnce(t *testing.T) {
 			{"20 points ahead, close", skyTwinsClose, 8000, 6000, 1560},
 			{"20 points ahead, far", skyTwinsFar, 8000, 6000, 840},
 			{"20 points behind, close", skyTwinsClose, 6000, 8000, 1300},
-			{"1.99 points ahead", skyTwinsNeutral, 8000, 7801, 1000},
-			{"2 points ahead, close", skyTwinsClose, 8000, 7800, 1326},
+			{"0.99 points ahead", skyTwinsNeutral, 8000, 7901, 1000},
+			{"1 point ahead, close", skyTwinsClose, 8000, 7900, 1313},
 			{"the survivor at 80%, close", skyTwinsClose, 8000, deadOther, 2340},
 			{"the survivor at 80%, halfway", skyTwinsNeutral, 8000, deadOther, 1800},
 			{"the survivor at 80%, far", skyTwinsFar, 8000, deadOther, 1260},
-			{"the survivor at 1.99%, close", skyTwinsClose, 199, deadOther, 1300},
-			{"the survivor at 2%, far", skyTwinsFar, 200, deadOther, 714},
+			{"the survivor at 0.99%, close", skyTwinsClose, 99, deadOther, 1300},
+			{"the survivor at 1%, far", skyTwinsFar, 100, deadOther, 707},
 		} {
 			s := newSkyTwinsSide(t)
 			w, now := s.w, s.now

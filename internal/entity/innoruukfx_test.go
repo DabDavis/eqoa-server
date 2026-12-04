@@ -196,7 +196,7 @@ func TestAKillSaysItsLine(t *testing.T) {
 		t.Fatalf("the control, a foe of his killed by his add (dead %v): the line said", pyro.Dead)
 	}
 	brute.HP = 1
-	r.w.castFoeHitLocked(guard, brute, 10, "Kick", r.at(time.Second))
+	r.w.castFoeHitLocked(guard, brute, 10, "Kick", hitMelee, r.at(time.Second))
 	if lines := linesOf(drain(sess)); !brute.Dead || !hasLine(lines, "Gnoll Guard: Dax got dunked again") {
 		t.Errorf("the brute killed (dead %v): heard %q", brute.Dead, lines)
 	}

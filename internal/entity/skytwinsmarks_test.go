@@ -41,6 +41,9 @@ func (m *skyTwinsMarks) kill(n *NPC, blow func(*skyTwinsMarks, *NPC), want ...st
 		m.t.Fatalf("%s was dead already", n.Name)
 	}
 	n.HP, m.drops = 1, nil
+	if f := n.skyTwins; f != nil && f.phase.stage[f.index(n)] == twinFights {
+		f.phase.stage[f.index(n)] = twinBack // a blow past its 75% (skytwinssides.go)
+	}
 	blow(m, n)
 	if !n.Dead || !slices.Equal(m.drops, want) {
 		m.t.Fatalf("%s (dead %v) dropped %q, want %q", n.Name, n.Dead, m.drops, want)

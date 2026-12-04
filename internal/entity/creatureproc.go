@@ -286,7 +286,7 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 	land := func(name string, dmg int, resist Stat, fx uint32) bool {
 		taken := -creatureResists(resist, foe, -dmg, now)
 		w.broadcastNPCSwingLocked(npc, foe.ServerID, 0, fx)
-		w.castFoeHitLocked(npc, foe, taken, name, now)
+		w.castFoeHitLocked(npc, foe, taken, name, hitSpell, now)
 		return foe.Dead
 	}
 	if t.ProcChance > 0 && t.ProcDamage > 0 && templateIntn(100) < t.ProcChance &&
@@ -313,7 +313,7 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 		take := v.tapOf(npc)
 		taken := -creatureResists(v.resist, foe, -take, now)
 		w.veilLookLocked(npc, foe.ServerID, v)
-		took := w.castFoeHitLocked(npc, foe, taken, v.name, now)
+		took := w.castFoeHitLocked(npc, foe, taken, v.name, hitSpell, now)
 		w.veilHealLocked(npc, v, foe.tapTake(taken, took), nil)
 		if foe.Dead {
 			return true

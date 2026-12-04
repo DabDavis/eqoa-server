@@ -77,7 +77,7 @@ func (s *skyTwinsSide) marks() (out []*NPC) {
 func (s *skyTwinsSide) movePlayer(p *Player, x, y, z float32) { skyTwinsStep(s.w, p, x, y, z) }
 
 // The warning from its clock to its end: one line, a ring of marks that follows
-// the twin and casts once, no damage until it lands, and the next one 32 s on.
+// the twin and casts once, no damage until it lands, and the next one 16 s on.
 func TestSkyTwinsRampageWarning(t *testing.T) {
 	for i, name := range []string{"Talon", "Bulwark"} {
 		t.Run(name, func(t *testing.T) {
@@ -167,13 +167,14 @@ func TestSkyTwinsRampageWarning(t *testing.T) {
 			if got := len(s.marks()); got != 0 {
 				t.Fatalf("%d marks left", got)
 			}
-			turn(first + 32*time.Second - time.Millisecond)
+			next := 32 * time.Second / skyTwinsRampageFaster // its template's 32 s, twice as often
+			turn(first + next - time.Millisecond)
 			if f.rampage != 0 || s.took() != each {
-				t.Fatal("the next came less than 32 s after it")
+				t.Fatalf("the next came less than %v after it", next)
 			}
-			turn(first + 32*time.Second)
-			if f.rampage == 0 || !f.rampageLands.Equal(lands.Add(32*time.Second)) {
-				t.Fatal("the next does not land 32 s after it")
+			turn(first + next)
+			if f.rampage == 0 || !f.rampageLands.Equal(lands.Add(next)) {
+				t.Fatalf("the next does not land %v after it", next)
 			}
 		})
 	}

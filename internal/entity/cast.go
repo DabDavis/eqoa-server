@@ -1188,6 +1188,14 @@ func (w *World) queueHandsBackLocked(caster *Player) {
 // Must be called WITHOUT the lock.
 func (w *World) runHandsBack() {
 	w.mu.Lock()
+	back, fn := w.takeHandsBackLocked()
+	w.mu.Unlock()
+	handPlayers(back, fn)
+}
+
+// takeHandsBackLocked empties the hands-back queue: those whose hands go back
+// (no cast begun, not dead) and the hook. Must be called with the lock held.
+func (w *World) takeHandsBackLocked() ([]respawnDue, HandsBackFunc) {
 	due, fn := w.handsBack, w.onHandsBack
 	w.handsBack = nil
 	back := due[:0]
@@ -1196,13 +1204,7 @@ func (w *World) runHandsBack() {
 			back = append(back, d)
 		}
 	}
-	w.mu.Unlock()
-	if fn == nil {
-		return
-	}
-	for _, d := range back {
-		fn(d.sess, d.p)
-	}
+	return back, fn
 }
 
 // castTargetsLocked is whom a cast will land on, or the line refusing it.

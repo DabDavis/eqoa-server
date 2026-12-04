@@ -394,7 +394,7 @@ func TestTheTickRunsTheGuardsLook(t *testing.T) {
 	f.hitsNear(wolf)
 	for i := 0; i < aggroScanTicks && g.CurrentEnemy == 0; i++ {
 		f.now = f.now.Add(100 * time.Millisecond)
-		f.w.tickLocked(f.now)
+		f.w.tickLocked(f.now, nil)
 	}
 	if g.CurrentEnemy != wolf.ServerID {
 		t.Errorf("%d ticks on the guard has not taken the wolf on (enemy %d)", aggroScanTicks, g.CurrentEnemy)

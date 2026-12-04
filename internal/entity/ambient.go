@@ -84,7 +84,7 @@ func (w *World) SetAmbientLines(f func() ([]database.NPCDialogLine, error)) {
 // most one read in flight and apply the result on a subsequent world tick.
 func (w *World) runAmbient(now time.Time) {
 	w.mu.RLock()
-	idle := w.ambient.pending == nil && (w.ambient.lines == nil || now.Sub(w.ambient.at) < ambientEvery)
+	idle := w.ambientIdleLocked(now)
 	w.mu.RUnlock()
 	if idle {
 		return
@@ -119,6 +119,22 @@ func (w *World) runAmbient(now time.Time) {
 		read.lines, read.err = ambientLines(rows), err
 		close(read.done)
 	}()
+}
+
+// ambientIdleLocked reports nothing for runAmbient to do at now: no read to
+// start (none due, or no reader) and none finished to apply (a read still
+// running is looked at again next turn). Must be called with the lock held.
+func (w *World) ambientIdleLocked(now time.Time) bool {
+	a := &w.ambient
+	if read := a.pending; read != nil {
+		select {
+		case <-read.done:
+			return false
+		default:
+			return true
+		}
+	}
+	return a.lines == nil || now.Sub(a.at) < ambientEvery
 }
 
 // AmbientSay is one look at the speakers (the file's comment): each NPC near a

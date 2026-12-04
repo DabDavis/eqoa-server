@@ -121,6 +121,13 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 	}
 	if r.Shutaki {
 		out = append(out, shutakiMistArt()...)
+		for _, id := range []uint32{ShutakiPoisonFog, ShutakiLightningFog} {
+			bank, err := shutakiHallFog(card, id)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, bank)
+		}
 	}
 	if r.AssassinSmoke {
 		out = append(out, assassinCloudArt()...)

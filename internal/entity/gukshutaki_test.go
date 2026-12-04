@@ -66,9 +66,11 @@ func TestShutakiMists(t *testing.T) {
 		drain(r.ss[0])
 		drain(r.ss[1])
 		anchor := w.objectIDSeenByLocked(r.ss[0], f.fog[0].id)
+		model := int64(worlds.ShutakiPoisonFog)
 		fx := worlds.ShutakiPoisonCloud
 		if f.color == shutakiBlue {
 			fx = worlds.ShutakiStormCloud
+			model = worlds.ShutakiLightningFog
 		}
 		for _, step := range []struct {
 			after time.Duration
@@ -101,8 +103,8 @@ func TestShutakiMists(t *testing.T) {
 		}
 		for _, m := range f.fog {
 			n := w.NPCs[m.id]
-			if n == nil || n.Y != shutakiFloor || n.ModelID != worlds.ShutakiMistAnchor || !n.NoSelect {
-				t.Fatal("missing hidden floor emitter")
+			if n == nil || n.Y != shutakiFloor || n.ModelID != model || !n.NoSelect {
+				t.Fatal("missing full-width floor fog")
 			}
 		}
 		for _, bed := range shutakiBeds {
@@ -217,13 +219,13 @@ func TestShutakiRecallWipeAndScope(t *testing.T) {
 	}
 }
 
-func TestShutakiLocalMistVisibleInCrowd(t *testing.T) {
+func TestShutakiHallMistVisibleInCrowd(t *testing.T) {
 	r, in, boss := shutakiRig(t, "heirloom")
 	w, p := r.w, r.ps[0]
 	if !w.TalkShutaki(p, boss.ServerID) {
 		t.Fatal("encounter did not start")
 	}
-	w.putAtLocked(p, 14, 24690, -2, 28991)
+	w.putAtLocked(p, 14, 24704, -2, 28991)
 	for i := 0; i < 32; i++ {
 		n := &NPC{ServerID: w.allocFreeIDLocked(), World: 14, Instance: in.id, X: p.X, Y: p.Y, Z: p.Z, HP: 1, MaxHP: 1}
 		w.putNPCLocked(n)
@@ -232,19 +234,20 @@ func TestShutakiLocalMistVisibleInCrowd(t *testing.T) {
 	w.spellHitLocked(p, r.ss[0], boss, 5000, numberProc)
 	f := in.shutaki
 	w.stepShutakiLocked(in, f.start.Add(mythicBreathWarn))
-	w.visibilitySystem()
-	view := GetOrCreateVisibility(r.ss[0]).ChannelEntity
-	found := 0
-	for _, bank := range f.fog {
-		if distXZ(bank.x, bank.z, p.X, p.Z) <= 9 {
-			found++
-			if bank.id == 0 || !slices.Contains(view, bank.id) {
-				t.Fatalf("nearby mist bank missing from player's channels: %v", bank)
+	for _, x := range []float32{24704, 24674} {
+		w.putAtLocked(p, 14, x, -2, 28991)
+		w.visibilitySystem()
+		view := GetOrCreateVisibility(r.ss[0]).ChannelEntity
+		for i, bed := range shutakiBeds {
+			if distXZ(bed.x, bed.z, p.X, p.Z) <= 5 && !slices.Contains(view, f.props[i]) {
+				t.Fatalf("player at %v missing nearby cover at %+v", x, bed)
 			}
 		}
-	}
-	if found < 2 {
-		t.Fatal("expected overlapping banks near the player")
+		for _, bank := range f.fog {
+			if bank.id == 0 || !slices.Contains(view, bank.id) {
+				t.Fatalf("player at %v missing fog at %v", x, bank.x)
+			}
+		}
 	}
 }
 
@@ -274,5 +277,31 @@ func TestShutakiHealthSurvivesTemplateAndBalanceReloads(t *testing.T) {
 	w.applyBalanceLocked(boss)
 	if want := (5*row.MaxHP + 1) / 2; boss.MaxHP != want || boss.HP != want {
 		t.Fatalf("balance reload: source %d, test copy %d/%d, want %d", row.MaxHP, boss.HP, boss.MaxHP, want)
+	}
+}
+
+func TestShutakiWaveFromPulledPosition(t *testing.T) {
+	for _, origin := range []float32{24674, 24688, 24704} {
+		r, in, boss := shutakiRig(t, "heirloom")
+		w, p := r.w, r.ps[0]
+		w.TalkShutaki(p, boss.ServerID)
+		boss.X = origin
+		w.spellHitLocked(p, r.ss[0], boss, 5000, numberProc)
+		f := in.shutaki
+		boss.X = 24676 // displacement after the cast must not redirect the wave
+		if len(f.fog) != 8 {
+			t.Fatalf("got %d banks", len(f.fog))
+		}
+		for tick := range 9 {
+			w.stepShutakiLocked(in, f.start.Add(time.Duration(tick)*500*time.Millisecond))
+			for i, bank := range f.fog {
+				left := float32(24673 + 4*i)
+				right := left + 4
+				want := left <= origin+float32(4*tick) && right >= origin-float32(4*tick)
+				if (bank.id != 0) != want || bank.x != left+2 || bank.z != 28991 {
+					t.Fatalf("origin %v tick %d: bank %d = %+v, want active %v", origin, tick, i, bank, want)
+				}
+			}
+		}
 	}
 }

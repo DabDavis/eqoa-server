@@ -18,6 +18,8 @@ const (
 	shutakiBlue            = -300
 	shutakiRadius float32  = worlds.ShutakiBedRadius
 	shutakiPulses          = 3
+	shutakiWest            = 24673
+	shutakiEast            = 24705
 )
 
 type sporeBed struct {
@@ -34,7 +36,7 @@ var shutakiBeds = [...]sporeBed{
 var shutakiTints = []database.NPCTint{
 	{Name: "green sporecaps", Color: 0x5AFF68FF, Glow: 0x18DF4AFF, AuraKind: database.AuraShell},
 	{Name: "blue sporecaps", Color: 0x407FFFFF, Glow: 0x3979FFFF, AuraKind: database.AuraShell},
-	{Name: "shutaki (mistform)", Color: 0xA0B6C480, Glow: 0x65808060, AuraKind: database.AuraShell},
+	{Name: "shutaki (mistform)", Color: 0xA0B6C480},
 }
 
 type mistPoint struct {
@@ -49,12 +51,13 @@ type shutakiFight struct {
 	props                   []EntityID
 	floors                  [len(shutakiBeds)]EntityID
 	fog                     []mistPoint
+	originX                 float32
 	quarters, color, pulses int
 	start, next             time.Time
 }
 
 func shutakiHall(x, y, z float32) bool {
-	return x >= 24673 && x <= 24705 && z >= 28987 && z <= 28995 && y >= shutakiFloor-1 && y < 4
+	return x >= shutakiWest && x <= shutakiEast && z >= 28987 && z <= 28995 && y >= shutakiFloor-1 && y < 4
 }
 
 func shutakiCover(x, y, z float32) int {
@@ -248,8 +251,8 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 		f.color = -f.color
 	}
 	f.start, f.next, f.pulses = now, now.Add(mythicBreathWarn), 0
-	f.fog = append(f.fog, mistPoint{x: b.X, z: b.Z})
-	for x := float32(24675.5); x <= 24702.5; x += 4.5 {
+	f.originX = max(shutakiWest, min(b.X, shutakiEast))
+	for x := float32(shutakiWest + worlds.ShutakiFogHalfLength); x < shutakiEast; x += 2 * worlds.ShutakiFogHalfLength {
 		f.fog = append(f.fog, mistPoint{x: x, z: 28991})
 	}
 	b.shutakiMist = true
@@ -290,21 +293,23 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	// The leading edge travels eight units per second from the boss. The
-	// anchors follow the leading edge and release drifting ground-level spores.
+	// full-width banks keep scrolling after the front passes.
 	element := StatPR
 	fx := worlds.ShutakiPoisonCloud
+	model := int64(worlds.ShutakiPoisonFog)
 	attack := "Emerald Blight"
 	if f.color == shutakiBlue {
 		element = StatLR
 		fx = worlds.ShutakiStormCloud
+		model = worlds.ShutakiLightningFog
 		attack = "Cobalt Sporestorm"
 	}
 	ending := f.pulses == shutakiPulses-1 && !now.Before(f.next)
 	radius := float32(now.Sub(f.start).Seconds()) * 8
 	for i := range f.fog {
 		m := &f.fog[i]
-		if m.id == 0 && distXZ(m.x, m.z, b.X, b.Z) <= radius {
-			m.id = w.shutakiPropLocked(b, attack, worlds.ShutakiMistAnchor, m.x, m.z, 1)
+		if m.id == 0 && absf(m.x-f.originX) <= radius+worlds.ShutakiFogHalfLength {
+			m.id = w.shutakiPropLocked(b, attack, model, m.x, m.z, 1)
 			w.NPCs[m.id].NoSelect = true
 			// Let the visibility pass send the actor before its first effect.
 			m.nextCloud = now.Add(200 * time.Millisecond)

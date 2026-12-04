@@ -883,6 +883,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 		w.sendColoredLocked(sess, why, castRefusalRGB)
 		return false
 	}
+	reliveScaleSpell(p, &spell) // above the Relive level: its figures scaled down to it (relivescale.go)
 	targets, refusal, fizzle := w.castRefusalLocked(sess, p, &spell, targetObjectID, now, true)
 	if refusal == MoogieOutmatched {
 		// a harmful spell at Mr. Moogie: the first warned, one within MoogieAgainWindow after it

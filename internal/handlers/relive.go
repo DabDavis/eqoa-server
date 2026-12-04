@@ -17,11 +17,12 @@ import (
 // not in world 14; and to one reliving "Return to level 60". /relive end (#relive end, a PS2's
 // /t relive end) ends it too.
 //
-//   - Refused while anything worn but an heirloom asks a level above the one picked: the line names it.
 //   - While reliving the character plays as the Relive level for everything the level decides
 //     (entity/marks.go): its experience fills the Relive level's bar, a death's debt is the Relive
-//     level's, its masteries sleep, a spell above the Relive level is refused; every save writes the
-//     true 60 (and the Relive's row beside it), and a login while reliving relives.
+//     level's, its masteries sleep; its own gear and spells above the Relive level are worn and cast,
+//     scaled down to it (relivegear.go, entity/relivescale.go; the owner, 2026-12-03, Heirloom petition 3890: until
+//     then a Relive was refused while such gear was worn, and such spells were refused); every save
+//     writes the true 60 (and the Relive's row beside it), and a login while reliving relives.
 //   - The Dungeon Warden refuses one reliving (dungeons.go).
 //
 // A Relive's start and end send a MemoryDump where the player stands.
@@ -49,7 +50,6 @@ const (
 	reliveResumeAnswer = "Resume at %d"
 	reliveEndAnswer    = "Return to level 60"
 	reliveAskLevelLine = "At which level will you relive?"
-	reliveWorn         = "Take off what asks more than level %d first: %s."
 	reliveStarted      = "You relive at level %d. Return to level 60 at any Rehabilitator, or with /relive end."
 	reliveEnded        = "You return to level 60. A Rehabilitator can let you resume at level %d."
 	reliveNotNow       = "You do not relive now."
@@ -137,17 +137,16 @@ func (m *HeirloomMarks) answerRelive(sess *session.Session, p *entity.Player, bo
 	return true
 }
 
-// start is a Relive begun at level (a Resume's xp and debt), refused when anything worn but an
-// heirloom asks more.
+// start is a Relive begun at level (a Resume's xp and debt), its gear's view the Relive level's from
+// before the World's level hooks refresh the worn gear (relivegear.go).
 func (m *HeirloomMarks) start(sess *session.Session, p *entity.Player, speaker string, level, xp, debt int) {
 	if !HeirloomMarksOn() {
 		return
 	}
-	if names := m.wornAbove(p.CharServerID, level); len(names) > 0 {
-		marksSay(sess, speaker, fmt.Sprintf(reliveWorn, level, strings.Join(names, ", ")))
-		return
-	}
+	was := m.heir.reliveLevel(p.CharServerID)
+	m.heir.NoteRelive(p.CharServerID, min(max(level, 1), entity.ReliveTop))
 	if why := m.gw.StartRelive(sess, level, xp, debt, m.now()); why != "" {
+		m.heir.NoteRelive(p.CharServerID, was)
 		marksSay(sess, speaker, why)
 		return
 	}
@@ -159,6 +158,7 @@ func (m *HeirloomMarks) start(sess *session.Session, p *entity.Player, speaker s
 
 // end is a Relive ended: back to 60, its row kept for Resume.
 func (m *HeirloomMarks) end(sess *session.Session, p *entity.Player, speaker string) {
+	m.heir.NoteRelive(p.CharServerID, 0) // its gear its own again, before the hooks refresh it
 	s, ok := m.gw.EndRelive(sess)
 	if !ok {
 		if speaker != "" {
@@ -172,30 +172,6 @@ func (m *HeirloomMarks) end(sess *session.Session, p *entity.Player, speaker str
 		m.dump(sess)
 	}
 	SendClientMessage(sess, fmt.Sprintf(reliveEnded, s.Level))
-}
-
-// wornAbove is the names of what a character wears, heirlooms aside, that asks a level above level.
-func (m *HeirloomMarks) wornAbove(serverID uint32, level int) []string {
-	if m.inv == nil {
-		return nil
-	}
-	items, err := m.inv.GetCharacterItems(serverID)
-	if err != nil {
-		return []string{"(your gear could not be read)"}
-	}
-	var out []string
-	for _, it := range items {
-		if it.EquipLoc < 0 || it.Pattern.LevelReq <= level {
-			continue
-		}
-		if m.heir != nil {
-			if _, heirloom := m.heir.def(it.Pattern.PatternID); heirloom {
-				continue
-			}
-		}
-		out = append(out, strings.TrimSpace(it.Pattern.ItemName))
-	}
-	return out
 }
 
 // reliveCommand is /relive [end] (#relive, a PS2's /t relive end).
@@ -244,5 +220,8 @@ func (m *HeirloomMarks) restoreRelive(sess *session.Session, serverID uint32) {
 	if r.Since > 0 {
 		since = time.Unix(r.Since, 0)
 	}
-	m.gw.RestoreRelive(sess, r.Level, r.XPInLevel, r.Debt, since)
+	m.heir.NoteRelive(serverID, min(max(r.Level, 1), entity.ReliveTop)) // before its gear is read
+	if !m.gw.RestoreRelive(sess, r.Level, r.XPInLevel, r.Debt, since) {
+		m.heir.NoteRelive(serverID, 0)
+	}
 }

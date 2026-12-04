@@ -7,17 +7,20 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// ascended.go — Ascended gear's tenth more where a record's figures do not
-// hold it (database/ascended.go: a tuned raid boss's drop is a copy of its
-// record, "Ascended <name>", each stat a tenth more; petition 1446). A
-// weapon's proc and a worn item's hit effect are read by the record's name or
-// id (weaponproc.go, wornshield.go), so an Ascended record's are its base's,
-// read by its base's record and name, and scaled here: their damage, heal and
-// power figures a tenth more (database.AscendedFigure), never their chance.
-// An import's copy of an Ascended record is both: a tenth more, then damped.
+// Weapon and armor procs are read from the base record. Raid drops and
+// crafted items each apply their own bonus before any import damper.
 
-// ascendedItems is every Ascended record's base (copy -> base), nil for none.
+// ascendedItems is the raid and quest Ascended catalog (copy -> base).
 var ascendedItems atomic.Pointer[map[int]int]
+var craftedAscendedItems atomic.Pointer[map[int]int]
+
+type ascendedKind uint8
+
+const (
+	notAscended ascendedKind = iota
+	raidAscended
+	craftedAscended
+)
 
 // SetAscendedItems names the Ascended records (database.AscendedMap), at the
 // start, every minute after (a tool's new records need no restart) and when
@@ -31,12 +34,16 @@ func LoadAscendedItems(db *sql.DB) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	crafted, err := database.CraftedAscendedMap(db)
+	if err != nil {
+		return 0, err
+	}
 	SetAscendedItems(m)
-	return len(m), nil
+	craftedAscendedItems.Store(&crafted)
+	return len(m) + len(crafted), nil
 }
 
-// AscendedBase is the record an Ascended record was made from; false for a
-// record that is none.
+// AscendedBase finds the raid or quest base record used by quest hand-ins.
 func AscendedBase(patternID int) (int, bool) {
 	m := ascendedItems.Load()
 	if m == nil {
@@ -46,7 +53,7 @@ func AscendedBase(patternID int) (int, bool) {
 	return b, ok
 }
 
-// AscendedItems is every Ascended record's base as last read (copy -> base;
+// AscendedItems is the raid and quest Ascended catalog as last read (copy -> base;
 // never written to), nil for none.
 func AscendedItems() map[int]int {
 	if m := ascendedItems.Load(); m != nil {
@@ -57,36 +64,67 @@ func AscendedItems() map[int]int {
 
 // IsAscended reports whether a record is an Ascended record.
 func IsAscended(patternID int) bool {
+	if _, ok := craftedAscendedBase(patternID); ok {
+		return true
+	}
 	_, ok := AscendedBase(patternID)
 	return ok
+}
+
+func craftedAscendedBase(patternID int) (int, bool) {
+	if m := craftedAscendedItems.Load(); m != nil {
+		b, ok := (*m)[patternID]
+		return b, ok
+	}
+	return 0, false
 }
 
 // copyRecord is what a record's proc and hit effect are read by and how they
 // scale: an import's copy is its base's, damped; an Ascended record its base's
 // (by its base's name), a tenth more; an import of an Ascended record both.
-func copyRecord(patternID int, name string) (record int, lookup string, imported, ascended bool) {
+func copyRecord(patternID int, name string) (record int, lookup string, imported bool, ascended ascendedKind) {
 	record, lookup = patternID, name
 	if b, ok := ImportedBase(record); ok {
 		record, imported = b, true
 	}
-	if b, ok := AscendedBase(record); ok {
-		record, ascended = b, true
+	if b, ok := craftedAscendedBase(record); ok {
+		record, ascended = b, craftedAscended
+	} else if b, ok := AscendedBase(record); ok {
+		record, ascended = b, raidAscended
+	}
+	if ascended != notAscended {
 		lookup = database.AscendedBaseName(lookup)
 	}
 	return record, lookup, imported, ascended
 }
 
+func (a ascendedKind) figure() func(int) int {
+	if a == craftedAscended {
+		return database.CraftedAscendedFigure
+	}
+	return database.AscendedFigure
+}
+
 // ascended is the proc as an Ascended record's weapon has it.
-func (wp WeaponProc) ascended() WeaponProc {
-	f := database.AscendedFigure
+func (wp WeaponProc) ascended(kind ascendedKind) WeaponProc {
+	f := kind.figure()
 	wp.Damage, wp.DamageTo, wp.Power, wp.RoundMost = f(wp.Damage), f(wp.DamageTo), f(wp.Power), f(wp.RoundMost)
+	if kind == craftedAscended {
+		wp.FormStatBy, wp.ScalePct, wp.DebuffBy = f(wp.FormStatBy), f(wp.ScalePct), f(wp.DebuffBy)
+		if wp.Snare || wp.Kind == ProcSnare {
+			wp.SnarePct = min(f(wp.snarePct()), 100)
+		}
+	}
 	return wp
 }
 
 // ascended is the hit effect as an Ascended record's worn item has it.
-func (s WornShield) ascended() WornShield {
-	f := database.AscendedFigure
+func (s WornShield) ascended(kind ascendedKind) WornShield {
+	f := kind.figure()
 	s.Damage, s.DamageTo, s.Heal, s.Power = f(s.Damage), f(s.DamageTo), f(s.Heal), f(s.Power)
 	s.DamageMax, s.HealMax, s.HealPct = f(s.DamageMax), f(s.HealMax), f(s.HealPct)
+	if kind == craftedAscended {
+		s.ResistedHeal = f(s.ResistedHeal)
+	}
 	return s
 }

@@ -2716,7 +2716,8 @@ func writeItemPattern(w *buffer.Writer, e *database.CharInventoryEntry, capes bo
 	protocol.WriteWideString(w, itemNameShown(p))
 	// a copy's own tag ("Aura: Virtuous", database/instanceaura.go) heads
 	// its description, a line of its own: every client's item info shows it
-	protocol.WriteWideString(w, database.InstanceTagged(p.ItemDesc, e.AuraTag, itemDescMax))
+	desc := entity.CraftedProcDescription(p.PatternID, p.ItemDesc)
+	protocol.WriteWideString(w, database.InstanceTagged(desc, e.AuraTag, itemDescMax))
 
 	// Stats: collect non-zero stats as index/value pairs
 	// Index mapping: 0=str 1=sta 2=agi 3=dex 4=wis 5=int 6=cha

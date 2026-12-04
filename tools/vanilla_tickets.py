@@ -26,7 +26,7 @@ AUDIT_CASE = re.compile(r"audit:[0-9]{8}:(?:C[0-9]{2}|G[1-9][0-9]*)")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 FORMAT = "eqoa-reviewed-ticket/1"
 RELEASES = "vanilla_ticket_release"
-CUSTOM_TABLES = {"heirlooms", "itemascended", "spellascended", "itemimported", "heroes_stock", "familiars"}
+CUSTOM_TABLES = {"heirlooms", "itemascended", "spellascended", "itemimported", "heroes_stock", "familiars", "craftascended"}
 LATER_SERVER = re.compile(r"(?<![\w.-])(?:[\w-]+\.)*(?:eqoa\.live|eqoaemu\.com)(?=[:/?#\s]|$)", re.I)
 IDENTITY_FIELDS = {"itempattern": {"itemname"}, "spellpattern": {"spellname"}, "quests": {"name", "giver"},
                    "npcs": {"npc_name", "world", "x_coord", "z_coord"}}

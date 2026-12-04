@@ -626,19 +626,29 @@ func main() {
 		handlers.SetImportedTag(cfg.World.ImportedTag)
 		log.Printf("Items: %d imported gear records at %.0f%% (tag shown: %v)", len(m), database.ImportedShare()*100, cfg.World.ImportedTag)
 	}
-	// The tuned raid bosses' Ascended gear (database/ascended.go, petition
-	// 1446): each record made its base again, its procs and worn hit effects
-	// a tenth more where they are read (entity/ascended.go), the records read
-	// again every minute so tools/ascend_boss_loot.py's new ones need no restart
-	if n, err := database.SyncAscendedCopies(db.DB, time.Now()); err != nil {
-		log.Printf("WARNING: the Ascended records not made their bases again: %v", err)
-	} else if n > 0 {
-		log.Printf("Items: %d Ascended records made their bases again (a base changed)", n)
+	// Sync Ascended equipment before loading the proc catalog. Read the catalog
+	// again every minute so the raid loot tools can still add drops live.
+	ascendedSynced, ascendedSyncErr := database.SyncAscendedCopies(db.DB, time.Now())
+	if ascendedSyncErr != nil {
+		log.Printf("WARNING: the Ascended records not made their bases again: %v", ascendedSyncErr)
+	} else if ascendedSynced > 0 {
+		log.Printf("Items: %d Ascended records made their bases again (a base changed)", ascendedSynced)
+	}
+	if cfg.World.AscendedCrafting {
+		if !strings.EqualFold(strings.TrimSpace(cfg.GM.ShardID), "heirloom") {
+			log.Print("Ascended crafting: requires gm.shard_id=heirloom")
+		} else if ascendedSyncErr != nil {
+			log.Print("Ascended crafting: disabled because the item sync failed")
+		} else if n, err := db.EnableAscendedCrafting(time.Now()); err != nil {
+			log.Printf("Ascended crafting: disabled: %v", err)
+		} else {
+			log.Printf("Ascended crafting: %d recipes", n)
+		}
 	}
 	if n, err := entity.LoadAscendedItems(db.DB); err != nil {
 		log.Printf("WARNING: %v; no Ascended gear is known", err)
 	} else {
-		log.Printf("Items: %d Ascended gear records at +%d%%", n, database.AscendedPercent)
+		log.Printf("Items: %d Ascended gear records", n)
 	}
 	go func() {
 		for range time.Tick(time.Minute) {
@@ -803,7 +813,7 @@ func main() {
 	tauntCtl.SetTell(func(line string) { handlers.TellGMs(sessionMgr, accountStore, nil, line) })
 	handlers.SetTauntAddControl(tauntCtl, cfg.GM.AdminLevel)
 	gameWorld.SetVampireFemaleBody(cfg.World.VampireFemaleBody) // entity/illusion.go
-	gameWorld.SetJumps(cfg.World.Jump) // entity/jump.go, handlers/jump.go
+	gameWorld.SetJumps(cfg.World.Jump)                          // entity/jump.go, handlers/jump.go
 	handlers.SetJumps(cfg.World.Jump)
 	if cfg.World.Jump {
 		log.Printf("Jump: a client that can jumps (world.jump)")

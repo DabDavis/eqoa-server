@@ -83,6 +83,9 @@ func (db *SQLiteDB) ensureCraft() error {
 // (VIClientPart3834C +0x10).
 const CraftSkills = 6
 
+// CraftExperimentMax is how many ingredient units the client's Experiment window holds.
+const CraftExperimentMax = 4
+
 // CraftComponents is how many components each skill's list has
 // (VIWndRecipe::ComponentName, the tables at 0x00CEF118): a recipe's comp
 // indexes it, and one outside it is never shown in the Recipe Book.
@@ -381,37 +384,13 @@ func (db *SQLiteDB) CraftRecipes() (*CraftRecipes, error) {
 	if craftRecipesCache.db == db && time.Since(craftRecipesCache.at) < craftRecipesFor {
 		return craftRecipesCache.recipes, nil
 	}
-	rows, err := db.Query(`SELECT id, skill, comp, level, rarity, name, product, yield, ingredients,
-		difficulty, xp, discover, scroll, description, source FROM craftrecipes ORDER BY id`)
+	filter := `WHERE r.source <> ?`
+	if db.ascendedCrafting.Load() {
+		filter = `LEFT JOIN craftascended a ON a.recipe = r.id
+			WHERE (a.recipe IS NULL AND r.source <> ?) OR a.active = 1`
+	}
+	list, problems, err := readCraftRecipes(db, filter, AscendedCraftSource)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var list []CraftRecipe
-	var problems []string
-	for rows.Next() {
-		var r CraftRecipe
-		var ingredients string
-		var discover int
-		if err := rows.Scan(&r.ID, &r.Skill, &r.Comp, &r.Level, &r.Rarity, &r.Name, &r.Product, &r.Yield,
-			&ingredients, &r.Difficulty, &r.XP, &discover, &r.Scroll, &r.Description, &r.Source); err != nil {
-			return nil, err
-		}
-		r.Discover = discover != 0
-		if r.Ingredients, err = ParseCraftIngredients(ingredients); err != nil {
-			problems = append(problems, fmt.Sprintf("recipe %d %q left out: %v", r.ID, r.Name, err))
-			continue
-		}
-		if p := craftMakeProblems(r); len(p) > 0 {
-			problems = append(problems, fmt.Sprintf("recipe %d %q left out: %s", r.ID, r.Name, strings.Join(p, "; ")))
-			continue
-		}
-		if p := craftShownProblems(r); len(p) > 0 {
-			problems = append(problems, fmt.Sprintf("recipe %d %q: %s", r.ID, r.Name, strings.Join(p, "; ")))
-		}
-		list = append(list, r)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	c := newCraftRecipes(list)
@@ -433,6 +412,42 @@ func (db *SQLiteDB) CraftRecipes() (*CraftRecipes, error) {
 	}
 	craftRecipesCache.recipes, craftRecipesCache.at, craftRecipesCache.db = c, time.Now(), db
 	return c, nil
+}
+
+func readCraftRecipes(db interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, filter string, args ...any) ([]CraftRecipe, []string, error) {
+	rows, err := db.Query(`SELECT r.id, r.skill, r.comp, r.level, r.rarity, r.name, r.product, r.yield, r.ingredients,
+		r.difficulty, r.xp, r.discover, r.scroll, r.description, r.source FROM craftrecipes r `+filter+` ORDER BY r.id`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var list []CraftRecipe
+	var problems []string
+	for rows.Next() {
+		var r CraftRecipe
+		var ingredients string
+		var discover int
+		if err := rows.Scan(&r.ID, &r.Skill, &r.Comp, &r.Level, &r.Rarity, &r.Name, &r.Product, &r.Yield,
+			&ingredients, &r.Difficulty, &r.XP, &discover, &r.Scroll, &r.Description, &r.Source); err != nil {
+			return nil, nil, err
+		}
+		r.Discover = discover != 0
+		if r.Ingredients, err = ParseCraftIngredients(ingredients); err != nil {
+			problems = append(problems, fmt.Sprintf("recipe %d %q left out: %v", r.ID, r.Name, err))
+			continue
+		}
+		if p := craftMakeProblems(r); len(p) > 0 {
+			problems = append(problems, fmt.Sprintf("recipe %d %q left out: %s", r.ID, r.Name, strings.Join(p, "; ")))
+			continue
+		}
+		if p := craftShownProblems(r); len(p) > 0 {
+			problems = append(problems, fmt.Sprintf("recipe %d %q: %s", r.ID, r.Name, strings.Join(p, "; ")))
+		}
+		list = append(list, r)
+	}
+	return list, problems, rows.Err()
 }
 
 func craftIDs(rs []*CraftRecipe) string {

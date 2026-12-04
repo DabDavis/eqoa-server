@@ -11,7 +11,15 @@ import (
 
 func shutakiRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC) {
 	t.Helper()
-	r := newDungeons(t, 2)
+	return newShutakiRig(t, shard, 2, false)
+}
+
+func newShutakiRig(t *testing.T, shard string, count int, grouped bool) (*dungeonsRig, *dungeonInst, *NPC) {
+	t.Helper()
+	r := newDungeons(t, count)
+	if grouped {
+		r.group(r.ps...)
+	}
 	r.w.ConfigureGukWard(shard)
 	n := &NPC{ServerID: shutakiRow, Name: "Shutaki", World: 14, HP: 1000, MaxHP: 1000, Level: 66, X: 24676, Y: -2, Z: 28989.1, SpawnX: 24676, SpawnY: -2, SpawnZ: 28989.1}
 	r.w.putNPCLocked(n)
@@ -141,6 +149,66 @@ func TestShutakiMists(t *testing.T) {
 	}
 }
 
+func TestShutakiPartyChangesCapsBetweenMistPulses(t *testing.T) {
+	r, in, b := newShutakiRig(t, "heirloom", 3, true)
+	w, f := r.w, in.shutaki
+	for i := 1; i < len(r.ps); i++ {
+		if enterGukWard(t, r, i) != in {
+			t.Fatal("party did not enter together")
+		}
+	}
+	if !w.TalkShutaki(r.ps[0], b.ServerID) {
+		t.Fatal("encounter did not start")
+	}
+	f.color = shutakiGreen
+	for _, phase := range []struct {
+		attack        string
+		safe, crossed int64
+	}{
+		{"Emerald Blight", worlds.ShutakiGreenRing.Safe, worlds.ShutakiBlueRing.Unsafe},
+		{"Cobalt Sporestorm", worlds.ShutakiBlueRing.Safe, worlds.ShutakiGreenRing.Unsafe},
+	} {
+		w.spellHitLocked(r.ps[0], r.ss[0], b, 5000, numberProc)
+		var safe, crossed *NPC
+		for _, id := range f.floors {
+			switch n := w.NPCs[id]; n.ModelID {
+			case phase.safe:
+				safe = n
+			case phase.crossed:
+				crossed = n
+			}
+		}
+		if safe == nil || crossed == nil {
+			t.Fatalf("%s is showing the wrong markers", phase.attack)
+		}
+		for pulse := range shutakiPulses {
+			for i, p := range r.ps {
+				p.HP = p.MaxHPNow()
+				switch (i + pulse) % 3 {
+				case 0: // Just inside the visible outer ring.
+					w.putAtLocked(p, b.World, safe.X+shutakiRadius-.05, shutakiFloor, safe.Z)
+				case 1: // Directly over the wrong color.
+					w.putAtLocked(p, b.World, crossed.X, shutakiFloor+1, crossed.Z)
+				case 2: // Bare floor just past the matching ring.
+					w.putAtLocked(p, b.World, safe.X+shutakiRadius+.05, shutakiFloor, safe.Z)
+				}
+				drain(r.ss[i])
+			}
+			w.stepShutakiLocked(in, f.next)
+			for i, p := range r.ps {
+				covered := (i+pulse)%3 == 0
+				line := phase.attack + " hits you for"
+				if covered {
+					line = "shelter you from " + phase.attack
+				}
+				if (p.HP == p.MaxHPNow()) != covered || !chatHas(r.ss[i], line) {
+					t.Fatalf("%s pulse %d player %d: HP %d/%d, expected covered=%v and %q", phase.attack, pulse, i, p.HP, p.MaxHPNow(), covered, line)
+				}
+			}
+		}
+	}
+}
+
 func TestShutakiMercenaryCover(t *testing.T) {
 	r, in, b := shutakiRig(t, "heirloom")
 	w, p := r.w, r.ps[0]
@@ -239,7 +307,7 @@ func TestShutakiHallMistVisibleInCrowd(t *testing.T) {
 		w.visibilitySystem()
 		view := GetOrCreateVisibility(r.ss[0]).ChannelEntity
 		for i, bed := range shutakiBeds {
-			if distXZ(bed.x, bed.z, p.X, p.Z) <= 5 && !slices.Contains(view, f.props[i]) {
+			if distXZ(bed.x, bed.z, p.X, p.Z) <= 5 && (!slices.Contains(view, f.props[i]) || !slices.Contains(view, f.floors[i])) {
 				t.Fatalf("player at %v missing nearby cover at %+v", x, bed)
 			}
 		}

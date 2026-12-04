@@ -67,34 +67,41 @@ func buggupLaneArt(card *node) ([]*node, error) {
 		}},
 	} {
 		for i, id := range []int64{lane.art.Lead, lane.art.Body} {
-			n, err := gukFloorSprite(card, uint32(id), BuggupLaneHalfWidth, .5+float32(i), lane.color, elementalLane)
+			n, err := gukCombatFloorSprite(card, uint32(id), BuggupLaneHalfWidth, .5+float32(i), lane.color, elementalLane)
 			if err != nil {
 				return nil, err
 			}
-			// The native client settles each actor onto the floor. Lift the
-			// actual vertices as well so the warning stays above the depth plane.
-			header, prim := n.child(0x2001).tail, n.child(0x1200).tail
-			const lift = .125
-			binary.LittleEndian.PutUint32(header[8:], math.Float32bits(lift))
-			binary.LittleEndian.PutUint32(header[20:], math.Float32bits(lift))
-			for strip := 0; strip < 2; strip++ {
-				for v := 0; v < 4; v++ {
-					binary.LittleEndian.PutUint16(prim[40+76*strip+17*v+2:], lift*4096)
-				}
-			}
-			// Use the 32x32 mip and below. This keeps all four warnings in
-			// the Heirloom art budget without enabling the large floor pack.
-			tex := n.child(0x1110).child(0x1001).kids[0]
-			data := tex.tail
-			binary.LittleEndian.PutUint32(data[4:], 32)
-			binary.LittleEndian.PutUint32(data[8:], 32)
-			binary.LittleEndian.PutUint32(data[16:], 6)
-			tex.tail = append(data[:1048], data[1048+4+128*128+4+64*64:]...)
 			out = append(out, n)
 		}
 		out = append(out, gukParticleArt(lane.particles)...)
 	}
 	return out, nil
+}
+
+func gukCombatFloorSprite(card *node, id uint32, halfX, halfZ float32, rgb [3]byte, shape floorPattern) (*node, error) {
+	n, err := gukFloorSprite(card, id, halfX, halfZ, rgb, shape)
+	if err != nil {
+		return nil, err
+	}
+	// The native client settles each actor onto the floor. Lift the
+	// actual vertices as well so the warning stays above the depth plane.
+	header, prim := n.child(0x2001).tail, n.child(0x1200).tail
+	const lift = .125
+	binary.LittleEndian.PutUint32(header[8:], math.Float32bits(lift))
+	binary.LittleEndian.PutUint32(header[20:], math.Float32bits(lift))
+	for strip := 0; strip < 2; strip++ {
+		for v := 0; v < 4; v++ {
+			binary.LittleEndian.PutUint16(prim[40+76*strip+17*v+2:], lift*4096)
+		}
+	}
+	// Keep the 32x32 mip and below for the combat art archive.
+	tex := n.child(0x1110).child(0x1001).kids[0]
+	data := tex.tail
+	binary.LittleEndian.PutUint32(data[4:], 32)
+	binary.LittleEndian.PutUint32(data[8:], 32)
+	binary.LittleEndian.PutUint32(data[16:], 6)
+	tex.tail = append(data[:1048], data[1048+4+128*128+4+64*64:]...)
+	return n, nil
 }
 
 func assassinCloudArt() []*node {

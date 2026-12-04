@@ -9,6 +9,11 @@ import (
 // The Heirloom release builds the encounter art from its disc. Each body,
 // palette, texture and vertex buffer has its own ID, so other Guk foliage
 // and the native ground fog keep their original colors.
+var (
+	ShutakiGreenRing = SporeFloorArt{0x53470C00, 0x53470C10, 0x53470C20}
+	ShutakiBlueRing  = SporeFloorArt{0x53470C30, 0x53470C40, 0x53470C50}
+)
+
 func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 	a, err := openArt(src, ArtSource{From: "TUNARIA.ESF", Zone: 157})
 	if err != nil {
@@ -121,6 +126,21 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 	}
 	if r.Shutaki {
 		out = append(out, shutakiMistArt()...)
+		for _, cap := range []struct {
+			art SporeFloorArt
+			rgb [3]byte
+		}{
+			{ShutakiGreenRing, [3]byte{42, 255, 90}},
+			{ShutakiBlueRing, [3]byte{55, 145, 255}},
+		} {
+			for shape, id := range []int64{cap.art.Ready, cap.art.Safe, cap.art.Unsafe} {
+				ring, err := gukCombatFloorSprite(card, uint32(id), ShutakiBedRadius, ShutakiBedRadius, cap.rgb, floorPattern(shape))
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, ring)
+			}
+		}
 		for _, id := range []uint32{ShutakiPoisonFog, ShutakiLightningFog} {
 			bank, err := shutakiHallFog(card, id)
 			if err != nil {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/worlds"
 )
 
@@ -52,7 +53,7 @@ func TestShutakiMists(t *testing.T) {
 	for stage := 1; stage <= 3; stage++ {
 		// Even an otherwise lethal blow must stop at this quarter.
 		w.spellHitLocked(p, r.ss[0], b, 5000, numberProc)
-		if b.HP != 1000-250*stage || !b.shutakiMist || !b.gukProtected || w.npcTakesLocked(b, 9999, now) != 0 || f.color == prev {
+		if b.MaxHP != 2500 || b.HP != 2500-625*stage || !b.shutakiMist || !b.gukProtected || w.npcTakesLocked(b, 9999, now) != 0 || f.color == prev {
 			t.Fatal("mist gate skipped", stage, b.HP)
 		}
 		prev = f.color
@@ -196,7 +197,7 @@ func TestShutakiRecallWipeAndScope(t *testing.T) {
 	w.stepShutakiLocked(in, in.shutaki.start.Add(time.Second))
 	p.HP = 0
 	w.stepShutakiLocked(in, r.now)
-	if p.sporePR != 0 || in.shutaki.party != nil || in.shutaki.fog != nil || !b.gukProtected || b.shutakiMist || b.HP != b.MaxHP {
+	if p.sporePR != 0 || in.shutaki.party != nil || in.shutaki.fog != nil || !b.gukProtected || b.shutakiMist || b.HP != 2500 || b.MaxHP != 2500 {
 		t.Fatal("wipe failed to reset the room")
 	}
 	p.HP = p.MaxHP
@@ -211,7 +212,7 @@ func TestShutakiRecallWipeAndScope(t *testing.T) {
 		}
 	}
 	l, li, lb := shutakiRig(t, "live")
-	if li.shutaki != nil || l.w.TalkShutaki(l.ps[0], lb.ServerID) || lb.gukProtected || w.NPCs[shutakiRow].gukProtected {
+	if lb.MaxHP != 1000 || w.NPCs[shutakiRow].MaxHP != 1000 || li.shutaki != nil || l.w.TalkShutaki(l.ps[0], lb.ServerID) || lb.gukProtected || w.NPCs[shutakiRow].gukProtected {
 		t.Fatal("non-heroic or non-Heirloom spawn modified")
 	}
 }
@@ -244,5 +245,34 @@ func TestShutakiLocalMistVisibleInCrowd(t *testing.T) {
 	}
 	if found < 2 {
 		t.Fatal("expected overlapping banks near the player")
+	}
+}
+
+func TestShutakiHealthSurvivesTemplateAndBalanceReloads(t *testing.T) {
+	r, _, boss := shutakiRig(t, "heirloom")
+	w := r.w
+	const name = "heroic guk shutaki"
+	tmpl := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: name, HPPct: 337}}
+	w.templates.use = map[string]string{RowKey(shutakiRow): name}
+	w.templates.byName = map[string]*ClassTemplate{name: tmpl}
+	for range 2 {
+		w.applyTemplateLocked(boss)
+		if boss.MaxHP != 8425 {
+			t.Fatalf("applying the template gave %d HP, want 337%% of 1000, then 2.5×", boss.MaxHP)
+		}
+		delete(w.templates.use, RowKey(shutakiRow))
+		w.applyTemplateLocked(boss)
+		if boss.MaxHP != 2500 {
+			t.Fatalf("removing the template gave %d HP, want 2500", boss.MaxHP)
+		}
+		w.templates.use[RowKey(shutakiRow)] = name
+	}
+	w.applyTemplateLocked(boss)
+	row := w.NPCs[shutakiRow]
+	w.applyTemplateLocked(row)
+	w.applyBalanceLocked(row)
+	w.applyBalanceLocked(boss)
+	if want := (5*row.MaxHP + 1) / 2; boss.MaxHP != want || boss.HP != want {
+		t.Fatalf("balance reload: source %d, test copy %d/%d, want %d", row.MaxHP, boss.HP, boss.MaxHP, want)
 	}
 }

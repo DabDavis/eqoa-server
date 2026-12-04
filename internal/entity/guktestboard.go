@@ -54,7 +54,7 @@ func (w *World) IsGukTestBoard(id EntityID) bool {
 
 // Additional loot is only rolled by the Shutaki spawned by the test board.
 func (n *NPC) GukTestLootKey() string {
-	if n.gukTest && n.CopyOf == shutakiRow && !n.stepPlaced {
+	if n.isTestShutaki() {
 		return "heroic guk test shutaki"
 	}
 	return ""

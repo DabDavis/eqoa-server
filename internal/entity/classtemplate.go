@@ -529,7 +529,13 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		return
 	}
 	if npc.tmpl == nil {
-		npc.tbase = templateBase{class: npc.Class, maxHP: npc.MaxHP}
+		base := npc.MaxHP
+		if npc.isTestShutaki() {
+			// An untemplated test copy already has the encounter multiplier.
+			// Save its ordinary base so future template reloads apply it once.
+			base = base * 2 / 5
+		}
+		npc.tbase = templateBase{class: npc.Class, maxHP: base}
 	}
 	npc.tmpl = t
 	w.kickZoneWatchLocked(npc) // kickzone.go
@@ -542,7 +548,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		}
 		maxHP = max(1, int(math.Round(float64(npc.tbase.maxHP)*float64(t.HPPct)/100)))
 	}
-	maxHP = npc.turkeyHP(maxHP)
+	maxHP = npc.shutakiMaxHP(npc.turkeyHP(maxHP))
 	if npc.Class != class {
 		npc.Class = class
 		npc.endRound()

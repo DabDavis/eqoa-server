@@ -80,10 +80,25 @@ func (p *Player) setSporeResist(inst uint32, pr int) {
 	}
 }
 
+func (n *NPC) isTestShutaki() bool {
+	return n.gukTest && n.CopyOf == shutakiRow && !n.stepPlaced
+}
+
+// Scale the finished template figure. In particular, a 337% class template
+// rounds its hit points before the encounter adds another 150%.
+func (n *NPC) shutakiMaxHP(normal int) int {
+	if n.isTestShutaki() {
+		return (5*normal + 1) / 2
+	}
+	return normal
+}
+
 func (w *World) openShutakiLocked(in *dungeonInst) {
 	for _, id := range in.npcs {
 		n := w.NPCs[id]
 		if n != nil && n.CopyOf == shutakiRow && !n.stepPlaced && !n.Dead {
+			// A fresh dungeon copy carries the source NPC's finished maximum.
+			n.MaxHP = n.shutakiMaxHP(n.MaxHP)
 			in.shutaki = &shutakiFight{boss: id}
 			w.resetShutakiLocked(n)
 			return

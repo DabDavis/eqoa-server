@@ -128,7 +128,11 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 		}
 		w.stepAssassinLocked(in, f.reveal)
 		clone := f.shadows[0]
-		w.spellHitLocked(q, r.ss[1], clone, 1, numberProc)
+		w.spellHitLocked(q, r.ss[1], clone, 4000, numberProc)
+		if clone.HP != 6000 || !h.hoptorShielded() {
+			t.Fatal("summoned shadow did not absorb the hit during Hoptor's shield")
+		}
+		w.spellHitLocked(q, r.ss[1], clone, 6000, numberProc)
 		if !h.hoptorShielded() || w.NPCs[clone.ServerID] != nil {
 			t.Fatal("decoy death freed Hoptor or left a corpse")
 		}

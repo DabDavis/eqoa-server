@@ -61,9 +61,10 @@ func (n *NPC) gukTestMaxHP(normal int) int {
 	case shutakiRow:
 		return (5*normal + 1) / 2
 	case gukAssassinRow:
-		if n.shadowOf == nil {
-			return 100_000
+		if n.shadowOf != nil {
+			return assassinShadowHP
 		}
+		return 100_000
 	}
 	return normal
 }

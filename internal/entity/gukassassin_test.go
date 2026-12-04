@@ -84,7 +84,7 @@ func TestAssassinShadowRing(t *testing.T) {
 			if n == b {
 				continue
 			}
-			if n.HP != 1 || n.MaxHP != 1 {
+			if n.HP != 10_000 || n.MaxHP != 10_000 {
 				t.Fatalf("decoy has %d/%d HP", n.HP, n.MaxHP)
 			}
 			look := putNPCUpdate(make([]byte, EntityStateSize), 1, n)
@@ -94,6 +94,12 @@ func TestAssassinShadowRing(t *testing.T) {
 		}
 		n := f.shadows[0]
 		before := len(f.smoke)
+		w.spellHitLocked(p, s, n, 9999, numberProc)
+		w.rebalanceLocked(n)
+		w.applyTemplateLocked(n)
+		if n.HP != 1 || n.MaxHP != 10_000 || w.NPCs[n.ServerID] != n || len(f.smoke) != before || b.HP != want {
+			t.Fatalf("nonlethal hit or reload changed the shadow incorrectly: %d/%d", n.HP, n.MaxHP)
+		}
 		w.spellHitLocked(p, s, n, 1, numberProc)
 		if w.NPCs[n.ServerID] != nil || !n.NoLoot || len(f.smoke) != before+1 || len(f.shadows) != 2 || b.HP != want || other.assassin != nil {
 			t.Fatal("wrong decoy death or crossed instances")

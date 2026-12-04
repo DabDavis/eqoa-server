@@ -1485,14 +1485,16 @@ var catalog = map[string]tableNote{
 	"npcrespawn": {
 		Label: "Respawn times", Group: "World", Title: "npc_row", Sort: "npc_row",
 		Help: "How long one NPC takes to come back after its corpse goes, by its row in NPCs, where the world's one figure " +
-			"(60 s) is wrong for it. A row with no entry here, or seconds of 0, comes back at the world's figure.",
+			"(60 s) is wrong for it. A row with no entry here, or seconds of 0, comes back at the world's figure. Max seconds above " +
+			"seconds makes it a window: each death comes back at a time between the two, drawn for that death.",
 		Live:   "At once: the next time it comes back uses it.",
 		Search: []string{"note"},
 		Cols: map[string]colNote{
-			"npc_row": {Label: "NPC row", Ref: "npcs", Help: "its id in NPCs"},
-			"seconds": {Label: "Seconds", Help: "after its corpse goes"},
-			"note":    {Label: "Note"},
-			"source":  {Label: "Source", Help: "gm, or the tool that wrote it"},
+			"npc_row":     {Label: "NPC row", Ref: "npcs", Help: "its id in NPCs"},
+			"seconds":     {Label: "Seconds", Help: "after its corpse goes"},
+			"max_seconds": {Label: "Max seconds", Help: "0 for exactly Seconds; above it, each death's time is drawn between the two"},
+			"note":        {Label: "Note"},
+			"source":      {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
 	"weatherprofiles": {

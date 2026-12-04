@@ -161,7 +161,7 @@ type World struct {
 	// corpseOpenAfter is how long after its death a non-raid kill's corpse is anyone's
 	// (corpseopen.go); 0 or below never
 	corpseOpenAfter time.Duration
-	respawnRows     map[EntityID]time.Duration // a GM's by the npcs row (corpse.go, table npcrespawn)
+	respawnRows     map[EntityID]RespawnRule // a GM's by the npcs row (corpse.go, table npcrespawn)
 	onCorpseGone    CorpseGoneFunc
 	raidLoot        RaidLootFunc // raidclose.go
 	// onCorpseLeft hears the corpses left as copies, and corpsesLeft are those left

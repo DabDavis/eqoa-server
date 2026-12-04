@@ -370,7 +370,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 			}
 			c.Instance = in.id
 			c.gukTest = w.dungeons.defs[def].Key == gukTestKey
-			c.RespawnTime = t.RespawnTime
+			c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
 			// ... then as it was (keepnpc.go)
 			w.restoreNPCLocked(c, &kn.KeptNPC, onRow, &nr)
 			in.npcs = append(in.npcs, c.ServerID)
@@ -447,7 +447,7 @@ func (w *World) restoreInstOwnLocked(t *NPC, kn *KeptInstNPC, inst uint32, nr *N
 		w.setPathLocked(c.ServerID, p)
 	}
 	c.Instance, c.stepPlaced = inst, true
-	c.RespawnTime = t.RespawnTime
+	c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
 	c.Name, c.NPCType, c.EventAggro, c.NoLoot = kn.Name, o.NPCType, o.Event, o.NoLoot
 	if o.Level > 0 {
 		c.Level = o.Level

@@ -1772,6 +1772,7 @@ func (w *World) retargetLocked(npc *NPC) {
 func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *session.Session, pet *NPC, now time.Time) {
 	w.mercCallHelpLocked(caster, pet.ServerID, pet.World, pet.X, pet.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                                     // heroicmarks.go
+	cs = cs.forBearer(false)                                            // its caster's parts alone are not a pet's (cast.go)
 	// a spell that raises the maximum heals after the raise, as on a player
 	// (landOnPlayerLocked), or a pet at full health would get none of it
 	raises := cs.spell.Def.RaisesMaxHP()

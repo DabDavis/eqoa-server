@@ -31,6 +31,11 @@ import (
 //   - resist: a harmful effect may be resisted by its target, by the
 //     resist the workbook names (workbook.go);
 //   - level_pct: the caster's level times level_pct/100 more (spellAmount);
+//     level_from and level_to (ours) count only the levels between them,
+//     the amount the figure at level_from, and amount_to, in place of
+//     level_pct, the figure at level_to (levelShare);
+//   - self_only (ours): a part that lands only when its bearer is its
+//     caster (forBearer);
 //   - stack and level: the stack type the best-of-a-line rule goes by
 //     (buffline.go);
 //   - hp2: the second number, for a target-based area spell its area's (the
@@ -138,6 +143,10 @@ type effectJSON struct {
 	GivePct         float64       `json:"give_pct"` // a drain's share of its take for the caster, percent (0: all)
 	GiveFlat        float64       `json:"give_flat"` // a drain's fixed heal for the caster at each take that lands (0: by give_pct)
 	LevelPct        float64       `json:"level_pct"`
+	LevelFrom       int           `json:"level_from,omitempty"` // level_pct counts from this level (SpellEffect.LevelFrom)
+	LevelTo         int           `json:"level_to,omitempty"`   // and stops at this one
+	AmountTo        float64       `json:"amount_to,omitempty"`  // the figure at level_to (SpellEffect.AmountTo)
+	SelfOnly        bool          `json:"self_only,omitempty"`  // lands only on its caster (SpellEffect.SelfOnly)
 	Resist          string        `json:"resist"`
 	Hate            *float64      `json:"hate"`
 	DurationS       float64       `json:"duration_s"`
@@ -379,6 +388,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 		for i := n; i < len(d.Effects); i++ {
 			// its own marks (parts.go)
 			d.Effects[i].EndsOnContact, d.Effects[i].EndsOnCast = e.DispelOnContact, e.DispelOnCast
+			d.Effects[i].SelfOnly = e.SelfOnly // its caster's alone (cast.go forBearer)
 		}
 		switch es := strings.ToLower(strings.TrimSpace(e.Scope)); {
 		case es == "self" && scope != "self" && scope != "player_aoe":
@@ -641,7 +651,8 @@ func round(v float64) int { return int(math.Round(v)) }
 // amount, its scale, its level scaling and its resist.
 func effectOf(k EffectKind, e effectJSON) SpellEffect {
 	n := round(e.Amount)
-	out := SpellEffect{Kind: k, Amount: n, AmountMax: n, ScalePct: round(e.ScalePct), LevelPct: round(e.LevelPct), ID: e.ID}
+	out := SpellEffect{Kind: k, Amount: n, AmountMax: n, ScalePct: round(e.ScalePct), LevelPct: round(e.LevelPct), ID: e.ID,
+		LevelFrom: max(e.LevelFrom, 0), LevelTo: max(e.LevelTo, 0), AmountTo: round(e.AmountTo)}
 	if out.ScalePct != 0 {
 		out.Scale, _ = jsonStat(e.Scale)
 		if out.Scale > StatCha {

@@ -472,7 +472,7 @@ func mercWorth(s *CastSpell, u mercUse, b *Player) float64 {
 			continue
 		}
 		mean := math.Abs(float64(e.Amount)+float64(max(e.AmountMax, e.Amount))) / 2
-		bonus := float64(e.LevelPct * b.Level / 100)
+		bonus := float64(levelShare(e, b.Level)) // cast.go
 		if e.Scale != StatNone && e.ScalePct != 0 {
 			bonus += float64(b.StatNow(e.Scale) * e.ScalePct / 100)
 		}

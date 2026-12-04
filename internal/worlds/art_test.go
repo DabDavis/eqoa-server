@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -208,5 +209,35 @@ func TestAddArtBoardOffTheDisc(t *testing.T) {
 	t.Logf("%d bytes, %d inflated, brought %x", len(out), built.Inflated, built.Brought)
 	if len(built.Brought[0]) != 1 || built.Brought[0][0] != 0x260EB42F || built.Inflated != len(base)+12+56135 {
 		t.Errorf("brought %x, %d inflated", built.Brought, built.Inflated)
+	}
+}
+
+func TestShutakiParticleArtFromDisc(t *testing.T) {
+	iso := os.Getenv("EQOA_ISO")
+	if iso == "" {
+		t.Skip("EQOA_ISO not set")
+	}
+	d, err := OpenDisc(iso)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	recipe := ArtRecipe{Shutaki: true}
+	out, _, err := AddArt(d, objf(), recipe, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := ArtIDs(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []uint32{ShutakiMistAnchor, ShutakiPoisonCloud, ShutakiPoisonCloud + 1, ShutakiStormCloud, ShutakiStormCloud + 1, shutakiCloudTexture} {
+		if !slices.Contains(ids, DictID(want)) {
+			t.Fatalf("missing mist art %#x", want)
+		}
+	}
+	again, _, err := AddArt(d, out, recipe, nil)
+	if err != nil || !bytes.Equal(again, out) {
+		t.Fatalf("reapplying the particle art changed the patch: %v", err)
 	}
 }

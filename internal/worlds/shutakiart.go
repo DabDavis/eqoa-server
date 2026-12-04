@@ -97,15 +97,39 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 		}
 		out = append(out, sprite)
 	}
+	if r.Shutaki {
+		// Keep a full-scale transform for the particles. Collapse the disc
+		// card's two triangle strips so the anchor itself draws no pixels.
+		anchor := cloneNode(card)
+		h, pal, prim := anchor.child(0x2001), anchor.child(0x1110), anchor.child(0x1200)
+		if len(prim.tail) != 184 || len(pal.child(0x1101).kids) != 1 {
+			return nil, fmt.Errorf("unexpected Shutaki particle anchor geometry")
+		}
+		anchor.kids = []*node{h, pal, prim}
+		binary.LittleEndian.PutUint32(h.tail, ShutakiMistAnchor)
+		binary.LittleEndian.PutUint32(pal.child(0x1111).tail, ShutakiMistAnchor+1)
+		binary.LittleEndian.PutUint32(prim.tail, ShutakiMistAnchor+2)
+		pal.child(0x1001).kids = nil
+		binary.LittleEndian.PutUint32(pal.child(0x1101).kids[0].tail[16:], shutakiCloudTexture)
+		for strip := 0; strip < 2; strip++ {
+			for vertex := 0; vertex < 4; vertex++ {
+				pos := 40 + strip*76 + vertex*17
+				clear(prim.tail[pos : pos+6])
+			}
+		}
+		out = append(out, shutakiMistArt()...)
+		out = append(out, anchor)
+	}
 	return out, nil
 }
 
 const (
-	ShutakiGreenCap  = 0x53470400
-	ShutakiBlueCap   = 0x53470410
-	ShutakiGreenMist = 0x53470420
-	ShutakiBlueMist  = 0x53470430
-	GukAssassinSmoke = 0x53470440
+	ShutakiGreenCap   = 0x53470400
+	ShutakiBlueCap    = 0x53470410
+	ShutakiGreenMist  = 0x53470420
+	ShutakiBlueMist   = 0x53470430
+	GukAssassinSmoke  = 0x53470440
+	ShutakiMistAnchor = 0x53470830
 )
 
 // The four caps share an entity slot and one footprint, even on a retail client.

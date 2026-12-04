@@ -38,8 +38,9 @@ var shutakiTints = []database.NPCTint{
 }
 
 type mistPoint struct {
-	id   EntityID
-	x, z float32
+	nextCloud time.Time
+	id        EntityID
+	x, z      float32
 }
 type shutakiFight struct {
 	boss EntityID
@@ -274,18 +275,28 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	// The leading edge travels eight units per second from the boss. The
-	// Guk ground fog banks stay under 0.8 units high until the last pulse.
-	model, element := int64(worlds.ShutakiGreenMist), StatPR
+	// anchors follow the leading edge and release drifting ground-level spores.
+	element := StatPR
+	fx := worlds.ShutakiPoisonCloud
 	attack := "Emerald Blight"
 	if f.color == shutakiBlue {
-		model, element = worlds.ShutakiBlueMist, StatLR
+		element = StatLR
+		fx = worlds.ShutakiStormCloud
 		attack = "Cobalt Sporestorm"
 	}
+	ending := f.pulses == shutakiPulses-1 && !now.Before(f.next)
 	radius := float32(now.Sub(f.start).Seconds()) * 8
 	for i := range f.fog {
 		m := &f.fog[i]
 		if m.id == 0 && distXZ(m.x, m.z, b.X, b.Z) <= radius {
-			m.id = w.shutakiPropLocked(b, attack, model, m.x, m.z, 1)
+			m.id = w.shutakiPropLocked(b, attack, worlds.ShutakiMistAnchor, m.x, m.z, 1)
+			w.NPCs[m.id].NoSelect = true
+			// Let the visibility pass send the actor before its first effect.
+			m.nextCloud = now.Add(200 * time.Millisecond)
+		}
+		if m.id != 0 && !ending && !now.Before(m.nextCloud) {
+			w.mythicMarkCastLocked(m.id, m.id, 0, fx)
+			m.nextCloud = now.Add(time.Second)
 		}
 	}
 	if now.Before(f.next) {

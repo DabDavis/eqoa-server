@@ -412,7 +412,7 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 			return false
 		}
 		switch n.ModelID {
-		case worlds.ShutakiGreenMist, worlds.ShutakiBlueMist:
+		case worlds.ShutakiMistAnchor:
 			// Reserve channels for the banks reaching this player, even in a crowded hall.
 			return c.DistSq <= 9*9
 		case int64(BlockerBody), worlds.GukDoorBarrier, worlds.GukThroneBarrier:

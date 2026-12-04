@@ -193,7 +193,11 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 		sprites = append(sprites, floors...)
 	}
 	for _, n := range sprites {
-		rootID := word(n.child(0x2001).tail, 0)
+		idRecord := n
+		if idInHeader[n.ty] {
+			idRecord = n.kids[0]
+		}
+		rootID := word(idRecord.tail, 0)
 		if old := reg[rootID]; old != nil && bytes.Equal(recordBytes(old), recordBytes(n)) {
 			continue
 		}

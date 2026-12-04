@@ -61,6 +61,32 @@ func TestShutakiMists(t *testing.T) {
 		if f.fog[0].id == 0 || f.fog[len(f.fog)-1].id != 0 {
 			t.Fatal("mist failed to start at the boss")
 		}
+		w.visibilitySystem()
+		drain(r.ss[0])
+		drain(r.ss[1])
+		anchor := w.objectIDSeenByLocked(r.ss[0], f.fog[0].id)
+		fx := worlds.ShutakiPoisonCloud
+		if f.color == shutakiBlue {
+			fx = worlds.ShutakiStormCloud
+		}
+		for _, step := range []struct {
+			after time.Duration
+			want  int
+		}{{199 * time.Millisecond, 0}, {200 * time.Millisecond, 1}, {time.Second, 0}, {1200 * time.Millisecond, 1}} {
+			w.stepShutakiLocked(in, at.Add(step.after))
+			got := 0
+			for _, c := range castsIn(drain(r.ss[0])) {
+				if c.caster == anchor {
+					if c.target != anchor || c.fx != fx {
+						t.Fatalf("mist cast from %d had target %d and effect %#x", anchor, c.target, c.fx)
+					}
+					got++
+				}
+			}
+			if anchor == 0 || got != step.want || len(castsIn(drain(r.ss[1]))) != 0 {
+				t.Fatalf("stage %d at %v: saw %d mist casts from %d, want %d in this instance only", stage, step.after, got, anchor, step.want)
+			}
+		}
 		for _, bed := range shutakiBeds {
 			if bed.pr == f.color {
 				w.putAtLocked(p, 14, bed.x, -2, bed.z)
@@ -74,8 +100,8 @@ func TestShutakiMists(t *testing.T) {
 		}
 		for _, m := range f.fog {
 			n := w.NPCs[m.id]
-			if n == nil || n.Y != shutakiFloor || (n.ModelID == worlds.ShutakiGreenMist) != (f.color == shutakiGreen) {
-				t.Fatal("missing floor mist or wrong color")
+			if n == nil || n.Y != shutakiFloor || n.ModelID != worlds.ShutakiMistAnchor || !n.NoSelect {
+				t.Fatal("missing hidden floor emitter")
 			}
 		}
 		for _, bed := range shutakiBeds {

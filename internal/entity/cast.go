@@ -1636,7 +1636,7 @@ func spellAmount(e SpellEffect, caster *Player) int {
 		bonus = caster.StatNow(e.Scale) * e.ScalePct / 100
 	}
 	// the workbook's level scaling: the caster's level times its share
-	bonus += caster.Level * e.LevelPct / 100
+	bonus += levelShare(e, caster.Level)
 	if n < 0 {
 		n -= bonus
 	} else {
@@ -1671,7 +1671,7 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 	}
 	n := rollAmount(e)
 	bonus := max(caster.StatNow(e.Scale)-own, 0) * e.ScalePct / 100
-	bonus += caster.Level * e.LevelPct / 100
+	bonus += levelShare(e, caster.Level)
 	if n < 0 {
 		n -= bonus
 	} else {
@@ -1682,6 +1682,64 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 		n += e.HealBonus
 	}
 	return n
+}
+
+// levelShare is what an effect's level scaling adds for a caster of this
+// level, in size (spellAmount signs it as the effect is): the level times
+// LevelPct/100, or, when the effect bounds its levels (LevelFrom, LevelTo),
+// only the levels past LevelFrom and up to LevelTo count, so its Amount is
+// its figure at LevelFrom and below; with AmountTo each of those levels adds
+// its even share of the way from Amount to AmountTo, the figure at LevelTo
+// and above. SOE's revamped Glamours (2006-08-01): Glamour: Human's 50 HP at
+// level 20 and below, 250 at 60 and the levels between in step, is
+// {"amount": 50, "amount_to": 250, "level_from": 20, "level_to": 60}.
+func levelShare(e SpellEffect, level int) int {
+	if e.LevelFrom <= 0 && e.LevelTo <= 0 {
+		return level * e.LevelPct / 100
+	}
+	l := max(level, e.LevelFrom)
+	if e.LevelTo > 0 {
+		l = min(l, max(e.LevelTo, e.LevelFrom))
+	}
+	if e.AmountTo != 0 && e.LevelTo > e.LevelFrom {
+		from, to := e.Amount, e.AmountTo
+		if from < 0 {
+			from = -from
+		}
+		if to < 0 {
+			to = -to
+		}
+		way := to - from
+		return way * (l - e.LevelFrom) / (e.LevelTo - e.LevelFrom)
+	}
+	return (l - e.LevelFrom) * e.LevelPct / 100
+}
+
+// forBearer is the cast as one bearer takes it: its parts for its caster
+// alone (SelfOnly) left out unless that bearer is the caster (own). The
+// cast itself is given back when it has no such part.
+func (cs *castState) forBearer(own bool) *castState {
+	if own {
+		return cs
+	}
+	n := 0
+	for _, e := range cs.spell.Def.Effects {
+		if e.SelfOnly {
+			n++
+		}
+	}
+	if n == 0 {
+		return cs
+	}
+	rest := make([]SpellEffect, 0, len(cs.spell.Def.Effects)-n)
+	for _, e := range cs.spell.Def.Effects {
+		if !e.SelfOnly {
+			rest = append(rest, e)
+		}
+	}
+	out := *cs
+	out.spell.Def.Effects = rest
+	return &out
 }
 
 // rollAmount is one effect's figure before any caster's stat: a roll in its
@@ -1831,6 +1889,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	}
 	w.mercCallHelpLocked(caster, t.ServerID, t.World, t.X, t.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                             // heroicmarks.go
+	cs = cs.forBearer(t == caster)                              // a part for its caster alone (Glamour: Brownie's speed)
 	illusion := false
 	// a spell that raises the maximum heals after the raise (spellnotes.go),
 	// or a target at full health would get none of it
@@ -2098,6 +2157,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	if challengeBars(npc, caster.ServerID) || moogieSpares(npc, caster.ServerID, now) {
 		return // another's duel: nothing of the spell lands (metalmoogie.go); Mr. Moogie, but a consented player's (moogie.go)
 	}
+	cs = cs.forBearer(false) // its caster's parts alone are not a creature's
 	caster.LastCombatTime = now
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
 	// or defensive proc's, figuresProc) is added as a hit's

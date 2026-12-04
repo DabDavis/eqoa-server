@@ -365,6 +365,8 @@ func TestGuardTown(t *testing.T) {
 		"The Highpass Guard":   "Highpass",
 		"Klick`Anon Watch":     "Klick`Anon",
 		"Guards of Moradhim":   "Moradhim",
+		"Craknek Warriors":     "Oggok",
+		"Da Bashers":           "Grobb",
 		"Citizens of Freeport": "",
 		"House U`Dedne":        "",
 		"Jextalan Guards":      "",
@@ -376,7 +378,7 @@ func TestGuardTown(t *testing.T) {
 		}
 	}
 	for faction, want := range map[string]bool{
-		"Jextalan Guards": true, "Guards of Moradhim": true, "The Freeport Militia": true,
+		"Jextalan Guards": true, "Guards of Moradhim": true, "The Freeport Militia": true, "Craknek Warriors": true,
 		"Citizens of Freeport": false, "Deathfist Orcs": false, "": false,
 	} {
 		if got := guardFaction(faction); got != want {

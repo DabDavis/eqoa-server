@@ -118,12 +118,27 @@ const (
 // FACTION_WORDS (tools/seed_npc_social.py).
 var guardFactionWord = regexp.MustCompile(`(?i)\b(guard|guards|militia|watch|defenders|wardens|warden)\b`)
 
+// namedGuardFactions are the town guard factions whose names carry no
+// guard's word: Oggok's bouncers (Craknek Warriors, every row in Oggok) and
+// Grobb's guards (Da Bashers; Prima's factions: "Grobb guard faction"). Left
+// out, neither town's guards ever came to a player's help (Live petition
+// 5810: "these guards watched as a helpless ogre SK ran by them dying from
+// a pursuing crab", Oggok's bouncers).
+var namedGuardFactions = map[string]string{
+	"Craknek Warriors": "Oggok",
+	"Da Bashers":       "Grobb",
+}
+
 // GuardTown is the town a faction is the guards of: "Guards of X" is X's, a
-// guard's word in a faction DialogTown places is that town's; "" none.
+// guard's word in a faction DialogTown places is that town's, and
+// namedGuardFactions'; "" none.
 func GuardTown(faction string) string {
 	faction = strings.TrimSpace(faction)
 	if t, ok := strings.CutPrefix(faction, "Guards of "); ok {
 		return strings.TrimSpace(t)
+	}
+	if t, ok := namedGuardFactions[faction]; ok {
+		return t
 	}
 	if !guardFactionWord.MatchString(faction) {
 		return ""
@@ -135,7 +150,8 @@ func GuardTown(faction string) string {
 // any faction with a guard's word (a camp's "Jextalan Guards").
 func guardFaction(faction string) bool {
 	faction = strings.TrimSpace(faction)
-	return faction != "" && (strings.HasPrefix(faction, "Guards of ") || guardFactionWord.MatchString(faction))
+	_, named := namedGuardFactions[faction]
+	return faction != "" && (strings.HasPrefix(faction, "Guards of ") || named || guardFactionWord.MatchString(faction))
 }
 
 // townGuardLocked reports a town's guard (the file's doc), kept on the NPC

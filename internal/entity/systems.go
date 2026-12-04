@@ -682,9 +682,14 @@ func (w *World) breathSystem(now time.Time) {
 				}
 			}
 		} else {
-			// Above water: breath comes back, 4 every 0.6 s (full again in
-			// about 38 s; the capture never surfaced, so this rate is ours)
-			p.Breath = min(BreathFull, p.Breath+4)
+			// Above water: breath is full again at once (Live petition 5809,
+			// Gwarsham: "when you return to the surface, your breath should
+			// immediately refill"; the capture never surfaced, and the 4 every
+			// 0.6 s it replaced was ours)
+			if p.Breath != BreathFull {
+				p.Breath = BreathFull
+				p.StatsDirty = true
+			}
 			p.DrowningCounter = 0
 		}
 	}

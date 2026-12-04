@@ -174,9 +174,11 @@ func TestBreathRunsOutUnderTheSurfaceNotOnIt(t *testing.T) {
 	}
 	p.WalkFlags, p.HasWalkFlags = 0x000C, true // at the surface
 	tick(1)
-	if p.Underwater || p.Breath != 104 {
-		t.Fatalf("at the surface: underwater %v, breath %d; want false, 104", p.Underwater, p.Breath)
+	// at the surface breath is full at once (Live petition 5809)
+	if p.Underwater || p.Breath != BreathFull {
+		t.Fatalf("at the surface: underwater %v, breath %d; want false, %d", p.Underwater, p.Breath, BreathFull)
 	}
+	p.Breath = 104
 	p.WalkFlags = 0x0004 // under it: a step every 6 s (ten calls)
 	tick(9)
 	if !p.Underwater || p.Breath != 104 {

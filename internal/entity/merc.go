@@ -410,9 +410,21 @@ func (w *World) noteMercLocked(n MercNote) {
 // WITHOUT the lock.
 func (w *World) runMercNotes() {
 	w.mu.Lock()
+	notes, fn := w.takeMercNotesLocked()
+	w.mu.Unlock()
+	deliverMercNotes(notes, fn)
+}
+
+// takeMercNotesLocked empties the merc events' queue, with the hook. Must be
+// called with the lock held.
+func (w *World) takeMercNotesLocked() ([]MercNote, MercNoteFunc) {
 	notes, fn := w.mercNotes, w.onMercNote
 	w.mercNotes = nil
-	w.mu.Unlock()
+	return notes, fn
+}
+
+// deliverMercNotes hands each merc event to the hook. Must be called WITHOUT the lock.
+func deliverMercNotes(notes []MercNote, fn MercNoteFunc) {
 	if fn == nil {
 		return
 	}

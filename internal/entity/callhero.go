@@ -142,9 +142,21 @@ func (w *World) heroCallLandLocked(cs *castState, caster *Player, casterSess *se
 // called WITHOUT the lock.
 func (w *World) runHeroCalls() {
 	w.mu.Lock()
+	due, fn := w.takeHeroCallsLocked()
+	w.mu.Unlock()
+	deliverHeroCalls(due, fn)
+}
+
+// takeHeroCallsLocked empties the calls' queue, with the hook that asks them.
+// Must be called with the lock held.
+func (w *World) takeHeroCallsLocked() ([]HeroCall, HeroCallFunc) {
 	due, fn := w.calls.due, w.calls.ask
 	w.calls.due = nil
-	w.mu.Unlock()
+	return due, fn
+}
+
+// deliverHeroCalls asks each call's member. Must be called WITHOUT the lock.
+func deliverHeroCalls(due []HeroCall, fn HeroCallFunc) {
 	if fn == nil {
 		return
 	}

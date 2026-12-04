@@ -708,6 +708,9 @@ type WorldConfig struct {
 	// Rehabilitators. Unset or false: none of it. The Heirloom Test Server sets it.
 	HeirloomMarks bool `yaml:"heirloom_marks"`
 
+	// AscendedCrafting installs the Ascended variants of gem recipes on Heirloom.
+	AscendedCrafting bool `yaml:"ascended_crafting"`
+
 	// EpicAbilitySwap has the rehabilitators swap a level 60 epic's ability for another of its
 	// pick (handlers/rehabepic.go): free twice a character, then a rose of renewal or tunar each
 	// (rehabsettings' free_epic and price_epic). Unset or false: none of it.

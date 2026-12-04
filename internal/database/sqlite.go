@@ -26,6 +26,8 @@ type SQLiteDB struct {
 	writers otherWriters
 	// reader is the long reads' own read-only pool (reader.go)
 	reader readerPool
+	// Set after Heirloom has installed its Ascended recipes for this process.
+	ascendedCrafting atomic.Bool
 }
 
 // BusyTimeoutDSN is the query a database is opened with: how long a

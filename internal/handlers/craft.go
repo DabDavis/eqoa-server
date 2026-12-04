@@ -86,10 +86,6 @@ const (
 // craftToken is the token every reply carries (the reference server's 0).
 const craftToken uint32 = 0
 
-// craftCombineMax is what an Experiment's combine holds at most
-// (AddToCombine's four).
-const craftCombineMax = 4
-
 // craftBookMax is the most recipes one book reply lists. A guaranteed DRDP
 // message may be 5,324,800 bytes (connection_get_max_message_size,
 // claude-notes/decomp-phase48-the-connection-20260828.md) and a recipe is 164
@@ -388,7 +384,7 @@ func craftDetailPayload(d craftDetail) []byte {
 	if p := d.product; p != nil {
 		name, level, stats = p.ItemName, p.LevelReq, itemPatternStats(p)
 		if strings.TrimSpace(p.ItemDesc) != "" {
-			desc = p.ItemDesc
+			desc = entity.CraftedProcDescription(p.PatternID, p.ItemDesc)
 		}
 	}
 	ids := make([]int, 0, len(stats))
@@ -920,7 +916,7 @@ func (h *CraftHandler) create(c *craftCtx, r *buffer.Reader) craftAnswer {
 // to (claude-notes §8).
 func (h *CraftHandler) combine(c *craftCtx, r *buffer.Reader) craftAnswer {
 	n, err := r.Read7BitEncodedInt64()
-	if err != nil || n < 1 || n > craftCombineMax {
+	if err != nil || n < 1 || n > database.CraftExperimentMax {
 		return craftUnanswered(craftReqCombine)
 	}
 	units := map[int]int{}

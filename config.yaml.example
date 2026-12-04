@@ -375,6 +375,10 @@ world:
   # Off unless set.
   # heirloom_marks: true
 
+  # Ascended recipes require twice the dropped gems or modifiers and make gear
+  # with 15% higher stats and proc strength, rounded up. Requires gm.shard_id: heirloom.
+  # ascended_crafting: true
+
   # The rehabilitators swap a level 60 epic's ability for another of its pick
   # (handlers/rehabepic.go): free twice a character, then a rose of renewal (item
   # 1001, in the pack) or 5,000,000 tunar each (table rehabsettings: free_epic,

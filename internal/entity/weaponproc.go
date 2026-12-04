@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -479,13 +480,11 @@ func WeaponProcFromText(desc string) (WeaponProc, bool) {
 		}
 	}
 	var lo, hi int
-	if m := procFigureRe.FindStringSubmatchIndex(desc); m != nil && !notAFigureRe.MatchString(desc[m[1]:]) {
+	if m := weaponProcFigure(desc); len(m) > 0 {
 		lo, _ = strconv.Atoi(desc[m[2]:m[3]])
-		if m[4] >= 0 {
+		if len(m) > 4 && m[4] >= 0 {
 			hi, _ = strconv.Atoi(desc[m[4]:m[5]])
 		}
-	} else if m := ddFigureRe.FindStringSubmatch(desc); m != nil {
-		lo, _ = strconv.Atoi(m[1])
 	}
 	root, snare, pct, hold, holds := procHoldOf(desc)
 	if lo <= 0 && !holds {
@@ -515,6 +514,46 @@ func WeaponProcFromText(desc string) (WeaponProc, bool) {
 	}
 	wp.readChance(desc)
 	return wp, true
+}
+
+func weaponProcFigure(desc string) []int {
+	if m := procFigureRe.FindStringSubmatchIndex(desc); m != nil && !notAFigureRe.MatchString(desc[m[1]:]) {
+		return m
+	}
+	return ddFigureRe.FindStringSubmatchIndex(desc)
+}
+
+// CraftedProcDescription shows the scaled numbers in the item's tooltip. The
+// stored description supplies the base figures to the combat proc parser.
+func CraftedProcDescription(patternID int, desc string) string {
+	base, imported := ImportedBase(patternID)
+	if imported {
+		patternID = base
+	}
+	if _, ok := craftedAscendedBase(patternID); !ok {
+		return desc
+	}
+	m := weaponProcFigure(desc)
+	if len(m) == 0 {
+		return desc
+	}
+	var out strings.Builder
+	last := 0
+	for i := 2; i < len(m) && m[i] >= 0; i += 2 {
+		out.WriteString(desc[last:m[i]])
+		figure := desc[m[i]:m[i+1]]
+		if n, err := strconv.Atoi(figure); err == nil {
+			n = database.CraftedAscendedFigure(n)
+			if imported {
+				n = database.ImportedFigure(n)
+			}
+			figure = strconv.Itoa(n)
+		}
+		out.WriteString(figure)
+		last = m[i+1]
+	}
+	out.WriteString(desc[last:])
+	return out.String()
 }
 
 // readChance reads a proc's own chance out of its words: a chance by the
@@ -591,8 +630,8 @@ func WeaponProcOf(patternID int, itemName, desc string) (WeaponProc, bool) {
 		}
 	}
 	wp.Item, wp.pattern = itemName, patternID
-	if ascended { // a tuned boss's Ascended record: a tenth more (ascended.go)
-		wp = wp.ascended()
+	if ascended != notAscended {
+		wp = wp.ascended(ascended)
 	}
 	if imported { // an import's copy: its damper (imported.go)
 		wp = wp.imported()

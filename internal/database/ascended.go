@@ -66,6 +66,9 @@ const AscendedPrefix = "Ascended "
 // than its base's.
 const AscendedPercent = 10
 
+// CraftedAscendedPercent is the increase for gear made by an Ascended recipe.
+const CraftedAscendedPercent = 15
+
 // ascendedFirst and ascendedLast bound the Ascended records' ids (below the
 // imported copies' 990001-999999, used by no tool or import).
 const (
@@ -122,10 +125,23 @@ func AscendedFigure(v int) int {
 	return (v*(100+AscendedPercent) + 50) / 100
 }
 
+// CraftedAscendedFigure rounds the bonus on positive figures up to a whole point.
+func CraftedAscendedFigure(v int) int {
+	if v <= 0 {
+		return v
+	}
+	return (v*(100+CraftedAscendedPercent) + 99) / 100
+}
+
 // ascendedFigureSQL is AscendedFigure on column q, in whole numbers as SQLite
 // divides them (an empty figure stays empty).
-const ascendedFigureSQL = `CASE WHEN %[1]s IS NULL THEN NULL WHEN CAST(%[1]s AS INTEGER) > 0 ` +
-	`THEN (CAST(%[1]s AS INTEGER) * %[2]d + 50) / 100 ELSE %[1]s END`
+const positiveAscendedSQL = `CASE WHEN %[1]s IS NULL THEN NULL WHEN CAST(%[1]s AS INTEGER) > 0 ` +
+	`THEN (CAST(%[1]s AS INTEGER) * %[2]d + `
+
+const (
+	ascendedFigureSQL        = positiveAscendedSQL + `50) / 100 ELSE %[1]s END`
+	craftedAscendedFigureSQL = positiveAscendedSQL + `99) / 100 ELSE %[1]s END`
+)
 
 // ascendedNameSQL and ascendedRentSQL are the name and the rent an Ascended
 // record takes from its base's.
@@ -155,12 +171,21 @@ func IsAscendableGear(equipSlot, maxStack, attackType int, name string) bool {
 		attackType != ascendedThrownPotion && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), "heirloom ")
 }
 
-// AscendedMap is every Ascended record and its base (copy -> base).
+// AscendedMap maps raid Ascended records to their bases for quest and epic hand-ins.
 func AscendedMap(db *sql.DB) (map[int]int, error) {
+	return readAscendedMap(db, `source <> ?`)
+}
+
+// CraftedAscendedMap maps Ascended crafting's items to their bases for effects.
+func CraftedAscendedMap(db *sql.DB) (map[int]int, error) {
+	return readAscendedMap(db, `source = ?`)
+}
+
+func readAscendedMap(db *sql.DB, filter string) (map[int]int, error) {
 	if _, err := db.Exec(AscendedSchema); err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(`SELECT patternid, base FROM itemascended`)
+	rows, err := db.Query(`SELECT patternid, base FROM itemascended WHERE `+filter, AscendedCraftSource)
 	if err != nil {
 		return nil, err
 	}
@@ -178,12 +203,20 @@ func AscendedMap(db *sql.DB) (map[int]int, error) {
 
 // ascendedLine is an effect line with each "by N" a tenth more.
 func ascendedLine(line string) string {
+	return scaleAscendedLine(line, AscendedFigure)
+}
+
+func craftedAscendedLine(line string) string {
+	return scaleAscendedLine(line, CraftedAscendedFigure)
+}
+
+func scaleAscendedLine(line string, scale func(int) int) string {
 	return importedBy.ReplaceAllStringFunc(line, func(s string) string {
 		n, err := strconv.Atoi(s[3:])
 		if err != nil {
 			return s
 		}
-		return s[:3] + strconv.Itoa(AscendedFigure(n))
+		return s[:3] + strconv.Itoa(scale(n))
 	})
 }
 
@@ -229,14 +262,12 @@ func AscendedKeepsRace(copyMask, baseMask int64) bool {
 // ascendedColumns are itempattern's columns but patternid, quoted (set), and
 // what an Ascended record takes for each from its base (from): what a new
 // one's are made of (AscendedCopyTx). ascendedSyncColumns are the start's.
-func ascendedColumns(cols []string) (set, from string) { return ascendedColumnsFor(cols, false) }
-
-// ascendedSyncColumns is ascendedColumns for the start's sync, the copy being
-// row cp: a race mask wider than its base's kept (ascendedRaceKeptSQL).
-func ascendedSyncColumns(cols []string) (set, from string) { return ascendedColumnsFor(cols, true) }
-
-func ascendedColumnsFor(cols []string, sync bool) (set, from string) {
+func ascendedColumnsFor(cols []string, sync, crafted bool) (set, from string) {
 	var s, f []string
+	percent, figure := AscendedPercent, ascendedFigureSQL
+	if crafted {
+		percent, figure = CraftedAscendedPercent, craftedAscendedFigureSQL
+	}
 	have := map[string]bool{}
 	for _, c := range cols {
 		have[strings.ToLower(c)] = true
@@ -251,10 +282,10 @@ func ascendedColumnsFor(cols []string, sync bool) (set, from string) {
 		s = append(s, q)
 		switch {
 		case importedScaled[low]:
-			f = append(f, fmt.Sprintf(ascendedFigureSQL, q, 100+AscendedPercent))
+			f = append(f, fmt.Sprintf(figure, q, 100+percent))
 		case low == "itemname":
 			f = append(f, fmt.Sprintf(ascendedNameSQL, q))
-		case low == "rent":
+		case low == "rent" && !crafted:
 			f = append(f, fmt.Sprintf(ascendedRentSQL, q))
 		case low == "raceuse" && sync:
 			f = append(f, fmt.Sprintf(ascendedRaceKeptSQL, q))
@@ -279,7 +310,11 @@ func AscendedCopyTx(tx *sql.Tx, base int, source string, now time.Time) (id int,
 	if _, err := tx.Exec(ImportedSchema); err != nil {
 		return 0, false, err
 	}
-	if err := tx.QueryRow(`SELECT patternid FROM itemascended WHERE base = ?`, base).Scan(&id); err == nil {
+	var existingSource string
+	if err := tx.QueryRow(`SELECT patternid, source FROM itemascended WHERE base = ?`, base).Scan(&id, &existingSource); err == nil {
+		if existingSource == AscendedCraftSource {
+			return base, false, nil
+		}
 		return id, false, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
@@ -315,7 +350,7 @@ func AscendedCopyTx(tx *sql.Tx, base int, source string, now time.Time) (id int,
 	if err != nil {
 		return 0, false, err
 	}
-	set, from := ascendedColumns(cols)
+	set, from := ascendedColumnsFor(cols, false, false)
 	if _, err := tx.Exec(fmt.Sprintf(`INSERT INTO itempattern ("patternid", %s) SELECT %d, %s FROM itempattern WHERE patternid = ?`,
 		set, id, from), base); err != nil {
 		return 0, false, fmt.Errorf("copying record %d: %w", base, err)
@@ -353,32 +388,40 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	set, from := ascendedSyncColumns(cols)
-	pairs := make([][2]int, 0)
-	rows, err := tx.Query(`SELECT a.patternid, a.base FROM itemascended a JOIN itempattern b ON b.patternid = a.base`)
+	type ascendedPair struct {
+		id, base int
+		crafted  bool
+	}
+	var pairs []ascendedPair
+	rows, err := tx.Query(`SELECT a.patternid, a.base, a.source = ? FROM itemascended a JOIN itempattern b ON b.patternid = a.base`, AscendedCraftSource)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
-		var c, b int
-		if err := rows.Scan(&c, &b); err != nil {
+		var p ascendedPair
+		if err := rows.Scan(&p.id, &p.base, &p.crafted); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		pairs = append(pairs, [2]int{c, b})
+		pairs = append(pairs, p)
 	}
-	rows.Close()
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	changed := 0
 	// the two statements parsed once for the 751 pairs, not twice a pair (most of
 	// this step's time at a start, 2026-11-19)
 	// the copy is cp: a race mask wider than its base's is kept (ascendedRaceKeptSQL)
-	upd, err := tx.Prepare(fmt.Sprintf(`UPDATE itempattern AS cp SET (%s) = (SELECT %s FROM itempattern WHERE patternid = ?)
-			WHERE cp.patternid = ? AND (%s) IS NOT (SELECT %s FROM itempattern WHERE patternid = ?)`,
-		set, from, set, from))
+	upd, err := prepareAscendedSync(tx, cols, false)
 	if err != nil {
 		return 0, err
 	}
 	defer upd.Close()
+	var craftUpdate *sql.Stmt
+	var craftEffects map[int]bool
 	del, delErr := tx.Prepare(`DELETE FROM itemeffect WHERE patternid = ?`)
 	if delErr != nil && !strings.Contains(delErr.Error(), "no such table") {
 		return 0, delErr
@@ -387,26 +430,61 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 		defer del.Close()
 	}
 	for _, p := range pairs {
+		if p.crafted {
+			if craftUpdate == nil {
+				craftUpdate, err = prepareAscendedSync(tx, cols, true)
+				if err != nil {
+					return 0, err
+				}
+				defer craftUpdate.Close()
+				if del != nil {
+					craftEffects, err = itemsWithUseEffects(tx)
+					if err != nil {
+						return 0, err
+					}
+				}
+			}
+			// Recipe items are derived from the base each start, including when
+			// the base's figures change. The SQL also preserves look overrides.
+			res, err := craftUpdate.Exec(p.base, p.id, p.base)
+			if err != nil {
+				return 0, fmt.Errorf("Ascended crafted item %d: %w", p.id, err)
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return 0, err
+			}
+			changed += int(n)
+			if craftEffects[p.id] || craftEffects[p.base] {
+				if _, err := del.Exec(p.id); err != nil {
+					return 0, err
+				}
+				if err := copyItemEffects(tx, p.base, p.id, craftedAscendedLine); err != nil {
+					return 0, err
+				}
+			}
+			continue
+		}
 		// a column a GM changed on the copy since the last start is the copy's own (copyedits.go)
-		ed, err := copyEditsBefore(tx, p[0], cols, ascendedRuledColumns)
+		ed, err := copyEditsBefore(tx, p.id, cols, ascendedRuledColumns)
 		if err != nil {
-			return 0, fmt.Errorf("Ascended record %d: %w", p[0], err)
+			return 0, fmt.Errorf("Ascended record %d: %w", p.id, err)
 		}
 		// only a record that differs from what its base makes is written
-		if _, err := upd.Exec(p[1], p[0], p[1]); err != nil {
-			return 0, fmt.Errorf("Ascended record %d of record %d: %w", p[0], p[1], err)
+		if _, err := upd.Exec(p.base, p.id, p.base); err != nil {
+			return 0, fmt.Errorf("Ascended record %d of record %d: %w", p.id, p.base, err)
 		}
 		if ch, err := ed.after(tx, cols); err != nil {
-			return 0, fmt.Errorf("Ascended record %d: %w", p[0], err)
+			return 0, fmt.Errorf("Ascended record %d: %w", p.id, err)
 		} else if ch {
 			changed++
 		}
 		if del != nil {
-			if _, err := del.Exec(p[0]); err != nil && !strings.Contains(err.Error(), "no such table") {
+			if _, err := del.Exec(p.id); err != nil && !strings.Contains(err.Error(), "no such table") {
 				return 0, err
 			}
 		}
-		if err := copyItemEffects(tx, p[1], p[0], ascendedLine); err != nil {
+		if err := copyItemEffects(tx, p.base, p.id, ascendedLine); err != nil {
 			return 0, err
 		}
 	}
@@ -414,6 +492,29 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 		return 0, err
 	}
 	return changed, tx.Commit()
+}
+
+func prepareAscendedSync(tx *sql.Tx, cols []string, crafted bool) (*sql.Stmt, error) {
+	set, from := ascendedColumnsFor(cols, true, crafted)
+	return tx.Prepare(fmt.Sprintf(`UPDATE itempattern AS cp SET (%s) = (SELECT %s FROM itempattern WHERE patternid = ?)
+		WHERE cp.patternid = ? AND (%s) IS NOT (SELECT %s FROM itempattern WHERE patternid = ?)`, set, from, set, from))
+}
+
+func itemsWithUseEffects(tx *sql.Tx) (map[int]bool, error) {
+	rows, err := tx.Query(`SELECT patternid FROM itemeffect`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		m[id] = true
+	}
+	return m, rows.Err()
 }
 
 // ascendedLookMigrate adds basemodel and baseicon to an itemascended made before them.

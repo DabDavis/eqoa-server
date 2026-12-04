@@ -734,7 +734,8 @@ func TestMythicNagafenLayoutOnTheGround(t *testing.T) {
 	}
 }
 
-func TestGukTestBoardPartyEntry(t *testing.T) {
+func gukBoardPortalRig(t *testing.T) (*portalRig, *entity.NPC) {
+	t.Helper()
 	r, _, _ := mythicPortalRig(t)
 	defs := r.gw.DungeonDefs()
 	d := defs[0]
@@ -751,6 +752,11 @@ func TestGukTestBoardPartyEntry(t *testing.T) {
 	if board == nil {
 		t.Fatal("test board missing")
 	}
+	return r, board
+}
+
+func TestGukTestBoardPartyEntry(t *testing.T) {
+	r, board := gukBoardPortalRig(t)
 	if r.ih.heroicRaidsTalk(r.anna, r.pa, &entity.NPC{Name: entity.GukTestBoardName}) {
 		t.Fatal("unregistered board opened the test dungeon")
 	}
@@ -773,5 +779,50 @@ func TestGukTestBoardPartyEntry(t *testing.T) {
 	r.travel()
 	if r.pa.World != 14 || r.pa.InstanceKey() == 0 || r.pc.InstanceKey() != r.pa.InstanceKey() {
 		t.Fatal("test board did not take the group into its instance")
+	}
+}
+
+func TestGukTestBoardFreshGMAnswer(t *testing.T) {
+	r, board := gukBoardPortalRig(t)
+	r.group(t, r.anna, r.pa, r.cora, r.pc)
+	r.drain()
+	for _, p := range []*entity.Player{r.pa, r.pc} {
+		p.X, p.Y, p.Z = board.X, board.Y, board.Z
+	}
+	allowed := true
+	r.ih.isGM = func(s *session.Session) bool { return s == r.anna && allowed }
+	r.gw.SetPlayerGM(r.anna, true)
+	ask := func() uint32 {
+		t.Helper()
+		if !r.ih.heroicRaidsTalk(r.anna, r.pa, board) {
+			t.Fatal("board did not answer")
+		}
+		msg := askOf(t, r.msgs(r.anna))
+		if !strings.HasSuffix(msg, "|Heroic Guk (Test)|Start a fresh test instance (GM)") {
+			t.Fatalf("GM menu: %s", msg)
+		}
+		heroicRaids.mu.Lock()
+		defer heroicRaids.mu.Unlock()
+		return heroicRaids.asked[r.pa.CharServerID].box
+	}
+	box := ask()
+	allowed = false // the account was demoted while the menu was open
+	r.ih.answerHeroicRaids(r.anna, r.pa, box, 1)
+	r.travel()
+	if r.pa.InstanceKey() != 0 || r.pc.InstanceKey() != 0 {
+		t.Fatal("used revoked GM access")
+	}
+	allowed = true
+	box = ask()
+	r.ih.answerHeroicRaids(r.anna, r.pa, box, 1)
+	r.travel()
+	id := r.pa.InstanceKey()
+	if id == 0 || r.pc.InstanceKey() != id || r.pa.World != 14 {
+		t.Fatal("fresh answer did not take the party to Guk")
+	}
+	r.ih.answerHeroicRaids(r.anna, r.pa, box, 1)
+	r.travel()
+	if r.pa.InstanceKey() != id {
+		t.Fatal("replayed board answer opened another instance")
 	}
 }

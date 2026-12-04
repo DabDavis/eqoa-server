@@ -1,8 +1,14 @@
 package entity
 
-import "slices"
+import (
+	"slices"
+	"time"
+
+	"github.com/eqoa/server/internal/session"
+)
 
 const (
+	GukTestWorld                = 14
 	GukTestBoardName            = "Heroic Guk Test Board"
 	gukTestBoardRow    EntityID = 199961 // the dedicated board placed on Heirloom
 	gukTestKey                  = "guk_test"
@@ -21,7 +27,7 @@ func (w *World) configureGukTestBoardLocked(on bool, defs []DungeonDef) []Dungeo
 		return defs
 	}
 	for _, d := range defs {
-		if d.Key != "guk" || d.World != 14 {
+		if d.Key != "guk" || d.World != GukTestWorld {
 			continue
 		}
 		d.Key, d.Name, d.Via = gukTestKey, "Heroic Guk (Test)", GukTestBoardName
@@ -78,6 +84,49 @@ func (n *NPC) gukCriticalName() string {
 		return "Flanking Thrust"
 	case 166193:
 		return "Carrion Bite"
+	}
+	return ""
+}
+
+// StartGukTestRun opens a new copy even if the GM already owns a run or has
+// a test-dungeon lockout. The board handler checks current account access and
+// client support before passing the nearby party. Queue all travel to this
+// exact copy under the world lock, including when two GMs use the board.
+func (w *World) StartGukTestRun(sess *session.Session, board EntityID, party []*session.Session, now time.Time) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.sessionPlayerLocked(sess)
+	b := w.NPCs[board]
+	if !w.dungeons.on || !w.gukWardEnabled || board == 0 || board != w.gukTestBoard || b == nil || b.Dead || b.Name != GukTestBoardName {
+		return "The Guk test board is closed."
+	}
+	if p == nil || !p.GM {
+		return "Only a GM can start a fresh test instance."
+	}
+	if p.IsDead() || p.respawnPending() || p.Reliving() || w.travelDueLocked(p) || p.World != b.World || distXZ(p.X, p.Z, b.X, b.Z) > DungeonBoardReplyReach {
+		return "Return to the Guk test board to start a fresh instance."
+	}
+	def := w.dungeonByKeyViaLocked(gukTestKey, GukTestBoardName)
+	if def < 0 || !sess.HoldsServerWorld(w.dungeons.defs[def].World) {
+		return "Your game cannot enter the Guk test dungeon."
+	}
+	if len(w.dungeons.insts) >= w.dungeons.set.MaxInstances {
+		return dungeonLineFull
+	}
+	in := w.dungeonOpenLocked(def, p, now)
+	delete(w.dungeons.lockouts, dungeonLock{p.CharServerID, gukTestKey})
+	w.sendIntoDungeonLocked(sess, p, in, now)
+	for _, ms := range party {
+		m := w.sessionPlayerLocked(ms)
+		if m == nil || m == p || p.GroupID == 0 || m.GroupID != p.GroupID || m.IsDead() || m.respawnPending() || m.Reliving() ||
+			w.travelDueLocked(m) || m.World != p.World || distXZ(m.X, m.Z, p.X, p.Z) > GroupTravelReach {
+			continue
+		}
+		if why, locked := w.dungeonLockedOutLocked(m.CharServerID, def, in, now); locked {
+			w.sendColoredLocked(ms, why, dungeonColour)
+			continue
+		}
+		w.sendIntoDungeonLocked(ms, m, in, now)
 	}
 	return ""
 }

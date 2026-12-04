@@ -40,7 +40,7 @@ const heroicRaidsBoxMark = 0x6C000000
 const HeroicRaidsName = entity.HeroicRaidBoardName
 
 // heroicRaidsReach is how near the board an answer is taken.
-const heroicRaidsReach float32 = 15
+const heroicRaidsReach float32 = entity.DungeonBoardReplyReach
 
 // The board's words (ours).
 const (
@@ -90,6 +90,7 @@ type heroicRaidsAsked struct {
 }
 
 const heroicSpendMarks = "#spendmarks"
+const heroicFreshGuk = "#freshguk"
 
 // heroicRaids is the board's questions asked.
 var heroicRaids = struct {
@@ -148,6 +149,10 @@ func (h *InteractHandler) heroicRaidsTalk(sess *session.Session, p *entity.Playe
 		}
 		labels = append(labels, c.Name)
 		keys = append(keys, c.Key)
+	}
+	if testBoard && len(choices) > 0 && h.isGM != nil && h.isGM(sess) {
+		labels = append(labels, "Start a fresh test instance (GM)")
+		keys = append(keys, heroicFreshGuk)
 	}
 	if !testBoard && h.heroicMarkInventory != nil && gw.HeroicMarksEnabled() && len(database.HeroicMarkSetsAt(board)) > 0 {
 		labels = append(labels, "Spend marks")
@@ -225,6 +230,21 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 		return true
 	}
 	if asked.board == entity.GukTestBoardName && !gw.IsGukTestBoard(asked.npc) {
+		return true
+	}
+	if asked.keys[option] == heroicFreshGuk {
+		if asked.board != entity.GukTestBoardName || h.isGM == nil || !h.isGM(sess) {
+			dungeonsTell(sess, "Only a GM can start a fresh test instance.")
+			return true
+		}
+		if !dungeonsReaches(sess, entity.GukTestWorld) {
+			dungeonsTell(sess, dungeonsNoWorld)
+			return true
+		}
+		party := ds.nearbyParty(p, entity.GukTestWorld)
+		if why := gw.StartGukTestRun(sess, asked.npc, party, ds.now()); why != "" {
+			dungeonsTell(sess, why)
+		}
 		return true
 	}
 	ds.enter(sess, p, asked.keys[option], asked.board) // its world held, the party's instance (dungeons.go)

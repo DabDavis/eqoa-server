@@ -456,11 +456,25 @@ const dungeonsGroupWords = "%s takes the group into the instance."
 // within range. Similar to the way the Portal was fixed"), alive, in the world and able to load the dungeons' world,
 // each into the same instance as though they had picked it. A member farther off, or whose entry is refused, stays.
 func (ds *Dungeons) takeGroup(p *entity.Player, key, via string, world uint8) {
+	for _, ms := range ds.nearbyParty(p, world) {
+		if why, ok := ds.gw.DungeonEnterVia(ms, key, via, ds.now()); !ok {
+			if via == HeroicRaidsName {
+				dungeonsTell(ms, why)
+			}
+			log.Printf("Dungeons: %s stays (%s's entry): %s", ms.CharacterName(), p.Name, why)
+			continue
+		}
+		dungeonsTell(ms, fmt.Sprintf(dungeonsGroupWords, p.Name))
+	}
+}
+
+func (ds *Dungeons) nearbyParty(p *entity.Player, world uint8) []*session.Session {
 	gw := ds.gw
 	pw, px, _, pz, _, ok := gw.PlayerSpot(p)
 	if !ok {
-		return
+		return nil
 	}
+	var members []*session.Session
 	for _, m := range gw.GroupMembers(p) {
 		if m.ServerID == p.ServerID {
 			continue
@@ -473,15 +487,9 @@ func (ds *Dungeons) takeGroup(p *entity.Player, key, via string, world uint8) {
 		if ms == nil || !ms.CharacterInWorld() || ms.PendingTermination() || !dungeonsReaches(ms, world) {
 			continue
 		}
-		if why, ok := gw.DungeonEnterVia(ms, key, via, ds.now()); !ok {
-			if via == HeroicRaidsName {
-				dungeonsTell(ms, why)
-			}
-			log.Printf("Dungeons: %s stays (%s's entry): %s", m.Name, p.Name, why)
-			continue
-		}
-		dungeonsTell(ms, fmt.Sprintf(dungeonsGroupWords, p.Name))
+		members = append(members, ms)
 	}
+	return members
 }
 
 func (ds *Dungeons) leave(sess *session.Session) {

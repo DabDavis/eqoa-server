@@ -74,7 +74,7 @@ func IsTeleporter(name string) bool {
 
 const (
 	// teleReach is how near the Teleporter a box is answered
-	teleReach = 30
+	teleReach = entity.GroupTravelReach
 	// teleRaidReach is how far from a raid's landing its bosses' rows count
 	// (Rallos Zek's isle is 1,478 from the corner his portal wakes in; the two
 	// Siliskors stand 3,400 apart)

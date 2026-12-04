@@ -553,7 +553,7 @@ func mercWorth(s *CastSpell, u mercUse, b *Player) float64 {
 // mercReady is whether the merc may begin the spell now: its lockout over,
 // the arts' cooldown for an art, its power.
 func (ms *mercState) mercReady(s *CastSpell, now time.Time) bool {
-	return ms.npc.Power >= s.PowerCost && ms.mercOffLockout(s, now)
+	return ms.npc.Power >= s.PowerCost && mercAffordsPrice(ms, s) && ms.mercOffLockout(s, now)
 }
 
 // mercOffLockout is mercReady but for its power.
@@ -1432,6 +1432,7 @@ func (w *World) mercLandLocked(c *mercCast, now time.Time) {
 			return
 		}
 		splash := w.mercSplashLocked(ms, s, t, now) // found before the target's hit may kill it
+		w.mercPayPriceLocked(ms, s, now)            // its price, once a cast (mercpact.go)
 		w.mercHarmLocked(ms, s, t, now)
 		if len(splash) > 0 {
 			other := *s
@@ -1452,9 +1453,11 @@ func (w *World) mercLandLocked(c *mercCast, now time.Time) {
 			log.Printf("LoS: %s's %q spares %s with %q, out of its sight", ms.owner.Name, m.Name, w.entityNameLocked(c.target), s.Name)
 			return
 		}
+		w.mercPayPriceLocked(ms, s, now) // a pact's price, once a cast (mercpact.go)
 		w.mercHelpLocked(ms, s, c.target, now)
 		return
 	}
+	w.mercPayPriceLocked(ms, s, now) // once a cast, before its team (mercpact.go)
 	reach := s.Range
 	if s.Def.ShareRadius > 0 {
 		reach = s.Def.ShareRadius

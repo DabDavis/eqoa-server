@@ -1519,10 +1519,7 @@ func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, b
 	}
 	t.Effects = nil
 	w.killNPC(t)
-	cs, cp := w.killCreditLocked(t, sess, owner) // killcredit.go: the most damage's group
-	w.awardKillXPLocked(cs, cp, t)               // the owner's kill (killexp.go)
-	// the owner's faction hits, as its own kill's (faction.go)
-	w.factionKillLocked(cs, cp, t)
+	w.awardNPCKillLocked(sess, owner, t)
 	if owner.AttackTarget == t.ServerID {
 		owner.disengage()
 	}

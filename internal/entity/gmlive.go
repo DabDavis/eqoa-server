@@ -116,6 +116,7 @@ func (w *World) KillNPCNowBy(sess *session.Session, id EntityID) bool {
 	}
 	npc.HP = 0
 	w.killNPC(npc)
+	npc.zaoranUnclaimed = false // the TEST menu's deliberate faction and loot credit
 	w.factionKillLocked(sess, w.sessionPlayerLocked(sess), npc)
 	return true
 }

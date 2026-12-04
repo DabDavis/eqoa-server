@@ -320,10 +320,11 @@ func (w *World) EngageAttack(sess *session.Session, objectID uint32, swing Swing
 	defer w.mu.Unlock()
 
 	p := w.sessionPlayerLocked(sess)
-	if p == nil || p.IsDead() {
+	if p == nil || p.IsDead() || !w.engageLocked(sess, p, objectID, swing, now) {
 		return false
 	}
-	return w.engageLocked(sess, p, objectID, swing, now)
+	p.attackInputAt = now
+	return true
 }
 
 // engageLocked is a press on the object named, a 0x000F's or one that sent
@@ -434,6 +435,7 @@ func (w *World) pressUnsentLocked(p *Player, now time.Time) bool {
 	if sess == nil || !w.engageLocked(sess, p, p.TargetObjectID, p.Swing, now) {
 		return false
 	}
+	p.attackInputAt = p.buttonUpAt
 	start := now
 	if now.Sub(due) <= buttonLate {
 		start = due // the client's swing's beat, the tick a little after it
@@ -541,6 +543,7 @@ func (p *Player) roundStart(now time.Time) (time.Time, bool) {
 func (p *Player) disengage() {
 	p.newRound() // the hands it holds now, for a press that sends no 0x000F
 	p.AttackTarget = 0
+	p.attackInputAt = time.Time{}
 	p.AttackObjectID = 0
 	p.NextSwing = time.Time{}
 	p.ButtonReadAt = time.Time{}
@@ -885,6 +888,9 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	if !w.shotPowerLocked(sess, attacker) {
 		return true // a bow's shot without the power: the fight let go (rangedpower.go)
 	}
+	if attacker.AttackTarget == npc.ServerID && attacker.attackInputAt.After(npc.zaoranResetAt) {
+		w.noteZaoranActionLocked(attacker, npc)
+	}
 	raw, parts, arrows := playerShotParts(attacker, npc, meleeIntn)
 	damage := w.meleeDealtLocked(npc, attacker, raw, meleeIntn)                   // balance.go
 	damage = w.playerShotFormulaLocked(attacker, npc, damage, raw, parts, arrows) // dmgformula.go: the operator's formula, if any
@@ -922,9 +928,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 			w.mysteryTravelLocked(sess, attacker)
 		}
 		w.killNPC(npc)
-		cs, cp := w.killCreditLocked(npc, sess, attacker) // killcredit.go: the most damage's group
-		w.awardKillXPLocked(cs, cp, npc)                  // killexp.go
-		w.factionKillLocked(cs, cp, npc)
+		w.awardNPCKillLocked(sess, attacker, npc)
 		return true
 	}
 	w.hitLandedLocked(npc, damage, sess, attacker.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)

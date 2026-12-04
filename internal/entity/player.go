@@ -134,7 +134,7 @@ type Player struct {
 	MoveRateBonus int
 	// seaSpeed: a sea folk race in water moves at Spirit of the Wolf's rate (seaspeed.go)
 	seaSpeed  bool
-	sporePR int // signed poison resistance from the occupied Shutaki bed; lightning gets its opposite
+	sporePR   int // signed poison resistance from the occupied Shutaki bed; lightning gets its opposite
 	sporeInst uint32
 	buggupMud uint32 // instance whose active pool is slowing this player
 
@@ -268,6 +268,7 @@ type Player struct {
 	// player named it by, when the next swing is due and what it swings,
 	// and when the press's button is read (a tap starts no round).
 	AttackTarget   EntityID
+	attackInputAt  time.Time // the press that began this engagement
 	AttackObjectID uint32
 	NextSwing      time.Time
 	Swing          Swing
@@ -426,10 +427,10 @@ type Player struct {
 	// RaceLabels: the player's client shows a race of racedefs' own words and
 	// asked for them (racelabels.go, opcode 0x7E1C); raceLabelsSent is the list
 	// it was last sent, so only a change goes out ("" unknown, after a restart).
-	RaceLabels     bool
+	RaceLabels bool
 	// totemTold is the object id its client was last told as its pet for a
 	// totem (0x007E: totem.go), 0 none
-	totemTold uint32
+	totemTold      uint32
 	raceLabelsSent string
 
 	// RecordWindow: the player's client has a combat record window and answered

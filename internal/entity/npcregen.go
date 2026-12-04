@@ -182,6 +182,9 @@ func (w *World) npcRegenDueLocked(npc *NPC, now time.Time) {
 	npc.healing = npc.HP < npc.MaxHP
 	if !npc.healing {
 		npc.regenAt = time.Time{}
+		if npc.inZaoranPlateau() {
+			npc.resetKillCreditLocked()
+		}
 		log.Printf("Regen: %s is whole again", npc.Name)
 		return
 	}

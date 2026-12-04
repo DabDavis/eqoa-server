@@ -99,3 +99,63 @@ func TestGukTestBoardUsesPlacedRow(t *testing.T) {
 		}
 	}
 }
+
+func TestGukCriticalNamesOnlyOnScriptedBosses(t *testing.T) {
+	set := map[string]bool{}
+	for _, row := range []EntityID{166246, hoptorRow, gukAssassinRow, buggupRow, shutakiRow, chareekRow, 166193} {
+		n := &NPC{CopyOf: row}
+		if n.gukCriticalName() != "" {
+			t.Fatal("public dungeon received a test attack", row)
+		}
+		n.gukTest = true
+		name := n.gukCriticalName()
+		if name == "" || set[name] {
+			t.Fatal("missing or repeated attack", row, name)
+		}
+		set[name] = true
+		if row == gukAssassinRow && (&NPC{shadowOf: n}).gukCriticalName() != name {
+			t.Fatal("the attack identified the real assassin")
+		}
+	}
+	if (&NPC{gukTest: true, CopyOf: gukAgraRow}).gukCriticalName() != "" {
+		t.Fatal("unscripted add received a boss attack")
+	}
+}
+
+func TestHeroicGukMobsSeeInvis(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	w := r.w
+	in := enterGukWard(t, r, 0)
+	if why, ok := w.DungeonEnter(r.ss[1], "guk", r.now); !ok {
+		t.Fatal(why)
+	}
+	r.land()
+	for i, p := range r.ps {
+		knight := r.copies(p.Instance)["froglok vis knight"]
+		w.putAtLocked(p, 14, knight.X+2, knight.Y, knight.Z)
+		p.Effects = []*ActiveEffect{{Invis: true}}
+		w.drawNearLocked(p, r.now, true)
+		if (knight.CurrentEnemy == p.ServerID) != (i == 0) || !p.Invisible() {
+			t.Fatalf("wrong on-sight aggro in instance %d: knight targets %d", p.Instance, knight.CurrentEnemy)
+		}
+	}
+	mobs := r.copies(in.id)
+	for _, name := range []string{"froglok tal wizard", "froglok king", "Summoner Buggup", "elder spirit"} {
+		if n := mobs[name]; n == nil || !w.SeesInvisible(n) {
+			t.Fatalf("%s did not see invisibility", name)
+		}
+	}
+	buggup := mobs["Summoner Buggup"]
+	if !buggup.gukProtected || w.threatensLocked(buggup, r.ps[0]) {
+		t.Fatal("seeing the player bypassed Buggup's talk start")
+	}
+	engageBuggupTest(t, r, in)
+	pet := w.NPCs[in.buggup.pet]
+	if !w.SeesInvisible(pet) {
+		t.Fatal("summoned elemental missed an invisible player")
+	}
+	r.ps[0].GMHidden = true
+	if w.seesInvisLocked(pet, r.ps[0]) {
+		t.Fatal("summoned elemental saw a GM using Toggle Invis")
+	}
+}

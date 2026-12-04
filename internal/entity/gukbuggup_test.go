@@ -113,6 +113,8 @@ func TestBuggupFullTrial(t *testing.T) {
 		if p.HP != old {
 			t.Fatal("stepping sideways failed to avoid damage")
 		}
+		// Return from the lateral lane-dodge probe to the pool platform.
+		w.putAtLocked(p, 14, buggupFront.X, buggupFront.Y, buggupFront.Z)
 		r.now = f.impact.Add(time.Second)
 		marks := append([]EntityID(nil), f.marks...)
 		marks = append(marks, f.floorMarks...)
@@ -361,9 +363,36 @@ func TestBuggupFourPlayerDoorSeals(t *testing.T) {
 		}
 	}
 	for wave := 0; wave < 4; wave++ {
+		// A party member outside the exit during wave two rejoins on wave three.
+		inside := party
+		if wave == 1 {
+			w.putAtLocked(party[3], 14, 24785, 4, 29025)
+			inside = party[:3]
+		} else {
+			w.putAtLocked(party[3], 14, 24785, 4, 29008)
+		}
 		w.killNPC(w.NPCs[trial.pet])
 		w.stepBuggupLocked(in, r.now)
+		if wave == 3 && len(w.gates.due) != 0 {
+			t.Fatal("Drown fired after the last pet")
+		}
 		if wave < 3 {
+			got := map[*Player]int{}
+			for _, trip := range w.gates.due {
+				if trip.To != buggupWater {
+					t.Fatal("wrong pool", trip.To)
+				}
+				got[trip.P]++
+			}
+			if len(w.gates.due) != len(inside) || got[visitor] != 0 {
+				t.Fatalf("Drown targets on wave %d: %v", wave, got)
+			}
+			for _, q := range inside {
+				if got[q] != 1 {
+					t.Fatalf("Drown missed or repeated %s on wave %d", q.Name, wave)
+				}
+			}
+			w.gates.due = nil
 			r.now = r.now.Add(buggupGap)
 			w.stepBuggupLocked(in, r.now)
 		}

@@ -570,7 +570,8 @@ func (w *World) noticeableByLocked(npc *NPC, p *Player) bool {
 	return w.noticeableSeenLocked(p)
 }
 
-// seesInvisLocked reports npc seeing p through its invisibility: the smallest
+// seesInvisLocked reports npc seeing p through its invisibility. Creatures
+// in the Heroic Guk test encounter always see it. Elsewhere the smallest
 // GM place row of its name holding where it spawned with a word on see_invis
 // (npcaggroplace's 1 or 0) decides first; with none, its name's npcaggro row
 // says see_invis (petition 1814: "make all moth larva npc in the game see
@@ -580,6 +581,13 @@ func (w *World) noticeableByLocked(npc *NPC, p *Player) bool {
 func (w *World) seesInvisLocked(npc *NPC, p *Player) bool {
 	if npc == nil || p.GMHidden {
 		return false
+	}
+	// Use the current instance so creatures summoned during a fight see
+	// invisibility just like its original spawns. A warded boss is still a mob.
+	if npc.World == 14 && npc.Owner == 0 && dungeonKillable(npc) {
+		if in := w.dungeons.insts[npc.Instance]; in != nil && w.dungeons.defs[in.def].Key == gukTestKey {
+			return true
+		}
 	}
 	if pl, ok := w.aggro.placeFor(npc, placeInvisWord); ok {
 		return pl.seeInvis

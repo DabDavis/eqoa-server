@@ -72,6 +72,7 @@ func (w *World) stepChareekLocked(n *NPC) {
 		return
 	}
 	f.pending = false
+	w.gukSayLocked(n, "Marshlight Feint! Guards, take the opening!")
 	f.waves++
 	// Prefer a fresh spot, but if the party kited him onto the last one,
 	// reuse a distant spot so every maneuver actually moves him.
@@ -127,7 +128,7 @@ func (w *World) callAgraLocked(n, agra *NPC) {
 			break
 		}
 	}
-	w.gukSayLocked(n, "Agra, to my side! Take their flank!")
+	w.gukSayLocked(n, "Agra, to my side! Close the pincer!")
 	w.recallGukBossLocked(agra, x, y, z, n.Facing, "Agra breaks free at Chareek's call.")
 	w.joinAddLocked(agra, n)
 }

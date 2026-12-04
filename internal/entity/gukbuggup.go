@@ -26,19 +26,19 @@ var buggupWater = GateSpot{World: 14, X: 24790.1, Y: -0.4, Z: 29006.1, Place: "B
 var buggupTint = database.NPCTint{Name: "summoner buggup (ward)", Color: 0xFFFFFFFF, Glow: 0x30FF40FF, AuraKind: database.AuraShell}
 
 type buggupElement struct {
-	spell        int
-	summon, name string
-	resist       Stat
-	totemModel   int64
-	floor        worlds.LaneFloorArt
-	call, defeat string
+	spell                int
+	summon, name         string
+	resist               Stat
+	totemModel           int64
+	floor                worlds.LaneFloorArt
+	attack, call, defeat string
 }
 
 var buggupElements = [...]buggupElement{
-	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, worlds.EarthLaneFloor, "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
-	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, worlds.FireLaneFloor, "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
-	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, worlds.AirLaneFloor, "Djinni Vizier, loose the storm!", "So the storm falls silent."},
-	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, worlds.WaterLaneFloor, "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
+	{701086, "Summon Badi Elder", "Earth", StatDR, 931615263, worlds.EarthLaneFloor, "Faultline", "Stone remembers every oath. Badi Elder, honor yours!", "Even stone gives way."},
+	{701087, "Summon Efreeti Lord", "Fire", StatFR, -1975426497, worlds.FireLaneFloor, "Efreeti's Cinder Trail", "Efreeti Lord! Let them feel the heat of your forge!", "Cold ash. That is all you leave me?"},
+	{900761, "Summon Djinni Vizier (60)", "Air", StatLR, -1239402465, worlds.AirLaneFloor, "Vizier's Squall", "Djinni Vizier, loose the storm!", "So the storm falls silent."},
+	{701088, "Summon Ghilan Noble", "Water", StatCR, -418032894, worlds.WaterLaneFloor, "Riptide Lash", "Ghilan Noble, rise! Drag them under!", "The tide turns against me."},
 }
 
 type buggupPhase byte
@@ -113,6 +113,18 @@ func (w *World) TalkBuggup(p *Player, id EntityID) bool {
 	w.gukSayLocked(b, "Come to the pool. We shall see what answers me.")
 	w.setPathLocked(id, &NPCPath{World: b.World, Mode: PathOnce, Points: []PathPoint{{X: buggupPool.X, Y: buggupPool.Y, Z: buggupPool.Z, Pause: -1}}})
 	return true
+}
+
+// The lower approach and the pool chamber meet at Z 28998. Guk also
+// has occupied corridors beneath this room and beyond both sealed doors.
+func (w *World) buggupArenaPlayerLocked(b *NPC, p *Player) bool {
+	if p.IsDead() || p.respawnPending() || p.visitsRaid(b.Instance) || !w.npcSharesLocked(b, p) || p.Y < -5 || p.Y > 11 {
+		return false
+	}
+	if p.Z < 28998 {
+		return p.Z >= 28990 && p.X >= 24781 && p.X <= buggupDoors[0].plane
+	}
+	return p.Z <= buggupDoors[1].plane && p.X >= 24772 && p.X <= 24805
 }
 
 func (w *World) buggupPlayerLocked(b *NPC, id EntityID) *Player {
@@ -192,8 +204,13 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 				return
 			}
 			w.gukSayLocked(b, e.defeat+" DROWN!")
-			if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil && !s.StateChannelsHeld() && !w.travelDueLocked(p) {
-				w.gates.due = append(w.gates.due, GateTravel{P: p, Sess: s, To: buggupWater, Spell: "Buggup's undertow"})
+			for _, q := range w.Players {
+				if !w.buggupArenaPlayerLocked(b, q) || w.travelDueLocked(q) {
+					continue
+				}
+				if s := w.findSessionByEntityIDLocked(q.ServerID); s != nil && !s.StateChannelsHeld() {
+					w.gates.due = append(w.gates.due, GateTravel{P: q, Sess: s, To: buggupWater, Spell: "Buggup's Undertow"})
+				}
 			}
 			f.phase, f.due = buggupWaiting, now.Add(buggupGap)
 			return
@@ -336,7 +353,7 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 	}
 	if len(f.marks) > 0 {
 		w.mythicMarkCastLocked(b.ServerID, f.marks[len(f.marks)-1], uint32(mythicBreathWarn/time.Millisecond), f.fx)
-		w.gukSayLocked(b, fmt.Sprintf("%s totems mark your path. Stand there and perish!", e.name))
+		w.gukSayLocked(b, fmt.Sprintf("%s! My %s totems mark your path. Stand there and perish!", e.attack, e.name))
 	}
 	f.impact = now.Add(mythicBreathWarn)
 	f.nextCast = now.Add(mythicBreathEvery)
@@ -362,7 +379,7 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, worlds.BuggupLaneHalfWidth) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
 	}
 	// Each of the four pulses checks the lane and the active element's resist again.
-	name := e.name + " totem"
+	name := e.attack
 	for _, q := range w.Players {
 		if !q.IsDead() && !q.respawnPending() && !q.visitsRaid(b.Instance) && w.npcSharesLocked(b, q) && inside(q.X, q.Y, q.Z) {
 			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*buggupPulsePct/100), e.resist, f.fx, now)

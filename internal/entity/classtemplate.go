@@ -1041,7 +1041,7 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 		return false
 	}
 	f := npc.fight()
-	f.begin(t, now)
+	f.begin(npc, now)
 	if now.Before(f.busy) {
 		return true
 	}
@@ -1060,7 +1060,7 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 		if !w.templateWantsLocked(npc, a, target, now) {
 			continue // it waits, due
 		}
-		f.next[i] = now.Add(a.every)
+		f.next[i] = now.Add(npc.castInterval(a, a.every))
 		if c := a.ChanceOr(); c < 100 && templateIntn(100) >= c {
 			continue
 		}
@@ -1073,13 +1073,14 @@ func (w *World) templateTurnLocked(npc *NPC, target EntityID, now time.Time) boo
 
 // begin sets the fight's clocks at its first turn: each ability first its
 // first into the fight.
-func (f *templateFight) begin(t *ClassTemplate, now time.Time) {
+func (f *templateFight) begin(npc *NPC, now time.Time) {
 	if f.on {
 		return
 	}
 	f.on = true
-	for i := range t.abilities {
-		f.next[i] = now.Add(t.abilities[i].first)
+	for i := range npc.tmpl.abilities {
+		a := &npc.tmpl.abilities[i]
+		f.next[i] = now.Add(npc.castInterval(a, a.first))
 	}
 }
 
@@ -1134,7 +1135,7 @@ func (w *World) templateFarTurnLocked(npc *NPC, target EntityID, now time.Time) 
 		return false
 	}
 	f := npc.fight()
-	f.begin(t, now)
+	f.begin(npc, now)
 	if now.Before(f.busy) {
 		return false
 	}
@@ -1226,6 +1227,11 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	}
 	if spell == nil || npc.coolingDown(a, now) {
 		return false
+	}
+	if npc.gukKingVenom(spell.SpellID) {
+		venom := *spell
+		venom.Name = "Venom of the Drowned Crown"
+		spell = &venom
 	}
 	ct := a.castTime(spell)
 	c := &npcCast{npc: npc, tmpl: t, spell: spell, pct: npc.shared(a.DamageOr()), target: target,
@@ -2150,6 +2156,13 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	if !w.templateStrikesLocked(npc, target) {
 		return
 	}
+	gukName := ""
+	if name == "Critical Hit" {
+		gukName = npc.gukCriticalName()
+		if gukName != "" {
+			name = gukName
+		}
+	}
 	if foe := w.castFoeLocked(npc, target); foe != nil {
 		// the NPC a trigger set it on with casts (SetNPCOn): through any armour too
 		w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, damage), name, now)
@@ -2164,6 +2177,9 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		w.breakInvisLocked(p, "a hit") // invis.go: every invisibility, whatever gave it
 		sess := w.findSessionByEntityIDLocked(p.ServerID)
 		if sess != nil {
+			if gukName != "" {
+				w.sendChatToSession(sess, fmt.Sprintf("%s's %s hits you for %d.", npc.Name, name, damage))
+			}
 			w.sendDamageIndication(sess, w.objectIDForEntityLocked(sess, npc.ServerID), -damage, sess.PlayerObjectID(), 0) // the creature's on the player: untagged
 		}
 		log.Printf("Template: %s's %s hits %s for %d (HP %d/%d)", npc.Name, name, p.Name, damage, p.HP, p.MaxHPNow())
@@ -2182,6 +2198,11 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	pet := w.NPCs[target]
 	damage = w.skyTwinsDamageLocked(npc, damage)
+	if gukName != "" {
+		if s := w.findSessionByEntityIDLocked(pet.Owner); s != nil {
+			w.sendChatToSession(s, fmt.Sprintf("%s's %s hits %s for %d.", npc.Name, name, pet.Name, damage))
+		}
+	}
 	pet.HP = w.dpsTakeHPLocked(pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)

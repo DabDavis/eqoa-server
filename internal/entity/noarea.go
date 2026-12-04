@@ -38,5 +38,5 @@ func (w *World) LoadNoAreaNames(db *database.SQLiteDB) (int, error) {
 // areaSparesLocked is whether no area touches the creature. Must be called
 // with the lock held.
 func (w *World) areaSparesLocked(npc *NPC) bool {
-	return npc != nil && len(w.noArea) > 0 && w.noArea[database.NPCClassKey(npc.Name)]
+	return npc != nil && (npc.shadowOf != nil || len(w.noArea) > 0 && w.noArea[database.NPCClassKey(npc.Name)])
 }

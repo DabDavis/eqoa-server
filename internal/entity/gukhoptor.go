@@ -79,7 +79,7 @@ func (w *World) hoptorRaiseShieldLocked(h *NPC) {
 func (w *World) openHoptorLocked(h *NPC) {
 	f := &hoptorFight{phase: hoptorGuards}
 	h.fight().hoptor = f
-	w.gukSayLocked(h, "To me, my oathsworn! Swords at my flanks. Let no blade reach your lord!")
+	w.gukSayLocked(h, "To me, my oathsworn! Keep the Black Vigil. Let no blade reach your lord!")
 	w.hoptorRaiseShieldLocked(h)
 	p := w.hoptorTargetLocked(h)
 	level := max(1, h.Level-2)

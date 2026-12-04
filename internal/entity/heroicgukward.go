@@ -4,9 +4,10 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/eqoa/server/internal/worlds"
-	"strings"
 )
 
 // The marked divider meets the room walls at Z 28950 and 28966. The ceiling is at -20.
@@ -25,6 +26,32 @@ type gukWard struct {
 	row, caster EntityID
 	name        string
 	seals       [8]EntityID
+	announced   map[uint32]bool // characters told who sustains this ward
+}
+
+func (n *NPC) gukKingVenom(spellID int) bool {
+	return n.gukTest && !n.stepPlaced && n.CopyOf == 166246 && spellID == 905023
+}
+
+// The King's poison rolls a new delay on the pull and after each cast.
+func (n *NPC) castInterval(a *templateAbility, normal time.Duration) time.Duration {
+	if n.gukKingVenom(a.SpellID) {
+		return time.Duration(5+templateIntn(3)) * time.Second
+	}
+	return normal
+}
+
+func (w *World) announceGukWardLocked(p *Player, now time.Time) {
+	ward := w.playerGukWardLocked(p)
+	if ward == nil || ward.announced[p.CharServerID] || w.travelDueLocked(p) {
+		return
+	}
+	s := w.findSessionByEntityIDLocked(p.ServerID)
+	if s == nil || !s.CharacterInWorld() || s.StateChannelsHeld() || s.WorldLoadUnderway(now, dungeonsLoadMost) {
+		return
+	}
+	w.sendColoredLocked(s, ward.name+" sustains the ward protecting the Froglok King. Defeat the caster to open the throne room.", dungeonColour)
+	ward.announced[p.CharServerID] = true
 }
 
 func (ward *gukWard) clue() string {
@@ -70,7 +97,7 @@ func (w *World) restoreGukCourtLocked(in *dungeonInst, row EntityID) {
 		if c == nil || c.CopyOf != row || c.stepPlaced || c.Instance != in.id || c.Dead || c.HP <= 0 {
 			continue
 		}
-		ward := &gukWard{row: row, caster: id, name: c.Name}
+		ward := &gukWard{row: row, caster: id, name: c.Name, announced: make(map[uint32]bool)}
 		for i := range ward.seals {
 			const columns = 4
 			t := (float32(i%columns) + 0.5) / columns

@@ -246,9 +246,9 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 	}
 	w.npcCasts = slices.DeleteFunc(w.npcCasts, func(c *npcCast) bool { return c.npc == b })
 	if f.color == shutakiGreen {
-		w.shutakiSayLocked(f, b, "Venom seeps from the roots. Find the green caps!")
+		w.shutakiSayLocked(f, b, "Emerald Blight seeps from the roots. Find the green caps!")
 	} else {
-		w.shutakiSayLocked(f, b, "The air crackles underfoot. Find the blue caps!")
+		w.shutakiSayLocked(f, b, "Cobalt Sporestorm crackles underfoot. Find the blue caps!")
 	}
 	return max(0, b.HP-gate)
 }
@@ -276,16 +276,16 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 	// The leading edge travels eight units per second from the boss. The
 	// Guk ground fog banks stay under 0.8 units high until the last pulse.
 	model, element := int64(worlds.ShutakiGreenMist), StatPR
-	line := "Shutaki's venomous mist burns you for %d."
+	attack := "Emerald Blight"
 	if f.color == shutakiBlue {
 		model, element = worlds.ShutakiBlueMist, StatLR
-		line = "Shutaki's charged mist shocks you for %d."
+		attack = "Cobalt Sporestorm"
 	}
 	radius := float32(now.Sub(f.start).Seconds()) * 8
 	for i := range f.fog {
 		m := &f.fog[i]
 		if m.id == 0 && distXZ(m.x, m.z, b.X, b.Z) <= radius {
-			m.id = w.shutakiPropLocked(b, "Spore Mist", model, m.x, m.z, 1)
+			m.id = w.shutakiPropLocked(b, attack, model, m.x, m.z, 1)
 		}
 	}
 	if now.Before(f.next) {
@@ -300,7 +300,7 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		base := max(1, p.MaxHPNow()*mythicPoolPct/100)
 		hit := resolvePlayerElemental(playerElem{d0: base, resist: p.StatNow(element), tmpl: b.tmpl}).Taken
 		// Resist gear softens exposure. Only matching cover removes it.
-		w.mythicHurtPlayerLocked(b, p, max(1, base/4, hit), line, now)
+		w.mythicHurtPlayerLocked(b, p, max(1, base/4, hit), "Shutaki's "+attack+" hits you for %d.", now)
 	}
 	for _, ms := range w.allMercsLocked() {
 		m := ms.npc
@@ -310,7 +310,7 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		if owner := f.party[m.Owner]; owner != nil && owner.sporePR != f.color && shutakiCover(m.X, m.Y, m.Z) != f.color {
 			base := max(1, m.MaxHP*mythicPoolPct/100)
 			hit, _ := m.petElementalHit(element, base, now, 1)
-			w.mythicHurtMercLocked(b, m, max(1, base/4, hit), "Shutaki's mist")
+			w.mythicHurtMercLocked(b, m, max(1, base/4, hit), attack)
 		}
 	}
 	f.pulses++

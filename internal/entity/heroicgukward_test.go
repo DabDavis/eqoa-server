@@ -4,8 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/worlds"
 )
 
@@ -186,6 +188,25 @@ func TestGukWardKeepAndScope(t *testing.T) {
 	}
 }
 
+func TestGukThronePanelsStayVisibleInACrowd(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	in := enterGukWard(t, r, 0)
+	w, p := r.w, r.ps[0]
+	w.putAtLocked(p, 14, gukX-10, gukFloor, (gukZ1+gukZ2)/2)
+	for range 30 {
+		n := &NPC{ServerID: w.allocFreeIDLocked(), World: p.World, Instance: in.id, X: p.X, Y: p.Y, Z: p.Z, HP: 1, MaxHP: 1}
+		w.putNPCLocked(n)
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	}
+	w.visibilitySystem()
+	visible := GetOrCreateVisibility(r.ss[0]).ChannelEntity
+	for _, id := range in.gukWard.seals {
+		if !slices.Contains(visible, id) {
+			t.Fatalf("throne panel %d missing from the player's view", id)
+		}
+	}
+}
+
 func TestGukWardSpansRoom(t *testing.T) {
 	for _, tt := range []struct {
 		z, y   float32
@@ -198,5 +219,95 @@ func TestGukWardSpansRoom(t *testing.T) {
 				t.Errorf("z=%v y=%v, blocked %v", tt.z, tt.y, got)
 			}
 		}
+	}
+}
+
+func TestGukWardAnnouncedOnArrival(t *testing.T) {
+	r := gukWardRigWithPlayers(t, "heirloom", 4)
+	r.group(r.ps[0], r.ps[1], r.ps[2])
+	in := enterGukWard(t, r, 0)
+	if why, ok := r.w.DungeonEnter(r.ss[3], "guk", r.now); !ok {
+		t.Fatal(why)
+	}
+	r.land()
+	want := in.gukWard.name + " sustains the ward protecting the Froglok King. Defeat the caster to open the throne room."
+	check := func(player, count int) {
+		t.Helper()
+		var lines []string
+		for _, m := range r.ss[player].Queue().GetPending() {
+			if opOfMsg(m.Data()) == protocol.OpcodeColoredChat {
+				if line := chatText(m.Data()); strings.Contains(line, "sustains the ward") {
+					lines = append(lines, line)
+				}
+			}
+		}
+		if len(lines) != count || count == 1 && lines[0] != want {
+			t.Fatalf("player %d received %v, expected %d copies of %q", player, lines, count, want)
+		}
+	}
+	r.ss[0].HoldStateChannels(time.Minute)
+	r.tick(time.Second)
+	check(0, 0)
+	r.ss[0].ConsumeWorldLoadPending()
+	r.tick(time.Second)
+	check(0, 1)
+	check(3, 0)
+	if enterGukWard(t, r, 1) != in {
+		t.Fatal("group member entered a different copy")
+	}
+	r.tick(time.Second)
+	check(0, 0)
+	check(1, 1)
+	r.w.killNPC(r.w.NPCs[in.gukWard.caster])
+	if enterGukWard(t, r, 2) != in {
+		t.Fatal("late arrival entered a different copy")
+	}
+	r.tick(time.Second)
+	check(2, 0)
+}
+
+func TestGukKingPoisonCadence(t *testing.T) {
+	r := gukWardRig(t, "heirloom")
+	in := enterGukWard(t, r, 0)
+	r.w.removeGukWardLocked(in)
+	king := r.copies(in.id)["froglok king"]
+	venom := &CastSpell{SpellID: 905023, Name: "Pestilent Breath", Area: SpellArea{Centre: AreaOnTarget}}
+	king.tmpl = &ClassTemplate{abilities: []templateAbility{{
+		TemplateAbility: database.TemplateAbility{Kind: database.AbilityAoE, SpellID: venom.SpellID},
+		pinned:          venom, first: 15 * time.Second, every: 30 * time.Second,
+	}}}
+	// Drive a real turn through each possible roll, including the first one.
+	prev := templateIntn
+	t.Cleanup(func() { templateIntn = prev })
+	roll := 0
+	templateIntn = func(n int) int {
+		if n != 3 {
+			return 0
+		}
+		v := roll
+		roll = (roll + 1) % 3
+		return v
+	}
+	now := r.now
+	target := r.ps[0].ServerID
+	r.w.templateTurnLocked(king, target, now)
+	for i := 0; i < 6; i++ {
+		next := now.Add(time.Duration(5+i%3) * time.Second)
+		r.w.templateTurnLocked(king, target, next.Add(-time.Millisecond))
+		if len(r.w.npcCasts) != i {
+			t.Fatal("early venom cast", i)
+		}
+		r.w.templateTurnLocked(king, target, next)
+		if len(r.w.npcCasts) != i+1 || r.w.npcCasts[i].spell.Name != "Venom of the Drowned Crown" {
+			t.Fatal("missing venom cast", i)
+		}
+		now = next
+	}
+	public := &NPC{CopyOf: king.CopyOf, tmpl: king.tmpl}
+	f := public.fight()
+	f.begin(public, now)
+	a := &public.tmpl.abilities[0]
+	if !f.next[0].Equal(now.Add(15*time.Second)) || public.castInterval(a, a.every) != 30*time.Second {
+		t.Fatal("public king inherited test timing")
 	}
 }

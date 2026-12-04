@@ -811,6 +811,9 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 	}
 	level := w.balanceLevelOf(pet)
 	for _, o := range append([]*NPC{t}, w.petAreaFoesLocked(pet, t, spell.Area, now)...) {
+		if o.shadowOf != nil && spell.Area.Centre != AreaNone {
+			continue
+		}
 		if balanced(o) {
 			chance := w.balance.Con(o.Level-level).RootResistPct - float64(npcResistOffPct(o, now))
 			if chance > 0 && float64(rootIntn(10000)) < chance*100 {
@@ -1080,7 +1083,17 @@ func (w *World) petTemplateProcLocked(ps *petState, t *NPC, now time.Time) bool 
 // owner's own cast on itself.
 func (w *World) petLandLocked(c *petCast, now time.Time) {
 	ps, pet, a := c.ps, c.ps.npc, c.a
-	if petAtFoe(a.Kind) && !w.petUndeadMayLocked(c.spell, w.NPCs[c.target]) {
+	target := w.NPCs[c.target]
+	if petAtFoe(a.Kind) && target != nil && target.shadowOf != nil && (a.Kind == database.AbilityAoE || c.spell != nil && c.spell.Area.Centre != AreaNone) {
+		switch a.Kind {
+		case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap:
+			w.petSplashLocked(ps, target, c, a, now)
+		case database.AbilityRoot:
+			w.petRootLocked(ps, target, c.spell, now)
+		}
+		return
+	}
+	if petAtFoe(a.Kind) && !w.petUndeadMayLocked(c.spell, target) {
 		return // for undead alone, and its target no longer is (a GM's tag in its cast)
 	}
 	switch a.Kind {

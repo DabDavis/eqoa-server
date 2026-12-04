@@ -1419,6 +1419,9 @@ func (w *World) mercCastSystemLocked(now time.Time) {
 func (w *World) mercLandLocked(c *mercCast, now time.Time) {
 	ms, s, m := c.ms, &c.spell, c.ms.npc
 	if s.Def.Charms() {
+		if t := w.NPCs[c.target]; t != nil && t.shadowOf != nil && s.Area.Centre != AreaNone {
+			return
+		}
 		w.mercCharmLandLocked(ms, s, c.target, now) // /merc charm (mercharm.go)
 		return
 	}
@@ -1433,7 +1436,9 @@ func (w *World) mercLandLocked(c *mercCast, now time.Time) {
 		}
 		splash := w.mercSplashLocked(ms, s, t, now) // found before the target's hit may kill it
 		w.mercPayPriceLocked(ms, s, now)            // its price, once a cast (mercpact.go)
-		w.mercHarmLocked(ms, s, t, now)
+		if t.shadowOf == nil || s.Area.Centre == AreaNone {
+			w.mercHarmLocked(ms, s, t, now)
+		}
 		if len(splash) > 0 {
 			other := *s
 			if len(s.Area.Effects) > 0 {

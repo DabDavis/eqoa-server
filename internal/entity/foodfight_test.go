@@ -32,8 +32,8 @@ func TestFoodHealsOutOfAFight(t *testing.T) {
 }
 
 // A meal eaten just before a fight: its ticks are paused while the fight
-// lasts and run again after (eating in the fight is refused,
-// TestAMealInAFightIsRefused).
+// lasts and run again after (eaten in the fight, its first tick lands and a
+// hostile act ends it, TestAMealInAFightIsEaten).
 func TestFoodHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	foodRunsThroughFights = true // the meal kept through the fight, to see it paused
@@ -61,9 +61,10 @@ func TestFoodHealsNothingInAFight(t *testing.T) {
 	}
 }
 
-// A drink's heal over time is food's too: drunk before a fight, none of it
-// in the fight; and no drink is taken in one (the owner, 2026-12-03: "drinks
-// still can be spammed in combat").
+// A drink's heal over time is food's too: drunk before a fight, none of its
+// ticks in the fight. One drunk in the fight is taken, its first tick of
+// health and power at once (the owner, 2026-12-03 later: "the BUFF it gives
+// AFTER the initial heal or mana tick dispels").
 func TestDrinkHealsNothingInAFight(t *testing.T) {
 	w, sess, p, now := newEater(t)
 	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now); err != nil {
@@ -78,11 +79,11 @@ func TestDrinkHealsNothingInAFight(t *testing.T) {
 		t.Fatalf("a tick in a fight: %d HP; want 620", p.HP)
 	}
 	power := p.Power
-	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != ErrConsumeFighting {
-		t.Fatalf("a drink in a fight: %v, want ErrConsumeFighting", err)
+	if err := eatNow(w, sess, Consumable{Drink: true, Name: "wine", Amount: 9, Also: 100}, now.Add(3*time.Second)); err != nil {
+		t.Fatalf("a drink in a fight: %v", err)
 	}
-	if p.HP != 620 || p.Power != power {
-		t.Fatalf("a refused drink: %d HP, %d power; want 620, %d", p.HP, p.Power, power)
+	if p.HP != 720 || p.Power != power+9 {
+		t.Fatalf("a drink in a fight: %d HP, %d power; want 720, %d (its first tick)", p.HP, p.Power, power+9)
 	}
 }
 

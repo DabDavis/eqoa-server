@@ -16,7 +16,10 @@ func TestAssassinShadowRing(t *testing.T) {
 	other := enterGukWard(t, r, 1)
 	b.ModelID, b.PrimaryWeapon, b.tmpl = gukFroglokKnight, 175, &ClassTemplate{}
 	w.visibilitySystem()
-	for i, want := range []int{83, 66, 49, 32, 15} {
+	if b.HP != 100_000 || b.MaxHP != 100_000 || w.NPCs[gukAssassinRow].MaxHP != 100 {
+		t.Fatalf("assassin starts at %d/%d HP, source max %d", b.HP, b.MaxHP, w.NPCs[gukAssassinRow].MaxHP)
+	}
+	for i, want := range []int{83_000, 66_000, 49_000, 32_000, 15_000} {
 		vis := GetOrCreateVisibility(s)
 		slot := slices.Index(vis.ChannelEntity, b.ServerID)
 		if slot < 0 {
@@ -26,10 +29,10 @@ func TestAssassinShadowRing(t *testing.T) {
 		p.TargetObjectID, p.AttackTarget = old, b.ServerID
 		c := &castState{caster: p.ServerID, targets: []EntityID{b.ServerID}}
 		w.casts = []*castState{c}
-		w.spellHitLocked(p, s, b, 10000, numberProc)
+		w.spellHitLocked(p, s, b, b.MaxHP, numberProc)
 		f := in.assassin
 		if f == nil || f.waves != i+1 || b.HP != want || len(f.smoke) == 0 || w.npcTakesLocked(b, 1000, time.Now()) != 0 {
-			t.Fatalf("lost vanish at %d%%", want)
+			t.Fatalf("lost vanish at %d HP", want)
 		}
 		if w.entitySeenByLocked(s, old) != nil || p.TargetObjectID != 0 || p.AttackTarget != 0 || c.targets[0] != 0 {
 			t.Fatal("old target or cast followed the boss")
@@ -81,6 +84,9 @@ func TestAssassinShadowRing(t *testing.T) {
 			if n == b {
 				continue
 			}
+			if n.HP != 1 || n.MaxHP != 1 {
+				t.Fatalf("decoy has %d/%d HP", n.HP, n.MaxHP)
+			}
 			look := putNPCUpdate(make([]byte, EntityStateSize), 1, n)
 			if !bytes.Equal(look[26:40], real[26:40]) || !bytes.Equal(look[67:79], real[67:79]) || n.tmpl != b.tmpl || n.Name != b.Name || n.Level != b.Level {
 				t.Fatal("image differs from boss")
@@ -94,7 +100,7 @@ func TestAssassinShadowRing(t *testing.T) {
 		}
 	}
 	f := in.assassin
-	w.spellHitLocked(p, s, b, 10000, numberProc)
+	w.spellHitLocked(p, s, b, b.MaxHP, numberProc)
 	if !b.Dead || in.assassin != nil || len(f.shadows) > 0 {
 		t.Fatal("not cleaned up at real death")
 	}
@@ -112,7 +118,7 @@ func TestAssassinPoisonsDuringHoptor(t *testing.T) {
 	p.Speed = RunSpeed
 	defeatHoptorGuards(t, r, h)
 	w.spellHitLocked(p, s, h, 10000, numberProc)
-	w.spellHitLocked(p, s, b, 10000, numberProc)
+	w.spellHitLocked(p, s, b, b.MaxHP, numberProc)
 	f := in.assassin
 	w.stepAssassinLocked(in, f.reveal)
 	base := p.SpeedNow()
@@ -179,7 +185,7 @@ func TestAssassinPoisonsDuringHoptor(t *testing.T) {
 
 func TestAssassinScopeAndLive(t *testing.T) {
 	r, in, _, b := ambushRig(t, "live")
-	if r.w.npcTakesLocked(b, 10000, r.now) != 10000 || in.assassin != nil {
+	if b.MaxHP != 100 || r.w.npcTakesLocked(b, 10000, r.now) != 10000 || in.assassin != nil {
 		t.Fatal("Live gated")
 	}
 	r.w.ConfigureGukWard("heirloom")

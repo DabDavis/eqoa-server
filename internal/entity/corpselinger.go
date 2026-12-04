@@ -108,10 +108,22 @@ func (w *World) leaveCorpseLocked(npc *NPC) *NPC {
 // each is the copy's at once.
 func (w *World) runCorpsesLeft() {
 	w.mu.Lock()
-	left := w.corpsesLeft
-	w.corpsesLeft = nil
-	fn := w.onCorpseLeft
+	left, fn := w.takeCorpsesLeftLocked()
 	w.mu.Unlock()
+	w.deliverCorpsesLeft(left, fn)
+}
+
+// takeCorpsesLeftLocked empties the left corpses' queue, with the hook. Must be
+// called with the lock held.
+func (w *World) takeCorpsesLeftLocked() ([]CorpseLeft, CorpseLeftFunc) {
+	left, fn := w.corpsesLeft, w.onCorpseLeft
+	w.corpsesLeft = nil
+	return left, fn
+}
+
+// deliverCorpsesLeft tells the hook the corpses left; with no hook each opens
+// (CorpseMoved). Must be called WITHOUT the lock.
+func (w *World) deliverCorpsesLeft(left []CorpseLeft, fn CorpseLeftFunc) {
 	if len(left) == 0 {
 		return
 	}

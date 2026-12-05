@@ -260,12 +260,13 @@ func (w *World) skyTwinsDamageLocked(npc *NPC, damage int) int {
 }
 
 // Space both twins' breaths and rampages even if movement makes their
-// individual template clocks drift. A breath, and a rampage's warning, hold
-// the slot through their impact: nothing else begins meanwhile. A rampage
-// passes the time it would land, as its warning can run through the gap.
-func (n *NPC) skyTwinsAreaReady(at time.Time) bool {
+// individual template clocks drift. A breath needs the slot when it starts.
+// A rampage can warn during the cooldown, so it needs it at impact. Both
+// need their impact clear of a perch pulse.
+func (n *NPC) skyTwinsAreaReady(slotAt, lands time.Time) bool {
 	f := n.skyTwins
-	return f == nil || (!f.evaded && !f.completed && f.areaCast == nil && f.rampage == 0 && !at.Before(f.nextArea))
+	return f == nil || (!f.evaded && !f.completed && !n.skyTwinsHolds() && f.areaCast == nil && f.rampage == 0 &&
+		!slotAt.Before(f.nextArea) && f.phase.clearOfPulses(lands))
 }
 
 func (n *NPC) skyTwinsReserveArea(impact time.Time) {

@@ -94,7 +94,7 @@ func (w *World) areaRampageTurnLocked(npc *NPC, target EntityID, now time.Time) 
 			f.rampNext = now.Add(time.Duration(a.First * float64(time.Second)))
 		}
 		lands := now.Add(npc.rampageWarning()) // now, but for a Sky Twin (skytwinswarn.go)
-		if lands.Before(f.rampNext) || npc.castHeld(now) || !npc.skyTwinsAreaReady(lands) {
+		if lands.Before(f.rampNext) || npc.castHeld(now) || !npc.skyTwinsAreaReady(lands, lands) {
 			return
 		}
 		f.rampNext = lands.Add(npc.rampageEvery(a.Every)) // a Sky Twin's its own (skytwinswarn.go)

@@ -445,7 +445,8 @@ func TestSkyTwinsRampageIsNotCalledOff(t *testing.T) {
 				t.Errorf("%d swings of the twin (object %d) were seen, want %d", swings, self, tc.swings)
 			}
 			// it landed, whoever it hit: its slot is kept as after any other
-			if f.rampage != 0 || other.skyTwinsAreaReady(lands.Add(skyTwinsAreaGap-time.Millisecond)) || !other.skyTwinsAreaReady(lands.Add(skyTwinsAreaGap)) {
+			readyAt := lands.Add(skyTwinsAreaGap)
+			if f.rampage != 0 || other.skyTwinsAreaReady(readyAt.Add(-time.Millisecond), readyAt) || !other.skyTwinsAreaReady(readyAt, readyAt) {
 				t.Errorf("it left the next free %v after it landed", f.nextArea.Sub(lands))
 			}
 		})

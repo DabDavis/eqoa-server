@@ -107,11 +107,15 @@ func (f *skyTwinsFight) immune(i int) bool {
 	return s == twinRuns || s == twinHome
 }
 
-// skyTwinsHolds reports n, a Sky Twin, holding its fight: no swing, cast
-// or chase of its own while it is immune (systems.go's aiSystem, critswing.go).
+// skyTwinsHolds stops ordinary attacks as soon as a twin reaches the gate.
+// The encounter step starts the run home after combat.
 func (n *NPC) skyTwinsHolds() bool {
 	f := n.skyTwins
-	return f != nil && !f.completed && f.immune(f.index(n))
+	if f == nil || f.completed || n.Dead {
+		return false
+	}
+	i := f.index(n)
+	return f.immune(i) || f.phase.stage[i] == twinFights && n.HP <= skyTwinsGateHP(n)
 }
 
 // skyTwinsGateHP is the hit points at its 75%, which no hit takes it past
@@ -283,23 +287,42 @@ func (w *World) skyTwinPulseStepLocked(f *skyTwinsFight, n *NPC, i int, now time
 	if ph.pulseLands[i].IsZero() || now.Before(ph.pulseLands[i]) {
 		return
 	}
+	if !f.pulseClear(now) {
+		// If the tick ran late, give a fresh warning before trying again.
+		w.skyTwinsDropMarksLocked(&ph.pulse[i])
+		ph.pulseLands[i] = time.Time{}
+		return
+	}
 	ph.pulseLands[i], ph.pulseNext[i] = time.Time{}, now.Add(skyTwinsPulseRest)
 	if n.tmpl != nil && n.tmpl.areaRampage != nil {
 		w.areaRampageLocked(n, 0, now)
 	}
 }
 
-// pulseClear reports a pulse landing at lands clear of the other twin's breath
-// or rampage on its way: none within skyTwinsPulseClear of it.
+// pulseClear checks queued attacks and the last impact that reserved nextArea.
 func (f *skyTwinsFight) pulseClear(lands time.Time) bool {
-	near := func(at time.Time) bool {
-		d := at.Sub(lands)
-		return d < skyTwinsPulseClear && d > -skyTwinsPulseClear
-	}
-	if c := f.areaCast; c != nil && near(c.lands) {
+	if lands.Before(f.nextArea.Add(skyTwinsPulseClear - skyTwinsAreaGap)) {
 		return false
 	}
-	return f.rampage == 0 || !near(f.rampageLands)
+	if c := f.areaCast; c != nil && skyTwinsImpactsOverlap(c.lands, lands) {
+		return false
+	}
+	return f.rampage == 0 || !skyTwinsImpactsOverlap(f.rampageLands, lands)
+}
+
+// clearOfPulses checks each pulse's queued impact and its last actual impact,
+// which leaves pulseNext one rest period in the future.
+func (ph *skyTwinsPhase) clearOfPulses(lands time.Time) bool {
+	for i, due := range ph.pulseLands {
+		if skyTwinsImpactsOverlap(due, lands) || lands.Before(ph.pulseNext[i].Add(skyTwinsPulseClear-skyTwinsPulseRest)) {
+			return false
+		}
+	}
+	return true
+}
+
+func skyTwinsImpactsOverlap(a, b time.Time) bool {
+	return a.Sub(b).Abs() < skyTwinsPulseClear
 }
 
 // skyTwinsSidesLocked splits the isle: the line halfway between where the twins

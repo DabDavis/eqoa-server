@@ -10,14 +10,7 @@ import (
 
 func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *NPC) {
 	t.Helper()
-	r := newDungeons(t, 2)
-	r.w.ConfigureGukWard(shard)
-	for id, name := range map[EntityID]string{hoptorRow: "Lord Hoptor", gukAssassinRow: "froglok assassin"} {
-		n := &NPC{ServerID: id, Name: name, World: 14, Level: 60, HP: 100, MaxHP: 100, X: 1000, Y: 50, Z: 1000, SpawnX: 1000, SpawnY: 50, SpawnZ: 1000}
-		r.w.putNPCLocked(n)
-		r.w.SpatialIndex.Insert(id, n.X, n.Z)
-	}
-	r.w.SetDungeons(true, 14, dungeonsTestDefs(), DungeonSettings{})
+	r := newAmbushRig(t, shard)
 	in := enterGukWard(t, r, 0)
 	var h, a *NPC
 	for _, id := range in.npcs {
@@ -29,6 +22,19 @@ func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *N
 		}
 	}
 	return r, in, h, a
+}
+
+func newAmbushRig(t *testing.T, shard string) *dungeonsRig {
+	t.Helper()
+	r := newDungeons(t, 2)
+	r.w.ConfigureGukWard(shard)
+	for id, name := range map[EntityID]string{hoptorRow: "Lord Hoptor", gukAssassinRow: "froglok assassin"} {
+		n := &NPC{ServerID: id, Name: name, World: 14, Level: 60, HP: 100, MaxHP: 100, X: 1000, Y: 50, Z: 1000, SpawnX: 1000, SpawnY: 50, SpawnZ: 1000}
+		r.w.putNPCLocked(n)
+		r.w.SpatialIndex.Insert(id, n.X, n.Z)
+	}
+	r.w.SetDungeons(true, 14, dungeonsTestDefs(), DungeonSettings{})
+	return r
 }
 
 func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {

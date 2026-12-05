@@ -244,8 +244,8 @@ func TestSkyTwinsMarksAndUncreditedKills(t *testing.T) {
 	m.kill(m.twin(1), skyTwinsBolt, "")
 }
 
-// An instance made again after a restart drops no second set once complete,
-// and its first death still drops nothing when it was not.
+// A first death stays recorded across the restart. The survivor drops marks
+// when it dies, and restoring a finished raid never earns a second set.
 func TestSkyTwinsMarksAfterARestart(t *testing.T) {
 	for _, complete := range []bool{false, true} {
 		m := newSkyTwinsMarks(t)
@@ -253,23 +253,30 @@ func TestSkyTwinsMarksAfterARestart(t *testing.T) {
 		if complete {
 			m.kill(m.twin(1), skyTwinsBolt, EncounterMythicSkyTwins)
 		}
-		kept := m.w.KeepDungeons(time.Now()) // the corpses still lie
+		now := time.Now() // the corpses still lie
+		kept := roundTripKeptDungeons(t, m.w, now)
 		id := m.in.id
+		before := m.ps[0]
 		m = &skyTwinsMarks{dungeonsRig: newSkyTwins(t, 1), t: t}
 		m.w.heroicMarks = true
 		m.w.RestoreDungeons(kept)
+		rejoinKeptDungeon(t, m.w, m.ps[0], before)
+		m.w.DungeonsResumed(now.Add(30 * time.Second))
 		if m.in = m.w.dungeons.insts[id]; m.in == nil || m.in.skyTwins == nil || m.in.encounterDone() != complete {
 			t.Fatalf("restored %+v, want complete %v", m.in, complete)
 		}
 		m.w.OnKill(func(c KillCredit) { m.drops = append(m.drops, c.HeroicBoss) })
-		for i := range 2 {
-			n, want := m.twin(i), ""
-			if complete {
-				m.w.RespawnNPCNow(n.ServerID)
-			} else if i == 1 {
-				want = EncounterMythicSkyTwins
+		if !complete {
+			if first := m.twin(0); first == nil || !first.Dead {
+				t.Fatal("the defeated twin returned alive")
 			}
-			m.kill(n, skyTwinsBolt, want)
+			m.kill(m.twin(1), skyTwinsBolt, EncounterMythicSkyTwins)
+			continue
+		}
+		for i := range 2 {
+			n := m.twin(i)
+			m.w.RespawnNPCNow(n.ServerID)
+			m.kill(n, skyTwinsBolt, "")
 		}
 	}
 }

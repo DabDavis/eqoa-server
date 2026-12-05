@@ -15,8 +15,7 @@ func floorMarksOn(t *testing.T) {
 	t.Cleanup(func() { SetGukFloorMarks(was) })
 }
 
-// Off (the default: their art is not served), no floor marker is spawned,
-// and the encounter runs on: its mists still come and go.
+// The cap rings must work with only the compact combat art installed.
 func TestShutakiFloorMarksOffByDefault(t *testing.T) {
 	if gukFloorMarks.Load() {
 		t.Fatal("world.guk_floor_marks is on by default")
@@ -27,12 +26,12 @@ func TestShutakiFloorMarksOffByDefault(t *testing.T) {
 		t.Fatal("Shutaki did not engage")
 	}
 	for i, id := range f.floors {
-		if id != 0 || w.NPCs[id] != nil {
-			t.Fatalf("floor %d spawned with the markers off: id %d", i, id)
+		if n := w.NPCs[id]; n == nil || !n.NoSelect {
+			t.Fatalf("missing cap ring %d with optional floor marks off: id %d", i, id)
 		}
 	}
 	for _, n := range w.NPCs {
-		if n.Instance == in.id && (n.Name == "Spore Glow" || n.Name == "Exposed Ground" || len(n.Name) > 5 && n.Name[len(n.Name)-5:] == " Lane") {
+		if n.Instance == in.id && (n.Name == "Exposed Ground" || len(n.Name) > 5 && n.Name[len(n.Name)-5:] == " Lane") {
 			t.Fatalf("a floor marker %q spawned with the markers off", n.Name)
 		}
 	}
@@ -53,9 +52,9 @@ func TestShutakiFloorSignals(t *testing.T) {
 	check := func(mist bool) {
 		t.Helper()
 		for i, bed := range shutakiBeds {
-			a := worlds.GreenSporeFloor
+			a := worlds.ShutakiGreenRing
 			if bed.pr == shutakiBlue {
-				a = worlds.BlueSporeFloor
+				a = worlds.ShutakiBlueRing
 			}
 			model := a.Ready
 			if mist {
@@ -65,7 +64,7 @@ func TestShutakiFloorSignals(t *testing.T) {
 				}
 			}
 			n := w.NPCs[f.floors[i]]
-			if n == nil || n.Instance != in.id || n.ModelID != model || n.Size != shutakiRadius || n.X != bed.x || n.Z != bed.z || n.Y <= shutakiFloor {
+			if n == nil || n.Instance != in.id || n.ModelID != model || n.Size != 1 || n.X != bed.x || n.Z != bed.z || n.Y <= shutakiFloor {
 				t.Fatalf("floor %d does not match cover", i)
 			}
 		}

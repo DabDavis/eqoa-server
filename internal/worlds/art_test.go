@@ -231,7 +231,10 @@ func TestGukCombatArtFromDisc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantIDs := []uint32{ShutakiMistAnchor, ShutakiPoisonCloud, ShutakiPoisonCloud + 1, ShutakiStormCloud, ShutakiStormCloud + 1, shutakiCloudTexture, GukShadowCloud, GukShadowCloud + 1, GukShadowCloud + 2}
+	wantIDs := []uint32{ShutakiPoisonFog, ShutakiLightningFog, ShutakiMistAnchor, ShutakiPoisonCloud, ShutakiPoisonCloud + 1, ShutakiStormCloud, ShutakiStormCloud + 1, shutakiCloudTexture, GukShadowCloud, GukShadowCloud + 1, GukShadowCloud + 2}
+	for _, ring := range []SporeFloorArt{ShutakiGreenRing, ShutakiBlueRing} {
+		wantIDs = append(wantIDs, uint32(ring.Ready), uint32(ring.Safe), uint32(ring.Unsafe))
+	}
 	for _, lane := range []BuggupLaneArt{BuggupEarth, BuggupFire, BuggupAir, BuggupWater} {
 		wantIDs = append(wantIDs, uint32(lane.Lead), uint32(lane.Body), lane.Effect, lane.Effect+1)
 	}

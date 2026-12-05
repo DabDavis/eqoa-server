@@ -2,12 +2,8 @@ package entity
 
 import "sync/atomic"
 
-// gukFloorMarks spawns the Heroic Guk floor markers (Shutaki's exposed ground
-// and spore glows): world.guk_floor_marks, off
-// unless set. Their bodies are art of tools/art/heirloom-guk-barriers.json,
-// which the served ss-art.csf does not carry (the owner, 2026-12-03: today's
-// art kept, its 523 KB inflated too much for a PS2's memory); a client
-// without the art would draw each marker as a placeholder body.
+// gukFloorMarks enables the exposed-ground hatching from the optional large
+// floor art pack. Shutaki's cap rings ship in the compact combat art.
 var gukFloorMarks atomic.Bool
 
 // SetGukFloorMarks turns the Heroic Guk floor markers on or off.

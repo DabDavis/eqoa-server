@@ -412,6 +412,12 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 			return false
 		}
 		switch n.ModelID {
+		case worlds.ShutakiPoisonFog, worlds.ShutakiLightningFog:
+			return shutakiHall(player.X, player.Y, player.Z)
+		case worlds.ShutakiGreenCap, worlds.ShutakiBlueCap, worlds.ShutakiGreenRing.Ready, worlds.ShutakiBlueRing.Ready,
+			worlds.ShutakiGreenRing.Safe, worlds.ShutakiBlueRing.Safe, worlds.ShutakiGreenRing.Unsafe, worlds.ShutakiBlueRing.Unsafe:
+			// Keep the cover colors nearest the player legible through the fog.
+			return c.DistSq <= 5*5
 		case worlds.ShutakiMistAnchor, worlds.BuggupEarth.Lead, worlds.BuggupEarth.Body,
 			worlds.BuggupFire.Lead, worlds.BuggupFire.Body, worlds.BuggupAir.Lead, worlds.BuggupAir.Body,
 			worlds.BuggupWater.Lead, worlds.BuggupWater.Body:

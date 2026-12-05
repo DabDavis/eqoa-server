@@ -223,9 +223,8 @@ world:
   # the races of its row, made on vanilla's create pages (with open_races on).
   # Heirloom only. Unset: no class past the game's fifteen at creation.
   # custom_classes: true
-  # Shutaki's optional floor markers (entity/gukfloor.go): their art
-  # (tools/art/heirloom-guk-barriers.json) must be in the served ss-art.csf.
-  # Unset: none spawned.
+  # Enable exposed-ground hatching from tools/art/heirloom-guk-barriers.json.
+  # Shutaki's cap rings always appear and use the compact Guk combat art.
   # guk_floor_marks: true
   # The game's ten races' skin shades (entity/skinshades.go): a skin row under
   # the create page's four and at select's Customize, for a client that shows

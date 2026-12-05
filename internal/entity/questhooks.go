@@ -292,10 +292,7 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 		x += questPlaceStep * float32(math.Sin(a))
 		z += questPlaceStep * float32(math.Cos(a))
 	}
-	y := at.Y
-	if fy, ok := w.GroundFloor(at.World, x, at.Y+3, z); ok && fy-at.Y <= triggerFloorReach && at.Y-fy <= triggerFloorReach {
-		y = fy
-	}
+	y := w.EventSpawnFloor(at.World, x, at.Y, z)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	t := w.npcNearestNamedLocked(name, at.World, at.X, at.Z)

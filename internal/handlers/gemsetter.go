@@ -456,6 +456,16 @@ func (g *GemSetter) work(sess *session.Session, p *entity.Player, a gemsAsk) {
 		}
 		gives = []int{canon[gemsKey(database.GemKindWeapon, w.Family, gem.Colour)]}
 	}
+	// The first result is the replacement weapon. The removed gem stays the same.
+	if w.Ascended && gives[0] > 0 {
+		id, _, err := g.items.AscendedOf(gives[0], "Khal gem setting")
+		if err != nil {
+			log.Printf("GemSetter: an Ascended replacement for %q: %v", gemsName(a.weapon), err)
+			g.say(sess, "I cannot do that work on that weapon. Ask a guide.")
+			return
+		}
+		gives[0] = id
+	}
 	var pats []database.ItemPatternRecord
 	for _, id := range gives {
 		var pat *database.ItemPatternRecord

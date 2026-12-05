@@ -242,6 +242,7 @@ type SpellEffect struct {
 	// as it lands (the effects JSON's mitigation incoming; workbook.go
 	// mitigateIncomingLocked)
 	MitigateIncoming bool
+	BlockDrink       bool // this mitigation prevents an alchemist from drinking or using a draught
 	// HateOff is the percent of a hit's damage that makes no hate on the
 	// creature it lands on (the workbook JSON's hate_pct, 100 less it): 0, all
 	// of it is hate, as every hit's is; 100, none (a player's Merciless

@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1804,6 +1805,32 @@ func (e *TriggerEngine) teleportLocked(r *triggerRun, s database.TriggerStep) st
 		return "teleport refused: " + err.Error()
 	}
 	who := e.audience(r)
+	if s.WakersOnly {
+		if r.waker == nil {
+			return "no credited characters to teleport"
+		}
+		credited := who[:0]
+		for _, m := range who {
+			id := m.p.CharServerID
+			if !slices.Contains(r.waker.Chars, id) {
+				continue
+			}
+			if s.UnlessQuest > 0 {
+				var onStep bool
+				err := e.db.QueryRow(`SELECT EXISTS (
+					SELECT 1 FROM charquests WHERE serverid = ? AND questid = ? AND step >= ? AND done = 0
+				)`, id, s.UnlessQuest, s.UnlessStep).Scan(&onStep)
+				if err != nil {
+					return fmt.Sprintf("teleport refused: could not check quest step: %v", err)
+				}
+				if onStep {
+					continue
+				}
+			}
+			credited = append(credited, m)
+		}
+		who = credited
+	}
 	if s.Max > 0 {
 		// the firer first, then the nearest; each with a pet counts it too
 		// ("it only ports 16 ppl and pets count as 1")

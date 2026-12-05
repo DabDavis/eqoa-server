@@ -193,6 +193,12 @@ type TriggerStep struct {
 	Any     bool    `json:"any,omitempty"`     // awaitdead: the first death, not the last
 	Classes []int   `json:"classes,omitempty"` // awaittalk: the classes (WAR=0..ALC=14) it answers (none: any)
 	Refuse  string  `json:"refuse,omitempty"`  // awaittalk: said to another class; teleport: said to those it cannot take
+	// A teleport can take only the characters credited with the kill that
+	// fired its trigger, and leave a character who has reached the matching
+	// step of an active quest.
+	WakersOnly  bool `json:"wakers_only,omitempty"`
+	UnlessQuest int  `json:"unless_quest,omitempty"`
+	UnlessStep  int  `json:"unless_step,omitempty"`
 	// Attackable (spawn): it may be attacked, and does not attack on sight (until a rouse)
 	Attackable bool `json:"attackable,omitempty"`
 	// Target (sic): the NPC they attack, by its name in the game: of that name the one nearest
@@ -551,6 +557,9 @@ func StepProblems(steps []TriggerStep) []string {
 			}
 			if s.X == 0 && s.Z == 0 {
 				add(i, "teleport's place is 0, 0")
+			}
+			if (s.UnlessQuest != 0 || s.UnlessStep != 0) && (!s.WakersOnly || s.UnlessQuest < 1 || s.UnlessStep < 1) {
+				add(i, "teleport's quest exception needs wakers_only, a quest and a step")
 			}
 		case TriggerSpawn:
 			if strings.TrimSpace(s.NPC) == "" {

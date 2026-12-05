@@ -255,11 +255,9 @@ func (e *skyTwinsEdge) clean() {
 	}
 }
 
-// Falls and returns in the three seconds of a twin's rampage warning. It hits
-// whoever the server has in its reach as it lands. One still falling is where
-// they left the ground. One who is back is at the landing, in the same tick
-// too, as returns come first. No return moves threat, a target, the pull or
-// the roster, and the ring is gone each time.
+// Rampage follows the marked target through a fall and return. One still
+// falling is where they left the ground. Returns come before the impact in
+// the same tick. Each return keeps threat, the target, the pull and the roster.
 func TestSkyTwinsFallsInARampageWarning(t *testing.T) {
 	const tick, asItLands = 100 * time.Millisecond, skyTwinsRampageWarn - skyTwinsFallAfter
 	type times map[int]time.Duration // a raider's, from the warning's start
@@ -278,11 +276,11 @@ func TestSkyTwinsFallsInARampageWarning(t *testing.T) {
 		{"a raider is back a tick before", times{2: asItLands - tick}, nil, false, [7]int{1, 0, 0, 1, 0, -1, -1}},
 		{"a raider is back long before", times{2: -time.Second}, nil, false, [7]int{1, 0, 0, 1, 0, -1, -1}},
 		{"its tank is back a tick after", times{0: asItLands + tick}, nil, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
-		{"its tank is back as it lands", times{0: asItLands}, nil, false, [7]int{0, 0, 1, 1, 0, 1, 1}},
-		{"its tank is back long before", times{0: -time.Second}, nil, true, [7]int{0, 0, 0, 1, 0, 0, 0}},
+		{"its tank is back as it lands", times{0: asItLands}, nil, false, [7]int{1, 0, 0, 0, 0, 0, 0}},
+		{"its tank is back long before", times{0: -time.Second}, nil, true, [7]int{1, 0, 0, 0, 1, 0, 0}},
 		{"the other's tank is falling", times{1: time.Second}, nil, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
 		{"the other's tank is back", times{1: -time.Second}, nil, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
-		{"both tanks are back", times{0: -time.Second, 1: 0}, nil, true, [7]int{0, 0, 0, 1, 0, 0, 0}},
+		{"both tanks are back", times{0: -time.Second, 1: 0}, nil, true, [7]int{1, 1, 0, 0, 1, 0, 0}},
 		{"a raider dies falling", times{2: time.Second}, times{2: 2 * time.Second}, false, [7]int{1, 0, 0, 1, 0, -1, -1}},
 		{"its tank dies falling", times{0: time.Second}, times{0: 2 * time.Second}, false, [7]int{0, 0, 1, 1, 0, 1, 1}},
 		{"the other's tank dies falling", times{1: time.Second}, times{1: 2 * time.Second}, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
@@ -374,7 +372,7 @@ func TestSkyTwinsFallsInTheSurvivorsRampageWarning(t *testing.T) {
 			hits    [7]int
 		}{
 			{"its tank is falling", map[int]time.Duration{0: time.Second}, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
-			{"its tank is back", map[int]time.Duration{0: -time.Second}, true, [7]int{0, 0, 0, 1, 0, 0, 0}},
+			{"its tank is back", map[int]time.Duration{0: -time.Second}, true, [7]int{1, 0, 0, 0, 1, 0, 0}},
 			{"a raider is back as it lands", map[int]time.Duration{2: 500 * time.Millisecond}, false, [7]int{1, 0, 0, 1, 0, 1, 1}},
 			{"the dead twin's tank is falling", map[int]time.Duration{1: time.Second}, false, [7]int{1, 0, 1, 1, 0, 1, 1}},
 		} {
@@ -394,7 +392,7 @@ func TestSkyTwinsFallsInTheSurvivorsRampageWarning(t *testing.T) {
 					t.Errorf("its bonuses went from %.3f and %v to %.3f and %v", locked, health, e.f.locked, e.f.healthBonus)
 				}
 				hit := 10 * int(math.Round(700*(1+locked)*1.8))
-				if got := e.areas[0]; got.hits != tc.hits || got.lost[3] != hit { // raider 3 takes nothing else
+				if got := e.areas[0]; got.hits != tc.hits || got.lost[3] != hit*tc.hits[3] || got.lost[4] != hit*tc.hits[4] {
 					t.Errorf("it hit %v for %v, want %v for %d", got.hits, got.lost, tc.hits, hit)
 				}
 			})
@@ -418,9 +416,9 @@ func TestSkyTwinsReturnIntoARampage(t *testing.T) {
 	}
 }
 
-// A twin that is rooted can't follow its tank to the rim. A tank kept there out
-// of both its melee and its rampage's reach is not hit in the fall.
-func TestSkyTwinsRampageMissesAFallerOutOfReach(t *testing.T) {
+// A rooted twin's rampage still reaches its falling primary target. Splash
+// reaches the raider beside the tank and spares the one behind the twin.
+func TestSkyTwinsRampageHitsAFallingPrimaryOutOfMeleeReach(t *testing.T) {
 	for twin, name := range []string{"Talon", "Bulwark"} {
 		e := newSkyTwinsEdge(t, twin)
 		n, p := e.twin(twin), e.ps[0]
@@ -443,8 +441,8 @@ func TestSkyTwinsRampageMissesAFallerOutOfReach(t *testing.T) {
 				}
 			}
 		})
-		if len(e.areas) != 1 || e.areas[0].landed.IsZero() || e.areas[0].hits[0] != 0 || e.areas[0].hits[3] != 1 {
-			t.Errorf("%s's rampages were %+v, want one that hits raider 3 and not its tank", name, e.areas)
+		if len(e.areas) != 1 || e.areas[0].landed.IsZero() || e.areas[0].hits[0] != 1 || e.areas[0].hits[2] != 1 || e.areas[0].hits[3] != 0 {
+			t.Errorf("%s's rampages were %+v, want the tank and nearby raider 2 hit, with raider 3 spared", name, e.areas)
 		}
 		e.watch(e.targets(0, 1))()
 		e.clean()
@@ -521,9 +519,8 @@ func TestSkyTwinsFallReturnedAsABreathLands(t *testing.T) {
 // A breath and a rampage next to each other, either first and of either twin,
 // with a fall and return of each one's target and of another raider. Both land,
 // once each and at least 4 seconds apart. Unless the second's twin has to run
-// to its returned target, it comes no later than that. The breath hits its
-// returned target once. The rampage misses its own, unless the return puts
-// them in its reach.
+// to its returned target, it comes no later than that. Both abilities hit
+// their marked targets once, including after the returns.
 func TestSkyTwinsFallsBetweenABreathAndARampage(t *testing.T) {
 	for _, rampageFirst := range []bool{false, true} {
 		for twins := range 4 {
@@ -583,12 +580,7 @@ func TestSkyTwinsFallsBetweenABreathAndARampage(t *testing.T) {
 					t.Errorf("they landed %v apart, the second begun %v after the first landed, want %v apart", gap,
 						b.began.Sub(a.landed), soonest)
 				}
-				want := [2]int{0, 0}
-				for k, rampage := range []bool{rampageFirst, !rampageFirst} {
-					if !rampage || k == 1 && target == 0 { // a breath, or a rampage beside the landing
-						want[k] = 1
-					}
-				}
+				want := [2]int{1, 1}
 				if got := [2]int{a.hits[0], b.hits[target]}; got != want {
 					t.Errorf("they hit their targets %v times, want %v", got, want)
 				}

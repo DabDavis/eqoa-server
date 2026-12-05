@@ -1128,8 +1128,8 @@ func TestSkyTwinsFallReturnUnheardBeginsNoOther(t *testing.T) {
 	}
 }
 
-// A rampage lands on no target on another level, and is called off if its twin
-// is by then a pet, or has no rampage.
+// The primary hit reaches the marked target after a change in height. The
+// twin still needs to be eligible to rampage at impact.
 func TestSkyTwinsRampageChecksItsTwinAndTarget(t *testing.T) {
 	for name, change := range map[string]func(n *NPC, p *Player){
 		"on its twin's level":      nil,
@@ -1148,12 +1148,13 @@ func TestSkyTwinsRampageChecksItsTwinAndTarget(t *testing.T) {
 		w.updateAggro(n, p.ServerID, 10)
 		p.HP, p.MaxHP = skyTwinsTestHP, skyTwinsTestHP
 		lands := r.now.Add(skyTwinsRampageWarn)
-		w.skyTwinsRampageWarnLocked(n, r.now, lands)
+		w.skyTwinsRampageWarnLocked(n, p.ServerID, r.now, lands)
 		if change != nil {
 			change(n, p)
 		}
 		w.skyTwinsRampageStepLocked(f, lands)
-		if hit := p.HP < skyTwinsTestHP; hit != (change == nil) || f.rampage != 0 {
+		wantHit := name == "on its twin's level" || name == "a target far over it"
+		if hit := p.HP < skyTwinsTestHP; hit != wantHit || f.rampage != 0 {
 			t.Errorf("%s: hit %v, still on its way %d", name, hit, f.rampage)
 		}
 		w.mu.Unlock()

@@ -756,7 +756,7 @@ func TestSkyTwinsFallDodgesNoBreathOrRampage(t *testing.T) {
 	}
 
 	r := newSkyTwinsFall(t, 2, skyTwinsIsle{})
-	r.stand(0, 5058, 5742)
+	r.stand(0, 5047, 5742)
 	r.stand(1, 5050, 5737)
 	talon := r.twin(0)
 	r.w.mu.Lock()

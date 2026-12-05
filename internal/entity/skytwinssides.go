@@ -265,10 +265,8 @@ func (w *World) skyTwinRunLocked(in *dungeonInst, f *skyTwinsFight, n *NPC, i in
 	log.Printf("Sky twins: instance %d: %s at %d/%d runs home, %.1f s", in.id, n.Name, n.HP, n.MaxHP, run)
 }
 
-// skyTwinPulseStepLocked is a tick of a home twin's ring: its warning (the
-// rampage's ring and wait, skytwinswarn.go), then its hit on everyone it
-// reaches, then skyTwinsPulseRest and the next. Must be called with the lock
-// held.
+// skyTwinPulseStepLocked is a tick of a home twin's untargeted ring. The
+// warning and impact are centered on its perch. Must be called with the lock held.
 func (w *World) skyTwinPulseStepLocked(f *skyTwinsFight, n *NPC, i int, now time.Time) {
 	ph := &f.phase
 	if lands := now.Add(skyTwinsRampageWarn); ph.pulseLands[i].IsZero() && !now.Before(ph.pulseNext[i]) && f.pulseClear(lands) {
@@ -277,7 +275,7 @@ func (w *World) skyTwinPulseStepLocked(f *skyTwinsFight, n *NPC, i int, now time
 			radius, name = float32(n.tmpl.areaRampage.RadiusOr()), areaRampageName(n.tmpl.areaRampage)
 		}
 		gone := lands.Add(skyTwinsRingTail)
-		ph.pulse[i] = w.skyTwinsMarksLocked(n, name, skyTwinsPulseMarks, skyTwinsWarning{fx: skyTwinsRingFX,
+		ph.pulse[i] = w.skyTwinsMarksLocked(n, name, skyTwinsPulseMarks, now, skyTwinsWarning{fx: skyTwinsRingFX,
 			ring: radius, from: now.Add(skyTwinsWarnFrom), lands: lands, until: gone.Add(skyTwinsRingOver), gone: gone})
 		ph.pulseLands[i] = lands
 	}

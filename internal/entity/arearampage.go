@@ -12,20 +12,14 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// arearampage.go — a creature's rampage: its melee on everyone round it (database.AbilityRampage;
-// the owner, 2026-11-17: "lets introduce rampage the area of effect melee damage ability with 10m").
-// Not an enrage's rampage (enrage.go: a share of each hit on the second of its hate list), which
-// keeps its own name and field.
-//
-// A unit of the world is a metre (a man's rig is 1.83 tall, his walk's capsule 2), so the owner's
-// 10 m is a radius of 10 (database.DefaultAreaRampageRadius), from the creature's centre, as its
-// area spells' radii are.
+// arearampage.go — a creature's rampage (database.AbilityRampage). Enrage's
+// extra hit on the second of its hate list lives in enrage.go.
 //
 // When it goes, in its fight while what it fights stands in its reach (a player, or a player's pet
 // or mercenary; never a creature a trigger set it on):
 //
-//   - who it reaches: the one it fights (in its reach, whom its rounds are at), and every player,
-//     pet and mercenary within its radius that it has a clear line to from its own heights
+//   - it hits the one it fights first. Other victims must be within the rampage's radius
+//     (default 10 m) of that target, in front of the creature, and in its line of sight
 //     (sight.go: npcAreaPlace, as its area spells and a sethp); the players a creature notices
 //     (aggro.go) and one in safe mode (/testinvis or a GM's #aggro off) only when it is part of this
 //     fight (areaTakesPlayerLocked, safemode.go); none across the water's edge from it, dead, or on the way back from
@@ -42,9 +36,7 @@ import (
 //     goes on a RAMPAGE!". Say is its line in /say round it as it goes.
 //
 // Which creatures of its template rampage at all: those of its level from on (0: any) and of its
-// classes (the class each fights as; none named: every class). With front, it reaches beside the one
-// it fights only those in front of it: none of its rear, where a backstab is made from (backstab.go;
-// the era's "if the DD is behind the giant said DD wont get hit"). With crit_pct, each one it reaches
+// classes (the class each fights as; none named: every class). With crit_pct, each one it reaches
 // takes its crit (its template's special at its level, critlevel.go) at that percent, fixed and
 // through any armour as its crit lands (templateStrikeLandLocked: the formula's special, a damage
 // shield's answer, a death) in place of the melee roll: the era's generic "AoE crit" of the
@@ -59,8 +51,8 @@ import (
 // that went by out of reach). A creature's add (summon.go) does not rampage, as no add has its
 // boss's moments.
 //
-// A Sky Twin's is warned of first, its clock's time still when it lands, and reaches those round it
-// then (skytwinswarn.go). Every other creature's comes at once, as above.
+// A Sky Twin's warning follows the target chosen at its start (skytwinswarn.go).
+// Scripted pulses without a target use the creature's position, and honor front if set.
 
 // areaRampageIntn is the rampage's own chance (a test's own).
 var areaRampageIntn = rand.Intn
@@ -110,7 +102,7 @@ func (w *World) areaRampageTurnLocked(npc *NPC, target EntityID, now time.Time) 
 			return
 		}
 		if npc.skyTwins != nil {
-			w.skyTwinsRampageWarnLocked(npc, now, lands)
+			w.skyTwinsRampageWarnLocked(npc, target, now, lands)
 			return
 		}
 		w.areaRampageLocked(npc, target, now)
@@ -161,22 +153,23 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 	if len(ps) == 0 && len(pets) == 0 {
 		return 0
 	}
-	if target == 0 { // a Sky Twin's, whose enemy has stepped out: its swing is at one it hits
+	if target == 0 { // an untargeted pulse animates at one of the victims
 		if len(ps) > 0 {
 			target = ps[0].ServerID
 		} else {
 			target = pets[0].ServerID
 		}
 	}
-	others := make([]EntityID, 0, len(ps)+len(pets))
+	targets := make([]EntityID, 1, len(ps)+len(pets))
+	targets[0] = target
 	for _, p := range ps {
 		if p.ServerID != target {
-			others = append(others, p.ServerID)
+			targets = append(targets, p.ServerID)
 		}
 	}
 	for _, n := range pets {
 		if n.ServerID != target {
-			others = append(others, n.ServerID)
+			targets = append(targets, n.ServerID)
 		}
 	}
 	_, delay, fx, _ := npcRound(npc)
@@ -184,18 +177,13 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 		fx = a.FX
 	}
 	if !npc.castHeld(now) { // a Sky Twin's can land as it casts its debuff: no swing over a cast (npcSwingLocked)
-		w.broadcastNPCSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, others...)
+		w.broadcastNPCSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, targets[1:]...)
 	}
 	if a.Say != "" {
 		w.sayNearLocked(npc.Name, npc.World, npc.X, npc.Z, a.Say)
 	}
 	name := areaRampageName(a)
 	line := fmt.Sprintf("%s goes on a %s!", npc.Name, upperASCII(name))
-	for _, p := range ps {
-		if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
-			w.sendColoredLocked(sess, line, duelOrange)
-		}
-	}
 	log.Printf("Template: %s's %s (radius %g): %d players, %d pets and mercenaries", npc.Name, name, a.RadiusOr(), len(ps), len(pets))
 	pct := a.DamageOr()
 	crit := 0 // a crit's rampage: its crit at crit_pct, the same on everyone
@@ -203,31 +191,29 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 		crit = rampagePct(npc.shared(creatureSpecialFigure(npc.tmpl, npc.figureLevel())), a.CritPct)
 	}
 	hit := 0
-	for _, p := range ps {
+	for _, id := range targets {
 		if npc.Dead {
-			return hit
+			break
 		}
-		if p.IsDead() {
+		p, pet := w.Players[id], w.NPCs[id]
+		switch {
+		case p != nil && !p.IsDead():
+			if sess := w.findSessionByEntityIDLocked(id); sess != nil {
+				w.sendColoredLocked(sess, line, duelOrange)
+			}
+			if crit > 0 {
+				w.templateStrikeLandLocked(npc, id, now, crit, name, nil)
+			} else {
+				w.npcMeleeOnPlayerLocked(npc, p, pct, true, now)
+			}
+		case pet != nil && !pet.Dead:
+			if crit > 0 {
+				w.templateStrikeLandLocked(npc, id, now, crit, name, nil)
+			} else {
+				w.npcMeleeOnPetLocked(npc, pet, pct, true, now)
+			}
+		default:
 			continue
-		}
-		if crit > 0 {
-			w.templateStrikeLandLocked(npc, p.ServerID, now, crit, name, nil)
-		} else {
-			w.npcMeleeOnPlayerLocked(npc, p, pct, true, now)
-		}
-		hit++
-	}
-	for _, n := range pets {
-		if npc.Dead {
-			return hit
-		}
-		if n.Dead {
-			continue
-		}
-		if crit > 0 {
-			w.templateStrikeLandLocked(npc, n.ServerID, now, crit, name, nil)
-		} else {
-			w.npcMeleeOnPetLocked(npc, n, pct, true, now)
 		}
 		hit++
 	}
@@ -245,58 +231,61 @@ func upperASCII(s string) string {
 	return string(b)
 }
 
-// areaRampageReachLocked is whom npc's rampage reaches now (the file's doc): the players and the
-// pets and mercenaries, each list in id order. Must be called with the lock held.
+// areaRampageTargetLocked finds the primary victim of an aimed rampage. The
+// primary only needs to be a valid combat target at impact. Must be called with the lock held.
+func (w *World) areaRampageTargetLocked(npc *NPC, target EntityID, now time.Time) (*Player, *NPC) {
+	if p := w.Players[target]; p != nil && w.presentLocked(p) && w.npcSharesLocked(npc, p) && !w.apartLocked(p, npc) {
+		return p, nil
+	}
+	if n := w.NPCs[target]; w.areaRampagePetLocked(npc, n, now) {
+		return nil, n
+	}
+	return nil, nil
+}
+
+func (w *World) areaRampagePetLocked(npc, pet *NPC, now time.Time) bool {
+	return pet != nil && pet != npc && pet.Owner != 0 && !pet.Dead && pet.HP > 0 && !pet.hiddenAt(now) &&
+		w.npcsShareLocked(npc, pet) && !w.npcsApartLocked(npc, pet)
+}
+
+// areaRampageReachLocked returns the players and pets a rampage reaches, each
+// list in id order. Must be called with the lock held.
 func (w *World) areaRampageReachLocked(npc *NPC, target EntityID, now time.Time) ([]*Player, []*NPC) {
 	a := npc.tmpl.areaRampage
-	r := float32(a.RadiusOr())
-	place := npcAreaPlace(npc, npc.X, npc.Y, npc.Z, false) // its line from its own heights too (sight.go)
-	if a.Front {
-		w.faceLocked(npc, target) // its front is toward the one it fights (backstab.go)
-	}
 	var ps []*Player
 	var pets []*NPC
-	seen := map[EntityID]bool{}
-	player := func(p *Player, main bool) {
-		if seen[p.ServerID] {
-			return
+	cx, cy, cz := npc.X, npc.Y, npc.Z
+	if target != 0 {
+		p, pet := w.areaRampageTargetLocked(npc, target, now)
+		switch {
+		case p != nil:
+			ps = append(ps, p)
+			cx, cy, cz = p.X, p.Y, p.Z
+		case pet != nil:
+			pets = append(pets, pet)
+			cx, cy, cz = pet.X, pet.Y, pet.Z
+		default:
+			return nil, nil
 		}
-		seen[p.ServerID] = true
-		if !w.areaTakesPlayerLocked(npc, p) { // safemode.go
-			return
-		}
-		if !main && (dist3(p.X, p.Y, p.Z, npc.X, npc.Y, npc.Z) > r || !w.reachesLocked(place, p.X, p.Y, p.Z) ||
-			a.Front && behind(npc, p.X, p.Z)) {
-			return
-		}
-		ps = append(ps, p)
+		w.faceLocked(npc, target)
 	}
-	pet := func(n *NPC, main bool) {
-		if seen[n.ServerID] {
-			return
-		}
-		seen[n.ServerID] = true
-		if n == npc || n.Owner == 0 || n.Dead || n.HP <= 0 || n.World != npc.World || n.hiddenAt(now) || !w.npcsShareLocked(n, npc) {
-			return
-		}
-		if !main && (dist3(n.X, n.Y, n.Z, npc.X, npc.Y, npc.Z) > r || !w.reachesLocked(place, n.X, n.Y, n.Z) ||
-			a.Front && behind(npc, n.X, n.Z)) {
-			return
-		}
-		pets = append(pets, n)
-	}
-	// the one it fights, in its reach whatever its radius
-	if p := w.Players[target]; p != nil {
-		player(p, true)
-	} else if n := w.NPCs[target]; n != nil {
-		pet(n, true)
+	r := float32(a.RadiusOr())
+	front := target != 0 || a.Front
+	place := npcAreaPlace(npc, npc.X, npc.Y, npc.Z, false)
+	reaches := func(x, y, z float32) bool {
+		return dist3(x, y, z, cx, cy, cz) <= r && (!front || !behind(npc, x, z)) && w.reachesLocked(place, x, y, z)
 	}
 	if w.SpatialIndex != nil {
-		for _, id := range w.SpatialIndex.QueryRadius(npc.X, npc.Z, r) {
-			if p := w.Players[id]; p != nil {
-				player(p, false)
-			} else if n := w.NPCs[id]; n != nil {
-				pet(n, false)
+		seen := map[EntityID]bool{target: true}
+		for _, id := range w.SpatialIndex.QueryRadius(cx, cz, r) {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if p := w.Players[id]; p != nil && w.areaTakesPlayerLocked(npc, p) && reaches(p.X, p.Y, p.Z) {
+				ps = append(ps, p)
+			} else if n := w.NPCs[id]; w.areaRampagePetLocked(npc, n, now) && reaches(n.X, n.Y, n.Z) {
+				pets = append(pets, n)
 			}
 		}
 	}
@@ -315,10 +304,7 @@ func areaRampageWords(npc *NPC, now time.Time) string {
 	if !npc.rampages() {
 		return fmt.Sprintf("no rampage (its template's is from level %d, of classes %v)", a.From, a.Classes)
 	}
-	s := fmt.Sprintf("rampage within %g", a.RadiusOr())
-	if a.Front {
-		s += " in front of it"
-	}
+	s := fmt.Sprintf("rampage within %g of its target, in front of it", a.RadiusOr())
 	if a.Every > 0 {
 		s += fmt.Sprintf(" every %gs from %gs into a fight", a.Every, a.First)
 		if a.Chance > 0 && a.Chance < 100 {

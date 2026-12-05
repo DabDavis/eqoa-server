@@ -882,6 +882,7 @@ func (w *World) KillNPCByObjectID(sess *session.Session, objectID uint32) (strin
 	}
 	npc.HP = 0
 	w.killNPC(npc)
+	npc.zaoranUnclaimed = false // a GM's explicit test kill grants faction and loot credit
 	w.factionKillLocked(sess, w.sessionPlayerLocked(sess), npc)
 	return npc.Name, true
 }
@@ -1201,6 +1202,7 @@ func (w *World) killNPC(npc *NPC) {
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)
 	npc.Dead = true
 	npc.DeathTime = time.Now()
+	npc.zaoranUnclaimed = npc.inZaoranPlateau()
 	w.gukWardDeathLocked(npc)
 	w.hoptorDeathLocked(npc)
 	npc.CorpseGone = time.Time{}

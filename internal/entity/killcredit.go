@@ -34,6 +34,25 @@ func (w *World) tallyDamageLocked(npc *NPC, maker *Player, n int) {
 	npc.damageBy[maker.ServerID] += int64(n)
 }
 
+// awardNPCKillLocked gives the winning group its rewards after the NPC's death.
+// In Zaoran Plateau one action by that group unlocks its usual sharing rules.
+func (w *World) awardNPCKillLocked(sess *session.Session, killer *Player, npc *NPC) {
+	sess, killer = w.killCreditLocked(npc, sess, killer)
+	if killer == nil || npc.zaoranUnclaimed && !npc.zaoranGroups[w.killGroupKeyLocked(killer)] {
+		return
+	}
+	npc.zaoranUnclaimed = false
+	w.awardKillXPLocked(sess, killer, npc)
+	w.factionKillLocked(sess, killer, npc)
+}
+
+func (w *World) killGroupKeyLocked(p *Player) int64 {
+	if p.GroupID != 0 && w.groups[p.GroupID] != nil {
+		return int64(p.GroupID)
+	}
+	return -int64(p.ServerID)
+}
+
 // killCreditLocked is the player (and its session) a kill of npc is credited to: killer's when its group made the most
 // damage on it, else the most damaging member of the group that did (the file's doc). Must be called with the lock
 // held.
@@ -45,19 +64,13 @@ func (w *World) killCreditLocked(npc *NPC, sess *session.Session, killer *Player
 	if npc == nil || killer == nil || len(npc.damageBy) == 0 {
 		return sess, killer
 	}
-	key := func(p *Player) int64 {
-		if p.GroupID != 0 && w.groups[p.GroupID] != nil {
-			return int64(p.GroupID)
-		}
-		return -int64(p.ServerID)
-	}
 	sums := map[int64]int64{}
 	for id, n := range npc.damageBy {
 		if p := w.Players[id]; p != nil {
-			sums[key(p)] += n
+			sums[w.killGroupKeyLocked(p)] += n
 		}
 	}
-	mine := key(killer)
+	mine := w.killGroupKeyLocked(killer)
 	best, bestSum := mine, sums[mine]
 	for k, n := range sums {
 		if n > bestSum {
@@ -70,7 +83,7 @@ func (w *World) killCreditLocked(npc *NPC, sess *session.Session, killer *Player
 	var to *Player
 	for id, n := range npc.damageBy {
 		p := w.Players[id]
-		if p == nil || n == 0 || key(p) != best || p.World != npc.World { // 0: a healer of the King's fight (thanksgiving.go)
+		if p == nil || n == 0 || w.killGroupKeyLocked(p) != best || p.World != npc.World { // 0: a healer of the King's fight (thanksgiving.go)
 			continue
 		}
 		if to == nil || n > npc.damageBy[to.ServerID] || n == npc.damageBy[to.ServerID] && p.ServerID < to.ServerID {

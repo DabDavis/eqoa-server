@@ -359,8 +359,8 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	// a new life's clock out of a fight (npcregen.go)
 	npc.regenAt, npc.healing = time.Time{}, false
 	npc.Threats = nil
-	npc.damageBy = nil // a new life (killcredit.go)
-	forgetHate(npc)    // and its hate's holders (hcrules.go)
+	npc.resetKillCreditLocked()
+	forgetHate(npc) // and its hate's holders (hcrules.go)
 	npc.CurrentEnemy = 0
 	npc.guardHit = false   // a new life (guards.go)
 	npc.portBound = false  // and free of a bind (port.go)

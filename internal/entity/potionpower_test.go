@@ -73,12 +73,13 @@ func TestAnAutoAttackThrowCostsPower(t *testing.T) {
 	}
 }
 
-// A draught's health against poison resist: none taken with a chance of 65%
+// Other self-damaging potions keep the original poison roll: none taken with a chance of 65%
 // times PR over 315 (at most 315), else the whole of it. At PR 315 a roll
 // under 6,500 (of 10,000) takes none, told, and at 6,500 the whole; at PR
 // 100, 2,063; at PR 0 never.
-func TestPoisonResistAgainstADraught(t *testing.T) {
+func TestManaStoneKeepsItsPoisonRoll(t *testing.T) {
 	defer func(f func(int) int) { draughtIntn = f }(draughtIntn)
+	stone := NewPotionEffect(718019, "Superior Mana Stone", "Self, Decrease Hitpoints by 60, Increase Power per tic by 50, 18sec", "", 0, "", 0, 0)
 	for _, tc := range []struct {
 		pr, roll int
 		hp       int
@@ -88,7 +89,7 @@ func TestPoisonResistAgainstADraught(t *testing.T) {
 		draughtIntn = func(int) int { return tc.roll }
 		c := newCaster(t)
 		c.p.PoisonR = tc.pr
-		if r := c.use(t, draught(), 0, 0); r != "" {
+		if r := c.use(t, stone, 0, 0); r != "" {
 			t.Fatalf("refused: %q", r)
 		}
 		if c.p.HP != tc.hp || c.p.Power != 950 {

@@ -113,6 +113,38 @@ func potionOfEffect(id int) (int, bool) {
 	return potionEffectBase - id, true
 }
 
+// alchemistPowerDraught identifies Watery Draught through Infused Draught.
+// Mana stones use similar lines and have their own behavior.
+func alchemistPowerDraught(patternID int) bool {
+	return patternID >= 50023 && patternID <= 50028
+}
+
+func (ae *ActiveEffect) isPowerDraught() bool {
+	patternID, potion := potionOfEffect(ae.SpellID)
+	return potion && alchemistPowerDraught(patternID) && ae.PowerTick > 0 && ae.HPTick == 0
+}
+
+func (ae *ActiveEffect) draughtTicksLeft() bool {
+	return ae.Ticks > 0 && ae.isPowerDraught()
+}
+
+// placePowerDraughtLocked sets the number of mana ticks before the effect
+// replaces anything. Only a drinker without an active PoT gets a tick on use.
+func (w *World) placePowerDraughtLocked(p *Player, ae *ActiveEffect, now time.Time) {
+	if !ae.isPowerDraught() {
+		return
+	}
+	if ae.Ticks <= 0 {
+		ae.Ticks = hotTicks(ae.Until.Sub(now))
+	}
+	for _, old := range p.Effects {
+		if old.PowerTick > 0 && (now.Before(old.Until) || old.draughtTicksLeft()) {
+			ae.NextTick = w.nextRegularTick(now, now)
+			return
+		}
+	}
+}
+
 // PotionEffect is what using an item does (an itemeffect row, read).
 type PotionEffect struct {
 	PatternID      int
@@ -325,13 +357,8 @@ type potionTable struct {
 // ranged weapon's shot does now: rangedpower.go).
 const DefaultThrowPowerPct = 10
 
-// A draught's health and poison resist (petition 1489: "PR
-// Resistance - 315 should negate full strength 54 Draught damage upwards of 65%
-// of the time. Anything lower should raise the chance it does full damage"):
-// a drink's health cost (the draughts', the infusions of every level) is taken
-// whole or not at all, none with a chance of DraughtResistMostPct (65%) times
-// its drinker's poison resist over DraughtResistFull (315, at most 1), told
-// (DraughtResisted). Until then a drinker's PR counted for nothing.
+// Mercenary draughts and other self-damaging items keep the original
+// all-or-nothing poison roll from petition 1489.
 const (
 	DraughtResistMostPct = 65
 	DraughtResistFull    = 315
@@ -340,11 +367,9 @@ const (
 
 var draughtResistRGB = [3]byte{255, 255, 255}
 
-// draughtIntn is the draught resist's roll (a test sets it).
+// draughtIntn is the original poison roll (a test sets it).
 var draughtIntn = rand.Intn
 
-// draughtResisted rolls a draught's health against a poison resist of pr: true,
-// none of it taken (the doc above).
 func draughtResisted(pr int) bool {
 	if pr <= 0 {
 		return false
@@ -687,11 +712,28 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 	if refusal := trainingGiftRefusal(p, gift, pe.ItemName); refusal != "" {
 		return refusal, nil, nil
 	}
+	draught := alchemistPowerDraught(pe.PatternID)
+	resistLine := ""
+	if cost > 0 && draught {
+		pr := p.StatNow(StatPR)
+		res := resolvePlayerElemental(playerElem{d0: cost, resist: pr})
+		cost = res.Taken
+		// Negative PR can raise the hit above the listed cost.
+		if p.HP <= cost {
+			return PotionTooWeak, nil, nil
+		}
+		if pr != 0 {
+			resistLine = fmt.Sprintf("%s hits you for %d (%s).", pe.ItemName, cost, resistWords(res.Share, res.How))
+		}
+	}
 	// a potion drunk shows its drinker (the user, 2026-11-02: "potions should
 	// still break it"), before its own effects land: an invisibility potion's
 	// stays (invis.go)
 	w.breakInvisLocked(p, "a potion")
-	if cost > 0 && draughtResisted(p.StatNow(StatPR)) {
+	if resistLine != "" {
+		w.sendColoredLocked(sess, resistLine, draughtResistRGB)
+	}
+	if cost > 0 && !draught && draughtResisted(p.StatNow(StatPR)) {
 		log.Printf("Potion: %s's poison resist (%d) takes none of %q's %d health", p.Name, p.StatNow(StatPR), pe.ItemName, cost)
 		w.sendColoredLocked(sess, DraughtResisted, draughtResistRGB)
 		cost = 0

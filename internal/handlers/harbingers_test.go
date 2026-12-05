@@ -203,7 +203,8 @@ func TestHarbingersViceroyEncounter(t *testing.T) {
 	}
 }
 
-// A hail and no Dark Templar: 15 minutes on the waves are gone and the General can be hailed again.
+// A hail and no Dark Templar: two hours on (the clock since PR #117; 15 minutes
+// before) the waves are gone and the General can be hailed again.
 func TestHarbingersRunOutStandsTheGeneralAgain(t *testing.T) {
 	w := newTrigWorld(t)
 	hbSet(w)
@@ -216,18 +217,24 @@ func TestHarbingersRunOutStandsTheGeneralAgain(t *testing.T) {
 	if w.e.Talk(rs, rp, general) {
 		t.Fatal("a second hail during the run started another")
 	}
-	for s := 1; s <= 902; s += 30 {
+	for s := 1; s <= 7202; s += 30 {
 		w.at(time.Duration(s) * time.Second)
 	}
-	w.at(903 * time.Second)
+	w.at(7203 * time.Second)
 	for _, n := range []string{"Khal Assault Infantry", "Khal Elite Infantry", "Khal Cavalry", "Khal Assassin", "Khal Berserker"} {
 		if k := w.alive(n); k != 0 {
 			t.Errorf("%d %s left after the run ran out", k, n)
 		}
 	}
-	if w.alive("Khal Viceroy") != 1 {
-		t.Fatalf("the General is gone with the run: %d", w.alive("Khal Viceroy"))
+	// his own 120 minutes end with the run's two hours: his trigger's next
+	// firing (its schedule) stands him again, and the run's lock is free
+	if _, err := w.e.FireNamed("Khalimet's General", TriggerFirer{Name: rp.Name, Sess: rs, Player: rp, Quiet: true}); err != nil {
+		t.Fatal(err)
 	}
+	if w.alive("Khal Viceroy") != 1 {
+		t.Fatalf("the General after his trigger's next firing: %d", w.alive("Khal Viceroy"))
+	}
+	general = w.first("Khal Viceroy")
 	if !w.e.Talk(rs, rp, general) {
 		t.Fatal("the General cannot be hailed again after a run without a kill")
 	}

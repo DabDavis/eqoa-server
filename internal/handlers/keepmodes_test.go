@@ -60,7 +60,7 @@ func TestTheModesComeThroughAKeepRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.h.SendGMChannel(s)
-	for _, cmd := range []string{"/testinvis", "#testmode", "#tankprofile2", "#speed 2", "#size 2"} {
+	for _, cmd := range []string{"/testinvis", "#testmode", "#tankprofile5", "#speed 2", "#size 2"} {
 		c.say(s, cmd)
 	}
 	c.h.gmCommand(s, p, gmRequest{Sub: gmSubSafeMode})
@@ -72,7 +72,7 @@ func TestTheModesComeThroughAKeepRestart(t *testing.T) {
 	if on, _ := c.gw.SafeMode(s); !on {
 		t.Fatal("/testinvis did not turn safe mode on")
 	}
-	if ign, _, _ := c.gw.AggroIgnored(s); !ign || !p.GMTestMode || p.GMTankProfile != 2 || !p.GMHidden || !p.Frozen ||
+	if ign, _, _ := c.gw.AggroIgnored(s); !ign || !p.GMTestMode || p.GMTankProfile != 5 || !p.GMHidden || !p.Frozen ||
 		p.GMForm != 0xA99C6B15 || speed == p.GMSpeedBase() || !c.h.silencedChar(7) {
 		t.Fatalf("the modes were not all set: no aggro %v, test %v, tank %d, hidden %v, frozen %v, form %#x, speed %v, silenced %v",
 			ign, p.GMTestMode, p.GMTankProfile, p.GMHidden, p.Frozen, p.GMForm, speed, c.h.silencedChar(7))
@@ -107,8 +107,8 @@ func TestTheModesComeThroughAKeepRestart(t *testing.T) {
 	if !p2.GMTestMode {
 		t.Error("#testmode was lost")
 	}
-	if p2.GMTankProfile != 2 {
-		t.Errorf("#tankprofile %d, want 2", p2.GMTankProfile)
+	if p2.GMTankProfile != 5 || p2.StatNow(entity.StatFR) != 315 {
+		t.Errorf("#tankprofile %d with FR %d, want profile 5 with 315 FR", p2.GMTankProfile, p2.StatNow(entity.StatFR))
 	}
 	if !p2.GMHidden {
 		t.Error("Toggle Invis was lost")

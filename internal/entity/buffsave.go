@@ -110,6 +110,9 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 	var rows []database.BuffRow
 	for _, e := range effects {
 		left := e.Until.Sub(now)
+		if e.draughtTicksLeft() {
+			left = max(left, time.Millisecond)
+		}
 		// a duel's harm ends with it (duel.go), a creature's poison with the logout; a were's
 		// infection is its own row's, put on again at the login (wereinfect.go)
 		if left <= 0 || e.duelFoe != 0 || e.npcFoe != 0 || infectionEffect(e.SpellID) || keep != nil && !keep(e) {

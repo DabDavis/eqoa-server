@@ -34,10 +34,10 @@ import (
 // harm is refused as before), and heals and buffs land as ever. Nothing dies
 // of a duel: a hit the loser cannot take leaves it DuelLoserHP and ends the
 // duel (no death, no XP, no debt, no faction, no loot), as does surrender,
-// leaving the arena (DuelArenaRadius round where it began, or another world),
-// a logout and DuelMaxTime (a draw). At the end both are players to each
-// other again, their duel's spells come off each other, and those within
-// DuelHeardWithin of it hear who won.
+// staying past the field duel's radius for duelRangeGrace, leaving the arena
+// instance, changing worlds, logging out, or reaching DuelMaxTime (a draw).
+// At the end both are players to each other again, their duel's spells come
+// off each other, and those within DuelHeardWithin of it hear who won.
 
 // The duel's numbers, one place.
 const (
@@ -53,18 +53,19 @@ const (
 	// told it (petition 1063: "Duel starts in 15 seconds.", every
 	// 5 seconds, then "3", "2", "1", "START"; the live client's words hold
 	// none of it, so its server sent them): no hit of the duel lands before
-	// it ends. Their dying, going or parting past DuelArenaRadius calls the
+	// it ends. Their dying, going or parting past duelSetupRange calls the
 	// duel off, its stakes back, as in the wager window.
 	DuelCountdown = 15 * time.Second
 	// DuelStartRange is how near the two must stand to challenge and to begin
 	// (ours: the live client checks no distance).
 	DuelStartRange float32 = 30
-	// DuelArenaRadius is how far from where the duel began either may go;
-	// past it, or in another world, the duel is forfeit (ours; the live
-	// client points its compass at the duel's centre, 0x1502 sub 8). 120
-	// since Heirloom petition 3476 ("make the dueling range u can run around
-	// larger"): at 60 a duelist kiting round the other forfeit within seconds.
-	DuelArenaRadius float32 = 120
+	// duelSetupRange is the maximum separation before the fight starts.
+	duelSetupRange float32 = 120
+	// DuelArenaRadius is measured from the field duel's starting midpoint.
+	// Freeport's well is about 96 units from its west gate.
+	DuelArenaRadius float32 = 100
+	// duelRangeGrace is how long a duelist can stay outside that radius.
+	duelRangeGrace = 5 * time.Second
 	// DuelLoserHP is what a hit the loser could not take leaves it.
 	DuelLoserHP = 1
 	// HardcoreDuelHP is what a Hardcore duelist is healed to at a duel's end
@@ -142,6 +143,9 @@ type Duel struct {
 	until    time.Time // the wager window's end
 	windowed bool      // it went through the wager window
 	X, Y, Z  float32   // the centre: halfway between the two as the fight began
+
+	instance      uint32       // the instance where the fight began
+	rangeDeadline [2]time.Time // one deadline per player, reset on returning within range
 
 	// sent is the opponent's and its pet's object ids each side's live
 	// window was last told (0x1502 sub 7), [0] the challenger's
@@ -663,6 +667,7 @@ func (w *World) startDuelLocked(d *Duel, a, b *Player, now time.Time) {
 	d.Phase = duelOn
 	d.Began = now
 	d.World = a.World
+	d.instance = a.InstanceKey()
 	d.X, d.Y, d.Z = (a.X+b.X)/2, (a.Y+b.Y)/2, (a.Z+b.Z)/2
 	if d.Arena {
 		d.X, d.Y, d.Z = arenaX, arenaFloor, arenaZ
@@ -769,7 +774,7 @@ const (
 	duelFled                           // the loser left the arena or its world
 	duelLeft                           // the loser left the world (a logout)
 	duelFell                           // the loser died of something else
-	duelDraw                           // DuelMaxTime: nobody
+	duelDraw                           // time ran out or both players forfeited together
 )
 
 // endDuelLocked ends the fight, loser losing it (0: a draw): both players to
@@ -907,7 +912,7 @@ func (w *World) duelSystem(now time.Time) {
 				w.closeWagerLocked(d, "The duel is off: your opponent has gone.")
 			case now.After(d.until):
 				w.closeWagerLocked(d, "The duel is off: the wager took too long.")
-			case a.IsDead() || b.IsDead() || a.World != b.World || dist3(a.X, a.Y, a.Z, b.X, b.Y, b.Z) > DuelArenaRadius:
+			case a.IsDead() || b.IsDead() || a.World != b.World || dist3(a.X, a.Y, a.Z, b.X, b.Y, b.Z) > duelSetupRange:
 				w.closeWagerLocked(d, "The duel is off.")
 			}
 			continue
@@ -917,7 +922,7 @@ func (w *World) duelSystem(now time.Time) {
 			case a == nil || b == nil:
 				w.callOffDuelLocked(d, "The duel is off: your opponent has gone.")
 			case a.IsDead() || a.respawnPending() || b.IsDead() || b.respawnPending() ||
-				!SamePlace(a, b) || (d.Arena && (w.duelOutLocked(d, a) || w.duelOutLocked(d, b))) || (!d.Arena && dist3(a.X, a.Y, a.Z, b.X, b.Y, b.Z) > DuelArenaRadius):
+				!SamePlace(a, b) || (d.Arena && (d.leftArea(a) || d.leftArea(b))) || (!d.Arena && dist3(a.X, a.Y, a.Z, b.X, b.Y, b.Z) > duelSetupRange):
 				w.callOffDuelLocked(d, "The duel is off.")
 			default:
 				if d.Arena && d.Starts.IsZero() {
@@ -943,13 +948,16 @@ func (w *World) duelSystem(now time.Time) {
 			w.endDuelLocked(d, d.A, duelFell, now)
 		case b.IsDead() || b.respawnPending():
 			w.endDuelLocked(d, d.B, duelFell, now)
-		case w.duelOutLocked(d, a):
+		case d.leftArea(a):
 			w.endDuelLocked(d, d.A, duelFled, now)
-		case w.duelOutLocked(d, b):
+		case d.leftArea(b):
 			w.endDuelLocked(d, d.B, duelFled, now)
 		case now.Sub(d.Began) >= DuelMaxTime:
 			w.endDuelLocked(d, 0, duelDraw, now)
 		default:
+			if !d.Arena && w.duelRangeEndedLocked(d, a, b, now) {
+				continue
+			}
 			for _, p := range []*Player{a, b} {
 				if p.DuelWindow {
 					if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
@@ -961,13 +969,52 @@ func (w *World) duelSystem(now time.Time) {
 	}
 }
 
-// duelOutLocked reports p out of the duel's arena: another world, or
-// farther than DuelArenaRadius from its centre.
-func (w *World) duelOutLocked(d *Duel, p *Player) bool {
+// leftArea checks for leaving the duel's world, instance, or private arena.
+func (d *Duel) leftArea(p *Player) bool {
 	if d.Arena {
 		return p.World != DuelArenaWorld || p.arenaStay == nil || p.InstanceKey() != d.ID || !arenaContains(p.X, p.Y, p.Z)
 	}
-	return p.World != d.World || dist3(p.X, p.Y, p.Z, d.X, d.Y, d.Z) > DuelArenaRadius
+	return p.World != d.World || p.InstanceKey() != d.instance
+}
+
+// duelRangeEndedLocked checks both players against the same fixed midpoint.
+// If both deadlines pass in one tick, the earlier deadline decides the loss.
+func (w *World) duelRangeEndedLocked(d *Duel, a, b *Player, now time.Time) bool {
+	players := [2]*Player{a, b}
+	var warn [2]bool
+	var firstExpired time.Time
+	var loser EntityID
+	for i, p := range players {
+		deadline := d.rangeDeadline[i]
+		switch {
+		case dist3(p.X, p.Y, p.Z, d.X, d.Y, d.Z) <= DuelArenaRadius:
+			d.rangeDeadline[i] = time.Time{}
+		case deadline.IsZero():
+			d.rangeDeadline[i] = now.Add(duelRangeGrace)
+			warn[i] = true
+		case now.Before(deadline):
+			continue
+		case firstExpired.IsZero() || deadline.Before(firstExpired):
+			firstExpired, loser = deadline, p.ServerID
+		case deadline.Equal(firstExpired):
+			loser = 0
+		}
+	}
+	if !firstExpired.IsZero() {
+		how := duelFled
+		if loser == 0 {
+			how = duelDraw
+		}
+		w.endDuelLocked(d, loser, how, now)
+		return true
+	}
+	for i, shouldWarn := range warn {
+		if shouldWarn {
+			line := fmt.Sprintf("You are out of duel range. Return within %d seconds or you will forfeit.", int(duelRangeGrace/time.Second))
+			w.duelSayLocked(players[i], line, duelOrange)
+		}
+	}
+	return false
 }
 
 // duelViewLocked shows a duelist its opponent as a creature: channel byte

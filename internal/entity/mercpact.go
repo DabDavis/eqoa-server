@@ -42,6 +42,19 @@ func mercAffordsPrice(ms *mercState, s *CastSpell) bool {
 	return price <= 0 || price >= ms.npc.MaxHP || ms.npc.HP > price
 }
 
+// mercPactSpares is whether the merc may cast s for one of its own at share (that one's hit points over
+// its most): a pact only while the merc, its price paid, keeps a share of its own no lower than that one's
+// (Heirloom petition 4042: two necromancer mercs healed each other turn about with their pacts, each pact
+// leaving its caster the lower, until both stood near 1). So the lower of the two is never made lower. A
+// spell with no price, and a sacrifice (a price its whole health could never pay, mercAffordsPrice), always.
+func mercPactSpares(ms *mercState, s *CastSpell, share float64) bool {
+	price := mercPactPrice(ms, s)
+	if price <= 0 || price >= ms.npc.MaxHP || ms.npc.MaxHP <= 0 {
+		return true
+	}
+	return float64(ms.npc.HP-price) >= share*float64(ms.npc.MaxHP)
+}
+
 // mercPayPriceLocked takes a cast's price off the merc as its landing begins (mercLandLocked):
 // its arcane resist's share off as a player's (payPriceLocked), never below 1 hit point, the
 // figure over the merc to its owner. Must be called with the lock held.

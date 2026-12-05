@@ -817,6 +817,9 @@ func (w *World) mercHealTurnLocked(ms *mercState, now time.Time) bool {
 			if low.mm.id() == m.ServerID && selfPriced(sp.s) {
 				continue // a heal its caster pays for is for another (Sacrifice)
 			}
+			if !mercPactSpares(ms, sp.s, low.share) {
+				continue // a pact that would leave it lower than the one it heals (mercpact.go)
+			}
 			if use == useHoT && buffOn(low.mm.effects(), sp.s) {
 				continue // its heal over time on it already
 			}

@@ -546,10 +546,8 @@ type Player struct {
 	GMFormSize float32
 	Frozen     bool
 	// GMTestMode is a GM's #testmode: every hit taken and shown in full, and no
-	// death (a would-be death leaves 1 HP); GMTankProfile its #tankprofile1-3
-	// (0: none): AGI 400 and AC 1000 x the profile, whatever it wears
-	// (gmchannel.go; a GM's petition 1272). Neither is kept past the
-	// session.
+	// death (a would-be death leaves 1 HP). GMTankProfile is the GM's active
+	// tank profile number (0 for none). Both last for the session.
 	GMTestMode    bool
 	GMTankProfile int
 	// metalSpared is when the duel Metal Moogie won stops holding the player at

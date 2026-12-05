@@ -20,7 +20,7 @@ type KeptGMModes struct {
 	FormSize    float32 `json:"form_size,omitempty"`    // and its scale
 	Frozen      bool    `json:"frozen,omitempty"`       // a GM's Freeze on it
 	TestMode    bool    `json:"test_mode,omitempty"`    // #testmode
-	TankProfile int     `json:"tank_profile,omitempty"` // #tankprofile1-3, 0 none
+	TankProfile int     `json:"tank_profile,omitempty"` // a GM's tank profile number, 0 none
 	Speed       float32 `json:"speed,omitempty"`        // #speed's factor of its own, 0 none (gmscale.go)
 	Size        float32 `json:"size,omitempty"`         // #size's factor of its own, 0 none
 }
@@ -58,7 +58,7 @@ func (w *World) restoreGMModesLocked(p *Player, k *KeptGMModes) {
 	if k.Form != 0 {
 		p.GMForm, p.GMFormSize = k.Form, k.FormSize
 	}
-	if k.TankProfile >= 1 && k.TankProfile <= 3 {
+	if _, ac, _ := TankProfileStats(k.TankProfile); ac != 0 {
 		p.GMTankProfile = k.TankProfile
 		p.StatsDirty = true
 	}

@@ -98,6 +98,7 @@ type Kept struct {
 	MercsLayout uint8 `json:"mercs_layout,omitempty"`
 	// MercWindow is the merc windows' layout the client answered (mercwin.go)
 	MercWindow       uint8 `json:"merc_window,omitempty"`
+	MercMenu         bool  `json:"merc_menu,omitempty"`
 	GroupReg         bool  `json:"group_reg,omitempty"`
 	ItemLinks        bool  `json:"item_links,omitempty"`
 	ReportNotice     bool  `json:"report_notice,omitempty"`
@@ -275,6 +276,7 @@ func (s *Session) Keep() Kept {
 		MercsTold:          s.mercsTold,
 		MercsLayout:        s.mercsLayout,
 		MercWindow:         s.mercWindow,
+		MercMenu:           s.mercMenu,
 		Surnames:           s.surnames,
 		GroupReg:           s.groupReg,
 		ItemLinks:          s.itemLinks,
@@ -473,6 +475,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	// keeps it; the world may have changed in the hold)
 	s.mercsTold, s.mercsLayout, s.mercsSent = k.MercsTold, k.MercsLayout, ""
 	s.mercWindow = k.MercWindow
+	s.mercMenu = k.MercMenu
 	s.surnames = k.Surnames
 	s.groupReg, s.groupRegSent = k.GroupReg, ""
 	s.itemLinks = k.ItemLinks

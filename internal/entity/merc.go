@@ -556,6 +556,7 @@ func (w *World) MercOf(sess *session.Session) EntityID {
 
 // MercInfo is what /merc says of a merc.
 type MercInfo struct {
+	EntityID                   uint32 // the requesting client's visible object ID, 0 out of view
 	Slot                       int
 	Name                       string
 	Class, Race, Sex, Level    int
@@ -587,7 +588,7 @@ func (w *World) MercInfosOf(sess *session.Session) []MercInfo {
 	var out []MercInfo
 	for _, ms := range w.mercsOfLocked(w.sessionPlayerLocked(sess)) {
 		n := ms.npc
-		info := MercInfo{Slot: ms.slot, Name: n.Name, Class: ms.kit.Class, Race: ms.kit.Race, Sex: ms.kit.Sex, Level: n.Level, HP: n.HP,
+		info := MercInfo{EntityID: w.objectIDSeenByLocked(sess, n.ServerID), Slot: ms.slot, Name: n.Name, Class: ms.kit.Class, Race: ms.kit.Race, Sex: ms.kit.Sex, Level: n.Level, HP: n.HP,
 			MaxHP: n.MaxHP, Power: n.Power, MaxPower: n.MaxPower, Stance: ms.stance, Stay: ms.stay, Camp: ms.camp != nil, Grouped: w.mercInOwnGroupLocked(ms), Offensive: ms.kit.Offensive,
 			AC: ms.body.StatNow(StatAC), Worn: ms.kit.Worn, AoE: ms.kit.AoE, Master: ms.kit.Master}
 		if ms.kit.Were != nil {

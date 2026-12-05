@@ -112,3 +112,46 @@ func TestATriggersExactSpawnKeepsThePlacesHeight(t *testing.T) {
 		t.Errorf("the exact spawn is a hostile trigger copy as any: type %#x, event aggro %v, temporary %v", e.NPCType, e.EventAggro, e.Temporary)
 	}
 }
+
+// caveGround is terrain over a cave (Live petition 5832): the terrain's floor is
+// 42.9 over the whole place, and the cave's own floor, placed under it, 38.8.
+type caveGround struct{}
+
+func (caveGround) Floor(world uint8, x, y, z float32) (float32, bool) { return 42.9, y >= 41.6 }
+
+func (caveGround) Support(world uint8, x, y, z, up, down float32) (float32, bool) {
+	for _, f := range [...]float32{42.9, 38.8} {
+		if f <= y+up && f >= y-down {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
+// Live petition 5832: Specialization's ghoul, placed on a cave's floor (38.8), stood in
+// the cave's ceiling, the terrain 4.1 over it. A quest's and a trigger's spawn stand on a
+// floor at their place's height before the terrain's; with none there (a place written
+// off the ground), the terrain's as before.
+func TestAnEventSpawnStandsOnTheCavesFloorNotItsCeiling(t *testing.T) {
+	f := newAggroFix(t, 60)
+	f.npc(2001, "ghoul", 20, humanBody, 500, 500)
+	f.w.SetGround(caveGround{})
+	if y := f.w.EventSpawnFloor(1, 8995, 38.8, 8540); y != 38.8 {
+		t.Errorf("at the cave's floor: %.2f, want 38.80", y)
+	}
+	if y := f.w.EventSpawnFloor(1, 8995, 42.5, 8540); y != 42.9 {
+		t.Errorf("a place written just under the terrain: %.2f, want the terrain's 42.90", y)
+	}
+	id, _, ok := f.w.SpawnEventNPCFacingIn("ghoul", 0, 0, 500, 38.8, 500, 500, 500, 0, true)
+	if !ok {
+		t.Fatal("no copy")
+	}
+	if y := f.w.NPCs[id].Y; y != 38.8 {
+		t.Errorf("the trigger's ghoul stands at %.2f, want the cave's floor 38.80", y)
+	}
+	// with no floor near the place's own height, the terrain's within reach (the control)
+	f.w.SetGround(flatGround{y: 53.9})
+	if y := f.w.EventSpawnFloor(0, 500, 55, 500); y != 53.9 {
+		t.Errorf("a place over flat ground: %.2f, want 53.90", y)
+	}
+}

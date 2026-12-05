@@ -81,6 +81,7 @@ const (
 	TriggerSpawn     = "spawn"     // copies of an NPC round the place, for a while
 	TriggerDespawn   = "despawn"   // this run's spawns taken away (of one NPC's name)
 	TriggerStop      = "stop"      // another trigger's runs ended (slot 0: every other)
+	TriggerRestart   = "restart"   // replace another trigger's run here, starting on the next tick
 	TriggerWait      = "wait"      // the rest put off
 	TriggerRepeat    = "repeat"    // repeat the preceding count of spawn/wait steps until the clock ends
 	// A run that is a place's whole event (the guides' raid encounters, fired by a
@@ -157,7 +158,7 @@ const TriggerNearHeight float32 = 40
 
 // TriggerActions is every action, in the order the panel offers them.
 var TriggerActions = []string{TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual,
-	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerWait, TriggerRepeat,
+	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat,
 	TriggerLock, TriggerPlace, TriggerClock, TriggerEnd, TriggerAwaitTalk, TriggerAwaitDead, TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic,
 	TriggerResummon, TriggerProtect, TriggerQuestStep, TriggerQuestSet, TriggerAwaitKill, TriggerAwaitNear, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout}
 
@@ -184,7 +185,7 @@ type TriggerStep struct {
 	X       float32 `json:"x,omitempty"`
 	Y       float32 `json:"y,omitempty"`
 	Z       float32 `json:"z,omitempty"`
-	Slot    int     `json:"slot,omitempty"`    // stop: the trigger whose runs end (0: every other)
+	Slot    int     `json:"slot,omitempty"`    // stop or restart: the other trigger's slot (stop 0: every other)
 	Lock    string  `json:"lock,omitempty"`    // lock: its name
 	Radius  float32 `json:"radius,omitempty"`  // place: the run's reach from now on; walk, home, hide: how far from the place (0: its reach)
 	Dead    bool    `json:"dead,omitempty"`    // place: where the run's last spawn died (where it fell back on world/x/y/z)
@@ -454,6 +455,16 @@ func TriggerProblems(t GMTrigger) []string {
 	if StartStep(steps) != nil && !t.Fixed() {
 		out = append(out, "a trigger that fires itself (start) needs a place of its own (world 0 to 29)")
 	}
+	for i, step := range steps {
+		if step.Do == TriggerRestart && step.Slot == t.Slot {
+			out = append(out, fmt.Sprintf("step %d cannot restart its own trigger", i+1))
+		}
+		for _, failure := range step.OnFail {
+			if failure.Do == TriggerRestart && failure.Slot == t.Slot {
+				out = append(out, fmt.Sprintf("step %d cannot restart its own trigger on failure", i+1))
+			}
+		}
+	}
 	return append(out, StepProblems(steps)...)
 }
 
@@ -596,6 +607,10 @@ func StepProblems(steps []TriggerStep) []string {
 		case TriggerStop:
 			if s.Slot < 0 {
 				add(i, "stop's slot %d: 0 (every other trigger) or a trigger's", s.Slot)
+			}
+		case TriggerRestart:
+			if s.Slot <= 0 {
+				add(i, "restart needs another trigger's slot")
 			}
 		case TriggerWait:
 			if s.Seconds <= 0 || s.Seconds > TriggerMaxWait {
@@ -742,8 +757,12 @@ func StepProblems(steps []TriggerStep) []string {
 		}
 		for j, o := range s.OnFail {
 			switch {
+			case o.Do == TriggerRestart:
+				if o.Slot <= 0 {
+					add(i, "onfail's restart %d needs another trigger's slot", j+1)
+				}
 			case o.Do != TriggerQuestSet:
-				add(i, "onfail's step %d is %q: questsets alone", j+1, o.Do)
+				add(i, "onfail's step %d is %q: questset or restart", j+1, o.Do)
 			case o.Quest <= 0 || o.QuestStep <= 0 || o.From <= 0:
 				add(i, "onfail's questset %d names no quest, step and from", j+1)
 			case o.From == o.QuestStep:
@@ -764,7 +783,7 @@ func StepProblems(steps []TriggerStep) []string {
 				add(i, "%s's %.1f s: 0 (for good, or the clock's) to %d", s.Do, s.Seconds, TriggerMaxMinutes*60)
 			}
 		case TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual, TriggerTeleport, TriggerSpawn,
-			TriggerDespawn, TriggerStop, TriggerWait, TriggerRepeat, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
+			TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
 			TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic, TriggerResummon, TriggerProtect, TriggerQuestStep,
 			TriggerQuestSet, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout:
 		default:

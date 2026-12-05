@@ -50,12 +50,9 @@ func cooldownSeqSent(s *session.Session) map[int][]int64 {
 	return out
 }
 
-// Mr. Moogie readies a player's abilities (petition 1444: "reset all of their ability cool downs. This
-// cannot be used on players in PvP, in duels and can only be used on a player once every 10 minutes"):
-// his box offers it, and picked, every lockout running ends, each badge told 0x00CD with 0, and he says so;
-// asked again within ten minutes he refuses with the time left and ends nothing, and after them he readies
-// them again. Its own ten minutes are a lockout of no spell, kept as lockouts are over a logout. Flagged
-// for PvP, or dueling his metal twin, he will not (the answer is asked again at the pick).
+// Mr. Moogie's player-selected reset clears the ability lockouts and starts his own two-minute
+// lockout, which is saved across logout. The menu refuses a repeat during that interval, and
+// checks PvP and duel eligibility again when the player picks the option.
 func TestMrMoogieReadiesAbilities(t *testing.T) {
 	f := newMetalFixture(t)
 	anna, pa := f.join("Anna", 100, 100)
@@ -69,17 +66,23 @@ func TestMrMoogieReadiesAbilities(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "|"+moogieResetOpt+"|") {
 		t.Fatalf("his talk: %q, want the reset among his answers", got)
 	}
+	beforeReset := time.Now()
 	if err := f.ih.HandleDialogueOption(anna, incoming(protocol.OpcodeDialogueBoxOption, append(u32b(boxID(got)), 2))); err != nil {
 		t.Fatal(err)
 	}
+	afterReset := time.Now()
 	if told := cooldownSeqSent(anna); len(told) != 2 || fmt.Sprint(told[3]) != "[1 0]" || fmt.Sprint(told[5]) != "[1 0]" {
 		t.Errorf("the badges told: %v, want 3 and 5 each 1 ms then 0 (petitions 3083, 3103)", told)
 	}
 	rows, _ := f.w.SavedLockouts(pa.ServerID, now)
-	if len(rows) != 1 || rows[0].SpellID != entity.MoogieResetID || rows[0].Until.Sub(now) < 9*time.Minute {
-		t.Errorf("the lockouts kept after it: %+v, want his own ten minutes alone", rows)
+	if len(rows) != 1 || rows[0].SpellID != entity.MoogieResetID {
+		t.Fatalf("lockouts after the reset: %+v, want only Mr. Moogie's lockout", rows)
 	}
-	// again within the ten minutes: refused, nothing ended
+	readyAt := rows[0].Until
+	if readyAt.Before(beforeReset.Add(2*time.Minute)) || readyAt.After(afterReset.Add(2*time.Minute)) {
+		t.Fatalf("reset is ready after %v, want two minutes", readyAt.Sub(beforeReset))
+	}
+	// A second selection during the cooldown leaves the ability lockouts intact.
 	lock()
 	got = f.talk(anna, f.moogie)
 	got = f.pick(anna, boxID(got), 2)
@@ -89,11 +92,11 @@ func TestMrMoogieReadiesAbilities(t *testing.T) {
 	if rows, _ := f.w.SavedLockouts(pa.ServerID, now); len(rows) != 3 {
 		t.Errorf("asked again, the lockouts: %+v, want both kept and his own", rows)
 	}
-	if _, _, wait, ok := f.w.MoogieReset(anna, now.Add(5*time.Minute)); ok || wait <= 0 {
-		t.Errorf("at five minutes: ok %v, wait %v", ok, wait)
+	if _, _, wait, ok := f.w.MoogieReset(anna, readyAt.Add(-time.Millisecond)); ok || wait != time.Millisecond {
+		t.Errorf("one millisecond before expiry: ok %v, wait %v", ok, wait)
 	}
-	if _, n, _, ok := f.w.MoogieReset(anna, now.Add(11*time.Minute)); !ok || n != 1 {
-		t.Errorf("past ten minutes: ok %v, %d ended (want the hour's one)", ok, n)
+	if _, n, _, ok := f.w.MoogieReset(anna, readyAt); !ok || n != 1 {
+		t.Errorf("at two minutes: ok %v, %d ended (want the hour's one)", ok, n)
 	}
 	// flagged for PvP between the box and the pick: refused, nothing ended
 	lock()

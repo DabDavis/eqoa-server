@@ -1720,6 +1720,18 @@ const (
 	// 3"). The kinds go by zone, then by name; a page holds bestiaryPageLines
 	// rows, its zone's heading again at its top.
 	OpcodeBestiaryData GameOpcode = 0x7EF5
+	// Mercenary menu, offered only where world.mercs is on. Offer: u8 1,
+	// answered with u8 1. Ask: u8 slot (1..3), u8 operation (0 read, 1 set).
+	// Set adds two u32 halves of the hire timestamp, name8 expected name,
+	// u8 field id and name8 value. State: u8 version, slot, hired count,
+	// present flag, then (if present) two u32 hire halves, u32 entity id,
+	// name8 name/class/race/status, u8 level, u8 field count. Each field:
+	// u8 id/page/kind (page 0 overview, 1 build; kind 0 choice, 1 text),
+	// name8 label/value, u8 option count and name8 options. No options on a
+	// choice means read-only. All strings are u8 length-prefixed UTF-8.
+	OpcodeMercMenuOffer GameOpcode = 0x7EFD
+	OpcodeMercMenuAsk   GameOpcode = 0x7EFE
+	OpcodeMercMenuState GameOpcode = 0x7EFF
 )
 
 // The Board of Memories' window (handlers/memoryboard.go). Not retail. A PS2 and an

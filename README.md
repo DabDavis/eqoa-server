@@ -25,6 +25,8 @@ One binary, `cmd/gameserver`:
 | 7003 | UDP | Optional: the PS2 hard-disk setup's world delivery |
 | (gm.port) | HTTP | Optional GM panel, behind a TLS proxy: a web page and MCP/OAuth/OpenAPI for AI agents |
 
+With `world.mercs` enabled, compatible clients also receive a native mercenary roster menu. The server supplies each hire's current settings and eligible choices, checks its identity before applying an edit, and uses the existing mercenary commands. Older clients keep their existing menus.
+
 ## Installing a server
 
 ### 1. Build

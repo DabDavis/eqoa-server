@@ -364,6 +364,7 @@ type Session struct {
 	// and are sent the merc's state after each change. 0, a client that never
 	// answered (a PS2, an older build), keeps the boxes.
 	mercWindow uint8
+	mercMenu   bool
 
 	// surnames: the client answered the surnames' offer 1
 	// (protocol.OpcodeSurnameOffer, handlers/surname.go), so it is sent the
@@ -695,6 +696,22 @@ func (s *Session) Surnames() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.surnames
+}
+
+// SetMercMenu keeps the native mercenary menu's negotiated capability.
+func (s *Session) SetMercMenu(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mercMenu = on
+}
+
+func (s *Session) MercMenu() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mercMenu
 }
 
 // SetMercWindow records the client's answer to the merc windows' offer (0

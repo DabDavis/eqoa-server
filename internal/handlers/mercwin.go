@@ -94,6 +94,9 @@ func SendMercWindowOffer(sess *session.Session) {
 	queueReliable(sess, protocol.OpcodeMercWindowOffer, build(protocol.OpcodeMercWindowOffer, 3, func(w *buffer.Writer) {
 		w.WriteByte(mercWindowLayout)
 	}))
+	queueReliable(sess, protocol.OpcodeMercMenuOffer, build(protocol.OpcodeMercMenuOffer, 3, func(w *buffer.Writer) {
+		w.WriteByte(1)
+	}))
 }
 
 // mercWindows is whether the session's client takes the windows.
@@ -122,6 +125,8 @@ func (h *MercWindowHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeMercWindowOffer, h.HandleAnswer)
 	r.Register(protocol.OpcodeMercWindowAsk, h.HandleAsk)
 	r.Register(protocol.OpcodeMercSpellsAsk, h.HandleSpellsAsk)
+	r.Register(protocol.OpcodeMercMenuOffer, h.HandleMenuOffer)
+	r.Register(protocol.OpcodeMercMenuAsk, h.HandleMenuAsk)
 }
 
 // HandleAnswer is the client's answer: a u8, the layout it reads (at most

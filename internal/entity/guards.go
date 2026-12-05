@@ -341,6 +341,9 @@ func (w *World) npcFightNPCLocked(npc, foe *NPC, now time.Time) {
 		if w.npcHitNPCLocked(npc, foe, now) {
 			return
 		}
+		if byTemplate {
+			w.cazicTouchOnSwingLocked(npc, foe.ServerID, now)
+		}
 	}
 }
 

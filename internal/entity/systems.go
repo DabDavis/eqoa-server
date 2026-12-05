@@ -496,19 +496,23 @@ func (w *World) regenSystem(now time.Time) {
 		// HoT and PoT, in a fight or out of one (regen.go); a spell's price
 		// over time may take the last hit point (the Lich form's)
 		hp, power := p.HP, p.Power
-		if p.regenTickFood(w.foodHeldLocked(p, now)) { // food heals nothing in a fight (foodfight.go)
+		effects, held := w.playerStatHoTEffectsLocked(p)
+		if w.foodHeldLocked(p, now) {
+			held += p.foodHoT()
+		}
+		if p.regenTickWithHeldHoT(held) {
+			log.Printf("Regen: %s's price over time (HoT %d) takes its last hit point", p.Name, p.HoTNow()-held)
 			dead = append(dead, p)
 			continue
 		}
 		// a spell's HoT stat, its part alone (hotfigures.go), counted on the
 		// meter as far as the tick restored; its PoT stat's power the same
 		// (dpsheal.go)
-		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p) })
+		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p, effects) })
 		w.dpsStatPoTLocked(p.Effects, p.ServerID, p.Power-power)
 		w.tellPlayerMealHoTLocked(p) // a meal's and a drink's (hotfigures.go, petition 2688)
 	}
 	for _, p := range dead {
-		log.Printf("Regen: %s's price over time (HoT %d) takes its last hit point", p.Name, p.HoTNow())
 		w.playerDiedLocked(w.findSessionByEntityIDLocked(p.ServerID), p, now)
 	}
 }

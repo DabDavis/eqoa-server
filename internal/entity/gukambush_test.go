@@ -98,7 +98,18 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 	}
 	// The final point of Hoptor's half-health budget gives q the lead.
 	h.Threats[p.ServerID], h.Threats[q.ServerID] = 50, 50
+	if a.HP != 100_000 || a.MaxHP != 100_000 {
+		t.Fatalf("assassin started at %d/%d", a.HP, a.MaxHP)
+	}
+	w.spellHitLocked(p, r.ss[0], a, 5000, numberProc)
 	initialHP := a.HP
+	if initialHP != 95_000 {
+		t.Fatalf("assassin before Hoptor summon: %d HP", initialHP)
+	}
+	w.rebalanceLocked(a)
+	if a.MaxHP != 100_000 || a.HP != initialHP {
+		t.Fatalf("rebalancing an injured assassin gave %d/%d HP", a.HP, a.MaxHP)
+	}
 	ownTemplate := &ClassTemplate{}
 	a.tmpl = ownTemplate
 	w.spellHitLocked(q, r.ss[1], h, h.MaxHP*10, numberProc)
@@ -117,7 +128,11 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 		}
 		w.stepAssassinLocked(in, f.reveal)
 		clone := f.shadows[0]
-		w.spellHitLocked(q, r.ss[1], clone, 1, numberProc)
+		w.spellHitLocked(q, r.ss[1], clone, 4000, numberProc)
+		if clone.HP != 6000 || !h.hoptorShielded() {
+			t.Fatal("summoned shadow did not absorb the hit during Hoptor's shield")
+		}
+		w.spellHitLocked(q, r.ss[1], clone, 6000, numberProc)
 		if !h.hoptorShielded() || w.NPCs[clone.ServerID] != nil {
 			t.Fatal("decoy death freed Hoptor or left a corpse")
 		}

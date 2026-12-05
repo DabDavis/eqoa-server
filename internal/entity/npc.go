@@ -228,7 +228,7 @@ type NPC struct {
 	EventAggro   bool
 	buggupShell  bool
 	shutakiMist  bool
-	shadowOf     *NPC // one-hit image of the heroic Guk assassin
+	shadowOf     *NPC // image of the heroic Guk assassin
 	gukTest      bool // spawned in the test board instance
 	gukProtected bool // held passive and unattackable while its instance's Guk ward stands
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class

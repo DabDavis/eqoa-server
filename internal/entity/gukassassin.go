@@ -9,6 +9,8 @@ import (
 	"github.com/eqoa/server/internal/worlds"
 )
 
+const assassinShadowHP = 10_000
+
 const (
 	assassinSnare = -1662160 - iota
 	assassinBlind
@@ -247,7 +249,7 @@ func (w *World) revealAssassinLocked(f *assassinFight, p *Player) {
 			continue
 		}
 		n := w.spawnCopyAsLocked(b, spot.X, spot.Y, spot.Z, h, b.World, 0)
-		n.shadowOf, n.NoLoot, n.MaxHP, n.HP = b, true, 1, 1
+		n.shadowOf, n.NoLoot, n.MaxHP, n.HP = b, true, assassinShadowHP, assassinShadowHP
 		body, size := b.Body()
 		n.ModelID, n.Size = int64(body), size
 		n.PrimaryWeapon, n.SecondaryWeapon, n.Shield = b.PrimaryWeapon, b.SecondaryWeapon, b.Shield

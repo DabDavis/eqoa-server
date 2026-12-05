@@ -173,7 +173,8 @@ const ascendedAnointedPattern = 980040
 var ascendedAnointed = WornShield{Heal: 75, HealMax: 120, Scale: StatCha, Line: true, Hate: true}
 
 var wornShieldsByPattern = map[int]WornShield{
-	2251: {Power: 15}, // Mithril Breastplate
+	2251: {Power: 15},  // Mithril Breastplate
+	6655: {Damage: 40}, // Oppressive Breastplate (owner approval, work board 2829)
 }
 
 // liveWornShield is one of the Live shard's own worn items: its record's name,

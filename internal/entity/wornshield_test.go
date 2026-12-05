@@ -62,6 +62,9 @@ func TestWornShieldOf(t *testing.T) {
 	if _, ok := WornShieldOf(703150, "mithril breastplate"); ok {
 		t.Error("a smith's mithril breastplate answers a hit")
 	}
+	if s, ok := WornShieldOf(6655, "Oppressive Breastplate"); !ok || s != (WornShield{Damage: 40, Item: "Oppressive Breastplate"}) {
+		t.Errorf("the Oppressive Breastplate (6655): %+v %v", s, ok)
+	}
 	for _, name := range []string{"Robe of the Anointed", "Nightshade Boots", "Nite Jaguar-Hide Gloves", "seraphic planar robe",
 		"Seraphic Planar Greaves", "Worldbreaker Greaves", "Grundleskin Bracers", "Traitorous Greaves", "Golden Spiked Bracers",
 		"shield of the isle", "Imperial Breastplate", "Tobrin's Eyepatch", "Martyr's Breastplate", "Legacy Fungal Spore Tunic", "Fungal Spore Robe"} {

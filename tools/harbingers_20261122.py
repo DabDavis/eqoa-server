@@ -298,9 +298,10 @@ def triggers():
             {"do": "stop", "slot": SLOTS["Khal Dark Templar"]},
             {"do": "stop", "slot": SLOTS["Khal Assassin"]},
             {"do": "despawn"},
+            {"do": "restart", "slot": SLOTS["Khalimet's General"]},
             {"do": "broadcast", "text": "The legions of Khalimet fall back. The General stands aloof again."},
         ], notes="684 steps 6-9 and 13: timed waves start 12 seconds after the hail and repeat every minute for up to two hours. "
-                 "They stop at the Dark Templar's death or after five minutes with nobody nearby."),
+                 "If the waves expire or the island empties, the General returns for a new hail."),
         dict(slot=SLOTS["Khal Dark Templar"], name="Khal Dark Templar", scope="near", radius=200, world=i_[0], x=i_[1], y=i_[2], z=i_[3], steps=[
             {"do": "wait", "seconds": 30},
             dict(at(WAVES_AT), do="spawn", npc="Khal Dark Templar", hostile=True, count=1, spread=10, minutes=20),
@@ -325,7 +326,8 @@ def triggers():
             {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 120},
             dict(at(GENERAL_AT), do="spawn", npc="Khal Viceroy", hostile=True, count=1, spread=1, minutes=120, face="north"),
             {"do": "awaitdead", "npc": "Khal Viceroy", "any": True, "seconds": 7200,
-             "fail": "The Khal Viceroy withdraws. The attempt has ended."},
+             "fail": "The Khal Viceroy withdraws. The General will hear another challenge.",
+             "onfail": [{"do": "restart", "slot": SLOTS["Khalimet's General"]}]},
             {"do": "broadcast", "text": "The Khal Viceroy has fallen."},
             {"do": "wait", "seconds": 180},
             dict(at(DOCKS), do="teleport"),
@@ -333,7 +335,7 @@ def triggers():
             {"do": "despawn"},
             {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 0},
         ], notes="684 steps 10-12: the Dark Templar's death ends the waves and makes the Viceroy attackable for two hours. "
-                 "Victory grants three minutes to loot before the Freeport docks port. A timeout ends the run without claiming a kill."),
+                 "Victory grants three minutes to loot before the Freeport docks port. A timeout restores the neutral General for a retry."),
         dict(slot=SLOTS["Khal Warlord"], name="Khal Warlord", scope="near", radius=300, world=-1, x=0, y=0, z=0, steps=[
             {"do": "lock", "lock": "khal warlord"},
             {"do": "clock", "seconds": 3600},

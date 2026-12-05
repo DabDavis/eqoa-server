@@ -26,6 +26,7 @@ const DOS = {
   spawn: 'Spawn NPCs round the place',
   despawn: "Take this run's spawns away",
   stop: "Stop another trigger's runs",
+  restart: "Restart another trigger",
   wait: 'Wait',
   weather: 'Weather in their region',
 };
@@ -251,6 +252,8 @@ function stepsEditor(obj, worlds) {
       fields.push(field('Whom', npcInput(e, 'npc', 'whose copies'), "empty: every spawn of this run", true));
     } else if (e.do === 'stop') {
       fields.push(field('Trigger', num(e, 'slot', { min: 0 }), "its slot; 0: every run but this one"));
+    } else if (e.do === 'restart') {
+      fields.push(field('Trigger', num(e, 'slot', { min: 1 }), 'its slot in this world and instance'));
     } else if (e.do === 'weather') {
       if (!e.weather) e.weather = 'rain';
       fields.push(field('Kind', choose(e, 'weather', [['rain', 'Rain'], ['snow', 'Snow'], ['sand', 'Sandstorm'], ['whiteout', 'Whiteout'], ['clear', 'Clear (holds the sky clear)']])),

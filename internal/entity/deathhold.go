@@ -110,6 +110,9 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	if npc.CopyOf == hoptorRow {
 		n = w.hoptorTakesLocked(npc, n)
 	}
+	if _, thresholdHP := npc.nextThresholdHeal(); thresholdHP > 0 {
+		n = min(n, max(0, npc.HP-thresholdHP))
+	}
 	t := npc.tmpl
 	if t == nil || t.deathHold == nil || npc.Dead || n < npc.HP || npc.Owner != 0 || npc.add != nil || npc.Dummy != NotDummy {
 		return n

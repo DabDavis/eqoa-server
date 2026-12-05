@@ -1346,3 +1346,39 @@ func TestRealKeepNPCsCost(t *testing.T) {
 		t.Fatalf("%+v of %d written", got, len(kept))
 	}
 }
+
+// Heirloom petition 4064: a Zaoran creature's claims come through a restart.
+// A group's id and a lone character's negated id are written with the hurt
+// creature and read back onto the new world's; a creature no one claimed
+// carries none.
+func TestAZaoranCreaturesClaimsComeThroughARestart(t *testing.T) {
+	mk := func() *World {
+		w := NewWorld()
+		w.SetPlayerModels(map[uint32]bool{humanModel: true})
+		addNPC(w, 7000, "Honor Guard veteran", 4500, 6500, creatureModel, 0)
+		addNPC(w, 7001, "Zaoran guard", 4520, 6500, creatureModel, 0)
+		for _, n := range []*NPC{w.NPCs[7000], w.NPCs[7001]} {
+			n.World, n.SpawnX, n.SpawnZ = zaoranWorld, n.X, n.Z
+		}
+		return w
+	}
+	w := mk()
+	vet := w.NPCs[7000]
+	vet.HP = vet.MaxHP * 7 / 100
+	vet.zaoranGroups = map[int64]bool{12: true, -4242: true}
+	w.NPCs[7001].HP = 1
+	kept := w.KeepNPCs()
+	w2 := mk()
+	w2.RestoreNPCs(kept)
+	got := w2.NPCs[7000].zaoranGroups
+	if len(got) != 2 || !got[12] || !got[-4242] || w2.NPCs[7000].HP != vet.HP {
+		t.Errorf("the veteran after a restart: claims %v, HP %d; want 12 and -4242, %d", got, w2.NPCs[7000].HP, vet.HP)
+	}
+	if g := w2.NPCs[7001].zaoranGroups; len(g) != 0 {
+		t.Errorf("the guard no one claimed carries %v", g)
+	}
+	p := &Player{ServerID: 3, CharServerID: 4242}
+	if k := w2.killGroupKeyLocked(p); k != -4242 {
+		t.Errorf("a lone player's key is %d, want its character's -4242", k)
+	}
+}

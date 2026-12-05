@@ -233,6 +233,43 @@ func TestHogarthTakesACopyAsItsRecord(t *testing.T) {
 	}
 }
 
+func TestHogarthKeepsAscendedGearAscended(t *testing.T) {
+	r := newGemsRig(t)
+	items := database.NewItemPatternStore(r.db)
+	plainID, _, err := items.AscendedOf(r.ids["Obliterator"], "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ids["Ascended Obliterator"] = plainID
+	r.carry("Ascended Obliterator")
+	r.carry("Green Gem of Khalimet")
+
+	_, box := r.visit()
+	_, box = r.choose(box, 0) // set
+	_, box = r.choose(box, 0) // weapon
+	_, box = r.choose(box, 0) // gem
+	r.choose(box, 0)
+
+	colouredID, made, err := items.AscendedOf(r.ids["Green Obliterator"], "test")
+	if err != nil || made {
+		t.Fatalf("gem setting did not create an Ascended result: %v (%v)", err, made)
+	}
+	r.ids["Ascended Green Obliterator"] = colouredID
+	if r.held("Ascended Green Obliterator") != 1 || r.held("Green Obliterator") != 0 ||
+		r.held("Ascended Obliterator") != 0 || r.held("Green Gem of Khalimet") != 0 {
+		t.Fatal("setting did not replace the inputs with Ascended Green Obliterator")
+	}
+
+	_, box = r.visit()
+	_, box = r.choose(box, 1) // remove
+	_, box = r.choose(box, 0) // weapon
+	r.choose(box, 0)
+	if r.held("Ascended Obliterator") != 1 || r.held("Obliterator") != 0 ||
+		r.held("Green Gem of Khalimet") != 1 || r.held("Ascended Green Obliterator") != 0 || r.pa.Tunar != 38000 {
+		t.Fatal("removing the gem did not restore the Ascended weapon and regular gem at the normal price")
+	}
+}
+
 // The negative controls: each leaves the pack and the purse as they were.
 func TestHogarthRefuses(t *testing.T) {
 	t.Run("before Gnadriin he is the quest's Hogarth", func(t *testing.T) {

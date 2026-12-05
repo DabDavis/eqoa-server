@@ -181,6 +181,74 @@ func TestTriggerClockEndsAtItsEndStep(t *testing.T) {
 	}
 }
 
+func TestTriggerRepeatsWavesUntilClockEnds(t *testing.T) {
+	w := newTrigWorld(t)
+	w.set(20, "Isle", "near", 50, `[
+		{"do":"clock","seconds":190},
+		{"do":"wait","seconds":12},
+		{"do":"spawn","npc":"Orc Pawn","minutes":30},
+		{"do":"wait","seconds":60},
+		{"do":"repeat","count":2},
+		{"do":"end"},
+		{"do":"broadcast","text":"The legions withdraw."}
+	]`)
+	if _, err := w.fire(20); err != nil {
+		t.Fatal(err)
+	}
+	for i, elapsed := range []time.Duration{12, 72, 132} {
+		w.at(elapsed * time.Second)
+		if got := len(w.spawned()); got != i+1 {
+			t.Fatalf("after %ds: got %d spawns, want %d", elapsed, got, i+1)
+		}
+	}
+	w.clear()
+	w.at(190 * time.Second)
+	if got := len(w.spawned()); got != 0 || w.e.Running()[20] {
+		t.Fatalf("timed out: %d spawns, running %v", got, w.e.Running()[20])
+	}
+	if lines := yellow(t, w.gs); !strings.Contains(strings.Join(lines, "|"), "The legions withdraw.") {
+		t.Fatalf("missing clock cleanup: %v", lines)
+	}
+}
+
+func TestTriggerBossExitRequiresItsDeath(t *testing.T) {
+	for _, kill := range []bool{false, true} {
+		t.Run(fmt.Sprintf("kill=%v", kill), func(t *testing.T) {
+			w := newTrigWorld(t)
+			w.set(20, "Isle", "near", 50, `[
+				{"do":"spawn","npc":"Orc Pawn","minutes":120},
+				{"do":"awaitdead","npc":"Orc Pawn","any":true,"seconds":7200,"fail":"The Viceroy withdraws."},
+				{"do":"broadcast","text":"The Viceroy has fallen."},
+				{"do":"wait","seconds":180},
+				{"do":"teleport","world":0,"x":24000,"y":50,"z":14000}
+			]`)
+			if _, err := w.fire(20); err != nil {
+				t.Fatal(err)
+			}
+			w.clear()
+			if kill {
+				w.kill(w.spawned()[0])
+				w.at(15 * time.Second)
+				if x, _, _ := w.gp.GetPosition(); x == 24000 {
+					t.Fatal("the raid was ported before the loot window")
+				}
+				w.at(195 * time.Second)
+			} else {
+				w.at(7200 * time.Second)
+				w.at(7380 * time.Second)
+				if !strings.Contains(strings.Join(questMsgs(w.gs), "|"), "The Viceroy withdraws.") {
+					t.Fatal("the raid did not get the timeout message")
+				}
+			}
+			x, _, _ := w.gp.GetPosition()
+			fallen := strings.Contains(strings.Join(yellow(t, w.gs), "|"), "The Viceroy has fallen.")
+			if fallen != kill || (x == 24000) != kill || w.e.Running()[20] {
+				t.Fatalf("victory announcement %v, port position %v, running %v", fallen, x, w.e.Running()[20])
+			}
+		})
+	}
+}
+
 func TestTriggerTeleportTakesAtMostItsNumber(t *testing.T) {
 	w := newTrigWorld(t)
 	w.set(20, "Port", "near", 50, `[{"do":"teleport","world":0,"x":24000,"y":50,"z":14000,"max":1,"refuse":"The light takes no more."}]`)

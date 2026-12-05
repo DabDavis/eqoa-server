@@ -82,6 +82,7 @@ const (
 	TriggerDespawn   = "despawn"   // this run's spawns taken away (of one NPC's name)
 	TriggerStop      = "stop"      // another trigger's runs ended (slot 0: every other)
 	TriggerWait      = "wait"      // the rest put off
+	TriggerRepeat    = "repeat"    // repeat the preceding count of spawn/wait steps until the clock ends
 	// A run that is a place's whole event (the guides' raid encounters, fired by a
 	// quest's event or a creature's death: npcdeath): what its players and creatures
 	// must do before it goes on, and how long they have.
@@ -156,7 +157,7 @@ const TriggerNearHeight float32 = 40
 
 // TriggerActions is every action, in the order the panel offers them.
 var TriggerActions = []string{TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual,
-	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerWait,
+	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerWait, TriggerRepeat,
 	TriggerLock, TriggerPlace, TriggerClock, TriggerEnd, TriggerAwaitTalk, TriggerAwaitDead, TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic,
 	TriggerResummon, TriggerProtect, TriggerQuestStep, TriggerQuestSet, TriggerAwaitKill, TriggerAwaitNear, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout}
 
@@ -170,7 +171,7 @@ type TriggerStep struct {
 	FX      string  `json:"fx,omitempty"`      // visual: its DictID (0x1DAEB5B6)
 	Seconds float64 `json:"seconds,omitempty"` // visual: its casting part (0 to 30); wait: how long
 	Upto    float64 `json:"upto,omitempty"`    // wait: the longest it may be, a random time from seconds to upto (0: seconds)
-	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one)
+	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one); repeat: how many preceding steps
 	Spread  float32 `json:"spread,omitempty"`  // spawn: how far round its place (0: TriggerDefaultSpread)
 	Minutes float64 `json:"minutes,omitempty"` // spawn: how long they stay alive (0: TriggerDefaultStay); protect: how long its NPC stays out of view after its death (0: none)
 	// Engage (spawn): minutes a copy waits to be fought; fought, it is never taken away while
@@ -603,6 +604,33 @@ func StepProblems(steps []TriggerStep) []string {
 			if s.Upto != 0 && (s.Upto <= s.Seconds || s.Upto > TriggerMaxWait) {
 				add(i, "wait's upto %.1f s: more than its %.1f, at most %d", s.Upto, s.Seconds, TriggerMaxWait)
 			}
+		case TriggerRepeat:
+			if s.Count < 1 || s.Count > i {
+				add(i, "repeat needs a count of preceding steps")
+				break
+			}
+			hasWait := false
+			for _, step := range steps[i-s.Count : i] {
+				if step.Do == TriggerWait && step.Seconds >= 1 {
+					hasWait = true
+				}
+				if step.Do != TriggerWait && step.Do != TriggerSpawn {
+					add(i, "repeat only takes spawn and wait steps")
+					break
+				}
+			}
+			clock := false
+			for _, step := range steps[:i-s.Count] {
+				switch step.Do {
+				case TriggerClock:
+					clock = true
+				case TriggerEnd:
+					clock = false
+				}
+			}
+			if !hasWait || !clock || i+1 >= len(steps) || steps[i+1].Do != TriggerEnd {
+				add(i, "repeat needs a wait of at least one second, an active clock, and an end immediately after it")
+			}
 		case TriggerLock:
 			if strings.TrimSpace(s.Lock) == "" {
 				add(i, "lock names no lock")
@@ -736,7 +764,7 @@ func StepProblems(steps []TriggerStep) []string {
 				add(i, "%s's %.1f s: 0 (for good, or the clock's) to %d", s.Do, s.Seconds, TriggerMaxMinutes*60)
 			}
 		case TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual, TriggerTeleport, TriggerSpawn,
-			TriggerDespawn, TriggerStop, TriggerWait, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
+			TriggerDespawn, TriggerStop, TriggerWait, TriggerRepeat, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
 			TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic, TriggerResummon, TriggerProtect, TriggerQuestStep,
 			TriggerQuestSet, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout:
 		default:

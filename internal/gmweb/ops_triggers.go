@@ -31,7 +31,8 @@ const triggerStepsHelp = `the steps in order, each {"do", ...}: broadcast {text}
 	`trigger ended (0: every other run); wait {seconds} the rest put off (at most 3600). A raid's script (a quest's trigger event or a ` +
 	`creature's death, table npcdeath, fires one by its name): lock {lock} no trigger of that lock fires while this run lives; place {world, x, y, z, or ` +
 	`dead: where its last spawn died; radius} the run's place from now on; clock {seconds, empty} the time it has, at its end its spawns go and it goes on ` +
-	`from its end step, empty the seconds with nobody in reach that end it too; end; awaittalk {npc, classes, text, refuse, seconds} the rest waits for a ` +
+	`from its end step, empty the seconds with nobody in reach that end it too; repeat {count} repeats that many preceding spawn/wait steps ` +
+	`until the clock ends (include a wait of at least one second and follow the repeat with end); end; awaittalk {npc, classes, text, refuse, seconds} the rest waits for a ` +
 	`player to talk to that NPC in reach of the place; awaitdead {npc, any, seconds} for its spawns (of that name; none: all) to be dead, any: for one to die; ` +
 	`walk {npc, x, y, z, radius} those NPCs near the place run there; home {npc, radius} and back; hide {npc, radius, minutes} out of every view (0: back); ` +
 	`rouse {npc} the run's spawns of that name attack on sight; sic {npc, target, radius, casts} the run's spawns of that name (none: all) ` +

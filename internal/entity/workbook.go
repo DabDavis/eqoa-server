@@ -646,8 +646,14 @@ const (
 
 // bestMitigationOf is bestMitigation among the mitigations of the kind.
 func bestMitigationOf(p *Player, now time.Time, kind mitKind) *ActiveEffect {
+	return bestMitigationIn(p.Effects, now, kind)
+}
+
+// bestMitigationIn is bestMitigationOf among any bearer's effects (a player's,
+// a pet's or a mercenary's).
+func bestMitigationIn(effects []*ActiveEffect, now time.Time, kind mitKind) *ActiveEffect {
 	var best *ActiveEffect
-	for _, e := range p.Effects {
+	for _, e := range effects {
 		if e.Rules.MitigateIncoming != (kind == mitIncoming) || kind == mitAll && !e.Rules.MitigateAll {
 			continue
 		}
@@ -720,6 +726,37 @@ func (w *World) mitigateOfLocked(p *Player, n int, now time.Time, kind mitKind) 
 		w.removeEffectLocked(p, best.SpellID)
 	}
 	return n - off, snap
+}
+
+// mitigatePetMeleeLocked is a creature's melee hit of n on a pet or a
+// mercenary less what its own mitigations take off, as mitigateLocked does a
+// player's (Heirloom petition 4068: Eldrich Rune landed on a pet, and every
+// hit on it went through whole). A capped pool is spent as a player's is, and
+// the effect taken off when its most is stopped. Must be called with the lock
+// held.
+func (w *World) mitigatePetMeleeLocked(pet *NPC, n int, now time.Time) int {
+	best := bestMitigationIn(pet.Effects, now, mitMelee)
+	if best == nil || n <= 0 {
+		return n
+	}
+	snap := mitSnap{on: true, pct: best.Rules.MitigatePct, capped: best.Rules.MitigateCapped, left: best.Rules.MitigateLeft,
+		rune: best.Rules.MitigateRune}
+	off := n - snap.take(n)
+	if best.Rules.MitigateCapped {
+		spent := off
+		if snap.rune {
+			spent = n // a rune's pool pays the whole hit, not the 1 through
+		}
+		best.Rules.MitigateLeft = max(0, best.Rules.MitigateLeft-spent)
+	}
+	if off > 0 {
+		log.Printf("Combat: the pet %q's %q takes %d off a hit of %d", pet.Name, best.Name, off, n)
+	}
+	if best.Rules.MitigateCapped && best.Rules.MitigateLeft <= 0 {
+		log.Printf("Combat: the pet %q's %q breaks: its most stopped", pet.Name, best.Name)
+		w.dropNPCEffect(pet, best.SpellID)
+	}
+	return n - off
 }
 
 // noLowestLevelUpTo is the highest spell level with no lowest level to receive it

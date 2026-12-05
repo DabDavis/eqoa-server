@@ -83,13 +83,9 @@ const (
 	MoogieResetEvery = 10 * time.Minute
 )
 
-// MoogieReset ends every lockout of sess's player's abilities still running (cast.go: each spell's and
-// art's, and the arts' shared cooldown) as their time running out ends them: each one's badge told 0x00CD
-// of 1 ms and then 0 (sendLockoutCleared), once a display index. Not its pet's, nor anyone else's; not its items' cooldowns.
-// Once in MoogieResetEvery a character (its own lockout, MoogieResetID): within it nothing is ended and
-// wait is what is left of it. It returns the player's name and how many lockouts it ended; ok false
-// with no living player, or within its ten minutes. The PvP flag and a duel are MoogieBusy's, asked
-// first.
+// MoogieReset clears a living player's ability cooldowns and returns the player's
+// name and the number of active lockouts cleared. During the service cooldown,
+// wait is the time remaining and ok is false. MoogieBusy checks PvP and duel eligibility first.
 func (w *World) MoogieReset(sess *session.Session, now time.Time) (name string, n int, wait time.Duration, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -102,30 +98,42 @@ func (w *World) MoogieReset(sess *session.Session, now time.Time) (name string, 
 			return p.Name, 0, l.until.Sub(now), false
 		}
 	}
-	told := map[int]bool{}
-	for _, l := range p.Lockouts {
-		if l.spellID == MoogieResetID {
-			continue // its own, over: another below
-		}
-		if now.Before(l.until) {
-			n++
-		}
-		if !told[l.displayIndex] { // a badge of no ability (-1) is sent nothing
-			told[l.displayIndex] = true
-			sendLockoutCleared(sess, l.displayIndex)
-		}
-	}
-	if now.Before(p.artReady) {
-		n++
-	}
-	p.artReady = time.Time{}
-	p.Lockouts = append(p.Lockouts[:0], castLockout{spellID: MoogieResetID, displayIndex: -1, until: now.Add(MoogieResetEvery)})
+	n = p.resetAbilityCooldowns(sess, now)
+	p.Lockouts = append(p.Lockouts, castLockout{spellID: MoogieResetID, displayIndex: -1, until: now.Add(MoogieResetEvery)})
 	log.Printf("Moogie: %s's ability lockouts reset (%d running); again from %s", p.Name, n, now.Add(MoogieResetEvery).UTC().Format("15:04:05"))
 	return p.Name, n, 0, true
 }
 
-// sendLockoutCleared tells an ability's lockout over before its time (Mr. Moogie's reset): 0x00CD of
-// 1 ms and then of 0. The 0 alone is what CLIENT reads as the lockout's end, but vanilla passes over an
+// resetAbilityCooldowns clears spell and combat-art lockouts and updates the client.
+// It keeps Mr. Moogie's service cooldown. The world lock must be held.
+func (p *Player) resetAbilityCooldowns(sess *session.Session, now time.Time) (n int) {
+	kept := p.Lockouts[:0]
+	told := map[int]bool{}
+	for _, l := range p.Lockouts {
+		if l.spellID == MoogieResetID {
+			if now.Before(l.until) {
+				kept = append(kept, l)
+			}
+			continue
+		}
+		if now.Before(l.until) {
+			n++
+		}
+		if sess != nil && l.displayIndex >= 0 && !told[l.displayIndex] {
+			told[l.displayIndex] = true
+			sendLockoutCleared(sess, l.displayIndex)
+		}
+	}
+	p.Lockouts = kept
+	if now.Before(p.artReady) {
+		n++
+	}
+	p.artReady = time.Time{}
+	return n
+}
+
+// sendLockoutCleared ends an ability's displayed lockout early with two 0x00CD messages for
+// 1 ms and then 0. The 0 alone is what CLIENT reads as the lockout's end, but vanilla passes over an
 // end that comes with more than a second of the lockout it keeps still to run (Heirloom petition 3012:
 // the old lockout's end following a new cast), and so kept every badge and sweep after a reset
 // (petitions 3083, 3103). The 1 ms lockout first is one of no time, so the 0 after it is its own end to

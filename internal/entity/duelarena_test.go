@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/ground"
+	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -34,6 +35,46 @@ func privateDuel(t *testing.T) (*duelists, *Duel) {
 		t.Fatal("wrong landing, buffs, or premature heal")
 	}
 	return d, match
+}
+
+func TestNeriakArenaResetsAbilityCooldownsOnEntry(t *testing.T) {
+	d := newDuelists(t)
+	d.w.SetDuelArena(func(*session.Session, GateSpot, float32) {})
+	t.Cleanup(func() { d.w.SetDuelArena(nil) })
+	d.sa.SetServerWorlds([]uint8{DuelArenaWorld})
+	d.sb.SetServerWorlds([]uint8{DuelArenaWorld})
+	until := d.at(time.Minute)
+	moogie := castLockout{spellID: MoogieResetID, displayIndex: -1, until: d.at(MoogieResetEvery)}
+	d.a.Lockouts = []castLockout{
+		{spellID: 99, displayIndex: 4, until: until},
+		moogie,
+		{spellID: 100, displayIndex: 4, until: until},
+		{spellID: 101, displayIndex: -1, until: until},
+	}
+	d.b.Lockouts = []castLockout{{spellID: 102, displayIndex: 7, until: until}}
+	d.a.artReady, d.b.artReady = until, until
+	d.a.potionReady = map[int]time.Time{1001: until}
+
+	d.w.ArenaChallenge(d.sa, d.aSeesB, "", d.at(0))
+	match := d.w.duels.of[d.a.ServerID]
+	if match == nil || len(d.a.Lockouts) != 4 || len(d.b.Lockouts) != 1 {
+		t.Fatal("expected both fighters to keep their cooldowns while the invitation is pending")
+	}
+	d.w.DuelAnswer(d.sb, match.ID, true, d.at(time.Second))
+	if !slices.Equal(d.a.Lockouts, []castLockout{moogie}) || len(d.b.Lockouts) != 0 ||
+		!d.a.artReady.IsZero() || !d.b.artReady.IsZero() || d.a.potionReady[1001] != until {
+		t.Fatalf("wrong cooldowns on arena entry: %s %+v, %s %+v", d.a.Name, d.a.Lockouts, d.b.Name, d.b.Lockouts)
+	}
+	for _, fighter := range []struct {
+		sess  *session.Session
+		index byte
+	}{{d.sa, 4}, {d.sb, 7}} {
+		msgs := ofOp(duelDrain(fighter.sess), protocol.OpcodeCooldownTimer)
+		if len(msgs) != 2 || cdLockout(t, msgs[0]) != time.Millisecond || cdLockout(t, msgs[1]) != 0 ||
+			msgs[0][2] != fighter.index || msgs[1][2] != fighter.index {
+			t.Fatalf("expected one 1 ms/0 ms cooldown clear for ability %d, got %x", fighter.index, msgs)
+		}
+	}
 }
 
 func TestNeriakArenaCountdownAndWinner(t *testing.T) {

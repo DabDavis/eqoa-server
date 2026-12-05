@@ -146,3 +146,40 @@ func TestAnItemWallOpensForTheHolderAGMAndTheFarSide(t *testing.T) {
 		t.Fatal("a box of world 1 holds a player of world 2")
 	}
 }
+
+// TestTheFarSidesPassHoldsThroughTheWall: a player walking out from the far
+// side keeps the pass while it is still in the wall's box past the inner box's
+// edge (the box ends at the wall's middle; petition 4079), and a player coming
+// at the wall from the near side gets no such pass.
+func TestTheFarSidesPassHoldsThroughTheWall(t *testing.T) {
+	f := newAggroFix(t, 60)
+	wall := f.npc(3001, "invisible wall", 1, BlockerBody, 1006, 1000)
+	wall.NPCType = 0x80
+	wall.Size = 2 // a box 10 a side: x 1001-1011
+	f.w.SetQuestWalls([]database.QuestWall{{NPCID: 3001, Item: 1012, Text: "turned back",
+		Inner: []database.WallBox{{X0: 990, Y0: -20, Z0: 990, X1: 1006, Y1: 20, Z1: 1010}}}})
+	f.p.Y, f.p.Z = wall.Y, wall.Z
+	// from the near side into the wall's east half: solid
+	f.p.X = 1009
+	if !f.inView(wall) {
+		t.Fatal("the wall lets a near-side player without the item into its box")
+	}
+	// the far side, then past the inner box's edge, still in the wall's box
+	f.p.X = 1003
+	if f.inView(wall) {
+		t.Fatal("the wall shuts in a player on its far side")
+	}
+	f.p.X = 1009
+	if f.inView(wall) || len(f.w.ItemWallsStopping(f.p, 8)) != 0 {
+		t.Fatal("the wall came back round a player walking out of it from the far side")
+	}
+	// out on the near side: the pass is spent, and the wall is solid behind it
+	f.p.X = 1020
+	if !f.inView(wall) {
+		t.Fatal("the wall stays open behind a player that left it")
+	}
+	f.p.X = 1009
+	if !f.inView(wall) {
+		t.Fatal("a spent pass lets the player back into the wall from the near side")
+	}
+}

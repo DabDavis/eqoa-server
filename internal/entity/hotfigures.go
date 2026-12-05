@@ -71,6 +71,10 @@ func (w *World) tellNPCHoTLocked(npc *NPC, ae *ActiveEffect, n int) {
 	w.sendDamageIndication(sess, src, n, id, kind)
 }
 
+func hasSpellStatHoT(ae *ActiveEffect) bool {
+	return ae != nil && ae.Mods.HoT > 0 && ae.Food == nil && ae.SpellID != FoodEffectID && ae.SpellID != DrinkEffectID
+}
+
 // statHoT is what effects' HoT stats (a spell's, Mods.HoT above nothing) add
 // to a regen tick, without a meal's or a drink's, and the kind it is told to
 // owner as: its own when every one of them is owner's cast (the first's
@@ -78,7 +82,7 @@ func (w *World) tellNPCHoTLocked(npc *NPC, ae *ActiveEffect, n int) {
 func statHoT(effects []*ActiveEffect, owner EntityID) (n int, kind numberKind) {
 	own, first := true, true
 	for _, ae := range effects {
-		if ae == nil || ae.Mods.HoT <= 0 || ae.Food != nil || ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID {
+		if !hasSpellStatHoT(ae) {
 			continue
 		}
 		n += ae.Mods.HoT
@@ -109,7 +113,7 @@ func statHoTParts(effects []*ActiveEffect, skip EntityID) []statHoTPart {
 	var parts []statHoTPart
 next:
 	for _, ae := range effects {
-		if ae == nil || ae.Mods.HoT <= 0 || ae.Food != nil || ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID || ae.Caster == skip {
+		if !hasSpellStatHoT(ae) || ae.Caster == skip {
 			continue
 		}
 		for i := range parts {
@@ -146,15 +150,15 @@ func (w *World) tellStatHoTCastersLocked(effects []*ActiveEffect, bearer, skip E
 // tellPlayerStatHoTLocked tells a player its spells' HoT stat at a regen tick
 // (the file's doc): from itself on itself, the whole; and each other player
 // who cast a part of it, its part. Must be called with the lock held.
-func (w *World) tellPlayerStatHoTLocked(p *Player) {
-	n, kind := statHoT(p.Effects, p.ServerID)
+func (w *World) tellPlayerStatHoTLocked(p *Player, effects []*ActiveEffect) {
+	n, kind := statHoT(effects, p.ServerID)
 	if n <= 0 {
 		return
 	}
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 		w.sendDamageIndication(sess, sess.PlayerObjectID(), n, sess.PlayerObjectID(), kind)
 	}
-	w.tellStatHoTCastersLocked(p.Effects, p.ServerID, p.ServerID)
+	w.tellStatHoTCastersLocked(effects, p.ServerID, p.ServerID)
 }
 
 // mealHoT is what a player's meal and drink add to a regen tick in hit points

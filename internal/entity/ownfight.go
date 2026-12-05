@@ -1,5 +1,7 @@
 package entity
 
+import "slices"
+
 // ownfight.go — the fights a player wins or loses alone (the shard's GM
 // a GM's petition 1491: "Correct it so mercenarys and healbot did not
 // assist you in duels, pvp, or for mr moogies challenge").
@@ -58,8 +60,31 @@ func (w *World) duelEngagedLocked(id EntityID) bool {
 // a mercenary's, on a player whose fight is its own (ownFightLocked). Must be
 // called with the lock held.
 func (w *World) helperTickHeldLocked(t *Player, ae *ActiveEffect) bool {
-	if n := w.NPCs[ae.Caster]; n == nil || !n.isMerc() {
-		return false
+	return w.mercEffectLocked(ae) && w.ownFightLocked(t)
+}
+
+// mercEffectLocked uses the spell's saved source when its caster has left.
+// The caster lookup also covers buffs saved before source tags were recorded.
+func (w *World) mercEffectLocked(ae *ActiveEffect) bool {
+	return ae.figures == figuresMerc || w.NPCs[ae.Caster].isMerc()
+}
+
+// playerStatHoTEffectsLocked holds the stat-based heals from mercenary spells
+// such as Flowering Health. The same effects are omitted from the heal figures.
+func (w *World) playerStatHoTEffectsLocked(p *Player) (effects []*ActiveEffect, held int) {
+	effects = p.Effects
+	if !w.ownFightLocked(p) {
+		return effects, 0
 	}
-	return w.ownFightLocked(t)
+	for i, ae := range p.Effects {
+		if !hasSpellStatHoT(ae) || !w.mercEffectLocked(ae) {
+			continue
+		}
+		if held == 0 {
+			effects = slices.Clone(p.Effects)
+		}
+		effects[i] = nil
+		held += ae.Mods.HoT
+	}
+	return effects, held
 }

@@ -76,19 +76,15 @@ func (p *Player) PoTNow() int {
 // "You could definitely kill yourself with lich form, pacts and so on");
 // until then it stopped at 1, as anything else (a worn item's) still does. It
 // reports whether the tick took the last hit point (regenSystem: the death).
-func (p *Player) regenTick() (died bool) { return p.regenTickFood(false) }
+func (p *Player) regenTick() (died bool) { return p.regenTickWithHeldHoT(0) }
 
-// regenTickFood is regenTick, its food's heal over time left out when
-// foodHeld (foodfight.go: food never heals in a fight or a duel).
-func (p *Player) regenTickFood(foodHeld bool) (died bool) {
-	hot := p.HoTNow()
-	if foodHeld {
-		hot -= p.foodHoT()
-	}
+// regenTickWithHeldHoT excludes healing from effects suspended for this tick.
+func (p *Player) regenTickWithHeldHoT(held int) (died bool) {
+	hot := p.HoTNow() - held
 	switch top := p.MaxHPNow(); {
 	case hot < 0:
 		least := 1
-		if p.Mods.HoT < 0 {
+		if p.Mods.HoT-held < 0 {
 			least = 0 // a spell's price over time
 		}
 		if p.HP > least {

@@ -165,6 +165,7 @@ const (
 	mcArriveDown  float32 = 30     // and it may have stepped off since, or begun to fall)
 	mcDiverge     float32 = 20     // the client this far ahead of a speed it may not have: moved back
 	mcResend              = 10 * time.Second
+	mcPlacedHold          = 5 * time.Second // a placement's stale reports dropped this long in any mode
 	mcBadReports          = 3               // reports not believed in a row before the client is moved back
 	mcBadFor              = time.Second     // or for this long
 	mcSilentAir           = 3 * time.Second // in the air with no report for this long: put down
@@ -225,6 +226,15 @@ type moveState struct {
 	pendZ             float32
 	pendAt, pendFixAt time.Time
 	pendFix           bool // the move is ours: a move back
+	// placeHold: the server placed the player (a respawn, a rez's return,
+	// place's moves): reports from before the client heard of it are
+	// dropped in every mode, log mode too, for mcPlacedHold from the first
+	// of them (holdFrom). Live petition 5816: in log mode the client's last
+	// report from beside Fright, sent before it heard of its respawn, put
+	// Supxr back there for a second, and Fright's death touch found it
+	// there each time it respawned at its bind point.
+	placeHold bool
+	holdFrom  time.Time
 
 	bad   int // reports not believed in a row
 	badAt time.Time
@@ -330,6 +340,7 @@ func (w *World) judgeMoveLocked(p *Player, u *ClientUpdate, now time.Time) (take
 	}
 	if st.pending {
 		if w.arrivedLocked(st, world, u) {
+			st.placeHold, st.holdFrom = false, time.Time{}
 			held, wet, judged := w.heldLocked(world, u.X, u.Y, u.Z)
 			st.pending, st.bad, st.snapping = false, 0, false
 			st.x, st.y, st.z, st.at = u.X, u.Y, u.Z, now
@@ -357,6 +368,17 @@ func (w *World) judgeMoveLocked(p *Player, u *ClientUpdate, now time.Time) (take
 				w.sendMoveBackLocked(p, st.pendWorld, st.pendX, st.pendY, st.pendZ)
 			}
 			return false, nil
+		}
+		// a placement's (place): its stale reports dropped for mcPlacedHold
+		// whatever the mode; after that, as any server move's
+		if st.placeHold {
+			if st.holdFrom.IsZero() {
+				st.holdFrom = now
+			}
+			if now.Sub(st.holdFrom) < mcPlacedHold {
+				return false, nil
+			}
+			st.placeHold, st.holdFrom = false, time.Time{}
 		}
 		// from before the client heard of the move: not a place it is (a
 		// put out of something placed is sent again in log mode too)

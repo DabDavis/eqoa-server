@@ -341,6 +341,42 @@ func TestMoveCheckLogModeTakesEverything(t *testing.T) {
 	}
 }
 
+// Live petition 5816: in log mode a report the client sent before it heard
+// of its respawn put the player back where it died, beside the boss that
+// killed it, which killed it again. A placement's stale reports are dropped
+// in log mode too, for mcPlacedHold; then taken as log mode takes any.
+func TestMoveCheckLogModeRespawnDropsStaleReports(t *testing.T) {
+	r := newMCRig(t, MoveCheckLog, 0, 0, 0)
+	r.walk(10, 0, RunSpeed, flat)
+	if _, _, ok := r.w.PlaceRespawn(r.p.ServerID, 5000, 0, 5000, 0); !ok {
+		t.Fatal("not placed")
+	}
+	for i := 0; i < 3; i++ {
+		if r.report(11, 0, 0, 100) {
+			t.Fatal("a report from before the respawn moved the player back")
+		}
+	}
+	if r.p.X != 5000 || r.p.Z != 5000 {
+		t.Fatalf("the server lost the respawn: (%.1f, %.1f)", r.p.X, r.p.Z)
+	}
+	if !r.report(5000, 0, 5000, 300) {
+		t.Fatalf("the arrival not taken (%s)", r.p.mv.why)
+	}
+	if n := r.walk(5010, 5000, RunSpeed, flat); n != 0 {
+		t.Errorf("walking from the arrival: %d not taken (%s)", n, r.p.mv.why)
+	}
+	// a client that never reports from the place: log mode takes it after the hold
+	if _, _, ok := r.w.PlaceRespawn(r.p.ServerID, 0, 0, 0, 0); !ok {
+		t.Fatal("not placed")
+	}
+	if r.report(5011, 0, 5000, 100) {
+		t.Fatal("a stale report taken inside the hold")
+	}
+	if !r.report(5012, 0, 5000, int(mcPlacedHold/time.Millisecond)) {
+		t.Error("log mode still dropping reports after the hold")
+	}
+}
+
 func TestMoveCheckOffJudgesNothing(t *testing.T) {
 	r := newMCRig(t, MoveCheckOff, 0, 0, 0)
 	if !r.report(2000, 50, 2000, 100) || r.p.mv.init {

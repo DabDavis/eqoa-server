@@ -191,7 +191,7 @@ func (w *World) skyTwinsRampageStepLocked(f *skyTwinsFight, now time.Time) {
 		return
 	}
 	twin := w.NPCs[f.rampage]
-	if twin == nil || twin.skyTwins != f || twin.Dead || twin.Owner != 0 || twin.tmpl == nil || twin.tmpl.areaRampage == nil {
+	if twin == nil || twin.skyTwins != f || twin.Dead || twin.Owner != 0 || twin.tmpl == nil || twin.tmpl.areaRampage == nil || twin.skyTwinsHolds() {
 		w.skyTwinsDropRampageLocked(f)
 		return
 	}

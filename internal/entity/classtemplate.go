@@ -1129,7 +1129,12 @@ func (w *World) templateWantsLocked(npc *NPC, a *templateAbility, target EntityI
 		} // caster-centred even when a pet has aggro
 		return w.Players[target] != nil // a pet: it waits (a root is a player's: creatureroot.go)
 	case database.AbilityAoE:
-		return npc.skyTwinsAreaReady(now)
+		if npc.skyTwins == nil {
+			return true
+		}
+		src := npc.figures()
+		spell := a.spellFor(src.Class, src.Level)
+		return spell != nil && npc.skyTwinsAreaReady(now, now.Add(a.castTime(spell)+castLand))
 	case database.AbilityDoT:
 		return w.creatureDoTWantedLocked(npc, a, target, now) // creaturedot.go
 	}
@@ -1252,9 +1257,13 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 		spell = &venom
 	}
 	ct := a.castTime(spell)
+	lands := now.Add(ct + castLand)
+	if a.Kind == database.AbilityAoE && !npc.skyTwinsAreaReady(now, lands) {
+		return false
+	}
 	c := &npcCast{npc: npc, tmpl: t, spell: spell, pct: npc.shared(a.DamageOr()), target: target,
 		debuff: a.Kind == database.AbilityDebuff, noCure: a.NoCure, strip: a.Kind == database.AbilityStrip,
-		dot: a.Kind == database.AbilityDoT, root: a.Kind == database.AbilityRoot, ability: i, lands: now.Add(ct + castLand)}
+		dot: a.Kind == database.AbilityDoT, root: a.Kind == database.AbilityRoot, ability: i, lands: lands}
 	if a.Damage > 0 {
 		c.fixed, c.fixedResist, c.tap = npc.stoodOut(npc.shared(a.Damage)), shieldResistStat(a.Resist), a.Kind == database.AbilityLifetap
 	}
@@ -1527,6 +1536,12 @@ func (w *World) templateSystem(now time.Time) {
 		}
 		if area {
 			npc.skyTwinsReserveArea(now)
+		}
+		if npc.skyTwinsHolds() {
+			if area {
+				w.skyTwinsDropMarksLocked(&npc.skyTwins.warn)
+			}
+			continue
 		}
 		w.templateLandLocked(c, now)
 		w.templateLandedLocked(c)   // its line in /say, the proc it gives (abilitytimes.go)

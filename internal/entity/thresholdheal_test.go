@@ -25,32 +25,31 @@ func TestProphetRenewalsSurviveLethalBursts(t *testing.T) {
 	p, _ := r.player("Climber", 2001.5, 100)
 	r.fight(boss, p.ServerID)
 
-	applyHit := func(damage int, class hitClass, now time.Time) int {
+	applyHit := func(damage int, now time.Time) int {
 		r.w.mu.Lock()
 		defer r.w.mu.Unlock()
-		landed := r.w.npcTakesAsLocked(boss, damage, now, class)
+		landed := r.w.npcTakesLocked(boss, damage, now) // Live: no hit classes
 		boss.HP = max(0, boss.HP-landed)
 		return landed
 	}
 
 	const lethal = 300000
-	if got := applyHit(10000, hitMelee, r.at(0)); got != 10000 {
+	if got := applyHit(10000, r.at(0)); got != 10000 {
 		t.Fatalf("ordinary hit landed %d, want 10000", got)
 	}
 	for i, phase := range []struct {
-		hp   int
-		kind hitClass
+		hp int
 	}{
-		{20000, hitMelee},
-		{20000, hitSpell},
-		{10000, hitMelee},
+		{20000},
+		{20000},
+		{10000},
 	} {
 		elapsed := time.Duration(i) * time.Second
-		applyHit(lethal, phase.kind, r.at(elapsed))
+		applyHit(lethal, r.at(elapsed))
 		if boss.HP != phase.hp {
 			t.Fatalf("phase %d clipped lethal hit to %d HP, want %d", i+1, boss.HP, phase.hp)
 		}
-		if got := applyHit(lethal, hitSpell, r.at(elapsed)); got != 0 {
+		if got := applyHit(lethal, r.at(elapsed)); got != 0 {
 			t.Fatalf("phase %d let %d damage through before its heal", i+1, got)
 		}
 		r.tick(elapsed + 100*time.Millisecond)
@@ -58,14 +57,14 @@ func TestProphetRenewalsSurviveLethalBursts(t *testing.T) {
 			t.Fatalf("phase %d left %d HP after %d heals", i+1, boss.HP, boss.tfight.thresholdHealsUsed)
 		}
 	}
-	if got := applyHit(lethal, hitSpell, r.at(3*time.Second)); got != lethal || boss.HP != 0 {
+	if got := applyHit(lethal, r.at(3*time.Second)); got != lethal || boss.HP != 0 {
 		t.Fatalf("lethal hit after the third heal landed %d and left %d HP", got, boss.HP)
 	}
 
 	boss.endTemplateFight()
 	boss.HP = full
 	r.fight(boss, p.ServerID)
-	applyHit(lethal, hitSpell, r.at(4*time.Second))
+	applyHit(lethal, r.at(4*time.Second))
 	if boss.HP != 20000 {
 		t.Fatalf("a new fight reached %d HP, want its first threshold", boss.HP)
 	}

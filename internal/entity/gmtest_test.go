@@ -36,27 +36,57 @@ func TestAGMInTestModeTakesTheHitsAndLives(t *testing.T) {
 	}
 }
 
-// #tankprofile1-3 set AGI 400 and AC 1000 x the profile whatever is worn or
-// on, as defence and the stat channel read them (StatNow); another profile
-// replaces it, the same one again (or 0) turns it off and the player's own
-// come back.
-func TestATankProfileSetsAGIAndAC(t *testing.T) {
+// Tank profiles override the stats read by combat and the stat channel.
+// Switching or toggling off restores any stats the new profile leaves alone.
+func TestATankProfileOverridesStats(t *testing.T) {
 	w := NewWorld()
-	p := &Player{ServerID: 7, Name: "Gm", Level: 60, Agi: 120, AC: 300}
+	p := &Player{ServerID: 7, Name: "Gm", Level: 60, Agi: 120, AC: 300, Wis: 150,
+		FireR: 10, ColdR: 20, PoisonR: 30, DiseaseR: 40, LightningR: 50, ArcaneR: 60}
+	p.Mods.Agi = -10
 	p.Mods.AC = 50
+	p.Mods.FR = 40
+	p.Mods.AR = -20
+	p.sporePR = 12
 	w.Players[p.ServerID] = p
 	agi, ac := p.StatNow(StatAgi), p.StatNow(StatAC)
-	for _, c := range []struct{ n, want int }{{1, 1}, {2, 2}, {3, 3}, {3, 0}, {1, 1}, {0, 0}} {
+	resistStats := [...]Stat{StatFR, StatCR, StatPR, StatDR, StatLR, StatAR}
+	var baseResists [len(resistStats)]int
+	for i, st := range resistStats {
+		baseResists[i] = p.StatNow(st)
+	}
+	for _, c := range []struct{ n, want, agi, ac, resist int }{
+		{1, 1, 400, 1000, 0},
+		{2, 2, 400, 2000, 0},
+		{3, 3, 400, 3000, 0},
+		{3, 0, agi, ac, 0},
+		{4, 4, 400, 4000, 0},
+		{4, 0, agi, ac, 0},
+		{5, 5, 600, 7000, 315},
+		{4, 4, 400, 4000, 0},
+		{5, 5, 600, 7000, 315},
+		{5, 0, agi, ac, 0},
+		{1, 1, 400, 1000, 0},
+		{0, 0, agi, ac, 0},
+	} {
+		p.StatsDirty = false
 		now, ok := w.SetTankProfile(p.ServerID, c.n)
 		if !ok || now != c.want {
 			t.Fatalf("#tankprofile%d: profile %d, want %d", c.n, now, c.want)
 		}
-		wantAgi, wantAC := agi, ac
-		if now > 0 {
-			wantAgi, wantAC = GMTankAgi, GMTankAC*now
+		if gotAgi, gotAC := p.StatNow(StatAgi), p.StatNow(StatAC); gotAgi != c.agi || gotAC != c.ac {
+			t.Errorf("profile %d: AGI %d AC %d, want %d and %d", now, gotAgi, gotAC, c.agi, c.ac)
 		}
-		if p.StatNow(StatAgi) != wantAgi || p.StatNow(StatAC) != wantAC || !p.StatsDirty {
-			t.Errorf("profile %d: AGI %d AC %d, want %d and %d", now, p.StatNow(StatAgi), p.StatNow(StatAC), wantAgi, wantAC)
+		if !p.StatsDirty {
+			t.Errorf("profile %d: expected a stat update", now)
+		}
+		for i, st := range resistStats {
+			want := c.resist
+			if want == 0 {
+				want = baseResists[i]
+			}
+			if got := p.StatNow(st); got != want {
+				t.Errorf("profile %d: stat %d = %d, want %d", now, st, got, want)
+			}
 		}
 	}
 }

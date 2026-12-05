@@ -68,9 +68,7 @@ func TestSetLevelTakesANameOrTheTarget(t *testing.T) {
 	}
 }
 
-// #testmode and #tankprofile1-3 (a GM's petition 1272) toggle on a
-// GM, in either spelling, and say so; a player's are an unknown command and
-// change nothing.
+// Test mode and tank profiles toggle in either spelling for GMs alone.
 func TestTestModeAndTankProfilesToggle(t *testing.T) {
 	c, gs, gp, ps, pp := gmWorld(t)
 	c.say(gs, "/testmode")
@@ -90,9 +88,32 @@ func TestTestModeAndTankProfilesToggle(t *testing.T) {
 	if gp.GMTankProfile != 0 {
 		t.Fatalf("/tankprofile3 twice: profile %d", gp.GMTankProfile)
 	}
+	c.say(gs, "/tankprofile4")
+	if gp.GMTankProfile != 4 || !hasLine(gmReplies(t, gs), "AGI 400 and AC 4000") {
+		t.Fatalf("/tankprofile4: profile %d", gp.GMTankProfile)
+	}
+	c.say(gs, "#tankprofile5")
+	if gp.GMTankProfile != 5 || !hasLine(gmReplies(t, gs), "AGI 600 and AC 7000, all resists 315") {
+		t.Fatalf("#tankprofile5: profile %d", gp.GMTankProfile)
+	}
+	c.say(gs, "/tankprofile5")
+	if gp.GMTankProfile != 0 {
+		t.Fatalf("/tankprofile5 again: profile %d", gp.GMTankProfile)
+	}
 	c.say(ps, "/testmode")
 	c.say(ps, "/tankprofile1")
 	if pp.GMTestMode || pp.GMTankProfile != 0 {
 		t.Errorf("a player's: test mode %v, profile %d", pp.GMTestMode, pp.GMTankProfile)
+	}
+	gmReplies(t, ps)
+	for _, subGM := range []bool{false, true} {
+		c.h.SetAccessLevels(subs{levels: levels{1: 1}, sub: map[int]bool{2: subGM}})
+		for _, cmd := range []string{"/tankprofile4", "#tankprofile4", "/tankprofile5", "#tankprofile5"} {
+			c.say(ps, cmd)
+			replies := gmReplies(t, ps)
+			if pp.GMTankProfile != 0 || !hasLine(replies, "Unrecognized command") {
+				t.Errorf("%s with sub GM %v: profile %d, replies %q", cmd, subGM, pp.GMTankProfile, replies)
+			}
+		}
 	}
 }

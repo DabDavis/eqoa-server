@@ -973,6 +973,13 @@ func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
 	for r.next < len(r.steps) {
 		s := r.steps[r.next]
 		r.next++
+		if s.Do == database.TriggerRepeat {
+			// The clock jumps past the repeat to the end step on expiry.
+			if !r.deadline.IsZero() {
+				r.next -= s.Count + 1
+			}
+			continue
+		}
 		if s.Do == database.TriggerWait {
 			d := s.Seconds
 			if s.Upto > s.Seconds { // a random time from seconds to upto

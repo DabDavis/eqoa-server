@@ -66,6 +66,16 @@ func TestTriggerProblems(t *testing.T) {
 		{func(g *GMTrigger) { g.Steps = `[{"do":"spawn","npc":"Orc","minutes":241}]` }, "step 1: spawn's stay 241.0"},
 		{func(g *GMTrigger) { g.Steps = `[{"do":"wait"}]` }, "step 1: wait 0.0 s"},
 		{func(g *GMTrigger) { g.Steps = `[{"do":"wait","seconds":1},{"do":"Dance"}]` }, `step 2: do "dance"`},
+		{func(g *GMTrigger) { g.Steps = `[{"do":"repeat","count":1}]` }, "repeat needs a count of preceding steps"},
+		{func(g *GMTrigger) {
+			g.Steps = `[{"do":"wait","seconds":1},{"do":"repeat","count":1},{"do":"end"}]`
+		}, "an active clock"},
+		{func(g *GMTrigger) {
+			g.Steps = `[{"do":"clock","seconds":60},{"do":"spawn","npc":"Orc"},{"do":"repeat","count":1},{"do":"end"}]`
+		}, "a wait of at least one second"},
+		{func(g *GMTrigger) {
+			g.Steps = `[{"do":"clock","seconds":60},{"do":"wait","seconds":1},{"do":"repeat","count":1}]`
+		}, "an end immediately after it"},
 	} {
 		g := good
 		c.change(&g)

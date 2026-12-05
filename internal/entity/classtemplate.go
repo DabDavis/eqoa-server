@@ -131,8 +131,9 @@ type ClassTemplate struct {
 	// points (AbilitySummon, summon.go; AbilityEnrage, enrage.go: one at most)
 	summons []templateSummon
 	// moments is its boss's moments on clocks of their own (bossmoments.go)
-	moments []database.TemplateAbility
-	enrage  *database.TemplateAbility
+	moments    []database.TemplateAbility
+	cazicTouch *database.TemplateAbility // Touch of Cazic rolls on melee swings (cazictouch.go)
+	enrage     *database.TemplateAbility
 	// lastStand is its fight's last stand (AbilityLastStand, laststand.go: one
 	// at most)
 	lastStand *database.TemplateAbility
@@ -773,7 +774,12 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				continue
 			case database.AbilitySelfDoT, database.AbilityRaidHeal, database.AbilityPowerZero, database.AbilitySetHP, database.AbilityUnreached,
 				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm, database.AbilityPort:
-				t.moments = append(t.moments, ra) // bossmoments.go
+				if row.Name == "iod cazicthule" && ra.Kind == database.AbilitySetHP && ra.Name == "Touch of Cazic" {
+					// Keep the existing effect, with the trigger now on its normal melee swings.
+					t.cazicTouch = &ra
+				} else {
+					t.moments = append(t.moments, ra) // bossmoments.go
+				}
 				continue
 			case database.AbilityPrefer:
 				for _, f := range ra.Foes {

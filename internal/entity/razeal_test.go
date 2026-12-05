@@ -19,12 +19,15 @@ func TestRazealCombatProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	type raidTemplate struct {
-		Name      string
-		Class     int
-		Level     int
-		Melee     int
-		Crit      int
-		Abilities []database.TemplateAbility
+		Name       string
+		Class      int
+		Level      int
+		HPPct      int `json:"hp_pct"`
+		Melee      int
+		Crit       int
+		ResistKind string `json:"resist_kind"`
+		ResistPct  int    `json:"resist_pct"`
+		Abilities  []database.TemplateAbility
 	}
 	type raidSpell struct {
 		ID      int
@@ -78,10 +81,12 @@ func TestRazealCombatProfile(t *testing.T) {
 	for _, spell := range seed.Spells {
 		spells[spell.ID] = wbSpell(spell.ID, 60, 1, spell.Name, string(spell.Effects))
 	}
-	if len(profile.Abilities) != 4 {
-		t.Fatalf("Razeal has %d abilities, want area damage, nuke, debuff and root", len(profile.Abilities))
-	}
+	casts := 0
 	for _, ability := range profile.Abilities {
+		if ability.Kind == database.AbilityMeleeKind {
+			continue // armor uses the damage resolver, not a spell cast
+		}
+		casts++
 		spell := spells[ability.SpellID]
 		binds := templateKindTakes(ability.Kind, &spell)
 		if ability.Kind == database.AbilityDebuff {
@@ -106,6 +111,9 @@ func TestRazealCombatProfile(t *testing.T) {
 			t.Errorf("unexpected ability %q", ability.Kind)
 		}
 	}
+	if casts != 4 {
+		t.Fatalf("Razeal has %d casts, want area damage, nuke, debuff and root", casts)
+	}
 
 	r := newTemplateRig(t)
 	write := func(query string, args ...any) {
@@ -123,13 +131,43 @@ func TestRazealCombatProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(`INSERT INTO classtemplates (name, class, melee_pct, abilities) VALUES (?, ?, ?, ?)`, profile.Name, profile.Class, profile.Melee, string(abilities))
-	r.assign("gnoll guard", profile.Name)
+	write(`INSERT INTO classtemplates (name, class, hp_pct, melee_pct, resist_kind, resist_pct, abilities) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		profile.Name, profile.Class, profile.HPPct, profile.Melee, profile.ResistKind, profile.ResistPct, string(abilities))
 	guard := r.npc("Gnoll Guard")
+	// Both shards' untemplated level-68 base yields 399,923 with the old 2188%.
+	guard.Level, guard.HP, guard.MaxHP = profile.Level, 18278, 18278
+	r.assign("gnoll guard", profile.Name)
 	if guard.tmpl == nil || len(guard.tmpl.problems) != 0 {
 		t.Fatalf("runtime Razeal template load: %+v", guard.tmpl)
 	}
-	guard.Level = profile.Level
+	if guard.MaxHP != 1999979 || guard.HP != guard.MaxHP {
+		t.Errorf("health %d/%d, want the closest template value to 2,000,000", guard.HP, guard.MaxHP)
+	}
+	for _, resist := range []Stat{StatAR, StatFR, StatCR, StatDR, StatLR, StatPR, StatMind} {
+		want := -700
+		if resist == StatAR || resist == StatFR {
+			want = -300
+		}
+		if got := creatureResists(resist, guard, -1000, r.at(0)); got != want {
+			t.Errorf("resist %v took %d of 1,000, want %d", resist, -got, -want)
+		}
+	}
+	if got := creatureResists(StatNone, guard, -1000, r.at(0)); got != -1000 {
+		t.Errorf("untyped magic took %d of 1,000, want 1,000", -got)
+	}
+
+	for _, attack := range []byte{1, 5, 3, 0} { // slashing, piercing, crushing, unarmed
+		attacker := &Player{Level: 60, PrimaryType: attack}
+		quad := 0
+		for hit := 1; hit <= 4; hit++ {
+			attacker.RoundHits = hit
+			quad += playerHitOf(attacker, guard, dice.Intn, func(*Player, *NPC) (int, int, int) { return 1000, 1000, 1000 })
+		}
+		if quad != 3000 {
+			t.Errorf("attack type %d landed %d of a 4,000-damage quad, want 3,000", attack, quad)
+		}
+	}
+
 	tank, sess := r.player("Tank", guard.X+2, guard.Z)
 	near, _ := r.player("Nearby", guard.X+5, guard.Z)
 	far, _ := r.player("Far", guard.X+95, guard.Z)

@@ -87,8 +87,12 @@ func TestRealGuideBosses(t *testing.T) {
 		if npc.TemplateName() == "" {
 			t.Errorf("%s: fights by no template", b.name)
 		}
-		if npc.MaxHP < b.minHP || npc.MaxHP > b.maxHP {
-			t.Errorf("%s: %d HP, want %d-%d", b.name, npc.MaxHP, b.minHP, b.maxHP)
+		minHP, maxHP := b.minHP, b.maxHP
+		if b.name == "Razeal Moloch" && npc.tmpl.HPPct == 10942 {
+			minHP, maxHP = 1999700, 2000300
+		}
+		if npc.MaxHP < minHP || npc.MaxHP > maxHP {
+			t.Errorf("%s: %d HP, want %d-%d", b.name, npc.MaxHP, minHP, maxHP)
 		}
 		p := &Player{Name: "tank", Level: 60, Class: 0, AC: 6850, MaxHP: 13000, HP: 13000}
 		w.mu.Lock()

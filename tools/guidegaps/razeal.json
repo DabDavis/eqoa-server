@@ -243,10 +243,12 @@
   {
    "name": "razeal moloch",
    "class": 0,
-   "hp": 400000,
-   "hp_pct": 2188,
+   "hp": 2000000,
+   "hp_pct": 10942,
    "level": 68,
    "melee": 3000,
+   "resist_kind": "AR:70,FR:70,CR,DR,LR,PR,MIND",
+   "resist_pct": 30,
    "abilities": [
     {
      "kind": "aoe",
@@ -271,9 +273,24 @@
      "spell_id": 460,
      "every": 30,
      "first": 18
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "slash",
+     "taken_pct": 75
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "pierce",
+     "taken_pct": 75
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "blunt",
+     "taken_pct": 75
     }
    ],
-   "note": "Era footage: level 68, four melee swings with repeat hits in two bands, and a 900 area hit seen at 450 as well. No distinct critical or rampage is verified. The era guide describes root, a minor STA/AGI debuff and a two-part cast. HP, melee scale, spell schedules, AR/FR split and six-second standard creature root use local tuning. The area hit has no measured healing amount."
+   "note": "Era footage: level 68, four melee swings with repeat hits in two bands, and a 900 area hit seen at 450 as well. No distinct critical or rampage is verified. The era guide describes root, a minor STA/AGI debuff and a two-part cast. Melee scale, spell schedules, AR/FR split and six-second creature root use local tuning. Jibrish's raid tuning: 2M max HP at the closest template percentage, 70% AR/FR, 30% other resists, and 75% incoming melee for the armor increase. The area hit has no measured healing amount."
   },
   {
    "name": "mist of razeal",

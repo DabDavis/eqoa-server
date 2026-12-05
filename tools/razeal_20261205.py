@@ -47,21 +47,25 @@ def configure_fight(db, seed):
     )
     if special not in ("", "Critical Hit"):
         raise SystemExit(f"Razeal has an unexpected special: {special!r}")
-    spell_ids = {a["spell_id"] for a in boss["abilities"]}
+    spell_ids = {a["spell_id"] for a in boss["abilities"] if "spell_id" in a}
     found = {row[0] for row in db.execute(
         "SELECT p.spellid FROM spellpattern p JOIN spelleffect e USING(spellid) "
         "WHERE p.spellid IN (460, 905020, 905021, 905022)",
     )}
     if spell_ids != found:
         raise SystemExit(f"Missing Razeal spell/effect records: {sorted(spell_ids - found)}")
+    melee_kinds = {a["melee_kind"] for a in boss["abilities"] if a["kind"] == "meleekind"}
     other_abilities = [
         ability for ability in json.loads(abilities or "[]")
         if ability.get("spell_id") not in spell_ids and ability.get("kind") != "rampage"
+        and not (ability.get("kind") == "meleekind" and ability.get("melee_kind") in melee_kinds)
     ]
     db.execute(
-        "UPDATE classtemplates SET melee_pct=?, special='', special_chance=0, special_damage=0, special_fixed=0, "
+        "UPDATE classtemplates SET hp_pct=?, melee_pct=?, resist_kind=?, resist_pct=?, "
+        "special='', special_chance=0, special_damage=0, special_fixed=0, "
         "special_every=0, special_first=0, special_jitter=0, special_from=0, special_fx=0, abilities=?, note=? WHERE name=?",
-        (boss["melee"], encode(boss["abilities"] + other_abilities), boss["note"], BOSS),
+        (boss["hp_pct"], boss["melee"], boss["resist_kind"], boss["resist_pct"],
+         encode(boss["abilities"] + other_abilities), boss["note"], BOSS),
     )
     for name in ("mist of razeal", "spawning mist"):
         template = next(t for t in seed["templates"] if t["name"] == name)

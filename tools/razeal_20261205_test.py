@@ -19,7 +19,8 @@ def installed_raid():
             name TEXT PRIMARY KEY, hp_pct INTEGER, melee_pct INTEGER, special TEXT DEFAULT '', special_chance INTEGER DEFAULT 0,
             special_damage REAL DEFAULT 0, special_fixed INTEGER DEFAULT 0, special_every REAL DEFAULT 0,
             special_first REAL DEFAULT 0, special_jitter REAL DEFAULT 0, special_from INTEGER DEFAULT 0,
-            special_fx INTEGER DEFAULT 0, abilities TEXT DEFAULT '[]', note TEXT DEFAULT ''
+            special_fx INTEGER DEFAULT 0, abilities TEXT DEFAULT '[]', note TEXT DEFAULT '',
+            resist_kind TEXT DEFAULT '', resist_pct INTEGER DEFAULT 0
         );
         CREATE TABLE npcs (id INTEGER PRIMARY KEY, world INTEGER, npc_name TEXT, npc_level INTEGER);
         CREATE TABLE gmtriggers (slot INTEGER PRIMARY KEY, name TEXT, enabled INTEGER, steps TEXT, notes TEXT);
@@ -76,7 +77,12 @@ class RazealUpdateTest(unittest.TestCase):
                 self.assertEqual(sgg.snapshot(db, raid.TABLES), before)
 
                 sgg.apply_plan(db, plans, lambda _: None)
-                self.assertEqual(db.execute("SELECT hp_pct, special FROM classtemplates WHERE name=?", (raid.BOSS,)).fetchone(), (2188, ""))
+                hp, special, resist_kind, resist_pct, abilities = db.execute(
+                    "SELECT hp_pct, special, resist_kind, resist_pct, abilities FROM classtemplates WHERE name=?", (raid.BOSS,),
+                ).fetchone()
+                self.assertEqual((hp, special, resist_kind, resist_pct), (10942, "", "AR:70,FR:70,CR,DR,LR,PR,MIND", 30))
+                armor = {a["melee_kind"]: a["taken_pct"] for a in json.loads(abilities) if a["kind"] == "meleekind"}
+                self.assertEqual(armor, {"slash": 75, "pierce": 75, "blunt": 75})
                 self.assertEqual(db.execute("SELECT npc_level FROM npcs ORDER BY id").fetchall(), [(51,), (68,), (68,)])
                 self.assertEqual(db.execute("SELECT lore FROM itempattern WHERE itemname='Pendant of Razeal' ORDER BY patternid").fetchall(), [(1,), (0,)])
                 self.assertEqual(db.execute("SELECT chance, rolls FROM npcloot WHERE tablename='razeal pendant'").fetchone(), (100, 2))

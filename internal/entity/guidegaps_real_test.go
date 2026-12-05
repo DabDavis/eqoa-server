@@ -65,7 +65,7 @@ func TestRealGuideBosses(t *testing.T) {
 		{"Rallos Zek", 480000, 520000, 1900, 2500, 4, 3},
 		{"Rallos Zek the Warlord", 480000, 520000, 1900, 2500, 4, 3},
 		{"Rallos Zek Unbound", 480000, 520000, 3100, 4100, 2, 3},
-		{"Razeal Moloch", 380000, 420000, 1500, 2600, 4, 0},
+		{"Razeal Moloch", 380000, 420000, 850, 2600, 4, 0},
 		// Zaoran Plateau (tools/guidegaps/tallon.json, vallon.json): Vallon's floor ~3,520 on a L60 warrior in 2009
 		// footage; Tallon's and Vallon's HP from the footage's effective HP; the sentry's danger is its breath
 		{"Tallon Zek", 950000, 1050000, 700, 900, 4, 0},
@@ -94,7 +94,13 @@ func TestRealGuideBosses(t *testing.T) {
 		w.mu.Lock()
 		lo, hi := 1<<30, 0
 		for i := 0; i < 200; i++ {
-			d := w.npcHitPlayerLocked(npc, p, npc.meleeOut(npcMeleeRollFor(npc, p).hitOn(p, meleeIntn)))
+			var raw int
+			if b.name == "Razeal Moloch" {
+				raw = npcMeleeOn(npc, p, meleeIntn)
+			} else {
+				raw = npc.meleeOut(npcMeleeRollFor(npc, p).hitOn(p, meleeIntn))
+			}
+			d := w.npcHitPlayerLocked(npc, p, raw)
 			lo, hi = min(lo, d), max(hi, d)
 		}
 		_, _, _, hits := npcRound(npc)

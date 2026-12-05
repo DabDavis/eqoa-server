@@ -1751,7 +1751,8 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
 	n = w.skyTwinsMeleeLocked(npc, n)
-	n = rampagePct(n, pct) // an area rampage's share (arearampage.go)
+	n = rampagePct(n, pct)                    // an area rampage's share (arearampage.go)
+	n = w.mitigatePetMeleeLocked(pet, n, now) // its rune or stoneskin (workbook.go)
 	pet.HP = w.dpsTakeHPLocked(pet, n)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s hit the pet %q for %d (HP %d/%d)", npc.Name, pet.Name, n, pet.HP, pet.MaxHP)

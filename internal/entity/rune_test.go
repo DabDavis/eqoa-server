@@ -58,3 +58,26 @@ func TestTheRuneFlagIsRead(t *testing.T) {
 		t.Errorf("read %+v (unsupported %v)", d.Effects, d.Unsupported)
 	}
 }
+
+// Heirloom petition 4068: Eldrich Rune on a pet. A creature's melee on the pet
+// meets the rune as a player's would: 1 through, the pool spent, the rune off
+// at its most. The control: a pet with no rune takes the hit whole.
+func TestEldrichRuneStopsAHitOnAPet(t *testing.T) {
+	w := NewWorld()
+	now := time.Now()
+	pet := &NPC{ServerID: 5001, Name: "Grand Animation", Owner: 1, HP: 3000, MaxHP: 3000}
+	ae := &ActiveEffect{SpellID: 900616, Name: "Eldrich Rune", Until: now.Add(time.Hour),
+		Rules: EffectRules{MitigatePct: 100, MitigateLeft: 150, MitigateCapped: true, MitigateRune: true}}
+	pet.Effects = []*ActiveEffect{ae}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if n := w.mitigatePetMeleeLocked(pet, 94, now); n != 1 || ae.Rules.MitigateLeft != 56 {
+		t.Errorf("first hit: %d through, pool %d; want 1, 56", n, ae.Rules.MitigateLeft)
+	}
+	if n := w.mitigatePetMeleeLocked(pet, 94, now); n != 1 || len(pet.Effects) != 0 {
+		t.Errorf("the breaking hit: %d through, %d effects left; want 1, 0", n, len(pet.Effects))
+	}
+	if n := w.mitigatePetMeleeLocked(pet, 94, now); n != 94 {
+		t.Errorf("after the break: %d through, want 94", n)
+	}
+}

@@ -46,7 +46,6 @@ func TestATankProfileOverridesStats(t *testing.T) {
 	p.Mods.AC = 50
 	p.Mods.FR = 40
 	p.Mods.AR = -20
-	p.sporePR = 12
 	w.Players[p.ServerID] = p
 	agi, ac := p.StatNow(StatAgi), p.StatNow(StatAC)
 	resistStats := [...]Stat{StatFR, StatCR, StatPR, StatDR, StatLR, StatAR}

@@ -48,21 +48,19 @@ func rampageLines(sess *session.Session) int {
 	return n
 }
 
-// The owner, 2026-11-17: "lets introduce rampage the area of effect melee damage ability with 10m".
-// A rampage hits the tank it fights and every player, pet and mercenary within 10 of it, one melee
-// swing on the whole crowd and a line to each player hit; a player and a pet at 10.5 are spared, and
-// a creature beside it (its own side) is never hit.
-func TestAreaRampageHitsEveryoneWithinTen(t *testing.T) {
+// A rampage hits the tank and everyone within 10 of it in front of the boss.
+func TestAreaRampageHitsAroundItsTarget(t *testing.T) {
 	r, boss, tank, tankSess := rampageRig(t, `[{"kind":"rampage","chance":100}]`)
 	in := []*Player{tank}
-	for i, at := range [][2]float32{{5, 0}, {0, -7}, {-9.9, 0}, {6, 7.9}} {
+	for i, at := range [][2]float32{{5, 0}, {3, -7}, {11.4, 0}, {6, 7.9}} {
 		p, _ := r.rampagePlayer(string(rune('A'+i)), boss.X+at[0], boss.Z+at[1])
 		in = append(in, p)
 	}
-	pet := r.petOf(in[1], 0x00300001, "Pet", false, boss.X-8, boss.Z)
-	merc := r.petOf(in[2], 0x00300002, "Merc", true, boss.X, boss.Z+9.5)
-	out, outSess := r.rampagePlayer("Outside", boss.X+10.5, boss.Z)
-	outPet := r.petOf(out, 0x00300003, "Far Pet", false, boss.X, boss.Z-10.5)
+	pet := r.petOf(in[1], 0x00300001, "Pet", false, boss.X+4, boss.Z-8)
+	merc := r.petOf(in[2], 0x00300002, "Merc", true, boss.X+4, boss.Z+9.5)
+	out, outSess := r.rampagePlayer("Outside", tank.X+10.1, tank.Z)
+	outPet := r.petOf(out, 0x00300003, "Far Pet", false, tank.X+10.1, tank.Z-1)
+	rear, _ := r.rampagePlayer("Behind the boss", boss.X-3, boss.Z)
 	ally := r.npc("Gnoll Guard")
 	r.place(ally, boss.X+2, boss.Z+2)
 	pool(ally, 50_000)
@@ -73,7 +71,7 @@ func TestAreaRampageHitsEveryoneWithinTen(t *testing.T) {
 	}
 	for _, p := range in {
 		if p.HP == p.MaxHP {
-			t.Errorf("%s (%.1f off) took nothing", p.Name, dist3(p.X, p.Y, p.Z, boss.X, boss.Y, boss.Z))
+			t.Errorf("%s (%.1f from tank) took nothing", p.Name, dist3(p.X, p.Y, p.Z, tank.X, tank.Y, tank.Z))
 		}
 	}
 	for _, n := range []*NPC{pet, merc} {
@@ -81,8 +79,9 @@ func TestAreaRampageHitsEveryoneWithinTen(t *testing.T) {
 			t.Errorf("%s took nothing", n.Name)
 		}
 	}
-	if out.HP != out.MaxHP || outPet.HP != outPet.MaxHP {
-		t.Errorf("at 10.5: the player %d of %d, the pet %d of %d: want both untouched", out.HP, out.MaxHP, outPet.HP, outPet.MaxHP)
+	if out.HP != out.MaxHP || outPet.HP != outPet.MaxHP || rear.HP != rear.MaxHP {
+		t.Errorf("outside radius or behind the boss: player, pet, rear damage = %d, %d, %d, want zero",
+			out.MaxHP-out.HP, outPet.MaxHP-outPet.HP, rear.MaxHP-rear.HP)
 	}
 	if ally.HP != ally.MaxHP {
 		t.Errorf("its own side was hit: %d of %d", ally.HP, ally.MaxHP)
@@ -113,6 +112,21 @@ func TestAreaRampageHitsEveryoneWithinTen(t *testing.T) {
 		if opOfMsg(m) == protocol.OpcodeColoredChat && strings.Contains(chatText(m), "RAMPAGE") {
 			t.Errorf("the player outside had a RAMPAGE line")
 		}
+	}
+}
+
+func TestAreaRampageHitsPrimaryBeforeSplash(t *testing.T) {
+	r, boss, shielded, _ := rampageRig(t, `[{"kind":"rampage","chance":100}]`)
+	tank, _ := r.rampagePlayer("Primary", boss.X+3, boss.Z)
+	r.fight(boss, tank.ServerID)
+	shielded.Effects = []*ActiveEffect{shieldEffect("Damage Shield", 100, 0, r.at(time.Minute))}
+	boss.HP = 1
+
+	if hit := r.rampageNow(boss, tank.ServerID); hit != 2 || !boss.Dead {
+		t.Fatalf("rampage hit %d, boss dead %v, want both players hit and the shield to kill the boss", hit, boss.Dead)
+	}
+	if tank.HP == tank.MaxHP {
+		t.Error("the primary took no damage")
 	}
 }
 
@@ -153,9 +167,8 @@ func TestAreaRampageRollsEachTargetAndScales(t *testing.T) {
 // open beside it is hit, and the tank it fights is hit whatever stands about.
 func TestAreaRampageNeedsItsLineOfSight(t *testing.T) {
 	r, boss, tank, _ := rampageRig(t, `[{"kind":"rampage","chance":100}]`)
-	tank.X = boss.X - 1.5
 	hidden, _ := r.rampagePlayer("Hidden", boss.X+7, boss.Z)
-	open, _ := r.rampagePlayer("Open", boss.X, boss.Z+7)
+	open, _ := r.rampagePlayer("Open", boss.X+1.5, boss.Z+7)
 	r.w.SetGround(sightGround{{boss.X + 3, 0, boss.Z - 3, boss.X + 4, 40, boss.Z + 3}})
 	r.rampageNow(boss, tank.ServerID)
 	if hidden.HP != hidden.MaxHP {
@@ -171,7 +184,7 @@ func TestAreaRampageNeedsItsLineOfSight(t *testing.T) {
 func TestAreaRampageSparesSafeModeBystanders(t *testing.T) {
 	r, boss, tank, _ := rampageRig(t, `[{"kind":"rampage","chance":100}]`)
 	safe, _ := r.rampagePlayer("Safe", boss.X+4, boss.Z)
-	fighting, _ := r.rampagePlayer("Fighting", boss.X-4, boss.Z)
+	fighting, _ := r.rampagePlayer("Fighting", boss.X+5, boss.Z+1)
 	r.w.aggro.safe = map[uint32]bool{safe.CharServerID: true, fighting.CharServerID: true}
 	boss.Threats[fighting.ServerID] = 1
 	r.rampageNow(boss, tank.ServerID)

@@ -662,9 +662,8 @@ type TemplateAbility struct {
 	// other creature: Siliskor's poison round himself (work board 708), which
 	// would otherwise wear down Pomus Magemell and the worshippers beside him.
 	PlayersOnly bool `json:"players_only,omitempty"`
-	// Front is a rampage's: beside the one it fights it reaches only those in front of its
-	// creature, none of its rear (where a backstab is made from: entity/backstab.go). Era
-	// posts: "if the DD is behind the giant said DD wont get hit" (Allakhazam, 2006-04-25).
+	// Front limits an untargeted rampage to the creature's front. Aimed rampages
+	// always limit splash to the creature's front (entity/arearampage.go).
 	Front bool `json:"front,omitempty"`
 	// CritPct is a rampage's: each one it reaches takes its creature's crit (its template's
 	// special, at the creature's level: entity/critlevel.go) at this percent, fixed and

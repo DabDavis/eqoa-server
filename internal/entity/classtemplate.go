@@ -1926,7 +1926,7 @@ func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) 
 	if t == nil {
 		return
 	}
-	w.areaRampageTurnLocked(npc, target, now) // its melee on everyone round it (arearampage.go)
+	w.areaRampageTurnLocked(npc, target, now)
 	if npc.castHeld(now) {
 		return
 	}

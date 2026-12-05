@@ -108,29 +108,36 @@
    "accept": "I name you, Razeal Moloch.",
    "decline": "Say nothing.",
    "declined": "He turns away.",
-   "started": "He is gone, and a gravestone rises by the Wailing Ghost.",
-   "events": [
-    {
-     "on": "accept",
-     "do": "popup",
-     "text": "He is gone. Four graves will call him, near the Wailing Ghost: a tank, a healer, a caster and a melee must speak, one at each, in turn. Then a post, and a way to his isle. Twenty minutes, once you stand there."
-    },
-    {
-     "on": "accept",
-     "do": "trigger",
-     "trigger": "Razeal Moloch"
-    }
-   ],
+   "started": "Approach Razeal on the castle roof to begin the summoning.",
    "steps": [
     {
      "kind": "kill",
      "target": "Razeal Moloch",
      "count": 1,
-     "journal": "Teleport your group to Razeal and destroy him!"
+     "world": 5,
+     "x": 4931.0,
+     "y": 193.9,
+     "z": 6981.0,
+     "radius": 30,
+     "height": 8,
+     "journal": "Summon and defeat Razeal Moloch. Return to his castle roof to start a fresh attempt.",
+     "events": [
+      {
+       "on": "near",
+       "do": "trigger",
+       "trigger": "Razeal Moloch",
+       "text": "Razeal has already been summoned."
+      },
+      {
+       "on": "near",
+       "do": "popup",
+       "text": "Four graves by the Wailing Ghost answer in order to a tank, a healer, a caster, and a melee. Their post opens the way to Razeal's island."
+      }
+     ]
     }
    ],
    "unresolved": [],
-   "notes": "From EQOA-Data Quests/Portal/zaoran-plateau.json, ## The Unnamed Champion (Razeal Moloch) (github.com/Jadiction/EQOA-Data, MIT). Steps 3 to 5. Repeatable, as the guide's 'each time you want to kill, you just need to walk up to Razeal'. The guide's teleporter is a portal by the post; the zp armour gems he drops wait on the ZP armour, not built."
+   "notes": "The original-service Unnamed Champion walkthrough, steps 3 to 5. The repeatable kill objective uses the active player's approach to the castle roof so a failed run can be retried. The raid teleporter is an encounter portal by the post."
   }
  ],
  "items": []

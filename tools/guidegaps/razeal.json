@@ -20,6 +20,7 @@
    "name": "Pendant of Razeal",
    "like": "Trueshot Pendant",
    "notrade": true,
+   "lore": 1,
    "levelreq": 55,
    "classuse": 32767,
    "stats": {
@@ -242,16 +243,18 @@
   {
    "name": "razeal moloch",
    "class": 0,
-   "hp": 400000,
+   "hp": 2000000,
+   "hp_pct": 10942,
    "level": 68,
-   "melee": 1450,
-   "crit": 2600,
+   "melee": 3000,
+   "resist_kind": "AR:70,FR:70,CR,DR,LR,PR,MIND",
+   "resist_pct": 30,
    "abilities": [
     {
      "kind": "aoe",
      "spell_id": 905020,
-     "every": 25,
-     "first": 20
+     "every": 7,
+     "first": 6
     },
     {
      "kind": "nuke",
@@ -264,25 +267,48 @@
      "spell_id": 905022,
      "every": 60,
      "first": 12
+    },
+    {
+     "kind": "root",
+     "spell_id": 460,
+     "every": 30,
+     "first": 18
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "slash",
+     "taken_pct": 75
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "pierce",
+     "taken_pct": 75
+    },
+    {
+     "kind": "meleekind",
+     "melee_kind": "blunt",
+     "taken_pct": 75
     }
    ],
-   "note": "Guide: quads 1500-2600 a hit, a 900 AoE life tap (a 900 AR area here, no heal), a 2000 cast in two tiers (AR + FR), a minor STA and AGI debuff; 'Tankable with 14 toons': 400k, ours. His root is not modelled: a creature's root does not land on a player."
+   "note": "Era footage: level 68, four melee swings with repeat hits in two bands, and a 900 area hit seen at 450 as well. No distinct critical or rampage is verified. The era guide describes root, a minor STA/AGI debuff and a two-part cast. Melee scale, spell schedules, AR/FR split and six-second creature root use local tuning. Jibrish's raid tuning: 2M max HP at the closest template percentage, 70% AR/FR, 30% other resists, and 75% incoming melee for the armor increase. The area hit has no measured healing amount."
   },
   {
    "name": "mist of razeal",
    "class": 0,
    "hp": 6000,
-   "level": 60,
+   "hp_pct": 33,
+   "level": 68,
    "melee": 100,
-   "note": "'they are not so bad'."
+   "note": "Level 68 from the original-service kill XP audit. Local HP and melee scale."
   },
   {
    "name": "spawning mist",
    "class": 0,
    "hp": 6000,
-   "level": 60,
+   "hp_pct": 33,
+   "level": 68,
    "melee": 120,
-   "note": "Multiply on death until Razeal falls (max 30 alive, ours)."
+   "note": "Combat variant of Mist of Razeal, using the same level. Local HP, melee, doubling and 30-mist cap."
   },
   {
    "name": "death mist",
@@ -327,7 +353,7 @@
    "x": 5335.0,
    "y": 336.3,
    "z": 7495.0,
-   "level": 60,
+   "level": 68,
    "type": 0,
    "body": "48141E7D",
    "size": 1.2,
@@ -343,7 +369,7 @@
    "x": 5335.0,
    "y": 336.3,
    "z": 7495.0,
-   "level": 60,
+   "level": 68,
    "type": 0,
    "body": "48141E7D",
    "size": 1.2,
@@ -727,7 +753,7 @@
      "x": 5000.0,
      "y": 147.7,
      "z": 6842.0,
-     "minutes": 20
+     "minutes": 31
     },
     {
      "do": "place",
@@ -779,7 +805,7 @@
      "npc": "Razeal Moloch",
      "hostile": true,
      "spread": 0.5,
-     "minutes": 20
+     "minutes": 31
     },
     {
      "do": "spawn",
@@ -795,7 +821,7 @@
     },
     {
      "do": "broadcast",
-     "text": "Razeal Moloch falls. The mists gather. Be quick about his corpse."
+     "text": "Razeal Moloch has fallen. You have ten minutes to loot before the Death Mists descend."
     },
     {
      "do": "despawn",
@@ -806,8 +832,12 @@
      "slot": 121
     },
     {
+     "do": "clock",
+     "seconds": 600
+    },
+    {
      "do": "wait",
-     "seconds": 180
+     "seconds": 600
     },
     {
      "do": "end"
@@ -867,7 +897,7 @@
      "minutes": 0
     }
    ],
-   "notes": "The Unnamed Champion: he vanishes, four graves in turn by archetype, a post, the teleporter; on his isle 20 minutes; the mists; death mists to clear it. Ends with no one on the isle 5 minutes."
+   "notes": "Four archetype graves open the island. The encounter has 20 minutes after summoning or ends after five minutes empty. Victory starts a separate ten-minute loot clock with the entry portal still open. Either clock ends with Death Mists, evacuation, and restoration of the castle contact."
   },
   {
    "slot": 121,
@@ -901,7 +931,6 @@
   {
    "table": "razeal moloch",
    "items": [
-    "Pendant of Razeal",
     "Earring of Sharpened Intellect",
     "Feardo's Helm",
     "Gloves of the Conflicted",
@@ -913,13 +942,29 @@
     "Chosen's Handwraps",
     "Influencer's Necklace",
     "War Mage's Earring",
-    "Trueshot Pendant"
+    "Trueshot Pendant",
+    "Pendant of the Diviner",
+    "Boots of the Chosen",
+    "Marr Blessed Alloy"
    ],
    "npcs": [
     [
      "Razeal Moloch",
      100,
      3
+    ]
+   ]
+  },
+  {
+   "table": "razeal pendant",
+   "items": [
+    "Pendant of Razeal"
+   ],
+   "npcs": [
+    [
+     "Razeal Moloch",
+     100,
+     2
     ]
    ]
   },

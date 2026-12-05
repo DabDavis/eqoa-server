@@ -146,6 +146,9 @@ func TestADungeonInstanceGoesThroughAKeepRestart(t *testing.T) {
 	wh.loots().corpses[lying.ServerID] = &corpse{died: lying.DeathTime, items: loot}
 	gw.SpatialIndex.Update(fought.ServerID, fought.X, fought.Z, 1040, 1020)
 	fought.X, fought.Z, fought.Facing, fought.HP = 1040, 1020, 2.5, 1234
+	fought.CurrentEnemy = ps[7].ServerID
+	fought.Threats = map[entity.EntityID]int64{ps[7].ServerID: 2400, ps[8].ServerID: 1800}
+	fought.LastCombat = now.Add(-2 * time.Second)
 	if !strings.Contains(gw.DungeonStatus(hero), "2 of 4 creatures killed") {
 		t.Fatalf("before: %q", gw.DungeonStatus(hero))
 	}
@@ -206,7 +209,8 @@ func TestADungeonInstanceGoesThroughAKeepRestart(t *testing.T) {
 	if n, err := gw2.RestoreGroups(file.Groups); n != 1 || err != nil {
 		t.Fatalf("the group again: %d %v", n, err)
 	}
-	if n := gw2.DungeonsResumed(now); n != 2 {
+	resumed := now.Add(30 * time.Second)
+	if n := gw2.DungeonsResumed(resumed); n != 2 {
 		t.Fatalf("%d players back in an instance", n)
 	}
 
@@ -238,6 +242,10 @@ func TestADungeonInstanceGoesThroughAKeepRestart(t *testing.T) {
 	f := back[990303]
 	if f == nil || f.Dead || f.HP != 1234 || f.X != 1040 || f.Z != 1020 || f.Facing != 2.5 || f.ServerID != ids[fought.ServerID] {
 		t.Fatalf("the fought one: %+v", f)
+	}
+	if f.CurrentEnemy != ps2[7].ServerID || f.Threats[ps2[7].ServerID] != 2400 || f.Threats[ps2[8].ServerID] != 1800 ||
+		!f.LastCombat.Equal(resumed.Add(-2*time.Second)) {
+		t.Fatalf("the pull lost its target or time: target %d, hate %v, last combat %v", f.CurrentEnemy, f.Threats, f.LastCombat)
 	}
 	l := back[990302]
 	if l == nil || !l.Dead || !l.DeathTime.Equal(lying.DeathTime) {

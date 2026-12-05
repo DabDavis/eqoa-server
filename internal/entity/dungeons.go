@@ -183,6 +183,7 @@ type dungeonInst struct {
 	lastIn    time.Time // when a player last stood in it
 	npcs      []EntityID
 	creatures int
+	kept      *dungeonKeptResume // pending until the players and their followers are restored
 	// invited are the characters added to it beyond its party (their names), removed
 	// those taken out of it and when (instancemembers.go)
 	invited map[uint32]string

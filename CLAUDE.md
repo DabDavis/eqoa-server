@@ -64,7 +64,8 @@ re-exec itself (same PID) with the game's UDP socket open across the exec (`EQOA
 "port unreachable". The new image loads, puts each session back (the character built as a login builds it, each
 entity on its slot under its id, groups formed again) and sends a MemoryDump where the client stands. Pets, charmed
 creatures, mercenaries, GM spawns and creatures' state (place, hit points, death timers, corpses) come through
-(`entity/keeppet.go`, `keepmerc.go`, `keepnpc.go`, `keepgmspawn.go`); a fight, a cast, a duel, a trade end.
+(`entity/keeppet.go`, `keepmerc.go`, `keepnpc.go`, `keepgmspawn.go`). Dungeon boss fights keep their encounter progress
+and remaining encounter time (`entity/keepdungeon.go`). Ordinary casts, swings, duels and trades end at the hold.
 
 - Restored reliable messages go again **under their own numbers** (`restoredMessage`), else a client holds every
   later message forever.

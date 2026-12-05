@@ -195,6 +195,10 @@ func (l *Listener) park() {
 // not on its way out (replaced, terminating, or link-dead after a quit). The
 // listener is paused.
 func (l *Listener) Snapshot(now time.Time) *Snapshot {
+	return l.snapshot(now, now)
+}
+
+func (l *Listener) snapshot(now, dungeonPause time.Time) *Snapshot {
 	snap := &Snapshot{Version: KeepVersion, PID: os.Getpid(), Written: now}
 	seen := map[*session.Session]bool{}
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
@@ -233,7 +237,7 @@ func (l *Listener) Snapshot(now time.Time) *Snapshot {
 		snap.LootSalt, snap.SpawnGens = l.gameWorld.LootSeeds()
 		snap.Copies = l.gameWorld.KeepCopies()
 		snap.GMSpawns = l.gameWorld.KeepGMSpawns(now)
-		snap.Dungeons = l.gameWorld.KeepDungeons(now)
+		snap.Dungeons = l.gameWorld.KeepDungeons(dungeonPause)
 		snap.Triggers = handlers.KeepTriggers(now)
 		snap.Corpses = handlers.KeepCorpses()
 		if l.gameWorld.Weather != nil {
@@ -325,6 +329,7 @@ func (l *Listener) KeepRestart(o KeepOptions) error {
 		f.Close()
 		return err
 	}
+	dungeonPause := time.Now()
 	undo := func(err error) error {
 		l.Unpause()
 		f.Close()
@@ -332,7 +337,7 @@ func (l *Listener) KeepRestart(o KeepOptions) error {
 	}
 	l.standCreatures()
 	l.SaveAll()
-	snap := l.Snapshot(time.Now())
+	snap := l.snapshot(time.Now(), dungeonPause)
 	l.frozen.Store(true)
 	// from here no send goes but the beats (keepbeat.go): the clients hear
 	// from the server through the save, the swap's step and the exec
@@ -591,7 +596,7 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 	}
 	if l.gameWorld != nil {
 		// the instances' groups are theirs again: those in the dungeons get a mover's grace (entity/keepdungeon.go)
-		if n := l.gameWorld.DungeonsResumed(now); n > 0 {
+		if n := l.gameWorld.DungeonsResumed(time.Now()); n > 0 {
 			log.Printf("Keep: %d players back in their dungeon instances", n)
 		}
 	}

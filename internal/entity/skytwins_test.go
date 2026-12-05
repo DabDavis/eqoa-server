@@ -381,14 +381,18 @@ func TestSkyTwinsKeepRestart(t *testing.T) {
 		talon.HP = 0
 		r.w.killNPC(talon)
 		r.w.removeNPCLocked(talon)
+		bulwark.HP = bulwark.MaxHP * 9 / 10
 		if complete {
 			bulwark.HP = 0
 			r.w.killNPC(bulwark)
 			r.w.removeNPCLocked(bulwark)
 		}
-		kept := r.w.KeepDungeons(r.now)
-		restored := newSkyTwins(t, 0).w
+		kept := roundTripKeptDungeons(t, r.w, r.now)
+		fresh := newSkyTwins(t, 1)
+		restored := fresh.w
 		restored.RestoreDungeons(kept)
+		rejoinKeptDungeon(t, restored, fresh.ps[0], r.ps[0])
+		restored.DungeonsResumed(r.now.Add(30 * time.Second))
 		got := restored.dungeons.insts[in.id]
 		if got == nil || got.skyTwins == nil || got.encounterDone() != complete {
 			t.Fatalf("restart lost the instance or changed completion (%v)", complete)
@@ -397,11 +401,17 @@ func TestSkyTwinsKeepRestart(t *testing.T) {
 			t.Fatal("a cleared instance revived after restart")
 		}
 		if !complete {
-			for i := range got.skyTwins.bosses {
-				n := restored.skyTwinLocked(got.skyTwins, i)
-				if n == nil || n.Dead || n.HP != n.MaxHP || n.CurrentEnemy != 0 {
-					t.Fatalf("twin %d was not restored to full staging health", i)
-				}
+			if n := restored.skyTwinLocked(got.skyTwins, 0); n != nil || !got.skyTwins.defeated[0] {
+				t.Fatal("the defeated twin came back")
+			}
+			survivor := restored.skyTwinLocked(got.skyTwins, 1)
+			if survivor == nil || survivor.HP != bulwark.HP || survivor.CurrentEnemy != fresh.ps[0].ServerID || !got.skyTwins.active {
+				t.Fatalf("the surviving twin lost its pull: %+v", survivor)
+			}
+			survivor.HP = 0
+			restored.killNPC(survivor)
+			if !got.encounterDone() {
+				t.Fatal("the surviving twin's death did not complete the raid")
 			}
 		}
 	}

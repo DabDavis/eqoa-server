@@ -11,14 +11,7 @@ import (
 
 func shutakiRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC) {
 	t.Helper()
-	r := newDungeons(t, 2)
-	r.w.ConfigureGukWard(shard)
-	n := &NPC{ServerID: shutakiRow, Name: "Shutaki", World: 14, HP: 1000, MaxHP: 1000, Level: 66, X: 24676, Y: -2, Z: 28989.1, SpawnX: 24676, SpawnY: -2, SpawnZ: 28989.1}
-	r.w.putNPCLocked(n)
-	r.w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
-	defs := dungeonsTestDefs()
-	defs[0].Boxes = append(defs[0].Boxes, DungeonBox{X0: 24670, X1: 24710, Z0: 28984, Z1: 28998})
-	r.w.SetDungeons(true, 14, defs, DungeonSettings{})
+	r := newShutakiRig(t, shard)
 	in := enterGukWard(t, r, 0)
 	for _, id := range in.npcs {
 		if b := r.w.NPCs[id]; b.CopyOf == shutakiRow {
@@ -28,6 +21,19 @@ func shutakiRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC) {
 	}
 	t.Fatal("missing raid copy")
 	return nil, nil, nil
+}
+
+func newShutakiRig(t *testing.T, shard string) *dungeonsRig {
+	t.Helper()
+	r := newDungeons(t, 2)
+	r.w.ConfigureGukWard(shard)
+	n := &NPC{ServerID: shutakiRow, Name: "Shutaki", World: 14, HP: 1000, MaxHP: 1000, Level: 66, X: 24676, Y: -2, Z: 28989.1, SpawnX: 24676, SpawnY: -2, SpawnZ: 28989.1}
+	r.w.putNPCLocked(n)
+	r.w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	defs := dungeonsTestDefs()
+	defs[0].Boxes = append(defs[0].Boxes, DungeonBox{X0: 24670, X1: 24710, Z0: 28984, Z1: 28998})
+	r.w.SetDungeons(true, 14, defs, DungeonSettings{})
+	return r
 }
 
 func TestShutakiMists(t *testing.T) {

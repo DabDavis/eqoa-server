@@ -54,6 +54,9 @@ func (w *World) npcTakesLocked(npc *NPC, n int, now time.Time) int {
 	if npc.heldNow(now) {
 		return 0
 	}
+	if _, thresholdHP := npc.nextThresholdHeal(); thresholdHP > 0 {
+		n = min(n, max(0, npc.HP-thresholdHP))
+	}
 	t := npc.tmpl
 	if t == nil || t.deathHold == nil || npc.Dead || n < npc.HP || npc.Owner != 0 || npc.add != nil || npc.Dummy != NotDummy {
 		return n

@@ -136,6 +136,8 @@ type ClassTemplate struct {
 	// lastStand is its fight's last stand (AbilityLastStand, laststand.go: one
 	// at most)
 	lastStand *database.TemplateAbility
+	// thresholdHeals are full heals in the order in which damage reaches them.
+	thresholdHeals []database.TemplateAbility
 	// ward and deathHold are its fight's ward below a share of its hit points
 	// and its hold at 1 (AbilityWard, ward.go; AbilityDeathHold, deathhold.go:
 	// one each at most)
@@ -264,7 +266,8 @@ type templateFight struct {
 	adds     []EntityID
 	enraged  *enrageOn
 	// lastStand is its last stand once it has stood this fight (laststand.go)
-	lastStand *lastStandOn
+	lastStand          *lastStandOn
+	thresholdHealsUsed int
 	// warded is its ward once it is up this fight (ward.go), held its hold at 1
 	// once it has held (deathhold.go)
 	warded *wardOn
@@ -773,6 +776,9 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				} else {
 					t.problems = append(t.problems, fmt.Sprintf("ability %d: a second last stand (the first is its own)", i+1))
 				}
+				continue
+			case database.AbilityThresholdHeal:
+				t.thresholdHeals = append(t.thresholdHeals, ra)
 				continue
 			case database.AbilityWard:
 				if t.ward == nil {

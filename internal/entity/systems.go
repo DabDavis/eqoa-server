@@ -224,7 +224,7 @@ func (w *World) aiSystem(now time.Time) {
 			continue
 		}
 		if npc.tmpl != nil && (len(npc.tmpl.summons) > 0 || npc.tmpl.enrage != nil || npc.tmpl.lastStand != nil || npc.tmpl.ward != nil ||
-			len(npc.tmpl.selfBuffs) > 0 || len(npc.tmpl.moments) > 0) {
+			len(npc.tmpl.selfBuffs) > 0 || len(npc.tmpl.moments) > 0 || len(npc.tmpl.thresholdHeals) > 0) {
 			phased = append(phased, npc)
 		}
 

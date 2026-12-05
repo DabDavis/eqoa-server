@@ -194,6 +194,9 @@ const (
 	// reaches 2% hp he completely heals to full and doubles his damage if a non
 	// player character is hitting him").
 	AbilityLastStand = "laststand"
+	// AbilityThresholdHeal caps damage at Below percent until the creature
+	// heals to full. Each entry runs once per fight, in template order.
+	AbilityThresholdHeal = "thresholdheal"
 	// AbilityWard casts nothing: once a fight, when its creature's hit points
 	// first fall below Below percent, it is warded for the rest of that fight:
 	// every hit that lands on it heals it Heal more (beside a hitheal's) and
@@ -398,7 +401,7 @@ const (
 // AbilityKinds are the kinds, in the order the help lists them.
 var AbilityKinds = []string{AbilityNuke, AbilityAoE, AbilityLifetap, AbilityHeal, AbilityTaunt, AbilityBuff, AbilityRoot, AbilityDebuff,
 	AbilityStrip, AbilityHealShield, AbilityMeleeKind, AbilityDoT, AbilityHitHeal, AbilityPrefer, AbilitySummon, AbilityEnrage,
-	AbilityProc, AbilityVeil, AbilityKillSay, AbilityLastStand, AbilityWard, AbilityDeathHold, AbilitySelfDoT, AbilityRaidHeal,
+	AbilityProc, AbilityVeil, AbilityKillSay, AbilityLastStand, AbilityThresholdHeal, AbilityWard, AbilityDeathHold, AbilitySelfDoT, AbilityRaidHeal,
 	AbilityPowerZero, AbilitySetHP, AbilityUnreached, AbilityDeathTouch, AbilityPortNear, AbilityPortFoe, AbilityKickZone, AbilityRampage, AbilitySwarm, AbilityCloud}
 
 // passiveKind is whether an ability of the kind casts nothing on a clock of its
@@ -408,7 +411,7 @@ var AbilityKinds = []string{AbilityNuke, AbilityAoE, AbilityLifetap, AbilityHeal
 func passiveKind(k string) bool {
 	switch k {
 	case AbilityHealShield, AbilityMeleeKind, AbilityHitHeal, AbilityPrefer, AbilitySummon, AbilityEnrage, AbilityProc, AbilityVeil,
-		AbilityKillSay, AbilityLastStand, AbilityWard, AbilityDeathHold, AbilityKickZone, AbilityRampage:
+		AbilityKillSay, AbilityLastStand, AbilityThresholdHeal, AbilityWard, AbilityDeathHold, AbilityKickZone, AbilityRampage:
 		return true
 	}
 	return false
@@ -1409,7 +1412,8 @@ func checkBossMoment(n int, a TemplateAbility) error {
 func checkPassiveAbility(n int, a TemplateAbility) error {
 	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 	pinned := a.Spell != "" || a.SpellID != 0
-	moment := a.Kind == AbilitySummon || a.Kind == AbilityEnrage || a.Kind == AbilityLastStand || a.Kind == AbilityWard
+	moment := a.Kind == AbilitySummon || a.Kind == AbilityEnrage || a.Kind == AbilityLastStand ||
+		a.Kind == AbilityThresholdHeal || a.Kind == AbilityWard
 	damagePct := a.DamagePct
 	if a.Kind == AbilityLastStand {
 		damagePct = 0 // a last stand's damage after it (checked below)
@@ -1426,15 +1430,15 @@ func checkPassiveAbility(n int, a TemplateAbility) error {
 	case moment && (a.Below < 1 || a.Below > 100):
 		return fmt.Errorf("ability %d: a %s's below %d: 1 to 100 percent of its hit points", n, a.Kind, a.Below)
 	case !moment && a.Below != 0:
-		return fmt.Errorf("ability %d: below is a summon's, an enrage's or a last stand's", n)
+		return fmt.Errorf("ability %d: a %s does not take below", n, a.Kind)
 	case a.Say != "" && !moment && a.Kind != AbilityKillSay && a.Kind != AbilityDeathHold:
 		return fmt.Errorf("ability %d: a say is a summon's, an enrage's, a last stand's, a ward's, a death hold's or a killsay's (or a cast's)", n)
 	case len(a.Say) > SayMost:
 		return fmt.Errorf("ability %d: a say of more than %d characters", n, SayMost)
 	case strings.ContainsAny(a.Say, "|\n\r"):
 		return fmt.Errorf("ability %d: a say with a | or a line break", n)
-	case a.Name != "" && a.Kind != AbilityVeil && a.Kind != AbilityWard:
-		return fmt.Errorf("ability %d: a name is a veil's or a ward's (a proc's is proc_name, or its spell's)", n)
+	case a.Name != "" && a.Kind != AbilityVeil && a.Kind != AbilityWard && a.Kind != AbilityThresholdHeal:
+		return fmt.Errorf("ability %d: a %s does not take name (a proc's is proc_name, or its spell's)", n, a.Kind)
 	case a.Name != "" && pinned:
 		return fmt.Errorf("ability %d: named by its name or by the spell it pins, not both", n)
 	case len(a.Name) > StripNameMost:
@@ -1443,6 +1447,10 @@ func checkPassiveAbility(n int, a TemplateAbility) error {
 		return fmt.Errorf("ability %d: from is a cast's (a %s is its creature's at any level)", n, a.Kind)
 	}
 	switch a.Kind {
+	case AbilityThresholdHeal:
+		if a.Below == 100 {
+			return fmt.Errorf("ability %d: a thresholdheal's below must be under 100 percent", n)
+		}
 	case AbilityHitHeal:
 		if a.Heal < 1 || a.Heal > 100000 {
 			return fmt.Errorf("ability %d: a hitheal's heal %d: 1 to 100000 hit points a hit", n, a.Heal)

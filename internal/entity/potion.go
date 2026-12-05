@@ -557,6 +557,13 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 	if p == nil || p.IsDead() {
 		return "", nil, ErrPotionNoPlayer
 	}
+	if p.Class == classAlchemist && !pe.Thrown() {
+		for _, effect := range p.Effects {
+			if effect.Rules.BlockDrink && now.Before(effect.Until) {
+				return "You are too weak to drink.", nil, nil
+			}
+		}
+	}
 	w.potions.note(pe)
 	if refusal := w.potionCoolingLocked(p, &pe, now); refusal != "" {
 		return refusal, nil, nil

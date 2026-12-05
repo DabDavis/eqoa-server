@@ -147,7 +147,7 @@ type effectJSON struct {
 	Amount          float64       `json:"amount"`
 	Scale           string        `json:"scale"`
 	ScalePct        float64       `json:"scale_pct"`
-	GivePct         float64       `json:"give_pct"` // a drain's share of its take for the caster, percent (0: all)
+	GivePct         float64       `json:"give_pct"`  // a drain's share of its take for the caster, percent (0: all)
 	GiveFlat        float64       `json:"give_flat"` // a drain's fixed heal for the caster at each take that lands (0: by give_pct)
 	LevelPct        float64       `json:"level_pct"`
 	LevelFrom       int           `json:"level_from,omitempty"` // level_pct counts from this level (SpellEffect.LevelFrom)
@@ -262,6 +262,9 @@ type mitigateJSON struct {
 	// too, its share off what would land, after the fight's share, the damage
 	// formula and any other mitigation (workbook.go mitigateIncomingLocked)
 	Incoming bool `json:"incoming,omitempty"`
+	// BlockDrink prevents an alchemist from drinking or using a draught while
+	// the mitigation is active, as with Shiimea'Roh.
+	BlockDrink bool `json:"block_drink,omitempty"`
 }
 
 // SpellItem is an item a spell makes or takes, by name.
@@ -927,7 +930,8 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 				MitigateStat: capStat, MitigateStatPct: capPct,
 				Rune:             e.Mitigation != nil && e.Mitigation.Rune && (most > 0 || capPct > 0),
 				MitigateAll:      e.Mitigation != nil && e.Mitigation.All,
-				MitigateIncoming: e.Mitigation != nil && e.Mitigation.Incoming})
+				MitigateIncoming: e.Mitigation != nil && e.Mitigation.Incoming,
+				BlockDrink:       e.Mitigation != nil && e.Mitigation.BlockDrink})
 		}
 	case "lull":
 		se := effectOf(EffectLull, e)

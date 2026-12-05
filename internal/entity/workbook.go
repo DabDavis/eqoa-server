@@ -91,6 +91,7 @@ type EffectRules struct {
 	// MitigateIncoming: every hit on the bearer, a player's too, as it lands
 	// (mitigateIncomingLocked); it is none of the mitigations above
 	MitigateIncoming bool `json:",omitempty"`
+	BlockDrink       bool `json:",omitempty"`
 	Lull             bool `json:",omitempty"`
 	Breath           bool `json:",omitempty"`
 	Hide             bool `json:",omitempty"`
@@ -215,6 +216,7 @@ func (ae *ActiveEffect) workbookLasting(e SpellEffect, d *SpellDef, caster *Play
 		ae.Rules.MitigateRune = e.Rune && most > 0
 		ae.Rules.MitigateAll = ae.Rules.MitigateAll || e.MitigateAll
 		ae.Rules.MitigateIncoming = ae.Rules.MitigateIncoming || e.MitigateIncoming
+		ae.Rules.BlockDrink = ae.Rules.BlockDrink || e.BlockDrink
 	case EffectLull:
 		ae.Rules.Lull = true
 	case EffectBreath:

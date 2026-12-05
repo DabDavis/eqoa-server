@@ -42,8 +42,8 @@ type HeroicRole struct {
 type HeroicMarkSet struct {
 	Boss, Name, Element string
 	Board               string // the raid board that spends its marks
-	DropCount           int    `json:"drop_count"`
-	DropEachRole        bool   `json:"drop_each_role"` // one mark of each role, then random ones up to DropCount
+	DropCount           int    `json:"drop_count"` // total drops, including guaranteed marks
+	DropsPerRole        int    `json:"drops_per_role"`
 	LootLockoutHours    int    `json:"loot_lockout_hours"`
 	Roles               []HeroicRole
 	Mastery             struct {

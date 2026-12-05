@@ -85,6 +85,7 @@ package entity
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 )
@@ -114,6 +115,11 @@ type KeptNPC struct {
 	// HoldCorpse), zero none.
 	CorpseHeld      time.Time `json:"corpse_held,omitzero"`
 	ZaoranUnclaimed bool      `json:"zaoran_unclaimed,omitempty"`
+	// ZaoranGroups is a living Zaoran creature's claims: the groups (or lone
+	// characters, negated) that took part in its fight (zaorankill.go). Before
+	// they were kept, a fight a restart cut in two earned nothing (Heirloom
+	// petition 4064: a veteran at 7% killed after a restart by pets alone).
+	ZaoranGroups []int64 `json:"zaoran_groups,omitempty"`
 	// SoloDecay is its corpse's time under the rule outside a raid and Checks the
 	// openings that put it back (corpsesolo.go); zero the raid's rule (an older
 	// snapshot's corpse among them).
@@ -217,6 +223,10 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 		if npc.HP < npc.MaxHP {
 			k.HP, k.MaxHP = npc.HP, npc.MaxHP
 		}
+		for g := range npc.zaoranGroups {
+			k.ZaoranGroups = append(k.ZaoranGroups, g)
+		}
+		slices.Sort(k.ZaoranGroups)
 		if now.Before(npc.wereReady) {
 			k.WereReady, k.SpawnGen = npc.wereReady, npc.spawnGen // its infection spent: kept spent (werecrit.go)
 		}
@@ -393,6 +403,12 @@ func (w *World) restoreNPCLocked(npc *NPC, k *KeptNPC, onRow bool, r *NPCsRestor
 	if k.MaxHP > 0 {
 		npc.HP = keptHP(k, npc.MaxHP)
 		r.Hurt++
+	}
+	if len(k.ZaoranGroups) > 0 {
+		npc.zaoranGroups = make(map[int64]bool, len(k.ZaoranGroups))
+		for _, g := range k.ZaoranGroups {
+			npc.zaoranGroups[g] = true
+		}
 	}
 	w.wakeNPCLocked(npc) // its regeneration
 	if !onRow {

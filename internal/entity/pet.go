@@ -1569,16 +1569,22 @@ func npcHitOnPet(npc, pet *NPC, intn func(int) int) int {
 // guards), AC and AGI the hits on it as a player's take off a creature's
 // (creatureDefence), a maximum its
 // maximum hit points (syncEffectMaxHP); its resists were counted already
-// (workbook.go's npcResistKindPct), its STA, WIS, INT and CHA count for
-// nothing (no creature's hit points or hits come from them). Nothing for a
-// pet: its effects count through effectMods.
+// (workbook.go's npcResistKindPct). STA, WIS, INT and CHA do not change its
+// ordinary melee or HP; Touch of Cazic uses INT. Nothing for a pet: its effects
+// count through effectMods.
 func (n *NPC) creatureMods() StatMods {
+	return n.creatureModsAt(time.Time{})
+}
+
+// creatureModsAt ignores expired effects at now. A zero time uses the effects
+// as stored, for callers that rely on the effect system to expire them.
+func (n *NPC) creatureModsAt(now time.Time) StatMods {
 	var m StatMods
 	if n.Owner != 0 {
 		return m
 	}
 	for i, e := range n.Effects {
-		if !n.bestOfLine(i) {
+		if (!now.IsZero() && !now.Before(e.Until)) || !n.bestOfLine(i, now) {
 			continue
 		}
 		m.sum(e.Mods)
@@ -1591,13 +1597,13 @@ func (n *NPC) creatureMods() StatMods {
 // the larger; then the first of equals), as only the best of a line counts
 // on a player (buffline.go): two ranks of a debuff's line on a creature count
 // as the higher. An effect of no line always counts.
-func (n *NPC) bestOfLine(i int) bool {
+func (n *NPC) bestOfLine(i int, now time.Time) bool {
 	e := n.Effects[i]
 	if e.Line == "" {
 		return true
 	}
 	for j, o := range n.Effects {
-		if j == i || !sameLine(o.Line, e.Line) {
+		if j == i || (!now.IsZero() && !now.Before(o.Until)) || !sameLine(o.Line, e.Line) {
 			continue
 		}
 		if o.Rank != e.Rank {

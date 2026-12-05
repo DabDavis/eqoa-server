@@ -42,6 +42,10 @@ import (
 //     target takes it too: the workbook's legend, "AoE hits target and also
 //     the radius from the target, including target a second time"), else a
 //     second hit on the target;
+//   - scope "target_group" (ours) on an effect of a "target_aoe" spell: the
+//     area round the target is the target's group alone, not every friend
+//     in it (SpellArea.GroupOfTarget; Ahrianna's Generous Gift's small
+//     power for its target's group);
 //   - hp_tick and power_tick that give tick twice at the landing (the
 //     legend: "HoT and PoT tick twice on first effect and every 6seconds
 //     after"), then as the server's ticks do; a damage over time once
@@ -376,6 +380,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 	var area []SpellEffect
 	targetOnly := map[int]bool{} // a target-based area spell's effects for its target alone
 	casterArea := map[int]bool{} // a target spell's effects for the area round its caster too
+	groupOfTarget := false       // a target-based area that is its target's group alone ("target_group")
 	for _, e := range s.Effects {
 		if d.Duration <= 0 && e.DurationS > 0 {
 			d.Duration = seconds(e.DurationS)
@@ -399,6 +404,12 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 					d.Effects[i].Self = true
 				}
 			}
+		case es == "target_group" && scope == "target_aoe":
+			// a part for the target's group round it (Ahrianna's Generous
+			// Gift's small power for its target's group: the owner,
+			// 2026-12-05): an area part like one with no scope, its area the
+			// target's group alone
+			groupOfTarget = true
 		case es == "target" && scope == "target_aoe":
 			for i := n; i < len(d.Effects); i++ {
 				targetOnly[i] = true
@@ -560,6 +571,10 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 				}
 			}
 			a.Effects = area
+		}
+		a.GroupOfTarget = groupOfTarget && !d.Harmful // a helping spell's alone
+		if groupOfTarget && d.Harmful {
+			d.unsupported("a part for its target's group (target_group) in a harmful spell (its area is every foe in it)")
 		}
 		d.Area = &a
 	case scope == "player_aoe":

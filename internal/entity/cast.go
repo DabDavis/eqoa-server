@@ -1963,7 +1963,8 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	if ae := lasting(cs, caster, now); ae != nil && w.lineTakesLocked(caster, casterSess, t, &cs.spell, ae) && // buffline.go
 		(ae.HPTick <= 0 || w.placeHoTOfLocked(t, ae, &cs.spell, now)) && // hot.go
 		w.placeClarityLocked(caster, casterSess, t, ae, now) { // enchanter.go
-		w.dropLineLocked(t, ae) // its line's lower ranks off (buffline.go)
+		w.placePowerDraughtLocked(t, ae, now) // potion.go
+		w.dropLineLocked(t, ae)               // its line's lower ranks off (buffline.go)
 		if illusion {
 			w.landIllusionLocked(cs, t, ae) // illusion.go
 		}
@@ -2393,11 +2394,23 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 // effectSystem runs the effects' ticks and takes off the ones that are over.
 // Every tick; must be called with the lock held.
 func (w *World) effectSystem(now time.Time) {
+	regenTick := w.regenTickDue()
 	for _, p := range w.Players {
 		if len(p.Effects) == 0 {
 			continue
 		}
 		for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
+			// The remaining draught ticks are paid on the world's regen pulse,
+			// even when a deferred first tick pushes them past the duration.
+			if ae.draughtTicksLeft() {
+				if regenTick {
+					ae.NextTick = now
+					w.tickEffectLocked(p, ae, now)
+				}
+				if ae.Ticks > 0 {
+					continue
+				}
+			}
 			if !now.Before(ae.Until) {
 				if ae.Ticks > 0 {
 					w.tickEffectLocked(p, ae, now) // a heal's last tick due as it ends (hot.go)

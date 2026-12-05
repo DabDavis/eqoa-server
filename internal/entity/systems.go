@@ -466,12 +466,16 @@ func (w *World) defenceProcsLocked(sess *session.Session, p *Player, npc *NPC, n
 	w.procSpellsLocked(p, sess, npc, true, now)
 }
 
+// regenTickDue follows the world's 100 ms ticks.
+func (w *World) regenTickDue() bool {
+	return w.TickCount%uint64(RegenInterval/(100*time.Millisecond)) == 0
+}
+
 // regenSystem gives every player its HoT in hit points and its PoT in power
 // every RegenInterval (6 s), in a fight or out of one (regen.go: the live
 // game's rule and the reference server's capture). Must be called with lock held.
 func (w *World) regenSystem(now time.Time) {
-	// a tick every RegenInterval (regen.go), at the world's 100 ms ticks
-	if w.TickCount%uint64(RegenInterval/(100*time.Millisecond)) != 0 {
+	if !w.regenTickDue() {
 		return
 	}
 	w.regenAt = now

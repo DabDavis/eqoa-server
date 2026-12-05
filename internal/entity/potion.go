@@ -113,15 +113,20 @@ func potionOfEffect(id int) (int, bool) {
 	return potionEffectBase - id, true
 }
 
-// alchemistPowerDraught identifies Watery Draught through Infused Draught.
-// Mana stones use similar lines and have their own behavior.
-func alchemistPowerDraught(patternID int) bool {
-	return patternID >= 50023 && patternID <= 50028
+// alchemistDraughtIntPct gives the Class Balancing mana bonus for the
+// six Alchemist draughts a player can drink.
+var alchemistDraughtIntPct = map[int]int{
+	50023: 15,  // Watery Draught
+	50024: 25,  // Weak Draught
+	50025: 50,  // Draught
+	50026: 85,  // Bitter Draught
+	50027: 110, // Stout Draught
+	50028: 150, // Infused Draught
 }
 
 func (ae *ActiveEffect) isPowerDraught() bool {
 	patternID, potion := potionOfEffect(ae.SpellID)
-	return potion && alchemistPowerDraught(patternID) && ae.PowerTick > 0 && ae.HPTick == 0
+	return potion && alchemistDraughtIntPct[patternID] > 0 && ae.PowerTick > 0 && ae.HPTick == 0
 }
 
 func (ae *ActiveEffect) draughtTicksLeft() bool {
@@ -712,7 +717,8 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 	if refusal := trainingGiftRefusal(p, gift, pe.ItemName); refusal != "" {
 		return refusal, nil, nil
 	}
-	draught := alchemistPowerDraught(pe.PatternID)
+	intBonusPct := alchemistDraughtIntPct[pe.PatternID]
+	draught := intBonusPct > 0
 	resistLine := ""
 	if cost > 0 && draught {
 		pr := p.StatNow(StatPR)
@@ -751,9 +757,13 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 	drunk := spell
 	drunk.Def.Effects = nil
 	for _, e := range spell.Def.Effects {
-		if e.Kind != EffectHP || e.Amount >= 0 {
-			drunk.Def.Effects = append(drunk.Def.Effects, e)
+		if e.Kind == EffectHP && e.Amount < 0 {
+			continue
 		}
+		if draught && e.Kind == EffectPowerTick && e.Amount > 0 && e.ScalePct == 0 {
+			e.Scale, e.ScalePct = StatInt, intBonusPct
+		}
+		drunk.Def.Effects = append(drunk.Def.Effects, e)
 	}
 	if pe.FX != 0 {
 		w.broadcastCastLocked(p, p.ServerID, 0, pe.FX) // its line's visual on its drinker

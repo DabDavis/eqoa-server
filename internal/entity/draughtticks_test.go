@@ -41,51 +41,71 @@ func (c *caster) stepDraughtClock(elapsed time.Duration) {
 	}
 }
 
+func newDraughtAlchemist(t *testing.T) *caster {
+	c := newCaster(t)
+	c.p.Class, c.p.Level = 14, 60
+	c.p.HP, c.p.MaxHP, c.p.Power, c.p.MaxPower = 5000, 5000, 0, 10000
+	return c
+}
+
 func TestDraughtRanksOnTheRegularRegenTick(t *testing.T) {
 	for _, tc := range []struct {
-		id, hp, power int
-		name          string
+		id, hp, power, powerAt400, powerAt500 int
+		name                                  string
 	}{
-		{50023, 90, 75, "Watery Draught"},
-		{50024, 150, 150, "Weak Draught"},
-		{50025, 400, 300, "Draught"},
-		{50026, 800, 450, "Bitter Draught"},
-		{50027, 1000, 600, "Stout Draught"},
-		{50028, 800, 800, "Infused Draught"},
+		{50023, 90, 75, 135, 150, "Watery Draught"},
+		{50024, 150, 150, 250, 275, "Weak Draught"},
+		{50025, 400, 300, 500, 550, "Draught"},
+		{50026, 800, 450, 790, 875, "Bitter Draught"},
+		{50027, 1000, 600, 1040, 1150, "Stout Draught"},
+		{50028, 800, 800, 1400, 1550, "Infused Draught"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newCaster(t)
-			c.p.Class, c.p.HP, c.p.MaxHP, c.p.Power, c.p.MaxPower = 14, 5000, 5000, 0, 10000
-			c.p.FireR, c.p.ColdR, c.p.LightningR, c.p.ArcaneR, c.p.DiseaseR = 315, 315, 315, 315, 315
-			c.w.TickCount, c.w.regenAt = 50, c.at(-5*time.Second) // next regen in one second
-			line := fmt.Sprintf("Self, Decrease Hitpoints by %d, Increase Power per tic by %d", tc.hp, tc.power)
-			want := []time.Duration{0, time.Second, 7 * time.Second}
-			if tc.id == 50028 {
-				line += ", 4 ticks"
-				want = append(want, 13*time.Second)
-			}
-			drink := NewPotionEffect(tc.id, tc.name, line+", 18sec", "", 0, "", 0, 0)
-			if refusal := c.use(t, drink, 0, 0); refusal != "" {
-				t.Fatalf("drink refused: %s", refusal)
-			}
-			if c.p.Power != tc.power || c.p.HP != 5000-tc.hp {
-				t.Fatalf("on use: %d mana, %d HP; want %d mana, %d HP", c.p.Power, c.p.HP, tc.power, 5000-tc.hp)
-			}
-			ticks := []time.Duration{0}
-			for elapsed := 100 * time.Millisecond; elapsed <= 25*time.Second; elapsed += 100 * time.Millisecond {
-				before := c.p.Power
-				c.stepDraughtClock(elapsed)
-				if delta := c.p.Power - before; delta != 0 {
-					ticks = append(ticks, elapsed)
-					if delta != tc.power {
-						t.Errorf("at %s: gained %d mana, want %d", elapsed, delta, tc.power)
+		line := fmt.Sprintf("Self, Decrease Hitpoints by %d, Increase Power per tic by %d", tc.hp, tc.power)
+		want := []time.Duration{0, time.Second, 7 * time.Second}
+		if tc.id == 50028 {
+			line += ", 4 ticks"
+			want = append(want, 13*time.Second)
+		}
+		drink := NewPotionEffect(tc.id, tc.name, line+", 18sec", "", 0, "", 0, 0)
+		for _, stats := range []struct {
+			rawINT, capBonus, effectiveINT, mana int
+		}{
+			{0, 0, 0, tc.power},
+			{500, 0, 400, tc.powerAt400},
+			{500, 100, 500, tc.powerAt500},
+		} {
+			t.Run(fmt.Sprintf("%s at %d effective INT", tc.name, stats.effectiveINT), func(t *testing.T) {
+				c := newDraughtAlchemist(t)
+				c.p.Int = stats.rawINT
+				c.p.CMEffects[cmSlotCap+int(StatInt-StatStr)] = stats.capBonus
+				if got := c.p.StatNow(StatInt); got != stats.effectiveINT {
+					t.Fatalf("effective INT = %d, want %d", got, stats.effectiveINT)
+				}
+				c.p.FireR, c.p.ColdR, c.p.LightningR, c.p.ArcaneR, c.p.DiseaseR = 315, 315, 315, 315, 315
+				c.w.TickCount, c.w.regenAt = 50, c.at(-5*time.Second) // next regen in one second
+				if refusal := c.use(t, drink, 0, 0); refusal != "" {
+					t.Fatalf("drink refused: %s", refusal)
+				}
+				if c.p.Power != stats.mana || c.p.HP != 5000-tc.hp {
+					t.Fatalf("on use: %d mana, %d HP; want %d mana, %d HP", c.p.Power, c.p.HP, stats.mana, 5000-tc.hp)
+				}
+				c.p.Int = 100 // the draught keeps the INT it had when drunk
+				ticks := []time.Duration{0}
+				for elapsed := 100 * time.Millisecond; elapsed <= 25*time.Second; elapsed += 100 * time.Millisecond {
+					before := c.p.Power
+					c.stepDraughtClock(elapsed)
+					if delta := c.p.Power - before; delta != 0 {
+						ticks = append(ticks, elapsed)
+						if delta != stats.mana {
+							t.Errorf("at %s: gained %d mana, want %d", elapsed, delta, stats.mana)
+						}
 					}
 				}
-			}
-			if !slices.Equal(ticks, want) || c.p.HP != 5000-tc.hp || len(c.p.Effects) != 0 {
-				t.Fatalf("ticks %v, HP %d, %d effects; want %v, %d HP, no effects", ticks, c.p.HP, len(c.p.Effects), want, 5000-tc.hp)
-			}
-		})
+				if !slices.Equal(ticks, want) || c.p.HP != 5000-tc.hp || len(c.p.Effects) != 0 {
+					t.Fatalf("ticks %v, HP %d, %d effects; want %v, %d HP, no effects", ticks, c.p.HP, len(c.p.Effects), want, 5000-tc.hp)
+				}
+			})
+		}
 	}
 }
 
@@ -101,8 +121,8 @@ func TestDraughtWaitsForRegenWhenPowerBuffIsActive(t *testing.T) {
 		{name: "refresh the same draught", prior: infused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := newCaster(t)
-			c.p.Class, c.p.HP, c.p.MaxHP, c.p.Power, c.p.MaxPower = 14, 5000, 5000, 0, 10000
+			c := newDraughtAlchemist(t)
+			c.p.Int = 0
 			if tc.prior.PatternID == 0 {
 				c.w.addEffectLocked(c.p, &ActiveEffect{SpellID: 100, Name: "Clarity", PowerTick: 40,
 					Until: c.at(30 * time.Second), NextTick: c.at(6 * time.Second)}, c.at(-time.Second))
@@ -111,6 +131,8 @@ func TestDraughtWaitsForRegenWhenPowerBuffIsActive(t *testing.T) {
 			}
 			c.w.regenAt = c.at(0) // next regen in six seconds
 			before := c.p.Power
+			c.p.Int = 500
+			c.p.CMEffects[cmSlotCap+int(StatInt-StatStr)] = 100
 			if refusal := c.use(t, infused, 0, 0); refusal != "" {
 				t.Fatalf("Infused Draught refused: %s", refusal)
 			}
@@ -121,6 +143,7 @@ func TestDraughtWaitsForRegenWhenPowerBuffIsActive(t *testing.T) {
 			if ae.SpellID != PotionEffectID(50028) || c.p.Power != before || ae.Ticks != 4 {
 				t.Fatalf("on refresh: %d mana gained, %d ticks left for %q", c.p.Power-before, ae.Ticks, ae.Name)
 			}
+			c.p.Int = 0
 			for elapsed := 100 * time.Millisecond; elapsed <= 25*time.Second; elapsed += 100 * time.Millisecond {
 				before := c.p.Power
 				c.stepDraughtClock(elapsed)
@@ -130,7 +153,7 @@ func TestDraughtWaitsForRegenWhenPowerBuffIsActive(t *testing.T) {
 				}
 				wantPower := 0
 				if elapsed%RegenInterval == 0 && pulses <= 4 {
-					wantPower = 800
+					wantPower = 1550
 					if pulses <= len(tc.otherTicks) {
 						wantPower += tc.otherTicks[pulses-1]
 					}
@@ -184,14 +207,15 @@ func TestDraughtUsesStandardPoisonResistance(t *testing.T) {
 				rolls = rolls[1:]
 				return n
 			}
-			c := newCaster(t)
-			c.p.Class, c.p.HP, c.p.MaxHP, c.p.Power, c.p.MaxPower = 14, 5000, 5000, 0, 10000
+			c := newDraughtAlchemist(t)
+			c.p.Int = 500
+			c.p.CMEffects[cmSlotCap+int(StatInt-StatStr)] = 100
 			c.p.PoisonR = tc.pr
 			if refusal := c.use(t, infused, 0, 0); refusal != "" {
 				t.Fatalf("drink refused: %s", refusal)
 			}
-			if hp, power := c.p.HP, c.p.Power; hp != 5000-tc.hit || power != 800 || len(rolls) != 0 {
-				t.Fatalf("HP %d, mana %d, %d rolls left; want HP %d, mana 800 and no rolls left", hp, power, len(rolls), 5000-tc.hit)
+			if hp, power := c.p.HP, c.p.Power; hp != 5000-tc.hit || power != 1550 || len(rolls) != 0 {
+				t.Fatalf("HP %d, mana %d, %d rolls left; want HP %d, mana 1550 and no rolls left", hp, power, len(rolls), 5000-tc.hit)
 			}
 			if tc.pr < 0 {
 				c.p.HP = tc.hit // listed cost is survivable, the lowered-resist hit is not
@@ -200,5 +224,18 @@ func TestDraughtUsesStandardPoisonResistance(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDraughtKeepsExplicitManaModifier(t *testing.T) {
+	c := newCaster(t)
+	c.p.Int = 200
+	c.p.Power = 0
+	drink := NewPotionEffect(50023, "Watery Draught", "Self, Decrease Hitpoints by 90, Increase Power per tic by 75 ; Increase 20% based on INT, 18sec", "", 0, "", 0, 0)
+	if refusal := c.use(t, drink, 0, 0); refusal != "" {
+		t.Fatalf("drink refused: %s", refusal)
+	}
+	if c.p.Power != 115 || c.p.HP != 410 {
+		t.Fatalf("on use: %d mana and %d HP, want 115 mana and 410 HP", c.p.Power, c.p.HP)
 	}
 }

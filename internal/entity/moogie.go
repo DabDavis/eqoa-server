@@ -73,14 +73,12 @@ func (w *World) MoogieClear(sess *session.Session) (name string, n int, ok bool)
 	return p.Name, n, true
 }
 
-// MoogieResetID is the lockout of Mr. Moogie's reset itself (a GM's petition 1444: "allow the
-// player to reset all of their ability cool downs ... can only be used on a player once every 10
-// minutes"): a lockout of no spell (an id no ability has), shown on no ability, so it is kept as every
-// lockout is over a logout (charlockouts: lockoutsave.go) and a restart that keeps the sessions (keep.go),
-// on the wall clock; MoogieResetEvery is how often a character may have it.
+// MoogieResetID identifies the cooldown for Mr. Moogie's player-selected reset
+// (petition 1444). It uses no spell and shows no badge. Like other lockouts,
+// its expiry is saved across logout and restarts that preserve sessions.
 const (
 	MoogieResetID    = -1444
-	MoogieResetEvery = 10 * time.Minute
+	MoogieResetEvery = 2 * time.Minute
 )
 
 // MoogieReset clears a living player's ability cooldowns and returns the player's

@@ -240,6 +240,11 @@ function stepsEditor(obj, worlds) {
     } else if (e.do === 'teleport') {
       if (e.world === undefined) e.world = 0;
       fields.push(...placeFields());
+      fields.push(field('', flag(e, 'wakers_only', 'Only characters credited with the kill that started this trigger')));
+      if (e.wakers_only) {
+        fields.push(field('Except quest', num(e, 'unless_quest', { min: 0 }), 'optional quest ID'),
+          field('Except step', num(e, 'unless_step', { min: 0 }), 'players at or past this step in the active quest stay'));
+      }
     } else if (e.do === 'spawn') {
       fields.push(field('Whom', npcInput(e, 'npc', 'the NPC to copy'), 'copies of it, as it is named in the game', true),
         field('How many', num(e, 'count', { min: 1, max: 50 }), '1 to 50'),

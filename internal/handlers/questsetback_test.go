@@ -91,7 +91,7 @@ func TestOnFailProblems(t *testing.T) {
 	for _, tc := range []struct{ steps, want string }{
 		{`[{"do":"awaitkill","npc":"a","seconds":5,"fail":"x","onfail":[{"do":"questset","quest":5,"step":2,"from":4}]}]`, ""},
 		{`[{"do":"awaitkill","npc":"a","seconds":5,"onfail":[{"do":"questset","quest":5,"step":2,"from":4}]}]`, "onfail is a fail's"},
-		{`[{"do":"awaitkill","npc":"a","seconds":5,"fail":"x","onfail":[{"do":"broadcast","text":"y"}]}]`, "questsets alone"},
+		{`[{"do":"awaitkill","npc":"a","seconds":5,"fail":"x","onfail":[{"do":"broadcast","text":"y"}]}]`, "questset or restart"},
 		{`[{"do":"awaitkill","npc":"a","seconds":5,"fail":"x","onfail":[{"do":"questset","quest":5,"step":2,"from":2}]}]`, "is its step"},
 		{`[{"do":"awaitkill","npc":"a","seconds":5},{"do":"awaitkill","npc":"a","seconds":5,"keep":true}]`, ""},
 		{`[{"do":"awaitdead","keep":true}]`, "keep is an awaitkill's"},

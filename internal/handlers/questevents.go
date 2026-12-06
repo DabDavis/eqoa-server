@@ -916,7 +916,11 @@ func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, name
 		return false
 	}
 	for _, n := range names {
-		if !q.gw.SpawnOnlyNamed(n) {
+		// the step before's own NPC turned hostile counts as out of the
+		// world: its friendly original is no creature to kill (Heirloom
+		// petition 4104: Gnadriin's weary adventurer talked to at step 7,
+		// four of him hostile at step 8; a death lost them for good)
+		if !q.gw.SpawnOnlyNamed(n) && !strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(prev.Target)) {
 			return false
 		}
 	}

@@ -1250,6 +1250,7 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 	if damage < 0 && npc.Threats[attackerID] <= 0 {
 		return // nothing on its list to take from (hatefloor.go)
 	}
+	npc.questWeakenHP = 0                           // an encounter's pre-pull potion is too late
 	w.wakeNPCLocked(npc)                            // a fight, and its regeneration's count after it (npcsets.go)
 	npc.regenAt, npc.healing = time.Time{}, false   // in a fight: its clock out of one starts again after it (npcregen.go)
 	w.noteHateLocked(npc, attackerID)               // who held its hate, for a Hardcore character's kill (hcrules.go)

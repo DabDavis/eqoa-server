@@ -269,6 +269,7 @@ type QuestSpawnPlace struct {
 	// Untouchable: the NPC bit set, attacking no one and hurt by no one (a
 	// sight, not a fight). Neither: the copy as its original is.
 	Hostile, Untouchable bool
+	UnweakenedHPPercent  int
 }
 
 // questPlaceStep is how far apart the copies of a spawn of several at a place
@@ -305,6 +306,11 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 	}
 	c := w.spawnCopyLocked(t, x, y, z, facing, at.World)
 	c.QuestSpawn = true
+	if at.UnweakenedHPPercent > 100 {
+		c.questWeakenHP = c.MaxHP
+		c.MaxHP = c.MaxHP * at.UnweakenedHPPercent / 100
+		c.HP = c.MaxHP
+	}
 	switch {
 	case at.Untouchable:
 		c.NPCType |= 0x80
@@ -316,6 +322,21 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 		}
 	}
 	return c.ServerID, t.Name, true
+}
+
+// WeakenQuestSpawn applies a carried quest potion once before anyone fights
+// the spawn. Combat and weakening use the same world lock.
+func (w *World) WeakenQuestSpawn(id EntityID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := w.NPCs[id]
+	if n == nil || n.Dead || n.questWeakenHP == 0 || n.CurrentEnemy != 0 || len(n.Threats) != 0 {
+		return false
+	}
+	n.MaxHP = n.questWeakenHP
+	n.HP = min(n.HP, n.MaxHP)
+	n.questWeakenHP = 0
+	return true
 }
 
 // npcNearestNamedLocked is the original a quest's spawn at a place copies: "#n"

@@ -108,6 +108,11 @@ type questSpawn struct {
 	// fought is when it was last seen in a fight past its time (zero: not
 	// seen so): a fight is never cut off (spawnFightGrace)
 	fought time.Time
+	// An expired copy that must be reported to an NPC remains in the
+	// list with id zero until it is raised again.
+	retryNPC   string
+	retryDelay time.Duration
+	retryAt    time.Time
 }
 
 // spawnFightGrace is how long a timed spawn past its time stays after its
@@ -164,6 +169,8 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
 			q.spawnLocked(p, c, qu, spawnStep, e, false)
+		case database.EventWeaken:
+			q.weakenSpawnLocked(sess, p, c, qu.ID, step, e)
 		case database.EventAttack:
 			q.attackLocked(p, qu, step, e)
 		case database.EventVisual:
@@ -407,7 +414,13 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 			return
 		}
 	}
+	owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, step, []database.QuestEvent{e})
+	if retry && !q.spawnRetryReadyLocked(owner, index) {
+		return
+	}
+	from := len(q.spawns[c.serverID])
 	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n, afterRestart)
+	q.finishSpawnRetryLocked(owner, index, retry, c.serverID, from)
 }
 
 // mateSpawnStandsLocked is the name of a group mate of p (a raid's too) other
@@ -454,6 +467,43 @@ func (q *QuestEngine) groupSpawnOfStandsLocked(serverID uint32, npcs []string) b
 	return false
 }
 
+// weakenSpawnLocked recognizes either epic route's copy when the players are
+// grouped. A potion never affects a copy summoned by a different party.
+func (q *QuestEngine) weakenSpawnLocked(sess *session.Session, p *entity.Player, c *questChar, quest, step int, e database.QuestEvent) {
+	if q.gw == nil || e.RequiredItem <= 0 {
+		return
+	}
+	legacy := false
+	if cq := c.quests[quest]; cq != nil && e.LegacyHandInStep > 0 && e.LegacyHandInStep < cq.Step {
+		_, chose := database.ParsePicks(cq.Picks)[e.LegacyHandInStep]
+		legacy = !chose
+	}
+	if !legacy && len(q.notHeldLocked(p, []database.ItemCount{{PatternID: e.RequiredItem, Count: 1}})) > 0 {
+		return
+	}
+	apply := func(owner uint32, eligible func(questSpawn) bool) bool {
+		for _, s := range q.spawns[owner] {
+			if eligible(s) && strings.EqualFold(s.npc, e.NPC) && q.gw.WeakenQuestSpawn(s.id) {
+				q.popupLocked(sess, c, e.Text, e.Answer)
+				return true
+			}
+		}
+		return false
+	}
+	if apply(c.serverID, func(s questSpawn) bool { return s.quest == quest && s.step == step }) {
+		return
+	}
+	members := q.gw.GroupMembers
+	if q.mates != nil {
+		members = q.mates
+	}
+	for _, mate := range members(p) {
+		if mate != nil && mate.CharServerID != c.serverID && apply(mate.CharServerID, func(s questSpawn) bool { return s.group }) {
+			return
+		}
+	}
+}
+
 // eventNPCs is the NPCs spawn events name.
 func eventNPCs(evs []database.QuestEvent) []string {
 	out := make([]string, 0, len(evs))
@@ -483,13 +533,17 @@ func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *databa
 	}
 	world, _, _, _, inWorld := q.gw.PlayerPlace(p)
 	placed := (e.X != 0 || e.Z != 0) && (afterRestart || inWorld && int(world) == e.World)
+	if !placed && e.UnweakenedHPPercent > 0 {
+		return // this encounter has no fallback at the player's current place
+	}
 	for i := from; i < upto; i++ {
 		var id entity.EntityID
 		var name string
 		var ok bool
 		if placed {
 			id, name, ok = q.gw.SpawnForQuestAt(strings.TrimSpace(e.NPC), p, entity.QuestSpawnPlace{World: uint8(e.World),
-				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable}, i, n)
+				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable,
+				UnweakenedHPPercent: e.UnweakenedHPPercent}, i, n)
 		} else {
 			id, name, ok = q.gw.SpawnForQuestOf(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, i, n)
 			if ok && e.Untouchable {
@@ -507,7 +561,11 @@ func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *databa
 			q.spawns = map[uint32][]questSpawn{}
 		}
 		q.spawns[c.serverID] = append(q.spawns[c.serverID], questSpawn{id: id, quest: qu.ID, step: step,
-			until: time.Now().Add(life), npc: strings.TrimSpace(e.NPC), group: e.Group})
+			until: time.Now().Add(life), npc: strings.TrimSpace(e.NPC), group: e.Group,
+			retryNPC: e.RetryNPC, retryDelay: time.Duration(e.RetryMinutes * float64(time.Minute))})
+		if e.UnweakenedHPPercent > 0 {
+			q.refreshWeakenNearLocked(p, c, e)
+		}
 		log.Printf("Quests: %q step %d spawned %q (%d) for %s", qu.Name, step, name, id, p.Name)
 	}
 }
@@ -611,10 +669,19 @@ func (q *QuestEngine) expireSpawns() {
 		away := q.sessionOf == nil || q.sessionOf(id) == nil
 		keep := list[:0]
 		for _, s := range list {
+			if s.id == 0 {
+				keep = append(keep, s)
+				continue
+			}
 			// its character gone, it goes (its fight was theirs); its time up
 			// with them here, never mid-fight
 			if away || (now.After(s.until) && !timedSpawnHolds(q.gw != nil && q.gw.NPCFighting(s.id), &s.fought, now)) {
+				missed := s.retryNPC != "" && q.gw != nil && q.gw.NPCAlive(s.id)
 				q.despawn(s)
+				if missed {
+					s.id = 0
+					keep = append(keep, s)
+				}
 				continue
 			}
 			keep = append(keep, s)
@@ -854,6 +921,10 @@ func (q *QuestEngine) respawnLost() {
 			if groupSpawns(evs) && q.mateSpawnStandsLocked(p, c, qu.ID, st.Step, eventNPCs(evs)...) != "" {
 				continue // its group's stand: the group fights those
 			}
+			owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, st.Step, evs)
+			if retry && !q.spawnRetryReadyLocked(owner, index) {
+				continue
+			}
 			world, x, _, z, ok := q.gw.PlayerPlace(p)
 			if !ok {
 				continue
@@ -877,6 +948,7 @@ func (q *QuestEngine) respawnLost() {
 			if afterRestart {
 				q.restorePortsLocked(id, qu.ID, st.Step, from) // as the restart found them (questrune.go)
 			}
+			q.finishSpawnRetryLocked(owner, index, retry, c.serverID, from)
 		}
 		if owed != nil {
 			delete(q.owedPorts, id) // the rest dropped with the owed spawns

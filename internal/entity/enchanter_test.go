@@ -128,7 +128,7 @@ func clarityLine(id int, name, line string) CastSpell {
 // (17) does nothing and the caster is told; Lucidity (25) replaces Clarity
 // with no tick at once; Empathy (33), the Empathy CM's (the group slot: the
 // Ability Stacking Guide's third exception), goes on beside Lucidity, and
-// Empathic Tranquility (40) replaces Empathy, Lucidity left; the controls:
+// Empathic Tranquility (40) goes on beside both; the controls:
 // Mana Flow, not of the line, goes on beside them, and with nothing of the
 // line on, Clarity ticks at its landing.
 func TestTheClarityLineIsOneAtATime(t *testing.T) {
@@ -160,11 +160,11 @@ func TestTheClarityLineIsOneAtATime(t *testing.T) {
 		t.Errorf("Empathy beside Lucidity (the group slot): effects %v; want both", names)
 	}
 	c.land(t, clarityLine(701134, "Empathic Tranquility", "Group, Increase Power per tic by 40, 15min"), c.me, 25*time.Second)
-	if names := effectNamesOf(c.p); len(names) != 2 || names[0] != "Lucidity" || names[1] != "Empathic Tranquility" {
-		t.Errorf("Empathic Tranquility over Empathy: effects %v; want Lucidity and Empathic Tranquility", names)
+	if names := effectNamesOf(c.p); len(names) != 3 || names[0] != "Lucidity" || names[1] != "Empathy" || names[2] != "Empathic Tranquility" {
+		t.Errorf("Empathic Tranquility alongside Empathy: effects %v; want Lucidity, Empathy and Empathic Tranquility", names)
 	}
 	c.land(t, clarityLine(700755, "Mana Flow", "Group, Increase Power per tic by 200 ; Increase 50% based on CHA, 24sec"), c.me, 30*time.Second)
-	if len(c.p.Effects) != 3 {
+	if len(c.p.Effects) != 4 {
 		t.Errorf("Mana Flow (control) beside them: %+v", c.p.Effects)
 	}
 }

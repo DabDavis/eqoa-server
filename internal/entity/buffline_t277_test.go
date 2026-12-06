@@ -126,7 +126,7 @@ func TestT277AlchemistAndShamanLines(t *testing.T) {
 
 // 3. Enchanter PoT: "they can use that buff in their group ability slot and still use the single target ability
 // that was upgraded": Tranquility (single, stack 1) and Empathic Tranquility or Empathy (the Empathy CM's, stack 3)
-// both count; the controls: two of one slot do not (Clarity under Tranquility, Empathy and Empathic Tranquility).
+// both count. Empathy also counts alongside each Empathic group rank in either order.
 func TestT277EnchanterPoTSlots(t *testing.T) {
 	tranq := t277Stat(700826, 60, 1, "Tranquility", "target", 1, "pot:23")
 	empathic := t277Stat(701134, 60, 2, "Empathic Tranquility", "group", 3, "pot:23")
@@ -138,7 +138,29 @@ func TestT277EnchanterPoTSlots(t *testing.T) {
 			t.Errorf("%s then %s: %v, PoT %d; want both, 46", pair[0].Name, pair[1].Name, got, c.p.Mods.PoT)
 		}
 	}
-	for _, pair := range [][2]CastSpell{{tranq, clarity}, {empathy, empathic}} {
+	breeze := t277Stat(700861, 12, 2, "Empathic Breeze", "group", 3, "pot:2")
+	intuition := t277Stat(700886, 20, 2, "Empathic Intuition", "group", 3, "pot:5")
+	groupClarity := t277Stat(700958, 34, 2, "Empathic Clarity", "group", 3, "pot:10")
+	lucidity := t277Stat(701023, 49, 2, "Empathic Lucidity", "group", 3, "pot:16")
+	for _, group := range []struct {
+		spell CastSpell
+		power int
+	}{{breeze, 2}, {intuition, 5}, {groupClarity, 10}, {lucidity, 16}, {empathic, 23}} {
+		for _, pair := range [][2]CastSpell{{empathy, group.spell}, {group.spell, empathy}} {
+			c, got := t277Both(t, pair[0], pair[1])
+			if want := 23 + group.power; len(got) != 2 || c.p.Mods.PoT != want {
+				t.Errorf("%s then %s: %v, PoT %d; want both and %d", pair[0].Name, pair[1].Name, got, c.p.Mods.PoT, want)
+			}
+		}
+	}
+	c, _ := t277Both(t, tranq, empathic)
+	c.castOn(t, empathy, 20*time.Second)
+	if got := c.effectNames(); len(got) != 3 || c.p.Mods.PoT != 69 {
+		t.Errorf("Empathy beside Tranquility and Empathic Tranquility: %v, PoT %d; want all three and 69", got, c.p.Mods.PoT)
+	}
+
+	song := t277Stat(179, 29, 2, "Power Twist", "group", 3, "pot:76")
+	for _, pair := range [][2]CastSpell{{tranq, clarity}, {breeze, empathic}, {empathy, song}, {song, empathy}} {
 		if _, got := t277Both(t, pair[0], pair[1]); len(got) != 1 {
 			t.Errorf("control: %s then %s: %v, want one", pair[0].Name, pair[1].Name, got)
 		}

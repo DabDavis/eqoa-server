@@ -236,7 +236,8 @@ function stepsEditor(obj, worlds) {
       fields.push(field('Items', itemsInput(e, 'items'), 'to each player it reaches', true));
     } else if (e.do === 'visual') {
       fields.push(field('Visual', text(e, 'fx', { placeholder: '0x1DAEB5B6', class: 'mono' }), 'a 0x00B1 DictID (the Spell visuals page lists them)'),
-        field('Casting part', num(e, 'seconds', { min: 0, max: 30, step: 0.1 }), 'seconds'));
+        field('Casting part', num(e, 'seconds', { min: 0, max: 30, step: 0.1 }), 'seconds'),
+        field('', flag(e, 'pc_only', 'PC only: an extra visual for PC clients playing more than 24 at once; a PS2 never gets it')));
     } else if (e.do === 'teleport') {
       if (e.world === undefined) e.world = 0;
       fields.push(...placeFields());

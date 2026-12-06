@@ -1174,9 +1174,25 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		return e.giveLocked(r, s)
 	case database.TriggerVisual:
 		fx, _ := database.ParseVisualID(s.FX)
+		cast := time.Duration(s.Seconds * float64(time.Second))
+		if s.PCOnly {
+			// an extra visual (entity/extrafx.go): to the clients that play
+			// more than the game's 24 at once, never to a PS2
+			n, sent, now := 0, 0, e.now()
+			for _, m := range e.audience(r) {
+				if m.dead {
+					continue
+				}
+				if k, ok := e.gw.PlayExtraVisualOn(m.sess, fx, cast, now); ok {
+					n++
+					sent += k
+				}
+			}
+			return fmt.Sprintf("visual 0x%08X on %s, PC only (%d sent)", fx, players(n), sent)
+		}
 		n := 0
 		for _, m := range e.audience(r) {
-			if !m.dead && e.gw.PlayVisualOn(m.sess, fx, time.Duration(s.Seconds*float64(time.Second))) {
+			if !m.dead && e.gw.PlayVisualOn(m.sess, fx, cast) {
 				n++
 			}
 		}

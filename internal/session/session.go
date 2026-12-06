@@ -320,6 +320,15 @@ type Session struct {
 	// older build) or stopped, is sent the retail body alone.
 	numberTags uint8
 
+	// spellFX is the spell visuals the client said it plays at once
+	// (protocol.OpcodeSpellFXAnswer, handlers/extrafx.go): past RetailSpellFX
+	// it is sent the extra visuals (entity/extrafx.go), spellFXRoom and
+	// spellFXAt the room it has left for them this second (spellfx.go). 0, a
+	// client that never answered (a PS2, an older build), is sent none.
+	spellFX     uint8
+	spellFXRoom float64
+	spellFXAt   time.Time
+
 	// npcTints: the client answered the NPC tints' offer 1
 	// (protocol.OpcodeNPCTintsAnswer, handlers/npctint.go), so it is sent the
 	// NPCs' body tints (entity/npctint.go) whenever they differ from

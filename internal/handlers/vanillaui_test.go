@@ -30,6 +30,7 @@ var qolOffers = []protocol.GameOpcode{
 	protocol.OpcodeBestiary,          // the bestiary (bestiary.go): none where the QoL additions are off
 	protocol.OpcodeSurnameOffer,      // the surnames on the name plates (surname.go)
 	protocol.OpcodeLoreBooks,         // the lore books' window (librarian.go), where a server has books
+	protocol.OpcodeSpellFXOffer,      // the extra spell visuals (extrafx.go)
 }
 
 // bestiaryKept has the bestiary offered for one test (a server with a database keeps

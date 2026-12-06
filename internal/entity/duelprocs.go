@@ -118,6 +118,7 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 // duelProcsLocked runs p's procs after its melee hit on the mark (the file's doc); it reports the
 // duel over, or the pet hit out of it.
 func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (proc.go's procTogether)
 	sess := w.findSessionByEntityIDLocked(p.ServerID)
 	hits, resisted := procRollsOf(p.Effects, p.StatNow, p.Level, m.level(), 0, func() bool { return false }, now, procIntn)
 	if resisted > 0 {

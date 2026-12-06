@@ -121,6 +121,9 @@ type EffectRules struct {
 	// hit on a creature that carries a lasting harmful spell of the bearer's
 	// (SpellEffect.DebuffedPct, proc.go)
 	ProcDebuffedPct int `json:",omitempty"`
+	// ProcTogether: its offensive procs (hits, heals, spell procs) fire on one
+	// roll a hit, each resisted on its own (proc.go's procTogether)
+	ProcTogether bool `json:",omitempty"`
 	// Disguise: the factions do not attack the bearer on sight
 	// (workbookmore.go)
 	Disguise bool `json:",omitempty"`
@@ -182,7 +185,8 @@ func (d *SpellDef) healsOverTime() bool {
 // rulesOf is a cast's rules for what lasts of it.
 func rulesOf(d *SpellDef) EffectRules {
 	r := EffectRules{DispelOnCast: d.DispelOnCast, DispelOnContact: d.DispelOnContact, Harm: d.Harmful, Twice: d.Workbook && d.healsOverTime(), Stance: d.Stance,
-		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost}
+		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost,
+		ProcTogether: d.ProcTogether}
 	for _, e := range d.Effects {
 		if e.Resist != StatNone {
 			r.Resist = e.Resist
@@ -921,12 +925,18 @@ func (w *World) procHealsLocked(p *Player, npc *NPC, defense bool, now time.Time
 		if r.ProcHealUndead && (npc == nil || !w.undeadLocked(npc)) {
 			continue
 		}
-		chance := r.ProcHealChance
-		if chance <= 0 {
-			chance = procChancePct(p.StatNow(StatInt))
-		}
-		if procIntn(100) >= chance {
-			continue
+		if !defense && r.ProcTogether {
+			if !ae.procTogether(p.StatNow, procIntn) {
+				continue // a together effect's heal fires with its other parts (proc.go)
+			}
+		} else {
+			chance := r.ProcHealChance
+			if chance <= 0 {
+				chance = procChancePct(p.StatNow(StatInt))
+			}
+			if procIntn(100) >= chance {
+				continue
+			}
 		}
 		n := r.ProcHeal
 		if r.ProcHealScale != StatNone && r.ProcHealScalePct != 0 {

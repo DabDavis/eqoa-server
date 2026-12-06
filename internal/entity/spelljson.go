@@ -171,6 +171,8 @@ type effectJSON struct {
 	RezPct          float64       `json:"rez_pct"`
 	Mitigation      *mitigateJSON `json:"mitigation"`
 	Procs           []effectJSON  `json:"procs"`
+	// Together: a proc effect's procs fire on one roll a hit (proc.go's procTogether)
+	Together bool `json:"together"`
 	// Radius is a proc heal's reach round its bearer with scope "group"
 	// (ProcHealGroup; board 1659), 30 where it gives none
 	Radius float64 `json:"radius,omitempty"`
@@ -1048,6 +1050,9 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 		return
 	}
 	firstHit := -1 // d.Effects' index of this proc buff's first offensive hit, -1 none yet
+	if e.Together {
+		d.ProcTogether = true // Live petition 5862 (Garrak): its procs fire together (proc.go)
+	}
 	for _, p := range e.Procs {
 		on := strings.ToLower(strings.TrimSpace(p.On))
 		def := on == "defense" || on == "defence" || (on == "" && kind == "def_proc")

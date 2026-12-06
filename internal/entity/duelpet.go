@@ -55,6 +55,7 @@ func (w *World) duelPetHurtLocked(d *Duel, ps *petState, m duelMark, n int, now 
 // template's (petTemplateProcLocked's dice and figure) and its effects' (petProcsLocked's: a
 // pet's stats its INT's stand-in). It reports the duel over, or the mark's pet out of it.
 func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (proc.go's procTogether)
 	pet := ps.npc
 	if ps.tmpl != nil {
 		tm := ps.tmpl.tmpl

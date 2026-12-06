@@ -303,6 +303,9 @@ type SpellDef struct {
 	// ProcChance and ProcRound are its proc's own chance and its most a round
 	// (EffectRules, weaponproc.go's forms), 0 for the rule of every proc
 	ProcChance, ProcRound int
+	// ProcTogether: its offensive procs fire together, on one roll a hit, each
+	// still resisted on its own (the proc effect's "together": proc.go)
+	ProcTogether bool
 	// ProcChanceFrom and ProcChanceMost are its proc's chance by its bearer's DEX in place of ProcChance (a form's of
 	// a weapon whose chance DEX raises: WeaponProc.ChanceFrom), 0 none
 	ProcChanceFrom, ProcChanceMost int

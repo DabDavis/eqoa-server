@@ -115,12 +115,18 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense boo
 			if ps.Defense != defense || !standing() || p.IsDead() || (ps.Undead && !undead()) {
 				continue
 			}
-			chance := ps.Chance
-			if chance <= 0 {
-				chance = procChancePct(p.StatNow(StatInt))
-			}
-			if procIntn(100) >= chance {
-				continue
+			if !ps.Defense && ae.Rules.ProcTogether {
+				if !ae.procTogether(p.StatNow, procIntn) {
+					continue // a together effect's spell procs fire on its one roll a hit (proc.go)
+				}
+			} else {
+				chance := ps.Chance
+				if chance <= 0 {
+					chance = procChancePct(p.StatNow(StatInt))
+				}
+				if procIntn(100) >= chance {
+					continue
+				}
 			}
 			var own, on []SpellEffect
 			for _, e := range ps.Effects {

@@ -245,6 +245,9 @@ func heroicRows(t *testing.T, db *SQLiteDB, items, masteries, spells string) str
 const (
 	nagafenItems = "995301,995302,995303,995304,995305,995306,995307,995308,995309"
 	twinsItems   = "995310,995311,995312,995313,995314,995315,995316,995317,995318"
+	// the stones' spells, then the relics' buffs
+	nagafenSpells = "789901,789903,789904,789905,789906"
+	twinsSpells   = "789902,789907,789908,789909,789910"
 )
 
 // The twins' rewards are Nagafen's in lightning, under ids and names of their
@@ -276,6 +279,13 @@ func TestHeroicMarksCatalog(t *testing.T) {
 		for _, role := range set.Roles {
 			once(ids, role.MarkID, role.MarkName)
 			once(ids, role.RelicID, role.RelicName)
+			if role.BuffSpell <= 0 || spells[role.BuffSpell] {
+				t.Errorf("%s's buff spell %d is missing or used twice", role.RelicName, role.BuffSpell)
+			}
+			spells[role.BuffSpell] = true
+			if !strings.HasPrefix(role.RelicDescription, fmt.Sprintf("Use for %d hour: ", HeroicRelicHours)) {
+				t.Errorf("%s does not say it is a Use of an hour: %q", role.RelicName, role.RelicDescription)
+			}
 			if n := utf8.RuneCountInString(role.RelicDescription); n == 0 || n > 255 {
 				t.Errorf("%s's description has %d characters", role.RelicName, n)
 			}
@@ -307,7 +317,7 @@ func TestHeroicMarksCatalog(t *testing.T) {
 	for i, role := range sets[1].Roles {
 		was := sets[0].Roles[i]
 		role.MarkID, role.MarkName = was.MarkID, was.MarkName
-		role.RelicID, role.RelicName, role.RelicDescription = was.RelicID, was.RelicName, was.RelicDescription
+		role.RelicID, role.RelicName, role.RelicDescription, role.BuffSpell = was.RelicID, was.RelicName, was.RelicDescription, was.BuffSpell
 		if !reflect.DeepEqual(role, was) {
 			t.Errorf("the twins' %s role %+v is not Nagafen's %+v", role.Name, role, was)
 		}
@@ -338,10 +348,10 @@ func TestHeroicMarksInstallBesideNagafens(t *testing.T) {
 		995302: {"Nagafen's Mark of Brawn", "A melee mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
 		995303: {"Nagafen's Mark of Wisdom", "A healer mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
 		995304: {"Nagafen's Mark of Intellect", "A caster mark from Heroic Lord Nagafen. Spend it at the Heroic Raids board."},
-		995305: {"Nagafen's Steelfire Ring", "Your landed auto attacks have a 25% chance to add the threat of Bait."},
-		995306: {"Nagafen's Emberblade Ring", "Your landed auto attacks have a 25% chance to deal 25 fire damage."},
-		995307: {"Nagafen's Hearthfire Ring", "Your heals gain 5% of your charisma."},
-		995308: {"Nagafen's Wildfire Ring", "Your damaging spells have a 50% chance to deal 75 fire damage on landing."},
+		995305: {"Nagafen's Steelfire Ring", "Use for 1 hour: landed auto attacks have a 25% chance to add the threat of Bait."},
+		995306: {"Nagafen's Emberblade Ring", "Use for 1 hour: landed auto attacks have a 25% chance to deal 25 fire damage."},
+		995307: {"Nagafen's Hearthfire Ring", "Use for 1 hour: your heals gain 5% of your charisma."},
+		995308: {"Nagafen's Wildfire Ring", "Use for 1 hour: damaging spells have a 50% chance to deal 75 fire damage on landing."},
 		995309: {"Solusek Bridge Stone", "Use to travel to the bridge in Solusek's Eye. 50 charges. 2-second cast."},
 	} {
 		var got [2]string
@@ -349,22 +359,22 @@ func TestHeroicMarksInstallBesideNagafens(t *testing.T) {
 			t.Errorf("item %d is %q, want %q (%v)", id, got, want, err)
 		}
 	}
-	nagafen := func() string { return heroicRows(t, db, nagafenItems, "211,29211", "789901") }
+	nagafen := func() string { return heroicRows(t, db, nagafenItems, "211,29211", nagafenSpells) }
 	before := nagafen()
-	if n := strings.Count(before, "\n"); n != 9+2+1+1+1+1+1 {
+	if n := strings.Count(before, "\n"); n != 9+2+5+5+1+1+5 {
 		t.Fatalf("Nagafen's records: %d\n%s", n, before)
 	}
 	heroicMarkSets = all
 	install()
-	twins := heroicRows(t, db, twinsItems, "141,29141", "789902")
-	if n := strings.Count(twins, "\n"); n != 9+2+1+1+1+1+1 {
+	twins := heroicRows(t, db, twinsItems, "141,29141", twinsSpells)
+	if n := strings.Count(twins, "\n"); n != 9+2+5+5+1+1+5 {
 		t.Fatalf("the twins' records: %d\n%s", n, twins)
 	}
 	install()
 	if got := nagafen(); got != before {
 		t.Errorf("Nagafen's records changed:\n%s\nwas:\n%s", got, before)
 	}
-	if got := heroicRows(t, db, twinsItems, "141,29141", "789902"); got != twins {
+	if got := heroicRows(t, db, twinsItems, "141,29141", twinsSpells); got != twins {
 		t.Errorf("a second install changed the twins' records:\n%s\nwas:\n%s", got, twins)
 	}
 	for _, want := range []struct {
@@ -406,6 +416,10 @@ func TestHeroicMarksInstallRefusesAConflict(t *testing.T) {
 		"spell": `INSERT INTO spellpattern (spellid,abilitylvl,unk2,unk3,range,casttime,power,iconColor,icon,scope,recast,eqprequire,spellname,spelldesc)
 			VALUES (789902,1,0,0,0,0,0,0,0,0,0,0,'Spark','')`,
 		"destination": `INSERT INTO spellgates (spell,kind,place,world,x,y,z,source) VALUES ('sky isle stone','self','Freeport',0,1,2,3,'gm')`,
+		"buff": `INSERT INTO spellpattern (spellid,abilitylvl,unk2,unk3,range,casttime,power,iconColor,icon,scope,recast,eqprequire,spellname,spelldesc)
+			VALUES (789910,1,0,0,0,0,0,0,0,0,0,0,'Spark','')`,
+		"buff's line": `INSERT INTO spelleffect (spellid,line,fxdict,source) VALUES (789908,'Self, Increase STR by 5, 1 hour',0,'gm')`,
+		"relic's Use": `INSERT INTO itemspell (patternid,spellid,source) VALUES (995316,789902,'gm')`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, _ := newCharDB(t)
@@ -419,7 +433,7 @@ func TestHeroicMarksInstallRefusesAConflict(t *testing.T) {
 				t.Fatal(err)
 			}
 			rows := func() string {
-				return heroicRows(t, db, nagafenItems+","+twinsItems, "141,211,29141,29211", "789901,789902")
+				return heroicRows(t, db, nagafenItems+","+twinsItems, "141,211,29141,29211", nagafenSpells+","+twinsSpells)
 			}
 			before := rows()
 			if err := db.InstallHeroicMarks(); err == nil {
@@ -492,6 +506,85 @@ func TestHeroicMarksAreEachBossesOwn(t *testing.T) {
 		}
 		if n := marks(&sets[i]); n != 9 {
 			t.Fatalf("a refused claim took %s's marks: %d left of 9", sets[i].Name, n)
+		}
+	}
+}
+
+// A server whose relics were rings (before 2026-12-05) has them made Uses at
+// its next start: the record worn nowhere and usable, a copy on a finger back
+// in its pack, and each relic's buff and Use put in.
+func TestHeroicRingsBecomeUses(t *testing.T) {
+	db, chars := newCharDB(t)
+	seedHeroicMasteries(t, db)
+	if err := db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	c := &CharacterRecord{AccountID: 1, CharName: "Ember"}
+	if err := chars.Create(c); err != nil {
+		t.Fatal(err)
+	}
+	inv := NewInventoryStore(db)
+	var worn []int
+	for _, set := range HeroicMarkSets() {
+		for _, role := range set.Roles {
+			old := strings.ToUpper(role.RelicDescription[len("Use for 1 hour: "):][:1]) + role.RelicDescription[len("Use for 1 hour: ")+1:]
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`UPDATE itempattern SET equipslot=8, procanim=0, itemdesc=? WHERE patternid=?`, []any{old, role.RelicID}},
+				{`DELETE FROM itemspell WHERE patternid=?`, []any{role.RelicID}},
+				{`DELETE FROM spelleffect WHERE spellid=?`, []any{role.BuffSpell}},
+				{`DELETE FROM spellpattern WHERE spellid=?`, []any{role.BuffSpell}},
+			} {
+				if _, err := db.Exec(q.sql, q.args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			id, err := inv.AddCharItem(c.ServerID, role.RelicID, 1, 0, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := inv.SetEquipLoc(c.ServerID, id, 9); err != nil {
+				t.Fatal(err)
+			}
+			worn = append(worn, id)
+		}
+	}
+	if err := db.InstallHeroicMarks(); err != nil {
+		t.Fatal(err)
+	}
+	for _, set := range HeroicMarkSets() {
+		for _, role := range set.Roles {
+			var slot, typ, lore, icon int
+			var desc string
+			if err := db.QueryRow(`SELECT equipslot, procanim, lore, itemicon, itemdesc FROM itempattern WHERE patternid=?`, role.RelicID).
+				Scan(&slot, &typ, &lore, &icon, &desc); err != nil {
+				t.Fatal(err)
+			}
+			if slot != -1 || typ != ItemTypeGem || lore != 1 || icon != heroicRingIcon || desc != role.RelicDescription {
+				t.Errorf("%s: worn %d, type %d, lore %d, icon %d, %q", role.RelicName, slot, typ, lore, icon, desc)
+			}
+			is, ok, err := inv.ItemSpell(role.RelicID)
+			if err != nil || !ok || is.SpellID != role.BuffSpell || is.Rest != 0 || inv.ItemCharges(role.RelicID) > 0 {
+				t.Errorf("%s's Use: %+v %v %v, %d charges", role.RelicName, is, ok, err, inv.ItemCharges(role.RelicID))
+			}
+			var name, line string
+			var scope, cast, recast, icon2, colour int
+			if err := db.QueryRow(`SELECT p.spellname, p.scope, p.casttime, p.recast, p.icon, p.iconColor, e.line
+				FROM spellpattern p JOIN spelleffect e ON e.spellid = p.spellid WHERE p.spellid=?`, role.BuffSpell).
+				Scan(&name, &scope, &cast, &recast, &icon2, &colour, &line); err != nil {
+				t.Fatal(err)
+			}
+			if name != role.RelicName || scope != 0 || cast != 0 || recast != 0 || icon2 != set.BuffIcon || colour != heroicBuffIconColor || line != "Self, 1 hour" {
+				t.Errorf("%s's buff: %q scope %d cast %d recast %d icon %d/%d %q", role.RelicName, name, scope, cast, recast, icon2, colour, line)
+			}
+		}
+	}
+	for _, id := range worn {
+		var loc int
+		if err := db.QueryRow(`SELECT equiploc FROM charinventory WHERE itemid=?`, id).Scan(&loc); err != nil || loc != -1 {
+			t.Errorf("copy %d is worn in %d (%v), want in the pack", id, loc, err)
 		}
 	}
 }

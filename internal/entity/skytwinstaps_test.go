@@ -122,7 +122,7 @@ func (s *skyTwinsTappers) drainOverTime(n *NPC, to DrainTo) {
 // steal is a melee hit's proc of n, with its own heal.
 func (s *skyTwinsTappers) steal(on *NPC, n int, rules EffectRules) {
 	rules.Resist = StatFR
-	s.p.Effects = s.effect(ActiveEffect{Proc: n, ProcMax: n, Rules: rules})
+	s.p.Effects = append(s.p.Effects, s.effect(ActiveEffect{Proc: n, ProcMax: n, Rules: rules})...) // beside a relic buff on it
 	s.w.playerProcsLocked(s.ss[0], s.p, on, s.now)
 }
 
@@ -581,13 +581,14 @@ func TestSkyTwinsTapsKeepTheHealRules(t *testing.T) {
 			continue
 		}
 		s, bulwark := far()
+		ring := 0
 		ringed := func(s *skyTwinsTappers, n *NPC) {
 			s.p.Class, s.p.Cha = class, 300
-			s.p.Gear.HeroicRelics = []int{set.RoleFor(class).RelicID}
+			heroicBuffs(s.p, set.RoleFor(class).RelicID)
+			ring = heroicHealBonus(s.p)
 			kind.do(s, n)
 		}
 		plain, got := s.tap(bulwark, skyTwinsTestHP, kind.do), s.tap(bulwark, skyTwinsTestHP, ringed)
-		ring := heroicHealBonus(s.p)
 		if ring <= 0 {
 			t.Fatalf("class %d's ring heals %d more", class, ring)
 		}

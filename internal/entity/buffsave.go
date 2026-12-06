@@ -167,7 +167,8 @@ func (w *World) RestoreEffects(sess *session.Session, rows []database.BuffRow, n
 	}
 	n := 0
 	for _, r := range rows {
-		if r.LeftMS <= 0 || p.hasEffect(r.SpellID) || infectionEffect(r.SpellID) {
+		// a relic's buff only where heroic marks are on (heroicmarks.go)
+		if r.LeftMS <= 0 || p.hasEffect(r.SpellID) || infectionEffect(r.SpellID) || !w.heroicMarks && heroicRelicBuff(r.SpellID) {
 			continue
 		}
 		ae := effectFromRow(r, now)

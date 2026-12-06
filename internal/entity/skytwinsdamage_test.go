@@ -111,7 +111,7 @@ func (s *skyTwinsSide) effect(e ActiveEffect) []*ActiveEffect {
 func (s *skyTwinsSide) ring(n *NPC, class int, hit func(func(int, string) bool) bool) {
 	set := database.HeroicMarksFor(EncounterMythicSkyTwins)
 	s.p.Class = class
-	s.p.Gear.HeroicRelics = []int{set.RoleFor(class).RelicID}
+	heroicBuffs(s.p, set.RoleFor(class).RelicID)
 	hit(func(amount int, element string) bool {
 		return s.w.heroicDamageLocked(s.ss[0], s.p, n, amount, element, s.now)
 	})

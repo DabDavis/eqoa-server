@@ -1512,6 +1512,11 @@ func (w *World) CMCount(sess *session.Session) int {
 	if p == nil {
 		return -1
 	}
+	// points spent on no rank held count as one to reset (ResetCMs gives
+	// them back; Heirloom petition 4101)
+	if len(p.CMs) == 0 && p.Mastery.Spent > 0 {
+		return 1
+	}
 	return len(p.CMs)
 }
 
@@ -1532,8 +1537,15 @@ func (w *World) ResetCMs(sess *session.Session) CMResult {
 	}
 	sort.Ints(ids)
 	p.CMs = map[int]int{}
+	// with every rank gone nothing stays spent: points spent on no rank it
+	// holds (a rank taken out of the catalog, a class withdrawn) come back
+	// too (Heirloom petition 4101: Hoofbite's 295 spent on none)
+	if orphan := p.Mastery.Spent - back; orphan > 0 {
+		log.Printf("Mastery: %s's reset returns %d points spent on no rank held", p.Name, orphan)
+		back += orphan
+	}
 	p.Mastery.Points += back
-	p.Mastery.Spent = max(0, p.Mastery.Spent-back)
+	p.Mastery.Spent = 0
 	w.cmChangedLocked(p)
 	return CMResult{Paid: back, Mastery: p.Mastery, State: p.cmStateLocked(), Removed: ids}
 }

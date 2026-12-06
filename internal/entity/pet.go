@@ -1123,8 +1123,19 @@ func (w *World) deckUnderLocked(world uint8, x, y, z float32) (float32, bool) {
 	return p.PlacedSupport(world, x, y, z, petDeckUp, petDeckDown)
 }
 
-// petChooseTargetLocked lets go of a target that is gone, dead or too far
-// from the owner, and gives a pet without one what its stance takes on:
+// petKeepsFightLocked reports whether a pet keeps fighting t, a target it has:
+// one it may fight, not walled off from its owner, and its owner not past the
+// pet break distance (petLost) from the pet. The send range (petLeash) is for
+// taking a target on, not for keeping one: Live petition 5865 (jibrish,
+// 2026-12-06): "Pets should stay where they were if in combat until told
+// otherwise until a player hits the pet break distance" (it ran back once its
+// owner was petLeash from the target).
+func (w *World) petKeepsFightLocked(owner *Player, pet, t *NPC) bool {
+	return petMayFight(pet, t) && distXZ(owner.X, owner.Z, pet.X, pet.Z) <= petLost && !w.walledOffLocked(owner, pet, t)
+}
+
+// petChooseTargetLocked lets go of a target that is gone, dead or its owner
+// past the pet break distance (petKeepsFightLocked), and gives a pet without one what its stance takes on:
 // the nearest creature fighting it (neutral, defensive, aggressive), or
 // fighting or fought by its owner's group (defensive, aggressive: its owner,
 // another player of the group or another's pet; the user, 2026-11-07: "group
@@ -1135,7 +1146,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	owner, pet := ps.owner, ps.npc
 	if ps.target != 0 {
 		t := w.NPCs[ps.target]
-		if t == nil || !petMayFight(pet, t) || distXZ(owner.X, owner.Z, t.X, t.Z) > petLeash || w.walledOffLocked(owner, pet, t) {
+		if t == nil || !w.petKeepsFightLocked(owner, pet, t) {
 			ps.target = 0
 			pet.endRound()
 		} else {

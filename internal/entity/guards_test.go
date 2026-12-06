@@ -329,14 +329,8 @@ func TestAKillTheGuardsHitEarnsNothing(t *testing.T) {
 
 	theirs := f.npc(302, "Ravenous wolf", 40, bearBody, 1003, 997)
 	fightsPlayer(f, theirs)
-	theirs.gukProtected = true // a hit prevented by an NPC's encounter protection
-	f.w.mu.Lock()
-	f.w.npcHitNPCLocked(guard, theirs, f.now)
-	f.w.mu.Unlock()
-	if theirs.HP != theirs.MaxHP || f.w.GuardsKill(theirs.ServerID) {
-		t.Errorf("a fully blocked hit should leave HP and kill credit intact: HP %d", theirs.HP)
-	}
-	theirs.gukProtected = false
+	// (Heirloom's test also checks a hit blocked by Guk's encounter
+	// protection, which Live does not have)
 	kill(theirs)
 	if f.p.TotalXP <= xp || f.p.Factions["Citizens of Freeport"] == standing || heard != 1 {
 		t.Errorf("the control: the player's own kill earned XP %d -> %d, standing %d -> %d, %d quest kills",

@@ -766,9 +766,11 @@ func (h *ClassMasteryHandler) resetMasteries(who *session.Session) cmReset {
 		return cmReset{name: p.Name, refusal: res.Refusal}
 	}
 	out := cmReset{name: p.Name, ranks: len(res.Removed), points: res.Paid, mastery: res.Mastery}
-	if len(res.Removed) == 0 {
+	if len(res.Removed) == 0 && res.Paid == 0 {
 		return out
 	}
+	// (no rank but points back: those spent on no rank held, kept and sent
+	// all the same; Heirloom petition 4101's second report)
 	if err := h.keepRemoved(who, p, res); err != nil {
 		log.Printf("GM: the mastery reset of '%s' not kept: %v", p.Name, err)
 		out.notKept = err
@@ -844,7 +846,7 @@ func (h *ClassMasteryHandler) ResetOffline(serverID uint32, name string) string 
 	if err != nil {
 		return fmt.Sprintf("Mastery reset of %s: %v", name, err)
 	}
-	if len(owned) == 0 {
+	if len(owned) == 0 && m.Spent <= 0 {
 		return fmt.Sprintf("%s has no masteries: %s", name, entity.MasteryLine(PlayerMastery(m)))
 	}
 	var ids []int
@@ -853,8 +855,10 @@ func (h *ClassMasteryHandler) ResetOffline(serverID uint32, name string) string 
 		ids = append(ids, o.ID)
 		back += o.Cost
 	}
+	// points spent on no rank held come back too (as ResetCMs; petition 4101)
+	back = max(back, m.Spent)
 	m.Points += back
-	m.Spent = max(0, m.Spent-back)
+	m.Spent = 0
 	if err := h.store.RemoveCMs(serverID, ids, m); err != nil {
 		log.Printf("GM: the mastery reset of '%s' (offline) not kept: %v", name, err)
 		return fmt.Sprintf("%s's masteries not reset: %v", name, err)

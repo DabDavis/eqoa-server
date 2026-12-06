@@ -161,6 +161,40 @@ func (ae *ActiveEffect) procLines() []MoreProc {
 	return append(lines, ae.MoreProcs...)
 }
 
+// procHitSeq numbers the hits whose procs are rolled (beginProcHit), so a together
+// proc effect rolls once a hit for every path that fires its parts: its hits
+// (procRollsOf), its heal (procHealsLocked) and its spell procs (procSpellsOnLocked).
+var procHitSeq uint64
+
+// beginProcHit starts a hit's procs: a together effect rolls anew. Every
+// offensive proc entry calls it (playerProcsLocked, petProcsLocked, the duels').
+func beginProcHit() { procHitSeq++ }
+
+// procChanceOf is a proc buff's chance a hit for a bearer of those stats: its
+// own (a form's: weaponproc.go), by DEX, else by INT.
+func procChanceOf(ae *ActiveEffect, stat func(Stat) int) int {
+	chance := ae.Rules.ProcChance
+	if ae.Rules.ProcChanceFrom > 0 {
+		chance = dexChancePct(ae.Rules.ProcChanceFrom, ae.Rules.ProcChanceMost, stat(StatDex))
+	}
+	if chance <= 0 {
+		chance = procChancePct(stat(StatInt))
+	}
+	return chance
+}
+
+// procTogether reports whether ae's together procs fire at this hit: one roll
+// of its chance a hit (beginProcHit's), every part of it then firing, each
+// resisted on its own. Live petition 5862 (Garrak, 2026-12-06): "Both procs
+// should fire at the same time" (Shroud of Death's two drains rolled apart).
+func (ae *ActiveEffect) procTogether(stat func(Stat) int, intn func(int) int) bool {
+	if ae.togetherHit != procHitSeq || procHitSeq == 0 {
+		ae.togetherHit = procHitSeq
+		ae.togetherFired = intn(100) < procChanceOf(ae, stat)
+	}
+	return ae.togetherFired
+}
+
 // procRollsOf is procRolls with each proc's effect.
 func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targetLevel, resistOff int, undead func() bool,
 	now time.Time, intn func(int) int) (hits []procRoll, resisted int) {
@@ -169,22 +203,28 @@ func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targ
 		if !now.Before(ae.Until) {
 			continue
 		}
+		if ae.Rules.ProcTogether && len(ae.procLines()) > 0 && !ae.procTogether(stat, intn) {
+			continue // its one roll missed: none of its parts fires
+		}
 		for i, l := range ae.procLines() {
 			if l.Proc <= 0 || (l.Undead && !undead()) {
 				continue
 			}
-			chance := ae.Rules.ProcChance // its own (a form's: weaponproc.go), else by INT
-			if ae.Rules.ProcChanceFrom > 0 {
-				chance = dexChancePct(ae.Rules.ProcChanceFrom, ae.Rules.ProcChanceMost, stat(StatDex)) // by DEX (weaponproc.go)
-			}
-			if l.Chance > 0 {
-				chance = l.Chance // a later line's own
-			}
-			if chance <= 0 {
-				chance = procChancePct(intel)
-			}
-			if intn(100) >= chance {
-				continue
+			// a together effect's parts fire on its one roll (above), each resisted on its own
+			if !ae.Rules.ProcTogether {
+				chance := ae.Rules.ProcChance // its own (a form's: weaponproc.go), else by INT
+				if ae.Rules.ProcChanceFrom > 0 {
+					chance = dexChancePct(ae.Rules.ProcChanceFrom, ae.Rules.ProcChanceMost, stat(StatDex)) // by DEX (weaponproc.go)
+				}
+				if l.Chance > 0 {
+					chance = l.Chance // a later line's own
+				}
+				if chance <= 0 {
+					chance = procChancePct(intel)
+				}
+				if intn(100) >= chance {
+					continue
+				}
 			}
 			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0}
 			if l.Resist != StatMind && intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff { // mind: never resisted
@@ -319,6 +359,7 @@ func rollHitFX(h procRoll) uint32 {
 // playerProcsLocked runs a player's procs after one of its melee hits on a
 // creature still standing. It reports a kill.
 func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (procTogether)
 	undead := func() bool { return w.undeadLocked(npc) }
 	hits, resisted := procRollsOf(p.Effects, p.StatNow, p.Level, npc.Level, npcResistOffPct(npc, now), undead, now, procIntn)
 	if resisted > 0 {
@@ -352,6 +393,7 @@ func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, no
 // creature still standing: its owner's, as the pet's hits are. It reports a
 // kill.
 func (w *World) petProcsLocked(ps *petState, t *NPC, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (procTogether)
 	pet := ps.npc
 	// a pet has no stats of its own: each is its INT's stand-in, 3 a level
 	petStat := func(Stat) int { return petIntPerLvl * pet.Level }

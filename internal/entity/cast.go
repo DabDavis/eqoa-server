@@ -353,6 +353,11 @@ type ActiveEffect struct {
 	// for nobody; TickRange the spell's range, for a group's share.
 	TickDrain DrainTo
 	TickRange float32
+	// togetherHit and togetherFired are a together proc's one roll for the
+	// hit numbered togetherHit (proc.go's procTogether)
+	togetherHit   uint64
+	togetherFired bool
+
 	// ticking is set while the effect's own tick lands: its hit is no
 	// contact for itself (contactNPCLocked), as Caltrops' tick ended its own
 	// snare at its landing

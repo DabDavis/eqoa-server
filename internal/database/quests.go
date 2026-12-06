@@ -264,6 +264,7 @@ const (
 	EventSay      = "say"      // an NPC's words to the player, a box a line
 	EventGive     = "give"     // items into the player's inventory
 	EventSpawn    = "spawn"    // a copy of an NPC beside the player, for the step
+	EventWeaken   = "weaken"   // a quest item weakens its party's spawn before the pull
 	EventAttack   = "attack"   // an NPC near the player turns on it (the step's target unless named): a step's
 	EventVisual   = "visual"   // a spell visual played on the player
 	EventTeleport = "teleport" // the player moved to a place
@@ -368,7 +369,7 @@ const TeleportMainland = "mainland"
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
 	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -449,6 +450,19 @@ type QuestEvent struct {
 	Con string `json:"con,omitempty"`
 	// Minutes (spawn): how long they stay at most (0: the engine's ten)
 	Minutes float64 `json:"minutes,omitempty"`
+	// UnweakenedHPPercent (a placed spawn) scales its hit points until an
+	// eligible player's weaken event restores the ordinary template maximum.
+	UnweakenedHPPercent int `json:"unweakened_hp_pct,omitempty"`
+	// RetryNPC (spawn): after an unused encounter expires, report back to
+	// this NPC before the spawn can be raised again. RetryMinutes is the
+	// delay from that conversation.
+	RetryNPC     string  `json:"retry_npc,omitempty"`
+	RetryMinutes float64 `json:"retry_minutes,omitempty"`
+	// RequiredItem (weaken) is the pattern of the potion the player must carry.
+	RequiredItem int `json:"required_item,omitempty"`
+	// LegacyHandInStep (weaken) credits players who passed that step when
+	// it was a mandatory hand-in. New players have an option recorded there.
+	LegacyHandInStep int `json:"legacy_hand_in_step,omitempty"`
 	// Keep (spawn, a survive step's start): each one made again as its corpse
 	// goes, while the step's time runs (handlers/questsurvive.go)
 	Keep bool `json:"keep,omitempty"`
@@ -601,6 +615,21 @@ func EventProblems(s string, step bool) []string {
 			}
 			if _, ok := SpawnLevel(e.Con, 30); !ok {
 				add(i, "spawn's con %q is not player, player+N or player-N", e.Con)
+			}
+			if e.UnweakenedHPPercent != 0 && (e.UnweakenedHPPercent < 101 || e.UnweakenedHPPercent > 1000 ||
+				(e.X == 0 && e.Z == 0) || e.Hostile || e.Untouchable || e.Con != "") {
+				add(i, "unweakened_hp_pct must be 101 to 1000 on a placed spawn with its own level that waits to be attacked")
+			}
+			if e.RetryNPC != "" && (e.On != EventStart || e.RetryMinutes <= 0 || e.RetryMinutes > 120 ||
+				(e.X == 0 && e.Z == 0) || e.Count > 1 || e.Untouchable) {
+				add(i, "retry_npc requires a single placed start spawn and retry_minutes greater than 0 and at most 120")
+			}
+		case EventWeaken:
+			if !step || e.On != EventNear || e.RequiredItem <= 0 || strings.TrimSpace(e.NPC) == "" || strings.TrimSpace(e.Text) == "" {
+				add(i, "a weaken must be a step's near event with a named spawn and required_item")
+			}
+			if e.LegacyHandInStep < 0 {
+				add(i, "legacy_hand_in_step cannot be negative")
 			}
 		case EventHide:
 			if strings.TrimSpace(e.NPC) == "" {

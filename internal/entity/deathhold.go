@@ -83,6 +83,7 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	if npc.gukProtected {
 		return 0
 	}
+	npc.questWeakenHP = 0      // a hit also closes the pre-pull window before hate is assigned
 	w.npcRegenResetLocked(npc) // a hit: its healing out of a fight waits anew (npcregen.go)
 	if npc.skyTwins != nil {
 		n = w.skyTwinsTakesLocked(npc, n, class)

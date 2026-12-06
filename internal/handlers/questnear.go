@@ -2,9 +2,45 @@ package handlers
 
 import (
 	"log"
+	"strings"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
 )
+
+// A player may already be in the near place when a fresh encounter rises.
+// Reopen the potion approach for that new copy, including for the other route.
+func (q *QuestEngine) refreshWeakenNearLocked(p *entity.Player, c *questChar, ev database.QuestEvent) {
+	reopen := func(c *questChar) {
+		if c == nil || len(c.nearAt) == 0 {
+			return
+		}
+		for key := range c.nearAt {
+			if cq := c.quests[key.quest]; cq != nil {
+				if qu := q.cat.byID[cq.QuestID]; qu != nil && qu.Step(cq.Step) != nil {
+					for _, e := range database.EventsOn(qu.Step(cq.Step).Events, database.EventNear) {
+						if e.Do == database.EventWeaken && strings.EqualFold(e.NPC, ev.NPC) {
+							delete(c.nearAt, key)
+						}
+					}
+				}
+			}
+		}
+	}
+	reopen(c)
+	if !ev.Group {
+		return
+	}
+	members := q.gw.GroupMembers
+	if q.mates != nil {
+		members = q.mates
+	}
+	for _, mate := range members(p) {
+		if mate != nil && mate.CharServerID != c.serverID {
+			reopen(q.chars[mate.CharServerID])
+		}
+	}
+}
 
 // questnear.go — a step's events while the player on it stands within a
 // place (database.EventNear: {"on":"near", ...}). Heirloom petition 3332

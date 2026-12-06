@@ -54,7 +54,8 @@ type KeptExtras struct {
 	// freeze (alive or a corpse lying). A keep restart carries no quest spawn, so
 	// at the resume those steps are owed theirs again, at their fixed location
 	// or before the player (questevents.go's respawnLost).
-	QuestSpawns [][2]int `json:"quest_spawns,omitempty"`
+	QuestSpawns       [][2]int              `json:"quest_spawns,omitempty"`
+	QuestSpawnRetries []KeptQuestSpawnRetry `json:"quest_spawn_retries,omitempty"`
 	// QuestPorts: of those, the ports (entity/port.go) a fresh spawn would not
 	// have: on its port's place, bound by a rune (questrune.go). Put back on
 	// the spawns made again
@@ -145,6 +146,7 @@ func KeepExtras(sess *session.Session, p *entity.Player) KeptExtras {
 		k.QuestMarks, k.QuestProgress = q.keptFlags(p)
 		k.QuestHeadMarks = q.headMarksOn(p)
 		k.QuestSpawns = q.standingSpawns(p.CharServerID)
+		k.QuestSpawnRetries = q.keepSpawnRetries(p.CharServerID)
 		k.QuestPorts = q.standingPorts(p.CharServerID)
 	}
 	if h := keepWindows.Load(); h != nil {
@@ -479,6 +481,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	resumeMailOffer(sess)
 	if q := Quests(); q != nil {
 		q.oweSpawns(player.CharServerID, ex.QuestSpawns)
+		q.restoreSpawnRetries(player.CharServerID, ex.QuestSpawnRetries)
 		q.owePorts(player.CharServerID, ex.QuestPorts)
 	}
 	if q := Quests(); q != nil && QoLOnFor(sess) {

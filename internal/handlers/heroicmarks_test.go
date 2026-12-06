@@ -1,9 +1,9 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
-	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
@@ -119,7 +119,7 @@ func TestHeroicMarksRelicQuestionFits(t *testing.T) {
 	for i := range set.Roles {
 		role := &set.Roles[i]
 		ask := heroicRelicAsk(role)
-		if ask != "Spend 5 marks? One ring per boss per character. "+role.RelicDescription || clipRunes(ask, questAskChars) != ask {
+		if ask != "Spend 5 marks? One per boss per character. "+role.RelicDescription || clipRunes(ask, questAskChars) != ask {
 			t.Errorf("%s: %q is %d characters, the box shows %d", role.RelicName, ask, len([]rune(ask)), questAskChars)
 		}
 	}
@@ -700,66 +700,104 @@ func TestHeroicMarkLockoutsAreEachBossesOwn(t *testing.T) {
 	}
 }
 
-// The item menu puts the rings on either finger and takes them off: whatever
-// is on them, the lightning ring works whenever it is worn, the fire ring
-// comes back the moment it is off, and a login finds the same.
-func TestHeroicRingsOnAndOffThroughTheItemMenu(t *testing.T) {
+// A relic is no ring but a Use (database.installHeroicRelic): worn nowhere,
+// never spent, its Use puts on its user an hour of its effect, a buff kept over
+// a logout. The twins' buff works over Nagafen's, whichever came first; another
+// role's relic is refused; a server without heroic marks neither gives nor
+// brings back the buff.
+func TestHeroicRelicsAreUsesThatBuffForAnHour(t *testing.T) {
 	sets := database.HeroicMarkSets()
 	for _, class := range []int{0, 1, 7, 10} {
-		for _, order := range [][2]int{{0, 1}, {1, 0}} { // which set's ring goes on first
-			f := newGearFixture(t)
-			seedHeroicMarkPrerequisites(t, f.db)
-			gw := entity.NewWorld()
-			if err := gw.LoadHeroicMarks(f.db); err != nil {
-				t.Fatal(err)
-			}
-			f.player.Class, f.player.Level = class, 60
-			gw.Players[f.player.ServerID] = f.player
-			ch := &CharacterHandler{inventoryStore: f.inv, gameWorld: gw}
-			f.h.charHandler = ch
-			ids := [2]int{}
-			for i, set := range sets {
-				ids[i] = f.own(set.RoleFor(class).RelicID, -1)
-			}
-			f.loadList()
-			toggle := func(ring int) {
-				t.Helper()
-				f.send(protocol.OpcodeInteractItem, func(w *buffer.Writer) {
-					w.WriteUint32(uint32(ring))
-					w.WriteUint32(0xFFFFFFFF)
-					w.WriteByte(0)
-				})
-			}
-			check := func(what string, worn map[int]int, element string) {
-				t.Helper()
-				if got := f.worn(); fmt.Sprint(got) != fmt.Sprint(worn) {
-					t.Fatalf("class %d, %s: worn %v, want %v", class, what, got, worn)
-				}
-				for range 2 { // as it is, and after a login
-					role, got := database.HeroicRelicFor(f.player.Class, f.player.Gear.HeroicRelics)
-					if got != element || (element != "") != role.Matches(class) {
-						t.Fatalf("class %d, %s: %q's %s ring works, want %q's", class, what, got, role.Name, element)
-					}
-					f.player.Gear = entity.Gear{}
-					ch.applyEquipmentFromDB(f.player, f.sid, true)
+		f := newScribeFixture(t)
+		seedHeroicMarkPrerequisites(t, f.db)
+		world := func(marks bool) *entity.World {
+			w := entity.NewWorld()
+			w.SessionManager = session.NewManager()
+			if marks {
+				if err := w.LoadHeroicMarks(f.db); err != nil {
+					t.Fatal(err)
 				}
 			}
-			finger := [2]int{9, 10}
-			if order[0] == 1 {
-				finger = [2]int{10, 9}
-			}
-			check("none", map[int]int{}, "")
-			toggle(order[0])
-			check("one", map[int]int{9: ids[order[0]]}, sets[order[0]].Element)
-			toggle(order[1])
-			both := map[int]int{finger[0]: ids[0], finger[1]: ids[1]}
-			check("both", both, sets[1].Element)
-			toggle(1)
-			check("the lightning ring off", map[int]int{finger[0]: ids[0]}, sets[0].Element)
-			toggle(1)
-			check("the lightning ring back on", both, sets[1].Element)
-			toggle(0)
-			check("the fire ring off", map[int]int{finger[1]: ids[1]}, sets[1].Element)
+			w.Players[f.player.ServerID] = f.player
+			f.sess.SetECSEntity(f.player)
+			f.h.gameWorld = w
+			return w
 		}
+		w := world(true)
+		f.player.Class, f.player.Level, f.player.HP, f.player.MaxHP = class, 60, 1000, 1000
+		other := sets[0].Roles[(slices.IndexFunc(sets[0].Roles, func(r database.HeroicRole) bool { return r.Matches(class) })+1)%4]
+		for _, id := range []int{sets[0].RoleFor(class).RelicID, sets[1].RoleFor(class).RelicID, other.RelicID} {
+			f.own(id, 1)
+		}
+		f.loadList()
+		key := map[int]uint32{}
+		for i, r := range f.rowsOf() {
+			key[r.Pattern.PatternID] = uint32(i)
+			if r.Pattern.EquipSlot != -1 || r.Pattern.ProcAnim != database.ItemTypeGem || r.Pattern.Lore != 1 {
+				t.Fatalf("%s is worn in %d, type %d, lore %d: want a Use", r.Pattern.ItemName, r.Pattern.EquipSlot, r.Pattern.ProcAnim, r.Pattern.Lore)
+			}
+		}
+		now := time.Now()
+		use := func(set int, role *database.HeroicRole) [][]byte {
+			t.Helper()
+			f.player.Casting = nil
+			sent := f.use(key[role.RelicID])
+			now = now.Add(time.Second)
+			w.Tick(now)
+			rows := f.rowsOf()
+			if len(rows) != 3 || slices.ContainsFunc(rows, func(r database.CharInventoryEntry) bool { return r.EquipLoc >= 0 }) {
+				t.Fatalf("class %d, %s: the items are %+v; want all 3 kept, none worn", class, role.RelicName, rows)
+			}
+			return sent
+		}
+		works := func(what, element string) {
+			t.Helper()
+			var spells []int
+			for _, e := range f.player.Effects {
+				if _, _, ok := database.HeroicRelicOfBuff(e.SpellID); ok {
+					spells = append(spells, e.SpellID)
+					if left := e.Until.Sub(now); left < 59*time.Minute || left > time.Hour {
+						t.Errorf("class %d, %s: %q has %v left, want an hour", class, what, e.Name, left)
+					}
+				}
+			}
+			if role, got := database.HeroicRelicFor(class, spells); got != element || (element != "") != role.Matches(class) {
+				t.Fatalf("class %d, %s: %q's %s relic works (buffs %v), want %q's", class, what, got, role.Name, spells, element)
+			}
+		}
+		works("none used", "")
+		use(1, &other)
+		works("another role's", "")
+		use(0, sets[0].RoleFor(class))
+		works("Nagafen's", "fire")
+		use(1, sets[1].RoleFor(class))
+		works("the twins' beside it", "lightning")
+		use(0, sets[0].RoleFor(class))
+		works("Nagafen's again", "lightning")
+
+		// a logout keeps them; a server without marks drops them at the login, one with them brings them back
+		rows, _ := w.SavedEffects(f.player.ServerID, now)
+		f.player.Effects, f.player.Buffs = nil, nil
+		world(false).RestoreEffects(f.sess, rows, now)
+		works("logged in where marks are off", "")
+		w = world(true)
+		w.RestoreEffects(f.sess, rows, now)
+		works("logged in again", "lightning")
+
+		f.player.Effects, f.player.Buffs = nil, nil
+		w = world(false)
+		if sent := use(0, sets[0].RoleFor(class)); !bytes.Contains(bytes.Join(sent, nil), wideLine(fmt.Sprintf("The %s does nothing here.", sets[0].RoleFor(class).RelicName))) {
+			t.Errorf("class %d, marks off: %q", class, sent)
+		}
+		works("used where marks are off", "")
 	}
+}
+
+// wideLine is a line as the client's wide text has it.
+func wideLine(line string) []byte {
+	var out []byte
+	for _, c := range line {
+		out = append(out, byte(c), 0)
+	}
+	return out
 }

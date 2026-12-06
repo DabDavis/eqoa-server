@@ -273,7 +273,7 @@ func TestTauntAddLeavesOtherHateAlone(t *testing.T) {
 		setTauntAdd(t, pr.w, add)
 		set := database.HeroicMarksFor(EncounterMythicNagafen)
 		pr.friend.Class = 0
-		pr.friend.Gear.HeroicRelics = []int{set.RoleFor(0).RelicID}
+		heroicBuffs(pr.friend, set.RoleFor(0).RelicID)
 		pr.w.heroicTaunts = map[int][]SpellEffect{1608: {{Kind: EffectHate, Amount: 321, Scale: StatStr, ScalePct: 7}}}
 		pr.npc.Threats = map[EntityID]int64{pr.friend.ServerID: 100, pr.p.ServerID: 5_000}
 		procIntn = func(int) int { return 0 }

@@ -1545,7 +1545,7 @@ func lockoutReplaced(left, told []castLockout, l castLockout) bool {
 func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate bool) {
 	d := &cs.spell.Def
 	casterSess := w.findSessionByEntityIDLocked(caster.ServerID)
-	if len(caster.Gear.HeroicRelics) > 0 && d.Harmful && !cs.spell.ItemCast && cs.spell.figures != figuresProc {
+	if d.Harmful && !cs.spell.ItemCast && cs.spell.figures != figuresProc && len(caster.heroicRelicBuffs()) > 0 {
 		used := false
 		cs.heroicProcUsed = &used
 	}

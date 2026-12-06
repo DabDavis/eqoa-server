@@ -62,10 +62,31 @@ func (w *World) heroicMarkBossLocked(npc *NPC) string {
 	return ""
 }
 
-// heroicRelic is the role and element of the player's one working relic, which
-// every relic effect goes by.
+// heroicRelic is the role and element of the player's one working relic buff
+// (a relic's Use: database.installHeroicRelic), which every relic effect goes by.
 func (p *Player) heroicRelic() (database.HeroicRole, string) {
-	return database.HeroicRelicFor(p.Class, p.Gear.HeroicRelics)
+	spells := p.heroicRelicBuffs()
+	if len(spells) == 0 {
+		return database.HeroicRole{}, ""
+	}
+	return database.HeroicRelicFor(p.Class, spells)
+}
+
+// heroicRelicBuffs is the spell IDs of the relic buffs on the player, nil for none.
+func (p *Player) heroicRelicBuffs() (spells []int) {
+	for _, e := range p.Effects {
+		if _, _, ok := database.HeroicRelicOfBuff(e.SpellID); ok {
+			spells = append(spells, e.SpellID)
+		}
+	}
+	return spells
+}
+
+// heroicRelicBuff is whether the effect is a relic's buff, which only a
+// server with heroic marks on puts on a player or brings back at a login.
+func heroicRelicBuff(spell int) bool {
+	_, _, ok := database.HeroicRelicOfBuff(spell)
+	return ok
 }
 
 func heroicElement(element string) Stat {
@@ -92,7 +113,7 @@ func (w *World) heroicDamageLocked(sess *session.Session, p *Player, npc *NPC, a
 	return w.spellHitLocked(p, sess, npc, damage, numberProc)
 }
 
-// Each landed auto attack rolls the worn relic alongside the usual weapon
+// Each landed auto attack rolls the relic buff on alongside the usual weapon
 // and effect procs. Threat is additive, including when another player leads.
 func (w *World) heroicAttackProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
 	if archetypeOf(p.Class) == archTank {
@@ -164,7 +185,7 @@ func healsTarget(effects []SpellEffect) bool {
 // (Flowering Health's, Divinity's group's), never a regeneration buff's
 // (Regenerative Aura's). An item's cast, a potion's too, takes no bonus.
 func heroicHealEffects(cs *castState, caster *Player, effects []SpellEffect) []SpellEffect {
-	if len(caster.Gear.HeroicRelics) == 0 || cs.spell.ItemCast {
+	if cs.spell.ItemCast {
 		return effects
 	}
 	bonus := heroicHealBonus(caster)
@@ -200,7 +221,7 @@ func heroicHealEffects(cs *castState, caster *Player, effects []SpellEffect) []S
 
 // heroicHealCast is the cast as it lands on one target: heroicHealEffects's.
 func heroicHealCast(cs *castState, caster *Player) *castState {
-	if len(caster.Gear.HeroicRelics) == 0 {
+	if heroicHealBonus(caster) == 0 {
 		return cs
 	}
 	out := *cs

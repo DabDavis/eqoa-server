@@ -1222,6 +1222,7 @@ type npcCast struct {
 	// back on the NPC (a lifetap's)
 	fixed       int
 	fixedResist Stat
+	slash       int // additional fixed slashing damage on the same impact
 	tap         bool
 	target      EntityID
 	others      []EntityID
@@ -1251,11 +1252,6 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	if spell == nil || npc.coolingDown(a, now) {
 		return false
 	}
-	if npc.gukKingVenom(spell.SpellID) {
-		venom := *spell
-		venom.Name = "Venom of the Drowned Crown"
-		spell = &venom
-	}
 	ct := a.castTime(spell)
 	lands := now.Add(ct + castLand)
 	if a.Kind == database.AbilityAoE && !npc.skyTwinsAreaReady(now, lands) {
@@ -1266,6 +1262,12 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 		dot: a.Kind == database.AbilityDoT, root: a.Kind == database.AbilityRoot, ability: i, lands: lands}
 	if a.Damage > 0 {
 		c.fixed, c.fixedResist, c.tap = npc.stoodOut(npc.shared(a.Damage)), shieldResistStat(a.Resist), a.Kind == database.AbilityLifetap
+	}
+	if npc.gukKingVenom(spell.SpellID) {
+		venom := *spell
+		venom.Name, venom.resist = "Venom of the Drowned Crown", StatPR
+		spell = &venom
+		c.spell, c.fixed, c.fixedResist, c.slash = spell, 700, StatPR, 300
 	}
 	if a.Kind == database.AbilityHeal {
 		c.heal, c.target, c.healPct = true, npc.ServerID, a.HealPct
@@ -1662,9 +1664,6 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			drained = c.fixed
 		}
 	}
-	if npc.gukKingVenom(c.spell.SpellID) {
-		hit += (hit + 2) / 4
-	}
 	if hit <= 0 && power <= 0 {
 		return
 	}
@@ -1714,6 +1713,8 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if hit > 0 {
 			taken := res.Taken
 			taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkSpell, an: npc, dp: p, raw: hit, spell: c.spell, resist: resist}) // dmgformula.go
+			slash := w.castSlashLocked(c.slash, p, nil, now)
+			taken += slash
 			taken = w.skyTwinsDamageLocked(npc, taken)
 			drained = int(math.Round(float64(drained) * (1 - share)))
 			w.damagePlayerFromNPCLocked(npc, p, taken)
@@ -1725,9 +1726,12 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 				if c.fixed > 0 && c.fixedResist == StatNone || hidden {
 					line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, c.spell.Name, taken) // no resist of it
 				}
+				if c.slash > 0 {
+					line = fmt.Sprintf("%s's %s hits you for %d (%d poison, %d slashing).", npc.Name, c.spell.Name, taken, taken-slash, slash)
+				}
 				w.sendChatToSession(sess, line)
 			}
-			log.Printf("Template: %s's %q hits %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, c.spell.Name, p.Name, taken, hit,
+			log.Printf("Template: %s's %q hits %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, c.spell.Name, p.Name, taken, hit+c.slash,
 				share*100, p.HP, p.MaxHPNow())
 			if p.HP <= 0 {
 				w.playerDiedLocked(sess, p, now)
@@ -1745,6 +1749,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			resist = c.fixedResist // a fixed figure's own, none for none
 		}
 		taken := -creatureResists(resist, foe, -hit, now)
+		taken += w.castSlashLocked(c.slash, nil, foe, now)
 		took := w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), hitSpell, now)
 		if back := foe.tapTake(min(taken, hit), took); back != hit {
 			drained = int(math.Round(float64(drained) * float64(back) / float64(hit)))
@@ -1764,6 +1769,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			pet.Power -= max(lost, 0)
 			log.Printf("Template: %s's %q drains the pet %q's power by %d (power %d/%d)", npc.Name, c.spell.Name, pet.Name, lost, pet.Power, pet.MaxPower)
 		}
+		hit += w.castSlashLocked(c.slash, nil, pet, now)
 		if hit > 0 {
 			hit = w.skyTwinsDamageLocked(npc, hit)
 			pet.HP = w.dpsTakeHPLocked(pet, hit)

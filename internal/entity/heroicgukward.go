@@ -33,6 +33,28 @@ func (n *NPC) gukKingVenom(spellID int) bool {
 	return n.gukTest && !n.stepPlaced && n.CopyOf == 166246 && spellID == 905023
 }
 
+// Resolve the physical part of the same area hit separately from poison.
+// Slash modifiers are percentages. Mercenaries use their equipped player body.
+func (w *World) castSlashLocked(base int, p *Player, n *NPC, now time.Time) int {
+	if base == 0 {
+		return 0
+	}
+	if n != nil && n.isMerc() {
+		p = n.merc.body
+	}
+	if p != nil {
+		slash := max(0, base*(100-p.Mods.Slash)/100)
+		return w.mitigateLocked(p, slash, now)
+	}
+	slash := -meleeArtDebuffed(nil, SpellEffect{Resist: StatSlash}, nil, n, -base, now)
+	if t := n.charmResists(); t != nil {
+		if pct, ok := t.kindTaken[StatSlash]; ok {
+			return max(1, slash*pct/100)
+		}
+	}
+	return n.kindTakenOf(StatSlash, slash)
+}
+
 // The King's poison rolls a new delay on the pull and after each cast.
 func (n *NPC) castInterval(a *templateAbility, normal time.Duration) time.Duration {
 	if n.gukKingVenom(a.SpellID) {

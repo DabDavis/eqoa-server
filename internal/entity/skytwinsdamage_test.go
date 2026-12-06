@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -578,10 +579,11 @@ func TestSkyTwinsDebuffsOnlyLowerStats(t *testing.T) {
 		}
 		was := [3]int{s.p.StatNow(element), s.p.StatNow(StatSta), s.p.StatNow(StatAgi)}
 		w.templateLandLocked(&npcCast{npc: twin, tmpl: twin.tmpl, spell: debuff, pct: 100, target: s.p.ServerID, debuff: true}, s.now)
-		if len(s.p.Effects) != 1 || s.p.Effects[0].Caster != twin.ServerID {
-			t.Fatalf("%s's debuff did not land: %+v", twin.Name, s.p.Effects)
+		landed := slices.DeleteFunc(slices.Clone(s.p.Effects), func(e *ActiveEffect) bool { return skyTwinsShowEffect(e.SpellID) }) // the raid's lines aside
+		if len(landed) != 1 || landed[0].Caster != twin.ServerID {
+			t.Fatalf("%s's debuff did not land: %+v", twin.Name, landed)
 		}
-		m := s.p.Effects[0].Mods
+		m := landed[0].Mods
 		if got := map[Stat]int{StatFR: m.FR, StatCR: m.CR}[element]; got != -60 || m.Sta != -25 || m.Agi != -25 {
 			t.Errorf("%s's debuff is %+v, over %v", twin.Name, m, was)
 		}

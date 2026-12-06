@@ -50,6 +50,10 @@ TEMPLATES = {
     BULWARK: ("mythic sky bulwark", 17889, 60, 1173, 1307, 11.48, 905006, 905008, 16),
 }
 RESIST = ("CR", 30)  # both twins' resist_kind and resist_pct
+# Each twin's npcaggro radius and leash. The server holds a twin's leash at the
+# isle's width (internal/entity/skytwins.go, skyTwinsLeash) whatever the row says;
+# the row says the same. It was 55 to 2026-12-06.
+AGGRO_RADIUS, LEASH = 22, 150
 SPELLS = {
     905005: ("Talon's Breath", "fr", "breath"),
     905006: ("Bulwark's Breath", "cr", "breath"),
@@ -210,7 +214,7 @@ def apply(db, actors, spells, nodes):
             db.execute("INSERT INTO npctemplate (name,template,note,source) VALUES (?,?,?,?)",
                        (f"#{row_id}", TEMPLATES[name][0], note, SOURCE))
             db.execute("""INSERT INTO npcaggro (npc_name,aggressive,radius,leash,note,source)
-                          VALUES (?,1,22,55,?,?)""", (name.lower(), note, SOURCE))
+                          VALUES (?,1,?,?,?,?)""", (name.lower(), AGGRO_RADIUS, LEASH, note, SOURCE))
             written += [("npctemplate", (f"#{row_id}",)), ("npcaggro", (name.lower(),))]
         installed.append((source_id, row_id, name))
     db.executemany("INSERT INTO npctalk (npc,node,says,choices,source) VALUES (?,?,?,?,?)",

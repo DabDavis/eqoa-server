@@ -13,7 +13,8 @@ const (
 	OpcodeBuffWindow GameOpcode = 0x7E57
 	// OpcodeBuffWindowData, server to a client that answered 1, at once and whenever the set
 	// changes: a u8 count, then each line's u8 whose (0 the player, 1 its pet), u8 flags
-	// (bit 0: the player may take it off), u32 id (the effect's spell id; 0 for a channel
+	// (bit 0: the player may take it off; bits 1-7: a count drawn on its icon, a Sky Twin's
+	// stacks, 0 for none, which a client of before reads as nothing), u32 id (the effect's spell id; 0 for a channel
 	// 0x43 slot no effect backs), u32 icon (a DictID, as channel 0x43's), u32 milliseconds
 	// left as the message is made (0xFFFFFFFF: no end kept) and its name (a u8 byte count
 	// and UTF-8, at most 31 characters). The player's lines first, in the order they went

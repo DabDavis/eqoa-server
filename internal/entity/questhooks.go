@@ -277,7 +277,7 @@ func (w *World) SpawnForQuestOf(name string, p *Player, hostile bool, i, n int) 
 type QuestSpawnPlace struct {
 	World   uint8
 	X, Y, Z float32
-	// Hostile: attackable (the NPC bit cleared) and set at the player at once;
+	// Hostile: attackable (the NPC bit cleared) and set at the player in its world;
 	// Untouchable: the NPC bit set, attacking no one and hurt by no one (a
 	// sight, not a fight). Neither: the copy as its original is.
 	Hostile, Untouchable bool
@@ -323,7 +323,7 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 		c.EventAggro = false
 	case at.Hostile:
 		c.NPCType &^= 0x80
-		if cur, found := w.Players[p.ServerID]; found && cur == p && !p.IsDead() {
+		if cur, found := w.Players[p.ServerID]; found && cur == p && p.World == at.World && !p.IsDead() {
 			w.addThreatLocked(c, p.ServerID, 1)
 		}
 	}

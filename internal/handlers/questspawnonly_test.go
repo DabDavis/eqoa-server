@@ -359,3 +359,39 @@ func TestAKeepRestartGivesBackAQuestSpawn(t *testing.T) {
 		t.Fatalf("a left step's owed spawns made something or stayed owed")
 	}
 }
+
+func TestAKeepRestartRestoresBoldunderInOdus(t *testing.T) {
+	const questID, odus = 101062, 2
+	const x, y, z = 11100, 35.3, 5370
+	f := newQuestFixture(t)
+	f.tw.p.HP, f.tw.p.MaxHP = 100, 100
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (?, 'Boldunder', 1, 'Magi''Kot')`, questID)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, world, x, y, z, events) VALUES (?, 3, 'reach', ?, ?, ?, ?, ?)`,
+		questID, odus, x, y, z, `[{"on":"done","do":"spawn","npc":"Boldunder","hostile":true,"group":true,"world":2,"x":11100,"y":35.3,"z":5370}]`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target) VALUES (?, 4, 'loot', 'Boldunder')`, questID)
+	original := &entity.NPC{ServerID: 122688, Name: "Boldunder", World: odus, X: x, Y: y, Z: z,
+		SpawnX: x, SpawnY: y, SpawnZ: z, Level: 65, HP: 100, MaxHP: 100, NPCType: 0x80}
+	f.tw.w.NPCs[original.ServerID] = original
+	f.tw.w.SetSpawnOnly(map[string]bool{database.NPCClassKey(original.Name): true})
+	f.qe.Reload()
+	if _, err := f.qe.SetCharacterQuest(f.sid, questID, QuestSetStep, 4); err != nil {
+		t.Fatal(err)
+	}
+
+	// The questor resumes in Highbourne with the Odus encounter still owed.
+	f.tw.p.X, f.tw.p.Y, f.tw.p.Z = 4189.3, 127.8, 21540.6
+	f.qe.oweSpawns(f.sid, [][2]int{{questID, 4}})
+	f.qe.respawnLost()
+	f.qe.respawnLost()
+	cs := f.questCopies()
+	if len(cs) != 1 {
+		t.Fatalf("restored %d quest spawns, want one", len(cs))
+	}
+	c := cs[0]
+	if c.World != odus || c.X != x || c.Z != z {
+		t.Fatalf("Boldunder restored at (%v, %v) in world %d, want (%d, %d) in Odus", c.X, c.Z, c.World, x, z)
+	}
+	if c.CurrentEnemy != 0 || c.NPCType&0x80 != 0 {
+		t.Fatalf("restored Boldunder has enemy %d and NPC type %#x, want an attackable spawn with no enemy", c.CurrentEnemy, c.NPCType)
+	}
+}

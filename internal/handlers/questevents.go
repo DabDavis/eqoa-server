@@ -163,7 +163,7 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
-			q.spawnLocked(p, c, qu, spawnStep, e)
+			q.spawnLocked(p, c, qu, spawnStep, e, false)
 		case database.EventAttack:
 			q.attackLocked(p, qu, step, e)
 		case database.EventVisual:
@@ -396,7 +396,7 @@ func (q *QuestEngine) notHeldLocked(p *entity.Player, items []database.ItemCount
 }
 
 // spawnLocked places a step's spawn and remembers it.
-func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent) {
+func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, afterRestart bool) {
 	if q.gw == nil || step == 0 {
 		return
 	}
@@ -407,7 +407,7 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 			return
 		}
 	}
-	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n)
+	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n, afterRestart)
 }
 
 // mateSpawnStandsLocked is the name of a group mate of p (a raid's too) other
@@ -474,16 +474,15 @@ func groupSpawns(evs []database.QuestEvent) bool {
 	return len(evs) > 0
 }
 
-// spawnSomeLocked places copies from..upto-1 of a spawn event's n, round the
-// player, and remembers them: each lives the event's minutes, else
-// questSpawnLife.
-func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto, n int) {
+// spawnSomeLocked places and remembers copies from..upto-1 of a spawn event's n.
+// Restart recovery honors a fixed location even if the player has since left its world.
+func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto, n int, afterRestart bool) {
 	life := questSpawnLife
 	if e.Minutes > 0 {
 		life = time.Duration(e.Minutes * float64(time.Minute))
 	}
 	world, _, _, _, inWorld := q.gw.PlayerPlace(p)
-	placed := (e.X != 0 || e.Z != 0) && inWorld && int(world) == e.World
+	placed := (e.X != 0 || e.Z != 0) && (afterRestart || inWorld && int(world) == e.World)
 	for i := from; i < upto; i++ {
 		var id entity.EntityID
 		var name string
@@ -774,8 +773,8 @@ func (q *QuestEngine) standingSpawns(serverID uint32) [][2]int {
 }
 
 // oweSpawns marks the steps whose spawns a keep restart took from the character
-// (keep.go's QuestSpawns): respawnLost makes them again at its next turn, where
-// the player stands, if the character is still on that step.
+// (keep.go's QuestSpawns): respawnLost makes them again at its next turn if the
+// character is still on that step.
 func (q *QuestEngine) oweSpawns(serverID uint32, steps [][2]int) {
 	if len(steps) == 0 {
 		return
@@ -859,7 +858,8 @@ func (q *QuestEngine) respawnLost() {
 			if !ok {
 				continue
 			}
-			if owed[[2]int{qu.ID, st.Step}] {
+			afterRestart := owed[[2]int{qu.ID, st.Step}]
+			if afterRestart {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
 			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, names, world, x, z)) {
 				continue
@@ -873,8 +873,8 @@ func (q *QuestEngine) respawnLost() {
 				}
 			}
 			from := len(q.spawns[id])
-			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left)
-			if owed[[2]int{qu.ID, st.Step}] {
+			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, afterRestart)
+			if afterRestart {
 				q.restorePortsLocked(id, qu.ID, st.Step, from) // as the restart found them (questrune.go)
 			}
 		}
@@ -929,14 +929,14 @@ func waveCounts(evs []database.QuestEvent, names []string, left int) []int {
 
 // spawnWaveLocked makes a hunt step's spawns (stepSpawns' evs and names) as waveCounts allows with left kills
 // still wanted. Must be called with q.mu held.
-func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int) {
+func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int, afterRestart bool) {
 	for i, n := range waveCounts(evs, names, left) {
 		if n <= 0 {
 			continue
 		}
 		e := evs[i]
 		e.Count = n
-		q.spawnLocked(p, c, qu, step, e)
+		q.spawnLocked(p, c, qu, step, e, afterRestart)
 	}
 }
 
@@ -999,7 +999,7 @@ func (q *QuestEngine) nextWaveLocked(p *entity.Player, c *questChar, qu *databas
 		return
 	}
 	log.Printf("Quests: %q step %d: the next wave for %s (%d kills to go)", qu.Name, st.Step, p.Name, left)
-	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left) // creatures, not events, held to the kills left (entry 1290)
+	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, false) // creatures, not events, held to the kills left (entry 1290)
 }
 
 // teleportLocked warps the player as a travel NPC does. One whose game cannot

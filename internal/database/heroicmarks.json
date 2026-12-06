@@ -5,8 +5,8 @@
     "board": "Heroic Raids",
     "buff_icon": -466420384,
     "element": "fire",
-    "drop_count": 5,
-    "drop_each_role": true,
+    "drop_count": 8,
+    "drops_per_role": 2,
     "loot_lockout_hours": 18,
     "mastery": {"base": 211, "id": 29211, "name": "God Touched II", "cost": 75},
     "teleport": {
@@ -76,7 +76,7 @@
     "buff_icon": -1265863830,
     "element": "lightning",
     "drop_count": 5,
-    "drop_each_role": true,
+    "drops_per_role": 1,
     "loot_lockout_hours": 18,
     "mastery": {"base": 141, "id": 29141, "name": "Godborn II", "cost": 100},
     "teleport": {

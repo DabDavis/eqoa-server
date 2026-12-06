@@ -85,9 +85,8 @@ func gukFloorArt(src Source) ([]*node, error) {
 	return out, nil
 }
 
-// Retain the disc card's strip layout and texture format. Repaint every mip so
-// the same boundary survives a change of viewing distance.
-func gukFloorSprite(card *node, id uint32, halfX, halfZ float32, rgb [3]byte, shape floorPattern) (*node, error) {
+// Copy the disc's cosmetic card with private IDs and horizontal bounds.
+func gukCardSprite(card *node, id uint32, halfX, halfZ float32) (*node, error) {
 	n := cloneNode(card)
 	h, pal, prim := n.child(0x2001), n.child(0x1110), n.child(0x1200)
 	if h == nil || len(h.tail) != 32 || pal == nil || prim == nil || len(prim.tail) != 184 {
@@ -110,6 +109,18 @@ func gukFloorSprite(card *node, id uint32, halfX, halfZ float32, rgb [3]byte, sh
 	binary.LittleEndian.PutUint32(prim.tail, id+2)
 	binary.LittleEndian.PutUint32(t, id+3)
 	binary.LittleEndian.PutUint32(m[16:], id+3)
+	return n, nil
+}
+
+// Retain the disc card's strip layout and texture format. Repaint every mip so
+// the same boundary survives a change of viewing distance.
+func gukFloorSprite(card *node, id uint32, halfX, halfZ float32, rgb [3]byte, shape floorPattern) (*node, error) {
+	n, err := gukCardSprite(card, id, halfX, halfZ)
+	if err != nil {
+		return nil, err
+	}
+	prim, pal := n.child(0x1200), n.child(0x1110)
+	t, m := pal.child(0x1001).kids[0].tail, pal.child(0x1101).kids[0].tail
 	binary.LittleEndian.PutUint32(m[8:], 0xffffffff) // emissive
 	binary.LittleEndian.PutUint32(m[24:], 1)         // additive layer
 	// Black outside the footprint; dim wash, colored rim and bright detail inside.

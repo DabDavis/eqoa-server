@@ -220,7 +220,7 @@ func main() {
 		Classes: cfg.World.CustomClasses}
 	entity.SetCreationRules(creation)
 	entity.SetGukFloorMarks(cfg.World.GukFloorMarks)
-	log.Printf("Heroic Guk floor markers: %v (world.guk_floor_marks)", cfg.World.GukFloorMarks)
+	log.Printf("Heroic Guk exposed-ground hatching: %v (world.guk_floor_marks)", cfg.World.GukFloorMarks)
 	if creation.Skins {
 		log.Printf("Character creation: the game's races' skin shades offered (world.skin_shades)")
 	}

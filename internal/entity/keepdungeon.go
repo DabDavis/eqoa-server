@@ -393,8 +393,8 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 			c.Instance = in.id
 			c.gukTest = w.dungeons.defs[def].Key == gukTestKey
 			c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
-			if w.gukWardEnabled && c.World == 14 {
-				c.MaxHP = c.shutakiMaxHP(c.MaxHP)
+			if c.gukTest { // the test encounter's hit points, as dungeonOpenLocked gives them (PR #98)
+				c.MaxHP = c.gukTestMaxHP(c.MaxHP)
 				c.HP = c.MaxHP
 			}
 			// ... then as it was (keepnpc.go)

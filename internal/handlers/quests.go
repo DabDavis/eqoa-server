@@ -628,11 +628,11 @@ func (q *QuestEngine) run() {
 		case <-tick.C:
 			q.checkReach()
 			q.checkPlaceOffers() // questplaceoffer.go: a quest offered at a place
-			q.checkNear()        // questnear.go: a step's events at a place (petition 3332)
 			q.checkSurvive()     // questsurvive.go: the Trial of Endurance's kind of step
 			q.checkWaiting()     // questroom.go: steps that waited for room
 			q.expireSpawns()
 			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
+			q.checkNear()               // questnear.go: also acts on the spawns made above
 			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
 			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
 			q.checkRunes()              // questrune.go: a bind event's rune
@@ -1040,6 +1040,9 @@ func (q *QuestEngine) Talk(sess *session.Session, p *entity.Player, npc *entity.
 	}
 	if qu := q.readyHandInLocked(look, p, c, npc.Name); qu != nil {
 		q.offerLocked(sess, p, c, qu)
+		return true
+	}
+	if q.reportExpiredSpawnLocked(sess, p, c, npc.Name) {
 		return true
 	}
 	// a refusal of a hand-in the player holds but may not do yet is said only

@@ -223,6 +223,9 @@ type NPC struct {
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
+	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
+	// for its pre-pull potion; cleared when weakened or when engaged.
+	questWeakenHP int
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
 	EventAggro   bool

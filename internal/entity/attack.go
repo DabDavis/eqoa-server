@@ -373,6 +373,7 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 		w.tellChallengeLocked(sess, p, line, now) // another's duel (metalmoogie.go)
 		return false
 	}
+	npc.questWeakenHP = 0 // the pre-pull window closes at engagement
 	p.Swing, p.swingNew = swing, false
 	w.afkActiveLocked(p, "an attack") // afk.go
 	if p.AttackTarget == npc.ServerID && p.AttackObjectID == objectID {

@@ -92,9 +92,8 @@ func (h *TrainingHandler) HandleUpdateTrainingPoints(sess *session.Session, msg 
 		return nil
 	}
 
-	// Apply stat increases: training raises the base stats (the stat
-	// channel's base half), and the stats, the maxima and the full hit
-	// points and power follow from them with the worn items' (gear.go)
+	// Training raises base stats and recalculates the maxima while
+	// preserving the player's current hit points and power.
 	player.BaseStr += int(strAdd)
 	player.BaseSta += int(staAdd)
 	player.BaseAgi += int(agiAdd)
@@ -103,7 +102,7 @@ func (h *TrainingHandler) HandleUpdateTrainingPoints(sess *session.Session, msg 
 	player.BaseInt += int(intAdd)
 	player.BaseCha += int(chaAdd)
 	player.UnusedTP -= total
-	player.RecalcStats(true)
+	player.RecalcStats(false)
 
 	log.Printf("TrainingPoints: %s spent %d TP (remaining=%d) stats=[%d,%d,%d,%d,%d,%d,%d] HP=%d Power=%d",
 		player.Name, total, player.UnusedTP,
@@ -128,8 +127,8 @@ func (h *TrainingHandler) HandleUpdateTrainingPoints(sess *session.Session, msg 
 			// it below 0 (Symphony, Live, 2026-11-25: -18 of 20 at level 7,
 			// 38 spent, the game's 0 of 38)
 			record.UnusedTP, record.TotalTP = player.UnusedTP, player.TotalTP
-			record.CurrentHP = player.MaxHP
-			record.CurrentPower = player.MaxPower
+			record.CurrentHP = player.HP
+			record.CurrentPower = player.Power
 			if err := h.charStore.Update(record); err != nil {
 				log.Printf("TrainingPoints: failed to persist for %s: %v", player.Name, err)
 			}

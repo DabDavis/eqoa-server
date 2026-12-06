@@ -224,3 +224,54 @@ func TestTrainingRowKeepsTheGamesPoints(t *testing.T) {
 	train([7]int64{0, 0, 1}) // none left: refused, nothing written
 	check("AGI +1 with none left", 38, 0, 38)
 }
+
+func TestTrainingPointPreservesCurrentHPAndPower(t *testing.T) {
+	db, err := database.NewSQLite(t.TempDir() + "/train.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := database.NewSQLiteCharacterStore(db)
+	rec := &database.CharacterRecord{CharName: "Trainee", AccountID: 1, TClass: 0, Level: 60, UnusedTP: 1, TotalTP: 1}
+	if err := store.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	c := newChatWorld(t)
+	sess, p := c.join(int(rec.ServerID), rec.CharName, 25000, 15000, 0)
+	p.Class, p.Level = rec.TClass, rec.Level
+	p.UnusedTP, p.TotalTP = rec.UnusedTP, rec.TotalTP
+	p.RecalcStats(true)
+	sta, maxHP, maxPower := p.BaseSta, p.MaxHPNow(), p.MaxPowerNow()
+	const hp, power = 37, 11
+	p.HP, p.Power = hp, power
+
+	h := NewTrainingHandler(c.sm, store)
+	h.SetGameWorld(c.gw)
+	// One point in STA (zigzag 2) raises both maxima for a warrior.
+	msg := incoming(protocol.OpcodeUpdateTrainingPoints, []byte{0, 2, 0, 0, 0, 0, 0})
+	if err := h.HandleUpdateTrainingPoints(sess, msg); err != nil {
+		t.Fatal(err)
+	}
+	if p.BaseSta != sta+1 || p.UnusedTP != 0 || p.MaxHPNow() <= maxHP || p.MaxPowerNow() <= maxPower {
+		t.Fatalf("STA %d -> %d, %d points left, max HP %d -> %d, max power %d -> %d", sta, p.BaseSta, p.UnusedTP, maxHP, p.MaxHPNow(), maxPower, p.MaxPowerNow())
+	}
+	if p.HP != hp || p.Power != power {
+		t.Errorf("current HP/power = %d/%d, want %d/%d", p.HP, p.Power, hp, power)
+	}
+	stats := sess.Connection().GetClientStatUpdate().GetData()
+	if len(stats) < 44 {
+		t.Fatalf("stat update too short: %d bytes", len(stats))
+	}
+	for i, want := range []int{hp, p.MaxHPNow(), power, p.MaxPowerNow()} {
+		if got := int(binary.LittleEndian.Uint32(stats[28+4*i:])); got != want {
+			t.Errorf("stat update at byte %d = %d, want %d", 28+4*i, got, want)
+		}
+	}
+	saved, err := store.GetByServerID(rec.ServerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.CurrentHP != hp || saved.CurrentPower != power {
+		t.Errorf("saved HP/power = %d/%d, want %d/%d", saved.CurrentHP, saved.CurrentPower, hp, power)
+	}
+}

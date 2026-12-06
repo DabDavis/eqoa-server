@@ -42,9 +42,7 @@ func (g hillGround) Floor(_ uint8, x, y, _ float32) (float32, bool) {
 // A pet sent from a hill at a creature below runs down the hill on it (the
 // user, 2026-10-31: "when i was sending jedds pet skeleton to attack mobs,
 // it would glitch under the hill i was on then run at the mob"): every step
-// stands on the hill's top. The control: a creature in a cave under the
-// hill's slope is still followed down to the cave's floor, as before (its
-// height looked for first).
+// stands on the hill's top. The cave underneath has no entrance.
 func TestAPetRunsDownTheHillItIsSentFrom(t *testing.T) {
 	run := func(t *testing.T, g hillGround, crabX, crabY float32) (worst float32, at float32, pet *NPC) {
 		r := newPetRig(t)
@@ -69,9 +67,17 @@ func TestAPetRunsDownTheHillItIsSentFrom(t *testing.T) {
 	if worst, at, pet := run(t, hillGround{}, 8670, 66.5); worst > 0.01 || pet.X < 8655 {
 		t.Errorf("down the hill: %.2f under its top at x %.1f (the pet ended at x %.1f y %.1f)", worst, at, pet.X, pet.Y)
 	}
-	_, _, pet := run(t, hillGround{cave: true}, 8646, 60)
-	if pet.Y != 60 {
-		t.Errorf("the control: the pet at a creature in the cave stands at %.1f, want the cave's floor, 60", pet.Y)
+	for _, routes := range []bool{true, false} {
+		withRoutes(routes, func() {
+			_, _, pet := run(t, hillGround{cave: true}, 8646, 60)
+			want := float32(60)
+			if routes {
+				want = hillTop(pet.X)
+			}
+			if pet.Y != want {
+				t.Errorf("routes %v: pet at height %.1f, want %.1f", routes, pet.Y, want)
+			}
+		})
 	}
 }
 

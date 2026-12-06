@@ -114,8 +114,9 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 			left = max(left, time.Millisecond)
 		}
 		// a duel's harm ends with it (duel.go), a creature's poison with the logout; a were's
-		// infection is its own row's, put on again at the login (wereinfect.go)
-		if left <= 0 || e.duelFoe != 0 || e.npcFoe != 0 || infectionEffect(e.SpellID) || keep != nil && !keep(e) {
+		// infection is its own row's, put on again at the login (wereinfect.go); a Sky
+		// Twins line is the fight's, put on again while it lasts (skytwinsshow.go)
+		if left <= 0 || e.duelFoe != 0 || e.npcFoe != 0 || infectionEffect(e.SpellID) || skyTwinsShowEffect(e.SpellID) || keep != nil && !keep(e) {
 			continue
 		}
 		tick := int64(-1)

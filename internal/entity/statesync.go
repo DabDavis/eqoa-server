@@ -768,12 +768,31 @@ func SerializeStatUpdate(p *Player) []byte {
 // (peteffects.go).
 func SerializeBuffUpdate(p *Player) []byte {
 	slots := p.Buffs[:min(len(p.Buffs), MaxEffects)]
-	// Keep the valve lockout visible even when the legacy effects display is full.
-	// Its last ordinary slot shows again when the lockout expires.
-	hands := BuffSlot{Icon: mythicBurnedHandsIcon, Name: mythicBurnedHandsName}
-	if p.hasEffect(mythicBurnedHandsID) && !slices.Contains(slots, hands) {
-		keep := min(len(slots), MaxEffects-1)
-		slots = slices.Concat(slots[:keep], []BuffSlot{hands})
+	// Keep a raid's effects (pinnedEffect) visible even when the legacy effects
+	// display is full, in the last slots. The ordinary ones they cover show again
+	// as they end.
+	var all, pinned []BuffSlot // every raid line, and those with no slot
+	for _, e := range p.Effects {
+		if b := (BuffSlot{Icon: e.Icon, Name: e.Name}); pinnedEffect(e.SpellID) && e.Name != "" {
+			all = append(all, b)
+			if !slices.Contains(slots, b) {
+				pinned = append(pinned, b)
+			}
+		}
+	}
+	if len(pinned) > 0 {
+		// room made by the last ordinary slots, never a raid line's own
+		drop := len(slots) + len(pinned) - MaxEffects
+		keep := make([]BuffSlot, 0, MaxEffects)
+		for i := len(slots) - 1; i >= 0; i-- {
+			if drop > 0 && !slices.Contains(all, slots[i]) {
+				drop--
+				continue
+			}
+			keep = append(keep, slots[i])
+		}
+		slices.Reverse(keep)
+		slots = slices.Concat(keep, pinned)
 	}
 	n := len(slots)
 	buf := make([]byte, 4+n*EffectRecordSize)

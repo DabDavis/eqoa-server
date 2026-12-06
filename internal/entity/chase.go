@@ -106,12 +106,15 @@ const npcGiveUp float32 = 300
 const DefaultLeash float32 = 300
 
 // leashLocked is how far npc follows from where its fight began: a town
-// guard's after a creature (guards.go), else a GM's npcaggro leash for its
+// guard's after a creature (guards.go), else a Sky Twin's (skyTwinsLeash), else a GM's npcaggro leash for its
 // name (petition 1535), else its own, else DefaultLeash. Must be called with
 // the lock held.
 func (w *World) leashLocked(npc *NPC) float32 {
 	if g := w.guardLeashLocked(npc); g > 0 {
 		return g
+	}
+	if npc.skyTwins != nil {
+		return skyTwinsLeashNow // the isle's width, whatever its row says (skytwins.go)
 	}
 	if l := w.aggro.leashFor(npc.Name); l > 0 {
 		return l

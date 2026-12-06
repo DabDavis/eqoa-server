@@ -91,6 +91,15 @@ type skyTwinsFallRig struct {
 	ticks  int
 }
 
+// skyTwinsInsideLeash gives the twins the leash they had to 2026-12-06, 55,
+// inside the isle, so a test can lead one past it: the isle is wider now.
+func skyTwinsInsideLeash(t *testing.T) {
+	t.Helper()
+	was := skyTwinsLeashNow
+	skyTwinsLeashNow = 55
+	t.Cleanup(func() { skyTwinsLeashNow = was })
+}
+
 // newSkyTwinsFall is a raid on ground g, its raiders at the landing. The twins
 // have their real reach, pull radius and leash.
 func newSkyTwinsFall(t *testing.T, raiders int, g MoveGround) *skyTwinsFallRig {
@@ -111,7 +120,7 @@ func newSkyTwinsFall(t *testing.T, raiders int, g MoveGround) *skyTwinsFallRig {
 	if env, ok := g.(Env); ok {
 		w.SetEnv(env)
 	}
-	rule := AggroRule{Aggressive: true, Radius: 22, Leash: 55} // as the raid's rows have
+	rule := AggroRule{Aggressive: true, Radius: 22, Leash: skyTwinsLeash} // as the raid's rows have
 	w.SetAggroRules(map[string]AggroRule{strings.ToLower(SkyTwinsTalonName): rule, strings.ToLower(SkyTwinsBulwarkName): rule})
 	for i, p := range r.ps {
 		r.in = enterSkyTwins(t, r.dungeonsRig, i)
@@ -286,7 +295,7 @@ func (r *skyTwinsFallRig) watch(target [2]int) func() {
 			if r.w.skyTwinsOffLocked(r.in, n.X, n.Y, n.Z) {
 				r.t.Fatalf("%s left the isle at (%.1f, %.1f, %.1f)", n.Name, n.X, n.Y, n.Z)
 			}
-			if d := distXZ(n.X, n.Z, n.SpawnX, n.SpawnZ); d > 55 {
+			if d := distXZ(n.X, n.Z, n.SpawnX, n.SpawnZ); d > skyTwinsLeashNow {
 				r.t.Fatalf("%s is %.1f from home", n.Name, d)
 			}
 			if n.CurrentEnemy != r.ps[who].ServerID {
@@ -810,6 +819,7 @@ func TestSkyTwinsFallTogetherAndAgain(t *testing.T) {
 // who takes Bulwark from beyond its leash and falls at once resets nothing. One
 // who stands there, or runs on over ground, still resets it.
 func TestSkyTwinsFallNeverLeadsATwinPastItsLeash(t *testing.T) {
+	skyTwinsInsideLeash(t)
 	for _, fall := range []bool{true, false} {
 		r := newSkyTwinsFall(t, 2, skyTwinsIsle{})
 		r.pull()
@@ -1370,7 +1380,7 @@ func TestSkyTwinsFallOnBakedGround(t *testing.T) {
 			for r.onIsle(twin.SpawnX+float32(sin)*(rim+1), twin.SpawnZ+float32(cos)*(rim+1)) {
 				rim++
 			}
-			if rim > 60 { // past its leash, where a tank standing there resets the fight
+			if rim+3 > skyTwinsLeashNow { // past its leash, where a tank standing there resets the fight
 				skipped++
 				continue
 			}

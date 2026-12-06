@@ -22,8 +22,19 @@ const (
 	// speed and safety, so it raises Talon's damage in full too, over the
 	// swing caps.
 	skyTwinsClose       = 8.0
-	skyTwinsFar         = 50.0 // the isle holds them about 55 apart with room to spare
+	skyTwinsFar         = 50.0 // well inside the isle's width (skyTwinsLeash)
 	skyTwinsDistanceMax = 0.30
+
+	// skyTwinsLeash is how far a twin follows from where its fight began, its
+	// npcaggro row's leash whatever that says (leashLocked). The isle's top, its
+	// ground baked from the disc, is about 132 east to west and 137 north to
+	// south, 142 at the most across, and nowhere on it is more than 106 from
+	// either perch; this is its width and some (the owner, 2026-12-06: "reset too
+	// quickly when pulling them apart, remeasure the island they are on and adjust
+	// so its that width with a little generosity for the damage buff distance").
+	// The 55 before let a tank pulling its twin out to the far-apart 30% reset the
+	// fight. The isle's edge holds a twin on it (skytwinsfall.go), not this.
+	skyTwinsLeash float32 = 150
 	// Chat says either end's full 30% is on as the twins reach it, and that it
 	// fades once they are this many units inside it: past 11 apart, or under
 	// 47. A pair moving about the line is not told each time.
@@ -47,6 +58,10 @@ const (
 	skyTwinsAreaGap         = 4 * time.Second
 )
 
+// skyTwinsLeashNow is the twins' leash, skyTwinsLeash. The fall rule's tests
+// set it inside the isle, as it was, to try a twin led past it.
+var skyTwinsLeashNow = skyTwinsLeash
+
 // Each twin carries its own scaled ability template and threat list. Only
 // opening threat is shared, so the off-tank can take either twin through
 // ordinary taunts without moving the other's threat.
@@ -55,6 +70,9 @@ type skyTwinsFight struct {
 	defeated     [2]bool
 	healthBonus  [2]float64
 	locked       float64 // the survivor's distance bonus, from the first death on
+	// the raiders' lines of the bonuses (skytwinsshow.go), made again at bonusNext
+	bonusLines   []skyTwinsShowLine
+	bonusNext    time.Time
 	nextBalance  time.Time
 	nextArea     time.Time
 	areaCast     *npcCast
@@ -256,7 +274,27 @@ func (w *World) skyTwinsDamageLocked(npc *NPC, damage int) int {
 	if f == nil || damage <= 0 {
 		return damage
 	}
-	return int(math.Round(float64(damage) * (1 + w.skyTwinsProximityLocked(npc)) * (1 + f.healthBonus[f.index(npc)])))
+	return int(math.Round(float64(damage) * (1 + w.skyTwinsProximityLocked(npc)) * (1 + w.skyTwinsHealthBonusLocked(f, f.index(npc)))))
+}
+
+// skyTwinsHealthBonusLocked is what twin i deals more for its lead in health:
+// the gap now, at each hit (the owner, 2026-12-06: it was the gap at the last
+// skyTwinsBalancePeriod, up to 2 s old), and from the first death the
+// survivor's locked at that death (skyTwinDiedLocked). Must be called with the
+// lock held.
+func (w *World) skyTwinsHealthBonusLocked(f *skyTwinsFight, i int) float64 {
+	if f.defeated[0] || f.defeated[1] {
+		return f.healthBonus[i]
+	}
+	talon, bulwark := w.skyTwinLocked(f, 0), w.skyTwinLocked(f, 1)
+	if talon == nil || bulwark == nil {
+		return f.healthBonus[i]
+	}
+	gap := skyTwinsGap(talon, bulwark)
+	if i == 1 {
+		gap = -gap
+	}
+	return max(0, gap)
 }
 
 // Space both twins' breaths and rampages even if movement makes their
@@ -341,6 +379,7 @@ func (n *NPC) skyTwinsLastDeath() bool {
 func (w *World) skyTwinsStepLocked(in *dungeonInst, now time.Time) {
 	f := in.skyTwins
 	if !f.active || f.completed {
+		w.skyTwinsShowLocked(in, f, now) // the raiders' lines off after the fight (skytwinsshow.go)
 		return
 	}
 	world := w.dungeons.defs[in.def].World
@@ -359,6 +398,7 @@ func (w *World) skyTwinsStepLocked(in *dungeonInst, now time.Time) {
 	w.skyTwinsRampageStepLocked(f, now)
 	w.skyTwinsWarnStepLocked(f, now)
 	w.skyTwinsPhaseStepLocked(in, f, now) // skytwinssides.go
+	w.skyTwinsShowLocked(in, f, now)      // its sides and stacks as they are now
 	talon, bulwark := w.skyTwinLocked(f, 0), w.skyTwinLocked(f, 1)
 	var engaged *NPC
 	for _, n := range []*NPC{talon, bulwark} {
@@ -436,6 +476,7 @@ func (w *World) skyTwinsFeedbackLocked(inst uint32, world uint8, talon, bulwark 
 func (w *World) skyTwinsResetLocked(in *dungeonInst) {
 	in.raidPull = nil
 	f := in.skyTwins
+	w.skyTwinsShowOffLocked(f) // the raid's lines off everyone, a raider just gone too (skytwinsshow.go)
 	d := &w.dungeons.defs[in.def]
 	w.skyTwinsDropWarningLocked(f)
 	w.npcCasts = slices.DeleteFunc(w.npcCasts, func(c *npcCast) bool { return c.npc.skyTwins == f })

@@ -66,7 +66,13 @@ type BuffWindowLine struct {
 	Icon   uint32
 	LeftMS uint32
 	Name   string
+	// Stacks is a count the window draws on the icon (ActiveEffect.Stacks), 0
+	// for none; at most BuffWindowStacksMost
+	Stacks uint8
 }
+
+// BuffWindowStacksMost is the most stacks a line carries: flags' bits 1-7.
+const BuffWindowStacksMost = 127
 
 // SetBuffWindow makes sess's player's client be sent its buff window's set (on) or stop
 // (off); on, the set goes out at the next pass whatever was sent before. False when sess
@@ -105,12 +111,19 @@ func (w *World) buffWindowSetLocked(p *Player, now time.Time) []BuffWindowLine {
 				break
 			}
 		}
-		if mine == BuffWindowPlayerMost && e.SpellID != mythicBurnedHandsID {
+		if mine == BuffWindowPlayerMost && !pinnedEffect(e.SpellID) {
 			continue
 		}
-		line := BuffWindowLine{Whose: BuffOnPlayer, Removable: beneficialEffect(e), ID: uint32(e.SpellID), Icon: e.Icon, LeftMS: left(e), Name: petEffectName(e.Name)}
+		line := BuffWindowLine{Whose: BuffOnPlayer, Removable: beneficialEffect(e), ID: uint32(e.SpellID), Icon: e.Icon, LeftMS: left(e), Name: petEffectName(e.Name),
+			Stacks: uint8(min(max(e.Stacks, 0), BuffWindowStacksMost))}
 		if mine == BuffWindowPlayerMost {
-			out[mine-1] = line
+			// over the last line that is not pinned too
+			for k := mine - 1; k >= 0; k-- {
+				if !pinnedEffect(int(int32(out[k].ID))) {
+					out[k] = line
+					break
+				}
+			}
 		} else {
 			out = append(out, line)
 			mine++
@@ -143,13 +156,14 @@ func buffWindowKey(lines []BuffWindowLine, now time.Time) string {
 			// to the second: the same end read at two looks rounds alike
 			end = (now.UnixMilli() + int64(l.LeftMS) + 500) / 1000
 		}
-		fmt.Fprintf(&b, "%d|%v|%d|%d|%d|%s\x00", l.Whose, l.Removable, l.ID, l.Icon, end, l.Name)
+		fmt.Fprintf(&b, "%d|%v|%d|%d|%d|%d|%s\x00", l.Whose, l.Removable, l.ID, l.Icon, end, l.Stacks, l.Name)
 	}
 	return b.String()
 }
 
 // EncodeBuffWindow is OpcodeBuffWindowData's body: a u8 count, then each line's u8 whose
-// (BuffOnPlayer, BuffOnPet), u8 flags (bit 0: the player may take it off), u32 id, u32
+// (BuffOnPlayer, BuffOnPet), u8 flags (bit 0: the player may take it off; bits 1-7: its
+// stacks, 0 for none, a client from before them reading bit 0 alone), u32 id, u32
 // icon, u32 milliseconds left (0xFFFFFFFF: no end the server keeps) and its name (a u8
 // byte count and UTF-8).
 func EncodeBuffWindow(lines []BuffWindowLine) []byte {
@@ -159,6 +173,7 @@ func EncodeBuffWindow(lines []BuffWindowLine) []byte {
 		if l.Removable {
 			flags |= 1
 		}
+		flags |= min(l.Stacks, BuffWindowStacksMost) << 1
 		out = append(out, l.Whose, flags)
 		out = binary.LittleEndian.AppendUint32(out, l.ID)
 		out = binary.LittleEndian.AppendUint32(out, l.Icon)

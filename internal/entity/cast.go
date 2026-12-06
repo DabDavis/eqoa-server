@@ -460,6 +460,9 @@ type ActiveEffect struct {
 	ProcSpells []ProcSpell
 	// figures is whose its ticks' figures are (numbertags.go): its cast's
 	figures castFigures
+	// Stacks is a count the buff window draws on its icon (BuffWindowLine.Stacks):
+	// a Sky Twin's hardening (skytwinsshow.go); 0 for every other effect
+	Stacks int
 }
 
 // StatMods is what effects add to a player's stats (kept over a logout as

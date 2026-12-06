@@ -680,6 +680,7 @@ func TestSkyTwinsFallCannotBePutOff(t *testing.T) {
 // A twin whose target's fall never ends, as its client never finishes loading,
 // gives up after chaseHeld past its leash. A real fall doesn't make it.
 func TestSkyTwinsFallHoldsATwinOnlySoLong(t *testing.T) {
+	skyTwinsInsideLeash(t)
 	r := newSkyTwinsFall(t, 2, skyTwinsIsle{})
 	r.pull()
 	r.run(12*time.Second, r.watch([2]int{0, 1})) // Bulwark comes to the landing
@@ -719,6 +720,7 @@ func TestSkyTwinsFallHoldsATwinOnlySoLong(t *testing.T) {
 // A step a twin doesn't take after its falling target, off the isle or past
 // its leash, leaves all of it as it was.
 func TestSkyTwinsFallUndoesAllOfAStep(t *testing.T) {
+	skyTwinsInsideLeash(t)
 	for k, past := range []string{"the rim", "its leash", "the rim", "its leash"} {
 		for _, under := range [][2]bool{{true, false}, {false, true}, {false, false}} {
 			r := newSkyTwinsHard(t)

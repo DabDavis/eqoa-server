@@ -295,7 +295,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 	}
 }
 
-func TestSkyTwinsProximityAndPeriodicHealthBalance(t *testing.T) {
+func TestSkyTwinsProximityAndLiveHealthBalance(t *testing.T) {
 	r := newSkyTwins(t, 1)
 	in := enterSkyTwins(t, r, 0)
 	w, f := r.w, in.skyTwins
@@ -319,14 +319,10 @@ func TestSkyTwinsProximityAndPeriodicHealthBalance(t *testing.T) {
 	if got := 9000 - pet.HP; got != 390 {
 		t.Errorf("lower twin's close hit on a pet = %d, want 390", got)
 	}
+	// the gap at each hit (the owner, 2026-12-06): no wait for the next balance
 	talon.HP = 5000
-	w.encounterSystem(r.now.Add(skyTwinsBalancePeriod - time.Millisecond))
-	if got := w.skyTwinsMeleeLocked(talon, 100); got != 156 {
-		t.Errorf("the bonus changed before the interval: got %d, want 156", got)
-	}
-	w.encounterSystem(r.now.Add(skyTwinsBalancePeriod))
 	if a, b := w.skyTwinsMeleeLocked(talon, 100), w.skyTwinsMeleeLocked(bulwark, 100); a != 130 || b != 143 {
-		t.Errorf("the health lead did not switch: Talon %d Bulwark %d", a, b)
+		t.Errorf("the health lead did not switch at once: Talon %d Bulwark %d", a, b)
 	}
 }
 

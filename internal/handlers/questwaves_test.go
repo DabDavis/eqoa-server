@@ -148,12 +148,20 @@ func TestLostBloodlettersComeAgainByTheHighShaman(t *testing.T) {
 // to the adventurer again did nothing for good). The control: 40 off him,
 // none.
 func TestLostCopiesOfTheStepNPCComeAgainByHim(t *testing.T) {
+	// the step's target the copies themselves, and the quest's own: a loot
+	// of Gnadriin, who comes of them by a GM trigger (Heirloom petition 4105)
+	for _, step2 := range []string{"kill', 'weary adventurer", "loot', 'Gnadriin"} {
+		t.Run(step2, func(t *testing.T) { lostCopiesComeAgain(t, step2) })
+	}
+}
+
+func lostCopiesComeAgain(t *testing.T, step2 string) {
 	f := newQuestFixture(t)
 	f.tw.p.HP, f.tw.p.MaxHP = 100, 100
 	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (131, 'Gnadriin', 1, 'Salin')`)
 	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal) VALUES (131, 1, 'talk', 'weary adventurer', 1, 'Speak to him.')`)
-	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal, events) VALUES (131, 2, 'kill', 'weary adventurer', 4, 'Kill them.',
-		'[{"on":"start","do":"spawn","npc":"weary adventurer","hostile":true,"count":4}]')`)
+	f.exec(fmt.Sprintf(`INSERT INTO queststeps (questid, step, kind, target, count, journal, events) VALUES (131, 2, '%s', 4, 'Kill them.',
+		'[{"on":"start","do":"spawn","npc":"weary adventurer","hostile":true,"count":4}]')`, step2))
 	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal) VALUES (131, 3, 'talk', 'Salin', 1, 'Back to Salin.')`)
 	f.qe.Reload()
 	f.tw.p.X, f.tw.p.Y, f.tw.p.Z = 23490, 54, 19590

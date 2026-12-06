@@ -668,6 +668,37 @@ func stepSpawns(qu *database.Quest, st *database.QuestStep) (evs []database.Ques
 	return evs, names
 }
 
+// stepNPCCopies is a hunt step's start spawns of the step before's own NPC
+// turned hostile when they are not the step's target (Heirloom petitions
+// 4104/4105: Gnadriin's step 8 loots Gnadriin, who comes of the four weary
+// adventurers it spawns by a GM trigger; the adventurer talked to at step 7
+// stands by the campfire): what respawnLost makes again by that NPC, its
+// names the spawns'. Nothing else reads them as the step's: a kill of one is
+// no wave of the step's (nextWaveLocked).
+func stepNPCCopies(qu *database.Quest, st *database.QuestStep) (evs []database.QuestEvent, names []string) {
+	if !database.Hunts(st.Kind) {
+		return nil, nil
+	}
+	var prev *database.QuestStep
+	for i := range qu.Steps {
+		if s := &qu.Steps[i]; s.Step < st.Step && (prev == nil || s.Step > prev.Step) {
+			prev = s
+		}
+	}
+	if prev == nil || !database.AtNPC(prev.Kind) || strings.TrimSpace(prev.Target) == "" {
+		return nil, nil
+	}
+	for _, e := range database.EventsOn(st.Events, database.EventStart) {
+		if e.Do == database.EventSpawn && e.Hostile && strings.EqualFold(strings.TrimSpace(e.NPC), strings.TrimSpace(prev.Target)) {
+			evs = append(evs, e)
+			if len(names) == 0 {
+				names = append(names, strings.TrimSpace(e.NPC))
+			}
+		}
+	}
+	return evs, names
+}
+
 // atNPCSpawns is stepSpawns for a talk, show or give step at an NPC its own
 // spawns bring (Heirloom petition 3049, the second isle of rain: "Sterie
 // Glitterlight ... will not spawn unless someone logs the quest"; quest 101302's
@@ -805,6 +836,9 @@ func (q *QuestEngine) respawnLost() {
 			if len(evs) == 0 {
 				evs, names = atNPCSpawns(qu, st)
 				atNPC = len(evs) > 0
+			}
+			if len(evs) == 0 {
+				evs, names = stepNPCCopies(qu, st)
 			}
 			if len(evs) == 0 || q.spawnStandsLocked(id, qu.ID, st.Step) {
 				continue

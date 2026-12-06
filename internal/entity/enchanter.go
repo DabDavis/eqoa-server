@@ -49,6 +49,7 @@ import (
 //     1 and the Empathy forms' 3 give the same two slots.) Mana Flow, the
 //     Power Flow, Tide, Wave and Flood bursts and the bards' songs are not of
 //     the line and add to it.
+//     Empathy can also coexist with the best of the Empathic group ranks.
 //   - An arcane resist debuff on a creature (the Paralytic line, "Decrease
 //     Resist Arcane by 25, 15min") lowers the chance it resists what this
 //     server rolls an arcane resist for: a proc (proc.go) and a charm
@@ -149,6 +150,23 @@ func claritySlot(name string) string {
 	return "single"
 }
 
+// empathyStacksWith reports the exception for Empathy and the group ranks
+// Empathic Breeze, Intuition, Clarity, Lucidity, and Tranquility.
+func empathyStacksWith(a, b int) bool {
+	const empathy = 700779
+	if b == empathy {
+		a, b = b, a
+	}
+	if a != empathy {
+		return false
+	}
+	switch b {
+	case 700861, 700886, 700958, 701023, 701134:
+		return true
+	}
+	return false
+}
+
 // clarityWeaker is what the caster is told when its clarity does not take
 // (ours).
 const clarityWeaker = "%s already has a stronger power over time."
@@ -162,7 +180,8 @@ func (w *World) placeClarityLocked(caster *Player, casterSess *session.Session, 
 	}
 	var old *ActiveEffect
 	for _, e := range t.Effects {
-		if e.SpellID != ae.SpellID && e.PowerTick > 0 && clarityFamily(e.Name) && claritySlot(e.Name) == claritySlot(ae.Name) &&
+		if e.SpellID != ae.SpellID && !empathyStacksWith(ae.SpellID, e.SpellID) &&
+			e.PowerTick > 0 && clarityFamily(e.Name) && claritySlot(e.Name) == claritySlot(ae.Name) &&
 			now.Before(e.Until) {
 			old = e
 			break

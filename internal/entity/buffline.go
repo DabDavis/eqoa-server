@@ -769,7 +769,7 @@ func lineVerdict(effects []*ActiveEffect, ae *ActiveEffect) *ActiveEffect {
 		return nil
 	}
 	for _, e := range effects {
-		if oneSpell(e.SpellID, ae.SpellID) {
+		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) {
 			continue
 		}
 		if procRivals(e, ae) {
@@ -863,7 +863,7 @@ func lineDrops(effects []*ActiveEffect, ae *ActiveEffect) []int {
 	}
 	var drop []int
 	for _, e := range effects {
-		if oneSpell(e.SpellID, ae.SpellID) {
+		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) {
 			continue
 		}
 		if procRivals(e, ae) {

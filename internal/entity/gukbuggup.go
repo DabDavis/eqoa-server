@@ -120,13 +120,17 @@ func (w *World) buggupWalkLocked(b *NPC) {
 // The lower approach and the pool chamber meet at Z 28998. Guk also
 // has occupied corridors beneath this room and beyond both sealed doors.
 func (w *World) buggupArenaPlayerLocked(b *NPC, p *Player) bool {
-	if p.IsDead() || p.respawnPending() || p.visitsRaid(b.Instance) || !w.npcSharesLocked(b, p) || p.Y < -5 || p.Y > 11 {
+	return !p.IsDead() && !p.respawnPending() && !p.visitsRaid(b.Instance) && w.npcSharesLocked(b, p) && inBuggupArena(p.X, p.Y, p.Z)
+}
+
+func inBuggupArena(x, y, z float32) bool {
+	if y < -5 || y > 11 {
 		return false
 	}
-	if p.Z < 28998 {
-		return p.Z >= 28990 && p.X >= 24781 && p.X <= buggupDoors[0].plane
+	if z < 28998 {
+		return z >= 28990 && x >= 24781 && x <= buggupDoors[0].plane
 	}
-	return p.Z <= buggupDoors[1].plane && p.X >= 24772 && p.X <= 24805
+	return z <= buggupDoors[1].plane && x >= 24772 && x <= 24805
 }
 
 func (w *World) buggupPlayerLocked(b *NPC, id EntityID) *Player {

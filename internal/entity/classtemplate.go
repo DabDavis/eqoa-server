@@ -552,7 +552,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		}
 		maxHP = max(1, int(math.Round(float64(npc.tbase.maxHP)*float64(t.HPPct)/100)))
 	}
-	maxHP = npc.shutakiMaxHP(npc.turkeyHP(maxHP))
+	maxHP = npc.gukTestMaxHP(npc.turkeyHP(maxHP))
 	if npc.Class != class {
 		npc.Class = class
 		npc.endRound()

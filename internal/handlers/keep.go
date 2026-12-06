@@ -52,8 +52,8 @@ type KeptExtras struct {
 	QuestHeadMarks bool `json:"quest_head_marks,omitempty"`
 	// QuestSpawns: each [quest, step] whose spawns stood for the character at the
 	// freeze (alive or a corpse lying). A keep restart carries no quest spawn, so
-	// at the resume those steps are owed theirs again, made before the player at
-	// once (questevents.go's respawnLost; petition 2569: owt gone mid-trial).
+	// at the resume those steps are owed theirs again, at their fixed location
+	// or before the player (questevents.go's respawnLost).
 	QuestSpawns [][2]int `json:"quest_spawns,omitempty"`
 	// QuestPorts: of those, the ports (entity/port.go) a fresh spawn would not
 	// have: on its port's place, bound by a rune (questrune.go). Put back on

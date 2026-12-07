@@ -146,6 +146,11 @@ world:
   # The most Combat Mastery points a character holds, spent and unspent
   # together (entity.MasteryCap): Heirloom 2000, the Live shard 1500.
   # mastery_cap: 2000
+  # The Combat Mastery point from which every point costs the same
+  # experience, that point's (entity.MasteryXPFlatFrom): Heirloom 1350, so
+  # points 1350 to 2000 each cost 456,898,796. Unset or 0: each point costs
+  # more than the one before, up to the cap (the Live shard).
+  # mastery_xp_flat_from: 1350
   # The most Combat Mastery points a character below level 60 holds for each
   # of its levels (entity.MasteryPerLevel); past it, its experience goes to its
   # level (all of it to the masteries: lost). Unset: 25 (the live game's: the

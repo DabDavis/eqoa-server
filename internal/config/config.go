@@ -918,6 +918,12 @@ type WorldConfig struct {
 	// Heirloom's 2000). Unset or 0: 2000.
 	MasteryCap int `yaml:"mastery_cap"`
 
+	// MasteryXPFlatFrom is the Combat Mastery point from which every point
+	// costs that point's experience (entity.MasteryXPFlatFrom): Heirloom 1350,
+	// so 1350 to 2000 each cost what the 1350th does. Unset or 0: every point
+	// on the table's curve to the cap (the Live shard).
+	MasteryXPFlatFrom int `yaml:"mastery_xp_flat_from"`
+
 	// MasteryPerLevel is the most Combat Mastery points a character below the
 	// level cap holds for each of its levels (entity.MasteryPerLevel; work board
 	// #1816: 25, the live game's). 0: no cap by level, MasteryCap at every level

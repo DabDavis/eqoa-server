@@ -93,8 +93,28 @@ func SetMasteryPerLevel(n *int) {
 // first, 13,426,215 for the 770th), which is exactly round(125000 *
 // 1.0061^(n-1)) at all 151 points it lists (kept by the owner, 2026-11-21,
 // over work board #1816's 1.006: the players' formula guide's table too).
+// From MasteryXPFlatFrom on (when it is set) every point costs what that
+// point does.
 func CMPointXP(n int) int {
-	return int(math.Round(125000 * math.Pow(1.0061, float64(max(n, 1)-1))))
+	n = max(n, 1)
+	if MasteryXPFlatFrom > 0 {
+		n = min(n, MasteryXPFlatFrom)
+	}
+	return int(math.Round(125000 * math.Pow(1.0061, float64(n-1))))
+}
+
+// MasteryXPFlatFrom is the mastery point from which every point costs the
+// same experience, that point's (CMPointXP), per shard
+// (world.mastery_xp_flat_from, SetMasteryXPFlatFrom; Jibrish, 2026-12-07:
+// "for heirloom make sure all cm's starting at 1350 and up are normalized at
+// that same xp per point all the way to 2k ... for live, the cap is 1500 with
+// no normalization"). 0, the default: the table's curve all the way to the
+// cap. Set at the start, before any character is in the world.
+var MasteryXPFlatFrom int
+
+// SetMasteryXPFlatFrom sets MasteryXPFlatFrom (0 or less: off).
+func SetMasteryXPFlatFrom(n int) {
+	MasteryXPFlatFrom = max(n, 0)
 }
 
 // MasteryCapAt is the most mastery points a character of a level holds,

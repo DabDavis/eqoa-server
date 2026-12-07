@@ -482,6 +482,13 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
+	// /mastery <name or id> [rank] (or #mastery; a PS2's "/t mastery ...", below): a
+	// mastery's ranks bought at once after one Yes, everyone's (cmrun.go)
+	if word, rest, _ := strings.Cut(message, " "); masteryRunLine(word) && h.cm != nil {
+		h.cm.RunCommand(sess, player, rest)
+		return
+	}
+
 	// /bank [page | next | prev] (or #bank; a PS2's "/t bank ...", below): the page
 	// of the account's bank shown, with world.account_bank (accountbank.go)
 	if word, rest, _ := strings.Cut(message, " "); bankPageWord(word) && database.AccountBankOn() {
@@ -686,6 +693,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// character's (combatrecord.go); more than a name is a tell
 		if strings.EqualFold(name, "record") && !strings.ContainsAny(strings.TrimSpace(body), " \t") {
 			recordCommand(h.gameWorld, sess, player, body)
+			return
+		}
+		// and /mastery (cmrun.go): "/t mastery <name or id> [rank]", alone its usage
+		if strings.EqualFold(name, masteryRunWord) && h.cm != nil {
+			h.cm.RunCommand(sess, player, body)
 			return
 		}
 		if wager, ok := duelTell(body); ok {

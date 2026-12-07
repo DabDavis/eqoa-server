@@ -200,6 +200,35 @@ func TestStepChoices(t *testing.T) {
 	}
 }
 
+// An option's "path" reads as the paths it is for, comma separated, each
+// trimmed (jibrish, 2026-12-07: a path reward quest "should offer own path");
+// ForPath matches a name in any case, and an option naming none is for every
+// path. The control: an option written before the field names none.
+func TestAChoiceOptionsPaths(t *testing.T) {
+	c, err := ParseStepChoices(`{"options": [{"answer": "Bastion", "path": " Gleaming Bastion "},
+		{"answer": "Both", "path": "Gleaming Bastion, ,Marble Barrier"}, {"answer": "Old", "spells": "7"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := [][]string{c.Options[0].Paths, c.Options[1].Paths, c.Options[2].Paths}; !reflect.DeepEqual(got,
+		[][]string{{"Gleaming Bastion"}, {"Gleaming Bastion", "Marble Barrier"}, nil}) {
+		t.Errorf("paths read %q", got)
+	}
+	for _, x := range []struct {
+		opt  int
+		path string
+		want bool
+	}{{0, "gleaming bastion", true}, {0, "Marble Barrier", false}, {1, "MARBLE BARRIER ", true}, {1, "Secure", false},
+		{2, "Secure", true}, {2, "", true}} {
+		if got := c.Options[x.opt].ForPath(x.path); got != x.want {
+			t.Errorf("option %d for %q: %v, want %v", x.opt+1, x.path, got, x.want)
+		}
+	}
+	if ps := ChoiceProblems(`{"options": [{"answer": "Bastion", "path": "Gleaming Bastion"}]}`, StepTalk); len(ps) != 0 {
+		t.Errorf("a path option has problems: %q", ps)
+	}
+}
+
 // A kill or loot step's other creatures (queststeptargets) are read with it,
 // in the order written: Targets is its target and then each of them once
 // (a spelling of a name already said, any case or spaces, left out), and

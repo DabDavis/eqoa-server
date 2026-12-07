@@ -459,7 +459,7 @@ function classRewards(obj, key) {
 
 // choiceEditor edits obj[key], a talk, show or give step's choice
 // (database.StepChoices: {ask, options: [{answer, says, stay, xp, tunar,
-// items, spells}]}): its question and a row an option. Text that is not such
+// items, spells, path}]}): its question and a row an option. Text that is not such
 // a choice is shown as it is, to be mended by hand.
 function choiceEditor(obj, key) {
   const box = h('div', { class: 'stack' });
@@ -474,14 +474,18 @@ function choiceEditor(obj, key) {
   }
   const keep = () => {
     const opts = ch.options.map((o) => {
-      const v = { answer: String(o.answer || '').trim() };
-      if (String(o.says || '').trim()) v.says = o.says;
-      if (o.stay) v.stay = true;
-      if (Number(o.xp)) v.xp = Number(o.xp);
-      if (Number(o.tunar)) v.tunar = Number(o.tunar);
-      if (String(o.items || '').trim()) v.items = String(o.items).trim();
-      if (String(o.spells || '').trim()) v.spells = String(o.spells).trim();
-      return v;
+      // the fields edited here, then the rest as written (cost, skip, back,
+      // factions, regain), which an edit here used to drop
+      const { answer, says, stay, xp, tunar, items, spells, path, ...rest } = o;
+      const v = { answer: String(answer || '').trim() };
+      if (String(says || '').trim()) v.says = says;
+      if (stay) v.stay = true;
+      if (Number(xp)) v.xp = Number(xp);
+      if (Number(tunar)) v.tunar = Number(tunar);
+      if (String(items || '').trim()) v.items = String(items).trim();
+      if (String(spells || '').trim()) v.spells = String(spells).trim();
+      if (String(path || '').trim()) v.path = String(path).trim();
+      return { ...v, ...rest };
     });
     obj[key] = opts.length ? JSON.stringify(String(ch.ask || '').trim() ? { ask: ch.ask.trim(), options: opts } : { options: opts }) : '';
   };
@@ -495,6 +499,8 @@ function choiceEditor(obj, key) {
       field('', h('label', { class: 'check' }, stay, 'Stays: the step is not done (a wrong answer)')),
       field('Experience', num(o, 'xp', { min: 0 })), field('Tunar', num(o, 'tunar', { min: 0 })),
       field('Items', itemsInput(o, 'items'), null, true), field('Spells taught', spellsInput(o, 'spells'), null, true),
+      field('For path', text(o, 'path', { placeholder: 'every path' }),
+        'asked only of a character of this path (names comma separated) where options name paths', true),
       field('', button('Remove', { icon: 'trash', onclick: () => { ch.options.splice(i, 1); keep(); draw(); } })));
   };
   const ask = text(ch, 'ask', { placeholder: 'Which do you choose?' });

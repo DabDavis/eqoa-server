@@ -1138,6 +1138,39 @@ type StepOption struct {
 	Back     int
 	Factions []FactionDelta
 	Regain   bool
+	// Paths are the paths the option is for (the column's "path": a name, or
+	// names comma separated): at a step whose options name paths, a character
+	// of another path is not asked it (handlers/questpathoptions.go; jibrish,
+	// 2026-12-07: a path reward quest "should offer own path"). One naming
+	// none is asked of every character.
+	Paths []string
+}
+
+// ForPath is whether the option is for a character of the path (its name in
+// any case): an option naming no path is for every one.
+func (o *StepOption) ForPath(path string) bool {
+	if len(o.Paths) == 0 {
+		return true
+	}
+	for _, p := range o.Paths {
+		if PathKey(p) == PathKey(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// PathKey is a path's name as names are matched: trimmed, any case.
+func PathKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// ParsePathNames reads an option's "path": names, comma separated, each
+// trimmed; an empty one is left out.
+func ParsePathNames(s string) []string {
+	var out []string
+	for _, f := range nonEmptyParts(s) {
+		out = append(out, strings.TrimSpace(f))
+	}
+	return out
 }
 
 // MaxStepOptions is how many answers a choice has room for (CLIENT's
@@ -1161,13 +1194,14 @@ type stepChoicesJSON struct {
 		Back     int    `json:"back,omitempty"`
 		Factions string `json:"factions,omitempty"`
 		Regain   bool   `json:"regain,omitempty"`
+		Path     string `json:"path,omitempty"`
 	} `json:"options"`
 }
 
 // ParseStepChoices reads a choices column: {"ask": "<the question>",
 // "options": [{"answer", "says", "stay", "xp", "tunar", "items":
 // "patternid*count, ...", "spells": "id, ...", "cost": tunar taken, "skip":
-// steps passed over}]} ("" none). Options past
+// steps passed over, "path": "the paths it is for, comma separated"}]} ("" none). Options past
 // MaxStepOptions and without an answer are left out (ChoiceProblems names
 // them).
 func ParseStepChoices(s string) (StepChoices, error) {
@@ -1185,7 +1219,7 @@ func ParseStepChoices(s string) (StepChoices, error) {
 		}
 		out.Options = append(out.Options, StepOption{Answer: strings.TrimSpace(o.Answer), Says: o.Says, Stay: o.Stay,
 			Cost: o.Cost, Skip: o.Skip, Reward: ClassReward{XP: o.XP, Tunar: o.Tunar, Items: ParseItemCounts(o.Items), Spells: ParseIntList(o.Spells)},
-			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain})
+			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain, Paths: ParsePathNames(o.Path)})
 	}
 	return out, nil
 }
@@ -1201,7 +1235,7 @@ func ChoiceProblems(s, kind string) []string {
 	}
 	var raw stepChoicesJSON
 	if err := json.Unmarshal([]byte(s), &raw); err != nil {
-		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain"}]}: ` + err.Error()}
+		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain", "path"}]}: ` + err.Error()}
 	}
 	var out []string
 	if !AtNPC(kind) {

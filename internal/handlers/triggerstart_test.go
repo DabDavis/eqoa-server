@@ -88,6 +88,35 @@ func TestTriggerStartsOnATalk(t *testing.T) {
 	}
 }
 
+// A creature a run set on the players, one in a fight and one a hide keeps out of view
+// carry the start's name and fire nothing at a talk (the Khal Viceroy a raid fights is
+// named as the General whose hail starts the waves); once its hide runs out it does.
+func TestTriggerStartIgnoresAFoe(t *testing.T) {
+	w := newTrigWorld(t)
+	npc := w.gw.NPCs[700] // Orc Pawn at (100, 100), world 0
+	w.setAt(30, "Voice", "near", 80, 0, 100, 50, 100, `[{"do":"awaittalk","npc":"Orc Pawn","start":true},
+		{"do":"spawn","npc":"Orc Pawn","minutes":10}]`, true)
+	foe := *npc
+	foe.EventAggro = true
+	fighting := *npc
+	fighting.CurrentEnemy = 9
+	hidden := *npc
+	hidden.HiddenUntil = w.now.Add(time.Minute)
+	for _, c := range []struct {
+		what string
+		npc  *entity.NPC
+	}{{"a hostile spawn", &foe}, {"one in a fight", &fighting}, {"a hidden one", &hidden}} {
+		if w.e.Talk(w.gs, w.gp, c.npc) || len(w.spawned()) != 0 || len(w.e.Runs()) != 0 {
+			t.Fatalf("a talk to %s fired the start", c.what)
+		}
+	}
+	hidden.HiddenUntil = w.now.Add(-time.Second)
+	w.e.Talk(w.gs, w.gp, &hidden)
+	if n := len(w.spawned()); n != 1 {
+		t.Fatalf("%d spawns after a talk once its hide ran out, want 1", n)
+	}
+}
+
 // A start needs a place of its own and is the first step but its locks.
 func TestTriggerStartProblems(t *testing.T) {
 	steps := `[{"do":"awaittalk","npc":"X","start":true},{"do":"broadcast","text":"x"}]`

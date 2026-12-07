@@ -131,7 +131,8 @@ type World struct {
 	hazards hazardState
 	// placeTexts is the areas that open a text as a player walks in (placetexts.go)
 	placeTexts placeTextState
-	lava       LavaRule // lava.go: what the lava does (zero: nothing)
+	lava       LavaRule  // lava.go: what the lava does (zero: nothing)
+	wear       wearState // durability.go: what wears worn items, and their writes
 	// noRoam is the ground no wandering creature walks into (noroam.go)
 	noRoam noRoamState
 	// kickZones are the creatures whose template guards the ground round them (kickzone.go)

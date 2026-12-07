@@ -467,6 +467,16 @@ type WorldConfig struct {
 	LavaInterval   time.Duration `yaml:"lava_interval"`
 	LavaFireResist bool          `yaml:"lava_fire_resist"`
 
+	// Worn items' wear in combat (entity/durability.go; jibrish, 2026-12-07): ItemWear lets a
+	// creature's melee hit on a player wear its worn items, and the player's hits that land
+	// wear the weapon that landed them (never a GM's, nor in duels, nor by spells or a death).
+	// ItemWearArmour and ItemWearWeapon are the rates, the hit points taken a root of the
+	// hit's damage (unset or 0: 1.64 and 0.92). Unset: off, nothing wears. An item's
+	// condition counts whatever this says.
+	ItemWear       bool    `yaml:"item_wear"`
+	ItemWearArmour float64 `yaml:"item_wear_armour"`
+	ItemWearWeapon float64 `yaml:"item_wear_weapon"`
+
 	// The towns' boon (entity/boon.go): talking to a town's announcement
 	// board gives the player BoonXPPct percent of every experience award
 	// (unset 200: double; 100, the boards give none) for BoonDuration of

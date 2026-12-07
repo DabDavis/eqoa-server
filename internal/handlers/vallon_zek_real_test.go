@@ -24,8 +24,8 @@ import (
 // Vallon wears plate and no helm; quest "Vallon Zek" is the rune's hand-in for twenty shards; a shard casts Zek's
 // Portal, a self gate to the isle (with EQOA_GROUND_DIR, cast by a player at the campfire, it lands him on the
 // isle's ground near its near side); Vallon's template summons two Rages of Zek at 15% and reads with no problem;
-// the four triggers read with no problem; a second run writes nothing; --undo leaves every table as it was. It
-// says what a held Sapphyra's Sword's look would drop. Run it on a copy of each shard before applying the tool.
+// the four triggers read with no problem; a second run writes nothing; --undo leaves every table as it was.
+// Run it on a copy of each shard before applying the tool.
 func TestRealVallonZek(t *testing.T) {
 	src := os.Getenv("EQOA_REAL_DB")
 	if src == "" {
@@ -193,7 +193,8 @@ func TestRealVallonZek(t *testing.T) {
 	if !ok || g.Kind != database.GateSelf || g.World != 5 {
 		t.Fatalf("Zek's Portal's gate: %+v %v", g, ok)
 	}
-	// Sapphyra's Sword: in his hand, his corpse's held drop (npcheld) the very record, out of his table
+	// Sapphyra's Sword: in his hand, and his npcheld row's record, out of his table (the server's start
+	// makes the npcheld row a loot row of his: handlers/spawnloot.go)
 	var sword int // the one his table held: the npcheld row's
 	if err := db.QueryRow(`SELECT patternid FROM npcheld WHERE npc_name = 'vallon zek' AND hand = 0`).Scan(&sword); err != nil {
 		t.Fatal(err)
@@ -208,16 +209,6 @@ func TestRealVallonZek(t *testing.T) {
 	db.QueryRow(`SELECT primary_weapon FROM npcs WHERE npc_name = 'Vallon Zek' AND world = 5`).Scan(&held)
 	if held != model || model == 0 {
 		t.Errorf("Vallon holds %d, the sword's look is %d", held, model)
-	}
-	hd, err := inv.HeldDrops()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e, ok := hd.Named("Vallon Zek", database.NPCHeldPrimary); !ok || e.Pattern.PatternID != sword {
-		t.Errorf("his held drop: %+v %v, want Sapphyra's Sword (%d)", e.Pattern.ItemName, ok, sword)
-	}
-	if e, ok := hd.Pick(uint32(model), false, 68, "Vallon Zek", false); ok {
-		t.Logf("the look alone would drop %q (%d): npcheld names the sword", e.Pattern.ItemName, e.Pattern.PatternID)
 	}
 	vr, err := inv.NPCLootRolls("Vallon Zek", 68)
 	if err != nil {

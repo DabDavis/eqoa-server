@@ -401,6 +401,12 @@ type NPC struct {
 	// lootSeed is a copy's or a temporary's own loot seed (spawnloot.go), 0 until
 	// asked: a row's comes of the world's salt, its id and spawnGen
 	lootSeed uint64
+	// lootAsk is this spawn's ask for its loot and, once rolled, the loot
+	// (spawnlook.go); nil for a creature that shows its kit as it is. lootShown
+	// is the hands (heldPrimary ...) whose look that loot set, and lootWithout
+	// those of them its kit's roll had left empty
+	lootAsk                *spawnLootAsk
+	lootShown, lootWithout uint8
 
 	// sheet is a workbook pet's petstats row (petstats.go), nil for every
 	// other NPC

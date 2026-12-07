@@ -285,6 +285,10 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.noHeal, c.selfHealed = false, false // its own life's (metalv5.go)
 	c.path = pathState{}
 	c.portBound = false // a bind is its own (port.go)
+	// none of the original's spawn's loot, in its hands or for its corpse (spawnlook.go): a copy rolls its
+	// own at its corpse; a corpse left to lie takes its creature's back (leaveCorpseLocked)
+	c.unshowLoot()
+	c.lootAsk = nil
 	if c.carriesOfKit() {
 		c.carryKit(0) // its row's whole kit, whatever the original's spawn rolled (heldgear.go)
 	}

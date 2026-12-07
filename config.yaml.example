@@ -78,28 +78,19 @@ world:
   # coach_sign_all: true
 
   # A monster spawns carrying each weapon and the shield its row holds only at
-  # a chance, rolled at every spawn, and a creature killed holding one drops
-  # the catalog's record of that look for its level (entity/heldgear.go,
-  # handlers/helddrop.go). Named creatures (a capitalised name on at most
+  # a chance, rolled at every spawn, and over that shows the weapons and shield
+  # its spawn's loot rolled, each in a hand its row holds something in
+  # (entity/heldgear.go, entity/spawnlook.go). What it holds is a look alone:
+  # no corpse drops it. Named creatures (a capitalised name on at most
   # held_named_rows rows), bosses' and other loot profiles', guards, NPCs,
-  # pets and mercenaries always carry their whole kit. On unless set false.
+  # pets and mercenaries always carry their whole kit and show no loot. On
+  # unless set false.
   # held_gear: true
   # held_weapon_chance: 50
   # held_shield_chance: 40
   # held_named_rows: 3
   # held_chances:
   #   "gnoll scout": {weapon: 80, shield: 0}
-  # What a held piece drops: its look's plain record (no stat, resist, proc or
-  # use, not Lore, No Trade or No Rent), or 1 in held_rare_one_in deaths its
-  # rare one (0: never), either of a levelreq at most held_level_window levels
-  # under the creature's level and held_level_above over it, the nearest. A
-  # look with rare records alone drops nothing but on the rare roll.
-  # held_rare_one_in: 500
-  # held_level_window: 5
-  # held_level_above: 2
-  # With held_look_drops off a held look drops nothing (plain or rare); only a name's own record
-  # of table npcheld still drops.
-  # held_look_drops: true
 
   # A monster's name and level, and nothing else, when a player presses the
   # talk button on it (square; Q on vanilla's keyboard) and it has nothing to

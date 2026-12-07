@@ -402,9 +402,12 @@ type WorldConfig struct {
 	Aggro *bool `yaml:"aggro"`
 
 	// HeldGear is whether a monster spawns carrying each weapon and the shield
-	// its row holds only at a chance, and a creature killed holding one drops
-	// it (entity/heldgear.go, handlers/helddrop.go; the owner, 2026-11-17):
-	// unset, on; false, every NPC carries its row's and no corpse drops one.
+	// its row holds only at a chance, and shows over that the weapons and
+	// shield its spawn's loot holds (entity/heldgear.go, entity/spawnlook.go;
+	// the owner, 2026-11-17; jibrish, 2026-12-07): unset, on; false, every NPC
+	// carries its row's and none shows its loot. What a creature holds is a look
+	// alone: no corpse drops it (the held drops' keys, held_rare_one_in,
+	// held_level_window, held_level_above and held_look_drops, are gone).
 	// HeldWeaponChance and HeldShieldChance are the chances in percent (unset:
 	// 50 and 40); HeldNamedRows how many rows a capitalised name may stand on
 	// and be a named creature's, which carries its whole kit (unset: 3);
@@ -415,20 +418,6 @@ type WorldConfig struct {
 	HeldShieldChance *float64                    `yaml:"held_shield_chance"`
 	HeldNamedRows    *int                        `yaml:"held_named_rows"`
 	HeldChances      map[string]HeldChanceConfig `yaml:"held_chances"`
-	// HeldRareOneIn: a held piece drops its look's rare record (any stat, resist, proc or
-	// use, Lore, No Trade, No Rent) 1 in this many deaths, else its plain one (unset: 500;
-	// 0: never). HeldLevelWindow and HeldLevelAbove: either is picked from the records whose
-	// levelreq is at most this many levels under the creature's level, and over it (unset: 5
-	// and 2). The owner, 2026-11-21: "mobs are dropping rare items because they are holding
-	// those items, the chances of them holding rare items should be like 1 in 500", "and let
-	// it be around that mobs level" (database/helddrops.go).
-	HeldRareOneIn *int `yaml:"held_rare_one_in"`
-	// HeldLookDrops: unset or true, a held piece drops its look's catalog record as above;
-	// false, only a name's own record of table npcheld drops (Vallon Zek's sword), every
-	// other held weapon and shield a look alone (jibrish 2026-12-07, board jib #1248 item 23).
-	HeldLookDrops   *bool `yaml:"held_look_drops"`
-	HeldLevelWindow *int  `yaml:"held_level_window"`
-	HeldLevelAbove  *int  `yaml:"held_level_above"`
 
 	// FactionAggro is whether an NPC of a faction (table npcfaction) attacks
 	// and shows its face by a player's standing with it (entity/aggro.go):

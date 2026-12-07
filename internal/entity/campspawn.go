@@ -476,6 +476,10 @@ func (w *World) makeKindLocked(npc *NPC, spot database.NPCRecord, kind *campRec,
 	if hold.After(fresh.HiddenUntil) {
 		fresh.HiddenUntil = hold
 	}
+	// the spawn's count goes on (spawnloot.go): made at 0, every pop of a kind (a
+	// rare on its placeholder, a camp's other kind) rolled its loot with the same
+	// dice, the same items at each pop until the server's next cold start
+	fresh.spawnGen = npc.spawnGen
 	*npc = *fresh
 	w.npcChangedLocked(npc) // npcsets.go
 }

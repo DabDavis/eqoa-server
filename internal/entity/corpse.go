@@ -341,8 +341,12 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 		w.campRekindLocked(npc, time.Now())
 		// a placeholder pops its rare, or is itself again (npcrare.go)
 		w.rareRekindLocked(npc, time.Now())
-		// and what it carries of its row's weapons and shield this life (heldgear.go)
-		w.armSpawnLocked(npc)
+		// and what it carries of its row's weapons and shield this life (heldgear.go),
+		// and over that what its spawn's loot holds, out of view until it is rolled
+		// (spawnlook.go)
+		if w.armSpawnLocked(npc) {
+			w.askSpawnLootLocked(npc, true)
+		}
 	}
 	npc.X = npc.SpawnX
 	npc.Y = npc.SpawnY

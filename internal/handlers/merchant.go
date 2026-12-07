@@ -128,9 +128,6 @@ type NPCWindowHandler struct {
 	coinRoll  func(int) int
 	lootIntn  func(int) int
 	lootFloat func() float64
-	// heldFloat rolls a held piece's rare draw (helddrop.go's heldDice), in [0, 1): the
-	// spawn's dice when nil
-	heldFloat func() float64
 	// questItem is whether an item is one a quest step names (QuestEngine.QuestItem): a
 	// No Trade stack of one on a corpse is not shared one to a character (lootshare.go);
 	// nil, none is
@@ -138,6 +135,9 @@ type NPCWindowHandler struct {
 	// lootSeed is a creature's loot seed for its spawn (entity/spawnloot.go): the
 	// corpse's dice where the hooks above are nil; nil: unseeded dice
 	lootSeed func(*entity.NPC) uint64
+	// spawnLoot is a creature's loot as its spawn rolled it, for its look
+	// (entity/spawnlook.go, spawnloot.go): its corpse holds that; nil, none is kept
+	spawnLoot func(*entity.NPC) (entity.SpawnLoot, bool)
 	// isWild is the World's wildlife test (entity/wildlife.go): an animal's corpse
 	// holds no tunar unless npccoins names it (corpsecoins.go); nil, none is wildlife
 	isWild func(*entity.NPC) bool
@@ -204,6 +204,7 @@ func (h *NPCWindowHandler) SetGameWorld(gw *entity.World) {
 	h.guardsKill = gw.GuardsKill
 	h.duelLoot = gw.ChallengeLooter // a Metal Moogie's corpse is his challenger's (entity/metalmoogie.go)
 	h.lootSeed = gw.NPCLootSeed     // loot determined at the spawn (entity/spawnloot.go)
+	h.spawnLoot = gw.SpawnLootOf    // and rolled at it where its look shows it (entity/spawnlook.go)
 	h.isWild = gw.IsWildlife        // an animal's corpse holds no tunar (corpsecoins.go)
 	gw.OnCorpseGone(h.CorpsesGone)
 	gw.OnCorpseLeft(h.moveCorpse) // a corpse left to lie 20 minutes (corpseleft.go)

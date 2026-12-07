@@ -215,6 +215,8 @@ type World struct {
 	held heldGearState
 	// lootSalt makes each spawn's loot seed (spawnloot.go), kept over a keep restart
 	lootSalt uint64
+	// spawnLoot is the spawns waiting for their loot's roll, and its roller (spawnlook.go)
+	spawnLoot spawnLootState
 	// rareCycles: the NPCs only sometimes there, by row (npcrarecycle.go)
 	rareCycles map[EntityID]*rareCycle
 	// times: the NPCs that stand only by day or only by night (npctime.go)

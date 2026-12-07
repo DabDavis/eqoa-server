@@ -1454,11 +1454,17 @@ func main() {
 	handlers.SetupDungeons(gameWorld, cfg.World.Dungeons, db)
 	handlers.SetupDuelArena(gameWorld)
 
-	// What each monster carries of its row's weapons and shield at this spawn, and what
-	// a corpse drops of them (world.held_gear: entity/heldgear.go, handlers/helddrop.go),
-	// once the templates, guards and rares are read and before a kept file says what
-	// each carried
+	// What each monster carries of its row's weapons and shield at this spawn, and the
+	// spawn's loot it asks for to show (world.held_gear: entity/heldgear.go,
+	// entity/spawnlook.go), once the templates, guards and rares are read and before a
+	// kept file says what each carried; then table npcheld's rows made loot rows
+	// (handlers/spawnloot.go), with the rules that say how often each was carried
 	setupHeldGear(cfg.World, gameWorld, inventoryStore)
+	if m, err := handlers.MoveHeldDropsToLoot(inventoryStore, gameWorld); err != nil {
+		log.Printf("WARNING: npcheld: %v; its rows stay, dropping nothing until the next start", err)
+	} else if m.Rows > 0 {
+		log.Printf("Loot: %d npcheld rows made loot rows (%d tables, %d bindings); the rows are in npcheld_moved", m.Rows, m.Tables, m.Binds)
+	}
 
 	// The sessions a restart kept (udp/keep.go), put back before a datagram
 	// is read: the clients' packets wait in the socket meanwhile
@@ -1471,6 +1477,11 @@ func main() {
 		log.Printf("Keep: %d of %d sessions resumed, %d told the server went down; written %v ago",
 			resumed, len(snap.Sessions), told, time.Since(snap.Written).Round(time.Millisecond))
 	}
+
+	// The spawns' loot rolled for their looks (entity/spawnlook.go), once a kept file's
+	// spawns and loot seeds are read (ResumeKept)
+	stopSpawnLoot := handlers.StartSpawnLoot(gameWorld)
+	defer stopSpawnLoot()
 
 	// Start UDP listener
 	if err := udpListener.Start(); err != nil {
@@ -1674,24 +1685,9 @@ func vampireSunOf(w config.WorldConfig) entity.VampireSun {
 	return r
 }
 
-// heldDropRules sets d's rare odds and level window from world.held_rare_one_in,
-// held_level_window and held_level_above, each unset its default (database/helddrops.go).
-func heldDropRules(cfg config.WorldConfig, d *database.HeldDrops) {
-	if cfg.HeldRareOneIn != nil {
-		d.RareOneIn = max(0, *cfg.HeldRareOneIn)
-	}
-	if cfg.HeldLevelWindow != nil {
-		d.LevelBelow = max(0, *cfg.HeldLevelWindow)
-	}
-	if cfg.HeldLevelAbove != nil {
-		d.LevelAbove = max(0, *cfg.HeldLevelAbove)
-	}
-	d.NamedOnly = cfg.HeldLookDrops != nil && !*cfg.HeldLookDrops
-}
-
-// setupHeldGear sets the world's held gear rules from cfg (entity/heldgear.go),
-// rolls every monster's spawn, and turns the held drops on with the catalog's
-// model map (handlers/helddrop.go), logging the looks held that map to nothing.
+// setupHeldGear sets the world's held gear rules from cfg (entity/heldgear.go)
+// and rolls every monster's spawn, each asking for its loot to show
+// (entity/spawnlook.go). What a creature holds drops nothing.
 func setupHeldGear(cfg config.WorldConfig, w *entity.World, inv *database.InventoryStore) {
 	r := entity.DefaultHeldGear
 	if cfg.HeldGear != nil {
@@ -1726,24 +1722,8 @@ func setupHeldGear(cfg config.WorldConfig, w *entity.World, inv *database.Invent
 	}
 	w.SetHeldGear(r)
 	w.ArmNPCs()
-	if !r.On || inv == nil {
-		handlers.SetHeldDrops(nil)
-		log.Printf("Held gear: off (world.held_gear): every NPC carries its row's weapons and shield, no corpse drops one")
-		return
-	}
-	d, err := inv.HeldDrops()
-	if err != nil {
-		log.Printf("WARNING: held drops: %v; no corpse drops what it held", err)
-		handlers.SetHeldDrops(nil)
-		return
-	}
-	heldDropRules(cfg, d)
-	handlers.SetHeldDrops(d)
-	rep := handlers.HeldDropsReport(d, w.HeldKits())
-	log.Printf("Held drops: %d records by look (left out: %v); the rows' held looks: %d of %d have a record (%d of %d pieces held); of them %d have a plain record, %d rare ones alone; rare 1 in %d (0 never), levelreq level-%d..level+%d, named records alone %v",
-		d.Records, d.Left, rep.Mapped, rep.Models, rep.RowsMapped, rep.Rows, rep.Plain, rep.RareOnly, d.RareOneIn, d.LevelBelow, d.LevelAbove, d.NamedOnly)
-	for look, n := range rep.Unmapped {
-		log.Printf("Held drops: no record looks like %08X (shield %v), held %d times: nothing extra drops", look[0], look[1] != 0, n)
+	if !r.On {
+		log.Printf("Held gear: off (world.held_gear): every NPC carries its row's weapons and shield, and none shows its loot")
 	}
 }
 

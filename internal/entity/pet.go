@@ -356,6 +356,8 @@ func (w *World) petTemplateLocked(spellName, lineName string, class int) *NPC {
 // no loot, its corpse gone after its time) owned by the player.
 func newPet(t *NPC, id EntityID, owner *Player, name string, level int) *NPC {
 	pet := *t
+	pet.unshowLoot() // none of its body's spawn's loot (spawnlook.go)
+	pet.lootAsk = nil
 	pet.ServerID = id
 	pet.Name = strings.TrimSpace(name)
 	pet.NPCID = 0   // no merchant's wares, no corpse loot

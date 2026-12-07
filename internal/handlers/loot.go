@@ -183,13 +183,55 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	return true
 }
 
-// rollCorpse is a corpse's loot at the death died: its NPC's own items, its loot
-// tables, its categories, and its coins, its gear judged against level (0: none
-// left out; OpenCorpse and a raid's kill give the creature's own). Its dice are
-// its spawn's (corpseDice, entity/spawnloot.go): the same corpse whoever kills it
-// and whoever opens it first (the owner, 2026-11-18: "loot drops should be
-// determined at spawn not death").
+// rollCorpse is a corpse's loot at the death died: what its spawn rolled
+// (rollSpawn: its NPC's own items, its loot tables, its categories and its
+// coins), then what a death makes of it: the records as the catalog has them,
+// the drop triggers fired, and the No Trade stacks shared among the kill's
+// characters. A creature that showed its loot (entity/spawnlook.go) holds the
+// very roll it showed; any other rolls it now, by the same dice of its spawn
+// (corpseDice), so it holds the same items whoever kills it and whoever opens
+// it first (the owner, 2026-11-18: "loot drops should be determined at spawn
+// not death"). Its gear is judged against level (OpenCorpse and a raid's kill
+// give the creature's own).
 func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int) *corpse {
+	var items []database.CharInventoryEntry
+	var tunar int
+	// a corpse of nothing, a pet's or a charmed one's rolls as it always did (rollsCategories)
+	if l, ok := h.spawnLootOf(npc); ok && level == npc.Level && rollsCategories(npc) {
+		items, tunar = l.Items, l.Tunar
+		log.Printf("Loot: %q (level %d) holds its spawn's roll: %d items", npc.Name, npc.Level, len(items))
+	} else {
+		items, tunar = h.rollSpawn(npc, level, true)
+	}
+	for i := range items {
+		items[i] = catalogRecord(items[i])
+	}
+	h.fireDropTriggers(npc, items) // lootdroptrigger.go: Vallon Zek's portal at its rune
+	// No Trade stacks shared, one to each character of the kill, but a quest item's
+	// (lootshare.go)
+	items, shares := splitShares(items, h.questItem)
+	c := &corpse{died: died, items: items, tunar: tunar, shares: shares}
+	owe(shares, h.killCharsOf(npc.ServerID, c))
+	return c
+}
+
+// spawnLootOf is npc's loot as its spawn rolled it and kept it (entity's
+// SpawnLootOf), false for none.
+func (h *NPCWindowHandler) spawnLootOf(npc *entity.NPC) (entity.SpawnLoot, bool) {
+	if h.spawnLoot == nil {
+		return entity.SpawnLoot{}, false
+	}
+	return h.spawnLoot(npc)
+}
+
+// rollSpawn is what npc's spawn gives its corpse, by its spawn's dice
+// (corpseDice), its gear judged against level (0: none left out): its own items
+// (npcitem), what its loot tables roll (loottables, npcloot: its name's, its
+// row's, then every creature's "*"), what its categories roll (lootcategory.go),
+// and its coins (corpsecoins.go), in that order of the dice. What a creature
+// holds is no part of it: a look drops nothing (jibrish, 2026-12-07). talk: say
+// in the log what each part rolled, as a corpse's opening does.
+func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]database.CharInventoryEntry, int) {
 	intn, float, coins := h.corpseDice(npc)
 	items, err := h.inv.GetNPCItems(npc.NPCID)
 	if err != nil {
@@ -197,12 +239,8 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 	}
 	// equipment no more than lootLevelReach above the opener's level
 	items, cut := fitItems(items, level)
-	// and what it held at its death: its weapons and shield (helddrop.go), to the
-	// same reach of the opener's level
-	held, n := fitItems(heldDropItems(npc, h.heldDice(npc)), level)
-	items, cut = append(items, held...), cut+n
-	// and what its loot tables roll at this death (loottables, npcloot),
-	// then the tables every creature's corpse rolls (npcloot's "*")
+	// and what its loot tables roll (loottables, npcloot), then the tables every
+	// creature's corpse rolls (npcloot's "*")
 	for _, name := range lootNames(npc) {
 		if rolls, err := h.inv.NPCLootRolls(name, npc.Level); err != nil {
 			log.Printf("Loot: %q's loot tables (%q): %v", npc.Name, name, err)
@@ -214,7 +252,9 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 			}
 			got := rollLoot(rolls, intn)
 			items = append(items, got...)
-			log.Printf("Loot: %q (level %d) rolled %d of %q's tables' items", npc.Name, npc.Level, len(got), name)
+			if talk {
+				log.Printf("Loot: %q (level %d) rolled %d of %q's tables' items", npc.Name, npc.Level, len(got), name)
+			}
 		}
 	}
 	// and a roll a category (lootcategory.go), but for a pet's, a
@@ -236,23 +276,16 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 			}
 			got := rollCategories(rolls, float, intn)
 			items = append(items, got...)
-			log.Printf("Loot: %q (level %d) rolled %d items of its categories", npc.Name, npc.Level, len(got))
+			if talk {
+				log.Printf("Loot: %q (level %d) rolled %d items of its categories", npc.Name, npc.Level, len(got))
+			}
 		}
 	}
-	if cut > 0 {
+	if cut > 0 && talk {
 		log.Printf("Loot: %q rolled for a level %d opener: %d pieces of equipment above level %d or spell scrolls below level %d left out",
 			npc.Name, level, cut, level+lootLevelReach, min(level, lootSpellCap)-lootScrollReach)
 	}
-	for i := range items {
-		items[i] = catalogRecord(items[i])
-	}
-	h.fireDropTriggers(npc, items) // lootdroptrigger.go: Vallon Zek's portal at its rune
-	// No Trade stacks shared, one to each character of the kill, but a quest item's
-	// (lootshare.go)
-	items, shares := splitShares(items, h.questItem)
-	c := &corpse{died: died, items: items, tunar: h.corpseCoinsOf(npc, coins), shares: shares}
-	owe(shares, h.killCharsOf(npc.ServerID, c))
-	return c
+	return items, h.corpseCoinsOf(npc, coins)
 }
 
 // corpseDice is the dice npc's corpse rolls with: the handler's own where set (a

@@ -1527,6 +1527,14 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 		if cq.Done > 0 && qu.Daily && strings.HasPrefix(cq.Updated, time.Now().UTC().Format("2006-01-02")) {
 			return "finished today: again tomorrow"
 		}
+		// one repeatable after a wait (repeatable N >= 3): N minutes after its last finish
+		if cq.Done > 0 && qu.Cooldown > 0 {
+			if at, err := time.Parse(time.RFC3339, cq.Updated); err == nil {
+				if left := qu.Cooldown - time.Since(at); left > 0 {
+					return fmt.Sprintf("finished %s ago: again in %s", time.Since(at).Round(time.Second), left.Round(time.Second))
+				}
+			}
+		}
 	}
 	if !qu.Repeatable && q.standsFinishedLocked(p, c, qu) {
 		return "finished: the city class quest it stands for is"

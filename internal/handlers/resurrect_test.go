@@ -126,3 +126,39 @@ func TestARezAnswerTakesItsShareAndItsTripOnItsYes(t *testing.T) {
 		t.Errorf("not back to life: HP %d, died %v", f.p.HP, f.p.DiedAt)
 	}
 }
+
+// A self rez's question box answered on the wire (0x0035; jibrish, 2026-12-07:
+// "Offer way back OR stay, paladins choice"): "Go back to where I died" (0)
+// takes the share and travels the paladin to the body, as a town board's way
+// back does; "Stay here" (1) takes the share and moves no one; its player
+// closing it (255) keeps the debt and the chance. An answer to a box no
+// longer waiting does nothing.
+func TestASelfRezBoxAnsweredOnTheWire(t *testing.T) {
+	for _, c := range []struct {
+		option byte
+		moved  bool
+		debt   int
+	}{{0, true, 800}, {1, false, 800}, {255, false, 1000}} {
+		tw := newTalkWorld(t, 25403, 15725)
+		now := time.Now()
+		const box = 0x67000005
+		tw.p.Debt = 1000
+		tw.p.Rez = entity.RezChance{Debt: 1000, Until: now.Add(10 * time.Minute), Placed: true, X: 1000, Y: 60, Z: 2000}
+		tw.p.RezReturn = entity.RezReturn{Kind: entity.RezBack, X: 1000, Y: 60, Z: 2000, Until: now.Add(time.Minute), Caster: "Talker",
+			CasterID: tw.p.ServerID, Spell: "Faith's Revival", Pct: 20, At: now, Choice: true, Box: box, Asked: now.Add(-5 * time.Second)}
+		tw.pick(box, c.option)
+		moved := tw.p.X == 1000 && tw.p.Y == 60 && tw.p.Z == 2000
+		if moved != c.moved || tw.p.Debt != c.debt || tw.p.RezReturn.Choice {
+			t.Errorf("answer %d: moved %v (want %v) to (%.0f, %.0f, %.0f), debt %d (want %d), offer %+v",
+				c.option, moved, c.moved, tw.p.X, tw.p.Y, tw.p.Z, tw.p.Debt, c.debt, tw.p.RezReturn)
+		}
+		if kept := tw.p.Rez.Debt == 1000 && tw.p.Rez.Placed; kept != (c.option == 255) {
+			t.Errorf("answer %d: chance %+v", c.option, tw.p.Rez)
+		}
+		tw.p.X, tw.p.Y, tw.p.Z = 25403, 54, 15725
+		tw.pick(box, 0)
+		if tw.p.X == 1000 || tw.p.Debt != c.debt {
+			t.Errorf("answer %d: a second answer to the same box did something: at %.0f, debt %d", c.option, tw.p.X, tw.p.Debt)
+		}
+	}
+}

@@ -563,7 +563,7 @@ func (w *World) areaStartLocked(p *Player, cs *castState, now time.Time) {
 		}
 		near = w.rezGroupNearLocked(p, pct, r, now)
 		most = a.mostOfGroup(len(near) + 1)
-		if len(near) > 0 && (!rezDue(p, p, pct, now) || p.RezReturn.waiting(now)) {
+		if len(near) > 0 && (!rezDue(p, pct, now) || p.RezReturn.waiting(now)) {
 			cs.targets = nil // its caster has nothing to recover, or an offer waiting: the group's alone
 		} else {
 			cs.targets = []EntityID{p.ServerID}

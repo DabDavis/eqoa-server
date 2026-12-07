@@ -76,6 +76,23 @@ func (h *CharacterHandler) respawnPlayer(sess *session.Session, p *entity.Player
 		placed.Name, where, placed.X, placed.Y, placed.Z, placed.World, worldChanged, placed.HP, placed.MaxHP, n)
 }
 
+// answerRezChoice is a 0x0035 to a self rez's question box (entity's
+// TakeRezChoice; jibrish, 2026-12-07: "Offer way back OR stay, paladins
+// choice"): "Go back to where I died" travels its caster there as a town
+// board's way back does (boardinvis.go), its share given; "Stay here" gives
+// the share alone. A box CLIENT closed as it came (a menu up) is sent again
+// after portalAskAgain, as a Call of the Hero's is, while it still waits.
+func (h *InteractHandler) answerRezChoice(sess *session.Session, p *entity.Player, box uint32, option byte) {
+	gw := h.gameWorld
+	world, x, y, z, did := gw.TakeRezChoice(sess, box, option, time.Now())
+	switch did {
+	case entity.RezChoseBack:
+		h.travel(sess, p, entity.CoachDest{Name: "where it died", World: world, X: x, Y: y, Z: z, Facing: p.Facing})
+	case entity.RezChoiceMenuUp:
+		time.AfterFunc(portalAskAgain, func() { gw.ReshowRezChoice(sess, box, time.Now()) })
+	}
+}
+
 // handleRezAnswer is 0x00D4, the client's answer to CLIENT's resurrect prompt
 // (Msg00D3 with 1; its Yes SendD4On, its No SendD4Off): a Yes to a rez's
 // offer in its time gives its share off the debt and brings the player where

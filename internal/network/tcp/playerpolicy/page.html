@@ -11,7 +11,7 @@ article {margin-top:2rem;border-top:1px solid #a8a597} li {margin:.65rem 0} .not
 </style></head><body>
 <nav aria-label="Project"><a href="https://eqoaclassic.com/">EQOA Classic</a><a href="/terms">Player Terms</a><a href="/privacy">Privacy Notice</a><a href="https://eqoaclassic.com/eqoa/password">Account help</a></nav>
 <main>
-{{if eq .Stage "privacy"}}<article>{{template "privacy-1.2.html"}}</article>
+{{if eq .Stage "privacy"}}<article>{{template "privacy-1.3.html" .}}</article>
 {{else}}
 <h1>EQOA Classic Player Terms</h1>
 {{if .Message}}<p role="status" class="notice">{{.Message}}{{if .TempPassword}} <a href="https://eqoaclassic.com/eqoa/password?temporary=1#change">Set your own password</a>{{end}}</p>{{end}}
@@ -21,7 +21,7 @@ article {margin-top:2rem;border-top:1px solid #a8a597} li {margin:.65rem 0} .not
 {{if .Signup}}<input type="hidden" name="mode" value="create">{{end}}
 <label for="age">How old are you?</label><input id="age" name="age" type="number" min="0" max="130" step="1" inputmode="numeric" autocomplete="off" required>
 <button type="submit">Continue</button></form>
-{{else if eq .Stage "ineligible"}}<p>EQOA Classic is available to players age 13 or older.</p>
+{{else if eq .Stage "ineligible"}}<p>EQOA Classic is available to players age 18 or older.</p>
 {{else if eq .Stage "account"}}
 {{if .Signup}}<h2>Create your account</h2><a href="/terms">I already have an account</a>
 {{else}}<h2>Accept for your existing account</h2><a href="/terms?mode=create">Create a new account</a>{{end}}
@@ -29,18 +29,19 @@ article {margin-top:2rem;border-top:1px solid #a8a597} li {margin:.65rem 0} .not
 <label for="username">Game account name</label><input id="username" name="username" autocomplete="username" value="{{.Username}}" maxlength="{{if .Signup}}16{{else}}32{{end}}" required>
 <label for="password">Game account password</label><input id="password" type="password" name="password" autocomplete="{{if .Signup}}new-password{{else}}current-password{{end}}" required {{if .Signup}}minlength="4" maxlength="31"{{end}}>
 {{if and .Signup .Mail}}<label for="email">Recovery email</label><input id="email" type="email" name="email" autocomplete="email" value="{{.Email}}" required>{{end}}
-<p>You must be 13 or older to play. If you are under the age of majority where you live, read the terms with a parent or legal guardian. A GM monitoring your character can see your chat live, but not your tells or whispers. Support reports and detailed network logs can still include tells and whispers.</p>
+<p>You must be 18 or older to play. The servers record and store in-game chat and mail, and authorized staff may read them for moderation and support. A GM monitoring your character can see your chat live, but not your tells or whispers. Support reports, stored mail and detailed network logs can still include private messages.</p>
 <p><a href="/terms#agreement" target="_blank" rel="noopener">Read Player Terms v{{.Version}}</a> · <a href="/privacy" target="_blank" rel="noopener">Read the Privacy Notice</a></p>
 <div class="notice" id="gameplay-risk-notice">
+<p><strong>EQOA Classic is a fan project.</strong> It is not licensed or endorsed by the game's owners, and it could change or close at any time.</p>
 <p><strong>Choose your server.</strong> <strong>Vanilla Test - Wipes</strong> (Live) characters and their progress will be wiped for testing. <strong>Sandbox Test - No Wipes</strong> (Heirloom) has no planned character wipes.</p>
 <p><strong>You accept the ordinary risks of playing on a free test server.</strong> Bugs and rollbacks can permanently erase progress on either server. There is no guarantee of uptime, continued access, bug fixes or restoration. Authorized GMs may mute, suspend or permanently ban players at their discretion, including without warning where lawful.</p>
-<p><strong>Where the law allows, you give up money damages for ordinary game losses</strong>, including losses caused by an operator’s or authorized GM’s own ordinary negligence. If you can still recover damages for those ordinary game losses, the US $250 fallback cap is the most one player may recover from the operators and authorized volunteer GMs together for one event or a series of directly related events across both shards, where the law allows. The exceptions below apply. <a href="#ordinary-game-losses">Read the exclusion</a> and <a href="#player-claim-limit">the fallback cap and exceptions</a>.</p>
+<p><strong>Where the law allows, you give up money damages for ordinary game losses</strong>, including losses caused by an operator’s or authorized GM’s own ordinary negligence. If you can still recover damages for those ordinary game losses, the US $250 fallback cap is the most one player may recover from the operators and authorized volunteer GMs together for one event or a series of directly related events across both shards, where the law allows. For any other claim connected with EQOA Classic, the most one player may recover from them together is US $250 in total, where the law allows. The exceptions below apply. <a href="#ordinary-game-losses">Read the exclusion</a> and <a href="#player-claim-limit">the limits and exceptions</a>.</p>
 </div>
-<label><input type="checkbox" name="agree" value="{{.Version}}" required aria-describedby="gameplay-risk-notice"> I accept these gameplay risks and agree to the EQOA Classic Player Terms v{{.Version}}.</label>
+<label><input type="checkbox" name="agree" value="{{.Version}}" required aria-describedby="gameplay-risk-notice"> I am 18 or older. I accept these gameplay risks and agree to the EQOA Classic Player Terms v{{.Version}}.</label>
 <button type="submit" name="step" value="{{if .Signup}}create{{else}}accept{{end}}">{{if .Signup}}Create account and agree{{else}}I agree{{end}}</button></form>
 <form method="post" action="/terms"><input type="hidden" name="proof" value="{{.Proof}}"><button name="step" value="decline">Decline and return to sign-in</button></form>
 {{else if eq .Stage "declined"}}<p>You declined. This action leaves any existing account and characters as they are. You need a current agreement on file to play on either server.</p><a href="https://eqoaclassic.com/eqoa/play/">Return to game sign-in</a>
 {{else if eq .Stage "accepted"}}<h2>Agreement recorded</h2><p>You accepted version {{.Version}} for <strong>{{.Username}}</strong>. You can now return to game sign-in on either shard. If you need to verify your email or recover access, use <a href="https://eqoaclassic.com/eqoa/password">account help</a>.</p>
 {{end}}
-<article id="agreement">{{template "terms-1.5.html"}}</article>
+<article id="agreement">{{template "terms-1.6.html" .}}</article>
 {{end}}</main></body></html>

@@ -65,4 +65,14 @@ func TestPageSiteName(t *testing.T) {
 		!strings.Contains(h, "example.com's EQOA servers") || !strings.Contains(f, "example.com: a fan-run") {
 		t.Fatalf("site:\n%s\n%s", h[:300], f)
 	}
+	// Both lines say plainly that the project has no license, and neither
+	// claims that none of the game comes from it (the patch sends files).
+	for _, site := range []string{"", "example.com"} {
+		f := (&Page{site: site}).foot()
+		if !strings.Contains(f, "Not affiliated with, endorsed by or licensed by Daybreak Game Company LLC or Sony.") ||
+			!strings.Contains(f, "EverQuest is a registered trademark of Daybreak Game Company LLC") ||
+			strings.Contains(f, "none of the game") {
+			t.Errorf("site %q footer: %s", site, f)
+		}
+	}
 }

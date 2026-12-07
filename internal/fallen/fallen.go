@@ -337,9 +337,9 @@ func (p *Page) head() string {
 // foot is pageFoot with the site's line: its name, a fan-run preservation
 // project's words; none named, the disclaimer alone.
 func (p *Page) foot() string {
-	line := "A fan-run EQOA server, not affiliated with Daybreak Game Company or Sony. EQOA belongs to its owners; this server distributes none of the game."
+	line := "A fan-run EQOA server. Not affiliated with, endorsed by or licensed by Daybreak Game Company LLC or Sony. EverQuest is a registered trademark of Daybreak Game Company LLC, and the game belongs to its owners. Bring your own Frontiers disc."
 	if p.site != "" {
-		line = html.EscapeString(p.site) + ": a fan-run EQOA preservation project. Free, no monetization, and not affiliated with Daybreak Game Company or Sony. EQOA belongs to its owners; we distribute none of the game."
+		line = html.EscapeString(p.site) + ": a fan-run EQOA project. Free, with no monetization. Not affiliated with, endorsed by or licensed by Daybreak Game Company LLC or Sony. EverQuest is a registered trademark of Daybreak Game Company LLC, and the game belongs to its owners. Bring your own Frontiers disc."
 	}
 	return strings.Replace(pageFoot, "{{SITE_FOOT}}", line, 1)
 }

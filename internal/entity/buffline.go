@@ -629,9 +629,27 @@ func radianceSongPoT(r, g *ActiveEffect, effects []*ActiveEffect) bool {
 	return true
 }
 
+// The bard's Harmony line and a group PoT buff (jibrish, 2026-12-07, board jib #1244 item 10, option A of #1145; Live
+// petition 5853, Spoony: "Power Dance should step on Concerto and Concerto resumes when power dance expires"): of a PoT
+// of the Harmony line (stack type 171: Concerto, Harmony) and one of a group buff of the workbook's stack type 3 (Power
+// Dance's), a bearer counts the larger once, as Radiance's and a group's (radianceSongPoT). Both stay on, so when the
+// larger ends the other counts again. Their other stats (the CHA they give) add as before.
+
+// harmonyStack is the workbook's stack type of the bard's Harmony line.
+const harmonyStack = 171
+
+// harmonySongPoT reports h a Harmony line's PoT and g a group PoT buff's, on one bearer, whose PoT count as one.
+func harmonySongPoT(h, g *ActiveEffect) bool {
+	ph, okh := parseLine(h.Line)
+	pg, okg := parseLine(g.Line)
+	return okh && okg && ph.bearer == pg.bearer && (ph.stack == harmonyStack || ph.stack == 0 && ph.as == harmonyStack) &&
+		(pg.stack == groupStack || pg.stack == 0 && pg.as == groupStack)
+}
+
 // sumEffectMods is what a bearer's effects add to its stats: each one's, but a
 // stat nested lines share (nestedLines, linked one to another) counts its
-// largest once, and so does the PoT of Radiance and a group's (radianceSongPoT).
+// largest once, and so does the PoT of Radiance and a group's (radianceSongPoT), and of the
+// Harmony line and a group's (harmonySongPoT).
 func sumEffectMods(effects []*ActiveEffect) StatMods {
 	var m StatMods
 	for _, e := range effects {
@@ -689,7 +707,8 @@ func sumEffectMods(effects []*ActiveEffect) StatMods {
 		for i := range on {
 			for j := i + 1; j < len(on); j++ {
 				x, y := effects[on[i]], effects[on[j]]
-				if nestedLines(x.Line, y.Line) || st == StatPoT && (radianceSongPoT(x, y, effects) || radianceSongPoT(y, x, effects)) {
+				if nestedLines(x.Line, y.Line) || st == StatPoT && (radianceSongPoT(x, y, effects) || radianceSongPoT(y, x, effects) ||
+					harmonySongPoT(x, y) || harmonySongPoT(y, x)) {
 					group[root(j)] = root(i)
 				}
 			}

@@ -976,7 +976,8 @@ func TestAGroupsAreaReachesARaidGroup(t *testing.T) {
 	}
 }
 
-// A group's rez reaches all the raid group's dead it reaches.
+// A group's rez reaches all the raid group's dead it reaches: each is offered its
+// share, which its Yes would take (resurrect.go).
 func TestAGroupsRezReachesARaidGroup(t *testing.T) {
 	r := newRezRig(t)
 	members := []EntityID{r.a.ServerID, r.b.ServerID, r.c.ServerID}
@@ -997,8 +998,8 @@ func TestAGroupsRezReachesARaidGroup(t *testing.T) {
 		t.Fatal("not begun")
 	}
 	for _, q := range dead {
-		if q.Debt >= 1000 {
-			t.Errorf("%s owes %d: the rez did not reach it", q.Name, q.Debt)
+		if o := q.RezReturn; o.Caster != "Gnolie" || o.Pct != 20 || q.Debt != 1000 {
+			t.Errorf("%s: offer %+v, owes %d: the rez did not reach it, or took before its Yes", q.Name, o, q.Debt)
 		}
 	}
 }

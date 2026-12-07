@@ -300,3 +300,34 @@ func TestOrbRowsAreChecked(t *testing.T) {
 		t.Errorf("orbs by world: %q", got)
 	}
 }
+
+// An orb of a quest (jib #1250 item 30: Siblis's ledge, the Avatar of Fear's step 8) is no orb for a
+// player the quest engine has not named (SetQuestOrbs): stepping in sends nobody. Named, the same step in sends
+// it; the control, a plain orb, sends anyone. QuestOrbs lists the quest's orb alone.
+func TestAnOrbOfAQuestSendsOnlyItsQuestsPlayers(t *testing.T) {
+	r := newOrbRig(t, MoveCheckLog, 40, 0, 150)
+	r.p.CharServerID = 4242
+	orbQ := database.Orb{ID: 9, Name: "orb Q", X: 50, Y: 0, Z: 150, ToX: 300, ToY: 0, ToZ: 296.5, Quest: 101282, Step: 8}
+	r.w.SetOrbs([]database.Orb{orbA, orbB, orbP, orbQ})
+	if q := r.w.QuestOrbs(); len(q) != 1 || q[0].ID != orbQ.ID {
+		t.Fatalf("QuestOrbs %+v, want orb Q alone", q)
+	}
+	if r.stepTo(50, 150) {
+		t.Fatal("a player its quest does not name was sent by the quest's orb")
+	}
+	r.stepTo(40, 150)
+	r.w.SetQuestOrbs(r.p.CharServerID, map[int64]bool{orbQ.ID: true})
+	if !r.stepTo(50, 150) {
+		t.Fatal("a player its quest names was not sent")
+	}
+	r.w.ForgetQuestState(r.p.CharServerID)
+	if r.w.qwalls.orbs[r.p.CharServerID] != nil {
+		t.Error("ForgetQuestState kept the orbs")
+	}
+	r.p.CharServerID = 4243 // the control: a plain orb sends anyone
+	r.now = r.now.Add(time.Minute)
+	r.stepTo(40, 50)
+	if !r.stepTo(50, 50) {
+		t.Error("the control: a plain orb did not send a player no quest names")
+	}
+}

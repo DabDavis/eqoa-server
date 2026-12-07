@@ -43,7 +43,8 @@ func (q *QuestEngine) syncQuestState() {
 	doors := q.gw.QuestDoors()
 	items := q.gw.WatchedItems()
 	spares := q.gw.KickZoneSpareNames()
-	if len(walls) == 0 && len(doors) == 0 && len(items) == 0 && len(spares) == 0 {
+	orbs := q.gw.QuestOrbs()
+	if len(walls) == 0 && len(doors) == 0 && len(items) == 0 && len(spares) == 0 && len(orbs) == 0 {
 		return
 	}
 	itemWalls := false
@@ -120,12 +121,24 @@ func (q *QuestEngine) syncQuestState() {
 		for k := range at {
 			keys = append(keys, "a"+k)
 		}
+		// an orb of a quest (entity/orbs.go): its quest under way at the orb's step or a later one
+		var useOrbs map[int64]bool
+		for _, o := range orbs {
+			if cq := c.quests[o.Quest]; cq != nil && cq.Active() && cq.Step >= o.Step {
+				if useOrbs == nil {
+					useOrbs = map[int64]bool{}
+				}
+				useOrbs[o.ID] = true
+				keys = append(keys, fmt.Sprintf("o%d", o.ID))
+			}
+		}
 		sort.Strings(keys)
 		sent := "+" + strings.Join(keys, ",")
 		if sent != c.qstate.sent {
 			c.qstate.sent = sent
 			q.gw.SetQuestState(id, passes, holds)
 			q.gw.SetQuestAt(id, at)
+			q.gw.SetQuestOrbs(id, useOrbs)
 			log.Printf("Quests: %s passes %d walls, holds %d watched items and is sent to %d guarded creatures (%s)",
 				p.Name, len(passes), len(holds), len(at), sent)
 		}

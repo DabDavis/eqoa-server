@@ -15,7 +15,11 @@ import (
 // stand on beside the orb it pairs with, never in it, to_facing the way the
 // player then faces, in radians as a 0x40's heading). name is the orb as a GM
 // reads it, note where it came from. source: gm, or seed for
-// tools/seed_orbs.py's rows (its --undo deletes those no GM changed).
+// tools/seed_orbs.py's rows (its --undo deletes those no GM changed). quest and
+// step (0 none): an orb of a quest sends only a character whose quest of that
+// id is under way at that step or a later one (handlers/questwalls.go tells the
+// World who: jibrish 2026-12-07, board jib #1250 item 30, Siblis's ledge in the
+// Avatar of Fear; Heirloom petition 3969); for anyone else it is no orb.
 const orbsSchema = `
 	CREATE TABLE IF NOT EXISTS orbs (
 		id        INTEGER PRIMARY KEY,
@@ -46,6 +50,8 @@ type Orb struct {
 	ToY      float32
 	ToZ      float32
 	ToFacing float32
+	Quest    int // its quest (0: anyone's), under way at Step or later
+	Step     int
 }
 
 // How near an orb a player stands to be in it (entity/orbs.go): within its
@@ -104,13 +110,24 @@ func (db *SQLiteDB) ensureOrbs() error {
 	if _, err := db.Exec(orbsSchema); err != nil {
 		return fmt.Errorf("orbs: %w", err)
 	}
+	for _, c := range []string{"quest", "step"} {
+		has, err := hasColumn(db.DB, "orbs", c)
+		if err != nil {
+			return fmt.Errorf("orbs: %w", err)
+		}
+		if !has {
+			if _, err := db.Exec(`ALTER TABLE orbs ADD COLUMN ` + c + ` INTEGER NOT NULL DEFAULT 0`); err != nil {
+				return fmt.Errorf("orbs: %w", err)
+			}
+		}
+	}
 	return nil
 }
 
 // Orbs is every row of orbs the game can send anyone by, in id order; a row
 // CheckOrb refuses is left out and named in bad.
 func (db *SQLiteDB) Orbs() (orbs []Orb, bad []string, err error) {
-	rows, err := db.Query(`SELECT id, name, world, x, y, z, radius, to_world, to_x, to_y, to_z, to_facing FROM orbs ORDER BY id`)
+	rows, err := db.Query(`SELECT id, name, world, x, y, z, radius, to_world, to_x, to_y, to_z, to_facing, quest, step FROM orbs ORDER BY id`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +135,7 @@ func (db *SQLiteDB) Orbs() (orbs []Orb, bad []string, err error) {
 	for rows.Next() {
 		var o Orb
 		var world, toWorld int
-		if err := rows.Scan(&o.ID, &o.Name, &world, &o.X, &o.Y, &o.Z, &o.Radius, &toWorld, &o.ToX, &o.ToY, &o.ToZ, &o.ToFacing); err != nil {
+		if err := rows.Scan(&o.ID, &o.Name, &world, &o.X, &o.Y, &o.Z, &o.Radius, &toWorld, &o.ToX, &o.ToY, &o.ToZ, &o.ToFacing, &o.Quest, &o.Step); err != nil {
 			return nil, nil, err
 		}
 		o.Name = strings.TrimSpace(o.Name)

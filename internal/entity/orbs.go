@@ -120,14 +120,18 @@ func (w *World) OrbsSummary() string {
 }
 
 // orbAtLocked is the orb whose place holds feet at (x, y, z) in world, the
-// nearest across when two do; nil for none. Must be called with the lock
+// nearest across when two do; nil for none. An orb of a quest is one only for
+// a player its quest lets use it (SetQuestOrbs). Must be called with the lock
 // held.
-func (w *World) orbAtLocked(world uint8, x, y, z float32) *database.Orb {
+func (w *World) orbAtLocked(p *Player, world uint8, x, y, z float32) *database.Orb {
 	var best *database.Orb
 	var bestD float32
 	for i := range w.orbs.byWorld[world] {
 		o := &w.orbs.byWorld[world][i]
 		if !database.OrbHolds(*o, x, y, z) {
+			continue
+		}
+		if o.Quest != 0 && !w.qwalls.orbs[p.CharServerID][o.ID] {
 			continue
 		}
 		dx, dz := x-o.X, z-o.Z
@@ -157,10 +161,10 @@ func (w *World) orbStepLocked(p *Player, before [3]float32, now time.Time) {
 	if !st.known || st.world != p.World || st.x != before[0] || st.y != before[1] || st.z != before[2] {
 		// moved by the server since the last report: an orb it was put in
 		// is one it stands in already
-		st.in = orbID(w.orbAtLocked(p.World, before[0], before[1], before[2]))
+		st.in = orbID(w.orbAtLocked(p, p.World, before[0], before[1], before[2]))
 	}
 	defer func() { st.known, st.world, st.x, st.y, st.z = true, p.World, p.X, p.Y, p.Z }()
-	o := w.orbAtLocked(p.World, p.X, p.Y, p.Z)
+	o := w.orbAtLocked(p, p.World, p.X, p.Y, p.Z)
 	was := st.in
 	st.in = orbID(o)
 	if o == nil || o.ID == was || now.Before(st.rest) || p.IsDead() || p.respawnPending() || p.flyingNow(now) {

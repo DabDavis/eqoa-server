@@ -42,6 +42,9 @@ type questWallState struct {
 	// at is, by character id, the creatures (NPCClassKey) whose kick zone
 	// spares it: one of its quests' steps to do is at that creature (kickzone.go)
 	at map[uint32]map[string]bool
+	// orbs is, by character id, the orbs of a quest (database.Orb.Quest) it may use: its quest
+	// under way at the orb's step or a later one (orbs.go; told by the quest engine)
+	orbs map[uint32]map[int64]bool
 	// leaving is the (character, wall) pairs last seen on a wall of an item's
 	// far side: the pass holds while the character is still in the wall's
 	// own box (wallKey; petition 4079). A sync.Map: the view build reads walls
@@ -138,6 +141,38 @@ func (w *World) ForgetQuestState(charID uint32) {
 	delete(w.qwalls.passes, charID)
 	delete(w.qwalls.holds, charID)
 	delete(w.qwalls.at, charID)
+	delete(w.qwalls.orbs, charID)
+}
+
+// SetQuestOrbs sets the orbs of a quest the character may use (nil: none), as the quest engine
+// reads them (handlers/questwalls.go).
+func (w *World) SetQuestOrbs(charID uint32, orbs map[int64]bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(orbs) == 0 {
+		delete(w.qwalls.orbs, charID)
+		return
+	}
+	if w.qwalls.orbs == nil {
+		w.qwalls.orbs = map[uint32]map[int64]bool{}
+	}
+	w.qwalls.orbs[charID] = orbs
+}
+
+// QuestOrbs is every orb of a quest, in id order, for the quest engine to say who may use each.
+func (w *World) QuestOrbs() []database.Orb {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out []database.Orb
+	for _, os := range w.orbs.byWorld {
+		for _, o := range os {
+			if o.Quest != 0 {
+				out = append(out, o)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // SetQuestAt sets the creatures (NPCClassKey) one of whose quest steps to do

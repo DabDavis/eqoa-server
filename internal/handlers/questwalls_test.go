@@ -63,3 +63,29 @@ func TestTheEngineTellsTheWorldTheDoorsPassed(t *testing.T) {
 		t.Fatalf("with the scent and past the step the World was told %q, want %q", got, want)
 	}
 }
+
+// An orb of a quest (jib #1250 item 30) is told to the World for a character whose quest is under way at the orb's
+// step or a later one, and not before it, nor once the quest is done.
+func TestTheEngineTellsTheWorldTheQuestOrbs(t *testing.T) {
+	f := newQuestFixture(t)
+	f.tw.w.SetOrbs([]database.Orb{{ID: 7, Name: "Siblis's ledge", X: 14700, Y: 0, Z: 30425, ToX: 14706, ToY: 19, ToZ: 30418, Quest: 10010, Step: 2}})
+	if _, err := f.qe.SetCharacterQuest(f.sid, 10010, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.syncQuestState()
+	if got := f.qe.chars[f.sid].qstate.sent; got != "+" {
+		t.Fatalf("at step 1 the World was told %q, want nothing", got)
+	}
+	for _, c := range []struct {
+		step int
+		want string
+	}{{2, "+o7"}, {3, "+o7"}, {0, "+"}} {
+		f.qe.mu.Lock()
+		f.qe.chars[f.sid].quests[10010].Step = c.step
+		f.qe.mu.Unlock()
+		f.qe.syncQuestState()
+		if got := f.qe.chars[f.sid].qstate.sent; got != c.want {
+			t.Errorf("at step %d the World was told %q, want %q", c.step, got, c.want)
+		}
+	}
+}

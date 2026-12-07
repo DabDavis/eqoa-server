@@ -82,7 +82,7 @@ func enums() map[string][]EnumValue {
 	}
 	return map[string][]EnumValue{
 		// verified on the wire (root CLAUDE.md, "Race/Class IDs"); raceEnum
-		"race": raceEnum(),
+		"race":  raceEnum(),
 		"class": classEnum(),
 		// classdefs.wire_class and like_class (entity/class.go): a class every client has
 		"wireclass": classEnum()[:15],
@@ -3044,7 +3044,8 @@ var catalog = map[string]tableNote{
 			"heading: 0 faces +z, 1.57 +x), when it steps in: one already standing in it (it arrived there, or a login or a " +
 			"GM put it there) steps off and back on first, and for 3 seconds after a trip no orb sends it again. Put the " +
 			"destination beside the orb it pairs with, never inside it (a row that sends to a spot inside itself is refused). " +
-			"Rows of source seed are tools/seed_orbs.py's: the disc's pads, read off its zone actors, paired by their banners.",
+			"Rows of source seed are tools/seed_orbs.py's: the disc's pads, read off its zone actors, paired by their banners. " +
+			"A row with a quest sends only a character with that quest under way at its step or later (who may is told each second).",
 		Live:   "At once: the next step into the orb uses it.",
 		Show:   []string{"id", "name", "world", "x", "y", "z", "to_world", "to_x", "to_y", "to_z", "source"},
 		Search: []string{"name", "note", "source"},
@@ -3060,6 +3061,8 @@ var catalog = map[string]tableNote{
 			"to_y":      {Label: "Y (height)", Section: "Where it sends", Help: "the floor there"},
 			"to_z":      {Label: "Z", Section: "Where it sends"},
 			"to_facing": {Label: "Facing", Section: "Where it sends", Help: "radians: 0 faces +z, 1.57 +x, 3.14 -z, -1.57 -x"},
+			"quest":     {Label: "Quest", Section: "Who it sends", Help: "a quest id: the orb sends only a character with that quest under way at step or a later one; 0 anyone"},
+			"step":      {Label: "From step", Section: "Who it sends", Help: "the quest's step (the step to do) from which the orb sends"},
 			"note":      {Label: "Note", Format: "multiline", Help: "where it came from"},
 			"source":    {Label: "Source", Help: "gm, or seed for tools/seed_orbs.py's rows (its --undo deletes those no GM changed)"},
 		},

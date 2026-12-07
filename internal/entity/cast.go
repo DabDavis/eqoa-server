@@ -2183,6 +2183,10 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	}
 	cs = cs.forBearer(false) // its caster's parts alone are not a creature's
 	caster.LastCombatTime = now
+	if cs.spell.Def.NoSocial { // none of its own comes to its help (socialaggro.go)
+		w.socialQuiet = true
+		defer func() { w.socialQuiet = false }()
+	}
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
 	// or defensive proc's, figuresProc) is added as a hit's
 	taunt := cs.spell.figures != figuresProc && isTaunt(&cs.spell)

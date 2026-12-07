@@ -323,6 +323,10 @@ type SpellDef struct {
 	RaceFaction bool
 	Duration    time.Duration // 0: it all happens when it lands
 	Harmful     bool
+	// NoSocial: landing on a creature (or resisted by it) calls none of its own to its help
+	// (socialaggro.go): the necromancer's taps single-pull one out of a pack (jibrish
+	// 2026-12-07, board jib #1254 item 44; Live petition 5872)
+	NoSocial bool
 	// Pet is the creature a summoning line names ("Summons an Iron Golem to
 	// your defense": "iron golem"), "" when it names none ("Summons a pet").
 	Pet string

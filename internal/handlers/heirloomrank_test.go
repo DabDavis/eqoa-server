@@ -279,3 +279,54 @@ func TestKeeperRankQuestion(t *testing.T) {
 		t.Errorf("no AC row: %q", got)
 	}
 }
+
+// A merc's own heirlooms (Mercs.heirlooms, what its kit wears) take its owner's Heirloom Rank, as
+// what the owner hands it does (Heirloom petition 4193, Waldorf: "If I hire mercenaries, shouldn't
+// there Heirloom gear be at the same level as mine?"): at 60 with rank 3, the helm of 52's PoT and
+// 49's AC + the rank's 101, as the owner's own helm. The control: no owner (0), the figures of 49.
+func TestMercHeirloomsTakeTheOwnersRank(t *testing.T) {
+	f := newHeirloomFixture(t)
+	n := func(v int) *int { return &v }
+	items := database.NewItemPatternStore(f.db)
+	for _, r := range []database.ItemPatternRecord{
+		{PatternID: 900049, ItemName: "helm 49", EquipSlot: 1, LevelReq: 49, AC: n(100)},
+		{PatternID: 900052, ItemName: "helm 52", EquipSlot: 1, LevelReq: 52, AC: n(130), PoT: n(4)},
+	} {
+		r.ClassUse, r.Rent, r.RaceUse, r.MaxStack = 1, 1, 32767, 1
+		if err := items.UpsertItemPattern(&r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO heirloomrankac (class, rank, ac) VALUES (0, 3, 101)`,
+		`INSERT INTO charmarks (serverid, heirloom_rank) VALUES (?, 3)`,
+	} {
+		if _, err := f.db.Exec(q, f.sid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SetHeirloomMarks(true)
+	t.Cleanup(func() { SetHeirloomMarks(false) })
+	f.h.ranks = nil
+	m := &Mercs{db: f.db, heir: f.h}
+	helm := func(owner uint32) database.ItemPatternRecord {
+		t.Helper()
+		worn, err := m.heirlooms(owner, 0, 0, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range worn {
+			if e.Pattern.PatternID == hlHelm {
+				return e.Pattern
+			}
+		}
+		t.Fatalf("no helm worn: %+v", worn)
+		return database.ItemPatternRecord{}
+	}
+	if h := helm(0); val(h.AC) != 100 || val(h.PoT) != 0 {
+		t.Errorf("no owner: helm AC %d PoT %d, want 49's 100 and 0", val(h.AC), val(h.PoT))
+	}
+	if h := helm(f.sid); val(h.AC) != 100+101 || val(h.PoT) != 4 {
+		t.Errorf("owner of rank 3: helm AC %d PoT %d, want 100 + 101 and 52's 4", val(h.AC), val(h.PoT))
+	}
+}

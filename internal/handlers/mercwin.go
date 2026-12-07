@@ -396,7 +396,7 @@ func (m *Mercs) windowRecords(p *entity.Player, row database.MercRow, level int)
 		}
 		carried = append(carried, mercWindowRec{id: it.ID, kind: kind, e: e})
 	}
-	if heir, err := m.heirlooms(row.Class, row.Race, level); err == nil {
+	if heir, err := m.heirlooms(row.ServerID, row.Class, row.Race, level); err == nil {
 		for _, e := range itemsOver(heir, own) {
 			if e.ItemID == 0 {
 				worn = append(worn, mercWindowRec{kind: mercRecHeir, e: e})

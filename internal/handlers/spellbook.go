@@ -21,15 +21,25 @@ import (
 //	0x00FE stamp                            -> 0x00FF stamp (Msg00FF: every
 //	       ability, display index below 252, off the bar)
 //	0x0032 stamp, u8 bar slot, u32 target   -> the cast (cast.go)
+//	       [u8 bits: 1 Auto Weapon Swap, vanilla's alone: gearauto.go]
 type SpellbookHandler struct {
 	gameWorld *entity.World
 	store     *database.SpellbookStore
 	inv       *database.InventoryStore // a cast's reagents (reagent.go)
+	// autoSet takes up the first weapon set that holds what a cast's required
+	// equipment names (the EquipHandler's AutoSetFor, gearauto.go)
+	autoSet func(sess *session.Session, p *entity.Player, req string) bool
 }
 
 // SetInventory gives the casts their reagents' inventory (reagent.go).
 // Without it a cast that costs items is refused.
 func (h *SpellbookHandler) SetInventory(inv *database.InventoryStore) { h.inv = inv }
+
+// SetAutoWeaponSwap gives the casts Auto Weapon Swap's weapon sets
+// (gearauto.go). Without it a cast its required equipment refuses is refused.
+func (h *SpellbookHandler) SetAutoWeaponSwap(fn func(sess *session.Session, p *entity.Player, req string) bool) {
+	h.autoSet = fn
+}
 
 func NewSpellbookHandler(gw *entity.World, store *database.SpellbookStore) *SpellbookHandler {
 	return &SpellbookHandler{gameWorld: gw, store: store}

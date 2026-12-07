@@ -65,7 +65,7 @@ const (
 	OpcodeNameTaken        GameOpcode = 0x002F // Name already taken response
 
 	// 0x003X - Skills, Quests, Inventory
-	OpcodeUseSkill          GameOpcode = 0x0032 // Use Skill Request (client)
+	OpcodeUseSkill          GameOpcode = 0x0032 // Use Skill Request (client): u32 stamp, u8 bar slot, u32 target, then vanilla's u8 Auto Weapon Swap bits (handlers/gearauto.go)
 	OpcodeAddSkillToBar     GameOpcode = 0x0033 // Add Skill to Bar Request (client)
 	OpcodeArrangeAbility    GameOpcode = 0x003A // Send003A: stamp, u8 from display index, u8 to (client; answered by 0x00B6)
 	OpcodeQuestPopupMulti   GameOpcode = 0x0034 // Quest Popup with multiple sections (server)

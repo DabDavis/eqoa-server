@@ -97,24 +97,25 @@ func (d *SpellDef) picks() bool {
 // taken for the buff.
 func procSpellID(buff, i int) int { return -2_000_000 - buff*4 - i }
 
-// procSpellsLocked fires a player's spell procs on a creature: the offensive
-// ones after one of its melee hits on it (defense false), the defensive ones
-// after the creature's hit on it. Must be called with the lock held.
-func (w *World) procSpellsLocked(p *Player, sess *session.Session, npc *NPC, defense bool, now time.Time) {
+// procSpellsLocked fires the spell procs of effects (a player's own) on a creature: the
+// offensive ones after one of its melee hits on it (defense false; effects the proc buffs that
+// work at that hit: procpick.go), the defensive ones after the creature's hit on it. Must be
+// called with the lock held.
+func (w *World) procSpellsLocked(p *Player, sess *session.Session, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
 	more := func(pct int) int { return procDebuffedMorePct(pct, npc, p.ServerID, now) }
-	w.procSpellsOnLocked(p, sess, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, func(cs *castState) {
+	w.procSpellsOnLocked(p, sess, effects, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, func(cs *castState) {
 		cs.targets = []EntityID{npc.ServerID}
 		w.landOnNPCLocked(cs, p, sess, npc, now)
 	})
 }
 
-// procSpellsOnLocked fires p's spell procs of the kind at what standing and undead ask about
-// (named name, for the log), land landing each: a creature (procSpellsLocked) or a duel's
-// (duelprocs.go). more is the percent more a ProcSpell's DebuffedPct comes to on what it lands on
-// (nil: none). Must be called with the lock held.
-func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense bool, now time.Time,
+// procSpellsOnLocked fires the spell procs of effects (p's own) of the kind at what standing and
+// undead ask about (named name, for the log), land landing each: a creature (procSpellsLocked) or
+// a duel's (duelprocs.go). more is the percent more a ProcSpell's DebuffedPct comes to on what it
+// lands on (nil: none). Must be called with the lock held.
+func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*ActiveEffect, defense bool, now time.Time,
 	standing, undead func() bool, more func(pct int) int, name string, land func(*castState)) {
-	for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
+	for _, ae := range append([]*ActiveEffect(nil), effects...) {
 		if !now.Before(ae.Until) {
 			continue
 		}

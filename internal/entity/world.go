@@ -362,6 +362,9 @@ type World struct {
 
 	// The GMs' undead tags by NPC name, table npcundead (undead.go)
 	undead map[string]bool
+	// spellRanks is each spell's master class, epic and level, by spell id, for the
+	// one-proc rule (procpick.go)
+	spellRanks map[int]database.SpellRank
 	// noArea is table npcnoarea's names: no area touches them (noarea.go)
 	noArea map[string]bool
 	// npcSwing is table npcswing's rules: the attack types a GM set for creatures' hands (npcswing.go)

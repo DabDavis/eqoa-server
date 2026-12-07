@@ -222,7 +222,7 @@ func TestDPSMeterCountsTheFiguresTold(t *testing.T) {
 			own.Self = true
 			r.p.Effects = []*ActiveEffect{{SpellID: 9205, Name: "Test Fervor", Until: r.later,
 				ProcSpells: []ProcSpell{{Chance: 100, Duration: 12 * time.Second, Effects: []SpellEffect{own, hit(44), tick(-6)}}}}}
-			r.w.procSpellsLocked(r.p, r.sess, r.npc, false, r.t0)
+			r.w.procSpellsLocked(r.p, r.sess, r.p.Effects, r.npc, false, r.t0)
 		}, true},
 		{"its pet's swing", func(r *tagRig) { r.w.petHitLocked(r.ps, r.npc, r.t0) }, true},
 		{"its pet's taunt", func(r *tagRig) { r.w.petTauntLocked(r.ps, r.npc, r.t0) }, true},

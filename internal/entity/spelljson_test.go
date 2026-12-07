@@ -933,7 +933,7 @@ func TestWorkbookProcHeals(t *testing.T) {
 	}
 	procIntn = func(int) int { return 0 }
 	c.w.mu.Lock()
-	c.w.procHealsLocked(c.p, nil, true, c.at(0))
+	c.w.procHealsLocked(c.p, c.p.Effects, nil, true, c.at(0))
 	c.w.mu.Unlock()
 	if c.p.HP != 325 {
 		t.Errorf("after a hit on it: %d HP, want 325", c.p.HP)

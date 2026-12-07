@@ -364,8 +364,8 @@ func TestAProcForTheUndeadAlone(t *testing.T) {
 		r.npc.Name, r.npc.Dead, r.npc.HP = name, false, hp
 		procIntn = func(int) int { return 0 }
 		r.w.mu.Lock()
-		r.w.procHealsLocked(r.friend, r.npc, false, r.at(time.Minute))
-		r.w.procSpellsLocked(r.friend, r.fsess, r.npc, false, r.at(time.Minute))
+		r.w.procHealsLocked(r.friend, r.friend.Effects, r.npc, false, r.at(time.Minute))
+		r.w.procSpellsLocked(r.friend, r.fsess, r.friend.Effects, r.npc, false, r.at(time.Minute))
 		r.w.mu.Unlock()
 		if r.friend.HP-100 != want {
 			t.Errorf("%s: the proc healed %d, want %d", name, r.friend.HP-100, want)

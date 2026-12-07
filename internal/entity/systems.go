@@ -462,8 +462,8 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 // class template's specials ran the shields alone, so Spirit Shield never
 // healed against them). Must be called with the lock held.
 func (w *World) defenceProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) {
-	w.procHealsLocked(p, npc, true, now)
-	w.procSpellsLocked(p, sess, npc, true, now)
+	w.procHealsLocked(p, p.Effects, npc, true, now)
+	w.procSpellsLocked(p, sess, p.Effects, npc, true, now)
 }
 
 // regenTickDue follows the world's 100 ms ticks.

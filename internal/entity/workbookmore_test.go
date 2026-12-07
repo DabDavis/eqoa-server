@@ -35,7 +35,7 @@ func TestWorkbookSpellProcs(t *testing.T) {
 		c.w.mu.Lock()
 		now := c.at(10 * time.Second)
 		c.w.playerProcsLocked(c.sess, c.p, c.npc, now)
-		c.w.procSpellsLocked(c.p, c.sess, c.npc, true, now)
+		c.w.procSpellsLocked(c.p, c.sess, c.p.Effects, c.npc, true, now)
 		c.w.mu.Unlock()
 		procIntn = old
 		debuffed := false
@@ -351,7 +351,7 @@ func TestAHitSetsOffAHealOverTime(t *testing.T) {
 	hit := func(at time.Duration) {
 		c.w.mu.Lock()
 		defer c.w.mu.Unlock()
-		c.w.procSpellsLocked(c.p, c.sess, c.npc, true, c.at(at))
+		c.w.procSpellsLocked(c.p, c.sess, c.p.Effects, c.npc, true, c.at(at))
 	}
 	hit(10 * time.Second)
 	got := heals()
@@ -394,7 +394,7 @@ func TestARenewedProcHealTicksOnce(t *testing.T) {
 	hit := func(at time.Duration) {
 		c.w.mu.Lock()
 		defer c.w.mu.Unlock()
-		c.w.procSpellsLocked(c.p, c.sess, c.npc, true, c.at(at))
+		c.w.procSpellsLocked(c.p, c.sess, c.p.Effects, c.npc, true, c.at(at))
 	}
 	hp := c.p.HP
 	hit(10 * time.Second)

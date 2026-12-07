@@ -62,6 +62,7 @@ func (p *Player) PoTBase() int { return max(1, p.MaxPowerNow()/50) }
 func (p *Player) HoTNow() int {
 	return p.HoTBase() + ItemCredit(p.Gear.HoTItems) + p.Mods.HoT + p.CMEffects[cmSlotHoT]
 }
+
 // HoTShown is the HoT figure a player is told (the stat channel's stat 12, and
 // #stats): HoTNow and the heals its effects make on their own tick
 // (effectHealsATick). Display only: what heals and when is unchanged (jibrish,

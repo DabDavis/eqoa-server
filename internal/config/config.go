@@ -422,9 +422,13 @@ type WorldConfig struct {
 	// and 2). The owner, 2026-11-21: "mobs are dropping rare items because they are holding
 	// those items, the chances of them holding rare items should be like 1 in 500", "and let
 	// it be around that mobs level" (database/helddrops.go).
-	HeldRareOneIn   *int `yaml:"held_rare_one_in"`
-	HeldLevelWindow *int `yaml:"held_level_window"`
-	HeldLevelAbove  *int `yaml:"held_level_above"`
+	HeldRareOneIn *int `yaml:"held_rare_one_in"`
+	// HeldLookDrops: unset or true, a held piece drops its look's catalog record as above;
+	// false, only a name's own record of table npcheld drops (Vallon Zek's sword), every
+	// other held weapon and shield a look alone (jibrish 2026-12-07, board jib #1248 item 23).
+	HeldLookDrops   *bool `yaml:"held_look_drops"`
+	HeldLevelWindow *int  `yaml:"held_level_window"`
+	HeldLevelAbove  *int  `yaml:"held_level_above"`
 
 	// FactionAggro is whether an NPC of a faction (table npcfaction) attacks
 	// and shows its face by a player's standing with it (entity/aggro.go):

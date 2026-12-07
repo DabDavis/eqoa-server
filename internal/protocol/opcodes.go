@@ -1693,6 +1693,28 @@ const (
 	OpcodeNpcRoles GameOpcode = 0x7EE0
 )
 
+// The spell visuals a client plays at once (handlers/extrafx.go,
+// entity/extrafx.go; the user, 2026-12-06: "design fights with more particle
+// effects ... where ps2 doesn't load it, and its not a lag fest", "default PC
+// is 64 but they can turn it down to 24 and maybe increase it to 96").
+// CLIENT's VISpellEffectSystem plays 24 at once from one pool of 2,000
+// particles; a 25th is refused. Not retail, past the NPC roles' 0x7EE0.
+const (
+	// OpcodeSpellFXOffer is the server's offer, server to client once the
+	// player is in the world, to a session the quality-of-life additions are
+	// on for: a u8, the layout (1). A PS2 ignores it (CLIENT's dispatcher has
+	// no case above 0x1402 and no default) and never answers.
+	OpcodeSpellFXOffer GameOpcode = 0x7EE8
+	// OpcodeSpellFXAnswer is a client's answer, client to server, at the offer
+	// and whenever its Spell Effects setting changes: a u8, the visuals it
+	// plays at once (24, the game's, to 96). A session that answered more than
+	// 24 is sent the extra visuals a GM marked for such a client (a trigger's
+	// PC-only visual step), at most as many a second as it has room for past
+	// the game's 24; every other session (a PS2, an older build, a client at
+	// 24) is sent none of them, its 0x00B1s as before.
+	OpcodeSpellFXAnswer GameOpcode = 0x7EE9
+)
+
 // OpcodeCinderPool is the ground boundary of a Heroic Nagafen pool, sent reliably to its
 // instance. The body is world (u8), instance and remaining milliseconds (u32 each).
 // When time remains, four f32s follow: world x, y, z and the horizontal damage radius.

@@ -474,7 +474,9 @@ The PS2 CLIENT (and its decomp) and packet captures are the source of truth, not
   debuffs under the creatures' plates (0x7EC2/0x7EC3, `entity/npcdebuffs.go`), number colours,
   DPS meter (0x7E3B/0x7E3C), raid windows (0x7E42/0x7E44), more answers per dialog box (0x7E71; CLIENT's `Msg0034`
   overruns past six), the dye picker, quest marks and tracker, NPC tints and glows, weather timelines
-  (0x7E93/0x7E94), the stat window's real offence and defence figures (0x7E84/0x7E85, `entity/statfigures.go`). **Reserve a new 0x7Exx in `opcodes.go` before using it.** A keep restart keeps what a session asked
+  (0x7E93/0x7E94), the stat window's real offence and defence figures (0x7E84/0x7E85, `entity/statfigures.go`),
+  extra spell visuals (0x7EE8/0x7EE9, `entity/extrafx.go`: a client says how many it plays at once, 24 to 96; past
+  CLIENT's 24 it is sent a trigger's `pc_only` visual steps, at most its count minus 24 a second; a PS2 none). **Reserve a new 0x7Exx in `opcodes.go` before using it.** A keep restart keeps what a session asked
   for; a takeover's new client asks again.
 - **Never sent by a real server**: `0x0728`, `0x002E`. Character list counts and fields are ZIGZAG. 0x07D1 is
   int32 -1 (the expansion mask).

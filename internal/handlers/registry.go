@@ -746,6 +746,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// What made each figure (0x7E39; numbertags.go): a client that colours
 	// its numbers by it
 	NewNumberTagsHandler().RegisterHandlers(r)
+	// The spell visuals a client plays at once (0x7EE9; extrafx.go): a client
+	// past the game's 24 is sent the extra visuals
+	NewSpellFXHandler().RegisterHandlers(r)
 	// The NPCs' body tints (0x7E3F; npctint.go): a client that draws them
 	NewNPCTintsHandler(gameWorld).RegisterHandlers(r)
 	NewDecorLightsHandler(gameWorld).RegisterHandlers(r)

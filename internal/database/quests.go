@@ -1138,11 +1138,79 @@ type StepOption struct {
 	Back     int
 	Factions []FactionDelta
 	Regain   bool
+	// Path is the class path the option is of (the column's "path", a name:
+	// the level 20, 30 and 40 path quests' picks): a pick of it is a pick of
+	// that path. It asks no one less (jibrish, 2026-12-07: "picks at 20, 30
+	// and 40 stay free").
+	Path string
+	// For is who is asked the option (the column's "for", names comma
+	// separated): a character every one of whose path picks was of a path it
+	// names, and with MixedPaths one whose picks were of more than one; an
+	// option naming none is asked of every character (handlers/
+	// questpathoptions.go: the level 49 and 60 rewards, jibrish 2026-12-07).
+	For []string
+}
+
+// MixedPaths is the name in an option's "for" of a character whose path picks
+// were of more than one path (the live game's non-specialists: the level 49
+// non-specialized abilities of both paths, Prima 2003).
+const MixedPaths = "mixed"
+
+// PathStanding is a character's path picks as a choice's "for" reads them:
+// Mixed when they were of more than one path, else Path, the path of every one.
+type PathStanding struct {
+	Path  string
+	Mixed bool
+}
+
+// OfferedTo is whether the option is asked of a character of the standing: one
+// naming no one in "for" is asked of every character.
+func (o *StepOption) OfferedTo(s PathStanding) bool {
+	if len(o.For) == 0 {
+		return true
+	}
+	for _, n := range o.For {
+		if k := PathKey(n); k == MixedPaths && s.Mixed || k != MixedPaths && !s.Mixed && k == PathKey(s.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// PathKey is a path's name as names are matched: trimmed, any case.
+func PathKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// ParsePathNames reads an option's "for": names, comma separated, each
+// trimmed; an empty one is left out.
+func ParsePathNames(s string) []string {
+	var out []string
+	for _, f := range nonEmptyParts(s) {
+		out = append(out, strings.TrimSpace(f))
+	}
+	return out
 }
 
 // MaxStepOptions is how many answers a choice has room for (CLIENT's
 // Msg0034 shows six).
 const MaxStepOptions = 6
+
+// MaxForStepOptions is how many a choice whose options say "for" may keep: a
+// character is asked those for it, at most MaxStepOptions on the class path
+// rewards (tools/path_reward_tags_20261207.py), and one whose path picks are
+// not known the first its box shows, the options written before (jibrish,
+// 2026-12-07: the era's level 49 and 60 abilities of every path added).
+const MaxForStepOptions = 12
+
+// keptOptions is how many options of a choice are kept: MaxForStepOptions
+// when one says "for", else MaxStepOptions.
+func keptOptions(raw stepChoicesJSON) int {
+	for _, o := range raw.Options {
+		if strings.TrimSpace(o.For) != "" {
+			return MaxForStepOptions
+		}
+	}
+	return MaxStepOptions
+}
 
 // stepChoicesJSON is StepChoices as the choices column keeps it, an
 // option's items and spells written as the step's own columns have them.
@@ -1161,14 +1229,17 @@ type stepChoicesJSON struct {
 		Back     int    `json:"back,omitempty"`
 		Factions string `json:"factions,omitempty"`
 		Regain   bool   `json:"regain,omitempty"`
+		Path     string `json:"path,omitempty"`
+		For      string `json:"for,omitempty"`
 	} `json:"options"`
 }
 
 // ParseStepChoices reads a choices column: {"ask": "<the question>",
 // "options": [{"answer", "says", "stay", "xp", "tunar", "items":
 // "patternid*count, ...", "spells": "id, ...", "cost": tunar taken, "skip":
-// steps passed over}]} ("" none). Options past
-// MaxStepOptions and without an answer are left out (ChoiceProblems names
+// steps passed over, "path": the class path it is of, "for": "who is asked it, comma separated"}]}
+// ("" none). Options past
+// MaxStepOptions (MaxForStepOptions where one says "for") and without an answer are left out (ChoiceProblems names
 // them).
 func ParseStepChoices(s string) (StepChoices, error) {
 	if strings.TrimSpace(s) == "" {
@@ -1179,13 +1250,15 @@ func ParseStepChoices(s string) (StepChoices, error) {
 		return StepChoices{}, err
 	}
 	out := StepChoices{Ask: strings.TrimSpace(raw.Ask)}
+	keep := keptOptions(raw)
 	for _, o := range raw.Options {
-		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == MaxStepOptions {
+		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == keep {
 			continue
 		}
 		out.Options = append(out.Options, StepOption{Answer: strings.TrimSpace(o.Answer), Says: o.Says, Stay: o.Stay,
 			Cost: o.Cost, Skip: o.Skip, Reward: ClassReward{XP: o.XP, Tunar: o.Tunar, Items: ParseItemCounts(o.Items), Spells: ParseIntList(o.Spells)},
-			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain})
+			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain,
+			Path: strings.TrimSpace(o.Path), For: ParsePathNames(o.For)})
 	}
 	return out, nil
 }
@@ -1201,7 +1274,7 @@ func ChoiceProblems(s, kind string) []string {
 	}
 	var raw stepChoicesJSON
 	if err := json.Unmarshal([]byte(s), &raw); err != nil {
-		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain"}]}: ` + err.Error()}
+		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain", "path", "for"}]}: ` + err.Error()}
 	}
 	var out []string
 	if !AtNPC(kind) {
@@ -1210,7 +1283,9 @@ func ChoiceProblems(s, kind string) []string {
 	switch {
 	case len(raw.Options) == 0:
 		out = append(out, "its choice has no options")
-	case len(raw.Options) > MaxStepOptions:
+	case len(raw.Options) > keptOptions(raw) && keptOptions(raw) == MaxForStepOptions:
+		out = append(out, fmt.Sprintf("its choice has %d options: one whose options say \"for\" keeps %d", len(raw.Options), MaxForStepOptions))
+	case len(raw.Options) > keptOptions(raw):
 		out = append(out, fmt.Sprintf("its choice has %d options: the client shows %d", len(raw.Options), MaxStepOptions))
 	}
 	for i, o := range raw.Options {

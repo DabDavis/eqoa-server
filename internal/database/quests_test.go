@@ -200,6 +200,54 @@ func TestStepChoices(t *testing.T) {
 	}
 }
 
+// An option's "path" reads as the path a pick of it is of, its "for" as who is
+// asked it, comma separated, each trimmed (jibrish, 2026-12-07: the level 49
+// and 60 rewards ask what the path picks earned); OfferedTo matches a name in
+// any case, MixedPaths a character of mixed picks, and an option saying no
+// "for" is offered to every one. The control: an option written before the
+// fields says neither.
+func TestAChoiceOptionsPathAndFor(t *testing.T) {
+	c, err := ParseStepChoices(`{"options": [{"answer": "Bastion", "path": " Gleaming Bastion "},
+		{"answer": "Weaker", "for": "Gleaming Bastion, ,Mixed"}, {"answer": "Old", "spells": "7"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Options[0].Path != "Gleaming Bastion" || c.Options[0].For != nil || c.Options[2].Path != "" || c.Options[2].For != nil ||
+		!reflect.DeepEqual(c.Options[1].For, []string{"Gleaming Bastion", "Mixed"}) {
+		t.Errorf("read %+v", c.Options)
+	}
+	bastion, secure, mixed := PathStanding{Path: "gleaming bastion"}, PathStanding{Path: "Secure"}, PathStanding{Mixed: true}
+	for _, x := range []struct {
+		opt  int
+		s    PathStanding
+		want bool
+	}{{0, secure, true}, {1, bastion, true}, {1, mixed, true}, {1, secure, false}, {1, PathStanding{Path: "Mixed"}, false},
+		{2, mixed, true}, {2, secure, true}} {
+		if got := c.Options[x.opt].OfferedTo(x.s); got != x.want {
+			t.Errorf("option %d to %+v: %v, want %v", x.opt+1, x.s, got, x.want)
+		}
+	}
+	if ps := ChoiceProblems(`{"options": [{"answer": "Bastion", "path": "Gleaming Bastion", "for": "Secure, mixed"}]}`, StepTalk); len(ps) != 0 {
+		t.Errorf("a path option has problems: %q", ps)
+	}
+	// a choice whose options say "for" keeps twelve (the era's 49 and 60 abilities of every path), others six
+	many := func(n int, extra string) string {
+		return `{"options": [` + strings.TrimSuffix(strings.Repeat(`{"answer": "a"`+extra+`}, `, n), ", ") + `]}`
+	}
+	if c, _ := ParseStepChoices(many(13, `, "for": "Secure"`)); len(c.Options) != MaxForStepOptions {
+		t.Errorf("%d options kept of thirteen saying \"for\"", len(c.Options))
+	}
+	if c, _ := ParseStepChoices(many(8, "")); len(c.Options) != MaxStepOptions {
+		t.Errorf("%d options kept of eight saying nothing", len(c.Options))
+	}
+	if ps := ChoiceProblems(many(12, `, "for": "mixed"`), StepTalk); len(ps) != 0 {
+		t.Errorf("twelve options saying \"for\": %q", ps)
+	}
+	if ps := ChoiceProblems(many(13, `, "for": "mixed"`), StepTalk); len(ps) != 1 || !strings.Contains(ps[0], "keeps 12") {
+		t.Errorf("thirteen options saying \"for\": %q", ps)
+	}
+}
+
 // A kill or loot step's other creatures (queststeptargets) are read with it,
 // in the order written: Targets is its target and then each of them once
 // (a spelling of a name already said, any case or spaces, left out), and

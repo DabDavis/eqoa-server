@@ -121,8 +121,11 @@ func (s *Server) registerQuestOps() {
 		"anyorder":  integer("talk/show/give: 1: this step and the steps next to it with 1 are done in any order, the quest going on past them once all are; the journal lists who is left"),
 		"choices": str(`talk/show/give: a pick asked when the step is done at its NPC (a guide's "choose your epic weapon"): ` +
 			`{"ask": "the question", "options": [{"answer", "says", "stay", "xp", "tunar", "items": "patternid*count, ...", ` +
-			`"spells": "spell ids"}]}, at most six options; the picked one's rewards are given besides the step's own, and one ` +
-			`with stay does not do the step (a wrong answer: its words said, the player may talk again); empty: none`),
+			`"spells": "spell ids", "path": "the class path a pick of it is of", "for": "who is asked it: path names, mixed"}]}, ` +
+			`at most six options; the picked one's rewards are given besides the step's own, and one with stay does not do the ` +
+			`step (a wrong answer: its words said, the player may talk again); an option with "for" is asked only of a character ` +
+			`every one of whose path picks was of a path it names, or with "mixed" of one whose picks were of two (the level 49 ` +
+			`and 60 rewards); not known, every option; empty: none`),
 	})
 	unlockSchema := obj(map[string]any{
 		"npc":  str("the travel NPC (a waysender, a portal), by its name as the game shows it"),

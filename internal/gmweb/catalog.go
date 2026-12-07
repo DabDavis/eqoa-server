@@ -3565,7 +3565,7 @@ var catalog = map[string]tableNote{
 			"spells":      {Label: "Reward: spells", Help: "spell ids, comma separated"},
 			"events":      {Label: "Events", Format: "multiline", Help: "a JSON list: on start or done, do popup, say, give, spawn, visual, teleport, vampire or die (an NPC near the player dies; the Quests page edits them)"},
 			"byclass":     {Label: "Reward: by class", Format: "multiline", Help: `a JSON object by class id, each {"xp", "tunar", "items": "patternid*count, ...", "spells": "spell ids"}, given besides the above to a player of that class`},
-			"choices":     {Label: "Choice", Format: "multiline", Help: `talk/show/give: {"ask", "options": [{"answer", "says", "stay", "xp", "tunar", "items", "spells"}]}, asked when the step is done; the pick's rewards given besides the step's, one with stay does not do it`},
+			"choices":     {Label: "Choice", Format: "multiline", Help: `talk/show/give: {"ask", "options": [{"answer", "says", "stay", "xp", "tunar", "items", "spells", "path", "for"}]}, asked when the step is done; the pick's rewards given besides the step's, one with stay does not do it; "path" the class path a pick of it is of, "for" who is asked it (path names, "mixed": one whose path picks were of two)`},
 		},
 	},
 	"questmarks": {

@@ -155,7 +155,7 @@ func TestTransferClaims(t *testing.T) {
 		t.Fatalf("got %+v", c)
 	}
 	for _, bad := range []string{`{"line": "werecat"}`, `{"quests": [0]}`, `{"picks": [{"quest": 1, "step": 0, "option": 0}]}`,
-		`{"picks": [{"quest": 1, "step": 1, "option": 6}]}`, `not json`, `{"other": "` + strings.Repeat("x", TransferMaxOther+1) + `"}`} {
+		`{"picks": [{"quest": 1, "step": 1, "option": 12}]}`, `not json`, `{"other": "` + strings.Repeat("x", TransferMaxOther+1) + `"}`} {
 		if _, err := ParseTransferClaims(bad); err == nil {
 			t.Errorf("%.40s: taken", bad)
 		}

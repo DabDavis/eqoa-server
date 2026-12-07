@@ -1865,15 +1865,24 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	var opt *database.StepOption
 	if opts := st.Choices.Options; len(opts) > 0 {
+		// a level 49 or 60 path reward's options for what the character's path
+		// picks earned; one not for it, picked from a box asked before, is asked
+		// again (questpathoptions.go)
+		shown := q.shownOptionsLocked(c, st)
+		if shown != nil && pick >= 0 && pick < len(opts) && !shown[pick] {
+			pick = -1
+		}
 		if pick < 0 || pick >= len(opts) {
 			// the words before it unless an answer's question said them
 			words := orText(st.Choices.Ask, questAskChoice)
 			if len(answers) == 0 && strings.TrimSpace(st.Waiting) != "" {
 				words = st.Waiting + "\n" + words
 			}
-			choices := make([]questChoice, len(opts))
+			choices := make([]questChoice, 0, len(opts))
 			for i, o := range opts {
-				choices[i] = questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer}
+				if shown == nil || shown[i] {
+					choices = append(choices, questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer})
+				}
 			}
 			q.askLocked(sess, c, st.Target, words, questAskChoice, choices)
 			return

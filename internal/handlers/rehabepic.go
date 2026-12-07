@@ -366,6 +366,9 @@ func (r *Rehab) planEpic(p *entity.Player, pk pathPick, to int) (*epicPlan, stri
 	if to < 0 || to >= len(opts) || to == cur.option || opts[to].Stay || len(opts[to].Reward.Spells) == 0 {
 		return nil, rehabEpicNothing
 	}
+	if shown := r.quests().offeredOptions(p.CharServerID, cur.pq.quest.ID, cur.step); shown != nil && !shown[to] {
+		return nil, rehabEpicNothing // not one the epic asks the character (questpathoptions.go)
+	}
 	book, err := r.spells.GetCharacterSpells(p.CharServerID)
 	if err != nil {
 		log.Printf("Rehab: %s's book: %v", p.Name, err)

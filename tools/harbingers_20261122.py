@@ -39,8 +39,8 @@ PART II (682, 684; the GM's rulings: "Full quest", then "disable the quest until
     Khal Assassin standing by him (attacked, not attacking); the Assassin's death: a Khal Dark Templar at 5%
     ("Khal Dark Templar"), a Khal War Templar at 95% ("Khal War Templar", rolled apart: both at 4.75%), who leaves
     unfought after 3 minutes, and another Assassin two minutes on ("Khal Assassin"); the Dark Templar's death ("Khal Viceroy
-    Wakes"): the waves gone, the General hidden, the Viceroy hostile for a 15-minute kill; his death: three minutes'
-    loot, then the raid to Freeport's docks; a run without a kill ends 15 minutes after the hail and the General
+    Wakes"): the waves gone, the General hidden, the Viceroy hostile for a 15-minute kill; his death: any waves begun
+    since ended, three minutes' loot, then the raid to Freeport's docks; a run without a kill ends 15 minutes after the hail and the General
     stands again for a new hail (684 step 13). The wave's Infantry and Templar are named apart from the white camp
     by Freeport's north gate (944: "Khal Infantry", "Khal Templar"), whose templates would otherwise be theirs.
   - the wave mobs, the hounds, the pack leader, the post, the General: spawn-only rows, each a template of 684's
@@ -329,12 +329,19 @@ def triggers():
              "fail": "The Khal Viceroy withdraws. The General will hear another challenge.",
              "onfail": [{"do": "restart", "slot": SLOTS["Khalimet's General"]}]},
             {"do": "broadcast", "text": "The Khal Viceroy has fallen."},
+            # waves begun again during his fight end with him (a stop skips the waves' own end, which would stand
+            # the General again for a hail no gems paid for)
+            {"do": "stop", "slot": SLOTS["Khal Viceroy"]},
+            {"do": "stop", "slot": SLOTS["Khal War Templar"]},
+            {"do": "stop", "slot": SLOTS["Khal Dark Templar"]},
+            {"do": "stop", "slot": SLOTS["Khal Assassin"]},
             {"do": "wait", "seconds": 180},
             dict(at(DOCKS), do="teleport"),
             {"do": "stop", "slot": SLOTS["Khalimet's General"]},
             {"do": "despawn"},
             {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 0},
         ], notes="684 steps 10-12: the Dark Templar's death ends the waves and makes the Viceroy attackable for two hours. "
+                 "His death ends any waves, Assassin or Templars begun since, without standing the General again. "
                  "Victory grants three minutes to loot before the Freeport docks port. A timeout restores the neutral General for a retry."),
         dict(slot=SLOTS["Khal Warlord"], name="Khal Warlord", scope="near", radius=300, world=-1, x=0, y=0, z=0, steps=[
             {"do": "lock", "lock": "khal warlord"},

@@ -499,7 +499,23 @@ func (m *HeirloomMarks) ringCast(p *entity.Player) (entity.CastSpell, string) {
 	spell := castSpellRow(&database.CharSpellEntry{Pattern: *sp}, fx)
 	spell.PowerCost, spell.ItemCast = 0, true
 	spell.Def.Duration = ringLasts
+	factionless(&spell.Def)
 	return spell, ""
+}
+
+// factionless takes out of a ring guise what would change how factions treat its bearer: the
+// "Race Faction" line and the Faction Change effects (entity/racefaction.go), so standings stay the
+// bearer's own and the guise is a look alone (jibrish 2026-12-07, board jib #1260 item 59, Heirloom
+// petition 3985: "they are factionless on the ring of guises"). The enchanter's own casts keep them.
+func factionless(d *entity.SpellDef) {
+	d.RaceFaction = false
+	kept := make([]entity.SpellEffect, 0, len(d.Effects))
+	for _, e := range d.Effects {
+		if e.Kind != entity.EffectDisguise {
+			kept = append(kept, e)
+		}
+	}
+	d.Effects = kept
 }
 
 // ringUsed notes a use, for its rest.

@@ -613,3 +613,36 @@ func TestHotZonesShowTheirCreatureLevels(t *testing.T) {
 		t.Fatalf("moved: %q", got)
 	}
 }
+
+// A ring guise is a look alone (jib #1260 item 59): an illusion whose line says "Race Faction" and whose effects
+// carry the workbook's Faction Change loses both on the ring, keeping its body; the control, the spell as an
+// enchanter casts it, has them.
+func TestRingGuiseIsFactionless(t *testing.T) {
+	const js = `{"v":1,"scope":"target","target_type":"Friendly","harmful":false,"duration_s":600,"stack":4,"level":1,"min_level":1,` +
+		`"req_equipment":"Any","sheet_type":"Alter Appearance","arch_type":"Illusion","effects":[{"id":"0251","type":"Alter Appearance",` +
+		`"kind":"illusion","sprite":"0xC698D870"},{"id":"0252","type":"Faction Change","kind":"faction"}]}`
+	d, err := entity.ParseSpellJSON("Illusion: Human", "", js) // 700005 as stored
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.RaceFaction = true // as an item's "Race Faction" line sets it (spelltext.go)
+	has := func(d entity.SpellDef, k entity.EffectKind) bool {
+		for _, e := range d.Effects {
+			if e.Kind == k {
+				return true
+			}
+		}
+		return false
+	}
+	if !d.RaceFaction || !has(d, entity.EffectDisguise) {
+		t.Fatalf("the control: the enchanter's spell has its faction parts (RaceFaction %v)", d.RaceFaction)
+	}
+	ring := d
+	factionless(&ring)
+	if ring.RaceFaction || has(ring, entity.EffectDisguise) {
+		t.Errorf("the ring's guise keeps a faction part (RaceFaction %v)", ring.RaceFaction)
+	}
+	if len(ring.Effects) != len(d.Effects)-1 || !has(d, entity.EffectDisguise) {
+		t.Errorf("the guise's other effects, or the spell's own, changed: %d of %d", len(ring.Effects), len(d.Effects))
+	}
+}

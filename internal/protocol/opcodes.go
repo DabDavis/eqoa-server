@@ -2187,6 +2187,8 @@ func (op GameOpcode) String() string {
 		return "HardcoreChars"
 	case OpcodeHardcoreFall:
 		return "HardcoreFall"
+	case OpcodeAccountSettings:
+		return "AccountSettings"
 	case OpcodeNpcRoles:
 		return "NpcRoles"
 	case OpcodeVanillaUI:

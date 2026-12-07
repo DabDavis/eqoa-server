@@ -123,13 +123,15 @@ var csCategories = []csCategory{
 	{id: 9, name: "Internal", hidden: true, subs: []csSub{{id: 90, name: "Notes"}, {id: portalSubcategory, name: "Portal", hidden: true}}},
 }
 
-// petitionStore keeps the tickets (database.SQLiteDB).
+// petitionStore keeps the tickets, and the sets of options each account saved
+// (accountsettings.go) (database.SQLiteDB).
 type petitionStore interface {
 	PlayerPetitions(serverID uint32, now time.Time) ([]database.Petition, error)
 	FilePetition(p database.Petition, now time.Time) (database.Petition, error)
 	PlayerReply(serverID uint32, id int64, name, text string, now time.Time) error
 	PlayerRead(serverID uint32, id int64) (database.Petition, error)
 	PlayerDelete(serverID uint32, id int64, now time.Time) error
+	accountSettingsStore
 }
 
 // SupportHandler answers 0x0AA1 on the petitions table, and takes bug
@@ -145,6 +147,10 @@ type SupportHandler struct {
 	limit    reportLimiter
 	// crashLimit counts each account's crash reports (crashreport.go)
 	crashLimit reportLimiter
+	// settingsWrites and settingsReads count each account's saves and
+	// deletes, and its lists and gets, of its saved settings
+	// (accountsettings.go)
+	settingsWrites, settingsReads reportLimiter
 }
 
 // SetSessions gives the handler the sessions, to tell GMs of a new petition.
@@ -166,6 +172,7 @@ func (h *SupportHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeBugReportOffer, h.handleBugReportOffer)
 	r.Register(protocol.OpcodeBugReportNote, h.handleBugReportNote)
 	r.Register(protocol.OpcodeCrashReport, h.handleCrashReport)
+	r.Register(protocol.OpcodeAccountSettings, h.handleAccountSettings)
 	if h.gameWorld != nil {
 		h.gameWorld.OnPlayerEntered(h.announceAnswers)
 		h.gameWorld.OnPlayerEntered(h.noticeReporting)

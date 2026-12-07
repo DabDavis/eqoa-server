@@ -82,17 +82,26 @@ import (
 //   - its No, or no answer in RezOfferFor, leaves the chance as it was: a
 //     later rez offers again. The target is told its chance stays open, the
 //     caster that it was declined;
-//   - one offer at a time: a rez at a target with an offer waiting is refused
-//     as it begins (the fizzle and a red line, no power), and one that lands
-//     on such a target has spent its power, its caster told. A later rez
-//     cannot change a box the target is about to answer;
+//   - one offer at a time (jibrish kept it, 2026-12-07): a rez at a target
+//     with an offer waiting, a self rez's box among them, is refused as it
+//     begins (the fizzle and a red line, no power), and one that lands on such
+//     a target has spent its power, its caster told. A later rez cannot change
+//     a box the target is about to answer;
 //   - a rez on its own caster (a paladin's "Self" line, Faith's Revival to
 //     Faith's Renewal, which lands on its caster whatever is targeted, as a
-//     self spell does; or any rez cast at oneself) is its own answer: its
-//     caster sees itself, so it is the kind in sight, and here beside the
-//     caster is where it stands. No box: its share comes off as it lands, and
-//     no one moves. It needs a share to give: with no debt left to recover it
-//     is refused as it begins. The way back to the body is a town board's;
+//     self spell does; or any rez cast at oneself) asks its caster instead
+//     (jibrish, 2026-12-07: "Offer way back OR stay, paladins choice"): a
+//     question box (0x0034, which a PS2 shows with its answers labelled; the
+//     duels' sender, duelwire.go) with "Go back to where I died" and "Stay
+//     here" (offerRezChoiceLocked). Either answer takes its share and spends
+//     the chance; the first leads back to the body as a town board's way back
+//     does (TakeRezChoice; handlers travel it). The box closed by its player,
+//     or left unanswered for RezOfferFor, keeps the chance, as a No does; one
+//     CLIENT closed itself as it came (a menu up: a 255 within
+//     rezChoiceDeclinedWithin) is no answer, and handlers send it again. With
+//     no place left to go back to (a town board's way back taken) there is
+//     nothing to choose: its share comes off as it lands. With neither a share
+//     nor a place it is refused as it begins, as any rez;
 //   - a target with nothing to recover is refused as the cast begins, as an
 //     undead-only spell is (undead.go): a fizzle, a red line, no power, no
 //     lockout. A rez that finds nothing when it lands (another rez's offer
@@ -218,6 +227,13 @@ type RezReturn struct {
 	Spell    string
 	Pct      int
 	At       time.Time
+	// Choice marks a self rez's question (offerRezChoiceLocked): Box is its
+	// 0x0034's id, Asked when it last went, Told whether its player has been
+	// told to close a menu to answer it. Its place is where its caster died.
+	Choice bool
+	Box    uint32
+	Asked  time.Time
+	Told   bool
 }
 
 // waiting reports whether the offer still waits for its answer at now.
@@ -259,6 +275,46 @@ const (
 	rezDeclinedShort = "You decline %s's resurrection."
 	rezDeclinedTold  = "%s declines your resurrection."
 	rezOfferPassed   = "That offer of a resurrection has passed."
+)
+
+// rezChoiceBoxMark marks a self rez's question's id (0x0034's u32, echoed by
+// 0x0035), beside the duels' 0x53 and handlers' marks (Call of the Hero's
+// 0x63 and the rest).
+const rezChoiceBoxMark = 0x67000000
+
+// IsRezChoiceBox reports a 0x0035's id as a self rez's question's.
+func IsRezChoiceBox(id uint32) bool { return id&0xFF000000 == rezChoiceBoxMark }
+
+// RezChoiceBoxMark is rezChoiceBoxMark, for handlers' check of every box's mark
+// (boxmarks_test.go).
+func RezChoiceBoxMark() uint32 { return rezChoiceBoxMark }
+
+// rezChoiceDeclinedWithin is how soon a closed box counts as one CLIENT closed
+// itself (Msg0034: a box that comes while a menu is up is answered 255 at
+// once) rather than one its player closed: handlers' genieDeclinedWithin.
+const rezChoiceDeclinedWithin = 1500 * time.Millisecond
+
+// A self rez's question and its answers, in the box's order, and its lines
+// (ours).
+const (
+	rezChoiceAsk     = "Your %s gives back %d of your experience debt. Go back to where you died, or stay here?"
+	rezChoiceAskNone = "Your %s has no experience debt to give back. Go back to where you died, or stay here?"
+	rezChoiceBack    = "Go back to where I died"
+	rezChoiceStay    = "Stay here"
+	rezChoiceMenuUp  = "Your %s asks where to take you: close your menu to choose."
+	rezChoiceClosed  = "You close your %s's choice. Your chance of a resurrection stays open for %d more minutes."
+	rezChoiceShut    = "You close your %s's choice."
+)
+
+// RezChoice is what a self rez's answer did (TakeRezChoice), for handlers.
+type RezChoice uint8
+
+const (
+	RezChoiceNone     RezChoice = iota // no such question waiting: nothing (a late answer told so)
+	RezChoseBack                       // its share given: to the place returned
+	RezChoseStay                       // its share given: no one moves
+	RezChoiceDeclined                  // closed by its player: the chance kept
+	RezChoiceMenuUp                    // closed by CLIENT as it came: no answer, to be asked again
 )
 
 // RezPrompt is the text CLIENT's resurrect prompt shows before its own words
@@ -357,11 +413,10 @@ func rezAmount(t *Player, pct int, now time.Time) int {
 	return max(0, min(n, t.Debt))
 }
 
-// rezDue reports a rez of pct by p having something to do for t at now: a
-// share to give back, or for another a way back to the body. A rez on its own
-// caster moves no one (the file's doc), so only a share counts for it.
-func rezDue(p, t *Player, pct int, now time.Time) bool {
-	return rezAmount(t, pct, now) > 0 || (t != p && t.Rez.returns(now))
+// rezDue reports a rez of pct having something to do for t at now: a share to
+// give back, or a way back to the body.
+func rezDue(t *Player, pct int, now time.Time) bool {
+	return rezAmount(t, pct, now) > 0 || t.Rez.returns(now)
 }
 
 // rezNamesAnotherLocked reports a rez's own targets naming a player other than
@@ -419,7 +474,7 @@ func (w *World) rezStartLocked(p *Player, spell *CastSpell, targets []EntityID, 
 			if t.RezReturn.waiting(now) { // one offer at a time (the file's doc)
 				return rezWaitingLine(p, t), true
 			}
-			if rezDue(p, t, pct, now) {
+			if rezDue(t, pct, now) {
 				return "", false
 			}
 			if name == "" {
@@ -439,8 +494,8 @@ func (w *World) rezStartLocked(p *Player, spell *CastSpell, targets []EntityID, 
 }
 
 // rezLandLocked is a rez landing on t, dead or alive: an offer to another
-// (offerRezLocked), its share at once on its own caster, nothing taken
-// otherwise (the file's doc). A spell that is no rez does nothing here. Must
+// (offerRezLocked), its own caster's choice (offerRezChoiceLocked), nothing
+// taken otherwise (the file's doc). A spell that is no rez does nothing here. Must
 // be called with the lock held.
 func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session.Session, t *Player, now time.Time) {
 	pct := cs.spell.Def.Resurrects()
@@ -461,7 +516,7 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 		}
 		return
 	}
-	if !rezDue(caster, t, pct, now) {
+	if !rezDue(t, pct, now) {
 		log.Printf("Rez: %s's %q lands on %s with nothing to recover (chance %d, live %v; %d owed)",
 			caster.Name, cs.spell.Name, t.Name, t.Rez.Debt, t.Rez.live(now), t.Debt)
 		if casterSess != nil {
@@ -469,7 +524,11 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 		}
 		return
 	}
-	if t == caster { // its own answer: here beside its caster is where it stands
+	if t == caster { // its caster's choice, or its share at once with no place left
+		if t.Rez.returns(now) && casterSess != nil {
+			w.offerRezChoiceLocked(casterSess, t, cs.spell.Name, pct, now)
+			return
+		}
 		w.rezGiveLocked(t, caster.Name, caster.ServerID, cs.spell.Name, pct, now)
 		return
 	}
@@ -619,6 +678,97 @@ func (w *World) reofferRezReturnLocked(t *Player, now time.Time) {
 		r.Caster, r.Kind, r.X, r.Y, r.Z, r.World, t.Name, r.Until.Sub(now).Round(time.Second))
 }
 
+// offerRezChoiceLocked asks a self rez's caster where its share takes it (the
+// file's doc): its question waits RezOfferFor, as an offer does, its place the
+// death's. Nothing is taken and the chance is kept. Must be called with the
+// lock held.
+func (w *World) offerRezChoiceLocked(sess *session.Session, p *Player, spell string, pct int, now time.Time) {
+	w.rezBox = (w.rezBox + 1) & 0x00FFFFFF
+	if w.rezBox == 0 {
+		w.rezBox = 1
+	}
+	c := p.Rez
+	p.RezReturn = RezReturn{Kind: RezBack, World: c.World, X: c.X, Y: c.Y, Z: c.Z, Instance: c.Instance, Until: now.Add(RezOfferFor),
+		Caster: p.Name, CasterID: p.ServerID, Spell: spell, Pct: pct, At: now, Choice: true, Box: rezChoiceBoxMark | w.rezBox}
+	w.askRezChoiceLocked(sess, p, now)
+	log.Printf("Rez: %s's own %q asks it: back to (%.1f, %.1f, %.1f) world %d, or stay; %d of its debt", p.Name, spell,
+		c.X, c.Y, c.Z, c.World, rezAmount(p, pct, now))
+}
+
+// askRezChoiceLocked sends p its self rez's question (duelwire.go's 0x0034,
+// as handlers' buildQuestPopupMulti writes it): its share in the question,
+// back first, stay second. Must be called with the lock held.
+func (w *World) askRezChoiceLocked(sess *session.Session, p *Player, now time.Time) {
+	r := &p.RezReturn
+	r.Asked = now
+	q := fmt.Sprintf(rezChoiceAskNone, r.Spell)
+	if n := rezAmount(p, r.Pct, r.At); n > 0 {
+		q = fmt.Sprintf(rezChoiceAsk, r.Spell, n)
+	}
+	w.sendDuelBoxLocked(sess, r.Box, q, []string{rezChoiceBack, rezChoiceStay})
+}
+
+// ReshowRezChoice sends the session's player its self rez's question box
+// again, while it still waits (handlers: one CLIENT closed as it came, a menu
+// up).
+func (w *World) ReshowRezChoice(sess *session.Session, box uint32, now time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil || p.Fallen || !p.RezReturn.Choice || p.RezReturn.Box != box || !p.RezReturn.waiting(now) {
+		return
+	}
+	w.askRezChoiceLocked(sess, p, now)
+}
+
+// TakeRezChoice is the session's player's answer (0x0035) to its self rez's
+// question box (the file's doc): option 0, back to where it died, its share
+// given and the place returned for handlers to travel it; 1, stay, its share
+// given; 255 its box closed, the chance kept (RezChoiceDeclined), or no answer
+// when CLIENT closed it as it came (RezChoiceMenuUp: the player told once, to
+// be asked again). A question no longer waiting does nothing, and its player
+// is told so. A raid's seat refused leaves it where it stands, its share given.
+func (w *World) TakeRezChoice(sess *session.Session, box uint32, option byte, now time.Time) (world uint8, x, y, z float32, did RezChoice) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil || p.Fallen {
+		return 0, 0, 0, 0, RezChoiceNone
+	}
+	r := p.RezReturn
+	if !r.Choice || r.Box != box || !r.waiting(now) {
+		if option != 255 {
+			w.sendChatToSession(sess, rezOfferPassed)
+		}
+		return 0, 0, 0, 0, RezChoiceNone
+	}
+	switch option {
+	case 0, 1:
+	case 255:
+		if now.Sub(r.Asked) < rezChoiceDeclinedWithin {
+			if !r.Told {
+				p.RezReturn.Told = true
+				w.sendChatToSession(sess, fmt.Sprintf(rezChoiceMenuUp, r.Spell))
+			}
+			return 0, 0, 0, 0, RezChoiceMenuUp
+		}
+		p.RezReturn = RezReturn{}
+		w.rezDeclinedLocked(sess, p, r, now)
+		return 0, 0, 0, 0, RezChoiceDeclined
+	default:
+		return 0, 0, 0, 0, RezChoiceNone
+	}
+	p.RezReturn = RezReturn{}
+	back := option == 0 && w.reserveRaidReturnLocked(sess, p, r.World, r.Instance)
+	w.rezGiveLocked(p, p.Name, p.ServerID, r.Spell, r.Pct, r.At)
+	if !back {
+		log.Printf("Rez: %s answers its own %q: stays", p.Name, r.Spell)
+		return 0, 0, 0, 0, RezChoseStay
+	}
+	log.Printf("Rez: %s answers its own %q: back to (%.1f, %.1f, %.1f) world %d", p.Name, r.Spell, r.X, r.Y, r.Z, r.World)
+	return r.World, r.X, r.Y, r.Z, RezChoseBack
+}
+
 // RezOfferDumped shows the session's player its rez's offer again after a
 // MemoryDump, while the offer still waits (Live petition 5665, a player:
 // "when sent rez before left where i died was sent rez and when got back to
@@ -641,6 +791,10 @@ func (w *World) RezOfferDumped(sess *session.Session, now time.Time) {
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil || p.Fallen || !p.RezReturn.waiting(now) {
+		return
+	}
+	if p.RezReturn.Choice { // a self rez's question box, which the dump closed too
+		w.askRezChoiceLocked(sess, p, now)
 		return
 	}
 	w.reofferRezReturnLocked(p, now)
@@ -695,6 +849,9 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 		return 0, 0, 0, 0, false
 	}
 	r := p.RezReturn
+	if r.Choice { // a self rez's question is its box's to answer (TakeRezChoice)
+		return 0, 0, 0, 0, false
+	}
 	p.RezReturn = RezReturn{}
 	if p.Fallen || r.Until.IsZero() { // a fallen Hardcore character (hardcore.go), or no offer
 		return 0, 0, 0, 0, false
@@ -759,13 +916,17 @@ func (w *World) rezPlaceLocked(p *Player, r RezReturn) (world uint8, x, y, z flo
 	return r.World, r.X, r.Y, r.Z
 }
 
-// rezDeclinedLocked is a No to offer r: the chance kept, p told so, its caster
-// told. Must be called with the lock held.
+// rezDeclinedLocked is a No to offer r, or a self rez's box closed: the chance
+// kept, p told so, another caster told. Must be called with the lock held.
 func (w *World) rezDeclinedLocked(sess *session.Session, p *Player, r RezReturn, now time.Time) {
-	line := fmt.Sprintf(rezDeclinedShort, r.Caster)
+	short, long, name := rezDeclinedShort, rezDeclinedLine, r.Caster
+	if r.Choice {
+		short, long, name = rezChoiceShut, rezChoiceClosed, r.Spell
+	}
+	line := fmt.Sprintf(short, name)
 	if p.Rez.live(now) {
 		left := int((p.Rez.Until.Sub(now) + time.Minute - 1) / time.Minute)
-		line = fmt.Sprintf(rezDeclinedLine, r.Caster, left)
+		line = fmt.Sprintf(long, name, left)
 	}
 	w.sendChatToSession(sess, line)
 	if c := w.Players[r.CasterID]; c != nil && c.Name == r.Caster && c != p {

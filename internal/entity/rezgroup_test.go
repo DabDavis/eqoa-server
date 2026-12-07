@@ -59,7 +59,7 @@ func TestAWorkbookRezLandsOnWhomItIsCastAt(t *testing.T) {
 // recover, dead or standing, offered its share, and its caster's own, taken at once;
 // none of them told of the others'. A member with nothing to recover is no one's
 // business, nor one with an offer still waiting, and with nobody to recover it fizzles
-// as ever. The control: no group, its caster's own alone.
+// as ever. The control: no group, its caster's own alone, which asks it back or stay.
 func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	r := newRezRig(t)
 	r.w.groups = map[uint32]*Group{9: {ID: 9, Members: []EntityID{r.a.ServerID, r.b.ServerID, r.c.ServerID}}}
@@ -107,9 +107,16 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	g.die(g.a, g.sa, 0)
 	own := g.a.Debt
 	g.respawn(15 * time.Second)
+	drain(g.sa)
 	if !g.cast(g.sa, wbRenew(), rezA, 20*time.Second) {
 		t.Fatal("no group: not begun")
 	}
+	// its own: a question, back or stay (resurrect.go); stay
+	box, _, _, ok := rezChoiceBoxOf(drain(g.sa))
+	if !ok || g.a.Debt != own {
+		t.Fatalf("no group: box %v, owes %d before the answer", ok, g.a.Debt)
+	}
+	g.w.TakeRezChoice(g.sa, box, 1, g.at(30*time.Second))
 	if want := own - (own*20+50)/100; g.a.Debt != want || g.b.Debt != 500 || g.c.Debt != 500 {
 		t.Errorf("no group: owes %d (want %d), the others %d and %d", g.a.Debt, want, g.b.Debt, g.c.Debt)
 	}

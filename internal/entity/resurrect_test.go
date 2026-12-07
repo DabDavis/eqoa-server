@@ -803,48 +803,194 @@ func TestEQOADataRezLinesRead(t *testing.T) {
 	}
 }
 
-// A paladin's "Self" rez is its own, whatever is targeted: Bran, a paladin of
-// 40, dies, stands again at its bind point, and casts Faith's Revival with
-// Gnolie targeted, who died too. 20% of Bran's death's debt comes off Bran's
-// as it lands, with no box (its own answer: it sees itself, so it is the kind
-// beside its caster, which is where it stands); Gnolie's chance is left whole.
-// With nothing targeted it lands the same. The control: Bran with no debt
-// left to recover, only the place, is refused as it begins (no one to move).
-func TestAPaladinsSelfRezIsItsOwn(t *testing.T) {
-	for _, target := range []uint32{rezA, 0xFFFFFFFF} {
-		r := newRezRig(t)
-		prompts := r.prompts()
-		r.b.Class, r.b.Level = 2, 40
-		r.die(r.b, r.sb, 0) // 2,662,682
-		r.die(r.a, r.sa, 0) // 6,658,528
-		r.respawn(15 * time.Second)
-		drain(r.sb)
-		if !r.cast(r.sb, faithsRevival(), target, 20*time.Second) {
-			t.Fatalf("target %#x: not begun", target)
+// rezChoiceBoxOf is the last 0x0034 in msgs as Msg0034 reads it: its id, its
+// question and its answers.
+func rezChoiceBoxOf(msgs [][]byte) (id uint32, question string, answers []string, ok bool) {
+	for _, m := range msgs {
+		if opOfMsg(m) != protocol.OpcodeQuestPopupMulti || len(m) < 6 {
+			continue
 		}
-		if want := 2662682 - 532536; r.b.Debt != want || r.b.Rez != (RezChance{}) {
-			t.Errorf("target %#x: Bran owes %d (want %d), chance %+v", target, r.b.Debt, want, r.b.Rez)
+		at := 6
+		wide := func() string {
+			if at+4 > len(m) {
+				return ""
+			}
+			n := int(binary.LittleEndian.Uint32(m[at:]))
+			at += 4
+			var r []rune
+			for i := 0; i < n && at+1 < len(m); i++ {
+				r = append(r, rune(binary.LittleEndian.Uint16(m[at:])))
+				at += 2
+			}
+			return string(r)
 		}
-		if r.b.RezReturn != (RezReturn{}) || len(*prompts) != 0 {
-			t.Errorf("target %#x: an offer %+v, prompts %q", target, r.b.RezReturn, *prompts)
-		}
-		if r.a.Debt != 6658528 || r.a.Rez.Debt != 6658528 {
-			t.Errorf("target %#x: Gnolie's debt %d and chance %+v were touched", target, r.a.Debt, r.a.Rez)
-		}
-		if !hasLine(linesOf(drain(r.sb)), "Your Faith's Revival took 532536 off your experience debt (2130146 left).") {
-			t.Errorf("target %#x: Bran not told", target)
+		id, question, answers, ok = binary.LittleEndian.Uint32(m[2:]), wide(), nil, true
+		if at < len(m) {
+			n := int(m[at])
+			at++
+			for range n {
+				answers = append(answers, wide())
+			}
 		}
 	}
+	return id, question, answers, ok
+}
 
+// selfRezRig is Bran, a paladin of 40, dead (2,662,682 of debt) and standing
+// again at its bind point, and Gnolie dead too; Bran's Faith's Revival is
+// cast at d, with target, and lands.
+func selfRezRig(t *testing.T, target uint32, d time.Duration) *rezRig {
+	t.Helper()
+	r := newRezRig(t)
+	r.b.Class, r.b.Level = 2, 40
+	r.die(r.b, r.sb, 0) // 2,662,682
+	r.die(r.a, r.sa, 0) // 6,658,528
+	r.respawn(15 * time.Second)
+	r.b.X, r.b.Z = 300, 300 // its bind point
+	r.w.OnRezOffer(func(*session.Session, string) { t.Errorf("a self rez showed CLIENT's resurrect prompt") })
+	drain(r.sb)
+	if !r.cast(r.sb, faithsRevival(), target, d) {
+		t.Fatalf("target %#x: not begun: %q", target, linesOf(drain(r.sb)))
+	}
+	return r
+}
+
+// jibrish, 2026-12-07: "Offer way back OR stay, paladins choice". A paladin's
+// "Self" rez is its own, whatever is targeted (Gnolie, or nothing): as it lands
+// it asks Bran in a question box (0x0034, a PS2's labelled answers) whether to
+// go back to where he died or stay, its share in the question, nothing taken
+// yet and no 0x00D3. "Go back" takes 20% off and leads to the body; "Stay
+// here" takes 20% off and moves no one; either spends the chance. CLIENT's
+// resurrect prompt is never shown (selfRezRig). Gnolie's chance is left whole.
+func TestAPaladinsSelfRezAsksBackOrStay(t *testing.T) {
+	for _, target := range []uint32{rezA, 0xFFFFFFFF} {
+		for _, pick := range []byte{0, 1} {
+			r := selfRezRig(t, target, 20*time.Second)
+			toB := drain(r.sb)
+			box, q, answers, ok := rezChoiceBoxOf(toB)
+			if !ok || !IsRezChoiceBox(box) || q != "Your Faith's Revival gives back 532536 of your experience debt. Go back to where you died, or stay here?" ||
+				len(answers) != 2 || answers[0] != "Go back to where I died" || answers[1] != "Stay here" {
+				t.Fatalf("target %#x: the box %#x %q %q (%v)", target, box, q, answers, ok)
+			}
+			if r.b.Debt != 2662682 || r.b.Rez.Debt != 2662682 || !r.b.RezReturn.Choice {
+				t.Fatalf("target %#x: before the answer Bran owes %d, chance %+v, offer %+v", target, r.b.Debt, r.b.Rez, r.b.RezReturn)
+			}
+			world, x, _, z, did := r.w.TakeRezChoice(r.sb, box, pick, r.at(30*time.Second))
+			want := RezChoseBack
+			if pick == 1 {
+				want = RezChoseStay
+			}
+			if did != want || (pick == 0 && (world != 0 || x != 106 || z != 100)) {
+				t.Errorf("target %#x, answer %d: %d to (%v, %v) world %d, want %d to the body at (106, 100)", target, pick, did, x, z, world, want)
+			}
+			if r.b.Debt != 2662682-532536 || r.b.Rez != (RezChance{}) || r.b.RezReturn != (RezReturn{}) {
+				t.Errorf("target %#x, answer %d: Bran owes %d, chance %+v, offer %+v", target, pick, r.b.Debt, r.b.Rez, r.b.RezReturn)
+			}
+			if !hasLine(linesOf(drain(r.sb)), "Your Faith's Revival took 532536 off your experience debt (2130146 left).") {
+				t.Errorf("target %#x, answer %d: Bran not told", target, pick)
+			}
+			if r.a.Debt != 6658528 || r.a.Rez.Debt != 6658528 {
+				t.Errorf("target %#x: Gnolie's debt %d and chance %+v were touched", target, r.a.Debt, r.a.Rez)
+			}
+		}
+	}
+}
+
+// Closing the box, or leaving it, keeps the chance, as a No to another's rez
+// does: Bran closes it (a 255 after rezChoiceDeclinedWithin), is told the
+// chance stays open, and his next Faith's Revival asks again; left unanswered
+// past RezOfferFor, an answer then is told it has passed and takes nothing,
+// and the next one asks again. A box CLIENT closed as it came (a 255 at once, a
+// menu up) is no answer: Bran told once, the question waiting, the box sent
+// again (ReshowRezChoice), and an answer to it then counts. While it waits a
+// second self rez is refused as it begins (one at a time).
+func TestASelfRezBoxClosedOrLeftKeepsTheChance(t *testing.T) {
+	landed := 25500 * time.Millisecond // a cast at 20 s lands 5.5 s on
+	r := selfRezRig(t, 0xFFFFFFFF, 20*time.Second)
+	box, _, _, _ := rezChoiceBoxOf(drain(r.sb))
+	if _, _, _, _, did := r.w.TakeRezChoice(r.sb, box, 255, r.at(landed+3*time.Second)); did != RezChoiceDeclined {
+		t.Fatalf("the box closed: %d", did)
+	}
+	if r.b.Debt != 2662682 || r.b.Rez.Debt != 2662682 || !r.b.Rez.Placed || r.b.RezReturn != (RezReturn{}) {
+		t.Fatalf("after it: Bran owes %d, chance %+v, offer %+v", r.b.Debt, r.b.Rez, r.b.RezReturn)
+	}
+	if !hasLine(linesOf(drain(r.sb)), "You close your Faith's Revival's choice. Your chance of a resurrection stays open for 30 more minutes.") {
+		t.Error("Bran not told the chance stays")
+	}
+	if !r.cast(r.sb, faithsRevival(), 0xFFFFFFFF, time.Minute) {
+		t.Fatalf("a self rez after the box closed was refused: %q", linesOf(drain(r.sb)))
+	}
+	if box2, _, _, ok := rezChoiceBoxOf(drain(r.sb)); !ok || box2 == box {
+		t.Fatalf("the next self rez's box %#x (%v), the closed one %#x", box2, ok, box)
+	}
+
+	left := selfRezRig(t, 0xFFFFFFFF, 20*time.Second)
+	box, _, _, _ = rezChoiceBoxOf(drain(left.sb))
+	if _, _, _, _, did := left.w.TakeRezChoice(left.sb, box, 0, left.at(landed+RezOfferFor)); did != RezChoiceNone {
+		t.Fatalf("an answer past its time: %d", did)
+	}
+	if left.b.Debt != 2662682 || left.b.Rez.Debt != 2662682 || !left.b.Rez.Placed {
+		t.Fatalf("after it: Bran owes %d, chance %+v", left.b.Debt, left.b.Rez)
+	}
+	if !hasLine(linesOf(drain(left.sb)), "That offer of a resurrection has passed.") {
+		t.Error("Bran not told it passed")
+	}
+	if !left.cast(left.sb, faithsRevival(), 0xFFFFFFFF, 3*time.Minute) {
+		t.Fatalf("a self rez after the box was left was refused: %q", linesOf(drain(left.sb)))
+	}
+
+	menu := selfRezRig(t, 0xFFFFFFFF, 20*time.Second)
+	box, _, _, _ = rezChoiceBoxOf(drain(menu.sb))
+	for i := range 2 {
+		if _, _, _, _, did := menu.w.TakeRezChoice(menu.sb, box, 255, menu.at(landed+500*time.Millisecond)); did != RezChoiceMenuUp {
+			t.Fatalf("a box CLIENT closed at once (%d): %d", i, did)
+		}
+	}
+	if lines := linesOf(drain(menu.sb)); len(lines) != 1 || lines[0] != "Your Faith's Revival asks where to take you: close your menu to choose." {
+		t.Errorf("Bran told %q, want the menu line once", lines)
+	}
+	power, lockouts := menu.b.Power, len(menu.b.Lockouts)
+	began := menu.w.StartCast(menu.sb, faithsRevival(), 0xFFFFFFFF, menu.at(30*time.Second))
+	refusedNoRez(t, began, drain(menu.sb), "You already have a resurrection offered: answer it first.", menu.b, power, lockouts)
+	menu.w.ReshowRezChoice(menu.sb, box, menu.at(31*time.Second))
+	if again, _, _, ok := rezChoiceBoxOf(drain(menu.sb)); !ok || again != box {
+		t.Fatalf("the box sent again: %#x (%v), want %#x", again, ok, box)
+	}
+	if _, _, _, _, did := menu.w.TakeRezChoice(menu.sb, box, 1, menu.at(35*time.Second)); did != RezChoseStay || menu.b.Debt != 2662682-532536 {
+		t.Errorf("the answer once shown again: %d, Bran owes %d", did, menu.b.Debt)
+	}
+}
+
+// With no place left to go back to (a town board's way back taken), a self
+// rez has nothing to choose: its share comes off as it lands, no box. With
+// neither a share nor a place it is refused as it begins.
+func TestASelfRezWithNoPlaceTakesItsShareAtOnce(t *testing.T) {
 	r := newRezRig(t)
 	r.b.Class, r.b.Level = 2, 40
 	r.die(r.b, r.sb, 0)
 	r.respawn(15 * time.Second)
-	r.b.Debt = 0 // paid off since; the place is left
+	r.b.Rez.Placed = false // the board's way back taken (TakeDeathPlace)
 	drain(r.sb)
-	power, lockouts := r.b.Power, len(r.b.Lockouts)
-	began := r.w.StartCast(r.sb, faithsRevival(), 0xFFFFFFFF, r.at(20*time.Second))
-	refusedNoRez(t, began, drain(r.sb), "Bran has no experience to recover.", r.b, power, lockouts)
+	if !r.cast(r.sb, faithsRevival(), 0xFFFFFFFF, 20*time.Second) {
+		t.Fatal("not begun")
+	}
+	toB := drain(r.sb)
+	if _, _, _, ok := rezChoiceBoxOf(toB); ok || r.b.RezReturn != (RezReturn{}) {
+		t.Errorf("a box with no place: offer %+v", r.b.RezReturn)
+	}
+	if r.b.Debt != 2662682-532536 || r.b.Rez != (RezChance{}) || !hasLine(linesOf(toB), "Your Faith's Revival took 532536 off your experience debt (2130146 left).") {
+		t.Errorf("Bran owes %d, chance %+v, told %q", r.b.Debt, r.b.Rez, linesOf(toB))
+	}
+
+	n := newRezRig(t)
+	n.b.Class, n.b.Level = 2, 40
+	n.die(n.b, n.sb, 0)
+	n.respawn(15 * time.Second)
+	n.b.Debt, n.b.Rez.Placed = 0, false // paid off since, and the place spent
+	drain(n.sb)
+	power, lockouts := n.b.Power, len(n.b.Lockouts)
+	began := n.w.StartCast(n.sb, faithsRevival(), 0xFFFFFFFF, n.at(20*time.Second))
+	refusedNoRez(t, began, drain(n.sb), "Bran has no experience to recover.", n.b, power, lockouts)
 }
 
 // Whom a rez reaches is castTargetsLocked's: Revive's 30, not 40 off ("Out

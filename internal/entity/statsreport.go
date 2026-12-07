@@ -71,8 +71,8 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 		p.StatNow(StatDex), p.StatNow(StatWis), p.StatNow(StatInt), p.StatNow(StatCha))
 	out = append(out, fmt.Sprintf("Max power %d: %d from the level and stats, %+d items, %+d masteries, %+d spells",
 		p.MaxPowerNow(), pw, p.Gear.MaxPower, c[cmSlotPower], p.MaxPowerNow()-pw-p.Gear.MaxPower-c[cmSlotPower]))
-	out = append(out, fmt.Sprintf("HoT %d every 6 s: %d base (max HP/50), %+d items (%d worn), %+d meals and spells, %+d masteries",
-		p.HoTNow(), p.HoTBase(), ItemCredit(p.Gear.HoTItems), len(p.Gear.HoTItems), p.Mods.HoT, p.CMEffects[cmSlotHoT]))
+	out = append(out, fmt.Sprintf("HoT %d every 6 s: %d base (max HP/50), %+d items (%d worn), %+d meals and spells, %+d masteries, %+d heals over time (HP per tic)",
+		p.HoTShown(), p.HoTBase(), ItemCredit(p.Gear.HoTItems), len(p.Gear.HoTItems), p.Mods.HoT, p.CMEffects[cmSlotHoT], p.effectHealsATick()))
 	out = append(out, fmt.Sprintf("PoT %d every 6 s: %d base (max power/50), %+d items (%d worn), %+d drinks and spells, %+d masteries",
 		p.PoTNow(), p.PoTBase(), ItemCredit(p.Gear.PoTItems), len(p.Gear.PoTItems), p.Mods.PoT, p.CMEffects[cmSlotPoT]))
 

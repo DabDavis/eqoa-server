@@ -62,6 +62,28 @@ func (p *Player) PoTBase() int { return max(1, p.MaxPowerNow()/50) }
 func (p *Player) HoTNow() int {
 	return p.HoTBase() + ItemCredit(p.Gear.HoTItems) + p.Mods.HoT + p.CMEffects[cmSlotHoT]
 }
+// HoTShown is the HoT figure a player is told (the stat channel's stat 12, and
+// #stats): HoTNow and the heals its effects make on their own tick
+// (effectHealsATick). Display only: what heals and when is unchanged (jibrish,
+// 2026-12-07, board jib #1243 item 8, option A of #1153; Live petition 5860,
+// Spoony: "HoT on the quick stat thing doesn't go up when I use my BRD heal
+// tick").
+func (p *Player) HoTShown() int { return p.HoTNow() + p.effectHealsATick() }
+
+// effectHealsATick is what a player's HP per tic effects heal it each tick
+// (effectTick, the regen's 6 s too): the bard's Celebrations and Hymns,
+// Minor Healing's to Divine Healing's ticks, Marr's Blessing, Radiance.
+// Effects that raise the HoT stat instead are in HoTNow.
+func (p *Player) effectHealsATick() int {
+	n := 0
+	for _, e := range p.Effects {
+		if e.HPTick > 0 {
+			n += e.HPTick
+		}
+	}
+	return n
+}
+
 func (p *Player) PoTNow() int {
 	return p.PoTBase() + ItemCredit(p.Gear.PoTItems) + p.Mods.PoT + p.CMEffects[cmSlotPoT]
 }

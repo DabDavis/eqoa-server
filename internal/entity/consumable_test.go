@@ -727,3 +727,29 @@ func TestFoodDropsAtAHostileAct(t *testing.T) {
 		})
 	}
 }
+
+// The HoT figure a player is told counts its HP per tic effects' heals (jibrish, 2026-12-07, board jib #1243 item 8;
+// Live petition 5860): a bard's Celebration of Health's 176 a tick shows on the stat channel's stat 12 with the HoT
+// stat's, a damage over time's tick does not lower it, and the regen itself is unchanged. The control: with the song
+// off, the figure is HoTNow's.
+func TestHoTShownCountsHealTicks(t *testing.T) {
+	p := &Player{ServerID: 1001, Name: "Spoony", Class: 5, Level: 25, BaseSta: 100, HP: 100, MaxHP: 2000}
+	p.RecalcStats(true)
+	p.Mods.HoT = 10 // a meal
+	plain := p.HoTNow()
+	read := func() int32 { return int32(binary.LittleEndian.Uint32(SerializeStatUpdate(p)[48:])) }
+	if got := read(); got != int32(plain) {
+		t.Fatalf("no song: stat 12 %d, want HoTNow's %d", got, plain)
+	}
+	now := time.Now()
+	p.Effects = []*ActiveEffect{
+		{SpellID: 700046, Name: "Celebration of Health", HPTick: 176, Until: now.Add(time.Minute)},
+		{SpellID: 9002, Name: "Poison", HPTick: -30, Until: now.Add(time.Minute)},
+	}
+	if got := read(); got != int32(plain+176) {
+		t.Errorf("with the song: stat 12 %d, want %d", got, plain+176)
+	}
+	if p.HoTNow() != plain {
+		t.Errorf("the regen's HoT moved: %d, want %d", p.HoTNow(), plain)
+	}
+}

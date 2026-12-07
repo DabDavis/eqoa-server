@@ -700,7 +700,7 @@ func SerializeStatUpdate(p *Player) []byte {
 	// stat 12 HoT and 13 PoT (FindStatWord: words 240, 241); until
 	// 2026-11-06 PoT went in 12 and HoT in 13 (petition 1091)
 	writeInt32(44, 100)
-	writeInt32(48, int32(p.HoTNow()))
+	writeInt32(48, int32(p.HoTShown())) // with its HP per tic effects' heals (regen.go, jib #1243 item 8)
 	writeInt32(52, int32(p.PoTNow()))
 	writeInt32(56, int32(p.StatNow(StatAC))) // Rockskin's AC 150 came here on the reference server
 

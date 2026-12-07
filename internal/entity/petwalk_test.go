@@ -216,3 +216,60 @@ func TestAMercFollowsRoundALedgeAndAFamiliarAsBefore(t *testing.T) {
 		t.Errorf("the familiar, never owned: fell off the ledge %v, on the ramp %v; want its straight line as before", bad, onRamp(fam))
 	}
 }
+
+type petWallGround struct{ ledgeGround }
+
+// A flat floor divided into two rooms by a solid wall at x=0.
+func (petWallGround) Floor(uint8, float32, float32, float32) (float32, bool) { return 0, true }
+func (petWallGround) Wall(_ uint8, x0, _, _, x1, _, _ float32) bool {
+	return (x0 < 0) != (x1 < 0)
+}
+
+func (g petWallGround) Sees(world uint8, x0, y0, z0, x1, y1, z1 float32) bool {
+	return !g.Wall(world, x0, y0, z0, x1, y1, z1)
+}
+
+func TestPetAttackWaitsForAReachableTarget(t *testing.T) {
+	cliff := ledgeGround{rampZ0: 1e6, rampZ1: 1e6 + 1}
+	for _, c := range []struct {
+		name               string
+		ground             Ground
+		petX, petY, enemyX float32
+	}{
+		{"cliff", cliff, -6, 10, 10},
+		{"floor in melee range", cliff, -1, 10, 1},
+		{"wall", petWallGround{}, -6, 0, 10},
+		{"wall in melee range", petWallGround{}, -1, 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withRoutes(true, func() {
+				r, pet := walkRig(t, c.ground, c.petX, c.petY, c.petX, c.petY)
+				moveEnemy := func(x, y float32) {
+					r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, x, 0)
+					r.enemy.X, r.enemy.Y, r.enemy.Z = x, y, 0
+				}
+				moveEnemy(c.enemyX, 0)
+				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+				for _, p := range r.walk(pet, 150, hit) {
+					if p[0] >= 0 || p[1] != c.petY {
+						t.Fatalf("pet crossed the barrier at %v", p)
+					}
+				}
+				if hit() || pet.way.route.failedUntil.IsZero() {
+					t.Fatalf("unreachable enemy: hit=%v, last route deadline=%v", hit(), pet.way.route.failedUntil)
+				}
+				// The same enemy comes into the pet's room during the retry delay.
+				moveEnemy(pet.X-8, pet.Y)
+				for i := 1; i <= 50 && !hit(); i++ {
+					r.w.TickCount++
+					r.w.petSystem(r.at(25*time.Second + time.Duration(i)*100*time.Millisecond))
+				}
+				if !hit() {
+					t.Error("pet never reached the enemy on its own side")
+				}
+			})
+		})
+	}
+}

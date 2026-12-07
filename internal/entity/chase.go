@@ -303,12 +303,12 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	// where the ground has one (chaseroute.go)
 	if !shooting && d <= reach+routeLook && absf(y-npc.Y) > routeLevel && !still && dt > 0 {
 		run := npc.chaseSpeed() * npc.snareFactor(now)
-		routing, hold := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, run*dt, true, now)
-		if routing {
+		way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, run*dt, true, now)
+		if way == routeFollow {
 			w.followRouteLocked(npc, &npc.chase.route, run, dt)
 			return false, false
 		}
-		if hold {
+		if way == routeWait {
 			npc.stopMoving()
 			return false, false
 		}
@@ -374,12 +374,12 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	}
 	// the way: straight while the ground lets it run so, else round what stands
 	// between, at its run (chaseroute.go)
-	routing, hold := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, step, false, now)
-	if routing {
+	way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, step, false, now)
+	if way == routeFollow {
 		w.followRouteLocked(npc, &npc.chase.route, speed, dt)
 		return false, false
 	}
-	if hold {
+	if way == routeWait {
 		if npc.moving() {
 			npc.stopMoving()
 		}
@@ -635,14 +635,14 @@ func (w *World) homeSystem(now time.Time) {
 		home := distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ)
 		w.routeDry = !npc.chase.wetHome && w.homeDryLocked(npc) // on the land where it can (landwater.go)
 		fails := npc.chase.route.fails
-		routing, hold := w.routeWayLocked(npc, &npc.chase.route, npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ, home, speed*dt,
+		way := w.routeWayLocked(npc, &npc.chase.route, npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ, home, speed*dt,
 			home <= routeLook && absf(npc.chase.fromY-npc.Y) > routeLevel, now)
 		if w.routeDry && npc.chase.route.fails > fails {
 			npc.chase.wetHome = true // no dry way found: not searched for again this way home
 		}
 		w.routeDry = false
-		if routing || hold {
-			if routing {
+		if way == routeFollow || way == routeWait {
+			if way == routeFollow {
 				w.followRouteLocked(npc, &npc.chase.route, speed, dt)
 			} else {
 				npc.stopMoving()

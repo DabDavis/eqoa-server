@@ -1658,8 +1658,11 @@ func knownKind(k string) bool {
 const (
 	MaxTemplateHPPct = 100000
 	// MaxTemplateMeleePct is the most of its roll a template's melee hits are: a
-	// raid boss's 2,500 on a tank of 6,850 AC is 18 times a level 70's floor
-	MaxTemplateMeleePct = 5000
+	// raid boss's 2,500 on a tank of 6,850 AC is 18 times a level 70's floor, and
+	// a level 63 raid boss's 3,000 a swing on a buffed tank of about 7,000 AC takes
+	// about 8,700% of its roll (2026-12-07; 5,000 left it near 1,700), so 20,000
+	// leaves room while the armour roll still sets each hit
+	MaxTemplateMeleePct = 20000
 	MaxTemplateShield   = 100000
 	// MaxTemplateResistFail is the most of a template's resist_fail: three times it stays under all of them
 	MaxTemplateResistFail = 30

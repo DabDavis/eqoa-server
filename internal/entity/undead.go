@@ -33,8 +33,9 @@ import (
 // ; Increase 25% based on CHA"), or a harmful spell whose name ends "Undead"
 // (Annihilate Undead). Cast at a creature that is not undead it is
 // refused at its start with castNotUndead in red (the live game's words, filmed:
-// a 2012 tape of a cleric's Smite Death at a living crocodile; board 759), a brief cast (charmFizzle:
-// a GM's "fizzle, and not fire off") and no power taken, no lockout. A charm
+// a 2012 tape of a cleric's Smite Death at a living crocodile; board 759), no cast at all
+// as an out-of-range one (jibrish 2026-12-07, board jib #1253 item 41: until then a brief
+// cast, charmFizzle) and no power taken, no lockout. A charm
 // cast with a pet out is refused before this (charm.go). An undead-only charm
 // takes undead with the charm's own roll (charm.go), as every other charm
 // does since 2026-11-02 (the wiki's Charmable Mobs page: enchanters charmed
@@ -127,7 +128,9 @@ func (d *SpellDef) undeadOnly() bool {
 func (w *World) undeadStartLocked(targets []EntityID) (refusal string, fizzle bool) {
 	for _, id := range targets {
 		if npc := w.NPCs[id]; npc != nil && !w.undeadLocked(npc) {
-			return castNotUndead, true
+			// no cast at all, as an out-of-range one: no fizzle's brief cast (jibrish
+			// 2026-12-07, board jib #1253 item 41; Heirloom petition 4100)
+			return castNotUndead, false
 		}
 	}
 	return "", false

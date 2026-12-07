@@ -124,6 +124,9 @@ type EffectRules struct {
 	// ProcTogether: its offensive procs (hits, heals, spell procs) fire on one
 	// roll a hit, each resisted on its own (proc.go's procTogether)
 	ProcTogether bool `json:",omitempty"`
+	// ProcStacks: its offensive procs work beside the strongest proc buff on its
+	// bearer, the one that alone works of the rest (procpick.go)
+	ProcStacks bool `json:",omitempty"`
 	// Disguise: the factions do not attack the bearer on sight
 	// (workbookmore.go)
 	Disguise bool `json:",omitempty"`
@@ -186,7 +189,7 @@ func (d *SpellDef) healsOverTime() bool {
 func rulesOf(d *SpellDef) EffectRules {
 	r := EffectRules{DispelOnCast: d.DispelOnCast, DispelOnContact: d.DispelOnContact, Harm: d.Harmful, Twice: d.Workbook && d.healsOverTime(), Stance: d.Stance,
 		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost,
-		ProcTogether: d.ProcTogether}
+		ProcTogether: d.ProcTogether, ProcStacks: d.ProcStacks}
 	for _, e := range d.Effects {
 		if e.Resist != StatNone {
 			r.Resist = e.Resist
@@ -905,13 +908,14 @@ func cureMatches(ae *ActiveEffect, words string) bool {
 // reDoTWord is a cure's "DoT" as a word of its own ("antidote" holds one).
 var reDoTWord = regexp.MustCompile(`\bdots?\b`)
 
-// procHealsLocked heals a player by its proc heals: its offensive ones
-// (defense false) after one of its melee hits at the proc chance, its
+// procHealsLocked heals a player by the proc heals of effects (its own): its
+// offensive ones (defense false) after one of its melee hits at the proc
+// chance (effects the proc buffs that work at that hit: procpick.go), its
 // defensive ones (true) after a hit on it at theirs; npc is the creature
 // hit or hitting (one for the undead alone heals only by an undead one).
 // Must be called with the lock held.
-func (w *World) procHealsLocked(p *Player, npc *NPC, defense bool, now time.Time) {
-	for _, ae := range p.Effects {
+func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
+	for _, ae := range effects {
 		r := ae.Rules
 		if r.ProcHeal <= 0 || r.ProcHealDef != defense || !now.Before(ae.Until) {
 			continue

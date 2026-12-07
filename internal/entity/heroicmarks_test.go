@@ -565,7 +565,7 @@ func TestHeroicMarksHealBonusElsewhere(t *testing.T) {
 		{"a proc's heal of its bearer", 1, func(c *caster) int {
 			c.p.Effects = append(c.p.Effects, &ActiveEffect{SpellID: 9402, Name: "Test Proc", Until: c.at(time.Minute),
 				ProcSpells: []ProcSpell{{Chance: 100, Effects: own[:1]}}})
-			c.w.procSpellsLocked(c.p, c.sess, c.npc, false, c.t0)
+			c.w.procSpellsLocked(c.p, c.sess, c.p.Effects, c.npc, false, c.t0)
 			return c.p.HP
 		}},
 		{"an item's cast", 0, func(c *caster) int {

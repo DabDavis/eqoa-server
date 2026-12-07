@@ -509,7 +509,8 @@ function choiceEditor(obj, key) {
   const draw = () => mount(box, ch.options.length ? field('The question', ask, 'asked when the step is done', true) : null,
     ...ch.options.map(row),
     ch.options.length ? null : h('p', { class: 'muted small' }, 'None: the step is done when talked to.'),
-    ch.options.length < 6 ? button('Add an option', { icon: 'plus', onclick: () => { ch.options.push({ answer: '' }); keep(); draw(); } }) : null);
+    // six, or twelve where options say "for" (database.MaxForStepOptions: each character is asked those for it)
+    ch.options.length < (ch.options.some((o) => String(o.for || '').trim()) ? 12 : 6) ? button('Add an option', { icon: 'plus', onclick: () => { ch.options.push({ answer: '' }); keep(); draw(); } }) : null);
   draw();
   return box;
 }

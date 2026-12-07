@@ -1,41 +1,48 @@
 #!/usr/bin/env python3
-"""The class path quests' options say what a path pick is and who the level 49 and 60 rewards are for (jibrish, 2026-12-07:
-"It should offer own path or a broken version of the other path if applicable"; then: "if a path spell does the same thing
-but with lower values, only at 49 and [60]. So if a player picked path 1 at level 20 and level 30, then path 2 at 40 - those
-would all be the normal spells. However, since they were mixed, it would offer a weakened version of both paths at 49 and
-60.").
+"""The class path quests' options say what a path pick is and who the level 49 and 60 rewards are for, and the rewards get
+the era's abilities they lack (jibrish, 2026-12-07: "It should offer own path or a broken version of the other path if
+applicable"; then: "if a player picked path 1 at level 20 and level 30, then path 2 at 40 - those would all be the normal
+spells. However, since they were mixed, it would offer a weakened version of both paths at 49 and 60"; then, the era read:
+level 60 as the era had it, and the era's abilities a reward lacks added where a record of them exists).
 
 The live game's rule and its weaker abilities (handlers/questpathoptions.go): Prima's guide (2003) gives each class's level
 49 pair of each path, "Specialized" and "Non-Specialized", abilities of their own of the same kind and lower values (Infinite
 Mind's 640 power, Boundless Mind's 540); a character of one path at 20, 30 and 40 took its path's specialized one, one who
-mixed them the non-specialized of each (Allakhazam, 2005: "if you switch paths neither spell will be specialized"). At 60
-(TeamJosh's epic guide, 2007; SOE's updates of 2005-08-29 and 2005-10-04) a path's specialists chose its two epic abilities,
-the "Broken" (mixed) the 49 specialized of each path, everyone a third. So the weaker versions are those records, named here
-(ERA49, ERA60): none is made, and no factor scales anything. Ours, by jibrish's rule: one of a single path may also take the
-other path's weaker one (at 60 that path's 49 specialized, which the era gave the Broken path alone).
+mixed them the non-specialized of each (Allakhazam, 2005: "if you switch paths neither spell will be specialized"); ours, by
+jibrish's word, one of a single path may take the other path's non-specialized instead. At 60 (TeamJosh's epic guide, 2007;
+SOE's updates of 2005-08-29 and 2005-10-04) a path's specialists chose its two epic abilities, the "Broken" (mixed) the 49
+specialized of each path, everyone a third. So the weaker versions are those records, named here (ERA49, ERA60): none is
+made, and no factor scales anything.
 
 The quests are the import's (quests.source "EQOA-Data <key> (tools/import_quests.py)", as handlers/rehabpaths.go reads it):
   - the level 20 class quest (1-20/<city>/<class>/L20) and the level 30 and 40 path rewards (30,40,49/<group>/L<30|40>-
     <class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
     below, held to it by the test). It asks no one less: these picks stay free. Matched by the names of its spells
     (spellpattern) and items (itempattern: a level 20 pick's scroll is named as its spell), each read as the server's
-    exactKey reads one; an option giving a spell of no line, at a step where others matched, by elimination: the class's one
-    line in play (matched by any of its picks here) no option of the step matched, when every such option gives the same
-    spells; else it is left;
+    exactKey reads one ("Ascended " before it read as its base); an option giving a spell of no line, at a step where others
+    matched, by elimination: the class's one line in play (matched by any of its picks here) no option of the step matched,
+    when every such option gives the same spells; else it is left;
   - the level 49 path reward (30,40,49/<group>/L49-<class>): an option giving a path's specialized ability (ERA49) gets
     "for" that path; one giving its non-specialized ability "for" the class's other lines and "mixed";
   - the level 60 epic reward's ability step (60/<group>/reward-<class>): a path's epic abilities (ERA60) "for" that path, a
-    path's 49 specialized (the Broken reward) "for" the class's other lines and "mixed", the third choice nothing; an epic
-    ability of no table name, where exactly one path's are missing, by elimination.
-An option left says nothing: every character is asked it. An option already saying "path" or "for" is left as it is. The
-report gives each option's tag and what each 49 and 60 step lacks of the era's (a path's specialized or non-specialized 49,
-the Broken reward's second 49), with the records of that name: no option is added.
+    path's 49 specialized (the Broken reward) "for" "mixed" (and a line of no specialized 49: the paladin's Barrier, the
+    cleric's Elemental), the third choice nothing; an epic ability of no table name, where exactly one path's are missing,
+    by elimination.
+An option left says nothing: every character is asked it. An option already saying "path" or "for" is left as it is.
 
-The server before the code ignores "path" and "for" (unknown fields): the tags may go in first. The quests are read at the
-server's start or a GM panel quest save: they are asked by them from the restart that brings the code. Report only by
-default; --apply writes every step in one transaction, a gm_audit line each and a row in path_reward_tags_1207_log; a second
-run finds nothing to do; --undo puts back every logged step whose choices are still what this tool wrote (else it is named
-and left).
+Then, at a 49 or 60 step that offers any of them, each era ability it lacks is added, at the end (a pick kept keeps its
+option; a box of six shows the step as it was): a path's specialized or non-specialized 49, a path's named epic ability, the
+Broken reward's 49 specialized of each path. Its record is found by name: "Ascended <name>" on a step whose spells are
+Ascended (the 60 epics on Heirloom: tools/ascended_epics_20261111.py), the plain one otherwise; a class's own (classspells)
+first. A 49 that pairs its ability with a weapon gets one option a weapon its options give ("<ability> and the <weapon>").
+No record: "missing record", nothing made. A choice keeps at most 12 options (database.MaxForStepOptions). The report
+prints every option it would add (quest, step, answer, spell id, items, for) and every missing record.
+
+The server before the code ignores "path" and "for" (unknown fields) and keeps only six options: run --apply in the keep
+restart's before.sh that brings the code (the quests are read at the server's start or a GM panel quest save). Report only
+by default; --apply writes every step in one transaction, a gm_audit line each and a row in path_reward_tags_1207_log; a
+second run finds nothing to do; --undo puts back every logged step whose choices are still what this tool wrote (its tags
+and added options gone; else it is named and left).
 
     python3 -E -s tools/path_reward_tags_20261207.py --db eqoa.db [--apply | --undo]
 """
@@ -48,9 +55,10 @@ import sys
 
 LOG = "path_reward_tags_1207_log"
 WHO, VIA = "claude", "tool"
-DETAIL = ("the level 49 and 60 path rewards ask what the path picks earned (jibrish, 2026-12-07; Prima 2003, TeamJosh 2007): "
-          "tools/path_reward_tags_20261207.py")
+DETAIL = ("the level 49 and 60 path rewards ask what the path picks earned, with the era's abilities they lacked (jibrish, "
+          "2026-12-07; Prima 2003, TeamJosh 2007): tools/path_reward_tags_20261207.py")
 MIXED = "mixed"  # database.MixedPaths
+MAX_FOR_OPTIONS = 12  # database.MaxForStepOptions: a choice whose options say "for" keeps twelve
 
 # database.TransferClassSlugs: the classes as the import's keys spell them, by class id
 SLUGS = ["warrior", "ranger", "paladin", "shadowknight", "monk", "bard", "rogue", "druid", "shaman", "cleric", "magician",
@@ -95,7 +103,8 @@ LINES = {
 # The level 49 path abilities, class -> line (LINES' first name) -> (non-specialized, specialized) names: Prima's guide
 # (2003-11, its class pages: "Level 49 Non-Specialized: Battlecry or Pillar of Deeds"). Also, as the server spells them: the
 # bard's combat path as Flurries (renamed 2026-11-30) and "Power Grove"; the cleric's resist path after Class Balancing
-# (2006: Elemental Bulwark unspecialized, Ward of Blessings specialized, SOE's test notes).
+# (2006: Elemental Bulwark unspecialized, Ward of Blessings specialized, SOE's test notes), the server's pair, first. A
+# name's first spelling with a record is the one an added option gives.
 ERA49 = {
     0: {"Roar": (["Battlecry"], ["Warcry"]), "Pillar of Strength": (["Pillar of Deeds"], ["Pillar of Heroics"])},
     1: {"Raven Eye": (["Falcon Eye"], ["Eagle Eye"]), "Windblade": (["Stormblade"], ["Natureblade"])},
@@ -108,7 +117,7 @@ ERA49 = {
     7: {"Emberspark": (["Emblaze"], ["Calefaction"]), "Crawling Health": (["Blooming Health"], ["Flowering Health"])},
     8: {"Sickening Wind": (["Withering Wind"], ["Atrophic Wind"]),
         "Spiritual Guard": (["Spiritual Warrior"], ["Spiritual Slayer"])},
-    9: {"Poison Ward": (["Ice Ward", "Elemental Bulwark"], ["Lightning Ward", "Ward of Blessings"]),
+    9: {"Poison Ward": (["Elemental Bulwark", "Ice Ward"], ["Ward of Blessings", "Lightning Ward"]),
         "Bind Wounds": (["First Aid"], ["Remedy"])},
     10: {"Burning Mark": (["Shocking Mark"], ["Elemental Mark"]), "Ice Shard": (["Frost Orb"], ["Scoria Stone"])},
     11: {"Blood Squall": (["Blood Tempest"], ["Blood Vortex"]), "Power Squall": (["Power Tempest"], ["Power Vortex"])},
@@ -118,44 +127,48 @@ ERA49 = {
          "Moradhim Cocktail": (["Qeynos Cocktail"], ["Freeport Cocktail"])},
 }
 
-# The level 60 epic abilities, class -> line -> its specialists' two, and "" -> the third, everyone's: TeamJosh's epic60
-# guide (Wayback 2007-07-30) and SOE's update of 2005-10-04, with the server's spellings. Not found there: the paladin's
-# Bulwark path's and the necromancer's Blood path's (left to elimination); the paladin's Bastion two are inferred (SOE's
-# descriptions match TeamJosh's two Bastion entries).
+# The level 60 epic abilities, class -> line -> its specialists' two, each its spellings (the first with a record is the
+# one an added option gives), and "" -> the third, everyone's: TeamJosh's epic60 guide (Wayback 2007-07-30) and SOE's update
+# of 2005-10-04, with the server's spellings. Not named there: the paladin's Bulwark path's two, the necromancer's Blood
+# path's, the alchemist's second Knack and the magician's second Scoria (an epic of no name here is placed by
+# elimination, never added); the paladin's Bastion two are inferred (SOE's descriptions match TeamJosh's two).
 ERA60 = {
-    0: {"Roar": ["Jakai's Rallying Cry", "Jakai's Invigorating Bellow"],
-        "Pillar of Strength": ["Ozmo's Maternal Asperation", "Ozmo's Unrelenting Ridicule"], "": ["Punt"]},
-    1: {"Windblade": ["Graal's Venomous Strike", "Graal's Venomus Strike", "Graal's Final Strike"],
-        "Raven Eye": ["Gelledyn's Perfect Vision", "Gelledyn's Feral Imitation"], "": ["Glimmering Blades"]},
-    2: {"Gleaming Bastion": ["Ozmo's Infuriating Jeer", "Ozmo's Careful Teasing"], "Secure": [], "": ["Celestial Light"]},
-    3: {"Bloodraven": ["Quil'Eyne's Unspeakable Hunger", "Quil'Eyne's Cruel Embrace"],
-        "Umbral Tower": ["Ozmo's Echoing Mockery", "Ozmo's Goading Ridicule", "Goading Ridicule"], "": ["Infectious Aura"]},
-    4: {"Deft Strike": ["Penetrating Blow", "Staggering Shot"],
-        "Adamant Stance": ["Melinis' Tranquil Stance", "Melinis' Harmonious Thoughts", "Melinus' Harmonius Thoughts"],
-        "": ["Strike of the Serpent"]},
-    5: {"Power Twist": ["Celedonicus' Inspiring Performance", "Celedonicus' Grand Finale"],
-        "Flowing Flurry": ["Mervol's Pulsing Backbeat", "Mervol's Staccato Rhythm", "Pulsing Flurry", "Staccato Flurry"],
-        "": ["Pandemonium"]},
-    6: {"Lesser Wound": ["Sothimus Critical Wounding", "Sothimus Arterial Targeting", "Sothimus Artiteral Targetting"],
-        "Evasion": ["Rashiroz's Perfect Evasion", "Rashiroz's Persistent Vanishing"], "": ["Strategic Blow"]},
-    7: {"Crawling Health": ["Mai'adra's Steadfast Assistance", "Mai'adra's Unrelenting Hope"],
-        "Emberspark": ["Synder's Burning Hatred", "Synder's Burning Mindset", "Synder's Malevolent Mindset"],
-        "": ["Shield of 1000 Needles", "Nature's Embrace"]},
-    8: {"Spiritual Guard": ["Yalgima's Fearsome Companion", "Yalgima's Menacing Defender"],
-        "Sickening Wind": ["Debilitating Hex", "Sinister Cantrip"], "": ["Ethereal Healing"]},
-    9: {"Bind Wounds": ["Ruddish's Unassailable Faith", "Ruddish's Inspiring Piety"],
-        "Poison Ward": ["Megametamilipizion's Mighty Carapace", "Megametamilipizion's Clutch Ward", "Mega's Mighty Carapace",
-                        "Mega's Clutch Ward"], "": ["Abolish Death"]},
-    10: {"Burning Mark": ["Magi`Kot's Good Breeding", "Magi`Kot's Sacrificial Breeding"],
-         "Ice Shard": ["Teledic's Chilling Breath"], "": ["Superior Mana Stone"]},
-    11: {"Power Squall": ["Calidux's Equitable Division", "Calidux's Insatiable Appetite"], "Blood Squall": [],
-         "": ["Agonize Undead", "Agony of the Dead", "Agonize Death"]},
-    12: {"Power Jet": ["Ahrianna's Generous Gift", "Ahrianna's Blessed Boon"],
-         "Expansive Mind": ["Jen`Tylis' Overarching Greed", "Jen`Tylis' Lust for Power"], "": ["Eldritch Rune", "Eldrich Rune"]},
-    13: {"Mental Surge": ["Aktrana's Tower of Will", "Aktrana's Cerebral Fortress"],
-         "Static Clash": ["Vylinnuza's Tidal Destruction", "Vylinnuza's Merciless Undertow"], "": ["Manaburn"]},
-    14: {"Moradhim Cocktail": ["Severupidus' Cocktail of Torment", "Severupidus' Cocktail of Death"],
-         "Teacher's Knack": ["Visage"], "": ["Refreshing Concoction"]},
+    0: {"Roar": [["Jakai's Rallying Cry"], ["Jakai's Invigorating Bellow"]],
+        "Pillar of Strength": [["Ozmo's Maternal Asperation"], ["Ozmo's Unrelenting Ridicule"]], "": [["Punt"]]},
+    1: {"Windblade": [["Graal's Venomus Strike", "Graal's Venomous Strike"], ["Graal's Final Strike"]],
+        "Raven Eye": [["Gelledyn's Perfect Vision"], ["Gelledyn's Feral Imitation"]], "": [["Glimmering Blades"]]},
+    2: {"Gleaming Bastion": [["Ozmo's Infuriating Jeer"], ["Ozmo's Careful Teasing"]], "Secure": [],
+        "": [["Celestial Light"]]},
+    3: {"Bloodraven": [["Quil'Eyne's Unspeakable Hunger"], ["Quil'Eyne's Cruel Embrace"]],
+        "Umbral Tower": [["Ozmo's Echoing Mockery"], ["Goading Ridicule", "Ozmo's Goading Ridicule"]],
+        "": [["Infectious Aura"]]},
+    4: {"Deft Strike": [["Penetrating Blow"], ["Staggering Shot"]],
+        "Adamant Stance": [["Melinis' Tranquil Stance"], ["Melinus' Harmonius Thoughts", "Melinis' Harmonious Thoughts"]],
+        "": [["Strike of the Serpent"]]},
+    5: {"Power Twist": [["Celedonicus' Inspiring Performance"], ["Celedonicus' Grand Finale"]],
+        "Flowing Flurry": [["Pulsing Flurry", "Mervol's Pulsing Backbeat"], ["Staccato Flurry", "Mervol's Staccato Rhythm"]],
+        "": [["Pandemonium"]]},
+    6: {"Lesser Wound": [["Sothimus Critical wounding"], ["Sothimus Artiteral Targetting", "Sothimus Arterial Targeting"]],
+        "Evasion": [["Rashiroz's Perfect Evasion"], ["Rashiroz's Persistent Vanishing"]], "": [["Strategic Blow"]]},
+    7: {"Crawling Health": [["Mai'adra's Steadfast Assistance"], ["Mai`adra's Unrelenting Hope"]],
+        "Emberspark": [["Synder's Burning Hatred"], ["Synder's Malevolent Mindset", "Synder's Burning Mindset"]],
+        "": [["Shield of 1000 Needles", "Nature's Embrace"]]},
+    8: {"Spiritual Guard": [["Yalgima's Fearsome Companion"], ["Yalgima's Menacing Defender"]],
+        "Sickening Wind": [["Debilitating Hex"], ["Sinister Cantrip"]], "": [["Ethereal Healing"]]},
+    9: {"Bind Wounds": [["Ruddish's Unassailable Faith"], ["Ruddish's Inspiring Piety"]],
+        "Poison Ward": [["Mega's Mighty Carapace", "Megametamilipizion's Mighty Carapace"],
+                        ["Mega's Clutch Ward", "Megametamilipizion's Clutch Ward"]], "": [["Abolish Death"]]},
+    10: {"Burning Mark": [["Magi`Kot's Good Breeding"], ["Magi`Kot's Sacrificial Breeding"]],
+         "Ice Shard": [["Teledic's Chilling Breath"]], "": [["Superior Mana Stone"]]},
+    11: {"Power Squall": [["Calidux's Equitable Division"], ["Calidux's Insatiable Appetite"]], "Blood Squall": [],
+         "": [["Agonize Death", "Agonize Undead", "Agony of the Dead"]]},
+    12: {"Power Jet": [["Ahrianna's Generous Gift"], ["Ahrianna's Blessed Boon"]],
+         "Expansive Mind": [["Jen`Tylis' Overarching Greed"], ["Jen`Tylis' Lust for Power"]],
+         "": [["Eldritch Rune", "Eldrich Rune"]]},
+    13: {"Mental Surge": [["Aktrana's Tower of Will"], ["Aktrana's Cerebral Fortress"]],
+         "Static Clash": [["Vylinnuza's Tidal Destruction"], ["Vylinnuza's Merciless Undertow"]], "": [["Manaburn"]]},
+    14: {"Moradhim Cocktail": [["Severupidus' Cocktail of Torment"], ["Severupidus' Cocktail of Death"]],
+         "Teacher's Knack": [["Visage"]], "": [["Refreshing Concoction"]]},
 }
 
 RE_SOURCE = re.compile(r"^EQOA-Data (\S+) \(tools/import_quests\.py\)$")
@@ -258,18 +271,98 @@ class Names:
 
 def lines_of(cls, names):
     """The class's lines (indices) the names are of."""
-    keys = {exact_key(n) for n in names}
+    keys = {base_key(n) for n in names}
     return {i for i, line in enumerate(LINES.get(cls, [])) if any(exact_key(n) in keys for n in line)}
 
 
+def base_key(name):
+    """A name's key without "Ascended " before it: an Ascended record is matched as its base."""
+    k = exact_key(name)
+    return k[len("ascended "):] if k.startswith("ascended ") else k
+
+
 def others(cls, line):
-    """A "for" of the class's lines but one, and the mixed: who a line's weaker reward is for."""
+    """The level 49 non-specialized ability's "for": the class's lines but its own, and the mixed."""
     return ", ".join([ln[0] for ln in LINES[cls] if ln[0] != line] + [MIXED])
+
+
+def broken(cls):
+    """The level 60 Broken reward's "for" (a 49 specialized at 60): the mixed, and a line of no specialized 49 of the era's
+    (the paladin's Barrier, the cleric's Elemental: never specialized)."""
+    return ", ".join([ln[0] for ln in LINES[cls] if ln[0] not in ERA49.get(cls, {})] + [MIXED])
 
 
 def keyed(table):
     """A name table's names by key: key -> its entry."""
     return {exact_key(n): e for e, names in table for n in names}
+
+
+class Steps:
+    """A step's choice as it is written, what is to be tagged and added, and the report's lines of it."""
+
+    def __init__(self, db, names, cls, qid, qname, step, opts, report):
+        self.db, self.names, self.cls, self.opts, self.report = db, names, cls, opts, report
+        self.where = f"quest {qid} {qname!r} step {step}"
+        self.added, self.missing = [], 0
+        ids = [sid for o in opts for sid in ints(o.get("spells"))]
+        asc = set()
+        if ids and has_table(db, "spellascended"):
+            asc = {r[0] for r in db.execute(f"SELECT spellid FROM spellascended WHERE spellid IN ({','.join('?' * len(ids))})", ids)}
+        # Ascended when its options' spells are (the 60 epics on Heirloom: tools/ascended_epics_20261111.py)
+        self.ascended = any(sid in asc or exact_key(names.spell(sid) or "").startswith("ascended ") for sid in ids)
+
+    def record(self, spellings):
+        """The spell record an added option gives: the first spelling with one, "Ascended <it>" on an Ascended step, a
+        record of the class's (classspells) first, then the lowest id; (id, name), or None and the report's words."""
+        for name in spellings:
+            want = ("Ascended " + name) if self.ascended else name
+            rows = self.db.execute("SELECT spellid, spellname FROM spellpattern WHERE lower(trim(spellname)) = ? ORDER BY spellid",
+                                   (want.strip().lower(),)).fetchall()
+            if not self.ascended and has_table(self.db, "spellascended"):
+                asc = {r[0] for r in self.db.execute("SELECT spellid FROM spellascended")}
+                rows = [r for r in rows if r[0] not in asc]
+            if rows and has_table(self.db, "classspells"):
+                own = {r[0] for r in self.db.execute("SELECT spellid FROM classspells WHERE class = ?", (self.cls,))}
+                rows = [r for r in rows if r[0] in own] or rows
+            if rows:
+                return rows[0], ""
+        plain = [n for n in spellings if self.names.spell_named(n)]
+        return None, ("Ascended " if self.ascended else "") + " or ".join(spellings) + \
+            (f" (the plain record {plain[0]} {self.names.spell_named(plain[0])} is not offered on this Ascended step)"
+             if self.ascended and plain else "")
+
+    def add(self, spellings, tag, what):
+        """An option of the era's ability that the step lacks: one a weapon its ability options give (the 49s that pair
+        them), else one; at the end, so a pick already kept keeps its option and a box of six shows the step as it was."""
+        found, why = self.record(spellings)
+        if found is None:
+            self.missing += 1
+            self.report.append(f"  missing record: {self.where}: {what}: {why}")
+            return
+        sid, sname = found
+        says = next((o.get("says") for o in self.opts if o.get("says")), "Then it is yours.")
+        kits = []
+        for o in self.opts:
+            if ints(o.get("spells")) and not o.get("stay") and str(o.get("items") or "").strip() not in kits:
+                kits.append(str(o.get("items") or "").strip())
+        for items in kits or [""]:
+            answer = sname
+            if items:
+                item = self.names.item(item_ids(items)[0]) if item_ids(items) else None
+                answer = f"{sname} and the {item}" if item else sname
+            if len(answer) > 63:
+                self.report.append(f"  left: {self.where}: {answer!r} is longer than an answer's 63 characters")
+                continue
+            if len(self.opts) + len(self.added) >= MAX_FOR_OPTIONS:
+                self.report.append(f"  left: {self.where}: no room for {answer!r} (a choice keeps {MAX_FOR_OPTIONS})")
+                continue
+            o = {"answer": answer, "says": says, "spells": str(sid)}
+            if items:
+                o["items"] = items
+            o["for"] = tag
+            self.added.append(o)
+            self.report.append(f"  add: {self.where}: {answer!r} spell {sid}" + (f" items {items}" if items else "") +
+                               f" for {tag!r} ({what})")
 
 
 def plan(db):
@@ -294,19 +387,19 @@ def plan(db):
             for o in ch["options"]:
                 if isinstance(o, dict) and not o.get("stay"):
                     in_play.setdefault(cls, set()).update(lines_of(cls, names.of(o)))
-    todo, count = [], {"named": 0, "already": 0, "left": 0}
+    todo, count = [], {"named": 0, "already": 0, "left": 0, "added": 0, "missing": 0}
     for qid, cls, level, qname in quests:
         for step, text, ch in steps.get(qid, []):
             opts = [o for o in ch["options"] if isinstance(o, dict)]
-            where = f"quest {qid} {qname!r} step {step}"
+            st = Steps(db, names, cls, qid, qname, step, opts, report)
             if level <= 40:
-                tags = path_tags(cls, opts, names, in_play, where, report)
+                tags = path_tags(cls, opts, names, in_play, st.where, report)
             elif level == 49:
-                tags = for49_tags(cls, opts, names, where, report)
+                tags = for49_tags(cls, st)
             elif any(item_ids(o.get("items")) for o in opts) or not any(ints(o.get("spells")) for o in opts):
                 continue  # an epic's item step: asked of everyone
             else:
-                tags = for60_tags(cls, opts, names, where, report)
+                tags = for60_tags(cls, st)
             key = "path" if level <= 40 else "for"
             changed = False
             for i, o in enumerate(opts):
@@ -319,16 +412,22 @@ def plan(db):
                 if have:
                     count["already"] += 1
                     if have.lower() != want.lower():
-                        report.append(f"  left: {where} option {o.get('answer')!r} says {key} {have!r}, the tables {want!r}")
+                        report.append(f"  left: {st.where} option {o.get('answer')!r} says {key} {have!r}, the tables {want!r}")
                     continue
                 o[key] = want
                 changed = True
                 count["named"] += 1
-                report.append(f"  {where}: {o.get('answer')!r} {key} {want!r}{how}")
+                report.append(f"  {st.where}: {o.get('answer')!r} {key} {want!r}{how}")
+            if st.added:
+                ch["options"].extend(st.added)
+                changed = True
+            count["added"] += len(st.added)
+            count["missing"] += st.missing
             if changed:
                 todo.append((qid, step, text, json.dumps(ch, separators=(",", ":"), ensure_ascii=False)))
-    report.append(f"{len(todo)} step(s) to write, {count['named']} option(s) to tag; {count['already']} tagged already; "
-                  f"{count['left']} option(s) of tagged steps left untagged (asked of everyone)")
+    report.append(f"{len(todo)} step(s) to write, {count['named']} option(s) to tag, {count['added']} to add; "
+                  f"{count['already']} tagged already; {count['left']} option(s) of tagged steps left untagged (asked of "
+                  f"everyone); {count['missing']} missing record(s)")
     return todo, report
 
 
@@ -357,20 +456,21 @@ def path_tags(cls, opts, names, in_play, where, report):
     return out
 
 
-def for49_tags(cls, opts, names, where, report):
+def for49_tags(cls, st):
     """A level 49 reward's options' "for": a path's specialized ability for that path, its non-specialized for the class's
-    other lines and the mixed. An option of both a path's is its specialized (the cleric's First Aid and Remedy)."""
+    other lines and the mixed (an option of both a path's is its specialized: the cleric's First Aid and Remedy); then each
+    path's ability of the era's the step lacks, added, at a step that offers any."""
     era = ERA49.get(cls, {})
     non = keyed((line, ns) for line, (ns, _) in era.items())
     spec = keyed((line, ss) for line, (_, ss) in era.items())
     out, seen = {}, set()
-    for i, o in enumerate(opts):
+    for i, o in enumerate(st.opts):
         if o.get("stay"):
             continue
-        keys = [exact_key(n) for n in names.of(o)]
+        keys = [base_key(n) for n in st.names.of(o)]
         lines = {spec[k] for k in keys if k in spec} | {non[k] for k in keys if k in non}
         if len(lines) > 1:
-            report.append(f"  left: {where} option {o.get('answer')!r}: abilities of {len(lines)} paths")
+            st.report.append(f"  left: {st.where} option {o.get('answer')!r}: abilities of {len(lines)} paths")
             continue
         if not lines:
             continue
@@ -383,54 +483,62 @@ def for49_tags(cls, opts, names, where, report):
             seen.add((line, "non"))
     if out:
         for line, (ns, ss) in era.items():
-            for kind, nm in (("non", ns), ("spec", ss)):
-                if (line, kind) not in seen:
-                    have = [f"{n} {names.spell_named(n)}" for n in nm if names.spell_named(n)]
-                    report.append(f"  lacks: {where}: the {line} path's {'non-specialized' if kind == 'non' else 'specialized'} "
-                                  f"49 ({' or '.join(nm)}); " + (f"records: {', '.join(have)}" if have else "no record"))
+            if (line, "spec") not in seen:
+                st.add(ss, line, f"the {line} path's specialized 49")
+            if (line, "non") not in seen:
+                st.add(ns, others(cls, line), f"the {line} path's non-specialized 49")
     return out
 
 
-def for60_tags(cls, opts, names, where, report):
-    """A level 60 epic's ability options' "for": a path's epic abilities for that path, a path's 49 specialized (the Broken
-    reward) for the class's other lines and the mixed, the third for everyone; an unknown epic ability by elimination."""
+def for60_tags(cls, st):
+    """A level 60 epic's ability options' "for" (the era's, jibrish 2026-12-07): a path's epic abilities for that path, a
+    path's 49 specialized (the Broken reward) for the mixed, the third for everyone; an unknown epic ability, where exactly
+    one path's are missing, by elimination. Then what the step lacks of them, added, at a step that offers any."""
     era = ERA60.get(cls, {})
-    epic = keyed((line, ns) for line, ns in era.items() if line)
-    third = {exact_key(n) for n in era.get("", [])}
+    epic = {base_key(n): (line, k) for line, abilities in era.items() if line for k, names in enumerate(abilities)
+            for n in names}
+    third = {base_key(n) for names in era.get("", []) for n in names}
     spec = keyed((line, ss) for line, (_, ss) in ERA49.get(cls, {}).items())
-    out, unknown, broken = {}, [], set()
-    for i, o in enumerate(opts):
+    out, unknown, has_epic, has_spec = {}, [], set(), set()
+    for i, o in enumerate(st.opts):
         if o.get("stay"):
             continue
-        keys = [exact_key(n) for n in names.of(o)]
+        keys = [base_key(n) for n in st.names.of(o)]
         if any(k in third for k in keys):
             continue
         if lines := {epic[k] for k in keys if k in epic}:
-            if len(lines) == 1:
-                out[i] = (lines.pop(), "")
+            if len({ln for ln, _ in lines}) == 1:
+                line, k = lines.pop()
+                out[i] = (line, "")
+                has_epic.add((line, k))
             continue
         if lines := {spec[k] for k in keys if k in spec}:
             if len(lines) == 1:
                 line = lines.pop()
-                out[i] = (others(cls, line), f" (the {line} path's 49 specialized: the Broken reward)")
-                broken.add(line)
+                out[i] = (broken(cls), f" (the {line} path's 49 specialized: the Broken reward)")
+                has_spec.add(line)
             continue
         if keys:
             unknown.append(i)
-    epic_lines = [ln for ln in era if ln]
-    bare = [ln for ln in epic_lines if not any(out.get(i, ("",))[0] == ln for i in out)]
+    bare = [ln for ln in era if ln and not any(line == ln for line, _ in has_epic)]
     if unknown and len(bare) == 1 and len(unknown) <= 2:
         out.update({i: (bare[0], " (by elimination)") for i in unknown})
+        bare = []
     else:
         for i in unknown:
-            report.append(f"  left: {where} option {opts[i].get('answer')!r}: no epic ability of the tables")
+            st.report.append(f"  left: {st.where} option {st.opts[i].get('answer')!r}: no epic ability of the tables")
     if out:
-        for line in ERA49.get(cls, {}):
-            if line not in broken:
-                ss = ERA49[cls][line][1]
-                have = [f"{n} {names.spell_named(n)}" for n in ss if names.spell_named(n)]
-                report.append(f"  lacks: {where}: the Broken reward's {line} 49 specialized ({' or '.join(ss)}); " +
-                              (f"records: {', '.join(have)}" if have else "no record"))
+        for line, abilities in era.items():
+            if not line:
+                continue
+            if not abilities and line in bare:
+                st.report.append(f"  left: {st.where}: the {line} path's epic abilities are not named in the era sources")
+            for k, names in enumerate(abilities):
+                if (line, k) not in has_epic:
+                    st.add(names, line, f"the {line} path's epic ability")
+        for line, (_, ss) in ERA49.get(cls, {}).items():
+            if line not in has_spec:
+                st.add(ss, broken(cls), f"the Broken reward's {line} 49 specialized")
     return out
 
 

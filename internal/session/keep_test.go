@@ -55,6 +55,7 @@ func TestAKeptSessionResumesWhereItWas(t *testing.T) {
 	s.SetBugReports(true)
 	s.SetFlyClient(true)
 	s.SetNumberTagsLayout(2) // a client that reads the merc's bit
+	s.SetSpellFX(80)         // a client that plays 80 spell visuals at once (spellfx.go)
 	s.SetNPCTintsLayout(3)   // a client that reads the glows (petition 1893) and the auras
 	s.SetArmorLook(true)
 	s.SetPieceAuras(true) // the worn pieces' auras (entity/pieceaura.go)
@@ -102,6 +103,10 @@ func TestAKeptSessionResumesWhereItWas(t *testing.T) {
 	// its figures' tags (entity/numbertags.go): still asked for
 	if !r.NumberTags() || r.NumberTagsLayout() != 2 {
 		t.Fatalf("the number tags' answer not kept: layout %d", r.NumberTagsLayout())
+	}
+	// the spell visuals it plays at once (spellfx.go): still 80, its room full
+	if r.SpellFX() != 80 || !r.TakeExtraFX(time.Now()) {
+		t.Fatalf("the spell visuals' answer not kept: %d", r.SpellFX())
 	}
 	// the NPCs' body tints (entity/npctint.go): still asked for, and what the
 	// client holds unknown, so the next set goes even when it is empty; the

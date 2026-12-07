@@ -170,6 +170,7 @@ type TriggerStep struct {
 	NPC     string  `json:"npc,omitempty"`     // say: who says it; spawn: whom; despawn: whom (none: all)
 	Items   string  `json:"items,omitempty"`   // give: patternid*count, comma separated
 	FX      string  `json:"fx,omitempty"`      // visual: its DictID (0x1DAEB5B6)
+	PCOnly  bool    `json:"pc_only,omitempty"` // visual: an extra one, only to clients playing more than 24 at once (entity/extrafx.go), never a PS2
 	Seconds float64 `json:"seconds,omitempty"` // visual: its casting part (0 to 30); wait: how long
 	Upto    float64 `json:"upto,omitempty"`    // wait: the longest it may be, a random time from seconds to upto (0: seconds)
 	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one); repeat: how many preceding steps

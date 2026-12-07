@@ -23,7 +23,7 @@ var triggerCols = []string{"slot", "name", "enabled", "scope", "radius", "world"
 const triggerStepsHelp = `the steps in order, each {"do", ...}: broadcast {text} a line in the chat of each player ` +
 	`the scope takes, in the GMs' yellow; popup {text, answer} a window each closes (one answer, "OK" when none); ` +
 	`say {npc, text} an NPC's words, a box a line; give {items: "patternid*count, ..."} into each one's inventory; ` +
-	`visual {fx: "0x1DAEB5B6", seconds} a spell visual on each living one; teleport {world, x, y, z} each living ` +
+	`visual {fx: "0x1DAEB5B6", seconds, pc_only} a spell visual on each living one (pc_only: an extra one, sent only to PC clients playing more than 24 at once, never a PS2); teleport {world, x, y, z} each living ` +
 	`one moved there; spawn {npc, count (1 to 50), spread (how far round the place, 5), minutes (how long they ` +
 	`stay alive, 30, at most 240), hostile (they may be attacked and attack any player on sight, in a town too), ` +
 	`world/x/y/z (a place of their own; none: the trigger's)} copies of that NPC, as it is named in the game; ` +

@@ -83,7 +83,10 @@ type Kept struct {
 	// NumberTagsLayout is the number tags' layout the client asked for, when
 	// past 1 (a kept file before it has NumberTags alone: layout 1)
 	NumberTagsLayout uint8 `json:"number_tags_layout,omitempty"`
-	NPCTints         bool  `json:"npc_tints,omitempty"`
+	// SpellFX is the spell visuals the client said it plays at once, 0 none
+	// (spellfx.go)
+	SpellFX  uint8 `json:"spell_fx,omitempty"`
+	NPCTints bool  `json:"npc_tints,omitempty"`
 	// NPCTintsLayout is the tints' layout the client answered, when past 1
 	// (a kept file before it has NPCTints alone: layout 1)
 	NPCTintsLayout uint8 `json:"npc_tints_layout,omitempty"`
@@ -267,6 +270,7 @@ func (s *Session) Keep() Kept {
 		DyePicker:          s.dyePicker,
 		NumberTags:         s.numberTags != 0,
 		NumberTagsLayout:   s.numberTags,
+		SpellFX:            s.spellFX,
 		NPCTints:           s.npcTints,
 		NPCTintsLayout:     s.npcTintsLayout,
 		DecorLights:        s.decorLights,
@@ -457,6 +461,8 @@ func (s *Session) restore(k Kept, now time.Time) {
 	if s.numberTags == 0 && k.NumberTags {
 		s.numberTags = 1
 	}
+	// the client keeps its setting; its room for this second starts full
+	s.spellFX = k.SpellFX
 	// the client keeps its tints; a data step in the hold may have changed
 	// them, so the next refresh sends them whatever they are (handlers/keep.go)
 	s.npcTints, s.npcTintsSent, s.npcTintsLayout = k.NPCTints, "", k.NPCTintsLayout

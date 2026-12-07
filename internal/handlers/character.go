@@ -1036,6 +1036,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and what made each figure (numbertags.go): a client that colours its
 	// numbers by it asks, a PS2 ignores it
 	SendNumberTagsOffer(sess)
+	// and the spell visuals it plays at once (extrafx.go): a client that plays
+	// more than the game's 24 says how many, a PS2 ignores it
+	SendSpellFXOffer(sess)
 	// and one faction's standing on the HUD (factiontrack.go, petition 3216):
 	// a client that draws a tracker names its faction, a PS2 ignores it
 	SendFactionTrackOffer(sess)

@@ -11,7 +11,7 @@ import (
 )
 
 // A worn item counts at its condition's worth (entity/durability.go): a chest
-// at half its hit points gives 0.846 of what it lists, a row of 0 (never set)
+// at half its hit points gives 90% of what it lists, a row of 0 (never set)
 // all of it, and the weapon's condition is its own row's.
 func TestWornGearCountsItsCondition(t *testing.T) {
 	n := func(v int) *int { return &v }
@@ -21,8 +21,8 @@ func TestWornGearCountsItsCondition(t *testing.T) {
 		{ItemID: 3, EquipLoc: 14, RemainHP: 10, Pattern: database.ItemPatternRecord{MaxHP: 100, WeaponDamage: 500}},
 	}
 	g := wornGear(items)
-	if g.AC != 254+50 || g.Sta != 17 {
-		t.Errorf("AC %d, STA %d; want 304, 17", g.AC, g.Sta)
+	if g.AC != 270+50 || g.Sta != 18 {
+		t.Errorf("AC %d, STA %d; want 320, 18", g.AC, g.Sta)
 	}
 	if g.WeaponItem != 3 || g.WeaponCond != 0.1 || len(g.Pieces) != 3 {
 		t.Errorf("weapon %d at %v, %d pieces", g.WeaponItem, g.WeaponCond, len(g.Pieces))

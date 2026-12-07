@@ -2764,7 +2764,7 @@ var catalog = map[string]tableNote{
 				"0 is not checked (anyone); a custom race goes by the bit of the race it passes as"},
 			"maxstack": {Label: "Stacks to", Section: "Use", Help: "1: it does not stack"},
 			"maxhp": {Label: "Condition (max)", Section: "Use", Help: "the item's hit points (its info's HP: now/most); worn, it gives what it lists at its condition's worth " +
-				"(entity/durability.go: whole to 90%, three quarters at the X, a tenth below it) and sells and repairs by it; 0: it never wears"},
+				"(entity/durability.go: whole to 90%, then down to 80% at 10% and below) and sells and repairs by it; 0: it never wears"},
 			"duration": {Label: "Durability (DUR)", Section: "Use", Help: "CLIENT's m_durability, shown in the item's info as DUR: N: with world.item_wear on, the chance a hit wears it is (100 - DUR)% (entity/durability.go); 100 never wears, 0 wears as 50"},
 			"trade":    {Label: "No trade", Enum: "notrade", Section: "Use", Help: "CLIENT's m_noTrade"},
 			"rent":     {Label: "Rent", Enum: "rent", Section: "Use", Help: "CLIENT's m_rent: 0 is No Rent (backwards: 1 is the ordinary item)"},

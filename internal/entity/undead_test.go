@@ -2,7 +2,6 @@ package entity
 
 import (
 	"bytes"
-	"encoding/binary"
 	"testing"
 	"time"
 
@@ -90,18 +89,21 @@ func TestUndeadTagsComeBeforeTheName(t *testing.T) {
 	}
 }
 
-// refusedNotUndead checks a refusal at its start: the fizzle's brief cast
-// (0x00B1 of charmFizzle) and the line, nothing taken.
+// refusedNotUndead checks a refusal at its start: the line alone, no cast at all
+// (no 0x00B1: jibrish 2026-12-07, board jib #1253 item 41, as an out-of-range cast),
+// nothing taken.
 func refusedNotUndead(t *testing.T, r *petRig, began bool, msgs [][]byte, power, lockouts int) {
 	t.Helper()
-	if began || len(msgs) != 2 || opOfMsg(msgs[0]) != protocol.OpcodeCastingCombat || !bytes.Contains(msgs[1], wide16(castNotUndead)) {
+	if began || len(msgs) != 1 || !bytes.Contains(msgs[0], wide16(castNotUndead)) {
 		t.Fatalf("began %v, %x", began, msgs)
 	}
-	if ms := binary.LittleEndian.Uint32(msgs[0][11:]); ms != uint32(charmFizzle/time.Millisecond) {
-		t.Errorf("the fizzle lasts %d ms", ms)
+	for _, m := range msgs {
+		if opOfMsg(m) == protocol.OpcodeCastingCombat {
+			t.Errorf("a cast was sent: %x", m)
+		}
 	}
-	if !bytes.HasSuffix(msgs[1], castRefusalRGB[:]) {
-		t.Errorf("the line is not red: %x", msgs[1])
+	if !bytes.HasSuffix(msgs[0], castRefusalRGB[:]) {
+		t.Errorf("the line is not red: %x", msgs[0])
 	}
 	if r.p.Power != power || len(r.p.Lockouts) != lockouts {
 		t.Errorf("power %d (was %d), lockouts %v (were %d)", r.p.Power, power, r.p.Lockouts, lockouts)

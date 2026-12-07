@@ -151,6 +151,58 @@ func TestARepeatableQuestIsTakenAgain(t *testing.T) {
 	}
 }
 
+// A quest repeatable after a wait (repeatable 30: thirty minutes, the lotus
+// talisman's at Dalius Toziuf, board jib #1232) is not offered again until that
+// long after its last finish; then it is, its rewards given again. The control:
+// repeatable 1, offered again at once.
+func TestAQuestRepeatsAfterItsWait(t *testing.T) {
+	f := newQuestFixture(t)
+	f.tw.p.HP = 100
+	f.exec(`UPDATE quests SET enabled = 0 WHERE questid = 10010`)
+	jorn := f.tw.add(1, &entity.NPC{ServerID: 721, Name: "Jorn", SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5})
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, repeatable, offer) VALUES (61, 'Talisman', 1, 'Jorn', 30, 'Another?')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, rewardtunar) VALUES (61, 1, 'talk', 'Jorn', 'Speak with Jorn.', 7)`)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if qu := f.qe.cat.byID[61]; qu == nil || qu.Cooldown != 30*time.Minute || !qu.Repeatable || qu.Daily {
+		t.Fatalf("repeatable 30 read as %+v", qu)
+	}
+	finish := func() {
+		f.tw.talk(jorn)
+		f.msgs()
+		f.tw.talk(jorn)
+		f.msgs()
+	}
+	finish()
+	if _, d := f.progress(61); d != 1 {
+		t.Fatalf("not finished once: done %d", d)
+	}
+	age := func(d time.Duration) {
+		f.qe.mu.Lock()
+		f.qe.chars[f.sid].quests[61].Updated = time.Now().Add(-d).UTC().Format(time.RFC3339)
+		f.qe.mu.Unlock()
+	}
+	age(29 * time.Minute)
+	f.tw.talk(jorn)
+	if m := f.msgs(); len(m) != 0 {
+		t.Fatalf("offered again 29 minutes after: %q", m)
+	}
+	age(31 * time.Minute)
+	finish()
+	if _, d := f.progress(61); d != 2 {
+		t.Fatalf("not taken again 31 minutes after: done %d", d)
+	}
+	f.exec(`UPDATE quests SET repeatable = 1 WHERE questid = 61`)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if _, d := f.progress(61); d != 3 {
+		t.Fatalf("the control: repeatable 1 was not taken again at once: done %d", d)
+	}
+}
+
 // A step's rewards by class are given with its own to a player of that class
 // (items, a spell taught as a scribe teaches it, experience, tunar) and said
 // in the quest's marks for that class; another class gets its own, and a

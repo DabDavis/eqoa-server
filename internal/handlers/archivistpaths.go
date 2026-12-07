@@ -481,7 +481,7 @@ func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSp
 	for _, s := range lacking(u.stays, names) {
 		u.in = append(u.in, pathSpell{id: s.SpellID, name: s.Name, level: s.Level})
 	}
-	u.order = nextDisplayIndex(u.stays)
+	u.order = displayRun(u.stays, len(u.in))
 	return u
 }
 

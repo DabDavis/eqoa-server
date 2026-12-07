@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"reflect"
 	"bytes"
 	"encoding/hex"
 	"testing"
@@ -355,6 +356,51 @@ func TestNextDisplayIndex(t *testing.T) {
 	}
 	if n := nextDisplayIndex(nil); n != 0 {
 		t.Errorf("an empty book's next %d", n)
+	}
+}
+
+// Heirloom petition 4156: Ranwulf's book, 85 abilities at display indices up
+// to 251 after mastery resets, took no more: every grant went after the last
+// one shown. Past 251 a new ability takes the lowest gap (a run of k for k at
+// once); a book with room at its end is filled there as before; one with no
+// gap of k says full (252).
+func TestDisplayRunFillsTheGaps(t *testing.T) {
+	ranwulf := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 23, 25, 26, 27, 28, 29, 30,
+		31, 32, 33, 34, 36, 37, 41, 42, 44, 46, 49, 50, 51, 52, 53, 56, 59, 60, 62, 64, 67, 68, 69, 71, 73, 78, 79, 80,
+		81, 82, 86, 87, 88, 89, 90, 93, 97, 98, 100, 101, 104, 105, 114, 116, 117, 120, 172, 173, 174, 204, 221, 222,
+		223, 224, 225, 250, 251}
+	book := make([]database.CharSpellEntry, len(ranwulf))
+	for i, o := range ranwulf {
+		book[i].AddedOrder = o
+	}
+	if n := nextDisplayIndex(book); n != 252 {
+		t.Fatalf("the control: Ranwulf's book's next %d, want 252 (read as full)", n)
+	}
+	for _, c := range []struct{ k, want int }{{1, 17}, {2, 38}, {3, 38}, {4, 74}, {5, 106}, {9, 121}, {51, 121}, {52, 252}} {
+		if s := displayRun(book, c.k); s != c.want {
+			t.Errorf("displayRun(Ranwulf, %d) = %d, want %d", c.k, s, c.want)
+		}
+	}
+	if got := freeDisplayIndices(book, 5); !reflect.DeepEqual(got, []int{17, 22, 24, 35, 38}) {
+		t.Errorf("freeDisplayIndices(Ranwulf, 5) = %v", got)
+	}
+	short := []database.CharSpellEntry{{AddedOrder: 0}, {AddedOrder: 5}}
+	if s := displayRun(short, 3); s != 6 {
+		t.Errorf("a book with room at its end: %d, want 6 (after the last, as before)", s)
+	}
+	if got := freeDisplayIndices(short, 2); !reflect.DeepEqual(got, []int{6, 7}) {
+		t.Errorf("a book with room at its end: %v, want [6 7]", got)
+	}
+	tail := []database.CharSpellEntry{{AddedOrder: 0}, {AddedOrder: 249}}
+	if got := freeDisplayIndices(tail, 4); !reflect.DeepEqual(got, []int{250, 251, 1, 2}) {
+		t.Errorf("the end's room first, then the gaps: %v", got)
+	}
+	full := make([]database.CharSpellEntry, 252)
+	for i := range full {
+		full[i].AddedOrder = i
+	}
+	if s, got := displayRun(full, 1), freeDisplayIndices(full, 1); s != 252 || len(got) != 0 {
+		t.Errorf("a full book: %d %v, want 252 []", s, got)
 	}
 }
 

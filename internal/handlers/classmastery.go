@@ -562,13 +562,13 @@ func (h *ClassMasteryHandler) giveAbilitiesTo(sess *session.Session, serverID ui
 		if known {
 			continue
 		}
-		if nextDisplayIndex(book) >= 252 { // the book's display indices end at 252
+		if displayRun(book, 1) >= 252 { // the book's display indices end at 252
 			if sess != nil {
 				SendErrorMessage(sess, fmt.Sprintf("Your spell book is full: %s was not added.", a.Name))
 			}
 			return
 		}
-		if err := h.book.AddSpell(serverID, a.SpellID, nextDisplayIndex(book)); err != nil {
+		if err := h.book.AddSpell(serverID, a.SpellID, displayRun(book, 1)); err != nil {
 			log.Printf("ClassMastery: %s's %s not added: %v", name, a.Name, err)
 			continue
 		}

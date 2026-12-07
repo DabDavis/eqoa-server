@@ -493,16 +493,21 @@ func (f *pathRig) effects() string {
 	return strings.Join(names, ", ")
 }
 
-// A book with no room for the path's spells takes none: said, nothing moved,
-// before anything comes out. The control: room for both, both go in.
+// A book shown to 251 with gaps below takes the path's spells in the lowest
+// run that holds them (Heirloom petition 4156: such a book had been refused as
+// full); one with room at its end takes them there, as always. A book with
+// no run of free indices at all is refused before anything moves
+// (TestDisplayRunFillsTheGaps' full book).
 func TestTheArchivistsPathNeedsRoom(t *testing.T) {
 	f := newPathRig(t, 45)
 	if _, err := f.db.Exec(`UPDATE spells SET addedorder = 250 WHERE serverid = ? AND spellid = ?`, f.p.CharServerID, spArcaneBolt); err != nil {
 		t.Fatal(err)
 	}
 	_, box := f.paths(encAnswers...)
-	f.wantMsgs("a book to 250", f.pick(box, 0), "box:Spell Archivist: Your book has no room for Expansive Mind and Limitless Mind.")
-	f.wantBook("a book to 250", "1623@0/0", "6101@250/1")
+	f.wantMsgs("a book to 250", f.pick(box, 0), "add:700328@1 flag 0", "add:700462@2 flag 0", "box:*")
+	if _, err := f.db.Exec(`DELETE FROM spells WHERE serverid = ? AND spellid IN (700328, 700462)`, f.p.CharServerID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.db.Exec(`UPDATE spells SET addedorder = 249 WHERE serverid = ? AND spellid = ?`, f.p.CharServerID, spArcaneBolt); err != nil {
 		t.Fatal(err)
 	}

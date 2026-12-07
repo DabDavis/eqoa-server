@@ -341,8 +341,8 @@ func (a *Archivist) grant(sess *session.Session, id uint32) {
 	for i, s := range want {
 		ids[i] = s.SpellID
 	}
-	order := nextDisplayIndex(book)
-	n, err := a.spells.AddSpells(p.CharServerID, ids, order)
+	orders := freeDisplayIndices(book, len(ids))
+	n, err := a.spells.AddSpells(p.CharServerID, ids[:len(orders)], orders)
 	if err != nil {
 		trouble("writing", err)
 		return
@@ -360,13 +360,17 @@ func (a *Archivist) grant(sess *session.Session, id uint32) {
 	for _, id := range ids[:n] {
 		added[id] = true
 	}
+	at := make(map[int]bool, n)
+	for _, o := range orders[:n] {
+		at[o] = true
+	}
 	for i := range book {
-		if e := &book[i]; added[e.Pattern.SpellID] && e.AddedOrder >= order && e.AddedOrder < order+n {
+		if e := &book[i]; added[e.Pattern.SpellID] && at[e.AddedOrder] {
 			SendAbilityAdd(sess, 0, false, e)
 		}
 	}
-	log.Printf("Archivist: %s (class %d, level %d) granted %d basic spells at display indices %d-%d, %d with no room",
-		p.Name, p.Class, p.Level, n, order, order+n-1, len(ids)-n)
+	log.Printf("Archivist: %s (class %d, level %d) granted %d basic spells at display indices %v, %d with no room",
+		p.Name, p.Class, p.Level, n, orders[:n], len(ids)-n)
 	if n < len(ids) {
 		a.say(sess, fmt.Sprintf(archivistGrantedSome, spellCount(n), len(ids)-n))
 		return

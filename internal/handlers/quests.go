@@ -1865,9 +1865,10 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	var opt *database.StepOption
 	if opts := st.Choices.Options; len(opts) > 0 {
-		// a path reward's options of the character's own path; another path's
-		// picked from a box asked before is asked again (questpathoptions.go)
-		shown := q.shownOptionsLocked(p, c, st)
+		// a level 49 or 60 path reward's options for what the character's path
+		// picks earned; one not for it, picked from a box asked before, is asked
+		// again (questpathoptions.go)
+		shown := q.shownOptionsLocked(c, st)
 		if shown != nil && pick >= 0 && pick < len(opts) && !shown[pick] {
 			pick = -1
 		}

@@ -8,83 +8,79 @@ import (
 	"github.com/eqoa/server/internal/entity"
 )
 
-// A magician's path quests as tools/path_reward_tags_20261207.py names them, a path by its line's
-// first spell (archivistPathLines[10]): a level 20 pick of a path at a trainer not here (10040:
-// Burning Mark, Ice Shard, a path no reward names, Secure, and an option of two paths); a second
-// path quest, the same (10044); a level 30
-// reward at Arik of each path's ability with either weapon and an option naming no path (10041);
-// the same reward at Tessa as written before, naming none (10042); and at Brin every option named
-// (10043). The data is made up.
+// A class's path quests as tools/path_reward_tags_20261207.py names them, a path by its line's
+// first spell: the level 20, 30 and 40 picks of a path at a trainer not here (10040, 10045, 10046:
+// "path" on each option, asked of everyone); a level 49 reward at Arik of each path's specialized
+// ability for its specialists, each path's weaker one for the other path's and the mixed, and an
+// option for no one in particular (10041); the same reward at Tessa as written before, no option
+// saying "for" (10042); and at Brin every option for the Burning Mark path alone (10043). The data
+// is made up.
 const (
-	qPathL20       = 10040
-	qPathReward    = 10041
-	qPathUntagged  = 10042
-	qPathAllNamed  = 10043
-	qPathL20Again  = 10044
-	spBurningMarkQ = 700100
+	qPathL20      = 10040
+	qPathReward   = 10041
+	qPathUntagged = 10042
+	qPathOneFor   = 10043
+	qPathL30      = 10045
+	qPathL40      = 10046
 )
 
-var pathRewardAnswers = []string{"Burning Mark and the sword", "Burning Mark and the staff", "Ice Shard and the sword",
-	"Ice Shard and the staff", "Only the sword"}
+var pathRewardAnswers = []string{"Mark, specialized", "Shard, specialized", "Mark, weaker", "Shard, weaker", "Only the staff"}
 
 type pathRewardRig struct {
 	*questFixture
-	arik, tessa, brin uint32
+	arik, tessa, brin, trainer uint32
 }
 
 func newPathRewardRig(t *testing.T) *pathRewardRig {
 	t.Helper()
 	f := &pathRewardRig{questFixture: newQuestFixture(t)}
-	f.tw.p.Level = 30
+	f.tw.p.Level = 49
 	f.arik = f.tw.add(3, &entity.NPC{ServerID: 703, Name: "Arik", SpawnX: 25404, SpawnY: 54.1, SpawnZ: 15726})
 	f.tessa = f.tw.add(4, &entity.NPC{ServerID: 704, Name: "Tessa", SpawnX: 25404, SpawnY: 54.1, SpawnZ: 15724})
 	f.brin = f.tw.add(5, &entity.NPC{ServerID: 705, Name: "Brin", SpawnX: 25402, SpawnY: 54.1, SpawnZ: 15726})
-	choice := func(paths ...string) string {
+	f.trainer = f.tw.add(6, &entity.NPC{ServerID: 706, Name: "Trainer", SpawnX: 25402, SpawnY: 54.1, SpawnZ: 15724})
+	choice := func(fors ...string) string {
 		var opts []string
 		for i, a := range pathRewardAnswers {
 			o := fmt.Sprintf(`{"answer":%q,"says":"It is yours."`, a)
-			if i < len(paths) && paths[i] != "" {
-				o += fmt.Sprintf(`,"path":%q`, paths[i])
+			if i < len(fors) && fors[i] != "" {
+				o += fmt.Sprintf(`,"for":%q`, fors[i])
 			}
 			opts = append(opts, o+"}")
 		}
 		return `{"ask":"Which do you take?","options":[` + strings.Join(opts, ",") + `]}`
 	}
+	pick := `{"ask":"Which do you take?","options":[{"answer":"The Mark","path":"Burning Mark"},{"answer":"The Shard","path":" Ice Shard "}]}`
 	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel) VALUES
-		(?, 'Specialization', 1, 'Trainer', 20, 60), (?, 'Specialization again', 1, 'Trainer', 25, 60),
-		(?, 'The Reward, Level 30', 1, 'Arik', 30, 60), (?, 'The Old Reward, Level 30', 1, 'Tessa', 30, 60),
-		(?, 'The Named Reward, Level 30', 1, 'Brin', 30, 60)`,
-		qPathL20, qPathL20Again, qPathReward, qPathUntagged, qPathAllNamed)
-	pick20 := `{"ask":"Choose your path.","options":[{"answer":"Burning Mark","path":"Burning Mark"},` +
-		`{"answer":"Ice Shard","path":" ice shard "},{"answer":"Secure","path":"Secure"},{"answer":"Both","path":"Burning Mark, Ice Shard"}]}`
+		(?, 'Specialization', 1, 'Nobody', 20, 60), (?, 'The Reward, Level 30', 1, 'Nobody', 30, 60),
+		(?, 'The Reward, Level 40', 1, 'Nobody', 40, 60), (?, 'The Reward, Level 49', 1, 'Arik', 49, 60),
+		(?, 'The Old Reward, Level 49', 1, 'Tessa', 49, 60), (?, 'The One Path Reward', 1, 'Brin', 49, 60)`,
+		qPathL20, qPathL30, qPathL40, qPathReward, qPathUntagged, qPathOneFor)
 	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, choices) VALUES
-		(?, 1, 'talk', 'Trainer', 'Choose your path.', ?), (?, 1, 'talk', 'Trainer', 'Choose your path.', ?),
-		(?, 1, 'talk', 'Arik', 'Choose your reward.', ?), (?, 1, 'talk', 'Tessa', 'Choose your reward.', ?),
-		(?, 1, 'talk', 'Brin', 'Choose your reward.', ?)`,
-		qPathL20, pick20, qPathL20Again, pick20,
-		qPathReward, choice("Burning Mark", "Burning Mark", "Ice Shard", "Ice Shard", ""), qPathUntagged, choice(),
-		qPathAllNamed, choice("Burning Mark", "Burning Mark", "Ice Shard", "Ice Shard", "Ice Shard"))
+		(?, 1, 'talk', 'Trainer', 'Choose.', ?), (?, 1, 'talk', 'Trainer', 'Choose.', ?), (?, 1, 'talk', 'Trainer', 'Choose.', ?),
+		(?, 1, 'talk', 'Arik', 'Choose.', ?), (?, 1, 'talk', 'Tessa', 'Choose.', ?), (?, 1, 'talk', 'Brin', 'Choose.', ?)`,
+		qPathL20, pick, qPathL30, pick, qPathL40, pick,
+		qPathReward, choice("Burning Mark", "ice shard", "Ice Shard, mixed", "Burning Mark, MIXED", ""),
+		qPathUntagged, choice(),
+		qPathOneFor, choice("Burning Mark", "Burning Mark", "Burning Mark", "Burning Mark", "Burning Mark"))
 	f.qe.ReloadQuests()
 	return f
 }
 
-// picked sets the character's finished path quests, each "quest:picks@updated", and gives it the
-// reward quests to do.
+// picked sets the character's finished path quests, each "quest:picks" (picks "" for a quest done
+// before picks were kept), and gives it the level 49 rewards to do.
 func (f *pathRewardRig) picked(rows ...string) {
 	f.t.Helper()
 	f.exec(`DELETE FROM charquests WHERE serverid = ?`, f.sid)
 	for _, r := range rows {
 		var quest int
-		var picks, updated string
-		head, at, _ := strings.Cut(r, "@")
-		q, p, _ := strings.Cut(head, ":")
+		q, picks, _ := strings.Cut(r, ":")
 		fmt.Sscan(q, &quest)
-		picks, updated = strings.ReplaceAll(p, ";", ", "), at
-		f.exec(`INSERT INTO charquests (serverid, questid, step, count, done, slot, updated, picks) VALUES (?, ?, 0, 0, 1, 0, ?, ?)`,
-			f.sid, quest, updated, picks)
+		f.exec(`INSERT INTO charquests (serverid, questid, step, count, done, slot, updated, picks) VALUES (?, ?, 0, 0, 1, 0, '', ?)`,
+			f.sid, quest, picks)
 	}
 	f.qe.ReloadCharacter(f.sid)
-	for _, q := range []int{qPathReward, qPathUntagged, qPathAllNamed} {
+	for _, q := range []int{qPathReward, qPathUntagged, qPathOneFor} {
 		if msg, err := f.qe.SetCharacterQuest(f.sid, q, QuestGive, 0); err != nil {
 			f.t.Fatalf("%s %v", msg, err)
 		}
@@ -120,18 +116,22 @@ func (f *pathRewardRig) wantAsked(what string, npc uint32, want ...int) {
 	}
 }
 
-// A reward step whose options name paths asks the character its own path's (the level 20 pick's,
-// named in any case) and the option naming none; the pick is kept as the option's own index. A
-// path no option names is asked the one naming none, and every option where none is left to it.
-// The controls: a character of no known path (its pick not kept, or no path quest) is asked every
-// option, as before; a pick of an option naming two paths says no path.
-func TestAPathRewardOffersTheCharactersOwnPath(t *testing.T) {
+// one character's picks at 20, 30 and 40: "0" the Burning Mark path's, "1" the Ice Shard path's
+func picks3(at20, at30, at40 string) []string {
+	return []string{fmt.Sprintf("%d:1:%s", qPathL20, at20), fmt.Sprintf("%d:1:%s", qPathL30, at30), fmt.Sprintf("%d:1:%s", qPathL40, at40)}
+}
+
+// The level 49 reward asks what the 20, 30 and 40 picks earned (jibrish, 2026-12-07; Prima's
+// specialized and non-specialized 49s): every pick of one path, that path's specialized ability or
+// the other path's weaker one; picks of both paths, the weaker one of each; the option for no one
+// in particular always. The pick is kept as the option's own index.
+func TestThe49RewardAsksWhatThePathPicksEarned(t *testing.T) {
 	f := newPathRewardRig(t)
 
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20))
-	f.wantAsked("the Ice Shard path", f.arik, 2, 3, 4)
+	f.picked(picks3("0", "0", "0")...)
+	f.wantAsked("every pick of the Burning Mark path", f.arik, 0, 3, 4)
 	f.tw.talk(f.arik)
-	f.tw.pick(boxID(f.msgs()), 1) // the second asked: Ice Shard and the staff, the step's option 3
+	f.tw.pick(boxID(f.msgs()), 1) // the second asked: the other path's weaker one, the step's option 3
 	if s, d := f.progress(qPathReward); s != 0 || d != 1 {
 		t.Fatalf("the reward picked: step %d done %d", s, d)
 	}
@@ -141,72 +141,74 @@ func TestAPathRewardOffersTheCharactersOwnPath(t *testing.T) {
 		t.Errorf("the pick kept %q, want the step's own option 3 (1:3)", picks)
 	}
 
-	f.picked(fmt.Sprintf("%d:1:0@2026-12-01T00:00:00Z", qPathL20))
-	f.wantAsked("the Burning Mark path", f.arik, 0, 1, 4)
+	f.picked(picks3("1", "1", "1")...)
+	f.wantAsked("every pick of the Ice Shard path", f.arik, 1, 2, 4)
 
-	f.picked(fmt.Sprintf("%d:@2026-12-01T00:00:00Z", qPathL20)) // done before picks were kept
-	f.wantAsked("no path known", f.arik, 0, 1, 2, 3, 4)
+	f.picked(picks3("0", "0", "1")...)
+	f.wantAsked("picks of both paths (Burning Mark at 20 and 30, Ice Shard at 40)", f.arik, 2, 3, 4)
 
-	f.picked() // no path quest at all (a character moved from another server without its rows)
-	f.wantAsked("no path quest", f.arik, 0, 1, 2, 3, 4)
-
-	f.picked(fmt.Sprintf("%d:1:2@2026-12-01T00:00:00Z", qPathL20)) // Secure: no option of it here
-	f.wantAsked("a path the step names no option of", f.arik, 4)
-	f.wantAsked("a path no option is left to", f.brin, 0, 1, 2, 3, 4)
-
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20))
-	f.wantAsked("the Ice Shard path, every option named", f.brin, 2, 3, 4)
-
-	f.picked(fmt.Sprintf("%d:1:3@2026-12-01T00:00:00Z", qPathL20)) // an option of two paths
-	f.wantAsked("a pick of two paths", f.arik, 0, 1, 2, 3, 4)
+	f.picked(fmt.Sprintf("%d:1:1", qPathL20)) // only the level 20 done: a path of one pick
+	f.wantAsked("one pick, of the Ice Shard path", f.arik, 1, 2, 4)
 }
 
-// The data as written before, no option naming a path, is asked whole whatever the path.
-func TestAnUntaggedRewardIsAskedWhole(t *testing.T) {
+// A character whose picks are not known is asked every option, as before: a path quest done
+// before picks were kept, even beside kept ones, or no path quest done at all (one moved from
+// another server without its rows).
+func TestUnknownPicksAreAskedEveryOption(t *testing.T) {
 	f := newPathRewardRig(t)
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20))
-	f.wantAsked("untagged, of the Ice Shard path", f.tessa, 0, 1, 2, 3, 4)
+	f.picked(fmt.Sprintf("%d:", qPathL20), fmt.Sprintf("%d:1:0", qPathL30), fmt.Sprintf("%d:1:0", qPathL40))
+	f.wantAsked("the level 20 pick not kept", f.arik, 0, 1, 2, 3, 4)
 	f.picked()
-	f.wantAsked("untagged, no path", f.tessa, 0, 1, 2, 3, 4)
+	f.wantAsked("no path quest", f.arik, 0, 1, 2, 3, 4)
 }
 
-// The path is the last pick: the row saved last (a rehabilitator's change saves it), whatever the
-// quest's level.
-func TestThePathIsTheLastPick(t *testing.T) {
+// The level 20, 30 and 40 picks stay free: a step whose options say only "path" asks every one of
+// any character. The data as written before (no "for") is asked whole whatever the picks; and a
+// step that leaves a character no option for it asks every one.
+func TestThePathPicksAndOldDataAskEveryOption(t *testing.T) {
 	f := newPathRewardRig(t)
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20), fmt.Sprintf("%d:1:0@2026-12-05T00:00:00Z", qPathL20Again))
-	f.wantAsked("Burning Mark picked last", f.arik, 0, 1, 4)
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-06T00:00:00Z", qPathL20), fmt.Sprintf("%d:1:0@2026-12-05T00:00:00Z", qPathL20Again))
-	f.wantAsked("Ice Shard picked last", f.arik, 2, 3, 4)
+	f.picked(fmt.Sprintf("%d:1:0", qPathL20))
+	if msg, err := f.qe.SetCharacterQuest(f.sid, qPathL30, QuestGive, 0); err != nil {
+		t.Fatalf("%s %v", msg, err)
+	}
+	f.msgs()
+	f.tw.talk(f.trainer)
+	f.want(f.msgs(), "ask#*")
+	f.tw.talk(f.trainer)
+	if m := f.msgs(); len(m) == 0 || !strings.HasSuffix(m[len(m)-1], ":Which do you take?|The Mark|The Shard") {
+		t.Errorf("the level 30 pick of a Burning Mark character: %q, want both paths", m)
+	}
+
+	f.picked(picks3("0", "0", "0")...)
+	f.wantAsked("untagged, of one path", f.tessa, 0, 1, 2, 3, 4)
+	f.picked(picks3("0", "1", "1")...)
+	f.wantAsked("untagged, mixed", f.tessa, 0, 1, 2, 3, 4)
+	f.wantAsked("every option for one path alone, of a mixed character", f.brin, 0, 1, 2, 3, 4)
+	f.picked(picks3("0", "0", "0")...)
+	f.wantAsked("every option for one path alone, of that path", f.brin, 0, 1, 2, 3, 4)
 }
 
-// A pick of another path's option from a box asked before is not taken: the own path's are asked
-// again and the step stays to do.
-func TestAnotherPathsPickIsAskedAgain(t *testing.T) {
+// An option not for the character, picked from a box asked before, is not taken: the ones for it
+// are asked again and the step stays to do; a rehabilitator offers no other (offeredOptions).
+func TestAnOptionNotForTheCharacterIsAskedAgain(t *testing.T) {
 	f := newPathRewardRig(t)
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20))
+	f.picked(picks3("1", "1", "1")...)
 	f.qe.mu.Lock()
 	c := f.qe.charLocked(f.sid)
 	qu, cq := f.qe.cat.byID[qPathReward], c.quests[qPathReward]
-	f.qe.atNPCLocked(f.tw.s, f.tw.p, c, qu, cq, qu.First(), true, 0) // Burning Mark and the sword
+	f.qe.atNPCLocked(f.tw.s, f.tw.p, c, qu, cq, qu.First(), true, 0) // the Burning Mark path's specialized
 	f.qe.mu.Unlock()
-	const want = ":Which do you take?|Ice Shard and the sword|Ice Shard and the staff|Only the sword"
+	const want = ":Which do you take?|Shard, specialized|Mark, weaker|Only the staff"
 	if m := f.msgs(); len(m) == 0 || !strings.HasPrefix(m[len(m)-1], "ask#") || !strings.HasSuffix(m[len(m)-1], want) {
-		t.Errorf("another path's pick: %q, want the own path's asked again (%q)", m, want)
+		t.Errorf("an option not for it: %q, want those for it asked again (%q)", m, want)
 	}
 	if s, _ := f.progress(qPathReward); s != 1 {
-		t.Errorf("another path's pick did the step: step %d", s)
+		t.Errorf("an option not for it did the step: step %d", s)
 	}
-}
-
-// A path the Spell Archivist wrote into the book (a line's spell no quest gave) is the path asked,
-// over the quests' last pick: no other path's option could be picked past it (questpathpick.go).
-func TestTheArchivistsPathIsAsked(t *testing.T) {
-	f := newPathRewardRig(t)
-	f.exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast,
-		eqprequire, spellname, spelldesc) VALUES (?, 20, 0, 0, 16880, 2, 15, 1234, -5678, 1, 1, -1, 'Burning Mark', '')`, spBurningMarkQ)
-	f.exec(`INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide) VALUES (?, ?, 0, 0, -1, 0, -1)`,
-		f.sid, spBurningMarkQ)
-	f.picked(fmt.Sprintf("%d:1:1@2026-12-01T00:00:00Z", qPathL20))
-	f.wantAsked("the archivist's Burning Mark over the Ice Shard pick", f.arik, 0, 1, 4)
+	if got := fmt.Sprint(f.qe.offeredOptions(f.sid, qPathReward, 1)); got != "[false true true false true]" {
+		t.Errorf("offered to the rehabilitator's change: %s", got)
+	}
+	if got := f.qe.offeredOptions(f.sid, qPathUntagged, 1); got != nil {
+		t.Errorf("an untagged step offered %v, want every option (nil)", got)
+	}
 }

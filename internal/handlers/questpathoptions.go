@@ -2,60 +2,58 @@ package handlers
 
 import (
 	"github.com/eqoa/server/internal/database"
-	"github.com/eqoa/server/internal/entity"
 )
 
-// questpathoptions.go — a path reward quest offers the character's own path (jibrish, 2026-12-07:
-// the level 30, 40 and 49 path reward quests asked every player both paths' options, whichever
-// path they had taken, a cleric's 49 the heal path's abilities and the resist path's, each with
-// either weapon; "It should offer own path or a broken version of the other path if applicable.").
+// questpathoptions.go — the level 49 and 60 path rewards ask what the character's path picks
+// earned (jibrish, 2026-12-07: the path reward quests offered every player both paths' choices;
+// "It should offer own path or a broken version of the other path if applicable", then: "if a path
+// spell does the same thing but with lower values, only at 49 and [60]. So if a player picked path
+// 1 at level 20 and level 30, then path 2 at 40 - those would all be the normal spells. However,
+// since they were mixed, it would offer a weakened version of both paths at 49 and 60.").
 //
-// An option of a step's choice may name the path it is for (database.StepOption's Paths, the
-// choices column's "path"; tools/path_reward_tags_20261207.py names them on the class quests,
-// a path by its line's first spell as archivistPathLines has it). At a step whose options name
-// paths the character is asked its own path's options and those naming none; another path's are
-// not asked, and a pick of one (a box asked before the path was known) asks again. The path is:
+// The live game's rule (Prima's guide, 2003: every class's "Level 49 Specialized" and "Level 49
+// Non-Specialized" pair of each path; an Allakhazam player, 2005: "if you switch paths neither
+// spell will be specialized"): a character whose level 20, 30 and 40 picks were all of one path
+// took that path's specialized level 49 ability, one who mixed them the non-specialized ability
+// of each path. The non-specialized are the "weaker version": abilities of their own, of the same
+// kind and lower values (Boundless Mind's 540 power to Infinite Mind's 640). Ours, by jibrish's
+// word: one of a single path may take instead the other path's weaker one. Level 60 likewise (a
+// path's epic abilities to its specialists, the specialized 49s, the "Broken" path's, to the
+// rest: SOE's plan of 2005-08-29, the 2010 guides' lists).
 //
-//   - the one the Spell Archivist wrote into the book (a spell of one of the class's lines no
-//     quest of the character gave, as questpathpick.go reads it): no other path's option could
-//     be picked past it (pathPickRefusedLocked);
-//   - else the path of the option the character picked last (charquests.picks; the row saved
-//     last, then the quest of the higher level) of those naming one path: the level 20 class
-//     quest's pick, a level 30 or 40 reward's, or the rehabilitator's change of one.
-//
-// An option the tool could not place (a spell of no line) names none and is asked of every path.
-// When that leaves the character no option to pick but a stay (its path named by none, as a
-// paladin's level 20 third path at a reward of the other two), every option is asked. When the
-// path is not known (an old character whose picks were not kept, one moved from another server
-// without them, one whose city's level 20 quest asked no pick and that has picked no reward
-// since), every option is asked, as before; so is every option of a step none of whose options
-// names a path (the data as it was). "A broken version of the other path" would be an option of
-// a weaker record naming the paths of those it is for; none exists yet (the tool lists any it
-// finds), so a step is asked its own path's options only.
+// The data says it (database.StepOption): an option's "path" is the path a pick of it is of (the
+// level 20, 30 and 40 picks, which stay free: nothing is asked by it), its "for" who is asked it
+// (path names, and MixedPaths for one whose picks were of two). tools/path_reward_tags_20261207.py
+// writes both on the class path quests. A character's standing is read off its kept picks
+// (charquests.picks) at every step it passed whose options name a path. When it is not known (a
+// step passed with no pick kept: a character of before picks were kept, one moved from another
+// server without them; or no such step passed at all), every option is asked, as before; so is
+// every option of a step none of whose options says "for" (the data as it was), and every option
+// when none but a stay is for the character (a step its data leaves no option for it).
 
-// shownOptionsLocked is which of a step's options p is asked, by index; nil when every one is
-// (no option names a path, p's path is not known, or none but a stay is for it). Must be called
-// with q.mu held: it may read p's book.
-func (q *QuestEngine) shownOptionsLocked(p *entity.Player, c *questChar, st *database.QuestStep) []bool {
+// shownOptionsLocked is which of a step's options c is asked, by index; nil when every one is (no
+// option says "for", c's standing is not known, or none but a stay is for it). Must be called with
+// q.mu held.
+func (q *QuestEngine) shownOptionsLocked(c *questChar, st *database.QuestStep) []bool {
 	if st == nil {
 		return nil
 	}
 	opts := st.Choices.Options
-	named := false
+	asks := false
 	for i := range opts {
-		named = named || len(opts[i].Paths) > 0
+		asks = asks || len(opts[i].For) > 0
 	}
-	if !named {
+	if !asks {
 		return nil
 	}
-	path, ok := q.charPathLocked(p, c)
+	standing, ok := q.pathStandingLocked(c)
 	if !ok {
 		return nil
 	}
 	shown := make([]bool, len(opts))
 	pickable := false
 	for i := range opts {
-		shown[i] = opts[i].ForPath(path)
+		shown[i] = opts[i].OfferedTo(standing)
 		pickable = pickable || shown[i] && !opts[i].Stay
 	}
 	if !pickable {
@@ -64,92 +62,68 @@ func (q *QuestEngine) shownOptionsLocked(p *entity.Player, c *questChar, st *dat
 	return shown
 }
 
-// charPathLocked is the character's path (the file's doc): the archivist's, else its last pick
-// of an option naming one path; false when neither is known. Must be called with q.mu held.
-func (q *QuestEngine) charPathLocked(p *entity.Player, c *questChar) (string, bool) {
-	if name, ok := q.archivistPathLocked(p); ok {
-		return name, true
-	}
+// pathStandingLocked is c's path standing (the file's doc): the paths of its kept picks at every
+// step it passed whose options name a path; false when one of those steps kept no pick, or none
+// was passed. Must be called with q.mu held.
+func (q *QuestEngine) pathStandingLocked(c *questChar) (database.PathStanding, bool) {
 	if c == nil {
-		return "", false
+		return database.PathStanding{}, false
 	}
-	type pick struct {
-		path    string
-		updated string
-		level   int
-		quest   int
-		step    int
-	}
-	var last *pick
-	later := func(a, b *pick) bool {
-		switch {
-		case a.updated != b.updated:
-			return a.updated > b.updated
-		case a.level != b.level:
-			return a.level > b.level
-		case a.quest != b.quest:
-			return a.quest > b.quest
-		}
-		return a.step > b.step
-	}
+	paths := map[string]string{} // key -> the name as written first
 	for id, cq := range c.quests {
 		qu := q.cat.byID[id]
-		if qu == nil || cq == nil || cq.Picks == "" {
+		if qu == nil || cq == nil {
 			continue
 		}
-		for step, k := range database.ParsePicks(cq.Picks) {
-			st := qu.Step(step)
-			if st == nil || k < 0 || k >= len(st.Choices.Options) || !passed(*cq, step) {
+		picks := database.ParsePicks(cq.Picks)
+		for i := range qu.Steps {
+			st := &qu.Steps[i]
+			if !pathStep(st) || !passed(*cq, st.Step) {
 				continue
 			}
-			o := &st.Choices.Options[k]
-			if len(o.Paths) != 1 { // none, or an option for more than one path: says no path
-				continue
+			k, ok := picks[st.Step]
+			if !ok || k < 0 || k >= len(st.Choices.Options) {
+				return database.PathStanding{}, false // passed before picks were kept: not known
 			}
-			pk := &pick{path: o.Paths[0], updated: cq.Updated, level: qu.MinLevel, quest: qu.ID, step: step}
-			if last == nil || later(pk, last) {
-				last = pk
+			if p := st.Choices.Options[k].Path; p != "" {
+				if _, seen := paths[database.PathKey(p)]; !seen {
+					paths[database.PathKey(p)] = p
+				}
 			}
 		}
 	}
-	if last == nil {
-		return "", false
+	switch len(paths) {
+	case 0:
+		return database.PathStanding{}, false
+	case 1:
+		for _, p := range paths {
+			return database.PathStanding{Path: p}, true
+		}
 	}
-	return last.path, true
+	return database.PathStanding{Mixed: true}, true
 }
 
-// archivistPathLocked is the path the Spell Archivist wrote into p's book, named by its line's
-// first spell (archivistPathLines): the line of the book's spells of the class's lines that no
-// quest of the character gave (spellsKeptButLocked, as pathPickRefusedLocked reads them); false
-// for none, or for spells of two lines. Must be called with q.mu held.
-func (q *QuestEngine) archivistPathLocked(p *entity.Player) (string, bool) {
-	if p == nil || q.spells == nil || len(archivistPathLines[p.Class]) == 0 {
-		return "", false
-	}
-	book, err := q.spells.GetCharacterSpells(p.CharServerID)
-	if err != nil {
-		return "", false
-	}
-	var kept map[int]bool
-	line := -1
-	for _, e := range book {
-		k, is := pathLineOf(p.Class, e.Pattern.SpellName)
-		if !is {
-			continue
+// pathStep is whether a step's options name the paths they are of (a path quest's pick).
+func pathStep(st *database.QuestStep) bool {
+	for i := range st.Choices.Options {
+		if st.Choices.Options[i].Path != "" {
+			return true
 		}
-		if kept == nil {
-			kept = q.spellsKeptButLocked(p.CharServerID, p.Class, 0, 0)
-		}
-		if kept[e.Pattern.SpellID] {
-			continue
-		}
-		if line >= 0 && line != k {
-			return "", false
-		}
-		line = k
 	}
-	if line < 0 {
-		return "", false
+	return false
+}
+
+// offeredOptions is which options of a quest's step the character is asked (shownOptionsLocked),
+// nil for every one: a rehabilitator's change of a pick offers no other (rehab.go).
+func (q *QuestEngine) offeredOptions(serverID uint32, questID, step int) []bool {
+	if q == nil {
+		return nil
 	}
-	return archivistPathLines[p.Class][line][0], true
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	qu := q.cat.byID[questID]
+	if qu == nil {
+		return nil
+	}
+	return q.shownOptionsLocked(q.charLocked(serverID), qu.Step(step))
 }

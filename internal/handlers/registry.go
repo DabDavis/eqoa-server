@@ -654,7 +654,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	spellbookHandler := NewSpellbookHandler(gameWorld, spellStore)
 	spellbookHandler.SetInventory(invStore)
 	// (an art whose required equipment the hands do not hold is refused; the
-	// player switches by hand: entity/workbookmore.go equipRefusal)
+	// player switches by hand, entity/workbookmore.go equipRefusal, or asks
+	// for Auto Weapon Swap's own weapon sets: gearauto.go)
+	spellbookHandler.SetAutoWeaponSwap(equipHandler.AutoSetFor)
 	spellbookHandler.RegisterHandlers(r)
 
 	// Register the world-load handler (0x0049). This is what re-describes the

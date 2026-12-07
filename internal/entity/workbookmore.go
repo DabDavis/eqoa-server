@@ -350,21 +350,29 @@ func handEmpty(t byte) bool { return t == 0 || t == 11 }
 // equipFits reports whether the player's hands hold what a spell's required
 // equipment names (any one of its codes).
 func equipFits(p *Player, req string) bool {
+	return HandsFit(req, p.PrimaryType, p.SecondaryType, p.Shield != 0)
+}
+
+// HandsFit reports whether hands holding weapons of these attack types (0 for
+// none), and a shield or not, hold what a spell's required equipment names
+// (any one of its codes): equipFits for hands not yet taken up, as Auto Weapon
+// Swap looks at a weapon set before it takes it up (handlers/gearauto.go).
+func HandsFit(req string, primary, secondary byte, shield bool) bool {
 	for _, tok := range strings.Split(strings.ToUpper(req), ",") {
 		switch tok = strings.TrimSpace(tok); tok {
 		case "", "ANY":
 			return true
 		case "SHIELD":
-			if p.Shield != 0 {
+			if shield {
 				return true
 			}
 		case "NONE":
-			if handEmpty(p.PrimaryType) && handEmpty(p.SecondaryType) {
+			if handEmpty(primary) && handEmpty(secondary) {
 				return true
 			}
 		default:
 			for _, t := range equipCodes[tok] {
-				if p.PrimaryType == t || p.SecondaryType == t {
+				if primary == t || secondary == t {
 					return true
 				}
 			}
@@ -381,6 +389,9 @@ func equipFits(p *Player, req string) bool {
 // switch manually to use those abilities if they dont have the correct
 // weapon"; from 2026-11-01 until then handlers/handswitch.go switched them
 // from the pack, petition 5161's Cleave taking a No Dachi off for a club).
+// The one exception is the player's own choice: with vanilla's Auto Weapon
+// Swap on, the first of its own weapon sets that holds them is taken up
+// before the cast (handlers/gearauto.go), and this refuses only when none does.
 func equipRefusal(p *Player, req, spell string) string {
 	if equipFits(p, req) {
 		return ""

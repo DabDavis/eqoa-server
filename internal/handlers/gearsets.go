@@ -311,6 +311,10 @@ func (h *EquipHandler) HandleUseWeaponSet(sess *session.Session, msg *protocol.M
 	mem := h.gearSwapOf(serverID)
 	mem.mu.Lock()
 	defer mem.mu.Unlock()
+	if !mem.due(h.clock()) {
+		log.Printf("UseWeaponSet: serverID=%d set %d within %v of the last set taken up: let go", serverID, set, gearSwapCooldown)
+		return nil
+	}
 	items, err := h.inventoryStore.GetCharacterItems(serverID)
 	if err != nil {
 		log.Printf("UseWeaponSet: loading items for serverID=%d: %v", serverID, err)
@@ -323,15 +327,24 @@ func (h *EquipHandler) HandleUseWeaponSet(sess *session.Session, msg *protocol.M
 		h.restoreHands(sess, player, serverID, items, set, was)
 		return nil
 	}
+	h.takeUpRemembered(sess, player, serverID, mem, items, set)
+	return nil
+}
+
+// takeUpRemembered takes set up (takeUpSet) and, when that changed the hands,
+// remembers it and the hands before it for Weapon Swap Back (gearswap.go).
+// Must be called with mem.mu held.
+func (h *EquipHandler) takeUpRemembered(sess *session.Session, player *entity.Player, serverID uint32, mem *gearSwap, items []database.CharInventoryEntry, set int) {
+	before := wornHands(inventoryRows(items))
 	h.takeUpSet(sess, player, serverID, items, set)
-	if items, err = h.inventoryStore.GetCharacterItems(serverID); err != nil {
+	items, err := h.inventoryStore.GetCharacterItems(serverID)
+	if err != nil {
 		log.Printf("UseWeaponSet: loading items for serverID=%d: %v", serverID, err)
-		return nil
+		return
 	}
 	if after := wornHands(inventoryRows(items)); !sameHands(before, after) {
 		mem.remember(set, before, after)
 	}
-	return nil
 }
 
 // takeUpSet puts set (bareHands: none) in the hands, as UseGearSet asks.

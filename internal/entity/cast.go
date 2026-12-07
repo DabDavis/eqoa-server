@@ -1089,10 +1089,11 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 // the spell names weapons the player's hands do not hold (the workbook's
 // required equipment, workbookmore.go), and nothing else (its target, its
 // range, power, the ability's lockout, the arts' cooldown, another cast on)
-// would refuse it or let it go. Only the balance's simulated fights act on it
-// (balancesim.go handsFor: a player who switches by hand); the server never
-// switches a player's hands for a cast since 2026-11-15 (handlers/takeoff.go),
-// StartCast refuses it (equipRefusal).
+// would refuse it or let it go. The balance's simulated fights act on it
+// (balancesim.go handsFor: a player who switches by hand), and so does a
+// player's Auto Weapon Swap (handlers/gearauto.go: one of its own weapon sets
+// taken up); otherwise the server never switches a player's hands for a cast
+// since 2026-11-15 (handlers/takeoff.go), StartCast refuses it (equipRefusal).
 func (w *World) CastWantsHands(sess *session.Session, spell CastSpell, targetObjectID uint32, now time.Time) bool {
 	if spell.Def.ReqEquip == "" {
 		return false

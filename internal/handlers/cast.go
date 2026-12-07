@@ -13,10 +13,11 @@ import (
 
 // handleUseSkill is 0x0032, Send0032 (viclient.cpp 15416): the ability
 // stamp, the hotbar slot (VIAbility's m_slot, not its display index) and the
-// target as the client has it, 0xFFFFFFFF for none. CLIENT checks nothing
-// before sending one (no power, lockout, range or scope test anywhere), so
-// the World does it all (entity/cast.go). A slot with no spell on it is let
-// go unanswered.
+// target as the client has it, 0xFFFFFFFF for none; vanilla's Auto Weapon
+// Swap adds a byte after it (gearauto.go), which a PS2 never sends. CLIENT
+// checks nothing before sending one (no power, lockout, range or scope test
+// anywhere), so the World does it all (entity/cast.go). A slot with no spell
+// on it is let go unanswered.
 func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.Message) error {
 	if h.gameWorld == nil || h.store == nil {
 		return nil
@@ -30,6 +31,9 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 	_, _ = r.ReadUint32() // the stamp
 	slot, _ := r.ReadByte()
 	target, _ := r.ReadUint32()
+	// vanilla's one byte after the target alone: the reference server's live S2
+	// puts an 11-byte record of the pad there, which no patch of ours sends
+	auto := len(data) == 10 && data[9]&useSkillAutoSwap != 0
 	p := h.gameWorld.SessionPlayer(sess)
 	if p == nil {
 		return nil
@@ -60,6 +64,7 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 	spell := h.areaOf(castSpellRow(cast, row)) // spellarea.go
 	h.recastGroupOf(&spell, book)              // its recast group's spells (entity/recastgroup.go)
 	if spell.Def.Reagent == "" || spell.Def.ReagentCount <= 0 {
+		h.autoSwapFor(sess, p, &spell, target, auto)
 		h.gameWorld.StartCast(sess, spell, target, time.Now())
 		return nil
 	}
@@ -69,10 +74,22 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 	if !ok {
 		return nil
 	}
+	h.autoSwapFor(sess, p, &spell, target, auto)
 	if h.gameWorld.StartCast(sess, spell, target, time.Now()) {
 		h.takeReagent(sess, p, held, spell.Def.ReagentCount)
 	}
 	return nil
+}
+
+// autoSwapFor takes up the weapon set an art's required equipment wants
+// (gearauto.go) when the player asked for Auto Weapon Swap (auto) and that
+// alone would refuse the art (entity's CastWantsHands). Any other cast keeps
+// its hands, and StartCast answers it as before.
+func (h *SpellbookHandler) autoSwapFor(sess *session.Session, p *entity.Player, spell *entity.CastSpell, target uint32, auto bool) {
+	if !auto || h.autoSet == nil || spell.Def.ReqEquip == "" || !h.gameWorld.CastWantsHands(sess, *spell, target, time.Now()) {
+		return
+	}
+	h.autoSet(sess, p, spell.Def.ReqEquip)
 }
 
 // recastGroupOf gives the cast its recast group (table spellrecastgroup) and the

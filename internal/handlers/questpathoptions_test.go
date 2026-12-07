@@ -13,7 +13,9 @@ import (
 // "path" on each option, asked of everyone); a level 49 reward at Arik of each path's specialized
 // ability for its specialists, each path's weaker one for the other path's and the mixed, and an
 // option for no one in particular (10041); the same reward at Tessa as written before, no option
-// saying "for" (10042); and at Brin every option for the Burning Mark path alone (10043). The data
+// saying "for" (10042); at Brin every option for the Burning Mark path alone (10043); and at Ruddish
+// a level 60 epic's ability, seven options as the tool leaves one: each path's two epic abilities for
+// its specialists, each path's 49 specialized for the mixed, a third for everyone (10047). The data
 // is made up.
 const (
 	qPathL20      = 10040
@@ -22,13 +24,17 @@ const (
 	qPathOneFor   = 10043
 	qPathL30      = 10045
 	qPathL40      = 10046
+	qPathEpic     = 10047
 )
+
+var epicAnswers = []string{"Mark epic one", "Mark epic two", "Shard epic one", "Shard epic two", "Mark 49 specialized",
+	"Shard 49 specialized", "The third"}
 
 var pathRewardAnswers = []string{"Mark, specialized", "Shard, specialized", "Mark, weaker", "Shard, weaker", "Only the staff"}
 
 type pathRewardRig struct {
 	*questFixture
-	arik, tessa, brin, trainer uint32
+	arik, tessa, brin, trainer, ruddish uint32
 }
 
 func newPathRewardRig(t *testing.T) *pathRewardRig {
@@ -39,6 +45,7 @@ func newPathRewardRig(t *testing.T) *pathRewardRig {
 	f.tessa = f.tw.add(4, &entity.NPC{ServerID: 704, Name: "Tessa", SpawnX: 25404, SpawnY: 54.1, SpawnZ: 15724})
 	f.brin = f.tw.add(5, &entity.NPC{ServerID: 705, Name: "Brin", SpawnX: 25402, SpawnY: 54.1, SpawnZ: 15726})
 	f.trainer = f.tw.add(6, &entity.NPC{ServerID: 706, Name: "Trainer", SpawnX: 25402, SpawnY: 54.1, SpawnZ: 15724})
+	f.ruddish = f.tw.add(7, &entity.NPC{ServerID: 707, Name: "Ruddish", SpawnX: 25403, SpawnY: 54.1, SpawnZ: 15727})
 	choice := func(fors ...string) string {
 		var opts []string
 		for i, a := range pathRewardAnswers {
@@ -63,6 +70,18 @@ func newPathRewardRig(t *testing.T) *pathRewardRig {
 		qPathReward, choice("Burning Mark", "ice shard", "Ice Shard, mixed", "Burning Mark, MIXED", ""),
 		qPathUntagged, choice(),
 		qPathOneFor, choice("Burning Mark", "Burning Mark", "Burning Mark", "Burning Mark", "Burning Mark"))
+	var epic []string
+	for i, a := range epicAnswers {
+		o := fmt.Sprintf(`{"answer":%q,"spells":"%d"`, a, 900+i)
+		if fr := []string{"Burning Mark", "Burning Mark", "Ice Shard", "Ice Shard", "mixed", "mixed", ""}[i]; fr != "" {
+			o += fmt.Sprintf(`,"for":%q`, fr)
+		}
+		epic = append(epic, o+"}")
+	}
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel) VALUES (?, 'The Epic Reward', 1, 'Ruddish', 60, 60)`,
+		qPathEpic)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, choices) VALUES (?, 1, 'talk', 'Ruddish', 'Choose.', ?)`,
+		qPathEpic, `{"ask":"Which do you take?","options":[`+strings.Join(epic, ",")+`]}`)
 	f.qe.ReloadQuests()
 	return f
 }
@@ -80,7 +99,7 @@ func (f *pathRewardRig) picked(rows ...string) {
 			f.sid, quest, picks)
 	}
 	f.qe.ReloadCharacter(f.sid)
-	for _, q := range []int{qPathReward, qPathUntagged, qPathOneFor} {
+	for _, q := range []int{qPathReward, qPathUntagged, qPathOneFor, qPathEpic} {
 		if msg, err := f.qe.SetCharacterQuest(f.sid, q, QuestGive, 0); err != nil {
 			f.t.Fatalf("%s %v", msg, err)
 		}
@@ -107,9 +126,13 @@ func (f *pathRewardRig) asked(npc uint32) []string {
 
 func (f *pathRewardRig) wantAsked(what string, npc uint32, want ...int) {
 	f.t.Helper()
+	answers := pathRewardAnswers
+	if npc == f.ruddish {
+		answers = epicAnswers
+	}
 	var w []string
 	for _, i := range want {
-		w = append(w, pathRewardAnswers[i])
+		w = append(w, answers[i])
 	}
 	if got := f.asked(npc); strings.Join(got, "|") != strings.Join(w, "|") {
 		f.t.Errorf("%s: asked %q, want %q", what, got, w)
@@ -210,5 +233,31 @@ func TestAnOptionNotForTheCharacterIsAskedAgain(t *testing.T) {
 	}
 	if got := f.qe.offeredOptions(f.sid, qPathUntagged, 1); got != nil {
 		t.Errorf("an untagged step offered %v, want every option (nil)", got)
+	}
+}
+
+// The level 60 epic as the era had it (jibrish, 2026-12-07: "follow era"; TeamJosh's epic guide,
+// SOE 2005): every pick of one path, its two epic abilities and the third; picks of both paths (the
+// "Broken" path), the 49 specialized of each and the third. A character whose picks are not known is
+// asked every option as before, a PS2's box showing the first six, the options written before the
+// tool's.
+func TestThe60EpicAsksWhatThePathPicksEarned(t *testing.T) {
+	f := newPathRewardRig(t)
+	f.tw.p.Level = 60
+	f.picked(picks3("0", "0", "0")...)
+	f.wantAsked("the epic, every pick of the Burning Mark path", f.ruddish, 0, 1, 6)
+	f.picked(picks3("1", "1", "1")...)
+	f.wantAsked("the epic, every pick of the Ice Shard path", f.ruddish, 2, 3, 6)
+	f.picked(picks3("1", "0", "1")...)
+	f.wantAsked("the epic, picks of both paths", f.ruddish, 4, 5, 6)
+	f.picked()
+	f.wantAsked("the epic, no path known: a box of six", f.ruddish, 0, 1, 2, 3, 4, 5)
+	f.picked(picks3("0", "0", "0")...)
+	f.tw.talk(f.ruddish)
+	f.tw.pick(boxID(f.msgs()), 2) // the third, the step's option 6: past the six a box of the step shows
+	var picks string
+	f.db.QueryRow(`SELECT picks FROM charquests WHERE serverid = ? AND questid = ?`, f.sid, qPathEpic).Scan(&picks)
+	if s, d := f.progress(qPathEpic); s != 0 || d != 1 || picks != "1:6" {
+		t.Errorf("the third picked: step %d done %d picks %q, want done with 1:6", s, d, picks)
 	}
 }

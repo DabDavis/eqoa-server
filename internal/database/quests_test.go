@@ -230,6 +230,22 @@ func TestAChoiceOptionsPathAndFor(t *testing.T) {
 	if ps := ChoiceProblems(`{"options": [{"answer": "Bastion", "path": "Gleaming Bastion", "for": "Secure, mixed"}]}`, StepTalk); len(ps) != 0 {
 		t.Errorf("a path option has problems: %q", ps)
 	}
+	// a choice whose options say "for" keeps twelve (the era's 49 and 60 abilities of every path), others six
+	many := func(n int, extra string) string {
+		return `{"options": [` + strings.TrimSuffix(strings.Repeat(`{"answer": "a"`+extra+`}, `, n), ", ") + `]}`
+	}
+	if c, _ := ParseStepChoices(many(13, `, "for": "Secure"`)); len(c.Options) != MaxForStepOptions {
+		t.Errorf("%d options kept of thirteen saying \"for\"", len(c.Options))
+	}
+	if c, _ := ParseStepChoices(many(8, "")); len(c.Options) != MaxStepOptions {
+		t.Errorf("%d options kept of eight saying nothing", len(c.Options))
+	}
+	if ps := ChoiceProblems(many(12, `, "for": "mixed"`), StepTalk); len(ps) != 0 {
+		t.Errorf("twelve options saying \"for\": %q", ps)
+	}
+	if ps := ChoiceProblems(many(13, `, "for": "mixed"`), StepTalk); len(ps) != 1 || !strings.Contains(ps[0], "keeps 12") {
+		t.Errorf("thirteen options saying \"for\": %q", ps)
+	}
 }
 
 // A kill or loot step's other creatures (queststeptargets) are read with it,

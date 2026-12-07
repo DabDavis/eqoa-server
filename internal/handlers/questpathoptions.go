@@ -17,9 +17,13 @@ import (
 // took that path's specialized level 49 ability, one who mixed them the non-specialized ability
 // of each path. The non-specialized are the "weaker version": abilities of their own, of the same
 // kind and lower values (Boundless Mind's 540 power to Infinite Mind's 640). Ours, by jibrish's
-// word: one of a single path may take instead the other path's weaker one. Level 60 likewise (a
-// path's epic abilities to its specialists, the specialized 49s, the "Broken" path's, to the
-// rest: SOE's plan of 2005-08-29, the 2010 guides' lists).
+// word: one of a single path may take instead the other path's weaker one. Level 60 as the era had
+// it (jibrish, 2026-12-07: "follow era"; TeamJosh's epic guide, 2007; SOE's updates of 2005): a
+// path's two epic abilities to its specialists, the 49 specialized of each path to the "Broken"
+// path, a third to everyone. The tool adds the era's abilities a reward lacked, after the options
+// written before, so a choice may keep more than six (database.MaxForStepOptions): a character is
+// asked those for it, and one whose standing is not known every option, a PS2's box of six
+// showing the first, the options as they were.
 //
 // The data says it (database.StepOption): an option's "path" is the path a pick of it is of (the
 // level 20, 30 and 40 picks, which stay free: nothing is asked by it), its "for" who is asked it

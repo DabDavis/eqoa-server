@@ -1194,6 +1194,24 @@ func ParsePathNames(s string) []string {
 // Msg0034 shows six).
 const MaxStepOptions = 6
 
+// MaxForStepOptions is how many a choice whose options say "for" may keep: a
+// character is asked those for it, at most MaxStepOptions on the class path
+// rewards (tools/path_reward_tags_20261207.py), and one whose path picks are
+// not known the first its box shows, the options written before (jibrish,
+// 2026-12-07: the era's level 49 and 60 abilities of every path added).
+const MaxForStepOptions = 12
+
+// keptOptions is how many options of a choice are kept: MaxForStepOptions
+// when one says "for", else MaxStepOptions.
+func keptOptions(raw stepChoicesJSON) int {
+	for _, o := range raw.Options {
+		if strings.TrimSpace(o.For) != "" {
+			return MaxForStepOptions
+		}
+	}
+	return MaxStepOptions
+}
+
 // stepChoicesJSON is StepChoices as the choices column keeps it, an
 // option's items and spells written as the step's own columns have them.
 type stepChoicesJSON struct {
@@ -1221,7 +1239,7 @@ type stepChoicesJSON struct {
 // "patternid*count, ...", "spells": "id, ...", "cost": tunar taken, "skip":
 // steps passed over, "path": the class path it is of, "for": "who is asked it, comma separated"}]}
 // ("" none). Options past
-// MaxStepOptions and without an answer are left out (ChoiceProblems names
+// MaxStepOptions (MaxForStepOptions where one says "for") and without an answer are left out (ChoiceProblems names
 // them).
 func ParseStepChoices(s string) (StepChoices, error) {
 	if strings.TrimSpace(s) == "" {
@@ -1232,8 +1250,9 @@ func ParseStepChoices(s string) (StepChoices, error) {
 		return StepChoices{}, err
 	}
 	out := StepChoices{Ask: strings.TrimSpace(raw.Ask)}
+	keep := keptOptions(raw)
 	for _, o := range raw.Options {
-		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == MaxStepOptions {
+		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == keep {
 			continue
 		}
 		out.Options = append(out.Options, StepOption{Answer: strings.TrimSpace(o.Answer), Says: o.Says, Stay: o.Stay,
@@ -1264,7 +1283,9 @@ func ChoiceProblems(s, kind string) []string {
 	switch {
 	case len(raw.Options) == 0:
 		out = append(out, "its choice has no options")
-	case len(raw.Options) > MaxStepOptions:
+	case len(raw.Options) > keptOptions(raw) && keptOptions(raw) == MaxForStepOptions:
+		out = append(out, fmt.Sprintf("its choice has %d options: one whose options say \"for\" keeps %d", len(raw.Options), MaxForStepOptions))
+	case len(raw.Options) > keptOptions(raw):
 		out = append(out, fmt.Sprintf("its choice has %d options: the client shows %d", len(raw.Options), MaxStepOptions))
 	}
 	for i, o := range raw.Options {

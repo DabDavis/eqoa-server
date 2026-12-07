@@ -97,6 +97,9 @@ world:
   # held_rare_one_in: 500
   # held_level_window: 5
   # held_level_above: 2
+  # With held_look_drops off a held look drops nothing (plain or rare); only a name's own record
+  # of table npcheld still drops.
+  # held_look_drops: true
 
   # A monster's name and level, and nothing else, when a player presses the
   # talk button on it (square; Q on vanilla's keyboard) and it has nothing to

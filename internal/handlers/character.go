@@ -1111,6 +1111,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and to take its crash reports (crashreport.go): vanilla sends the one it
 	// kept of its last crash, a PS2 ignores it
 	SendCrashReportOffer(sess)
+	// and to keep its settings for the account (accountsettings.go): vanilla
+	// saves and loads them from its settings page, a PS2 ignores it
+	SendAccountSettingsOffer(sess)
 
 	// Any member invites into its group here (group.go): vanilla drops the
 	// leader-only rule, a PS2 ignores the offer

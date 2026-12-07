@@ -8,11 +8,11 @@ import (
 )
 
 // The worth of a condition: whole to 90%, sliding in a straight line to 80%
-// at 10%, and 80% below it, down to the last hit point.
+// at the X (25%), a tenth once X'd, nothing worn out (condition 0).
 func TestItemWorthCurve(t *testing.T) {
 	for _, c := range []struct{ cond, want float64 }{
-		{1, 1}, {0.95, 1}, {0.90, 1}, {0.5, 0.9}, {0.3, 0.85}, {0.25, 0.8375},
-		{0.1, 0.8}, {0.05, 0.8}, {0.0001, 0.8}, {0, 0.8},
+		{1, 1}, {0.95, 1}, {0.90, 1}, {0.5, 0.8 + 0.2*0.25/0.65}, {0.25, 0.8},
+		{0.2499, 0.10}, {0.01, 0.10}, {0.0001, 0.10}, {0, 0},
 	} {
 		if got := ItemWorth(c.cond); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("ItemWorth(%v) = %v, want %v", c.cond, got, c.want)
@@ -26,6 +26,13 @@ func TestItemWorthCurve(t *testing.T) {
 	}
 	if got := ItemCondition(250, 1000); got != 0.25 {
 		t.Errorf("ItemCondition(250, 1000) = %v", got)
+	}
+	// worn out: the last hit point wear leaves, which gives nothing
+	if got := ItemCondition(1, 1000); got != 0 || ItemWorth(got) != 0 {
+		t.Errorf("worn out: condition %v, worth %v", got, ItemWorth(got))
+	}
+	if got := ItemCondition(2, 1000); got != 0.002 || ItemWorth(got) != 0.10 {
+		t.Errorf("a hit point above worn out: condition %v, worth %v", got, ItemWorth(got))
 	}
 }
 
@@ -128,8 +135,8 @@ func TestWearStopsAtOneHitPoint(t *testing.T) {
 }
 
 // What an item lists counts at its condition's worth, rounded: the chest at
-// half (worth 0.9) gives AC 90 and STR 9; its penalty (INT -5) stays whole;
-// at a tenth of its hit points it gives 80%. The stats go out at the next tick.
+// half (worth 0.877) gives AC 88 and STR 9; its penalty (INT -5) stays whole;
+// X'd it gives a tenth, worn out nothing. The stats go out at the next tick.
 func TestAWornItemGivesItsWorth(t *testing.T) {
 	r := newWearRig(t)
 	if r.p.Gear.AC != 140 || r.p.Gear.Str != 10 || r.p.Gear.Int != -5 || r.p.Gear.MaxHP != 50 {
@@ -140,15 +147,22 @@ func TestAWornItemGivesItsWorth(t *testing.T) {
 	r.pieces[wearChestID].lose(5000) // to half
 	r.w.gearChangedLocked(r.p)
 	r.w.mu.Unlock()
-	if r.p.Gear.AC != 90+40 || r.p.Gear.Str != 9 || r.p.Gear.Int != -5 || !r.p.StatsDirty {
+	if r.p.Gear.AC != 88+40 || r.p.Gear.Str != 9 || r.p.Gear.Int != -5 || !r.p.StatsDirty {
 		t.Errorf("at half: AC %d STR %d INT %d, stats told %v", r.p.Gear.AC, r.p.Gear.Str, r.p.Gear.Int, r.p.StatsDirty)
 	}
 	r.w.mu.Lock()
-	r.pieces[wearChestID].lose(4000) // to a tenth
+	r.pieces[wearChestID].lose(4000) // to a tenth: X'd
 	r.w.gearChangedLocked(r.p)
 	r.w.mu.Unlock()
-	if r.p.Gear.AC != 80+40 || r.p.Gear.Str != 8 {
-		t.Errorf("at a tenth: AC %d STR %d", r.p.Gear.AC, r.p.Gear.Str)
+	if r.p.Gear.AC != 10+40 || r.p.Gear.Str != 1 {
+		t.Errorf("X'd: AC %d STR %d", r.p.Gear.AC, r.p.Gear.Str)
+	}
+	r.w.mu.Lock()
+	r.pieces[wearChestID].lose(5000) // worn out
+	r.w.gearChangedLocked(r.p)
+	r.w.mu.Unlock()
+	if r.hp(wearChestID) != 1 || r.p.Gear.AC != 40 || r.p.Gear.Str != 0 || r.p.Gear.Int != -5 {
+		t.Errorf("worn out: %d hit points, AC %d STR %d INT %d", r.hp(wearChestID), r.p.Gear.AC, r.p.Gear.Str, r.p.Gear.Int)
 	}
 }
 
@@ -163,7 +177,7 @@ func TestStatsFollowTheWorthsSteps(t *testing.T) {
 	if r.p.StatsDirty {
 		t.Error("a hit above 90% told the stats")
 	}
-	r.pieces[wearChestID].HP = 7800 // 78%: worth 97%, a step from 76% to 80%
+	r.pieces[wearChestID].HP = 7800 // 78%: worth 96%, a step from 75.4% to 78.6%
 	r.p.StatsDirty = false
 	r.w.wearArmourLocked(r.p, 400) // 33 off the chest: under a step
 	if r.p.StatsDirty {
@@ -234,8 +248,8 @@ func TestAMercsBodyNeverWears(t *testing.T) {
 	}
 }
 
-// A weapon's DMG rolls at its condition's worth: one at 5% of its hit points
-// rolls as a whole one of 80% of its DMG.
+// A weapon's DMG rolls at its condition's worth: one X'd rolls as a whole one
+// of a tenth of its DMG, one worn out as one of none.
 func TestAWornWeaponRollsAtItsWorth(t *testing.T) {
 	npc := &NPC{Level: 30}
 	mk := func(dmg int, cond float64) *Player {
@@ -243,10 +257,15 @@ func TestAWornWeaponRollsAtItsWorth(t *testing.T) {
 		p.Gear.WeaponDamage, p.Gear.WeaponCond = dmg, cond
 		return p
 	}
-	f1, l1, h1 := playerMeleeRoll(mk(1000, 0.05), npc)
-	f2, l2, h2 := playerMeleeRoll(mk(800, 1), npc)
+	f1, l1, h1 := playerMeleeRoll(mk(1000, 0.2), npc)
+	f2, l2, h2 := playerMeleeRoll(mk(100, 1), npc)
 	if f1 != f2 || l1 != l2 || h1 != h2 {
-		t.Errorf("worn 1000: %d %d-%d; whole 800: %d %d-%d", f1, l1, h1, f2, l2, h2)
+		t.Errorf("X'd 1000: %d %d-%d; whole 100: %d %d-%d", f1, l1, h1, f2, l2, h2)
+	}
+	f1, l1, h1 = playerMeleeRoll(mk(1000, 0), npc)
+	f2, l2, h2 = playerMeleeRoll(mk(0, 1), npc)
+	if f1 != f2 || l1 != l2 || h1 != h2 {
+		t.Errorf("worn out 1000: %d %d-%d; none: %d %d-%d", f1, l1, h1, f2, l2, h2)
 	}
 }
 

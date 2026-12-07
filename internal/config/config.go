@@ -472,7 +472,7 @@ type WorldConfig struct {
 	// wear the weapon that landed them (never a GM's, nor in duels, nor by spells or a death).
 	// ItemWearArmour and ItemWearWeapon are the rates, the hit points taken a root of the
 	// hit's damage (unset or 0: 1.64 and 0.92). Unset: off, nothing wears. An item's
-	// condition counts whatever this says (whole to 90%, 80% at 10% and below).
+	// condition counts whatever this says (whole to 90%, 80% at the X, a tenth X'd, 0 worn out).
 	ItemWear       bool    `yaml:"item_wear"`
 	ItemWearArmour float64 `yaml:"item_wear_armour"`
 	ItemWearWeapon float64 `yaml:"item_wear_weapon"`

@@ -545,6 +545,9 @@ type Player struct {
 	// at the next 2 s round: a cast's cost goes out with its start.
 	StatsDirty bool
 
+	// wear is its worn items' wear not yet written (durability.go)
+	wear playerWear
+
 	// What the GM's TEST menu sets (gmchannel.go), until the next login: the
 	// GM's own invisibility (no effect, so nothing breaks it), the body it
 	// shows (0 its own), and a player frozen where it stands.

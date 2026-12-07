@@ -308,6 +308,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		gameWorld.OnAmmoSpent(func(sess *session.Session, char uint32, kind int) { // a bow's arrow, a crossbow's bolt (ammo.go)
 			withItems(sess, func() { equipHandler.ammoSpent(sess, char, kind) })
 		})
+		// worn items' wear in combat (itemwear.go, entity/durability.go): not under the
+		// item hold, which a repair holds as it waits on these
+		gameWorld.OnItemWear(equipHandler.itemWear)
+		gameWorld.OnPlayerLeaving(gameWorld.FlushWearOf) // the last of it as a player leaves
 	}
 	interactHandler := NewInteractHandler(sessionMgr)
 	if gameWorld != nil {

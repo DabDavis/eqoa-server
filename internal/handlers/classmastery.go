@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -85,6 +86,11 @@ type ClassMasteryHandler struct {
 	// (database.SpellbookStore.IsLegacyMastery, legacyforms.go): not sold where
 	// the quality-of-life lock holds; nil, none does
 	legacyMastery func(id int) (bool, error)
+	// runs is each character's run of ranks asked and not yet answered
+	// (cmrun.go), by its serverid; runSeq numbers their boxes
+	runMu  sync.Mutex
+	runSeq uint32
+	runs   map[uint32]cmRunAsked
 }
 
 // NewClassMasteryHandler creates a new class mastery handler.
@@ -389,38 +395,62 @@ func (h *ClassMasteryHandler) buy(sess *session.Session, token uint32, id int) [
 	if p == nil {
 		return nil
 	}
-	if why := h.legacyRefusal(sess, id); why != "" {
-		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, why)
-		SendErrorMessage(sess, why)
+	before := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	res := h.buyRank(sess, p, id)
+	if res.Refusal != "" {
+		SendErrorMessage(sess, res.Refusal)
 		return nil
 	}
-	before := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	SendColoredChat(sess, fmt.Sprintf("You have bought %s for %d mastery points.", res.Rank.Name, res.Paid), 255, 255, 0)
+	h.rankBought(sess, p, res)
+	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	return append(h.listAgain(token, before, list), cmBoughtReply(token, res, list))
+}
+
+// buyRank is one purchase of rank id for the session's player, the window's
+// (buy) and a run's (cmrun.go) alike: an older form's rank refused where the
+// quality-of-life lock holds, then the World's purchase (its rules, its cost,
+// the stats again: entity.World.BuyCM), kept in the character's rows. A
+// refusal is logged and given back (res.Refusal), not said.
+func (h *ClassMasteryHandler) buyRank(sess *session.Session, p *entity.Player, id int) entity.CMResult {
+	if why := h.legacyRefusal(sess, id); why != "" {
+		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, why)
+		return entity.CMResult{Refusal: why}
+	}
 	res := h.gameWorld.BuyCM(sess, id, h.cmKnowsOf(p))
 	if res.Refusal != "" {
 		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, res.Refusal)
-		SendErrorMessage(sess, res.Refusal)
-		return nil
+		return res
 	}
 	if h.store != nil {
 		if err := h.store.BuyCM(p.CharServerID, database.OwnedCM{ID: id, Cost: res.Paid}, MasteryRow(res.Mastery)); err != nil {
 			log.Printf("ClassMastery: %s's purchase of %s not kept: %v", p.Name, res.Rank.Name, err)
 		}
 	}
-	SendColoredChat(sess, fmt.Sprintf("You have bought %s for %d mastery points.", res.Rank.Name, res.Paid), 255, 255, 0)
+	return res
+}
+
+// rankBought is what a rank bought (buyRank) does to the book, the window's
+// and a run's alike: the abilities it gives in, those it replaces out, and
+// which of them it took kept (cmtaken.go).
+func (h *ClassMasteryHandler) rankBought(sess *session.Session, p *entity.Player, res entity.CMResult) {
 	gives, takes := res.Rank.BookChange()
 	h.giveAbilities(sess, p, gives)
 	_, took := h.takeAbilitiesIDs(sess, p.CharServerID, takes)
 	h.noteTaken(p.CharServerID, []*entity.CMRank{res.Rank}, took) // cmtaken.go
-	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
-	bought := cmBig(func(w *buffer.Writer) {
+}
+
+// cmBoughtReply is Recv05 of a rank bought: the token, its id, the points after
+// it, the masteries' stats and the known flags of list.
+func cmBoughtReply(token uint32, res entity.CMResult, list []entity.CMEntry) []byte {
+	return cmBig(func(w *buffer.Writer) {
 		w.WriteByte(cmRespBought)
 		w.WriteUint32(token)
-		w.WriteUint32(uint32(id))
+		w.WriteUint32(uint32(res.Rank.ID))
 		w.WriteUint32(uint32(res.Mastery.Points))
 		w.WriteUint32(uint32(res.Mastery.Spent))
 		writeCMState(w, res.State, list)
 	})
-	return append(h.listAgain(token, before, list), bought)
 }
 
 // legacyRefusalLine is the refusal of an older form's rank where the

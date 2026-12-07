@@ -84,11 +84,50 @@ func TestCorpsePotionWeakensOnlyBeforeThePull(t *testing.T) {
 			if boss.MaxHP != want || boss.HP != want {
 				t.Fatalf("corpse has %d/%d HP, want %d/%d", boss.HP, boss.MaxHP, want, want)
 			}
-			popup := strings.Contains(strings.Join(f.msgs(), " "), "The potion weakens the corpse.")
+			msgs := f.msgs()
+			popup := false
+			for _, m := range msgs {
+				popup = popup || strings.HasPrefix(m, "ask#") && strings.Contains(m, "The potion weakens the corpse.")
+			}
 			if popup == engaged {
 				t.Fatalf("weaken popup = %v, already engaged = %v", popup, engaged)
 			}
+			if chat := hasMsg(msgs, "chat:The potion weakens the corpse."); chat != popup {
+				t.Fatalf("weaken chat line = %v, popup = %v: %q", chat, popup, msgs)
+			}
+			if hasMsg(msgs, "chat:An Ancient Corpse is already weakened.") {
+				t.Fatalf("an unweakened corpse was called weakened: %q", msgs)
+			}
 		})
+	}
+}
+
+// TestCorpsePotionSaysWhenAlreadyWeakened: a carrier who comes near again
+// after the potion took is told so in chat, and nothing more is done to the
+// corpse (Heirloom, 2026-12-07: the second walk up was silent).
+func TestCorpsePotionSaysWhenAlreadyWeakened(t *testing.T) {
+	f, _, potion := corpseQuestFixture(t)
+	boss := f.questCopies()[0]
+	unweakened := boss.MaxHP
+	f.own(potion, 1)
+	f.at(25403, 15725)
+	f.qe.checkNear()
+	if msgs := f.msgs(); boss.MaxHP != unweakened/2 || !hasMsg(msgs, "chat:The potion weakens the corpse.") {
+		t.Fatalf("first approach: %d/%d HP, messages %q", boss.HP, boss.MaxHP, msgs)
+	}
+	f.at(25503, 15725)
+	f.qe.checkNear()
+	f.at(25403, 15725)
+	f.qe.checkNear()
+	msgs := f.msgs()
+	if !hasMsg(msgs, "chat:An Ancient Corpse is already weakened.") {
+		t.Fatalf("second approach said nothing of the weakened corpse: %q", msgs)
+	}
+	if strings.Contains(strings.Join(msgs, " "), "The potion weakens the corpse.") {
+		t.Fatalf("second approach weakened it again: %q", msgs)
+	}
+	if boss.MaxHP != unweakened/2 || boss.HP != unweakened/2 {
+		t.Fatalf("corpse has %d/%d HP after the second approach, want %d", boss.HP, boss.MaxHP, unweakened/2)
 	}
 }
 

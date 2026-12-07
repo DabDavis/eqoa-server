@@ -41,12 +41,13 @@ import (
 //
 // What it gives (ItemWorth): every stat, AC, HP, power, resist, HoT and PoT
 // an item lists, and a weapon's DMG, whole down to 90% of its hit points,
-// then less to three quarters at the X (25%), and a tenth once X'd. Procs
-// keep working. A penalty an item lists (a stat below 0) stays whole.
+// then less in a straight line to 80% at 10% of them, and 80% below that: the
+// most wear ever takes is a fifth. Procs keep working. A penalty an item lists
+// (a stat below 0) stays whole.
 //
 // Hit points 0 on a row with a maximum is a row whose hit points were never
 // set (some old rows hold it), which the server has always counted whole, so
-// wear takes an item no lower than 1: "broken" is 1, still X'd and a tenth.
+// wear takes an item no lower than 1: "broken" is 1, still X'd, at 80%.
 //
 // The World keeps the worn items' hit points while they are worn (Gear.Pieces)
 // and writes those that changed through the handlers' hook (OnItemWear) at
@@ -103,13 +104,13 @@ func (w *World) Wear() WearRule {
 	return w.wear.rule
 }
 
-// The worth of an item's condition (jibrish's curve, 2026-12-07): whole down to
-// wearWholeAt, wearAtX at the X (CLIENT's mark below a quarter), wearXd below it.
+// The worth of an item's condition (jibrish, 2026-12-07: "only drop 20% from 90%
+// to 10%"): whole down to wearWholeAt, in a straight line to wearLeast at
+// wearLeastAt, wearLeast below it. CLIENT's X (below a quarter) changes nothing.
 const (
 	wearWholeAt = 0.90
-	wearXAt     = 0.25
-	wearAtX     = 0.75
-	wearXd      = 0.10
+	wearLeastAt = 0.10
+	wearLeast   = 0.80
 )
 
 // ItemCondition is an item's hit points over their most, 0 to 1: 1 for an
@@ -126,10 +127,10 @@ func ItemWorth(c float64) float64 {
 	switch {
 	case c >= wearWholeAt:
 		return 1
-	case c >= wearXAt:
-		return wearAtX + (1-wearAtX)*(c-wearXAt)/(wearWholeAt-wearXAt)
+	case c > wearLeastAt:
+		return wearLeast + (1-wearLeast)*(c-wearLeastAt)/(wearWholeAt-wearLeastAt)
 	}
-	return wearXd
+	return wearLeast
 }
 
 // worthStep is ItemWorth in whole percents: the stats are summed again when an

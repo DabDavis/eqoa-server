@@ -550,8 +550,8 @@ world:
   # taken a root of the hit's damage (unset or 0: 1.64 and 0.92; armour by
   # where it is worn, a shield twice). Never a GM's, nor in duels, nor by
   # spells or a death. Off (the default): nothing wears. A worn item's
-  # condition counts either way: whole to 90%, three quarters at the X
-  # (25%), a tenth below it.
+  # condition counts either way: whole to 90%, then down in a straight line
+  # to 80% at 10%, and 80% below that.
   # item_wear: false
   # item_wear_armour: 1.64
   # item_wear_weapon: 0.92

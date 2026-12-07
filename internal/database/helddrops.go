@@ -77,6 +77,11 @@ type HeldDrops struct {
 	// LevelBelow and LevelAbove the window of levelreqs around the creature's level a record
 	// is picked from (the file's doc). BuildHeldDrops sets the defaults; set them before use.
 	RareOneIn, LevelBelow, LevelAbove int
+	// NamedOnly: only a name's own record (Named, table npcheld) drops; a held look's catalog
+	// record, plain or rare, never does (world.held_look_drops false; jibrish 2026-12-07, board
+	// jib #1248 item 23: "get rid of any system that has them drop the physical weapon version
+	// of what the monster is holding, many of these are cosmetic only")
+	NamedOnly bool
 }
 
 // HeldPlain reports whether a hand's or a shield's record is a plain one of its look by its

@@ -92,6 +92,9 @@ func heldDropItems(npc *entity.NPC, roll func() float64) []database.CharInventor
 			out = append(out, e)
 			continue
 		}
+		if d.NamedOnly {
+			continue // the look alone (world.held_look_drops false)
+		}
 		rare := d.RollsRare(roll())
 		if e, ok := d.Pick(p.model, p.shield, npc.Level, npc.Name, rare); ok {
 			if rare && d.Rare(e.Pattern.PatternID) {

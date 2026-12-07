@@ -216,3 +216,36 @@ func TestACorpsesHeldPieceRollsRareByItsDice(t *testing.T) {
 		t.Errorf("1 in 10 over %d spawns: %d rare", spawns, rare)
 	}
 }
+
+// world.held_look_drops false (jibrish 2026-12-07, board jib #1248 item 23; Heirloom 3951, a
+// Bonecleaver off a Zaoran Plateau creature's held look): a held look drops nothing, plain or
+// the 1 in 500, while a name's own npcheld record still does.
+func TestHeldLookDropsOffLeavesNamedRecordsAlone(t *testing.T) {
+	inv, d := heldRuleDB(t)
+	d.NamedOnly = true
+	SetHeldDrops(d)
+	defer SetHeldDrops(nil)
+	h := NewNPCWindowHandler(nil, inv)
+	h.lootFloat = func() float64 { return 0.999999 }
+	h.lootIntn = func(n int) int { return n - 1 }
+	h.coinRoll = func(int) int { return 0 }
+	for _, c := range []struct {
+		roll float64
+		look int
+		name string
+		want int
+	}{
+		{0.5, int(uint32(ruleAxeLook)), "orc pawn", 0},
+		{0.001, int(uint32(ruleAxeLook)), "orc pawn", 0},
+		{0.001, int(uint32(ruleStaffLook)), "orc pawn", 0},
+		{0.5, 0x0D0D0D0D, "Grak", 1},
+	} {
+		roll := c.roll
+		h.heldFloat = func() float64 { return roll }
+		npc := &entity.NPC{ServerID: 77101, NPCID: 77101, Name: c.name, Level: 30, PrimaryWeapon: c.look}
+		items := h.rollCorpse(npc, time.Now(), 30).items
+		if len(items) != c.want || (c.want == 1 && items[0].Pattern.ItemName != "Grak's Cleaver") {
+			t.Errorf("%s holding %08X, roll %v: %d items, want %d", c.name, uint32(c.look), c.roll, len(items), c.want)
+		}
+	}
+}

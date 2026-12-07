@@ -40,12 +40,9 @@ func TestRecalcStatsWithGear(t *testing.T) {
 			t.Errorf("byte %d = %d, want %d", o, got, want)
 		}
 	}
-	// the worn AC and resists (the reference server showed this druid AC 529: something
-	// adds more than the items' 404, not yet known), each resist with its WIS
-	// 102's 14 (the beta sheet's 1 each 7 WIS, ours since 2026-11-11: the
-	// items' 26 and 12)
-	if at(56) != 404 || at(92) != 26+14 || at(108) != 12+14 || at(172) != 0 {
-		t.Errorf("AC %d, resists %d %d, base AC %d", at(56), at(92), at(108), at(172))
+	// The sheet adds 40 and 102/7 to each signed resist component.
+	if at(56) != 404 || at(92) != 26-40 || at(108) != 12-40 || at(172) != 0 {
+		t.Errorf("AC %d, resist components %d %d, base AC %d", at(56), at(92), at(108), at(172))
 	}
 
 	// Off with it all: the base stats again, the hit points within the new maximum.
@@ -108,5 +105,35 @@ func TestEverySevenWISIsAPointOfEachResist(t *testing.T) {
 	p.RecalcStats(false)
 	if got := p.StatNow(StatPR); got != 0 {
 		t.Errorf("WIS 6: poison %d, want 0", got)
+	}
+}
+
+// The client receives two signed 29-word arrays on channel 0x42. The
+// character sheet adds the Wisdom from the same array to each resist.
+func TestCharacterSheetResists(t *testing.T) {
+	p := &Player{Class: 7, Level: 60, BaseWis: 75}
+	p.CMEffects[cmSlotCap+int(StatWis-StatStr)] = 300
+	p.Gear = Gear{Wis: 490, PR: 3, DR: 11, FR: 280, CR: 27, LR: 35, AR: 130}
+	p.RecalcStats(true)
+
+	for _, wisdomMod := range []int{0, 20, -200, -560, -600} {
+		p.Mods.Wis = wisdomMod
+		p.Mods.CR = -2
+		b := SerializeStatUpdate(p)
+		word := func(off int) int { return int(int32(binary.LittleEndian.Uint32(b[off:]))) }
+		display := func(start, index int) int {
+			return min(315, word(start+16)/7+word(start+4*index)+40)
+		}
+		for i, st := range []Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
+			if got, want := display(0, 22+i), min(ResistCap, p.StatNow(st)); got != want {
+				t.Errorf("Wisdom %d, resist %v: sheet %d, combat %d", p.StatNow(StatWis), st, got, want)
+			}
+			if got, want := display(116, 22+i), wisResist(p.BaseWis); got != want {
+				t.Errorf("base resist %v: sheet %d, want %d", st, got, want)
+			}
+		}
+		if wisdomMod == 0 && (word(16) != 565 || p.StatNow(StatAR) != 210) {
+			t.Fatal("fixture must reproduce 565 Wisdom and 210 effective Arcane Resist")
+		}
 	}
 }

@@ -682,7 +682,8 @@ func SerializeStatUpdate(p *Player) []byte {
 	writeInt32(4, int32(p.StatNow(StatSta)))
 	writeInt32(8, int32(p.StatNow(StatAgi)))
 	writeInt32(12, int32(p.StatNow(StatDex)))
-	writeInt32(16, int32(p.StatNow(StatWis)))
+	wis := p.StatNow(StatWis)
+	writeInt32(16, int32(wis))
 	writeInt32(20, int32(p.StatNow(StatInt)))
 	writeInt32(24, int32(p.StatNow(StatCha)))
 
@@ -703,13 +704,14 @@ func SerializeStatUpdate(p *Player) []byte {
 	writeInt32(52, int32(p.PoTNow()))
 	writeInt32(56, int32(p.StatNow(StatAC))) // Rockskin's AC 150 came here on the reference server
 
-	// Resists (offsets 88-111), with spells'
-	writeInt32(88, int32(p.StatNow(StatPR)))
-	writeInt32(92, int32(p.StatNow(StatDR)))
-	writeInt32(96, int32(p.StatNow(StatFR)))
-	writeInt32(100, int32(p.StatNow(StatCR)))
-	writeInt32(104, int32(p.StatNow(StatLR)))
-	writeInt32(108, int32(p.StatNow(StatAR)))
+	// The character sheet adds 40 and one seventh of the corresponding
+	// Wisdom word to both its current and base resist fields. StatNow
+	// already includes Wisdom. Send signed components for that formula.
+	for i, st := range [...]Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
+		offset := 88 + 4*i
+		writeInt32(offset, int32(p.StatNow(st)-wis/7-40))
+		writeInt32(116+offset, -40) // base resistance comes from base Wisdom alone
+	}
 
 	// Base stats (offsets 116-143) — stats before equipment
 	writeInt32(116, int32(p.BaseStr))

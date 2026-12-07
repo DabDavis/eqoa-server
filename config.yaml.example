@@ -749,6 +749,10 @@ auth:
   # EQOA Classic sets this to true on the account authority and every game shard.
   # See docs/player-terms-rollout.md before enabling it on a running service.
   require_player_terms: false
+  # The operators' email address, printed in the Player Terms and the Privacy
+  # Notice for notices, questions and privacy requests. Required (and checked
+  # at startup) when require_player_terms is true and the account pages run.
+  player_terms_contact: ""
 
   # How long a completed login stays usable for the UDP handshake. It needs to
   # cover a player sitting on the server-select and character-select screens.

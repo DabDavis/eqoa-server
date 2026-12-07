@@ -772,7 +772,7 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		}
 		u.in = append(u.in, entity.CMAbility{Name: name, SpellID: sp})
 	}
-	if len(u.in) > 0 && nextDisplayIndex(stays)+len(u.in) > 252 { // the book's display indices end at 252
+	if len(u.in) > 0 && displayRun(stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}
 

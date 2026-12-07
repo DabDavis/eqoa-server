@@ -2684,7 +2684,7 @@ func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spell
 			return "", false
 		}
 	}
-	if err := q.spells.AddSpell(p.CharServerID, spellID, nextDisplayIndex(book)); err != nil {
+	if err := q.spells.AddSpell(p.CharServerID, spellID, displayRun(book, 1)); err != nil {
 		log.Printf("Quests: teaching %s spell %d: %v", p.Name, spellID, err)
 		return "", false
 	}

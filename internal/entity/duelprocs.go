@@ -158,7 +158,7 @@ func (w *World) duelOverForLocked(d *Duel, p *Player, m duelMark) bool {
 // duelProcSpellsLocked fires p's spell procs at the mark, as procSpellsLocked does at a creature.
 func (w *World) duelProcSpellsLocked(d *Duel, p *Player, sess *session.Session, m duelMark, defense bool, now time.Time) {
 	standing := func() bool { return !w.duelOverForLocked(d, p, m) }
-	w.procSpellsOnLocked(p, sess, defense, now, standing, func() bool { return false }, m.name(), func(cs *castState) {
+	w.procSpellsOnLocked(p, sess, defense, now, standing, func() bool { return false }, nil, m.name(), func(cs *castState) {
 		cs.spell.duel = true
 		cs.targets = []EntityID{m.id()}
 		if m.t != nil {

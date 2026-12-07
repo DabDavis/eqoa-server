@@ -20,7 +20,8 @@ import (
 //     guise, each next rank unlocks the next guise of ringGuises, at 100 + 25 x (rank - 1) marks
 //     (3,675 for all 14); "Change my guise" picks among those unlocked, free. Used, the ring lands
 //     the guise's illusion on its user as that spell lands on its caster, for 30 minutes, whatever
-//     the user's class or level, resting a minute between uses;
+//     the user's class or level, resting a minute between uses; factionless, the guise's look
+//     alone: every standing stays the user's own (jibrish, 2026-12-07; entity/racefaction.go);
 //   - b. an Heirloom Rank (heirloomrank.go): 150, 300, 600, 700, 900, 1000;
 //   - c. a Mastery Tome, 100 marks: used by a level 60 not reliving, 49,117,200 experience (150
 //     even-con level 60 kills) through World.AwardXP, so a boon and a reward multiply it and a debt
@@ -468,7 +469,9 @@ func IsMasteryTome(p *database.ItemPatternRecord) bool {
 }
 
 // ringCast is the ring's use: the guise picked as a cast of its spell, an item's (no power, no
-// lockout, any class and level), lasting ringLasts; ok false with the line to say.
+// lockout, any class and level), lasting ringLasts, factionless (entity's CastSpell.Factionless:
+// no standing reads it, jibrish, 2026-12-07: "inform them they are factionless on the ring of
+// guises"); ok false with the line to say.
 func (m *HeirloomMarks) ringCast(p *entity.Player) (entity.CastSpell, string) {
 	if m == nil || !HeirloomMarksOn() {
 		return entity.CastSpell{}, marksOffLine
@@ -499,7 +502,7 @@ func (m *HeirloomMarks) ringCast(p *entity.Player) (entity.CastSpell, string) {
 	spell := castSpellRow(&database.CharSpellEntry{Pattern: *sp}, fx)
 	spell.PowerCost, spell.ItemCast = 0, true
 	spell.Def.Duration = ringLasts
-	return spell, ""
+	return spell.Factionless(), ""
 }
 
 // ringUsed notes a use, for its rest.

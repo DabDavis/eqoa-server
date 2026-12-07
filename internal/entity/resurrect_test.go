@@ -211,6 +211,12 @@ func TestARezGivesBackItsShareOnce(t *testing.T) {
 	if !r.cast(r.sa, revive(), rezB, 2*time.Second) {
 		t.Fatal("the rez at the body did not begin")
 	}
+	if r.b.Debt != 6137969 || r.b.Rez.Debt != 6137969 {
+		t.Fatalf("the cast alone changed the debt (%d) or the chance (%+v): nothing happens before the accept", r.b.Debt, r.b.Rez)
+	}
+	if n := r.accept(9 * time.Second); n != 1 {
+		t.Fatalf("%d offers accepted, want 1", n)
+	}
 	want := 6137969 - 1227594 // 20% of the death's debt, rounded
 	if r.b.Debt != want {
 		t.Fatalf("Bran owes %d, want %d", r.b.Debt, want)
@@ -231,8 +237,8 @@ func TestARezGivesBackItsShareOnce(t *testing.T) {
 	if !hasLine(linesOf(toA), "Your Revive took 1227594 off Bran's experience debt.") {
 		t.Errorf("Gnolie told %q", linesOf(toA))
 	}
-	if !r.b.IsDead() {
-		t.Error("the rez revived the body")
+	if r.b.IsDead() {
+		t.Error("the accepted rez in its caster's sight left the body dead")
 	}
 	r.respawn(15 * time.Second)
 	if r.b.IsDead() || r.b.Debt != want {
@@ -249,6 +255,7 @@ func TestASecondRezDoesNothing(t *testing.T) {
 	if !r.cast(r.sa, revive(), rezB, 2*time.Second) {
 		t.Fatal("the first rez did not begin")
 	}
+	r.accept(9 * time.Second)
 	debt := r.b.Debt
 	drain(r.sa)
 	power, lockouts := r.a.Power, len(r.a.Lockouts)
@@ -264,6 +271,7 @@ func TestASecondRezDoesNothing(t *testing.T) {
 		t.Fatal("the two rezzes did not both begin")
 	}
 	r2.land(7400 * time.Millisecond) // Gnolie's
+	r2.accept(7500 * time.Millisecond)
 	first := r2.b.Debt
 	drain(r2.sc)
 	r2.land(8400 * time.Millisecond) // Liss's
@@ -296,6 +304,7 @@ func TestASecondDeathRetiresTheFirst(t *testing.T) {
 	if !r.cast(r.sa, revive(), rezB, time.Minute+2*time.Second) {
 		t.Fatal("not begun")
 	}
+	r.accept(time.Minute + 9*time.Second)
 	if r.b.Debt != want {
 		t.Errorf("Bran owes %d, want %d: 20%% of the latest death's 862615 alone", r.b.Debt, want)
 	}
@@ -310,6 +319,7 @@ func TestASecondDeathRetiresTheFirst(t *testing.T) {
 	r2.b.Level = 31
 	r2.die(r2.b, r2.sb, 22*time.Second)
 	r2.land(26400 * time.Millisecond)
+	r2.accept(26500 * time.Millisecond)
 	if r2.b.Debt != want {
 		t.Errorf("a rez landing after the second death: Bran owes %d, want %d", r2.b.Debt, want)
 	}
@@ -335,14 +345,15 @@ func TestARezOffersTheWayBackDebtOrNone(t *testing.T) {
 	if !r.cast(r.sa, revive(), rezB, 2*time.Second) {
 		t.Fatalf("the rez was refused: %q", linesOf(drain(r.sa)))
 	}
-	if len(offered) != 1 || offered[0] != "Gnolie" || r.b.RezReturn.Until.IsZero() || r.b.Rez != (RezChance{}) {
+	// Bran lies in Gnolie's sight (no ground: nothing blocks): the offer is up at the caster's side
+	if len(offered) != 1 || offered[0] != "Gnolie (at their side, less debt)" || r.b.RezReturn.Until.IsZero() || !r.b.Rez.returns(r.at(3*time.Second)) {
 		t.Fatalf("the offer: %q, return %+v, chance %+v", offered, r.b.RezReturn, r.b.Rez)
 	}
 	if !r.b.respawnPending() {
 		t.Fatal("not dead before the answer")
 	}
 	world, x, _, z, ok := r.w.TakeRezReturn(r.sb, true, r.at(10*time.Second))
-	if !ok || world != 0 || x != 106 || z != 100 || r.b.respawnPending() || r.b.HP != r.b.MaxHP {
+	if !ok || world != 0 || x != 100 || z != 100 || r.b.respawnPending() || r.b.HP != r.b.MaxHP || r.b.Rez != (RezChance{}) {
 		t.Fatalf("the Yes: %v (%v, %v) world %d; dead %v, HP %d", ok, x, z, world, r.b.respawnPending(), r.b.HP)
 	}
 	if _, _, _, _, ok := r.w.TakeRezReturn(r.sb, true, r.at(11*time.Second)); ok {
@@ -356,9 +367,12 @@ func TestARezOffersTheWayBackDebtOrNone(t *testing.T) {
 	if _, _, _, _, ok := r2.w.TakeRezReturn(r2.sb, false, r2.at(5*time.Second)); ok {
 		t.Fatal("a No led back")
 	}
+	if r2.b.Debt != 6137969 || r2.b.Rez.Debt != 6137969 {
+		t.Fatalf("a No took something: debt %d, chance %+v (a declined rez leaves everything for a later one)", r2.b.Debt, r2.b.Rez)
+	}
 	r2.die(r2.b, r2.sb, time.Minute)
 	r2.cast(r2.sa, revive(), rezB, time.Minute+2*time.Second)
-	if _, _, _, _, ok := r2.w.TakeRezReturn(r2.sb, true, r2.at(time.Minute+RezOfferFor+5*time.Second)); ok {
+	if _, _, _, _, ok := r2.w.TakeRezReturn(r2.sb, true, r2.at(time.Minute+RezOfferFor+10*time.Second)); ok {
 		t.Fatal("a late Yes led back")
 	}
 
@@ -405,11 +419,14 @@ func TestTheChanceIsKeptOverASaveAndLoad(t *testing.T) {
 		return n
 	}
 	r2 := login()
-	if !r2.cast(r2.sa, revive(), rezB, 19*time.Minute) || r2.b.Debt != 6137969-1227594 {
-		t.Fatalf("a rez 19 minutes after the login: Bran owes %d", r2.b.Debt)
+	if !r2.cast(r2.sa, revive(), rezB, 19*time.Minute) {
+		t.Fatal("a rez 19 minutes after the login did not begin")
 	}
 	if b := r2.b.RezReturn; b.X != 106 || b.Y != 10 || b.Z != 100 || b.Until.IsZero() { // petition 1130
 		t.Fatalf("the way back after the login: %+v", b)
+	}
+	if r2.accept(19*time.Minute+6*time.Second) != 1 || r2.b.Debt != 6137969-1227594 {
+		t.Fatalf("a rez 19 minutes after the login: Bran owes %d", r2.b.Debt)
 	}
 	r3 := login()
 	drain(r3.sa)
@@ -494,11 +511,12 @@ func TestOnlyTheLatestDeathCounts(t *testing.T) {
 	if !r.cast(r.sa, renew(), rezB, 40*time.Second) { // no recast of its own, unlike Revive
 		t.Fatalf("the rez of the latest death was refused: %q", linesOf(drain(r.sa)))
 	}
-	if want := owed - (added*10+50)/100; r.b.Debt != want {
-		t.Errorf("the second rez left %d owed, want %d: 10%% of the latest death's", r.b.Debt, want)
-	}
 	if b := r.b.RezReturn; b.X != 500 || b.Z != 600 {
 		t.Errorf("the way back: %+v, want the latest death's place", b)
+	}
+	r.accept(45 * time.Second)
+	if want := owed - (added*10+50)/100; r.b.Debt != want {
+		t.Errorf("the second rez left %d owed, want %d: 10%% of the latest death's", r.b.Debt, want)
 	}
 	if r.b.Rez != (RezChance{}) {
 		t.Errorf("the chance not spent: %+v", r.b.Rez)
@@ -590,6 +608,7 @@ func TestAPaladinsSelfRezIsItsOwn(t *testing.T) {
 		if !r.cast(r.sb, faithsRevival(), target, 20*time.Second) {
 			t.Fatalf("target %#x: not begun", target)
 		}
+		r.accept(30 * time.Second)
 		if want := 2662682 - 532536; r.b.Debt != want {
 			t.Errorf("target %#x: Bran owes %d, want %d", target, r.b.Debt, want)
 		}
@@ -614,7 +633,7 @@ func TestARezReachesAsAnySpellDoes(t *testing.T) {
 		!hasLine(linesOf(drain(r.sa)), castOutOfRange) {
 		t.Fatalf("Revive at 40 off began, or said otherwise (power %d)", r.a.Power)
 	}
-	if !r.cast(r.sa, renew(), rezB, 3*time.Second) || r.b.Debt != 6137969-613797 {
+	if !r.cast(r.sa, renew(), rezB, 3*time.Second) || r.accept(9*time.Second) != 1 || r.b.Debt != 6137969-613797 {
 		t.Errorf("Renew at 40 off: Bran owes %d, want %d", r.b.Debt, 6137969-613797)
 	}
 	drain(r.sa)
@@ -634,7 +653,7 @@ func TestARezTakesNoMoreThanIsOwed(t *testing.T) {
 	r.die(r.b, r.sb, 0)
 	r.b.Debt = 1000
 	drain(r.sb)
-	if !r.cast(r.sa, revive(), rezB, 2*time.Second) || r.b.Debt != 0 {
+	if !r.cast(r.sa, revive(), rezB, 2*time.Second) || r.accept(9*time.Second) != 1 || r.b.Debt != 0 {
 		t.Fatalf("Bran owes %d, want 0", r.b.Debt)
 	}
 	toB := drain(r.sb)
@@ -677,15 +696,15 @@ func TestTheRespawnsDumpShowsTheRezOfferAgain(t *testing.T) {
 		t.Fatalf("the respawn moved the offer: %+v", r.b.RezReturn)
 	}
 	r.w.RezOfferDumped(r.sb, r.at(PlayerRespawnDelay))
-	if len(offered) != 2 || offered[1] != "Gnolie" || r.b.RezReturn.Until != until {
+	if len(offered) != 2 || offered[1] != "Gnolie (at their side, less debt)" || r.b.RezReturn.Until != until {
 		t.Fatalf("after the dump: offered %q, offer %+v (until %v)", offered, r.b.RezReturn, until)
 	}
 	drain(r.sa)
 	if began := r.w.StartCast(r.sa, revive(), rezB, r.at(20*time.Second)); began {
-		t.Error("a second rez began: once per death")
+		t.Error("a second rez began while the first's offer waits")
 	}
 	world, x, _, z, ok := r.w.TakeRezReturn(r.sb, true, r.at(30*time.Second))
-	if !ok || world != 0 || x != 106 || z != 100 || r.b.respawnPending() {
+	if !ok || world != 0 || x != 100 || z != 100 || r.b.respawnPending() {
 		t.Fatalf("the Yes: %v (%v, %v) world %d", ok, x, z, world)
 	}
 	r.w.RezOfferDumped(r.sb, r.at(31*time.Second))
@@ -714,4 +733,55 @@ func TestTheRespawnsDumpShowsTheRezOfferAgain(t *testing.T) {
 	if m != 1 {
 		t.Errorf("a fallen character's dump showed the offer: %d prompts", m)
 	}
+}
+
+// offerRezReturnLocked is a rez's offer of the way back to t's death spot (RezBack), as a raid's tests need it
+// with no cast: no share of the debt. Must be called with the lock held.
+func (w *World) offerRezReturnLocked(caster, t *Player, now time.Time) {
+	c := t.Rez
+	t.RezReturn = RezReturn{World: c.World, X: c.X, Y: c.Y, Z: c.Z, Instance: c.Instance, Until: now.Add(RezOfferFor),
+		Caster: rezLabel(RezBack, caster.Name), CasterName: caster.Name, Kind: RezBack, CasterID: caster.ServerID}
+}
+
+// acceptRezOffers answers Yes, at now, to every rez offer waiting in w (jib #1264 item 68: the debt and the move
+// come only on the accept). It reports how many were accepted.
+func acceptRezOffers(w *World, now time.Time) int {
+	w.mu.Lock()
+	var ss []*session.Session
+	for _, p := range w.Players {
+		if p.RezReturn.waiting(now) {
+			if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil {
+				ss = append(ss, s)
+			}
+		}
+	}
+	w.mu.Unlock()
+	for _, s := range ss {
+		w.TakeRezReturn(s, true, now)
+	}
+	return len(ss)
+}
+
+// accept is acceptRezOffers at d. A player stood up by it is let go on every client and made anew (as
+// respawn's); the rig puts the slots back under the ids it knows.
+func (r *rezRig) accept(d time.Duration) int {
+	type slots struct {
+		e []EntityID
+		o []uint32
+	}
+	kept := map[*session.Session]slots{}
+	r.w.mu.Lock()
+	for _, s := range []*session.Session{r.sa, r.sb, r.sc} {
+		vs := GetOrCreateVisibility(s)
+		kept[s] = slots{append([]EntityID(nil), vs.ChannelEntity...), append([]uint32(nil), vs.ChannelObjectID...)}
+	}
+	r.w.mu.Unlock()
+	n := acceptRezOffers(r.w, r.at(d))
+	r.w.mu.Lock()
+	for s, k := range kept {
+		vs := GetOrCreateVisibility(s)
+		vs.ChannelEntity, vs.ChannelObjectID = k.e, k.o
+	}
+	r.w.mu.Unlock()
+	return n
 }

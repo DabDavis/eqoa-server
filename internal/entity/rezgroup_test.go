@@ -36,6 +36,7 @@ func TestAWorkbookRezLandsOnWhomItIsCastAt(t *testing.T) {
 		if !r.cast(r.sa, wbRenew(), rezB, 20*time.Second) {
 			t.Fatalf("grouped %v: not begun", grouped)
 		}
+		r.accept(30 * time.Second)
 		want := owed - (owed*20+50)/100
 		if r.b.Debt != want {
 			t.Errorf("grouped %v: Bran owes %d, want %d (of %d)", grouped, r.b.Debt, want, owed)
@@ -65,6 +66,7 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	if !r.cast(r.sa, wbRenew(), rezA, 2*time.Second) {
 		t.Fatal("not begun, with Bran to recover")
 	}
+	r.accept(9 * time.Second)
 	if want := owed - (owed*20+50)/100; r.b.Debt != want {
 		t.Errorf("Bran, dead, owes %d, want %d", r.b.Debt, want)
 	}
@@ -89,6 +91,7 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	if !g.cast(g.sa, wbRenew(), rezA, 20*time.Second) {
 		t.Fatal("no group: not begun")
 	}
+	g.accept(30 * time.Second)
 	if want := own - (own*20+50)/100; g.a.Debt != want || g.b.Debt != 500 || g.c.Debt != 500 {
 		t.Errorf("no group: owes %d (want %d), the others %d and %d", g.a.Debt, want, g.b.Debt, g.c.Debt)
 	}

@@ -55,7 +55,7 @@ func TestARespawnShowsAWaitingRezOfferAgain(t *testing.T) {
 	f := newRespawnFixture(t, 3, 4768, 100, 4500)
 	f.w.OnRezOffer(func(s *session.Session, caster string) { SendSummonPrompt(s, caster, true) })
 	until := time.Now().Add(entity.RezOfferFor - 3*time.Second)
-	f.p.RezReturn = entity.RezReturn{World: 3, X: 4768, Y: 100, Z: 4500, Until: until, Caster: "Sloth"}
+	f.p.RezReturn = entity.RezReturn{World: 3, X: 4768, Y: 100, Z: 4500, Until: until, Caster: "Sloth", Kind: entity.RezBack}
 	f.w.Tick(f.t0.Add(entity.PlayerRespawnDelay))
 
 	sent := f.sent()

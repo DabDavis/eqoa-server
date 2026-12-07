@@ -97,6 +97,10 @@ func noRezLine(t *Player, now time.Time) string {
 	return fmt.Sprintf(castNoRez, t.Name)
 }
 
+// castRezWaiting is the refusal of a rez at a target whose earlier rez's offer still waits for its answer
+// (ours).
+const castRezWaiting = "%s has a resurrection offer waiting for an answer."
+
 // castNoRezFallen is the refusal of a rez at a fallen Hardcore character
 // (hardcore.go; ours).
 const castNoRezFallen = "%s was a Hardcore character and has fallen for good: no resurrection can bring them back."
@@ -136,8 +140,69 @@ type RezReturn struct {
 	X, Y, Z  float32
 	Instance uint32
 	Until    time.Time
-	Caster   string
+	Caster   string // the name the prompt shows: the caster's, with the offer's kind (rezLabel)
+	// What the offer is (jibrish 2026-12-07, board jib #1264 item 68, Live petition 5849): nothing happens at
+	// the cast; on its Yes the rez's share (Pct of the chance, Spell's) comes off the debt, and Kind says
+	// where the player then stands: back at its death spot, beside its caster (CasterID, or where the caster
+	// stood at the cast, CX/CY/CZ in CWorld and CInstance, when gone), or where it is.
+	Pct        int
+	Spell      string
+	CasterName string
+	Kind       RezKind
+	CasterID   EntityID
+	CX, CY, CZ float32
+	CWorld     uint8
+	CInstance  uint32
 }
+
+// RezKind is where a rez's Yes puts its target.
+type RezKind uint8
+
+const (
+	// RezHere: where it is (its own rez, or out of its caster's sight with no death spot to go back to)
+	RezHere RezKind = iota
+	// RezBack: back to where it died (out of its caster's sight)
+	RezBack
+	// RezBeside: up beside its caster (in its caster's sight)
+	RezBeside
+)
+
+// rezLabel is the name CLIENT's prompt shows ("<name> wants to resurrect you, do you accept?", word 611): the
+// caster's, with what a Yes does, so no one is surprised (jib #1264 item 68). At most 63 characters.
+func rezLabel(kind RezKind, caster string) string {
+	var s string
+	switch kind {
+	case RezBack:
+		s = caster + " (back to your death spot)"
+	case RezBeside:
+		s = caster + " (at their side, less debt)"
+	default:
+		s = caster + " (stay here, less debt)"
+	}
+	if len(s) > 63 {
+		s = s[:63]
+	}
+	return s
+}
+
+// rezOfferLine is the line told with the prompt, the offer in full (jibrish's words: "Accept rez back to your
+// death spot?", "Accept rez and stay there with reduced debt").
+func rezOfferLine(kind RezKind, caster, spell string, n int) string {
+	debt := ""
+	if n > 0 {
+		debt = fmt.Sprintf(" It takes %d off your experience debt.", n)
+	}
+	switch kind {
+	case RezBack:
+		return fmt.Sprintf("%s's %s: accept rez back to your death spot?%s", caster, spell, debt)
+	case RezBeside:
+		return fmt.Sprintf("%s's %s: accept rez at %s's side with reduced debt?%s", caster, spell, caster, debt)
+	}
+	return fmt.Sprintf("%s's %s: accept rez and stay here with reduced debt?%s", caster, spell, debt)
+}
+
+// rezDeclined is told on a No: the chance is kept for a later rez.
+const rezDeclined = "You decline the resurrection. Another rez can still bring you back while your chance lasts."
 
 // waiting reports whether the offer still waits for its answer at now.
 func (r RezReturn) waiting(now time.Time) bool {
@@ -276,6 +341,9 @@ func (w *World) rezStartLocked(p *Player, spell *CastSpell, targets []EntityID, 
 			if t.Fallen { // a fallen Hardcore character (hardcore.go)
 				return fmt.Sprintf(castNoRezFallen, t.Name), true
 			}
+			if t.RezReturn.waiting(now) { // one offer at a time: its No leaves the chance for a later rez
+				return fmt.Sprintf(castRezWaiting, t.Name), true
+			}
 			if rezAmount(t, pct, now) > 0 || t.Rez.returns(now) {
 				return "", false
 			}
@@ -311,43 +379,49 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 		return
 	}
 	n := rezAmount(t, pct, now)
-	if t.Rez.returns(now) {
-		w.offerRezReturnLocked(caster, t, now) // the way back to the body, debt or none
-	}
-	if n <= 0 {
-		returned := t.Rez.returns(now)
+	if n <= 0 && !t.Rez.returns(now) {
 		line := noRezLine(t, now)
 		log.Printf("Rez: %s's %q lands on %s with nothing to recover (chance %d, live %v; %d owed)",
 			caster.Name, cs.spell.Name, t.Name, t.Rez.Debt, t.Rez.live(now), t.Debt)
 		t.Rez = RezChance{}
-		if returned {
-			return
-		}
 		if casterSess != nil {
 			w.sendColoredLocked(casterSess, line, castRefusalRGB)
 		}
 		return
 	}
+	// nothing happens at the cast: the offer, which says what its Yes does (jib #1264 item 68)
+	w.offerRezLocked(cs.spell.Name, pct, caster, casterSess, t, n, now)
+}
+
+// takeRezDebtLocked is an accepted rez's share off t's debt (its chance spent), both told. Must be called with
+// the lock held.
+func (w *World) takeRezDebtLocked(t *Player, r RezReturn, now time.Time) {
+	n := rezAmount(t, r.Pct, now)
 	added := t.Rez.Debt
-	t.Debt -= n
 	t.Rez = RezChance{}
+	if n <= 0 {
+		return
+	}
+	t.Debt -= n
 	left := fmt.Sprintf(" (%d left).", t.Debt)
 	if t.Debt == 0 {
 		left = ", and it is paid off."
 	}
 	if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
 		sendExpDebt(ts, t.Debt)
-		if t == caster {
-			w.sendChatToSession(ts, fmt.Sprintf("Your %s took %d off your experience debt%s", cs.spell.Name, n, left))
+		if r.CasterID == t.ServerID {
+			w.sendChatToSession(ts, fmt.Sprintf("Your %s took %d off your experience debt%s", r.Spell, n, left))
 		} else {
-			w.sendChatToSession(ts, fmt.Sprintf("%s's %s took %d off your experience debt%s", caster.Name, cs.spell.Name, n, left))
+			w.sendChatToSession(ts, fmt.Sprintf("%s's %s took %d off your experience debt%s", r.CasterName, r.Spell, n, left))
 		}
 	}
-	if casterSess != nil && t != caster {
-		w.sendChatToSession(casterSess, fmt.Sprintf("Your %s took %d off %s's experience debt.", cs.spell.Name, n, t.Name))
+	if c := w.Players[r.CasterID]; c != nil && c != t {
+		if cs := w.findSessionByEntityIDLocked(c.ServerID); cs != nil {
+			w.sendChatToSession(cs, fmt.Sprintf("Your %s took %d off %s's experience debt.", r.Spell, n, t.Name))
+		}
 	}
-	log.Printf("Rez: %s's %q (%d%%) takes %d off %s's debt, of the %d its last death added (%d owed now; dead %v)",
-		caster.Name, cs.spell.Name, pct, n, t.Name, added, t.Debt, t.IsDead())
+	log.Printf("Rez: %s's %q (%d%%) accepted: %d off %s's debt, of the %d its last death added (%d owed now; dead %v)",
+		r.CasterName, r.Spell, r.Pct, n, t.Name, added, t.Debt, t.IsDead())
 }
 
 // SavedRez is a player's chance of a rez as table charrez keeps it, what is
@@ -405,16 +479,31 @@ func (w *World) RezOf(id EntityID, now time.Time) (debt int, left time.Duration,
 // should still get the popup to get back to where they last died IF eligible
 // to rez"): CLIENT's resurrect prompt (OnRezOffer's hook), its answer waited
 // for RezOfferFor. Must be called with the lock held.
-func (w *World) offerRezReturnLocked(caster, t *Player, now time.Time) {
+func (w *World) offerRezLocked(spell string, pct int, caster *Player, casterSess *session.Session, t *Player, n int, now time.Time) {
 	c := t.Rez
-	t.RezReturn = RezReturn{World: c.World, X: c.X, Y: c.Y, Z: c.Z, Instance: c.Instance, Until: now.Add(RezOfferFor)}
-	if w.rezOffer != nil {
-		if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
-			w.rezOffer(ts, caster.Name)
+	kind := RezHere
+	switch {
+	case caster == t:
+	case caster.World == t.World && caster.Instance == t.Instance && w.inSightLocked(t.World, caster.X, caster.Y, caster.Z, t.X, t.Y, t.Z):
+		kind = RezBeside
+	case c.returns(now):
+		kind = RezBack
+	}
+	label := rezLabel(kind, caster.Name)
+	t.RezReturn = RezReturn{World: c.World, X: c.X, Y: c.Y, Z: c.Z, Instance: c.Instance, Until: now.Add(RezOfferFor), Caster: label,
+		Pct: pct, Spell: spell, CasterName: caster.Name, Kind: kind, CasterID: caster.ServerID,
+		CX: caster.X, CY: caster.Y, CZ: caster.Z, CWorld: caster.World, CInstance: caster.Instance}
+	if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
+		w.sendChatToSession(ts, rezOfferLine(kind, caster.Name, spell, n))
+		if w.rezOffer != nil {
+			w.rezOffer(ts, label)
 		}
 	}
-	t.RezReturn.Caster = caster.Name
-	log.Printf("Rez: %s offers %s the way back to (%.1f, %.1f, %.1f) world %d", caster.Name, t.Name, c.X, c.Y, c.Z, c.World)
+	if casterSess != nil && caster != t {
+		w.sendChatToSession(casterSess, fmt.Sprintf("You offer %s a resurrection (%s).", t.Name, strings.TrimSuffix(strings.TrimPrefix(label[len(caster.Name):], " ("), ")")))
+	}
+	log.Printf("Rez: %s's %q offers %s kind %d (%d off the debt on a Yes; death spot (%.1f, %.1f, %.1f) world %d)",
+		caster.Name, spell, t.Name, kind, n, c.X, c.Y, c.Z, c.World)
 }
 
 // reofferRezReturnLocked shows t its rez's offer again, still waiting, by its
@@ -508,10 +597,30 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 	if p.Fallen { // a fallen Hardcore character (hardcore.go)
 		return 0, 0, 0, 0, false
 	}
-	if !yes || r.Until.IsZero() || !now.Before(r.Until) {
+	if r.Until.IsZero() || !now.Before(r.Until) {
 		return 0, 0, 0, 0, false
 	}
-	if !w.reserveRaidReturnLocked(sess, p, r.World, r.Instance) {
+	if !yes { // nothing taken: the chance is kept for a later rez (jib #1264 item 68)
+		w.sendChatToSession(sess, rezDeclined)
+		log.Printf("Rez: %s declines %s's %q", p.Name, r.CasterName, r.Spell)
+		return 0, 0, 0, 0, false
+	}
+	// where the Yes puts it
+	world, x, y, z, inst, move := r.World, r.X, r.Y, r.Z, r.Instance, true
+	switch r.Kind {
+	case RezBeside:
+		world, x, y, z, inst = r.CWorld, r.CX, r.CY, r.CZ, r.CInstance
+		if c := w.Players[r.CasterID]; c != nil && c.World == r.CWorld && c.Instance == r.CInstance {
+			x, y, z = c.X, c.Y, c.Z
+		}
+	case RezHere:
+		world, x, y, z, inst, move = p.World, p.X, p.Y, p.Z, p.Instance, p.respawnPending()
+	}
+	if move && r.Kind != RezHere && !w.reserveRaidReturnLocked(sess, p, world, inst) {
+		return 0, 0, 0, 0, false
+	}
+	w.takeRezDebtLocked(p, r, now)
+	if !move {
 		return 0, 0, 0, 0, false
 	}
 	if p.respawnPending() {
@@ -522,6 +631,6 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 		p.DrowningCounter = 0
 		p.StatsDirty = true
 	}
-	log.Printf("Rez: %s goes back to (%.1f, %.1f, %.1f) world %d", p.Name, r.X, r.Y, r.Z, r.World)
-	return r.World, r.X, r.Y, r.Z, true
+	log.Printf("Rez: %s accepts and goes to (%.1f, %.1f, %.1f) world %d (kind %d)", p.Name, x, y, z, world, r.Kind)
+	return world, x, y, z, true
 }

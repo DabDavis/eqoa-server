@@ -996,9 +996,9 @@ func TestAGroupsRezReachesARaidGroup(t *testing.T) {
 	if !r.cast(r.sa, wbRenew(), rezA, 2*time.Second) {
 		t.Fatal("not begun")
 	}
-	for _, q := range dead {
-		if q.Debt >= 1000 {
-			t.Errorf("%s owes %d: the rez did not reach it", q.Name, q.Debt)
+	for _, q := range dead { // an offer each, its share to come off at the Yes (jib #1264 item 68)
+		if !q.RezReturn.waiting(r.at(10*time.Second)) || q.RezReturn.Pct != 20 || q.Debt != 1000 {
+			t.Errorf("%s: offer %+v, owes %d: the rez did not reach it", q.Name, q.RezReturn, q.Debt)
 		}
 	}
 }

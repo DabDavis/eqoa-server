@@ -78,10 +78,11 @@ func (h *CharacterHandler) respawnPlayer(sess *session.Session, p *entity.Player
 
 // handleRezAnswer is 0x00D4, the client's answer to CLIENT's resurrect prompt
 // (Msg00D3 with 1; its Yes SendD4On, its No SendD4Off): a Yes to a rez's
-// offer in its time brings the player back to where it died (entity's
+// offer in its time gives its share off the debt and brings the player where
+// the offer said, back to where it died or beside its caster (entity's
 // TakeRezReturn: back to life there first when it lies dead), sent there as
 // a respawn is (a MemoryDump: the one thing that ends a death on the client).
-// petition 1051.
+// A No keeps the chance for a later rez. Petition 1051; jibrish, 2026-12-07.
 func (h *CharacterHandler) handleRezAnswer(sess *session.Session, msg *protocol.Message) error {
 	gw := h.gameWorld
 	data := msg.Data()

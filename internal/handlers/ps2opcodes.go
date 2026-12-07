@@ -649,8 +649,13 @@ func SendReplyName(sess *session.Session, name string) {
 
 // buildSummonPrompt is opcode 0x00D3 — the case at 0x00BD2C48 and Msg00D3
 // (0x00BDB0E8): ReadString(name, 64), an 8-bit name of at most 63 characters,
-// then a u8. The console prompts "<name> wants to summon you, do you accept?"
-// (word 610) for 0, else "... resurrect you ..." (611). It is not NPC speech.
+// then a u8. The console prompts "<name>wants to summon you, do you accept?"
+// (word 610) for 0, else "<name>wants to resurrect you, do you accept?" (611):
+// the words are the client's own, and the space Msg00D3 puts between widens
+// into a one-unit buffer and is lost (str8to16 with a size of 2). The name is
+// the only text the server gives the box, so a rez's offer sends its kind
+// there, ending in the space (entity.RezPrompt: "Back to where you died:
+// Gnolie wants to resurrect you, do you accept?"). It is not NPC speech.
 func buildSummonPrompt(name string, resurrect bool) []byte {
 	return build(protocol.OpcodeSummonPrompt, 2+4+63+1, func(w *buffer.Writer) {
 		writeString8(w, name, 64)

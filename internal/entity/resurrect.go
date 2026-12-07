@@ -14,7 +14,7 @@ import (
 
 // resurrect.go — the resurrection spells: a rez gives back its printed share
 // of the experience debt its target's latest death added, once per death
-// (a GM's review, F3 pass 19).
+// (a GM's review, F3 pass 19), when its target accepts it.
 //
 // The lines are EQOA-Data's (Information/databases/spells), as spelleffect
 // holds them: "Target, Ressurect Player: restore 20% experience debt" (the
@@ -34,28 +34,72 @@ import (
 // their experience debt will be removed. XP debt can only be removed this way
 // once after every death." And: "XP debt is removed when the spell is cast,
 // regardless of whether or not the player chooses to return to their place
-// of death." Here:
+// of death." Not here: a player declined the prompt because he was not ready,
+// and lost the rez, its share taken at the cast and a second rez told "no
+// experience to recover" (jibrish, 2026-12-07: "The xp debt removal AND the
+// travel should only apply on confirmation. Its not just a trip back, it
+// should if OUT OF LINE OF SITE OF THE REZZER send you back when accepted, and
+// if in line of site rez you on top of the casters head briefly. In order to
+// prevent abuse, make it so the rez window they get offered always specifies
+// which one they are getting."). Here:
 //
 //   - a death at any level (playerDiedLocked, deathdebt.go) keeps what it added
 //     to the debt, and where it happened, as the character's chance of a rez
 //     (Player.Rez). A later death takes its place and ends any offer of the
-//     earlier's way back, so the earlier one's debt and place are past recovering
+//     earlier's, so the earlier one's debt and place are past recovering
 //     (petition 1130: "One rez per death, if they die again they
 //     lose the ability to get rez'd from the previous death. Only the latest rez
 //     death location is saved");
 //   - a rez at a player, dead (the 15 s before its respawn) or released,
-//     found and in range as castTargetsLocked finds any player, takes the
-//     spell's share of that chance off the debt, at most what is still owed,
-//     and spends the chance: 0x00D9 with the new debt and a line to the
-//     target, a line to the caster. A "Self" line lands on its caster
-//     whatever is targeted, as a self spell does;
+//     found and in range as castTargetsLocked finds any player, only makes an
+//     offer (offerRezLocked): nothing comes off the debt, no one moves, and
+//     the chance is kept. Its caster's power is spent as it lands, as any
+//     spell's. The offer is one of three kinds (RezKind), judged as the rez
+//     lands, by its caster's line of sight to its target where it stands or
+//     lies (rezSeesLocked: sight.go's two lines at a man's heights, either
+//     clear, in the same world and instance; a world whose collision is not
+//     loaded hides no one): in sight, here beside the caster; out of it, back
+//     to where the target died; out of it with no place left (a town board's
+//     way back taken: TakeDeathPlace), where the target stands. It is not
+//     judged again at the answer: the offer says what its Yes does;
+//   - the offer is CLIENT's prompt, 0x00D3's resurrect form, whose words are
+//     the client's own (WORDS.TXT 611, "wants to resurrect you, do you
+//     accept?") after the 63 bytes of a name the server sends; the kind goes
+//     there, before the caster's name (RezPrompt: "Back to where you died:
+//     Gnolie wants to resurrect you, do you accept?"), so the box itself says
+//     which it is on a PS2 and on vanilla alike. A line in the chat says it in
+//     full with the share it gives back, and the caster is told which kind it
+//     offered;
+//   - its Yes in its time (TakeRezReturn) takes the spell's share of the
+//     chance off the debt, at most what is still owed, judged as the offer was
+//     made (a chance whose 30 minutes ran out while the box was up still
+//     counts), and spends the chance: 0x00D9 with the new debt and a line to
+//     the target, a line to the caster. Then the target, brought back to life
+//     first when it lies dead, goes where the offer said: back to where it
+//     died, the same way back as before; or set down over its caster where the
+//     caster stands then, rezAbove over its feet, to drop beside it (where it
+//     stood as it cast when it has left that world); or nowhere;
+//   - its No, or no answer in RezOfferFor, leaves the chance as it was: a
+//     later rez offers again. The target is told its chance stays open, the
+//     caster that it was declined;
+//   - one offer at a time: a rez at a target with an offer waiting is refused
+//     as it begins (the fizzle and a red line, no power), and one that lands
+//     on such a target has spent its power, its caster told. A later rez
+//     cannot change a box the target is about to answer;
+//   - a rez on its own caster (a paladin's "Self" line, Faith's Revival to
+//     Faith's Renewal, which lands on its caster whatever is targeted, as a
+//     self spell does; or any rez cast at oneself) is its own answer: its
+//     caster sees itself, so it is the kind in sight, and here beside the
+//     caster is where it stands. No box: its share comes off as it lands, and
+//     no one moves. It needs a share to give: with no debt left to recover it
+//     is refused as it begins. The way back to the body is a town board's;
 //   - a target with nothing to recover is refused as the cast begins, as an
 //     undead-only spell is (undead.go): a fizzle, a red line, no power, no
-//     lockout. A rez that finds nothing when it lands (another rez landed
-//     first, the chance's time ran out, the debt was paid) has spent its
+//     lockout. A rez that finds nothing when it lands (another rez's offer
+//     taken first, the chance's time ran out, the debt was paid) has spent its
 //     power, as a heal on someone whole has, and the caster is told so. One
-//     whose target died again before it landed gives back its share of that
-//     newer death's debt, the latest.
+//     whose target died again before it landed offers its share of that newer
+//     death's debt, the latest.
 //
 // Ours, as no record says otherwise:
 //
@@ -63,18 +107,16 @@ import (
 //     the world: the lists' "died recently" gives no figure. The time stops at
 //     a logout, as a spell effect's does (buffsave.go), so a lost connection
 //     just after a death does not lose it;
-//   - the way back to the body is the target's to take (CLIENT's prompt, 0x00D3's
-//     resurrect form; petitions 1051, 1130): its Yes goes there, its No stays where
-//     it is, and the share comes off the debt whichever it answers. A rez has no
-//     level to it (petition 1130: "including level 60 res on level 1");
+//   - a rez offers even with no debt to give back, the way back alone
+//     (petitions 1051, 1130). A rez has no level to it (petition 1130:
+//     "including level 60 res on level 1");
 //   - the offer waits RezOfferFor, and every MemoryDump in that time (a
 //     respawn's above all, which closes CLIENT's prompt) shows it again, its
-//     time left as it was (Live petition 5665: RezOfferDumped). A second rez
-//     is still refused: the dump's prompt is the way back;
+//     kind and its time left as they were (Live petition 5665: RezOfferDumped);
 //   - the target need not be in the caster's group, as the user chose: any
 //     player in range;
 //   - the share is rounded to the nearest point of experience, at most 100%;
-//   - the words of the lines told and of the refusal.
+//   - the words of the lines told, of the kinds and of the refusals.
 
 // RezWindow is how long after a death a rez still counts: 30 minutes of the
 // character's time in the world (ours).
@@ -100,6 +142,21 @@ func noRezLine(t *Player, now time.Time) string {
 // castNoRezFallen is the refusal of a rez at a fallen Hardcore character
 // (hardcore.go; ours).
 const castNoRezFallen = "%s was a Hardcore character and has fallen for good: no resurrection can bring them back."
+
+// The refusal of a rez at a target whose offer still waits for its answer
+// (one offer at a time; ours), and its caster's own.
+const (
+	castRezWaiting     = "%s already has a resurrection offered, waiting for their answer."
+	castRezWaitingSelf = "You already have a resurrection offered: answer it first."
+)
+
+// rezWaitingLine is the line for a rez by p at t, whose offer still waits.
+func rezWaitingLine(p, t *Player) string {
+	if p == t {
+		return castRezWaitingSelf
+	}
+	return fmt.Sprintf(castRezWaiting, t.Name)
+}
 
 // RezChance is what a resurrection may still give back: the debt the
 // character's latest death added, until when. The zero RezChance is none.
@@ -127,16 +184,40 @@ func (c RezChance) returns(now time.Time) bool {
 	return c.Placed && now.Before(c.Until)
 }
 
-// RezReturn is a rez's offer of the way back to where its target died,
-// waiting for the target's answer to CLIENT's prompt (0x00D3's resurrect
-// form; its Yes is 0x00D4 1) until Until. Caster is the name the prompt
-// gives, kept to show it again (RezOfferDumped).
+// RezKind is what a rez's Yes does besides its share (the file's doc; jibrish,
+// 2026-12-07), judged as the rez lands.
+type RezKind uint8
+
+const (
+	// RezBack: back to where the target died, out of its caster's sight.
+	RezBack RezKind = iota
+	// RezHere: set down over its caster, in its sight.
+	RezHere
+	// RezStay: where the target stands, out of its caster's sight with no
+	// place left to go back to (a town board's way back taken).
+	RezStay
+)
+
+// RezReturn is a rez's offer, waiting for the target's answer to CLIENT's
+// prompt (0x00D3's resurrect form; its Yes is 0x00D4 1) until Until. The
+// place is where its Yes leads: where the target died (RezBack), where its
+// caster stood as it cast (RezHere: where the caster stands at the Yes, while
+// it is still in that world and instance), where the target stood (RezStay).
+// Caster is the caster's name, kept to show the prompt again (RezOfferDumped).
 type RezReturn struct {
 	World    uint8
 	X, Y, Z  float32
 	Instance uint32
 	Until    time.Time
 	Caster   string
+	Kind     RezKind
+	// CasterID finds the caster at the Yes; Spell and Pct are the rez's name
+	// and its share of the latest death's debt; At is when it landed, the time
+	// the chance is judged at (rezAmount).
+	CasterID EntityID
+	Spell    string
+	Pct      int
+	At       time.Time
 }
 
 // waiting reports whether the offer still waits for its answer at now.
@@ -147,10 +228,61 @@ func (r RezReturn) waiting(now time.Time) bool {
 // RezOfferFor is how long a rez's offer waits for its answer (ours).
 const RezOfferFor = 2 * time.Minute
 
-// RezOfferFunc shows a player a rez's offer: CLIENT's prompt "<caster> wishes
-// to resurrect you" (handlers: SendSummonPrompt). It runs under the World's
-// lock and must not call back into the World.
-type RezOfferFunc func(sess *session.Session, caster string)
+// rezAbove is how far over its caster's feet a rez in its sight sets its
+// target down (jibrish, 2026-12-07: "rez you on top of the casters head
+// briefly"): a body is the walk's capsule, 2 tall (sight.go), so its feet are
+// at the top of the caster's head and it drops beside it. Under anything lower
+// over the caster (Roofs: a tunnel's ceiling) it is set down at the caster's
+// own height.
+const rezAbove float32 = 2
+
+// rezPromptRoom is what CLIENT's prompt takes of the text before its own
+// words: Msg00D3's ReadString(name, 64), 63 bytes (handlers' buildSummonPrompt).
+const rezPromptRoom = 63
+
+// rezKindLead opens the prompt with its kind (jibrish, 2026-12-07: "make it so
+// the rez window they get offered always specifies which one they are
+// getting"; the words ours), and rezKindWhere and rezKindCaster say it in the
+// lines to the target and to the caster.
+var (
+	rezKindLead   = [...]string{RezBack: "Back to where you died: ", RezHere: "Here, beside the caster: ", RezStay: "Where you stand: "}
+	rezKindWhere  = [...]string{RezBack: "back to where you died", RezHere: "here at their side", RezStay: "where you stand"}
+	rezKindCaster = [...]string{RezBack: "back to where they died", RezHere: "here at your side", RezStay: "where they stand"}
+)
+
+// The lines of an offer and its answer (ours).
+const (
+	rezOfferLine     = "%s offers to resurrect you %s, giving back %d of your experience debt. Yes takes it; No keeps your chance for a later rez."
+	rezOfferNoDebt   = "%s offers to resurrect you %s, with no experience debt to give back. Yes takes it; No keeps your chance for a later rez."
+	rezOfferedLine   = "Your %s offers %s a resurrection %s."
+	rezDeclinedLine  = "You decline %s's resurrection. Your chance of one stays open for %d more minutes."
+	rezDeclinedShort = "You decline %s's resurrection."
+	rezDeclinedTold  = "%s declines your resurrection."
+	rezOfferPassed   = "That offer of a resurrection has passed."
+)
+
+// RezPrompt is the text CLIENT's resurrect prompt shows before its own words
+// ("wants to resurrect you, do you accept?") for an offer of kind k by caster:
+// the kind first, then the name, cut to fit rezPromptRoom with the kind whole.
+// It ends in a space: Msg00D3 widens its own " " into a one-unit buffer
+// (str8to16 with a size of 2), which holds only the terminator, so the name
+// and the word run together on a PS2 (decomp viclient.cpp, vistring.cpp; the
+// vanilla client joins them the same).
+func RezPrompt(caster string, k RezKind) string {
+	if int(k) >= len(rezKindLead) {
+		k = RezBack
+	}
+	lead := rezKindLead[k]
+	if room := rezPromptRoom - len(lead) - 1; len(caster) > room {
+		caster = caster[:room]
+	}
+	return lead + caster + " "
+}
+
+// RezOfferFunc shows a player a rez's offer: CLIENT's prompt, prompt the text
+// before its own words (RezPrompt; handlers: SendSummonPrompt). It runs under
+// the World's lock and must not call back into the World.
+type RezOfferFunc func(sess *session.Session, prompt string)
 
 // OnRezOffer sets the hook that shows a rez's offer.
 func (w *World) OnRezOffer(fn RezOfferFunc) {
@@ -214,14 +346,22 @@ func (p *Player) noteRezChance(debt int, now time.Time) {
 	p.RezReturn = RezReturn{}
 }
 
-// rezAmount is what a rez of pct percent gives t back now: its share of the
-// latest death's debt, at most what t still owes; 0 for nothing to recover.
+// rezAmount is what a rez of pct percent gives t back, its chance judged at
+// now: its share of the latest death's debt, at most what t still owes; 0 for
+// nothing to recover.
 func rezAmount(t *Player, pct int, now time.Time) int {
 	if pct <= 0 || !t.Rez.live(now) {
 		return 0
 	}
 	n := (t.Rez.Debt*min(pct, 100) + 50) / 100
 	return max(0, min(n, t.Debt))
+}
+
+// rezDue reports a rez of pct by p having something to do for t at now: a
+// share to give back, or for another a way back to the body. A rez on its own
+// caster moves no one (the file's doc), so only a share counts for it.
+func rezDue(p, t *Player, pct int, now time.Time) bool {
+	return rezAmount(t, pct, now) > 0 || (t != p && t.Rez.returns(now))
 }
 
 // rezNamesAnotherLocked reports a rez's own targets naming a player other than
@@ -243,12 +383,12 @@ func (w *World) rezNamesAnotherLocked(targets []EntityID, p *Player) bool {
 
 // rezGroupNearLocked is the others of a group's rez cast at its caster, or a self
 // spell's of a group's scope: the members of its group within r in its world, dead
-// or alive, with something for it to do: a share of debt, or a way back to the body.
-// Must be called with the lock held.
+// or alive, with something for it to do: a share of debt, or a way back to the body;
+// none with an offer still waiting (one at a time). Must be called with the lock held.
 func (w *World) rezGroupNearLocked(p *Player, pct int, r float32, now time.Time) []areaNear {
 	var out []areaNear
 	for _, m := range w.groupMembersLocked(p) {
-		if m == p || !SamePlace(m, p) || (rezAmount(m, pct, now) <= 0 && !m.Rez.returns(now)) {
+		if m == p || !SamePlace(m, p) || m.RezReturn.waiting(now) || (rezAmount(m, pct, now) <= 0 && !m.Rez.returns(now)) {
 			continue
 		}
 		if d := dist3(m.X, m.Y, m.Z, p.X, p.Y, p.Z); d <= r {
@@ -276,7 +416,10 @@ func (w *World) rezStartLocked(p *Player, spell *CastSpell, targets []EntityID, 
 			if t.Fallen { // a fallen Hardcore character (hardcore.go)
 				return fmt.Sprintf(castNoRezFallen, t.Name), true
 			}
-			if rezAmount(t, pct, now) > 0 || t.Rez.returns(now) {
+			if t.RezReturn.waiting(now) { // one offer at a time (the file's doc)
+				return rezWaitingLine(p, t), true
+			}
+			if rezDue(p, t, pct, now) {
 				return "", false
 			}
 			if name == "" {
@@ -295,9 +438,10 @@ func (w *World) rezStartLocked(p *Player, spell *CastSpell, targets []EntityID, 
 	return fmt.Sprintf(castNoRez, name), true
 }
 
-// rezLandLocked is a rez landing on t, dead or alive: its share off the
-// debt, the chance spent, both told. A spell that is no rez does nothing
-// here. Must be called with the lock held.
+// rezLandLocked is a rez landing on t, dead or alive: an offer to another
+// (offerRezLocked), its share at once on its own caster, nothing taken
+// otherwise (the file's doc). A spell that is no rez does nothing here. Must
+// be called with the lock held.
 func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session.Session, t *Player, now time.Time) {
 	pct := cs.spell.Def.Resurrects()
 	if pct <= 0 {
@@ -310,44 +454,68 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 		}
 		return
 	}
-	n := rezAmount(t, pct, now)
-	if t.Rez.returns(now) {
-		w.offerRezReturnLocked(caster, t, now) // the way back to the body, debt or none
-	}
-	if n <= 0 {
-		returned := t.Rez.returns(now)
-		line := noRezLine(t, now)
-		log.Printf("Rez: %s's %q lands on %s with nothing to recover (chance %d, live %v; %d owed)",
-			caster.Name, cs.spell.Name, t.Name, t.Rez.Debt, t.Rez.live(now), t.Debt)
-		t.Rez = RezChance{}
-		if returned {
-			return
-		}
+	if t.RezReturn.waiting(now) { // another's offer landed first: one at a time
+		log.Printf("Rez: %s's %q lands on %s, whose offer from %s still waits", caster.Name, cs.spell.Name, t.Name, t.RezReturn.Caster)
 		if casterSess != nil {
-			w.sendColoredLocked(casterSess, line, castRefusalRGB)
+			w.sendColoredLocked(casterSess, rezWaitingLine(caster, t), castRefusalRGB)
 		}
 		return
 	}
+	if !rezDue(caster, t, pct, now) {
+		log.Printf("Rez: %s's %q lands on %s with nothing to recover (chance %d, live %v; %d owed)",
+			caster.Name, cs.spell.Name, t.Name, t.Rez.Debt, t.Rez.live(now), t.Debt)
+		if casterSess != nil {
+			w.sendColoredLocked(casterSess, noRezLine(t, now), castRefusalRGB)
+		}
+		return
+	}
+	if t == caster { // its own answer: here beside its caster is where it stands
+		w.rezGiveLocked(t, caster.Name, caster.ServerID, cs.spell.Name, pct, now)
+		return
+	}
+	w.offerRezLocked(caster, t, cs.spell.Name, pct, now)
+}
+
+// rezGiveLocked is a rez taken: its share of t's chance (rezAmount, judged at
+// at) off t's debt, the chance spent (once per death), 0x00D9 and a line to t
+// and a line to its caster when there is a share. Must be called with the
+// lock held.
+func (w *World) rezGiveLocked(t *Player, caster string, casterID EntityID, spell string, pct int, at time.Time) {
+	n := rezAmount(t, pct, at)
 	added := t.Rez.Debt
 	t.Debt -= n
 	t.Rez = RezChance{}
+	if n <= 0 {
+		return
+	}
 	left := fmt.Sprintf(" (%d left).", t.Debt)
 	if t.Debt == 0 {
 		left = ", and it is paid off."
 	}
+	own := t.ServerID == casterID
 	if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
 		sendExpDebt(ts, t.Debt)
-		if t == caster {
-			w.sendChatToSession(ts, fmt.Sprintf("Your %s took %d off your experience debt%s", cs.spell.Name, n, left))
+		if own {
+			w.sendChatToSession(ts, fmt.Sprintf("Your %s took %d off your experience debt%s", spell, n, left))
 		} else {
-			w.sendChatToSession(ts, fmt.Sprintf("%s's %s took %d off your experience debt%s", caster.Name, cs.spell.Name, n, left))
+			w.sendChatToSession(ts, fmt.Sprintf("%s's %s took %d off your experience debt%s", caster, spell, n, left))
 		}
 	}
-	if casterSess != nil && t != caster {
-		w.sendChatToSession(casterSess, fmt.Sprintf("Your %s took %d off %s's experience debt.", cs.spell.Name, n, t.Name))
+	if c := w.Players[casterID]; c != nil && !own && c.Name == caster {
+		if cs := w.findSessionByEntityIDLocked(casterID); cs != nil {
+			w.sendChatToSession(cs, fmt.Sprintf("Your %s took %d off %s's experience debt.", spell, n, t.Name))
+		}
 	}
 	log.Printf("Rez: %s's %q (%d%%) takes %d off %s's debt, of the %d its last death added (%d owed now; dead %v)",
-		caster.Name, cs.spell.Name, pct, n, t.Name, added, t.Debt, t.IsDead())
+		caster, spell, pct, n, t.Name, added, t.Debt, t.IsDead())
+}
+
+// rezSeesLocked reports a rez's caster seeing its target where it stands or
+// lies, as the rez lands (the file's doc): the same world and instance, and
+// sight.go's line of sight between them (playerSeesLocked: a man's head and
+// waist at both ends, either clear). Must be called with the lock held.
+func (w *World) rezSeesLocked(caster, t *Player) bool {
+	return SamePlace(caster, t) && w.playerSeesLocked(caster, t)
 }
 
 // SavedRez is a player's chance of a rez as table charrez keeps it, what is
@@ -400,36 +568,55 @@ func (w *World) RezOf(id EntityID, now time.Time) (debt int, left time.Duration,
 	return p.Rez.Debt, p.Rez.Until.Sub(now), true
 }
 
-// offerRezReturnLocked offers a rez's target the way back to where it died
-// (petition 1051: "Even if the character has no debt to clear, they
+// offerRezLocked offers a rez's target its share and its kind (the file's
+// doc; petition 1051: "Even if the character has no debt to clear, they
 // should still get the popup to get back to where they last died IF eligible
-// to rez"): CLIENT's resurrect prompt (OnRezOffer's hook), its answer waited
-// for RezOfferFor. Must be called with the lock held.
-func (w *World) offerRezReturnLocked(caster, t *Player, now time.Time) {
-	c := t.Rez
-	t.RezReturn = RezReturn{World: c.World, X: c.X, Y: c.Y, Z: c.Z, Instance: c.Instance, Until: now.Add(RezOfferFor)}
-	if w.rezOffer != nil {
-		if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
-			w.rezOffer(ts, caster.Name)
+// to rez"): the kind judged now by its caster's sight, a line to the target
+// saying it in full and CLIENT's resurrect prompt naming it (OnRezOffer's
+// hook), a line to the caster, its answer waited for RezOfferFor. Nothing is
+// taken and the chance is kept. Must be called with the lock held.
+func (w *World) offerRezLocked(caster, t *Player, spell string, pct int, now time.Time) {
+	o := RezReturn{Until: now.Add(RezOfferFor), Caster: caster.Name, CasterID: caster.ServerID, Spell: spell, Pct: pct, At: now}
+	switch c := t.Rez; {
+	case w.rezSeesLocked(caster, t):
+		o.Kind, o.World, o.X, o.Y, o.Z, o.Instance = RezHere, caster.World, caster.X, caster.Y, caster.Z, caster.Instance
+	case c.returns(now):
+		o.Kind, o.World, o.X, o.Y, o.Z, o.Instance = RezBack, c.World, c.X, c.Y, c.Z, c.Instance
+	default:
+		o.Kind, o.World, o.X, o.Y, o.Z, o.Instance = RezStay, t.World, t.X, t.Y, t.Z, t.Instance
+	}
+	t.RezReturn = o
+	n := rezAmount(t, pct, now)
+	if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
+		line := fmt.Sprintf(rezOfferNoDebt, caster.Name, rezKindWhere[o.Kind])
+		if n > 0 {
+			line = fmt.Sprintf(rezOfferLine, caster.Name, rezKindWhere[o.Kind], n)
+		}
+		w.sendChatToSession(ts, line)
+		if w.rezOffer != nil {
+			w.rezOffer(ts, RezPrompt(caster.Name, o.Kind))
 		}
 	}
-	t.RezReturn.Caster = caster.Name
-	log.Printf("Rez: %s offers %s the way back to (%.1f, %.1f, %.1f) world %d", caster.Name, t.Name, c.X, c.Y, c.Z, c.World)
+	if cs := w.findSessionByEntityIDLocked(caster.ServerID); cs != nil {
+		w.sendChatToSession(cs, fmt.Sprintf(rezOfferedLine, spell, t.Name, rezKindCaster[o.Kind]))
+	}
+	log.Printf("Rez: %s's %q offers %s %d of its debt, %s: (%.1f, %.1f, %.1f) world %d",
+		caster.Name, spell, t.Name, n, rezKindCaster[o.Kind], o.X, o.Y, o.Z, o.World)
 }
 
 // reofferRezReturnLocked shows t its rez's offer again, still waiting, by its
-// caster's name: CLIENT's prompt once more, its time left as it was (an offer
-// waits RezOfferFor from the rez that made it, never longer). Must be called
-// with the lock held.
+// kind and its caster's name: CLIENT's prompt once more, its time left as it
+// was (an offer waits RezOfferFor from the rez that made it, never longer).
+// Must be called with the lock held.
 func (w *World) reofferRezReturnLocked(t *Player, now time.Time) {
 	r := &t.RezReturn
 	if w.rezOffer != nil {
 		if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
-			w.rezOffer(ts, r.Caster)
+			w.rezOffer(ts, RezPrompt(r.Caster, r.Kind))
 		}
 	}
-	log.Printf("Rez: %s's offer of the way back to (%.1f, %.1f, %.1f) world %d shown to %s again (%s left)",
-		r.Caster, r.X, r.Y, r.Z, r.World, t.Name, r.Until.Sub(now).Round(time.Second))
+	log.Printf("Rez: %s's offer (kind %d, (%.1f, %.1f, %.1f) world %d) shown to %s again (%s left)",
+		r.Caster, r.Kind, r.X, r.Y, r.Z, r.World, t.Name, r.Until.Sub(now).Round(time.Second))
 }
 
 // RezOfferDumped shows the session's player its rez's offer again after a
@@ -492,10 +679,14 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	return c.World, c.X, c.Y, c.Z, true
 }
 
-// TakeRezReturn is the session's player's answer to a rez's offer: the offer
-// taken (on a No too), and on a Yes with one in its time the place it leads
-// back to, the player brought back to life there first when it lies dead
-// (hit points and power whole, as a respawn's). ok is false with no offer.
+// TakeRezReturn is the session's player's answer to a rez's offer, the offer
+// taken either way (the file's doc). A No, or a Yes past its time, leaves the
+// chance as it was, and the player is told. A Yes in its time gives the rez's
+// share off the debt and spends the chance (rezGiveLocked), and returns where
+// the offer leads, the player brought back to life there first when it lies
+// dead (hit points and power whole, as a respawn's). ok is false with no
+// offer, a No, or nowhere to go: a Yes to stay where it stands, or a raid's
+// seat refused (its share given all the same).
 func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (world uint8, x, y, z float32, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -505,13 +696,31 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 	}
 	r := p.RezReturn
 	p.RezReturn = RezReturn{}
-	if p.Fallen { // a fallen Hardcore character (hardcore.go)
+	if p.Fallen || r.Until.IsZero() { // a fallen Hardcore character (hardcore.go), or no offer
 		return 0, 0, 0, 0, false
 	}
-	if !yes || r.Until.IsZero() || !now.Before(r.Until) {
+	if !now.Before(r.Until) {
+		if yes {
+			w.sendChatToSession(sess, rezOfferPassed)
+		}
 		return 0, 0, 0, 0, false
 	}
-	if !w.reserveRaidReturnLocked(sess, p, r.World, r.Instance) {
+	if !yes {
+		w.rezDeclinedLocked(sess, p, r, now)
+		return 0, 0, 0, 0, false
+	}
+	at := r.At
+	if at.IsZero() {
+		at = now
+	}
+	world, x, y, z = w.rezPlaceLocked(p, r)
+	move := r.Kind != RezStay || p.respawnPending() // one dead with nowhere to go rises where it lies
+	if move && !w.reserveRaidReturnLocked(sess, p, world, r.Instance) {
+		move = false
+	}
+	w.rezGiveLocked(p, r.Caster, r.CasterID, r.Spell, r.Pct, at)
+	if !move {
+		log.Printf("Rez: %s takes %s's offer where it stands", p.Name, r.Caster)
 		return 0, 0, 0, 0, false
 	}
 	if p.respawnPending() {
@@ -522,6 +731,47 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 		p.DrowningCounter = 0
 		p.StatsDirty = true
 	}
-	log.Printf("Rez: %s goes back to (%.1f, %.1f, %.1f) world %d", p.Name, r.X, r.Y, r.Z, r.World)
-	return r.World, r.X, r.Y, r.Z, true
+	log.Printf("Rez: %s takes %s's offer, %s: (%.1f, %.1f, %.1f) world %d", p.Name, r.Caster, rezKindCaster[r.Kind], x, y, z, world)
+	return world, x, y, z, true
+}
+
+// rezPlaceLocked is where p's Yes to offer r leads: where it died (RezBack);
+// over its caster (RezHere), where the caster stands now while it is in the
+// world and instance it cast in, else where it stood as it cast, rezAbove over
+// its feet unless something lower is over it (Roofs); where p is (RezStay).
+// Must be called with the lock held.
+func (w *World) rezPlaceLocked(p *Player, r RezReturn) (world uint8, x, y, z float32) {
+	switch r.Kind {
+	case RezStay:
+		return p.World, p.X, p.Y, p.Z
+	case RezHere:
+		world, x, y, z = r.World, r.X, r.Y, r.Z
+		if c := w.Players[r.CasterID]; c != nil && c.Name == r.Caster && c.World == r.World && c.Instance == r.Instance {
+			x, y, z = c.X, c.Y, c.Z
+		}
+		// over the caster's feet (from 1, as a vampire's shade looks) to the
+		// top of the body set down over it
+		if roofs, ok := w.ground.(Roofs); ok && roofs.Roof(world, x, y+1, y+rezAbove+2, z) {
+			return world, x, y, z
+		}
+		return world, x, y + rezAbove, z
+	}
+	return r.World, r.X, r.Y, r.Z
+}
+
+// rezDeclinedLocked is a No to offer r: the chance kept, p told so, its caster
+// told. Must be called with the lock held.
+func (w *World) rezDeclinedLocked(sess *session.Session, p *Player, r RezReturn, now time.Time) {
+	line := fmt.Sprintf(rezDeclinedShort, r.Caster)
+	if p.Rez.live(now) {
+		left := int((p.Rez.Until.Sub(now) + time.Minute - 1) / time.Minute)
+		line = fmt.Sprintf(rezDeclinedLine, r.Caster, left)
+	}
+	w.sendChatToSession(sess, line)
+	if c := w.Players[r.CasterID]; c != nil && c.Name == r.Caster && c != p {
+		if cs := w.findSessionByEntityIDLocked(c.ServerID); cs != nil {
+			w.sendChatToSession(cs, fmt.Sprintf(rezDeclinedTold, p.Name))
+		}
+	}
+	log.Printf("Rez: %s declines %s's offer; its chance kept (%d, live %v)", p.Name, r.Caster, p.Rez.Debt, p.Rez.live(now))
 }

@@ -164,7 +164,7 @@ func TestMythicRosterLimitAndReturnDuringPull(t *testing.T) {
 	r.w.mu.Lock()
 	dead.noteRezChance(1, r.now)
 	dead.HP, dead.DiedAt = 0, r.now
-	r.w.offerRezReturnLocked(r.ps[0], dead, r.now)
+	r.w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 	r.w.mu.Unlock()
 	r.w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0) // bind point outside the instance
 	if why, ok := tryEnter(11); ok || !strings.Contains(why, "in progress") {
@@ -232,7 +232,7 @@ func TestMythicRosterIsSavedAtEachPull(t *testing.T) {
 	r.w.mu.Lock()
 	dead.noteRezChance(1, r.now)
 	dead.HP, dead.DiedAt = 0, r.now
-	r.w.offerRezReturnLocked(r.ps[0], dead, r.now)
+	r.w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 	r.w.mu.Unlock()
 	r.w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0)
 	if _, _, _, _, ok := r.w.TakeRezReturn(r.ss[2], true, r.now); !ok {

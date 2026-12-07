@@ -11,7 +11,8 @@ import (
 )
 
 // rezPrompts is each 0x00D3 in msgs after index from, as Msg00D3 reads it:
-// the caster's name and the form byte (1: resurrect).
+// the name it puts before its own words (a rez's kind and its caster's name,
+// entity.RezPrompt) and the form byte (1: resurrect).
 func rezPrompts(t *testing.T, msgs [][]byte, from int) (names []string, forms []byte) {
 	t.Helper()
 	for _, d := range msgs[from:] {
@@ -47,10 +48,10 @@ func lastDump(msgs [][]byte) int {
 // rez". A rez landed 3 s before the respawn: its prompt went up, and the
 // respawn's dump took it down unanswered (CLIENT's Msg000D, SetMode(1)),
 // while the offer kept waiting here. Now the prompt goes again after the
-// dump, the same caster, the resurrect form, the offer's time as it was; its
-// Yes takes the player back to the body in the world it died in, and that
-// dump shows nothing more. The control: an offer whose time is over is not
-// shown (nor is one at a respawn with no rez at all).
+// dump, the same kind and caster, the resurrect form, the offer's time as it
+// was; its Yes takes the player back to the body in the world it died in, and
+// that dump shows nothing more. The control: an offer whose time is over is
+// not shown (nor is one at a respawn with no rez at all).
 func TestARespawnShowsAWaitingRezOfferAgain(t *testing.T) {
 	f := newRespawnFixture(t, 3, 4768, 100, 4500)
 	f.w.OnRezOffer(func(s *session.Session, caster string) { SendSummonPrompt(s, caster, true) })
@@ -64,8 +65,8 @@ func TestARespawnShowsAWaitingRezOfferAgain(t *testing.T) {
 		t.Fatalf("no respawn: dump at %d, world %d", dump, f.p.World)
 	}
 	names, forms := rezPrompts(t, sent, dump+1)
-	if len(names) != 1 || names[0] != "Sloth" || forms[0] != 1 {
-		t.Fatalf("after the respawn's dump: prompts %q forms %v, want one resurrect prompt from Sloth", names, forms)
+	if len(names) != 1 || names[0] != "Back to where you died: Sloth " || forms[0] != 1 {
+		t.Fatalf("after the respawn's dump: prompts %q forms %v, want one resurrect prompt from Sloth, back to the body", names, forms)
 	}
 	if f.p.RezReturn.Until != until {
 		t.Errorf("the offer's time moved: %v, want %v", f.p.RezReturn.Until, until)
@@ -110,6 +111,32 @@ func TestARespawnShowsAWaitingRezOfferAgain(t *testing.T) {
 		}
 		if names, _ := rezPrompts(t, g.sent(), 0); len(names) != 0 {
 			t.Errorf("control %+v: prompts %q, want none", r, names)
+		}
+	}
+}
+
+// jibrish, 2026-12-07: "make it so the rez window they get offered always
+// specifies which one they are getting". The prompt's words after the name are
+// CLIENT's own (WORDS.TXT 611), so the kind goes in the name it reads: on the
+// wire, 0x00D3's 8-bit name opens with the kind, then the caster, then the
+// space Msg00D3 would lose, the resurrect form byte as ever, within its 63
+// bytes. Each kind as an offer shows it again after a dump.
+func TestTheRezPromptSaysWhichKind(t *testing.T) {
+	for _, c := range []struct {
+		kind entity.RezKind
+		want string
+	}{
+		{entity.RezBack, "Back to where you died: Sloth "},
+		{entity.RezHere, "Here, beside the caster: Sloth "},
+		{entity.RezStay, "Where you stand: Sloth "},
+	} {
+		f := newRespawnFixture(t, 3, 4768, 100, 4500)
+		f.w.OnRezOffer(func(s *session.Session, prompt string) { SendSummonPrompt(s, prompt, true) })
+		f.p.RezReturn = entity.RezReturn{Kind: c.kind, World: 3, X: 4768, Y: 100, Z: 4500, Until: time.Now().Add(time.Minute), Caster: "Sloth"}
+		f.w.RezOfferDumped(f.sess, time.Now())
+		names, forms := rezPrompts(t, f.sent(), 0)
+		if len(names) != 1 || names[0] != c.want || forms[0] != 1 || len(names[0]) > 63 {
+			t.Errorf("kind %d: prompts %q forms %v, want %q", c.kind, names, forms, c.want)
 		}
 	}
 }

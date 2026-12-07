@@ -711,7 +711,7 @@ func (m *migration) giveItems(items []Item, made map[string]int, to string, forc
 	case "auto":
 		toPack = min(rows, max(m.packCap-pack, 0))
 	}
-	if toBank := rows - toPack; bank+toBank > m.bankCap && !force {
+	if toBank := rows - toPack; toBank > 0 && bank+toBank > m.bankCap && !force {
 		return fmt.Errorf("the bank holds %d records and %d more would pass its %d (force to go on)", bank, toBank, m.bankCap)
 	}
 	m.say("Items: %d into the pack (holding %d), %d into the bank (holding %d)", toPack, pack, rows-toPack, bank)

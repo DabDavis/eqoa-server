@@ -434,3 +434,22 @@ func TestAGivenItemHoldsItsCharges(t *testing.T) {
 		t.Errorf("a stacking item given holds %d charges, want 0", c)
 	}
 }
+
+// A bank already past its 40 (the account's shared bank: transfer 200, 66 records) refuses only what would go
+// into it: a plan whose items all go into the pack applies; the control, one that would put an item in the bank,
+// is still refused without force.
+func TestABankPastItsCapRefusesOnlyWhatGoesToIt(t *testing.T) {
+	db, _ := migrateDB(t)
+	for i := 0; i < BankCap+5; i++ {
+		if _, err := db.Exec(`INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
+			VALUES (126, 1, 200, 0, 1297, -1, 1, ?)`, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrateErr(Migrate(db, Plan{Character: "Wanderer", To: "auto", Items: []Item{{Pattern: 6207}}}, true, false, io.Discard)); err != nil {
+		t.Fatalf("an item for the pack, the bank over its cap: %v", err)
+	}
+	if err := migrateErr(Migrate(db, Plan{Character: "Wanderer", To: "bank", Items: []Item{{Pattern: 5408}}}, true, false, io.Discard)); err == nil {
+		t.Fatal("the control: an item for a bank past its cap was not refused")
+	}
+}

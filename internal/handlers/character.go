@@ -1464,6 +1464,9 @@ func (h *CharacterHandler) HandleServerSelection(sess *session.Session, msg *pro
 func (h *CharacterHandler) applyEquipmentFromDB(player *entity.Player, serverID uint32, fill bool) {
 	// the heirlooms' figures are the character's level's (heirloom.go)
 	h.heirlooms.Note(serverID, int(player.Class), int(player.Race), player.Level)
+	if h.gameWorld != nil {
+		h.gameWorld.FlushWear(player.ServerID) // its items' wear not yet written, before the rows (entity/durability.go)
+	}
 	items, err := h.inventoryStore.GetCharacterItems(serverID)
 	if err != nil {
 		log.Printf("applyEquipment: failed to load items for serverID=%d: %v", serverID, err)
@@ -1691,9 +1694,9 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 		if it.EquipLoc < 0 || it.Location != 0 {
 			continue
 		}
-		for id, v := range itemPatternStats(&it.Pattern) {
-			g.Add(id, v)
-		}
+		// what it lists, summed below at its condition's worth (entity/durability.go)
+		g.Pieces = append(g.Pieces, entity.NewWornPiece(it.ItemID, it.EquipLoc, it.RemainHP, it.Pattern.MaxHP,
+			it.Pattern.Duration, itemPatternStats(&it.Pattern)))
 		g.SpeedPct += entity.ItemSpeedPct(it.Pattern.PatternID) // its own run speed (entity/itemspeed.go)
 		if _, _, ok := database.HeroicRelicOf(it.Pattern.PatternID); ok {
 			g.HeroicRelics = append(g.HeroicRelics, it.Pattern.PatternID)
@@ -1730,9 +1733,7 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 	}
 	if w != nil {
 		g.WeaponDamage, g.WeaponSlot, g.WeaponType = w.Pattern.WeaponDamage, w.EquipLoc, w.Pattern.AttackType
-		if w.RemainHP > 0 && w.Pattern.MaxHP > 0 && w.RemainHP < w.Pattern.MaxHP {
-			g.WeaponCond = float64(w.RemainHP) / float64(w.Pattern.MaxHP)
-		}
+		g.WeaponItem = w.ItemID // its condition is its piece's (SumPieces)
 		g.WeaponTwoHanded = w.EquipLoc == 16 || w.Pattern.EquipSlot == wearTwoHand
 		// its proc, and the off hand's (entity/weaponproc.go)
 		procName, procDesc := w.Pattern.ProcSource() // an heirloom's is its epic's from that level
@@ -1744,7 +1745,7 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 		g.RangedDamage, g.RangedType = ranged.Pattern.WeaponDamage, ranged.Pattern.AttackType
 	}
 	if off != nil {
-		g.OffArmed, g.OffType = true, off.Pattern.AttackType
+		g.OffArmed, g.OffType, g.OffItem = true, off.Pattern.AttackType, off.ItemID
 		procName, procDesc := off.Pattern.ProcSource()
 		if wp, ok := entity.WeaponProcOf(off.Pattern.PatternID, procName, procDesc); ok {
 			g.OffProc = &wp
@@ -1754,6 +1755,7 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 	if robe {
 		g.Armor = entity.ArmorCloth
 	}
+	g.SumPieces()
 	return g
 }
 

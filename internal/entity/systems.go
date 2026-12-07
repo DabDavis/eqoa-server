@@ -115,6 +115,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.hazardSystem(now)      // hazards.go
 	w.placeTextSystem()      // placetexts.go
 	w.lavaSystem(now)        // lava.go
+	w.wearFlushSystem()      // worn items' wear written and told (durability.go)
 	w.kickZoneSystem(now)    // kickzone.go
 	w.groundCloudSystem(now) // groundcloud.go
 	t.mark(tsBreath)
@@ -392,6 +393,7 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	whole := damage
 	damage = w.mitigateIncomingLocked(player, damage, now)
 	w.damagePlayerFromNPCLocked(npc, player, damage)
+	w.wearArmourLocked(player, damage)  // its worn items wear (durability.go)
 	w.contactPlayerLocked(player)       // what ends at a hit (workbook.go)
 	w.breakInvisLocked(player, "a hit") // invis.go: every invisibility, whatever gave it
 	player.LastCombatTime = now

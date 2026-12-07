@@ -418,6 +418,9 @@ func main() {
 	gameWorld.SetLava(entity.LavaRule{PctMaxHP: max(0, cfg.World.LavaPctMaxHP), Flat: max(0, cfg.World.LavaDamage),
 		Every: cfg.World.LavaInterval, FireResist: cfg.World.LavaFireResist})
 	log.Print(gameWorld.Lava())
+	gameWorld.SetWear(entity.WearRule{On: cfg.World.ItemWear, Armour: max(0, cfg.World.ItemWearArmour),
+		Weapon: max(0, cfg.World.ItemWearWeapon)}) // worn items' wear (entity/durability.go)
+	log.Print(gameWorld.Wear())
 	if n, err := db.Vampires(); err != nil {
 		log.Printf("WARNING: the vampires: %v", err)
 	} else {

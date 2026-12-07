@@ -909,6 +909,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	}
 	killed := npc.HP <= 0
 	w.notePetDamageLocked(attacker, npc, damage)
+	w.wearWeaponLocked(attacker, attacker.RoundHits, damage) // the hand that landed it wears (durability.go)
 	attacker.LastCombatTime = time.Now()
 
 	w.sendShotNumbersLocked(sess, objectID, damage, raw, parts, arrows)

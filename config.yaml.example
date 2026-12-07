@@ -543,6 +543,19 @@ world:
   # lava_interval: 3s
   # lava_fire_resist: false
 
+  # Worn items' wear in combat (entity/durability.go): item_wear lets a
+  # creature's melee hit on a player wear its worn items (each with chance
+  # (100 - DUR)%), and a player's hit that lands wear the weapon that landed
+  # it; item_wear_armour and item_wear_weapon are the rates, the hit points
+  # taken a root of the hit's damage (unset or 0: 1.64 and 0.92; armour by
+  # where it is worn, a shield twice). Never a GM's, nor in duels, nor by
+  # spells or a death. Off (the default): nothing wears. A worn item's
+  # condition counts either way: whole to 90%, three quarters at the X
+  # (25%), a tenth below it.
+  # item_wear: false
+  # item_wear_armour: 1.64
+  # item_wear_weapon: 0.92
+
   # The percent of its experience a one-time quest's step gives (not a
   # repeatable or hunt-and-gather quest: handlers/questxp.go). Unset, 0 or
   # 100: as the quest rows say; 400: four times.

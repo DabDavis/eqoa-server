@@ -838,6 +838,7 @@ func (l *Listener) SaveAll() {
 	// and here for a kill in the tick before a restart or a shutdown
 	l.gameWorld.FlushCombatRecords()
 	l.gameWorld.FlushBestiary() // and the bestiary's (entity/bestiary.go)
+	l.gameWorld.FlushAllWear()  // and worn items' wear not yet written (entity/durability.go)
 	var inWorld []*session.Session
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
 		if sess.CharacterInWorld() {

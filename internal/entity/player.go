@@ -161,7 +161,8 @@ type Player struct {
 	// Rez is what a resurrection may still give back of the latest death's
 	// debt (resurrect.go)
 	Rez RezChance
-	// RezReturn is a rez's offer of the way back to the body (resurrect.go)
+	// RezReturn is a rez's offer waiting for its answer: its share, and
+	// back to the body or beside its caster (resurrect.go)
 	RezReturn RezReturn
 
 	// Class mastery points and the share of experience going to them

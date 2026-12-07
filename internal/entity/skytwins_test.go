@@ -219,7 +219,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 			w.mu.Lock()
 			dead.noteRezChance(1, r.now)
 			dead.HP, dead.DiedAt = 0, r.now
-			w.offerRezReturnLocked(r.ps[0], dead, r.now)
+			w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 			w.mu.Unlock()
 			w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0) // its bind point, outside the raid
 			if why, ok := tryEnter(late); ok || !strings.Contains(why, "in progress") {

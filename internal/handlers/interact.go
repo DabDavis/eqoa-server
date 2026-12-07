@@ -953,6 +953,11 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	if h.answerEveryLedger(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
+	// a self rez's question (entity/resurrect.go, respawn.go); an old one says so
+	if entity.IsRezChoiceBox(targetObjectID) {
+		h.answerRezChoice(sess, player, targetObjectID, selectedOption)
+		return nil
+	}
 	// A duel's invitation or "Cancel duel?" (duel.go)
 	if entity.IsDuelBox(targetObjectID) {
 		h.gameWorld.DuelBoxAnswer(sess, targetObjectID, selectedOption, time.Now())

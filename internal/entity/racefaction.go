@@ -1,6 +1,9 @@
 package entity
 
-import "log"
+import (
+	"log"
+	"slices"
+)
 
 // Standings under a race illusion (a GM, 2026-11-12, work board 1258: an item's
 // "Illusion: Elf" that shows its bearer to the world as an Elf, faction too).
@@ -30,9 +33,34 @@ import "log"
 // harmful act on a creature (an engaged attack, a harmful spell at one, a
 // thrown potion) ends the regard and the disguise of every such effect on it,
 // its body and stats kept to their time, and says disguiseSeenThrough.
+//
+// Not the Ring of Guises (jibrish, 2026-12-07: "inform them they are
+// factionless on the ring of guises"; a dark elf Shadow Knight in the ring's
+// Illusion: Human drew the good Hazinak's hate at a human Shadow Knight's
+// start there). The Heirloom Keeper's ring (handlers/keeper.go) casts an
+// enchanter's illusion by its own spell id, so neither the id nor ItemCast
+// (every item's Use) tells the two apart; its Use does: it casts the guise
+// Factionless, without "Race Faction" and without the faction change, so what
+// lasts of it carries no FactionRace and no Disguise, and is kept so over a
+// logout (buffsave.go keeps the rules as they landed). It shows the guise's
+// body and size and gives what else the spell gives; every standing and
+// reaction stays its bearer's own, as if no illusion were on: the face,
+// attack on sight, a coachman's, merchant's or guard's refusal, dialog's
+// mood, quest gates, no city's disguise floor (disguisefloor.go), and no
+// harmful act sees through it. The enchanter's own casts and every other
+// item's illusions keep theirs, as above.
 
 // disguiseSeenThrough is the line a disguise's end by a harmful act says (ours).
 const disguiseSeenThrough = "Your disguise is seen through."
+
+// Factionless is the spell cast as the Ring of Guises casts its guise (the file's
+// doc): everything it does as it is but "Race Faction" and the workbook's
+// faction change (EffectDisguise), so no standing reads what lasts of it.
+func (s CastSpell) Factionless() CastSpell {
+	s.Def.RaceFaction = false
+	s.Def.Effects = slices.DeleteFunc(slices.Clone(s.Def.Effects), func(e SpellEffect) bool { return e.Kind == EffectDisguise })
+	return s
+}
 
 // raceFactionOf is the Rules.FactionRace a spell gives what lasts of it: its
 // illusion's race + 1 when its line says "Race Faction", or its effects carry a

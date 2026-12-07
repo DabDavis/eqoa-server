@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -371,6 +372,50 @@ func TestRingOfGuisesRanks(t *testing.T) {
 	}
 	if total != 3650 {
 		t.Errorf("the ranks: %d in all", total)
+	}
+}
+
+// The ring casts its guise factionless (jibrish, 2026-12-07: "inform them they are factionless on
+// the ring of guises"): the guise's spell as the enchanter has it, its body and its DEX, but no
+// faction change (entity/racefaction.go), an item's cast for 30 minutes.
+func TestRingOfGuisesCastsFactionless(t *testing.T) {
+	r := newMarksRig(t)
+	r.m.spells = database.NewSpellbookStore(r.db)
+	id := ringGuises[0]
+	for _, q := range []string{
+		`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+		 VALUES (?, 20, 0, 0, 16880, 5, 120, 1, 2, 0, 1, -1, 'Illusion: Human', '')`,
+		`INSERT INTO spelleffect (spellid, line, fxdict, source, effects) VALUES (?, '', 0, 'test',
+		 '{"v":1,"scope":"self","target_type":"Self","duration_s":600,"effects":[{"kind":"stat","stat":"dex","amount":10},{"kind":"faction"},{"kind":"illusion","sprite":"0x01020304"}]}')`,
+	} {
+		if _, err := r.db.Exec(q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.db.SpendMarks(r.pa.CharServerID, 0, "", func(c *database.CharMarks) error { c.RingRank, c.RingGuise = 1, id; return nil }, r.now)
+	spell, why := r.m.ringCast(r.pa)
+	if why != "" {
+		t.Fatalf("refused: %q", why)
+	}
+	kinds := map[entity.EffectKind]bool{}
+	for _, e := range spell.Def.Effects {
+		kinds[e.Kind] = true
+	}
+	if spell.Def.RaceFaction || kinds[entity.EffectDisguise] {
+		t.Errorf("the ring's guise carries a faction: race faction %v, faction change %v", spell.Def.RaceFaction, kinds[entity.EffectDisguise])
+	}
+	if !kinds[entity.EffectIllusion] || !kinds[entity.EffectStat] || spell.Def.FormModel == 0 {
+		t.Errorf("the guise lost its look or its DEX: %+v", spell.Def.Effects)
+	}
+	if !spell.ItemCast || spell.PowerCost != 0 || spell.Def.Duration != ringLasts {
+		t.Errorf("item cast %v, power %d, %v", spell.ItemCast, spell.PowerCost, spell.Def.Duration)
+	}
+	// the control: the same record as the enchanter casts it keeps its faction
+	sp, _ := r.m.spells.SpellPattern(id)
+	fx, _, _ := r.m.spells.SpellEffectRow(id)
+	own := castSpellRow(&database.CharSpellEntry{Pattern: *sp}, fx)
+	if !slices.ContainsFunc(own.Def.Effects, func(e entity.SpellEffect) bool { return e.Kind == entity.EffectDisguise }) {
+		t.Errorf("the enchanter's own cast lost its faction change: %+v", own.Def.Effects)
 	}
 }
 

@@ -467,8 +467,16 @@ func (q *QuestEngine) groupSpawnOfStandsLocked(serverID uint32, npcs []string) b
 	return false
 }
 
+// questWeakenedAlready is said to a potion's carrier who comes near its spawn
+// once another (or the same) carrier has weakened it: the spawn's name.
+const questWeakenedAlready = "%s is already weakened."
+
 // weakenSpawnLocked recognizes either epic route's copy when the players are
 // grouped. A potion never affects a copy summoned by a different party.
+// Its text is a popup and a chat line both, and a carrier who comes near a
+// copy weakened already is told so (Heirloom, 2026-12-07: a corpse weakened
+// as it rose, its popup lost behind the step's own, and the walk up to it
+// after that silent, looked like a potion that did nothing).
 func (q *QuestEngine) weakenSpawnLocked(sess *session.Session, p *entity.Player, c *questChar, quest, step int, e database.QuestEvent) {
 	if q.gw == nil || e.RequiredItem <= 0 {
 		return
@@ -483,8 +491,22 @@ func (q *QuestEngine) weakenSpawnLocked(sess *session.Session, p *entity.Player,
 	}
 	apply := func(owner uint32, eligible func(questSpawn) bool) bool {
 		for _, s := range q.spawns[owner] {
-			if eligible(s) && strings.EqualFold(s.npc, e.NPC) && q.gw.WeakenQuestSpawn(s.id) {
+			if !eligible(s) || !strings.EqualFold(s.npc, e.NPC) {
+				continue
+			}
+			switch q.gw.WeakenQuestSpawn(s.id) {
+			case entity.QuestWeakenNow:
 				q.popupLocked(sess, c, e.Text, e.Answer)
+				if sess != nil {
+					for _, l := range sayLines(c.say(e.Text)) {
+						SendClientMessage(sess, l)
+					}
+				}
+				return true
+			case entity.QuestWeakenBefore:
+				if sess != nil {
+					SendClientMessage(sess, fmt.Sprintf(questWeakenedAlready, s.npc))
+				}
 				return true
 			}
 		}

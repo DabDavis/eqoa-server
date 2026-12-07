@@ -306,6 +306,7 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 	}
 	c := w.spawnCopyLocked(t, x, y, z, facing, at.World)
 	c.QuestSpawn = true
+	c.questWeakened = false // a fresh encounter's potion is its own
 	if at.UnweakenedHPPercent > 100 {
 		c.questWeakenHP = c.MaxHP
 		c.MaxHP = c.MaxHP * at.UnweakenedHPPercent / 100
@@ -324,19 +325,42 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 	return c.ServerID, t.Name, true
 }
 
+// QuestWeaken is what a carried quest potion did to a spawn (WeakenQuestSpawn).
+type QuestWeaken int
+
+const (
+	// QuestWeakenNone: nothing (no spawn alive, none that waits for a potion,
+	// or one fought before it was weakened).
+	QuestWeakenNone QuestWeaken = iota
+	// QuestWeakenNow: weakened now.
+	QuestWeakenNow
+	// QuestWeakenBefore: weakened already, by this carrier or another.
+	QuestWeakenBefore
+)
+
 // WeakenQuestSpawn applies a carried quest potion once before anyone fights
-// the spawn. Combat and weakening use the same world lock.
-func (w *World) WeakenQuestSpawn(id EntityID) bool {
+// the spawn. Combat and weakening use the same world lock. Heirloom,
+// 2026-12-07: a potion that took as the corpse rose, its popup behind the
+// step's own, and a walk up to it afterwards that said nothing, looked to its
+// player like a potion that did nothing; QuestWeakenBefore lets the quests
+// say so.
+func (w *World) WeakenQuestSpawn(id EntityID) QuestWeaken {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	n := w.NPCs[id]
-	if n == nil || n.Dead || n.questWeakenHP == 0 || n.CurrentEnemy != 0 || len(n.Threats) != 0 {
-		return false
+	switch {
+	case n == nil || n.Dead:
+		return QuestWeakenNone
+	case n.questWeakened:
+		return QuestWeakenBefore
+	case n.questWeakenHP == 0 || n.CurrentEnemy != 0 || len(n.Threats) != 0:
+		return QuestWeakenNone
 	}
 	n.MaxHP = n.questWeakenHP
 	n.HP = min(n.HP, n.MaxHP)
 	n.questWeakenHP = 0
-	return true
+	n.questWeakened = true
+	return QuestWeakenNow
 }
 
 // npcNearestNamedLocked is the original a quest's spawn at a place copies: "#n"

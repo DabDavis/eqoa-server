@@ -222,6 +222,9 @@ type NPC struct {
 	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
 	// for its pre-pull potion; cleared when weakened or when engaged.
 	questWeakenHP int
+	// questWeakened: its pre-pull potion took (WeakenQuestSpawn), so a later
+	// carrier is told so rather than nothing.
+	questWeakened bool
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
 	EventAggro bool

@@ -245,18 +245,24 @@ const ReturnHomeSpell = returnHome
 // bolt (petition 1307, 2026-11-08: "im pretty sure wizards start with single
 // target spell"; until then Minor Fire Storm, an area spell, first in a level
 // 6 wizard's book).
-var startingAbilities = [15]int{
-	0: 1517, 1: 1096, 2: 1006, 3: 1420, 4: 785, 5: 142, 6: 1213, 7: 457,
-	8: 457, 9: 457, 10: 631, 11: 875, 12: 231, 13: 1628, 14: 4,
+//
+// The enchanter also starts with Crawling Skin (499, its first damage over
+// time, a level 3 spell: neither the server nor CLIENT refuses a spell above
+// the caster's level, CLIENT's ability level only picks its spell book tab):
+// jibrish, 2026-12-07, board jib #1243 item 9 (#1155, Live petition 5861):
+// "give them their first DoT spell and lull".
+var startingAbilities = [15][]int{
+	0: {1517}, 1: {1096}, 2: {1006}, 3: {1420}, 4: {785}, 5: {142}, 6: {1213}, 7: {457},
+	8: {457}, 9: {457}, 10: {631}, 11: {875}, 12: {231, 499}, 13: {1628}, 14: {4},
 }
 
-// StartingAbilities are a fresh character's abilities: its class's first
-// one, then Return Home, in that order in its book.
+// StartingAbilities are a fresh character's abilities: its class's own, then
+// Return Home, in that order in its book.
 func StartingAbilities(class int) []int {
 	if class < 0 || class >= len(startingAbilities) {
 		return []int{returnHome}
 	}
-	return []int{startingAbilities[class], returnHome}
+	return append(append([]int(nil), startingAbilities[class]...), returnHome)
 }
 
 // grantSpells puts the given spells the character lacks in its book in that

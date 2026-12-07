@@ -121,6 +121,9 @@ type InteractHandler struct {
 	// archivist answers the Spell Archivists' boxes (archivist.go), which a
 	// request for one's shop asks (merchant.go); nil: none is asked
 	archivist *Archivist
+	// cm answers a run of mastery ranks' box (cmrun.go), which /mastery asks;
+	// nil: none is asked
+	cm *ClassMasteryHandler
 
 	// tele is the Teleporter's boxes and what it offers (teleporter.go)
 	tele Teleporter
@@ -939,6 +942,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// a Spell Archivist's (archivist.go); an old one does nothing
 	if h.archivist.Answer(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// a run of mastery ranks' (cmrun.go); an old one does nothing
+	if h.cm.AnswerRun(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// a coachman's offer to sign every ledger at once (coachledger.go); an

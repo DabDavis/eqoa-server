@@ -329,6 +329,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		classMasteryHandler.legacyMastery = spellStore.IsLegacyMastery // an older form's rank (legacyforms.go)
 	}
 	chatHandler.SetClassMastery(classMasteryHandler)
+	interactHandler.cm = classMasteryHandler // a /mastery run's box (cmrun.go)
 	connStatsHandler := NewConnStatsHandler()
 	// the GM's channel (gmchannel.go): sent at world entry, its items and
 	// renames kept, a player's counters relayed, chat gated, a leaver forgotten

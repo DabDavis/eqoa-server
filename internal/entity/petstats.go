@@ -195,6 +195,7 @@ func (w *World) petBodyLocked(s *petSheet, spellName, lineName string, class int
 	body.ModelID = int64(s.Model)
 	body.Size = 1
 	body.PrimaryWeapon, body.SecondaryWeapon, body.Shield = 0, 0, 0
+	body.lootAsk, body.lootShown, body.lootWithout = nil, 0, 0 // none of its spawn's loot (spawnlook.go)
 	return &body
 }
 

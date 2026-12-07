@@ -143,8 +143,11 @@ type KeptNPC struct {
 	SpawnGen  uint32    `json:"spawn_gen,omitempty"`
 	// Unarmed is the pieces of its row's weapons and shield its spawn's roll left
 	// it without (heldgear.go: 1 the primary, 2 the secondary, 4 the shield),
-	// alive or dead (its corpse drops what it held)
+	// alive or dead
 	Unarmed uint8 `json:"unarmed,omitempty"`
+	// Loot is what its hands show of its spawn's loot (spawnlook.go), nil for
+	// nothing: shown at once, the roller rolling the same loot again after
+	Loot *KeptLootLook `json:"loot_look,omitempty"`
 }
 
 // StandNPCs stops every creature where it stands, its channel on each client's
@@ -206,7 +209,7 @@ func (w *World) keptNPCLocked(npc *NPC, now time.Time) (KeptNPC, bool) {
 func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, bool) {
 	k := KeptNPC{ID: uint32(npc.ServerID), Name: npc.Name, World: npc.World,
 		Spawn:     [4]float32{npc.SpawnX, npc.SpawnY, npc.SpawnZ, npc.SpawnFacing},
-		Cooldowns: npc.pendingCooldowns(now), Unarmed: npc.unarmed()}
+		Cooldowns: npc.pendingCooldowns(now), Unarmed: npc.keptUnarmed(), Loot: npc.keptLootLook()}
 	away := npc.X != npc.SpawnX || npc.Y != npc.SpawnY || npc.Z != npc.SpawnZ || npc.Facing != npc.SpawnFacing
 	if away {
 		k.Place = &[4]float32{npc.X, npc.Y, npc.Z, npc.Facing}
@@ -250,7 +253,7 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 	// a camp's spawn standing as another of its kinds than its row's: its name
 	// says which (campspawn.go)
 	kind := w.campKindChangedLocked(npc) || w.rareKindChangedLocked(npc) // or a placeholder as its rare (npcrare.go)
-	if !all && !away && !k.Dead && k.MaxHP == 0 && k.Home == nil && k.PathDir == 0 && !k.ToSpawn && !kind && len(k.Cooldowns) == 0 && k.WereReady.IsZero() && k.Unarmed == 0 {
+	if !all && !away && !k.Dead && k.MaxHP == 0 && k.Home == nil && k.PathDir == 0 && !k.ToSpawn && !kind && len(k.Cooldowns) == 0 && k.WereReady.IsZero() && k.Unarmed == 0 && k.Loot == nil {
 		return KeptNPC{}, false
 	}
 	if !k.finite() {
@@ -309,6 +312,7 @@ type NPCsRestored struct {
 	Cooldown int // with an ability's cooldown running on (abilitytimes.go)
 	Were     int // weres with their infection spent (werecrit.go)
 	Unarmed  int // short of a piece of their rows' weapons and shield (heldgear.go)
+	LootLook int // showing their spawn's loot in their hands (spawnlook.go)
 
 	RowGone int // not used: the row is gone
 	NewNPC  int // not used: another creature on the id (a new spawn and another name)
@@ -316,8 +320,8 @@ type NPCsRestored struct {
 }
 
 func (r NPCsRestored) String() string {
-	return fmt.Sprintf("%d back (%d dead, %d hurt, %d where they stood, %d going back to where a fight began, %d taking up their paths, %d walking to their spawns, %d on a row's new place, %d camp spawns as the kinds they stood as, %d with a cooldown running, %d weres with their infection spent, %d short of a held piece); not used: %d rows gone, %d other creatures on the id, %d of a kind not kept",
-		r.Back, r.Dead, r.Hurt, r.Placed, r.Fight, r.Path, r.ToSpawn, r.RowMoved, r.Kind, r.Cooldown, r.Were, r.Unarmed, r.RowGone, r.NewNPC, r.NotKept)
+	return fmt.Sprintf("%d back (%d dead, %d hurt, %d where they stood, %d going back to where a fight began, %d taking up their paths, %d walking to their spawns, %d on a row's new place, %d camp spawns as the kinds they stood as, %d with a cooldown running, %d weres with their infection spent, %d short of a held piece, %d showing their loot); not used: %d rows gone, %d other creatures on the id, %d of a kind not kept",
+		r.Back, r.Dead, r.Hurt, r.Placed, r.Fight, r.Path, r.ToSpawn, r.RowMoved, r.Kind, r.Cooldown, r.Were, r.Unarmed, r.LootLook, r.RowGone, r.NewNPC, r.NotKept)
 }
 
 // RestoreNPCs gives the NPCs a restart's file names what was kept of them (the
@@ -334,6 +338,7 @@ func (w *World) RestoreNPCs(kept []KeptNPC) NPCsRestored {
 	for _, npc := range w.NPCs {
 		if !npc.Temporary && !keepsNoNPC(npc) && npc.carriesOfKit() {
 			npc.carryKit(0)
+			npc.lootShown, npc.lootWithout = 0, 0 // and none of its loot shown but as the file says (spawnlook.go)
 		}
 	}
 	for i := range kept {
@@ -358,6 +363,9 @@ func (w *World) RestoreNPCs(kept []KeptNPC) NPCsRestored {
 		if k.Unarmed != 0 && npc.carriesOfKit() {
 			npc.carryKit(k.Unarmed & npc.kitPieces())
 			r.Unarmed++
+		}
+		if npc.restoreLootLook(k.Loot, k.Unarmed) { // its spawn's loot in its hands (spawnlook.go)
+			r.LootLook++
 		}
 		w.restoreNPCLocked(npc, k, onRow, &r)
 	}

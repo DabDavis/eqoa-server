@@ -11,8 +11,11 @@ import (
 )
 
 // heldgear.go — not every creature of a camp carries the weapon and shield its
-// row holds (the owner, 2026-11-17: "always drop what it holds, but mobs
-// shouldnt always spawn with weapons/shields"; the drop is handlers/helddrop.go).
+// row holds (the owner, 2026-11-17: "mobs shouldnt always spawn with
+// weapons/shields"). What it holds is a look and nothing more: no corpse drops
+// what its creature held (jibrish, 2026-12-07: "The graphic should never
+// determine what loot a mob has"). A monster that rolls here shows over it the
+// weapons and shield its spawn's LOOT holds (spawnlook.go).
 //
 // An NPC's row names what it holds in each hand and on its arm (npcs
 // primary_weapon, secondary_weapon, shield: the channel's items 0-2,
@@ -23,10 +26,9 @@ import (
 // chance, the shield at the shield's (HeldGearRules; world.held_weapon_chance
 // and world.held_shield_chance, 50 and 40 unset; world.held_chances by name).
 // What it does not carry is off its channel (both the item and the hand's
-// attack type), off its swing (rounds.go reads what it carries), and off its
-// corpse; what it carries stays for that life, a keep restart too (KeptNPC's
-// Unarmed). A GM's edit or reload of its row makes it with its whole kit
-// until its next death.
+// attack type) and off its swing (rounds.go reads what it carries); what it
+// carries stays for that life, a keep restart too (KeptNPC's Unarmed). A GM's
+// edit or reload of its row makes it with its whole kit until its next death.
 //
 // Always its whole kit: anything not a monster of the world's rows (a pet, a
 // charmed creature, a mercenary, a familiar, a dummy, a GM's or a trigger's or
@@ -50,8 +52,8 @@ type HeldChance struct {
 
 // HeldGearRules is the spawn roll's rules (the file's doc).
 type HeldGearRules struct {
-	// On: monsters roll; off, every NPC carries its whole kit, and corpses
-	// drop no held item (handlers/helddrop.go)
+	// On: monsters roll, and show their spawn's loot (spawnlook.go); off,
+	// every NPC carries its whole kit
 	On bool
 	// Default is every monster's chances
 	Default HeldChance
@@ -135,6 +137,8 @@ type ArmedCount struct {
 	Bare    int // rolled and carrying none of it
 	Weapons [2]int
 	Shields [2]int // pieces rolled: carried, not
+	// Asked is how many asked for their spawn's loot, to show it (spawnlook.go)
+	Asked int
 }
 
 // ArmNPCs rolls every NPC of the rows for what it carries at this spawn, once
@@ -160,6 +164,8 @@ func (w *World) ArmNPCs() ArmedCount {
 			continue
 		}
 		c.Rolled++
+		w.askSpawnLootLocked(npc, false) // its look of its loot (spawnlook.go), once a roller runs
+		c.Asked++
 		switch npc.unarmed() {
 		case 0:
 			c.Whole++
@@ -182,9 +188,9 @@ func (w *World) ArmNPCs() ArmedCount {
 	}
 	r := w.heldRulesLocked()
 	log.Printf("Held gear: on %v, weapon %.0f%%, shield %.0f%% (%d names their own), named at most %d rows, %d loot profiles kept whole: "+
-		"%d monsters with a kit, %d rolled (%d whole, %d bare); weapons %d carried, %d not; shields %d carried, %d not",
+		"%d monsters with a kit, %d rolled (%d whole, %d bare); weapons %d carried, %d not; shields %d carried, %d not; %d to show their spawn's loot",
 		r.On, r.Default.Weapon, r.Default.Shield, len(r.Names), r.NamedRows, len(r.Profiles),
-		c.Kits, c.Rolled, c.Whole, c.Bare, c.Weapons[0], c.Weapons[1], c.Shields[0], c.Shields[1])
+		c.Kits, c.Rolled, c.Whole, c.Bare, c.Weapons[0], c.Weapons[1], c.Shields[0], c.Shields[1], c.Asked)
 	return c
 }
 
@@ -284,8 +290,12 @@ func (w *World) heldNamedLocked(npc *NPC, r HeldGearRules) bool {
 
 // armSpawnLocked rolls what npc carries of its kit at a spawn, reporting
 // whether it rolled (false: it carries what it did, its whole kit for one made
-// from its row). Must be called with the lock held.
+// from its row). What its last spawn's loot showed comes off its hands first,
+// and that spawn's loot with it (spawnlook.go). Must be called with the lock
+// held.
 func (w *World) armSpawnLocked(npc *NPC) bool {
+	npc.unshowLoot()
+	npc.lootAsk = nil
 	if !npc.kit.any() || !npc.carriesOfKit() {
 		return false
 	}
@@ -304,23 +314,4 @@ func (w *World) armSpawnLocked(npc *NPC) bool {
 	}
 	npc.carryKit(without)
 	return true
-}
-
-// HeldKits is every held piece of the rows' NPCs' kits, as (model, 1 for a
-// shield), for a report of the looks the held drops map (handlers/helddrop.go).
-func (w *World) HeldKits() [][2]uint32 {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-	var out [][2]uint32
-	for _, npc := range w.NPCs {
-		if npc.Temporary || npc.Owner != 0 {
-			continue
-		}
-		for _, p := range [][2]uint32{{uint32(npc.kit.Primary), 0}, {uint32(npc.kit.Secondary), 0}, {uint32(npc.kit.Shield), 1}} {
-			if p[0] != 0 {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
 }

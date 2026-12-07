@@ -937,6 +937,12 @@ func main() {
 	handlers.SetOGAccounts(cfg.World.OGAccounts)
 	entity.SetMasteryCap(cfg.World.MasteryCap)
 	log.Printf("Masteries: a character holds at most %d Combat Mastery points, spent and unspent (world.mastery_cap)", entity.MasteryCap)
+	entity.SetMasteryXPFlatFrom(cfg.World.MasteryXPFlatFrom)
+	if entity.MasteryXPFlatFrom > 0 {
+		log.Printf("Masteries: from point %d on every point costs %d experience (world.mastery_xp_flat_from)", entity.MasteryXPFlatFrom, entity.CMPointXP(entity.MasteryXPFlatFrom))
+	} else {
+		log.Printf("Masteries: every point costs more than the one before, up to the cap (world.mastery_xp_flat_from unset)")
+	}
 	entity.SetMasteryPerLevel(cfg.World.MasteryPerLevel)
 	if entity.MasteryPerLevel > 0 {
 		log.Printf("Masteries: below level %d at most %d a level (world.mastery_per_level)", entity.MaxLevel, entity.MasteryPerLevel)

@@ -200,31 +200,34 @@ func TestStepChoices(t *testing.T) {
 	}
 }
 
-// An option's "path" reads as the paths it is for, comma separated, each
-// trimmed (jibrish, 2026-12-07: a path reward quest "should offer own path");
-// ForPath matches a name in any case, and an option naming none is for every
-// path. The control: an option written before the field names none.
-func TestAChoiceOptionsPaths(t *testing.T) {
+// An option's "path" reads as the path a pick of it is of, its "for" as who is
+// asked it, comma separated, each trimmed (jibrish, 2026-12-07: the level 49
+// and 60 rewards ask what the path picks earned); OfferedTo matches a name in
+// any case, MixedPaths a character of mixed picks, and an option saying no
+// "for" is offered to every one. The control: an option written before the
+// fields says neither.
+func TestAChoiceOptionsPathAndFor(t *testing.T) {
 	c, err := ParseStepChoices(`{"options": [{"answer": "Bastion", "path": " Gleaming Bastion "},
-		{"answer": "Both", "path": "Gleaming Bastion, ,Marble Barrier"}, {"answer": "Old", "spells": "7"}]}`)
+		{"answer": "Weaker", "for": "Gleaming Bastion, ,Mixed"}, {"answer": "Old", "spells": "7"}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := [][]string{c.Options[0].Paths, c.Options[1].Paths, c.Options[2].Paths}; !reflect.DeepEqual(got,
-		[][]string{{"Gleaming Bastion"}, {"Gleaming Bastion", "Marble Barrier"}, nil}) {
-		t.Errorf("paths read %q", got)
+	if c.Options[0].Path != "Gleaming Bastion" || c.Options[0].For != nil || c.Options[2].Path != "" || c.Options[2].For != nil ||
+		!reflect.DeepEqual(c.Options[1].For, []string{"Gleaming Bastion", "Mixed"}) {
+		t.Errorf("read %+v", c.Options)
 	}
+	bastion, secure, mixed := PathStanding{Path: "gleaming bastion"}, PathStanding{Path: "Secure"}, PathStanding{Mixed: true}
 	for _, x := range []struct {
 		opt  int
-		path string
+		s    PathStanding
 		want bool
-	}{{0, "gleaming bastion", true}, {0, "Marble Barrier", false}, {1, "MARBLE BARRIER ", true}, {1, "Secure", false},
-		{2, "Secure", true}, {2, "", true}} {
-		if got := c.Options[x.opt].ForPath(x.path); got != x.want {
-			t.Errorf("option %d for %q: %v, want %v", x.opt+1, x.path, got, x.want)
+	}{{0, secure, true}, {1, bastion, true}, {1, mixed, true}, {1, secure, false}, {1, PathStanding{Path: "Mixed"}, false},
+		{2, mixed, true}, {2, secure, true}} {
+		if got := c.Options[x.opt].OfferedTo(x.s); got != x.want {
+			t.Errorf("option %d to %+v: %v, want %v", x.opt+1, x.s, got, x.want)
 		}
 	}
-	if ps := ChoiceProblems(`{"options": [{"answer": "Bastion", "path": "Gleaming Bastion"}]}`, StepTalk); len(ps) != 0 {
+	if ps := ChoiceProblems(`{"options": [{"answer": "Bastion", "path": "Gleaming Bastion", "for": "Secure, mixed"}]}`, StepTalk); len(ps) != 0 {
 		t.Errorf("a path option has problems: %q", ps)
 	}
 }

@@ -661,13 +661,16 @@ func (r *Rehab) askPaths(sess *session.Session, p *entity.Player, speaker string
 	r.ask(sess, p, &rehabBox{speaker: speaker, stage: rehabStagePaths, picks: picks}, rehabAskPath, labels)
 }
 
-// askNewPick asks what to take instead of a pick: its step's other options.
+// askNewPick asks what to take instead of a pick: its step's other options,
+// those the quest would ask the character (a level 49 or 60 reward's for what
+// its path picks earned: questpathoptions.go).
 func (r *Rehab) askNewPick(sess *session.Session, p *entity.Player, speaker string, pk pathPick) {
 	opts := pk.options()
+	shown := r.quests().offeredOptions(p.CharServerID, pk.pq.quest.ID, pk.step)
 	var idx []int
 	var labels []string
 	for i, o := range opts {
-		if i == pk.option || o.Stay {
+		if i == pk.option || o.Stay || shown != nil && !shown[i] {
 			continue
 		}
 		idx = append(idx, i)
@@ -704,6 +707,9 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 	opts := cur.options()
 	if to < 0 || to >= len(opts) || to == cur.option || opts[to].Stay {
 		return nil, rehabNothingElse
+	}
+	if shown := r.quests().offeredOptions(p.CharServerID, cur.pq.quest.ID, cur.step); shown != nil && !shown[to] {
+		return nil, rehabNothingElse // not one the quest asks the character now (questpathoptions.go)
 	}
 	old, nw := opts[cur.option], opts[to]
 	u := &pathSwap{pick: *cur, to: to}

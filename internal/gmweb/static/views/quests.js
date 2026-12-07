@@ -459,7 +459,7 @@ function classRewards(obj, key) {
 
 // choiceEditor edits obj[key], a talk, show or give step's choice
 // (database.StepChoices: {ask, options: [{answer, says, stay, xp, tunar,
-// items, spells, path}]}): its question and a row an option. Text that is not such
+// items, spells, path, for}]}): its question and a row an option. Text that is not such
 // a choice is shown as it is, to be mended by hand.
 function choiceEditor(obj, key) {
   const box = h('div', { class: 'stack' });
@@ -476,7 +476,7 @@ function choiceEditor(obj, key) {
     const opts = ch.options.map((o) => {
       // the fields edited here, then the rest as written (cost, skip, back,
       // factions, regain), which an edit here used to drop
-      const { answer, says, stay, xp, tunar, items, spells, path, ...rest } = o;
+      const { answer, says, stay, xp, tunar, items, spells, path, for: forWho, ...rest } = o;
       const v = { answer: String(answer || '').trim() };
       if (String(says || '').trim()) v.says = says;
       if (stay) v.stay = true;
@@ -485,6 +485,7 @@ function choiceEditor(obj, key) {
       if (String(items || '').trim()) v.items = String(items).trim();
       if (String(spells || '').trim()) v.spells = String(spells).trim();
       if (String(path || '').trim()) v.path = String(path).trim();
+      if (String(forWho || '').trim()) v.for = String(forWho).trim();
       return { ...v, ...rest };
     });
     obj[key] = opts.length ? JSON.stringify(String(ch.ask || '').trim() ? { ask: ch.ask.trim(), options: opts } : { options: opts }) : '';
@@ -499,8 +500,10 @@ function choiceEditor(obj, key) {
       field('', h('label', { class: 'check' }, stay, 'Stays: the step is not done (a wrong answer)')),
       field('Experience', num(o, 'xp', { min: 0 })), field('Tunar', num(o, 'tunar', { min: 0 })),
       field('Items', itemsInput(o, 'items'), null, true), field('Spells taught', spellsInput(o, 'spells'), null, true),
-      field('For path', text(o, 'path', { placeholder: 'every path' }),
-        'asked only of a character of this path (names comma separated) where options name paths', true),
+      field('Path', text(o, 'path', { placeholder: 'none' }),
+        'the class path a pick of it is of (the level 20, 30 and 40 picks); asks no one less', true),
+      field('For', text(o, 'for', { placeholder: 'everyone' }),
+        'asked only of a character every one of whose path picks was of a path named here, or "mixed" for one of two paths (comma separated)', true),
       field('', button('Remove', { icon: 'trash', onclick: () => { ch.options.splice(i, 1); keep(); draw(); } })));
   };
   const ask = text(ch, 'ask', { placeholder: 'Which do you choose?' });

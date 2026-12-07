@@ -1,36 +1,41 @@
 #!/usr/bin/env python3
-"""The class path quests' options name their paths, so a reward quest asks a character its own path's (jibrish, 2026-12-07:
-the level 30, 40 and 49 path reward quests offered every player both paths' choices, whichever path they had taken; "It
-should offer own path or a broken version of the other path if applicable.").
+"""The class path quests' options say what a path pick is and who the level 49 and 60 rewards are for (jibrish, 2026-12-07:
+"It should offer own path or a broken version of the other path if applicable"; then: "if a path spell does the same thing
+but with lower values, only at 49 and [60]. So if a player picked path 1 at level 20 and level 30, then path 2 at 40 - those
+would all be the normal spells. However, since they were mixed, it would offer a weakened version of both paths at 49 and
+60.").
 
-The server asks a step's options naming a path only of a character of that path (handlers/questpathoptions.go: its path the
-Spell Archivist's, else the path of the option it picked last); this names them. The quests are the import's (quests.source
-"EQOA-Data <key> (tools/import_quests.py)", as handlers/rehabpaths.go reads it): every class's level 20 class quest
-(1-20/<city>/<class>/L20), whose pick is the path a character takes, and its level 30, 40 and 49 path rewards
-(30,40,49/<group>/L<30|40|49>-<class>). Each option of a step's choice (queststeps.choices) gets "path": the line it is of,
-named by the line's first spell, as the server's archivistPathLines names a class's lines (LINES below, held to it by the
-test). The matching, an option at a time, its "stay" ones left:
-  - by name: the names of the spells it gives (spellpattern) and of the items (itempattern: a level 20 pick's scroll is named
-    as its spell), each read as the server's exactKey reads one, against the class's lines; an option naming spells of two
-    lines is left, and named in the report;
-  - by elimination: an option that gives a spell of no line (the cleric's 49 resist pick, a GM's later spell) at a step
-    where other options matched, is of the class's one line in play (matched by any of its path quests here) that no
-    option of the step matched, when there is exactly one and every such option of the step gives the same spells (one
-    ability, a weapon an option); else it is left;
-  - an option already naming a path is left as it is (one naming another than the lines' is said).
-An option left names no path: every character is asked it, as before, and so is every option of a step none of whose
-options is named (a weapon-only pick). A step is written only when an option of it is named here.
+The live game's rule and its weaker abilities (handlers/questpathoptions.go): Prima's guide (2003) gives each class's level
+49 pair of each path, "Specialized" and "Non-Specialized", abilities of their own of the same kind and lower values (Infinite
+Mind's 640 power, Boundless Mind's 540); a character of one path at 20, 30 and 40 took its path's specialized one, one who
+mixed them the non-specialized of each (Allakhazam, 2005: "if you switch paths neither spell will be specialized"). At 60
+(TeamJosh's epic guide, 2007; SOE's updates of 2005-08-29 and 2005-10-04) a path's specialists chose its two epic abilities,
+the "Broken" (mixed) the 49 specialized of each path, everyone a third. So the weaker versions are those records, named here
+(ERA49, ERA60): none is made, and no factor scales anything. Ours, by jibrish's rule: one of a single path may also take the
+other path's weaker one (at 60 that path's 49 specialized, which the era gave the Broken path alone).
 
-"A broken version of the other path" would be an option of a weaker record of the other path's spell or item, named for the
-paths it is offered to. None is made here (no item is invented): the report lists any spellpattern or itempattern record
-named "Weakened <name>" or "Broken <name>" for an option's spell or item, for the owner to decide; the repository has none
-(its Weakened records, itempattern 965003, 965004 and 965008, are the Testing Heroes Vendor's).
+The quests are the import's (quests.source "EQOA-Data <key> (tools/import_quests.py)", as handlers/rehabpaths.go reads it):
+  - the level 20 class quest (1-20/<city>/<class>/L20) and the level 30 and 40 path rewards (30,40,49/<group>/L<30|40>-
+    <class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
+    below, held to it by the test). It asks no one less: these picks stay free. Matched by the names of its spells
+    (spellpattern) and items (itempattern: a level 20 pick's scroll is named as its spell), each read as the server's
+    exactKey reads one; an option giving a spell of no line, at a step where others matched, by elimination: the class's one
+    line in play (matched by any of its picks here) no option of the step matched, when every such option gives the same
+    spells; else it is left;
+  - the level 49 path reward (30,40,49/<group>/L49-<class>): an option giving a path's specialized ability (ERA49) gets
+    "for" that path; one giving its non-specialized ability "for" the class's other lines and "mixed";
+  - the level 60 epic reward's ability step (60/<group>/reward-<class>): a path's epic abilities (ERA60) "for" that path, a
+    path's 49 specialized (the Broken reward) "for" the class's other lines and "mixed", the third choice nothing; an epic
+    ability of no table name, where exactly one path's are missing, by elimination.
+An option left says nothing: every character is asked it. An option already saying "path" or "for" is left as it is. The
+report gives each option's tag and what each 49 and 60 step lacks of the era's (a path's specialized or non-specialized 49,
+the Broken reward's second 49), with the records of that name: no option is added.
 
-The server before the code ignores "path" (an unknown field): the tags may go in first. The quests are read at the server's
-start or a GM panel quest save: they are asked by path from the restart that brings the code. Report only by default;
---apply writes every step in one transaction, a gm_audit line each and a row in path_reward_tags_1207_log; a second run
-finds nothing to do; --undo puts back every logged step whose choices are still what this tool wrote (else it is named and
-left).
+The server before the code ignores "path" and "for" (unknown fields): the tags may go in first. The quests are read at the
+server's start or a GM panel quest save: they are asked by them from the restart that brings the code. Report only by
+default; --apply writes every step in one transaction, a gm_audit line each and a row in path_reward_tags_1207_log; a second
+run finds nothing to do; --undo puts back every logged step whose choices are still what this tool wrote (else it is named
+and left).
 
     python3 -E -s tools/path_reward_tags_20261207.py --db eqoa.db [--apply | --undo]
 """
@@ -43,8 +48,9 @@ import sys
 
 LOG = "path_reward_tags_1207_log"
 WHO, VIA = "claude", "tool"
-DETAIL = ("a path reward quest asks the character's own path (jibrish, 2026-12-07): the class path quests' options name "
-          "their paths: tools/path_reward_tags_20261207.py")
+DETAIL = ("the level 49 and 60 path rewards ask what the path picks earned (jibrish, 2026-12-07; Prima 2003, TeamJosh 2007): "
+          "tools/path_reward_tags_20261207.py")
+MIXED = "mixed"  # database.MixedPaths
 
 # database.TransferClassSlugs: the classes as the import's keys spell them, by class id
 SLUGS = ["warrior", "ranger", "paladin", "shadowknight", "monk", "bard", "rogue", "druid", "shaman", "cleric", "magician",
@@ -86,11 +92,77 @@ LINES = {
          ["Moradhim Cocktail", "Neriak Cocktail", "Freeport Cocktail", "Qeynos Cocktail", "Klik'Anon Cocktail"]],
 }
 
+# The level 49 path abilities, class -> line (LINES' first name) -> (non-specialized, specialized) names: Prima's guide
+# (2003-11, its class pages: "Level 49 Non-Specialized: Battlecry or Pillar of Deeds"). Also, as the server spells them: the
+# bard's combat path as Flurries (renamed 2026-11-30) and "Power Grove"; the cleric's resist path after Class Balancing
+# (2006: Elemental Bulwark unspecialized, Ward of Blessings specialized, SOE's test notes).
+ERA49 = {
+    0: {"Roar": (["Battlecry"], ["Warcry"]), "Pillar of Strength": (["Pillar of Deeds"], ["Pillar of Heroics"])},
+    1: {"Raven Eye": (["Falcon Eye"], ["Eagle Eye"]), "Windblade": (["Stormblade"], ["Natureblade"])},
+    2: {"Gleaming Bastion": (["Sacred Bastion"], ["Blessed Bastion"]), "Secure": (["Reinforce"], ["Bulwark"])},
+    3: {"Bloodraven": (["Bloodghoul"], ["Bloodwraith"]), "Umbral Tower": (["Doom Tower"], ["Cursed Tower"])},
+    4: {"Adamant Stance": (["Steel Stance"], ["Diamond Stance"]), "Deft Strike": (["Facile Strike"], ["Masterful Strike"])},
+    5: {"Power Twist": (["Power Vibe"], ["Power Groove", "Power Grove"]),
+        "Flowing Flurry": (["Decisive Flurry", "Decisive Combat"], ["Elegant Flurry", "Elegant Combat"])},
+    6: {"Evasion": (["Elude"], ["Escape"]), "Lesser Wound": (["Grievous Wound"], ["Mortal Wound"])},
+    7: {"Emberspark": (["Emblaze"], ["Calefaction"]), "Crawling Health": (["Blooming Health"], ["Flowering Health"])},
+    8: {"Sickening Wind": (["Withering Wind"], ["Atrophic Wind"]),
+        "Spiritual Guard": (["Spiritual Warrior"], ["Spiritual Slayer"])},
+    9: {"Poison Ward": (["Ice Ward", "Elemental Bulwark"], ["Lightning Ward", "Ward of Blessings"]),
+        "Bind Wounds": (["First Aid"], ["Remedy"])},
+    10: {"Burning Mark": (["Shocking Mark"], ["Elemental Mark"]), "Ice Shard": (["Frost Orb"], ["Scoria Stone"])},
+    11: {"Blood Squall": (["Blood Tempest"], ["Blood Vortex"]), "Power Squall": (["Power Tempest"], ["Power Vortex"])},
+    12: {"Expansive Mind": (["Boundless Mind"], ["Infinite Mind"]), "Power Jet": (["Power Stream"], ["Power Flux"])},
+    13: {"Static Clash": (["Burning Clash"], ["Shocking Clash"]), "Mental Surge": (["Heightened Mind"], ["Towering Mind"])},
+    14: {"Teacher's Knack": (["Dean's Knack"], ["Inventor's Knack"]),
+         "Moradhim Cocktail": (["Qeynos Cocktail"], ["Freeport Cocktail"])},
+}
+
+# The level 60 epic abilities, class -> line -> its specialists' two, and "" -> the third, everyone's: TeamJosh's epic60
+# guide (Wayback 2007-07-30) and SOE's update of 2005-10-04, with the server's spellings. Not found there: the paladin's
+# Bulwark path's and the necromancer's Blood path's (left to elimination); the paladin's Bastion two are inferred (SOE's
+# descriptions match TeamJosh's two Bastion entries).
+ERA60 = {
+    0: {"Roar": ["Jakai's Rallying Cry", "Jakai's Invigorating Bellow"],
+        "Pillar of Strength": ["Ozmo's Maternal Asperation", "Ozmo's Unrelenting Ridicule"], "": ["Punt"]},
+    1: {"Windblade": ["Graal's Venomous Strike", "Graal's Venomus Strike", "Graal's Final Strike"],
+        "Raven Eye": ["Gelledyn's Perfect Vision", "Gelledyn's Feral Imitation"], "": ["Glimmering Blades"]},
+    2: {"Gleaming Bastion": ["Ozmo's Infuriating Jeer", "Ozmo's Careful Teasing"], "Secure": [], "": ["Celestial Light"]},
+    3: {"Bloodraven": ["Quil'Eyne's Unspeakable Hunger", "Quil'Eyne's Cruel Embrace"],
+        "Umbral Tower": ["Ozmo's Echoing Mockery", "Ozmo's Goading Ridicule", "Goading Ridicule"], "": ["Infectious Aura"]},
+    4: {"Deft Strike": ["Penetrating Blow", "Staggering Shot"],
+        "Adamant Stance": ["Melinis' Tranquil Stance", "Melinis' Harmonious Thoughts", "Melinus' Harmonius Thoughts"],
+        "": ["Strike of the Serpent"]},
+    5: {"Power Twist": ["Celedonicus' Inspiring Performance", "Celedonicus' Grand Finale"],
+        "Flowing Flurry": ["Mervol's Pulsing Backbeat", "Mervol's Staccato Rhythm", "Pulsing Flurry", "Staccato Flurry"],
+        "": ["Pandemonium"]},
+    6: {"Lesser Wound": ["Sothimus Critical Wounding", "Sothimus Arterial Targeting", "Sothimus Artiteral Targetting"],
+        "Evasion": ["Rashiroz's Perfect Evasion", "Rashiroz's Persistent Vanishing"], "": ["Strategic Blow"]},
+    7: {"Crawling Health": ["Mai'adra's Steadfast Assistance", "Mai'adra's Unrelenting Hope"],
+        "Emberspark": ["Synder's Burning Hatred", "Synder's Burning Mindset", "Synder's Malevolent Mindset"],
+        "": ["Shield of 1000 Needles", "Nature's Embrace"]},
+    8: {"Spiritual Guard": ["Yalgima's Fearsome Companion", "Yalgima's Menacing Defender"],
+        "Sickening Wind": ["Debilitating Hex", "Sinister Cantrip"], "": ["Ethereal Healing"]},
+    9: {"Bind Wounds": ["Ruddish's Unassailable Faith", "Ruddish's Inspiring Piety"],
+        "Poison Ward": ["Megametamilipizion's Mighty Carapace", "Megametamilipizion's Clutch Ward", "Mega's Mighty Carapace",
+                        "Mega's Clutch Ward"], "": ["Abolish Death"]},
+    10: {"Burning Mark": ["Magi`Kot's Good Breeding", "Magi`Kot's Sacrificial Breeding"],
+         "Ice Shard": ["Teledic's Chilling Breath"], "": ["Superior Mana Stone"]},
+    11: {"Power Squall": ["Calidux's Equitable Division", "Calidux's Insatiable Appetite"], "Blood Squall": [],
+         "": ["Agonize Undead", "Agony of the Dead", "Agonize Death"]},
+    12: {"Power Jet": ["Ahrianna's Generous Gift", "Ahrianna's Blessed Boon"],
+         "Expansive Mind": ["Jen`Tylis' Overarching Greed", "Jen`Tylis' Lust for Power"], "": ["Eldritch Rune", "Eldrich Rune"]},
+    13: {"Mental Surge": ["Aktrana's Tower of Will", "Aktrana's Cerebral Fortress"],
+         "Static Clash": ["Vylinnuza's Tidal Destruction", "Vylinnuza's Merciless Undertow"], "": ["Manaburn"]},
+    14: {"Moradhim Cocktail": ["Severupidus' Cocktail of Torment", "Severupidus' Cocktail of Death"],
+         "Teacher's Knack": ["Visage"], "": ["Refreshing Concoction"]},
+}
+
 RE_SOURCE = re.compile(r"^EQOA-Data (\S+) \(tools/import_quests\.py\)$")
 RE_L20 = re.compile(r"^1-20/[^/]+/([a-z]+)/L20$")
 RE_REWARD = re.compile(r"^30,40,49/group-[^/]+/L(30|40|49)-([a-z]+)$")
+RE_EPIC = re.compile(r"^60/[^/]+/reward-([a-z]+)$")  # handlers/dabrishepic.go's reEpic60Key
 CLASS_TAG = re.compile(r"\s*\((?:[A-Za-z]{2,3}(?:\s*[,/]\s*)?)+\)\s*$")  # handlers/scribe.go's classTag
-BROKEN = ("Weakened ", "Broken ")
 
 
 def exact_key(name):
@@ -139,7 +211,7 @@ def item_ids(s):
 
 
 def path_quests(db):
-    """Every import path quest: (questid, class, level, name) by id; level 20 a class quest's pick."""
+    """Every import path quest: (questid, class, level, name) by id; level 20 a class quest's pick, 60 an epic reward."""
     out = []
     for qid, name, source in db.execute("SELECT questid, name, source FROM quests ORDER BY questid"):
         m = RE_SOURCE.match((source or "").strip())
@@ -150,11 +222,13 @@ def path_quests(db):
             out.append((qid, SLUGS.index(k.group(1)), 20, name))
         elif (k := RE_REWARD.match(key)) and k.group(2) in SLUGS:
             out.append((qid, SLUGS.index(k.group(2)), int(k.group(1)), name))
+        elif (k := RE_EPIC.match(key)) and k.group(1) in SLUGS:
+            out.append((qid, SLUGS.index(k.group(1)), 60, name))
     return out
 
 
 class Names:
-    """Spell and item names by id, read once each."""
+    """Spell and item names by id, read once each; spell records by name."""
 
     def __init__(self, db):
         self.db, self.spells, self.items = db, {}, {}
@@ -176,18 +250,10 @@ class Names:
         names = [self.spell(s) for s in ints(o.get("spells"))] + [self.item(i) for i in item_ids(o.get("items"))]
         return [n for n in names if n]
 
-
-def weakened(db):
-    """Every spell and item record named "Weakened <name>" or "Broken <name>", by its base name's key: (table, id, name)."""
-    out = {}
-    for tbl, col, idc in (("spellpattern", "spellname", "spellid"), ("itempattern", "itemname", "patternid")):
-        for rid, rname in db.execute(f"SELECT {idc}, {col} FROM {tbl} WHERE " +
-                                     " OR ".join(f"lower(trim({col})) LIKE ?" for _ in BROKEN),
-                                     tuple(pre.lower() + "%" for pre in BROKEN)):
-            for pre in BROKEN:
-                if (rname or "").strip().lower().startswith(pre.lower()):
-                    out.setdefault(exact_key(rname.strip()[len(pre):]), []).append((tbl, rid, rname))
-    return out
+    def spell_named(self, name):
+        """The ids of the spell records of a name (any case), for the report."""
+        return [r[0] for r in self.db.execute("SELECT spellid FROM spellpattern WHERE lower(trim(spellname)) = ? ORDER BY spellid",
+                                              (name.strip().lower(),))]
 
 
 def lines_of(cls, names):
@@ -196,95 +262,176 @@ def lines_of(cls, names):
     return {i for i, line in enumerate(LINES.get(cls, [])) if any(exact_key(n) in keys for n in line)}
 
 
+def others(cls, line):
+    """A "for" of the class's lines but one, and the mixed: who a line's weaker reward is for."""
+    return ", ".join([ln[0] for ln in LINES[cls] if ln[0] != line] + [MIXED])
+
+
+def keyed(table):
+    """A name table's names by key: key -> its entry."""
+    return {exact_key(n): e for e, names in table for n in names}
+
+
 def plan(db):
-    """Every step to write: (questid, step, before, after, said) and the report's lines."""
+    """Every step to write: (questid, step, before, after), and the report's lines."""
     names = Names(db)
     quests = path_quests(db)
-    steps = {}  # questid -> [(step, choices text, parsed)]
-    report = []
+    report, steps = [], {}  # questid -> [(step, choices text, parsed)]
     for qid, cls, level, qname in quests:
         for step, text in db.execute("SELECT step, choices FROM queststeps WHERE questid = ? AND choices <> '' ORDER BY step",
                                      (qid,)):
             try:
                 ch = json.loads(text)
-                opts = ch["options"]
-                assert isinstance(opts, list)
+                assert isinstance(ch["options"], list)
             except Exception:
                 report.append(f"  left: quest {qid} {qname!r} step {step}: its choices are not read")
                 continue
             steps.setdefault(qid, []).append((step, text, ch))
-    # the lines in play: each class's lines any option of its path quests is of by name
+    # the lines in play: each class's lines any option of its level 20, 30 and 40 picks is of by name
     in_play = {}
     for qid, cls, level, qname in quests:
-        for step, text, ch in steps.get(qid, []):
+        for step, text, ch in steps.get(qid, []) if level <= 40 else []:
             for o in ch["options"]:
                 if isinstance(o, dict) and not o.get("stay"):
                     in_play.setdefault(cls, set()).update(lines_of(cls, names.of(o)))
-    todo, named_here, already, left, broken = [], 0, 0, 0, {}  # broken: (table, id, name) -> the options it is of
-    weak = weakened(db)
+    todo, count = [], {"named": 0, "already": 0, "left": 0}
     for qid, cls, level, qname in quests:
         for step, text, ch in steps.get(qid, []):
             opts = [o for o in ch["options"] if isinstance(o, dict)]
-            found = {}  # option index -> line
-            unmatched = []
-            for i, o in enumerate(opts):
-                if o.get("stay"):
-                    continue
-                ls = lines_of(cls, names.of(o))
-                if len(ls) == 1:
-                    found[i] = ls.pop()
-                elif len(ls) > 1:
-                    report.append(f"  left: quest {qid} {qname!r} step {step} option {o.get('answer')!r}: spells of "
-                                  f"{len(ls)} paths ({', '.join(LINES[cls][k][0] for k in sorted(ls))})")
-                elif ints(o.get("spells")):
-                    unmatched.append(i)
-            by_elim = set()
-            if unmatched and found:
-                rest = in_play.get(cls, set()) - set(found.values())
-                same = len({tuple(sorted(ints(opts[i].get("spells")))) for i in unmatched}) == 1
-                if len(rest) == 1 and same:
-                    k = rest.pop()
-                    for i in unmatched:
-                        found[i] = k
-                        by_elim.add(i)
-                else:
-                    for i in unmatched:
-                        report.append(f"  left: quest {qid} {qname!r} step {step} option {opts[i].get('answer')!r}: "
-                                      f"of no path by name, none by elimination")
+            where = f"quest {qid} {qname!r} step {step}"
+            if level <= 40:
+                tags = path_tags(cls, opts, names, in_play, where, report)
+            elif level == 49:
+                tags = for49_tags(cls, opts, names, where, report)
+            elif any(item_ids(o.get("items")) for o in opts) or not any(ints(o.get("spells")) for o in opts):
+                continue  # an epic's item step: asked of everyone
+            else:
+                tags = for60_tags(cls, opts, names, where, report)
+            key = "path" if level <= 40 else "for"
             changed = False
             for i, o in enumerate(opts):
-                if i not in found:
-                    if not o.get("stay") and found:
-                        left += 1
+                if i not in tags:
+                    if not o.get("stay") and tags and not str(o.get(key) or "").strip():
+                        count["left"] += 1
                     continue
-                want = LINES[cls][found[i]][0]
-                have = str(o.get("path") or "").strip()
+                want, how = tags[i]
+                have = str(o.get(key) or "").strip()
                 if have:
-                    already += 1
+                    count["already"] += 1
                     if have.lower() != want.lower():
-                        report.append(f"  left: quest {qid} {qname!r} step {step} option {o.get('answer')!r} names "
-                                      f"{have!r}, the lines say {want!r}")
+                        report.append(f"  left: {where} option {o.get('answer')!r} says {key} {have!r}, the tables {want!r}")
                     continue
-                o["path"] = want
+                o[key] = want
                 changed = True
-                named_here += 1
-                how = " (by elimination)" if i in by_elim else ""
-                report.append(f"  quest {qid} {qname!r} step {step}: {o.get('answer')!r} -> {want!r}{how}")
-            if level > 20:
-                for o in opts:
-                    for nm in names.of(o):
-                        for tbl, rid, rname in weak.get(exact_key(nm), []):
-                            broken.setdefault((tbl, rid, rname), []).append(f"quest {qid} {qname!r} {o.get('answer')!r}")
+                count["named"] += 1
+                report.append(f"  {where}: {o.get('answer')!r} {key} {want!r}{how}")
             if changed:
-                after = json.dumps(ch, separators=(",", ":"), ensure_ascii=False)
-                todo.append((qid, step, text, after))
-    report.append(f"{len(todo)} step(s) to write, {named_here} option(s) to name; {already} named already; "
-                  f"{left} option(s) of named steps left naming no path (asked of every path)")
-    report.append("broken versions of path rewards (Weakened/Broken records), not offered here: " +
-                  (f"{len(broken)} record(s) found" if broken else "none found"))
-    for (tbl, rid, rname), where in sorted(broken.items()):
-        report.append(f"  {tbl} {rid} {rname!r}, of {'; '.join(where)}")
+                todo.append((qid, step, text, json.dumps(ch, separators=(",", ":"), ensure_ascii=False)))
+    report.append(f"{len(todo)} step(s) to write, {count['named']} option(s) to tag; {count['already']} tagged already; "
+                  f"{count['left']} option(s) of tagged steps left untagged (asked of everyone)")
     return todo, report
+
+
+def path_tags(cls, opts, names, in_play, where, report):
+    """A level 20, 30 or 40 pick's options' "path": option index -> (line name, how)."""
+    found, unmatched = {}, []
+    for i, o in enumerate(opts):
+        if o.get("stay"):
+            continue
+        ls = lines_of(cls, names.of(o))
+        if len(ls) == 1:
+            found[i] = ls.pop()
+        elif len(ls) > 1:
+            report.append(f"  left: {where} option {o.get('answer')!r}: spells of {len(ls)} paths")
+        elif ints(o.get("spells")):
+            unmatched.append(i)
+    out = {i: (LINES[cls][k][0], "") for i, k in found.items()}
+    if unmatched and found:
+        rest = in_play.get(cls, set()) - set(found.values())
+        if len(rest) == 1 and len({tuple(sorted(ints(opts[i].get("spells")))) for i in unmatched}) == 1:
+            k = rest.pop()
+            out.update({i: (LINES[cls][k][0], " (by elimination)") for i in unmatched})
+        else:
+            for i in unmatched:
+                report.append(f"  left: {where} option {opts[i].get('answer')!r}: of no path by name, none by elimination")
+    return out
+
+
+def for49_tags(cls, opts, names, where, report):
+    """A level 49 reward's options' "for": a path's specialized ability for that path, its non-specialized for the class's
+    other lines and the mixed. An option of both a path's is its specialized (the cleric's First Aid and Remedy)."""
+    era = ERA49.get(cls, {})
+    non = keyed((line, ns) for line, (ns, _) in era.items())
+    spec = keyed((line, ss) for line, (_, ss) in era.items())
+    out, seen = {}, set()
+    for i, o in enumerate(opts):
+        if o.get("stay"):
+            continue
+        keys = [exact_key(n) for n in names.of(o)]
+        lines = {spec[k] for k in keys if k in spec} | {non[k] for k in keys if k in non}
+        if len(lines) > 1:
+            report.append(f"  left: {where} option {o.get('answer')!r}: abilities of {len(lines)} paths")
+            continue
+        if not lines:
+            continue
+        line = lines.pop()
+        if any(k in spec for k in keys):
+            out[i] = (line, " (specialized)")
+            seen.add((line, "spec"))
+        else:
+            out[i] = (others(cls, line), f" (the {line} path's non-specialized)")
+            seen.add((line, "non"))
+    if out:
+        for line, (ns, ss) in era.items():
+            for kind, nm in (("non", ns), ("spec", ss)):
+                if (line, kind) not in seen:
+                    have = [f"{n} {names.spell_named(n)}" for n in nm if names.spell_named(n)]
+                    report.append(f"  lacks: {where}: the {line} path's {'non-specialized' if kind == 'non' else 'specialized'} "
+                                  f"49 ({' or '.join(nm)}); " + (f"records: {', '.join(have)}" if have else "no record"))
+    return out
+
+
+def for60_tags(cls, opts, names, where, report):
+    """A level 60 epic's ability options' "for": a path's epic abilities for that path, a path's 49 specialized (the Broken
+    reward) for the class's other lines and the mixed, the third for everyone; an unknown epic ability by elimination."""
+    era = ERA60.get(cls, {})
+    epic = keyed((line, ns) for line, ns in era.items() if line)
+    third = {exact_key(n) for n in era.get("", [])}
+    spec = keyed((line, ss) for line, (_, ss) in ERA49.get(cls, {}).items())
+    out, unknown, broken = {}, [], set()
+    for i, o in enumerate(opts):
+        if o.get("stay"):
+            continue
+        keys = [exact_key(n) for n in names.of(o)]
+        if any(k in third for k in keys):
+            continue
+        if lines := {epic[k] for k in keys if k in epic}:
+            if len(lines) == 1:
+                out[i] = (lines.pop(), "")
+            continue
+        if lines := {spec[k] for k in keys if k in spec}:
+            if len(lines) == 1:
+                line = lines.pop()
+                out[i] = (others(cls, line), f" (the {line} path's 49 specialized: the Broken reward)")
+                broken.add(line)
+            continue
+        if keys:
+            unknown.append(i)
+    epic_lines = [ln for ln in era if ln]
+    bare = [ln for ln in epic_lines if not any(out.get(i, ("",))[0] == ln for i in out)]
+    if unknown and len(bare) == 1 and len(unknown) <= 2:
+        out.update({i: (bare[0], " (by elimination)") for i in unknown})
+    else:
+        for i in unknown:
+            report.append(f"  left: {where} option {opts[i].get('answer')!r}: no epic ability of the tables")
+    if out:
+        for line in ERA49.get(cls, {}):
+            if line not in broken:
+                ss = ERA49[cls][line][1]
+                have = [f"{n} {names.spell_named(n)}" for n in ss if names.spell_named(n)]
+                report.append(f"  lacks: {where}: the Broken reward's {line} 49 specialized ({' or '.join(ss)}); " +
+                              (f"records: {', '.join(have)}" if have else "no record"))
+    return out
 
 
 def step_row(db, q, s):

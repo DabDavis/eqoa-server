@@ -41,13 +41,14 @@ import (
 //
 // What it gives (ItemWorth): every stat, AC, HP, power, resist, HoT and PoT
 // an item lists, and a weapon's DMG, whole down to 90% of its hit points,
-// then less in a straight line to 80% at 10% of them, and 80% below that: the
-// most wear ever takes is a fifth. Procs keep working. A penalty an item lists
-// (a stat below 0) stays whole.
+// then less in a straight line to 80% at the X (CLIENT's mark below 25%), a
+// tenth once X'd, and nothing worn out. Procs keep working. A penalty an item
+// lists (a stat below 0) stays whole.
 //
 // Hit points 0 on a row with a maximum is a row whose hit points were never
 // set (some old rows hold it), which the server has always counted whole, so
-// wear takes an item no lower than 1: "broken" is 1, still X'd, at 80%.
+// wear takes an item no lower than 1 (wearFloor), and an item at 1 is worn
+// out: it gives nothing until it is mended.
 //
 // The World keeps the worn items' hit points while they are worn (Gear.Pieces)
 // and writes those that changed through the handlers' hook (OnItemWear) at
@@ -104,20 +105,30 @@ func (w *World) Wear() WearRule {
 	return w.wear.rule
 }
 
-// The worth of an item's condition (jibrish, 2026-12-07: "only drop 20% from 90%
-// to 10%"): whole down to wearWholeAt, in a straight line to wearLeast at
-// wearLeastAt, wearLeast below it. CLIENT's X (below a quarter) changes nothing.
+// The worth of an item's condition (jibrish, 2026-12-07: whole to 90%, 80% just
+// above the X, "the X should take it to 10%, and 0 should take it to 0"): whole
+// down to wearWholeAt, in a straight line to wearAtX at the X (CLIENT's mark
+// below wearXAt), wearXd once X'd, nothing worn out (ItemCondition 0).
 const (
 	wearWholeAt = 0.90
-	wearLeastAt = 0.10
-	wearLeast   = 0.80
+	wearXAt     = 0.25
+	wearAtX     = 0.80
+	wearXd      = 0.10
 )
 
+// wearFloor is the fewest hit points wear leaves an item, which is worn out
+// (a row's 0 is one never set: the file's doc).
+const wearFloor = 1
+
 // ItemCondition is an item's hit points over their most, 0 to 1: 1 for an
-// item with no maximum, and for a row of 0 (never set; the file's doc).
+// item with no maximum, and for a row of 0 (never set; the file's doc); 0 for
+// one worn out (wearFloor).
 func ItemCondition(hp, maxHP int) float64 {
-	if maxHP <= 0 || hp <= 0 || hp >= maxHP {
+	switch {
+	case maxHP <= 0 || hp <= 0 || hp >= maxHP:
 		return 1
+	case hp <= wearFloor:
+		return 0
 	}
 	return float64(hp) / float64(maxHP)
 }
@@ -127,10 +138,12 @@ func ItemWorth(c float64) float64 {
 	switch {
 	case c >= wearWholeAt:
 		return 1
-	case c > wearLeastAt:
-		return wearLeast + (1-wearLeast)*(c-wearLeastAt)/(wearWholeAt-wearLeastAt)
+	case c >= wearXAt:
+		return wearAtX + (1-wearAtX)*(c-wearXAt)/(wearWholeAt-wearXAt)
+	case c > 0:
+		return wearXd
 	}
-	return wearLeast
+	return 0
 }
 
 // worthStep is ItemWorth in whole percents: the stats are summed again when an
@@ -201,8 +214,9 @@ func (pc *WornPiece) takes(intn func(int) int) bool {
 	return dur < 100 && intn(100) < 100-dur
 }
 
-// lose takes n of its hit points, to 1 at the least (a row of 0 or above its
-// most starts from its most). It reports whether its worth's step changed.
+// lose takes n of its hit points, to wearFloor at the least (a row of 0 or
+// above its most starts from its most). It reports whether its worth's step
+// changed.
 func (pc *WornPiece) lose(n int) bool {
 	if n <= 0 || !pc.wears() {
 		return false
@@ -211,7 +225,7 @@ func (pc *WornPiece) lose(n int) bool {
 	if hp <= 0 || hp > pc.MaxHP {
 		hp = pc.MaxHP
 	}
-	next := max(hp-n, 1)
+	next := max(hp-n, wearFloor)
 	if next == pc.HP {
 		return false
 	}

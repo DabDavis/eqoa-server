@@ -1289,13 +1289,19 @@ func (w *World) petAssistsGroupMateLocked(ps *petState, npc *NPC) bool {
 	return false
 }
 
+// petMeleeBlockedLocked keeps a grounded pet from swinging through another
+// floor or the wall between adjacent rooms, even during a route retry delay.
+func (w *World) petMeleeBlockedLocked(pet, target *NPC) bool {
+	return w.petRoutesLocked(pet, target.X, target.Y, target.Z) &&
+		(absf(target.Y-pet.Y) > routeLevel ||
+			!w.inSightLocked(pet.World, pet.X, pet.Y, pet.Z, target.X, target.Y, target.Z))
+}
+
 // petFightLocked takes the pet to its target and fights it in rounds there.
 func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) {
 	pet := ps.npc
 	d := distXZ(pet.X, pet.Z, t.X, t.Z)
-	// out of its reach, or its target on the floor over or under it (no fight
-	// through a floor while the ground has a way to it: petwalk.go)
-	if d > petReach || w.petStackedLocked(pet, t.X, t.Y, t.Z, now) {
+	if d > petReach || w.petMeleeBlockedLocked(pet, t) {
 		if w.petFarTurnLocked(ps, t, now) { // its spells from wherever they reach (pettemplate.go)
 			pet.stopMoving()
 			pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)
@@ -1306,7 +1312,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 			x = t.X + (pet.X-t.X)/d*(petReach-1)
 			z = t.Z + (pet.Z-t.Z)/d*(petReach-1)
 		}
-		w.petWalkLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now)
+		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now, true)
 		return
 	}
 	pet.stopMoving()

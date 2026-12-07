@@ -123,36 +123,40 @@ func (w *World) routeLeft() int {
 	return routeTickNodes - w.routeSpent
 }
 
-// routeWayLocked is how a creature on its way to (tx, ty, tz), d off it across
-// the ground and moving step this tick, goes: routing, along its route round
-// what stands between (followRouteLocked); hold, that it stands this tick (the
-// straight way is not one it can run, and its search is put off to the next);
-// neither, the straight way, as before (clear, or nothing found). stacked is
-// its enemy over or under it: no straight way is looked at. Must be called
-// with the lock held.
-func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step float32, stacked bool, now time.Time) (routing, hold bool) {
+type routeDecision uint8
+
+const (
+	routeDirect routeDecision = iota
+	routeFollow
+	routeWait        // this tick's search budget is spent
+	routeUnavailable // no path found, retry after failedUntil
+)
+
+// routeWayLocked checks the direct leg, then searches for a route if needed.
+// Set detour when the goal needs a route even if the first step looks clear.
+func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step float32, detour bool, now time.Time) routeDecision {
 	if !w.routesFor(npc) {
 		r.pts = nil
-		return false, false
+		return routeDirect
 	}
 	if len(r.pts) > 0 {
 		if distXZ(r.goalX, r.goalZ, tx, tz) <= routeKeep && absf(r.goalY-ty) <= routeLevel {
-			return true, false
+			return routeFollow
 		}
 		r.pts = nil // its enemy left the route's end: looked at again
 	}
-	if !stacked && !r.edge {
+	if !detour && !r.edge {
 		if d <= 0 {
-			return false, false
+			return routeDirect
 		}
 		ahead := min(d, max(routeLook, 3*step))
 		if _, ok := w.routeLegLocked(npc, npc.X, npc.Y, npc.Z, npc.X+(tx-npc.X)/d*ahead, npc.Z+(tz-npc.Z)/d*ahead); ok && w.routeWet == 0 {
-			return false, false // clear, and on a dry search out of the water (landwater.go)
+			return routeDirect // clear, and on a dry search out of the water (landwater.go)
 		}
 	}
 	r.edge = false
 	if now.Before(r.failedUntil) {
-		return false, false // found nothing a moment ago: straight, as it was
+		return routeUnavailable
 	}
 	most := routeNodes
 	if npc.walksTerrain() {
@@ -162,26 +166,26 @@ func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step floa
 	}
 	limit := min(most, w.routeLeft())
 	if limit <= 0 {
-		return false, true // the tick's searches are spent: the next tick's
+		return routeWait // the tick's searches are spent: the next tick's
 	}
 	began := time.Now()
 	pts, tried, ok := w.planRouteLocked(npc, tx, ty, tz, limit)
 	took := time.Since(began)
 	w.routeSpent += tried
 	if !ok && tried >= limit && limit < most {
-		return false, true // cut short by the tick's share, not a way it lacks: the next tick's
+		return routeWait // cut short by the tick's share, not a way it lacks: the next tick's
 	}
 	if !ok || len(pts) == 0 {
 		r.failedUntil = now.Add(routeAgain << min(r.fails, 3))
 		r.fails++
-		log.Printf("Chase: %s finds no way to (%.0f, %.0f, %.0f) from (%.0f, %.0f, %.0f) (%d points tried, %v): straight", npc.Name,
+		log.Printf("Chase: %s finds no way to (%.0f, %.0f, %.0f) from (%.0f, %.0f, %.0f) (%d points tried, %v)", npc.Name,
 			tx, ty, tz, npc.X, npc.Y, npc.Z, tried, took.Round(10*time.Microsecond))
-		return false, false
+		return routeUnavailable
 	}
 	r.pts, r.goalX, r.goalY, r.goalZ, r.fails = pts, tx, ty, tz, 0
 	log.Printf("Chase: %s goes round to (%.0f, %.0f, %.0f) from (%.0f, %.0f, %.0f): %d points (%d tried, %v)", npc.Name,
 		tx, ty, tz, npc.X, npc.Y, npc.Z, len(pts), tried, took.Round(10*time.Microsecond))
-	return true, false
+	return routeFollow
 }
 
 // followRouteLocked moves npc dt seconds at speed along its route: through its

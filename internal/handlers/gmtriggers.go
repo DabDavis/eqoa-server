@@ -1595,8 +1595,15 @@ func (e *TriggerEngine) busyInLocked(ts *triggerStart, inst uint32) bool {
 // startTalkLocked is the trigger a talk to npc fires (an awaittalk start of its name
 // whose place is within reach of it), nil for none. A class it does not take is told
 // its refusal, and a busy one its lock's words when the lock has some (else the NPC
-// answers as ever): answered then, nothing fired. Must be called with e.mu held.
+// answers as ever): answered then, nothing fired. A creature a run set on the players
+// (a hostile spawn), one in a fight, or one a hide keeps out of view is no one to talk an
+// event into being: a talk to it fires nothing, though it carries the start's name (the
+// Khal Viceroy a raid fights is named as the General, hidden meanwhile, whose hail starts
+// the waves). Must be called with e.mu held.
 func (e *TriggerEngine) startTalkLocked(sess *session.Session, p *entity.Player, npc *entity.NPC) *triggerStart {
+	if npc.EventAggro || npc.CurrentEnemy != 0 || e.now().Before(npc.HiddenUntil) {
+		return nil
+	}
 	for _, ts := range e.startsLocked(database.TriggerAwaitTalk) {
 		t := ts.trig
 		if !strings.EqualFold(strings.TrimSpace(ts.step.NPC), strings.TrimSpace(npc.Name)) || int(npc.World) != t.World ||

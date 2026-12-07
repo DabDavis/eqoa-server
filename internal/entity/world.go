@@ -397,6 +397,8 @@ type World struct {
 	heroicTaunts map[int][]SpellEffect
 	// NPCs coming to the help of their own (socialaggro.go)
 	npcSocial npcSocialState
+	// socialQuiet: a NoSocial spell is landing (landOnNPCLocked), so no creature comes to help
+	socialQuiet bool
 	// companions are the creatures' own pets by owner, companionOf each pet's
 	// owner, read off the NPCs when companionsAt (their number then) changes
 	// (companion.go)

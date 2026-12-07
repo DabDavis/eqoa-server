@@ -124,6 +124,7 @@ type spellJSON struct {
 	Scope      string       `json:"scope"`
 	TargetType string       `json:"target_type"`
 	Harmful    *bool        `json:"harmful"`
+	NoSocial   bool         `json:"no_social"` // SpellDef.NoSocial
 	DurationS  float64      `json:"duration_s"`
 	Stack      int          `json:"stack"`
 	SheetType  string       `json:"sheet_type"`
@@ -485,6 +486,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			}
 		}
 	}
+	d.NoSocial = s.NoSocial
 	switch {
 	case s.Harmful != nil:
 		d.Harmful = *s.Harmful

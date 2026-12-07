@@ -166,7 +166,7 @@ func (w *World) helperSeesLocked(helper, victim *NPC, enemy EntityID) bool {
 // of its faction near it: each free one joins the fight (the file's doc). Must
 // be called with the lock held.
 func (w *World) socialAssistLocked(victim *NPC, attackerID EntityID) {
-	if len(w.npcSocial.rules) == 0 || w.SpatialIndex == nil || victim.Owner != 0 || victim.Dummy != NotDummy {
+	if len(w.npcSocial.rules) == 0 || w.SpatialIndex == nil || victim.Owner != 0 || victim.Dummy != NotDummy || w.socialQuiet {
 		return
 	}
 	enemy := w.socialEnemyLocked(attackerID)

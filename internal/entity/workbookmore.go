@@ -75,6 +75,11 @@ type ProcSpell struct {
 	Effects  []SpellEffect `json:",omitempty"`
 	Duration time.Duration `json:",omitempty"`
 	Chance   int           `json:",omitempty"`
+	// DebuffedPct is how many percent more its effects on the creature do (a
+	// drain's take, and so its share) when the creature carries a lasting
+	// harmful spell of the bearer's (procDebuffedMorePct), as a hit proc's:
+	// Undead Servitude's drain (jibrish, 2026-12-07, board jib #1244 item 11).
+	DebuffedPct int `json:",omitempty"`
 }
 
 // picks reports a pickpocket.
@@ -96,7 +101,8 @@ func procSpellID(buff, i int) int { return -2_000_000 - buff*4 - i }
 // ones after one of its melee hits on it (defense false), the defensive ones
 // after the creature's hit on it. Must be called with the lock held.
 func (w *World) procSpellsLocked(p *Player, sess *session.Session, npc *NPC, defense bool, now time.Time) {
-	w.procSpellsOnLocked(p, sess, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, npc.Name, func(cs *castState) {
+	more := func(pct int) int { return procDebuffedMorePct(pct, npc, p.ServerID, now) }
+	w.procSpellsOnLocked(p, sess, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, func(cs *castState) {
 		cs.targets = []EntityID{npc.ServerID}
 		w.landOnNPCLocked(cs, p, sess, npc, now)
 	})
@@ -104,9 +110,10 @@ func (w *World) procSpellsLocked(p *Player, sess *session.Session, npc *NPC, def
 
 // procSpellsOnLocked fires p's spell procs of the kind at what standing and undead ask about
 // (named name, for the log), land landing each: a creature (procSpellsLocked) or a duel's
-// (duelprocs.go). Must be called with the lock held.
+// (duelprocs.go). more is the percent more a ProcSpell's DebuffedPct comes to on what it lands on
+// (nil: none). Must be called with the lock held.
 func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense bool, now time.Time,
-	standing, undead func() bool, name string, land func(*castState)) {
+	standing, undead func() bool, more func(pct int) int, name string, land func(*castState)) {
 	for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
 		if !now.Before(ae.Until) {
 			continue
@@ -169,6 +176,15 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense boo
 			}
 			if len(on) == 0 {
 				continue
+			}
+			if m := 0; ps.DebuffedPct > 0 && more != nil {
+				if m = more(ps.DebuffedPct); m > 0 {
+					on = append([]SpellEffect(nil), on...) // the buff's own stay as they are
+					for k := range on {
+						on[k].Amount = on[k].Amount * (100 + m) / 100
+						on[k].AmountMax = on[k].AmountMax * (100 + m) / 100
+					}
+				}
 			}
 			log.Printf("Proc: %s's %q casts on %s", p.Name, ae.Name, name)
 			land(&castState{spell: CastSpell{SpellID: procSpellID(ae.SpellID, i), Name: ae.Name, Icon: ae.Icon, Level: p.Level,

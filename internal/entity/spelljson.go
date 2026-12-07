@@ -1112,7 +1112,8 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 					pd.Effects[i].Self = true // on the bearer
 				}
 			}
-			ps := ProcSpell{Defense: def, Effects: pd.Effects, Duration: seconds(p.DurationS), Undead: undead}
+			ps := ProcSpell{Defense: def, Effects: pd.Effects, Duration: seconds(p.DurationS), Undead: undead,
+				DebuffedPct: max(round(p.DebuffedPct), 0)}
 			if def {
 				ps.Chance = 100 // the legend's: a defensive proc at every hit
 			}

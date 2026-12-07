@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -24,6 +25,7 @@ type gearFixture struct {
 	sess   *session.Session
 	player *entity.Player
 	sid    uint32
+	at     time.Time // the weapon sets' clock (gearSwapCooldown)
 }
 
 func newGearFixture(t *testing.T) *gearFixture {
@@ -44,6 +46,10 @@ func newGearFixture(t *testing.T) *gearFixture {
 	ch := &CharacterHandler{inventoryStore: f.inv}
 	f.h = NewEquipHandler(nil, f.inv, nil, ch)
 	f.h.playerOf = func(*session.Session) *entity.Player { return f.player }
+	// each set taken up a second after the last, past gearSwapCooldown
+	// (gearauto_test.go holds the clock where it tests the cooldown)
+	f.at = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	f.h.now = func() time.Time { f.at = f.at.Add(time.Second); return f.at }
 	return f
 }
 

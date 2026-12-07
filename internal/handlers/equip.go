@@ -62,6 +62,8 @@ type EquipHandler struct {
 	// swaps is each character's last weapon set taken up and the hands before it (gearswap.go)
 	swapMu sync.Mutex
 	swaps  map[uint32]*gearSwap
+	// now is the weapon sets' clock (gearSwapCooldown); nil time.Now
+	now func() time.Time
 	// dice rolls the Rolling Dice (ChatHandler.RollTheDice, roll.go)
 	dice func(*session.Session, *entity.Player, time.Time)
 

@@ -3,6 +3,7 @@ package handlers
 import (
 	"log"
 	"sync"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -33,16 +34,34 @@ import (
 
 const gearSwapBack = 1 // 0x0022's second byte: swap back
 
+// gearSwapCooldown is the least time between two weapon sets taken up by a
+// character, a press's or an art's Auto Weapon Swap (gearauto.go; jibrish,
+// 2026-12-07: "Add an internal cool down to these of at least .25 seconds"):
+// one sooner is let go, the hands left as they are.
+const gearSwapCooldown = 250 * time.Millisecond
+
 const swapBackGone = "The weapons you swapped from are no longer in your pack."
 
 // handItem is a pack row worn in a hand slot.
 type handItem struct{ itemID, slot int }
 
-// gearSwap is a character's last weapon set that changed the hands.
+// gearSwap is a character's last weapon set that changed the hands, and when
+// it last took one up (gearSwapCooldown).
 type gearSwap struct {
 	mu            sync.Mutex // one press of the character's at a time
 	set           int        // -1 none
 	before, after []handItem
+	last          time.Time // the last set taken up, zero none
+}
+
+// due is whether a set may be taken up at now (gearSwapCooldown); one taken up
+// then is the next one's start.
+func (m *gearSwap) due(now time.Time) bool {
+	if !m.last.IsZero() && now.Sub(m.last) < gearSwapCooldown {
+		return false
+	}
+	m.last = now
+	return true
 }
 
 func (m *gearSwap) remember(set int, before, after []handItem) {
@@ -50,6 +69,14 @@ func (m *gearSwap) remember(set int, before, after []handItem) {
 }
 
 func (m *gearSwap) forget() { m.set, m.before, m.after = -1, nil, nil }
+
+// clock is the time a weapon set is taken up at (now; a test's own clock).
+func (h *EquipHandler) clock() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
 
 // gearSwapOf is the character's memory, made on its first press.
 func (h *EquipHandler) gearSwapOf(serverID uint32) *gearSwap {

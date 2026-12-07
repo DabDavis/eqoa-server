@@ -297,6 +297,10 @@ type SpellDef struct {
 	// ProcTogether: its offensive procs fire together, on one roll a hit, each
 	// still resisted on its own (the proc effect's "together": proc.go)
 	ProcTogether bool
+	// ProcStacks: its offensive procs work beside the strongest proc buff on
+	// its bearer, which alone works of the rest (the proc effect's "stacks":
+	// procpick.go); a weapon's form's (weaponproc.go)
+	ProcStacks bool
 	// ProcChanceFrom and ProcChanceMost are its proc's chance by its bearer's DEX in place of ProcChance (a form's of
 	// a weapon whose chance DEX raises: WeaponProc.ChanceFrom), 0 none
 	ProcChanceFrom, ProcChanceMost int

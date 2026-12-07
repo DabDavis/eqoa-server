@@ -442,6 +442,12 @@ func main() {
 		log.Printf("WARNING: %v; undead by their names alone", err)
 	}
 	log.Printf("Creatures: %s", gameWorld.UndeadSummary())
+	// Each spell's master class, epic and level, which rank proc buffs (entity/procpick.go)
+	if masters, epics, err := gameWorld.LoadSpellRanks(db); err != nil {
+		log.Printf("WARNING: %v; proc buffs ranked with no master class or epic known", err)
+	} else {
+		log.Printf("Spells: %d master class and %d epic abilities rank proc buffs", masters, epics)
+	}
 	// The creatures no area spell touches (entity/noarea.go, table npcnoarea)
 	if n, err := gameWorld.LoadNoAreaNames(db); err != nil {
 		log.Printf("WARNING: %v; every creature in reach of an area", err)

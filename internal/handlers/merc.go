@@ -761,7 +761,7 @@ func (m *Mercs) kit(row database.MercRow, level int) (entity.MercKit, error) {
 	if m.db == nil {
 		return k, nil
 	}
-	items, err := m.heirlooms(row.Class, row.Race, k.Level)
+	items, err := m.heirlooms(row.ServerID, row.Class, row.Race, k.Level)
 	if err != nil {
 		return k, err
 	}
@@ -819,7 +819,7 @@ func (m *Mercs) kit(row database.MercRow, level int) (entity.MercKit, error) {
 		}
 	}
 	if role := entity.MercRoleName(row.Class); role == "tank" || role == "melee fighter" {
-		k.Bow = m.bow(row.Class, row.Race, k.Level) // its bow at range (entity/mercshoot.go)
+		k.Bow = m.bow(row.ServerID, row.Class, row.Race, k.Level) // its bow at range (entity/mercshoot.go)
 	}
 	k.Spells, err = entity.SimBookFromDB(m.db, row.Class, k.Level, false)
 	if err == nil {
@@ -867,8 +867,9 @@ func (m *Mercs) potionBottle() uint32 {
 // owner, 2026-11-11: "lets make melee/tank mercs have a bow also"): its
 // class's heirloom bow (a ranger's: its lowest record, the seed's own, as its
 // other heirlooms), else the plain heirloom bow of the ranger's (no epic's),
-// at the level's figures (Heirlooms.ViewFor). None in the database: none.
-func (m *Mercs) bow(class, race, level int) entity.MercBow {
+// at the level's figures for its owner's Heirloom Rank (Heirlooms.ViewForOwner). None in the
+// database: none.
+func (m *Mercs) bow(owner uint32, class, race, level int) entity.MercBow {
 	var id int
 	err := m.db.QueryRow(`SELECT patternid FROM heirlooms WHERE role = 'ranged' AND class = ? ORDER BY patternid LIMIT 1`, class).Scan(&id)
 	if err != nil {
@@ -882,7 +883,7 @@ func (m *Mercs) bow(class, race, level int) entity.MercBow {
 		return entity.MercBow{}
 	}
 	if m.heir != nil {
-		m.heir.ViewFor(race, level, rec)
+		m.heir.ViewForOwner(owner, race, level, rec)
 	}
 	return entity.MercBow{Model: uint32(rec.Model), Type: byte(rec.AttackType), Damage: rec.WeaponDamage, Range: rec.Unk5, Name: rec.ItemName}
 }
@@ -890,8 +891,11 @@ func (m *Mercs) bow(class, race, level int) entity.MercBow {
 // heirlooms is what a merc of class and race wears at level: the class's
 // heirloom of each slot (its lowest record: the seed's own), a robe for a
 // priest or a caster, and its hands (the file's doc), each with its figures
-// for the level (Heirlooms.ViewFor), as worn items.
-func (m *Mercs) heirlooms(class, race, level int) ([]database.CharInventoryEntry, error) {
+// for the level and its owner's Heirloom Rank (Heirlooms.ViewForOwner; heirloomrank.go: "a merc's
+// heirlooms take its owner's rank"), as worn items. Until Heirloom petition 4193 (Waldorf, rank 6:
+// "If I hire mercenaries, shouldn't there Heirloom gear be at the same level as mine?") these took
+// rank 0, the figures of 49, and only what the owner handed it (mercinv.go) took the rank.
+func (m *Mercs) heirlooms(owner uint32, class, race, level int) ([]database.CharInventoryEntry, error) {
 	rows, err := m.db.Query(`SELECT patternid, role FROM heirlooms WHERE class = ? ORDER BY patternid`, class)
 	if err != nil {
 		return nil, err
@@ -915,7 +919,7 @@ func (m *Mercs) heirlooms(class, race, level int) ([]database.CharInventoryEntry
 			return nil
 		}
 		if m.heir != nil {
-			m.heir.ViewFor(race, level, rec)
+			m.heir.ViewForOwner(owner, race, level, rec)
 		}
 		out = append(out, database.CharInventoryEntry{Pattern: *rec, EquipLoc: equip, Location: 0, RemainHP: rec.MaxHP, StackLeft: 1})
 		return rec

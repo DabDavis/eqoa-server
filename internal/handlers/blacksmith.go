@@ -22,7 +22,9 @@ import (
 // (int)(value × (1 − condition)). A repair costs that and restores the item
 // to its pattern's maximum; 0x0052 then carries the purse. The request has no
 // pending flag, so a refused repair needs no answer. The reference server's 0x0060 also
-// reports wear in combat (ps2_main_capture), which is not this window's.
+// reports wear in combat (ps2_main_capture), as itemwear.go's does here. Wear the World
+// holds and has not written yet is written first (World.FlushWear), and a worn item
+// mended is whole in the World at once (World.SetWornItemHP, entity/durability.go).
 
 // adjustItemHPPayload is 0x0060: an item's condition, by key.
 func adjustItemHPPayload(key uint32, hp int) []byte {
@@ -87,6 +89,9 @@ func (h *NPCWindowHandler) HandleRepair(sess *session.Session, msg *protocol.Mes
 		log.Printf("Repair: %s asks for key %d, which the inventory does not hold", player.Name, key)
 		return nil
 	}
+	if h.gameWorld != nil {
+		h.gameWorld.FlushWear(player.ServerID) // its wear not yet written, first (entity/durability.go)
+	}
 	row, err := h.inv.GetCharItem(player.CharServerID, rec.itemID)
 	if err != nil {
 		log.Printf("Repair: %s: %v", player.Name, err)
@@ -105,6 +110,9 @@ func (h *NPCWindowHandler) HandleRepair(sess *session.Session, msg *protocol.Mes
 	if err := h.inv.SetItemRemainHP(player.CharServerID, rec.itemID, p.MaxHP); err != nil {
 		log.Printf("Repair: %s: %v", player.Name, err)
 		return nil
+	}
+	if h.gameWorld != nil {
+		h.gameWorld.SetWornItemHP(player.ServerID, rec.itemID, p.MaxHP) // worn: whole again, its stats with it
 	}
 	player.Tunar -= cost
 	economy.Spent(economy.Repair, player.CharServerID, player.Name, cost)

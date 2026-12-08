@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -85,6 +86,11 @@ type ClassMasteryHandler struct {
 	// (database.SpellbookStore.IsLegacyMastery, legacyforms.go): not sold where
 	// the quality-of-life lock holds; nil, none does
 	legacyMastery func(id int) (bool, error)
+	// runs is each character's run of ranks asked and not yet answered
+	// (cmrun.go), by its serverid; runSeq numbers their boxes
+	runMu  sync.Mutex
+	runSeq uint32
+	runs   map[uint32]cmRunAsked
 }
 
 // NewClassMasteryHandler creates a new class mastery handler.
@@ -389,38 +395,62 @@ func (h *ClassMasteryHandler) buy(sess *session.Session, token uint32, id int) [
 	if p == nil {
 		return nil
 	}
-	if why := h.legacyRefusal(sess, id); why != "" {
-		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, why)
-		SendErrorMessage(sess, why)
+	before := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	res := h.buyRank(sess, p, id)
+	if res.Refusal != "" {
+		SendErrorMessage(sess, res.Refusal)
 		return nil
 	}
-	before := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	SendColoredChat(sess, fmt.Sprintf("You have bought %s for %d mastery points.", res.Rank.Name, res.Paid), 255, 255, 0)
+	h.rankBought(sess, p, res)
+	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
+	return append(h.listAgain(token, before, list), cmBoughtReply(token, res, list))
+}
+
+// buyRank is one purchase of rank id for the session's player, the window's
+// (buy) and a run's (cmrun.go) alike: an older form's rank refused where the
+// quality-of-life lock holds, then the World's purchase (its rules, its cost,
+// the stats again: entity.World.BuyCM), kept in the character's rows. A
+// refusal is logged and given back (res.Refusal), not said.
+func (h *ClassMasteryHandler) buyRank(sess *session.Session, p *entity.Player, id int) entity.CMResult {
+	if why := h.legacyRefusal(sess, id); why != "" {
+		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, why)
+		return entity.CMResult{Refusal: why}
+	}
 	res := h.gameWorld.BuyCM(sess, id, h.cmKnowsOf(p))
 	if res.Refusal != "" {
 		log.Printf("ClassMastery: %s buying %d refused: %s", p.Name, id, res.Refusal)
-		SendErrorMessage(sess, res.Refusal)
-		return nil
+		return res
 	}
 	if h.store != nil {
 		if err := h.store.BuyCM(p.CharServerID, database.OwnedCM{ID: id, Cost: res.Paid}, MasteryRow(res.Mastery)); err != nil {
 			log.Printf("ClassMastery: %s's purchase of %s not kept: %v", p.Name, res.Rank.Name, err)
 		}
 	}
-	SendColoredChat(sess, fmt.Sprintf("You have bought %s for %d mastery points.", res.Rank.Name, res.Paid), 255, 255, 0)
+	return res
+}
+
+// rankBought is what a rank bought (buyRank) does to the book, the window's
+// and a run's alike: the abilities it gives in, those it replaces out, and
+// which of them it took kept (cmtaken.go).
+func (h *ClassMasteryHandler) rankBought(sess *session.Session, p *entity.Player, res entity.CMResult) {
 	gives, takes := res.Rank.BookChange()
 	h.giveAbilities(sess, p, gives)
 	_, took := h.takeAbilitiesIDs(sess, p.CharServerID, takes)
 	h.noteTaken(p.CharServerID, []*entity.CMRank{res.Rank}, took) // cmtaken.go
-	list := h.gameWorld.CMList(sess, h.cmKnowsOf(p))
-	bought := cmBig(func(w *buffer.Writer) {
+}
+
+// cmBoughtReply is Recv05 of a rank bought: the token, its id, the points after
+// it, the masteries' stats and the known flags of list.
+func cmBoughtReply(token uint32, res entity.CMResult, list []entity.CMEntry) []byte {
+	return cmBig(func(w *buffer.Writer) {
 		w.WriteByte(cmRespBought)
 		w.WriteUint32(token)
-		w.WriteUint32(uint32(id))
+		w.WriteUint32(uint32(res.Rank.ID))
 		w.WriteUint32(uint32(res.Mastery.Points))
 		w.WriteUint32(uint32(res.Mastery.Spent))
 		writeCMState(w, res.State, list)
 	})
-	return append(h.listAgain(token, before, list), bought)
 }
 
 // legacyRefusalLine is the refusal of an older form's rank where the
@@ -562,13 +592,13 @@ func (h *ClassMasteryHandler) giveAbilitiesTo(sess *session.Session, serverID ui
 		if known {
 			continue
 		}
-		if nextDisplayIndex(book) >= 252 { // the book's display indices end at 252
+		if displayRun(book, 1) >= 252 { // the book's display indices end at 252
 			if sess != nil {
 				SendErrorMessage(sess, fmt.Sprintf("Your spell book is full: %s was not added.", a.Name))
 			}
 			return
 		}
-		if err := h.book.AddSpell(serverID, a.SpellID, nextDisplayIndex(book)); err != nil {
+		if err := h.book.AddSpell(serverID, a.SpellID, displayRun(book, 1)); err != nil {
 			log.Printf("ClassMastery: %s's %s not added: %v", name, a.Name, err)
 			continue
 		}
@@ -766,9 +796,11 @@ func (h *ClassMasteryHandler) resetMasteries(who *session.Session) cmReset {
 		return cmReset{name: p.Name, refusal: res.Refusal}
 	}
 	out := cmReset{name: p.Name, ranks: len(res.Removed), points: res.Paid, mastery: res.Mastery}
-	if len(res.Removed) == 0 {
+	if len(res.Removed) == 0 && res.Paid == 0 {
 		return out
 	}
+	// (no rank but points back: those spent on no rank held, kept and sent
+	// all the same; Heirloom petition 4101's second report)
 	if err := h.keepRemoved(who, p, res); err != nil {
 		log.Printf("GM: the mastery reset of '%s' not kept: %v", p.Name, err)
 		out.notKept = err
@@ -844,7 +876,7 @@ func (h *ClassMasteryHandler) ResetOffline(serverID uint32, name string) string 
 	if err != nil {
 		return fmt.Sprintf("Mastery reset of %s: %v", name, err)
 	}
-	if len(owned) == 0 {
+	if len(owned) == 0 && m.Spent <= 0 {
 		return fmt.Sprintf("%s has no masteries: %s", name, entity.MasteryLine(PlayerMastery(m)))
 	}
 	var ids []int
@@ -853,8 +885,10 @@ func (h *ClassMasteryHandler) ResetOffline(serverID uint32, name string) string 
 		ids = append(ids, o.ID)
 		back += o.Cost
 	}
+	// points spent on no rank held come back too (as ResetCMs; petition 4101)
+	back = max(back, m.Spent)
 	m.Points += back
-	m.Spent = max(0, m.Spent-back)
+	m.Spent = 0
 	if err := h.store.RemoveCMs(serverID, ids, m); err != nil {
 		log.Printf("GM: the mastery reset of '%s' (offline) not kept: %v", name, err)
 		return fmt.Sprintf("%s's masteries not reset: %v", name, err)

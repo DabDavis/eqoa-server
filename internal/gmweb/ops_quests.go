@@ -74,7 +74,7 @@ func (s *Server) registerQuestOps() {
 		"offerheight": number("offered at a place: within this of y too (a floor of a tower); 0: any height"),
 		"daygroup":    str("a name the quests of one a day share: one of the group is not offered or taken while another is under way or was finished today (the giver's rotation, fewest finished first, takes turns); empty: none"),
 		"excludes":    str("quest ids whose doing keeps it from a character, comma separated: not offered nor taken by one who finished any of them or has one under way (two tellings of one errand); empty: none"),
-		"repeatable":  integer("1: may be taken again once finished"),
+		"repeatable":  integer("1: may be taken again once finished; 2: once a day (UTC); 3 or more: again that many minutes after its last finish"),
 		"offer":       str("the giver's words offering it: a paragraph (lines between blank lines) a question, a line a box, each paragraph's last line the question"),
 		"accept":      str("the player's answers that take it, a line a question (the last one gives the quest); empty: taken as soon as the giver is talked to"),
 		"decline":     str("the player's answer that refuses it: one line, offered with each question; several lines, a line a question as accept's (an empty line: that question has none); empty: none"),
@@ -121,8 +121,11 @@ func (s *Server) registerQuestOps() {
 		"anyorder":  integer("talk/show/give: 1: this step and the steps next to it with 1 are done in any order, the quest going on past them once all are; the journal lists who is left"),
 		"choices": str(`talk/show/give: a pick asked when the step is done at its NPC (a guide's "choose your epic weapon"): ` +
 			`{"ask": "the question", "options": [{"answer", "says", "stay", "xp", "tunar", "items": "patternid*count, ...", ` +
-			`"spells": "spell ids"}]}, at most six options; the picked one's rewards are given besides the step's own, and one ` +
-			`with stay does not do the step (a wrong answer: its words said, the player may talk again); empty: none`),
+			`"spells": "spell ids", "path": "the class path a pick of it is of", "for": "who is asked it: path names, mixed"}]}, ` +
+			`at most six options; the picked one's rewards are given besides the step's own, and one with stay does not do the ` +
+			`step (a wrong answer: its words said, the player may talk again); an option with "for" is asked only of a character ` +
+			`every one of whose path picks was of a path it names, or with "mixed" of one whose picks were of two (the level 49 ` +
+			`and 60 rewards); not known, every option; empty: none`),
 	})
 	unlockSchema := obj(map[string]any{
 		"npc":  str("the travel NPC (a waysender, a portal), by its name as the game shows it"),

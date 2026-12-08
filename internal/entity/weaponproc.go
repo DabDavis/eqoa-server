@@ -908,7 +908,7 @@ func (w *World) formProcLocked(sess *session.Session, p *Player, wp *WeaponProc,
 	}
 	cs := &castState{spell: CastSpell{SpellID: id, Name: wp.Form, Icon: wp.Icon, Level: p.Level, Def: SpellDef{Target: TargetSelf,
 		Duration: wp.formTime(), FormKind: FormSelf, FormModel: wp.Body, ProcChance: wp.Chance, ProcRound: wp.RoundMost,
-		ProcChanceFrom: wp.ChanceFrom, ProcChanceMost: wp.ChanceMost,
+		ProcChanceFrom: wp.ChanceFrom, ProcChanceMost: wp.ChanceMost, ProcStacks: true, // its weapon's, not a proc spell's (procpick.go)
 		Effects: formEffects(wp)}},
 		caster: p.ServerID, targets: []EntityID{p.ServerID}}
 	w.broadcastCastLocked(p, p.ServerID, 0, wp.FX)

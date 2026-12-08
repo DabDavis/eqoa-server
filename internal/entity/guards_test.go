@@ -7,8 +7,7 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// Town guards keep their posts clear of creatures (guards.go; a GM's F3
-// 20261030-063534 and the user's rule of 2026-10-31).
+// Town guards help players fighting creatures within normal aggro range.
 
 // newWatchFix is socialFix with the player far off and the militia's Guard
 // Brenna at her post (2000, 10, 2000).
@@ -52,25 +51,16 @@ func fightsPlayer(f *aggroFix, n *NPC) {
 	n.CurrentEnemy = f.p.ServerID
 }
 
-// hitsNear puts the player 5 off the guard's post and n on it: a player being
-// hit in front of the guard (GuardHelpRadius).
+// hitsNear puts the player 5 off the guard's post and starts the creature
+// fighting the player.
 func (f *aggroFix) hitsNear(n *NPC) {
 	f.moveTo(2005, 2000)
 	fightsPlayer(f, n)
 }
 
-// A wolf at 28 off the guard's post hitting the player 5 off it is taken on.
-// Every control stands nearer and fights the player too, so the guard (who
-// takes the nearest) would take any of them it did not leave alone: a pet, a
-// charmed creature, a town guard on a creature's body, a camp's sentry of a
-// guard faction, a creature of the militia's own, an alley cat of Freeport's
-// people, a bandit on a players' race body, a sign post's and a blocker's
-// body, one with the NPC bit, a training and a sparring dummy, a dead wolf, a
-// GM's peaceful minnow, a quest's spawn, one out of the world, and a resident
-// wolf spawned 10 off the post; nor one 35 off. Then the rule's own: a wolf
-// that only came near, and one hitting the player 11 off the guard, are left
-// alone (the user's "unless a player is being hit within 10m"); the control,
-// the player 9 off.
+// Every ineligible creature stands closer than the attacking wolf, so the
+// guard would choose it first if its faction or other protection were missed.
+// Both the eligible wolf and its player must be in normal aggro range.
 func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 	f, g := newWatchFix(t)
 	f.w.factions.hits[database.NPCClassKey("militia hound")] = []FactionHit{{"Citizens of Freeport", -50}, {"The Freeport Militia", -10}}
@@ -79,10 +69,10 @@ func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 		{Name: "freeport alley cat", World: -1, Faction: "Citizens of Freeport"},
 	})
 	f.w.SetAggroRules(map[string]AggroRule{"cave minnow": {Aggressive: false}})
-	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2028, 2000)
+	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2017, 2000)
 
 	at := float32(2001)
-	next := func() float32 { at += 1.3; return at }
+	next := func() float32 { at += 0.8; return at }
 	pet := f.wanderer(310, "a pet wolf", 20, bearBody, next(), 2000)
 	pet.Owner = f.p.ServerID
 	charmed := f.wanderer(311, "ravenous wolf", 20, bearBody, next(), 2000)
@@ -107,8 +97,7 @@ func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 	quest.QuestSpawn = true
 	kept := f.wanderer(325, "ravenous wolf", 20, bearBody, next(), 2000)
 	kept.SpawnOnly = true
-	f.npc(326, "ravenous wolf", 20, bearBody, 2010, 2003) // a resident
-	f.wanderer(327, "ravenous wolf", 20, bearBody, 2035, 2000)
+	f.wanderer(327, "ravenous wolf", 20, bearBody, 2000+DefaultAggroRadius+1, 2000)
 	for id, n := range f.w.NPCs {
 		if id != g.ServerID {
 			fightsPlayer(f, n)
@@ -118,7 +107,7 @@ func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 
 	f.watch()
 	if g.CurrentEnemy != wolf.ServerID {
-		t.Fatalf("the guard took on %q (%d), want the wolf hitting the player", f.w.NPCs[g.CurrentEnemy].Name, g.CurrentEnemy)
+		t.Fatalf("the guard took on %d, want wolf %d", g.CurrentEnemy, wolf.ServerID)
 	}
 
 	// the controls: none of them alone draws it
@@ -130,51 +119,62 @@ func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 		t.Errorf("with the wolf gone the guard took on %q", f.w.NPCs[g.CurrentEnemy].Name)
 	}
 
-	// the rule's own: near is not enough, nor a player 11 off; 9 off is
-	idle := f.wanderer(330, "ravenous wolf", 20, bearBody, 2020, 2000)
+	idle := f.wanderer(330, "ravenous wolf", 20, bearBody, 2017, 2000)
 	f.watch()
 	if g.CurrentEnemy != 0 {
 		t.Error("the guard took on a wolf that only came near, no player in its fight")
 	}
 	fightsPlayer(f, idle)
-	f.moveTo(2011, 2000)
+	f.moveTo(2000+DefaultAggroRadius+1, 2000)
 	f.watch()
 	if g.CurrentEnemy != 0 {
-		t.Error("the guard took on a wolf hitting a player 11 off it")
+		t.Error("the guard took on a wolf attacking a player outside normal aggro range")
 	}
-	f.moveTo(2009, 2000)
+	f.moveTo(2000+DefaultAggroRadius, 2000)
 	f.watch()
 	if g.CurrentEnemy != idle.ServerID {
-		t.Errorf("the control: the player 9 off, the guard's enemy is %d, want the wolf %d", g.CurrentEnemy, idle.ServerID)
+		t.Errorf("the guard's enemy is %d at the aggro boundary, want wolf %d", g.CurrentEnemy, idle.ServerID)
 	}
 }
 
-// A town's own wildlife is left alone, hitting a player in front of the
-// guard or not: a bat whose spawn lies in the town (f.town's ten townsfolk by
-// the guard's post, within townMargin), 200 from the post (so no resident of
-// it), at 28 off the guard and fighting the player 5 off it. The control: the
-// same bat spawned outside the town, hitting the same player, is taken on.
-func TestTheGuardsLeaveTheirTownsOwnWildlifeAlone(t *testing.T) {
+func TestATownGuardHelpsWhenALocalSnakeAttacks(t *testing.T) {
 	f, g := newWatchFix(t)
 	f.town(2000, 2030)
-	own := f.npc(300, "bat", 2, bearBody, 2028, 2000)
-	own.SpawnX = 2200
+	snake := f.npc(300, "snake", 2, bearBody, 2016, 2000)
 	f.w.mu.Lock()
-	inTown := f.w.inTownLocked(own.World, own.SpawnX, own.SpawnZ)
+	inTown := f.w.inTownLocked(snake.World, snake.SpawnX, snake.SpawnZ)
 	f.w.mu.Unlock()
 	if !inTown {
-		t.Fatal("the bat's spawn is not in the town: the test proves nothing")
+		t.Fatal("the snake's spawn is not in town")
 	}
-	f.hitsNear(own)
+	f.moveTo(2015, 2000)
 	f.watch()
 	if g.CurrentEnemy != 0 {
-		t.Fatalf("the guard took on %q, the town's own bat", f.w.NPCs[g.CurrentEnemy].Name)
+		t.Fatalf("the guard took on an idle snake: enemy %d", g.CurrentEnemy)
 	}
-	stranger := f.wanderer(301, "bat", 2, bearBody, 2029, 2000)
-	fightsPlayer(f, stranger)
+	fightsPlayer(f, snake)
 	f.watch()
-	if g.CurrentEnemy != stranger.ServerID {
-		t.Errorf("the guard took on %d, want the bat that came in from outside (%d)", g.CurrentEnemy, stranger.ServerID)
+	if g.CurrentEnemy != snake.ServerID {
+		t.Errorf("the guard took on %d, want the snake attacking the player (%d)", g.CurrentEnemy, snake.ServerID)
+	}
+}
+
+func TestATownGuardUsesItsConfiguredAggroRadius(t *testing.T) {
+	f, g := newWatchFix(t)
+	g.AggroRadius = 25
+	f.w.SetSocialRules(map[string]SocialRule{g.Name: {Social: true, Faction: "The Freeport Militia", Radius: 10}})
+	snake := f.wanderer(300, "snake", 20, bearBody, 2022, 2000)
+	f.moveTo(2021, 2000)
+	fightsPlayer(f, snake)
+	f.w.SetAggroRules(map[string]AggroRule{g.Name: {Radius: 20}})
+	f.watch()
+	if g.CurrentEnemy != 0 {
+		t.Fatalf("the guard took on a snake outside its aggro override: enemy %d", g.CurrentEnemy)
+	}
+	f.w.SetAggroRules(nil)
+	f.watch()
+	if g.CurrentEnemy != snake.ServerID {
+		t.Errorf("the guard took on %d, want snake %d inside its configured aggro radius", g.CurrentEnemy, snake.ServerID)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestTheGuardsLeaveTheirTownsOwnWildlifeAlone(t *testing.T) {
 // guard at once (the rules' generation).
 func TestWhenAGuardLooks(t *testing.T) {
 	f, g := newWatchFix(t)
-	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2020, 2000)
+	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2015, 2000)
 	f.hitsNear(wolf)
 	look := func() bool {
 		forget(g)
@@ -220,7 +220,7 @@ func TestWhenAGuardLooks(t *testing.T) {
 // guard's first hit the wolf is no one's.
 func TestAGuardKillsTheCreatureAndGoesBackToItsPost(t *testing.T) {
 	f, g := newWatchFix(t)
-	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2020, 2000)
+	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2015, 2000)
 	f.hitsNear(wolf)
 	f.watch()
 	if g.CurrentEnemy != wolf.ServerID {
@@ -252,7 +252,7 @@ func TestAGuardKillsTheCreatureAndGoesBackToItsPost(t *testing.T) {
 // NPC's own leash, past 100.
 func TestAGuardGivesUpAHundredFromItsPost(t *testing.T) {
 	f, g := newWatchFix(t)
-	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2020, 2000)
+	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2015, 2000)
 	wolf.HP, wolf.MaxHP = 1_000_000, 1_000_000
 	f.hitsNear(wolf)
 	f.watch()
@@ -307,9 +307,16 @@ func TestAKillTheGuardsHitEarnsNothing(t *testing.T) {
 		f.w.spellHitLocked(f.p, f.sess, n, 1_000_000, numberSpell)
 	}
 
+	guard := f.npc(303, "Guard Brenna", 50, humanBody, 1002, 1003)
 	ours := f.npc(301, "Ravenous wolf", 40, bearBody, 1003, 1003)
+	ours.HP, ours.MaxHP = 10_000, 10_000
 	fightsPlayer(f, ours)
-	ours.guardHit = true
+	f.w.mu.Lock()
+	f.w.npcHitNPCLocked(guard, ours, f.now)
+	f.w.mu.Unlock()
+	if ours.Dead || !f.w.GuardsKill(ours.ServerID) {
+		t.Fatalf("the guard's nonlethal hit should mark the wolf: HP %d", ours.HP)
+	}
 	xp, standing := f.p.TotalXP, f.p.Factions["Citizens of Freeport"]
 	kill(ours)
 	if !ours.Dead {
@@ -322,6 +329,14 @@ func TestAKillTheGuardsHitEarnsNothing(t *testing.T) {
 
 	theirs := f.npc(302, "Ravenous wolf", 40, bearBody, 1003, 997)
 	fightsPlayer(f, theirs)
+	theirs.gukProtected = true // a hit prevented by an NPC's encounter protection
+	f.w.mu.Lock()
+	f.w.npcHitNPCLocked(guard, theirs, f.now)
+	f.w.mu.Unlock()
+	if theirs.HP != theirs.MaxHP || f.w.GuardsKill(theirs.ServerID) {
+		t.Errorf("a fully blocked hit should leave HP and kill credit intact: HP %d", theirs.HP)
+	}
+	theirs.gukProtected = false
 	kill(theirs)
 	if f.p.TotalXP <= xp || f.p.Factions["Citizens of Freeport"] == standing || heard != 1 {
 		t.Errorf("the control: the player's own kill earned XP %d -> %d, standing %d -> %d, %d quest kills",

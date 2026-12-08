@@ -57,8 +57,7 @@ import (
 
 // DefaultSocialRadius is how near an attacked NPC a social one must stand to
 // come to its help when its row says nothing: 10, the owner's (2026-11-26,
-// petition 3234), was 30. A creature's kin heal reads it too (kinheal.go); a
-// town guard's watch keeps 30 (GuardWatchRadius, guards.go).
+// petition 3234), was 30. A creature's kin heal reads it too (kinheal.go).
 const DefaultSocialRadius float32 = 10
 
 // SocialRule is a GM's word on the NPCs of one name (table npcsocial):
@@ -167,7 +166,7 @@ func (w *World) helperSeesLocked(helper, victim *NPC, enemy EntityID) bool {
 // of its faction near it: each free one joins the fight (the file's doc). Must
 // be called with the lock held.
 func (w *World) socialAssistLocked(victim *NPC, attackerID EntityID) {
-	if len(w.npcSocial.rules) == 0 || w.SpatialIndex == nil || victim.Owner != 0 || victim.Dummy != NotDummy {
+	if len(w.npcSocial.rules) == 0 || w.SpatialIndex == nil || victim.Owner != 0 || victim.Dummy != NotDummy || w.socialQuiet {
 		return
 	}
 	enemy := w.socialEnemyLocked(attackerID)

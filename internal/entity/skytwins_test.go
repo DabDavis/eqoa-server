@@ -219,7 +219,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 			w.mu.Lock()
 			dead.noteRezChance(1, r.now)
 			dead.HP, dead.DiedAt = 0, r.now
-			w.offerRezReturnLocked(r.ps[0], dead, r.now)
+			w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 			w.mu.Unlock()
 			w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0) // its bind point, outside the raid
 			if why, ok := tryEnter(late); ok || !strings.Contains(why, "in progress") {
@@ -295,7 +295,7 @@ func TestSkyTwinsRosterLimitAndReturnDuringPull(t *testing.T) {
 	}
 }
 
-func TestSkyTwinsProximityAndPeriodicHealthBalance(t *testing.T) {
+func TestSkyTwinsProximityAndLiveHealthBalance(t *testing.T) {
 	r := newSkyTwins(t, 1)
 	in := enterSkyTwins(t, r, 0)
 	w, f := r.w, in.skyTwins
@@ -319,14 +319,10 @@ func TestSkyTwinsProximityAndPeriodicHealthBalance(t *testing.T) {
 	if got := 9000 - pet.HP; got != 390 {
 		t.Errorf("lower twin's close hit on a pet = %d, want 390", got)
 	}
+	// the gap at each hit (the owner, 2026-12-06): no wait for the next balance
 	talon.HP = 5000
-	w.encounterSystem(r.now.Add(skyTwinsBalancePeriod - time.Millisecond))
-	if got := w.skyTwinsMeleeLocked(talon, 100); got != 156 {
-		t.Errorf("the bonus changed before the interval: got %d, want 156", got)
-	}
-	w.encounterSystem(r.now.Add(skyTwinsBalancePeriod))
 	if a, b := w.skyTwinsMeleeLocked(talon, 100), w.skyTwinsMeleeLocked(bulwark, 100); a != 130 || b != 143 {
-		t.Errorf("the health lead did not switch: Talon %d Bulwark %d", a, b)
+		t.Errorf("the health lead did not switch at once: Talon %d Bulwark %d", a, b)
 	}
 }
 
@@ -381,14 +377,18 @@ func TestSkyTwinsKeepRestart(t *testing.T) {
 		talon.HP = 0
 		r.w.killNPC(talon)
 		r.w.removeNPCLocked(talon)
+		bulwark.HP = bulwark.MaxHP * 9 / 10
 		if complete {
 			bulwark.HP = 0
 			r.w.killNPC(bulwark)
 			r.w.removeNPCLocked(bulwark)
 		}
-		kept := r.w.KeepDungeons(r.now)
-		restored := newSkyTwins(t, 0).w
+		kept := roundTripKeptDungeons(t, r.w, r.now)
+		fresh := newSkyTwins(t, 1)
+		restored := fresh.w
 		restored.RestoreDungeons(kept)
+		rejoinKeptDungeon(t, restored, fresh.ps[0], r.ps[0])
+		restored.DungeonsResumed(r.now.Add(30 * time.Second))
 		got := restored.dungeons.insts[in.id]
 		if got == nil || got.skyTwins == nil || got.encounterDone() != complete {
 			t.Fatalf("restart lost the instance or changed completion (%v)", complete)
@@ -397,11 +397,17 @@ func TestSkyTwinsKeepRestart(t *testing.T) {
 			t.Fatal("a cleared instance revived after restart")
 		}
 		if !complete {
-			for i := range got.skyTwins.bosses {
-				n := restored.skyTwinLocked(got.skyTwins, i)
-				if n == nil || n.Dead || n.HP != n.MaxHP || n.CurrentEnemy != 0 {
-					t.Fatalf("twin %d was not restored to full staging health", i)
-				}
+			if n := restored.skyTwinLocked(got.skyTwins, 0); n != nil || !got.skyTwins.defeated[0] {
+				t.Fatal("the defeated twin came back")
+			}
+			survivor := restored.skyTwinLocked(got.skyTwins, 1)
+			if survivor == nil || survivor.HP != bulwark.HP || survivor.CurrentEnemy != fresh.ps[0].ServerID || !got.skyTwins.active {
+				t.Fatalf("the surviving twin lost its pull: %+v", survivor)
+			}
+			survivor.HP = 0
+			restored.killNPC(survivor)
+			if !got.encounterDone() {
+				t.Fatal("the surviving twin's death did not complete the raid")
 			}
 		}
 	}

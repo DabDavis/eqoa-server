@@ -47,11 +47,11 @@ package entity
 // (The triggers' own keep, keeptrigger.go, passes over an instance's spawns: they
 // are written here, once.)
 //
-// Not carried, as for a row's creature: a fight (threats, the target, a
-// template fight's clocks: one in a fight runs back to where it began), the
-// spells on a creature. A dungeon gone from the recipe, or the dungeons off,
-// leaves its instance gone; a row gone leaves its creature gone. A file without
-// the section (a binary's before this) leaves every instance closed, as before.
+// An active instance pull keeps its threats, chase origin, damage credit and
+// encounter progress. Rebind the threats after the players and their followers
+// return and shift the encounter deadlines by the hold. Ordinary casts and
+// swings end at the hold. A dungeon removed from the recipe or a missing spawn
+// row can still invalidate the corresponding kept instance or creature.
 
 import (
 	"log"
@@ -62,9 +62,10 @@ import (
 
 // KeptDungeons is the dungeons' instances as a restart carries them.
 type KeptDungeons struct {
-	Next  uint32            `json:"next"`
-	Insts []KeptDungeonInst `json:"insts,omitempty"`
-	Stays []KeptDungeonStay `json:"stays,omitempty"`
+	Next     uint32            `json:"next"`
+	Captured time.Time         `json:"captured,omitzero"`
+	Insts    []KeptDungeonInst `json:"insts,omitempty"`
+	Stays    []KeptDungeonStay `json:"stays,omitempty"`
 	// Lockouts are the lockouts still running (dungeonlockout.go)
 	Lockouts []KeptDungeonLock `json:"lockouts,omitempty"`
 	// Returns are the Scrolls of Returning's ways back still in their window (dungeonreturn.go)
@@ -98,13 +99,19 @@ type KeptDungeonInst struct {
 	// and when (instancemembers.go)
 	Added   []KeptInstMember `json:"added,omitempty"`
 	Removed []KeptInstMember `json:"removed,omitempty"`
-	// Done: its scripted fight completed (mythicnagafen.go); a pull under way is not carried
-	Done bool `json:"done,omitempty"`
+	// Scripted encounter checkpoints and the actors they created during the pull.
+	Done     bool               `json:"done,omitempty"`
+	Mythic   *keptMythic        `json:"mythic,omitempty"`
+	SkyTwins *keptSkyTwins      `json:"sky_twins,omitempty"`
+	Buggup   *keptBuggup        `json:"buggup,omitempty"`
+	Shutaki  *keptShutaki       `json:"shutaki,omitempty"`
+	Assassin *keptAssassin      `json:"assassin,omitempty"`
+	Extras   []keptDungeonExtra `json:"extras,omitempty"`
 	// GukCourt distinguishes a run with the ward lowered from one that predates the encounter.
 	GukCourt bool `json:"guk_court,omitempty"`
 	// GukCaster is the template row sustaining a closed ward.
 	GukCaster EntityID `json:"guk_caster,omitempty"`
-	// Fought are a won raid's fighters, CloseAt when it closes (raidclose.go)
+	// Fought are the fighters seated when the raid began. CloseAt is when a won raid closes.
 	Fought  []uint32  `json:"fought,omitempty"`
 	CloseAt time.Time `json:"close_at,omitempty"`
 }
@@ -120,7 +127,8 @@ type KeptInstMember struct {
 // row's, and the row it is a copy of.
 type KeptInstNPC struct {
 	KeptNPC
-	Row uint32 `json:"row"`
+	Row    uint32             `json:"row"`
+	Combat *keptDungeonCombat `json:"combat,omitempty"`
 	// Own is what a step that placed it made of it (stepPlaced), nil for one its
 	// instance's opening made
 	Own *KeptInstOwn `json:"own,omitempty"`
@@ -177,6 +185,13 @@ type DungeonsRestored struct {
 	Players          int // characters to be put back in one
 }
 
+type dungeonKeptResume struct {
+	state    *KeptDungeonInst
+	captured time.Time
+	ids      map[EntityID]EntityID
+	pulls    []keptDungeonPull
+}
+
 // KeepDungeons is the dungeons' open instances at now (the file's doc); nil
 // with none and no one's way out. The listener is paused.
 func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
@@ -193,7 +208,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 	if len(w.dungeons.insts) == 0 && len(w.dungeons.stays) == 0 && len(locks) == 0 && len(testReturns) == 0 {
 		return nil
 	}
-	k := &KeptDungeons{Next: w.dungeons.next, Lockouts: locks, Returns: w.keptReturnsLocked(now), TestReturns: testReturns}
+	k := &KeptDungeons{Next: w.dungeons.next, Captured: now, Lockouts: locks, Returns: w.keptReturnsLocked(now), TestReturns: testReturns}
 	ids := make([]uint32, 0, len(w.dungeons.insts))
 	for id := range w.dungeons.insts {
 		ids = append(ids, id)
@@ -204,6 +219,9 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		w.dungeonFollowOwnerLocked(in)
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
 			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
+		ki.Mythic, ki.SkyTwins = w.keepMythicLocked(in.enc), keepSkyTwins(in.skyTwins)
+		ki.Buggup, ki.Shutaki, ki.Assassin = w.keepBuggupLocked(in.buggup), w.keepShutakiLocked(in.shutaki), keepAssassin(in.assassin)
+		ki.Extras = w.keepDungeonExtrasLocked(in, now)
 		ki.GukCourt = len(in.gukCourt) > 0
 		if in.gukWard != nil {
 			ki.GukCaster = in.gukWard.row
@@ -220,7 +238,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 			if !ok {
 				continue
 			}
-			ki.NPCs = append(ki.NPCs, KeptInstNPC{KeptNPC: kn, Row: uint32(c.CopyOf), Own: w.keptInstOwnLocked(c)})
+			ki.NPCs = append(ki.NPCs, KeptInstNPC{KeptNPC: kn, Row: uint32(c.CopyOf), Own: w.keptInstOwnLocked(c), Combat: w.keepDungeonCombatLocked(c)})
 		}
 		for _, p := range w.Players {
 			if w.inDungeonsLocked(p) && p.Instance == in.id {
@@ -238,11 +256,11 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		sort.Slice(ki.Stood, func(i, j int) bool { return ki.Stood[i] < ki.Stood[j] })
 		if w.raidWonLocked(in) { // raidclose.go
 			ki.CloseAt = in.closeAt
-			for c := range in.raidPull {
-				ki.Fought = append(ki.Fought, c)
-			}
-			sort.Slice(ki.Fought, func(i, j int) bool { return ki.Fought[i] < ki.Fought[j] })
 		}
+		for c := range in.raidPull {
+			ki.Fought = append(ki.Fought, c)
+		}
+		sort.Slice(ki.Fought, func(i, j int) bool { return ki.Fought[i] < ki.Fought[j] })
 		for c, n := range in.invited {
 			ki.Added = append(ki.Added, KeptInstMember{Char: c, Name: n})
 		}
@@ -307,6 +325,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		}
 		in := &dungeonInst{id: ki.ID, def: def, owner: ki.Owner, ownerName: ki.OwnerName, group: ki.Group,
 			opened: ki.Opened, lastIn: ki.LastIn, creatures: ki.Creatures, closeAt: ki.CloseAt}
+		in.kept = &dungeonKeptResume{state: ki, captured: k.Captured, ids: ids}
 		for _, c := range ki.Fought { // raidclose.go
 			if in.raidPull == nil {
 				in.raidPull = map[uint32]bool{}
@@ -341,6 +360,9 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 				}
 				in.npcs = append(in.npcs, c.ServerID)
 				ids[EntityID(kn.ID)] = c.ServerID
+				if kn.Combat != nil {
+					in.kept.pulls = append(in.kept.pulls, keptDungeonPull{c.ServerID, kn.Home, kn.Combat})
+				}
 				if c.Dead {
 					r.Dead++
 				} else {
@@ -371,14 +393,33 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 			c.Instance = in.id
 			c.gukTest = w.dungeons.defs[def].Key == gukTestKey
 			c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
+			if c.gukTest { // the test encounter's hit points, as dungeonOpenLocked gives them (PR #98)
+				c.MaxHP = c.gukTestMaxHP(c.MaxHP)
+				c.HP = c.MaxHP
+			}
 			// ... then as it was (keepnpc.go)
-			w.restoreNPCLocked(c, &kn.KeptNPC, onRow, &nr)
+			w.restoreDungeonNPCLocked(c, &kn.KeptNPC, kn.Combat, onRow, &nr)
 			in.npcs = append(in.npcs, c.ServerID)
 			ids[EntityID(kn.ID)] = c.ServerID
+			if kn.Combat != nil && onRow {
+				in.kept.pulls = append(in.kept.pulls, keptDungeonPull{c.ServerID, kn.Home, kn.Combat})
+			}
 			if c.Dead {
 				r.Dead++
 			} else {
 				r.Alive++
+			}
+		}
+		for j := range ki.Extras {
+			kn := &ki.Extras[j]
+			if kn.Parent != 0 && ids[kn.Parent] == 0 && !kn.Dead {
+				continue // a live add needs its restored boss
+			}
+			if c := w.restoreDungeonExtraLocked(in, kn, ki.Buggup, &nr); c != nil {
+				ids[EntityID(kn.ID)] = c.ServerID
+				if kn.Combat != nil {
+					in.kept.pulls = append(in.kept.pulls, keptDungeonPull{c.ServerID, kn.Home, kn.Combat})
+				}
 			}
 		}
 		if !ki.Killable {
@@ -398,7 +439,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		if ki.GukCourt || ki.GukCaster != 0 {
 			w.restoreGukCourtLocked(in, ki.GukCaster)
 		}
-		w.encounterRestoreLocked(in, ki.Done, time.Now()) // its scripted fight, at staging or done (mythicnagafen.go)
+		w.bindKeptRaidLocked(in, ki, k.Captured.IsZero())
 		for _, c := range ki.In {
 			if w.dungeons.resumeIn == nil {
 				w.dungeons.resumeIn = map[uint32]uint32{}
@@ -459,12 +500,12 @@ func (w *World) restoreInstOwnLocked(t *NPC, kn *KeptInstNPC, inst uint32, nr *N
 	// ... then as it was (keepnpc.go); one set on an NPC still standing is set on it again, not sent home
 	k := kn.KeptNPC
 	enemy := w.NPCs[EntityID(o.Enemy)]
-	if o.Enemy == 0 || enemy == nil || enemy.Dead {
+	if kn.Combat != nil || o.Enemy == 0 || enemy == nil || enemy.Dead {
 		enemy = nil
 	} else {
 		k.Home = nil
 	}
-	w.restoreNPCLocked(c, &k, true, nr)
+	w.restoreDungeonNPCLocked(c, &k, kn.Combat, true, nr)
 	w.restoreReserveLocked(c, o.Reserve) // the party it was kept for (reserve.go)
 	if enemy != nil && !c.Dead {
 		w.addThreatLocked(c, enemy.ServerID, 1)
@@ -502,6 +543,9 @@ func (w *World) DungeonsResumed(now time.Time) int {
 	if !w.dungeons.on {
 		return 0
 	}
+	for _, in := range w.dungeons.insts {
+		w.resumeDungeonLocked(in, now)
+	}
 	n := 0
 	for _, p := range w.Players {
 		if !w.inDungeonsLocked(p) {
@@ -515,4 +559,28 @@ func (w *World) DungeonsResumed(now time.Time) int {
 		}
 	}
 	return n
+}
+
+func (w *World) resumeDungeonLocked(in *dungeonInst, now time.Time) {
+	k := in.kept
+	if k == nil {
+		return
+	}
+	in.kept = nil
+	pause := time.Duration(0)
+	if !k.captured.IsZero() {
+		pause = max(0, now.Sub(k.captured))
+	}
+	for j := range k.state.Extras {
+		w.restoreDungeonAddLocked(&k.state.Extras[j], k.ids, pause)
+	}
+	for _, pull := range k.pulls {
+		if n := w.NPCs[pull.npc]; n != nil {
+			w.restoreDungeonTemplateLocked(n, pull.combat.Fight, k.ids, pause)
+		}
+		w.resumeDungeonPullLocked(pull, k.ids, pause)
+	}
+	w.restoreKeptMythicLocked(in.enc, k.state.Mythic, k.ids, pause)
+	restoreKeptSkyTwins(in.skyTwins, k.state.SkyTwins, k.ids, pause)
+	w.restoreGukEncountersLocked(in, k.state, k.ids, pause)
 }

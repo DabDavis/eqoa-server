@@ -1061,9 +1061,14 @@ func (w *World) CMNodeOf(sess *session.Session, id int, k CMKnows) (CMNode, bool
 		seen[strings.ToLower(a.Name)] = true
 		n.Abilities = append(n.Abilities, CMEntryLine{Text: a.Name})
 	}
+	// a spell it needs is said on the Required Masteries page, "Needs: <spell>": an
+	// ability line not added reads as one it takes out (jibrish 2026-12-07, board
+	// jib #1251 item 35; Live petition 5812: Glimmering Reality's Illusions read as
+	// removed); one it takes out too is said once, as taken out
+	var needs []string
 	for _, a := range r.Requires {
 		if !seen[strings.ToLower(a.Name)] {
-			n.Abilities = append(n.Abilities, CMEntryLine{Text: a.Name})
+			needs = append(needs, cmNeedsPrefix+a.Name)
 		}
 	}
 	// the masteries it needs, each said, a held one marked (cmHeldMark): until
@@ -1088,11 +1093,15 @@ func (w *World) CMNodeOf(sess *session.Session, id int, k CMKnows) (CMNode, bool
 			}
 		}
 	}
+	n.Masteries = append(n.Masteries, needs...)
 	if !owned {
 		n.Masteries = append(n.Masteries, w.cmUnshownBlocksLocked(p, r, k)...)
 	}
 	return n, true
 }
+
+// cmNeedsPrefix starts a spell a rank needs on its Required Masteries page (CMNodeOf).
+const cmNeedsPrefix = "Needs: "
 
 // cmHeldMark follows a required mastery the character holds on the
 // Requirements window's Required Masteries page (CMNodeOf).
@@ -1512,6 +1521,11 @@ func (w *World) CMCount(sess *session.Session) int {
 	if p == nil {
 		return -1
 	}
+	// points spent on no rank held count as one to reset (ResetCMs gives
+	// them back; Heirloom petition 4101)
+	if len(p.CMs) == 0 && p.Mastery.Spent > 0 {
+		return 1
+	}
 	return len(p.CMs)
 }
 
@@ -1532,8 +1546,15 @@ func (w *World) ResetCMs(sess *session.Session) CMResult {
 	}
 	sort.Ints(ids)
 	p.CMs = map[int]int{}
+	// with every rank gone nothing stays spent: points spent on no rank it
+	// holds (a rank taken out of the catalog, a class withdrawn) come back
+	// too (Heirloom petition 4101: Hoofbite's 295 spent on none)
+	if orphan := p.Mastery.Spent - back; orphan > 0 {
+		log.Printf("Mastery: %s's reset returns %d points spent on no rank held", p.Name, orphan)
+		back += orphan
+	}
 	p.Mastery.Points += back
-	p.Mastery.Spent = max(0, p.Mastery.Spent-back)
+	p.Mastery.Spent = 0
 	w.cmChangedLocked(p)
 	return CMResult{Paid: back, Mastery: p.Mastery, State: p.cmStateLocked(), Removed: ids}
 }

@@ -78,7 +78,7 @@ func TestHeroicMarksCombat(t *testing.T) {
 	defer func(before func(int) int) { procIntn = before }(procIntn)
 	setRole := func(class int) {
 		p.Class = class
-		p.Gear.HeroicRelics = []int{set.RoleFor(class).RelicID}
+		heroicBuffs(p, set.RoleFor(class).RelicID)
 	}
 	setRole(0)
 	w.heroicTaunts = map[int][]SpellEffect{1608: {{Kind: EffectHate, Amount: 594, Scale: StatStr, ScalePct: 11}}}
@@ -140,7 +140,7 @@ func TestHeroicMarksCombat(t *testing.T) {
 	}
 }
 
-// heroicRingCase is the rings worn and which of the two bosses' works, by its
+// heroicRingCase is the relic buffs on and which of the two bosses' works, by its
 // place in the catalog, -1 for neither.
 type heroicRingCase struct {
 	name  string
@@ -148,8 +148,27 @@ type heroicRingCase struct {
 	works int
 }
 
-// heroicRingCases are a role's rings worn on either fingers, alone, with
-// another role's, and put on and taken off one at a time.
+// heroicBuffs leaves on p, of the relics' buffs, those of the relics given by
+// pattern, as their Uses put them on (database.installHeroicRelic).
+func heroicBuffs(p *Player, relics ...int) {
+	keep := p.Effects[:0]
+	for _, e := range p.Effects {
+		if !heroicRelicBuff(e.SpellID) {
+			keep = append(keep, e)
+		}
+	}
+	p.Effects = keep
+	for _, id := range relics {
+		role, _, ok := database.HeroicRelicOf(id)
+		if !ok {
+			panic(fmt.Sprintf("no relic %d", id))
+		}
+		p.Effects = append(p.Effects, &ActiveEffect{SpellID: role.BuffSpell, Name: role.RelicName, Until: time.Now().Add(time.Hour)})
+	}
+}
+
+// heroicRingCases are a role's relic buffs in either order, alone, with
+// another role's, and put on and ended one at a time.
 func heroicRingCases(role int) []heroicRingCase {
 	fire, storm := database.HeroicMarkSets()[0].Roles, database.HeroicMarkSets()[1].Roles
 	f, s := fire[role].RelicID, storm[role].RelicID
@@ -169,7 +188,7 @@ func heroicRingCases(role int) []heroicRingCase {
 	}
 }
 
-// Both bosses' rings worn do exactly what the lightning one does alone, for
+// Both bosses' relic buffs on do exactly what the lightning one does alone, for
 // every role, and every roll of them is one ring's. The creature takes double
 // from lightning, so the figures say which ring worked.
 func TestHeroicRingsDoNotStack(t *testing.T) {
@@ -185,6 +204,7 @@ func TestHeroicRingsDoNotStack(t *testing.T) {
 		X: npc.X, Y: npc.Y, Z: npc.Z, World: npc.World, tmpl: npc.tmpl}
 	w.NPCs[beside.ServerID] = beside
 	p.BaseCha = 300
+	w.SetGear(p.ServerID, Gear{WeaponCond: 1}, false) // its stats worked out
 	rolls := 0
 	procIntn = func(int) int { rolls++; return 0 }
 	attack := func() { w.playerProcsLocked(r.fsess, p, npc, now) }
@@ -225,7 +245,7 @@ func TestHeroicRingsDoNotStack(t *testing.T) {
 		plain := 0
 		for _, rings := range heroicRingCases(c.role) {
 			p.Class = c.of
-			w.SetGear(p.ServerID, Gear{WeaponCond: 1, HeroicRelics: rings.worn}, false)
+			heroicBuffs(p, rings.worn...)
 			npc.HP, beside.HP = npc.MaxHP, beside.MaxHP
 			npc.Threats, rolls = map[EntityID]int64{p.ServerID: 100, r.p.ServerID: 5_000_000}, 0
 			before := 0
@@ -246,13 +266,6 @@ func TestHeroicRingsDoNotStack(t *testing.T) {
 			}
 		}
 	}
-
-	// a mercenary's body takes its gear as it is made, not by SetGear
-	worn := heroicRingCases(2)[2].worn
-	merc := newMercBody(940030, &MercKit{Class: 7, Level: 60, Base: [7]int{6: 300}, Gear: Gear{HeroicRelics: worn}})
-	if got := heroicHealBonus(merc); got != 15 {
-		t.Errorf("a mercenary in both rings heals %d more, want 15", got)
-	}
 }
 
 // In a duel too, a hit and a spell proc one ring alone. The opponent resists
@@ -264,7 +277,7 @@ func TestHeroicRingsDoNotStackInADuel(t *testing.T) {
 		duel := d.start(t)
 		d.w.heroicMarks = true
 		d.a.Class, d.b.FireR, d.b.LightningR = class, 300, 0
-		d.w.SetGear(d.a.ServerID, Gear{WeaponCond: 1, HeroicRelics: worn}, false)
+		heroicBuffs(d.a, worn...)
 		rolls := 0
 		procIntn = func(int) int { rolls++; return 0 }
 		figures(d.sa)
@@ -462,7 +475,7 @@ func TestHeroicMarksHealBonusOnce(t *testing.T) {
 		c := newCaster(t)
 		c.p.Class, c.p.Level, c.p.Cha = 7, 60, 400
 		if ring {
-			c.p.Gear.HeroicRelics = []int{relic}
+			heroicBuffs(c.p, relic)
 			bonus = heroicHealBonus(c.p)
 		}
 		var to [2]*Player
@@ -550,9 +563,9 @@ func TestHeroicMarksHealBonusElsewhere(t *testing.T) {
 			return c.npc.HP
 		}},
 		{"a proc's heal of its bearer", 1, func(c *caster) int {
-			c.p.Effects = []*ActiveEffect{{SpellID: 9402, Name: "Test Proc", Until: c.at(time.Minute),
-				ProcSpells: []ProcSpell{{Chance: 100, Effects: own[:1]}}}}
-			c.w.procSpellsLocked(c.p, c.sess, c.npc, false, c.t0)
+			c.p.Effects = append(c.p.Effects, &ActiveEffect{SpellID: 9402, Name: "Test Proc", Until: c.at(time.Minute),
+				ProcSpells: []ProcSpell{{Chance: 100, Effects: own[:1]}}})
+			c.w.procSpellsLocked(c.p, c.sess, c.p.Effects, c.npc, false, c.t0)
 			return c.p.HP
 		}},
 		{"an item's cast", 0, func(c *caster) int {
@@ -566,7 +579,7 @@ func TestHeroicMarksHealBonusElsewhere(t *testing.T) {
 			c := newCaster(t)
 			c.p.Class, c.p.Level, c.p.Cha, c.p.HP, c.p.MaxHP = 7, 60, 400, 100, 50_000
 			if ring {
-				c.p.Gear.HeroicRelics = []int{relic}
+				heroicBuffs(c.p, relic)
 				bonus = heroicHealBonus(c.p)
 			}
 			c.w.mu.Lock()
@@ -581,13 +594,14 @@ func TestHeroicMarksHealBonusElsewhere(t *testing.T) {
 		c := newCaster(t)
 		c.p.Class, c.p.Level, c.p.Cha, c.p.HP, c.p.MaxHP = 7, 60, 400, 100, 50_000
 		if ring {
-			c.p.Gear.HeroicRelics = []int{relic}
+			heroicBuffs(c.p, relic)
 		}
 		pe := NewPotionEffect(9403, "Test Potion", "Self, Increase Hitpoints by 200, Increase HP per tic by 150, 54sec", "", 0, "", 0, 0)
 		if why, err := c.w.UsePotion(c.sess, pe, 0, c.t0); why != "" || err != nil {
 			t.Fatalf("the potion was not drunk: %q %v", why, err)
 		}
-		if len(c.p.Effects) != 1 || c.p.Effects[0].HPTick != 150 || c.p.HP != 100+200+150 {
+		drunk := slices.DeleteFunc(slices.Clone(c.p.Effects), func(e *ActiveEffect) bool { return heroicRelicBuff(e.SpellID) })
+		if len(drunk) != 1 || drunk[0].HPTick != 150 || c.p.HP != 100+200+150 {
 			t.Errorf("a potion, ring %t: %d hit points, effects %+v", ring, c.p.HP, c.p.Effects)
 		}
 	}

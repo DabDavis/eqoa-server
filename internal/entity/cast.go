@@ -357,6 +357,11 @@ type ActiveEffect struct {
 	// for nobody; TickRange the spell's range, for a group's share.
 	TickDrain DrainTo
 	TickRange float32
+	// togetherHit and togetherFired are a together proc's one roll for the
+	// hit numbered togetherHit (proc.go's procTogether)
+	togetherHit   uint64
+	togetherFired bool
+
 	// ticking is set while the effect's own tick lands: its hit is no
 	// contact for itself (contactNPCLocked), as Caltrops' tick ended its own
 	// snare at its landing
@@ -460,6 +465,9 @@ type ActiveEffect struct {
 	ProcSpells []ProcSpell
 	// figures is whose its ticks' figures are (numbertags.go): its cast's
 	figures castFigures
+	// Stacks is a count the buff window draws on its icon (BuffWindowLine.Stacks):
+	// a Sky Twin's hardening (skytwinsshow.go); 0 for every other effect
+	Stacks int
 }
 
 // StatMods is what effects add to a player's stats (kept over a logout as
@@ -679,15 +687,23 @@ func (p *Player) StatNow(st Stat) int {
 			return n
 		}
 	}
+	if p.GMTankProfile != 0 {
+		agi, ac, resist := TankProfileStats(p.GMTankProfile)
+		switch {
+		case st == StatAgi && agi != 0:
+			return agi
+		case st == StatAC && ac != 0:
+			return ac
+		case st >= StatFR && st <= StatAR && resist != 0:
+			return resist
+		}
+	}
 	switch st {
 	case StatStr:
 		return p.capStat(StatStr, p.Str+m.Str)
 	case StatSta:
 		return p.capStat(StatSta, p.Sta+m.Sta)
 	case StatAgi:
-		if agi, _, ok := p.tankProfile(); ok { // a GM's #tankprofile (gmchannel.go)
-			return agi
-		}
 		return p.capStat(StatAgi, p.Agi+m.Agi)
 	case StatDex:
 		return p.capStat(StatDex, p.Dex+m.Dex)
@@ -698,9 +714,6 @@ func (p *Player) StatNow(st Stat) int {
 	case StatCha:
 		return p.capStat(StatCha, p.Cha+m.Cha)
 	case StatAC:
-		if _, ac, ok := p.tankProfile(); ok { // a GM's #tankprofile (gmchannel.go)
-			return ac
-		}
 		return p.AC + m.AC
 	case StatMaxHP:
 		return p.MaxHPNow()
@@ -1088,10 +1101,11 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 // the spell names weapons the player's hands do not hold (the workbook's
 // required equipment, workbookmore.go), and nothing else (its target, its
 // range, power, the ability's lockout, the arts' cooldown, another cast on)
-// would refuse it or let it go. Only the balance's simulated fights act on it
-// (balancesim.go handsFor: a player who switches by hand); the server never
-// switches a player's hands for a cast since 2026-11-15 (handlers/takeoff.go),
-// StartCast refuses it (equipRefusal).
+// would refuse it or let it go. The balance's simulated fights act on it
+// (balancesim.go handsFor: a player who switches by hand), and so does a
+// player's Auto Weapon Swap (handlers/gearauto.go: one of its own weapon sets
+// taken up); otherwise the server never switches a player's hands for a cast
+// since 2026-11-15 (handlers/takeoff.go), StartCast refuses it (equipRefusal).
 func (w *World) CastWantsHands(sess *session.Session, spell CastSpell, targetObjectID uint32, now time.Time) bool {
 	if spell.Def.ReqEquip == "" {
 		return false
@@ -1540,7 +1554,7 @@ func lockoutReplaced(left, told []castLockout, l castLockout) bool {
 func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate bool) {
 	d := &cs.spell.Def
 	casterSess := w.findSessionByEntityIDLocked(caster.ServerID)
-	if len(caster.Gear.HeroicRelics) > 0 && d.Harmful && !cs.spell.ItemCast && cs.spell.figures != figuresProc {
+	if d.Harmful && !cs.spell.ItemCast && cs.spell.figures != figuresProc && len(caster.heroicRelicBuffs()) > 0 {
 		used := false
 		cs.heroicProcUsed = &used
 	}
@@ -1963,7 +1977,8 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	if ae := lasting(cs, caster, now); ae != nil && w.lineTakesLocked(caster, casterSess, t, &cs.spell, ae) && // buffline.go
 		(ae.HPTick <= 0 || w.placeHoTOfLocked(t, ae, &cs.spell, now)) && // hot.go
 		w.placeClarityLocked(caster, casterSess, t, ae, now) { // enchanter.go
-		w.dropLineLocked(t, ae) // its line's lower ranks off (buffline.go)
+		w.placePowerDraughtLocked(t, ae, now) // potion.go
+		w.dropLineLocked(t, ae)               // its line's lower ranks off (buffline.go)
 		if illusion {
 			w.landIllusionLocked(cs, t, ae) // illusion.go
 		}
@@ -2169,6 +2184,10 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	}
 	cs = cs.forBearer(false) // its caster's parts alone are not a creature's
 	caster.LastCombatTime = now
+	if cs.spell.Def.NoSocial { // none of its own comes to its help (socialaggro.go)
+		w.socialQuiet = true
+		defer func() { w.socialQuiet = false }()
+	}
 	// a taunt (taunt.go), as its record is, before a resist takes a part; a proc's hate (an offensive
 	// or defensive proc's, figuresProc) is added as a hit's
 	taunt := cs.spell.figures != figuresProc && isTaunt(&cs.spell)
@@ -2393,11 +2412,23 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 // effectSystem runs the effects' ticks and takes off the ones that are over.
 // Every tick; must be called with the lock held.
 func (w *World) effectSystem(now time.Time) {
+	regenTick := w.regenTickDue()
 	for _, p := range w.Players {
 		if len(p.Effects) == 0 {
 			continue
 		}
 		for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
+			// The remaining draught ticks are paid on the world's regen pulse,
+			// even when a deferred first tick pushes them past the duration.
+			if ae.draughtTicksLeft() {
+				if regenTick {
+					ae.NextTick = now
+					w.tickEffectLocked(p, ae, now)
+				}
+				if ae.Ticks > 0 {
+					continue
+				}
+			}
 			if !now.Before(ae.Until) {
 				if ae.Ticks > 0 {
 					w.tickEffectLocked(p, ae, now) // a heal's last tick due as it ends (hot.go)

@@ -245,3 +245,25 @@ func TestGrantCMGoesToTheNamedPlayer(t *testing.T) {
 		t.Fatalf("the control: an unknown name gave %d / %d", pp.Mastery.Points, gp.Mastery.Points)
 	}
 }
+
+// Points spent on no rank held (a rank gone from the catalog, a class
+// withdrawn) come back at a reset, and count as something to reset (Heirloom
+// petition 4101: Hoofbite's 295 spent on none, which Rehabilitator Sela
+// never returned). The control: a reset with ranks gives back what they cost.
+func TestAResetReturnsPointsSpentOnNoRank(t *testing.T) {
+	c, gs, gp, _, _ := gmWorld(t)
+	c.gw.SetCMCatalog(testCatalog())
+	gp.Class, gp.Level = 0, 60
+	gp.Mastery = entity.Mastery{Points: 1216, Spent: 295}
+	gp.RecalcStats(true)
+	if n := c.gw.CMCount(gs); n <= 0 {
+		t.Fatalf("CMCount %d with 295 spent on no rank: the rehabilitator says nothing to reset", n)
+	}
+	res := c.gw.ResetCMs(gs)
+	if gp.Mastery.Points != 1511 || gp.Mastery.Spent != 0 || res.Paid != 295 {
+		t.Errorf("after the reset: %+v, paid %d; want 1511 points, 0 spent", gp.Mastery, res.Paid)
+	}
+	if n := c.gw.CMCount(gs); n != 0 {
+		t.Errorf("after the reset CMCount %d", n)
+	}
+}

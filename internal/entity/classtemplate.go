@@ -131,11 +131,14 @@ type ClassTemplate struct {
 	// points (AbilitySummon, summon.go; AbilityEnrage, enrage.go: one at most)
 	summons []templateSummon
 	// moments is its boss's moments on clocks of their own (bossmoments.go)
-	moments []database.TemplateAbility
-	enrage  *database.TemplateAbility
+	moments    []database.TemplateAbility
+	cazicTouch *database.TemplateAbility // Touch of Cazic rolls on melee swings (cazictouch.go)
+	enrage     *database.TemplateAbility
 	// lastStand is its fight's last stand (AbilityLastStand, laststand.go: one
 	// at most)
 	lastStand *database.TemplateAbility
+	// thresholdHeals are full heals in the order in which damage reaches them.
+	thresholdHeals []database.TemplateAbility
 	// ward and deathHold are its fight's ward below a share of its hit points
 	// and its hold at 1 (AbilityWard, ward.go; AbilityDeathHold, deathhold.go:
 	// one each at most)
@@ -267,7 +270,8 @@ type templateFight struct {
 	adds     []EntityID
 	enraged  *enrageOn
 	// lastStand is its last stand once it has stood this fight (laststand.go)
-	lastStand *lastStandOn
+	lastStand          *lastStandOn
+	thresholdHealsUsed int
 	// warded is its ward once it is up this fight (ward.go), held its hold at 1
 	// once it has held (deathhold.go)
 	warded *wardOn
@@ -548,7 +552,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		}
 		maxHP = max(1, int(math.Round(float64(npc.tbase.maxHP)*float64(t.HPPct)/100)))
 	}
-	maxHP = npc.shutakiMaxHP(npc.turkeyHP(maxHP))
+	maxHP = npc.gukTestMaxHP(npc.turkeyHP(maxHP))
 	if npc.Class != class {
 		npc.Class = class
 		npc.endRound()
@@ -773,7 +777,12 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				continue
 			case database.AbilitySelfDoT, database.AbilityRaidHeal, database.AbilityPowerZero, database.AbilitySetHP, database.AbilityUnreached,
 				database.AbilityDeathTouch, database.AbilityPortNear, database.AbilityPortFoe, database.AbilitySwarm, database.AbilityPort:
-				t.moments = append(t.moments, ra) // bossmoments.go
+				if row.Name == "iod cazicthule" && ra.Kind == database.AbilitySetHP && ra.Name == "Touch of Cazic" {
+					// Keep the existing effect, with the trigger now on its normal melee swings.
+					t.cazicTouch = &ra
+				} else {
+					t.moments = append(t.moments, ra) // bossmoments.go
+				}
 				continue
 			case database.AbilityPrefer:
 				for _, f := range ra.Foes {
@@ -798,6 +807,9 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 				} else {
 					t.problems = append(t.problems, fmt.Sprintf("ability %d: a second last stand (the first is its own)", i+1))
 				}
+				continue
+			case database.AbilityThresholdHeal:
+				t.thresholdHeals = append(t.thresholdHeals, ra)
 				continue
 			case database.AbilityWard:
 				if t.ward == nil {
@@ -1117,7 +1129,12 @@ func (w *World) templateWantsLocked(npc *NPC, a *templateAbility, target EntityI
 		} // caster-centred even when a pet has aggro
 		return w.Players[target] != nil // a pet: it waits (a root is a player's: creatureroot.go)
 	case database.AbilityAoE:
-		return npc.skyTwinsAreaReady(now)
+		if npc.skyTwins == nil {
+			return true
+		}
+		src := npc.figures()
+		spell := a.spellFor(src.Class, src.Level)
+		return spell != nil && npc.skyTwinsAreaReady(now, now.Add(a.castTime(spell)+castLand))
 	case database.AbilityDoT:
 		return w.creatureDoTWantedLocked(npc, a, target, now) // creaturedot.go
 	}
@@ -1205,6 +1222,7 @@ type npcCast struct {
 	// back on the NPC (a lifetap's)
 	fixed       int
 	fixedResist Stat
+	slash       int // additional fixed slashing damage on the same impact
 	tap         bool
 	target      EntityID
 	others      []EntityID
@@ -1234,17 +1252,22 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	if spell == nil || npc.coolingDown(a, now) {
 		return false
 	}
-	if npc.gukKingVenom(spell.SpellID) {
-		venom := *spell
-		venom.Name = "Venom of the Drowned Crown"
-		spell = &venom
-	}
 	ct := a.castTime(spell)
+	lands := now.Add(ct + castLand)
+	if a.Kind == database.AbilityAoE && !npc.skyTwinsAreaReady(now, lands) {
+		return false
+	}
 	c := &npcCast{npc: npc, tmpl: t, spell: spell, pct: npc.shared(a.DamageOr()), target: target,
 		debuff: a.Kind == database.AbilityDebuff, noCure: a.NoCure, strip: a.Kind == database.AbilityStrip,
-		dot: a.Kind == database.AbilityDoT, root: a.Kind == database.AbilityRoot, ability: i, lands: now.Add(ct + castLand)}
+		dot: a.Kind == database.AbilityDoT, root: a.Kind == database.AbilityRoot, ability: i, lands: lands}
 	if a.Damage > 0 {
 		c.fixed, c.fixedResist, c.tap = npc.stoodOut(npc.shared(a.Damage)), shieldResistStat(a.Resist), a.Kind == database.AbilityLifetap
+	}
+	if npc.gukKingVenom(spell.SpellID) {
+		venom := *spell
+		venom.Name, venom.resist = "Venom of the Drowned Crown", StatPR
+		spell = &venom
+		c.spell, c.fixed, c.fixedResist, c.slash = spell, 700, StatPR, 300
 	}
 	if a.Kind == database.AbilityHeal {
 		c.heal, c.target, c.healPct = true, npc.ServerID, a.HealPct
@@ -1516,6 +1539,12 @@ func (w *World) templateSystem(now time.Time) {
 		if area {
 			npc.skyTwinsReserveArea(now)
 		}
+		if npc.skyTwinsHolds() {
+			if area {
+				w.skyTwinsDropMarksLocked(&npc.skyTwins.warn)
+			}
+			continue
+		}
 		w.templateLandLocked(c, now)
 		w.templateLandedLocked(c)   // its line in /say, the proc it gives (abilitytimes.go)
 		w.cloudOnLandLocked(c, now) // the cloud it leaves on the ground (groundcloud.go)
@@ -1635,9 +1664,6 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			drained = c.fixed
 		}
 	}
-	if npc.gukKingVenom(c.spell.SpellID) {
-		hit += (hit + 2) / 4
-	}
 	if hit <= 0 && power <= 0 {
 		return
 	}
@@ -1687,6 +1713,8 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		if hit > 0 {
 			taken := res.Taken
 			taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkSpell, an: npc, dp: p, raw: hit, spell: c.spell, resist: resist}) // dmgformula.go
+			slash := w.castSlashLocked(c.slash, p, nil, now)
+			taken += slash
 			taken = w.skyTwinsDamageLocked(npc, taken)
 			drained = int(math.Round(float64(drained) * (1 - share)))
 			w.damagePlayerFromNPCLocked(npc, p, taken)
@@ -1698,9 +1726,12 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 				if c.fixed > 0 && c.fixedResist == StatNone || hidden {
 					line = fmt.Sprintf("%s's %s hits you for %d.", npc.Name, c.spell.Name, taken) // no resist of it
 				}
+				if c.slash > 0 {
+					line = fmt.Sprintf("%s's %s hits you for %d (%d poison, %d slashing).", npc.Name, c.spell.Name, taken, taken-slash, slash)
+				}
 				w.sendChatToSession(sess, line)
 			}
-			log.Printf("Template: %s's %q hits %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, c.spell.Name, p.Name, taken, hit,
+			log.Printf("Template: %s's %q hits %s for %d of %d (resist %.0f%%; HP %d/%d)", npc.Name, c.spell.Name, p.Name, taken, hit+c.slash,
 				share*100, p.HP, p.MaxHPNow())
 			if p.HP <= 0 {
 				w.playerDiedLocked(sess, p, now)
@@ -1718,6 +1749,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			resist = c.fixedResist // a fixed figure's own, none for none
 		}
 		taken := -creatureResists(resist, foe, -hit, now)
+		taken += w.castSlashLocked(c.slash, nil, foe, now)
 		took := w.castFoeHitLocked(npc, foe, w.skyTwinsDamageLocked(npc, taken), fmt.Sprintf("%q", c.spell.Name), hitSpell, now)
 		if back := foe.tapTake(min(taken, hit), took); back != hit {
 			drained = int(math.Round(float64(drained) * float64(back) / float64(hit)))
@@ -1737,6 +1769,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 			pet.Power -= max(lost, 0)
 			log.Printf("Template: %s's %q drains the pet %q's power by %d (power %d/%d)", npc.Name, c.spell.Name, pet.Name, lost, pet.Power, pet.MaxPower)
 		}
+		hit += w.castSlashLocked(c.slash, nil, pet, now)
 		if hit > 0 {
 			hit = w.skyTwinsDamageLocked(npc, hit)
 			pet.HP = w.dpsTakeHPLocked(pet, hit)

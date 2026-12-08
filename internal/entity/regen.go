@@ -62,6 +62,29 @@ func (p *Player) PoTBase() int { return max(1, p.MaxPowerNow()/50) }
 func (p *Player) HoTNow() int {
 	return p.HoTBase() + ItemCredit(p.Gear.HoTItems) + p.Mods.HoT + p.CMEffects[cmSlotHoT]
 }
+
+// HoTShown is the HoT figure a player is told (the stat channel's stat 12, and
+// #stats): HoTNow and the heals its effects make on their own tick
+// (effectHealsATick). Display only: what heals and when is unchanged (jibrish,
+// 2026-12-07, board jib #1243 item 8, option A of #1153; Live petition 5860,
+// Spoony: "HoT on the quick stat thing doesn't go up when I use my BRD heal
+// tick").
+func (p *Player) HoTShown() int { return p.HoTNow() + p.effectHealsATick() }
+
+// effectHealsATick is what a player's HP per tic effects heal it each tick
+// (effectTick, the regen's 6 s too): the bard's Celebrations and Hymns,
+// Minor Healing's to Divine Healing's ticks, Marr's Blessing, Radiance.
+// Effects that raise the HoT stat instead are in HoTNow.
+func (p *Player) effectHealsATick() int {
+	n := 0
+	for _, e := range p.Effects {
+		if e.HPTick > 0 {
+			n += e.HPTick
+		}
+	}
+	return n
+}
+
 func (p *Player) PoTNow() int {
 	return p.PoTBase() + ItemCredit(p.Gear.PoTItems) + p.Mods.PoT + p.CMEffects[cmSlotPoT]
 }
@@ -76,19 +99,15 @@ func (p *Player) PoTNow() int {
 // "You could definitely kill yourself with lich form, pacts and so on");
 // until then it stopped at 1, as anything else (a worn item's) still does. It
 // reports whether the tick took the last hit point (regenSystem: the death).
-func (p *Player) regenTick() (died bool) { return p.regenTickFood(false) }
+func (p *Player) regenTick() (died bool) { return p.regenTickWithHeldHoT(0) }
 
-// regenTickFood is regenTick, its food's heal over time left out when
-// foodHeld (foodfight.go: food never heals in a fight or a duel).
-func (p *Player) regenTickFood(foodHeld bool) (died bool) {
-	hot := p.HoTNow()
-	if foodHeld {
-		hot -= p.foodHoT()
-	}
+// regenTickWithHeldHoT excludes healing from effects suspended for this tick.
+func (p *Player) regenTickWithHeldHoT(held int) (died bool) {
+	hot := p.HoTNow() - held
 	switch top := p.MaxHPNow(); {
 	case hot < 0:
 		least := 1
-		if p.Mods.HoT < 0 {
+		if p.Mods.HoT-held < 0 {
 			least = 0 // a spell's price over time
 		}
 		if p.HP > least {

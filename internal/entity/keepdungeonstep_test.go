@@ -3,13 +3,39 @@ package entity
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
+
+func roundTripKeptDungeons(t *testing.T, w *World, now time.Time) *KeptDungeons {
+	t.Helper()
+	data, err := json.Marshal(w.KeepDungeons(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var k KeptDungeons
+	if err := json.Unmarshal(data, &k); err != nil {
+		t.Fatal(err)
+	}
+	return &k
+}
+
+func rejoinKeptDungeon(t *testing.T, w *World, p, before *Player) {
+	t.Helper()
+	inst, ok := w.DungeonResumeIn(p.CharServerID, int(before.World))
+	if !ok || inst != before.Instance {
+		t.Fatalf("character %d restored to instance %d, want %d", p.CharServerID, inst, before.Instance)
+	}
+	delete(w.Players, p.ServerID)
+	w.SpatialIndex.Remove(p.ServerID, p.X, p.Z)
+	p.ServerID = w.allocFreeIDLocked()
+	p.Instance, p.World, p.X, p.Y, p.Z = inst, before.World, before.X, before.Y, before.Z
+	w.Players[p.ServerID] = p
+	w.SpatialIndex.Insert(p.ServerID, p.X, p.Z)
+}
 
 // A heroic raid's boss is a trigger's spawn in the party's instance, on the step's place, not its row's spawn, and
 // hostile by the step. Through a restart that keeps the sessions mid-fight (Heirloom petition 3774) it comes back
-// under its id in its instance, on its own spawn, at its hit points, hostile as the step made it, running back to
-// where the fight began from where it stood: not on its row's spawn far off in the dungeon with its row's flags, its
-// clients made to let go of it.
+// under its id in its instance, on its own spawn, at its hit points, still pursuing the party with its original hate.
 func TestADungeonBossAStepPlacedGoesThroughAKeepRestartMidFight(t *testing.T) {
 	r := newDungeons(t, 1)
 	a := r.ps[0]
@@ -43,21 +69,16 @@ func TestADungeonBossAStepPlacedGoesThroughAKeepRestartMidFight(t *testing.T) {
 	boss.HP = 12345
 	boss.CurrentEnemy = a.ServerID
 	boss.Threats = map[EntityID]int64{a.ServerID: 5000}
+	boss.damageBy = map[EntityID]int64{a.ServerID: 4000}
+	boss.LastCombat = r.now.Add(-time.Second)
 	boss.chase = chaseState{on: true, fromX: sx, fromY: sy, fromZ: sz}
 	maxHP := boss.MaxHP
 	r.w.mu.Unlock()
 
 	// the restart's file, written and read back
-	b, err := json.Marshal(r.w.KeepDungeons(r.now))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var k KeptDungeons
-	if err := json.Unmarshal(b, &k); err != nil {
-		t.Fatal(err)
-	}
+	k := roundTripKeptDungeons(t, r.w, r.now)
 	if len(k.Insts) != 1 {
-		t.Fatalf("written: %s", b)
+		t.Fatalf("written: %+v", k)
 	}
 	found := false
 	for _, n := range k.Insts[0].NPCs {
@@ -66,7 +87,7 @@ func TestADungeonBossAStepPlacedGoesThroughAKeepRestartMidFight(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("the boss not written as the step made it: %s", b)
+		t.Fatalf("the boss not written as the step made it: %+v", k.Insts[0])
 	}
 
 	// the new process: the rows, the dungeons, then the instances
@@ -74,13 +95,16 @@ func TestADungeonBossAStepPlacedGoesThroughAKeepRestartMidFight(t *testing.T) {
 	r2.w.mu.Lock()
 	r2.w.NPCs[920003].NPCType = 0x80
 	r2.w.mu.Unlock()
-	ids, res := r2.w.RestoreDungeons(&k)
+	ids, res := r2.w.RestoreDungeons(k)
 	if res.Insts != 1 || res.NPCsLost != 0 || res.Alive != 4 {
 		t.Fatalf("restored %+v", res)
 	}
 	if ids[id] != id {
 		t.Fatalf("the boss made again as %d, not under its id %d", ids[id], id)
 	}
+	rejoinKeptDungeon(t, r2.w, r2.ps[0], a)
+	resumed := r.now.Add(30 * time.Second)
+	r2.w.DungeonsResumed(resumed)
 	r2.w.mu.RLock()
 	defer r2.w.mu.RUnlock()
 	c := r2.w.NPCs[id]
@@ -98,8 +122,12 @@ func TestADungeonBossAStepPlacedGoesThroughAKeepRestartMidFight(t *testing.T) {
 		t.Fatalf("not hostile as the step made it: EventAggro %v, type %#x", c.EventAggro, c.NPCType)
 	case c.keptMoved:
 		t.Fatal("its clients are made to let go of it, as of a row moved")
-	case !c.chase.returning:
-		t.Fatal("not running back to where its fight began")
+	case c.chase.returning || !c.chase.on || c.chase.fromX != sx || c.chase.fromZ != sz:
+		t.Fatalf("chase resumed from a different origin: %+v", c.chase)
+	case c.CurrentEnemy != r2.ps[0].ServerID || c.Threats[c.CurrentEnemy] != 5000 || c.damageBy[c.CurrentEnemy] != 4000:
+		t.Fatalf("enemy %d, threats %v, damage %v", c.CurrentEnemy, c.Threats, c.damageBy)
+	case !c.LastCombat.Equal(resumed.Add(-time.Second)):
+		t.Fatalf("last combat clock ran during the hold: %v", c.LastCombat)
 	case !c.stepPlaced:
 		t.Fatal("not marked placed by a step, for the next restart")
 	}

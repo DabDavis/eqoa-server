@@ -57,7 +57,7 @@ const (
 // bulkHandInStep is a quest's last step when the quest is a plain repeatable
 // turn-in that "Hand in all" may repeat (the file's doc), else nil.
 func bulkHandInStep(qu *database.Quest) *database.QuestStep {
-	if qu == nil || !qu.Repeatable || qu.Daily || qu.Source == "thanksgiving-2026" || skyChainQuests[qu.ID] ||
+	if qu == nil || !qu.Repeatable || qu.Daily || qu.Cooldown > 0 || qu.Source == "thanksgiving-2026" || skyChainQuests[qu.ID] ||
 		len(qu.Events) > 0 || len(qu.Steps) == 0 {
 		return nil
 	}

@@ -44,6 +44,7 @@ type GemSettingRow struct {
 	Family    string // a weapon's plain name, lower case; "" for a gem
 	Colour    string // the gem's colour, lower case; "" for a plain weapon
 	Canonical bool
+	Ascended  bool // inherits its regular base's family and colour
 }
 
 // ensureGemSetting makes table gemsetting (initSchema).
@@ -60,7 +61,15 @@ func (db *SQLiteDB) GemSettings() ([]GemSettingRow, error) {
 	if err := db.ensureGemSetting(); err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(`SELECT patternid, kind, family, colour, canonical FROM gemsetting ORDER BY patternid`)
+	rows, err := db.Query(`
+		SELECT patternid, kind, family, colour, canonical, 0 FROM gemsetting
+		UNION ALL
+		SELECT a.patternid, g.kind, g.family, g.colour, 0, 1
+		FROM itemascended a JOIN gemsetting g ON g.patternid = a.base
+		WHERE g.kind = 'weapon' AND NOT EXISTS (
+			SELECT 1 FROM gemsetting own WHERE own.patternid = a.patternid
+		)
+		ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("gemsetting: %w", err)
 	}
@@ -68,14 +77,15 @@ func (db *SQLiteDB) GemSettings() ([]GemSettingRow, error) {
 	var out []GemSettingRow
 	for rows.Next() {
 		var r GemSettingRow
-		var canon int
-		if err := rows.Scan(&r.PatternID, &r.Kind, &r.Family, &r.Colour, &canon); err != nil {
+		var canon, ascended int
+		if err := rows.Scan(&r.PatternID, &r.Kind, &r.Family, &r.Colour, &canon, &ascended); err != nil {
 			return nil, fmt.Errorf("gemsetting: %w", err)
 		}
 		r.Kind = strings.ToLower(strings.TrimSpace(r.Kind))
 		r.Family = strings.ToLower(strings.TrimSpace(r.Family))
 		r.Colour = strings.ToLower(strings.TrimSpace(r.Colour))
 		r.Canonical = canon != 0
+		r.Ascended = ascended != 0
 		switch {
 		case r.Kind == GemKindGem && r.Colour != "":
 			r.Family = ""

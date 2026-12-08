@@ -164,7 +164,7 @@ func TestMythicRosterLimitAndReturnDuringPull(t *testing.T) {
 	r.w.mu.Lock()
 	dead.noteRezChance(1, r.now)
 	dead.HP, dead.DiedAt = 0, r.now
-	r.w.offerRezReturnLocked(r.ps[0], dead, r.now)
+	r.w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 	r.w.mu.Unlock()
 	r.w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0) // bind point outside the instance
 	if why, ok := tryEnter(11); ok || !strings.Contains(why, "in progress") {
@@ -232,7 +232,7 @@ func TestMythicRosterIsSavedAtEachPull(t *testing.T) {
 	r.w.mu.Lock()
 	dead.noteRezChance(1, r.now)
 	dead.HP, dead.DiedAt = 0, r.now
-	r.w.offerRezReturnLocked(r.ps[0], dead, r.now)
+	r.w.offerRezLocked(r.ps[0], dead, "Revive", 20, r.now)
 	r.w.mu.Unlock()
 	r.w.PlaceRespawn(dead.ServerID, 5520, 132, 4016, 0)
 	if _, _, _, _, ok := r.w.TakeRezReturn(r.ss[2], true, r.now); !ok {
@@ -1658,8 +1658,8 @@ func TestMythicCompletesOnce(t *testing.T) {
 	}
 }
 
-// A restart that keeps the sessions keeps the instance: a completed fight stays completed, and a pull under way comes
-// back at staging, the boss at full health, the guard not carried.
+// Keep both completed fights and active gates. A hold longer than the valve
+// window leaves the remaining time and the injured Forgeguard as they were.
 func TestMythicKeepRestart(t *testing.T) {
 	for _, done := range []bool{false, true} {
 		r := newMythic(t, 2)
@@ -1669,6 +1669,7 @@ func TestMythicKeepRestart(t *testing.T) {
 		boss := r.boss(t, inst)
 		r.pull(boss, r.ps[0])
 		r.toGate(t, inst, boss, 0)
+		var guard *NPC
 		if done {
 			r.gateDone(t, inst, r.ps[0], r.ps[1])
 			for gate := 1; gate < len(mythicGates); gate++ {
@@ -1677,8 +1678,13 @@ func TestMythicKeepRestart(t *testing.T) {
 			}
 			r.hit(boss, boss.HP)
 			r.step(time.Second)
+		} else {
+			st := r.state(t, inst)
+			guard = r.w.NPCs[st.Guard]
+			r.hit(guard, guard.HP/2)
+			r.turn(t, r.ps[0], st.Valves[0])
 		}
-		k := r.w.KeepDungeons(r.now)
+		k := roundTripKeptDungeons(t, r.w, r.now)
 		if k == nil || len(k.Insts) != 1 || k.Insts[0].Done != done {
 			t.Fatalf("kept: %+v", k)
 		}
@@ -1687,9 +1693,17 @@ func TestMythicKeepRestart(t *testing.T) {
 				t.Fatalf("the encounter's spawn %q was kept", n.Name)
 			}
 		}
-		// the new process: the same rows, the dungeons, then the instances
-		r2 := newMythic(t, 0)
-		r2.w.RestoreDungeons(k)
+		r2 := newMythic(t, 2)
+		if guard != nil {
+			r2.w.putNPCLocked(&NPC{ServerID: guard.ServerID, Name: "Different creature", HP: 1, MaxHP: 1})
+		}
+		ids, _ := r2.w.RestoreDungeons(k)
+		for i, p := range r2.ps {
+			rejoinKeptDungeon(t, r2.w, p, r.ps[i])
+		}
+		const pause = 30 * time.Second
+		r2.now = r.now.Add(pause)
+		r2.w.DungeonsResumed(r2.now)
 		st, ok := r2.w.MythicStateOf(inst)
 		if !ok {
 			t.Fatal("no fight made again")
@@ -1701,13 +1715,37 @@ func TestMythicKeepRestart(t *testing.T) {
 			continue
 		}
 		b2 := r2.w.NPCs[st.Boss]
-		if st.Phase != "staging" || st.Completed || b2 == nil || b2.HP != b2.MaxHP || st.Guard != 0 {
+		if st.Phase != "gate" || st.Completed || st.FirstValve != 0 || b2 == nil || b2.HP != boss.HP || b2.CurrentEnemy != r2.ps[0].ServerID {
 			t.Fatalf("made again: %+v boss %+v", st, b2)
 		}
-		for _, n := range r2.w.NPCs {
-			if n.Name == MythicGuardName && n.Temporary {
-				t.Fatal("a guard came back")
-			}
+		g2 := r2.w.NPCs[st.Guard]
+		if g2 == nil || st.Guard == guard.ServerID || st.Guard != ids[guard.ServerID] || g2.HP != guard.HP || g2.MaxHP != guard.MaxHP {
+			t.Fatalf("Forgeguard restored as %+v", g2)
 		}
+		if !st.NextHeat.Equal(r.state(t, inst).NextHeat.Add(pause)) || len(r2.w.dungeons.insts[inst].raidPull) != 2 {
+			t.Fatal("heat clock or pull roster changed during the hold")
+		}
+		r2.turn(t, r2.ps[1], st.Valves[1])
+		r2.killGuard(t, inst)
+		r2.step(100 * time.Millisecond)
+		if got := r2.state(t, inst); got.Phase != "active" || got.Gates != 1 {
+			t.Fatalf("the next valve and the same guard did not release the gate: %+v", got)
+		}
+	}
+}
+
+func TestMythicLegacyKeepUsesSavedHP(t *testing.T) {
+	r := newMythic(t, 1)
+	inst := r.enter(t, 0)
+	boss := r.boss(t, inst)
+	boss.HP = mythicThreshold(boss, 0) - 123
+	k := roundTripKeptDungeons(t, r.w, r.now)
+	k.Captured = time.Time{}
+	fresh := newMythic(t, 0)
+	ids, _ := fresh.w.RestoreDungeons(k)
+	fresh.w.DungeonsResumed(r.now)
+	got := fresh.w.NPCs[ids[boss.ServerID]]
+	if got.HP != boss.HP || fresh.state(t, inst).Gates != 1 {
+		t.Fatalf("legacy HP %d, want %d with one gate passed", got.HP, boss.HP)
 	}
 }

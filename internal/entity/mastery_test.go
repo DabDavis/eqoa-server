@@ -126,6 +126,44 @@ func TestAMasteryPointCostsTheLiveTables(t *testing.T) {
 	}
 }
 
+// Heirloom's world.mastery_xp_flat_from 1350: points 1350 to 2000 each cost
+// the 1350th's experience, the points before it the table's; unset (the Live
+// shard), the curve goes on to the cap.
+func TestMasteryPointsCostTheSameFromTheFlatPoint(t *testing.T) {
+	t.Cleanup(func() { SetMasteryXPFlatFrom(0) })
+	curve := func(n int) int { return int(math.Round(125000 * math.Pow(1.0061, float64(n-1)))) }
+	if CMPointXP(1500) != 1137607284 || CMPointXP(2000) != curve(2000) {
+		t.Fatalf("unset: point 1500 %d, 2000 %d: want the curve", CMPointXP(1500), CMPointXP(2000))
+	}
+
+	SetMasteryXPFlatFrom(1350)
+	flat := curve(1350)
+	if flat != 456898796 {
+		t.Fatalf("the 1350th point: %d, want 456898796", flat)
+	}
+	for _, n := range []int{1, 770, 1349} {
+		if got := CMPointXP(n); got != curve(n) {
+			t.Errorf("point %d: %d, want the curve's %d", n, got, curve(n))
+		}
+	}
+	for _, n := range []int{1350, 1351, 1500, 1999, 2000} {
+		if got := CMPointXP(n); got != flat {
+			t.Errorf("point %d: %d, want the 1350th's %d", n, got, flat)
+		}
+	}
+
+	// earning: 1349 held, three points' experience makes three points
+	m := Mastery{Percent: 100, Spent: 1349}
+	if made := gainMastery(&m, 3*flat, MaxLevel); made != 3 || m.XP != 0 {
+		t.Errorf("1349 held, 3 points' experience: made %d, %d left over, want 3 and 0", made, m.XP)
+	}
+
+	SetMasteryXPFlatFrom(-4)
+	if MasteryXPFlatFrom != 0 || CMPointXP(2000) != curve(2000) {
+		t.Errorf("-4: flat from %d, point 2000 %d: want off", MasteryXPFlatFrom, CMPointXP(2000))
+	}
+}
+
 // The most a level holds (#1816): 25 a level below the level cap, the
 // shard's MasteryCap at it; a shard's lower cap holds the levels below too.
 func TestMasteryCapAtTheLevel(t *testing.T) {

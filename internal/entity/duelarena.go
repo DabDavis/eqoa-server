@@ -109,6 +109,7 @@ func (w *World) enterArenaLocked(d *Duel, a, b *Player, now time.Time) {
 	for i, p := range []*Player{a, b} {
 		p.disengage()
 		w.clearPlayerBuffsLocked(p)
+		p.resetAbilityCooldowns(w.findSessionByEntityIDLocked(p.ServerID), now)
 		p.StatsDirty = true
 		// Two dry positions on the centre platform, facing one another.
 		w.arenaLandLocked(p, d, arenaZ+float32(2*i-1)*4, float32(i)*math.Pi, false)

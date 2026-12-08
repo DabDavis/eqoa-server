@@ -99,6 +99,12 @@ func (l *reportLimiter) allow(account int, now time.Time) bool {
 
 // allowN is allow with perHour filings an hour.
 func (l *reportLimiter) allowN(account int, now time.Time, perHour int) bool {
+	return l.allowGap(account, now, perHour, reportGap)
+}
+
+// allowGap is allowN with gap the least time between two (0: none, for
+// requests a client makes one after another: accountsettings.go).
+func (l *reportLimiter) allowGap(account int, now time.Time, perHour int, gap time.Duration) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.off {
@@ -113,7 +119,7 @@ func (l *reportLimiter) allowN(account int, now time.Time, perHour int) bool {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= perHour || (len(kept) > 0 && now.Sub(kept[len(kept)-1]) < reportGap) {
+	if len(kept) >= perHour || (len(kept) > 0 && now.Sub(kept[len(kept)-1]) < gap) {
 		l.seen[account] = kept
 		return false
 	}

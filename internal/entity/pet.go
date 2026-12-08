@@ -356,6 +356,8 @@ func (w *World) petTemplateLocked(spellName, lineName string, class int) *NPC {
 // no loot, its corpse gone after its time) owned by the player.
 func newPet(t *NPC, id EntityID, owner *Player, name string, level int) *NPC {
 	pet := *t
+	pet.unshowLoot() // none of its body's spawn's loot (spawnlook.go)
+	pet.lootAsk = nil
 	pet.ServerID = id
 	pet.Name = strings.TrimSpace(name)
 	pet.NPCID = 0   // no merchant's wares, no corpse loot
@@ -1123,8 +1125,19 @@ func (w *World) deckUnderLocked(world uint8, x, y, z float32) (float32, bool) {
 	return p.PlacedSupport(world, x, y, z, petDeckUp, petDeckDown)
 }
 
-// petChooseTargetLocked lets go of a target that is gone, dead or too far
-// from the owner, and gives a pet without one what its stance takes on:
+// petKeepsFightLocked reports whether a pet keeps fighting t, a target it has:
+// one it may fight, not walled off from its owner, and its owner not past the
+// pet break distance (petLost) from the pet. The send range (petLeash) is for
+// taking a target on, not for keeping one: Live petition 5865 (jibrish,
+// 2026-12-06): "Pets should stay where they were if in combat until told
+// otherwise until a player hits the pet break distance" (it ran back once its
+// owner was petLeash from the target).
+func (w *World) petKeepsFightLocked(owner *Player, pet, t *NPC) bool {
+	return petMayFight(pet, t) && distXZ(owner.X, owner.Z, pet.X, pet.Z) <= petLost && !w.walledOffLocked(owner, pet, t)
+}
+
+// petChooseTargetLocked lets go of a target that is gone, dead or its owner
+// past the pet break distance (petKeepsFightLocked), and gives a pet without one what its stance takes on:
 // the nearest creature fighting it (neutral, defensive, aggressive), or
 // fighting or fought by its owner's group (defensive, aggressive: its owner,
 // another player of the group or another's pet; the user, 2026-11-07: "group
@@ -1135,7 +1148,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	owner, pet := ps.owner, ps.npc
 	if ps.target != 0 {
 		t := w.NPCs[ps.target]
-		if t == nil || !petMayFight(pet, t) || distXZ(owner.X, owner.Z, t.X, t.Z) > petLeash || w.walledOffLocked(owner, pet, t) {
+		if t == nil || !w.petKeepsFightLocked(owner, pet, t) {
 			ps.target = 0
 			pet.endRound()
 		} else {
@@ -1278,13 +1291,19 @@ func (w *World) petAssistsGroupMateLocked(ps *petState, npc *NPC) bool {
 	return false
 }
 
+// petMeleeBlockedLocked keeps a grounded pet from swinging through another
+// floor or the wall between adjacent rooms, even during a route retry delay.
+func (w *World) petMeleeBlockedLocked(pet, target *NPC) bool {
+	return w.petRoutesLocked(pet, target.X, target.Y, target.Z) &&
+		(absf(target.Y-pet.Y) > routeLevel ||
+			!w.inSightLocked(pet.World, pet.X, pet.Y, pet.Z, target.X, target.Y, target.Z))
+}
+
 // petFightLocked takes the pet to its target and fights it in rounds there.
 func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) {
 	pet := ps.npc
 	d := distXZ(pet.X, pet.Z, t.X, t.Z)
-	// out of its reach, or its target on the floor over or under it (no fight
-	// through a floor while the ground has a way to it: petwalk.go)
-	if d > petReach || w.petStackedLocked(pet, t.X, t.Y, t.Z, now) {
+	if d > petReach || w.petMeleeBlockedLocked(pet, t) {
 		if w.petFarTurnLocked(ps, t, now) { // its spells from wherever they reach (pettemplate.go)
 			pet.stopMoving()
 			pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)
@@ -1295,7 +1314,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 			x = t.X + (pet.X-t.X)/d*(petReach-1)
 			z = t.Z + (pet.Z-t.Z)/d*(petReach-1)
 		}
-		w.petWalkLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now)
+		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now, true)
 		return
 	}
 	pet.stopMoving()
@@ -1595,16 +1614,22 @@ func npcHitOnPet(npc, pet *NPC, intn func(int) int) int {
 // guards), AC and AGI the hits on it as a player's take off a creature's
 // (creatureDefence), a maximum its
 // maximum hit points (syncEffectMaxHP); its resists were counted already
-// (workbook.go's npcResistKindPct), its STA, WIS, INT and CHA count for
-// nothing (no creature's hit points or hits come from them). Nothing for a
-// pet: its effects count through effectMods.
+// (workbook.go's npcResistKindPct). STA, WIS, INT and CHA do not change its
+// ordinary melee or HP; Touch of Cazic uses INT. Nothing for a pet: its effects
+// count through effectMods.
 func (n *NPC) creatureMods() StatMods {
+	return n.creatureModsAt(time.Time{})
+}
+
+// creatureModsAt ignores expired effects at now. A zero time uses the effects
+// as stored, for callers that rely on the effect system to expire them.
+func (n *NPC) creatureModsAt(now time.Time) StatMods {
 	var m StatMods
 	if n.Owner != 0 {
 		return m
 	}
 	for i, e := range n.Effects {
-		if !n.bestOfLine(i) {
+		if (!now.IsZero() && !now.Before(e.Until)) || !n.bestOfLine(i, now) {
 			continue
 		}
 		m.sum(e.Mods)
@@ -1617,13 +1642,13 @@ func (n *NPC) creatureMods() StatMods {
 // the larger; then the first of equals), as only the best of a line counts
 // on a player (buffline.go): two ranks of a debuff's line on a creature count
 // as the higher. An effect of no line always counts.
-func (n *NPC) bestOfLine(i int) bool {
+func (n *NPC) bestOfLine(i int, now time.Time) bool {
 	e := n.Effects[i]
 	if e.Line == "" {
 		return true
 	}
 	for j, o := range n.Effects {
-		if j == i || !sameLine(o.Line, e.Line) {
+		if j == i || (!now.IsZero() && !now.Before(o.Until)) || !sameLine(o.Line, e.Line) {
 			continue
 		}
 		if o.Rank != e.Rank {
@@ -1751,7 +1776,8 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
 	n = w.skyTwinsMeleeLocked(npc, n)
-	n = rampagePct(n, pct) // an area rampage's share (arearampage.go)
+	n = rampagePct(n, pct)                    // an area rampage's share (arearampage.go)
+	n = w.mitigatePetMeleeLocked(pet, n, now) // its rune or stoneskin (workbook.go)
 	pet.HP = w.dpsTakeHPLocked(pet, n)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s hit the pet %q for %d (HP %d/%d)", npc.Name, pet.Name, n, pet.HP, pet.MaxHP)

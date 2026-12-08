@@ -141,6 +141,72 @@ func TestAMercsHealOverTimeWaitsOutAnOwnFight(t *testing.T) {
 	}
 }
 
+func TestMercFloweringHealthWaitsOutADuel(t *testing.T) {
+	const personalRegen = 40
+	flowering := CastSpell{SpellID: 700602, Name: "Flowering Health", Level: 49, Range: 30,
+		Def: SpellDef{Target: TargetGroup, Duration: 12 * time.Second, Effects: []SpellEffect{
+			{Kind: EffectHP, Amount: 333, AmountMax: 333, Scale: StatCha, ScalePct: 25},
+			{Kind: EffectStat, Stat: StatHoT, Amount: 333, Scale: StatCha, ScalePct: 25},
+		}},
+	}
+	for _, tc := range []struct {
+		name    string
+		phase   duelPhase
+		dismiss bool
+	}{
+		{"countdown", duelCountdown, false},
+		{"fight", duelOn, false},
+		{"fight after dismissal", duelOn, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMercRig(t)
+			ms := r.hire(r.kit(classDruid, 0, 0), MercPassive)
+			_, foe := r.player("Foe", 0, 0)
+			r.p.Effects = []*ActiveEffect{{SpellID: 9401, Name: "Test Regrowth", Caster: r.p.ServerID,
+				Until: r.at(time.Minute), Mods: StatMods{HoT: personalRegen}}}
+			r.p.Mods = sumEffectMods(r.p.Effects)
+			r.p.HP = 1
+			r.w.mercHelpToLocked(ms, &flowering, r.p.ServerID, true, r.at(0))
+			mercRegen := r.p.Mods.HoT - personalRegen
+			if mercRegen < 333 || r.p.HP <= 1 {
+				t.Fatalf("Flowering Health did not heal and add regeneration before the duel: HP %d, regen %d", r.p.HP, mercRegen)
+			}
+
+			d := &Duel{ID: 1, A: r.p.ServerID, B: foe.ServerID, who: [2]*Player{r.p, foe}, Phase: tc.phase}
+			r.w.duels.add(d)
+			if tc.dismiss {
+				if _, ok := r.w.DismissMerc(r.sess, ms.slot, r.at(time.Second)); !ok {
+					t.Fatal("unable to dismiss the caster")
+				}
+			} else {
+				hp := r.p.HP
+				r.w.mercHelpToLocked(ms, &flowering, r.p.ServerID, true, r.at(time.Second))
+				if r.p.HP != hp {
+					t.Fatalf("a cast landed during the duel: HP went from %d to %d", hp, r.p.HP)
+				}
+			}
+
+			figTags(t, r.sess) // clear the heal that landed before the duel
+			r.p.HP = 1
+			r.w.regenSystem(r.at(RegenInterval))
+			want := r.p.HoTBase() + personalRegen
+			if got := r.p.HP - 1; got != want {
+				t.Errorf("regeneration during the duel = %d, want %d", got, want)
+			}
+			if got := figTags(t, r.sess); len(got) != 1 || got[0].amount != personalRegen {
+				t.Errorf("healing figures during the duel = %v, want only the personal %d", got, personalRegen)
+			}
+
+			r.w.duels.remove(d)
+			r.p.HP = 1
+			r.w.regenSystem(r.at(RegenInterval + time.Second))
+			if got := r.p.HP - 1; got != want+mercRegen {
+				t.Errorf("regeneration after the duel = %d, want %d", got, want+mercRegen)
+			}
+		})
+	}
+}
+
 // A merc of another of the group leaves a dueling member out of its heals too.
 func TestAGroupMatesMercLeavesTheDuelistOut(t *testing.T) {
 	heal := bookSpell(700187, "Field Dress", 1, 3*time.Second, 19*time.Second, 180, "Target, Increase Hitpoints by 125 ; Increase 25% based on CHA")

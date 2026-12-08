@@ -140,3 +140,63 @@ func TestLostBloodlettersComeAgainByTheHighShaman(t *testing.T) {
 		t.Fatalf("by the shaman, %d came, want a wave of two", n)
 	}
 }
+
+// A step whose spawns are hostile copies of the step before's own NPC (the
+// Gnadriin quest: talk to the weary adventurer by the campfire, then four
+// weary adventurers turn on the player) brings them again by that NPC once
+// they are lost (Heirloom petition 4104: the player died to them, and talking
+// to the adventurer again did nothing for good). The control: 40 off him,
+// none.
+func TestLostCopiesOfTheStepNPCComeAgainByHim(t *testing.T) {
+	// the step's target the copies themselves, and the quest's own: a loot
+	// of Gnadriin, who comes of them by a GM trigger (Heirloom petition 4105)
+	for _, step2 := range []string{"kill', 'weary adventurer", "loot', 'Gnadriin"} {
+		t.Run(step2, func(t *testing.T) { lostCopiesComeAgain(t, step2) })
+	}
+}
+
+func lostCopiesComeAgain(t *testing.T, step2 string) {
+	f := newQuestFixture(t)
+	f.tw.p.HP, f.tw.p.MaxHP = 100, 100
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (131, 'Gnadriin', 1, 'Salin')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal) VALUES (131, 1, 'talk', 'weary adventurer', 1, 'Speak to him.')`)
+	f.exec(fmt.Sprintf(`INSERT INTO queststeps (questid, step, kind, target, count, journal, events) VALUES (131, 2, '%s', 4, 'Kill them.',
+		'[{"on":"start","do":"spawn","npc":"weary adventurer","hostile":true,"count":4}]')`, step2))
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal) VALUES (131, 3, 'talk', 'Salin', 1, 'Back to Salin.')`)
+	f.qe.Reload()
+	f.tw.p.X, f.tw.p.Y, f.tw.p.Z = 23490, 54, 19590
+	f.tw.add(1, &entity.NPC{ServerID: 110759, Name: "weary adventurer", NPCType: 0x80, MaxHP: 100, HP: 100,
+		SpawnX: 23498.6, SpawnY: 54, SpawnZ: 19586.4})
+	live := func() int {
+		n := 0
+		for _, c := range f.questCopies() {
+			if !c.Dead && c.Name == "weary adventurer" {
+				n++
+			}
+		}
+		return n
+	}
+	if _, err := f.qe.SetCharacterQuest(f.sid, 131, QuestSetStep, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n := live(); n != 4 {
+		t.Fatalf("set to step 2, %d hostile adventurers, want 4", n)
+	}
+	back := f.qe.sessionOf // the player away (a death, a restart): the spawns go
+	f.qe.sessionOf = func(uint32) *session.Session { return nil }
+	f.qe.expireSpawns()
+	f.qe.sessionOf = back
+	if n := live(); n != 0 {
+		t.Fatalf("the player away, %d stay", n)
+	}
+	f.tw.p.X += 40
+	f.qe.respawnLost()
+	if n := live(); n != 0 {
+		t.Fatalf("40 off the adventurer, %d came", n)
+	}
+	f.tw.p.X -= 40
+	f.qe.respawnLost()
+	if n := live(); n != 4 {
+		t.Fatalf("by the adventurer, %d came, want 4", n)
+	}
+}

@@ -277,10 +277,11 @@ func (w *World) SpawnForQuestOf(name string, p *Player, hostile bool, i, n int) 
 type QuestSpawnPlace struct {
 	World   uint8
 	X, Y, Z float32
-	// Hostile: attackable (the NPC bit cleared) and set at the player at once;
+	// Hostile: attackable (the NPC bit cleared) and set at the player in its world;
 	// Untouchable: the NPC bit set, attacking no one and hurt by no one (a
 	// sight, not a fight). Neither: the copy as its original is.
 	Hostile, Untouchable bool
+	UnweakenedHPPercent  int
 }
 
 // questPlaceStep is how far apart the copies of a spawn of several at a place
@@ -304,10 +305,7 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 		x += questPlaceStep * float32(math.Sin(a))
 		z += questPlaceStep * float32(math.Cos(a))
 	}
-	y := at.Y
-	if fy, ok := w.GroundFloor(at.World, x, at.Y+3, z); ok && fy-at.Y <= triggerFloorReach && at.Y-fy <= triggerFloorReach {
-		y = fy
-	}
+	y := w.EventSpawnFloor(at.World, x, at.Y, z)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	t := w.npcNearestNamedLocked(name, at.World, at.X, at.Z)
@@ -320,17 +318,61 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 	}
 	c := w.spawnCopyLocked(t, x, y, z, facing, at.World)
 	c.QuestSpawn = true
+	c.questWeakened = false // a fresh encounter's potion is its own
+	if at.UnweakenedHPPercent > 100 {
+		c.questWeakenHP = c.MaxHP
+		c.MaxHP = c.MaxHP * at.UnweakenedHPPercent / 100
+		c.HP = c.MaxHP
+	}
 	switch {
 	case at.Untouchable:
 		c.NPCType |= 0x80
 		c.EventAggro = false
 	case at.Hostile:
 		c.NPCType &^= 0x80
-		if cur, found := w.Players[p.ServerID]; found && cur == p && !p.IsDead() {
+		if cur, found := w.Players[p.ServerID]; found && cur == p && p.World == at.World && !p.IsDead() {
 			w.addThreatLocked(c, p.ServerID, 1)
 		}
 	}
 	return c.ServerID, t.Name, true
+}
+
+// QuestWeaken is what a carried quest potion did to a spawn (WeakenQuestSpawn).
+type QuestWeaken int
+
+const (
+	// QuestWeakenNone: nothing (no spawn alive, none that waits for a potion,
+	// or one fought before it was weakened).
+	QuestWeakenNone QuestWeaken = iota
+	// QuestWeakenNow: weakened now.
+	QuestWeakenNow
+	// QuestWeakenBefore: weakened already, by this carrier or another.
+	QuestWeakenBefore
+)
+
+// WeakenQuestSpawn applies a carried quest potion once before anyone fights
+// the spawn. Combat and weakening use the same world lock. Heirloom,
+// 2026-12-07: a potion that took as the corpse rose, its popup behind the
+// step's own, and a walk up to it afterwards that said nothing, looked to its
+// player like a potion that did nothing; QuestWeakenBefore lets the quests
+// say so.
+func (w *World) WeakenQuestSpawn(id EntityID) QuestWeaken {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := w.NPCs[id]
+	switch {
+	case n == nil || n.Dead:
+		return QuestWeakenNone
+	case n.questWeakened:
+		return QuestWeakenBefore
+	case n.questWeakenHP == 0 || n.CurrentEnemy != 0 || len(n.Threats) != 0:
+		return QuestWeakenNone
+	}
+	n.MaxHP = n.questWeakenHP
+	n.HP = min(n.HP, n.MaxHP)
+	n.questWeakenHP = 0
+	n.questWeakened = true
+	return QuestWeakenNow
 }
 
 // npcNearestNamedLocked is the original a quest's spawn at a place copies: "#n"

@@ -319,39 +319,29 @@ func TestSkyTwinsResetsClearTheLockedBonuses(t *testing.T) {
 	}
 }
 
-// A restart between the deaths stages both twins again with nothing locked.
-func TestSkyTwinsRestartClearsTheLockedBonuses(t *testing.T) {
+func TestSkyTwinsRestartKeepsTheSurvivorsLockedBonuses(t *testing.T) {
 	const hit = 1_000_000
 	m := newSkyTwinsMarks(t)
+	skyTwinsPastGates(m.in.skyTwins)
 	m.w.updateAggro(m.twin(0), m.ps[0].ServerID, 10)
 	skyTwinsApart(m.twin(0), m.twin(1), skyTwinsClose)
 	m.kill(m.twin(0), skyTwinsBolt, "")
 	if got := m.w.skyTwinsDamageLocked(m.twin(1), hit); got != 2_600_000 {
 		t.Fatalf("the survivor deals %d before the restart", got)
 	}
-	kept, id := m.w.KeepDungeons(time.Now()), m.in.id
-
-	m = &skyTwinsMarks{dungeonsRig: newSkyTwins(t, 1), t: t}
-	m.w.RestoreDungeons(kept)
-	if m.in = m.w.dungeons.insts[id]; m.in == nil || m.in.skyTwins == nil {
-		t.Fatal("the restart lost the fight")
+	kept := roundTripKeptDungeons(t, m.w, m.now)
+	fresh := newSkyTwins(t, 1)
+	ids, _ := fresh.w.RestoreDungeons(kept)
+	rejoinKeptDungeon(t, fresh.w, fresh.ps[0], m.ps[0])
+	fresh.w.DungeonsResumed(m.now.Add(30 * time.Second))
+	survivor := fresh.w.NPCs[ids[m.twin(1).ServerID]]
+	if survivor == nil {
+		t.Fatal("the restart lost the surviving twin")
 	}
-	skyTwinsPastGates(m.in.skyTwins) // hits past 75% (skytwinssides.go)
-	m.w.OnKill(func(c KillCredit) { m.drops = append(m.drops, c.HeroicBoss) })
-	check := func(when string, i, takes, deals int) {
-		t.Helper()
-		if a, b := m.w.npcTakesLocked(m.twin(i), hit, m.now), m.w.skyTwinsDamageLocked(m.twin(i), hit); a != takes || b != deals {
-			t.Errorf("%s, twin %d takes %d and deals %d, want %d and %d", when, i, a, b, takes, deals)
-		}
+	survivor.Z += skyTwinsFar
+	if taken, dealt := fresh.w.npcTakesLocked(survivor, hit, m.now), fresh.w.skyTwinsDamageLocked(survivor, hit); taken != 1_300_000 || dealt != 2_600_000 {
+		t.Fatalf("survivor after restart takes %d and deals %d, want 1300000 and 2600000", taken, dealt)
 	}
-	for i := range 2 {
-		skyTwinsApart(m.twin(0), m.twin(1), skyTwinsNeutral)
-		check("halfway", i, hit, hit)
-		skyTwinsApart(m.twin(0), m.twin(1), skyTwinsFar)
-		check("far apart", i, 700_000, 700_000)
-	}
-	m.kill(m.twin(1), skyTwinsBolt, "")
-	check("as the next survivor", 0, 700_000, 1_400_000)
 }
 
 func TestSkyTwinsDeathLine(t *testing.T) {

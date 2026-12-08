@@ -264,6 +264,7 @@ const (
 	EventSay      = "say"      // an NPC's words to the player, a box a line
 	EventGive     = "give"     // items into the player's inventory
 	EventSpawn    = "spawn"    // a copy of an NPC beside the player, for the step
+	EventWeaken   = "weaken"   // a quest item weakens its party's spawn before the pull
 	EventAttack   = "attack"   // an NPC near the player turns on it (the step's target unless named): a step's
 	EventVisual   = "visual"   // a spell visual played on the player
 	EventTeleport = "teleport" // the player moved to a place
@@ -368,7 +369,7 @@ const TeleportMainland = "mainland"
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
 	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -449,6 +450,19 @@ type QuestEvent struct {
 	Con string `json:"con,omitempty"`
 	// Minutes (spawn): how long they stay at most (0: the engine's ten)
 	Minutes float64 `json:"minutes,omitempty"`
+	// UnweakenedHPPercent (a placed spawn) scales its hit points until an
+	// eligible player's weaken event restores the ordinary template maximum.
+	UnweakenedHPPercent int `json:"unweakened_hp_pct,omitempty"`
+	// RetryNPC (spawn): after an unused encounter expires, report back to
+	// this NPC before the spawn can be raised again. RetryMinutes is the
+	// delay from that conversation.
+	RetryNPC     string  `json:"retry_npc,omitempty"`
+	RetryMinutes float64 `json:"retry_minutes,omitempty"`
+	// RequiredItem (weaken) is the pattern of the potion the player must carry.
+	RequiredItem int `json:"required_item,omitempty"`
+	// LegacyHandInStep (weaken) credits players who passed that step when
+	// it was a mandatory hand-in. New players have an option recorded there.
+	LegacyHandInStep int `json:"legacy_hand_in_step,omitempty"`
 	// Keep (spawn, a survive step's start): each one made again as its corpse
 	// goes, while the step's time runs (handlers/questsurvive.go)
 	Keep bool `json:"keep,omitempty"`
@@ -601,6 +615,21 @@ func EventProblems(s string, step bool) []string {
 			}
 			if _, ok := SpawnLevel(e.Con, 30); !ok {
 				add(i, "spawn's con %q is not player, player+N or player-N", e.Con)
+			}
+			if e.UnweakenedHPPercent != 0 && (e.UnweakenedHPPercent < 101 || e.UnweakenedHPPercent > 1000 ||
+				(e.X == 0 && e.Z == 0) || e.Hostile || e.Untouchable || e.Con != "") {
+				add(i, "unweakened_hp_pct must be 101 to 1000 on a placed spawn with its own level that waits to be attacked")
+			}
+			if e.RetryNPC != "" && (e.On != EventStart || e.RetryMinutes <= 0 || e.RetryMinutes > 120 ||
+				(e.X == 0 && e.Z == 0) || e.Count > 1 || e.Untouchable) {
+				add(i, "retry_npc requires a single placed start spawn and retry_minutes greater than 0 and at most 120")
+			}
+		case EventWeaken:
+			if !step || e.On != EventNear || e.RequiredItem <= 0 || strings.TrimSpace(e.NPC) == "" || strings.TrimSpace(e.Text) == "" {
+				add(i, "a weaken must be a step's near event with a named spawn and required_item")
+			}
+			if e.LegacyHandInStep < 0 {
+				add(i, "legacy_hand_in_step cannot be negative")
 			}
 		case EventHide:
 			if strings.TrimSpace(e.NPC) == "" {
@@ -828,6 +857,10 @@ type Quest struct {
 	// Daily (repeatable 2): repeatable once each day (UTC), its last finish's day
 	// not today (a season's holiday quests)
 	Daily bool
+	// Cooldown (repeatable 3 or more: that many minutes): repeatable once that
+	// long has passed since its last finish (the lotus talisman's quest at
+	// Dalius Toziuf, a new talisman every 30 minutes: jibrish, board jib #1232)
+	Cooldown time.Duration
 	// RequireGroups is what it asks finished first (the requires column,
 	// ParseRequires): every group met, a group by any one of its quests,
 	// so "a, b|c" is a, and b or c. A quest several classes take whose
@@ -1105,11 +1138,79 @@ type StepOption struct {
 	Back     int
 	Factions []FactionDelta
 	Regain   bool
+	// Path is the class path the option is of (the column's "path", a name:
+	// the level 20, 30 and 40 path quests' picks): a pick of it is a pick of
+	// that path. It asks no one less (jibrish, 2026-12-07: "picks at 20, 30
+	// and 40 stay free").
+	Path string
+	// For is who is asked the option (the column's "for", names comma
+	// separated): a character every one of whose path picks was of a path it
+	// names, and with MixedPaths one whose picks were of more than one; an
+	// option naming none is asked of every character (handlers/
+	// questpathoptions.go: the level 49 and 60 rewards, jibrish 2026-12-07).
+	For []string
+}
+
+// MixedPaths is the name in an option's "for" of a character whose path picks
+// were of more than one path (the live game's non-specialists: the level 49
+// non-specialized abilities of both paths, Prima 2003).
+const MixedPaths = "mixed"
+
+// PathStanding is a character's path picks as a choice's "for" reads them:
+// Mixed when they were of more than one path, else Path, the path of every one.
+type PathStanding struct {
+	Path  string
+	Mixed bool
+}
+
+// OfferedTo is whether the option is asked of a character of the standing: one
+// naming no one in "for" is asked of every character.
+func (o *StepOption) OfferedTo(s PathStanding) bool {
+	if len(o.For) == 0 {
+		return true
+	}
+	for _, n := range o.For {
+		if k := PathKey(n); k == MixedPaths && s.Mixed || k != MixedPaths && !s.Mixed && k == PathKey(s.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// PathKey is a path's name as names are matched: trimmed, any case.
+func PathKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// ParsePathNames reads an option's "for": names, comma separated, each
+// trimmed; an empty one is left out.
+func ParsePathNames(s string) []string {
+	var out []string
+	for _, f := range nonEmptyParts(s) {
+		out = append(out, strings.TrimSpace(f))
+	}
+	return out
 }
 
 // MaxStepOptions is how many answers a choice has room for (CLIENT's
 // Msg0034 shows six).
 const MaxStepOptions = 6
+
+// MaxForStepOptions is how many a choice whose options say "for" may keep: a
+// character is asked those for it, at most MaxStepOptions on the class path
+// rewards (tools/path_reward_tags_20261207.py), and one whose path picks are
+// not known the first its box shows, the options written before (jibrish,
+// 2026-12-07: the era's level 49 and 60 abilities of every path added).
+const MaxForStepOptions = 12
+
+// keptOptions is how many options of a choice are kept: MaxForStepOptions
+// when one says "for", else MaxStepOptions.
+func keptOptions(raw stepChoicesJSON) int {
+	for _, o := range raw.Options {
+		if strings.TrimSpace(o.For) != "" {
+			return MaxForStepOptions
+		}
+	}
+	return MaxStepOptions
+}
 
 // stepChoicesJSON is StepChoices as the choices column keeps it, an
 // option's items and spells written as the step's own columns have them.
@@ -1128,14 +1229,17 @@ type stepChoicesJSON struct {
 		Back     int    `json:"back,omitempty"`
 		Factions string `json:"factions,omitempty"`
 		Regain   bool   `json:"regain,omitempty"`
+		Path     string `json:"path,omitempty"`
+		For      string `json:"for,omitempty"`
 	} `json:"options"`
 }
 
 // ParseStepChoices reads a choices column: {"ask": "<the question>",
 // "options": [{"answer", "says", "stay", "xp", "tunar", "items":
 // "patternid*count, ...", "spells": "id, ...", "cost": tunar taken, "skip":
-// steps passed over}]} ("" none). Options past
-// MaxStepOptions and without an answer are left out (ChoiceProblems names
+// steps passed over, "path": the class path it is of, "for": "who is asked it, comma separated"}]}
+// ("" none). Options past
+// MaxStepOptions (MaxForStepOptions where one says "for") and without an answer are left out (ChoiceProblems names
 // them).
 func ParseStepChoices(s string) (StepChoices, error) {
 	if strings.TrimSpace(s) == "" {
@@ -1146,13 +1250,15 @@ func ParseStepChoices(s string) (StepChoices, error) {
 		return StepChoices{}, err
 	}
 	out := StepChoices{Ask: strings.TrimSpace(raw.Ask)}
+	keep := keptOptions(raw)
 	for _, o := range raw.Options {
-		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == MaxStepOptions {
+		if strings.TrimSpace(o.Answer) == "" || len(out.Options) == keep {
 			continue
 		}
 		out.Options = append(out.Options, StepOption{Answer: strings.TrimSpace(o.Answer), Says: o.Says, Stay: o.Stay,
 			Cost: o.Cost, Skip: o.Skip, Reward: ClassReward{XP: o.XP, Tunar: o.Tunar, Items: ParseItemCounts(o.Items), Spells: ParseIntList(o.Spells)},
-			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain})
+			Back: o.Back, Factions: ParseFactionDeltas(o.Factions), Regain: o.Regain,
+			Path: strings.TrimSpace(o.Path), For: ParsePathNames(o.For)})
 	}
 	return out, nil
 }
@@ -1168,7 +1274,7 @@ func ChoiceProblems(s, kind string) []string {
 	}
 	var raw stepChoicesJSON
 	if err := json.Unmarshal([]byte(s), &raw); err != nil {
-		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain"}]}: ` + err.Error()}
+		return []string{`its choice is not {"ask", "options": [{"answer", "says", "stay", "cost", "skip", "xp", "tunar", "items", "spells", "back", "factions", "regain", "path", "for"}]}: ` + err.Error()}
 	}
 	var out []string
 	if !AtNPC(kind) {
@@ -1177,7 +1283,9 @@ func ChoiceProblems(s, kind string) []string {
 	switch {
 	case len(raw.Options) == 0:
 		out = append(out, "its choice has no options")
-	case len(raw.Options) > MaxStepOptions:
+	case len(raw.Options) > keptOptions(raw) && keptOptions(raw) == MaxForStepOptions:
+		out = append(out, fmt.Sprintf("its choice has %d options: one whose options say \"for\" keeps %d", len(raw.Options), MaxForStepOptions))
+	case len(raw.Options) > keptOptions(raw):
 		out = append(out, fmt.Sprintf("its choice has %d options: the client shows %d", len(raw.Options), MaxStepOptions))
 	}
 	for i, o := range raw.Options {
@@ -1569,6 +1677,9 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 			return nil, err
 		}
 		q.Enabled, q.Repeatable, q.Daily = enabled != 0, repeatable != 0, repeatable == 2
+		if repeatable >= 3 {
+			q.Cooldown = time.Duration(repeatable) * time.Minute
+		}
 		q.Classes, q.Races, q.Requires = ParseIntList(classes), ParseIntList(races), ParseIntList(requires)
 		q.RequireGroups = ParseRequires(requires)
 		q.Excludes = ParseIntList(excludes)

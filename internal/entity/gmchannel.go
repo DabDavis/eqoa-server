@@ -43,17 +43,21 @@ func (w *World) ToggleGMTestMode(id EntityID) (on, ok bool) {
 	return p.GMTestMode, true
 }
 
-// GMTankAgi is a #tankprofile's AGI, and GMTankAC its AC a profile.
-const (
-	GMTankAgi = 400
-	GMTankAC  = 1000
-)
+// TankProfileStats returns a GM tank profile's overrides for AGI, AC and all
+// six player resists. A positive value overrides the corresponding stat.
+func TankProfileStats(n int) (agi, ac, resist int) {
+	switch {
+	case n >= 1 && n <= 4:
+		return 400, 1000 * n, 0
+	case n == 5:
+		return 600, 7000, 315
+	default:
+		return 0, 0, 0
+	}
+}
 
-// SetTankProfile is #tankprofile1-3 on the player (petition 1272: "Profile one
-// sets AGI to 400 and AC to 1k. Profile 2 AC to 2k and profile 3 ac to 3k -
-// make these commands a toggle"): n 1-3 sets AGI 400 and AC 1000 x n, whatever
-// it wears and whatever is on it (StatNow); the same n again, or 0, turns it
-// off. It reports the profile now.
+// SetTankProfile applies a GM's tank profile to their own stats (StatNow).
+// The same profile again, or 0, turns it off. It reports the current profile.
 func (w *World) SetTankProfile(id EntityID, n int) (now int, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -61,20 +65,12 @@ func (w *World) SetTankProfile(id EntityID, n int) (now int, ok bool) {
 	if p == nil {
 		return 0, false
 	}
-	if n < 1 || n > 3 || p.GMTankProfile == n {
+	if _, ac, _ := TankProfileStats(n); ac == 0 || p.GMTankProfile == n {
 		n = 0
 	}
 	p.GMTankProfile = n
 	p.StatsDirty = true
 	return n, true
-}
-
-// tankProfile is the AGI and AC a #tankprofile sets, ok false with none on.
-func (p *Player) tankProfile() (agi, ac int, ok bool) {
-	if p.GMTankProfile < 1 || p.GMTankProfile > 3 {
-		return 0, 0, false
-	}
-	return GMTankAgi, GMTankAC * p.GMTankProfile, true
 }
 
 // SetGMForm shows the player in another body (Change Sprite): model is the

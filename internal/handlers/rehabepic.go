@@ -366,6 +366,9 @@ func (r *Rehab) planEpic(p *entity.Player, pk pathPick, to int) (*epicPlan, stri
 	if to < 0 || to >= len(opts) || to == cur.option || opts[to].Stay || len(opts[to].Reward.Spells) == 0 {
 		return nil, rehabEpicNothing
 	}
+	if shown := r.quests().offeredOptions(p.CharServerID, cur.pq.quest.ID, cur.step); shown != nil && !shown[to] {
+		return nil, rehabEpicNothing // not one the epic asks the character (questpathoptions.go)
+	}
 	book, err := r.spells.GetCharacterSpells(p.CharServerID)
 	if err != nil {
 		log.Printf("Rehab: %s's book: %v", p.Name, err)
@@ -418,7 +421,7 @@ func (r *Rehab) planEpic(p *entity.Player, pk pathPick, to int) (*epicPlan, stri
 			u.out = append(u.out, entity.CMAbility{Name: e.Pattern.SpellName, SpellID: id})
 		}
 	}
-	if nextDisplayIndex(u.stays)+len(u.in) > 252 { // the book's display indices end at 252
+	if displayRun(u.stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}
 	return u, ""
@@ -489,7 +492,7 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 	}
 	out, in := abilityIDs(u.out), abilityIDs(u.in)
 	was := u.pick.pq.row.Picks
-	x := database.EpicSwap{Out: out, In: in, Order: nextDisplayIndex(u.stays), QuestID: u.pick.pq.quest.ID,
+	x := database.EpicSwap{Out: out, In: in, Order: displayRun(u.stays, len(u.in)), QuestID: u.pick.pq.quest.ID,
 		PicksWas: was, Picks: database.WithPick(was, u.pick.step, u.to), Pay: pay, Free: t.free}
 	switch pay {
 	case database.EpicPayRose:

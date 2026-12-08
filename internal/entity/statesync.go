@@ -682,7 +682,8 @@ func SerializeStatUpdate(p *Player) []byte {
 	writeInt32(4, int32(p.StatNow(StatSta)))
 	writeInt32(8, int32(p.StatNow(StatAgi)))
 	writeInt32(12, int32(p.StatNow(StatDex)))
-	writeInt32(16, int32(p.StatNow(StatWis)))
+	wis := p.StatNow(StatWis)
+	writeInt32(16, int32(wis))
 	writeInt32(20, int32(p.StatNow(StatInt)))
 	writeInt32(24, int32(p.StatNow(StatCha)))
 
@@ -699,17 +700,18 @@ func SerializeStatUpdate(p *Player) []byte {
 	// stat 12 HoT and 13 PoT (FindStatWord: words 240, 241); until
 	// 2026-11-06 PoT went in 12 and HoT in 13 (petition 1091)
 	writeInt32(44, 100)
-	writeInt32(48, int32(p.HoTNow()))
+	writeInt32(48, int32(p.HoTShown())) // with its HP per tic effects' heals (regen.go, jib #1243 item 8)
 	writeInt32(52, int32(p.PoTNow()))
 	writeInt32(56, int32(p.StatNow(StatAC))) // Rockskin's AC 150 came here on the reference server
 
-	// Resists (offsets 88-111), with spells'
-	writeInt32(88, int32(p.StatNow(StatPR)))
-	writeInt32(92, int32(p.StatNow(StatDR)))
-	writeInt32(96, int32(p.StatNow(StatFR)))
-	writeInt32(100, int32(p.StatNow(StatCR)))
-	writeInt32(104, int32(p.StatNow(StatLR)))
-	writeInt32(108, int32(p.StatNow(StatAR)))
+	// The character sheet adds 40 and one seventh of the corresponding
+	// Wisdom word to both its current and base resist fields. StatNow
+	// already includes Wisdom. Send signed components for that formula.
+	for i, st := range [...]Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
+		offset := 88 + 4*i
+		writeInt32(offset, int32(p.StatNow(st)-wis/7-40))
+		writeInt32(116+offset, -40) // base resistance comes from base Wisdom alone
+	}
 
 	// Base stats (offsets 116-143) — stats before equipment
 	writeInt32(116, int32(p.BaseStr))
@@ -768,12 +770,31 @@ func SerializeStatUpdate(p *Player) []byte {
 // (peteffects.go).
 func SerializeBuffUpdate(p *Player) []byte {
 	slots := p.Buffs[:min(len(p.Buffs), MaxEffects)]
-	// Keep the valve lockout visible even when the legacy effects display is full.
-	// Its last ordinary slot shows again when the lockout expires.
-	hands := BuffSlot{Icon: mythicBurnedHandsIcon, Name: mythicBurnedHandsName}
-	if p.hasEffect(mythicBurnedHandsID) && !slices.Contains(slots, hands) {
-		keep := min(len(slots), MaxEffects-1)
-		slots = slices.Concat(slots[:keep], []BuffSlot{hands})
+	// Keep a raid's effects (pinnedEffect) visible even when the legacy effects
+	// display is full, in the last slots. The ordinary ones they cover show again
+	// as they end.
+	var all, pinned []BuffSlot // every raid line, and those with no slot
+	for _, e := range p.Effects {
+		if b := (BuffSlot{Icon: e.Icon, Name: e.Name}); pinnedEffect(e.SpellID) && e.Name != "" {
+			all = append(all, b)
+			if !slices.Contains(slots, b) {
+				pinned = append(pinned, b)
+			}
+		}
+	}
+	if len(pinned) > 0 {
+		// room made by the last ordinary slots, never a raid line's own
+		drop := len(slots) + len(pinned) - MaxEffects
+		keep := make([]BuffSlot, 0, MaxEffects)
+		for i := len(slots) - 1; i >= 0; i-- {
+			if drop > 0 && !slices.Contains(all, slots[i]) {
+				drop--
+				continue
+			}
+			keep = append(keep, slots[i])
+		}
+		slices.Reverse(keep)
+		slots = slices.Concat(keep, pinned)
 	}
 	n := len(slots)
 	buf := make([]byte, 4+n*EffectRecordSize)

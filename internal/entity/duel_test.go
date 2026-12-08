@@ -496,27 +496,9 @@ func TestDuelSpells(t *testing.T) {
 	}
 }
 
-// The fight ends when one leaves the arena (the other wins, by forfeit), when
-// one logs out, and after DuelMaxTime as a draw; the control: standing at
-// the arena's edge, it goes on.
+// Logging out forfeits the duel and the match limit ends it in a draw.
 func TestDuelEnds(t *testing.T) {
 	d := newDuelists(t)
-	d.start(t)
-	d.a.X = 102 + DuelArenaRadius - 1
-	d.tick(5 * time.Second)
-	if d.w.duels.of[d.a.ServerID] == nil {
-		t.Fatal("ended inside the arena")
-	}
-	d.a.X = 102 + DuelArenaRadius + 1
-	d.tick(6 * time.Second)
-	if d.w.duels.of[d.a.ServerID] != nil {
-		t.Fatal("still on outside the arena")
-	}
-	if got := duelLines(duelDrain(d.sb)); len(got) != 1 || got[0] != "Alpha forfeits the duel to Beta." {
-		t.Fatalf("told %q", got)
-	}
-
-	d = newDuelists(t)
 	d.start(t)
 	d.w.RemovePlayer(d.b.ServerID)
 	if d.w.duels.of[d.a.ServerID] != nil {
@@ -1095,23 +1077,107 @@ func TestSelfAndGroupLinesAreNoDuels(t *testing.T) {
 	}
 }
 
-// The arena is 120 round where the duel began (Heirloom petition 3476: at 60 a
-// duelist running round the other forfeit at once); the control: past it, the
-// forfeit as before.
-func TestDuelArenaRoomToRun(t *testing.T) {
-	if DuelArenaRadius != 120 {
-		t.Fatalf("DuelArenaRadius %v, want 120", DuelArenaRadius)
-	}
+func TestDuelRangeAtFreeportWestGate(t *testing.T) {
+	// The disc well's actor origin and the west gate's walk-through point.
+	const wellX, wellY, wellZ = 25296.73, 54.12, 15750.06
+	const gateX, gateZ = 25201, 15760
 	d := newDuelists(t)
-	d.start(t)
-	d.a.X = 102 + 100 // past the old 60, inside the new radius
-	d.tick(5 * time.Second)
-	if d.w.duels.of[d.a.ServerID] == nil {
-		t.Fatal("a duelist 100 from the centre forfeit")
+	d.a.X, d.a.Y, d.a.Z = wellX-2, wellY, wellZ
+	d.b.X, d.b.Y, d.b.Z = wellX+2, wellY, wellZ
+	match := d.start(t)
+	if match.X != wellX || match.Z != wellZ {
+		t.Fatalf("duel centre at (%v, %v), want the Freeport well", match.X, match.Z)
 	}
-	d.a.X = 102 + DuelArenaRadius + 1
-	d.tick(6 * time.Second)
-	if d.w.duels.of[d.a.ServerID] != nil {
-		t.Fatal("the control: still on past the radius")
+	move := func(x, z float32, at time.Duration) {
+		t.Helper()
+		d.w.ApplyClientUpdate(d.a.ServerID, ClientUpdate{X: x, Y: wellY, Z: z, At: d.at(at)})
+		if d.a.X != x || d.a.Z != z {
+			t.Fatalf("movement landed at (%v, %v), want (%v, %v)", d.a.X, d.a.Z, x, z)
+		}
+		d.tick(at)
+	}
+	move(gateX, gateZ, 12*time.Second)
+	move(wellX-100, wellZ, 13*time.Second)
+	if got := duelLines(duelDrain(d.sa)); len(got) != 0 {
+		t.Fatalf("inside the radius: told %q", got)
+	}
+
+	const warning = "You are out of duel range. Return within 5 seconds or you will forfeit."
+	move(gateX-8, gateZ, 14*time.Second)
+	if got := duelLines(duelDrain(d.sa)); len(got) != 1 || got[0] != warning {
+		t.Fatalf("crossed the radius: told %q", got)
+	}
+	d.tick(17 * time.Second)
+	if got := duelLines(duelDrain(d.sa)); len(got) != 0 {
+		t.Fatalf("while still outside: told %q", got)
+	}
+	if got := duelLines(duelDrain(d.sb)); len(got) != 0 {
+		t.Fatalf("the opponent inside the radius was told %q", got)
+	}
+
+	move(gateX, gateZ, 18*time.Second)
+	d.tick(19 * time.Second)
+	if d.w.duels.of[d.a.ServerID] != match {
+		t.Fatal("returning inside failed to cancel the forfeit")
+	}
+	move(gateX-8, gateZ, 20*time.Second)
+	if got := duelLines(duelDrain(d.sa)); len(got) != 1 || got[0] != warning {
+		t.Fatalf("crossed the radius again: told %q", got)
+	}
+	d.tick(25*time.Second - time.Millisecond)
+	if d.w.duels.of[d.a.ServerID] != match {
+		t.Fatal("forfeited before the second five-second grace period expired")
+	}
+	d.tick(25 * time.Second)
+	if d.w.duels.of[d.a.ServerID] != nil || d.w.duels.of[d.b.ServerID] != nil {
+		t.Fatal("duel survived five continuous seconds outside")
+	}
+	if got := duelLines(duelDrain(d.sb)); len(got) != 1 || got[0] != "Alpha forfeits the duel to Beta." {
+		t.Fatalf("opponent told %q", got)
+	}
+}
+
+func TestDuelRangeWhenBothLeave(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		delay time.Duration
+		want  string
+	}{
+		{"together", 0, "The duel between Alpha and Beta ends in a draw."},
+		{"Beta crosses first", time.Second, "Beta forfeits the duel to Alpha."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDuelists(t)
+			match := d.start(t)
+			// Follow the same route close together. Even with both deadlines
+			// detected on one late tick, the first player out loses.
+			d.b.X = match.X + DuelArenaRadius + 2
+			if tc.delay > 0 {
+				d.tick(2 * time.Second)
+			}
+			d.a.X = match.X + DuelArenaRadius + 1
+			d.tick(2*time.Second + tc.delay)
+			duelDrain(d.sa)
+			duelDrain(d.sb)
+			d.tick(8 * time.Second)
+			if got := duelLines(duelDrain(d.sa)); len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("told %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDuelLeavingInstanceForfeitsImmediately(t *testing.T) {
+	const world = 250
+	SetInstancedWorld(world, true)
+	t.Cleanup(func() { SetInstancedWorld(world, false) })
+	d := newDuelists(t)
+	d.a.World, d.b.World = world, world
+	d.a.Instance, d.b.Instance = 4, 4
+	d.start(t)
+	d.b.Instance = 5
+	d.tick(2 * time.Second)
+	if got := duelLines(duelDrain(d.sa)); len(got) != 1 || got[0] != "Beta forfeits the duel to Alpha." {
+		t.Fatalf("told %q", got)
 	}
 }

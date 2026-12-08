@@ -373,6 +373,7 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 		w.tellChallengeLocked(sess, p, line, now) // another's duel (metalmoogie.go)
 		return false
 	}
+	npc.questWeakenHP = 0 // the pre-pull window closes at engagement
 	p.Swing, p.swingNew = swing, false
 	w.afkActiveLocked(p, "an attack") // afk.go
 	if p.AttackTarget == npc.ServerID && p.AttackObjectID == objectID {
@@ -914,6 +915,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	}
 	killed := npc.HP <= 0
 	w.notePetDamageLocked(attacker, npc, damage)
+	w.wearWeaponLocked(attacker, attacker.RoundHits, damage) // the hand that landed it wears (durability.go)
 	attacker.LastCombatTime = time.Now()
 
 	w.sendShotNumbersLocked(sess, objectID, damage, raw, parts, arrows)

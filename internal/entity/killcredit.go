@@ -46,9 +46,15 @@ func (w *World) awardNPCKillLocked(sess *session.Session, killer *Player, npc *N
 	w.factionKillLocked(sess, killer, npc)
 }
 
+// killGroupKeyLocked is the player's group's id, or alone its character's
+// negated: both outlive a restart (keep.go keeps a group's id), so a Zaoran
+// claim carried by keepnpc.go still names it (Heirloom petition 4064).
 func (w *World) killGroupKeyLocked(p *Player) int64 {
 	if p.GroupID != 0 && w.groups[p.GroupID] != nil {
 		return int64(p.GroupID)
+	}
+	if p.CharServerID != 0 {
+		return -int64(p.CharServerID)
 	}
 	return -int64(p.ServerID)
 }

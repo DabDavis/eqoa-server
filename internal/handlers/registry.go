@@ -225,8 +225,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		charHandler.SetGameWorld(gameWorld)
 		// A dead player's respawn: the login spawn and a MemoryDump (respawn.go)
 		gameWorld.OnPlayerRespawn(charHandler.respawnPlayer)
-		// a rez's offer of the way back to the body, and its answer (petition 1051)
-		gameWorld.OnRezOffer(func(sess *session.Session, caster string) { SendSummonPrompt(sess, caster, true) })
+		// a rez's offer, its kind before its caster's name (entity.RezPrompt), and its answer
+		// (petition 1051; jibrish, 2026-12-07)
+		gameWorld.OnRezOffer(func(sess *session.Session, prompt string) { SendSummonPrompt(sess, prompt, true) })
 		r.Register(protocol.OpcodeSummonAnswer, charHandler.handleRezAnswer)
 		// CLIENT's answer to 0x077A, the "outmatched" refusal (Mr. Moogie's: entity/moogie.go): nothing
 		// to do, only kept off the "Unhandled opcode" lines
@@ -307,6 +308,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		gameWorld.OnAmmoSpent(func(sess *session.Session, char uint32, kind int) { // a bow's arrow, a crossbow's bolt (ammo.go)
 			withItems(sess, func() { equipHandler.ammoSpent(sess, char, kind) })
 		})
+		// worn items' wear in combat (itemwear.go, entity/durability.go): not under the
+		// item hold, which a repair holds as it waits on these
+		gameWorld.OnItemWear(equipHandler.itemWear)
+		gameWorld.OnPlayerLeaving(gameWorld.FlushWearOf) // the last of it as a player leaves
 	}
 	interactHandler := NewInteractHandler(sessionMgr)
 	if gameWorld != nil {
@@ -329,6 +334,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		classMasteryHandler.legacyMastery = spellStore.IsLegacyMastery // an older form's rank (legacyforms.go)
 	}
 	chatHandler.SetClassMastery(classMasteryHandler)
+	interactHandler.cm = classMasteryHandler // a /mastery run's box (cmrun.go)
 	connStatsHandler := NewConnStatsHandler()
 	// the GM's channel (gmchannel.go): sent at world entry, its items and
 	// renames kept, a player's counters relayed, chat gated, a leaver forgotten
@@ -652,7 +658,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	spellbookHandler := NewSpellbookHandler(gameWorld, spellStore)
 	spellbookHandler.SetInventory(invStore)
 	// (an art whose required equipment the hands do not hold is refused; the
-	// player switches by hand: entity/workbookmore.go equipRefusal)
+	// player switches by hand, entity/workbookmore.go equipRefusal, or asks
+	// for Auto Weapon Swap's own weapon sets: gearauto.go)
+	spellbookHandler.SetAutoWeaponSwap(equipHandler.AutoSetFor)
 	spellbookHandler.RegisterHandlers(r)
 
 	// Register the world-load handler (0x0049). This is what re-describes the
@@ -746,6 +754,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// What made each figure (0x7E39; numbertags.go): a client that colours
 	// its numbers by it
 	NewNumberTagsHandler().RegisterHandlers(r)
+	// The spell visuals a client plays at once (0x7EE9; extrafx.go): a client
+	// past the game's 24 is sent the extra visuals
+	NewSpellFXHandler().RegisterHandlers(r)
 	// The NPCs' body tints (0x7E3F; npctint.go): a client that draws them
 	NewNPCTintsHandler(gameWorld).RegisterHandlers(r)
 	NewDecorLightsHandler(gameWorld).RegisterHandlers(r)

@@ -14,12 +14,13 @@ import (
 //	D     = the weapon's DMG x what its condition is worth (x1.215 two-handed)
 //	high  = 0.8973*D + 0.196*STR + the archetype's offset - its share of the target's defence
 //	low   = its share of (0.1657 + 0.001135*DEX)*D + its offset - the same defence, at most high
-//	floor = 0.104*DMG*the floor's condition worth (x1.05 two-handed) + 0.02*STR, whole
+//	floor = 0.104*DMG*what its condition is worth (x1.05 two-handed) + 0.02*STR, whole
 //	hit   = max(floor, a whole number from low to high, each as likely)
 //
 // STR raises the top, DEX the bottom (a narrower roll: the bottom rose 70
-// for 129 DEX, the top 10). A broken weapon rolls a fifth of what it does
-// in repair, its floor a third. The target's defence grows with its level,
+// for 129 DEX, the top 10). What a condition is worth is durability.go's
+// ItemWorth (from 2026-12-07; until then a curve fitted on Sandstorm's swings,
+// under which a broken weapon rolled a fifth). The target's defence grows with its level,
 // a training dummy's as measured. A caster's roll sits 96 below a tank's
 // and loses 1.39 times as much to a higher target; a melee class's, 13
 // above and, measured, 2.04 times (one bard, his rapiers 1.6% of their hit
@@ -72,12 +73,6 @@ var (
 	offFloorSTR = 0.02     // the floor's per point of STR
 	offFloorTwo = 1.05     // a two-hander's floor
 )
-
-// rollWorth and floorWorth are what a weapon's condition (its hit points
-// over their most, 0 to 1) is worth to the roll and to the floor: a broken
-// one a fifth and a third, one at 92% all but whole.
-func rollWorth(cond float64) float64  { return 1 - 0.805*math.Pow(1-cond, 2) }
-func floorWorth(cond float64) float64 { return 1 - 0.657*math.Pow(1-cond, 2.3) }
 
 // targetDefence is what an NPC takes off a tank's roll beyond a level 20
 // training dummy: the measured dummies' own, else a creature's line in its
@@ -184,9 +179,11 @@ func playerRangedRoll(p *Player, npc *NPC) (floor, low, high int) {
 // raises its top and floor (STR in melee), bottom the one that raises its
 // bottom (DEX in melee).
 func playerRollBy(p *Player, npc *NPC, top, bottom int, archs *[4]offenceArch) (floor, low, high int) {
+	// the weapon's DMG at its condition's worth (durability.go), to the roll
+	// and the floor alike; until 2026-12-07 a curve fitted on Sandstorm's swings
 	dmg, cond, two := p.meleeWeapon()
-	d := float64(dmg) * rollWorth(cond)
-	fl := float64(dmg) * floorWorth(cond)
+	d := float64(dmg) * ItemWorth(cond)
+	fl := d
 	if two {
 		d *= offTwoHand
 		fl *= offFloorTwo

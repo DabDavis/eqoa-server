@@ -200,9 +200,21 @@ func TestCreateNewStartsInTheHomeCity(t *testing.T) {
 func TestStartingAbilities(t *testing.T) {
 	for class := 0; class < 15; class++ {
 		a := StartingAbilities(class)
-		if len(a) != 2 || a[1] != returnHome || a[0] == 0 {
+		want := 2
+		if class == 12 {
+			want = 3 // the enchanter's Lull and Crawling Skin (jib #1243 item 9)
+		}
+		if len(a) != want || a[len(a)-1] != returnHome || a[0] == 0 {
 			t.Errorf("class %d: %v", class, a)
 		}
+	}
+	if a := StartingAbilities(12); a[0] != 231 || a[1] != 499 {
+		t.Errorf("an enchanter starts with %v: want Lull, Crawling Skin, Return Home", a)
+	}
+	// the table is not shared out: a caller's append leaves it as it was
+	_ = append(StartingAbilities(12)[:1], 7)
+	if a := StartingAbilities(12); a[1] != 499 {
+		t.Errorf("the table was written through: %v", a)
 	}
 	measured := map[int]int{0: 1517, 1: 1096, 2: 1006, 3: 1420, 4: 785, 6: 1213, 7: 457, 9: 457, 12: 231, 14: 4}
 	for class, id := range measured {

@@ -42,6 +42,10 @@ import (
 //     target takes it too: the workbook's legend, "AoE hits target and also
 //     the radius from the target, including target a second time"), else a
 //     second hit on the target;
+//   - scope "target_group" (ours) on an effect of a "target_aoe" spell: the
+//     area round the target is the target's group alone, not every friend
+//     in it (SpellArea.GroupOfTarget; Ahrianna's Generous Gift's small
+//     power for its target's group);
 //   - hp_tick and power_tick that give tick twice at the landing (the
 //     legend: "HoT and PoT tick twice on first effect and every 6seconds
 //     after"), then as the server's ticks do; a damage over time once
@@ -123,6 +127,7 @@ type spellJSON struct {
 	Scope      string       `json:"scope"`
 	TargetType string       `json:"target_type"`
 	Harmful    *bool        `json:"harmful"`
+	NoSocial   bool         `json:"no_social"` // SpellDef.NoSocial
 	DurationS  float64      `json:"duration_s"`
 	Stack      int          `json:"stack"`
 	SheetType  string       `json:"sheet_type"`
@@ -143,7 +148,7 @@ type effectJSON struct {
 	Amount          float64       `json:"amount"`
 	Scale           string        `json:"scale"`
 	ScalePct        float64       `json:"scale_pct"`
-	GivePct         float64       `json:"give_pct"` // a drain's share of its take for the caster, percent (0: all)
+	GivePct         float64       `json:"give_pct"`  // a drain's share of its take for the caster, percent (0: all)
 	GiveFlat        float64       `json:"give_flat"` // a drain's fixed heal for the caster at each take that lands (0: by give_pct)
 	LevelPct        float64       `json:"level_pct"`
 	LevelFrom       int           `json:"level_from,omitempty"` // level_pct counts from this level (SpellEffect.LevelFrom)
@@ -167,6 +172,11 @@ type effectJSON struct {
 	RezPct          float64       `json:"rez_pct"`
 	Mitigation      *mitigateJSON `json:"mitigation"`
 	Procs           []effectJSON  `json:"procs"`
+	// Together: a proc effect's procs fire on one roll a hit (proc.go's procTogether)
+	Together bool `json:"together"`
+	// Stacks: an offensive proc effect's procs work beside the strongest proc buff on its
+	// bearer, as one that says it stacks (SpellDef.ProcStacks: procpick.go)
+	Stacks bool `json:"stacks"`
 	// Radius is a proc heal's reach round its bearer with scope "group"
 	// (ProcHealGroup; board 1659), 30 where it gives none
 	Radius float64 `json:"radius,omitempty"`
@@ -258,6 +268,9 @@ type mitigateJSON struct {
 	// too, its share off what would land, after the fight's share, the damage
 	// formula and any other mitigation (workbook.go mitigateIncomingLocked)
 	Incoming bool `json:"incoming,omitempty"`
+	// BlockDrink prevents an alchemist from drinking or using a draught while
+	// the mitigation is active, as with Shiimea'Roh.
+	BlockDrink bool `json:"block_drink,omitempty"`
 }
 
 // SpellItem is an item a spell makes or takes, by name.
@@ -379,6 +392,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 	var area []SpellEffect
 	targetOnly := map[int]bool{} // a target-based area spell's effects for its target alone
 	casterArea := map[int]bool{} // a target spell's effects for the area round its caster too
+	groupOfTarget := false       // a target-based area that is its target's group alone ("target_group")
 	for _, e := range s.Effects {
 		if d.Duration <= 0 && e.DurationS > 0 {
 			d.Duration = seconds(e.DurationS)
@@ -402,6 +416,12 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 					d.Effects[i].Self = true
 				}
 			}
+		case es == "target_group" && scope == "target_aoe":
+			// a part for the target's group round it (Ahrianna's Generous
+			// Gift's small power for its target's group: the owner,
+			// 2026-12-05): an area part like one with no scope, its area the
+			// target's group alone
+			groupOfTarget = true
 		case es == "target" && scope == "target_aoe":
 			for i := n; i < len(d.Effects); i++ {
 				targetOnly[i] = true
@@ -472,6 +492,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			}
 		}
 	}
+	d.NoSocial = s.NoSocial
 	switch {
 	case s.Harmful != nil:
 		d.Harmful = *s.Harmful
@@ -563,6 +584,10 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 				}
 			}
 			a.Effects = area
+		}
+		a.GroupOfTarget = groupOfTarget && !d.Harmful // a helping spell's alone
+		if groupOfTarget && d.Harmful {
+			d.unsupported("a part for its target's group (target_group) in a harmful spell (its area is every foe in it)")
 		}
 		d.Area = &a
 	case scope == "player_aoe":
@@ -912,7 +937,8 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 				MitigateStat: capStat, MitigateStatPct: capPct,
 				Rune:             e.Mitigation != nil && e.Mitigation.Rune && (most > 0 || capPct > 0),
 				MitigateAll:      e.Mitigation != nil && e.Mitigation.All,
-				MitigateIncoming: e.Mitigation != nil && e.Mitigation.Incoming})
+				MitigateIncoming: e.Mitigation != nil && e.Mitigation.Incoming,
+				BlockDrink:       e.Mitigation != nil && e.Mitigation.BlockDrink})
 		}
 	case "lull":
 		se := effectOf(EffectLull, e)
@@ -1029,6 +1055,12 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 		return
 	}
 	firstHit := -1 // d.Effects' index of this proc buff's first offensive hit, -1 none yet
+	if e.Together {
+		d.ProcTogether = true // Live petition 5862 (Garrak): its procs fire together (proc.go)
+	}
+	if e.Stacks {
+		d.ProcStacks = true // works beside the strongest proc buff (procpick.go)
+	}
 	for _, p := range e.Procs {
 		on := strings.ToLower(strings.TrimSpace(p.On))
 		def := on == "defense" || on == "defence" || (on == "" && kind == "def_proc")
@@ -1106,7 +1138,8 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 					pd.Effects[i].Self = true // on the bearer
 				}
 			}
-			ps := ProcSpell{Defense: def, Effects: pd.Effects, Duration: seconds(p.DurationS), Undead: undead}
+			ps := ProcSpell{Defense: def, Effects: pd.Effects, Duration: seconds(p.DurationS), Undead: undead,
+				DebuffedPct: max(round(p.DebuffedPct), 0)}
 			if def {
 				ps.Chance = 100 // the legend's: a defensive proc at every hit
 			}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -41,6 +42,17 @@ type questWallState struct {
 	// at is, by character id, the creatures (NPCClassKey) whose kick zone
 	// spares it: one of its quests' steps to do is at that creature (kickzone.go)
 	at map[uint32]map[string]bool
+	// leaving is the (character, wall) pairs last seen on a wall of an item's
+	// far side: the pass holds while the character is still in the wall's
+	// own box (wallKey; petition 4079). A sync.Map: the view build reads walls
+	// under the read lock.
+	leaving sync.Map
+}
+
+// wallKey is a character and a wall it walks out of from the far side.
+type wallKey struct {
+	char uint32
+	wall EntityID
 }
 
 // SetQuestWalls sets table questwalls' rows (at the start and after a GM's edit).
@@ -166,7 +178,45 @@ func (w *World) wallPassedLocked(npc *NPC, p *Player) bool {
 		return true
 	}
 	wl := w.qwalls.walls[npc.ServerID]
-	return wl.Item > 0 && (p.GM && p.Noclip || insideWall(wl, npc, p))
+	if wl.Item <= 0 {
+		return false
+	}
+	if p.GM && p.Noclip {
+		return true
+	}
+	// The far side: in an inner box, or still in the wall's own box after one
+	// (petition 4079, Beaker): an inner box ends at the wall's middle, and the
+	// wall come back round a player half through it was pushed back to the far
+	// side, so a player sent upstairs never reached Fatima.
+	key := wallKey{p.CharServerID, npc.ServerID}
+	if insideWall(wl, npc, p) {
+		w.qwalls.leaving.Store(key, true)
+		return true
+	}
+	if _, ok := w.qwalls.leaving.Load(key); ok {
+		if inWallBody(npc, p) {
+			return true
+		}
+		w.qwalls.leaving.Delete(key)
+	}
+	return false
+}
+
+// inWallBody is whether p stands in the wall npc's own box (a blocker's,
+// movecheck.go), with a step's room round it for the walker's own width.
+func inWallBody(npc *NPC, p *Player) bool {
+	if p.World != npc.World {
+		return false
+	}
+	size := npc.Size
+	if size <= 0 {
+		size = 1
+	}
+	h := size*blockerHalf + 2
+	c, sn := float32(math.Cos(float64(npc.Facing))), float32(math.Sin(float64(npc.Facing)))
+	dx, dz := p.X-npc.X, p.Z-npc.Z
+	lx, lz := dx*c-dz*sn, dx*sn+dz*c
+	return absf(lx) <= h && absf(p.Y-npc.Y) <= h && absf(lz) <= h
 }
 
 // insideWall is whether p stands on the wall's far side: in one of its inner

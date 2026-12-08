@@ -1082,6 +1082,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureMarks(); err != nil { // marks.go: Heirloom Marks, Hot zones, Heirloom Rank, Relive (work 1927)
 		return err
 	}
+	if err := db.ensureAccountSettings(); err != nil { // accountsettings.go: the sets of a client's options an account keeps
+		return err
+	}
 
 	log.Printf("SQLite schema initialized")
 	return nil

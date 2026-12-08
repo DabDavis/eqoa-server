@@ -2763,9 +2763,9 @@ var catalog = map[string]tableNote{
 			"raceuse": {Label: "Races", Flags: "racemask", Section: "Use", Help: "who may wear it: 1023 every race (the froglok then too); " +
 				"0 is not checked (anyone); a custom race goes by the bit of the race it passes as"},
 			"maxstack": {Label: "Stacks to", Section: "Use", Help: "1: it does not stack"},
-			"maxhp": {Label: "Condition (max)", Section: "Use", Help: "the item's hit points (its info's HP: now/most); a weapon below its " +
-				"most hits for less (its condition's worth, entity/offence.go) and sells and repairs by it; 0: it never wears"},
-			"duration": {Label: "Durability (DUR)", Section: "Use", Help: "CLIENT's m_durability, shown in the item's info as DUR: N; the server reads nothing of it"},
+			"maxhp": {Label: "Condition (max)", Section: "Use", Help: "the item's hit points (its info's HP: now/most); worn, it gives what it lists at its condition's worth " +
+				"(entity/durability.go: whole to 90%, 80% at the X, a tenth once X'd, nothing worn out) and sells and repairs by it; 0: it never wears"},
+			"duration": {Label: "Durability (DUR)", Section: "Use", Help: "CLIENT's m_durability, shown in the item's info as DUR: N: with world.item_wear on, the chance a hit wears it is (100 - DUR)% (entity/durability.go); 100 never wears, 0 wears as 50"},
 			"trade":    {Label: "No trade", Enum: "notrade", Section: "Use", Help: "CLIENT's m_noTrade"},
 			"rent":     {Label: "Rent", Enum: "rent", Section: "Use", Help: "CLIENT's m_rent: 0 is No Rent (backwards: 1 is the ordinary item)"},
 			"lore":     {Label: "Lore", Enum: "lore", Section: "Use", Help: "CLIENT's m_lore"},
@@ -3565,7 +3565,7 @@ var catalog = map[string]tableNote{
 			"spells":      {Label: "Reward: spells", Help: "spell ids, comma separated"},
 			"events":      {Label: "Events", Format: "multiline", Help: "a JSON list: on start or done, do popup, say, give, spawn, visual, teleport, vampire or die (an NPC near the player dies; the Quests page edits them)"},
 			"byclass":     {Label: "Reward: by class", Format: "multiline", Help: `a JSON object by class id, each {"xp", "tunar", "items": "patternid*count, ...", "spells": "spell ids"}, given besides the above to a player of that class`},
-			"choices":     {Label: "Choice", Format: "multiline", Help: `talk/show/give: {"ask", "options": [{"answer", "says", "stay", "xp", "tunar", "items", "spells"}]}, asked when the step is done; the pick's rewards given besides the step's, one with stay does not do it`},
+			"choices":     {Label: "Choice", Format: "multiline", Help: `talk/show/give: {"ask", "options": [{"answer", "says", "stay", "xp", "tunar", "items", "spells", "path", "for"}]}, asked when the step is done; the pick's rewards given besides the step's, one with stay does not do it; "path" the class path a pick of it is of, "for" who is asked it (path names, "mixed": one whose path picks were of two)`},
 		},
 	},
 	"questmarks": {

@@ -183,6 +183,7 @@ type dungeonInst struct {
 	lastIn    time.Time // when a player last stood in it
 	npcs      []EntityID
 	creatures int
+	kept      *dungeonKeptResume // pending until the players and their followers are restored
 	// invited are the characters added to it beyond its party (their names), removed
 	// those taken out of it and when (instancemembers.go)
 	invited map[uint32]string
@@ -638,6 +639,10 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 		c := w.spawnCopyLocked(t, t.SpawnX, t.SpawnY, t.SpawnZ, t.SpawnFacing, t.World)
 		c.Instance = in.id
 		c.gukTest = d.Key == gukTestKey
+		if c.gukTest {
+			c.MaxHP = c.gukTestMaxHP(c.MaxHP)
+			c.HP = c.MaxHP
+		}
 		c.RespawnTime, c.RespawnMax = t.RespawnTime, t.RespawnMax
 		in.npcs = append(in.npcs, c.ServerID)
 		// and the pets it summons, in the instance with it (creaturepets.go)

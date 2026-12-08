@@ -412,11 +412,18 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 			return false
 		}
 		switch n.ModelID {
+		case worlds.ShutakiPoisonFog, worlds.ShutakiLightningFog:
+			return shutakiHall(player.X, player.Y, player.Z)
+		case worlds.ShutakiGreenCap, worlds.ShutakiBlueCap, worlds.ShutakiGreenRing.Ready, worlds.ShutakiBlueRing.Ready,
+			worlds.ShutakiGreenRing.Safe, worlds.ShutakiBlueRing.Safe, worlds.ShutakiGreenRing.Unsafe, worlds.ShutakiBlueRing.Unsafe:
+			// Keep the cover colors nearest the player legible through the fog.
+			return c.DistSq <= 5*5
 		case worlds.ShutakiMistAnchor, worlds.BuggupEarth.Lead, worlds.BuggupEarth.Body,
 			worlds.BuggupFire.Lead, worlds.BuggupFire.Body, worlds.BuggupAir.Lead, worlds.BuggupAir.Body,
 			worlds.BuggupWater.Lead, worlds.BuggupWater.Body:
-			// Reserve channels for the encounter effects reaching this player, even in a crowded hall.
-			return c.DistSq <= 9*9
+			// The tiles also cast the impact. If a viewer loses a tile's channel,
+			// the warning and every cast from that tile disappear together.
+			return c.DistSq <= 9*9 || (n.ModelID != worlds.ShutakiMistAnchor && inBuggupArena(player.X, player.Y, player.Z))
 		case int64(BlockerBody), worlds.GukDoorBarrier, worlds.GukThroneBarrier:
 			return true
 		}

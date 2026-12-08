@@ -78,25 +78,19 @@ world:
   # coach_sign_all: true
 
   # A monster spawns carrying each weapon and the shield its row holds only at
-  # a chance, rolled at every spawn, and a creature killed holding one drops
-  # the catalog's record of that look for its level (entity/heldgear.go,
-  # handlers/helddrop.go). Named creatures (a capitalised name on at most
+  # a chance, rolled at every spawn, and over that shows the weapons and shield
+  # its spawn's loot rolled, each in a hand its row holds something in
+  # (entity/heldgear.go, entity/spawnlook.go). What it holds is a look alone:
+  # no corpse drops it. Named creatures (a capitalised name on at most
   # held_named_rows rows), bosses' and other loot profiles', guards, NPCs,
-  # pets and mercenaries always carry their whole kit. On unless set false.
+  # pets and mercenaries always carry their whole kit and show no loot. On
+  # unless set false.
   # held_gear: true
   # held_weapon_chance: 50
   # held_shield_chance: 40
   # held_named_rows: 3
   # held_chances:
   #   "gnoll scout": {weapon: 80, shield: 0}
-  # What a held piece drops: its look's plain record (no stat, resist, proc or
-  # use, not Lore, No Trade or No Rent), or 1 in held_rare_one_in deaths its
-  # rare one (0: never), either of a levelreq at most held_level_window levels
-  # under the creature's level and held_level_above over it, the nearest. A
-  # look with rare records alone drops nothing but on the rare roll.
-  # held_rare_one_in: 500
-  # held_level_window: 5
-  # held_level_above: 2
 
   # A monster's name and level, and nothing else, when a player presses the
   # talk button on it (square; Q on vanilla's keyboard) and it has nothing to
@@ -146,6 +140,11 @@ world:
   # The most Combat Mastery points a character holds, spent and unspent
   # together (entity.MasteryCap): Heirloom 2000, the Live shard 1500.
   # mastery_cap: 2000
+  # The Combat Mastery point from which every point costs the same
+  # experience, that point's (entity.MasteryXPFlatFrom): Heirloom 1350, so
+  # points 1350 to 2000 each cost 456,898,796. Unset or 0: each point costs
+  # more than the one before, up to the cap (the Live shard).
+  # mastery_xp_flat_from: 1350
   # The most Combat Mastery points a character below level 60 holds for each
   # of its levels (entity.MasteryPerLevel); past it, its experience goes to its
   # level (all of it to the masteries: lost). Unset: 25 (the live game's: the
@@ -223,9 +222,8 @@ world:
   # the races of its row, made on vanilla's create pages (with open_races on).
   # Heirloom only. Unset: no class past the game's fifteen at creation.
   # custom_classes: true
-  # Shutaki's optional floor markers (entity/gukfloor.go): their art
-  # (tools/art/heirloom-guk-barriers.json) must be in the served ss-art.csf.
-  # Unset: none spawned.
+  # Enable exposed-ground hatching from tools/art/heirloom-guk-barriers.json.
+  # Shutaki's cap rings always appear and use the compact Guk combat art.
   # guk_floor_marks: true
   # The game's ten races' skin shades (entity/skinshades.go): a skin row under
   # the create page's four and at select's Customize, for a client that shows
@@ -556,6 +554,20 @@ world:
   # lava_damage: 0
   # lava_interval: 3s
   # lava_fire_resist: false
+
+  # Worn items' wear in combat (entity/durability.go): item_wear lets a
+  # creature's melee hit on a player wear its worn items (each with chance
+  # (100 - DUR)%), and a player's hit that lands wear the weapon that landed
+  # it; item_wear_armour and item_wear_weapon are the rates, the hit points
+  # taken a root of the hit's damage (unset or 0: 1.64 and 0.92; armour by
+  # where it is worn, a shield twice). Never a GM's, nor in duels, nor by
+  # spells or a death. Off (the default): nothing wears. A worn item's
+  # condition counts either way: whole to 90%, then down in a straight line
+  # to 80% at the X (25%), a tenth once X'd, nothing worn out (1 hit point,
+  # the least wear leaves).
+  # item_wear: false
+  # item_wear_armour: 1.64
+  # item_wear_weapon: 0.92
 
   # The percent of its experience a one-time quest's step gives (not a
   # repeatable or hunt-and-gather quest: handlers/questxp.go). Unset, 0 or

@@ -35,7 +35,7 @@ import (
 //   - whom it goes to over or under it, on another floor (past routeLevel)
 //     within its reach across the ground: it searches at once, and neither
 //     stands as arrived nor fights from there while it has a way.
-// A search that finds nothing leaves it its old straight step for a while (the
+// When following its owner, a failed search leaves the old straight step (the
 // chase's own wait, routeAgain doubling), so where the ground has no way it
 // moves as it did, never worse; its owner's teleport still brings it along
 // (petLost). A pet's search is the shorter (petRouteNodes), and its leg is held
@@ -132,9 +132,19 @@ func (w *World) petStackedLocked(pet *NPC, gx, gy, gz float32, now time.Time) bo
 // between where the ground has a way, else the straight step it always took
 // (the file's doc). Must be called with the lock held.
 func (w *World) petWalkLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, dt float32, now time.Time) {
+	w.movePetLocked(pet, goal, x, z, gx, gy, gz, speed, dt, now, false)
+}
+
+// An attacking pet waits at a blocked leg. A companion following its owner
+// keeps the direct fallback when the map has no usable route.
+func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, dt float32, now time.Time, attacking bool) {
 	way := &pet.way
 	if way.goal != goal {
 		*way = petWay{goal: goal}
+	}
+	if attacking && (dt <= 0 || speed <= 0) {
+		pet.stopMoving()
+		return
 	}
 	if dt <= 0 || speed <= 0 || !w.petRoutesLocked(pet, gx, gy, gz) {
 		way.route.pts = nil
@@ -142,13 +152,15 @@ func (w *World) petWalkLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 		return
 	}
 	d := distXZ(pet.X, pet.Z, gx, gz)
-	stacked := absf(gy-pet.Y) > routeLevel && d <= routeFinish
-	routing, hold := w.routeWayLocked(pet, &way.route, gx, gy, gz, d, speed*dt, stacked, now)
-	if routing {
+	// An attack that still needs movement inside melee range has a blocked
+	// swing. Search for a path even when the target is on the same level.
+	detour := (attacking && d <= petReach) || (absf(gy-pet.Y) > routeLevel && d <= routeFinish)
+	decision := w.routeWayLocked(pet, &way.route, gx, gy, gz, d, speed*dt, detour, now)
+	if decision == routeFollow {
 		w.followRouteLocked(pet, &way.route, speed, dt)
 		return
 	}
-	if hold || (x == pet.X && z == pet.Z) {
+	if decision == routeWait || (attacking && decision == routeUnavailable) || (x == pet.X && z == pet.Z) {
 		// its search put off to the next tick; or no step across the ground was
 		// wanted (under its goal's floor) and no way up was found: it stands
 		pet.stopMoving()
@@ -157,7 +169,7 @@ func (w *World) petWalkLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 	// straight, as it always went; but not off an edge or up through a floor
 	// the look ahead stepped over: that step is not taken, and its way is
 	// searched at the next
-	guarded := !now.Before(way.route.failedUntil)
+	guarded := attacking || !now.Before(way.route.failedUntil)
 	oldX, oldY, oldZ, oldSwim, oldFacing := pet.X, pet.Y, pet.Z, pet.swimming, pet.Facing
 	w.petStepLocked(pet, x, z, gy, speed, dt)
 	if guarded && (pet.Y < oldY-legDrop || pet.Y > oldY+routeClimb) {

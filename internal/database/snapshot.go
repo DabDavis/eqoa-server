@@ -42,7 +42,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 18
+const SnapshotVersion = 19
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -197,6 +197,11 @@ var snapshotRules = map[string]snapshotRule{
 	// character with no rows.
 	"hotkeys": {clear: true, allow: []string{"hotkeyid"},
 		why: "the quick-chat lines a player typed (hotkeyid is the row's id)"},
+	// and the sets of its client's options it saved (accountsettings.go): its
+	// macros and keys among them, in the client's own format
+	"account_settings": {clear: true,
+		why: "the sets of a client's options an account saved on the server (handlers/accountsettings.go): its " +
+			"macros' text and its keys among them, in bytes the server never reads"},
 
 	// Named like a secret ("login"), holding none: the line every player is
 	// sent at login (loginannounce.go), and the GM's account name that set it,

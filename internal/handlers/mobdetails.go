@@ -29,8 +29,6 @@ import (
 // never a promise of what will:
 //
 //   - its own items (npcitem): every kill;
-//   - what it holds (helddrop.go): every kill, its look's rare record 1 in
-//     world.held_rare_one_in in place of the plain one;
 //   - its loot tables (npcloot + loottables, by lootNames: its name, its row,
 //     then the tables every creature rolls), each item's chance a kill from
 //     the table's chance, rolls and the item's weight among the table's items
@@ -79,7 +77,7 @@ const (
 // The loot rows' sources (OpcodeMobDetails).
 const (
 	lootFromOwn      = 0
-	lootFromHeld     = 1
+	lootFromHeld     = 1 // what it held: no longer sent (a look drops nothing), its number kept
 	lootFromTable    = 2
 	lootFromCategory = 3
 	lootFromQuest    = 4
@@ -349,7 +347,6 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 			}
 		}
 	}
-	rows = append(rows, heldChart(npc, level)...)
 	if h.inv != nil {
 		for _, name := range lootNames(npc) {
 			rolls, err := h.inv.NPCLootRolls(name, npc.Level)
@@ -382,50 +379,6 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 		}
 	}
 	return nil, mergeLootRows(rows)
-}
-
-// heldChart is what npc holds as its corpse drops it (heldDropItems): a named
-// creature's own record every kill; else its look's plain record, and its
-// rare one 1 in RareOneIn in its place.
-func heldChart(npc *entity.NPC, level int) []lootRow {
-	d := heldDrops.Load()
-	if d == nil || !rollsCategories(npc) {
-		return nil
-	}
-	var out []lootRow
-	add := func(e database.CharInventoryEntry, p float64) {
-		if p > 0 && lootFits(&e.Pattern, level) {
-			out = append(out, lootRow{Source: lootFromHeld, Chance: p, Pattern: e.Pattern.PatternID, Text: e.Pattern.ItemName})
-		}
-	}
-	for hand, p := range []struct {
-		model  uint32
-		shield bool
-	}{{uint32(npc.PrimaryWeapon), false}, {uint32(npc.SecondaryWeapon), false}, {uint32(npc.Shield), true}} {
-		if p.model == 0 {
-			continue
-		}
-		if e, ok := d.Named(npc.Name, hand); ok {
-			add(e, 1)
-			continue
-		}
-		rare := 0.0
-		if d.RareOneIn > 0 {
-			rare = 1 / float64(d.RareOneIn)
-		}
-		plain, okPlain := d.Pick(p.model, p.shield, npc.Level, npc.Name, false)
-		r, okRare := d.Pick(p.model, p.shield, npc.Level, npc.Name, true)
-		switch {
-		case okRare && d.Rare(r.Pattern.PatternID) && okPlain:
-			add(plain, 1-rare)
-			add(r, rare)
-		case okRare && d.Rare(r.Pattern.PatternID):
-			add(r, rare) // its look has rare records alone
-		case okPlain:
-			add(plain, 1)
-		}
-	}
-	return out
 }
 
 // tableChart is the items of a creature's loot tables (rollLoot's rolls) with

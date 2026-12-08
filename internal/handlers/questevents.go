@@ -108,6 +108,11 @@ type questSpawn struct {
 	// fought is when it was last seen in a fight past its time (zero: not
 	// seen so): a fight is never cut off (spawnFightGrace)
 	fought time.Time
+	// An expired copy that must be reported to an NPC remains in the
+	// list with id zero until it is raised again.
+	retryNPC   string
+	retryDelay time.Duration
+	retryAt    time.Time
 }
 
 // spawnFightGrace is how long a timed spawn past its time stays after its
@@ -163,7 +168,9 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
-			q.spawnLocked(p, c, qu, spawnStep, e)
+			q.spawnLocked(p, c, qu, spawnStep, e, false)
+		case database.EventWeaken:
+			q.weakenSpawnLocked(sess, p, c, qu.ID, step, e)
 		case database.EventAttack:
 			q.attackLocked(p, qu, step, e)
 		case database.EventVisual:
@@ -396,7 +403,7 @@ func (q *QuestEngine) notHeldLocked(p *entity.Player, items []database.ItemCount
 }
 
 // spawnLocked places a step's spawn and remembers it.
-func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent) {
+func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, afterRestart bool) {
 	if q.gw == nil || step == 0 {
 		return
 	}
@@ -407,7 +414,13 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 			return
 		}
 	}
-	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n)
+	owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, step, []database.QuestEvent{e})
+	if retry && !q.spawnRetryReadyLocked(owner, index) {
+		return
+	}
+	from := len(q.spawns[c.serverID])
+	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n, afterRestart)
+	q.finishSpawnRetryLocked(owner, index, retry, c.serverID, from)
 }
 
 // mateSpawnStandsLocked is the name of a group mate of p (a raid's too) other
@@ -454,6 +467,65 @@ func (q *QuestEngine) groupSpawnOfStandsLocked(serverID uint32, npcs []string) b
 	return false
 }
 
+// questWeakenedAlready is said to a potion's carrier who comes near its spawn
+// once another (or the same) carrier has weakened it: the spawn's name.
+const questWeakenedAlready = "%s is already weakened."
+
+// weakenSpawnLocked recognizes either epic route's copy when the players are
+// grouped. A potion never affects a copy summoned by a different party.
+// Its text is a popup and a chat line both, and a carrier who comes near a
+// copy weakened already is told so (Heirloom, 2026-12-07: a corpse weakened
+// as it rose, its popup lost behind the step's own, and the walk up to it
+// after that silent, looked like a potion that did nothing).
+func (q *QuestEngine) weakenSpawnLocked(sess *session.Session, p *entity.Player, c *questChar, quest, step int, e database.QuestEvent) {
+	if q.gw == nil || e.RequiredItem <= 0 {
+		return
+	}
+	legacy := false
+	if cq := c.quests[quest]; cq != nil && e.LegacyHandInStep > 0 && e.LegacyHandInStep < cq.Step {
+		_, chose := database.ParsePicks(cq.Picks)[e.LegacyHandInStep]
+		legacy = !chose
+	}
+	if !legacy && len(q.notHeldLocked(p, []database.ItemCount{{PatternID: e.RequiredItem, Count: 1}})) > 0 {
+		return
+	}
+	apply := func(owner uint32, eligible func(questSpawn) bool) bool {
+		for _, s := range q.spawns[owner] {
+			if !eligible(s) || !strings.EqualFold(s.npc, e.NPC) {
+				continue
+			}
+			switch q.gw.WeakenQuestSpawn(s.id) {
+			case entity.QuestWeakenNow:
+				q.popupLocked(sess, c, e.Text, e.Answer)
+				if sess != nil {
+					for _, l := range sayLines(c.say(e.Text)) {
+						SendClientMessage(sess, l)
+					}
+				}
+				return true
+			case entity.QuestWeakenBefore:
+				if sess != nil {
+					SendClientMessage(sess, fmt.Sprintf(questWeakenedAlready, s.npc))
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if apply(c.serverID, func(s questSpawn) bool { return s.quest == quest && s.step == step }) {
+		return
+	}
+	members := q.gw.GroupMembers
+	if q.mates != nil {
+		members = q.mates
+	}
+	for _, mate := range members(p) {
+		if mate != nil && mate.CharServerID != c.serverID && apply(mate.CharServerID, func(s questSpawn) bool { return s.group }) {
+			return
+		}
+	}
+}
+
 // eventNPCs is the NPCs spawn events name.
 func eventNPCs(evs []database.QuestEvent) []string {
 	out := make([]string, 0, len(evs))
@@ -474,23 +546,26 @@ func groupSpawns(evs []database.QuestEvent) bool {
 	return len(evs) > 0
 }
 
-// spawnSomeLocked places copies from..upto-1 of a spawn event's n, round the
-// player, and remembers them: each lives the event's minutes, else
-// questSpawnLife.
-func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto, n int) {
+// spawnSomeLocked places and remembers copies from..upto-1 of a spawn event's n.
+// Restart recovery honors a fixed location even if the player has since left its world.
+func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto, n int, afterRestart bool) {
 	life := questSpawnLife
 	if e.Minutes > 0 {
 		life = time.Duration(e.Minutes * float64(time.Minute))
 	}
 	world, _, _, _, inWorld := q.gw.PlayerPlace(p)
-	placed := (e.X != 0 || e.Z != 0) && inWorld && int(world) == e.World
+	placed := (e.X != 0 || e.Z != 0) && (afterRestart || inWorld && int(world) == e.World)
+	if !placed && e.UnweakenedHPPercent > 0 {
+		return // this encounter has no fallback at the player's current place
+	}
 	for i := from; i < upto; i++ {
 		var id entity.EntityID
 		var name string
 		var ok bool
 		if placed {
 			id, name, ok = q.gw.SpawnForQuestAt(strings.TrimSpace(e.NPC), p, entity.QuestSpawnPlace{World: uint8(e.World),
-				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable}, i, n)
+				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable,
+				UnweakenedHPPercent: e.UnweakenedHPPercent}, i, n)
 		} else {
 			id, name, ok = q.gw.SpawnForQuestOf(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, i, n)
 			if ok && e.Untouchable {
@@ -508,7 +583,11 @@ func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *databa
 			q.spawns = map[uint32][]questSpawn{}
 		}
 		q.spawns[c.serverID] = append(q.spawns[c.serverID], questSpawn{id: id, quest: qu.ID, step: step,
-			until: time.Now().Add(life), npc: strings.TrimSpace(e.NPC), group: e.Group})
+			until: time.Now().Add(life), npc: strings.TrimSpace(e.NPC), group: e.Group,
+			retryNPC: e.RetryNPC, retryDelay: time.Duration(e.RetryMinutes * float64(time.Minute))})
+		if e.UnweakenedHPPercent > 0 {
+			q.refreshWeakenNearLocked(p, c, e)
+		}
 		log.Printf("Quests: %q step %d spawned %q (%d) for %s", qu.Name, step, name, id, p.Name)
 	}
 }
@@ -612,10 +691,19 @@ func (q *QuestEngine) expireSpawns() {
 		away := q.sessionOf == nil || q.sessionOf(id) == nil
 		keep := list[:0]
 		for _, s := range list {
+			if s.id == 0 {
+				keep = append(keep, s)
+				continue
+			}
 			// its character gone, it goes (its fight was theirs); its time up
 			// with them here, never mid-fight
 			if away || (now.After(s.until) && !timedSpawnHolds(q.gw != nil && q.gw.NPCFighting(s.id), &s.fought, now)) {
+				missed := s.retryNPC != "" && q.gw != nil && q.gw.NPCAlive(s.id)
 				q.despawn(s)
+				if missed {
+					s.id = 0
+					keep = append(keep, s)
+				}
 				continue
 			}
 			keep = append(keep, s)
@@ -664,6 +752,37 @@ func stepSpawns(qu *database.Quest, st *database.QuestStep) (evs []database.Ques
 	}
 	if len(names) == 0 {
 		return nil, nil
+	}
+	return evs, names
+}
+
+// stepNPCCopies is a hunt step's start spawns of the step before's own NPC
+// turned hostile when they are not the step's target (Heirloom petitions
+// 4104/4105: Gnadriin's step 8 loots Gnadriin, who comes of the four weary
+// adventurers it spawns by a GM trigger; the adventurer talked to at step 7
+// stands by the campfire): what respawnLost makes again by that NPC, its
+// names the spawns'. Nothing else reads them as the step's: a kill of one is
+// no wave of the step's (nextWaveLocked).
+func stepNPCCopies(qu *database.Quest, st *database.QuestStep) (evs []database.QuestEvent, names []string) {
+	if !database.Hunts(st.Kind) {
+		return nil, nil
+	}
+	var prev *database.QuestStep
+	for i := range qu.Steps {
+		if s := &qu.Steps[i]; s.Step < st.Step && (prev == nil || s.Step > prev.Step) {
+			prev = s
+		}
+	}
+	if prev == nil || !database.AtNPC(prev.Kind) || strings.TrimSpace(prev.Target) == "" {
+		return nil, nil
+	}
+	for _, e := range database.EventsOn(st.Events, database.EventStart) {
+		if e.Do == database.EventSpawn && e.Hostile && strings.EqualFold(strings.TrimSpace(e.NPC), strings.TrimSpace(prev.Target)) {
+			evs = append(evs, e)
+			if len(names) == 0 {
+				names = append(names, strings.TrimSpace(e.NPC))
+			}
+		}
 	}
 	return evs, names
 }
@@ -743,8 +862,8 @@ func (q *QuestEngine) standingSpawns(serverID uint32) [][2]int {
 }
 
 // oweSpawns marks the steps whose spawns a keep restart took from the character
-// (keep.go's QuestSpawns): respawnLost makes them again at its next turn, where
-// the player stands, if the character is still on that step.
+// (keep.go's QuestSpawns): respawnLost makes them again at its next turn if the
+// character is still on that step.
 func (q *QuestEngine) oweSpawns(serverID uint32, steps [][2]int) {
 	if len(steps) == 0 {
 		return
@@ -806,6 +925,9 @@ func (q *QuestEngine) respawnLost() {
 				evs, names = atNPCSpawns(qu, st)
 				atNPC = len(evs) > 0
 			}
+			if len(evs) == 0 {
+				evs, names = stepNPCCopies(qu, st)
+			}
 			if len(evs) == 0 || q.spawnStandsLocked(id, qu.ID, st.Step) {
 				continue
 			}
@@ -821,11 +943,16 @@ func (q *QuestEngine) respawnLost() {
 			if groupSpawns(evs) && q.mateSpawnStandsLocked(p, c, qu.ID, st.Step, eventNPCs(evs)...) != "" {
 				continue // its group's stand: the group fights those
 			}
+			owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, st.Step, evs)
+			if retry && !q.spawnRetryReadyLocked(owner, index) {
+				continue
+			}
 			world, x, _, z, ok := q.gw.PlayerPlace(p)
 			if !ok {
 				continue
 			}
-			if owed[[2]int{qu.ID, st.Step}] {
+			afterRestart := owed[[2]int{qu.ID, st.Step}]
+			if afterRestart {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
 			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, names, world, x, z)) {
 				continue
@@ -839,10 +966,11 @@ func (q *QuestEngine) respawnLost() {
 				}
 			}
 			from := len(q.spawns[id])
-			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left)
-			if owed[[2]int{qu.ID, st.Step}] {
+			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, afterRestart)
+			if afterRestart {
 				q.restorePortsLocked(id, qu.ID, st.Step, from) // as the restart found them (questrune.go)
 			}
+			q.finishSpawnRetryLocked(owner, index, retry, c.serverID, from)
 		}
 		if owed != nil {
 			delete(q.owedPorts, id) // the rest dropped with the owed spawns
@@ -895,14 +1023,14 @@ func waveCounts(evs []database.QuestEvent, names []string, left int) []int {
 
 // spawnWaveLocked makes a hunt step's spawns (stepSpawns' evs and names) as waveCounts allows with left kills
 // still wanted. Must be called with q.mu held.
-func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int) {
+func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int, afterRestart bool) {
 	for i, n := range waveCounts(evs, names, left) {
 		if n <= 0 {
 			continue
 		}
 		e := evs[i]
 		e.Count = n
-		q.spawnLocked(p, c, qu, step, e)
+		q.spawnLocked(p, c, qu, step, e, afterRestart)
 	}
 }
 
@@ -923,7 +1051,11 @@ func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, name
 		return false
 	}
 	for _, n := range names {
-		if !q.gw.SpawnOnlyNamed(n) {
+		// the step before's own NPC turned hostile counts as out of the
+		// world: its friendly original is no creature to kill (Heirloom
+		// petition 4104: Gnadriin's weary adventurer talked to at step 7,
+		// four of him hostile at step 8; a death lost them for good)
+		if !q.gw.SpawnOnlyNamed(n) && !strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(prev.Target)) {
 			return false
 		}
 	}
@@ -961,7 +1093,7 @@ func (q *QuestEngine) nextWaveLocked(p *entity.Player, c *questChar, qu *databas
 		return
 	}
 	log.Printf("Quests: %q step %d: the next wave for %s (%d kills to go)", qu.Name, st.Step, p.Name, left)
-	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left) // creatures, not events, held to the kills left (entry 1290)
+	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, false) // creatures, not events, held to the kills left (entry 1290)
 }
 
 // teleportLocked warps the player as a travel NPC does. One whose game cannot

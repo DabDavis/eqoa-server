@@ -158,6 +158,12 @@ type SpellArea struct {
 	Cone   float32 // a cone's half-angle in degrees; 0: ConeHalfAngle
 	// Effects is what its others take; nil: the spell's own
 	Effects []SpellEffect
+	// GroupOfTarget makes a helping area's others its target's group alone,
+	// not every friend in it (the effects JSON's "target_group": Ahrianna's
+	// Generous Gift, "transfers power from caster to target, also provides
+	// target's group with small power insta as well", TeamJosh's level 60
+	// list; the owner, 2026-12-05)
+	GroupOfTarget bool
 	// Why is what made it one, for the log
 	Why string
 }
@@ -557,8 +563,8 @@ func (w *World) areaStartLocked(p *Player, cs *castState, now time.Time) {
 		}
 		near = w.rezGroupNearLocked(p, pct, r, now)
 		most = a.mostOfGroup(len(near) + 1)
-		if len(near) > 0 && rezAmount(p, pct, now) <= 0 && !p.Rez.returns(now) {
-			cs.targets = nil // its caster has nothing to recover: the group's alone
+		if len(near) > 0 && (!rezDue(p, pct, now) || p.RezReturn.waiting(now)) {
+			cs.targets = nil // its caster has nothing to recover, or an offer waiting: the group's alone
 		} else {
 			cs.targets = []EntityID{p.ServerID}
 		}
@@ -592,6 +598,8 @@ func (w *World) areaStartLocked(p *Player, cs *castState, now time.Time) {
 		if d.Harmful {
 			near = w.areaCreaturesLocked(p, cs, cx, cy, cz, r, now)
 			near = append(near, w.areaFoesLocked(p, cs, cx, cy, cz, r)...) // pvp.go: a flagged caster's foes
+		} else if a.GroupOfTarget {
+			near = w.targetGroupNearLocked(p, cs, cx, cy, cz, r)
 		} else {
 			near = w.areaFriendsLocked(p, cs, cx, cy, cz, r)
 		}
@@ -768,6 +776,32 @@ func areaDebuffAlone(d SpellDef) bool {
 		}
 	}
 	return true
+}
+
+// targetGroupNearLocked is a helping area's others when the area is its
+// target's group (SpellArea.GroupOfTarget): the other players of the group its
+// first target is in, alive, within r of (cx, cy, cz) and reached by the area
+// (sight.go). A target in no group, or not a player, has none. Must be called
+// with the lock held.
+func (w *World) targetGroupNearLocked(p *Player, cs *castState, cx, cy, cz, r float32) []areaNear {
+	if len(cs.targets) == 0 {
+		return nil
+	}
+	t := w.Players[cs.targets[0]]
+	if t == nil {
+		return nil
+	}
+	place := w.areaPlaceLocked(p, cs)
+	var out []areaNear
+	for _, m := range w.groupMembersLocked(t) {
+		if areaHas(cs.targets, m.ServerID) || m.IsDead() || !SamePlace(m, p) {
+			continue
+		}
+		if dd := dist3(m.X, m.Y, m.Z, cx, cy, cz); dd <= r && w.reachesLocked(place, m.X, m.Y, m.Z) {
+			out = append(out, areaNear{m.ServerID, dd})
+		}
+	}
+	return out
 }
 
 // areaFriendsLocked is the players and players' pets a helping area's others

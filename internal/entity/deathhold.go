@@ -75,9 +75,6 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	if npc == nil || n <= 0 {
 		return n
 	}
-	if npc.shadowOf != nil {
-		return npc.HP
-	}
 	if npc.CopyOf == gukAssassinRow {
 		if f := w.assassinFightLocked(npc, now); f != nil {
 			n = w.assassinTakesLocked(f, n, now)
@@ -86,6 +83,7 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	if npc.gukProtected {
 		return 0
 	}
+	npc.questWeakenHP = 0      // a hit also closes the pre-pull window before hate is assigned
 	w.npcRegenResetLocked(npc) // a hit: its healing out of a fight waits anew (npcregen.go)
 	if npc.skyTwins != nil {
 		n = w.skyTwinsTakesLocked(npc, n, class)
@@ -109,6 +107,9 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	}
 	if npc.CopyOf == hoptorRow {
 		n = w.hoptorTakesLocked(npc, n)
+	}
+	if _, thresholdHP := npc.nextThresholdHeal(); thresholdHP > 0 {
+		n = min(n, max(0, npc.HP-thresholdHP))
 	}
 	t := npc.tmpl
 	if t == nil || t.deathHold == nil || npc.Dead || n < npc.HP || npc.Owner != 0 || npc.add != nil || npc.Dummy != NotDummy {

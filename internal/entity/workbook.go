@@ -91,6 +91,7 @@ type EffectRules struct {
 	// MitigateIncoming: every hit on the bearer, a player's too, as it lands
 	// (mitigateIncomingLocked); it is none of the mitigations above
 	MitigateIncoming bool `json:",omitempty"`
+	BlockDrink       bool `json:",omitempty"`
 	Lull             bool `json:",omitempty"`
 	Breath           bool `json:",omitempty"`
 	Hide             bool `json:",omitempty"`
@@ -120,6 +121,12 @@ type EffectRules struct {
 	// hit on a creature that carries a lasting harmful spell of the bearer's
 	// (SpellEffect.DebuffedPct, proc.go)
 	ProcDebuffedPct int `json:",omitempty"`
+	// ProcTogether: its offensive procs (hits, heals, spell procs) fire on one
+	// roll a hit, each resisted on its own (proc.go's procTogether)
+	ProcTogether bool `json:",omitempty"`
+	// ProcStacks: its offensive procs work beside the strongest proc buff on its
+	// bearer, the one that alone works of the rest (procpick.go)
+	ProcStacks bool `json:",omitempty"`
 	// Disguise: the factions do not attack the bearer on sight
 	// (workbookmore.go)
 	Disguise bool `json:",omitempty"`
@@ -181,7 +188,8 @@ func (d *SpellDef) healsOverTime() bool {
 // rulesOf is a cast's rules for what lasts of it.
 func rulesOf(d *SpellDef) EffectRules {
 	r := EffectRules{DispelOnCast: d.DispelOnCast, DispelOnContact: d.DispelOnContact, Harm: d.Harmful, Twice: d.Workbook && d.healsOverTime(), Stance: d.Stance,
-		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost}
+		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost,
+		ProcTogether: d.ProcTogether, ProcStacks: d.ProcStacks}
 	for _, e := range d.Effects {
 		if e.Resist != StatNone {
 			r.Resist = e.Resist
@@ -215,6 +223,7 @@ func (ae *ActiveEffect) workbookLasting(e SpellEffect, d *SpellDef, caster *Play
 		ae.Rules.MitigateRune = e.Rune && most > 0
 		ae.Rules.MitigateAll = ae.Rules.MitigateAll || e.MitigateAll
 		ae.Rules.MitigateIncoming = ae.Rules.MitigateIncoming || e.MitigateIncoming
+		ae.Rules.BlockDrink = ae.Rules.BlockDrink || e.BlockDrink
 	case EffectLull:
 		ae.Rules.Lull = true
 	case EffectBreath:
@@ -650,8 +659,14 @@ const (
 
 // bestMitigationOf is bestMitigation among the mitigations of the kind.
 func bestMitigationOf(p *Player, now time.Time, kind mitKind) *ActiveEffect {
+	return bestMitigationIn(p.Effects, now, kind)
+}
+
+// bestMitigationIn is bestMitigationOf among any bearer's effects (a player's,
+// a pet's or a mercenary's).
+func bestMitigationIn(effects []*ActiveEffect, now time.Time, kind mitKind) *ActiveEffect {
 	var best *ActiveEffect
-	for _, e := range p.Effects {
+	for _, e := range effects {
 		if e.Rules.MitigateIncoming != (kind == mitIncoming) || kind == mitAll && !e.Rules.MitigateAll {
 			continue
 		}
@@ -724,6 +739,37 @@ func (w *World) mitigateOfLocked(p *Player, n int, now time.Time, kind mitKind) 
 		w.removeEffectLocked(p, best.SpellID)
 	}
 	return n - off, snap
+}
+
+// mitigatePetMeleeLocked is a creature's melee hit of n on a pet or a
+// mercenary less what its own mitigations take off, as mitigateLocked does a
+// player's (Heirloom petition 4068: Eldrich Rune landed on a pet, and every
+// hit on it went through whole). A capped pool is spent as a player's is, and
+// the effect taken off when its most is stopped. Must be called with the lock
+// held.
+func (w *World) mitigatePetMeleeLocked(pet *NPC, n int, now time.Time) int {
+	best := bestMitigationIn(pet.Effects, now, mitMelee)
+	if best == nil || n <= 0 {
+		return n
+	}
+	snap := mitSnap{on: true, pct: best.Rules.MitigatePct, capped: best.Rules.MitigateCapped, left: best.Rules.MitigateLeft,
+		rune: best.Rules.MitigateRune}
+	off := n - snap.take(n)
+	if best.Rules.MitigateCapped {
+		spent := off
+		if snap.rune {
+			spent = n // a rune's pool pays the whole hit, not the 1 through
+		}
+		best.Rules.MitigateLeft = max(0, best.Rules.MitigateLeft-spent)
+	}
+	if off > 0 {
+		log.Printf("Combat: the pet %q's %q takes %d off a hit of %d", pet.Name, best.Name, off, n)
+	}
+	if best.Rules.MitigateCapped && best.Rules.MitigateLeft <= 0 {
+		log.Printf("Combat: the pet %q's %q breaks: its most stopped", pet.Name, best.Name)
+		w.dropNPCEffect(pet, best.SpellID)
+	}
+	return n - off
 }
 
 // noLowestLevelUpTo is the highest spell level with no lowest level to receive it
@@ -862,13 +908,14 @@ func cureMatches(ae *ActiveEffect, words string) bool {
 // reDoTWord is a cure's "DoT" as a word of its own ("antidote" holds one).
 var reDoTWord = regexp.MustCompile(`\bdots?\b`)
 
-// procHealsLocked heals a player by its proc heals: its offensive ones
-// (defense false) after one of its melee hits at the proc chance, its
+// procHealsLocked heals a player by the proc heals of effects (its own): its
+// offensive ones (defense false) after one of its melee hits at the proc
+// chance (effects the proc buffs that work at that hit: procpick.go), its
 // defensive ones (true) after a hit on it at theirs; npc is the creature
 // hit or hitting (one for the undead alone heals only by an undead one).
 // Must be called with the lock held.
-func (w *World) procHealsLocked(p *Player, npc *NPC, defense bool, now time.Time) {
-	for _, ae := range p.Effects {
+func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
+	for _, ae := range effects {
 		r := ae.Rules
 		if r.ProcHeal <= 0 || r.ProcHealDef != defense || !now.Before(ae.Until) {
 			continue
@@ -882,12 +929,18 @@ func (w *World) procHealsLocked(p *Player, npc *NPC, defense bool, now time.Time
 		if r.ProcHealUndead && (npc == nil || !w.undeadLocked(npc)) {
 			continue
 		}
-		chance := r.ProcHealChance
-		if chance <= 0 {
-			chance = procChancePct(p.StatNow(StatInt))
-		}
-		if procIntn(100) >= chance {
-			continue
+		if !defense && r.ProcTogether {
+			if !ae.procTogether(p.StatNow, procIntn) {
+				continue // a together effect's heal fires with its other parts (proc.go)
+			}
+		} else {
+			chance := r.ProcHealChance
+			if chance <= 0 {
+				chance = procChancePct(p.StatNow(StatInt))
+			}
+			if procIntn(100) >= chance {
+				continue
+			}
 		}
 		n := r.ProcHeal
 		if r.ProcHealScale != StatNone && r.ProcHealScalePct != 0 {

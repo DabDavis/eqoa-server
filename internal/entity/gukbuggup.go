@@ -109,20 +109,28 @@ func (w *World) TalkBuggup(p *Player, id EntityID) bool {
 	f.player, f.phase = p.ServerID, buggupWalking
 	w.sealBuggupRoomLocked(f, b)
 	w.gukSayLocked(b, "Come to the pool. We shall see what answers me.")
-	w.setPathLocked(id, &NPCPath{World: b.World, Mode: PathOnce, Points: []PathPoint{{X: buggupPool.X, Y: buggupPool.Y, Z: buggupPool.Z, Pause: -1}}})
+	w.buggupWalkLocked(b)
 	return true
+}
+
+func (w *World) buggupWalkLocked(b *NPC) {
+	w.setPathLocked(b.ServerID, &NPCPath{World: b.World, Mode: PathOnce, Points: []PathPoint{{X: buggupPool.X, Y: buggupPool.Y, Z: buggupPool.Z, Pause: -1}}})
 }
 
 // The lower approach and the pool chamber meet at Z 28998. Guk also
 // has occupied corridors beneath this room and beyond both sealed doors.
 func (w *World) buggupArenaPlayerLocked(b *NPC, p *Player) bool {
-	if p.IsDead() || p.respawnPending() || p.visitsRaid(b.Instance) || !w.npcSharesLocked(b, p) || p.Y < -5 || p.Y > 11 {
+	return !p.IsDead() && !p.respawnPending() && !p.visitsRaid(b.Instance) && w.npcSharesLocked(b, p) && inBuggupArena(p.X, p.Y, p.Z)
+}
+
+func inBuggupArena(x, y, z float32) bool {
+	if y < -5 || y > 11 {
 		return false
 	}
-	if p.Z < 28998 {
-		return p.Z >= 28990 && p.X >= 24781 && p.X <= buggupDoors[0].plane
+	if z < 28998 {
+		return z >= 28990 && x >= 24781 && x <= buggupDoors[0].plane
 	}
-	return p.Z <= buggupDoors[1].plane && p.X >= 24772 && p.X <= 24805
+	return z <= buggupDoors[1].plane && x >= 24772 && x <= 24805
 }
 
 func (w *World) buggupPlayerLocked(b *NPC, id EntityID) *Player {
@@ -222,10 +230,35 @@ func (w *World) stepBuggupLocked(in *dungeonInst, now time.Time) {
 
 func (w *World) spawnBuggupPetLocked(f *buggupTrial, b *NPC, p *Player, now time.Time) {
 	e := buggupElements[f.order[f.waves]]
-	s := w.templates.sheets[e.spell]
-	if s == nil {
+	hp := max(1, (b.HP*15+50)/100)
+	n := w.makeBuggupPetLocked(e, b.World, b.Instance, hp)
+	if n == nil {
 		w.resetBuggupLocked(f, b)
 		return
+	}
+	n.ServerID = w.allocFreeIDLocked()
+	w.putNPCLocked(n)
+	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	w.addThreatLocked(n, p.ServerID, 1)
+	w.mercCallLocked(p, n)
+	f.pet, f.phase, f.waves = n.ServerID, buggupWave, f.waves+1
+	f.fx = templateSpecialFX
+	for _, a := range w.templates.sheets[e.spell].abilities {
+		if a.pinned != nil && (a.Kind == database.AbilityNuke || a.Kind == database.AbilityDebuff) {
+			f.fx = a.pinned.visual()
+			if a.Kind == database.AbilityNuke {
+				break
+			}
+		}
+	}
+	w.gukSayLocked(b, e.call)
+	w.buggupAimLocked(f, b, p, now)
+}
+
+func (w *World) makeBuggupPetLocked(e buggupElement, world uint8, inst uint32, hp int) *NPC {
+	s := w.templates.sheets[e.spell]
+	if s == nil {
+		return nil
 	}
 	spell := &CastSpell{SpellID: e.spell, Name: e.summon}
 	pt := petSheetTemplate(s, spell, w.petTemplateForLocked(spell))
@@ -247,27 +280,11 @@ func (w *World) spawnBuggupPetLocked(f *buggupTrial, b *NPC, p *Player, now time
 		}
 	}
 	pt.tmpl.abilities = abilities
-	hp := max(1, (b.HP*15+50)/100)
-	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: s.Name, Level: s.Level, World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, Size: 1, MaxHP: hp, HP: hp,
+	n := &NPC{Name: s.Name, Level: s.Level, World: world, Instance: inst, Temporary: true, NoLoot: true, Size: 1, MaxHP: hp, HP: hp,
 		X: buggupFront.X, Y: buggupFront.Y, Z: buggupFront.Z, SpawnX: buggupFront.X, SpawnY: buggupFront.Y, SpawnZ: buggupFront.Z, tmpl: pt.tmpl}
 	applyPetSheet(n, s)
 	w.applyPetTemplateLocked(n, pt)
-	w.putNPCLocked(n)
-	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
-	w.addThreatLocked(n, p.ServerID, 1)
-	w.mercCallLocked(p, n)
-	f.pet, f.phase, f.waves = n.ServerID, buggupWave, f.waves+1
-	f.fx = templateSpecialFX
-	for _, a := range s.abilities {
-		if a.pinned != nil && (a.Kind == database.AbilityNuke || a.Kind == database.AbilityDebuff) {
-			f.fx = a.pinned.visual()
-			if a.Kind == database.AbilityNuke {
-				break
-			}
-		}
-	}
-	w.gukSayLocked(b, e.call)
-	w.buggupAimLocked(f, b, p, now)
+	return n
 }
 
 func (w *World) clearBuggupMarksLocked(f *buggupTrial) {

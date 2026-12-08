@@ -115,6 +115,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.hazardSystem(now)      // hazards.go
 	w.placeTextSystem()      // placetexts.go
 	w.lavaSystem(now)        // lava.go
+	w.wearFlushSystem()      // worn items' wear written and told (durability.go)
 	w.kickZoneSystem(now)    // kickzone.go
 	w.groundCloudSystem(now) // groundcloud.go
 	t.mark(tsBreath)
@@ -238,7 +239,7 @@ func (w *World) aiSystem(now time.Time) {
 			continue
 		}
 		if npc.tmpl != nil && (len(npc.tmpl.summons) > 0 || npc.tmpl.enrage != nil || npc.tmpl.lastStand != nil || npc.tmpl.ward != nil ||
-			len(npc.tmpl.selfBuffs) > 0 || len(npc.tmpl.moments) > 0) {
+			len(npc.tmpl.selfBuffs) > 0 || len(npc.tmpl.moments) > 0 || len(npc.tmpl.thresholdHeals) > 0) {
 			phased = append(phased, npc)
 		}
 
@@ -412,6 +413,7 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	whole := damage
 	damage = w.mitigateIncomingLocked(player, damage, now)
 	w.damagePlayerFromNPCLocked(npc, player, damage)
+	w.wearArmourLocked(player, damage)  // its worn items wear (durability.go)
 	w.contactPlayerLocked(player)       // what ends at a hit (workbook.go)
 	w.breakInvisLocked(player, "a hit") // invis.go: every invisibility, whatever gave it
 	player.LastCombatTime = now
@@ -462,16 +464,20 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 // class template's specials ran the shields alone, so Spirit Shield never
 // healed against them). Must be called with the lock held.
 func (w *World) defenceProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) {
-	w.procHealsLocked(p, npc, true, now)
-	w.procSpellsLocked(p, sess, npc, true, now)
+	w.procHealsLocked(p, p.Effects, npc, true, now)
+	w.procSpellsLocked(p, sess, p.Effects, npc, true, now)
+}
+
+// regenTickDue follows the world's 100 ms ticks.
+func (w *World) regenTickDue() bool {
+	return w.TickCount%uint64(RegenInterval/(100*time.Millisecond)) == 0
 }
 
 // regenSystem gives every player its HoT in hit points and its PoT in power
 // every RegenInterval (6 s), in a fight or out of one (regen.go: the live
 // game's rule and the reference server's capture). Must be called with lock held.
 func (w *World) regenSystem(now time.Time) {
-	// a tick every RegenInterval (regen.go), at the world's 100 ms ticks
-	if w.TickCount%uint64(RegenInterval/(100*time.Millisecond)) != 0 {
+	if !w.regenTickDue() {
 		return
 	}
 	w.regenAt = now
@@ -492,19 +498,23 @@ func (w *World) regenSystem(now time.Time) {
 		// HoT and PoT, in a fight or out of one (regen.go); a spell's price
 		// over time may take the last hit point (the Lich form's)
 		hp, power := p.HP, p.Power
-		if p.regenTickFood(w.foodHeldLocked(p, now)) { // food heals nothing in a fight (foodfight.go)
+		effects, held := w.playerStatHoTEffectsLocked(p)
+		if w.foodHeldLocked(p, now) {
+			held += p.foodHoT()
+		}
+		if p.regenTickWithHeldHoT(held) {
+			log.Printf("Regen: %s's price over time (HoT %d) takes its last hit point", p.Name, p.HoTNow()-held)
 			dead = append(dead, p)
 			continue
 		}
 		// a spell's HoT stat, its part alone (hotfigures.go), counted on the
 		// meter as far as the tick restored; its PoT stat's power the same
 		// (dpsheal.go)
-		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p) })
+		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p, effects) })
 		w.dpsStatPoTLocked(p.Effects, p.ServerID, p.Power-power)
 		w.tellPlayerMealHoTLocked(p) // a meal's and a drink's (hotfigures.go, petition 2688)
 	}
 	for _, p := range dead {
-		log.Printf("Regen: %s's price over time (HoT %d) takes its last hit point", p.Name, p.HoTNow())
 		w.playerDiedLocked(w.findSessionByEntityIDLocked(p.ServerID), p, now)
 	}
 }

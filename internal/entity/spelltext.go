@@ -242,6 +242,7 @@ type SpellEffect struct {
 	// as it lands (the effects JSON's mitigation incoming; workbook.go
 	// mitigateIncomingLocked)
 	MitigateIncoming bool
+	BlockDrink       bool // this mitigation prevents an alchemist from drinking or using a draught
 	// HateOff is the percent of a hit's damage that makes no hate on the
 	// creature it lands on (the workbook JSON's hate_pct, 100 less it): 0, all
 	// of it is hate, as every hit's is; 100, none (a player's Merciless
@@ -302,6 +303,13 @@ type SpellDef struct {
 	// ProcChance and ProcRound are its proc's own chance and its most a round
 	// (EffectRules, weaponproc.go's forms), 0 for the rule of every proc
 	ProcChance, ProcRound int
+	// ProcTogether: its offensive procs fire together, on one roll a hit, each
+	// still resisted on its own (the proc effect's "together": proc.go)
+	ProcTogether bool
+	// ProcStacks: its offensive procs work beside the strongest proc buff on
+	// its bearer, which alone works of the rest (the proc effect's "stacks":
+	// procpick.go); a weapon's form's (weaponproc.go)
+	ProcStacks bool
 	// ProcChanceFrom and ProcChanceMost are its proc's chance by its bearer's DEX in place of ProcChance (a form's of
 	// a weapon whose chance DEX raises: WeaponProc.ChanceFrom), 0 none
 	ProcChanceFrom, ProcChanceMost int
@@ -319,6 +327,10 @@ type SpellDef struct {
 	RaceFaction bool
 	Duration    time.Duration // 0: it all happens when it lands
 	Harmful     bool
+	// NoSocial: landing on a creature (or resisted by it) calls none of its own to its help
+	// (socialaggro.go): the necromancer's taps single-pull one out of a pack (jibrish
+	// 2026-12-07, board jib #1254 item 44; Live petition 5872)
+	NoSocial bool
 	// Pet is the creature a summoning line names ("Summons an Iron Golem to
 	// your defense": "iron golem"), "" when it names none ("Summons a pet").
 	Pet string

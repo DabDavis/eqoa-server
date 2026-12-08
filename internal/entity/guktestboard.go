@@ -52,6 +52,23 @@ func (w *World) IsGukTestBoard(id EntityID) bool {
 	return id != 0 && id == w.gukTestBoard && w.NPCs[id] != nil
 }
 
+// Apply the test encounter's HP after the class template has rounded its figure.
+func (n *NPC) gukTestMaxHP(normal int) int {
+	if !n.gukTest || n.stepPlaced {
+		return normal
+	}
+	switch n.CopyOf {
+	case shutakiRow:
+		return (5*normal + 1) / 2
+	case gukAssassinRow:
+		if n.shadowOf != nil {
+			return assassinShadowHP
+		}
+		return 100_000
+	}
+	return normal
+}
+
 // Additional loot is only rolled by the Shutaki spawned by the test board.
 func (n *NPC) GukTestLootKey() string {
 	if n.isTestShutaki() {

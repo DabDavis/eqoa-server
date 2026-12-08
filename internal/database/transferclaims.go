@@ -107,7 +107,8 @@ func (c TransferClaims) Empty() bool {
 
 // ParseTransferClaims reads a claims column ("" is none), its shape checked:
 // a known line, positive quest ids, a pick's step from 1 and option from 0 to
-// MaxStepOptions-1, each quest and each step's pick once, within the limits.
+// MaxForStepOptions-1 (a path reward's choice keeps that many), each quest and
+// each step's pick once, within the limits.
 func ParseTransferClaims(s string) (TransferClaims, error) {
 	var c TransferClaims
 	if strings.TrimSpace(s) == "" {
@@ -151,7 +152,7 @@ func (c TransferClaims) normal() (TransferClaims, error) {
 	picked := map[[2]int]bool{}
 	var picks []ClaimPick
 	for _, p := range c.Picks {
-		if p.Quest <= 0 || p.Step < 1 || p.Option < 0 || p.Option >= MaxStepOptions {
+		if p.Quest <= 0 || p.Step < 1 || p.Option < 0 || p.Option >= MaxForStepOptions {
 			return TransferClaims{}, fmt.Errorf("no option %d of quest %d's step %d", p.Option, p.Quest, p.Step)
 		}
 		if k := [2]int{p.Quest, p.Step}; !picked[k] {

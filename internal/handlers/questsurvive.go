@@ -134,7 +134,7 @@ func (q *QuestEngine) keepSpawnsLocked(p *entity.Player, c *questChar, qu *datab
 		}
 		if stand < n {
 			log.Printf("Quests: %q step %d: %d of %d %q stand for %s; more come", qu.Name, st.Step, stand, n, e.NPC, p.Name)
-			q.spawnSomeLocked(p, c, qu, st.Step, e, stand, n, n)
+			q.spawnSomeLocked(p, c, qu, st.Step, e, stand, n, n, false)
 		}
 	}
 }

@@ -17,6 +17,10 @@ const (
 	HeroicTeleportSeconds = 2
 	heroicMarksSource     = "heroic raid marks"
 	heroicRingIcon        = -1505803670 // the Forgefire rings' (0xA63F426A)
+	// HeroicRelicHours is how long a relic's Use keeps its effect on (its buff spell)
+	HeroicRelicHours    = 1
+	heroicBuffIconColor = -1809115846 // a self buff's, as Fervor's and the rogues' Night lines have it
+	heroicRingSlot      = 8           // the relics' wear slot before they became Uses
 )
 
 // HeroicRole describes a currency and one physical reward for a class mask.
@@ -28,6 +32,7 @@ type HeroicRole struct {
 	RelicID          int         `json:"relic_id"`
 	RelicName        string      `json:"relic_name"`
 	RelicDescription string      `json:"relic_description"`
+	BuffSpell        int         `json:"buff_spell"` // what the relic's Use casts on its user: HeroicRelicHours of its effect
 	AttackChance     int         `json:"attack_chance"`
 	AttackDamage     int         `json:"attack_damage"`
 	SpellChance      int         `json:"spell_chance"`
@@ -41,6 +46,7 @@ type HeroicRole struct {
 // actual components from the character's inventory.
 type HeroicMarkSet struct {
 	Boss, Name, Element string
+	BuffIcon            int    `json:"buff_icon"` // its relics' buffs' icon
 	Board               string // the raid board that spends its marks
 	DropCount           int    `json:"drop_count"` // total drops, including guaranteed marks
 	DropsPerRole        int    `json:"drops_per_role"`
@@ -136,6 +142,18 @@ func HeroicPersonalPattern(id int) bool {
 	return false
 }
 
+// HeroicRelicOfBuff is the role and element of the relic whose Use casts spell.
+func HeroicRelicOfBuff(spell int) (HeroicRole, string, bool) {
+	for _, set := range heroicMarkSets {
+		for _, role := range set.Roles {
+			if role.BuffSpell != 0 && role.BuffSpell == spell {
+				return role, set.Element, true
+			}
+		}
+	}
+	return HeroicRole{}, "", false
+}
+
 func HeroicRelicOf(id int) (HeroicRole, string, bool) {
 	for _, set := range heroicMarkSets {
 		for _, role := range set.Roles {
@@ -147,13 +165,14 @@ func HeroicRelicOf(id int) (HeroicRole, string, bool) {
 	return HeroicRole{}, "", false
 }
 
-// HeroicRelicFor is the role of the one worn relic that works for a class, and
-// its element; the zero role when none does. Relics never stack: of those of
-// the class's own role, on whichever fingers, the set listed last wins.
-func HeroicRelicFor(class int, worn []int) (HeroicRole, string) {
+// HeroicRelicFor is the role of the one relic buff on a player that works for its
+// class, and its element; the zero role when none does. spells are the IDs of the
+// effects on it. Relics never stack: of the buffs of the class's own role, the
+// set listed last wins.
+func HeroicRelicFor(class int, spells []int) (HeroicRole, string) {
 	for i := len(heroicMarkSets) - 1; i >= 0; i-- {
 		set := &heroicMarkSets[i]
-		if role := set.RoleFor(class); role != nil && slices.Contains(worn, role.RelicID) {
+		if role := set.RoleFor(class); role != nil && role.BuffSpell != 0 && slices.Contains(spells, role.BuffSpell) {
 			return *role, set.Element
 		}
 	}
@@ -210,9 +229,7 @@ func (db *SQLiteDB) InstallHeroicMarks() error {
 			if err := ensureHeroicItem(tx, &mark, installed); err != nil {
 				return err
 			}
-			relic := heroicItem(role.RelicID, role.RelicName, role.RelicDescription, role.Classes)
-			relic.EquipSlot, relic.Lore, relic.ItemIcon = 8, 1, heroicRingIcon // ring
-			if err := ensureHeroicItem(tx, &relic, installed); err != nil {
+			if err := installHeroicRelic(tx, &set, &role, installed); err != nil {
 				return err
 			}
 		}
@@ -229,6 +246,62 @@ func (db *SQLiteDB) InstallHeroicMarks() error {
 	}
 	return tx.Commit()
 }
+
+// installHeroicRelic stages a relic: an item worn nowhere whose Use casts its
+// buff (itemspell, with no charges: never spent), and the buff, a self spell of
+// HeroicRelicHours with nothing else in its line. The relics were rings worn on
+// a finger until 2026-12-05: a ring's record of ours becomes the Use, and any
+// copy worn comes off into its pack (this runs at the start, with nobody in).
+func installHeroicRelic(tx *sql.Tx, set *HeroicMarkSet, role *HeroicRole, installed bool) error {
+	if role.BuffSpell == 0 {
+		return fmt.Errorf("heroic relic %d has no buff spell", role.RelicID)
+	}
+	relic := heroicItem(role.RelicID, role.RelicName, role.RelicDescription, role.Classes)
+	relic.Lore, relic.ItemIcon = 1, heroicRingIcon // its old ring's look
+	relic.ProcAnim = ItemTypeGem                   // a Use (the Bridge Stone's: at 0 CLIENT offers none)
+	if _, err := tx.Exec(`UPDATE itempattern SET equipslot = ?, procanim = ?, itemdesc = ?
+		WHERE patternid = ? AND equipslot = ? AND itemname = ?`,
+		relic.EquipSlot, relic.ProcAnim, relic.ItemDesc, relic.PatternID, heroicRingSlot, relic.ItemName); err != nil {
+		return fmt.Errorf("heroic relic %d: %w", relic.PatternID, err)
+	}
+	if _, err := tx.Exec(`UPDATE charinventory SET equiploc = -1 WHERE patternid = ? AND equiploc >= 0`, relic.PatternID); err != nil {
+		return fmt.Errorf("heroic relic %d taken off: %w", relic.PatternID, err)
+	}
+	if err := ensureHeroicItem(tx, &relic, installed); err != nil {
+		return err
+	}
+	// the buff is new to a set put in before: a spell of another name at its ID
+	// is refused whether or not the set is in, or the relic would cast that
+	if _, err := tx.Exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime,
+		power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+		VALUES (?,1,0,0,0,0,0,?,?,0,0,0,?,?)
+		ON CONFLICT(spellid) DO UPDATE SET spelldesc=excluded.spelldesc
+		WHERE spellpattern.spellname=excluded.spellname AND spellpattern.scope=0`,
+		role.BuffSpell, heroicBuffIconColor, set.BuffIcon, role.RelicName, role.RelicDescription); err != nil {
+		return fmt.Errorf("heroic buff %d: %w", role.BuffSpell, err)
+	}
+	var name string
+	var scope int
+	if err := tx.QueryRow(`SELECT spellname, scope FROM spellpattern WHERE spellid = ?`, role.BuffSpell).Scan(&name, &scope); err != nil {
+		return fmt.Errorf("heroic buff %d: %w", role.BuffSpell, err)
+	}
+	if name != role.RelicName || scope != 0 {
+		return fmt.Errorf("heroic buff %d conflicts with spell %q", role.BuffSpell, name)
+	}
+	res, err := tx.Exec(`INSERT INTO spelleffect (spellid,line,fxdict,source) VALUES (?,?,0,?)
+		ON CONFLICT(spellid) DO UPDATE SET line=excluded.line WHERE spelleffect.source=excluded.source`,
+		role.BuffSpell, HeroicRelicLine(), heroicMarksSource)
+	if err := heroicInstalled(res, err, fmt.Sprintf("buff %d's effect", role.BuffSpell), false); err != nil {
+		return err
+	}
+	res, err = tx.Exec(`INSERT INTO itemspell (patternid,spellid,source) VALUES (?,?,?)
+		ON CONFLICT(patternid) DO UPDATE SET spellid=excluded.spellid WHERE itemspell.source=excluded.source`,
+		role.RelicID, role.BuffSpell, heroicMarksSource)
+	return heroicInstalled(res, err, fmt.Sprintf("relic %d's Use", role.RelicID), false)
+}
+
+// HeroicRelicLine is a relic buff's spell line: on its user, for its time.
+func HeroicRelicLine() string { return fmt.Sprintf("Self, %d hour", HeroicRelicHours) }
 
 func heroicItem(id int, name, description string, classes int) ItemPatternRecord {
 	return ItemPatternRecord{

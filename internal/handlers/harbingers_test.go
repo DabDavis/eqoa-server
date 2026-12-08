@@ -203,7 +203,90 @@ func TestHarbingersViceroyEncounter(t *testing.T) {
 	}
 }
 
-// A hail and no Dark Templar: 15 minutes on the waves are gone and the General can be hailed again.
+// During the Viceroy's fight a talk to him (named as the General) or to the General hidden
+// meanwhile begins no waves. Waves a GM begins then end at his death, their Assassin and
+// Templars too, and the General does not stand again once the isle empties: a new attempt
+// needs the gems at the post again.
+func TestHarbingersViceroyFightBeginsNoWaves(t *testing.T) {
+	w := newTrigWorld(t)
+	hbSet(w)
+	rs, rp := w.join(10, "Raider", 4455, 6460, 5)
+	if _, err := w.e.FireNamed("Khalimet's General", TriggerFirer{Name: rp.Name, Sess: rs, Player: rp, Quiet: true}); err != nil {
+		t.Fatal(err)
+	}
+	general := w.first("Khal Viceroy")
+	if !w.e.Talk(rs, rp, general) {
+		t.Fatal("the General's hail started nothing")
+	}
+	w.e.rand = func() float64 { return 0.01 }
+	w.hbKill("Khal Assassin")
+	w.at(31 * time.Second)
+	w.hbKill("Khal Dark Templar")
+	w.at(32 * time.Second)
+	var foe *entity.NPC
+	for _, s := range w.spawned() {
+		if s.Name == "Khal Viceroy" && s.ServerID != general.ServerID {
+			foe = s
+		}
+	}
+	if foe == nil || !foe.EventAggro {
+		t.Fatalf("no hostile Viceroy: %+v", foe)
+	}
+	// talks during his fight
+	w.e.Talk(rs, rp, foe)
+	w.e.Talk(rs, rp, general)
+	w.at(33 * time.Second)
+	w.at(46 * time.Second)
+	if n := w.alive("Khal Assassin") + w.alive("Khal Assault Infantry"); n != 0 {
+		t.Fatalf("a talk during his fight began the waves again: %d Assassins and infantry", n)
+	}
+	// waves begun anyway (a GM's firing), an Assassin's death bringing both Templars
+	if _, err := w.e.FireNamed("Khal Viceroy", TriggerFirer{Name: rp.Name, Sess: rs, Player: rp, Quiet: true}); err != nil {
+		t.Fatal(err)
+	}
+	w.at(47 * time.Second)
+	w.at(60 * time.Second)
+	if w.alive("Khal Assault Infantry") == 0 || w.alive("Khal Assassin") != 1 {
+		t.Fatalf("the GM's waves: %d infantry, %d Assassins", w.alive("Khal Assault Infantry"), w.alive("Khal Assassin"))
+	}
+	w.hbKill("Khal Assassin")
+	w.at(61 * time.Second)
+	w.at(92 * time.Second)
+	if w.alive("Khal Dark Templar") != 1 {
+		t.Fatalf("%d Dark Templars from the late Assassin, want 1", w.alive("Khal Dark Templar"))
+	}
+	// his death: everything of theirs gone at once
+	w.kill(foe)
+	w.at(93 * time.Second)
+	for _, n := range []string{"Khal Assault Infantry", "Khal Elite Infantry", "Khal Cavalry", "Khal Berserker",
+		"Khal Assassin", "Khal War Templar", "Khal Dark Templar"} {
+		if k := w.alive(n); k != 0 {
+			t.Errorf("%d %s left at the Viceroy's death", k, n)
+		}
+	}
+	for _, r := range w.e.Runs() {
+		if r.Name != "Khal Viceroy Wakes" && r.Name != "Khalimet's General" { // the hidden General's, until the port
+			t.Errorf("%s's run outlived his death", r.Name)
+		}
+	}
+	// the docks, then the isle empty past the waves' five minutes: no General
+	w.at(274 * time.Second)
+	if rp.World != 0 {
+		t.Fatalf("the raid was not sent to Freeport's docks: world %d", rp.World)
+	}
+	for s := 300; s <= 900; s += 30 {
+		w.at(time.Duration(s) * time.Second)
+	}
+	if n := w.alive("Khal Viceroy"); n != 0 {
+		t.Fatalf("%d Viceroys stand after his death: a hail no gems paid for", n)
+	}
+	if runs := w.e.Runs(); len(runs) != 0 {
+		t.Fatalf("runs left after the end: %+v", runs)
+	}
+}
+
+// A late hail without a Dark Templar can outlast the original General's own spawn.
+// The wave timeout must replace him before the raid can retry.
 func TestHarbingersRunOutStandsTheGeneralAgain(t *testing.T) {
 	w := newTrigWorld(t)
 	hbSet(w)
@@ -212,24 +295,62 @@ func TestHarbingersRunOutStandsTheGeneralAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	general := w.first("Khal Viceroy")
-	w.e.Talk(rs, rp, general)
+	w.at(30 * time.Second)
+	if !w.e.Talk(rs, rp, general) {
+		t.Fatal("the General's first hail started nothing")
+	}
 	if w.e.Talk(rs, rp, general) {
 		t.Fatal("a second hail during the run started another")
 	}
-	for s := 1; s <= 902; s += 30 {
+	for s := 31; s <= 7231; s += 30 {
 		w.at(time.Duration(s) * time.Second)
 	}
-	w.at(903 * time.Second)
+	w.at(7232 * time.Second)
 	for _, n := range []string{"Khal Assault Infantry", "Khal Elite Infantry", "Khal Cavalry", "Khal Assassin", "Khal Berserker"} {
 		if k := w.alive(n); k != 0 {
 			t.Errorf("%d %s left after the run ran out", k, n)
 		}
 	}
 	if w.alive("Khal Viceroy") != 1 {
-		t.Fatalf("the General is gone with the run: %d", w.alive("Khal Viceroy"))
+		t.Fatalf("the General after the waves expired: %d", w.alive("Khal Viceroy"))
+	}
+	replacement := w.first("Khal Viceroy")
+	if replacement.ServerID == general.ServerID || replacement.NPCType&0x80 == 0 {
+		t.Fatal("the wave timeout did not stand a new neutral General")
+	}
+	if !w.e.Talk(rs, rp, replacement) {
+		t.Fatal("the General cannot be hailed again after a run without a kill")
+	}
+}
+
+func TestHarbingersBossTimeoutRestandsGeneral(t *testing.T) {
+	w := newTrigWorld(t)
+	hbSet(w)
+	rs, rp := w.join(10, "Raider", 4455, 6460, 5)
+	if _, err := w.e.FireNamed("Khalimet's General", TriggerFirer{Name: rp.Name, Sess: rs, Player: rp, Quiet: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !w.e.Talk(rs, rp, w.first("Khal Viceroy")) {
+		t.Fatal("the General's first hail started nothing")
+	}
+	w.e.rand = func() float64 { return 0.01 }
+	w.hbKill("Khal Assassin")
+	w.at(31 * time.Second)
+	w.hbKill("Khal Dark Templar")
+	w.at(32 * time.Second)
+	w.at(7232 * time.Second)
+	w.at(7233 * time.Second)
+
+	general := w.first("Khal Viceroy")
+	if general == nil || general.NPCType&0x80 == 0 || w.alive("Khal Viceroy") != 1 {
+		t.Fatalf("boss timeout did not restore exactly one neutral General: %+v", general)
+	}
+	w.at(7500 * time.Second)
+	if rp.World != 5 {
+		t.Fatal("the boss timeout used the victory port")
 	}
 	if !w.e.Talk(rs, rp, general) {
-		t.Fatal("the General cannot be hailed again after a run without a kill")
+		t.Fatal("the neutral General cannot start a retry after the boss timeout")
 	}
 }
 

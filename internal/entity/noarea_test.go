@@ -46,14 +46,14 @@ func TestGukShadowSurvivesAreaSpell(t *testing.T) {
 		boss := r.creature(2001, "froglok assassin", 1020, 1000)
 		image := r.creature(2002, boss.Name, 1020, 1010)
 		image.shadowOf = boss
-		image.HP, image.MaxHP = 1, 1
+		image.HP, image.MaxHP = assassinShadowHP, assassinShadowHP
 		target := boss
 		if aimAtImage {
 			target = image
 		}
 		before := boss.HP
 		r.cast(t, fireStorm(), target.ServerID)
-		if image.HP != 1 || image.Dead || boss.HP >= before {
+		if image.HP != assassinShadowHP || image.Dead || boss.HP >= before {
 			t.Fatalf("aimed at image %v: image HP %d, boss HP %d/%d", aimAtImage, image.HP, boss.HP, before)
 		}
 	}

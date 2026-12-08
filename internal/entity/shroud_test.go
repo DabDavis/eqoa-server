@@ -181,7 +181,7 @@ func TestAProcsHealIsSeenAtFullHealth(t *testing.T) {
 	p.Effects = []*ActiveEffect{{Name: "Spirit Shield", Until: now.Add(time.Hour), Rules: EffectRules{ProcHeal: 52, ProcHealDef: true}}}
 	full()
 	r.w.mu.Lock()
-	r.w.procHealsLocked(p, guard, true, now)
+	r.w.procHealsLocked(p, p.Effects, guard, true, now)
 	r.w.mu.Unlock()
 	healed("a defensive heal proc", 52)
 

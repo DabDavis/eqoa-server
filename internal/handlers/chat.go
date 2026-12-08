@@ -482,6 +482,13 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
+	// /mastery <name or id> [rank] (or #mastery; a PS2's "/t mastery ...", below): a
+	// mastery's ranks bought at once after one Yes, everyone's (cmrun.go)
+	if word, rest, _ := strings.Cut(message, " "); masteryRunLine(word) && h.cm != nil {
+		h.cm.RunCommand(sess, player, rest)
+		return
+	}
+
 	// /bank [page | next | prev] (or #bank; a PS2's "/t bank ...", below): the page
 	// of the account's bank shown, with world.account_bank (accountbank.go)
 	if word, rest, _ := strings.Cut(message, " "); bankPageWord(word) && database.AccountBankOn() {
@@ -686,6 +693,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// character's (combatrecord.go); more than a name is a tell
 		if strings.EqualFold(name, "record") && !strings.ContainsAny(strings.TrimSpace(body), " \t") {
 			recordCommand(h.gameWorld, sess, player, body)
+			return
+		}
+		// and /mastery (cmrun.go): "/t mastery <name or id> [rank]", alone its usage
+		if strings.EqualFold(name, masteryRunWord) && h.cm != nil {
+			h.cm.RunCommand(sess, player, body)
 			return
 		}
 		if wager, ok := duelTell(body); ok {
@@ -1503,15 +1515,18 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 			log.Printf("GM: %s test mode %v", player.Name, on)
 		}
 
-	case "#tankprofile1", "#tankprofile2", "#tankprofile3":
-		// #tankprofile1-3: a toggle: AGI 400 and AC 1000, 2000 or 3000,
-		// whatever is worn (entity/gmchannel.go; petition 1272)
-		n := int(parts[0][len(parts[0])-1] - '0')
+	case "#tankprofile1", "#tankprofile2", "#tankprofile3", "#tankprofile4", "#tankprofile5":
+		n := int(cmd[len(cmd)-1] - '0')
 		if now, ok := h.gameWorld.SetTankProfile(player.ServerID, n); ok {
 			if now == 0 {
-				h.gmReply(sess, "Tank profile off: your own AGI and AC again.")
+				h.gmReply(sess, "Tank profile off. Your usual stats apply.")
 			} else {
-				h.gmReply(sess, fmt.Sprintf("Tank profile %d on: AGI %d and AC %d. %s again to end it.", now, entity.GMTankAgi, entity.GMTankAC*now, parts[0]))
+				agi, ac, resist := entity.TankProfileStats(now)
+				stats := fmt.Sprintf("AGI %d and AC %d", agi, ac)
+				if resist != 0 {
+					stats += fmt.Sprintf(", all resists %d", resist)
+				}
+				h.gmReply(sess, fmt.Sprintf("Tank profile %d on: %s. %s again to end it.", now, stats, parts[0]))
 			}
 			log.Printf("GM: %s tank profile %d", player.Name, now)
 		}
@@ -2040,6 +2055,8 @@ var gmHelpLines = []string{
 	"  #review approve | deny [n ...] - make them real, or drop them (all, or those of the list's numbers); #review close",
 	"  #testmode - toggle: you take every hit in full and cannot die (1 HP left)",
 	"  #tankprofile1 / 2 / 3 - toggle: AGI 400 and AC 1000 / 2000 / 3000",
+	"  #tankprofile4 - toggle AGI 400 and AC 4000",
+	"  #tankprofile5 - toggle AGI 600, AC 7000 and all resists 315",
 	"  #hp <cur> [max] - set HP",
 	"  #tunar <amt> - set gold",
 	"  #template [player] - level 60, every spell of your class, 1,000,000 tunar, the best gear you may wear (another's: normal class abilities, no mastery points)",

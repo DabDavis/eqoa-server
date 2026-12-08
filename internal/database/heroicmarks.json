@@ -3,6 +3,7 @@
     "boss": "mythic_nagafen",
     "name": "Lord Nagafen",
     "board": "Heroic Raids",
+    "buff_icon": -466420384,
     "element": "fire",
     "drop_count": 8,
     "drops_per_role": 2,
@@ -25,8 +26,9 @@
         "mark_id": 995301,
         "mark_name": "Nagafen's Mark of Steel",
         "relic_id": 995305,
+        "buff_spell": 789903,
         "relic_name": "Nagafen's Steelfire Ring",
-        "relic_description": "Your landed auto attacks have a 25% chance to add the threat of Bait.",
+        "relic_description": "Use for 1 hour: landed auto attacks have a 25% chance to add the threat of Bait.",
         "attack_chance": 25,
         "taunts": {"0": 1608, "2": 675, "3": 1608}
       },
@@ -36,8 +38,9 @@
         "mark_id": 995302,
         "mark_name": "Nagafen's Mark of Brawn",
         "relic_id": 995306,
+        "buff_spell": 789904,
         "relic_name": "Nagafen's Emberblade Ring",
-        "relic_description": "Your landed auto attacks have a 25% chance to deal 25 fire damage.",
+        "relic_description": "Use for 1 hour: landed auto attacks have a 25% chance to deal 25 fire damage.",
         "attack_chance": 25,
         "attack_damage": 25
       },
@@ -47,8 +50,9 @@
         "mark_id": 995303,
         "mark_name": "Nagafen's Mark of Wisdom",
         "relic_id": 995307,
+        "buff_spell": 789905,
         "relic_name": "Nagafen's Hearthfire Ring",
-        "relic_description": "Your heals gain 5% of your charisma.",
+        "relic_description": "Use for 1 hour: your heals gain 5% of your charisma.",
         "heal_charisma_pct": 5
       },
       {
@@ -57,8 +61,9 @@
         "mark_id": 995304,
         "mark_name": "Nagafen's Mark of Intellect",
         "relic_id": 995308,
+        "buff_spell": 789906,
         "relic_name": "Nagafen's Wildfire Ring",
-        "relic_description": "Your damaging spells have a 50% chance to deal 75 fire damage on landing.",
+        "relic_description": "Use for 1 hour: damaging spells have a 50% chance to deal 75 fire damage on landing.",
         "spell_chance": 50,
         "spell_damage": 75
       }
@@ -68,6 +73,7 @@
     "boss": "mythic_sky_twins",
     "name": "Sky Twins",
     "board": "Test Heroic Raids",
+    "buff_icon": -1265863830,
     "element": "lightning",
     "drop_count": 5,
     "drops_per_role": 1,
@@ -90,8 +96,9 @@
         "mark_id": 995310,
         "mark_name": "Sky Twins' Mark of Steel",
         "relic_id": 995314,
+        "buff_spell": 789907,
         "relic_name": "Sky Twins' Steelstorm Ring",
-        "relic_description": "Your landed auto attacks have a 25% chance to add the threat of Bait. Does not stack with other raid rings.",
+        "relic_description": "Use for 1 hour: landed auto attacks have a 25% chance to add the threat of Bait. Does not stack with other raid rings.",
         "attack_chance": 25,
         "taunts": {"0": 1608, "2": 675, "3": 1608}
       },
@@ -101,8 +108,9 @@
         "mark_id": 995311,
         "mark_name": "Sky Twins' Mark of Brawn",
         "relic_id": 995315,
+        "buff_spell": 789908,
         "relic_name": "Sky Twins' Stormblade Ring",
-        "relic_description": "Your landed auto attacks have a 25% chance to deal 25 lightning damage. Does not stack with other raid rings.",
+        "relic_description": "Use for 1 hour: landed auto attacks have a 25% chance to deal 25 lightning damage. Does not stack with other raid rings.",
         "attack_chance": 25,
         "attack_damage": 25
       },
@@ -112,8 +120,9 @@
         "mark_id": 995312,
         "mark_name": "Sky Twins' Mark of Wisdom",
         "relic_id": 995316,
+        "buff_spell": 789909,
         "relic_name": "Sky Twins' Stormheart Ring",
-        "relic_description": "Your heals gain 5% of your charisma. Does not stack with other raid rings.",
+        "relic_description": "Use for 1 hour: your heals gain 5% of your charisma. Does not stack with other raid rings.",
         "heal_charisma_pct": 5
       },
       {
@@ -122,8 +131,9 @@
         "mark_id": 995313,
         "mark_name": "Sky Twins' Mark of Intellect",
         "relic_id": 995317,
+        "buff_spell": 789910,
         "relic_name": "Sky Twins' Wildstorm Ring",
-        "relic_description": "Your damaging spells have a 50% chance to deal 75 lightning damage on landing. Does not stack with other raid rings.",
+        "relic_description": "Use for 1 hour: damaging spells have a 50% chance to deal 75 lightning damage on landing. Does not stack with other raid rings.",
         "spell_chance": 50,
         "spell_damage": 75
       }

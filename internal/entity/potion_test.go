@@ -80,6 +80,7 @@ func TestPotionEffectRead(t *testing.T) {
 // does nothing.
 func TestDraughtTurnsHealthIntoPower(t *testing.T) {
 	c := newCaster(t)
+	c.p.Int = 0
 	c.p.Power = 100
 	if r := c.use(t, draught(), 0, 0); r != "" {
 		t.Fatalf("refused: %q", r)

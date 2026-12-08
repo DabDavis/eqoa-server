@@ -223,12 +223,18 @@ type NPC struct {
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
+	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
+	// for its pre-pull potion; cleared when weakened or when engaged.
+	questWeakenHP int
+	// questWeakened: its pre-pull potion took (WeakenQuestSpawn), so a later
+	// carrier is told so rather than nothing.
+	questWeakened bool
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
 	EventAggro   bool
 	buggupShell  bool
 	shutakiMist  bool
-	shadowOf     *NPC // one-hit image of the heroic Guk assassin
+	shadowOf     *NPC // image of the heroic Guk assassin
 	gukTest      bool // spawned in the test board instance
 	gukProtected bool // held passive and unattackable while its instance's Guk ward stands
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
@@ -395,6 +401,12 @@ type NPC struct {
 	// lootSeed is a copy's or a temporary's own loot seed (spawnloot.go), 0 until
 	// asked: a row's comes of the world's salt, its id and spawnGen
 	lootSeed uint64
+	// lootAsk is this spawn's ask for its loot and, once rolled, the loot
+	// (spawnlook.go); nil for a creature that shows its kit as it is. lootShown
+	// is the hands (heldPrimary ...) whose look that loot set, and lootWithout
+	// those of them its kit's roll had left empty
+	lootAsk                *spawnLootAsk
+	lootShown, lootWithout uint8
 
 	// sheet is a workbook pet's petstats row (petstats.go), nil for every
 	// other NPC

@@ -29,8 +29,10 @@ import (
 // step done before picks were kept is read off what the book and the pack hold
 // (inferPick). A spell another quest the character keeps gives (the 60 epics
 // offer the 49 paths' other abilities), or that a merchant sells as a scroll,
-// stays. No pick here decides another level's options: each reward quest
-// offers every option, and the 30/40/49 group is the character's city's.
+// stays. A pick changed here changes no other level's options but the level 49
+// and 60 rewards', which ask what the level 20, 30 and 40 picks earned
+// (questpathoptions.go, jibrish 2026-12-07), as does a change of one of those
+// rewards' picks here; the 30/40/49 group is the character's city's.
 
 // The import keys of the quests that ask a path's pick.
 var (

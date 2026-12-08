@@ -755,3 +755,44 @@ func TestATriggerSpawnPatrols(t *testing.T) {
 		t.Fatal("pingpong with no patrol passed its checks")
 	}
 }
+
+// A visual step with pc_only is an extra visual (entity/extrafx.go): played on
+// each player it reaches, it is sent only to the clients playing more than the
+// game's 24 at once, never to a PS2. The control: the same step without it
+// reaches both.
+func TestTriggerVisualPCOnly(t *testing.T) {
+	w := newTrigWorld(t)
+	w.gs.SetPlayerObjectID(0x3001) // the GM's client: a PS2, never answered
+	w.ps.SetPlayerObjectID(0x3002) // the player's: a PC at the default 64
+	w.ps.SetSpellFX(64)
+	for _, c := range []struct {
+		steps    string
+		gm, near int
+	}{
+		{`[{"do":"visual","fx":"0x1DAEB5B6","seconds":1,"pc_only":true}]`, 0, 1},
+		{`[{"do":"visual","fx":"0x1DAEB5B6","seconds":1}]`, 1, 1},
+	} {
+		w.set(1, "Sparks", "near", 0, c.steps)
+		w.clear()
+		if _, err := w.fire(1); err != nil {
+			t.Fatal(err)
+		}
+		gm, near := sentAll(w.gs, protocol.OpcodeCastingCombat), sentAll(w.ps, protocol.OpcodeCastingCombat)
+		if len(gm) != c.gm || len(near) != c.near {
+			t.Errorf("%s: the GM (a PS2) was sent %d, the player (a PC) %d; want %d and %d", c.steps, len(gm), len(near), c.gm, c.near)
+		}
+		for _, b := range near {
+			if len(b) < 4 || binary.LittleEndian.Uint32(b) != 0x3002 || binary.LittleEndian.Uint32(b[len(b)-4:]) != 0x1DAEB5B6 {
+				t.Errorf("%s: the player was sent %x", c.steps, b)
+			}
+		}
+	}
+	// a pc_only step is saved as written
+	var steps []database.TriggerStep
+	if err := json.Unmarshal([]byte(`[{"do":"visual","fx":"0x1DAEB5B6","pc_only":true}]`), &steps); err != nil || !steps[0].PCOnly {
+		t.Fatalf("read %+v %v", steps, err)
+	}
+	if got := database.FormatTriggerSteps(steps); !strings.Contains(got, `"pc_only":true`) {
+		t.Fatalf("written %s", got)
+	}
+}

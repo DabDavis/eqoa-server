@@ -58,8 +58,7 @@ import (
 //     closed again, the guard and the pools gone. His death completes the instance, once, and locks it to those
 //     in the fight until it closes (raidclose.go).
 //
-// A restart that keeps the sessions (keepdungeon.go) keeps an instance's completion; a pull under way is put back to
-// staging as a wipe would (its clocks, the guard and the pools are not written down), the boss at full health.
+// A restart that keeps the sessions pauses the encounter and restores its progress (keepraidencounter.go).
 
 // EncounterMythicNagafen is the dungeon recipe's "encounter" for this fight.
 const EncounterMythicNagafen = "mythic_nagafen"
@@ -366,6 +365,11 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 		w.openBuggupLocked(in)
 		w.openShutakiLocked(in)
 	}
+	w.openRaidEncounterLocked(in)
+}
+
+func (w *World) openRaidEncounterLocked(in *dungeonInst) {
+	d := &w.dungeons.defs[in.def]
 	if strings.EqualFold(d.Encounter, EncounterMythicSkyTwins) {
 		w.skyTwinsOpenLocked(in)
 		return
@@ -561,6 +565,9 @@ func (w *World) mythicPullLocked(f *mythicFight, now time.Time) {
 	f.nextBreath = now.Add(mythicBreathFirst)
 	f.nextHeat = now.Add(mythicHeatEvery)
 	f.nextBrand = time.Time{}
+	if f.gates >= mythicBrandGate {
+		f.nextBrand = now.Add(mythicBrandFirst)
+	}
 	f.noneSince, f.idleSince = time.Time{}, time.Time{}
 	w.mythicTellLocked(f, mythicLinePull, mythicWarnRGB)
 	log.Printf("Mythic: instance %d pulled", f.inst)
@@ -601,7 +608,7 @@ func (w *World) mythicHoldsLocked(npc *NPC, now time.Time) bool {
 // his run to his spawn (mythicOpeningStepLocked).
 func (w *World) mythicGateLocked(f *mythicFight, boss *NPC, now time.Time) {
 	f.phase = mythicGate
-	if !f.breathImpact.IsZero() || !f.beamUntil.IsZero() || f.brandOn != 0 {
+	if !f.breathImpact.IsZero() || !f.beamUntil.IsZero() || !f.brandImpact.IsZero() {
 		w.mythicTellLocked(f, mythicLineDropped, mythicInfoRGB)
 	}
 	w.mythicDropBreathLocked(f)
@@ -1101,7 +1108,7 @@ func (w *World) mythicHurtMercLocked(boss *NPC, m *NPC, n int, what string) {
 // mythicBrandStepLocked starts warnings after the 50% gate on a player other than the tank,
 // its burst due a pool where its player stands.
 func (w *World) mythicBrandStepLocked(in *dungeonInst, f *mythicFight, boss *NPC, now time.Time) {
-	if f.brandOn != 0 {
+	if !f.brandImpact.IsZero() {
 		if p := w.Players[f.brandOn]; p != nil && p.World == f.world && p.Instance == f.inst && !p.IsDead() {
 			f.brandX, f.brandY, f.brandZ = p.X, p.Y, p.Z // where it bursts: where its player stands
 		}
@@ -1346,16 +1353,14 @@ func (w *World) MythicStateOf(inst uint32) (MythicState, bool) {
 	return st, true
 }
 
-// encounterRestoreLocked gives an instance made again after a restart its fight (keepdungeon.go): completed as it
-// was, else at staging with the boss at full health (a pull under way is not carried). Must be called with the lock
-// held.
-func (w *World) encounterRestoreLocked(in *dungeonInst, done bool, now time.Time) {
-	w.encounterOpenLocked(in, now)
+// Bind the restored NPCs before the sessions are rebuilt. Apply the active
+// encounter state once its player targets are available (keepdungeon.go).
+func (w *World) bindKeptRaidLocked(in *dungeonInst, k *KeptDungeonInst, legacy bool) {
+	w.openRaidEncounterLocked(in)
 	if f := in.skyTwins; f != nil {
-		if done {
-			f.completed = true
-		} else {
-			w.skyTwinsResetLocked(in)
+		f.completed = k.Done
+		if legacy && !k.Done {
+			w.restoreLegacyTwinsLocked(in, f, k.Creatures)
 		}
 		return
 	}
@@ -1364,16 +1369,14 @@ func (w *World) encounterRestoreLocked(in *dungeonInst, done bool, now time.Time
 		return
 	}
 	boss := w.NPCs[f.boss]
-	if done || boss != nil && boss.Dead {
+	if k.Done || boss != nil && boss.Dead {
 		f.completed, f.phase = true, mythicDone
-		return
-	}
-	if boss == nil {
-		return // no boss made again (its row gone): no fight
-	}
-	if boss.HP < boss.MaxHP || boss.CurrentEnemy != 0 {
-		w.respawnNPCLocked(boss)
-		log.Printf("Mythic: instance %d made again at staging: the boss back at full health", in.id)
+	} else if legacy && boss != nil {
+		// Old snapshots contain HP only. A threshold strictly above that HP
+		// was already released, since damage is capped at an unreleased gate.
+		for f.gates < len(mythicGates) && boss.HP < mythicThreshold(boss, f.gates) {
+			f.gates++
+		}
 	}
 }
 

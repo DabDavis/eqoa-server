@@ -108,7 +108,7 @@ func (h *InteractHandler) answerHeroicMarkShop(sess *session.Session, p *entity.
 // character has one from each boss, then what it does. The box shows
 // questAskChars of it, so the rule comes first.
 func heroicRelicAsk(role *database.HeroicRole) string {
-	return fmt.Sprintf("Spend %d marks? One ring per boss per character. %s",
+	return fmt.Sprintf("Spend %d marks? One per boss per character. %s",
 		database.HeroicRelic.MarkCost(), role.RelicDescription)
 }
 

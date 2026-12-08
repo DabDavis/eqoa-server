@@ -439,3 +439,57 @@ func TestBuggupFourPlayerDoorSeals(t *testing.T) {
 		}
 	}
 }
+
+// A party that spreads out or dodges into the pool still needs to see the
+// whole lane. A client can only play the impact on actors it received.
+func TestBuggupPartySeesWholeLaneInCrowd(t *testing.T) {
+	r := gukWardRigWithPlayers(t, "heirloom", 5)
+	r.group(r.ps[:4]...)
+	in := enterGukWard(t, r, 0)
+	for i := 1; i < 4; i++ {
+		if enterGukWard(t, r, i) != in {
+			t.Fatal("party split between instances")
+		}
+	}
+	b := engageBuggupTest(t, r, in)
+	w, f := r.w, in.buggup
+	other := enterGukWard(t, r, 4)
+	for i, pos := range []PathPoint{buggupFront, {X: 24802, Y: 4, Z: 29018}, {X: 24783, Y: -2, Z: 28993}, {X: 24790, Y: -.4, Z: 29006}, buggupFront} {
+		p := r.ps[i]
+		w.putAtLocked(p, 14, pos.X, pos.Y, pos.Z)
+		for range 24 {
+			n := &NPC{ServerID: w.allocFreeIDLocked(), Instance: p.Instance, World: 14, X: p.X, Y: p.Y, Z: p.Z, HP: 1, MaxHP: 1}
+			w.putNPCLocked(n)
+			w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+		}
+	}
+	if other.id == in.id {
+		t.Fatal("missing control instance")
+	}
+	for i, e := range buggupElements {
+		r.ps[0].HP = r.ps[0].MaxHPNow()
+		w.clearBuggupMarksLocked(f)
+		f.order[f.waves-1] = i
+		w.buggupAimLocked(f, b, r.ps[0], r.now)
+		w.visibilitySystem()
+		for _, s := range r.ss {
+			drain(s)
+		}
+		w.stepBuggupLocked(in, f.impact)
+		for j, s := range r.ss {
+			casts := castsIn(drain(s))
+			for _, id := range f.marks {
+				obj := w.objectIDSeenByLocked(s, id)
+				if j == 4 {
+					if obj != 0 || slices.ContainsFunc(casts, func(c b1) bool { return c.fx == e.art.Effect }) {
+						t.Fatal("lane crossed instances")
+					}
+					continue
+				}
+				if obj == 0 || !slices.ContainsFunc(casts, func(c b1) bool { return c.caster == obj && c.target == obj && c.fx == e.art.Effect }) {
+					t.Fatalf("%s: party member %d missing lane actor %d or its impact (object %d)", e.name, j, id, obj)
+				}
+			}
+		}
+	}
+}

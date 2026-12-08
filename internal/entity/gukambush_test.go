@@ -10,14 +10,7 @@ import (
 
 func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *NPC) {
 	t.Helper()
-	r := newDungeons(t, 2)
-	r.w.ConfigureGukWard(shard)
-	for id, name := range map[EntityID]string{hoptorRow: "Lord Hoptor", gukAssassinRow: "froglok assassin"} {
-		n := &NPC{ServerID: id, Name: name, World: 14, Level: 60, HP: 100, MaxHP: 100, X: 1000, Y: 50, Z: 1000, SpawnX: 1000, SpawnY: 50, SpawnZ: 1000}
-		r.w.putNPCLocked(n)
-		r.w.SpatialIndex.Insert(id, n.X, n.Z)
-	}
-	r.w.SetDungeons(true, 14, dungeonsTestDefs(), DungeonSettings{})
+	r := newAmbushRig(t, shard)
 	in := enterGukWard(t, r, 0)
 	var h, a *NPC
 	for _, id := range in.npcs {
@@ -29,6 +22,19 @@ func ambushRig(t *testing.T, shard string) (*dungeonsRig, *dungeonInst, *NPC, *N
 		}
 	}
 	return r, in, h, a
+}
+
+func newAmbushRig(t *testing.T, shard string) *dungeonsRig {
+	t.Helper()
+	r := newDungeons(t, 2)
+	r.w.ConfigureGukWard(shard)
+	for id, name := range map[EntityID]string{hoptorRow: "Lord Hoptor", gukAssassinRow: "froglok assassin"} {
+		n := &NPC{ServerID: id, Name: name, World: 14, Level: 60, HP: 100, MaxHP: 100, X: 1000, Y: 50, Z: 1000, SpawnX: 1000, SpawnY: 50, SpawnZ: 1000}
+		r.w.putNPCLocked(n)
+		r.w.SpatialIndex.Insert(id, n.X, n.Z)
+	}
+	r.w.SetDungeons(true, 14, dungeonsTestDefs(), DungeonSettings{})
+	return r
 }
 
 func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {
@@ -98,7 +104,18 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 	}
 	// The final point of Hoptor's half-health budget gives q the lead.
 	h.Threats[p.ServerID], h.Threats[q.ServerID] = 50, 50
+	if a.HP != 100_000 || a.MaxHP != 100_000 {
+		t.Fatalf("assassin started at %d/%d", a.HP, a.MaxHP)
+	}
+	w.spellHitLocked(p, r.ss[0], a, 5000, numberProc)
 	initialHP := a.HP
+	if initialHP != 95_000 {
+		t.Fatalf("assassin before Hoptor summon: %d HP", initialHP)
+	}
+	w.rebalanceLocked(a)
+	if a.MaxHP != 100_000 || a.HP != initialHP {
+		t.Fatalf("rebalancing an injured assassin gave %d/%d HP", a.HP, a.MaxHP)
+	}
 	ownTemplate := &ClassTemplate{}
 	a.tmpl = ownTemplate
 	w.spellHitLocked(q, r.ss[1], h, h.MaxHP*10, numberProc)
@@ -117,7 +134,11 @@ func TestHoptorAmbushUsesCrossingHitsHate(t *testing.T) {
 		}
 		w.stepAssassinLocked(in, f.reveal)
 		clone := f.shadows[0]
-		w.spellHitLocked(q, r.ss[1], clone, 1, numberProc)
+		w.spellHitLocked(q, r.ss[1], clone, 4000, numberProc)
+		if clone.HP != 6000 || !h.hoptorShielded() {
+			t.Fatal("summoned shadow did not absorb the hit during Hoptor's shield")
+		}
+		w.spellHitLocked(q, r.ss[1], clone, 6000, numberProc)
 		if !h.hoptorShielded() || w.NPCs[clone.ServerID] != nil {
 			t.Fatal("decoy death freed Hoptor or left a corpse")
 		}

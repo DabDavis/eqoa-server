@@ -142,7 +142,7 @@ func (w *World) templatePhasesLocked(npc *NPC, now time.Time) {
 			return // it ported: its fight is over (port.go)
 		}
 	}
-	if npc.add != nil || (len(t.summons) == 0 && t.enrage == nil && t.lastStand == nil && t.ward == nil) {
+	if npc.add != nil || (len(t.summons) == 0 && t.enrage == nil && t.lastStand == nil && t.ward == nil && len(t.thresholdHeals) == 0) {
 		return
 	}
 	f := npc.fight()
@@ -157,6 +157,7 @@ func (w *World) templatePhasesLocked(npc *NPC, now time.Time) {
 	w.enragePhaseLocked(npc, f, now)    // enrage.go
 	w.lastStandPhaseLocked(npc, f, now) // laststand.go
 	w.wardPhaseLocked(npc, f, now)      // ward.go
+	w.thresholdHealLocked(npc)
 }
 
 // summonLocked calls a summon's adds beside npc into its fight f (the file's doc). Must be called with the

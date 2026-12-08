@@ -18,6 +18,8 @@ const (
 	shutakiBlue            = -300
 	shutakiRadius float32  = worlds.ShutakiBedRadius
 	shutakiPulses          = 3
+	shutakiWest            = 24673
+	shutakiEast            = 24705
 )
 
 type sporeBed struct {
@@ -34,7 +36,7 @@ var shutakiBeds = [...]sporeBed{
 var shutakiTints = []database.NPCTint{
 	{Name: "green sporecaps", Color: 0x5AFF68FF, Glow: 0x18DF4AFF, AuraKind: database.AuraShell},
 	{Name: "blue sporecaps", Color: 0x407FFFFF, Glow: 0x3979FFFF, AuraKind: database.AuraShell},
-	{Name: "shutaki (mistform)", Color: 0xA0B6C480, Glow: 0x65808060, AuraKind: database.AuraShell},
+	{Name: "shutaki (mistform)", Color: 0xA0B6C480},
 }
 
 type mistPoint struct {
@@ -49,25 +51,32 @@ type shutakiFight struct {
 	props                   []EntityID
 	floors                  [len(shutakiBeds)]EntityID
 	fog                     []mistPoint
+	originX                 float32
 	quarters, color, pulses int
 	start, next             time.Time
 }
 
 func shutakiHall(x, y, z float32) bool {
-	return x >= 24673 && x <= 24705 && z >= 28987 && z <= 28995 && y >= shutakiFloor-1 && y < 4
+	return x >= shutakiWest && x <= shutakiEast && z >= 28987 && z <= 28995 && y >= shutakiFloor-1 && y < 4
 }
 
-func shutakiCover(x, y, z float32) int {
-	if !shutakiHall(x, y, z) {
-		return 0
+// Use the footprint of the ring placed in this fight for both resistance
+// and mist pulses. A player's resistance modifier can outlive a movement packet.
+func (w *World) shutakiCapAtLocked(f *shutakiFight, x, y, z float32) (resist int, safe bool) {
+	if !shutakiHall(x, y, z) || y >= shutakiFloor+3 {
+		return 0, false
 	}
-	for _, bed := range shutakiBeds {
-		dx, dz := x-bed.x, z-bed.z
-		if dx*dx+dz*dz <= shutakiRadius*shutakiRadius && y < shutakiFloor+3 {
-			return bed.pr
+	for i, id := range f.floors {
+		ring := w.NPCs[id]
+		if ring == nil {
+			continue
+		}
+		dx, dz := x-ring.X, z-ring.Z
+		if dx*dx+dz*dz <= shutakiRadius*shutakiRadius {
+			return shutakiBeds[i].pr, ring.ModelID == worlds.ShutakiGreenRing.Safe || ring.ModelID == worlds.ShutakiBlueRing.Safe
 		}
 	}
-	return 0
+	return 0, false
 }
 
 func (p *Player) setSporeResist(inst uint32, pr int) {
@@ -84,21 +93,10 @@ func (n *NPC) isTestShutaki() bool {
 	return n.gukTest && n.CopyOf == shutakiRow && !n.stepPlaced
 }
 
-// Scale the finished template figure. In particular, a 337% class template
-// rounds its hit points before the encounter adds another 150%.
-func (n *NPC) shutakiMaxHP(normal int) int {
-	if n.isTestShutaki() {
-		return (5*normal + 1) / 2
-	}
-	return normal
-}
-
 func (w *World) openShutakiLocked(in *dungeonInst) {
 	for _, id := range in.npcs {
 		n := w.NPCs[id]
 		if n != nil && n.CopyOf == shutakiRow && !n.stepPlaced && !n.Dead {
-			// A fresh dungeon copy carries the source NPC's finished maximum.
-			n.MaxHP = n.shutakiMaxHP(n.MaxHP)
 			in.shutaki = &shutakiFight{boss: id}
 			w.resetShutakiLocked(n)
 			return
@@ -154,9 +152,9 @@ func (w *World) TalkShutaki(p *Player, id EntityID) bool {
 
 func (w *World) showShutakiFloorLocked(f *shutakiFight, b *NPC) {
 	for i, bed := range shutakiBeds {
-		art := worlds.GreenSporeFloor
+		art := worlds.ShutakiGreenRing
 		if bed.pr == shutakiBlue {
-			art = worlds.BlueSporeFloor
+			art = worlds.ShutakiBlueRing
 		}
 		model := art.Ready
 		if b.shutakiMist {
@@ -168,7 +166,7 @@ func (w *World) showShutakiFloorLocked(f *shutakiFight, b *NPC) {
 		if prev := w.NPCs[f.floors[i]]; prev != nil {
 			w.removeNPCLocked(prev)
 		}
-		f.floors[i] = w.gukFloorMarkerLocked(b, "Spore Glow", model, bed.x, shutakiFloor, bed.z, 0, shutakiRadius)
+		f.floors[i] = w.placeGukFloorLocked(b, "Spore Glow", model, bed.x, shutakiFloor, bed.z, 0, 1)
 	}
 }
 
@@ -216,7 +214,8 @@ func (w *World) refreshShutakiPartyLocked(in *dungeonInst, b *NPC, now time.Time
 				w.sendChatToSession(s, "Shutaki: You thought you could escape? Every root in this hall knows your step.")
 			}
 		}
-		p.setSporeResist(in.id, shutakiCover(p.X, p.Y, p.Z))
+		pr, _ := w.shutakiCapAtLocked(f, p.X, p.Y, p.Z)
+		p.setSporeResist(in.id, pr)
 	}
 	var target *Player
 	for _, p := range f.party {
@@ -248,8 +247,8 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 		f.color = -f.color
 	}
 	f.start, f.next, f.pulses = now, now.Add(mythicBreathWarn), 0
-	f.fog = append(f.fog, mistPoint{x: b.X, z: b.Z})
-	for x := float32(24675.5); x <= 24702.5; x += 4.5 {
+	f.originX = max(shutakiWest, min(b.X, shutakiEast))
+	for x := float32(shutakiWest + worlds.ShutakiFogHalfLength); x < shutakiEast; x += 2 * worlds.ShutakiFogHalfLength {
 		f.fog = append(f.fog, mistPoint{x: x, z: 28991})
 	}
 	b.shutakiMist = true
@@ -262,9 +261,9 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 	}
 	w.npcCasts = slices.DeleteFunc(w.npcCasts, func(c *npcCast) bool { return c.npc == b })
 	if f.color == shutakiGreen {
-		w.shutakiSayLocked(f, b, "Emerald Blight seeps from the roots. Find the green caps!")
+		w.shutakiSayLocked(f, b, "Emerald Blight seeps from the roots. Stand inside a green double ring!")
 	} else {
-		w.shutakiSayLocked(f, b, "Cobalt Sporestorm crackles underfoot. Find the blue caps!")
+		w.shutakiSayLocked(f, b, "Cobalt Sporestorm crackles underfoot. Stand inside a blue double ring!")
 	}
 	return max(0, b.HP-gate)
 }
@@ -290,21 +289,23 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	// The leading edge travels eight units per second from the boss. The
-	// anchors follow the leading edge and release drifting ground-level spores.
+	// full-width banks keep scrolling after the front passes.
 	element := StatPR
 	fx := worlds.ShutakiPoisonCloud
+	model := int64(worlds.ShutakiPoisonFog)
 	attack := "Emerald Blight"
 	if f.color == shutakiBlue {
 		element = StatLR
 		fx = worlds.ShutakiStormCloud
+		model = worlds.ShutakiLightningFog
 		attack = "Cobalt Sporestorm"
 	}
 	ending := f.pulses == shutakiPulses-1 && !now.Before(f.next)
 	radius := float32(now.Sub(f.start).Seconds()) * 8
 	for i := range f.fog {
 		m := &f.fog[i]
-		if m.id == 0 && distXZ(m.x, m.z, b.X, b.Z) <= radius {
-			m.id = w.shutakiPropLocked(b, attack, worlds.ShutakiMistAnchor, m.x, m.z, 1)
+		if m.id == 0 && absf(m.x-f.originX) <= radius+worlds.ShutakiFogHalfLength {
+			m.id = w.shutakiPropLocked(b, attack, model, m.x, m.z, 1)
 			w.NPCs[m.id].NoSelect = true
 			// Let the visibility pass send the actor before its first effect.
 			m.nextCloud = now.Add(200 * time.Millisecond)
@@ -320,7 +321,10 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 	// Nagafen's Cinder Pool: 22% of maximum HP every two seconds.
 	// Matching the active color protects the player and their hired party.
 	for _, p := range f.party {
-		if p.sporePR == f.color {
+		if _, safe := w.shutakiCapAtLocked(f, p.X, p.Y, p.Z); safe {
+			if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil {
+				w.sendChatToSession(s, "The sporecaps shelter you from "+attack+".")
+			}
 			continue
 		}
 		base := max(1, p.MaxHPNow()*mythicPoolPct/100)
@@ -333,7 +337,13 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		if m == nil || m.Dead || !w.npcsShareLocked(b, m) || !shutakiHall(m.X, m.Y, m.Z) {
 			continue
 		}
-		if owner := f.party[m.Owner]; owner != nil && owner.sporePR != f.color && shutakiCover(m.X, m.Y, m.Z) != f.color {
+		owner := f.party[m.Owner]
+		if owner == nil {
+			continue
+		}
+		_, ownerSafe := w.shutakiCapAtLocked(f, owner.X, owner.Y, owner.Z)
+		_, mercSafe := w.shutakiCapAtLocked(f, m.X, m.Y, m.Z)
+		if !ownerSafe && !mercSafe {
 			base := max(1, m.MaxHP*mythicPoolPct/100)
 			hit, _ := m.petElementalHit(element, base, now, 1)
 			w.mythicHurtMercLocked(b, m, max(1, base/4, hit), attack)

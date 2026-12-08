@@ -39,8 +39,8 @@ PART II (682, 684; the GM's rulings: "Full quest", then "disable the quest until
     Khal Assassin standing by him (attacked, not attacking); the Assassin's death: a Khal Dark Templar at 5%
     ("Khal Dark Templar"), a Khal War Templar at 95% ("Khal War Templar", rolled apart: both at 4.75%), who leaves
     unfought after 3 minutes, and another Assassin two minutes on ("Khal Assassin"); the Dark Templar's death ("Khal Viceroy
-    Wakes"): the waves gone, the General hidden, the Viceroy hostile for a 15-minute kill; his death: three minutes'
-    loot, then the raid to Freeport's docks; a run without a kill ends 15 minutes after the hail and the General
+    Wakes"): the waves gone, the General hidden, the Viceroy hostile for a 15-minute kill; his death: any waves begun
+    since ended, three minutes' loot, then the raid to Freeport's docks; a run without a kill ends 15 minutes after the hail and the General
     stands again for a new hail (684 step 13). The wave's Infantry and Templar are named apart from the white camp
     by Freeport's north gate (944: "Khal Infantry", "Khal Templar"), whose templates would otherwise be theirs.
   - the wave mobs, the hounds, the pack leader, the post, the General: spawn-only rows, each a template of 684's
@@ -245,13 +245,13 @@ def triggers():
     """The triggers, as rows of gmtriggers."""
     w = WAVES_AT
     waves = []
-    for i in range(14):  # 12 s, then every 60 s, until the 15 minutes run out
-        waves.append({"do": "wait", "seconds": 12 if i == 0 else 60})
+    for i in range(3):  # Infantry and cavalry every minute, berserker every third wave.
         waves.append(dict(at(w), do="spawn", npc="Khal Assault Infantry", hostile=True, count=2, spread=15, minutes=20))
         waves.append(dict(at(w), do="spawn", npc="Khal Elite Infantry", hostile=True, count=1, spread=15, minutes=20))
         waves.append(dict(at(w), do="spawn", npc="Khal Cavalry", hostile=True, count=1, spread=15, minutes=20))
         if i % 3 == 2:
             waves.append(dict(at(w), do="spawn", npc="Khal Berserker", hostile=True, count=1, spread=15, minutes=20))
+        waves.append({"do": "wait", "seconds": 60})
     p, i_ = PORTAL, ISLE
     return [
         dict(slot=SLOTS["Khal Hounds"], name="Khal Hounds", scope="near", radius=150, world=p[0], x=p[1], y=p[2], z=p[3], steps=[
@@ -288,19 +288,20 @@ def triggers():
             {"do": "lock", "lock": "khal viceroy"},
             {"do": "awaittalk", "npc": "Khal Viceroy", "start": True,
              "text": "You carry Khalimet's call to me? Then meet his legions."},
-            {"do": "clock", "seconds": 900, "empty": 300},
-            dict(at(GENERAL_AT, x=GENERAL_AT[1] + 20), do="spawn", npc="Khal Assassin", attackable=True, count=1, spread=2, minutes=20),
+            {"do": "clock", "seconds": 7200, "empty": 300},
+            dict(at(GENERAL_AT, x=GENERAL_AT[1] + 20), do="spawn", npc="Khal Assassin", attackable=True, count=1, spread=2, minutes=120),
+            {"do": "wait", "seconds": 12},
         ] + waves + [
-            {"do": "wait", "seconds": 120},
+            {"do": "repeat", "count": len(waves)},
             {"do": "end"},
             {"do": "stop", "slot": SLOTS["Khal War Templar"]},
             {"do": "stop", "slot": SLOTS["Khal Dark Templar"]},
             {"do": "stop", "slot": SLOTS["Khal Assassin"]},
             {"do": "despawn"},
+            {"do": "restart", "slot": SLOTS["Khalimet's General"]},
             {"do": "broadcast", "text": "The legions of Khalimet fall back. The General stands aloof again."},
-        ], notes="684 steps 6-9 and 13: the hail starts timed waves of about five, the first 12 s after it, then one a minute (film 2008-10); "
-                 "the Assassin stands by the General unless pulled; a run without a kill ends 15 minutes after the hail [ours] and the General "
-                 "stands again for a new hail (\"it has spawn the non kos all over again\")."),
+        ], notes="684 steps 6-9 and 13: timed waves start 12 seconds after the hail and repeat every minute for up to two hours. "
+                 "If the waves expire or the island empties, the General returns for a new hail."),
         dict(slot=SLOTS["Khal Dark Templar"], name="Khal Dark Templar", scope="near", radius=200, world=i_[0], x=i_[1], y=i_[2], z=i_[3], steps=[
             {"do": "wait", "seconds": 30},
             dict(at(WAVES_AT), do="spawn", npc="Khal Dark Templar", hostile=True, count=1, spread=10, minutes=20),
@@ -313,7 +314,7 @@ def triggers():
                  "5% rolled apart, so at 4.75% both come [ours]), who \"despawns if left\" (3 minutes unfought [ours])."),
         dict(slot=SLOTS["Khal Assassin"], name="Khal Assassin", scope="near", radius=200, world=i_[0], x=i_[1], y=i_[2], z=i_[3], steps=[
             {"do": "wait", "seconds": 120},
-            dict(at(GENERAL_AT, x=GENERAL_AT[1] + 20), do="spawn", npc="Khal Assassin", attackable=True, count=1, spread=2, minutes=20),
+            dict(at(GENERAL_AT, x=GENERAL_AT[1] + 20), do="spawn", npc="Khal Assassin", attackable=True, count=1, spread=2, minutes=120),
         ], notes="684 step 9: another Assassin by the General two minutes after one's death [ours], for the next chance at the Dark Templar."),
         dict(slot=SLOTS["Khal Viceroy Wakes"], name="Khal Viceroy Wakes", scope="near", radius=200, world=i_[0], x=i_[1], y=i_[2], z=i_[3], steps=[
             {"do": "lock", "lock": "khal viceroy wakes"},
@@ -322,20 +323,26 @@ def triggers():
             {"do": "stop", "slot": SLOTS["Khal Dark Templar"]},
             {"do": "stop", "slot": SLOTS["Khal Assassin"]},
             {"do": "broadcast", "text": "Khal Dark Templar: Arrrrrrrrrgggggggghhhhhhhhhhhhh!!!"},
-            {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 20},
-            dict(at(GENERAL_AT), do="spawn", npc="Khal Viceroy", hostile=True, count=1, spread=1, minutes=20, face="north"),
-            {"do": "clock", "seconds": 900},
-            {"do": "awaitdead", "npc": "Khal Viceroy", "any": True},
-            {"do": "end"},
+            {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 120},
+            dict(at(GENERAL_AT), do="spawn", npc="Khal Viceroy", hostile=True, count=1, spread=1, minutes=120, face="north"),
+            {"do": "awaitdead", "npc": "Khal Viceroy", "any": True, "seconds": 7200,
+             "fail": "The Khal Viceroy withdraws. The General will hear another challenge.",
+             "onfail": [{"do": "restart", "slot": SLOTS["Khalimet's General"]}]},
             {"do": "broadcast", "text": "The Khal Viceroy has fallen."},
+            # waves begun again during his fight end with him (a stop skips the waves' own end, which would stand
+            # the General again for a hail no gems paid for)
+            {"do": "stop", "slot": SLOTS["Khal Viceroy"]},
+            {"do": "stop", "slot": SLOTS["Khal War Templar"]},
+            {"do": "stop", "slot": SLOTS["Khal Dark Templar"]},
+            {"do": "stop", "slot": SLOTS["Khal Assassin"]},
             {"do": "wait", "seconds": 180},
             dict(at(DOCKS), do="teleport"),
             {"do": "stop", "slot": SLOTS["Khalimet's General"]},
             {"do": "despawn"},
             {"do": "hide", "npc": "Khal Viceroy", "radius": 80, "minutes": 0},
-        ], notes="684 steps 10-12: the Dark Templar's death makes Viceroy attackable (his face white, then red: film), a timed kill of about "
-                 "15 minutes; after the kill the raid is ported to the Freeport docks. Run out, the Viceroy goes and the General stands again. "
-                 "The waves are taken away at the Dark Templar's death [ours]."),
+        ], notes="684 steps 10-12: the Dark Templar's death ends the waves and makes the Viceroy attackable for two hours. "
+                 "His death ends any waves, Assassin or Templars begun since, without standing the General again. "
+                 "Victory grants three minutes to loot before the Freeport docks port. A timeout restores the neutral General for a retry."),
         dict(slot=SLOTS["Khal Warlord"], name="Khal Warlord", scope="near", radius=300, world=-1, x=0, y=0, z=0, steps=[
             {"do": "lock", "lock": "khal warlord"},
             {"do": "clock", "seconds": 3600},

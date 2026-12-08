@@ -54,9 +54,12 @@ type Gear struct {
 	// SpeedPct is the worn items' own run speed, a percent of the base run
 	// (itemspeed.go)
 	SpeedPct float64
-	// HeroicRelics are the equipped reward patterns. One works at a time
-	// (heroicRelic).
-	HeroicRelics []int
+	// Pieces are the worn items one by one, with their hit points and what
+	// they list (durability.go: the sums above are theirs at their worth);
+	// WeaponItem and OffItem the rows (charinventory.itemid) of the swinging
+	// weapon and of the off hand's weapon, 0 for none
+	Pieces              []WornPiece
+	WeaponItem, OffItem int
 }
 
 // Add puts one worn item's stats, by stat id, into the sums.
@@ -188,9 +191,7 @@ func (w *World) SetGear(id EntityID, g Gear, fill bool) {
 	defer w.mu.Unlock()
 	if p, ok := w.Players[id]; ok {
 		speed := p.SpeedNow()
-		if !w.heroicMarks {
-			g.HeroicRelics = nil
-		}
+		w.mergeWearLocked(p, &g) // its items' wear not written yet (durability.go)
 		p.Gear = g
 		p.RecalcStats(fill)
 		p.ArmorBody = w.armorBodyLocked(p) // armorbody.go

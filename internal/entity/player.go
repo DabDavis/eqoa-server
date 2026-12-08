@@ -161,7 +161,8 @@ type Player struct {
 	// Rez is what a resurrection may still give back of the latest death's
 	// debt (resurrect.go)
 	Rez RezChance
-	// RezReturn is a rez's offer of the way back to the body (resurrect.go)
+	// RezReturn is a rez's offer waiting for its answer: its share, and
+	// back to the body or beside its caster (resurrect.go)
 	RezReturn RezReturn
 
 	// Class mastery points and the share of experience going to them
@@ -544,6 +545,9 @@ type Player struct {
 	// at the next 2 s round: a cast's cost goes out with its start.
 	StatsDirty bool
 
+	// wear is its worn items' wear not yet written (durability.go)
+	wear playerWear
+
 	// What the GM's TEST menu sets (gmchannel.go), until the next login: the
 	// GM's own invisibility (no effect, so nothing breaks it), the body it
 	// shows (0 its own), and a player frozen where it stands.
@@ -552,10 +556,8 @@ type Player struct {
 	GMFormSize float32
 	Frozen     bool
 	// GMTestMode is a GM's #testmode: every hit taken and shown in full, and no
-	// death (a would-be death leaves 1 HP); GMTankProfile its #tankprofile1-3
-	// (0: none): AGI 400 and AC 1000 x the profile, whatever it wears
-	// (gmchannel.go; a GM's petition 1272). Neither is kept past the
-	// session.
+	// death (a would-be death leaves 1 HP). GMTankProfile is the GM's active
+	// tank profile number (0 for none). Both last for the session.
 	GMTestMode    bool
 	GMTankProfile int
 	// metalSpared is when the duel Metal Moogie won stops holding the player at

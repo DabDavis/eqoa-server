@@ -132,6 +132,40 @@ func TestResetMasteriesByName(t *testing.T) {
 // lose what the points bought, the unspent points get them, the trainer is
 // told the difference (0x001D, old - new: negative), the live word 1886 is
 // said, and the row's tp columns are zero; out of the world, the row alone.
+// Points spent on no rank held (Heirloom petition 4101: 295 left as spent
+// after an import) come back at a reset with no rank to take, kept on the
+// rows and sent to the player; out of the world as well.
+func TestAResetOfOrphanPointsIsKeptAndSent(t *testing.T) {
+	w := newResetWorld(t)
+	w.pp.Mastery = entity.Mastery{Points: 1216, Spent: 295}
+	w.ps.Queue().GetPending()
+	w.gs.Queue().GetPending()
+	w.say(w.gs, "#rst_mastr player")
+	if w.pp.Mastery.Points != 1511 || w.pp.Mastery.Spent != 0 {
+		t.Fatalf("after: %+v", w.pp.Mastery)
+	}
+	if m, _ := w.store.LoadMastery(2); m.Points != 1511 || m.Spent != 0 {
+		t.Errorf("points kept: %+v", m)
+	}
+	sent := false
+	for _, m := range w.ps.Queue().PeekPending() {
+		if d := m.Data(); opcode(d) == protocol.OpcodeClassMasteryServer && d[2] == cmRespPoints {
+			sent = true
+		}
+	}
+	if !sent {
+		t.Error("the points were not sent")
+	}
+
+	if err := w.store.SaveMastery(3, database.MasteryRow{Points: 5, Spent: 40}); err != nil {
+		t.Fatal(err)
+	}
+	w.say(w.gs, "#rst_mastr away")
+	if m, _ := w.store.LoadMastery(3); m.Points != 45 || m.Spent != 0 {
+		t.Errorf("Away's points: %+v", m)
+	}
+}
+
 func TestResetBothGivesTrainingBack(t *testing.T) {
 	w := newResetWorld(t)
 	rec, _ := w.store.GetByServerID(2)

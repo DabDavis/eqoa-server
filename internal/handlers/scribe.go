@@ -183,6 +183,64 @@ func nextDisplayIndex(book []database.CharSpellEntry) int {
 	return next
 }
 
+// displayRun is where k new abilities go in the book, at display indices
+// s to s+k-1: after the last one shown (nextDisplayIndex) when they fit below
+// 252, as always; else the lowest run of k free indices below it, the gaps
+// abilities taken out leave behind (Heirloom petition 4156: a shaman's book
+// of 85 at indices up to 251, after mastery resets and path changes, read
+// as full); 252 when there is no such run.
+func displayRun(book []database.CharSpellEntry, k int) int {
+	k = max(k, 1)
+	if next := nextDisplayIndex(book); next+k <= 252 {
+		return next
+	}
+	used := make([]bool, 252)
+	for _, e := range book {
+		if e.AddedOrder >= 0 && e.AddedOrder < 252 {
+			used[e.AddedOrder] = true
+		}
+	}
+	run := 0
+	for i := range 252 {
+		if used[i] {
+			run = 0
+			continue
+		}
+		if run++; run == k {
+			return i - k + 1
+		}
+	}
+	return 252
+}
+
+// freeDisplayIndices is up to k display indices for new abilities, in order:
+// after the last one shown while they fit below 252, then the lowest free
+// ones below it (displayRun's gaps); fewer when the book has no more room.
+func freeDisplayIndices(book []database.CharSpellEntry, k int) []int {
+	out := make([]int, 0, k)
+	for i := nextDisplayIndex(book); i < 252 && len(out) < k; i++ {
+		out = append(out, i)
+	}
+	if len(out) == k {
+		return out
+	}
+	used := make([]bool, 252)
+	for _, e := range book {
+		if e.AddedOrder >= 0 && e.AddedOrder < 252 {
+			used[e.AddedOrder] = true
+		}
+	}
+	for _, i := range out {
+		used[i] = true
+	}
+	for i := 0; i < 252 && len(out) < k; i++ {
+		if !used[i] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 // scribe answers a Use of the scroll at list index idx (row): refused with a
 // line and the scroll kept, or the spell added and the scroll taken.
 func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx int, row *database.CharInventoryEntry) {
@@ -272,7 +330,7 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 
 	// The spell first: should taking the scroll then fail, the player keeps
 	// a scroll of a spell known, rather than losing one for nothing.
-	order := nextDisplayIndex(book)
+	order := displayRun(book, 1)
 	err = h.spells.AddSpell(player.CharServerID, spell.SpellID, order)
 	unlock()
 	if err != nil {

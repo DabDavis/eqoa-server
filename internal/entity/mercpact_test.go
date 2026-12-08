@@ -98,3 +98,41 @@ func TestAMercsPactCostsItHitPoints(t *testing.T) {
 
 // drainAfter is the owner's queue now.
 func drainAfter(r *mercRig) [][]byte { return drain(r.sess) }
+
+// Heirloom petition 4042: two necromancer mercs healed each other turn about with their pacts until both
+// stood near 1. A merc pacts a mate only while, its price paid, it keeps a share no lower than the mate's.
+func TestAMercsPactSparesItself(t *testing.T) {
+	pact := bookSpell(882, "Gloom Pact", 1, 2*time.Second, 19*time.Second, 20,
+		"Target, Increase Hitpoints by 25, Decrease Hitpoints by 50 to Self")
+	r := newMercRig(t)
+	a := r.hireSlot(1, r.kit(11, 0, 0, pact))
+	k2 := r.kit(11, 0, 0, pact)
+	k2.Name = "Ormon"
+	b := r.hireSlot(2, k2)
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	price := mercPactPrice(a, &pact)
+	if price <= 0 {
+		t.Fatalf("the pact's price %d", price)
+	}
+	a.npc.Power, b.npc.Power = a.npc.MaxPower, b.npc.MaxPower
+	b.npc.HP = b.npc.MaxHP / 10 // its mate low
+	for _, c := range []struct {
+		name string
+		hp   int
+		want bool
+	}{
+		{"whole: it pacts its mate", a.npc.MaxHP, true},
+		{"left exactly at its mate's share", b.npc.HP*a.npc.MaxHP/b.npc.MaxHP + price, true},
+		{"left below its mate's share: no pact", b.npc.HP*a.npc.MaxHP/b.npc.MaxHP + price - 1, false},
+	} {
+		a.npc.HP = c.hp
+		syncMercBody(a)
+		delete(a.ready, pact.SpellID)
+		got := r.w.mercHealTurnLocked(a, r.at(time.Duration(c.hp)*time.Hour))
+		if got != c.want {
+			t.Errorf("%s (HP %d of %d, price %d, mate at %d of %d): cast %v, want %v", c.name, c.hp, a.npc.MaxHP, price,
+				b.npc.HP, b.npc.MaxHP, got, c.want)
+		}
+	}
+}

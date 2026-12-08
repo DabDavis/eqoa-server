@@ -38,6 +38,7 @@ const (
 	itemPetCalled  = "%s answers the %s."
 	itemPetOutLine = "%s is already at your side."
 	itemSpellRests = "The %s is not ready yet."
+	itemRelicIdle  = "The %s does nothing here."
 )
 
 // itemSpellKey is one character's one item record, for its rest.
@@ -63,6 +64,11 @@ func (h *EquipHandler) useItemSpell(sess *session.Session, player *entity.Player
 	}
 	item := strings.TrimSpace(row.Pattern.ItemName)
 	if h.gameWorld == nil || h.spells == nil {
+		return true
+	}
+	// a heroic raid's relic works only where heroic marks are on (entity/heroicmarks.go)
+	if _, _, relic := database.HeroicRelicOf(row.Pattern.PatternID); relic && !h.gameWorld.HeroicMarksEnabled() {
+		SendErrorMessage(sess, fmt.Sprintf(itemRelicIdle, item))
 		return true
 	}
 	if !mayWear(sess, player, &row.Pattern) {

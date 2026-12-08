@@ -36,12 +36,38 @@ func (w *World) SpawnEventNPCFacing(name string, world uint8, cx, cy, cz, x, z, 
 // SpawnEventNPCFacingIn is SpawnEventNPCFacing in one instance of an instanced world
 // (SpawnNPCCopyIn: a heroic raid's trigger spawn); inst 0 is SpawnEventNPCFacing.
 func (w *World) SpawnEventNPCFacingIn(name string, world uint8, inst uint32, cx, cy, cz, x, z, face float32, hostile bool) (EntityID, string, bool) {
-	y := cy
-	if fy, ok := w.GroundFloor(world, x, cy+3, z); ok && fy-cy <= triggerFloorReach && cy-fy <= triggerFloorReach {
-		y = fy
-	}
+	y := w.EventSpawnFloor(world, x, cy, z)
 	return w.spawnEventNPCAt(name, world, inst, cx, cz, x, y, z, face, hostile)
 }
+
+// EventSpawnFloor is the height a quest's or a trigger's spawn at (x, z) for a
+// place at height y stands at: a floor within eventStandReach of y, placed ones
+// too (a dungeon's floor under the terrain), first; else the terrain's floor
+// within triggerFloorReach (a place written a little off the ground); else y.
+// Live petition 5832: Specialization's ghoul (quest 100536 step 5) is placed on
+// a cave's floor at 38.8 under terrain at 42.9, and the terrain alone (asked
+// from 3 over the place) stood it in the cave's ceiling.
+func (w *World) EventSpawnFloor(world uint8, x, y, z float32) float32 {
+	w.mu.RLock()
+	g := w.ground
+	w.mu.RUnlock()
+	if g == nil {
+		return y
+	}
+	if s, ok := g.(supportGround); ok {
+		if f, ok := s.Support(world, x, y, z, eventStandReach, eventStandReach); ok {
+			return f
+		}
+	}
+	if fy, ok := g.Floor(world, x, y+3, z); ok && fy-y <= triggerFloorReach && y-fy <= triggerFloorReach {
+		return fy
+	}
+	return y
+}
+
+// eventStandReach is how far over or under an event spawn's place a floor is
+// the place's own: a step, never the terrain over a cave.
+const eventStandReach float32 = 1
 
 // SpawnEventNPCExactIn is SpawnEventNPCFacingIn at the place's own height (cy),
 // never put down on the ground's floor: a trigger spawn step's exact (Heirloom

@@ -220,7 +220,7 @@ func main() {
 		Classes: cfg.World.CustomClasses}
 	entity.SetCreationRules(creation)
 	entity.SetGukFloorMarks(cfg.World.GukFloorMarks)
-	log.Printf("Heroic Guk floor markers: %v (world.guk_floor_marks)", cfg.World.GukFloorMarks)
+	log.Printf("Heroic Guk exposed-ground hatching: %v (world.guk_floor_marks)", cfg.World.GukFloorMarks)
 	if creation.Skins {
 		log.Printf("Character creation: the game's races' skin shades offered (world.skin_shades)")
 	}
@@ -420,6 +420,9 @@ func main() {
 	gameWorld.SetLava(entity.LavaRule{PctMaxHP: max(0, cfg.World.LavaPctMaxHP), Flat: max(0, cfg.World.LavaDamage),
 		Every: cfg.World.LavaInterval, FireResist: cfg.World.LavaFireResist})
 	log.Print(gameWorld.Lava())
+	gameWorld.SetWear(entity.WearRule{On: cfg.World.ItemWear, Armour: max(0, cfg.World.ItemWearArmour),
+		Weapon: max(0, cfg.World.ItemWearWeapon)}) // worn items' wear (entity/durability.go)
+	log.Print(gameWorld.Wear())
 	if n, err := db.Vampires(); err != nil {
 		log.Printf("WARNING: the vampires: %v", err)
 	} else {
@@ -444,6 +447,12 @@ func main() {
 		log.Printf("WARNING: %v; undead by their names alone", err)
 	}
 	log.Printf("Creatures: %s", gameWorld.UndeadSummary())
+	// Each spell's master class, epic and level, which rank proc buffs (entity/procpick.go)
+	if masters, epics, err := gameWorld.LoadSpellRanks(db); err != nil {
+		log.Printf("WARNING: %v; proc buffs ranked with no master class or epic known", err)
+	} else {
+		log.Printf("Spells: %d master class and %d epic abilities rank proc buffs", masters, epics)
+	}
 	// The creatures no area spell touches (entity/noarea.go, table npcnoarea)
 	if n, err := gameWorld.LoadNoAreaNames(db); err != nil {
 		log.Printf("WARNING: %v; every creature in reach of an area", err)
@@ -937,6 +946,12 @@ func main() {
 	handlers.SetOGAccounts(cfg.World.OGAccounts)
 	entity.SetMasteryCap(cfg.World.MasteryCap)
 	log.Printf("Masteries: a character holds at most %d Combat Mastery points, spent and unspent (world.mastery_cap)", entity.MasteryCap)
+	entity.SetMasteryXPFlatFrom(cfg.World.MasteryXPFlatFrom)
+	if entity.MasteryXPFlatFrom > 0 {
+		log.Printf("Masteries: from point %d on every point costs %d experience (world.mastery_xp_flat_from)", entity.MasteryXPFlatFrom, entity.CMPointXP(entity.MasteryXPFlatFrom))
+	} else {
+		log.Printf("Masteries: every point costs more than the one before, up to the cap (world.mastery_xp_flat_from unset)")
+	}
 	entity.SetMasteryPerLevel(cfg.World.MasteryPerLevel)
 	if entity.MasteryPerLevel > 0 {
 		log.Printf("Masteries: below level %d at most %d a level (world.mastery_per_level)", entity.MaxLevel, entity.MasteryPerLevel)
@@ -1469,11 +1484,17 @@ func main() {
 	handlers.SetupDungeons(gameWorld, cfg.World.Dungeons, db)
 	handlers.SetupDuelArena(gameWorld)
 
-	// What each monster carries of its row's weapons and shield at this spawn, and what
-	// a corpse drops of them (world.held_gear: entity/heldgear.go, handlers/helddrop.go),
-	// once the templates, guards and rares are read and before a kept file says what
-	// each carried
+	// What each monster carries of its row's weapons and shield at this spawn, and the
+	// spawn's loot it asks for to show (world.held_gear: entity/heldgear.go,
+	// entity/spawnlook.go), once the templates, guards and rares are read and before a
+	// kept file says what each carried; then table npcheld's rows made loot rows
+	// (handlers/spawnloot.go), with the rules that say how often each was carried
 	setupHeldGear(cfg.World, gameWorld, inventoryStore)
+	if m, err := handlers.MoveHeldDropsToLoot(inventoryStore, gameWorld); err != nil {
+		log.Printf("WARNING: npcheld: %v; its rows stay, dropping nothing until the next start", err)
+	} else if m.Rows > 0 {
+		log.Printf("Loot: %d npcheld rows made loot rows (%d tables, %d bindings); the rows are in npcheld_moved", m.Rows, m.Tables, m.Binds)
+	}
 
 	// The sessions a restart kept (udp/keep.go), put back before a datagram
 	// is read: the clients' packets wait in the socket meanwhile
@@ -1486,6 +1507,11 @@ func main() {
 		log.Printf("Keep: %d of %d sessions resumed, %d told the server went down; written %v ago",
 			resumed, len(snap.Sessions), told, time.Since(snap.Written).Round(time.Millisecond))
 	}
+
+	// The spawns' loot rolled for their looks (entity/spawnlook.go), once a kept file's
+	// spawns and loot seeds are read (ResumeKept)
+	stopSpawnLoot := handlers.StartSpawnLoot(gameWorld)
+	defer stopSpawnLoot()
 
 	// Start UDP listener
 	if err := udpListener.Start(); err != nil {
@@ -1689,23 +1715,9 @@ func vampireSunOf(w config.WorldConfig) entity.VampireSun {
 	return r
 }
 
-// heldDropRules sets d's rare odds and level window from world.held_rare_one_in,
-// held_level_window and held_level_above, each unset its default (database/helddrops.go).
-func heldDropRules(cfg config.WorldConfig, d *database.HeldDrops) {
-	if cfg.HeldRareOneIn != nil {
-		d.RareOneIn = max(0, *cfg.HeldRareOneIn)
-	}
-	if cfg.HeldLevelWindow != nil {
-		d.LevelBelow = max(0, *cfg.HeldLevelWindow)
-	}
-	if cfg.HeldLevelAbove != nil {
-		d.LevelAbove = max(0, *cfg.HeldLevelAbove)
-	}
-}
-
-// setupHeldGear sets the world's held gear rules from cfg (entity/heldgear.go),
-// rolls every monster's spawn, and turns the held drops on with the catalog's
-// model map (handlers/helddrop.go), logging the looks held that map to nothing.
+// setupHeldGear sets the world's held gear rules from cfg (entity/heldgear.go)
+// and rolls every monster's spawn, each asking for its loot to show
+// (entity/spawnlook.go). What a creature holds drops nothing.
 func setupHeldGear(cfg config.WorldConfig, w *entity.World, inv *database.InventoryStore) {
 	r := entity.DefaultHeldGear
 	if cfg.HeldGear != nil {
@@ -1740,24 +1752,8 @@ func setupHeldGear(cfg config.WorldConfig, w *entity.World, inv *database.Invent
 	}
 	w.SetHeldGear(r)
 	w.ArmNPCs()
-	if !r.On || inv == nil {
-		handlers.SetHeldDrops(nil)
-		log.Printf("Held gear: off (world.held_gear): every NPC carries its row's weapons and shield, no corpse drops one")
-		return
-	}
-	d, err := inv.HeldDrops()
-	if err != nil {
-		log.Printf("WARNING: held drops: %v; no corpse drops what it held", err)
-		handlers.SetHeldDrops(nil)
-		return
-	}
-	heldDropRules(cfg, d)
-	handlers.SetHeldDrops(d)
-	rep := handlers.HeldDropsReport(d, w.HeldKits())
-	log.Printf("Held drops: %d records by look (left out: %v); the rows' held looks: %d of %d have a record (%d of %d pieces held); of them %d have a plain record, %d rare ones alone; rare 1 in %d (0 never), levelreq level-%d..level+%d",
-		d.Records, d.Left, rep.Mapped, rep.Models, rep.RowsMapped, rep.Rows, rep.Plain, rep.RareOnly, d.RareOneIn, d.LevelBelow, d.LevelAbove)
-	for look, n := range rep.Unmapped {
-		log.Printf("Held drops: no record looks like %08X (shield %v), held %d times: nothing extra drops", look[0], look[1] != 0, n)
+	if !r.On {
+		log.Printf("Held gear: off (world.held_gear): every NPC carries its row's weapons and shield, and none shows its loot")
 	}
 }
 

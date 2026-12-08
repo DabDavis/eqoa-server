@@ -86,7 +86,7 @@ func TestADuelCountsDownBeforeItsFight(t *testing.T) {
 }
 
 // A duel called off in its countdown is no fight: a cancel, a duelist parted
-// from the other past DuelArenaRadius, dead, or gone. Both are told why, the
+// from the other past duelSetupRange, dead, or gone. Both are told why, the
 // wager held at the accept goes back to each its own (a gone duelist's onto
 // its row), nobody forfeits and the bystander hears nothing.
 func TestADuelCalledOffInItsCountdown(t *testing.T) {
@@ -97,7 +97,7 @@ func TestADuelCalledOffInItsCountdown(t *testing.T) {
 	}{
 		{"Beta cancels", func(d *duelists) { d.w.DuelCancel(d.sb, d.at(5*time.Second)) }, "Beta has called off the duel."},
 		{"Alpha cancels", func(d *duelists) { d.w.DuelCancel(d.sa, d.at(5*time.Second)) }, "Alpha has called off the duel."},
-		{"Alpha walks off", func(d *duelists) { d.a.X += DuelArenaRadius + 10; d.tick(5 * time.Second) }, "The duel is off."},
+		{"Alpha walks off", func(d *duelists) { d.a.X += duelSetupRange + 10; d.tick(5 * time.Second) }, "The duel is off."},
 		{"Alpha dies", func(d *duelists) { d.a.HP = 0; d.tick(5 * time.Second) }, "The duel is off."},
 		{"Beta logs out", func(d *duelists) { d.w.RemovePlayer(d.b.ServerID); d.w.runDuelPurse() }, "Beta has called off the duel."},
 	} {

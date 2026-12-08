@@ -81,7 +81,9 @@ const (
 	TriggerSpawn     = "spawn"     // copies of an NPC round the place, for a while
 	TriggerDespawn   = "despawn"   // this run's spawns taken away (of one NPC's name)
 	TriggerStop      = "stop"      // another trigger's runs ended (slot 0: every other)
+	TriggerRestart   = "restart"   // replace another trigger's run here, starting on the next tick
 	TriggerWait      = "wait"      // the rest put off
+	TriggerRepeat    = "repeat"    // repeat the preceding count of spawn/wait steps until the clock ends
 	// A run that is a place's whole event (the guides' raid encounters, fired by a
 	// quest's event or a creature's death: npcdeath): what its players and creatures
 	// must do before it goes on, and how long they have.
@@ -156,7 +158,7 @@ const TriggerNearHeight float32 = 40
 
 // TriggerActions is every action, in the order the panel offers them.
 var TriggerActions = []string{TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual,
-	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerWait,
+	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat,
 	TriggerLock, TriggerPlace, TriggerClock, TriggerEnd, TriggerAwaitTalk, TriggerAwaitDead, TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic,
 	TriggerResummon, TriggerProtect, TriggerQuestStep, TriggerQuestSet, TriggerAwaitKill, TriggerAwaitNear, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout}
 
@@ -168,9 +170,10 @@ type TriggerStep struct {
 	NPC     string  `json:"npc,omitempty"`     // say: who says it; spawn: whom; despawn: whom (none: all)
 	Items   string  `json:"items,omitempty"`   // give: patternid*count, comma separated
 	FX      string  `json:"fx,omitempty"`      // visual: its DictID (0x1DAEB5B6)
+	PCOnly  bool    `json:"pc_only,omitempty"` // visual: an extra one, only to clients playing more than 24 at once (entity/extrafx.go), never a PS2
 	Seconds float64 `json:"seconds,omitempty"` // visual: its casting part (0 to 30); wait: how long
 	Upto    float64 `json:"upto,omitempty"`    // wait: the longest it may be, a random time from seconds to upto (0: seconds)
-	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one)
+	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one); repeat: how many preceding steps
 	Spread  float32 `json:"spread,omitempty"`  // spawn: how far round its place (0: TriggerDefaultSpread)
 	Minutes float64 `json:"minutes,omitempty"` // spawn: how long they stay alive (0: TriggerDefaultStay); protect: how long its NPC stays out of view after its death (0: none)
 	// Engage (spawn): minutes a copy waits to be fought; fought, it is never taken away while
@@ -183,7 +186,7 @@ type TriggerStep struct {
 	X       float32 `json:"x,omitempty"`
 	Y       float32 `json:"y,omitempty"`
 	Z       float32 `json:"z,omitempty"`
-	Slot    int     `json:"slot,omitempty"`    // stop: the trigger whose runs end (0: every other)
+	Slot    int     `json:"slot,omitempty"`    // stop or restart: the other trigger's slot (stop 0: every other)
 	Lock    string  `json:"lock,omitempty"`    // lock: its name
 	Radius  float32 `json:"radius,omitempty"`  // place: the run's reach from now on; walk, home, hide: how far from the place (0: its reach)
 	Dead    bool    `json:"dead,omitempty"`    // place: where the run's last spawn died (where it fell back on world/x/y/z)
@@ -191,6 +194,12 @@ type TriggerStep struct {
 	Any     bool    `json:"any,omitempty"`     // awaitdead: the first death, not the last
 	Classes []int   `json:"classes,omitempty"` // awaittalk: the classes (WAR=0..ALC=14) it answers (none: any)
 	Refuse  string  `json:"refuse,omitempty"`  // awaittalk: said to another class; teleport: said to those it cannot take
+	// A teleport can take only the characters credited with the kill that
+	// fired its trigger, and leave a character who has reached the matching
+	// step of an active quest.
+	WakersOnly  bool `json:"wakers_only,omitempty"`
+	UnlessQuest int  `json:"unless_quest,omitempty"`
+	UnlessStep  int  `json:"unless_step,omitempty"`
 	// Attackable (spawn): it may be attacked, and does not attack on sight (until a rouse)
 	Attackable bool `json:"attackable,omitempty"`
 	// Target (sic): the NPC they attack, by its name in the game: of that name the one nearest
@@ -453,6 +462,16 @@ func TriggerProblems(t GMTrigger) []string {
 	if StartStep(steps) != nil && !t.Fixed() {
 		out = append(out, "a trigger that fires itself (start) needs a place of its own (world 0 to 29)")
 	}
+	for i, step := range steps {
+		if step.Do == TriggerRestart && step.Slot == t.Slot {
+			out = append(out, fmt.Sprintf("step %d cannot restart its own trigger", i+1))
+		}
+		for _, failure := range step.OnFail {
+			if failure.Do == TriggerRestart && failure.Slot == t.Slot {
+				out = append(out, fmt.Sprintf("step %d cannot restart its own trigger on failure", i+1))
+			}
+		}
+	}
 	return append(out, StepProblems(steps)...)
 }
 
@@ -540,6 +559,9 @@ func StepProblems(steps []TriggerStep) []string {
 			if s.X == 0 && s.Z == 0 {
 				add(i, "teleport's place is 0, 0")
 			}
+			if (s.UnlessQuest != 0 || s.UnlessStep != 0) && (!s.WakersOnly || s.UnlessQuest < 1 || s.UnlessStep < 1) {
+				add(i, "teleport's quest exception needs wakers_only, a quest and a step")
+			}
 		case TriggerSpawn:
 			if strings.TrimSpace(s.NPC) == "" {
 				add(i, "spawn names no NPC")
@@ -596,12 +618,43 @@ func StepProblems(steps []TriggerStep) []string {
 			if s.Slot < 0 {
 				add(i, "stop's slot %d: 0 (every other trigger) or a trigger's", s.Slot)
 			}
+		case TriggerRestart:
+			if s.Slot <= 0 {
+				add(i, "restart needs another trigger's slot")
+			}
 		case TriggerWait:
 			if s.Seconds <= 0 || s.Seconds > TriggerMaxWait {
 				add(i, "wait %.1f s: more than 0, at most %d", s.Seconds, TriggerMaxWait)
 			}
 			if s.Upto != 0 && (s.Upto <= s.Seconds || s.Upto > TriggerMaxWait) {
 				add(i, "wait's upto %.1f s: more than its %.1f, at most %d", s.Upto, s.Seconds, TriggerMaxWait)
+			}
+		case TriggerRepeat:
+			if s.Count < 1 || s.Count > i {
+				add(i, "repeat needs a count of preceding steps")
+				break
+			}
+			hasWait := false
+			for _, step := range steps[i-s.Count : i] {
+				if step.Do == TriggerWait && step.Seconds >= 1 {
+					hasWait = true
+				}
+				if step.Do != TriggerWait && step.Do != TriggerSpawn {
+					add(i, "repeat only takes spawn and wait steps")
+					break
+				}
+			}
+			clock := false
+			for _, step := range steps[:i-s.Count] {
+				switch step.Do {
+				case TriggerClock:
+					clock = true
+				case TriggerEnd:
+					clock = false
+				}
+			}
+			if !hasWait || !clock || i+1 >= len(steps) || steps[i+1].Do != TriggerEnd {
+				add(i, "repeat needs a wait of at least one second, an active clock, and an end immediately after it")
 			}
 		case TriggerLock:
 			if strings.TrimSpace(s.Lock) == "" {
@@ -714,8 +767,12 @@ func StepProblems(steps []TriggerStep) []string {
 		}
 		for j, o := range s.OnFail {
 			switch {
+			case o.Do == TriggerRestart:
+				if o.Slot <= 0 {
+					add(i, "onfail's restart %d needs another trigger's slot", j+1)
+				}
 			case o.Do != TriggerQuestSet:
-				add(i, "onfail's step %d is %q: questsets alone", j+1, o.Do)
+				add(i, "onfail's step %d is %q: questset or restart", j+1, o.Do)
 			case o.Quest <= 0 || o.QuestStep <= 0 || o.From <= 0:
 				add(i, "onfail's questset %d names no quest, step and from", j+1)
 			case o.From == o.QuestStep:
@@ -736,7 +793,7 @@ func StepProblems(steps []TriggerStep) []string {
 				add(i, "%s's %.1f s: 0 (for good, or the clock's) to %d", s.Do, s.Seconds, TriggerMaxMinutes*60)
 			}
 		case TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual, TriggerTeleport, TriggerSpawn,
-			TriggerDespawn, TriggerStop, TriggerWait, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
+			TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
 			TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic, TriggerResummon, TriggerProtect, TriggerQuestStep,
 			TriggerQuestSet, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout:
 		default:

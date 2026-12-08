@@ -92,6 +92,14 @@ func lootableCorpse(npc *NPC) bool {
 // told after the tick. Must be called with the lock held.
 func (w *World) leaveCorpseLocked(npc *NPC) *NPC {
 	c := w.spawnCopyAsLocked(npc, npc.X, npc.Y, npc.Z, npc.Facing, npc.World, 0)
+	// its creature's spawn's loot and what its hands showed of it (spawnlook.go): the corpse it was
+	c.lootAsk = npc.lootAsk
+	if npc.lootShown != 0 {
+		c.PrimaryWeapon, c.PrimaryType = npc.PrimaryWeapon, npc.PrimaryType
+		c.SecondaryWeapon, c.SecondaryType = npc.SecondaryWeapon, npc.SecondaryType
+		c.Shield = npc.Shield
+		c.lootShown, c.lootWithout = npc.lootShown, npc.lootWithout
+	}
 	c.HP, c.Dead = 0, true
 	c.DeathTime, c.corpseHeld = npc.DeathTime, npc.corpseHeld
 	c.soloDecay = 0 // a raid's kill's (corpsesolo.go)

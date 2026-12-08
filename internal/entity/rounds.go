@@ -169,6 +169,7 @@ func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit f
 		if hit() {
 			return
 		}
+		w.cazicTouchOnSwingLocked(npc, target, now)
 	}
 }
 

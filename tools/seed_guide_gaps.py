@@ -63,9 +63,9 @@ def has(db, t):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone() is not None
 
 
-def snapshot(db):
+def snapshot(db, tables=TABLES):
     snap = {}
-    for t in TABLES:
+    for t in tables:
         if has(db, t):
             cols = [r[1] for r in db.execute(f'PRAGMA table_info("{t}")')]
             snap[t] = (cols, {r[0]: tuple(r[1:]) for r in db.execute(f'SELECT rowid, * FROM "{t}"')})
@@ -353,7 +353,8 @@ def apply(db, spec, do_commit, say, plan_path=None, extra=None):
 def apply_plan(db, path, say):
     """A plan made on a copy (--save-plan), written in one short transaction: for a server with players on it, or a
     keep restart's hold. Every row must still be what the plan found: anything else refuses, nothing written."""
-    p = json.load(open(path))
+    with open(path, encoding="utf-8") as f:
+        p = json.load(f)
     name, ch = p["set"], p["changes"]
     db.execute("BEGIN IMMEDIATE")
     try:

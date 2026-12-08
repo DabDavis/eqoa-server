@@ -71,6 +71,7 @@ type World struct {
 	entered     []func(*session.Session, *Player) // OnPlayerEntered
 	respawn     RespawnFunc                       // OnPlayerRespawn (respawn.go)
 	rezOffer    RezOfferFunc                      // OnRezOffer (resurrect.go)
+	rezBox      uint32                            // the last self rez's question's number (resurrect.go)
 	announced   map[*Player]bool                  // guildAnnounceSystem: told its guild at login
 	// OnEntityEnter is called when a new entity enters a player's visibility range.
 	// Set by the handler layer to send FullEntityCreate (0x00B3) reliable opcodes.
@@ -130,7 +131,8 @@ type World struct {
 	hazards hazardState
 	// placeTexts is the areas that open a text as a player walks in (placetexts.go)
 	placeTexts placeTextState
-	lava       LavaRule // lava.go: what the lava does (zero: nothing)
+	lava       LavaRule  // lava.go: what the lava does (zero: nothing)
+	wear       wearState // durability.go: what wears worn items, and their writes
 	// noRoam is the ground no wandering creature walks into (noroam.go)
 	noRoam noRoamState
 	// kickZones are the creatures whose template guards the ground round them (kickzone.go)
@@ -215,6 +217,8 @@ type World struct {
 	held heldGearState
 	// lootSalt makes each spawn's loot seed (spawnloot.go), kept over a keep restart
 	lootSalt uint64
+	// spawnLoot is the spawns waiting for their loot's roll, and its roller (spawnlook.go)
+	spawnLoot spawnLootState
 	// rareCycles: the NPCs only sometimes there, by row (npcrarecycle.go)
 	rareCycles map[EntityID]*rareCycle
 	// times: the NPCs that stand only by day or only by night (npctime.go)
@@ -359,6 +363,9 @@ type World struct {
 
 	// The GMs' undead tags by NPC name, table npcundead (undead.go)
 	undead map[string]bool
+	// spellRanks is each spell's master class, epic and level, by spell id, for the
+	// one-proc rule (procpick.go)
+	spellRanks map[int]database.SpellRank
 	// noArea is table npcnoarea's names: no area touches them (noarea.go)
 	noArea map[string]bool
 	// npcSwing is table npcswing's rules: the attack types a GM set for creatures' hands (npcswing.go)
@@ -399,6 +406,8 @@ type World struct {
 	heroicTaunts map[int][]SpellEffect
 	// NPCs coming to the help of their own (socialaggro.go)
 	npcSocial npcSocialState
+	// socialQuiet: a NoSocial spell is landing (landOnNPCLocked), so no creature comes to help
+	socialQuiet bool
 	// companions are the creatures' own pets by owner, companionOf each pet's
 	// owner, read off the NPCs when companionsAt (their number then) changes
 	// (companion.go)
@@ -1291,6 +1300,7 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 	if damage < 0 && npc.Threats[attackerID] <= 0 {
 		return // nothing on its list to take from (hatefloor.go)
 	}
+	npc.questWeakenHP = 0                           // an encounter's pre-pull potion is too late
 	w.wakeNPCLocked(npc)                            // a fight, and its regeneration's count after it (npcsets.go)
 	npc.regenAt, npc.healing = time.Time{}, false   // in a fight: its clock out of one starts again after it (npcregen.go)
 	w.noteHateLocked(npc, attackerID)               // who held its hate, for a Hardcore character's kill (hcrules.go)

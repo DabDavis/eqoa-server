@@ -330,7 +330,7 @@ class Check:
                 items += [i for i in orw.get('items', []) if isinstance(i, str)]
                 spells += [x for x in orw.get('spells', []) if isinstance(x, str)]
             for ev in st.get('events', []):
-                self.event(sw, ev, {'start', 'done'}, npcs, items)
+                self.event(sw, ev, {'start', 'done', 'near'}, npcs, items)
         for ev in q.get('events', []):
             self.event(where, ev, {'accept', 'finish'}, npcs, items)
         if not any('rewards' in st for st in steps if isinstance(st, dict)):

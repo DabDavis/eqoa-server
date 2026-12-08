@@ -140,14 +140,15 @@ func (s *SpellbookStore) SpellDescriptions() (map[int]string, error) {
 	return out, rows.Err()
 }
 
-// AddSpells puts spells in a character's book at display indices order,
-// order+1 and on, in the order given, as AddSpell puts one (off the bar, no
-// lockout, -1 at VIAbility+0x14), in one transaction: none or all of those
+// AddSpells puts spells in a character's book, ids[i] at display index
+// orders[i] (handlers' freeDisplayIndices: after the last one shown, then the
+// gaps below it), as AddSpell puts one (off the bar, no lockout, -1 at
+// VIAbility+0x14), in one transaction: none or all of those with an index
 // below 252 (the book shows no display index past it). It returns how many
 // went in.
-func (s *SpellbookStore) AddSpells(serverID uint32, ids []int, order int) (int, error) {
+func (s *SpellbookStore) AddSpells(serverID uint32, ids []int, orders []int) (int, error) {
 	n := 0
-	for n < len(ids) && order+n < 252 {
+	for n < len(ids) && n < len(orders) && orders[n] >= 0 && orders[n] < 252 {
 		n++
 	}
 	if n == 0 {
@@ -160,7 +161,7 @@ func (s *SpellbookStore) AddSpells(serverID uint32, ids []int, order int) (int, 
 	defer tx.Rollback()
 	for i, id := range ids[:n] {
 		if _, err := tx.Exec(`INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide)
-			VALUES (?, ?, ?, 0, -1, 0, -1)`, serverID, id, order+i); err != nil {
+			VALUES (?, ?, ?, 0, -1, 0, -1)`, serverID, id, orders[i]); err != nil {
 			return 0, err
 		}
 	}

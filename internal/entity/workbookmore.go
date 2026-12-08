@@ -75,6 +75,11 @@ type ProcSpell struct {
 	Effects  []SpellEffect `json:",omitempty"`
 	Duration time.Duration `json:",omitempty"`
 	Chance   int           `json:",omitempty"`
+	// DebuffedPct is how many percent more its effects on the creature do (a
+	// drain's take, and so its share) when the creature carries a lasting
+	// harmful spell of the bearer's (procDebuffedMorePct), as a hit proc's:
+	// Undead Servitude's drain (jibrish, 2026-12-07, board jib #1244 item 11).
+	DebuffedPct int `json:",omitempty"`
 }
 
 // picks reports a pickpocket.
@@ -92,22 +97,25 @@ func (d *SpellDef) picks() bool {
 // taken for the buff.
 func procSpellID(buff, i int) int { return -2_000_000 - buff*4 - i }
 
-// procSpellsLocked fires a player's spell procs on a creature: the offensive
-// ones after one of its melee hits on it (defense false), the defensive ones
-// after the creature's hit on it. Must be called with the lock held.
-func (w *World) procSpellsLocked(p *Player, sess *session.Session, npc *NPC, defense bool, now time.Time) {
-	w.procSpellsOnLocked(p, sess, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, npc.Name, func(cs *castState) {
+// procSpellsLocked fires the spell procs of effects (a player's own) on a creature: the
+// offensive ones after one of its melee hits on it (defense false; effects the proc buffs that
+// work at that hit: procpick.go), the defensive ones after the creature's hit on it. Must be
+// called with the lock held.
+func (w *World) procSpellsLocked(p *Player, sess *session.Session, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
+	more := func(pct int) int { return procDebuffedMorePct(pct, npc, p.ServerID, now) }
+	w.procSpellsOnLocked(p, sess, effects, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, func(cs *castState) {
 		cs.targets = []EntityID{npc.ServerID}
 		w.landOnNPCLocked(cs, p, sess, npc, now)
 	})
 }
 
-// procSpellsOnLocked fires p's spell procs of the kind at what standing and undead ask about
-// (named name, for the log), land landing each: a creature (procSpellsLocked) or a duel's
-// (duelprocs.go). Must be called with the lock held.
-func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense bool, now time.Time,
-	standing, undead func() bool, name string, land func(*castState)) {
-	for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
+// procSpellsOnLocked fires the spell procs of effects (p's own) of the kind at what standing and
+// undead ask about (named name, for the log), land landing each: a creature (procSpellsLocked) or
+// a duel's (duelprocs.go). more is the percent more a ProcSpell's DebuffedPct comes to on what it
+// lands on (nil: none). Must be called with the lock held.
+func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*ActiveEffect, defense bool, now time.Time,
+	standing, undead func() bool, more func(pct int) int, name string, land func(*castState)) {
+	for _, ae := range append([]*ActiveEffect(nil), effects...) {
 		if !now.Before(ae.Until) {
 			continue
 		}
@@ -115,12 +123,18 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense boo
 			if ps.Defense != defense || !standing() || p.IsDead() || (ps.Undead && !undead()) {
 				continue
 			}
-			chance := ps.Chance
-			if chance <= 0 {
-				chance = procChancePct(p.StatNow(StatInt))
-			}
-			if procIntn(100) >= chance {
-				continue
+			if !ps.Defense && ae.Rules.ProcTogether {
+				if !ae.procTogether(p.StatNow, procIntn) {
+					continue // a together effect's spell procs fire on its one roll a hit (proc.go)
+				}
+			} else {
+				chance := ps.Chance
+				if chance <= 0 {
+					chance = procChancePct(p.StatNow(StatInt))
+				}
+				if procIntn(100) >= chance {
+					continue
+				}
 			}
 			var own, on []SpellEffect
 			for _, e := range ps.Effects {
@@ -163,6 +177,15 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, defense boo
 			}
 			if len(on) == 0 {
 				continue
+			}
+			if m := 0; ps.DebuffedPct > 0 && more != nil {
+				if m = more(ps.DebuffedPct); m > 0 {
+					on = append([]SpellEffect(nil), on...) // the buff's own stay as they are
+					for k := range on {
+						on[k].Amount = on[k].Amount * (100 + m) / 100
+						on[k].AmountMax = on[k].AmountMax * (100 + m) / 100
+					}
+				}
 			}
 			log.Printf("Proc: %s's %q casts on %s", p.Name, ae.Name, name)
 			land(&castState{spell: CastSpell{SpellID: procSpellID(ae.SpellID, i), Name: ae.Name, Icon: ae.Icon, Level: p.Level,
@@ -327,21 +350,29 @@ func handEmpty(t byte) bool { return t == 0 || t == 11 }
 // equipFits reports whether the player's hands hold what a spell's required
 // equipment names (any one of its codes).
 func equipFits(p *Player, req string) bool {
+	return HandsFit(req, p.PrimaryType, p.SecondaryType, p.Shield != 0)
+}
+
+// HandsFit reports whether hands holding weapons of these attack types (0 for
+// none), and a shield or not, hold what a spell's required equipment names
+// (any one of its codes): equipFits for hands not yet taken up, as Auto Weapon
+// Swap looks at a weapon set before it takes it up (handlers/gearauto.go).
+func HandsFit(req string, primary, secondary byte, shield bool) bool {
 	for _, tok := range strings.Split(strings.ToUpper(req), ",") {
 		switch tok = strings.TrimSpace(tok); tok {
 		case "", "ANY":
 			return true
 		case "SHIELD":
-			if p.Shield != 0 {
+			if shield {
 				return true
 			}
 		case "NONE":
-			if handEmpty(p.PrimaryType) && handEmpty(p.SecondaryType) {
+			if handEmpty(primary) && handEmpty(secondary) {
 				return true
 			}
 		default:
 			for _, t := range equipCodes[tok] {
-				if p.PrimaryType == t || p.SecondaryType == t {
+				if primary == t || secondary == t {
 					return true
 				}
 			}
@@ -358,6 +389,9 @@ func equipFits(p *Player, req string) bool {
 // switch manually to use those abilities if they dont have the correct
 // weapon"; from 2026-11-01 until then handlers/handswitch.go switched them
 // from the pack, petition 5161's Cleave taking a No Dachi off for a club).
+// The one exception is the player's own choice: with vanilla's Auto Weapon
+// Swap on, the first of its own weapon sets that holds them is taken up
+// before the cast (handlers/gearauto.go), and this refuses only when none does.
 func equipRefusal(p *Player, req, spell string) string {
 	if equipFits(p, req) {
 		return ""

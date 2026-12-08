@@ -29,9 +29,8 @@ const (
 	moogieNoOpt    = "Nothing, thank you"
 	moogieCleared  = "Mr. Moogie says, '%s's buffs are clear.'"
 	moogieHealed   = "Mr. Moogie says, 'There you are, %s, whole again.'"
-	// a GM's petition 1444: "Give a dialogue option to Mr. Moogie that will allow the player to
-	// reset all of their ability cool downs. This cannot be used on players in PvP, in duels and can only
-	// be used on a player once every 10 minutes" (entity's MoogieReset)
+	// Petition 1444 added this option with the PvP and duel restrictions.
+	// MoogieReset handles the per-character cooldown.
 	moogieResetOpt    = "Reset my ability cooldowns"
 	moogieReset       = "Mr. Moogie says, 'There you are, %s: your abilities are ready again.'"
 	moogieResetNotYet = "Mr. Moogie says, 'Not so soon, %s. I can ready your abilities again in %s.'"

@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -773,16 +774,52 @@ func (e *TriggerEngine) admitLocked(r *triggerRun) []string {
 	if all, err := e.db.GMTriggers(); err == nil {
 		e.cat, e.starts = all, nil
 	}
+	e.registerLocked(r)
+	lines := []string{fmt.Sprintf("%s fired at (%.0f, %.0f, %.0f) in %s", t.Title(), r.x, r.y, r.z, placeName(r.world, r.x, r.y, r.z))}
+	lines = append(lines, e.advanceLocked(r)...)
+	e.syncNamesLocked()
+	return lines
+}
+
+func (e *TriggerEngine) registerLocked(r *triggerRun) {
 	e.runSeq++
 	r.id = e.runSeq
 	r.start = e.now()
 	r.at = r.start
 	e.runs = append(e.runs, r)
-	log.Printf("Triggers: %s fired by %s at (%.1f, %.1f, %.1f) world=%d (run %d)", t.Title(), r.by, r.x, r.y, r.z, r.world, r.id)
-	lines := []string{fmt.Sprintf("%s fired at (%.0f, %.0f, %.0f) in %s", t.Title(), r.x, r.y, r.z, placeName(r.world, r.x, r.y, r.z))}
-	lines = append(lines, e.advanceLocked(r)...)
-	e.syncNamesLocked()
-	return lines
+	log.Printf("Triggers: %s fired by %s at (%.1f, %.1f, %.1f) world=%d (run %d)", r.trig.Title(), r.by, r.x, r.y, r.z, r.world, r.id)
+}
+
+// restartLocked replaces another trigger's run in this world and instance.
+// The new run holds its lock immediately. Its steps start on the next tick,
+// after the current run's steps or failure cleanup have finished.
+func (e *TriggerEngine) restartLocked(from *triggerRun, slot int) string {
+	if slot == from.trig.Slot {
+		return "cannot restart its own trigger"
+	}
+	at := &triggerPlaceAt{world: from.world, inst: from.inst, x: from.x, y: from.y, z: from.z}
+	next, _, err := e.prepareRun(slot, TriggerFirer{Name: from.trig.Title(), At: at, Quiet: true, Waker: from.waker})
+	if err != nil {
+		return fmt.Sprintf("cannot restart trigger %d: %v", slot, err)
+	}
+	if next.world != from.world || next.inst != from.inst {
+		return fmt.Sprintf("cannot restart trigger %d in another world or instance", slot)
+	}
+	replaced := func(r *triggerRun) bool {
+		return r.trig.Slot == slot && r.world == next.world && r.inst == next.inst
+	}
+	if e.reservedLocked(next.lock) {
+		return fmt.Sprintf("cannot restart trigger %d: its lock is reserved", slot)
+	}
+	for _, run := range e.runs {
+		if next.lock != "" && run.lock == next.lock && !replaced(run) {
+			return fmt.Sprintf("cannot restart trigger %d: another run holds its lock", slot)
+		}
+	}
+	e.stopLocked(replaced)
+	next.gmChar = from.gmChar
+	e.registerLocked(next)
+	return fmt.Sprintf("restarting %s", next.trig.Title())
 }
 
 // StopRuns ends the runs of the trigger in slot (0: every run): their steps
@@ -973,6 +1010,13 @@ func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
 	for r.next < len(r.steps) {
 		s := r.steps[r.next]
 		r.next++
+		if s.Do == database.TriggerRepeat {
+			// The clock jumps past the repeat to the end step on expiry.
+			if !r.deadline.IsZero() {
+				r.next -= s.Count + 1
+			}
+			continue
+		}
 		if s.Do == database.TriggerWait {
 			d := s.Seconds
 			if s.Upto > s.Seconds { // a random time from seconds to upto
@@ -1130,9 +1174,25 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		return e.giveLocked(r, s)
 	case database.TriggerVisual:
 		fx, _ := database.ParseVisualID(s.FX)
+		cast := time.Duration(s.Seconds * float64(time.Second))
+		if s.PCOnly {
+			// an extra visual (entity/extrafx.go): to the clients that play
+			// more than the game's 24 at once, never to a PS2
+			n, sent, now := 0, 0, e.now()
+			for _, m := range e.audience(r) {
+				if m.dead {
+					continue
+				}
+				if k, ok := e.gw.PlayExtraVisualOn(m.sess, fx, cast, now); ok {
+					n++
+					sent += k
+				}
+			}
+			return fmt.Sprintf("visual 0x%08X on %s, PC only (%d sent)", fx, players(n), sent)
+		}
 		n := 0
 		for _, m := range e.audience(r) {
-			if !m.dead && e.gw.PlayVisualOn(m.sess, fx, time.Duration(s.Seconds*float64(time.Second))) {
+			if !m.dead && e.gw.PlayVisualOn(m.sess, fx, cast) {
 				n++
 			}
 		}
@@ -1157,6 +1217,8 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 			return fmt.Sprintf("stopped %d other runs (%d spawns taken away)", runs, spawns)
 		}
 		return fmt.Sprintf("stopped %d runs of trigger %d (%d spawns taken away)", runs, s.Slot, spawns)
+	case database.TriggerRestart:
+		return e.restartLocked(r, s.Slot)
 	case database.TriggerPlace:
 		if s.Dead && r.dead != nil {
 			r.world, r.x, r.y, r.z = r.dead.world, r.dead.x, r.dead.y, r.dead.z
@@ -1557,8 +1619,15 @@ func (e *TriggerEngine) busyInLocked(ts *triggerStart, inst uint32) bool {
 // startTalkLocked is the trigger a talk to npc fires (an awaittalk start of its name
 // whose place is within reach of it), nil for none. A class it does not take is told
 // its refusal, and a busy one its lock's words when the lock has some (else the NPC
-// answers as ever): answered then, nothing fired. Must be called with e.mu held.
+// answers as ever): answered then, nothing fired. A creature a run set on the players
+// (a hostile spawn), one in a fight, or one a hide keeps out of view is no one to talk an
+// event into being: a talk to it fires nothing, though it carries the start's name (the
+// Khal Viceroy a raid fights is named as the General, hidden meanwhile, whose hail starts
+// the waves). Must be called with e.mu held.
 func (e *TriggerEngine) startTalkLocked(sess *session.Session, p *entity.Player, npc *entity.NPC) *triggerStart {
+	if npc.EventAggro || npc.CurrentEnemy != 0 || e.now().Before(npc.HiddenUntil) {
+		return nil
+	}
 	for _, ts := range e.startsLocked(database.TriggerAwaitTalk) {
 		t := ts.trig
 		if !strings.EqualFold(strings.TrimSpace(ts.step.NPC), strings.TrimSpace(npc.Name)) || int(npc.World) != t.World ||
@@ -1759,6 +1828,32 @@ func (e *TriggerEngine) teleportLocked(r *triggerRun, s database.TriggerStep) st
 		return "teleport refused: " + err.Error()
 	}
 	who := e.audience(r)
+	if s.WakersOnly {
+		if r.waker == nil {
+			return "no credited characters to teleport"
+		}
+		credited := who[:0]
+		for _, m := range who {
+			id := m.p.CharServerID
+			if !slices.Contains(r.waker.Chars, id) {
+				continue
+			}
+			if s.UnlessQuest > 0 {
+				var onStep bool
+				err := e.db.QueryRow(`SELECT EXISTS (
+					SELECT 1 FROM charquests WHERE serverid = ? AND questid = ? AND step >= ? AND done = 0
+				)`, id, s.UnlessQuest, s.UnlessStep).Scan(&onStep)
+				if err != nil {
+					return fmt.Sprintf("teleport refused: could not check quest step: %v", err)
+				}
+				if onStep {
+					continue
+				}
+			}
+			credited = append(credited, m)
+		}
+		who = credited
+	}
 	if s.Max > 0 {
 		// the firer first, then the nearest; each with a pet counts it too
 		// ("it only ports 16 ppl and pets count as 1")

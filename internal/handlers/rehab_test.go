@@ -825,9 +825,11 @@ func TestRehabPathChangeLeavesAGrantedBook(t *testing.T) {
 	}
 }
 
-// A book with no room for the new pick's spells refuses before anything
-// moves (the book's display indices end at 252). The control is
-// TestRehabPathChosenAgainOnTheSpot's book.
+// A book full to its last display index (251) still takes a path change of
+// one spell for one: the new one goes where the old one leaves a gap
+// (Heirloom petition 4156; it had been refused as full). The control is
+// TestRehabPathChosenAgainOnTheSpot's book; a book with no gap at all is
+// TestDisplayRunFillsTheGaps'.
 func TestRehabPathChangeNeedsRoomInTheBook(t *testing.T) {
 	f := newRehabFixture(t)
 	f.warriorPaths()
@@ -837,12 +839,20 @@ func TestRehabPathChangeNeedsRoomInTheBook(t *testing.T) {
 	}
 	f.pathsAsked()
 	f.pick(1)
+	var roarAt int
+	f.db.QueryRow(`SELECT addedorder FROM spells WHERE serverid = ? AND spellid = ?`, f.sid, spRoar).Scan(&roarAt)
 	m := f.pick(0)
-	if !rehabSays(m, "Your spell book has no room for Pillar of Strength.") || boxID(m) != 0 {
-		t.Fatalf("a full book: %q", m)
+	if rehabSays(m, "Your spell book has no room for Pillar of Strength.") || !rehabSays(m, "Roar leaves your book and Pillar of Strength enters it.") {
+		t.Fatalf("a book full to its end, one for one: %q", m)
 	}
-	if !f.knows(spRoar) || f.knows(spStrength) || f.picks(qL30) != "1:0" {
-		t.Error("refused, yet changed")
+	f.pick(0)
+	if f.knows(spRoar) || !f.knows(spStrength) {
+		t.Fatal("the change was not made")
+	}
+	var at int
+	f.db.QueryRow(`SELECT addedorder FROM spells WHERE serverid = ? AND spellid = ?`, f.sid, spStrength).Scan(&at)
+	if at != roarAt {
+		t.Errorf("Pillar of Strength at %d, want Roar's %d", at, roarAt)
 	}
 }
 

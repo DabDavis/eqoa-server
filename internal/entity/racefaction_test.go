@@ -170,3 +170,175 @@ func TestAGoodCoachServesARaceGlamour(t *testing.T) {
 		t.Error("after the glamour: served")
 	}
 }
+
+// The ticket's factions (jibrish, 2026-12-07): a good city a disguise takes in
+// (disguiseFloorFaction) and an evil temple.
+const (
+	guiseGood = "Citizens of Testmoor"
+	guiseEvil = "Test Dark Temple"
+)
+
+// guiseRig is the ticket's: illusionRig's enchanter made a dark elf Shadow
+// Knight woman, whose start with the good city is -1200 and a human Shadow
+// Knight's 400, with the evil temple the other way round (900 and -900), among
+// a guard of each; and her standing as the world sees it.
+func guiseRig(t *testing.T) (c *caster, good, evil *NPC, standing func(string) int) {
+	t.Helper()
+	c = illusionRig(t)
+	c.p.Class, c.p.Race, c.p.Sex, c.p.ModelID = 3, 2, 1, int64(darkElfFemale)
+	bodies := raceBodies()
+	bodies[[2]int{0, 0}], bodies[[2]int{0, 1}] = humanMale, humanFemale
+	bodies[[2]int{2, 0}], bodies[[2]int{2, 1}] = darkElfMale, darkElfFemale
+	c.w.SetRaceModels(bodies)
+	c.w.SetFactionDefaults([]database.FactionDefault{{Name: guiseGood}, {Name: guiseEvil}})
+	c.w.SetFactionStarts([]database.FactionStartRow{
+		{Race: 2, Class: 3, HumType: -1, Faction: guiseGood, Standing: -1200},
+		{Race: 0, Class: 3, HumType: -1, Faction: guiseGood, Standing: 400},
+		{Race: 2, Class: 3, HumType: -1, Faction: guiseEvil, Standing: 900},
+		{Race: 0, Class: 3, HumType: -1, Faction: guiseEvil, Standing: -900},
+	})
+	good = &NPC{ServerID: 6101, Name: "Good Guard Test", Level: 40, X: 104, Y: 10, Z: 100}
+	evil = &NPC{ServerID: 6102, Name: "Evil Guard Test", Level: 40, X: 96, Y: 10, Z: 100}
+	c.w.NPCs[good.ServerID], c.w.NPCs[evil.ServerID] = good, evil
+	c.w.SetNPCFactions([]database.NPCFactionRow{
+		{Name: "good guard test", World: -1, Faction: guiseGood},
+		{Name: "evil guard test", World: -1, Faction: guiseEvil},
+	})
+	return c, good, evil, func(f string) int {
+		v, _ := c.w.Standing(c.sess, f)
+		return v
+	}
+}
+
+// humanGuise is the enchanter's Illusion: Human as the workbook writes it
+// (DEX, the faction change, the human body by its sprite); ring, as the Ring
+// of Guises casts it (handlers/keeper.go's ringCast: an item's, no power, 30
+// minutes, Factionless).
+func humanGuise(ring bool) CastSpell {
+	s := workbookIllusion(700005, "Illusion: Human", humanMale, true)
+	if ring {
+		s.PowerCost, s.ItemCast = 0, true
+		s.Def.Duration = 30 * time.Minute
+		s = s.Factionless()
+	}
+	return s
+}
+
+// The Ring of Guises' illusions are factionless (jibrish, 2026-12-07: "inform
+// them they are factionless on the ring of guises"): a dark elf Shadow Knight
+// in the ring's Illusion: Human wears the human woman's body and the guise's
+// DEX, and is still a dark elf to every faction: the good city's -1200, its
+// guard's refusal and attack on sight, the evil temple's 900 and its guard's
+// service, no disguise (no city's floor), the faction window her own, and an
+// attack of hers sees nothing through. So after a logout. The spell's own
+// record is untouched.
+func TestTheRingOfGuisesIsFactionless(t *testing.T) {
+	c, good, evil, standing := guiseRig(t)
+	if standing(guiseGood) != -1200 || standing(guiseEvil) != 900 {
+		t.Fatalf("before: %d, %d", standing(guiseGood), standing(guiseEvil))
+	}
+	ring := humanGuise(true)
+	if ring.Def.RaceFaction || ring.Def.changesFaction() {
+		t.Fatal("the ring's cast still carries a faction change")
+	}
+	if spell := humanGuise(false); !spell.Def.changesFaction() {
+		t.Fatal("Factionless took the faction change off the spell itself")
+	}
+	c.land(t, ring, 0xFFFFFFFF, 0)
+	if m, _ := channelBody(c.p); m != humanFemale || c.p.Mods.Dex != 10 {
+		t.Fatalf("the guise: body %d DEX +%d; want the human woman's and +10", m, c.p.Mods.Dex)
+	}
+	check := func(c *caster, standing func(string) int, when string) {
+		t.Helper()
+		if g, e := standing(guiseGood), standing(guiseEvil); g != -1200 || e != 900 {
+			t.Errorf("%s: good %d (want the dark elf's -1200), evil %d (want 900)", when, g, e)
+		}
+		if c.p.disguised(time.Now()) {
+			t.Errorf("%s: disguised", when)
+		}
+		if !c.w.Refuses(c.sess, good) || c.w.Refuses(c.sess, evil) {
+			t.Errorf("%s: good guard refuses %v (want true), evil %v (want false)", when, c.w.Refuses(c.sess, good), c.w.Refuses(c.sess, evil))
+		}
+		c.w.mu.Lock()
+		gt, et := c.w.threatensLocked(good, c.p), c.w.threatensLocked(evil, c.p)
+		c.w.mu.Unlock()
+		if !gt || et {
+			t.Errorf("%s: good guard attacks on sight %v (want true), evil %v (want false)", when, gt, et)
+		}
+	}
+	check(c, standing, "in the ring's guise")
+	for _, f := range c.w.PlayerFactions(c.sess) {
+		if f.Name == guiseGood && f.Standing != -1200 {
+			t.Errorf("the faction window: %d, want her own -1200", f.Standing)
+		}
+	}
+
+	// a logout and a login: the guise comes back as factionless as it was
+	rows, ok := c.w.SavedEffects(c.p.ServerID, c.at(time.Minute))
+	if !ok || len(rows) != 1 {
+		t.Fatalf("kept %d (%v)", len(rows), ok)
+	}
+	d, _, _, standing2 := guiseRig(t)
+	if n := d.w.RestoreEffects(d.sess, rows, d.at(time.Hour)); n != 1 {
+		t.Fatalf("restored %d", n)
+	}
+	if m, _ := channelBody(d.p); m != humanFemale {
+		t.Errorf("after the login: body %d, want the human woman's", m)
+	}
+	d.npc, d.npcO = c.npc, c.npcO
+	check(d, standing2, "after the login")
+
+	// her attack: nothing to see through
+	if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(20*time.Second)) {
+		t.Fatalf("not engaged: %x", c.sent())
+	}
+	for _, m := range c.sent() {
+		if chatText(m) == disguiseSeenThrough {
+			t.Errorf("%q said of the ring's guise", disguiseSeenThrough)
+		}
+	}
+	if m, _ := channelBody(c.p); m != humanFemale {
+		t.Errorf("after her attack: body %d, want the human woman's", m)
+	}
+}
+
+// The control: the enchanter's own Illusion: Human, the same spell, keeps its
+// faction change (Heirloom petition 2792): the good city sees a human Shadow
+// Knight (-1200 + 400 + 1200 = 400, raised to the disguise's 1000 with a
+// city), the evil temple too (900 - 900 - 900 = -900); no attack on sight
+// (the disguise), the good guard serves and the evil refuses; her attack sees
+// it through.
+func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
+	c, good, evil, standing := guiseRig(t)
+	c.land(t, humanGuise(false), 0xFFFFFFFF, 0)
+	if m, _ := channelBody(c.p); m != humanFemale {
+		t.Fatalf("the illusion's body: %d, want the human woman's", m)
+	}
+	if g, e := standing(guiseGood), standing(guiseEvil); g != DisguiseFloor || e != -900 {
+		t.Errorf("as a human: good %d (want %d), evil %d (want -900)", g, DisguiseFloor, e)
+	}
+	c.w.mu.Lock()
+	if g := c.w.illusionStandingLocked(c.p, guiseGood); g != 400 {
+		t.Errorf("the good city before the floor: %d, want 400", g)
+	}
+	gt, et := c.w.threatensLocked(good, c.p), c.w.threatensLocked(evil, c.p)
+	c.w.mu.Unlock()
+	if !c.p.disguised(time.Now()) || gt || et {
+		t.Errorf("disguised %v, attacked on sight by the good guard %v, the evil %v; want a disguise, no attack", c.p.disguised(time.Now()), gt, et)
+	}
+	if c.w.Refuses(c.sess, good) || !c.w.Refuses(c.sess, evil) {
+		t.Errorf("good guard refuses %v (want false), evil %v (want true)", c.w.Refuses(c.sess, good), c.w.Refuses(c.sess, evil))
+	}
+	if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(20*time.Second)) {
+		t.Fatalf("not engaged: %x", c.sent())
+	}
+	said := 0
+	for _, m := range c.sent() {
+		if chatText(m) == disguiseSeenThrough {
+			said++
+		}
+	}
+	if said != 1 || standing(guiseGood) != -1200 || standing(guiseEvil) != 900 {
+		t.Errorf("seen through: said %d (want 1), good %d (want -1200), evil %d (want 900)", said, standing(guiseGood), standing(guiseEvil))
+	}
+}

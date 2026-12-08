@@ -402,9 +402,12 @@ type WorldConfig struct {
 	Aggro *bool `yaml:"aggro"`
 
 	// HeldGear is whether a monster spawns carrying each weapon and the shield
-	// its row holds only at a chance, and a creature killed holding one drops
-	// it (entity/heldgear.go, handlers/helddrop.go; the owner, 2026-11-17):
-	// unset, on; false, every NPC carries its row's and no corpse drops one.
+	// its row holds only at a chance, and shows over that the weapons and
+	// shield its spawn's loot holds (entity/heldgear.go, entity/spawnlook.go;
+	// the owner, 2026-11-17; jibrish, 2026-12-07): unset, on; false, every NPC
+	// carries its row's and none shows its loot. What a creature holds is a look
+	// alone: no corpse drops it (the held drops' keys, held_rare_one_in,
+	// held_level_window, held_level_above and held_look_drops, are gone).
 	// HeldWeaponChance and HeldShieldChance are the chances in percent (unset:
 	// 50 and 40); HeldNamedRows how many rows a capitalised name may stand on
 	// and be a named creature's, which carries its whole kit (unset: 3);
@@ -415,16 +418,6 @@ type WorldConfig struct {
 	HeldShieldChance *float64                    `yaml:"held_shield_chance"`
 	HeldNamedRows    *int                        `yaml:"held_named_rows"`
 	HeldChances      map[string]HeldChanceConfig `yaml:"held_chances"`
-	// HeldRareOneIn: a held piece drops its look's rare record (any stat, resist, proc or
-	// use, Lore, No Trade, No Rent) 1 in this many deaths, else its plain one (unset: 500;
-	// 0: never). HeldLevelWindow and HeldLevelAbove: either is picked from the records whose
-	// levelreq is at most this many levels under the creature's level, and over it (unset: 5
-	// and 2). The owner, 2026-11-21: "mobs are dropping rare items because they are holding
-	// those items, the chances of them holding rare items should be like 1 in 500", "and let
-	// it be around that mobs level" (database/helddrops.go).
-	HeldRareOneIn   *int `yaml:"held_rare_one_in"`
-	HeldLevelWindow *int `yaml:"held_level_window"`
-	HeldLevelAbove  *int `yaml:"held_level_above"`
 
 	// FactionAggro is whether an NPC of a faction (table npcfaction) attacks
 	// and shows its face by a player's standing with it (entity/aggro.go):
@@ -473,6 +466,16 @@ type WorldConfig struct {
 	LavaDamage     int           `yaml:"lava_damage"`
 	LavaInterval   time.Duration `yaml:"lava_interval"`
 	LavaFireResist bool          `yaml:"lava_fire_resist"`
+
+	// Worn items' wear in combat (entity/durability.go; jibrish, 2026-12-07): ItemWear lets a
+	// creature's melee hit on a player wear its worn items, and the player's hits that land
+	// wear the weapon that landed them (never a GM's, nor in duels, nor by spells or a death).
+	// ItemWearArmour and ItemWearWeapon are the rates, the hit points taken a root of the
+	// hit's damage (unset or 0: 1.64 and 0.92). Unset: off, nothing wears. An item's
+	// condition counts whatever this says (whole to 90%, 80% at the X, a tenth X'd, 0 worn out).
+	ItemWear       bool    `yaml:"item_wear"`
+	ItemWearArmour float64 `yaml:"item_wear_armour"`
+	ItemWearWeapon float64 `yaml:"item_wear_weapon"`
 
 	// The towns' boon (entity/boon.go): talking to a town's announcement
 	// board gives the player BoonXPPct percent of every experience award
@@ -583,9 +586,8 @@ type WorldConfig struct {
 	// 2026-11-28: "Live never gets it"): Live has no classdefs row either.
 	CustomClasses bool `yaml:"custom_classes"`
 
-	// GukFloorMarks spawns Shutaki's optional floor markers (entity/gukfloor.go):
-	// their art is not in the served ss-art.csf (the owner, 2026-12-03), so
-	// unset, off: no marker, and no client draws a placeholder for one.
+	// GukFloorMarks adds exposed-ground hatching if the optional Guk floor
+	// art pack is installed. The encounter always places its cap rings.
 	GukFloorMarks bool `yaml:"guk_floor_marks"`
 
 	// SkinShades offers the game's ten races more skin shades (the owner,
@@ -918,6 +920,12 @@ type WorldConfig struct {
 	// unspent together (entity.MasteryCap; petition 5386: the Live shard's 1500,
 	// Heirloom's 2000). Unset or 0: 2000.
 	MasteryCap int `yaml:"mastery_cap"`
+
+	// MasteryXPFlatFrom is the Combat Mastery point from which every point
+	// costs that point's experience (entity.MasteryXPFlatFrom): Heirloom 1350,
+	// so 1350 to 2000 each cost what the 1350th does. Unset or 0: every point
+	// on the table's curve to the cap (the Live shard).
+	MasteryXPFlatFrom int `yaml:"mastery_xp_flat_from"`
 
 	// MasteryPerLevel is the most Combat Mastery points a character below the
 	// level cap holds for each of its levels (entity.MasteryPerLevel; work board

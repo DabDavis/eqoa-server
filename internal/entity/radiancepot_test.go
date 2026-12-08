@@ -32,7 +32,7 @@ func TestRadiancePowerAndASongCountOnce(t *testing.T) {
 		{"Radiance, then a weaker group buff", []CastSpell{radiance, empathic}, 100, 28 + 150},
 		{"Harmony's line adds", []CastSpell{harmony, radiance}, 135, 35 + 150},
 		{"another stack type adds", []CastSpell{radiance, single}, 140, 40 + 150},
-		{"the song and Harmony", []CastSpell{harmony, vibe, radiance}, 154 + 35, 154 + 35 + 150},
+		{"the song and Harmony", []CastSpell{harmony, vibe, radiance}, 154, 154 + 150}, // Harmony and a group song count once (jib #1244 item 10)
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newAreaRig(t)
@@ -79,6 +79,59 @@ func TestRadiancePowerAndASongCountOnce(t *testing.T) {
 				r.w.removeEffectLocked(tank, 900491)
 				if near.Mods.PoT != 100 || tank.Mods.PoT != 154 {
 					t.Errorf("after the song ended: PoT %d, want 100; after Radiance ended: %d, want 154", near.Mods.PoT, tank.Mods.PoT)
+				}
+			}
+		})
+	}
+}
+
+// Concerto and Power Dance (jibrish, 2026-12-07, board jib #1244 item 10; Live petition 5853): both stay on and the
+// larger PoT counts once, whichever came first; when Power Dance ends Concerto counts again. A PoT buff of another
+// stack type still adds (the control), and the two buffs' CHA adds as before.
+func TestConcertoAndPowerDanceCountOnce(t *testing.T) {
+	buff := func(id int, name string, stack, pot, cha, dur string) CastSpell {
+		return wbSpell(id, 60, 2, name, `{"v":1,"scope":"group","target_type":"Friendly","harmful":false,"duration_s":`+dur+
+			`,"stack":`+stack+`,"level":20,"radius":30,"effects":[{"id":"00AF","type":"Statistic Change","kind":"stat","stat":"pot","amount":`+pot+
+			`},{"id":"00B0","type":"Statistic Change","kind":"stat","stat":"cha","amount":`+cha+`}]}`)
+	}
+	concerto := buff(700058, "Concerto", "171", "5", "4", "150")
+	dance := buff(164, "Power Dance", "3", "51", "12", "24")
+	single := buff(700758, "Power Flood", "5", "40", "0", "24")
+	for _, c := range []struct {
+		name     string
+		casts    []CastSpell
+		pot, cha int
+	}{
+		{"Concerto alone", []CastSpell{concerto}, 5, 4},
+		{"Power Dance alone", []CastSpell{dance}, 51, 12},
+		{"Concerto, then Power Dance", []CastSpell{concerto, dance}, 51, 16},
+		{"Power Dance, then Concerto", []CastSpell{dance, concerto}, 51, 16},
+		{"another stack type adds", []CastSpell{concerto, single}, 45, 4},
+		{"all three", []CastSpell{concerto, dance, single}, 91, 16},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newAreaRig(t)
+			r.p.Class = 5
+			for _, sp := range c.casts {
+				r.cast(t, sp, 0)
+				r.t0 = r.t0.Add(3 * time.Second)
+			}
+			if len(r.p.Effects) != len(c.casts) {
+				t.Fatalf("%d effects on, want %d: %+v", len(r.p.Effects), len(c.casts), r.p.Effects)
+			}
+			if r.p.Mods.PoT != c.pot || r.p.Mods.Cha != c.cha {
+				t.Errorf("PoT %d CHA %d, want %d and %d", r.p.Mods.PoT, r.p.Mods.Cha, c.pot, c.cha)
+			}
+			var memo effectModsMemo
+			if got := memo.sum(r.p.Effects); got != r.p.Mods {
+				t.Errorf("a merc of these effects has %+v, want %+v", got, r.p.Mods)
+			}
+			if c.name == "Concerto, then Power Dance" {
+				r.w.mu.Lock()
+				r.w.removeEffectLocked(r.p, 164)
+				r.w.mu.Unlock()
+				if r.p.Mods.PoT != 5 {
+					t.Errorf("after Power Dance ended: PoT %d, want Concerto's 5", r.p.Mods.PoT)
 				}
 			}
 		})

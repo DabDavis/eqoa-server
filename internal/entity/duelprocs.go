@@ -110,16 +110,20 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 		}
 		w.wornGiveLocked(t, sess, s, heal, power)
 	}
-	w.procHealsLocked(t, nil, true, now)
-	w.duelProcSpellsLocked(d, t, sess, m, true, now)
+	w.procHealsLocked(t, t.Effects, nil, true, now)
+	w.duelProcSpellsLocked(d, t, sess, t.Effects, m, true, now)
 	return w.duelOverForLocked(d, t, m)
 }
 
 // duelProcsLocked runs p's procs after its melee hit on the mark (the file's doc); it reports the
 // duel over, or the pet hit out of it.
 func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (proc.go's procTogether)
 	sess := w.findSessionByEntityIDLocked(p.ServerID)
-	hits, resisted := procRollsOf(p.Effects, p.StatNow, p.Level, m.level(), 0, func() bool { return false }, now, procIntn)
+	never := func() bool { return false }
+	// one proc buff works at a hit, the strongest, and those marked to stack (procpick.go)
+	picked := procPick(p.Effects, procAt{stat: p.StatNow, bearer: p, own: p.ServerID, undead: never, ranks: w.spellRanks}, now)
+	hits, resisted := procRollsOf(picked, p.StatNow, p.Level, m.level(), 0, never, now, procIntn)
 	if resisted > 0 {
 		log.Printf("Duel %d: %s's proc resisted by %s", d.ID, p.Name, m.name())
 	}
@@ -137,8 +141,8 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 			return true
 		}
 	}
-	w.procHealsLocked(p, nil, false, now)
-	w.duelProcSpellsLocked(d, p, sess, m, false, now)
+	w.procHealsLocked(p, picked, nil, false, now)
+	w.duelProcSpellsLocked(d, p, sess, picked, m, false, now)
 	if w.duelOverForLocked(d, p, m) {
 		return true
 	}
@@ -154,10 +158,11 @@ func (w *World) duelOverForLocked(d *Duel, p *Player, m duelMark) bool {
 	return w.duelOnLocked(p.ServerID) != d || (m.pet != nil && d.petOut[m.pet.Owner])
 }
 
-// duelProcSpellsLocked fires p's spell procs at the mark, as procSpellsLocked does at a creature.
-func (w *World) duelProcSpellsLocked(d *Duel, p *Player, sess *session.Session, m duelMark, defense bool, now time.Time) {
+// duelProcSpellsLocked fires the spell procs of effects (p's own) at the mark, as procSpellsLocked
+// does at a creature.
+func (w *World) duelProcSpellsLocked(d *Duel, p *Player, sess *session.Session, effects []*ActiveEffect, m duelMark, defense bool, now time.Time) {
 	standing := func() bool { return !w.duelOverForLocked(d, p, m) }
-	w.procSpellsOnLocked(p, sess, defense, now, standing, func() bool { return false }, m.name(), func(cs *castState) {
+	w.procSpellsOnLocked(p, sess, effects, defense, now, standing, func() bool { return false }, nil, m.name(), func(cs *castState) {
 		cs.spell.duel = true
 		cs.targets = []EntityID{m.id()}
 		if m.t != nil {

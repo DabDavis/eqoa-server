@@ -628,11 +628,11 @@ func (q *QuestEngine) run() {
 		case <-tick.C:
 			q.checkReach()
 			q.checkPlaceOffers() // questplaceoffer.go: a quest offered at a place
-			q.checkNear()        // questnear.go: a step's events at a place (petition 3332)
 			q.checkSurvive()     // questsurvive.go: the Trial of Endurance's kind of step
 			q.checkWaiting()     // questroom.go: steps that waited for room
 			q.expireSpawns()
 			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
+			q.checkNear()               // questnear.go: also acts on the spawns made above
 			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
 			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
 			q.checkRunes()              // questrune.go: a bind event's rune
@@ -1040,6 +1040,9 @@ func (q *QuestEngine) Talk(sess *session.Session, p *entity.Player, npc *entity.
 	}
 	if qu := q.readyHandInLocked(look, p, c, npc.Name); qu != nil {
 		q.offerLocked(sess, p, c, qu)
+		return true
+	}
+	if q.reportExpiredSpawnLocked(sess, p, c, npc.Name) {
 		return true
 	}
 	// a refusal of a hand-in the player holds but may not do yet is said only
@@ -1535,6 +1538,14 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 		if cq.Done > 0 && qu.Daily && strings.HasPrefix(cq.Updated, time.Now().UTC().Format("2006-01-02")) {
 			return "finished today: again tomorrow"
 		}
+		// one repeatable after a wait (repeatable N >= 3): N minutes after its last finish
+		if cq.Done > 0 && qu.Cooldown > 0 {
+			if at, err := time.Parse(time.RFC3339, cq.Updated); err == nil {
+				if left := qu.Cooldown - time.Since(at); left > 0 {
+					return fmt.Sprintf("finished %s ago: again in %s", time.Since(at).Round(time.Second), left.Round(time.Second))
+				}
+			}
+		}
 	}
 	if !qu.Repeatable && q.standsFinishedLocked(p, c, qu) {
 		return "finished: the city class quest it stands for is"
@@ -1854,15 +1865,24 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	var opt *database.StepOption
 	if opts := st.Choices.Options; len(opts) > 0 {
+		// a level 49 or 60 path reward's options for what the character's path
+		// picks earned; one not for it, picked from a box asked before, is asked
+		// again (questpathoptions.go)
+		shown := q.shownOptionsLocked(c, st)
+		if shown != nil && pick >= 0 && pick < len(opts) && !shown[pick] {
+			pick = -1
+		}
 		if pick < 0 || pick >= len(opts) {
 			// the words before it unless an answer's question said them
 			words := orText(st.Choices.Ask, questAskChoice)
 			if len(answers) == 0 && strings.TrimSpace(st.Waiting) != "" {
 				words = st.Waiting + "\n" + words
 			}
-			choices := make([]questChoice, len(opts))
+			choices := make([]questChoice, 0, len(opts))
 			for i, o := range opts {
-				choices[i] = questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer}
+				if shown == nil || shown[i] {
+					choices = append(choices, questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer})
+				}
 			}
 			q.askLocked(sess, c, st.Target, words, questAskChoice, choices)
 			return
@@ -2681,7 +2701,7 @@ func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spell
 			return "", false
 		}
 	}
-	if err := q.spells.AddSpell(p.CharServerID, spellID, nextDisplayIndex(book)); err != nil {
+	if err := q.spells.AddSpell(p.CharServerID, spellID, displayRun(book, 1)); err != nil {
 		log.Printf("Quests: teaching %s spell %d: %v", p.Name, spellID, err)
 		return "", false
 	}

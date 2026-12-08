@@ -31,11 +31,15 @@ import (
 //
 // Its marks (skytwinswarn.go's model 0 copies of the sign) show the halves:
 // skyTwinsSideMarks on each side of the line, each its colour's FX every
-// skyTwinsSideShow. CLIENT plays 24 effects at once: one twin home, its pulse
-// ring (skyTwinsPulseMarks) beside the other's breath (10) or ring (8); both
-// home, two pulse rings, the sides' marks and the pulses' swings, 18; both back,
-// a breath or a ring and the sides', 14. A pulse lands clear of the other
-// twin's breath or rampage, skyTwinsPulseClear either side of it.
+// skyTwinsSideShow, spread along the line across the isle where it has ground
+// (the owner, 2026-12-06: "It wasnt clear which side was red or blue": two
+// marks a side lit 14 of the line's 130 or so). Each raider's effects name its
+// own colour and each twin's too (skytwinsshow.go). CLIENT plays 24 effects at
+// once: one twin home, its pulse ring (skyTwinsPulseMarks) beside the other's
+// breath (10) or ring (8); both home, two pulse rings, the sides' marks and the
+// pulses' swings, 22; both back, a breath or a ring and the sides', 18. A pulse
+// lands clear of the other twin's breath or rampage, skyTwinsPulseClear either
+// side of it.
 
 const (
 	skyTwinsPhasePct   = 75 // a twin's hit points, in percent, where it goes home
@@ -52,8 +56,8 @@ const (
 	skyTwinsStackPct   = 10
 	skyTwinsStackMost  = 9
 
-	skyTwinsSideMarks         = 2
-	skyTwinsSideSpread        = 14.0 // between marks along the line
+	skyTwinsSideMarks         = 4
+	skyTwinsSideSpread        = 30.0 // between marks along the line: 90 of the isle's width
 	skyTwinsSideInset         = 2.5  // from the line into its half
 	skyTwinsSideShow          = 5 * time.Second
 	skyTwinsSideCast   uint32 = 4000 // ms
@@ -96,8 +100,14 @@ type skyTwinsPhase struct {
 	side       [2]int    // each twin's colour at the last tick
 	stacks     [2]int
 	nextStack  time.Time
-	marks      []EntityID // red's skyTwinsSideMarks, then blue's
+	marks      []EntityID // red's skyTwinsSideMarks, then blue's, those on ground
+	markSide   []int      // each mark's colour
 	nextShow   time.Time
+	// what the raiders are shown (skytwinsshow.go): each twin's colour (-1:
+	// none), and each raider's own
+	shown   [2]int
+	raider  map[EntityID]int
+	showing bool // lines are on raiders, to take off once the sides are over
 }
 
 // immune reports twin i taking nothing now: on its way home, at home, or
@@ -107,11 +117,15 @@ func (f *skyTwinsFight) immune(i int) bool {
 	return s == twinRuns || s == twinHome
 }
 
-// skyTwinsHolds reports n, a Sky Twin, holding its fight: no swing, cast
-// or chase of its own while it is immune (systems.go's aiSystem, critswing.go).
+// skyTwinsHolds stops ordinary attacks as soon as a twin reaches the gate.
+// The encounter step starts the run home after combat.
 func (n *NPC) skyTwinsHolds() bool {
 	f := n.skyTwins
-	return f != nil && !f.completed && f.immune(f.index(n))
+	if f == nil || f.completed || n.Dead {
+		return false
+	}
+	i := f.index(n)
+	return f.immune(i) || f.phase.stage[i] == twinFights && n.HP <= skyTwinsGateHP(n)
 }
 
 // skyTwinsGateHP is the hit points at its 75%, which no hit takes it past
@@ -206,7 +220,7 @@ func (w *World) skyTwinsPhaseStepLocked(in *dungeonInst, f *skyTwinsFight, now t
 	if !ph.sides && ph.wake.IsZero() && w.skyTwinsAllHomeLocked(f) {
 		w.skyTwinsSidesLocked(in, f, now)
 		ph.wake = now.Add(skyTwinsWake)
-		w.dungeonTellLocked(in.id, world, fmt.Sprintf("The isle splits in two: RED on Talon's side, BLUE on Bulwark's. The twins return in %d seconds.", int(skyTwinsWake/time.Second)), dungeonColour)
+		w.dungeonTellLocked(in.id, world, skyTwinsSplitLine(ph, w.dungeons.defs[in.def].Entrance), dungeonColour)
 		w.dungeonTellLocked(in.id, world, "On RED a twin takes 25% more melee and 90% less from spells.", skyTwinsRedRGB)
 		w.dungeonTellLocked(in.id, world, "On BLUE a twin takes 25% more from spells and 90% less melee.", skyTwinsBlueRGB)
 		w.dungeonTellLocked(in.id, world, "Every 30 seconds on one colour a twin hardens: 10% less damage a stack, up to 90%. Both on one colour harden twice as fast. Move a twin to the other colour to strip its stacks.", dungeonColour)
@@ -221,6 +235,15 @@ func (w *World) skyTwinsPhaseStepLocked(in *dungeonInst, f *skyTwinsFight, now t
 	if !ph.nextStack.IsZero() && !now.Before(ph.nextStack) {
 		w.skyTwinsStackTickLocked(in, f, now)
 	}
+}
+
+// skyTwinsSplitLine is what the raid is told as the isle splits: each colour's
+// twin, and which half has the landing, a place every raider knows.
+func skyTwinsSplitLine(ph *skyTwinsPhase, landing HomeSpot) string {
+	where := [2]string{"Talon's half", "Bulwark's half"}
+	where[ph.sideOf(landing.X, landing.Z)] += ", the landing's side"
+	return fmt.Sprintf("The isle splits in two: RED is %s; BLUE is %s. Your effects show the colour you stand on. The twins return in %d seconds.",
+		where[sideRed], where[sideBlue], int(skyTwinsWake/time.Second))
 }
 
 // skyTwinsAllHomeLocked reports the second half due: no twin fighting or on its
@@ -283,23 +306,42 @@ func (w *World) skyTwinPulseStepLocked(f *skyTwinsFight, n *NPC, i int, now time
 	if ph.pulseLands[i].IsZero() || now.Before(ph.pulseLands[i]) {
 		return
 	}
+	if !f.pulseClear(now) {
+		// If the tick ran late, give a fresh warning before trying again.
+		w.skyTwinsDropMarksLocked(&ph.pulse[i])
+		ph.pulseLands[i] = time.Time{}
+		return
+	}
 	ph.pulseLands[i], ph.pulseNext[i] = time.Time{}, now.Add(skyTwinsPulseRest)
 	if n.tmpl != nil && n.tmpl.areaRampage != nil {
 		w.areaRampageLocked(n, 0, now)
 	}
 }
 
-// pulseClear reports a pulse landing at lands clear of the other twin's breath
-// or rampage on its way: none within skyTwinsPulseClear of it.
+// pulseClear checks queued attacks and the last impact that reserved nextArea.
 func (f *skyTwinsFight) pulseClear(lands time.Time) bool {
-	near := func(at time.Time) bool {
-		d := at.Sub(lands)
-		return d < skyTwinsPulseClear && d > -skyTwinsPulseClear
-	}
-	if c := f.areaCast; c != nil && near(c.lands) {
+	if lands.Before(f.nextArea.Add(skyTwinsPulseClear - skyTwinsAreaGap)) {
 		return false
 	}
-	return f.rampage == 0 || !near(f.rampageLands)
+	if c := f.areaCast; c != nil && skyTwinsImpactsOverlap(c.lands, lands) {
+		return false
+	}
+	return f.rampage == 0 || !skyTwinsImpactsOverlap(f.rampageLands, lands)
+}
+
+// clearOfPulses checks each pulse's queued impact and its last actual impact,
+// which leaves pulseNext one rest period in the future.
+func (ph *skyTwinsPhase) clearOfPulses(lands time.Time) bool {
+	for i, due := range ph.pulseLands {
+		if skyTwinsImpactsOverlap(due, lands) || lands.Before(ph.pulseNext[i].Add(skyTwinsPulseClear-skyTwinsPulseRest)) {
+			return false
+		}
+	}
+	return true
+}
+
+func skyTwinsImpactsOverlap(a, b time.Time) bool {
+	return a.Sub(b).Abs() < skyTwinsPulseClear
 }
 
 // skyTwinsSidesLocked splits the isle: the line halfway between where the twins
@@ -329,6 +371,7 @@ func (w *World) skyTwinsSidesLocked(in *dungeonInst, f *skyTwinsFight, now time.
 	ph.nextShow = now
 	y := (spawn[0].SpawnY + spawn[1].SpawnY) / 2
 	sign := w.skyTwinsSignLocked(in)
+	knows, _ := w.ground.(MoveGround) // whether the ground has the raid's world at all
 	for side, inset := range [2]float32{-skyTwinsSideInset, skyTwinsSideInset} {
 		for k := range skyTwinsSideMarks {
 			along := (float32(k) - float32(skyTwinsSideMarks-1)/2) * skyTwinsSideSpread
@@ -336,9 +379,14 @@ func (w *World) skyTwinsSidesLocked(in *dungeonInst, f *skyTwinsFight, now time.
 			z := ph.midZ + ph.dirZ*inset + ph.dirX*along
 			my := y
 			if w.ground != nil {
-				if floor, ok := w.floorLocked(spawn[0].World, x, y+skyTwinsRingStep-floorStepUp, z); ok && absf(floor-y) <= skyTwinsRingStep {
+				floor, ok := w.floorLocked(spawn[0].World, x, y+skyTwinsRingStep-floorStepUp, z)
+				switch {
+				case ok && absf(floor-y) <= skyTwinsRingStep:
 					my = floor
+				case knows != nil && knows.Knows(spawn[0].World):
+					continue // off the isle's top: no mark in the air
 				}
+				// a ground with no files for the raid's world: at the perches' height
 			}
 			name := "Red Side"
 			if side == sideBlue {
@@ -346,6 +394,7 @@ func (w *World) skyTwinsSidesLocked(in *dungeonInst, f *skyTwinsFight, now time.
 			}
 			if sign != nil {
 				ph.marks = append(ph.marks, w.skyTwinsMarkFromLocked(in, sign, name, x, my, z, spawn[0].World).ServerID)
+				ph.markSide = append(ph.markSide, side)
 			}
 		}
 	}
@@ -362,7 +411,7 @@ func (w *World) skyTwinsSidesShowLocked(f *skyTwinsFight, now time.Time) {
 	ph.nextShow = now.Add(skyTwinsSideShow)
 	for k, id := range ph.marks {
 		if m := w.NPCs[id]; m != nil {
-			w.broadcastNPCCastLocked(m, id, skyTwinsSideCast, skyTwinsWarnFX[min(k/skyTwinsSideMarks, 1)])
+			w.broadcastNPCCastLocked(m, id, skyTwinsSideCast, skyTwinsWarnFX[ph.markSide[k]])
 		}
 	}
 }
@@ -450,6 +499,6 @@ func (w *World) skyTwinsDropPhaseMarksLocked(f *skyTwinsFight) int {
 			n++
 		}
 	}
-	ph.marks = nil
+	ph.marks, ph.markSide = nil, nil
 	return n
 }

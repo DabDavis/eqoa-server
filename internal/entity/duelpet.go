@@ -55,6 +55,7 @@ func (w *World) duelPetHurtLocked(d *Duel, ps *petState, m duelMark, n int, now 
 // template's (petTemplateProcLocked's dice and figure) and its effects' (petProcsLocked's: a
 // pet's stats its INT's stand-in). It reports the duel over, or the mark's pet out of it.
 func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.Time) bool {
+	beginProcHit() // a together proc rolls once for this hit (proc.go's procTogether)
 	pet := ps.npc
 	if ps.tmpl != nil {
 		tm := ps.tmpl.tmpl
@@ -69,7 +70,9 @@ func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.T
 	}
 	petStat := func(Stat) int { return petIntPerLvl * pet.Level }
 	undead := func() bool { return m.pet != nil && w.undeadLocked(m.pet) }
-	hits, resisted := procRollsOf(pet.Effects, petStat, pet.Level, m.level(), 0, undead, now, procIntn)
+	// one proc buff works at a hit, the strongest, and those marked to stack (procpick.go)
+	picked := procPick(pet.Effects, procAt{stat: petStat, own: pet.Owner, undead: undead, ranks: w.spellRanks}, now)
+	hits, resisted := procRollsOf(picked, petStat, pet.Level, m.level(), 0, undead, now, procIntn)
 	if resisted > 0 {
 		log.Printf("%s: %s's pet %q's proc resisted by %s", d.tag(), ps.owner.Name, pet.Name, m.name())
 	}

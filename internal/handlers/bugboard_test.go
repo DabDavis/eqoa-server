@@ -219,3 +219,20 @@ func TestBugBoardSettings(t *testing.T) {
 func bugPlayer(account int) string {
 	return map[int]string{1: "Dust", 8: "Funyunchar", 10: "Jinkles", 20: "Zaeirechar", 21: "Fernmeadow", 22: "Blorck", 23: "Quietone"}[account]
 }
+
+// A player whose reports carry no character name shows as "a player", never as
+// the account's sign-in name: the Privacy Notice says the board shows
+// characters, and a sign-in name is half of a login.
+func TestBugTalliesNeverShowASignInName(t *testing.T) {
+	db := bugDB(t, t.TempDir()+"/heirloom.db", map[int]string{30: "SignInName"}, repeat(2, 30, 1, 13))
+	if _, err := db.Exec(`UPDATE petitions SET charname = '' WHERE accountid = 30`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := bugTallies(db, "")
+	if err != nil || len(rows) != 1 || rows[0].Name != "a player" {
+		t.Fatalf("rows %+v, %v; want one row named \"a player\"", rows, err)
+	}
+	if line := bugBoardLine(1, rows[0]); strings.Contains(line, "SignInName") {
+		t.Fatalf("the board line shows the sign-in name: %q", line)
+	}
+}

@@ -58,7 +58,8 @@ func SendRaidOffer(sess *session.Session) {
 }
 
 // handleAnswer is 0x7E43: a u8 (a longer number's first byte), nonzero to have the
-// windows. Nothing is answered.
+// windows. Nothing is answered, but a client that has them is offered again the rolls its
+// character has a seat on and has not answered (raidloot.go's OfferOpenRolls: a relog's).
 func (h *RaidHandler) handleAnswer(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 1 || h.gameWorld == nil {
@@ -67,6 +68,10 @@ func (h *RaidHandler) handleAnswer(sess *session.Session, msg *protocol.Message)
 	}
 	if !h.gameWorld.SetRaidWindows(sess, data[0] != 0) {
 		log.Printf("Raid: %s has no player in the world", sess.RemoteAddr())
+		return nil
+	}
+	if data[0] != 0 && h.loot != nil {
+		h.loot.OfferOpenRolls(sess)
 	}
 	return nil
 }

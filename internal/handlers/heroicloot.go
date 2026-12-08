@@ -7,10 +7,8 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// rollHeroicMarks is a heroic boss's marks, each its own drop: DropCount picks
-// of any role, each role as likely. With DropEachRole every role's mark drops
-// once first, and only the marks past those are picked (Nagafen's and the Sky
-// Twins': the four roles' and one of any; jibrish, 2026-11-30).
+// rollHeroicMarks gives each guaranteed mark its own drop, then picks
+// additional marks with equal odds for each role up to DropCount.
 func (h *NPCWindowHandler) rollHeroicMarks(boss string) []database.CharInventoryEntry {
 	set := database.HeroicMarksFor(boss)
 	if set == nil {
@@ -30,7 +28,7 @@ func (h *NPCWindowHandler) rollHeroicMarks(boss string) []database.CharInventory
 		count = 2 + h.raidIntn(3)
 	}
 	drops := make([]database.CharInventoryEntry, 0, count)
-	if set.DropEachRole {
+	for range set.DropsPerRole {
 		drops = append(drops, marks...)
 	}
 	for len(drops) < count {

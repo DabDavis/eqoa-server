@@ -359,7 +359,10 @@ goes on the work board above; a personal board is for talking about it.
   `accept` or `finish`; on a step: `start` or `done`) are a JSON list run after the engine's own words at that
   moment, in order: `{"on":"accept","do":"popup","text":"...","answer":"OK"}` (a window the player closes),
   `say` (`npc`, `text`), `give` (`items`: `patternid*count`), `spawn` (`npc`, `hostile`: a copy before the
-  player for that step, gone when it is done; hostile, it may be attacked and attacks), `visual` (`fx`, a
+  player for that step, gone when it is done; hostile, it may be attacked and attacks; its kill on a kill step
+  counts for the player it was raised for and, `group` true, that player's group on the step, wherever they
+  stand; a player who gives up a quest past a step that raised an `npcspawnonly` creature takes it up again
+  at that step, not its first), `visual` (`fx`, a
   0x00B1 DictID like `0x1DAEB5B6`, `seconds`), `teleport` (`world`, `x`, `y`, `z`), `vampire` (the player made a
   vampire, whom the sun burns by day: the vampire quest's bats), `classquest` (a quest's, on `finish`, with
   `level`: the character's own city class quest of that level, any city's it could take, is finished too with no

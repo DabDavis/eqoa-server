@@ -598,6 +598,49 @@ func (h *NPCWindowHandler) offerRollLocked(r *lootRoll, now time.Time) {
 	}
 }
 
+// OfferOpenRolls offers sess's client again, as windows, each roll its character holds a
+// seat on and has not answered, with its seconds left (the owner, 2026-12-07: a roll must
+// "pop up and persist whereever they are, even if they die, until they roll / pass"). A
+// seat waits on its roll until it chooses or the roll ends, dead, released or away; but a
+// client that answers the raid offer again (a login: a relog, a reconnect after a crash)
+// has lost the windows it had. The raid's answer calls it (raidcmds.go). A client that
+// shows no windows is told nothing here: a PS2's "/t need" with no number answers its
+// oldest roll still.
+func (h *NPCWindowHandler) OfferOpenRolls(sess *session.Session) {
+	char := h.charOf(sess)
+	if char == 0 || !h.raidWindowsOf(sess) {
+		return
+	}
+	ls := h.loots()
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	now := h.raidClock()
+	var ids []int
+	for _, r := range ls.rolls {
+		if !now.Before(r.ends) {
+			continue // over: RaidTick ends it
+		}
+		for _, s := range r.seats {
+			if s.ServerID == char && s.choice == rollNone && !s.closed {
+				ids = append(ids, r.id)
+			}
+		}
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		r := ls.rolls[id]
+		for _, s := range r.seats {
+			if s.ServerID == char {
+				queueReliable(sess, protocol.OpcodeRaidRoll, rollPayload(r, s, now, readsCapes(sess)))
+				break
+			}
+		}
+	}
+	if len(ids) > 0 {
+		log.Printf("Raid loot: %s offered its %d open rolls again %v", sessName(h, sess), len(ids), ids)
+	}
+}
+
 // rollSecondsLeft is a roll's whole seconds left at now (at least 1).
 func rollSecondsLeft(r *lootRoll, now time.Time) int {
 	return max(1, int(math.Ceil(r.ends.Sub(now).Seconds())))

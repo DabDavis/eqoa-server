@@ -319,11 +319,7 @@ func (w *World) metalChallenge(sess *session.Session, moogie EntityID, name, ris
 		}
 		x, y, z = m.X+dx*MetalRiseOut, m.Y, m.Z+dz*MetalRiseOut
 	}
-	if w.ground != nil {
-		if fy, ok := w.ground.Floor(m.World, x, y+3, z); ok && fy-y <= metalRiseFloor && y-fy <= metalRiseFloor {
-			y = fy
-		}
-	}
+	y, _ = w.nearFloorLocked(m.World, x, y, z, metalRiseFloor)
 	facing := headingTo(p.X-x, p.Z-z)
 	c := w.spawnCopyLocked(t, x, y, z, facing, m.World)
 	ch := &npcChallenge{player: p.ServerID, who: p, char: p.CharServerID, name: p.Name, held: true}

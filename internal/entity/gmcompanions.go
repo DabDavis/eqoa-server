@@ -139,11 +139,7 @@ func (w *World) companionSpotsLocked(t *NPC, x, y, z, facing float32, world uint
 		ox, oy, oz := p.SpawnX-t.SpawnX, p.SpawnY-t.SpawnY, p.SpawnZ-t.SpawnZ
 		px, pz := x+ox*cos+oz*sin, z+oz*cos-ox*sin
 		py := y + oy
-		if w.ground != nil {
-			if fy, ok := w.ground.Floor(world, px, py+3, pz); ok && fy-py <= triggerFloorReach && py-fy <= triggerFloorReach {
-				py = fy
-			}
-		}
+		py, _ = w.nearFloorLocked(world, px, py, pz, triggerFloorReach)
 		f := float32(math.Mod(float64(p.SpawnFacing)+turn, 2*math.Pi))
 		if f < 0 {
 			f += 2 * math.Pi

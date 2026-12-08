@@ -158,28 +158,32 @@ func dropLasted(inv *database.InventoryStore, d database.NoRentDue) bool {
 }
 
 // StartNoRentSweep takes, at once and every noRentSweepEvery, the copies whose hours are up
-// (database/norentlasts.go): the copies held when it first runs start their hours then.
+// (database/norentlasts.go): the copies held when it first runs start their hours then. It ends
+// with its database (a shutdown's close).
 func (h *EquipHandler) StartNoRentSweep(db *database.SQLiteDB) {
 	go func() {
 		t := time.NewTicker(noRentSweepEvery)
 		defer t.Stop()
-		for {
-			h.sweepNoRent(db, noRentNow())
+		for h.sweepNoRent(db, noRentNow()) {
 			<-t.C
 		}
 	}()
 }
 
-// sweepNoRent takes every copy whose hours are up at now.
-func (h *EquipHandler) sweepNoRent(db *database.SQLiteDB, now time.Time) {
+// sweepNoRent takes every copy whose hours are up at now; false once the database is closed.
+func (h *EquipHandler) sweepNoRent(db *database.SQLiteDB, now time.Time) bool {
 	due, err := db.NoRentClocks(now)
 	if err != nil {
+		if strings.Contains(err.Error(), "database is closed") {
+			return false
+		}
 		log.Printf("NoRent: the lasting records' clocks: %v", err)
-		return
+		return true
 	}
 	for _, d := range due {
 		h.takeLasted(d)
 	}
+	return true
 }
 
 // takeLasted takes one copy whose hours are up. Its holder in the world: from the pack as the item

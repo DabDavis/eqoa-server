@@ -687,7 +687,9 @@ func TestHeroicMarkLockoutsAreEachBossesOwn(t *testing.T) {
 	sets := database.HeroicMarkSets()
 	for i, set := range sets {
 		npc.DeathTime = npc.DeathTime.Add(time.Second)
-		r.dice = []int{0, 1, 2, 3, 0}[:set.DropCount]
+		// one die for each random mark past the guaranteed ones: none for
+		// Nagafen's eight, one for the twins' fifth
+		r.dice = make([]int, set.DropCount-set.DropsPerRole*len(set.Roles))
 		h.startRaidLootLocked(h.loots(), npc, entity.KillCredit{NPCID: npc.ServerID, Died: npc.DeathTime, HeroicBoss: set.Boss,
 			Raid: &entity.RaidKill{Group: 1, Rule: entity.LootMaster, Leader: seats[0], Seats: seats, Members: seats}})
 		h.OpenCorpse(r.sess[0], npc)

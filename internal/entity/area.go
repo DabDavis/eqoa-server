@@ -68,7 +68,9 @@ import (
 //   - a group's are the caster's group alive in its world and their pets, the
 //     caster its own target;
 //   - any other spell that helps (no list has one: a GM's row) lands on every
-//     player and player's pet in it.
+//     player and player's pet in it;
+//   - whatever helps passes over its caster's foes (areaFoeLocked): its duel
+//     opponent, a flagged PvP foe, and their pets.
 //
 // The nearest come first, the cast's own target counting, up to the cap.
 //
@@ -794,7 +796,7 @@ func (w *World) targetGroupNearLocked(p *Player, cs *castState, cx, cy, cz, r fl
 	place := w.areaPlaceLocked(p, cs)
 	var out []areaNear
 	for _, m := range w.groupMembersLocked(t) {
-		if areaHas(cs.targets, m.ServerID) || m.IsDead() || !SamePlace(m, p) {
+		if areaHas(cs.targets, m.ServerID) || m.IsDead() || !SamePlace(m, p) || w.areaFoeLocked(p, m.ServerID) {
 			continue
 		}
 		if dd := dist3(m.X, m.Y, m.Z, cx, cy, cz); dd <= r && w.reachesLocked(place, m.X, m.Y, m.Z) {
@@ -811,7 +813,7 @@ func (w *World) areaFriendsLocked(p *Player, cs *castState, cx, cy, cz, r float3
 	place := w.areaPlaceLocked(p, cs)
 	var out []areaNear
 	for _, id := range w.SpatialIndex.QueryRadius(cx, cz, r) {
-		if areaHas(cs.targets, id) {
+		if areaHas(cs.targets, id) || w.areaFoeLocked(p, id) {
 			continue
 		}
 		if t := w.Players[id]; t != nil {
@@ -842,6 +844,9 @@ func (w *World) groupNearLocked(p *Player, r float32) []areaNear {
 	}
 	var out []areaNear
 	add := func(id EntityID, world uint8, x, y, z float32) {
+		if w.areaFoeLocked(p, id) {
+			return // a group member it duels, or that one's pet
+		}
 		// in its caster's sight too (sight.go: the owner, 2026-11-18, "healing
 		// shouldnt fire if there is no Line of sight")
 		if dd := dist3(x, y, z, p.X, p.Y, p.Z); world == p.World && dd <= r && w.instanceOfLocked(id) == p.instanceKey() &&
@@ -866,6 +871,28 @@ func (w *World) groupNearLocked(p *Player, r float32) []areaNear {
 		}
 	}
 	return out
+}
+
+// areaFoeLocked reports id, a player or a player's pet, one a helping area
+// spell of p's passes over: p's duel opponent (duelFoeLocked), a flagged foe
+// (pvpFoe), or a pet either owns, in the fight or not. Until 2026-12-08 a
+// helping area took every friend in it: on Heirloom a paladin's self buff with a
+// GM's row round its caster landed on his duel opponent, whose heals from it
+// then outlasted him. Must be called with the lock held.
+func (w *World) areaFoeLocked(p *Player, id EntityID) bool {
+	if p == nil || id == p.ServerID {
+		return false
+	}
+	if npc := w.NPCs[id]; npc != nil && npc.Owner != 0 && w.Players[id] == nil {
+		if npc.Owner == p.ServerID {
+			return false
+		}
+		id = npc.Owner
+	}
+	if w.duelFoeLocked(p, id) {
+		return true
+	}
+	return p.pvpFoe(w.Players[id])
 }
 
 func areaHas(ids []EntityID, id EntityID) bool {
@@ -911,6 +938,9 @@ func (w *World) landOthersLocked(cs *castState, caster *Player, casterSess *sess
 		return !reached
 	}
 	for _, id := range cs.others {
+		if !harmful && w.areaFoeLocked(caster, id) {
+			continue // a foe since the cast began: a duel begun, a flag raised
+		}
 		if t := w.Players[id]; t != nil {
 			if spared(t.Name, t.World, t.X, t.Y, t.Z) {
 				continue

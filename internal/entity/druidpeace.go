@@ -1,21 +1,28 @@
 package entity
 
-import "github.com/eqoa/server/internal/database"
-
-// druidpeace.go — the animals of two druid places leave a druid be (Heirloom
-// petition 2293, board #559): in Surefall Glade and Sycamore Joy's Rest, an
-// animal (druidPeaceAnimals: wolves, bears, badgers, big cats, boars, birds,
-// bats, snakes, rats, fish and the like) does not attack a druid on sight
-// (threatensLocked, aggro.go). Spiders, insects, gnolls, undead, treants,
-// drakes and weres are not animals here, nor anything not clearly one. An
-// animal still fights a druid who attacks it (its hate is the fight's, not
-// sight's), and every other class, and every other place, is as before.
+// druidpeace.go — two druid places leave a druid be (Heirloom petition 2293,
+// board #559; the owner's decision, 2026-12-07): in Surefall Glade and Sycamore
+// Joy's Rest no creature attacks a druid on sight (threatensLocked, aggro.go):
+// spiders, insects, gnolls, undead, treants and drakes too, not only the
+// animals (the first version, an animal list, left the others hostile). A
+// creature there still fights a druid who attacks it (its hate is the fight's,
+// not sight's, and its social kin come to that attack as before:
+// socialaggro.go), and every other class, and every other place, is as before.
 //
 // A place is a zone of the Tunaria grid (world 0, 2000 by 2000, as the zone
 // map's cells: weather.ZoneAt), by where the creature spawns, so one that
 // wanders or chases over the edge stays its zone's: Surefall Glade is the cell
 // x 8000-10000, z 12000-14000; Sycamore Joy's Rest x 22000-24000, z
 // 22000-24000.
+//
+// What else this reaches, checked: a player's pet or a charmed creature
+// (Owner set) attacks no one on sight anyway (threatensLocked's first test); a
+// GM copy put down in those cells (devspawn.go) has its spawn where it was put,
+// so it is the place's like any other, but a GM trigger's or a scripted event's
+// creature (EventAggro), a challenge, a reserve and a quest wall's holder rule
+// are decided before this and still attack; a creature's own pets spawn beside
+// it (creaturepets.go), so they follow their owner's place; and a creature
+// with no spawn point (0, 0) is in neither cell.
 
 // classDruid is the druid's class id.
 const classDruid = 7
@@ -33,37 +40,10 @@ var druidPeaceZones = []druidPeaceZone{
 	{world: 0, minX: 22000, minZ: 22000, maxX: 24000, maxZ: 24000}, // Sycamore Joy's Rest
 }
 
-// druidPeaceAnimals are the animals of those zones, by name as npcclass keys
-// one (database.NPCClassKey).
-var druidPeaceAnimals = map[string]bool{
-	// wolves
-	"black wolf cub": true, "wolf cub": true, "glade wolf": true, "night wolf": true,
-	// bears
-	"brown bear cub": true, "greatbear": true, "sacred bear": true, "jasmine": true,
-	// badgers
-	"badger": true, "large badger": true, "rabid badger": true, "young badger": true,
-	// big cats
-	"mirgmor stalker": true,
-	// boars
-	"surefall boar": true,
-	// birds
-	"crow": true, "magpie": true, "raven": true, "rook": true,
-	// bats
-	"bat": true, "large bat": true, "marrow bat": true, "muck bat": true, "rabid bat": true, "swamp bat": true,
-	"vampire bat": true,
-	// snakes and their like
-	"anaconda": true, "bog serpent": true, "grass snake": true, "grass viper": true, "kingsnake": true,
-	"moss snake": true, "python": true, "tree snake": true, "shoreline gharial": true,
-	// rats
-	"diseased rat": true, "giant rat": true, "grim rat": true, "large rat": true,
-	// fish
-	"pike": true, "small pike": true,
-}
-
-// druidPeaceLocked reports an animal of those zones that leaves p, a druid,
-// be on sight (the file's doc). Must be called with the lock held.
+// druidPeaceLocked reports a creature of those zones, of any kind, that leaves
+// p, a druid, be on sight (the file's doc). Must be called with the lock held.
 func druidPeaceLocked(npc *NPC, p *Player) bool {
-	if p == nil || p.Class != classDruid || !druidPeaceAnimals[database.NPCClassKey(npc.Name)] {
+	if p == nil || p.Class != classDruid {
 		return false
 	}
 	for _, z := range druidPeaceZones {

@@ -56,6 +56,26 @@ func (w *World) floorLocked(world uint8, x, y, z float32) (float32, bool) {
 	return f, ok
 }
 
+// nearFloorLocked is the floor a creature set down at (x, z) beside something at height y stands on, within reach
+// over or under y: the game's collision's first (floorLocked: Stand, what is placed on the terrain too, a step over
+// y at most), then the terrain's a little higher (Floor from 3 over y: a spot up a slope); false, y, with none.
+// Heirloom petition 4284 (Garrak): the creatures' summons and pets were set down by the terrain's Floor alone, so
+// Ambassador Do`Nerua's Howling Death stood on the terrain 3.2 under the tower floor he stands on (Stand 57.37,
+// Floor 54.16 at his feet), and 55 of Heirloom's 521 creature pets 1 to 17 under their owners (spiritfeather
+// aviaks' Kindred Spirits under their tree platforms). Must be called with the lock held.
+func (w *World) nearFloorLocked(world uint8, x, y, z, reach float32) (float32, bool) {
+	if w.ground == nil {
+		return y, false
+	}
+	if f, ok := w.floorLocked(world, x, y, z); ok && f-y <= reach && y-f <= reach {
+		return f, true
+	}
+	if f, ok := w.ground.Floor(world, x, y+3, z); ok && f-y <= reach && y-f <= reach {
+		return f, true
+	}
+	return y, false
+}
+
 // standLocked is floorLocked's floor, whether it is something placed's and
 // whether a floor is over it within a body's height (Stands'; neither, for a
 // ground that is not Stands). Must be called with the lock held and a ground.

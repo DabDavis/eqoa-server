@@ -243,7 +243,10 @@ func (w *World) mercStrollSpotLocked(ms *mercState) (x, y, z float32, ok bool) {
 			if !w.followLegLocked(n, x, z) || !w.followSpotWalkableLocked(n, o, x, z) {
 				continue
 			}
-			if f, ok := w.ground.Floor(o.World, x, o.Y, z); ok {
+			// the game's collision's floor (Stand: what is placed on the terrain too), not the terrain's alone:
+			// an owner on a tower's floor has its mercenary on that floor, not the terrain under it (Heirloom
+			// petition 4284's creature pets)
+			if f, ok := w.floorLocked(o.World, x, o.Y, z); ok {
 				y = f
 			}
 			if !w.inSightLocked(o.World, o.X, o.Y, o.Z, x, y, z) || w.waterAtLocked(o.World, x, y+bodyAbove, z) {

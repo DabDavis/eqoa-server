@@ -120,7 +120,7 @@ func TestATunedBossDropsAscendedGearAndItsSpells(t *testing.T) {
 		}
 		if c.ItemName != database.AscendedName(b.ItemName) || c.WeaponDamage != database.AscendedFigure(b.WeaponDamage) ||
 			fig(c.Str) != database.AscendedFigure(fig(b.Str)) || fig(c.AC) != database.AscendedFigure(fig(b.AC)) ||
-			fig(c.FR) != database.AscendedFigure(fig(b.FR)) || c.MaxHP != b.MaxHP || c.ItemCost != b.ItemCost || c.Rent != 1 ||
+			fig(c.FR) != database.AscendedFigure(fig(b.FR)) || c.MaxHP != b.MaxHP || c.ItemCost != b.ItemCost || c.Rent != b.Rent ||
 			c.EquipSlot != b.EquipSlot || c.Lore != b.Lore || c.Trade != b.Trade || c.ItemIcon != b.ItemIcon || c.Model != b.Model {
 			t.Errorf("Ascended record %d of %d: %+v\nits base: %+v", copyID, base, c, b)
 		}

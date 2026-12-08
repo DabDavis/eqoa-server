@@ -84,8 +84,8 @@ func TestAnAscendedFigureIsATenthMore(t *testing.T) {
 // Petition 1446: an Ascended record is its base with every stat, AC, resist,
 // hit point and power maximum and tick and a weapon's damage a tenth more,
 // named "Ascended <name>"; its durability (maxhp) and price (itemcost), its
-// look, slot, level, classes, NO TRADE and Lore flags its base's; never NO
-// RENT; its use effect's "by N" a tenth more. Made once a record. The
+// look, slot, level, classes, NO TRADE, Lore and NO RENT flags its base's
+// (jibrish, 2026-12-07); its use effect's "by N" a tenth more. Made once a record. The
 // control: what is no gear (a potion, an Heirloom, a spell scroll, a thrown
 // potion, a stack) and a copy are given back as they are.
 func TestAnAscendedRecordIsItsBaseATenthMore(t *testing.T) {
@@ -107,7 +107,7 @@ func TestAnAscendedRecordIsItsBaseATenthMore(t *testing.T) {
 		t.Errorf("Steelwind's: %q %q dmg %d str %d sta %v ac %d hp %d fr %d cost %d model %d durability %d rent %d slot %d level %d classes %d",
 			name, desc, dmg, str, sta, ac, hp, fr, cost, model, maxhp, rent, slot, level, classes)
 	}
-	// every scaled figure of a ring, and NO RENT made rent 1 with its NO TRADE and Lore kept
+	// every scaled figure of a ring, and its NO RENT kept with its NO TRADE and Lore
 	ring, _, err := ascendedCopy(t, db, 715011)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestAnAscendedRecordIsItsBaseATenthMore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := []int{wis, cha, intl, pow, pot, hot, pr, dr, cr, lr, ar, rent, trade, lore, cost, maxhp}; !equalInts(got,
-		[]int{15, 4, 6, 28, 3, 1, 10, 11, 12, 13, 50, 1, 1, 1, 900, 0}) {
+		[]int{15, 4, 6, 28, 3, 1, 10, 11, 12, 13, 50, 0, 1, 1, 900, 0}) {
 		t.Errorf("the ring's: %v", got)
 	}
 	helm, _, err := ascendedCopy(t, db, 6207)
@@ -198,6 +198,57 @@ func TestTheAscendedRecordsFollowTheirBasesAtTheStart(t *testing.T) {
 	}
 	if n, err := SyncAscendedCopies(db, time.Unix(1_800_000_000, 0)); err != nil || n != 0 {
 		t.Errorf("a second start synced %d (%v), want none", n, err)
+	}
+}
+
+// jibrish, 2026-12-07: Ascended Vallon's Blade was rent 1 while its base, NO
+// RENT in the era, is rent 0 ("supposed to be no rent even if ascended"). A
+// copy the old rule left rent 1, its last sync remembering rent 1, takes its
+// base's NO RENT at the next start; then a GM's rent on the copy is the
+// copy's own (copyedits.go). The control: a base of rent 1 keeps a copy of
+// rent 1.
+func TestAnAscendedCopyTakesItsBasesNoRentAtTheStart(t *testing.T) {
+	db := ascendedDB(t)
+	ring, _, _ := ascendedCopy(t, db, 715011) // NO RENT
+	sword, _, _ := ascendedCopy(t, db, 1026)  // kept
+	if _, err := SyncAscendedCopies(db, time.Unix(1_800_000_000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	rentOf := func(id int) int {
+		t.Helper()
+		var r int
+		if err := db.QueryRow(`SELECT rent FROM itempattern WHERE patternid = ?`, id).Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// what the old rule left: the copy rent 1, and its last sync saying so
+	if _, err := db.Exec(`UPDATE itempattern SET rent = 1 WHERE patternid = ?`, ring); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE itemcopysynced SET vals = json_set(vals, '$.rent', '1') WHERE patternid = ?`, ring); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := SyncAscendedCopies(db, time.Unix(1_800_000_000, 0)); err != nil || n != 1 {
+		t.Fatalf("synced %d (%v), want the ring's copy", n, err)
+	}
+	if r := rentOf(ring); r != 0 {
+		t.Errorf("the NO RENT ring's copy after the start: rent %d, want 0", r)
+	}
+	if r := rentOf(sword); r != 1 {
+		t.Errorf("the sword's copy: rent %d, want its base's 1", r)
+	}
+	// a GM's rent on the copy stays through the starts after
+	if _, err := db.Exec(`UPDATE itempattern SET rent = 1 WHERE patternid = ?`, ring); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := SyncAscendedCopies(db, time.Unix(1_800_000_000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := rentOf(ring); r != 1 {
+		t.Errorf("the ring's copy a GM made rent 1: rent %d after two starts, want 1", r)
 	}
 }
 
@@ -387,11 +438,14 @@ func TestAscendBossLootToolKeepsTheRule(t *testing.T) {
 	for _, c := range []struct{ name, tool, server string }{
 		{"FIGURE_SQL", figure.String(), goSQL(ascendedFigureSQL)},
 		{"NAME_SQL", str("NAME_SQL"), goSQL(ascendedNameSQL)},
-		{"RENT_SQL", str("RENT_SQL"), goSQL(ascendedRentSQL)},
 	} {
 		if c.tool != c.server {
 			t.Errorf("%s:\n%s\nthe server's:\n%s", c.name, c.tool, c.server)
 		}
+	}
+	// the rent is the base's as it is (jibrish, 2026-12-07): the tool rules on it no more than the server
+	if strings.Contains(text, "RENT_SQL") || strings.Contains(text, `low == "rent"`) {
+		t.Errorf("the tool still makes an Ascended record's rent other than its base's")
 	}
 	sm := regexp.MustCompile(`(?s)\nSCHEMA = """(.*?)"""`).FindStringSubmatch(text)
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }

@@ -173,10 +173,10 @@ class AscendBossLootTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         fang, ring, shield, plate = (self.copy_of(x) for x in (FANG, RING, SHIELD, PLATE))
         self.assertEqual(sorted([fang, ring, shield, plate]), list(range(abl.FIRST_ID, abl.FIRST_ID + 4)))
-        # the figures a tenth more, the rest the base's; never NO RENT
+        # the figures a tenth more, the rest the base's: the fang's NO RENT, NO TRADE and Lore too
         r = self.q("SELECT itemname, weapondamage, str, sta, AC, HPMAX, FR, PoT, maxhp, itemcost, rent, lore, trade, model, "
                    "equipslot, itemdesc FROM itempattern WHERE patternid = ?", (fang,))[0]
-        self.assertEqual(r, ("Ascended Fang of the Test", 45, 17, None, 4, 6, -10, 3, 200, 4201, 1, 1, 1, 402229003, 12, "A thing."))
+        self.assertEqual(r, ("Ascended Fang of the Test", 45, 17, None, 4, 6, -10, 3, 200, 4201, 0, 1, 1, 402229003, 12, "A thing."))
         self.assertEqual(self.q("SELECT wis, HoT, rent FROM itempattern WHERE patternid = ?", (ring,))[0], (15, 6, 1))
         self.assertEqual(self.q("SELECT line, cooldown FROM itemeffect WHERE patternid = ?", (ring,))[0],
                          ("Self, Increase AR by 83, 30min", 60.0))

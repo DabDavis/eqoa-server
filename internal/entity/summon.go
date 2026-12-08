@@ -181,9 +181,7 @@ func (w *World) summonLocked(npc *NPC, f *templateFight, s *templateSummon, now 
 				// A kited King can stand beside a wall. Keep every bird on his side.
 				x, z = npc.X, npc.Z
 			}
-			if fy, ok := w.ground.Floor(npc.World, x, y+3, z); ok && fy-y <= summonFloor && y-fy <= summonFloor {
-				y = fy
-			}
+			y, _ = w.nearFloorLocked(npc.World, x, y, z, summonFloor)
 		}
 		c := w.spawnCopyLocked(orig, x, y, z, facing, npc.World)
 		c.NPCType &^= 0x80 // a fighter, attackable

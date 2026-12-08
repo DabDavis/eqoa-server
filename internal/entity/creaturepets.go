@@ -37,6 +37,9 @@ const (
 	creaturePetBeside float32 = 1.5
 	creaturePetEvery          = time.Second
 	creaturePetsMost          = 8
+	// creaturePetLevel is how far over or under its owner a pet's floor is the owner's own level: the ground's step
+	// (internal/ground's StepUp)
+	creaturePetLevel float32 = 2
 )
 
 // creaturePetRule is one pet of an owner: a copy of the template row, count of them, at the owner's level and
@@ -256,16 +259,13 @@ func (w *World) creaturePetFloorLocked(world uint8, x, y, z float32) float32 {
 	return y
 }
 
-// creaturePetFloorNearLocked is the ground's floor at (x, z) within triggerFloorReach of height y; true with no
-// ground (every place stands).
+// creaturePetFloorNearLocked is the ground's floor at (x, z) within triggerFloorReach of height y (nearFloorLocked:
+// what is placed on the terrain too, Heirloom petition 4284); true with no ground (every place stands).
 func (w *World) creaturePetFloorNearLocked(world uint8, x, y, z float32) (float32, bool) {
 	if w.ground == nil {
 		return y, true
 	}
-	if fy, ok := w.ground.Floor(world, x, y+3, z); ok && fy-y <= triggerFloorReach && y-fy <= triggerFloorReach {
-		return fy, true
-	}
-	return y, false
+	return w.nearFloorLocked(world, x, y, z, triggerFloorReach)
 }
 
 // creaturePetBesideLocked is the offset from its owner a pet stands at, by angle a first: the first of a ring of
@@ -274,21 +274,34 @@ func (w *World) creaturePetFloorNearLocked(world uint8, x, y, z float32) (float3
 // Heirloom petition 3450: High Priest Vorin, a placeholder's rare against a wall of Envar's tower basement, had his
 // Servant set 1.5 inside the wall, where the only floor is the hill's surface 76 over the basement: its first
 // chase step lifted it out of the ground onto that surface, in the air over the fight.
+//
+// A place on the owner's own level (its floor no more than a step over or under the owner's height) is taken ahead of
+// one lower or higher: an owner by the edge of a tower's floor (Heirloom petition 4284) has its pet on the floor beside
+// it, not on the terrain off the edge.
 func (w *World) creaturePetBesideLocked(owner *NPC, a float64) (float32, float32) {
-	for _, r := range []float32{creaturePetBeside, creaturePetBeside / 2} {
-		for k := 0; k < 8; k++ {
-			b := a + float64(k)*math.Pi/4
-			ox, oz := r*float32(math.Cos(b)), r*float32(math.Sin(b))
-			if _, ok := w.creaturePetFloorNearLocked(owner.World, owner.X+ox, owner.Y, owner.Z+oz); !ok {
-				continue
+	for _, reach := range []float32{creaturePetLevel, triggerFloorReach} {
+		for _, r := range []float32{creaturePetBeside, creaturePetBeside / 2} {
+			for k := 0; k < 8; k++ {
+				b := a + float64(k)*math.Pi/4
+				ox, oz := r*float32(math.Cos(b)), r*float32(math.Sin(b))
+				if !w.creaturePetLevelLocked(owner.World, owner.X+ox, owner.Y, owner.Z+oz, reach) ||
+					!w.creaturePetLevelLocked(owner.World, owner.SpawnX+ox, owner.SpawnY, owner.SpawnZ+oz, reach) {
+					continue
+				}
+				return ox, oz
 			}
-			if _, ok := w.creaturePetFloorNearLocked(owner.World, owner.SpawnX+ox, owner.SpawnY, owner.SpawnZ+oz); !ok {
-				continue
-			}
-			return ox, oz
 		}
 	}
 	return 0, 0
+}
+
+// creaturePetLevelLocked is whether (x, z) has a floor within reach of height y (true with no ground).
+func (w *World) creaturePetLevelLocked(world uint8, x, y, z, reach float32) bool {
+	if w.ground == nil {
+		return true
+	}
+	_, ok := w.nearFloorLocked(world, x, y, z, reach)
+	return ok
 }
 
 // setCreaturePetLevelLocked gives a pet its level: its combat figures and hit points as a row of that level's

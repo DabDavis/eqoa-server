@@ -373,6 +373,9 @@ type questChar struct {
 	// (kept in charquestpointers over logins)
 	pointerIDs []int
 	dismissed  map[int]bool
+	// resume is the step each quest it gave up past a raised creature goes on
+	// from when taken again (questresume.go; kept in charquestresume)
+	resume map[int]database.QuestResume
 	// headKey is what the marks over the NPCs' heads were last worked out
 	// from, headAt when, headSent the set given the World
 	// (questheadmarks.go)
@@ -780,6 +783,12 @@ func (q *QuestEngine) charLocked(serverID uint32) *questChar {
 		log.Printf("Quests: reading character %d's deleted pointers: %v", serverID, err)
 	} else if len(dropped) > 0 {
 		c.dismissed = dropped
+	}
+	// the quests it gave up past a raised creature, kept over logins (questresume.go)
+	if resume, err := q.store.QuestResumes(serverID); err != nil {
+		log.Printf("Quests: reading character %d's quests to go on with: %v", serverID, err)
+	} else if len(resume) > 0 {
+		c.resume = resume
 	}
 	q.chars[serverID] = c
 	return c
@@ -1759,6 +1768,14 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	if step > 0 {
 		st = qu.Step(step)
 	}
+	// the player taking up again a quest it gave up past a raised creature goes on
+	// from where it gave it up (questresume.go); a GM's give starts where the GM says
+	resumed, picks := false, ""
+	if step == 0 && !gm {
+		if rs, rp := q.resumeStepLocked(c, qu); rs != nil {
+			st, picks, resumed = rs, rp, true
+		}
+	}
 	if st == nil {
 		return "it has no such step"
 	}
@@ -1784,9 +1801,11 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 		cq = &database.CharQuest{ServerID: c.serverID, QuestID: qu.ID}
 		c.quests[qu.ID] = cq
 	}
-	// a run of its own: a finished run's picks are not this one's
-	cq.Step, cq.Count, cq.Slot, cq.Picks = st.Step, 0, c.nextSlot(), ""
+	// a run of its own: a finished run's picks are not this one's (a run taken
+	// up again keeps the picks it had)
+	cq.Step, cq.Count, cq.Slot, cq.Picks = st.Step, 0, c.nextSlot(), picks
 	q.saveLocked(cq)
+	q.forgetResumeLocked(c, qu.ID) // taken: where it was given up is spent, a GM's give too
 	if cq.Done == 0 {
 		q.store.MarkQuestTaken(c.serverID, qu.ID, time.Now()) // the Heirloom Marks' real-time limit (marks.go)
 	}
@@ -1795,11 +1814,18 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	q.addLineLocked(sess, c, q.lineLocked(cq))
 	q.tellLocked(c, sess, questVoice(qu), sayLines(qu.Started)...)
 	q.tellLocked(c, sess, "", questReceived)
+	if resumed {
+		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeLine, qu.Name))
+	}
 	who := fmt.Sprintf("character %d", c.serverID)
 	if p != nil {
 		who = p.Name
 	}
-	log.Printf("Quests: %s took %q (step %d)", who, qu.Name, st.Step)
+	if resumed {
+		log.Printf("Quests: %s took %q again where it was given up (step %d)", who, qu.Name, st.Step)
+	} else {
+		log.Printf("Quests: %s took %q (step %d)", who, qu.Name, st.Step)
+	}
 	// its events (questevents.go): the quest's on taking it, then its step's
 	q.questEventsLocked(sess, p, c, qu, database.EventAccept)
 	q.stepStartedLocked(sess, p, c, qu, cq, st)
@@ -2160,6 +2186,7 @@ func (q *QuestEngine) HandleDrop(sess *session.Session, msg *protocol.Message) e
 	}
 	cq := act[idx]
 	never := cq.Done == 0
+	q.keepResumeLocked(c, cq) // past a raised creature: taken again, it goes on from here (questresume.go)
 	q.giveUpLocked(cq)
 	q.dropLineLocked(sess, c, int(idx))
 	log.Printf("Quests: %s gave up quest %d", p.Name, cq.QuestID)
@@ -2273,6 +2300,7 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 	defer func() { q.prefarm = nil }()
 	dropped := q.corpseDropsLocked(k, chars) // before the steps move on: who is on which, at the kill
 	defer q.placeDropsLocked(k, dropped)     // after: but those a full stack counted (lootKillLocked)
+	raises := q.raisesOfLocked(k)            // before the steps move on and take their spawns (questraisedkill.go)
 	for i, kp := range k.Players {
 		c := chars[i]
 		for _, cq := range c.active() {
@@ -2292,7 +2320,8 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 			q.countKillLocked(k, kp, c, qu, cq, st)
 		}
 	}
-	q.turkeyHelpedLocked(k) // thanksgiving.go
+	q.creditRaisedForLocked(k, raises) // a quest spawn's kill: those it was raised for too (questraisedkill.go)
+	q.turkeyHelpedLocked(k)            // thanksgiving.go
 }
 
 // countKillLocked is a kill counted on a player's kill step to do: the step done at

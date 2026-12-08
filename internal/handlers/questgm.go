@@ -169,6 +169,7 @@ func (q *QuestEngine) SetCharacterQuest(serverID uint32, questID int, action str
 			q.dropLineLocked(sess, c, c.index(questID))
 		}
 		q.clearSpawnsLocked(serverID, questID, 0)
+		q.forgetResumeLocked(c, questID) // questresume.go
 		cq.Step, cq.Count = 0, 0
 		cq.Done++
 		q.saveLocked(cq)
@@ -182,7 +183,14 @@ func (q *QuestEngine) SetCharacterQuest(serverID uint32, questID int, action str
 		q.dropLineLocked(sess, c, idx)
 		return fmt.Sprintf("quest %d given up, %s", questID, where), nil
 	case QuestReset:
+		// where the player gave it up is forgotten too: taken again, it starts over
+		// (questresume.go)
+		_, kept := c.resume[questID]
+		q.forgetResumeLocked(c, questID)
 		if cq == nil {
+			if kept {
+				return fmt.Sprintf("quest %d forgotten: it may be taken again from its first step", questID), nil
+			}
 			return fmt.Sprintf("the character had nothing of quest %d", questID), nil
 		}
 		if cq.Active() {

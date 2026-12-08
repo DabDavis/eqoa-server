@@ -197,7 +197,9 @@ func TestPetHealGroupIsTheWaterPetsAlone(t *testing.T) {
 }
 
 // A merc's water pet puts its merc (the mage) first, in reach and below the
-// threshold, over its hirer and the raid's worse off; above it the worst off.
+// threshold, over its hirer and its group's worse off (Raider, moved into its
+// hirer's group number: a merc's pet's side in a raid, petgroupheal.go); above
+// it the worst off.
 func TestMercWaterPetHealsItsMercFirst(t *testing.T) {
 	m := newMemberRig(t, true)
 	merc := &NPC{ServerID: 3990, Name: "Mage", World: m.pet.World, X: m.pet.X + 2, Y: m.pet.Y, Z: m.pet.Z, HP: 2500, MaxHP: 5000}
@@ -207,6 +209,7 @@ func TestMercWaterPetHealsItsMercFirst(t *testing.T) {
 	}
 	m.w.mercs[m.p.ServerID] = append(m.w.mercs[m.p.ServerID], ms)
 	m.ps.merc = ms
+	m.w.groups[9].subs = map[EntityID]uint8{m.p.ServerID: 1, m.fullA.ServerID: 1, m.fullB.ServerID: 1, m.raider.ServerID: 1}
 	m.w.mu.Lock()
 	defer m.w.mu.Unlock()
 	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != merc.ServerID {
@@ -264,5 +267,95 @@ func TestMercPetPassesItsHirerByInAnOwnFight(t *testing.T) {
 	}
 	if !m.w.petGroupHurtLocked(m.ps, group) {
 		t.Errorf("the challenge over: the group heal is not wanted for its hirer")
+	}
+}
+
+// A GM's request, 2026-12-08: "make sure mercenary pets, such as all the mage
+// pet water pet line, is not able to heal raid members outside of that players
+// group. They have an AoE heal now, that should be group only". In a raid a
+// merc's pet heals its hirer's group number alone (raidsubgroups.go: its hirer,
+// A, B and C are group 1; D, Raider, the duelist and Far group 2) with their
+// mercs, its group heal and its member heal alike. The controls: a player's own
+// pet keeps the whole raid; Raider moved into its hirer's group is healed; a
+// plain group (four or fewer, no flag) is all of it.
+func TestMercPetHealsItsHirersRaidGroupAlone(t *testing.T) {
+	m := newMemberRig(t, true)
+	hire := func(id EntityID, name string, owner *Player) *mercState {
+		n := &NPC{ServerID: id, Name: name, World: m.pet.World, X: m.pet.X + 2, Y: m.pet.Y, Z: m.pet.Z, HP: 5000, MaxHP: 5000}
+		ms := &mercState{owner: owner, slot: 1, npc: n}
+		if m.w.mercs == nil {
+			m.w.mercs = map[EntityID][]*mercState{}
+		}
+		m.w.mercs[owner.ServerID] = append(m.w.mercs[owner.ServerID], ms)
+		return ms
+	}
+	mage := hire(3990, "Mage", m.p)                  // the pet's merc, whole
+	mateMerc := hire(3991, "MateMerc", m.fullA)      // a group 1 mate's
+	raiderMerc := hire(3992, "RaiderMerc", m.raider) // a group 2 member's
+	m.ps.merc = mage
+	m.p.HP = 3000 // its hirer at 75%: above the 60% of both heals
+	raiderMerc.npc.HP = 1000
+	group := &templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityHeal, Target: database.AbilityOnGroup, Below: 60}}
+	m.w.mu.Lock()
+	defer m.w.mu.Unlock()
+	g := m.w.groups[9]
+	if subs := m.w.subgroupsLocked(g); subs[m.p.ServerID] != 1 || subs[m.fullC.ServerID] != 1 || subs[m.fullD.ServerID] != 2 ||
+		subs[m.raider.ServerID] != 2 {
+		t.Fatalf("the raid's group numbers: %v", subs)
+	}
+
+	// Raider (25%) and its merc (20%) of group 2 the only ones hurt: neither heal is wanted
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != 0 {
+		t.Errorf("a merc's pet, group 2 alone hurt: picked %d, want none", got)
+	}
+	if m.w.petGroupHurtLocked(m.ps, group) {
+		t.Error("a merc's pet's group heal is wanted for group 2 alone")
+	}
+
+	// A (50%) and its merc (52%) of group 1 hurt, D (50%) of group 2: A picked, the group heal lands on group 1
+	m.fullA.HP, mateMerc.npc.HP, m.fullD.HP = 2000, 2600, 2000
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != m.fullA.ServerID {
+		t.Errorf("a merc's pet, A at 50%%: picked %d, want A %d", got, m.fullA.ServerID)
+	}
+	if !m.w.petGroupHurtLocked(m.ps, group) {
+		t.Fatal("a merc's pet's group heal is not wanted for A at 50%")
+	}
+	m.w.petGroupHealLocked(m.ps, &CastSpell{Name: "Ghilan's Rain"}, 500)
+	for _, c := range []struct {
+		name      string
+		got, want int
+	}{
+		{"its hirer", m.p.HP, 3500}, {"A", m.fullA.HP, 2500}, {"A's merc", mateMerc.npc.HP, 3100},
+		{"D, of group 2", m.fullD.HP, 2000}, {"Raider, of group 2", m.raider.HP, 1000},
+		{"Raider's merc, of group 2", raiderMerc.npc.HP, 1000}, {"the stranger", m.stranger.HP, 300},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: %d hit points after the group heal, want %d", c.name, c.got, c.want)
+		}
+	}
+
+	// a player's own pet: the whole raid, its worst off Raider's merc (20%)
+	m.ps.merc = nil
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != raiderMerc.npc.ServerID {
+		t.Errorf("a class pet: picked %d, want Raider's merc %d", got, raiderMerc.npc.ServerID)
+	}
+	if !m.w.petGroupHurtLocked(m.ps, group) {
+		t.Error("a class pet's group heal is not wanted for Raider's merc")
+	}
+
+	// Raider moved into its hirer's group: the merc's pet heals Raider's merc
+	m.ps.merc = mage
+	g.subs = map[EntityID]uint8{m.p.ServerID: 1, m.fullA.ServerID: 1, m.fullB.ServerID: 1, m.raider.ServerID: 1}
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != raiderMerc.npc.ServerID {
+		t.Errorf("Raider in group 1: picked %d, want Raider's merc %d", got, raiderMerc.npc.ServerID)
+	}
+
+	// a plain group of three: all of it
+	g.Members, g.subs = []EntityID{m.p.ServerID, m.fullD.ServerID, m.raider.ServerID}, nil
+	if raidingLocked(g) {
+		t.Fatal("a group of three is a raid")
+	}
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != raiderMerc.npc.ServerID {
+		t.Errorf("a plain group: picked %d, want Raider's merc %d", got, raiderMerc.npc.ServerID)
 	}
 }

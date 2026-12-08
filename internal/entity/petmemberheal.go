@@ -14,7 +14,8 @@ import (
 // A pet's single-target heal landed on its owner, on itself, or on the worse
 // off of the two (TemplateAbility.Target owner, self, either). Target "member"
 // is a fourth: the one of its side (petSideLocked: itself, its owner, its
-// owner's group's other players, a raid group's every member among them, and
+// owner's group's other players, a raid group's every member among them (a
+// merc's pet's: its hirer's group number's alone, petgroupheal.go's doc), and
 // the pets and mercenaries of all of those, none of the group's others in a
 // fight of its own) in its spell's reach of the pet (petGroupReach) with the
 // lowest share of its hit points, cast when that one is below the ability's
@@ -31,7 +32,8 @@ import (
 // among them) or of a petstats row of the element water. A heal of its own
 // share (a self heal) stays on itself, and a group heal (target group) on all
 // of its side: a raid group's members were its side already (raid.go: a raid
-// group is one Group of more than four).
+// group is one Group of more than four), a merc's pet's its hirer's group
+// number alone.
 
 // SetPetHealGroup turns world.pet_heal_group on or off.
 func (w *World) SetPetHealGroup(on bool) {

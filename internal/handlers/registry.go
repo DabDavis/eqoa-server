@@ -291,6 +291,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	equipHandler.dice = chatHandler.RollTheDice
 	if gameWorld != nil {
 		equipHandler.SetGameWorld(gameWorld)
+		// No Rent that lasts its hours (norent.go): the sweep that takes the copies whose hours are up
+		if charStore != nil {
+			equipHandler.StartNoRentSweep(charStore.DB())
+		}
 	}
 	charHandler.gearSets = equipHandler.SendGearSets
 	// potions: every item's use, the spells that give them, the throws that

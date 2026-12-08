@@ -15,17 +15,36 @@ import (
 // counted (a dropped link, a restart, a crash), unless that login comes within five minutes of a
 // logout charlogout recorded (a GM's PR #1, a GM's ruling of 2026-10-29: No Rent "means it
 // vanishes if the player logs out for more than 5 minutes"; handlers/norent.go).
+//
+// A row's hours, when above 0, make its record last that many hours instead, logouts aside
+// (norentlasts.go): its copies are not taken at a login for the time away, only when their hours
+// are up.
 
 const noRentVanishSchema = `
 	CREATE TABLE IF NOT EXISTS norentvanish (
 		patternid INTEGER PRIMARY KEY,
 		note      TEXT NOT NULL DEFAULT '',
-		source    TEXT NOT NULL DEFAULT 'gm'
+		source    TEXT NOT NULL DEFAULT 'gm',
+		hours     INTEGER NOT NULL DEFAULT 0
 	);`
+
+// noRentAtLogout is the records whose copies vanish at a login (hours 0: today's rule).
+const noRentAtLogout = `SELECT patternid FROM norentvanish WHERE hours <= 0`
 
 func (db *SQLiteDB) ensureNoRentVanish() error {
 	if _, err := db.Exec(noRentVanishSchema); err != nil {
 		return fmt.Errorf("norentvanish: %w", err)
+	}
+	// a table made before hours came (norentlasts.go)
+	if ok, err := hasColumn(db.DB, "norentvanish", "hours"); err != nil {
+		return fmt.Errorf("norentvanish: %w", err)
+	} else if !ok {
+		if _, err := db.Exec(`ALTER TABLE norentvanish ADD COLUMN hours INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("norentvanish hours: %w", err)
+		}
+	}
+	if _, err := db.Exec(noRentClockSchema); err != nil {
+		return fmt.Errorf("norentclock: %w", err)
 	}
 	if _, err := db.Exec(charLogoutSchema); err != nil {
 		return fmt.Errorf("charlogout: %w", err)
@@ -70,8 +89,9 @@ func (db *SQLiteDB) TakeLogout(serverID uint32) (at time.Time, ok bool, err erro
 	return time.Unix(sec, 0), true, tx.Commit()
 }
 
-// VanishNoRent takes the character's copies of norentvanish's records from its pack, its bank and what it
-// wears, and reports their names, one a row.
+// VanishNoRent takes the character's copies of norentvanish's records of hours 0 (the ones that vanish at a
+// logout; those with hours last them, norentlasts.go) from its pack, its bank and what it wears, and reports
+// their names, one a row.
 func (db *SQLiteDB) VanishNoRent(serverID uint32) ([]string, error) {
 	tx, err := db.Begin()
 	if err != nil {
@@ -79,7 +99,7 @@ func (db *SQLiteDB) VanishNoRent(serverID uint32) ([]string, error) {
 	}
 	defer tx.Rollback()
 	rows, err := tx.Query(`SELECT p.itemname FROM charinventory c JOIN itempattern p ON p.patternid = c.patternid
-		WHERE c.serverid = ? AND c.patternid IN (SELECT patternid FROM norentvanish) ORDER BY c.itemid`, serverID)
+		WHERE c.serverid = ? AND c.patternid IN (`+noRentAtLogout+`) ORDER BY c.itemid`, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +119,7 @@ func (db *SQLiteDB) VanishNoRent(serverID uint32) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
-	if _, err := tx.Exec(`DELETE FROM charinventory WHERE serverid = ? AND patternid IN (SELECT patternid FROM norentvanish)`, serverID); err != nil {
+	if _, err := tx.Exec(`DELETE FROM charinventory WHERE serverid = ? AND patternid IN (`+noRentAtLogout+`)`, serverID); err != nil {
 		return nil, err
 	}
 	return names, tx.Commit()

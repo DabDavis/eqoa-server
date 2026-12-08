@@ -31,9 +31,12 @@ import (
 // is, since a tenth more never makes an item worse); its use effects
 // (itemeffect) with each "by N" so. Everything else is its base's: its
 // durability (maxhp) and its price (itemcost), as the petition says, its look,
-// icon, slot, level, classes and races, its NO TRADE and Lore flags; but never
-// NO RENT: a base of rent 0 (Lord Nagafen's while they were made to vanish,
-// norent.go) makes a copy of rent 1, and a copy is never in norentvanish. What a
+// icon, slot, level, classes and races, its NO TRADE, Lore and NO RENT flags
+// (jibrish, 2026-12-07, of Vallon's Blade, NO RENT in the era: "supposed to be
+// no rent even if ascended, if the base item from in era was no rent"; the
+// petition's "NOT no rent" made every copy rent 1 until then). No Rent on a
+// copy is its label, no auction and no buyback: a copy is never in
+// norentvanish, so it never vanishes at a logout as its base may. What a
 // record's figures do not hold, a weapon's proc and a worn item's hit effect
 // read by the record's name, is scaled where it is read (entity/ascended.go).
 //
@@ -143,12 +146,8 @@ const (
 	craftedAscendedFigureSQL = positiveAscendedSQL + `99) / 100 ELSE %[1]s END`
 )
 
-// ascendedNameSQL and ascendedRentSQL are the name and the rent an Ascended
-// record takes from its base's.
-const (
-	ascendedNameSQL = `'` + AscendedPrefix + `' || trim(%[1]s)`
-	ascendedRentSQL = `CASE WHEN %[1]s = 0 THEN 1 ELSE %[1]s END`
-)
+// ascendedNameSQL is the name an Ascended record takes from its base's.
+const ascendedNameSQL = `'` + AscendedPrefix + `' || trim(%[1]s)`
 
 // AscendedName is the name of base's Ascended record.
 func AscendedName(base string) string { return AscendedPrefix + strings.TrimSpace(base) }
@@ -285,8 +284,6 @@ func ascendedColumnsFor(cols []string, sync, crafted bool) (set, from string) {
 			f = append(f, fmt.Sprintf(figure, q, 100+percent))
 		case low == "itemname":
 			f = append(f, fmt.Sprintf(ascendedNameSQL, q))
-		case low == "rent" && !crafted:
-			f = append(f, fmt.Sprintf(ascendedRentSQL, q))
 		case low == "raceuse" && sync:
 			f = append(f, fmt.Sprintf(ascendedRaceKeptSQL, q))
 		case ascendedLookColumns[low] && sync && ownLook:

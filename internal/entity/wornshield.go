@@ -110,8 +110,12 @@ var wornShields = map[string]WornShield{
 	"traitorous breastplate":      {Heal: 25},
 	"worldbreaker chestguard":     {Heal: 25},
 	"worldbreaker breastplate":    {Heal: 25},
-	"grundleskin guard":           {Heal: 25},
-	"grundleskin breastplate":     {Heal: 25},
+	// the Testing Heroes Vendor's weakened copy of it, at 70% of 25, half up, not
+	// WeakenedPercent (the owner, 2026-12-08, work board 3032: "weakened should be
+	// -30% everything but all/all")
+	"weakened worldbreaker chestguard": {Heal: 18},
+	"grundleskin guard":                {Heal: 25},
+	"grundleskin breastplate":          {Heal: 25},
 	// the sheet's
 	"baleful hide chestguard":   {Damage: 23, DamageTo: 24},
 	"coat of jagged rust":       {Damage: 39, DamageTo: 40},
@@ -158,7 +162,8 @@ var wornShields = map[string]WornShield{
 	// hit from heirloom")
 
 	// (a record named "Weakened <one of these>" is that one's at WeakenedPercent:
-	// WornShieldOf)
+	// WornShieldOf; one listed here by its own name, as the weakened worldbreaker
+	// chestguard, is as listed)
 }
 
 // ascendedAnointedPattern is the Ascended Breastplate of the Anointed's record, 980040.

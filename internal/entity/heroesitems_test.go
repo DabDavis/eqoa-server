@@ -268,3 +268,37 @@ func TestAWeakenedRecordIsItsBasesByName(t *testing.T) {
 		}
 	}
 }
+
+// The weakened Worldbreaker chestguard heals 70% of the chestguard's 25, half up:
+// 18, not WeakenedPercent's 13 (the owner, 2026-12-08, work board 3032: "weakened
+// should be -30% everything but all/all"). Its Ascended copy and every other
+// weakened record keep their rules.
+func TestTheWeakenedWorldbreakerChestguardHealsSeventyPercent(t *testing.T) {
+	defer SetAscendedItems(nil)
+	SetAscendedItems(map[int]int{981000: 1019})
+	base, ok := WornShieldOf(1019, "worldbreaker chestguard")
+	if !ok || base.Heal != 25 || base.Hate || base.Damage != 0 {
+		t.Fatalf("the chestguard: %+v %v", base, ok)
+	}
+	for _, name := range []string{"Weakened Worldbreaker Chestguard", "  weakened worldbreaker chestguard "} {
+		weak, ok := WornShieldOf(965010, name)
+		if want := (base.Heal*70 + 50) / 100; !ok || weak.Heal != want || weak.Heal != 18 {
+			t.Fatalf("%q: %+v %v, want a heal of %d", name, weak, ok, want)
+		}
+		if weak.Hate || weak.Damage != 0 || weak.Power != 0 || weak.HealPct != 0 || weak.HealMax != 0 {
+			t.Errorf("%q: %+v, want the chestguard's heal alone", name, weak)
+		}
+		if weak.Item != name {
+			t.Errorf("the log's name: %q", weak.Item)
+		}
+	}
+	if asc, ok := WornShieldOf(981000, "Ascended worldbreaker chestguard"); !ok || asc.Heal != 28 {
+		t.Errorf("the Ascended chestguard: %+v %v, want 28", asc, ok)
+	}
+	// the other 25s' weakened records are still at WeakenedPercent
+	for _, name := range []string{"Weakened Worldbreaker Breastplate", "Weakened Traitorous Breastplate", "Weakened Grundleskin Guard"} {
+		if s, ok := WornShieldOf(965099, name); !ok || s.Heal != (25*WeakenedPercent+50)/100 {
+			t.Errorf("%q: %+v %v", name, s, ok)
+		}
+	}
+}

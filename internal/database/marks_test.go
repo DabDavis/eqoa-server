@@ -44,6 +44,17 @@ func TestQuestMarksAreTheQuestsLength(t *testing.T) {
 	if got := QuestMarksFor(tenMinutes(60), "60/epic"); got != 0 {
 		t.Errorf("a level 60 epic: %d, want 0", got)
 	}
+	// its turn-in, the reward quest, pays a flat 90 whatever its length (work 3009)
+	for _, k := range []string{"60/good-melee/reward-ranger", "60/evil-caster/reward-wizard"} {
+		if got := QuestMarksFor(tenMinutes(5), k); got != EpicRewardMarks {
+			t.Errorf("%s: %d, want %d", k, got, EpicRewardMarks)
+		}
+	}
+	for _, k := range []string{"60/good-melee/ep2-2", "60/good-melee/start-g3", "1-20/x/reward-ranger"} {
+		if IsEpicReward(k) {
+			t.Errorf("%s read as an epic's turn-in", k)
+		}
+	}
 	if got := QuestMarksFor(&Quest{Steps: []QuestStep{{Kind: StepKill}}}, ""); got != QuestMarksLeast {
 		t.Errorf("a one-kill quest: %d, want the least, %d (its 5 minutes: %d)", got, QuestMarksLeast, 8)
 	}

@@ -112,6 +112,48 @@ func TestQuestMarksRealTimeLimit(t *testing.T) {
 	}
 }
 
+// A level 60 epic's turn-in (its reward quest) pays a flat 90 to a 60 that does not relive, taken a
+// minute ago (no real-time limit), on its first finish alone; the epic's other quests and a GM's
+// turn-in pay nothing (work 3009).
+func TestQuestMarksEpicTurnInPaysFlatNinety(t *testing.T) {
+	r := newMarksRig(t)
+	if _, err := r.db.Exec(`CREATE TABLE IF NOT EXISTS quest_import_quests (key TEXT PRIMARY KEY, questid INTEGER NOT NULL, file TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1)`); err != nil {
+		t.Fatal(err)
+	}
+	r.db.Exec(`INSERT INTO quest_import_quests (key, questid) VALUES ('60/good-melee/ep2-2', 201), ('60/good-melee/reward-ranger', 202)`)
+	r.m.keys = nil
+	steps := []database.QuestStep{{Kind: database.StepTalk}, {Kind: database.StepTalk}}
+	episode := &database.Quest{ID: 201, MinLevel: 60, Steps: steps}
+	reward := &database.Quest{ID: 202, MinLevel: 60, Steps: steps}
+	qs := database.NewQuestStore(r.db)
+	if err := qs.SaveCharQuest(&database.CharQuest{ServerID: r.pa.CharServerID, QuestID: 202, Step: 1}); err != nil {
+		t.Fatal(err)
+	}
+	qs.MarkQuestTaken(r.pa.CharServerID, 202, r.now.Add(-time.Minute))
+	r.pa.Level = 60
+	r.m.QuestDone(r.anna, r.pa, episode, true, 60)
+	if got := r.marks().Marks; got != 0 {
+		t.Fatalf("an epic episode paid %d", got)
+	}
+	r.pa.GM = true
+	r.m.QuestDone(r.anna, r.pa, reward, true, 60)
+	if got := r.marks().Marks; got != 0 {
+		t.Fatalf("a GM's turn-in paid %d", got)
+	}
+	r.pa.GM = false
+	r.m.QuestDone(r.anna, r.pa, reward, true, 60)
+	if got := r.marks().Marks; got != database.EpicRewardMarks {
+		t.Fatalf("the turn-in at 60: %d marks, want %d", got, database.EpicRewardMarks)
+	}
+	if !hasMsg(r.msgs(r.anna), "chat:You earn 90 Heirloom Marks.") {
+		t.Error("no line")
+	}
+	r.m.QuestDone(r.anna, r.pa, reward, false, 60)
+	if got := r.marks().Marks; got != database.EpicRewardMarks {
+		t.Fatalf("a second turn-in paid: %d", got)
+	}
+}
+
 // A quest is judged by the level it was finished at, before its experience: a reward that took its
 // finisher past minlevel + 5, or to 60, does not take its marks away. The controls: finished at 16,
 // or at 60, it pays nothing.

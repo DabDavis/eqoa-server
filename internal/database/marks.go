@@ -684,10 +684,28 @@ func QuestKindFactor(key string) (float64, bool) {
 	return 1, true
 }
 
+// EpicRewardMarks is what a level 60 epic's reward quest (the turn-in) pays, flat: no
+// real-time limit and no bonuses, to a level 60 too (a GM's ruling, 2026-12-08, work 3009).
+const EpicRewardMarks = 90
+
+// IsEpicReward is whether an import key is a level 60 epic's reward quest
+// ("60/<chain>/reward-<class>"); the epic's other quests pay nothing.
+func IsEpicReward(key string) bool {
+	kind, rest, _ := strings.Cut(strings.TrimSpace(key), "/")
+	if kind != "60" {
+		return false
+	}
+	_, last, _ := strings.Cut(rest, "/")
+	return strings.HasPrefix(last, "reward-")
+}
+
 // QuestMarksComputed is what a quest pays by its steps and kind, before the real-time limit and
 // the bonuses: estimate x 100/60 x kind factor, rounded, at least QuestMarksLeast; 0 for a
-// level 60 epic.
+// level 60 epic, EpicRewardMarks for its reward quest.
 func QuestMarksComputed(q *Quest, key string) int {
+	if IsEpicReward(key) {
+		return EpicRewardMarks
+	}
 	f, ok := QuestKindFactor(key)
 	if !ok {
 		return 0
@@ -696,9 +714,10 @@ func QuestMarksComputed(q *Quest, key string) int {
 }
 
 // QuestMarksFor is what a quest pays before the real-time limit and the bonuses: its marks column
-// when set (Quest.Marks), else QuestMarksComputed; 0 for a level 60 epic either way.
+// when set (Quest.Marks), else QuestMarksComputed; 0 for a level 60 epic's quests either way but
+// its reward quest's.
 func QuestMarksFor(q *Quest, key string) int {
-	if _, ok := QuestKindFactor(key); !ok {
+	if _, ok := QuestKindFactor(key); !ok && !IsEpicReward(key) {
 		return 0
 	}
 	if q.Marks != nil {

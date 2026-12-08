@@ -30,7 +30,10 @@ import (
 //     repeatable, at a level (a Relive's; the level it was finished at, before its experience) no
 //     more than its minlevel + 5, pays quests.marks or the
 //     computed figure (database.QuestMarksFor), at most twice the real minutes since it was taken
-//     (charquests.taken) in marks.
+//     (charquests.taken) in marks. A level 60 epic's reward quest (the turn-in, import key
+//     "60/<chain>/reward-<class>") pays its figure (database.EpicRewardMarks, 90) flat, to a 60
+//     not reliving too, with no real-time limit and no bonuses (work 3009, a GM's ruling of
+//     2026-12-08); the epic's other quests pay nothing.
 //   - A kill (entity's OnKillMarks): each sharer given experience rolls for a mark by the time it
 //     has hunted, not by how many it kills, so its marks come evenly over the hour (jibrish,
 //     2026-11-30: "as if you are getting one kill every 45 seconds"). A whole roll is 45 s of
@@ -330,26 +333,35 @@ func pctOver(f float64) int { return int((f-1)*100 + 0.5) }
 // and the quest's level limit are judged by it, so a reward that takes p past the limit (or to 60)
 // pays all the same. The award is computed here and written on the worker.
 func (m *HeirloomMarks) QuestDone(sess *session.Session, p *entity.Player, qu *database.Quest, first bool, level int) {
-	if m == nil || !HeirloomMarksOn() || p == nil || qu == nil || !first || qu.Repeatable || !entity.MarksEarnerAt(p, level) {
-		return
-	}
-	if level > qu.MinLevel+marksLevelOver {
+	if m == nil || !HeirloomMarksOn() || p == nil || qu == nil || !first || qu.Repeatable {
 		return
 	}
 	key := m.importKey(qu.ID)
+	epic := database.IsEpicReward(key)
+	if epic {
+		// the epic's turn-in: any character but a GM's, its 60s too (MarksEarnerAt's GM rule)
+		if p.GM {
+			return
+		}
+	} else if !entity.MarksEarnerAt(p, level) || level > qu.MinLevel+marksLevelOver {
+		return
+	}
 	base := database.QuestMarksFor(qu, key)
 	if base <= 0 {
 		return
 	}
 	now := m.now()
-	if taken, ok := m.db.QuestTaken(p.CharServerID, qu.ID); ok {
-		base = min(base, database.QuestMarksLimit(now.Sub(taken).Minutes()))
-		if base <= 0 {
-			return
+	group, hot, zone := 1.0, 1.0, (*database.HotZone)(nil)
+	if !epic {
+		if taken, ok := m.db.QuestTaken(p.CharServerID, qu.ID); ok {
+			base = min(base, database.QuestMarksLimit(now.Sub(taken).Minutes()))
+			if base <= 0 {
+				return
+			}
 		}
+		group = groupFactor(m.gw.MarksGroup(p))
+		hot, zone = m.bestZone(func(z database.HotZone) bool { return z.FitsQuest(qu.ID, key) })
 	}
-	group := groupFactor(m.gw.MarksGroup(p))
-	hot, zone := m.bestZone(func(z database.HotZone) bool { return z.FitsQuest(qu.ID, key) })
 	id, name := p.CharServerID, p.Name
 	m.queue(func() {
 		n, _, _, err := m.db.AwardMarks(id, database.MarksAward{Source: "quest", Base: float64(base), Bonus: group * hot,

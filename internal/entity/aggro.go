@@ -473,7 +473,7 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 		return r.Aggressive && w.holdsLocked(p, r.Holding)
 	}
 	if druidPeaceLocked(npc, p) {
-		return false // Surefall Glade's and Sycamore Joy's Rest's animals leave a druid be (druidpeace.go)
+		return false // Surefall Glade's and Sycamore Joy's Rest's creatures leave a druid be (druidpeace.go)
 	}
 	if npc.Level <= NeutralWildlifeLevel {
 		if r, ruled := w.aggroRuleLocked(npc); ruled {

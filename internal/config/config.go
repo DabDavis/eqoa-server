@@ -1225,6 +1225,11 @@ type AuthConfig struct {
 	RequireTCPLogin bool `yaml:"require_tcp_login"`
 	// RequirePlayerTerms applies the EQOA Classic account agreement to every game login.
 	RequirePlayerTerms bool `yaml:"require_player_terms"`
+	// PlayerTermsContact is the operators' email address. The Player Terms
+	// (1.6 on) and the Privacy Notice give it for rights notices, questions
+	// and privacy requests. Required with RequirePlayerTerms wherever the
+	// account pages run: the server will not start without it.
+	PlayerTermsContact string `yaml:"player_terms_contact"`
 
 	// TicketTTL is how long a completed TCP login stays valid for the UDP
 	// handshake. It needs to cover a human sitting on the server-select and

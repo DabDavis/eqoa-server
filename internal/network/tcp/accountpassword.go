@@ -520,8 +520,9 @@ const passwordPage = `<!DOCTYPE html>
 
   <div class="card hidden" id="email">
     <h2>Your e-mail address</h2>
-    <p>A verified address keeps your account yours: with it you can reset a forgotten password by e-mail. We use it for
-      nothing else, and no one else sees it.</p>
+    <p>A verified address keeps your account yours: with it you can reset a forgotten password by e-mail. We use it only
+      for account verification and recovery mail. GMs see it masked, and our mail service handles it to deliver those
+      messages.</p>
     <form id="emailForm">
       <label for="ea">Account name</label>
       <input id="ea" required maxlength="32" autocomplete="username">

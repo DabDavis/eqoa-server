@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -15,7 +16,11 @@ import (
 	"time"
 )
 
-const PlayerTermsVersion = "1.5"
+const PlayerTermsVersion = "1.6"
+
+// playerTermsMinimumAge is the youngest age the agreement admits (terms 1.6:
+// 18 and older, so no one can later cancel it as a minor).
+const playerTermsMinimumAge = 18
 const playerTermsAddress = "eqoaclassic.com/terms"
 const playerTermsURL = "https://" + playerTermsAddress
 const playerTermsInstruction = "Use " + playerTermsAddress + " to create or accept for your account."
@@ -34,19 +39,43 @@ var policyPage = template.Must(template.ParseFS(playerPolicy, "playerpolicy/*.ht
 
 type playerTermsPortal struct {
 	authority bool
+	contact   string // the operators' address, printed in both documents
 	key       [32]byte
 }
 
 // EnablePlayerTerms installs the public documents and permits account writes
-// only on the shard whose accountinfo is authoritative.
-func (s *AccountServer) EnablePlayerTerms(authority bool) {
-	p := &playerTermsPortal{authority: authority}
+// only on the shard whose accountinfo is authoritative. contact is the
+// operators' email address (auth.player_terms_contact), which both documents
+// give for notices and privacy requests: without one the documents are not
+// served at all, so they are never published with a gap where it belongs.
+func (s *AccountServer) EnablePlayerTerms(authority bool, contact string) error {
+	contact = strings.TrimSpace(contact)
+	if err := checkPlayerTermsContact(contact); err != nil {
+		return err
+	}
+	p := &playerTermsPortal{authority: authority, contact: contact}
 	rand.Read(p.key[:])
 	s.playerTerms = p
+	return nil
+}
+
+// checkPlayerTermsContact refuses an address the documents cannot print: none,
+// or one that is not a plain name@host.
+func checkPlayerTermsContact(contact string) error {
+	at := strings.IndexByte(contact, '@')
+	if contact == "" {
+		return fmt.Errorf("auth.player_terms_contact is not set: the Player Terms and Privacy Notice give it as the operators' address")
+	}
+	if at <= 0 || at != strings.LastIndexByte(contact, '@') || !strings.Contains(contact[at+1:], ".") ||
+		strings.ContainsAny(contact, " \t\r\n<>\"'()[]:;,") {
+		return fmt.Errorf("auth.player_terms_contact %q is not a plain email address", contact)
+	}
+	return nil
 }
 
 type policyView struct {
 	Stage, Message, Proof, Version, Username, Email string
+	Contact                                         string
 	Signup, Mail, TempPassword                      bool
 }
 
@@ -63,7 +92,7 @@ func (s *AccountServer) policyLinks() string {
 // could pass the age question.
 const policyReferrer = "same-origin"
 
-func writePolicy(w http.ResponseWriter, status int, v policyView) {
+func (p *playerTermsPortal) writePolicy(w http.ResponseWriter, status int, v policyView) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", policyReferrer)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -71,6 +100,7 @@ func writePolicy(w http.ResponseWriter, status int, v policyView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	v.Version = PlayerTermsVersion
+	v.Contact = p.contact
 	if err := policyPage.ExecuteTemplate(w, "page.html", v); err != nil {
 		log.Printf("Player Terms: rendering page: %v", err)
 	}
@@ -82,7 +112,7 @@ func (s *AccountServer) handlePlayerPrivacy(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	writePolicy(w, http.StatusOK, policyView{Stage: "privacy"})
+	s.playerTerms.writePolicy(w, http.StatusOK, policyView{Stage: "privacy"})
 }
 
 func (p *playerTermsPortal) signature(value string) string {
@@ -148,7 +178,7 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 		if outcome != "ineligible" && r.URL.Query().Get("after") == "password" {
 			v.Message = "Your password is set. Accept the Player Terms to play."
 		}
-		writePolicy(w, http.StatusOK, v)
+		s.playerTerms.writePolicy(w, http.StatusOK, v)
 		return
 	case http.MethodPost:
 	default:
@@ -173,7 +203,7 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if outcome == "ineligible" {
-		writePolicy(w, http.StatusForbidden, v)
+		s.playerTerms.writePolicy(w, http.StatusForbidden, v)
 		return
 	}
 	form := r.PostForm // credentials, age and assent are never taken from the URL
@@ -181,12 +211,12 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 		age, err := strconv.Atoi(form.Get("age"))
 		if err != nil || age < 0 || age > 130 {
 			v.Message = "Enter your age in years."
-			writePolicy(w, http.StatusBadRequest, v)
+			s.playerTerms.writePolicy(w, http.StatusBadRequest, v)
 			return
 		}
-		if age < 13 {
+		if age < playerTermsMinimumAge {
 			s.playerTerms.setEligibility(w, r, "ineligible", 24*time.Hour)
-			writePolicy(w, http.StatusForbidden, policyView{Stage: "ineligible"})
+			s.playerTerms.writePolicy(w, http.StatusForbidden, policyView{Stage: "ineligible"})
 			return
 		}
 		s.playerTerms.setEligibility(w, r, "eligible", 30*time.Minute)
@@ -199,26 +229,26 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 	}
 	if outcome != "eligible" || !hmac.Equal([]byte(form.Get("proof")), []byte(proof)) {
 		v.Message = "Reopen the account page and complete the age check."
-		writePolicy(w, http.StatusForbidden, v)
+		s.playerTerms.writePolicy(w, http.StatusForbidden, v)
 		return
 	}
 	if form.Get("step") == "decline" {
 		finishTermsForm(w, r)
-		writePolicy(w, http.StatusOK, policyView{Stage: "declined"})
+		s.playerTerms.writePolicy(w, http.StatusOK, policyView{Stage: "declined"})
 		return
 	}
 	v.Signup = form.Get("step") == "create"
 	v.Username, v.Email = form.Get("username"), form.Get("email")
 	if (!v.Signup && form.Get("step") != "accept") || form.Get("agree") != PlayerTermsVersion {
 		v.Message = "Read the current Player Terms and select the agreement box to continue."
-		writePolicy(w, http.StatusBadRequest, v)
+		s.playerTerms.writePolicy(w, http.StatusBadRequest, v)
 		return
 	}
 	if v.Signup {
 		reply, err := s.registerAccount(s.getClientIP(r), v.Username, form.Get("password"), v.Email, PlayerTermsVersion)
 		if err != nil {
 			v.Message = err.Error()
-			writePolicy(w, http.StatusBadRequest, v)
+			s.playerTerms.writePolicy(w, http.StatusBadRequest, v)
 			return
 		}
 		v.Message = reply.Message
@@ -227,17 +257,17 @@ func (s *AccountServer) handlePlayerTerms(w http.ResponseWriter, r *http.Request
 		if account == nil {
 			v.Message = refusal
 			v.TempPassword = refusal == TempPasswordRefusal
-			writePolicy(w, http.StatusForbidden, v)
+			s.playerTerms.writePolicy(w, http.StatusForbidden, v)
 			return
 		}
 		if err := s.db.AcceptPlayerTerms(account, PlayerTermsVersion); err != nil {
 			log.Printf("Player Terms: recording acceptance: %v", err)
 			v.Message = "We could not record your agreement. Please try signing in again."
-			writePolicy(w, http.StatusServiceUnavailable, v)
+			s.playerTerms.writePolicy(w, http.StatusServiceUnavailable, v)
 			return
 		}
 	}
 	v.Stage = "accepted"
 	finishTermsForm(w, r)
-	writePolicy(w, http.StatusOK, v)
+	s.playerTerms.writePolicy(w, http.StatusOK, v)
 }

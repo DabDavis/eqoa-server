@@ -29,16 +29,27 @@ func termsRequest(h http.Handler, method, path string, form url.Values, cookie *
 	return rec
 }
 
+// testTermsContact is a made-up operators' address for the documents.
+const testTermsContact = "operators@example.com"
+
+func enableTerms(t *testing.T, s *AccountServer, authority bool) {
+	t.Helper()
+	if err := s.EnablePlayerTerms(authority, testTermsContact); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T) {
 	r := newPwRig(t)
-	r.s.EnablePlayerTerms(true)
+	enableTerms(t, r.s, true)
 	h := r.s.Handler()
 	get := termsRequest(h, "GET", "/terms", nil, nil)
 	if get.Code != 200 || !strings.Contains(get.Body.String(), "How old are you?") || strings.Contains(get.Body.String(), `name="username"`) {
 		t.Fatal("the public age screen must precede account fields")
 	}
 	for _, section := range []string{"Version " + PlayerTermsVersion + " ·", `id="ordinary-game-losses"`, `id="player-claim-limit"`,
-		"If money damages for an ordinary game loss defined above", "You keep all rights the law gives you as a minor"} {
+		"If money damages for an ordinary game loss defined above", "at least 18 years old", "please tell us at " + testTermsContact + ".",
+		"questions about the terms to " + testTermsContact + ","} {
 		if !strings.Contains(get.Body.String(), section) {
 			t.Fatalf("signed-out agreement missing %q", section)
 		}
@@ -47,7 +58,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 	if privacy.Code != 200 {
 		t.Fatalf("signed-out privacy notice: %d", privacy.Code)
 	}
-	for _, disclosure := range []string{"Version 1.2", "up to 24 hours", "detailed network logging", "but not its tells or whispers",
+	for _, disclosure := range []string{"Version 1.3", "write to " + testTermsContact + ",", "age 18 and older", "up to 24 hours", "detailed network logging", "but not its tells or whispers",
 		"including tells and whispers, can also be included in a support report", "accept once more"} {
 		if !strings.Contains(privacy.Body.String(), disclosure) {
 			t.Fatalf("privacy notice missing %q", disclosure)
@@ -56,14 +67,14 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 	age := func(value string) *httptest.ResponseRecorder {
 		return termsRequest(h, "POST", "/terms", url.Values{"step": {"age"}, "age": {value}}, nil)
 	}
-	young := age("12")
+	young := age("17")
 	if young.Code != 403 || strings.Contains(young.Body.String(), `name="age"`) || strings.Contains(young.Body.String(), `name="username"`) {
 		t.Fatal("underage response offered another attempt or requested identifiers")
 	}
-	if retry := termsRequest(h, "POST", "/terms", url.Values{"step": {"age"}, "age": {"18"}}, young.Result().Cookies()[0]); retry.Code != 403 {
+	if retry := termsRequest(h, "POST", "/terms", url.Values{"step": {"age"}, "age": {"25"}}, young.Result().Cookies()[0]); retry.Code != 403 {
 		t.Fatal("same browser immediately retried after an underage answer")
 	}
-	mature := age("13")
+	mature := age("18")
 	if mature.Code != 303 {
 		t.Fatalf("age boundary: %d", mature.Code)
 	}
@@ -82,7 +93,10 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 				t.Fatalf("%s must show %q before the agreement box", path, notice)
 			}
 		}
-		if !strings.Contains(page[box:], "I accept these gameplay risks and agree") {
+		if !strings.Contains(page[:box], "EQOA Classic is a fan project.") || !strings.Contains(page[:box], "You must be 18 or older to play.") {
+			t.Fatalf("%s must say it is an unlicensed fan project and 18 and over before the agreement box", path)
+		}
+		if !strings.Contains(page[box:], "I am 18 or older. I accept these gameplay risks and agree") {
 			t.Fatalf("%s must name the gameplay risks in the affirmative choice", path)
 		}
 	}
@@ -103,7 +117,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 		}
 	}
 	check(false)
-	for _, bad := range []string{"", "1.0", "1.1", "1.2", previousVersion} {
+	for _, bad := range []string{"", "1.0", "1.1", "1.2", previousVersion, "1.5"} {
 		f.Set("agree", bad)
 		if resp := termsRequest(h, "POST", "/terms", f, cookie); resp.Code != 400 {
 			t.Fatalf("accepted %q: %d", bad, resp.Code)
@@ -166,7 +180,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 	if legacy := termsRequest(h, "POST", "/api/register", nil, nil); legacy.Code != 403 || !strings.Contains(legacy.Body.String(), playerTermsURL) {
 		t.Fatal("legacy registration did not redirect players")
 	}
-	r.s.EnablePlayerTerms(false)
+	enableTerms(t, r.s, false)
 	if resp := termsRequest(r.s.Handler(), "POST", "/terms", f, cookie); resp.Code != 403 {
 		t.Fatal("secondary accepted a write")
 	}
@@ -259,7 +273,7 @@ func TestPlayerTermsOnePortalDecisionForBothShards(t *testing.T) {
 		}
 	}
 	portal := NewAccountServer(primary, 0, 4)
-	portal.EnablePlayerTerms(true)
+	enableTerms(t, portal, true)
 	h := portal.Handler()
 	players := []struct{ name, step string }{
 		{"returning", "accept"},
@@ -327,7 +341,7 @@ func TestPlayerTermsStationPagesPreserveDiscAgreement(t *testing.T) {
 // which then opens the agreement, once; a later change opens nothing.
 func TestPlayerTermsOpenOnceAfterATemporaryPassword(t *testing.T) {
 	r := newPwRig(t)
-	r.s.EnablePlayerTerms(true)
+	enableTerms(t, r.s, true)
 	r.h = r.s.Handler()
 	account, err := r.s.accountStore.GetByUsername("alice")
 	if err != nil {
@@ -400,7 +414,7 @@ func TestPlayerTermsOpenOnceAfterATemporaryPassword(t *testing.T) {
 // the age question).
 func TestPlayerTermsTakesItsOwnFormFromABrowser(t *testing.T) {
 	r := newPwRig(t)
-	r.s.EnablePlayerTerms(true)
+	enableTerms(t, r.s, true)
 	h := r.s.Handler()
 	for _, path := range []string{"/terms", "/terms?mode=create", playerTermsAfterPassword, "/privacy"} {
 		if got := termsRequest(h, "GET", path, nil, nil).Header().Get("Referrer-Policy"); got != "same-origin" {
@@ -420,6 +434,49 @@ func TestPlayerTermsTakesItsOwnFormFromABrowser(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Errorf("Origin %q: %d; want %d", origin, rec.Code, want)
+		}
+	}
+}
+
+// The documents name the operators' address, so they are never served
+// without one; and no unfinished marker from a draft is ever published.
+func TestPlayerTermsNeedTheOperatorsAddress(t *testing.T) {
+	r := newPwRig(t)
+	for _, contact := range []string{"", "   ", "operators", "@example.com", "operators@example", "a@b@example.com",
+		"operators@example.com <x>", "Operators <operators@example.com>"} {
+		if err := r.s.EnablePlayerTerms(true, contact); err == nil {
+			t.Errorf("the documents were enabled with the address %q", contact)
+		}
+	}
+	if r.s.playerTerms != nil {
+		t.Fatal("a refused address left the documents enabled")
+	}
+	if err := r.s.EnablePlayerTerms(true, "  "+testTermsContact+" "); err != nil {
+		t.Fatal(err)
+	}
+	h := r.s.Handler()
+	for _, path := range []string{"/terms", "/privacy"} {
+		body := termsRequest(h, "GET", path, nil, nil).Body.String()
+		if !strings.Contains(body, testTermsContact) || strings.Contains(body, "  "+testTermsContact) || strings.Contains(body, testTermsContact+"  ") {
+			t.Errorf("%s does not give the operators' address as set", path)
+		}
+		for _, unfinished := range []string{"NOT-SET", "{{", "}}"} {
+			if strings.Contains(body, unfinished) {
+				t.Errorf("%s publishes %q", path, unfinished)
+			}
+		}
+	}
+	files, err := playerPolicy.ReadDir("playerpolicy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		b, err := playerPolicy.ReadFile("playerpolicy/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "NOT-SET") {
+			t.Errorf("%s still holds a NOT-SET marker", f.Name())
 		}
 	}
 }

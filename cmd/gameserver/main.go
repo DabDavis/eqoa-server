@@ -1303,7 +1303,9 @@ func main() {
 	if cfg.Server.AccountPort != 0 {
 		accountServer = tcp.NewAccountServer(db, cfg.Server.AccountPort, cfg.Auth.BCryptCost)
 		if cfg.Auth.RequirePlayerTerms {
-			accountServer.EnablePlayerTerms(!sharedAccounts)
+			if err := accountServer.EnablePlayerTerms(!sharedAccounts, cfg.Auth.PlayerTermsContact); err != nil {
+				log.Fatalf("Player Terms: %v", err)
+			}
 		}
 		accountServer.BindAddress = cfg.Auth.BindAddress
 		accountServer.Mail = accountMail

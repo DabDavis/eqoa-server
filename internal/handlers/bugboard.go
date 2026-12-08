@@ -134,12 +134,11 @@ func bugTallies(q database.Queryer, mark string) ([]bugRow, error) {
 	}
 	out := make([]bugRow, 0, len(ts))
 	for _, t := range ts {
+		// Character names only: the Privacy Notice says the board shows
+		// them, and a sign-in name is half of a player's login.
 		name := t.Player
 		if name == "" {
-			name = t.Username
-		}
-		if name == "" {
-			name = fmt.Sprintf("account %d", t.AccountID)
+			name = "a player"
 		}
 		out = append(out, bugRow{Name: name, Account: t.Username, Mark: mark, Bugs: t.Bugs, Crashes: t.Crashes})
 	}

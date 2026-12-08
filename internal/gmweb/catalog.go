@@ -104,7 +104,7 @@ func enums() map[string][]EnumValue {
 		"attacktype": attackTypeEnum(),
 		"itemtype":   itemTypeEnum(),
 		"notrade":    {{Value: 0, Label: "Tradeable"}, {Value: 1, Label: "NO TRADE", Help: "never traded, auctioned or given to another player; its info says NO TRADE"}},
-		"rent": {{Value: 0, Label: "NO RENT", Help: "its info says NO RENT; never auctioned or bought back; it vanishes at a logout of more than 5 minutes only when table norentvanish names it"},
+		"rent": {{Value: 0, Label: "NO RENT", Help: "its info says NO RENT; never auctioned or bought back; it vanishes only when table norentvanish names it: at a logout of more than 5 minutes, or, its row's hours above 0, that many hours after it was first held, logged in or not"},
 			{Value: 1, Label: "Kept (not No Rent)"}},
 		"lore":       {{Value: 0, Label: "Not lore"}, {Value: 1, Label: "LORE", Help: "one at most, bank included; never auctioned; its info says LORE"}},
 		"craftmat":   {{Value: 0, Label: "No"}, {Value: 1, Label: "Tradeskill material", Help: "it goes into a combine (CLIENT's AddToCombine refuses an item of 0)"}},

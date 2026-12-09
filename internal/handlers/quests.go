@@ -304,6 +304,9 @@ type questCatalog struct {
 	places []*database.Quest
 	// nears is the quests with a near event on a step, by id (questnear.go)
 	nears map[int]bool
+	// filters is each class's quests of the map's quest filters
+	// (questmarksfilter.go)
+	filters *questFilters
 }
 
 // foldedName is the quest's name folded, as foldName.
@@ -335,9 +338,11 @@ type questChar struct {
 	// it in an answer: "My name is <the player's name>.")
 	name string
 	// marksOn is whether its client draws the quest marks, marksSent the
-	// last set it was sent (questmarks.go)
-	marksOn   bool
-	marksSent string
+	// last set it was sent (questmarks.go), marksFilter the map's quest
+	// filter it asked for (questmarksfilter.go; 0 every quest)
+	marksOn     bool
+	marksSent   string
+	marksFilter uint8
 	// takes is the quests kept to ask mayTakeLocked of, pack its pack's
 	// last read, kept from one marks pass to the next (questtakecache.go)
 	takes *takeCands
@@ -707,6 +712,7 @@ func (q *QuestEngine) publishLocked() error {
 	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
 	cat.nears = nearQuestsOf(cat.all)   // questnear.go
 	texts, names := q.questTexts(cat.all)
+	cat.filters = q.questFiltersOf(&cat, texts) // questmarksfilter.go
 	marked, err := q.store.MarkedQuests()
 	if err != nil {
 		return err

@@ -47,6 +47,9 @@ type KeptExtras struct {
 	AuctionForm   bool      `json:"auction_form,omitempty"`
 	QuestMarks    bool      `json:"quest_marks,omitempty"`
 	QuestProgress bool      `json:"quest_progress,omitempty"`
+	// QuestMarkFilter is the map's quest filter the client asked for with
+	// the marks (questmarksfilter.go; 0 every quest)
+	QuestMarkFilter uint8 `json:"quest_mark_filter,omitempty"`
 	// QuestHeadMarks is whether the client asked for the marks over the
 	// NPCs' heads (questheadmarks.go)
 	QuestHeadMarks bool `json:"quest_head_marks,omitempty"`
@@ -143,7 +146,7 @@ func KeepExtras(sess *session.Session, p *entity.Player) KeptExtras {
 		h.auction.formMu.Unlock()
 	}
 	if q := Quests(); q != nil && p != nil {
-		k.QuestMarks, k.QuestProgress = q.keptFlags(p)
+		k.QuestMarks, k.QuestProgress, k.QuestMarkFilter = q.keptFlags(p)
 		k.QuestHeadMarks = q.headMarksOn(p)
 		k.QuestSpawns = q.standingSpawns(p.CharServerID)
 		k.QuestSpawnRetries = q.keepSpawnRetries(p.CharServerID)
@@ -164,12 +167,13 @@ func KeepExtras(sess *session.Session, p *entity.Player) KeptExtras {
 	return k
 }
 
-// keptFlags is whether p's client asked for the quest marks and the tracker.
-func (q *QuestEngine) keptFlags(p *entity.Player) (marks, progress bool) {
+// keptFlags is whether p's client asked for the quest marks and the tracker,
+// and the marks' filter (questmarksfilter.go).
+func (q *QuestEngine) keptFlags(p *entity.Player) (marks, progress bool, filter uint8) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	c := q.namedLocked(p.CharServerID, p.Name)
-	return c.marksOn, c.progressOn
+	return c.marksOn, c.progressOn, c.marksFilter
 }
 
 // KeptCorpse is what a corpse holds as a restart carries it, for the creature the
@@ -486,7 +490,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	}
 	if q := Quests(); q != nil && QoLOnFor(sess) {
 		if ex.QuestMarks {
-			q.SetMarkers(sess, player, true)
+			q.SetMarkersFiltered(sess, player, true, ex.QuestMarkFilter)
 		}
 		if ex.QuestProgress {
 			q.SetProgress(sess, player, true)

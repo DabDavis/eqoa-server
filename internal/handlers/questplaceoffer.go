@@ -146,12 +146,13 @@ func (q *QuestEngine) checkPlaceOffers() {
 // each at its place, its giver's name (or its own) the mark's. byName is the
 // names the givers mark already, which a place's does not mark again. Must be
 // called with q.mu held.
-func (q *QuestEngine) placeMarksLocked(look *factionLook, p *entity.Player, c *questChar, taken map[string]bool, marked func(string) bool,
+func (q *QuestEngine) placeMarksLocked(look *factionLook, p *entity.Player, c *questChar, filter uint8, taken map[string]bool, marked func(string) bool,
 	add func(kind byte, s entity.NPCSpot, mq markQuest)) {
 	for _, qu := range q.cat.places {
 		k := q.cat.foldedName(qu)
 		pl := qu.OfferAt
-		if taken[k] || marked(k) || !markLevelNear(p.Level, qu.MinLevel) || pl.World < 0 || pl.World > 255 {
+		// a filter's (questmarksfilter.go) at any level below the player's
+		if taken[k] || marked(k) || filter == 0 && !markLevelNear(p.Level, qu.MinLevel) || !q.inFilterLocked(p, qu, filter) || pl.World < 0 || pl.World > 255 {
 			continue
 		}
 		if q.mayTakeLocked(look, p, c, qu) != "" {
@@ -166,7 +167,8 @@ func (q *QuestEngine) placeMarksLocked(look *factionLook, p *entity.Player, c *q
 			t = &questText{}
 		}
 		add(markTake, entity.NPCSpot{World: uint8(pl.World), X: pl.X, Z: pl.Z, Name: name},
-			markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer, detail: t.rewardsFor(p.Class), ability: t.abilityFor(p.Class)})
+			markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
 		taken[k] = true // a name once
 	}
 }

@@ -197,6 +197,13 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 }
 
 func (h *GuildHandler) create(sess *session.Session, p *entity.Player, name string) {
+	// a guild's name is held to the name filter (the GM Jibrish, 2026-12-09:
+	// "also blocks names, mercenary names, guilds"); a GM's #makeguild is not
+	if RefusedLabel(name) {
+		log.Printf("Guild: %s's guild name %q refused by the name filter", p.Name, name)
+		queueReliable(sess, protocol.OpcodeGuildCommandFailed, buildGuildFailed(guildCmdCreate, guildFailName))
+		return
+	}
 	g, err := h.gameWorld.CreateGuild(name, p)
 	switch err {
 	case nil:

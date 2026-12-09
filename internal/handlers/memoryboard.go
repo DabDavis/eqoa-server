@@ -354,11 +354,7 @@ func memoryPlaceOf(line string) (name, why string) {
 	if memoryKey(name) == "" || len(name) > memoryPlaceMost {
 		return "", memoryBadPlace
 	}
-	words := strings.FieldsFunc(name, func(c rune) bool { return c == ' ' || c == '.' || c == '-' })
-	for i, w := range words {
-		words[i] = memoryKey(w)
-	}
-	if memoryRefusedWords(words) || ProfaneLabel(name) {
+	if RefusedLabel(name) {
 		return "", memoryRefused
 	}
 	return name, ""

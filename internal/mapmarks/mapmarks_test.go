@@ -223,6 +223,8 @@ func TestTheRouteRefuses(t *testing.T) {
 		{"41 characters", spot(0, 1, 1, long(41)), 400},
 		{"a control character", spot(0, 1, 1, "Some\u0007Rock"), 400},
 		{"a profane name", spot(0, 1, 1, "the ass rock"), 403},
+		{"a word the name filter refuses", spot(0, 1, 1, "Sexy Rock"), 403},
+		{"a word split between two", spot(0, 1, 1, "Fuc King Hill"), 403},
 		{"a note of 201", map[string]any{"world": 0, "x": 1, "z": 1, "name": "Some Rock", "note": long(201)}, 400},
 		{"a client of 33", map[string]any{"world": 0, "x": 1, "z": 1, "name": "Some Rock", "client": long(33)}, 400},
 		{"a body past 4 KB", `{"world": 0, "x": 1, "z": 1, "name": "Some Rock", "note": "` + long(5000) + `"}`, 400},

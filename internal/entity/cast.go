@@ -1666,9 +1666,19 @@ func spellAmount(e SpellEffect, caster *Player) int {
 	}
 	n = capAmount(n, e.Cap)
 	if n > 0 {
+		n = sharedAmount(n, e.SharePct)
 		n += e.HealBonus
 	}
 	return n
+}
+
+// sharedAmount is n, a heal's or a gift's figure, at its share (SpellEffect.SharePct):
+// whole at 0, else at least 1.
+func sharedAmount(n, pct int) int {
+	if pct <= 0 || n <= 0 {
+		return n
+	}
+	return max(n*pct/100, 1)
 }
 
 // spellAmountOf is spellAmount for a lasting part of the spell id: its share of
@@ -1701,6 +1711,7 @@ func spellAmountOf(e SpellEffect, caster *Player, id int) int {
 	}
 	n = capAmount(n, e.Cap)
 	if n > 0 {
+		n = sharedAmount(n, e.SharePct)
 		n += e.HealBonus
 	}
 	return n

@@ -275,6 +275,7 @@ func (w *World) mercDrainHPLocked(ms *mercState, s *CastSpell, e SpellEffect, n 
 	if n <= 0 || m.Dead {
 		return
 	}
+	n = mercHelpShare(ms, n) // its class's share of its heals (merccast.go's mercHelpPct)
 	defer w.dpsBySetLocked(m.ServerID)()
 	kind := numberHeal.byMerc()
 	healNPC := func(o *NPC) {
@@ -316,6 +317,7 @@ func (w *World) mercDrainPowerLocked(ms *mercState, s *CastSpell, n int) {
 	if n <= 0 || ms.npc.Dead {
 		return
 	}
+	n = mercHelpShare(ms, n) // its class's share of its power given (merccast.go's mercHelpPct)
 	m := ms.npc
 	for _, mm := range w.mercHealTeamLocked(ms) {
 		if mm.id() != m.ServerID && !w.mercGroupReachesLocked(ms, s, mm) {

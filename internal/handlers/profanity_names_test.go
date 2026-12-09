@@ -39,7 +39,7 @@ func TestNamesWithAWordAreRefused(t *testing.T) {
 		"Fuuuck", "Fuuck", "Shiit", "Seeex", "Cuuum", "Piiiss", "Twatwaffle",
 		"Bootyrape", "Rapist", "Kikeslayer", "Nigman", "Wetbacks", "Spicboy",
 		"Chink", "Coon", "Hitler", "Nazifan", "Porn", "Analbeads", "Milf",
-		"Skank", "Pedobear",
+		"Skank", "Pedobear", "Nagger", "Naggers", "Bignagger", "Naaagger",
 	} {
 		if h.isValidName(n) {
 			t.Errorf("%s was taken", n)

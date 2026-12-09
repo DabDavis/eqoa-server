@@ -204,6 +204,11 @@ type SpellEffect struct {
 	// HealBonus is what a worn relic adds to a heal, past its Cap: set only
 	// as a cast lands, on that landing's effects (heroicmarks.go)
 	HealBonus int
+	// SharePct is the percent of what a heal or a gift gives (its figure
+	// above 0, its scale and Cap included, a relic's HealBonus not) that
+	// lands: 0 is all of it. Set only as a merc's cast lands, on that
+	// landing's effects (merccast.go's mercHelpEffects)
+	SharePct int
 	// ProcFX is an offensive proc's own look on what each of its procs hits (a SPELLFX.CSF
 	// DictID, the effects JSON's proc_fx: spelljson.go); 0, the stand-in of its kind (proc.go)
 	ProcFX uint32

@@ -1559,7 +1559,8 @@ func (w *World) mercHelpLocked(ms *mercState, s *CastSpell, id EntityID, now tim
 func (w *World) mercHelpToLocked(ms *mercState, s *CastSpell, id EntityID, group bool, now time.Time) {
 	defer w.dpsBySetLocked(ms.npc.ServerID)() // its figures on its meter line (dpsmerc.go)
 	cs := &castState{spell: *s, caster: ms.npc.ServerID, targets: []EntityID{id}}
-	cs.spell.figures = figuresMerc // a merc's figures to a client that colours them (numbertags.go)
+	cs.spell.figures = figuresMerc                                   // a merc's figures to a client that colours them (numbertags.go)
+	cs.spell.Def.Effects = mercHelpEffects(ms, cs.spell.Def.Effects) // its class's share of its heals and power (mercHelpPct)
 	// its own pet (mercpetbuff.go)
 	if w.mercPetLandLocked(ms, cs, id, now) {
 		return
@@ -1592,10 +1593,67 @@ func (w *World) mercHelpToLocked(ms *mercState, s *CastSpell, id EntityID, group
 // mercMeleePct is the same for its melee and its shots: a wizard's 85 (1954's
 // "across the board": the 15 alone, 1907 was its casts'). A player wizard is
 // untouched.
+//
+// mercHelpPct is the share, in percent, of what its heals and its power
+// spells give that a merc of the class gives: a bard's 90 (the owner,
+// 2026-12-09: "the minstrel and bard in general merc is way overtuned, nerf
+// its healing and mana regen spells output by 10% overall": a bard of the
+// Minstrel Master Class or none), every other class's whole. Its songs that
+// heal and give power over time, now and each tick, on its team and on
+// itself, a tap's take too. A player bard is untouched.
 var (
 	mercSpellPct = map[int]int{13: 50}
 	mercMeleePct = map[int]int{13: 85}
+	mercHelpPct  = map[int]int{classBard: 90}
 )
+
+// mercHelpShare is n, a merc's heal or power given outside a spell's landing
+// (a tap's take), after its class's share (mercHelpPct): at least 1 of one
+// that gave any.
+func mercHelpShare(ms *mercState, n int) int {
+	return mercShare(mercHelpPct, ms, n)
+}
+
+// mercHelpEffects is a merc's spell's effects as they land, its class's share
+// (mercHelpPct) on each that heals or gives power, now or over time (a HoT or
+// PoT stat too): SpellEffect.SharePct, which spellAmount takes off its figure
+// above 0, its scale and cap included. A price or a hit (a figure below 0),
+// and every other part, land whole; the book's spell is unchanged.
+func mercHelpEffects(ms *mercState, effects []SpellEffect) []SpellEffect {
+	pct, ok := mercHelpPct[ms.kit.Class]
+	if !ok {
+		return effects
+	}
+	var out []SpellEffect
+	for i, e := range effects {
+		if !mercRestores(e) {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(effects)
+		}
+		out[i].SharePct = pct
+	}
+	if out == nil {
+		return effects
+	}
+	return out
+}
+
+// mercRestores is whether an effect restores hit points or power: now, each
+// tick, or as a HoT or PoT stat. Set (a figure set, not added) is not.
+func mercRestores(e SpellEffect) bool {
+	if e.Set {
+		return false
+	}
+	switch e.Kind {
+	case EffectHP, EffectHPTick, EffectPower, EffectPowerTick:
+		return true
+	case EffectStat:
+		return e.Stat == StatHoT || e.Stat == StatPoT
+	}
+	return false
+}
 
 // mercSpellShare is n, a merc's spell damage (a hit or a tick), after its
 // class's share: at least 1 of a hit that did any.
@@ -1744,7 +1802,7 @@ func (w *World) mercSelfShareLocked(ms *mercState, s *CastSpell, now time.Time) 
 			stats = true
 		case EffectHP:
 			if n > 0 {
-				m.HP = min(m.HP+n, m.MaxHP)
+				m.HP = min(m.HP+mercHelpShare(ms, n), m.MaxHP)
 			}
 		}
 	}

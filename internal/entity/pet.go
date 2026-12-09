@@ -1942,10 +1942,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 			continue
 		}
 		ae.NextTick = ae.NextTick.Add(effectTick)
-		n, pw := ae.HPTick, ae.PowerTick
-		if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go)
-			ae.Rules.Twice, n, pw = false, 2*n, 2*pw
-		}
+		n, pw := ae.HPTick, ae.PowerTick // once a tick, the first too (hot.go's doc, jibrish 2026-12-08)
 		if n > 0 {
 			was := pet.HP
 			pet.HP = min(pet.HP+n, pet.MaxHP)

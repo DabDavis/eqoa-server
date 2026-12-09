@@ -46,10 +46,10 @@ import (
 //     area round the target is the target's group alone, not every friend
 //     in it (SpellArea.GroupOfTarget; Ahrianna's Generous Gift's small
 //     power for its target's group);
-//   - hp_tick and power_tick that give tick twice at the landing (the
-//     legend: "HoT and PoT tick twice on first effect and every 6seconds
-//     after"), then as the server's ticks do; a damage over time once
-//     (Heirloom petition 3353, workbook.go);
+//   - hp_tick and power_tick, each tick once as the server's ticks do, the
+//     legend's "HoT and PoT tick twice on first effect" not followed
+//     (jibrish, 2026-12-08: hot.go, workbook.go); a damage over time once
+//     (Heirloom petition 3353);
 //   - hate_pct (ours, not the workbook's): the share of a hit's damage that
 //     is its hate on the creature, all of it when absent (petition 1372:
 //     a player's Merciless Blizzard and Inferno, "little to no aggro

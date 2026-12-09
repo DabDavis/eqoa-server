@@ -266,8 +266,9 @@ func TestHoTSlotOfASpellAndKept(t *testing.T) {
 }
 
 // wbHotSpell is hotSpell read from the workbook, as the live game's heals are
-// (Light Healing, Healing): its first tick lands twice (the legend's "HoT and
-// PoT tick twice on first effect").
+// (Light Healing, Healing); its first tick lands once, as a line's (jibrish,
+// 2026-12-08; the legend's "HoT and PoT tick twice on first effect" had landed
+// it twice).
 func wbHotSpell(t *testing.T, id, perTick int, name string) CastSpell {
 	t.Helper()
 	sp := hotSpell(id, perTick, name)
@@ -282,11 +283,11 @@ func wbHotSpell(t *testing.T, id, perTick int, name string) CastSpell {
 
 // Live petition 5643 ("all healers heals stack with each other"): a druid's
 // and a shaman's heal over time, one landing over the other's, healed more
-// than the stronger alone. The workbook's first tick twice is a landing at
-// once's alone; one landing over a heal ticking in its slot ticks at the old
-// one's next regular tick, and that tick landed twice, so every heal cast over
-// another (or a recast) added a whole tick: two healers taking turns healed
-// half again as much as one. Only the stronger counts, its first tick once.
+// than the stronger alone. One landing over a heal ticking in its slot ticks at
+// the old one's next regular tick, and that tick had landed twice, so every
+// heal cast over another (or a recast) added a whole tick: two healers taking
+// turns healed half again as much as one. Only the stronger counts, its first
+// tick once.
 func TestHoTOverAnotherNeverTicksTwice(t *testing.T) {
 	c := newCaster(t)
 	c.p.HP, c.p.MaxHP = 100, 5000
@@ -296,8 +297,8 @@ func TestHoTOverAnotherNeverTicksTwice(t *testing.T) {
 		t.Fatal("not begun")
 	}
 	last := c.p.HP
-	if got := c.healed(land, &last); got != 60 {
-		t.Fatalf("healed %d at the first landing, want 60 (its first tick twice)", got)
+	if got := c.healed(land, &last); got != 30 {
+		t.Fatalf("healed %d at the first landing, want 30 (its first tick, once)", got)
 	}
 	// the other healer's stronger heal, begun at the first's landing, lands
 	// 2.5 s later, before the next regular tick
@@ -317,5 +318,109 @@ func TestHoTOverAnotherNeverTicksTwice(t *testing.T) {
 		if got := c.healed(step.at, &last); got != step.want {
 			t.Fatalf("at %v healed %d, want %d", step.at, got, step.want)
 		}
+	}
+}
+
+// Live petition 5964 (jibrish, 2026-12-08): "if a player happens to land the
+// first heal of a heal over time on the target right before the regular tick
+// time or on top of it, in which case you see a 'double tick' but in reality
+// its the normal progression of the tick heal per tick". A heal landing 1 s
+// before the regular tick: its first tick at once, its second at that regular
+// tick, then every regular tick, four in all; one landing on the regular tick:
+// at once, then six seconds on. Negative control: before, the regular tick 1 s
+// after the landing was skipped (no tick within half a tick of the last), the
+// second tick 7 s after the landing.
+func TestHoTLandingJustBeforeTheRegularTick(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		before time.Duration // from the landing to the next regular tick
+	}{
+		{"1 s before the regular tick", time.Second},
+		{"on the regular tick", RegenInterval},
+	} {
+		c := newCaster(t)
+		c.p.HP, c.p.MaxHP = 100, 2000
+		land := 2*time.Second + castLand
+		c.w.regenAt = c.at(land + tc.before - RegenInterval)
+		if !c.w.StartCast(c.sess, hotSpell(941, 30, "Mending"), c.me, c.at(0)) {
+			t.Fatal("not begun")
+		}
+		last := c.p.HP
+		second := land + tc.before
+		for _, step := range []struct {
+			at   time.Duration
+			want int
+		}{
+			{land, 30},                     // at once
+			{second - time.Millisecond, 0}, // nothing between
+			{second, 30},                   // the regular tick, however near
+			{second + 6*time.Second, 30},   // every regular tick
+			{second + 12*time.Second, 30},  // the fourth
+			{second + 18*time.Second, 0},   // none after: four in all
+			{land + 24*time.Second, 0},     // and none at the end
+		} {
+			if got := c.healed(step.at, &last); got != step.want {
+				t.Fatalf("%s: at %v healed %d, want %d", tc.name, step.at, got, step.want)
+			}
+		}
+	}
+}
+
+// Live petition 5964 (jibrish, 2026-12-08: "IF not Healing over time effect
+// (casted) on a character, the first tick of a heal hits instantly"): a bard's
+// Celebration of Health, its own slot (hotOwnSlots), landing on a player who
+// has a cleric's heal over time ticking lands no tick at once; its first tick
+// is the next regular tick, beside the cleric's, then they tick together.
+// Negative control: before, a heal of another slot ticked at once.
+func TestHoTOverAnotherSlotHasNoTickAtOnce(t *testing.T) {
+	c := newCaster(t)
+	c.p.HP, c.p.MaxHP = 100, 5000
+	c.w.regenAt = c.at(-1 * time.Second) // regular ticks at 5, 11, 17, 23 s
+	cleric := &ActiveEffect{SpellID: 951, Name: "Cleric Mending", HPTick: 50, Ticks: 4, HoTSlot: 1,
+		Until: c.at(24 * time.Second), NextTick: c.at(5 * time.Second)}
+	c.p.Effects = []*ActiveEffect{cleric}
+	c.p.Buffs = []BuffSlot{{Name: "Cleric Mending"}}
+	if !c.w.StartCast(c.sess, hotSpell(166, 30, "Celebration of Health"), c.me, c.at(0)) {
+		t.Fatal("not begun")
+	}
+	last := c.p.HP
+	if got := c.healed(3400*time.Millisecond, &last); got != 0 {
+		t.Fatalf("healed %d at the song's landing, want none (a heal over time is on)", got)
+	}
+	if len(c.p.Effects) != 2 || c.p.Effects[1].HoTSlot != hotBardSlot {
+		t.Fatalf("effects %+v, want the cleric's and the song in the bard's slot", c.p.Effects)
+	}
+	for _, step := range []struct {
+		at   time.Duration
+		want int
+	}{
+		{5 * time.Second, 80}, {11 * time.Second, 80}, {17 * time.Second, 80}, {23 * time.Second, 80}, // both, once each
+		{29 * time.Second, 0},
+	} {
+		if got := c.healed(step.at, &last); got != step.want {
+			t.Fatalf("at %v healed %d, want %d", step.at, got, step.want)
+		}
+	}
+}
+
+// Live petition 5964 (its log: a bard "healed Clay Golem for 382", a 191 tick):
+// a workbook heal over time landing on a pet with none on ticks once at once,
+// as on a player. Negative control: before, the pet's first tick was the
+// workbook's two in one figure.
+func TestAPetsWorkbookHoTFirstTickOnce(t *testing.T) {
+	r := newTagRig(t)
+	song := wbSpell(166, 23, 1, "Celebration of Health", `{"v":1,"scope":"target","target_type":"Friendly","duration_s":120,
+		"effects":[{"kind":"hp_tick","amount":191}]}`)
+	r.pet.MaxHP, r.pet.HP = 5000, 100
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	r.w.landOnPetLocked(&castState{spell: song, caster: r.p.ServerID, targets: []EntityID{r.pet.ServerID}}, r.p, r.sess, r.pet, r.t0)
+	r.w.petEffectsLocked(r.ps, r.t0)
+	if r.pet.HP != 100+191 {
+		t.Fatalf("the pet's first tick: HP %d, want %d (one tick of 191)", r.pet.HP, 100+191)
+	}
+	r.w.petEffectsLocked(r.ps, r.t0.Add(effectTick))
+	if r.pet.HP != 100+2*191 {
+		t.Errorf("the pet's second tick: HP %d, want %d", r.pet.HP, 100+2*191)
 	}
 }

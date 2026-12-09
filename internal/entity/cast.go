@@ -395,6 +395,10 @@ type ActiveEffect struct {
 	// HoTSlot is a heal over time's slot (hot.go): only the strongest of a
 	// slot ticks
 	HoTSlot int
+	// atOnce: a heal over time on a player whose first tick is the landing's,
+	// at once; its next is the next regular tick however near (hot.go
+	// advanceTickLocked). Not kept: a kept effect's tick is a regular one.
+	atOnce bool
 	// Shield is a damage shield or a defensive proc (dshield.go), nil for
 	// none
 	Shield *Shield
@@ -2098,15 +2102,8 @@ func (w *World) tickEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
 		return
 	}
 	w.advanceTickLocked(ae, now) // hot.go
-	times := 1
-	if ae.Rules.Twice { // the workbook's first tick, twice (workbook.go): a HoT's or PoT's, never a damage tick's
-		ae.Rules.Twice = false
-		if ae.HPTick >= 0 {
-			times = 2
-		}
-	}
-	for ; times > 0 && !t.IsDead(); times-- {
-		w.runTickLocked(t, ae, now)
+	if !t.IsDead() {
+		w.runTickLocked(t, ae, now) // once: no tick lands twice (hot.go's doc, jibrish 2026-12-08)
 	}
 }
 
@@ -2336,10 +2333,7 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 		}
 		return
 	}
-	ae.NextTick = ae.NextTick.Add(effectTick)
-	// one hit a tick: the workbook's first tick twice is a HoT's or PoT's, not
-	// a damage over time's (workbook.go; Heirloom petition 3353)
-	ae.Rules.Twice = false
+	ae.NextTick = ae.NextTick.Add(effectTick) // one hit a tick (Heirloom petition 3353)
 	ae.ticking = true
 	defer func() { ae.ticking = false }()
 	{

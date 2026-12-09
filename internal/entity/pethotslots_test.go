@@ -21,17 +21,28 @@ func TestAPetsHoTsGoBySlots(t *testing.T) {
 		t.Fatal("the single target's heal did not go on")
 	}
 	r.pet.Effects = append(r.pet.Effects, single)
-	if !r.w.placePetHoTLocked(r.pet, group, r.t0) {
+	r.pet.MaxHP, r.pet.HP = 10000, 100
+	r.w.petEffectsLocked(r.ps, r.t0) // the single target's first tick, at once
+	// the group's a second later: with a heal over time on the pet, no tick at
+	// once, its first the other's next (hot.go: jibrish 2026-12-08)
+	groupAt := r.t0.Add(time.Second)
+	if !r.w.placePetHoTLocked(r.pet, group, groupAt) {
 		t.Fatal("the group's heal did not go on")
 	}
 	r.pet.Effects = append(r.pet.Effects, group)
 	if len(r.pet.Effects) != 2 {
 		t.Fatalf("effects after the group's heal: %d, want both heals", len(r.pet.Effects))
 	}
-	r.pet.MaxHP, r.pet.HP = 10000, 100
-	r.w.petEffectsLocked(r.ps, r.t0)
-	if r.pet.HP != 100+775+900 {
-		t.Errorf("both ticked: HP %d, want %d", r.pet.HP, 100+775+900)
+	if !group.NextTick.Equal(single.NextTick) {
+		t.Errorf("the group's first tick at %v, want the single target's next %v", group.NextTick, single.NextTick)
+	}
+	r.w.petEffectsLocked(r.ps, groupAt)
+	if r.pet.HP != 100+775 {
+		t.Errorf("the group's landing: HP %d, want %d (no tick at once)", r.pet.HP, 100+775)
+	}
+	r.w.petEffectsLocked(r.ps, single.NextTick)
+	if r.pet.HP != 100+2*775+900 {
+		t.Errorf("both ticked: HP %d, want %d", r.pet.HP, 100+2*775+900)
 	}
 
 	// within a slot: a weaker one is held, not taken off, and ticks again after the stronger

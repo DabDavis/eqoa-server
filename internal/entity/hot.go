@@ -11,9 +11,21 @@ import "time"
 //     then the next tick at normal time");
 //   - with a stronger one on, a weaker one does nothing;
 //   - over a weaker one with ticks left, no tick at once: the next regular
-//     tick is the new one's, and it has all its ticks; the workbook's first
-//     tick twice is a landing at once's alone, so that tick lands once
-//     (Live petition 5643).
+//     tick is the new one's, and it has all its ticks (Live petition 5643);
+//   - every tick lands once (jibrish, 2026-12-08, Live petition 5964, a bard's
+//     Celebration of Health "double ticking": "IF not Healing over time effect
+//     (casted) on a character, the first tick of a heal hits instantly. A
+//     'Double tick' isnt actually double ... if a player happens to land the
+//     first heal of a heal over time on the target right before the regular
+//     tick time or on top of it, in which case you see a 'double tick' but in
+//     reality its the normal progression of the tick heal per tick. All heals
+//     need to work this way"). Until then the workbook's legend, "HoT and PoT
+//     tick twice on first effect", landed a workbook heal's first tick twice.
+//     So the first tick lands at once only when no heal over time of any slot
+//     ticks on the player (anyTickingHoT); with one on, the new one's first
+//     tick is that one's next regular tick. And the tick at once is followed by
+//     the next regular tick however near it falls (advanceTickLocked: the
+//     half-tick spacing is between regular ticks alone).
 //
 // The regular tick is the server's six-second regen tick (regenSystem,
 // regen.go). The reference server's recorded Minor Healing ticked at its landing and
@@ -89,6 +101,27 @@ func activeHoT(p *Player, slot int, now time.Time) *ActiveEffect {
 	return best
 }
 
+// anyTickingHoT is a heal over time of any slot still ticking on the player
+// but ae (held under a stronger one too: it is on), the soonest due first; nil
+// when none is. A price over time (a negative tick) is no heal.
+func anyTickingHoT(p *Player, ae *ActiveEffect, now time.Time) *ActiveEffect {
+	return soonestHoT(p.Effects, ae, now)
+}
+
+// soonestHoT is anyTickingHoT over a list of effects, a player's or an NPC's.
+func soonestHoT(effects []*ActiveEffect, ae *ActiveEffect, now time.Time) *ActiveEffect {
+	var best *ActiveEffect
+	for _, e := range effects {
+		if e == ae || e.HPTick <= 0 || e.NextTick.IsZero() || !now.Before(e.Until) {
+			continue
+		}
+		if best == nil || e.NextTick.Before(best.NextTick) {
+			best = e
+		}
+	}
+	return best
+}
+
 // placeHoTOfLocked is placeHoTLocked for a heal of the spell, its slot set.
 func (w *World) placeHoTOfLocked(t *Player, ae *ActiveEffect, s *CastSpell, now time.Time) bool {
 	ae.HoTSlot = hotSlot(s)
@@ -103,24 +136,26 @@ func (w *World) placeHoTLocked(t *Player, ae *ActiveEffect, now time.Time) bool 
 		ticks = ae.Ticks // its line's own count ("3 ticks")
 	}
 	old := activeHoT(t, ae.HoTSlot, now)
-	switch {
-	case old == nil:
-		ae.NextTick, ae.Ticks = now, ticks // addEffectLocked ticks it at once
-		return true
-	case ae.HPTick < old.HPTick:
+	if old != nil && ae.HPTick < old.HPTick {
 		return false
 	}
-	next := old.NextTick
+	on := old
+	if on == nil {
+		on = anyTickingHoT(t, ae, now) // another slot's (the file's doc)
+	}
+	if on == nil {
+		ae.NextTick, ae.Ticks = now, ticks // addEffectLocked ticks it at once
+		ae.atOnce = true                   // and then the next regular tick (advanceTickLocked)
+		return true
+	}
+	// over one ticking, its first tick is that one's next regular tick, once
+	// (Live petition 5643, "all healers heals stack with each other": every heal
+	// cast over another, or recast, had added a whole tick at the next regular
+	// one; petition 5561 had found it in Tribal Ward's proc)
+	next := on.NextTick
 	if !next.After(now) {
 		next = w.nextRegularTick(now, now)
 	}
-	// the workbook's first tick twice is a landing at once's alone: over one
-	// ticking, its first tick is the old one's next and lands once (Live
-	// petition 5643, "all healers heals stack with each other": kept, every
-	// heal cast over another, or recast, added a whole tick at the next
-	// regular one, so two healers taking turns healed half again as much as
-	// the stronger alone; petition 5561 had found it in Tribal Ward's proc)
-	ae.Rules.Twice = false
 	// an equal one of its slot is replaced; a weaker one stays on, held while
 	// this one ticks (hotHeldLocked)
 	for _, e := range append([]*ActiveEffect(nil), t.Effects...) {
@@ -164,6 +199,8 @@ func (w *World) nextRegularTick(prev, now time.Time) time.Time {
 // heal to the next regular tick, or no more once its ticks are spent; any
 // other effect six seconds on.
 func (w *World) advanceTickLocked(ae *ActiveEffect, now time.Time) {
+	atOnce := ae.atOnce // the tick at once's: the next regular tick, however near (the file's doc)
+	ae.atOnce = false
 	if ae.Ticks <= 0 {
 		ae.NextTick = ae.NextTick.Add(effectTick)
 		return
@@ -183,8 +220,11 @@ func (w *World) advanceTickLocked(ae *ActiveEffect, now time.Time) {
 	// and regenAt is when it last fell: a tick due just before a late regen
 	// tick was set from the regenAt before it, and the next from the late
 	// one, a moment after it, so the counted ticks ran out early, two at a
-	// time.
-	for next.Sub(prev) < RegenInterval/2 {
+	// time. The tick at once is no regular tick: the regular one after it
+	// lands however near (jibrish, 2026-12-08: a heal landed "right before the
+	// regular tick time or on top of it" shows its two ticks together, "the
+	// normal progression of the tick heal per tick").
+	for !atOnce && next.Sub(prev) < RegenInterval/2 {
 		next = next.Add(RegenInterval)
 	}
 	ae.NextTick = next
@@ -223,17 +263,23 @@ func npcHoTHeld(n *NPC, ae *ActiveEffect, now time.Time) bool {
 // first tick lands at once; a weaker one does nothing; over one ticking, the next tick is the old one's, with all
 // the new one's ticks. Since petition 3364 by slots as a player's (hotSlot): within a slot an equal one is replaced
 // and a weaker one held (npcHoTHeld), and another slot's ticks beside it. It reports whether the new one goes on.
+//
+// As on a player, every tick lands once, and the first at once only with no heal over time of any slot ticking on the
+// pet (the file's doc: jibrish, 2026-12-08); with one on, the new one's first tick is that one's next.
 func (w *World) placePetHoTLocked(pet *NPC, ae *ActiveEffect, now time.Time) bool {
 	old := activeNPCHoT(pet, ae.HoTSlot, now)
-	if old == nil {
+	if old != nil && ae.HPTick < old.HPTick {
+		return false
+	}
+	on := old
+	if on == nil {
+		on = soonestHoT(pet.Effects, ae, now) // another slot's
+	}
+	if on == nil {
 		ae.NextTick = now
 		return true
 	}
-	if ae.HPTick < old.HPTick {
-		return false
-	}
-	ae.Rules.Twice = false // its first tick is the old one's next, once (placeHoTLocked; Live petition 5643)
-	next := old.NextTick
+	next := on.NextTick
 	if !next.After(now) {
 		next = w.nextRegularTick(now, now)
 	}

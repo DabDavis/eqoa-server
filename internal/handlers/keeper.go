@@ -27,7 +27,11 @@ import (
 //     even-con level 60 kills) through World.AwardXP, so a boon and a reward multiply it and a debt
 //     takes its half; refused below 60, while reliving, or at the mastery cap.
 //
-// Each purchase is asked again (Yes / No) and done in one transaction (database.SpendMarks).
+// The menu says a pick only looks (jibrish, 2026-12-08: "make it more clear that examining the items
+// doesnt buy them"; "they need to feel safe clicking through, with an explicit confirmation on
+// purchase"): a pick says in a box what it gives (keeperAbout), then asks "Buy ...?" (Yes / No, back to
+// the list); No, or a pick that cannot be bought yet, goes back to the menu. Each purchase is done in one
+// transaction (database.SpendMarks).
 
 // HeirloomKeeperName is the Keeper's name.
 const HeirloomKeeperName = "Heirloom Keeper"
@@ -81,9 +85,10 @@ const (
 
 // The Keeper's words (ours).
 const (
-	keeperQuestion  = "You hold %s Heirloom Marks. What will you have?"
+	keeperQuestion  = "You hold %s Heirloom Marks. Pick one to see what it gives; nothing is spent until you say Yes."
 	keeperYes       = "Yes, buy it."
-	keeperNo        = "Not now."
+	keeperNo        = "No, back to the list."
+	keeperAskBuy    = "Buy %s for %s of your %s Heirloom Marks?"
 	keeperShort     = "That costs %s Heirloom Marks, and you hold %s."
 	keeperDone      = "It is yours."
 	keeperTrouble   = "My ledger will not balance just now. Come back in a little while."
@@ -184,10 +189,11 @@ func (m *HeirloomMarks) answerKeeper(sess *session.Session, p *entity.Player, bo
 			m.askBuy(sess, p, b.npc, what)
 		}
 	case keeperAskConfirm:
-		if i == 0 && len(b.opts) == 1 {
+		switch {
+		case i == 0 && len(b.opts) == 1:
 			m.buy(sess, p, b.opts[0])
-		} else {
-			marksSay(sess, HeirloomKeeperName, rehabAsYouWish)
+		case i == 1:
+			m.keeperMenu(sess, p, b.npc) // no: back to the list
 		}
 	case keeperAskGuise:
 		if i < len(b.opts) {
@@ -197,7 +203,8 @@ func (m *HeirloomMarks) answerKeeper(sess *session.Session, p *entity.Player, bo
 	return true
 }
 
-// askBuy asks again before a purchase.
+// askBuy is a menu pick: what it gives said, then asked again before a purchase; a pick that cannot
+// be bought yet says why and goes back to the menu.
 func (m *HeirloomMarks) askBuy(sess *session.Session, p *entity.Player, npc entity.EntityID, what int) {
 	row, err := m.db.CharMarksOf(p.CharServerID)
 	if err != nil {
@@ -207,20 +214,65 @@ func (m *HeirloomMarks) askBuy(sess *session.Session, p *entity.Player, npc enti
 	label, price, why := m.offer(row, what)
 	if why != "" {
 		marksSay(sess, HeirloomKeeperName, why)
+		m.keeperMenu(sess, p, npc)
 		return
 	}
+	gain := 0
+	if what == keeperRank {
+		gain, _ = m.rankACGain(int(p.Class), row.HeirloomRank+1)
+	}
+	marksSay(sess, HeirloomKeeperName, m.keeperAbout(row, what, gain))
 	if price > row.Marks {
 		marksSay(sess, HeirloomKeeperName, fmt.Sprintf(keeperShort, commas(price), commas(row.Marks)))
+		m.keeperMenu(sess, p, npc)
 		return
 	}
-	question := fmt.Sprintf("%s for %s of your %s Heirloom Marks?", label, commas(price), commas(row.Marks))
+	question := fmt.Sprintf(keeperAskBuy, keeperLower(label), commas(price), commas(row.Marks))
 	if what == keeperRank {
-		next := row.HeirloomRank + 1
-		gain, _ := m.rankACGain(int(p.Class), next)
-		question = keeperRankQuestion(next, gain, price, row.Marks)
+		question = keeperRankQuestion(row.HeirloomRank+1, gain, price, row.Marks)
 	}
 	m.ask(sess, p, keeperBoxMark, marksBox{kind: keeperAskConfirm, npc: npc, opts: []int{what}},
-		question, []string{keeperYes, keeperNo})
+		clipRunes(question, keeperQuestionMost), []string{keeperYes, keeperNo})
+}
+
+// keeperLower is a label as the middle of a question: "A Mastery Tome" is "a Mastery Tome", "The
+// Ring ..." "the Ring ...".
+func keeperLower(label string) string {
+	for _, art := range []string{"A ", "The "} {
+		if rest, ok := strings.CutPrefix(label, art); ok {
+			return strings.ToLower(art) + rest
+		}
+	}
+	return label
+}
+
+// keeperAbout is what a menu pick gives, said before it is asked to be bought: the ring's guise and
+// how the ring is used, a rank's level, AC (gain, over the rank before), stats and resists, a tome's
+// experience and who may read it.
+func (m *HeirloomMarks) keeperAbout(row database.CharMarks, what, gain int) string {
+	use := fmt.Sprintf("Used, the ring gives you its guise's look for %d minutes, whatever your class or level, once a minute; your factions stay your own. Changing its guise here is free.",
+		int(ringLasts/time.Minute))
+	switch what {
+	case keeperRing:
+		next := row.RingRank + 1
+		if next == 1 {
+			return fmt.Sprintf("The Ring of Guises (NO TRADE) comes with its first guise, %s; each rank after it unlocks another, %d in all. %s",
+				m.guiseName(ringGuises[0]), len(ringGuises), use)
+		}
+		return fmt.Sprintf("Ring of Guises rank %d unlocks the guise of %s (%d of %d). %s", next, m.guiseName(ringGuises[next-1]), next, len(ringGuises), use)
+	case keeperRank:
+		next := row.HeirloomRank + 1
+		ac := ""
+		if gain > 0 {
+			ac = fmt.Sprintf(" each piece of your heirloom armour gains %d AC,", gain)
+		}
+		return fmt.Sprintf("Heirloom Rank %d: your heirlooms grow with you up to level %d,%s each heirloom's stats go up to %d, and heirloom rings, bracelets, necklaces and belts give %d of each resist. Every character on your account shares the rank.",
+			next, heirloomTopLevel+next, ac, heirloomStatRanks[next], heirloomResistRanks[next])
+	case keeperTome:
+		return fmt.Sprintf("A Mastery Tome: read at level 60, not while reliving, it gives %s experience, about 150 even-con level 60 kills. A boon or reward multiplies it and a debt takes its half; it is refused at the mastery cap.",
+			commas(tomeXP))
+	}
+	return ""
 }
 
 // rankACGain is the AC rank adds to each heirloom armour piece of class over the rank before it, and

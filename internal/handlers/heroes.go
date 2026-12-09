@@ -31,9 +31,15 @@ import (
 // stands at and may spend (0x0046), then a question listing his stock, each
 // "<item>: <cost>" (0x0034 under box mark 0x64000000, beside Call of the
 // Hero's 0x63; six answers a box, so more than six wares go five a page with
-// "More...", or as many as the client said it shows: dialogroom.go). A pick says what the item is (its heroes_stock row's words, else
-// its record's description; that the buyer could not wear it) and asks again;
-// Yes buys: the stock row is read again (a price changed since the list asks
+// "More...", or as many as the client said it shows: dialogroom.go). The list
+// says a pick only looks (jibrish, 2026-12-08: "make it more clear that
+// examining the items doesnt buy them ... and that when they do please list the
+// stats also in the text"; "they need to feel safe clicking through, with an
+// explicit confirmation on purchase"). A pick says what the item is, its stats
+// in the box's own words (heroesStats) and its heroes_stock row's words, else
+// its record's description, and that the buyer could not wear it; then asks
+// "Buy the <item>?" with what would be left, "No" going back to the list, as a
+// ware that cannot be bought yet does after saying why. Yes buys: the stock row is read again (a price changed since the list asks
 // again), the standing above the floor must cover the cost, a Lore item not be
 // held already, and the pack have room (the quests' rule, questroom.go's
 // packShort); then the cost comes off the standing (entity.HeroesSpend, told as
@@ -78,10 +84,10 @@ const (
 	// (petition 2468: "Should testing heros faction cap at 2000? If i spend some points will it lower it so I can
 	// buy other items?": it says the top, and that a purchase takes it down; a raid boss is HeroesBossKill)
 	heroesGreeting = "Well met, %s. A kill that gives you experience earns 1 faction with the Testing Heroes, a raid boss %d, up to %d. You stand at %d: %d to spend. A purchase takes it off."
-	heroesAskList  = "Testing Heroes Vendor: 'You have %d to spend. What will you have?'"
-	heroesAskBuy   = "Testing Heroes Vendor: 'The %s, for %d of your %d?'"
-	heroesYes      = "Yes, I will take it"
-	heroesNo       = "No, not now"
+	heroesAskList  = "Testing Heroes Vendor: 'You have %d to spend. Pick one to see its stats; nothing is bought until you say Yes.'"
+	heroesAskBuy   = "Testing Heroes Vendor: 'Buy the %s for %d faction? You would have %d left to spend.'"
+	heroesYes      = "Yes, buy it"
+	heroesNo       = "No, back to the list"
 	heroesMore     = "More..."
 	heroesClosed   = "My ledger is closed today."
 	heroesEmpty    = "I have nothing to sell today."
@@ -95,6 +101,10 @@ const (
 	// figures to a client that takes links, else its figures in words
 	heroesShowLinked = "Testing Heroes Vendor: %s, %d faction. Click its name to see its stats."
 	heroesShowPlain  = "Testing Heroes Vendor: %s, %d faction: %s"
+	// and in the box, before its description: the stats, or the price alone for a
+	// ware with none
+	heroesAboutStats = "%s, %d faction: %s."
+	heroesAboutPrice = "%s, %d faction."
 )
 
 // heroesWare is something the vendor sells: its stock row and its record.
@@ -306,11 +316,15 @@ func (h *Heroes) Answer(sess *session.Session, p *entity.Player, box uint32, opt
 		case more && n == shown[1]-shown[0]:
 			h.list(sess, p, a.wares, a.page+1, a.npc, balance)
 		case n < shown[1]-shown[0]:
-			h.offer(sess, p, a.wares[shown[0]+n], a.npc, balance)
+			h.offer(sess, p, a, a.wares[shown[0]+n], balance)
 		}
 	case heroesStageBuy:
-		if n == 0 {
+		switch n {
+		case 0:
 			h.buy(sess, p, a.ware)
+		case 1:
+			// no: back to the page the ware was picked from
+			h.list(sess, p, a.wares, a.page, a.npc, balance)
 		}
 	}
 	return true
@@ -323,27 +337,41 @@ func (h *Heroes) near(p *entity.Player, id entity.EntityID) bool {
 	return ok && world == p.World && (x-p.X)*(x-p.X)+(z-p.Z)*(z-p.Z) <= heroesReach*heroesReach
 }
 
-// offer says what a ware is and asks whether to buy it, or says why it cannot
-// be bought now.
-func (h *Heroes) offer(sess *session.Session, p *entity.Player, w heroesWare, npc entity.EntityID, balance int) {
+// offer says what a ware picked from list is, its stats in words, and asks
+// whether to buy it; or says why it cannot be bought now and lists again.
+func (h *Heroes) offer(sess *session.Session, p *entity.Player, list heroesAsk, w heroesWare, balance int) {
 	h.show(sess, p, w)
+	h.say(sess, heroesAbout(p, w))
 	if why := h.refusal(sess, w, balance); why != "" {
 		h.say(sess, why)
+		h.list(sess, p, list.wares, list.page, list.npc, balance)
 		return
 	}
-	about := strings.TrimSpace(w.row.Says)
-	if about == "" {
-		about = strings.TrimSpace(w.pat.ItemDesc)
+	name := strings.TrimSpace(w.pat.ItemName)
+	h.ask(sess, p, heroesAsk{stage: heroesStageBuy, ware: w, npc: list.npc, wares: list.wares, page: list.page, room: list.room},
+		fmt.Sprintf(heroesAskBuy, name, w.row.Cost, balance-w.row.Cost), []string{heroesYes, heroesNo})
+}
+
+// heroesAbout is what the box says of a ware picked: its name and cost, its
+// stats when it has any, its heroes_stock row's words (else its record's
+// description), and that p could not wear it.
+func heroesAbout(p *entity.Player, w heroesWare) string {
+	name := strings.TrimSpace(w.pat.ItemName)
+	about := fmt.Sprintf(heroesAboutPrice, name, w.row.Cost)
+	if stats := heroesStats(&w.pat); stats != heroesNoStats {
+		about = fmt.Sprintf(heroesAboutStats, name, w.row.Cost, stats)
+	}
+	says := strings.TrimSpace(w.row.Says)
+	if says == "" {
+		says = strings.TrimSpace(w.pat.ItemDesc)
+	}
+	if says != "" {
+		about += " " + says
 	}
 	if w.pat.EquipSlot > 0 && cannotWear(p, &w.pat) != "" {
 		about += heroesCantWear
 	}
-	if about = strings.TrimSpace(about); about != "" {
-		h.say(sess, about)
-	}
-	name := strings.TrimSpace(w.pat.ItemName)
-	h.ask(sess, p, heroesAsk{stage: heroesStageBuy, ware: w, npc: npc}, fmt.Sprintf(heroesAskBuy, name, w.row.Cost, balance),
-		[]string{heroesYes, heroesNo})
+	return about
 }
 
 // show is a ware picked from his list, before anything is asked or refused, so
@@ -363,6 +391,9 @@ func (h *Heroes) show(sess *session.Session, p *entity.Player, w heroesWare) {
 	}
 	SendClientMessage(sess, fmt.Sprintf(heroesShowPlain, name, w.row.Cost, heroesStats(&w.pat)))
 }
+
+// heroesNoStats is heroesStats of an item with none.
+const heroesNoStats = "no stats"
 
 // heroesStats is an item's figures in words, as the item window lists them:
 // its level, AC, weapon damage, the seven stats, hit points and power, their
@@ -392,7 +423,7 @@ func heroesStats(p *database.ItemPatternRecord) string {
 		add(s.label, s.v)
 	}
 	if len(out) == 0 {
-		return "no stats"
+		return heroesNoStats
 	}
 	return strings.Join(out, ", ")
 }

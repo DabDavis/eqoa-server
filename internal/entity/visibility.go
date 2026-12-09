@@ -306,15 +306,15 @@ func putChannelTargetOfLocked(w *World, sess *session.Session, isPlayer bool, t 
 // world alone: the split pass runs it for every session at once
 // (tickpar_passes.go). Must be called with the lock held.
 func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionData, nearby []EntityID, cands, plates []entityDist) ([]EntityID, []entityDist, []entityDist) {
-	// Query nearby entities from spatial index
-	nearby = w.SpatialIndex.appendRadius(nearby[:0], player.X, player.Z, float32(conn.ViewDistance()))
+	now := time.Now()
+	viewX, viewZ := w.introViewLocked(player, now)
+	nearby = w.SpatialIndex.appendRadius(nearby[:0], viewX, viewZ, float32(conn.ViewDistance()))
 
 	// Filter out self, dead entities (unless recent corpse), and build
 	// distance list; and each papered board's name plate beside it
 	// (boardplate.go: found here with the board, put after every candidate
 	// in the order of their boards)
 	candidates, plates := cands[:0], plates[:0]
-	now := time.Now() // the session's look at the spawns and corpses
 	blind := player.hasEffect(assassinBlind)
 	for _, id := range nearby {
 		if id == player.ServerID {
@@ -358,8 +358,8 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			if npc.Dead && !npc.corpseLies(now, w.corpseDecay) {
 				continue
 			}
-			dx := npc.X - player.X
-			dz := npc.Z - player.Z
+			dx := npc.X - viewX
+			dz := npc.Z - viewZ
 			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
 			if npc.hasPlate() {
 				plates = append(plates, plateDist(npc, dx*dx+dz*dz))
@@ -375,8 +375,8 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			if !SamePlace(other, player) { // its world, and its instance (homes.go)
 				continue
 			}
-			dx := other.X - player.X
-			dz := other.Z - player.Z
+			dx := other.X - viewX
+			dz := other.Z - viewZ
 			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
 		}
 	}

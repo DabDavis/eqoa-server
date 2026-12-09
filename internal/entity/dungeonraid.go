@@ -63,6 +63,9 @@ func (w *World) raidPullActiveLocked(in *dungeonInst) bool {
 
 func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 	d := &w.dungeons.defs[in.def]
+	if d.Intro != nil && !in.intro.Seen[char] && w.introFightActiveLocked(in) {
+		return "The fight is in progress. Enter after the pull ends."
+	}
 	if !d.heroicRaid() {
 		return ""
 	}
@@ -97,7 +100,11 @@ func (w *World) setDungeonInstanceLocked(p *Player, in *dungeonInst) {
 	if p.Instance != in.id || p.World != d.World {
 		p.raidVisit = 0 // one moved within it stays the visitor it was
 	}
+	if p.Instance != in.id {
+		w.dropIntroViewerLocked(p)
+	}
 	p.Instance = in.id
+	w.reserveDungeonIntroLocked(p, in, nil, w.dungeonNowLocked())
 	p.raidEntry, p.raidEntrySeen = 0, time.Time{}
 	if d.heroicRaid() && p.World != d.World {
 		p.raidEntry = in.id

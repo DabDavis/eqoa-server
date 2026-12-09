@@ -1233,6 +1233,9 @@ func (w *World) takeHandsBackLocked() ([]respawnDue, HandsBackFunc) {
 // sent with no target, and one sent at a creature, on the caster), a group
 // one on the caster's group within its range, anything else on the target.
 func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastSpell, targetObjectID uint32) ([]EntityID, string) {
+	if spell.Def.Harmful && w.introHeldLocked(p.World, p.Instance) {
+		return nil, introWaitLine
+	}
 	if spell.Scope == 0 {
 		return []EntityID{p.ServerID}, ""
 	}
@@ -2187,7 +2190,7 @@ func (w *World) runTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 // what lasts (a damage tick; a hold, a slow or a stat change is kept, though
 // no creature moves or uses its stats yet).
 func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *session.Session, npc *NPC, now time.Time) {
-	if challengeBars(npc, caster.ServerID) || moogieSpares(npc, caster.ServerID, now) {
+	if w.introHeldLocked(npc.World, npc.Instance) || challengeBars(npc, caster.ServerID) || moogieSpares(npc, caster.ServerID, now) {
 		return // another's duel: nothing of the spell lands (metalmoogie.go); Mr. Moogie, but a consented player's (moogie.go)
 	}
 	cs = cs.forBearer(false) // its caster's parts alone are not a creature's

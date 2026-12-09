@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cutscene Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10151a;
+      --panel: #161d23;
+      --line: #303b43;
+      --text: #e8e7df;
+      --muted: #a6b3ba;
+      --gold: #e6bf85;
+      --cyan: #74c5c8;
+      font:
+        15px/1.42 "Instrument Sans",
+        "Segoe UI",
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+    button,
+    .open {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: #222b32;
+      color: var(--text);
+      border-radius: 5px;
+      padding: 0.46em 0.9em;
+      white-space: nowrap;
+    }
+    button:hover,
+    .open:hover {
+      border-color: #86949c;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+    .accent {
+      background: var(--gold);
+      color: #202222;
+      border-color: var(--gold);
+      font-weight: 650;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px clamp(16px, 3vw, 48px);
+      border-bottom: 1px solid var(--line);
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 19px;
+      font-weight: 650;
+    }
+    .glyph {
+      width: 26px;
+      height: 23px;
+      background: repeating-linear-gradient(125deg, var(--gold) 0 5px, transparent 5px 9px) top/100% 6px
+        no-repeat;
+      border-bottom: 12px solid var(--gold);
+      transform: rotate(-5deg);
+    }
+    nav,
+    .row,
+    .tools,
+    .views {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    main {
+      max-width: 1600px;
+      margin: auto;
+      padding: 24px clamp(16px, 3vw, 48px) 32px;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 2.7fr) minmax(270px, 1fr);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--panel);
+    }
+    .stage {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .stageHead,
+    .inspector,
+    .timeline {
+      padding: 18px 20px;
+    }
+    .stageHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(19px, 2.2vw, 29px);
+      font-weight: 600;
+      letter-spacing: -0.035em;
+    }
+    .views {
+      gap: 0;
+    }
+    .views button {
+      border-radius: 0;
+      font-size: 13px;
+    }
+    .views button:first-child {
+      border-radius: 4px 0 0 4px;
+    }
+    .views button:last-child {
+      border-radius: 0 4px 4px 0;
+    }
+    .views button[aria-pressed="true"] {
+      background: #38434a;
+      color: white;
+    }
+    .plot {
+      position: relative;
+      min-height: 245px;
+      flex: 1;
+      background: #0e151a;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .legend {
+      position: absolute;
+      left: 16px;
+      bottom: 12px;
+      display: flex;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .legend span:before {
+      content: "";
+      display: inline-block;
+      width: 15px;
+      height: 2px;
+      background: var(--gold);
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .legend span + span:before {
+      background: var(--cyan);
+    }
+    .transport {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+    output,
+    .time,
+    .number,
+    td {
+      font-variant-numeric: tabular-nums;
+    }
+    .inspector {
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .inspector h2,
+    .timeline h2 {
+      font-size: 16px;
+      font-weight: 650;
+    }
+    label,
+    .field {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    input:not([type="range"]),
+    select {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #10171d;
+      color: var(--text);
+      width: 100%;
+      padding: 7px 8px;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .pointLabel {
+      margin-bottom: 4px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .fields label {
+      font:
+        11px "IBM Plex Mono",
+        Consolas,
+        monospace;
+    }
+    .fields input {
+      font:
+        13px "IBM Plex Mono",
+        Consolas,
+        monospace;
+      margin-top: 3px;
+    }
+    .half {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .inspector section {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    .timeline {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 8px;
+      margin-top: 14px;
+    }
+    .timelineHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .shots {
+      display: flex;
+      gap: 8px;
+      overflow: auto;
+      padding: 14px 1px 2px;
+    }
+    .shots button {
+      display: grid;
+      min-width: 88px;
+      flex: 1;
+      text-align: left;
+      justify-content: start;
+      padding: 8px 10px;
+    }
+    .shots button[aria-current="true"] {
+      background: #302c27;
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .shots small {
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .tools button {
+      font-size: 13px;
+    }
+    .tip {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    #status {
+      min-height: 24px;
+      margin-top: 8px;
+      color: var(--gold);
+      font-size: 13px;
+    }
+    #file {
+      display: none;
+    }
+    #paste {
+      margin-top: 4px;
+    }
+    input:invalid {
+      border-color: #cc867a;
+    }
+    @media (max-width: 800px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .inspector {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .plot {
+        min-height: 300px;
+      }
+      .stageHead {
+        flex-wrap: wrap;
+      }
+      .transport {
+        grid-template-columns: auto 1fr;
+      }
+      output {
+        grid-column: 2;
+        justify-self: end;
+      }
+      header {
+        flex-wrap: wrap;
+      }
+      .shots {
+        padding-bottom: 8px;
+      }
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .cameraCaption {
+      position: absolute;
+      left: 14px;
+      top: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+      color: #e0e0d7;
+      pointer-events: none;
+    }
+    .cameraTitle {
+      position: absolute;
+      left: 5%;
+      right: 5%;
+      top: 64%;
+      text-align: center;
+      pointer-events: none;
+      color: #fff0c2;
+      font:
+        500 clamp(18px, 2.4vw, 36px) Georgia,
+        serif;
+      text-shadow: 1px 2px 4px #141517;
+    }
+    .plot.camera:before,
+    .plot.camera:after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 8%;
+      background: #080a0d;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .plot.camera:before {
+      top: 0;
+    }
+    .plot.camera:after {
+      bottom: 0;
+    }
+    .cameraCaption {
+      z-index: 2;
+    }
+  </style>
+  <header>
+    <div class="brand"><span class="glyph" aria-hidden="true"></span>Cutscene Studio</div>
+    <nav aria-label="Scene files">
+      <button id="new">New</button><button id="open">Open scene</button
+      ><input type="file" id="file" accept=".json,application/json" /><button class="accent" id="save">
+        Export JSON
+      </button>
+    </nav>
+  </header>
+  <main>
+    <div class="workspace">
+      <section class="stage" aria-label="Camera path preview">
+        <div class="stageHead">
+          <h1 id="heading"></h1>
+          <div class="views" aria-label="View">
+            <button id="camera" aria-pressed="false" hidden>Camera</button
+            ><button id="plan" aria-pressed="true">Plan</button
+            ><button id="elevation" aria-pressed="false">Elevation</button>
+          </div>
+        </div>
+        <div class="plot">
+          <canvas id="arena" aria-label="Perspective preview of arena collision geometry" hidden></canvas
+          ><span class="cameraCaption" id="cameraCaption" hidden>Arena collision</span
+          ><span class="cameraTitle" id="cameraTitle" hidden></span
+          ><canvas id="plot" aria-label="Camera marks and look direction"></canvas>
+          <div class="legend" id="legend"><span>Camera path</span><span>Look direction</span></div>
+        </div>
+        <div class="transport">
+          <button id="play">Play</button
+          ><input type="range" id="scrub" min="0" step="10" aria-label="Playback time" /><output
+            id="clock"
+          ></output>
+        </div>
+      </section>
+      <aside class="inspector">
+        <h2>Sequence</h2>
+        <label>Fight title<input id="title" maxlength="80" /></label
+        ><label
+          >Title appears at (seconds)<input type="number" id="titleAt" min="0" max="60" step=".05"
+        /></label>
+        <section><h2 id="markHeading">Camera mark</h2></section>
+        <div class="half">
+          <label>Time (seconds)<input type="number" id="at" min="0" max="60" step=".05" /></label
+          ><label
+            >Transition<select id="cut">
+              <option value="move">Move</option>
+              <option value="cut">Cut</option>
+            </select></label
+          >
+        </div>
+        <div>
+          <div class="pointLabel">Camera position</div>
+          <div class="fields" id="eye"></div>
+        </div>
+        <div>
+          <div class="pointLabel">Look at</div>
+          <div class="fields" id="look"></div>
+        </div>
+        <label
+          >Capture from game<input id="paste" placeholder="Paste a /scenemark here" autocomplete="off"
+        /></label>
+      </aside>
+    </div>
+    <section class="timeline" aria-label="Shot timeline">
+      <div class="timelineHead">
+        <h2>Camera marks</h2>
+        <div class="tools"><button id="add">Add mark</button><button id="remove">Remove mark</button></div>
+      </div>
+      <div class="shots" id="shots"></div>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="application/octet-stream" id="geometry"></script>
+  <script src="arena.js"></script>
+  <script type="application/json" id="initial">
+    null
+  </script>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const fresh = () => ({
+      version: 1,
+      title: "Untitled fight",
+      title_at_ms: 3000,
+      frames: [
+        { at_ms: 0, eye: [0, 3, 0], look: [2, 2, 14] },
+        { at_ms: 5000, eye: [2, 3, 9], look: [2, 2, 14] },
+      ],
+    });
+    const seed = JSON.parse($("initial").textContent);
+    let scene = seed || fresh(),
+      selected = 0,
+      time = 0,
+      view = "plan",
+      playing = false,
+      last = 0,
+      dirty = false,
+      animation = 0,
+      filename = seed
+        ? scene.title
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || "cutscene"
+        : "cutscene";
+    let perspective;
+    try {
+      perspective = arenaPreview($("arena"), $("geometry").textContent.trim());
+    } catch (error) {
+      console.warn("Arena preview unavailable", error);
+    }
+    const views = perspective ? ["camera", "plan", "elevation"] : ["plan", "elevation"];
+    if (perspective) {
+      $("camera").hidden = false;
+      view = "camera";
+    }
+    const duration = () => scene.frames.at(-1).at_ms;
+    const secs = (ms) => (ms / 1000).toFixed(2);
+    const note = (msg) => {
+      $("status").textContent = msg || "";
+    };
+    const axes = ["X", "Y", "Z"];
+    for (const field of ["eye", "look"])
+      axes.forEach((name, i) => {
+        const label = document.createElement("label"),
+          input = document.createElement("input");
+        label.textContent = name;
+        input.id = field + i;
+        input.type = "number";
+        input.step = "any";
+        input.setAttribute("aria-label", field + " " + name);
+        input.onchange = () => edit((s) => (s.frames[selected][field][i] = number(input)));
+        label.append(input);
+        $(field).append(label);
+      });
+    function number(input) {
+      if (input.value.trim() === "" || !Number.isFinite(input.valueAsNumber))
+        throw Error("Enter a finite number.");
+      return input.valueAsNumber;
+    }
+    function valid(s) {
+      if (s?.version !== 1 || !Array.isArray(s.frames) || s.frames.length < 2 || s.frames.length > 24)
+        throw Error("Version 1 scenes need 2–24 camera marks.");
+      if (
+        typeof s.title !== "string" ||
+        !s.title.trim() ||
+        new TextEncoder().encode(s.title).length > 80 ||
+        /[\u0000-\u001f\u007f-\u009f]/.test(s.title)
+      )
+        throw Error("Enter a printable title of up to 80 UTF-8 bytes.");
+      const known = (obj, keys) =>
+        obj && typeof obj === "object" && Object.keys(obj).every((key) => keys.includes(key));
+      if (!known(s, ["version", "title", "title_at_ms", "frames"])) throw Error("Unrecognized scene field.");
+      s.frames.forEach((f, i) => {
+        if (!known(f, ["at_ms", "eye", "look", "cut"])) throw Error("Unrecognized camera mark field.");
+        if (
+          !Number.isInteger(f.at_ms) ||
+          f.at_ms > 60000 ||
+          (i ? f.at_ms <= s.frames[i - 1].at_ms : f.at_ms !== 0)
+        )
+          throw Error("Marks must start at zero and increase, up to 60 seconds.");
+        for (const key of ["eye", "look"])
+          if (
+            !Array.isArray(f[key]) ||
+            f[key].length !== 3 ||
+            f[key].some((v) => !Number.isFinite(v) || Math.abs(v) > 65536)
+          )
+            throw Error("Each point needs three world coordinates between −65536 and 65536.");
+        if (Math.hypot(f.eye[0] - f.look[0], f.eye[2] - f.look[2]) < 0.001)
+          throw Error("Choose a look point horizontally clear of the camera.");
+        if (f.cut !== undefined && typeof f.cut !== "boolean") throw Error("Cut must be true or false.");
+      });
+      if (!Number.isInteger(s.title_at_ms) || s.title_at_ms < 0 || s.title_at_ms >= s.frames.at(-1).at_ms)
+        throw Error("The title must start before the last mark.");
+    }
+    function edit(change, next = selected, jump = false) {
+      stop();
+      const copy = structuredClone(scene);
+      try {
+        change(copy);
+        valid(copy);
+        scene = copy;
+        selected = next;
+        dirty = true;
+        if (jump) time = scene.frames[selected].at_ms;
+        note("");
+      } catch (e) {
+        note(e.message);
+      }
+      render();
+    }
+    function stop() {
+      cancelAnimationFrame(animation);
+      playing = false;
+      $("play").textContent = "Play";
+    }
+    function render() {
+      const f = scene.frames[selected];
+      time = Math.min(time, duration());
+      $("heading").textContent = scene.title;
+      $("title").value = scene.title;
+      $("titleAt").value = scene.title_at_ms / 1000;
+      $("markHeading").textContent = "Camera mark " + (selected + 1);
+      $("at").value = f.at_ms / 1000;
+      $("at").disabled = selected === 0;
+      $("cut").value = f.cut ? "cut" : "move";
+      $("cut").disabled = selected === 0;
+      for (const field of ["eye", "look"]) f[field].forEach((v, i) => ($(field + i).value = v));
+      $("remove").disabled = scene.frames.length <= 2;
+      $("add").disabled = scene.frames.length >= 24;
+      $("shots").replaceChildren(
+        ...scene.frames.map((m, i) => {
+          const b = document.createElement("button"),
+            label = document.createElement("small"),
+            v = document.createElement("span");
+          label.textContent = (i === 0 ? "Start" : m.cut ? "Cut" : "Move") + " · " + (i + 1);
+          v.textContent = secs(m.at_ms) + " s";
+          b.setAttribute("aria-current", String(selected === i));
+          b.append(label, v);
+          b.onclick = () => {
+            stop();
+            selected = i;
+            time = m.at_ms;
+            render();
+          };
+          return b;
+        }),
+      );
+      draw();
+    }
+    function sample(ms) {
+      const frames = scene.frames;
+      let i = frames.findIndex((f) => f.at_ms > ms);
+      if (i < 0) return frames.at(-1);
+      const a = frames[Math.max(i - 1, 0)],
+        b = frames[i];
+      let t = (ms - a.at_ms) / (b.at_ms - a.at_ms);
+      t = b.cut ? 0 : t * t * (3 - 2 * t);
+      const mix = (key) => a[key].map((v, j) => v + (b[key][j] - v) * t);
+      const eye = mix("eye"),
+        look = mix("look");
+      if (Math.hypot(look[0] - eye[0], look[2] - eye[2]) < 0.001) {
+        const mark = t < 0.5 ? a : b;
+        return { eye, look: eye.map((n, i) => n + mark.look[i] - mark.eye[i]) };
+      }
+      return { eye, look };
+    }
+    function draw() {
+      $("scrub").max = duration();
+      $("scrub").value = time;
+      $("clock").textContent = secs(time) + " / " + secs(duration()) + " s";
+      const plot = $("plot").parentElement,
+        w = plot.clientWidth,
+        h = plot.clientHeight;
+      if (!w || !h) return;
+      const camera = view === "camera";
+      $("arena").hidden = !camera;
+      $("plot").hidden = camera;
+      $("legend").hidden = camera;
+      plot.classList.toggle("camera", camera);
+      $("cameraCaption").hidden = !camera;
+      $("cameraTitle").hidden = !camera || time < scene.title_at_ms;
+      if (camera) {
+        $("cameraTitle").textContent = scene.title;
+        $("cameraTitle").style.opacity = Math.max(
+          0,
+          Math.min(1, (time - scene.title_at_ms) / 450, (duration() - time) / 350),
+        );
+        perspective(sample(time), w, h);
+        return;
+      }
+      const cv = $("plot");
+      const dpi = window.devicePixelRatio || 1;
+      if (cv.width !== Math.round(w * dpi) || cv.height !== Math.round(h * dpi)) {
+        cv.width = Math.round(w * dpi);
+        cv.height = Math.round(h * dpi);
+      }
+      const g = cv.getContext("2d");
+      g.setTransform(dpi, 0, 0, dpi, 0, 0);
+      g.clearRect(0, 0, w, h);
+      const xy = (v) => (view === "plan" ? [v[0], v[2]] : [v[2], v[1]]);
+      const points = scene.frames.flatMap((f) => [xy(f.eye), xy(f.look)]),
+        xs = points.map((p) => p[0]),
+        ys = points.map((p) => p[1]);
+      const x0 = Math.min(...xs),
+        x1 = Math.max(...xs),
+        y0 = Math.min(...ys),
+        y1 = Math.max(...ys);
+      const scale = Math.min((w - 88) / Math.max(8, x1 - x0), (h - 96) / Math.max(8, y1 - y0));
+      const pos = (v) => {
+        const [x, y] = xy(v);
+        return [w / 2 + (x - (x0 + x1) / 2) * scale, h / 2 - (y - (y0 + y1) / 2) * scale];
+      };
+      function line(a, b, col, width = 1) {
+        g.beginPath();
+        g.moveTo(...a);
+        g.lineTo(...b);
+        g.strokeStyle = col;
+        g.lineWidth = width;
+        g.stroke();
+      }
+      for (let x = (w / 2) % 32; x < w; x += 32) line([x, 0], [x, h], "#203039");
+      for (let y = (h / 2) % 32; y < h; y += 32) line([0, y], [w, y], "#203039");
+      g.fillStyle = "#9caeb5";
+      g.font = "12px Consolas, monospace";
+      g.fillText(view === "plan" ? "X / Z" : "Z / Y", 16, 24);
+      scene.frames.forEach((f, i) => {
+        if (i) {
+          g.setLineDash(f.cut ? [4, 5] : []);
+          line(pos(scene.frames[i - 1].eye), pos(f.eye), f.cut ? "#8e8877" : "#d6ac74", 2);
+          g.setLineDash([]);
+        }
+      });
+      scene.frames.forEach((f, i) => {
+        const p = pos(f.eye);
+        g.beginPath();
+        g.arc(...p, i === selected ? 6 : 3.5, 0, Math.PI * 2);
+        g.fillStyle = i === selected ? "#ffdda9" : "#a18b6d";
+        g.fill();
+      });
+      const current = sample(time),
+        p = pos(current.eye),
+        q = pos(current.look);
+      line(p, q, "#6cbdbd", 1.5);
+      g.beginPath();
+      g.arc(...q, 4, 0, Math.PI * 2);
+      g.strokeStyle = "#79cacc";
+      g.stroke();
+      const angle = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      g.save();
+      g.translate(...p);
+      g.rotate(angle);
+      g.beginPath();
+      g.moveTo(13, 0);
+      g.lineTo(-7, 6);
+      g.lineTo(-4, 0);
+      g.lineTo(-7, -6);
+      g.closePath();
+      g.fillStyle = "#b5ebde";
+      g.fill();
+      g.restore();
+      if (time >= scene.title_at_ms) {
+        g.save();
+        g.font = "600 " + Math.min(25, w / 18) + "px Georgia, serif";
+        g.textAlign = "center";
+        g.fillStyle = "#f4dfb8";
+        g.shadowColor = "#000";
+        g.shadowBlur = 6;
+        g.fillText(scene.title, w / 2, h - 40, w - 50);
+        g.restore();
+      }
+    }
+    $("title").onchange = (e) => edit((s) => (s.title = e.target.value));
+    $("titleAt").onchange = (e) => edit((s) => (s.title_at_ms = Math.round(number(e.target) * 1000)));
+    $("at").onchange = (e) =>
+      edit((s) => (s.frames[selected].at_ms = Math.round(number(e.target) * 1000)), selected, true);
+    $("cut").onchange = (e) =>
+      edit((s) => {
+        if (e.target.value === "cut") s.frames[selected].cut = true;
+        else delete s.frames[selected].cut;
+      });
+    $("paste").onchange = (e) => {
+      const text = e.target.value;
+      edit((s) => {
+        const p = JSON.parse(text);
+        s.frames[selected].eye = p.eye;
+        s.frames[selected].look = p.look;
+      });
+      e.target.value = "";
+    };
+    $("add").onclick = () =>
+      edit(
+        (s) => {
+          const f = structuredClone(s.frames[selected]),
+            next = s.frames[selected + 1];
+          f.at_ms = next ? Math.floor((f.at_ms + next.at_ms) / 2) : f.at_ms + 1000;
+          delete f.cut;
+          s.frames.splice(selected + 1, 0, f);
+        },
+        selected + 1,
+        true,
+      );
+    $("remove").onclick = () =>
+      edit(
+        (s) => {
+          s.frames.splice(selected, 1);
+          s.frames[0].at_ms = 0;
+          s.title_at_ms = Math.min(s.title_at_ms, s.frames.at(-1).at_ms - 1);
+        },
+        Math.max(selected - 1, 0),
+        true,
+      );
+    $("scrub").oninput = (e) => {
+      stop();
+      time = Number(e.target.value);
+      draw();
+    };
+    $("play").onclick = () => {
+      if (playing) {
+        stop();
+        return;
+      }
+      if (time >= duration()) time = 0;
+      playing = true;
+      $("play").textContent = "Pause";
+      last = performance.now();
+      animation = requestAnimationFrame(tick);
+    };
+    function tick(now) {
+      if (!playing) return;
+      time = Math.min(duration(), time + now - last);
+      last = now;
+      draw();
+      if (time >= duration()) stop();
+      else animation = requestAnimationFrame(tick);
+    }
+    for (const v of views) {
+      $(v).setAttribute("aria-pressed", String(v === view));
+      $(v).onclick = () => {
+        view = v;
+        for (const k of views) $(k).setAttribute("aria-pressed", String(k === view));
+        draw();
+      };
+    }
+    function replace(s, name) {
+      valid(s);
+      stop();
+      scene = s;
+      selected = 0;
+      time = 0;
+      filename = name;
+      dirty = false;
+      note("");
+      $("plan").click();
+      render();
+    }
+    function mayReplace() {
+      return !dirty || confirm("Discard the edits since your last export?");
+    }
+    $("new").onclick = () => {
+      if (mayReplace()) replace(fresh(), "cutscene");
+    };
+    $("open").onclick = () => $("file").click();
+    $("file").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (f)
+        try {
+          if (f.size > 32768) throw Error("Scene exceeds 32 KiB.");
+          const s = JSON.parse(await f.text());
+          valid(s);
+          if (mayReplace()) replace(s, f.name.replace(/\.json$/i, ""));
+        } catch (err) {
+          note(err.message);
+        }
+      e.target.value = "";
+    };
+    $("save").onclick = () => {
+      try {
+        valid(scene);
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(scene, null, 2) + "\n"], { type: "application/json" }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename + ".json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        dirty = false;
+        note("Exported " + a.download);
+      } catch (e) {
+        note(e.message);
+      }
+    };
+    new ResizeObserver(draw).observe($("plot").parentElement);
+    render();
+  </script>
+</html>

@@ -218,7 +218,7 @@ func (w *World) PlayerNearIn(world uint8, inst uint32, x, z, reach float32) bool
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	for _, p := range w.Players {
-		if p.World == world && (inst == 0 || p.Instance == inst) && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach {
+		if p.World == world && (inst == 0 || p.Instance == inst) && !w.introHeldLocked(world, p.Instance) && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach {
 			return true
 		}
 	}
@@ -237,7 +237,7 @@ func (w *World) PlayerNearAtIn(world uint8, inst uint32, x, y, z, reach, height 
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	for _, p := range w.Players {
-		if p.World == world && (inst == 0 || p.Instance == inst) && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach && p.Y-y <= height && y-p.Y <= height {
+		if p.World == world && (inst == 0 || p.Instance == inst) && !w.introHeldLocked(world, p.Instance) && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach && p.Y-y <= height && y-p.Y <= height {
 			return true
 		}
 	}
@@ -254,7 +254,7 @@ func (w *World) InstancesNearAt(world uint8, x, y, z, reach, height float32) []u
 	seen := map[uint32]bool{}
 	var out []uint32
 	for _, p := range w.Players {
-		if p.World == world && p.Instance != 0 && !seen[p.Instance] && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach && p.Y-y <= height && y-p.Y <= height {
+		if p.World == world && p.Instance != 0 && !seen[p.Instance] && !w.introHeldLocked(world, p.Instance) && !p.IsDead() && distXZ(p.X, p.Z, x, z) <= reach && p.Y-y <= height && y-p.Y <= height {
 			seen[p.Instance] = true
 			out = append(out, p.Instance)
 		}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/cutscene"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/session"
@@ -240,6 +241,16 @@ func SetupDungeons(gw *entity.World, c config.DungeonsConfig, _ *database.SQLite
 			}
 			seen[d.Key] = true
 			defs = append(defs, d)
+		}
+	}
+	for i := range defs {
+		if path := c.Intros[defs[i].Key]; path != "" {
+			scene, err := cutscene.Load(path)
+			if err != nil {
+				log.Printf("Dungeon %s intro disabled: %v", defs[i].Key, err)
+				continue
+			}
+			defs[i].Intro = scene
 		}
 	}
 	gw.SetDungeons(true, world, defs, set)

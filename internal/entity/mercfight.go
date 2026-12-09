@@ -420,7 +420,7 @@ func (w *World) mercHitTookLocked(ms *mercState, t *NPC, n int, kind numberKind,
 // an art's strike told as a spell's figure is melee (deathhold.go).
 func (w *World) mercHitTookAsLocked(ms *mercState, t *NPC, n int, kind numberKind, class hitClass, now time.Time) (killed bool, took int) {
 	owner, m := ms.owner, ms.npc
-	if w.npcsApartLocked(m, t) {
+	if w.introHeldLocked(t.World, t.Instance) || w.npcsApartLocked(m, t) {
 		return false, 0 // across the water's edge: its melee, shots, throws, spells and their ticks lost (water.go)
 	}
 	// the operator's formula for the hit's kind (dmgformula.go: merc_melee, merc_spell, ...)

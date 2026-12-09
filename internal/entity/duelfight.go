@@ -187,11 +187,13 @@ func (w *World) duelTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 // struck its owner or it, neutral once the opponent struck it, passive only
 // when told (0x0041 8: duelPetCommandLocked); every hit duel damage. A pet
 // left at a hit point is out. It reports whether the pet fought the duel this
-// tick (its own fights and following wait).
+// tick (its own fights and following wait). A charmed pet fights as a summoned
+// one (Heirloom petition 4322: an enchanter's charmed pet stood still, though
+// told to attack and the opponent's foe).
 func (w *World) duelPetLocked(ps *petState, dt float32, now time.Time) bool {
 	owner, pet := ps.owner, ps.npc
 	d := w.duelOnLocked(owner.ServerID)
-	if d == nil || d.petOut[owner.ServerID] || pet.Charm != nil {
+	if d == nil || d.petOut[owner.ServerID] {
 		return false
 	}
 	foe := d.other(owner.ServerID)

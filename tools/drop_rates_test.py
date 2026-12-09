@@ -69,6 +69,23 @@ class DropRates(unittest.TestCase):
         self.assertAlmostEqual(minutes, 4 * max(dr.KILL_MINUTES / 2, dr.FASTEST_KILL))
         db.close()
 
+    def test_a_binding_with_chances(self):
+        """npcloot.chances 100,75,20: an item of a quarter of the table's weight misses only when all three miss it;
+        a list the server cannot read leaves the binding out, as the server does."""
+        db = sqlite3.connect(self.path, isolation_level=None)
+        db.execute("ALTER TABLE npcloot ADD COLUMN chances TEXT NOT NULL DEFAULT ''")
+        db.execute("UPDATE npcloot SET chances = '100,75,20' WHERE npc_name = 'orc pawn'")
+        tables, binds, levels, names = dr.load(db)
+        self.assertEqual(binds["orc pawn"], [("plains", (100.0, 75.0, 20.0), 3)])
+        self.assertEqual(dr.binding_text(*binds["orc pawn"][0][1:]), "rolls at 100,75,20%")
+        p = max(x[0] for x in dr.chances(tables, binds, levels)[1])
+        self.assertAlmostEqual(p, 1 - (1 - 0.25) * (1 - 0.75 * 0.25) * (1 - 0.2 * 0.25))
+        db.execute("UPDATE npcloot SET chances = '100,150' WHERE npc_name = 'orc pawn'")
+        tables, binds, levels, names = dr.load(db)
+        self.assertNotIn("orc pawn", binds)
+        self.assertNotIn(1, dr.chances(tables, binds, levels))
+        db.close()
+
     def test_the_report_runs(self):
         r = subprocess.run([sys.executable, "-E", "-s", os.path.join(HERE, "drop_rates.py"), "--db", self.path,
                             "--tsv", os.path.join(self.dir.name, "i.tsv")], capture_output=True, text=True)

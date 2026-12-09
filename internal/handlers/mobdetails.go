@@ -383,7 +383,8 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 
 // tableChart is the items of a creature's loot tables (rollLoot's rolls) with
 // each one's chance a kill: a roll lands at the table's chance and takes the
-// item by its weight among the table's, the table rolled its rolls times.
+// item by its weight among the table's, the table rolled its rolls times (or
+// a roll at each of its own chances, npcloot.chances).
 func tableChart(rolls []database.LootRoll, src uint8) []lootRow {
 	var out []lootRow
 	for _, r := range rolls {
@@ -391,19 +392,40 @@ func tableChart(rolls []database.LootRoll, src uint8) []lootRow {
 		for _, c := range r.Choices {
 			total += max(c.Weight, 0)
 		}
-		hit := math.Max(0, math.Min(r.Chance/100, 1))
-		if total == 0 || hit == 0 || r.Rolls <= 0 {
+		lands := false
+		for i := range r.RollCount() {
+			lands = lands || lootHit(r.RollChance(i)) > 0
+		}
+		if total == 0 || !lands {
 			continue
 		}
 		for _, c := range r.Choices {
 			if c.Weight <= 0 {
 				continue
 			}
-			each := hit * float64(c.Weight) / float64(total)
-			out = append(out, lootRow{Source: src, Chance: 1 - math.Pow(1-each, float64(r.Rolls)), Pattern: c.Item.Pattern.PatternID, Text: c.Item.Pattern.ItemName})
+			share := float64(c.Weight) / float64(total)
+			out = append(out, lootRow{Source: src, Chance: tableItemChance(r, share), Pattern: c.Item.Pattern.PatternID, Text: c.Item.Pattern.ItemName})
 		}
 	}
 	return out
+}
+
+// lootHit is a roll's chance (percent) as a probability, 0 to 1.
+func lootHit(chance float64) float64 {
+	return math.Max(0, math.Min(chance/100, 1))
+}
+
+// tableItemChance is an item's chance a kill from one table, share its part
+// of the table's weight: some roll lands and takes it.
+func tableItemChance(r database.LootRoll, share float64) float64 {
+	if len(r.Chances) == 0 {
+		return 1 - math.Pow(1-lootHit(r.Chance)*share, float64(r.RollCount()))
+	}
+	miss := 1.0
+	for _, ch := range r.Chances {
+		miss *= 1 - lootHit(ch)*share
+	}
+	return 1 - miss
 }
 
 // categoryChart is a creature's categories (rollCategories), a row each: its

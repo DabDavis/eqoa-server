@@ -125,6 +125,50 @@ var nameBans = []nameBan{
 	{word: "pedo", at: edges, fair: []string{"torpedo"}},
 	{word: "skank", at: anywhere},
 
+	// The second pass (the GM Jibrish, 2026-12-09), masked in chat at High too.
+	{word: "vulva", at: anywhere},
+	{word: "labia", at: anywhere},
+	{word: "scrot", at: anywhere},
+	{word: "testicle", at: anywhere},
+	{word: "ballsack", at: anywhere},
+	{word: "nutsack", at: anywhere},
+	{word: "schlong", at: anywhere},
+	{word: "areola", at: anywhere},
+	{word: "cooch", at: anywhere},
+	{word: "poontang", at: anywhere},
+	{word: "punani", at: anywhere},
+	{word: "cameltoe", at: anywhere},
+	{word: "erection", at: anywhere},
+	{word: "fellat", at: anywhere},
+	{word: "cunniling", at: anywhere},
+	{word: "rimjob", at: anywhere},
+	{word: "footjob", at: anywhere},
+	{word: "titjob", at: anywhere},
+	{word: "deepthroat", at: anywhere},
+	{word: "bukkake", at: anywhere},
+	{word: "creampie", at: anywhere},
+	{word: "sodom", at: anywhere},
+	{word: "sploog", at: anywhere},
+	{word: "futanari", at: anywhere},
+	{word: "futa", at: edges, fair: []string{"futab"}},
+	{word: "lolicon", at: anywhere},
+	{word: "loli", at: edges},
+	{word: "shotacon", at: anywhere},
+	{word: "spunk", at: anywhere, fair: []string{"spunky"}},
+	{word: "hardon", at: anywhere, fair: []string{"chardon", "shardon", "thardon"}},
+	{word: "bdsm", at: anywhere},
+	{word: "bondage", at: anywhere},
+	{word: "dominatrix", at: anywhere},
+	{word: "femdom", at: anywhere},
+	{word: "strapon", at: anywhere},
+	{word: "buttplug", at: anywhere},
+	{word: "vibrator", at: anywhere},
+	{word: "fleshlight", at: anywhere},
+	{word: "condom", at: anywhere, fair: []string{"condomin"}},
+	{word: "rimming", at: anywhere, fair: []string{"trimming", "brimming", "grimming", "primming"}},
+	{word: "pegging", at: anywhere},
+	{word: "scat", at: edges, fair: []string{"scatter", "scath", "muscat"}},
+
 	// The slurs (Medium and High mask them in chat).
 	{word: "nigg", at: anywhere},
 	{word: "nig", at: edges, fair: []string{"nigh", "nigel", "niger", "konig"}},
@@ -223,6 +267,20 @@ func bannedAcross(a, b string, squeezed bool) bool {
 		}
 	}
 	return false
+}
+
+// RefusedLabel is whether a name players give a thing, of one word or more, is
+// refused: a guild's (guild.go), a community map mark's (mapmarks), a guild or
+// server on the memory board (memoryPlaceOf). Its words, each read as letters and
+// digits, are held to a character name's filter, alone, run together where short
+// and with a word split between them (memoryRefusedWords), and none of it may be
+// one the chat would mask (ProfaneLabel).
+func RefusedLabel(name string) bool {
+	words := strings.FieldsFunc(name, func(c rune) bool { return c == ' ' || c == '.' || c == '-' })
+	for i, w := range words {
+		words[i] = memoryKey(w)
+	}
+	return memoryRefusedWords(words) || ProfaneLabel(name)
 }
 
 // refusedTeamName is whether the name of a saved team of mercenaries

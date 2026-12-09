@@ -36,13 +36,13 @@ func TestRadianceTargetAndGroupTicks(t *testing.T) {
 		t.Fatalf("the area's effects: %+v", sp.Def.Area)
 	}
 	r.cast(t, sp, tank.ServerID)
-	// the first tick lands twice (the workbook's, workbook.go), then three more
+	// the first tick lands once, at once (hot.go: jibrish 2026-12-08), then three more
 	target := 730 + 25 + 350 // 25% of CHA 100
-	if hp, pot := sum(tank); hp != target || pot != 100 || tank.HP != 500+2*target {
-		t.Errorf("the target: %d a tick (HP %d), PoT %d; want %d, %d, 100", hp, tank.HP, pot, target, 500+2*target)
+	if hp, pot := sum(tank); hp != target || pot != 100 || tank.HP != 500+target {
+		t.Errorf("the target: %d a tick (HP %d), PoT %d; want %d, %d, 100", hp, tank.HP, pot, target, 500+target)
 	}
-	if hp, pot := sum(near); hp != 350 || pot != 100 || near.HP != 500+2*350 {
-		t.Errorf("a member in the area: %d a tick (HP %d), PoT %d; want 350, 1200, 100", hp, near.HP, pot)
+	if hp, pot := sum(near); hp != 350 || pot != 100 || near.HP != 500+350 {
+		t.Errorf("a member in the area: %d a tick (HP %d), PoT %d; want 350, 850, 100", hp, near.HP, pot)
 	}
 	for _, q := range []*Player{tank, near} {
 		if len(q.Effects) != 1 || q.Effects[0].Ticks != 3 {

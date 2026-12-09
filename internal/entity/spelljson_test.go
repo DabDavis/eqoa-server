@@ -264,19 +264,19 @@ func TestWorkbookStackTypes(t *testing.T) {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// Ticks: a workbook heal over time ticks twice at its landing, then once a
-// tick; a damage tick on a creature once at its landing as at every tick
-// (Heirloom petition 3353: the workbook's twice is a HoT's and a PoT's); a
-// line's (the control) once.
-func TestWorkbookTicksTwiceAtTheLanding(t *testing.T) {
+// Ticks: a workbook heal over time ticks once at its landing, as a line's
+// (jibrish, 2026-12-08, Live petition 5964; it had landed twice); a damage
+// tick on a creature once at its landing as at every tick (Heirloom petition
+// 3353); a line's (the control) once.
+func TestWorkbookTicksOnceAtTheLanding(t *testing.T) {
 	noResist(t)
 	hot := wbSpell(921, 5, 1, "Test Renew", `{"v":1,"scope":"target","target_type":"Friendly","duration_s":24,
 		"effects":[{"kind":"hp_tick","amount":20}]}`)
 	c := newCaster(t)
 	c.p.HP = 300
 	c.castOn(t, hot, 0)
-	if c.p.HP != 340 {
-		t.Errorf("after the landing: %d HP, want 340 (two ticks of 20)", c.p.HP)
+	if c.p.HP != 320 {
+		t.Errorf("after the landing: %d HP, want 320 (one tick of 20)", c.p.HP)
 	}
 	dot := wbSpell(922, 5, 1, "Test Rot", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"duration_s":24,
 		"effects":[{"kind":"hp_tick","amount":-10,"resist":"dr"}]}`)

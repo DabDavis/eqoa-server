@@ -373,10 +373,11 @@ func TestAHitSetsOffAHealOverTime(t *testing.T) {
 }
 
 // Live petition 5561 (Tribal Ward "is heal ticking twice"): the proc's heal over
-// time lands its first tick twice at the first hit (the workbook's), but a later
-// hit that renews it before its next tick lands nothing at once and leaves the
-// next tick a single one; every hit between two ticks had made that next tick
-// land twice. The control: the first hit's tick at once is still two.
+// time lands its first tick at once at the first hit, but a later hit that
+// renews it before its next tick lands nothing at once and leaves the next tick
+// a single one; every hit between two ticks had made that next tick land twice.
+// The first hit's tick at once is one tick too (jibrish, 2026-12-08, Live
+// petition 5964; it had been the workbook's two).
 func TestARenewedProcHealTicksOnce(t *testing.T) {
 	buff := wbSpell(701246, 60, 0, "Tribal Ward", `{"v":1,"scope":"target","target_type":"Friendly","harmful":false,"duration_s":300,"stack":1,"level":60,"min_level":36,"req_equipment":"Any","sheet_type":"Defensive Proc","arch_type":"Damage Shield","effects":[{"id":"071A","type":"Defensive Proc","kind":"def_proc","procs":[{"id":"0D72","type":"Dmg/Heal","kind":"hp_tick","amount":550,"on":"defense","scope":"self","target_type":"Self","duration_s":18}]}]}`)
 	c := newCaster(t)
@@ -402,17 +403,18 @@ func TestARenewedProcHealTicksOnce(t *testing.T) {
 	if h == nil || h.HPTick != 550 {
 		t.Fatalf("after a hit: %+v", h)
 	}
-	if got := c.p.HP - hp; got != 1100 {
-		t.Errorf("the first hit's tick at once healed %d, want 1100 (the workbook's first tick twice)", got)
+	if got := c.p.HP - hp; got != 550 {
+		t.Errorf("the first hit's tick at once healed %d, want 550 (one tick)", got)
 	}
 	next := h.NextTick
+	hp = c.p.HP
 	hit(12 * time.Second) // a second hit before the next tick: a renewal
 	h = heal()
 	if h == nil || !h.NextTick.Equal(next) {
 		t.Fatalf("the renewal's next tick %v, want the running one's %v", h.NextTick, next)
 	}
-	if h.Rules.Twice {
-		t.Error("the renewed heal still lands its next tick twice")
+	if got := c.p.HP - hp; got != 0 {
+		t.Errorf("the renewal healed %d at once, want none", got)
 	}
 	hp = c.p.HP
 	c.w.mu.Lock()

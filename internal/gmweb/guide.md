@@ -297,10 +297,13 @@ goes on the work board above; a personal board is for talking about it.
   stat cap still holding), `Increase Damage per Hit by 500` (on every melee hit the bearer lands),
   `Set Aggro to 0` (the target forgets its hate for the caster).
   The cleric's HP/AC line (Courage, Center, Daring, Bravery, Valor, Resolution, Order, United
-  Faith and the group ranks) also heals as much as it raises maximum HP. **Heals over time**: the
-  first tick lands at once unless the player already has one; a weaker one over a stronger does
-  nothing; a stronger (or equal) one replaces it, no tick at once, and ticks at the next regular
-  (six-second) tick. `spellpattern` ids from 700001 were made by `tools/import_eqoadata_spells.py`
+  Faith and the group ranks) also heals as much as it raises maximum HP. **Heals over time**: every
+  tick lands once (no double first tick, the workbook's JSON included); the first tick lands at
+  once unless the player (or pet) already has a heal over time on, of any kind, and the next at the
+  regular (six-second) tick however near, so a heal landed just before a regular tick shows two
+  ticks close together; with one on, no tick at once: the new one ticks at the next regular tick; a
+  weaker one over a stronger of its kind does nothing; a stronger (or equal) one replaces it.
+  `spellpattern` ids from 700001 were made by `tools/import_eqoadata_spells.py`
   from EQOA-Data's class lists: their cast, recast and power are the server's estimates (from
   another rank of the line), so fix them freely, and a line it left empty (`spelleffect` has no
   row) is yours to write.

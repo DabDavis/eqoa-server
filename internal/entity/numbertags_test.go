@@ -300,7 +300,7 @@ func TestNumberTagsByPath(t *testing.T) {
 			r.p.Effects = []*ActiveEffect{{SpellID: 9207, Name: "Test Fervor", Until: r.later,
 				ProcSpells: []ProcSpell{{Defense: true, Chance: 100, Duration: 18 * time.Second, Effects: []SpellEffect{own}}}}}
 			r.w.procSpellsLocked(r.p, r.sess, r.p.Effects, r.npc, true, r.t0)
-		}, []int{7, 7}, nil},
+		}, []int{7}, nil}, // its first tick once (hot.go: jibrish 2026-12-08; it had been the workbook's two)
 		{"a heal on oneself", func(r *tagRig) {
 			r.w.landOnPlayerLocked(r.cast(heal(100)), r.p, r.sess, r.p, r.t0)
 		}, []int{6}, nil},

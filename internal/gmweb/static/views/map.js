@@ -608,7 +608,7 @@ export async function render(box, [worldSeg, focusSeg, modeSeg]) {
     try {
       const out = await op('map_camp', { camp: c.key });
       mount(loot, out.loot.length ? h('div', null, ...out.loot.map((t) => h('div', null,
-        `${t.table}: ${t.chance}% a kill × ${t.rolls}, ${t.count} items at level ${out.level}` + (t.items.length ? ` (${t.items.join(', ')}${t.count > t.items.length ? ', …' : ''})` : '')))) : 'No loot table is bound to its creatures.');
+        `${t.table}: ${t.chances && t.chances.length ? `rolls at ${t.chances.map((p) => `${p}%`).join(', ')} a kill` : `${t.chance}% a kill × ${t.rolls}`}, ${t.count} items at level ${out.level}` + (t.items.length ? ` (${t.items.join(', ')}${t.count > t.items.length ? ', …' : ''})` : '')))) : 'No loot table is bound to its creatures.');
     } catch (err) { mount(loot, err.message); }
   }
 

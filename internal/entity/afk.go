@@ -29,10 +29,13 @@ import (
 // carries its forms, so a name typed or sent back with it finds the character.
 //
 // It ends on its own at the player's next sign of life: a typed line other
-// than /afk (handlers/afk.go), an attack press (attack.go, duel.go, pvp.go), a
-// cast begun (cast.go), or a 0x40 report more than afkMoveMost from where it
-// began (clientupdate.go; a server-side move, a GM's summon, takes the anchor
-// with it: afkMovedLocked). It is in no row: a logout ends it; a takeover (the
+// than /afk (handlers/afk.go), an attack press (attack.go, duel.go, pvp.go),
+// or a 0x40 report more than afkMoveMost from where it began (clientupdate.go;
+// a server-side move, a GM's summon, takes the anchor with it:
+// afkMovedLocked). A cast is none (jibrish, 2026-12-08: "make it so autocast
+// doesn't break /afk"): the client's auto-cast uses a quick bar's abilities
+// through the same 0x0032 a press sends, so the server cannot tell them apart,
+// and a cast begun leaves the tag up. It is in no row: a logout ends it; a takeover (the
 // same Player) and a keep restart (keep.go, the anchor and message with it)
 // keep it.
 
@@ -151,7 +154,7 @@ func (w *World) AFKActive(sess *session.Session, why string) bool {
 	return true
 }
 
-// afkActiveLocked is a sign of life from p (an attack press, a cast): an away
+// afkActiveLocked is a sign of life from p (an attack press): an away
 // tag ends, the player told.
 func (w *World) afkActiveLocked(p *Player, why string) {
 	if p == nil || !p.afk.on {

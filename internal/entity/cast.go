@@ -934,7 +934,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	}
 	w.pvpCastBegunLocked(p, &spell, targets, now) // pvp.go: an attack given
 	w.breakInvisLocked(p, "a spell cast")         // invis.go
-	w.afkActiveLocked(p, "a cast")                // afk.go
+	// no sign of life for an away tag: the client's auto-cast sends the casts a press does (afk.go)
 	if spell.Def.Harmful {
 		w.foodHostileLocked(p, "a harmful spell")    // consumable.go: a hostile act ends food and drink
 		w.breakBoardWolfLocked(p, "a harmful spell") // boardwolf.go

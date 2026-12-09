@@ -162,8 +162,9 @@ func TestAFKEndsOnAMove(t *testing.T) {
 	}
 }
 
-// An attack press and a cast end it.
-func TestAFKEndsOnAnAttackAndACast(t *testing.T) {
+// An attack press ends it; a cast does not (the client's auto-cast sends the
+// casts a press does: afk.go).
+func TestAFKEndsOnAnAttackNotACast(t *testing.T) {
 	f := newFight(t)
 	f.w.AFKAsk(f.sess, AFKWantOn, "")
 	f.w.StopAttackOnRetarget(f.sess, f.npcID)
@@ -183,8 +184,8 @@ func TestAFKEndsOnAnAttackAndACast(t *testing.T) {
 	if !c.w.StartCast(c.sess, minorHeal(), c.me, c.at(0)) {
 		t.Fatal("no cast")
 	}
-	if c.p.AFK() {
-		t.Fatal("a cast left it on")
+	if !c.p.AFK() || c.p.ShownName() != AFKTag+c.p.Name {
+		t.Fatalf("a cast took it down: %v %q", c.p.AFK(), c.p.ShownName())
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 // (itemascended), one on a loot table whose name starts with "boss ", "raid", "dungeon ",
 // "heroic" or "epic ", or holds "ascended", nor any of patternids 965000-999999. An epic heirloom
 // keeps the 49 path epic's figures (heirloom.go). The stats' share still tops out at 49: 40 HP,
-// 40 power and, by the rank, 10 to 20 of each stat (heirloomStatRanks). Past 49 an armour or jewellery piece keeps its AC of 49 (the rank's AC is all
+// 40 power and, by the rank, 10 to 16 of each stat (heirloomStatRanks). Past 49 an armour or jewellery piece keeps its AC of 49 (the rank's AC is all
 // that raises it), its PoT and HoT never fall, a one-hander keeps its figures of 49, and table
 // heirloomweapon sets a weapon's damage and HoT by its figures' level (bestAt).
 // A merc's heirlooms take its owner's rank (ViewForOwner).

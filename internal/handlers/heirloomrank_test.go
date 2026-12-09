@@ -52,8 +52,8 @@ func TestHeirloomRankRaisesTheCap(t *testing.T) {
 	if b := got[hlBlade]; val(b.AC) != 0 {
 		t.Errorf("the blade took rank AC: %d", val(b.AC))
 	}
-	if h := got[hlHelm]; val(h.Str) != 15 {
-		t.Errorf("rank 3's share past 49: STR %d, want 15", val(h.Str))
+	if h := got[hlHelm]; val(h.Str) != 13 {
+		t.Errorf("rank 3's share past 49: STR %d, want 13", val(h.Str))
 	}
 	// a level 50 with rank 3: the cap is its level (the helm of 49 the best it may wear)
 	f.h.Note(f.sid, 0, 0, 50)
@@ -184,12 +184,12 @@ func TestHeirloomRankNeverLowersOrStrays(t *testing.T) {
 	}
 }
 
-// Each of the seven stats climbs from 10 to 20 with the rank, by its wearer's level's share, on armour
-// and on a weapon; hit points and power stay 40. The control is rank 0: 10 of each.
+// Each of the seven stats climbs from 10 to 16 with the rank, one a rank, by its wearer's level's share,
+// on armour and on a weapon; hit points and power stay 40. The control is rank 0: 10 of each.
 func TestHeirloomRankRaisesTheStats(t *testing.T) {
 	for _, c := range []struct{ level, rank, stat, pool int }{
-		{60, 0, 10, 40}, {60, 1, 12, 40}, {60, 2, 13, 40}, {60, 3, 15, 40}, {60, 4, 17, 40}, {60, 5, 18, 40},
-		{60, 6, 20, 40}, {49, 6, 20, 40}, {20, 0, 5, 17}, {20, 6, 9, 17}, {1, 6, 1, 1}, {60, 9, 20, 40}, {60, -1, 10, 40},
+		{60, 0, 10, 40}, {60, 1, 11, 40}, {60, 2, 12, 40}, {60, 3, 13, 40}, {60, 4, 14, 40}, {60, 5, 15, 40},
+		{60, 6, 16, 40}, {49, 6, 16, 40}, {20, 0, 5, 17}, {20, 6, 7, 17}, {1, 6, 1, 1}, {60, 9, 16, 40}, {60, -1, 10, 40},
 	} {
 		var p database.ItemPatternRecord
 		heirloomStats(&p, c.level, c.rank)
@@ -205,7 +205,7 @@ func TestHeirloomRankRaisesTheStats(t *testing.T) {
 	f := newHeirloomFixture(t)
 	SetHeirloomMarks(true)
 	t.Cleanup(func() { SetHeirloomMarks(false) })
-	for rank, want := range map[int]int{0: 10, 6: 20} {
+	for rank, want := range map[int]int{0: 10, 6: 16} {
 		f.h.Note(f.sid, 0, 0, 60)
 		f.h.SetRank(f.sid, rank)
 		got := f.held()
@@ -224,11 +224,11 @@ func TestKeeperRankWords(t *testing.T) {
 		start                    string
 		has                      []string
 	}{
-		{20, 1, 50, 50, "Each piece of your heirloom armour gains 50 AC now. Each heirloom's stats go up to 12,",
+		{20, 1, 50, 50, "Each piece of your heirloom armour gains 50 AC now. Each heirloom's stats go up to 11,",
 			[]string{"give 1 of each resist", "Your heirlooms grow with you up to level 50."}},
-		{60, 2, 3, 53, "Each piece of your heirloom armour gains 3 AC now (53 from your rank in all). Each heirloom's stats go up to 13,",
+		{60, 2, 3, 53, "Each piece of your heirloom armour gains 3 AC now (53 from your rank in all). Each heirloom's stats go up to 12,",
 			[]string{"give 3 of each resist", "Your heirlooms are now of level 51.", "Every character on your account has this rank."}},
-		{60, 2, 0, 0, "Each heirloom's stats go up to 13,", []string{"Your heirlooms are now of level 51.", "next login"}},
+		{60, 2, 0, 0, "Each heirloom's stats go up to 12,", []string{"Your heirlooms are now of level 51.", "next login"}},
 	} {
 		got := keeperRankWords(c.level, c.rank, c.gain, c.total)
 		if !strings.HasPrefix(got, c.start) {
@@ -254,12 +254,12 @@ func TestKeeperRankQuestion(t *testing.T) {
 		}
 	}
 	want := []string{
-		"Heirloom Rank 1, to level 50: armour +50 AC each, stats to 12, ring/wrist/neck/belt resists to 1. Spend 150 of 783 marks?",
-		"Heirloom Rank 2, to level 51: armour +3 AC each, stats to 13, ring/wrist/neck/belt resists to 3. Spend 300 of 783 marks?",
-		"Heirloom Rank 3, to level 52: armour +3 AC each, stats to 15, ring/wrist/neck/belt resists to 4. Spend 600 of 783 marks?",
-		"Heirloom Rank 4, to level 53: armour +5 AC each, stats to 17, ring/wrist/neck/belt resists to 5. Spend 700 of 783 marks?",
-		"Heirloom Rank 5, to level 54: armour +8 AC each, stats to 18, ring/wrist/neck/belt resists to 7. Spend 900 of 783 marks?",
-		"Heirloom Rank 6, to level 55: armour +11 AC each, stats to 20, ring/wrist/neck/belt resists to 8. Spend 1,000 of 783 marks?",
+		"Heirloom Rank 1, to level 50: armour +50 AC each, stats to 11, ring/wrist/neck/belt resists to 1. Spend 150 of 783 marks?",
+		"Heirloom Rank 2, to level 51: armour +3 AC each, stats to 12, ring/wrist/neck/belt resists to 3. Spend 300 of 783 marks?",
+		"Heirloom Rank 3, to level 52: armour +3 AC each, stats to 13, ring/wrist/neck/belt resists to 4. Spend 600 of 783 marks?",
+		"Heirloom Rank 4, to level 53: armour +5 AC each, stats to 14, ring/wrist/neck/belt resists to 5. Spend 700 of 783 marks?",
+		"Heirloom Rank 5, to level 54: armour +8 AC each, stats to 15, ring/wrist/neck/belt resists to 7. Spend 900 of 783 marks?",
+		"Heirloom Rank 6, to level 55: armour +11 AC each, stats to 16, ring/wrist/neck/belt resists to 8. Spend 1,000 of 783 marks?",
 	}
 	for i := range totals {
 		rank := i + 1

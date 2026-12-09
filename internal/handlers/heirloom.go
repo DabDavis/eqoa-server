@@ -298,9 +298,10 @@ const (
 )
 
 // heirloomStatRanks is the top of each stat by the wearer's Heirloom Rank (0-6): heirloomStatTop with
-// none, 20 at the highest (jibrish, 2026-11-29: "scale up to 20 at max upgrade rank"). As the rank's
-// AC and resists, it counts at every level, by heirloomShare. Hit points and power do not change.
-var heirloomStatRanks = [HeirloomRankMost + 1]int{heirloomStatTop, 12, 13, 15, 17, 18, 20}
+// none, then one more a rank, 16 at the highest (jibrish, 2026-12-09: "have them give +1 to all per
+// level, capping at 16"; it was 12, 13, 15, 17, 18 and 20 from 2026-11-29). As the rank's AC and
+// resists, it counts at every level, by heirloomShare. Hit points and power do not change.
+var heirloomStatRanks = [HeirloomRankMost + 1]int{heirloomStatTop, 11, 12, 13, 14, 15, 16}
 
 // heirloomShare is top's share at the wearer's level: top at heirloomTopLevel
 // and over, rounded up below it.

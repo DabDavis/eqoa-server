@@ -160,7 +160,11 @@
       flex: 1;
       background: #0e151a;
     }
-    canvas {
+    #movie {
+      object-fit: contain;
+      background: black;
+    }
+    canvas, #movie {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -413,12 +417,14 @@
         <div class="stageHead">
           <h1 id="heading"></h1>
           <div class="views" aria-label="View">
-            <button id="camera" aria-pressed="false" hidden>Camera</button
+            <button id="film" aria-pressed="false" hidden>Game render</button
+            ><button id="camera" aria-pressed="false" hidden>Camera</button
             ><button id="plan" aria-pressed="true">Plan</button
             ><button id="elevation" aria-pressed="false">Elevation</button>
           </div>
         </div>
         <div class="plot">
+          <video id="movie" hidden muted playsinline preload="auto" aria-label="Rendered cutscene"></video>
           <canvas id="arena" aria-label="Perspective preview of arena collision geometry" hidden></canvas
           ><span class="cameraCaption" id="cameraCaption" hidden>Arena collision</span
           ><span class="cameraTitle" id="cameraTitle" hidden></span
@@ -471,6 +477,7 @@
     <p id="status" role="status"></p>
   </main>
   <script type="application/octet-stream" id="geometry"></script>
+  <script type="application/octet-stream" id="footage"></script>
   <script src="arena.js"></script>
   <script type="application/json" id="initial">
     null
@@ -513,6 +520,24 @@
       $("camera").hidden = false;
       view = "camera";
     }
+    const movie = $("movie");
+    const footage = $("footage").textContent.trim();
+    if (footage) {
+      movie.src = "data:video/mp4;base64," + footage;
+      views.unshift("film");
+      $("film").hidden = false;
+      view = "film";
+    }
+    function discardRender() {
+      if ($("film").hidden) return;
+      $("film").hidden = true;
+      if (view === "film") $(perspective ? "camera" : "plan").click();
+    }
+    movie.onerror = () => {
+      stop();
+      discardRender();
+      note("This browser could not play the embedded MP4.");
+    };
     const duration = () => scene.frames.at(-1).at_ms;
     const secs = (ms) => (ms / 1000).toFixed(2);
     const note = (msg) => {
@@ -579,6 +604,7 @@
         change(copy);
         valid(copy);
         scene = copy;
+        discardRender();
         selected = next;
         dirty = true;
         if (jump) time = scene.frames[selected].at_ms;
@@ -590,6 +616,7 @@
     }
     function stop() {
       cancelAnimationFrame(animation);
+      movie.pause();
       playing = false;
       $("play").textContent = "Play";
     }
@@ -652,13 +679,18 @@
         w = plot.clientWidth,
         h = plot.clientHeight;
       if (!w || !h) return;
-      const camera = view === "camera";
+      const camera = view === "camera", film = view === "film";
+      movie.hidden = !film;
       $("arena").hidden = !camera;
-      $("plot").hidden = camera;
-      $("legend").hidden = camera;
+      $("plot").hidden = camera || film;
+      $("legend").hidden = camera || film;
       plot.classList.toggle("camera", camera);
       $("cameraCaption").hidden = !camera;
       $("cameraTitle").hidden = !camera || time < scene.title_at_ms;
+      if (film) {
+        if (!playing && Math.abs(movie.currentTime * 1000 - time) > 2) movie.currentTime = time / 1000;
+        return;
+      }
       if (camera) {
         $("cameraTitle").textContent = scene.title;
         $("cameraTitle").style.opacity = Math.max(
@@ -800,6 +832,15 @@
         return;
       }
       if (time >= duration()) time = 0;
+      if (view === "film") {
+        movie.currentTime = time / 1000;
+        movie.play().catch(() => {
+          if (view === "film" && playing) {
+            stop();
+            note("The rendered video could not start.");
+          }
+        });
+      }
       playing = true;
       $("play").textContent = "Pause";
       last = performance.now();
@@ -807,7 +848,9 @@
     };
     function tick(now) {
       if (!playing) return;
-      time = Math.min(duration(), time + now - last);
+      time = view === "film"
+        ? (movie.ended ? duration() : Math.min(duration(), movie.currentTime * 1000))
+        : Math.min(duration(), time + now - last);
       last = now;
       draw();
       if (time >= duration()) stop();
@@ -816,6 +859,7 @@
     for (const v of views) {
       $(v).setAttribute("aria-pressed", String(v === view));
       $(v).onclick = () => {
+        stop();
         view = v;
         for (const k of views) $(k).setAttribute("aria-pressed", String(k === view));
         draw();
@@ -825,6 +869,7 @@
       valid(s);
       stop();
       scene = s;
+      discardRender();
       selected = 0;
       time = 0;
       filename = name;

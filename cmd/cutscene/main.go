@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -30,14 +31,19 @@ func main() {
 	client := flag.String("render", "", "render an animated PNG with this native eqoa client")
 	arena := flag.String("arena", "", "client world file for rendering, such as WORLD20.ESF")
 	zone := flag.Int("zone", 0, "index of the arena zone in the client world file")
+	preset := flag.String("preset", "ultra", "native renderer graphics profile: ultra or current")
+	footage := flag.String("footage", "", "embed this scene's rendered MP4 as the studio's playback view")
 	flag.Parse()
-	if err := run(*scene, *out, *check, *dir, *world, movieOptions{*client, *arena, *zone}); err != nil {
+	if err := run(*scene, *out, *check, *dir, *world, movieOptions{client: *client, arena: *arena, zone: *zone, preset: *preset, footage: *footage}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
 func run(path, out string, check bool, dir string, world int, movie movieOptions) error {
+	if movie.footage != "" && (path == "" || check || movie.client != "") {
+		return fmt.Errorf("-footage needs a scene and an editor output")
+	}
 	var mesh string
 	var scene *cutscene.Scene
 	var err error
@@ -89,6 +95,19 @@ func run(path, out string, check bool, dir string, world int, movie movieOptions
 	page, err = embedData(page, "geometry", []byte(mesh))
 	if err != nil {
 		return err
+	}
+	if movie.footage != "" {
+		video, err := os.ReadFile(movie.footage)
+		if err != nil {
+			return err
+		}
+		if len(video) < 12 || string(video[4:8]) != "ftyp" {
+			return fmt.Errorf("-footage must be an MP4 file")
+		}
+		page, err = embedData(page, "footage", []byte(base64.StdEncoding.EncodeToString(video)))
+		if err != nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(out, page, 0644); err != nil {
 		return err

@@ -21,13 +21,24 @@ Supplying baked ground adds a **Camera** view of the arena’s collision geometr
 go run ./cmd/cutscene -scene tools/cutscenes/icetomb.json -check -ground /path/to/baked/ground -world 20
 ```
 
-### Preview with game art
+### Render with the game client
 
-To render a portable animated PNG, point the tool at the updated native game client. Set `EQOA_ISO` to your local disc and, for a custom world, `EQOA_WORLDS_DIR` to the folder containing the built ESF. Select the zone containing the arena. On Windows, the exporter can retry with OpenGL after a driver crash. To select it directly, set `WGPU_BACKEND=gl`. The renderer uses the game client’s camera interpolation, letterbox, and title font. Encounter creatures appear when the server runs the fight.
+Point the tool at the native game client. Set `EQOA_ISO` to your local disc and `EQOA_WORLDS_DIR` to the folder with the built ESF for a custom world. The default export is a 1280 × 720 animated PNG at 30 frames per second. It uses the game's Ultra preset for this capture, with the local profile's Dark Places, field of view and brightness. Use `EQOA_CONFIG` to select a profile and `EQOA_HOUR` to choose a time of day.
+
+Ultra requires a GPU with ray tracing and traced light. On Windows the exporter selects Vulkan by default. The export log identifies the GPU, active lighting features and visible lamps. If you want to render with the graphics settings saved in the local profile, pass `-preset current`. These choices apply to the exporter. In the game, each player sees the camera through their own renderer, including encounter actors when the server spawns them.
 
 ```sh
 go run ./cmd/cutscene -scene tools/cutscenes/icetomb.json -render /path/to/eqoa -arena WORLD20.ESF -zone 0 -out tomb-preview.png
 ```
+
+To distribute a single-file studio with a playable **Game render** view, encode the exported animation as MP4 and pair it with the scene when building the editor.
+
+```sh
+ffmpeg -ignore_loop 1 -i tomb-preview.png -r 30 -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart tomb-preview.mp4
+go run ./cmd/cutscene -scene tools/cutscenes/icetomb.json -footage tomb-preview.mp4 -ground /path/to/baked/ground -world 20 -out tomb-studio.html
+```
+
+Play and scrub the render to review the lighting and title. Editing a mark or the fight title switches to the editable views. Render the revised scene again to update the film.
 
 ## Bind a scene to an instance
 
@@ -44,6 +55,6 @@ Each capable player starts when their own destination and HUD are ready. The ser
 
 Leaving releases the slot. A stuck load expires after two minutes. Once playback starts, its timeout is the authored duration plus 15 seconds. A first-time entrant arriving after a pull has begun waits outside until combat ends. Players can skip with Escape, Start, Triangle or the on-screen **Skip** control.
 
-## Tomb of the Unknown King
+## The Named King
 
 The example uses the `icetomb` entrance on the upper floor, cuts to the ramp, then rounds a lower-floor obstruction and settles on the intended king position. The full sequence runs 15.8 seconds and the title appears at 11.2 seconds. The final look point is based on the original king location. Check it against the encounter actor when placed. Camera coordinates are independent of the boss spawn and the dungeon recipe.

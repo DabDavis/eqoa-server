@@ -780,6 +780,32 @@ func TestDuelPet(t *testing.T) {
 	}
 }
 
+// A charmed pet told to attack the opponent fights the duel as a summoned one
+// does (Heirloom petition 4322: it stood still).
+func TestDuelCharmedPetAttacks(t *testing.T) {
+	d := newDuelists(t)
+	d.start(t)
+	pet := &NPC{ServerID: 4004, Name: "Charmed", Level: 30, HP: 400, MaxHP: 400, Owner: d.a.ServerID, X: 101, Y: 10, Z: 101, Charm: &charmHold{}}
+	d.w.NPCs[pet.ServerID] = pet
+	if d.w.pets == nil {
+		d.w.pets = make(map[EntityID]*petState)
+	}
+	ps := &petState{owner: d.a, npc: pet, stance: petPassive, last: d.at(time.Second)}
+	d.w.pets[d.a.ServerID] = ps
+	d.w.mu.Lock()
+	defer d.w.mu.Unlock()
+	if !d.w.duelPetCommandLocked(ps, d.b) {
+		t.Fatal("the attack at the opponent was not the duel's")
+	}
+	before := d.b.HP
+	for x := 2 * time.Second; x < 8*time.Second; x += 100 * time.Millisecond {
+		d.w.duelPetLocked(ps, 0.1, d.at(x))
+	}
+	if d.b.HP >= before {
+		t.Fatalf("the charmed pet left the opponent at %d of %d", d.b.HP, before)
+	}
+}
+
 // A wager named in the challenge (a client without the live window): the box
 // says it, both stake it as the fight begins, and the winner is paid both;
 // a draw gives each its own back; a challenger or a challenged short of it is

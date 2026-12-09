@@ -132,6 +132,14 @@ CREATE TABLE IF NOT EXISTS charquestpointers (
 	at       TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (serverid, questid)
 );
+CREATE TABLE IF NOT EXISTS charquestresume (
+	serverid INTEGER NOT NULL,
+	questid  INTEGER NOT NULL,
+	step     INTEGER NOT NULL DEFAULT 0,
+	picks    TEXT NOT NULL DEFAULT '',
+	at       TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (serverid, questid)
+);
 `
 
 // initQuests moves Return Home's quest tables aside and makes the quest

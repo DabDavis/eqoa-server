@@ -57,6 +57,13 @@ package entity
 // a player's place, its fights, its reach, who sees it, uses it), and when
 // the client keeps it up, or crosses a wall at all, moves the client back
 // there with a teleport (0x00B2, which CLIENT's Respawn answers with 0x0049).
+// "speed" holds the speed rule as "enforce" does and logs every other rule
+// as "log" does: a client whose clock runs fast (a speed hack such as
+// OpenSpeedy, which speeds the program's own clock, so its walk runs and
+// its reports come that many times as often) never outruns its speed, while
+// the rules of the ground and the air, which still meet honest players now
+// and then, move no one. Whatever the mode (but off), a client that sends
+// its reports faster than its clock allows is logged ("MOVECHECK clock").
 // A server move (a login, a teleport, a coach, a gate, a respawn, a GM's
 // goto) is the server's own: the reports from before the client heard of it
 // are dropped until one comes from where the server put it.
@@ -81,6 +88,7 @@ const (
 	MoveCheckOff     MoveCheckMode = iota // every report taken, unjudged (as before)
 	MoveCheckLog                          // every report taken; what would not be is logged
 	MoveCheckEnforce                      // a report not believed is not taken; the client is moved back
+	MoveCheckSpeed                        // the speed rule as enforce holds it; the other rules logged, as log
 )
 
 func (m MoveCheckMode) String() string {
@@ -89,6 +97,8 @@ func (m MoveCheckMode) String() string {
 		return "off"
 	case MoveCheckEnforce:
 		return "enforce"
+	case MoveCheckSpeed:
+		return "speed"
 	}
 	return "log"
 }
@@ -102,8 +112,10 @@ func ParseMoveCheckMode(s string) (MoveCheckMode, error) {
 		return MoveCheckLog, nil
 	case "enforce", "on":
 		return MoveCheckEnforce, nil
+	case "speed":
+		return MoveCheckSpeed, nil
 	}
-	return MoveCheckLog, fmt.Errorf("movecheck %q: off, log or enforce", s)
+	return MoveCheckLog, fmt.Errorf("movecheck %q: off, log, speed or enforce", s)
 }
 
 var moveCheckMode atomic.Int32
@@ -174,6 +186,18 @@ const (
 	mcSnapSilence         = 3 * time.Second // no report for this long: the next are held to where it was
 	mcSnapWindow          = 2 * time.Second // for this long after the first report back
 	mcLogEvery            = 2 * time.Second
+
+	// The client's clock: a client sends its 0x40 once each m_p07578 of its
+	// own clock (100 VITimer ticks, 101.7 ms; no server sends 0x07B2 to
+	// change it), on the first frame after, so at most mcReportsMax a second
+	// whatever its frame rate. One that sends more, over mcRateWindow of
+	// the server's clock, has a clock that runs fast (OpenSpeedy, Cheat
+	// Engine's speed hack, an emulator's turbo), and its walk runs as fast
+	// with it. Over mcRateOver times as many is logged (a stalled link's
+	// bunch, at most a few seconds' worth in a window, stays under it).
+	mcReportsMax = 1 / 0.1017
+	mcRateWindow = 20 * time.Second
+	mcRateOver   = 1.5
 
 	// A body in something placed (the owner, 2026-11-18: a player in the
 	// rock by Noroxus; ground/embed.go): the walk keeps a 0.6 ball round the
@@ -257,6 +281,14 @@ type moveState struct {
 	snapSilent          time.Duration
 	snapX, snapY, snapZ float32
 	snapping            bool
+
+	// the client's clock (mcReportsMax): reports counted since rateFrom (a
+	// time ahead of now while a silence's bunch comes in, not counted), and
+	// the last window whose count said its clock ran fast, and how fast
+	rateFrom  time.Time
+	rateN     int
+	clockFast float64
+	clockAt   time.Time
 }
 
 // serverMovedLocked: the player stands where the server put it, and the
@@ -300,6 +332,7 @@ type judgement struct {
 	why               string // "" believed
 	severe            bool   // a fault no client on its own makes even once
 	slow              bool   // too fast, and nothing else: the place it may have reached is taken
+	fast              bool   // too fast, whatever else (speed mode slows it all the same)
 	sx, sy, sz        float32
 	ahead             float32 // how far the report is past it
 	held, wet, judged bool    // the place stands, swims, and the server knows
@@ -331,6 +364,7 @@ func (w *World) judgeMoveLocked(p *Player, u *ClientUpdate, now time.Time) (take
 		silent = now.Sub(st.heard)
 	}
 	st.heard = now
+	w.clockRateLocked(p, st, now, silent)
 	world := p.World
 	if u.HasWorld && u.World != world {
 		// a report from another world: from before a world change the
@@ -406,11 +440,20 @@ func (w *World) judgeMoveLocked(p *Player, u *ClientUpdate, now time.Time) (take
 		return w.stuckLocked(p, st, u, now, j), nil
 	}
 	st.why = j.why
-	if mode == MoveCheckLog {
-		w.moveLogLocked(p, now, j.why, u, "taken (log mode)", false)
+	if mode == MoveCheckLog || (mode == MoveCheckSpeed && !j.fast) {
+		w.moveLogLocked(p, now, j.why, u, "taken ("+mode.String()+" mode)", false)
 		st.take(u.Y, now, j)
 		st.bad = 0
 		return w.stuckLocked(p, st, u, now, j), nil
+	}
+	if mode == MoveCheckSpeed && !j.slow {
+		// too fast and something else besides (a jump, the air, a wall):
+		// the speed is held all the same, the rest only logged
+		if !strings.HasPrefix(j.why, "jumped") {
+			j.why = fmt.Sprintf("too fast (%.1f, %.1f allowed) and %s", j.cost, j.credit, j.why)
+		}
+		w.slowPlaceLocked(p, st, u, &j)
+		st.why = j.why
 	}
 	if j.slow {
 		// too fast and nothing else: the place it may have reached on its
@@ -516,6 +559,12 @@ func (w *World) judgeLocked(p *Player, st *moveState, u *ClientUpdate, now time.
 	// worth (the reports' timing as they reach the server)
 	v := st.speed(p, now) * mcSlack
 	gap := float32(min(5, max(2, dt)))
+	if !st.snapAt.IsZero() && now.Sub(st.snapAt) <= mcSnapWindow {
+		// a silence's reports (snapback's window, entry 1623): what it ran
+		// while unheard counts here as the snapback's reach counts it (the
+		// owner, 2026-11-22), so the speed allows the bunch the snapback took
+		gap = max(gap, float32(st.snapSilent.Seconds()+now.Sub(st.snapAt).Seconds()+1))
+	}
 	j.credit = min(v*gap+mcBurst, st.credit+v*float32(dt))
 	j.cost = dh
 	if j.wet || st.wet {
@@ -525,10 +574,11 @@ func (w *World) judgeLocked(p *Player, st *moveState, u *ClientUpdate, now time.
 	if j.cost > 3*j.credit+5+mcDiverge {
 		// a jump no client makes on its way anywhere: not a place
 		j.why = fmt.Sprintf("jumped %.1f in %.2f s, %.1f allowed at speed %.2f", j.cost, dt, j.credit, v/mcSlack)
-		j.severe = true
+		j.severe, j.fast = true, true
 		return j
 	}
 	fast := j.cost > j.credit+0.05
+	j.fast = fast
 	if fast {
 		j.why = fmt.Sprintf("too fast: %.1f in %.2f s, %.1f allowed at speed %.2f", j.cost, dt, j.credit, v/mcSlack)
 	}
@@ -598,21 +648,62 @@ func (w *World) judgeLocked(p *Player, st *moveState, u *ClientUpdate, now time.
 		}
 	}
 	if fast {
-		// the place it may have reached on its way there, on the floor
-		// there if there is one near
-		f := max(0, j.credit) / j.cost
-		j.slow = true
-		j.sx, j.sy, j.sz = st.x+dx*f, st.y+dy*f, st.z+dz*f
-		j.ahead = j.cost - max(0, j.credit)
-		if mg, ok := w.ground.(MoveGround); ok && j.judged {
-			if y, ok := mg.Support(world, j.sx, j.sy, j.sz, 1.5, 3); ok {
-				j.sy = y
-			}
-			j.held, j.wet, _ = w.heldLocked(world, j.sx, j.sy, j.sz)
-		}
-		j.cost = j.credit
+		w.slowPlaceLocked(p, st, u, &j)
 	}
 	return j
+}
+
+// slowPlaceLocked makes a too fast judgement a slow one: the place the
+// report may have reached on its way there at its speed, on the floor there
+// if there is one near, and how far the report is past it. Must be called
+// with the lock held.
+func (w *World) slowPlaceLocked(p *Player, st *moveState, u *ClientUpdate, j *judgement) {
+	dx, dy, dz := u.X-st.x, u.Y-st.y, u.Z-st.z
+	f := float32(0)
+	if j.cost > 0 {
+		f = min(1, max(0, j.credit)/j.cost)
+	}
+	j.slow = true
+	j.sx, j.sy, j.sz = st.x+dx*f, st.y+dy*f, st.z+dz*f
+	j.ahead = j.cost - max(0, j.credit)
+	if mg, ok := w.ground.(MoveGround); ok && j.judged {
+		if y, ok := mg.Support(p.World, j.sx, j.sy, j.sz, 1.5, 3); ok {
+			j.sy = y
+		}
+		j.held, j.wet, _ = w.heldLocked(p.World, j.sx, j.sy, j.sz)
+	}
+	j.cost = j.credit
+}
+
+// clockRateLocked counts a client's reports against the server's clock
+// (mcReportsMax): over mcRateWindow, more than mcRateOver times as many as
+// its clock allows is a clock that runs fast, logged ("MOVECHECK clock")
+// and kept for #movecheck. A silence's bunch (a stalled link's reports,
+// buffered) is not counted: the window starts again once it is in. Must be
+// called with the lock held.
+func (w *World) clockRateLocked(p *Player, st *moveState, now time.Time, silent time.Duration) {
+	if silent >= mcSnapSilence || st.rateFrom.IsZero() {
+		st.rateFrom, st.rateN = now, 0
+		if silent >= mcSnapSilence {
+			st.rateFrom = now.Add(mcSnapWindow)
+		}
+		return
+	}
+	if now.Before(st.rateFrom) {
+		return
+	}
+	st.rateN++
+	span := now.Sub(st.rateFrom)
+	if span < mcRateWindow {
+		return
+	}
+	rate := float64(st.rateN) / span.Seconds()
+	if rate > mcReportsMax*mcRateOver {
+		st.clockFast, st.clockAt = rate/mcReportsMax, now
+		log.Printf("MOVECHECK clock: %s sent %d reports in %.1f s, %.1f a second, where a client sends at most %.1f (one each 101.7 ms of its own clock): its clock runs %.1f times as fast as it should (a speed hack such as OpenSpeedy)",
+			p.Name, st.rateN, span.Seconds(), rate, mcReportsMax, st.clockFast)
+	}
+	st.rateFrom, st.rateN = now, 0
 }
 
 // take moves the judge's state to a place taken (at height y): the speed's
@@ -923,7 +1014,8 @@ func (w *World) silentAirSystem(now time.Time) {
 }
 
 // MoveCheckSummary is a line for each player the check moved back in the
-// last few minutes: how many times, and the last fault.
+// last few minutes: how many times, and the last fault; and one for each
+// whose client's clock ran fast in them (clockRateLocked).
 func (w *World) MoveCheckSummary(now time.Time) []string {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -938,6 +1030,10 @@ func (w *World) MoveCheckSummary(now time.Time) []string {
 		}
 		if n > 0 {
 			out = append(out, fmt.Sprintf("%s: moved back %d times (last: %s)", p.Name, n, p.mv.why))
+		}
+		if p.mv.clockAt.After(cut) {
+			out = append(out, fmt.Sprintf("%s: its client's clock ran %.1f times as fast %.0f s ago (a speed hack)",
+				p.Name, p.mv.clockFast, now.Sub(p.mv.clockAt).Seconds()))
 		}
 	}
 	sort.Strings(out)

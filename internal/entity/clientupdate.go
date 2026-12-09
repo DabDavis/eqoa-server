@@ -207,7 +207,7 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 	switch {
 	case !take:
 		p.VelX, p.VelY, p.VelZ = 0, 0, 0
-	case u.HasVelocity && mode == MoveCheckEnforce:
+	case u.HasVelocity && (mode == MoveCheckEnforce || mode == MoveCheckSpeed):
 		// no faster than the speed it has: every client that sees it moves
 		// it along this between reports, and a creature chasing it leads it
 		v := u.Velocity

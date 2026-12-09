@@ -73,6 +73,11 @@ type takeCands struct {
 	quests                  map[int]cqKey
 	at                      time.Time
 	byGiver                 map[string][]*database.Quest
+	// filter is the map's quest filter it was made for (questmarksfilter.go),
+	// later the filter's quests to ask mayTakeAt of at their lowest levels
+	// (laterCandsLocked), in id order
+	filter uint8
+	later  []*database.Quest
 }
 
 // cqKey is what of a character's quest row the kept tests read.
@@ -98,18 +103,39 @@ func (q *QuestEngine) catIdentity() uintptr {
 // are kept (q.noTakeCache): every quest is to be asked. Must be called with
 // q.mu held.
 func (q *QuestEngine) takeCandsLocked(p *entity.Player, c *questChar, now time.Time) map[string][]*database.Quest {
+	k := q.takesLocked(p, c, now)
+	if k == nil {
+		return nil
+	}
+	return k.byGiver
+}
+
+// laterTakesLocked is the filter's quests to ask mayTakeAt of for later
+// (laterCandsLocked), kept with takeCands. Must be called with q.mu held.
+func (q *QuestEngine) laterTakesLocked(p *entity.Player, c *questChar, now time.Time) []*database.Quest {
+	if k := q.takesLocked(p, c, now); k != nil {
+		return k.later
+	}
+	return q.laterCandsLocked(p, c, c.marksFilter)
+}
+
+// takesLocked is the character's kept takeCands, made again when what they
+// were made from changed (the map's filter too); nil when none are kept
+// (q.noTakeCache). Must be called with q.mu held.
+func (q *QuestEngine) takesLocked(p *entity.Player, c *questChar, now time.Time) *takeCands {
 	if q.noTakeCache || p == nil || c == nil {
 		return nil
 	}
 	ign := q.cacheIgnore
 	if k := c.takes; k != nil && (k.cat == q.catIdentity() || ign&ignoreCatalog != 0) &&
 		(k.level == p.Level || ign&ignoreLevel != 0) && k.class == p.Class && k.race == p.Race && k.wre == entity.WireRace(p.Race) &&
-		now.Sub(k.at) < takeCandsMaxAge && now.Sub(k.at) >= 0 && (sameQuestRows(k.quests, c.quests) || ign&ignoreQuestRows != 0) {
-		return k.byGiver
+		now.Sub(k.at) < takeCandsMaxAge && now.Sub(k.at) >= 0 && (sameQuestRows(k.quests, c.quests) || ign&ignoreQuestRows != 0) &&
+		k.filter == c.marksFilter {
+		return k
 	}
 	markers := q.wereQuestsLocked().markerLine
 	k := &takeCands{cat: q.catIdentity(), level: p.Level, class: p.Class, race: p.Race, wre: entity.WireRace(p.Race), at: now,
-		quests: make(map[int]cqKey, len(c.quests)), byGiver: map[string][]*database.Quest{}}
+		quests: make(map[int]cqKey, len(c.quests)), byGiver: map[string][]*database.Quest{}, filter: c.marksFilter}
 	for id, cq := range c.quests {
 		k.quests[id] = cqKey{cq.Step, cq.Done}
 	}
@@ -120,8 +146,9 @@ func (q *QuestEngine) takeCandsLocked(p *entity.Player, c *questChar, now time.T
 			}
 		}
 	}
+	k.later = q.laterCandsLocked(p, c, c.marksFilter)
 	c.takes = k
-	return k.byGiver
+	return k
 }
 
 // sameQuestRows is whether the character's quest rows are the ones kept.
@@ -141,10 +168,18 @@ func sameQuestRows(kept map[int]cqKey, now map[int]*database.CharQuest) bool {
 // takeCands watches the inputs of (above), whatever else holds. Must be
 // called with q.mu held.
 func (q *QuestEngine) takeRefusedLocked(p *entity.Player, c *questChar, qu *database.Quest, markers map[int]string) bool {
+	return q.takeRefusedAtLocked(p, c, qu, markers, p.Level)
+}
+
+// takeRefusedAtLocked is takeRefusedLocked for the player at a level of its
+// own (mayTakeAtLocked's): at a quest's lowest, whether more than the level
+// refuses it (the map's filters' later quests, questmarksfilter.go). Must be
+// called with q.mu held.
+func (q *QuestEngine) takeRefusedAtLocked(p *entity.Player, c *questChar, qu *database.Quest, markers map[int]string, level int) bool {
 	switch {
 	case !qu.Enabled, qu.First() == nil:
 		return true
-	case qu.MinLevel > 0 && p.Level < qu.MinLevel, qu.MaxLevel > 0 && p.Level > qu.MaxLevel:
+	case qu.MinLevel > 0 && level < qu.MinLevel, qu.MaxLevel > 0 && level > qu.MaxLevel:
 		return true
 	case len(qu.Classes) > 0 && !containsInt(qu.Classes, p.Class):
 		return true

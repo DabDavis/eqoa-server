@@ -68,6 +68,7 @@ func decodeMarks(t *testing.T, b []byte) []questMark {
 				t.Fatalf("no flags for mark %d's quest %d", i, k)
 			}
 			out[i].quests[k].ability = b[0]&questFlagAbility != 0
+			out[i].quests[k].later = b[0]&questFlagLater != 0
 			b = b[1:]
 		}
 	}

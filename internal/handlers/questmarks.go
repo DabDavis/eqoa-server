@@ -50,6 +50,11 @@ import (
 //     nearest of every one that sells it, the item's name for the detail
 //     (questmarkssellers.go); once held, the hand-in NPC alone is marked.
 //
+// A client may answer with a filter (the map's quest filters,
+// questmarksfilter.go): its set is then the filter's quests alone, at any
+// level below the player's, and the next of each chain the player's level
+// keeps from it, flagged for later.
+//
 // A PS2 ignores the offer and is sent nothing. Each NPC's mark is at its spawn
 // (its nearest few when the name stands in more than one place); the marks
 // are worked out from the engine's own state every second for the clients
@@ -130,6 +135,9 @@ type markQuest struct {
 	// ability: the quest gives the player's class an ability (abilityFor),
 	// flagged after the set for a client to mark it apart (petition 2285)
 	ability bool
+	// later: a filter's quest the player's level alone keeps from it, to be
+	// taken at its lowest level (questmarksfilter.go), flagged after the set
+	later bool
 }
 
 // questText is a quest's words for the marks, made when the quests are read
@@ -174,10 +182,13 @@ func (t *questText) rewardsFor(class int) string {
 	return t.rewards
 }
 
-// buildQuestMarkersOffer is OpcodeQuestMarkers from the server: a u32, 1.
+// buildQuestMarkersOffer is OpcodeQuestMarkers from the server: a u32, 1 the
+// marks and questMarksOfferFilters (2) a filter taken in the answer
+// (questmarksfilter.go). A client before the filters reads the u32 and
+// leaves it.
 func buildQuestMarkersOffer() []byte {
 	return build(protocol.OpcodeQuestMarkers, 6, func(w *buffer.Writer) {
-		w.WriteUint32(1)
+		w.WriteUint32(1 | questMarksOfferFilters)
 	})
 }
 
@@ -206,35 +217,53 @@ func (h *QuestMarkersHandler) RegisterHandlers(r *Registry) {
 }
 
 // HandleQuestMarkers makes the client's answer its character's: a u32,
-// nonzero to be sent the marks, 0 to stop. Nothing is answered.
+// nonzero to be sent the marks, 0 to stop; its second byte the map's quest
+// filter (questmarksfilter.go: markFilter*, 0 every quest). Nothing is
+// answered.
 func (h *QuestMarkersHandler) HandleQuestMarkers(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 4 || h.world == nil {
 		log.Printf("QuestMarkers: short (%d bytes) from %s", len(data), sess.RemoteAddr())
 		return nil
 	}
-	on := qolAnswerFor(sess, binary.LittleEndian.Uint32(data[:4]) != 0)
+	v := binary.LittleEndian.Uint32(data[:4])
+	on := qolAnswerFor(sess, v != 0)
+	filter := uint8(v>>8) & markFiltersAll
 	p := h.world.SessionPlayer(sess)
 	q := Quests()
 	if p == nil || q == nil {
 		log.Printf("QuestMarkers: %s has no player in the world, or no quests run", sess.RemoteAddr())
 		return nil
 	}
-	q.SetMarkers(sess, p, on)
-	log.Printf("QuestMarkers: %s %s", p.Name, map[bool]string{true: "draws them", false: "stopped"}[on])
+	q.SetMarkersFiltered(sess, p, on, filter)
+	switch {
+	case on && filter != 0:
+		log.Printf("QuestMarkers: %s draws them, filter %#x", p.Name, filter)
+	default:
+		log.Printf("QuestMarkers: %s %s", p.Name, map[bool]string{true: "draws them", false: "stopped"}[on])
+	}
 	return nil
 }
 
-// SetMarkers makes the character's client have the marks (on) or stop (off);
-// on, its set goes out at once whatever was sent before.
+// SetMarkers makes the character's client have the marks (on) or stop (off),
+// every quest's; on, its set goes out at once whatever was sent before.
 func (q *QuestEngine) SetMarkers(sess *session.Session, p *entity.Player, on bool) {
+	q.SetMarkersFiltered(sess, p, on, 0)
+}
+
+// SetMarkersFiltered is SetMarkers with the map's quest filter
+// (questmarksfilter.go; 0 every quest).
+func (q *QuestEngine) SetMarkersFiltered(sess *session.Session, p *entity.Player, on bool, filter uint8) {
 	if q == nil || p == nil {
 		return
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	c := q.namedLocked(p.CharServerID, p.Name)
-	c.marksOn, c.marksSent = on, ""
+	c.marksOn, c.marksSent, c.marksFilter = on, "", filter&markFiltersAll
+	if !on {
+		c.marksFilter = 0
+	}
 	if on {
 		q.sendMarksLocked(sess, p, c)
 	}
@@ -406,9 +435,11 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 	}
 	var allow func(wayHop) bool // the way marks' trips the player may take, made at the first
+	// the map's quest filter (questmarksfilter.go): its quests alone
+	filter := c.marksFilter
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]
-		if qu == nil {
+		if qu == nil || !q.inFilterLocked(p, qu, filter) {
 			continue
 		}
 		// its step, or each of its group's not yet done (questanyorder.go)
@@ -518,8 +549,9 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		d := float32(-1)
 		for _, qu := range giverQuests(g) {
 			k := q.cat.foldedName(qu)
-			// a quest offered at a place is marked there (questplaceoffer.go)
-			if qu.OfferAt != nil || taken[k] || !markLevelNear(p.Level, qu.MinLevel) {
+			// a quest offered at a place is marked there (questplaceoffer.go);
+			// a filter's at any level below the player's
+			if qu.OfferAt != nil || taken[k] || filter == 0 && !markLevelNear(p.Level, qu.MinLevel) || !q.inFilterLocked(p, qu, filter) {
 				continue
 			}
 			if d < 0 {
@@ -549,15 +581,72 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		sort.SliceStable(takes, func(i, j int) bool { return c.timesDone(takes[i].ID) < c.timesDone(takes[j].ID) })
 		for _, qu := range takes {
 			t := q.texts[qu.ID]
-			addGiver(qu.Giver, markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer, detail: t.rewardsFor(p.Class), ability: t.abilityFor(p.Class)})
+			addGiver(qu.Giver, markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
 		}
 	}
 	// the quests offered at a place, at their places (questplaceoffer.go)
-	q.placeMarksLocked(look, p, c, taken, func(k string) bool { _, ok := byName[k]; return ok }, addAt)
+	q.placeMarksLocked(look, p, c, filter, taken, func(k string) bool { _, ok := byName[k]; return ok }, addAt)
+	// a filter's quests for later (questmarksfilter.go): those the player's
+	// level alone keeps from, a name once (none taken, finished or to take
+	// now), at its nearest giver or its place, after the quests to take now
+	if filter != 0 {
+		later := map[string]takeAt{}
+		for _, qu := range q.laterTakesLocked(p, c, now) {
+			k := q.cat.foldedName(qu)
+			if _, ok := byName[k]; ok || taken[k] {
+				continue
+			}
+			d := float32(-1)
+			if qu.OfferAt == nil {
+				d = giverDist(foldName(qu.Giver))
+			}
+			if b, seen := later[k]; seen && b.dist <= d {
+				continue
+			}
+			if q.mayTakeAtLocked(look, p, c, qu, qu.MinLevel) == "" {
+				later[k] = takeAt{qu, d}
+			}
+		}
+		var lates []*database.Quest
+		for _, b := range later {
+			lates = append(lates, b.qu)
+		}
+		sort.Slice(lates, func(i, j int) bool {
+			if lates[i].MinLevel != lates[j].MinLevel {
+				return lates[i].MinLevel < lates[j].MinLevel
+			}
+			return lates[i].ID < lates[j].ID
+		})
+		for _, qu := range lates {
+			t := q.texts[qu.ID]
+			if t == nil {
+				t = &questText{}
+			}
+			mq := markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class), later: true}
+			if pl := qu.OfferAt; pl != nil {
+				if pl.World < 0 || pl.World > 255 {
+					continue
+				}
+				name := strings.TrimSpace(qu.Giver)
+				if name == "" {
+					name = qu.Name
+				}
+				addAt(markTake, entity.NPCSpot{World: uint8(pl.World), X: pl.X, Z: pl.Z, Name: name}, mq)
+				continue
+			}
+			addGiver(qu.Giver, mq)
+		}
+	}
 	sort.SliceStable(marks, func(i, j int) bool {
 		a, b := marks[i], marks[j]
 		if (a.kind == markTake) != (b.kind == markTake) {
 			return a.kind != markTake
+		}
+		// a filter's: the marks of quests to take now before those for later
+		if a.laterOnly() != b.laterOnly() {
+			return !a.laterOnly()
 		}
 		if (a.dist < 0) != (b.dist < 0) {
 			return a.dist >= 0
@@ -572,6 +661,17 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		out[i] = *m
 	}
 	return out, true
+}
+
+// laterOnly is whether every quest on the mark is for later (a filter's,
+// questmarksfilter.go).
+func (m *questMark) laterOnly() bool {
+	for _, mq := range m.quests {
+		if !mq.later {
+			return false
+		}
+	}
+	return len(m.quests) > 0
 }
 
 // markSpot is a mark's place as the marks tell two apart: its world and its
@@ -626,8 +726,13 @@ func putText(b []byte, s string) []byte {
 
 // Quest flags, one u8 a quest after a set of marks or a tracker (petition
 // 2285): a client that reads them marks an ability quest apart; one that
-// does not stops reading at the set's end, as vanilla before them did.
-const questFlagAbility byte = 1
+// does not stops reading at the set's end, as vanilla before them did. A
+// filter's quest for later (questmarksfilter.go) has questFlagLater: its
+// lowest level is when it may be taken.
+const (
+	questFlagAbility byte = 1
+	questFlagLater   byte = 2
+)
 
 // questFlags is a quest's flags byte.
 func questFlags(ability bool) byte {
@@ -637,11 +742,21 @@ func questFlags(ability bool) byte {
 	return 0
 }
 
+// markFlags is a mark's quest's flags byte.
+func markFlags(mq markQuest) byte {
+	f := questFlags(mq.ability)
+	if mq.later {
+		f |= questFlagLater
+	}
+	return f
+}
+
 // encodeQuestMarks is OpcodeQuestMarkersData's body: a u8 count, then each
 // mark's u8 kind, u8 world, f32 x and z, the NPC's name and a u8 count of
 // quests, each its name, u8 lowest and highest levels, its line and its
 // detail (a text: a u8 byte count, then UTF-8); then, after the whole set,
-// each of its marks' quests' u8 flags in the same order (questFlagAbility).
+// each of its marks' quests' u8 flags in the same order (questFlagAbility,
+// questFlagLater).
 // Marks past maxMarksBytes (the flags in it) are left out.
 func encodeQuestMarks(marks []questMark) []byte {
 	out := []byte{0}
@@ -669,7 +784,7 @@ func encodeQuestMarks(marks []questMark) []byte {
 	out[0] = byte(n)
 	for _, m := range marks[:n] {
 		for _, mq := range m.quests {
-			out = append(out, questFlags(mq.ability))
+			out = append(out, markFlags(mq))
 		}
 	}
 	return out

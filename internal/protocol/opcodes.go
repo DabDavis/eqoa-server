@@ -388,9 +388,12 @@ const (
 
 	// OpcodeQuestMarkers is the quest marks a client draws on its map
 	// (handlers/questmarks.go): a u32 after the opcode, both ways, as
-	// OpcodePowerBars: the server offers it (1) once the player is in the
-	// world; a client that draws them answers 1 to have them and 0 to stop.
-	// A PS2 ignores the offer.
+	// OpcodePowerBars: the server offers it (1, and 2 for the map's quest
+	// filters taken) once the player is in the world; a client that draws
+	// them answers 1 to have them and 0 to stop, the answer's second byte
+	// a filter's bits for a server that takes them (handlers/
+	// questmarksfilter.go: spells 1, armour 2, new places 4, epic and path 8,
+	// hunt and gather 16; 0 every quest). A PS2 ignores the offer.
 	OpcodeQuestMarkers GameOpcode = 0x7E03
 
 	// OpcodeQuestMarkersData is the marks, server to a client that asked: a
@@ -401,8 +404,9 @@ const (
 	// its line (the offer's start, the step's journal line) and its detail
 	// (the rewards, what the step needs); a text is a u8 byte count and
 	// UTF-8; after the set, each of its marks' quests' u8 flags in order
-	// (bit 0: an ability quest for the player's class, petition 2285). Each
-	// one is the whole set (handlers/questmarks.go).
+	// (bit 0: an ability quest for the player's class, petition 2285; bit 1:
+	// a filter's quest for later, the player's level all it lacks). Each one
+	// is the whole set (handlers/questmarks.go).
 	OpcodeQuestMarkersData GameOpcode = 0x7E04
 
 	// OpcodeQuestProgress is not retail either: the quest tracker for a

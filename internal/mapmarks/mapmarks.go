@@ -257,9 +257,9 @@ func cleanNote(s string) (string, bool) {
 }
 
 // CheckName is a mark's name rule, the route's and the GM's: 2 to 40 characters
-// once trimmed, plain text, nothing the profanity filter refuses (its rule for a
-// voice room's name: a word the chat would mask, or a root a character's name may
-// not carry). It answers the trimmed name, or the sentence a player reads.
+// once trimmed, plain text, nothing the name filter refuses (handlers.RefusedLabel:
+// a character name's words in any of its words or across them, or a word the chat
+// would mask). It answers the trimmed name, or the sentence a player reads.
 func CheckName(name string) (string, int, string) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
@@ -268,7 +268,7 @@ func CheckName(name string) (string, int, string) {
 		return "", http.StatusBadRequest, "A name is plain text."
 	case n < database.MapMarkMinName || n > database.MapMarkMaxName:
 		return "", http.StatusBadRequest, fmt.Sprintf("A name is %d to %d characters.", database.MapMarkMinName, database.MapMarkMaxName)
-	case handlers.ProfaneLabel(name):
+	case handlers.RefusedLabel(name):
 		return "", http.StatusForbidden, "That name is not allowed; try another."
 	}
 	return name, 0, ""

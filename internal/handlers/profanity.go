@@ -26,7 +26,19 @@ import (
 var profaneRoots = []string{
 	"fuck", "shit", "cunt", "bitch", "nigg", "faggot", "whore", "wank",
 	"dildo", "twat", "jizz", "pussy", "penis", "vagina", "motherfuck",
+	// the second pass (the GM Jibrish, 2026-12-09): sexual and fetish words
+	"vulva", "scrot", "testicle", "ballsack", "nutsack", "schlong", "cooch",
+	"poontang", "punani", "cameltoe", "fellat", "cunniling", "rimjob",
+	"footjob", "titjob", "deepthroat", "bukkake", "creampie", "sodom",
+	"sperm", "orgasm", "clit", "blowjob", "handjob", "sploog", "futanari",
+	"lolicon", "shotacon", "bdsm", "bondage", "dominatrix", "femdom",
+	"strapon", "buttplug", "vibrator", "fleshlight",
 }
+
+// cumFair begin the clean words that begin with "cum", which every other
+// word that does is masked for ("cumming", "cumshot"; the GM Jibrish,
+// 2026-12-09: "anything sexual with cum in it").
+var cumFair = []string{"cumul", "cumber", "cumbr", "cumin", "cumquat"}
 
 // profaneWords are masked as whole words only: each is the start of a clean
 // word too ("ass" in "assist", "cock" in "cockatrice", which Tunaria has).
@@ -40,6 +52,14 @@ var profaneWords = map[string]bool{
 	"tits": true, "titties": true, "boobs": true, "boner": true,
 	"retard": true, "retarded": true, "rape": true, "douche": true,
 	"douchebag": true,
+	// the second pass (2026-12-09): labial, scatter, trimming, peg, spunky,
+	// lollipop and Futaba are clean, so these are whole words
+	"labia": true, "areola": true, "areolas": true, "areolae": true,
+	"erection": true, "erections": true, "semen": true, "anal": true,
+	"anally": true, "anus": true, "spunk": true, "spunks": true,
+	"spunked": true, "hardon": true, "hardons": true, "condom": true,
+	"condoms": true, "rimming": true, "pegging": true, "scat": true,
+	"loli": true, "lolis": true, "futa": true, "futas": true,
 }
 
 // nameRoots refuse a label that has one anywhere in it (ProfaneLabel): a
@@ -61,6 +81,14 @@ func profane(word string) bool {
 		if strings.HasPrefix(w, r) {
 			return true
 		}
+	}
+	if strings.HasPrefix(w, "cum") {
+		for _, f := range cumFair {
+			if strings.HasPrefix(w, f) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

@@ -153,6 +153,7 @@ var nameBans = []nameBan{
 	{word: "negro", at: edges, fair: []string{"montenegro", "negroni"}},
 	{word: "jap", at: edges, fair: []string{"japan", "jape", "japh"}},
 	{word: "wigger", at: anywhere},
+	{word: "nagger", at: anywhere}, // a slur's stand-in (the GM Jibrish, 2026-12-08: "block nagger as a character name")
 	{word: "redskin", at: anywhere},
 	{word: "nazi", at: anywhere, fair: []string{"nazir", "nazim", "kenazi"}},
 	{word: "hitler", at: anywhere},

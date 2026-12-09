@@ -700,3 +700,84 @@ func TestHotZonesShowTheirCreatureLevels(t *testing.T) {
 		t.Fatalf("moved: %q", got)
 	}
 }
+
+// The Keeper's menu only looks until a Yes (jibrish, 2026-12-08: "make it more clear that examining the
+// items doesnt buy them"; "they need to feel safe clicking through, with an explicit confirmation on
+// purchase"): a pick says what it gives and asks "Buy ...?"; No goes back to the menu with nothing spent,
+// a pick too dear says so and lists again, and only Yes spends.
+func TestKeeperPicksLookUntilYes(t *testing.T) {
+	r := newMarksRig(t)
+	r.db.AwardMarks(r.pa.CharServerID, database.MarksAward{Source: "gm", Base: 300, Bonus: 1}, r.now)
+	menu := func(got []string, marks string) uint32 {
+		t.Helper()
+		box := heroesBoxOf(got)
+		want := fmt.Sprintf("ask#%d:You hold %s Heirloom Marks. Pick one to see what it gives; nothing is spent until you say Yes.|", box, marks)
+		for _, m := range got {
+			if strings.HasPrefix(m, want) {
+				return box
+			}
+		}
+		t.Fatalf("no menu for %s marks: %q", marks, got)
+		return 0
+	}
+	r.drain()
+	r.m.keeperMenu(r.anna, r.pa, 0)
+	box := menu(r.msgs(r.anna), "300") // the ring's rank 1, Heirloom Rank 1, the tome
+
+	// the tome: what it gives, then a Buy question; No spends nothing and lists again
+	r.pick(r.anna, box, 2)
+	got := r.msgs(r.anna)
+	buy := heroesBoxOf(got)
+	if !hasMsg(got, "box:Heirloom Keeper: A Mastery Tome: read at level 60, not while reliving, it gives 49,117,200 experience, about 150 even-con level 60 kills.*") ||
+		!hasMsg(got, fmt.Sprintf("ask#%d:Buy a Mastery Tome for 100 of your 300 Heirloom Marks?|Yes, buy it.|No, back to the list.", buy)) {
+		t.Fatalf("the tome looked at: %q", got)
+	}
+	r.pick(r.anna, buy, 1)
+	box = menu(r.msgs(r.anna), "300")
+	if m := r.marks(); m.Marks != 300 || m.HeirloomRank != 0 {
+		t.Fatalf("a No spent: %+v", m)
+	}
+
+	// a rank: what it gives, its question, and Yes buys it
+	r.pick(r.anna, box, 1)
+	got = r.msgs(r.anna)
+	buy = heroesBoxOf(got)
+	if !hasMsg(got, fmt.Sprintf("box:Heirloom Keeper: Heirloom Rank 1: your heirlooms grow with you up to level %d,*", heirloomTopLevel+1)) ||
+		!hasMsg(got, fmt.Sprintf("ask#%d:%s|Yes, buy it.|No, back to the list.", buy, keeperRankQuestion(1, 0, 150, 300))) {
+		t.Fatalf("the rank looked at: %q", got)
+	}
+	if m := r.marks(); m.Marks != 300 || m.HeirloomRank != 0 {
+		t.Fatalf("a look spent: %+v", m)
+	}
+	r.pick(r.anna, buy, 0)
+	if m := r.marks(); m.Marks != 150 || m.HeirloomRank != 1 {
+		t.Fatalf("Yes: %+v", m)
+	}
+
+	// rank 2 (300) with 150: what it gives, how far short, and the menu again
+	r.drain()
+	r.m.keeperMenu(r.anna, r.pa, 0)
+	box = menu(r.msgs(r.anna), "150")
+	r.pick(r.anna, box, 1)
+	got = r.msgs(r.anna)
+	if !hasMsg(got, "box:Heirloom Keeper: Heirloom Rank 2:*") || !hasMsg(got, "box:Heirloom Keeper: That costs 300 Heirloom Marks, and you hold 150.") {
+		t.Fatalf("a rank too dear: %q", got)
+	}
+	menu(got, "150")
+	if m := r.marks(); m.Marks != 150 || m.HeirloomRank != 1 {
+		t.Fatalf("a rank too dear spent: %+v", m)
+	}
+
+	// the menu's question, each answer and the ring's Buy question fit CLIENT's box
+	if l := len([]rune(fmt.Sprintf(keeperQuestion, commas(9_999_999)))); l > keeperQuestionMost {
+		t.Errorf("the menu's question is %d characters", l)
+	}
+	for _, s := range []string{keeperYes, keeperNo} {
+		if len(s) > questAnswerChars {
+			t.Errorf("%q is too long an answer", s)
+		}
+	}
+	if q := fmt.Sprintf(keeperAskBuy, "rank 14 of the Ring of Guises, the guise of "+strings.Repeat("G", 24), "425", "9,999,999"); len([]rune(q)) > keeperQuestionMost {
+		t.Errorf("the ring's question is %d characters: %q", len([]rune(q)), q)
+	}
+}

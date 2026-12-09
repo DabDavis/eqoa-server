@@ -174,6 +174,22 @@ func (r *heroesRig) purchases() int {
 const heroesList = "Elixir of the Giant Gnome: 25|Tome of Heroic Training: 100|Weakened Breastplate of the Anointed: 250|" +
 	"Breastplate of the Anointed: 500|Ascended Breastplate of the Anointed: 1000"
 
+// heroesListAsk is his list under box, with balance to spend.
+func heroesListAsk(box uint32, balance int) string {
+	return fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have %d to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s", box, balance, heroesList)
+}
+
+// heroesAboutBox is the box a pick of ware i says first: its name and cost (the rig's wares have no
+// stats), then the stock row's words, else the record's own.
+func heroesAboutBox(i int) string {
+	w := heroesWares[i]
+	about := w.says
+	if about == "" {
+		about = "The record's own words for " + w.name + "."
+	}
+	return fmt.Sprintf("box:Testing Heroes Vendor: %s, %d faction. %s", w.name, w.cost, about)
+}
+
 // A talk greets with the standing and what it leaves to spend, then lists the
 // five wares with their costs, cheapest first, under his own box mark; a
 // newcomer has nothing to spend and every pick says how far short it is.
@@ -182,20 +198,25 @@ func TestTheHeroesVendorListsHisStock(t *testing.T) {
 	got, box := r.visit()
 	r.want("Anna", got,
 		"box:Testing Heroes Vendor: Well met, Anna. A kill that gives you experience earns 1 faction with the Testing Heroes, a raid boss 20, up to 2000. You stand at -2000: 0 to spend. A purchase takes it off.",
-		fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 0 to spend. What will you have?'|%s", box, heroesList))
+		fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 0 to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s", box, heroesList))
 	if !IsHeroesBox(box) || box&0xFF000000 != 0x64000000 || IsHeroesBox(0x63000001) {
 		t.Errorf("the box %#x is not under his mark 0x64000000", box)
 	}
 	got, next := r.choose(box, 0)
-	r.want("Anna", got, "box:Testing Heroes Vendor: The Elixir of the Giant Gnome costs 25 faction and you have 0 to spend: 25 more to earn.")
-	if next != 0 || r.held(r.ids[0]) != 0 || r.standing() != entity.FactionMin {
+	// a look that cannot buy yet: what it is, how far short, and the list again
+	r.want("Anna", got, heroesAboutBox(0),
+		"box:Testing Heroes Vendor: The Elixir of the Giant Gnome costs 25 faction and you have 0 to spend: 25 more to earn.",
+		heroesListAsk(next, 0))
+	if !IsHeroesBox(next) || next == box || r.held(r.ids[0]) != 0 || r.standing() != entity.FactionMin {
 		t.Errorf("a newcomer: a box %#x, %d held, standing %d", next, r.held(r.ids[0]), r.standing())
 	}
 	// 24 of 25: still short, by one
 	r.stand(24)
 	_, box = r.visit()
-	got, _ = r.choose(box, 0)
-	r.want("Anna", got, "box:Testing Heroes Vendor: The Elixir of the Giant Gnome costs 25 faction and you have 24 to spend: 1 more to earn.")
+	got, next = r.choose(box, 0)
+	r.want("Anna", got, heroesAboutBox(0),
+		"box:Testing Heroes Vendor: The Elixir of the Giant Gnome costs 25 faction and you have 24 to spend: 1 more to earn.",
+		heroesListAsk(next, 24))
 }
 
 // Each of the five is bought with standing enough: the pick says what it is
@@ -209,16 +230,12 @@ func TestTheHeroesVendorSellsEachWare(t *testing.T) {
 			r := newHeroesRig(t)
 			r.stand(w.cost)
 			got, box := r.visit()
-			if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have %d to spend. What will you have?'|%s", box, w.cost, heroesList)) {
+			if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have %d to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s", box, w.cost, heroesList)) {
 				t.Fatalf("the list: %q", got)
 			}
 			got, buy := r.choose(box, byte(i))
-			about := w.says
-			if about == "" {
-				about = "The record's own words for " + w.name + "."
-			}
-			r.want("Anna", got, "box:Testing Heroes Vendor: "+about,
-				fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'The %s, for %d of your %d?'|Yes, I will take it|No, not now", buy, w.name, w.cost, w.cost))
+			r.want("Anna", got, heroesAboutBox(i),
+				fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'Buy the %s for %d faction? You would have 0 left to spend.'|Yes, buy it|No, back to the list", buy, w.name, w.cost))
 			if r.held(r.ids[i]) != 0 || r.standing() != entity.FactionMin+w.cost {
 				t.Fatal("asking gave or took something")
 			}
@@ -271,7 +288,7 @@ func TestTheHeroesVendorSpendsANegativeStanding(t *testing.T) {
 	r.pa.Factions = map[string]int{entity.HeroesFaction: -1500}
 	got, box := r.visit()
 	if !hasMsg(got, "box:Testing Heroes Vendor: Well met, Anna. A kill that gives you experience earns 1 faction with the Testing Heroes, a raid boss 20, up to 2000. You stand at -1500: 500 to spend. A purchase takes it off.") ||
-		!hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 500 to spend. What will you have?'|%s", box, heroesList)) {
+		!hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 500 to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s", box, heroesList)) {
 		t.Fatalf("the greeting at -1500: %q", got)
 	}
 	_, buy := r.choose(box, 2)
@@ -288,8 +305,10 @@ func TestTheHeroesVendorSpendsANegativeStanding(t *testing.T) {
 	}
 	_, box = r.visit()
 	got, next := r.choose(box, 3)
-	r.want("Anna", got, "box:Testing Heroes Vendor: The Breastplate of the Anointed costs 500 faction and you have 225 to spend: 275 more to earn.")
-	if next != 0 || r.standing() != -1775 || r.held(r.ids[2]) != 1 || r.held(r.ids[0]) != 1 || r.held(r.ids[3]) != 0 || r.purchases() != 2 {
+	r.want("Anna", got, heroesAboutBox(3),
+		"box:Testing Heroes Vendor: The Breastplate of the Anointed costs 500 faction and you have 225 to spend: 275 more to earn.",
+		heroesListAsk(next, 225))
+	if next == 0 || r.standing() != -1775 || r.held(r.ids[2]) != 1 || r.held(r.ids[0]) != 1 || r.held(r.ids[3]) != 0 || r.purchases() != 2 {
 		t.Errorf("after: box %#x, standing %d, held %d %d %d, %d logged", next, r.standing(), r.held(r.ids[2]), r.held(r.ids[0]), r.held(r.ids[3]), r.purchases())
 	}
 	var kept int
@@ -298,16 +317,19 @@ func TestTheHeroesVendorSpendsANegativeStanding(t *testing.T) {
 	}
 }
 
-// One short of each cost buys nothing: the pick says how far short, no box
-// asks, and nothing is taken, given or logged.
+// One short of each cost buys nothing: the pick says what it is and how far
+// short, the list is asked again (no Yes is offered), and nothing is taken,
+// given or logged.
 func TestTheHeroesVendorRefusesAStandingTooLow(t *testing.T) {
 	r := newHeroesRig(t)
 	for i, w := range heroesWares {
 		r.stand(w.cost - 1)
 		_, box := r.visit()
 		got, next := r.choose(box, byte(i))
-		r.want("Anna", got, fmt.Sprintf("box:Testing Heroes Vendor: The %s costs %d faction and you have %d to spend: 1 more to earn.", w.name, w.cost, w.cost-1))
-		if next != 0 || r.held(r.ids[i]) != 0 || r.standing() != entity.FactionMin+w.cost-1 {
+		r.want("Anna", got, heroesAboutBox(i),
+			fmt.Sprintf("box:Testing Heroes Vendor: The %s costs %d faction and you have %d to spend: 1 more to earn.", w.name, w.cost, w.cost-1),
+			heroesListAsk(next, w.cost-1))
+		if next == 0 || r.held(r.ids[i]) != 0 || r.standing() != entity.FactionMin+w.cost-1 {
 			t.Errorf("%s: a box %#x, %d held, standing %d", w.name, next, r.held(r.ids[i]), r.standing())
 		}
 	}
@@ -351,14 +373,21 @@ func TestTheHeroesVendorChecksAgainAtTheYes(t *testing.T) {
 	}
 }
 
-// No, a close, a walk away and a second purchase of a Lore item.
+// No, a close, a walk away and a second purchase of a Lore item. No (jibrish,
+// 2026-12-08: "they need to feel safe clicking through") buys nothing and goes
+// back to the list's page, whose next pick looks again.
 func TestTheHeroesVendorsOtherAnswers(t *testing.T) {
 	r := newHeroesRig(t)
 	r.stand(2000)
 	_, box := r.visit()
 	_, buy := r.choose(box, 3)
-	if got, next := r.choose(buy, 1); len(got) != 0 || next != 0 || r.held(r.ids[3]) != 0 || r.standing() != 0 {
+	got, next := r.choose(buy, 1)
+	r.want("Anna", got, heroesListAsk(next, 2000))
+	if next == 0 || r.held(r.ids[3]) != 0 || r.standing() != 0 || r.purchases() != 0 {
 		t.Errorf("No: %q, %d held, standing %d", got, r.held(r.ids[3]), r.standing())
+	}
+	if got, again := r.choose(next, 3); !hasMsg(got, heroesAboutBox(3)) || again == 0 || r.held(r.ids[3]) != 0 || r.standing() != 0 {
+		t.Errorf("a look after No: %q", got)
 	}
 	// a close (255) is not the last word: the box still answers
 	_, box = r.visit()
@@ -371,9 +400,9 @@ func TestTheHeroesVendorsOtherAnswers(t *testing.T) {
 	}
 	// a Lore item held already: refused at the pick, nothing taken
 	_, box = r.visit()
-	got, next := r.choose(box, 3)
-	r.want("Anna", got, "box:Testing Heroes Vendor: You can hold only one Breastplate of the Anointed.")
-	if next != 0 || r.held(r.ids[3]) != 1 || r.standing() != -500 {
+	got, next = r.choose(box, 3)
+	r.want("Anna", got, heroesAboutBox(3), "box:Testing Heroes Vendor: You can hold only one Breastplate of the Anointed.", heroesListAsk(next, 1500))
+	if next == 0 || r.held(r.ids[3]) != 1 || r.standing() != -500 {
 		t.Errorf("a second Lore item: box %#x, %d held, standing %d", next, r.held(r.ids[3]), r.standing())
 	}
 	// the Weakened one is a record of its own: sold beside it
@@ -404,8 +433,9 @@ func TestTheHeroesVendorTakesNothingForNothing(t *testing.T) {
 	r.anna.SetInventoryList(newInvListCap([]database.CharInventoryEntry{{ItemID: 1, StackLeft: 1, Pattern: database.ItemPatternRecord{PatternID: 7, MaxStack: 1}}}, 1))
 	_, box := r.visit()
 	got, next := r.choose(box, 0)
-	r.want("Anna", got, "box:Testing Heroes Vendor: Your pack is too full for the Elixir of the Giant Gnome. Make room and come back to me.")
-	if next != 0 || r.standing() != entity.FactionMin+100 {
+	r.want("Anna", got, heroesAboutBox(0), "box:Testing Heroes Vendor: Your pack is too full for the Elixir of the Giant Gnome. Make room and come back to me.",
+		heroesListAsk(next, 100))
+	if next == 0 || r.standing() != entity.FactionMin+100 {
 		t.Errorf("a full pack: box %#x, standing %d", next, r.standing())
 	}
 
@@ -561,11 +591,11 @@ func TestTheHeroesVendorsBoxesFit(t *testing.T) {
 	}
 	r.stand(3000)
 	got, box := r.visit()
-	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 3000 to spend. What will you have?'|%s|More...", box, heroesList)) {
+	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 3000 to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s|More...", box, heroesList)) {
 		t.Fatalf("the first page: %q", got)
 	}
 	got, box = r.choose(box, 5)
-	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 3000 to spend. What will you have?'|A GM's Ware 1: 2000|A GM's Ware 2: 2001|More...", box)) {
+	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 3000 to spend. Pick one to see its stats; nothing is bought until you say Yes.'|A GM's Ware 1: 2000|A GM's Ware 2: 2001|More...", box)) {
 		t.Fatalf("the second page: %q", got)
 	}
 	_, buy := r.choose(box, 1)
@@ -583,7 +613,7 @@ func TestTheHeroesVendorLeavesOutARowOfNoItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, box := r.visit()
-	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 0 to spend. What will you have?'|%s", box, heroesList)) {
+	if !hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'You have 0 to spend. Pick one to see its stats; nothing is bought until you say Yes.'|%s", box, heroesList)) {
 		t.Errorf("the list with a row of no item: %q", got)
 	}
 }
@@ -602,11 +632,14 @@ func TestTheHeroesVendorShowsAWareBeforeItsSale(t *testing.T) {
 	// a PS2: the stats in words, then the refusal (nothing to spend)
 	r.stand(0)
 	_, box := r.visit()
-	got, _ := r.choose(box, 2)
+	got, next := r.choose(box, 2)
 	if len(r.shown) != 1 || r.shown[0] != "chat:Testing Heroes Vendor: "+name+", 250 faction: level 40, AC 120, STR +10, STA +15, HP +300, FR +20" {
 		t.Fatalf("a PS2 was shown %q", r.shown)
 	}
-	r.want("Anna", got, fmt.Sprintf("box:Testing Heroes Vendor: The %s costs 250 faction and you have 0 to spend: 250 more to earn.", name))
+	// and the box says the stats too (jibrish, 2026-12-08: "list the stats also in the text")
+	r.want("Anna", got, "box:Testing Heroes Vendor: "+name+", 250 faction: level 40, AC 120, STR +10, STA +15, HP +300, FR +20. The record's own words for "+name+".",
+		fmt.Sprintf("box:Testing Heroes Vendor: The %s costs 250 faction and you have 0 to spend: 250 more to earn.", name),
+		heroesListAsk(next, 0))
 
 	// a client that takes links: the ware as a link, its record the ware's
 	r.ih.heroes.links = NewItemLinks()
@@ -621,6 +654,14 @@ func TestTheHeroesVendorShowsAWareBeforeItsSale(t *testing.T) {
 	l, ok := r.ih.heroes.links.get(spans[0].id)
 	if !ok || l.rec.Pattern.PatternID != r.ids[2] || l.rec.Pattern.AC == nil || *l.rec.Pattern.AC != 120 || l.rec.EquipLoc != -1 || l.rec.Location != -1 {
 		t.Fatalf("the link: %+v %v", l, ok)
+	}
+	// the box says its stats as well, and the question asks before any purchase (the same pick again,
+	// read as text)
+	_, box = r.visit()
+	got, _ = r.choose(box, 2)
+	if !hasMsg(got, "box:Testing Heroes Vendor: "+name+", 250 faction: level 40, AC 120, STR +10, STA +15, HP +300, FR +20. The record's own words for "+name+".") ||
+		!hasMsg(got, fmt.Sprintf("ask#%d:Testing Heroes Vendor: 'Buy the %s for 250 faction? You would have 0 left to spend.'|Yes, buy it|No, back to the list", heroesBoxOf(got), name)) {
+		t.Errorf("a client that takes links was told %q", got)
 	}
 	if r.held(r.ids[2]) != 0 || r.standing() != entity.FactionMin+250 {
 		t.Error("a look bought something")

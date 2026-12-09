@@ -211,6 +211,45 @@ func TestMoveCheckClockRateCatchesAFastClock(t *testing.T) {
 	}
 }
 
+// A GM's /speed (#speed 1-10, gmscale.go) is the server's own speed: speed
+// mode lets a GM run at it (its reports at the client's own cadence, each a
+// longer step) and never calls its clock fast. Given back with /speed 1, the
+// speed is held again once the given speed's hold (mcSpeedHeld) is over.
+func TestMoveCheckSpeedModeLetsAGMsSpeedRun(t *testing.T) {
+	for _, factor := range []float32{2, 5, 10} {
+		r := newMCRig(t, MoveCheckSpeed, 0, 0, 0)
+		speed := r.p.SetGMSpeed(factor)
+		x := float32(0)
+		for i := 0; i < 250; i++ { // 25 s west
+			x -= speed * 0.1017
+			r.now = r.now.Add(101700 * time.Microsecond)
+			r.w.ApplyClientUpdate(r.p.ServerID, ClientUpdate{X: x, Y: 0, Z: 0, World: r.p.World, HasWorld: true, At: r.now})
+			if r.p.X != x {
+				t.Fatalf("/speed %g: report %d at x %.1f not taken (%s)", factor, i, x, r.p.mv.why)
+			}
+		}
+		if len(r.p.mv.fixes) != 0 || !r.p.mv.clockAt.IsZero() {
+			t.Fatalf("/speed %g: moved back %d times, clock said %.2f", factor, len(r.p.mv.fixes), r.p.mv.clockFast)
+		}
+	}
+	// /speed 1 again, and the client goes on at 5 times: held once the hold is over
+	r := newMCRig(t, MoveCheckSpeed, 0, 0, 0)
+	fast := r.p.SetGMSpeed(5)
+	x := float32(0)
+	for i := 0; i < 20; i++ {
+		x -= fast * 0.1017
+		r.report(x, 0, 0, 102)
+	}
+	r.p.SetGMSpeed(1)
+	for i := 0; i < 100; i++ { // 10 s
+		x -= fast * 0.1017
+		r.report(x, 0, 0, 102)
+	}
+	if len(r.p.mv.fixes) == 0 {
+		t.Error("five times the run after /speed 1: never moved back")
+	}
+}
+
 func TestMoveCheckSpeedModeWord(t *testing.T) {
 	m, err := ParseMoveCheckMode(" Speed ")
 	if err != nil || m != MoveCheckSpeed || m.String() != "speed" {

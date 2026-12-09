@@ -434,8 +434,17 @@ func (w *World) SetFactionAggro(on bool) {
 }
 
 // hostileLocked is hostileNatureLocked, kept on the creature until the GMs'
-// rules change. Must be called with the lock held.
+// rules change. The NPC bit is looked at every time: a trigger's untouchable
+// spawn (MarkSpawn) gets it after its copy took the original's kept nature, and
+// it then attacked on sight what could not hurt it (the Khal Viceroy a raid hails,
+// Heirloom 2026-12-09). It is kept as not hostile, as a nature first judged with
+// the bit on always was, so one whose bit is cleared later (MakeAttackable) still
+// attacks no one on sight. Must be called with the lock held.
 func (w *World) hostileLocked(npc *NPC) bool {
+	if npc.NPCType&0x80 != 0 {
+		npc.nature, npc.natureGen = -1, w.aggro.gen // the NPC bit: no one may attack it, so it attacks no one
+		return false
+	}
 	if npc.nature == 0 || npc.natureGen != w.aggro.gen {
 		npc.nature, npc.natureGen = -1, w.aggro.gen
 		if w.hostileNatureLocked(npc) {

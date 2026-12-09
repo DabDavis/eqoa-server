@@ -39,7 +39,8 @@ func TestNamesWithAWordAreRefused(t *testing.T) {
 		"Fuuuck", "Fuuck", "Shiit", "Seeex", "Cuuum", "Piiiss", "Twatwaffle",
 		"Bootyrape", "Rapist", "Kikeslayer", "Nigman", "Wetbacks", "Spicboy",
 		"Chink", "Coon", "Hitler", "Nazifan", "Porn", "Analbeads", "Milf",
-		"Skank", "Pedobear",
+		"Skank", "Pedobear", "Nagger", "Naggers", "Bignagger", "Naaagger",
+		"Snagger", "Naggger", "Nagggger", "Nagerr", "Nagerrr", "Nagerrrr",
 	} {
 		if h.isValidName(n) {
 			t.Errorf("%s was taken", n)
@@ -61,7 +62,8 @@ func TestFairNamesPassTheNameFilter(t *testing.T) {
 		"Stonegrove", "Nazira", "Thorny", "Torpedo", "Japan", "Japheth",
 		"Fagin", "Bonereaver", "Hatebone", "Analyst", "Canal", "Alanus",
 		"Uranus", "Semenov", "Horsemen", "Milford", "Arsenal", "Farseer",
-		"Moonseeker", "Leeroy", "Funyun", "Jibrish",
+		"Moonseeker", "Leeroy", "Funyun", "Jibrish", "Manager", "Swagger",
+		"Dagger",
 	} {
 		if !h.isValidName(n) {
 			t.Errorf("%s was refused", n)

@@ -1764,7 +1764,7 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// turns over (noclip.go, petition 1904)
 		h.noclipCommand(sess, parts[1:])
 	case "#movecheck":
-		// #movecheck [off|log|enforce]: the server's view of players' own
+		// #movecheck [off|log|speed|enforce]: the server's view of players' own
 		// moves (movecheckcmd.go, entity/movecheck.go)
 		h.moveCheckCommand(sess, player.Name, parts[1:])
 	case "#ticks":
@@ -2080,7 +2080,7 @@ var gmHelpLines = []string{
 	"  #aggro [on|off] - whether creatures attack you on sight (off until #aggro on)",
 	"  #safemode [on|off] - the TEST menu's Safe Mode: creatures leave you alone (a toggle alone)",
 	"  #fly [on|off] - fly where you look at your run speed, no gravity (alone: on, or off again; until you log out)",
-	"  #movecheck [off|log|enforce] - the check of players' own moves, and who it moved back",
+	"  #movecheck [off|log|speed|enforce] - the check of players' own moves, and who it moved back",
 	"  #ticks - how long the server's ticks took over the last minute, system by system",
 	"  #net [name] - what each client has not acknowledged and how long, resends and round trips (a name: that one's, and its client's own counters)",
 	"  #packetlog [on|off] - every packet's own lines in the server's log (off by default)",

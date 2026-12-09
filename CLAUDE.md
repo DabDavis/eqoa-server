@@ -285,9 +285,12 @@ lifts one, `#mute <name>` says what holds, `#unmute` lifts both; never an accoun
 | `visibilitySystem` | every 5 ticks | entities onto the client's slots |
 | `powerSyncSystem`, `petEffectsSystem`, `raidStateSystem`, `dpsMeterSystem`, `raidRosterSystem` | 5-10 ticks | non-retail data for a client that asked for it (below) |
 
-**The movement check** (`entity/movecheck.go`, `world.movecheck: off|log|enforce`): the client is authoritative for
+**The movement check** (`entity/movecheck.go`, `world.movecheck: off|log|speed|enforce`): the client is authoritative for
 its own place in the 0x40 report, so every report's place is judged against the collision baked off the disc;
-`cmd/movereplay` replays a log against it.
+`cmd/movereplay` replays a log against it. `speed` holds only the speed rule (a speed hack such as OpenSpeedy speeds
+the client's own clock: its walk and its reports, one each 101.7 ms of that clock, come that many times as fast) and
+logs the rest; in every mode but off a client sending over 1.5 times the reports its clock allows is logged
+(`MOVECHECK clock`) and listed by `#movecheck`.
 
 ## Feature index
 

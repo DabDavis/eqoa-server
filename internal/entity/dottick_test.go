@@ -132,57 +132,56 @@ func TestDoTRecastKeepsItsTick(t *testing.T) {
 	}
 }
 
-// The controls: a workbook heal over time and power over time still land
-// their first tick twice (the workbook's legend).
-func TestHoTAndPoTStillTickTwiceAtTheLanding(t *testing.T) {
+// Live petition 5964 (jibrish, 2026-12-08: "All heals need to work this
+// way"): a workbook heal over time and power over time land their first tick
+// once, at once, as every later tick. Until then the workbook's legend ("HoT
+// and PoT tick twice on first effect") landed it twice: 340 HP and 130 power.
+func TestHoTAndPoTTickOnceAtTheLanding(t *testing.T) {
 	noResist(t)
 	hot := wbSpell(921, 5, 1, "Test Renew", `{"v":1,"scope":"target","target_type":"Friendly","duration_s":24,
 		"effects":[{"kind":"hp_tick","amount":20}]}`)
 	c := newCaster(t)
 	c.p.HP = 300
 	c.castOn(t, hot, 0)
-	if c.p.HP != 340 {
-		t.Errorf("a HoT's landing: %d HP, want 340 (two ticks of 20)", c.p.HP)
+	if c.p.HP != 320 {
+		t.Errorf("a HoT's landing: %d HP, want 320 (one tick of 20)", c.p.HP)
 	}
 	pot := wbSpell(923, 5, 1, "Test Clarity", `{"v":1,"scope":"target","target_type":"Friendly","duration_s":24,
 		"effects":[{"kind":"power_tick","amount":15}]}`)
 	c = newCaster(t)
-	c.castOn(t, pot, 0)
-	c.p.Power = 100
+	c.p.Power = c.p.MaxPower
+	if !c.w.StartCast(c.sess, pot, c.me, c.at(0)) {
+		t.Fatal("not begun")
+	}
+	c.p.Power = 100 // its price paid as it began
+	c.tick(pot.CastTime + castLand)
+	if c.p.Power != 115 {
+		t.Errorf("a PoT's landing: %d power, want 115 (one tick of 15)", c.p.Power)
+	}
 	c.w.mu.Lock()
 	for _, e := range c.p.Effects {
 		if e.SpellID == pot.SpellID {
-			e.NextTick, e.Rules.Twice = c.at(10*time.Second), true
+			e.NextTick = c.at(10 * time.Second)
 		}
 	}
 	c.w.effectSystem(c.at(10 * time.Second))
 	c.w.mu.Unlock()
 	if c.p.Power != 130 {
-		t.Errorf("a PoT's first tick: %d power, want 130 (two of 15)", c.p.Power)
-	}
-	if sh := strangling(); rulesOf(&sh.Def).Twice {
-		t.Error("a damage over time's rules land its first tick twice")
-	}
-	if r := rulesOf(&pot.Def); !r.Twice {
-		t.Error("a power over time's rules lost the workbook's first tick twice")
-	}
-	if r := rulesOf(&hot.Def); !r.Twice {
-		t.Error("a heal over time's rules lost the workbook's first tick twice")
+		t.Errorf("a PoT's next tick: %d power, want 130 (one more of 15)", c.p.Power)
 	}
 }
 
 // A damage over time on a player (its own spell's price here, as a duel's or a
-// creature's goes through the same tick) kept from before the
-// fix with Twice set still hits once a tick.
+// creature's goes through the same tick) hits once a tick.
 func TestDoTOnAPlayerNeverTicksTwice(t *testing.T) {
 	c := newCaster(t)
 	c.p.HP, c.p.MaxHP = 5000, 5000
 	c.w.mu.Lock()
 	c.w.addEffectLocked(c.p, &ActiveEffect{SpellID: 777, Name: "Old Rot", Caster: c.p.ServerID, Until: c.at(time.Minute),
-		NextTick: c.at(0), HPTick: -50, Rules: EffectRules{Twice: true}}, c.at(0))
+		NextTick: c.at(0), HPTick: -50}, c.at(0))
 	c.w.mu.Unlock()
 	c.tick(0)
 	if c.p.HP != 4950 {
-		t.Errorf("a damage tick with Twice set: %d HP, want 4950 (one tick of 50)", c.p.HP)
+		t.Errorf("a damage tick: %d HP, want 4950 (one tick of 50)", c.p.HP)
 	}
 }

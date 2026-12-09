@@ -503,16 +503,16 @@ func TestHeroicMarksHealBonusOnce(t *testing.T) {
 	for _, c := range []struct {
 		name, scope string
 		parts       []string
-		want        gains // in bonuses; a new heal over time's first tick lands twice (workbook.go)
+		want        gains // in bonuses; a new heal over time's first tick lands once, at once (hot.go)
 	}{
 		{"a heal", "target", []string{part("hp", 100, "")}, gains{{1, 0, 0}}},
-		{"a heal and its ticks", "target", []string{part("hp", 100, ""), part("hp_tick", 100, "")}, gains{{3, 1, 0}}},
+		{"a heal and its ticks", "target", []string{part("hp", 100, ""), part("hp_tick", 100, "")}, gains{{2, 1, 0}}},
 		{"two heals on the target, one on the others", "target_aoe",
 			[]string{part("hp", 800, "target"), part("hp", 50, "")}, gains{{1, 0, 0}, {1, 0, 0}}},
 		{"two ticks on the target, one on the others", "target_aoe",
-			[]string{part("hp_tick", 700, "target"), part("hp_tick", 300, "")}, gains{{2, 1, 0}, {2, 1, 0}}},
+			[]string{part("hp_tick", 700, "target"), part("hp_tick", 300, "")}, gains{{1, 1, 0}, {1, 1, 0}}},
 		{"ticks on the target, a HoT stat on everyone", "target_aoe",
-			[]string{part("hp_tick", 500, "target"), part("hot", 200, "")}, gains{{2, 1, 0}, {0, 0, 1}}},
+			[]string{part("hp_tick", 500, "target"), part("hot", 200, "")}, gains{{1, 1, 0}, {0, 0, 1}}},
 		{"a heal on the target, a HoT stat on everyone", "target_aoe",
 			[]string{part("hp", 600, "target"), part("hot", 300, "")}, gains{{1, 0, 1}, {0, 0, 1}}},
 		{"a HoT stat before its heal", "target", []string{part("hot", 300, ""), part("hp", 300, "")}, gains{{1, 0, 1}}},

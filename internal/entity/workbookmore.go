@@ -170,9 +170,9 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*
 					Def: SpellDef{Effects: lasts, Duration: ps.Duration, Workbook: true, Stack: procHoTSlot(id)}, figures: figuresProc}
 				// a renewal by a later hit (or a landing over another heal over
 				// time) keeps the running heal's next tick and lands nothing at
-				// once, that tick once (placeHoTLocked: the workbook's first tick
-				// twice is a landing at once's alone; Live petition 5561, "Tribal
-				// Ward is heal ticking twice", then 5643 for every heal)
+				// once, that tick once (placeHoTLocked; Live petition 5561, "Tribal
+				// Ward is heal ticking twice", then 5643 for every heal, and since
+				// 5964 no first tick lands twice)
 				w.landOnPlayerLocked(&castState{spell: proc, caster: p.ServerID}, p, sess, p, now)
 			}
 			if len(on) == 0 {

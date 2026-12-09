@@ -10,7 +10,9 @@ weight. So an item's chance a kill of a creature of level L is
 
     1 - (1 - chance/100 * weight / W(L)) ^ rolls
 
-W(L) the weights of the table's items at L, summed; the tool takes the best
+or, for a binding with chances (npcloot.chances "100,75,20": a roll each at
+its own chance, in turn), 1 minus the product of (1 - c/100 * weight / W(L))
+over its chances c. W(L) the weights of the table's items at L, summed; the tool takes the best
 creature for each item (the highest chance of any spawn's level), and says how
 many kills a player farming it there needs for a one-in-two and a nine-in-ten
 chance to see one (n50 = ln 0.5 / ln(1 - p), n90 = ln 0.1 / ln(1 - p)).
@@ -62,13 +64,48 @@ def n_for(p, want):
     return math.log(1 - want) / math.log(1 - p)
 
 
+def parse_chances(s):
+    """An npcloot.chances column as the server reads it (database.ParseLootChances): each roll's chance in
+    percent, comma separated; empty: none. None for one the server leaves out (a chance unreadable, below 0
+    or above 100)."""
+    s = (s or "").strip()
+    if not s:
+        return []
+    out = []
+    for f in s.split(","):
+        try:
+            v = float(f.strip())
+        except ValueError:
+            return None
+        if math.isnan(v) or v < 0 or v > 100:
+            return None
+        out.append(v)
+    return out
+
+
+def roll_list(c, r):
+    """Each roll's chance in percent of a binding: its chances (a tuple), else rolls rolls at chance."""
+    return list(c) if isinstance(c, tuple) else [c] * max(r or 0, 0)
+
+
+def binding_text(c, r):
+    """A binding's chance and rolls as the report writes them."""
+    return "rolls at " + ",".join(f"{x:g}" for x in c) + "%" if isinstance(c, tuple) else f"{c}% x{r}"
+
+
 def load(db):
     tables = collections.defaultdict(list)  # table -> [(patternid, weight, lo, hi)]
     for t, pid, w, lo, hi in db.execute("SELECT tablename, patternid, weight, minlevel, maxlevel FROM loottables WHERE weight > 0"):
         tables[t].append((pid, w, lo, hi))
-    binds = collections.defaultdict(list)  # npcloot name -> [(table, chance, rolls)]
-    for n, t, c, r in db.execute("SELECT npc_name, tablename, chance, rolls FROM npcloot"):
-        binds[n].append((t, c, r))
+    # npcloot name -> [(table, chance, rolls)]; a binding with chances: (table, its chances as a tuple, how many)
+    binds = collections.defaultdict(list)
+    has_chances = any(row[1] == "chances" for row in db.execute("PRAGMA table_info(npcloot)"))
+    for n, t, c, r, ch in db.execute("SELECT npc_name, tablename, chance, rolls, " +
+                                     ("chances" if has_chances else "''") + " FROM npcloot"):
+        ch = parse_chances(ch)
+        if ch is None:
+            continue  # the server leaves it out too
+        binds[n].append((t, tuple(ch), len(ch)) if ch else (t, c, r))
     levels = collections.defaultdict(collections.Counter)  # npcclass key -> {level: spawns} (attackable ones)
     for name, lvl, typ, owner in db.execute("SELECT npc_name, npc_level, npc_type, 0 FROM npcs WHERE npc_name IS NOT NULL"):
         if (typ or 0) & 0x80:
@@ -91,8 +128,10 @@ def chances(tables, binds, levels):
                 if not total:
                     continue
                 for pid, w, _, _ in valid:
-                    p = 1 - (1 - c / 100 * w / total) ** max(r, 0)
-                    out[pid].append((p, name, lvl, t, c, r, spawns))
+                    miss = 1.0
+                    for x in roll_list(c, r):
+                        miss *= 1 - x / 100 * w / total
+                    out[pid].append((1 - miss, name, lvl, t, c, r, spawns))
     return out
 
 
@@ -165,12 +204,12 @@ def main():
               f"(n50 {n_for(med, 0.5):.0f} kills), {rare} under {RARE:.1%}")
     # what a kill of a bound creature brings, by table binding
     print("bindings (npcloot): " + ", ".join(f"{k} {v}" for k, v in collections.Counter(
-        f"{t} {c}%x{r}" for bl in binds.values() for t, c, r in bl).most_common()))
+        f"{t} {binding_text(c, r)}" for bl in binds.values() for t, c, r in bl).most_common()))
     own = [n for n in levels if n in binds]
     print(f"creatures with a table of their own: {len(own)} of {len(levels)} names that can be attacked "
           f"({sum(sum(levels[n].values()) for n in own)} of {sum(sum(c.values()) for c in levels.values())} spawns); "
           f"every other kill rolls only the tables of \"*\": " +
-          ", ".join(f"{t} {c}% x{r}" for t, c, r in binds.get(EVERY, [])))
+          ", ".join(f"{t} {binding_text(c, r)}" for t, c, r in binds.get(EVERY, [])))
     # the quest loot steps
     steps = quest_loot(db)
     on = [x for x in steps if x[0]["enabled"]]
@@ -200,7 +239,7 @@ def main():
                     if b:
                         p, name, lvl, tt, c, r, spawns = b
                         f.write(f"{pid}\t{names.get(pid, '')}\t{t}\t{p:.5f}\t{n_for(p, 0.5):.0f}\t{n_for(p, 0.9):.0f}\t"
-                                f"{name}\t{lvl}\t{spawns}\t{c}% x{r}\n")
+                                f"{name}\t{lvl}\t{spawns}\t{binding_text(c, r)}\n")
                     else:
                         f.write(f"{pid}\t{names.get(pid, '')}\t{t}\t0\tinf\tinf\t\t\t\tno bound creature of levels {lo}-{hi}\n")
         print(f"items: {a.tsv}")

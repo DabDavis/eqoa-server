@@ -1160,7 +1160,9 @@ var catalog = map[string]tableNote{
 		Label: "Creature loot", Group: "World", Title: "npc_name", Sort: "npc_name",
 		Help: "Which loot tables a creature's corpse rolls at its death, by NPC NAME as NPC classes key it (lower case, " +
 			"no trailing space or $), beside its own Merchant stock rows: each roll lands at its chance (percent) and " +
-			"takes one of the table's items for the creature's level, by weight; rolls is how many a kill makes. A " +
+			"takes one of the table's items for the creature's level, by weight; rolls is how many a kill makes. " +
+			"Chances in place of both gives each roll its own chance, in turn: 100,75,20 is a sure item, a second at " +
+			"75% and a third at 20%. A " +
 			"GM's #spawn copy rolls as its original; a pet's corpse holds nothing. Rows of source camp-seed are " +
 			"tools/seed_camp_loot.py's: the XP camps' creatures (#tele camps) on their zone's biome table, from " +
 			"EQOA-Data's map, and the generic table; the chances are ours, not the live game's.",
@@ -1171,8 +1173,11 @@ var catalog = map[string]tableNote{
 			"tablename": {Label: "Table", Help: "a Loot tables name"},
 			"chance":    {Label: "Chance %", Help: "a roll's chance to give an item, 0-100; a fraction is kept (0.1: one roll in a thousand)", Affinity: "REAL"},
 			"rolls":     {Label: "Rolls", Help: "how many rolls a kill makes"},
-			"note":      {Label: "Note", Help: "why"},
-			"source":    {Label: "Source", Help: "gm, or camp-seed for tools/seed_camp_loot.py's rows (its --undo deletes those no GM changed)"},
+			"chances": {Label: "Chances %", Help: "each roll's own chance, in turn, comma separated (100,75,20: a sure roll, then one at 75%, " +
+				"then one at 20%); when set, Chance % and Rolls are not used; empty: Rolls rolls at Chance %. A chance below 0 or above " +
+				"100 leaves the row out (logged)"},
+			"note":   {Label: "Note", Help: "why"},
+			"source": {Label: "Source", Help: "gm, or camp-seed for tools/seed_camp_loot.py's rows (its --undo deletes those no GM changed)"},
 		},
 	},
 	"npccoins": {

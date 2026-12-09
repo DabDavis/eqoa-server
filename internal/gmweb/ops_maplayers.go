@@ -92,7 +92,8 @@ func (s *Server) registerMapLayerOps() {
 		Name: "map_camp", Title: "An XP camp", Scope: scopeRead,
 		Description: "One camp (a #tele camp's key or alias, or a map camp's key) as map_layers has it, with the loot its creatures roll " +
 			"(Loot tables, Creature loot: database/loottables.go) for a creature of the camp's middle level: loot " +
-			"is each table bound to any of its creatures, its chance a roll (percent), rolls a kill, the creatures " +
+			"is each table bound to any of its creatures, its chance a roll (percent), rolls a kill (or chances: a roll " +
+			"each at its own chance in percent, in turn, in place of both; empty when unused), the creatures " +
 			"bound to it, how many items it has at that level and a few of them by name.",
 		Input: obj(map[string]any{"camp": str("the camp's #tele name (dfc), an alias (deathfist) or a map camp's key")}, "camp"),
 		Handler: func(c *opCtx) (any, error) {
@@ -211,6 +212,7 @@ func (s *Server) campLoot(creatures []string, level int) ([]map[string]any, erro
 	type table struct {
 		chance    float64
 		rolls     int
+		chances   []float64
 		creatures []string
 		items     []string
 		count     int
@@ -226,7 +228,7 @@ func (s *Server) campLoot(creatures []string, level int) ([]map[string]any, erro
 		for _, r := range rolls {
 			t, ok := byName[r.Table]
 			if !ok {
-				t = &table{chance: r.Chance, rolls: r.Rolls, count: len(r.Choices)}
+				t = &table{chance: r.Chance, rolls: r.Rolls, chances: append([]float64{}, r.Chances...), count: len(r.Choices)}
 				for _, ch := range r.Choices {
 					if len(t.items) == lootSample {
 						break
@@ -243,7 +245,7 @@ func (s *Server) campLoot(creatures []string, level int) ([]map[string]any, erro
 	out := []map[string]any{}
 	for _, name := range order {
 		t := byName[name]
-		out = append(out, map[string]any{"table": name, "chance": t.chance, "rolls": t.rolls,
+		out = append(out, map[string]any{"table": name, "chance": t.chance, "rolls": t.rolls, "chances": t.chances,
 			"creatures": t.creatures, "count": t.count, "items": orEmpty(t.items)})
 	}
 	return out, nil

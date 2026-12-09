@@ -420,9 +420,10 @@ func fitItems(items []database.CharInventoryEntry, level int) ([]database.CharIn
 }
 
 // rollLoot is what a creature's loot tables give its corpse at a death: each
-// table rolled its rolls times, each roll at its chance (percent) taking one
-// of the table's items for the creature's level by weight. intn is the dice
-// (rand.Intn when nil).
+// table rolled its rolls times, each roll at its chance (percent), or a roll
+// each at its own chances in turn (npcloot.chances), a roll that lands taking
+// one of the table's items for the creature's level by weight. intn is the
+// dice (rand.Intn when nil).
 func rollLoot(rolls []database.LootRoll, intn func(int) int) []database.CharInventoryEntry {
 	if intn == nil {
 		intn = rand.Intn
@@ -436,8 +437,8 @@ func rollLoot(rolls []database.LootRoll, intn func(int) int) []database.CharInve
 		if total == 0 {
 			continue
 		}
-		for n := 0; n < r.Rolls; n++ {
-			if !lootChanceHits(r.Chance, intn) {
+		for n := range r.RollCount() {
+			if !lootChanceHits(r.RollChance(n), intn) {
 				continue
 			}
 			pick := intn(total)

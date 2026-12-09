@@ -493,7 +493,9 @@ type WorldConfig struct {
 	// speed (entity/movecheck.go). "off" takes every report, as before;
 	// "log" (unset) takes every report and logs the rest ("MOVECHECK"
 	// lines); "enforce" leaves the player where it last was right and moves
-	// the client back. #movecheck changes it while the server runs.
+	// the client back; "speed" holds only the speed rule as "enforce" does
+	// (a speed hack such as OpenSpeedy) and logs the rest as "log" does.
+	// #movecheck changes it while the server runs.
 	MoveCheck string `yaml:"movecheck"`
 
 	// GroundZones is how many zones of the ground files stay loaded at once

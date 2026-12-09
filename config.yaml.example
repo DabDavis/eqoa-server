@@ -470,8 +470,10 @@ world:
   # campfix: false
   # The check of a player's own moves (entity/movecheck.go): off takes every
   # 0x40 as before; log (unset) takes every one and logs the rest (MOVECHECK);
-  # enforce leaves a player where it was last right and moves the client back.
-  # #movecheck off|log|enforce changes it while the server runs.
+  # enforce leaves a player where it was last right and moves the client back;
+  # speed holds only the speed rule as enforce does (a speed hack such as
+  # OpenSpeedy) and logs the rest as log does.
+  # #movecheck off|log|speed|enforce changes it while the server runs.
   # movecheck: log
   # How many zones of the ground files stay loaded (and as many of the walls
   # files'): unset or 0 keeps every zone once read (all six worlds 652 MB at

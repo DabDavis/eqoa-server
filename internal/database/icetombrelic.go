@@ -73,6 +73,29 @@ func (db *SQLiteDB) EquipIcetombRelic(char uint32, pattern ItemPatternRecord) (i
 	return int(id), nil
 }
 
+// GiveIcetombRelic grants an unequipped temporary sword and records its exact row.
+func (db *SQLiteDB) GiveIcetombRelic(char uint32, pattern ItemPatternRecord) (int, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
+		VALUES (?, 1, ?, 0, ?, -1, 0, (SELECT COALESCE(MAX(listnumber), 0)+1 FROM charinventory WHERE serverid=? AND location=0))`,
+		char, pattern.MaxHP, pattern.PatternID, char)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err = tx.Exec(`INSERT INTO icetomb_relic (serverid, itemid, hands) VALUES (?, ?, '[]')`, char, id); err != nil {
+		return 0, err
+	}
+	return int(id), tx.Commit()
+}
+
 // ReturnIcetombRelic retires an exact relic or, at login, any orphaned relic
 // (item zero). Once returned, a repeated cleanup cannot touch later gear.
 func (db *SQLiteDB) ReturnIcetombRelic(char uint32, item int) (bool, error) {
@@ -97,9 +120,11 @@ func (db *SQLiteDB) ReturnIcetombRelic(char uint32, item int) (bool, error) {
 	if _, err = tx.Exec(`DELETE FROM charinventory WHERE serverid=? AND itemid=?`, char, id); err != nil {
 		return false, err
 	}
-	if _, err = tx.Exec(`UPDATE charinventory SET equiploc=-1
-		WHERE serverid=? AND location=0 AND equiploc BETWEEN 14 AND 20`, char); err != nil {
-		return false, err
+	if raw != "[]" {
+		if _, err = tx.Exec(`UPDATE charinventory SET equiploc=-1
+			WHERE serverid=? AND location=0 AND equiploc BETWEEN 14 AND 20`, char); err != nil {
+			return false, err
+		}
 	}
 	for _, hand := range hands {
 		if _, err = tx.Exec(`UPDATE charinventory SET equiploc=? WHERE serverid=? AND itemid=? AND location=0`, hand.Slot, char, hand.Item); err != nil {

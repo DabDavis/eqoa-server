@@ -310,8 +310,9 @@ type Session struct {
 	// dialogRoom is the answers the client said it shows in one 0x0034 box
 	// (protocol.OpcodeDialogRoom, dialogroom.go): 0, a client that never said
 	// (a PS2), is RetailDialogRoom.
-	dialogRoom uint8
-	cutscenes  bool
+	dialogRoom           uint8
+	cutscenes            bool
+	dungeonAnnouncements bool
 
 	// numberTags is the tags' layout the client answered the number tags'
 	// offer with (protocol.OpcodeNumberTagsAnswer, handlers/numbertags.go): 1
@@ -1282,6 +1283,18 @@ func (s *Session) AcceptCutscenes() bool {
 	first := !s.cutscenes
 	s.cutscenes = true
 	return first
+}
+
+func (s *Session) AcceptDungeonAnnouncements() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dungeonAnnouncements = s.cutscenes
+}
+
+func (s *Session) DungeonAnnouncements() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.dungeonAnnouncements
 }
 
 // SetCapes records the client's answer to the cape offer: it draws capes.

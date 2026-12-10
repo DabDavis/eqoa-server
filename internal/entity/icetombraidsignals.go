@@ -1,0 +1,99 @@
+package entity
+
+import (
+	"time"
+
+	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/session"
+)
+
+const (
+	icetombRimeMarker byte = 0xFF
+	icetombRimeCircle byte = 1
+	icetombRimeBreath byte = 2
+)
+
+// Icetomb's outlines share the pool channel after the client advertises
+// support. The marker distinguishes the added shape and key from world IDs.
+func sendIcetombRime(s *session.Session, world uint8, inst uint32, shape byte, id EntityID,
+	left uint32, x, y, z, radius, dx, dz, width float32) {
+	if !s.DungeonAnnouncements() {
+		return
+	}
+	sendGroupMsg(s, protocol.OpcodeCinderPool, func(b *buffer.Writer) {
+		b.WriteByte(icetombRimeMarker)
+		b.WriteByte(world)
+		b.WriteUint32(inst)
+		b.WriteByte(shape)
+		b.WriteUint32(uint32(id))
+		b.WriteUint32(left)
+		if left > 0 {
+			b.WriteFloat32(x)
+			b.WriteFloat32(y)
+			b.WriteFloat32(z)
+			b.WriteFloat32(radius)
+			if shape == icetombRimeBreath {
+				b.WriteFloat32(dx)
+				b.WriteFloat32(dz)
+				b.WriteFloat32(width)
+			}
+		}
+	})
+}
+
+func (w *World) icetombClearBreathLocked(in *dungeonInst) {
+	f := in.icetomb
+	if f.raid == nil || f.raid.breathTarget == 0 {
+		return
+	}
+	w.icetombDropLocked(in, f.raid.breathTarget)
+	f.raid.breathTarget = 0
+	world := w.dungeons.defs[in.def].World
+	for sess := range f.raid.breathViewers {
+		if sess.CharacterInWorld() {
+			sendIcetombRime(sess, world, in.id, icetombRimeBreath, f.boss, 0, 0, 0, 0, 0, 0, 0, 0)
+		}
+	}
+	f.raid.breathViewers = nil
+}
+
+func (w *World) icetombBreathTargetLocked(in *dungeonInst, b *NPC, beam mythicBeam) {
+	at := [3]float32{beam.x + beam.dx*icetombFinalBreathReach, b.Y, beam.z + beam.dz*icetombFinalBreathReach}
+	n := w.icetombRaidSpawnLocked(in, "Frost Breath", at, 0, 1, 1, true)
+	n.NoSelect = true
+	in.icetomb.raid.breathTarget = n.ServerID
+}
+
+func (w *World) icetombBreathOutlineLocked(in *dungeonInst, b *NPC, now time.Time) {
+	f := in.icetomb
+	left := f.kit.pauseUntil.Sub(now)
+	if left <= 0 {
+		return
+	}
+	for sess := range f.raid.breathViewers {
+		p := w.sessionPlayerLocked(sess)
+		if !sess.CharacterInWorld() || p == nil || p.World != b.World || p.Instance != in.id {
+			if sess.CharacterInWorld() {
+				sendIcetombRime(sess, b.World, in.id, icetombRimeBreath, b.ServerID, 0, 0, 0, 0, 0, 0, 0, 0)
+			}
+			delete(f.raid.breathViewers, sess)
+		}
+	}
+	for _, p := range w.raidPlayersLocked(b.World, in.id) {
+		sess := w.findSessionByEntityIDLocked(p.ServerID)
+		if sess == nil || !sess.DungeonAnnouncements() {
+			continue
+		}
+		if _, shown := f.raid.breathViewers[sess]; shown {
+			continue
+		}
+		if f.raid.breathViewers == nil {
+			f.raid.breathViewers = make(map[*session.Session]struct{})
+		}
+		f.raid.breathViewers[sess] = struct{}{}
+		beam := f.kit.beam
+		sendIcetombRime(sess, b.World, in.id, icetombRimeBreath, b.ServerID, uint32(max(1, left/time.Millisecond)),
+			beam.x, b.Y, beam.z, icetombFinalBreathReach, beam.dx, beam.dz, icetombFinalBreathHalf)
+	}
+}

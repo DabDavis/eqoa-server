@@ -1734,6 +1734,14 @@ const OpcodeCinderPool GameOpcode = 0x7EC4
 // entity/arenamusic.go). A client from before it drops the kind.
 const OpcodeCutscene GameOpcode = 0x7EC5
 
+// Optional dungeon HUD text over the camera channel. A client advertises
+// version 1 with [DungeonAnnounceCap, 1] after the camera offer. A line is
+// [DungeonAnnounceLine, world u8, instance u32, duration-ms u16, UTF-8 text].
+const (
+	DungeonAnnounceCap  byte = 7
+	DungeonAnnounceLine byte = 8
+)
+
 // The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges
 // (0x7EC0-0x7EC3 the group effects' and the creatures' debuffs, 0x7ED0-0x7ED2 another
 // lane's, 0x7EF0 a test's unknown opcode).

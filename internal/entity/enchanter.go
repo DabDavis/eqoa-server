@@ -253,6 +253,9 @@ func creatureResists(resist Stat, npc *NPC, n int, now time.Time) int {
 	if npc == nil || n >= 0 || resist == StatNone {
 		return n
 	}
+	if resist == StatCR && npc.coldImmune {
+		return 0
+	}
 	t := npc.tmpl
 	if inherited := npc.charmResists(); inherited != nil {
 		t = inherited

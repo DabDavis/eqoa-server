@@ -290,7 +290,7 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 		return foe.Dead
 	}
 	if t.ProcChance > 0 && t.ProcDamage > 0 && templateIntn(100) < t.ProcChance &&
-		land(procName(t), npc.shared(t.ProcDamage), shieldResistStat(t.ProcResist), templateSpecialFX) {
+		land(procName(t), npc.shared(t.ProcDamage), shieldResistStat(t.ProcResist), w.templateProcVisualLocked(npc)) {
 		return true
 	}
 	if fp := npc.fightProcNow(); fp != nil && templateIntn(100) < fp.chance && land(fp.name, fp.damage, shieldResistStat(fp.resist), templateSpecialFX) {
@@ -345,6 +345,7 @@ func (w *World) creatureProcStatHitLocked(sess *session.Session, p *Player, npc 
 		words = " (" + resistWords(res.Share, res.How) + ")"
 	}
 	taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkProc, an: npc, dp: p, raw: damage, resist: resist}) // dmgformula.go
+	taken = w.icetombStackedLocked(npc, taken)
 	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, fx)
 	w.damagePlayerFromNPCLocked(npc, p, taken)
 	p.StatsDirty = true
@@ -371,6 +372,7 @@ func (w *World) creatureProcPetHitStatLocked(npc, pet *NPC, name string, damage 
 	if resist != StatNone {
 		taken, _ = pet.petElementalHit(resist, taken, now, 1)
 	}
+	taken = w.icetombStackedLocked(npc, taken)
 	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, fx)
 	pet.HP = w.dpsTakeHPLocked(pet, taken)
 	pet.LastCombatTime = now

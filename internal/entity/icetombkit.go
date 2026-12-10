@@ -34,6 +34,16 @@ type IcetombKit struct {
 	BeamFX        uint32 `json:"beam_fx,omitempty"`
 	BrandFX       uint32 `json:"brand_fx,omitempty"`
 	PoolFX        uint32 `json:"pool_fx,omitempty"`
+	MeleeProcFX   uint32 `json:"melee_proc_fx,omitempty"` // visual of the template's built-in proc
+}
+
+func (w *World) templateProcVisualLocked(npc *NPC) uint32 {
+	if in, ok := w.icetombBossLocked(npc); ok {
+		if kit := in.icetomb.config.Kit; kit != nil && kit.MeleeProcFX != 0 {
+			return kit.MeleeProcFX
+		}
+	}
+	return templateSpecialFX
 }
 
 func (k *IcetombKit) valid() bool {
@@ -115,8 +125,10 @@ func (w *World) icetombKitEndLocked(in *dungeonInst) {
 		return
 	}
 	world := w.dungeons.defs[in.def].World
+	w.icetombClearBreathLocked(in)
 	for i := range f.kit.pools {
 		f.kit.pools[i].clearBoundary(world, in.id)
+		w.icetombDropLocked(in, f.kit.pools[i].npc)
 	}
 	f.kit = kitFight{}
 }
@@ -252,13 +264,13 @@ func (w *World) icetombBreathStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC
 		share := func(whole int) int { return whole*(i+1)/mythicBeamHits - whole*i/mythicBeamHits }
 		line := words.breath + " " + words.verb + " you for %d."
 		for _, p := range w.raidPlayersLocked(world, in.id) {
-			if k.beam.holds(p.X, p.Z) {
-				w.mythicHurtPlayerLocked(b, p, share(icetombKitTaken(mythicBreathFire, p.StatNow(stat), true)), line, now)
+			if k.beam.holds(p.X, p.Z) && (in.icetomb.raid == nil || absf(p.Y-b.Y) <= icetombBreathHeight) {
+				w.mythicHurtPlayerLocked(b, p, w.icetombStackedLocked(b, share(icetombKitTaken(mythicBreathFire, p.StatNow(stat), true))), line, now)
 			}
 		}
 		for _, m := range w.raidMercsLocked(world, in.id) {
-			if k.beam.holds(m.X, m.Z) {
-				w.mythicHurtMercLocked(b, m, share(min(mythicBreathFire, m.MaxHP*mythicBreathMerc/100)), words.breath)
+			if k.beam.holds(m.X, m.Z) && (in.icetomb.raid == nil || absf(m.Y-b.Y) <= icetombBreathHeight) {
+				w.mythicHurtMercLocked(b, m, w.icetombStackedLocked(b, share(min(mythicBreathFire, m.MaxHP*mythicBreathMerc/100))), words.breath)
 			}
 		}
 	}
@@ -341,11 +353,15 @@ func (w *World) icetombPoolsStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC,
 			for _, p := range w.raidPlayersLocked(world, in.id) {
 				if distXZ(p.X, p.Z, pl.x, pl.z) <= mythicPoolRadius && math.Abs(float64(p.Y-pl.y)) <= float64(mythicPoolHeight) {
 					n := icetombKitTaken(max(1, p.MaxHPNow()*mythicPoolPct/100), p.StatNow(stat), kit.ResistBrand)
-					w.mythicHurtPlayerLocked(b, p, n, line, now)
+					w.mythicHurtPlayerLocked(b, p, w.icetombStackedLocked(b, n), line, now)
 				}
 			}
 			if kit.PoolFX != 0 {
-				w.broadcastNPCCastLocked(b, b.ServerID, 0, kit.PoolFX)
+				if n := w.NPCs[pl.npc]; n != nil {
+					w.broadcastNPCCastLocked(n, n.ServerID, 0, kit.PoolFX)
+				} else if in.icetomb.raid == nil {
+					w.broadcastNPCCastLocked(b, b.ServerID, 0, kit.PoolFX)
+				}
 			}
 			pl.nextBurn = pl.nextBurn.Add(mythicPoolEvery)
 		}
@@ -354,6 +370,7 @@ func (w *World) icetombPoolsStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC,
 			continue
 		}
 		pl.clearBoundary(world, in.id)
+		w.icetombDropLocked(in, pl.npc)
 	}
 	k.pools = kept
 }

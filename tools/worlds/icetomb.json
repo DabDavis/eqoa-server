@@ -28,25 +28,55 @@
       "entrance": {"x": 8916, "y": 52.9062, "z": 4124, "toward": [8916, 4090]},
       "spawned": ["The Unnamed King", "Skaldi Runehoof", "Tunare"],
       "scenery": [{
-        "name": "Tunare",
+        "name": "The Red Queen",
         "position": [8916.5712890625, 33.313453674316406, 4115.21923828125],
         "facing": 126, "size": 1.62, "modelid": -403032831,
         "auras": {"0": {"kind": 2, "color": 4281340159}, "3": {"kind": 2, "color": 4281340159}}
       }],
       "icetomb": {
         "boss": "The Named King",
+        "seal_model": 1330898720,
+        "shatter_fx": 1813322336,
+        "raid": {
+          "relic_item": {"source_pattern": 1996, "name": "Icetomb Relic Sword", "model": -403032959},
+          "chest_model": 2797861872,
+          "chest_positions": [[8815.358, 62.891083, 4030.3887], [9016.981, 62.889008, 4030.255]],
+          "room_seals": [[8832, 61.19, 4030.5], [9002, 61.22, 4030.5]],
+          "corners": [[8874, 55.906, 4029], [8958, 55.906, 4029], [8881, 55.906, 4070], [8951, 55.906, 4070]],
+          "sacrifice_routes": [
+            [[8892, 52.906, 4102], [8892, 54.406, 4096], [8888, 54.406, 4075], [8899, 55.906, 4039], [8916, 57.0625, 4028.62]],
+            [[8902, 52.906, 4100], [8902, 54.406, 4096], [8902, 54.406, 4074], [8903, 55.906, 4040], [8916, 57.0625, 4028.62]],
+            [[8933, 52.906, 4100], [8933, 54.406, 4096], [8933, 54.406, 4074], [8933, 55.906, 4040], [8916, 57.0625, 4028.62]],
+            [[8938, 52.906, 4103], [8938, 54.406, 4096], [8944, 54.406, 4075], [8935, 55.906, 4039], [8916, 57.0625, 4028.62]]
+          ],
+          "queen_route": [[8916, 55.906, 4036], [8916, 52.156, 4050], [8916, 32.156, 4080], [8913, 33.281, 4113]],
+          "ramp_seal": [8916, 56, 4049],
+          "ramp_seal_scale": 3.8,
+          "sacrifice_model": 1687026705,
+          "corner_model": 1266464368,
+          "sacrifice_hp": 25000,
+          "sacrifice_speed": 2.35,
+          "corner_melee_pct": 3200,
+          "queen_hp": 4050,
+          "queen_melee_taken_pct": 37,
+          "queen_cold_immune": true,
+          "final_breath_pre_resist_per_second": 30000,
+          "final_breath_fx": 2972655019
+        },
+        "ice_block_model": 1330898720,
+        "ice_block_scale": 2,
+        "shield_fx": 1813322336,
         "kit": {
           "resist": "CR",
           "breath": true,
           "brand": true,
           "brand_below_pct": 50,
-          "heat": true,
           "resist_brand": true,
-          "resist_heat": true,
+          "brand_fx": 1544444366,
+          "pool_fx": 1813322336,
           "breath_fx": 2654136142,
           "beam_fx": 1544444366,
-          "brand_fx": 365326169,
-          "pool_fx": 1813322336
+          "melee_proc_fx": 1544444366
         },
         "king": {
           "at": [8916.04, 57.0625, 4028.62],
@@ -57,7 +87,7 @@
           "head": 4,
           "robe_style": 255,
           "level": 52,
-          "class": 3,
+          "class": 0,
           "max_hp": 3150077,
           "dyes": {"5": 1482912767, "16": 2212163071, "6": 2783379455},
           "auras": {

@@ -306,8 +306,11 @@ func (w *World) npcFightNPCLocked(npc, foe *NPC, now time.Time) {
 // death. It reports a kill.
 func (w *World) npcHitNPCLocked(npc, foe *NPC, now time.Time) bool {
 	src := npc.figures()
-	n := foe.meleeTaken(npc.shared(w.npcHitLocked(src, foe.Level, src.meleeOut(npcHitOnPet(src, foe, meleeIntn)))))
-	n = w.skyTwinsMeleeLocked(npc, n)
+	n := npc.shared(w.npcHitLocked(src, foe.Level, src.meleeOut(npcHitOnPet(src, foe, meleeIntn))))
+	if w.icetombQueenLocked(foe) != nil && npc.meleeFixed() > 0 {
+		n = npc.meleeFixed()
+	}
+	n = w.icetombStackedLocked(npc, w.skyTwinsMeleeLocked(npc, foe.meleeTaken(n)))
 	n = w.npcTakesAsLocked(foe, n, now, hitMelee) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now

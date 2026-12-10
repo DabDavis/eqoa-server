@@ -407,7 +407,7 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 		damage = fixed // its template's fixed melee (melee_fixed): that figure, through any armour, not rolled
 	}
 	damage = max(damage, least) // its template's least hit (melee_min), whatever the formula and the mitigation left
-	damage = w.skyTwinsMeleeLocked(npc, damage)
+	damage = w.icetombStackedLocked(npc, w.skyTwinsMeleeLocked(npc, damage))
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
 	// an enrage's rampage goes by the hit before this player's incoming
 	// mitigation (workbook.go): its second foe's own is taken off its hit

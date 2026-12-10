@@ -430,7 +430,9 @@ type NPC struct {
 	taunt tauntHold
 	// noHeal: nothing heals it (Metal Moogie V5 after his malfunction: metalv5.go); selfHealed: a heal of
 	// its template's own has landed on it this life (V5's Self Repair, his script's)
-	noHeal, selfHealed bool
+	noHeal, selfHealed   bool
+	coldImmune           bool // the Red Queen's authored immunity
+	icetombQueenMeleePct uint8
 	// turkeyWaves is the summons the event's Turkey King called in his fights before this one, his
 	// templateFight.summoned kept as his hurt is (thanksgiving.go's turkeyKeepsHurt); 0 for every other NPC
 	turkeyWaves uint32

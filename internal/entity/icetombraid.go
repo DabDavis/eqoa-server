@@ -1,0 +1,452 @@
+package entity
+
+import (
+	"fmt"
+	"log"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/eqoa/server/internal/session"
+)
+
+const icetombQueenName = "The Red Queen"
+
+type IcetombRaid struct {
+	QueenMeleeTakenPct int                       `json:"queen_melee_taken_pct"`
+	QueenColdImmune    bool                      `json:"queen_cold_immune"`
+	FinalBreathFX      uint32                    `json:"final_breath_fx"`
+	ChestModel         uint32                    `json:"chest_model"`
+	RelicItem          IcetombRelicItem          `json:"relic_item"`
+	Chests             [2][3]float32             `json:"chest_positions"`
+	RoomSeals          *[icetombRooms][3]float32 `json:"room_seals,omitempty"`
+	Corners            [4][3]float32             `json:"corners"`
+	Walkers            [4][][3]float32           `json:"sacrifice_routes"`
+	QueenRoute         [][3]float32              `json:"queen_route"`
+	RampSeal           [3]float32                `json:"ramp_seal"`
+	RampScale          float32                   `json:"ramp_seal_scale"`
+	SacrificeModel     uint32                    `json:"sacrifice_model"`
+	CornerModel        uint32                    `json:"corner_model"`
+	SacrificeHP        int                       `json:"sacrifice_hp"`
+	SacrificeSpeed     float32                   `json:"sacrifice_speed"`
+	CornerMeleePct     int                       `json:"corner_melee_pct"`
+	QueenHP            int                       `json:"queen_hp"`
+	FinalBreathBase    int                       `json:"final_breath_pre_resist_per_second"`
+}
+
+type IcetombRelicItem struct {
+	Name  string `json:"name"`
+	Model int32  `json:"model"`
+}
+
+func (c *IcetombRaid) valid() bool {
+	if strings.TrimSpace(c.RelicItem.Name) == "" || c.RelicItem.Model == 0 || c.ChestModel == 0 {
+		return false
+	}
+	if c.SacrificeModel == 0 || c.CornerModel == 0 || c.SacrificeHP <= 0 ||
+		c.SacrificeSpeed <= 0 || c.SacrificeSpeed >= NPCRunFrom || c.CornerMeleePct <= 0 ||
+		c.QueenHP <= 0 || c.QueenMeleeTakenPct <= 0 || c.QueenMeleeTakenPct > 100 || c.FinalBreathBase <= 0 || c.FinalBreathFX == 0 || c.RampScale <= 0 || len(c.QueenRoute) < 2 {
+		return false
+	}
+	points := [][][3]float32{c.Chests[:], c.Corners[:], c.QueenRoute, {c.RampSeal}}
+	if c.RoomSeals != nil {
+		points = append(points, c.RoomSeals[:])
+	}
+	for _, route := range c.Walkers {
+		if len(route) < 2 {
+			return false
+		}
+		points = append(points, route)
+	}
+	for _, group := range points {
+		for _, p := range group {
+			if p[0] < 8790 || p[0] > 9040 || p[1] < 28 || p[1] > 70 || p[2] < 4000 || p[2] > 4187 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+type icetombRaidPhase uint8
+
+const (
+	icetombOpening icetombRaidPhase = iota
+	icetombReturnWest
+	icetombShieldWest
+	icetombBetween
+	icetombReturnEast
+	icetombShieldEast
+	icetombWalkToSeal
+	icetombBreakSeal
+	icetombWalkToQueen
+	icetombHealGrace
+	icetombQueenFight
+	icetombFinal
+)
+
+const (
+	icetombWalkLevel     = 52
+	icetombCornerHP      = 20000
+	icetombCornerCrit    = 1100
+	icetombStackPercent  = 5
+	icetombMaxStacks     = 8
+	icetombHealGraceTime = 3 * time.Second
+	icetombQueenTime     = 60 * time.Second
+)
+
+var icetombCornerMilestones = [...]int{60, 50, 40}
+
+type icetombMarch struct {
+	id   EntityID
+	next int
+}
+
+type icetombRaidFight struct {
+	breathTarget  EntityID
+	breathViewers map[*session.Session]struct{}
+	stage         icetombRaidPhase
+	marches       [4]icetombMarch
+	adds          []EntityID
+	waves         int
+	stacks        int
+	queen         EntityID
+	ramp          EntityID
+	rampArt       EntityID
+	routeNext     int
+	at            time.Time
+	tank          EntityID
+	swords        [icetombRooms]icetombSword
+	claimed       map[uint32]icetombRoom
+	marks         []icetombMark
+}
+
+func (f *icetombRaidFight) holds() bool {
+	return f.stage != icetombOpening && f.stage != icetombBetween && f.stage != icetombQueenFight && f.stage != icetombFinal
+}
+
+func (f *icetombRaidFight) immune() bool {
+	return f.holds() || f.stage == icetombQueenFight
+}
+
+func (f *icetombRaidFight) shielded() bool {
+	return f.stage == icetombShieldWest || f.stage == icetombShieldEast
+}
+
+func icetombHP(b *NPC, pct int) int {
+	return max(1, int(int64(b.MaxHP)*int64(pct)/100))
+}
+
+func (w *World) icetombRaidTakesLocked(in *dungeonInst, b *NPC, damage int, now time.Time) int {
+	f, r := in.icetomb, in.icetomb.raid
+	if r.immune() {
+		return 0
+	}
+	taken := 100 - r.stacks*icetombStackPercent
+	damage = damage/100*taken + damage%100*taken/100
+	var gate int
+	switch r.stage {
+	case icetombOpening:
+		gate = icetombHP(b, 70)
+		if b.HP-damage <= gate {
+			r.stage = icetombReturnWest
+		}
+	case icetombBetween:
+		gate = icetombHP(b, 30)
+		for r.waves < len(icetombCornerMilestones) && b.HP-damage <= icetombHP(b, icetombCornerMilestones[r.waves]) {
+			w.icetombCornerWaveLocked(in, b, icetombCornerMilestones[r.waves], now)
+			r.waves++
+		}
+		if b.HP-damage <= gate {
+			r.stage = icetombReturnEast
+			r.tank = w.icetombPlayerTankLocked(b)
+		}
+	}
+	if r.stage != icetombReturnWest && r.stage != icetombReturnEast {
+		return damage
+	}
+	w.icetombStopKingLocked(f, b, now)
+	r.marks, f.kit.brandImpact = nil, time.Time{}
+	f.homeBy = now.Add(time.Duration(float64(distXZ(b.X, b.Z, b.SpawnX, b.SpawnZ)/b.chaseSpeed())*float64(time.Second)) + mythicRunSpare)
+	w.icetombKitTellLocked(in, b.Name+" retreats to his throne as frost gathers around him!")
+	return max(0, b.HP-gate)
+}
+
+func (w *World) icetombStopKingLocked(f *icetombFight, b *NPC, now time.Time) {
+	b.stopMoving()
+	b.endRound()
+	b.chaseStepDT(now)
+	w.npcCasts = slices.DeleteFunc(w.npcCasts, func(c *npcCast) bool { return c.npc == b })
+	f.kit.dropBreath()
+}
+
+func (w *World) icetombRaidSpawnLocked(in *dungeonInst, name string, p [3]float32, model uint32, size float32, hp int, scenery bool) *NPC {
+	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: name, World: w.dungeons.defs[in.def].World, Instance: in.id,
+		ModelID: int64(int32(model)), Size: size, Level: icetombWalkLevel, HP: hp, MaxHP: hp,
+		X: p[0], Y: p[1], Z: p[2], SpawnX: p[0], SpawnY: p[1], SpawnZ: p[2], Temporary: true, NoLoot: true}
+	if scenery {
+		n.NPCType = 0x80
+	}
+	w.putNPCLocked(n)
+	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	return n
+}
+
+func (w *World) openIcetombRaidLocked(in *dungeonInst) {
+	f := in.icetomb
+	f.raid = &icetombRaidFight{}
+	for i, p := range f.config.Raid.Chests {
+		// The original base and lid remain the visible chest. The targetable
+		// base sits slightly inside the disc prop to give the pointer a body.
+		n := w.icetombRaidSpawnLocked(in, [...]string{"West Relic Chest", "East Relic Chest"}[i], p, f.config.Raid.ChestModel, .93, 1, true)
+		f.chests[i] = n.ServerID
+	}
+	w.sealIcetombLocked(in)
+	w.icetombSealRampLocked(in)
+}
+
+func (w *World) icetombSealRampLocked(in *dungeonInst) {
+	f, c := in.icetomb, in.icetomb.config.Raid
+	if f.raid.ramp != 0 {
+		return
+	}
+	p := c.RampSeal
+	f.raid.ramp = w.icetombRaidSpawnLocked(in, "Ice Seal", p, BlockerBody, c.RampScale, 1, true).ServerID
+	p[1] -= 3
+	n := w.icetombRaidSpawnLocked(in, "Ice Seal", p, f.config.SealModel, c.RampScale, 1, true)
+	n.NoSelect = true
+	f.raid.rampArt = n.ServerID
+}
+
+func (w *World) icetombDropLocked(in *dungeonInst, id EntityID) {
+	if n := w.NPCs[id]; n != nil && n.Instance == in.id {
+		w.removeNPCLocked(n)
+	}
+}
+
+func (w *World) icetombBreakRampLocked(in *dungeonInst) {
+	f := in.icetomb
+	if n := w.NPCs[f.raid.rampArt]; n != nil && f.config.ShatterFX != 0 {
+		w.broadcastNPCCastLocked(n, n.ServerID, 0, f.config.ShatterFX)
+	}
+	w.clearIcetombSealTurnBackLocked(in, f.raid.ramp)
+	w.icetombDropLocked(in, f.raid.ramp)
+	w.icetombDropLocked(in, f.raid.rampArt)
+	f.raid.ramp, f.raid.rampArt = 0, 0
+}
+
+func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Time) {
+	f, r := in.icetomb, in.icetomb.raid
+	if !w.stepNPCToward(b, b.SpawnX, b.SpawnZ, b.chaseSpeed(), b.chaseStepDT(now)) && now.Before(f.homeBy) {
+		return
+	}
+	w.returnIcetombThroneLocked(b)
+	f.homeBy = time.Time{}
+	room, line := icetombWest, "The room is open, get the weapon and break his ice!"
+	if r.stage == icetombReturnEast {
+		room, line = icetombEast, "The east room is open! A second hero must take its sword. Strike the ice with both weapons!"
+		r.stage = icetombShieldEast
+	} else {
+		r.stage = icetombShieldWest
+	}
+	w.showIcetombIceBlockLocked(in, b)
+	if f.config.ShieldFX != 0 {
+		w.broadcastNPCCastLocked(b, b.ServerID, 0, f.config.ShieldFX)
+	}
+	if seal := w.NPCs[f.seals[room]]; seal != nil && f.config.ShatterFX != 0 {
+		w.broadcastNPCCastLocked(seal, seal.ServerID, 0, f.config.ShatterFX)
+	}
+	w.openIcetombDoorLocked(in, room)
+	w.icetombQueenLineLocked(in, line)
+	w.icetombKitTellLocked(in, b.Name+" calls four sacrifices from the water to feed his altar!")
+	for i, route := range f.config.Raid.Walkers {
+		n := w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", route[0], f.config.Raid.SacrificeModel, 1, f.config.Raid.SacrificeHP, false)
+		n.chaseStepDT(now)
+		r.marches[i] = icetombMarch{id: n.ServerID, next: 1}
+	}
+}
+
+func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {
+	f, r := in.icetomb, in.icetomb.raid
+	for i, march := range &r.marches {
+		n := w.NPCs[march.id]
+		if n == nil || n.Dead || n.HP <= 0 {
+			continue
+		}
+		route := f.config.Raid.Walkers[i]
+		dt := n.chaseStepDT(now)
+		if !w.icetombRouteStepLocked(n, route, &r.marches[i].next, f.config.Raid.SacrificeSpeed, dt) ||
+			dist3(n.X, n.Y, n.Z, b.SpawnX, b.SpawnY, b.SpawnZ) > 2 {
+			continue
+		}
+		r.marches[i] = icetombMarch{}
+		w.killNPC(n)
+		r.adds = append(r.adds, n.ServerID)
+		r.stacks = min(r.stacks+1, icetombMaxStacks)
+		log.Printf("Icetomb: instance %d: sacrifice %d reached altar, %d stacks", in.id, n.ServerID, r.stacks)
+		w.icetombKitTellLocked(in, fmt.Sprintf("%s absorbs a sacrifice's life force (%d).", b.Name, r.stacks))
+	}
+}
+
+func (w *World) icetombRouteStepLocked(n *NPC, route [][3]float32, next *int, speed, dt float32) bool {
+	if *next >= len(route) {
+		return true
+	}
+	p := route[*next]
+	if w.stepNPCToward(n, p[0], p[2], speed, dt) {
+		*next++
+	}
+	return *next >= len(route)
+}
+
+func (w *World) icetombClearMarchLocked(in *dungeonInst) {
+	r := in.icetomb.raid
+	for i, march := range r.marches {
+		if n := w.NPCs[march.id]; n != nil && n.Instance == in.id {
+			if !n.Dead {
+				w.killNPC(n)
+			}
+			r.adds = append(r.adds, n.ServerID)
+		}
+		r.marches[i] = icetombMarch{}
+	}
+}
+
+func (w *World) icetombShieldBreakLocked(in *dungeonInst, king *NPC, now time.Time) {
+	f, r := in.icetomb, in.icetomb.raid
+	w.icetombClearMarchLocked(in)
+	if f.config.ShatterFX != 0 {
+		w.broadcastNPCCastLocked(king, king.ServerID, 0, f.config.ShatterFX)
+	}
+	w.clearIcetombIceBlockLocked(in)
+	if r.stage == icetombShieldWest {
+		w.icetombKitTellLocked(in, "The relic sword shatters the ice shield!")
+		r.stage = icetombBetween
+		f.kit.nextBreath = now.Add(mythicBreathFirst)
+		w.icetombKitTellLocked(in, "Keep the west sword. You will need it again.")
+		return
+	}
+	w.icetombKitTellLocked(in, "The relic swords shatter the ice shield!")
+	w.icetombReleaseSwordsLocked(f)
+	r.stage, r.routeNext = icetombWalkToSeal, 0
+	if r.tank == 0 {
+		r.tank = w.icetombPlayerTankLocked(king)
+	}
+	king.chase = chaseState{}
+	w.icetombStopKingLocked(f, king, now)
+	w.icetombKitTellLocked(in, king.Name+": You are strong, but you won't get the Red Queen from me.")
+}
+
+func (w *World) icetombClearRaidLocked(in *dungeonInst) {
+	f, r := in.icetomb, in.icetomb.raid
+	w.icetombClearMarchLocked(in)
+	for _, id := range r.adds {
+		w.icetombDropLocked(in, id)
+	}
+	r.adds = nil
+	w.icetombReleaseSwordsLocked(f)
+	w.icetombKitEndLocked(in)
+	w.clearIcetombIceBlockLocked(in)
+}
+
+func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
+	f, r := in.icetomb, in.icetomb.raid
+	w.icetombClearRaidLocked(in)
+	// Outstanding transactional returns retain their reservation even after a wipe.
+	for i := range r.swords {
+		r.swords[i].earned = 0
+	}
+	r.stage, r.waves, r.stacks, r.routeNext, r.tank = icetombOpening, 0, 0, 0, 0
+	r.claimed, r.marks, r.at = nil, nil, time.Time{}
+	f.started, f.homeBy = false, time.Time{}
+	w.icetombStopKingLocked(f, b, time.Time{})
+	w.giveUpLocked(b)
+	b.chase = chaseState{}
+	b.castsAt = 0
+	b.Effects = nil
+	b.HP, b.taunt = b.MaxHP, tauntHold{}
+	w.returnIcetombThroneLocked(b)
+	w.wakeNPCLocked(b)
+	w.sealIcetombLocked(in)
+	w.icetombSealRampLocked(in)
+	if q := w.NPCs[r.queen]; q != nil {
+		q.Dead, q.Effects, q.HP = false, nil, q.MaxHP
+		w.wakeNPCLocked(q)
+	}
+}
+
+func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
+	f, r := in.icetomb, in.icetomb.raid
+	if f.done {
+		return
+	}
+	b := w.NPCs[f.boss]
+	if b == nil || b.Dead {
+		f.done = true
+		w.icetombClearRaidLocked(in)
+		return
+	}
+	w.icetombFindQueenLocked(in, b)
+	if !f.started && b.CurrentEnemy == 0 {
+		return
+	}
+	f.started = true
+
+	living := w.raidPlayersLocked(b.World, in.id)
+	if len(living) == 0 {
+		w.icetombResetRaidLocked(in, b)
+		return
+	}
+	w.icetombUpdateSwordsLocked(in, b, living, now)
+	switch r.stage {
+	case icetombReturnWest, icetombReturnEast:
+		w.icetombArriveAtThroneLocked(in, b, now)
+	case icetombShieldWest, icetombShieldEast:
+		w.icetombMarchLocked(in, b, now)
+	case icetombWalkToSeal, icetombBreakSeal, icetombWalkToQueen, icetombHealGrace, icetombQueenFight:
+		w.stepIcetombQueenLocked(in, b, now)
+	}
+	if f.started {
+		w.stepIcetombRaidKitLocked(in, b, now)
+	}
+}
+
+func (w *World) icetombFindQueenLocked(in *dungeonInst, b *NPC) {
+	f := in.icetomb
+	if f.raid.queen == 0 {
+		if q := w.NPCs[in.scenery["the red queen"]]; q != nil {
+			f.raid.queen = q.ServerID
+			q.Level, q.HP, q.MaxHP = b.Level, f.config.Raid.QueenHP, f.config.Raid.QueenHP
+			q.coldImmune = f.config.Raid.QueenColdImmune
+			q.icetombQueenMeleePct = uint8(f.config.Raid.QueenMeleeTakenPct)
+		}
+	}
+}
+
+// The add stays killable but ignores hate from attacks, heals and taunts.
+func (w *World) icetombIgnoresThreatLocked(n *NPC) bool {
+	if n.Instance == 0 {
+		return false
+	}
+	in := w.dungeons.insts[n.Instance]
+	if in == nil || in.icetomb == nil || in.icetomb.raid == nil {
+		return false
+	}
+	r := in.icetomb.raid
+	if n.ServerID == r.queen {
+		return true
+	}
+	for _, march := range r.marches {
+		if n.ServerID == march.id {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *World) icetombStackedLocked(n *NPC, damage int) int {
+	if in, ok := w.icetombBossLocked(n); ok && in.icetomb.raid != nil {
+		return damage * (100 + in.icetomb.raid.stacks*icetombStackPercent) / 100
+	}
+	return damage
+}

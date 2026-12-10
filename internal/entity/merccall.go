@@ -125,7 +125,8 @@ func (w *World) mercCalledLocked(owner *Player, npc *NPC) bool {
 	if !calls[npc.ServerID] {
 		return false
 	}
-	if npc.Dead || npc.CurrentEnemy == 0 && len(npc.Threats) == 0 || npc.chase.returning {
+	if npc.Dead || npc.chase.returning || npc.CurrentEnemy == 0 && len(npc.Threats) == 0 &&
+		!w.icetombIgnoresThreatLocked(npc) {
 		delete(calls, npc.ServerID)
 		if len(calls) == 0 {
 			delete(w.mercCalls, owner.ServerID)

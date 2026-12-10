@@ -267,6 +267,7 @@ func (p mythicPhase) String() string {
 
 // mythicPool is a cinder pool lying.
 type mythicPool struct {
+	cold     bool     // world 20 uses keyed ice circles, without changing the Nagafen wire format
 	npc      EntityID // its body (0: none, no template row)
 	x, y, z  float32
 	until    time.Time
@@ -407,7 +408,15 @@ func (w *World) openRaidEncounterLocked(in *dungeonInst) {
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
 	if in.icetomb != nil {
+		if f := in.icetomb; f.raid != nil {
+			w.icetombClearRaidLocked(in)
+			w.icetombBreakRampLocked(in)
+			for _, id := range f.chests {
+				w.icetombDropLocked(in, id)
+			}
+		}
 		w.icetombKitEndLocked(in)
+		w.clearIcetombIceBlockLocked(in)
 		w.returnIcetombRelicLocked(in.icetomb)
 		for room := range in.icetomb.blockers {
 			w.openIcetombDoorLocked(in, icetombRoom(room))
@@ -1239,6 +1248,10 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 }
 
 func (pl *mythicPool) sendBoundary(s *session.Session, world uint8, inst uint32, left uint32) {
+	if pl.cold {
+		sendIcetombRime(s, world, inst, icetombRimeCircle, pl.npc, left, pl.x, pl.y, pl.z, mythicPoolRadius, 0, 0, 0)
+		return
+	}
 	sendGroupMsg(s, protocol.OpcodeCinderPool, func(b *buffer.Writer) {
 		b.WriteByte(world)
 		b.WriteUint32(inst)

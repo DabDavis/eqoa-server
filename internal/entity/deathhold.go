@@ -83,6 +83,9 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 	if npc.gukProtected {
 		return 0
 	}
+	if r := w.icetombQueenLocked(npc); r != nil && (r.stage != icetombQueenFight || !now.Before(r.at)) {
+		return 0
+	}
 	if n = w.icetombTakesLocked(npc, n, now); n <= 0 {
 		return 0
 	}

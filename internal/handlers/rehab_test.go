@@ -727,9 +727,7 @@ func TestRehabPathChangeTradesItsItems(t *testing.T) {
 	}
 }
 
-// An item both options give stays where it is (neither taken nor given),
-// and one the old pick gave that is held nowhere now (sold) is named as no
-// longer the character's to take back, the new pick given all the same.
+// A shared item stays in place. A missing item cannot fund an exchange.
 func TestRehabPathChangeItemsSharedAndLost(t *testing.T) {
 	t.Run("shared", func(t *testing.T) {
 		f := newRehabFixture(t)
@@ -756,14 +754,31 @@ func TestRehabPathChangeItemsSharedAndLost(t *testing.T) {
 		f.pathsAsked()
 		f.pick(2)
 		m := f.pick(0)
-		if !rehabSays(m, "Howl leaves your book, Pillar of Force enters it and I give you the Calamitous Poleaxe.") {
-			t.Fatalf("the question's words: %q", m)
-		}
-		m = f.pick(0)
-		if f.held(itPoleaxe) != 1 || !rehabSays(m, "Out of your book: Howl. Into it: Pillar of Force. Given: Calamitous Poleaxe. No longer yours to take back: Calamitous Falchion.") {
-			t.Errorf("the poleaxe %d (%q)", f.held(itPoleaxe), m)
+		if !rehabSays(m, "Bring back Calamitous Falchion before exchanging this path's rewards.") ||
+			f.held(itPoleaxe) != 0 || !f.knows(spHowl) || f.knows(spForce) || f.picks(qL40) != "1:0" {
+			t.Fatalf("missing reward exchange changed the character: %q", m)
 		}
 	})
+}
+
+func TestRehabPathSwapRollsBackAllRewardsOnFailure(t *testing.T) {
+	f := newRehabFixture(t)
+	f.warriorPaths()
+	f.pathsAsked()
+	f.pick(2)
+	f.pick(0)
+	f.exec(fmt.Sprintf(`CREATE TRIGGER fail_path_swap BEFORE INSERT ON spells WHEN NEW.spellid = %d
+		BEGIN SELECT RAISE(ABORT, 'test failure'); END`, spForce))
+	m := f.pick(0)
+	var resets int
+	if err := f.db.QueryRow("SELECT count(*) FROM charresets WHERE serverid=? AND kind=?", f.sid, database.ResetPath).Scan(&resets); err != nil {
+		t.Fatal(err)
+	}
+	if f.held(itFalchion) != 1 || f.held(itPoleaxe) != 0 || !f.knows(spHowl) || f.knows(spForce) ||
+		f.picks(qL40) != "1:0" || resets != 0 ||
+		countOp(m, uint16(protocol.OpcodeAbilityRemove)) != 0 || !rehabSays(m, rehabTrouble) {
+		t.Fatalf("failed swap changed rewards, picks, or reset count: %q", m)
+	}
 }
 
 // What else gives a spell keeps it in the book: Warcry, which the epic gave

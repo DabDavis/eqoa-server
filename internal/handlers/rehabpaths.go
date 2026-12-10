@@ -14,8 +14,8 @@ import (
 // two scrolls)" and "the 30/40/49 path quests", chosen again "on the spot".
 // In the quests (the import's keys, tools/quests/data/) those picks are:
 //
-//   - level 20: a city's level 20 class quest (1-20/<city>/<class>/L20),
-//     whose last step asks the guide's choice of two paths, a scroll each
+//   - level 20: a city or homeland class quest whose last step asks the
+//     guide's choice of two paths, a scroll each
 //     (tools/fill_class_quest_rewards.py). One that kept a single path asks
 //     nothing, so there is no pick of it to change;
 //   - levels 30, 40 and 49: a 30/40/49 group's class reward
@@ -68,6 +68,8 @@ func pathOf(qu *database.Quest) (level int, group string, ok bool) {
 	key := importKey(qu.Source)
 	if m := reL20Key.FindStringSubmatch(key); m != nil && pathClasses[m[1]] {
 		level = 20
+	} else if m := reHomelandL20Key.FindStringSubmatch(key); m != nil && pathClasses[m[1]] {
+		level = 20
 	} else if m := rePathKey.FindStringSubmatch(key); m != nil && pathClasses[m[3]] {
 		level, _ = strconv.Atoi(m[2])
 		group = m[1]
@@ -103,7 +105,7 @@ func (q *QuestEngine) pathQuests(serverID uint32) []pathQuest {
 	for id, cq := range c.quests {
 		qu := q.cat.byID[id]
 		level, group, ok := pathOf(qu)
-		if !ok {
+		if !ok || q.pathMirrorLocked(c, qu, *cq) || q.pathRewardRefusalLocked(c, qu, false) != "" {
 			continue
 		}
 		out = append(out, pathQuest{level: level, group: group, quest: qu, row: *cq})
@@ -177,13 +179,13 @@ func (q *QuestEngine) spellsKeptBut(serverID uint32, class int, questID, step in
 func (q *QuestEngine) spellsKeptButLocked(serverID uint32, class int, questID, step int) map[int]bool {
 	out := map[int]bool{}
 	c := q.charLocked(serverID)
-	for id, cq := range c.quests {
+	for id, cq := range q.pathQuestRowsLocked(c) {
 		qu := q.cat.byID[id]
-		if qu == nil {
+		if qu == nil || q.pathMirrorLocked(c, qu, cq) {
 			continue
 		}
 		for i := range qu.Steps {
-			if passed(*cq, qu.Steps[i].Step) {
+			if passed(cq, qu.Steps[i].Step) {
 				for _, sp := range qu.Steps[i].RewardFor(class).Spells {
 					out[sp] = true
 				}
@@ -193,7 +195,7 @@ func (q *QuestEngine) spellsKeptButLocked(serverID uint32, class int, questID, s
 		if id == questID {
 			skip = step
 		}
-		for _, o := range pickedOptions(qu, *cq, skip) {
+		for _, o := range pickedOptions(qu, cq, skip) {
 			for _, sp := range o.Reward.Spells {
 				out[sp] = true
 			}

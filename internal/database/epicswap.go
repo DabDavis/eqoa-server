@@ -73,17 +73,8 @@ func (db *SQLiteDB) SwapEpicAbility(serverID uint32, x EpicSwap, at time.Time) e
 		}
 		return nil
 	}
-	for _, id := range x.Out {
-		if err := one(fmt.Sprintf("spell %d out", id), `DELETE FROM spells WHERE serverid = ? AND spellid = ?`, serverID, id); err != nil {
-			return err
-		}
-	}
-	for i, id := range x.In {
-		if err := one(fmt.Sprintf("spell %d in", id), `INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide)
-			SELECT ?, ?, ?, 0, -1, 0, -1 WHERE NOT EXISTS (SELECT 1 FROM spells WHERE serverid = ? AND spellid = ?)`,
-			serverID, id, x.Order+i, serverID, id); err != nil {
-			return err
-		}
+	if err := swapRewardSpellRows(one, serverID, x.Out, x.In, x.Order); err != nil {
+		return err
 	}
 	if err := one("the pick", `UPDATE charquests SET picks = ? WHERE serverid = ? AND questid = ? AND picks = ?`,
 		x.Picks, serverID, x.QuestID, x.PicksWas); err != nil {
@@ -135,4 +126,20 @@ func (db *SQLiteDB) SwapEpicAbility(serverID uint32, x EpicSwap, at time.Time) e
 		return err
 	}
 	return tx.Commit()
+}
+
+func swapRewardSpellRows(one func(string, string, ...any) error, serverID uint32, out, in []int, order int) error {
+	for _, id := range out {
+		if err := one(fmt.Sprintf("spell %d out", id), `DELETE FROM spells WHERE serverid = ? AND spellid = ?`, serverID, id); err != nil {
+			return err
+		}
+	}
+	for i, id := range in {
+		if err := one(fmt.Sprintf("spell %d in", id), `INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide)
+			SELECT ?, ?, ?, 0, -1, 0, -1 WHERE NOT EXISTS (SELECT 1 FROM spells WHERE serverid = ? AND spellid = ?)`,
+			serverID, id, order+i, serverID, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

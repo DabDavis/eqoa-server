@@ -119,7 +119,9 @@ func (q *QuestEngine) keepSpawnsLocked(p *entity.Player, c *questChar, qu *datab
 	if !nearSurvivePlace(st, world, x, z) {
 		return // away from the trial: they come again when the player is back there
 	}
-	for _, e := range keptEvents(st) {
+	kept := keptEvents(st)
+	slots := spawnSlots(kept, func(i int) int { return max(kept[i].Count, 1) })
+	for k, e := range kept {
 		n := max(e.Count, 1)
 		stand := 0
 		for _, s := range q.spawns[c.serverID] {
@@ -134,7 +136,7 @@ func (q *QuestEngine) keepSpawnsLocked(p *entity.Player, c *questChar, qu *datab
 		}
 		if stand < n {
 			log.Printf("Quests: %q step %d: %d of %d %q stand for %s; more come", qu.Name, st.Step, stand, n, e.NPC, p.Name)
-			q.spawnSomeLocked(p, c, qu, st.Step, e, stand, n, n, false)
+			q.spawnSomeLocked(p, c, qu, st.Step, e, stand, n, slots[k], false)
 		}
 	}
 }

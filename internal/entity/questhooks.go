@@ -223,37 +223,75 @@ func (w *World) SpawnForQuest(name string, p *Player, hostile bool) (EntityID, s
 	return w.SpawnForQuestOf(name, p, hostile, 0, 1)
 }
 
-// SpawnForQuestOf is SpawnForQuest's i-th copy of n (a spawn event's count):
-// the n round the player's front, a step apart, the middle one before it.
+// questSpawnGap is the least room between two of a step's copies round the
+// player's front, edge to edge (jib board #1592/#1602, jibrish 2026-12-10:
+// "spread a step's spawns apart"; ours).
+const questSpawnGap float32 = 1.5
+
+// SpawnForQuestOf is SpawnForQuest's i-th copy of n (every spawn of a step's
+// events at that moment, numbered across them: questevents.go's spawnSlots):
+// one stands QuestSpawnAhead in front of the player as ever (a body bigger
+// than a man's that much farther, so it does not stand on the player); several stand on
+// an arc round its front, the middle one before it, each its body's edge
+// (ModelRadius, a man's for a body not known) farther out, and far enough
+// apart that their bodies keep questSpawnGap between them; an arc that would
+// pass the player's sides is pushed out instead. They still all come at the
+// player.
 func (w *World) SpawnForQuestOf(name string, p *Player, hostile bool, i, n int) (EntityID, string, bool) {
 	if p == nil {
 		return 0, "", false
 	}
-	w.mu.RLock()
-	x, y, z, world, facing := p.X, p.Y, p.Z, p.World, float64(p.Facing)
-	w.mu.RUnlock()
-	if n > 1 {
-		facing += (float64(i) - float64(n-1)/2) * 0.7
-	}
-	// the facing CLIENT reads: the direction (sin h, cos h) (npcmove.go)
-	sx := x + QuestSpawnAhead*float32(math.Sin(facing))
-	sz := z + QuestSpawnAhead*float32(math.Cos(facing))
-	id, spelled, ok := w.SpawnNPCCopy(name, sx, y, sz, headingTo(x-sx, z-sz), world)
-	if !ok {
-		return 0, "", false
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if c := w.NPCs[id]; c != nil {
-		c.QuestSpawn = true
-		if hostile {
-			c.NPCType &^= 0x80
-			if cur, found := w.Players[p.ServerID]; found && cur == p && !p.IsDead() {
-				w.addThreatLocked(c, p.ServerID, 1)
-			}
+	x, y, z, world, facing := p.X, p.Y, p.Z, p.World, float64(p.Facing)
+	t := w.npcByNameForLocked(name, world)
+	if t == nil {
+		return 0, "", false
+	}
+	edge := questSpawnEdge(t)
+	ahead := QuestSpawnAhead + edge - humanRadius // a man's body as ever, a bigger one farther
+	if n > 1 {
+		ahead, facing = questSpawnArc(edge, i, n, facing)
+	}
+	// the facing CLIENT reads: the direction (sin h, cos h) (npcmove.go)
+	sx := x + ahead*float32(math.Sin(facing))
+	sz := z + ahead*float32(math.Cos(facing))
+	c := w.spawnCopyLocked(t, sx, y, sz, headingTo(x-sx, z-sz), world)
+	c.QuestSpawn = true
+	if hostile {
+		c.NPCType &^= 0x80
+		if cur, found := w.Players[p.ServerID]; found && cur == p && !p.IsDead() {
+			w.addThreatLocked(c, p.ServerID, 1)
 		}
 	}
-	return id, spelled, true
+	return c.ServerID, t.Name, true
+}
+
+// questSpawnEdge is how far the body of a copy of t reaches from its middle:
+// its body's edge at its size (reach.go), a man's for one not known.
+func questSpawnEdge(t *NPC) float32 {
+	r, ok := ModelRadius(uint32(t.ModelID))
+	if !ok {
+		return humanRadius
+	}
+	size := t.Size
+	if size <= 0 {
+		size = 1
+	}
+	return max(r*size, humanRadius)
+}
+
+// questSpawnArc is where copy i of n (n > 1) of a body of edge stands round a
+// player facing facing: its distance and its direction. The copies stand
+// QuestSpawnAhead past their edge, two edges and questSpawnGap apart in a
+// straight line from one to the next, the arc at most half a circle (pushed
+// out past that).
+func questSpawnArc(edge float32, i, n int, facing float64) (float32, float64) {
+	ahead := float64(QuestSpawnAhead + edge)
+	step := float64(2*edge + questSpawnGap)
+	ahead = max(ahead, step/(2*math.Sin(math.Pi/float64(2*(n-1)))))
+	turn := 2 * math.Asin(step/(2*ahead)) // the angle whose chord is step
+	return float32(ahead), facing + (float64(i)-float64(n-1)/2)*turn
 }
 
 // QuestSpawnPlace is where a quest step's spawn event puts its copies when it

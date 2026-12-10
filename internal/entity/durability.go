@@ -133,6 +133,11 @@ func ItemCondition(hp, maxHP int) float64 {
 	return float64(hp) / float64(maxHP)
 }
 
+// ItemXd is whether an item of hp hit points of maxHP is under the X (CLIENT's
+// mark below wearXAt of its most), worn out too; never one of no maximum or a
+// row never set (ItemCondition 1).
+func ItemXd(hp, maxHP int) bool { return ItemCondition(hp, maxHP) < wearXAt }
+
 // ItemWorth is what share of what it lists an item of condition c gives.
 func ItemWorth(c float64) float64 {
 	switch {

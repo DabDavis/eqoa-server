@@ -384,6 +384,10 @@ type ActiveEffect struct {
 	// MoreProcs are its offensive procs past the first (Proc's), each rolled
 	// and resisted on its own (proc.go); nil for a buff of one proc
 	MoreProcs []MoreProc
+	// WereBase is a were form's full figures, and wereLevel the level its Mods
+	// are scaled to (werescale.go); nil for any other effect.
+	WereBase  *StatMods
+	wereLevel int
 	// Form is the body an illusion shows its bearer in (illusion.go), 0 for
 	// none; FormSize its scale, 0 for the bearer's own.
 	Form     uint32
@@ -1877,6 +1881,9 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 		// a duration over nothing that lasts (a hit with "30sec"): shown,
 		// as the reference server shows Minor Healing's, and gone at its end
 		ae.NextTick = time.Time{}
+	}
+	if IsWereForm(cs.spell.Name) {
+		ae.scaleWereForm(caster.Level) // its stats by its bearer's level (werescale.go)
 	}
 	return ae
 }

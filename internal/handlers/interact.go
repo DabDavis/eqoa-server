@@ -753,7 +753,7 @@ func (h *InteractHandler) sendCoachPage(sess *session.Session, player *entity.Pl
 		if d.QuestStop {
 			tag = questStopTag // a step of a quest under way there (questcoachway.go)
 		}
-		if own && !d.Ledgers {
+		if own && !d.Ledgers && d.Submenu == nil {
 			options = append(options, words.labelTagged(d, tag))
 			continue
 		}
@@ -1071,6 +1071,12 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 
 	dest := dests[destIdx]
 	player.PendingCoachDests = nil
+	if dest.Submenu != nil {
+		// no trip: a menu of its own (Freeport's Homelands, coachgroups.go)
+		player.PendingCoachDests, player.CoachPage = dest.Submenu, 0
+		h.sendCoachPage(sess, player)
+		return nil
+	}
 	if dest.Ledgers {
 		// no trip: a coachman's offer to sign every ledger (coachledger.go)
 		h.askEveryLedger(sess, player)

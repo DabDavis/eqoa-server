@@ -205,6 +205,7 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 		}
 	}
 	Quests().CoachStops(player, npc, dests) // a " ?" at a quest's stop (questcoachway.go)
+	dests = groupHomes(npc, dests)          // the races' homes behind one entry (coachgroups.go)
 	if every {
 		dests = append(dests, entity.CoachDest{Name: everyLedgerOption, Ledgers: true})
 		h.every.offer(player.CharServerID, npc)

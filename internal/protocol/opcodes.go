@@ -393,7 +393,8 @@ const (
 	// them answers 1 to have them and 0 to stop, the answer's second byte
 	// a filter's bits for a server that takes them (handlers/
 	// questmarksfilter.go: spells 1, armour 2, new places 4, epic and path 8,
-	// hunt and gather 16; 0 every quest). A PS2 ignores the offer.
+	// hunt and gather 16, weres and vampires 32; 0 every quest). A PS2
+	// ignores the offer.
 	OpcodeQuestMarkers GameOpcode = 0x7E03
 
 	// OpcodeQuestMarkersData is the marks, server to a client that asked: a

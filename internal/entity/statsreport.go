@@ -99,9 +99,9 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 		}
 		out = append(out, line)
 	}
-	out = append(out, fmt.Sprintf("AC %d = %d items %+d spells %+d masteries; resists fire %d, cold %d, lightning %d, arcane %d, poison %d, disease %d (WIS %d gives each %d)",
+	out = append(out, fmt.Sprintf("AC %d = %d items %+d spells %+d masteries; resists fire %d, cold %d, lightning %d, arcane %d, poison %d, disease %d (each %d base, WIS %d gives each %d)",
 		p.StatNow(StatAC), p.Gear.AC, p.Mods.AC, p.CMEffects[cmSlotAC], p.StatNow(StatFR), p.StatNow(StatCR), p.StatNow(StatLR),
-		p.StatNow(StatAR), p.StatNow(StatPR), p.StatNow(StatDR), p.StatNow(StatWis), wisResist(p.StatNow(StatWis))))
+		p.StatNow(StatAR), p.StatNow(StatPR), p.StatNow(StatDR), PlayerBaseResist, p.StatNow(StatWis), wisResist(p.StatNow(StatWis))))
 
 	// the figures a stat window is sent too (statfigures.go)
 	ranged, low, high, floor, lo, hi := playerFigures(p)

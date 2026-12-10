@@ -40,9 +40,11 @@ func TestRecalcStatsWithGear(t *testing.T) {
 			t.Errorf("byte %d = %d, want %d", o, got, want)
 		}
 	}
-	// The sheet adds 40 and 102/7 to each signed resist component.
-	if at(56) != 404 || at(92) != 26-40 || at(108) != 12-40 || at(172) != 0 {
-		t.Errorf("AC %d, resist components %d %d, base AC %d", at(56), at(92), at(108), at(172))
+	// The sheet adds 40 and 102/7 to each signed resist component; the
+	// player's base is in each resist, and the sheet's base is it (and 75/7)
+	if at(56) != 404 || at(92) != 26+PlayerBaseResist-40 || at(108) != 12+PlayerBaseResist-40 || at(172) != 0 ||
+		at(116+92) != PlayerBaseResist-40 {
+		t.Errorf("AC %d, resist components %d %d, base AC %d, base resist component %d", at(56), at(92), at(108), at(172), at(116+92))
 	}
 
 	// Off with it all: the base stats again, the hit points within the new maximum.
@@ -78,33 +80,34 @@ func TestEverySevenWISIsAPointOfEachResist(t *testing.T) {
 	}
 	p := &Player{Class: 7, Level: 60, BaseWis: 90}
 	p.Gear = Gear{Wis: 15, FR: 30}
-	p.RecalcStats(true) // WIS 105: 15 each
+	p.RecalcStats(true) // WIS 105: 15 each, on a player's base
+	b := PlayerBaseResist
 	stats := []Stat{StatFR, StatCR, StatPR, StatDR, StatLR, StatAR}
 	for _, st := range stats {
-		want := 15
+		want := b + 15
 		if st == StatFR {
-			want = 45
+			want = b + 45
 		}
 		if got := p.StatNow(st); got != want {
 			t.Errorf("WIS 105, resist %v: %d, want %d", st, got, want)
 		}
 	}
-	if p.FireR != 45 || p.ArcaneR != 15 {
-		t.Errorf("the resists themselves: fire %d, arcane %d, want 45 and 15", p.FireR, p.ArcaneR)
+	if p.FireR != b+45 || p.ArcaneR != b+15 {
+		t.Errorf("the resists themselves: fire %d, arcane %d, want %d and %d", p.FireR, p.ArcaneR, b+45, b+15)
 	}
 	p.Mods.Wis = 40 // a buff: WIS 145, 20 each
-	if got := p.StatNow(StatCR); got != 20 {
-		t.Errorf("WIS 145 with a buff: cold %d, want 20", got)
+	if got := p.StatNow(StatCR); got != b+20 {
+		t.Errorf("WIS 145 with a buff: cold %d, want %d", got, b+20)
 	}
 	p.Mods.Wis = -50 // a debuff: WIS 55, 7 each
-	if got := p.StatNow(StatAR); got != 7 {
-		t.Errorf("WIS 55 under a debuff: arcane %d, want 7", got)
+	if got := p.StatNow(StatAR); got != b+7 {
+		t.Errorf("WIS 55 under a debuff: arcane %d, want %d", got, b+7)
 	}
 	p.Mods.Wis = 0
 	p.BaseWis, p.Gear = 6, Gear{}
 	p.RecalcStats(false)
-	if got := p.StatNow(StatPR); got != 0 {
-		t.Errorf("WIS 6: poison %d, want 0", got)
+	if got := p.StatNow(StatPR); got != b {
+		t.Errorf("WIS 6: poison %d, want the base %d", got, b)
 	}
 }
 
@@ -128,12 +131,42 @@ func TestCharacterSheetResists(t *testing.T) {
 			if got, want := display(0, 22+i), min(ResistCap, p.StatNow(st)); got != want {
 				t.Errorf("Wisdom %d, resist %v: sheet %d, combat %d", p.StatNow(StatWis), st, got, want)
 			}
-			if got, want := display(116, 22+i), wisResist(p.BaseWis); got != want {
+			if got, want := display(116, 22+i), PlayerBaseResist+wisResist(p.BaseWis); got != want {
 				t.Errorf("base resist %v: sheet %d, want %d", st, got, want)
 			}
 		}
-		if wisdomMod == 0 && (word(16) != 565 || p.StatNow(StatAR) != 210) {
-			t.Fatal("fixture must reproduce 565 Wisdom and 210 effective Arcane Resist")
+		if wisdomMod == 0 && (word(16) != 565 || p.StatNow(StatAR) != 210+PlayerBaseResist) {
+			t.Fatal("fixture must reproduce 565 Wisdom and 245 effective Arcane Resist")
 		}
+	}
+}
+
+// Every player has a base of 35 in each resist, its WIS on top (the owner,
+// 2026-12-10: "35 base for players (of 315), and then their wisdom applies on
+// top of the base aka 7wis = 1 to all resists"), held to ResistCap as any
+// resist; the sheet shows the base and the total CLIENT's way (40 + a seventh
+// of WIS added to each word). A merc's body has none (tuned on its gear).
+func TestAPlayersBaseResist(t *testing.T) {
+	p := &Player{Class: 1, Level: 1, BaseWis: 70}
+	p.RecalcStats(true)
+	b := SerializeStatUpdate(p)
+	word := func(off int) int { return int(int32(binary.LittleEndian.Uint32(b[off:]))) }
+	for i, st := range []Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
+		if got := p.StatNow(st); got != 35+10 {
+			t.Errorf("resist %v: %d, want 35 + 70/7", st, got)
+		}
+		cur, base := word(16)/7+word(88+4*i)+40, word(116+16)/7+word(116+88+4*i)+40
+		if cur != 45 || base != 45 {
+			t.Errorf("the sheet's %v: %d now, %d base; want 45, 45", st, cur, base)
+		}
+	}
+	p.Gear = Gear{FR: 400}
+	p.RecalcStats(false)
+	if got := min(ResistCap, p.StatNow(StatFR)); got != ResistCap {
+		t.Errorf("fire past the cap: %d counts, want %d", got, ResistCap)
+	}
+	kit := MercKit{Name: "Merc", Class: 1, Level: 1, Base: [7]int{50, 50, 50, 50, 70, 50, 50}}
+	if m := newMercBody(7, &kit); m.StatNow(StatAR) != 10 {
+		t.Errorf("a merc's body: arcane %d, want its WIS's 10 alone", m.StatNow(StatAR))
 	}
 }

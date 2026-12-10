@@ -293,6 +293,12 @@ func TestDialogsAndJournal(t *testing.T) {
 		t.Fatalf("0x0046: id %d, %d characters", id, len(s))
 	}
 	r.done(t)
+	// a '%' doubled once, here, whoever sends the box (jib board #1435)
+	r = open(t, buildDialogueBox(0, "5% more, 100%"), protocol.OpcodeDialogueBox)
+	if _, s := r.u32(), r.wide(1024); s != "5%% more, 100%%" {
+		t.Fatalf("0x0046 of a %%: %q", s)
+	}
+	r.done(t)
 
 	opts := []string{"one", strings.Repeat("o", 80), "3", "4", "5", "6", "7", "8"}
 	r = open(t, buildQuestPopupMulti(9, strings.Repeat("q", 200), opts, maxDialogOptions), protocol.OpcodeQuestPopupMulti)

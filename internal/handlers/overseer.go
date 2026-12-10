@@ -141,13 +141,13 @@ func overseerWhen(d time.Duration) string {
 }
 
 // sayPacked says lines in as few dialogue boxes (0x0046) as hold them, a line a
-// row of the box, the speaker's name before the first; a '%' doubled, which
-// CLIENT's text expander shows as one (signs.go).
+// row of the box, the speaker's name before the first; a '%' doubled where every box's is
+// (dialogueText).
 func sayPacked(sess *session.Session, speaker string, lines []string) {
 	box := ""
 	flush := func() {
 		if box != "" {
-			SendDialogueBox(sess, 0, strings.ReplaceAll(box, "%", "%%"))
+			SendDialogueBox(sess, 0, box)
 			box = ""
 		}
 	}

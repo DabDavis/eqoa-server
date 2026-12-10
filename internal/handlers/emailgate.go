@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"strings"
 	"sync"
 	"time"
 
@@ -38,7 +37,7 @@ var emailRemindRGB = [3]uint8{255, 230, 90}
 // the interval is mail.remind_every).
 func sendEmailReminder(sess *session.Session, line string) {
 	SendColoredChat(sess, line, emailRemindRGB[0], emailRemindRGB[1], emailRemindRGB[2])
-	SendDialogueBox(sess, 0, strings.ReplaceAll(line, "%", "%%"))
+	SendDialogueBox(sess, 0, line)
 }
 
 // EmailGate is the requirement at work in the world.

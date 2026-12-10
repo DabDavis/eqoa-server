@@ -667,6 +667,11 @@ type CoachDest struct {
 	// coachledger.go), which asks Yes or No when picked.
 	Ledgers bool
 
+	// Submenu marks an entry of a coachman's menu that is no trip but a
+	// menu of its own, opened when picked: Freeport's "Homelands" entry,
+	// the races' homes (handlers/coachgroups.go).
+	Submenu []CoachDest
+
 	// QuestStop marks a coachman's stop where a step of the player's quests
 	// is done, or the way there starts (handlers/questcoachway.go): the menu
 	// shows a " ?" after it.

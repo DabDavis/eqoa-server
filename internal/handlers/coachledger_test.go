@@ -81,12 +81,20 @@ func coachSignAllOn(t *testing.T) {
 	t.Cleanup(func() { SetCoachSignAll(was) })
 }
 
-// offered is the towns the open coach menu lists, every page of it (the
-// offer to sign every ledger at once is no town: offersEvery).
+// offered is the towns the open coach menu lists, every page of it and its
+// groups' (the offer to sign every ledger at once is no town: offersEvery).
 func offered(p *entity.Player) []string {
 	var out []string
 	for _, d := range p.PendingCoachDests {
-		if !d.Ledgers {
+		switch {
+		case d.Ledgers || d.Name == coachGroupBack:
+		case d.Submenu != nil: // a group's towns (coachgroups.go)
+			for _, g := range d.Submenu {
+				if g.Submenu == nil {
+					out = append(out, g.Name)
+				}
+			}
+		default:
 			out = append(out, d.Name)
 		}
 	}

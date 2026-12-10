@@ -1213,29 +1213,64 @@ func (w *World) RemoveCM(sess *session.Session, id int) CMResult {
 	if p == nil {
 		return CMResult{Refusal: "You are not in the world."}
 	}
+	r, name, paid, refusal := w.cmRemovalLocked(p, id)
+	if refusal != "" {
+		return CMResult{Refusal: refusal, Rank: r}
+	}
+	delete(p.CMs, id)
+	p.Mastery.Spent = max(0, p.Mastery.Spent-paid)
+	w.cmChangedLocked(p)
+	log.Printf("Mastery: %s removed %s (%d), its %d points gone: %s", p.Name, name, id, paid, masteryLine(p.Mastery))
+	res := CMResult{Rank: r, Paid: paid, Mastery: p.Mastery, State: p.cmStateLocked(), Removed: []int{id}}
+	if r != nil {
+		res.GiveBack, res.TakeOut = w.cmRemovalBookLocked(p, r)
+	}
+	return res
+}
+
+// CMRemoval is RemoveCM's answer without the removal: its refusal, or the
+// rank and what it cost (Paid), nothing changed. The window's removal asks
+// first with it (handlers' classmastery.go: the points are not refunded).
+func (w *World) CMRemoval(sess *session.Session, id int) CMResult {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return CMResult{Refusal: "You are not in the world."}
+	}
+	r, _, paid, refusal := w.cmRemovalLocked(p, id)
+	if refusal != "" {
+		return CMResult{Refusal: refusal, Rank: r}
+	}
+	return CMResult{Rank: r, Paid: paid, Mastery: p.Mastery}
+}
+
+// cmRemovalLocked is whether p may remove its rank id (RemoveCM's rules): the
+// rank (nil when the catalog lacks it), its name, what it cost, and the
+// refusal, "" for none. Must be called with the lock held.
+func (w *World) cmRemovalLocked(p *Player, id int) (r *CMRank, name string, paid int, refusal string) {
 	paid, ok := p.CMs[id]
 	if !ok {
-		return CMResult{Refusal: "You do not have that mastery."}
+		return nil, "", 0, "You do not have that mastery."
 	}
-	var r *CMRank
 	if w.cms != nil {
 		r = w.cms.byID[id]
 	}
-	name := fmt.Sprintf("mastery %d", id)
+	name = fmt.Sprintf("mastery %d", id)
 	if r != nil {
 		name = r.Name
 	}
 	// a later rank of it first, and a rank of another mastery that needs it
 	for oid := range p.CMs {
 		if o := w.cmRank(oid); o != nil && (o.Parent == id || slices.Contains(o.RequireRanks, id)) {
-			return CMResult{Refusal: fmt.Sprintf("Remove %s before %s.", o.Name, name), Rank: r}
+			return r, name, paid, fmt.Sprintf("Remove %s before %s.", o.Name, name)
 		}
 	}
 	// and one bought on a spell it gives (takesGiftOf): Warlock's Wiggling
 	// Fingers before a Sorcerer's Fingers it took
 	for oid := range p.CMs {
 		if o := w.cmRank(oid); o != nil && oid != id && o.takesGiftOf(r) {
-			return CMResult{Refusal: fmt.Sprintf("Remove %s before %s.", o.Name, name), Rank: r}
+			return r, name, paid, fmt.Sprintf("Remove %s before %s.", o.Name, name)
 		}
 	}
 	spent := p.Mastery.Spent - paid
@@ -1244,18 +1279,10 @@ func (w *World) RemoveCM(sess *session.Session, id int) CMResult {
 			continue
 		}
 		if o := w.cmRank(oid); o != nil && o.Spent > 0 && spent-opaid < o.Spent {
-			return CMResult{Refusal: fmt.Sprintf("%s needs %d mastery points spent: remove it before %s.", o.Name, o.Spent, name), Rank: r}
+			return r, name, paid, fmt.Sprintf("%s needs %d mastery points spent: remove it before %s.", o.Name, o.Spent, name)
 		}
 	}
-	delete(p.CMs, id)
-	p.Mastery.Spent = max(0, spent)
-	w.cmChangedLocked(p)
-	log.Printf("Mastery: %s removed %s (%d), its %d points gone: %s", p.Name, name, id, paid, masteryLine(p.Mastery))
-	res := CMResult{Rank: r, Paid: paid, Mastery: p.Mastery, State: p.cmStateLocked(), Removed: []int{id}}
-	if r != nil {
-		res.GiveBack, res.TakeOut = w.cmRemovalBookLocked(p, r)
-	}
-	return res
+	return r, name, paid, ""
 }
 
 // cmRemovalBookLocked is the book's change at the removal of r, the player's

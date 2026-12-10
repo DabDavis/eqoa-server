@@ -63,6 +63,7 @@ var boxMarks = map[string]uint32{
 	"placeTextBoxMark":   entity.PlaceTextBoxMark(), // entity/placetexts.go
 	"libraryBoxMark":     libraryBoxMark,            // librarian.go
 	"masteryBoxMark":     masteryBoxMark,            // cmrun.go
+	"cmRemoveBoxMark":    cmRemoveBoxMark,           // classmastery.go
 	"rezChoiceBoxMark":   entity.RezChoiceBoxMark(), // entity/resurrect.go: a self rez's back or stay
 }
 

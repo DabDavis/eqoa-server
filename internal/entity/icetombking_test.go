@@ -61,17 +61,17 @@ func TestIcetombNamedKingIsOneFightableBossPerInstance(t *testing.T) {
 		king := w.NPCs[in.npcs[0]]
 		if king == nil || king.Name != "The Named King" || king.Instance != in.id || king.World != 20 ||
 			king.X != 8916.04 || king.Y != 57.0625 || king.Z != 4028.62 || king.Facing != 0 || king.Size != 1.701 ||
-			uint32(king.ModelID) != 0xE7FA3401 || uint32(king.PrimaryWeapon) != 0xE7FA3481 || king.Head != 4 || king.RobeStyle != "255" ||
+			uint32(king.ModelID) != 0xE7FA3401 || uint32(king.PrimaryWeapon) != 0xE7FA3491 || king.Head != 4 || king.RobeStyle != "255" ||
 			king.Dead || !king.EventAggro || !king.CorpseOfNothing() || !dungeonKillable(king) || in.icetomb.phases {
 			t.Fatalf("wrong King body, location, or combat state: %+v", king)
 		}
 		dyes := w.npcDyesLocked(king)
 		if dyes == nil || dyes[database.DyeHelm] != 0x586373FF || dyes[database.DyeHelmTrim] != 0x83DAEDFF || dyes[database.DyePrimary] != 0xA5E6FFFF {
-			t.Fatalf("Ice Trim dyes missing: %v", dyes)
+			t.Fatalf("Glowing Ice Axe dyes missing: %v", dyes)
 		}
 		auras := w.NPCPieceAurasOf(king)
 		if auras == nil || auras[AuraHelmHat].Source != 0xBF6ADFDB || auras[AuraHelm].Source != 0x63DCEFAB || auras[AuraMainHand].Source != 0x5FD4AE7C {
-			t.Fatalf("Ice Trim aura or crown missing: %v", auras)
+			t.Fatalf("Glowing Ice Axe aura or crown missing: %v", auras)
 		}
 	}
 	for _, n := range w.NPCs {

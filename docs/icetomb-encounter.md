@@ -2,7 +2,7 @@
 
 ## Playable King
 
-The Icetomb recipe creates one hostile **The Named King** per fresh Test Heroic Raids instance. His Ice Trim body is `0xE7FA3401`, holding `0xE7FA3481`, with NPC size `1.701`. He stands at `(8916.04, 57.0625, 4028.62)` in world 20, facing 0. The base fight uses level 52, shadow knight melee, and 249,950 HP as its staging combat baseline. The generated boss awards no loot, experience, faction or quest credit. The fightable spawn needs the native art available to clients.
+The Icetomb recipe creates one hostile **The Named King** per fresh Test Heroic Raids instance. His Frostbound body is `0xE7FA3401`, holding the Glowing Ice Axe `0xE7FA3491`, with NPC size `1.701`. He stands at `(8916.04, 57.0625, 4028.62)` in world 20, facing 0. The base fight uses level 52, shadow knight melee, and 249,950 HP as its staging combat baseline. The generated boss awards no loot, experience, faction or quest credit. The fightable spawn needs the native art available to clients.
 
 The base recipe comes up with both rooms accessible and the King vulnerable throughout. A wipe restores his health, and closing an instance retires its copy. A server keep restart restores a living King's position, HP and ongoing combat state. A defeated King stays defeated in that instance.
 

@@ -51,28 +51,30 @@ func (q *QuestEngine) raisedBehind(qu *database.Quest, step int) bool {
 }
 
 // keepResumeLocked keeps the step of a quest the player is giving up, when a
-// step behind it raised a creature standing out of the world (raisedBehind):
-// taken again, it goes on from there. Must be called with q.mu held, before
-// giveUpLocked clears the step.
-func (q *QuestEngine) keepResumeLocked(c *questChar, cq *database.CharQuest) {
+// step behind it raised a creature or already paid one of its path rewards.
+// It goes on from there when taken again. False on a write failure, so the
+// caller can leave the journal entry intact. Must be called with q.mu held.
+func (q *QuestEngine) keepResumeLocked(c *questChar, cq *database.CharQuest) bool {
 	if c == nil || cq == nil || !cq.Active() {
-		return
+		return true
 	}
 	qu := q.cat.byID[cq.QuestID]
-	if !q.raisedBehind(qu, cq.Step) {
-		return
+	paid := q.cat.pathRewardSlots[cq.QuestID].tier != 0 && pathRewardPassed(qu, *cq)
+	if !paid && !q.raisedBehind(qu, cq.Step) {
+		return true
 	}
 	r := database.QuestResume{Step: cq.Step, Picks: cq.Picks}
 	if err := q.store.KeepQuestResume(c.serverID, qu.ID, r, time.Now()); err != nil {
 		log.Printf("Quests: keeping where character %d gave up %q: %v", c.serverID, qu.Name, err)
-		return
+		return false
 	}
 	if c.resume == nil {
 		c.resume = map[int]database.QuestResume{}
 	}
 	c.resume[qu.ID] = r
-	log.Printf("Quests: character %d gave up %q at step %d, past a raised creature: taken again, it goes on from there",
+	log.Printf("Quests: character %d gave up %q at step %d: taken again, it goes on from there",
 		c.serverID, qu.Name, cq.Step)
+	return true
 }
 
 // resumeStepLocked is the step a quest the player takes goes on from (nil: none

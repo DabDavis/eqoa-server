@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"fmt"
+
 	"github.com/eqoa/server/internal/database"
 )
 
@@ -70,19 +72,26 @@ func (q *QuestEngine) shownOptionsLocked(c *questChar, st *database.QuestStep) [
 // step it passed whose options name a path; false when one of those steps kept no pick, or none
 // was passed. Must be called with q.mu held.
 func (q *QuestEngine) pathStandingLocked(c *questChar) (database.PathStanding, bool) {
+	return q.pathStandingWithPickLocked(c, 0, 0, 0)
+}
+
+func (q *QuestEngine) pathStandingWithPickLocked(c *questChar, questID, step, option int) (database.PathStanding, bool) {
 	if c == nil {
 		return database.PathStanding{}, false
 	}
 	paths := map[string]string{} // key -> the name as written first
-	for id, cq := range c.quests {
+	for id, cq := range q.pathQuestRowsLocked(c) {
 		qu := q.cat.byID[id]
-		if qu == nil || cq == nil {
+		if qu == nil || q.pathMirrorLocked(c, qu, cq) {
 			continue
 		}
 		picks := database.ParsePicks(cq.Picks)
+		if id == questID {
+			picks[step] = option
+		}
 		for i := range qu.Steps {
 			st := &qu.Steps[i]
-			if !pathStep(st) || !passed(*cq, st.Step) {
+			if !pathStep(st) || !passed(cq, st.Step) {
 				continue
 			}
 			k, ok := picks[st.Step]
@@ -107,8 +116,57 @@ func (q *QuestEngine) pathStandingLocked(c *questChar) (database.PathStanding, b
 	return database.PathStanding{Mixed: true}, true
 }
 
+// A lower-tier respec cannot leave an upper-tier choice the new path would
+// have refused. The player can change that reward before changing this pick.
+func (q *QuestEngine) pathChangeRefusal(serverID uint32, pick pathPick, option int) string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.pathChangeRefusalLocked(q.charLocked(serverID), pick, option)
+}
+
+func (q *QuestEngine) pathChangeRefusalLocked(c *questChar, pick pathPick, option int) string {
+	if !pathStep(pick.pq.quest.Step(pick.step)) {
+		return ""
+	}
+	before, knownBefore := q.pathStandingLocked(c)
+	after, knownAfter := q.pathStandingWithPickLocked(c, pick.pq.quest.ID, pick.step, option)
+	if !knownAfter || knownBefore && before == after {
+		return ""
+	}
+	for id, row := range q.pathQuestRowsLocked(c) {
+		tier := q.cat.pathRewardSlots[id].tier
+		if tier < 49 {
+			continue
+		}
+		qu := q.cat.byID[id]
+		picks := database.ParsePicks(row.Picks)
+		for i := range qu.Steps {
+			st := &qu.Steps[i]
+			if !passed(row, st.Step) {
+				continue
+			}
+			opts := st.Choices.Options
+			if k, ok := picks[st.Step]; ok && k >= 0 && k < len(opts) {
+				if (!knownBefore || opts[k].OfferedTo(before)) && !opts[k].OfferedTo(after) {
+					return fmt.Sprintf("Change your level %d reward to an option your new path can keep first.", tier)
+				}
+				continue
+			}
+			for _, o := range opts {
+				if !o.Stay && (!knownBefore || o.OfferedTo(before)) && !o.OfferedTo(after) {
+					return fmt.Sprintf("Ask a GM to review your saved level %d reward choice before changing paths.", tier)
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // pathStep is whether a step's options name the paths they are of (a path quest's pick).
 func pathStep(st *database.QuestStep) bool {
+	if st == nil {
+		return false
+	}
 	for i := range st.Choices.Options {
 		if st.Choices.Options[i].Path != "" {
 			return true

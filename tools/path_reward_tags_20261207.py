@@ -15,8 +15,8 @@ specialized of each path, everyone a third. So the weaker versions are those rec
 made, and no factor scales anything.
 
 The quests are the import's (quests.source "EQOA-Data <key> (tools/import_quests.py)", as handlers/rehabpaths.go reads it):
-  - the level 20 class quest (1-20/<city>/<class>/L20) and the level 30 and 40 path rewards (30,40,49/<group>/L<30|40>-
-    <class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
+  - the level 20 city and homeland class quests (1-20/<city>/<class>/L20, homelands/<race>/L20/<class>) and the level 30
+    and 40 path rewards (30,40,49/<group>/L<30|40>-<class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
     below, held to it by the test). It asks no one less: these picks stay free. Matched by the names of its spells
     (spellpattern) and items (itempattern: a level 20 pick's scroll is named as its spell), each read as the server's
     exactKey reads one ("Ascended " before it read as its base); an option giving a spell of no line, at a step where others
@@ -173,6 +173,7 @@ ERA60 = {
 
 RE_SOURCE = re.compile(r"^EQOA-Data (\S+) \(tools/import_quests\.py\)$")
 RE_L20 = re.compile(r"^1-20/[^/]+/([a-z]+)/L20$")
+RE_HOMELAND_L20 = re.compile(r"^homelands/[^/]+/L20/([a-z]+)$")
 RE_REWARD = re.compile(r"^30,40,49/group-[^/]+/L(30|40|49)-([a-z]+)$")
 RE_EPIC = re.compile(r"^60/[^/]+/reward-([a-z]+)$")  # handlers/dabrishepic.go's reEpic60Key
 CLASS_TAG = re.compile(r"\s*\((?:[A-Za-z]{2,3}(?:\s*[,/]\s*)?)+\)\s*$")  # handlers/scribe.go's classTag
@@ -231,7 +232,7 @@ def path_quests(db):
         if not m:
             continue
         key = m.group(1)
-        if (k := RE_L20.match(key)) and k.group(1) in SLUGS:
+        if (k := RE_L20.match(key) or RE_HOMELAND_L20.match(key)) and k.group(1) in SLUGS:
             out.append((qid, SLUGS.index(k.group(1)), 20, name))
         elif (k := RE_REWARD.match(key)) and k.group(2) in SLUGS:
             out.append((qid, SLUGS.index(k.group(2)), int(k.group(1)), name))

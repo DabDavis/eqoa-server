@@ -128,11 +128,10 @@ func (h *InteractHandler) signSay(sess *session.Session, player *entity.Player, 
 	if text := SignWords(npc, rows); text == "" {
 		log.Printf("Interact: the sign %s (%d) has nothing to say to %s", npc.Name, npc.ServerID, player.Name)
 	} else {
-		// a box at most CLIENT shows, as a quest NPC's words (tellLocked); a
-		// '%' doubled, which CLIENT's text expander (VIClientText::Expand)
-		// shows as one
+		// a box at most CLIENT shows, as a quest NPC's words (tellLocked); its
+		// '%' doubled where every box's is (dialogueText)
 		for _, part := range splitSay(text, questBoxChars) {
-			h.sendDialogueBox(sess, strings.ReplaceAll(part, "%", "%%"))
+			h.sendDialogueBox(sess, part)
 		}
 	}
 	if IsBoard(npc, rows) && h.gameWorld != nil {

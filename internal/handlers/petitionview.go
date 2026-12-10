@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -232,6 +233,7 @@ func (h *SupportHandler) transcriptLines(sess *session.Session, shown []session.
 			r.ReadUint32()
 			l.Kind = "box"
 			l.Text, _ = readWide(r)
+			l.Text = strings.ReplaceAll(l.Text, "%%", "%") // as the player read it (dialogueText)
 		case protocol.OpcodeQuestPopupMulti:
 			r.ReadUint32()
 			q, _ := readWide(r)

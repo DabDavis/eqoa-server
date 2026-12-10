@@ -112,8 +112,9 @@ func (g *Gear) Add(id, v int) {
 // the worn items and the level: the stats it has (base and gear, each
 // within the level's stat cap, StatCap; what spells add stays in Mods), the
 // maxima from them (CalculateMaxHP of all the stamina, CalculateMaxPower of
-// all the stats, each with the gear's own), the AC and the resists (the
-// gear's, the masteries' and the WIS's, wisResist). Hit
+// all the stats, each with the gear's own), the AC and the resists (a
+// player's base, PlayerBaseResist, and the gear's, the masteries' and the
+// WIS's, wisResist). Hit
 // points and power are kept, within the new maxima; fill brings them to the
 // maxima (a login).
 func (p *Player) RecalcStats(fill bool) {
@@ -130,6 +131,9 @@ func (p *Player) RecalcStats(fill bool) {
 	p.MaxPower = CalculateMaxPower(p.Level, p.Class, p.Str, p.Sta, p.Agi, p.Dex, p.Wis, p.Int, p.Cha) + g.MaxPower + c[cmSlotPower]
 	p.AC = g.AC + c[cmSlotAC]
 	wr := wisResist(p.Wis) // every 7 WIS, 1 to each resist (wisResist)
+	if !p.mercBody {
+		wr += PlayerBaseResist // a player's base, not a merc's
+	}
 	p.PoisonR, p.DiseaseR, p.FireR = g.PR+c[cmSlotPR]+wr, g.DR+c[cmSlotDR]+wr, g.FR+c[cmSlotFR]+wr
 	p.ColdR, p.LightningR, p.ArcaneR = g.CR+c[cmSlotCR]+wr, g.LR+c[cmSlotLR]+wr, g.AR+c[cmSlotAR]+wr
 	// The old OFF/DEF placeholders (stats.go), which nothing rolls on any
@@ -145,6 +149,17 @@ func (p *Player) RecalcStats(fill bool) {
 		p.HP, p.Power = min(p.HP, p.MaxHPNow()), min(p.Power, p.MaxPowerNow())
 	}
 }
+
+// PlayerBaseResist is every player's own share of each of the six resists,
+// before its WIS's, gear's, masteries' and spells' (the owner, 2026-12-10,
+// Heirloom 4337: "set it to 35 base for players (of 315), and then their
+// wisdom applies on top of the base aka 7wis = 1 to all resists"). The
+// resists still count to ResistCap (resist.go). Players alone: a merc's body
+// (newMercBody), tuned on its gear (MercTankResists), has none. Until then a player had no
+// base: the character sheet's 40 (CLIENT adds 40 and a seventh of WIS to
+// every resist it shows) was the client's alone, which the stat channel's
+// words have taken back out since 2026-12-06 (statesync.go).
+const PlayerBaseResist = 35
 
 // wisResistPer is the WIS that adds a point to every resist: the beta's stat
 // sheet's (betaformula.webp, adopted by the owner 2026-11-11: "Every 7 points

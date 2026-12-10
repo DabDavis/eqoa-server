@@ -459,7 +459,7 @@ func TestTheGodsBlessingsGiveTheirResists(t *testing.T) {
 		p.CMs = owned
 		p.refreshCMLocked(w.cms)
 		p.RecalcStats(false)
-		return p.ArcaneR, p.FireR
+		return p.ArcaneR - PlayerBaseResist, p.FireR - PlayerBaseResist // each over a player's base
 	}
 	if ar, fr := resists(map[int]int{}); ar != 0 || fr != 0 {
 		t.Fatalf("the control: none bought, AR %d FR %d", ar, fr)

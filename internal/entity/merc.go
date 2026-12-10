@@ -652,6 +652,7 @@ func newMercBody(id EntityID, k *MercKit) *Player {
 	}
 	p.Swing = SwingFor(k.Class, p.Level, k.Worn, k.AttackType != 0, k.AttackType, k.Range)
 	mercMasterBody(p, k) // its Master Class's stats (mercmaster.go)
+	p.mercBody = true    // no player's base resist (gear.go)
 	p.RecalcStats(true)
 	return p
 }

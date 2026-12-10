@@ -583,3 +583,43 @@ func joinBytes(msgs [][]byte) []byte {
 	}
 	return out
 }
+
+// Heirloom petition 4334 (the owner's yes, board 1627): a choice in the genie's box
+// sends it away at once, so it is not targeted by mistake. It is the seventh
+// answer: a PS2's box (six) is as it was; a client that shows twelve offers it,
+// and picking it takes the genie and its window away at once, with a word.
+func TestTheGenieCanBeDismissedAtOnce(t *testing.T) {
+	f := newGenieFixture(t)
+	f.summon()
+	if strings.Contains(strings.Join(questMsgs(f.sess), "\n"), "Dismiss") {
+		t.Fatal("a PS2's box holds the dismissal: it shows six answers")
+	}
+	f.g.gw.DismissGenie(f.sess)
+
+	f.sess.SetDialogRoom(12)
+	f.sess.Queue().GetPending()
+	f.g.Summon(f.sess, f.p)
+	msgs := questMsgs(f.sess)
+	box := boxID(msgs)
+	if !strings.Contains(strings.Join(msgs, "\n"), "|Nothing, thank you|Dismiss the genie") {
+		t.Fatalf("vanilla's box: %q, want the dismissal last", msgs)
+	}
+	if f.genieNPC() == nil {
+		t.Fatal("no genie came")
+	}
+	f.answer(box, genieBank) // a window open: dismissed all the same
+	f.sess.Queue().GetPending()
+	f.g.Talk(f.sess, f.p, f.genieNPC())
+	box = boxID(questMsgs(f.sess))
+	f.sess.Queue().GetPending()
+	f.g.Answer(f.sess, f.p, box, genieDismiss)
+	if f.genieNPC() != nil {
+		t.Fatal("the genie stayed after its dismissal")
+	}
+	if !hasMsg(questMsgs(f.sess), "box:Genie: "+genieDismissed) {
+		t.Errorf("no word at the dismissal: %q", questMsgs(f.sess))
+	}
+	if _, ok := f.g.windowNPC(f.sess, 4242, npcFlagBank); ok {
+		t.Error("the genie's bank still held after its dismissal")
+	}
+}

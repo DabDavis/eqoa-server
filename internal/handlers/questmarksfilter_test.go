@@ -260,3 +260,48 @@ func TestQuestMarksFilterTakeCacheMatchesAFreshPass(t *testing.T) {
 		}
 	}
 }
+
+// The owner, 2026-12-10 (board 1627; Live petition 5996): a "Weres & Vampires"
+// filter marks the were lines', the werehunters' and the vampires' quests, and
+// a line's card says so whatever the filter: "Starts the ratwere line" on its
+// opening quest, "Part of the ratwere line" after. The controls: the other
+// filters' quests are not the weres', and a quest of no line says nothing of one.
+func TestQuestMarksFilterWeresAndVampires(t *testing.T) {
+	f := filterFixture(t)
+	f.tw.add(5, &entity.NPC{ServerID: 705, Name: "Shady Swashbuckler", SpawnX: 25440, SpawnZ: 15726})
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes, requires, source) VALUES
+		(30011, 'Debts and Favors', 1, 'Shady Swashbuckler', 3, 60, '', '', 'EQOA-Data Weres/ratwere/p1 (tools/import_quests.py)'),
+		(30012, 'Ratwere Tails', 1, 'Shady Swashbuckler', 4, 60, '', '30011', 'EQOA-Data Weres/ratwere/p2 (tools/import_quests.py)'),
+		(30013, 'Razeal Has Won', 1, 'Shady Swashbuckler', 5, 60, '', '', 'EQOA-Data Weres/vampire/p1 (tools/import_quests.py)')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES
+		(30011, 1, 'talk', 'Malsis', 'k'), (30012, 1, 'talk', 'Malsis', 'l'), (30013, 1, 'talk', 'Malsis', 'm')`)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.msgs()
+	f.tw.p.Level = 5
+	names, detail := f.filtered(markFilterWeres)
+	if got := strings.Join(names, "|"); got != "Debts and Favors|Razeal Has Won" {
+		t.Errorf("weres and vampires at level 5: %q, want the ratwere and vampire lines' openings", got)
+	}
+	if !strings.HasPrefix(detail["Debts and Favors"], "Starts the ratwere line") ||
+		!strings.HasPrefix(detail["Razeal Has Won"], "Starts the vampire line") {
+		t.Errorf("the openings' cards %q, %q", detail["Debts and Favors"], detail["Razeal Has Won"])
+	}
+	// the card says it unfiltered too; a quest of no line says nothing of one
+	_, detail = f.filtered(0)
+	if !strings.HasPrefix(detail["Debts and Favors"], "Starts the ratwere line") {
+		t.Errorf("unfiltered, Debts and Favors' card %q", detail["Debts and Favors"])
+	}
+	if strings.Contains(detail["Errand"], "line") {
+		t.Errorf("Errand's card %q speaks of a line", detail["Errand"])
+	}
+	f.finish(30011)
+	names, detail = f.filtered(markFilterWeres)
+	if !strings.Contains(strings.Join(names, "|"), "Ratwere Tails") || !strings.HasPrefix(detail["Ratwere Tails"], "Part of the ratwere line") {
+		t.Errorf("after the opening: %v, Ratwere Tails' card %q", names, detail["Ratwere Tails"])
+	}
+	if names, _ := f.filtered(markFilterSpells); strings.Contains(strings.Join(names, "|"), "Ratwere") {
+		t.Errorf("spells: %v holds a were quest", names)
+	}
+}

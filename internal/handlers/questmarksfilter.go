@@ -26,7 +26,8 @@ import (
 //
 //   - a quest is the filter's when it is one itself (questOwnFilters, for the
 //     player's class: a spell or armour among its rewards for the class, a
-//     trip it opens, a path or epic, a hunt and gather), or when a quest of
+//     trip it opens, a path or epic, a hunt and gather, a were line's, the
+//     werehunters' or the vampires'), or when a quest of
 //     the filter the class may take requires it, at any remove (its chain's
 //     earlier quests: questFilters' lead, which its words name);
 //   - its quests to take are marked at any level below the player's (not
@@ -38,7 +39,8 @@ import (
 //   - the steps marked are those of its quests under way.
 //
 // A filter's quest's detail says what it opens or leads to before its
-// rewards. A set without a filter is as before: an old client never sends
+// rewards; a were line's quest says its line first, whatever the filter
+// ("Starts the ratwere line"). A set without a filter is as before: an old client never sends
 // one, and a server before them reads the answer as nonzero, every quest.
 
 // The filters, a bit each, as a client answers them (the u32's second byte).
@@ -48,7 +50,9 @@ const (
 	markFilterPlaces                   // it opens a trip (questunlocks: the Plane of Disease, the Plane of Sky, Zaoran Plateau...)
 	markFilterEpic                     // a path quest (30, 40, 49), a tank's exemplar or a level 60 epic quest (epicPathQuest)
 	markFilterHunt                     // a hunt and gather (huntGatherQuest)
-	markFiltersAll   = markFilterSpells | markFilterArmour | markFilterPlaces | markFilterEpic | markFilterHunt
+	markFilterWeres                    // a were line's, the werehunters' or the vampires' (wereLineOf)
+	markFiltersAll   = markFilterSpells | markFilterArmour | markFilterPlaces | markFilterEpic | markFilterHunt | markFilterWeres
+	markFilterLast   = markFilterWeres
 )
 
 // questMarksOfferFilters is the offer's bit saying this server takes a
@@ -77,6 +81,35 @@ func epicPathQuest(qu *database.Quest, key string) bool {
 		return true
 	}
 	return reEpicPathSource.MatchString(qu.Source)
+}
+
+// wereLineOf is the line a quest is of by its import key ("Weres/ratwere/p1":
+// ratwere), else the key its source names: the five were lines, the
+// werehunters' and the vampires' (the owner, 2026-12-10, board 1627: a "Weres &
+// Vampires" filter; Live petition 5996, who did Debts and Favors not knowing it
+// opens the ratwere line). "" for any other.
+func wereLineOf(qu *database.Quest, key string) string {
+	if strings.TrimSpace(key) == "" {
+		key = database.QuestImportKey(qu.Source)
+	}
+	parts := strings.Split(strings.TrimSpace(key), "/")
+	if len(parts) != 3 || parts[0] != "Weres" || parts[1] == "" {
+		return ""
+	}
+	return parts[1]
+}
+
+// wereLineWords is what a were line's quest says of its line on the map's card:
+// the line's opening quest (one requiring no other) "Starts the ratwere line",
+// the rest "Part of the ratwere line".
+func wereLineWords(qu *database.Quest, line string) string {
+	if line == "" {
+		return ""
+	}
+	if len(qu.Required()) == 0 {
+		return "Starts the " + line + " line"
+	}
+	return "Part of the " + line + " line"
 }
 
 // huntGatherQuest is whether a quest is a hunt and gather: EQOA-Data's
@@ -109,6 +142,9 @@ type classFilters struct {
 type questFilters struct {
 	byClass [database.MaxClassID + 1]classFilters
 	trips   map[int]string
+	// lines is each were line's quest's words of its line (wereLineWords),
+	// on its card whatever the filter
+	lines map[int]string
 }
 
 // of is the class's (none past the classes).
@@ -136,6 +172,9 @@ func questOwnFilters(qu *database.Quest, class int, t *questText, key string, ar
 	}
 	if huntGatherQuest(qu, key) {
 		b |= markFilterHunt
+	}
+	if wereLineOf(qu, key) != "" {
+		b |= markFilterWeres
 	}
 	return b
 }
@@ -192,8 +231,11 @@ func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText
 		wear[id] = a
 		return a
 	}
-	out := &questFilters{trips: map[int]string{}}
+	out := &questFilters{trips: map[int]string{}, lines: map[int]string{}}
 	for _, qu := range cat.all {
+		if w := wereLineWords(qu, wereLineOf(qu, keys[qu.ID])); w != "" {
+			out.lines[qu.ID] = w
+		}
 		if len(qu.Unlocks) == 0 {
 			continue
 		}
@@ -224,7 +266,7 @@ func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText
 		}
 		// back along the requirements, a bit at a time from all its quests at
 		// once: what a quest is reached from first is its nearest lead
-		for bit := markFilterSpells; bit != 0 && bit <= markFilterHunt; bit <<= 1 {
+		for bit := markFilterSpells; bit != 0 && bit <= markFilterLast; bit <<= 1 {
 			var front []int
 			for _, qu := range cat.all { // id order: the same leads every load
 				if own[qu.ID]&bit != 0 {
@@ -279,17 +321,29 @@ func (q *QuestEngine) inFilterLocked(p *entity.Player, qu *database.Quest, filte
 	return cf != nil && cf.bits[qu.ID]&filter != 0
 }
 
-// filterWordsLocked is what a filter's quest opens or leads to, for the front
-// of its detail ("Opens travel to the Plane of Sky", "Leads to Further
+// filterWordsLocked is what a quest's card says before its detail: a were
+// line's quest its line ("Starts the ratwere line", whatever the filter), then
+// what a filter's quest opens or leads to (filterOnlyWordsLocked). Must be
+// called with q.mu held.
+func (q *QuestEngine) filterWordsLocked(p *entity.Player, qu *database.Quest, filter uint8) string {
+	line := ""
+	if q.cat.filters != nil {
+		line = q.cat.filters.lines[qu.ID]
+	}
+	return filterDetail(line, q.filterOnlyWordsLocked(p, qu, filter))
+}
+
+// filterOnlyWordsLocked is what a filter's quest opens or leads to, for the
+// front of its detail ("Opens travel to the Plane of Sky", "Leads to Further
 // Training (level 3)"); "" without a filter or words. The filter's lowest bit
 // the quest has decides. Must be called with q.mu held.
-func (q *QuestEngine) filterWordsLocked(p *entity.Player, qu *database.Quest, filter uint8) string {
+func (q *QuestEngine) filterOnlyWordsLocked(p *entity.Player, qu *database.Quest, filter uint8) string {
 	cf := q.cat.filters.of(p.Class)
 	if filter == 0 || cf == nil {
 		return ""
 	}
 	have := cf.bits[qu.ID] & filter
-	for bit := markFilterSpells; bit != 0 && bit <= markFilterHunt; bit <<= 1 {
+	for bit := markFilterSpells; bit != 0 && bit <= markFilterLast; bit <<= 1 {
 		if have&bit == 0 {
 			continue
 		}

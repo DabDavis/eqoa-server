@@ -48,5 +48,5 @@ const cmNoWereIllusion = "nowereillusion"
 // shownForm is whether the illusion effect e shows its body on the player:
 // every illusion does, but a were form on a player who keeps its own body.
 func (p *Player) shownForm(e *ActiveEffect) bool {
-	return e.Form != 0 && !(p.WereOwnBody && IsWereForm(e.Name))
+	return e.Form != 0 && !(p.WereOwnBody && IsWereForm(e.Name) && !p.wereRevealed())
 }

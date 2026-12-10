@@ -431,7 +431,8 @@ func TestACreaturesPetComesBackWithItsOwnerNotAlone(t *testing.T) {
 	w.mu.Lock()
 	w.linkCompanionsLocked()
 	w.killNPC(pet)
-	end := pet.corpseEnds(w.corpseDecay)
+	end := pet.respawnFrom(w.corpseDecay) // its body goes sooner (petBody); its time back counts as it did
+	w.corpseSystem(pet.corpseEnds(w.corpseDecay).Add(time.Second))
 	w.corpseSystem(end.Add(time.Second))
 	w.corpseSystem(end.Add(2 * time.Minute))
 	w.mu.Unlock()

@@ -215,11 +215,49 @@ func (w *World) RefreshCorpse(id EntityID, died time.Time) bool {
 }
 
 // decayOf is how long the NPC's corpse lies: its own CorpseDecay (a pet's,
-// pet.go), else the world's.
+// pet.go), else the world's; a creature's pet's at most petCorpseTime.
 func (n *NPC) decayOf(world time.Duration) time.Duration {
 	if n.withMaster {
 		return petDismissedLies // died with its master: its death played, then gone (masterdeath.go)
 	}
+	d := n.lootDecayOf(world)
+	if n.petBody() && d > petCorpseTime {
+		return petCorpseTime
+	}
+	return d
+}
+
+// petBody reports a creature's pet's corpse, or a summon's add's: one of nothing (CorpseOfNothing), which went
+// as late as a lootable one did while no one could loot it (Heirloom petition 4347, 2026-12-10: "when you kill
+// the pet of an NPC its corpse doesnt rot for several minutes and you are unable to loot it ... they should
+// really just despawn when they die"; the kobold augurs' Primal Spirits lay three minutes). Its body goes as a
+// player's pet's does; when it comes back is as it was (respawnFrom).
+func (n *NPC) petBody() bool {
+	return n.masterPet || n.add != nil
+}
+
+// respawnFrom is when the NPC's time to come back counts from: its corpse's going, but a pet's body cut short
+// (petBody) counts from when its corpse would have gone before, so it comes back no sooner.
+func (n *NPC) respawnFrom(world time.Duration) time.Time {
+	from := n.CorpseGone
+	if from.IsZero() {
+		from = n.corpseEnds(world)
+	}
+	if n.petBody() && !n.withMaster && !n.DeathTime.IsZero() {
+		was := n.DeathTime.Add(n.lootDecayOf(world))
+		if n.corpseHeld.After(was) {
+			was = n.corpseHeld
+		}
+		if was.After(from) {
+			from = was
+		}
+	}
+	return from
+}
+
+// lootDecayOf is how long a corpse lies that may be looted: its own CorpseDecay, the solo rule's, else the
+// world's.
+func (n *NPC) lootDecayOf(world time.Duration) time.Duration {
 	if n.CorpseDecay > 0 {
 		return n.CorpseDecay
 	}
@@ -306,7 +344,7 @@ func (w *World) corpseSystem(now time.Time) []EntityID {
 			log.Printf("CorpseSystem: removed spawned NPC '%s' (entity ID=%d)", npc.Name, npc.ServerID)
 			continue
 		}
-		if now.Sub(npc.CorpseGone) < npc.respawnDue() || npc.GMHeld {
+		if now.Sub(npc.respawnFrom(w.corpseDecay)) < npc.respawnDue() || npc.GMHeld {
 			continue // a GM's Kill Spawner holds it (gmchannel.go)
 		}
 		if w.companionAwaitsOwnerLocked(npc) {

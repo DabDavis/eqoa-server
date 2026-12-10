@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eqoa/server/internal/session"
 )
@@ -760,10 +761,12 @@ const (
 // lineTakesLocked marks a beneficial effect landing on a player with its
 // spell's line and rank and reports whether it takes (the file's doc): not
 // when an effect of its line that outranks it is on (lineOutranks: the
-// stronger, then the higher rank), of which the caster is told. Must be called with the lock held.
-func (w *World) lineTakesLocked(caster *Player, casterSess *session.Session, t *Player, spell *CastSpell, ae *ActiveEffect) bool {
+// stronger, then the higher rank), of which the caster is told; but a weaker
+// invisibility takes over a stronger one near its end (invisGivesWay). Must be
+// called with the lock held.
+func (w *World) lineTakesLocked(caster *Player, casterSess *session.Session, t *Player, spell *CastSpell, ae *ActiveEffect, now time.Time) bool {
 	ae.Line, ae.Rank = EffectLine(spell), lineRank(spell)
-	e := lineVerdict(t.Effects, ae)
+	e := lineVerdictBut(t.Effects, ae, func(e *ActiveEffect) bool { return invisGivesWay(e, ae, now) })
 	if e == nil {
 		return true
 	}
@@ -784,11 +787,20 @@ func (w *World) lineTakesLocked(caster *Player, casterSess *session.Session, t *
 // of its line that outranks it (lineOutranks: the stronger, then the higher
 // rank). ae's Line, Rank and Mods are set.
 func lineVerdict(effects []*ActiveEffect, ae *ActiveEffect) *ActiveEffect {
+	return lineVerdictBut(effects, ae, nil)
+}
+
+// lineVerdictBut is lineVerdict with the effects gives says give way to ae
+// left out (nil: none).
+func lineVerdictBut(effects []*ActiveEffect, ae *ActiveEffect, gives func(*ActiveEffect) bool) *ActiveEffect {
 	if ae.Line == "" {
 		return nil
 	}
 	for _, e := range effects {
 		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) {
+			continue
+		}
+		if gives != nil && gives(e) {
 			continue
 		}
 		if procRivals(e, ae) {
@@ -805,6 +817,22 @@ func lineVerdict(effects []*ActiveEffect, ae *ActiveEffect) *ActiveEffect {
 		return e
 	}
 	return nil
+}
+
+// invisGiveWayLeft is how little time a stronger invisibility has left when a
+// weaker one of its line may take its place (invisGivesWay; ours).
+const invisGiveWayLeft = 30 * time.Second
+
+// invisGivesWay reports e, an invisibility of ae's line that outranks it,
+// giving way to ae, a weaker invisibility (jib board #1557, jibrish
+// 2026-12-10: "a weaker invisibility may replace a stronger one near its
+// end"): e has invisGiveWayLeft or less left and ae would last past it. Until
+// then the weaker was refused however little time the stronger had, so its
+// bearer could not keep invisible past the stronger's end. ae takes e off as a
+// higher rank would (lineDrops).
+func invisGivesWay(e, ae *ActiveEffect, now time.Time) bool {
+	return e.Invis && ae.Invis && sameLine(e.Line, ae.Line) && !e.Until.IsZero() &&
+		e.Until.Sub(now) <= invisGiveWayLeft && ae.Until.After(e.Until)
 }
 
 // The stronger of a line wins (the owner, 2026-11-14: "check the lines across

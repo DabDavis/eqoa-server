@@ -263,8 +263,9 @@ func (g *Gear) SumPieces() {
 	}
 }
 
-// ItemHP is a worn item's hit points to write (OnItemWear).
-type ItemHP struct{ ItemID, HP int }
+// ItemHP is a worn item's hit points to write (OnItemWear), and its most (0:
+// not known, an item taken off before its hit points were written).
+type ItemHP struct{ ItemID, HP, MaxHP int }
 
 // ItemWearFunc writes the character's items' hit points and tells its client
 // (sess nil: it has left), called off the World's lock, one call at a time.
@@ -418,12 +419,12 @@ func takeWearLocked(p *Player) []ItemHP {
 	for i := range p.Gear.Pieces {
 		pc := &p.Gear.Pieces[i]
 		if pc.dirty {
-			out = append(out, ItemHP{pc.ItemID, pc.HP})
+			out = append(out, ItemHP{pc.ItemID, pc.HP, pc.MaxHP})
 			pc.dirty = false
 		}
 	}
 	for id, hp := range p.wear.gone {
-		out = append(out, ItemHP{id, hp})
+		out = append(out, ItemHP{ItemID: id, HP: hp})
 	}
 	p.wear.gone, p.wear.dirty = nil, false
 	return out

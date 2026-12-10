@@ -102,6 +102,10 @@ type invRec struct {
 	itemID    int    // charinventory.itemid
 	patternID int    // the item it is (AddItem stacks onto the same item id)
 	qty       int    // the stack
+	// hp is the item's hit points its client was last told (the dump's row, or a
+	// wear's 0x0060: itemwear.go), when hpTold
+	hp     int
+	hpTold bool
 }
 
 // newInvList is the list SendMemoryDump describes: the inventory rows in the
@@ -121,6 +125,8 @@ func newInvListCap(rows []database.CharInventoryEntry, cap int) *invList {
 			itemID:    rows[i].ItemID,
 			patternID: rows[i].Pattern.PatternID,
 			qty:       rows[i].StackLeft,
+			hp:        rows[i].RemainHP,
+			hpTold:    true,
 		})
 	}
 	return l

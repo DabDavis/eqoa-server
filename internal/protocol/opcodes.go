@@ -1729,6 +1729,8 @@ const OpcodeCinderPool GameOpcode = 0x7EC4
 // All other messages start with kind, little-endian u32 instance and u32 ticket.
 // S→C arm (1) adds the world byte. C→S ready (2) asks to start once loaded.
 // S→C play (3) carries cutscene.Scene.Append. C→S finished/skip (4), S→C cancel (5).
+// S→C arena music (6): the ids, then u8 world, u8 length and a track name (length 0: stop;
+// entity/arenamusic.go). A client from before it drops the kind.
 const OpcodeCutscene GameOpcode = 0x7EC5
 
 // The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges

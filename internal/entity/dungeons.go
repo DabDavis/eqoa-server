@@ -134,6 +134,9 @@ type DungeonDef struct {
 	// Encounter names the scripted fight its instances hold ("" none; mythicnagafen.go).
 	Encounter string
 	Icetomb   *IcetombEncounter
+	// Music is the track its instances play once a player's intro is over, until the encounter is won
+	// (world.dungeons.music; arenamusic.go). "" none.
+	Music string
 	// Spawned are the names of its templates an instance's opening leaves out: its encounter spawns them.
 	Spawned []string
 }
@@ -257,6 +260,10 @@ type dungeonsState struct {
 	raidCorpses []EntityID
 	// bossStarts are the triggers' bosses that come later, for the opening line (dungeonboss.go)
 	bossStarts []DungeonBossStart
+	// music is the arena track each connection was last sent, and the serial of those messages (arenamusic.go):
+	// kept over a SetDungeons, so a track playing is stopped if the new dungeons have none
+	music       map[*session.Session]arenaMusicSent
+	musicSerial uint32
 	// clock is the time of a call that takes none (nil: time.Now; tests set it)
 	clock func() time.Time
 }
@@ -304,7 +311,8 @@ func (w *World) SetDungeons(on bool, world uint8, defs []DungeonDef, set Dungeon
 	}
 	w.dungeons = dungeonsState{hasIntros: hasIntros, on: on, world: world, worlds: ws, defs: defs, set: set, insts: map[uint32]*dungeonInst{},
 		stays: map[uint32]dungeonStay{}, movedAt: map[EntityID]time.Time{}, badAt: map[EntityID]time.Time{},
-		lockouts: map[dungeonLock]time.Time{}, bossStarts: w.dungeons.bossStarts} // the triggers' (dungeonboss.go)
+		lockouts: map[dungeonLock]time.Time{}, bossStarts: w.dungeons.bossStarts, // the triggers' (dungeonboss.go)
+		music: w.dungeons.music, musicSerial: w.dungeons.musicSerial}
 	if !on {
 		w.dungeons.worlds = map[uint8]bool{}
 	}
@@ -981,6 +989,7 @@ func (w *World) dungeonsSystem(now time.Time) {
 			w.dungeonCloseLocked(in, fmt.Sprintf("no one in it for %v", w.dungeons.set.CloseAfter), now)
 		}
 	}
+	w.arenaMusicLocked()
 }
 
 // DungeonStatus is a line for /dungeon: the open instances of the session's player's party.

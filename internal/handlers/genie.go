@@ -88,9 +88,16 @@ const (
 	genieRehab
 	genieDye
 	genieNothing
+	// genieDismiss sends the genie away at once (Heirloom petition 4334, the owner's
+	// yes of 2026-12-10, board 1627: "a menu option where it will dismiss him
+	// immediately", so it is not targeted by mistake in a group). It is the
+	// seventh answer, past CLIENT's six (RetailDialogRoom): a PS2's box is as it
+	// was, and a client that shows more (vanilla's twelve) offers it.
+	genieDismiss
 )
 
-var genieAnswers = []string{"My bank", "Your wares", "Mend my gear", "Rehabilitation", "Dye my equipment", "Nothing, thank you"}
+var genieAnswers = []string{"My bank", "Your wares", "Mend my gear", "Rehabilitation", "Dye my equipment", "Nothing, thank you",
+	"Dismiss the genie"}
 
 // The genie's words (ours).
 const (
@@ -100,6 +107,7 @@ const (
 	genieFarewell   = "Until you rub the lamp again."
 	genieNoWares    = "I have no wares for one of your calling."
 	genieShopGreets = "Heirlooms for you, master."
+	genieDismissed  = "As you wish, master."
 	genieNoGenie    = "The lamp is cold. Try again in a moment."
 	// a client that draws capes: which of its wares (capes.go)
 	genieWaresQuestion = "Which wares, master?"
@@ -331,6 +339,10 @@ func (g *Genie) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 			return true
 		}
 		g.dyer.Offer(sess, p, entity.GenieName)
+	case genieDismiss:
+		g.say(sess, genieDismissed)
+		g.gw.DismissGenie(sess) // gone at once, its window with it
+		log.Printf("Genie: %s dismissed the genie", p.Name)
 	case 255:
 		if now.Sub(a.at) < genieDeclinedWithin {
 			// CLIENT's own: the box came while a menu was up; the genie

@@ -183,3 +183,40 @@ func TestTheFarSidesPassHoldsThroughTheWall(t *testing.T) {
 		t.Fatal("a spent pass lets the player back into the wall from the near side")
 	}
 }
+
+// Heirloom petition 4348 (the owner's yes, board 1627): a group_opens wall (the Trial
+// of Celerity's) opens to a member of a passer's group (a raid's too) standing near
+// the passer. The controls: the passer far off, a member of no group, and a wall
+// without group_opens stay solid to the member.
+func TestAGroupOpensWallOpensToThePassersGroupNearIt(t *testing.T) {
+	f := newAggroFix(t, 60)
+	wall := f.npc(3001, "", 1, BlockerBody, 1050, 1000)
+	wall.NPCType = 0x80
+	other := f.npc(3003, "", 1, BlockerBody, 1000, 1050)
+	other.NPCType = 0x80
+	f.w.SetQuestWalls([]database.QuestWall{{NPCID: 3001, QuestID: 101312, Step: 2, GroupOpens: true}, {NPCID: 3003, QuestID: 101312, Step: 7}})
+	q := &Player{ServerID: 1002, CharServerID: 78, Name: "Questor", Level: 60, HP: 1000, MaxHP: 1000, X: 1020, Y: 10, Z: 1000}
+	f.w.Players[q.ServerID] = q
+	f.w.SpatialIndex.Insert(q.ServerID, q.X, q.Z)
+	f.w.SetQuestState(q.CharServerID, map[EntityID]bool{3001: true, 3003: true}, nil)
+
+	if !f.inView(wall) {
+		t.Fatal("the wall is open to a player of no group")
+	}
+	g := &Group{ID: 9, Members: []EntityID{q.ServerID, f.p.ServerID}}
+	if f.w.groups == nil {
+		f.w.groups = map[uint32]*Group{}
+	}
+	f.w.groups[g.ID] = g
+	q.GroupID, f.p.GroupID = g.ID, g.ID
+	if f.inView(wall) {
+		t.Fatal("the Celerity wall is solid to the questor's group member 20 off")
+	}
+	if !f.inView(other) {
+		t.Fatal("a wall without group_opens opened to the questor's group")
+	}
+	q.X = 1200 // the questor far off
+	if !f.inView(wall) {
+		t.Fatal("the wall stayed open with the questor 200 off")
+	}
+}

@@ -178,6 +178,22 @@ func (w *World) wallPassedLocked(npc *NPC, p *Player) bool {
 		return true
 	}
 	wl := w.qwalls.walls[npc.ServerID]
+	if wl.GroupOpens {
+		// a passer's group (a raid's too) near the passer walks through with it
+		// (Heirloom petition 4348), and one half through when the passer moved
+		// off finishes its step (as an item's wall's far side, below)
+		key := wallKey{p.CharServerID, npc.ServerID}
+		if w.wallMateNearLocked(npc, p) {
+			w.qwalls.leaving.Store(key, true)
+			return true
+		}
+		if _, ok := w.qwalls.leaving.Load(key); ok {
+			if inWallBody(npc, p) {
+				return true
+			}
+			w.qwalls.leaving.Delete(key)
+		}
+	}
 	if wl.Item <= 0 {
 		return false
 	}
@@ -198,6 +214,37 @@ func (w *World) wallPassedLocked(npc *NPC, p *Player) bool {
 			return true
 		}
 		w.qwalls.leaving.Delete(key)
+	}
+	return false
+}
+
+// WallGroupReach is how near a passer of a group_opens wall a member of its group
+// must stand to walk through with it (ours).
+const WallGroupReach float32 = 50
+
+// wallMateNearLocked is whether a member of p's group (a raid's too) who passes
+// the wall npc by its quest stands within WallGroupReach of p, in its world and
+// instance. Must be called with the lock held (the read lock will do).
+func (w *World) wallMateNearLocked(npc *NPC, p *Player) bool {
+	if p.GroupID == 0 {
+		return false
+	}
+	g := w.groups[p.GroupID]
+	if g == nil {
+		return false
+	}
+	for _, id := range g.Members {
+		m := w.Players[id]
+		if m == nil || m == p || m.World != p.World || m.Instance != p.Instance {
+			continue
+		}
+		if !w.qwalls.passes[m.CharServerID][npc.ServerID] {
+			continue
+		}
+		dx, dy, dz := m.X-p.X, m.Y-p.Y, m.Z-p.Z
+		if dx*dx+dy*dy+dz*dz <= WallGroupReach*WallGroupReach {
+			return true
+		}
 	}
 	return false
 }

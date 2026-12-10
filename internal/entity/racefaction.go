@@ -29,10 +29,20 @@ import (
 // standing (standingLocked); the faction window, kill, quest and raise hits and
 // the Testing Heroes read the real one (ownStandingLocked).
 //
-// Seen through (ours: no record says what an attack did): the bearer's first
-// harmful act on a creature (an engaged attack, a harmful spell at one, a
-// thrown potion) ends the regard and the disguise of every such effect on it,
-// its body and stats kept to their time, and says disguiseSeenThrough.
+// A fight never ends a race's regard (jibrish, 2026-12-10: a troll in an
+// enchanter's Glamour: Elf "should act as if he's an elf"; Heirloom, a troll
+// whose glamour was seen through when wildlife jumped him and he fought back
+// was a troll to the elves again for the rest of the hour). The bearer keeps
+// the race's standings, and the disguise that comes with them, to the
+// illusion's end, however it fights; a kill still moves its own standing,
+// and so the shown one, as an elf's own kill would. The faction window shows
+// the standings the world sees while it lasts (PlayerFactions).
+//
+// Seen through (ours: no record says what an attack did): a disguise of a
+// form that is no race (Illusion: Brownie's faction change) still ends at its
+// bearer's first harmful act on a creature (an engaged attack, a harmful
+// spell at one, a thrown potion), its body and stats kept to their time, and
+// says disguiseSeenThrough.
 //
 // Not the Ring of Guises (jibrish, 2026-12-07: "inform them they are
 // factionless on the ring of guises"; a dark elf Shadow Knight in the ring's
@@ -106,16 +116,18 @@ func (w *World) factionRaceLocked(p *Player) (int, bool) {
 	return race, ok
 }
 
-// seenThroughLocked ends the regard and the disguise of every effect on p
-// that gives either (the file's doc), at its harmful act on a creature, and
-// tells it once. Must be called with the lock held.
+// seenThroughLocked ends the disguise of every effect on p that gives one
+// without a race's regard (the file's doc), at its harmful act on a creature,
+// and tells it once; a race's regard and its disguise stay. Must be called
+// with the lock held.
 func (w *World) seenThroughLocked(p *Player, why string) {
 	seen := false
 	for _, e := range p.Effects {
-		if e.Rules.Disguise || e.Rules.FactionRace > 0 {
-			e.Rules.Disguise, e.Rules.FactionRace = false, 0
-			seen = true
+		if !e.Rules.Disguise || w.givesRaceRegardLocked(e, p.Sex) {
+			continue
 		}
+		e.Rules.Disguise = false
+		seen = true
 	}
 	if !seen {
 		return
@@ -124,4 +136,21 @@ func (w *World) seenThroughLocked(p *Player, why string) {
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 		w.sendChatToSession(sess, disguiseSeenThrough)
 	}
+}
+
+// givesRaceRegardLocked is whether an effect shows its bearer's standings as
+// a race's (factionRaceLocked): a race illusion with "Race Faction" or a
+// faction change, or a disguise whose body is a race's.
+func (w *World) givesRaceRegardLocked(e *ActiveEffect, sex int) bool {
+	if e.Form == 0 {
+		return false
+	}
+	if e.Rules.FactionRace > 0 {
+		return true
+	}
+	if !e.Rules.Disguise {
+		return false
+	}
+	_, _, isRace := w.raceBodyLocked(e.Form, sex)
+	return isRace
 }

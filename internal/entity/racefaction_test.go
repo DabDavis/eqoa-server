@@ -64,16 +64,29 @@ func TestARaceGlamourShowsTheRacesStandings(t *testing.T) {
 	if c.p.Factions[court] != -210 || standing() != 790 {
 		t.Fatalf("a kill's -10: own %d (want -210), shown %d (want 790)", c.p.Factions[court], standing())
 	}
-	for _, f := range c.w.PlayerFactions(c.sess) {
-		if f.Name == court && f.Standing != -210 {
-			t.Errorf("the faction window: %d, want its own -210", f.Standing)
+	window := func() int {
+		for _, f := range c.w.PlayerFactions(c.sess) {
+			if f.Name == court {
+				return f.Standing
+			}
 		}
+		t.Fatalf("the faction window lists no %q", court)
+		return 0
+	}
+	if got := window(); got != 790 {
+		t.Errorf("the faction window in the glamour: %d, want the shown 790 (jibrish, 2026-12-10)", got)
+	}
+	if l := c.w.FactionsMatching(c.sess, court); len(l) != 1 || l[0].Standing != -210 {
+		t.Errorf("#faction in the glamour: %v, want its own -210", l)
 	}
 	c.w.mu.Lock()
 	c.w.endIllusionsLocked(c.p, 0)
 	c.w.mu.Unlock()
 	if got := standing(); got != -210 {
 		t.Errorf("after the glamour: %d, want its own -210", got)
+	}
+	if got := window(); got != -210 {
+		t.Errorf("the faction window after the glamour: %d, want its own -210", got)
 	}
 
 	// the control: no faction change
@@ -101,11 +114,12 @@ func TestARaceGlamourShowsTheRacesStandings(t *testing.T) {
 	}
 }
 
-// The bearer's first harmful act on a creature sees through the disguise
-// (ours): the regard and the disguise end, the body and stats stay to their
-// time, and the bearer is told once. Engaging a creature does it; so does a
-// harmful spell at one.
-func TestADisguiseIsSeenThroughByAnAttack(t *testing.T) {
+// A fight never ends a race glamour's regard (jibrish, 2026-12-10: a troll in
+// Glamour: Elf "should act as if he's an elf"; on Heirloom wildlife jumped
+// one, he fought back and was a troll to the elves again): after an engaged
+// attack or a harmful spell at a creature the bearer still has the elf's
+// standing and its disguise, and is told nothing.
+func TestAFightKeepsARaceGlamoursRegard(t *testing.T) {
 	for _, how := range []string{"attack", "spell"} {
 		c, _, standing := raceFactionRig(t)
 		c.land(t, workbookIllusion(517, "Glamour: Elf", elfMale, true), 0xFFFFFFFF, 0)
@@ -113,18 +127,37 @@ func TestADisguiseIsSeenThroughByAnAttack(t *testing.T) {
 			t.Fatalf("%s: as an elf %d, want 800", how, got)
 		}
 		at := 20 * time.Second
-		switch how {
-		case "attack":
-			if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(at)) {
-				t.Fatalf("not engaged: %x", c.sent())
-			}
-		case "spell":
-			nuke := illusionSpell(9001, "Test Bolt", "Target, Damage 10, Instant", "")
-			nuke.Def.Harmful = true
-			if !c.w.StartCast(c.sess, nuke, c.npcO, c.at(at)) {
-				t.Fatalf("the bolt did not begin: %x", c.sent())
+		harmCreature(t, c, how, at)
+		for _, m := range c.sent() {
+			if chatText(m) == disguiseSeenThrough {
+				t.Errorf("%s: %q said of a race glamour", how, disguiseSeenThrough)
 			}
 		}
+		if got := standing(); got != 800 {
+			t.Errorf("%s: after: %d, want the elf's 800 kept", how, got)
+		}
+		if !c.p.disguised(c.at(at + time.Second)) {
+			t.Errorf("%s: the disguise ended", how)
+		}
+		if m, _ := channelBody(c.p); m != elfMale || c.p.Mods.Dex != 10 {
+			t.Errorf("%s: body %d, DEX +%d; want the elf's body and +10 kept", how, m, c.p.Mods.Dex)
+		}
+	}
+}
+
+// A disguise of a form that is no race (a golem's, with a faction change) is
+// still seen through by its bearer's first harmful act on a creature (ours):
+// the disguise ends, the body and stats stay to their time, and the bearer is
+// told once.
+func TestANonRaceDisguiseIsSeenThroughByAnAttack(t *testing.T) {
+	for _, how := range []string{"attack", "spell"} {
+		c, _, standing := raceFactionRig(t)
+		c.land(t, workbookIllusion(520, "Glamour: Clay Golem", clayGolem, true), 0xFFFFFFFF, 0)
+		at := 20 * time.Second
+		if !c.p.disguised(c.at(at)) {
+			t.Fatalf("%s: the golem's glamour gives no disguise", how)
+		}
+		harmCreature(t, c, how, at)
 		said := 0
 		for _, m := range c.sent() {
 			if chatText(m) == disguiseSeenThrough {
@@ -134,14 +167,32 @@ func TestADisguiseIsSeenThroughByAnAttack(t *testing.T) {
 		if said != 1 {
 			t.Errorf("%s: %q said %d times, want once", how, disguiseSeenThrough, said)
 		}
-		if got := standing(); got != -200 {
-			t.Errorf("%s: after: %d, want its own -200", how, got)
-		}
 		if c.p.disguised(c.at(at + time.Second)) {
 			t.Errorf("%s: still disguised", how)
 		}
-		if m, _ := channelBody(c.p); m != elfMale || c.p.Mods.Dex != 10 {
-			t.Errorf("%s: body %d, DEX +%d; want the elf's body and +10 kept", how, m, c.p.Mods.Dex)
+		if got := standing(); got != -200 {
+			t.Errorf("%s: standing %d, want its own -200", how, got)
+		}
+		if m, _ := channelBody(c.p); m != clayGolem {
+			t.Errorf("%s: body %d, want the golem's kept", how, m)
+		}
+	}
+}
+
+// harmCreature is the bearer's harmful act on the rig's creature: an engaged
+// attack, or a harmful spell at it.
+func harmCreature(t *testing.T, c *caster, how string, at time.Duration) {
+	t.Helper()
+	switch how {
+	case "attack":
+		if !c.w.EngageAttack(c.sess, c.npcO, Swing{Kind: 0, Delay: 3 * time.Second, Reach: 5}, c.at(at)) {
+			t.Fatalf("not engaged: %x", c.sent())
+		}
+	case "spell":
+		nuke := illusionSpell(9001, "Test Bolt", "Target, Damage 10, Instant", "")
+		nuke.Def.Harmful = true
+		if !c.w.StartCast(c.sess, nuke, c.npcO, c.at(at)) {
+			t.Fatalf("the bolt did not begin: %x", c.sent())
 		}
 	}
 }
@@ -306,8 +357,8 @@ func TestTheRingOfGuisesIsFactionless(t *testing.T) {
 // faction change (Heirloom petition 2792): the good city sees a human Shadow
 // Knight (-1200 + 400 + 1200 = 400, raised to the disguise's 1000 with a
 // city), the evil temple too (900 - 900 - 900 = -900); no attack on sight
-// (the disguise), the good guard serves and the evil refuses; her attack sees
-// it through.
+// (the disguise), the good guard serves and the evil refuses; her attack keeps
+// it all (jibrish, 2026-12-10: a fight never ends a race's regard).
 func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
 	c, good, evil, standing := guiseRig(t)
 	c.land(t, humanGuise(false), 0xFFFFFFFF, 0)
@@ -338,7 +389,7 @@ func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
 			said++
 		}
 	}
-	if said != 1 || standing(guiseGood) != -1200 || standing(guiseEvil) != 900 {
-		t.Errorf("seen through: said %d (want 1), good %d (want -1200), evil %d (want 900)", said, standing(guiseGood), standing(guiseEvil))
+	if said != 0 || standing(guiseGood) != DisguiseFloor || standing(guiseEvil) != -900 {
+		t.Errorf("after her attack: said %d (want 0), good %d (want %d), evil %d (want -900)", said, standing(guiseGood), DisguiseFloor, standing(guiseEvil))
 	}
 }

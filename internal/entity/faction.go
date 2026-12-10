@@ -880,10 +880,17 @@ func factionLine(faction string, delta, standing int) string {
 
 // PlayerFactions is the standings the session's faction window lists, in its
 // order: every faction, with the player's own standing where it has one, else
-// its start (no player: the factions' own). A standing kept for a faction the
-// table no longer has is not listed, nor is the Testing Heroes' on a server
-// where they are off (heroes.go).
+// its start (no player: the factions' own); while a race illusion shows its
+// standings as the race's, those (racefaction.go: jibrish, 2026-12-10). A
+// standing kept for a faction the table no longer has is not listed, nor is
+// the Testing Heroes' on a server where they are off (heroes.go).
 func (w *World) PlayerFactions(sess *session.Session) []FactionStanding {
+	return w.playerFactions(sess, true)
+}
+
+// playerFactions is PlayerFactions, the race illusion's standings when shown,
+// else always the player's own (#faction's, which sets its own).
+func (w *World) playerFactions(sess *session.Session, shown bool) []FactionStanding {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.factions.ensure()
@@ -893,6 +900,13 @@ func (w *World) PlayerFactions(sess *session.Session) []FactionStanding {
 	}
 	p := w.sessionPlayerLocked(sess)
 	if p == nil {
+		return out
+	}
+	if _, asRace := w.factionRaceLocked(p); shown && asRace {
+		for i := range out {
+			out[i].Standing = w.illusionStandingLocked(p, out[i].Name)
+		}
+		sortFactions(out)
 		return out
 	}
 	starts := w.factions.startsFor(comboOf(p.Race, p.Class, p.HumType))
@@ -964,12 +978,12 @@ func (w *World) factionNamedLocked(query string) (string, []string) {
 	return "", holds
 }
 
-// FactionsMatching is the session's player's standings with the factions
+// FactionsMatching is the session's player's own standings with the factions
 // whose names hold query (any case), in the window's order.
 func (w *World) FactionsMatching(sess *session.Session, query string) []FactionStanding {
 	q := strings.ToLower(strings.TrimSpace(query))
 	var out []FactionStanding
-	for _, f := range w.PlayerFactions(sess) {
+	for _, f := range w.playerFactions(sess, false) {
 		if strings.Contains(strings.ToLower(f.Name), q) {
 			out = append(out, f)
 		}

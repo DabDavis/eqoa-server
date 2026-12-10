@@ -309,6 +309,7 @@ func (w *World) mercUsedLocked(ms *mercState, carried int, stock bool, patternID
 			if c.ID != carried {
 				continue
 			}
+			defer w.mercStockWordLocked(ms, carriedKind(*c)) // its word if that runs low (mercstock.go)
 			c.Count--
 			if c.Count <= 0 {
 				ms.kit.Carried = append(ms.kit.Carried[:i:i], ms.kit.Carried[i+1:]...)

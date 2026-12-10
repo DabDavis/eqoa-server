@@ -230,7 +230,59 @@ func newCMTest(t *testing.T, class, race, level int) *cmTest {
 
 // send handles one 0x1401 and gives back every 0x1402 payload (after the
 // opcode) and every red line it queued.
+// send is a request of the window and its replies; a removal's second
+// confirmation (askRemove's box) answered Yes, its replies the removal's.
 func (c *cmTest) send(sub byte, arg int) (replies [][]byte, red []string) {
+	replies, red = c.sendRaw(sub, arg)
+	if sub != cmRemove {
+		return replies, red
+	}
+	box, _, ok := c.removeBox()
+	if !ok {
+		return replies, red
+	}
+	return c.answerRemove(box, 0)
+}
+
+// removeBox is the removal's question box (0x0034) the last request sent: its
+// id and question.
+func (c *cmTest) removeBox() (uint32, string, bool) {
+	for _, m := range c.sess.Queue().PeekPending() {
+		d := m.Data()
+		if protocol.GameOpcode(binary.LittleEndian.Uint16(d)) != protocol.OpcodeQuestPopupMulti {
+			continue
+		}
+		r := &cmReader{b: d[2:]}
+		box := r.u32()
+		if IsCMRemoveBox(box) {
+			return box, r.wide(256), true
+		}
+	}
+	return 0, "", false
+}
+
+// answerRemove answers a removal's box with option (0 its Yes): the window's
+// replies, the red lines and (last) the chat lines, as send's.
+func (c *cmTest) answerRemove(box uint32, option byte) (replies [][]byte, red []string) {
+	c.sess.Queue().GetPending()
+	if !c.h.AnswerRemove(c.sess, c.p, box, option) {
+		c.t.Fatalf("box %#x is not a removal's", box)
+	}
+	for _, m := range c.sess.Queue().PeekPending() {
+		d := m.Data()
+		switch protocol.GameOpcode(binary.LittleEndian.Uint16(d)) {
+		case protocol.OpcodeClassMasteryServer:
+			replies = append(replies, d[2:])
+		case protocol.OpcodeErrorMessage:
+			r := &cmReader{b: d[2:]}
+			red = append(red, r.wide(1024))
+		}
+	}
+	return replies, red
+}
+
+// sendRaw is a request of the window and its replies, as they come.
+func (c *cmTest) sendRaw(sub byte, arg int) (replies [][]byte, red []string) {
 	c.sess.Queue().GetPending()
 	req := make([]byte, 9)
 	req[0] = sub

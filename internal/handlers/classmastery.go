@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -91,6 +92,9 @@ type ClassMasteryHandler struct {
 	runMu  sync.Mutex
 	runSeq uint32
 	runs   map[uint32]cmRunAsked
+	// removals is each character's removal asked in the window and not yet
+	// answered (cmRemoveAsk), by its serverid, under runMu
+	removals map[uint32]cmRemoveAsked
 }
 
 // NewClassMasteryHandler creates a new class mastery handler.
@@ -152,7 +156,8 @@ func (h *ClassMasteryHandler) HandleClassMastery(sess *session.Session, msg *pro
 	case cmBuy:
 		replies = h.buy(sess, token, int(int32(arg)))
 	case cmRemove:
-		replies = h.remove(sess, token, int(int32(arg)))
+		ask := h.askRemove(sess, int(int32(arg)))
+		defer ask() // after the window's wait is ended
 	default:
 		log.Printf("ClassMastery: unknown sub-op %#x (%#x) from %s", sub, arg, sess.RemoteAddr())
 	}
@@ -508,10 +513,115 @@ func sameParents(a, b []entity.CMEntry) bool {
 	return true
 }
 
-// remove is a removal (sub-op 3): Recv06 and the points (Recv03, which
-// Recv06 does not carry: the spent ones fewer, the unspent as they were, as
-// a removal gives nothing back, so CLIENT announces no points earned) when
-// removed, else the refusal in red and Recv02.
+// A removal is asked a second time (jib board #1564, jibrish 2026-12-10: "We'll
+// add a second confirmation before a CM is removed"): the window's own confirm
+// says nothing of the points, and a removed rank gives none back (refunds
+// could be used to respec in the wild and reset cooldowns), so players took
+// one off expecting them. The window's removal (sub-op 3) is answered Recv02,
+// which ends its wait and changes nothing, then a question box (0x0034, as
+// /mastery's run asks) names the rank and says its points are not refunded;
+// its Yes removes it (remove: the window's replies, token 0, as a template's
+// removals are told), any other answer keeps it. A removal the rules refuse is
+// refused at once, as before, with no box.
+
+// cmRemoveBoxMark marks a removal's question's id (boxmarks_test.go).
+const cmRemoveBoxMark = 0x7C000000
+
+// A removal's words (ours). A question holds 127 characters, an answer 63.
+const (
+	cmRemoveAsk      = "Remove %s? Its %d mastery points will NOT be refunded: they are gone, to be earned again."
+	cmRemoveAskShort = "Remove this mastery? Its %d mastery points will NOT be refunded: they are gone, to be earned again."
+	cmRemoveYes      = "Yes, remove it"
+	cmRemoveNo       = "No, keep it"
+	cmRemoveKept     = "%s kept: nothing removed."
+)
+
+// cmRemoveAsked is a removal asked and not yet answered: its box and rank.
+type cmRemoveAsked struct {
+	box uint32
+	id  int
+}
+
+// askRemove is the window's removal (sub-op 3): refused at once by the rules
+// (RemoveCM's, entity.CMRemoval), else asked in a question box. The window's
+// wait is ended by Recv02 (HandleClassMastery: no reply); the box goes after
+// it, sent by the func it returns.
+func (h *ClassMasteryHandler) askRemove(sess *session.Session, id int) func() {
+	nothing := func() {}
+	if h.gameWorld == nil {
+		return nothing
+	}
+	p := h.gameWorld.SessionPlayer(sess)
+	if p == nil {
+		return nothing
+	}
+	res := h.gameWorld.CMRemoval(sess, id)
+	if res.Refusal != "" {
+		log.Printf("ClassMastery: %s removing %d refused: %s", p.Name, id, res.Refusal)
+		SendErrorMessage(sess, res.Refusal)
+		return nothing
+	}
+	name := fmt.Sprintf("mastery %d", id)
+	if res.Rank != nil {
+		name = res.Rank.Name
+	}
+	q := fmt.Sprintf(cmRemoveAsk, name, res.Paid)
+	if utf8.RuneCountInString(q) > questAskChars {
+		q = fmt.Sprintf(cmRemoveAskShort, res.Paid)
+	}
+	h.runMu.Lock()
+	h.runSeq++
+	box := cmRemoveBoxMark | (h.runSeq & 0xFFFFFF)
+	if h.removals == nil {
+		h.removals = map[uint32]cmRemoveAsked{}
+	}
+	h.removals[p.CharServerID] = cmRemoveAsked{box: box, id: id}
+	h.runMu.Unlock()
+	log.Printf("ClassMastery: %s asked to confirm removing %s (%d points not refunded)", p.Name, name, res.Paid)
+	return func() { SendQuestPopupMulti(sess, box, q, []string{cmRemoveYes, cmRemoveNo}) }
+}
+
+// IsCMRemoveBox reports a removal's box id.
+func IsCMRemoveBox(id uint32) bool { return id&0xFF000000 == cmRemoveBoxMark }
+
+// AnswerRemove is HandleDialogueOption's for a removal's box: its Yes removes
+// the rank (remove), any other answer keeps it. It reports whether the box was
+// a removal's; an old one does nothing.
+func (h *ClassMasteryHandler) AnswerRemove(sess *session.Session, p *entity.Player, box uint32, option byte) bool {
+	if !IsCMRemoveBox(box) {
+		return false
+	}
+	if h == nil || p == nil || h.gameWorld == nil {
+		return true
+	}
+	h.runMu.Lock()
+	a, ok := h.removals[p.CharServerID]
+	if ok && a.box == box {
+		delete(h.removals, p.CharServerID)
+	}
+	h.runMu.Unlock()
+	if !ok || a.box != box {
+		return true
+	}
+	if option != 0 {
+		name := fmt.Sprintf("Mastery %d", a.id)
+		if r := h.gameWorld.CMRankByID(a.id); r != nil {
+			name = r.Name
+		}
+		SendClientMessage(sess, fmt.Sprintf(cmRemoveKept, name))
+		return true
+	}
+	for _, r := range h.remove(sess, 0, a.id) {
+		queueReliable(sess, protocol.OpcodeClassMasteryServer, r)
+	}
+	return true
+}
+
+// remove is a removal once confirmed (AnswerRemove): Recv06 and the points
+// (Recv03, which Recv06 does not carry: the spent ones fewer, the unspent as
+// they were, as a removal gives nothing back, so CLIENT announces no points
+// earned) when removed, else the refusal in red (a rank another bought since
+// the question needs) and nothing.
 func (h *ClassMasteryHandler) remove(sess *session.Session, token uint32, id int) [][]byte {
 	if h.gameWorld == nil {
 		return nil

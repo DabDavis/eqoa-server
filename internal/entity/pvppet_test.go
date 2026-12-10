@@ -311,3 +311,40 @@ func TestDuelMercPetOfStrangerNoFoe(t *testing.T) {
 		t.Fatal("a stranger's merc's pet is a duel's foe")
 	}
 }
+
+// A charmed pet fights a flagged owner's foe in open PvP as a summoned one does, told to or by its
+// stance (jib board #1558: charmed pets fight in duels and in PvP; until then it stood still). The
+// control: it is not told to go for an unflagged player.
+func TestPvPCharmedPetFights(t *testing.T) {
+	d := newPvP(t)
+	d.flag(t, d.sa, 0)
+	d.flag(t, d.sb, 0)
+	pet := &NPC{ServerID: 4004, Name: "Charmed", Level: 30, HP: 400, MaxHP: 400, Owner: d.a.ServerID, X: 101, Y: 10, Z: 101, Charm: &charmHold{}}
+	d.w.NPCs[pet.ServerID] = pet
+	if d.w.pets == nil {
+		d.w.pets = make(map[EntityID]*petState)
+	}
+	ps := &petState{owner: d.a, npc: pet, stance: petDefensive, last: d.at(time.Second)}
+	d.w.pets[d.a.ServerID] = ps
+	d.w.mu.Lock()
+	defer d.w.mu.Unlock()
+	// by its stance: the foe struck its owner
+	d.w.duelHurtLocked(d.w.pvpFightLocked(d.b, d.a), d.b, d.b.ServerID, d.a, 10, d.at(2*time.Second), numberMelee)
+	before := d.b.HP
+	for x := 2 * time.Second; x < 6*time.Second; x += 100 * time.Millisecond {
+		if !d.w.pvpPetLocked(ps, 0.1, d.at(x)) {
+			t.Fatalf("the charmed pet did not fight at %v", x)
+		}
+	}
+	if ps.pvpTarget != d.b.ServerID || d.b.HP >= before {
+		t.Fatalf("its target %d; B's HP %d of %d", ps.pvpTarget, d.b.HP, before)
+	}
+	// told to
+	ps.pvpTarget, ps.stance = 0, petPassive
+	if !d.w.pvpPetCommandLocked(ps, d.b) || !d.w.pvpPetLocked(ps, 0.1, d.at(7*time.Second)) {
+		t.Fatal("told to, the charmed pet did not go")
+	}
+	if d.w.pvpPetCommandLocked(ps, d.c) {
+		t.Fatal("told to go for an unflagged player")
+	}
+}

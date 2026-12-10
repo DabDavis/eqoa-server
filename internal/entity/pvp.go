@@ -699,11 +699,13 @@ func (w *World) SetTargetToken(id EntityID, token uint32) {
 // pvpPetLocked is petSystem's PvP half: a flagged owner's pet goes for a foe or a foe's pet told to
 // (0x0041 8: pvpPetCommandLocked) or by its stance as in a duel: aggressive what its owner swings at
 // or what struck its owner (or its pet), defensive what struck its owner; every hit is its owner's
-// PvP hit. To its owner's foes it is a foe's pet (pvpFoePetLocked), fought as they are. It reports
-// whether the pet fought this tick (its other fights and its following wait).
+// PvP hit. To its owner's foes it is a foe's pet (pvpFoePetLocked), fought as they are. A charmed
+// pet fights as a summoned one, as in a duel (jib board #1558, jibrish 2026-12-10: charmed pets
+// fight "in duels and in PvP"). It reports whether the pet fought this tick (its other fights and
+// its following wait).
 func (w *World) pvpPetLocked(ps *petState, dt float32, now time.Time) bool {
 	owner, pet := ps.owner, ps.npc
-	if !owner.pvpLive() || pet.Charm != nil || !pet.petFights() {
+	if !owner.pvpLive() || !pet.petFights() {
 		if ps.pvpTarget != 0 {
 			ps.pvpTarget = 0
 			pet.endRound()
@@ -755,9 +757,9 @@ func (w *World) nameOfEntityLocked(id EntityID) string {
 }
 
 // pvpPetCommandLocked is PetCommand's attack (0x0041 8) at a foe of the owner's or a foe's pet: the
-// pet goes for it. It reports whether the target was one.
+// pet goes for it, a charmed one too (pvpPetLocked). It reports whether the target was one.
 func (w *World) pvpPetCommandLocked(ps *petState, target Entity) bool {
-	if target == nil || ps.npc.Charm != nil || !ps.npc.petFights() || w.pvpFoeOfLocked(ps.owner, target.GetEntityID()) == nil {
+	if target == nil || !ps.npc.petFights() || w.pvpFoeOfLocked(ps.owner, target.GetEntityID()) == nil {
 		return false
 	}
 	ps.pvpTarget, ps.target = target.GetEntityID(), 0

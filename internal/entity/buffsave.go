@@ -65,6 +65,9 @@ type savedMods struct {
 	// illusions reads as none
 	Form     uint32  `json:",omitempty"`
 	FormSize float32 `json:",omitempty"`
+	// a were form's full figures (werescale.go); none on a row kept before:
+	// its Mods are then taken as its full figures
+	WereBase *StatMods `json:",omitempty"`
 	// a workbook effect's rules (workbook.go) and its spell procs
 	// (workbookmore.go); none on a row kept before
 	Rules      *EffectRules `json:",omitempty"`
@@ -125,7 +128,7 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 		}
 		sm := savedMods{StatMods: e.Mods, Proc: e.Proc, ProcMax: e.ProcMax, ProcScale: e.ProcScale, ProcScalePct: e.ProcScalePct,
 			ProcCap: e.ProcCap, ProcUndead: e.ProcUndead, Form: e.Form, FormSize: e.FormSize, Ticks: e.Ticks, HoTSlot: e.HoTSlot, Shield: e.Shield, Line: e.Line, Rank: e.Rank,
-			Food: e.Food, Parts: e.parts, Figures: e.figures}
+			Food: e.Food, Parts: e.parts, Figures: e.figures, WereBase: e.WereBase}
 		if e.PowerCapped {
 			top := e.PowerCap
 			sm.PowerCap = &top
@@ -176,6 +179,9 @@ func (w *World) RestoreEffects(sess *session.Session, rows []database.BuffRow, n
 		if !now.Before(ae.Until) {
 			continue
 		}
+		if IsWereForm(ae.Name) {
+			ae.scaleWereForm(p.Level) // its stats by the level; a form kept before as full figures (werescale.go)
+		}
 		p.Effects = append(p.Effects, ae)
 		if ae.Name != "" && len(p.Buffs) < MaxEffects {
 			p.Buffs = append(p.Buffs, BuffSlot{Icon: ae.Icon, Name: ae.Name})
@@ -212,6 +218,7 @@ func effectFromRow(r database.BuffRow, now time.Time) *ActiveEffect {
 		ae.ProcUndead = sm.ProcUndead
 		ae.MoreProcs = sm.MoreProcs
 		ae.Form, ae.FormSize = sm.Form, sm.FormSize
+		ae.WereBase = sm.WereBase
 		ae.Ticks = sm.Ticks
 		ae.HoTSlot = sm.HoTSlot
 		ae.Shield = sm.Shield

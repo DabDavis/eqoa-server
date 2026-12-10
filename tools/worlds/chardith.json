@@ -1,0 +1,18 @@
+{
+  "world": 21,
+  "name": "Chardith's Ritual Arena",
+  "note": "Lord Chardith's ritual room in Takish'Hiz (Tunaria cell 9, 13: TUNARIA.ESF zone 146) as an instanced world of its own, for testing his Heirloom fight (Live petition 6017, Garrak; work board #3077; the owner chose an instanced copy, Heirloom only). Entered from the Test Heroic Raids board. tools/chardith_arena_20261210.py writes its rows.",
+  "zones": [
+    {"name": "Takish'Hiz ritual room", "from": "TUNARIA.ESF", "zone": 146}
+  ],
+  "dungeons": [
+    {
+      "key": "chardith",
+      "name": "Chardith's Ritual Arena",
+      "via": "Test Heroic Raids",
+      "boxes": [[19420, 27300, 19600, 27500]],
+      "entrance": {"x": 19507.5, "y": 39.97, "z": 27476, "toward": [19508, 27394]},
+      "note": "Lord Chardith stands where the open world's ritual raises him (row 114277's spot); one copy of him an instance, no quest of his credited (the copy's name is his echo's)."
+    }
+  ]
+}

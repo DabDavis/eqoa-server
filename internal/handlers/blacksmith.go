@@ -118,6 +118,7 @@ func (h *NPCWindowHandler) HandleRepair(sess *session.Session, msg *protocol.Mes
 	economy.Spent(economy.Repair, player.CharServerID, player.Name, cost)
 	h.saveTunar(player)
 	queueReliable(sess, protocol.OpcodeAdjustItemHP, adjustItemHPPayload(key, p.MaxHP))
+	inv.noteItemHP(rec.itemID, p.MaxHP) // whole again: wear tells it at the X anew (itemwear.go)
 	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
 	log.Printf("Repair: %q mended %s's %q (%d/%d) for %d", npc.Name, player.Name, p.ItemName, row.RemainHP, p.MaxHP, cost)
 	return nil

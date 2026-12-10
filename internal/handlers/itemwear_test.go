@@ -91,10 +91,11 @@ func TestARepairMendsTheWornWeaponInTheWorld(t *testing.T) {
 	}
 }
 
-// Wear is told the client only when an item's condition passes a step of a
-// twentieth (Live petition 6002: CLIENT plays sound 1 on every 0x0060, so a
-// quad's wear played it four times); the rows take every wear.
-func TestItemWearIsToldOnlyAtASteps(t *testing.T) {
+// Wear is told the client only when an item goes under the X (jib board
+// #1401, jibrish 2026-12-10; Live petition 6002: CLIENT plays sound 1 on every
+// 0x0060, so a quad's wear played it four times); the rows take every wear, and
+// a repair tells its own and starts the count again.
+func TestItemWearIsToldOnlyAtTheX(t *testing.T) {
 	f := newShopFixture(t)
 	id := f.own(f.sword, 1, 1000, 0)
 	if err := f.inv.SetEquipLoc(f.charSID, id, 14); err != nil {
@@ -102,8 +103,8 @@ func TestItemWearIsToldOnlyAtASteps(t *testing.T) {
 	}
 	f.loadLists()
 	h := &EquipHandler{inventoryStore: f.inv}
-	told := func(hp int) int {
-		h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: hp, MaxHP: 1000}})
+	told := func(hp, max int) int {
+		h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: hp, MaxHP: max}})
 		n := 0
 		for _, m := range f.sent() {
 			if len(m) >= 2 && m[0] == 0x60 && m[1] == 0x00 {
@@ -112,29 +113,44 @@ func TestItemWearIsToldOnlyAtASteps(t *testing.T) {
 		}
 		return n
 	}
-	if n := told(998); n != 1 {
-		t.Errorf("whole to 998 (step 20 to 19): told %d, want 1", n)
-	}
-	for _, hp := range []int{990, 970, 951} {
-		if n := told(hp); n != 0 {
-			t.Errorf("%d, the same step: told %d, want 0", hp, n)
+	for _, hp := range []int{998, 949, 700, 251, 250} {
+		if n := told(hp, 1000); n != 0 {
+			t.Errorf("%d of 1000, above the X: told %d, want 0", hp, n)
 		}
 	}
-	if row, _ := f.inv.GetCharItem(f.charSID, id); row.RemainHP != 951 {
-		t.Errorf("the row %d, want every wear written (951)", row.RemainHP)
+	if row, _ := f.inv.GetCharItem(f.charSID, id); row.RemainHP != 250 {
+		t.Errorf("the row %d, want every wear written (250)", row.RemainHP)
 	}
-	if n := told(949); n != 1 {
-		t.Errorf("949, a step down: told %d, want 1", n)
+	if n := told(249, 1000); n != 1 {
+		t.Errorf("249, under the X: told %d, want 1", n)
 	}
-	if n := told(249); n != 1 { // CLIENT's X
-		t.Errorf("249, under a quarter: told %d, want 1", n)
+	for _, hp := range []int{200, 100, 1} {
+		if n := told(hp, 1000); n != 0 {
+			t.Errorf("%d, X'd already: told %d, want 0", hp, n)
+		}
 	}
-	// not known its most (taken off before its write): told
-	if n := told(0); n != 1 {
-		t.Errorf("a step to 0: told %d, want 1", n)
+	// a repair tells its own; the next wear says nothing until the X again
+	f.inv.SetItemRemainHP(f.charSID, id, 1000)
+	sessionInvList(f.sess).noteItemHP(id, 1000)
+	if n := told(990, 1000); n != 0 {
+		t.Errorf("990 after a repair: told %d, want 0", n)
 	}
-	h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: 0}})
-	if n := len(f.sent()); n != 1 {
-		t.Errorf("its most not known: %d sent, want 1", n)
+	if n := told(100, 1000); n != 1 {
+		t.Errorf("100 after a repair, under the X: told %d, want 1", n)
+	}
+	// its most not known (taken off before its write): told
+	if n := told(90, 0); n != 1 {
+		t.Errorf("its most not known: told %d, want 1", n)
+	}
+}
+
+func TestItemXdIsUnderAQuarter(t *testing.T) {
+	for _, c := range []struct {
+		hp, max int
+		xd      bool
+	}{{250, 1000, false}, {249, 1000, true}, {1, 1000, true}, {0, 1000, false}, {5, 0, false}, {1000, 1000, false}} {
+		if got := entity.ItemXd(c.hp, c.max); got != c.xd {
+			t.Errorf("ItemXd(%d, %d) = %v, want %v", c.hp, c.max, got, c.xd)
+		}
 	}
 }

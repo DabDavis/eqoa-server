@@ -26,6 +26,7 @@ type EntityEnterCallback func(sess *session.Session, objectID uint32, ent Entity
 // World is the game world state. All mutations go through methods that
 // acquire the mutex internally.
 type World struct {
+	icetombRelicReturn func(*session.Session, uint32, int) bool
 	// chanScratch is the channel passes' buffers (visibility.go)
 	chanScratch chanScratch
 	// chanCache is entityChannelSyncSystem's pass's entities' own parts

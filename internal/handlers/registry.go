@@ -320,6 +320,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	interactHandler := NewInteractHandler(sessionMgr)
 	if gameWorld != nil {
 		interactHandler.SetGameWorld(gameWorld)
+		if charStore != nil && invStore != nil {
+			interactHandler.icetombChest = equipHandler.claimIcetombRelic
+			gameWorld.OnIcetombRelicReturn(equipHandler.returnIcetombRelic)
+		}
 	}
 	whoHandler := NewWhoHandler(sessionMgr)
 	if gameWorld != nil {

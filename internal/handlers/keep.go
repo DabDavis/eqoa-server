@@ -528,6 +528,16 @@ const ResumeLine = "The server was updated. You stayed in the world."
 // and, for a GM's client, the GM channel and its flight; and the line that says
 // what happened. It reports whether the session has a character.
 func ResumeDump(sess *session.Session, dead bool) bool {
+	if h := keepChars.Load(); h != nil && h.gameWorld != nil && h.store != nil {
+		if p := h.gameWorld.SessionPlayer(sess); p != nil {
+			changed, err := h.store.DB().ReturnIcetombRelic(p.CharServerID, 0)
+			if err != nil {
+				log.Printf("Icetomb: could not restore character %d's equipment on resume: %v", p.CharServerID, err)
+			} else if changed {
+				h.applyEquipmentFromDB(p, p.CharServerID, false)
+			}
+		}
+	}
 	if !dumpWhereItStands(sess, dead) {
 		return false
 	}

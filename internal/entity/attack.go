@@ -883,6 +883,9 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	if w.meleeUnseenLocked(sess, attacker, npc, time.Now()) {
 		return false // a melee hit through a wall, a tent, a rock: nothing lands, the fight kept (sight.go)
 	}
+	if w.icetombRelicHitLocked(attacker, npc) {
+		return false
+	}
 	if attacker.Swing.Potion != 0 {
 		return w.thrownPotionHitLocked(sess, attacker, npc, objectID) // potion.go
 	}

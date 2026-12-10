@@ -130,6 +130,7 @@ type DungeonDef struct {
 	Via string
 	// Encounter names the scripted fight its instances hold ("" none; mythicnagafen.go).
 	Encounter string
+	Icetomb   *IcetombEncounter
 	// Spawned are the names of its templates an instance's opening leaves out: its encounter spawns them.
 	Spawned []string
 }
@@ -193,6 +194,7 @@ type dungeonInst struct {
 	stood map[uint32]bool
 	// enc is its dungeon's scripted fight (mythicnagafen.go), nil for none
 	enc      *mythicFight
+	icetomb  *icetombFight
 	buggup   *buggupTrial
 	assassin *assassinFight
 	shutaki  *shutakiFight

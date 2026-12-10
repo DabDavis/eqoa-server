@@ -103,6 +103,7 @@ type KeptDungeonInst struct {
 	Done     bool               `json:"done,omitempty"`
 	Mythic   *keptMythic        `json:"mythic,omitempty"`
 	SkyTwins *keptSkyTwins      `json:"sky_twins,omitempty"`
+	Icetomb  *keptIcetomb       `json:"icetomb,omitempty"`
 	Buggup   *keptBuggup        `json:"buggup,omitempty"`
 	Shutaki  *keptShutaki       `json:"shutaki,omitempty"`
 	Assassin *keptAssassin      `json:"assassin,omitempty"`
@@ -220,6 +221,9 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
 			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
 		ki.Mythic, ki.SkyTwins = w.keepMythicLocked(in.enc), keepSkyTwins(in.skyTwins)
+		if f := in.icetomb; f != nil {
+			ki.Icetomb = &keptIcetomb{Room: f.room, Walled: f.walled, Cracks: f.cracks, Started: f.started, PulseAt: f.pulseAt}
+		}
 		ki.Buggup, ki.Shutaki, ki.Assassin = w.keepBuggupLocked(in.buggup), w.keepShutakiLocked(in.shutaki), keepAssassin(in.assassin)
 		ki.Extras = w.keepDungeonExtrasLocked(in, now)
 		ki.GukCourt = len(in.gukCourt) > 0
@@ -581,6 +585,7 @@ func (w *World) resumeDungeonLocked(in *dungeonInst, now time.Time) {
 		w.resumeDungeonPullLocked(pull, k.ids, pause)
 	}
 	w.restoreKeptMythicLocked(in.enc, k.state.Mythic, k.ids, pause)
+	w.restoreIcetombLocked(in, k.state.Icetomb, pause)
 	restoreKeptSkyTwins(in.skyTwins, k.state.SkyTwins, k.ids, pause)
 	w.restoreGukEncountersLocked(in, k.state, k.ids, pause)
 }

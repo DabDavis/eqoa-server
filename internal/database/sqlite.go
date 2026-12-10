@@ -905,6 +905,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNoRentVanish(); err != nil { // norent.go
 		return err
 	}
+	if err := db.ensureIcetombRelics(); err != nil {
+		return err
+	}
 	if err := db.ensureCharPlayed(); err != nil { // charplayed.go
 		return err
 	}

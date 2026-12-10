@@ -61,6 +61,7 @@ func (w *World) spawnIcetombKingLocked(in *dungeonInst, name string, king *Iceto
 		RobeStyle: strconv.Itoa(int(king.Robe)), HP: king.MaxHP, MaxHP: king.MaxHP, Level: king.Level, Class: king.Class,
 		Temporary: true, EventAggro: true, NoLoot: true, dungeonLook: look}
 	w.putNPCLocked(n)
+	w.applyTemplateLocked(n) // npctemplate's for his name, as a reload gives it (classtemplate.go)
 	w.SpatialIndex.Insert(n.ServerID, x, z)
 	in.npcs = append(in.npcs, n.ServerID)
 	in.creatures = max(in.creatures, w.dungeonKillableCountLocked(in))

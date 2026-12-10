@@ -407,6 +407,7 @@ func (w *World) openRaidEncounterLocked(in *dungeonInst) {
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
 	if in.icetomb != nil {
+		w.icetombKitEndLocked(in)
 		w.returnIcetombRelicLocked(in.icetomb)
 		for room := range in.icetomb.blockers {
 			w.openIcetombDoorLocked(in, icetombRoom(room))
@@ -439,7 +440,7 @@ func (w *World) mythicClearSpawnsLocked(f *mythicFight) int {
 	f.guard = 0
 	n += w.mythicDropBreathLocked(f) + w.mythicDropAuraLocked(f)
 	for _, p := range f.pools {
-		p.clearBoundary(f)
+		p.clearBoundary(f.world, f.inst)
 		if c := w.NPCs[p.npc]; c != nil && p.npc != 0 && c.Temporary && c.Instance == f.inst {
 			w.removeNPCLocked(c)
 			n++
@@ -483,9 +484,14 @@ func (w *World) encounterSystem(now time.Time) {
 // mythicPlayersLocked is the living players of the fight's instance on its island, by id. A visiting GM is not in the
 // fight (dungeonvisit.go): his moves neither pick nor hurt it, and it alone standing there is a wipe.
 func (w *World) mythicPlayersLocked(f *mythicFight) []*Player {
+	return w.raidPlayersLocked(f.world, f.inst)
+}
+
+// raidPlayersLocked is the living players of an instance in its world, by id, a visiting GM not among them.
+func (w *World) raidPlayersLocked(world uint8, inst uint32) []*Player {
 	var ps []*Player
 	for _, p := range w.Players {
-		if p.World == f.world && p.Instance == f.inst && !p.visitsRaid(f.inst) && !p.IsDead() && !p.respawnPending() {
+		if p.World == world && p.Instance == inst && !p.visitsRaid(inst) && !p.IsDead() && !p.respawnPending() {
 			ps = append(ps, p)
 		}
 	}
@@ -495,9 +501,14 @@ func (w *World) mythicPlayersLocked(f *mythicFight) []*Player {
 
 // mythicMercsLocked is the living mercenaries in the fight's instance on its island, by id.
 func (w *World) mythicMercsLocked(f *mythicFight) []*NPC {
+	return w.raidMercsLocked(f.world, f.inst)
+}
+
+// raidMercsLocked is the living mercenaries of an instance in its world, by id.
+func (w *World) raidMercsLocked(world uint8, inst uint32) []*NPC {
 	var ns []*NPC
 	for _, ms := range w.allMercsLocked() {
-		if n := ms.npc; n != nil && !n.Dead && n.HP > 0 && n.World == f.world && w.npcInstanceLocked(n) == f.inst {
+		if n := ms.npc; n != nil && !n.Dead && n.HP > 0 && n.World == world && w.npcInstanceLocked(n) == inst {
 			ns = append(ns, n)
 		}
 	}
@@ -901,16 +912,23 @@ func (f *mythicFight) mythicImpactClear(at time.Time, self string) (time.Time, b
 	if self == "brand" {
 		other = f.breathImpact
 	}
-	for _, o := range []time.Time{other, f.lastImpact} {
+	return impactClear(at, other, f.lastImpact, f.nextHeat)
+}
+
+// impactClear is an avoidable impact at, checked against the other one under way and the last one landed
+// (mythicImpactGap) and the next heat pulse (mythicHeatGap): false and the earliest time that might be clear when
+// it is not.
+func impactClear(at, other, last, nextHeat time.Time) (time.Time, bool) {
+	for _, o := range []time.Time{other, last} {
 		if !o.IsZero() {
 			if d := at.Sub(o); d < mythicImpactGap && d > -mythicImpactGap {
 				return o.Add(mythicImpactGap), false
 			}
 		}
 	}
-	if !f.nextHeat.IsZero() {
-		if d := at.Sub(f.nextHeat); d < mythicHeatGap && d > -mythicHeatGap {
-			return f.nextHeat.Add(mythicHeatGap), false
+	if !nextHeat.IsZero() {
+		if d := at.Sub(nextHeat); d < mythicHeatGap && d > -mythicHeatGap {
+			return nextHeat.Add(mythicHeatGap), false
 		}
 	}
 	return at, true
@@ -1195,7 +1213,7 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 	kept := f.pools[:0]
 	for _, pl := range f.pools {
 		if now.Before(pl.until) {
-			w.mythicShowBoundaryLocked(f, &pl, now)
+			w.mythicShowBoundaryLocked(f.world, f.inst, &pl, now)
 		}
 		for !pl.nextBurn.After(now) && pl.nextBurn.Before(pl.until) {
 			for _, p := range w.mythicPlayersLocked(f) {
@@ -1212,7 +1230,7 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 			kept = append(kept, pl)
 			continue
 		}
-		pl.clearBoundary(f)
+		pl.clearBoundary(f.world, f.inst)
 		if c := w.NPCs[pl.npc]; c != nil && pl.npc != 0 && c.Temporary {
 			w.removeNPCLocked(c)
 		}
@@ -1220,10 +1238,10 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 	f.pools = kept
 }
 
-func (pl *mythicPool) sendBoundary(s *session.Session, f *mythicFight, left uint32) {
+func (pl *mythicPool) sendBoundary(s *session.Session, world uint8, inst uint32, left uint32) {
 	sendGroupMsg(s, protocol.OpcodeCinderPool, func(b *buffer.Writer) {
-		b.WriteByte(f.world)
-		b.WriteUint32(f.inst)
+		b.WriteByte(world)
+		b.WriteUint32(inst)
 		b.WriteUint32(left)
 		if left > 0 {
 			b.WriteFloat32(pl.x)
@@ -1234,10 +1252,10 @@ func (pl *mythicPool) sendBoundary(s *session.Session, f *mythicFight, left uint
 	})
 }
 
-func (pl *mythicPool) clearBoundary(f *mythicFight) {
+func (pl *mythicPool) clearBoundary(world uint8, inst uint32) {
 	for s := range pl.viewers {
 		if s.CharacterInWorld() {
-			pl.sendBoundary(s, f, 0)
+			pl.sendBoundary(s, world, inst, 0)
 		}
 	}
 	clear(pl.viewers)
@@ -1245,15 +1263,15 @@ func (pl *mythicPool) clearBoundary(f *mythicFight) {
 
 // Send on arrival (including a reconnect partway through the burn) and clear on departure.
 // Brands are 28 seconds apart, so each instance has at most one 13-second boundary.
-func (w *World) mythicShowBoundaryLocked(f *mythicFight, pl *mythicPool, now time.Time) {
+func (w *World) mythicShowBoundaryLocked(world uint8, inst uint32, pl *mythicPool, now time.Time) {
 	if w.SessionManager == nil {
 		return
 	}
 	for s := range pl.viewers {
 		p := w.sessionPlayerLocked(s)
-		if !s.CharacterInWorld() || p == nil || p.World != f.world || p.Instance != f.inst {
+		if !s.CharacterInWorld() || p == nil || p.World != world || p.Instance != inst {
 			if s.CharacterInWorld() {
-				pl.sendBoundary(s, f, 0)
+				pl.sendBoundary(s, world, inst, 0)
 			}
 			delete(pl.viewers, s)
 		}
@@ -1263,9 +1281,9 @@ func (w *World) mythicShowBoundaryLocked(f *mythicFight, pl *mythicPool, now tim
 	}
 	w.SessionManager.ForEach(func(s *session.Session) bool {
 		p := w.sessionPlayerLocked(s)
-		if p != nil && p.World == f.world && p.Instance == f.inst && s.CharacterInWorld() {
+		if p != nil && p.World == world && p.Instance == inst && s.CharacterInWorld() {
 			if _, sent := pl.viewers[s]; !sent {
-				pl.sendBoundary(s, f, uint32(max(1, pl.until.Sub(now).Milliseconds())))
+				pl.sendBoundary(s, world, inst, uint32(max(1, pl.until.Sub(now).Milliseconds())))
 				pl.viewers[s] = struct{}{}
 			}
 		}

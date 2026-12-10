@@ -37,7 +37,7 @@ func TestIcetombInstanceOpensOnlyItsActiveDoorAndCountsOnlyRelic(t *testing.T) {
 	boss.X -= 8
 	p.World, p.Instance, p.X, p.Y, p.Z = 20, in.id, 8818.5, 62.9, 4030.5
 	boss.HP -= w.npcTakesLocked(boss, 800, r.now)
-	if boss.HP != 700 || boss.X != boss.SpawnX || f.blockers[0] != 0 || f.blockers[1] == 0 || other.icetomb.blockers[0] == 0 || !w.icetombHoldsLocked(boss) {
+	if boss.HP != 700 || boss.X != boss.SpawnX || f.blockers[0] != 0 || f.blockers[1] == 0 || other.icetomb.blockers[0] == 0 || !w.icetombHoldsLocked(boss, time.Now()) {
 		t.Fatal("70 percent should cap HP and shatter the west seal in this instance alone")
 	}
 	otherPlayer := r.ps[1]

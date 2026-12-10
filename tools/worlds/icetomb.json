@@ -35,6 +35,19 @@
       }],
       "icetomb": {
         "boss": "The Named King",
+        "kit": {
+          "resist": "CR",
+          "breath": true,
+          "brand": true,
+          "brand_below_pct": 50,
+          "heat": true,
+          "resist_brand": true,
+          "resist_heat": true,
+          "breath_fx": 2654136142,
+          "beam_fx": 1544444366,
+          "brand_fx": 365326169,
+          "pool_fx": 1813322336
+        },
         "king": {
           "at": [8916.04, 57.0625, 4028.62],
           "facing": 0,
@@ -45,7 +58,7 @@
           "robe_style": 255,
           "level": 52,
           "class": 3,
-          "max_hp": 249950,
+          "max_hp": 3150077,
           "dyes": {"5": 1482912767, "16": 2212163071, "6": 2783379455},
           "auras": {
             "13": {"kind": 10, "color": 0, "source": 3211452379, "nodes": 0},

@@ -20,10 +20,12 @@ type IcetombEncounter struct {
 	ShieldFX     uint32       `json:"shield_fx,omitempty"`
 	SealModel    uint32       `json:"seal_model,omitempty"`
 	ShatterFX    uint32       `json:"shatter_fx,omitempty"`
+	// Kit is the boss's own abilities (icetombkit.go), nil for none.
+	Kit *IcetombKit `json:"kit,omitempty"`
 }
 
 func (c *IcetombEncounter) Valid() bool {
-	if strings.TrimSpace(c.Boss) == "" || c.King != nil && !c.King.valid() {
+	if strings.TrimSpace(c.Boss) == "" || c.King != nil && !c.King.valid() || c.Kit != nil && !c.Kit.valid() {
 		return false
 	}
 	if c.Relic == 0 {
@@ -51,6 +53,7 @@ type icetombFight struct {
 	serial    uint64
 	phases    bool
 	done      bool
+	kit       kitFight // the kit's pull (icetombkit.go)
 }
 
 type keptIcetomb struct {
@@ -216,9 +219,10 @@ func (w *World) icetombBossLocked(n *NPC) (*dungeonInst, bool) {
 	return in, in != nil && in.icetomb != nil && in.icetomb.boss == n.ServerID
 }
 
-func (w *World) icetombHoldsLocked(n *NPC) bool {
+// icetombHoldsLocked reports the boss holding his swings now: behind his ice shield, or standing for his kit's beam.
+func (w *World) icetombHoldsLocked(n *NPC, now time.Time) bool {
 	in, ok := w.icetombBossLocked(n)
-	return ok && in.icetomb.walled
+	return ok && (in.icetomb.walled || in.icetomb.kit.holds(now))
 }
 
 func (w *World) returnIcetombThroneLocked(n *NPC) {
@@ -364,6 +368,9 @@ func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 	if b == nil || b.Dead {
 		f.done = f.config.King != nil
 		w.returnIcetombRelicLocked(f)
+		if f.kit.active {
+			w.icetombKitEndLocked(in)
+		}
 		return
 	}
 	if !f.started {
@@ -384,6 +391,7 @@ func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 		w.returnIcetombRelicLocked(f)
 	}
 	if len(living) == 0 {
+		w.icetombKitEndLocked(in)
 		f.icetombResonance, f.started = icetombResonance{}, false
 		w.giveUpLocked(b)
 		b.chase = chaseState{}
@@ -404,4 +412,5 @@ func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 			w.mythicHurtPlayerLocked(b, p, max(1, p.MaxHPNow()*f.config.PulsePercent/100), "The ice shield pulses for %d damage!", now)
 		}
 	}
+	w.stepIcetombKitLocked(in, b, now)
 }

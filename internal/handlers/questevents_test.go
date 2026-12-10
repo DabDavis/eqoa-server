@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,6 +248,58 @@ func TestASpawnIsTheSteps(t *testing.T) {
 	f.qe.expireSpawns()
 	if len(copies()) != 0 {
 		t.Fatal("a spawn outlived its character's leaving")
+	}
+}
+
+// A step's spawn events are numbered across the step (jib board #1592/#1602):
+// three events of one copy each and one of two stand apart round the player,
+// all of them at it. The control: spawnSlots numbers a place of its own apart.
+func TestAStepsSpawnEventsStandApart(t *testing.T) {
+	f := newQuestFixture(t)
+	f.tw.p.HP, f.tw.p.MaxHP = 100, 100
+	for i, name := range []string{"Bloodletter", "Bonecaller", "Gravewight"} {
+		f.tw.add(5, &entity.NPC{ServerID: entity.EntityID(706 + i), Name: name, NPCType: 0x80, MaxHP: 100, SpawnX: 26000, SpawnY: 54.1, SpawnZ: 15000})
+	}
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (81, 'Ambush', 1, 'Malsis')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, events) VALUES (81, 1, 'kill', 'Bloodletter', 'Kill them.',
+		'[{"on":"start","do":"spawn","npc":"Bloodletter","hostile":true},{"on":"start","do":"spawn","npc":"Bonecaller","hostile":true},{"on":"start","do":"spawn","npc":"Gravewight","hostile":true,"count":2},{"on":"start","do":"spawn","npc":"Bonecaller","hostile":true}]')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES (81, 2, 'talk', 'Malsis', 'Return.')`)
+	f.qe.Reload()
+	if _, err := f.qe.SetCharacterQuest(f.sid, 81, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	var cs []*entity.NPC
+	for _, n := range f.tw.w.NPCs {
+		if n.QuestSpawn {
+			cs = append(cs, n)
+		}
+	}
+	if len(cs) != 5 {
+		t.Fatalf("%d copies, want 5", len(cs))
+	}
+	for i, a := range cs {
+		if a.CurrentEnemy != f.tw.p.ServerID {
+			t.Errorf("%s is not at the player", a.Name)
+		}
+		if d := entity.DistanceBetween(f.tw.p, a); d > 12 {
+			t.Errorf("%s stands %.1f off the player", a.Name, d)
+		}
+		for _, b := range cs[i+1:] {
+			if d := entity.DistanceBetween(a, b); d < 2.5 {
+				t.Errorf("%s and %s stand %.1f apart", a.Name, b.Name, d)
+			}
+		}
+	}
+
+	evs := []database.QuestEvent{{Do: "spawn", Count: 2}, {Do: "say"}, {Do: "spawn"}, {Do: "spawn", World: 1, X: 5, Z: 5, Count: 3}}
+	got := spawnSlots(evs, func(i int) int {
+		if evs[i].Do != "spawn" {
+			return 0
+		}
+		return max(evs[i].Count, 1)
+	})
+	if want := []spawnSlot{{0, 3}, {0, 0}, {2, 3}, {0, 3}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("spawnSlots %v, want %v", got, want)
 	}
 }
 

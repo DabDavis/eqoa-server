@@ -151,6 +151,12 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 	if sess == nil || p == nil || len(evs) == 0 {
 		return
 	}
+	slots := spawnSlots(evs, func(i int) int {
+		if evs[i].Do != database.EventSpawn {
+			return 0
+		}
+		return max(evs[i].Count, 1)
+	})
 	for i, e := range evs {
 		switch e.Do {
 		case database.EventPlayerDeath:
@@ -168,7 +174,7 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
-			q.spawnLocked(p, c, qu, spawnStep, e, false)
+			q.spawnLocked(p, c, qu, spawnStep, e, false, slots[i])
 		case database.EventWeaken:
 			q.weakenSpawnLocked(sess, p, c, qu.ID, step, e)
 		case database.EventAttack:
@@ -403,11 +409,14 @@ func (q *QuestEngine) notHeldLocked(p *entity.Player, items []database.ItemCount
 }
 
 // spawnLocked places a step's spawn and remembers it.
-func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, afterRestart bool) {
+func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, afterRestart bool, slot spawnSlot) {
 	if q.gw == nil || step == 0 {
 		return
 	}
 	n := max(e.Count, 1)
+	if slot.of < slot.at+n {
+		slot = spawnSlot{0, n} // the event's own copies alone
+	}
 	if e.Group {
 		if mate := q.mateSpawnStandsLocked(p, c, qu.ID, step, strings.TrimSpace(e.NPC)); mate != "" {
 			log.Printf("Quests: %q step %d: %s fights %s's spawns of the step (group)", qu.Name, step, p.Name, mate)
@@ -419,7 +428,7 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 		return
 	}
 	from := len(q.spawns[c.serverID])
-	q.spawnSomeLocked(p, c, qu, step, e, 0, n, n, afterRestart)
+	q.spawnSomeLocked(p, c, qu, step, e, 0, n, slot, afterRestart)
 	q.finishSpawnRetryLocked(owner, index, retry, c.serverID, from)
 }
 
@@ -546,9 +555,47 @@ func groupSpawns(evs []database.QuestEvent) bool {
 	return len(evs) > 0
 }
 
-// spawnSomeLocked places and remembers copies from..upto-1 of a spawn event's n.
+// spawnSlot is where a spawn event's copies stand among all its step's that
+// come at once at the same place: its copy i is number at+i of of.
+type spawnSlot struct{ at, of int }
+
+// spawnSlots numbers the spawns of evs at once across the events (jib board
+// #1592/#1602, jibrish 2026-12-10: "spread a step's spawns apart, indexed
+// across the step's events"; two events of one copy each stood on one spot):
+// event i brings count(i) copies (0: none), numbered on from the copies of the
+// events before it that stand at the same place (the player's front, or the
+// event's own place, SpawnForQuestAt's).
+func spawnSlots(evs []database.QuestEvent, count func(i int) int) []spawnSlot {
+	type place struct {
+		world int
+		x, z  float32
+	}
+	at := func(e database.QuestEvent) place {
+		if e.X == 0 && e.Z == 0 {
+			return place{world: -1} // the player's front
+		}
+		return place{e.World, e.X, e.Z}
+	}
+	out := make([]spawnSlot, len(evs))
+	next := map[place]int{}
+	for i, e := range evs {
+		if n := count(i); n > 0 {
+			out[i].at = next[at(e)]
+			next[at(e)] += n
+		}
+	}
+	for i, e := range evs {
+		if count(i) > 0 {
+			out[i].of = next[at(e)]
+		}
+	}
+	return out
+}
+
+// spawnSomeLocked places and remembers copies from..upto-1 of a spawn event's,
+// copy i number slot.at+i of slot.of round its place.
 // Restart recovery honors a fixed location even if the player has since left its world.
-func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto, n int, afterRestart bool) {
+func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, e database.QuestEvent, from, upto int, slot spawnSlot, afterRestart bool) {
 	life := questSpawnLife
 	if e.Minutes > 0 {
 		life = time.Duration(e.Minutes * float64(time.Minute))
@@ -565,9 +612,9 @@ func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *databa
 		if placed {
 			id, name, ok = q.gw.SpawnForQuestAt(strings.TrimSpace(e.NPC), p, entity.QuestSpawnPlace{World: uint8(e.World),
 				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable,
-				UnweakenedHPPercent: e.UnweakenedHPPercent}, i, n)
+				UnweakenedHPPercent: e.UnweakenedHPPercent}, slot.at+i, slot.of)
 		} else {
-			id, name, ok = q.gw.SpawnForQuestOf(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, i, n)
+			id, name, ok = q.gw.SpawnForQuestOf(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, slot.at+i, slot.of)
 			if ok && e.Untouchable {
 				q.gw.MarkSpawn(id, true, false)
 			}
@@ -1024,13 +1071,15 @@ func waveCounts(evs []database.QuestEvent, names []string, left int) []int {
 // spawnWaveLocked makes a hunt step's spawns (stepSpawns' evs and names) as waveCounts allows with left kills
 // still wanted. Must be called with q.mu held.
 func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int, afterRestart bool) {
-	for i, n := range waveCounts(evs, names, left) {
+	counts := waveCounts(evs, names, left)
+	slots := spawnSlots(evs, func(i int) int { return max(counts[i], 0) })
+	for i, n := range counts {
 		if n <= 0 {
 			continue
 		}
 		e := evs[i]
 		e.Count = n
-		q.spawnLocked(p, c, qu, step, e, afterRestart)
+		q.spawnLocked(p, c, qu, step, e, afterRestart, slots[i])
 	}
 }
 

@@ -196,6 +196,9 @@ type Player struct {
 	BaseStr, BaseSta, BaseAgi, BaseDex, BaseWis, BaseInt, BaseCha int // Stats before equipment
 	WeaponDamage                                                  int // From equipped weapon item
 	PoisonR, DiseaseR, FireR, ColdR, LightningR, ArcaneR          int
+	// mercBody marks a merc's body (merc.go's newMercBody), a player of its
+	// kit with no player's base resist (PlayerBaseResist)
+	mercBody bool
 
 	// Gear is what the worn items add (gear.go); RecalcStats puts it on.
 	Gear Gear

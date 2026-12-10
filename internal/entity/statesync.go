@@ -696,11 +696,13 @@ func SerializeStatUpdate(p *Player) []byte {
 
 	// The character sheet adds 40 and one seventh of the corresponding
 	// Wisdom word to both its current and base resist fields. StatNow
-	// already includes Wisdom. Send signed components for that formula.
+	// already includes Wisdom and the player's base (PlayerBaseResist).
+	// Send signed components for that formula: the sheet's base is the
+	// player's base and its base Wisdom's share.
 	for i, st := range [...]Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
 		offset := 88 + 4*i
 		writeInt32(offset, int32(p.StatNow(st)-wis/7-40))
-		writeInt32(116+offset, -40) // base resistance comes from base Wisdom alone
+		writeInt32(116+offset, int32(PlayerBaseResist-40))
 	}
 
 	// Base stats (offsets 116-143) — stats before equipment

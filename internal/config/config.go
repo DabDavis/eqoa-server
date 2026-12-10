@@ -1009,6 +1009,8 @@ type DungeonsConfig struct {
 	// each in its own world: a dungeon whose disc zone shares a cell with another's (18, Mythic Lord Nagafen's
 	// island; work board 2429). Unset: none.
 	Worlds []int `yaml:"worlds"`
+	// Intros maps a dungeon recipe key to an operator-authored camera scene file.
+	Intros map[string]string `yaml:"intros"`
 }
 
 // ZeroDuration is a duration that also reads a bare 0 (yaml reads a time.Duration only from a string such as

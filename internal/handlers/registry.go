@@ -320,6 +320,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	interactHandler := NewInteractHandler(sessionMgr)
 	if gameWorld != nil {
 		interactHandler.SetGameWorld(gameWorld)
+		if charStore != nil && invStore != nil {
+			interactHandler.icetombChest = equipHandler.claimIcetombRelic
+			gameWorld.OnIcetombRelicReturn(equipHandler.returnIcetombRelic)
+		}
 	}
 	whoHandler := NewWhoHandler(sessionMgr)
 	if gameWorld != nil {
@@ -671,6 +675,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// scene after a teleport; without it a world change lands the player in an
 	// empty world. See worldload.go.
 	NewWorldLoadHandler(gameWorld).RegisterHandlers(r)
+	registerCutscenes(r, gameWorld)
 
 	// Register the client's entity view (0x7E00; entityslots.go): a client
 	// that keeps more than CLIENT's 24 says how many, and how far

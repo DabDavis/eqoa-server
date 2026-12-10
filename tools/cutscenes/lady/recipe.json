@@ -1,0 +1,41 @@
+{
+  "character": {"name": "Tunare", "container": "CHAR.ESF", "dict_id": "0x9C040E7F", "joints": 40},
+  "garment": {
+    "donor": {"name": "HumanFemale", "container": "CHAR.ESF", "dict_id": "0x0D537335"},
+    "item_reference": {"name": "crimson robe", "pattern_id": 8586},
+    "robe_style": 0,
+    "cloth_dye_rgba": "CB0000FF",
+    "texture_container": "CHARCUST.CSF",
+    "surfaces": [
+      {"name": "bodice and sleeves", "wearable_text_slot": 0, "donor_palette_entry": 9, "layer": 1, "texture_id": "0x455F0D60", "high_detail_triangles": 330},
+      {"name": "skirt", "wearable_text_slot": 3, "donor_palette_entry": 3, "layer": 1, "texture_id": "0x7DDA79FA", "high_detail_triangles": 337}
+    ]
+  },
+  "aura": {
+    "reference": {"name": "Mythic Lord Nagafen", "shard": "Heirloom", "npc_pattern_id": 198630},
+    "piece_aura_slot": 6,
+    "glow_rgba": "FF3010FF",
+    "kind": 4,
+    "source_setting": 0,
+    "site_count_for_entire_garment": 12,
+    "particles": {"container": "ITEM.ESF", "source_group_id": "0x88EC092D", "emitter_definition_id": "0xCB35AE2F", "sprite_texture_id": "0x61C1C6F3", "blend": "additive"},
+    "shell": {"base_inflation_fraction_of_character_extent": 0.02, "preview_garment_multiplier": 0.78},
+    "preview_site_hints": {
+      "space": "Posed Tunare, model coordinates, Y up. Each row is [donor palette entry, target XYZ, outward direction XYZ]. Project onto opaque cloth before binding.",
+      "sites": [
+        [9, [-0.20, 1.11, 0.04], [-0.82, 0.00, 0.57]],
+        [9, [0.26, 1.12, 0.05], [0.81, 0.00, 0.59]],
+        [9, [-0.065, 1.28, 0.15], [-0.28, 0.00, 0.96]],
+        [9, [0.08, 1.16, -0.06], [0.40, 0.00, -0.92]],
+        [3, [-0.15, 0.83, 0.12], [-0.85, 0.00, 0.53]],
+        [3, [0.16, 0.88, 0.13], [0.60, 0.00, 0.80]],
+        [3, [0.16, 0.71, -0.08], [0.65, 0.00, -0.76]],
+        [3, [-0.13, 0.70, -0.10], [-0.65, 0.00, -0.76]],
+        [3, [-0.17, 0.43, 0.07], [-0.85, 0.00, 0.53]],
+        [3, [0.23, 0.40, 0.17], [0.73, 0.00, 0.68]],
+        [3, [0.02, 0.36, 0.20], [0.28, 0.00, 0.96]],
+        [3, [-0.02, 0.40, -0.17], [-0.25, 0.00, -0.97]]
+      ]
+    }
+  }
+}

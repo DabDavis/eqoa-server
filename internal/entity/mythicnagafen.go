@@ -370,6 +370,10 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 
 func (w *World) openRaidEncounterLocked(in *dungeonInst) {
 	d := &w.dungeons.defs[in.def]
+	if d.Icetomb != nil {
+		w.openIcetombLocked(in, d.Icetomb)
+		return
+	}
 	if strings.EqualFold(d.Encounter, EncounterMythicSkyTwins) {
 		w.skyTwinsOpenLocked(in)
 		return
@@ -402,6 +406,12 @@ func (w *World) openRaidEncounterLocked(in *dungeonInst) {
 
 // encounterCloseLocked takes an instance's fight's own spawns out of the world as it closes; it reports how many.
 func (w *World) encounterCloseLocked(in *dungeonInst) int {
+	if in.icetomb != nil {
+		w.returnIcetombRelicLocked(in.icetomb)
+		for room := range in.icetomb.blockers {
+			w.openIcetombDoorLocked(in, icetombRoom(room))
+		}
+	}
 	w.endAssassinLocked(in)
 	if in.shutaki != nil {
 		w.clearShutakiLocked(in)
@@ -445,6 +455,12 @@ func (w *World) encounterSystem(now time.Time) {
 		return
 	}
 	for _, in := range w.dungeons.insts {
+		if len(in.intro.Viewers) != 0 {
+			continue
+		}
+		if in.icetomb != nil {
+			w.stepIcetombLocked(in, now)
+		}
 		if in.assassin != nil {
 			w.stepAssassinLocked(in, now)
 		}
@@ -1382,5 +1398,5 @@ func (w *World) bindKeptRaidLocked(in *dungeonInst, k *KeptDungeonInst, legacy b
 
 // encounterDone reports an instance's scripted fight completed (keepdungeon.go).
 func (in *dungeonInst) encounterDone() bool {
-	return in.enc != nil && in.enc.completed || in.skyTwins != nil && in.skyTwins.completed
+	return in.enc != nil && in.enc.completed || in.skyTwins != nil && in.skyTwins.completed || in.icetomb != nil && in.icetomb.done
 }

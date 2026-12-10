@@ -461,7 +461,7 @@ func (w *World) hostileLocked(npc *NPC) bool {
 // Whether it has noticed p is aggroSystem's. Must be called with the lock
 // held.
 func (w *World) threatensLocked(npc *NPC, p *Player) bool {
-	if npc.gukProtected || npc.Dead || npc.Owner != 0 || npc.Dummy != NotDummy {
+	if w.introHeldLocked(p.World, p.Instance) || npc.gukProtected || npc.Dead || npc.Owner != 0 || npc.Dummy != NotDummy {
 		return false
 	}
 	if npc.challenge != nil {

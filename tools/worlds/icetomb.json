@@ -26,7 +26,36 @@
       "via": "Test Heroic Raids",
       "boxes": [[8790, 4000, 9040, 4187]],
       "entrance": {"x": 8916, "y": 52.9062, "z": 4124, "toward": [8916, 4090]},
+      "spawned": ["The Unnamed King", "Skaldi Runehoof", "Tunare"],
+      "scenery": [{
+        "name": "Tunare",
+        "position": [8916.5712890625, 33.313453674316406, 4115.21923828125],
+        "facing": 126, "size": 1.62, "modelid": -403032831,
+        "auras": {"0": {"kind": 2, "color": 4281340159}, "3": {"kind": 2, "color": 4281340159}}
+      }],
+      "icetomb": {
+        "boss": "The Named King",
+        "king": {
+          "at": [8916.04, 57.0625, 4028.62],
+          "facing": 0,
+          "size": 1.701,
+          "modelid": -403033087,
+          "primary_weapon": -403032943,
+          "head": 4,
+          "robe_style": 255,
+          "level": 52,
+          "class": 3,
+          "max_hp": 249950,
+          "dyes": {"5": 1482912767, "16": 2212163071, "6": 2783379455},
+          "auras": {
+            "13": {"kind": 10, "color": 0, "source": 3211452379, "nodes": 0},
+            "5": {"kind": 4, "color": 539503359, "source": 1675423659, "nodes": 1},
+            "9": {"kind": 3, "color": 1455089568, "source": 1607773820, "nodes": 1}
+          }
+        }
+      },
       "layout": {
+        "throne": [8916.04, 57.0625, 4028.62],
         "upper_floor": [8916, 54.4063, 4090],
         "lower_floor": [8916, 33.2812, 4115],
         "connecting_ramp": [8916, 44.6238, 4060],

@@ -26,6 +26,7 @@ type EntityEnterCallback func(sess *session.Session, objectID uint32, ent Entity
 // World is the game world state. All mutations go through methods that
 // acquire the mutex internally.
 type World struct {
+	icetombRelicReturn func(*session.Session, uint32, int) bool
 	// chanScratch is the channel passes' buffers (visibility.go)
 	chanScratch chanScratch
 	// chanCache is entityChannelSyncSystem's pass's entities' own parts
@@ -731,6 +732,7 @@ func (w *World) PlayerEntered(sess *session.Session) {
 // leavingLocked forgets the player's guild announcement, its genie and its
 // portal, and returns the departure hooks to run once the lock is let go.
 func (w *World) leavingLocked(p *Player) []func(*Player) {
+	w.dropIntroViewerLocked(p)
 	delete(w.announced, p)
 	w.dropGenieLocked(p)    // its genie goes with it (genie.go)
 	w.dropPortalLocked(p)   // its portal too (summonportal.go)
@@ -1282,7 +1284,7 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 }
 
 func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int) {
-	if npc.Dummy != NotDummy || challengeBars(npc, attackerID) {
+	if w.introHeldLocked(npc.World, npc.Instance) || npc.Dummy != NotDummy || challengeBars(npc, attackerID) {
 		return // a dummy's one player (dummy.go), a Metal Moogie's challenger (metalmoogie.go)
 	}
 	if s := npc.siege; s != nil {

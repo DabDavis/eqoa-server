@@ -20,6 +20,7 @@ type InteractHandler struct {
 	sessionManager *session.Manager
 	gameWorld      *entity.World
 	recentDuels    func() ([][2]string, error)
+	icetombChest   func(*session.Session, *entity.Player, *entity.NPC) bool
 
 	// corpse opens a dead NPC's loot (NPCWindowHandler.OpenCorpse); it
 	// reports whether the NPC was a corpse.
@@ -314,6 +315,9 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.icetombChest != nil && h.icetombChest(sess, player, npc) {
+		return nil
+	}
 	if npc, ok := targetEntity.(*entity.NPC); ok && npc.Name == "Shutaki" && h.gameWorld.TalkShutaki(player, npc.ServerID) {
 		return nil
 	}
@@ -1138,6 +1142,7 @@ func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, des
 
 	// Update player position in the world
 	h.gameWorld.UpdatePosition(player.ServerID, dest.X, dest.Y, dest.Z, dest.Facing)
+	h.gameWorld.ArmDungeonIntro(sess)
 }
 
 // sendDialogueBox sends a simple dialogue box (no options) to the client.

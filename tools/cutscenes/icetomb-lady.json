@@ -1,0 +1,12 @@
+{
+  "world_file": "WORLD20.ESF",
+  "name": "Tunare",
+  "position": [
+    8916.5712890625,
+    33.313453674316406,
+    4115.21923828125
+  ],
+  "facing": 126,
+  "size": 1.62,
+  "appearance": "lady/appearance.json"
+}

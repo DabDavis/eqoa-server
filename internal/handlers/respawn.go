@@ -123,6 +123,7 @@ func (h *CharacterHandler) handleRezAnswer(sess *session.Session, msg *protocol.
 	}
 	gw.SyncSelfChannels(sess)
 	h.queueMemoryDump(sess, &placed)
+	gw.ArmDungeonIntro(sess)
 	n := gw.SendLockouts(sess, time.Now()) // as a respawn's (petition 1312)
 	Quests().AfterRespawn(sess, p)
 	log.Printf("Rez: '%s' back where it died (%.1f, %.1f, %.1f) world=%d, %d/%d HP, %d lockouts told", placed.Name, placed.X, placed.Y, placed.Z,

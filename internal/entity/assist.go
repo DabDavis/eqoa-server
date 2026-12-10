@@ -88,6 +88,9 @@ func (w *World) entitySeenByLocked(sender *session.Session, id uint32) Entity {
 			continue
 		}
 		if npc, ok := w.NPCs[vs.ChannelEntity[i]]; ok {
+			if w.introHeldLocked(npc.World, npc.Instance) {
+				return nil
+			} // rendered, unavailable for interaction
 			return npc
 		}
 		if p, ok := w.Players[vs.ChannelEntity[i]]; ok {

@@ -92,7 +92,9 @@ type KeptDungeonInst struct {
 	// In are the characters standing in it
 	In []uint32 `json:"in,omitempty"`
 	// Visiting are those of In who are a Heroic Raid's visitors (dungeonvisit.go)
-	Visiting []uint32 `json:"visiting,omitempty"`
+	Visiting []uint32            `json:"visiting,omitempty"`
+	Intro    *dungeonIntro       `json:"intro,omitempty"`
+	Scenery  map[string]EntityID `json:"scenery,omitempty"`
 	// Stood are the characters who stood in it, locked out of its dungeon when it closes (dungeonlockout.go)
 	Stood []uint32 `json:"stood,omitempty"`
 	// Added are the characters added to it beyond its party, Removed those it took out
@@ -103,6 +105,7 @@ type KeptDungeonInst struct {
 	Done     bool               `json:"done,omitempty"`
 	Mythic   *keptMythic        `json:"mythic,omitempty"`
 	SkyTwins *keptSkyTwins      `json:"sky_twins,omitempty"`
+	Icetomb  *keptIcetomb       `json:"icetomb,omitempty"`
 	Buggup   *keptBuggup        `json:"buggup,omitempty"`
 	Shutaki  *keptShutaki       `json:"shutaki,omitempty"`
 	Assassin *keptAssassin      `json:"assassin,omitempty"`
@@ -219,7 +222,10 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		w.dungeonFollowOwnerLocked(in)
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
 			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
+		ki.Intro = in.intro.snapshot()
+		ki.Scenery = in.scenery // assigned once when this instance is populated
 		ki.Mythic, ki.SkyTwins = w.keepMythicLocked(in.enc), keepSkyTwins(in.skyTwins)
+		ki.Icetomb = w.keepIcetombLocked(in.icetomb, now)
 		ki.Buggup, ki.Shutaki, ki.Assassin = w.keepBuggupLocked(in.buggup), w.keepShutakiLocked(in.shutaki), keepAssassin(in.assassin)
 		ki.Extras = w.keepDungeonExtrasLocked(in, now)
 		ki.GukCourt = len(in.gukCourt) > 0
@@ -325,6 +331,9 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		}
 		in := &dungeonInst{id: ki.ID, def: def, owner: ki.Owner, ownerName: ki.OwnerName, group: ki.Group,
 			opened: ki.Opened, lastIn: ki.LastIn, creatures: ki.Creatures, closeAt: ki.CloseAt}
+		if ki.Intro != nil && ki.Intro.Serial != 0 && w.dungeons.defs[def].Intro != nil {
+			in.intro = *ki.Intro.snapshot()
+		}
 		in.kept = &dungeonKeptResume{state: ki, captured: k.Captured, ids: ids}
 		for _, c := range ki.Fought { // raidclose.go
 			if in.raidPull == nil {
@@ -439,7 +448,9 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		if ki.GukCourt || ki.GukCaster != 0 {
 			w.restoreGukCourtLocked(in, ki.GukCaster)
 		}
+		w.restoreIcetombBodyLocked(in, ki.Icetomb, ids)
 		w.bindKeptRaidLocked(in, ki, k.Captured.IsZero())
+		w.spawnDungeonSceneryLocked(in, ki.Scenery, ids)
 		for _, c := range ki.In {
 			if w.dungeons.resumeIn == nil {
 				w.dungeons.resumeIn = map[uint32]uint32{}
@@ -581,6 +592,7 @@ func (w *World) resumeDungeonLocked(in *dungeonInst, now time.Time) {
 		w.resumeDungeonPullLocked(pull, k.ids, pause)
 	}
 	w.restoreKeptMythicLocked(in.enc, k.state.Mythic, k.ids, pause)
+	w.resumeIcetombLocked(in, k.state.Icetomb, k.ids, pause)
 	restoreKeptSkyTwins(in.skyTwins, k.state.SkyTwins, k.ids, pause)
 	w.restoreGukEncountersLocked(in, k.state, k.ids, pause)
 }

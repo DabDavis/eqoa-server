@@ -179,6 +179,7 @@ func (h *ChatHandler) teleportTo(gm, sess *session.Session, p *entity.Player, x,
 	h.gameWorld.UpdatePosition(p.ServerID, x, y, z, facing)
 	sendTeleportGM(sess, x, y, z, facing, world)
 	beginWorldLoad(sess, worldChanged)
+	h.gameWorld.ArmDungeonIntro(sess)
 	return true
 }
 

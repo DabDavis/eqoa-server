@@ -1484,7 +1484,7 @@ func (w *World) petHitTookLocked(ps *petState, t *NPC, n int, now time.Time, bal
 // petHitTookAsLocked is petHitTookLocked of a hit on the side class.
 func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, balanced bool, kind numberKind, class hitClass) (killed bool, took int) {
 	owner, pet := ps.owner, ps.npc
-	if w.npcsApartLocked(pet, t) {
+	if w.introHeldLocked(t.World, t.Instance) || w.npcsApartLocked(pet, t) {
 		return false, 0 // across the water's edge: its melee, spells and their ticks lost (water.go)
 	}
 	sess := w.findSessionByEntityIDLocked(owner.ServerID)

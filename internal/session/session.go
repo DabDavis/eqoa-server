@@ -311,6 +311,7 @@ type Session struct {
 	// (protocol.OpcodeDialogRoom, dialogroom.go): 0, a client that never said
 	// (a PS2), is RetailDialogRoom.
 	dialogRoom uint8
+	cutscenes  bool
 
 	// numberTags is the tags' layout the client answered the number tags'
 	// offer with (protocol.OpcodeNumberTagsAnswer, handlers/numbertags.go): 1
@@ -1265,6 +1266,22 @@ func (s *Session) PetDyesLayout() uint8 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.petDyesLayout
+}
+
+// Cutscenes reports whether this client accepted the camera protocol.
+func (s *Session) Cutscenes() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cutscenes
+}
+
+// AcceptCutscenes returns true for the first offer accepted on this connection.
+func (s *Session) AcceptCutscenes() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := !s.cutscenes
+	s.cutscenes = true
+	return first
 }
 
 // SetCapes records the client's answer to the cape offer: it draws capes.

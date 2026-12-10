@@ -626,6 +626,9 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 	}
 	// the No Rent items that vanish at logout go, before its items are read
 	// (norent.go)
+	if _, err := h.store.DB().ReturnIcetombRelic(uint32(record.ServerID), 0); err != nil {
+		log.Printf("Icetomb: could not restore character %d's original equipment: %v", record.ServerID, err)
+	}
 	h.vanishNoRent(uint32(record.ServerID))
 	// the kept items a character holds none of, before its items are read, in
 	// the room its client's lists have (itemlists.go)
@@ -1141,6 +1144,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// Offer the combat record's window (combatrecord.go): vanilla's Character >
 	// Combat Record asks for it, a PS2 ignores the offer
 	SendCombatRecordOffer(sess)
+
+	// Negotiate instance introductions after the character is in the world.
+	sendCutsceneOffer(h.gameWorld, sess)
 
 	// Offer the bestiary (bestiary.go): vanilla's Character > Bestiary asks for its
 	// pages, a PS2 ignores the offer; none where the QoL additions are off for it

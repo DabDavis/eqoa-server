@@ -27,6 +27,12 @@ import (
 // in one walks through, so none is shut in on the wall's far side (none: no
 // such side); text, the line a character stopped at it is told once (none:
 // nothing said). A GM passes a wall of an item.
+//
+// group_opens 1 opens a quest's wall to the members of a passer's group (a raid's
+// too) standing near the passer (Heirloom petition 4348, the owner's yes of
+// 2026-12-10, board 1627: the Trial of Celerity's raid needed a summoning portal
+// to follow its questor past the catacombs' wall). The column came with the
+// Trial of Celerity's wall (quest 101312's step 2) set to 1 on every shard.
 const questWallsSchema = `
 	CREATE TABLE IF NOT EXISTS questwalls (
 		npcid   INTEGER PRIMARY KEY,
@@ -36,7 +42,8 @@ const questWallsSchema = `
 		source  TEXT NOT NULL DEFAULT 'gm',
 		item    INTEGER NOT NULL DEFAULT 0,
 		inner   TEXT NOT NULL DEFAULT '',
-		text    TEXT NOT NULL DEFAULT ''
+		text    TEXT NOT NULL DEFAULT '',
+		group_opens INTEGER NOT NULL DEFAULT 0
 	);`
 
 // questWallItemColumns are the columns an item's wall added (2026-11-13), for a
@@ -46,6 +53,10 @@ var questWallItemColumns = []struct{ name, ddl string }{
 	{"inner", `ALTER TABLE questwalls ADD COLUMN inner TEXT NOT NULL DEFAULT ''`},
 	{"text", `ALTER TABLE questwalls ADD COLUMN text TEXT NOT NULL DEFAULT ''`},
 }
+
+// celerityWall is the quest and step of the Trial of Celerity's wall (the
+// catacombs', cttrials1111), the wall group_opens came for.
+const celerityWallQuest, celerityWallStep = 101312, 2
 
 // itemhide: an item whose Use near an NPC of a name takes that NPC out of the
 // world for a while (handlers/itemhide.go): Cazic's Scent at the Estate's door
@@ -83,13 +94,26 @@ func (db *SQLiteDB) ensureQuestWalls() error {
 			}
 		}
 	}
+	ok, err := hasColumn(db.DB, "questwalls", "group_opens")
+	if err != nil {
+		return fmt.Errorf("questwalls: %w", err)
+	}
+	if !ok {
+		// the column, and the wall it came for opened to its passers' groups
+		if _, err := db.Exec(`ALTER TABLE questwalls ADD COLUMN group_opens INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("questwalls group_opens: %w", err)
+		}
+		if _, err := db.Exec(`UPDATE questwalls SET group_opens = 1 WHERE questid = ? AND step = ?`, celerityWallQuest, celerityWallStep); err != nil {
+			return fmt.Errorf("questwalls group_opens: %w", err)
+		}
+	}
 	if _, err := db.Exec(itemHideSchema); err != nil {
 		return fmt.Errorf("itemhide: %w", err)
 	}
 	if _, err := db.Exec(questDoorsSchema); err != nil { // questdoors.go
 		return fmt.Errorf("questdoors: %w", err)
 	}
-	ok, err := hasColumn(db.DB, "npcaggro", "holding")
+	ok, err = hasColumn(db.DB, "npcaggro", "holding")
 	if err != nil {
 		return fmt.Errorf("npcaggro: %w", err)
 	}
@@ -110,6 +134,8 @@ type QuestWall struct {
 	Item  int
 	Inner []WallBox
 	Text  string
+	// GroupOpens opens it to a passer's group members near the passer
+	GroupOpens bool
 }
 
 // WallBox is a box of a wall's far side: X0 <= x <= X1, Y0 <= y <= Y1, Z0 <=
@@ -144,7 +170,7 @@ func ParseWallBoxes(s string) ([]WallBox, error) {
 // QuestWalls is every row of questwalls. A row whose inner does not read is
 // an error: a wall shut in on its far side is worse than none.
 func (db *SQLiteDB) QuestWalls() ([]QuestWall, error) {
-	rows, err := db.Query(`SELECT npcid, questid, step, item, inner, text FROM questwalls ORDER BY npcid`)
+	rows, err := db.Query(`SELECT npcid, questid, step, item, inner, text, group_opens FROM questwalls ORDER BY npcid`)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +179,7 @@ func (db *SQLiteDB) QuestWalls() ([]QuestWall, error) {
 	for rows.Next() {
 		var w QuestWall
 		var inner string
-		if err := rows.Scan(&w.NPCID, &w.QuestID, &w.Step, &w.Item, &inner, &w.Text); err != nil {
+		if err := rows.Scan(&w.NPCID, &w.QuestID, &w.Step, &w.Item, &inner, &w.Text, &w.GroupOpens); err != nil {
 			return nil, err
 		}
 		if w.Inner, err = ParseWallBoxes(inner); err != nil {

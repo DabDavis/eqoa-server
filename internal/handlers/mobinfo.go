@@ -174,14 +174,12 @@ func showMobInfo(sess *session.Session, player *entity.Player, npc *entity.NPC, 
 		queueReliable(sess, protocol.OpcodeMobInfo, buildMobInfoLayout(layout, objectID, name, level, extra))
 		how = "its details box"
 	} else {
-		// a '%' doubled, which CLIENT's text expander (VIClientText::Expand)
-		// shows as one (alone it would read the next character as a token: %p
-		// the player's name), as a sign's words are sent (signs.go)
+		// a '%' doubled where every box's is (dialogueText)
 		lines := mobInfoLines(name, level)
 		for _, l := range extra {
 			lines += "\n" + l
 		}
-		SendDialogueBox(sess, 0, strings.ReplaceAll(lines, "%", "%%"))
+		SendDialogueBox(sess, 0, lines)
 	}
 	who := "?"
 	if player != nil {

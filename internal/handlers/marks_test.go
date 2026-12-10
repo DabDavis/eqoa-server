@@ -525,7 +525,8 @@ func TestHotZonesShowTheirCreatureLevels(t *testing.T) {
 	h.X, h.Y, h.Z = r.pa.X, r.pa.Y, r.pa.Z // in reach
 	r.talk(r.anna, h)
 	said := strings.Join(r.msgs(r.anna), "\n")
-	if !strings.Contains(said, "Orc Camp: creatures of levels 12-18, +35% Heirloom Marks.") ||
+	// a box's '%' goes doubled on the wire (dialogueText), shown as one
+	if !strings.Contains(said, "Orc Camp: creatures of levels 12-18, +35%% Heirloom Marks.") ||
 		!strings.Contains(said, "|Orc Camp (L12-18)|Orc Quests") || strings.Contains(said, "||") {
 		t.Fatalf("the herald: %q", said)
 	}

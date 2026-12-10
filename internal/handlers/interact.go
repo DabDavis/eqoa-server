@@ -1140,7 +1140,7 @@ func (h *InteractHandler) sendDialogueBox(sess *session.Session, text string) {
 
 	writer.WriteUint16(uint16(protocol.OpcodeDialogueBox))
 	writer.WriteUint32(0) // counter = 0 for simple dialogue
-	protocol.WriteWideString(writer, text)
+	protocol.WriteWideString(writer, dialogueText(text)) // '%' doubled, as SendDialogueBox
 
 	msg.SetSize(writer.Position())
 	sess.Queue().AddWithSequence(msg)

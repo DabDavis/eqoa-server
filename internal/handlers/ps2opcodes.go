@@ -3,6 +3,7 @@ package handlers
 import (
 	"log"
 	"math"
+	"strings"
 	"unicode/utf16"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -740,13 +741,21 @@ const (
 
 // buildDialogueBox is opcode 0x0046 — the case at 0x00BD1A4C: a u32, then a
 // wide string of at most 511 characters, shown with ShowDialog (queued when a
-// dialog is already open).
+// dialog is already open), its '%' doubled (dialogueText).
 func buildDialogueBox(counter uint32, text string) []byte {
 	return build(protocol.OpcodeDialogueBox, 2+4+4+1022, func(w *buffer.Writer) {
 		w.WriteUint32(counter)
-		writeWideString(w, text, 1024)
+		writeWideString(w, dialogueText(text), 1024)
 	})
 }
+
+// dialogueText is a dialogue box's words as its client is sent them: each '%'
+// doubled, which CLIENT's text expander (VIClientText::Expand) shows as one;
+// alone it reads the next character as a token and shows "(?)" (jib board
+// #1435, jibrish 2026-12-10: "fixed once, in SendDialogueBox"). Every box is
+// doubled here and only here: a caller passes the words as the player reads
+// them.
+func dialogueText(text string) string { return strings.ReplaceAll(text, "%", "%%") }
 
 // SendDialogueBox sends opcode 0x0046.
 func SendDialogueBox(sess *session.Session, counter uint32, text string) {

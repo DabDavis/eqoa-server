@@ -433,11 +433,11 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		// roamers rest at any time)
 		return
 	}
-	if npc.CurrentEnemy != 0 || npc.chase.returning {
-		// a fight, or the way home after one: its movement theirs once the
+	if npc.CurrentEnemy != 0 || npc.chase.returning || npc.wereHunting() {
+		// a fight, or the way home after one (or a werehunter's hunt: werehunter.go): its movement theirs once the
 		// chase has it (chase.go), standing until then (a pet's fight is
 		// not chased), and a rest before it wanders on
-		if !npc.chase.on && !npc.chase.returning && (npc.roam.walking || npc.moving()) {
+		if !npc.chase.on && !npc.chase.returning && !npc.wereHunting() && (npc.roam.walking || npc.moving()) {
 			npc.stopMoving()
 		}
 		npc.roam.walking = false

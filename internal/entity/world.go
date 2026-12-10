@@ -327,6 +327,9 @@ type World struct {
 	// templated NPCs' casts on their way to landing (classtemplate.go)
 	templates classTemplates
 	npcCasts  []*npcCast
+	// wereHunters are the werehunters on a hunt, or with their NPC bit to give
+	// back after one (werehunter.go)
+	wereHunters []*NPC
 	// genericCrits: the creatures of no template crit and rampage by the roamer's (genericcrit.go)
 	genericCrits bool
 	// critStrikes are the creatures' specials under way, their hits to land (critswing.go), critSeq

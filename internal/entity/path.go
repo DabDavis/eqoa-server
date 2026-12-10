@@ -394,7 +394,7 @@ func (w *World) PathStatusOf(id EntityID) (PathStatus, bool) {
 		s.State = "home"
 	case p == nil:
 		s.State = "none"
-	case npc.CurrentEnemy != 0 || npc.chase.on || npc.chase.returning || npc.DummyTarget != 0 || npc.Owner != 0:
+	case npc.CurrentEnemy != 0 || npc.chase.on || npc.chase.returning || npc.DummyTarget != 0 || npc.Owner != 0 || npc.wereHunting():
 		s.State = "fighting"
 	case npc.World != p.World:
 		s.State = "away"
@@ -457,7 +457,7 @@ func (w *World) pathSystem(now time.Time) {
 // offPath reports a creature something else moves now: a fight (its chase
 // and its way back), a dummy's fight, a charm.
 func (n *NPC) offPath() bool {
-	return n.CurrentEnemy != 0 || n.chase.on || n.chase.returning || n.DummyTarget != 0 || n.Owner != 0
+	return n.CurrentEnemy != 0 || n.chase.on || n.chase.returning || n.DummyTarget != 0 || n.Owner != 0 || n.wereHunting()
 }
 
 // pathStepLocked is one tick of a creature on its path. Must be called with
@@ -473,7 +473,7 @@ func (w *World) pathStepLocked(npc *NPC, p *NPCPath, now time.Time) {
 	case npc.offPath():
 		// theirs to move (chase.go, dummy.go, pet.go): standing until its
 		// chase has it, as a wanderer does (roam.go)
-		if !npc.chase.on && !npc.chase.returning && npc.Owner == 0 && npc.moving() {
+		if !npc.chase.on && !npc.chase.returning && npc.Owner == 0 && !npc.wereHunting() && npc.moving() {
 			npc.stopMoving()
 		}
 		st.broken = st.started
@@ -538,7 +538,7 @@ func (w *World) pathHomeStepLocked(npc *NPC, now time.Time) (done bool) {
 	case npc.Dead:
 		return true
 	case npc.offPath():
-		if !npc.chase.on && !npc.chase.returning && npc.Owner == 0 && npc.moving() {
+		if !npc.chase.on && !npc.chase.returning && npc.Owner == 0 && !npc.wereHunting() && npc.moving() {
 			npc.stopMoving()
 		}
 		st.legFrom(npc)

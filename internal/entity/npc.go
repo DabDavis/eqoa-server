@@ -164,6 +164,10 @@ type NPC struct {
 	// path is where it is on the path a GM gave it (path.go).
 	path pathState
 
+	// wereHunt is a werehunter's hunt of a player in a were form and its clock
+	// (werehunter.go), nil for an NPC that never hunted.
+	wereHunt *wereHuntNPC
+
 	// onGround: it spawned on the terrain of the world's ground, so its moves
 	// take its floor (groundnpc.go); groundKnown once that was looked at;
 	// spawnLift how far above that terrain it spawned (a house's floor over

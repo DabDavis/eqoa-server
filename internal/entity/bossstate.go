@@ -49,11 +49,7 @@ func (w *World) BossState(name string, world uint8, now time.Time) BossState {
 		if !n.Dead || n.GMHeld || n.DeathTime.IsZero() {
 			continue
 		}
-		gone := n.CorpseGone
-		if gone.IsZero() {
-			gone = n.corpseEnds(w.corpseDecay)
-		}
-		back := gone.Add(n.respawnDue())
+		back := n.respawnFrom(w.corpseDecay).Add(n.respawnDue())
 		if back.Before(now) {
 			back = now // due at the next tick
 		}

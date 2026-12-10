@@ -90,3 +90,51 @@ func TestARepairMendsTheWornWeaponInTheWorld(t *testing.T) {
 		t.Errorf("mended: purse %d, weapon at %v, %d hit points", f.player.Tunar, f.player.Gear.WeaponCond, f.player.Gear.Pieces[0].HP)
 	}
 }
+
+// Wear is told the client only when an item's condition passes a step of a
+// twentieth (Live petition 6002: CLIENT plays sound 1 on every 0x0060, so a
+// quad's wear played it four times); the rows take every wear.
+func TestItemWearIsToldOnlyAtASteps(t *testing.T) {
+	f := newShopFixture(t)
+	id := f.own(f.sword, 1, 1000, 0)
+	if err := f.inv.SetEquipLoc(f.charSID, id, 14); err != nil {
+		t.Fatal(err)
+	}
+	f.loadLists()
+	h := &EquipHandler{inventoryStore: f.inv}
+	told := func(hp int) int {
+		h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: hp, MaxHP: 1000}})
+		n := 0
+		for _, m := range f.sent() {
+			if len(m) >= 2 && m[0] == 0x60 && m[1] == 0x00 {
+				n++
+			}
+		}
+		return n
+	}
+	if n := told(998); n != 1 {
+		t.Errorf("whole to 998 (step 20 to 19): told %d, want 1", n)
+	}
+	for _, hp := range []int{990, 970, 951} {
+		if n := told(hp); n != 0 {
+			t.Errorf("%d, the same step: told %d, want 0", hp, n)
+		}
+	}
+	if row, _ := f.inv.GetCharItem(f.charSID, id); row.RemainHP != 951 {
+		t.Errorf("the row %d, want every wear written (951)", row.RemainHP)
+	}
+	if n := told(949); n != 1 {
+		t.Errorf("949, a step down: told %d, want 1", n)
+	}
+	if n := told(249); n != 1 { // CLIENT's X
+		t.Errorf("249, under a quarter: told %d, want 1", n)
+	}
+	// not known its most (taken off before its write): told
+	if n := told(0); n != 1 {
+		t.Errorf("a step to 0: told %d, want 1", n)
+	}
+	h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: 0}})
+	if n := len(f.sent()); n != 1 {
+		t.Errorf("its most not known: %d sent, want 1", n)
+	}
+}

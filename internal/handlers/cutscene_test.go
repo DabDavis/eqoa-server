@@ -95,3 +95,24 @@ func TestCutsceneBoardEntryAndHandshake(t *testing.T) {
 		t.Fatalf("party release missing: %v", msgs)
 	}
 }
+
+// world.dungeons.music gives a dungeon its arena track by recipe key (any case); a name the channel cannot carry,
+// or a key no dungeon has, gives none.
+func TestDungeonsMusicConfig(t *testing.T) {
+	r := newPortalRig(t)
+	recipe := json.RawMessage(`[{"key":"burrow","name":"Burrow","boxes":[[900,900,1100,1100]],"entrance":{"x":1000,"y":50,"z":1150,"toward":[1000,1000]}},` +
+		`{"key":"den","name":"Den","boxes":[[1900,1900,2100,2100]],"entrance":{"x":2000,"y":50,"z":2150,"toward":[2000,2000]}}]`)
+	SetServerWorlds([]worlds.Built{{Recipe: worlds.Recipe{World: 14, Name: "Instances", Dungeons: recipe}}})
+	t.Cleanup(func() { SetServerWorlds(nil); r.gw.SetDungeons(false, 14, nil, entity.DungeonSettings{}) })
+	cfg := config.DungeonsConfig{Enabled: true, Music: map[string]string{"Burrow": " XmasBoss ", "den": "../bad", "nowhere": "xmasboss"}}
+	if !SetupDungeons(r.gw, cfg, nil) {
+		t.Fatal("dungeons did not open")
+	}
+	got := map[string]string{}
+	for _, d := range r.gw.DungeonDefs() {
+		got[d.Key] = d.Music
+	}
+	if got["burrow"] != "xmasboss" || got["den"] != "" || len(got) != 2 {
+		t.Fatalf("music by key: %v", got)
+	}
+}

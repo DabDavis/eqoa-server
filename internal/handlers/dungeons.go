@@ -262,6 +262,22 @@ func SetupDungeons(gw *entity.World, c config.DungeonsConfig, _ *database.SQLite
 			defs[i].Intro = scene
 		}
 	}
+	for key, track := range c.Music {
+		key, track = strings.ToLower(strings.TrimSpace(key)), strings.ToLower(strings.TrimSpace(track))
+		if !entity.ValidArenaMusic(track) {
+			log.Printf("WARNING: world.dungeons.music: dungeon %q's track %q is not 1-%d of a-z, 0-9, _ and -; no music", key, track, entity.ArenaMusicMaxName)
+			continue
+		}
+		found := false
+		for i := range defs {
+			if defs[i].Key == key {
+				defs[i].Music, found = track, true
+			}
+		}
+		if !found {
+			log.Printf("WARNING: world.dungeons.music: no dungeon %q; its track %q is not played", key, track)
+		}
+	}
 	gw.SetDungeons(true, world, defs, set)
 	return true
 }

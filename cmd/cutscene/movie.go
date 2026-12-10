@@ -16,6 +16,7 @@ type movieOptions struct {
 	zone          int
 	preset        string
 	footage       string
+	actor         string
 }
 
 func (m movieOptions) render(s *cutscene.Scene, out string) error {
@@ -46,7 +47,11 @@ func (m movieOptions) render(s *cutscene.Scene, out string) error {
 	if _, err := source.Seek(0, 0); err != nil {
 		return err
 	}
-	cmd := exec.Command(m.client, "cutscene-preview", m.arena, strconv.Itoa(m.zone), temp.Name(), m.preset)
+	args := []string{"cutscene-preview", m.arena, strconv.Itoa(m.zone), temp.Name(), m.preset}
+	if m.actor != "" {
+		args = append(args, m.actor)
+	}
+	cmd := exec.Command(m.client, args...)
 	cmd.Stdin = source
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {

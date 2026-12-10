@@ -31,6 +31,21 @@ Ultra requires a GPU with ray tracing and traced light. On Windows the exporter 
 go run ./cmd/cutscene -scene tools/cutscenes/icetomb.json -render /path/to/eqoa -arena WORLD20.ESF -zone 0 -out tomb-preview.png
 ```
 
+To include a staged encounter NPC, supply `-actor path/to/placement.json`. The placement names the world file, actor name, world-space position, facing byte, size and the path to its native appearance package. The Icetomb example includes its wardrobe in `knight/appearance.json`. Put the native ESF beside the wardrobe or build it from the operator’s Frontiers disc with the command below. The native preview uses the body, attached equipment, idle animation and auras from that package. In play, the instance supplies its own fightable NPC.
+
+Build the Ice Trim model with Python, NumPy 2.3.5 and Pillow 13.0.0. The builder checks the native model’s SHA-256 against the artist’s finished model before writing the output.
+
+```sh
+python tools/art/icetomb/build.py --iso /path/to/frontiers.iso --out tools/cutscenes/knight/Frostbound-Knight-Ice-Trim.esf
+go run ./cmd/cutscene -scene tools/cutscenes/icetomb.json -actor tools/cutscenes/icetomb-king.json -render /path/to/eqoa -arena WORLD20.ESF -zone 0 -out tomb-preview.png
+```
+
+For a server offering this encounter, build the compressed version into its patch folder. The updated native and browser clients register the body and sword from that server’s `dungeon-art.csf` during game loading. Add the file at the next normal patch publication, before enabling the fight. Existing sessions need to reconnect once to receive the art.
+
+```sh
+python tools/art/icetomb/build.py --iso /path/to/frontiers.iso --out patches/serve/dungeon-art.csf
+```
+
 To distribute a single-file studio with a playable **Game render** view, encode the exported animation as MP4 and pair it with the scene when building the editor.
 
 ```sh
@@ -57,4 +72,4 @@ Leaving releases the slot. A stuck load expires after two minutes. Once playback
 
 ## The Named King
 
-The example uses the `icetomb` entrance on the upper floor, cuts to the ramp, then rounds a lower-floor obstruction and settles on the intended king position. The full sequence runs 15.8 seconds and the title appears at 11.2 seconds. The final look point is based on the original king location. Check it against the encounter actor when placed. Camera coordinates are independent of the boss spawn and the dungeon recipe.
+The 15.8-second tour moves from the upper entrance down the ramp and through the lower chamber, then returns to the three sarcophagi on the upper dais. The title appears at 11.2 seconds as the camera moves toward The Named King. His staged position is (8916.04, 57.0625, 4028.62), the copied Skaldi Runehoof spot, with facing 0 and NPC size 1.701.

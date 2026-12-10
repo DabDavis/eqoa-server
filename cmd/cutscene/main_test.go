@@ -30,7 +30,7 @@ func TestPortableEditorEmbedsTheSceneAndRenderer(t *testing.T) {
 		Title  string
 		Frames []json.RawMessage
 	}
-	if !found || !closed || json.Unmarshal(seed, &scene) != nil || scene.Title != "The Named King" || len(scene.Frames) != 8 {
+	if !found || !closed || json.Unmarshal(seed, &scene) != nil || scene.Title != "The Named King" || len(scene.Frames) != 9 {
 		t.Fatal("portable editor did not open with its authored scene")
 	}
 	if !bytes.Contains(page, []byte(`id="footage">`+base64.StdEncoding.EncodeToString(video)+`</script>`)) {

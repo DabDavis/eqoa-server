@@ -1,0 +1,17 @@
+{
+  "name": "Frostbound Black Knight — Ice Trim",
+  "actor_id": "0xE7FA3401",
+  "art_container": "Frostbound-Knight-Ice-Trim.esf",
+  "preview": {
+    "arguments": [
+      "helm=4",
+      "dye=586373",
+      "trim=-,-,-,-,-,83DAED",
+      "main=0xE7FA3481",
+      "maincolor=A5E6FF",
+      "pieceaura=hat:0:hat:0xBF6ADFDB",
+      "pieceaura=helm:20282AFF:both:0x63DCEFAB:1",
+      "pieceaura=main:56BAE7A0:particles:0x5FD4AE7C:1"
+    ]
+  }
+}

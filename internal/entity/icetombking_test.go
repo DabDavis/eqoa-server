@@ -210,3 +210,32 @@ func TestIcetombIntroGuardsThePlacedKing(t *testing.T) {
 		t.Fatal("finishing the final intro did not open this King for combat")
 	}
 }
+
+// The owner, 2026-12-10 ("look at heroic nagafen"): a won Icetomb copy closes as a won heroic raid does, RaidCloseAfter
+// after the King's death, so its party's next entry opens a fresh copy with the King, the intro and the music.
+func TestIcetombWonCopyClosesAsAHeroicRaid(t *testing.T) {
+	r := newDungeons(t, 1)
+	w := r.w
+	d := namedKingRecipe(t)
+	w.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{CloseAfter: time.Hour})
+	t.Cleanup(func() { SetInstancedWorld(20, false); dungeonWorlds[20].Store(false) })
+	r.ss[0].SetServerWorlds([]uint8{20})
+	if why, ok := w.DungeonEnterVia(r.ss[0], d.Key, d.Via, r.now); !ok {
+		t.Fatal(why)
+	}
+	r.land()
+	in := w.dungeons.insts[r.ps[0].Instance]
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.raidWonLocked(in) {
+		t.Fatal("won before the King died")
+	}
+	w.NPCs[in.icetomb.boss].Dead = true
+	w.stepIcetombLocked(in, r.now)
+	if !w.raidWonLocked(in) || w.raidCloseStepLocked(in, r.now) || in.closeAt.IsZero() {
+		t.Fatal("the King's death must start the won raid's close")
+	}
+	if w.raidCloseStepLocked(in, r.now.Add(RaidCloseAfter)) == false || w.dungeons.insts[in.id] != nil {
+		t.Fatal("the won copy did not close RaidCloseAfter after the kill")
+	}
+}

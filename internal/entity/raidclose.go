@@ -69,6 +69,11 @@ func (w *World) raidWonLocked(in *dungeonInst) bool {
 	if in.skyTwins != nil {
 		return in.skyTwins.completed
 	}
+	// Icetomb, as heroic Nagafen (the owner, 2026-12-10: "look at heroic nagafen"): won once its King is dead
+	// (stepIcetombLocked sets done; a keep restart restores a won copy done)
+	if in.icetomb != nil {
+		return in.icetomb.done
+	}
 	if in.enc == nil {
 		return false
 	}
@@ -80,6 +85,9 @@ func (w *World) raidWonLocked(in *dungeonInst) bool {
 func (in *dungeonInst) raidBosses() []EntityID {
 	if in.skyTwins != nil {
 		return in.skyTwins.bosses[:]
+	}
+	if in.icetomb != nil {
+		return []EntityID{in.icetomb.boss} // 0 in a won copy a keep restart made again: no loot to wait for
 	}
 	return []EntityID{in.enc.boss}
 }

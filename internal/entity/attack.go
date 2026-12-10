@@ -330,6 +330,10 @@ func (w *World) EngageAttack(sess *session.Session, objectID uint32, swing Swing
 // engageLocked is a press on the object named, a 0x000F's or one that sent
 // none (pressUnsentLocked): the player engages it if it may be fought.
 func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, swing Swing, now time.Time) bool {
+	if w.introHeldLocked(p.World, p.Instance) {
+		w.tellChallengeLocked(sess, p, introWaitLine, now)
+		return false
+	}
 	ent, found := w.findEntityByObjectIDLocked(sess, objectID)
 	if !found {
 		return false
@@ -665,7 +669,7 @@ func (w *World) attackSystem(now time.Time) {
 			continue
 		}
 		npc := w.NPCs[p.AttackTarget]
-		if npc == nil || npc.Dead || npc.Owner != 0 || p.IsDead() {
+		if npc == nil || npc.Dead || npc.Owner != 0 || p.IsDead() || w.introHeldLocked(p.World, p.Instance) {
 			// gone, dead, or someone's pet now (a charm: charm.go)
 			p.disengage()
 			continue

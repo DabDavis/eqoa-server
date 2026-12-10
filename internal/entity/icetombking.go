@@ -42,18 +42,13 @@ func (k *IcetombKing) valid() bool {
 	return true
 }
 
-type icetombKingLook struct {
-	dyes  Dyes
-	auras PieceAuras
-}
-
 func (w *World) spawnIcetombKingLocked(in *dungeonInst, name string, king *IcetombKing) EntityID {
 	d := &w.dungeons.defs[in.def]
 	x, y, z := king.At[0], king.At[1], king.At[2]
 	if !d.holds(d.World, x, z) {
 		return 0
 	}
-	look := &icetombKingLook{}
+	look := &dungeonActorLook{}
 	for slot, color := range king.Dyes {
 		look.dyes[slot] = color
 	}
@@ -64,7 +59,7 @@ func (w *World) spawnIcetombKingLocked(in *dungeonInst, name string, king *Iceto
 		X: x, Y: y, Z: z, Facing: king.Facing, SpawnX: x, SpawnY: y, SpawnZ: z, SpawnFacing: king.Facing,
 		ModelID: int64(king.Model), Size: king.Size, PrimaryWeapon: int(king.Sword), Head: int(king.Head),
 		RobeStyle: strconv.Itoa(int(king.Robe)), HP: king.MaxHP, MaxHP: king.MaxHP, Level: king.Level, Class: king.Class,
-		Temporary: true, EventAggro: true, NoLoot: true, icetombKing: look}
+		Temporary: true, EventAggro: true, NoLoot: true, dungeonLook: look}
 	w.putNPCLocked(n)
 	w.SpatialIndex.Insert(n.ServerID, x, z)
 	in.npcs = append(in.npcs, n.ServerID)

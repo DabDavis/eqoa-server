@@ -1145,6 +1145,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// Combat Record asks for it, a PS2 ignores the offer
 	SendCombatRecordOffer(sess)
 
+	// Negotiate instance introductions after the character is in the world.
+	sendCutsceneOffer(h.gameWorld, sess)
+
 	// Offer the bestiary (bestiary.go): vanilla's Character > Bestiary asks for its
 	// pages, a PS2 ignores the offer; none where the QoL additions are off for it
 	SendBestiaryOffer(sess)

@@ -449,8 +449,8 @@ func (w *World) NPCPieceAurasOf(n *NPC) *PieceAuras {
 	if n == nil {
 		return nil
 	}
-	if n.icetombKing != nil {
-		return &n.icetombKing.auras
+	if n.dungeonLook != nil {
+		return &n.dungeonLook.auras
 	}
 	if n.hoptorGuard() {
 		return &hoptorSwordGlow

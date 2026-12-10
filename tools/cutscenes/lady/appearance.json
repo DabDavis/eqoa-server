@@ -1,0 +1,11 @@
+{
+  "name": "Tunare in the Crimson Hand robe",
+  "actor_id": "0xE7FA3501",
+  "art_container": "Tunare-Crimson.esf",
+  "preview": {
+    "arguments": [
+      "pieceaura=chest:FF3010FF:shell",
+      "pieceaura=legs:FF3010FF:shell"
+    ]
+  }
+}

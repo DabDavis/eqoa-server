@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eqoa/server/internal/cutscene"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -110,6 +111,8 @@ func (w *World) dungeonTellLocked(inst uint32, world uint8, line string, rgb [3]
 // DungeonDef is one dungeon of the world: its key ("guk"), its name, the boxes its creatures stand in, and where a
 // player sent in lands (facing the dungeon).
 type DungeonDef struct {
+	Intro    *cutscene.Scene
+	Scenery  []DungeonActor
 	Key      string
 	Name     string
 	Boxes    []DungeonBox
@@ -178,6 +181,8 @@ type DungeonSettings struct {
 
 // dungeonInst is one open instance.
 type dungeonInst struct {
+	intro     dungeonIntro
+	scenery   map[string]EntityID // stable recipe names for client ID remapping on keep
 	id        uint32
 	def       int
 	owner     uint32 // the opener's character
@@ -224,8 +229,9 @@ type dungeonStay struct {
 }
 
 type dungeonsState struct {
-	on    bool
-	world uint8
+	hasIntros bool
+	on        bool
+	world     uint8
 	// worlds are every world a dungeon stands in: world, and those of the dungeons served in worlds of their own
 	// (DungeonDef.World)
 	worlds  map[uint8]bool
@@ -277,6 +283,13 @@ func (w *World) SetDungeons(on bool, world uint8, defs []DungeonDef, set Dungeon
 		ws[defs[i].World] = true
 	}
 	defs = w.configureGukTestBoardLocked(on, defs)
+	hasIntros := false
+	for _, d := range defs {
+		if d.Intro != nil {
+			hasIntros = on
+			break
+		}
+	}
 	if set.CloseAfter <= 0 {
 		set.CloseAfter = DefaultDungeonCloseAfter
 	}
@@ -289,7 +302,7 @@ func (w *World) SetDungeons(on bool, world uint8, defs []DungeonDef, set Dungeon
 	if set.RaidCap <= 0 {
 		set.RaidCap = DefaultDungeonRaidCap
 	}
-	w.dungeons = dungeonsState{on: on, world: world, worlds: ws, defs: defs, set: set, insts: map[uint32]*dungeonInst{},
+	w.dungeons = dungeonsState{hasIntros: hasIntros, on: on, world: world, worlds: ws, defs: defs, set: set, insts: map[uint32]*dungeonInst{},
 		stays: map[uint32]dungeonStay{}, movedAt: map[EntityID]time.Time{}, badAt: map[EntityID]time.Time{},
 		lockouts: map[dungeonLock]time.Time{}, bossStarts: w.dungeons.bossStarts} // the triggers' (dungeonboss.go)
 	if !on {
@@ -602,7 +615,8 @@ func (w *World) sendIntoDungeonLocked(sess *session.Session, p *Player, in *dung
 	delete(w.dungeons.badAt, p.ServerID)
 	e := d.Entrance
 	w.gates.due = append(w.gates.due, GateTravel{Sess: sess, P: p, To: GateSpot{World: d.World, X: e.X, Y: e.Y,
-		Z: e.Z, Place: d.Name}, Spell: DungeonWardenName, Facing: e.Facing, HasFacing: true, RaidEntry: p.raidEntry})
+		Z: e.Z, Place: d.Name}, Spell: DungeonWardenName, Facing: e.Facing, HasFacing: true, RaidEntry: p.raidEntry,
+		IntroInstance: in.id, IntroTicket: in.intro.Viewers[p.CharServerID].Ticket})
 	w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineEnter, d.Name, in.ownerName), dungeonColour)
 	log.Printf("Dungeons: %s enters %s (instance %d, %s's), %d creatures alive", p.Name, d.Name, in.id, in.ownerName,
 		w.dungeonAliveLocked(in))
@@ -660,6 +674,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	w.dungeons.insts[in.id] = in
 	w.openGukWardLocked(in)
 	w.encounterOpenLocked(in, now) // its scripted fight (mythicnagafen.go)
+	w.spawnDungeonSceneryLocked(in, nil, nil)
 	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 		w.sendColoredLocked(sess, fmt.Sprintf(dungeonLineOpened, p.Name, d.Name, in.creatures)+w.dungeonBossLineLocked(def),
 			dungeonColour)
@@ -958,6 +973,7 @@ func (w *World) dungeonsSystem(now time.Time) {
 		w.dungeonSendOutLocked(p, line)
 	}
 	for _, in := range w.dungeons.insts {
+		w.tickIntroLocked(in, now)
 		if w.raidCloseStepLocked(in, now) {
 			continue
 		}

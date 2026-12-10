@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/cutscene"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/session"
@@ -133,6 +134,7 @@ type dungeonJSON struct {
 	// Encounter is its instances' scripted fight (entity/mythicnagafen.go)
 	Encounter string                   `json:"encounter,omitempty"`
 	Icetomb   *entity.IcetombEncounter `json:"icetomb,omitempty"`
+	Scenery   []entity.DungeonActor    `json:"scenery,omitempty"`
 	// Spawned are the template names the opening leaves to the encounter
 	Spawned []string `json:"spawned,omitempty"`
 	// Layout is the encounter's places as chosen (read by its tests, never by the server)
@@ -166,7 +168,7 @@ func ReadDungeons(b worlds.Built) ([]entity.DungeonDef, error) {
 			return nil, fmt.Errorf("world %d's dungeon %q: encounter %q is none the server knows", b.World, j.Key, j.Encounter)
 		}
 		d := entity.DungeonDef{Key: key, Name: j.Name, Cap: j.Cap, World: uint8(b.World), Via: strings.TrimSpace(j.Via),
-			Encounter: encounter, Spawned: j.Spawned, Icetomb: j.Icetomb}
+			Encounter: encounter, Spawned: j.Spawned, Icetomb: j.Icetomb, Scenery: j.Scenery}
 		if j.Icetomb != nil && (key != "icetomb" || b.World != 20 || encounter != "" ||
 			d.Via != entity.HeroicRaidTestBoardName || !j.Icetomb.Valid()) {
 			return nil, fmt.Errorf("world %d's dungeon %q has an invalid Icetomb configuration", b.World, j.Key)
@@ -174,6 +176,9 @@ func ReadDungeons(b worlds.Built) ([]entity.DungeonDef, error) {
 		for _, bx := range j.Boxes {
 			x0, z0, x1, z1 := min(bx[0], bx[2]), min(bx[1], bx[3]), max(bx[0], bx[2]), max(bx[1], bx[3])
 			d.Boxes = append(d.Boxes, entity.DungeonBox{X0: x0, Z0: z0, X1: x1, Z1: z1})
+		}
+		if err := d.CheckScenery(); err != nil {
+			return nil, fmt.Errorf("world %d dungeon %q: %w", b.World, key, err)
 		}
 		s := j.Entrance.spot()
 		if s.X == 0 && s.Z == 0 {
@@ -245,6 +250,16 @@ func SetupDungeons(gw *entity.World, c config.DungeonsConfig, _ *database.SQLite
 			}
 			seen[d.Key] = true
 			defs = append(defs, d)
+		}
+	}
+	for i := range defs {
+		if path := c.Intros[defs[i].Key]; path != "" {
+			scene, err := cutscene.Load(path)
+			if err != nil {
+				log.Printf("Dungeon %s intro disabled: %v", defs[i].Key, err)
+				continue
+			}
+			defs[i].Intro = scene
 		}
 	}
 	gw.SetDungeons(true, world, defs, set)

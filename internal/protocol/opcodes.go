@@ -1725,6 +1725,12 @@ const (
 // Zero milliseconds clears the boundary for that instance. All numbers are little endian.
 const OpcodeCinderPool GameOpcode = 0x7EC4
 
+// OpcodeCutscene is a negotiated dungeon camera. Offer/answer: [0,version=1].
+// All other messages start with kind, little-endian u32 instance and u32 ticket.
+// S→C arm (1) adds the world byte. C→S ready (2) asks to start once loaded.
+// S→C play (3) carries cutscene.Scene.Append. C→S finished/skip (4), S→C cancel (5).
+const OpcodeCutscene GameOpcode = 0x7EC5
+
 // The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges
 // (0x7EC0-0x7EC3 the group effects' and the creatures' debuffs, 0x7ED0-0x7ED2 another
 // lane's, 0x7EF0 a test's unknown opcode).

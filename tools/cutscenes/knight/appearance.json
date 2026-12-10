@@ -1,0 +1,191 @@
+{
+  "name": "Frostbound Black Knight",
+  "art_container": "Frostbound-Black-Knight-Glowing-Ice-Axe.esf",
+  "actor_id": "0xE7FA3401",
+  "weapon_id": "0xE7FA3491",
+  "disc": "EverQuest Online Adventures: Frontiers (USA)",
+  "components": {
+    "body_and_animation": {
+      "name": "Mithaniel Marr",
+      "source_id": "0xD1300BD3"
+    },
+    "crown": {
+      "name": "King Daran's crown",
+      "source_id": "0xBF6ADFDB"
+    },
+    "crown_emitter": {
+      "name": "Crystalmana Crosier",
+      "source_id": "0x63DCEFAB"
+    },
+    "face": {
+      "part": "Skull from the shade, with a steel visor and emissive eye sockets",
+      "source_id": "0xD8C9F052"
+    },
+    "armor": {
+      "parts": "Spiked shoulders, breastplate and gauntlets",
+      "source_id": "0xDC3B344F",
+      "finish": "Blackened plate with a blue-steel bevel and a pale ice edge on the shoulders, breastplate and bracers."
+    },
+    "knees": {
+      "part": "Swept twin steel fins on each knee guard, fitted to the Marr rig",
+      "source": "Spectral Knight knee plates and shoulder spines",
+      "source_id": "0xDC3B344F"
+    },
+    "inlay": {
+      "parts": [
+        "belt setting",
+        "overlapping waist plates",
+        "toe caps of both boots"
+      ],
+      "source": "Two ice-blue armor bevels built into the native actor.",
+      "bevel": {
+        "diffuse": "72BAD6",
+        "emissive": "496671"
+      },
+      "edge": {
+        "diffuse": "86D5ED",
+        "emissive": "547582"
+      }
+    },
+    "hair": {
+      "color": "Blue-black",
+      "parts": [
+        "mane",
+        "front locks"
+      ]
+    },
+    "axe": {
+      "part": "Barbed double-bladed war axe",
+      "source_archive": "Frontiers ITEM.ESF",
+      "source_id": "0x9A1DBA92",
+      "main_hand_dye": "A5E6FFFF",
+      "model_id": "0xE7FA3491",
+      "finish": "A blue emissive bevel and a fine pale core on both faces of each cutting edge.",
+      "edge_materials": [
+        {
+          "diffuse_rgb": [
+            72,
+            175,
+            214
+          ],
+          "emissive_rgb": [
+            18,
+            75,
+            113
+          ]
+        },
+        {
+          "diffuse_rgb": [
+            131,
+            218,
+            237
+          ],
+          "emissive_rgb": [
+            34,
+            101,
+            130
+          ]
+        }
+      ]
+    },
+    "axe_emitter": {
+      "name": "Sickle of Avhi Escron",
+      "source_id": "0x5FD4AE7C"
+    }
+  },
+  "npc_appearance": {
+    "modelid": -403033087,
+    "primary_weapon": -403032943,
+    "secondary_weapon": 0,
+    "shield": 0,
+    "torso": 0,
+    "forearm": 0,
+    "gloves": 0,
+    "legs": 0,
+    "feet": 0,
+    "head": 4,
+    "robe_style": 255,
+    "dyes_rgba": {
+      "helm": "586373FF",
+      "helm_trim": "83DAEDFF",
+      "main_hand": "A5E6FFFF"
+    },
+    "entity_piece_auras": [
+      {
+        "slot": 13,
+        "kind": 10,
+        "color": "00000000",
+        "source": "0xBF6ADFDB",
+        "nodes": 0
+      },
+      {
+        "slot": 5,
+        "kind": 4,
+        "color": "20282AFF",
+        "source": "0x63DCEFAB",
+        "nodes": 1
+      },
+      {
+        "slot": 9,
+        "kind": 3,
+        "color": "56BAE7A0",
+        "source": "0x5FD4AE7C",
+        "nodes": 1
+      }
+    ]
+  },
+  "preview": {
+    "arguments": [
+      "helm=4",
+      "dye=586373",
+      "trim=-,-,-,-,-,83DAED",
+      "main=0xE7FA3491",
+      "maincolor=A5E6FF",
+      "pieceaura=hat:0:hat:0xBF6ADFDB",
+      "pieceaura=helm:20282AFF:both:0x63DCEFAB:1",
+      "pieceaura=main:56BAE7A0:particles:0x5FD4AE7C:1"
+    ],
+    "poses": {
+      "idle": {
+        "time_ms": 5616,
+        "camera": [
+          "tilt=5",
+          "size=1160x860"
+        ]
+      },
+      "crown": {
+        "time_ms": 5616,
+        "camera": [
+          "tilt=4",
+          "frame=head",
+          "size=900x860"
+        ]
+      },
+      "walk": {
+        "time_ms": 736,
+        "camera": [
+          "tilt=5",
+          "walk=1",
+          "size=1450x1050"
+        ]
+      },
+      "swing": {
+        "time_ms": 352,
+        "camera": [
+          "tilt=6",
+          "action=25",
+          "beside=D1300BD3,1.6,6.5,2.8",
+          "size=1130x500"
+        ]
+      },
+      "night": {
+        "time_ms": 5616,
+        "camera": [
+          "tilt=5",
+          "size=1160x860",
+          "night=1"
+        ]
+      }
+    }
+  }
+}

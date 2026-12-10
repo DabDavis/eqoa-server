@@ -143,6 +143,9 @@ func (w *World) npcsShareLocked(a, b *NPC) bool {
 		return true
 	}
 	ia, ib := w.npcInstanceLocked(a), w.npcInstanceLocked(b)
+	if w.introHeldLocked(a.World, ia) || w.introHeldLocked(b.World, ib) {
+		return false
+	}
 	if IsDuelArenaWorld(a.World) {
 		return ia != 0 && ia == ib
 	}

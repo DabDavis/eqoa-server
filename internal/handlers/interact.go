@@ -1142,6 +1142,7 @@ func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, des
 
 	// Update player position in the world
 	h.gameWorld.UpdatePosition(player.ServerID, dest.X, dest.Y, dest.Z, dest.Facing)
+	h.gameWorld.ArmDungeonIntro(sess)
 }
 
 // sendDialogueBox sends a simple dialogue box (no options) to the client.

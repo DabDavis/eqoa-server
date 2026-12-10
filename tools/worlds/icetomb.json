@@ -26,6 +26,13 @@
       "via": "Test Heroic Raids",
       "boxes": [[8790, 4000, 9040, 4187]],
       "entrance": {"x": 8916, "y": 52.9062, "z": 4124, "toward": [8916, 4090]},
+      "spawned": ["The Unnamed King", "Skaldi Runehoof", "Tunare"],
+      "scenery": [{
+        "name": "Tunare",
+        "position": [8916.5712890625, 33.313453674316406, 4115.21923828125],
+        "facing": 126, "size": 1.62, "modelid": -403032831,
+        "auras": {"0": {"kind": 2, "color": 4281340159}, "3": {"kind": 2, "color": 4281340159}}
+      }],
       "icetomb": {
         "boss": "The Named King",
         "king": {

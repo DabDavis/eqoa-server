@@ -455,6 +455,9 @@ func (w *World) encounterSystem(now time.Time) {
 		return
 	}
 	for _, in := range w.dungeons.insts {
+		if len(in.intro.Viewers) != 0 {
+			continue
+		}
 		if in.icetomb != nil {
 			w.stepIcetombLocked(in, now)
 		}

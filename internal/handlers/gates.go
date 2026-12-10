@@ -26,6 +26,10 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 	if gw == nil || t.Sess == nil || t.P == nil {
 		return
 	}
+	if t.IntroTicket != 0 {
+		// A successful placement arms the ticket before this returns.
+		defer gw.CancelIntroTransfer(t.Sess, t.IntroInstance, t.IntroTicket)
+	}
 	if t.RaidEntry != 0 {
 		defer gw.FinishRaidEntry(t.P.ServerID, t.RaidEntry)
 	}
@@ -73,5 +77,6 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 	}
 	sendTeleportGM(t.Sess, to.X, to.Y, to.Z, placed.Facing, to.World)
 	beginWorldLoad(t.Sess, worldChanged)
+	gw.ArmDungeonIntro(t.Sess)
 	log.Printf("Gate: %q lands %s at %s (%.1f, %.1f, %.1f) world=%d", t.Spell, t.P.Name, to.Place, to.X, to.Y, to.Z, to.World)
 }

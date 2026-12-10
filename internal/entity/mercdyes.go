@@ -58,8 +58,8 @@ func (w *World) mercDyesLocked(n *NPC) *Dyes {
 // npcDyesLocked is the dyes NPC n is drawn in: a merc's its owner's (mercDyesLocked), any other's its
 // name's (npcdyes.go). Must be called with the lock held.
 func (w *World) npcDyesLocked(n *NPC) *Dyes {
-	if n != nil && n.icetombKing != nil {
-		return &n.icetombKing.dyes
+	if n != nil && n.dungeonLook != nil {
+		return &n.dungeonLook.dyes
 	}
 	if d := w.mercDyesLocked(n); d != nil {
 		return d

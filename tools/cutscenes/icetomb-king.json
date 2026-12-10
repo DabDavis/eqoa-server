@@ -1,0 +1,8 @@
+{
+  "name": "The Named King",
+  "world_file": "WORLD20.ESF",
+  "position": [8916.04, 57.0625, 4028.62],
+  "facing": 0,
+  "size": 1.701,
+  "appearance": "knight/appearance.json"
+}

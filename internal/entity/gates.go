@@ -152,6 +152,8 @@ type GateTravel struct {
 	Via EntityID
 	// RaidEntry reserves a Heroic Raid seat while the door's travel is queued.
 	RaidEntry uint32
+	// A failed door transfer releases only the camera reservation made by that door.
+	IntroInstance, IntroTicket uint32
 }
 
 // TravelFunc lands a player a gate sends (handlers' teleport, Return Home's

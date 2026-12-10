@@ -37,6 +37,9 @@ func (w *World) tallyDamageLocked(npc *NPC, maker *Player, n int) {
 // awardNPCKillLocked gives the winning group its rewards after the NPC's death.
 // In Zaoran Plateau one action by that group unlocks its usual sharing rules.
 func (w *World) awardNPCKillLocked(sess *session.Session, killer *Player, npc *NPC) {
+	if npc != nil && npc.icetombKing != nil {
+		return
+	}
 	sess, killer = w.killCreditLocked(npc, sess, killer)
 	if killer == nil || npc.zaoranUnclaimed && !npc.zaoranGroups[w.killGroupKeyLocked(killer)] {
 		return

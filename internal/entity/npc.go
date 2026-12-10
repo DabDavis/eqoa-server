@@ -73,6 +73,7 @@ type NPC struct {
 	// HiddenParts: the parts of a mercenary's look its hirer hides (MercLook's
 	// Hidden: /merc helm off), their auras too; none for others
 	HiddenParts uint16
+	icetombKing *icetombKingLook // the recipe-owned boss's dyes and held-piece auras
 	// kit is what its row holds in the hands and on the arm, of which
 	// PrimaryWeapon, SecondaryWeapon and Shield carry what this spawn's roll
 	// gave it (heldgear.go)

@@ -1395,5 +1395,5 @@ func (w *World) bindKeptRaidLocked(in *dungeonInst, k *KeptDungeonInst, legacy b
 
 // encounterDone reports an instance's scripted fight completed (keepdungeon.go).
 func (in *dungeonInst) encounterDone() bool {
-	return in.enc != nil && in.enc.completed || in.skyTwins != nil && in.skyTwins.completed
+	return in.enc != nil && in.enc.completed || in.skyTwins != nil && in.skyTwins.completed || in.icetomb != nil && in.icetomb.done
 }

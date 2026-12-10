@@ -1,22 +1,19 @@
 # Icetomb relic phases
 
+## Playable King
+
+The Icetomb recipe creates one hostile **The Named King** per fresh Test Heroic Raids instance. His Ice Trim body is `0xE7FA3401`, holding `0xE7FA3481`, with NPC size `1.701`. He stands at `(8916.04, 57.0625, 4028.62)` in world 20, facing 0. The base fight uses level 52, shadow knight melee, and 249,950 HP as its staging combat baseline. The generated boss awards no loot, experience, faction or quest credit. The fightable spawn needs the native art available to clients.
+
+The base recipe comes up with both rooms accessible and the King vulnerable throughout. A wipe restores his health, and closing an instance retires its copy. A server keep restart restores a living King's position, HP and ongoing combat state. A defeated King stays defeated in that instance.
+
+## Relic phases
+
 The 70% gate opens the west room. The 35% gate opens the east room. At each gate the boss returns to its throne, freezes, becomes immune to HP damage, and begins the configured frost pulse. Only the current room's chest grants a sword. Each shield takes eight relic strikes in quad rounds, six in double rounds, or four in single-swing rounds. The first sword is retired when its shield breaks. A lost bearer can be replaced through the same chest without losing shield damage. A wipe restores the boss and both seals.
 
-## Test content setup
+Enable the phases by adding verified values to the existing `icetomb` object in `tools/worlds/icetomb.json`.
 
-Add an `icetomb` object to the `icetomb` dungeon definition in `tools/worlds/icetomb.json`. For example, a local fixture can use the following values. Replace the item pattern ID and NPC names with the actual test data. Pulse values here are test settings.
+- `chests` names two non-attackable interactable templates inside world 20, west then east. Use the walkable approaches at `(8818.5, 62.906, 4030.5)` and `(9014.5, 62.906, 4030.5)` near the original chest models.
+- `relic` is the confirmed item pattern ID. Use a one-handed sword with positive weapon damage, stack size one, `rent = 0`, `trade = 1`, and class, race and level masks suitable for all participants. The encounter applies its shield proc.
+- `pulse_percent` and `pulse_seconds` set the damage and cadence. `seal_model`, `shatter_fx`, and `shield_fx` carry the world-visible ice art. The panel's origin is the floor at the center of each opening and its faces should span roughly eight units across the corridor. Solid blockers enforce the seal independently.
 
-```json
-"icetomb": {
-  "boss": "The Named King",
-  "chests": ["West Relic Chest", "East Relic Chest"],
-  "relic": 999,
-  "pulse_percent": 20,
-  "pulse_seconds": 6
-}
-```
-
-- Add the boss and the two non-attackable interactable chest templates to world 20, inside the arena bounds. The Named King's throne is `(8916.04, 57.0625, 4028.62)`, facing 0. Stage the Ice Trim appearance at NPC size `1.26`. Its native model is about 1.59 times as tall as a male barbarian at default scale. Register the native art before enabling the NPC. Keep the chest order west then east. The existing model placements are at `(8815.358, 62.891, 4030.389)` and `(9016.981, 62.889, 4030.255)`. The reachable interaction positions near them are `(8818.5, 62.906, 4030.5)` and `(9014.5, 62.906, 4030.5)`.
-- Use a one-handed relic sword with positive weapon damage, stack size one, `rent = 0`, `trade = 1`, and class, race and level masks suitable for all participants. The fight owns the shield proc. An ordinary item damage proc is unnecessary.
-- The seals enforce collision with the stock blocker. Configure optional `seal_model` for a visible panel and `shatter_fx` for its release. The panel's origin is the floor at the center of each opening and its faces should span roughly eight units across the corridor. Configure `shield_fx` for the boss's blue shield. Leave the encounter unset on a recipe without the required boss and chest templates.
-- Build the recipe and bake world 20 before testing via **Test Heroic Raids**. Verify both chest interactions, the visual effects, pulse tuning, replacement of a dead bearer, retirement of the first sword during the second shield, and restoration of the original hand slots.
+Build world 20 and verify the public raid menu stays separate from **Test Heroic Raids**. During a relic test, verify both chest interactions, the visual effects, pulse tuning, replacement of a dead bearer, retirement of the first sword before the second claim, and restoration of the original hand slots.

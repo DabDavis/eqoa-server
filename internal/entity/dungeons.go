@@ -140,6 +140,9 @@ func (d *DungeonDef) Hidden() bool { return d.Via != "" }
 
 // spawnedOnly reports a template of the name one the dungeon's encounter spawns (Spawned).
 func (d *DungeonDef) spawnedOnly(name string) bool {
+	if d.Icetomb != nil && d.Icetomb.King != nil && strings.EqualFold(name, d.Icetomb.Boss) {
+		return true // the recipe supplies a King's body per instance
+	}
 	for _, n := range d.Spawned {
 		if strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(name)) {
 			return true

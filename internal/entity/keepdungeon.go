@@ -221,9 +221,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		ki := KeptDungeonInst{ID: in.id, Key: w.dungeons.defs[in.def].Key, Owner: in.owner, OwnerName: in.ownerName,
 			Group: in.group, Opened: in.opened, LastIn: in.lastIn, Creatures: in.creatures, Killable: true, Done: in.encounterDone()}
 		ki.Mythic, ki.SkyTwins = w.keepMythicLocked(in.enc), keepSkyTwins(in.skyTwins)
-		if f := in.icetomb; f != nil {
-			ki.Icetomb = &keptIcetomb{Room: f.room, Walled: f.walled, Cracks: f.cracks, Started: f.started, PulseAt: f.pulseAt}
-		}
+		ki.Icetomb = w.keepIcetombLocked(in.icetomb, now)
 		ki.Buggup, ki.Shutaki, ki.Assassin = w.keepBuggupLocked(in.buggup), w.keepShutakiLocked(in.shutaki), keepAssassin(in.assassin)
 		ki.Extras = w.keepDungeonExtrasLocked(in, now)
 		ki.GukCourt = len(in.gukCourt) > 0
@@ -443,6 +441,7 @@ func (w *World) RestoreDungeons(k *KeptDungeons) (ids map[EntityID]EntityID, r D
 		if ki.GukCourt || ki.GukCaster != 0 {
 			w.restoreGukCourtLocked(in, ki.GukCaster)
 		}
+		w.restoreIcetombBodyLocked(in, ki.Icetomb, ids)
 		w.bindKeptRaidLocked(in, ki, k.Captured.IsZero())
 		for _, c := range ki.In {
 			if w.dungeons.resumeIn == nil {
@@ -585,7 +584,7 @@ func (w *World) resumeDungeonLocked(in *dungeonInst, now time.Time) {
 		w.resumeDungeonPullLocked(pull, k.ids, pause)
 	}
 	w.restoreKeptMythicLocked(in.enc, k.state.Mythic, k.ids, pause)
-	w.restoreIcetombLocked(in, k.state.Icetomb, pause)
+	w.resumeIcetombLocked(in, k.state.Icetomb, k.ids, pause)
 	restoreKeptSkyTwins(in.skyTwins, k.state.SkyTwins, k.ids, pause)
 	w.restoreGukEncountersLocked(in, k.state, k.ids, pause)
 }

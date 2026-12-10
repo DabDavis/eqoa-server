@@ -104,7 +104,7 @@ func (w *World) setDungeonInstanceLocked(p *Player, in *dungeonInst) {
 		w.dropIntroViewerLocked(p)
 	}
 	p.Instance = in.id
-	w.reserveDungeonIntroLocked(p, in, nil, w.dungeonNowLocked())
+	w.reserveDungeonIntroLocked(p, in, nil, w.dungeonNowLocked(), true)
 	p.raidEntry, p.raidEntrySeen = 0, time.Time{}
 	if d.heroicRaid() && p.World != d.World {
 		p.raidEntry = in.id

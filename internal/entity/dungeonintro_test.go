@@ -203,3 +203,41 @@ func TestDungeonIntroDisconnectExpiryAndKeep(t *testing.T) {
 		t.Fatal("keep lost or aliased the hold")
 	}
 }
+
+// The owner, 2026-12-10: "make it always show but skippable cutscene". An entry plays the intro again to one who
+// has seen it; a reconnect into the instance does not.
+func TestDungeonIntroReplaysOnEveryEntryNotOnReconnect(t *testing.T) {
+	r := introRig(t, 1)
+	w := r.w
+	s, p := r.ss[0], r.ps[0]
+	s.AcceptCutscenes()
+	if why, ok := w.DungeonEnter(s, "guk", r.now); !ok {
+		t.Fatal(why)
+	}
+	in := w.dungeons.insts[p.Instance]
+	r.land()
+	w.ArmDungeonIntro(s)
+	v := in.intro.Viewers[p.CharServerID]
+	w.DungeonIntroReply(s, 2, in.id, v.Ticket, r.now)
+	w.DungeonIntroReply(s, 4, in.id, v.Ticket, r.now.Add(time.Second)) // skipped
+	if len(in.intro.Viewers) != 0 || !in.intro.Seen[p.CharServerID] {
+		t.Fatal("the skip did not finish the intro")
+	}
+	w.DungeonIntroLogin(s, true, r.now.Add(2*time.Second))
+	if len(in.intro.Viewers) != 0 {
+		t.Fatal("a reconnect replayed the intro")
+	}
+	if why, ok := w.DungeonEnter(s, "guk", r.now.Add(3*time.Second)); !ok {
+		t.Fatal(why)
+	}
+	again, ok := in.intro.Viewers[p.CharServerID]
+	if !ok || again.Ticket == v.Ticket {
+		t.Fatal("a second entry did not play the intro again")
+	}
+	r.land()
+	w.ArmDungeonIntro(s)
+	w.DungeonIntroReply(s, 4, in.id, again.Ticket, r.now.Add(4*time.Second))
+	if len(in.intro.Viewers) != 0 {
+		t.Fatal("the replay could not be skipped")
+	}
+}

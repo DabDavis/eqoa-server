@@ -81,9 +81,14 @@ func (w *World) introFightActiveLocked(in *dungeonInst) bool {
 	return false
 }
 
-func (w *World) reserveDungeonIntroLocked(p *Player, in *dungeonInst, s *session.Session, now time.Time) {
+// reserveDungeonIntroLocked reserves p's intro. again: an entry (the door, a summon, a raid's rez return) plays it
+// even to one who has seen it, skippable as ever (the owner, 2026-12-10: "make it always show but skippable
+// cutscene"); a login or reconnect into the instance (again false) plays it only to one who has not, so a dropped
+// connection or a keep restart does not replay it to everyone standing in the arena. No intro starts during a pull
+// (introFightActiveLocked); Seen still lets one who has seen it back in then (raidEntryRefusalLocked).
+func (w *World) reserveDungeonIntroLocked(p *Player, in *dungeonInst, s *session.Session, now time.Time, again bool) {
 	d := &in.intro
-	if w.dungeons.defs[in.def].Intro == nil || d.Seen[p.CharServerID] || p.visitsRaid(in.id) {
+	if w.dungeons.defs[in.def].Intro == nil || (!again && d.Seen[p.CharServerID]) || p.visitsRaid(in.id) {
 		return
 	}
 	if s == nil {
@@ -166,7 +171,7 @@ func (w *World) DungeonIntroLogin(s *session.Session, firstOffer bool, now time.
 				// A fresh connection can reuse endpoint IDs after a keep restart.
 				delete(in.intro.Viewers, p.CharServerID)
 			}
-			w.reserveDungeonIntroLocked(p, in, s, now)
+			w.reserveDungeonIntroLocked(p, in, s, now, false)
 			if !w.travelDueLocked(p) {
 				w.armIntroLocked(s, p, in)
 			}

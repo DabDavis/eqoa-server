@@ -952,6 +952,11 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	if h.cm.AnswerRun(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
+	// a mastery removal's second confirmation (classmastery.go); an old one
+	// does nothing
+	if h.cm.AnswerRemove(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
 	// a coachman's offer to sign every ledger at once (coachledger.go); an
 	// old one does nothing
 	if h.answerEveryLedger(sess, player, targetObjectID, selectedOption) {

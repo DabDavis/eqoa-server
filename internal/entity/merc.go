@@ -310,6 +310,9 @@ type mercState struct {
 	// lowPowerSaid: it said its power ran low in this dip (mercmeal.go),
 	// lowPowerAt when
 	lowPowerSaid bool
+	// lowStockSaid: the kinds of its carried consumables it said it ran low
+	// on since it last had more (mercstock.go's bits)
+	lowStockSaid uint8
 	lowPowerAt   time.Time
 	// mateBuffs is when it last began each buff for each of its group past
 	// its owner's own (merccast.go's mercMateBuffAgain)

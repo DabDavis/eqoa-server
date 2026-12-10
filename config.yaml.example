@@ -327,8 +327,8 @@ world:
   # unless enabled; world unset is 14 (claude-notes/dungeon-world-20261112.md).
   # dungeons:
   #   heroic_marks: false # enable the Heroic Raids mark catalog for encounter testing
-  #   intros:             # optional scene file for each dungeon recipe key
-  #     icetomb: tools/cutscenes/icetomb.json
+  #   intros: {}          # a scene file for each dungeon recipe key, as in
+  #                       # "intros: {icetomb: tools/cutscenes/icetomb.json}"
   #   enabled: true
   #   world: 14
   #   close_after: 30m

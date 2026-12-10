@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -117,6 +118,11 @@ type Kept struct {
 	// slot of ServerWorlds (none from a server before 2026-11-11): a world rebuilt across the restart (another
 	// CRC now) is no longer one the client holds, as its file is the old one (ServerWorldCRC)
 	ServerWorldCRCs []uint32 `json:"server_world_crcs,omitempty"`
+	// ServedWorlds and ServedWorldCRCs are the server's own worlds as this server had them when the session was kept
+	// (kept for a client that took the offer alone): a restart that adds one, or rebuilds one, has the client sent
+	// them again (ServerWorldsResend), as a login would; none from a server before 2026-12-10
+	ServedWorlds    []uint8  `json:"served_worlds,omitempty"`
+	ServedWorldCRCs []uint32 `json:"served_world_crcs,omitempty"`
 
 	// Surnames: the client reads the surnames (handlers/surname.go)
 	Surnames bool `json:"surnames,omitempty"`
@@ -295,6 +301,10 @@ func (s *Session) Keep() Kept {
 		ServerWorlds:        append([]uint8(nil), s.serverWorlds...),
 		ServerWorldCRCs:     serverWorldCRCs(s.serverWorlds),
 	}
+	if s.serverWorldsTaken {
+		k.ServedWorlds = servedWorlds()
+		k.ServedWorldCRCs = serverWorldCRCs(k.ServedWorlds)
+	}
 	if s.clock.ready {
 		k.Clock = &KeptClock{Remote: s.clock.remote, LocalUnix: unixOfTimer(s.clock.local), Blend: s.clock.blend}
 	}
@@ -439,6 +449,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.serverWorldsOffered = k.ServerWorldsOffered
 	s.serverWorldsTaken = k.ServerWorldsTaken
 	s.serverWorlds = stillHeld(k.ServerWorlds, k.ServerWorldCRCs)
+	s.serverWorldsResend = k.ServerWorldsTaken && servedChanged(k.ServedWorlds, k.ServedWorldCRCs, s.serverWorlds)
 
 	s.capes = k.Capes
 	s.capesOffered = k.CapesOffered
@@ -748,6 +759,54 @@ var rebuiltBeforeCRCs = map[uint8]bool{13: true}
 // sets it with the worlds it loads, before the kept sessions are put back); nil, or ok false, for none.
 var ServerWorldCRC func(slot uint8) (crc uint32, ok bool)
 
+// ServerWorldSlots is the slots of the server's own worlds as this process has them built (handlers/serverworlds.go
+// sets it with ServerWorldCRC); nil for none.
+var ServerWorldSlots func() []uint8
+
+// servedWorlds is ServerWorldSlots' slots, none without it.
+func servedWorlds() []uint8 {
+	if ServerWorldSlots == nil {
+		return nil
+	}
+	return ServerWorldSlots()
+}
+
+// servedChanged is whether a kept client that took the server's worlds is to be sent them again after the restart:
+// the server's worlds are not those it was kept with (one added, gone or rebuilt: another CRC), so its client lacks
+// one a login would have built it. Never sent, the client keeps what it held and refuses every door into a new one
+// until its next login (Icetomb's arena, world 20, 2026-12-10: a GM kept through the restart that added it could
+// not enter it). A snapshot from before the served worlds were kept is sent them when a world now served is not one
+// it holds.
+func servedChanged(served []uint8, crcs []uint32, held []uint8) bool {
+	now := servedWorlds()
+	if len(now) == 0 {
+		return false
+	}
+	if len(served) == 0 {
+		for _, w := range now {
+			if !slices.Contains(held, w) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(now) != len(served) {
+		return true
+	}
+	for _, w := range now {
+		i := slices.Index(served, w)
+		if i < 0 {
+			return true
+		}
+		if i < len(crcs) && crcs[i] != 0 && ServerWorldCRC != nil {
+			if crc, ok := ServerWorldCRC(w); ok && crc != crcs[i] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // serverWorldCRCs is the CRC of each slot as built now (0: not known).
 func serverWorldCRCs(slots []uint8) []uint32 {
 	if len(slots) == 0 || ServerWorldCRC == nil {
@@ -768,12 +827,12 @@ func stillHeld(slots []uint8, crcs []uint32) []uint8 {
 	out := make([]uint8, 0, len(slots))
 	for i, w := range slots {
 		if len(crcs) == 0 && rebuiltBeforeCRCs[w] {
-			log.Printf("Keep: the client held world %d, rebuilt since its snapshot (kept without CRCs): not held until it builds it again (its next login)", w)
+			log.Printf("Keep: the client held world %d, rebuilt since its snapshot (kept without CRCs): not held until it builds it again (it is sent the worlds again)", w)
 			continue
 		}
 		if i < len(crcs) && crcs[i] != 0 && ServerWorldCRC != nil {
 			if now, ok := ServerWorldCRC(w); ok && now != crcs[i] {
-				log.Printf("Keep: the client held world %d as CRC %08x, built now as %08x: not held until it builds it again (its next login)", w, crcs[i], now)
+				log.Printf("Keep: the client held world %d as CRC %08x, built now as %08x: not held until it builds it again (it is sent the worlds again)", w, crcs[i], now)
 				continue
 			}
 		}

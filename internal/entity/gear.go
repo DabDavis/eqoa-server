@@ -118,6 +118,7 @@ func (g *Gear) Add(id, v int) {
 // points and power are kept, within the new maxima; fill brings them to the
 // maxima (a login).
 func (p *Player) RecalcStats(fill bool) {
+	p.rescaleWereForms() // a were form's stats by the level (werescale.go)
 	g := &p.Gear
 	c := &p.CMEffects // what its masteries give (cmbuy.go)
 	p.Str = p.capStat(StatStr, p.BaseStr+g.Str+c[0])

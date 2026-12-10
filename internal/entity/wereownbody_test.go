@@ -37,6 +37,7 @@ func ownBodyRank() database.CMRankRow {
 // keep their bodies under the rank, and without it the form shows as before.
 func TestAWereKeepsItsOwnBodyWithTheRank(t *testing.T) {
 	c := illusionRig(t)
+	c.p.Level = 60 // a form's whole figures (werescale.go)
 	c.w.SetCMCatalog([]database.CMRankRow{ownBodyRank()})
 	rat := spriteBody(0x81073811)
 	feral := wereSpell(1812, "Feral Rat Form", "CM: Illusion", wereRatJSON)

@@ -37,11 +37,13 @@ func TestMercTakesItsWereForm(t *testing.T) {
 	if body != want || body == own {
 		t.Errorf("its body %#x in the wolfwere form, want %#x (its own %#x)", body, want, own)
 	}
-	if got := ms.body.StatNow(StatStr); got != str+45 {
-		t.Errorf("STR %d in the form, want %d", got, str+45)
+	// the form's figures at the merc's level (werescale.go)
+	wolfAt := wereScaled(StatMods{Str: 45, MaxHP: 250}, ms.body.Level)
+	if got := ms.body.StatNow(StatStr); got != str+wolfAt.Str {
+		t.Errorf("STR %d in the form, want %d", got, str+wolfAt.Str)
 	}
-	if m.MaxHP < hp+250 { // its 250 and what its STA adds
-		t.Errorf("most health %d in the form, want at least %d", m.MaxHP, hp+250)
+	if m.MaxHP < hp+wolfAt.MaxHP { // its share of 250 and what its STA adds
+		t.Errorf("most health %d in the form, want at least %d", m.MaxHP, hp+wolfAt.MaxHP)
 	}
 	n := 0
 	for _, e := range m.Effects {
@@ -71,8 +73,8 @@ func TestMercTakesItsWereForm(t *testing.T) {
 			t.Error("the wolfwere form stayed on under the dire wolf's")
 		}
 	}
-	if got := ms.body.StatNow(StatStr); got != str+120 {
-		t.Errorf("STR %d as a dire wolf, want %d", got, str+120)
+	if want := str + wereScaled(StatMods{Str: 120}, ms.body.Level).Str; ms.body.StatNow(StatStr) != want {
+		t.Errorf("STR %d as a dire wolf, want %d", ms.body.StatNow(StatStr), want)
 	}
 	r.w.mu.Unlock()
 

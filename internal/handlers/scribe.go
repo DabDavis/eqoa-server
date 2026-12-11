@@ -282,6 +282,7 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 		refuse(scribeTooLow)
 		return
 	}
+	pathChoices := Quests().pathBookChoices(player, spell.Level)
 	// the book locked from its read to the spell's write (booklock.go), not
 	// over the scroll's taking (the inventory's own locks)
 	unlock := lockBook(player.CharServerID)
@@ -300,6 +301,11 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 			refuse(scribeKnown)
 			return
 		}
+	}
+	if why := pathChoices.scribeRefusal(spell, book); why != "" {
+		unlock()
+		refuse(why)
+		return
 	}
 
 	// An Ascended spell and its base (spellascended; board 1645): a base's

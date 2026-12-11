@@ -11,12 +11,11 @@ import (
 	"github.com/eqoa/server/internal/protocol"
 )
 
-// The swap tests' records: a warrior's two epics (good and evil) share their
-// abilities; the fourth option teaches two spells.
+// The swap tests' records: a warrior's two epics share their ability menu.
 const (
 	eqGood, eqEvil, eqPaladin   = 8101, 8102, 8103
 	esCry, esBellow, esPunt     = 8201, 8202, 8203
-	esFire, esFrost, esForeign  = 8204, 8205, 8206
+	esFire, esForeign           = 8204, 8206
 	eiChest, eiSword, epicPrice = 8301, 8302, 5_000_000
 )
 
@@ -28,19 +27,21 @@ func newEpicSwapFixture(t *testing.T) *rehabFixture {
 	t.Cleanup(func() { SetEpicAbilitySwap(false) })
 	f := newRehabFixture(t)
 	for id, name := range map[int]string{esCry: "Rally Cry", esBellow: "Invigorating Bellow", esPunt: "Great Punt",
-		esFire: "Merciless Inferno", esFrost: "Merciless Blizzard", esForeign: "Diamond Barrier"} {
+		esFire: "Merciless Inferno", esForeign: "Diamond Barrier"} {
 		f.spell(id, name)
 	}
 	f.item(eiChest, "Epic Chestplate", 5, 4, 1)
 	f.item(eiSword, "Epic Sword", 5, 12, 1)
 	f.item(database.RoseOfRenewal, "rose of renewal", 759960290, -1, 1)
 	abilities := choice(fmt.Sprintf("Rally Cry=%d:", esCry), fmt.Sprintf("Invigorating Bellow=%d:", esBellow),
-		fmt.Sprintf("Great Punt=%d:", esPunt), fmt.Sprintf("Inferno and Blizzard=%d, %d:", esFire, esFrost))
+		fmt.Sprintf("Great Punt=%d:", esPunt), fmt.Sprintf("Merciless Inferno=%d:", esFire))
 	gear := choice(fmt.Sprintf("The Chestplate=:%d", eiChest), fmt.Sprintf("The Sword=:%d", eiSword))
 	f.quest(eqGood, "60/good-tank/reward-warrior", "Ediopolus", abilities, gear)
 	f.quest(eqEvil, "60/evil-tank/reward-warrior", "Ediopolus", abilities, gear)
 	f.quest(eqPaladin, "60/good-tank/reward-paladin", "Ediopolus", choice(fmt.Sprintf("Diamond Barrier=%d:", esForeign),
 		fmt.Sprintf("Great Punt=%d:", esPunt)))
+	f.exec(`UPDATE queststeps SET choices=json_set(choices, '$.options[0].for', 'mixed', '$.options[1].for', 'mixed',
+		'$.options[2].for', 'all', '$.options[3].for', 'mixed') WHERE questid IN (?,?) AND step=1`, eqGood, eqEvil)
 	f.done(eqGood, "1:0, 2:0")
 	f.know(esCry)
 	f.own(eiChest, 1, -1, 0)
@@ -95,7 +96,7 @@ func (f *rehabFixture) answer(label string) []string {
 func (f *rehabFixture) epicState() string {
 	f.t.Helper()
 	var book []string
-	for _, id := range []int{esCry, esBellow, esPunt, esFire, esFrost, esForeign} {
+	for _, id := range []int{esCry, esBellow, esPunt, esFire, esForeign} {
 		if f.knows(id) {
 			book = append(book, fmt.Sprint(id))
 		}
@@ -178,7 +179,7 @@ func TestRehabEpicTwoFreeThenPaid(t *testing.T) {
 		t.Fatalf("the first's words: %q", m)
 	}
 	if q, a := asked(m); q != "What will you take instead of Rally Cry?" ||
-		strings.Join(a, "|") != "Invigorating Bellow|Great Punt|Inferno and Blizzard" {
+		strings.Join(a, "|") != "Invigorating Bellow|Great Punt|Merciless Inferno" {
 		t.Fatalf("the others: %q %q", q, a)
 	}
 	m = f.answer("Invigorating Bellow")
@@ -206,13 +207,13 @@ func TestRehabEpicTwoFreeThenPaid(t *testing.T) {
 	if m = f.epic(); !rehabSays(m, "You have 1 free swap left") {
 		t.Fatalf("the second's words: %q", m)
 	}
-	m = f.answer("Inferno and Blizzard") // an option of two spells
+	m = f.answer("Merciless Inferno")
 	if q, _ := asked(m); q != "Shall I make the change? It uses 1 free swap, and you have 1 free swap left." {
 		t.Fatalf("the second's question: %q", q)
 	}
 	m = f.answer("Yes, change it.")
-	f.wantState("the second", fmt.Sprintf(`book %d,%d good "1:3, 2:0" evil "" memory [1:3, 2:0] used 2 paid 0 purse 5000007 roses 1 chest 1 sword 0`, esFire, esFrost))
-	if countOp(m, 0x00B3) != 2 || !rehabSays(m, "That used 1 free swap. You have 0 free swaps left.") {
+	f.wantState("the second", fmt.Sprintf(`book %d good "1:3, 2:0" evil "" memory [1:3, 2:0] used 2 paid 0 purse 5000007 roses 1 chest 1 sword 0`, esFire))
+	if countOp(m, 0x00B3) != 1 || !rehabSays(m, "That used 1 free swap. You have 0 free swaps left.") {
 		t.Errorf("the second's end: %q", m)
 	}
 
@@ -230,8 +231,8 @@ func TestRehabEpicTwoFreeThenPaid(t *testing.T) {
 	if !rehabSays(m, "You gave up a rose of renewal. You have 0 free swaps left.") || !hasMsg(m, "take:1*1") {
 		t.Errorf("the rose: %q", m)
 	}
-	if countOp(m, uint16(protocol.OpcodeAbilityRemove)) != 2 {
-		t.Errorf("both old spells leave the client's book: %q", m)
+	if countOp(m, uint16(protocol.OpcodeAbilityRemove)) != 1 {
+		t.Errorf("the old spell leaves the client's book: %q", m)
 	}
 
 	// the fourth: only the tunar left to pay with
@@ -437,7 +438,7 @@ func TestRehabEpicTwoEpics(t *testing.T) {
 		t.Fatalf("which ability: %q %q", q, a)
 	}
 	m = f.answer("Invigorating Bellow")
-	if _, a := asked(m); strings.Join(a, "|") != "Great Punt|Inferno and Blizzard" {
+	if _, a := asked(m); strings.Join(a, "|") != "Great Punt|Merciless Inferno" {
 		t.Fatalf("the others, less the one known: %q", a)
 	}
 	f.answer("Great Punt")
@@ -592,8 +593,7 @@ func TestRehabEpicWaitsForACastAndKeepsItsRecast(t *testing.T) {
 	}
 }
 
-// A full book refuses a swap that needs more room than the old ability
-// leaves, and takes one that needs no more.
+// A full book accepts an eligible replacement in the freed display slot.
 func TestRehabEpicBookRoom(t *testing.T) {
 	f := newEpicSwapFixture(t)
 	for id := 20000; id < 20251; id++ { // 252 in all, the Cry first
@@ -604,7 +604,7 @@ func TestRehabEpicBookRoom(t *testing.T) {
 	f.exec(`UPDATE spells SET addedorder = addedorder - 1 WHERE serverid = ?`, f.sid)
 	f.exec(`UPDATE spells SET addedorder = 251 WHERE serverid = ? AND spellid = ?`, f.sid, esCry)
 	m := f.epic()
-	if _, a := asked(m); strings.Join(a, "|") != "Invigorating Bellow|Great Punt" {
+	if _, a := asked(m); strings.Join(a, "|") != "Invigorating Bellow|Great Punt|Merciless Inferno" {
 		t.Fatalf("the ones with room: %q", m)
 	}
 	f.answer("Great Punt")

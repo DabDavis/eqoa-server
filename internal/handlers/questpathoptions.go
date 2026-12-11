@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -23,28 +24,43 @@ import (
 // it (jibrish, 2026-12-07: "follow era"; TeamJosh's epic guide, 2007; SOE's updates of 2005): a
 // path's two epic abilities to its specialists, the 49 specialized of each path to the "Broken"
 // path, a third to everyone. The tool adds the era's abilities a reward lacked, after the options
-// written before, so a choice may keep more than six (database.MaxForStepOptions): a character is
-// asked those for it, and one whose standing is not known every option, a PS2's box of six
-// showing the first, the options as they were.
+// written before, so the catalog can keep more than six (database.MaxForStepOptions)
+// while the player sees only eligible options in the client menu.
 //
 // The data says it (database.StepOption): an option's "path" is the path a pick of it is of (the
 // level 20, 30 and 40 picks, which stay free: nothing is asked by it), its "for" who is asked it
 // (path names, and MixedPaths for one whose picks were of two). tools/path_reward_tags_20261207.py
 // writes both on the class path quests. A character's standing is read off its kept picks
-// (charquests.picks) at every step it passed whose options name a path. When it is not known (a
-// step passed with no pick kept: a character of before picks were kept, one moved from another
-// server without them; or no such step passed at all), every option is asked, as before; so is
-// every option of a step none of whose options says "for" (the data as it was), and every option
-// when none but a stay is for the character (a step its data leaves no option for it).
+// (charquests.picks). Class path rewards prove specialization with all three
+// matching choices. Other tagged menus can operate on the picks they have.
 
-// shownOptionsLocked is which of a step's options c is asked, by index; nil when every one is (no
-// option says "for", c's standing is not known, or none but a stay is for it). Must be called with
-// q.mu held.
+// shownOptionsLocked is which options c is offered, by index. Class path ability
+// rewards require tagged, single-spell choices. Unknown standing qualifies for
+// the non-specialist choices. Other tagged menus keep their existing behavior.
 func (q *QuestEngine) shownOptionsLocked(c *questChar, st *database.QuestStep) []bool {
+	return q.shownOptionsWithPickLocked(c, st, 0, 0, 0)
+}
+
+func (q *QuestEngine) shownOptionsWithPickLocked(c *questChar, st *database.QuestStep, quest, step, option int) []bool {
 	if st == nil {
 		return nil
 	}
 	opts := st.Choices.Options
+	slot := q.cat.pathRewardSlots[st.Quest]
+	strict := slot.tier >= 49 && slices.ContainsFunc(opts, func(o database.StepOption) bool {
+		return len(o.Reward.Spells) > 0
+	})
+	if strict {
+		standing := q.rewardPathStandingLocked(c, slot.class, quest, step, option)
+		shown := make([]bool, len(opts))
+		for i, o := range opts {
+			shared := slot.tier == 60 && slices.ContainsFunc(o.For, func(name string) bool {
+				return database.PathKey(name) == "all"
+			})
+			shown[i] = !o.Stay && len(o.Reward.Spells) == 1 && len(o.For) > 0 && (shared || o.OfferedTo(standing))
+		}
+		return shown
+	}
 	asks := false
 	for i := range opts {
 		asks = asks || len(opts[i].For) > 0
@@ -52,7 +68,7 @@ func (q *QuestEngine) shownOptionsLocked(c *questChar, st *database.QuestStep) [
 	if !asks {
 		return nil
 	}
-	standing, ok := q.pathStandingLocked(c)
+	standing, ok := q.pathStandingWithPickLocked(c, quest, step, option)
 	if !ok {
 		return nil
 	}
@@ -68,13 +84,54 @@ func (q *QuestEngine) shownOptionsLocked(c *questChar, st *database.QuestStep) [
 	return shown
 }
 
-// pathStandingLocked is c's path standing (the file's doc): the paths of its kept picks at every
-// step it passed whose options name a path; false when one of those steps kept no pick, or none
-// was passed. Must be called with q.mu held.
-func (q *QuestEngine) pathStandingLocked(c *questChar) (database.PathStanding, bool) {
-	return q.pathStandingWithPickLocked(c, 0, 0, 0)
+// Prove specialization with a recorded choice of the same line at each of
+// 20, 30 and 40. Mirror completions and contradictory legacy claims do not
+// count as proof. A missing pick receives the non-specialist menu.
+func (q *QuestEngine) rewardPathStandingLocked(c *questChar, class string, quest, step, option int) database.PathStanding {
+	var names [3]string
+	var uncertain [3]bool
+	if c != nil {
+		for id, row := range q.pathQuestRowsLocked(c) {
+			slot := q.cat.pathRewardSlots[id]
+			if slot.class != class || slot.tier < 20 || slot.tier > 40 {
+				continue
+			}
+			qu := q.cat.byID[id]
+			if q.pathMirrorLocked(c, qu, row) {
+				continue
+			}
+			tier := (slot.tier - 20) / 10
+			picks := database.ParsePicks(row.Picks)
+			if id == quest {
+				picks[step] = option
+			}
+			for i := range qu.Steps {
+				st := &qu.Steps[i]
+				if !pathStep(st) || !passed(row, st.Step) {
+					continue
+				}
+				k, ok := picks[st.Step]
+				if !ok || k < 0 || k >= len(st.Choices.Options) {
+					uncertain[tier] = true
+					continue
+				}
+				name := database.PathKey(st.Choices.Options[k].Path)
+				if name == "" || names[tier] != "" && names[tier] != name {
+					uncertain[tier] = true
+					continue
+				}
+				names[tier] = name
+			}
+		}
+	}
+	if !uncertain[0] && !uncertain[1] && !uncertain[2] && names[0] != "" && names[0] == names[1] && names[1] == names[2] {
+		return database.PathStanding{Path: names[0]}
+	}
+	return database.PathStanding{Mixed: true}
 }
 
+// pathStandingWithPickLocked reads the picks for other tagged menus, where
+// a missing pick leaves standing unknown. Must be called with q.mu held.
 func (q *QuestEngine) pathStandingWithPickLocked(c *questChar, questID, step, option int) (database.PathStanding, bool) {
 	if c == nil {
 		return database.PathStanding{}, false
@@ -128,11 +185,6 @@ func (q *QuestEngine) pathChangeRefusalLocked(c *questChar, pick pathPick, optio
 	if !pathStep(pick.pq.quest.Step(pick.step)) {
 		return ""
 	}
-	before, knownBefore := q.pathStandingLocked(c)
-	after, knownAfter := q.pathStandingWithPickLocked(c, pick.pq.quest.ID, pick.step, option)
-	if !knownAfter || knownBefore && before == after {
-		return ""
-	}
 	for id, row := range q.pathQuestRowsLocked(c) {
 		tier := q.cat.pathRewardSlots[id].tier
 		if tier < 49 {
@@ -146,14 +198,19 @@ func (q *QuestEngine) pathChangeRefusalLocked(c *questChar, pick pathPick, optio
 				continue
 			}
 			opts := st.Choices.Options
+			before := q.shownOptionsLocked(c, st)
+			after := q.shownOptionsWithPickLocked(c, st, pick.pq.quest.ID, pick.step, option)
+			if after == nil {
+				continue
+			}
 			if k, ok := picks[st.Step]; ok && k >= 0 && k < len(opts) {
-				if (!knownBefore || opts[k].OfferedTo(before)) && !opts[k].OfferedTo(after) {
+				if (before == nil || before[k]) && !after[k] {
 					return fmt.Sprintf("Change your level %d reward to an option your new path can keep first.", tier)
 				}
 				continue
 			}
-			for _, o := range opts {
-				if !o.Stay && (!knownBefore || o.OfferedTo(before)) && !o.OfferedTo(after) {
+			for k, o := range opts {
+				if !o.Stay && (before == nil || before[k]) && !after[k] {
 					return fmt.Sprintf("Ask a GM to review your saved level %d reward choice before changing paths.", tier)
 				}
 			}

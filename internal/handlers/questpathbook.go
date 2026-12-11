@@ -1,0 +1,198 @@
+package handlers
+
+import (
+	"strings"
+
+	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
+)
+
+type pathBookPolicy struct {
+	names, eligible, chosen map[string]bool
+}
+
+const rehabPathBookConflict = "Another path ability for this level would remain in your book. Ask a GM to review your rewards first."
+
+func pathAbilityKey(name string) string {
+	return strings.TrimPrefix(exactKey(name), "ascended ")
+}
+
+// pathBookChoices uses the same catalog and eligibility as quest hand-ins
+// for path spells learned from a scroll or offered by the Spell Archivist.
+func (q *QuestEngine) pathBookChoices(p *entity.Player, tier int) pathBookPolicy {
+	if q == nil || p == nil || p.Class < 0 || p.Class >= len(database.TransferClassSlugs) {
+		return pathBookPolicy{}
+	}
+	switch tier {
+	case 20, 30, 40, 49, 60:
+	default:
+		return pathBookPolicy{}
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.pathBookChoicesLocked(p, tier)
+}
+
+func (q *QuestEngine) pathBookChoicesLocked(p *entity.Player, tier int) pathBookPolicy {
+	slot := pathRewardSlot{tier: tier, class: database.TransferClassSlugs[p.Class]}
+	policy := pathBookPolicy{names: map[string]bool{}, eligible: map[string]bool{}, chosen: map[string]bool{}}
+	c := q.charLocked(p.CharServerID)
+	paid := map[int]database.CharQuest{}
+	for id, row := range q.pathQuestRowsLocked(c) {
+		if q.cat.pathRewardSlots[id] == slot && !q.pathMirrorLocked(c, q.cat.byID[id], row) {
+			paid[id] = row
+		}
+	}
+	seen := map[int]string{}
+	scrolls := map[int]string{}
+	record := func(name string, allowed, selected bool) {
+		policy.record(name, allowed)
+		if selected && name != "" {
+			policy.chosen[name] = true
+		}
+	}
+	for id, found := range q.cat.pathRewardSlots {
+		if found != slot {
+			continue
+		}
+		qu := q.cat.byID[id]
+		if !qu.Enabled {
+			continue
+		}
+		row := paid[id]
+		picks := database.ParsePicks(row.Picks)
+		for i := range qu.Steps {
+			st := &qu.Steps[i]
+			shown := q.shownOptionsLocked(c, st)
+			pick, picked := picks[st.Step]
+			for k, o := range st.Choices.Options {
+				if o.Stay {
+					continue
+				}
+				allowed := shown == nil || shown[k]
+				selected := picked && pick == k && passed(row, st.Step)
+				for _, id := range o.Reward.Spells {
+					name, ok := seen[id]
+					if !ok && q.spells != nil {
+						if pat, err := q.spells.SpellPattern(id); err == nil && pat != nil {
+							name = pathAbilityKey(pat.SpellName)
+						}
+						seen[id] = name
+					}
+					record(name, allowed, selected)
+				}
+				if tier != 20 || q.items == nil {
+					continue
+				}
+				for _, it := range o.Reward.Items {
+					name, ok := scrolls[it.PatternID]
+					if !ok {
+						if pat, err := q.items.GetItemPattern(it.PatternID); err == nil && pat != nil && isScroll(pat) {
+							name = pathAbilityKey(pat.ItemName)
+						}
+						scrolls[it.PatternID] = name
+					}
+					record(name, allowed, selected)
+				}
+			}
+		}
+	}
+	if len(policy.chosen) > 0 {
+		for name, allowed := range policy.eligible {
+			policy.eligible[name] = allowed && policy.chosen[name]
+		}
+	}
+	return policy
+}
+
+func (p pathBookPolicy) record(name string, allowed bool) {
+	if name != "" {
+		p.names[name] = true
+		p.eligible[name] = p.eligible[name] || allowed
+	}
+}
+
+func (p pathBookPolicy) scribeRefusal(spell database.SpellName, book []database.CharSpellEntry) string {
+	name := pathAbilityKey(spell.Name)
+	if !p.names[name] {
+		return ""
+	}
+	if !p.eligible[name] {
+		return "That ability is reserved for a different path."
+	}
+	for _, row := range book {
+		known := pathAbilityKey(row.Pattern.SpellName)
+		if known != name && p.names[known] {
+			return "You already know a path ability for this level."
+		}
+	}
+	return ""
+}
+
+func (p pathBookPolicy) hasOtherAbility(tier int, incoming string, book []database.CharSpellEntry) bool {
+	for _, row := range book {
+		name := pathAbilityKey(row.Pattern.SpellName)
+		if row.Pattern.AbilityLvl == tier && p.names[name] && name != incoming {
+			return true
+		}
+	}
+	return false
+}
+
+func (q *QuestEngine) pathSwapBookConflict(p *entity.Player, quest int, gains []entity.CMAbility, stays []database.CharSpellEntry) bool {
+	if len(gains) == 0 || len(stays) == 0 {
+		return false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	slot := q.cat.pathRewardSlots[quest]
+	if slot.tier == 0 || p.Class < 0 || p.Class >= len(database.TransferClassSlugs) ||
+		slot.class != database.TransferClassSlugs[p.Class] {
+		return false
+	}
+	policy := q.pathBookChoicesLocked(p, slot.tier)
+	for _, ability := range gains {
+		if policy.hasOtherAbility(slot.tier, pathAbilityKey(ability.Name), stays) {
+			return true
+		}
+	}
+	return false
+}
+
+// If a different ability at this tier is already in the book, it must be
+// exchanged before the quest awards a second one. A 60 reward may itself
+// teach a level-49 spell, so an existing level-49 spell does not occupy 60.
+func (q *QuestEngine) pathRewardBookConflictLocked(p *entity.Player, qu *database.Quest, o *database.StepOption) bool {
+	slot := q.cat.pathRewardSlots[qu.ID]
+	if slot.tier == 0 || q.spells == nil || p.Class < 0 || p.Class >= len(database.TransferClassSlugs) ||
+		slot.class != database.TransferClassSlugs[p.Class] {
+		return false
+	}
+	incoming := map[string]bool{}
+	for _, id := range o.Reward.Spells {
+		if pat, err := q.spells.SpellPattern(id); err == nil && pat != nil {
+			incoming[pathAbilityKey(pat.SpellName)] = true
+		}
+	}
+	if slot.tier == 20 && q.items != nil {
+		for _, it := range o.Reward.Items {
+			if pat, err := q.items.GetItemPattern(it.PatternID); err == nil && pat != nil && isScroll(pat) {
+				incoming[pathAbilityKey(pat.ItemName)] = true
+			}
+		}
+	}
+	if len(incoming) == 0 {
+		return false
+	}
+	book, err := q.spells.GetCharacterSpells(p.CharServerID)
+	if err != nil {
+		return true
+	}
+	policy := q.pathBookChoicesLocked(p, slot.tier)
+	for name := range incoming {
+		if policy.hasOtherAbility(slot.tier, name, book) {
+			return true
+		}
+	}
+	return false
+}

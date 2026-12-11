@@ -177,13 +177,24 @@ func (q *QuestEngine) spellsKeptBut(serverID uint32, class int, questID, step in
 
 // spellsKeptButLocked is spellsKeptBut with q.mu held.
 func (q *QuestEngine) spellsKeptButLocked(serverID uint32, class int, questID, step int) map[int]bool {
+	return q.questRewardSpellsLocked(serverID, class, questID, step, 0)
+}
+
+// Some epic choices teach the same spell the level 49 quest offers.
+func (q *QuestEngine) epicPathRewardsKept(serverID uint32, class int) map[int]bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.questRewardSpellsLocked(serverID, class, 0, 0, 60)
+}
+
+func (q *QuestEngine) questRewardSpellsLocked(serverID uint32, class, questID, step, tier int) map[int]bool {
 	out := map[int]bool{}
 	c := q.charLocked(serverID)
 	var scrollNames *spellIndex
 	var hasSpell func(int) bool
 	for id, cq := range q.pathQuestRowsLocked(c) {
 		qu := q.cat.byID[id]
-		if qu == nil || q.pathMirrorLocked(c, qu, cq) {
+		if qu == nil || tier != 0 && q.cat.pathRewardSlots[id].tier != tier || q.pathMirrorLocked(c, qu, cq) {
 			continue
 		}
 		for i := range qu.Steps {

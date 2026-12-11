@@ -189,7 +189,7 @@ func TestTheArchivistGivesAPathsSpells(t *testing.T) {
 	got, box = f.paths(encAnswers...)
 	f.wantMsgs("the paths at 49", got,
 		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet and Power Surge.",
-		"box:Spell Archivist: Your book holds the path of Expansive Mind. "+archivistPathOne,
+		"box:Spell Archivist: Your book holds the path of Expansive Mind. "+archivistPathChange,
 		encAsked)
 	f.wantMsgs("the same path at 49 without specialized quest picks", f.pick(box, 0), "add:700575@4 flag 0",
 		"box:Spell Archivist: There: Boundless Mind written into your book. The path of Expansive Mind is yours.")
@@ -242,7 +242,7 @@ func TestTheArchivistSwapsTheEnchantersPowerLines(t *testing.T) {
 	f.wantMsgs("an old box", f.pick(box, 0))
 
 	got, box := f.paths(encAnswers...)
-	f.wantMsgs("the paths held", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
+	f.wantMsgs("the paths held", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathChange, encAsked)
 	f.wantMsgs("self power again, asked", f.pick(box, 0),
 		"box:Spell Archivist: For the path of Expansive Mind, Power Jet and Power Surge leave your book, and Expansive Mind, Limitless Mind and Boundless Mind enter it.",
 		swapAsked)
@@ -260,51 +260,50 @@ func (f *pathRig) lastAsk() []string {
 	return []string{fmt.Sprintf("ask#%d:", f.a.asked[f.p.CharServerID].id)}
 }
 
-// What a quest gave stays, whatever path he writes: an enchanter whose level
-// 30 reward was Power Jet (its pick kept) is given only the unclaimed tier of
-// the self power path, and Power Jet stays through
-// a change to self power and back, said so; only what he wrote comes out. A
-// pick from before picks were kept counts every option of its step as given
-// (the level 40 reward's Limitless Mind and Power Surge both stay). The
-// control is TestTheArchivistSwapsTheEnchantersPowerLines, where no quest gave
-// Power Jet and it comes out.
-func TestTheArchivistKeepsWhatTheQuestsGave(t *testing.T) {
-	f := newPathRig(t, 45)
-	f.done(qEnc30, "1:2") // Power Jet and the Lycaon Beheader
-	f.know(spPowerJet, 2, -1)
+func TestTheArchivistSwapsQuestPathsAndKeepsEpicRewards(t *testing.T) {
+	const (
+		spSpacious = 700215
+		spBoon     = 700207
+		spEpic     = 991061
+		qEnc20     = 100100
+		qEncEpic   = 100101
+	)
+	f := newPathRig(t, 60)
+	f.fortyNine1366()
+	f.spell(spSpacious, "Spacious Mind", 20, "")
+	f.spell(spBoon, "Power Boon", 20, "")
+	f.spell(spEpic, "Power Stream", 60, "")
+	spacious, boon := f.scroll("Spacious Mind", 1<<classEnc, 20), f.scroll("Power Boon", 1<<classEnc, 20)
+	f.quest(qEnc20, "1-20/qeynos/enchanter/L20", choice(fmt.Sprintf("Spacious Mind=:%d", spacious), fmt.Sprintf("Power Boon=:%d", boon)))
+	f.quest(qEncEpic, "60/good/reward-enchanter", choice(fmt.Sprintf("Power Flux=%d", spPowerFlux), fmt.Sprintf("Power Stream=%d", spEpic)))
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.done(qEnc20, "1:1")
+	f.done(qEnc30, "1:2")
+	f.done(qEnc40, "") // A legacy completion with no recorded pick.
+	f.done(qEnc49, "1:3, 2:1")
+	f.done(qEncEpic, "1:0") // The epic awarded the same Power Flux record as the 49 quest.
+	f.know(spBoon, 2, -1)
+	f.know(spPowerJet, 3, -1)
+	f.know(spPowerSurge, 4, -1)
+	f.know(spPowerStream, 5, -1)
+	f.know(spPowerFlux, 6, 2)
+	f.know(spEpic, 7, 3)
+
 	got, box := f.paths(encAnswers...)
-	f.wantMsgs("the paths, Power Jet the quest's", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
-	f.wantMsgs("self power beside the quest's", f.pick(box, 0), "add:700462@3 flag 0",
-		"box:Spell Archivist: There: Limitless Mind written into your book. The path of Expansive Mind is yours.")
-	f.wantBook("self power beside the quest's", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spLimitless, 3))
-
-	_, box = f.paths(encAnswers...)
-	f.wantMsgs("power for others asked", f.pick(box, 1),
-		"box:Spell Archivist: For the path of Power Jet, Limitless Mind leaves your book, and Power Surge enters it.", swapAsked)
-	f.wantMsgs("power for others", f.pick(boxID(f.lastAsk()), 0), "remove:3", "add:700468@3 flag 0", "box:*")
-	f.wantBook("power for others", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3))
-
-	_, box = f.paths(encAnswers...)
+	f.wantMsgs("the paths", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathChange, encAsked)
 	f.wantMsgs("self power asked", f.pick(box, 0),
-		"box:Spell Archivist: For the path of Expansive Mind, Power Surge leaves your book, and Limitless Mind enters it. Power Jet stays in your book: your quests gave it.",
+		"box:Spell Archivist: For the path of Expansive Mind, Power Boon, Power Jet, Power Surge and Power Stream leave your book, and Spacious Mind, Expansive Mind, Limitless Mind and Boundless Mind enter it.",
 		swapAsked)
-	f.wantMsgs("self power", f.pick(boxID(f.lastAsk()), 0), "remove:3", "add:700462@3 flag 0", "box:*")
-	f.wantBook("self power", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spLimitless, 3))
-
-	// a pick not kept: both of the step's options count as the quest's
-	g := newPathRig(t, 45)
-	g.done(qEnc40, "")
-	g.know(spLimitless, 2, -1)
-	g.know(spPowerSurge, 3, -1)
-	_, box = g.paths(encAnswers...)
-	g.wantMsgs("self power, the 40 pick not kept", g.pick(box, 0), "add:700328@4 flag 0",
-		"box:Spell Archivist: There: Expansive Mind written into your book. The path of Expansive Mind is yours.")
-	_, box = g.paths(encAnswers...)
-	g.wantMsgs("power for others asked", g.pick(box, 1),
-		"box:Spell Archivist: For the path of Power Jet, Expansive Mind leaves your book, and Power Jet enters it. Limitless Mind stays in your book: your quests gave it.",
-		swapAsked)
-	g.pick(boxID(g.lastAsk()), 0)
-	g.wantBook("power for others, the 40 pick not kept", "1623@0/0", "6101@1/1", bookRow(spLimitless, 2), bookRow(spPowerSurge, 3), bookRow(spPowerJet, 4))
+	f.pick(boxID(f.lastAsk()), 0)
+	f.wantBook("both epic rewards and the four switched tiers", "1623@0/0", "6101@1/1", "701031@6/2", "991061@7/3",
+		bookRow(spSpacious, 8), bookRow(spExpansive, 9), bookRow(spLimitless, 10), bookRow(spBoundless, 11))
+	_, box = f.paths(encAnswers...)
+	f.pick(box, 1)
+	f.pick(boxID(f.lastAsk()), 0)
+	f.wantBook("switched back without replacing either epic reward", "1623@0/0", "6101@1/1", "701031@6/2", "991061@7/3",
+		bookRow(spBoon, 8), bookRow(spPowerJet, 9), bookRow(spPowerSurge, 10), bookRow(spPowerStream, 11))
 }
 
 func TestPathScrollRespectsTheKnownAndSavedChoice(t *testing.T) {
@@ -364,18 +363,7 @@ func (f *pathRig) fortyNine1366() {
 	}
 }
 
-// Petition 1366 ("Didnt receive 49 Boon spell (pwr to target) upon
-// speaking with Archivist"): with the level 49 reward offering the Boon path's
-// two, he says the path of Power Jet to its 49s, and an enchanter whose book
-// holds Power Jet and Power Surge alone (what he wrote her before) is given
-// Power Stream and Power Flux at once, nothing coming out; a change to self
-// power takes all four out and puts the Mind path's in, and back. A quest's 49
-// pick in the two steps' form ("1:1, 2:1": Infinite Mind, then a weapon) stays
-// through the path of Power Jet. The controls: the old one-step reward stops
-// the path at 40 (TestTheArchivistGivesAPathsSpells); the same pick as it was
-// before petfix166 carried it over ("1:3", the old four's Infinite Mind and
-// the rod) reads as Power Stream's, so Infinite Mind would come out; and the
-// line without the two names leaves them out of the path, the data as now.
+// The Archivist offers the eligible 49 on each of the two paths, even at level 60.
 func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	f := newPathRig(t, 60)
 	f.fortyNine1366()
@@ -384,7 +372,7 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	got, box := f.paths(encAnswers...)
 	f.wantMsgs("the paths at 60", got,
 		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet, Power Surge and Power Stream.",
-		"box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
+		"box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathChange, encAsked)
 	f.wantMsgs("the path of Power Jet to its 49", f.pick(box, 1), "add:701032@4 flag 0",
 		"box:Spell Archivist: There: Power Stream written into your book. The path of Power Jet is yours.")
 	boon := []string{"1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3), bookRow(spPowerStream, 4)}
@@ -405,37 +393,15 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 		"add:700340@2 flag 0", "add:700468@3 flag 0", "add:701032@4 flag 0", "box:*")
 	f.wantBook("power for others again", boon...)
 
-	// a quest's 49 pick, kept in the two steps' form, stays beside the path
-	g := newPathRig(t, 60)
-	g.fortyNine1366()
-	g.done(qEnc49, "1:1, 2:1")
-	g.know(spInfinite, 2, -1)
-	_, box = g.paths(encAnswers...)
-	g.wantMsgs("the path of Power Jet beside the quest's Infinite Mind", g.pick(box, 1),
-		"add:700340@3 flag 0", "add:700468@4 flag 0", "box:*")
-	g.wantBook("beside the quest's Infinite Mind", "1623@0/0", "6101@1/1", bookRow(spInfinite, 2), bookRow(spPowerJet, 3),
-		bookRow(spPowerSurge, 4))
-
-	// the control: that pick as the old one step kept it reads, under the new
-	// options, as Power Stream's, and Infinite Mind is no quest's
-	h := newPathRig(t, 60)
-	h.fortyNine1366()
-	h.done(qEnc49, "1:3")
-	h.know(spInfinite, 2, -1)
-	_, box = h.paths(encAnswers...)
-	h.wantMsgs("the old pick unmapped", h.pick(box, 1),
-		"box:Spell Archivist: For the path of Power Jet, Infinite Mind leaves your book, and Power Jet, Power Surge and Power Stream enter it.",
-		swapAsked)
-
-	// the control: the line without the two names, the options in no line
+	// The reward tags identify level 49 spells even without their legacy names.
 	saved := archivistPathLines[classEnc]
 	t.Cleanup(func() { archivistPathLines[classEnc] = saved })
 	archivistPathLines[classEnc] = [][]string{saved[0], {"Power Jet", "Power Surge", "Power Boon"}}
 	k := newPathRig(t, 60)
 	k.fortyNine1366()
 	got, _ = k.paths(encAnswers...)
-	k.wantMsgs("the line without its 49s", got,
-		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet and Power Surge.",
+	k.wantMsgs("the line inferred from its reward tags", got,
+		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet, Power Surge and Power Stream.",
 		encAsked)
 	archivistPathLines[classEnc] = saved
 }

@@ -201,7 +201,7 @@ func TestRealArchivistChangesEveryClassesPaths(t *testing.T) {
 	got, box = f.paths(enc...)
 	f.wantMsgs("Fujiko's paths", got,
 		"box:Spell Archivist: The path of Expansive Mind: Spacious Mind, Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind. The path of Power Jet: Power Boon, Power Jet, Power Surge, Power Stream and Power Flux.",
-		"box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, "ask#*:"+archivistPathAsk+"|"+strings.Join(enc, "|"))
+		"box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathChange, "ask#*:"+archivistPathAsk+"|"+strings.Join(enc, "|"))
 	f.wantMsgs("Fujiko's path of Power Jet", f.pick(box, 1), "add:700207@3 flag 0", "add:701032@4 flag 0", "add:701031@5 flag 0",
 		"box:Spell Archivist: There: Power Boon, Power Stream and Power Flux written into your book. The path of Power Jet is yours.")
 

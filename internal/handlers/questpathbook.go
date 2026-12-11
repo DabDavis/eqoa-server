@@ -17,8 +17,8 @@ func pathAbilityKey(name string) string {
 	return strings.TrimPrefix(exactKey(name), "ascended ")
 }
 
-// pathBookChoices uses the same catalog and eligibility as quest hand-ins
-// for path spells learned from a scroll or offered by the Spell Archivist.
+// pathBookChoices uses the same catalog and eligibility as quest hand-ins.
+// Scribing also enforces the saved reward choice for that tier.
 func (q *QuestEngine) pathBookChoices(p *entity.Player, tier int) pathBookPolicy {
 	if q == nil || p == nil || p.Class < 0 || p.Class >= len(database.TransferClassSlugs) {
 		return pathBookPolicy{}
@@ -97,11 +97,6 @@ func (q *QuestEngine) pathBookChoicesLocked(p *entity.Player, tier int) pathBook
 			}
 		}
 	}
-	if len(policy.chosen) > 0 {
-		for name, allowed := range policy.eligible {
-			policy.eligible[name] = allowed && policy.chosen[name]
-		}
-	}
 	return policy
 }
 
@@ -117,7 +112,7 @@ func (p pathBookPolicy) scribeRefusal(spell database.SpellName, book []database.
 	if !p.names[name] {
 		return ""
 	}
-	if !p.eligible[name] {
+	if !p.eligible[name] || len(p.chosen) > 0 && !p.chosen[name] {
 		return "That ability is reserved for a different path."
 	}
 	for _, row := range book {

@@ -18,8 +18,8 @@ import (
 // server loads it: Kratas (row 123007) stands nowhere (spawn-only); the Kratas quest (101265) set on its last step and
 // its player brought to the whale bones finishes it, and the trigger "Kratas Rises" raises one Kratas there, a
 // hostile copy of the original at level 57 with his template's hit points (about 200,000); a second player there on
-// the same step waits while he lives (the trigger's lock). His loot tables are his own two "boss kratas" ones, which
-// make him a raid boss; the five jewelcraft recipes load. Skipped without a database.
+// the same step waits while he lives (the trigger's lock). With the lure migration the successful player spends one.
+// His own loot still marks him as a raid boss. Skipped without a database.
 func TestRealKratasRises(t *testing.T) {
 	src := os.Getenv("EQOA_REAL_DB")
 	if src == "" {
@@ -123,6 +123,20 @@ func TestRealKratasRises(t *testing.T) {
 	}
 
 	a, b := mk("Kratasone", 7041, 900041), mk("Kratastwo", 7042, 900042)
+	const lure = 701373
+	requiresLure := reachTakes(qe.cat.byID[101265].Step(4))
+	if requiresLure {
+		for _, c := range []char{a, b} {
+			if _, err := inv.AddCharItem(c.rec.ServerID, lure, 1, 0, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+			items, err := inv.GetCharacterItems(c.rec.ServerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.sess.SetInventoryList(newInvList(items))
+		}
+	}
 	if s, _ := stepOf(a); s != 4 {
 		t.Fatalf("set on step %d, want 4", s)
 	}
@@ -153,18 +167,47 @@ func TestRealKratasRises(t *testing.T) {
 		t.Fatalf("%d Kratas with the second player there, want still 1", n)
 	}
 
+	if requiresLure {
+		for _, check := range []struct {
+			c    char
+			want int
+		}{{a, 0}, {b, 1}} {
+			items, err := inv.GetCharacterItems(check.c.rec.ServerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for _, item := range items {
+				if item.Pattern.PatternID == lure {
+					count += item.StackLeft
+				}
+			}
+			if count != check.want {
+				t.Fatalf("%s has %d lures, want %d", check.c.p.Name, count, check.want)
+			}
+		}
+	}
+
 	rolls, err := inv.NPCLootRolls("Kratas", 57)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]string{}
+	got := map[string]int{}
+	guaranteed := 0
 	for _, r := range rolls {
-		for _, c := range r.Choices {
-			got[r.Table] = c.Item.Pattern.ItemName
+		for i := range r.RollCount() {
+			if r.RollChance(i) == 100 {
+				guaranteed++
+			}
+			if r.RollChance(i) > 0 {
+				for _, c := range r.Choices {
+					got[c.Item.Pattern.ItemName] += c.Weight
+				}
+			}
 		}
 	}
-	if got["boss kratas"] != "Shimmering Seaweed" || got["boss kratas tentacle"] != "Kratas Tentacle" || len(got) != 2 {
-		t.Fatalf("his loot tables: %v", got)
+	if got["Shimmering Seaweed"] == 0 || got["Kratas Tentacle"] == 0 || len(got) != 2 {
+		t.Fatalf("his loot materials: %v", got)
 	}
 	if boss, err := inv.RaidBoss("Kratas"); err != nil || !boss {
 		t.Fatalf("a raid boss: %v %v", boss, err)
@@ -173,7 +216,14 @@ func TestRealKratasRises(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := 8001; id <= 8005; id++ {
+	want := []int{8001, 8002, 8003, 8004, 8005}
+	if _, installed := recipes.Recipe(18001); installed {
+		want = append(want, 18001, 18002, 18003)
+		if got["Shimmering Seaweed"] != got["Kratas Tentacle"] || guaranteed != 1 {
+			t.Fatalf("his combined roll: %v, %d guaranteed rolls", got, guaranteed)
+		}
+	}
+	for _, id := range want {
 		r, ok := recipes.Recipe(id)
 		if !ok || r.Skill != 3 || r.Level != 9 {
 			t.Fatalf("recipe %d: %+v", id, r)

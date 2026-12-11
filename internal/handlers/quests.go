@@ -2503,6 +2503,10 @@ func (q *QuestEngine) checkReach() {
 				continue
 			}
 			if reachTakes(st) {
+				if ev := database.HoldTrigger(st); ev != nil {
+					q.reachAfterSpawnLocked(sess, p, c, qu, cq, st, ev)
+					continue
+				}
 				give := *st
 				give.Kind = database.StepGive
 				if _, ok := q.takeLocked(sess, p, &give); !ok {

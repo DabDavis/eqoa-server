@@ -179,6 +179,8 @@ func (q *QuestEngine) spellsKeptBut(serverID uint32, class int, questID, step in
 func (q *QuestEngine) spellsKeptButLocked(serverID uint32, class int, questID, step int) map[int]bool {
 	out := map[int]bool{}
 	c := q.charLocked(serverID)
+	var scrollNames *spellIndex
+	var hasSpell func(int) bool
 	for id, cq := range q.pathQuestRowsLocked(c) {
 		qu := q.cat.byID[id]
 		if qu == nil || q.pathMirrorLocked(c, qu, cq) {
@@ -198,6 +200,24 @@ func (q *QuestEngine) spellsKeptButLocked(serverID uint32, class int, questID, s
 		for _, o := range pickedOptions(qu, cq, skip) {
 			for _, sp := range o.Reward.Spells {
 				out[sp] = true
+			}
+			if q.cat.pathRewardSlots[id].tier != 20 || q.items == nil || q.spells == nil {
+				continue
+			}
+			for _, it := range o.Reward.Items {
+				pat, err := q.items.GetItemPattern(it.PatternID)
+				if err != nil || pat == nil || !isScroll(pat) {
+					continue
+				}
+				if scrollNames == nil {
+					names, _ := q.spells.SpellNames()
+					scrollNames = newSpellIndex(names)
+					byClass, _ := q.spells.ClassSpellIDs(class)
+					hasSpell = func(id int) bool { return byClass[id] }
+				}
+				if sp, ok := scrollNames.scrollSpell(pat.ItemName, pat.LevelReq, hasSpell); ok {
+					out[sp.SpellID] = true
+				}
 			}
 		}
 	}

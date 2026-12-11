@@ -565,6 +565,8 @@ func (f *rehabFixture) warriorPaths() {
 	f.quest(qL49, "30,40,49/group-5-evil/L49-warrior", "Warlord Honan",
 		choice(fmt.Sprintf("Battlecry=%d:", spBattlecry), fmt.Sprintf("Warcry=%d:", spWarcry)),
 		choice(fmt.Sprintf("The Steelwind=:%d", itSteelwind), fmt.Sprintf("The Foereaver=:%d", itFoereaver)))
+	f.exec(`UPDATE queststeps SET choices=json_set(choices, '$.options[0].for', 'mixed', '$.options[1].for', 'mixed')
+		WHERE questid=? AND step=1`, qL49)
 	f.quest(qEpic, "60/evil-tank/reward-warrior", "Ediopolus", choice(fmt.Sprintf("Jakai's Rallying Cry=%d:", spRally), fmt.Sprintf("Warcry=%d:", spWarcry)))
 	f.quest(qOther, "23-47/23/p1", "Feria Hurkert", fmt.Sprint(spMend))
 	f.done(qL20, "1:0")
@@ -781,12 +783,10 @@ func TestRehabPathSwapRollsBackAllRewardsOnFailure(t *testing.T) {
 	}
 }
 
-// What else gives a spell keeps it in the book: Warcry, which the epic gave
-// as well, stays when the 49's Warcry is changed back for Battlecry; Roar,
-// which a merchant sells as a scroll, stays when the 30's Roar is changed for
-// Pillar of Strength. The control is TestRehabPathChosenAgainOnTheSpot, where
-// no merchant sells Roar and it leaves.
-func TestRehabPathChangeKeepsWhatElseGives(t *testing.T) {
+// An epic spell from the other reward tier stays. If a merchant's scroll
+// would leave two abilities at level 30, the swap is refused without
+// changing the spellbook or the saved pick.
+func TestRehabPathChangePreservesOtherRewardsWithoutAddingADuplicate(t *testing.T) {
 	f := newRehabFixture(t)
 	f.warriorPaths()
 	f.exec(`UPDATE charquests SET picks = '1:1' WHERE serverid = ? AND questid = ?`, f.sid, qL49) // Warcry
@@ -810,12 +810,11 @@ func TestRehabPathChangeKeepsWhatElseGives(t *testing.T) {
 	f.pathsAsked()
 	f.pick(1)
 	m = f.pick(0)
-	if !rehabSays(m, "Pillar of Strength enters it.") || rehabSays(m, "Roar leaves") {
-		t.Fatalf("the question's words: %q", m)
+	if !rehabSays(m, rehabPathBookConflict) {
+		t.Fatalf("the refusal: %q", m)
 	}
-	f.pick(0)
-	if !f.knows(spRoar) || !f.knows(spStrength) {
-		t.Errorf("after: Roar %v Pillar of Strength %v", f.knows(spRoar), f.knows(spStrength))
+	if !f.knows(spRoar) || f.knows(spStrength) || f.picks(qL30) != "1:0" {
+		t.Errorf("after: Roar %v Pillar of Strength %v picks %q", f.knows(spRoar), f.knows(spStrength), f.picks(qL30))
 	}
 }
 

@@ -78,9 +78,7 @@ func TestHomelandPathIsOneClaimAndOneRespec(t *testing.T) {
 
 func TestPathRespecCannotLeaveIneligibleHigherReward(t *testing.T) {
 	f := newPathRewardRig(t)
-	f.exec("UPDATE quests SET source=? WHERE questid=?", "EQOA-Data 30,40,49/group-6-evil/L49-magician (tools/import_quests.py)", qPathReward)
-	f.exec("UPDATE quests SET source=? WHERE questid=?", "EQOA-Data 60/evil-caster/reward-magician (tools/import_quests.py)", qPathEpic)
-	f.qe.ReloadQuests()
+	f.useClassPathSources()
 
 	for _, tier := range []int{qPathReward, qPathEpic} {
 		f.picked(picks3("0", "0", "0")...)

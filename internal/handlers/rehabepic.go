@@ -421,6 +421,9 @@ func (r *Rehab) planEpic(p *entity.Player, pk pathPick, to int) (*epicPlan, stri
 			u.out = append(u.out, entity.CMAbility{Name: e.Pattern.SpellName, SpellID: id})
 		}
 	}
+	if r.quests().pathSwapBookConflict(p, cur.pq.quest.ID, u.in, u.stays) {
+		return nil, rehabPathBookConflict
+	}
 	if displayRun(u.stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}

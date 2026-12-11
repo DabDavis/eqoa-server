@@ -794,6 +794,9 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		u.in = append(u.in, entity.CMAbility{Name: pat.SpellName, SpellID: sp})
 		known[sp] = true
 	}
+	if r.quests().pathSwapBookConflict(p, cur.pq.quest.ID, u.in, u.stays) {
+		return nil, rehabPathBookConflict
+	}
 	if len(u.in) > 0 && displayRun(u.stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}

@@ -112,6 +112,10 @@ func newPathRig(t *testing.T, level int) *pathRig {
 		ability(spMindRush, itWand, "Mind Rush", "Wand of Mystery")))
 	f.quest(qEnc49, "30,40,49/group-2-good/L49-enchanter", choice(
 		ability(spBoundless, itWand, "Boundless Mind", "Mithril Eagle Rod"), ability(spInfinite, itWand, "Infinite Mind", "Mithril Eagle Rod")))
+	if _, err := f.db.Exec(`UPDATE queststeps SET choices=json_set(choices, '$.options[0].for', 'Power Jet, mixed',
+		'$.options[1].for', 'Expansive Mind') WHERE questid=? AND step=1`, qEnc49); err != nil {
+		t.Fatal(err)
+	}
 	f.quest(qEnc30Evil, "30,40,49/group-4-evil/L30-enchanter", choice(
 		ability(spExpansive, itWand, "Expansive Mind", "Deceptive Staff"), ability(spPowerJet, itWand, "Power Jet", "Tainted Crystal Staff")))
 	f.quest(qEnc40Evil, "30,40,49/group-4-evil/L40-enchanter", choice(
@@ -184,21 +188,21 @@ func TestTheArchivistGivesAPathsSpells(t *testing.T) {
 	f.p.Level = 49
 	got, box = f.paths(encAnswers...)
 	f.wantMsgs("the paths at 49", got,
-		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind. The path of Power Jet: Power Jet and Power Surge.",
+		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet and Power Surge.",
 		"box:Spell Archivist: Your book holds the path of Expansive Mind. "+archivistPathOne,
 		encAsked)
-	f.wantMsgs("the same path at 49", f.pick(box, 0), "add:700575@4 flag 0", "add:700618@5 flag 0",
-		"box:Spell Archivist: There: Boundless Mind and Infinite Mind written into your book. The path of Expansive Mind is yours.")
+	f.wantMsgs("the same path at 49 without specialized quest picks", f.pick(box, 0), "add:700575@4 flag 0",
+		"box:Spell Archivist: There: Boundless Mind written into your book. The path of Expansive Mind is yours.")
 	_, box = f.paths(encAnswers...)
 	f.wantMsgs("the same path again", f.pick(box, 0),
 		"box:Spell Archivist: Your book holds the path of Expansive Mind to your level already.")
-	f.wantBook("at 49", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4), bookRow(spInfinite, 5))
+	f.wantBook("at 49", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4))
 
 	_, box = f.paths(encAnswers...)
 	f.p.X += 50
 	f.wantMsgs("out of reach", f.pick(box, 1), "red:You are too far from the Spell Archivist.")
 	f.p.X -= 50
-	f.wantBook("out of reach", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4), bookRow(spInfinite, 5))
+	f.wantBook("out of reach", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4))
 }
 
 // The owner's example: an enchanter of self power who takes power for others
@@ -215,7 +219,7 @@ func TestTheArchivistSwapsTheEnchantersPowerLines(t *testing.T) {
 	if _, err := f.db.Exec(`UPDATE spells SET onHotBar = 1, whereonBar = 2 WHERE serverid = ? AND spellid = ?`, f.p.CharServerID, spLimitless); err != nil {
 		t.Fatal(err)
 	}
-	self := []string{"1623@0/0", "6101@1/1", bookRow(spExpansive, 2), "700462@3/2", bookRow(spBoundless, 4), bookRow(spInfinite, 5)}
+	self := []string{"1623@0/0", "6101@1/1", bookRow(spExpansive, 2), "700462@3/2", bookRow(spBoundless, 4)}
 	f.wantBook("self power", self...)
 
 	ask := func() uint32 {
@@ -223,7 +227,7 @@ func TestTheArchivistSwapsTheEnchantersPowerLines(t *testing.T) {
 		_, box := f.paths(encAnswers...)
 		got := f.pick(box, 1)
 		f.wantMsgs("power for others asked", got,
-			"box:Spell Archivist: For the path of Power Jet, Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind leave your book, and Power Jet and Power Surge enter it.",
+			"box:Spell Archivist: For the path of Power Jet, Expansive Mind, Limitless Mind and Boundless Mind leave your book, and Power Jet and Power Surge enter it.",
 			"ask#*:"+archivistPathAskSwap+"|Yes, change it|No")
 		return boxID(got)
 	}
@@ -232,20 +236,20 @@ func TestTheArchivistSwapsTheEnchantersPowerLines(t *testing.T) {
 
 	box = ask()
 	f.wantMsgs("a close of the question", f.pick(box, 255))
-	f.wantMsgs("power for others", f.pick(box, 0), "remove:2", "remove:3", "remove:4", "remove:5", "add:700340@2 flag 0", "add:700468@3 flag 0",
-		"box:Spell Archivist: It is done: the path of Power Jet is yours now. Out of your book: Expansive Mind, Limitless Mind, Boundless Mind, Infinite Mind. Into it: Power Jet, Power Surge.")
+	f.wantMsgs("power for others", f.pick(box, 0), "remove:2", "remove:3", "remove:4", "add:700340@2 flag 0", "add:700468@3 flag 0",
+		"box:Spell Archivist: It is done: the path of Power Jet is yours now. Out of your book: Expansive Mind, Limitless Mind, Boundless Mind. Into it: Power Jet, Power Surge.")
 	f.wantBook("power for others", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3))
 	f.wantMsgs("an old box", f.pick(box, 0))
 
 	got, box := f.paths(encAnswers...)
 	f.wantMsgs("the paths held", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
 	f.wantMsgs("self power again, asked", f.pick(box, 0),
-		"box:Spell Archivist: For the path of Expansive Mind, Power Jet and Power Surge leave your book, and Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind enter it.",
+		"box:Spell Archivist: For the path of Expansive Mind, Power Jet and Power Surge leave your book, and Expansive Mind, Limitless Mind and Boundless Mind enter it.",
 		swapAsked)
 	f.wantMsgs("self power again", f.pick(boxID(f.lastAsk()), 0), "remove:2", "remove:3",
-		"add:700328@2 flag 0", "add:700462@3 flag 0", "add:700575@4 flag 0", "add:700618@5 flag 0",
-		"box:Spell Archivist: It is done: the path of Expansive Mind is yours now. Out of your book: Power Jet, Power Surge. Into it: Expansive Mind, Limitless Mind, Boundless Mind, Infinite Mind.")
-	f.wantBook("self power again", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4), bookRow(spInfinite, 5))
+		"add:700328@2 flag 0", "add:700462@3 flag 0", "add:700575@4 flag 0",
+		"box:Spell Archivist: It is done: the path of Expansive Mind is yours now. Out of your book: Power Jet, Power Surge. Into it: Expansive Mind, Limitless Mind, Boundless Mind.")
+	f.wantBook("self power again", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4))
 }
 
 // lastAsk is a pretend message holding the box the Archivist asked last, for
@@ -257,8 +261,8 @@ func (f *pathRig) lastAsk() []string {
 }
 
 // What a quest gave stays, whatever path he writes: an enchanter whose level
-// 30 reward was Power Jet (its pick kept) is given the self power path beside
-// it at once (nothing of another path comes out), and Power Jet stays through
+// 30 reward was Power Jet (its pick kept) is given only the unclaimed tier of
+// the self power path, and Power Jet stays through
 // a change to self power and back, said so; only what he wrote comes out. A
 // pick from before picks were kept counts every option of its step as given
 // (the level 40 reward's Limitless Mind and Power Surge both stay). The
@@ -270,22 +274,22 @@ func TestTheArchivistKeepsWhatTheQuestsGave(t *testing.T) {
 	f.know(spPowerJet, 2, -1)
 	got, box := f.paths(encAnswers...)
 	f.wantMsgs("the paths, Power Jet the quest's", got, "box:*", "box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
-	f.wantMsgs("self power beside the quest's", f.pick(box, 0), "add:700328@3 flag 0", "add:700462@4 flag 0",
-		"box:Spell Archivist: There: Expansive Mind and Limitless Mind written into your book. The path of Expansive Mind is yours.")
-	f.wantBook("self power beside the quest's", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spExpansive, 3), bookRow(spLimitless, 4))
+	f.wantMsgs("self power beside the quest's", f.pick(box, 0), "add:700462@3 flag 0",
+		"box:Spell Archivist: There: Limitless Mind written into your book. The path of Expansive Mind is yours.")
+	f.wantBook("self power beside the quest's", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spLimitless, 3))
 
 	_, box = f.paths(encAnswers...)
 	f.wantMsgs("power for others asked", f.pick(box, 1),
-		"box:Spell Archivist: For the path of Power Jet, Expansive Mind and Limitless Mind leave your book, and Power Surge enters it.", swapAsked)
-	f.wantMsgs("power for others", f.pick(boxID(f.lastAsk()), 0), "remove:3", "remove:4", "add:700468@3 flag 0", "box:*")
+		"box:Spell Archivist: For the path of Power Jet, Limitless Mind leaves your book, and Power Surge enters it.", swapAsked)
+	f.wantMsgs("power for others", f.pick(boxID(f.lastAsk()), 0), "remove:3", "add:700468@3 flag 0", "box:*")
 	f.wantBook("power for others", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3))
 
 	_, box = f.paths(encAnswers...)
 	f.wantMsgs("self power asked", f.pick(box, 0),
-		"box:Spell Archivist: For the path of Expansive Mind, Power Surge leaves your book, and Expansive Mind and Limitless Mind enter it. Power Jet stays in your book: your quests gave it.",
+		"box:Spell Archivist: For the path of Expansive Mind, Power Surge leaves your book, and Limitless Mind enters it. Power Jet stays in your book: your quests gave it.",
 		swapAsked)
-	f.wantMsgs("self power", f.pick(boxID(f.lastAsk()), 0), "remove:3", "add:700328@3 flag 0", "add:700462@4 flag 0", "box:*")
-	f.wantBook("self power", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spExpansive, 3), bookRow(spLimitless, 4))
+	f.wantMsgs("self power", f.pick(boxID(f.lastAsk()), 0), "remove:3", "add:700462@3 flag 0", "box:*")
+	f.wantBook("self power", "1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spLimitless, 3))
 
 	// a pick not kept: both of the step's options count as the quest's
 	g := newPathRig(t, 45)
@@ -301,6 +305,29 @@ func TestTheArchivistKeepsWhatTheQuestsGave(t *testing.T) {
 		swapAsked)
 	g.pick(boxID(g.lastAsk()), 0)
 	g.wantBook("power for others, the 40 pick not kept", "1623@0/0", "6101@1/1", bookRow(spLimitless, 2), bookRow(spPowerSurge, 3), bookRow(spPowerJet, 4))
+}
+
+func TestPathScrollRespectsTheKnownAndSavedChoice(t *testing.T) {
+	f := newPathRig(t, 45)
+	jet := database.SpellName{SpellID: spPowerJet, Name: "Power Jet", Level: 30}
+	mind := database.SpellName{SpellID: spExpansive, Name: "Expansive Mind", Level: 30}
+	policy := f.qe.pathBookChoices(f.p, 30)
+	if why := policy.scribeRefusal(mind, nil); why != "" {
+		t.Fatalf("an unclaimed early tier should accept either path: %s", why)
+	}
+	f.know(spPowerJet, 2, -1)
+	book, err := f.spells.GetCharacterSpells(f.p.CharServerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := policy.scribeRefusal(mind, book); why == "" {
+		t.Fatal("a second same-tier scroll was accepted")
+	}
+	f.done(qEnc30, "1:2")
+	policy = f.qe.pathBookChoices(f.p, 30)
+	if policy.scribeRefusal(mind, nil) == "" || policy.scribeRefusal(jet, nil) != "" {
+		t.Fatal("a saved early reward must reserve the ability even before its scroll is scribed")
+	}
 }
 
 // The Boon path's 49s, Power Stream and Power Flux (petition 1366).
@@ -320,8 +347,8 @@ func (f *pathRig) fortyNine1366() {
 		f.t.Fatal(err)
 	}
 	abilities := fmt.Sprintf(`{"ask":"Which ability do you take?","options":[`+
-		`{"answer":"Boundless Mind","says":"Then it is yours.","spells":"%d"},{"answer":"Infinite Mind","says":"Then it is yours.","spells":"%d"},`+
-		`{"answer":"Power Flux","says":"Then it is yours.","spells":"%d"},{"answer":"Power Stream","says":"Then it is yours.","spells":"%d"}]}`,
+		`{"answer":"Boundless Mind","spells":"%d","for":"Power Jet, mixed"},{"answer":"Infinite Mind","spells":"%d","for":"Expansive Mind"},`+
+		`{"answer":"Power Flux","spells":"%d","for":"Power Jet"},{"answer":"Power Stream","spells":"%d","for":"Expansive Mind, mixed"}]}`,
 		spBoundless, spInfinite, spPowerFlux, spPowerStream)
 	weapons := fmt.Sprintf(`{"ask":"Which weapon do you take?","options":[`+
 		`{"answer":"The Glory of Elddar","says":"It is yours.","items":"%d"},{"answer":"The Mithril Eagle Rod","says":"It is yours.","items":"%d"}]}`,
@@ -356,26 +383,26 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	f.know(spPowerSurge, 3, -1)
 	got, box := f.paths(encAnswers...)
 	f.wantMsgs("the paths at 60", got,
-		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind. The path of Power Jet: Power Jet, Power Surge, Power Stream and Power Flux.",
+		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet, Power Surge and Power Stream.",
 		"box:Spell Archivist: Your book holds the path of Power Jet. "+archivistPathOne, encAsked)
-	f.wantMsgs("the path of Power Jet to its 49s", f.pick(box, 1), "add:701032@4 flag 0", "add:701031@5 flag 0",
-		"box:Spell Archivist: There: Power Stream and Power Flux written into your book. The path of Power Jet is yours.")
-	boon := []string{"1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3), bookRow(spPowerStream, 4), bookRow(spPowerFlux, 5)}
+	f.wantMsgs("the path of Power Jet to its 49", f.pick(box, 1), "add:701032@4 flag 0",
+		"box:Spell Archivist: There: Power Stream written into your book. The path of Power Jet is yours.")
+	boon := []string{"1623@0/0", "6101@1/1", bookRow(spPowerJet, 2), bookRow(spPowerSurge, 3), bookRow(spPowerStream, 4)}
 	f.wantBook("the path of Power Jet to its 49s", boon...)
 	_, box = f.paths(encAnswers...)
 	f.wantMsgs("the same path again", f.pick(box, 1), "box:Spell Archivist: Your book holds the path of Power Jet to your level already.")
 
 	_, box = f.paths(encAnswers...)
 	f.wantMsgs("self power asked", f.pick(box, 0),
-		"box:Spell Archivist: For the path of Expansive Mind, Power Jet, Power Surge, Power Stream and Power Flux leave your book, and Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind enter it.",
+		"box:Spell Archivist: For the path of Expansive Mind, Power Jet, Power Surge and Power Stream leave your book, and Expansive Mind, Limitless Mind and Boundless Mind enter it.",
 		swapAsked)
-	f.wantMsgs("self power", f.pick(boxID(f.lastAsk()), 0), "remove:2", "remove:3", "remove:4", "remove:5",
-		"add:700328@2 flag 0", "add:700462@3 flag 0", "add:700575@4 flag 0", "add:700618@5 flag 0", "box:*")
-	f.wantBook("self power", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4), bookRow(spInfinite, 5))
+	f.wantMsgs("self power", f.pick(boxID(f.lastAsk()), 0), "remove:2", "remove:3", "remove:4",
+		"add:700328@2 flag 0", "add:700462@3 flag 0", "add:700575@4 flag 0", "box:*")
+	f.wantBook("self power", "1623@0/0", "6101@1/1", bookRow(spExpansive, 2), bookRow(spLimitless, 3), bookRow(spBoundless, 4))
 	_, box = f.paths(encAnswers...)
 	f.pick(box, 1)
-	f.wantMsgs("power for others again", f.pick(boxID(f.lastAsk()), 0), "remove:2", "remove:3", "remove:4", "remove:5",
-		"add:700340@2 flag 0", "add:700468@3 flag 0", "add:701032@4 flag 0", "add:701031@5 flag 0", "box:*")
+	f.wantMsgs("power for others again", f.pick(boxID(f.lastAsk()), 0), "remove:2", "remove:3", "remove:4",
+		"add:700340@2 flag 0", "add:700468@3 flag 0", "add:701032@4 flag 0", "box:*")
 	f.wantBook("power for others again", boon...)
 
 	// a quest's 49 pick, kept in the two steps' form, stays beside the path
@@ -385,9 +412,9 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	g.know(spInfinite, 2, -1)
 	_, box = g.paths(encAnswers...)
 	g.wantMsgs("the path of Power Jet beside the quest's Infinite Mind", g.pick(box, 1),
-		"add:700340@3 flag 0", "add:700468@4 flag 0", "add:701032@5 flag 0", "add:701031@6 flag 0", "box:*")
+		"add:700340@3 flag 0", "add:700468@4 flag 0", "box:*")
 	g.wantBook("beside the quest's Infinite Mind", "1623@0/0", "6101@1/1", bookRow(spInfinite, 2), bookRow(spPowerJet, 3),
-		bookRow(spPowerSurge, 4), bookRow(spPowerStream, 5), bookRow(spPowerFlux, 6))
+		bookRow(spPowerSurge, 4))
 
 	// the control: that pick as the old one step kept it reads, under the new
 	// options, as Power Stream's, and Infinite Mind is no quest's
@@ -397,7 +424,7 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	h.know(spInfinite, 2, -1)
 	_, box = h.paths(encAnswers...)
 	h.wantMsgs("the old pick unmapped", h.pick(box, 1),
-		"box:Spell Archivist: For the path of Power Jet, Infinite Mind leaves your book, and Power Jet, Power Surge, Power Stream and Power Flux enter it.",
+		"box:Spell Archivist: For the path of Power Jet, Infinite Mind leaves your book, and Power Jet, Power Surge and Power Stream enter it.",
 		swapAsked)
 
 	// the control: the line without the two names, the options in no line
@@ -408,7 +435,7 @@ func TestTheArchivistWritesTheBoonPathsFortyNines(t *testing.T) {
 	k.fortyNine1366()
 	got, _ = k.paths(encAnswers...)
 	k.wantMsgs("the line without its 49s", got,
-		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind, Boundless Mind and Infinite Mind. The path of Power Jet: Power Jet and Power Surge.",
+		"box:Spell Archivist: The path of Expansive Mind: Expansive Mind, Limitless Mind and Boundless Mind. The path of Power Jet: Power Jet and Power Surge.",
 		encAsked)
 	archivistPathLines[classEnc] = saved
 }
@@ -572,7 +599,7 @@ func TestTheArchivistsPathIsTheOneOffered(t *testing.T) {
 	f.wantMsgs("the old question", f.pick(box, 0), "box:Spell Archivist: "+archivistPathsChanged)
 	f.wantBook("the old question", "1623@0/0", "6101@1/1")
 	got, _ := f.paths("The path of Boundless Mind", archivistPathNeither)
-	f.wantMsgs("asked again", got, "box:Spell Archivist: The path of Boundless Mind: Boundless Mind and Infinite Mind.",
+	f.wantMsgs("asked again", got, "box:Spell Archivist: The path of Boundless Mind: Boundless Mind.",
 		"ask#*:"+archivistPathAsk+"|The path of Boundless Mind|"+archivistPathNeither)
 }
 

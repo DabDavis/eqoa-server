@@ -1931,6 +1931,10 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 					choices = append(choices, questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer})
 				}
 			}
+			if len(choices) == 0 {
+				q.tellLocked(c, sess, st.Target, "There is no path ability configured for your choices here. Please ask a GM.")
+				return
+			}
 			q.askLocked(sess, c, st.Target, words, questAskChoice, choices)
 			return
 		}
@@ -1946,11 +1950,18 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			log.Printf("Quests: %s picked %q at %q step %d: the step stays", p.Name, opt.Answer, qu.Name, st.Step)
 			return
 		}
-		// another path than the one the Spell Archivist wrote: the step stays to do (questpathpick.go)
-		if line, refused := q.pathPickRefusedLocked(p, opt); refused {
-			q.tellLocked(c, sess, st.Target, fmt.Sprintf(questPathHeld, line))
-			log.Printf("Quests: %s picked %q at %q step %d: the book holds the archivist's path of %q", p.Name, opt.Answer, qu.Name, st.Step, line)
-			return
+		if q.cat.pathRewardSlots[qu.ID].tier != 0 {
+			if q.pathRewardBookConflictLocked(p, qu, opt) {
+				q.tellLocked(c, sess, st.Target, "You already know another path ability for this level. Exchange it before taking this reward.")
+				return
+			}
+		} else {
+			// Preserve the Archivist check on other quest choices.
+			if line, refused := q.pathPickRefusedLocked(p, opt); refused {
+				q.tellLocked(c, sess, st.Target, fmt.Sprintf(questPathHeld, line))
+				log.Printf("Quests: %s picked %q at %q step %d: the book holds the archivist's path of %q", p.Name, opt.Answer, qu.Name, st.Step, line)
+				return
+			}
 		}
 		// a bribe the player cannot pay: the step stays to do
 		if opt.Cost > 0 && p.Tunar < opt.Cost {

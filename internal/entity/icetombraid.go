@@ -191,6 +191,7 @@ func (w *World) icetombRaidTakesLocked(in *dungeonInst, b *NPC, damage int, now 
 		return damage
 	}
 	w.icetombStopKingLocked(f, b, now)
+	w.icetombClearBreathLocked(in)
 	r.marks, f.kit.brandImpact = nil, time.Time{}
 	f.homeBy = now.Add(time.Duration(float64(distXZ(b.X, b.Z, b.SpawnX, b.SpawnZ)/b.chaseSpeed())*float64(time.Second)) + mythicRunSpare)
 	w.icetombKitTellLocked(in, b.Name+" retreats to his throne as frost gathers around him!")

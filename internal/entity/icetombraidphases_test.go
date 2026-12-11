@@ -64,6 +64,88 @@ func TestIcetombQueenHealingWindowAndThreat(t *testing.T) {
 	}
 }
 
+func TestIcetombRaidAoEsStartAtNinetyFivePercent(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 5)
+	w, f := r.w, in.icetomb
+	tank := r.ps[0]
+	for _, p := range r.ps {
+		p.X, p.Y, p.Z = b.X, b.Y, b.Z+50
+	}
+	w.addThreatLocked(b, tank.ServerID, 50)
+	w.stepIcetombRaidKitLocked(in, b, r.now)
+	first := r.now.Add(mythicBreathFirst)
+	b.HP = icetombHP(b, 95) + 1
+	w.stepIcetombRaidKitLocked(in, b, first)
+	if f.kit.beamSet || f.kit.brandArmed || !f.kit.brandImpact.IsZero() {
+		t.Fatal("a raid AoE started above 95%")
+	}
+
+	b.HP--
+	w.stepIcetombRaidKitLocked(in, b, first)
+	if !f.kit.beamSet || f.raid.breathTarget == 0 ||
+		!f.kit.breathImpact.Equal(first.Add(icetombFinalBreathWarn)) || !f.kit.brandArmed {
+		t.Fatal("the pointed breath and opening marks did not activate at 95%")
+	}
+	w.stepIcetombRaidKitLocked(in, b, first.Add(mythicBrandFirst))
+	if len(f.raid.marks) != 1 || f.raid.marks[0].id == tank.ServerID {
+		t.Fatalf("expected one opening mark outside the tank, got %v", f.raid.marks)
+	}
+	mark := f.raid.marks[0]
+	marked := w.Players[mark.id]
+	marked.X += 14
+	w.stepIcetombRaidKitLocked(in, b, f.kit.brandImpact)
+	if pools := f.kit.pools; len(pools) != 1 || pools[0].x != marked.X || pools[0].z != marked.Z {
+		t.Fatal("the opening ring did not drop at the marked player's new position")
+	}
+
+	next := f.kit.nextBreath
+	w.stepIcetombRaidKitLocked(in, b, next)
+	anchor := f.raid.breathTarget
+	if anchor == 0 {
+		t.Fatal("the opening breath did not repeat")
+	}
+	b.HP -= w.icetombRaidTakesLocked(in, b, b.MaxHP, next)
+	if f.raid.stage != icetombReturnWest || f.kit.beamSet || f.raid.breathTarget != 0 || w.NPCs[anchor] != nil {
+		t.Fatal("the 70% shield gate did not cancel the opening breath")
+	}
+}
+
+func TestIcetombRaidMarkCountsByPhase(t *testing.T) {
+	cases := []struct {
+		name  string
+		stage icetombRaidPhase
+		count int
+	}{
+		{"west shield", icetombShieldWest, 0},
+		{"between shields", icetombBetween, 2},
+		{"east shield", icetombShieldEast, 0},
+		{"Queen", icetombQueenFight, 2},
+		{"final", icetombFinal, 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, in, b := icetombRaidRig(t, 5)
+			w, f := r.w, in.icetomb
+			tank := r.ps[0].ServerID
+			w.addThreatLocked(b, tank, 50)
+			f.raid.stage, f.raid.tank = tc.stage, tank
+			b.HP = icetombHP(b, 70)
+			w.stepIcetombRaidKitLocked(in, b, r.now)
+			w.stepIcetombRaidKitLocked(in, b, r.now.Add(mythicBrandFirst))
+			if len(f.raid.marks) != tc.count {
+				t.Fatalf("marked %d players, want %d", len(f.raid.marks), tc.count)
+			}
+			seen := map[EntityID]bool{tank: true}
+			for _, mark := range f.raid.marks {
+				if seen[mark.id] {
+					t.Fatalf("duplicate or tank marked: %d", mark.id)
+				}
+				seen[mark.id] = true
+			}
+		})
+	}
+}
+
 func TestIcetombMarkTargetsAndFinalDirection(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 5)
 	w, f := r.w, in.icetomb

@@ -168,6 +168,7 @@ func (w *World) petMemberHealLocked(ps *petState, c *petCast, n int) {
 		if c.a.HealPct > 0 {
 			n = petShareAmount(top, c.a.HealPct)
 		}
+		w.healHateLocked(pet.ServerID, p.ServerID, n)
 		worth := n // told whole: what the heal was worth (cast.go's healLocked, petition 2016)
 		if n = min(n, top-p.HP); n <= 0 {
 			return
@@ -195,6 +196,7 @@ func (w *World) petMemberHealLocked(ps *petState, c *petCast, n int) {
 		if c.a.HealPct > 0 {
 			n = petShareAmount(t.MaxHP, c.a.HealPct)
 		}
+		w.healHateLocked(pet.ServerID, t.ServerID, n)
 		worth := n
 		if n = min(n, t.MaxHP-t.HP); n <= 0 {
 			return

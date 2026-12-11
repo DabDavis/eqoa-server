@@ -47,7 +47,7 @@ func (h *holdRig) tick(dps int) {
 	h.w.updateAggro(h.npc, h.dps.ServerID, dps)
 	h.w.updateAggro(h.npc, h.tank.ServerID, 500)
 	if h.clock.Sub(h.t0)/time.Second%3 == 0 {
-		h.w.healHateLocked(h.healer, h.tank, 1500, 1500)
+		h.w.healHateLocked(h.healer.ServerID, h.tank.ServerID, 1500)
 	}
 }
 

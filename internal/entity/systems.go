@@ -479,15 +479,20 @@ func (w *World) regenSystem(now time.Time) {
 		// HoT and PoT, in a fight or out of one (regen.go); a spell's price
 		// over time may take the last hit point (the Lich form's)
 		hp, power := p.HP, p.Power
-		if p.regenTickFood(w.foodHeldLocked(p, now)) { // food heals nothing in a fight (foodfight.go)
+		foodHeld := w.foodHeldLocked(p, now)
+		if p.regenTickFood(foodHeld) { // food heals nothing in a fight (foodfight.go)
 			dead = append(dead, p)
 			continue
 		}
 		// a spell's HoT stat, its part alone (hotfigures.go), counted on the
 		// meter as far as the tick restored; its PoT stat's power the same
 		// (dpsheal.go)
+		w.statHoTHateLocked(p.ServerID, p.Effects)
 		w.dpsWorthLocked(p.HP-hp, func() { w.tellPlayerStatHoTLocked(p) })
 		w.dpsStatPoTLocked(p.Effects, p.ServerID, p.Power-power)
+		if !foodHeld {
+			w.healHateLocked(p.ServerID, p.ServerID, mealHoT(p.Effects))
+		}
 		w.tellPlayerMealHoTLocked(p) // a meal's and a drink's (hotfigures.go, petition 2688)
 	}
 	for _, p := range dead {

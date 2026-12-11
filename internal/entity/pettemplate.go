@@ -408,7 +408,9 @@ func (ps *petState) petSharePickLocked(f *templateFight, now time.Time) int {
 // spell's, else a heal's), the owner told over the pet as a tap's heal is.
 func (w *World) petShareHealLocked(ps *petState, a *templateAbility, now time.Time) {
 	pet := ps.npc
-	n := min(petShareAmount(pet.MaxHP, a.HealPct), pet.MaxHP-pet.HP)
+	amount := petShareAmount(pet.MaxHP, a.HealPct)
+	w.healHateLocked(pet.ServerID, pet.ServerID, amount)
+	n := min(amount, pet.MaxHP-pet.HP)
 	if n <= 0 {
 		return
 	}
@@ -1118,6 +1120,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		}
 		w.petSplashLocked(ps, t, c, a, now) // an area spell's others (before the target's hit, which may kill it)
 		w.petDamageLocked(ps, t, taken, now, numberSpell)
+		w.healHateLocked(pet.ServerID, pet.ServerID, drained)
 		if drained > 0 && pet.HP < pet.MaxHP {
 			n := min(drained, pet.MaxHP-pet.HP)
 			pet.HP += n
@@ -1166,12 +1169,16 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 			if a.HealPct > 0 {
 				n = petShareAmount(o.MaxHPNow(), a.HealPct)
 			}
-			if n <= 0 || o.IsDead() || o.HP >= o.MaxHPNow() {
+			if n <= 0 || o.IsDead() {
 				return
 			}
 			if !w.npcSeesLocked(pet, o.World, o.X, o.Y, o.Z) {
 				// gone out of its sight as it cast: spared, as a player's heal (sight.go)
 				log.Printf("LoS: %s's %q spares its owner with %q, out of its sight", o.Name, pet.Name, c.spell.Name)
+				return
+			}
+			w.healHateLocked(pet.ServerID, o.ServerID, n)
+			if o.HP >= o.MaxHPNow() {
 				return
 			}
 			worth := n // told whole: what the heal was worth (cast.go's healLocked, petition 2016)
@@ -1190,6 +1197,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		if a.HealPct > 0 {
 			n = petShareAmount(pet.MaxHP, a.HealPct)
 		}
+		w.healHateLocked(pet.ServerID, pet.ServerID, n)
 		if worth := n; worth > 0 && pet.HP < pet.MaxHP {
 			n = min(n, pet.MaxHP-pet.HP)
 			pet.HP += n
@@ -1238,7 +1246,9 @@ func (w *World) petBuffItselfLocked(ps *petState, s *CastSpell, now time.Time) {
 	}
 	for _, e := range s.Def.Effects {
 		if e.Kind == EffectHP && !e.Self {
-			if n := spellAmount(e, o); n > 0 && pet.HP < pet.MaxHP {
+			n := spellAmount(e, o)
+			w.healHateLocked(pet.ServerID, pet.ServerID, n)
+			if n > 0 && pet.HP < pet.MaxHP {
 				n = min(n, pet.MaxHP-pet.HP)
 				pet.HP += n
 				w.tellPetHealLocked(ps, n)

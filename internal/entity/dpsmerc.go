@@ -278,7 +278,11 @@ func (w *World) mercDrainHPLocked(ms *mercState, s *CastSpell, e SpellEffect, n 
 	defer w.dpsBySetLocked(m.ServerID)()
 	kind := numberHeal.byMerc()
 	healNPC := func(o *NPC) {
-		if o.Dead || o.HP >= o.MaxHP {
+		if o.Dead {
+			return
+		}
+		w.healHateLocked(m.ServerID, o.ServerID, n)
+		if o.HP >= o.MaxHP {
 			return
 		}
 		was := o.HP

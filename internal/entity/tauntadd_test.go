@@ -248,7 +248,7 @@ func TestTauntAddLeavesOtherHateAlone(t *testing.T) {
 		// a heal's hate on a creature fighting the one healed
 		r, npc, other := addRig(t, 13, add)
 		r.w.mu.Lock()
-		r.w.healHateLocked(r.p, r.w.Players[other], 400, 400)
+		r.w.healHateLocked(r.p.ServerID, r.w.Players[other].ServerID, 400)
 		r.w.mu.Unlock()
 		got[1] = npc.Threats[r.p.ServerID]
 		// a hate cutter

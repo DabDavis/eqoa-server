@@ -1108,6 +1108,7 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// Offer the bug report key and note (bugreport.go): vanilla shows F3 and
 	// sends its note with each petition, a PS2 ignores it
 	SendBugReportOffer(sess)
+	queueReliable(sess, protocol.OpcodeRepairAll, build(protocol.OpcodeRepairAll, 2, nil))
 	// and to take its crash reports (crashreport.go): vanilla sends the one it
 	// kept of its last crash, a PS2 ignores it
 	SendCrashReportOffer(sess)

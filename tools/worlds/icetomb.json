@@ -52,6 +52,7 @@
           "queen_route": [[8916, 55.906, 4036], [8916, 52.156, 4050], [8916, 32.156, 4080], [8913, 33.281, 4113]],
           "ramp_seal": [8916, 56, 4049],
           "ramp_seal_scale": 3.8,
+          "ramp_seal_art": {"model": 3891934721, "position": [8916.25, 55.96875, 4054.25], "scale": 1},
           "sacrifice_model": 1687026705,
           "corner_model": 1266464368,
           "sacrifice_hp": 25000,

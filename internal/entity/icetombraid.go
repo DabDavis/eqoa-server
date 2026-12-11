@@ -25,6 +25,7 @@ type IcetombRaid struct {
 	QueenRoute         [][3]float32              `json:"queen_route"`
 	RampSeal           [3]float32                `json:"ramp_seal"`
 	RampScale          float32                   `json:"ramp_seal_scale"`
+	RampArt            *IcetombRampArt           `json:"ramp_seal_art,omitempty"`
 	SacrificeModel     uint32                    `json:"sacrifice_model"`
 	CornerModel        uint32                    `json:"corner_model"`
 	SacrificeHP        int                       `json:"sacrifice_hp"`
@@ -32,6 +33,12 @@ type IcetombRaid struct {
 	CornerMeleePct     int                       `json:"corner_melee_pct"`
 	QueenHP            int                       `json:"queen_hp"`
 	FinalBreathBase    int                       `json:"final_breath_pre_resist_per_second"`
+}
+
+type IcetombRampArt struct {
+	Model    uint32     `json:"model"`
+	Position [3]float32 `json:"position"`
+	Scale    float32    `json:"scale"`
 }
 
 type IcetombRelicItem struct {
@@ -49,6 +56,12 @@ func (c *IcetombRaid) valid() bool {
 		return false
 	}
 	points := [][][3]float32{c.Chests[:], c.Corners[:], c.QueenRoute, {c.RampSeal}}
+	if c.RampArt != nil {
+		if c.RampArt.Model == 0 || c.RampArt.Model == BlockerBody || c.RampArt.Scale <= 0 {
+			return false
+		}
+		points = append(points, [][3]float32{c.RampArt.Position})
+	}
 	if c.RoomSeals != nil {
 		points = append(points, c.RoomSeals[:])
 	}
@@ -210,10 +223,14 @@ func (w *World) icetombSealRampLocked(in *dungeonInst) {
 	if f.raid.ramp != 0 {
 		return
 	}
-	p := c.RampSeal
-	f.raid.ramp = w.icetombRaidSpawnLocked(in, "Ice Seal", p, BlockerBody, c.RampScale, 1, true).ServerID
-	p[1] -= 3
-	n := w.icetombRaidSpawnLocked(in, "Ice Seal", p, f.config.SealModel, c.RampScale, 1, true)
+	f.raid.ramp = w.icetombRaidSpawnLocked(in, "Ice Seal", c.RampSeal, BlockerBody, c.RampScale, 1, true).ServerID
+	// The visible cover spans the opening at deck height. The movement gate is separate.
+	art := IcetombRampArt{Model: f.config.SealModel, Position: c.RampSeal, Scale: c.RampScale}
+	art.Position[1] -= 3
+	if c.RampArt != nil {
+		art = *c.RampArt
+	}
+	n := w.icetombRaidSpawnLocked(in, "Ice Seal", art.Position, art.Model, art.Scale, 1, true)
 	n.NoSelect = true
 	f.raid.rampArt = n.ServerID
 }

@@ -19,7 +19,13 @@ import (
 // Which creatures: a monster whose kit its spawn rolls (heldgear.go's
 // armSpawnLocked). Every other keeps the look it has: its look is hard coded
 // (a named one, a loot profile's, a town guard, a rare, an NPC, a pet, a copy, a
-// dungeon's creature), or it holds nothing (a wolf never waves a sword).
+// dungeon's creature). And, since 2026-12-11 (Garrak, ticket 4406: "requires something to have been
+// set there in that slot as equippable in the base NPC definition for it to appear there. It should
+// be equipped for that respawn regardless"), one whose row leaves a hand empty (heldOpenLocked), a
+// named one's too when its row holds nothing at all: on a body that holds items on the disc
+// (BodySwings' Holds), never wildlife (a wolf never waves a sword). Those are tens of thousands, so
+// at a start they are asked for only as a player comes near (askSpawnLootNear), and a roll that
+// shows nothing is let go: their corpse rolls it again by the same dice.
 //
 // When: at each such spawn (ArmNPCs at the start, respawnNPCLocked after a
 // death) it asks for its spawn's loot (askSpawnLootLocked). The roll reads the
@@ -38,7 +44,8 @@ import (
 // weapon, a two-hander freeing the other hand and the arm; the secondary a
 // one-handed weapon, or a bow of its kit's kind where its kit's is a bow; the
 // arm a shield. A hand keeps its kit's attack type, the swing its body is known
-// to have on a PS2; only the model changes, as an item's look. A hand the loot
+// to have on a PS2 (a one-handed slash's for a hand its row holds nothing in, as any
+// unlisted weapon's: npcHandTypes); only the model changes, as an item's look. A hand the loot
 // fills nothing of shows what its kit's roll gave it (heldgear.go): the
 // creature's look as it was. A creature that shows a piece swings as one that
 // carries one (rounds.go reads what it carries), as with its kit's.
@@ -63,7 +70,17 @@ type SpawnLootRoll func(npc *NPC) SpawnLoot
 const spawnLootHold = time.Second
 
 // spawnLootBatch is how many asks the roller takes at a time.
-const spawnLootBatch = 64
+const spawnLootBatch = 8
+
+// spawnLootSaid is how many rolls in a row are said in the log.
+const spawnLootSaid = 64
+
+// spawnLootNear is how near a player a creature with an empty hand asks for its loot, and
+// spawnLootLook how often the roller looks for them.
+const (
+	spawnLootNear = 400
+	spawnLootLook = 2 * time.Second
+)
 
 // spawnLootAsk is a creature's ask for this spawn's loot, kept on it (NPC's
 // lootAsk): one made anew or asked again answers to no older roll.
@@ -133,10 +150,14 @@ func (w *World) RunSpawnLoot(roll SpawnLootRoll, stop <-chan struct{}) {
 	}()
 	// a run of many (a start's every monster) is said once in the log, as it ends
 	rolled, since := 0, time.Now()
+	look := time.NewTicker(spawnLootLook)
+	defer look.Stop()
 	for {
 		select {
 		case <-stop:
 			return
+		case <-look.C:
+			w.askSpawnLootNear()
 		default:
 		}
 		if n := w.rollSpawnLoot(roll, spawnLootBatch); n > 0 {
@@ -146,7 +167,7 @@ func (w *World) RunSpawnLoot(roll SpawnLootRoll, stop <-chan struct{}) {
 			rolled += n
 			continue // more may wait
 		}
-		if rolled >= spawnLootBatch {
+		if rolled >= spawnLootSaid {
 			log.Printf("Loot: rolled %d spawns' loot for their looks in %v", rolled, time.Since(since).Round(time.Millisecond))
 		}
 		rolled = 0
@@ -154,8 +175,61 @@ func (w *World) RunSpawnLoot(roll SpawnLootRoll, stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-wake:
+		case <-look.C:
+			w.askSpawnLootNear()
 		}
 	}
+}
+
+// askSpawnLootNear asks for the loot of each creature near a player whose hands its row leaves
+// empty and whose spawn has not asked (the file's doc).
+func (w *World) askSpawnLootNear() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range w.Players {
+		for _, id := range w.SpatialIndex.QueryRadius(p.X, p.Z, spawnLootNear) {
+			npc := w.NPCs[id]
+			if npc != nil && npc.lootAsk == nil && !npc.Dead && npc.World == p.World && w.heldOpenLocked(npc) != 0 {
+				w.askSpawnLootLocked(npc, false)
+			}
+		}
+	}
+}
+
+// heldOpenLocked is the hands npc's row holds nothing in that its spawn's loot may fill (the file's
+// doc). Must be called with the lock held.
+func (w *World) heldOpenLocked(npc *NPC) uint8 {
+	open := (heldPrimary | heldSecondary | heldShield) &^ npc.kitPieces()
+	if open == 0 || !npc.bodyHolds() {
+		return 0
+	}
+	r := w.heldRulesLocked()
+	if w.heldExemptLocked(npc, r) || npc.kit.any() && w.heldFixedLocked(npc, r) {
+		return 0
+	}
+	if _, wild := w.wildlifeLocked(npc); wild {
+		return 0
+	}
+	switch npc.kit.PrimaryType {
+	case 2, 4, 6: // both hands on its own
+		return 0
+	}
+	return open
+}
+
+// bodyHolds reports npc's body one that holds items, off the disc (critswing.go).
+func (n *NPC) bodyHolds() bool {
+	m := bodySwings.Load()
+	return m != nil && (*m)[uint32(n.ModelID)].Holds
+}
+
+// lootHandType is the attack type of a hand that shows a piece of loot: its kit's, or a one-handed
+// slash's where its kit holds nothing.
+func lootHandType(kit int, t byte) byte {
+	if kit == 0 {
+		return 1
+	}
+	return t
 }
 
 // spawnLootJob is one ask the roller took: the creature, its ask and its copy.
@@ -212,6 +286,9 @@ func (w *World) rollSpawnLoot(roll SpawnLootRoll, limit int) int {
 		j.ask.loot = &loot
 		if !npc.Dead {
 			w.showSpawnLootLocked(npc, loot.Items)
+			if npc.lootShown == 0 && !npc.kit.any() {
+				j.ask.loot = nil // nothing to show: its corpse rolls the same
+			}
 		}
 		if j.ask.held && npc.HiddenUntil.Equal(j.ask.hold) {
 			npc.HiddenUntil = j.ask.before // in view now, as it would have been
@@ -245,6 +322,7 @@ func (w *World) showSpawnLootLocked(npc *NPC, items []database.CharInventoryEntr
 	if !npc.carriesOfKit() {
 		return // something else set its hands (a pet's look): not the loot's
 	}
+	mine := npc.kitPieces() | w.heldOpenLocked(npc)
 	under := npc.unarmed() // its kit's roll's empty hands, put back when the loot is put away
 	defer func() { npc.lootWithout = under & npc.lootShown }()
 	used := make([]bool, len(items))
@@ -258,9 +336,10 @@ func (w *World) showSpawnLootLocked(npc *NPC, items []database.CharInventoryEntr
 		return nil
 	}
 	twoHanded := false
-	if npc.kit.Primary != 0 {
-		if p := pick(func(p *database.ItemPatternRecord) bool { return lootHandFits(p, npc.kit.PrimaryType, true) }); p != nil {
-			npc.PrimaryWeapon, npc.PrimaryType = heldModel(p), npc.kit.PrimaryType
+	if mine&heldPrimary != 0 {
+		t := lootHandType(npc.kit.Primary, npc.kit.PrimaryType)
+		if p := pick(func(p *database.ItemPatternRecord) bool { return lootHandFits(p, t, true) }); p != nil {
+			npc.PrimaryWeapon, npc.PrimaryType = heldModel(p), t
 			npc.lootShown |= heldPrimary
 			twoHanded = p.EquipSlot == database.ItemSlotTwoHand
 		}
@@ -277,13 +356,14 @@ func (w *World) showSpawnLootLocked(npc *NPC, items []database.CharInventoryEntr
 		}
 		return
 	}
-	if npc.kit.Secondary != 0 {
-		if p := pick(func(p *database.ItemPatternRecord) bool { return lootHandFits(p, npc.kit.SecondaryType, false) }); p != nil {
-			npc.SecondaryWeapon, npc.SecondaryType = heldModel(p), npc.kit.SecondaryType
+	if mine&heldSecondary != 0 {
+		t := lootHandType(npc.kit.Secondary, npc.kit.SecondaryType)
+		if p := pick(func(p *database.ItemPatternRecord) bool { return lootHandFits(p, t, false) }); p != nil {
+			npc.SecondaryWeapon, npc.SecondaryType = heldModel(p), t
 			npc.lootShown |= heldSecondary
 		}
 	}
-	if npc.kit.Shield != 0 {
+	if mine&heldShield != 0 && (npc.kit.Shield != 0 || npc.SecondaryWeapon == 0) {
 		if p := pick(func(p *database.ItemPatternRecord) bool { return p.EquipSlot == database.ItemSlotShield }); p != nil {
 			npc.Shield = heldModel(p)
 			npc.lootShown |= heldShield
@@ -349,8 +429,7 @@ func (n *NPC) keptLootLook() *KeptLootLook {
 }
 
 // restoreLootLook shows on npc what a keep restart's file says its hands showed
-// of its loot, each hand its kit's attack type, a hand its kit holds nothing in
-// left alone; unarmed is the file's Unarmed (what its kit's roll left empty).
+// of its loot, each hand its kit's attack type (lootHandType's where it holds nothing); unarmed is the file's Unarmed (what its kit's roll left empty).
 func (n *NPC) restoreLootLook(k *KeptLootLook, unarmed uint8) bool {
 	if k == nil || k.Hands == 0 {
 		return false
@@ -359,15 +438,18 @@ func (n *NPC) restoreLootLook(k *KeptLootLook, unarmed uint8) bool {
 	if !n.carriesOfKit() {
 		return false
 	}
-	hand := k.Hands & n.kitPieces()
+	hand := k.Hands
+	if !n.bodyHolds() {
+		hand &= n.kitPieces()
+	}
 	if hand&heldPrimary != 0 {
-		n.PrimaryWeapon, n.PrimaryType = k.Models[0], n.kit.PrimaryType
+		n.PrimaryWeapon, n.PrimaryType = k.Models[0], lootHandType(n.kit.Primary, n.kit.PrimaryType)
 		if k.Models[0] == 0 {
 			n.PrimaryType = 0
 		}
 	}
 	if hand&heldSecondary != 0 {
-		n.SecondaryWeapon, n.SecondaryType = k.Models[1], n.kit.SecondaryType
+		n.SecondaryWeapon, n.SecondaryType = k.Models[1], lootHandType(n.kit.Secondary, n.kit.SecondaryType)
 		if k.Models[1] == 0 {
 			n.SecondaryType = 0
 		}

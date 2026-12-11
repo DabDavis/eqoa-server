@@ -252,26 +252,47 @@ func (n *NPC) carryKit(without uint8) {
 // file's doc), and the chances it rolls at otherwise. Must be called with the
 // lock held.
 func (w *World) heldKeepsWholeLocked(npc *NPC, r HeldGearRules) (bool, HeldChance) {
-	if !r.On || npc.Owner != 0 || npc.Charm != nil || npc.Temporary || npc.SpawnOnly || npc.Dummy != NotDummy ||
-		npc.isMerc() || npc.isFamiliar() || npc.isTotem() || npc.isMercPet() || npc.isMonkey() || npc.DuelSpawn() || npc.Summoned() ||
-		npc.NPCType&0x80 != 0 || npc.NoSelect || IsDungeonWorld(npc.World) {
+	if w.heldNeverLocked(npc, r) {
 		return true, HeldChance{}
 	}
-	key := database.NPCClassKey(npc.Name)
-	if c, ok := r.Names[key]; ok {
+	if c, ok := r.Names[database.NPCClassKey(npc.Name)]; ok {
 		return false, c
 	}
-	if r.Profiles[key] || w.townGuardLocked(npc) || w.rareKindChangedLocked(npc) || w.heldNamedLocked(npc, r) {
+	if w.heldExemptLocked(npc, r) || w.heldFixedLocked(npc, r) {
 		return true, HeldChance{}
+	}
+	return false, r.Default
+}
+
+// heldNeverLocked reports one that is no monster of the world's rows. Must be called with the lock
+// held.
+func (w *World) heldNeverLocked(npc *NPC, r HeldGearRules) bool {
+	return !r.On || npc.Owner != 0 || npc.Charm != nil || npc.Temporary || npc.SpawnOnly || npc.Dummy != NotDummy ||
+		npc.isMerc() || npc.isFamiliar() || npc.isTotem() || npc.isMercPet() || npc.isMonkey() || npc.DuelSpawn() || npc.Summoned() ||
+		npc.NPCType&0x80 != 0 || npc.NoSelect || IsDungeonWorld(npc.World)
+}
+
+// heldExemptLocked reports one whose spawn's loot its hands never show, whatever its row holds:
+// heldNeverLocked's, a town's guard, a rare standing as its rare, a ranger shooting its bow. Must be
+// called with the lock held.
+func (w *World) heldExemptLocked(npc *NPC, r HeldGearRules) bool {
+	if w.heldNeverLocked(npc, r) || w.townGuardLocked(npc) || w.rareKindChangedLocked(npc) {
+		return true
 	}
 	// a ranger of a template shooting its bow (npcshoot.go) keeps it
 	if npc.tmpl != nil && npc.tmpl.Class == classRanger && npc.kit.Primary == 0 && npc.kit.Secondary != 0 {
 		switch npc.kit.SecondaryType {
 		case 7, 9, 10:
-			return true, HeldChance{}
+			return true
 		}
 	}
-	return false, r.Default
+	return false
+}
+
+// heldFixedLocked reports one whose row's look is its own: a loot profile's or a named one. Must be
+// called with the lock held.
+func (w *World) heldFixedLocked(npc *NPC, r HeldGearRules) bool {
+	return r.Profiles[database.NPCClassKey(npc.Name)] || w.heldNamedLocked(npc, r)
 }
 
 // heldNamedLocked reports a named creature: a name with a capital first

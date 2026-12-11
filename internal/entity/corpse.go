@@ -382,7 +382,7 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 		// and what it carries of its row's weapons and shield this life (heldgear.go),
 		// and over that what its spawn's loot holds, out of view until it is rolled
 		// (spawnlook.go)
-		if w.armSpawnLocked(npc) {
+		if rolled := w.armSpawnLocked(npc); rolled || w.heldOpenLocked(npc) != 0 {
 			w.askSpawnLootLocked(npc, true)
 		}
 	}

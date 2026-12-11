@@ -11,6 +11,7 @@ import (
 // IcetombEncounter configures the test arena's boss, interactable chest
 // templates, relic item pattern and pulse. The geometry comes from the arena.
 type IcetombEncounter struct {
+	Raid         *IcetombRaid `json:"raid,omitempty"`
 	Boss         string       `json:"boss"`
 	King         *IcetombKing `json:"king,omitempty"`
 	Chests       [2]string    `json:"chests"`
@@ -20,6 +21,10 @@ type IcetombEncounter struct {
 	ShieldFX     uint32       `json:"shield_fx,omitempty"`
 	SealModel    uint32       `json:"seal_model,omitempty"`
 	ShatterFX    uint32       `json:"shatter_fx,omitempty"`
+	// FirstShieldSeconds previews the 70% shield with a timed thaw and no relics.
+	FirstShieldSeconds int32   `json:"first_shield_seconds,omitempty"`
+	IceBlockModel      uint32  `json:"ice_block_model,omitempty"`
+	IceBlockScale      float32 `json:"ice_block_scale,omitempty"`
 	// Kit is the boss's own abilities (icetombkit.go), nil for none.
 	Kit *IcetombKit `json:"kit,omitempty"`
 }
@@ -28,11 +33,21 @@ func (c *IcetombEncounter) Valid() bool {
 	if strings.TrimSpace(c.Boss) == "" || c.King != nil && !c.King.valid() || c.Kit != nil && !c.Kit.valid() {
 		return false
 	}
+	if c.Raid != nil {
+		return c.King != nil && c.Kit != nil && c.Kit.stat() == StatCR && c.Relic == 0 &&
+			c.FirstShieldSeconds == 0 && c.IceBlockModel != 0 && c.IceBlockScale > 0 &&
+			c.SealModel != 0 && c.ShatterFX != 0 && c.Raid.valid()
+	}
+	if c.FirstShieldSeconds < 0 ||
+		(c.IceBlockModel != 0) != (c.IceBlockScale > 0) || c.IceBlockScale < 0 ||
+		c.FirstShieldSeconds == 0 && c.IceBlockModel != 0 {
+		return false
+	}
 	if c.Relic == 0 {
 		return c.King != nil && c.Chests == [2]string{} && c.PulsePercent == 0 && c.PulseSeconds == 0 &&
-			c.ShieldFX == 0 && c.SealModel == 0 && c.ShatterFX == 0
+			(c.ShieldFX == 0 || c.FirstShieldSeconds > 0) && c.SealModel == 0 && c.ShatterFX == 0
 	}
-	return strings.TrimSpace(c.Chests[0]) != "" &&
+	return c.FirstShieldSeconds == 0 && strings.TrimSpace(c.Chests[0]) != "" &&
 		strings.TrimSpace(c.Chests[1]) != "" && !strings.EqualFold(c.Chests[0], c.Chests[1]) &&
 		!strings.EqualFold(c.Boss, c.Chests[0]) && !strings.EqualFold(c.Boss, c.Chests[1]) &&
 		c.Relic > 0 && c.PulsePercent > 0 && c.PulsePercent <= 100 && c.PulseSeconds > 0
@@ -40,6 +55,7 @@ func (c *IcetombEncounter) Valid() bool {
 
 type icetombFight struct {
 	icetombResonance
+	raid      *icetombRaidFight
 	config    IcetombEncounter
 	boss      EntityID
 	chests    [icetombRooms]EntityID
@@ -49,6 +65,9 @@ type icetombFight struct {
 	owner     *session.Session // used to notify the handler even after an instance exit
 	returning bool             // no new claim until the old inventory row is retired
 	pulseAt   time.Time
+	homeBy    time.Time // deadline for the 70% run
+	thawAt    time.Time // preview shield ends this long after arrival
+	iceBlock  EntityID
 	started   bool
 	serial    uint64
 	phases    bool
@@ -57,11 +76,14 @@ type icetombFight struct {
 }
 
 type keptIcetomb struct {
+	Raid     *keptIcetombRaid   `json:"raid,omitempty"`
 	Room     icetombRoom        `json:"room"`
 	Walled   bool               `json:"walled"`
 	Cracks   int                `json:"cracks"`
 	Started  bool               `json:"started"`
 	PulseAt  time.Time          `json:"pulse_at,omitzero"`
+	HomeBy   time.Time          `json:"home_by,omitzero"`
+	ThawAt   time.Time          `json:"thaw_at,omitzero"`
 	King     *KeptNPC           `json:"king,omitempty"`
 	Combat   *keptDungeonCombat `json:"king_combat,omitempty"`
 	Defeated bool               `json:"king_defeated,omitempty"`
@@ -71,7 +93,11 @@ func (w *World) keepIcetombLocked(f *icetombFight, now time.Time) *keptIcetomb {
 	if f == nil {
 		return nil
 	}
-	state := &keptIcetomb{Room: f.room, Walled: f.walled, Cracks: f.cracks, Started: f.started, PulseAt: f.pulseAt}
+	state := &keptIcetomb{Room: f.room, Walled: f.walled, Cracks: f.cracks, Started: f.started, PulseAt: f.pulseAt,
+		HomeBy: f.homeBy, ThawAt: f.thawAt}
+	if f.raid != nil {
+		state.Raid = w.keepIcetombRaidLocked(f, now)
+	}
 	if f.config.King != nil {
 		if n := w.NPCs[f.boss]; n != nil && !n.Dead && n.HP > 0 {
 			if kept, ok := w.keptStateLocked(n, now, true); ok {
@@ -112,6 +138,22 @@ func (w *World) resumeIcetombLocked(in *dungeonInst, state *keptIcetomb, ids map
 		w.resumeDungeonPullLocked(keptDungeonPull{f.boss, state.King.Home, state.Combat}, ids, pause)
 	}
 	f.started = state.Started
+	if f.raid != nil {
+		w.resumeIcetombRaidLocked(in, state, ids, pause)
+		return
+	}
+	if f.config.FirstShieldSeconds > 0 {
+		switch {
+		case state.Walled && !state.HomeBy.IsZero():
+			f.walled, f.homeBy = true, state.HomeBy.Add(pause)
+		case state.Walled && !state.ThawAt.IsZero():
+			f.walled, f.thawAt = true, state.ThawAt.Add(pause)
+			w.showIcetombIceBlockLocked(in, w.NPCs[f.boss])
+		case state.Room == icetombRooms:
+			f.room = icetombRooms
+		}
+		return
+	}
 	if !f.phases || state.Room > icetombRooms || state.Walled && state.Room == icetombRooms {
 		return
 	}
@@ -128,7 +170,10 @@ func (w *World) resumeIcetombLocked(in *dungeonInst, state *keptIcetomb, ids map
 
 // IcetombClaim reserves one chest while the item handler equips its relic.
 type IcetombClaim struct {
+	Item    IcetombRelicItem
 	Pattern int
+	Manual  bool
+	room    icetombRoom
 	inst    uint32
 	char    uint32
 	serial  uint64
@@ -167,6 +212,10 @@ func (w *World) openIcetombLocked(in *dungeonInst, config *IcetombEncounter) {
 		return
 	}
 	in.icetomb = f
+	if config.Raid != nil {
+		w.openIcetombRaidLocked(in)
+		return
+	}
 	if f.phases && !w.NPCs[f.boss].Dead {
 		w.sealIcetombLocked(in)
 	}
@@ -177,11 +226,16 @@ func (w *World) openIcetombLocked(in *dungeonInst, config *IcetombEncounter) {
 func (w *World) sealIcetombLocked(in *dungeonInst) {
 	f := in.icetomb
 	world := w.dungeons.defs[in.def].World
-	for room, x := range [icetombRooms]float32{8832, 9002} {
+	anchors := [icetombRooms][3]float32{{8832, 62.9, 4030.5}, {9002, 62.9, 4030.5}}
+	if f.raid != nil && f.config.Raid.RoomSeals != nil {
+		anchors = *f.config.Raid.RoomSeals
+	}
+	for room, anchor := range anchors {
 		if f.blockers[room] != 0 {
 			continue
 		}
-		const y, z = 66, 4030.5
+		x, sealY, z := anchor[0], anchor[1], anchor[2]
+		const y = 66
 		n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Ice Seal", World: world, Instance: in.id,
 			ModelID: int64(BlockerBody), Size: 1.8, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
 			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Temporary: true, NoLoot: true}
@@ -191,7 +245,7 @@ func (w *World) sealIcetombLocked(in *dungeonInst) {
 		if f.config.SealModel != 0 {
 			s := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Ice Seal", World: world, Instance: in.id,
 				ModelID: int64(f.config.SealModel), Facing: 1.5707963, Size: 1, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
-				X: x, Y: 62.9, Z: z, Temporary: true, NoLoot: true}
+				X: x, Y: sealY, Z: z, Temporary: true, NoLoot: true}
 			w.putNPCLocked(s)
 			w.SpatialIndex.Insert(s.ServerID, x, z)
 			f.seals[room] = s.ServerID
@@ -201,6 +255,9 @@ func (w *World) sealIcetombLocked(in *dungeonInst) {
 
 func (w *World) openIcetombDoorLocked(in *dungeonInst, room icetombRoom) {
 	id := in.icetomb.blockers[room]
+	if in.icetomb.raid != nil {
+		w.clearIcetombSealTurnBackLocked(in, id)
+	}
 	if n := w.NPCs[id]; n != nil && n.Instance == in.id {
 		w.removeNPCLocked(n)
 	}
@@ -222,13 +279,19 @@ func (w *World) icetombBossLocked(n *NPC) (*dungeonInst, bool) {
 // icetombHoldsLocked reports the boss holding his swings now: behind his ice shield, or standing for his kit's beam.
 func (w *World) icetombHoldsLocked(n *NPC, now time.Time) bool {
 	in, ok := w.icetombBossLocked(n)
-	return ok && (in.icetomb.walled || in.icetomb.kit.holds(now))
+	if !ok {
+		return false
+	}
+	f := in.icetomb
+	return f.walled || f.raid != nil && f.raid.holds() || f.kit.holds(now)
 }
 
 func (w *World) returnIcetombThroneLocked(n *NPC) {
 	x, z := n.X, n.Z
 	n.X, n.Y, n.Z, n.Facing = n.SpawnX, n.SpawnY, n.SpawnZ, n.SpawnFacing
-	w.SpatialIndex.Update(n.ServerID, x, z, n.X, n.Z)
+	if w.SpatialIndex != nil {
+		w.SpatialIndex.Update(n.ServerID, x, z, n.X, n.Z)
+	}
 	n.stopMoving()
 }
 
@@ -239,11 +302,23 @@ func (w *World) icetombTakesLocked(n *NPC, damage int, now time.Time) int {
 	}
 	f := in.icetomb
 	f.started = true
-	if !f.phases {
+	if f.raid != nil {
+		return w.icetombRaidTakesLocked(in, n, damage, now)
+	}
+	if !f.phases && f.config.FirstShieldSeconds == 0 {
 		return damage
 	}
 	damage, begins := f.capHit(n.HP, n.MaxHP, damage)
 	if begins {
+		if f.config.FirstShieldSeconds > 0 {
+			n.stopMoving()
+			n.endRound()
+			n.chaseStepDT(now)
+			run := float64(distXZ(n.X, n.Z, n.SpawnX, n.SpawnZ) / n.chaseSpeed())
+			f.homeBy = now.Add(time.Duration(run*float64(time.Second)) + mythicRunSpare)
+			w.dungeonTellLocked(in.id, n.World, n.Name+" retreats to his throne as frost gathers around him!", dungeonColour)
+			return damage
+		}
 		// The boss template's spawn is its throne position. Return it there
 		// before opening the door, so the bearer has a fixed destination.
 		w.returnIcetombThroneLocked(n)
@@ -259,6 +334,52 @@ func (w *World) icetombTakesLocked(n *NPC, damage int, now time.Time) int {
 		w.dungeonTellLocked(in.id, n.World, "The boss freezes behind an ice shield. The "+room+" seal shatters! Bring its relic sword back to the boss.", dungeonColour)
 	}
 	return damage
+}
+
+func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
+	f := in.icetomb
+	if f.iceBlock != 0 || f.config.IceBlockModel == 0 {
+		return
+	}
+	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Ice Block", World: boss.World, Instance: in.id,
+		ModelID: int64(f.config.IceBlockModel), Size: f.config.IceBlockScale, Facing: boss.Facing,
+		NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1, Temporary: true, NoLoot: true, NoSelect: true,
+		X: boss.X, Y: boss.Y, Z: boss.Z, SpawnX: boss.X, SpawnY: boss.Y, SpawnZ: boss.Z}
+	w.putNPCLocked(n)
+	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+	f.iceBlock = n.ServerID
+}
+
+func (w *World) clearIcetombIceBlockLocked(in *dungeonInst) {
+	f := in.icetomb
+	if n := w.NPCs[f.iceBlock]; n != nil && n.Instance == in.id {
+		w.removeNPCLocked(n)
+	}
+	f.iceBlock = 0
+}
+
+func (w *World) stepIcetombFirstShieldLocked(in *dungeonInst, boss *NPC, now time.Time) {
+	f := in.icetomb
+	switch {
+	case !f.homeBy.IsZero():
+		// The same ground step and deadline as Nagafen's run keep hate intact.
+		if !w.stepNPCToward(boss, boss.SpawnX, boss.SpawnZ, boss.chaseSpeed(), boss.chaseStepDT(now)) && now.Before(f.homeBy) {
+			return
+		}
+		w.returnIcetombThroneLocked(boss)
+		f.homeBy = time.Time{}
+		f.thawAt = now.Add(time.Duration(f.config.FirstShieldSeconds) * time.Second)
+		w.showIcetombIceBlockLocked(in, boss)
+		if f.config.ShieldFX != 0 {
+			w.broadcastNPCCastLocked(boss, boss.ServerID, 0, f.config.ShieldFX)
+		}
+		w.dungeonTellLocked(in.id, boss.World, boss.Name+" encases himself in ice!", dungeonColour)
+	case !f.thawAt.IsZero() && !now.Before(f.thawAt):
+		f.thawAt = time.Time{}
+		f.icetombResonance = icetombResonance{room: icetombRooms}
+		w.clearIcetombIceBlockLocked(in)
+		w.dungeonTellLocked(in.id, boss.World, "The ice around "+boss.Name+" breaks!", dungeonColour)
+	}
 }
 
 // ClaimIcetombChest validates the interact target and reserves the active
@@ -284,12 +405,18 @@ func (w *World) ClaimIcetombChest(sess *session.Session, id EntityID) (IcetombCl
 			dist3(n.X, n.Y, n.Z, p.X, p.Y, p.Z) > InteractRange {
 			return IcetombClaim{}, "Move closer to the relic chest.", true
 		}
+		if f.raid != nil && w.icetombRelicReturn != nil {
+			if _, blocked := w.blockerBetweenLocked(p, p.World, p.X, p.Y+1, p.Z, n.X, n.Y+1, n.Z, time.Now()); blocked {
+				return IcetombClaim{}, "The ice seal blocks the chest.", true
+			}
+			return f.claimRaidSword(in.id, icetombRoom(room), p, sess)
+		}
 		if w.icetombRelicReturn == nil || f.returning || !f.claim(icetombRoom(room), p.CharServerID) {
 			return IcetombClaim{}, "The chest holds no sword you can claim now.", true
 		}
 		f.serial++
 		f.owner = sess
-		return IcetombClaim{f.config.Relic, in.id, p.CharServerID, f.serial}, "", true
+		return IcetombClaim{Pattern: f.config.Relic, inst: in.id, char: p.CharServerID, serial: f.serial}, "", true
 	}
 	return IcetombClaim{}, "", false
 }
@@ -302,6 +429,9 @@ func (w *World) FinishIcetombClaim(claim IcetombClaim, itemID int) bool {
 		return false
 	}
 	f := in.icetomb
+	if f.raid != nil {
+		return w.finishRaidSwordLocked(f, claim, itemID)
+	}
 	if !f.walled || f.bearer != claim.char || f.serial != claim.serial {
 		return false
 	}
@@ -342,10 +472,23 @@ func (w *World) finishIcetombReturn(f *icetombFight, fn func(*session.Session, u
 // damage or procs. Only the sword's own melee strikes count, once per hit.
 func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
 	in, ok := w.icetombBossLocked(n)
-	if !ok || !in.icetomb.walled {
+	if !ok {
 		return false
 	}
 	f := in.icetomb
+	if f.raid != nil {
+		if !f.raid.immune() {
+			return false
+		}
+		hits := swingHits(p.Swing.Kind)
+		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
+			w.icetombRaidStrikeLocked(in, p, n, p.RoundStart.Add(hits[p.RoundHits-1]))
+		}
+		return true
+	}
+	if !f.walled {
+		return false
+	}
 	if p.Instance != in.id || p.World != n.World || p.visitsRaid(in.id) || rangedSwing(p) || p.Swing.Potion != 0 ||
 		f.relic == 0 || p.Gear.WeaponItem != f.relic || p.Gear.OffArmed && p.RoundHits%2 == 0 {
 		return true
@@ -364,18 +507,24 @@ func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
 
 func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 	f := in.icetomb
+	if f.raid != nil {
+		w.stepIcetombRaidLocked(in, now)
+		return
+	}
 	b := w.NPCs[f.boss]
 	if b == nil || b.Dead {
 		f.done = f.config.King != nil
+		w.clearIcetombIceBlockLocked(in)
 		w.returnIcetombRelicLocked(f)
 		if f.kit.active {
 			w.icetombKitEndLocked(in)
 		}
 		return
 	}
-	if !f.started {
+	if !f.started && (f.config.FirstShieldSeconds == 0 || b.CurrentEnemy == 0) {
 		return
 	}
+	f.started = true
 	var living []*Player
 	var bearerPresent bool
 	for _, p := range w.Players {
@@ -392,6 +541,8 @@ func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 	}
 	if len(living) == 0 {
 		w.icetombKitEndLocked(in)
+		w.clearIcetombIceBlockLocked(in)
+		f.homeBy, f.thawAt = time.Time{}, time.Time{}
 		f.icetombResonance, f.started = icetombResonance{}, false
 		w.giveUpLocked(b)
 		b.chase = chaseState{}
@@ -403,7 +554,10 @@ func (w *World) stepIcetombLocked(in *dungeonInst, now time.Time) {
 		}
 		return
 	}
-	if f.walled && !now.Before(f.pulseAt) {
+	if f.config.FirstShieldSeconds > 0 {
+		w.stepIcetombFirstShieldLocked(in, b, now)
+	}
+	if f.phases && f.walled && !now.Before(f.pulseAt) {
 		f.pulseAt = now.Add(time.Duration(f.config.PulseSeconds) * time.Second)
 		if f.config.ShieldFX != 0 {
 			w.broadcastNPCCastLocked(b, b.ServerID, 0, f.config.ShieldFX)

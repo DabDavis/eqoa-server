@@ -408,6 +408,9 @@ func hasSpecial(t *ClassTemplate) bool { return t.SpecialDamage > 0 || t.Special
 // takes it (taken_pct), at least 1. The Mythic Sky Twins' taken_pct is of every
 // hit, so it comes once, as the hit lands (skyTwinsTakesLocked).
 func (n *NPC) meleeTaken(hit int) int {
+	if n.icetombQueenMeleePct > 0 {
+		return max(1, (hit*int(n.icetombQueenMeleePct)+50)/100)
+	}
 	if n.tmpl == nil {
 		return hit
 	}
@@ -1360,6 +1363,10 @@ func scriptedPair(a, b *NPC) bool {
 // the damage, not cut to the hit points left (tapTake). Must be called with the
 // lock held.
 func (w *World) castFoeHitLocked(npc, foe *NPC, n int, what string, class hitClass, now time.Time) int {
+	if class == hitMelee && w.icetombQueenLocked(foe) != nil {
+		n = foe.meleeTaken(n)
+	}
+	n = w.icetombStackedLocked(npc, n)
 	n = w.npcTakesAsLocked(foe, n, now, class) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now
@@ -2212,7 +2219,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if p := w.Players[target]; p != nil {
 		damage = w.formulaDamage(damage, dmgIn{src: srcNPC, kind: dkSpecial, an: npc, dp: p, raw: damage}) // dmgformula.go
-		damage = w.skyTwinsDamageLocked(npc, damage)
+		damage = w.icetombStackedLocked(npc, w.skyTwinsDamageLocked(npc, damage))
 		w.damagePlayerFromNPCLocked(npc, p, damage)
 		p.StatsDirty = true
 		p.LastCombatTime = now
@@ -2239,7 +2246,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		return
 	}
 	pet := w.NPCs[target]
-	damage = w.skyTwinsDamageLocked(npc, damage)
+	damage = w.icetombStackedLocked(npc, w.skyTwinsDamageLocked(npc, damage))
 	if gukName != "" {
 		if s := w.findSessionByEntityIDLocked(pet.Owner); s != nil {
 			w.sendChatToSession(s, fmt.Sprintf("%s's %s hits %s for %d.", npc.Name, name, pet.Name, damage))

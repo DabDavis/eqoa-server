@@ -123,6 +123,9 @@ func pctOf(n int64, pct int) int64 {
 // With the server's taunt setting above 0 (tauntadd.go) there is no raise, floor or hold: the hate
 // at the setting's percent, then pct, is added alone, and a hold from before is cleared.
 func (w *World) tauntHateLocked(npc *NPC, by EntityID, hate, pct, level int) {
+	if w.icetombIgnoresThreatLocked(npc) {
+		return
+	}
 	if hate <= 0 {
 		w.updateAggro(npc, by, hate) // a taunt's hate that takes away (none of the records'): as ever
 		return

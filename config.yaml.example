@@ -329,7 +329,7 @@ world:
   #   heroic_marks: false # enable the Heroic Raids mark catalog for encounter testing
   #   intros: {}          # a scene file for each dungeon recipe key, as in
   #                       # "intros: {icetomb: tools/cutscenes/icetomb.json}"
-  #   music: {}           # the arena track a vanilla client plays after the intro, until the boss
+  #   music: {}           # the arena track a vanilla client plays from the intro start until the boss
   #                       # dies, for each dungeon recipe key, as in "music: {icetomb: xmasboss}"
   #   enabled: true
   #   world: 14

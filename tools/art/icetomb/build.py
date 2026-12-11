@@ -76,10 +76,15 @@ def main():
         type=Path,
         help="also export Tunare's native .esf for Cutscene Studio",
     )
+    parser.add_argument(
+        "--relic", action="store_true", help="include the Ice Trim sword in the combined CSF"
+    )
     args = parser.parse_args()
     suffix = args.out.suffix.lower()
     if suffix not in (".csf", ".esf"):
         parser.error("--out must end in .csf or .esf")
+    if args.relic and suffix != ".csf":
+        parser.error("--relic needs a .csf output")
     if args.lady_out and (
         args.lady_out.suffix.lower() != ".esf"
         or args.lady_out.resolve() == args.out.resolve()
@@ -104,9 +109,11 @@ def main():
         verify("Tunare", lady, LADY_SHA256)
         if args.lady_out:
             write_asset(args.lady_out, lady)
-    write_asset(
-        args.out, compressed_art(lady + king[24:]) if suffix == ".csf" else king
-    )
+    if suffix == ".csf":
+        relic = sword.serialize() if args.relic else b""
+        write_asset(args.out, compressed_art(lady + king[24:] + relic))
+    else:
+        write_asset(args.out, king)
 
 
 if __name__ == "__main__":

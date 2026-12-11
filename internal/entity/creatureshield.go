@@ -145,7 +145,7 @@ func (w *World) creatureProcHitLocked(sess *session.Session, p *Player, npc *NPC
 		words = " (" + resistWords(res.Share, res.How) + ")"
 	}
 	taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkProc, an: npc, dp: p, raw: damage, resist: shieldResistStat(resist)}) // dmgformula.go
-	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, templateSpecialFX)
+	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, w.templateProcVisualLocked(npc))
 	w.damagePlayerFromNPCLocked(npc, p, taken)
 	p.StatsDirty = true
 	p.LastCombatTime = now
@@ -188,7 +188,7 @@ func (w *World) creatureProcPetHitLocked(npc, pet *NPC, name string, damage int,
 	if st := shieldResistStat(resist); st != StatNone {
 		taken, _ = pet.petElementalHit(st, taken, now, 1)
 	}
-	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, templateSpecialFX)
+	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, w.templateProcVisualLocked(npc))
 	pet.HP = w.dpsTakeHPLocked(pet, taken)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, taken, pet.HP, pet.MaxHP)

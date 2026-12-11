@@ -26,6 +26,8 @@ func registerCutscenes(r *Registry, w *entity.World) {
 		if len(b) == 2 && b[0] == 0 && b[1] == 1 {
 			first := s.AcceptCutscenes()
 			w.DungeonIntroLogin(s, first, time.Now())
+		} else if len(b) == 2 && b[0] == protocol.DungeonAnnounceCap && b[1] == 1 {
+			s.AcceptDungeonAnnouncements()
 		} else if len(b) == 9 && (b[0] == 2 || b[0] == 4) {
 			w.DungeonIntroReply(s, b[0], binary.LittleEndian.Uint32(b[1:]), binary.LittleEndian.Uint32(b[5:]), time.Now())
 		}

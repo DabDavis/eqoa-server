@@ -152,6 +152,10 @@ func (w *World) armIntroLocked(s *session.Session, p *Player, in *dungeonInst) {
 	}
 	v.Phase = 1
 	in.intro.Viewers[p.CharServerID] = v
+	if track := w.dungeons.defs[in.def].Music; track != "" && !in.encounterDone() {
+		// Queue the hint before arming so the client has it before it can answer ready.
+		sendArenaMusic(s, arenaMusicPreloadKind, in.id, v.Ticket, p.World, track)
+	}
 	sendIntro(s, 1, in.id, v.Ticket, p.World, nil)
 }
 
@@ -218,6 +222,7 @@ func (w *World) DungeonIntroReply(s *session.Session, kind byte, id, ticket uint
 		v.Started = now
 		v.Until = now.Add(time.Duration(scene.Duration())*time.Millisecond + 15*time.Second)
 		in.intro.Viewers[p.CharServerID] = v
+		w.syncArenaMusicLocked(p, s)
 		sendIntro(s, 3, id, ticket, p.World, scene)
 	case kind == 4 && (v.Phase == 3 || v.Phase == 1):
 		w.finishIntroLocked(in, p.CharServerID, true)

@@ -45,3 +45,39 @@ func TestIcetombRelicRestoresTheExactGearDespiteRetry(t *testing.T) {
 		t.Fatalf("relics remaining %d: %v", count, err)
 	}
 }
+
+func TestIcetombManualRelicLeavesEquipmentToThePlayer(t *testing.T) {
+	db, add := lastsDB(t)
+	const char = 73
+	add(101, char, 1, LocPack, 14)
+	add(102, char, 1, LocPack, 15)
+	pattern := ItemPatternRecord{PatternID: 2, MaxHP: 100}
+	item, err := db.GiveIcetombRelic(char, pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSlot := func(id, want int) {
+		t.Helper()
+		var got int
+		if err := db.QueryRow("SELECT equiploc FROM charinventory WHERE itemid=?", id).Scan(&got); err != nil || got != want {
+			t.Fatalf("item %d: slot %d want %d, err %v", id, got, want, err)
+		}
+	}
+	assertSlot(item, -1)
+	assertSlot(101, 14)
+	assertSlot(102, 15)
+	if _, err := db.GiveIcetombRelic(char, pattern); err == nil {
+		t.Fatal("issued a second copy")
+	}
+	if _, err := db.Exec("UPDATE charinventory SET equiploc=CASE itemid WHEN ? THEN 14 ELSE -1 END WHERE serverid=? AND itemid IN (101,?)", item, char, item); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := db.ReturnIcetombRelic(char, item); !changed || err != nil {
+		t.Fatalf("return changed=%t: %v", changed, err)
+	}
+	assertSlot(101, -1)
+	assertSlot(102, 15)
+	if changed, err := db.ReturnIcetombRelic(char, item); changed || err != nil {
+		t.Fatalf("second return changed=%t: %v", changed, err)
+	}
+}

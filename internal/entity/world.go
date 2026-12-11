@@ -1246,6 +1246,12 @@ func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
 	if npc.gukProtected {
 		return
 	}
+	if w.icetombIgnoresThreatLocked(npc) {
+		if npc.NPCType&0x80 == 0 && damage >= 0 {
+			w.mercCallLocked(w.Players[attackerID], npc)
+		}
+		return
+	}
 	if npc.Dummy != NotDummy {
 		return // a dummy holds no grudge: it fights its one player (dummy.go)
 	}
@@ -1287,6 +1293,9 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 }
 
 func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int) {
+	if w.icetombIgnoresThreatLocked(npc) {
+		return
+	}
 	if w.introHeldLocked(npc.World, npc.Instance) || npc.Dummy != NotDummy || challengeBars(npc, attackerID) {
 		return // a dummy's one player (dummy.go), a Metal Moogie's challenger (metalmoogie.go)
 	}

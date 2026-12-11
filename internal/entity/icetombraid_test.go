@@ -1,0 +1,381 @@
+package entity
+
+import (
+	"math"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/eqoa/server/internal/ground"
+	"github.com/eqoa/server/internal/session"
+)
+
+func icetombRaidRig(t *testing.T, count int) (*dungeonsRig, *dungeonInst, *NPC) {
+	t.Helper()
+	r := newDungeons(t, count)
+	d := fullNamedKingRecipe(t)
+	r.w.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{})
+	t.Cleanup(func() { SetInstancedWorld(20, false); dungeonWorlds[20].Store(false) })
+	r.group(r.ps...)
+	for i, s := range r.ss {
+		s.SetServerWorlds([]uint8{20})
+		if why, ok := r.w.DungeonEnterVia(s, d.Key, d.Via, r.now); !ok {
+			t.Fatalf("party member %d could not enter: %s", i, why)
+		}
+	}
+	r.land()
+	in := r.w.dungeons.insts[r.ps[0].Instance]
+	b := r.w.NPCs[in.icetomb.boss]
+	r.w.icetombFindQueenLocked(in, b)
+	return r, in, b
+}
+
+func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 5)
+	w, f := r.w, in.icetomb
+	if hit := w.npcTakesAsLocked(b, b.MaxHP, r.now, hitMelee); hit != b.MaxHP-icetombHP(b, 70) {
+		t.Fatalf("70%% gate hit %d", hit)
+	} else {
+		b.HP -= hit
+	}
+	if hit := w.npcTakesLocked(b, b.MaxHP, r.now); hit != 0 || f.raid.stage != icetombReturnWest {
+		t.Fatalf("hit during return: %d, state %d", hit, f.raid.stage)
+	}
+	w.stepIcetombLocked(in, r.now.Add(time.Second))
+	if f.raid.stage != icetombShieldWest || f.blockers[icetombWest] != 0 || f.blockers[icetombEast] == 0 || f.iceBlock == 0 {
+		t.Fatal("first shield did not open west and leave east sealed")
+	}
+	w.icetombShieldBreakLocked(in, b, r.now)
+	if hit := w.npcTakesLocked(b, b.MaxHP*2, r.now); hit != b.HP-icetombHP(b, 30) {
+		t.Fatalf("30%% gate hit %d", hit)
+	} else {
+		b.HP -= hit
+	}
+	if f.raid.stage != icetombReturnEast || f.raid.waves != 3 {
+		t.Fatalf("wave state %d/%d", f.raid.stage, f.raid.waves)
+	}
+	var corners int
+	for i, id := range f.raid.adds {
+		n := w.NPCs[id]
+		if n.Name != "Icetomb Corner Guard" {
+			continue
+		}
+		_, _, _, hits := npcRound(n)
+		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 1100 || n.tmpl.SpecialEvery != 20 ||
+			n.CurrentEnemy == 0 || n.X != f.config.Raid.Corners[(i-4)%4][0] || n.Instance != in.id {
+			t.Fatalf("wrong corner guard %d: %v, hits %v", i, n, hits)
+		}
+		corners++
+	}
+	if corners != 12 {
+		t.Fatalf("only %d corner guards", corners)
+	}
+	w.stepIcetombLocked(in, r.now.Add(time.Second))
+	if f.blockers[icetombEast] != 0 || f.raid.stage != icetombShieldEast {
+		t.Fatal("second threshold did not open east")
+	}
+	for _, p := range r.ps {
+		p.HP = 0
+	}
+	w.stepIcetombLocked(in, r.now.Add(2*time.Second))
+	if b.HP != b.MaxHP || f.raid.stage != icetombOpening || len(f.raid.adds) != 0 ||
+		f.raid.stacks != 0 || f.blockers[0] == 0 || f.blockers[1] == 0 || f.raid.ramp == 0 || f.iceBlock != 0 {
+		t.Fatal("wipe did not restore the encounter")
+	}
+}
+
+func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	f.raid.stage = icetombReturnWest
+	w.icetombArriveAtThroneLocked(in, b, r.now)
+	m := &f.raid.marches[0]
+	id := m.id
+	add := w.NPCs[id]
+	p := r.ps[0]
+	w.mercs = map[EntityID][]*mercState{p.ServerID: {{owner: p}}}
+	w.updateAggro(add, p.ServerID, 400)
+	if !w.mercCalledLocked(p, add) {
+		t.Fatal("a damage call did not allow the merc to help against the sacrifice")
+	}
+	w.tauntHateLocked(add, p.ServerID, 400, 100, p.Level)
+	if add.CurrentEnemy != 0 || len(add.Threats) != 0 {
+		t.Fatal("a sacrifice listened to threat or taunt")
+	}
+	m.next = len(f.config.Raid.Walkers[0])
+	add.X, add.Y, add.Z = b.SpawnX, b.SpawnY, b.SpawnZ
+	kill := w.NPCs[f.raid.marches[1].id]
+	w.killNPC(kill)
+	w.icetombMarchLocked(in, b, r.now)
+	w.icetombMarchLocked(in, b, r.now)
+	if !w.NPCs[id].Dead || f.raid.stacks != 1 {
+		t.Fatalf("arrivals must pay exactly once, got %d stacks", f.raid.stacks)
+	}
+	w.icetombShieldBreakLocked(in, b, r.now)
+	if f.raid.stacks != 1 || w.icetombStackedLocked(b, 1000) != 1050 ||
+		w.npcTakesLocked(b, 1000, r.now) != 950 {
+		t.Fatal("a march cleanup paid a stack or a stack did not affect damage")
+	}
+}
+
+func TestIcetombRaidRelicUptimeAndDistinctBearers(t *testing.T) {
+	for _, style := range []struct {
+		name   string
+		delay  time.Duration
+		swings int
+	}{
+		{"single", 3 * time.Second, 1}, {"double", 4 * time.Second, 2}, {"quad", 6 * time.Second, 4},
+	} {
+		t.Run(style.name, func(t *testing.T) {
+			r, in, b := icetombRaidRig(t, 3)
+			w, f := r.w, in.icetomb
+			f.raid.stage = icetombShieldEast
+			w.icetombRelicReturn = func(*session.Session, uint32, int) bool { return true }
+			p1, p2 := r.ps[0], r.ps[1]
+			for i, p := range []*Player{p1, p2} {
+				claim, _, _ := f.claimRaidSword(in.id, icetombRoom(i), p, r.ss[i])
+				if !claim.Manual || !w.FinishIcetombClaim(claim, i+1) {
+					t.Fatal("manual claim failed")
+				}
+				if i == 0 {
+					if duplicate, _, _ := f.claimRaidSword(in.id, icetombEast, p, r.ss[i]); duplicate.Manual {
+						t.Fatal("a bearer claimed both swords")
+					}
+				}
+				p.X, p.Y, p.Z = b.X, b.Y, b.Z+1
+				p.Gear.WeaponItem = i + 1
+				p.AutoAttack, p.AttackTarget, p.Swing.Delay, p.Swing.Reach = true, b.ServerID, style.delay, 5
+			}
+			for ms := time.Duration(0); ms <= 70*time.Second; ms += 100 * time.Millisecond {
+				now := r.now.Add(ms)
+				for i, p := range []*Player{p1, p2} {
+					active := i == 0 || ms < 25*time.Second || ms >= 35*time.Second
+					p.AutoAttack = active
+					if active && ms%style.delay < time.Duration(style.swings)*500*time.Millisecond && ms%(500*time.Millisecond) == 0 {
+						p.RoundStart = now.Add(-(ms % style.delay))
+						p.RoundHits = 1 + int(ms%style.delay/(500*time.Millisecond))
+						w.icetombRaidStrikeLocked(in, p, b, now)
+					}
+				}
+				w.mu.Lock()
+				w.icetombUpdateSwordsLocked(in, b, r.ps, now)
+				if ms == 60*time.Second && (f.raid.swords[0].earned != time.Minute || f.raid.swords[1].earned >= time.Minute ||
+					f.raid.stage != icetombShieldEast) {
+					t.Errorf("at 60s: west %s east %s phase %d", f.raid.swords[0].earned, f.raid.swords[1].earned, f.raid.stage)
+				}
+				w.mu.Unlock()
+			}
+			if e := f.raid.swords[1].earned; e < 57*time.Second || e > time.Minute {
+				t.Fatalf("interrupted contributions took %v, want near 60s", e)
+			}
+		})
+	}
+}
+
+func TestIcetombRaidArenaRoutes(t *testing.T) {
+	dir := os.Getenv("EQOA_ICETOMB_GROUND")
+	if dir == "" {
+		t.Skip("EQOA_ICETOMB_GROUND names collision baked from world 20")
+	}
+	g, err := ground.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	env, err := ground.OpenEnv(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	w.SetGround(g)
+	w.SetEnv(env)
+	config := f.config.Raid
+	for i, route := range config.Walkers {
+		n := w.icetombRaidSpawnLocked(in, "Route probe", route[0], config.SacrificeModel, 1, 100, false)
+		if !w.npcInWaterLocked(n) {
+			t.Errorf("route %d does not start in water: %v", i, route[0])
+		}
+		next := 1
+		var done bool
+		for tick := 1; tick <= 700; tick++ {
+			x, y, z := n.X, n.Y, n.Z
+			done = w.icetombRouteStepLocked(n, route, &next, config.SacrificeSpeed, .1)
+			if g.Wall(20, x, y+1, z, n.X, n.Y+1, n.Z) {
+				t.Errorf("route %d hit a wall at %f %f %f", i, x, y, z)
+				break
+			}
+			if done {
+				t.Logf("sacrifice %d reached the altar in %.1fs, y=%.2f", i+1, float64(tick)/10, n.Y)
+				break
+			}
+		}
+		if !done || absf(n.Y-b.SpawnY) > 1.5 {
+			t.Errorf("route %d stuck/missed altar: next=%d at (%.2f,%.2f,%.2f)", i, next, n.X, n.Y, n.Z)
+		}
+	}
+	next := 0
+	var done bool
+	for tick := 1; tick <= 500; tick++ {
+		done = w.icetombRouteStepLocked(b, config.QueenRoute, &next, NPCWalkSpeed, .1)
+		if done {
+			t.Logf("King reached the lower chamber in %.1fs, y=%.2f", float64(tick)/10, b.Y)
+			break
+		}
+	}
+	q := w.NPCs[f.raid.queen]
+	if !done || dist3(b.X, b.Y, b.Z, q.X, q.Y, q.Z) > npcReach(b) {
+		t.Errorf("Queen route ended short: waypoint=%d at (%.2f,%.2f,%.2f), Queen %.2f units away", next, b.X, b.Y, b.Z, dist3(b.X, b.Y, b.Z, q.X, q.Y, q.Z))
+	}
+}
+
+func TestIcetombRaidChestReachAndSeals(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	p := r.ps[0]
+	w.OnIcetombRelicReturn(func(*session.Session, uint32, int) bool { return true })
+	for room, end := range [2][3]float32{{8818.5, 62.906, 4030.5}, {9014.5, 62.906, 4030.5}} {
+		proxy := w.NPCs[f.chests[room]]
+		if proxy == nil || uint32(proxy.ModelID) != 0xA6C3FBF0 || dist3(proxy.X, proxy.Y, proxy.Z, end[0], end[1], end[2]) > InteractRange {
+			t.Fatalf("room %d original base is out of reach", room)
+		}
+		startX := float32(8845)
+		if room == 1 {
+			startX = 8989
+		}
+		if _, hit := w.blockerBetweenLocked(p, b.World, startX, 65, end[2], end[0], 64, end[2], r.now); !hit {
+			t.Fatalf("room %d seal did not stop a move", room)
+		}
+		p.X, p.Y, p.Z = end[0], end[1], end[2]
+		if claim, _, handled := w.ClaimIcetombChest(r.ss[0], proxy.ServerID); !handled || claim.Manual {
+			t.Fatalf("room %d gave a relic before it opened", room)
+		}
+	}
+	for _, x := range []float32{8909, 8916, 8923} {
+		if _, hit := w.blockerBetweenLocked(p, b.World, x, 56, 4037, x, 52, 4056, r.now); !hit {
+			t.Fatalf("ramp move at %.1f was not stopped", x)
+		}
+	}
+	f.raid.stage = icetombReturnWest
+	w.icetombArriveAtThroneLocked(in, b, r.now)
+	p.X, p.Y, p.Z = 8818.5, 62.906, 4030.5
+	if claim, line, handled := w.ClaimIcetombChest(r.ss[0], f.chests[icetombWest]); !handled || !claim.Manual || claim.Item.Name != "Icetomb Relic Sword" {
+		t.Fatalf("cannot claim from the original west chest: %s", line)
+	}
+}
+
+func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
+	r, in, _ := icetombRaidRig(t, 2)
+	w := r.w
+	add := w.icetombCornerSpawnLocked(in, in.icetomb.config.Raid.Corners[0])
+	tank := r.ps[0]
+	tank.AC, tank.Agi, tank.Class = 4000, 400, 0
+	n := 0
+	for i := range 160 {
+		raw := npcMeleeOn(add, tank, func(k int) int { return i * k / 160 })
+		n += w.npcHitPlayerLocked(add, tank, raw)
+	}
+	mean := float64(n) / 160
+	t.Logf("public balance model: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
+	if mean < 450 || mean > 550 {
+		t.Errorf("corner damage %.1f misses provisional 500 target", mean)
+	}
+}
+
+func TestIcetombRaidOversizedConcurrentHitsAndCleanWin(t *testing.T) {
+	r := newDungeons(t, 2)
+	w := r.w
+	d := fullNamedKingRecipe(t)
+	w.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{})
+	t.Cleanup(func() { SetInstancedWorld(20, false); dungeonWorlds[20].Store(false) })
+	for _, sess := range r.ss {
+		sess.SetServerWorlds([]uint8{20})
+		if why, ok := w.DungeonEnterVia(sess, d.Key, d.Via, r.now); !ok {
+			t.Fatal(why)
+		}
+	}
+	r.land()
+	a, other := w.dungeons.insts[r.ps[0].Instance], w.dungeons.insts[r.ps[1].Instance]
+	b, otherBoss := w.NPCs[a.icetomb.boss], w.NPCs[other.icetomb.boss]
+	if a == other || b == otherBoss {
+		t.Fatal("separate parties shared a copy")
+	}
+
+	var hits sync.WaitGroup
+	for i := range 8 {
+		hits.Add(1)
+		go func() {
+			defer hits.Done()
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			b.HP -= w.npcTakesAsLocked(b, math.MaxInt, r.now, hitClass(i%2))
+		}()
+	}
+	hits.Wait()
+	if b.HP != icetombHP(b, 70) || otherBoss.HP != otherBoss.MaxHP || other.icetomb.raid.stage != icetombOpening {
+		t.Fatal("oversized hits escaped a gate or leaked into the other copy")
+	}
+	w.stepIcetombLocked(a, r.now)
+	f := a.icetomb
+	w.icetombClearMarchLocked(a)
+	f.raid.stage, f.kit.nextBreath = icetombFinal, r.now
+	w.icetombClearBreathLocked(a)
+	w.icetombFinalBreathLocked(a, b, r.now)
+	target := f.raid.breathTarget
+	if target == 0 {
+		t.Fatal("final wind-up didn't stage an FX target")
+	}
+	b.HP = 0
+	w.killNPC(b)
+	w.stepIcetombLocked(a, r.now)
+	if !a.encounterDone() || w.NPCs[target] != nil || f.iceBlock != 0 || len(f.raid.adds) != 0 ||
+		other.encounterDone() || w.NPCs[other.icetomb.raid.ramp] == nil {
+		t.Fatal("winning did not clear the pull, or removed actors in another copy")
+	}
+}
+
+func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 3)
+	w, f := r.w, in.icetomb
+	f.raid.stage = icetombShieldEast
+	got := make(chan [2]int, 1)
+	w.OnIcetombRelicReturn(func(_ *session.Session, char uint32, item int) bool {
+		got <- [2]int{int(char), item}
+		return true
+	})
+	for i := 0; i < 2; i++ {
+		claim, _, _ := f.claimRaidSword(in.id, icetombRoom(i), r.ps[i], r.ss[i])
+		if !w.FinishIcetombClaim(claim, 101+i) {
+			t.Fatal("could not arm the fixture")
+		}
+	}
+	f.raid.swords[0].earned = 19 * time.Second
+	r.ss[0].SetCharacterInWorld(false)
+	w.mu.Lock()
+	w.icetombUpdateSwordsLocked(in, b, r.ps, r.now)
+	w.mu.Unlock()
+	select {
+	case returned := <-got:
+		if returned != [2]int{int(r.ps[0].CharServerID), 101} {
+			t.Fatalf("retired the wrong inventory row: %v", returned)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("disconnect did not retire the sword")
+	}
+	var claim IcetombClaim
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		w.mu.Lock()
+		claim, _, _ = f.claimRaidSword(in.id, icetombWest, r.ps[2], r.ss[2])
+		w.mu.Unlock()
+		if claim.Manual {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !w.FinishIcetombClaim(claim, 103) || f.raid.swords[0].earned != 19*time.Second ||
+		f.raid.swords[1].item != 102 {
+		t.Fatal("replacement lost earned time or affected the other sword")
+	}
+}

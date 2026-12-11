@@ -18,6 +18,9 @@ import "strings"
 // it, else its highest threat (the first of equal ones met); 0 for none above 0. Must be called with the
 // lock held.
 func (w *World) pickEnemyLocked(npc *NPC) EntityID {
+	if queen := w.icetombQueenEnemyLocked(npc); queen != 0 {
+		return queen
+	}
 	if id := w.preferredFoeLocked(npc); id != 0 {
 		return id
 	}
@@ -76,6 +79,9 @@ func (w *World) preferableLocked(npc *NPC, id EntityID, name string) bool {
 // tauntedLocked is whom a taunt by taunter leaves t fighting: a preferred foe of its on its list before
 // the taunter (the file's doc), else the taunter. Must be called with the lock held.
 func (w *World) tauntedLocked(t *NPC, taunter EntityID) EntityID {
+	if queen := w.icetombQueenEnemyLocked(t); queen != 0 {
+		return queen
+	}
 	if id := w.preferredFoeLocked(t); id != 0 {
 		return id
 	}

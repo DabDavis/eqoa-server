@@ -142,8 +142,9 @@ func (w *World) doorPassedLocked(p *Player, id EntityID) bool {
 func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, now time.Time) bool {
 	ward := w.playerGukWardLocked(p)
 	room := w.sealedBuggupRoomLocked(p)
+	icetomb := w.playerIcetombRaidLocked(p)
 	st := &p.door
-	if len(w.qdoors) == 0 && ward == nil && room == nil && !st.back {
+	if len(w.qdoors) == 0 && ward == nil && room == nil && icetomb == nil && !st.back {
 		return false
 	}
 	if st.outside == nil {
@@ -178,6 +179,13 @@ func (w *World) doorStepLocked(p *Player, before [3]float32, u *ClientUpdate, no
 	}
 	if p.IsDead() {
 		return false
+	}
+	if icetomb != nil {
+		if id := w.icetombSealBetweenLocked(icetomb, before, p.X, p.Y, p.Z); id != 0 {
+			d := database.QuestDoor{Outside: before, Text: "The ice seal bars the passage."}
+			w.turnBackLocked(p, id, d, before, now)
+			return true
+		}
 	}
 	if room != nil {
 		for i, door := range buggupDoors {

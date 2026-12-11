@@ -1338,6 +1338,18 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		if t.Dead {
 			return nil, castDeadTarget // the live game's words (filmed, board 759)
 		}
+		if r := w.icetombQueenLocked(t); r != nil {
+			if !r.queenHealing() || p.visitsRaid(t.Instance) || !w.npcSharesLocked(t, p) || !icetombHealingSpell(d) {
+				return nil, castNotFriendly
+			}
+			if outOfRange(p, t.X, t.Y, t.Z, spell.Range) {
+				return nil, refuseOutOfRange(p, spell, t.Name, t.X, t.Y, t.Z, spell.Range)
+			}
+			if !w.helpSeenLocked(p, d, t.World, t.X, t.Y, t.Z, false) {
+				return nil, castNotSeen
+			}
+			return []EntityID{t.ServerID}, ""
+		}
 		if t.Owner != 0 {
 			// a pet is on the players' side: helped, never harmed (pet.go)
 			if d.Harmful {
@@ -1629,6 +1641,13 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 		}
 		if npc := w.NPCs[id]; npc != nil && !npc.Dead {
 			if npc.shadowOf != nil && cs.spell.Area.Centre != AreaNone {
+				continue
+			}
+			if r := w.icetombQueenLocked(npc); r != nil {
+				w.icetombHealQueenLocked(cs, caster, casterSess, npc, now, r)
+				continue
+			}
+			if d.Charms() && w.icetombIgnoresThreatLocked(npc) {
 				continue
 			}
 			if d.Charms() {
@@ -2389,6 +2408,13 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 		return
 	}
 	if ae.HPTick > 0 {
+		if r := w.icetombQueenLocked(npc); r != nil {
+			p := w.Players[ae.Caster]
+			if !r.queenHealing() || p == nil || p.visitsRaid(npc.Instance) || !w.npcSharesLocked(npc, p) {
+				ae.Until = now
+				return
+			}
+		}
 		// a heal over time cast on it as a charmed pet, kept once it went
 		// free (charm.go); a pet's own tick in petEffectsLocked
 		if npc.Owner == 0 && !npc.Dead {

@@ -13,6 +13,22 @@ import (
 
 func namedKingRecipe(t *testing.T) DungeonDef {
 	t.Helper()
+	d := namedKingShieldRecipe(t)
+	d.Icetomb.FirstShieldSeconds, d.Icetomb.IceBlockModel, d.Icetomb.IceBlockScale, d.Icetomb.ShieldFX = 0, 0, 0, 0
+	return d
+}
+
+func namedKingShieldRecipe(t *testing.T) DungeonDef {
+	t.Helper()
+	def := fullNamedKingRecipe(t)
+	def.Icetomb.Raid, def.Icetomb.Relic, def.Icetomb.SealModel, def.Icetomb.ShatterFX = nil, 0, 0, 0
+	def.Icetomb.FirstShieldSeconds = 10
+	def.Icetomb.Kit.Brand, def.Icetomb.Kit.BrandBelowPct, def.Icetomb.Kit.ResistBrand = false, 0, false
+	return def
+}
+
+func fullNamedKingRecipe(t *testing.T) DungeonDef {
+	t.Helper()
 	var recipe struct {
 		World    uint8
 		Dungeons []struct {
@@ -31,8 +47,8 @@ func namedKingRecipe(t *testing.T) DungeonDef {
 		t.Fatal(err)
 	}
 	d := recipe.Dungeons[0]
-	if d.Icetomb == nil || !d.Icetomb.Valid() || d.Icetomb.King == nil || d.Icetomb.Relic != 0 || recipe.World != 20 || d.Via != HeroicRaidTestBoardName {
-		t.Fatalf("invalid base King recipe: %+v", d.Icetomb)
+	if d.Icetomb == nil || !d.Icetomb.Valid() || d.Icetomb.King == nil || d.Icetomb.Raid == nil || recipe.World != 20 || d.Via != HeroicRaidTestBoardName {
+		t.Fatalf("invalid full King recipe: %+v", d.Icetomb)
 	}
 	def := DungeonDef{Key: d.Key, Name: d.Name, Via: d.Via, World: recipe.World, Icetomb: d.Icetomb, Scenery: d.Scenery,
 		Entrance: HomeSpot{X: d.Entrance.X, Y: d.Entrance.Y, Z: d.Entrance.Z}}
@@ -62,11 +78,11 @@ func TestIcetombNamedKingIsOneFightableBossPerInstance(t *testing.T) {
 	}
 	for _, in := range []*dungeonInst{a, b} {
 		king := w.NPCs[in.icetomb.boss]
-		lady := w.NPCs[in.scenery["tunare"]]
-		if lady == nil || lady.Instance != in.id || lady.World != 20 || lady.Name != "Tunare" || lady.Size != 1.62 ||
+		lady := w.NPCs[in.scenery["the red queen"]]
+		if lady == nil || lady.Instance != in.id || lady.World != 20 || lady.Name != icetombQueenName || lady.Size != 1.62 ||
 			lady.X != 8916.5712890625 || lady.Y != 33.313453674316406 || lady.Z != 4115.21923828125 ||
 			math.Round(float64(lady.Facing)*256/(2*math.Pi)) != 126 || uint32(lady.ModelID) != 0xE7FA3501 || dungeonKillable(lady) {
-			t.Fatalf("wrong Tunare placement or combat flags: %+v", lady)
+			t.Fatalf("wrong Red Queen placement or combat flags: %+v", lady)
 		}
 		glow := w.NPCPieceAurasOf(lady)
 		if glow == nil || glow[AuraChest].Kind != database.AuraShell || glow[AuraChest].Color != 0xFF3010FF || glow[AuraLegs] != glow[AuraChest] {
@@ -128,7 +144,7 @@ func TestIcetombNamedKingIsOneFightableBossPerInstance(t *testing.T) {
 		t.Fatal("a defeated King should not be respawned by a keep restart")
 	}
 	live := resumed.dungeons.insts[b.id]
-	if live.scenery["tunare"] == 0 || live.scenery["tunare"] != ids[b.scenery["tunare"]] || resumed.dungeons.insts[a.id].scenery["tunare"] != ids[a.scenery["tunare"]] {
+	if live.scenery["the red queen"] == 0 || live.scenery["the red queen"] != ids[b.scenery["the red queen"]] || resumed.dungeons.insts[a.id].scenery["the red queen"] != ids[a.scenery["the red queen"]] {
 		t.Fatal("keep lost the actors' client ID mappings")
 	}
 	if len(live.npcs) != 2 || ids[other.ServerID] != live.npcs[0] || resumed.NPCs[live.npcs[0]].HP != other.HP {

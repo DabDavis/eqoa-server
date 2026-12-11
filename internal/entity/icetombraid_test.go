@@ -192,6 +192,16 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	w.SetGround(g)
 	w.SetEnv(env)
 	config := f.config.Raid
+	art := w.NPCs[f.raid.rampArt]
+	if art == nil {
+		t.Fatal("ramp seal has no art")
+	}
+	if floor, ok := g.Floor(20, art.X, art.Y, 4044.875); !ok || absf(art.Y-floor) > .125 {
+		t.Fatalf("ramp cover height %.3f does not match the upper deck %.3f (found: %t)", art.Y, floor, ok)
+	}
+	if floor, ok := g.Floor(20, art.X, art.Y, art.Z); !ok || art.Y-floor < 3 {
+		t.Fatalf("ramp cover does not bridge the opening: cover %.3f, floor %.3f (found: %t)", art.Y, floor, ok)
+	}
 	for i, route := range config.Walkers {
 		n := w.icetombRaidSpawnLocked(in, "Route probe", route[0], config.SacrificeModel, 1, 100, false)
 		if !w.npcInWaterLocked(n) {
@@ -234,6 +244,13 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb
 	p := r.ps[0]
+	ramp, art := w.NPCs[f.raid.ramp], w.NPCs[f.raid.rampArt]
+	if ramp == nil || uint32(ramp.ModelID) != BlockerBody || ramp.Size != 3.8 {
+		t.Fatalf("ramp collision lost its full width: %+v", ramp)
+	}
+	if art == nil || uint32(art.ModelID) != 0xE7FA3601 || art.Size != 1 || !art.NoSelect {
+		t.Fatalf("ramp does not use the low floor seal art: %+v", art)
+	}
 	w.OnIcetombRelicReturn(func(*session.Session, uint32, int) bool { return true })
 	for room, end := range [2][3]float32{{8818.5, 62.906, 4030.5}, {9014.5, 62.906, 4030.5}} {
 		proxy := w.NPCs[f.chests[room]]
@@ -256,6 +273,13 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 		if _, hit := w.blockerBetweenLocked(p, b.World, x, 56, 4037, x, 52, 4056, r.now); !hit {
 			t.Fatalf("ramp move at %.1f was not stopped", x)
 		}
+	}
+	w.icetombBreakRampLocked(in)
+	if w.NPCs[ramp.ServerID] != nil || w.NPCs[art.ServerID] != nil {
+		t.Fatal("breaking the ramp seal left collision or art in the passage")
+	}
+	if _, hit := w.blockerBetweenLocked(p, b.World, 8916, 56, 4037, 8916, 52, 4056, r.now); hit {
+		t.Fatal("ramp is still blocked after its seal breaks")
 	}
 	f.raid.stage = icetombReturnWest
 	w.icetombArriveAtThroneLocked(in, b, r.now)

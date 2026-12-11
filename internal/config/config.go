@@ -1011,7 +1011,7 @@ type DungeonsConfig struct {
 	Worlds []int `yaml:"worlds"`
 	// Intros maps a dungeon recipe key to an operator-authored camera scene file.
 	Intros map[string]string `yaml:"intros"`
-	// Music maps a dungeon recipe key to the track its instances play once a player's intro is over, until its
+	// Music maps a dungeon recipe key to the track its instances play from a player's intro start until its
 	// encounter is won (entity/arenamusic.go): a name the vanilla client carries ("xmasboss"). Unset: none.
 	Music map[string]string `yaml:"music"`
 }

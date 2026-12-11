@@ -36,10 +36,7 @@ func musicTick(w *World) {
 	w.mu.Unlock()
 }
 
-// The Icetomb arena's track: none while a player watches the intro, one start once that player's intro is over
-// (the other party member still watching hears nothing yet), no repeats, a stop when the King dies, and nothing ever
-// to a client that does not play the intros.
-func TestArenaMusicStartsAfterTheIntroAndStopsWithTheKing(t *testing.T) {
+func TestArenaMusicStartsWithEachIntroAndStopsWithTheKing(t *testing.T) {
 	r := newDungeons(t, 3)
 	w := r.w
 	d := namedKingRecipe(t)
@@ -71,26 +68,40 @@ func TestArenaMusicStartsAfterTheIntroAndStopsWithTheKing(t *testing.T) {
 	musicTick(w)
 	for i, s := range r.ss {
 		if got := arenaTracks(t, s); len(got) != 0 {
-			t.Fatalf("player %d heard %v during the intro", i, got)
+			t.Fatalf("player %d heard %v before the intro started", i, got)
 		}
 	}
 	a := in.intro.Viewers[r.ps[0].CharServerID]
 	w.DungeonIntroReply(r.ss[0], 2, in.id, a.Ticket, r.now)
-	w.DungeonIntroReply(r.ss[0], 4, in.id, a.Ticket, r.now.Add(time.Second))
-	musicTick(w)
-	musicTick(w)
 	if got := arenaTracks(t, r.ss[0]); !slices.Equal(got, []string{"20:xmasboss"}) {
-		t.Fatalf("the first finisher heard %v, want the track once", got)
+		t.Fatalf("the first viewer heard %v at the intro start, want the track once", got)
 	}
+	var cues []byte
+	for _, m := range r.ss[0].Queue().PeekPending() {
+		d := m.Data()
+		if len(d) >= 3 && protocol.GameOpcode(binary.LittleEndian.Uint16(d)) == protocol.OpcodeCutscene {
+			cues = append(cues, d[2])
+		}
+	}
+	if !slices.Equal(cues, []byte{arenaMusicPreloadKind, 1, arenaMusicKind, 3}) {
+		t.Fatalf("cutscene messages were queued in order %v, want preload, arm, track, start", cues)
+	}
+	musicTick(w)
 	if got := arenaTracks(t, r.ss[1]); len(got) != 0 {
-		t.Fatalf("a player still watching heard %v", got)
+		t.Fatalf("a player still loading heard %v", got)
 	}
 	b := in.intro.Viewers[r.ps[1].CharServerID]
 	w.DungeonIntroReply(r.ss[1], 2, in.id, b.Ticket, r.now)
+	if got := arenaTracks(t, r.ss[1]); !slices.Equal(got, []string{"20:xmasboss"}) {
+		t.Fatalf("the second viewer heard %v at the intro start", got)
+	}
+	w.DungeonIntroReply(r.ss[0], 4, in.id, a.Ticket, r.now.Add(time.Millisecond))
 	w.DungeonIntroReply(r.ss[1], 4, in.id, b.Ticket, r.now.Add(time.Second))
 	musicTick(w)
-	if got := arenaTracks(t, r.ss[1]); !slices.Equal(got, []string{"20:xmasboss"}) {
-		t.Fatalf("the second finisher heard %v", got)
+	for i := range 2 {
+		if got := arenaTracks(t, r.ss[i]); !slices.Equal(got, []string{"20:xmasboss"}) {
+			t.Fatalf("player %d's track changed when the intro ended: %v", i, got)
+		}
 	}
 	w.mu.Lock()
 	king := w.NPCs[in.icetomb.boss]

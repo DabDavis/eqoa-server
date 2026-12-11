@@ -134,7 +134,7 @@ type DungeonDef struct {
 	// Encounter names the scripted fight its instances hold ("" none; mythicnagafen.go).
 	Encounter string
 	Icetomb   *IcetombEncounter
-	// Music is the track its instances play once a player's intro is over, until the encounter is won
+	// Music is the track its instances play from a player's intro start until the encounter is won
 	// (world.dungeons.music; arenamusic.go). "" none.
 	Music string
 	// Spawned are the names of its templates an instance's opening leaves out: its encounter spawns them.

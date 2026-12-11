@@ -1732,6 +1732,8 @@ const OpcodeCinderPool GameOpcode = 0x7EC4
 // S→C play (3) carries cutscene.Scene.Append. C→S finished/skip (4), S→C cancel (5).
 // S→C arena music (6): the ids, then u8 world, u8 length and a track name (length 0: stop;
 // entity/arenamusic.go). A client from before it drops the kind.
+// S→C arena music preload (9): same body with the intro's ticket, sent before arm so the
+// client can prepare the track during loading.
 const OpcodeCutscene GameOpcode = 0x7EC5
 
 // Optional dungeon HUD text over the camera channel. A client advertises

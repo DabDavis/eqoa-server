@@ -236,6 +236,7 @@ func (w *World) landMealLocked(p *Player, now time.Time) {
 	firstHoT := max(ae.Mods.HoT, 0)
 	if firstHoT > 0 || ae.Mods.PoT > 0 { // its first tick at once (petition 1942)
 		p.HP = min(p.HP+firstHoT, max(p.HP, p.MaxHPNow()))
+		w.healHateLocked(p.ServerID, p.ServerID, firstHoT)
 		p.Power = min(p.Power+max(ae.Mods.PoT, 0), max(p.Power, p.MaxPowerNow()))
 		p.StatsDirty = true
 	}

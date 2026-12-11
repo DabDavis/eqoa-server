@@ -829,49 +829,44 @@ func (w *World) SetAggroIgnored(sess *session.Session, ignored bool) bool {
 	return true
 }
 
-// healHateLocked is a heal's hate. Petition 1225 made a heal hate at all (half of what it
-// restored, shared); petitions 1962 ("Healing aggro is basically non-exsistant")
-// and 1967 (a GM, 2026-11-13) set it as it is now: "If at least 1 point was
-// healed from the action, that full heal amount should generate agro in the same amount
-// as if it were doing that damage to the monster ... if the 1000 health heal hits a target
-// with full health, that generates agro as if 200 damage were applied. Healing agro
-// applies to everything that is agrod on the target ... all 5 mobs get threat equal to
-// 1000 points of damage". So amount is the heal's whole figure, restored what it put back:
-// restored at least 1 is amount's hate, none (a full target) a fifth of it, each on every
-// creature in a fight with t on its hate list, whole, not shared. A heal is never damage.
-// A heal over time's ticks are heals. Must be called with the lock held.
-func (w *World) healHateLocked(healer, t *Player, amount, restored int) {
-	if amount <= 0 || healer == nil || w.SpatialIndex == nil {
+// healHateLocked puts the full amount of a heal, including overheal, on each
+// creature already fighting the healed target. The caller holds the world lock.
+func (w *World) healHateLocked(healer, target EntityID, amount int) {
+	if healer == 0 || amount <= 0 {
 		return
 	}
-	hate := amount
-	if restored <= 0 {
-		hate = amount * healFullHatePct / 100
-	}
-	if hate <= 0 {
+	player, companion := w.Players[target], w.NPCs[target]
+	if player == nil && companion == nil {
 		return
 	}
-	for _, id := range w.SpatialIndex.QueryRadius(t.X, t.Z, healHateReach) {
-		npc, ok := w.NPCs[id]
-		if !ok || npc.Dead || !w.npcSharesLocked(npc, t) || npc.Owner != 0 || npc.Dummy != NotDummy ||
+	w.syncNPCSetsLocked()
+	for _, npc := range w.sets.ai.m {
+		if npc.Dead || npc.Owner != 0 || npc.Dummy != NotDummy ||
 			npc.CurrentEnemy == 0 || npc.chase.returning {
 			continue
 		}
-		if _, fighting := npc.Threats[t.ServerID]; !fighting {
+		if _, fighting := npc.Threats[target]; !fighting {
 			continue
 		}
-		w.addThreatLocked(npc, healer.ServerID, hate)
-		w.turkeyHealedLocked(npc, healer, t) // thanksgiving.go
+		if !w.npcSharesLocked(npc, player) && !w.npcsShareLocked(npc, companion) {
+			continue
+		}
+		w.addThreatLocked(npc, healer, amount)
+		if caster := w.Players[healer]; caster != nil && player != nil {
+			w.turkeyHealedLocked(npc, caster, player) // thanksgiving.go
+		}
 	}
 }
 
-// healFullHatePct is the part of a heal on a full target that is hate (1967: 1000 -> 200),
-// healHateReach how far from the one healed a creature fighting it is looked for (a
-// leash's length).
-const (
-	healFullHatePct = 20
-	healHateReach   = 100
-)
+// statHoTHateLocked credits each active spell's contribution to a regen tick.
+func (w *World) statHoTHateLocked(target EntityID, effects []*ActiveEffect) {
+	for _, part := range statHoTParts(effects, 0) {
+		w.healHateLocked(part.caster, target, part.n)
+	}
+}
+
+// healHateReach is the search radius for nearby fights in mercenary calls and kill credit.
+const healHateReach = 100
 
 // attacksGreensLocked reports a creature that attacks on sight the players it is green to as well: a GM trigger's
 // spawn (EventAggro), or one whose GM rule says greens (AggroRule.Greens; the owner, 2026-11-28, of bandits). Must be

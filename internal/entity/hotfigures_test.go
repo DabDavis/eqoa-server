@@ -53,6 +53,7 @@ func TestPetHoTTickIsToldToItsOwner(t *testing.T) {
 	r.pet.Effects = []*ActiveEffect{ae}
 	r.pet.HP = 790
 	r.w.mu.Lock()
+	r.w.addThreatLocked(r.npc, r.pet.ServerID, 1000)
 	r.w.petEffectsLocked(r.ps, r.t0)
 	r.w.petEffectsLocked(r.ps, r.t0.Add(time.Second)) // no tick due
 	r.w.mu.Unlock()
@@ -67,6 +68,10 @@ func TestPetHoTTickIsToldToItsOwner(t *testing.T) {
 	r.w.mu.Unlock()
 	if got := figTags(t, r.sess); len(got) != 1 || got[0].amount != 75 || got[0].tag != 7 {
 		t.Errorf("its tick at full health: told %v, want (me, 75, pet) tag 7", got)
+	}
+
+	if got := r.npc.Threats[r.p.ServerID]; got != 150 {
+		t.Errorf("pet's two healing ticks generated %d threat, want 150", got)
 	}
 
 	// the friend's heal over time on the pet

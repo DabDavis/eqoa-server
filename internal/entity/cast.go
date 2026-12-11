@@ -2044,8 +2044,8 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 // was short of: what the heal was worth, not what it filled (petition 2016,
 // a player, owner-approved 2026-11-15: "can we see the green healing numbers
 // when full hp? hard to test healing abilities when you dont know what they
-// do"; until then a full target was told nothing). Its hate still takes what
-// it restored (healHateLocked).
+// do"; until then a full target was told nothing). Its hate uses the full
+// heal amount (healHateLocked).
 func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Player, n int, kind numberKind) {
 	if n <= 0 {
 		return
@@ -2053,7 +2053,7 @@ func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Playe
 	top := t.MaxHPNow()
 	if t.HP >= top {
 		w.dpsWorthLocked(0, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: nothing restored (dpsheal.go)
-		w.healHateLocked(caster, t, n, 0)                                                           // a full target: a fifth of it is hate still (1967, aggro.go)
+		w.healHateLocked(caster.ServerID, t.ServerID, n)
 		return
 	}
 	before := t.HP
@@ -2067,7 +2067,7 @@ func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Playe
 		filled = 0
 	}
 	w.dpsWorthLocked(filled, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: what it restored (dpsheal.go)
-	w.healHateLocked(caster, t, n, t.HP-before)                                                      // aggro.go
+	w.healHateLocked(caster.ServerID, t.ServerID, n)
 	if t.ServerID == caster.ServerID {
 		w.healAggroLocked(caster) // a creature it is green to comes now (aggro.go)
 	}

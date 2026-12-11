@@ -1802,7 +1802,9 @@ func (w *World) mercSelfShareLocked(ms *mercState, s *CastSpell, now time.Time) 
 			stats = true
 		case EffectHP:
 			if n > 0 {
-				m.HP = min(m.HP+mercHelpShare(ms, n), m.MaxHP)
+				heal := mercHelpShare(ms, n)
+				m.HP = min(m.HP+heal, m.MaxHP)
+				w.healHateLocked(m.ServerID, m.ServerID, heal)
 			}
 		}
 	}

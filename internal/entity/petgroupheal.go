@@ -152,6 +152,7 @@ func (w *World) petGroupHealLocked(ps *petState, spell *CastSpell, n int) {
 		if !w.npcSeesLocked(pet, p.World, p.X, p.Y, p.Z) {
 			continue // out of its sight (sight.go)
 		}
+		w.healHateLocked(pet.ServerID, p.ServerID, n)
 		top := p.MaxHPNow()
 		if h := min(n, top-p.HP); h > 0 {
 			p.HP += h
@@ -173,6 +174,7 @@ func (w *World) petGroupHealLocked(ps *petState, spell *CastSpell, n int) {
 		} else if !w.npcSeesLocked(pet, t.World, t.X, t.Y, t.Z) {
 			continue // out of its sight (sight.go)
 		}
+		w.healHateLocked(pet.ServerID, t.ServerID, n)
 		h := min(n, t.MaxHP-t.HP)
 		if h <= 0 {
 			continue

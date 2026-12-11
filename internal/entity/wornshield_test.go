@@ -288,46 +288,37 @@ func TestTheSheetsShields(t *testing.T) {
 	}
 }
 
-// The Anointed's heal is hate on the creature that hit its wearer, at full
-// health too, as much as it would heal, and a wizard's lesser damage does not
-// turn the creature away; the control, Worldbreaker's heal, is no hate.
-func TestTheAnointedHoldsHate(t *testing.T) {
-	r := newProcRig(t)
-	r.friend.Cha = 700
-	for name, hates := range map[string]bool{"Breastplate of the Anointed": true, "worldbreaker chestguard": false} {
-		s, ok := WornShieldOf(0, name)
-		if !ok {
-			t.Fatal(name)
-		}
-		r.friend.Gear.Shields = []WornShield{s}
-		r.friend.HP = r.friend.MaxHPNow()
-		_, heal, _ := s.forWearer(r.friend, procIntn)
-		want := int64(0)
-		if hates {
-			want = int64(heal)
-		}
-		if heal <= 0 {
-			t.Fatalf("%s heals %d", name, heal)
-		}
-		r.npc.Threats = nil
-		r.w.mu.Lock()
-		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
-		r.w.mu.Unlock()
-		if got := r.npc.Threats[r.friend.ServerID]; got != want {
-			t.Errorf("%s: hate %d, want %d", name, got, want)
-		}
-	}
-	s, _ := WornShieldOf(0, "Breastplate of the Anointed")
-	r.friend.Gear.Shields = []WornShield{s}
-	r.npc.Threats = nil
-	r.w.mu.Lock()
-	r.w.addThreatLocked(r.npc, r.p.ServerID, 56) // the wizard's area spell
-	for range 2 {
-		r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
-	}
-	r.w.mu.Unlock()
-	if r.npc.CurrentEnemy != r.friend.ServerID {
-		t.Errorf("its enemy is %d, not the wearer %d", r.npc.CurrentEnemy, r.friend.ServerID)
+// Both worn heal shields apply full heal threat to every enemy fighting
+// the wearer, including when their wearer is already full.
+func TestWornHealsSpreadFullHate(t *testing.T) {
+	for _, name := range []string{"Breastplate of the Anointed", "worldbreaker chestguard"} {
+		t.Run(name, func(t *testing.T) {
+			r := newProcRig(t)
+			r.friend.Cha = 700
+			r.friend.HP = r.friend.MaxHPNow()
+			s, ok := WornShieldOf(0, name)
+			if !ok {
+				t.Fatal("missing worn shield")
+			}
+			_, heal, _ := s.forWearer(r.friend, procIntn)
+			if heal <= 0 {
+				t.Fatalf("shield heals for %d", heal)
+			}
+			r.friend.Gear.Shields = []WornShield{s}
+			other := &NPC{ServerID: r.npc.ServerID + 1, World: r.npc.World, HP: 500, MaxHP: 500}
+			r.w.mu.Lock()
+			defer r.w.mu.Unlock()
+			r.w.putNPCLocked(other)
+			for _, npc := range []*NPC{r.npc, other} {
+				r.w.addThreatLocked(npc, r.friend.ServerID, 1000)
+			}
+			r.w.wornShieldsLocked(r.fsess, r.friend, r.npc, r.at(0))
+			for _, npc := range []*NPC{r.npc, other} {
+				if got, want := npc.Threats[r.friend.ServerID], int64(1000+heal); got != want {
+					t.Errorf("creature %d: hate %d, want %d", npc.ServerID, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -449,7 +440,7 @@ func TestAscendedAnointedHealsOnTheSeraphicCurveByCha(t *testing.T) {
 	SetAscendedItems(map[int]int{980040: 1076})
 	defer SetAscendedItems(nil)
 	s, ok := WornShieldOf(980040, "Ascended Breastplate of the Anointed")
-	if !ok || !s.Line || s.Scale != StatCha || s.Heal != 75 || s.HealMax != 120 || !s.Hate || s.Damage != 0 {
+	if !ok || !s.Line || s.Scale != StatCha || s.Heal != 75 || s.HealMax != 120 || s.Damage != 0 {
 		t.Fatalf("Ascended Anointed: %+v %v", s, ok)
 	}
 	c, _ := casterAndCrab(t)

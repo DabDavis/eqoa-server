@@ -52,8 +52,8 @@ func TestTheKingsHelpers(t *testing.T) {
 		w.tallyDamageLocked(king, ann, 900)
 		w.tallyDamageLocked(king, bob, 5)
 		w.tallyDamageLocked(king, eve, 40)
-		w.healHateLocked(cal, bob, 100, 100)
-		w.healHateLocked(dee, dee, 100, 100)
+		w.healHateLocked(cal.ServerID, bob.ServerID, 100)
+		w.healHateLocked(dee.ServerID, dee.ServerID, 100)
 		if king.Threats[cal.ServerID] == 0 || king.Threats[dee.ServerID] < 110 {
 			t.Fatalf("the heals made no hate: %v", king.Threats)
 		}

@@ -72,8 +72,9 @@ func (s *skyTwinsTappers) mode(m skyTwinsTapMode, taken int) *ClassTemplate {
 
 // skyTwinsTap is a kind of life tap, through the code that works it out.
 type skyTwinsTap struct {
-	name   string
-	healed []string // those it heals
+	name      string
+	healed    []string // those it heals
+	companion string   // the attacking companion, if any
 	// dealt and was are its damage and each one's heal on any creature but a
 	// twin of the fight, in each mode.
 	dealt, was [tapModes]int
@@ -201,24 +202,24 @@ var skyTwinsTapKinds = []skyTwinsTap{
 			s.p.Gear.MainProc = &WeaponProc{Item: "Test Blade", Kind: ProcTap, Damage: 5000, Chance: 100}
 			s.w.weaponProcLocked(s.ss[0], s.p, n, s.now)
 		}},
-	{name: "necromancer's pet", healed: []string{"pet"}, dealt: [tapModes]int{5000, 4000, 7500}, was: [tapModes]int{5000, 5000, 5000}, heal: tapAll,
+	{name: "necromancer's pet", companion: "pet", healed: []string{"pet"}, dealt: [tapModes]int{5000, 4000, 7500}, was: [tapModes]int{5000, 5000, 5000}, heal: tapAll,
 		do: func(s *skyTwinsTappers, n *NPC) {
 			s.necromancer()
 			s.w.petTapLocked(s.pet, n, s.now)
 		}},
-	{name: "necromancer's recorded pet", healed: []string{"pet"},
+	{name: "necromancer's recorded pet", companion: "pet", healed: []string{"pet"},
 		dealt: [tapModes]int{5000, 4000, 7500}, was: [tapModes]int{5000, 5000, 5000}, heal: tapAll,
 		do: func(s *skyTwinsTappers, n *NPC) {
 			s.necromancer()
 			s.w.petRotationTapLocked(s.pet, n, s.now)
 		}},
-	{name: "pet's own", healed: []string{"pet"}, dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{2000, 960, 2000}, heal: tapPart(2000),
+	{name: "pet's own", companion: "pet", healed: []string{"pet"}, dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{2000, 960, 2000}, heal: tapPart(2000),
 		do: func(s *skyTwinsTappers, n *NPC) {
 			spell := tapSpell(SpellEffect{Kind: EffectHP, Amount: -3000, AmountMax: -3000}, fireTap(2000, DrainCaster))
 			a := &templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityLifetap}}
 			s.w.petLandLocked(&petCast{ps: s.pet, a: a, spell: &spell, target: n.ServerID}, s.now)
 		}},
-	{name: "charmed pet's own", healed: []string{"charmed pet"},
+	{name: "charmed pet's own", companion: "charmed pet", healed: []string{"charmed pet"},
 		dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{5000, 2400, 5000}, heal: tapAll,
 		do: func(s *skyTwinsTappers, n *NPC) {
 			spell := tapSpell(fireTap(5000, DrainCaster))
@@ -226,12 +227,12 @@ var skyTwinsTapKinds = []skyTwinsTap{
 			a.byClass[s.charmed.npc.Class] = []*CastSpell{&spell}
 			s.charmedTurn(n, database.ClassTemplate{}, a)
 		}},
-	{name: "mercenary", healed: []string{"mercenary"}, dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{5000, 2400, 5000}, heal: tapAll,
+	{name: "mercenary", companion: "mercenary", healed: []string{"mercenary"}, dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{5000, 2400, 5000}, heal: tapAll,
 		do: func(s *skyTwinsTappers, n *NPC) {
 			spell := tapSpell(fireTap(5000, DrainCaster))
 			s.w.mercHarmLocked(s.merc, &spell, n, s.now)
 		}},
-	{name: "mercenary's for half of it to its team", healed: []string{"raider", "mercenary"},
+	{name: "mercenary's for half of it to its team", companion: "mercenary", healed: []string{"raider", "mercenary"},
 		dealt: [tapModes]int{5000, 2400, 7500}, was: [tapModes]int{2500, 1200, 2500}, heal: tapPart(2500),
 		do: func(s *skyTwinsTappers, n *NPC) {
 			tap := fireTap(5000, DrainGroup)
@@ -388,8 +389,10 @@ func TestSkyTwinsTapsHealWhatLanded(t *testing.T) {
 						if metered := told + heals["mercenary"]; got.meterHealed != metered {
 							t.Errorf("%s: %d healing metered, want %d", what, got.meterHealed, metered)
 						}
-						if got.hate != base.hate {
-							t.Errorf("%s: %d more hate than damage and healing, want %d", what, got.hate, base.hate)
+						// Only an attacking companion has joined the raider on the target's hate list.
+						hate := base.hate + heals[kind.companion] - base.heals[kind.companion]
+						if got.hate != hate {
+							t.Errorf("%s: %d threat beyond damage and the raider's heal, want %d", what, got.hate, hate)
 						}
 					}
 				}
@@ -544,7 +547,7 @@ func TestSkyTwinsTapsKeepTheHealRules(t *testing.T) {
 	}
 
 	// a tap that fills its caster, and one on a caster at full health
-	for short, hate := range map[int]int{100: 2100, 0: 420} {
+	for short, hate := range map[int]int{100: 2100, 0: 2100} {
 		s, bulwark := far()
 		got := s.tap(bulwark, skyTwinsTestHP, func(s *skyTwinsTappers, n *NPC) {
 			s.p.HP = s.p.MaxHPNow() - short

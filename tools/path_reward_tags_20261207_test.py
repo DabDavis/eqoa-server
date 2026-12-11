@@ -58,6 +58,7 @@ def ch(*opts):
 # questid: (import key or other source, [(step, choices)])
 QUESTS = {
     100100: ("1-20/fayspire/cleric/L20", [(3, ch(opt("Disease Ward", items="5001, 5101"), opt("Field Dress", items="5002,5102")))]),
+    100101: ("homelands/jalraeth/L20/cleric", [(5, ch(opt("Disease Ward", items="5001"), opt("Field Dress", items="5002")))]),
     100957: ("30,40,49/group-1-good/L30-cleric", [(1, ch(opt("Poison Ward and the Morningstar", "700100", "5201"),
                                                          opt("Bind Wounds and the Morningstar", "700101", "5201")))]),
     100963: ("30,40,49/group-1-good/L49-cleric", [(1, ch(opt("First Aid and Remedy with the Hammer", "700601, 700602", "980001"),
@@ -92,20 +93,21 @@ QUESTS = {
 
 WANT = {  # (questid, step) -> (key, each option's tag)
     (100100, 3): ("path", ["Poison Ward", "Bind Wounds"]),
+    (100101, 5): ("path", ["Poison Ward", "Bind Wounds"]),
     (100957, 1): ("path", ["Poison Ward", "Bind Wounds"]),
     (100963, 1): ("for", ["Bind Wounds", "Bind Wounds", "Poison Ward", "Poison Ward",  # then added: the non-specialized
                           "Bind Wounds, Elemental Guard, mixed", "Bind Wounds, Elemental Guard, mixed",
                           "Poison Ward, Elemental Guard, mixed", "Poison Ward, Elemental Guard, mixed"]),
-    (100901, 1): ("for", ["Bind Wounds", "Bind Wounds", "Poison Ward", "Poison Ward", "Elemental Guard, mixed", None,
+    (100901, 1): ("for", ["Bind Wounds", "Bind Wounds", "Poison Ward", "Poison Ward", "Elemental Guard, mixed", "all",
                           "Elemental Guard, mixed"]),  # Remedy added: the Broken reward's other 49
     (100901, 2): ("for", [None, None]),
     (100200, 2): ("path", ["Secure", "Gleaming Bastion", "Marble Barrier"]),
     (100951, 1): ("path", ["Gleaming Bastion", "Marble Barrier", None]),
     (100953, 1): ("for", ["Secure, Marble Barrier, mixed", "Gleaming Bastion, Marble Barrier, mixed", "Gleaming Bastion", "Secure"]),
     (100953, 2): ("for", [None, None]),
-    (100902, 1): ("for", ["Secure", "Secure", "Gleaming Bastion", "Gleaming Bastion", "Marble Barrier, mixed", None,
+    (100902, 1): ("for", ["Secure", "Secure", "Gleaming Bastion", "Gleaming Bastion", "Marble Barrier, mixed", "all",
                           "Marble Barrier, mixed"]),  # Bulwark added
-    (100904, 1): ("for", ["Power Jet", "Power Jet", "Expansive Mind", "mixed", None, "mixed"]),  # Ascended Infinite Mind added
+    (100904, 1): ("for", ["Power Jet", "Power Jet", "Expansive Mind", "mixed", "all", "mixed"]),  # Ascended Infinite Mind added
     (100973, 1): ("path", ["Expansive Mind", "Power Jet", None]),
     (100977, 1): ("for", ["Power Jet, mixed", "Expansive Mind", "Power Jet", "Expansive Mind, mixed"]),
     (100977, 2): ("for", [None, None]),
@@ -162,8 +164,8 @@ class T(unittest.TestCase):
     def test_report_apply_again_undo(self):
         before = self.snap()
         out = self.run_tool()
-        self.assertIn("11 step(s) to write, 36 option(s) to tag, 7 to add; 1 tagged already; 4 option(s) of tagged steps "
-                      "left untagged (asked of everyone); 1 missing record(s)", out)
+        self.assertIn("12 step(s) to write, 41 option(s) to tag, 7 to add; 1 tagged already; 1 option(s) of tagged steps "
+                      "left untagged; 1 missing record(s)", out)
         self.assertIn("'Diamond Barrier' for 'Secure' (by elimination)", out)
         self.assertIn("'Reinforce' for 'Gleaming Bastion, Marble Barrier, mixed' (the Secure path's non-specialized)", out)
         self.assertIn("'Blessed Bastion' for 'Marble Barrier, mixed' (the Gleaming Bastion path's 49 specialized: the Broken", out)
@@ -184,27 +186,31 @@ class T(unittest.TestCase):
         self.assertNotIn("add: quest 100953", out)  # the paladin's 49 has all four
         self.assertEqual(self.snap(), before)
 
-        self.assertIn("applied: 11 step(s)", self.run_tool("--apply"))
+        self.assertIn("applied: 12 step(s)", self.run_tool("--apply"))
         for (qid, step), (key, want) in WANT.items():
             self.assertEqual(self.tags(qid, step, key), want, (qid, step))
             other = "for" if key == "path" else "path"
             if (qid, step) != (100951, 1):
                 self.assertEqual(self.tags(qid, step, other), [None] * len(want), (qid, step, other))
-        # the options written before as they were, in their places (a kept pick keeps its option), the added after
+        # Keep the original option indices and gear, with one ability per pick.
         (text,), = self.q("SELECT choices FROM queststeps WHERE questid = 100963 AND step = 1")
         got = json.loads(text)
         for o in got["options"]:
             o.pop("for", None)
         was = json.loads(QUESTS[100963][1][0][1])
+        was["options"][0]["answer"] = "Remedy and the Hammer of Absolution"
+        was["options"][1]["answer"] = "Remedy and the Mace of Repentence"
+        for o in was["options"][:2]:
+            o["spells"] = "700602"
         self.assertEqual(got["options"][:4], was["options"])
         self.assertEqual(got["options"][4], {"answer": "Elemental Bulwark and the Hammer of Absolution", "says": "Then it is yours.",
                                              "spells": "700800", "items": "980001"})
-        self.assertEqual(self.q("SELECT count(*) FROM gm_audit WHERE tbl = 'queststeps' AND action = 'update'")[0][0], 11)
+        self.assertEqual(self.q("SELECT count(*) FROM gm_audit WHERE tbl = 'queststeps' AND action = 'update'")[0][0], 12)
 
         out = self.run_tool()
-        self.assertIn("0 step(s) to write, 0 option(s) to tag, 0 to add; 44 tagged already", out)
+        self.assertIn("0 step(s) to write, 0 option(s) to tag, 0 to add; 49 tagged already", out)
         self.assertNotIn("  add: ", out)
-        self.assertIn("undone: 11 step(s), 0 left", self.run_tool("--undo"))
+        self.assertIn("undone: 12 step(s), 0 left", self.run_tool("--undo"))
         self.assertEqual(self.snap(), before)
         self.assertIn("undone: 0 step(s), 0 left", self.run_tool("--undo"))
 
@@ -214,7 +220,7 @@ class T(unittest.TestCase):
         db.execute("UPDATE queststeps SET choices = 'a GM edit' WHERE questid = 100963 AND step = 1")
         db.commit()
         db.close()
-        self.assertIn("undone: 10 step(s), 1 left", self.run_tool("--undo"))
+        self.assertIn("undone: 11 step(s), 1 left", self.run_tool("--undo"))
         self.assertEqual(self.q("SELECT choices FROM queststeps WHERE questid = 100963 AND step = 1")[0][0], "a GM edit")
 
     def test_refused_without_the_audit(self):

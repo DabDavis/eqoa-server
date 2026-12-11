@@ -421,6 +421,9 @@ func (r *Rehab) planEpic(p *entity.Player, pk pathPick, to int) (*epicPlan, stri
 			u.out = append(u.out, entity.CMAbility{Name: e.Pattern.SpellName, SpellID: id})
 		}
 	}
+	if r.quests().pathSwapBookConflict(p, cur.pq.quest.ID, u.in, u.stays) {
+		return nil, rehabPathBookConflict
+	}
 	if displayRun(u.stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}
@@ -508,14 +511,22 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 			return
 		}
 	}
-	err := r.quests().changePick(p.CharServerID, x.QuestID, x.PicksWas, x.Picks, func() error {
+	qe := r.quests()
+	err := qe.changePick(p.CharServerID, x.QuestID, x.PicksWas, x.Picks, func() error {
+		qu := qe.cat.byID[x.QuestID]
+		if qu != u.pick.pq.quest {
+			return database.ErrEpicSwapMoved
+		}
+		if shown := qe.shownOptionsLocked(qe.charLocked(p.CharServerID), qu.Step(u.pick.step)); shown != nil && !shown[u.to] {
+			return database.ErrEpicSwapMoved
+		}
 		defer lockBook(p.CharServerID)() // booklock.go
 		// the display indices the plan read, under the lock
 		book, err := r.spells.GetCharacterSpells(p.CharServerID)
 		if err != nil {
 			return err
 		}
-		if !sameBook(book, u) {
+		if !sameBook(book, u.outRows, u.stays) {
 			return database.ErrEpicSwapMoved
 		}
 		return r.rows.SwapEpicAbility(p.CharServerID, x, r.now())
@@ -537,27 +548,7 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 		return
 	}
 
-	// done: the client and the World told
-	stayAt := map[int]bool{}
-	for _, e := range u.stays {
-		stayAt[e.AddedOrder] = true
-	}
-	later := takeRows(sess, u.outRows, stayAt)
-	came := map[int]int{}
-	if book, err := r.spells.GetCharacterSpells(p.CharServerID); err != nil {
-		log.Printf("Rehab: %s's book after the swap: %v (shown at the next login)", p.Name, err)
-	} else {
-		for _, id := range in {
-			for i := range book {
-				if book[i].Pattern.SpellID == id {
-					SendAbilityAdd(sess, 0, true, &book[i])
-					came[id] = book[i].AddedOrder
-					break
-				}
-			}
-		}
-	}
-	ended, _ := r.gw.BookChanged(sess, out, came, r.now())
+	later, ended := r.showRewardBookSwap(sess, p.CharServerID, out, in, u.outRows, u.stays)
 	opts := u.pick.options()
 	lines := []string{fmt.Sprintf(rehabEpicDone, opts[u.to].Answer)}
 	paid, left := "", t.left
@@ -596,15 +587,15 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 
 // sameBook is whether the book still holds the rows a swap was planned on,
 // each at its display index, and no other.
-func sameBook(book []database.CharSpellEntry, u *epicPlan) bool {
+func sameBook(book, removed, kept []database.CharSpellEntry) bool {
 	type at struct{ spell, order int }
 	left := map[at]int{}
-	for _, rows := range [][]database.CharSpellEntry{u.outRows, u.stays} {
+	for _, rows := range [][]database.CharSpellEntry{removed, kept} {
 		for _, e := range rows {
 			left[at{e.Pattern.SpellID, e.AddedOrder}]++
 		}
 	}
-	if len(book) != len(u.outRows)+len(u.stays) {
+	if len(book) != len(removed)+len(kept) {
 		return false
 	}
 	for _, e := range book {

@@ -291,6 +291,7 @@ type questCatalog struct {
 	// quests its homeland's own quests stand for (their classquest events):
 	// questpointers.go points none of those races to a city's quest of them
 	homeClassLevels map[int]map[int]bool
+	pathRewardSlots map[int]pathRewardSlot
 	// encounters are the quests whose kills wait on a trigger's spawns
 	// (questencounter.go)
 	encounters []encounterLink
@@ -676,7 +677,8 @@ func (q *QuestEngine) publishLocked() error {
 		return err
 	}
 	cat := questCatalog{byID: map[int]*database.Quest{}, givers: map[string][]*database.Quest{}, gates: map[string][]*database.Quest{},
-		unlockers: map[string][]*database.Quest{}, inGame: map[int]string{}, folded: map[int]string{}}
+		unlockers: map[string][]*database.Quest{}, inGame: map[int]string{}, folded: map[int]string{},
+		pathRewardSlots: map[int]pathRewardSlot{}}
 	turkey := map[int]bool{}
 	for i := range all {
 		qu := &all[i]
@@ -684,6 +686,9 @@ func (q *QuestEngine) publishLocked() error {
 			turkey[qu.ID] = true // stepKill's own rules for the event's quests (thanksgiving.go)
 		}
 		cat.byID[qu.ID] = qu
+		if slot := pathRewardSlotOf(qu); slot.tier != 0 {
+			cat.pathRewardSlots[qu.ID] = slot
+		}
 		cat.folded[qu.ID] = foldName(qu.Name)
 		cat.all = append(cat.all, qu)
 		if qu.Enabled {
@@ -1562,6 +1567,9 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 			}
 		}
 	}
+	if line := q.pathRewardRefusalLocked(c, qu, true); line != "" {
+		return line
+	}
 	if !qu.Repeatable && q.standsFinishedLocked(p, c, qu) {
 		return "finished: the city class quest it stands for is"
 	}
@@ -1797,6 +1805,9 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	// what taking it hands over must fit the pack (questroom.go); a GM's
 	// give is the GM's to judge
 	if !gm {
+		if line := q.pathRewardRefusalLocked(c, qu, true); line != "" {
+			return line
+		}
 		if short := q.packShortLocked(sess, nil, startGains(qu, st)); short != "" {
 			q.tellLocked(c, sess, questVoice(qu), fmt.Sprintf(questPackFull, short))
 			return "the pack is too full for what it hands over"
@@ -1844,6 +1855,10 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 // it last, and is done with the option's rewards besides its own (an option
 // that stays does not do it).
 func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep, answered bool, pick int) {
+	if line := q.pathRewardRefusalLocked(c, qu, false); line != "" {
+		q.tellLocked(c, sess, st.Target, line)
+		return
+	}
 	// the standing may have moved since the question was asked
 	if line := giverWontDeal(q.lookAt(sess), qu, st); line != "" {
 		q.tellLocked(c, sess, "", line)
@@ -1916,6 +1931,10 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 					choices = append(choices, questChoice{kind: choicePick, quest: qu.ID, step: st.Step, option: i, label: o.Answer})
 				}
 			}
+			if len(choices) == 0 {
+				q.tellLocked(c, sess, st.Target, "There is no path ability configured for your choices here. Please ask a GM.")
+				return
+			}
 			q.askLocked(sess, c, st.Target, words, questAskChoice, choices)
 			return
 		}
@@ -1931,11 +1950,18 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			log.Printf("Quests: %s picked %q at %q step %d: the step stays", p.Name, opt.Answer, qu.Name, st.Step)
 			return
 		}
-		// another path than the one the Spell Archivist wrote: the step stays to do (questpathpick.go)
-		if line, refused := q.pathPickRefusedLocked(p, opt); refused {
-			q.tellLocked(c, sess, st.Target, fmt.Sprintf(questPathHeld, line))
-			log.Printf("Quests: %s picked %q at %q step %d: the book holds the archivist's path of %q", p.Name, opt.Answer, qu.Name, st.Step, line)
-			return
+		if q.cat.pathRewardSlots[qu.ID].tier != 0 {
+			if q.pathRewardBookConflictLocked(p, qu, opt) {
+				q.tellLocked(c, sess, st.Target, "You already know another path ability for this level. Exchange it before taking this reward.")
+				return
+			}
+		} else {
+			// Preserve the Archivist check on other quest choices.
+			if line, refused := q.pathPickRefusedLocked(p, opt); refused {
+				q.tellLocked(c, sess, st.Target, fmt.Sprintf(questPathHeld, line))
+				log.Printf("Quests: %s picked %q at %q step %d: the book holds the archivist's path of %q", p.Name, opt.Answer, qu.Name, st.Step, line)
+				return
+			}
 		}
 		// a bribe the player cannot pay: the step stays to do
 		if opt.Cost > 0 && p.Tunar < opt.Cost {
@@ -2192,7 +2218,10 @@ func (q *QuestEngine) HandleDrop(sess *session.Session, msg *protocol.Message) e
 	}
 	cq := act[idx]
 	never := cq.Done == 0
-	q.keepResumeLocked(c, cq) // past a raised creature: taken again, it goes on from here (questresume.go)
+	if !q.keepResumeLocked(c, cq) {
+		q.tellLocked(c, sess, "", "Your quest progress could not be saved. Try again.")
+		return nil
+	}
 	q.giveUpLocked(cq)
 	q.dropLineLocked(sess, c, int(idx))
 	log.Printf("Quests: %s gave up quest %d", p.Name, cq.QuestID)

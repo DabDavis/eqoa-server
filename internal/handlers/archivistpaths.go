@@ -5,7 +5,6 @@ import (
 	"log"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/eqoa/server/internal/database"
@@ -192,13 +191,16 @@ type classPath struct {
 	spells []pathSpell
 }
 
-// upTo is the path's spells of the levels to level.
-func (pa classPath) upTo(level int) []pathSpell {
+// upTo is one eligible spell at each available path tier.
+func (pa classPath) upTo(level int, occupied map[int]bool, choices map[int]pathBookPolicy) []pathSpell {
 	var out []pathSpell
 	for _, s := range pa.spells {
-		if s.level <= level {
-			out = append(out, s)
+		policy, name := choices[s.level], pathAbilityKey(s.name)
+		if s.level > level || occupied[s.level] || (s.level == 49 || policy.names[name]) && !policy.eligible[name] {
+			continue
 		}
+		out = append(out, s)
+		occupied[s.level] = true
 	}
 	return out
 }
@@ -212,8 +214,6 @@ type pathReward struct {
 	optionItems  []int
 }
 
-// reRewardKey is a path reward quest's import key (rehabpaths.go's
-// rePathKey): its level and its class's slug.
 var reRewardKey = regexp.MustCompile(`^30,40,49/group-[^/]+/L(30|40|49)-([a-z]+)$`)
 
 // pathRewards is every enabled path quest of the class (its slug
@@ -227,13 +227,9 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	level := func(qu *database.Quest) int {
-		key := importKey(qu.Source)
-		if m := reRewardKey.FindStringSubmatch(key); m != nil && m[2] == slug {
-			n, _ := strconv.Atoi(m[1])
-			return n
-		}
-		if m := reL20Key.FindStringSubmatch(key); m != nil && m[1] == slug {
-			return 20
+		slot := q.cat.pathRewardSlots[qu.ID]
+		if slot.class == slug && slot.tier <= 49 {
+			return slot.tier
 		}
 		return 0
 	}
@@ -424,40 +420,41 @@ func (u *pathPlan) inNames() []string {
 }
 
 // pathOfRow is which path a book row's spell is of, by its record, else by
-// its exact name (lacking's rule): its index, -1 for the common spells, false
-// for none of the class's.
-func pathOfRow(paths []classPath, common []pathSpell, e database.CharSpellEntry) (int, bool) {
-	key := exactKey(e.Pattern.SpellName)
+// its ability name: the path index (-1 for common spells), reward tier, and
+// whether it is one of the class's path spells.
+func pathOfRow(paths []classPath, common []pathSpell, e database.CharSpellEntry) (int, int, bool) {
+	key := pathAbilityKey(e.Pattern.SpellName)
 	for _, byID := range []bool{true, false} {
 		for i, pa := range paths {
 			for _, s := range pa.spells {
-				if (byID && s.id == e.Pattern.SpellID) || (!byID && exactKey(s.name) == key) {
-					return i, true
+				if (byID && s.id == e.Pattern.SpellID) || (!byID && pathAbilityKey(s.name) == key) {
+					return i, s.level, true
 				}
 			}
 		}
 		for _, s := range common {
-			if (byID && s.id == e.Pattern.SpellID) || (!byID && exactKey(s.name) == key) {
-				return -1, true
+			if (byID && s.id == e.Pattern.SpellID) || (!byID && pathAbilityKey(s.name) == key) {
+				return -1, s.level, true
 			}
 		}
 	}
-	return 0, false
+	return 0, 0, false
 }
 
 // planPath is path k asked for at the level (capped at 60) with this book, the
 // spells the character's quests gave being kept: what goes in and comes out
 // (the notes at the top).
-func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSpell, k, level int, kept map[int]bool) *pathPlan {
+func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSpell, k, level int, kept map[int]bool, choices map[int]pathBookPolicy) *pathPlan {
 	level = min(level, archivistLevelCap)
 	u := &pathPlan{path: k, name: paths[k].name}
 	keptSeen := map[int]bool{}
+	occupied := map[int]bool{}
 	for _, e := range book {
-		i, ok := pathOfRow(paths, common, e)
+		i, tier, ok := pathOfRow(paths, common, e)
 		switch {
 		case !ok || i == k || i < 0:
 			u.stays = append(u.stays, e)
-		case kept[e.Pattern.SpellID]:
+		case kept[e.Pattern.SpellID] || choices[tier].chosen[pathAbilityKey(e.Pattern.SpellName)]:
 			u.stays = append(u.stays, e)
 			if !keptSeen[e.Pattern.SpellID] {
 				keptSeen[e.Pattern.SpellID] = true
@@ -465,9 +462,13 @@ func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSp
 			}
 		default:
 			u.out = append(u.out, e)
+			continue
+		}
+		if ok && i >= 0 {
+			occupied[tier] = true
 		}
 	}
-	want := paths[k].upTo(level)
+	want := paths[k].upTo(level, occupied, choices)
 	for _, s := range common {
 		if s.level <= level {
 			want = append(want, s)
@@ -571,16 +572,21 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 		return
 	}
 	level := min(p.Level, archivistLevelCap)
+	choices := archivistPathChoices(a.quests(), p)
 	var says []string
 	for _, pa := range paths {
-		spells := pa.upTo(level)
+		spells := pa.upTo(level, map[int]bool{}, choices)
 		for _, s := range common {
 			if s.level <= level {
 				spells = append(spells, s)
 			}
 		}
 		if len(spells) == 0 {
-			says = append(says, fmt.Sprintf(archivistPathIsLater, pa.name, pa.spells[0].level))
+			if pa.spells[0].level > level {
+				says = append(says, fmt.Sprintf(archivistPathIsLater, pa.name, pa.spells[0].level))
+			} else {
+				says = append(says, fmt.Sprintf("Your saved choices leave no abilities to teach for the path of %s.", pa.name))
+			}
 			continue
 		}
 		names := make([]string, len(spells))
@@ -593,7 +599,7 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 	var held []string
 	seen := map[int]bool{}
 	for _, e := range book {
-		if i, ok := pathOfRow(paths, common, e); ok && i >= 0 && !seen[i] {
+		if i, _, ok := pathOfRow(paths, common, e); ok && i >= 0 && !seen[i] {
 			seen[i] = true
 			held = append(held, paths[i].name)
 		}
@@ -713,8 +719,9 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 		a.say(sess, archivistTrouble)
 		return nil, false
 	}
-	kept := a.quests().spellsKeptBut(p.CharServerID, p.Class, 0, 0)
-	u := planPath(book, paths, common, k, p.Level, kept)
+	qe := a.quests()
+	kept := qe.spellsKeptBut(p.CharServerID, p.Class, 0, 0)
+	u := planPath(book, paths, common, k, p.Level, kept, archivistPathChoices(qe, p))
 	switch {
 	case len(u.out) == 0 && len(u.in) == 0:
 		a.say(sess, fmt.Sprintf(archivistPathHasAll, u.name))
@@ -724,6 +731,16 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 		return nil, false
 	}
 	return u, true
+}
+
+func archivistPathChoices(qe *QuestEngine, p *entity.Player) map[int]pathBookPolicy {
+	choices := map[int]pathBookPolicy{}
+	for _, tier := range []int{20, 30, 40, 49} {
+		if p.Level >= tier {
+			choices[tier] = qe.pathBookChoices(p, tier)
+		}
+	}
+	return choices
 }
 
 // writePath writes a plan: the book's rows out and in, in one transaction,

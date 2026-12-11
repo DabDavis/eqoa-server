@@ -391,23 +391,24 @@ func (a *Archivist) askClear(sess *session.Session, id uint32) {
 // clearable is the spells a clear takes, by record and by exact name (a
 // book's record of a name he writes under another): those he writes back for
 // a character of the class and race at the level, the basic grant's
-// (basicSpells) and every path's of the class to the level (classPaths), so
-// a clear followed by a grant and a path loses nothing.
-func clearable(qe *QuestEngine, arch *spellArchive, class, race, level int) (map[int]bool, map[string]bool) {
+// (basicSpells) and the path spells the character could relearn.
+func clearable(qe *QuestEngine, arch *spellArchive, p *entity.Player) (map[int]bool, map[string]bool) {
+	level := min(p.Level, archivistLevelCap)
 	ids, names := map[int]bool{}, map[string]bool{}
 	add := func(id int, name string) { ids[id], names[exactKey(name)] = true, true }
-	for _, s := range basicSpells(qe, arch, class, race, level) {
+	for _, s := range basicSpells(qe, arch, p.Class, p.Race, level) {
 		add(s.SpellID, s.Name)
 	}
 	if qe != nil && arch != nil {
-		paths, common := classPaths(qe, arch, class)
+		paths, common := classPaths(qe, arch, p.Class)
+		choices := archivistPathChoices(qe, p)
 		for _, s := range common {
 			if s.level <= level {
 				add(s.id, s.name)
 			}
 		}
 		for _, pa := range paths {
-			for _, s := range pa.upTo(level) {
+			for _, s := range pa.upTo(level, map[int]bool{}, choices) {
 				add(s.id, s.name)
 			}
 		}
@@ -436,7 +437,7 @@ func (a *Archivist) clear(sess *session.Session, id uint32) {
 		a.say(sess, archivistTrouble)
 		return
 	}
-	ids, names := clearable(a.quests(), arch, p.Class, p.Race, min(p.Level, archivistLevelCap))
+	ids, names := clearable(a.quests(), arch, p)
 	home := map[int]bool{} // the display indices a spell kept holds
 	var gone []database.CharSpellEntry
 	kept := 0

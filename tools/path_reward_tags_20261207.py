@@ -15,8 +15,8 @@ specialized of each path, everyone a third. So the weaker versions are those rec
 made, and no factor scales anything.
 
 The quests are the import's (quests.source "EQOA-Data <key> (tools/import_quests.py)", as handlers/rehabpaths.go reads it):
-  - the level 20 class quest (1-20/<city>/<class>/L20) and the level 30 and 40 path rewards (30,40,49/<group>/L<30|40>-
-    <class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
+  - the level 20 city and homeland class quests (1-20/<city>/<class>/L20, homelands/<race>/L20/<class>) and the level 30
+    and 40 path rewards (30,40,49/<group>/L<30|40>-<class>): each option gets "path", the class line it is of, named by the line's first spell (archivistPathLines, LINES
     below, held to it by the test). It asks no one less: these picks stay free. Matched by the names of its spells
     (spellpattern) and items (itempattern: a level 20 pick's scroll is named as its spell), each read as the server's
     exactKey reads one ("Ascended " before it read as its base); an option giving a spell of no line, at a step where others
@@ -26,9 +26,10 @@ The quests are the import's (quests.source "EQOA-Data <key> (tools/import_quests
     "for" that path; one giving its non-specialized ability "for" the class's other lines and "mixed";
   - the level 60 epic reward's ability step (60/<group>/reward-<class>): a path's epic abilities (ERA60) "for" that path, a
     path's 49 specialized (the Broken reward) "for" "mixed" (and a line of no specialized 49: the paladin's Barrier, the
-    cleric's Elemental), the third choice nothing; an epic ability of no table name, where exactly one path's are missing,
+    cleric's Elemental), the third choice "all"; an epic ability of no table name, where exactly one path's are missing,
     by elimination.
-An option left says nothing: every character is asked it. An option already saying "path" or "for" is left as it is.
+An unmatched level 49 or 60 ability stays outside the offer. A tagged pick that bundled spells retains its designated
+ability and gear at the same index. Existing "path" and "for" tags are preserved.
 
 Then, at a 49 or 60 step that offers any of them, each era ability it lacks is added, at the end (a pick kept keeps its
 option; a box of six shows the step as it was): a path's specialized or non-specialized 49, a path's named epic ability, the
@@ -58,6 +59,7 @@ WHO, VIA = "claude", "tool"
 DETAIL = ("the level 49 and 60 path rewards ask what the path picks earned, with the era's abilities they lacked (jibrish, "
           "2026-12-07; Prima 2003, TeamJosh 2007): tools/path_reward_tags_20261207.py")
 MIXED = "mixed"  # database.MixedPaths
+EVERYONE = "all"  # handlers/questpathoptions.go
 MAX_FOR_OPTIONS = 12  # database.MaxForStepOptions: a choice whose options say "for" keeps twelve
 
 # database.TransferClassSlugs: the classes as the import's keys spell them, by class id
@@ -173,6 +175,7 @@ ERA60 = {
 
 RE_SOURCE = re.compile(r"^EQOA-Data (\S+) \(tools/import_quests\.py\)$")
 RE_L20 = re.compile(r"^1-20/[^/]+/([a-z]+)/L20$")
+RE_HOMELAND_L20 = re.compile(r"^homelands/[^/]+/L20/([a-z]+)$")
 RE_REWARD = re.compile(r"^30,40,49/group-[^/]+/L(30|40|49)-([a-z]+)$")
 RE_EPIC = re.compile(r"^60/[^/]+/reward-([a-z]+)$")  # handlers/dabrishepic.go's reEpic60Key
 CLASS_TAG = re.compile(r"\s*\((?:[A-Za-z]{2,3}(?:\s*[,/]\s*)?)+\)\s*$")  # handlers/scribe.go's classTag
@@ -231,7 +234,7 @@ def path_quests(db):
         if not m:
             continue
         key = m.group(1)
-        if (k := RE_L20.match(key)) and k.group(1) in SLUGS:
+        if (k := RE_L20.match(key) or RE_HOMELAND_L20.match(key)) and k.group(1) in SLUGS:
             out.append((qid, SLUGS.index(k.group(1)), 20, name))
         elif (k := RE_REWARD.match(key)) and k.group(2) in SLUGS:
             out.append((qid, SLUGS.index(k.group(2)), int(k.group(1)), name))
@@ -364,6 +367,20 @@ class Steps:
             self.report.append(f"  add: {self.where}: {answer!r} spell {sid}" + (f" items {items}" if items else "") +
                                f" for {tag!r} ({what})")
 
+    def keep_spell(self, option, eligible, spells):
+        """Keep the chosen version of the ability at an existing option index, with its gear."""
+        matching = [sid for sid in spells if base_key(self.names.spell(sid) or "") in eligible]
+        if not matching or len(spells) <= 1:
+            return
+        sid = matching[0]
+        name = self.names.spell(sid)
+        gear = item_ids(option.get("items"))
+        item = self.names.item(gear[0]) if gear else None
+        answer = f"{name} and the {item}" if item else name
+        self.report.append(f"  single ability: {self.where}: {option.get('answer')!r} keeps {name!r} [{sid}]")
+        option["answer"] = answer[:63].rstrip()
+        option["spells"] = str(sid)
+
 
 def plan(db):
     """Every step to write: (questid, step, before, after), and the report's lines."""
@@ -423,11 +440,11 @@ def plan(db):
                 changed = True
             count["added"] += len(st.added)
             count["missing"] += st.missing
-            if changed:
+            if changed or ch != json.loads(text):
                 todo.append((qid, step, text, json.dumps(ch, separators=(",", ":"), ensure_ascii=False)))
     report.append(f"{len(todo)} step(s) to write, {count['named']} option(s) to tag, {count['added']} to add; "
-                  f"{count['already']} tagged already; {count['left']} option(s) of tagged steps left untagged (asked of "
-                  f"everyone); {count['missing']} missing record(s)")
+                  f"{count['already']} tagged already; {count['left']} option(s) of tagged steps left untagged; "
+                  f"{count['missing']} missing record(s)")
     return todo, report
 
 
@@ -467,7 +484,8 @@ def for49_tags(cls, st):
     for i, o in enumerate(st.opts):
         if o.get("stay"):
             continue
-        keys = [base_key(n) for n in st.names.of(o)]
+        spells = ints(o.get("spells"))
+        keys = [base_key(st.names.spell(sid) or "") for sid in spells]
         lines = {spec[k] for k in keys if k in spec} | {non[k] for k in keys if k in non}
         if len(lines) > 1:
             st.report.append(f"  left: {st.where} option {o.get('answer')!r}: abilities of {len(lines)} paths")
@@ -478,10 +496,12 @@ def for49_tags(cls, st):
         if any(k in spec for k in keys):
             out[i] = (line, " (specialized)")
             seen.add((line, "spec"))
+            st.keep_spell(o, spec, spells)
         else:
             out[i] = (others(cls, line), f" (the {line} path's non-specialized)")
             seen.add((line, "non"))
-    if out:
+            st.keep_spell(o, non, spells)
+    if any(ints(o.get("spells")) for o in st.opts):
         for line, (ns, ss) in era.items():
             if (line, "spec") not in seen:
                 st.add(ss, line, f"the {line} path's specialized 49")
@@ -499,24 +519,30 @@ def for60_tags(cls, st):
             for n in names}
     third = {base_key(n) for names in era.get("", []) for n in names}
     spec = keyed((line, ss) for line, (_, ss) in ERA49.get(cls, {}).items())
-    out, unknown, has_epic, has_spec = {}, [], set(), set()
+    out, unknown, has_epic, has_spec, has_third = {}, [], set(), set(), False
     for i, o in enumerate(st.opts):
         if o.get("stay"):
             continue
-        keys = [base_key(n) for n in st.names.of(o)]
+        spells = ints(o.get("spells"))
+        keys = [base_key(st.names.spell(sid) or "") for sid in spells]
         if any(k in third for k in keys):
+            out[i] = (EVERYONE, " (the shared epic choice)")
+            has_third = True
+            st.keep_spell(o, third, spells)
             continue
         if lines := {epic[k] for k in keys if k in epic}:
             if len({ln for ln, _ in lines}) == 1:
                 line, k = lines.pop()
                 out[i] = (line, "")
                 has_epic.add((line, k))
+                st.keep_spell(o, {n for n, entry in epic.items() if entry == (line, k)}, spells)
             continue
         if lines := {spec[k] for k in keys if k in spec}:
             if len(lines) == 1:
                 line = lines.pop()
                 out[i] = (broken(cls), f" (the {line} path's 49 specialized: the Broken reward)")
                 has_spec.add(line)
+                st.keep_spell(o, spec, spells)
             continue
         if keys:
             unknown.append(i)
@@ -528,6 +554,8 @@ def for60_tags(cls, st):
         for i in unknown:
             st.report.append(f"  left: {st.where} option {st.opts[i].get('answer')!r}: no epic ability of the tables")
     if out:
+        if not has_third and era.get(""):
+            st.add([name for names in era[""] for name in names], EVERYONE, "the shared epic choice")
         for line, abilities in era.items():
             if not line:
                 continue

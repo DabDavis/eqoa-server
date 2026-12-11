@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,7 +13,6 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -516,15 +517,17 @@ func (pk pathPick) label() string {
 // leaves the book and what enters it, the items taken back and given (an item
 // both options give stays), and what stops it (worn, no room) or went missing.
 type pathSwap struct {
-	pick    pathPick
-	to      int
-	out, in []entity.CMAbility
-	back    []database.ItemCount // held now, not worn
-	give    []database.ItemCount
-	missing []string // the old option's, held nowhere now (sold, destroyed)
-	worn    []string // the old option's, worn: taken off first
-	short   string   // the new items the pack has no room for
-	granted bool     // the book holds two options' spells nothing else explains: none leaves it
+	pick           pathPick
+	to             int
+	out, in        []entity.CMAbility
+	outRows, stays []database.CharSpellEntry
+	takes          []database.PathSwapTake
+	back           []database.ItemCount // held now, not worn
+	give           []database.ItemCount
+	missing        []string // the old option's, held nowhere now (sold, destroyed)
+	worn           []string // the old option's, worn: taken off first
+	short          string   // the new items the pack has no room for
+	granted        bool     // the book holds two options' spells nothing else explains: none leaves it
 }
 
 // optionSpells is the spells an option teaches, by id and by name (spellKey):
@@ -704,12 +707,18 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 	if cur == nil {
 		return nil, rehabNoPath
 	}
+	if r.spells == nil {
+		return nil, rehabTrouble
+	}
 	opts := cur.options()
 	if to < 0 || to >= len(opts) || to == cur.option || opts[to].Stay {
 		return nil, rehabNothingElse
 	}
 	if shown := r.quests().offeredOptions(p.CharServerID, cur.pq.quest.ID, cur.step); shown != nil && !shown[to] {
 		return nil, rehabNothingElse // not one the quest asks the character now (questpathoptions.go)
+	}
+	if line := r.quests().pathChangeRefusal(p.CharServerID, *cur, to); line != "" {
+		return nil, line
 	}
 	old, nw := opts[cur.option], opts[to]
 	u := &pathSwap{pick: *cur, to: to}
@@ -725,11 +734,10 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 	// them from a class grant (#template, a GM's grant_spell "all",
 	// world.start_all_spells while it was on), and keeps them all
 	known, keyOf, knownKeys := map[int]bool{}, map[int]string{}, map[string]bool{}
-	var book []database.CharSpellEntry
-	if r.spells != nil {
-		if b, err := r.spells.GetCharacterSpells(p.CharServerID); err == nil {
-			book = b
-		}
+	book, err := r.spells.GetCharacterSpells(p.CharServerID)
+	if err != nil {
+		log.Printf("Rehab: reading %s's spellbook for a path swap: %v", p.Name, err)
+		return nil, rehabTrouble
 	}
 	for _, e := range book {
 		known[e.Pattern.SpellID] = true
@@ -759,26 +767,37 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		}
 	}
 	u.granted = unexplained > 1
-	var stays []database.CharSpellEntry
+	if u.granted {
+		for id := range newIDs {
+			if !known[id] {
+				return nil, "More than one reward from that path is already in your book. Ask a GM to review your rewards first."
+			}
+		}
+	}
 	for _, e := range book {
 		id, key := e.Pattern.SpellID, spellKey(e.Pattern.SpellName)
 		if !u.granted && (oldIDs[id] || oldKeys[key]) && !newIDs[id] && !newKeys[key] && !kept[id] && !sold[key] {
 			u.out = append(u.out, entity.CMAbility{Name: e.Pattern.SpellName, SpellID: id})
+			u.outRows = append(u.outRows, e)
 			continue
 		}
-		stays = append(stays, e)
+		u.stays = append(u.stays, e)
 	}
 	for _, sp := range nw.Reward.Spells {
 		if known[sp] {
 			continue
 		}
-		name := fmt.Sprintf("spell %d", sp)
-		if pat, err := r.spells.SpellPattern(sp); err == nil && pat != nil {
-			name = pat.SpellName
+		pat, err := r.spells.SpellPattern(sp)
+		if err != nil || pat == nil {
+			return nil, rehabTrouble
 		}
-		u.in = append(u.in, entity.CMAbility{Name: name, SpellID: sp})
+		u.in = append(u.in, entity.CMAbility{Name: pat.SpellName, SpellID: sp})
+		known[sp] = true
 	}
-	if len(u.in) > 0 && displayRun(stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
+	if r.quests().pathSwapBookConflict(p, cur.pq.quest.ID, u.in, u.stays) {
+		return nil, rehabPathBookConflict
+	}
+	if len(u.in) > 0 && displayRun(u.stays, len(u.in))+len(u.in) > 252 { // the book's display indices end at 252
 		return nil, fmt.Sprintf(rehabBookFull, joinAnd(spellNames(u.in)))
 	}
 
@@ -793,14 +812,24 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		return nil, rehabTrouble
 	}
 	var takes []invTake
-	takeFromPack := func(patternID, n int) {
-		for _, row := range rows {
-			if n == 0 {
-				return
-			}
-			if row.Pattern.PatternID == patternID && row.Location == 0 && row.EquipLoc < 0 && row.StackLeft > 0 {
+	planReturn := func(patternID, n int) {
+		for _, location := range []int{database.LocPack, database.LocBank} {
+			for _, row := range rows {
+				if n == 0 {
+					return
+				}
+				if row.Pattern.PatternID != patternID || row.Location != location || row.EquipLoc >= 0 || row.StackLeft <= 0 {
+					continue
+				}
 				k := min(n, row.StackLeft)
-				takes = append(takes, invTake{itemID: row.ItemID, n: k})
+				u.takes = append(u.takes, database.PathSwapTake{
+					HandInTake: database.HandInTake{ItemID: row.ItemID, Left: row.StackLeft, N: k},
+					PatternID:  patternID,
+					Location:   location,
+				})
+				if location == database.LocPack {
+					takes = append(takes, invTake{itemID: row.ItemID, n: k})
+				}
 				n -= k
 			}
 		}
@@ -831,13 +860,21 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		}
 		if k := min(have, n); k > 0 {
 			u.back = append(u.back, database.ItemCount{PatternID: it.PatternID, Count: k})
-			takeFromPack(it.PatternID, k)
+			planReturn(it.PatternID, k)
 		}
 		if have < n {
+			// A used scroll is surrendered through the spell it taught.
+			// A missing or traded scroll has nothing to exchange.
+			scribed := false
+			if scroll {
+				for _, ability := range u.out {
+					scribed = scribed || spellKey(ability.Name) == spellKey(name)
+				}
+			}
 			switch {
 			case worn > 0:
 				u.worn = append(u.worn, "the "+name)
-			case !scroll: // a scroll used is its spell learned, which goes above
+			case !scribed || n-have > 1:
 				u.missing = append(u.missing, name)
 			}
 		}
@@ -847,6 +884,9 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 			u.give = append(u.give, database.ItemCount{PatternID: it.PatternID, Count: n})
 			both[it.PatternID] -= n
 		}
+	}
+	if len(u.give) > 0 && len(u.missing) > 0 {
+		return nil, "Bring back " + joinAnd(u.missing) + " before exchanging this path's rewards."
 	}
 
 	// the pack, for the new items once the old ones are taken
@@ -932,43 +972,76 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 		r.askSwap(sess, p, b.speaker, u.pick, u.to) // the pick moved: asked again
 		return
 	}
-	var gone []string
-	if r.cm != nil && len(u.out) > 0 {
-		gone = r.cm.takeAbilitiesFrom(sess, p.CharServerID, u.out)
+	if len(u.give) > 0 || slices.ContainsFunc(u.takes, func(t database.PathSwapTake) bool {
+		return t.Location == database.LocBank
+	}) {
+		bankMu.Lock()
+		defer bankMu.Unlock()
 	}
-	var back []database.ItemCount
-	for _, it := range u.back {
-		if n := r.takeItems(sess, p, it.PatternID, it.Count); n > 0 {
-			back = append(back, database.ItemCount{PatternID: it.PatternID, Count: n})
+	gifts, patterns, no := r.pathGifts(sessionInvList(sess), u.give)
+	if no != "" {
+		r.say(sess, b.speaker, no)
+		return
+	}
+	if r.gw.Casting(sess) {
+		r.say(sess, b.speaker, "Finish casting before changing your path.")
+		return
+	}
+	before := u.pick.pq.row
+	swap := database.PathRewardSwap{Before: before, Picks: database.WithPick(before.Picks, u.pick.step, u.to),
+		Out: abilityIDs(u.out), In: abilityIDs(u.in), Order: displayRun(u.stays, len(u.in)), Takes: u.takes, Gives: gifts}
+	qe := r.quests()
+	var itemIDs []int
+	err := qe.changePick(p.CharServerID, before.QuestID, before.Picks, swap.Picks, func() error {
+		c := qe.charLocked(p.CharServerID)
+		qu := qe.cat.byID[before.QuestID]
+		if qu != u.pick.pq.quest {
+			return database.ErrEpicSwapMoved
 		}
-	}
-	if r.cm != nil && len(u.in) > 0 {
-		r.cm.giveAbilitiesTo(sess, p.CharServerID, p.Name, u.in)
-	}
-	var given []database.ItemCount
-	for _, it := range u.give {
-		pat, ok, err := r.inv.ItemPatternByID(it.PatternID)
-		if err != nil || !ok {
-			continue
+		no = qe.pathRewardRefusalLocked(c, qu, false)
+		if no == "" {
+			no = qe.pathChangeRefusalLocked(c, u.pick, u.to)
 		}
-		n, err := GiveItemNow(sess, r.gw, r.inv, pat, it.Count)
+		shown := qe.shownOptionsLocked(c, qu.Step(u.pick.step))
+		if no != "" || shown != nil && !shown[u.to] {
+			return database.ErrEpicSwapMoved
+		}
+		defer lockBook(p.CharServerID)()
+		book, err := r.spells.GetCharacterSpells(p.CharServerID)
 		if err != nil {
-			log.Printf("Rehab: giving %s %q: %v", p.Name, pat.ItemName, err)
+			return err
 		}
-		if n > 0 {
-			given = append(given, database.ItemCount{PatternID: it.PatternID, Count: n})
+		if !sameBook(book, u.outRows, u.stays) {
+			return database.ErrEpicSwapMoved
 		}
+		itemIDs, err = r.inv.SwapPathReward(swap, r.now())
+		return err
+	})
+	if err != nil {
+		log.Printf("Rehab: %s's path swap did not commit: %v", p.Name, err)
+		switch {
+		case no != "":
+			r.say(sess, b.speaker, no)
+		case errors.Is(err, database.ErrEpicSwapMoved):
+			r.say(sess, b.speaker, "Your rewards changed. Ask me again.")
+		default:
+			r.say(sess, b.speaker, rehabTrouble)
+		}
+		return
 	}
-	r.quests().setPick(p.CharServerID, u.pick.pq.quest.ID, u.pick.step, u.to)
-	r.count(p, database.ResetPath)
+	r.showPathItems(sess, p.CharServerID, u.takes, gifts, itemIDs, patterns)
+	later, ended := r.showRewardBookSwap(sess, p.CharServerID, swap.Out, swap.In, u.outRows, u.stays)
+	if len(later) > 0 {
+		r.say(sess, "", joinAnd(later)+" will disappear from your book the next time you log in.")
+	}
 
 	opts := u.pick.options()
 	var what []string
 	for _, part := range []struct {
 		head  string
 		names []string
-	}{{"Out of your book", gone}, {"Into it", spellNames(u.in)}, {"Taken back", r.itemNames(back, "")},
-		{"Given", r.itemNames(given, "")}, {"No longer yours to take back", u.missing}} {
+	}{{"Out of your book", spellNames(u.out)}, {"Into it", spellNames(u.in)}, {"Taken back", r.itemNames(u.back, "")},
+		{"Given", r.itemNames(u.give, "")}, {"No longer yours to take back", u.missing}, {"Effects ended", ended}} {
 		if len(part.names) > 0 {
 			what = append(what, part.head+": "+strings.Join(part.names, ", ")+".")
 		}
@@ -978,8 +1051,8 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 		r.say(sess, "", strings.Join(what, " "))
 	}
 	log.Printf("Rehab: %s changed %q step %d from %q to %q (out %v, in %v, back %v, given %v, missing %v, inferred %v), free",
-		p.Name, u.pick.pq.quest.Name, u.pick.step, opts[u.pick.option].Answer, opts[u.to].Answer, gone, spellNames(u.in),
-		back, given, u.missing, u.pick.inferred)
+		p.Name, u.pick.pq.quest.Name, u.pick.step, opts[u.pick.option].Answer, opts[u.to].Answer, spellNames(u.out), spellNames(u.in),
+		u.back, u.give, u.missing, u.pick.inferred)
 }
 
 // --- the counts and the items ---
@@ -990,58 +1063,6 @@ func (r *Rehab) count(p *entity.Player, kind string) {
 	if err := r.rows.CountReset(p.CharServerID, kind, true, r.now()); err != nil {
 		log.Printf("Rehab: %s's %s reset not counted: %v", p.Name, kind, err)
 	}
-}
-
-// takeItems takes n of an item from where the character holds it, a record
-// at a time: unworn in its pack first (0x003C), then its bank (0x1250, under
-// bankMu), kept. It returns how many it took.
-func (r *Rehab) takeItems(sess *session.Session, p *entity.Player, patternID, n int) int {
-	rows, err := r.inv.GetCharacterItems(p.CharServerID)
-	if err != nil {
-		log.Printf("Rehab: %s's items: %v", p.Name, err)
-		return 0
-	}
-	took := 0
-	take := func(row database.CharInventoryEntry, l *invList, bank bool) {
-		k := min(n-took, row.StackLeft)
-		var err error
-		if k >= row.StackLeft {
-			err = r.inv.DeleteCharItem(p.CharServerID, row.ItemID)
-		} else {
-			err = r.inv.SetItemStack(p.CharServerID, row.ItemID, row.StackLeft-k)
-		}
-		if err != nil {
-			log.Printf("Rehab: taking %q from %s: %v", row.Pattern.ItemName, p.Name, err)
-			return
-		}
-		took += k
-		if l == nil {
-			return
-		}
-		if i := l.indexOfItem(row.ItemID); i >= 0 && l.took(i, k) {
-			if bank {
-				queueReliable(sess, protocol.OpcodeRemoveBankItem, bankTookPayload(i, k))
-			} else {
-				queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(i, 0, k))
-			}
-		}
-	}
-	for _, row := range rows {
-		if took < n && row.Pattern.PatternID == patternID && row.Location == 0 && row.EquipLoc < 0 && row.StackLeft > 0 {
-			take(row, sessionInvList(sess), false)
-		}
-	}
-	if took < n {
-		bankMu.Lock()
-		for _, row := range rows {
-			if took < n && row.Pattern.PatternID == patternID && row.Location == 1 && row.StackLeft > 0 {
-				take(row, sessionBankList(sess), true)
-			}
-		}
-		syncAccountBankOf(p.CharServerID) // the account's bank (accountbank.go)
-		bankMu.Unlock()
-	}
-	return took
 }
 
 // bookAndOwned is the character's book (spell names by id) and every item it

@@ -107,6 +107,46 @@ func (f *pathRewardRig) picked(rows ...string) {
 	f.msgs()
 }
 
+func (f *pathRewardRig) useClassPathSources() {
+	f.t.Helper()
+	for id, key := range map[int]string{
+		qPathL20:    "1-20/freeport/magician/L20",
+		qPathL30:    "30,40,49/group-6-evil/L30-magician",
+		qPathL40:    "30,40,49/group-6-evil/L40-magician",
+		qPathReward: "30,40,49/group-6-evil/L49-magician",
+		qPathEpic:   "60/evil-caster/reward-magician",
+	} {
+		f.exec("UPDATE quests SET source=? WHERE questid=?", "EQOA-Data "+key+" (tools/import_quests.py)", id)
+	}
+	for i := 0; i < 4; i++ {
+		f.exec("UPDATE queststeps SET choices=json_set(choices, ?, ?) WHERE questid=?",
+			fmt.Sprintf("$.options[%d].spells", i), fmt.Sprint(800+i), qPathReward)
+	}
+	// A mislabeled two-spell offer cannot pass a single-ability menu.
+	f.exec(`UPDATE queststeps SET choices=json_set(choices, '$.options[4].spells', '820,821',
+		'$.options[4].for', 'mixed') WHERE questid=?`, qPathReward)
+	f.exec(`UPDATE queststeps SET choices=json_set(choices, '$.options[6].for', 'all') WHERE questid=?`, qPathEpic)
+	f.qe.ReloadQuests()
+}
+
+func TestEraPathRewardsRequireThreeMatchingPicksForSpecialization(t *testing.T) {
+	f := newPathRewardRig(t)
+	f.tw.p.Level = 60
+	f.useClassPathSources()
+	f.picked(picks3("0", "1", "0")...)
+	f.wantAsked("mixed level 49", f.arik, 2, 3)
+	f.wantAsked("mixed epic", f.ruddish, 4, 5, 6)
+	f.picked(picks3("0", "0", "0")...)
+	f.wantAsked("specialized level 49", f.arik, 0, 3)
+	f.wantAsked("specialized epic", f.ruddish, 0, 1, 6)
+	f.picked(picks3("0", "", "0")...)
+	f.wantAsked("missing pick receives the non-specialist level 49 menu", f.arik, 2, 3)
+	f.wantAsked("missing pick receives the Broken epic menu", f.ruddish, 4, 5, 6)
+	if got := f.qe.offeredOptions(f.sid, qPathL30, 1); got != nil {
+		t.Fatalf("level 30 must keep both normal choices: %v", got)
+	}
+}
+
 // asked talks to the NPC and returns the answers of the choice it asks.
 func (f *pathRewardRig) asked(npc uint32) []string {
 	f.t.Helper()

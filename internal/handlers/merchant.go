@@ -226,6 +226,7 @@ func (h *NPCWindowHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeAuctionRequest, h.HandleAuction)
 	r.Register(protocol.OpcodeBlackSmithMenu, h.HandleBlacksmithOpen)
 	r.Register(protocol.OpcodeRequestRepair, h.HandleRepair)
+	r.Register(protocol.OpcodeRepairAll, h.HandleRepairAll)
 	r.Register(protocol.OpcodeCloseBlacksmithMenu, h.HandleBlacksmithClose)
 	r.Register(protocol.OpcodeLootCorpse, h.HandleLootCorpse)
 	r.Register(protocol.OpcodeClientCloseLoot, h.HandleLootClose)

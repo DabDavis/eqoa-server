@@ -558,6 +558,91 @@ func TestRepairCostIsTheClients(t *testing.T) {
 	}
 }
 
+func TestRepairAllOfferedAtWorldEntry(t *testing.T) {
+	h := &CharacterHandler{}
+	sess := entitySlotsSession()
+	in := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeCharacterInWorld)
+	if err := h.HandleCharacterInWorld(sess, in); err != nil {
+		t.Fatal(err)
+	}
+	if got := queued(sess, protocol.OpcodeRepairAll); len(got) != 1 || !bytes.Equal(got[0], []byte{0xD3, 0x7E}) {
+		t.Fatalf("world entry offered %x, want d37e with no payload", got)
+	}
+}
+
+func TestRepairAllQuotesAndChargesTheWholePack(t *testing.T) {
+	f := newShopFixture(t)
+	worn := f.own(f.sword, 1, 40, 0)
+	spare := f.own(f.sword, 1, 75, 0)
+	banked := f.own(f.sword, 1, 25, 1)
+	if err := f.inv.SetEquipLoc(f.charSID, worn, 14); err != nil {
+		t.Fatal(err)
+	}
+	f.loadLists()
+	f.player.Tunar = 84
+	send := func(quoted ...uint64) [][]byte {
+		f.send(protocol.OpcodeRepairAll, func(w *buffer.Writer) {
+			w.WriteUint32(shopSmithID)
+			for _, total := range quoted {
+				w.WriteUint64(total)
+			}
+		})
+		return f.sent()
+	}
+	checkQuote := func(message []byte, count uint32, total uint64) {
+		t.Helper()
+		r := buffer.NewReader(message[2:])
+		smith, _ := r.ReadUint32()
+		n, errCount := r.ReadUint32()
+		cost, errCost := r.ReadUint64()
+		if smith != shopSmithID || n != count || cost != total || errCount != nil || errCost != nil {
+			t.Fatalf("quote %d %d %d, want smith %d, %d items, %d tunar", smith, n, cost, shopSmithID, count, total)
+		}
+	}
+	hp := func(itemID int) int {
+		t.Helper()
+		row, err := f.inv.GetCharItem(f.charSID, itemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.RemainHP
+	}
+
+	msgs := send()
+	mustOps(t, msgs, protocol.OpcodeRepairAll)
+	checkQuote(msgs[0], 2, 85)
+	msgs = send(85)
+	mustOps(t, msgs, protocol.OpcodeColoredChat, protocol.OpcodeRepairAll)
+	if hp(worn) != 40 || hp(spare) != 75 || f.player.Tunar != 84 {
+		t.Fatal("an unaffordable batch changed the pack or purse")
+	}
+
+	if err := f.inv.SetItemRemainHP(f.charSID, spare, 50); err != nil {
+		t.Fatal(err)
+	}
+	f.player.Tunar = 200
+	msgs = send(85)
+	mustOps(t, msgs, protocol.OpcodeColoredChat, protocol.OpcodeRepairAll)
+	checkQuote(msgs[1], 2, 110)
+	if hp(worn) != 40 || hp(spare) != 50 || f.player.Tunar != 200 {
+		t.Fatal("a stale quote changed the pack or purse")
+	}
+
+	msgs = send(110)
+	mustOps(t, msgs, protocol.OpcodeAdjustItemHP, protocol.OpcodeAdjustItemHP, protocol.OpcodePlayerTunar, protocol.OpcodeRepairAll)
+	if !bytes.Equal(msgs[0], adjustItemHPPayload(0, 100)) || !bytes.Equal(msgs[1], append(adjustItemHPPayload(1, 100), 1)) {
+		t.Fatalf("unexpected durability updates: %x", msgs[:2])
+	}
+	checkQuote(msgs[3], 0, 0)
+	if purse, _ := f.storedTunar(); hp(worn) != 100 || hp(spare) != 100 || hp(banked) != 25 || purse != 90 || f.player.Tunar != 90 {
+		t.Fatalf("unexpected repairs or purse after Repair All, stored tunar %d", purse)
+	}
+	mustOps(t, send(110), protocol.OpcodeRepairAll)
+	if f.player.Tunar != 90 {
+		t.Fatal("a repeat repair charged twice")
+	}
+}
+
 // A worn item goes into the bank (the user, 2026-11-06: "lets allow equipped
 // to be banked, traded"): taken off first as the item menu's unequip does
 // (0x0040 its slot, then 0x003C off the inventory and 0x1251 onto the bank),

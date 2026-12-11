@@ -1,0 +1,98 @@
+package handlers
+
+import (
+	"log"
+	"math"
+
+	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/economy"
+	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/session"
+)
+
+func sendRepairQuote(sess *session.Session, smith uint32, count uint32, total uint64) {
+	queueReliable(sess, protocol.OpcodeRepairAll, build(protocol.OpcodeRepairAll, 18, func(w *buffer.Writer) {
+		w.WriteUint32(smith)
+		w.WriteUint32(count)
+		w.WriteUint64(total)
+	}))
+}
+
+func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.Message) error {
+	data := msg.Data()
+	if len(data) != 4 && len(data) != 12 {
+		return nil
+	}
+	r := buffer.NewReader(data)
+	smith, _ := r.ReadUint32()
+	player, npc, ok := h.windowNPC(sess, smith, npcFlagBlacksmith, "Repair All")
+	inv := sessionInvList(sess)
+	if !ok || h.inv == nil || inv == nil || h.windowRefuses(sess, player, npc) {
+		sendRepairQuote(sess, smith, math.MaxUint32, 0)
+		return nil
+	}
+	if h.gameWorld != nil {
+		h.gameWorld.FlushWear(player.ServerID)
+	}
+	rows, err := h.inv.GetPackItems(player.CharServerID)
+	if err != nil {
+		sendRepairQuote(sess, smith, math.MaxUint32, 0)
+		return err
+	}
+	items := rows[:0]
+	keys := make([]uint32, 0, len(rows))
+	var total uint64
+	for _, item := range rows {
+		p := item.Pattern
+		if p.MaxHP <= 0 || item.RemainHP >= p.MaxHP || (p.EquipSlot == -1 && p.Craft == 0) {
+			continue
+		}
+		key, ok := inv.keyOfItem(item.ItemID)
+		if !ok {
+			continue
+		}
+		items = append(items, item)
+		keys = append(keys, key)
+		total += uint64(max(0, repairCost(p.ItemCost, item.RemainHP, p.MaxHP)))
+	}
+	count := uint32(len(items))
+	if len(data) == 4 || count == 0 {
+		sendRepairQuote(sess, smith, count, total)
+		return nil
+	}
+	quoted, _ := r.ReadUint64()
+	if quoted != total {
+		SendColoredChat(sess, "The repair cost changed. Check the new total.", 255, 63, 63)
+		sendRepairQuote(sess, smith, count, total)
+		return nil
+	}
+	if total > uint64(max(0, player.Tunar)) {
+		SendColoredChat(sess, cantAffordLine, 255, 63, 63)
+		sendRepairQuote(sess, smith, count, total)
+		return nil
+	}
+	purse := player.Tunar - int(total)
+	if err := h.inv.RepairPackItems(player.CharServerID, items, purse); err != nil {
+		SendColoredChat(sess, "Repair All failed. Try again.", 255, 63, 63)
+		sendRepairQuote(sess, smith, count, total)
+		return err
+	}
+	player.Tunar = purse
+	for i, item := range items {
+		hp := item.Pattern.MaxHP
+		if h.gameWorld != nil {
+			h.gameWorld.SetWornItemHP(player.ServerID, item.ItemID, hp)
+		}
+		inv.noteItemHP(item.ItemID, hp)
+		update := adjustItemHPPayload(keys[i], hp)
+		if i > 0 {
+			update = append(update, 1)
+		}
+		queueReliable(sess, protocol.OpcodeAdjustItemHP, update)
+	}
+	economy.Spent(economy.Repair, player.CharServerID, player.Name, int(total))
+	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
+	sendRepairQuote(sess, smith, 0, 0)
+	log.Printf("Repair All: %q mended %d items for %s for %d tunar", npc.Name, count, player.Name, total)
+	return nil
+}

@@ -1779,6 +1779,12 @@ const (
 	OpcodeMercMenuState GameOpcode = 0x7EFF
 )
 
+// OpcodeRepairAll is an empty server offer at world entry. Client: u32 smith id
+// to quote, plus u64 quoted cost to repair. Server answer: u32 smith id, u32
+// repairable count (max u32 if unavailable), u64 total cost. In a successful
+// batch, every 0x0060 after the first ends with a u8 1 to silence its repair sound.
+const OpcodeRepairAll GameOpcode = 0x7ED3
+
 // The Board of Memories' window (handlers/memoryboard.go). Not retail. A PS2 and an
 // older vanilla ignore the offer and never answer it: the board lists in its boxes.
 const (

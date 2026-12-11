@@ -10,16 +10,10 @@ import (
 // Squall from the archivist, Blood Gale written in, then picked Power Gale at the level 20
 // class quest, "Specialization", and held both paths).
 //
-// The archivist writes one path at a time (archivistpaths.go, petition 1325), and a quest's spell
-// is kept beside it ("unless they do the quests manually"): a character who did the quests keeps
-// what each pick gave. What that let through is a pick made AFTER the archivist's path, of
-// another: two paths for one quest's worth of work. So a path quest's option (its spells, or its
-// scrolls, a scroll being named as its spell) of one of the class's lines (archivistPathLines) is
-// refused while the book holds a spell of another line that no quest of the character gave
-// (spellsKeptButLocked): the archivist's. The step stays to do; the player picks the path held,
-// or asks the archivist to change it first (which takes his path's spells out). A path held only
-// by quests' picks refuses nothing, as before.
-
+// A quest cannot grant a path choice that conflicts with a path spell in the
+// book unless that spell came from a quest. The Archivist can swap the lower
+// path first. Paths mixed by quest choices still use the normal quest rules.
+//
 // questPathHeld is the giver's refusal (ours): %s is the path held, by its line's first spell.
 const questPathHeld = "The Spell Archivist wrote the path of %s into your book. Choose that path, or ask him to change it first."
 

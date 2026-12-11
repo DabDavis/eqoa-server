@@ -35,9 +35,8 @@ import (
 // Infinite Mind, its self power; Power Boon, Power Jet, Power Surge, Power
 // Stream and Power Flux, power for others), and
 // TestRealArchivistPathsAreTheQuests holds them to the quests. A path is a
-// line: its spells of every level its holder has reached (from the first any
-// path gives, 20 on the live data, the levels capped at 60), with the steps'
-// own spells of those levels, which every path has. A
+// line: its spells at 20, 30, 40 and 49 up to the player's level, with the
+// steps' own spells of those levels, which every path has. A
 // spell a merchant sells the class as a scroll is no path's: the basic grant
 // gives it (the magician's Incinerating Aura, a 49 option too).
 //
@@ -55,11 +54,9 @@ import (
 //     effects of them ended). Refused while a cast is on its way, which would
 //     land after the change and put back what it ended, and when the book has
 //     no room, before anything moves;
-//   - a spell a quest of the character's gave never comes out (spellsKeptBut:
-//     every step it passed, the option it picked there, every option of a
-//     step whose pick was not kept): the petition's "unless they do the
-//     quests manually", a quest's spell kept beside the archivist's one path.
-//     Nor do the steps' own spells.
+//   - lower-tier spells change even when earned through a quest. Shared
+//     spells and level 60 epic rewards stay, including epic rewards that
+//     use the same spell record as a level 49 path ability.
 //
 // Below the first level a path gives a spell at (pathsFrom: the level 20
 // picks' on the live data, 30 before petition 1361) he offers nothing. The
@@ -154,16 +151,15 @@ const (
 	archivistNoPaths      = "I keep no path of your calling."
 	archivistPathIs       = "The path of %s: %s."
 	archivistPathIsLater  = "The path of %s begins at level %d."
-	archivistPathOne      = "I write one path at a time: choosing another takes this one's spells out of your book, but never what your quests gave you."
-	archivistPathHeld     = "Your book holds the path of %s. " + archivistPathOne
-	archivistPathsHeld    = "Your book holds spells of the paths of %s. I write one path at a time: choosing one takes the others' spells out, but never what your quests gave you."
+	archivistPathChange   = "I replace path spells at levels 20, 30, 40 and 49. Your level 60 epic spells stay."
+	archivistPathHeld     = "Your book holds the path of %s. " + archivistPathChange
+	archivistPathsHeld    = "Your book holds spells of the paths of %s. " + archivistPathChange
 	archivistPathAsk      = SpellArchivistName + ": 'Which path shall I write into your book?'"
 	archivistPathAnswer   = "The path of %s"
 	archivistPathNeither  = "Neither, thank you"
 	archivistPathHasAll   = "Your book holds the path of %s to your level already."
 	archivistPathGiven    = "There: %s written into your book. The path of %s is yours."
 	archivistPathSwapIs   = "For the path of %s, %s."
-	archivistPathStays    = "%s %s in your book: your quests gave %s."
 	archivistPathAskSwap  = SpellArchivistName + ": 'Shall I make the change?'"
 	archivistPathYes      = "Yes, change it"
 	archivistPathNo       = "No"
@@ -196,7 +192,7 @@ func (pa classPath) upTo(level int, occupied map[int]bool, choices map[int]pathB
 	var out []pathSpell
 	for _, s := range pa.spells {
 		policy, name := choices[s.level], pathAbilityKey(s.name)
-		if s.level > level || occupied[s.level] || (s.level == 49 || policy.names[name]) && !policy.eligible[name] {
+		if s.level > min(level, archivistPathCap) || occupied[s.level] || (s.level == 49 || policy.names[name]) && !policy.eligible[name] {
 			continue
 		}
 		out = append(out, s)
@@ -212,7 +208,10 @@ type pathReward struct {
 	level        int
 	own, options []int
 	optionItems  []int
+	optionLines  map[int]int // level 49 reward spell ID to path line
 }
+
+const archivistPathCap = 49
 
 var reRewardKey = regexp.MustCompile(`^30,40,49/group-[^/]+/L(30|40|49)-([a-z]+)$`)
 
@@ -228,7 +227,7 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 	defer q.mu.Unlock()
 	level := func(qu *database.Quest) int {
 		slot := q.cat.pathRewardSlots[qu.ID]
-		if slot.class == slug && slot.tier <= 49 {
+		if slot.class == slug && slot.tier <= archivistPathCap {
 			return slot.tier
 		}
 		return 0
@@ -243,6 +242,9 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 	var out []pathReward
 	for _, qu := range qs {
 		r := pathReward{level: level(qu)}
+		if r.level == archivistPathCap {
+			r.optionLines = map[int]int{}
+		}
 		for i := range qu.Steps {
 			st := &qu.Steps[i]
 			if r.level != 20 {
@@ -253,6 +255,13 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 					continue
 				}
 				r.options = append(r.options, o.Reward.Spells...)
+				if r.optionLines != nil {
+					if line, ok := archivistRewardLine(archivistPathLines[class], &o); ok {
+						for _, id := range o.Reward.Spells {
+							r.optionLines[id] = line
+						}
+					}
+				}
 				if r.level == 20 {
 					for _, it := range o.Reward.Items {
 						r.optionItems = append(r.optionItems, it.PatternID)
@@ -268,6 +277,26 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 	return out
 }
 
+// A specialized level 49 option names its own path in For. A
+// non-specialized option is offered to mixed and the other paths.
+func archivistRewardLine(lines [][]string, option *database.StepOption) (int, bool) {
+	if len(option.For) == 0 {
+		return 0, false
+	}
+	mixed := option.OfferedTo(database.PathStanding{Mixed: true})
+	found := -1
+	for i, line := range lines {
+		if option.OfferedTo(database.PathStanding{Path: line[0]}) == mixed {
+			continue
+		}
+		if found >= 0 {
+			return 0, false
+		}
+		found = i
+	}
+	return found, found >= 0
+}
+
 // classPaths is the class's paths as the running quests give them (the
 // notes at the top) and the spells every path of it has (the steps' own): a
 // spell a merchant sells the class (soldTo) is neither, nor is an option's
@@ -278,8 +307,9 @@ func classPaths(qe *QuestEngine, arch *spellArchive, class int) ([]classPath, []
 	lineOf := map[string]int{}
 	for i, line := range lines {
 		for _, name := range line {
-			if _, ok := lineOf[exactKey(name)]; !ok {
-				lineOf[exactKey(name)] = i
+			key := pathAbilityKey(name)
+			if _, ok := lineOf[key]; !ok {
+				lineOf[key] = i
 			}
 		}
 	}
@@ -289,18 +319,21 @@ func classPaths(qe *QuestEngine, arch *spellArchive, class int) ([]classPath, []
 	has := func(id int) bool { _, ok := arch.sources[id][class]; return ok }
 	for _, r := range qe.pathRewards(class) {
 		for _, id := range r.own {
-			if s, ok := arch.names[id]; ok && !seen[id] && !arch.soldTo(class, s.Name) {
+			if s, ok := arch.names[id]; ok && s.Level <= archivistPathCap && !seen[id] && !arch.soldTo(class, s.Name) {
 				seen[id] = true
 				common = append(common, pathSpell{id: id, name: s.Name, level: r.level})
 			}
 		}
 		for _, id := range arch.optionSpells(r, has) {
 			s, ok := arch.names[id]
-			if !ok || seen[id] || arch.soldTo(class, s.Name) {
+			if !ok || s.Level > archivistPathCap || seen[id] || arch.soldTo(class, s.Name) {
 				continue
 			}
 			seen[id] = true
-			i, ok := lineOf[exactKey(s.Name)]
+			i, ok := r.optionLines[id]
+			if !ok {
+				i, ok = lineOf[pathAbilityKey(s.Name)]
+			}
 			if !ok {
 				log.Printf("Archivist: class %d's level %d path option %q (%d) is in no line of archivistPathLines", class, r.level, s.Name, id)
 				continue
@@ -315,7 +348,7 @@ func classPaths(qe *QuestEngine, arch *spellArchive, class int) ([]classPath, []
 		}
 		rank := func(s pathSpell) int {
 			for k, name := range lines[i] {
-				if exactKey(name) == exactKey(s.name) {
+				if pathAbilityKey(name) == pathAbilityKey(s.name) {
 					return k
 				}
 			}
@@ -361,17 +394,12 @@ func (a *spellArchive) soldTo(class int, name string) bool {
 	return a.sold[spellKey(name)]&(1<<uint(class)) != 0
 }
 
-// pathPlan is a path asked for, as the character stands: the path's and the
-// common spells to the level the book lacks (in, at display indices from
-// order on once out are gone), the book's rows of the class's other paths
-// coming out (out), and the other paths' spells the book keeps because a
-// quest gave them (kept).
+// pathPlan describes the book entries to keep, remove, and write.
 type pathPlan struct {
 	path  int
 	name  string
 	in    []pathSpell
 	out   []database.CharSpellEntry
-	kept  []string
 	order int
 	stays []database.CharSpellEntry // the book once out are gone
 }
@@ -423,6 +451,9 @@ func (u *pathPlan) inNames() []string {
 // its ability name: the path index (-1 for common spells), reward tier, and
 // whether it is one of the class's path spells.
 func pathOfRow(paths []classPath, common []pathSpell, e database.CharSpellEntry) (int, int, bool) {
+	if e.Pattern.AbilityLvl > archivistPathCap {
+		return 0, 0, false
+	}
 	key := pathAbilityKey(e.Pattern.SpellName)
 	for _, byID := range []bool{true, false} {
 		for i, pa := range paths {
@@ -441,30 +472,24 @@ func pathOfRow(paths []classPath, common []pathSpell, e database.CharSpellEntry)
 	return 0, 0, false
 }
 
-// planPath is path k asked for at the level (capped at 60) with this book, the
-// spells the character's quests gave being kept: what goes in and comes out
-// (the notes at the top).
-func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSpell, k, level int, kept map[int]bool, choices map[int]pathBookPolicy) *pathPlan {
-	level = min(level, archivistLevelCap)
+// planPath swaps the lower-tier book entries and preserves earned epic rewards.
+func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSpell, k, level int, epicSpells map[int]bool, choices map[int]pathBookPolicy) *pathPlan {
+	level = min(level, archivistPathCap)
 	u := &pathPlan{path: k, name: paths[k].name}
-	keptSeen := map[int]bool{}
 	occupied := map[int]bool{}
+	var lowerBook []database.CharSpellEntry
 	for _, e := range book {
 		i, tier, ok := pathOfRow(paths, common, e)
-		switch {
-		case !ok || i == k || i < 0:
-			u.stays = append(u.stays, e)
-		case kept[e.Pattern.SpellID] || choices[tier].chosen[pathAbilityKey(e.Pattern.SpellName)]:
-			u.stays = append(u.stays, e)
-			if !keptSeen[e.Pattern.SpellID] {
-				keptSeen[e.Pattern.SpellID] = true
-				u.kept = append(u.kept, e.Pattern.SpellName)
-			}
-		default:
+		epic := epicSpells[e.Pattern.SpellID]
+		if !epic && ok && i >= 0 && i != k {
 			u.out = append(u.out, e)
 			continue
 		}
-		if ok && i >= 0 {
+		u.stays = append(u.stays, e)
+		if e.Pattern.AbilityLvl <= archivistPathCap {
+			lowerBook = append(lowerBook, e)
+		}
+		if !epic && ok && i == k {
 			occupied[tier] = true
 		}
 	}
@@ -479,7 +504,7 @@ func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSp
 	for i, s := range want {
 		names[i] = database.SpellName{SpellID: s.id, Name: s.name, Level: s.level}
 	}
-	for _, s := range lacking(u.stays, names) {
+	for _, s := range lacking(lowerBook, names) {
 		u.in = append(u.in, pathSpell{id: s.SpellID, name: s.Name, level: s.Level})
 	}
 	u.order = displayRun(u.stays, len(u.in))
@@ -571,7 +596,7 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 		a.say(sess, archivistTrouble)
 		return
 	}
-	level := min(p.Level, archivistLevelCap)
+	level := min(p.Level, archivistPathCap)
 	choices := archivistPathChoices(a.quests(), p)
 	var says []string
 	for _, pa := range paths {
@@ -598,8 +623,9 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 	a.say(sess, strings.Join(says, " "))
 	var held []string
 	seen := map[int]bool{}
+	epicSpells := a.quests().epicPathRewardsKept(p.CharServerID, p.Class)
 	for _, e := range book {
-		if i, _, ok := pathOfRow(paths, common, e); ok && i >= 0 && !seen[i] {
+		if i, _, ok := pathOfRow(paths, common, e); ok && i >= 0 && !seen[i] && !epicSpells[e.Pattern.SpellID] {
 			seen[i] = true
 			held = append(held, paths[i].name)
 		}
@@ -657,12 +683,7 @@ func (a *Archivist) askSwapLocked(sess *session.Session, p *entity.Player, id ui
 	if len(u.in) > 0 {
 		goes += ", and " + joinAnd(u.inNames()) + " " + plural(len(u.in), "enters", "enter") + " it"
 	}
-	lines := []string{fmt.Sprintf(archivistPathSwapIs, u.name, goes)}
-	if len(u.kept) > 0 {
-		lines = append(lines, fmt.Sprintf(archivistPathStays, joinAnd(u.kept), plural(len(u.kept), "stays", "stay"),
-			plural(len(u.kept), "it", "them")))
-	}
-	a.say(sess, strings.Join(lines, " "))
+	a.say(sess, fmt.Sprintf(archivistPathSwapIs, u.name, goes))
 	a.askWith(sess, p, archivistAsk{stage: archivistAskSwap, npc: id, path: u.path, pathName: u.name, out: u.outIDs(), in: u.inIDs()},
 		archivistPathAskSwap, []string{archivistPathYes, archivistPathNo})
 }
@@ -720,8 +741,8 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 		return nil, false
 	}
 	qe := a.quests()
-	kept := qe.spellsKeptBut(p.CharServerID, p.Class, 0, 0)
-	u := planPath(book, paths, common, k, p.Level, kept, archivistPathChoices(qe, p))
+	epicSpells := qe.epicPathRewardsKept(p.CharServerID, p.Class)
+	u := planPath(book, paths, common, k, p.Level, epicSpells, archivistPathChoices(qe, p))
 	switch {
 	case len(u.out) == 0 && len(u.in) == 0:
 		a.say(sess, fmt.Sprintf(archivistPathHasAll, u.name))
@@ -782,8 +803,8 @@ func (a *Archivist) writePath(sess *session.Session, p *entity.Player, u *pathPl
 		ended, shown = w.BookChanged(sess, out, came, a.now())
 	}
 	log.Printf("Archivist: %s (class %d, level %d) took the path of %q: out %v (%d rows, %d gone at the next login), in %v at %d, "+
-		"kept by quests %v, effects ended %v, lockouts shown %d", p.Name, p.Class, p.Level, u.name, u.outNames(), rows, len(later),
-		u.inNames(), u.order, u.kept, ended, shown)
+		"effects ended %v, lockouts shown %d", p.Name, p.Class, p.Level, u.name, u.outNames(), rows, len(later),
+		u.inNames(), u.order, ended, shown)
 	if len(out) == 0 {
 		a.say(sess, fmt.Sprintf(archivistPathGiven, joinAnd(u.inNames()), u.name))
 	} else {

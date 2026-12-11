@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -190,5 +191,83 @@ func TestATakeIsAllItsRowsOrNone(t *testing.T) {
 	f.qe.mu.Unlock()
 	if !ok || f.held(f.pincer) != 0 {
 		t.Fatalf("the take with no fault: ok %v, %d left", ok, f.held(f.pincer))
+	}
+}
+
+// A reach hand-in spends one lure only when its own encounter has spawned.
+func TestKratasReachConsumesLureAfterSpawn(t *testing.T) {
+	f := newQuestFixture(t)
+	f.qe.Stop() // run reach checks explicitly
+	p := f.tw.p
+	p.HP, p.MaxHP = 100, 100
+	lure := f.pattern("Kratas Lure", 1)
+	e := NewTriggerEngine(f.db, f.tw.w, f.tw.mgr, f.inv)
+	triggerEngine.Store(e)
+	t.Cleanup(func() { triggerEngine.CompareAndSwap(e, nil) })
+	f.exec(`INSERT INTO gmtriggers (slot, name, scope, radius, world, x, z, steps)
+		VALUES (225, 'Kratas Rises', 'near', 60, ?, ?, ?, ?)`, p.World, p.X, p.Z,
+		`[{"do":"lock","lock":"kratas"},{"do":"spawn","npc":"Kratas","hostile":true},{"do":"awaitdead","npc":"Kratas"}]`)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (101265, 'Kratas', 1, 'Julaech')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, items, world, x, y, z, radius, journal, events)
+		VALUES (101265, 4, 'reach', ?, ?, ?, ?, ?, 40, 'Go to the whale bones.', ?)`,
+		fmt.Sprint(lure), p.World, p.X, p.Y, p.Z, `[{"on":"done","do":"trigger","trigger":"Kratas Rises","hold":true}]`)
+	f.exec(`INSERT INTO charquests (serverid, questid, step, count, done, slot) VALUES (?, 101265, 4, 0, 0, 1)`, f.sid)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.ReloadCharacter(f.sid)
+	spawned := func() int {
+		n := 0
+		for _, npc := range f.tw.w.NPCs {
+			if npc.Temporary && npc.Name == "Kratas" {
+				n++
+			}
+		}
+		return n
+	}
+	stillWaiting := func(context string, held, copies int) {
+		t.Helper()
+		step, done := f.progress(101265)
+		if f.held(lure) != held || spawned() != copies || step != 4 || done != 0 {
+			t.Fatalf("%s: lure %d, spawns %d, progress %d/%d; want %d, %d, 4/0",
+				context, f.held(lure), spawned(), step, done, held, copies)
+		}
+	}
+	f.qe.checkReach()
+	stillWaiting("missing lure", 0, 0)
+	f.own(lure, 2)
+	f.qe.checkReach()
+	stillWaiting("spawn failed", 2, 0)
+	if e.BusyNamed("Kratas Rises") {
+		t.Fatal("the failed spawn still holds the lock")
+	}
+
+	f.tw.w.NPCs[700] = &entity.NPC{ServerID: 700, Name: "Kratas", World: p.World, Level: 57, HP: 100, MaxHP: 100}
+	if _, err := e.FireNamed("Kratas Rises", TriggerFirer{Player: p}); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.checkReach()
+	stillWaiting("another run holds the lock", 2, 1)
+	e.StopRuns(225)
+
+	f.qe.handInFault = func(int) error {
+		if spawned() != 1 {
+			t.Fatal("lure hand-in started before the spawn")
+		}
+		return errors.New("write refused")
+	}
+	f.qe.checkReach()
+	stillWaiting("hand-in failed", 2, 0)
+	if e.BusyNamed("Kratas Rises") {
+		t.Fatal("the refused hand-in still holds the lock")
+	}
+
+	f.qe.handInFault = nil
+	f.qe.checkReach()
+	f.qe.checkReach()
+	step, done := f.progress(101265)
+	if f.held(lure) != 1 || spawned() != 1 || step != 0 || done != 1 {
+		t.Fatalf("retry: lure %d, spawns %d, progress %d/%d; want 1, 1, 0/1",
+			f.held(lure), spawned(), step, done)
 	}
 }

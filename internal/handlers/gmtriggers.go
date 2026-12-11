@@ -520,6 +520,10 @@ func (e *TriggerEngine) slotNamed(name string) (int, bool) {
 
 // FireNamed is Fire for the trigger called name (a quest's event, npcdeath's rows).
 func (e *TriggerEngine) FireNamed(name string, by TriggerFirer) ([]string, error) {
+	return e.fireNamed(name, by, nil)
+}
+
+func (e *TriggerEngine) fireNamed(name string, by TriggerFirer, consume func() bool) ([]string, error) {
 	if e == nil || e.db == nil || e.gw == nil {
 		return nil, ErrTriggerNone
 	}
@@ -527,7 +531,7 @@ func (e *TriggerEngine) FireNamed(name string, by TriggerFirer) ([]string, error
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrTriggerNone, name)
 	}
-	return e.Fire(slot, by)
+	return e.fire(slot, by, consume)
 }
 
 // BusyNamed reports the trigger called name kept from firing by its lock: a run
@@ -644,6 +648,13 @@ var (
 // from there). It answers the lines for the GM: what was done, or why
 // nothing was (the error then).
 func (e *TriggerEngine) Fire(slot int, by TriggerFirer) ([]string, error) {
+	return e.fire(slot, by, nil)
+}
+
+// A reach hand-in may consume its items after the trigger places its first
+// spawn, but before later trigger steps run. The callback already holds the
+// quest lock. A failed spawn or hand-in removes this run and releases its lock.
+func (e *TriggerEngine) fire(slot int, by TriggerFirer, consume func() bool) ([]string, error) {
 	r, lines, err := e.prepareRun(slot, by)
 	if err != nil {
 		return lines, err
@@ -653,7 +664,11 @@ func (e *TriggerEngine) Fire(slot int, by TriggerFirer) ([]string, error) {
 	if e.lockHeldLocked(r.lock) {
 		return []string{fmt.Sprintf("%s waits: a run of its lock %q lives", r.trig.Title(), r.lock)}, ErrTriggerBusy
 	}
-	return e.admitLocked(r), nil
+	lines, accepted := e.admitForSpawnLocked(r, consume)
+	if !accepted {
+		return lines, errors.New("the encounter did not complete its spawn hand-in")
+	}
+	return lines, nil
 }
 
 // prepareRun is a firing's run as the trigger in slot is written now, not yet
@@ -770,15 +785,23 @@ func instanceLock(lock string, inst uint32) string {
 // admitLocked starts a prepared run: numbered, timed, its first steps done. The
 // caller checked its lock. Must be called with e.mu held.
 func (e *TriggerEngine) admitLocked(r *triggerRun) []string {
+	lines, _ := e.admitForSpawnLocked(r, nil)
+	return lines
+}
+
+func (e *TriggerEngine) admitForSpawnLocked(r *triggerRun, consume func() bool) ([]string, bool) {
 	t := r.trig
 	if all, err := e.db.GMTriggers(); err == nil {
 		e.cat, e.starts = all, nil
 	}
 	e.registerLocked(r)
 	lines := []string{fmt.Sprintf("%s fired at (%.0f, %.0f, %.0f) in %s", t.Title(), r.x, r.y, r.z, placeName(r.world, r.x, r.y, r.z))}
-	lines = append(lines, e.advanceLocked(r)...)
+	steps, accepted := e.advanceForSpawnLocked(r, consume)
+	if !accepted {
+		e.stopLocked(func(run *triggerRun) bool { return run == r })
+	}
 	e.syncNamesLocked()
-	return lines
+	return append(lines, steps...), accepted
 }
 
 func (e *TriggerEngine) registerLocked(r *triggerRun) {
@@ -1006,6 +1029,12 @@ func (e *TriggerEngine) tellGMLocked(r *triggerRun, lines []string) {
 // advanceLocked runs a run's steps from its next until a wait or the end, and
 // answers a line for each. Must be called with e.mu held.
 func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
+	lines, _ := e.advanceForSpawnLocked(r, nil)
+	return lines
+}
+
+// A spawn hand-in must reach its first spawn before the trigger waits.
+func (e *TriggerEngine) advanceForSpawnLocked(r *triggerRun, consume func() bool) ([]string, bool) {
 	var lines []string
 	for r.next < len(r.steps) {
 		s := r.steps[r.next]
@@ -1026,7 +1055,7 @@ func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
 			if r.next < len(r.steps) {
 				lines = append(lines, fmt.Sprintf("waiting %s", seconds(math.Round(d))))
 			}
-			return lines
+			return lines, consume == nil
 		}
 		if s.Start && (s.Do == database.TriggerAwaitTalk || s.Do == database.TriggerAwaitNear) {
 			continue // what fired it (StartTalk, StartNear), or a firing that passes it by
@@ -1040,14 +1069,21 @@ func (e *TriggerEngine) advanceLocked(r *triggerRun) []string {
 			if s.Seconds > 0 {
 				r.at = e.now().Add(time.Duration(s.Seconds * float64(time.Second)))
 			}
-			return lines
+			return lines, consume == nil
 		}
+		spawns := len(r.spawns)
 		if l := e.stepLocked(r, s); l != "" {
 			lines = append(lines, l)
 			log.Printf("Triggers: %s step %d: %s", r.trig.Title(), r.next, l)
 		}
+		if consume != nil && s.Do == database.TriggerSpawn {
+			if len(r.spawns) == spawns || !consume() {
+				return lines, false
+			}
+			consume = nil
+		}
 	}
-	return lines
+	return lines, consume == nil
 }
 
 // seconds is a wait as a GM reads it.

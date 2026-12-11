@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -101,6 +102,29 @@ func (q *QuestEngine) atomicHandInLocked(sess *session.Session, p *entity.Player
 		Triggers().Release(r)
 	}
 	q.dropReservedLocked(c.serverID)
+}
+
+// A reach step with a held done trigger hands its items in after the
+// encounter spawns. It still completes at the place without an NPC interaction.
+func (q *QuestEngine) reachAfterSpawnLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep, ev *database.QuestEvent) {
+	give := *st
+	give.Kind = database.StepGive
+	after := q.progressAfterLocked(c, qu, cq, st, 0)
+	var given *handedIn
+	by := TriggerFirer{Name: p.Name, Sess: sess, Player: p, Quiet: true}
+	if _, err := Triggers().fireNamed(ev.Trigger, by, func() bool {
+		var err error
+		given, err = q.takeTxLocked(sess, p, &give, &after)
+		return err == nil
+	}); err != nil {
+		line := handInCannot
+		if errors.Is(err, ErrTriggerBusy) {
+			line = orText(ev.Text, "Others are there already. Come back when they are done.")
+		}
+		q.reachBusyLocked(sess, c, qu, line, time.Now())
+		return
+	}
+	q.completeStepLocked(sess, p, c, qu, cq, st, given, nil)
 }
 
 // progressAfterLocked is the quest's row as completeStepSkipLocked leaves it for

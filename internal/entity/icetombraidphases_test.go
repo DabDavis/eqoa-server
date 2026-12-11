@@ -115,13 +115,13 @@ func TestIcetombMarkTargetsAndFinalDirection(t *testing.T) {
 	t.Logf("public resistance model final breath at 315 CR, zero stacks: %.0f damage per second", float64(2*sum)/float64(samples))
 }
 
-func TestIcetombRaidKeepRestoresEarnedRelicsAndStage(t *testing.T) {
+func TestIcetombRaidKeepRestoresRelicProcsAndStage(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb
 	b.HP = icetombHP(b, 30)
 	f.started, f.raid.stage, f.raid.stacks, f.raid.waves = true, icetombReturnEast, 3, 3
 	w.icetombArriveAtThroneLocked(in, b, r.now)
-	f.raid.swords[0].earned, f.raid.swords[1].earned = 20*time.Second, 11*time.Second
+	f.raid.swords[0].procs, f.raid.swords[1].procs = 20, 11
 	f.raid.claimed = map[uint32]icetombRoom{r.ps[0].CharServerID: icetombWest}
 	f.raid.marches[1].next = 2
 	w.killNPC(w.NPCs[f.raid.marches[0].id])
@@ -133,7 +133,9 @@ func TestIcetombRaidKeepRestoresEarnedRelicsAndStage(t *testing.T) {
 	resume.DungeonsResumed(r.now.Add(5 * time.Second))
 	copy := resume.dungeons.insts[in.id].icetomb
 	if copy.raid.stage != icetombShieldEast || copy.raid.stacks != 3 || copy.raid.waves != 3 ||
-		copy.raid.swords[0].earned != 20*time.Second || copy.raid.swords[1].earned != 11*time.Second ||
+		copy.raid.swords[0].procs != 20 || copy.raid.swords[1].procs != 11 ||
+		!copy.raid.marchEnds.Equal(r.now.Add(65*time.Second)) || !resume.NPCs[copy.boss].NoSelect ||
+		resume.NPCs[copy.iceBlock] == nil || resume.NPCs[copy.iceBlock].NoSelect ||
 		copy.raid.swords[0].char != 0 || copy.raid.marches[0].id != 0 || copy.raid.marches[1].next != 2 ||
 		copy.iceBlock == 0 || copy.blockers[0] != 0 || copy.blockers[1] != 0 {
 		t.Fatal("keep restored the wrong gate, sword or march state")
@@ -185,10 +187,8 @@ func TestIcetombQueenProvisionalStackCalibration(t *testing.T) {
 }
 
 func TestIcetombPlayerOnlyRosterBudget(t *testing.T) {
-	// The earliest and latest deadlines are the observed collision runs.
-	// Use the last arrival for the aggregate budget and reserve three
-	// seconds for the bank crossing and target pickup.
-	const damageWindow = 34.4
+	// Reserve three seconds for the bank crossing and target pickup.
+	const damageWindow = 57
 	for _, size := range []int{10, 8, 6} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			r, in, b := icetombRaidRig(t, size)
@@ -198,7 +198,7 @@ func TestIcetombPlayerOnlyRosterBudget(t *testing.T) {
 			}
 			total := float64(4 * in.icetomb.config.Raid.SacrificeHP)
 			for _, carrying := range []int{1, 2} {
-				t.Logf("%d players, %d occupied by relics: %.0f raid DPS and %.0f DPS per remaining player at full uptime",
+				t.Logf("%d players, %d occupied by relics: %.0f raid DPS and %.0f DPS per remaining player after target pickup",
 					size, carrying, total/damageWindow, total/(damageWindow*float64(size-carrying)))
 			}
 		})

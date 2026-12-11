@@ -7,22 +7,15 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-const icetombSwordUptime = time.Minute
+const icetombRelicProcs = 24
 
 type icetombSword struct {
-	char       uint32
-	item       int
-	serial     uint64
-	owner      *session.Session
-	returning  bool
-	earned     time.Duration
-	lastStrike time.Time
-	lastSample time.Time
-	lastRound  time.Time
-}
-
-func (s *icetombSword) stop() {
-	s.lastStrike, s.lastSample, s.lastRound = time.Time{}, time.Time{}, time.Time{}
+	char      uint32
+	item      int
+	serial    uint64
+	owner     *session.Session
+	returning bool
+	procs     int
 }
 
 func (r *icetombRaidFight) offersSword(room icetombRoom) bool {
@@ -71,7 +64,6 @@ func (w *World) icetombReleaseSwordLocked(s *icetombSword) {
 	if s.returning {
 		return
 	}
-	s.stop()
 	if s.item <= 0 || w.icetombRelicReturn == nil {
 		s.char, s.item, s.owner = 0, 0, nil
 		return
@@ -102,39 +94,36 @@ func (w *World) icetombReleaseSwordsLocked(f *icetombFight) {
 	}
 }
 
-func icetombSwordInHand(p *Player, item int) bool {
-	return item > 0 && (p.Gear.WeaponItem == item || p.Gear.OffArmed && p.Gear.OffItem == item)
-}
-
-func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, n *NPC, now time.Time) {
-	r := in.icetomb.raid
-	if !r.shielded() || p.Instance != in.id || p.World != n.World || p.visitsRaid(in.id) ||
-		p.IsDead() || rangedSwing(p) || p.Swing.Potion != 0 || !p.AutoAttack {
+func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, now time.Time) {
+	f, r := in.icetomb, in.icetomb.raid
+	if p.Instance != in.id || p.World != block.World || p.visitsRaid(in.id) ||
+		p.IsDead() || rangedSwing(p) || p.Swing.Potion != 0 {
 		return
 	}
 	item := p.Gear.WeaponItem
-	if p.Gear.OffArmed && p.RoundHits%2 == 0 {
+	if p.Gear.OffArmed && !p.Gear.WeaponTwoHanded && p.RoundHits%2 == 0 {
 		item = p.Gear.OffItem
 	}
+	bearer := w.findSessionByEntityIDLocked(p.ServerID)
 	for i := range r.swords {
 		s := &r.swords[i]
-		if item == 0 || item != s.item || s.returning || s.char != p.CharServerID ||
-			s.owner != w.findSessionByEntityIDLocked(p.ServerID) || s.lastRound == p.RoundStart {
+		if !r.offersSword(icetombRoom(i)) || item == 0 || item != s.item || s.returning ||
+			s.char != p.CharServerID || bearer == nil || s.owner != bearer || s.procs >= icetombRelicProcs {
 			continue
 		}
-		s.lastRound, s.lastStrike = p.RoundStart, now
+		s.procs++
+		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic cracks the ice shield (%d/%d).", s.procs, icetombRelicProcs), dungeonColour)
+		if r.swords[icetombWest].procs == icetombRelicProcs &&
+			(r.stage == icetombShieldWest || r.swords[icetombEast].procs == icetombRelicProcs) {
+			w.icetombShieldBreakLocked(in, w.NPCs[f.boss], now)
+		}
+		return
 	}
 }
 
-func (w *World) icetombUpdateSwordsLocked(in *dungeonInst, b *NPC, living []*Player, now time.Time) {
-	r := in.icetomb.raid
-	required := int(icetombRooms)
-	if r.stage == icetombShieldWest {
-		required = 1
-	}
-	ready := 0
-	for i := range r.swords {
-		s := &r.swords[i]
+func (w *World) icetombUpdateSwordsLocked(f *icetombFight, living []*Player) {
+	for i := range f.raid.swords {
+		s := &f.raid.swords[i]
 		var p *Player
 		if s.char != 0 && !s.returning {
 			for _, member := range living {
@@ -146,32 +135,6 @@ func (w *World) icetombUpdateSwordsLocked(in *dungeonInst, b *NPC, living []*Pla
 		}
 		if p == nil {
 			w.icetombReleaseSwordLocked(s)
-			continue
 		}
-		if !r.shielded() || !icetombSwordInHand(p, s.item) || p.AttackTarget != b.ServerID || !p.AutoAttack ||
-			rangedSwing(p) || p.Swing.Potion != 0 || s.lastStrike.IsZero() ||
-			now.Sub(s.lastStrike) > p.Swing.Delay+250*time.Millisecond || !inReach(p, b) ||
-			w.apartLocked(p, b) || !w.seesCreatureLocked(p, b) {
-			s.stop()
-			continue
-		}
-		before := s.earned
-		if dt := now.Sub(s.lastSample); !s.lastSample.IsZero() && dt > 0 && dt <= 300*time.Millisecond {
-			s.earned = min(icetombSwordUptime, s.earned+dt)
-		}
-		s.lastSample = now
-		if s.earned/(10*time.Second) > before/(10*time.Second) && s.owner != nil {
-			w.sendColoredLocked(s.owner, fmt.Sprintf("Your relic has cracked the ice for %d of %d seconds.",
-				int(s.earned.Seconds()), int(icetombSwordUptime.Seconds())), dungeonColour)
-		}
-		if i < required && s.earned >= icetombSwordUptime {
-			ready++
-		}
-	}
-	if r.shielded() && ready == required {
-		if r.stage == icetombShieldWest {
-			r.swords[icetombWest].earned = 0
-		}
-		w.icetombShieldBreakLocked(in, b, now)
 	}
 }

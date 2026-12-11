@@ -238,14 +238,14 @@ func (w *World) sealIcetombLocked(in *dungeonInst) {
 		const y = 66
 		n := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Ice Seal", World: world, Instance: in.id,
 			ModelID: int64(BlockerBody), Size: 1.8, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
-			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Temporary: true, NoLoot: true}
+			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Temporary: true, NoLoot: true, NoSelect: f.raid != nil}
 		w.putNPCLocked(n)
 		w.SpatialIndex.Insert(n.ServerID, x, z)
 		f.blockers[room] = n.ServerID
 		if f.config.SealModel != 0 {
 			s := &NPC{ServerID: w.allocFreeIDLocked(), Name: "Ice Seal", World: world, Instance: in.id,
 				ModelID: int64(f.config.SealModel), Facing: 1.5707963, Size: 1, NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1,
-				X: x, Y: sealY, Z: z, Temporary: true, NoLoot: true}
+				X: x, Y: sealY, Z: z, Temporary: true, NoLoot: true, NoSelect: f.raid != nil}
 			w.putNPCLocked(s)
 			w.SpatialIndex.Insert(s.ServerID, x, z)
 			f.seals[room] = s.ServerID
@@ -296,6 +296,9 @@ func (w *World) returnIcetombThroneLocked(n *NPC) {
 }
 
 func (w *World) icetombTakesLocked(n *NPC, damage int, now time.Time) int {
+	if w.icetombRaidBlockLocked(n) != nil {
+		return 0
+	}
 	in, ok := w.icetombBossLocked(n)
 	if !ok {
 		return damage
@@ -345,6 +348,10 @@ func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
 		ModelID: int64(f.config.IceBlockModel), Size: f.config.IceBlockScale, Facing: boss.Facing,
 		NPCType: 0x80, Level: 1, HP: 1, MaxHP: 1, Temporary: true, NoLoot: true, NoSelect: true,
 		X: boss.X, Y: boss.Y, Z: boss.Z, SpawnX: boss.X, SpawnY: boss.Y, SpawnZ: boss.Z}
+	if f.raid != nil {
+		n.NPCType, n.NoSelect = 0, false
+		boss.NoSelect = true
+	}
 	w.putNPCLocked(n)
 	w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
 	f.iceBlock = n.ServerID
@@ -354,6 +361,9 @@ func (w *World) clearIcetombIceBlockLocked(in *dungeonInst) {
 	f := in.icetomb
 	if n := w.NPCs[f.iceBlock]; n != nil && n.Instance == in.id {
 		w.removeNPCLocked(n)
+	}
+	if boss := w.NPCs[f.boss]; f.raid != nil && f.iceBlock != 0 && boss != nil {
+		boss.NoSelect = w.npcNoSelect[boss.ServerID]
 	}
 	f.iceBlock = 0
 }
@@ -471,20 +481,20 @@ func (w *World) finishIcetombReturn(f *icetombFight, fn func(*session.Session, u
 // icetombRelicHitLocked handles attacks on the shield before ordinary hit
 // damage or procs. Only the sword's own melee strikes count, once per hit.
 func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
+	if in := w.icetombRaidBlockLocked(n); in != nil {
+		hits := swingHits(p.Swing.Kind)
+		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
+			w.icetombRaidStrikeLocked(in, p, n, p.RoundStart.Add(hits[p.RoundHits-1]))
+		}
+		return true
+	}
 	in, ok := w.icetombBossLocked(n)
 	if !ok {
 		return false
 	}
 	f := in.icetomb
 	if f.raid != nil {
-		if !f.raid.immune() {
-			return false
-		}
-		hits := swingHits(p.Swing.Kind)
-		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
-			w.icetombRaidStrikeLocked(in, p, n, p.RoundStart.Add(hits[p.RoundHits-1]))
-		}
-		return true
+		return f.raid.immune()
 	}
 	if !f.walled {
 		return false

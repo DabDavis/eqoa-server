@@ -343,7 +343,7 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 		// as it falls, a creature no one may fight, a pet) is no fight refused:
 		// said nothing (Heirloom petition 2680, 2026-11-22: a held item's words
 		// at every loot press scrolled the chat away)
-		if npc, ok := ent.(*NPC); ok && (npc.Dead || npc.HP <= 0 || npc.NPCType&0x80 != 0 || npc.Owner != 0) {
+		if npc, ok := ent.(*NPC); ok && (npc.Dead || npc.HP <= 0 || npc.NoSelect || npc.NPCType&0x80 != 0 || npc.Owner != 0) {
 			return false
 		}
 		w.heldRefusalLocked(sess, p, swing.Held, now)
@@ -353,7 +353,7 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 		return true
 	}
 	npc, ok := ent.(*NPC)
-	if !ok || npc.Dead || npc.NPCType&0x80 != 0 || npc.Owner != 0 {
+	if !ok || npc.Dead || npc.NoSelect || npc.NPCType&0x80 != 0 || npc.Owner != 0 {
 		// CLIENT's ToggleAutoAttack refuses a not-attackable creature
 		// (+0x25A & 0x80) itself; TargetInRange refuses a player. A pet is
 		// on the players' side (pet.go): its byte 142 keeps CLIENT from
@@ -669,8 +669,8 @@ func (w *World) attackSystem(now time.Time) {
 			continue
 		}
 		npc := w.NPCs[p.AttackTarget]
-		if npc == nil || npc.Dead || npc.Owner != 0 || p.IsDead() || w.introHeldLocked(p.World, p.Instance) {
-			// gone, dead, or someone's pet now (a charm: charm.go)
+		if npc == nil || npc.Dead || npc.NoSelect || npc.Owner != 0 || p.IsDead() || w.introHeldLocked(p.World, p.Instance) {
+			// gone, dead, unselectable, or someone's pet now (a charm: charm.go)
 			p.disengage()
 			continue
 		}
@@ -888,7 +888,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 		return false // a melee hit through a wall, a tent, a rock: nothing lands, the fight kept (sight.go)
 	}
 	if w.icetombRelicHitLocked(attacker, npc) {
-		return false
+		return w.NPCs[npc.ServerID] != npc // the relic's last strike can remove the ice
 	}
 	if attacker.Swing.Potion != 0 {
 		return w.thrownPotionHitLocked(sess, attacker, npc, objectID) // potion.go

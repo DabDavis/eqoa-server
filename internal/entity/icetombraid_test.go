@@ -107,8 +107,12 @@ func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
 	add.X, add.Y, add.Z = b.SpawnX, b.SpawnY, b.SpawnZ
 	kill := w.NPCs[f.raid.marches[1].id]
 	w.killNPC(kill)
-	w.icetombMarchLocked(in, b, r.now)
-	w.icetombMarchLocked(in, b, r.now)
+	w.icetombMarchLocked(in, b, r.now.Add(59*time.Second))
+	if add.Dead || f.raid.stacks != 0 {
+		t.Fatal("a sacrifice reached the altar before its full minute")
+	}
+	w.icetombMarchLocked(in, b, r.now.Add(time.Minute))
+	w.icetombMarchLocked(in, b, r.now.Add(time.Minute))
 	if !w.NPCs[id].Dead || f.raid.stacks != 1 {
 		t.Fatalf("arrivals must pay exactly once, got %d stacks", f.raid.stacks)
 	}
@@ -119,57 +123,107 @@ func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
 	}
 }
 
-func TestIcetombRaidRelicUptimeAndDistinctBearers(t *testing.T) {
-	for _, style := range []struct {
-		name   string
-		delay  time.Duration
-		swings int
-	}{
-		{"single", 3 * time.Second, 1}, {"double", 4 * time.Second, 2}, {"quad", 6 * time.Second, 4},
-	} {
-		t.Run(style.name, func(t *testing.T) {
-			r, in, b := icetombRaidRig(t, 3)
-			w, f := r.w, in.icetomb
-			f.raid.stage = icetombShieldEast
-			w.icetombRelicReturn = func(*session.Session, uint32, int) bool { return true }
-			p1, p2 := r.ps[0], r.ps[1]
-			for i, p := range []*Player{p1, p2} {
-				claim, _, _ := f.claimRaidSword(in.id, icetombRoom(i), p, r.ss[i])
-				if !claim.Manual || !w.FinishIcetombClaim(claim, i+1) {
-					t.Fatal("manual claim failed")
-				}
-				if i == 0 {
-					if duplicate, _, _ := f.claimRaidSword(in.id, icetombEast, p, r.ss[i]); duplicate.Manual {
-						t.Fatal("a bearer claimed both swords")
-					}
-				}
-				p.X, p.Y, p.Z = b.X, b.Y, b.Z+1
-				p.Gear.WeaponItem = i + 1
-				p.AutoAttack, p.AttackTarget, p.Swing.Delay, p.Swing.Reach = true, b.ServerID, style.delay, 5
-			}
-			for ms := time.Duration(0); ms <= 70*time.Second; ms += 100 * time.Millisecond {
-				now := r.now.Add(ms)
-				for i, p := range []*Player{p1, p2} {
-					active := i == 0 || ms < 25*time.Second || ms >= 35*time.Second
-					p.AutoAttack = active
-					if active && ms%style.delay < time.Duration(style.swings)*500*time.Millisecond && ms%(500*time.Millisecond) == 0 {
-						p.RoundStart = now.Add(-(ms % style.delay))
-						p.RoundHits = 1 + int(ms%style.delay/(500*time.Millisecond))
-						w.icetombRaidStrikeLocked(in, p, b, now)
-					}
-				}
-				w.mu.Lock()
-				w.icetombUpdateSwordsLocked(in, b, r.ps, now)
-				if ms == 60*time.Second && (f.raid.swords[0].earned != time.Minute || f.raid.swords[1].earned >= time.Minute ||
-					f.raid.stage != icetombShieldEast) {
-					t.Errorf("at 60s: west %s east %s phase %d", f.raid.swords[0].earned, f.raid.swords[1].earned, f.raid.stage)
-				}
-				w.mu.Unlock()
-			}
-			if e := f.raid.swords[1].earned; e < 57*time.Second || e > time.Minute {
-				t.Fatalf("interrupted contributions took %v, want near 60s", e)
-			}
-		})
+func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	w.OnIcetombRelicReturn(func(*session.Session, uint32, int) bool { return true })
+	f.raid.stage = icetombReturnWest
+	w.icetombArriveAtThroneLocked(in, b, r.now)
+
+	claim := func(i int, room icetombRoom, item int) {
+		t.Helper()
+		chest := w.NPCs[f.chests[room]]
+		p := r.ps[i]
+		p.X, p.Y, p.Z = chest.X, chest.Y, chest.Z
+		got, line, handled := w.ClaimIcetombChest(r.ss[i], chest.ServerID)
+		if !handled || !got.Manual || !w.FinishIcetombClaim(got, item) {
+			t.Fatalf("claiming the relic for room %d: %s", room, line)
+		}
+		p.X, p.Y, p.Z = b.X, b.Y, b.Z+1
+	}
+	at := r.now
+	engage := func(i int, target *NPC, swing Swing) bool {
+		p, s := r.ps[i], r.ss[i]
+		p.disengage()
+		view := GetOrCreateVisibility(s)
+		view.ChannelEntity[0], view.ChannelObjectID[0] = target.ServerID, 0x01313011
+		p.AutoAttack = w.EngageAttack(s, view.ChannelObjectID[0], swing, at)
+		return p.AutoAttack
+	}
+	single := Swing{Kind: 0, Delay: 3 * time.Second, Reach: 4.5}
+	fire := func(i int, block *NPC, swing Swing, rounds int) {
+		t.Helper()
+		if !engage(i, block, swing) {
+			t.Fatal("normal auto-attack could not engage the ice")
+		}
+		for range rounds {
+			w.mu.Lock()
+			w.attackSystem(at.Add(2400 * time.Millisecond))
+			w.mu.Unlock()
+			at = at.Add(swing.Delay)
+		}
+		r.ps[i].AutoAttack = false
+		r.ps[i].disengage()
+	}
+	check := func(stage icetombRaidPhase, west, east int) {
+		t.Helper()
+		if f.raid.stage != stage || f.raid.swords[0].procs != west || f.raid.swords[1].procs != east {
+			t.Fatalf("stage %d procs %d/%d, want %d and %d/%d", f.raid.stage,
+				f.raid.swords[0].procs, f.raid.swords[1].procs, stage, west, east)
+		}
+	}
+
+	block := w.NPCs[f.iceBlock]
+	if block == nil || block.NoSelect || block.NPCType&0x80 != 0 || !b.NoSelect {
+		t.Fatal("the Ice Block should replace the King as the attack target")
+	}
+	if engage(0, b, single) {
+		t.Fatal("normal auto-attack accepted the encased King")
+	}
+	if got := w.npcTakesLocked(block, 100_000, at); got != 0 {
+		t.Fatalf("ordinary damage could break the ice: %d", got)
+	}
+	claim(0, icetombWest, 101)
+	p := r.ps[0]
+	fire(0, block, single, 1) // in inventory
+	p.Gear.WeaponItem = 101
+	p.Z += 40
+	fire(0, block, single, 1) // out of reach
+	p.Z -= 40
+	fire(0, block, Swing{Kind: 8, Delay: 3500 * time.Millisecond, Reach: 30}, 1)
+	check(icetombShieldWest, 0, 0)
+
+	p.Gear.WeaponItem, p.Gear.OffItem, p.Gear.OffArmed = 999, 101, true
+	fire(0, block, swing6s, 1)
+	check(icetombShieldWest, 2, 0) // only the two off-hand swings
+	p.Gear.WeaponItem, p.Gear.OffArmed = 101, false
+	fire(0, block, single, 21)
+	check(icetombShieldWest, 23, 0)
+	fire(0, block, single, 1)
+	check(icetombBetween, 0, 0)
+	if w.NPCs[block.ServerID] != nil || b.NoSelect {
+		t.Fatal("first shatter left the ice or kept the King unselectable")
+	}
+
+	f.raid.stage = icetombReturnEast
+	w.icetombArriveAtThroneLocked(in, b, at)
+	block = w.NPCs[f.iceBlock]
+	if block == nil || block.NoSelect || !b.NoSelect {
+		t.Fatal("second shield failed to swap targets")
+	}
+	if duplicate, _, _ := f.claimRaidSword(in.id, icetombEast, p, r.ss[0]); duplicate.Manual {
+		t.Fatal("a bearer claimed both swords")
+	}
+	claim(1, icetombEast, 102)
+	r.ps[1].Gear.WeaponItem = 102
+	fire(0, block, single, 25)
+	check(icetombShieldEast, 24, 0)
+	fire(1, block, single, 23)
+	check(icetombShieldEast, 24, 23)
+	fire(1, block, single, 1)
+	check(icetombWalkToSeal, 24, 24)
+	if w.NPCs[block.ServerID] != nil || b.NoSelect || r.ps[1].AttackTarget != 0 {
+		t.Fatal("second shatter did not restore the King and end the attack on the ice")
 	}
 }
 
@@ -202,29 +256,38 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	if floor, ok := g.Floor(20, art.X, art.Y, art.Z); !ok || art.Y-floor < 3 {
 		t.Fatalf("ramp cover does not bridge the opening: cover %.3f, floor %.3f (found: %t)", art.Y, floor, ok)
 	}
-	for i, route := range config.Walkers {
-		n := w.icetombRaidSpawnLocked(in, "Route probe", route[0], config.SacrificeModel, 1, 100, false)
-		if !w.npcInWaterLocked(n) {
-			t.Errorf("route %d does not start in water: %v", i, route[0])
+	f.raid.stage = icetombReturnWest
+	w.icetombArriveAtThroneLocked(in, b, r.now)
+	walkers := make([]*NPC, 0, len(config.Walkers))
+	for i, march := range f.raid.marches {
+		n := w.NPCs[march.id]
+		if n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || !w.npcInWaterLocked(n) {
+			t.Fatalf("route %d did not spawn a 30,000 HP sacrifice in the water", i)
 		}
-		next := 1
-		var done bool
-		for tick := 1; tick <= 700; tick++ {
-			x, y, z := n.X, n.Y, n.Z
-			done = w.icetombRouteStepLocked(n, route, &next, config.SacrificeSpeed, .1)
-			if g.Wall(20, x, y+1, z, n.X, n.Y+1, n.Z) {
-				t.Errorf("route %d hit a wall at %f %f %f", i, x, y, z)
-				break
-			}
-			if done {
-				t.Logf("sacrifice %d reached the altar in %.1fs, y=%.2f", i+1, float64(tick)/10, n.Y)
-				break
-			}
+		walkers = append(walkers, n)
+	}
+	for tick := 1; tick <= 600; tick++ {
+		var positions [4][3]float32
+		for i, n := range walkers {
+			positions[i] = [3]float32{n.X, n.Y, n.Z}
 		}
-		if !done || absf(n.Y-b.SpawnY) > 1.5 {
-			t.Errorf("route %d stuck/missed altar: next=%d at (%.2f,%.2f,%.2f)", i, next, n.X, n.Y, n.Z)
+		w.icetombMarchLocked(in, b, r.now.Add(time.Duration(tick)*100*time.Millisecond))
+		for i, n := range walkers {
+			from := positions[i]
+			if g.Wall(20, from[0], from[1]+1, from[2], n.X, n.Y+1, n.Z) {
+				t.Fatalf("route %d hit a wall at %f %f %f", i, from[0], from[1], from[2])
+			}
+			if n.Dead != (tick == 600) {
+				t.Fatalf("route %d completed at the wrong time at %.1fs: dead=%t, position=(%.2f,%.2f,%.2f)",
+					i, float64(tick)/10, n.Dead, n.X, n.Y, n.Z)
+			}
 		}
 	}
+	if f.raid.stacks != 4 {
+		t.Fatalf("the four routes paid %d stacks", f.raid.stacks)
+	}
+	t.Log("all four 30,000 HP sacrifices followed their baked routes and reached the altar at 60.0s")
+
 	next := 0
 	var done bool
 	for tick := 1; tick <= 500; tick++ {
@@ -245,7 +308,7 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	w, f := r.w, in.icetomb
 	p := r.ps[0]
 	ramp, art := w.NPCs[f.raid.ramp], w.NPCs[f.raid.rampArt]
-	if ramp == nil || uint32(ramp.ModelID) != BlockerBody || ramp.Size != 3.8 {
+	if ramp == nil || !ramp.NoSelect || uint32(ramp.ModelID) != BlockerBody || ramp.Size != 3.8 {
 		t.Fatalf("ramp collision lost its full width: %+v", ramp)
 	}
 	if art == nil || uint32(art.ModelID) != 0xE7FA3601 || art.Size != 1 || !art.NoSelect {
@@ -253,8 +316,11 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	}
 	w.OnIcetombRelicReturn(func(*session.Session, uint32, int) bool { return true })
 	for room, end := range [2][3]float32{{8818.5, 62.906, 4030.5}, {9014.5, 62.906, 4030.5}} {
+		if !w.NPCs[f.blockers[room]].NoSelect || !w.NPCs[f.seals[room]].NoSelect {
+			t.Fatalf("room %d seal can be selected", room)
+		}
 		proxy := w.NPCs[f.chests[room]]
-		if proxy == nil || uint32(proxy.ModelID) != 0xA6C3FBF0 || dist3(proxy.X, proxy.Y, proxy.Z, end[0], end[1], end[2]) > InteractRange {
+		if proxy == nil || proxy.NoSelect || uint32(proxy.ModelID) != 0xA6C3FBF0 || dist3(proxy.X, proxy.Y, proxy.Z, end[0], end[1], end[2]) > InteractRange {
 			t.Fatalf("room %d original base is out of reach", room)
 		}
 		startX := float32(8845)
@@ -360,7 +426,7 @@ func TestIcetombRaidOversizedConcurrentHitsAndCleanWin(t *testing.T) {
 }
 
 func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
-	r, in, b := icetombRaidRig(t, 3)
+	r, in, _ := icetombRaidRig(t, 3)
 	w, f := r.w, in.icetomb
 	f.raid.stage = icetombShieldEast
 	got := make(chan [2]int, 1)
@@ -374,10 +440,10 @@ func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
 			t.Fatal("could not arm the fixture")
 		}
 	}
-	f.raid.swords[0].earned = 19 * time.Second
+	f.raid.swords[0].procs = 19
 	r.ss[0].SetCharacterInWorld(false)
 	w.mu.Lock()
-	w.icetombUpdateSwordsLocked(in, b, r.ps, r.now)
+	w.icetombUpdateSwordsLocked(f, r.ps)
 	w.mu.Unlock()
 	select {
 	case returned := <-got:
@@ -398,8 +464,8 @@ func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if !w.FinishIcetombClaim(claim, 103) || f.raid.swords[0].earned != 19*time.Second ||
+	if !w.FinishIcetombClaim(claim, 103) || f.raid.swords[0].procs != 19 ||
 		f.raid.swords[1].item != 102 {
-		t.Fatal("replacement lost earned time or affected the other sword")
+		t.Fatal("replacement lost proc credit or affected the other sword")
 	}
 }

@@ -53,21 +53,7 @@ func (w *World) BookChanged(sess *session.Session, gone []int, came map[int]int,
 	for _, id := range gone {
 		out[id] = true
 	}
-	for i := range p.Lockouts {
-		l := &p.Lockouts[i]
-		if out[l.spellID] {
-			l.displayIndex = -1
-		}
-		if index, ok := came[l.spellID]; ok {
-			// over or not, its end is said where the spell is now
-			// (castSystem), never on what took its old place
-			l.displayIndex = index
-			if now.Before(l.until) {
-				sendCooldown(sess, index, l.until.Sub(now))
-				shown++
-			}
-		}
-	}
+	shown = moveLockoutsLocked(sess, p, out, came, now)
 	for i := 0; i < len(p.Effects); {
 		e := p.Effects[i]
 		if !out[e.SpellID] || e.Caster != p.ServerID {
@@ -81,4 +67,50 @@ func (w *World) BookChanged(sess *session.Session, gone []int, came map[int]int,
 		log.Printf("Cast: %q taken off %s (its spell left the book)", e.Name, p.Name)
 	}
 	return ended, shown
+}
+
+// BookLockoutsMoved is BookChanged's lockouts alone, for a change of book that
+// ends no effect: a class mastery bought or removed (handlers/classmastery.go),
+// whose replaced spell is the same ability in another form. A lockout of a
+// spell gone is shown on nothing; one of a spell come is shown where it is now
+// with what is left, so a self-only heal bought or deleted carries its shared
+// recast over (spellrecastgroup) on the button the player sees. It returns how
+// many lockouts it showed again.
+func (w *World) BookLockoutsMoved(sess *session.Session, gone []int, came map[int]int, now time.Time) int {
+	if len(gone) == 0 && len(came) == 0 {
+		return 0
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return 0
+	}
+	out := make(map[int]bool, len(gone))
+	for _, id := range gone {
+		out[id] = true
+	}
+	return moveLockoutsLocked(sess, p, out, came, now)
+}
+
+// moveLockoutsLocked moves p's lockouts with its book: a spell out (gone) is
+// shown on no ability (-1), a spell in (came, its display index now) where it
+// is, with what is left told. Must be called with the lock held.
+func moveLockoutsLocked(sess *session.Session, p *Player, gone map[int]bool, came map[int]int, now time.Time) (shown int) {
+	for i := range p.Lockouts {
+		l := &p.Lockouts[i]
+		if gone[l.spellID] {
+			l.displayIndex = -1
+		}
+		if index, ok := came[l.spellID]; ok {
+			// over or not, its end is said where the spell is now
+			// (castSystem), never on what took its old place
+			l.displayIndex = index
+			if now.Before(l.until) {
+				sendCooldown(sess, index, l.until.Sub(now))
+				shown++
+			}
+		}
+	}
+	return shown
 }

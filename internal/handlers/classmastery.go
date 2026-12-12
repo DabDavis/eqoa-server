@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -719,6 +720,9 @@ func (h *ClassMasteryHandler) giveAbilitiesTo(sess *session.Session, serverID ui
 			for i := range book {
 				if book[i].Pattern.SpellID == a.SpellID {
 					SendAbilityAdd(sess, 0, true, &book[i])
+					if h.gameWorld != nil { // its lockout (a shared recast too) shown on its new button
+						h.gameWorld.BookLockoutsMoved(sess, nil, map[int]int{a.SpellID: book[i].AddedOrder}, time.Now())
+					}
 					break
 				}
 			}
@@ -792,6 +796,9 @@ func (h *ClassMasteryHandler) takeAbilitiesIDs(sess *session.Session, serverID u
 	}
 	if sess != nil && len(later) > 0 {
 		SendColoredChat(sess, strings.Join(later, ", ")+" will be gone from your book at your next login.", 255, 255, 0)
+	}
+	if sess != nil && h.gameWorld != nil { // their lockouts kept, shown on nothing (entity/bookchange.go)
+		h.gameWorld.BookLockoutsMoved(sess, ids, nil, time.Now())
 	}
 	return gone, ids
 }

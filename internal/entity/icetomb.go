@@ -351,11 +351,8 @@ func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
 	if f.raid != nil {
 		n.NPCType, n.NoSelect = 0, false
 		n.noHeal = true
-		hits := f.raid.shieldHits()
-		procs := f.raid.swords[icetombWest].procs + f.raid.swords[icetombEast].procs
-		n.MaxHP = hits * icetombRelicMindDamage
-		// Older kept pulls could already have dealt more than the new west threshold.
-		n.HP = max(1, hits-procs) * icetombRelicMindDamage
+		n.MaxHP = f.raid.shieldHP()
+		n.HP = n.MaxHP
 		boss.NoSelect = true
 	}
 	w.putNPCLocked(n)
@@ -490,7 +487,7 @@ func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
 	if in := w.icetombRaidBlockLocked(n); in != nil {
 		hits := swingHits(p.Swing.Kind)
 		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
-			w.icetombRaidStrikeLocked(in, p, n, p.RoundStart.Add(hits[p.RoundHits-1]))
+			w.icetombRaidStrikeLocked(in, p, n, len(hits), p.RoundStart.Add(hits[p.RoundHits-1]))
 		}
 		return true
 	}

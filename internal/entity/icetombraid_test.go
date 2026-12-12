@@ -166,20 +166,6 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 		r.ps[i].AutoAttack = false
 		r.ps[i].disengage()
 	}
-	check := func(stage icetombRaidPhase, west, east int) {
-		t.Helper()
-		if f.raid.stage != stage || f.raid.swords[0].procs != west || f.raid.swords[1].procs != east {
-			t.Fatalf("stage %d procs %d/%d, want %d and %d/%d", f.raid.stage,
-				f.raid.swords[0].procs, f.raid.swords[1].procs, stage, west, east)
-		}
-		if f.raid.shielded() {
-			block := w.NPCs[f.iceBlock]
-			if block.HP != block.MaxHP-100*(west+east) {
-				t.Fatalf("ice HP %d/%d after %d procs", block.HP, block.MaxHP, west+east)
-			}
-		}
-	}
-
 	block := w.NPCs[f.iceBlock]
 	if block == nil || block.NoSelect || block.NPCType&0x80 != 0 || !b.NoSelect {
 		t.Fatal("the Ice Block should replace the King as the attack target")
@@ -194,24 +180,22 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 	p := r.ps[0]
 	fire(0, block, single, 1) // in inventory
 	p.Gear.WeaponItem = 101
+	fire(0, block, single, 1) // equipped in one hand
+	p.Gear.WeaponTwoHanded = true
 	p.Z += 40
 	fire(0, block, single, 1) // out of reach
 	p.Z -= 40
 	fire(0, block, Swing{Kind: 8, Delay: 3500 * time.Millisecond, Reach: 30}, 1)
-	check(icetombShieldWest, 0, 0)
-
-	p.Gear.WeaponItem, p.Gear.OffItem, p.Gear.OffArmed = 999, 101, true
-	fire(0, block, swing6s, 1)
-	check(icetombShieldWest, 2, 0) // only the two off-hand swings
-	p.Gear.WeaponItem = 0
-	fire(0, block, single, 1) // the relic is the only weapon, in the off hand
-	check(icetombShieldWest, 3, 0)
-	p.Gear.WeaponItem, p.Gear.OffArmed = 101, false
-	fire(0, block, swing6s, 4)
-	check(icetombShieldWest, 19, 0)
-	fire(0, block, single, 1)
-	check(icetombBetween, 0, 0)
-	if w.NPCs[block.ServerID] != nil || b.NoSelect {
+	if block.HP != 1925 {
+		t.Fatalf("an invalid strike damaged the ice: %d HP left", block.HP)
+	}
+	double := Swing{Kind: 7, Delay: SwingDelay(7), Reach: meleeReach}
+	fire(0, block, double, 7)
+	if block.HP != 175 || f.raid.stage != icetombShieldWest {
+		t.Fatalf("seven relic rounds left %d HP at stage %d", block.HP, f.raid.stage)
+	}
+	fire(0, block, double, 1)
+	if f.raid.stage != icetombBetween || w.NPCs[block.ServerID] != nil || b.NoSelect {
 		t.Fatal("first shatter left the ice or kept the King unselectable")
 	}
 
@@ -225,14 +209,24 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 		t.Fatal("a bearer claimed both swords")
 	}
 	claim(1, icetombEast, 102)
-	r.ps[1].Gear.WeaponItem = 102
-	fire(0, block, swing6s, 11)
-	check(icetombShieldEast, 44, 0)
-	fire(1, block, single, 3)
-	check(icetombShieldEast, 44, 3)
-	fire(1, block, single, 1)
-	check(icetombWalkToSeal, 44, 4)
-	if w.NPCs[block.ServerID] != nil || b.NoSelect || r.ps[1].AttackTarget != 0 {
+	r.ps[1].Gear.WeaponItem, r.ps[1].Gear.WeaponTwoHanded = 102, true
+	single = Swing{Kind: 1, Delay: SwingDelay(1), Reach: meleeReach}
+	if !engage(0, block, double) || !engage(1, block, single) {
+		t.Fatal("the two bearers could not attack the second Ice Block")
+	}
+	for elapsed := 100 * time.Millisecond; elapsed < 75500*time.Millisecond; elapsed += 100 * time.Millisecond {
+		w.mu.Lock()
+		w.attackSystem(at.Add(elapsed))
+		w.mu.Unlock()
+	}
+	if f.raid.stage != icetombShieldEast || block.HP != 25 {
+		t.Fatalf("the ice should still be up before 75.5s: %d HP at stage %d", block.HP, f.raid.stage)
+	}
+	w.mu.Lock()
+	w.attackSystem(at.Add(75500 * time.Millisecond))
+	w.attackSystem(at.Add(75600 * time.Millisecond))
+	w.mu.Unlock()
+	if f.raid.stage != icetombWalkToSeal || w.NPCs[block.ServerID] != nil || b.NoSelect || r.ps[1].AttackTarget != 0 {
 		t.Fatal("second shatter did not restore the King and end the attack on the ice")
 	}
 }
@@ -281,7 +275,10 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	chest := w.NPCs[f.chests[icetombWest]]
 	const sowSpeed = 11.483333
 	run := time.Duration(float64(distXZ(chest.X, chest.Z, block.X, block.Z)-InteractRange-meleeReach) / sowSpeed * float64(time.Second))
-	breakAt := run + 4*SwingDelay(5) + swingHits(5)[3]
+	const fastestTwoHandedSwing = 1
+	damage := icetombRelicMindDamage(fastestTwoHandedSwing, 1)
+	rounds := (block.MaxHP + damage - 1) / damage
+	breakAt := run + time.Duration(rounds-1)*SwingDelay(fastestTwoHandedSwing) + swingHits(fastestTwoHandedSwing)[0]
 	if breakAt <= 29*time.Second {
 		t.Fatalf("a solo bearer with SoW can break the west block at %v before two sacrifices arrive", breakAt)
 	}
@@ -459,9 +456,12 @@ func TestIcetombRaidOversizedConcurrentHitsAndCleanWin(t *testing.T) {
 }
 
 func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
-	r, in, _ := icetombRaidRig(t, 3)
+	r, in, b := icetombRaidRig(t, 3)
 	w, f := r.w, in.icetomb
 	f.raid.stage = icetombShieldEast
+	w.showIcetombIceBlockLocked(in, b)
+	block := w.NPCs[f.iceBlock]
+	block.HP = 125
 	got := make(chan [2]int, 1)
 	w.OnIcetombRelicReturn(func(_ *session.Session, char uint32, item int) bool {
 		got <- [2]int{int(char), item}
@@ -473,7 +473,6 @@ func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
 			t.Fatal("could not arm the fixture")
 		}
 	}
-	f.raid.swords[0].procs = 19
 	r.ss[0].SetCharacterInWorld(false)
 	w.mu.Lock()
 	w.icetombUpdateSwordsLocked(f, r.ps)
@@ -497,8 +496,8 @@ func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if !w.FinishIcetombClaim(claim, 103) || f.raid.swords[0].procs != 19 ||
+	if !w.FinishIcetombClaim(claim, 103) || block.HP != 125 ||
 		f.raid.swords[1].item != 102 {
-		t.Fatal("replacement lost proc credit or affected the other sword")
+		t.Fatal("replacement changed the ice's remaining HP or affected the other sword")
 	}
 }

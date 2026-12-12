@@ -403,7 +403,6 @@ func (w *World) icetombShieldBreakLocked(in *dungeonInst, king *NPC, now time.Ti
 	}
 	w.clearIcetombIceBlockLocked(in)
 	if r.stage == icetombShieldWest {
-		r.swords[icetombWest].procs = 0
 		w.icetombKitTellLocked(in, "The relic sword shatters the ice shield!")
 		r.stage = icetombBetween
 		f.kit.nextBreath = now.Add(mythicBreathFirst)
@@ -437,9 +436,6 @@ func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 	f, r := in.icetomb, in.icetomb.raid
 	w.icetombClearRaidLocked(in)
 	// Outstanding transactional returns retain their reservation even after a wipe.
-	for i := range r.swords {
-		r.swords[i].procs = 0
-	}
 	r.stage, r.waves, r.stacks, r.routeNext, r.tank = icetombOpening, 0, 0, 0, 0
 	r.claimed, r.marks, r.at = nil, nil, time.Time{}
 	f.started, f.homeBy = false, time.Time{}

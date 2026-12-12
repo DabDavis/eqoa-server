@@ -41,7 +41,8 @@ type keptIcetombRaid struct {
 	Stage      icetombRaidPhase       `json:"stage"`
 	Stacks     int                    `json:"stacks"`
 	Waves      int                    `json:"waves"`
-	Procs      [icetombRooms]int      `json:"procs"`
+	Procs      [icetombRooms]int      `json:"procs,omitzero"` // older keeps recorded one count per sword
+	ShieldHP   int                    `json:"shield_hp,omitempty"`
 	MarchEnds  time.Time              `json:"march_ends,omitzero"`
 	MarchSpawn [4]time.Time           `json:"march_spawn,omitzero"`
 	Claimed    map[uint32]icetombRoom `json:"claimed,omitempty"`
@@ -59,8 +60,8 @@ func (w *World) keepIcetombRaidLocked(f *icetombFight, now time.Time) *keptIceto
 	r := f.raid
 	k := &keptIcetombRaid{Stage: r.stage, Stacks: r.stacks, Waves: r.waves, Claimed: maps.Clone(r.claimed),
 		At: r.at, RouteNext: r.routeNext}
-	for i := range r.swords {
-		k.Procs[i] = r.swords[i].procs
+	if block := w.NPCs[f.iceBlock]; block != nil {
+		k.ShieldHP = block.HP
 	}
 	if q := w.NPCs[r.queen]; q != nil {
 		k.QueenHP = q.HP
@@ -130,9 +131,6 @@ func (w *World) resumeIcetombRaidLocked(in *dungeonInst, state *keptIcetomb, ids
 			r.tank = p.ServerID
 		}
 	}
-	for i := range r.swords {
-		r.swords[i].procs = k.Procs[i]
-	}
 	if r.stage >= icetombShieldWest {
 		w.openIcetombDoorLocked(in, icetombWest)
 	}
@@ -144,6 +142,13 @@ func (w *World) resumeIcetombRaidLocked(in *dungeonInst, state *keptIcetomb, ids
 	}
 	if r.shielded() {
 		w.showIcetombIceBlockLocked(in, b)
+		if block := w.NPCs[f.iceBlock]; block != nil {
+			remaining := k.ShieldHP
+			if remaining == 0 {
+				remaining = block.MaxHP - 100*(k.Procs[icetombWest]+k.Procs[icetombEast])
+			}
+			block.HP = min(block.MaxHP, max(1, remaining))
+		}
 		for i, a := range k.Walkers {
 			if a == nil {
 				if at := k.MarchSpawn[i]; !at.IsZero() {

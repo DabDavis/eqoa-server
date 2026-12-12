@@ -630,7 +630,7 @@ func WeaponProcOf(patternID int, itemName, desc string) (WeaponProc, bool) {
 		}
 	}
 	wp.Item, wp.pattern = itemName, patternID
-	if ascended != notAscended {
+	if ascended.kind != notAscended {
 		wp = wp.ascended(ascended)
 	}
 	if imported { // an import's copy: its damper (imported.go)

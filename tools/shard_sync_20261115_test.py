@@ -279,7 +279,9 @@ def make_loot(path, side):
              (1004, "Snow Bracer", 7, 30), (700100, "Divinity", 0, 50)]
     if side == "H":
         items += [(990001, "Ascended Bone Sword", 12, 40), (994000, "Wolf Cloak", 2, 30), (994001, "Ascended Wolf Cloak", 2, 30),
-                  (985117, "  ascended DIVINITY ", 0, 50), (990050, "Ascended Snow Bracer", 7, 30)]
+                  (985117, "  ascended DIVINITY ", 0, 50), (990050, "Ascended Snow Bracer", 7, 30),
+                  (967001, "Fear-Wrought Husk -Legacy", 7, 60), (966004, "Legacy Grimblade", 12, 60),
+                  (967002, "Legacy-Free Bracer", 7, 30)]
     else:
         items += [(993500, "Wolf Cloak", 2, 30)]  # the same record under Live's own id
     db.executemany("INSERT INTO itempattern VALUES (?, ?, ?, ?)", items)
@@ -348,6 +350,22 @@ class LootRows(unittest.TestCase):
 
     def test_4_the_same_drop_deleted_is_handled_as_before(self):
         self.assertEqual(self.act("boss y", "#1004"), ("delete_on_L", "deleted-on-other"))
+
+    def test_5_legacy_records_stay_on_heirloom(self):
+        """the Isle of Dread's Ascended tiers (2026-12-11): a holder's Legacy record is never copied to Live, and the
+        tiers' table is no table the sync copies"""
+        got = {}
+        for r in self.out["itempattern"]:
+            got[str(r["key"])] = (r["action"], r["group"])
+        legacy = {k: v for k, v in got.items() if "legacy" in k.lower()}
+        self.assertEqual(len(legacy), 3, got)
+        for k, v in legacy.items():
+            if "free" in k.lower():
+                self.assertEqual(v[0], "copy_H_to_L", k)  # only a name that is a Legacy record's
+            else:
+                self.assertEqual(v, ("leave", "heirloom-items"), k)
+        self.assertNotIn("ascendedtier", ss.SPECS)
+        self.assertNotIn("itemlegacy", ss.SPECS)
 
 
 def make_heroic(path, side, same_id):

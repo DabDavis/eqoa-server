@@ -231,6 +231,13 @@ LOOT_ROW_TABLES = ("loottables", "lootpool")
 # heroic dungeon gear (an item record whose itemdesc says "Raid gear of <dungeon>'s instance"): Heirloom only, it and
 # every row that names it (a loot row that drops it in the open world too) are never synced to Live (jib board 594)
 HEROIC_GEAR = re.compile(r"raid gear of .+'s instance", re.I)
+# a Legacy record: what a holder keeps when a drop's record changes ("Legacy <name>", 966004-966010; "<name> -Legacy",
+# the Isle of Dread's Ascended tiers, 2026-12-11): Heirloom's holders' own, never synced to Live
+LEGACY_ITEM = re.compile(r"^\s*legacy\s|\s-\s*legacy\s*$", re.I)
+# tables of Heirloom-only features that are never in SPECS, so never synced (the Ascended tiers' percents and the
+# Legacy records' bases, 2026-12-11)
+HEIRLOOM_ONLY_TABLES = ("ascendedtier", "itemlegacy")
+assert not set(HEIRLOOM_ONLY_TABLES) & set(SPECS), "a Heirloom-only table is in the sync's SPECS"
 
 
 def has(db, t):
@@ -870,6 +877,8 @@ class Shards:
                 nm = (row.get("itemname") or "")
                 if nm.lower().startswith("ascended "):
                     return "d", "leave", "heirloom-ascended", "an Ascended copy: left on its shard"
+                if LEGACY_ITEM.search(nm):
+                    return "d", "leave", "heirloom-items", "a Legacy record (looted gear kept as it was): Heirloom only"
             if cls == "a" and t in ("lootrate", "loottables", "lootpool") and re.search(r"ascend|sky twins|workboard 13(28|33)", str(kk) + src, re.I):
                 return "d", "leave", "heirloom-ascended", "the tuned bosses' Ascended loot"
             if t in ("racedefs", "racesize", "defaultcharacter"):

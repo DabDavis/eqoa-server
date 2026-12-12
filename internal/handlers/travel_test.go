@@ -213,6 +213,49 @@ func TestATripCostsItsFee(t *testing.T) {
 	}
 }
 
+func TestCadaverGlovesWaysenderRoundTrip(t *testing.T) {
+	tw := newTalkWorld(t, 23796, 6387)
+	tw.p.Y, tw.p.Level, tw.p.Tunar = 0, 7, 200
+	tw.h.spend = func(_ *session.Session, p *entity.Player, fee int) bool {
+		if fee > p.Tunar {
+			return false
+		}
+		p.Tunar -= fee
+		return true
+	}
+	glowbap := &entity.NPC{ServerID: 106240, Name: "Waysender Glowbap", SpawnX: 23796, SpawnZ: 6390}
+	abodai := &entity.NPC{ServerID: 695, Name: "Waysender Abodai", SpawnX: 25405.4, SpawnY: 54.1, SpawnZ: 15781}
+	glowbapID := tw.add(1, glowbap)
+	tw.w.NPCs[abodai.ServerID] = abodai
+	tw.w.NPCs[1] = &entity.NPC{ServerID: 1, Name: "Waysender Windfoot", SpawnX: 18300, SpawnZ: 11300}
+	tw.w.NPCs[2] = &entity.NPC{ServerID: 2, Name: "Waysender Ilganis", SpawnX: 4810, SpawnZ: 21480}
+	tw.w.NPCs[3] = &entity.NPC{ServerID: 3, Name: "Waysender Ti`Thox", SpawnX: 25027, SpawnZ: 8913}
+
+	tw.talk(glowbapID)
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Rivervale", "Highbourne", "Freeport (100 tunar)"}) {
+		t.Fatalf("Glowbap offered %q", got)
+	}
+	tw.s.Queue().GetPending()
+	tw.pick(glowbapID, 2)
+	if x, z, world, moved := teleported(tw.s); !moved || world != 0 ||
+		math.Abs(math.Hypot(float64(x-abodai.SpawnX), float64(z-abodai.SpawnZ))-bindReach) > 0.01 || tw.p.Tunar != 100 {
+		t.Fatalf("Freeport: sent to (%.1f, %.1f) world %d (%v), tunar %d; want Abodai and 100 tunar", x, z, world, moved, tw.p.Tunar)
+	}
+
+	tw.s.Queue().GetPending()
+	abodaiID := tw.add(2, abodai)
+	tw.talk(abodaiID)
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Neriak (100 tunar)", "Klik'Anon (100 tunar)"}) {
+		t.Fatalf("Abodai offered %q", got)
+	}
+	tw.s.Queue().GetPending()
+	tw.pick(abodaiID, 1)
+	if x, z, world, moved := teleported(tw.s); !moved || world != 0 ||
+		math.Abs(math.Hypot(float64(x-glowbap.SpawnX), float64(z-glowbap.SpawnZ))-bindReach) > 0.01 || tw.p.Tunar != 0 {
+		t.Fatalf("Klik'Anon: sent to (%.1f, %.1f) world %d (%v), tunar %d; want Glowbap and 0 tunar", x, z, world, moved, tw.p.Tunar)
+	}
+}
+
 // A new box replaces the old one: a spiritmaster's question left open, then
 // a coachman's list, and the pick goes to the coachman's list.
 func TestANewBoxReplacesTheOld(t *testing.T) {

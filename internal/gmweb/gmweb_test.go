@@ -1063,6 +1063,35 @@ func TestGrantSpellAllSkipsTheFingers(t *testing.T) {
 	}
 }
 
+// grant_spell gives a GM-only spell (database/spellowners.go) only to a
+// character of one of its owner accounts: Hero's account not named, it is
+// refused and nothing goes in; with Hero's account named it is given.
+func TestGrantSpellKeepsAGMSpellToItsOwners(t *testing.T) {
+	f := newFixture(t)
+	mustExec(t, f.db, `INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon,
+		scope, recast, eqprequire, spellname, spelldesc) VALUES (905122, 1, 0, 0, 30, 1, 1, 0, 0, 1, 1, -1, 'GM Nuke', '')`)
+	var acct int
+	if err := f.db.QueryRow(`SELECT accountid FROM characters WHERE charName = 'Hero'`).Scan(&acct); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.db, `INSERT INTO spellowners (spellid, accountid) VALUES (905122, ?)`, acct+1000)
+	cl := f.browser()
+	cl.login("gm")
+	if code, out := cl.op("grant_spell", map[string]any{"character": "Hero", "spell": 905122}); code == 200 {
+		t.Fatalf("given to an account not its owner: %v", out)
+	}
+	var n int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM spells s JOIN characters c ON c.serverid = s.serverid
+		WHERE c.charName = 'Hero' AND s.spellid = 905122`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("refused grant left %d rows (%v)", n, err)
+	}
+	mustExec(t, f.db, `INSERT INTO spellowners (spellid, accountid) VALUES (905122, ?)`, acct)
+	if code, out := cl.op("grant_spell", map[string]any{"character": "Hero", "spell": 905122}); code != 200 ||
+		!strings.Contains(fmt.Sprint(out["added"]), "GM Nuke") {
+		t.Fatalf("owner's grant: %d %v", code, out)
+	}
+}
+
 // An offline give of a record of charges (itemeffect.charges, one that does not
 // stack: the Puppet Strings' 10) holds them all, as one bought does; until
 // 2026-11-17 it held none, so its first use took it. The control: Bread, no charges.

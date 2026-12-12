@@ -130,7 +130,9 @@ func (s *Server) registerPlayerOps() {
 		Description: "Put a spell in a character's spell book (by spellid or exact name), or every spell of its " +
 			"class with spell \"all\" (the classspells table; were forms and a were's abilities are no class's and " +
 			"come only by their own id). One in the world gets it at once, as scribing a " +
-			"scroll gives it; one offline at its next login. A spell it knows already is skipped.",
+			"scroll gives it; one offline at its next login. A spell it knows already is skipped. A GM-only " +
+			"spell (table spellowners: its owner accounts) goes only to its owners' characters, and another " +
+			"account's character never sees or casts it, though its row stays.",
 		Input: obj(map[string]any{
 			"character": idOrName("the character, by name or serverid"),
 			"spell":     idOrName("the spell: its spellid, its exact name, or \"all\" for its class's"),
@@ -409,6 +411,16 @@ func (s *Server) grantSpell(a *actor, who, what any) (any, error) {
 	var added []string
 	skipped := 0
 	full := false
+	if len(ids) == 1 {
+		// a GM-only spell goes only to its owners' characters (database/spellowners.go)
+		ok, err := database.CanHoldSpell(s.d.DB.DB, uint32(id), ids[0])
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, badRequest("spell %d is a GM-only spell (spellowners) and %s's account is not one of its owners", ids[0], name)
+		}
+	}
 	for _, sid := range ids {
 		if known[sid] {
 			skipped++

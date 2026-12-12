@@ -29,7 +29,8 @@ type CharSpellEntry struct {
 	Pattern SpellPatternRecord
 }
 
-// GetCharacterSpells returns all spells for a character, joined with patterns.
+// GetCharacterSpells returns all spells for a character, joined with patterns:
+// all it may hold, so not a GM-only spell of another account's (spellowners.go).
 func (s *SpellbookStore) GetCharacterSpells(serverID uint32) ([]CharSpellEntry, error) {
 	rows, err := s.db.Query(`
 		SELECT s.addedorder, s.onHotBar, s.whereonBar, s.unk1, s.showhide,
@@ -38,7 +39,7 @@ func (s *SpellbookStore) GetCharacterSpells(serverID uint32) ([]CharSpellEntry, 
 			sp.spellname, sp.spelldesc
 		FROM spells s
 		JOIN spellpattern sp ON s.spellid = sp.spellid
-		WHERE s.serverid = ?
+		WHERE s.serverid = ? AND `+spellHeldSQL+`
 		ORDER BY s.addedorder
 	`, serverID)
 	if err != nil {
@@ -74,9 +75,9 @@ type SpellRow struct {
 	WhereOnHotBar int
 }
 
-// GetSpellRows returns the character's spellbook rows.
+// GetSpellRows returns the character's spellbook rows it may hold (spellowners.go).
 func (s *SpellbookStore) GetSpellRows(serverID uint32) ([]SpellRow, error) {
-	rows, err := s.db.Query(`SELECT spellid, addedorder, onHotBar, whereonBar FROM spells WHERE serverid = ?`, serverID)
+	rows, err := s.db.Query(`SELECT spellid, addedorder, onHotBar, whereonBar FROM spells s WHERE serverid = ? AND `+spellHeldSQL, serverID)
 	if err != nil {
 		return nil, err
 	}

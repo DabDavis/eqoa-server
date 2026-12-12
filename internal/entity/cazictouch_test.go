@@ -55,8 +55,8 @@ func TestCazicTouchRollsPerSwingWithCurrentINT(t *testing.T) {
 			t.Fatalf("at %v on roll %d: %d rolls and %d HP, want 1 roll and %d HP", at, die, rolls-before, c.p.HP, wantHP)
 		}
 	}
-	checkSwing(11*time.Second, 300, 5000)
-	checkSwing(12*time.Second, 299, 10) // another swing in the same quad
+	checkSwing(11*time.Second, 1000, 5000)
+	checkSwing(12*time.Second, 999, 10) // another swing in the same quad
 
 	pe := NewPotionEffect(50106, "Transmutive Potion",
 		"Target, Decrease STR by 125, Decrease STA by 125, Decrease AGI by 75, Decrease DEX by 75, Decrease WIS by 75, Decrease INT by 125, Decrease CHA by 75, Decrease AC by 300, 24sec",
@@ -68,11 +68,11 @@ func TestCazicTouchRollsPerSwingWithCurrentINT(t *testing.T) {
 	if mods := c.npc.creatureModsAt(c.at(13 * time.Second)); mods.Int != -125 {
 		t.Fatalf("the potion changed INT by %d, want -125", mods.Int)
 	}
-	checkSwing(13*time.Second, 50, 5000)
-	checkSwing(14*time.Second, 49, 10)
+	checkSwing(13*time.Second, 166, 5000) // 25 INT: 25*1000/150
+	checkSwing(14*time.Second, 165, 10)
 
 	c.npc.Effects = append(c.npc.Effects, &ActiveEffect{Until: c.at(20 * time.Second), Mods: StatMods{Int: -30}})
-	checkSwing(17*time.Second, 20, 5000)
-	checkSwing(18*time.Second, 19, 10)
-	checkSwing(37*time.Second, 299, 10) // the potion expired and the base rate is back
+	checkSwing(17*time.Second, 150, 5000) // -5 INT: held at the 1.5% floor
+	checkSwing(18*time.Second, 149, 10)
+	checkSwing(37*time.Second, 999, 10) // the potion expired and the base rate is back
 }

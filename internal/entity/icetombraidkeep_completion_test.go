@@ -6,6 +6,33 @@ import (
 	"time"
 )
 
+func TestIcetombOpeningKeepRestoresPointedBreath(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	w.addThreatLocked(b, r.ps[0].ServerID, 50)
+	b.HP = icetombHP(b, 95)
+	w.stepIcetombRaidKitLocked(in, b, r.now)
+	at := r.now.Add(mythicBreathFirst)
+	w.stepIcetombRaidKitLocked(in, b, at)
+	hazards := w.keepIcetombRaidLocked(f, at).Hazards
+	pause := 5 * time.Second
+
+	w.icetombClearBreathLocked(in)
+	w.resumeIcetombHazardsLocked(in, b, hazards, nil, pause)
+	if !f.kit.beamSet || f.raid.breathTarget == 0 ||
+		!f.kit.breathImpact.Equal(at.Add(pause+icetombFinalBreathWarn)) {
+		t.Fatal("keep lost the opening breath's anchor or warning time")
+	}
+
+	w.icetombClearBreathLocked(in)
+	hazards.PointedBreath = false
+	w.resumeIcetombHazardsLocked(in, b, hazards, nil, pause)
+	if f.kit.beamSet || f.raid.breathTarget != 0 || !f.kit.breathImpact.IsZero() ||
+		!f.kit.nextBreath.Equal(at.Add(pause+icetombFinalBreathEvery)) {
+		t.Fatal("an older opening checkpoint should resume on the next breath")
+	}
+}
+
 func TestIcetombCompletionKeepPreservesActiveThreats(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb

@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	icetombRaidAoEStartPct  = 95
 	icetombFinalBreathEvery = 20 * time.Second
 	icetombFinalBreathWarn  = 2 * time.Second
 	icetombFinalBreathFor   = 2 * time.Second
@@ -105,18 +106,21 @@ func (w *World) stepIcetombRaidKitLocked(in *dungeonInst, b *NPC, now time.Time)
 		k.active, k.pulled = true, now
 		k.nextBreath = now.Add(mythicBreathFirst)
 	}
-	switch r.stage {
-	case icetombOpening, icetombBetween:
-		if kit.Breath {
-			w.icetombBreathStepLocked(in, kit, b, now)
+	aoeActive := b.HP <= icetombHP(b, icetombRaidAoEStartPct)
+	if aoeActive {
+		switch r.stage {
+		case icetombOpening, icetombBetween:
+			if kit.Breath {
+				w.icetombFinalBreathLocked(in, b, now)
+			}
+		case icetombFinal:
+			w.icetombFinalBreathLocked(in, b, now)
 		}
-	case icetombFinal:
-		w.icetombFinalBreathLocked(in, b, now)
+		if kit.Brand && !k.brandArmed {
+			k.brandArmed, k.nextBrand = true, now.Add(mythicBrandFirst)
+		}
 	}
-	if kit.Brand && b.HP < icetombHP(b, 50) && !k.brandArmed {
-		k.brandArmed, k.nextBrand = true, now.Add(mythicBrandFirst)
-	}
-	canMark := r.stage == icetombBetween || r.stage >= icetombWalkToSeal
+	canMark := aoeActive && (r.stage == icetombOpening || r.stage == icetombBetween || r.stage >= icetombWalkToSeal)
 	w.icetombRaidMarkStepLocked(in, b, canMark, now)
 	w.icetombPoolsStepLocked(in, kit, b, now)
 }
@@ -147,7 +151,9 @@ func (w *World) icetombRaidMarkStepLocked(in *dungeonInst, b *NPC, canMark bool,
 		return
 	}
 	count, tank := 2, w.icetombPlayerTankLocked(b)
-	if r.stage == icetombFinal {
+	if r.stage == icetombOpening {
+		count = 1
+	} else if r.stage == icetombFinal {
 		count = 4
 	} else if r.stage >= icetombWalkToSeal {
 		tank = r.tank

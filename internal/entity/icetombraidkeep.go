@@ -30,6 +30,7 @@ type keptIcetombHazards struct {
 	Beam                                                               [4]float32
 	BeamSet                                                            bool
 	BeamHits                                                           int
+	PointedBreath                                                      bool `json:",omitempty"`
 	BrandArmed                                                         bool
 	NextBrand, BrandImpact, LastImpact                                 time.Time
 	Marks                                                              []keptIcetombMark
@@ -91,7 +92,8 @@ func (w *World) keepIcetombRaidLocked(f *icetombFight, now time.Time) *keptIceto
 	if h := &f.kit; h.active {
 		kept := &keptIcetombHazards{Pulled: h.pulled, NextBreath: h.nextBreath, BreathImpact: h.breathImpact,
 			BeamUntil: h.beamUntil, PauseFrom: h.pauseFrom, PauseUntil: h.pauseUntil, BreathOn: w.keepDungeonRefLocked(h.breathOn),
-			Beam: keepMythicBeam(h.beam), BeamSet: h.beamSet, BeamHits: h.beamHits, BrandArmed: h.brandArmed,
+			Beam: keepMythicBeam(h.beam), BeamSet: h.beamSet, BeamHits: h.beamHits,
+			PointedBreath: r.breathTarget != 0, BrandArmed: h.brandArmed,
 			NextBrand: h.nextBrand, BrandImpact: h.brandImpact, LastImpact: h.lastImpact}
 		for _, mark := range r.marks {
 			kept.Marks = append(kept.Marks, keptIcetombMark{w.keepDungeonRefLocked(mark.id), [3]float32{mark.x, mark.y, mark.z}})
@@ -208,7 +210,10 @@ func (w *World) resumeIcetombHazardsLocked(in *dungeonInst, b *NPC, k *keptIceto
 		h.pools = append(h.pools, mythicPool{cold: true, npc: n.ServerID, x: n.X, y: n.Y, z: n.Z,
 			until: pool.Until.Add(pause), nextBurn: pool.NextBurn.Add(pause)})
 	}
-	if f.raid.stage == icetombFinal && k.BeamSet {
+	if k.BeamSet && (k.PointedBreath || f.raid.stage == icetombFinal) {
 		w.icetombBreathTargetLocked(in, b, h.beam)
+	} else {
+		// Older checkpoints can contain the standard breath in the first two phases.
+		h.dropBreath()
 	}
 }

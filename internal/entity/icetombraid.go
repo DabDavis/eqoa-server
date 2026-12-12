@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type IcetombRaid struct {
 	RampSeal           [3]float32                `json:"ramp_seal"`
 	RampScale          float32                   `json:"ramp_seal_scale"`
 	RampArt            *IcetombRampArt           `json:"ramp_seal_art,omitempty"`
+	RampOpening        *[4]float32               `json:"ramp_opening,omitempty"` // the stairwell the seal fills (x0, z0, x1, z1); unset: icetombRampOpening
 	SacrificeModel     uint32                    `json:"sacrifice_model"`
 	CornerModel        uint32                    `json:"corner_model"`
 	SacrificeHP        int                       `json:"sacrifice_hp"`
@@ -55,6 +57,11 @@ func (c *IcetombRaid) valid() bool {
 		return false
 	}
 	points := [][][3]float32{c.Chests[:], c.Corners[:], c.QueenRoute, {c.RampSeal}}
+	if o := c.rampOpening(); o[2]-o[0] < 1 || o[3]-o[1] < 1 {
+		return false
+	} else {
+		points = append(points, [][3]float32{{o[0], c.RampSeal[1], o[1]}, {o[2], c.RampSeal[1], o[3]}})
+	}
 	if c.RampArt != nil {
 		if c.RampArt.Model == 0 || c.RampArt.Model == BlockerBody || c.RampArt.Scale <= 0 {
 			return false
@@ -143,7 +150,7 @@ type icetombRaidFight struct {
 	stacks        int
 	queen         EntityID
 	queenPunchAt  time.Time
-	ramp          EntityID
+	ramp          []EntityID
 	rampArt       EntityID
 	routeNext     int
 	at            time.Time
@@ -276,12 +283,14 @@ func (w *World) openIcetombRaidLocked(in *dungeonInst) {
 
 func (w *World) icetombSealRampLocked(in *dungeonInst) {
 	f, c := in.icetomb, in.icetomb.config.Raid
-	if f.raid.ramp != 0 {
+	if len(f.raid.ramp) != 0 {
 		return
 	}
-	blocker := w.icetombRaidSpawnLocked(in, "Ice Seal", c.RampSeal, BlockerBody, c.RampScale, 1, true)
-	blocker.NoSelect = true
-	f.raid.ramp = blocker.ServerID
+	for _, p := range c.rampSealBoxes() {
+		blocker := w.icetombRaidSpawnLocked(in, "Ice Seal", p.at, BlockerBody, p.size, 1, true)
+		blocker.NoSelect = true
+		f.raid.ramp = append(f.raid.ramp, blocker.ServerID)
+	}
 	// The visible cover spans the opening at deck height. The movement gate is separate.
 	art := IcetombRampArt{Model: f.config.SealModel, Position: c.RampSeal, Scale: c.RampScale}
 	art.Position[1] -= 3
@@ -291,6 +300,52 @@ func (w *World) icetombSealRampLocked(in *dungeonInst) {
 	n := w.icetombRaidSpawnLocked(in, "Ice Seal", art.Position, art.Model, art.Scale, 1, true)
 	n.NoSelect = true
 	f.raid.rampArt = n.ServerID
+}
+
+// icetombRampOpening is the Named King's stairwell between the inner faces of
+// its rails: X 8910 to 8922.5, from the upper lip where the path down starts
+// (Z 4045) to the end rail opposite it (Z 4063.5).
+var icetombRampOpening = [4]float32{8910, 4045, 8922.5, 4063.5}
+
+func (c *IcetombRaid) rampOpening() [4]float32 {
+	if c.RampOpening != nil {
+		o := *c.RampOpening
+		return [4]float32{min(o[0], o[2]), min(o[1], o[3]), max(o[0], o[2]), max(o[1], o[3])}
+	}
+	return icetombRampOpening
+}
+
+type icetombSealBox struct {
+	at   [3]float32
+	size float32
+}
+
+// rampSealBoxes fill the stairwell with the client's blocker cubes. A cube's
+// side is the opening's narrow width, so none reaches past the rails onto the
+// deck, and overlapping cubes run its length, so none leaves a gap at the end
+// rail to jump down through. They are centered at the seal's height: from 6 under
+// the deck, below the path down, to 6 over it, more than any jump.
+func (c *IcetombRaid) rampSealBoxes() []icetombSealBox {
+	o := c.rampOpening()
+	wide, long := o[2]-o[0], o[3]-o[1]
+	side := min(wide, long)
+	h := side / 2
+	n := int(math.Ceil(float64(max(wide, long) / side)))
+	out := make([]icetombSealBox, n)
+	for i := range out {
+		t := float32(0)
+		if n > 1 {
+			t = float32(i) / float32(n-1)
+		}
+		x, z := o[0]+h, o[1]+h
+		if wide > long {
+			x += t * (wide - side)
+		} else {
+			z += t * (long - side)
+		}
+		out[i] = icetombSealBox{at: [3]float32{x, c.RampSeal[1], z}, size: h / blockerHalf}
+	}
+	return out
 }
 
 func (w *World) icetombDropLocked(in *dungeonInst, id EntityID) {
@@ -304,10 +359,12 @@ func (w *World) icetombBreakRampLocked(in *dungeonInst) {
 	if n := w.NPCs[f.raid.rampArt]; n != nil && f.config.ShatterFX != 0 {
 		w.broadcastNPCCastLocked(n, n.ServerID, 0, f.config.ShatterFX)
 	}
-	w.clearIcetombSealTurnBackLocked(in, f.raid.ramp)
-	w.icetombDropLocked(in, f.raid.ramp)
+	for _, id := range f.raid.ramp {
+		w.clearIcetombSealTurnBackLocked(in, id)
+		w.icetombDropLocked(in, id)
+	}
 	w.icetombDropLocked(in, f.raid.rampArt)
-	f.raid.ramp, f.raid.rampArt = 0, 0
+	f.raid.ramp, f.raid.rampArt = nil, 0
 }
 
 func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Time) {

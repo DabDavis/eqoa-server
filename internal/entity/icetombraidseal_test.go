@@ -18,7 +18,7 @@ func TestIcetombCompletionClosedSealsInMovementPath(t *testing.T) {
 	}
 	west := approach{"west floor", [3]float32{8837, 62.906, 4030.5}, [3]float32{8827, 62.906, 4030.5}, 1}
 	east := approach{"east floor", [3]float32{8997, 62.906, 4030.5}, [3]float32{9007, 62.906, 4030.5}, 1}
-	ramp := approach{"ramp shoulder", [3]float32{8923, 55.906, 4038}, [3]float32{8923, 52.156, 4051}, 1}
+	ramp := approach{"ramp shoulder", [3]float32{8922, 55.906, 4038}, [3]float32{8922, 52.156, 4051}, 1}
 	jump := approach{"west jump", [3]float32{8837, 69.75, 4030.5}, [3]float32{8827, 70, 4030.5}, 4}
 	reconnect := approach{"west doorway relog", [3]float32{8832, 62.906, 4030.5}, west.to, 1}
 	now := r.now

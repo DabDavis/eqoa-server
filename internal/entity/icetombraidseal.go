@@ -13,8 +13,16 @@ func (w *World) playerIcetombRaidLocked(p *Player) *icetombFight {
 }
 
 func (w *World) icetombSealBetweenLocked(f *icetombFight, before [3]float32, x, y, z float32) EntityID {
-	for i, id := range [...]EntityID{f.blockers[icetombWest], f.blockers[icetombEast], f.raid.ramp} {
+	for i, id := range [...]EntityID{f.blockers[icetombWest], f.blockers[icetombEast]} {
 		if n := w.NPCs[id]; n != nil && icetombCrossesSeal(n, i, before, x, y, z) {
+			return id
+		}
+	}
+	if f.raid == nil {
+		return 0
+	}
+	for _, id := range f.raid.ramp {
+		if n := w.NPCs[id]; n != nil && icetombCrossesSeal(n, int(icetombRooms), before, x, y, z) {
 			return id
 		}
 	}

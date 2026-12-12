@@ -280,19 +280,19 @@ func WornShieldOf(patternID int, itemName string) (WornShield, bool) {
 			weak = ok
 		}
 	}
-	if !ok && ascended == raidAscended {
+	if !ok && ascended.kind == raidAscended {
 		s.Buff = skyRaidWornBuff(record, imported)
 		ok = s.Buff != nil
 	}
-	if patternID == ascendedAnointedPattern && record == 1076 && ascended == raidAscended {
-		s, ok, ascended = ascendedAnointed, true, notAscended
+	if patternID == ascendedAnointedPattern && record == 1076 && ascended.kind == raidAscended {
+		s, ok, ascended = ascendedAnointed, true, ascendedScale{}
 	}
 	if ok {
 		s.Item = itemName
 		if weak {
 			s = s.weakened()
 		}
-		if ascended != notAscended {
+		if ascended.kind != notAscended {
 			s = s.ascended(ascended)
 		}
 		if imported {

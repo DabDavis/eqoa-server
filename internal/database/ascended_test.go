@@ -463,7 +463,8 @@ func TestAscendBossLootToolKeepsTheRule(t *testing.T) {
 // must not read as if they did.
 func TestTheAscendedTablesReadAsNoSecret(t *testing.T) {
 	for _, n := range []string{"itemascended", "patternid", "base", "made", "source",
-		"ascended_loot_log", "seq", "run", "boss", "tbl", "ref", "before", "after", "audit"} {
+		"ascended_loot_log", "seq", "run", "boss", "tbl", "ref", "before", "after", "audit",
+		"ascendedtier", "tier", "percent", "note", "itemlegacy"} {
 		if SecretLikeName(n) {
 			t.Errorf("%q reads like a secret", n)
 		}

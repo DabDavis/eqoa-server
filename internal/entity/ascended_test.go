@@ -72,3 +72,47 @@ func TestAnAscendedRecordsProcAndWornEffectAreATenthMore(t *testing.T) {
 		t.Error("IsAscended")
 	}
 }
+
+// The owner, 2026-12-11: an Ascended record in a tier of its own (the Isle of Dread's, +30%) has its proc and worn
+// hit effect its tier's percent more; a record of the same base kind outside the tier keeps the rule's tenth.
+func TestAnAscendedTiersProcAndWornEffectAreItsPercentMore(t *testing.T) {
+	defer SetAscendedItems(nil)
+	defer ascendedTierPercents.Store(nil)
+	SetAscendedItems(map[int]int{980001: 1100, 980002: 1101, 980003: 2251, 980004: 3203})
+	tiers := map[int]int{980001: 30, 980002: 30, 980004: 30}
+	ascendedTierPercents.Store(&tiers)
+
+	if wp, ok := WeaponProcOf(980001, "Ascended Selo's Jeweled Rapier", ""); !ok || wp.Damage != 182 { // 140 +30%
+		t.Errorf("the tier's rapier: %+v (%v), want damage 182", wp, ok)
+	}
+	if wp, ok := WeaponProcOf(980002, "Ascended a blade", "Procs a 100 point DD Spell."); !ok || wp.Damage != 130 {
+		t.Errorf("the tier's blade: %+v (%v), want damage 130", wp, ok)
+	}
+	if s, ok := WornShieldOf(980003, "Ascended Mithril Breastplate"); !ok || s.Power != 17 {
+		t.Errorf("a record outside the tier: %+v (%v), want the rule's 17 power", s, ok)
+	}
+	if s, ok := WornShieldOf(980004, "Ascended Nightshade Gloves"); !ok || s.Damage != 39 || s.Heal != 20 {
+		t.Errorf("the tier's gloves: %+v (%v), want 39 damage and 20 heal", s, ok)
+	}
+}
+
+// A Legacy record (the owner, 2026-12-11: looted gear kept as it was, "<name> -Legacy") keeps its base's proc and
+// hit effect: a regular one as its base has them, the Legacy of an Ascended record its percent more. A record named
+// so that is in no itemlegacy row is read by its own name (none).
+func TestALegacyRecordKeepsItsBasesProcAndWornEffect(t *testing.T) {
+	defer legacyItems.Store(nil)
+	legacy := map[int]database.LegacyItem{967001: {Base: 1100}, 967002: {Base: 1100, Percent: 10}, 967003: {Base: 3203, Percent: 10}}
+	legacyItems.Store(&legacy)
+	if wp, ok := WeaponProcOf(967001, "Selo's Jeweled Rapier -Legacy", ""); !ok || wp.Damage != 140 || wp.Item != "Selo's Jeweled Rapier -Legacy" {
+		t.Errorf("a regular Legacy record: %+v (%v), want damage 140", wp, ok)
+	}
+	if wp, ok := WeaponProcOf(967002, "Ascended Selo's Jeweled Rapier -Legacy", ""); !ok || wp.Damage != 154 {
+		t.Errorf("an Ascended record's Legacy: %+v (%v), want damage 154", wp, ok)
+	}
+	if s, ok := WornShieldOf(967003, "Ascended Nightshade Gloves -legacy"); !ok || s.Damage != 33 || s.Heal != 17 {
+		t.Errorf("an Ascended record's Legacy gloves: %+v (%v), want 33 and 17", s, ok)
+	}
+	if wp, ok := WeaponProcOf(424244, "Selo's Jeweled Rapier -Legacy", ""); ok {
+		t.Errorf("a record named so with no itemlegacy row: %+v", wp)
+	}
+}

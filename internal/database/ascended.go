@@ -262,10 +262,19 @@ func AscendedKeepsRace(copyMask, baseMask int64) bool {
 // what an Ascended record takes for each from its base (from): what a new
 // one's are made of (AscendedCopyTx). ascendedSyncColumns are the start's.
 func ascendedColumnsFor(cols []string, sync, crafted bool) (set, from string) {
-	var s, f []string
-	percent, figure := AscendedPercent, ascendedFigureSQL
+	percent := AscendedPercent
 	if crafted {
-		percent, figure = CraftedAscendedPercent, craftedAscendedFigureSQL
+		percent = CraftedAscendedPercent
+	}
+	return ascendedColumnsAt(cols, sync, crafted, percent)
+}
+
+// ascendedColumnsAt is ascendedColumnsFor with the figures percent more (an Ascended tier's, ascendedtier.go).
+func ascendedColumnsAt(cols []string, sync, crafted bool, percent int) (set, from string) {
+	var s, f []string
+	figure := ascendedFigureSQL
+	if crafted {
+		figure = craftedAscendedFigureSQL
 	}
 	have := map[string]bool{}
 	for _, c := range cols {
@@ -381,22 +390,27 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 	if err := ascendedLookMigrate(tx); err != nil {
 		return 0, err
 	}
+	if err := ascendedTierMigrate(tx); err != nil {
+		return 0, err
+	}
 	cols, err := tableColumns(tx, "itempattern")
 	if err != nil {
 		return 0, err
 	}
 	type ascendedPair struct {
-		id, base int
-		crafted  bool
+		id, base, percent int
+		crafted           bool
 	}
 	var pairs []ascendedPair
-	rows, err := tx.Query(`SELECT a.patternid, a.base, a.source = ? FROM itemascended a JOIN itempattern b ON b.patternid = a.base`, AscendedCraftSource)
+	// each record's percent is its tier's (ascendedtier.go), else the rule's
+	rows, err := tx.Query(`SELECT a.patternid, a.base, a.source = ?, `+fmt.Sprintf(ascendedPercentSQL, AscendedPercent)+
+		` FROM itemascended a JOIN itempattern b ON b.patternid = a.base`, AscendedCraftSource)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
 		var p ascendedPair
-		if err := rows.Scan(&p.id, &p.base, &p.crafted); err != nil {
+		if err := rows.Scan(&p.id, &p.base, &p.crafted, &p.percent); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -412,11 +426,13 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 	// the two statements parsed once for the 751 pairs, not twice a pair (most of
 	// this step's time at a start, 2026-11-19)
 	// the copy is cp: a race mask wider than its base's is kept (ascendedRaceKeptSQL)
-	upd, err := prepareAscendedSync(tx, cols, false)
-	if err != nil {
-		return 0, err
-	}
-	defer upd.Close()
+	// one statement a percent: the rule's, and each tier's in use
+	upds := map[int]*sql.Stmt{}
+	defer func() {
+		for _, st := range upds {
+			st.Close()
+		}
+	}()
 	var craftUpdate *sql.Stmt
 	var craftEffects map[int]bool
 	del, delErr := tx.Prepare(`DELETE FROM itemeffect WHERE patternid = ?`)
@@ -429,7 +445,7 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 	for _, p := range pairs {
 		if p.crafted {
 			if craftUpdate == nil {
-				craftUpdate, err = prepareAscendedSync(tx, cols, true)
+				craftUpdate, err = prepareAscendedSync(tx, cols, true, CraftedAscendedPercent)
 				if err != nil {
 					return 0, err
 				}
@@ -467,6 +483,13 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 		if err != nil {
 			return 0, fmt.Errorf("Ascended record %d: %w", p.id, err)
 		}
+		upd := upds[p.percent]
+		if upd == nil {
+			if upd, err = prepareAscendedSync(tx, cols, false, p.percent); err != nil {
+				return 0, err
+			}
+			upds[p.percent] = upd
+		}
 		// only a record that differs from what its base makes is written
 		if _, err := upd.Exec(p.base, p.id, p.base); err != nil {
 			return 0, fmt.Errorf("Ascended record %d of record %d: %w", p.id, p.base, err)
@@ -481,7 +504,7 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 				return 0, err
 			}
 		}
-		if err := copyItemEffects(tx, p.base, p.id, ascendedLine); err != nil {
+		if err := copyItemEffects(tx, p.base, p.id, ascendedLineAt(p.percent)); err != nil {
 			return 0, err
 		}
 	}
@@ -491,8 +514,8 @@ func SyncAscendedCopies(db *sql.DB, now time.Time) (int, error) {
 	return changed, tx.Commit()
 }
 
-func prepareAscendedSync(tx *sql.Tx, cols []string, crafted bool) (*sql.Stmt, error) {
-	set, from := ascendedColumnsFor(cols, true, crafted)
+func prepareAscendedSync(tx *sql.Tx, cols []string, crafted bool, percent int) (*sql.Stmt, error) {
+	set, from := ascendedColumnsAt(cols, true, crafted, percent)
 	return tx.Prepare(fmt.Sprintf(`UPDATE itempattern AS cp SET (%s) = (SELECT %s FROM itempattern WHERE patternid = ?)
 		WHERE cp.patternid = ? AND (%s) IS NOT (SELECT %s FROM itempattern WHERE patternid = ?)`, set, from, set, from))
 }

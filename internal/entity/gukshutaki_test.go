@@ -71,8 +71,8 @@ func TestShutakiMists(t *testing.T) {
 		t.Fatal("incorrect mushroom bodies")
 	}
 	now := f.next
-	if now.Before(beforeTalk.Add(10*time.Second)) || now.After(time.Now().Add(10*time.Second)) {
-		t.Fatal("first warning not scheduled ten seconds after engagement")
+	if now.Before(beforeTalk.Add(15*time.Second)) || now.After(time.Now().Add(15*time.Second)) {
+		t.Fatal("first warning not scheduled fifteen seconds after engagement")
 	}
 	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
 	if b.HP != 1500 || b.shutakiMist {
@@ -162,7 +162,7 @@ func TestShutakiMists(t *testing.T) {
 			t.Fatal("mist did not clear after the third pulse")
 		}
 		p.HP = before
-		now = at.Add(10 * time.Second)
+		now = at.Add(15 * time.Second)
 		if f.next != now {
 			t.Fatal("mist start interval changed")
 		}

@@ -17,7 +17,7 @@ const (
 	shutakiGreen              = 300
 	shutakiBlue               = -300
 	shutakiRadius    float32  = worlds.ShutakiBedRadius
-	shutakiMistEvery          = 10 * time.Second
+	shutakiMistEvery          = 15 * time.Second
 	shutakiMistWarn           = 2 * time.Second
 	shutakiPulses             = 3
 	shutakiWest               = 24673

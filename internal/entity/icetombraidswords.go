@@ -49,9 +49,20 @@ func (f *icetombFight) claimRaidSword(in uint32, room icetombRoom, p *Player, se
 	if other, used := r.claimed[p.CharServerID]; used && other != room || r.swords[1-room].char == p.CharServerID {
 		return IcetombClaim{}, "Each relic sword needs a different bearer.", true
 	}
+	// Older keeps can have several past bearers for one room. Use a
+	// consistent bearer when resuming one of those tests.
+	var bearer uint32
+	for char, claimedRoom := range r.claimed {
+		if claimedRoom == room && (bearer == 0 || char < bearer) {
+			bearer = char
+		}
+	}
+	if bearer != 0 && bearer != p.CharServerID {
+		return IcetombClaim{}, "Another player has already claimed this test's relic.", true
+	}
 	f.serial++
 	s.serial, s.char, s.owner = f.serial, p.CharServerID, sess
-	return IcetombClaim{Item: f.config.Raid.RelicItem, Manual: true, inst: in, char: p.CharServerID, serial: s.serial, room: room}, "", true
+	return IcetombClaim{Item: f.config.Raid.RelicItem, Raid: true, inst: in, char: p.CharServerID, serial: s.serial, room: room}, "", true
 }
 
 func (w *World) finishRaidSwordLocked(f *icetombFight, c IcetombClaim, item int) bool {
@@ -103,6 +114,18 @@ func (w *World) icetombReleaseSwordLocked(s *icetombSword) {
 func (w *World) icetombReleaseSwordsLocked(f *icetombFight) {
 	for i := range f.raid.swords {
 		w.icetombReleaseSwordLocked(&f.raid.swords[i])
+	}
+}
+
+func (w *World) icetombLeaveRaidLocked(in *dungeonInst, p *Player) {
+	if in == nil || in.icetomb == nil || in.icetomb.raid == nil {
+		return
+	}
+	for i := range in.icetomb.raid.swords {
+		s := &in.icetomb.raid.swords[i]
+		if s.char == p.CharServerID {
+			w.icetombReleaseSwordLocked(s)
+		}
 	}
 }
 

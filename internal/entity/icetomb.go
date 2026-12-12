@@ -172,7 +172,7 @@ func (w *World) resumeIcetombLocked(in *dungeonInst, state *keptIcetomb, ids map
 type IcetombClaim struct {
 	Item    IcetombRelicItem
 	Pattern int
-	Manual  bool
+	Raid    bool
 	room    icetombRoom
 	inst    uint32
 	char    uint32

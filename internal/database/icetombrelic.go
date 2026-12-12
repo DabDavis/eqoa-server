@@ -21,7 +21,7 @@ type relicHand struct {
 
 // EquipIcetombRelic reserves the old hand rows and adds the equipped sword in
 // one transaction. Both the equipped item and the restoration survive a crash.
-func (db *SQLiteDB) EquipIcetombRelic(char uint32, pattern ItemPatternRecord) (int, error) {
+func (db *SQLiteDB) EquipIcetombRelic(char uint32, pattern ItemPatternRecord, equipSlot int) (int, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, err
@@ -55,8 +55,8 @@ func (db *SQLiteDB) EquipIcetombRelic(char uint32, pattern ItemPatternRecord) (i
 		return 0, err
 	}
 	res, err := tx.Exec(`INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
-		VALUES (?, 1, ?, 0, ?, 14, 0, (SELECT COALESCE(MAX(listnumber), 0)+1 FROM charinventory WHERE serverid=? AND location=0))`,
-		char, pattern.MaxHP, pattern.PatternID, char)
+		VALUES (?, 1, ?, 0, ?, ?, 0, (SELECT COALESCE(MAX(listnumber), 0)+1 FROM charinventory WHERE serverid=? AND location=0))`,
+		char, pattern.MaxHP, pattern.PatternID, equipSlot, char)
 	if err != nil {
 		return 0, err
 	}
@@ -71,29 +71,6 @@ func (db *SQLiteDB) EquipIcetombRelic(char uint32, pattern ItemPatternRecord) (i
 		return 0, err
 	}
 	return int(id), nil
-}
-
-// GiveIcetombRelic grants an unequipped temporary sword and records its exact row.
-func (db *SQLiteDB) GiveIcetombRelic(char uint32, pattern ItemPatternRecord) (int, error) {
-	tx, err := db.Begin()
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	res, err := tx.Exec(`INSERT INTO charinventory (serverid, stackleft, remainHP, remaincharge, patternid, equiploc, location, listnumber)
-		VALUES (?, 1, ?, 0, ?, -1, 0, (SELECT COALESCE(MAX(listnumber), 0)+1 FROM charinventory WHERE serverid=? AND location=0))`,
-		char, pattern.MaxHP, pattern.PatternID, char)
-	if err != nil {
-		return 0, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	if _, err = tx.Exec(`INSERT INTO icetomb_relic (serverid, itemid, hands) VALUES (?, ?, '[]')`, char, id); err != nil {
-		return 0, err
-	}
-	return int(id), tx.Commit()
 }
 
 // ReturnIcetombRelic retires an exact relic or, at login, any orphaned relic

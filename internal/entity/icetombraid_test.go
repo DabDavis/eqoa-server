@@ -137,7 +137,7 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 		p := r.ps[i]
 		p.X, p.Y, p.Z = chest.X, chest.Y, chest.Z
 		got, line, handled := w.ClaimIcetombChest(r.ss[i], chest.ServerID)
-		if !handled || !got.Manual || !w.FinishIcetombClaim(got, item) {
+		if !handled || !got.Raid || !w.FinishIcetombClaim(got, item) {
 			t.Fatalf("claiming the relic for room %d: %s", room, line)
 		}
 		p.X, p.Y, p.Z = b.X, b.Y, b.Z+1
@@ -205,7 +205,7 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 	if block == nil || block.NoSelect || !b.NoSelect {
 		t.Fatal("second shield failed to swap targets")
 	}
-	if duplicate, _, _ := f.claimRaidSword(in.id, icetombEast, p, r.ss[0]); duplicate.Manual {
+	if duplicate, _, _ := f.claimRaidSword(in.id, icetombEast, p, r.ss[0]); duplicate.Raid {
 		t.Fatal("a bearer claimed both swords")
 	}
 	claim(1, icetombEast, 102)
@@ -361,7 +361,7 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 			t.Fatalf("room %d seal did not stop a move", room)
 		}
 		p.X, p.Y, p.Z = end[0], end[1], end[2]
-		if claim, _, handled := w.ClaimIcetombChest(r.ss[0], proxy.ServerID); !handled || claim.Manual {
+		if claim, _, handled := w.ClaimIcetombChest(r.ss[0], proxy.ServerID); !handled || claim.Raid {
 			t.Fatalf("room %d gave a relic before it opened", room)
 		}
 	}
@@ -380,7 +380,7 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	f.raid.stage = icetombReturnWest
 	w.icetombArriveAtThroneLocked(in, b, r.now)
 	p.X, p.Y, p.Z = 8818.5, 62.906, 4030.5
-	if claim, line, handled := w.ClaimIcetombChest(r.ss[0], f.chests[icetombWest]); !handled || !claim.Manual || claim.Item.Name != "Icetomb Relic Sword" {
+	if claim, line, handled := w.ClaimIcetombChest(r.ss[0], f.chests[icetombWest]); !handled || !claim.Raid || claim.Item.Name != "Icetomb Relic Sword" {
 		t.Fatalf("cannot claim from the original west chest: %s", line)
 	}
 }
@@ -455,7 +455,7 @@ func TestIcetombRaidOversizedConcurrentHitsAndCleanWin(t *testing.T) {
 	}
 }
 
-func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
+func TestIcetombRaidExitReturnsOnlyTheLeavingPlayersSword(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 3)
 	w, f := r.w, in.icetomb
 	f.raid.stage = icetombShieldEast
@@ -473,29 +473,46 @@ func TestIcetombRaidDisconnectReissuesOnlyThatSword(t *testing.T) {
 			t.Fatal("could not arm the fixture")
 		}
 	}
-	r.ss[0].SetCharacterInWorld(false)
-	w.mu.Lock()
-	w.icetombUpdateSwordsLocked(f, r.ps)
-	w.mu.Unlock()
+	if line, ok := w.DungeonLeave(r.ss[0]); !ok {
+		t.Fatalf("could not leave the instance: %s", line)
+	}
+	travel := w.gates.due[0]
+	w.gates.due = nil
+	if placed, _, ok := w.PlaceFacing(travel.P.ServerID, travel.To.X, travel.To.Y, travel.To.Z,
+		travel.To.World, travel.Facing); !ok || placed.Instance != 0 {
+		t.Fatal("the bearer did not leave the instance")
+	}
 	select {
 	case returned := <-got:
 		if returned != [2]int{int(r.ps[0].CharServerID), 101} {
 			t.Fatalf("retired the wrong inventory row: %v", returned)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("disconnect did not retire the sword")
+		t.Fatal("exiting the instance did not retire the sword")
 	}
-	var claim IcetombClaim
 	deadline := time.Now().Add(time.Second)
+	var released bool
 	for time.Now().Before(deadline) {
 		w.mu.Lock()
-		claim, _, _ = f.claimRaidSword(in.id, icetombWest, r.ps[2], r.ss[2])
+		released = f.raid.swords[icetombWest].item == 0
 		w.mu.Unlock()
-		if claim.Manual {
+		if released {
 			break
 		}
 		time.Sleep(time.Millisecond)
 	}
+	if !released {
+		t.Fatal("the departed player's sword was not released")
+	}
+	if duplicate, _, _ := f.claimRaidSword(in.id, icetombWest, r.ps[2], r.ss[2]); duplicate.Raid {
+		t.Fatal("a second player could claim the same test's relic")
+	}
+	d := w.dungeons.defs[in.def]
+	if line, ok := w.DungeonEnterVia(r.ss[0], d.Key, d.Via, r.now); !ok {
+		t.Fatalf("the original bearer could not return: %s", line)
+	}
+	r.land()
+	claim, _, _ := f.claimRaidSword(in.id, icetombWest, r.ps[0], r.ss[0])
 	if !w.FinishIcetombClaim(claim, 103) || block.HP != 125 ||
 		f.raid.swords[1].item != 102 {
 		t.Fatal("replacement changed the ice's remaining HP or affected the other sword")

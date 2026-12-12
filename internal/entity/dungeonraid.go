@@ -101,6 +101,7 @@ func (w *World) setDungeonInstanceLocked(p *Player, in *dungeonInst) {
 		p.raidVisit = 0 // one moved within it stays the visitor it was
 	}
 	if p.Instance != in.id {
+		w.icetombLeaveRaidLocked(w.dungeons.insts[p.Instance], p)
 		w.dropIntroViewerLocked(p)
 	}
 	p.Instance = in.id
@@ -186,6 +187,7 @@ func (w *World) raidPlacementLocked(p *Player, world uint8) {
 			switch {
 			case p.World == d.World || p.raidEntry == in.id:
 				if world != d.World {
+					w.icetombLeaveRaidLocked(in, p)
 					p.Instance = 0
 				}
 			case world == d.World:

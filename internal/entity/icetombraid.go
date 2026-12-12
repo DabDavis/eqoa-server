@@ -277,9 +277,9 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 	}
 	w.returnIcetombThroneLocked(b)
 	f.homeBy = time.Time{}
-	room, line := icetombWest, "The west room is open! Grab the relic sword, equip it, and strike the Ice Block. Don't let the sacrifices reach the King!"
+	room, line := icetombWest, "The west room is open! Claim the relic sword and strike the Ice Block. Don't let the sacrifices reach the King!"
 	if r.stage == icetombReturnEast {
-		room, line = icetombEast, "The east room is open! Grab and equip its relic if you need it. Either sword can break the Ice Block. Don't let the sacrifices reach the King!"
+		room, line = icetombEast, "The east room is open! Claim its relic if you need it. Either sword can break the Ice Block. Don't let the sacrifices reach the King!"
 		r.stage = icetombShieldEast
 	} else {
 		r.stage = icetombShieldWest

@@ -13,7 +13,7 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 	if !handled {
 		return false
 	}
-	if claim.Pattern == 0 && !claim.Manual {
+	if claim.Pattern == 0 && !claim.Raid {
 		SendClientMessage(sess, line)
 		return true
 	}
@@ -30,8 +30,9 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 	db := h.charHandler.store.DB()
 	patternID := claim.Pattern
 	wearSlot := wearEitherHand
-	if claim.Manual {
-		wearSlot = wearTwoHand
+	equipSlot := equipPrimary
+	if claim.Raid {
+		wearSlot, equipSlot = wearTwoHand, equipTwoHand
 		if err := db.QueryRow("SELECT CASE WHEN count(*)=1 THEN min(patternid) END FROM itempattern WHERE itemname=?",
 			claim.Item.Name).Scan(&patternID); err != nil {
 			log.Printf("Icetomb: relic pattern %q: %v", claim.Item.Name, err)
@@ -40,7 +41,7 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 		}
 	}
 	pattern, err := database.NewItemPatternStore(db).GetItemPattern(patternID)
-	if err != nil || pattern == nil || claim.Manual && uint32(pattern.Model) != uint32(claim.Item.Model) || pattern.Rent != 0 || pattern.Trade != 1 ||
+	if err != nil || pattern == nil || claim.Raid && uint32(pattern.Model) != uint32(claim.Item.Model) || pattern.Rent != 0 || pattern.Trade != 1 ||
 		pattern.EquipSlot != wearSlot || pattern.WeaponDamage <= 0 || pattern.MaxStack > 1 ||
 		!mayWear(sess, p, pattern) {
 		log.Printf("Icetomb: invalid relic item pattern %d: %v", patternID, err)
@@ -52,17 +53,13 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 		SendClientMessage(sess, "Make room in your inventory before claiming the relic sword.")
 		return true
 	}
-	issue := db.EquipIcetombRelic
-	if claim.Manual {
-		issue = db.GiveIcetombRelic
-	}
-	item, err := issue(p.CharServerID, *pattern)
+	item, err := db.EquipIcetombRelic(p.CharServerID, *pattern, equipSlot)
 	if err != nil {
 		log.Printf("Icetomb: could not equip relic for %d: %v", p.CharServerID, err)
 		SendClientMessage(sess, "The relic sword is still in the chest. Try again.")
 		return true
 	}
-	if !claim.Manual {
+	if !claim.Raid {
 		h.wornChanged(sess, p, p.CharServerID)
 	}
 	if !h.gameWorld.FinishIcetombClaim(claim, item) {
@@ -74,10 +71,6 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 	}
 	installed = true
 	h.showIcetombEquipment(sess, p.CharServerID)
-	if claim.Manual {
-		SendClientMessage(sess, "Equip the relic sword from your inventory and strike the ice with it.")
-		return true
-	}
 	SendClientMessage(sess, "Run the relic sword to the boss and strike the ice shield with it!")
 	return true
 }

@@ -51,6 +51,26 @@ func newShutakiRigN(t *testing.T, shard string, count int) *dungeonsRig {
 	return r
 }
 
+func checkShutakiWall(t *testing.T, w *World, in *dungeonInst) []EntityID {
+	t.Helper()
+	var panels []EntityID
+	for _, id := range in.shutaki.props {
+		n := w.NPCs[id]
+		if n == nil || n.ModelID != worlds.GukDoorBarrier {
+			continue
+		}
+		x := float32(24699 + 4*len(panels))
+		if n.Instance != in.id || n.World != 14 || !n.NoSelect || n.X != x || n.Y != -2 || n.Z != 28987 || n.Facing != 0 || n.Size*1.5 != 4 || n.Size*3 != 8 {
+			t.Fatalf("misplaced Shutaki wall panel %d at %v %v %v, size %v", id, n.X, n.Y, n.Z, n.Size)
+		}
+		panels = append(panels, id)
+	}
+	if len(panels) != 2 {
+		t.Fatalf("got %d exit wall panels, want 2", len(panels))
+	}
+	return panels
+}
+
 func TestShutakiMists(t *testing.T) {
 	r, in, b := shutakiRig(t, "heirloom")
 	w, p := r.w, r.ps[0]
@@ -59,27 +79,37 @@ func TestShutakiMists(t *testing.T) {
 	w.putAtLocked(q, 14, p.X, p.Y, p.Z)
 	pr, lr := p.StatNow(StatPR), p.StatNow(StatLR)
 	f := in.shutaki
+	beforeTalk := time.Now()
 	if w.npcTakesLocked(b, 100, r.now) != 0 || w.TalkShutaki(q, b.ServerID) || f.party != nil || !w.TalkShutaki(p, b.ServerID) {
 		t.Fatal("passive talk-start or instance isolation failed")
 	}
 	nprops := len(f.props)
-	if nprops != len(shutakiBeds)+len(shutakiBeds)/2 || !w.TalkShutaki(p, b.ServerID) || len(f.props) != nprops {
+	if nprops != len(shutakiBeds)+len(shutakiBeds)/2+2 || !w.TalkShutaki(p, b.ServerID) || len(f.props) != nprops {
 		t.Fatal("wrong or duplicated beds")
 	}
 	if w.NPCs[f.props[0]].ModelID != worlds.ShutakiGreenCap || w.NPCs[f.props[1]].ModelID != worlds.ShutakiBlueCap {
 		t.Fatal("incorrect mushroom bodies")
 	}
-	now := r.now
+	now := f.next
+	if now.Before(beforeTalk.Add(15*time.Second)) || now.After(time.Now().Add(15*time.Second)) {
+		t.Fatal("first warning not scheduled fifteen seconds after engagement")
+	}
+	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
+	if b.HP != 1500 || b.shutakiMist {
+		t.Fatal("crossing 75% HP still triggered a mist")
+	}
 	prev := 0
-	for stage := 1; stage <= 3; stage++ {
-		// Even an otherwise lethal blow must stop at this quarter.
-		w.spellHitLocked(p, r.ss[0], b, 5000, numberProc)
-		if b.MaxHP != 2500 || b.HP != 2500-625*stage || !b.shutakiMist || !b.gukProtected || w.npcTakesLocked(b, 9999, now) != 0 || f.color == prev {
-			t.Fatal("mist gate skipped", stage, b.HP)
+	for stage := 1; stage <= 4; stage++ {
+		at := now
+		w.stepShutakiLocked(in, at.Add(-time.Millisecond))
+		if b.shutakiMist || b.gukProtected {
+			t.Fatal("early mist", stage)
+		}
+		w.stepShutakiLocked(in, at)
+		if b.MaxHP != 2500 || b.HP != 1500 || !b.shutakiMist || !b.gukProtected || w.npcTakesLocked(b, 9999, now) != 0 || f.color == prev || f.start != at {
+			t.Fatal("mist cycle skipped", stage, b.HP)
 		}
 		prev = f.color
-		at := f.start
-		w.stepShutakiLocked(in, at)
 		if f.fog[0].id == 0 || f.fog[len(f.fog)-1].id != 0 {
 			t.Fatal("mist failed to start at the boss")
 		}
@@ -118,7 +148,14 @@ func TestShutakiMists(t *testing.T) {
 			}
 		}
 		before := p.HP
-		w.stepShutakiLocked(in, at.Add(mythicBreathWarn))
+		w.stepShutakiLocked(in, at.Add(2*time.Second-time.Millisecond))
+		if f.pulses != 0 {
+			t.Fatal("early mist damage")
+		}
+		w.stepShutakiLocked(in, at.Add(2*time.Second))
+		if f.pulses != 1 {
+			t.Fatal("missing first pulse after two seconds")
+		}
 		if p.HP != before || p.StatNow(StatPR) != pr+f.color || p.StatNow(StatLR) != lr-f.color {
 			t.Fatal("matching bed or resist sign failed", stage)
 		}
@@ -145,6 +182,10 @@ func TestShutakiMists(t *testing.T) {
 			t.Fatal("mist did not clear after the third pulse")
 		}
 		p.HP = before
+		now = at.Add(15 * time.Second)
+		if f.next != now {
+			t.Fatal("mist start interval changed")
+		}
 	}
 	if q.sporePR != 0 || other.shutaki.party != nil {
 		t.Fatal("cross-instance fight")
@@ -181,7 +222,7 @@ func TestShutakiPartyChangesCapsBetweenMistPulses(t *testing.T) {
 		{"Emerald Blight", worlds.ShutakiGreenRing.Safe, worlds.ShutakiBlueRing.Unsafe},
 		{"Cobalt Sporestorm", worlds.ShutakiBlueRing.Safe, worlds.ShutakiGreenRing.Unsafe},
 	} {
-		w.spellHitLocked(r.ps[0], r.ss[0], b, 5000, numberProc)
+		w.stepShutakiLocked(in, f.next)
 		var safe, crossed *NPC
 		for _, id := range f.floors {
 			switch n := w.NPCs[id]; n.ModelID {
@@ -230,8 +271,8 @@ func TestShutakiMercenaryCover(t *testing.T) {
 	m.merc = &mercState{owner: p, npc: m, slot: 1, body: &Player{Level: 60, HP: 1000, MaxHP: 1000}}
 	w.putNPCLocked(m)
 	w.mercs = map[EntityID][]*mercState{p.ServerID: {m.merc}}
-	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
 	f := in.shutaki
+	w.stepShutakiLocked(in, f.next)
 	var safe sporeBed
 	for _, bed := range shutakiBeds {
 		if bed.pr == f.color {
@@ -257,7 +298,51 @@ func TestShutakiMercenaryCover(t *testing.T) {
 	}
 }
 
-func TestShutakiRecallWipeAndScope(t *testing.T) {
+func stepShutakiDoor(w *World, p *Player, z float32, now time.Time) bool {
+	before := [3]float32{p.X, p.Y, p.Z}
+	w.putAtLocked(p, p.World, p.X, p.Y, z)
+	return w.doorStepLocked(p, before, &ClientUpdate{X: p.X, Y: p.Y, Z: p.Z}, now)
+}
+
+func TestShutakiWallAllowsReentry(t *testing.T) {
+	r, in, b := shutakiRigOf(t, "heirloom", 2, true)
+	w, p, q := r.w, r.ps[0], r.ps[1]
+	if enterGukWard(t, r, 1) != in || !w.TalkShutaki(p, b.ServerID) {
+		t.Fatal("party could not engage")
+	}
+	for _, x := range []float32{24697.05, 24701, 24704.95} {
+		w.putAtLocked(q, 14, x, -2, 28985)
+		if stepShutakiDoor(w, q, 28989, r.now) {
+			t.Fatal("entry blocked")
+		}
+		w.stepShutakiLocked(in, r.now)
+		if in.shutaki.party[q.ServerID] != q || !stepShutakiDoor(w, q, 28985, r.now) {
+			t.Fatal("unsealed exit", x)
+		}
+		q.HP = 0
+		q.DiedAt = r.now
+		w.stepShutakiLocked(in, r.now)
+		if in.shutaki.party[q.ServerID] != nil || in.shutaki.party[p.ServerID] != p {
+			t.Fatal("death ended active party fight")
+		}
+		q.HP = q.MaxHP
+		q.DiedAt = time.Time{}
+		w.putAtLocked(q, 14, x, -2, 28985)
+		w.stepShutakiLocked(in, r.now)
+		if q.Z != 28985 || in.shutaki.party[q.ServerID] != nil {
+			t.Fatal("respawned player summoned")
+		}
+		if stepShutakiDoor(w, q, 28989, r.now) {
+			t.Fatal("returning player blocked")
+		}
+		w.stepShutakiLocked(in, r.now)
+		if in.shutaki.party[q.ServerID] != q {
+			t.Fatal("returning player did not rejoin")
+		}
+	}
+}
+
+func TestShutakiWallWipeAndScope(t *testing.T) {
 	r, in, b := shutakiRig(t, "heirloom")
 	w, p := r.w, r.ps[0]
 	q := r.ps[1]
@@ -266,24 +351,42 @@ func TestShutakiRecallWipeAndScope(t *testing.T) {
 	if !w.TalkShutaki(p, b.ServerID) {
 		t.Fatal("could not start")
 	}
-	w.putAtLocked(p, 14, 24702, -2, 28979)
+	wall := checkShutakiWall(t, w, in)
+	b.Threats[q.ServerID] = 1
 	w.stepShutakiLocked(in, r.now)
-	if !shutakiHall(p.X, p.Y, p.Z) || p.sporePR != 0 || q.Z != 28975 {
-		t.Fatal("incorrect recall or bystander summoned")
+	if q.Z != 28975 || in.shutaki.party[q.ServerID] != nil {
+		t.Fatal("summoned a player outside the hall")
+	}
+	w.putAtLocked(p, 14, 24702, -2, 28988)
+	if !stepShutakiDoor(w, p, 28979, r.now) || p.Z != 28988 || !p.door.back || p.door.backDoor != wall[0] {
+		t.Fatal("outgoing step did not stop at the wall")
 	}
 	w.putAtLocked(p, 14, 24677, -2, 28989)
 	w.stepShutakiLocked(in, r.now)
 	if p.sporePR != 300 {
 		t.Fatal("no green cover")
 	}
-	w.spellHitLocked(p, r.ss[0], b, 1000, numberProc)
+	w.stepShutakiLocked(in, in.shutaki.next)
 	w.stepShutakiLocked(in, in.shutaki.start.Add(time.Second))
 	p.HP = 0
 	w.stepShutakiLocked(in, r.now)
 	if p.sporePR != 0 || in.shutaki.party != nil || in.shutaki.fog != nil || !b.gukProtected || b.shutakiMist || b.HP != 2500 || b.MaxHP != 2500 {
 		t.Fatal("wipe failed to reset the room")
 	}
+	for _, id := range wall {
+		if w.NPCs[id] != nil {
+			t.Fatal("exit wall survived wipe")
+		}
+	}
+	if p.door.back {
+		t.Fatal("wall correction survived wipe")
+	}
 	p.HP = p.MaxHP
+	w.putAtLocked(p, 14, 24702, -2, 28985)
+	if stepShutakiDoor(w, p, 28989, r.now) || stepShutakiDoor(w, p, 28985, r.now) {
+		t.Fatal("wall blocked access after wipe")
+	}
+	w.putAtLocked(p, 14, b.X, b.Y, b.Z)
 	if !w.TalkShutaki(p, b.ServerID) {
 		t.Fatal("could not restart")
 	}
@@ -312,13 +415,18 @@ func TestShutakiHallMistVisibleInCrowd(t *testing.T) {
 		w.putNPCLocked(n)
 		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
 	}
-	w.spellHitLocked(p, r.ss[0], boss, 5000, numberProc)
+	w.stepShutakiLocked(in, in.shutaki.next)
 	f := in.shutaki
-	w.stepShutakiLocked(in, f.start.Add(mythicBreathWarn))
+	w.stepShutakiLocked(in, f.start.Add(2*time.Second))
 	for _, x := range []float32{24704, 24674} {
 		w.putAtLocked(p, 14, x, -2, 28991)
 		w.visibilitySystem()
 		view := GetOrCreateVisibility(r.ss[0]).ChannelEntity
+		for _, id := range checkShutakiWall(t, w, in) {
+			if !slices.Contains(view, id) {
+				t.Fatal("missing exit wall in crowded hall")
+			}
+		}
 		for i, bed := range shutakiBeds {
 			if distXZ(bed.x, bed.z, p.X, p.Z) <= 5 && (!slices.Contains(view, f.props[i]) || !slices.Contains(view, f.floors[i])) {
 				t.Fatalf("player at %v missing nearby cover at %+v", x, bed)
@@ -367,18 +475,18 @@ func TestShutakiWaveFromPulledPosition(t *testing.T) {
 		w, p := r.w, r.ps[0]
 		w.TalkShutaki(p, boss.ServerID)
 		boss.X = origin
-		w.spellHitLocked(p, r.ss[0], boss, 5000, numberProc)
+		w.stepShutakiLocked(in, in.shutaki.next)
 		f := in.shutaki
 		boss.X = 24676 // displacement after the cast must not redirect the wave
 		if len(f.fog) != 8 {
 			t.Fatalf("got %d banks", len(f.fog))
 		}
-		for tick := range 9 {
+		for tick := range 5 {
 			w.stepShutakiLocked(in, f.start.Add(time.Duration(tick)*500*time.Millisecond))
 			for i, bank := range f.fog {
 				left := float32(24673 + 4*i)
 				right := left + 4
-				want := left <= origin+float32(4*tick) && right >= origin-float32(4*tick)
+				want := left <= origin+float32(8*tick) && right >= origin-float32(8*tick)
 				if (bank.id != 0) != want || bank.x != left+2 || bank.z != 28991 {
 					t.Fatalf("origin %v tick %d: bank %d = %+v, want active %v", origin, tick, i, bank, want)
 				}

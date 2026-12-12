@@ -12,14 +12,17 @@ import (
 // The straight passage containing Shutaki's spawn in world 14. Its eastern
 // end opens into the perpendicular passage. The floor is at -2.
 const (
-	shutakiRow    EntityID = 166170
-	shutakiFloor  float32  = -2
-	shutakiGreen           = 300
-	shutakiBlue            = -300
-	shutakiRadius float32  = worlds.ShutakiBedRadius
-	shutakiPulses          = 3
-	shutakiWest            = 24673
-	shutakiEast            = 24705
+	shutakiRow       EntityID = 166170
+	shutakiFloor     float32  = -2
+	shutakiGreen              = 300
+	shutakiBlue               = -300
+	shutakiRadius    float32  = worlds.ShutakiBedRadius
+	shutakiMistEvery          = 15 * time.Second
+	shutakiMistWarn           = 2 * time.Second
+	shutakiPulses             = 3
+	shutakiExitZ              = 28987
+	shutakiWest               = 24673
+	shutakiEast               = 24705
 )
 
 type sporeBed struct {
@@ -47,17 +50,17 @@ type mistPoint struct {
 type shutakiFight struct {
 	boss EntityID
 	// A nil party means the talk-start encounter is idle.
-	party                   map[EntityID]*Player
-	props                   []EntityID
-	floors                  [len(shutakiBeds)]EntityID
-	fog                     []mistPoint
-	originX                 float32
-	quarters, color, pulses int
-	start, next             time.Time
+	party         map[EntityID]*Player
+	props         []EntityID
+	floors        [len(shutakiBeds)]EntityID
+	fog           []mistPoint
+	originX       float32
+	color, pulses int
+	start, next   time.Time // last warning start and next event (warning or pulse)
 }
 
 func shutakiHall(x, y, z float32) bool {
-	return x >= shutakiWest && x <= shutakiEast && z >= 28987 && z <= 28995 && y >= shutakiFloor-1 && y < 4
+	return x >= shutakiWest && x <= shutakiEast && z >= shutakiExitZ && z <= 28995 && y >= shutakiFloor-1 && y < 4
 }
 
 // Use the footprint of the ring placed in this fight for both resistance
@@ -141,9 +144,19 @@ func (w *World) TalkShutaki(p *Player, id EntityID) bool {
 		first, second := shutakiBeds[i], shutakiBeds[i+1]
 		f.props = append(f.props, w.gukFloorMarkerLocked(b, "Exposed Ground", worlds.ShutakiExposedFloor, first.x, shutakiFloor, (first.z+second.z)/2, 0, 1))
 	}
+	// The elbow opens from X 24697 to 24705, floor -2 to ceiling 6.
+	// Scale two 1.5 by 3 panels to cover the opening. The server checks
+	// only outgoing steps so respawned players can walk back in.
+	for _, x := range [...]float32{shutakiEast - 6, shutakiEast - 2} {
+		id := w.shutakiPropLocked(b, "Shutaki's Ward", worlds.GukDoorBarrier, x, shutakiExitZ, 8.0/3)
+		w.NPCs[id].NoSelect = true
+		f.props = append(f.props, id)
+	}
 	w.showShutakiFloorLocked(f, b)
 	b.setGukProtection(false)
-	w.refreshShutakiPartyLocked(in, b, time.Now())
+	now := time.Now()
+	f.next = now.Add(shutakiMistEvery)
+	w.refreshShutakiPartyLocked(in, b)
 	w.shutakiSayLocked(f, b, "Green caps drink venom. Blue caps drink lightning. When the mist rises, stand in a double ring. Crossed ground will burn you.")
 	w.addThreatLocked(b, p.ServerID, 1)
 	w.mercCallLocked(p, b)
@@ -185,10 +198,33 @@ func (w *World) shutakiSayLocked(f *shutakiFight, b *NPC, line string) {
 	}
 }
 
-func (w *World) refreshShutakiPartyLocked(in *dungeonInst, b *NPC, now time.Time) *Player {
+// Reject only an outward crossing of the visible opening, including a
+// long step through it. Other floors and players coming back in pass freely.
+func (w *World) shutakiExitLocked(p *Player, before [3]float32) EntityID {
+	if p.World != 14 || before[2] < shutakiExitZ || p.Z >= shutakiExitZ || p.IsDead() || p.respawnPending() || p.visitsRaid(p.Instance) {
+		return 0
+	}
+	in := w.dungeons.insts[p.Instance]
+	if in == nil || in.shutaki == nil || in.shutaki.party == nil {
+		return 0
+	}
+	t := (shutakiExitZ - before[2]) / (p.Z - before[2])
+	x, y := before[0]+t*(p.X-before[0]), before[1]+t*(p.Y-before[1])
+	if x < shutakiEast-8 || x > shutakiEast || y < shutakiFloor-.5 || y > shutakiFloor+8 {
+		return 0
+	}
+	for _, id := range in.shutaki.props {
+		if n := w.NPCs[id]; n != nil && n.ModelID == worlds.GukDoorBarrier {
+			return id
+		}
+	}
+	return 0
+}
+
+func (w *World) refreshShutakiPartyLocked(in *dungeonInst, b *NPC) *Player {
 	f := in.shutaki
 	for id, p := range f.party {
-		if w.Players[id] != p || p.IsDead() || p.respawnPending() || p.World != b.World || p.Instance != in.id || p.visitsRaid(in.id) {
+		if w.Players[id] != p || p.IsDead() || p.respawnPending() || p.World != b.World || p.Instance != in.id || p.visitsRaid(in.id) || !shutakiHall(p.X, p.Y, p.Z) {
 			if p.sporeInst == in.id {
 				p.setSporeResist(0, 0)
 			}
@@ -199,21 +235,10 @@ func (w *World) refreshShutakiPartyLocked(in *dungeonInst, b *NPC, now time.Time
 		if p.IsDead() || p.respawnPending() || p.visitsRaid(in.id) || !w.npcSharesLocked(b, p) {
 			continue
 		}
-		inside := shutakiHall(p.X, p.Y, p.Z)
-		if !inside && f.party[id] == nil && b.Threats[id] <= 0 {
+		if !shutakiHall(p.X, p.Y, p.Z) {
 			continue
 		}
 		f.party[id] = p
-		if !inside {
-			// Return just inside the elbow, on neutral ground. Record the
-			// server move so late position packets do not undo the recall.
-			w.putAtLocked(p, b.World, 24702, shutakiFloor, 28991)
-			p.mv.serverMoved(p, now, true)
-			w.sendMoveBackLocked(p, p.World, p.X, p.Y, p.Z)
-			if s := w.findSessionByEntityIDLocked(id); s != nil {
-				w.sendChatToSession(s, "Shutaki: You thought you could escape? Every root in this hall knows your step.")
-			}
-		}
 		pr, _ := w.shutakiCapAtLocked(f, p.X, p.Y, p.Z)
 		p.setSporeResist(in.id, pr)
 	}
@@ -226,27 +251,11 @@ func (w *World) refreshShutakiPartyLocked(in *dungeonInst, b *NPC, now time.Time
 	return target
 }
 
-func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
-	in := w.dungeons.insts[b.Instance]
-	if in == nil || in.shutaki == nil || in.shutaki.boss != b.ServerID {
-		return damage
-	}
-	f := in.shutaki
-	if f.party == nil || b.shutakiMist {
-		return 0
-	}
-	if f.quarters == 3 {
-		return damage
-	}
-	gate := max(1, b.MaxHP*(3-f.quarters)/4)
-	if b.HP-damage > gate {
-		return damage
-	}
-	f.quarters++
-	if f.quarters > 1 {
+func (w *World) startShutakiMistLocked(f *shutakiFight, b *NPC, now time.Time) {
+	if !f.start.IsZero() {
 		f.color = -f.color
 	}
-	f.start, f.next, f.pulses = now, now.Add(mythicBreathWarn), 0
+	f.start, f.next, f.pulses = now, now.Add(shutakiMistWarn), 0
 	f.originX = max(shutakiWest, min(b.X, shutakiEast))
 	for x := float32(shutakiWest + worlds.ShutakiFogHalfLength); x < shutakiEast; x += 2 * worlds.ShutakiFogHalfLength {
 		f.fog = append(f.fog, mistPoint{x: x, z: 28991})
@@ -265,7 +274,6 @@ func (w *World) shutakiTakesLocked(b *NPC, damage int, now time.Time) int {
 	} else {
 		w.shutakiSayLocked(f, b, "Cobalt Sporestorm crackles underfoot. Stand inside a blue double ring!")
 	}
-	return max(0, b.HP-gate)
 }
 
 func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
@@ -276,20 +284,22 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		in.shutaki = nil
 		return
 	}
-	target := w.refreshShutakiPartyLocked(in, b, now)
+	target := w.refreshShutakiPartyLocked(in, b)
 	if target == nil {
 		w.clearShutakiLocked(in)
 		w.resetShutakiLocked(b)
 		return
 	}
 	if !b.shutakiMist {
-		if b.CurrentEnemy == 0 {
-			w.addThreatLocked(b, target.ServerID, 1)
+		if now.Before(f.next) {
+			if b.CurrentEnemy == 0 {
+				w.addThreatLocked(b, target.ServerID, 1)
+			}
+			return
 		}
-		return
+		w.startShutakiMistLocked(f, b, now)
 	}
-	// The leading edge travels eight units per second from the boss. The
-	// full-width banks keep scrolling after the front passes.
+	// Sweep the entire hall during the warning even from either end.
 	element := StatPR
 	fx := worlds.ShutakiPoisonCloud
 	model := int64(worlds.ShutakiPoisonFog)
@@ -301,7 +311,7 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		attack = "Cobalt Sporestorm"
 	}
 	ending := f.pulses == shutakiPulses-1 && !now.Before(f.next)
-	radius := float32(now.Sub(f.start).Seconds()) * 8
+	radius := float32(now.Sub(f.start)) / float32(shutakiMistWarn) * (shutakiEast - shutakiWest)
 	for i := range f.fog {
 		m := &f.fog[i]
 		if m.id == 0 && absf(m.x-f.originX) <= radius+worlds.ShutakiFogHalfLength {
@@ -354,11 +364,12 @@ func (w *World) stepShutakiLocked(in *dungeonInst, now time.Time) {
 		f.next = now.Add(mythicPoolEvery)
 		return
 	}
+	f.next = f.start.Add(shutakiMistEvery)
 	w.clearShutakiFogLocked(f)
 	b.shutakiMist = false
 	w.showShutakiFloorLocked(f, b)
 	b.setGukProtection(false)
-	if p := w.refreshShutakiPartyLocked(in, b, now); p != nil {
+	if p := w.refreshShutakiPartyLocked(in, b); p != nil {
 		if b.CurrentEnemy == 0 {
 			w.addThreatLocked(b, p.ServerID, 1)
 		}
@@ -400,6 +411,14 @@ func (w *World) clearShutakiLocked(in *dungeonInst) {
 	}
 	for _, id := range f.props {
 		if n := w.NPCs[id]; n != nil {
+			if n.ModelID == worlds.GukDoorBarrier {
+				for _, p := range w.Players {
+					delete(p.door.outside, id)
+					if p.door.backDoor == id {
+						p.door.back = false
+					}
+				}
+			}
 			w.removeNPCLocked(n)
 		}
 	}

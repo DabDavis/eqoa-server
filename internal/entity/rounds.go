@@ -166,7 +166,11 @@ func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit f
 	}
 	for npc.RoundHits < len(hits) && !now.Before(npc.RoundStart.Add(hits[npc.RoundHits])) {
 		npc.RoundHits++
-		if hit() {
+		if w.buggupFightingLocked(npc) {
+			if w.buggupAreaHitLocked(npc, target, now, 0) {
+				return
+			}
+		} else if hit() {
 			return
 		}
 		w.cazicTouchOnSwingLocked(npc, target, now)

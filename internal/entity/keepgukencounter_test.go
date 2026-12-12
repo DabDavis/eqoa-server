@@ -46,15 +46,14 @@ func TestShutakiMistSurvivesKeepRestart(t *testing.T) {
 	if !r.w.TalkShutaki(r.ps[0], b.ServerID) {
 		t.Fatal("could not start the fight")
 	}
-	r.w.spellHitLocked(r.ps[0], r.ss[0], b, 5000, numberProc)
 	f := in.shutaki
-	r.now = f.start
-	r.w.stepShutakiLocked(in, f.start)
+	r.now = f.next
+	r.w.stepShutakiLocked(in, r.now)
 	fresh := newShutakiRig(t, "heirloom")
 	got, ids := resumeGukEncounter(t, r, fresh)
 	resume := got.shutaki
 	b2 := fresh.w.NPCs[ids[b.ServerID]]
-	if b2.HP != b.HP || b2.MaxHP != b.MaxHP || !b2.shutakiMist || !b2.gukProtected || resume.quarters != f.quarters || resume.color != f.color {
+	if b2.HP != b.HP || b2.MaxHP != b.MaxHP || !b2.shutakiMist || !b2.gukProtected || resume.originX != f.originX || resume.color != f.color {
 		t.Fatalf("mist phase or boss health changed: %+v (%d/%d)", resume, b2.HP, b2.MaxHP)
 	}
 	if resume.party[fresh.ps[0].ServerID] == nil || fresh.w.NPCs[resume.fog[0].id] == nil ||

@@ -52,6 +52,7 @@ func TestShutakiMistSurvivesKeepRestart(t *testing.T) {
 	fresh := newShutakiRig(t, "heirloom")
 	got, ids := resumeGukEncounter(t, r, fresh)
 	resume := got.shutaki
+	checkShutakiWall(t, fresh.w, got)
 	b2 := fresh.w.NPCs[ids[b.ServerID]]
 	if b2.HP != b.HP || b2.MaxHP != b.MaxHP || !b2.shutakiMist || !b2.gukProtected || resume.originX != f.originX || resume.color != f.color {
 		t.Fatalf("mist phase or boss health changed: %+v (%d/%d)", resume, b2.HP, b2.MaxHP)

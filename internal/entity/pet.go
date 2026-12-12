@@ -1797,6 +1797,7 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 				// told whole at full health too (healLocked: petition 2016)
 				was := pet.HP
 				pet.HP = min(pet.HP+n, pet.MaxHP)
+				w.healHateLocked(caster.ServerID, pet.ServerID, n)
 				w.dpsWorthLocked(pet.HP-was, func() { w.tellAmountLocked(caster, casterSess, pet.ServerID, n, cs.spell.healKind()) }) // dpsheal.go
 			case n < 0 && !e.Self && !pet.Dead:
 				// its owner's blast on it (the alchemist's Destroy
@@ -1946,6 +1947,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 		if n > 0 {
 			was := pet.HP
 			pet.HP = min(pet.HP+n, pet.MaxHP)
+			w.healHateLocked(ae.Caster, pet.ServerID, n)
 			w.dpsWorthLocked(pet.HP-was, func() { w.tellNPCHoTLocked(pet, ae, n) }) // hotfigures.go; the meter's, what it restored (dpsheal.go)
 		}
 		if pw > 0 && pet.MaxPower > 0 && pet.Power < pet.MaxPower {

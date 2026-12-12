@@ -203,6 +203,7 @@ func (w *World) petRotationTapLocked(ps *petState, t *NPC, now time.Time) bool {
 	}
 	log.Printf("Pet: %s's %q (%s) casts %s on %s for %d", ps.owner.Name, pet.Name, ps.kind, tap.Name, t.Name, n)
 	killed := w.petDamageLocked(ps, t, n, now, numberSpell)
+	w.healHateLocked(pet.ServerID, pet.ServerID, n)
 	if pet.HP < pet.MaxHP {
 		pet.HP = min(pet.HP+n, pet.MaxHP)
 	}

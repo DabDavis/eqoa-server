@@ -62,11 +62,15 @@ func (w *World) mercPetHealsMercLocked(ps *petState, c *petCast, n int) {
 	if c.a.HealPct > 0 {
 		n = petShareAmount(m.MaxHP, c.a.HealPct)
 	}
-	if n <= 0 || m.Dead || m.HP >= m.MaxHP {
+	if n <= 0 || m.Dead {
 		return
 	}
 	if !w.npcSeesLocked(pet, m.World, m.X, m.Y, m.Z) {
 		log.Printf("LoS: %s's %q spares its merc %s with %q, out of its sight", ps.owner.Name, pet.Name, m.Name, c.spell.Name)
+		return
+	}
+	w.healHateLocked(pet.ServerID, m.ServerID, n)
+	if m.HP >= m.MaxHP {
 		return
 	}
 	n = min(n, m.MaxHP-m.HP)

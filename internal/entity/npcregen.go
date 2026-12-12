@@ -123,6 +123,7 @@ func (w *World) npcRegenSystem(now time.Time) {
 			// a spell's HoT stat, its part alone (hotfigures.go), counted on
 			// the meter as far as the tick restored; its PoT stat's power the
 			// same (dpsheal.go)
+			w.statHoTHateLocked(npc.ServerID, npc.Effects)
 			w.dpsWorthLocked(npc.HP-hp, func() { w.tellPetStatHoTLocked(npc) })
 			w.dpsStatPoTLocked(npc.Effects, npc.ServerID, npc.Power-power)
 			continue

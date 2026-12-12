@@ -523,6 +523,7 @@ func (w *World) drainToPetLocked(caster *Player, sess *session.Session, r float3
 	}
 	was := pet.HP
 	pet.HP = min(pet.HP+n, pet.MaxHP)
+	w.healHateLocked(caster.ServerID, pet.ServerID, n)
 	w.dpsWorthLocked(pet.HP-was, func() { w.tellAmountLocked(caster, sess, pet.ServerID, n, kind) }) // dpsheal.go
 }
 

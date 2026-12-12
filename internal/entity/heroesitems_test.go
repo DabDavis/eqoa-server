@@ -188,15 +188,15 @@ func TestTheThreeBreastplatesOfTheAnointed(t *testing.T) {
 	defer SetAscendedItems(nil)
 	SetAscendedItems(map[int]int{980777: 1076})
 	base, ok := WornShieldOf(1076, "Breastplate of the Anointed")
-	if !ok || base.Heal != 15 || base.HealPct != 10 || base.HealMax != 75 || !base.Hate || base.Scale != StatCha {
+	if !ok || base.Heal != 15 || base.HealPct != 10 || base.HealMax != 75 || base.Scale != StatCha {
 		t.Fatalf("the Breastplate: %+v %v", base, ok)
 	}
 	weak, ok := WornShieldOf(960777, "Weakened Breastplate of the Anointed")
-	if !ok || weak.Heal != 8 || weak.HealPct != 5 || weak.HealMax != 38 || !weak.Hate || weak.Scale != StatCha || weak.Damage != 0 {
+	if !ok || weak.Heal != 8 || weak.HealPct != 5 || weak.HealMax != 38 || weak.Scale != StatCha || weak.Damage != 0 {
 		t.Fatalf("the Weakened: %+v %v", weak, ok)
 	}
 	asc, ok := WornShieldOf(980777, "Ascended Breastplate of the Anointed")
-	if !ok || asc.Heal <= base.Heal || asc.HealMax <= base.HealMax || !asc.Hate {
+	if !ok || asc.Heal <= base.Heal || asc.HealMax <= base.HealMax {
 		t.Fatalf("the Ascended: %+v %v", asc, ok)
 	}
 	if WeakenedPercent != 50 {
@@ -277,7 +277,7 @@ func TestTheWeakenedWorldbreakerChestguardHealsSeventyPercent(t *testing.T) {
 	defer SetAscendedItems(nil)
 	SetAscendedItems(map[int]int{981000: 1019})
 	base, ok := WornShieldOf(1019, "worldbreaker chestguard")
-	if !ok || base.Heal != 25 || base.Hate || base.Damage != 0 {
+	if !ok || base.Heal != 25 || base.Damage != 0 {
 		t.Fatalf("the chestguard: %+v %v", base, ok)
 	}
 	for _, name := range []string{"Weakened Worldbreaker Chestguard", "  weakened worldbreaker chestguard "} {
@@ -285,7 +285,7 @@ func TestTheWeakenedWorldbreakerChestguardHealsSeventyPercent(t *testing.T) {
 		if want := (base.Heal*70 + 50) / 100; !ok || weak.Heal != want || weak.Heal != 18 {
 			t.Fatalf("%q: %+v %v, want a heal of %d", name, weak, ok, want)
 		}
-		if weak.Hate || weak.Damage != 0 || weak.Power != 0 || weak.HealPct != 0 || weak.HealMax != 0 {
+		if weak.Damage != 0 || weak.Power != 0 || weak.HealPct != 0 || weak.HealMax != 0 {
 			t.Errorf("%q: %+v, want the chestguard's heal alone", name, weak)
 		}
 		if weak.Item != name {

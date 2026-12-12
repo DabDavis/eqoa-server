@@ -242,9 +242,5 @@ func (s WornShield) Explain() string {
 	if len(parts) == 0 {
 		return "nothing"
 	}
-	out := "each melee hit the wearer takes: " + strings.Join(parts, "; ")
-	if s.Hate {
-		out += "; the heal is hate on the creature that hit"
-	}
-	return out
+	return "each melee hit the wearer takes: " + strings.Join(parts, "; ")
 }

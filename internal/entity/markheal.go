@@ -40,14 +40,14 @@ func (w *World) markHealPlayerLocked(sess *session.Session, p *Player, npc *NPC,
 	top := p.MaxHPNow()
 	if p.HP >= top {
 		w.dpsWorthLocked(0, func() { w.tellAmountLocked(p, sess, p.ServerID, n, numberHeal) }) // full: the figure alone, as a proc's heal (procHealLocked); the meter's none
-		w.healHateLocked(p, p, n, 0)                                                           // and a fifth of it hate (1967, aggro.go)
+		w.healHateLocked(p.ServerID, p.ServerID, n)
 		return
 	}
 	before := p.HP
 	p.HP = min(p.HP+n, top)
 	p.StatsDirty = true
 	w.dpsWorthLocked(p.HP-before, func() { w.tellAmountLocked(p, sess, p.ServerID, n, numberHeal) }) // a hit's heal: a heal's, as a proc's heal is (numbertags.go); the meter's (dpsheal.go)
-	w.healHateLocked(p, p, n, p.HP-before)
+	w.healHateLocked(p.ServerID, p.ServerID, n)
 	log.Printf("Mark: %s's hit on %s heals it for %d (%d/%d)", p.Name, npc.Name, n, p.HP, top)
 }
 
@@ -55,7 +55,11 @@ func (w *World) markHealPlayerLocked(sess *session.Session, p *Player, npc *NPC,
 // called with the lock held.
 func (w *World) markHealPetLocked(pet, npc *NPC, now time.Time) {
 	n := npc.markHealOf(now)
-	if n <= 0 || pet.Dead || pet.HP >= pet.MaxHP {
+	if n <= 0 || pet.Dead {
+		return
+	}
+	w.healHateLocked(pet.ServerID, pet.ServerID, n)
+	if pet.HP >= pet.MaxHP {
 		return
 	}
 	pet.HP = min(pet.HP+n, pet.MaxHP)

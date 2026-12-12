@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -185,13 +186,16 @@ type fakeBook struct {
 }
 
 func (b *fakeBook) GetCharacterSpells(uint32) ([]database.CharSpellEntry, error) {
+	ids := make([]int, 0, len(b.spells))
+	for id := range b.spells {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids) // the same display index for a spell at every read
 	var out []database.CharSpellEntry
-	i := 0
-	for id, name := range b.spells {
+	for i, id := range ids {
 		e := database.CharSpellEntry{AddedOrder: i}
-		e.Pattern.SpellID, e.Pattern.SpellName = id, name
+		e.Pattern.SpellID, e.Pattern.SpellName = id, b.spells[id]
 		out = append(out, e)
-		i++
 	}
 	return out, nil
 }

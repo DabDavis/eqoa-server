@@ -350,6 +350,9 @@ func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
 		X: boss.X, Y: boss.Y, Z: boss.Z, SpawnX: boss.X, SpawnY: boss.Y, SpawnZ: boss.Z}
 	if f.raid != nil {
 		n.NPCType, n.NoSelect = 0, false
+		n.noHeal = true
+		n.MaxHP = f.raid.shieldHP()
+		n.HP = n.MaxHP
 		boss.NoSelect = true
 	}
 	w.putNPCLocked(n)
@@ -484,7 +487,7 @@ func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
 	if in := w.icetombRaidBlockLocked(n); in != nil {
 		hits := swingHits(p.Swing.Kind)
 		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
-			w.icetombRaidStrikeLocked(in, p, n, p.RoundStart.Add(hits[p.RoundHits-1]))
+			w.icetombRaidStrikeLocked(in, p, n, len(hits), p.RoundStart.Add(hits[p.RoundHits-1]))
 		}
 		return true
 	}

@@ -49,8 +49,9 @@ class RelicInstallTest(unittest.TestCase):
         self.apply()
         self.apply()
         item = self.db.execute("SELECT * FROM itempattern WHERE itemname=?", (self.relic["name"],)).fetchone()
-        self.assertEqual((item["model"], item["trade"], item["rent"], item["classuse"], item["weaponproc"]),
-                         (-403032959, 1, 0, 0, None))
+        self.assertEqual((item["model"], item["equipslot"], item["trade"], item["rent"], item["classuse"], item["weaponproc"]),
+                         (-403032959, 15, 1, 0, 0, None))
+        self.assertEqual(self.db.execute("SELECT equipslot FROM itempattern WHERE patternid=1996").fetchone()[0], 14)
         self.undo()
         self.undo()
         self.assertEqual([r[0] for r in self.db.execute("SELECT action FROM gm_audit ORDER BY id")], ["insert", "delete"])

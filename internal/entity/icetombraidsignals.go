@@ -44,11 +44,13 @@ func sendIcetombRime(s *session.Session, world uint8, inst uint32, shape byte, i
 
 func (w *World) icetombClearBreathLocked(in *dungeonInst) {
 	f := in.icetomb
-	if f.raid == nil || f.raid.breathTarget == 0 {
+	if f.raid == nil {
 		return
 	}
-	w.icetombDropLocked(in, f.raid.breathTarget)
-	f.raid.breathTarget = 0
+	if f.raid.breathTarget != 0 {
+		w.icetombDropLocked(in, f.raid.breathTarget)
+		f.raid.breathTarget = 0
+	}
 	world := w.dungeons.defs[in.def].World
 	for sess := range f.raid.breathViewers {
 		if sess.CharacterInWorld() {
@@ -65,7 +67,7 @@ func (w *World) icetombBreathTargetLocked(in *dungeonInst, b *NPC, beam mythicBe
 	in.icetomb.raid.breathTarget = n.ServerID
 }
 
-func (w *World) icetombBreathOutlineLocked(in *dungeonInst, b *NPC, now time.Time) {
+func (w *World) icetombBreathOutlineLocked(in *dungeonInst, b *NPC, now time.Time, reach, halfWidth float32) {
 	f := in.icetomb
 	left := f.kit.pauseUntil.Sub(now)
 	if left <= 0 {
@@ -94,6 +96,6 @@ func (w *World) icetombBreathOutlineLocked(in *dungeonInst, b *NPC, now time.Tim
 		f.raid.breathViewers[sess] = struct{}{}
 		beam := f.kit.beam
 		sendIcetombRime(sess, b.World, in.id, icetombRimeBreath, b.ServerID, uint32(max(1, left/time.Millisecond)),
-			beam.x, b.Y, beam.z, icetombFinalBreathReach, beam.dx, beam.dz, icetombFinalBreathHalf)
+			beam.x, b.Y, beam.z, reach, beam.dx, beam.dz, halfWidth)
 	}
 }

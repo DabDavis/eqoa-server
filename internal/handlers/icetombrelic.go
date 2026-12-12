@@ -29,7 +29,9 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 	}
 	db := h.charHandler.store.DB()
 	patternID := claim.Pattern
+	wearSlot := wearEitherHand
 	if claim.Manual {
+		wearSlot = wearTwoHand
 		if err := db.QueryRow("SELECT CASE WHEN count(*)=1 THEN min(patternid) END FROM itempattern WHERE itemname=?",
 			claim.Item.Name).Scan(&patternID); err != nil {
 			log.Printf("Icetomb: relic pattern %q: %v", claim.Item.Name, err)
@@ -39,7 +41,7 @@ func (h *EquipHandler) claimIcetombRelic(sess *session.Session, p *entity.Player
 	}
 	pattern, err := database.NewItemPatternStore(db).GetItemPattern(patternID)
 	if err != nil || pattern == nil || claim.Manual && uint32(pattern.Model) != uint32(claim.Item.Model) || pattern.Rent != 0 || pattern.Trade != 1 ||
-		pattern.EquipSlot != wearEitherHand || pattern.WeaponDamage <= 0 || pattern.MaxStack > 1 ||
+		pattern.EquipSlot != wearSlot || pattern.WeaponDamage <= 0 || pattern.MaxStack > 1 ||
 		!mayWear(sess, p, pattern) {
 		log.Printf("Icetomb: invalid relic item pattern %d: %v", patternID, err)
 		SendClientMessage(sess, "The relic sword cannot be equipped.")

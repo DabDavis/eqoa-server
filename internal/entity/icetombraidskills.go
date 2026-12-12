@@ -191,11 +191,11 @@ func (w *World) icetombFinalBreathLocked(in *dungeonInst, b *NPC, now time.Time)
 		k.nextBreath = now.Add(icetombFinalBreathEvery)
 		w.icetombBreathTargetLocked(in, b, k.beam)
 		w.icetombActionLocked(in, b, ActionPoint)
-		w.icetombBreathOutlineLocked(in, b, now)
+		w.icetombBreathOutlineLocked(in, b, now, icetombFinalBreathReach, icetombFinalBreathHalf)
 		w.icetombKitTellLocked(in, b.Name+" points before unleashing an ice breath. Move out of his path!")
 		return
 	}
-	w.icetombBreathOutlineLocked(in, b, now)
+	w.icetombBreathOutlineLocked(in, b, now, icetombFinalBreathReach, icetombFinalBreathHalf)
 	if now.Before(k.pauseFrom.Add(icetombFinalBreathWarn)) {
 		return
 	}

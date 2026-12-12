@@ -7,7 +7,20 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-const icetombRelicProcs = 24
+const icetombRelicDamagePerSecond = 50
+
+func (r *icetombRaidFight) shieldHP() int {
+	// One bearer on the west, two on the east. The discrete swing times
+	// put the shatters near 37s and 75s respectively.
+	if r.stage == icetombShieldWest {
+		return 1925
+	}
+	return 7625
+}
+
+func icetombRelicMindDamage(kind, hitsPerRound int) int {
+	return int(SwingDelay(kind)*icetombRelicDamagePerSecond/time.Second) / hitsPerRound
+}
 
 type icetombSword struct {
 	char      uint32
@@ -15,7 +28,6 @@ type icetombSword struct {
 	serial    uint64
 	owner     *session.Session
 	returning bool
-	procs     int
 }
 
 func (r *icetombRaidFight) offersSword(room icetombRoom) bool {
@@ -94,27 +106,31 @@ func (w *World) icetombReleaseSwordsLocked(f *icetombFight) {
 	}
 }
 
-func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, now time.Time) {
+func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, hitsPerRound int, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
 	if p.Instance != in.id || p.World != block.World || p.visitsRaid(in.id) ||
-		p.IsDead() || rangedSwing(p) || p.Swing.Potion != 0 {
+		p.IsDead() || !p.Gear.WeaponTwoHanded || rangedSwing(p) || p.Swing.Potion != 0 {
 		return
 	}
 	item := p.Gear.WeaponItem
-	if p.Gear.OffArmed && !p.Gear.WeaponTwoHanded && p.RoundHits%2 == 0 {
-		item = p.Gear.OffItem
-	}
 	bearer := w.findSessionByEntityIDLocked(p.ServerID)
 	for i := range r.swords {
 		s := &r.swords[i]
-		if !r.offersSword(icetombRoom(i)) || item == 0 || item != s.item || s.returning ||
-			s.char != p.CharServerID || bearer == nil || s.owner != bearer || s.procs >= icetombRelicProcs {
+		if !r.offersSword(icetombRoom(i)) || item <= 0 || item != s.item || s.returning ||
+			s.char != p.CharServerID || bearer == nil || s.owner != bearer {
 			continue
 		}
-		s.procs++
-		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic cracks the ice shield (%d/%d).", s.procs, icetombRelicProcs), dungeonColour)
-		if r.swords[icetombWest].procs == icetombRelicProcs &&
-			(r.stage == icetombShieldWest || r.swords[icetombEast].procs == icetombRelicProcs) {
+		// The claimed weapon's proc is specific to this block and always lands.
+		// Faster attack rounds do less damage per hit so classes shatter it
+		// at nearly the same time without changing their attack animations.
+		damage := min(block.HP, icetombRelicMindDamage(p.Swing.Kind, hitsPerRound))
+		block.HP -= damage
+		if id := w.objectIDForEntityLocked(bearer, block.ServerID); id != 0 {
+			w.sendDamageIndication(bearer, bearer.PlayerObjectID(), -damage, id, numberProc)
+		}
+		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic deals %d mind damage to the Ice Block (%d/%d HP left).",
+			damage, block.HP, block.MaxHP), dungeonColour)
+		if block.HP <= 0 {
 			w.icetombShieldBreakLocked(in, w.NPCs[f.boss], now)
 		}
 		return

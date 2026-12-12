@@ -43,6 +43,7 @@ def install(db, relic, apply, actor_account=None):
     values.update(
         itemname=relic["name"],
         model=relic["model"],
+        equipslot=15,
         itemdesc="Equip and strike the Named King's ice. The sword belongs to this encounter.",
         itemcost=0,
         trade=1,

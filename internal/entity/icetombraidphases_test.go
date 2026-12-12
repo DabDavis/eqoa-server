@@ -197,27 +197,30 @@ func TestIcetombMarkTargetsAndFinalDirection(t *testing.T) {
 	t.Logf("public resistance model final breath at 315 CR, zero stacks: %.0f damage per second", float64(2*sum)/float64(samples))
 }
 
-func TestIcetombRaidKeepRestoresRelicProcsAndStage(t *testing.T) {
+func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb
 	b.HP = icetombHP(b, 30)
 	f.started, f.raid.stage, f.raid.stacks, f.raid.waves = true, icetombReturnEast, 3, 3
 	w.icetombArriveAtThroneLocked(in, b, r.now)
-	f.raid.swords[0].procs, f.raid.swords[1].procs = 20, 11
+	w.NPCs[f.iceBlock].HP = 1700
 	f.raid.claimed = map[uint32]icetombRoom{r.ps[0].CharServerID: icetombWest}
+	w.icetombMarchLocked(in, b, r.now.Add(3*time.Second))
 	f.raid.marches[1].next = 2
 	w.killNPC(w.NPCs[f.raid.marches[0].id])
-	kept := w.KeepDungeons(r.now)
+	captured := r.now.Add(3 * time.Second)
+	kept := w.KeepDungeons(captured)
 	resume := newDungeons(t, 0).w
 	d := fullNamedKingRecipe(t)
 	resume.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{})
 	resume.RestoreDungeons(kept)
-	resume.DungeonsResumed(r.now.Add(5 * time.Second))
+	resume.DungeonsResumed(captured.Add(5 * time.Second))
 	copy := resume.dungeons.insts[in.id].icetomb
 	if copy.raid.stage != icetombShieldEast || copy.raid.stacks != 3 || copy.raid.waves != 3 ||
-		copy.raid.swords[0].procs != 20 || copy.raid.swords[1].procs != 11 ||
-		!copy.raid.marchEnds.Equal(r.now.Add(65*time.Second)) || !resume.NPCs[copy.boss].NoSelect ||
+		!copy.raid.marches[1].endsAt.Equal(r.now.Add(34*time.Second)) ||
+		!copy.raid.marches[2].spawnAt.Equal(r.now.Add(11*time.Second)) || !resume.NPCs[copy.boss].NoSelect ||
 		resume.NPCs[copy.iceBlock] == nil || resume.NPCs[copy.iceBlock].NoSelect ||
+		resume.NPCs[copy.iceBlock].HP != 1700 ||
 		copy.raid.swords[0].char != 0 || copy.raid.marches[0].id != 0 || copy.raid.marches[1].next != 2 ||
 		copy.iceBlock == 0 || copy.blockers[0] != 0 || copy.blockers[1] != 0 {
 		t.Fatal("keep restored the wrong gate, sword or march state")

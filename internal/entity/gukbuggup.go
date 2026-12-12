@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	buggupRow       EntityID = 166042
-	buggupShellName          = "Summoner Buggup (Ward)"
-	buggupGap                = 5 * time.Second
-	buggupPulsePct           = 30
-	buggupFacing             = 1.59534
+	buggupRow          EntityID = 166042
+	buggupShellName             = "Summoner Buggup (Ward)"
+	buggupGap                   = 5 * time.Second
+	buggupLaneDuration          = 10 * time.Second
+	buggupPulsePct              = 30
+	buggupFacing                = 1.59534
 )
 
 // Necromancer's two Heirloom marks. The lip faces east; the walkable apron
@@ -305,6 +306,7 @@ func (w *World) clearBuggupWaveLocked(f *buggupTrial) {
 		w.removeNPCLocked(n)
 	}
 	f.pet = 0
+	f.beam = mythicBeam{}
 }
 
 func (w *World) resetBuggupLocked(f *buggupTrial, b *NPC) {
@@ -332,9 +334,20 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 		h = headingTo(p.X-b.X, p.Z-b.Z)
 	}
 	sn, cs := math.Sincos(float64(h))
+	// Keep aiming at the player unless that would repeat the same lane.
+	// Within 30 degrees, turn 45 degrees from the old lane toward the pool.
+	if float64(f.beam.dx)*sn+float64(f.beam.dz)*cs > math.Cos(math.Pi/6) {
+		h = headingTo(f.beam.dx, f.beam.dz)
+		if f.beam.dz >= 0 {
+			h += math.Pi / 4
+		} else {
+			h -= math.Pi / 4
+		}
+		sn, cs = math.Sincos(float64(h))
+	}
 	f.beam = mythicBeam{b.X, b.Z, float32(sn), float32(cs)}
 	f.reach = 0
-	// The floor tiles trace a line from the summoner towards the player. Stop at
+	// The floor tiles trace a line along the chosen heading. Stop at
 	// the chamber wall instead of projecting Nagafen's outdoor lane through it.
 	for f.reach < mythicBreathReach {
 		// The raised lip beside the caster changes height within a long
@@ -365,21 +378,18 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 		w.gukSayLocked(b, fmt.Sprintf("%s! The ground is marked. Stand there and perish!", e.attack))
 	}
 	f.impact = now.Add(mythicBreathWarn)
-	f.nextCast = now.Add(mythicBreathEvery)
+	f.nextCast = f.impact.Add(buggupLaneDuration)
 }
 
 func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time.Time) {
-	if f.impact.IsZero() {
-		if !now.Before(f.nextCast) {
-			w.buggupAimLocked(f, b, p, now)
-		}
+	// Rotate on the deadline even if the server missed pulse ticks.
+	// Older saved fights have a later nextCast, so cap those lanes at ten seconds too.
+	if f.impact.IsZero() || !now.Before(f.nextCast) || !now.Before(f.impact.Add(buggupLaneDuration)) {
+		w.clearBuggupMarksLocked(f)
+		w.buggupAimLocked(f, b, p, now)
 		return
 	}
 	if now.Before(f.impact.Add(time.Duration(f.hits) * mythicBeamEvery)) {
-		return
-	}
-	if f.hits == mythicBeamHits {
-		w.clearBuggupMarksLocked(f)
 		return
 	}
 	e := buggupElements[f.order[f.waves-1]]
@@ -389,7 +399,7 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 	inside := func(x, y, z float32) bool {
 		return f.reach > 0 && absf(y-b.Y) <= 6 && f.beam.contains(x, z, f.reach, worlds.BuggupLaneHalfWidth) && w.inSightLocked(b.World, b.X, b.Y, b.Z, x, y, z)
 	}
-	// Each of the four pulses checks the lane and the active element's resist again.
+	// Each pulse checks the lane and the active element's resist again.
 	name := e.attack
 	for _, q := range w.Players {
 		if !q.IsDead() && !q.respawnPending() && !q.visitsRaid(b.Instance) && w.npcSharesLocked(b, q) && inside(q.X, q.Y, q.Z) {

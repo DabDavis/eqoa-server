@@ -207,26 +207,36 @@ func TestBuggupWipeAndClose(t *testing.T) {
 func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 	r, in, b := startBuggupTest(t)
 	w, p, f := r.w, r.ps[0], in.buggup
-	first, next := f.impact, f.nextCast
-	p.X, p.Z = b.X-8*f.beam.dx, b.Z-8*f.beam.dz
-	for i := 0; i < mythicBeamHits; i++ {
-		w.stepBuggupLocked(in, first.Add(time.Duration(i)*mythicBeamEvery))
-	}
-	if len(f.marks) == 0 {
-		t.Fatal("last pulse lost its emitter before it could play")
-	}
-	w.stepBuggupLocked(in, first.Add(mythicBeamFor))
-	if len(f.marks) != 0 || !f.impact.IsZero() {
-		t.Fatal("first lane did not expire")
-	}
+	first := f.impact
+	next := first.Add(10 * time.Second)
+	old := f.beam
+	marks := append([]EntityID(nil), f.marks...)
 	p.X, p.Z = b.X, b.Z+5
+	for i := 0; i < 20; i++ {
+		w.stepBuggupLocked(in, first.Add(time.Duration(i)*500*time.Millisecond))
+		if f.hits != i+1 || f.beam != old {
+			t.Fatalf("pulse %d lost or redirected", i+1)
+		}
+	}
 	w.stepBuggupLocked(in, next.Add(-time.Millisecond))
-	if len(f.marks) != 0 {
-		t.Fatal("early repeat")
+	if f.hits != 20 || len(f.marks) == 0 {
+		t.Fatal("last pulse lost its emitter or repeated")
 	}
 	w.stepBuggupLocked(in, next)
+	for _, id := range marks {
+		if w.NPCs[id] != nil {
+			t.Fatal("old lane survived rotation")
+		}
+	}
 	if f.beam.dz < .99 || len(f.marks) == 0 || f.impact != next.Add(mythicBreathWarn) {
 		t.Fatal("second cast did not aim at the player's new position")
+	}
+	// With no player movement and a missed tick, still warn in a new direction.
+	old = f.beam
+	next = f.impact.Add(10 * time.Second)
+	w.stepBuggupLocked(in, next)
+	if f.hits != 0 || f.impact != next.Add(mythicBreathWarn) || len(f.marks) == 0 || old.dx*f.beam.dx+old.dz*f.beam.dz > .87 {
+		t.Fatal("stationary target repeated the previous lane or skipped the warning")
 	}
 	w.killNPC(w.NPCs[f.pet])
 	w.stepBuggupLocked(in, next.Add(time.Millisecond))

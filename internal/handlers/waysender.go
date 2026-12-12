@@ -93,8 +93,10 @@ var wayRoutes = map[string][]wayRoute{
 	},
 	// "hire Waysender Abodai to teleport you back to Neriak" (... and another
 	// 100 tunar to hire the waysender to get back)
+	// Prima Frontiers pp. 221-222 gives the Klick'Anon round trip for The Cadaver Gloves.
 	"Waysender Abodai": {
 		{To: "Neriak", Arrive: "Waysender Ti`Thox", Fee: 100},
+		{To: "Klik'Anon", Arrive: "Waysender Glowbap", Fee: 100},
 	},
 	// "sends you to Scornblade D'Eleth in Neriak via Waysender Zapit";
 	// "Waysender Zapgit for a trip to Honjour" (grobb/shadowknight, shaman)
@@ -109,6 +111,7 @@ var wayRoutes = map[string][]wayRoute{
 		// Highbourne by Glowbap and back by the Highbourne waysender
 		// (Prima's "Hganis", the game's Ilganis): work board 1933, section 5
 		{To: "Highbourne", Arrive: "Waysender Ilganis"},
+		{To: "Freeport", Arrive: "Waysender Abodai", Fee: 100},
 	},
 	"Waysender Ilganis": {
 		{To: "Klik'Anon", Arrive: "Waysender Glowbap"},

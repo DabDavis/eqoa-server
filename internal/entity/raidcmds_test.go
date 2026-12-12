@@ -374,7 +374,7 @@ func TestAKickInAFightKeepsAClaim(t *testing.T) {
 		t.Fatal("no claim on the second creature")
 	}
 	foe2.Threats = nil
-	r.w.sweepRaidClaimsLocked()
+	r.w.sweepRaidClaimsAtLocked(foe2.LastCombat.Add(raidFightGrace))
 	gone := len(r.w.raids.claims[foe2.ServerID]) == 0
 	r.w.mu.Unlock()
 	if !gone {

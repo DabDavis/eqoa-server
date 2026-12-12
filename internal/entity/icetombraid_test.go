@@ -62,7 +62,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 			continue
 		}
 		_, _, _, hits := npcRound(n)
-		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 660 || n.tmpl.SpecialEvery != 20 ||
+		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 495 || n.tmpl.SpecialEvery != 20 ||
 			n.CurrentEnemy == 0 || n.X != f.config.Raid.Corners[corners%4][0] || n.Instance != in.id {
 			t.Fatalf("wrong corner guard %d: %v, hits %v", corners, n, hits)
 		}
@@ -93,6 +93,9 @@ func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
 	m := &f.raid.marches[0]
 	id := m.id
 	add := w.NPCs[id]
+	if want := f.config.Raid.SacrificeHP * 70 / 100; add.MaxHP != want || add.HP != want {
+		t.Fatalf("sacrifice HP %d/%d, want 70%% of the recipe's %d = %d", add.HP, add.MaxHP, f.config.Raid.SacrificeHP, want)
+	}
 	p := r.ps[0]
 	w.mercs = map[EntityID][]*mercState{p.ServerID: {{owner: p}}}
 	w.updateAggro(add, p.ServerID, 400)
@@ -430,9 +433,10 @@ func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 	}
 	mean := float64(n) / 160
 	t.Logf("public balance model: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
-	// 40% under the first 520 (jibrish, 2026-12-11: "adds hit too hard").
-	if mean < 280 || mean > 345 {
-		t.Errorf("corner damage %.1f misses the 312 target", mean)
+	// 40% under the first 520 (jibrish, 2026-12-11: "adds hit too hard"),
+	// then 25% under that 312 (2026-12-12).
+	if mean < 210 || mean > 259 {
+		t.Errorf("corner damage %.1f misses the 234 target", mean)
 	}
 }
 

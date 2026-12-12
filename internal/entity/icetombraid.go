@@ -100,7 +100,7 @@ const (
 const (
 	icetombWalkLevel     = 52
 	icetombCornerHP      = 20000
-	icetombCornerCrit    = 660 // 1,100 less 40% (jibrish, 2026-12-11: "adds hit too hard")
+	icetombCornerCrit    = 495 // 1,100 less 40% (jibrish, 2026-12-11: "adds hit too hard"), then 25% less (2026-12-12)
 	icetombStackPercent  = 5
 	icetombMaxStacks     = 8
 	icetombMarchDuration = 26 * time.Second
@@ -118,8 +118,14 @@ var icetombCornerMilestones = [...]int{60, 50, 40, 20, 10, 3}
 // icetombCornerDamagePct is the share of the recipe's corner_melee_pct the
 // guards hit with: 40% less (jibrish, 2026-12-11: "adds hit too hard reduce
 // their add damage by like 40%"). Kept in code so it lands with a server swap
-// and no world rebuild.
-const icetombCornerDamagePct = 60
+// and no world rebuild. jibrish, 2026-12-12: "decrease the damage on the
+// corner guards by 25%", so 60% became 45%.
+const icetombCornerDamagePct = 45
+
+// icetombSacrificeHPPct is the share of the recipe's sacrifice_hp the
+// sacrifices spawn with: 30% less (jibrish, 2026-12-12: "reduce the health on
+// the sacrifices by 30%"). Kept in code like the guards' damage.
+const icetombSacrificeHPPct = 70
 
 type icetombMarch struct {
 	id     EntityID
@@ -334,7 +340,7 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 
 func (w *World) icetombSpawnSacrificeLocked(in *dungeonInst, i int) *NPC {
 	c := in.icetomb.config.Raid
-	return w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", c.Walkers[i][0], c.SacrificeModel, icetombSacrificeSize, c.SacrificeHP, false)
+	return w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", c.Walkers[i][0], c.SacrificeModel, icetombSacrificeSize, c.SacrificeHP*icetombSacrificeHPPct/100, false)
 }
 
 func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {

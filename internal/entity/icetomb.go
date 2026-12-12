@@ -350,6 +350,12 @@ func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
 		X: boss.X, Y: boss.Y, Z: boss.Z, SpawnX: boss.X, SpawnY: boss.Y, SpawnZ: boss.Z}
 	if f.raid != nil {
 		n.NPCType, n.NoSelect = 0, false
+		n.noHeal = true
+		hits := f.raid.shieldHits()
+		procs := f.raid.swords[icetombWest].procs + f.raid.swords[icetombEast].procs
+		n.MaxHP = hits * icetombRelicMindDamage
+		// Older kept pulls could already have dealt more than the new west threshold.
+		n.HP = max(1, hits-procs) * icetombRelicMindDamage
 		boss.NoSelect = true
 	}
 	w.putNPCLocked(n)

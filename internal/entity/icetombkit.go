@@ -247,6 +247,9 @@ func (w *World) icetombBreathStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC
 		k.beam = mythicBeam{b.X, b.Z, float32(sin), float32(cos)}
 		w.icetombKitTellLocked(in, b.Name+" plants his feet and takes aim. Move!")
 	}
+	if in.icetomb.raid != nil && k.beamSet {
+		w.icetombBreathOutlineLocked(in, b, now, mythicBreathReach, mythicBeamHalf)
+	}
 	start := k.pauseUntil.Add(-mythicBeamFor)
 	if now.Before(start) {
 		return
@@ -275,6 +278,7 @@ func (w *World) icetombBreathStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC
 		}
 	}
 	if !now.Before(k.beamUntil) {
+		w.icetombClearBreathLocked(in)
 		k.dropBreath()
 	}
 }

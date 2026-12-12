@@ -7,7 +7,14 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-const icetombRelicProcs = 24
+const icetombRelicMindDamage = 100
+
+func (r *icetombRaidFight) shieldHits() int {
+	if r.stage == icetombShieldWest {
+		return 5 * 4
+	}
+	return 12 * 4
+}
 
 type icetombSword struct {
 	char      uint32
@@ -101,20 +108,28 @@ func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, 
 		return
 	}
 	item := p.Gear.WeaponItem
-	if p.Gear.OffArmed && !p.Gear.WeaponTwoHanded && p.RoundHits%2 == 0 {
+	if p.Gear.OffArmed && !p.Gear.WeaponTwoHanded &&
+		(item <= 0 || p.Gear.WeaponSlot == 18 || p.RoundHits%2 == 0) {
 		item = p.Gear.OffItem
 	}
 	bearer := w.findSessionByEntityIDLocked(p.ServerID)
 	for i := range r.swords {
 		s := &r.swords[i]
-		if !r.offersSword(icetombRoom(i)) || item == 0 || item != s.item || s.returning ||
-			s.char != p.CharServerID || bearer == nil || s.owner != bearer || s.procs >= icetombRelicProcs {
+		if !r.offersSword(icetombRoom(i)) || item <= 0 || item != s.item || s.returning ||
+			s.char != p.CharServerID || bearer == nil || s.owner != bearer {
 			continue
 		}
 		s.procs++
-		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic cracks the ice shield (%d/%d).", s.procs, icetombRelicProcs), dungeonColour)
-		if r.swords[icetombWest].procs == icetombRelicProcs &&
-			(r.stage == icetombShieldWest || r.swords[icetombEast].procs == icetombRelicProcs) {
+		// The claimed weapon's proc is specific to this block and always lands.
+		// Ordinary damage, including other mind effects, cannot reduce its HP.
+		block.HP -= icetombRelicMindDamage
+		if id := w.objectIDForEntityLocked(bearer, block.ServerID); id != 0 {
+			w.sendDamageIndication(bearer, bearer.PlayerObjectID(), -icetombRelicMindDamage, id, numberProc)
+		}
+		hits := (block.MaxHP - block.HP) / icetombRelicMindDamage
+		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic deals %d mind damage to the Ice Block (%d/%d).",
+			icetombRelicMindDamage, hits, r.shieldHits()), dungeonColour)
+		if block.HP <= 0 {
 			w.icetombShieldBreakLocked(in, w.NPCs[f.boss], now)
 		}
 		return

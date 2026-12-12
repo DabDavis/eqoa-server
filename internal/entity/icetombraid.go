@@ -103,7 +103,9 @@ const (
 	icetombCornerCrit    = 1100
 	icetombStackPercent  = 5
 	icetombMaxStacks     = 8
-	icetombMarchDuration = time.Minute
+	icetombMarchDuration = 26 * time.Second
+	icetombMarchStagger  = 3 * time.Second
+	icetombSacrificeSize = 0.55
 	icetombHealGraceTime = 3 * time.Second
 	icetombQueenTime     = 60 * time.Second
 )
@@ -111,8 +113,10 @@ const (
 var icetombCornerMilestones = [...]int{60, 50, 40}
 
 type icetombMarch struct {
-	id   EntityID
-	next int
+	id      EntityID
+	next    int
+	spawnAt time.Time
+	endsAt  time.Time
 }
 
 type icetombRaidFight struct {
@@ -120,7 +124,6 @@ type icetombRaidFight struct {
 	breathViewers map[*session.Session]struct{}
 	stage         icetombRaidPhase
 	marches       [4]icetombMarch
-	marchEnds     time.Time
 	adds          []EntityID
 	waves         int
 	stacks        int
@@ -273,9 +276,9 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 	}
 	w.returnIcetombThroneLocked(b)
 	f.homeBy = time.Time{}
-	room, line := icetombWest, "The west room is open! Take its sword and strike the Ice Block!"
+	room, line := icetombWest, "The west room is open! Grab the relic sword, equip it, and strike the Ice Block. Don't let the sacrifices reach the King!"
 	if r.stage == icetombReturnEast {
-		room, line = icetombEast, "The east room is open! A second hero must take its sword. Strike the ice with both weapons!"
+		room, line = icetombEast, "The east room is open! Grab and equip its relic if you need it. Either sword can break the Ice Block. Don't let the sacrifices reach the King!"
 		r.stage = icetombShieldEast
 	} else {
 		r.stage = icetombShieldWest
@@ -290,28 +293,37 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 	w.openIcetombDoorLocked(in, room)
 	w.icetombQueenLineLocked(in, line)
 	w.icetombKitTellLocked(in, b.Name+" calls four sacrifices from the water to feed his altar!")
-	r.marchEnds = now.Add(icetombMarchDuration)
-	for i, route := range f.config.Raid.Walkers {
-		n := w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", route[0], f.config.Raid.SacrificeModel, 1, f.config.Raid.SacrificeHP, false)
-		n.chaseStepDT(now)
-		r.marches[i] = icetombMarch{id: n.ServerID, next: 1}
+	for i := range r.marches {
+		r.marches[i].spawnAt = now.Add(time.Duration(i) * icetombMarchStagger)
 	}
+	w.icetombMarchLocked(in, b, now)
+}
+
+func (w *World) icetombSpawnSacrificeLocked(in *dungeonInst, i int) *NPC {
+	c := in.icetomb.config.Raid
+	return w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", c.Walkers[i][0], c.SacrificeModel, icetombSacrificeSize, c.SacrificeHP, false)
 }
 
 func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
-	if r.marchEnds.IsZero() {
-		// Older keep files saved positions and waypoints without a deadline.
-		r.marchEnds = now.Add(icetombMarchDuration)
-	}
-	remaining := r.marchEnds.Sub(now)
 	for i := range r.marches {
 		march := &r.marches[i]
+		if !march.spawnAt.IsZero() && !now.Before(march.spawnAt) {
+			n := w.icetombSpawnSacrificeLocked(in, i)
+			n.chaseStepDT(now)
+			*march = icetombMarch{id: n.ServerID, next: 1, endsAt: now.Add(icetombMarchDuration)}
+			continue
+		}
 		n := w.NPCs[march.id]
 		if n == nil || n.Dead || n.HP <= 0 {
 			continue
 		}
 		route := f.config.Raid.Walkers[i]
+		if march.endsAt.IsZero() {
+			// A legacy keep can have a stored position with no arrival time.
+			march.endsAt = now.Add(time.Minute)
+		}
+		remaining := march.endsAt.Sub(now)
 		dt := n.chaseStepDT(now)
 		if !w.icetombMarchTowardLocked(n, route, &march.next, remaining, dt) || remaining > 0 ||
 			dist3(n.X, n.Y, n.Z, b.SpawnX, b.SpawnY, b.SpawnZ) > 2 {
@@ -326,7 +338,7 @@ func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {
 	}
 }
 
-// Use each route's remaining ground distance to meet the same arrival time.
+// Use each route's remaining ground distance to meet its arrival time.
 // Carry any unused movement through turns so tick boundaries don't add pauses.
 func (w *World) icetombMarchTowardLocked(n *NPC, route [][3]float32, next *int, remaining time.Duration, dt float32) bool {
 	if *next >= len(route) {
@@ -372,7 +384,6 @@ func (w *World) icetombRouteStepLocked(n *NPC, route [][3]float32, next *int, sp
 
 func (w *World) icetombClearMarchLocked(in *dungeonInst) {
 	r := in.icetomb.raid
-	r.marchEnds = time.Time{}
 	for i, march := range r.marches {
 		if n := w.NPCs[march.id]; n != nil && n.Instance == in.id {
 			if !n.Dead {
@@ -396,10 +407,10 @@ func (w *World) icetombShieldBreakLocked(in *dungeonInst, king *NPC, now time.Ti
 		w.icetombKitTellLocked(in, "The relic sword shatters the ice shield!")
 		r.stage = icetombBetween
 		f.kit.nextBreath = now.Add(mythicBreathFirst)
-		w.icetombKitTellLocked(in, "Keep the west sword. You will need it again.")
+		w.icetombKitTellLocked(in, "Keep the west sword. It can crack the next block too.")
 		return
 	}
-	w.icetombKitTellLocked(in, "The relic swords shatter the ice shield!")
+	w.icetombKitTellLocked(in, "Relic strikes shatter the ice shield!")
 	w.icetombReleaseSwordsLocked(f)
 	r.stage, r.routeNext = icetombWalkToSeal, 0
 	if r.tank == 0 {

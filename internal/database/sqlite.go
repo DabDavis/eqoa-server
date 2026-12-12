@@ -863,6 +863,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureGMTriggers(); err != nil { // gmtriggers.go
 		return err
 	}
+	if err := db.ensureTriggerCooldowns(); err != nil { // triggercooldowns.go
+		return err
+	}
 	if err := db.ensureWorkBoard(); err != nil { // workboard.go
 		return err
 	}

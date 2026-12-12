@@ -176,8 +176,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveLooks() // live_racesize.go
 	case "charvampire":
 		return s.liveVampire(before, after) // live_vampire.go
-	case "gmtriggers", "npcdeath":
-		return s.liveTriggers() // ops_triggers.go
+	case "gmtriggers", "npcdeath", "triggercooldowns":
+		return s.liveTriggers() // ops_triggers.go (a cooldown's row deleted opens its lock)
 	case "charfactions":
 		return s.liveCharFaction(before, after)
 	case "cmcatalog":

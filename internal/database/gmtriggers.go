@@ -139,6 +139,10 @@ const (
 	// trigger"): its NPCs (npcseason) into the world or out of it, its decoration lights
 	// (lightstrings) lit or put out, kept over restarts (gmseasons)
 	TriggerSeason = "season"
+	// The run's lock kept shut for seconds from this step, in the database
+	// (triggercooldowns.go), so a restart does not open it: a raid boss's wait
+	// between wakings (the owner, 2026-12-12: Cazic Thule "couldn't be chain popped")
+	TriggerCooldown = "cooldown"
 )
 
 // The turns of a season step: on, off, or toggle (the default).
@@ -160,7 +164,7 @@ const TriggerNearHeight float32 = 40
 var TriggerActions = []string{TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual,
 	TriggerTeleport, TriggerSpawn, TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat,
 	TriggerLock, TriggerPlace, TriggerClock, TriggerEnd, TriggerAwaitTalk, TriggerAwaitDead, TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic,
-	TriggerResummon, TriggerProtect, TriggerQuestStep, TriggerQuestSet, TriggerAwaitKill, TriggerAwaitNear, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout}
+	TriggerResummon, TriggerProtect, TriggerQuestStep, TriggerQuestSet, TriggerAwaitKill, TriggerAwaitNear, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout, TriggerCooldown}
 
 // TriggerStep is one step of a trigger, kept in the steps column's array.
 type TriggerStep struct {
@@ -171,7 +175,7 @@ type TriggerStep struct {
 	Items   string  `json:"items,omitempty"`   // give: patternid*count, comma separated
 	FX      string  `json:"fx,omitempty"`      // visual: its DictID (0x1DAEB5B6)
 	PCOnly  bool    `json:"pc_only,omitempty"` // visual: an extra one, only to clients playing more than 24 at once (entity/extrafx.go), never a PS2
-	Seconds float64 `json:"seconds,omitempty"` // visual: its casting part (0 to 30); wait: how long
+	Seconds float64 `json:"seconds,omitempty"` // visual: its casting part (0 to 30); wait: how long; cooldown: how long its lock stays shut
 	Upto    float64 `json:"upto,omitempty"`    // wait: the longest it may be, a random time from seconds to upto (0: seconds)
 	Count   int     `json:"count,omitempty"`   // spawn: how many (0: one); repeat: how many preceding steps
 	Spread  float32 `json:"spread,omitempty"`  // spawn: how far round its place (0: TriggerDefaultSpread)
@@ -660,6 +664,13 @@ func StepProblems(steps []TriggerStep) []string {
 			if strings.TrimSpace(s.Lock) == "" {
 				add(i, "lock names no lock")
 			}
+		case TriggerCooldown:
+			if s.Seconds <= 0 || s.Seconds > TriggerMaxCooldown {
+				add(i, "cooldown %.1f s: more than 0, at most %d (a week)", s.Seconds, TriggerMaxCooldown)
+			}
+			if TriggerLockName(steps) == "" {
+				add(i, "cooldown keeps the trigger's lock shut: it has no lock step")
+			}
 		case TriggerPlace:
 			if s.World == nil && !s.Dead && s.Radius <= 0 {
 				add(i, "place names no place (world, x, y, z; dead; radius)")
@@ -795,7 +806,7 @@ func StepProblems(steps []TriggerStep) []string {
 		case TriggerBroadcast, TriggerPopup, TriggerSay, TriggerGive, TriggerVisual, TriggerTeleport, TriggerSpawn,
 			TriggerDespawn, TriggerStop, TriggerRestart, TriggerWait, TriggerRepeat, TriggerLock, TriggerPlace, TriggerClock, TriggerEnd,
 			TriggerWalk, TriggerHome, TriggerHide, TriggerRouse, TriggerSic, TriggerResummon, TriggerProtect, TriggerQuestStep,
-			TriggerQuestSet, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout:
+			TriggerQuestSet, TriggerWeather, TriggerSeason, TriggerSceneStrike, TriggerShout, TriggerCooldown:
 		default:
 			add(i, "do %q is not one of %s", s.Do, strings.Join(TriggerActions, ", "))
 		}

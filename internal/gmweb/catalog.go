@@ -1907,6 +1907,22 @@ var catalog = map[string]tableNote{
 			"source": {Label: "Source", Help: "gm, or questspawn for tools/fix_quest_spawns.py's rows (its --undo deletes those)"},
 		},
 	},
+	"triggercooldowns": {
+		Label: "Trigger cooldowns", Group: "World", Title: "lockname", Sort: "lockname",
+		Help: "A trigger's lock kept shut after its run by a cooldown step (database/triggercooldowns.go; the owner, " +
+			"2026-12-12: Cazic Thule's statue \"couldn't be chain popped\"), kept over every restart: until its time no " +
+			"trigger of that lock fires, as while a run of it lives. A row past its time is nothing. Delete a row to open " +
+			"its lock at once.",
+		Live:   "At once: the trigger engine reads the cooldowns again.",
+		Search: []string{"lockname", "trig", "by"},
+		Cols: map[string]colNote{
+			"lockname": {Label: "Lock (key)", Help: "the trigger's lock step's name, lower case"},
+			"until":    {Label: "Shut until", Help: "Unix seconds (UTC) when it opens again"},
+			"trig":     {Label: "Trigger", Help: "the trigger whose cooldown step set it"},
+			"by":       {Label: "By", Help: "who fired that run"},
+			"set_at":   {Label: "Set", Help: "when (UTC)"},
+		},
+	},
 	"gmseasons": {
 		Label: "Seasons", Group: "World", Title: "name", Sort: "name",
 		Help: "A season a GM turns on and off (database/seasons.go; the owner, 2026-11-16: \"lets make a christmas season " +

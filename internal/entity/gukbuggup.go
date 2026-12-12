@@ -14,6 +14,7 @@ const (
 	buggupRow          EntityID = 166042
 	buggupShellName             = "Summoner Buggup (Ward)"
 	buggupGap                   = 5 * time.Second
+	buggupLaneWarning           = 2 * time.Second
 	buggupLaneDuration          = 10 * time.Second
 	buggupPulsePct              = 30
 	buggupFacing                = 1.59534
@@ -377,7 +378,7 @@ func (w *World) buggupAimLocked(f *buggupTrial, b *NPC, p *Player, now time.Time
 	if len(f.marks) > 0 {
 		w.gukSayLocked(b, fmt.Sprintf("%s! The ground is marked. Stand there and perish!", e.attack))
 	}
-	f.impact = now.Add(mythicBreathWarn)
+	f.impact = now.Add(buggupLaneWarning)
 	f.nextCast = f.impact.Add(buggupLaneDuration)
 }
 

@@ -208,6 +208,9 @@ func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 	r, in, b := startBuggupTest(t)
 	w, p, f := r.w, r.ps[0], in.buggup
 	first := f.impact
+	if first != r.now.Add(2*time.Second) {
+		t.Fatalf("initial warning lasted %v, want 2s", first.Sub(r.now))
+	}
 	next := first.Add(10 * time.Second)
 	old := f.beam
 	marks := append([]EntityID(nil), f.marks...)
@@ -228,14 +231,14 @@ func TestBuggupRepeatsLaneOnlyDuringWave(t *testing.T) {
 			t.Fatal("old lane survived rotation")
 		}
 	}
-	if f.beam.dz < .99 || len(f.marks) == 0 || f.impact != next.Add(mythicBreathWarn) {
+	if f.beam.dz < .99 || len(f.marks) == 0 || f.impact != next.Add(2*time.Second) {
 		t.Fatal("second cast did not aim at the player's new position")
 	}
 	// With no player movement and a missed tick, still warn in a new direction.
 	old = f.beam
 	next = f.impact.Add(10 * time.Second)
 	w.stepBuggupLocked(in, next)
-	if f.hits != 0 || f.impact != next.Add(mythicBreathWarn) || len(f.marks) == 0 || old.dx*f.beam.dx+old.dz*f.beam.dz > .87 {
+	if f.hits != 0 || f.impact != next.Add(2*time.Second) || len(f.marks) == 0 || old.dx*f.beam.dx+old.dz*f.beam.dz > .87 {
 		t.Fatal("stationary target repeated the previous lane or skipped the warning")
 	}
 	w.killNPC(w.NPCs[f.pet])

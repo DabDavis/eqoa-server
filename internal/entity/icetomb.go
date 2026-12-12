@@ -350,6 +350,7 @@ func (w *World) showIcetombIceBlockLocked(in *dungeonInst, boss *NPC) {
 		X: boss.X, Y: boss.Y, Z: boss.Z, SpawnX: boss.X, SpawnY: boss.Y, SpawnZ: boss.Z}
 	if f.raid != nil {
 		n.NPCType, n.NoSelect = 0, false
+		n.reachOverride = ReachHuge
 		n.noHeal = true
 		n.MaxHP = f.raid.shieldHP()
 		n.HP = n.MaxHP

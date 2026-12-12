@@ -306,22 +306,11 @@ func procDebuffedMorePct(pct int, npc *NPC, bearer EntityID, now time.Time) int 
 	return 0
 }
 
-// procHealLocked is a proc's heal of t (a life steal's, a heal proc's, a weapon's, a
-// spell proc's share for its bearer, a duel's): healLocked's, and when t is at its most
-// already the figure alone, green, so a proc's heal is always seen (the user, 2026-11-08:
-// "the heal proc should show green numbers for player": a healer kept a player full, and
-// his Shroud of Death's heals showed nothing). A spell's heal on a full target still shows
-// none (healLocked). Its figure is told as a heal's (numberHeal, green on Default), not a
-// proc's: petition 3022 (a player colouring "Your Procs" saw Crusader's Aura's heal in the
-// proc colour; the owner, 2026-11-25: "you can draw proc heals in green"). Must be called
-// with the lock held.
+// procHealLocked applies a proc's heal and its heroic heal bonus. The heal
+// is shown in the normal heal color, including at full health.
 func (w *World) procHealLocked(caster *Player, casterSess *session.Session, t *Player, n int) {
 	if n > 0 {
 		n += heroicHealBonus(caster)
-	}
-	if n > 0 && !t.IsDead() && t.HP >= t.MaxHPNow() {
-		w.dpsWorthLocked(0, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, numberHeal) }) // the meter's: nothing restored (dpsheal.go)
-		return
 	}
 	w.healLocked(caster, casterSess, t, n, numberHeal)
 }

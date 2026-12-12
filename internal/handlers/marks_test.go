@@ -782,3 +782,77 @@ func TestKeeperPicksLookUntilYes(t *testing.T) {
 		t.Errorf("the ring's question is %d characters: %q", len([]rune(q)), q)
 	}
 }
+
+// Every unlocked guise can be picked: a ring of more guises than the client's box holds is
+// paged with "More..." and "Back", the newest first (Heirloom petition 4479: at rank 14 only
+// the newest six were offered, the oldest lost).
+func TestRingOfGuisesPagesEveryGuise(t *testing.T) {
+	r := newMarksRig(t)
+	r.db.SpendMarks(r.pa.CharServerID, 0, "", func(c *database.CharMarks) error {
+		c.RingRank, c.RingGuise = len(ringGuises), ringGuises[len(ringGuises)-1]
+		return nil
+	}, r.now)
+	r.m.mu.Lock()
+	if r.m.names == nil {
+		r.m.names = map[int]string{}
+	}
+	for i, id := range ringGuises { // the rig reads no spells: each guise a name of its own
+		r.m.names[id] = fmt.Sprintf("Illusion: Guise %d", i+1)
+	}
+	r.m.mu.Unlock()
+	answers := func() (uint32, []string) {
+		t.Helper()
+		got := r.msgs(r.anna)
+		box := heroesBoxOf(got)
+		for _, m := range got {
+			if rest, ok := strings.CutPrefix(m, fmt.Sprintf("ask#%d:%s|", box, keeperAskGuises)); ok {
+				return box, strings.Split(rest, "|")
+			}
+		}
+		t.Fatalf("no guise box: %q", got)
+		return 0, nil
+	}
+	r.drain()
+	r.m.askGuise(r.anna, r.pa, 0, 0)
+	seen := map[string]bool{}
+	var box uint32
+	var a []string
+	for pages := 0; ; pages++ {
+		if pages > len(ringGuises) {
+			t.Fatal("the pages never end")
+		}
+		box, a = answers()
+		if len(a) > dialogRoom(r.anna) {
+			t.Fatalf("%d answers in a box of %d: %q", len(a), dialogRoom(r.anna), a)
+		}
+		more := -1
+		for i, l := range a {
+			switch l {
+			case "More...":
+				more = i
+			case "Back":
+			default:
+				seen[l] = true
+			}
+		}
+		if more < 0 {
+			break
+		}
+		r.pick(r.anna, box, byte(more))
+	}
+	if len(seen) != len(ringGuises) {
+		t.Fatalf("%d of %d guises offered: %v", len(seen), len(ringGuises), seen)
+	}
+	// the last page holds the oldest, rank 1's guise: it is set from there
+	oldest := r.m.guiseName(ringGuises[0])
+	for i, l := range a {
+		if l == oldest {
+			r.pick(r.anna, box, byte(i))
+			if g := r.marks().RingGuise; g != ringGuises[0] {
+				t.Fatalf("the oldest guise picked: ring wears %d", g)
+			}
+			return
+		}
+	}
+	t.Fatalf("the oldest guise %q not on the last page: %q", oldest, a)
+}

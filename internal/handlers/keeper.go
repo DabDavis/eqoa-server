@@ -182,7 +182,7 @@ func (m *HeirloomMarks) answerKeeper(sess *session.Session, p *entity.Player, bo
 		}
 		switch what := b.opts[i]; what {
 		case keeperGuise:
-			m.askGuise(sess, p, b.npc)
+			m.askGuise(sess, p, b.npc, 0)
 		case keeperRingAgain:
 			m.giveRing(sess, p)
 		default:
@@ -196,8 +196,16 @@ func (m *HeirloomMarks) answerKeeper(sess *session.Session, p *entity.Player, bo
 			m.keeperMenu(sess, p, b.npc) // no: back to the list
 		}
 	case keeperAskGuise:
-		if i < len(b.opts) {
-			m.setGuise(sess, p, b.opts[i])
+		if i >= len(b.opts) {
+			return true
+		}
+		switch o := b.opts[i]; o {
+		case guiseMore:
+			m.askGuise(sess, p, b.npc, b.page+1)
+		case guiseBack:
+			m.askGuise(sess, p, b.npc, max(b.page-1, 0))
+		default:
+			m.setGuise(sess, p, o)
 		}
 	}
 	return true
@@ -465,22 +473,42 @@ func (m *HeirloomMarks) holds(serverID uint32, id int) bool {
 }
 
 // askGuise asks which unlocked guise the ring wears.
-func (m *HeirloomMarks) askGuise(sess *session.Session, p *entity.Player, npc entity.EntityID) {
+func (m *HeirloomMarks) askGuise(sess *session.Session, p *entity.Player, npc entity.EntityID, page int) {
 	row, err := m.db.CharMarksOf(p.CharServerID)
 	if err != nil || row.RingRank == 0 {
 		marksSay(sess, HeirloomKeeperName, keeperNoRing)
 		return
 	}
 	unlocked := ringGuises[:min(row.RingRank, len(ringGuises))]
-	// CLIENT's box holds maxDialogOptions: the newest guises first past that
+	// the newest guise first; a list longer than the client's box is paged with "More..." and
+	// "Back" (navPage), so every unlocked guise can be picked (Heirloom petition 4479: past six,
+	// the oldest were left off)
+	newest := make([]int, 0, len(unlocked))
+	for i := len(unlocked) - 1; i >= 0; i-- {
+		newest = append(newest, unlocked[i])
+	}
+	from, to, more, back := navPage(len(newest), page, dialogRoom(sess))
 	var opts []int
 	var labels []string
-	for i := len(unlocked) - 1; i >= 0 && len(opts) < maxDialogOptions; i-- {
-		opts = append(opts, unlocked[i])
-		labels = append(labels, m.guiseName(unlocked[i]))
+	for _, id := range newest[from:to] {
+		opts = append(opts, id)
+		labels = append(labels, m.guiseName(id))
 	}
-	m.ask(sess, p, keeperBoxMark, marksBox{kind: keeperAskGuise, npc: npc, opts: opts}, keeperAskGuises, labels)
+	if more {
+		opts, labels = append(opts, guiseMore), append(labels, "More...")
+	}
+	if back {
+		opts, labels = append(opts, guiseBack), append(labels, "Back")
+	}
+	m.ask(sess, p, keeperBoxMark, marksBox{kind: keeperAskGuise, npc: npc, opts: opts, page: page}, keeperAskGuises, labels)
 }
+
+// guiseMore and guiseBack are the guise box's "More..." and "Back" (a guise is a spell id, never
+// below 1).
+const (
+	guiseMore = -1
+	guiseBack = -2
+)
 
 // setGuise sets the ring's guise, when unlocked.
 func (m *HeirloomMarks) setGuise(sess *session.Session, p *entity.Player, spell int) {

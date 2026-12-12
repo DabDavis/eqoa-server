@@ -121,6 +121,11 @@ type TriggerEngine struct {
 	// (gmtriggerreserve.go); never kept over a restart
 	reserved map[int]*TriggerReservation
 	resSeq   int
+
+	// cooldowns are the locks a cooldown step keeps shut, with the time each opens
+	// again: table triggercooldowns, read again with the triggers (Reload), so they
+	// last through any restart
+	cooldowns map[string]time.Time
 }
 
 // triggerRun is one firing of a trigger.
@@ -354,6 +359,10 @@ func (e *TriggerEngine) Reload() error {
 	if err != nil {
 		return err
 	}
+	cooldowns, err := e.db.TriggerCooldowns(e.now())
+	if err != nil {
+		return err
+	}
 	if e.gw != nil {
 		e.gw.SetTriggerCompanions(triggerCompanions(all)) // entity/gmcompanions.go
 		e.gw.SetDungeonBossStarts(triggerBossStarts(all)) // entity/dungeonboss.go
@@ -362,6 +371,7 @@ func (e *TriggerEngine) Reload() error {
 	defer e.mu.Unlock()
 	e.cat, e.starts = all, nil
 	e.deaths = deaths
+	e.cooldowns = cooldowns
 	e.syncNamesLocked()
 	return nil
 }
@@ -611,11 +621,14 @@ func (e *TriggerEngine) SpawnsNPC(name, npc string) bool {
 	return false
 }
 
-// lockHeldLocked is whether a run of that lock lives, or a reservation holds it ("": no lock, never). Must
-// be called with e.mu held.
+// lockHeldLocked is whether a run of that lock lives, a reservation holds it, or a cooldown keeps
+// it shut ("": no lock, never). Must be called with e.mu held.
 func (e *TriggerEngine) lockHeldLocked(lock string) bool {
 	if lock == "" {
 		return false
+	}
+	if _, ok := e.cooldownLocked(lock); ok {
+		return true
 	}
 	for _, r := range e.runs {
 		if r.lock == lock {
@@ -623,6 +636,50 @@ func (e *TriggerEngine) lockHeldLocked(lock string) bool {
 		}
 	}
 	return e.reservedLocked(lock) // a quest hand-in's admission waits for it (gmtriggerreserve.go)
+}
+
+// cooldownLocked is when a cooldown step's lock opens again, and whether it is still
+// shut. Must be called with e.mu held.
+func (e *TriggerEngine) cooldownLocked(lock string) (time.Time, bool) {
+	until, ok := e.cooldowns[lock]
+	if !ok {
+		return time.Time{}, false
+	}
+	if !e.now().Before(until) {
+		delete(e.cooldowns, lock)
+		return time.Time{}, false
+	}
+	return until, true
+}
+
+// busyLine is what a firing refused by its lock is answered: a run of it lives, or
+// a cooldown keeps it shut until a time. Must be called with e.mu held.
+func (e *TriggerEngine) busyLine(r *triggerRun) string {
+	if until, ok := e.cooldownLocked(r.lock); ok {
+		return fmt.Sprintf("%s waits: its lock %q is shut for %s more (until %s UTC)", r.trig.Title(), r.lock,
+			seconds(math.Round(until.Sub(e.now()).Seconds())), until.UTC().Format("2006-01-02 15:04"))
+	}
+	return fmt.Sprintf("%s waits: a run of its lock %q lives", r.trig.Title(), r.lock)
+}
+
+// cooldownStepLocked keeps the run's lock shut for the step's seconds from now, in
+// the database first, so a restart keeps it too. Must be called with e.mu held.
+func (e *TriggerEngine) cooldownStepLocked(r *triggerRun, s database.TriggerStep) string {
+	if r.lock == "" {
+		return "cooldown: the trigger has no lock"
+	}
+	until := e.now().Add(time.Duration(s.Seconds * float64(time.Second)))
+	if e.db != nil {
+		if err := e.db.SetTriggerCooldown(r.lock, until, r.trig.Title(), r.by, e.now()); err != nil {
+			log.Printf("Triggers: %s: %v", r.trig.Title(), err)
+			return fmt.Sprintf("cooldown of %q not kept: %v", r.lock, err)
+		}
+	}
+	if e.cooldowns == nil {
+		e.cooldowns = map[string]time.Time{}
+	}
+	e.cooldowns[r.lock] = until
+	return fmt.Sprintf("lock %q shut for %s (until %s UTC)", r.lock, seconds(s.Seconds), until.UTC().Format("2006-01-02 15:04"))
 }
 
 // List is every trigger as last read.
@@ -662,7 +719,7 @@ func (e *TriggerEngine) fire(slot int, by TriggerFirer, consume func() bool) ([]
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.lockHeldLocked(r.lock) {
-		return []string{fmt.Sprintf("%s waits: a run of its lock %q lives", r.trig.Title(), r.lock)}, ErrTriggerBusy
+		return []string{e.busyLine(r)}, ErrTriggerBusy
 	}
 	lines, accepted := e.admitForSpawnLocked(r, consume)
 	if !accepted {
@@ -1357,6 +1414,8 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		return fmt.Sprintf("quest %d %s step %d for those of %s on steps %d-%d", quest, what, to, players(len(members)), lo, hi)
 	case database.TriggerSeason:
 		return e.seasonLocked(r, s)
+	case database.TriggerCooldown:
+		return e.cooldownStepLocked(r, s)
 	case database.TriggerHide:
 		until := time.Time{}
 		if s.Minutes > 0 {

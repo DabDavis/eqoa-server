@@ -11,16 +11,21 @@ import (
 const icetombAnnounceTime = 7 * time.Second
 
 func (w *World) icetombQueenLineLocked(in *dungeonInst, line string) {
+	w.icetombRaidLineLocked(in, icetombQueenName, line)
+}
+
+func (w *World) icetombRaidLineLocked(in *dungeonInst, speaker, line string) {
 	world := w.dungeons.defs[in.def].World
+	text := speaker + ": " + line
 	for _, p := range w.Players {
 		if p.World != world || p.Instance != in.id || p.visitsRaid(in.id) {
 			continue
 		}
 		if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
 			if sess.DungeonAnnouncements() {
-				sendDungeonAnnouncement(sess, world, in.id, icetombQueenName+": "+line)
+				sendDungeonAnnouncement(sess, world, in.id, text)
 			} else {
-				w.sendColoredLocked(sess, icetombQueenName+": "+line, dungeonColour)
+				w.sendColoredLocked(sess, text, dungeonColour)
 			}
 		}
 	}
@@ -40,8 +45,7 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
 	q := w.NPCs[r.queen]
 	if q == nil || q.Dead {
-		w.icetombKitTellLocked(in, "The Red Queen has fallen. The tomb resets.")
-		w.icetombResetRaidLocked(in, b)
+		w.icetombFailQueenLocked(in, b, "The Red Queen has fallen. The tomb resets.")
 		return
 	}
 	route := f.config.Raid.QueenRoute
@@ -81,8 +85,18 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 		// This tick's ordinary AI ran during grace. Start the first hit here;
 		// all subsequent swings, crits and procs follow the regular NPC fight.
 		w.npcFightNPCLocked(b, q, now)
+		if q.Dead {
+			w.icetombFailQueenLocked(in, b, "The Red Queen has fallen. The tomb resets.")
+			return
+		}
+		fallthrough
 	case icetombQueenFight:
 		if now.Before(r.at) {
+			if !now.Before(r.queenPunchAt) {
+				delay := SwingDelay(0) // Attack1, the Queen's unarmed swing.
+				w.broadcastNPCSwingLocked(q, b.ServerID, uint32(delay/time.Millisecond), HashResourceID("Attack1"))
+				r.queenPunchAt = now.Add(delay)
+			}
 			return
 		}
 		w.icetombStopKingLocked(f, b, now)
@@ -107,6 +121,46 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 		f.kit.nextBreath = now.Add(icetombFinalBreathEvery)
 		w.icetombKitTellLocked(in, b.Name+": Enough, I'll take you all down with me instead.")
 	}
+}
+
+func (w *World) icetombFailQueenLocked(in *dungeonInst, b *NPC, line string) {
+	w.icetombKitTellLocked(in, line)
+	d := &w.dungeons.defs[in.def]
+	e := d.Entrance
+	to := GateSpot{World: d.World, X: e.X, Y: e.Y, Z: e.Z, Place: d.Name + " entrance"}
+	for _, p := range w.Players {
+		if p.World != d.World || p.Instance != in.id || p.visitsRaid(in.id) || p.Fallen {
+			continue
+		}
+		if p.respawnPending() {
+			// The normal respawn sends the client the packet that ends its death screen.
+			p.icetombRespawn = in.id
+			continue
+		}
+		if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil && !p.IsDead() {
+			w.gates.due = append(w.gates.due, GateTravel{Sess: sess, P: p, To: to,
+				Spell: "Icetomb reset", Facing: e.Facing, HasFacing: true})
+		}
+	}
+	w.icetombResetRaidLocked(in, b)
+}
+
+// TakeIcetombRespawn returns a failed Queen phase's destination for this death.
+func (w *World) TakeIcetombRespawn(id EntityID) (GateSpot, float32, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.Players[id]
+	if p == nil || p.icetombRespawn == 0 {
+		return GateSpot{}, 0, false
+	}
+	in := w.dungeons.insts[p.icetombRespawn]
+	p.icetombRespawn = 0
+	if in == nil || p.Instance != in.id {
+		return GateSpot{}, 0, false
+	}
+	d := &w.dungeons.defs[in.def]
+	e := d.Entrance
+	return GateSpot{World: d.World, X: e.X, Y: e.Y, Z: e.Z, Place: d.Name + " entrance"}, e.Facing, true
 }
 
 func (w *World) icetombQueenLocked(n *NPC) *icetombRaidFight {

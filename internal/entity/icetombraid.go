@@ -120,24 +120,25 @@ type icetombMarch struct {
 }
 
 type icetombRaidFight struct {
-	breathTarget   EntityID
-	breathViewers  map[*session.Session]struct{}
-	stage          icetombRaidPhase
+	breathTarget  EntityID
+	breathViewers map[*session.Session]struct{}
+	stage         icetombRaidPhase
+	adds          []EntityID
+	waves         int
+	stacks        int
+	queen         EntityID
+	ramp          EntityID
+	rampArt       EntityID
+	routeNext     int
+	at            time.Time
+	tank          EntityID
+	swords        [icetombRooms]icetombSword
+	claimed       map[uint32]icetombRoom
+	marks         []icetombMark
+
 	marches        []icetombMarch
 	nextMarchAt    time.Time
 	nextMarchRoute int
-	adds           []EntityID
-	waves          int
-	stacks         int
-	queen          EntityID
-	ramp           EntityID
-	rampArt        EntityID
-	routeNext      int
-	at             time.Time
-	tank           EntityID
-	swords         [icetombRooms]icetombSword
-	claimed        map[uint32]icetombRoom
-	marks          []icetombMark
 }
 
 func (f *icetombRaidFight) holds() bool {

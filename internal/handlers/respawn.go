@@ -49,13 +49,19 @@ func (h *CharacterHandler) respawnPlayer(sess *session.Session, p *entity.Player
 			placed.Name, at.Place, placed.X, placed.Y, placed.Z, placed.World, worldChanged, placed.HP, placed.MaxHP, n)
 		return
 	}
-	if hx, hy, hz, hw, via, found := homeOf(gw, sess, p.ServerID); !found {
+	place := gw.PlaceRespawn
+	if at, facing, ok := gw.TakeIcetombRespawn(p.ServerID); ok {
+		x, y, z, world, where = at.X, at.Y, at.Z, at.World, at.Place
+		place = func(id entity.EntityID, x, y, z float32, world uint8) (entity.Player, bool, bool) {
+			return gw.PlaceFacing(id, x, y, z, world, facing)
+		}
+	} else if hx, hy, hz, hw, via, found := homeOf(gw, sess, p.ServerID); !found {
 		log.Printf("Respawn: no home for '%s'; it respawns where it died", snap.Name)
 	} else {
 		x, y, z, world, where = hx, hy, hz, hw, via
 	}
 
-	placed, worldChanged, ok := gw.PlaceRespawn(p.ServerID, x, y, z, world)
+	placed, worldChanged, ok := place(p.ServerID, x, y, z, world)
 	if !ok {
 		return
 	}

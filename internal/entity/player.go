@@ -118,7 +118,8 @@ type Player struct {
 	// DiedAt is when the player last died (0x005E went out), zero while
 	// alive. It stays set until respawn.go brings the player back, so a
 	// death is told once and nothing heals or hits the corpse meanwhile.
-	DiedAt time.Time
+	DiedAt         time.Time
+	icetombRespawn uint32 // the instance entrance to use after a failed Queen phase
 
 	// Power
 	Power, MaxPower int

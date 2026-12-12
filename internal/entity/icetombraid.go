@@ -128,6 +128,7 @@ type icetombRaidFight struct {
 	waves         int
 	stacks        int
 	queen         EntityID
+	queenPunchAt  time.Time
 	ramp          EntityID
 	rampArt       EntityID
 	routeNext     int
@@ -418,7 +419,7 @@ func (w *World) icetombShieldBreakLocked(in *dungeonInst, king *NPC, now time.Ti
 	}
 	king.chase = chaseState{}
 	w.icetombStopKingLocked(f, king, now)
-	w.icetombKitTellLocked(in, king.Name+": You are strong, but you won't get the Red Queen from me.")
+	w.icetombRaidLineLocked(in, king.Name, "Enough, I'll take your precious queen down myself")
 }
 
 func (w *World) icetombClearRaidLocked(in *dungeonInst) {
@@ -438,7 +439,7 @@ func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 	w.icetombClearRaidLocked(in)
 	// Outstanding transactional returns retain their reservation even after a wipe.
 	r.stage, r.waves, r.stacks, r.routeNext, r.tank = icetombOpening, 0, 0, 0, 0
-	r.claimed, r.marks, r.at = nil, nil, time.Time{}
+	r.claimed, r.marks, r.at, r.queenPunchAt = nil, nil, time.Time{}, time.Time{}
 	f.started, f.homeBy = false, time.Time{}
 	w.icetombStopKingLocked(f, b, time.Time{})
 	w.giveUpLocked(b)
@@ -452,6 +453,7 @@ func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 	w.icetombSealRampLocked(in)
 	if q := w.NPCs[r.queen]; q != nil {
 		q.Dead, q.Effects, q.HP = false, nil, q.MaxHP
+		q.Facing = q.SpawnFacing
 		w.wakeNPCLocked(q)
 	}
 }
@@ -475,7 +477,11 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 
 	living := w.raidPlayersLocked(b.World, in.id)
 	if len(living) == 0 {
-		w.icetombResetRaidLocked(in, b)
+		if r.stage >= icetombWalkToSeal && r.stage <= icetombQueenFight {
+			w.icetombFailQueenLocked(in, b, "The raid has fallen. The tomb resets.")
+		} else {
+			w.icetombResetRaidLocked(in, b)
+		}
 		return
 	}
 	w.icetombUpdateSwordsLocked(f, living)

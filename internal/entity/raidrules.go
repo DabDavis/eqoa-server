@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/protocol"
@@ -26,7 +27,7 @@ import (
 // fighting it at that moment, for that fight: the creature's corpse offers it its rolls
 // and the master looter's list names it, wherever it stands. The claim ends when that
 // creature dies (its kill takes it), or leaves the fight alive (leashed or won: no one on
-// its hate list), or goes; a kick out of a fight claims nothing.
+// its hate list for raidFightGrace), or goes; a kick out of a fight claims nothing.
 
 // LootRule is a raid's loot rule.
 type LootRule uint8
@@ -215,17 +216,34 @@ func (w *World) takeRaidClaimsLocked(npc *NPC) []raidClaim {
 	return c
 }
 
-// sweepRaidClaimsLocked forgets the claims on a creature that left its fight alive
-// (nothing on its hate list), died uncredited, or went. Must be called with the lock
+// raidFightGrace is how long a creature's hate list must stay empty before its fight
+// counts as over for the claims and the fallen marks (ours). A creature drops its whole
+// list for a moment when its enemy lies dead (systems.go) and takes the next player in
+// reach at once: Heirloom, 07:14:47 UTC 2026-12-12, Bertoxxulous killed the last of the
+// raid on his list, was empty for a tick and attacked the next by proximity; the sweep
+// took that tick for the fight's end and forgot every mark, so five members who died
+// earlier and were set down at their binds had no seat at his kill 14 s later.
+const raidFightGrace = 60 * time.Second
+
+// sweepRaidClaimsLocked forgets the claims and marks on a creature that left its fight
+// alive (nothing on its hate list, and nothing added to it for raidFightGrace), died
+// uncredited, or went. Must be called with the lock held.
+func (w *World) sweepRaidClaimsLocked() { w.sweepRaidClaimsAtLocked(time.Now()) }
+
+// sweepRaidClaimsAtLocked is sweepRaidClaimsLocked at now. Must be called with the lock
 // held.
-func (w *World) sweepRaidClaimsLocked() {
+func (w *World) sweepRaidClaimsAtLocked(now time.Time) {
+	over := func(id EntityID) bool {
+		npc := w.NPCs[id]
+		return npc == nil || npc.Dead || len(npc.Threats) == 0 && now.Sub(npc.LastCombat) >= raidFightGrace
+	}
 	for id := range w.raids.claims {
-		if npc := w.NPCs[id]; npc == nil || npc.Dead || len(npc.Threats) == 0 {
+		if over(id) {
 			delete(w.raids.claims, id)
 		}
 	}
 	for id := range w.raids.fallen {
-		if npc := w.NPCs[id]; npc == nil || npc.Dead || len(npc.Threats) == 0 {
+		if over(id) {
 			delete(w.raids.fallen, id) // its fight over: fallen.go
 		}
 	}

@@ -30,7 +30,8 @@ import "log"
 //
 // A mark is lost when its member logs out (its entity id is no longer a player, and a
 // login is a new one), leaves the group (it is no member at the kill), or the creature
-// leaves its fight alive (no one on its hate list: sweepRaidClaimsLocked), dies (its kill
+// leaves its fight alive (no one on its hate list for raidFightGrace: sweepRaidClaimsLocked;
+// a moment's empty list while it turns to its next enemy keeps them), dies (its kill
 // takes the marks) or goes.
 
 // markFallenLocked marks p's death on every creature its group fights near the body (the

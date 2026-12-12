@@ -102,12 +102,56 @@ func TestARaidMemberDeadInTheFightSharesTheKill(t *testing.T) {
 	release(1)
 	r.w.mu.Lock()
 	second.Threats, second.CurrentEnemy = nil, 0 // it leaves its fight alive
-	r.w.sweepRaidClaimsLocked()
+	r.w.sweepRaidClaimsAtLocked(second.LastCombat.Add(raidFightGrace))
 	r.w.addThreatLocked(second, r.p[0].ServerID, 10) // pulled again
 	r.w.mu.Unlock()
 	k = kill(second)
 	if got := seatNames(k.Raid.Seats); strings.Contains(got, "Bob") {
 		t.Errorf("a death in a fight that ended still seats Bob: %s", got)
+	}
+}
+
+// Heirloom, 2026-12-12 (raidrules.go's raidFightGrace): Bertoxxulous killed the last raider
+// on his hate list, his list was empty for a tick (systems.go drops it all when its enemy
+// lies dead) and he took the next player in reach at once. The sweep took that tick for
+// the fight's end and forgot the marks, so the raiders who had died and been set down at
+// their binds had no seat at his kill. A moment's empty list keeps the marks and the claims;
+// one past raidFightGrace forgets them.
+func TestAFallenMarkOutlastsAMomentsEmptyHateList(t *testing.T) {
+	r := newRaidRig(t, 6, 50)
+	r.form(6)
+	r.w.RaidLootRule(r.sess[0], "needgreed")
+	var heard []KillCredit
+	r.w.OnKill(func(k KillCredit) { heard = append(heard, k) })
+
+	boss := r.fight(9800, 0)
+	r.w.RaidKick(r.sess[0], "Fay", 0) // a claim on the boss too
+	now := time.Now()
+	r.w.mu.Lock()
+	r.w.playerDiedLocked(r.sess[1], r.p[1], now) // Bob dies in the fight
+	p := r.p[1]
+	p.DiedAt, p.HP = time.Time{}, p.MaxHP // and is set down at his bind far off
+	p.World, p.X, p.Z = 1, 24000, 9000
+	boss.Threats, boss.CurrentEnemy = nil, 0 // its enemy lies dead: its list dropped for a tick
+	r.w.sweepRaidClaimsAtLocked(now.Add(time.Second))
+	marks, claims := len(r.w.raids.fallen[boss.ServerID]), len(r.w.raids.claims[boss.ServerID])
+	r.w.addThreatLocked(boss, r.p[0].ServerID, 10) // the next in reach, at once
+	r.w.mu.Unlock()
+	if marks != 1 || claims != 1 {
+		t.Fatalf("a moment's empty hate list: %d marks, %d claims; want 1 and 1", marks, claims)
+	}
+
+	r.w.mu.Lock()
+	boss.Threats, boss.CurrentEnemy = nil, 0
+	r.w.killNPC(boss)
+	r.w.creditKillLocked(r.sess[0], r.p[0], boss)
+	r.w.mu.Unlock()
+	if len(heard) == 0 || heard[len(heard)-1].Raid == nil {
+		t.Fatal("no raid kill")
+	}
+	got := seatNames(heard[len(heard)-1].Raid.Seats)
+	if !strings.Contains(got, "Bob") || !strings.Contains(got, "Fay") {
+		t.Errorf("the boss's seats: %s; want Bob (died, at his bind) and Fay (kicked)", got)
 	}
 }
 

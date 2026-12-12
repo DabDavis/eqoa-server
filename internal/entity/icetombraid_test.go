@@ -80,7 +80,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 	}
 	w.stepIcetombLocked(in, r.now.Add(2*time.Second))
 	if b.HP != b.MaxHP || f.raid.stage != icetombOpening || len(f.raid.adds) != 0 ||
-		f.raid.stacks != 0 || f.blockers[0] == 0 || f.blockers[1] == 0 || f.raid.ramp == 0 || f.iceBlock != 0 {
+		f.raid.stacks != 0 || f.blockers[0] == 0 || f.blockers[1] == 0 || len(f.raid.ramp) == 0 || f.iceBlock != 0 {
 		t.Fatal("wipe did not restore the encounter")
 	}
 }
@@ -372,10 +372,16 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb
 	p := r.ps[0]
-	ramp, art := w.NPCs[f.raid.ramp], w.NPCs[f.raid.rampArt]
-	if ramp == nil || !ramp.NoSelect || uint32(ramp.ModelID) != BlockerBody || ramp.Size != 3.8 {
-		t.Fatalf("ramp collision lost its full width: %+v", ramp)
+	art := w.NPCs[f.raid.rampArt]
+	if len(f.raid.ramp) != 2 {
+		t.Fatalf("ramp seal has %d cubes, want 2", len(f.raid.ramp))
 	}
+	for _, id := range f.raid.ramp {
+		if n := w.NPCs[id]; n == nil || !n.NoSelect || uint32(n.ModelID) != BlockerBody || n.Size != 2.5 {
+			t.Fatalf("ramp collision is not fitted to the rails: %+v", n)
+		}
+	}
+	ramp := w.NPCs[f.raid.ramp[0]]
 	if art == nil || uint32(art.ModelID) != 0xE7FA3601 || art.Size != 1 || !art.NoSelect {
 		t.Fatalf("ramp does not use the low floor seal art: %+v", art)
 	}
@@ -400,13 +406,13 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 			t.Fatalf("room %d gave a relic before it opened", room)
 		}
 	}
-	for _, x := range []float32{8909, 8916, 8923} {
+	for _, x := range []float32{8911, 8916, 8921.5} {
 		if _, hit := w.blockerBetweenLocked(p, b.World, x, 56, 4037, x, 52, 4056, r.now); !hit {
 			t.Fatalf("ramp move at %.1f was not stopped", x)
 		}
 	}
 	w.icetombBreakRampLocked(in)
-	if w.NPCs[ramp.ServerID] != nil || w.NPCs[art.ServerID] != nil {
+	if w.NPCs[ramp.ServerID] != nil || w.NPCs[art.ServerID] != nil || len(f.raid.ramp) != 0 {
 		t.Fatal("breaking the ramp seal left collision or art in the passage")
 	}
 	if _, hit := w.blockerBetweenLocked(p, b.World, 8916, 56, 4037, 8916, 52, 4056, r.now); hit {
@@ -487,7 +493,7 @@ func TestIcetombRaidOversizedConcurrentHitsAndCleanWin(t *testing.T) {
 	w.killNPC(b)
 	w.stepIcetombLocked(a, r.now)
 	if !a.encounterDone() || w.NPCs[target] != nil || f.iceBlock != 0 || len(f.raid.adds) != 0 ||
-		other.encounterDone() || w.NPCs[other.icetomb.raid.ramp] == nil {
+		other.encounterDone() || w.NPCs[other.icetomb.raid.ramp[0]] == nil {
 		t.Fatal("winning did not clear the pull, or removed actors in another copy")
 	}
 }
@@ -553,5 +559,59 @@ func TestIcetombRaidExitReturnsOnlyTheLeavingPlayersSword(t *testing.T) {
 	if !w.FinishIcetombClaim(claim, 103) || block.HP != 125 ||
 		f.raid.swords[1].item != 102 {
 		t.Fatal("replacement changed the ice's remaining HP or affected the other sword")
+	}
+}
+
+// The stairwell seal stops at the start of the path down, and closes the far
+// end, so neither the deck before the ramp holds an invisible wall nor a jump
+// over the end rail drops into the stairwell before the seal breaks.
+func TestIcetombRaidRampSealFitsTheStairwell(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f, p := r.w, in.icetomb, r.ps[0]
+	deck := float32(55.906)
+	blocked := func(x0, y0, z0, x1, y1, z1 float32) bool {
+		_, hit := w.blockerBetweenLocked(p, b.World, x0, y0, z0, x1, y1, z1, r.now)
+		return hit || w.icetombSealBetweenLocked(f, [3]float32{x0, y0, z0}, x1, y1, z1) != 0
+	}
+	// The deck: up to the lip, beside the side rails and behind the end rail.
+	for _, m := range [][6]float32{
+		{8916, deck, 4030, 8916, deck, 4044.5},   // walking up to the lip
+		{8900, deck, 4040, 8932, deck, 4040},     // across the deck in front of the lip
+		{8905, deck, 4040, 8905, deck, 4070},     // along the west rail, outside it
+		{8927.5, deck, 4040, 8927.5, deck, 4070}, // along the east rail, outside it
+		{8900, deck, 4066, 8932, deck, 4066},     // along the end rail, behind it
+	} {
+		if blocked(m[0], m[1], m[2], m[3], m[4], m[5]) {
+			t.Fatalf("an invisible wall stops %v on the open deck", m)
+		}
+	}
+	// Into the stairwell: down the path, and a jump over the end rail landing
+	// short of it, at it, and along it.
+	jump := deck + JumpTop
+	for _, m := range [][6]float32{
+		{8916, deck, 4040, 8916, 52.2, 4050},
+		{8916, jump, 4066, 8916, 50, 4062},
+		{8911, jump, 4066, 8911, 47, 4063},
+		{8921.5, jump, 4066, 8921.5, 47, 4063},
+		{8916, jump, 4066, 8916, 44, 4060},
+		{8916, deck + FroglokJumpTop, 4066, 8916, 44, 4060},
+	} {
+		if !blocked(m[0], m[1], m[2], m[3], m[4], m[5]) {
+			t.Fatalf("%v reaches the stairwell through the seal", m)
+		}
+	}
+	for _, id := range f.raid.ramp {
+		n := w.NPCs[id]
+		h := n.Size * blockerHalf
+		if top := n.Y + h; top < deck+FroglokJumpTop+mcMiddle+1 {
+			t.Fatalf("seal cube top %.2f can be jumped over", top)
+		}
+		if n.X-h < icetombRampOpening[0] || n.X+h > icetombRampOpening[2] || n.Z-h < icetombRampOpening[1] || n.Z+h > icetombRampOpening[3] {
+			t.Fatalf("seal cube at (%.2f, %.2f) half %.2f reaches past the rails", n.X, n.Z, h)
+		}
+	}
+	w.icetombBreakRampLocked(in)
+	if blocked(8916, jump, 4066, 8916, 44, 4060) || blocked(8916, deck, 4040, 8916, 52.2, 4050) {
+		t.Fatal("the stairwell stays closed after its seal breaks")
 	}
 }

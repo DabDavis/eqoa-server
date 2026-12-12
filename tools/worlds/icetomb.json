@@ -53,6 +53,7 @@
           "ramp_seal": [8916, 56, 4049],
           "ramp_seal_scale": 3.8,
           "ramp_seal_art": {"model": 3891934721, "position": [8916.25, 55.96875, 4054.25], "scale": 1},
+          "ramp_opening": [8910, 4045, 8922.5, 4063.5],
           "sacrifice_model": 1430376407,
           "corner_model": 1266464368,
           "sacrifice_hp": 30000,

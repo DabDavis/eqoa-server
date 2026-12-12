@@ -140,7 +140,7 @@ func TestIcetombQueenFailureReturnsParty(t *testing.T) {
 					t.Fatal("the respawn override was used twice")
 				}
 			}
-			if f.started || f.raid.stage != icetombOpening || f.raid.ramp == 0 ||
+			if f.started || f.raid.stage != icetombOpening || len(f.raid.ramp) == 0 ||
 				king.HP != king.MaxHP || queen.Dead || queen.HP != queen.MaxHP {
 				t.Fatal("the encounter did not reset after the failure")
 			}

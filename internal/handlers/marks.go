@@ -137,6 +137,7 @@ type marksBox struct {
 	speaker string
 	opts    []int
 	zones   []database.HotZone
+	page    int // a paged list's page (the guise box)
 }
 
 // NewHeirloomMarks is the marks over db; its worker starts with Start.

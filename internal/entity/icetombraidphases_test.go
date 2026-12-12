@@ -205,10 +205,10 @@ func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	w.icetombArriveAtThroneLocked(in, b, r.now)
 	w.NPCs[f.iceBlock].HP = 1700
 	f.raid.claimed = map[uint32]icetombRoom{r.ps[0].CharServerID: icetombWest}
-	w.icetombMarchLocked(in, b, r.now.Add(3*time.Second))
+	w.icetombMarchLocked(in, b, r.now.Add(5*time.Second))
 	f.raid.marches[1].next = 2
 	w.killNPC(w.NPCs[f.raid.marches[0].id])
-	captured := r.now.Add(3 * time.Second)
+	captured := r.now.Add(6 * time.Second)
 	kept := w.KeepDungeons(captured)
 	resume := newDungeons(t, 0).w
 	d := fullNamedKingRecipe(t)
@@ -217,13 +217,37 @@ func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	resume.DungeonsResumed(captured.Add(5 * time.Second))
 	copy := resume.dungeons.insts[in.id].icetomb
 	if copy.raid.stage != icetombShieldEast || copy.raid.stacks != 3 || copy.raid.waves != 3 ||
-		!copy.raid.marches[1].endsAt.Equal(r.now.Add(34*time.Second)) ||
-		!copy.raid.marches[2].spawnAt.Equal(r.now.Add(11*time.Second)) || !resume.NPCs[copy.boss].NoSelect ||
+		len(copy.raid.marches) != 1 || !copy.raid.marches[0].endsAt.Equal(r.now.Add(36*time.Second)) ||
+		!copy.raid.nextMarchAt.Equal(r.now.Add(15*time.Second)) || copy.raid.nextMarchRoute != 2 ||
+		!resume.NPCs[copy.boss].NoSelect ||
 		resume.NPCs[copy.iceBlock] == nil || resume.NPCs[copy.iceBlock].NoSelect ||
 		resume.NPCs[copy.iceBlock].HP != 1700 ||
-		copy.raid.swords[0].char != 0 || copy.raid.marches[0].id != 0 || copy.raid.marches[1].next != 2 ||
+		copy.raid.swords[0].char != 0 || copy.raid.marches[0].route != 1 || copy.raid.marches[0].next != 2 ||
 		copy.iceBlock == 0 || copy.blockers[0] != 0 || copy.blockers[1] != 0 {
 		t.Fatal("keep restored the wrong gate, sword or march state")
+	}
+
+	// A keep from the old stagger used a slot for each route.
+	legacy := kept.Insts[0].Icetomb.Raid
+	legacy.Walkers[1] = &legacy.Marches[0]
+	legacy.MarchSpawn[2] = captured.Add(time.Second)
+	legacy.MarchSpawn[3] = captured.Add(4 * time.Second)
+	legacy.Marches, legacy.NextMarchAt, legacy.NextMarchRoute = nil, time.Time{}, 0
+	resume = newDungeons(t, 0).w
+	resume.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{})
+	resume.RestoreDungeons(kept)
+	resume.DungeonsResumed(captured.Add(5 * time.Second))
+	restored := resume.dungeons.insts[in.id]
+	raid := restored.icetomb.raid
+	nextAt := captured.Add(6 * time.Second)
+	if len(raid.marches) != 1 || raid.marches[0].route != 1 || raid.marches[0].next != 2 ||
+		!raid.nextMarchAt.Equal(nextAt) || raid.nextMarchRoute != 2 {
+		t.Fatal("legacy keep lost its active walker or next route")
+	}
+	resume.icetombMarchLocked(restored, resume.NPCs[restored.icetomb.boss], nextAt)
+	if len(raid.marches) != 2 || raid.marches[1].route != 2 || raid.nextMarchRoute != 3 ||
+		!raid.nextMarchAt.Equal(nextAt.Add(5*time.Second)) {
+		t.Fatal("legacy keep did not continue at the new cadence")
 	}
 }
 

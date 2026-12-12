@@ -114,9 +114,11 @@ func ReachFlagFor(r, size float32) uint16 {
 	return 0
 }
 
-// reachFlag is the creature's reach bit: its body's, none for a body the
-// server does not know.
+// reachFlag is the creature's reach bit: its override, its body's, or none.
 func (n *NPC) reachFlag() uint16 {
+	if n.reachOverride != 0 {
+		return n.reachOverride
+	}
 	r, ok := ModelRadius(uint32(n.ModelID))
 	if !ok {
 		return 0

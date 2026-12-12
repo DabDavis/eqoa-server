@@ -105,7 +105,7 @@ func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
 	}
 	m.next = len(f.config.Raid.Walkers[0])
 	add.X, add.Y, add.Z = b.SpawnX, b.SpawnY, b.SpawnZ
-	w.icetombMarchLocked(in, b, r.now.Add(icetombMarchStagger))
+	w.icetombMarchLocked(in, b, r.now.Add(icetombMarchInterval))
 	kill := w.NPCs[f.raid.marches[1].id]
 	w.killNPC(kill)
 	w.icetombMarchLocked(in, b, r.now.Add(icetombMarchDuration-time.Millisecond))
@@ -121,6 +121,35 @@ func TestIcetombRaidSacrificeAwardOnce(t *testing.T) {
 	if f.raid.stacks != 1 || w.icetombStackedLocked(b, 1000) != 1050 ||
 		w.npcTakesLocked(b, 1000, r.now) != 950 {
 		t.Fatal("a march cleanup paid a stack or a stack did not affect damage")
+	}
+}
+
+func TestIcetombRaidSacrificesRepeatUntilShatter(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, f := r.w, in.icetomb
+	for _, phase := range []icetombRaidPhase{icetombReturnWest, icetombReturnEast} {
+		start := r.now
+		f.raid.stage = phase
+		w.icetombArriveAtThroneLocked(in, b, start)
+		for i := 1; i < 6; i++ {
+			at := start.Add(time.Duration(i) * 5 * time.Second)
+			w.icetombMarchLocked(in, b, at.Add(-time.Millisecond))
+			if len(f.raid.marches) != i {
+				t.Fatalf("phase %d spawned early before sacrifice %d", phase, i+1)
+			}
+			w.icetombMarchLocked(in, b, at)
+			if len(f.raid.marches) != i+1 || f.raid.marches[i].route != i%4 {
+				t.Fatalf("phase %d failed to spawn sacrifice %d on schedule and route", phase, i+1)
+			}
+		}
+		shatter := start.Add(30 * time.Second)
+		w.icetombShieldBreakLocked(in, b, shatter)
+		w.icetombMarchLocked(in, b, shatter)
+		w.icetombMarchLocked(in, b, shatter.Add(time.Minute))
+		if len(f.raid.marches) != 0 || !f.raid.nextMarchAt.IsZero() {
+			t.Fatalf("phase %d left a sacrifice spawn after the shield broke", phase)
+		}
+		r.now = shatter.Add(2 * time.Minute)
 	}
 }
 
@@ -170,6 +199,9 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 	if block == nil || block.NoSelect || block.NPCType&0x80 != 0 || !b.NoSelect {
 		t.Fatal("the Ice Block should replace the King as the attack target")
 	}
+	if got := SerializeNPCUpdate(1, block)[147]; got != byte(ReachHuge>>8) {
+		t.Fatalf("Ice Block reach in the client update = %#x, want %#x", got, ReachHuge>>8)
+	}
 	if engage(0, b, single) {
 		t.Fatal("normal auto-attack accepted the encased King")
 	}
@@ -184,7 +216,7 @@ func TestIcetombRaidRelicProcsOnTheIceBlock(t *testing.T) {
 	p.Gear.WeaponTwoHanded = true
 	p.Z += 40
 	fire(0, block, single, 1) // out of reach
-	p.Z -= 40
+	p.X, p.Y, p.Z = block.X, block.Y, block.Z+9
 	fire(0, block, Swing{Kind: 8, Delay: 3500 * time.Millisecond, Reach: 30}, 1)
 	if block.HP != 1925 {
 		t.Fatalf("an invalid strike damaged the ice: %d HP left", block.HP)
@@ -274,31 +306,31 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	// the equip time, and run straight at Spirit of Wolf speed to melee reach.
 	chest := w.NPCs[f.chests[icetombWest]]
 	const sowSpeed = 11.483333
-	run := time.Duration(float64(distXZ(chest.X, chest.Z, block.X, block.Z)-InteractRange-meleeReach) / sowSpeed * float64(time.Second))
+	reach := meleeReach + npcReachExtra(block)
+	run := time.Duration(float64(distXZ(chest.X, chest.Z, block.X, block.Z)-InteractRange-reach) / sowSpeed * float64(time.Second))
 	const fastestTwoHandedSwing = 1
 	damage := icetombRelicMindDamage(fastestTwoHandedSwing, 1)
 	rounds := (block.MaxHP + damage - 1) / damage
 	breakAt := run + time.Duration(rounds-1)*SwingDelay(fastestTwoHandedSwing) + swingHits(fastestTwoHandedSwing)[0]
-	if breakAt <= 29*time.Second {
+	if breakAt <= 31*time.Second {
 		t.Fatalf("a solo bearer with SoW can break the west block at %v before two sacrifices arrive", breakAt)
 	}
 	t.Logf("earliest solo west shatter with SoW: %v before adding chest and equip interaction time", breakAt)
-	var walkers [4]*NPC
-	var positions [4][3]float32
-	for elapsed := time.Duration(0); elapsed <= 35*time.Second; elapsed += 100 * time.Millisecond {
+	var walkers [6]*NPC
+	var positions [6][3]float32
+	for elapsed := time.Duration(0); elapsed <= 51*time.Second; elapsed += 100 * time.Millisecond {
 		w.icetombMarchLocked(in, b, r.now.Add(elapsed))
-		for i, march := range f.raid.marches {
-			spawn := time.Duration(i) * 3 * time.Second
+		for i, n := range walkers {
+			spawn := time.Duration(i) * 5 * time.Second
 			if elapsed == spawn {
-				n := w.NPCs[march.id]
-				if n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
+				march := f.raid.marches[len(f.raid.marches)-1]
+				n = w.NPCs[march.id]
+				if march.route != i%len(config.Walkers) || n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
 					t.Fatalf("route %d did not spawn a mini Snowgrin with 30,000 HP in the water at %v", i, elapsed)
 				}
 				walkers[i], positions[i] = n, [3]float32{n.X, n.Y, n.Z}
-			} else if elapsed < spawn && march.id != 0 {
-				t.Fatalf("route %d spawned early at %v", i, elapsed)
 			}
-			if n := walkers[i]; n != nil {
+			if n != nil {
 				from := positions[i]
 				// Test the horizontal crossing above a stair's riser, after
 				// verifying that the floor change fits one walking step.
@@ -313,10 +345,10 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 			}
 		}
 	}
-	if f.raid.stacks != 4 {
-		t.Fatalf("the four routes paid %d stacks", f.raid.stacks)
+	if f.raid.stacks != len(walkers) {
+		t.Fatalf("the first %d sacrifices paid %d stacks", len(walkers), f.raid.stacks)
 	}
-	t.Log("all four sacrifices followed their baked routes and reached the altar at 26, 29, 32 and 35 seconds")
+	t.Log("six sacrifices followed the four baked routes and reached the altar at 26, 31, 36, 41, 46 and 51 seconds")
 
 	next := 0
 	var done bool

@@ -104,7 +104,7 @@ const (
 	icetombStackPercent  = 5
 	icetombMaxStacks     = 8
 	icetombMarchDuration = 26 * time.Second
-	icetombMarchStagger  = 3 * time.Second
+	icetombMarchInterval = 5 * time.Second
 	icetombSacrificeSize = 0.55
 	icetombHealGraceTime = 3 * time.Second
 	icetombQueenTime     = 60 * time.Second
@@ -113,29 +113,31 @@ const (
 var icetombCornerMilestones = [...]int{60, 50, 40}
 
 type icetombMarch struct {
-	id      EntityID
-	next    int
-	spawnAt time.Time
-	endsAt  time.Time
+	id     EntityID
+	route  int
+	next   int
+	endsAt time.Time
 }
 
 type icetombRaidFight struct {
-	breathTarget  EntityID
-	breathViewers map[*session.Session]struct{}
-	stage         icetombRaidPhase
-	marches       [4]icetombMarch
-	adds          []EntityID
-	waves         int
-	stacks        int
-	queen         EntityID
-	ramp          EntityID
-	rampArt       EntityID
-	routeNext     int
-	at            time.Time
-	tank          EntityID
-	swords        [icetombRooms]icetombSword
-	claimed       map[uint32]icetombRoom
-	marks         []icetombMark
+	breathTarget   EntityID
+	breathViewers  map[*session.Session]struct{}
+	stage          icetombRaidPhase
+	marches        []icetombMarch
+	nextMarchAt    time.Time
+	nextMarchRoute int
+	adds           []EntityID
+	waves          int
+	stacks         int
+	queen          EntityID
+	ramp           EntityID
+	rampArt        EntityID
+	routeNext      int
+	at             time.Time
+	tank           EntityID
+	swords         [icetombRooms]icetombSword
+	claimed        map[uint32]icetombRoom
+	marks          []icetombMark
 }
 
 func (f *icetombRaidFight) holds() bool {
@@ -293,10 +295,8 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 	}
 	w.openIcetombDoorLocked(in, room)
 	w.icetombQueenLineLocked(in, line)
-	w.icetombKitTellLocked(in, b.Name+" calls four sacrifices from the water to feed his altar!")
-	for i := range r.marches {
-		r.marches[i].spawnAt = now.Add(time.Duration(i) * icetombMarchStagger)
-	}
+	w.icetombKitTellLocked(in, b.Name+" calls sacrifices from the water to feed his altar!")
+	r.nextMarchAt, r.nextMarchRoute = now, 0
 	w.icetombMarchLocked(in, b, now)
 }
 
@@ -307,19 +307,20 @@ func (w *World) icetombSpawnSacrificeLocked(in *dungeonInst, i int) *NPC {
 
 func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
-	for i := range r.marches {
-		march := &r.marches[i]
-		if !march.spawnAt.IsZero() && !now.Before(march.spawnAt) {
-			n := w.icetombSpawnSacrificeLocked(in, i)
-			n.chaseStepDT(now)
-			*march = icetombMarch{id: n.ServerID, next: 1, endsAt: now.Add(icetombMarchDuration)}
-			continue
-		}
+	if !r.shielded() {
+		return
+	}
+	active := r.marches[:0]
+	for _, march := range r.marches {
 		n := w.NPCs[march.id]
-		if n == nil || n.Dead || n.HP <= 0 {
+		if n == nil {
 			continue
 		}
-		route := f.config.Raid.Walkers[i]
+		if n.Dead || n.HP <= 0 {
+			r.adds = append(r.adds, n.ServerID)
+			continue
+		}
+		route := f.config.Raid.Walkers[march.route]
 		if march.endsAt.IsZero() {
 			// A legacy keep can have a stored position with no arrival time.
 			march.endsAt = now.Add(time.Minute)
@@ -328,15 +329,28 @@ func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {
 		dt := n.chaseStepDT(now)
 		if !w.icetombMarchTowardLocked(n, route, &march.next, remaining, dt) || remaining > 0 ||
 			dist3(n.X, n.Y, n.Z, b.SpawnX, b.SpawnY, b.SpawnZ) > 2 {
+			active = append(active, march)
 			continue
 		}
-		r.marches[i] = icetombMarch{}
 		w.killNPC(n)
 		r.adds = append(r.adds, n.ServerID)
 		r.stacks = min(r.stacks+1, icetombMaxStacks)
 		log.Printf("Icetomb: instance %d: sacrifice %d reached altar, %d stacks", in.id, n.ServerID, r.stacks)
 		w.icetombKitTellLocked(in, fmt.Sprintf("%s absorbs a sacrifice's life force (%d).", b.Name, r.stacks))
 	}
+	r.marches = active
+	if now.Before(r.nextMarchAt) {
+		return
+	}
+	r.adds = slices.DeleteFunc(r.adds, func(id EntityID) bool {
+		return w.NPCs[id] == nil
+	})
+	route := r.nextMarchRoute
+	n := w.icetombSpawnSacrificeLocked(in, route)
+	n.chaseStepDT(now)
+	r.marches = append(r.marches, icetombMarch{id: n.ServerID, route: route, next: 1, endsAt: now.Add(icetombMarchDuration)})
+	r.nextMarchRoute = (route + 1) % len(f.config.Raid.Walkers)
+	r.nextMarchAt = now.Add(icetombMarchInterval)
 }
 
 // Use each route's remaining ground distance to meet its arrival time.
@@ -385,15 +399,16 @@ func (w *World) icetombRouteStepLocked(n *NPC, route [][3]float32, next *int, sp
 
 func (w *World) icetombClearMarchLocked(in *dungeonInst) {
 	r := in.icetomb.raid
-	for i, march := range r.marches {
+	for _, march := range r.marches {
 		if n := w.NPCs[march.id]; n != nil && n.Instance == in.id {
 			if !n.Dead {
 				w.killNPC(n)
 			}
 			r.adds = append(r.adds, n.ServerID)
 		}
-		r.marches[i] = icetombMarch{}
 	}
+	r.marches = nil
+	r.nextMarchAt, r.nextMarchRoute = time.Time{}, 0
 }
 
 func (w *World) icetombShieldBreakLocked(in *dungeonInst, king *NPC, now time.Time) {

@@ -8,6 +8,7 @@ import (
 type keptIcetombRaider struct {
 	NPC    KeptNPC            `json:"npc"`
 	Combat *keptDungeonCombat `json:"combat,omitempty"`
+	Route  int                `json:"route,omitempty"`
 	Next   int                `json:"next,omitempty"`
 	EndsAt time.Time          `json:"ends_at,omitzero"`
 }
@@ -39,28 +40,31 @@ type keptIcetombHazards struct {
 }
 
 type keptIcetombRaid struct {
-	Stage      icetombRaidPhase       `json:"stage"`
-	Stacks     int                    `json:"stacks"`
-	Waves      int                    `json:"waves"`
-	Procs      [icetombRooms]int      `json:"procs,omitzero"` // older keeps recorded one count per sword
-	ShieldHP   int                    `json:"shield_hp,omitempty"`
-	MarchEnds  time.Time              `json:"march_ends,omitzero"`
-	MarchSpawn [4]time.Time           `json:"march_spawn,omitzero"`
-	Claimed    map[uint32]icetombRoom `json:"claimed,omitempty"`
-	Walkers    [4]*keptIcetombRaider  `json:"walkers"`
-	Corners    []keptIcetombRaider    `json:"corners,omitempty"`
-	Hazards    *keptIcetombHazards    `json:"hazards,omitempty"`
-	QueenHeals []keptIcetombHeal      `json:"queen_heals,omitempty"`
-	QueenHP    int                    `json:"queen_hp,omitempty"`
-	At         time.Time              `json:"at,omitzero"`
-	RouteNext  int                    `json:"route_next,omitempty"`
-	TankChar   uint32                 `json:"tank_char,omitempty"`
+	Stage          icetombRaidPhase       `json:"stage"`
+	Stacks         int                    `json:"stacks"`
+	Waves          int                    `json:"waves"`
+	Procs          [icetombRooms]int      `json:"procs,omitzero"` // older keeps recorded one count per sword
+	ShieldHP       int                    `json:"shield_hp,omitempty"`
+	NextMarchAt    time.Time              `json:"next_march_at,omitzero"`
+	NextMarchRoute int                    `json:"next_march_route,omitempty"`
+	Marches        []keptIcetombRaider    `json:"marches,omitempty"`
+	MarchEnds      time.Time              `json:"march_ends,omitzero"`  // legacy common altar time
+	MarchSpawn     [4]time.Time           `json:"march_spawn,omitzero"` // legacy spawn time by route
+	Claimed        map[uint32]icetombRoom `json:"claimed,omitempty"`
+	Walkers        [4]*keptIcetombRaider  `json:"walkers,omitzero"` // legacy one walker per route
+	Corners        []keptIcetombRaider    `json:"corners,omitempty"`
+	Hazards        *keptIcetombHazards    `json:"hazards,omitempty"`
+	QueenHeals     []keptIcetombHeal      `json:"queen_heals,omitempty"`
+	QueenHP        int                    `json:"queen_hp,omitempty"`
+	At             time.Time              `json:"at,omitzero"`
+	RouteNext      int                    `json:"route_next,omitempty"`
+	TankChar       uint32                 `json:"tank_char,omitempty"`
 }
 
 func (w *World) keepIcetombRaidLocked(f *icetombFight, now time.Time) *keptIcetombRaid {
 	r := f.raid
 	k := &keptIcetombRaid{Stage: r.stage, Stacks: r.stacks, Waves: r.waves, Claimed: maps.Clone(r.claimed),
-		At: r.at, RouteNext: r.routeNext}
+		At: r.at, RouteNext: r.routeNext, NextMarchAt: r.nextMarchAt, NextMarchRoute: r.nextMarchRoute}
 	if block := w.NPCs[f.iceBlock]; block != nil {
 		k.ShieldHP = block.HP
 	}
@@ -78,11 +82,10 @@ func (w *World) keepIcetombRaidLocked(f *icetombFight, now time.Time) *keptIceto
 	if p := w.Players[r.tank]; p != nil {
 		k.TankChar = p.CharServerID
 	}
-	for i, m := range r.marches {
-		k.MarchSpawn[i] = m.spawnAt
+	for _, m := range r.marches {
 		if n := w.NPCs[m.id]; n != nil && !n.Dead {
 			if a, ok := w.keptStateLocked(n, now, true); ok {
-				k.Walkers[i] = &keptIcetombRaider{NPC: a, Next: m.next, EndsAt: m.endsAt}
+				k.Marches = append(k.Marches, keptIcetombRaider{NPC: a, Route: m.route, Next: m.next, EndsAt: m.endsAt})
 			}
 		}
 	}
@@ -151,14 +154,28 @@ func (w *World) resumeIcetombRaidLocked(in *dungeonInst, state *keptIcetomb, ids
 			}
 			block.HP = min(block.MaxHP, max(1, remaining))
 		}
-		for i, a := range k.Walkers {
-			if a == nil {
-				if at := k.MarchSpawn[i]; !at.IsZero() {
-					r.marches[i].spawnAt = at.Add(pause)
+		marches, nextAt, nextRoute := k.Marches, k.NextMarchAt, k.NextMarchRoute
+		if nextAt.IsZero() {
+			// Continue the old wave from its next pending route, or start a new circuit.
+			for route, at := range k.MarchSpawn {
+				if !at.IsZero() && (nextAt.IsZero() || at.Before(nextAt)) {
+					nextAt, nextRoute = at, route
 				}
-				continue
 			}
-			n := w.icetombSpawnSacrificeLocked(in, i)
+			for route, a := range k.Walkers {
+				if a != nil {
+					march := *a
+					march.Route = route
+					marches = append(marches, march)
+				}
+			}
+		}
+		if !nextAt.IsZero() {
+			r.nextMarchAt = nextAt.Add(pause)
+		}
+		r.nextMarchRoute = nextRoute
+		for _, a := range marches {
+			n := w.icetombSpawnSacrificeLocked(in, a.Route)
 			w.restoreDungeonNPCLocked(n, &a.NPC, nil, true, &NPCsRestored{})
 			endsAt := a.EndsAt
 			if endsAt.IsZero() {
@@ -167,7 +184,7 @@ func (w *World) resumeIcetombRaidLocked(in *dungeonInst, state *keptIcetomb, ids
 			if !endsAt.IsZero() {
 				endsAt = endsAt.Add(pause)
 			}
-			r.marches[i] = icetombMarch{id: n.ServerID, next: a.Next, endsAt: endsAt}
+			r.marches = append(r.marches, icetombMarch{id: n.ServerID, route: a.Route, next: a.Next, endsAt: endsAt})
 		}
 	}
 	for _, a := range k.Corners {

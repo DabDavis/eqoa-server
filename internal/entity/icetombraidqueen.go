@@ -2,13 +2,59 @@ package entity
 
 import (
 	"encoding/binary"
+	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
 const icetombAnnounceTime = 7 * time.Second
+
+// The Queen's line as she stops fighting, and the ward she shows from then on
+// (jibrish, 2026-12-11: "tunare needs RP / a reason to stop fighting ... put up
+// a /aura shell blue wholebody to look like a shield on her when she goes
+// immune - use the pop up text for this").
+const (
+	icetombQueenStepsOut   = "I've weakened him enough, heroes take over!"
+	icetombQueenWardColour = 0x3060FFFF // /aura's blue
+)
+
+// icetombQueenWard is her ward: a blue shell over every piece and the body.
+func icetombQueenWard() PieceAuras {
+	var a PieceAuras
+	shell := database.ItemAura{Kind: database.AuraShell, Color: icetombQueenWardColour}
+	for slot := range AuraPieces {
+		a[slot] = shell
+	}
+	a[AuraBody] = shell
+	return a
+}
+
+// icetombQueenLookLocked dresses the Queen for the fight's stage: her ward
+// once she has stepped out (the final phase), else the recipe's look. Every
+// tick, so a reset and a keep restart come right by themselves.
+func (w *World) icetombQueenLookLocked(in *dungeonInst) {
+	r := in.icetomb.raid
+	q := w.NPCs[r.queen]
+	if q == nil || q.dungeonLook == nil {
+		return
+	}
+	var want PieceAuras
+	if r.stage == icetombFinal {
+		want = icetombQueenWard()
+	} else {
+		for _, a := range w.dungeons.defs[in.def].Scenery {
+			if strings.EqualFold(strings.TrimSpace(a.Name), icetombQueenName) {
+				for slot, aura := range a.Auras {
+					want[slot] = aura
+				}
+			}
+		}
+	}
+	q.dungeonLook.auras = want
+}
 
 func (w *World) icetombQueenLineLocked(in *dungeonInst, line string) {
 	w.icetombRaidLineLocked(in, icetombQueenName, line)
@@ -119,6 +165,9 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 			}
 		}
 		f.kit.nextBreath = now.Add(icetombFinalBreathEvery)
+		// She steps out behind a ward: her reason, over the HUD, then his.
+		w.icetombQueenLineLocked(in, icetombQueenStepsOut)
+		w.icetombQueenLookLocked(in)
 		w.icetombKitTellLocked(in, b.Name+": Enough, I'll take you all down with me instead.")
 	}
 }

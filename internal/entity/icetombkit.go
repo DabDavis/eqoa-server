@@ -355,7 +355,7 @@ func (w *World) icetombPoolsStepLocked(in *dungeonInst, kit *IcetombKit, b *NPC,
 		}
 		for !pl.nextBurn.After(now) && pl.nextBurn.Before(pl.until) {
 			for _, p := range w.raidPlayersLocked(world, in.id) {
-				if distXZ(p.X, p.Z, pl.x, pl.z) <= mythicPoolRadius && math.Abs(float64(p.Y-pl.y)) <= float64(mythicPoolHeight) {
+				if distXZ(p.X, p.Z, pl.x, pl.z) <= pl.reach() && math.Abs(float64(p.Y-pl.y)) <= float64(mythicPoolHeight) {
 					n := icetombKitTaken(max(1, p.MaxHPNow()*mythicPoolPct/100), p.StatNow(stat), kit.ResistBrand)
 					w.mythicHurtPlayerLocked(b, p, w.icetombStackedLocked(b, n), line, now)
 				}

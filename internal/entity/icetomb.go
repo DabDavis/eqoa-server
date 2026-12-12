@@ -488,7 +488,22 @@ func (w *World) icetombRelicHitLocked(p *Player, n *NPC) bool {
 	if in := w.icetombRaidBlockLocked(n); in != nil {
 		hits := swingHits(p.Swing.Kind)
 		if p.RoundHits > 0 && p.RoundHits <= len(hits) {
-			w.icetombRaidStrikeLocked(in, p, n, len(hits), p.RoundStart.Add(hits[p.RoundHits-1]))
+			at := p.RoundStart.Add(hits[p.RoundHits-1])
+			damage := icetombRelicMindDamage(p.Swing.Kind, len(hits))
+			if len(hits) > 1 {
+				w.icetombRaidStrikeLocked(in, p, n, damage, at)
+				return true
+			}
+			// A one-hit round (a priest's, caster's, bard's or rogue's two-handed
+			// swing) lands the relic twice, as the warriors' and knights' double
+			// rounds do (jibrish, 2026-12-11: "weapons need to dual hit"); the
+			// round's damage is the same, split in two.
+			for _, part := range [...]int{damage / 2, damage - damage/2} {
+				if w.icetombRaidBlockLocked(n) == nil || n.HP <= 0 {
+					break
+				}
+				w.icetombRaidStrikeLocked(in, p, n, part, at)
+			}
 		}
 		return true
 	}

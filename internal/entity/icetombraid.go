@@ -100,7 +100,7 @@ const (
 const (
 	icetombWalkLevel     = 52
 	icetombCornerHP      = 20000
-	icetombCornerCrit    = 1100
+	icetombCornerCrit    = 660 // 1,100 less 40% (jibrish, 2026-12-11: "adds hit too hard")
 	icetombStackPercent  = 5
 	icetombMaxStacks     = 8
 	icetombMarchDuration = 26 * time.Second
@@ -110,7 +110,16 @@ const (
 	icetombQueenTime     = 60 * time.Second
 )
 
-var icetombCornerMilestones = [...]int{60, 50, 40}
+// icetombCornerMilestones are the King's hit points (in %) that each call four
+// corner guards: three before the Queen, then every 10% after her and once
+// more at 3% for the final push (jibrish, 2026-12-11).
+var icetombCornerMilestones = [...]int{60, 50, 40, 20, 10, 3}
+
+// icetombCornerDamagePct is the share of the recipe's corner_melee_pct the
+// guards hit with: 40% less (jibrish, 2026-12-11: "adds hit too hard reduce
+// their add damage by like 40%"). Kept in code so it lands with a server swap
+// and no world rebuild.
+const icetombCornerDamagePct = 60
 
 type icetombMarch struct {
 	id     EntityID
@@ -185,14 +194,13 @@ func (w *World) icetombRaidTakesLocked(in *dungeonInst, b *NPC, damage int, now 
 		}
 	case icetombBetween:
 		gate = icetombHP(b, 30)
-		for r.waves < len(icetombCornerMilestones) && b.HP-damage <= icetombHP(b, icetombCornerMilestones[r.waves]) {
-			w.icetombCornerWaveLocked(in, b, icetombCornerMilestones[r.waves], now)
-			r.waves++
-		}
+		w.icetombCornerWavesLocked(in, b, min(damage, b.HP-gate), 30, now)
 		if b.HP-damage <= gate {
 			r.stage = icetombReturnEast
 			r.tank = w.icetombPlayerTankLocked(b)
 		}
+	case icetombFinal:
+		w.icetombCornerWavesLocked(in, b, damage, 0, now)
 	}
 	if r.stage != icetombReturnWest && r.stage != icetombReturnEast {
 		return damage
@@ -203,6 +211,28 @@ func (w *World) icetombRaidTakesLocked(in *dungeonInst, b *NPC, damage int, now 
 	f.homeBy = now.Add(time.Duration(float64(distXZ(b.X, b.Z, b.SpawnX, b.SpawnZ)/b.chaseSpeed())*float64(time.Second)) + mythicRunSpare)
 	w.icetombKitTellLocked(in, b.Name+" retreats to his throne as frost gathers around him!")
 	return max(0, b.HP-gate)
+}
+
+// icetombCornerWavesLocked calls the guards of every milestone this hit
+// crosses above floor (in %). After the Queen (floor 0) a milestone above her
+// 30% that was never called (a keep from before the final waves) is passed
+// over, and so is one crossed by the killing blow.
+func (w *World) icetombCornerWavesLocked(in *dungeonInst, b *NPC, damage, floor int, now time.Time) {
+	r := in.icetomb.raid
+	for r.waves < len(icetombCornerMilestones) && icetombCornerMilestones[r.waves] > floor {
+		pct := icetombCornerMilestones[r.waves]
+		if floor == 0 && pct > 30 {
+			r.waves++
+			continue
+		}
+		if b.HP-damage > icetombHP(b, pct) {
+			return
+		}
+		r.waves++
+		if b.HP-damage > 0 {
+			w.icetombCornerWaveLocked(in, b, pct, now)
+		}
+	}
 }
 
 func (w *World) icetombStopKingLocked(f *icetombFight, b *NPC, now time.Time) {
@@ -486,6 +516,7 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	w.icetombFindQueenLocked(in, b)
+	w.icetombQueenLookLocked(in)
 	if !f.started && b.CurrentEnemy == 0 {
 		return
 	}
@@ -501,6 +532,7 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	w.icetombUpdateSwordsLocked(f, living)
+	w.icetombGuardsHateAllLocked(in)
 	switch r.stage {
 	case icetombReturnWest, icetombReturnEast:
 		w.icetombArriveAtThroneLocked(in, b, now)

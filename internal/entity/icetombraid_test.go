@@ -62,7 +62,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 			continue
 		}
 		_, _, _, hits := npcRound(n)
-		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 1100 || n.tmpl.SpecialEvery != 20 ||
+		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 660 || n.tmpl.SpecialEvery != 20 ||
 			n.CurrentEnemy == 0 || n.X != f.config.Raid.Corners[corners%4][0] || n.Instance != in.id {
 			t.Fatalf("wrong corner guard %d: %v, hits %v", corners, n, hits)
 		}
@@ -309,7 +309,7 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	reach := meleeReach + npcReachExtra(block)
 	run := time.Duration(float64(distXZ(chest.X, chest.Z, block.X, block.Z)-InteractRange-reach) / sowSpeed * float64(time.Second))
 	const fastestTwoHandedSwing = 1
-	damage := icetombRelicMindDamage(fastestTwoHandedSwing, 1)
+	damage := 2 * icetombRelicMindDamage(fastestTwoHandedSwing, 2) // a one-hit round lands twice
 	rounds := (block.MaxHP + damage - 1) / damage
 	breakAt := run + time.Duration(rounds-1)*SwingDelay(fastestTwoHandedSwing) + swingHits(fastestTwoHandedSwing)[0]
 	if breakAt <= 31*time.Second {
@@ -430,8 +430,9 @@ func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 	}
 	mean := float64(n) / 160
 	t.Logf("public balance model: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
-	if mean < 450 || mean > 550 {
-		t.Errorf("corner damage %.1f misses provisional 500 target", mean)
+	// 40% under the first 520 (jibrish, 2026-12-11: "adds hit too hard").
+	if mean < 280 || mean > 345 {
+		t.Errorf("corner damage %.1f misses the 312 target", mean)
 	}
 }
 

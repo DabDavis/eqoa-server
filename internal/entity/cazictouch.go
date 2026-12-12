@@ -4,8 +4,8 @@ import "time"
 
 const (
 	cazicBaseINT        = 150
-	cazicTouchBPPerINT  = 2  // 3% at 150 INT, 0.5% at 25 INT under Transmutive Potion
-	cazicTouchMinimumBP = 20 // 0.2%, even under stacked INT debuffs
+	cazicTouchBaseBP    = 1000 // 10% a swing at his base INT, scaled by his current INT (1.66% at the Transmutive Potion's 25)
+	cazicTouchMinimumBP = 150  // 1.5%, even under stacked INT debuffs
 	cazicTouchRollRange = 10000
 )
 
@@ -16,7 +16,7 @@ func (w *World) cazicTouchOnSwingLocked(npc *NPC, target EntityID, now time.Time
 		return
 	}
 	intel := cazicBaseINT + npc.creatureModsAt(now).Int
-	chance := max(cazicTouchMinimumBP, min(cazicTouchRollRange, intel*cazicTouchBPPerINT))
+	chance := max(cazicTouchMinimumBP, min(cazicTouchRollRange, intel*cazicTouchBaseBP/cazicBaseINT))
 	if bossMomentIntn(cazicTouchRollRange) < chance {
 		w.setHPMomentLocked(npc, npc.tmpl.cazicTouch, now)
 	}

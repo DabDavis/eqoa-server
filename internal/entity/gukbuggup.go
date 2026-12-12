@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
@@ -414,4 +415,75 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 		}
 	}
 	f.hits++
+}
+
+func (w *World) buggupFightingLocked(b *NPC) bool {
+	if b.CopyOf != buggupRow || !b.gukTest {
+		return false
+	}
+	in := w.dungeons.insts[b.Instance]
+	return in != nil && in.buggup != nil && in.buggup.boss == b.ServerID && in.buggup.phase == buggupFighting
+}
+
+// Buggup's own swings hit the primary once, then everyone in reach around
+// him. A positive special is Pactbreaker's Fist instead of a rolled melee hit.
+// Report whether the round against the primary must stop.
+func (w *World) buggupAreaHitLocked(b *NPC, target EntityID, now time.Time, special int) bool {
+	const radius = 10
+	const multiplier = 3
+	place := npcAreaPlace(b, b.X, b.Y, b.Z, false)
+	near := func(x, y, z float32) bool {
+		return inBuggupArena(x, y, z) && dist3(b.X, b.Y, b.Z, x, y, z) <= radius && w.reachesLocked(place, x, y, z)
+	}
+	ids := []EntityID{target}
+	// Resolve the primary first, then nearby actors in a stable order.
+	// A damage shield can kill Buggup before the next hit.
+	for _, id := range w.SpatialIndex.QueryRadius(b.X, b.Z, radius) {
+		if id != target {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids[1:])
+	stop := false
+	for _, id := range slices.Compact(ids) {
+		if b.Dead {
+			return true
+		}
+		p, pet := w.areaRampageTargetLocked(b, id, now)
+		if p == nil && pet == nil {
+			if id == target {
+				return true
+			}
+			continue
+		}
+		owner := p
+		if pet != nil {
+			owner = w.Players[pet.Owner]
+		}
+		if owner != nil && owner.visitsRaid(b.Instance) {
+			if id == target {
+				return true
+			}
+			continue
+		}
+		if id != target {
+			if p != nil && (!w.areaTakesPlayerLocked(b, p) || !near(p.X, p.Y, p.Z)) {
+				continue
+			}
+			if pet != nil && !near(pet.X, pet.Y, pet.Z) {
+				continue
+			}
+		}
+		if special > 0 {
+			w.templateStrikeLandLocked(b, id, now, special*multiplier, specialName(b.tmpl), nil)
+		} else if p != nil {
+			w.npcMeleeOnPlayerLocked(b, p, 100*multiplier, true, now)
+			if id == target {
+				stop = p.IsDead()
+			}
+		} else if w.npcMeleeOnPetLocked(b, pet, 100*multiplier, true, now) && id == target {
+			stop = true
+		}
+	}
+	return stop || b.Dead || b.CurrentEnemy != target
 }

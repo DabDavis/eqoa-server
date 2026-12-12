@@ -287,6 +287,10 @@ func (w *World) critLandSystem(now time.Time) {
 		}
 		// an add's is its creature's of its level, at its share (summon.go)
 		damage := npc.shared(creatureSpecialFigure(c.tmpl, npc.figureLevel()))
+		if w.buggupFightingLocked(npc) {
+			w.buggupAreaHitLocked(npc, c.target, now, damage)
+			continue
+		}
 		w.templateStrikeLandLocked(npc, c.target, now, damage, specialName(c.tmpl), nil)
 	}
 }

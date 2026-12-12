@@ -506,3 +506,73 @@ func TestBuggupPartySeesWholeLaneInCrowd(t *testing.T) {
 		}
 	}
 }
+
+func TestBuggupDirectAreaAttacks(t *testing.T) {
+	r := gukWardRigWithPlayers(t, "heirloom", 5)
+	w := r.w
+	r.group(r.ps[:4]...)
+	in := enterGukWard(t, r, 0)
+	for i := 1; i < 5; i++ {
+		enterGukWard(t, r, i)
+	}
+	b := engageBuggupTest(t, r, in)
+	if w.buggupFightingLocked(b) {
+		t.Fatal("summon phase gained area melee")
+	}
+	f := in.buggup
+	f.waves = len(f.order)
+	w.killNPC(w.NPCs[f.pet])
+	w.stepBuggupLocked(in, r.now)
+	if !w.buggupFightingLocked(b) {
+		t.Fatal("missing direct combat phase")
+	}
+	for i, offset := range []float32{1, -3, 11, 2, 1} {
+		p := r.ps[i]
+		p.HP, p.MaxHP = 5000, 5000
+		w.putAtLocked(p, 14, b.X+offset, b.Y, b.Z)
+	}
+	r.ps[3].raidVisit = in.id
+	target := r.ps[0].ServerID
+	pet := &NPC{ServerID: w.allocFreeIDLocked(), Owner: target, World: b.World, Instance: in.id, X: b.X + 2, Y: b.Y, Z: b.Z, HP: 5000, MaxHP: 5000}
+	w.putNPCLocked(pet)
+	w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+	b.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleeFixed: 100, MeleePct: 100, TakenPct: 100}}
+	check := func(want int) {
+		t.Helper()
+		for i, p := range r.ps {
+			hp := 5000
+			if i < 2 {
+				hp = want
+			}
+			if p.HP != hp {
+				t.Errorf("player %d HP %d, want %d", i, p.HP, hp)
+			}
+		}
+		if pet.HP != want {
+			t.Errorf("pet HP %d, want %d", pet.HP, want)
+		}
+	}
+	swing := func(id EntityID) {
+		b.CurrentEnemy = id
+		b.endRound()
+		w.npcRoundAtLocked(b, id, r.now, func() bool { t.Fatal("also landed single-target hit"); return true })
+	}
+	swing(target)
+	check(4700)
+	r.now = r.now.Add(7 * time.Second)
+	swing(pet.ServerID)
+	check(4400)
+	b.tmpl.Special = "Critical Hit"
+	b.tmpl.SpecialFixed = 200
+	lands, ok := w.templateSpecialHitLocked(b, target, r.now)
+	if !ok || lands.IsZero() {
+		t.Fatal("missing Pactbreaker's Fist windup")
+	}
+	check(4400)
+	w.critLandSystem(lands)
+	check(3800)
+	w.resetBuggupLocked(f, b)
+	if w.buggupFightingLocked(b) {
+		t.Fatal("area melee survived reset")
+	}
+}

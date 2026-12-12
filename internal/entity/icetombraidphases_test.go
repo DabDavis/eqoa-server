@@ -305,7 +305,7 @@ func TestIcetombPlayerOnlyRosterBudget(t *testing.T) {
 			if got := len(w.raidPlayersLocked(b.World, in.id)); got != size || len(w.raidMercsLocked(b.World, in.id)) != 0 {
 				t.Fatalf("entry had %d players, expected %d without mercs", got, size)
 			}
-			total := float64(4 * in.icetomb.config.Raid.SacrificeHP)
+			total := float64(4 * in.icetomb.config.Raid.SacrificeHP * icetombSacrificeHPPct / 100)
 			for _, carrying := range []int{1, 2} {
 				t.Logf("%d players, %d occupied by relics: %.0f raid DPS and %.0f DPS per remaining player after target pickup",
 					size, carrying, total/damageWindow, total/(damageWindow*float64(size-carrying)))

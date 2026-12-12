@@ -71,6 +71,23 @@ func defeatHoptorGuards(t *testing.T, r *dungeonsRig, h *NPC) {
 	}
 }
 
+func TestHoptorSwordAnimation(t *testing.T) {
+	r, _, h, _ := ambushRig(t, "heirloom")
+	h.PrimaryWeapon, h.PrimaryType = 1219963440, 1 // Heirloom row 166014
+	regular := *h
+	regular.gukTest = false
+	if buf := SerializeNPCUpdate(1, h); buf[91] != 2 || buf[92] != 0 {
+		t.Fatalf("test lord's hand types %d/%d, want two-handed slash", buf[91], buf[92])
+	}
+	if SerializeNPCUpdate(1, &regular)[91] != 1 || npcSwingKind(h) != npcSwingKind(&regular) {
+		t.Fatal("changed regular Guk or Hoptor's attack cadence")
+	}
+	r.w.SetNPCSwing(database.NPCSwingRules{ByRow: map[int64]database.NPCSwingRule{int64(hoptorRow): {Primary: 1, Secondary: -1}}})
+	if SerializeNPCUpdate(1, h)[91] != 1 {
+		t.Fatal("Hoptor ignored an explicit swing rule")
+	}
+}
+
 func TestHoptorShadowKnightScalingAndSpells(t *testing.T) {
 	r, _, h, _ := ambushRig(t, "heirloom")
 	w, p := r.w, r.ps[0]
@@ -78,15 +95,21 @@ func TestHoptorShadowKnightScalingAndSpells(t *testing.T) {
 	tap := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityLifetap, Classes: []int{3, 11}}}
 	tap.byClass[3] = []*CastSpell{{Name: "Knight tap", Level: 64}, {Name: "Higher tap", Level: 65}}
 	heal := templateAbility{TemplateAbility: database.TemplateAbility{Kind: database.AbilityHeal, Classes: []int{2, 9}}, pinned: &CastSpell{Name: "Paladin heal"}}
-	h.tmpl = &ClassTemplate{abilities: []templateAbility{tap, heal}}
+	h.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleeFixed: 200}, abilities: []templateAbility{tap, heal}}
 	w.spellHitLocked(p, r.ss[0], h, 1, numberProc)
 	for _, id := range h.tfight.hoptor.guards {
 		g := w.NPCs[id]
 		if g.Level != 64 || g.figures().Level != 64 || g.HP != 100 || g.MaxHP != 100 {
 			t.Fatalf("guard level %d, combat level %d, HP %d/%d", g.Level, g.figures().Level, g.HP, g.MaxHP)
 		}
+		if g.meleeFixed() != 300 || h.meleeFixed() != 200 {
+			t.Fatalf("guard melee %d, lord melee %d, want 300 and 200", g.meleeFixed(), h.meleeFixed())
+		}
 		if w.templateCastLocked(g, 1, p.ServerID, r.now) || !w.templateCastLocked(g, 0, p.ServerID, r.now) || w.npcCasts[len(w.npcCasts)-1].spell != tap.byClass[3][0] {
 			t.Fatal("guard failed to select its level's Shadow Knight lifetap")
+		}
+		if pct := w.npcCasts[len(w.npcCasts)-1].pct; pct != 150 {
+			t.Fatalf("guard lifetap at %d%%, want 150%%", pct)
 		}
 	}
 }

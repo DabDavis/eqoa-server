@@ -75,6 +75,11 @@ func (w *World) applyNPCSwingLocked(n *NPC) {
 // handTypes is what n's channel carries for its two hands: its own, or its rule's for a hand the rule sets.
 func (n *NPC) handTypes() (primary, secondary byte) {
 	primary, secondary = n.PrimaryType, n.SecondaryType
+	// Give only the test lord's sword the two-handed slash animation.
+	// Leave his round timing alone and honor any explicit GM rule below.
+	if n.gukTest && n.CopyOf == hoptorRow && !n.stepPlaced && n.PrimaryWeapon != 0 && n.SecondaryWeapon == 0 && n.Shield == 0 {
+		primary = 2
+	}
 	if n.swing.set {
 		if n.swing.primary >= 0 {
 			primary = byte(n.swing.primary)

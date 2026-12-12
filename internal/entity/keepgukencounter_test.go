@@ -84,6 +84,9 @@ func TestHoptorGuardsSurviveKeepRestart(t *testing.T) {
 	if guard == nil || guard.HP != last.HP || guard.CurrentEnemy != fresh.ps[0].ServerID || !guard.hoptorGuard() {
 		t.Fatalf("the surviving guard did not resume: %+v", guard)
 	}
+	if guard.shared(200) != 300 {
+		t.Fatal("restored guard lost its damage scaling")
+	}
 	if n := fresh.w.NPCs[ids[first.ServerID]]; n != nil && !n.Dead {
 		t.Fatal("the first guard revived")
 	}

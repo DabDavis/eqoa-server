@@ -199,10 +199,13 @@ type Session struct {
 	// told which of its characters a login needs them for
 	// (protocol.OpcodeServerWorldsChars) and its lists go out on the tick
 	// while it chooses; serverWorlds: those the client said it holds, built
-	// off its own disc.
+	// off its own disc; serverWorldsResend: a kept session whose server's
+	// worlds changed across the restart, to be offered them again
+	// (TakeServerWorldsResend).
 	serverWorldsOffered bool
 	serverWorldsTaken   bool
 	serverWorlds        []uint8
+	serverWorldsResend  bool
 
 	// capes: the client answered the cape offer 1 (protocol.OpcodeCapes,
 	// handlers/capes.go): it draws capes, so it is sent a cape's wear slot and
@@ -1203,6 +1206,17 @@ func (s *Session) TakeServerWorlds() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.serverWorldsTaken = true
+}
+
+// TakeServerWorldsResend reports whether a session carried through a restart
+// is to be offered the server's own worlds again (the restart added or rebuilt
+// one: servedChanged), once: it is cleared.
+func (s *Session) TakeServerWorldsResend() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	again := s.serverWorldsResend
+	s.serverWorldsResend = false
+	return again
 }
 
 // ServerWorldsTaken is whether the client took the offer of the server's own

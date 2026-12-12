@@ -25,6 +25,7 @@ var notKept = map[string]string{
 	"ogClient":            "character select's",
 	"creationAsked":       "character select's",
 	"resumed":             "what Resume itself sets",
+	"serverWorldsResend":  "what restore itself sets from the served worlds kept (ServedWorlds), taken as the character resumes",
 }
 
 // Every flag and small number of a session comes through a restart, or is listed in notKept with why not. What a client

@@ -218,7 +218,9 @@ func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID, c *chanCache) {
 		e.dyes = w.npcDyesLocked(npc)
 		e.key = npc.classKey()
 		e.target = w.targetOfLocked(npc)
-		if npc.WornMask != 0 || npc.hoptorGuard() {
+		// a recipe's actor (dungeonLook: the Icetomb King's crown and axe,
+		// the Queen's cloth and her ward) shows its auras with no worn records
+		if npc.WornMask != 0 || npc.hoptorGuard() || npc.dungeonLook != nil {
 			e.auras = w.NPCPieceAurasOf(npc)
 		}
 		return

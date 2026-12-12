@@ -129,7 +129,7 @@ func (w *World) icetombLeaveRaidLocked(in *dungeonInst, p *Player) {
 	}
 }
 
-func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, hitsPerRound int, now time.Time) {
+func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, hit int, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
 	if p.Instance != in.id || p.World != block.World || p.visitsRaid(in.id) ||
 		p.IsDead() || !p.Gear.WeaponTwoHanded || rangedSwing(p) || p.Swing.Potion != 0 {
@@ -146,7 +146,7 @@ func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, 
 		// The claimed weapon's proc is specific to this block and always lands.
 		// Faster attack rounds do less damage per hit so classes shatter it
 		// at nearly the same time without changing their attack animations.
-		damage := min(block.HP, icetombRelicMindDamage(p.Swing.Kind, hitsPerRound))
+		damage := min(block.HP, hit)
 		block.HP -= damage
 		if id := w.objectIDForEntityLocked(bearer, block.ServerID); id != 0 {
 			w.sendDamageIndication(bearer, bearer.PlayerObjectID(), -damage, id, numberProc)

@@ -15,7 +15,13 @@ const (
 	icetombFinalBreathReach = float32(39)
 	icetombFinalBreathHalf  = float32(7)
 	icetombBreathHeight     = float32(5)
+	// icetombMarkPoolRadius is a rime mark's pool: 10% inside Nagafen's
+	// (jibrish, 2026-12-11: "aoe circles slightly smaller for the targeted
+	// AoE, about 10%"); the client's outline is sent the same reach.
+	icetombMarkPoolRadius = mythicPoolRadius * 9 / 10
 )
+
+const icetombCornerName = "Icetomb Corner Guard"
 
 type icetombMark struct {
 	id      EntityID
@@ -26,6 +32,7 @@ func (w *World) icetombCornerWaveLocked(in *dungeonInst, b *NPC, pct int, now ti
 	eligible := w.raidPlayersLocked(b.World, in.id)
 	for _, point := range in.icetomb.config.Raid.Corners {
 		n := w.icetombCornerSpawnLocked(in, point)
+		// It charges the nearest player first, then everyone else.
 		var foe *Player
 		best := float32(math.MaxFloat32)
 		for _, p := range eligible {
@@ -34,26 +41,53 @@ func (w *World) icetombCornerWaveLocked(in *dungeonInst, b *NPC, pct int, now ti
 			}
 		}
 		if foe != nil {
-			w.addThreatLocked(n, foe.ServerID, 1)
-			n.chaseStepDT(now)
+			w.addThreatLocked(n, foe.ServerID, 2)
 		}
+		w.icetombGuardHatesAllLocked(in, n)
+		n.chaseStepDT(now)
 	}
 	switch pct {
 	case 60:
 		w.icetombKitTellLocked(in, "Four corner guards charge into the tomb!")
-	case 50:
+	case 3:
+		w.icetombKitTellLocked(in, b.Name+" calls his last guards for the final push!")
+	default:
 		w.icetombKitTellLocked(in, "Four more corner guards descend on the raid!")
-	case 40:
-		w.icetombKitTellLocked(in, "The last four corner guards charge!")
+	}
+}
+
+// icetombGuardHatesAllLocked gives a corner guard a point of hate for every
+// living player and mercenary of the raid that it has none for, so it fights
+// on through the whole raid instead of going back to its corner when its
+// first foe dies (jibrish, 2026-12-11: "they need to attack everyone till
+// dead"). Each tick tops it up for the raised and the late.
+func (w *World) icetombGuardHatesAllLocked(in *dungeonInst, n *NPC) {
+	for _, p := range w.raidPlayersLocked(n.World, in.id) {
+		if _, ok := n.Threats[p.ServerID]; !ok {
+			w.addThreatLocked(n, p.ServerID, 1)
+		}
+	}
+	for _, m := range w.raidMercsLocked(n.World, in.id) {
+		if _, ok := n.Threats[m.ServerID]; !ok {
+			w.addThreatLocked(n, m.ServerID, 1)
+		}
+	}
+}
+
+func (w *World) icetombGuardsHateAllLocked(in *dungeonInst) {
+	for _, id := range in.icetomb.raid.adds {
+		if n := w.NPCs[id]; n != nil && !n.Dead && n.HP > 0 && n.Instance == in.id && n.Name == icetombCornerName {
+			w.icetombGuardHatesAllLocked(in, n)
+		}
 	}
 }
 
 func (w *World) icetombCornerSpawnLocked(in *dungeonInst, point [3]float32) *NPC {
 	f := in.icetomb
-	n := w.icetombRaidSpawnLocked(in, "Icetomb Corner Guard", point, f.config.Raid.CornerModel, 1, icetombCornerHP, false)
+	n := w.icetombRaidSpawnLocked(in, icetombCornerName, point, f.config.Raid.CornerModel, 1, icetombCornerHP, false)
 	n.EventAggro = true
 	n.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{
-		Name: "Icetomb Corner Guard", Class: 0, HPPct: 100, TakenPct: 100, MeleePct: f.config.Raid.CornerMeleePct,
+		Name: icetombCornerName, Class: 0, HPPct: 100, TakenPct: 100, MeleePct: f.config.Raid.CornerMeleePct * icetombCornerDamagePct / 100,
 		Special: "Critical Hit", SpecialFixed: icetombCornerCrit,
 		SpecialEvery: 20, SpecialFirst: 20,
 	}}
@@ -137,7 +171,7 @@ func (w *World) icetombRaidMarkStepLocked(in *dungeonInst, b *NPC, canMark bool,
 			if !now.Before(k.brandImpact) {
 				n := w.icetombRaidSpawnLocked(in, "Rime Pool", [3]float32{m.x, m.y, m.z}, 0, 1, 1, true)
 				n.NoSelect = true
-				k.pools = append(k.pools, mythicPool{x: m.x, y: m.y, z: m.z, npc: n.ServerID, cold: true,
+				k.pools = append(k.pools, mythicPool{x: m.x, y: m.y, z: m.z, npc: n.ServerID, cold: true, radius: icetombMarkPoolRadius,
 					until: now.Add(mythicPoolFor), nextBurn: now.Add(mythicPoolDelay)})
 			}
 		}

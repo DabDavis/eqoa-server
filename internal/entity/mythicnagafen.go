@@ -266,8 +266,17 @@ func (p mythicPhase) String() string {
 }
 
 // mythicPool is a cinder pool lying.
+// reach is the pool's radius: its own, else mythicPoolRadius.
+func (pl *mythicPool) reach() float32 {
+	if pl.radius > 0 {
+		return pl.radius
+	}
+	return mythicPoolRadius
+}
+
 type mythicPool struct {
 	cold     bool     // world 20 uses keyed ice circles, without changing the Nagafen wire format
+	radius   float32  // its reach (0: mythicPoolRadius)
 	npc      EntityID // its body (0: none, no template row)
 	x, y, z  float32
 	until    time.Time
@@ -1249,7 +1258,7 @@ func (w *World) mythicPoolsStepLocked(f *mythicFight, now time.Time) {
 
 func (pl *mythicPool) sendBoundary(s *session.Session, world uint8, inst uint32, left uint32) {
 	if pl.cold {
-		sendIcetombRime(s, world, inst, icetombRimeCircle, pl.npc, left, pl.x, pl.y, pl.z, mythicPoolRadius, 0, 0, 0)
+		sendIcetombRime(s, world, inst, icetombRimeCircle, pl.npc, left, pl.x, pl.y, pl.z, pl.reach(), 0, 0, 0)
 		return
 	}
 	sendGroupMsg(s, protocol.OpcodeCinderPool, func(b *buffer.Writer) {

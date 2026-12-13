@@ -4,12 +4,16 @@ The party enters world 20 through **Test Heroic Raids**. The recipe keeps the Gl
 
 ## Encounter flow
 
-- At 70% and 30% the damage path stops the King at the gate and makes him immune. He runs to his altar, becomes unselectable inside the 2.0-scale Ice Block, and opens the next room. Four mini Snowgrin sacrifices spawn three seconds apart and take 26 seconds each to reach the altar. Each arrival adds 5% outgoing damage and 5% damage reduction for the pull, with up to eight stacks.
+- As each player finishes or skips the intro, the Red Queen tells that player, "Help me heroes, he's got me locked in here". Other players hear her when their own intro ends.
+- The King starts with 2,000,000 HP. At 1,400,000 HP (70%) and 600,000 HP (30%) he becomes immune and runs to his altar. He becomes unselectable inside the 2.0-scale Ice Block and opens the next room. A sacrifice spawns immediately and every five seconds while the block stands. Each takes 26 seconds to reach the altar.
+- Every arrival adds 5% outgoing damage and 5% damage reduction for the pull, up to 15 stacks across both shields. At the cap he deals 175% and takes 25% of normal damage. Shattering the block preserves the count. A wipe resets it.
+- When the King has stacks, everyone targeting him on an updated client sees the Sacrifice icon and count. The dungeon HUD sends each viewer the King's own on-screen object ID, independently of personal debuffs. Check that a late arrival sees the current count, another target has no icon and a wipe clears it.
 - The Red Queen tells players to claim the relic and stop the sacrifices. Each chest equips its two-handed No Rent sword on the first player to claim it successfully. Only that player can reclaim it during the same attempt. Leaving the instance removes the issued sword and restores the player's previous hand equipment. Each in-range melee swing deals mind damage to the King's Ice Block, tuned to 50 damage per second per bearer at their class's attack cadence. A one-hit round (a priest's, caster's, bard's or rogue's two-handed swing) lands twice, splitting the same round damage, so every bearer dual hits like the warriors and knights. The west block has 1,925 HP and takes about 37 seconds of attacking. Both swords can damage the second block's shared 7,625 HP, which takes about 75 seconds with both bearers attacking together.
 - A keep restart preserves the damage and the sacrifices' remaining spawn and march times and opens the chest for a new claim.
 - Four guards charge in from separate corners at 60%, 50% and 40%, and again at 20%, 10% and 3% after the Queen. Each guard hates the whole raid (the nearest player most), so it fights on until everyone is dead instead of returning to its corner. Below 50%, cold marks turn into 9-yard pools (10% smaller than Nagafen's) on two living non-tanks. The Queen phase keeps that target count and remembers the prior player tank. The final phase selects up to four.
 - After the east shield breaks, the King walks to the ramp, strikes the seal and reaches the Queen. The client draws her timed dialogue over the HUD independently of chat. She accepts direct and periodic healing from participants in her copy. Her three-second healing window precedes sixty seconds of incoming attacks.
-- On survival the Queen says "I've weakened him enough, heroes take over!" over the HUD and stands behind a blue whole-body shell. The King returns to the raid's threat order at 30%. Every 20 seconds he points and holds a fixed heading for two seconds before Frost Breath lands inside the red ground outline.
+- If she survives, the Queen raises her blue ward and says "He's too much for me... I must rest. It's all up to you now, heroes!" The King returns to the raid's threat order at 30%. Every 20 seconds he points and holds a fixed heading for two seconds before Frost Breath lands inside the red ground outline.
+- When the King dies, the raid sees his last words once. "At last, I'll tell the world my name! It... it... it's...." He dies before revealing his name.
 
 ## Local setup
 
@@ -31,8 +35,10 @@ The current native and browser client builds negotiate the announcement and keye
 
 ## Player-only tuning
 
-The Test Heroic Raids entry admitted 10, 8 and 6 players in the local fixtures. Each sacrifice has 30,000 HP and a 26-second window from spawn to altar. Shattering the ice ends the wave.
+The Test Heroic Raids entry admitted 10, 8 and 6 players in the local fixtures. Each sacrifice has 21,000 HP (70% of the recipe's 30,000) and a 26-second window from spawn to altar. Shattering the ice ends the wave.
 
-The Queen has 4,050 HP, takes 37% of the King's physical hits and is immune to cold. In the public local model, she fell after nine seconds at zero stacks and seven seconds at eight stacks, in the second round in both cases. The final breath rises from 3,000 DPS to 4,200 DPS at 315 CR when eight sacrifices reach the altar. One player healing kept her alive at zero stacks in the timed, power-supplied fixture. At eight stacks the same schedule fell short. A second player using the tested support schedule carried her through with 532 HP at the low point.
+The Queen has 4,050 HP, takes 37% of the King's physical hits and is immune to cold. The local tests use the King's reduced melee and critical hits. At zero, eight and fifteen stacks, median unhealed survival was 12, 8 and 7 seconds respectively. At 315 CR, the final breath dealt 3,000, 4,200 and 5,250 damage per second in the same model.
+
+In the timed fixture with power supplied, one healer kept the Queen alive at zero stacks. At eight stacks she needed the backup schedule. At fifteen the same pair lost her about 54 seconds in. A second Light from the backup at 51 seconds carried her through with a low of 804 HP. These are local test results. Raid timing and actual healing still need an in-game check.
 
 Queen death resets the pull. The damaging breath lasts two seconds. The damage calibration uses zero stacks. These three decisions remain provisional. Measure actual sacrifice throughput and Queen healing in player-only Heirloom pulls, starting with ten players. Check browser presentation and the chest-click and manual-equip flow during a board pull.

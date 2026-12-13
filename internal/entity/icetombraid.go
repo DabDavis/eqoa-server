@@ -107,9 +107,8 @@ const (
 const (
 	icetombWalkLevel     = 52
 	icetombCornerHP      = 20000
-	icetombCornerCrit    = 495 // 1,100 less 40% (jibrish, 2026-12-11: "adds hit too hard"), then 25% less (2026-12-12)
 	icetombStackPercent  = 5
-	icetombMaxStacks     = 8
+	icetombMaxStacks     = 15
 	icetombMarchDuration = 26 * time.Second
 	icetombMarchInterval = 5 * time.Second
 	icetombSacrificeSize = 0.55
@@ -122,12 +121,13 @@ const (
 // more at 3% for the final push (jibrish, 2026-12-11).
 var icetombCornerMilestones = [...]int{60, 50, 40, 20, 10, 3}
 
-// icetombCornerDamagePct is the share of the recipe's corner_melee_pct the
-// guards hit with: 40% less (jibrish, 2026-12-11: "adds hit too hard reduce
-// their add damage by like 40%"). Kept in code so it lands with a server swap
-// and no world rebuild. jibrish, 2026-12-12: "decrease the damage on the
-// corner guards by 25%", so 60% became 45%.
-const icetombCornerDamagePct = 45
+// The guards use 40.5% of the recipe's melee and the original 1,100 crit
+// after successive cuts of 40%, 25% and 10% (jibrish, 2026-12-11 to 13).
+// Keep the fractional percent until scaling and round the fixed crit to whole HP.
+const (
+	icetombCornerDamagePermille = 405
+	icetombCornerCrit           = (1100*icetombCornerDamagePermille + 500) / 1000
+)
 
 // icetombSacrificeHPPct is the share of the recipe's sacrifice_hp the
 // sacrifices spawn with: 30% less (jibrish, 2026-12-12: "reduce the health on
@@ -574,6 +574,9 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 	}
 	b := w.NPCs[f.boss]
 	if b == nil || b.Dead {
+		if b != nil {
+			w.icetombRaidLineLocked(in, b.Name, icetombKingLastWords)
+		}
 		f.done = true
 		w.icetombClearRaidLocked(in)
 		return

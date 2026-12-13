@@ -10,14 +10,11 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-const icetombAnnounceTime = 7 * time.Second
-
-// The Queen's line as she stops fighting, and the ward she shows from then on
-// (jibrish, 2026-12-11: "tunare needs RP / a reason to stop fighting ... put up
-// a /aura shell blue wholebody to look like a shield on her when she goes
-// immune - use the pop up text for this").
 const (
-	icetombQueenStepsOut   = "I've weakened him enough, heroes take over!"
+	icetombAnnounceTime    = 7 * time.Second
+	icetombQueenPlea       = "Help me heroes, he's got me locked in here"
+	icetombQueenStepsOut   = "He's too much for me... I must rest. It's all up to you now, heroes!"
+	icetombKingLastWords   = "At last, I'll tell the world my name! It... it... it's...."
 	icetombQueenWardColour = 0x3060FFFF // /aura's blue
 )
 
@@ -68,12 +65,16 @@ func (w *World) icetombRaidLineLocked(in *dungeonInst, speaker, line string) {
 			continue
 		}
 		if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
-			if sess.DungeonAnnouncements() {
-				sendDungeonAnnouncement(sess, world, in.id, text)
-			} else {
-				w.sendColoredLocked(sess, text, dungeonColour)
-			}
+			w.sendIcetombLineLocked(sess, world, in.id, text)
 		}
+	}
+}
+
+func (w *World) sendIcetombLineLocked(s *session.Session, world uint8, inst uint32, text string) {
+	if s.DungeonAnnouncements() {
+		sendDungeonAnnouncement(s, world, inst, text)
+	} else {
+		w.sendColoredLocked(s, text, dungeonColour)
 	}
 }
 

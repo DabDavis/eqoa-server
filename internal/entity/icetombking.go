@@ -59,7 +59,7 @@ func (w *World) spawnIcetombKingLocked(in *dungeonInst, name string, king *Iceto
 		X: x, Y: y, Z: z, Facing: king.Facing, SpawnX: x, SpawnY: y, SpawnZ: z, SpawnFacing: king.Facing,
 		ModelID: int64(king.Model), Size: king.Size, PrimaryWeapon: int(king.Sword), Head: int(king.Head),
 		RobeStyle: strconv.Itoa(int(king.Robe)), HP: king.MaxHP, MaxHP: king.MaxHP, Level: king.Level, Class: king.Class,
-		Temporary: true, EventAggro: true, NoLoot: true, dungeonLook: look}
+		Temporary: true, EventAggro: true, NoLoot: true, dungeonLook: look, icetombKing: true}
 	w.putNPCLocked(n)
 	w.applyTemplateLocked(n) // npctemplate's for his name, as a reload gives it (classtemplate.go)
 	w.SpatialIndex.Insert(n.ServerID, x, z)

@@ -34,7 +34,10 @@ func icetombRaidRig(t *testing.T, count int) (*dungeonsRig, *dungeonInst, *NPC) 
 func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 5)
 	w, f := r.w, in.icetomb
-	if hit := w.npcTakesAsLocked(b, b.MaxHP, r.now, hitMelee); hit != b.MaxHP-icetombHP(b, 70) {
+	if b.HP != 2_000_000 || b.MaxHP != 2_000_000 {
+		t.Fatalf("King spawned with %d/%d HP", b.HP, b.MaxHP)
+	}
+	if hit := w.npcTakesAsLocked(b, b.MaxHP, r.now, hitMelee); hit != b.MaxHP-1_400_000 {
 		t.Fatalf("70%% gate hit %d", hit)
 	} else {
 		b.HP -= hit
@@ -47,7 +50,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 		t.Fatal("first shield did not open west and leave east sealed")
 	}
 	w.icetombShieldBreakLocked(in, b, r.now)
-	if hit := w.npcTakesLocked(b, b.MaxHP*2, r.now); hit != b.HP-icetombHP(b, 30) {
+	if hit := w.npcTakesLocked(b, b.MaxHP*2, r.now); hit != b.HP-600_000 {
 		t.Fatalf("30%% gate hit %d", hit)
 	} else {
 		b.HP -= hit
@@ -62,7 +65,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 			continue
 		}
 		_, _, _, hits := npcRound(n)
-		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 495 || n.tmpl.SpecialEvery != 20 ||
+		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 446 || n.tmpl.SpecialEvery != 20 ||
 			n.CurrentEnemy == 0 || n.X != f.config.Raid.Corners[corners%4][0] || n.Instance != in.id {
 			t.Fatalf("wrong corner guard %d: %v, hits %v", corners, n, hits)
 		}
@@ -328,8 +331,9 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 			if elapsed == spawn {
 				march := f.raid.marches[len(f.raid.marches)-1]
 				n = w.NPCs[march.id]
-				if march.route != i%len(config.Walkers) || n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
-					t.Fatalf("route %d did not spawn a mini Snowgrin with 30,000 HP in the water at %v", i, elapsed)
+				wantHP := config.SacrificeHP * 70 / 100
+				if march.route != i%len(config.Walkers) || n == nil || n.HP != wantHP || n.MaxHP != wantHP || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
+					t.Fatalf("route %d did not spawn a mini Snowgrin with %d HP in the water at %v", i, wantHP, elapsed)
 				}
 				walkers[i], positions[i] = n, [3]float32{n.X, n.Y, n.Z}
 			}
@@ -426,6 +430,118 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	}
 }
 
+func TestIcetombKingScriptedReturns(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		start, returning, shield icetombRaidPhase
+		speed                    float32
+		ticks                    int
+	}{
+		{"west", icetombOpening, icetombReturnWest, icetombShieldWest, NPCChaseSpeed, 23},
+		{"east", icetombBetween, icetombReturnEast, icetombShieldEast, 10, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, in, b := icetombRaidRig(t, 1)
+			w, f := r.w, in.icetomb
+			f.raid.stage = tc.start
+			if tc.start == icetombBetween {
+				f.raid.waves = 3
+				b.HP = icetombHP(b, 31)
+				b.tmpl = &ClassTemplate{}
+				b.tmpl.RunSpeed = float64(tc.speed)
+			}
+			b.Z += 20
+			w.SpatialIndex.Update(b.ServerID, b.X, b.SpawnZ, b.X, b.Z)
+			b.HP -= w.icetombTakesLocked(b, b.HP, r.now)
+			want := r.now.Add(time.Duration(float64(20/tc.speed)*float64(time.Second)) + mythicRunSpare)
+			if !f.homeBy.Equal(want) {
+				t.Errorf("throne deadline %v after the gate, want %v", f.homeBy.Sub(r.now), want.Sub(r.now))
+			}
+			for tick := 1; tick <= tc.ticks; tick++ {
+				now := r.now.Add(time.Duration(tick) * 100 * time.Millisecond)
+				w.stepIcetombRaidLocked(in, now)
+				if tick < tc.ticks {
+					if f.raid.stage != tc.returning || f.iceBlock != 0 || len(f.raid.marches) != 0 {
+						t.Fatalf("shield or sacrifices started early at %v", now.Sub(r.now))
+					}
+				} else if f.raid.stage != tc.shield || f.iceBlock == 0 || len(f.raid.marches) != 1 || !f.raid.nextMarchAt.Equal(now.Add(5*time.Second)) {
+					t.Fatal("expected shield and first sacrifice on arrival, then another in five seconds")
+				}
+			}
+		})
+	}
+}
+
+func TestIcetombKingCombatPursuit(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 1)
+	w, raid := r.w, in.icetomb.raid
+	b.tmpl = &ClassTemplate{}
+	b.tmpl.RunSpeed = 10
+	// Both players and the Queen use chaseLocked. Check actual movement over
+	// half-second steps, including the return to player combat after the Queen.
+	w.chaseLocked(b, b.X, b.Y, b.Z+25, 0, 0, r.now)
+	for _, stage := range []icetombRaidPhase{icetombOpening, icetombBetween, icetombQueenFight, icetombFinal} {
+		raid.stage, b.CurrentEnemy = stage, r.ps[0].ServerID
+		want := float32(5.5)
+		if stage == icetombQueenFight {
+			b.CurrentEnemy, want = raid.queen, 5
+		}
+		z := b.Z
+		r.now = r.now.Add(500 * time.Millisecond)
+		w.chaseLocked(b, b.X, b.Y, z+25, 0, 0, r.now)
+		if got := b.Z - z; absf(got-want) > .001 {
+			t.Fatalf("phase %d moved %.3f, want %.3f", stage, got, want)
+		}
+	}
+}
+
+func TestIcetombKingRunAndControl(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 1)
+	w, p := r.w, r.ps[0]
+	w.balance = rootBalance(0, 0)
+	guard := w.icetombCornerSpawnLocked(in, in.icetomb.config.Raid.Corners[0])
+	if w.pursuitSpeedLocked(b) != NPCChaseSpeed*1.1 || b.runSpeed() != NPCRunSpeed ||
+		w.pursuitSpeedLocked(guard) != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
+		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", w.pursuitSpeedLocked(b), b.runSpeed(), w.pursuitSpeedLocked(guard), guard.runSpeed())
+	}
+	shared := &ClassTemplate{}
+	shared.RunSpeed = 10
+	b.tmpl = shared
+	other := &NPC{Name: b.Name, tmpl: shared}
+	if w.pursuitSpeedLocked(b) != 11 || b.runSpeed() != 10 || w.pursuitSpeedLocked(other) != 10 {
+		t.Fatal("king bonus failed with a template or changed another creature")
+	}
+
+	hp := b.HP
+	w.landOnNPCLocked(&castState{spell: thornyRoot(), caster: p.ServerID, targets: []EntityID{b.ServerID}}, p, r.ss[0], b, r.now)
+	if b.HP != hp-22 || b.rooted(r.now) {
+		t.Fatalf("damaging root took %d HP, rooted %t", hp-b.HP, b.rooted(r.now))
+	}
+	slow := &WeaponProc{Kind: ProcSnare, SnarePct: 75}
+	w.weaponHoldLocked(r.ss[0], p, slow, b, r.now)
+	w.weaponHoldLocked(r.ss[0], p, &WeaponProc{Kind: ProcRoot}, b, r.now)
+	ms := &mercState{npc: guard, owner: p, body: p}
+	root := rootSpell()
+	w.mercHarmLocked(ms, &root, b, r.now)
+	w.mercHarmLocked(ms, &weaponSnareCast(p, slow, b.ServerID).spell, b, r.now)
+	if b.rooted(r.now) || b.snared(r.now) || b.snareFactor(r.now) != 1 || len(b.Effects) != 0 {
+		t.Fatalf("king kept a movement effect: %+v", b.Effects)
+	}
+	mixed := &ActiveEffect{Snare: true, HPTick: -42}
+	mixed.Rules.SpeedPct = -80
+	if !w.rootResistLocked(p, nil, b, mixed, r.now) || mixed.HPTick != -42 || mixed.Snare || mixed.Rules.SpeedPct != 0 {
+		t.Fatal("a resisted snare should leave the damage over time")
+	}
+	w.weaponHoldLocked(r.ss[0], p, slow, guard, r.now)
+	if !guard.snared(r.now) || guard.snareFactor(r.now) != 0.25 {
+		t.Fatal("guard inherited the King's snare immunity")
+	}
+	w.weaponHoldLocked(r.ss[0], p, &WeaponProc{Kind: ProcRoot}, guard, r.now)
+	if !guard.rooted(r.now) {
+		t.Fatal("guard inherited the King's root immunity")
+	}
+}
+
 func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 	r, in, _ := icetombRaidRig(t, 2)
 	w := r.w
@@ -438,11 +554,10 @@ func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 		n += w.npcHitPlayerLocked(add, tank, raw)
 	}
 	mean := float64(n) / 160
-	t.Logf("public balance model: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
-	// 40% under the first 520 (jibrish, 2026-12-11: "adds hit too hard"),
-	// then 25% under that 312 (2026-12-12).
-	if mean < 210 || mean > 259 {
-		t.Errorf("corner damage %.1f misses the 234 target", mean)
+	t.Logf("default scaling: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
+	// This fixture has no shard balance tables. Its old mean was 234.
+	if mean < 205 || mean > 217 {
+		t.Errorf("corner damage %.1f misses the 211 target", mean)
 	}
 }
 

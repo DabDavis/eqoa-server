@@ -41,6 +41,8 @@ type VisibilityState struct {
 	// capesDue are the capes (petdyes.go: OpcodePetDyes's body; ResendPetDyes)
 	petDyesSent string
 	petDyesDue  atomic.Bool
+	// Last public King buff on this connection's entity channels.
+	sacrificeSent icetombSacrificeView
 }
 
 // GetOrCreateVisibility retrieves or creates a VisibilityState from a session.

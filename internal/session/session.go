@@ -313,6 +313,7 @@ type Session struct {
 	dialogRoom           uint8
 	cutscenes            bool
 	dungeonAnnouncements bool
+	dungeonSacrifice     bool
 
 	// numberTags is the tags' layout the client answered the number tags'
 	// offer with (protocol.OpcodeNumberTagsAnswer, handlers/numbertags.go): 1
@@ -1295,6 +1296,18 @@ func (s *Session) DungeonAnnouncements() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.dungeonAnnouncements
+}
+
+func (s *Session) AcceptDungeonSacrifice() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dungeonSacrifice = s.cutscenes
+}
+
+func (s *Session) DungeonSacrifice() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.dungeonSacrifice
 }
 
 // SetCapes records the client's answer to the cape offer: it draws capes.

@@ -78,6 +78,7 @@ type Kept struct {
 	AckMasks           bool   `json:"ack_masks,omitempty"`
 	FlyClient          bool   `json:"fly_client,omitempty"`
 	DungeonHUD         bool   `json:"dungeon_announcements,omitempty"`
+	DungeonSacrifice   bool   `json:"dungeon_sacrifice,omitempty"`
 	Cutscenes          bool   `json:"cutscenes,omitempty"`
 	DialogRoom         uint8  `json:"dialog_room,omitempty"` // the answers its client shows in a box, 0 six
 	DyePicker          uint8  `json:"dye_picker,omitempty"`  // the dyers' colour picker's version, 0 none
@@ -270,6 +271,7 @@ func (s *Session) Keep() Kept {
 		AckMasks:           s.ackMasks,
 		FlyClient:          s.flyClient,
 		DungeonHUD:         s.dungeonAnnouncements,
+		DungeonSacrifice:   s.dungeonSacrifice,
 		Cutscenes:          s.cutscenes,
 		DialogRoom:         s.dialogRoom,
 		DyePicker:          s.dyePicker,
@@ -463,6 +465,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.flyClient = k.FlyClient
 	s.cutscenes = k.Cutscenes
 	s.dungeonAnnouncements = k.Cutscenes && k.DungeonHUD
+	s.dungeonSacrifice = k.Cutscenes && k.DungeonSacrifice
 	s.dialogRoom = k.DialogRoom
 	s.dyePicker = k.DyePicker
 	s.numberTags = k.NumberTagsLayout

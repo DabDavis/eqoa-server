@@ -1742,6 +1742,11 @@ const OpcodeCutscene GameOpcode = 0x7EC5
 const (
 	DungeonAnnounceCap  byte = 7
 	DungeonAnnounceLine byte = 8
+	// After the camera offer, [10, 1] opts into the Named King's target buff.
+	// Snapshot [11, instance u32, viewer's object id u32, world u8, stacks u8].
+	// A count of zero clears the buff. No personal debuffs are needed.
+	DungeonSacrificeCap byte = 10
+	DungeonSacrifice    byte = 11
 )
 
 // The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges

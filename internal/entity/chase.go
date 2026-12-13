@@ -57,22 +57,36 @@ const NPCRunSpeed float32 = 9.9
 // run_speed (Mr. Moogie, the epic bears) is its own in both.
 var NPCChaseSpeed = RunSpeed
 
-// runSpeed is the NPC's pace on its way home: its template's run_speed,
-// else NPCRunSpeed.
-func (n *NPC) runSpeed() float32 {
+// runPace selects the template's unmodified run speed when it has one.
+func (n *NPC) runPace(base float32) float32 {
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
 		return float32(n.tmpl.RunSpeed)
 	}
-	return NPCRunSpeed
+	return base
 }
 
-// chaseSpeed is the NPC's pace in a chase: its template's run_speed, else
-// NPCChaseSpeed.
+// runSpeed is the NPC's pace on its way home.
+func (n *NPC) runSpeed() float32 {
+	return n.runPace(NPCRunSpeed)
+}
+
+// chaseSpeed is also the base pace used by scripted retreats and their deadlines.
 func (n *NPC) chaseSpeed() float32 {
-	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
+	return n.runPace(NPCChaseSpeed)
+}
+
+// pursuitSpeedLocked is only for an active chase. The King also uses the
+// chase system to fight the Queen, when the raid cannot attack him.
+func (w *World) pursuitSpeedLocked(n *NPC) float32 {
+	speed := n.chaseSpeed()
+	if !n.icetombKing {
+		return speed
 	}
-	return NPCChaseSpeed
+	in, ok := w.icetombBossLocked(n)
+	if !ok || in.icetomb.walled || (in.icetomb.raid != nil && in.icetomb.raid.immune()) {
+		return speed
+	}
+	return speed * 1.10
 }
 
 // npcStopShort is how far inside its reach a chasing creature stands: half
@@ -298,14 +312,14 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	if shooting {
 		reach, stop = shot, shot-npcStopShort
 	}
+	speed := w.pursuitSpeedLocked(npc) * npc.snareFactor(now)
 	// its enemy over or under it, on another floor within its reach across the
 	// ground (a ledge): no fight from there, but its way round to it at its run,
 	// where the ground has one (chaseroute.go)
 	if !shooting && d <= reach+routeLook && absf(y-npc.Y) > routeLevel && !still && dt > 0 {
-		run := npc.chaseSpeed() * npc.snareFactor(now)
-		way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, run*dt, true, now)
+		way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, speed*dt, true, now)
 		if way == routeFollow {
-			w.followRouteLocked(npc, &npc.chase.route, run, dt)
+			w.followRouteLocked(npc, &npc.chase.route, speed, dt)
 			return false, false
 		}
 		if way == routeWait {
@@ -327,8 +341,6 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	if d > 0 {
 		away = max((vx*(x-npc.X)+vz*(z-npc.Z))/d, 0)
 	}
-	speed := npc.chaseSpeed()
-	speed *= npc.snareFactor(now) // a snare's slow (workbook.go)
 	pace := min(away+chaseGain*(d-stop), speed)
 	step := pace * dt
 	if step <= chaseSlack || still || dt <= 0 {

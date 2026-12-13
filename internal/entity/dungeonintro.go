@@ -226,6 +226,10 @@ func (w *World) DungeonIntroReply(s *session.Session, kind byte, id, ticket uint
 		sendIntro(s, 3, id, ticket, p.World, scene)
 	case kind == 4 && (v.Phase == 3 || v.Phase == 1):
 		w.finishIntroLocked(in, p.CharServerID, true)
+		// Each viewer finishes or skips independently. Others may still be watching.
+		if f := in.icetomb; f != nil && f.raid != nil && !f.done && !p.IsDead() && !p.visitsRaid(id) {
+			w.sendIcetombLineLocked(s, p.World, id, icetombQueenName+": "+icetombQueenPlea)
+		}
 		if len(in.intro.Viewers) > 0 {
 			w.sendColoredLocked(s, introWaitLine, dungeonColour)
 		}

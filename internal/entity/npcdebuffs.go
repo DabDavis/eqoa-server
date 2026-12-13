@@ -242,7 +242,15 @@ func (w *World) npcDebuffsSystem(now time.Time) {
 	}
 	w.SessionManager.ForEach(func(s *session.Session) bool {
 		p := w.sessionPlayerLocked(s)
-		if p == nil || !p.NPCDebuffs {
+		if p == nil {
+			return true
+		}
+		// The public encounter buff shares this post-visibility pass only.
+		// Its own negotiation applies even with personal debuffs turned off.
+		if s.DungeonSacrifice() {
+			w.icetombSacrificeViewLocked(s, p)
+		}
+		if !p.NPCDebuffs {
 			return true
 		}
 		set := fitNPCDebuffs(w.npcDebuffsLocked(s, p, now))

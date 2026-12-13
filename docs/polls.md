@@ -15,7 +15,8 @@ three minutes. An unanswered poll can return on a future login.
 - **Do it now** starts at the first unanswered question. Each choice saves
   immediately. The last choice submits the ballot and displays a thank-you.
 - **Later (next login)** and **Finish later** preserve progress across characters
-  and server restarts. Closing the box also leaves the account eligible.
+  and server restarts. Six-choice questions use the client's **Close** to pause.
+  The next login offers the same unanswered question.
 - **Never show this poll again** discards any partial answers and skips this
   poll across the account. A new poll ID is eligible again.
 
@@ -40,9 +41,10 @@ JSON file with one object. This example illustrates the format only.
 ```
 
 Use a fresh ID of 1–64 letters, digits, underscores or hyphens, starting
-with a letter or digit. Supply 1–99 single-choice questions, each with 2–5
-distinct choices. The sixth slot is reserved for **Finish later**. The
-title, question and choices allow 45, 118 and 63 UTF-16 units respectively.
+with a letter or digit. Supply 1–99 single-choice questions, each with 2–6
+distinct choices. The title, question and choices allow 45, 118 and 63
+UTF-16 units respectively. With six choices, the prompt allows 102 units
+so the game can add a short hint about closing the box to pause.
 Avoid leading or trailing spaces, control characters, `|` and `%`, which the
 client may interpret. Spell out “percent” where needed.
 

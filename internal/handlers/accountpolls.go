@@ -129,9 +129,9 @@ func (a *accountPolls) show(d *pollDialog) {
 	prompt := fmt.Sprintf("Account poll - %s (%d/%d). Only staff see results. Tickets may add weight.", b.Title, b.Next()+1, len(b.Questions))
 	options := []string{"Do it now", "Later (next login)", "Never show this poll again"}
 	if d.started {
-		q := b.Questions[b.Next()]
-		prompt = fmt.Sprintf("%d/%d. %s", b.Next()+1, len(b.Questions), q.Text)
-		options = append(q.Choices, polls.Pause)
+		text, choices := b.Questions[b.Next()].Menu()
+		prompt = fmt.Sprintf("%d/%d. %s", b.Next()+1, len(b.Questions), text)
+		options = choices
 	}
 	a.mu.Lock()
 	if a.active[p] != d {
@@ -158,7 +158,9 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 	// A busy client can decline immediately. As with the welcome guide,
 	// keep the id valid for a real pick following the client's 255.
 	if option == 255 {
-		again := !d.retry && time.Since(d.sent) < welcomeDeclined && time.Now().Before(d.until)
+		// A full box offers Close as the pause action, even on a quick press.
+		closePauses := d.started && len(d.ballot.Questions[d.ballot.Next()].Choices) == maxDialogOptions
+		again := !closePauses && !d.retry && time.Since(d.sent) < welcomeDeclined && time.Now().Before(d.until)
 		d.retry = true
 		a.mu.Unlock()
 		if again {
@@ -191,7 +193,7 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 		}
 	} else {
 		n := len(b.Questions[b.Next()].Choices)
-		if choice > n {
+		if choice > n || choice >= maxDialogOptions {
 			a.mu.Unlock()
 			return
 		}

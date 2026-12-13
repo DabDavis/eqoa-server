@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -31,10 +32,24 @@ type Question struct {
 
 const Pause = "Finish later"
 
+// A full six-choice box uses the client's own Close to pause. It can
+// never carry a seventh answer, even when newer clients have extra room.
+const (
+	maxChoices = 6
+	closeHint  = " Close to pause."
+)
+
+func (q Question) Menu() (string, []string) {
+	if len(q.Choices) == maxChoices {
+		return q.Text + closeHint, q.Choices
+	}
+	return q.Text, slices.Concat(q.Choices, []string{Pause})
+}
+
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 
 // The old client limits a 0x0034 to a 127-unit prompt and six
-// 63-unit answers. Reserve room for progress and the pause button.
+// 63-unit answers. Reserve room for progress and a pause hint if needed.
 func validText(s string, limit int) bool {
 	return s != "" && s == strings.TrimSpace(s) &&
 		len(utf16.Encode([]rune(s))) <= limit &&
@@ -46,8 +61,15 @@ func (d Definition) Validate() error {
 		return errors.New("need a unique short id, title (1-45 characters) and 1-99 questions")
 	}
 	for i, q := range d.Questions {
-		if !validText(q.Text, 118) || len(q.Choices) < 2 || len(q.Choices) > 5 {
-			return fmt.Errorf("question %d needs 1-118 characters and 2-5 choices", i+1)
+		if len(q.Choices) < 2 || len(q.Choices) > maxChoices {
+			return fmt.Errorf("question %d needs 2-6 choices", i+1)
+		}
+		limit := 118
+		if len(q.Choices) == maxChoices {
+			limit -= len(closeHint)
+		}
+		if !validText(q.Text, limit) {
+			return fmt.Errorf("question %d needs valid text of 1-%d UTF-16 units", i+1, limit)
 		}
 		seen := map[string]bool{strings.ToLower(Pause): true}
 		for j, c := range q.Choices {

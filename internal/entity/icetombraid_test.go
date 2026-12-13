@@ -430,20 +430,85 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	}
 }
 
+func TestIcetombKingScriptedReturns(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		start, returning, shield icetombRaidPhase
+		speed                    float32
+		ticks                    int
+	}{
+		{"west", icetombOpening, icetombReturnWest, icetombShieldWest, NPCChaseSpeed, 23},
+		{"east", icetombBetween, icetombReturnEast, icetombShieldEast, 10, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, in, b := icetombRaidRig(t, 1)
+			w, f := r.w, in.icetomb
+			f.raid.stage = tc.start
+			if tc.start == icetombBetween {
+				f.raid.waves = 3
+				b.HP = icetombHP(b, 31)
+				b.tmpl = &ClassTemplate{}
+				b.tmpl.RunSpeed = float64(tc.speed)
+			}
+			b.Z += 20
+			w.SpatialIndex.Update(b.ServerID, b.X, b.SpawnZ, b.X, b.Z)
+			b.HP -= w.icetombTakesLocked(b, b.HP, r.now)
+			want := r.now.Add(time.Duration(float64(20/tc.speed)*float64(time.Second)) + mythicRunSpare)
+			if !f.homeBy.Equal(want) {
+				t.Errorf("throne deadline %v after the gate, want %v", f.homeBy.Sub(r.now), want.Sub(r.now))
+			}
+			for tick := 1; tick <= tc.ticks; tick++ {
+				now := r.now.Add(time.Duration(tick) * 100 * time.Millisecond)
+				w.stepIcetombRaidLocked(in, now)
+				if tick < tc.ticks {
+					if f.raid.stage != tc.returning || f.iceBlock != 0 || len(f.raid.marches) != 0 {
+						t.Fatalf("shield or sacrifices started early at %v", now.Sub(r.now))
+					}
+				} else if f.raid.stage != tc.shield || f.iceBlock == 0 || len(f.raid.marches) != 1 || !f.raid.nextMarchAt.Equal(now.Add(5*time.Second)) {
+					t.Fatal("expected shield and first sacrifice on arrival, then another in five seconds")
+				}
+			}
+		})
+	}
+}
+
+func TestIcetombKingCombatPursuit(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 1)
+	w, raid := r.w, in.icetomb.raid
+	b.tmpl = &ClassTemplate{}
+	b.tmpl.RunSpeed = 10
+	// Both players and the Queen use chaseLocked. Check actual movement over
+	// half-second steps, including the return to player combat after the Queen.
+	w.chaseLocked(b, b.X, b.Y, b.Z+25, 0, 0, r.now)
+	for _, stage := range []icetombRaidPhase{icetombOpening, icetombBetween, icetombQueenFight, icetombFinal} {
+		raid.stage, b.CurrentEnemy = stage, r.ps[0].ServerID
+		want := float32(5.5)
+		if stage == icetombQueenFight {
+			b.CurrentEnemy, want = raid.queen, 5
+		}
+		z := b.Z
+		r.now = r.now.Add(500 * time.Millisecond)
+		w.chaseLocked(b, b.X, b.Y, z+25, 0, 0, r.now)
+		if got := b.Z - z; absf(got-want) > .001 {
+			t.Fatalf("phase %d moved %.3f, want %.3f", stage, got, want)
+		}
+	}
+}
+
 func TestIcetombKingRunAndControl(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 1)
 	w, p := r.w, r.ps[0]
 	w.balance = rootBalance(0, 0)
 	guard := w.icetombCornerSpawnLocked(in, in.icetomb.config.Raid.Corners[0])
-	if b.chaseSpeed() != NPCChaseSpeed*1.1 || absf(b.runSpeed()-NPCRunSpeed*1.1) > 0.0001 ||
-		guard.chaseSpeed() != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
-		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", b.chaseSpeed(), b.runSpeed(), guard.chaseSpeed(), guard.runSpeed())
+	if w.pursuitSpeedLocked(b) != NPCChaseSpeed*1.1 || b.runSpeed() != NPCRunSpeed ||
+		w.pursuitSpeedLocked(guard) != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
+		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", w.pursuitSpeedLocked(b), b.runSpeed(), w.pursuitSpeedLocked(guard), guard.runSpeed())
 	}
 	shared := &ClassTemplate{}
 	shared.RunSpeed = 10
 	b.tmpl = shared
 	other := &NPC{Name: b.Name, tmpl: shared}
-	if b.chaseSpeed() != 11 || b.runSpeed() != 11 || other.chaseSpeed() != 10 {
+	if w.pursuitSpeedLocked(b) != 11 || b.runSpeed() != 10 || w.pursuitSpeedLocked(other) != 10 {
 		t.Fatal("king bonus failed with a template or changed another creature")
 	}
 

@@ -3,8 +3,6 @@ package entity
 import (
 	"math"
 	"time"
-
-	"github.com/eqoa/server/internal/worlds"
 )
 
 type gukTerm string
@@ -52,10 +50,10 @@ func (w *World) ambassadorTakesLocked(f *gukMini, n int, now time.Time) int {
 		// A cramped pull may have no six-unit axis. Try two nearby places.
 		a, c = w.nearGukSpotLocked(npcSpot(b), b.Facing, 1.5), w.nearGukSpotLocked(npcSpot(b), b.Facing+math.Pi, 1.5)
 	}
-	w.showGukMarkLocked(f, "blood", GukBloodSeal, worlds.GukBlood, a, b.Facing, 1)
-	w.showGukMarkLocked(f, "steel", GukSteelSeal, worlds.GukSteel, c, b.Facing, 1)
+	w.showGukMarkLocked(f, "blood", GukBloodSeal, gukSkullStone, a, b.Facing, 1)
+	w.showGukMarkLocked(f, "steel", GukSteelSeal, gukChest, c, b.Facing, 1)
 	hp, melee := f.prices()
-	w.gukTellLocked(b, w.gukPartyLocked(b), "Your blood or my steel. Talk to a seal in 6s! Blood costs %d%% HP. Steel adds %d%% melee for 10s. Silence costs both at base price.", hp, melee)
+	w.gukTellLocked(b, w.gukPartyLocked(b), "Talk in 6s! Blood (skull stone) costs %d%% HP. Steel (chest) adds %d%% melee for 10s. Silence costs both at base price.", hp, melee)
 	return max(0, b.HP-gate)
 }
 
@@ -164,7 +162,7 @@ func (w *World) throwVialLocked(f *gukMini, party gukParty, now time.Time) {
 		f.Partner = q.ServerID
 		w.gukTellLocked(f.boss, party, "%s carries Blackglass! Stay over 3m apart for 3s. %s, bring the antidote AFTER it breaks!", p.Name, q.Name)
 	} else {
-		w.gukTellLocked(f.boss, party, "%s, the vial breaks in 3s! Step onto the cross after it cracks.", p.Name)
+		w.gukTellLocked(f.boss, party, "%s, the vial breaks in 3s! Reach the wisp after it cracks.", p.Name)
 	}
 	f.LastCarrier, f.LastBearer = f.Target, f.Partner
 	f.begin(vial, now, 3)
@@ -183,11 +181,11 @@ func (w *World) stepFeverLocked(f *gukMini, party gukParty, now time.Time) {
 		w.dropGukMarkLocked(f, "bearer")
 		f.Partner = 0
 	} else {
-		w.showGukMarkLocked(f, "bearer", "Antidote", worlds.GukCure, playerSpot(q), 0, .8)
+		w.showGukMarkLocked(f, "bearer", "Antidote", gukMending, playerSpot(q), 0, 1.6)
 	}
 	if f.Phase == vial {
 		if now.Before(f.At) {
-			w.showGukMarkLocked(f, "carrier", "Blackglass Fever", worlds.GukVial, s, p.Facing, 1)
+			w.showGukMarkLocked(f, "carrier", "Blackglass Fever", gukMist, s, p.Facing, .9)
 			return
 		}
 		// Resolve the splash before checking for a cure. It can kill the
@@ -204,7 +202,7 @@ func (w *World) stepFeverLocked(f *gukMini, party gukParty, now time.Time) {
 		q = party.get(f.Partner)
 	}
 	if q != nil {
-		w.showGukMarkLocked(f, "carrier", "Cure me", worlds.GukCure, s, 0, 1.2)
+		w.showGukMarkLocked(f, "carrier", "Cure me", gukMending, s, 0, 1.6)
 		if w.gukNearLocked(s, playerSpot(q), 2) {
 			w.gukTellLocked(f.boss, party, "%s cures %s!", q.Name, p.Name)
 			w.finishGukCastLocked(f)
@@ -216,8 +214,8 @@ func (w *World) stepFeverLocked(f *gukMini, party gukParty, now time.Time) {
 		w.dropGukMarkLocked(f, "carrier")
 		if f.Marks["cure"] == nil {
 			spot := w.nearGukSpotLocked(s, p.Facing, 2.5)
-			w.showGukMarkLocked(f, "cure", "Antidote", worlds.GukCure, spot, 0, 1)
-			w.gukTellLocked(f.boss, party, "%s, step onto the green cross!", p.Name)
+			w.showGukMarkLocked(f, "cure", "Antidote", gukMending, spot, 0, 1)
+			w.gukTellLocked(f.boss, party, "%s, get within 1m of the antidote wisp!", p.Name)
 		}
 		if w.gukNearLocked(s, f.Marks["cure"].Spot, 1) {
 			w.finishGukCastLocked(f)

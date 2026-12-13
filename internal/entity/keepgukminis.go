@@ -121,7 +121,13 @@ func (w *World) restoreGukMinisLocked(saved []keptGukMini, ids map[EntityID]Enti
 		marks := f.Marks
 		f.Marks = nil
 		for key, m := range marks {
-			w.showGukMarkLocked(f, key, m.Name, m.Model, m.Spot, m.Heading, m.Size)
+			// A keep from the earlier prototype may name a patch-only
+			// model. Cancel that cast safely, including any root.
+			if gukDiscBodies[m.Body] == 0 {
+				w.finishGukCastLocked(f)
+				break
+			}
+			w.showGukMarkLocked(f, key, m.Name, m.Body, m.Spot, m.Heading, m.Size)
 		}
 	}
 }

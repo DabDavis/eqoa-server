@@ -167,9 +167,6 @@ func gukFloorSprite(card *node, id uint32, halfX, halfZ float32, rgb [3]byte, sh
 }
 
 func gukFloorPixel(u, v float64, shape floorPattern) byte {
-	if int64(shape) >= GukFork {
-		return gukSignPixel(int64(shape), u, v)
-	}
 	if shape == exposedHall {
 		// Each eight-unit square has a bed two units to either side of its center.
 		if math.Hypot(4*u, 4*math.Abs(v)-2) <= ShutakiBedRadius {

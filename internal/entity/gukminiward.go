@@ -1,10 +1,6 @@
 package entity
 
-import (
-	"time"
-
-	"github.com/eqoa/server/internal/worlds"
-)
+import "time"
 
 const mummyRow EntityID = 166030
 
@@ -23,11 +19,10 @@ func (w *World) warnGukCasterLocked(f *gukMini, party gukParty, now time.Time) {
 	f.begin(thunderOne, now, 4)
 	f.Target = p.ServerID
 	for key, spot := range map[string]gukSpot{"west": a, "east": c} {
-		w.showGukMarkLocked(f, key, "Storm fork", worlds.GukFork, spot, b.Facing, 1)
-		w.showGukMarkLocked(f, key+" ring", "Ground lightning", worlds.ShutakiBlueRing.Safe, spot, 0, 2/worlds.ShutakiBedRadius)
+		w.showGukMarkLocked(f, key, "Ground lightning", gukWisp, spot, b.Facing, 1.7)
 	}
-	w.showGukMarkLocked(f, "storm", "Borrowed Thunder", worlds.GukCloud, playerSpot(p), p.Facing, 1)
-	w.gukTellLocked(b, party, "One storm. Two strikes. Run, %s! Reach one fork in 4s, then the other in 3s.", p.Name)
+	w.showGukMarkLocked(f, "storm", "Borrowed Thunder", gukMist, playerSpot(p), p.Facing, .85)
+	w.gukTellLocked(b, party, "Two strikes, %s! Get within 2m of one wisp in 4s, then the other in 3s.", p.Name)
 }
 
 func (w *World) stepGukCasterLocked(f *gukMini, party gukParty, now time.Time) {
@@ -44,16 +39,15 @@ func (w *World) stepGukCasterLocked(f *gukMini, party gukParty, now time.Time) {
 		return
 	}
 	spot := playerSpot(p)
-	w.showGukMarkLocked(f, "storm", "Borrowed Thunder", worlds.GukCloud, spot, p.Facing, 1)
+	w.showGukMarkLocked(f, "storm", "Borrowed Thunder", gukMist, spot, p.Facing, .85)
 	if now.Before(f.At) {
 		return
 	}
-	w.broadcastNPCCastLocked(b, p.ServerID, 0, worlds.BuggupAir.Effect)
+	w.broadcastNPCCastLocked(b, p.ServerID, 0, gukLightningFX)
 	grounded := false
 	for _, key := range [...]string{"west", "east"} {
 		if m := f.Marks[key]; m != nil && w.gukNearLocked(spot, m.Spot, 2) {
 			w.dropGukMarkLocked(f, key)
-			w.dropGukMarkLocked(f, key+" ring")
 			grounded = true
 			f.Grounded++
 			break
@@ -72,7 +66,7 @@ func (w *World) stepGukCasterLocked(f *gukMini, party gukParty, now time.Time) {
 	}
 	if f.Phase == thunderOne {
 		f.begin(thunderTwo, now, 3)
-		w.gukTellLocked(b, party, "%s, reach a lit fork! Second strike in 3s.", p.Name)
+		w.gukTellLocked(b, party, "%s, get within 2m of a wisp! Second strike in 3s.", p.Name)
 		return
 	}
 	if f.Grounded == 2 {
@@ -81,7 +75,7 @@ func (w *World) stepGukCasterLocked(f *gukMini, party gukParty, now time.Time) {
 	} else {
 		pct := 4 * (2 - f.Grounded)
 		b.HP = min(b.MaxHP, b.HP+b.MaxHP*pct/100)
-		w.gukTellLocked(b, party, "Unused forks restore %d%% of Mugwerp's health.", pct)
+		w.gukTellLocked(b, party, "Unused wisps restore %d%% of Mugwerp's health.", pct)
 	}
 	w.finishGukCastLocked(f)
 }
@@ -110,13 +104,13 @@ func (w *World) warnMaskLocked(f *gukMini, party gukParty, phase gukPhase, now t
 	b := f.boss
 	if phase == maskPet {
 		f.Origin = w.maskSpotLocked(f)
-		w.gukTellLocked(b, party, "Look upon my servant and join the dead. Turn your back to the mask in 3s!")
+		w.gukTellLocked(b, party, "My servant screams in 3s! Turn your back to the skull stone!")
 	} else {
 		f.Origin = npcSpot(b)
-		w.gukTellLocked(b, party, "Now look upon me! Turn away from my mask in 3s!")
+		w.gukTellLocked(b, party, "Now I scream! Turn away from the skull stone by me in 3s!")
 	}
-	w.showGukMarkLocked(f, "mask", "Death Mask", worlds.GukMask, f.Origin, b.Facing, 1)
-	w.showGukMarkLocked(f, "wail", "Death Mask", worlds.ShutakiBlueRing.Unsafe, f.Origin, 0, .7)
+	w.showGukMarkLocked(f, "mask", "Death Mask", gukSkullStone, f.Origin, b.Facing, 1.3)
+	w.showGukMarkLocked(f, "wail", "Death Mask", gukDusk, f.Origin, 0, 1.9)
 }
 
 func (w *World) screamLocked(f *gukMini, party gukParty, now time.Time) {

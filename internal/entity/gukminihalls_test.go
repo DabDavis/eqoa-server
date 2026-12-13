@@ -4,8 +4,6 @@ import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/eqoa/server/internal/worlds"
 )
 
 func TestGukMiniHoldTheLine(t *testing.T) {
@@ -16,12 +14,16 @@ func TestGukMiniHoldTheLine(t *testing.T) {
 		t.Fatal("knights did not join Trub")
 	}
 	r.next()
-	if !first.rooted(r.now) || !last.rooted(r.now) || r.w.npcTakesLocked(b, 100, r.now) != 30 || len(f.Marks) != 2 {
+	if !first.rooted(r.now) || !last.rooted(r.now) || r.w.npcTakesLocked(b, 100, r.now) != 30 || len(f.Marks) != 6 {
 		t.Fatal("missing formation")
 	}
 	r.w.killNPC(first)
 	if r.w.npcTakesLocked(b, 100, r.now) != 65 || r.w.gukMeleeLocked(b, 100, r.now) != 115 {
 		t.Fatal("first death did not remove one link and add one bonus")
+	}
+	r.step(100 * time.Millisecond)
+	if len(f.Marks) != 3 || f.Marks[knightLinks[0][1]] != nil || f.Marks[knightLinks[1][1]] == nil {
+		t.Fatal("knight death did not clear exactly its own wisps")
 	}
 	r.move(b, npcSpot(b).ahead(0, 6))
 	r.step(time.Second)
@@ -53,13 +55,13 @@ func TestGukMiniWatchYourBack(t *testing.T) {
 	p := r.ps[1]
 	r.put(1, 0, 4)
 	r.next()
-	if f.Target != p.ServerID || f.Marks["hand"].Model != worlds.GukCovered {
+	if f.Target != p.ServerID || f.Marks["hand"].Body != gukMending {
 		t.Fatal("ally did not cover the mark")
 	}
 	p.Facing = math.Pi / 2
 	r.step(time.Second)
-	if f.Marks["hand"].Model != worlds.GukHand {
-		t.Fatal("hand did not turn with player")
+	if f.Marks["hand"].Body != gukMist {
+		t.Fatal("mist did not turn with player")
 	}
 	r.due()
 	if p.HP != 6500 || p.SpeedNow() != RunSpeed/2 {

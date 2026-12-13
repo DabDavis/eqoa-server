@@ -3,8 +3,6 @@ package entity
 import (
 	"math"
 	"time"
-
-	"github.com/eqoa/server/internal/worlds"
 )
 
 func (w *World) warnGukHallLocked(f *gukMini, party gukParty, now time.Time) {
@@ -22,7 +20,7 @@ func (w *World) warnGukHallLocked(f *gukMini, party gukParty, now time.Time) {
 		p := party.pick(b.CurrentEnemy)
 		f.Target = p.ServerID
 		f.begin(backMark, now, 3)
-		w.gukTellLocked(b, party, "Who guards your back, %s? An ally or a wall has 3s to cover you!", p.Name)
+		w.gukTellLocked(b, party, "Guard %s's back in 3s! An ally or wall turns the mist into a wisp.", p.Name)
 		w.stepBackMarkLocked(f, party, now)
 	case gnawtoothRow:
 		w.warnBiteLocked(f, party, now)
@@ -77,15 +75,17 @@ func (w *World) braceKnightsLocked(f *gukMini, on bool) {
 // A death or a pull across the four-unit boundary takes effect immediately.
 func (w *World) trubLinksLocked(f *gukMini, draw bool) int {
 	n := 0
-	for i, key := range [...]string{"left", "right"} {
+	for i, keys := range knightLinks {
 		k := w.gukKnightLocked(f, f.knights[i])
 		if k != nil && k.gukBraced && k.Owner == 0 && w.gukNearLocked(npcSpot(f.boss), npcSpot(k), 4) {
 			n++
 			if draw {
-				w.gukLinkLocked(f, key, npcSpot(f.boss), npcSpot(k))
+				w.gukLinkLocked(f, keys, npcSpot(f.boss), npcSpot(k))
 			}
 		} else if draw {
-			w.dropGukMarkLocked(f, key)
+			for _, key := range keys {
+				w.dropGukMarkLocked(f, key)
+			}
 		}
 	}
 	return n
@@ -139,11 +139,11 @@ func (w *World) stepBackMarkLocked(f *gukMini, party gukParty, now time.Time) {
 	}
 	covered := w.backCoveredLocked(p, party)
 	if now.Before(f.At) {
-		model := worlds.GukHand
+		body := gukMist
 		if covered {
-			model = worlds.GukCovered
+			body = gukMending
 		}
-		w.showGukMarkLocked(f, "hand", "Watch Your Back", model, playerSpot(p).ahead(p.Facing, -1), p.Facing, 1)
+		w.showGukMarkLocked(f, "hand", "Watch Your Back", body, playerSpot(p).ahead(p.Facing, -1), p.Facing, 1)
 		return
 	}
 	if covered {
@@ -156,7 +156,11 @@ func (w *World) stepBackMarkLocked(f *gukMini, party gukParty, now time.Time) {
 	w.finishGukCastLocked(f)
 }
 
-const tailRadius = 1.5
+const (
+	tailRadius    = 1.5
+	biteReach     = 4
+	biteHalfAngle = math.Pi / 6
+)
 
 func (w *World) warnBiteLocked(f *gukMini, party gukParty, now time.Time) {
 	b := f.boss
@@ -167,8 +171,17 @@ func (w *World) warnBiteLocked(f *gukMini, party gukParty, now time.Time) {
 	}
 	f.Origin, f.Heading = s, b.Facing
 	w.pauseGukMiniLocked(f)
-	w.showGukMarkLocked(f, "jaw", "Death Roll", worlds.GukBite, s.ahead(b.Facing, 2), b.Facing, 1)
-	w.gukTellLocked(b, party, "Gnawtooth opens his jaws! Dodge the bite in 2s.")
+	// Two pairs on the edges and one at the tip of the locked cone.
+	for i, key := range [...]string{"near left", "far left", "near right", "far right"} {
+		angle := f.Heading - biteHalfAngle
+		if i >= 2 {
+			angle = f.Heading + biteHalfAngle
+		}
+		at := s.ahead(angle, biteReach/2*float32(i%2+1))
+		w.showGukMarkLocked(f, key, "Death Roll", gukEmber, at, angle, .5)
+	}
+	w.showGukMarkLocked(f, "jaw", "Death Roll", gukEmber, s.ahead(f.Heading, biteReach), f.Heading, .5)
+	w.gukTellLocked(b, party, "Gnawtooth bites in 2s! Dodge the cone marked by wisps or get over 4m away.")
 }
 
 func (w *World) tailRingLocked(f *gukMini) (gukSpot, bool) {
@@ -186,16 +199,16 @@ func (w *World) tailRingLocked(f *gukMini) (gukSpot, bool) {
 
 func (w *World) snapLocked(f *gukMini, party gukParty, now time.Time) {
 	var victim *Player
-	closest := float32(4)
+	closest := float32(biteReach)
 	for _, p := range party {
 		t := playerSpot(p)
 		d := f.Origin.distance(t)
-		if d > closest || d == closest && victim != nil || f.Origin.forward(t, f.Heading) < d*float32(math.Cos(math.Pi/6)) {
+		if d > closest || d == closest && victim != nil || f.Origin.forward(t, f.Heading) < d*float32(math.Cos(biteHalfAngle)) {
 			continue
 		}
 		victim, closest = p, d
 	}
-	w.dropGukMarkLocked(f, "jaw")
+	w.clearGukMarksLocked(f)
 	if victim == nil {
 		w.staggerGukMiniLocked(f, now, time.Second)
 		w.finishGukCastLocked(f)
@@ -211,8 +224,9 @@ func (w *World) snapLocked(f *gukMini, party gukParty, now time.Time) {
 	f.begin(deathRoll, now, 5)
 	f.Rescuers = make(map[EntityID]time.Time)
 	w.applyGukEffectLocked(f, victim, gukRoot, f.At)
-	w.showGukMarkLocked(f, "tail", "Break the grip", worlds.ShutakiGreenRing.Safe, ring, 0, tailRadius/worlds.ShutakiBedRadius)
-	w.gukTellLocked(f.boss, party, "%s is caught! Stand in the tail ring for 1s before the roll in 5s.", victim.Name)
+	w.showGukMarkLocked(f, "tail", "Break the grip", gukMending, ring, 0, 1)
+	w.gukRimLocked(f, ring, tailRadius, gukMending)
+	w.gukTellLocked(f.boss, party, "%s is caught! Stand among the tail wisps for 1s before the roll in 5s.", victim.Name)
 	w.stepRollLocked(f, party, now)
 }
 

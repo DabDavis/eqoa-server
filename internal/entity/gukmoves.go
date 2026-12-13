@@ -4,9 +4,9 @@ import (
 	"math"
 	"strings"
 	"time"
-
-	"github.com/eqoa/server/internal/worlds"
 )
+
+const jadeRadius = 2
 
 // The lesser names each have one move. All use the same pull, targeting,
 // cleanup and damage paths as the ward casters and upper halls.
@@ -18,8 +18,8 @@ func (w *World) warnGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 		f.begin(shieldTurn, now, 4)
 		f.Heading = b.Facing
 		b.stopMoving()
-		w.showGukMarkLocked(f, "shield", "Shield Turn", worlds.GukShield, at.ahead(b.Facing, 1), b.Facing, 1)
-		w.gukTellLocked(b, party, "Shield Turn! A direct hit from behind breaks the shield. Front hits deal 75%% less for 4s.")
+		w.showGukMarkLocked(f, "shield", "Shield Turn", gukSkullStone, at.ahead(b.Facing, 1), b.Facing, .9)
+		w.gukTellLocked(b, party, "Shield Turn! The stone marks my front. Front hits deal 75%% less for 4s. Hit my back to break it.")
 	case wardenRow:
 		p := party.farthest(b)
 		seconds := 5
@@ -29,8 +29,8 @@ func (w *World) warnGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 		f.begin(shackles, now, seconds)
 		f.Target = p.ServerID
 		w.applyGukEffectLocked(f, p, gukRoot, f.At)
-		w.showGukMarkLocked(f, "lock", "Ankle Lock", worlds.GukLock, playerSpot(p), p.Facing, 1)
-		w.gukTellLocked(b, party, "%s is shackled for %ds! An ally can strike the lock to break it.", p.Name, seconds)
+		w.showGukMarkLocked(f, "lock", "Ankle Lock", gukChest, playerSpot(p), p.Facing, .75)
+		w.gukTellLocked(b, party, "%s is shackled for %ds! An ally can strike the chest at their feet!", p.Name, seconds)
 	case captainRow:
 		f.begin(threeBeats, now, 1)
 		f.Check = (4*b.MaxHP + 99) / 100
@@ -41,29 +41,29 @@ func (w *World) warnGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 		p := party.pick(b.CurrentEnemy)
 		f.begin(jadeFirst, now, 2)
 		f.Origin = playerSpot(p)
-		w.showGukMarkLocked(f, "echo", "Jade Echo", worlds.ShutakiGreenRing.Unsafe, f.Origin, 0, 2/worlds.ShutakiBedRadius)
-		w.showGukMarkLocked(f, "jade", "Jade Totem", worlds.ShutakiGreenCap, f.Origin, 0, .45)
-		w.gukTellLocked(b, party, "Jade Echo at %s! Leave the circle. It hits in 2s and again 2s later.", p.Name)
+		w.showGukMarkLocked(f, "jade", "Jade Echo", gukDusk, f.Origin, 0, 1)
+		w.gukRimLocked(f, f.Origin, jadeRadius, gukDusk)
+		w.gukTellLocked(b, party, "Jade Echo at %s! Leave the 2m wisp circle. It hits in 2s and again 2s later.", p.Name)
 	case cabalisRow:
 		f.begin(staffRaised, now, 2)
-		w.showGukMarkLocked(f, "staff", "Retribution", worlds.GukFork, at, b.Facing, 1.5)
-		w.gukTellLocked(b, party, "The staff rises! Stop direct attacks in 2s. Breaking three skulls hurts everyone.")
+		w.showGukMarkLocked(f, "staff", "Retribution", gukDusk, at, b.Facing, 1.8)
+		w.gukTellLocked(b, party, "Retribution in 2s! Stop direct attacks. Breaking three skull stones hurts everyone.")
 	case channelerRow:
 		p := party.farthest(b)
 		f.begin(stolenBreath, now, 1)
 		f.Target, f.Count = p.ServerID, 4
-		w.gukLinkLocked(f, "drain", at, playerSpot(p))
-		w.gukTellLocked(b, party, "Stealing %s's breath! Cross the beam or move into melee.", p.Name)
+		w.gukLinkLocked(f, drainLink, at, playerSpot(p))
+		w.gukTellLocked(b, party, "Stealing %s's breath! Cross the line of wisps or move into melee.", p.Name)
 	case gathererRow:
 		f.begin(quickHarvest, now, 5)
 		for i, key := range [...]string{"left", "right"} {
 			s := w.nearGukSpotLocked(at, b.Facing+float32(i)*math.Pi, 2.5)
-			w.showGukMarkLocked(f, key, "Quick Harvest", worlds.ShutakiGreenCap, s, 0, .55)
+			w.showGukMarkLocked(f, key, "Quick Harvest", gukMushroom, s, 0, 3.5)
 		}
 		w.gukTellLocked(b, party, "Quick Harvest! Trample both mushrooms in 5s or each shields me for 6%%.")
 	case devoutRow:
 		f.begin(spores, now, 1)
-		w.showGukMarkLocked(f, "spores", "Sleeping Spores", worlds.ShutakiBlueCap, at, 0, .6)
+		w.showGukMarkLocked(f, "spores", "Sleeping Spores", gukMushroom, at, 0, 4)
 		w.gukTellLocked(b, party, "Sleeping Spores in 2s! Stand still for the last second. Keep casting.")
 	case executionerRow:
 		for _, p := range party {
@@ -72,7 +72,7 @@ func (w *World) warnGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 			}
 			f.begin(verdict, now, 4)
 			f.Target, f.Check = p.ServerID, (4*b.MaxHP+99)/100
-			w.showGukMarkLocked(f, "sentence", "Stay of Sentence", worlds.GukVerdict, playerSpot(p), p.Facing, 1)
+			w.showGukMarkLocked(f, "sentence", "Stay of Sentence", gukDusk, playerSpot(p), p.Facing, 1.7)
 			w.gukTellLocked(b, party, "Sentence on %s in 4s! Heal above half or deal %d damage to me.", p.Name, f.Check)
 			break
 		}
@@ -110,10 +110,10 @@ func (w *World) stepGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 			return
 		}
 		if n := w.NPCs[f.Marks["jade"].id]; n != nil {
-			w.broadcastNPCCastLocked(n, n.ServerID, 0, worlds.ShutakiPoisonCloud)
+			w.broadcastNPCCastLocked(n, n.ServerID, 0, gukPoisonFX)
 		}
 		for _, p := range party {
-			if w.gukNearLocked(f.Origin, playerSpot(p), 2) {
+			if w.gukNearLocked(f.Origin, playerSpot(p), jadeRadius) {
 				w.gukHurtLocked(b, p, 20, "Jade Echo", now)
 			}
 		}
@@ -131,7 +131,7 @@ func (w *World) stepGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 		f.begin(skulls, now, 4)
 		f.Count = 3
 		w.showSkullsLocked(f)
-		w.gukTellLocked(b, party, "Three skulls for 4s! Hold your attacks.")
+		w.gukTellLocked(b, party, "Three skull stones for 4s! Hold your attacks.")
 	case skulls:
 		if due {
 			w.finishGukCastLocked(f)
@@ -153,14 +153,14 @@ func (w *World) stepGukMoveLocked(f *gukMini, party gukParty, now time.Time) {
 			w.gukHurtLocked(b, p, 30, "Executioner's sentence", now)
 			w.finishGukCastLocked(f)
 		} else {
-			w.showGukMarkLocked(f, "sentence", "Stay of Sentence", worlds.GukVerdict, playerSpot(p), p.Facing, 1)
+			w.showGukMarkLocked(f, "sentence", "Stay of Sentence", gukDusk, playerSpot(p), p.Facing, 1.7)
 		}
 	}
 }
 
 func (w *World) showBeatLocked(f *gukMini) {
-	w.showGukMarkLocked(f, "drum", "Three Beats", worlds.ShutakiBlueRing.Ready, npcSpot(f.boss), 0, .6+.35*float32(f.Count))
-	w.broadcastNPCCastLocked(f.boss, f.boss.ServerID, 0, worlds.BuggupEarth.Effect)
+	w.showGukMarkLocked(f, "drum", "Three Beats", gukEmber, npcSpot(f.boss), 0, 1+.45*float32(f.Count))
+	w.broadcastNPCCastLocked(f.boss, f.boss.ServerID, 0, gukTauntFX)
 }
 
 func (w *World) clearGukRallyLocked(f *gukMini) {
@@ -189,8 +189,9 @@ func (w *World) rallyGukLocked(f *gukMini, now time.Time) {
 		}
 		n.gukRally = f
 		f.Rally = append(f.Rally, id)
-		w.broadcastNPCCastLocked(b, id, 0, worlds.BuggupFire.Effect)
 	}
+	// Rallying Cry has only a caster track. Play it once even in a full room.
+	w.broadcastNPCCastLocked(b, b.ServerID, 0, gukRallyFX)
 }
 
 var skullKeys = [3]string{"one", "two", "three"}
@@ -200,7 +201,7 @@ func (w *World) showSkullsLocked(f *gukMini) {
 	for i, key := range skullKeys {
 		if i < f.Count {
 			s := npcSpot(b).ahead(b.Facing+math.Pi/2, 1.25*float32(i-1))
-			w.showGukMarkLocked(f, key, "Retribution", worlds.GukSkull, s, b.Facing, 1)
+			w.showGukMarkLocked(f, key, "Retribution", gukSkullStone, s, b.Facing, .7)
 		} else {
 			w.dropGukMarkLocked(f, key)
 		}
@@ -236,7 +237,7 @@ func (w *World) stepStolenBreathLocked(f *gukMini, party gukParty, now time.Time
 			return
 		}
 	}
-	w.gukLinkLocked(f, "drain", a, z)
+	w.gukLinkLocked(f, drainLink, a, z)
 	if now.Before(f.At) {
 		return
 	}
@@ -278,7 +279,7 @@ func (w *World) stepSporesLocked(f *gukMini, party gukParty, now time.Time) {
 		for _, p := range party {
 			f.Steps[p.ServerID] = gukStep{Start: playerSpot(p)}
 		}
-		w.showGukMarkLocked(f, "spores", "Hold still", worlds.GukFeet, npcSpot(b), 0, 1.5)
+		w.showGukMarkLocked(f, "spores", "Hold still", gukMist, npcSpot(b), 0, 1.2)
 		w.gukTellLocked(b, party, "Hold still now!")
 		return
 	}

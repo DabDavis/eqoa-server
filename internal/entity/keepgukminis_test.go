@@ -55,8 +55,17 @@ func TestGukMiniRestartWarnings(t *testing.T) {
 				}
 			}
 			for key, m := range dst.f.Marks {
-				if n := dst.w.NPCs[m.id]; n == nil || n.gukProp != dst.f || m.Spot != r.f.Marks[key].Spot {
+				n := dst.w.NPCs[m.id]
+				old := r.f.Marks[key]
+				if n == nil || n.gukProp != dst.f || old == nil || m.Spot != old.Spot ||
+					m.Body != old.Body || n.ModelID == 0 || n.ModelID != gukDiscBodies[old.Body] {
 					t.Fatal("lost or stale cue", key)
+				}
+				// The chest is used both for a talkable seal and an attackable
+				// lock. The skull stone is only selectable during a vote.
+				talk, attack := row == ambassadorRow, row == wardenRow
+				if n.NoSelect != (!talk && !attack) || (n.NPCType&0x80 == 0) != attack {
+					t.Fatalf("%s has the wrong interaction after restart", key)
 				}
 			}
 			dst.step(dst.f.At.Sub(dst.now) - time.Millisecond)
@@ -128,5 +137,24 @@ func TestGukMiniRestartAcceptedOffer(t *testing.T) {
 	a, _ = dst.offer(t, 3500)
 	if !dst.w.TalkGukSeal(dst.ps[0], a) || dst.ps[0].HP != 5200 {
 		t.Fatal("repeated price reset by restart")
+	}
+}
+
+func TestGukMiniRestartUnknownBody(t *testing.T) {
+	r := fightMini(t, wardenRow, 2)
+	r.next()
+	if r.ps[1].SpeedNow() != 0 {
+		t.Fatal("missing ankle lock")
+	}
+	// A legacy save has a numeric model and no body name.
+	r.f.Marks["lock"].Body = ""
+	dst := r.restart(t)
+	if dst.f.Phase != idleGuk || dst.ps[1].SpeedNow() != RunSpeed {
+		t.Fatal("kept the root without a usable lock")
+	}
+	dst.noMarks(t)
+	dst.next()
+	if m := dst.f.Marks["lock"]; m == nil || m.Body != gukChest {
+		t.Fatal("the next cast did not recover")
 	}
 }

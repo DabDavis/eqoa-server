@@ -15,7 +15,7 @@ func TestGukMiniBorrowedThunder(t *testing.T) {
 	r.at(1, f.Marks["west"].Spot)
 	r.due()
 	if f.Target != r.ps[1].ServerID || f.At.Sub(r.now) != 3*time.Second || f.Marks["west"] != nil || f.Grounded != 1 {
-		t.Fatal("first fork not consumed")
+		t.Fatal("first wisp not consumed")
 	}
 	r.at(1, f.Marks["east"].Spot)
 	r.due()
@@ -44,7 +44,7 @@ func TestGukMiniBorrowedThunder(t *testing.T) {
 	r.due()
 	r.due()
 	if r.b.HP != 6200 || r.ps[1].HP != 2500 {
-		t.Fatal("spent fork counted twice")
+		t.Fatal("spent wisp counted twice")
 	}
 	r.next()
 	r.put(1, 0, 0)

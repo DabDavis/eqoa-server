@@ -34,7 +34,10 @@ func icetombRaidRig(t *testing.T, count int) (*dungeonsRig, *dungeonInst, *NPC) 
 func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 5)
 	w, f := r.w, in.icetomb
-	if hit := w.npcTakesAsLocked(b, b.MaxHP, r.now, hitMelee); hit != b.MaxHP-icetombHP(b, 70) {
+	if b.HP != 2_000_000 || b.MaxHP != 2_000_000 {
+		t.Fatalf("King spawned with %d/%d HP", b.HP, b.MaxHP)
+	}
+	if hit := w.npcTakesAsLocked(b, b.MaxHP, r.now, hitMelee); hit != b.MaxHP-1_400_000 {
 		t.Fatalf("70%% gate hit %d", hit)
 	} else {
 		b.HP -= hit
@@ -47,7 +50,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 		t.Fatal("first shield did not open west and leave east sealed")
 	}
 	w.icetombShieldBreakLocked(in, b, r.now)
-	if hit := w.npcTakesLocked(b, b.MaxHP*2, r.now); hit != b.HP-icetombHP(b, 30) {
+	if hit := w.npcTakesLocked(b, b.MaxHP*2, r.now); hit != b.HP-600_000 {
 		t.Fatalf("30%% gate hit %d", hit)
 	} else {
 		b.HP -= hit

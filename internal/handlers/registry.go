@@ -8,6 +8,7 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/polls"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/shardchat"
@@ -29,7 +30,11 @@ type Registry struct {
 	mailHandler *MailHandler
 	memories    *MemoryBoard // nil without a database
 	memoryTable memoryTable
+	pollStore   *polls.Store
 }
+
+// SetPolls supplies the shared account store before RegisterDefaultHandlers.
+func (r *Registry) SetPolls(store *polls.Store) { r.pollStore = store }
 
 // SetShardChat binds the registered game handlers to their local panel before serving players.
 func (r *Registry) SetShardChat(id string) *shardchat.Bridge {
@@ -653,6 +658,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		hcAsk := NewHardcoreAsk(gameWorld, charStore.DB())
 		hardcoreAsker.Store(hcAsk)
 		gameWorld.OnPlayerEntered(hcAsk.Entered)
+
+		if r.pollStore != nil {
+			interactHandler.enablePolls(r.pollStore, hcAsk)
+		}
 
 		// the GMs' announcement at login, the login's last line, and
 		// #announce (loginannounce.go; petition 2120)

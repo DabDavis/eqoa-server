@@ -513,6 +513,9 @@ type WorldConfig struct {
 	// says there is none. Unset: on.
 	WelcomeGuide *bool `yaml:"welcome_guide"`
 
+	// PollDB is a dedicated account poll file shared by shards. Empty disables polling.
+	PollDB string `yaml:"poll_db"`
+
 	// Campfix false turns the players' camp reports off (/campfix, /mark,
 	// /markadd and /markremove: handlers/campfix.go): every one of them then
 	// answers that they are off, and a GM's own /mark (gmcamps.go) is as

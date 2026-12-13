@@ -32,6 +32,7 @@ import (
 	"github.com/eqoa/server/internal/mapmarks"
 	"github.com/eqoa/server/internal/network/tcp"
 	"github.com/eqoa/server/internal/network/udp"
+	"github.com/eqoa/server/internal/polls"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/spellfx"
@@ -708,6 +709,15 @@ func main() {
 
 	// Initialize handler registry
 	handlerRegistry := handlers.NewRegistry()
+	if path := cfg.World.PollDB; path != "" {
+		store, err := polls.Open(path, false)
+		if err != nil {
+			log.Printf("Account polls disabled: %v", err)
+		} else {
+			defer store.Close()
+			handlerRegistry.SetPolls(store)
+		}
+	}
 	handlers.RegisterDefaultHandlers(handlerRegistry, charStore, accountStore, sessionMgr, cfg.Server.ServerIP, gameWorld, inventoryStore, spellbookStore)
 	if qe := handlers.Quests(); qe != nil && cfg.World.FroglokRefugeeDialogue {
 		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardID); err != nil {

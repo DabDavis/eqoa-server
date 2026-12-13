@@ -201,7 +201,7 @@ func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb
 	b.HP = icetombHP(b, 30)
-	f.started, f.raid.stage, f.raid.stacks, f.raid.waves = true, icetombReturnEast, 3, 3
+	f.started, f.raid.stage, f.raid.stacks, f.raid.waves = true, icetombReturnEast, 14, 3
 	w.icetombArriveAtThroneLocked(in, b, r.now)
 	w.NPCs[f.iceBlock].HP = 1700
 	f.raid.claimed = map[uint32]icetombRoom{r.ps[0].CharServerID: icetombWest}
@@ -216,7 +216,7 @@ func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	resume.RestoreDungeons(kept)
 	resume.DungeonsResumed(captured.Add(5 * time.Second))
 	copy := resume.dungeons.insts[in.id].icetomb
-	if copy.raid.stage != icetombShieldEast || copy.raid.stacks != 3 || copy.raid.waves != 3 ||
+	if copy.raid.stage != icetombShieldEast || copy.raid.stacks != 14 || copy.raid.waves != 3 ||
 		len(copy.raid.marches) != 1 || !copy.raid.marches[0].endsAt.Equal(r.now.Add(36*time.Second)) ||
 		!copy.raid.nextMarchAt.Equal(r.now.Add(15*time.Second)) || copy.raid.nextMarchRoute != 2 ||
 		!resume.NPCs[copy.boss].NoSelect ||
@@ -257,16 +257,16 @@ func TestIcetombQueenProvisionalStackCalibration(t *testing.T) {
 	q := w.NPCs[raid.queen]
 	b.X, b.Y, b.Z = q.X-2, q.Y, q.Z
 	b.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{
-		Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, MeleeFixed: 1463, MeleeMin: 780,
+		Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, MeleeFixed: 1245, MeleeMin: 663,
 		ProcChance: 35, ProcDamage: 3600, ProcResist: "CR", ProcName: "Rimefire",
-		Special: "Critical Hit", SpecialFixed: 4000, SpecialEvery: 30, SpecialFirst: 30, SpecialJitter: 5,
+		Special: "Critical Hit", SpecialFixed: 3400, SpecialEvery: 30, SpecialFirst: 30, SpecialJitter: 5,
 	}}
 	length, _, _, _ := npcRound(b)
 	before := templateIntn
 	random := rand.New(rand.NewSource(20261210))
 	templateIntn = random.Intn
 	t.Cleanup(func() { templateIntn = before })
-	for _, stacks := range []int{0, icetombMaxStacks} {
+	for _, stacks := range []int{0, 8, icetombMaxStacks} {
 		rounds := make([]float64, 0, 32)
 		for range cap(rounds) {
 			raid.stage, raid.at, raid.stacks = icetombQueenFight, r.now.Add(60*time.Second), stacks
@@ -289,8 +289,14 @@ func TestIcetombQueenProvisionalStackCalibration(t *testing.T) {
 		median := (rounds[15] + rounds[16]) / 2
 		t.Logf("Queen with %d stacks: median %.1f seconds (%d rounds started in 32 local unhealed pulls); breath at 315 CR is %d DPS",
 			stacks, median, 1+int(time.Duration(median*float64(time.Second))/length), w.icetombStackedLocked(b, 3000))
-		if stacks == 0 && (median < length.Seconds() || median >= 2*length.Seconds()) {
-			t.Errorf("Queen's baseline median %.1f seconds, expected two rounds", median)
+		// After the King's melee reduction the unbuffed Queen fight reaches
+		// the third round. At both the old and new cap it reaches the second.
+		want := 2
+		if stacks == 0 {
+			want = 3
+		}
+		if got := 1 + int(time.Duration(median*float64(time.Second))/length); got != want {
+			t.Errorf("%d stacks: Queen's median %.1f seconds, got %d rounds, want %d", stacks, median, got, want)
 		}
 	}
 }
@@ -320,9 +326,9 @@ func TestIcetombQueenPlayerHealingRotation(t *testing.T) {
 	q := w.NPCs[raid.queen]
 	b.X, b.Y, b.Z = q.X-2, q.Y, q.Z
 	b.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{
-		Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, MeleeFixed: 1463, MeleeMin: 780,
+		Class: 0, HPPct: 100, TakenPct: 100, MeleePct: 100, MeleeFixed: 1245, MeleeMin: 663,
 		ProcChance: 35, ProcDamage: 3600, ProcResist: "CR", ProcName: "Rimefire",
-		Special: "Critical Hit", SpecialFixed: 4000, SpecialEvery: 30, SpecialFirst: 30,
+		Special: "Critical Hit", SpecialFixed: 3400, SpecialEvery: 30, SpecialFirst: 30,
 	}}
 	if n := creatureResists(StatCR, q, -3600, r.now); n != 0 {
 		t.Fatalf("the Queen took %d Rimefire damage", -n)
@@ -362,16 +368,29 @@ func TestIcetombQueenPlayerHealingRotation(t *testing.T) {
 		{ms(31500), backup, hope}, {ms(35500), backup, faith}, {ms(43500), backup, hope},
 		{ms(55500), backup, hope}, {ms(59500), backup, faith},
 	}
-	for _, stacks := range []int{0, icetombMaxStacks} {
-		for _, help := range []bool{false, true} {
+	// Keep both original healing schedules. Also exercise a second late
+	// Light from the backup at maximum stacks.
+	const (
+		solo = iota
+		assisted
+		lateLight
+	)
+	for _, stacks := range []int{0, 8, icetombMaxStacks} {
+		for support := solo; support <= lateLight; support++ {
+			if support == lateLight && stacks != icetombMaxStacks {
+				continue
+			}
 			raid.stage, raid.at, raid.stacks = icetombHealGrace, r.now.Add(3*time.Second), stacks
 			b.castsAt, b.CurrentEnemy, b.chase = 0, 0, chaseState{}
 			b.endRound()
 			b.endTemplateFight()
 			q.Dead, q.HP, q.Effects = false, q.MaxHP, nil
 			options := main
-			if help {
+			if support != solo {
 				options = append(append([]landing{}, options...), assist...)
+			}
+			if support == lateLight {
+				options = append(options, landing{ms(51000), backup, light})
 			}
 			low := q.HP
 			aliveSeconds := 0.0
@@ -399,10 +418,10 @@ func TestIcetombQueenPlayerHealingRotation(t *testing.T) {
 				}
 				aliveSeconds = elapsed.Seconds()
 			}
-			t.Logf("Queen with %d stacks, second player helping %t: lived %.1f seconds of 63, lowest HP %d",
-				stacks, help, aliveSeconds, low)
-			if (stacks == 0 && !help || stacks == icetombMaxStacks && help) && q.Dead {
-				t.Fatalf("tested player rotation fell short at %d stacks with backup=%t", stacks, help)
+			t.Logf("Queen with %d stacks, support schedule %d: lived %.1f seconds of 63, lowest HP %d",
+				stacks, support, aliveSeconds, low)
+			if (stacks == 0 && support == solo || stacks == 8 && support == assisted || support == lateLight) && q.Dead {
+				t.Fatalf("tested player rotation fell short at %d stacks with support schedule %d", stacks, support)
 			}
 		}
 	}

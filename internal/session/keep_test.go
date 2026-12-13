@@ -459,6 +459,21 @@ func TestAKeptNumberTagsAnswerWithoutItsLayoutIsLayoutOne(t *testing.T) {
 	}
 }
 
+func TestDungeonSacrificeCapabilityKept(t *testing.T) {
+	addr := &net.UDPAddr{IP: net.IPv4(198, 51, 100, 8), Port: 40124}
+	s := session.NewManager().CreateSession(addr, 0x2EC7D062, 0x2EC7D062, 0x1235, 0xB992, false)
+	s.AcceptDungeonSacrifice()
+	if s.DungeonSacrifice() {
+		t.Fatal("accepted before the camera handshake")
+	}
+	s.AcceptCutscenes()
+	s.AcceptDungeonSacrifice()
+	resumed, _ := keptRoundTrip(t, s)
+	if !resumed.DungeonSacrifice() {
+		t.Fatal("lost the sacrifice HUD on restart")
+	}
+}
+
 // The answer to the race options' offer comes through a restart as given (3:
 // a client that draws the barbarians' tattoo); a file from before the answer was
 // kept reads its flags back as the answer they stand for (race_skins: 2).

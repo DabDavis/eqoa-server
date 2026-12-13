@@ -14,6 +14,48 @@ const (
 	icetombRimeBreath byte = 2
 )
 
+type icetombSacrificeView struct {
+	instance, object uint32
+	world, stacks    byte
+}
+
+// Use the King's id on this viewer's channels, including after a slot change
+// or reconnect. No targeting, aggro, caster or party membership is required.
+func (w *World) icetombSacrificeViewLocked(s *session.Session, p *Player) {
+	vs, _ := s.VisibilityState().(*VisibilityState)
+	if vs == nil {
+		return
+	}
+	var view icetombSacrificeView
+	if in := w.dungeons.insts[p.Instance]; in != nil && in.icetomb != nil && !in.icetomb.done && in.icetomb.raid != nil {
+		f := in.icetomb
+		if b := w.NPCs[f.boss]; b != nil && !b.Dead && b.World == p.World && b.Instance == p.Instance {
+			if oid := w.objectIDForEntityLocked(s, f.boss); oid != 0 {
+				view = icetombSacrificeView{instance: in.id, object: oid, world: b.World, stacks: byte(f.raid.stacks)}
+			}
+		}
+	}
+	last := vs.sacrificeSent
+	if view == last {
+		return
+	}
+	vs.sacrificeSent = view
+	if view.object == 0 {
+		if last.stacks == 0 {
+			return
+		}
+		view = last
+		view.stacks = 0
+	}
+	sendGroupMsg(s, protocol.OpcodeCutscene, func(b *buffer.Writer) {
+		b.WriteByte(protocol.DungeonSacrifice)
+		b.WriteUint32(view.instance)
+		b.WriteUint32(view.object)
+		b.WriteByte(view.world)
+		b.WriteByte(view.stacks)
+	})
+}
+
 // Icetomb's outlines share the pool channel after the client advertises
 // support. The marker distinguishes the added shape and key from world IDs.
 func sendIcetombRime(s *session.Session, world uint8, inst uint32, shape byte, id EntityID,

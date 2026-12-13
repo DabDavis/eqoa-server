@@ -123,7 +123,7 @@ func (w *World) resumeIcetombRaidLocked(in *dungeonInst, state *keptIcetomb, ids
 		w.icetombResetRaidLocked(in, b)
 		return
 	}
-	r.stage, r.stacks, r.waves, r.claimed = k.Stage, k.Stacks, k.Waves, k.Claimed
+	r.stage, r.stacks, r.waves, r.claimed = k.Stage, min(icetombMaxStacks, max(0, k.Stacks)), k.Waves, k.Claimed
 	r.routeNext = k.RouteNext
 	if !k.At.IsZero() {
 		r.at = k.At.Add(pause)

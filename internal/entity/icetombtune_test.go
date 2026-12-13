@@ -237,18 +237,17 @@ func TestIcetombTuneQueenStepsOutBehindAWard(t *testing.T) {
 	}
 }
 
-// The sacrifices' stacks scale the King's melee once: +5% each, +40% at eight.
+// Each sacrifice scales the King's melee and protection once, up to fifteen.
 func TestIcetombTuneStacksScaleKingMeleeOnce(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 1)
 	w, raid := r.w, in.icetomb.raid
 	tank := r.ps[0]
-	// Heirloom's template: Mythic Nagafen's fixed 1463 with no least hit
-	// lands that figure whole, so the stacks show exactly.
+	// Exercise a fixed hit with a minimum, as on the King.
 	tmpl := ClassTemplate{}
 	if b.tmpl != nil {
 		tmpl = *b.tmpl
 	}
-	tmpl.MeleeFixed, tmpl.MeleeMin = 1463, 0
+	tmpl.MeleeFixed, tmpl.MeleeMin = 1245, 663
 	b.tmpl = &tmpl
 	hit := func(stacks int) int {
 		raid.stacks = stacks
@@ -256,20 +255,18 @@ func TestIcetombTuneStacksScaleKingMeleeOnce(t *testing.T) {
 		w.npcMeleeOnPlayerLocked(b, tank, 100, false, r.now)
 		return 1_000_000 - tank.HP
 	}
-	base, eight := hit(0), hit(icetombMaxStacks)
-	t.Logf("a King hit: %d at 0 stacks, %d at 8", base, eight)
-	if base <= 0 || eight != base*140/100 {
-		t.Fatalf("8 stacks gave %d; want %d (+40%%, once)", eight, base*140/100)
+	for stacks := 0; stacks <= 15; stacks++ {
+		if got, want := hit(stacks), 1245*(100+5*stacks)/100; got != want {
+			t.Fatalf("%d stacks: melee %d, want %d", stacks, got, want)
+		}
+		if got := w.icetombStackedLocked(b, 1000); got != 1000+50*stacks {
+			t.Fatalf("%d stacks: outgoing damage %d", stacks, got)
+		}
+		if got := w.icetombRaidTakesLocked(in, b, 1000, r.now); got != 1000-50*stacks {
+			t.Fatalf("%d stacks: incoming damage %d", stacks, got)
+		}
 	}
-	if w.icetombStackedLocked(b, 1000) != 1400 || w.icetombStackedLocked(w.NPCs[raid.queen], 1000) != 1000 {
-		t.Fatal("stacks must scale the King's damage alone")
-	}
-	raid.stacks = 0
-	if got := w.icetombRaidTakesLocked(in, b, 1000, r.now); got != 1000 {
-		t.Fatalf("0 stacks: took %d", got)
-	}
-	raid.stacks = icetombMaxStacks
-	if got := w.icetombRaidTakesLocked(in, b, 1000, r.now); got != 600 {
-		t.Fatalf("8 stacks: took %d; want 600 (-40%%)", got)
+	if w.icetombStackedLocked(w.NPCs[raid.queen], 1000) != 1000 {
+		t.Fatal("the Queen gained the King's buff")
 	}
 }

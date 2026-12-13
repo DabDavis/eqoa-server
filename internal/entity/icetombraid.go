@@ -109,7 +109,7 @@ const (
 	icetombCornerHP      = 20000
 	icetombCornerCrit    = 495 // 1,100 less 40% (jibrish, 2026-12-11: "adds hit too hard"), then 25% less (2026-12-12)
 	icetombStackPercent  = 5
-	icetombMaxStacks     = 8
+	icetombMaxStacks     = 15
 	icetombMarchDuration = 26 * time.Second
 	icetombMarchInterval = 5 * time.Second
 	icetombSacrificeSize = 0.55

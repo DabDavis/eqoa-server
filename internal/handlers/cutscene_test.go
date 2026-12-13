@@ -63,6 +63,14 @@ func TestCutsceneBoardEntryAndHandshake(t *testing.T) {
 			t.Fatal("incorrect offer")
 		}
 		receive(s, []byte{0, 1})
+		receive(s, []byte{protocol.DungeonSacrificeCap, 2})
+		if s.DungeonSacrifice() {
+			t.Fatal("camera or unknown version enabled the sacrifice icon")
+		}
+		receive(s, []byte{10, 1})
+		if !s.DungeonSacrifice() {
+			t.Fatal("missing sacrifice HUD capability")
+		}
 	}
 	r.group(t, r.anna, r.pa, r.cora, r.pc)
 	dungeonCommand(r.gw, r.anna, "enter burrow")

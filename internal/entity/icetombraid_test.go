@@ -328,8 +328,9 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 			if elapsed == spawn {
 				march := f.raid.marches[len(f.raid.marches)-1]
 				n = w.NPCs[march.id]
-				if march.route != i%len(config.Walkers) || n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
-					t.Fatalf("route %d did not spawn a mini Snowgrin with 30,000 HP in the water at %v", i, elapsed)
+				wantHP := config.SacrificeHP * 70 / 100
+				if march.route != i%len(config.Walkers) || n == nil || n.HP != wantHP || n.MaxHP != wantHP || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
+					t.Fatalf("route %d did not spawn a mini Snowgrin with %d HP in the water at %v", i, wantHP, elapsed)
 				}
 				walkers[i], positions[i] = n, [3]float32{n.X, n.Y, n.Z}
 			}

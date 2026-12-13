@@ -35,13 +35,34 @@ func (w *World) gukPlayerHitLocked(p *Player, b *NPC, n int, kind numberKind, no
 		}
 	}
 	f := b.gukMini
-	if f == nil || f.gukPull == nil || n <= 0 || !now.Before(f.At) || kind != numberSpell && kind != numberMelee {
+	if f == nil || f.gukPull == nil || n <= 0 || !now.Before(f.At) {
 		return n
 	}
-	if !w.gukMemberLocked(b, p) || !w.gukNearLocked(npcSpot(b), playerSpot(p), 24) {
+	// Damage checks count player damage, including ticks. Positional
+	// breaks and skulls require a direct attack instead.
+	switch f.Phase {
+	case shieldTurn, skulls:
+		if kind != numberSpell && kind != numberMelee {
+			return n
+		}
+	case threeBeats, verdict:
+	default:
+		return n
+	}
+	if w.Players[p.ServerID] != p || !w.gukMemberLocked(b, p) || !w.gukNearLocked(npcSpot(b), playerSpot(p), gukRoomReach) {
 		return n
 	}
 	switch f.Phase {
+	case threeBeats, verdict:
+		f.Check -= min(b.HP, n)
+		if f.Check <= 0 {
+			if f.Phase == threeBeats {
+				w.gukTellLocked(b, w.gukPartyLocked(b), "The drums fall silent!")
+			} else {
+				w.gukTellLocked(b, w.gukPartyLocked(b), "Sentence stayed!")
+			}
+			w.finishGukCastLocked(f)
+		}
 	case shieldTurn:
 		if npcSpot(b).forward(playerSpot(p), f.Heading) >= 0 {
 			return n / 4
@@ -90,21 +111,8 @@ func (w *World) gukTakesLocked(f *gukMini, n int, now time.Time) int {
 		f.Shield -= blocked
 		n -= blocked
 	}
-	switch f.Phase {
-	case formation:
-		if now.Before(f.At) {
-			n = n * (100 - 35*w.trubLinksLocked(f, false)) / 100
-		}
-	case threeBeats, verdict:
-		f.Check -= min(b.HP, n)
-		if f.Check <= 0 {
-			if f.Phase == threeBeats {
-				w.gukTellLocked(b, w.gukPartyLocked(b), "The drums fall silent!")
-			} else {
-				w.gukTellLocked(b, w.gukPartyLocked(b), "Sentence stayed!")
-			}
-			w.finishGukCastLocked(f)
-		}
+	if f.Phase == formation && now.Before(f.At) {
+		n = n * (100 - 35*w.trubLinksLocked(f, false)) / 100
 	}
 	return n
 }
@@ -124,4 +132,14 @@ func (w *World) gukMeleeLocked(n *NPC, damage int, now time.Time) int {
 		damage = damage * 130 / 100
 	}
 	return damage
+}
+
+// A helper attacks its usual target. It faces the Templar's shield like
+// anyone else but cannot break it, shatter a skull or pass a damage check.
+func (f *gukMini) followerHit(source *NPC, n int, kind numberKind, now time.Time) int {
+	if f.gukPull != nil && f.Phase == shieldTurn && now.Before(f.At) &&
+		(kind == numberMelee || kind == numberSpell) && npcSpot(f.boss).forward(npcSpot(source), f.Heading) >= 0 {
+		return n / 4
+	}
+	return n
 }

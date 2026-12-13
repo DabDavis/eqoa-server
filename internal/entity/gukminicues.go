@@ -75,19 +75,26 @@ func (w *World) gukFloorSpotLocked(from, at gukSpot) (gukSpot, bool) {
 }
 func (w *World) gukPairLocked(b *NPC, a, c gukSpot) (gukSpot, gukSpot, bool) {
 	o := npcSpot(b)
-	if o.distance(a) <= 10 && o.distance(c) <= 10 {
+	pair := func(a, c gukSpot) (gukSpot, gukSpot, bool) {
 		x, ok := w.gukFloorSpotLocked(o, a)
 		z, ok2 := w.gukFloorSpotLocked(o, c)
-		if ok && ok2 && w.gukNearLocked(x, z, 7) {
+		clear := ok && ok2 && w.gukNearLocked(x, z, 7)
+		if clear && b.CopyOf == mugwerpRow {
+			clear = !w.waterAtLocked(14, x.X, x.Y+.1, x.Z) && !w.waterAtLocked(14, z.X, z.Y+.1, z.Z)
+		}
+		return x, z, clear
+	}
+	if o.distance(a) <= 10 && o.distance(c) <= 10 {
+		if x, z, ok := pair(a, c); ok {
 			return x, z, true
 		}
 	}
-	for i := 0; i < 8; i++ {
-		h := float32(math.Pi/8) * float32(i)
-		x, ok := w.gukFloorSpotLocked(o, o.ahead(h, 3))
-		z, ok2 := w.gukFloorSpotLocked(o, o.ahead(h, -3))
-		if ok && ok2 && w.gukNearLocked(x, z, 7) {
-			return x, z, true
+	for _, d := range [...]float32{3, 2.25} {
+		for i := 0; i < 8; i++ {
+			h := float32(math.Pi/8) * float32(i)
+			if x, z, ok := pair(o.ahead(h, d), o.ahead(h, -d)); ok {
+				return x, z, true
+			}
 		}
 	}
 	return gukSpot{}, gukSpot{}, false

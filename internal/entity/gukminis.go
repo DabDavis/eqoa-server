@@ -63,8 +63,7 @@ type gukPull struct {
 
 	Grounded                int
 	Broken                  bool // Trub has already staggered this formation
-	Rescuer                 EntityID
-	Since                   time.Time
+	Rescuers                map[EntityID]time.Time
 	Offers                  int
 	Accepted                gukTerm
 	Steel                   int
@@ -139,7 +138,7 @@ func (w *World) pullGukMiniLocked(f *gukMini, now time.Time) {
 	f.gukPull = &gukPull{Next: now.Add(time.Duration(gukTimers[f.boss.CopyOf].first) * time.Second)}
 	if f.boss.CopyOf == trubRow {
 		for _, id := range f.knights {
-			if k := w.gukKnightLocked(f, id); k != nil {
+			if k := w.gukKnightLocked(f, id); k != nil && k.Owner == 0 {
 				w.joinAddLocked(k, f.boss)
 			}
 		}
@@ -226,7 +225,7 @@ func (w *World) finishGukCastLocked(f *gukMini) {
 	}
 	w.clearGukMarksLocked(f)
 	f.Phase, f.At, f.Started = idleGuk, time.Time{}, time.Time{}
-	f.Target, f.Partner, f.Rescuer, f.Since = 0, 0, 0, time.Time{}
+	f.Target, f.Partner, f.Rescuers = 0, 0, nil
 	f.Check, f.Count, f.Grounded, f.Broken, f.Steps = 0, 0, 0, false, nil
 }
 
@@ -243,6 +242,7 @@ func (w *World) endGukMiniLocked(f *gukMini) {
 }
 
 func (w *World) gukMiniDeathLocked(n *NPC) {
+	n.gukBraced, n.gukRally = false, nil
 	if n.petOf != 0 && n.CopyOf == mummyRow {
 		if b := w.NPCs[n.petOf]; b != nil && b.gukMini != nil && b.CopyOf == vahkRow && n.Instance == b.Instance {
 			b.gukMini.grave, b.gukMini.buried = npcSpot(n), true
@@ -270,6 +270,8 @@ func (s gukSpot) forward(t gukSpot, heading float32) float32 {
 func (w *World) gukNearLocked(s, t gukSpot, r float32) bool {
 	return absf(s.Y-t.Y) <= 3 && s.distance(t) <= r && w.inSightLocked(14, s.X, s.Y, s.Z, t.X, t.Y, t.Z)
 }
+
+const gukRoomReach = 24
 
 type gukParty []*Player
 
@@ -309,7 +311,7 @@ func (w *World) gukSurvivorLocked(b *NPC) bool {
 func (w *World) gukPartyLocked(b *NPC) gukParty {
 	var party gukParty
 	for _, p := range w.Players {
-		if w.gukMemberLocked(b, p) && w.gukNearLocked(npcSpot(b), playerSpot(p), 24) {
+		if w.gukMemberLocked(b, p) && w.gukNearLocked(npcSpot(b), playerSpot(p), gukRoomReach) {
 			party = append(party, p)
 		}
 	}

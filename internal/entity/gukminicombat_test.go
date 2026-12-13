@@ -141,3 +141,29 @@ func TestGukMiniTargetFloorAndSight(t *testing.T) {
 		t.Fatal("area hit crossed a floor or wall")
 	}
 }
+
+func TestGukMiniFollowersFightWithoutSolving(t *testing.T) {
+	r := fightMini(t, templarRow, 1)
+	r.next()
+	p, b, w := r.ps[0], r.b, r.w
+	m := &NPC{ServerID: w.allocFreeIDLocked(), Owner: p.ServerID, World: 14, Instance: b.Instance, Level: 60, HP: 1000, MaxHP: 1000, X: p.X, Y: p.Y, Z: p.Z}
+	m.merc = &mercState{npc: m, owner: p, body: &Player{Level: 60, HP: 1000, MaxHP: 1000}}
+	w.putNPCLocked(m)
+	w.SpatialIndex.Insert(m.ServerID, m.X, m.Z)
+	w.mercDamageLocked(m.merc, b, 100, numberMelee, r.now)
+	if b.HP != 9975 {
+		t.Fatalf("shield ignored a mercenary's frontal swing: %d", b.HP)
+	}
+	r.move(m, npcSpot(b).ahead(b.Facing, -2))
+	w.mercDamageLocked(m.merc, b, 100, numberMelee, r.now)
+	if b.HP != 9875 || r.f.Phase != shieldTurn {
+		t.Fatal("helper broke the shield")
+	}
+	c := miniByRow(t, w, r.in, captainRow)
+	w.addThreatLocked(c, p.ServerID, 100)
+	w.encounterSystem(c.gukMini.Next)
+	w.mercDamageLocked(m.merc, c, 700, numberMelee, c.gukMini.Started)
+	if c.HP != 9300 || c.gukMini.Phase != threeBeats || c.gukMini.Check != 400 {
+		t.Fatal("mercenary passed the player check")
+	}
+}

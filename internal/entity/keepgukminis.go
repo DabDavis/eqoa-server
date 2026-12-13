@@ -20,7 +20,15 @@ type keptGukMini struct {
 // released, when the next visible update has already moved a marker.
 func (p *gukPull) copyForPlayers(ref func(EntityID) EntityID) *gukPull {
 	c := *p
-	c.Target, c.Partner, c.Rescuer = ref(p.Target), ref(p.Partner), ref(p.Rescuer)
+	c.Target, c.Partner = ref(p.Target), ref(p.Partner)
+	if p.Rescuers != nil {
+		c.Rescuers = make(map[EntityID]time.Time, len(p.Rescuers))
+		for id, s := range p.Rescuers {
+			if to := ref(id); to != 0 {
+				c.Rescuers[to] = s
+			}
+		}
+	}
 	c.LastCarrier, c.LastBearer = ref(p.LastCarrier), ref(p.LastBearer)
 	c.Rally = slices.Clone(p.Rally)
 	c.Steps = make(map[EntityID]gukStep, len(p.Steps))
@@ -88,7 +96,10 @@ func (w *World) restoreGukMinisLocked(saved []keptGukMini, ids map[EntityID]Enti
 			}
 			return w.dungeonRefLocked(keptDungeonRef{Char: uint32(id)}, ids)
 		})
-		shiftDungeonTimes(pause, &f.Next, &f.At, &f.Started, &f.Stagger, &f.Exposed, &f.Empowered, &f.Since)
+		shiftDungeonTimes(pause, &f.Next, &f.At, &f.Started, &f.Stagger, &f.Exposed, &f.Empowered)
+		for id, s := range f.Rescuers {
+			f.Rescuers[id] = s.Add(pause)
+		}
 		for i, id := range f.Rally {
 			f.Rally[i] = ids[id]
 			if n := w.NPCs[ids[id]]; n != nil && n.Instance == b.Instance {
@@ -121,6 +132,11 @@ func (w *World) restoreGukMummyLocked(f *gukMini, k keptGukMini) {
 	if k.Buried {
 		// The normal creature-pet sweep creates one pet per owner life.
 		// This life has already had its servant, even if its corpse decayed.
+		for _, pet := range w.creaturePetsOfLocked(b.ServerID) {
+			if pet.CopyOf == mummyRow {
+				w.removeCreaturePetLocked(pet)
+			}
+		}
 		if w.cpets.owners == nil {
 			w.cpets.owners = make(map[EntityID]*creaturePetOwner)
 		}

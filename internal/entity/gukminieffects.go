@@ -134,8 +134,8 @@ func (w *World) noteGukStepLocked(p *Player, now time.Time) {
 		case stillness:
 			f.noteStep(p)
 		case deathRoll:
-			if f.Rescuer == p.ServerID && !w.gukNearLocked(f.Marks["tail"].Spot, playerSpot(p), tailRadius) {
-				f.Rescuer, f.Since = 0, time.Time{}
+			if !w.gukNearLocked(f.Marks["tail"].Spot, playerSpot(p), tailRadius) {
+				delete(f.Rescuers, p.ServerID)
 			}
 		}
 	}

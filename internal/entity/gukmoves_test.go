@@ -80,13 +80,13 @@ func TestGukMiniThreeBeats(t *testing.T) {
 	other := miniByRow(t, w, r.in, 165976)
 	w.addThreatLocked(ally, r.ps[0].ServerID, 10)
 	r.next()
-	w.npcTakesLocked(b, 399, r.now)
+	w.spellHitLocked(r.ps[0], r.ss[0], b, 399, numberSpell)
 	r.step(time.Second)
 	r.step(time.Second)
 	if w.gukMeleeLocked(b, 100, r.now) != 100 || r.f.Check != 1 {
 		t.Fatal("early buff or wrong check")
 	}
-	w.npcTakesLocked(b, 1, r.now)
+	w.spellHitLocked(r.ps[0], r.ss[0], b, 1, numberSpell)
 	if r.f.Phase != idleGuk || b.gukPaused(r.now) {
 		t.Fatal("4% failed to interrupt")
 	}
@@ -268,7 +268,7 @@ func TestGukMiniStayOfSentence(t *testing.T) {
 		t.Fatal("early verdict")
 	}
 	r.next()
-	r.w.npcTakesLocked(r.b, 400, r.now)
+	r.w.spellHitLocked(r.ps[0], r.ss[0], r.b, 400, numberSpell)
 	if r.f.Phase != idleGuk {
 		t.Fatal("damage did not cancel")
 	}

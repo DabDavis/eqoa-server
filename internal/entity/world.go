@@ -1244,7 +1244,7 @@ func (w *World) killNPC(npc *NPC) {
 // it come to its help (socialaggro.go). A creature noticing a player on its
 // own (aggro.go) takes addThreatLocked alone.
 func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
-	if npc.gukProtected {
+	if npc.gukProtected || npc.gukProp != nil {
 		return
 	}
 	if w.icetombIgnoresThreatLocked(npc) {
@@ -1273,7 +1273,7 @@ func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
 // begun or kept up, and no one else told of it. Must be called with the lock
 // held.
 func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
-	if npc.gukProtected {
+	if npc.gukProtected || npc.gukProp != nil {
 		return
 	}
 	opening := npc.Instance != 0 && npc.CurrentEnemy == 0

@@ -121,7 +121,7 @@ func TestGukMiniDeathRollRescue(t *testing.T) {
 		t.Fatal("pinned before bite")
 	}
 	r.due()
-	if f.Target != p.ServerID || p.SpeedNow() != 0 || !b.gukPaused(r.now) || f.Since != r.now {
+	if f.Target != p.ServerID || p.SpeedNow() != 0 || !b.gukPaused(r.now) || f.Rescuers[r.ps[1].ServerID] != r.now {
 		t.Fatal("wrong capture")
 	}
 	if r.w.npcTakesLocked(b, 100, r.now) != 100 {
@@ -182,5 +182,24 @@ func TestGukMiniBiteDodgeRollAndSolo(t *testing.T) {
 	r.due()
 	if r.ps[0].HP != 1000 || r.f.Phase != idleGuk {
 		t.Fatal("unreachable rescue point did not fall back")
+	}
+}
+
+func TestGukMiniOverlappingRescues(t *testing.T) {
+	r := fightMini(t, gnawtoothRow, 3)
+	r.put(1, 0, -3)
+	r.put(2, 0, 5)
+	r.next()
+	r.due()
+	r.put(2, 0, -3)
+	r.step(250 * time.Millisecond)
+	r.put(1, 0, -6)
+	r.step(750 * time.Millisecond)
+	if r.f.Phase != deathRoll {
+		t.Fatal("borrowed the first rescuer's time")
+	}
+	r.step(250 * time.Millisecond)
+	if r.f.Phase != idleGuk || !r.f.Exposed.After(r.now) {
+		t.Fatal("lost the second rescuer's time")
 	}
 }

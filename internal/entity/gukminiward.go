@@ -123,7 +123,7 @@ func (w *World) screamLocked(f *gukMini, party gukParty, now time.Time) {
 	b := f.boss
 	for _, p := range party {
 		s := playerSpot(p)
-		if !w.gukNearLocked(f.Origin, s, 24) {
+		if !w.gukNearLocked(f.Origin, s, gukRoomReach) {
 			continue
 		}
 		// Facing is the avatar's heading. A perpendicular stance or standing

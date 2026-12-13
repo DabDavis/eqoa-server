@@ -337,6 +337,9 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			if !w.npcSharesLocked(npc, player) {
 				continue
 			}
+			if f := npc.gukProp; f != nil && !w.gukNearLocked(npcSpot(f.boss), playerSpot(player), gukRoomReach) {
+				continue // the same room as the callout, even in stacked Guk passages
+			}
 			// out of every view: the panel remaking it, or spawn-only
 			// (spawnonly.go)
 			if npc.hiddenAt(now) || (blind && npc.NPCType&0x80 == 0 && npc.Owner == 0) {

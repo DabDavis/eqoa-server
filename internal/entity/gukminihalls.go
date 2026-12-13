@@ -209,6 +209,7 @@ func (w *World) snapLocked(f *gukMini, party gukParty, now time.Time) {
 	}
 	f.Target = victim.ServerID
 	f.begin(deathRoll, now, 5)
+	f.Rescuers = make(map[EntityID]time.Time)
 	w.applyGukEffectLocked(f, victim, gukRoot, f.At)
 	w.showGukMarkLocked(f, "tail", "Break the grip", worlds.ShutakiGreenRing.Safe, ring, 0, tailRadius/worlds.ShutakiBedRadius)
 	w.gukTellLocked(f.boss, party, "%s is caught! Stand in the tail ring for 1s before the roll in 5s.", victim.Name)
@@ -222,24 +223,29 @@ func (w *World) stepRollLocked(f *gukMini, party gukParty, now time.Time) {
 		return
 	}
 	ring := f.Marks["tail"].Spot
-	var ally *Player
-	for _, p := range party {
-		if p == victim || !w.gukNearLocked(ring, playerSpot(p), tailRadius) {
-			continue
-		}
-		if ally == nil || p.ServerID == f.Rescuer {
-			ally = p
+	// Each ally must complete their own continuous second. Someone leaving
+	// the ring neither resets a teammate's progress nor donates time to them.
+	for id := range f.Rescuers {
+		if party.get(id) == nil {
+			delete(f.Rescuers, id)
 		}
 	}
-	if ally == nil {
-		f.Rescuer, f.Since = 0, time.Time{}
-	} else if ally.ServerID != f.Rescuer {
-		f.Rescuer, f.Since = ally.ServerID, now
-	} else if done := f.Since.Add(time.Second); !done.After(f.At) && !now.Before(done) {
-		w.finishGukCastLocked(f)
-		f.Exposed = now.Add(5 * time.Second)
-		w.gukTellLocked(f.boss, party, "%s breaks the grip! Gnawtooth takes 30%% more damage for 5s.", ally.Name)
-		return
+	for _, p := range party {
+		if p == victim || !w.gukNearLocked(ring, playerSpot(p), tailRadius) {
+			delete(f.Rescuers, p.ServerID)
+			continue
+		}
+		since, ok := f.Rescuers[p.ServerID]
+		if !ok {
+			f.Rescuers[p.ServerID] = now
+			continue
+		}
+		if done := since.Add(time.Second); !done.After(f.At) && !now.Before(done) {
+			w.finishGukCastLocked(f)
+			f.Exposed = now.Add(5 * time.Second)
+			w.gukTellLocked(f.boss, party, "%s breaks the grip! Gnawtooth takes 30%% more damage for 5s.", p.Name)
+			return
+		}
 	}
 	if now.Before(f.At) {
 		return

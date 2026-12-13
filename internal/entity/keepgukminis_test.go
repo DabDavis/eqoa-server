@@ -77,7 +77,7 @@ func TestGukMiniRestartGripAndGrave(t *testing.T) {
 	r.due()
 	r.step(500 * time.Millisecond)
 	dst := r.restart(t)
-	if dst.ps[0].SpeedNow() != 0 || dst.f.Rescuer != dst.ps[1].ServerID {
+	if dst.ps[0].SpeedNow() != 0 || dst.f.Rescuers[dst.ps[1].ServerID].IsZero() {
 		t.Fatal("rescue not bound to new identities")
 	}
 	dst.step(499 * time.Millisecond)

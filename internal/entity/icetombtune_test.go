@@ -127,8 +127,8 @@ func TestIcetombTuneGuardsFightTheWholeRaid(t *testing.T) {
 		t.Fatalf("%d guards", len(guards))
 	}
 	g := guards[0]
-	if g.tmpl.MeleePct != in.icetomb.config.Raid.CornerMeleePct*45/100 || g.tmpl.SpecialFixed != 495 {
-		t.Fatalf("guard melee %d%%, crit %d; want 45%% of the recipe's and 495", g.tmpl.MeleePct, g.tmpl.SpecialFixed)
+	if g.tmpl.MeleePct != 1296 || g.tmpl.SpecialFixed != 446 {
+		t.Fatalf("guard melee %d%%, crit %d; want 1296%% and 446", g.tmpl.MeleePct, g.tmpl.SpecialFixed)
 	}
 	for _, p := range r.ps {
 		if g.Threats[p.ServerID] == 0 {

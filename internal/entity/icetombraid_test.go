@@ -65,7 +65,7 @@ func TestIcetombRaidThresholdsWavesAndWipe(t *testing.T) {
 			continue
 		}
 		_, _, _, hits := npcRound(n)
-		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 495 || n.tmpl.SpecialEvery != 20 ||
+		if len(hits) != 4 || n.MaxHP != 20000 || n.tmpl.SpecialFixed != 446 || n.tmpl.SpecialEvery != 20 ||
 			n.CurrentEnemy == 0 || n.X != f.config.Raid.Corners[corners%4][0] || n.Instance != in.id {
 			t.Fatalf("wrong corner guard %d: %v, hits %v", corners, n, hits)
 		}
@@ -442,11 +442,10 @@ func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 		n += w.npcHitPlayerLocked(add, tank, raw)
 	}
 	mean := float64(n) / 160
-	t.Logf("public balance model: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
-	// 40% under the first 520 (jibrish, 2026-12-11: "adds hit too hard"),
-	// then 25% under that 312 (2026-12-12).
-	if mean < 210 || mean > 259 {
-		t.Errorf("corner damage %.1f misses the 234 target", mean)
+	t.Logf("default scaling: corner guard averages %.1f per hit at 4000 AC / 400 AGI", mean)
+	// This fixture has no shard balance tables. Its old mean was 234.
+	if mean < 205 || mean > 217 {
+		t.Errorf("corner damage %.1f misses the 211 target", mean)
 	}
 }
 

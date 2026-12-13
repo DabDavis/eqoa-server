@@ -87,8 +87,9 @@ func (w *World) icetombCornerSpawnLocked(in *dungeonInst, point [3]float32) *NPC
 	n := w.icetombRaidSpawnLocked(in, icetombCornerName, point, f.config.Raid.CornerModel, 1, icetombCornerHP, false)
 	n.EventAggro = true
 	n.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{
-		Name: icetombCornerName, Class: 0, HPPct: 100, TakenPct: 100, MeleePct: f.config.Raid.CornerMeleePct * icetombCornerDamagePct / 100,
-		Special: "Critical Hit", SpecialFixed: icetombCornerCrit,
+		Name: icetombCornerName, Class: 0, HPPct: 100, TakenPct: 100,
+		MeleePct: f.config.Raid.CornerMeleePct * icetombCornerDamagePermille / 1000,
+		Special:  "Critical Hit", SpecialFixed: icetombCornerCrit,
 		SpecialEvery: 20, SpecialFirst: 20,
 	}}
 	f.raid.adds = append(f.raid.adds, n.ServerID)

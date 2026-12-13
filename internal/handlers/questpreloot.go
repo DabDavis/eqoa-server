@@ -402,7 +402,7 @@ func aheadHeld(l *invList, qu *database.Quest, cq *database.CharQuest) []progres
 		if !ok {
 			continue
 		}
-		if n := min(l.heldForStep(s, pid)-keptForEarlier(qu, s, pid), need); n > 0 {
+		if n := min(l.heldForStep(s, pid)-keptForEarlier(qu, s, pid, cq.Step), need); n > 0 {
 			out = append(out, progressAhead{pattern: pid, have: n, need: need})
 		}
 	}
@@ -420,7 +420,10 @@ type progressAhead struct {
 // a ruby half off a wandering forager at step 1, one off a fat piranha at step 2, the two given
 // to Oligan at step 4; step 2 counted step 1's half as its own when it started, was done at
 // once, and the hand-in wanted a second half the quest would never drop again.
-func keptForEarlier(qu *database.Quest, st *database.QuestStep, pid int) int {
+// A give step counts as handing them in only once done, before the character's step at:
+// one still to do keeps them (Heirloom 4559, Captain Scilond's Scouts: five swords looted at
+// step 2 for step 3's hand-in showed as held ahead of every later sword step).
+func keptForEarlier(qu *database.Quest, st *database.QuestStep, pid int, at int) int {
 	n := 0
 	for i := range qu.Steps {
 		s := &qu.Steps[i]
@@ -433,6 +436,9 @@ func keptForEarlier(qu *database.Quest, st *database.QuestStep, pid int) int {
 				n += need
 			}
 		case database.StepGive:
+			if s.Step >= at {
+				continue
+			}
 			for _, it := range s.Items {
 				if it.PatternID == pid {
 					n = max(0, n-max(it.Count, 1))
@@ -454,7 +460,7 @@ func (q *QuestEngine) lootStepHeldLocked(sess *session.Session, p *entity.Player
 	if !ok {
 		return false
 	}
-	held := min(max(0, sessionInvList(sess).heldForStep(st, pid)-keptForEarlier(qu, st, pid)), need)
+	held := min(max(0, sessionInvList(sess).heldForStep(st, pid)-keptForEarlier(qu, st, pid, cq.Step)), need)
 	if held <= cq.Count {
 		return false
 	}

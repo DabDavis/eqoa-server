@@ -114,6 +114,7 @@ type InteractHandler struct {
 	marks *HeirloomMarks
 	// welcome answers the welcome guide's box (welcome.go); nil: none is asked
 	welcome *WelcomeGuide
+	polls   *accountPolls
 	// spheres is lightspheres' rows (lightsphere.go): teleporting spheres known by their place
 	spheres lightSpheres
 	// intro answers a new character's welcome and merchant question (cityintro.go); nil: none is asked
@@ -802,7 +803,9 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	reader := buffer.NewReader(data)
 	targetObjectID, _ := reader.ReadUint32()
 	selectedOption, _ := reader.ReadByte()
-	log.Printf("DialogueOption from %s: targetObjectID=%d option=%d", sess.RemoteAddr(), targetObjectID, selectedOption)
+	if targetObjectID&0xFF000000 != pollBoxMark {
+		log.Printf("DialogueOption from %s: targetObjectID=%d option=%d", sess.RemoteAddr(), targetObjectID, selectedOption)
+	}
 
 	if h.gameWorld == nil {
 		return nil
@@ -813,8 +816,13 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 		return nil
 	}
 
-	// A quest's box (quests.go): the u32 is the box's id, which only the
-	// quests' boxes set.
+	if targetObjectID&0xFF000000 == pollBoxMark {
+		if h.polls != nil {
+			h.polls.answer(sess, player, targetObjectID, selectedOption)
+		}
+		return nil
+	}
+	// A quest's box (quests.go).
 	if Quests().Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}

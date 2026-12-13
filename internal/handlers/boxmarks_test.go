@@ -42,6 +42,7 @@ var boxMarks = map[string]uint32{
 	"teleporterBoxMark":  teleporterBoxMark,
 	"mercBoxMark":        mercBoxMark,
 	"welcomeBoxMark":     welcomeBoxMark,
+	"pollBoxMark":        pollBoxMark,
 	"ctfBoxMark":         ctfBoxMark,
 	"heroCallBoxMark":    heroCallBoxMark,
 	"heroesBoxMark":      heroesBoxMark,

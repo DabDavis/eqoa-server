@@ -138,6 +138,8 @@ func (w *World) dungeonArriveLocked(p *Player, in *dungeonInst, now time.Time) {
 			Place: "where you were"}, FromFacing: p.Facing}
 	}
 	w.setDungeonInstanceLocked(p, in)
+	// GM summons and visits set the world directly, skipping raidPlacementLocked.
+	w.benchRaidMercsLocked(p, &w.dungeons.defs[in.def], now)
 	in.lastIn = now
 	w.dungeons.movedAt[p.ServerID] = now
 	delete(w.dungeons.badAt, p.ServerID)

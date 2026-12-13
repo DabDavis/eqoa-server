@@ -146,8 +146,8 @@ func (w *World) RestoreMerc(sess *session.Session, kit MercKit, k KeptMerc, now 
 		w.ctfMercWaitsLocked(p, sess, slot, kit.Name) // its owner in the arena's world: it waits outside (ctfaway.go)
 		return false
 	}
-	if k.Standby {
-		w.benchSlotLocked(p, nil, slot, kit.Name, "", now) // on standby again (mercbench.go)
+	if k.Standby || w.mercsWaitOutsideLocked(p) {
+		w.benchSlotLocked(p, nil, slot, kit.Name, "", now)
 		return false
 	}
 	w.unbenchLocked(p, slot)

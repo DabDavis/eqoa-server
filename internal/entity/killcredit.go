@@ -38,6 +38,19 @@ func (w *World) tallyDamageLocked(npc *NPC, maker *Player, n int) {
 // In Zaoran Plateau one action by that group unlocks its usual sharing rules.
 func (w *World) awardNPCKillLocked(sess *session.Session, killer *Player, npc *NPC) {
 	if npc != nil && npc.dungeonLook != nil {
+		// Recipe actors give no XP or faction. Only a player victory in
+		// the complete Icetomb encounter opens a corpse and starts raid rolls.
+		if in, king := w.icetombBossLocked(npc); king && npc.World == 20 && npc.NoLoot && npc.Dead &&
+			in.icetomb.raid != nil && in.icetomb.raid.stage == icetombFinal && !guardsKillLocked(npc) {
+			sess, killer = w.killCreditLocked(npc, sess, killer)
+			if killer != nil {
+				if in.raidPull == nil { // a keep from before this encounter saved its roster
+					in.raidPull = w.raidOccupantsLocked(in)
+				}
+				npc.NoLoot = false
+				w.creditKillLocked(sess, killer, npc)
+			}
+		}
 		return
 	}
 	sess, killer = w.killCreditLocked(npc, sess, killer)

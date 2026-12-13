@@ -57,7 +57,7 @@ def visible(t):
     )
 
 
-def make_robe(iso, recipe):
+def make_robe(iso, recipe, variant=None):
     with iso.open("rb") as f:
         files = iso_entries(f)
         bodies = find_sprites(iso_file(f, files, "CHAR.ESF"), {TUNARE, HUMAN})
@@ -65,6 +65,12 @@ def make_robe(iso, recipe):
         items = iso_file(f, files, "ITEM.ESF")
     tun, donor = bodies[TUNARE], bodies[HUMAN]
     settings = json.loads(recipe.read_text())
+    actor = ACTOR
+    if variant:
+        actor = int(variant["actor_id"], 16)
+        settings["garment"]["cloth_dye_rgba"] = variant["cloth_dye_rgba"]
+        settings["aura"]["glow_rgba"] = variant["glow_rgba"]
+    glow = np.array(list(bytes.fromhex(settings["aura"]["glow_rgba"])[:3])) / 255.
     assert int(settings["character"]["dict_id"], 16) == TUNARE
     heads, donor_bones = rig(tun), rig(donor)[1]
     off, bones = heads
@@ -77,13 +83,16 @@ def make_robe(iso, recipe):
     }
     body_mesh = [t for s in strips(tun) for t in s.triangles() if visible(t)]
     palette = tun.child(0x1110)
+    if variant:
+        # The original Queen already supplies the shared body surfaces.
+        palette.child(0x1001).children = []
     mats = materials(tun)
     del mats[5:]
     for j, surface in enumerate(settings["garment"]["surfaces"]):
         key = int(surface["texture_id"], 16)
         tex = copy.deepcopy(textures[key])
         data = bytearray(tex.tail)
-        tex_id = ACTOR + 8 + j
+        tex_id = actor + 8 + j
         struct.pack_into("<I", data, 0, tex_id)
         rgba = np.frombuffer(data, "u1", count=4 * u32(data, 20), offset=24).reshape(
             -1, 4
@@ -118,11 +127,11 @@ def make_robe(iso, recipe):
     def head_id(n, ident):
         n.tail = struct.pack("<I", ident) + bytes(n.tail[4:])
 
-    head_id(tun.child(0x2710), ACTOR)
-    head_id(palette.child(0x1111), ACTOR + 1)
+    head_id(tun.child(0x2710), actor)
+    head_id(palette.child(0x1111), actor + 1)
     head = next(tun.each(0x2321))
-    head.tail = struct.pack("<II", ACTOR + 2, ACTOR + 1) + bytes(head.tail[8:])
-    tun.child(0x2900).tail = struct.pack("<III", 1, ACTOR + 2, 0)
+    head.tail = struct.pack("<II", actor + 2, actor + 1) + bytes(head.tail[8:])
+    tun.child(0x2900).tail = struct.pack("<III", 1, actor + 2, 0)
     tun.child(0x2610).children = []  # native clips already resolve through CHAR.ESF
     tun.child(0x2930).tail = struct.pack("<7i", 2, 0, 5, 1, 3, 6, 1)
     definition = next(
@@ -156,7 +165,7 @@ def make_robe(iso, recipe):
             )
         )
         effect = Record.from_bytes(definition.serialize(), 0)[0]
-        id = ACTOR + 64 + j
+        id = actor + 64 + j
         head_id(effect.child(0xC010), id)
         effect.children = [c for c in effect.children if c.ty != 0x1000]
         attrs = bytearray(original)
@@ -166,7 +175,7 @@ def make_robe(iso, recipe):
             scalars[k] *= 0.042 + 0.053 * setting
         struct.pack_into("<13f", attrs, 24, *scalars)
         colors = np.frombuffer(attrs, "<f4", count=128, offset=108).reshape((-1, 4))
-        colors[:, :3] = colors[:, :3].max(axis=1)[:, None] * [1.0, 48 / 255, 16 / 255]
+        colors[:, :3] = colors[:, :3].max(axis=1)[:, None] * glow
         effect.child(0xC020).tail = bytes(attrs)
         fx.append(effect)
         parts.extend(struct.pack("<I7i", id, 0, 0, len(bones) + j, 0, 0, 0, 0))

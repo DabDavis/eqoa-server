@@ -137,6 +137,16 @@ func (h *InteractHandler) redeemHeroicMarks(sess *session.Session, p *entity.Pla
 		SendErrorMessage(sess, "The exchange could not be saved.")
 		return
 	}
+	sendHeroicExchange(sess, p, inv, done)
+	if reward == database.HeroicUnlock {
+		SendClientMessage(sess, fmt.Sprintf("%s is unlocked. Reopen the Class Mastery window to view it.", set.Mastery.Name))
+	} else {
+		SendClientMessage(sess, fmt.Sprintf("You receive %s.", done.Item.Pattern.ItemName))
+	}
+}
+
+// Apply the committed pack changes in the same order for marks and infusions.
+func sendHeroicExchange(sess *session.Session, p *entity.Player, inv *invList, done database.HeroicRedemption) {
 	drift := false
 	for _, take := range done.Taken {
 		at := inv.indexOfItem(take.ItemID)
@@ -155,11 +165,6 @@ func (h *InteractHandler) redeemHeroicMarks(sess *session.Session, p *entity.Pla
 		}
 	}
 	if drift {
-		resyncItems(sess, p.Name, "heroic mark redemption")
-	}
-	if reward == database.HeroicUnlock {
-		SendClientMessage(sess, fmt.Sprintf("%s is unlocked. Reopen the Class Mastery window to view it.", set.Mastery.Name))
-	} else {
-		SendClientMessage(sess, fmt.Sprintf("You receive %s.", done.Item.Pattern.ItemName))
+		resyncItems(sess, p.Name, "heroic item exchange")
 	}
 }

@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import struct
 import tempfile
 import zlib
@@ -79,18 +80,21 @@ def main():
     parser.add_argument(
         "--relic", action="store_true", help="include the Ice Trim sword in the combined CSF"
     )
+    parser.add_argument(
+        "--regalia", action="store_true", help="include the Ice Trim sword and the permanent raid set"
+    )
     args = parser.parse_args()
     suffix = args.out.suffix.lower()
     if suffix not in (".csf", ".esf"):
         parser.error("--out must end in .csf or .esf")
-    if args.relic and suffix != ".csf":
-        parser.error("--relic needs a .csf output")
+    if (args.relic or args.regalia) and suffix != ".csf":
+        parser.error("--relic and --regalia need a .csf output")
     if args.lady_out and (
         args.lady_out.suffix.lower() != ".esf"
         or args.lady_out.resolve() == args.out.resolve()
     ):
         parser.error("--lady-out must be a separate .esf")
-    bodies, textures, blade, stock_axe = donor_assets(args.iso)
+    bodies, textures, blade, stock_axe, *extra = donor_assets(args.iso, include_claw=args.regalia)
     original_marr, spectral = strips(bodies[MARR]), strips(bodies[SPECTRAL])
     actor, sword = make(bodies, textures, blade)
     inlay(actor, sword, textures)
@@ -110,8 +114,19 @@ def main():
         if args.lady_out:
             write_asset(args.lady_out, lady)
     if suffix == ".csf":
-        relic = sword.serialize() if args.relic else b""
-        write_asset(args.out, compressed_art(lady + king[24:] + relic))
+        items = sword.serialize() if args.relic or args.regalia else b""
+        if args.regalia:
+            from regalia import regalia, tier_models
+            (claw,) = extra
+            gear = regalia(sword, claw)
+            items += b"".join(record.serialize() for record in gear)
+            here = Path(__file__).resolve().parent
+            loot = json.loads((here.parents[1] / "icetomb_loot.json").read_text())
+            items += b"".join(record.serialize() for record in tier_models((axe, sword, *gear), loot))
+            # Art only. This does not place a second Queen in any world.
+            blue = json.loads((here / "blue-queen.json").read_text())
+            items += make_robe(args.iso, ROBE_RECIPE, blue)[24:]
+        write_asset(args.out, compressed_art(lady + king[24:] + items))
     else:
         write_asset(args.out, king)
 

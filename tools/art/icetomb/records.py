@@ -130,7 +130,7 @@ def decode_surface(rec):
     return pal[idx[:, :w]].copy()
 
 
-def donor_assets(disc):
+def donor_assets(disc, *, include_claw=False):
     with disc.open("rb") as stream:
         entries = iso_entries(stream)
         bodies = find_sprites(
@@ -148,4 +148,7 @@ def donor_assets(disc):
     if sword is None:
         raise ValueError("Frontiers sword 0x6EB7224D is missing from ITEM.ESF")
     axe = next(g for g in root.each(0x2C00) if u32(g.child(0x2C10).tail, 0) == 0x9A1DBA92)
-    return bodies, textures, sword, axe
+    if not include_claw:
+        return bodies, textures, sword, axe
+    claw = next(g for g in root.each(0x2C00) if u32(g.child(0x2C10).tail, 0) == 0x039995A5)
+    return bodies, textures, sword, axe, claw

@@ -321,6 +321,7 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	t.Logf("earliest solo west shatter with SoW: %v before adding chest and equip interaction time", breakAt)
 	var walkers [6]*NPC
 	var positions [6][3]float32
+	wantHP := config.SacrificeHP * 70 / 100 // same Dec 12 tuning as the phase test
 	for elapsed := time.Duration(0); elapsed <= 51*time.Second; elapsed += 100 * time.Millisecond {
 		w.icetombMarchLocked(in, b, r.now.Add(elapsed))
 		for i, n := range walkers {
@@ -328,8 +329,8 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 			if elapsed == spawn {
 				march := f.raid.marches[len(f.raid.marches)-1]
 				n = w.NPCs[march.id]
-				if march.route != i%len(config.Walkers) || n == nil || n.HP != 30_000 || n.MaxHP != 30_000 || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
-					t.Fatalf("route %d did not spawn a mini Snowgrin with 30,000 HP in the water at %v", i, elapsed)
+				if march.route != i%len(config.Walkers) || n == nil || n.HP != wantHP || n.MaxHP != wantHP || n.ModelID != 1430376407 || n.Size >= 1 || !w.npcInWaterLocked(n) {
+					t.Fatalf("route %d did not spawn a mini Snowgrin with %d HP in the water at %v", i, wantHP, elapsed)
 				}
 				walkers[i], positions[i] = n, [3]float32{n.X, n.Y, n.Z}
 			}

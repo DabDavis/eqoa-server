@@ -545,6 +545,7 @@ func (w *World) icetombClearRaidLocked(in *dungeonInst) {
 
 func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 	f, r := in.icetomb, in.icetomb.raid
+	in.raidPull = nil
 	w.icetombClearRaidLocked(in)
 	// Outstanding transactional returns retain their reservation even after a wipe.
 	r.stage, r.waves, r.stacks, r.routeNext, r.tank = icetombOpening, 0, 0, 0, 0
@@ -584,6 +585,11 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 		return
 	}
 	f.started = true
+	// Freeze the players eligible for this pull's loot, including those
+	// who later fall. A wipe starts a fresh roster.
+	if in.raidPull == nil {
+		in.raidPull = w.raidOccupantsLocked(in)
+	}
 
 	living := w.raidPlayersLocked(b.World, in.id)
 	if len(living) == 0 {

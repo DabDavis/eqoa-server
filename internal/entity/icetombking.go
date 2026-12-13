@@ -6,6 +6,14 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
+// IcetombKingLoot is the private loot binding for world 20's raid.
+// An open-world namesake or an encounter preview must never roll it.
+const IcetombKingLoot = "icetomb: the named king"
+
+func (n *NPC) IcetombVictory() bool {
+	return n.World == 20 && n.Instance != 0 && n.dungeonLook != nil && n.Dead && !n.NoLoot
+}
+
 // IcetombKing describes a recipe-owned boss. The held weapon is a visual
 // resource ID, so this spawn does not need an item record or a database row.
 type IcetombKing struct {

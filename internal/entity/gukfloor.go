@@ -20,6 +20,18 @@ func (w *World) gukFloorMarkerLocked(b *NPC, name string, model int64, x, y, z, 
 }
 
 func (w *World) placeGukFloorLocked(b *NPC, name string, model int64, x, y, z, facing, size float32) EntityID {
+	y = w.gukDrawHeightLocked(b, gukSpot{x, y, z})
+	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: name, ModelID: model,
+		World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, NoSelect: true, NPCType: 0x80,
+		Size: size, Level: 1, HP: 1, MaxHP: 1, X: x, Y: y, Z: z, Facing: facing,
+		SpawnX: x, SpawnY: y, SpawnZ: z, SpawnFacing: facing}
+	w.putNPCLocked(n)
+	w.SpatialIndex.Insert(n.ServerID, x, z)
+	return n.ServerID
+}
+
+func (w *World) gukDrawHeightLocked(b *NPC, s gukSpot) float32 {
+	x, y, z := s.X, s.Y, s.Z
 	if w.ground != nil {
 		if h, _, _, ok := w.standLocked(b.World, x, y, z); ok && absf(h-y) <= 6 {
 			y = h
@@ -28,12 +40,5 @@ func (w *World) placeGukFloorLocked(b *NPC, name string, model int64, x, y, z, f
 	if surface, ok := w.waterSurfaceLocked(b.World, x, y+.1, z, b.Y); ok {
 		y = surface
 	}
-	y += .08
-	n := &NPC{ServerID: w.allocFreeIDLocked(), Name: name, ModelID: model,
-		World: b.World, Instance: b.Instance, Temporary: true, NoLoot: true, NoSelect: true, NPCType: 0x80,
-		Size: size, Level: 1, HP: 1, MaxHP: 1, X: x, Y: y, Z: z, Facing: facing,
-		SpawnX: x, SpawnY: y, SpawnZ: z, SpawnFacing: facing}
-	w.putNPCLocked(n)
-	w.SpatialIndex.Insert(n.ServerID, x, z)
-	return n.ServerID
+	return y + .08
 }

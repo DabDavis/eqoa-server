@@ -411,6 +411,9 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 		if !ok {
 			return false
 		}
+		if n.gukProp != nil {
+			return c.DistSq <= 12*12
+		}
 		switch n.ModelID {
 		case worlds.ShutakiPoisonFog, worlds.ShutakiLightningFog:
 			return shutakiHall(player.X, player.Y, player.Z)

@@ -887,6 +887,9 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	if w.meleeUnseenLocked(sess, attacker, npc, time.Now()) {
 		return false // a melee hit through a wall, a tent, a rock: nothing lands, the fight kept (sight.go)
 	}
+	if npc.gukProp != nil {
+		return w.hitGukLockLocked(attacker, npc, time.Now())
+	}
 	if w.icetombRelicHitLocked(attacker, npc) {
 		return w.NPCs[npc.ServerID] != npc // the relic's last strike can remove the ice
 	}
@@ -913,6 +916,9 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 		w.playerProcsLocked(sess, attacker, npc, now)
 		w.markHitLocked(sess, attacker, npc, now) // markhit.go: told, as a dummy's hits are
 		return false
+	}
+	if npc.gukMini != nil || attacker.gukEffects != nil {
+		damage = w.gukPlayerHitLocked(attacker, npc, damage, numberMelee, time.Now())
 	}
 	damage = w.npcTakesAsLocked(npc, damage, time.Now(), hitMelee)  // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, attacker, min(damage, max(npc.HP, 0))) // killcredit.go

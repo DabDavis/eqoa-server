@@ -241,9 +241,13 @@ type NPC struct {
 	EventAggro   bool
 	buggupShell  bool
 	shutakiMist  bool
-	shadowOf     *NPC // image of the heroic Guk assassin
-	gukTest      bool // spawned in the test board instance
-	gukProtected bool // held passive and unattackable while its instance's Guk ward stands
+	shadowOf     *NPC     // image of the heroic Guk assassin
+	gukTest      bool     // spawned in the test board instance
+	gukMini      *gukMini // original encounter spawn
+	gukProp      *gukMini // temporary cue owned by a pull
+	gukRally     *gukMini // the captain whose drum reached this creature
+	gukBraced    bool     // Trub's knights
+	gukProtected bool     // held passive and unattackable while its instance's Guk ward stands
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
 	// template (SetNPCOn's casts, classtemplate.go): its casts and specials land
 	// on that NPC too, where a fight between two NPCs is their melee alone. 0 none.

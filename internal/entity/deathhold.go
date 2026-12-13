@@ -80,6 +80,12 @@ func (w *World) npcTakesAsLocked(npc *NPC, n int, now time.Time, class hitClass)
 			n = w.assassinTakesLocked(f, n, now)
 		}
 	}
+	if npc.gukProp != nil {
+		return 0
+	}
+	if npc.gukMini != nil {
+		n = w.gukTakesLocked(npc.gukMini, n, now)
+	}
 	if npc.gukProtected {
 		return 0
 	}

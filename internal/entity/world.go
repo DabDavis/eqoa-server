@@ -1218,6 +1218,7 @@ func (w *World) killNPC(npc *NPC) {
 	npc.DeathTime = time.Now()
 	npc.zaoranUnclaimed = npc.inZaoranPlateau()
 	w.gukWardDeathLocked(npc)
+	w.gukMiniDeathLocked(npc)
 	w.hoptorDeathLocked(npc)
 	npc.CorpseGone = time.Time{}
 	npc.corpseChecks = 0
@@ -1289,6 +1290,9 @@ func (w *World) addThreatLocked(npc *NPC, attackerID EntityID, damage int) {
 	}
 	if opening && npc.CurrentEnemy != 0 {
 		w.joinGukCourtLocked(npc, npc.CurrentEnemy)
+		if npc.gukMini != nil {
+			w.pullGukMiniLocked(npc.gukMini, time.Now())
+		}
 	}
 }
 

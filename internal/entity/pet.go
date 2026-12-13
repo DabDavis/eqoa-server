@@ -879,7 +879,7 @@ var petStanceWords = map[petStance]string{
 // petMayFight is whether a pet may take on the creature: alive, in its world,
 // attackable (not npc flags 0x80, as CLIENT's own test) and nobody's pet.
 func petMayFight(pet, npc *NPC) bool {
-	return npc != nil && npc != pet && !npc.Dead && npc.World == pet.World && npc.NPCType&0x80 == 0 && npc.Owner == 0 &&
+	return npc != nil && npc != pet && !npc.Dead && npc.gukProp == nil && npc.World == pet.World && npc.NPCType&0x80 == 0 && npc.Owner == 0 &&
 		!challengeBars(npc, pet.Owner) && // another's duel (metalmoogie.go)
 		!moogieSpares(npc, moogiePlayer(pet), time.Now()) // Mr. Moogie, only for its master's consent (moogie.go)
 }
@@ -1776,6 +1776,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
 	}
 	n = w.icetombStackedLocked(npc, w.skyTwinsMeleeLocked(npc, n))
+	n = w.gukMeleeLocked(npc, n, now)
 	n = rampagePct(n, pct)                    // an area rampage's share (arearampage.go)
 	n = w.mitigatePetMeleeLocked(pet, n, now) // its rune or stoneskin (workbook.go)
 	pet.HP = w.dpsTakeHPLocked(pet, n)

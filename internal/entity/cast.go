@@ -839,6 +839,9 @@ func (p *Player) SpeedNow() float32 {
 			slow = duelSnare
 		}
 	}
+	if p.gukEffects != nil {
+		slow *= p.gukSpeed()
+	}
 	if p.buggupMud != 0 {
 		// Mud uses the client walker's walk speed (3) in place of its base run speed.
 		slow *= 3 / RunSpeed
@@ -2368,6 +2371,15 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	}
 	if npc.duelHeld() {
 		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
+	}
+	if npc.gukProp != nil {
+		if n > 0 && kind == numberSpell {
+			w.hitGukLockLocked(caster, npc, time.Now())
+		}
+		return false, 0
+	}
+	if npc.gukMini != nil || caster.gukEffects != nil {
+		n = w.gukPlayerHitLocked(caster, npc, n, kind, time.Now())
 	}
 	n = w.npcTakesAsLocked(npc, n, time.Now(), spellHitClass(kind, fi)) // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, caster, min(n, npc.HP))                    // killcredit.go

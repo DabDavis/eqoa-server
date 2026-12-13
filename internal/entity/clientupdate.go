@@ -181,7 +181,9 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 	var take bool
 	var at *[3]float32
 	// a report of a fall off the Sky Twins' isle is not taken (skytwinsfall.go)
-	if !w.skyTwinsFallStepLocked(p, &u, now) {
+	if p.gukEffects != nil && p.gukSpeed() == 0 {
+		w.holdGukPlayerLocked(p, u.X, u.Z, now)
+	} else if !w.skyTwinsFallStepLocked(p, &u, now) {
 		take, at = w.judgeMoveLocked(p, &u, now)
 	}
 	if take {
@@ -199,6 +201,9 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 		take = false
 	}
 	p.mv.tookMove(p, now, take)
+	if take && p.World == 14 && p.Instance != 0 {
+		w.noteGukStepLocked(p, now)
+	}
 	w.afkMovedLocked(p, before) // a walk away ends an away tag (afk.go)
 	if u.HasFacing {
 		p.Facing = u.Facing

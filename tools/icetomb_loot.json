@@ -1,0 +1,146 @@
+{
+  "binding": "icetomb: the named king",
+  "table": "icetomb regalia",
+  "chance": 100,
+  "rolls": 2,
+  "orb": {
+    "name": "Icetomb Orb",
+    "source": 700406,
+    "table": "icetomb orbs",
+    "rolls": 4
+  },
+  "costs": [2, 6],
+  "level": 60,
+  "raceuse": 1023,
+  "color": "0xA5E6FFFF",
+  "items": [
+    {
+      "name": "Winter's Verdict",
+      "desc": "The King's axe. A line of blue fire still burns along both edges.",
+      "source": 718026,
+      "model": "0xE7FA3491",
+      "rusty": "0xE7FA3801",
+      "uncharged": "0xE7FA3811",
+      "slot": 15,
+      "attack": 2,
+      "classes": 13,
+      "weight": 1,
+      "stats": {
+        "weapondamage": 1100,
+        "str": 45,
+        "sta": 30,
+        "HPMAX": 250,
+        "CR": 30
+      }
+    },
+    {
+      "name": "Oath in Ice",
+      "desc": "The ice broke. The vow the King swore upon this blade did not.",
+      "source": 960145,
+      "model": "0xE7FA3481",
+      "rusty": "0xE7FA3821",
+      "uncharged": "0xE7FA3831",
+      "slot": 14,
+      "attack": 1,
+      "classes": 99,
+      "weight": 1,
+      "stats": {
+        "weapondamage": 920,
+        "str": 35,
+        "sta": 20,
+        "dex": 35,
+        "HPMAX": 175,
+        "AC": 80,
+        "CR": 25
+      }
+    },
+    {
+      "name": "Rimeward",
+      "desc": "A crown of frozen steel. The crystal at its heart drinks the King's breath.",
+      "source": 6081,
+      "model": "0xE7FA34A1",
+      "rusty": "0xE7FA3841",
+      "uncharged": "0xE7FA3851",
+      "slot": 13,
+      "attack": 0,
+      "classes": 31744,
+      "weight": 1,
+      "stats": {
+        "AC": 275,
+        "intelligence": 50,
+        "cha": 25,
+        "HPMAX": 100,
+        "POWMAX": 200,
+        "PoT": 5,
+        "CR": 35
+      }
+    },
+    {
+      "name": "Queen's Vigil",
+      "desc": "A shard of the Queen's prison hangs between the tines of this short staff.",
+      "source": 5421,
+      "model": "0xE7FA34B1",
+      "rusty": "0xE7FA3861",
+      "uncharged": "0xE7FA3871",
+      "slot": 14,
+      "attack": 3,
+      "classes": 896,
+      "weight": 1,
+      "stats": {
+        "weapondamage": 780,
+        "wis": 50,
+        "cha": 25,
+        "HPMAX": 125,
+        "POWMAX": 200,
+        "PoT": 10,
+        "CR": 25
+      }
+    },
+    {
+      "name": "Rimetalons",
+      "desc": "Three hooked blades of ice close around the fist.",
+      "source": 701198,
+      "model": "0xE7FA34C1",
+      "rusty": "0xE7FA3881",
+      "uncharged": "0xE7FA3891",
+      "slot": 14,
+      "attack": 1,
+      "classes": 16,
+      "weight": 1,
+      "stats": {
+        "weapondamage": 920,
+        "str": 35,
+        "dex": 35,
+        "agi": 30,
+        "HPMAX": 175,
+        "CR": 25
+      }
+    },
+    {
+      "name": "Frostvein Gloves",
+      "desc": "Ice runs through the seams, keeping even the most volatile mixtures cool.",
+      "source": 1397,
+      "armor": {
+        "set": 7,
+        "rusty": "0x906347FF",
+        "uncharged": "0x444E59FF",
+        "final": "0x394D64FF",
+        "dull_trim": "0x4276989C",
+        "bright_trim": "0x83DAEDFF"
+      },
+      "slot": 19,
+      "attack": 0,
+      "classes": 16384,
+      "weight": 1,
+      "stats": {
+        "AC": 145,
+        "intelligence": 45,
+        "dex": 35,
+        "HPMAX": 125,
+        "POWMAX": 175,
+        "PoT": 6,
+        "CR": 25
+      }
+    }
+  ]
+}

@@ -233,9 +233,13 @@ func (h *NPCWindowHandler) spawnLootOf(npc *entity.NPC) (entity.SpawnLoot, bool)
 // in the log what each part rolled, as a corpse's opening does.
 func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]database.CharInventoryEntry, int) {
 	intn, float, coins := h.corpseDice(npc)
-	items, err := h.inv.GetNPCItems(npc.NPCID)
-	if err != nil {
-		log.Printf("Loot: %q (npc %d): %v", npc.Name, npc.NPCID, err)
+	var items []database.CharInventoryEntry
+	if !npc.IcetombVictory() { // The recipe boss has no npcitem row. Only roll its private tables.
+		var err error
+		items, err = h.inv.GetNPCItems(npc.NPCID)
+		if err != nil {
+			log.Printf("Loot: %q (npc %d): %v", npc.Name, npc.NPCID, err)
+		}
 	}
 	// equipment no more than lootLevelReach above the opener's level
 	items, cut := fitItems(items, level)
@@ -318,6 +322,9 @@ const lootEveryCreature = "*"
 // own, then every creature's, which a pet's, a charmed creature's (whose
 // corpse is no one's: OpenCorpse) and a training dummy's do not roll.
 func lootNames(npc *entity.NPC) []string {
+	if npc.IcetombVictory() {
+		return []string{entity.IcetombKingLoot}
+	}
 	if npc.Owner != 0 || npc.Charm != nil || npc.Dummy != entity.NotDummy || npc.DuelSpawn() {
 		return []string{npc.Name}
 	}

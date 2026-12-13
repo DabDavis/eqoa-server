@@ -23,11 +23,43 @@ Use `python tools/art/icetomb/build.py --iso <frontiers.iso> --out <local-patch-
 
 The current native and browser client builds negotiate the announcement and keyed ice-outline payloads on top of the existing camera and Cinder Brand channels. Earlier clients get the Queen's dialogue in chat and the stock ice spell effects.
 
+## Permanent Heirloom loot
+
+When a player finishes the level 52 King's final phase, the raid gets two independent rolls for Rusty equipment and four individually rolled Icetomb Orbs. Each of the six pieces has a 1 in 6 chance on each roll. Both rolls can produce the same piece. The pull roster determines eligibility and resets after a wipe. Only the instance boss uses the `icetomb: the named king` binding. The map preview, open-world quest King, Queens, guards and relic chests stay outside it.
+
+All equipment is level 60, Lore, No Trade and permanent. The [loot recipe](../tools/icetomb_loot.json) uses the same class and slot rules at every tier. Winter's Verdict is the two-handed tank axe. Equipping it takes off the primary and any off-hand item. Warriors can instead pair a Khal primary with Oath in Ice. The sword keeps the full-size two-handed relic model and uses Secondary slashing rules. The healer staff and monk claws also use Secondary. The game puts these weapons in the off hand when a primary is equipped and in the primary hand when it is empty. Rimeward is a caster shield. The permanent sword has a separate pattern and inventory row from the encounter relic. Cleanup targets only the issued relic.
+
+| Piece | Classes | Uncharged | Ascended |
+| --- | --- | ---: | ---: |
+| Winter's Verdict, two-handed axe | WAR PAL SK | 807 damage | 1,210 damage |
+| Oath in Ice, Secondary sword | WAR RNG BRD ROG | 675 damage | 1,012 damage |
+| Rimeward, shield | MAG NEC ENC WIZ ALC | 202 AC | 303 AC |
+| Queen's Vigil, one-handed staff | DRU SHM CLR | 572 damage | 858 damage |
+| Rimetalons, claws | MNK | 675 damage | 1,012 damage |
+| Frostvein Gloves | ALC | 107 AC | 160 AC |
+
+Rusty equipment has its original silhouette with rust and no blue, bonuses, AC or damage. Two orbs restore the piece to Uncharged with dull blue trim. Each benefit is two thirds of its final value, rounded to the nearest integer. Six more orbs restore the bright Ascended finish and full stats. The twelve recipes in `icetomb_infusion` link the exact patterns. The exchange validates the character's pack, Lore holdings, recipe, range and price before spending orbs. It preserves the item's identity and durability.
+
+The [Blue Queen](../tools/art/icetomb/blue-queen.json) shares the Red Queen's rig and mesh with blue cloth and effects. Her dialogue accepts an unequipped piece and orbs from the pack. This build supplies her art and interaction only. It leaves her unplaced, so players cannot yet spend orbs. Neither the Red Queen nor the raid board offers infusion.
+
+For the full set use the following local checks with the operator's disc and an offline Heirloom database that already contains the temporary relic.
+
+```sh
+python tools/art/icetomb/build.py --iso frontiers.iso --out regalia.csf --regalia
+go run ./cmd/icetombart -iso frontiers.iso -base regalia.csf -out dungeon-art.csf
+python tools/icetomb_loot_test.py
+python tools/icetomb_loot.py --heirloom-db rehearsal.db
+```
+
+The first command builds the cast, relic, loot and Blue Queen. The second appends the existing Permafrost ramp cover. Publish only the resulting `dungeon-art.csf` to both Heirloom clients. Keep the existing world 20 geometry and metadata. Leave the Blue Queen unspawned. The older `--relic` option alone lacks the complete set.
+
+The database check rolls back the recipe table and all 54 inserts. The installer expects an offline Heirloom database without a previous regalia installation. For an approved installation, back it up first, use the matching server and serve the new art before enabling drops. Append `--apply --actor-account <gm-id>` to the database command and retain the receipt. Expect 25 patterns including the orb and six base patterns, six Ascended mappings, two glove auras, twelve infusion steps, seven weighted entries and two bindings. Verify the level 52 rolls and recipes after restart. Before reopening, restore the backup and matching build and art if verification fails. After players receive items, preserve inventories and disable both bindings before repairs.
+
 ## Local verification and calibration
 
 | Check | Result |
 | --- | --- |
-| World and arena collision | World build CRC `efa6f333`. Both chest approaches are in interaction range. The side seals stop movement, and the ramp blocker stops center and shoulder approaches. The four water routes reach the altar at 26, 29, 32 and 35 seconds. The King reached melee range of the Queen in 17.0 seconds. |
+| World and arena collision | World build CRC `efa6f333`. Both chest approaches are in interaction range. The side seals stop movement, and the ramp blocker stops center and shoulder approaches. Six sacrifices followed the four water routes, arriving at 26, 31, 36, 41, 46 and 51 seconds. The King reached melee range of the Queen in 17.0 seconds. |
 | Focused server tests | Thresholds, guard waves, staggered sacrifice spawns and altar credit, normal auto-attack and shared shield damage, distinct claims, two-handed equip, inventory cleanup, keep restoration, Queen healing and threat, mark selection, and final breath direction and timing. The full phase fixture ends in a clean victory. |
 | Native and browser builds | Native cutscene, announcement, keyed hazard, and patch-art tests passed. The browser WebAssembly target built and generated JavaScript bindings. An offline native frame shows the Queen announcement rendered with chat absent. Native offscreen renders also show the spike, ramp seal, original chests, Queen and attached Ice Trim sword. The stock cold effects were inspected separately in the native FX viewer. |
 | Corner guards | Public balance model averaged 520 damage per hit against the 4,000 AC / 400 AGI tank fixture. Guards have 20,000 HP, quad rounds and 1,100 crits on a 20-second combat clock. On 2026-12-11 their melee and crits were cut 40% in code (about 312 a hit, 660 crits) without a world rebuild. |

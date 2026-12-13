@@ -13,7 +13,7 @@ import (
 // them all the same (the user: "the no XP rule ignore though for the loot").
 func rollsCategories(npc *entity.NPC) bool {
 	return npc.Owner == 0 && npc.Charm == nil && npc.Dummy == entity.NotDummy && !npc.DuelSpawn() && // a duel's gives its tribute alone
-		!npc.CorpseOfNothing() // an add's, one dead with its master: nothing (entity/masterdeath.go)
+		!npc.CorpseOfNothing() && !npc.IcetombVictory() // the King's dedicated table is the whole equipment roll
 }
 
 // rollCategories is what a creature's loot categories give its corpse at a

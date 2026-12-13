@@ -1,0 +1,11 @@
+{
+  "name": "The Blue Queen",
+  "actor_id": "0xE7FA3701",
+  "size": 1.62,
+  "cloth_dye_rgba": "135CE1FF",
+  "glow_rgba": "168BFFFF",
+  "auras": {
+    "0": {"kind": 2, "color": 378273791},
+    "3": {"kind": 2, "color": 378273791}
+  }
+}

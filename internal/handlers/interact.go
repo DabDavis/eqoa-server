@@ -406,7 +406,7 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 
 	// The Heroic Raids board (heroicraids.go): the hidden raids it alone sends parties into; and a scripted
 	// fight's valves (entity/mythicnagafen.go).
-	if npc, ok := targetEntity.(*entity.NPC); ok && (h.heroicRaidsTalk(sess, player, npc) || h.mythicValveTalk(sess, player, npc)) {
+	if npc, ok := targetEntity.(*entity.NPC); ok && (h.blueQueenTalk(sess, player, npc) || h.heroicRaidsTalk(sess, player, npc) || h.mythicValveTalk(sess, player, npc)) {
 		return nil
 	}
 

@@ -79,14 +79,15 @@ func heroicRaidHints(gw *entity.World, world uint8) []string {
 }
 
 type heroicRaidsAsked struct {
-	box     uint32
-	keys    []string
-	npc     entity.EntityID
-	board   string   // the raid board asked at
-	bosses  []string // the boss whose marks to spend is asked
-	boss    string
-	rewards []database.HeroicReward
-	confirm database.HeroicReward
+	box      uint32
+	keys     []string
+	npc      entity.EntityID
+	board    string   // the raid board asked at
+	bosses   []string // the boss whose marks to spend is asked
+	boss     string
+	rewards  []database.HeroicReward
+	confirm  database.HeroicReward
+	infusion *icetombQuestion
 }
 
 const heroicSpendMarks = "#spendmarks"
@@ -200,7 +201,14 @@ func (h *InteractHandler) answerHeroicRaids(sess *session.Session, p *entity.Pla
 	heroicRaids.mu.Unlock()
 	ds := dungeonsH.Load()
 	gw := h.gameWorld
-	if option == 255 || !ok || asked.box != box || gw == nil || ds == nil {
+	if option == 255 || !ok || asked.box != box || gw == nil {
+		return true
+	}
+	if asked.infusion != nil {
+		h.answerBlueQueen(sess, p, asked, option)
+		return true
+	}
+	if ds == nil {
 		return true
 	}
 	if !heroicRaidsNear(gw, p, asked.npc, heroicRaidsReach) {

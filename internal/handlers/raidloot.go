@@ -300,7 +300,8 @@ func vendorTrash(p *database.ItemPatternRecord) bool {
 // raidCovers is whether a raid's rules hold an item (petition 1448: "raid bosses, no trade
 // items and items with stats, not stack items or vendor trash").
 func raidCovers(p *database.ItemPatternRecord, boss bool) bool {
-	if database.HeroicMarkPattern(p.PatternID) {
+	// Each Icetomb orb rolls separately, then stacks in its winner's pack.
+	if database.HeroicMarkPattern(p.PatternID) || p.ItemName == database.IcetombOrbName {
 		return true
 	}
 	if p.MaxStack > 1 {

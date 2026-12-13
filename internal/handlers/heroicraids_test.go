@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,6 +172,40 @@ func TestSkyTwinsRecipe(t *testing.T) {
 	b := rooms[0].Board
 	if apart := math.Hypot(b.X-5520, b.Z-4012); b.World != 0 || apart < 8 || apart > 15 || math.Abs(b.Y-132.21) > 1 {
 		t.Errorf("the test board %+v is not beside the first Heroic Raids board", b)
+	}
+}
+
+func TestHeroicRaidsIcetombEntry(t *testing.T) {
+	ice, err := worlds.ReadRecipe(filepath.Join("..", "..", "tools", "worlds", "icetomb.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, board, _ := heroicPortalRig(t, mythicRecipe(t), nil, ice)
+	r.group(t, r.anna, r.pa, r.cora, r.pc)
+	for _, c := range r.gw.DungeonViaChoices(r.anna, entity.HeroicRaidTestBoardName) {
+		if c.Key == "icetomb" {
+			t.Fatal("Icetomb still appears on the test board")
+		}
+	}
+	if _, ok := r.gw.DungeonEnterVia(r.anna, "icetomb", entity.HeroicRaidTestBoardName, time.Now()); ok {
+		t.Fatal("the test board still opens Icetomb")
+	}
+	r.drain()
+	r.talk(r.anna, board)
+	ask := askOf(t, r.msgs(r.anna))
+	heroicRaids.mu.Lock()
+	asked := heroicRaids.asked[r.pa.CharServerID]
+	heroicRaids.mu.Unlock()
+	labels := strings.Split(ask, "|")[1:]
+	i := slices.Index(labels, "Icetomb Raid Arena")
+	if asked.board != HeroicRaidsName || i < 0 || i >= len(asked.keys) || asked.keys[i] != "icetomb" ||
+		!slices.Contains(labels, "Mythic Lord Nagafen") {
+		t.Fatalf("regular board: %q, keys %q", ask, asked.keys)
+	}
+	r.ih.answerHeroicRaids(r.anna, r.pa, asked.box, byte(i))
+	r.travel()
+	if r.pa.World != 20 || r.pc.World != 20 || r.pa.InstanceKey() == 0 || r.pa.InstanceKey() != r.pc.InstanceKey() {
+		t.Fatalf("party did not enter Icetomb together: %d/%d and %d/%d", r.pa.World, r.pa.InstanceKey(), r.pc.World, r.pc.InstanceKey())
 	}
 }
 

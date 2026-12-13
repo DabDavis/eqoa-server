@@ -26,7 +26,7 @@ def audit(db, actor_account, before, after):
         (actor_account, actor["username"], "insert" if after is not None else "delete",
          json.dumps({"patternid": row["patternid"]}), json.dumps(before, sort_keys=True) if before is not None else None,
          json.dumps(after, sort_keys=True) if after is not None else None,
-         "[basis:owner Icetomb Test Heroic Raids] tools/icetomb_relic.py"))
+         "[basis:owner Icetomb Heirloom] tools/icetomb_relic.py"))
     return entry.lastrowid
 
 
@@ -124,8 +124,8 @@ def main():
     parser.add_argument("--actor-account", type=int, help="GM account ID for writes on databases with GM auditing")
     args = parser.parse_args()
     recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
-    if recipe["world"] != 20 or recipe["dungeons"][0]["via"] != "Test Heroic Raids":
-        parser.error("expected the world-20 Test Heroic Raids recipe")
+    if recipe["world"] != 20 or recipe["dungeons"][0]["via"] not in ("Heroic Raids", "Test Heroic Raids"):
+        parser.error("expected a world-20 Heroic Raids recipe")
     relic = recipe["dungeons"][0]["icetomb"]["raid"]["relic_item"]
     write = args.apply or args.undo
     db = sqlite3.connect(args.db.resolve().as_uri() + ("?mode=rw" if write else "?mode=ro"), uri=True)

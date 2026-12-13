@@ -1,6 +1,6 @@
 # The Named King in Icetomb
 
-The party enters world 20 through **Test Heroic Raids**. The recipe keeps the Glowing Ice Axe King and the Crimson Hand actor in their approved places. The lower actor is now The Red Queen. The camera, party pull gate and arena music use their existing paths.
+On Heirloom, choose **Icetomb Raid Arena** at **Heroic Raids** to enter world 20. The recipe keeps the Glowing Ice Axe King and the Crimson Hand actor in their approved places. The lower actor is now The Red Queen. The camera, party pull gate and arena music use their existing paths.
 
 ## Current shield and sacrifice rules
 
@@ -32,6 +32,8 @@ The party enters world 20 through **Test Heroic Raids**. The recipe keeps the Gl
 ## Local setup
 
 The editable encounter, art references and tuning are in `tools/worlds/icetomb.json`. Run `cmd/worldbuild` against the operator's Frontiers disc and bake the resulting world 20 with `cmd/groundbake`. The production-shape world retains geometry CRC `efa6f333`. The separate screenshot world places the ice temporarily for inspection.
+
+For the board move, release the updated server with the rebuilt world 20 metadata. The previous metadata still routes the fight to **Test Heroic Raids**. Verify that only the regular board offers Icetomb and that a nearby party enters the same instance. To roll back, restore the previous metadata before reverting the server.
 
 Use `python tools/art/icetomb/build.py --iso <frontiers.iso> --out <local-patch-folder>/dungeon-art.csf --relic` for the reviewed cast plus the old Ice Trim sword, `0xE7FA3481`. Use `python tools/icetomb_relic.py --db <local-copy.db>` to check the named relic pattern. Add `--apply` to install it, and `--undo` to remove an unchanged pattern after every issued relic is returned. A database with GM auditing also needs `--actor-account <gm-account-id>` for writes. For an existing Icetomb Relic Sword pattern, set its `equipslot` to 15 with an audited row edit once all issued relics have been returned. Apply the row edit with the matching server build, which expects the two-handed slot when issuing relics. The King loads the existing cold combat template by name. Local tests can use the public combat fixture.
 
@@ -81,7 +83,7 @@ The database check rolls back the recipe table and all 54 inserts. The installer
 
 ## Player-only tuning
 
-The Test Heroic Raids entry admitted 10, 8 and 6 players in the local fixtures. Each sacrifice spawns with 21,000 HP (70% of the recipe's 30,000) and has 26 seconds to reach the altar. Shattering the ice ends the wave.
+The original test board admitted 10, 8 and 6 players in the local fixtures. Each sacrifice spawns with 21,000 HP (70% of the recipe's 30,000) and has 26 seconds to reach the altar. Shattering the ice ends the wave.
 
 The Queen has 4,050 HP, takes 37% of the King's physical hits and is immune to cold. The local tests use the King's reduced melee and critical hits. At zero, eight and fifteen stacks, median unhealed survival was 12, 8 and 7 seconds respectively. At 315 CR, the final breath dealt 3,000, 4,200 and 5,250 damage per second in the same model.
 

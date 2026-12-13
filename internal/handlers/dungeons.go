@@ -169,8 +169,9 @@ func ReadDungeons(b worlds.Built) ([]entity.DungeonDef, error) {
 		}
 		d := entity.DungeonDef{Key: key, Name: j.Name, Cap: j.Cap, World: uint8(b.World), Via: strings.TrimSpace(j.Via),
 			Encounter: encounter, Spawned: j.Spawned, Icetomb: j.Icetomb, Scenery: j.Scenery}
+		// Older world 20 builds still name the test board. Only the board in the loaded recipe offers the raid.
 		if j.Icetomb != nil && (key != "icetomb" || b.World != 20 || encounter != "" ||
-			d.Via != entity.HeroicRaidTestBoardName || !j.Icetomb.Valid()) {
+			entity.HeroicRaidBoard(d.Via) == "" || !j.Icetomb.Valid()) {
 			return nil, fmt.Errorf("world %d's dungeon %q has an invalid Icetomb configuration", b.World, j.Key)
 		}
 		for _, bx := range j.Boxes {

@@ -47,7 +47,7 @@ func fullNamedKingRecipe(t *testing.T) DungeonDef {
 		t.Fatal(err)
 	}
 	d := recipe.Dungeons[0]
-	if d.Icetomb == nil || !d.Icetomb.Valid() || d.Icetomb.King == nil || d.Icetomb.Raid == nil || recipe.World != 20 || d.Via != HeroicRaidTestBoardName {
+	if d.Icetomb == nil || !d.Icetomb.Valid() || d.Icetomb.King == nil || d.Icetomb.Raid == nil || recipe.World != 20 || d.Via != HeroicRaidBoardName {
 		t.Fatalf("invalid full King recipe: %+v", d.Icetomb)
 	}
 	def := DungeonDef{Key: d.Key, Name: d.Name, Via: d.Via, World: recipe.World, Icetomb: d.Icetomb, Scenery: d.Scenery,

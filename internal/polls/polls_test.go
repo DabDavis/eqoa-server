@@ -183,7 +183,10 @@ func TestDefinitionLimits(t *testing.T) {
 		func(d *Definition) { d.Questions[0].Choices[0] = strings.Repeat("😀", 32) },
 		func(d *Definition) { d.Questions[0].Choices[0] = "b" },
 		func(d *Definition) { d.Questions[0].Choices[0] = Pause },
-		func(d *Definition) { d.Questions[0].Choices = []string{"A", "B", "C", "D", "E", "F"} },
+		func(d *Definition) { d.Questions[0].Choices = []string{"A", "B", "C", "D", "E", "F", "G"} },
+		func(d *Definition) {
+			d.Questions[0] = Question{strings.Repeat("x", 103), []string{"A", "B", "C", "D", "E", "F"}}
+		},
 	} {
 		d := definition("one")
 		breakIt(&d)

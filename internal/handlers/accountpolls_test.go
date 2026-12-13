@@ -141,7 +141,34 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	}
 	pick(other, old, 0)
 	expect(other, "This poll has closed")
-	publish("three")
+	// A fresh poll is available without restarting. The sixth choice
+	// survives the retail client's limit, and Close resumes on another character.
+	d := polls.Definition{ID: "three", Title: "Sample", Questions: []polls.Question{
+		{Text: "Choose one.", Choices: []string{"A", "B", "C", "D", "E", "F"}},
+	}}
+	if err := store.Publish(d, []string{world}); err != nil {
+		t.Fatal(err)
+	}
+	const six = "Choose one. Close to pause.|A|B|C|D|E|F"
+	enter(s)
+	pick(s, expect(s, invite), 0)
+	full := expect(s, six)
+	pick(s, full, 6) // no seventh answer
+	expect(s, "")
+	pick(s, full, 255)
+	expect(s, "")
+	enter(alt)
+	pick(alt, expect(alt, invite), 0)
+	pick(alt, expect(alt, six), 5)
+	expect(alt, "Thank you!")
+	rep, err = store.Report("three", 10, 100)
+	if err != nil || rep.Completed != 1 || rep.Questions[0].Choices[5].Votes != 1 {
+		t.Fatalf("sixth choice %+v %v", rep, err)
+	}
+	if err := store.End("three"); err != nil {
+		t.Fatal(err)
+	}
+	publish("four")
 	r.gw.PlayerEntered(s)
 	s.SetCharacterInWorld(false)
 	tick()

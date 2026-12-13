@@ -6,8 +6,64 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/cutscene"
 	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/session"
 )
+
+func checkIcetombLines(t *testing.T, sess *session.Session, king *NPC, want ...string) {
+	t.Helper()
+	var lines []string
+	for _, msg := range drain(sess) {
+		if opOfMsg(msg) != protocol.OpcodeCutscene || len(msg) < 10 || msg[2] != protocol.DungeonAnnounceLine {
+			continue
+		}
+		if msg[3] != king.World || binary.LittleEndian.Uint32(msg[4:]) != king.Instance || binary.LittleEndian.Uint16(msg[8:]) != 7000 {
+			t.Fatalf("wrong world, instance or duration for announcement: %x", msg)
+		}
+		lines = append(lines, string(msg[10:]))
+	}
+	if !slices.Equal(lines, want) {
+		t.Fatalf("got announcements %q, want %q", lines, want)
+	}
+}
+
+func TestIcetombRaidIntroAndLastWords(t *testing.T) {
+	r, in, king := icetombRaidRig(t, 2)
+	w := r.w
+	scene, err := cutscene.Load("../../tools/cutscenes/icetomb.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.dungeons.defs[in.def].Intro = scene
+	for i, s := range r.ss {
+		s.AcceptCutscenes()
+		s.AcceptDungeonAnnouncements()
+		w.reserveDungeonIntroLocked(r.ps[i], in, s, r.now, true)
+		w.ArmDungeonIntro(s)
+	}
+	a, b := r.ss[0], r.ss[1]
+	skip := in.intro.Viewers[r.ps[0].CharServerID].Ticket
+	watch := in.intro.Viewers[r.ps[1].CharServerID].Ticket
+	w.DungeonIntroReply(b, 2, in.id, watch, r.now)
+	checkIcetombLines(t, b, king)
+	const plea = "The Red Queen: Help me heroes, he's got me locked in here"
+	w.DungeonIntroReply(a, 4, in.id, skip, r.now)
+	checkIcetombLines(t, a, king, plea)
+	checkIcetombLines(t, b, king)
+	end := r.now.Add(time.Duration(scene.Duration()) * time.Millisecond)
+	w.DungeonIntroReply(b, 4, in.id, watch, end)
+	w.DungeonIntroReply(b, 4, in.id, watch, end)
+	checkIcetombLines(t, b, king, plea)
+	checkIcetombLines(t, a, king)
+
+	w.killNPC(king)
+	w.encounterSystem(end.Add(time.Second))
+	w.encounterSystem(end.Add(2 * time.Second))
+	for _, s := range r.ss {
+		checkIcetombLines(t, s, king, "The Named King: At last, I'll tell the world my name! It... it... it's....")
+	}
+}
 
 func TestIcetombQueenDialogueAndPunch(t *testing.T) {
 	r, in, king := icetombRaidRig(t, 1)
@@ -20,24 +76,9 @@ func TestIcetombQueenDialogueAndPunch(t *testing.T) {
 	vis.ChannelEntity[2], vis.ChannelObjectID[2] = king.ServerID, 72
 	drain(sess)
 
-	announcements := func() []string {
-		var lines []string
-		for _, msg := range drain(sess) {
-			if opOfMsg(msg) != protocol.OpcodeCutscene || len(msg) < 10 || msg[2] != protocol.DungeonAnnounceLine {
-				continue
-			}
-			if msg[3] != king.World || binary.LittleEndian.Uint32(msg[4:]) != in.id {
-				t.Fatalf("announcement sent to the wrong world or instance: %x", msg)
-			}
-			lines = append(lines, string(msg[10:]))
-		}
-		return lines
-	}
 	f.raid.stage = icetombShieldEast
 	w.icetombShieldBreakLocked(in, king, r.now)
-	if got := announcements(); !slices.Equal(got, []string{king.Name + ": Enough, I'll take your precious queen down myself"}) {
-		t.Fatalf("at the east shield break, got %q", got)
-	}
+	checkIcetombLines(t, sess, king, king.Name+": Enough, I'll take your precious queen down myself")
 
 	route := f.config.Raid.QueenRoute
 	last := route[len(route)-1]
@@ -45,9 +86,7 @@ func TestIcetombQueenDialogueAndPunch(t *testing.T) {
 	f.raid.stage, f.raid.routeNext = icetombWalkToQueen, len(route)-1
 	arrival := r.now.Add(icetombAnnounceTime)
 	w.stepIcetombQueenLocked(in, king, arrival)
-	if got := announcements(); !slices.Equal(got, []string{icetombQueenName + ": Assist me heroes, I'll face him, keep me healed!"}) {
-		t.Fatalf("when the King reaches the Queen, got %q", got)
-	}
+	checkIcetombLines(t, sess, king, icetombQueenName+": Assist me heroes, I'll face him, keep me healed!")
 
 	punches := func() int {
 		var count int

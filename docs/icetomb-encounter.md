@@ -4,6 +4,7 @@ The party enters world 20 through **Test Heroic Raids**. The recipe keeps the Gl
 
 ## Encounter flow
 
+- As each player finishes or skips the intro, the Red Queen tells that player, "Help me heroes, he's got me locked in here". Other players hear her when their own intro ends.
 - The King starts with 2,000,000 HP. At 1,400,000 HP (70%) and 600,000 HP (30%) he becomes immune and runs to his altar. He becomes unselectable inside the 2.0-scale Ice Block and opens the next room. A sacrifice spawns immediately and every five seconds while the block stands. Each takes 26 seconds to reach the altar.
 - Every arrival adds 5% outgoing damage and 5% damage reduction for the pull, up to 15 stacks across both shields. At the cap he deals 175% and takes 25% of normal damage. Shattering the block preserves the count. A wipe resets it.
 - When the King has stacks, everyone targeting him on an updated client sees the Sacrifice icon and count. The dungeon HUD sends each viewer the King's own on-screen object ID, independently of personal debuffs. Check that a late arrival sees the current count, another target has no icon and a wipe clears it.
@@ -11,7 +12,8 @@ The party enters world 20 through **Test Heroic Raids**. The recipe keeps the Gl
 - A keep restart preserves the damage and the sacrifices' remaining spawn and march times and opens the chest for a new claim.
 - Four guards charge in from separate corners at 60%, 50% and 40%, and again at 20%, 10% and 3% after the Queen. Each guard hates the whole raid (the nearest player most), so it fights on until everyone is dead instead of returning to its corner. Below 50%, cold marks turn into 9-yard pools (10% smaller than Nagafen's) on two living non-tanks. The Queen phase keeps that target count and remembers the prior player tank. The final phase selects up to four.
 - After the east shield breaks, the King walks to the ramp, strikes the seal and reaches the Queen. The client draws her timed dialogue over the HUD independently of chat. She accepts direct and periodic healing from participants in her copy. Her three-second healing window precedes sixty seconds of incoming attacks.
-- On survival the Queen says "I've weakened him enough, heroes take over!" over the HUD and stands behind a blue whole-body shell. The King returns to the raid's threat order at 30%. Every 20 seconds he points and holds a fixed heading for two seconds before Frost Breath lands inside the red ground outline.
+- If she survives, the Queen raises her blue ward and says "He's too much for me... I must rest. It's all up to you now, heroes!" The King returns to the raid's threat order at 30%. Every 20 seconds he points and holds a fixed heading for two seconds before Frost Breath lands inside the red ground outline.
+- When the King dies, the raid sees his last words once. "At last, I'll tell the world my name! It... it... it's...." He dies before revealing his name.
 
 ## Local setup
 

@@ -574,6 +574,9 @@ func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 	}
 	b := w.NPCs[f.boss]
 	if b == nil || b.Dead {
+		if b != nil {
+			w.icetombRaidLineLocked(in, b.Name, icetombKingLastWords)
+		}
 		f.done = true
 		w.icetombClearRaidLocked(in)
 		return

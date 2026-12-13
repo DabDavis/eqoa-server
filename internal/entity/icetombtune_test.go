@@ -208,16 +208,7 @@ func TestIcetombTuneQueenStepsOutBehindAWard(t *testing.T) {
 	if raid.stage != icetombFinal {
 		t.Fatalf("stage %d", raid.stage)
 	}
-	said := false
-	for _, m := range drain(s) {
-		if opOfMsg(m) == protocol.OpcodeCutscene && len(m) > 10 && m[2] == protocol.DungeonAnnounceLine &&
-			string(m[10:]) == icetombQueenName+": "+icetombQueenStepsOut {
-			said = true
-		}
-	}
-	if !said {
-		t.Fatal("the Queen's pop-up line was not sent")
-	}
+	checkIcetombLines(t, s, b, "The Red Queen: He's too much for me... I must rest. It's all up to you now, heroes!")
 	ward := database.ItemAura{Kind: database.AuraShell, Color: 0x3060FFFF}
 	auras := w.NPCPieceAurasOf(q)
 	for _, slot := range []int{AuraChest, AuraBracer, AuraGloves, AuraLegs, AuraBoots, AuraHelm, AuraRobe, AuraBody} {

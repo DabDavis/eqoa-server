@@ -40,6 +40,9 @@ import (
 // of its standby back. The handlers make it again from its row
 // (MercNoteBack's Slot), as at a login.
 //
+// Mercs also wait on standby while their owner is in the Named King raid,
+// even if the group has room (dungeonraid.go).
+//
 // The standby lives in the World (mercBench) while its owner is in it; a
 // logout lets it go (the login brings every hire back, those with no place on
 // standby again), and a keep restart carries it (keepmerc.go: KeptMerc's
@@ -61,9 +64,10 @@ const mercBenchAskFor = 10 * time.Second
 
 // The standby's lines (ours).
 const (
-	mercStandbyFullLine = "Your mercenary %s waits on standby: your group has no place for it. It comes back when a place frees."
-	mercStandbyForLine  = "Your mercenary %s steps out of the group to make room for %s. It waits on standby and comes back when a place frees."
-	mercStandbyOutLine  = "Your mercenary %s steps out of the group: it has no place for it. It waits on standby and comes back when a place frees."
+	mercStandbyIcetombLine = "%s waits outside Icetomb and will return when you leave if your group has room."
+	mercStandbyFullLine    = "Your mercenary %s waits on standby: your group has no place for it. It comes back when a place frees."
+	mercStandbyForLine     = "Your mercenary %s steps out of the group to make room for %s. It waits on standby and comes back when a place frees."
+	mercStandbyOutLine     = "Your mercenary %s steps out of the group: it has no place for it. It waits on standby and comes back when a place frees."
 )
 
 // benchedOfLocked is p's mercs on standby, in the order they stepped out.
@@ -112,6 +116,9 @@ func (w *World) benchSlotLocked(p *Player, sess *session.Session, slot int, name
 		w.mercBench[p.ServerID] = append(list, &mercBenched{owner: p, slot: slot, name: name, seq: w.mercBenchSeq})
 	}
 	if sess != nil && line != "" {
+		if w.mercsWaitOutsideLocked(p) {
+			line = mercStandbyIcetombLine
+		}
 		w.sendChatToSession(sess, fmt.Sprintf(line, name))
 	}
 	log.Printf("Merc: %s's %q (slot %d) on standby", p.Name, name, slot)
@@ -185,11 +192,14 @@ func (w *World) groupFullForPlayerLocked(g *Group) bool {
 	return w.groupPlayersLocked(g) >= GroupWindowSize
 }
 
-// mercRoomLocked reports a place for a merc of p's in p's group, old (a merc
+// mercRoomLocked reports a place for a merc where p is and in p's group, old (a merc
 // it takes the place of, or nil) giving back its own: no group, a raid flag's
 // group, or a plain one of fewer than GroupWindowSize. Must be called with
 // the lock held.
 func (w *World) mercRoomLocked(p *Player, old *mercState) bool {
+	if w.mercsWaitOutsideLocked(p) {
+		return false
+	}
 	g := w.groups[p.GroupID]
 	if p.GroupID == 0 || g == nil || g.flagged {
 		return true
@@ -251,7 +261,7 @@ func (w *World) mercBenchSystemLocked(now time.Time) {
 		}
 		o := list[0].owner
 		sess := w.sessionOfLocked(o)
-		if sess == nil || !sess.CharacterInWorld() || o.IsDead() || o.respawnPending() || w.ctfKeepsOutLocked(o) {
+		if sess == nil || !sess.CharacterInWorld() || o.IsDead() || o.respawnPending() || w.ctfKeepsOutLocked(o) || w.mercsWaitOutsideLocked(o) {
 			continue
 		}
 		g := w.groups[o.GroupID]

@@ -34,6 +34,32 @@ func (d *DungeonDef) heroicRaid() bool {
 	return d.Encounter != "" || HeroicRaidBoard(d.Via) != ""
 }
 
+// Only the full Named King raid excludes mercenaries. Use the instance's
+// definition even during a restart, before the fight itself is restored.
+func (d *DungeonDef) mercsWaitOutside() bool {
+	return d.Icetomb != nil && d.Icetomb.Raid != nil
+}
+
+func (w *World) mercsWaitOutsideLocked(p *Player) bool {
+	if p.Instance == 0 {
+		return false
+	}
+	in := w.dungeons.insts[p.Instance]
+	if in == nil {
+		return false
+	}
+	d := &w.dungeons.defs[in.def]
+	return (p.World == d.World || p.raidEntry == in.id) && d.mercsWaitOutside()
+}
+
+func (w *World) benchRaidMercsLocked(p *Player, d *DungeonDef, now time.Time) {
+	if d.mercsWaitOutside() {
+		for _, ms := range w.mercsOfLocked(p) {
+			w.benchMercLocked(ms, mercStandbyIcetombLine, "", now)
+		}
+	}
+}
+
 // raidOccupantsLocked counts characters already inside and arrivals queued by
 // the door. A dead player still on the island occupies their seat; a visiting
 // GM takes none (dungeonvisit.go).
@@ -189,6 +215,10 @@ func (w *World) raidPlacementLocked(p *Player, world uint8) {
 				if world != d.World {
 					w.icetombLeaveRaidLocked(in, p)
 					p.Instance = 0
+				} else {
+					// Wait for a successful placement. A failed transfer leaves
+					// the player's group and mercenaries intact.
+					w.benchRaidMercsLocked(p, d, w.dungeonNowLocked())
 				}
 			case world == d.World:
 				p.Instance = 0

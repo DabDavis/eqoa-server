@@ -30,6 +30,8 @@ func (w *World) MercTeamRefusal(sess *session.Session) string {
 		return hcMercWords
 	case w.ctfKeepsOutLocked(p):
 		return mercTeamArenaLine
+	case w.mercsWaitOutsideLocked(p):
+		return "Your mercenaries wait outside Icetomb. You can call a team when you leave."
 	case p.Attacking() || w.fightingLocked(p) > 0 || w.mercsFoughtLocked(p):
 		return mercTeamFightLine
 	}

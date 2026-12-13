@@ -464,6 +464,9 @@ world:
   # server or never to be asked again on that character; /tutorial shows the
   # box at any time. On unless false.
   # welcome_guide: false
+  # Private poll database initialized by pollctl. Use the same local file on
+  # shards sharing accounts. Empty or omitted disables polls (docs/polls.md).
+  # poll_db: ""
   # The players' camp reports (/campfix, /mark, /markadd, /markremove:
   # handlers/campfix.go), filed with a work board entry for a GM's review and
   # changing no spawn. On unless false.

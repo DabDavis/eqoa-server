@@ -158,6 +158,13 @@ func gukEncounterArt(src Source, r ArtRecipe) ([]*node, error) {
 			return nil, err
 		}
 		out = append(out, lanes...)
+		if r.Shutaki && r.AssassinSmoke {
+			signs, err := gukMiniArt(card)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, signs...)
+		}
 	}
 	return out, nil
 }

@@ -430,6 +430,53 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 	}
 }
 
+func TestIcetombKingRunAndControl(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 1)
+	w, p := r.w, r.ps[0]
+	w.balance = rootBalance(0, 0)
+	guard := w.icetombCornerSpawnLocked(in, in.icetomb.config.Raid.Corners[0])
+	if b.chaseSpeed() != NPCChaseSpeed*1.1 || absf(b.runSpeed()-NPCRunSpeed*1.1) > 0.0001 ||
+		guard.chaseSpeed() != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
+		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", b.chaseSpeed(), b.runSpeed(), guard.chaseSpeed(), guard.runSpeed())
+	}
+	shared := &ClassTemplate{}
+	shared.RunSpeed = 10
+	b.tmpl = shared
+	other := &NPC{Name: b.Name, tmpl: shared}
+	if b.chaseSpeed() != 11 || b.runSpeed() != 11 || other.chaseSpeed() != 10 {
+		t.Fatal("king bonus failed with a template or changed another creature")
+	}
+
+	hp := b.HP
+	w.landOnNPCLocked(&castState{spell: thornyRoot(), caster: p.ServerID, targets: []EntityID{b.ServerID}}, p, r.ss[0], b, r.now)
+	if b.HP != hp-22 || b.rooted(r.now) {
+		t.Fatalf("damaging root took %d HP, rooted %t", hp-b.HP, b.rooted(r.now))
+	}
+	slow := &WeaponProc{Kind: ProcSnare, SnarePct: 75}
+	w.weaponHoldLocked(r.ss[0], p, slow, b, r.now)
+	w.weaponHoldLocked(r.ss[0], p, &WeaponProc{Kind: ProcRoot}, b, r.now)
+	ms := &mercState{npc: guard, owner: p, body: p}
+	root := rootSpell()
+	w.mercHarmLocked(ms, &root, b, r.now)
+	w.mercHarmLocked(ms, &weaponSnareCast(p, slow, b.ServerID).spell, b, r.now)
+	if b.rooted(r.now) || b.snared(r.now) || b.snareFactor(r.now) != 1 || len(b.Effects) != 0 {
+		t.Fatalf("king kept a movement effect: %+v", b.Effects)
+	}
+	mixed := &ActiveEffect{Snare: true, HPTick: -42}
+	mixed.Rules.SpeedPct = -80
+	if !w.rootResistLocked(p, nil, b, mixed, r.now) || mixed.HPTick != -42 || mixed.Snare || mixed.Rules.SpeedPct != 0 {
+		t.Fatal("a resisted snare should leave the damage over time")
+	}
+	w.weaponHoldLocked(r.ss[0], p, slow, guard, r.now)
+	if !guard.snared(r.now) || guard.snareFactor(r.now) != 0.25 {
+		t.Fatal("guard inherited the King's snare immunity")
+	}
+	w.weaponHoldLocked(r.ss[0], p, &WeaponProc{Kind: ProcRoot}, guard, r.now)
+	if !guard.rooted(r.now) {
+		t.Fatal("guard inherited the King's root immunity")
+	}
+}
+
 func TestIcetombRaidCornerMeleeCalibration(t *testing.T) {
 	r, in, _ := icetombRaidRig(t, 2)
 	w := r.w

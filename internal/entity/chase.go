@@ -57,22 +57,26 @@ const NPCRunSpeed float32 = 9.9
 // run_speed (Mr. Moogie, the epic bears) is its own in both.
 var NPCChaseSpeed = RunSpeed
 
-// runSpeed is the NPC's pace on its way home: its template's run_speed,
-// else NPCRunSpeed.
-func (n *NPC) runSpeed() float32 {
+// Apply the King's bonus to the selected run speed, never to a shared
+// template or the scripted walk to the Queen.
+func (n *NPC) runPace(base float32) float32 {
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
+		base = float32(n.tmpl.RunSpeed)
 	}
-	return NPCRunSpeed
+	if n.icetombKing {
+		return base * 1.10
+	}
+	return base
 }
 
-// chaseSpeed is the NPC's pace in a chase: its template's run_speed, else
-// NPCChaseSpeed.
+// runSpeed is the NPC's pace on its way home.
+func (n *NPC) runSpeed() float32 {
+	return n.runPace(NPCRunSpeed)
+}
+
+// chaseSpeed is the NPC's pace in a chase.
 func (n *NPC) chaseSpeed() float32 {
-	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
-	}
-	return NPCChaseSpeed
+	return n.runPace(NPCChaseSpeed)
 }
 
 // npcStopShort is how far inside its reach a chasing creature stands: half

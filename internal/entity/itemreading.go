@@ -186,6 +186,8 @@ func (wp WeaponProc) Explain() string {
 		if wp.ChanceStatPer > 0 {
 			what += fmt.Sprintf(", %g%% a landed hit and %g%% more for each point of the wielder's highest DEX, INT or WIS (100%% at most)",
 				wp.ChanceBase, wp.ChanceStatPer)
+		} else if wp.ChanceFrom > 0 {
+			what += ", " + wp.formChance() + " a landed hit"
 		} else if wp.Chance > 0 {
 			what += fmt.Sprintf(", %d%% a landed hit (its own chance, any DEX)", wp.Chance)
 		} else {

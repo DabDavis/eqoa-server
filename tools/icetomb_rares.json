@@ -1,0 +1,47 @@
+{
+  "binding": "icetomb: the named king",
+  "level": 60,
+  "chance": 5,
+  "dagger": {
+    "name": "Rimefang",
+    "source": 2087,
+    "table": "icetomb rimefang",
+    "slot": 14,
+    "attack": 5,
+    "classes": 114,
+    "model": "0xE7FA34D1",
+    "color": "0xA5E6FFFF",
+    "stats": {
+      "weapondamage": 940,
+      "dex": 20,
+      "sta": 20,
+      "HPMAX": 70,
+      "POWMAX": 50
+    },
+    "desc": "Each hit with this dagger can restore 25 mana to you. Starts at 45% and gains 1% per 20 DEX, up to 75% at 600 DEX."
+  },
+  "boots": {
+    "name": "Frostvein Treads",
+    "source": 7455,
+    "table": "icetomb frostvein treads",
+    "slot": 11,
+    "attack": 0,
+    "classes": 896,
+    "model": "0x00000007",
+    "color": "0x394D64FF",
+    "trim": "0x83DAEDFF",
+    "speed": 3,
+    "stats": {
+      "AC": 75,
+      "wis": 25,
+      "cha": 15,
+      "PR": 5,
+      "DR": 5,
+      "FR": 5,
+      "CR": 5,
+      "LR": 5,
+      "AR": 5
+    },
+    "desc": "Adds 3% of base run speed. Stacks with Spirit of the Wolf, Loping Stride and other speed boosts."
+  }
+}

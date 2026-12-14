@@ -44,6 +44,60 @@ class IcetombLootTest(unittest.TestCase):
         db.execute("UPDATE itempattern SET model=7 WHERE patternid=1397")
         db.commit()
 
+    def test_direct_rares(self):
+        db = self.db
+        loot.stage(db, 1)
+        with self.assertRaisesRegex(ValueError, "five orbs"):
+            loot.stage(db, 1, rares_only=True)
+        db.executescript("""
+            ALTER TABLE itempattern ADD COLUMN PR INTEGER;
+            ALTER TABLE itempattern ADD COLUMN DR INTEGER;
+            ALTER TABLE itempattern ADD COLUMN FR INTEGER;
+            ALTER TABLE itempattern ADD COLUMN LR INTEGER;
+            ALTER TABLE itempattern ADD COLUMN AR INTEGER;
+            CREATE TABLE itemspeed (patternid INTEGER PRIMARY KEY, pct REAL, note TEXT, source TEXT);
+            UPDATE npcloot SET rolls=5 WHERE tablename='icetomb orbs';
+            INSERT INTO itempattern(patternid,equipslot,attacktype,model,itemicon,weaponproc,AC,CR)
+                VALUES(2087,14,5,13,101,7,80,8),(7455,11,0,7,102,4,123,9);
+        """)
+        before = list(db.iterdump())
+        self.assertEqual(len(loot.stage(db, rares_only=True)), 8)
+        self.assertEqual(list(db.iterdump()), before)
+        with self.assertRaisesRegex(ValueError, "GM account"):
+            loot.stage(db, 99, rares_only=True)
+        db.execute("UPDATE itempattern SET model=0 WHERE patternid=7455")
+        db.commit()
+        with self.assertRaisesRegex(ValueError, "wrong donor"):
+            loot.stage(db, 1, rares_only=True)
+        db.execute("UPDATE itempattern SET model=7 WHERE patternid=7455")
+        db.commit()
+        self.assertEqual(list(db.iterdump()), before)
+        result = loot.stage(db, 1, rares_only=True)
+        self.assertEqual(len({r["audit"] for r in result}), 8)
+        self.assertEqual(db.execute("SELECT count(*) FROM gm_audit").fetchone()[0], 62)
+        rows = db.execute("""SELECT p.*,n.tablename,n.chance,n.rolls,n.chances,l.weight
+            FROM npcloot n JOIN loottables l USING(tablename) JOIN itempattern p USING(patternid)
+            WHERE n.npc_name='icetomb: the named king' AND n.source='icetomb_rares'
+                AND 52 BETWEEN l.minlevel AND l.maxlevel ORDER BY p.itemicon""").fetchall()
+        blade, boots = rows
+        self.assertNotEqual(blade["tablename"], boots["tablename"])
+        for row in rows:
+            self.assertEqual(tuple(row[k] for k in ("chance", "rolls", "chances", "weight")), (5, 1, "", 1))
+            self.assertEqual(tuple(row[k] for k in ("levelreq", "lore", "trade", "weaponproc")), (60, 1, 1, 0))
+        self.assertEqual(tuple(blade[k] for k in ("itemname", "equipslot", "classuse", "weapondamage", "dex",
+                                                 "sta", "HPMAX", "POWMAX", "AC", "CR")),
+                         ("Rimefang", 14, 114, 940, 20, 20, 70, 50, 0, 0))
+        self.assertEqual(tuple(boots[k] for k in ("itemname", "equipslot", "classuse", "AC", "wis", "cha",
+                                                 "PR", "DR", "FR", "CR", "LR", "AR")),
+                         ("Frostvein Treads", 11, 896, 75, 25, 15, 5, 5, 5, 5, 5, 5))
+        speed = db.execute("""SELECT pct,kind,color FROM itemspeed JOIN itemaura USING(patternid)
+                              WHERE patternid=?""", (boots["patternid"],)).fetchone()
+        self.assertEqual(tuple(speed), (3, 5, 0x83DAEDFF))
+        after = list(db.iterdump())
+        with self.assertRaisesRegex(ValueError, "already in use"):
+            loot.stage(db, 1, rares_only=True)
+        self.assertEqual(list(db.iterdump()), after)
+
     def test_audited_raid_only(self):
         before = list(self.db.iterdump())
         self.assertEqual(len(loot.stage(self.db)), 54)

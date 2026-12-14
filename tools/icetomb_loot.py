@@ -10,13 +10,47 @@ from ascend_boss_loot import FIRST_ID, LAST_ID, SCALED, copy_columns
 
 SOURCE = "icetomb_regalia"
 SPEC = Path(__file__).with_suffix(".json")
+RARES = SPEC.with_name("icetomb_rares.json")
 KEYS = {"itempattern": ("patternid",), "itemascended": ("patternid",), "itemaura": ("patternid",),
+        "itemspeed": ("patternid",),
         "loottables": ("id",), "npcloot": ("npc_name", "tablename"), "icetomb_infusion": ("input",)}
 
 
 def signed(model):
     value = int(model, 16)
     return value - 2**32 if value >= 2**31 else value
+
+
+def audit_writer(db, actor, tool):
+    username = None
+    if actor is not None:
+        gm = db.execute("SELECT username FROM accountinfo WHERE accountid=? AND acctlevel>0", (actor,)).fetchone()
+        if not gm:
+            raise ValueError("apply needs the operator's GM account")
+        username = gm[0]
+    made = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    changes = []
+
+    def record(name, row):
+        data = dict(row)
+        key = {column: data[column] for column in KEYS[name]}
+        audit = None
+        if actor is not None:
+            audit = db.execute("""INSERT INTO gm_audit
+                (at,accountid,username,via,ip,action,tbl,rowkey,before,after,detail)
+                VALUES (?,?,?,'tool','','insert',?,?,NULL,?,?)""",
+                (made, actor, username, name, json.dumps(key), json.dumps(data, sort_keys=True),
+                 f"[basis:owner Icetomb Heirloom] tools/{tool}")).lastrowid
+        changes.append({"table": name, "row": data, "audit": audit})
+        return data
+
+    def insert(name, values):
+        fields = ",".join('"' + k + '"' for k in values)
+        marks = ",".join("?" for _ in values)
+        return record(name, db.execute(
+            f"INSERT INTO {name} ({fields}) VALUES ({marks}) RETURNING *", tuple(values.values())).fetchone())
+
+    return made, changes, record, insert
 
 
 def prepare(db, recipe, actor=None):
@@ -44,33 +78,7 @@ def prepare(db, recipe, actor=None):
     relic = db.execute("SELECT patternid,model FROM itempattern WHERE itemname='Icetomb Relic Sword'").fetchall()
     if len(relic) != 1 or relic[0]["model"] != signed("0xE7FA3481"):
         raise ValueError("expected the existing Heirloom encounter sword")
-    username = None
-    if actor is not None:
-        gm = db.execute("SELECT username FROM accountinfo WHERE accountid=? AND acctlevel>0", (actor,)).fetchone()
-        if not gm:
-            raise ValueError("apply needs the operator's GM account")
-        username = gm[0]
-    made = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    changes = []
-
-    def record(name, row):
-        data = dict(row)
-        key = {column: data[column] for column in KEYS[name]}
-        audit = None
-        if actor is not None:
-            audit = db.execute("""INSERT INTO gm_audit
-                (at,accountid,username,via,ip,action,tbl,rowkey,before,after,detail)
-                VALUES (?,?,?,'tool','','insert',?,?,NULL,?,?)""",
-                (made, actor, username, name, json.dumps(key), json.dumps(data, sort_keys=True),
-                 "[basis:owner Icetomb Heirloom] tools/icetomb_loot.py")).lastrowid
-        changes.append({"table": name, "row": data, "audit": audit})
-        return data
-
-    def insert(name, values):
-        fields = ",".join('"' + k + '"' for k in values)
-        marks = ",".join("?" for _ in values)
-        return record(name, db.execute(
-            f"INSERT INTO {name} ({fields}) VALUES ({marks}) RETURNING *", tuple(values.values())).fetchone())
+    made, changes, record, insert = audit_writer(db, actor, "icetomb_loot.py")
 
     orb_donor = db.execute("SELECT * FROM itempattern WHERE patternid=?", (orb["source"],)).fetchone()
     if orb_donor is None or orb_donor["equipslot"] != -1 or orb_donor["maxstack"] < 8:
@@ -158,11 +166,66 @@ def prepare(db, recipe, actor=None):
     return changes
 
 
-def stage(db, actor=None):
+def prepare_rares(db, recipe, actor=None):
+    """Add two independent single-roll tables to the already deployed raid."""
+    if not db.in_transaction:
+        raise ValueError("an explicit transaction is required")
+    king = recipe["binding"]
+    dagger, boots = recipe["dagger"], recipe["boots"]
+    if (king != "icetomb: the named king" or recipe["chance"] != 5 or recipe["level"] != 60
+            or dagger["name"] != "Rimefang" or dagger["model"] != "0xE7FA34D1"
+            or dagger["classes"] != 114 or boots["classes"] != 896 or boots["speed"] != 3):
+        raise ValueError("invalid Icetomb rares")
+    # Check for the Heirloom install, including the later five-orb change.
+    # Never invoke the original four-orb installer on a populated shard.
+    groups = db.execute("""SELECT n.tablename,n.chance,n.rolls,n.chances,count(*)
+        FROM npcloot n JOIN loottables l USING(tablename) JOIN itempattern p USING(patternid)
+        WHERE n.npc_name=? AND ((n.tablename='icetomb regalia' AND p.itemname LIKE 'Rusty %')
+             OR (n.tablename='icetomb orbs' AND p.itemname='Icetomb Orb'))
+        GROUP BY n.tablename""", (king,)).fetchall()
+    if {tuple(row) for row in groups} != {("icetomb regalia", 100, 2, "", 6), ("icetomb orbs", 100, 5, "", 1)}:
+        raise ValueError("expected the Heirloom raid set with five orbs")
+    if db.execute("SELECT 1 FROM itempattern WHERE model=?", (signed(dagger["model"]),)).fetchone():
+        raise ValueError("dagger model already in use")
+    _, changes, _, insert = audit_writer(db, actor, "icetomb_loot.py --rares-only")
+    source = "icetomb_rares"
+    for piece in (dagger, boots):
+        name, table = piece["name"], piece["table"]
+        if (db.execute("SELECT 1 FROM itempattern WHERE itemname=? COLLATE NOCASE", (name,)).fetchone()
+                or db.execute("SELECT 1 FROM npcloot WHERE tablename=? COLLATE NOCASE", (table,)).fetchone()
+                or db.execute("SELECT 1 FROM loottables WHERE tablename=? COLLATE NOCASE", (table,)).fetchone()):
+            raise ValueError("item or loot table already exists: " + name)
+        donor = db.execute("SELECT * FROM itempattern WHERE patternid=?", (piece["source"],)).fetchone()
+        if (not donor or (donor["equipslot"], donor["attacktype"]) != (piece["slot"], piece["attack"])
+                or (piece is boots and donor["model"] != signed(boots["model"]))):
+            raise ValueError("wrong donor for " + name)
+        values = dict(donor)
+        del values["patternid"]
+        stats = {k for k in values if k.lower() in SCALED}
+        if not piece["stats"].keys() <= stats:
+            raise ValueError("invalid or missing stat for " + name)
+        values.update(dict.fromkeys(stats, 0))
+        values.update(piece["stats"])
+        values.update(itemname=name, itemdesc=piece["desc"], model=signed(piece["model"]),
+                      color=int(piece["color"], 16), levelreq=recipe["level"], classuse=piece["classes"],
+                      raceuse=1023, lore=1, trade=1, rent=1, maxstack=1, itemcost=0, maxhp=20000,
+                      duration=80, procanim=0, weaponproc=0, fish=0, craft=0)
+        pid = insert("itempattern", values)["patternid"]
+        if piece is boots:
+            insert("itemaura", dict(patternid=pid, kind=5, color=int(piece["trim"], 16), note=source))
+            insert("itemspeed", dict(patternid=pid, pct=piece["speed"], note=name, source=source))
+        insert("loottables", dict(tablename=table, patternid=pid, weight=1, minlevel=1, maxlevel=60, source=source))
+        insert("npcloot", dict(npc_name=king, tablename=table, chance=recipe["chance"], rolls=1,
+                               chances="", note="Heirloom Icetomb final victory", source=source))
+    return changes
+
+
+def stage(db, actor=None, *, rares_only=False):
     db.row_factory = sqlite3.Row
     db.execute("BEGIN IMMEDIATE")
     try:
-        changes = prepare(db, json.loads(SPEC.read_text(encoding="utf8")), actor)
+        fn, file = (prepare_rares, RARES) if rares_only else (prepare, SPEC)
+        changes = fn(db, json.loads(file.read_text(encoding="utf8")), actor)
         if actor is None:
             db.rollback()
         else:
@@ -178,12 +241,13 @@ def main():
     parser.add_argument("--heirloom-db", type=Path, required=True, help="existing offline Heirloom database")
     parser.add_argument("--apply", action="store_true", help="commit the staged rows, otherwise roll back")
     parser.add_argument("--actor-account", type=int)
+    parser.add_argument("--rares-only", action="store_true", help="add only the two rares to the five-orb raid")
     args = parser.parse_args()
     if args.apply and not args.actor_account:
         parser.error("--apply requires --actor-account")
     path = args.heirloom_db.resolve(strict=True)
     with sqlite3.connect(path.as_uri() + "?mode=rw", uri=True) as db:
-        changes = stage(db, args.actor_account if args.apply else None)
+        changes = stage(db, args.actor_account if args.apply else None, rares_only=args.rares_only)
     print(json.dumps(dict(applied=args.apply, changes=changes), indent=2))
 
 

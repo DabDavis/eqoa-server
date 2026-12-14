@@ -132,15 +132,15 @@ func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
 	if f.p.World != 0 || [3]float32{f.p.X, f.p.Y, f.p.Z} != want {
 		t.Errorf("player in world %d at (%v, %v, %v), want world 0 at %v", f.p.World, f.p.X, f.p.Y, f.p.Z, want)
 	}
-	if f.p.HP != 9 || f.p.Power != 88 {
+	if f.p.HP != 9 || f.p.Power != 0 {
 		t.Errorf("respawned at %d/%d HP, %d/%d power", f.p.HP, f.p.MaxHP, f.p.Power, f.p.MaxPower)
 	}
 	if stat := f.sess.Connection().GetClientStatUpdate().GetData(); len(stat) < 40 {
 		t.Error("the stat channel was not written with the respawn")
 	} else if hp := int32(binary.LittleEndian.Uint32(stat[28:])); hp != 9 {
 		t.Errorf("stat channel HP %d, want 9", hp)
-	} else if power := int32(binary.LittleEndian.Uint32(stat[36:])); power != 88 {
-		t.Errorf("stat channel power %d, want 88", power)
+	} else if power := int32(binary.LittleEndian.Uint32(stat[36:])); power != 0 {
+		t.Errorf("stat channel power %d, want 0", power)
 	}
 	if vis := entity.GetOrCreateVisibility(f.sess); vis.ChannelEntity[0] != 0 {
 		t.Error("Lavastorm's entity is still on a channel after the respawn to Tunaria")

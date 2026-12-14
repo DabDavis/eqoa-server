@@ -273,3 +273,36 @@ func TestPetAttackWaitsForAReachableTarget(t *testing.T) {
 		})
 	}
 }
+
+// petBoxGround is a flat floor with a solid box round |x|, |z| < 1.5: every leg
+// that crosses its side is refused, from in or out.
+type petBoxGround struct{ ledgeGround }
+
+func (petBoxGround) Floor(uint8, float32, float32, float32) (float32, bool) { return 0, true }
+func (petBoxGround) Wall(_ uint8, x0, _, z0, x1, _, z1 float32) bool {
+	in := func(x, z float32) bool { return absf(x) < 1.5 && absf(z) < 1.5 }
+	return in(x0, z0) != in(x1, z1)
+}
+
+func (g petBoxGround) Sees(world uint8, x0, y0, z0, x1, y1, z1 float32) bool {
+	return !g.Wall(world, x0, y0, z0, x1, y1, z1)
+}
+
+// Live petition 6083: a pet its straight step had walked into a wall, shut in
+// where it stood (no leg out of its place), never came out to fight while its
+// owner was beaten; the wait for a way is for an enemy past a wall, not for a
+// pet inside one.
+func TestAnAttackingPetShutInAWallStepsOut(t *testing.T) {
+	withRoutes(true, func() {
+		r, pet := walkRig(t, petBoxGround{}, 12, 0, 0, 0)
+		r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, 12, 0)
+		r.enemy.X, r.enemy.Y, r.enemy.Z = 12, 0, 0
+		r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+		r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+		hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+		r.walk(pet, 150, hit)
+		if !hit() {
+			t.Fatalf("pet shut in the box at (%.1f, %.1f) never reached its enemy (shut %v)", pet.X, pet.Z, pet.way.route.shut)
+		}
+	})
+}

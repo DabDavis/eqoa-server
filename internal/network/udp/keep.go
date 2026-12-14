@@ -17,7 +17,7 @@ package udp
 // session down (Snapshot: the connection's numbers and unacknowledged messages,
 // the character's extras, the client's entity slots, the groups), and stops
 // sending (frozen). The new process takes the socket (InheritedConn), loads
-// the world as always, and before it reads a datagram gives the creatures what
+// the world as always, and before it handles actions gives the creatures what
 // was kept of them (entity/keepnpc.go: their places, hit points and deaths) and
 // puts each session back (ResumeKept): the character built from its row as a
 // login builds it, the slots and groups as they were. Once a client has
@@ -65,9 +65,11 @@ const (
 	// its dump goes: the reports it sent while the server was away come in
 	// together, the newest last.
 	resumeReportWait = 300 * time.Millisecond
-	// resumeDumpMax is the longest a resumed client waits for its dump when
-	// no report comes (one standing still sends few).
+	// With no report, make the dump eligible after resumeDumpMax.
 	resumeDumpMax = 2 * time.Second
+	// Don't start another expensive refresh once we've used half a normal
+	// 100 ms tick. A single dump is indivisible. Do at least one if due.
+	resumeDumpBudget = 50 * time.Millisecond
 	// resumeLoadMax is the longest a resumed client's dump waits for a world
 	// load under way (a teleport taken as it came back) to end: a client
 	// that never arrives gets it then.
@@ -474,7 +476,7 @@ func (l *Listener) Adopt(c *net.UDPConn) {
 }
 
 // ResumeKept gives the creatures what was kept of them and puts the snapshot's
-// sessions back, before the listener reads a datagram or ticks: each session
+// sessions back, before the normal listener starts or ticks: each session
 // under its key with its connection as it was; each character built from its
 // row and given what was kept; then the groups, each client's entity slots, and
 // its dump due once it reports (at once for one that was dead: it respawns). A
@@ -533,7 +535,11 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 	// (keepbeat.go): building them takes a while each, one after another
 	var conns []back
 	var beaten []*session.Session
-	snap.beat.Stop() // the copies' numbers into the snapshot, before it is read
+	input := &keepInput{}
+	if snap.beat != nil {
+		snap.beat.Stop() // the copies' numbers into the snapshot, before it is read
+		input = snap.beat.input
+	}
 	snap.beat = nil
 	for _, ks := range snap.Sessions {
 		allowed := l.PlayerTermsAllowed == nil || l.PlayerTermsAllowed(ks.Session.AccountID)
@@ -562,6 +568,8 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 		conns = append(conns, back{sess, ks})
 		beaten = append(beaten, sess)
 	}
+	stopInput := input.start(l.conn, beaten)
+	defer stopInput()
 	if l.conn != nil && len(beaten) > 0 {
 		beat := startKeepBeat(l.conn, beaten)
 		defer beat.Stop()
@@ -611,7 +619,21 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 				wait = 0
 			}
 			b.sess.SetResumeDump(now.Add(wait), b.ks.Player.Dead)
+			l.refresh.expected++
 		}
+	}
+	stopInput()
+	l.held = input.other
+	received, accepted := 0, 0
+	for _, b := range in {
+		if n := input.deliver(l, b.sess); n > 0 {
+			received++
+			accepted += n
+		}
+	}
+	log.Printf("Keep: %d reliable messages held for %d sessions, %d packets deferred, %d inputs over capacity", accepted, received, len(l.held), input.overflow)
+	if l.refresh.expected > 0 {
+		l.refresh.deadline = time.Now().Add(30 * time.Second)
 	}
 	return resumed, told
 }
@@ -619,7 +641,16 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 // testResumeEach, when set, runs as each session's character is built.
 var testResumeEach func(*session.Session)
 
-// resumeDump sends a resumed session its dump (handlers.ResumeDump).
+// Leave a deferred refresh pending, including its moved/dead flags. Every
+// session still gets its normal packet and timeout processing on this tick.
+func takeResumeWithinBudget(sess *session.Session, now time.Time, spent time.Duration) (bool, bool) {
+	if spent >= resumeDumpBudget || sess.WorldLoadUnderway(now, resumeLoadMax) {
+		return false, false
+	}
+	return sess.TakeResumeDue(now)
+}
+
+// resumeDump queues a resumed session's dump (handlers.ResumeDump).
 func (l *Listener) resumeDump(sess *session.Session, dead bool) {
 	if !handlers.ResumeDump(sess, dead) {
 		log.Printf("Keep: %s has no character for its dump", sess.RemoteAddr())
@@ -629,5 +660,44 @@ func (l *Listener) resumeDump(sess *session.Session, dead bool) {
 	if dead {
 		what = "respawned home (it was dead)"
 	}
-	log.Printf("Keep: %s's dump sent, %s", sess.RemoteAddr(), what)
+	log.Printf("Keep: %s's dump queued, %s", sess.RemoteAddr(), what)
+	l.refresh.queued(sess)
+}
+
+// ResumeKept counts reconstructed sessions before normal traffic starts.
+// Report separately how many clients acknowledged the reliable line queued
+// after their dump, including every preceding fragment. Tick goroutine only.
+type keepRefresh struct {
+	expected int
+	deadline time.Time
+	targets  map[*session.Session]uint16
+}
+
+func (r *keepRefresh) queued(s *session.Session) {
+	if r.expected == 0 {
+		return
+	}
+	if r.targets == nil {
+		r.targets = make(map[*session.Session]uint16)
+	}
+	r.targets[s] = s.Connection().CurrentMessageSeq()
+}
+
+func (r *keepRefresh) confirmed() int {
+	n := 0
+	for s, target := range r.targets {
+		ack := s.Connection().ClientLastReceivedMessage()
+		if ack == target || session.SeqAfter(ack, target) {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *keepRefresh) check(now time.Time) {
+	if r.expected == 0 || now.Before(r.deadline) {
+		return
+	}
+	log.Printf("Keep: after 30s, %d of %d in-world clients acknowledged their refresh (%d queued)", r.confirmed(), r.expected, len(r.targets))
+	*r = keepRefresh{}
 }

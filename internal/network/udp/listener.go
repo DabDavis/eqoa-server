@@ -73,6 +73,8 @@ type Listener struct {
 	packets sync.WaitGroup
 	tickMu  sync.Mutex
 	frozen  atomic.Bool
+	held    []heldDatagram // lobby and reset packets read by keepInput before Start
+	refresh keepRefresh
 
 	// Packet buffer pool
 	bufferPool sync.Pool
@@ -195,7 +197,17 @@ func (l *Listener) readLoop() {
 		// Set read deadline
 		l.conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 
-		n, remoteAddr, err := l.conn.ReadFromUDP(buf)
+		var n int
+		var remoteAddr *net.UDPAddr
+		var err error
+		if len(l.held) > 0 {
+			n = copy(buf, l.held[0].data)
+			remoteAddr = l.held[0].addr
+			l.held[0] = heldDatagram{}
+			l.held = l.held[1:]
+		} else {
+			n, remoteAddr, err = l.conn.ReadFromUDP(buf)
+		}
 		if err != nil {
 			// Return buffer to pool
 			l.bufferPool.Put(bufPtr)
@@ -413,7 +425,16 @@ func (l *Listener) handlePacket(data []byte, addr *net.UDPAddr, turn *packetTurn
 		sess.Queue().SetBodyFlags(protocol.BodyFlagRdpMessage)
 	}
 
-	// Dispatch messages to handlers (check for nil body)
+	l.dispatchMessages(sess, packet, turn, false)
+
+	// Flush any queued messages immediately
+	l.flushSession(sess)
+}
+
+// A restart has already taken its buffered messages into the receive window.
+// They still go through normal fragment assembly, state decoding and handlers.
+func (l *Listener) dispatchMessages(sess *session.Session, packet *Packet, turn *packetTurn, held bool) {
+	addr := sess.RemoteAddr()
 	if packet.Body != nil && packet.Body.Messages != nil {
 		conn := sess.Connection()
 		for _, msg := range packet.Body.Messages {
@@ -424,7 +445,7 @@ func (l *Listener) handlePacket(data []byte, addr *net.UDPAddr, turn *packetTurn
 				// carried through a restart gets one a second of the time
 				// the server was away), or one beyond the window, is
 				// acknowledged, not handled (session/reliablecopies.go)
-				copied := !conn.TakeReliable(msg.Sequence)
+				copied := !held && !conn.TakeReliable(msg.Sequence)
 				// Set flag to ACK the reliable message back to client
 				sess.Queue().SetBodyFlags(protocol.BodyFlagGuaranteedAck | protocol.BodyFlagFlushAck)
 				if copied {
@@ -497,9 +518,6 @@ func (l *Listener) handlePacket(data []byte, addr *net.UDPAddr, turn *packetTurn
 			}
 		}
 	}
-
-	// Flush any queued messages immediately
-	l.flushSession(sess)
 }
 
 // noteLobbyAfterPromotion logs a lobby connection's packet that came to its
@@ -591,6 +609,7 @@ func (l *Listener) tickAllSessions() {
 		return // a restart that keeps the sessions (keep.go)
 	}
 	start := time.Now()
+	l.refresh.check(start)
 	// Run ECS tick: process commands, AI, respawn, regen, state sync
 	if l.gameWorld != nil {
 		l.gameWorld.Tick(start)
@@ -602,6 +621,7 @@ func (l *Listener) tickAllSessions() {
 
 	// Collect sessions to remove (can't modify map during iteration)
 	var toRemove []*session.Session
+	var dumpSpent time.Duration
 
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
 		l.endQuitStay(sess, time.Now())
@@ -631,10 +651,10 @@ func (l *Listener) tickAllSessions() {
 		// has reported where it stands (keep.go)
 		// (not while a world load is under way: a teleport taken as the
 		// session came back, petition 1748)
-		if now := time.Now(); !sess.WorldLoadUnderway(now, resumeLoadMax) {
-			if due, dead := sess.TakeResumeDue(now); due {
-				l.resumeDump(sess, dead)
-			}
+		now := time.Now()
+		if due, dead := takeResumeWithinBudget(sess, now, dumpSpent); due {
+			l.resumeDump(sess, dead)
+			dumpSpent += time.Since(now)
 		}
 
 		if sess.CharacterInWorld() {
@@ -972,7 +992,16 @@ func (l *Listener) savePlayerPosition(sess *session.Session) {
 // Reconstructs the full state via XOR delta, extracts position, and queues an ECS command.
 // It reports whether the message decoded: false when its base is not held.
 func (l *Listener) processClientUpdate(sess *session.Session, msg *protocol.Message) bool {
-	clientState := sess.Connection().GetClientState()
+	decoded := decodeClientUpdate(sess.Connection().GetClientState(), msg)
+	if decoded == nil {
+		return false
+	}
+	return l.applyClientUpdate(sess, msg, decoded)
+}
+
+// During a restart, reconstruct and retain the base before acknowledging
+// the position, but only apply it once the player is back in the world.
+func decodeClientUpdate(clientState *session.ClientStateData, msg *protocol.Message) []byte {
 	decoded := msg.Data()
 
 	// XOR reconstruction: if XORByte != 0, XOR against base at (Sequence - XORByte)
@@ -999,13 +1028,16 @@ func (l *Listener) processClientUpdate(sess *session.Session, msg *protocol.Mess
 			decoded = reconstructed
 		} else {
 			log.Printf("processClientUpdate: missing XOR base for seq %d (baseSeq=%d), skipping", msg.Sequence, baseSeq)
-			return false
+			return nil
 		}
 	}
 
 	// Store as base for future XOR deltas
 	clientState.AddBase(msg.Sequence, decoded)
+	return decoded
+}
 
+func (l *Listener) applyClientUpdate(sess *session.Session, msg *protocol.Message, decoded []byte) bool {
 	// Extract position from channel 0x40 data
 	// C# Unreliables.ProcessUnreliableClientUpdate:
 	// Bytes 1-3: X (uint24 BE) → 36000 * val / 0xFFFFFF - 4000

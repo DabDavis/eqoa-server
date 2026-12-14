@@ -240,8 +240,16 @@ func (w *World) mercsMakeRoomLocked(g *Group, joiner *Player, now time.Time) {
 // mercBenchSystemLocked brings standby mercs back to free places (the file's
 // doc): their owners gone let go, a plain group past four made to fit, and
 // each free place asked of the handlers for the standby merc that stepped out
-// first. Every 5 ticks; must be called with the lock held.
+// first. Admission runs every tick, recalls every 5. Called with the lock held.
 func (w *World) mercBenchSystemLocked(now time.Time) {
+	// Catch any active hire that missed placement before casts land or
+	// mercs follow their owners. A pending transfer can still fail, so use
+	// the owner's actual location here, never the reserved raid seat.
+	for id := range w.mercs {
+		if p := w.Players[id]; p != nil {
+			w.benchRaidMercsLocked(p, w.mercDungeonLocked(p.World, p.Instance), now)
+		}
+	}
 	if w.TickCount%5 != 0 {
 		return
 	}

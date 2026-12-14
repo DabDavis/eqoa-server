@@ -104,7 +104,9 @@ func Quests() *QuestEngine { return questEngine.Load() }
 
 // QuestEngine runs the quests.
 type QuestEngine struct {
-	mu sync.Mutex
+	mu         sync.Mutex
+	lava       map[entity.EntityID]*lavaRun
+	lavaClaims map[[2]uint32]lavaClaim // character and quest inferred from the paid step
 	// pass holds one player's pack and the Ascended table for a marks pass
 	// (questpass.go), nil outside one
 	pass *questPass
@@ -2220,6 +2222,10 @@ func (q *QuestEngine) HandleDrop(sess *session.Session, msg *protocol.Message) e
 		return nil
 	}
 	cq := act[idx]
+	if a := q.lavaSiteLocked(cq.QuestID); a != nil && cq.Step == a.reach+1 && (cq.Count > 0 || q.lavaMemberLocked(a, c.serverID)) {
+		q.tellLocked(c, sess, "", "Finish your Lavastorm encounter and collect its quest item first.")
+		return nil
+	}
 	never := cq.Done == 0
 	if !q.keepResumeLocked(c, cq) {
 		q.tellLocked(c, sess, "", "Your quest progress could not be saved. Try again.")
@@ -2330,6 +2336,10 @@ func (q *QuestEngine) giveUpLocked(cq *database.CharQuest) {
 func (q *QuestEngine) killed(k entity.KillCredit) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	won, handled := q.lavaDeathLocked(&k, time.Now())
+	if handled {
+		return
+	}
 	chars := make([]*questChar, len(k.Players))
 	for i, kp := range k.Players {
 		chars[i] = q.namedLocked(kp.ServerID, kp.Name)
@@ -2338,7 +2348,10 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 	defer func() { q.prefarm = nil }()
 	dropped := q.corpseDropsLocked(k, chars) // before the steps move on: who is on which, at the kill
 	defer q.placeDropsLocked(k, dropped)     // after: but those a full stack counted (lootKillLocked)
-	raises := q.raisesOfLocked(k)            // before the steps move on and take their spawns (questraisedkill.go)
+	if won != nil {
+		defer q.lavaWonLocked(won, k)
+	}
+	raises := q.raisesOfLocked(k) // before the steps move on and take their spawns (questraisedkill.go)
 	for i, kp := range k.Players {
 		c := chars[i]
 		for _, cq := range c.active() {
@@ -2478,6 +2491,8 @@ func (q *QuestEngine) checkReach() {
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	now := time.Now()
+	q.lavaTickLocked(now)
 	for id, c := range q.chars {
 		for _, cq := range c.active() {
 			qu := q.cat.byID[cq.QuestID]
@@ -2485,6 +2500,11 @@ func (q *QuestEngine) checkReach() {
 				continue
 			}
 			st := qu.Step(cq.Step)
+			a := q.lavaSiteLocked(qu.ID)
+			if a != nil && cq.Step == a.reach+1 && st != nil && st.Kind == database.StepLoot {
+				q.lavaReturnLocked(c, cq, a, now)
+				continue
+			}
 			if st == nil || st.Kind != database.StepReach {
 				continue
 			}
@@ -2519,6 +2539,10 @@ func (q *QuestEngine) checkReach() {
 				}
 			}
 			if q.waitsForRoomLocked(sess, p, c, qu, cq, st) {
+				continue
+			}
+			if a != nil && st.Step == a.reach {
+				q.lavaPayLocked(sess, p, c, qu, cq, st, a, now)
 				continue
 			}
 			if reachTakes(st) {
@@ -2589,6 +2613,9 @@ func (q *QuestEngine) completeStepLocked(sess *session.Session, p *entity.Player
 // st (a choice's Skip: the bribe that passes over the fight), none of their
 // events fired; past the last, the quest is finished.
 func (q *QuestEngine) completeStepSkipLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep, given *handedIn, extra *database.ClassReward, skip int) {
+	if a := lavaRoute(qu.ID); a != nil && st.Step == a.reach+1 {
+		delete(q.lavaClaims, [2]uint32{cq.ServerID, uint32(qu.ID)})
+	}
 	delete(c.packTold, [2]int{qu.ID, st.Step})
 	idx := c.index(qu.ID)
 	next := qu.Next(st.Step)

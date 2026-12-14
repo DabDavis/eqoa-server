@@ -162,6 +162,9 @@ func (w *World) awardKillXPLocked(killerSess *session.Session, killer *Player, n
 	if killer == nil || npc == nil {
 		return
 	}
+	if npc.lava != nil && (!npc.lava.final || !w.lavaCreditedLocked(killer, npc)) {
+		return
+	}
 	if guardsKillLocked(npc) {
 		log.Printf("Guards: %s's kill of %s is the guards': no experience", killer.Name, npc.Name)
 		return

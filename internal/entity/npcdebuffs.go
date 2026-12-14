@@ -250,6 +250,9 @@ func (w *World) npcDebuffsSystem(now time.Time) {
 		if s.DungeonSacrifice() {
 			w.icetombSacrificeViewLocked(s, p)
 		}
+		if s.DungeonAnnouncements() {
+			w.icetombRimeViewLocked(s, p, now)
+		}
 		if !p.NPCDebuffs {
 			return true
 		}

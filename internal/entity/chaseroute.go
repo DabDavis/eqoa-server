@@ -90,6 +90,7 @@ type chaseRoute struct {
 	failedUntil         time.Time    // a search that found nothing: straight until then
 	fails               int          // searches in a row that found nothing (each waits twice the last, to routeAgain×8)
 	edge                bool         // a straight step stopped at an edge: search, whatever the look ahead says
+	shut                bool         // its last search found no leg out of where it stands, in any of routeDirs (petwalk.go)
 }
 
 // routesFor reports a creature whose chase may go round: one on the ground, not
@@ -176,13 +177,18 @@ func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step floa
 		return routeWait // cut short by the tick's share, not a way it lacks: the next tick's
 	}
 	if !ok || len(pts) == 0 {
+		// every leg out of its own place refused (its eight, and the one to its goal
+		// when that is near), and nothing more to try: it stands shut in (petwalk.go:
+		// a pet walked into a wall by its straight step). A neighbour taken would
+		// have tried its own fresh neighbours past this count.
+		r.shut = tried < limit && tried <= len(routeDirs)+1
 		r.failedUntil = now.Add(routeAgain << min(r.fails, 3))
 		r.fails++
 		log.Printf("Chase: %s finds no way to (%.0f, %.0f, %.0f) from (%.0f, %.0f, %.0f) (%d points tried, %v)", npc.Name,
 			tx, ty, tz, npc.X, npc.Y, npc.Z, tried, took.Round(10*time.Microsecond))
 		return routeUnavailable
 	}
-	r.pts, r.goalX, r.goalY, r.goalZ, r.fails = pts, tx, ty, tz, 0
+	r.pts, r.goalX, r.goalY, r.goalZ, r.fails, r.shut = pts, tx, ty, tz, 0, false
 	log.Printf("Chase: %s goes round to (%.0f, %.0f, %.0f) from (%.0f, %.0f, %.0f): %d points (%d tried, %v)", npc.Name,
 		tx, ty, tz, npc.X, npc.Y, npc.Z, len(pts), tried, took.Round(10*time.Microsecond))
 	return routeFollow

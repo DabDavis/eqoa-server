@@ -160,7 +160,14 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 		w.followRouteLocked(pet, &way.route, speed, dt)
 		return
 	}
-	if decision == routeWait || (attacking && decision == routeUnavailable) || (x == pet.X && z == pet.Z) {
+	// an attacking pet with no way waits for one (an enemy over a wall or on a
+	// floor it cannot reach); but not one shut in where it stands, every leg out
+	// of its place refused, whose wait would never end: its straight step, guarded
+	// as below, is its only way out (Live petition 6083: a Spiritual Warrior walked
+	// into a wall following its owner stood there seven minutes while its owner was
+	// beaten 30 off)
+	shutIn := attacking && decision == routeUnavailable && way.route.shut
+	if decision == routeWait || (attacking && decision == routeUnavailable && !shutIn) || (x == pet.X && z == pet.Z) {
 		// its search put off to the next tick; or no step across the ground was
 		// wanted (under its goal's floor) and no way up was found: it stands
 		pet.stopMoving()
@@ -179,5 +186,10 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 		pet.X, pet.Y, pet.Z, pet.swimming, pet.Facing = oldX, oldY, oldZ, oldSwim, oldFacing
 		way.route.edge = true
 		pet.stopMoving()
+	}
+	if shutIn {
+		// one step out, then its way looked at again from where it is: out of the
+		// wall it has one, or waits as any attacking pet does
+		way.route.shut, way.route.failedUntil = false, time.Time{}
 	}
 }

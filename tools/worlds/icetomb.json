@@ -56,7 +56,7 @@
           "ramp_opening": [8910, 4045, 8922.5, 4063.5],
           "sacrifice_model": 1430376407,
           "corner_model": 1266464368,
-          "sacrifice_hp": 30000,
+          "sacrifice_hp": 32400,
           "corner_melee_pct": 3200,
           "queen_hp": 4050,
           "queen_melee_taken_pct": 37,

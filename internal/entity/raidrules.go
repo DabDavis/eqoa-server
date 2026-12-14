@@ -351,14 +351,43 @@ func (w *World) RaidWindows(p *Player) bool {
 	return p != nil && p.RaidWindows
 }
 
-// raidStateBodyLocked is p's client's 0x7E44 body (protocol.OpcodeRaidState): all zero
-// out of a raid. Must be called with the lock held.
+// Bit 4 of OpcodeRaidState describes where this player stands, independently
+// of group membership. A reserved seat is not an arrival. Instance numbers
+// can also be reused by the duel arena on a different map.
+const heroicRaidFlag byte = 1 << 4
+
+func (w *World) inHeroicRaidLocked(p *Player) bool {
+	if p.Instance == 0 {
+		return false
+	}
+	in := w.dungeons.insts[p.Instance]
+	if in == nil {
+		return false
+	}
+	d := &w.dungeons.defs[in.def]
+	return p.World == d.World && d.heroicRaid()
+}
+
+// Report a change before sending nearby actors, even between roster updates.
+func (w *World) raidLocationChangedLocked(p *Player) bool {
+	was := len(p.raidStateSent) == 14 && p.raidStateSent[13]&heroicRaidFlag != 0
+	return was != w.inHeroicRaidLocked(p)
+}
+
+// raidStateBodyLocked is p's client's 0x7E44 body (protocol.OpcodeRaidState).
+// Must be called with the lock held.
 func (w *World) raidStateBodyLocked(sess *session.Session, p *Player, fighting map[uint32][]*NPC) []byte {
 	b := make([]byte, 0, 14)
+	var flags byte
+	if w.inHeroicRaidLocked(p) {
+		flags |= heroicRaidFlag
+	}
 	g := w.raidOfLocked(p)
 	leader := w.leaderOfLocked(g)
 	if g == nil || leader == nil {
-		return w.groupLootStateLocked(p, b) // a plain group's need before greed, else all zero (grouploot.go)
+		b = w.groupLootStateLocked(p, b)
+		b[13] |= flags
+		return b
 	}
 	id := func(e EntityID) uint32 {
 		if o := w.Players[e]; o != nil && o.GroupID == g.ID {
@@ -369,7 +398,6 @@ func (w *World) raidStateBodyLocked(sess *session.Session, p *Player, fighting m
 	b = binary.LittleEndian.AppendUint32(b, w.idSeenByLocked(sess, leader))
 	b = binary.LittleEndian.AppendUint32(b, id(g.rules.helper))
 	b = binary.LittleEndian.AppendUint32(b, id(g.rules.assist))
-	var flags byte
 	if len(fighting[g.ID]) > 0 {
 		flags |= 1
 	}

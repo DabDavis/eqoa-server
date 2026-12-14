@@ -917,11 +917,12 @@ const (
 	// looter's list (0x7E44, 0x7E45, 0x7E47), 0 for the chat lines a PS2 gets.
 	OpcodeRaidAnswer GameOpcode = 0x7E43
 	// OpcodeRaidState, server to client to one that answered 1, on a change (looked
-	// at once a second, and at once after a raid command), and all zero once when
-	// its player is in no raid: u32 leader (0: no raid), u32 helper (0 none), u32
+	// at once a second, on heroic raid entry/exit and after a raid command):
+	// u32 leader (0: no raid group), u32 helper (0 none), u32
 	// main assist (0 none), u8 loot rule (0 free for all, 1 need before greed, 2
 	// master looter), u8 flags (bit 0 in combat: no rule change and no disband, bit
-	// 1 the client's player leads, bit 2 it is the helper).
+	// 1 the client's player leads, bit 2 it is the helper, bit 3 plain group
+	// loot rule, bit 4 inside a heroic raid instance even without a group).
 	OpcodeRaidState GameOpcode = 0x7E44
 	// OpcodeRaidRoll, server to client, one roll for an answered client offered it:
 	// u32 roll id (1-999, round), u16 seconds left; 0 seconds is the roll over for

@@ -464,6 +464,81 @@ func TestTheRaidStateGoesToAnsweredClients(t *testing.T) {
 	}
 }
 
+// A heroic raid is a place. A raid group in town, a regular dungeon on
+// the same map and an arena using the same instance number don't count.
+func TestHeroicRaidPlayerPassage(t *testing.T) {
+	r := newRaidRig(t, 6, 60)
+	r.form(5)
+	w := r.w
+	w.dungeons.defs = []DungeonDef{
+		{World: 14, Via: HeroicRaidBoardName},
+		{World: 14, Via: "Heroic Dungeons"},
+		{World: 20, Via: HeroicRaidTestBoardName},
+	}
+	w.dungeons.insts = map[uint32]*dungeonInst{
+		7: {id: 7, def: 0},
+		8: {id: 8, def: 1},
+		9: {id: 9, def: 2},
+	}
+	for _, i := range []int{0, 1, 5} {
+		w.SetRaidWindows(r.sess[i], true)
+		drain(r.sess[i])
+	}
+	// Check the actual 14 bytes queued to each client, including the
+	// solo visitor and a client that never answered the offer.
+	state := func(i int) []byte {
+		t.Helper()
+		var got []byte
+		for _, m := range drain(r.sess[i]) {
+			if opOfMsg(m) == protocol.OpcodeRaidState {
+				if got != nil || len(m) != 16 {
+					t.Fatalf("unexpected raid state for %d: % x", i, m)
+				}
+				got = m[2:]
+			}
+		}
+		return got
+	}
+	w.TickCount = raidRosterTicks
+	w.raidStateSystem()
+	leader := state(0)
+	if len(leader) != 14 || leader[13] != 2 {
+		t.Fatalf("ordinary raid leader in town: % x", leader)
+	}
+	state(1)
+	state(5)
+	w.TickCount++ // between roster updates
+	r.p[0].World, r.p[0].Instance = 14, 7
+	r.p[1].World, r.p[1].Instance = 14, 8
+	r.p[2].World, r.p[2].Instance = 14, 7
+	r.p[5].World, r.p[5].Instance = 20, 9
+	w.stateSyncSystem()
+	if b := state(0); len(b) != 14 || string(b[:13]) != string(leader[:13]) || b[13] != 2|16 {
+		t.Fatalf("raid leader inside: % x", b)
+	}
+	if b := state(5); len(b) != 14 || binary.LittleEndian.Uint32(b) != 0 || b[13] != 16 {
+		t.Fatalf("solo visitor inside: % x", b)
+	}
+	for _, i := range []int{1, 2} {
+		if b := state(i); b != nil {
+			t.Fatalf("unaffected client %d: % x", i, b)
+		}
+	}
+	r.p[0].World = DuelArenaWorld // same instance ID, different world
+	r.p[5].Instance = 0           // same world, no instance
+	w.stateSyncSystem()
+	if b := state(0); string(b) != string(leader) {
+		t.Fatalf("leader leaving: % x", b)
+	}
+	if b := state(5); len(b) != 14 || b[13] != 0 {
+		t.Fatalf("visitor leaving: % x", b)
+	}
+	w.stateSyncSystem()
+	if state(0) != nil || state(5) != nil {
+		t.Fatal("unchanged location sent another raid state")
+	}
+}
+
 // /raidassist alone targets what the main assist targets, as the asker knows it; with
 // no main assist it is refused (the control).
 func TestRaidAssistTargetsTheMainAssistsTarget(t *testing.T) {

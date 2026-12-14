@@ -536,6 +536,7 @@ func (w *World) stateSyncSystem() {
 	}
 
 	var mortal []string // the Wisps in a mortal form (wispform.go)
+	var fighting map[uint32][]*NPC
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
 			return true
@@ -547,6 +548,12 @@ func (w *World) stateSyncSystem() {
 		}
 		if player.wispMortal() {
 			mortal = append(mortal, player.Name)
+		}
+		if player.RaidWindows && w.raidLocationChangedLocked(player) {
+			if fighting == nil {
+				fighting = w.groupsInCombatLocked()
+			}
+			w.sendRaidStateLocked(sess, player, fighting, false)
 		}
 
 		objectID := sess.PlayerObjectID()

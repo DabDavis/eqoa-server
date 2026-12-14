@@ -434,3 +434,24 @@ func TestAGivenItemHoldsItsCharges(t *testing.T) {
 		t.Errorf("a stacking item given holds %d charges, want 0", c)
 	}
 }
+
+// Petition 4638: a level 12's transfer got its class's spells to level 60. A
+// move's class spells stop at the level it moves at: a level 20's plan gives
+// Suffering (1), not Dark Shroud (30).
+func TestClassSpellsStopAtTheLevel(t *testing.T) {
+	db, _ := migrateDB(t)
+	p := testPlan()
+	p.Level = 20
+	if err := migrateErr(Migrate(db, p, true, false, io.Discard)); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM spells WHERE serverid = 126 AND spellid = 12`).Scan(&n)
+	if n != 0 {
+		t.Errorf("a level 20 was given Dark Shroud (level 30)")
+	}
+	db.QueryRow(`SELECT COUNT(*) FROM spells WHERE serverid = 126 AND spellid = 11`).Scan(&n)
+	if n != 1 {
+		t.Errorf("Suffering (level 1): %d rows, want 1", n)
+	}
+}

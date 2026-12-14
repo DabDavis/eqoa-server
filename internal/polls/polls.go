@@ -177,8 +177,8 @@ func (s *Store) Offer(account int) (*Ballot, error) {
 	}
 	var def, answers string
 	b := &Ballot{account: account}
-	// A follow-up is eligible only after this account has submitted its
-	// original ballot. Read both states in one snapshot across the shards.
+	// Only the first unfinished ballot can be eligible. Read its state
+	// and the preceding submission in one snapshot across the shards.
 	err := s.db.QueryRow(`SELECT p.definition,coalesce(b.answers,'[]'),coalesce(b.revision,-1)
         FROM polls p LEFT JOIN ballots b ON b.poll=p.id AND b.account=?1
         WHERE p.closed IS NULL AND coalesce(b.state,'') NOT IN ('complete','skipped')

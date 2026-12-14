@@ -199,6 +199,34 @@ func TestFollowUpAcrossShards(t *testing.T) {
 	if r, err = s.Report("first", 10, 100); err != nil || r.Completed != 3 || r.Skipped != 1 {
 		t.Fatal(r, err)
 	}
+
+	save(t, peer, offer(t, peer, 5), 0, 0)
+	save(t, peer, offer(t, peer, 5), 1, Later)
+	before, err = s.Report("extra", 10, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FollowUp("extra", definition("third")); err != nil {
+		t.Fatal(err)
+	}
+	noOffer(2) // skipped the original
+	noOffer(3) // skipped the second ballot
+	if b := offer(t, peer, 5); b.ID != "extra" || b.Next() != 1 {
+		t.Fatal("lost partial second ballot")
+	}
+	third := offer(t, peer, 1)
+	if third.ID != "third" || third.Next() != 0 {
+		t.Fatal("wrong invitation after two submissions")
+	}
+	save(t, peer, third, 0, Later)
+	save(t, s, offer(t, s, 1), 2)
+	noOffer(1)
+	if r, err := s.Report("third", 10, 100); err != nil || r.Completed != 1 || r.Tickets != 3 || r.Score != 130 {
+		t.Fatal("lost ticket snapshot", r, err)
+	}
+	if after, err := s.Report("extra", 10, 100); err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("second report changed", after, err)
+	}
 }
 
 func TestFollowUpLifecycle(t *testing.T) {
@@ -218,7 +246,7 @@ func TestFollowUpLifecycle(t *testing.T) {
 	if err := s.FollowUp("first", definition("extra")); err != nil {
 		t.Fatal(err)
 	}
-	if s.FollowUp("first", definition("again")) == nil || s.FollowUp("extra", definition("again")) == nil ||
+	if s.FollowUp("first", definition("again")) == nil || s.FollowUp("extra", definition("first")) == nil ||
 		s.Publish(definition("another"), []string{world}) == nil {
 		t.Fatal("overlapping activation")
 	}
@@ -242,6 +270,71 @@ func TestFollowUpLifecycle(t *testing.T) {
 	if err := s.Publish(definition("fresh"), []string{world}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAppendToExistingPair(t *testing.T) {
+	s, _, world := fixture(t)
+	if err := s.Publish(definition("first"), []string{world}); err != nil {
+		t.Fatal(err)
+	}
+	// Reproduce an open pair made by the previous schema 2 tool.
+	if _, err := s.db.Exec(`
+        UPDATE poll_schema SET version=2;
+        DROP INDEX one_active;
+        CREATE UNIQUE INDEX one_active ON polls((json_extract(definition,'$.follows') IS NULL))
+            WHERE closed IS NULL;
+        INSERT INTO polls(id,definition)
+            SELECT 'second',json_set(definition,'$.id','second','$.follows','first')
+            FROM polls WHERE id='first';`); err != nil {
+		t.Fatal(err)
+	}
+	if s.FollowUp("first", definition("wrong")) == nil {
+		t.Fatal("accepted a branch")
+	}
+	var n int
+	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='one_active'").Scan(&n); err != nil || n != 1 {
+		t.Fatal("failed append changed the index", n, err)
+	}
+	appendPoll := func(previous, next string) {
+		t.Helper()
+		if err := s.FollowUp(previous, definition(next)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkOpen := func(open string) {
+		t.Helper()
+		var got string
+		if err := s.db.QueryRow("SELECT group_concat(id,',' ORDER BY rowid) FROM polls WHERE closed IS NULL").Scan(&got); err != nil || got != open {
+			t.Fatal("open polls", got, err)
+		}
+	}
+	appendPoll("second", "third")
+	checkOpen("first,second,third")
+	if s.FollowUp("second", definition("other")) == nil || s.FollowUp("third", definition("third")) == nil {
+		t.Fatal("accepted a branch or duplicate")
+	}
+	if err := s.End("third"); err != nil {
+		t.Fatal(err)
+	}
+	checkOpen("first,second")
+	appendPoll("second", "replacement")
+	appendPoll("replacement", "fourth")
+	if err := s.End("second"); err != nil {
+		t.Fatal(err)
+	}
+	checkOpen("first")
+	if s.FollowUp("fourth", definition("late")) == nil {
+		t.Fatal("accepted a closed predecessor")
+	}
+	appendPoll("first", "next")
+	appendPoll("next", "last")
+	if err := s.End("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Publish(definition("fresh"), []string{world}); err != nil {
+		t.Fatal(err)
+	}
+	checkOpen("fresh")
 }
 
 func TestLifecycle(t *testing.T) {

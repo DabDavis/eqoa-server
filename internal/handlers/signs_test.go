@@ -370,6 +370,7 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	house := tw.add(3, &entity.NPC{ServerID: 703, Name: "signpost", ModelID: SignBody, SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5, X: 25403.5, Y: 54.1, Z: 15725.5})
 	died := func() {
 		tw.p.Debt = 700
+		tw.p.HP, tw.p.Power, tw.p.MaxPower = 95, 220, 300
 		tw.p.Rez = entity.RezChance{Debt: 500, Until: time.Now().Add(10 * time.Minute), Placed: true, X: 1000, Y: 60, Z: 2000}
 		tw.p.X, tw.p.Y, tw.p.Z = 25403, 54, 15725
 	}
@@ -403,6 +404,9 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	if tw.p.Debt != 700 || tw.p.Rez.Debt != 500 || tw.p.Rez.Placed {
 		t.Errorf("after it: debt %d, a rez's chance %+v", tw.p.Debt, tw.p.Rez)
 	}
+	if tw.p.HP != 20 || tw.p.Power != 100 {
+		t.Errorf("board return gave %d HP and %d power", tw.p.HP, tw.p.Power)
+	}
 	// one trip: the same box does nothing, and a new talk offers no way back
 	tw.p.X, tw.p.Y, tw.p.Z = 25403, 54, 15725
 	tw.pick(id, 1)
@@ -430,11 +434,17 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	if gone() {
 		t.Error("the sign's no took it")
 	}
+	if tw.p.HP != 95 || tw.p.Power != 220 {
+		t.Error("declining the sign changed HP or power")
+	}
 	tw.talk(house)
 	id = boxID(questMsgs(tw.s))
 	tw.pick(id, 0)
 	if !gone() || tw.p.Invisible() {
 		t.Errorf("the sign's yes: at %.0f, invisible %v", tw.p.X, tw.p.Invisible())
+	}
+	if tw.p.HP != 20 || tw.p.Power != 100 {
+		t.Errorf("signpost return gave %d HP and %d power", tw.p.HP, tw.p.Power)
 	}
 }
 

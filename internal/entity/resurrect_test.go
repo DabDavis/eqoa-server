@@ -300,6 +300,9 @@ func TestADeclinedRezLeavesTheChance(t *testing.T) {
 	if _, _, _, _, ok := r.answer(r.sb, false, 10*time.Second); ok {
 		t.Fatal("the No led somewhere")
 	}
+	if r.b.HP != 0 || r.b.Power != 300 {
+		t.Error("declining the offer changed HP or power")
+	}
 	if r.b.Debt != 6137969 || r.b.Rez != chance || r.b.RezReturn != (RezReturn{}) {
 		t.Fatalf("after the No: Bran owes %d, chance %+v, offer %+v", r.b.Debt, r.b.Rez, r.b.RezReturn)
 	}
@@ -323,12 +326,17 @@ func TestADeclinedRezLeavesTheChance(t *testing.T) {
 	late.die(late.b, late.sb, 0)
 	late.cast(late.sa, revive(), rezB, 2*time.Second)
 	until := late.b.RezReturn.Until
+	late.respawn(PlayerRespawnDelay)
+	late.b.HP, late.b.Power = 875, 77
 	drain(late.sb)
 	if _, _, _, _, ok := late.w.TakeRezReturn(late.sb, true, until); ok || late.b.Debt != 6137969 || late.b.Rez.Debt != 6137969 {
 		t.Fatalf("a Yes past its time: %v, Bran owes %d, chance %+v", ok, late.b.Debt, late.b.Rez)
 	}
 	if !hasLine(linesOf(drain(late.sb)), "That offer of a resurrection has passed.") {
 		t.Error("Bran not told the offer passed")
+	}
+	if late.b.HP != 875 || late.b.Power != 77 {
+		t.Error("expired offer changed HP or power")
 	}
 	if !late.cast(late.sa, revive(), rezB, 3*time.Minute) {
 		t.Fatalf("a rez after an offer ran out was refused: %q", linesOf(drain(late.sa)))
@@ -355,8 +363,8 @@ func TestARezInSightSetsItsTargetBesideItsCaster(t *testing.T) {
 	if !ok || world != 0 || x != 101 || y != 11+rezAbove || z != 99 {
 		t.Fatalf("the Yes: %v to (%v, %v, %v) world %d, want over Gnolie at (101, %v, 99)", ok, x, y, z, world, 11+rezAbove)
 	}
-	if r.b.respawnPending() || r.b.HP != r.b.MaxHP || r.b.Debt != 6137969-1227594 {
-		t.Errorf("after the Yes: dead %v, HP %d, owes %d", r.b.respawnPending(), r.b.HP, r.b.Debt)
+	if r.b.respawnPending() || r.b.HP != 240 || r.b.Power != 100 || r.b.Debt != 6137969-1227594 {
+		t.Errorf("after the Yes: dead %v, HP %d, power %d, owes %d", r.b.respawnPending(), r.b.HP, r.b.Power, r.b.Debt)
 	}
 
 	gone := newRezRig(t)
@@ -401,12 +409,16 @@ func TestARezOutOfSightSendsItsTargetBack(t *testing.T) {
 	s.die(s.b, s.sb, 0)
 	s.respawn(PlayerRespawnDelay)
 	s.b.Rez.Placed = false // the board's way back taken (TakeDeathPlace)
+	s.b.HP, s.b.Power = 800, 14
 	s.cast(s.sa, revive(), rezB, 20*time.Second)
 	if o := s.b.RezReturn; o.Kind != RezStay || len(*stays) != 1 || (*stays)[0] != "Where you stand: Gnolie " {
 		t.Fatalf("no place left: the offer %+v, prompts %q", o, *stays)
 	}
 	if _, _, _, _, ok := s.answer(s.sb, true, 30*time.Second); ok || s.b.Debt != 6137969-1227594 || s.b.Rez != (RezChance{}) {
 		t.Errorf("its Yes: moved %v, owes %d, chance %+v", ok, s.b.Debt, s.b.Rez)
+	}
+	if s.b.HP != 240 || s.b.Power != 100 {
+		t.Errorf("rez in place gave %d HP and %d power", s.b.HP, s.b.Power)
 	}
 }
 
@@ -558,8 +570,8 @@ func TestARezOffersTheWayBackDebtOrNone(t *testing.T) {
 		t.Fatal("not dead before the answer")
 	}
 	world, x, _, z, ok := r.w.TakeRezReturn(r.sb, true, r.at(10*time.Second))
-	if !ok || world != 0 || x != 106 || z != 100 || r.b.respawnPending() || r.b.HP != r.b.MaxHP || r.b.Rez != (RezChance{}) {
-		t.Fatalf("the Yes: %v (%v, %v) world %d; dead %v, HP %d, chance %+v", ok, x, z, world, r.b.respawnPending(), r.b.HP, r.b.Rez)
+	if !ok || world != 0 || x != 106 || z != 100 || r.b.respawnPending() || r.b.HP != 240 || r.b.Power != 100 || r.b.Rez != (RezChance{}) {
+		t.Fatalf("the Yes: %v (%v, %v) world %d; dead %v, HP %d, power %d, chance %+v", ok, x, z, world, r.b.respawnPending(), r.b.HP, r.b.Power, r.b.Rez)
 	}
 	if _, _, _, _, ok := r.w.TakeRezReturn(r.sb, true, r.at(11*time.Second)); ok {
 		t.Fatal("a second Yes led back again")
@@ -847,6 +859,7 @@ func selfRezRig(t *testing.T, target uint32, d time.Duration) *rezRig {
 	r.die(r.a, r.sa, 0) // 6,658,528
 	r.respawn(15 * time.Second)
 	r.b.X, r.b.Z = 300, 300 // its bind point
+	r.b.Power = 250         // recovered enough at bind for the repeat casts below
 	r.w.OnRezOffer(func(*session.Session, string) { t.Errorf("a self rez showed CLIENT's resurrect prompt") })
 	drain(r.sb)
 	if !r.cast(r.sb, faithsRevival(), target, d) {
@@ -875,7 +888,11 @@ func TestAPaladinsSelfRezAsksBackOrStay(t *testing.T) {
 			if r.b.Debt != 2662682 || r.b.Rez.Debt != 2662682 || !r.b.RezReturn.Choice {
 				t.Fatalf("target %#x: before the answer Bran owes %d, chance %+v, offer %+v", target, r.b.Debt, r.b.Rez, r.b.RezReturn)
 			}
+			r.b.HP, r.b.Power = 900, 0
 			world, x, _, z, did := r.w.TakeRezChoice(r.sb, box, pick, r.at(30*time.Second))
+			if r.b.HP != 240 || r.b.Power != 100 {
+				t.Errorf("self rez option %d gave %d HP and %d power", pick, r.b.HP, r.b.Power)
+			}
 			want := RezChoseBack
 			if pick == 1 {
 				want = RezChoseStay
@@ -970,6 +987,7 @@ func TestASelfRezWithNoPlaceTakesItsShareAtOnce(t *testing.T) {
 	r.die(r.b, r.sb, 0)
 	r.respawn(15 * time.Second)
 	r.b.Rez.Placed = false // the board's way back taken (TakeDeathPlace)
+	r.b.HP, r.b.Power = 900, 275
 	drain(r.sb)
 	if !r.cast(r.sb, faithsRevival(), 0xFFFFFFFF, 20*time.Second) {
 		t.Fatal("not begun")
@@ -977,6 +995,9 @@ func TestASelfRezWithNoPlaceTakesItsShareAtOnce(t *testing.T) {
 	toB := drain(r.sb)
 	if _, _, _, ok := rezChoiceBoxOf(toB); ok || r.b.RezReturn != (RezReturn{}) {
 		t.Errorf("a box with no place: offer %+v", r.b.RezReturn)
+	}
+	if r.b.HP != 240 || r.b.Power != 100 {
+		t.Errorf("immediate self rez gave %d HP and %d power", r.b.HP, r.b.Power)
 	}
 	if r.b.Debt != 2662682-532536 || r.b.Rez != (RezChance{}) || !hasLine(linesOf(toB), "Your Faith's Revival took 532536 off your experience debt (2130146 left).") {
 		t.Errorf("Bran owes %d, chance %+v, told %q", r.b.Debt, r.b.Rez, linesOf(toB))

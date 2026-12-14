@@ -126,8 +126,22 @@ func TestDeathDropsAggroAndIsToldOnce(t *testing.T) {
 	}
 }
 
+func TestRezVitalsUseEffectiveMaxima(t *testing.T) {
+	p := &Player{MaxHP: 1000, MaxPower: 150}
+	p.Mods.MaxHP, p.Mods.MaxPower = 254, -70
+	p.setRezVitals()
+	if p.HP != 250 || p.Power != 80 || !p.StatsDirty {
+		t.Fatalf("modified maxima gave %d HP, %d power, dirty %v", p.HP, p.Power, p.StatsDirty)
+	}
+	tiny := &Player{MaxHP: 4, MaxPower: 0}
+	tiny.setRezVitals()
+	if tiny.HP != 1 || tiny.Power != 0 {
+		t.Fatalf("small maxima gave %d HP and %d power", tiny.HP, tiny.Power)
+	}
+}
+
 // The respawn comes PlayerRespawnDelay after the death, not a tick sooner,
-// and only once: HP and Power at their maximum, breath full, the hook handed
+// and only once: 20% HP and up to 100 power, breath full, the hook handed
 // the player and its session after the lock is let go.
 func TestPlayerRespawnsAfterTheDelay(t *testing.T) {
 	f := newDeathFixture(t)
@@ -149,18 +163,23 @@ func TestPlayerRespawnsAfterTheDelay(t *testing.T) {
 		t.Fatalf("respawned early: calls %d, HP %d", len(calls), f.p.HP)
 	}
 
+	f.w.TickCount = 59 // coincide with the six-second regeneration tick
 	f.w.Tick(f.t0.Add(PlayerRespawnDelay))
 	if len(calls) != 1 || calls[0] != f.p {
 		t.Fatalf("hook calls %d at the delay, want 1 with the player", len(calls))
 	}
-	if f.p.HP != f.p.MaxHP || f.p.Power != f.p.MaxPower {
-		t.Errorf("respawned at %d/%d HP, %d/%d power, want both full", f.p.HP, f.p.MaxHP, f.p.Power, f.p.MaxPower)
+	if f.p.HP != 9 || f.p.Power != 41 {
+		t.Errorf("respawned at %d/%d HP, %d/%d power, want 9 and 41", f.p.HP, f.p.MaxHP, f.p.Power, f.p.MaxPower)
 	}
 	if f.p.Breath != BreathFull || f.p.respawnPending() || f.p.IsDead() {
 		t.Errorf("breath %d, pending %v, dead %v after the respawn", f.p.Breath, f.p.respawnPending(), f.p.IsDead())
 	}
 
-	f.w.Tick(f.t0.Add(PlayerRespawnDelay + time.Second))
+	f.w.TickCount = 119
+	f.w.Tick(f.t0.Add(PlayerRespawnDelay + RegenInterval))
+	if f.p.HP <= 9 {
+		t.Error("normal regeneration did not resume on the next tick")
+	}
 	if len(calls) != 1 {
 		t.Errorf("hook called %d times, want once", len(calls))
 	}

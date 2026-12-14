@@ -540,6 +540,11 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 // and a line to its caster when there is a share. Must be called with the
 // lock held.
 func (w *World) rezGiveLocked(t *Player, caster string, casterID EntityID, spell string, pct int, at time.Time) {
+	// Players already up at bind can accept a rez even with no debt left.
+	// A corpse gets its vitals only when it can rise (a raid may refuse entry).
+	if !t.respawnPending() {
+		t.setRezVitals()
+	}
 	n := rezAmount(t, pct, at)
 	added := t.Rez.Debt
 	t.Debt -= n
@@ -829,6 +834,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	}
 	p.Rez.Placed = false
 	p.RezReturn = RezReturn{}
+	p.setRezVitals()
 	log.Printf("Rez: %s takes a board's way back to (%.1f, %.1f, %.1f) world %d (debt %d, no share given)", p.Name, c.X, c.Y, c.Z, c.World, p.Debt)
 	return c.World, c.X, c.Y, c.Z, true
 }
@@ -838,7 +844,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 // chance as it was, and the player is told. A Yes in its time gives the rez's
 // share off the debt and spends the chance (rezGiveLocked), and returns where
 // the offer leads, the player brought back to life there first when it lies
-// dead (hit points and power whole, as a respawn's). ok is false with no
+// dead (the same HP and power as a respawn). ok is false with no
 // offer, a No, or nowhere to go: a Yes to stay where it stands, or a raid's
 // seat refused (its share given all the same).
 func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (world uint8, x, y, z float32, ok bool) {
@@ -881,12 +887,7 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 		return 0, 0, 0, 0, false
 	}
 	if p.respawnPending() {
-		p.DiedAt = time.Time{}
-		w.pvpRiseLocked(p) // pvp.go: each client that saw it fall makes it anew, standing
-		p.HP, p.Power = p.MaxHP, p.MaxPower
-		p.Breath = BreathFull
-		p.DrowningCounter = 0
-		p.StatsDirty = true
+		w.riseLocked(p)
 	}
 	log.Printf("Rez: %s takes %s's offer, %s: (%.1f, %.1f, %.1f) world %d", p.Name, r.Caster, rezKindCaster[r.Kind], x, y, z, world)
 	return world, x, y, z, true

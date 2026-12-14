@@ -179,7 +179,7 @@ func TestMythicRosterLimitAndReturnDuringPull(t *testing.T) {
 	if !ok || world != 18 || dead.Instance != inst {
 		t.Fatalf("rez did not reserve the original instance: %v, world %d instance %d", ok, world, dead.Instance)
 	}
-	if placed, _, ok := r.w.PlaceRespawn(dead.ServerID, x, y, z, world); !ok || placed.Instance != inst || placed.HP != placed.MaxHP {
+	if placed, _, ok := r.w.PlaceRespawn(dead.ServerID, x, y, z, world); !ok || placed.Instance != inst || placed.HP != placed.MaxHPNow()/5 {
 		t.Fatalf("rez did not return the raider alive: %v %+v", ok, placed)
 	}
 

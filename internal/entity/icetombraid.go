@@ -121,13 +121,17 @@ const (
 // more at 3% for the final push (jibrish, 2026-12-11).
 var icetombCornerMilestones = [...]int{60, 50, 40, 20, 10, 3}
 
-// The guards use 40.5% of the recipe's melee and the original 1,100 crit
-// after successive cuts of 40%, 25% and 10% (jibrish, 2026-12-11 to 13).
-// Keep the fractional percent until scaling and round the fixed crit to whole HP.
+// The first three cuts (40%, 25%, 10%) apply to both melee and the 1,100 crit.
 const (
 	icetombCornerDamagePermille = 405
 	icetombCornerCrit           = (1100*icetombCornerDamagePermille + 500) / 1000
 )
+
+// Only the four regular swings take the extra 5% cut. Scale before dividing
+// so the recipe's 3,200 becomes 1,231 while the fixed crit stays at 446.
+func icetombCornerMeleePct(recipePct int) int {
+	return recipePct * icetombCornerDamagePermille * 95 / (1000 * 100)
+}
 
 // icetombSacrificeHPPct is the share of the recipe's sacrifice_hp the
 // sacrifices spawn with: 30% less (jibrish, 2026-12-12: "reduce the health on

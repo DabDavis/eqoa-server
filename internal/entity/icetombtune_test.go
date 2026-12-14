@@ -113,7 +113,7 @@ func icetombGuards(w *World, in *dungeonInst) []*NPC {
 }
 
 // Each corner guard hates the whole raid, the nearest first, keeps fighting
-// when its foe dies, and takes up the raised again; and it hits 40% softer.
+// when its foe dies, and takes up the raised again.
 func TestIcetombTuneGuardsFightTheWholeRaid(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 3)
 	w := r.w
@@ -127,8 +127,8 @@ func TestIcetombTuneGuardsFightTheWholeRaid(t *testing.T) {
 		t.Fatalf("%d guards", len(guards))
 	}
 	g := guards[0]
-	if g.tmpl.MeleePct != 1296 || g.tmpl.SpecialFixed != 446 {
-		t.Fatalf("guard melee %d%%, crit %d; want 1296%% and 446", g.tmpl.MeleePct, g.tmpl.SpecialFixed)
+	if g.tmpl.MeleePct != 1231 || g.tmpl.SpecialFixed != 446 {
+		t.Fatalf("guard melee %d%%, crit %d; want 1231%% and 446", g.tmpl.MeleePct, g.tmpl.SpecialFixed)
 	}
 	for _, p := range r.ps {
 		if g.Threats[p.ServerID] == 0 {

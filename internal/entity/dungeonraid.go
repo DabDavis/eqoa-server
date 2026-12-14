@@ -37,19 +37,45 @@ func (d *DungeonDef) heroicRaid() bool {
 // Only the full Named King raid excludes mercenaries. Use the instance's
 // definition even during a restart, before the fight itself is restored.
 func (d *DungeonDef) mercsWaitOutside() bool {
-	return d.Icetomb != nil && d.Icetomb.Raid != nil
+	return d != nil && d.Icetomb != nil && d.Icetomb.Raid != nil
+}
+
+// A duel and a dungeon can have the same instance number. Match the world
+// too. While a player on a dedicated dungeon map has no valid instance
+// (e.g. during ejection), a hire with instance zero could reach every copy.
+func (w *World) mercDungeonLocked(world uint8, instance uint32) *DungeonDef {
+	if !w.dungeonWorldLocked(world) {
+		return nil
+	}
+	if in := w.dungeons.insts[instance]; in != nil {
+		if d := &w.dungeons.defs[in.def]; d.World == world {
+			return d
+		}
+	}
+	var only *DungeonDef
+	for i := range w.dungeons.defs {
+		if d := &w.dungeons.defs[i]; d.World == world {
+			if only != nil {
+				return nil // shared map, no unambiguous destination
+			}
+			only = d
+		}
+	}
+	return only
 }
 
 func (w *World) mercsWaitOutsideLocked(p *Player) bool {
-	if p.Instance == 0 {
-		return false
+	// A trip to the duel arena keeps the raid as its return address.
+	// Don't recall standby slots or admit new hires during the trip.
+	if s := p.arenaStay; s != nil && w.mercDungeonLocked(s.from.World, s.instance).mercsWaitOutside() {
+		return true
 	}
-	in := w.dungeons.insts[p.Instance]
-	if in == nil {
-		return false
+	if p.raidEntry != 0 && p.raidEntry == p.Instance {
+		if in := w.dungeons.insts[p.raidEntry]; in != nil && w.dungeons.defs[in.def].mercsWaitOutside() {
+			return true
+		}
 	}
-	d := &w.dungeons.defs[in.def]
-	return (p.World == d.World || p.raidEntry == in.id) && d.mercsWaitOutside()
+	return w.mercDungeonLocked(p.World, p.Instance).mercsWaitOutside()
 }
 
 func (w *World) benchRaidMercsLocked(p *Player, d *DungeonDef, now time.Time) {

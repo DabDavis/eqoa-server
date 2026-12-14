@@ -3,6 +3,8 @@ package entity
 import (
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/session"
 )
 
 // Use the same placement as a board trip, including the raid seat check.
@@ -54,6 +56,7 @@ func TestIcetombMercsWaitOutside(t *testing.T) {
 	if why, ok := w.DungeonEnterVia(s, d.Key, d.Via, r.now); !ok {
 		t.Fatal(why)
 	}
+	w.mercSystem(r.now)
 	w.gates.due = nil
 	w.FinishRaidEntry(p.ServerID, p.raidEntry)
 	if len(w.mercsOfLocked(p)) != 2 || pet.npc.Dead {
@@ -157,5 +160,105 @@ func TestIcetombMercRuleLeavesOtherRaidsAlone(t *testing.T) {
 	kit.Name = k.Name
 	if r.w.mercAtLocked(p, 1) == nil || !r.w.RestoreMerc(s, kit, k, r.now) || r.w.MercTeamRefusal(s) != "" {
 		t.Fatal("Mythic Nagafen should still allow mercenaries")
+	}
+	r.w.mercSystem(r.now.Add(time.Second))
+	if len(r.w.mercsOfLocked(p)) != 2 {
+		t.Fatal("the raid check benched a hire in Mythic Nagafen")
+	}
+}
+
+func TestIcetombMercStandbyThroughDuel(t *testing.T) {
+	r, in, _ := icetombRaidRig(t, 2)
+	w, p, s := r.w, r.ps[0], r.ss[0]
+	w.SetDuelArena(func(*session.Session, GateSpot, float32) {})
+	t.Cleanup(func() { w.SetDuelArena(nil) })
+	for _, player := range r.ss {
+		player.SetServerWorlds([]uint8{p.World, DuelArenaWorld})
+	}
+	r.tick(time.Second) // settle the board seats
+	kit := MercKit{Name: "Guard", Level: p.Level}
+	if _, why, standby := w.HireMercAt(s, 1, kit, MercAssist, r.now); why != "" || !standby {
+		t.Fatalf("expected standby inside the raid: %q", why)
+	}
+	w.ArenaChallenge(s, 0, r.ps[1].Name, r.now)
+	match := w.duels.of[p.ServerID]
+	if match == nil {
+		t.Fatal("no arena invitation")
+	}
+	w.DuelAnswer(r.ss[1], match.ID, true, r.now.Add(time.Second))
+	if p.World != DuelArenaWorld {
+		t.Fatal("failed to enter the duel")
+	}
+	now := r.now.Add(2 * time.Second)
+	w.mercSystem(now)
+	for _, note := range w.mercNotes {
+		if note.Kind == MercNoteBack {
+			t.Error("the arena requested a standby mercenary")
+		}
+	}
+	if w.MercTeamRefusal(s) == "" {
+		t.Error("a saved team could be recalled during the trip")
+	}
+	// A return requested before the trip can arrive while the duel is open.
+	if _, why, standby := w.HireMercAt(s, 1, kit, MercAssist, now); why != "" || !standby {
+		t.Errorf("late recall in the arena: %q, standby %t", why, standby)
+	}
+	// Simulate a second hire already out before the return check.
+	stale := w.spawnMercLocked(p, 2, MercKit{Name: "Second", Level: p.Level}, MercAssist, now)
+	w.DuelCancel(s, now)
+	if p.Instance != in.id || w.playerIcetombRaidLocked(p) == nil {
+		t.Fatal("duel did not return to the same raid")
+	}
+	if w.mercLiveLocked(stale) || w.NPCs[stale.npc.ServerID] != nil {
+		t.Error("a returning hire was still active before the next tick")
+	}
+	w.mercSystem(now.Add(time.Second))
+	if len(w.raidMercsLocked(p.World, in.id)) != 0 || len(w.MercStandby(s)) != 2 {
+		t.Fatal("both hires must stay outside after the duel")
+	}
+}
+
+func TestIcetombMercMissedPlacement(t *testing.T) {
+	r, _, _ := icetombRaidRig(t, 1)
+	w, p, s := r.w, r.ps[0], r.ss[0]
+	r.tick(time.Second)
+	// A hire missed by a direct move must go before its first cast lands,
+	// even on a tick when the usual standby pass doesn't run.
+	kit := MercKit{Name: "Healer", Level: p.Level, Class: 9}
+	ms := w.spawnMercLocked(p, 1, kit, MercAssist, r.now)
+	heal := bookSpell(952, "Heal", 1, 0, 0, 40, "Target, Increase Hitpoints by 300")
+	p.HP = 100
+	w.mercCastLocked(ms, &heal, p.ServerID, false, r.now)
+	w.TickCount = 1
+	w.mercSystem(r.now.Add(time.Second))
+	if p.HP != 100 || len(w.mercCasts) != 0 || w.mercLiveLocked(ms) || w.MercStandby(s)[1] != kit.Name {
+		t.Fatalf("missed placement: HP %d, casts %d, standby %v", p.HP, len(w.mercCasts), w.MercStandby(s))
+	}
+	// Losing the instance while still on the dedicated map is not an exit.
+	p.Instance = 0
+	if _, why, standby := w.HireMercAt(s, 1, kit, MercAssist, r.now); why != "" || !standby {
+		t.Fatal("a hire could enter every instance on the map")
+	}
+}
+
+func TestIcetombMercUnrelatedDuel(t *testing.T) {
+	r, in, _ := icetombRaidRig(t, 1)
+	w, p, s := r.w, r.ps[0], r.ss[0]
+	if why, ok := w.DungeonLeave(s); !ok {
+		t.Fatal(why)
+	}
+	r.placeMercTrip(t)
+	// The duel happens to have the same ID as the raid we just left.
+	w.SetDuelArena(func(*session.Session, GateSpot, float32) {})
+	t.Cleanup(func() { w.SetDuelArena(nil) })
+	w.arenaLandLocked(p, &Duel{ID: in.id}, arenaZ, 0, false)
+	kit := MercKit{Name: "Guard", Level: p.Level}
+	if _, why, standby := w.HireMercAt(s, 1, kit, MercAssist, r.now); why != "" || standby {
+		t.Fatalf("unrelated duel blocked a hire: %q, standby %t", why, standby)
+	}
+	w.leaveArenaLocked(p)
+	w.mercSystem(r.now.Add(time.Second))
+	if w.mercAtLocked(p, 1) == nil || len(w.MercStandby(s)) != 0 {
+		t.Fatal("ordinary arena return put a hire on standby")
 	}
 }

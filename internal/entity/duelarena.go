@@ -123,6 +123,9 @@ func (w *World) leaveArenaLocked(p *Player) {
 	}
 	p.arenaStay = nil
 	w.arenaWarpLocked(p, s.from, s.facing, s.instance)
+	// Arena travel bypasses raidPlacementLocked. Enforce the destination's
+	// rule before a returning fighter or observer gets another turn.
+	w.benchRaidMercsLocked(p, w.mercDungeonLocked(p.World, p.Instance), w.dungeonNowLocked())
 }
 
 func (w *World) closeArenaLocked(d *Duel) {

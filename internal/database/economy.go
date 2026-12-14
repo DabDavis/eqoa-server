@@ -37,6 +37,8 @@ const economySchema = `
 	CREATE TABLE IF NOT EXISTS tunar_wealth (
 		hour       INTEGER PRIMARY KEY,
 		characters INTEGER NOT NULL DEFAULT 0,
+		accounts   INTEGER,
+		pending_tunar INTEGER,
 		holders    INTEGER NOT NULL DEFAULT 0,
 		purse      INTEGER NOT NULL DEFAULT 0,
 		bank       INTEGER NOT NULL DEFAULT 0,
@@ -56,6 +58,19 @@ const economySchema = `
 func (db *SQLiteDB) ensureEconomy() error {
 	if _, err := db.Exec(economySchema); err != nil {
 		return fmt.Errorf("economy tables: %w", err)
+	}
+	// NULL accounts means a character snapshot (including all pre-upgrade
+	// snapshots). NULL pending_tunar predates counting unclaimed transfers.
+	for _, col := range []string{"accounts", "pending_tunar"} {
+		has, err := hasColumn(db.DB, "tunar_wealth", col)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := db.Exec("ALTER TABLE tunar_wealth ADD COLUMN " + col + " INTEGER"); err != nil {
+				return fmt.Errorf("wealth snapshot %s: %w", col, err)
+			}
+		}
 	}
 	return nil
 }
@@ -108,29 +123,32 @@ func (db *SQLiteDB) FlushTunarLedger(hours []TunarHourRow, chars []TunarCharRow)
 	return tx.Commit()
 }
 
-// TunarHolder is one character's tunar in a wealth snapshot.
+// TunarHolder is one character, or one account on a shared-bank shard.
 type TunarHolder struct {
-	ServerID uint32 `json:"serverid"`
-	Name     string `json:"name"`
-	Level    int    `json:"level"`
-	Purse    int64  `json:"purse"`
-	Bank     int64  `json:"bank"`
-	Total    int64  `json:"total"`
-	Staff    bool   `json:"staff,omitempty"`
+	ServerID  uint32 `json:"serverid,omitempty"`
+	AccountID int64  `json:"accountid,omitempty"`
+	Name      string `json:"name"`
+	Level     int    `json:"level"`
+	Purse     int64  `json:"purse"`
+	Bank      int64  `json:"bank"`
+	Total     int64  `json:"total"`
+	Staff     bool   `json:"staff,omitempty"`
 }
 
 // TunarWealth is what everyone held at an hour. The distribution (median,
 // percentiles, the counts over a mark, the top ten's share) is the players'
-// alone: a GM's character (acctlevel at or above the panel's GM level) is
+// alone: a GM (acctlevel at or above the panel's GM level) is
 // counted in Staff and the supply, never in the spread.
 type TunarWealth struct {
 	Hour       int64         `json:"hour"`
-	Characters int           `json:"characters"` // players' characters
-	Holders    int           `json:"holders"`    // of them, holding any tunar
-	Purse      int64         `json:"purse"`      // players' purses
-	Bank       int64         `json:"bank"`       // players' banks
-	Escrow     int64         `json:"escrow"`     // held for the auction house's bids
-	Staff      int64         `json:"staff"`      // GMs' characters, purses and banks
+	Characters int           `json:"characters"`         // players' characters
+	Accounts   *int          `json:"accounts,omitempty"` // non-nil when ranking by account
+	Holders    int           `json:"holders"`            // players' accounts or characters with tunar
+	Purse      int64         `json:"purse"`              // players' purses
+	Bank       int64         `json:"bank"`               // players' banks
+	Escrow     int64         `json:"escrow"`             // held for the auction house's bids
+	Mail       int64         `json:"mail"`               // unclaimed tunar attachments
+	Staff      int64         `json:"staff"`              // GMs' characters, purses and banks
 	Median     int64         `json:"median"`
 	P90        int64         `json:"p90"`
 	P99        int64         `json:"p99"`
@@ -141,18 +159,39 @@ type TunarWealth struct {
 	Top        []TunarHolder `json:"top"` // the twenty richest, staff marked
 }
 
-// Supply is all the tunar there is: purses, banks, escrow, staff's too.
-func (w TunarWealth) Supply() int64 { return w.Purse + w.Bank + w.Escrow + w.Staff }
+// Supply includes staff as well as the tunar in transit.
+func (w TunarWealth) Supply() int64 { return w.PlayerSupply() + w.Staff }
 
-// PlayerSupply is the players' alone, with the escrow.
-func (w TunarWealth) PlayerSupply() int64 { return w.Purse + w.Bank + w.Escrow }
+// PlayerSupply includes escrow and mail, outside the holder rankings.
+func (w TunarWealth) PlayerSupply() int64 { return w.Purse + w.Bank + w.Escrow + w.Mail }
+
+// A shared bank has no single character owner. Sum purses and applicable
+// personal banks first, then include each account bank once, even when the
+// last character was deleted. Never use the old per-character balance as
+// a fallback for an account that has yet to open its shared bank.
+const accountWealthSQL = `WITH funds AS (
+	SELECT accountid, COUNT(*) AS chars, SUM(COALESCE(tunar,0)) AS purse,
+		SUM(CASE WHEN ? AND hardcore = 1 THEN COALESCE(bankTunar,0) ELSE 0 END) AS bank
+	FROM characters GROUP BY accountid
+	UNION ALL
+	SELECT accountid, 0, 0, tunar FROM accountbank WHERE tunar <> 0
+)
+SELECT 0, f.accountid, '', 0, SUM(f.purse), SUM(f.bank), COALESCE(a.acctlevel,0), SUM(f.chars)
+FROM funds f LEFT JOIN accountinfo a ON a.accountid = f.accountid
+GROUP BY f.accountid ORDER BY f.accountid`
 
 // MeasureTunarWealth reads everyone's tunar now (one pass over characters):
 // staffLevel is the acctlevel from which an account is a GM's.
 func MeasureTunarWealth(q Queryer, hour int64, staffLevel int) (TunarWealth, error) {
 	w := TunarWealth{Hour: hour}
-	rows, err := q.Query(`SELECT c.serverid, c.charName, COALESCE(c.level, 0), COALESCE(c.tunar, 0), COALESCE(c.bankTunar, 0),
-		COALESCE(a.acctlevel, 0) FROM characters c LEFT JOIN accountinfo a ON a.accountid = c.accountid`)
+	query := `SELECT c.serverid, 0, c.charName, COALESCE(c.level, 0), COALESCE(c.tunar, 0), COALESCE(c.bankTunar, 0),
+		COALESCE(a.acctlevel, 0), 1 FROM characters c LEFT JOIN accountinfo a ON a.accountid = c.accountid`
+	var args []any
+	if AccountBankOn() {
+		w.Accounts = new(int)
+		query, args = accountWealthSQL, []any{hcBankSplit()}
+	}
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return w, err
 	}
@@ -160,10 +199,13 @@ func MeasureTunarWealth(q Queryer, hour int64, staffLevel int) (TunarWealth, err
 	var totals []int64
 	for rows.Next() {
 		var h TunarHolder
-		var lvl int
-		if err := rows.Scan(&h.ServerID, &h.Name, &h.Level, &h.Purse, &h.Bank, &lvl); err != nil {
+		var lvl, chars int
+		if err := rows.Scan(&h.ServerID, &h.AccountID, &h.Name, &h.Level, &h.Purse, &h.Bank, &lvl, &chars); err != nil {
 			rows.Close()
 			return w, err
+		}
+		if w.Accounts != nil {
+			h.Name = fmt.Sprintf("Account #%d", h.AccountID)
 		}
 		h.Total = h.Purse + h.Bank
 		h.Staff = staffLevel > 0 && lvl >= staffLevel
@@ -172,7 +214,10 @@ func MeasureTunarWealth(q Queryer, hour int64, staffLevel int) (TunarWealth, err
 			w.Staff += h.Total
 			continue
 		}
-		w.Characters++
+		w.Characters += chars
+		if w.Accounts != nil {
+			(*w.Accounts)++
+		}
 		w.Purse += h.Purse
 		w.Bank += h.Bank
 		totals = append(totals, h.Total)
@@ -194,10 +239,11 @@ func MeasureTunarWealth(q Queryer, hour int64, staffLevel int) (TunarWealth, err
 	if err := rows.Err(); err != nil {
 		return w, err
 	}
-	// escrow: the auction house's held bids (a database without one has none)
-	var escrow sql.NullInt64
-	if err := q.QueryRow(`SELECT SUM(escrow) FROM auction_bids WHERE escrow > 0`).Scan(&escrow); err == nil {
-		w.Escrow = escrow.Int64
+	// Count only outstanding balances, never the attachment history.
+	if err := q.QueryRow(`SELECT
+		COALESCE((SELECT SUM(escrow) FROM auction_bids WHERE escrow > 0), 0),
+		COALESCE((SELECT SUM(tunar) FROM mail_attachments WHERE tunar > 0), 0)`).Scan(&w.Escrow, &w.Mail); err != nil {
+		return w, fmt.Errorf("tunar in transit: %w", err)
 	}
 	sort.Slice(totals, func(i, j int) bool { return totals[i] < totals[j] })
 	at := func(p float64) int64 {
@@ -226,16 +272,17 @@ func (db *SQLiteDB) SaveTunarWealth(w TunarWealth) error {
 		return err
 	}
 	_, err = db.Exec(`INSERT OR REPLACE INTO tunar_wealth (hour, characters, holders, purse, bank, escrow, staff, median,
-		p90, p99, top10, over_100k, over_1m, over_10m, top) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p90, p99, top10, over_100k, over_1m, over_10m, top, accounts, pending_tunar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		w.Hour, w.Characters, w.Holders, w.Purse, w.Bank, w.Escrow, w.Staff, w.Median, w.P90, w.P99, w.Top10,
-		w.Over100k, w.Over1M, w.Over10M, string(top))
+		w.Over100k, w.Over1M, w.Over10M, string(top), w.Accounts, w.Mail)
 	return err
 }
 
 // HasTunarWealth reports a snapshot kept for the hour.
 func (db *SQLiteDB) HasTunarWealth(hour int64) bool {
 	var n int
-	return db.QueryRow(`SELECT COUNT(*) FROM tunar_wealth WHERE hour = ?`, hour).Scan(&n) == nil && n > 0
+	return db.QueryRow(`SELECT COUNT(*) FROM tunar_wealth WHERE hour = ?
+		AND (accounts IS NOT NULL) = ? AND pending_tunar IS NOT NULL`, hour, AccountBankOn()).Scan(&n) == nil && n > 0
 }
 
 // Queryer is what the economy's reads need: this database, or another
@@ -285,8 +332,18 @@ func TunarChars(q Queryer, since, until time.Time) ([]TunarCharRow, error) {
 
 // TunarWealthSince is the snapshots from since on, oldest first.
 func TunarWealthSince(q Queryer, since time.Time) ([]TunarWealth, error) {
+	// The other shard can still be on the previous schema during a rollout.
+	var cols int
+	if err := q.QueryRow(`SELECT count(*) FROM pragma_table_info('tunar_wealth')
+		WHERE name IN ('accounts','pending_tunar')`).Scan(&cols); err != nil {
+		return nil, err
+	}
+	extra := "NULL, 0"
+	if cols == 2 {
+		extra = "accounts, COALESCE(pending_tunar,0)"
+	}
 	rows, err := q.Query(`SELECT hour, characters, holders, purse, bank, escrow, staff, median, p90, p99, top10,
-		over_100k, over_1m, over_10m, top FROM tunar_wealth WHERE hour >= ? ORDER BY hour`, since.Unix())
+		over_100k, over_1m, over_10m, top, `+extra+` FROM tunar_wealth WHERE hour >= ? ORDER BY hour`, since.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +353,7 @@ func TunarWealthSince(q Queryer, since time.Time) ([]TunarWealth, error) {
 		var w TunarWealth
 		var top string
 		if err := rows.Scan(&w.Hour, &w.Characters, &w.Holders, &w.Purse, &w.Bank, &w.Escrow, &w.Staff, &w.Median,
-			&w.P90, &w.P99, &w.Top10, &w.Over100k, &w.Over1M, &w.Over10M, &top); err != nil {
+			&w.P90, &w.P99, &w.Top10, &w.Over100k, &w.Over1M, &w.Over10M, &top, &w.Accounts, &w.Mail); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(top), &w.Top)

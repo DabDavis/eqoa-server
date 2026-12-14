@@ -76,7 +76,7 @@ func TestIcetombCompletionKeepPreservesActiveThreats(t *testing.T) {
 	pause := 7 * time.Second
 	newWorld.DungeonsResumed(captured.Add(pause))
 	resumed := newWorld.dungeons.insts[in.id].icetomb
-	if king := newWorld.NPCs[resumed.boss]; king == nil || !king.icetombKing || king.chaseSpeed() != RunSpeed*speedBuff || king.runSpeed() != RunSpeed*speedBuff {
+	if king := newWorld.NPCs[resumed.boss]; king == nil || !king.icetombKing || king.chaseSpeed() != 12 || king.runSpeed() != 12 {
 		t.Fatal("keep lost the King's movement traits")
 	}
 	if resumed.raid.stage != icetombFinal || !resumed.kit.beamSet || resumed.kit.beam != oldBeam ||

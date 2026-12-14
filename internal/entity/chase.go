@@ -57,14 +57,13 @@ const NPCRunSpeed float32 = 9.9
 // run_speed (Mr. Moogie, the epic bears) is its own in both.
 var NPCChaseSpeed = RunSpeed
 
-// runPace keeps the Icetomb King at the player's Spirit of the Wolf pace
-// throughout the encounter, even when a shared template sets its own speed.
+// An explicit template speed applies equally to chases, retreats and resets.
 func (n *NPC) runPace(base float32) float32 {
-	if n.icetombKing {
-		return RunSpeed * speedBuff
-	}
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
 		return float32(n.tmpl.RunSpeed)
+	}
+	if n.icetombKing {
+		return 12 // about 4.5% faster than Spirit of the Wolf
 	}
 	return base
 }

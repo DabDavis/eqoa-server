@@ -144,6 +144,13 @@ func (w *World) resumeIcetombLocked(in *dungeonInst, state *keptIcetomb, ids map
 		f.kit.summon = state.Summon
 		shiftDungeonTimes(pause, &f.kit.summon.Since, &f.kit.summon.Ready)
 		w.resumeIcetombRaidLocked(in, state, ids, pause)
+		// Repair an old empty instance saved at full health with a spent
+		// shield. A populated raid can still have a breath in flight even
+		// after its last threat died.
+		if b := w.NPCs[f.boss]; state.Combat == nil && b != nil && b.HP == b.MaxHP &&
+			(f.raid.stage == icetombBetween || f.raid.stage == icetombFinal) && len(w.raidOccupantsLocked(in)) == 0 {
+			w.icetombResetRaidLocked(in, b)
+		}
 		return
 	}
 	if f.config.FirstShieldSeconds > 0 {
@@ -278,6 +285,31 @@ func (w *World) icetombBossLocked(n *NPC) (*dungeonInst, bool) {
 	}
 	in := w.dungeons.insts[n.Instance]
 	return in, in != nil && in.icetomb != nil && in.icetomb.boss == n.ServerID
+}
+
+// icetombRecoveryLocked handles the raid King's out-of-combat healing. A
+// survivor can keep the instance alive after the last threat disappears.
+// Losing aggro during a scripted phase must not heal through its HP gate.
+// Otherwise, reaching full health ends the pull just like an all-dead wipe.
+func (w *World) icetombRecoveryLocked(n *NPC, hp int) bool {
+	if !n.icetombKing {
+		return false
+	}
+	in, ok := w.icetombBossLocked(n)
+	if !ok || in.icetomb.raid == nil || !in.icetomb.started || in.icetomb.done {
+		return false
+	}
+	if in.icetomb.raid.immune() {
+		return true
+	}
+	if hp < n.MaxHP {
+		return false
+	}
+	// The wipe also drops hate via giveUpLocked. Make that nested
+	// return home see a King already at full health.
+	n.HP, n.healing, n.regenAt = n.MaxHP, false, time.Time{}
+	w.icetombResetRaidLocked(in, n)
+	return true
 }
 
 // icetombHoldsLocked reports the boss holding his swings now: behind his ice shield, or standing for his kit's beam.

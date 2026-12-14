@@ -546,6 +546,9 @@ func (w *World) wholeAgainLocked(npc *NPC) {
 	if npc.Owner != 0 || npc.Dead || npc.HP <= 0 || npc.HP >= npc.MaxHP || npc.healBarred() || npc.turkeyKeepsHurt() {
 		return
 	}
+	if w.icetombRecoveryLocked(npc, npc.MaxHP) {
+		return
+	}
 	log.Printf("Chase: %s home from a fight it gave up: whole again (%d -> %d)", npc.Name, npc.HP, npc.MaxHP)
 	npc.HP = npc.MaxHP
 	npc.healing = false

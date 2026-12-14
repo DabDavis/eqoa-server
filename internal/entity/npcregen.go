@@ -176,7 +176,13 @@ func (w *World) npcRegenDueLocked(npc *NPC, now time.Time) {
 		next = now.Add(npcCalmEvery) // a stall: never two heals at once
 	}
 	was := npc.HP
-	npc.HP = min(npc.HP+npcCalmHeal(npc.MaxHP, w.balance.RegenPct(npc.Level)), npc.MaxHP)
+	hp := min(was+npcCalmHeal(npc.MaxHP, w.balance.RegenPct(npc.Level)), npc.MaxHP)
+	if w.icetombRecoveryLocked(npc, hp) {
+		// While a shield or the Queen holds him, start a fresh clock.
+		w.npcRegenResetLocked(npc)
+		return
+	}
+	npc.HP = hp
 	if !npc.healing { // its first heal since its fight: one line, and one when whole
 		log.Printf("Regen: %s heals out of its fight (%d -> %d of %d)", npc.Name, was, npc.HP, npc.MaxHP)
 	}

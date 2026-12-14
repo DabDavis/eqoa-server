@@ -17,6 +17,7 @@ const usage = `usage:
   pollctl init POLLS
   pollctl check QUESTIONS.json
   pollctl open POLLS QUESTIONS.json WORLD_DB [OTHER_WORLD_DB ...]
+  pollctl followup POLLS ORIGINAL_ID QUESTIONS.json
   pollctl close POLLS POLL_ID
   pollctl report [-per-ticket 10] [-cap 100] POLLS POLL_ID`
 
@@ -79,6 +80,20 @@ func run(args []string, out io.Writer) error {
 		}
 		defer s.Close()
 		return s.Publish(d, args[3:])
+	case "followup":
+		if len(args) != 4 {
+			return errors.New(usage)
+		}
+		d, err := readDefinition(args[3])
+		if err != nil {
+			return err
+		}
+		s, err := polls.Open(args[1], false)
+		if err != nil {
+			return err
+		}
+		defer s.Close()
+		return s.FollowUp(args[2], d)
 	case "close":
 		if len(args) != 3 {
 			return errors.New(usage)

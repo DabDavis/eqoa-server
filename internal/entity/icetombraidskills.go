@@ -9,6 +9,8 @@ import (
 
 const (
 	icetombRaidAoEStartPct  = 95
+	icetombKiteLimit        = 5 * time.Second
+	icetombSummonCooldown   = 5 * time.Second
 	icetombFinalBreathEvery = 20 * time.Second
 	icetombFinalBreathWarn  = 2 * time.Second
 	icetombFinalBreathFor   = 2 * time.Second
@@ -158,6 +160,43 @@ func (w *World) stepIcetombRaidKitLocked(in *dungeonInst, b *NPC, now time.Time)
 	canMark := aoeActive && (r.stage == icetombOpening || r.stage == icetombBetween || r.stage >= icetombWalkToSeal)
 	w.icetombRaidMarkStepLocked(in, b, canMark, now)
 	w.icetombPoolsStepLocked(in, kit, b, now)
+	w.icetombSummonLocked(in, b, now)
+}
+
+// Track the current chase by character so it survives a keep restart.
+// The cooldown belongs to the King even when his target changes.
+type icetombSummon struct {
+	TargetChar uint32    `json:"target_char,omitempty"`
+	Since      time.Time `json:"since,omitzero"`
+	Ready      time.Time `json:"ready,omitzero"`
+}
+
+func (w *World) icetombSummonLocked(in *dungeonInst, b *NPC, now time.Time) {
+	f := in.icetomb
+	s := &f.kit.summon
+	p := w.Players[b.CurrentEnemy]
+	if f.raid.immune() || f.kit.holds(now) || p == nil || p.World != b.World || p.Instance != in.id ||
+		p.visitsRaid(in.id) || p.IsDead() || p.respawnPending() || inMeleeReach(b, p.X, p.Y, p.Z) || w.travelDueLocked(p) {
+		s.TargetChar, s.Since = 0, time.Time{}
+		return
+	}
+	sess := w.findSessionByEntityIDLocked(p.ServerID)
+	if sess == nil || sess.StateChannelsHeld() {
+		s.TargetChar, s.Since = 0, time.Time{}
+		return
+	}
+	if s.TargetChar != p.CharServerID || s.Since.IsZero() {
+		s.TargetChar, s.Since = p.CharServerID, now
+		return
+	}
+	if now.Sub(s.Since) <= icetombKiteLimit || now.Before(s.Ready) {
+		return
+	}
+	// Use his own footing. An offset landing by the stairs can be on another level.
+	w.gates.due = append(w.gates.due, GateTravel{Sess: sess, P: p, Spell: b.Name + "'s summon",
+		To: GateSpot{World: b.World, X: b.X, Y: b.Y, Z: b.Z, Place: "beside " + b.Name}})
+	w.sendColoredLocked(sess, b.Name+" summons you to his side!", duelOrange)
+	*s = icetombSummon{Ready: now.Add(icetombSummonCooldown)}
 }
 
 func (w *World) icetombRaidMarkStepLocked(in *dungeonInst, b *NPC, canMark bool, now time.Time) {

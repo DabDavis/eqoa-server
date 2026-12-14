@@ -77,6 +77,7 @@ type icetombFight struct {
 
 type keptIcetomb struct {
 	Raid     *keptIcetombRaid   `json:"raid,omitempty"`
+	Summon   icetombSummon      `json:"summon,omitzero"`
 	Room     icetombRoom        `json:"room"`
 	Walled   bool               `json:"walled"`
 	Cracks   int                `json:"cracks"`
@@ -97,6 +98,7 @@ func (w *World) keepIcetombLocked(f *icetombFight, now time.Time) *keptIcetomb {
 		HomeBy: f.homeBy, ThawAt: f.thawAt}
 	if f.raid != nil {
 		state.Raid = w.keepIcetombRaidLocked(f, now)
+		state.Summon = f.kit.summon
 	}
 	if f.config.King != nil {
 		if n := w.NPCs[f.boss]; n != nil && !n.Dead && n.HP > 0 {
@@ -139,6 +141,8 @@ func (w *World) resumeIcetombLocked(in *dungeonInst, state *keptIcetomb, ids map
 	}
 	f.started = state.Started
 	if f.raid != nil {
+		f.kit.summon = state.Summon
+		shiftDungeonTimes(pause, &f.kit.summon.Since, &f.kit.summon.Ready)
 		w.resumeIcetombRaidLocked(in, state, ids, pause)
 		return
 	}

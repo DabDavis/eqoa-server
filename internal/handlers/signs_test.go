@@ -404,7 +404,7 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	if tw.p.Debt != 700 || tw.p.Rez.Debt != 500 || tw.p.Rez.Placed {
 		t.Errorf("after it: debt %d, a rez's chance %+v", tw.p.Debt, tw.p.Rez)
 	}
-	if tw.p.HP != 20 || tw.p.Power != 100 {
+	if tw.p.HP != 20 || tw.p.Power != 0 {
 		t.Errorf("board return gave %d HP and %d power", tw.p.HP, tw.p.Power)
 	}
 	// one trip: the same box does nothing, and a new talk offers no way back
@@ -443,7 +443,7 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	if !gone() || tw.p.Invisible() {
 		t.Errorf("the sign's yes: at %.0f, invisible %v", tw.p.X, tw.p.Invisible())
 	}
-	if tw.p.HP != 20 || tw.p.Power != 100 {
+	if tw.p.HP != 20 || tw.p.Power != 0 {
 		t.Errorf("signpost return gave %d HP and %d power", tw.p.HP, tw.p.Power)
 	}
 }

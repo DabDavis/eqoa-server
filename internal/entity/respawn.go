@@ -167,7 +167,7 @@ func (w *World) dropAggroLocked(id EntityID) {
 // player has recovered at bind before accepting a spell or using a sign.
 func (p *Player) setRezVitals() {
 	p.HP = max(1, p.MaxHPNow()/5)
-	p.Power = min(100, p.MaxPowerNow())
+	p.Power = 0
 	p.StatsDirty = true
 }
 

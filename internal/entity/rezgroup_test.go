@@ -86,7 +86,7 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	began := r.w.StartCast(r.sa, wbRenew(), rezA, r.at(10*time.Second))
 	refusedNoRez(t, began, drain(r.sa), "Gnolie has no experience to recover.", r.a, power, lockouts)
 	r.answer(r.sb, true, 12*time.Second)
-	if r.b.HP != 240 || r.b.Power != 100 || r.a.Power != power {
+	if r.b.HP != 240 || r.b.Power != 0 || r.a.Power != power {
 		t.Errorf("group rez gave %d HP and %d power, caster power %d (was %d)", r.b.HP, r.b.Power, r.a.Power, power)
 	}
 	if want := owed - (owed*20+50)/100; r.b.Debt != want {
@@ -110,6 +110,7 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	g.die(g.a, g.sa, 0)
 	own := g.a.Debt
 	g.respawn(15 * time.Second)
+	g.a.Power = 150 // recovered enough at bind to cast Renew
 	drain(g.sa)
 	if !g.cast(g.sa, wbRenew(), rezA, 20*time.Second) {
 		t.Fatal("no group: not begun")

@@ -920,6 +920,20 @@ func (c *ClientStateData) Took(seq uint16) {
 	c.SeqNum, c.took = seq, true
 }
 
+// Received is the last decoded position a restart beat can safely
+// acknowledge while a separate goroutine reads the client's packets.
+func (c *ClientStateData) Received() (uint16, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.SeqNum, c.took && c.bases[c.SeqNum] != nil
+}
+
+// ResumeInput carries every XOR base the temporary receiver might have
+// acknowledged during loading. An earlier beat can still be in flight.
+func (c *ClientStateData) ResumeInput(src *ClientStateData) {
+	c.restore(src.keep())
+}
+
 // GetBase retrieves a stored base message by sequence number.
 func (c *ClientStateData) GetBase(seq uint16) []byte {
 	c.mu.Lock()

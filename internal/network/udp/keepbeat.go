@@ -21,9 +21,8 @@ package udp
 // and their players logged in again (a takeover).
 //
 // So through the whole hold every kept session is sent a beat every
-// keepBeatEvery: a packet with no message, the next packet number and the
-// acknowledgements as they stood (a repeat of what the client was last told:
-// nothing is acknowledged that was not, nothing taken back). Three stretches,
+// keepBeatEvery: a packet with no message, the next packet number and
+// acknowledgements covering what we have actually received. Three stretches,
 // one counter:
 //
 //   - the old process, from the freeze to the exec (the swap's before.sh runs
@@ -36,9 +35,11 @@ package udp
 //   - ResumeKept itself: every session is put back first and beaten while the
 //     characters are built.
 //
-// A client is then never silent past keepBeatEvery plus a load's stall, and
-// CLIENT's other limit, a message unsent or unacknowledged past 60 s (its fail
-// time), is the hold's only bound.
+// This prevents a silence timeout, but doesn't reset the message age.
+// A message over 60 s old ends the connection even with those beats. In
+// the new process keepinput.go takes reliable input while loading so the
+// beats acknowledge it. The old process must never acknowledge input
+// that isn't part of the snapshot.
 
 import (
 	"log"
@@ -102,6 +103,10 @@ func beatPacket(sess *session.Session) []byte {
 	bodyStart := builder.Position()
 	report := conn.NextPacketReport()
 	flags := protocol.BodyFlagRdpMessage | protocol.BodyFlagSessionAck | protocol.BodyFlagGuaranteedAck | protocol.BodyFlagFlushAck
+	position, ok := conn.GetClientState().Received()
+	if ok {
+		flags |= protocol.BodyFlagClientUpdateAck
+	}
 	if report.Mask != 0 && sess.AckMasks() {
 		flags |= protocol.BodyFlagGuaranteedAckMask
 	}
@@ -110,6 +115,10 @@ func beatPacket(sess *session.Session) []byte {
 	builder.WriteRDPReport(report.Packet, report.FlushAck, report.Ack, true)
 	if flags&protocol.BodyFlagGuaranteedAckMask != 0 {
 		builder.WriteAckMask(report.Mask)
+	}
+	if ok {
+		builder.WriteStateAck(0x40, position)
+		builder.WriteStateAckEnd()
 	}
 	builder.PatchSegmentHeaderSize(segHeaderPos, segFlags, builder.Position()-bodyStart)
 	packet := builder.Finish()
@@ -165,9 +174,11 @@ func (b *keepBeat) Stop() int {
 // SnapshotBeat beats the sessions of a snapshot read by a new image while it
 // loads the world, before its listener exists.
 type SnapshotBeat struct {
-	snap     *Snapshot
-	beat     *keepBeat
-	stopOnce sync.Once
+	snap      *Snapshot
+	beat      *keepBeat
+	stopOnce  sync.Once
+	input     *keepInput
+	stopInput func()
 }
 
 // StartSnapshotBeat beats every session of snap on conn, from copies of them
@@ -194,7 +205,8 @@ func StartSnapshotBeat(conn *net.UDPConn, snap *Snapshot) *SnapshotBeat {
 	}
 	snap.Beaten(1)
 	log.Printf("Keep: %d sessions beaten every %v while the world loads", len(copies), keepBeatEvery)
-	sb := &SnapshotBeat{snap: snap, beat: startKeepBeat(conn, copies)}
+	input := &keepInput{}
+	sb := &SnapshotBeat{snap: snap, beat: startKeepBeat(conn, copies), input: input, stopInput: input.start(conn, copies)}
 	snap.beat = sb
 	return sb
 }
@@ -206,7 +218,10 @@ func (sb *SnapshotBeat) Stop() {
 	if sb == nil {
 		return
 	}
-	sb.stopOnce.Do(func() { sb.snap.Beaten(sb.beat.Stop()) })
+	sb.stopOnce.Do(func() {
+		sb.stopInput()
+		sb.snap.Beaten(sb.beat.Stop())
+	})
 }
 
 // Beaten counts n beats sent every session after the snapshot was written:

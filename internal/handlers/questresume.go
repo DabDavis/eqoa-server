@@ -35,6 +35,9 @@ func (q *QuestEngine) raisedBehind(qu *database.Quest, step int) bool {
 	if q.gw == nil || qu == nil {
 		return false
 	}
+	if a := q.lavaSiteLocked(qu.ID); a != nil && step > a.reach {
+		return true
+	}
 	for i := range qu.Steps {
 		st := &qu.Steps[i]
 		if st.Step >= step {

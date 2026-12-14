@@ -471,6 +471,9 @@ type classTemplates struct {
 // roamer's crit and rampage (genericcrit.go). Never a pet's nor a training
 // dummy's (they fight their own ways). Must be called with the lock held.
 func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
+	if npc.lavaWave {
+		return nil // Brood copies keep their own stats through a template reload.
+	}
 	if npc.Owner != 0 || npc.Dummy != NotDummy {
 		return nil
 	}

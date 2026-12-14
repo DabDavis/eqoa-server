@@ -722,6 +722,9 @@ func (q *QuestEngine) publishLocked() error {
 	if err != nil {
 		return err
 	}
+	if err := q.publishPersonalSpells(cat.all); err != nil {
+		return fmt.Errorf("quest spell scrolls: %w", err)
+	}
 	items := questItemsOf(cat.all)
 	q.questItems.Store(&items)
 	sellers := sellerSources(q.store, cat.all) // read before the lock (questmarkssellers.go)

@@ -33,7 +33,7 @@ type CharInventoryEntry struct {
 // (LocPackKept, LocBankKept: itemlists.go), which nothing in the game may reach.
 func (s *InventoryStore) GetCharacterItems(serverID uint32) ([]CharInventoryEntry, error) {
 	// with the account bank, the pack's rows and the account's bank (accountbank.go)
-	held, args := heldCond("c.", serverID)
+	held, args := s.db.accessibleItems("c.", serverID)
 	return s.itemsWhere(serverID, held, args)
 }
 
@@ -97,6 +97,7 @@ func (s *InventoryStore) itemsWhere(serverID uint32, cond string, args []any) ([
 	}
 	rows.Close()
 	for i := range items {
+		s.db.bindSpell(&items[i].Pattern)
 		s.db.ViewPattern(serverID, &items[i].Pattern) // heirlooms.go: the character's own view
 	}
 	tagRows(items) // each copy's own tag (instanceaura.go)

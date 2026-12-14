@@ -193,6 +193,7 @@ func (s *InventoryStore) CategoryRollsOf(row, name string, level int) ([]Categor
 		if err != nil {
 			return nil, err
 		}
+		s.db.bindSpell(&e.Pattern)
 		c.Item = e
 		if mine {
 			own[cat] = append(own[cat], c)

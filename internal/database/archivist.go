@@ -18,6 +18,10 @@ type MerchantScroll struct {
 	LevelReq  int
 	ClassUse  int
 	RaceUse   int
+	// ScrollRecords also reads the trade flag and description for the
+	// personal spell catalog. The merchant list only needs the masks.
+	Trade       int
+	Description string
 }
 
 // MerchantScrolls is every spell scroll a merchant sells, in record order: an
@@ -55,7 +59,7 @@ func (s *SpellbookStore) MerchantScrolls(icon int) ([]MerchantScroll, error) {
 // (a class quest's reward; handlers/archivistside.go reads its spell off it).
 func (s *SpellbookStore) ScrollRecords(icon int) (map[int]MerchantScroll, error) {
 	signed := int64(int32(icon))
-	rows, err := s.db.Query(`SELECT patternid, itemname, levelreq, classuse, raceuse FROM itempattern
+	rows, err := s.db.Query(`SELECT patternid, itemname, levelreq, classuse, raceuse, trade, COALESCE(itemdesc, '') FROM itempattern
 		WHERE itemicon IN (?, ?) AND equipslot = -1`, signed, int64(uint32(signed)))
 	if err != nil {
 		return nil, err
@@ -64,7 +68,7 @@ func (s *SpellbookStore) ScrollRecords(icon int) (map[int]MerchantScroll, error)
 	out := map[int]MerchantScroll{}
 	for rows.Next() {
 		var m MerchantScroll
-		if err := rows.Scan(&m.PatternID, &m.Name, &m.LevelReq, &m.ClassUse, &m.RaceUse); err != nil {
+		if err := rows.Scan(&m.PatternID, &m.Name, &m.LevelReq, &m.ClassUse, &m.RaceUse, &m.Trade, &m.Description); err != nil {
 			return nil, err
 		}
 		out[m.PatternID] = m

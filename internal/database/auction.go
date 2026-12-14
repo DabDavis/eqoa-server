@@ -497,7 +497,7 @@ func (db *SQLiteDB) AuctionList(req AuctionListing) (AuctionLot, int, error) {
 	}
 	var lot AuctionLot
 	var bank int
-	held, heldArgs := heldCond("c.", req.Seller) // the account's bank, with the account bank (accountbank.go)
+	held, heldArgs := db.accessibleItems("c.", req.Seller)
 	inBank, bankArgs := bankCond("", req.Seller)
 	err := db.auctionTx(func(tx *sql.Tx) error {
 		row := tx.QueryRow(`SELECT c.itemid, c.stackleft, c.remainHP, c.remaincharge, c.equiploc, c.location, c.listnumber,
@@ -512,6 +512,7 @@ func (db *SQLiteDB) AuctionList(req AuctionListing) (AuctionLot, int, error) {
 			return err
 		}
 		p := &e.Pattern
+		db.bindSpell(p)
 		switch {
 		case e.Location != 1 || e.EquipLoc != -1:
 			return refuseAuction("That item is not in your bank.")
@@ -678,6 +679,11 @@ func (db *SQLiteDB) AuctionBid(req AuctionBidRequest) (AuctionBidResult, error) 
 		}
 		if !ok || !l.Running(req.Now) || (l.Perpetual && !req.Perpetual) {
 			return refuseAuction("You cannot bid on a closed auction.") // word 1776
+		}
+		// An offer can predate a quest catalog reload.
+		db.bindSpell(&l.Item.Pattern)
+		if l.Item.Pattern.Trade != 0 {
+			return refuseAuction("You cannot bid on a No Trade item.")
 		}
 		if err := loreBidTx(tx, req.Bidder, &l, max(1, req.Qty)); err != nil {
 			return err // no second of a Lore item (auctionlore.go)

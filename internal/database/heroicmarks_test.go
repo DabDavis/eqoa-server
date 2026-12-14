@@ -258,6 +258,9 @@ func TestHeroicMarksCatalog(t *testing.T) {
 		sets[0].Element != "fire" || sets[1].Element != "lightning" {
 		t.Fatalf("the bosses in the catalog: %+v", sets)
 	}
+	if nagafen, twins := sets[0].LootLockoutHours, sets[1].LootLockoutHours; nagafen != 2 || twins != 18 {
+		t.Errorf("loot lockouts in hours: Nagafen = %d, want 2, Sky Twins = %d, want 18", nagafen, twins)
+	}
 	ids, spells, masteries, names := map[int]bool{}, map[int]bool{}, map[int]bool{}, map[string]bool{}
 	once := func(seen map[int]bool, id int, name string) {
 		t.Helper()

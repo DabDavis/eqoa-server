@@ -81,8 +81,8 @@ class IcetombLootTest(unittest.TestCase):
                 AND 52 BETWEEN l.minlevel AND l.maxlevel ORDER BY p.itemicon""").fetchall()
         blade, boots = rows
         self.assertNotEqual(blade["tablename"], boots["tablename"])
-        for row in rows:
-            self.assertEqual(tuple(row[k] for k in ("chance", "rolls", "chances", "weight")), (5, 1, "", 1))
+        for row, chance in ((blade, 2), (boots, 5)):
+            self.assertEqual(tuple(row[k] for k in ("chance", "rolls", "chances", "weight")), (chance, 1, "", 1))
             self.assertEqual(tuple(row[k] for k in ("levelreq", "lore", "trade", "weaponproc")), (60, 1, 1, 0))
         self.assertEqual(tuple(blade[k] for k in ("itemname", "equipslot", "classuse", "weapondamage", "dex",
                                                  "sta", "HPMAX", "POWMAX", "AC", "CR")),

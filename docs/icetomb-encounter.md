@@ -74,7 +74,7 @@ The database check rolls back the recipe table and all 54 inserts. The installer
 
 ### Two additional rare drops on Heirloom
 
-Each victory rolls once at 5% for Rimefang and separately at 5% for Frostvein Treads. Both can drop. Both are finished level 60 Lore, No Trade items. The [rare recipe](../tools/icetomb_rares.json) sets their final stats directly, outside infusion and Ascended copy scaling.
+Each victory rolls once at 2% (1 in 50) for Rimefang and separately at 5% (1 in 20) for Frostvein Treads. Both can drop. Both are finished level 60 Lore, No Trade items. The [rare recipe](../tools/icetomb_rares.json) sets their final stats directly, outside infusion and Ascended copy scaling.
 
 * Rimefang is a piercing dagger for Rangers, Monks, Bards and Rogues in either hand. Only hits landed by that hand roll to restore 25 power to the wielder. The chance starts at 45% and gains one percentage point per 20 effective DEX, reaching its 75% cap at 600.
 * Frostvein Treads use the finished gloves' armor set, dye and trim on the feet. Clerics, Druids and Shamans gain 3% of base run speed on top of other bonuses, including Spirit of the Wolf and Loping Stride. Normal slows and roots still apply.

@@ -172,7 +172,8 @@ def prepare_rares(db, recipe, actor=None):
         raise ValueError("an explicit transaction is required")
     king = recipe["binding"]
     dagger, boots = recipe["dagger"], recipe["boots"]
-    if (king != "icetomb: the named king" or recipe["chance"] != 5 or recipe["level"] != 60
+    if (king != "icetomb: the named king" or recipe["level"] != 60
+            or dagger["chance"] != 2 or boots["chance"] != 5
             or dagger["name"] != "Rimefang" or dagger["model"] != "0xE7FA34D1"
             or dagger["classes"] != 114 or boots["classes"] != 896 or boots["speed"] != 3):
         raise ValueError("invalid Icetomb rares")
@@ -215,7 +216,7 @@ def prepare_rares(db, recipe, actor=None):
             insert("itemaura", dict(patternid=pid, kind=5, color=int(piece["trim"], 16), note=source))
             insert("itemspeed", dict(patternid=pid, pct=piece["speed"], note=name, source=source))
         insert("loottables", dict(tablename=table, patternid=pid, weight=1, minlevel=1, maxlevel=60, source=source))
-        insert("npcloot", dict(npc_name=king, tablename=table, chance=recipe["chance"], rolls=1,
+        insert("npcloot", dict(npc_name=king, tablename=table, chance=piece["chance"], rolls=1,
                                chances="", note="Heirloom Icetomb final victory", source=source))
     return changes
 

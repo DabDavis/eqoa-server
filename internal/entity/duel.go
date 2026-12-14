@@ -1038,13 +1038,22 @@ func (w *World) duelViewLocked(sess *session.Session, id EntityID, buf []byte) {
 
 // duelViewPetLocked is duelViewLocked for a pet's channel: its byte 142 a
 // creature's (0, not a pet's 3) to its owner's opponent while it is in the
-// duel.
+// duel, and to that opponent, live window or not, its npc flags' 0x80 (byte
+// 146: a charmed creature's) cleared, as pvpViewPetLocked does: the disc's
+// ToggleAutoAttack and vanilla's attack_press refuse a target with it and
+// send no 0x000F (Heirloom petition 4578: an enchanter's charmed Graumord
+// citizen fought the duel, but its opponent could not auto-attack it).
 func (w *World) duelViewPetLocked(sess *session.Session, pet *NPC, buf []byte) {
 	if pet.Owner == 0 || len(w.duels.of) == 0 || pet.isMerc() || pet.isMercPet() || w.isSidePetLocked(pet) { // a merc is no duel's (merc.go)
 		return
 	}
-	if d := w.duelOnLocked(pet.Owner); d == nil || d.petOut[pet.Owner] {
+	d := w.duelOnLocked(pet.Owner)
+	if d == nil || d.petOut[pet.Owner] {
 		return
+	}
+	if viewer := w.sessionPlayerLocked(sess); viewer != nil && len(buf) > 146 &&
+		viewer.ServerID != pet.Owner && (viewer.ServerID == d.A || viewer.ServerID == d.B) {
+		buf[146] &^= 0x80
 	}
 	w.duelViewLocked(sess, pet.Owner, buf)
 }

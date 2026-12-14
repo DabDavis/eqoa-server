@@ -205,6 +205,9 @@ func (q *QuestEngine) checkWaiting() {
 				}
 			}
 			p := q.playerOf(sess)
+			if p != nil && !q.lavaCollectedLocked(sess, p, cq, st) {
+				continue
+			}
 			if p == nil || q.waitsForRoomLocked(sess, p, c, qu, cq, st) {
 				continue
 			}

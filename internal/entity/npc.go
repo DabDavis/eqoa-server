@@ -230,6 +230,8 @@ type NPC struct {
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
+	lava       *lavaSpawn
+	lavaWave   bool
 	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
 	// for its pre-pull potion; cleared when weakened or when engaged.
 	questWeakenHP int

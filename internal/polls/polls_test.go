@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -129,6 +130,117 @@ func TestSharedBallotAndReport(t *testing.T) {
 	plain, err := ro.Report("one", 0, 100)
 	if err != nil || plain.Score != 300 || plain.Tickets != 16 {
 		t.Fatalf("reweight: %+v %v", plain, err)
+	}
+}
+
+func TestFollowUpAcrossShards(t *testing.T) {
+	s, path, world := fixture(t)
+	peer, err := Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	if err := s.Publish(definition("first"), []string{world}); err != nil {
+		t.Fatal(err)
+	}
+	save(t, s, offer(t, s, 1), 1, 2)
+	save(t, s, offer(t, s, 2), Never)
+	save(t, s, offer(t, s, 3), 1, Later)
+	inFlight := offer(t, peer, 4)
+	save(t, peer, inFlight, 0)
+	before, err := s.Report("first", 10, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tickets(t, world, "(1,'open'),(3,'open')")
+	if err := s.FollowUp("first", definition("extra")); err != nil {
+		t.Fatal(err)
+	}
+	noOffer := func(account int) {
+		t.Helper()
+		if got, err := peer.Offer(account); err != nil || got != nil {
+			t.Fatalf("unexpected offer for %d: %v, %v", account, got, err)
+		}
+	}
+	noOffer(2)
+	b := offer(t, peer, 1)
+	if b.ID != "extra" || b.Next() != 0 {
+		t.Fatal("repeated original ballot")
+	}
+	old := offer(t, s, 1)
+	save(t, peer, b, 0, Later)
+	if !errors.Is(s.Save(old, Never), ErrStale) {
+		t.Fatal("stale account overwrote progress")
+	}
+	resumed := offer(t, s, 1)
+	if resumed.ID != "extra" || resumed.Next() != 1 {
+		t.Fatal("lost follow-up progress")
+	}
+	save(t, s, resumed, 2)
+	noOffer(1)
+	after, err := s.Report("first", 10, 100)
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("original report changed", after, err)
+	}
+	pending := offer(t, peer, 3)
+	if pending.ID != "first" || pending.Next() != 1 || offer(t, s, 5).ID != "first" {
+		t.Fatal("bypassed original questions")
+	}
+	save(t, peer, pending, 2)
+	save(t, peer, inFlight, 1)
+	save(t, s, offer(t, s, 3), Never)
+	noOffer(3)
+	save(t, peer, offer(t, peer, 4), 1, 0)
+	r, err := s.Report("extra", 10, 100)
+	if err != nil || r.Offered != 3 || r.Skipped != 1 || r.Completed != 2 || r.Tickets != 3 ||
+		r.Score != 230 || r.Questions[0].Choices[0].Score != 130 {
+		t.Fatal(r, err)
+	}
+	if r, err = s.Report("first", 10, 100); err != nil || r.Completed != 3 || r.Skipped != 1 {
+		t.Fatal(r, err)
+	}
+}
+
+func TestFollowUpLifecycle(t *testing.T) {
+	s, _, world := fixture(t)
+	if err := s.Publish(definition("first"), []string{world}); err != nil {
+		t.Fatal(err)
+	}
+	var version int
+	if s.FollowUp("wrong", definition("extra")) == nil || s.FollowUp("first", definition("first")) == nil ||
+		s.FollowUp("first", Definition{}) == nil {
+		t.Fatal("accepted invalid activation")
+	}
+	if err := s.db.QueryRow("SELECT version FROM poll_schema").Scan(&version); err != nil || version != 1 {
+		t.Fatal("failed activation upgraded schema", version, err)
+	}
+	save(t, s, offer(t, s, 1), 1, 1)
+	if err := s.FollowUp("first", definition("extra")); err != nil {
+		t.Fatal(err)
+	}
+	if s.FollowUp("first", definition("again")) == nil || s.FollowUp("extra", definition("again")) == nil ||
+		s.Publish(definition("another"), []string{world}) == nil {
+		t.Fatal("overlapping activation")
+	}
+	old := offer(t, s, 1)
+	if err := s.End("extra"); err != nil || !errors.Is(s.Save(old, 0), ErrStale) || offer(t, s, 2).ID != "first" {
+		t.Fatal("closing the follow-up", err)
+	}
+	if err := s.FollowUp("first", definition("next")); err != nil {
+		t.Fatal(err)
+	}
+	b := offer(t, s, 1)
+	if err := s.End("first"); err != nil || !errors.Is(s.Save(b, 0), ErrStale) {
+		t.Fatal("closing the original", err)
+	}
+	if r, err := s.Report("next", 10, 100); err != nil || r.Closed == "" {
+		t.Fatal(r, err)
+	}
+	if s.FollowUp("first", definition("late")) == nil {
+		t.Fatal("accepted closed original")
+	}
+	if err := s.Publish(definition("fresh"), []string{world}); err != nil {
+		t.Fatal(err)
 	}
 }
 

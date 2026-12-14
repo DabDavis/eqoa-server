@@ -138,6 +138,9 @@ type questDrop struct {
 // one draw, for whoever may loot the corpse.
 func (q *QuestEngine) corpseDropsLocked(k entity.KillCredit, chars []*questChar) map[int]*questDrop {
 	if q.drop == nil || k.NPCID == 0 || len(k.Players) == 0 {
+		if q.drop != nil && k.NPCID != 0 && len(q.lootStepsForLocked(k)) > 0 {
+			log.Printf("Quests: %q's kill has no player credited: its loot steps roll nothing", k.NPCName) // Heirloom 4649
+		}
 		return nil
 	}
 	var order []int
@@ -203,9 +206,15 @@ func (q *QuestEngine) corpseDropsLocked(k entity.KillCredit, chars []*questChar)
 			}
 		}
 		for _, sid := range d.members {
-			if q.roll() < d.memberChance[sid] {
+			r := q.roll()
+			if r < d.memberChance[sid] {
 				d.got[sid] = true
+				continue
 			}
+			// a miss said too (Heirloom 4582/4649: Hoggie's hundreds of goo-less ghosts left
+			// no line to say whether his kills rolled at all)
+			log.Printf("Quests: %q's kill rolled %.3f for character %d's %q (%s, chance %.3f): none",
+				k.NPCName, r, sid, d.pat.ItemName, d.why, d.memberChance[sid])
 		}
 		if len(d.got) == 0 {
 			delete(byItem, pid)

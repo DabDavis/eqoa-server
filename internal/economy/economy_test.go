@@ -210,3 +210,71 @@ func TestMeasureWealth(t *testing.T) {
 		t.Error("measured twice in the hour")
 	}
 }
+
+func TestMeasureWealthSharedBanks(t *testing.T) {
+	db := testDB(t)
+	for _, q := range []string{
+		`INSERT INTO accountinfo (accountid,username,acctstatus,acctlevel) VALUES
+			(1,'a',1,0), (2,'b',1,1), (3,'c',1,0), (4,'d',1,0)`,
+		`INSERT INTO characters (charName, accountid, serverid, modelid, tclass, race, humType, level, haircolor, hairlength,
+			hairstyle, faceoption, sex, world, x, y, z, tunar, bankTunar, hardcore) VALUES
+			('A',1,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,100,9000,0),
+			('B',1,2,1,0,0,1,1,0,0,0,0,0,0,0,0,0,25,8000,0),
+			('C',1,3,1,0,0,1,1,0,0,0,0,0,0,0,0,0,40,60,1),
+			('D',2,4,1,0,0,1,1,0,0,0,0,0,0,0,0,0,100,800,0),
+			('E',3,5,1,0,0,1,1,0,0,0,0,0,0,0,0,0,2,7000,0)`,
+		// Account 3 has no shared bank. Account 4 kept its bank after its last character.
+		`INSERT INTO accountbank (accountid,tunar) VALUES (1,100000),(2,500),(4,300)`,
+		`INSERT INTO auction_bids (lot,bidder,bidder_name,max_bid,escrow,placed_at) VALUES (1,1,'A',31,31,0)`,
+		`INSERT INTO mail_attachments (gramid,tunar) VALUES (1,19)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := New()
+	at(l, "2026-11-14T10:15:00Z")
+	measure := func(force bool) database.TunarWealth {
+		t.Helper()
+		if err := l.Measure(db, 1, force); err != nil {
+			t.Fatal(err)
+		}
+		ws, err := database.TunarWealthSince(db, time.Unix(0, 0))
+		if err != nil || len(ws) != 1 {
+			t.Fatalf("snapshots %v: %v", ws, err)
+		}
+		return ws[0]
+	}
+	if w := measure(false); w.Accounts != nil || w.Bank != 24060 || w.Staff != 900 || w.Mail != 19 {
+		t.Fatalf("personal banks: %+v", w)
+	}
+	database.SetAccountBank(true, 0)
+	database.SetHardcoreBankCheck(func() bool { return true })
+	t.Cleanup(func() {
+		database.SetAccountBank(false, 0)
+		database.SetHardcoreBankCheck(nil)
+	})
+	// An older snapshot in the current hour must not suppress the correction.
+	w := measure(false)
+	if w.Accounts == nil || *w.Accounts != 3 || w.Characters != 4 || w.Holders != 3 ||
+		w.Purse != 167 || w.Bank != 100360 || w.Staff != 600 || w.Mail != 19 || w.Escrow != 31 ||
+		w.PlayerSupply() != 100577 || w.Supply() != 101177 {
+		t.Fatalf("shared banks: %+v", w)
+	}
+	if w.Median != 300 || w.Over100k != 1 || w.Top10 != 100527 || len(w.Top) != 4 ||
+		w.Top[0].AccountID != 1 || w.Top[0].Total != 100225 || w.Top[0].ServerID != 0 ||
+		!w.Top[1].Staff || w.Top[2].Bank != 300 || w.Top[3].Bank != 0 {
+		t.Fatalf("account ranks: %+v", w)
+	}
+	if _, err := db.Exec(`DELETE FROM mail_attachments WHERE gramid=1;
+		UPDATE characters SET tunar=tunar+19 WHERE serverid=1`); err != nil {
+		t.Fatal(err)
+	}
+	if after := measure(true); after.Supply() != w.Supply() || after.Mail != 0 || after.Purse != w.Purse+19 {
+		t.Fatalf("claim changed supply: %+v", after)
+	}
+	database.SetHardcoreBankCheck(func() bool { return false })
+	if after := measure(true); after.Bank != 100300 {
+		t.Fatalf("personal bank counted with Hardcore disabled: %+v", after)
+	}
+}

@@ -316,8 +316,18 @@ func (l *Ledger) Measure(db *database.SQLiteDB, staffLevel int, force bool) erro
 	if !force && db.HasTunarWealth(hour) {
 		return nil
 	}
-	w, err := database.MeasureTunarWealth(db, hour, staffLevel)
+	// Read holdings and funds in transit at the same instant. A mail claim
+	// or an auction settlement must not appear on both sides of the move.
+	tx, err := db.Begin()
 	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	w, err := database.MeasureTunarWealth(tx, hour, staffLevel)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	return db.SaveTunarWealth(w)

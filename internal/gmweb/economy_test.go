@@ -127,6 +127,51 @@ func TestEconomyOp(t *testing.T) {
 	}
 }
 
+func TestEconomyBankChangeStartsNewSupplySeries(t *testing.T) {
+	f := newFixture(t)
+	f.s.d.Ledger = economy.New()
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	seedLedger(t, f.db, now, 1)
+	// Two shared snapshots after the old character snapshots. Even a panel
+	// running with personal banks reads the mode of the reported shard.
+	n := 22
+	for i := int64(1); i <= 2; i++ {
+		if err := f.db.SaveTunarWealth(database.TunarWealth{Hour: now.Unix() + 3600*i,
+			Characters: 50, Accounts: &n, Bank: 20000 + i, Mail: 3, Top10: 10000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := f.s.economyReport("here", 7, now.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := out["wealth"].(map[string]any)
+	if w["day"] != nil || w["week"] != nil || w["supply"] != int64(20005) || out["wealthSince"] != now.Unix()+3600 {
+		t.Fatalf("mixed comparisons: %v", w)
+	}
+	h := out["hourly"].([]economyPoint)
+	d := out["daily"].([]economyPoint)
+	if h[45].Supply != nil || h[45].Faucet != 1000 || d[5].Supply != nil || d[5].Faucet != 400 ||
+		h[46].Supply == nil || *h[46].Supply != 20004 || d[6].Supply == nil || *d[6].Supply != 20005 {
+		t.Fatalf("series boundary: %+v %+v", h[45:], d[5:])
+	}
+	if !strings.Contains(strings.Join(out["callouts"].([]string), " "), "median account") {
+		t.Errorf("account spread: %v", out["callouts"])
+	}
+	next := now.Add(2*time.Hour + 24*time.Hour)
+	if err := f.db.SaveTunarWealth(database.TunarWealth{Hour: next.Unix(), Accounts: &n, Bank: 20010}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = f.s.economyReport("here", 7, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = out["wealth"].(map[string]any)
+	if w["day"].(map[string]any)["change"] != int64(5) || w["week"] != nil {
+		t.Fatalf("new comparisons: %v", w)
+	}
+}
+
 // A GM's edit of a character's tunar counts as a grant or a removal, written
 // by the op's own flush.
 func TestEconomyCountsPanelEdits(t *testing.T) {

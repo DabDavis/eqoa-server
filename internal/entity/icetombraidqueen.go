@@ -98,7 +98,7 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 	route := f.config.Raid.QueenRoute
 	switch r.stage {
 	case icetombWalkToSeal:
-		if !w.icetombRouteStepLocked(b, route[:1], &r.routeNext, NPCWalkSpeed, b.chaseStepDT(now)) {
+		if !w.icetombRouteStepLocked(b, route[:1], &r.routeNext, b.chaseSpeed(), b.chaseStepDT(now)) {
 			return
 		}
 		length, delay, fx, _ := npcRound(b)
@@ -112,7 +112,7 @@ func (w *World) stepIcetombQueenLocked(in *dungeonInst, b *NPC, now time.Time) {
 			b.chaseStepDT(now)
 		}
 	case icetombWalkToQueen:
-		if !w.icetombRouteStepLocked(b, route, &r.routeNext, NPCWalkSpeed, b.chaseStepDT(now)) {
+		if !w.icetombRouteStepLocked(b, route, &r.routeNext, b.chaseSpeed(), b.chaseStepDT(now)) {
 			return
 		}
 		b.Facing = headingTo(q.X-b.X, q.Z-b.Z)

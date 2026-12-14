@@ -57,8 +57,12 @@ const NPCRunSpeed float32 = 9.9
 // run_speed (Mr. Moogie, the epic bears) is its own in both.
 var NPCChaseSpeed = RunSpeed
 
-// runPace selects the template's unmodified run speed when it has one.
+// runPace keeps the Icetomb King at the player's Spirit of the Wolf pace
+// throughout the encounter, even when a shared template sets its own speed.
 func (n *NPC) runPace(base float32) float32 {
+	if n.icetombKing {
+		return RunSpeed * speedBuff
+	}
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
 		return float32(n.tmpl.RunSpeed)
 	}
@@ -73,20 +77,6 @@ func (n *NPC) runSpeed() float32 {
 // chaseSpeed is also the base pace used by scripted retreats and their deadlines.
 func (n *NPC) chaseSpeed() float32 {
 	return n.runPace(NPCChaseSpeed)
-}
-
-// pursuitSpeedLocked is only for an active chase. The King also uses the
-// chase system to fight the Queen, when the raid cannot attack him.
-func (w *World) pursuitSpeedLocked(n *NPC) float32 {
-	speed := n.chaseSpeed()
-	if !n.icetombKing {
-		return speed
-	}
-	in, ok := w.icetombBossLocked(n)
-	if !ok || in.icetomb.walled || (in.icetomb.raid != nil && in.icetomb.raid.immune()) {
-		return speed
-	}
-	return speed * 1.10
 }
 
 // npcStopShort is how far inside its reach a chasing creature stands: half
@@ -312,7 +302,7 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	if shooting {
 		reach, stop = shot, shot-npcStopShort
 	}
-	speed := w.pursuitSpeedLocked(npc) * npc.snareFactor(now)
+	speed := npc.chaseSpeed() * npc.snareFactor(now)
 	// its enemy over or under it, on another floor within its reach across the
 	// ground (a ledge): no fight from there, but its way round to it at its run,
 	// where the ground has one (chaseroute.go)

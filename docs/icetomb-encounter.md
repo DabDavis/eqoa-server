@@ -8,7 +8,7 @@ On Heirloom, choose **Icetomb Raid Arena** at **Heroic Raids** to enter world 20
 - The King starts with 2,000,000 HP. At 1,400,000 HP (70%) and 600,000 HP (30%) he becomes immune and runs to his altar. He becomes unselectable inside the 2.0-scale Ice Block and opens the next room. A sacrifice spawns immediately and every five seconds while the block stands. Each takes 26 seconds to reach the altar.
 - Every arrival adds 5% outgoing damage and 5% damage reduction for the pull, up to 15 stacks across both shields. At the cap he deals 175% and takes 25% of normal damage. Shattering the block preserves the count. A wipe resets it.
 - When the King has stacks, everyone targeting him on an updated client sees the Sacrifice icon and count. The dungeon HUD sends each viewer the King's own on-screen object ID, independently of personal debuffs. Check that a late arrival sees the current count, another target has no icon and a wipe clears it.
-- The King runs 10% faster while chasing the raid and resists roots and snares. His throne retreats, reset, walk to the Queen and fight against her keep their original speeds.
+- The King runs at Spirit of the Wolf speed (about 11.48 units per second) when chasing players, returning to his throne, resetting, running to the ramp seal and the Red Queen, and fighting her. He resists roots and snares. The Queen's three-second healing window still starts when he reaches her.
 - Claim the west relic and attack the 1,925 HP Ice Block. Keep the sword for the 7,625 HP east block, where both bearers can attack together. Stop the sacrifices throughout both shields.
 
 <details>

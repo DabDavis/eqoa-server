@@ -360,7 +360,7 @@ func TestIcetombRaidArenaRoutes(t *testing.T) {
 	next := 0
 	var done bool
 	for tick := 1; tick <= 500; tick++ {
-		done = w.icetombRouteStepLocked(b, config.QueenRoute, &next, NPCWalkSpeed, .1)
+		done = w.icetombRouteStepLocked(b, config.QueenRoute, &next, b.chaseSpeed(), .1)
 		if done {
 			t.Logf("King reached the lower chamber in %.1fs, y=%.2f", float64(tick)/10, b.Y)
 			break
@@ -431,14 +431,14 @@ func TestIcetombRaidChestReachAndSeals(t *testing.T) {
 }
 
 func TestIcetombKingScriptedReturns(t *testing.T) {
+	sow := RunSpeed * speedBuff
+	const ticks = 18 // 20 units at Spirit of the Wolf speed, in 100 ms steps
 	for _, tc := range []struct {
 		name                     string
 		start, returning, shield icetombRaidPhase
-		speed                    float32
-		ticks                    int
 	}{
-		{"west", icetombOpening, icetombReturnWest, icetombShieldWest, NPCChaseSpeed, 23},
-		{"east", icetombBetween, icetombReturnEast, icetombShieldEast, 10, 20},
+		{"west", icetombOpening, icetombReturnWest, icetombShieldWest},
+		{"east", icetombBetween, icetombReturnEast, icetombShieldEast},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, in, b := icetombRaidRig(t, 1)
@@ -448,19 +448,19 @@ func TestIcetombKingScriptedReturns(t *testing.T) {
 				f.raid.waves = 3
 				b.HP = icetombHP(b, 31)
 				b.tmpl = &ClassTemplate{}
-				b.tmpl.RunSpeed = float64(tc.speed)
+				b.tmpl.RunSpeed = 10
 			}
 			b.Z += 20
 			w.SpatialIndex.Update(b.ServerID, b.X, b.SpawnZ, b.X, b.Z)
 			b.HP -= w.icetombTakesLocked(b, b.HP, r.now)
-			want := r.now.Add(time.Duration(float64(20/tc.speed)*float64(time.Second)) + mythicRunSpare)
+			want := r.now.Add(time.Duration(float64(20/sow)*float64(time.Second)) + mythicRunSpare)
 			if !f.homeBy.Equal(want) {
 				t.Errorf("throne deadline %v after the gate, want %v", f.homeBy.Sub(r.now), want.Sub(r.now))
 			}
-			for tick := 1; tick <= tc.ticks; tick++ {
+			for tick := 1; tick <= ticks; tick++ {
 				now := r.now.Add(time.Duration(tick) * 100 * time.Millisecond)
 				w.stepIcetombRaidLocked(in, now)
-				if tick < tc.ticks {
+				if tick < ticks {
 					if f.raid.stage != tc.returning || f.iceBlock != 0 || len(f.raid.marches) != 0 {
 						t.Fatalf("shield or sacrifices started early at %v", now.Sub(r.now))
 					}
@@ -469,6 +469,23 @@ func TestIcetombKingScriptedReturns(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestIcetombKingRunsToSealAndQueen(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 1)
+	f := in.icetomb
+	for i, stage := range []icetombRaidPhase{icetombWalkToSeal, icetombWalkToQueen} {
+		f.raid.stage, f.raid.routeNext = stage, i
+		target := f.config.Raid.QueenRoute[i]
+		b.X, b.Z = target[0], target[2]-10
+		start := b.Z
+		b.chaseStepDT(r.now)
+		r.now = r.now.Add(500 * time.Millisecond)
+		r.w.stepIcetombQueenLocked(in, b, r.now)
+		if got, want := b.Z-start, RunSpeed*speedBuff/2; absf(got-want) > .001 {
+			t.Errorf("phase %d moved %.3f toward waypoint %d, want %.3f", stage, got, i, want)
+		}
 	}
 }
 
@@ -482,9 +499,9 @@ func TestIcetombKingCombatPursuit(t *testing.T) {
 	w.chaseLocked(b, b.X, b.Y, b.Z+25, 0, 0, r.now)
 	for _, stage := range []icetombRaidPhase{icetombOpening, icetombBetween, icetombQueenFight, icetombFinal} {
 		raid.stage, b.CurrentEnemy = stage, r.ps[0].ServerID
-		want := float32(5.5)
+		want := RunSpeed * speedBuff / 2
 		if stage == icetombQueenFight {
-			b.CurrentEnemy, want = raid.queen, 5
+			b.CurrentEnemy = raid.queen
 		}
 		z := b.Z
 		r.now = r.now.Add(500 * time.Millisecond)
@@ -500,16 +517,17 @@ func TestIcetombKingRunAndControl(t *testing.T) {
 	w, p := r.w, r.ps[0]
 	w.balance = rootBalance(0, 0)
 	guard := w.icetombCornerSpawnLocked(in, in.icetomb.config.Raid.Corners[0])
-	if w.pursuitSpeedLocked(b) != NPCChaseSpeed*1.1 || b.runSpeed() != NPCRunSpeed ||
-		w.pursuitSpeedLocked(guard) != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
-		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", w.pursuitSpeedLocked(b), b.runSpeed(), w.pursuitSpeedLocked(guard), guard.runSpeed())
+	sow := RunSpeed * speedBuff
+	if b.chaseSpeed() != sow || b.runSpeed() != sow ||
+		guard.chaseSpeed() != NPCChaseSpeed || guard.runSpeed() != NPCRunSpeed {
+		t.Fatalf("king runs %.3f/%.3f, guard %.3f/%.3f", b.chaseSpeed(), b.runSpeed(), guard.chaseSpeed(), guard.runSpeed())
 	}
 	shared := &ClassTemplate{}
 	shared.RunSpeed = 10
 	b.tmpl = shared
 	other := &NPC{Name: b.Name, tmpl: shared}
-	if w.pursuitSpeedLocked(b) != 11 || b.runSpeed() != 10 || w.pursuitSpeedLocked(other) != 10 {
-		t.Fatal("king bonus failed with a template or changed another creature")
+	if b.chaseSpeed() != sow || b.runSpeed() != sow || other.chaseSpeed() != 10 || other.runSpeed() != 10 {
+		t.Fatal("King lost Spirit of the Wolf speed or changed another creature sharing his template")
 	}
 
 	hp := b.HP

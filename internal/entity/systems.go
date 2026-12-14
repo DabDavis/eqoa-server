@@ -102,10 +102,11 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.pathSystem(now)
 	w.tourSystem(now) // the NPCs' tours (npctour.go)
 	t.mark(tsPaths)
-	due := w.playerRespawnSystem(now)
-	t.mark(tsRespawns)
+	// A player due to rise this tick is still dead for this regen pulse.
 	w.regenSystem(now)
 	t.mark(tsRegen)
+	due := w.playerRespawnSystem(now)
+	t.mark(tsRespawns)
 	w.vampireSunSystem(now) // after the regen, as the reference server's (vampire.go)
 	t.mark(tsVampires)
 	w.weatherSystem(now) // the regional weather, once a second (weather.go)

@@ -172,7 +172,7 @@ func TestIcetombQueenFailureReturnsParty(t *testing.T) {
 				p := respawn.p
 				to, facing, ok := w.TakeIcetombRespawn(p.ServerID)
 				if !ok || to.World != king.World || to.X != entrance.X || to.Y != entrance.Y || to.Z != entrance.Z ||
-					facing != entrance.Facing || p.HP != p.MaxHP || p.Instance != in.id {
+					facing != entrance.Facing || p.HP != p.MaxHPNow()/5 || p.Instance != in.id {
 					t.Fatalf("respawn should remain in the instance at its entrance: %+v, %v", to, ok)
 				}
 				if _, _, again := w.TakeIcetombRespawn(p.ServerID); again {

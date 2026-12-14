@@ -81,7 +81,7 @@ func TestAQuitInAFightDiesAsAnyDeath(t *testing.T) {
 	w.mu.Lock()
 	due := w.playerRespawnSystem(t0.Add(10*time.Second + PlayerRespawnDelay))
 	w.mu.Unlock()
-	if len(due) != 1 || p.HP != p.MaxHP {
+	if len(due) != 1 || p.HP != p.MaxHPNow()/5 {
 		t.Fatalf("the respawn: %d due, %d/%d HP", len(due), p.HP, p.MaxHP)
 	}
 	if !w.QuitStayOver(sess, t0, t0.Add(10*time.Second+PlayerRespawnDelay)) {

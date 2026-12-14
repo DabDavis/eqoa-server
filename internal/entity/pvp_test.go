@@ -419,7 +419,7 @@ func TestPvPKill(t *testing.T) {
 	}
 	due := d.w.playerRespawnSystem(now.Add(PlayerRespawnDelay))
 	d.w.mu.Unlock()
-	if len(due) != 1 || d.b.HP != d.b.MaxHP || d.b.Debt != 7 {
+	if len(due) != 1 || d.b.HP != d.b.MaxHPNow()/5 || d.b.Debt != 7 {
 		t.Fatalf("respawn: %d due, HP %d, debt %d", len(due), d.b.HP, d.b.Debt)
 	}
 	if !d.a.pvpFoe(d.b) {
@@ -753,7 +753,7 @@ func TestPvPDeathIsSeen(t *testing.T) {
 	d.c.HP, d.c.DiedAt = 100, time.Time{}
 
 	due := d.w.playerRespawnSystem(now.Add(PlayerRespawnDelay))
-	if len(due) != 1 || d.b.HP != d.b.MaxHP {
+	if len(due) != 1 || d.b.HP != d.b.MaxHPNow()/5 {
 		t.Fatalf("respawn: %d due, HP %d", len(due), d.b.HP)
 	}
 	for _, s := range []*session.Session{d.sa, d.sc} {

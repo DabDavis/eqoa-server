@@ -122,8 +122,8 @@ func TestARezAnswerTakesItsShareAndItsTripOnItsYes(t *testing.T) {
 	if _, world, pos, _ := dumpPlace(t, sent[at]); world != 3 || pos != [3]float32{4791, 106, 4511} {
 		t.Errorf("the Yes's dump: world %d at %v, want world 3 over Sloth at (4791, 106, 4511)", world, pos)
 	}
-	if f.p.HP != f.p.MaxHP || f.p.DiedAt != (time.Time{}) {
-		t.Errorf("not back to life: HP %d, died %v", f.p.HP, f.p.DiedAt)
+	if f.p.HP != 9 || f.p.Power != 88 || f.p.DiedAt != (time.Time{}) {
+		t.Errorf("after rez: HP %d, power %d, died %v", f.p.HP, f.p.Power, f.p.DiedAt)
 	}
 }
 

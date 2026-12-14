@@ -182,6 +182,7 @@ func (s *InventoryStore) lootChoices(table string, level int) ([]LootChoice, err
 		if err != nil {
 			return nil, err
 		}
+		s.db.bindSpell(&e.Pattern)
 		c.Item = e
 		out = append(out, c)
 	}

@@ -431,7 +431,7 @@ func (h *TradeHandler) completeLocked(t *trade) {
 				return
 			}
 			row, err := h.items.inv.GetCharItem(s.player.CharServerID, rec.itemID)
-			if err != nil || row.EquipLoc != -1 && h.items.takeOff == nil {
+			if err != nil || row.Pattern.Trade > 0 || row.EquipLoc != -1 && h.items.takeOff == nil {
 				h.refuseLocked(t)
 				return
 			}

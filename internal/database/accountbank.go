@@ -17,7 +17,8 @@ import (
 //     a character's server id is AUTOINCREMENT, never made again). A row keeps the
 //     serverid of the character that put it there (its owner before the merge, which is
 //     how tools/account_bank_20261114.py undoes it); a withdrawal makes the row the
-//     withdrawer's. So every query of a bank row names the ACCOUNT's rows (bankCond),
+//     withdrawer's. NO TRADE spell scrolls stay with their depositor (questscrolls.go).
+//     Every query of a bank row names the ACCOUNT's rows (bankCond),
 //     every query of a held row the character's pack and the account's bank (heldCond).
 //   - The bank's TUNAR is accountbank.tunar (one row an account); characters.bankTunar
 //     is not read (the merge summed it there and logged each).
@@ -339,14 +340,9 @@ func keepBankRowsTx(q sqlRunner, serverID uint32, now int64) error {
 }
 
 // heldOf is heldCond on unprefixed columns (an UPDATE or DELETE of
-// charinventory), heldOfC on "c."; heldArgsOf their arguments.
+// charinventory); heldArgsOf its arguments.
 func heldOf(serverID uint32) string {
 	c, _ := heldCond("", serverID)
-	return c
-}
-
-func heldOfC(serverID uint32) string {
-	c, _ := heldCond("c.", serverID)
 	return c
 }
 
@@ -360,32 +356,8 @@ func heldArgsOf(serverID uint32) []any {
 // (listnumber, itemid): what a page of it is cut from (handlers/accountbank.go).
 func (s *InventoryStore) GetBankItems(serverID uint32) ([]CharInventoryEntry, error) {
 	cond, args := bankCond("c.", serverID)
-	rows, err := s.db.Query(`SELECT c.itemid, c.stackleft, c.remainHP, c.remaincharge, c.equiploc, c.location, c.listnumber,
-		`+itemPatternColumns+`
-		FROM charinventory c JOIN itempattern p ON c.patternid = p.patternid
-		WHERE `+cond+` ORDER BY c.listnumber, c.itemid`, args...)
-	if err != nil {
-		return nil, err
-	}
-	var out []CharInventoryEntry
-	for rows.Next() {
-		e, err := scanItemRow(rows.Scan)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
-	for i := range out {
-		s.db.ViewPattern(serverID, &out[i].Pattern) // heirlooms.go: the character's own view
-	}
-	tagRows(out) // each copy's own tag (instanceaura.go)
-	return out, nil
+	cond, args = s.db.personalBankFilter("c.", serverID, cond, args)
+	return s.itemsWhere(serverID, cond, args)
 }
 
 // BankTunarOf is the character's bank tunar (its account's with the account

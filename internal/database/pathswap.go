@@ -57,12 +57,13 @@ func (s *InventoryStore) SwapPathReward(x PathRewardSwap, at time.Time) ([]int, 
 		x.Picks, stamp, row.ServerID, row.QuestID, row.Step, row.Done, row.Picks); err != nil {
 		return nil, err
 	}
+	held, hargs := s.db.accessibleItems("", row.ServerID)
 	for _, item := range x.Takes {
 		if item.N < 1 || item.N > item.Left {
 			return nil, fmt.Errorf("invalid return count for item %d", item.ItemID)
 		}
-		where := ` WHERE itemid = ? AND patternid = ? AND location = ? AND equiploc < 0 AND stackleft = ? AND ` + heldOf(row.ServerID)
-		args := append([]any{item.ItemID, item.PatternID, item.Location, item.Left}, heldArgsOf(row.ServerID)...)
+		where := ` WHERE itemid = ? AND patternid = ? AND location = ? AND equiploc < 0 AND stackleft = ? AND ` + held
+		args := append([]any{item.ItemID, item.PatternID, item.Location, item.Left}, hargs...)
 		if item.N == item.Left {
 			if err := one("return reward", `DELETE FROM charinventory`+where, args...); err != nil {
 				return nil, err

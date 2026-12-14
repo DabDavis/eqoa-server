@@ -144,6 +144,7 @@ func (s *ItemPatternStore) GetItemPattern(patternID int) (*ItemPatternRecord, er
 	if err != nil {
 		return nil, err
 	}
+	s.db.bindSpell(&i)
 	return &i, nil
 }
 

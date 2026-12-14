@@ -7,7 +7,7 @@
     "element": "fire",
     "drop_count": 8,
     "drops_per_role": 2,
-    "loot_lockout_hours": 18,
+    "loot_lockout_hours": 2,
     "mastery": {"base": 211, "id": 29211, "name": "God Touched II", "cost": 75},
     "teleport": {
       "id": 995309,

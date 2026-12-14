@@ -161,12 +161,46 @@ func (s *SpellbookStore) ClassSpellIDs(class int) (map[int]bool, error) {
 	return out, rows.Err()
 }
 
+// These Warrior abilities belong to the individual ranks that teach them.
+// Other spells shared between merchants and masteries remain ordinary spells.
+const (
+	SpellHerosBlow     = 700787
+	SpellImmortalGuard = 700790
+)
+
+var ErrSpellNeedsRank = errors.New("spell requires its class mastery rank")
+
+func requiredSpellRank(spellID int) int {
+	switch spellID {
+	case SpellHerosBlow:
+		return 3213
+	case SpellImmortalGuard:
+		return 3203
+	}
+	return 0
+}
+
 // AddSpell puts a spell in a character's book at display index order, off
 // the bar, with no lockout and -1 at VIAbility+0x14: the record the reference server
 // sends for a scroll just scribed.
 func (s *SpellbookStore) AddSpell(serverID uint32, spellID, order int) error {
-	_, err := s.db.Exec(`INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide)
-		VALUES (?, ?, ?, 0, -1, 0, -1)`, serverID, spellID, order)
+	const insert = `INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide) `
+	if rank := requiredSpellRank(spellID); rank != 0 {
+		// BuyCM writes charcms before teaching the spell. Check ownership in
+		// the insert itself, including ranks that cost zero points.
+		res, err := s.db.Exec(insert+`SELECT ?, ?, ?, 0, -1, 0, -1
+			WHERE EXISTS (SELECT 1 FROM charcms WHERE serverid = ? AND cmid = ?)`,
+			serverID, spellID, order, serverID, rank)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err == nil && n == 0 {
+			return ErrSpellNeedsRank
+		}
+		return err
+	}
+	_, err := s.db.Exec(insert+`VALUES (?, ?, ?, 0, -1, 0, -1)`, serverID, spellID, order)
 	return err
 }
 

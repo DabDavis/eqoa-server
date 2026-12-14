@@ -3,6 +3,7 @@ package handlers
 import (
 	"strings"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 )
 
@@ -72,8 +73,11 @@ func takenByOwned(arch *spellArchive, owned map[int]bool) map[int]bool {
 // the class and race (the notes at the top): the ranks offered them, as
 // buying each changes a book, against what he would give them at level 60.
 func masteryOwn(qe *QuestEngine, arch *spellArchive, class, race int) map[int]bool {
+	// Leave these to their ranks even with an old merchant list or a
+	// missing rank in the catalog. Neither is a basic Warrior ability.
+	own := map[int]bool{database.SpellHerosBlow: true, database.SpellImmortalGuard: true}
 	if arch == nil || len(arch.ranks) == 0 {
-		return nil
+		return own
 	}
 	sold, gives := map[int]bool{}, map[int]bool{} // the merchants' part; the rest he gives
 	for _, s := range arch.basic(class, race, archivistLevelCap) {
@@ -118,7 +122,6 @@ func masteryOwn(qe *QuestEngine, arch *spellArchive, class, race int) map[int]bo
 		}
 		changes = append(changes, c)
 	}
-	own := map[int]bool{}
 	for _, c := range changes {
 		up := false // the rank is the way up from a spell he gives
 		for _, id := range c.others {

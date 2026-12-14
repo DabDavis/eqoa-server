@@ -17,7 +17,7 @@ const usage = `usage:
   pollctl init POLLS
   pollctl check QUESTIONS.json
   pollctl open POLLS QUESTIONS.json WORLD_DB [OTHER_WORLD_DB ...]
-  pollctl followup POLLS ORIGINAL_ID QUESTIONS.json
+  pollctl followup POLLS PREVIOUS_ID QUESTIONS.json
   pollctl close POLLS POLL_ID
   pollctl report [-per-ticket 10] [-cap 100] POLLS POLL_ID`
 

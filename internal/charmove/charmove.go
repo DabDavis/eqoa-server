@@ -42,7 +42,9 @@ type Plan struct {
 	// never past entity.MasteryCap spent and unspent together.
 	MasteryPoints int `json:"mastery_points"`
 	// ClassSpells puts every spell its class gets by level in its book, as
-	// #template does (database.GrantClassSpells' rule).
+	// #template does (database.GrantClassSpells' rule), up to its level (Level,
+	// or the one it has): petition 4638, a level 12's transfer got the class's
+	// spells to 60.
 	ClassSpells bool `json:"class_spells"`
 	// FullVitals drops its saved hit points and power, so it comes in whole
 	// at its next login (charvitals: no row, whole).
@@ -338,7 +340,11 @@ func migrateTx(tx *sql.Tx, ch character, p Plan, apply, force bool, out io.Write
 		return "", err
 	}
 	if p.ClassSpells {
-		if err := m.classSpells(); err != nil {
+		level := m.ch.level
+		if p.Level > 0 {
+			level = p.Level
+		}
+		if err := m.classSpells(level); err != nil {
 			return "", err
 		}
 	}
@@ -600,11 +606,11 @@ func (m *migration) addMastery(points int) error {
 // spell of the class's list it lacks, but a were's, those a level does not
 // give and those no bulk grant gives (database.NoFreeGrant), in level then
 // name order after what its book holds.
-func (m *migration) classSpells() error {
+func (m *migration) classSpells(level int) error {
 	rows, err := m.tx.Query(`SELECT c.spellid, p.spellname, COALESCE(p.spelldesc, ''), COALESCE(c.source, '') FROM classspells c
 		JOIN spellpattern p ON p.spellid = c.spellid
-		WHERE c.class = ? AND c.spellid NOT IN (SELECT spellid FROM spells WHERE serverid = ?)
-		ORDER BY p.abilitylvl, p.spellname, c.spellid`, m.ch.class, m.ch.serverID)
+		WHERE c.class = ? AND p.abilitylvl <= ? AND c.spellid NOT IN (SELECT spellid FROM spells WHERE serverid = ?)
+		ORDER BY p.abilitylvl, p.spellname, c.spellid`, m.ch.class, level, m.ch.serverID)
 	if err != nil {
 		return err
 	}

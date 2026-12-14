@@ -90,7 +90,7 @@ func (w *World) icetombCornerSpawnLocked(in *dungeonInst, point [3]float32) *NPC
 	n.EventAggro = true
 	n.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{
 		Name: icetombCornerName, Class: 0, HPPct: 100, TakenPct: 100,
-		MeleePct: f.config.Raid.CornerMeleePct * icetombCornerDamagePermille / 1000,
+		MeleePct: icetombCornerMeleePct(f.config.Raid.CornerMeleePct),
 		Special:  "Critical Hit", SpecialFixed: icetombCornerCrit,
 		SpecialEvery: 20, SpecialFirst: 20,
 	}}

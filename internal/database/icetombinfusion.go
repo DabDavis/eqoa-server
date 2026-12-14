@@ -17,12 +17,13 @@ var (
 type IcetombOffer struct {
 	ItemID, From, To, Orb, Cost int
 	Name, Result                string
+	ResultClassUse              int
 }
 
 // IcetombOffers is only called when speaking to the Blue Queen. The raid
 // installer owns the recipe table. No NPC or item is created at server start.
 func (s *InventoryStore) IcetombOffers(char uint32) ([]IcetombOffer, int, error) {
-	rows, err := s.db.Query(`SELECT c.itemid, f.input, f.output, f.orb, f.cost, a.itemname, b.itemname,
+	rows, err := s.db.Query(`SELECT c.itemid, f.input, f.output, f.orb, f.cost, a.itemname, b.itemname, b.classuse,
         (SELECT coalesce(sum(stackleft),0) FROM charinventory
            WHERE serverid=c.serverid AND patternid=f.orb AND location=0 AND equiploc=-1 AND stackleft>0)
         FROM charinventory c JOIN icetomb_infusion f ON c.patternid=f.input
@@ -37,7 +38,7 @@ func (s *InventoryStore) IcetombOffers(char uint32) ([]IcetombOffer, int, error)
 	var count int
 	for rows.Next() {
 		var o IcetombOffer
-		if err := rows.Scan(&o.ItemID, &o.From, &o.To, &o.Orb, &o.Cost, &o.Name, &o.Result, &count); err != nil {
+		if err := rows.Scan(&o.ItemID, &o.From, &o.To, &o.Orb, &o.Cost, &o.Name, &o.Result, &o.ResultClassUse, &count); err != nil {
 			return nil, 0, err
 		}
 		offers = append(offers, o)
@@ -63,8 +64,8 @@ func (s *InventoryStore) InfuseIcetomb(char uint32, o IcetombOffer) (HeroicRedem
           JOIN itempattern token ON token.patternid=f.orb
           WHERE c.serverid=? AND c.itemid=? AND c.location=0 AND c.equiploc=-1 AND c.stackleft=1
           AND f.input=? AND f.output=? AND f.orb=? AND f.cost=? AND f.cost IN (2,6)
-          AND token.itemname=? AND p.itemname=?`,
-			char, o.ItemID, o.From, o.To, o.Orb, o.Cost, IcetombOrbName, o.Result).Scan(dest...)
+          AND token.itemname=? AND p.itemname=? AND p.classuse=?`,
+			char, o.ItemID, o.From, o.To, o.Orb, o.Cost, IcetombOrbName, o.Result, o.ResultClassUse).Scan(dest...)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrIcetombChanged

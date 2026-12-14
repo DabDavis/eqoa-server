@@ -86,6 +86,9 @@ func TestAGroupsRezCastAtItsCasterReachesTheGroup(t *testing.T) {
 	began := r.w.StartCast(r.sa, wbRenew(), rezA, r.at(10*time.Second))
 	refusedNoRez(t, began, drain(r.sa), "Gnolie has no experience to recover.", r.a, power, lockouts)
 	r.answer(r.sb, true, 12*time.Second)
+	if r.b.HP != 240 || r.b.Power != 100 || r.a.Power != power {
+		t.Errorf("group rez gave %d HP and %d power, caster power %d (was %d)", r.b.HP, r.b.Power, r.a.Power, power)
+	}
 	if want := owed - (owed*20+50)/100; r.b.Debt != want {
 		t.Errorf("Bran, dead, owes %d, want %d", r.b.Debt, want)
 	}

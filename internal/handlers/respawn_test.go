@@ -105,7 +105,7 @@ func opcode(d []byte) protocol.GameOpcode { return protocol.GameOpcode(binary.Li
 // A death in another world (Lavastorm) respawns at the login spawn in
 // Tunaria through a MemoryDump — the message that ends a death on the
 // client — and no teleport: the dump carries Tunaria's path, index and the
-// spawn, the old world's entities go, the stat channel shows full HP, and the
+// spawn, the old world's entities go, the stat channel shows the respawn HP and power, and the
 // state channels wait for the load until the client's 0x0014.
 func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
 	f := newRespawnFixture(t, 3, 4768, 100, 4500)
@@ -132,13 +132,15 @@ func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
 	if f.p.World != 0 || [3]float32{f.p.X, f.p.Y, f.p.Z} != want {
 		t.Errorf("player in world %d at (%v, %v, %v), want world 0 at %v", f.p.World, f.p.X, f.p.Y, f.p.Z, want)
 	}
-	if f.p.HP != f.p.MaxHP || f.p.Power != f.p.MaxPower {
+	if f.p.HP != 9 || f.p.Power != 88 {
 		t.Errorf("respawned at %d/%d HP, %d/%d power", f.p.HP, f.p.MaxHP, f.p.Power, f.p.MaxPower)
 	}
-	if stat := f.sess.Connection().GetClientStatUpdate().GetData(); len(stat) < 32 {
+	if stat := f.sess.Connection().GetClientStatUpdate().GetData(); len(stat) < 40 {
 		t.Error("the stat channel was not written with the respawn")
-	} else if hp := int32(binary.LittleEndian.Uint32(stat[28:])); hp != 49 {
-		t.Errorf("stat channel HP %d, want 49", hp)
+	} else if hp := int32(binary.LittleEndian.Uint32(stat[28:])); hp != 9 {
+		t.Errorf("stat channel HP %d, want 9", hp)
+	} else if power := int32(binary.LittleEndian.Uint32(stat[36:])); power != 88 {
+		t.Errorf("stat channel power %d, want 88", power)
 	}
 	if vis := entity.GetOrCreateVisibility(f.sess); vis.ChannelEntity[0] != 0 {
 		t.Error("Lavastorm's entity is still on a channel after the respawn to Tunaria")

@@ -29,7 +29,7 @@ import (
 // (0x0014, 0x000E, 0x00C9, 0x00CA), and the reference server sends nothing in reply.
 //
 // Here: the death drops every NPC's threat on the player and is told once;
-// PlayerRespawnDelay later the tick restores HP and Power to their maximum
+// PlayerRespawnDelay later the tick sets the player's resurrection HP and power
 // and hands the player to the respawn hook (OnPlayerRespawn), which the
 // handlers set to move the player to the login spawn and send the dump.
 
@@ -163,8 +163,25 @@ func (w *World) dropAggroLocked(id EntityID) {
 	}
 }
 
-// playerRespawnSystem restores every dead player whose respawn is due — HP
-// and Power to their maximum, full breath, no fight — and returns them with
+// setRezVitals sets the same amounts on every resurrection, even if the
+// player has recovered at bind before accepting a spell or using a sign.
+func (p *Player) setRezVitals() {
+	p.HP = max(1, p.MaxHPNow()/5)
+	p.Power = min(100, p.MaxPowerNow())
+	p.StatsDirty = true
+}
+
+// riseLocked ends a death at bind or on an accepted rez before the timer.
+func (w *World) riseLocked(p *Player) {
+	p.DiedAt = time.Time{}
+	w.pvpRiseLocked(p) // each client that saw the player fall makes it anew
+	p.setRezVitals()
+	p.Breath = BreathFull
+	p.DrowningCounter = 0
+}
+
+// playerRespawnSystem restores every dead player whose respawn is due,
+// with full breath and out of combat, and returns them with
 // their sessions for the respawn hook, which runs once the lock is let go.
 // Every tick; must be called with the lock held.
 func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
@@ -180,12 +197,7 @@ func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 		} else if now.Sub(p.DiedAt) < PlayerRespawnDelay {
 			continue
 		}
-		p.DiedAt = time.Time{}
-		w.pvpRiseLocked(p) // pvp.go: each client that saw it fall makes it anew
-		p.HP = p.MaxHP
-		p.Power = p.MaxPower
-		p.Breath = BreathFull
-		p.DrowningCounter = 0
+		w.riseLocked(p)
 		p.LastCombatTime = time.Time{}
 		p.AutoAttack = false
 		p.disengage()
@@ -194,7 +206,7 @@ func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 		if w.SessionManager != nil {
 			sess = w.findSessionByEntityIDLocked(p.ServerID)
 		}
-		log.Printf("Respawn: %s restored to %d/%d HP, %d/%d power", p.Name, p.HP, p.MaxHP, p.Power, p.MaxPower)
+		log.Printf("Respawn: %s restored to %d/%d HP, %d/%d power", p.Name, p.HP, p.MaxHPNow(), p.Power, p.MaxPowerNow())
 		due = append(due, respawnDue{sess: sess, p: p})
 	}
 	return due

@@ -179,7 +179,7 @@ func (h *NPCWindowHandler) lootClock() time.Time {
 // corpse; it decays in M:SS." "" for a corpse no one loots (a pet's, an add's, the
 // guards'), one gone, or none.
 func (h *NPCWindowHandler) corpseConLine(sess *session.Session, npc *entity.NPC, decays time.Time) string {
-	if npc == nil || !npc.Dead || npc.Owner != 0 || npc.CorpseOfNothing() || (h.guardsKill != nil && h.guardsKill(npc.ServerID)) {
+	if npc == nil || !npc.Dead || npc.Owner != 0 || npc.CorpseBlocked() || (h.guardsKill != nil && h.guardsKill(npc.ServerID)) {
 		return ""
 	}
 	died, lies := h.corpseOf(npc)

@@ -401,7 +401,9 @@ func (w *World) icetombArriveAtThroneLocked(in *dungeonInst, b *NPC, now time.Ti
 
 func (w *World) icetombSpawnSacrificeLocked(in *dungeonInst, i int) *NPC {
 	c := in.icetomb.config.Raid
-	return w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", c.Walkers[i][0], c.SacrificeModel, icetombSacrificeSize, c.SacrificeHP*icetombSacrificeHPPct/100, false)
+	n := w.icetombRaidSpawnLocked(in, "Icetomb Sacrifice", c.Walkers[i][0], c.SacrificeModel, icetombSacrificeSize, c.SacrificeHP*icetombSacrificeHPPct/100, false)
+	n.NoLoot, n.EmptyCorpse = false, true
+	return n
 }
 
 func (w *World) icetombMarchLocked(in *dungeonInst, b *NPC, now time.Time) {

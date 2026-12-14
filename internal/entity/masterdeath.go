@@ -93,10 +93,16 @@ func (w *World) addsDieLocked(npc *NPC, now time.Time) {
 	}
 }
 
-// CorpseOfNothing reports a corpse no one loots and nothing is on (handlers' loot): an add a summon called
+// CorpseOfNothing excludes both barred corpses and ones opened just to clear them
+// from rewards, including coins and category rolls.
+func (n *NPC) CorpseOfNothing() bool {
+	return n != nil && (n.EmptyCorpse || n.CorpseBlocked())
+}
+
+// CorpseBlocked reports a corpse no one may open: an add a summon called
 // (summon.go: "a dead servant gives no loot"), one that died with its master (the file's doc), or a
 // creature's own pet killed before its master (markCompanionPetLocked, MarkMasterPet).
-func (n *NPC) CorpseOfNothing() bool {
+func (n *NPC) CorpseBlocked() bool {
 	return n != nil && (n.add != nil || n.withMaster || n.masterPet || n.NoLoot || n.charmDied || n.zaoranUnclaimed)
 }
 

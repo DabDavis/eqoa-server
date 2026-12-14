@@ -58,3 +58,26 @@ func TestIcetombNonVictoryHasNoLoot(t *testing.T) {
 		}
 	}
 }
+
+func TestIcetombSacrificeCorpseCanBeCleared(t *testing.T) {
+	r, in, b := icetombRaidRig(t, 2)
+	w, raid := r.w, in.icetomb.raid
+	raid.stage = icetombReturnWest
+	w.icetombArriveAtThroneLocked(in, b, r.now)
+	n := w.NPCs[raid.marches[0].id]
+	w.killNPC(n)
+	if !n.EmptyCorpse || n.CorpseBlocked() || !n.CorpseOfNothing() || n.IcetombVictory() {
+		t.Fatal("the sacrifice must open without any reward")
+	}
+	if !b.CorpseBlocked() || !w.NPCs[in.icetomb.iceBlock].CorpseBlocked() {
+		t.Fatal("only the sacrifice should open")
+	}
+	if !w.ClearCorpse(n.ServerID, n.DeathTime) {
+		t.Fatal("could not clear the sacrifice")
+	}
+	w.corpseSystem(r.now)
+	w.icetombMarchLocked(in, b, r.now.Add(icetombMarchInterval))
+	if w.NPCs[n.ServerID] != nil || raid.stacks != 0 || len(raid.marches) != 1 {
+		t.Fatal("clearing a dead sacrifice changed the next march or fed the King")
+	}
+}

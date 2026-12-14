@@ -31,7 +31,8 @@ func TestPollctl(t *testing.T) {
 		return out.String()
 	}
 	const spec = `{"id":"test","title":"Test poll","questions":[{"text":"Choose one","choices":["West","East"]}]}`
-	for _, bad := range []string{spec + spec, strings.Replace(spec, "choices", "answers", 1)} {
+	for _, bad := range []string{spec + spec, strings.Replace(spec, "choices", "answers", 1),
+		strings.Replace(spec, `"title":`, `"follows":"other","title":`, 1)} {
 		if err := os.WriteFile(file, []byte(bad), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +63,17 @@ func TestPollctl(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(file, []byte(strings.Replace(spec, `"test"`, `"extra"`, 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	call("followup", path, "test", file)
+	if got := call("report", path, "extra"); !strings.Contains(got, "Active") || !strings.Contains(got, "Offered 0") {
+		t.Fatal(got)
+	}
 	call("close", path, "test")
+	if got := call("report", path, "extra"); !strings.Contains(got, "Closed") {
+		t.Fatal(got)
+	}
 	got := call("report", path, "test")
 	for _, want := range []string{"INTERNAL", "Completed 2 (100.0%)", "West", "50.0%", "54.5%", "45.5%", "Total weight 2.20"} {
 		if !strings.Contains(got, want) {

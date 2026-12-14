@@ -1,6 +1,6 @@
 # Account polls
 
-Each account gets one ballot for the current poll. The server uses the existing
+Each account gets one ballot per poll. The server uses the existing
 in-game question box. No client update is required. With `world.poll_db`
 unset or no poll open, players see nothing.
 
@@ -18,7 +18,8 @@ three minutes. An unanswered poll can return on a future login.
   and server restarts. Six-choice questions use the client's **Close** to pause.
   The next login offers the same unanswered question.
 - **Never show this poll again** discards any partial answers and skips this
-  poll across the account. A new poll ID is eligible again.
+  poll across the account, including its linked follow-up. Independent
+  polls are still eligible.
 
 The game sends no totals, rankings, individual weights or report link. One
 account can contribute at most once. A stale dialog cannot overwrite another
@@ -74,12 +75,40 @@ Reports contain aggregate figures only.
    Replace the example ID with the poll's ID. The report works during and
    after a poll.
 6. Run `pollctl close polls.db example-01` to stop offering the poll and reject
-   any answers still in flight. Closing preserves reports. Only one poll can
-   be open at once. Use a fresh ID for the next one. No server restart is
-   needed to open or close polls.
+   any answers still in flight. Closing preserves reports. Only one original
+   poll can be open at once. Use a fresh ID for the next one. Opening and
+   closing polls require no server restart.
 
 To disable the feature entirely, close the active poll, remove `world.poll_db`
 and restart the participating services. Preserve the file for past reports.
+
+## Adding questions to an open poll
+
+Use a separate definition containing just the new questions, with a fresh
+ID and a title that players will recognize as a follow-up. Leave the original
+open. Upgrade **all** servers sharing the file and the staff tool first.
+The first successful follow-up changes the private database to schema 2
+in the activation transaction. Old binaries cannot open schema 2. Keep
+a consistent private backup before activation.
+
+```
+pollctl check more.json
+pollctl followup polls.db example-01 more.json
+pollctl report polls.db example-01
+pollctl report polls.db example-02
+```
+
+Here `more.json` has ID `example-02`. Accounts that submitted the original
+get the new invitation on their next login. Others finish their original
+ballot first and get the follow-up on a subsequent login. Skipping either
+ballot suppresses further invitations for it. The original answers, progress,
+and totals stay intact even if someone declines the follow-up. Each report
+counts its own completed ballots using the original ticket snapshot.
+
+Only one follow-up can be open at a time. To withdraw just the extra
+questions, run `pollctl close polls.db example-02`. Closing the original
+closes both. Retain the upgraded tool and services to keep polling enabled
+and preserve access to both reports.
 
 ## Reading a report
 

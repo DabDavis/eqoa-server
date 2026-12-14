@@ -95,9 +95,9 @@ func Open(path string, readOnly bool) (*Store, error) {
 		return nil, err
 	}
 	var version int
-	if err := db.QueryRow("SELECT version FROM poll_schema").Scan(&version); err != nil || version != 1 {
+	if err := db.QueryRow("SELECT version FROM poll_schema").Scan(&version); err != nil || (version != 1 && version != 2) {
 		db.Close()
-		return nil, fmt.Errorf("%s is not an initialized poll database (schema 1)", path)
+		return nil, fmt.Errorf("%s is not an initialized poll database (schema 1 or 2)", path)
 	}
 	return &Store{db}, nil
 }
@@ -177,9 +177,15 @@ func (s *Store) Offer(account int) (*Ballot, error) {
 	}
 	var def, answers string
 	b := &Ballot{account: account}
+	// A follow-up is eligible only after this account has submitted its
+	// original ballot. Read both states in one snapshot across the shards.
 	err := s.db.QueryRow(`SELECT p.definition,coalesce(b.answers,'[]'),coalesce(b.revision,-1)
-        FROM polls p LEFT JOIN ballots b ON b.poll=p.id AND b.account=?
-        WHERE p.closed IS NULL AND coalesce(b.state,'') NOT IN ('complete','skipped')`, account).Scan(&def, &answers, &b.revision)
+        FROM polls p LEFT JOIN ballots b ON b.poll=p.id AND b.account=?1
+        WHERE p.closed IS NULL AND coalesce(b.state,'') NOT IN ('complete','skipped')
+          AND (json_extract(p.definition,'$.follows') IS NULL OR EXISTS (
+            SELECT 1 FROM ballots prior WHERE prior.poll=json_extract(p.definition,'$.follows')
+              AND prior.account=?1 AND prior.state='complete'
+          ))`, account).Scan(&def, &answers, &b.revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

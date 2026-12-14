@@ -130,6 +130,19 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	if err != nil || rep.Skipped != 1 || rep.Completed != 1 || rep.Questions[1].Choices[4].Score != 110 {
 		t.Fatalf("report %+v %v", rep, err)
 	}
+	if err := store.FollowUp("one", polls.Definition{ID: "more", Title: "Follow-up", Questions: []polls.Question{
+		{Text: "Another?", Choices: []string{"X", "Y", "Z"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	enter(other)
+	expect(other, "") // prior opt-out
+	enter(alt)
+	pick(alt, expect(alt, "Follow-up (1/1)"), 0)
+	pick(alt, expect(alt, "1/1. Another?|X|Y|Z|Finish later"), 2)
+	expect(alt, "Thank you!")
+	enter(s)
+	expect(s, "")
 	if err := store.End("one"); err != nil {
 		t.Fatal(err)
 	}

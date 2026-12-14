@@ -12,77 +12,7 @@ const (
 	icetombRimeMarker byte = 0xFF
 	icetombRimeCircle byte = 1
 	icetombRimeBreath byte = 2
-	icetombRimeMarks  byte = 3
 )
-
-// One cast has a single impact time and up to four targets. Only the local
-// player is represented by zero. All other IDs belong to the viewer's slots.
-type icetombRimeView struct {
-	impact   time.Time
-	instance uint32
-	objects  [4]uint32
-	world, n byte
-}
-
-// Run after visibility, even if the player has personal NPC debuffs off.
-// A late viewer or a newly visible target gets only the remaining warning.
-func (w *World) icetombRimeViewLocked(s *session.Session, p *Player, now time.Time) {
-	vs, _ := s.VisibilityState().(*VisibilityState)
-	if vs == nil {
-		return
-	}
-	var view icetombRimeView
-	if in := w.dungeons.insts[p.Instance]; in != nil && in.icetomb != nil {
-		f := in.icetomb
-		if !f.done && f.raid != nil && now.Before(f.kit.brandImpact) && w.dungeons.defs[in.def].World == p.World {
-			for _, m := range f.raid.marks {
-				target := w.Players[m.id]
-				if target == nil || target.World != p.World || target.Instance != in.id || target.IsDead() {
-					continue
-				}
-				var id uint32
-				if target != p {
-					id = w.objectIDForEntityLocked(s, m.id)
-					if id == 0 {
-						continue
-					}
-				}
-				view.objects[view.n] = id
-				view.n++
-				if int(view.n) == len(view.objects) {
-					break
-				}
-			}
-			if view.n > 0 {
-				view.impact, view.instance, view.world = f.kit.brandImpact, in.id, p.World
-			}
-		}
-	}
-	last := vs.rimeSent
-	if view == last {
-		return
-	}
-	vs.rimeSent = view
-	var left uint32
-	if view.n == 0 {
-		view.world, view.instance = last.world, last.instance
-	} else {
-		left = uint32(max(1, view.impact.Sub(now)/time.Millisecond))
-	}
-	// Rime kind 3 replaces the entire set. Older outline readers ignore
-	// unknown kinds. A zero time and count clear just this instance's marks.
-	sendGroupMsg(s, protocol.OpcodeCinderPool, func(b *buffer.Writer) {
-		b.WriteByte(icetombRimeMarker)
-		b.WriteByte(view.world)
-		b.WriteUint32(view.instance)
-		b.WriteByte(icetombRimeMarks)
-		b.WriteUint32(left)
-		b.WriteByte(view.n)
-		for _, id := range view.objects[:view.n] {
-			b.WriteUint32(id)
-		}
-	})
-}
 
 type icetombSacrificeView struct {
 	instance, object uint32

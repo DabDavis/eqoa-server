@@ -308,6 +308,8 @@ const fxProcLifeTap uint32 = 0xAF72B893
 // weaponProcsByName are the weapons whose proc no description here gives, by
 // their record's name in any case.
 var weaponProcsByName = map[string]WeaponProc{
+	// The Named King's direct drop. Only the striking hand restores power.
+	"rimefang": {Kind: ProcPower, Power: 25, ChanceFrom: 45, ChanceMost: 75, FX: fxBuff},
 	// EQOA-Data's "proc" figures of the level 49 epic weapons
 	"selo's jeweled rapier": {Kind: ProcHit, Damage: 140},
 	// t203 (A List of PROCing Items, Singz, 2005-10, the Order of the Sleepless
@@ -656,6 +658,11 @@ func (wp WeaponProc) String() string {
 		s = fmt.Sprintf("%s a tick for %.0f s", figure, procDoTFor.Seconds())
 	case ProcCalm:
 		s = "its hate halved"
+	case ProcPower:
+		s = fmt.Sprintf("%d power to its wielder", wp.Power)
+		if wp.ChanceFrom > 0 {
+			s += " at " + wp.formChance() + " a hit"
+		}
 	case ProcRestore:
 		s = figure + " hit points to its wielder and group"
 		if wp.Power > 0 {

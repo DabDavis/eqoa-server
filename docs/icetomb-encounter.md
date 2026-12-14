@@ -42,7 +42,7 @@ The current native and browser client builds negotiate the announcement and keye
 
 ## Permanent Heirloom loot
 
-When a player finishes the level 52 King's final phase, the raid gets two independent rolls for Rusty equipment and four individually rolled Icetomb Orbs. Each of the six pieces has a 1 in 6 chance on each roll. Both rolls can produce the same piece. The pull roster determines eligibility and resets after a wipe. Only the instance boss uses the `icetomb: the named king` binding. The map preview, open-world quest King, Queens, guards and relic chests stay outside it.
+When a player finishes the level 52 King's final phase, the raid gets two independent rolls for Rusty equipment and five individual Icetomb Orbs on Heirloom. The original installer seeds four orbs. Each of the six Rusty pieces has a 1 in 6 chance on each roll. Both rolls can produce the same piece. The pull roster determines eligibility and resets after a wipe. Only the instance boss uses the `icetomb: the named king` binding. The map preview, open-world quest King, Queens, guards and relic chests stay outside it.
 
 All equipment is level 60, Lore, No Trade and permanent. The [loot recipe](../tools/icetomb_loot.json) uses the same class and slot rules at every tier. Winter's Verdict is the two-handed tank axe. Equipping it takes off the primary and any off-hand item. Warriors can instead pair a Khal primary with Oath in Ice. The sword keeps the full-size two-handed relic model and uses Secondary slashing rules. The healer staff and monk claws also use Secondary. The game puts these weapons in the off hand when a primary is equipped and in the primary hand when it is empty. Rimeward is a caster shield. The permanent sword has a separate pattern and inventory row from the encounter relic. Cleanup targets only the issued relic.
 
@@ -71,6 +71,25 @@ python tools/icetomb_loot.py --heirloom-db rehearsal.db
 The first command builds the cast, relic, loot and Blue Queen. The second appends the existing Permafrost ramp cover. Publish only the resulting `dungeon-art.csf` to both Heirloom clients. Keep the existing world 20 geometry and metadata. Leave the Blue Queen unspawned. The older `--relic` option alone lacks the complete set.
 
 The database check rolls back the recipe table and all 54 inserts. The installer expects an offline Heirloom database without a previous regalia installation. For an approved installation, back it up first, use the matching server and serve the new art before enabling drops. Append `--apply --actor-account <gm-id>` to the database command and retain the receipt. Expect 25 patterns including the orb and six base patterns, six Ascended mappings, two glove auras, twelve infusion steps, seven weighted entries and two bindings. Verify the level 52 rolls and recipes after restart. Before reopening, restore the backup and matching build and art if verification fails. After players receive items, preserve inventories and disable both bindings before repairs.
+
+### Two additional rare drops on Heirloom
+
+Each victory rolls once at 2% (1 in 50) for Rimefang and separately at 5% (1 in 20) for Frostvein Treads. Both can drop. Both are finished level 60 Lore, No Trade items. The [rare recipe](../tools/icetomb_rares.json) sets their final stats directly, outside infusion and Ascended copy scaling.
+
+* Rimefang is a piercing dagger for Rangers, Monks, Bards and Rogues in either hand. Only hits landed by that hand roll to restore 25 power to the wielder. The chance starts at 45% and gains one percentage point per 20 effective DEX, reaching its 75% cap at 600.
+* Frostvein Treads use the finished gloves' armor set, dye and trim on the feet. Clerics, Druids and Shamans gain 3% of base run speed on top of other bonuses, including Spirit of the Wolf and Loping Stride. Normal slows and roots still apply.
+
+For an existing five-orb Heirloom installation, build the server and run these checks against its current complete art pack and an offline database copy. Keep the output in a new file.
+
+```sh
+python tools/art/icetomb/rimefang.py dungeon-art.csf with-rares.csf
+python tools/icetomb_loot_test.py
+python tools/icetomb_loot.py --heirloom-db rehearsal.db --rares-only
+```
+
+The art step appends one held model after the ramp. Repeat it after a full rebuild of the original pack. Keep the prior art and a database backup. Serve the updated pack as `dungeon-art.csf` to both Heirloom clients before enabling the drops. During the approved swap hold, run the last command once on the offline Heirloom database with `--apply --actor-account <gm-id>` added. Keep `--rares-only` and save the receipt. Expect eight audited inserts across two patterns, two loot choices, two bindings, one speed and one aura. Start the matching build and check both single-item tables, the original two rolls and five orbs. Leave world data, the Queen and Live unchanged.
+
+Before reopening, restore the matching backups on failure. After anyone receives gear, disable only the two new bindings first and preserve issued items, their art and effects during repair.
 
 ## Local verification and calibration
 

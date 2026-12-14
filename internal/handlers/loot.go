@@ -62,9 +62,10 @@ import (
 
 // corpse is one dead NPC's loot.
 type corpse struct {
-	died  time.Time // the death it is the loot of
-	items []database.CharInventoryEntry
-	tunar int // its coins until the first opener takes them (corpsecoins.go)
+	emptyOnly bool      // opened just to clear, even if a quest adds a drop later
+	died      time.Time // the death it is the loot of
+	items     []database.CharInventoryEntry
+	tunar     int // its coins until the first opener takes them (corpsecoins.go)
 	// raid is its raid's hold on it: rolls, winners, a master looter (raidloot.go);
 	// nil for every other corpse
 	raid *raidCorpse
@@ -121,7 +122,7 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	// a pet's corpse carries nothing and is no one's to loot (pet.go), nor
 	// is a creature's the town guards hit (entity/guards.go: a GM's "no loot
 	// or xp should be given to the player if the guards hit it")
-	if !lies || npc.Owner != 0 || npc.CorpseOfNothing() || (h.guardsKill != nil && h.guardsKill(npc.ServerID)) { // an add's, one dead with its master (entity/masterdeath.go)
+	if !lies || npc.Owner != 0 || npc.CorpseBlocked() || (h.guardsKill != nil && h.guardsKill(npc.ServerID)) { // an add's, one dead with its master (entity/masterdeath.go)
 		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootNotLootable))
 		return true
 	}
@@ -194,6 +195,10 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 // not death"). Its gear is judged against level (OpenCorpse and a raid's kill
 // give the creature's own).
 func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int) *corpse {
+	// Both the raid worker and the first opener roll here.
+	if npc.EmptyCorpse {
+		return &corpse{died: died, emptyOnly: true}
+	}
 	var items []database.CharInventoryEntry
 	var tunar int
 	// a corpse of nothing, a pet's or a charmed one's rolls as it always did (rollsCategories)

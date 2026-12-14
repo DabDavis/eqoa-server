@@ -122,7 +122,7 @@ func (h *NPCWindowHandler) addQuestDrop(id entity.EntityID, died time.Time, serv
 // called with ls.mu held.
 func (ls *lootState) dropsLocked(id entity.EntityID, c *corpse, serverID uint32) []database.CharInventoryEntry {
 	d := ls.drops[id]
-	if d == nil || c == nil || !d.died.Equal(c.died) {
+	if d == nil || c == nil || c.emptyOnly || !d.died.Equal(c.died) {
 		return nil
 	}
 	shared := d.items[sharedDrops]
@@ -206,6 +206,9 @@ const aheadKeep = 2 * time.Minute
 // own items and every character's drops, those dropped ahead of their step only
 // until aheadKeep after the death.
 func (ls *lootState) emptyLocked(id entity.EntityID, c *corpse, now time.Time) bool {
+	if c.emptyOnly {
+		return true
+	}
 	if len(c.items) > 0 || c.raid != nil && len(c.raid.held) > 0 { // a raid's rolled and won items (raidloot.go)
 		return false
 	}

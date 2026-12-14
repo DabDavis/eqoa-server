@@ -431,3 +431,48 @@ func TestAPartTakeIsResent(t *testing.T) {
 		t.Fatalf("the rest of the stack: sent %s, want 0x0019", ops(got))
 	}
 }
+
+// Sacrifices have to open even though no loot source may fill them. Exercise
+// both the first opener's roll and the raid worker's earlier roll.
+func TestIcetombSacrificeOpensEmptyAndClears(t *testing.T) {
+	for _, mode := range []string{"ordinary", "raid"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCorpseFixture(t, 1) // an npcitem row that must never roll
+			n := f.npc
+			n.Name, n.World, n.Instance, n.Level = "Icetomb Sacrifice", 20, 1, 52
+			n.Temporary, n.EmptyCorpse = true, true
+			purse := f.player.Tunar
+			if mode == "raid" {
+				ls := f.h.loots()
+				ls.mu.Lock()
+				f.h.startRaidLootLocked(ls, n, entity.KillCredit{Died: n.DeathTime, Raid: &entity.RaidKill{Rule: entity.LootNeedGreed}})
+				ls.mu.Unlock()
+			}
+			f.h.AddQuestDrop(n.ServerID, n.DeathTime, f.charSID, f.dropOf(f.bait))
+			f.h.OpenCorpse(f.sess, n)
+			got := f.sent()
+			mustOps(t, got, protocol.OpcodeLoot)
+			if lootCount(t, got[0]) != 0 || f.player.Tunar != purse || !f.lies {
+				t.Fatal("opening the sacrifice gave loot or cleared the body early")
+			}
+			f.send(protocol.OpcodeClientCloseLoot, nil)
+			mustOps(t, f.sent(), protocol.OpcodeClientCloseLoot)
+			if len(f.cleared) != 1 || f.cleared[0] != n.ServerID {
+				t.Fatalf("closing the empty sacrifice cleared %v", f.cleared)
+			}
+			f.h.OpenCorpse(f.sess, n)
+			mustOps(t, f.sent(), protocol.OpcodeLootOptions)
+		})
+	}
+}
+
+func TestOrdinaryNoLootCorpseStaysClosed(t *testing.T) {
+	f := newCorpseFixture(t, 0)
+	f.npc.NoLoot = true
+	f.h.OpenCorpse(f.sess, f.npc)
+	got := f.sent()
+	mustOps(t, got, protocol.OpcodeLootOptions)
+	if got[0][2] != lootNotLootable || !f.lies {
+		t.Fatal("a no-loot corpse became clearable")
+	}
+}

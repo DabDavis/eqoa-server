@@ -44,7 +44,7 @@ func TestIcetombFirstShieldRunsHomeAndThaws(t *testing.T) {
 	}
 	startZ := king.Z
 	r.kitStep(in, 250*time.Millisecond)
-	if absf(startZ-king.Z-NPCChaseSpeed*.25) > .001 || king.Z <= king.SpawnZ || king.Loco != LocoRun || !f.kit.breathImpact.IsZero() {
+	if absf(startZ-king.Z-12*.25) > .001 || king.Z <= king.SpawnZ || king.Loco != LocoRun || !f.kit.breathImpact.IsZero() {
 		t.Fatal("the King should run toward the throne while cancelling his breath")
 	}
 	r.kitStep(in, 4*time.Second)

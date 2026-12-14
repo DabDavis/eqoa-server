@@ -9,6 +9,7 @@ On Heirloom, choose **Icetomb Raid Arena** at **Heroic Raids** to enter world 20
 - Every arrival adds 5% outgoing damage and 5% damage reduction for the pull, up to 15 stacks across both shields. At the cap he deals 175% and takes 25% of normal damage. Shattering the block preserves the count. A wipe resets it.
 - When the King has stacks, everyone targeting him on an updated client sees the Sacrifice icon and count. The dungeon HUD sends each viewer the King's own on-screen object ID, independently of personal debuffs. Check that a late arrival sees the current count, another target has no icon and a wipe clears it.
 - The King defaults to 12 units per second, about 4.5% faster than Spirit of the Wolf. A positive `run_speed` on his template overrides that pace. He uses the same speed for pursuit, throne returns, resets and the run to the ramp seal and the Red Queen. He resists roots and snares. The Queen's three-second healing window starts when he reaches her.
+- If the King chases the same player outside melee reach for more than five continuous seconds, he summons that player to his side. The summon has a five-second cooldown. Returning to melee, changing targets, or stopping for a shield, Frost Breath or the Queen resets the chase timer.
 - Claim the west relic and attack the 1,925 HP Ice Block. Keep the sword for the 7,625 HP east block, where both bearers can attack together. Stop the sacrifices throughout both shields.
 
 <details>

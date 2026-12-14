@@ -82,6 +82,7 @@ type kitFight struct {
 	active bool
 	pulled time.Time
 	walled bool // the shield held at the last tick
+	summon icetombSummon
 
 	nextBreath   time.Time
 	breathImpact time.Time // when the beam begins; zero: no warning under way

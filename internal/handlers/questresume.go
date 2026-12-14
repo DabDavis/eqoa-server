@@ -50,8 +50,25 @@ func (q *QuestEngine) raisedBehind(qu *database.Quest, step int) bool {
 	return false
 }
 
-// keepResumeLocked keeps the step of a quest the player is giving up, when a
-// step behind it raised a creature or already paid one of its path rewards.
+// paidBehind reports a completed step with an XP or tunar payment. XP may
+// have gone partly or entirely to mastery. Neither balance is rolled back
+// when the journal entry is deleted. Check the current run's progress, not
+// the finish count: a repeatable quest starts fresh after a real turn-in.
+func paidBehind(qu *database.Quest, step int) bool {
+	if qu == nil {
+		return false
+	}
+	for i := range qu.Steps {
+		st := &qu.Steps[i]
+		if st.Step < step && (st.XP > 0 || st.RewardTunar > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepResumeLocked keeps the step of a quest the player is giving up when a
+// step behind it raised a creature, granted a path reward or paid XP or tunar.
 // It goes on from there when taken again. False on a write failure, so the
 // caller can leave the journal entry intact. Must be called with q.mu held.
 func (q *QuestEngine) keepResumeLocked(c *questChar, cq *database.CharQuest) bool {
@@ -60,7 +77,7 @@ func (q *QuestEngine) keepResumeLocked(c *questChar, cq *database.CharQuest) boo
 	}
 	qu := q.cat.byID[cq.QuestID]
 	paid := q.cat.pathRewardSlots[cq.QuestID].tier != 0 && pathRewardPassed(qu, *cq)
-	if !paid && !q.raisedBehind(qu, cq.Step) {
+	if !paid && !paidBehind(qu, cq.Step) && !q.raisedBehind(qu, cq.Step) {
 		return true
 	}
 	r := database.QuestResume{Step: cq.Step, Picks: cq.Picks}

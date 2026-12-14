@@ -197,6 +197,23 @@ func TestIcetombMarkTargetsAndFinalDirection(t *testing.T) {
 	t.Logf("public resistance model final breath at 315 CR, zero stacks: %.0f damage per second", float64(2*sum)/float64(samples))
 }
 
+func TestIcetombSacrificeSpawnHP(t *testing.T) {
+	const want = 22_680
+	for _, phase := range []icetombRaidPhase{icetombReturnWest, icetombReturnEast} {
+		r, in, king := icetombRaidRig(t, 2)
+		raid := in.icetomb.raid
+		raid.stage = phase
+		r.w.icetombArriveAtThroneLocked(in, king, r.now)
+		if len(raid.marches) != 1 {
+			t.Fatalf("phase %d: expected one sacrifice at shield start, got %d", phase, len(raid.marches))
+		}
+		add := r.w.NPCs[raid.marches[0].id]
+		if add.HP != want || add.MaxHP != want {
+			t.Errorf("phase %d: sacrifice spawned with %d/%d HP, want %d/%d", phase, add.HP, add.MaxHP, want, want)
+		}
+	}
+}
+
 func TestIcetombRaidKeepRestoresShieldHPAndStage(t *testing.T) {
 	r, in, b := icetombRaidRig(t, 2)
 	w, f := r.w, in.icetomb

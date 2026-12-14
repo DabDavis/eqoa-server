@@ -43,8 +43,8 @@ type VisibilityState struct {
 	petDyesDue  atomic.Bool
 	// Last public King buff on this connection's entity channels.
 	sacrificeSent icetombSacrificeView
-	// Rime Mark targets use this viewer's object IDs, which can change mid-cast.
-	rimeSent icetombRimeView
+	// Raid marks use this viewer's object IDs, which can change mid-cast.
+	raidMarksSent raidMarkView
 }
 
 // GetOrCreateVisibility retrieves or creates a VisibilityState from a session.

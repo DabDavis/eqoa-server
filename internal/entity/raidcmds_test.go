@@ -473,7 +473,7 @@ func TestHeroicRaidPlayerPassage(t *testing.T) {
 	w.dungeons.defs = []DungeonDef{
 		{World: 14, Via: HeroicRaidBoardName},
 		{World: 14, Via: "Heroic Dungeons"},
-		{World: 20, Via: HeroicRaidTestBoardName},
+		{World: 20, Encounter: "icetomb"},
 	}
 	w.dungeons.insts = map[uint32]*dungeonInst{
 		7: {id: 7, def: 0},

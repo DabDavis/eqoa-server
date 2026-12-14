@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -339,6 +340,10 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 	order := displayRun(book, 1)
 	err = h.spells.AddSpell(player.CharServerID, spell.SpellID, order)
 	unlock()
+	if errors.Is(err, database.ErrSpellNeedsRank) {
+		refuse("You need the class mastery rank that teaches this ability.")
+		return
+	}
 	if err != nil {
 		log.Printf("Scribe: %s, %q: adding spell %d: %v", player.Name, p.ItemName, spell.SpellID, err)
 		return

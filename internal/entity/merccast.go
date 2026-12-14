@@ -272,6 +272,16 @@ func mercUseOf(s *CastSpell) mercUse {
 			lasting = lasting || e.Amount > 0
 		}
 	}
+	// a friendly spell whose lasting part is a proc the spell casts of its own
+	// (SpellDef.ProcSpells: a defensive proc that heals over time, which no
+	// Effects row carries) is a buff kept up as any proc's (Heirloom petition
+	// 4590: the shaman's Elder Tribal Ward never on an Elder merc's spell list);
+	// but one put on another whose proc moves hate (the enchanter's Visages,
+	// Innoruuk's Aura) is left as it was: a merc buffs whoever it buffs, and
+	// hate on the wrong team mate pulls the fight off its tank
+	if !d.Harmful && len(d.ProcSpells) > 0 && (s.Scope == 0 || !procMovesHate(d.ProcSpells)) {
+		lasting = true
+	}
 	if d.Harmful {
 		switch {
 		case s.Scope != 1:
@@ -313,6 +323,18 @@ func mercUseOf(s *CastSpell) mercUse {
 		return usePower
 	}
 	return useNone
+}
+
+// procMovesHate is whether any of the procs adds or takes hate.
+func procMovesHate(procs []ProcSpell) bool {
+	for _, p := range procs {
+		for _, e := range p.Effects {
+			if e.Kind == EffectHate {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mercHealUseOf is the heal a buff that heals over time is for a merc that

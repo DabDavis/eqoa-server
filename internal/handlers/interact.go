@@ -1122,6 +1122,10 @@ func (h *InteractHandler) travel(sess *session.Session, player *entity.Player, d
 // warp is travel's teleport alone: the player sent to the trip's landing, no
 // level, fee or words (a Plane of Sky passage's key is its fare: skypass.go).
 func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, dest entity.CoachDest) {
+	if h.gameWorld != nil {
+		// over the floor there, never a hair under it (petition 4631: entity/triplanding.go)
+		dest.Y = h.gameWorld.TripLandingY(dest.World, dest.X, dest.Y, dest.Z)
+	}
 	log.Printf("Coaching: teleporting %s to %s (%.1f, %.1f, %.1f) world=%d",
 		player.Name, dest.Name, dest.X, dest.Y, dest.Z, dest.World)
 

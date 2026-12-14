@@ -768,3 +768,40 @@ func TestASwimmerOnTheSandGoesBackToItsSpawn(t *testing.T) {
 			shark.X, shark.Y, shark.Z, w.npcInWaterLocked(shark))
 	}
 }
+
+// Heirloom petition 4600 (2026-12-14, the Plane of Disease): "flying goo". A toxic pollutive slime that spawned
+// swimming in its pool stood 18 over the floor, 60 from its spawn: a creature that spawned swimming kept its
+// height and only ever rose with the floor, so one a fight had taken up a bank kept the bank's height over the
+// lower ground past it, until its next wander leg set it back on its spawn. Here a shark swimming at 45 is taken
+// up the beach onto the land at 60 and back down to the sand at 53, over the water's 50: it stands on the sand.
+// The control (the groundnpc.go change undone): it hangs at 60, 7 over the sand.
+func TestASwimmerOutOfItsWaterStandsOnTheFloor(t *testing.T) {
+	w := roamWorld(t)
+	w.SetGround(beach{})
+	w.SetEnv(seaWater{})
+	shark := addNPC(w, 100, "mako shark", 2015, 1000, creatureModel, 0)
+	shark.Y, shark.SpawnY = 45, 45 // under seaWater's surface (50), over the bed at 40
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.spawnOnGroundLocked(shark) || !w.spawnInWaterLocked(shark) {
+		t.Fatalf("the shark: on the ground %v, spawned in the water %v; want a swimmer", w.spawnOnGroundLocked(shark), w.spawnInWaterLocked(shark))
+	}
+	w.groundNPCLocked(shark)
+	if shark.Y != 45 {
+		t.Fatalf("the control: in its water the shark is at %.1f, want its own height 45", shark.Y)
+	}
+	for x := float32(2014); x >= 1985; x-- { // up the beach, a unit a step
+		shark.X = x
+		w.groundNPCLocked(shark)
+	}
+	if shark.Y != 60 {
+		t.Fatalf("up on the land the shark is at %.1f, want the land's 60", shark.Y)
+	}
+	for x := float32(1986); x <= 1997; x++ { // and back down to the sand over the water
+		shark.X = x
+		w.groundNPCLocked(shark)
+	}
+	if shark.Y != beachFloor(1997) {
+		t.Errorf("on the sand at x 1997 the shark is at %.1f, want the sand's %.1f", shark.Y, beachFloor(1997))
+	}
+}

@@ -148,7 +148,7 @@ func (w *World) spawnOnGroundLocked(npc *NPC) bool {
 
 // groundNPCLocked sets an NPC that moved at the height it stands at now: on
 // the floor there if it spawned on the ground; one that spawned swimming
-// keeps its height, above the floor; one that stands on something the ground
+// keeps its height, above the floor, while it is in its water; one that stands on something the ground
 // leaves out keeps its spawn's height near its spawn and takes the terrain
 // once it has left it (a creature that never wanders off it: roam.go). It
 // reports a place the ground was asked for a floor and had none for it, its
@@ -170,7 +170,10 @@ func (w *World) groundNPCLocked(npc *NPC) (noFloor bool) {
 	}
 	if w.spawnInWaterLocked(npc) {
 		y, ok := w.floorOrBankLocked(npc.World, npc.X, npc.Y, npc.Z)
-		if ok && y > npc.Y {
+		// out of its water it stands on the floor: one a fight took up a bank kept the highest height it
+		// had climbed to, and hung in the air over the lower ground past it (Heirloom petition 4600,
+		// 2026-12-14, the Plane of Disease: "flying goo", a slime 18 over the floor)
+		if ok && (y > npc.Y || !w.npcInWaterLocked(npc)) {
 			npc.Y = y
 		}
 		return !ok

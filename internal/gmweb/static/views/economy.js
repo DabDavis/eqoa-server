@@ -152,6 +152,7 @@ export async function render(box, id) {
     tabsFor();
     const w = data.windows;
     const wealth = data.wealth;
+    const byAccount = wealth?.latest.accounts != null;
     const kpi = (label, value, sub, cls = '') => h('div', { class: 'kpi ' + cls }, h('div', { class: 'label' }, label),
       h('div', { class: 'value' }, value), sub ? h('div', { class: 'sub' }, sub) : null);
     const netCls = (n) => (n > 0 ? 'econ-up' : n < 0 ? 'econ-down' : '');
@@ -161,8 +162,9 @@ export async function render(box, id) {
       kpi('Net 30 days', signed(w['30d'].net), `${tunar(w['30d'].faucet)} made, ${tunar(w['30d'].sink)} spent`, netCls(w['30d'].net)),
       kpi('Moved between players, 7 days', tunar(w['7d'].transfer), 'trades, auction sales, duel wagers'),
       kpi('Money supply', wealth ? tunar(wealth.supply) : '—',
-        wealth?.week ? `${wealth.week.pct >= 0 ? '+' : ''}${wealth.week.pct}% since ${dayFmt(wealth.week.hour)}` : 'purses, banks, escrow, GMs\' too'),
-      kpi('Median character', wealth ? tunar(wealth.latest.median) : '—', wealth ? `${wealth.latest.characters} players' characters` : ''));
+        wealth?.week ? `${wealth.week.pct >= 0 ? '+' : ''}${wealth.week.pct}% since ${dayFmt(wealth.week.hour)}` : 'Includes GMs, escrow and pending mail'),
+      kpi(byAccount ? 'Median account' : 'Median character', wealth ? tunar(wealth.latest.median) : '—',
+        byAccount ? `${wealth.latest.accounts} player accounts` : wealth ? `${wealth.latest.characters} player characters` : ''));
 
     const callouts = h('ul', { class: 'econ-callouts' }, ...(data.callouts || []).map((c) => h('li', null, c)));
 
@@ -194,7 +196,8 @@ export async function render(box, id) {
       card('What it says', callouts.children.length ? callouts : empty('Nothing to say yet.')),
       rangeTabs,
       card('Tunar made and spent', flow),
-      h('div', { class: 'cols-2' }, card('Net: tunar the economy gained', net), card('Money supply', supply)),
+      h('div', { class: 'cols-2' }, card('Net: tunar the economy gained', net), card('Money supply', supply,
+        data.wealthSince ? h('span', { class: 'faint' }, 'Bank reporting changed on ' + dayFmt(data.wealthSince)) : null)),
       sourcesCard(w),
       h('div', { class: 'cols-2' }, topCard(data.top), wealthCard(wealth)));
   }
@@ -266,6 +269,7 @@ export async function render(box, id) {
   function wealthCard(wealth) {
     if (!wealth) return card('Wealth', empty('No snapshot yet: the first is taken within a minute of the server starting.'));
     const l = wealth.latest;
+    const byAccount = l.accounts != null;
     const players = l.purse + l.bank;
     const dl = h('dl', { class: 'kv' },
       h('dt', null, 'Measured'), h('dd', null, new Date(l.hour * 1000).toLocaleString()),
@@ -273,14 +277,16 @@ export async function render(box, id) {
       h('dt', null, 'Players: purses'), h('dd', null, full(l.purse)),
       h('dt', null, 'Players: banks'), h('dd', null, full(l.bank)),
       h('dt', null, 'Auction escrow'), h('dd', null, full(l.escrow)),
-      h('dt', null, 'GMs\' characters'), h('dd', null, full(l.staff), h('span', { class: 'faint' }, ' (left out of the spread)')),
+      h('dt', null, 'Pending mail'), h('dd', null, l.mail == null ? '—' : full(l.mail)),
+      h('dt', null, byAccount ? 'GM accounts' : 'GM characters'), h('dd', null, full(l.staff), h('span', { class: 'faint' }, ' (left out of the spread)')),
       h('dt', null, 'Median / p90 / p99'), h('dd', null, `${tunar(l.median)} / ${tunar(l.p90)} / ${tunar(l.p99)}`),
       h('dt', null, 'The 10 richest'), h('dd', null, `${tunar(l.top10)} (${players ? Math.round((l.top10 * 100) / players) : 0}% of players' tunar)`),
-      h('dt', null, 'Over 100k / 1M / 10M'), h('dd', null, `${l.over100k} / ${l.over1m} / ${l.over10m} of ${l.characters}`));
+      h('dt', null, 'Over 100k / 1M / 10M'), h('dd', null, `${l.over100k} / ${l.over1m} / ${l.over10m} of ${l.accounts ?? l.characters}`));
     const richest = h('table', { class: 'plain' },
-      h('thead', null, h('tr', null, h('th', null, 'Richest'), h('th', { class: 'num' }, 'Purse'), h('th', { class: 'num' }, 'Bank'), h('th', { class: 'num' }, 'Total'))),
+      h('thead', null, h('tr', null, h('th', null, byAccount ? 'Richest accounts' : 'Richest characters'), h('th', { class: 'num' }, byAccount ? 'Purses' : 'Purse'), h('th', { class: 'num' }, byAccount ? 'Banks' : 'Bank'), h('th', { class: 'num' }, 'Total'))),
       h('tbody', null, ...(l.top || []).slice(0, 10).map((t) => h('tr', null,
-        h('td', null, shard === 'here' ? h('a', { href: '#/characters/' + t.serverid }, t.name) : t.name, ' ', h('span', { class: 'faint' }, 'L' + t.level), t.staff ? h('span', { class: 'badge' }, 'GM') : null),
+        h('td', null, shard === 'here' ? h('a', { href: byAccount ? '#/accounts/' + t.accountid : '#/characters/' + t.serverid }, t.name) : t.name,
+          byAccount ? null : h('span', { class: 'faint' }, ' L' + t.level), t.staff ? h('span', { class: 'badge' }, 'GM') : null),
         h('td', { class: 'num' }, tunar(t.purse)), h('td', { class: 'num' }, tunar(t.bank)), h('td', { class: 'num' }, tunar(t.total))))));
     return card('Wealth', h('div', { class: 'stack' }, dl, h('div', { class: 'table-scroll' }, richest)));
   }

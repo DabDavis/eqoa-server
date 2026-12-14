@@ -29,7 +29,8 @@ func (s *Server) registerEconomyOps() {
 			"transfers move it between characters (trades, auction sales, duel wagers). Returns: windows today (UTC), 7d " +
 			"and 30d with each source's amount, count and share; hourly (48 h) and daily (days, default 30) series of " +
 			"faucets, sinks, transfers, net and the money supply; the latest wealth snapshot (purses, banks, auction " +
-			"escrow, GMs' characters apart, median, p90, p99, how many hold over 100k/1M/10M, the richest twenty) with " +
+			"escrow, pending mail, GMs apart, median, p90, p99, how many hold over 100k/1M/10M, the richest twenty " +
+			"accounts on shared-bank shards or characters otherwise) with " +
 			"its change over a day and a week; today's and the week's top earners, spenders and traders; and callouts, " +
 			"plain-language lines saying what matters. shard \"other\" reads the other shard's ledger when this panel " +
 			"names its database (gm.economy_other_db).",
@@ -212,6 +213,16 @@ func (s *Server) economyReport(shard string, days int, now time.Time) (map[strin
 	if err != nil {
 		return nil, err
 	}
+	// Do not graph a bank accounting change as a windfall. Keep the ledger
+	// intact and show supply only for the current uninterrupted series.
+	// Read the mode from the snapshots, not this panel's shard settings.
+	for i := len(snaps) - 1; i > 0; i-- {
+		if (snaps[i].Accounts != nil) != (snaps[i-1].Accounts != nil) {
+			snaps = snaps[i:]
+			out["wealthSince"] = snaps[0].Hour
+			break
+		}
+	}
 	supplyAt := func(from, until int64) (*int64, *int64) {
 		var last *database.TunarWealth
 		for i := range snaps {
@@ -258,9 +269,6 @@ func (s *Server) economyReport(shard string, days int, now time.Time) (map[strin
 				if snaps[i].Hour <= latest.Hour-secs {
 					best = &snaps[i]
 				}
-			}
-			if best == nil && snaps[0].Hour < latest.Hour {
-				best = &snaps[0] // the oldest there is, when younger than asked
 			}
 			return best
 		}
@@ -474,9 +482,13 @@ func economyCallouts(today, week economyWindow, first int64, now time.Time, late
 		} else {
 			out = append(out, fmt.Sprintf("Money supply: %s held (players' %s).", tunarWords(latest.Supply()), tunarWords(latest.PlayerSupply())))
 		}
-		if ps := latest.Purse + latest.Bank; ps > 0 && latest.Characters >= 20 {
-			out = append(out, fmt.Sprintf("The 10 richest players hold %.0f%% of the players' tunar; the median character holds %s, %d hold over 1M.",
-				pct(latest.Top10, ps), tunarWords(latest.Median), latest.Over1M))
+		count, unit := latest.Characters, "character"
+		if latest.Accounts != nil {
+			count, unit = *latest.Accounts, "account"
+		}
+		if ps := latest.Purse + latest.Bank; ps > 0 && count >= 20 {
+			out = append(out, fmt.Sprintf("The 10 richest %ss hold %.0f%% of players' purses and banks. The median %s holds %s, %d hold over 1M.",
+				unit, pct(latest.Top10, ps), unit, tunarWords(latest.Median), latest.Over1M))
 		}
 	}
 	if list, ok := top["earners"].([]economyChar); ok && len(list) > 0 {

@@ -70,6 +70,7 @@ func (s *InventoryStore) GetNPCItems(npcID int) ([]CharInventoryEntry, error) {
 		if err != nil {
 			return nil, err
 		}
+		s.db.bindSpell(&e.Pattern)
 		items = append(items, e)
 	}
 	return items, rows.Err()
@@ -78,18 +79,19 @@ func (s *InventoryStore) GetNPCItems(npcID int) ([]CharInventoryEntry, error) {
 // GetCharItem returns one of a character's item rows with its pattern: one in its
 // pack or its bank, never one kept for a larger client (itemlists.go).
 func (s *InventoryStore) GetCharItem(serverID uint32, itemID int) (CharInventoryEntry, error) {
+	held, args := s.db.accessibleItems("c.", serverID)
 	row := s.db.QueryRow(`
 		SELECT c.itemid, c.stackleft, c.remainHP, c.remaincharge, c.equiploc, c.location, c.listnumber,
 		`+itemPatternColumns+`
 		FROM charinventory c
 		JOIN itempattern p ON c.patternid = p.patternid
-		WHERE c.itemid = ? AND `+heldOfC(serverID)+`
-	`, append([]any{itemID}, heldArgsOf(serverID)...)...)
+		WHERE c.itemid = ? AND `+held, append([]any{itemID}, args...)...)
 	e, err := scanItemRow(row.Scan)
 	if err == sql.ErrNoRows {
 		return e, fmt.Errorf("character %d has no item %d", serverID, itemID)
 	}
 	if err == nil {
+		s.db.bindSpell(&e.Pattern)
 		s.db.ViewPattern(serverID, &e.Pattern) // heirlooms.go: the character's own view
 		e.AuraTag = InstanceTag(e.ItemID)      // the copy's own tag (instanceaura.go)
 	}
@@ -122,9 +124,10 @@ func addCharItem(exec func(string, ...any) (sql.Result, error), serverID uint32,
 // like every change here to a row in the pack or the bank, never to one kept
 // for a larger client (itemlists.go): that is an error, as a row not there is.
 func (s *InventoryStore) SetItemStack(serverID uint32, itemID, stack int) error {
+	held, args := s.db.accessibleItems("", serverID)
 	return s.execOne(`UPDATE charinventory SET stackleft = ?, remaincharge =
 		CASE WHEN patternid = ? AND stackleft = 2 AND ? = 1 THEN remaincharge % 10 ELSE remaincharge END
-		WHERE itemid = ? AND `+heldOf(serverID), append([]any{stack, DrunkUncleProtection, stack, itemID}, heldArgsOf(serverID)...)...)
+		WHERE itemid = ? AND `+held, append([]any{stack, DrunkUncleProtection, stack, itemID}, args...)...)
 }
 
 // ItemCharges is how many uses a new one of the item holds (itemeffect.charges),
@@ -157,8 +160,9 @@ func (s *InventoryStore) SetItemRemainHP(serverID uint32, itemID, hp int) error 
 
 // DeleteCharItem removes a row (sold, or the last of a stack moved).
 func (s *InventoryStore) DeleteCharItem(serverID uint32, itemID int) error {
-	if err := s.execOne(`DELETE FROM charinventory WHERE itemid = ? AND `+heldOf(serverID),
-		append([]any{itemID}, heldArgsOf(serverID)...)...); err != nil {
+	held, args := s.db.accessibleItems("", serverID)
+	if err := s.execOne(`DELETE FROM charinventory WHERE itemid = ? AND `+held,
+		append([]any{itemID}, args...)...); err != nil {
 		return err
 	}
 	return s.dropQuickSlot(serverID, itemID)
@@ -173,12 +177,13 @@ func (s *InventoryStore) DeleteCharItem(serverID uint32, itemID int) error {
 // of the account's (accountbank.go).
 func (s *InventoryStore) MoveCharItem(serverID uint32, itemID, location int) error {
 	next, nargs := nextListSQL(serverID, location)
+	held, hargs := s.db.accessibleItems("", serverID)
 	args := append([]any{location, serverID}, nargs...)
-	args = append(append(args, itemID), heldArgsOf(serverID)...)
+	args = append(append(args, itemID), hargs...)
 	if err := s.execOne(`
 		UPDATE charinventory SET location = ?, equiploc = -1, serverid = ?,
 			listnumber = `+next+`
-		WHERE itemid = ? AND `+heldOf(serverID), args...); err != nil {
+		WHERE itemid = ? AND `+held, args...); err != nil {
 		return err
 	}
 	return s.dropQuickSlot(serverID, itemID)

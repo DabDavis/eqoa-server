@@ -22,6 +22,8 @@ type SQLiteDB struct {
 	path string
 	// view is the characters' view of item records (heirlooms.go)
 	view atomic.Pointer[PatternView]
+	// Character-bound spell scrolls, replaced on quest publication.
+	personalSpells atomic.Pointer[personalSpellSet]
 	// writers is its PRAGMA data_version as last asked (invversion.go)
 	writers otherWriters
 	// reader is the long reads' own read-only pool (reader.go)

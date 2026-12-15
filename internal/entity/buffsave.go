@@ -183,6 +183,24 @@ func (w *World) RestoreEffects(sess *session.Session, rows []database.BuffRow, n
 			ae.scaleWereForm(p.Level) // its stats by the level; a form kept before as full figures (werescale.go)
 		}
 		p.Effects = append(p.Effects, ae)
+		// New casts already put weaker ticks before stronger ones. A legacy
+		// save can have Faithful first and a weaker target tick after it.
+		// Process the held tick first so it cannot also fire on the pulse
+		// that spends the winner's last tick and clears its NextTick.
+		if ae.HoTSlot == hotTargetSlot && ae.HPTick > 0 {
+			j := len(p.Effects) - 1
+			for i := j - 1; i >= 0; i-- {
+				prev := p.Effects[i]
+				if prev.HoTSlot != hotTargetSlot || prev.HPTick <= 0 {
+					continue
+				}
+				if prev.HPTick <= ae.HPTick {
+					break
+				}
+				p.Effects[i], p.Effects[j] = ae, prev
+				j = i
+			}
+		}
 		if ae.Name != "" && len(p.Buffs) < MaxEffects {
 			p.Buffs = append(p.Buffs, BuffSlot{Icon: ae.Icon, Name: ae.Name})
 		}
@@ -237,6 +255,11 @@ func effectFromRow(r database.BuffRow, now time.Time) *ActiveEffect {
 		if sm.PowerCap != nil {
 			ae.PowerCap, ae.PowerCapped = *sm.PowerCap, true
 		}
+	}
+	// Old saves used the spell ID as a private slot. The player and pet
+	// restore paths share this decoder. Keep the remaining tick schedule.
+	if ae.SpellID == faithfulHealingID && ae.HPTick > 0 && (ae.HoTSlot == faithfulHealingID || ae.HoTSlot == 0) {
+		ae.HoTSlot = hotTargetSlot
 	}
 	return ae
 }

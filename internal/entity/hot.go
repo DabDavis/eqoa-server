@@ -48,14 +48,16 @@ import "time"
 // again at the regular tick for whatever of its time is left. It is kept over a
 // logout and a restart as any effect (buffsave.go: its slot with it).
 
-// hotOwnSlots are the heals over time that tick in a slot of their own, beside every other heal over time on the
-// bearer and never held under a stronger one (the owner, 2026-11-28: "elder, faithful, bard heals should stack", then
-// "savage heal should stack also with other HoT"): the cleric's Faithful Healing, the shaman's Savage Healing, and the
-// bard's heal songs, which share one bard slot (a higher Hymn or Celebration still takes a lower's place, as one
-// line). Tribal Ward's heal, the shaman's Elder mastery, is set off by a hit and has its proc's own slot
-// (workbookmore.go's procHoTSlot). A slot here is clear of the workbook's stack types (1-4) and of every proc's.
+// Faithful Healing follows the normal target rule (owner, 2026-12-15).
+// It can tick alongside a Bard song and Elder's Tribal Ward because those
+// have their own slots (the latter via procHoTSlot). Savage Healing also
+// keeps its own slot. The Bard songs compete with one another.
+const (
+	faithfulHealingID = 701138
+	hotTargetSlot     = 1
+)
+
 var hotOwnSlots = map[int]int{
-	701138: 701138, // Faithful Healing (cleric 60)
 	700643: 700643, // Savage Healing (shaman 49)
 	// the bard's heal songs, one slot
 	144: hotBardSlot, 700034: hotBardSlot, // Celebration / Hymn of Vigor
@@ -89,12 +91,18 @@ func hotSlot(s *CastSpell) int {
 // activeHoT is the player's heal over time of that slot with the most each
 // tick that is still ticking, nil when none is.
 func activeHoT(p *Player, slot int, now time.Time) *ActiveEffect {
+	return strongestHoT(p.Effects, slot, now)
+}
+
+// A legacy save can contain tied target heals in formerly distinct slots.
+// Prefer the last of those as when an equal cast replaces the previous one.
+func strongestHoT(effects []*ActiveEffect, slot int, now time.Time) *ActiveEffect {
 	var best *ActiveEffect
-	for _, e := range p.Effects {
+	for _, e := range effects {
 		if e.HPTick <= 0 || e.NextTick.IsZero() || !now.Before(e.Until) || e.HoTSlot != slot {
 			continue
 		}
-		if best == nil || e.HPTick > best.HPTick {
+		if best == nil || e.HPTick > best.HPTick || slot == hotTargetSlot && e.HPTick == best.HPTick {
 			best = e
 		}
 	}
@@ -177,8 +185,17 @@ func hotHeldLocked(t *Player, ae *ActiveEffect, now time.Time) bool {
 	if ae.HPTick <= 0 || ae.PowerTick != 0 {
 		return false
 	}
-	best := activeHoT(t, ae.HoTSlot, now)
-	return best != nil && best != ae && best.HPTick > ae.HPTick
+	// A counted final tick still runs when effectSystem is a frame late.
+	// Compare the target heals at the scheduled pulse, before it expired.
+	if ae.HoTSlot == hotTargetSlot && ae.NextTick.Before(now) {
+		now = ae.NextTick
+	}
+	return heldByHoT(ae, activeHoT(t, ae.HoTSlot, now))
+}
+
+func heldByHoT(ae, best *ActiveEffect) bool {
+	return best != nil && best != ae && (best.HPTick > ae.HPTick ||
+		ae.HoTSlot == hotTargetSlot && best.HPTick == ae.HPTick)
 }
 
 // nextRegularTick is the first regular tick after now, for an effect whose
@@ -233,16 +250,7 @@ func (w *World) advanceTickLocked(ae *ActiveEffect, now time.Time) {
 // activeNPCHoT is activeHoT for a pet's (or a merc's) effects: its heal over
 // time of that slot with the most each tick that is still ticking.
 func activeNPCHoT(n *NPC, slot int, now time.Time) *ActiveEffect {
-	var best *ActiveEffect
-	for _, e := range n.Effects {
-		if e.HPTick <= 0 || e.NextTick.IsZero() || !now.Before(e.Until) || e.HoTSlot != slot {
-			continue
-		}
-		if best == nil || e.HPTick > best.HPTick {
-			best = e
-		}
-	}
-	return best
+	return strongestHoT(n.Effects, slot, now)
 }
 
 // npcHoTHeld is hotHeldLocked for a pet's or a merc's heal over time: a
@@ -251,8 +259,7 @@ func npcHoTHeld(n *NPC, ae *ActiveEffect, now time.Time) bool {
 	if ae.HPTick <= 0 || ae.PowerTick != 0 {
 		return false
 	}
-	best := activeNPCHoT(n, ae.HoTSlot, now)
-	return best != nil && best != ae && best.HPTick > ae.HPTick
+	return heldByHoT(ae, activeNPCHoT(n, ae.HoTSlot, now))
 }
 
 // placePetHoTLocked is placeHoTLocked for a pet (Heirloom petitions 2496 and 2499, 2026-11-20: a druid's Celestial

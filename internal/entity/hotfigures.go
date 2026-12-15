@@ -160,7 +160,7 @@ func (w *World) tellPlayerStatHoTLocked(p *Player) {
 // mealHoT is what a player's meal and drink add to a regen tick in hit points
 // (their Mods.HoT above nothing; statHoT leaves them out).
 func mealHoT(effects []*ActiveEffect) (n int) {
-	for _, ae := range withoutWaiting(effects) { // buffwait.go
+	for _, ae := range effects {
 		if ae != nil && ae.Mods.HoT > 0 && (ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID) {
 			n += ae.Mods.HoT
 		}

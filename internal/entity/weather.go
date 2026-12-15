@@ -167,6 +167,9 @@ func (w *World) tellZonesLocked(world int, zones []weather.Zone, text string) {
 // zones and its end.
 func (w *World) CallWeather(world int, x, z float32, where weather.Where, kind weather.Kind, strength float64, minutes int,
 	text, by string, run int) ([]weather.Zone, time.Time, int, error) {
+	if err := database.CheckGMText(text); err != nil {
+		return nil, time.Time{}, 0, err
+	}
 	if w.Weather == nil {
 		return nil, time.Time{}, 0, fmt.Errorf("the regional weather is off (world.weather)")
 	}

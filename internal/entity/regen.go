@@ -78,7 +78,9 @@ func (p *Player) HoTShown() int { return p.HoTNow() + p.effectHealsATick() }
 func (p *Player) effectHealsATick() int {
 	n := 0
 	for _, e := range p.Effects {
-		if e.HPTick > 0 {
+		// Expired effects are removed by the world. Use its current list
+		// without consulting wall time (also during a snapshot or replay).
+		if e.HPTick > 0 && !e.NextTick.IsZero() && !e.NextTick.After(e.Until) && !hotHeldLocked(p, e, time.Time{}) {
 			n += e.HPTick
 		}
 	}

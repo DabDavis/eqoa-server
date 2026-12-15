@@ -743,7 +743,7 @@ func TestHoTShownCountsHealTicks(t *testing.T) {
 	}
 	now := time.Now()
 	p.Effects = []*ActiveEffect{
-		{SpellID: 700046, Name: "Celebration of Health", HPTick: 176, Until: now.Add(time.Minute)},
+		{SpellID: 700046, Name: "Celebration of Health", HPTick: 176, NextTick: now.Add(effectTick), Until: now.Add(time.Minute)},
 		{SpellID: 9002, Name: "Poison", HPTick: -30, Until: now.Add(time.Minute)},
 	}
 	if got := read(); got != int32(plain+176) {

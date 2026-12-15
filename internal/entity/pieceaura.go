@@ -414,15 +414,19 @@ func (w *World) PieceAurasOf(p *Player) *PieceAuras {
 	}
 	k := database.CharAuraKey{CharID: p.CharServerID}
 	out := w.pieceAuras(&p.WornPieces, &p.WornItems, p.WornMask, p.ShownHiddenParts(), w.charAuras(k), w.charSecondAuras(k))
-	return w.illusionIcing(p, out)
+	return w.illusionAuras(p, out)
 }
 
-// illusionIcing is a's auras with the body's in an icing (database.AuraIcing)
+// illusionAuras is a's auras with the body's in an icing (database.AuraIcing)
 // while p's body shown is the toy illusion of an item whose itemaura is one
 // (the Gingerbread Man: its white eyes, smile and buttons on the clay golem),
 // in place of whatever body aura p has: the icing belongs to the illusion's
-// body, and goes with it. a itself otherwise (nil stays nil).
-func (w *World) illusionIcing(p *Player, a *PieceAuras) *PieceAuras {
+// body, and goes with it. One whose itemaura is a hat (database.AuraHat) wears
+// it as a worn hat is (AuraHelmHat), in place of any hat p has, whatever p
+// hides: Santa's Elf's green and red Santa Hat (the owner, 2026-12-15: "the
+// santas elf illusion should wear the green and red hat"), in the outfit's helm
+// and helm trim colours. a itself otherwise (nil stays nil).
+func (w *World) illusionAuras(p *Player, a *PieceAuras) *PieceAuras {
 	pid, ok := p.shownOutfitItem()
 	if !ok {
 		return a
@@ -431,15 +435,19 @@ func (w *World) illusionIcing(p *Player, a *PieceAuras) *PieceAuras {
 	if m == nil {
 		return a
 	}
-	ice, ok := (*m)[pid]
-	if !ok || ice.Kind != database.AuraIcing {
+	look, ok := (*m)[pid]
+	if !ok || look.Kind != database.AuraIcing && look.Kind != database.AuraHat {
 		return a
 	}
 	var out PieceAuras
 	if a != nil {
 		out = *a
 	}
-	out[AuraBody] = ice
+	if look.Kind == database.AuraHat {
+		out[AuraHelmHat] = look
+	} else {
+		out[AuraBody] = look
+	}
 	return &out
 }
 

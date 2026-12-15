@@ -77,7 +77,7 @@ func (w *World) tellNPCHoTLocked(npc *NPC, ae *ActiveEffect, n int) {
 // figures), else another's (0).
 func statHoT(effects []*ActiveEffect, owner EntityID) (n int, kind numberKind) {
 	own, first := true, true
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if ae == nil || ae.Mods.HoT <= 0 || ae.Food != nil || ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID {
 			continue
 		}
@@ -108,7 +108,7 @@ type statHoTPart struct {
 func statHoTParts(effects []*ActiveEffect, skip EntityID) []statHoTPart {
 	var parts []statHoTPart
 next:
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if ae == nil || ae.Mods.HoT <= 0 || ae.Food != nil || ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID || ae.Caster == skip {
 			continue
 		}
@@ -160,7 +160,7 @@ func (w *World) tellPlayerStatHoTLocked(p *Player) {
 // mealHoT is what a player's meal and drink add to a regen tick in hit points
 // (their Mods.HoT above nothing; statHoT leaves them out).
 func mealHoT(effects []*ActiveEffect) (n int) {
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if ae != nil && ae.Mods.HoT > 0 && (ae.SpellID == FoodEffectID || ae.SpellID == DrinkEffectID) {
 			n += ae.Mods.HoT
 		}

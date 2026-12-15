@@ -37,7 +37,8 @@ import (
 //   - The clarity line (clarityFamily: Breeze, Intuition, Clarity, Lucidity,
 //     Tranquility, Empathy and the group's Empathic ...) is one at a time on a
 //     player in each of its two slots (claritySlot), the most power a tick
-//     winning, as heals over time are (hot.go): a weaker one does nothing, a
+//     winning, as heals over time are (hot.go): a weaker one does nothing (one
+//     that outlasts the stronger waits for it to end: buffwait.go), a
 //     stronger or equal one replaces the other and keeps its tick (no tick at
 //     once). The slots are the single target's ranks and the Empathy CM's
 //     forms (Empathy, Empathic ...): the players' Ability Stacking Guide's
@@ -180,14 +181,18 @@ func (w *World) placeClarityLocked(caster *Player, casterSess *session.Session, 
 	}
 	var old *ActiveEffect
 	for _, e := range t.Effects {
-		if e.SpellID != ae.SpellID && !empathyStacksWith(ae.SpellID, e.SpellID) &&
-			e.PowerTick > 0 && clarityFamily(e.Name) && claritySlot(e.Name) == claritySlot(ae.Name) &&
-			now.Before(e.Until) {
-			old = e
-			break
+		if clarityRivals(e, ae) && now.Before(e.Until) && (old == nil || e.PowerTick > old.PowerTick) {
+			old = e // the strongest: a weaker one may wait under it (buffwait.go)
 		}
 	}
 	if old == nil {
+		return true
+	}
+	if ae.PowerTick < old.PowerTick && ae.HPTick == 0 && ae.outlasts(old) { // on, and waiting (buffwait.go)
+		log.Printf("Cast: %s's %q waits on %s under %q", caster.Name, ae.Name, t.Name, old.Name)
+		if casterSess != nil {
+			w.sendColoredLocked(casterSess, fmt.Sprintf(lineWaits, ae.Name, old.Name), lineWaitsRGB)
+		}
 		return true
 	}
 	if ae.PowerTick < old.PowerTick {
@@ -204,7 +209,11 @@ func (w *World) placeClarityLocked(caster *Player, casterSess *session.Session, 
 		next = w.nextRegularTick(now, now)
 	}
 	ae.NextTick = next
-	w.removeEffectLocked(t, old.SpellID)
+	for _, e := range append([]*ActiveEffect(nil), t.Effects...) {
+		if clarityRivals(e, ae) && (e.PowerTick == ae.PowerTick || !e.outlasts(ae)) {
+			w.removeEffectLocked(t, e.SpellID) // a weaker one with longer left stays, waiting (buffwait.go)
+		}
+	}
 	return true
 }
 

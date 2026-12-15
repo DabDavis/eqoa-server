@@ -1677,7 +1677,7 @@ func (n *NPC) creatureDefence(attackerLevel int) float64 {
 // creature's are creatureMods.
 func (n *NPC) effectMods() StatMods {
 	var m StatMods
-	for _, e := range n.Effects {
+	for _, e := range withoutWaiting(n.Effects) { // buffwait.go
 		m.sum(e.Mods)
 	}
 	return m
@@ -1871,7 +1871,7 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 // player's (MaxHPNow).
 func (n *NPC) effectsMaxHP() int {
 	add := 0
-	for _, ae := range n.Effects {
+	for _, ae := range withoutWaiting(n.Effects) { // buffwait.go
 		add += ae.Mods.MaxHP + ae.Mods.HPFactor*n.Level
 	}
 	return add
@@ -1910,7 +1910,7 @@ func (n *NPC) dropEffectMaxHP() {
 // and Minor Blessing, its Ice and Lightning Ward, had all stayed on it).
 func putOnPetLocked(pet *NPC, spell *CastSpell, ae *ActiveEffect) (over *ActiveEffect) {
 	ae.Line, ae.Rank = EffectLine(spell), lineRank(spell)
-	if e := lineVerdict(pet.Effects, ae); e != nil {
+	if e := lineVerdict(pet.Effects, ae); e != nil && !mayGoUnder(pet.Effects, ae) { // one that outlasts it waits under it (buffwait.go)
 		return e // as on a player (buffline.go): a higher rank, a nested line that covers it
 	}
 	drop := lineDrops(pet.Effects, ae)

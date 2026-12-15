@@ -566,6 +566,14 @@ type WorkPost struct {
 // line as who's row change (revertible in the panel). It returns the entry
 // as it is now and the line's id (0 when nothing changed).
 func (db *SQLiteDB) PostWork(p WorkPost, who GMEdit) (WorkEntry, int64, error) {
+	// Existing entries can still be updated without reposting their history.
+	for _, field := range []*string{p.Title, p.Touches, p.Owner, p.Details, &p.Note, p.Result, p.Next, p.WaitingOn, p.BasisRef} {
+		if field != nil {
+			if err := CheckGMText(*field); err != nil {
+				return WorkEntry{}, 0, err
+			}
+		}
+	}
 	by := workBy(who)
 	now := time.Now()
 	stamp := workStamp(now)
@@ -832,6 +840,9 @@ func scanWorkOverview(r *sql.Row) (WorkOverview, error) {
 // *WorkConflict). The change is who's row change in gm_audit, revertible. It
 // returns the overview and the line's id (0 when the text was the same).
 func (db *SQLiteDB) SetWorkOverview(text string, version int64, who GMEdit) (WorkOverview, int64, error) {
+	if err := CheckGMText(text); err != nil {
+		return WorkOverview{}, 0, err
+	}
 	text = workText(text)
 	if workRunes(text) > WorkMaxOverview {
 		return WorkOverview{}, 0, fmt.Errorf("the overview is %d characters: %d at most (the entries hold the work itself)",

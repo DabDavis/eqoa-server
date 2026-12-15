@@ -459,6 +459,10 @@ func (h *ChatHandler) gmCommand(sess *session.Session, gm *entity.Player, req gm
 		}
 	case gmSubBroadcast:
 		text := strings.TrimSpace(consoleLine(req.Text, chatLineMost))
+		if err := database.CheckGMText(text); err != nil {
+			h.gmReply(sess, err.Error())
+			return
+		}
 		if text == "" {
 			return
 		}

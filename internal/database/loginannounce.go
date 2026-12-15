@@ -60,6 +60,9 @@ func (db *SQLiteDB) LoginAnnounce() (LoginAnnounce, error) {
 // for). It returns the announcement it replaced. Setting what is there
 // already, or clearing none, writes nothing.
 func (db *SQLiteDB) SetLoginAnnounceAudited(text string, who GMEdit, detail string) (LoginAnnounce, error) {
+	if err := CheckGMText(text); err != nil {
+		return LoginAnnounce{}, err
+	}
 	if _, err := db.Exec(GMAuditSchema); err != nil {
 		return LoginAnnounce{}, err
 	}

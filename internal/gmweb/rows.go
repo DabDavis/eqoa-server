@@ -11,7 +11,26 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/eqoa/server/internal/database"
 )
+
+// The generic editor can also publish GM text. Check only columns being
+// written so a status change doesn't revalidate old messages.
+func checkGMColumns(table string, values map[string]any) error {
+	switch table {
+	case "petitions", "loginannounce", "workboard", "workboard_overview", "gmboard":
+		for col, value := range values {
+			if table != "workboard" && col != "text" {
+				continue
+			}
+			if err := database.CheckGMText(fmt.Sprint(fromSQL(value))); err != nil {
+				return badRequest("%v", err)
+			}
+		}
+	}
+	return nil
+}
 
 // The generic editor: any row of any table, read, added, changed or removed,
 // each change audited (audit.go) and applied to the running game where the
@@ -785,6 +804,9 @@ func (s *Server) insertRow(a *actor, t *Table, values map[string]any, o writeOpt
 	if err := roleRow(a, t.Name, "insert", vals); err != nil {
 		return nil, err
 	}
+	if err := checkGMColumns(t.Name, vals); err != nil {
+		return nil, err
+	}
 	if err := checkRow(t.Name, vals); err != nil {
 		return nil, err
 	}
@@ -911,6 +933,9 @@ func (s *Server) updateRow(a *actor, t *Table, key, values, base map[string]any,
 	}
 	// below a GM, what is written is what its roles allow (a revert's too)
 	if err := roleRow(a, t.Name, "update", set); err != nil {
+		return nil, err
+	}
+	if err := checkGMColumns(t.Name, set); err != nil {
 		return nil, err
 	}
 	if err := checkRow(t.Name, after); err != nil {

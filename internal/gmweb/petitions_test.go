@@ -50,6 +50,25 @@ func TestPetitionsInThePanel(t *testing.T) {
 		t.Errorf("counts %v", counts)
 	}
 
+	for _, draft := range []map[string]any{
+		{"id": 1001, "text": "Checked the EQOA-Emu project."},
+		{"id": 1001, "text": "Checked.", "signed": "Sand Storm"},
+	} {
+		code, out = gm.op("petition_answer", draft)
+		if code != 400 || out["audit"] != nil || out["told"] != nil {
+			t.Fatalf("blocked answer: %d %v", code, out)
+		}
+	}
+	if code, out := gm.op("update_row", map[string]any{"table": "petitions", "key": map[string]any{"id": 1001},
+		"values": map[string]any{"text": "GM: EQOA Emu"}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "blocked source") {
+		t.Fatalf("blocked table edit: %d %v", code, out)
+	}
+	if code, out := gm.op("broadcast", map[string]any{"text": "See Sand-Storm"}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "blocked source") {
+		t.Fatalf("blocked broadcast: %d %v", code, out)
+	}
+	if got, ok, err := f.db.PetitionByID(p.ID); err != nil || !ok || got.Text != p.Text || got.Waiting != p.Waiting || got.Unread != p.Unread || got.Answered != "" {
+		t.Fatalf("blocked answer changed the ticket: %+v %v", got, err)
+	}
 	code, out = gm.op("petition_answer", map[string]any{"id": 1001, "text": "Moved you to Freeport.", "signed": "GM Jib"})
 	if code != 200 || out["audit"] == nil || out["told"] != false {
 		t.Fatalf("petition_answer: %d %v", code, out)

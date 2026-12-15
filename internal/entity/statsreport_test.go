@@ -27,7 +27,7 @@ func TestStatsReport(t *testing.T) {
 	p.Mods.HoT = 4 // a meal
 	p.Effects = []*ActiveEffect{
 		{SpellID: 9000, Name: "Invisibility", Invis: true, Until: now.Add(90 * time.Second)},
-		{SpellID: 9001, Name: "Healing", HPTick: 20, Until: now.Add(24 * time.Second)},
+		{SpellID: 9001, Name: "Healing", HPTick: 20, NextTick: now.Add(effectTick), Until: now.Add(24 * time.Second)},
 	}
 	w.Players[p.ServerID] = p
 	sess.SetECSEntity(p)

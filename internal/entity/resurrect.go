@@ -70,7 +70,9 @@ import (
 //     which it is on a PS2 and on vanilla alike. A line in the chat says it in
 //     full with the share it gives back, and the caster is told which kind it
 //     offered;
-//   - its Yes in its time (TakeRezReturn) takes the spell's share of the
+//   - if the raid refuses a return, the offer closes but the original
+//     chance and debt remain for another attempt, including on a self rez;
+//   - otherwise its Yes in its time (TakeRezReturn) takes the spell's share of the
 //     chance off the debt, at most what is still owed, judged as the offer was
 //     made (a chance whose 30 minutes ran out while the box was up still
 //     counts), and spends the chance: 0x00D9 with the new debt and a line to
@@ -732,7 +734,7 @@ func (w *World) ReshowRezChoice(sess *session.Session, box uint32, now time.Time
 // given; 255 its box closed, the chance kept (RezChoiceDeclined), or no answer
 // when CLIENT closed it as it came (RezChoiceMenuUp: the player told once, to
 // be asked again). A question no longer waiting does nothing, and its player
-// is told so. A raid's seat refused leaves it where it stands, its share given.
+// is told so. A refused raid return keeps the chance for a new attempt.
 func (w *World) TakeRezChoice(sess *session.Session, box uint32, option byte, now time.Time) (world uint8, x, y, z float32, did RezChoice) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -764,7 +766,10 @@ func (w *World) TakeRezChoice(sess *session.Session, box uint32, option byte, no
 		return 0, 0, 0, 0, RezChoiceNone
 	}
 	p.RezReturn = RezReturn{}
-	back := option == 0 && w.reserveRaidReturnLocked(sess, p, r.World, r.Instance)
+	back := option == 0
+	if back && !w.reserveRaidReturnLocked(sess, p, r.World, r.Instance) {
+		return 0, 0, 0, 0, RezChoiceNone
+	}
 	w.rezGiveLocked(p, p.Name, p.ServerID, r.Spell, r.Pct, r.At)
 	if !back {
 		log.Printf("Rez: %s answers its own %q: stays", p.Name, r.Spell)
@@ -846,7 +851,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 // the offer leads, the player brought back to life there first when it lies
 // dead (the same HP and power as a respawn). ok is false with no
 // offer, a No, or nowhere to go: a Yes to stay where it stands, or a raid's
-// seat refused (its share given all the same).
+// seat refused (the original chance kept for a retry).
 func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (world uint8, x, y, z float32, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -879,7 +884,7 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 	world, x, y, z = w.rezPlaceLocked(p, r)
 	move := r.Kind != RezStay || p.respawnPending() // one dead with nowhere to go rises where it lies
 	if move && !w.reserveRaidReturnLocked(sess, p, world, r.Instance) {
-		move = false
+		return 0, 0, 0, 0, false
 	}
 	w.rezGiveLocked(p, r.Caster, r.CasterID, r.Spell, r.Pct, at)
 	if !move {

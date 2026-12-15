@@ -504,6 +504,9 @@ func (db *SQLiteDB) AnswerPetition(id int64, signed, text string, who GMEdit, no
 	if n := utf8.RuneCountInString(signed); n > PetitionMaxSigned {
 		return Petition{}, 0, fmt.Errorf("the name it is signed with is %d characters: %d at most", n, PetitionMaxSigned)
 	}
+	if err := CheckGMText(signed + ": " + text); err != nil {
+		return Petition{}, 0, err
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		return Petition{}, 0, err

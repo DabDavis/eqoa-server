@@ -43,13 +43,16 @@ func SessionOfCharacter(gw *entity.World, sm *session.Manager, serverID uint32) 
 // GMLine sends one line to a player's chat window in the colour given, as a
 // GM's words to that player.
 func GMLine(sess *session.Session, text string, rgb [3]byte) {
+	if database.CheckGMText(text) != nil {
+		return
+	}
 	SendColoredChat(sess, text, rgb[0], rgb[1], rgb[2])
 }
 
 // Broadcast sends one line to every player in the world, in the colour given,
 // and returns how many it went to.
 func Broadcast(sm *session.Manager, text string, rgb [3]byte) int {
-	if sm == nil {
+	if sm == nil || database.CheckGMText(text) != nil {
 		return 0
 	}
 	var to []*session.Session
@@ -64,7 +67,7 @@ func Broadcast(sm *session.Manager, text string, rgb [3]byte) int {
 		return true
 	})
 	for _, sess := range to {
-		GMLine(sess, text, rgb)
+		SendColoredChat(sess, text, rgb[0], rgb[1], rgb[2])
 	}
 	log.Printf("GM broadcast to %d players: %s", len(to), text)
 	return len(to)

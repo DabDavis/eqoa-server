@@ -124,6 +124,9 @@ func (db *SQLiteDB) PostBoardMessage(p BoardPost, who GMEdit) (BoardMessage, int
 		return BoardMessage{}, 0, fmt.Errorf("%q is not a board's name", p.Board)
 	}
 	text := workText(p.Text)
+	if err := CheckGMText(text); err != nil {
+		return BoardMessage{}, 0, err
+	}
 	if strings.TrimSpace(text) == "" {
 		return BoardMessage{}, 0, errors.New("a message needs its text")
 	}

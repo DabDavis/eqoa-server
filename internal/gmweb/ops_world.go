@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/handlers"
 )
@@ -446,6 +447,9 @@ func (s *Server) registerWorldOps() {
 				return nil, err
 			}
 			text := strings.TrimSpace(req.Text)
+			if err := database.CheckGMText(text); err != nil {
+				return nil, badRequest("%v", err)
+			}
 			if text == "" || len([]rune(text)) > 400 {
 				return nil, badRequest("the line is 1 to 400 characters")
 			}
@@ -484,6 +488,9 @@ func (s *Server) registerWorldOps() {
 				return nil, badRequest("%s is not online", name)
 			}
 			text := strings.TrimSpace(req.Text)
+			if err := database.CheckGMText(text); err != nil {
+				return nil, badRequest("%v", err)
+			}
 			if text == "" || len([]rune(text)) > 400 {
 				return nil, badRequest("the line is 1 to 400 characters")
 			}
@@ -516,6 +523,9 @@ func (s *Server) registerWorldOps() {
 				return nil, err
 			}
 			reason := strings.TrimSpace(req.Reason)
+			if err := database.CheckGMText(reason); err != nil {
+				return nil, badRequest("%v", err)
+			}
 			rgb := lineColours["red"]
 			if req.Character != nil {
 				id, name, err := c.s.characterRef(req.Character)

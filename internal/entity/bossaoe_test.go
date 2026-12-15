@@ -234,3 +234,44 @@ func TestABossAoEOnAHundredBodies(t *testing.T) {
 		t.Errorf("cast and landing on 100 bodies took %v", took)
 	}
 }
+
+// The owner, 2026-12-15 (Heirloom petition 4714): a boss's AoE radiates from
+// the boss itself. Its 0x00B1 names the boss as its own target, which CLIENT
+// plays the burst and the ring on, the one it fights first of the others; the
+// same spell round its target (the control, centre 1) names that target.
+func TestABossAoEIsShownFromTheBoss(t *testing.T) {
+	for _, c := range []struct {
+		centre int
+		self   bool
+	}{{2, true}, {1, false}} {
+		r, boss, tank := bossAoERig(t)
+		if _, err := r.db.Exec(`UPDATE spellarea SET centre = ? WHERE spellid = 700145`, c.centre); err != nil {
+			t.Fatal(err)
+		}
+		r.assign("gnoll brute", "raid boss")
+		by, sess := r.player("By", boss.X-3, boss.Z)
+		boss.Facing = 0
+		r.castAndLand(boss, tank.ServerID)
+		want := tank.ServerID
+		if c.self {
+			want = boss.ServerID
+		}
+		casts := castsIn(drain(sess))
+		if len(casts) != 1 {
+			t.Fatalf("centre %d: %d casts shown, want 1: %+v", c.centre, len(casts), casts)
+		}
+		got := casts[0]
+		if got.caster != r.objectID(boss.ServerID) || got.target != r.objectID(want) {
+			t.Errorf("centre %d: shown from %08X on %08X, want on %08X", c.centre, got.caster, got.target, r.objectID(want))
+		}
+		if c.self && (len(got.others) != 2 || got.others[0] != r.objectID(tank.ServerID)) {
+			t.Errorf("its others: %08X, want the one it fights first, then the other", got.others)
+		}
+		if tank.HP == tank.MaxHP || by.HP == by.MaxHP {
+			t.Errorf("centre %d: tank %d and bystander %d of their HP: both are in it", c.centre, tank.HP, by.HP)
+		}
+		if f := headingTo(tank.X-boss.X, tank.Z-boss.Z); boss.Facing != f {
+			t.Errorf("centre %d: it faces %.2f as it casts, want its enemy at %.2f", c.centre, boss.Facing, f)
+		}
+	}
+}

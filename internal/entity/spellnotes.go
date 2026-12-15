@@ -2,6 +2,7 @@ package entity
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -54,9 +55,31 @@ func spellNote(part string) bool { return reNote.MatchString(part) }
 // buff max hp or AC").
 const buffDuration = 30 * time.Minute
 
-// lineDefaults fills in a buff's duration (buffDuration) for a line that
-// raises stats, names no time and does no harm.
+// StatMods.add uses Pierce for both pierce and ranged. When one spell
+// lists the same reduction under both names, keep it once. Compare the
+// whole effect so differing targets, scales and expiry rules stay intact.
+func sharedPierceDebuff(effects []SpellEffect) []SpellEffect {
+	for i := len(effects) - 1; i >= 0; i-- {
+		e := &effects[i]
+		if e.Kind != EffectStat || e.Stat != StatRanged || e.Amount >= 0 || e.Set {
+			continue
+		}
+		pierce := *e
+		pierce.Stat = StatPierce
+		if slices.Contains(effects, pierce) {
+			effects = slices.Delete(effects, i, i+1)
+		}
+	}
+	return effects
+}
+
+// lineDefaults normalizes effects read from either a line or a workbook
+// and fills in the duration of beneficial stat buffs with no time given.
 func (d *SpellDef) lineDefaults() {
+	d.Effects = sharedPierceDebuff(d.Effects)
+	if d.Area != nil {
+		d.Area.Effects = sharedPierceDebuff(d.Area.Effects)
+	}
 	if d.Harmful || d.Duration != 0 {
 		return
 	}

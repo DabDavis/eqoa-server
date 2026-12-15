@@ -3284,8 +3284,8 @@ var catalog = map[string]tableNote{
 			"armour, robe and their colours are not drawn but these are, a row a slot: an armour slot with no row is bare, and " +
 			"no robe is worn without one. A PS2 draws each colour as the nearest of the disc's fifteen tints, and no trim; " +
 			"vanilla draws the colours, trims too. The held items, the cape, hair and face stay the bearer's. Used again while " +
-			"its body is on, the item takes the illusion off. Santa's Elf (716912): a gnome in a red tunic with a white trim, " +
-			"green bracers, white gloves, green leggings, red boots and a green cap with a red band.",
+			"its body is on, the item takes the illusion off. A hat: an Item auras row of the item, kind 10, coloured by the helm's " +
+			"and its trim's rows here. Santa's Elf (716912): a gnome in a green robe and a green Santa Hat, both trimmed in red.",
 		Live:   "At once: every bearer's channel carries it at the next tick.",
 		Search: []string{"note", "source"},
 		Cols: map[string]colNote{

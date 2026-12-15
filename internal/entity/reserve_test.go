@@ -67,3 +67,30 @@ func TestReserveKeptOverARestart(t *testing.T) {
 		t.Fatalf("restored %q %v until %v", name, chars, r.npc.reserve.until)
 	}
 }
+
+// A merc's own pet is the party's as its merc is: it goes for its hirer's reserved boss
+// (Heirloom petition 4676: two mercs' pets stood idle by Chimareon), an outsider's is barred.
+func TestReserveTakesAMercsPet(t *testing.T) {
+	r := newMercRig(t)
+	r.p.CharServerID = 41
+	ms := r.hire(r.kit(11, 0, 0), MercAssist)
+	w := r.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	pet := &NPC{ServerID: 940302, Name: "Merc's Pet", Level: 60, Owner: r.p.ServerID, mercPet: ms, World: r.p.World, HP: 500, MaxHP: 500, X: r.p.X, Y: r.p.Y, Z: r.p.Z}
+	w.putNPCLocked(pet)
+	ms.pet = &petState{owner: r.p, npc: pet, stance: petDefensive}
+	boss := &NPC{ServerID: 940303, Name: "Test Boss", Level: 60, World: r.p.World, HP: 500, MaxHP: 500, X: r.p.X + 4, Y: r.p.Y, Z: r.p.Z}
+	w.putNPCLocked(boss)
+	r.p.AutoAttack, r.p.AttackTarget = true, boss.ServerID
+	w.setReserveLocked(boss, &npcReserve{name: "another party", chars: map[uint32]bool{99: true}})
+	w.mercPetChooseTargetLocked(ms, ms.pet)
+	if ms.pet.target != 0 {
+		t.Fatal("the pet goes for another party's boss")
+	}
+	w.setReserveLocked(boss, &npcReserve{name: "its party", chars: map[uint32]bool{41: true}})
+	w.mercPetChooseTargetLocked(ms, ms.pet)
+	if ms.pet.target != boss.ServerID {
+		t.Fatalf("the pet is on %d, want its hirer's boss %d", ms.pet.target, boss.ServerID)
+	}
+}

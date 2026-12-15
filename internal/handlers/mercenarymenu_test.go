@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"testing"
 
 	"github.com/eqoa/server/internal/entity"
@@ -88,5 +89,57 @@ func TestMercNativeMenu(t *testing.T) {
 	set(token, row.Name, 2, "Follow")
 	if r.gw.MercInfosOf(r.anna)[0].Camp {
 		t.Fatal("Follow failed to leave camp")
+	}
+}
+
+// The stats page goes only to a client that offers it (2): one of 1 refuses a
+// state with a page it does not know (Heirloom petition 4694).
+func TestMercMenuStatsPage(t *testing.T) {
+	r, m, _ := newMercFixture(t)
+	m.hireWith(r.anna, r.pa, 9, 0, 0, -1)
+	h := NewMercWindowHandler(r.gw, m)
+	state := func(offer byte) []byte {
+		t.Helper()
+		r.drain()
+		h.HandleMenuOffer(r.anna, incoming(protocol.OpcodeMercMenuOffer, []byte{offer}))
+		h.HandleMenuAsk(r.anna, incoming(protocol.OpcodeMercMenuAsk, []byte{1, 0}))
+		all := queuedWhole(r.anna, protocol.OpcodeMercMenuState)
+		if len(all) == 0 {
+			t.Fatalf("offer %d: no state", offer)
+		}
+		return all[len(all)-1]
+	}
+	if s := state(1); bytes.Contains(s, []byte("Arcane resist")) {
+		t.Error("the stats sent to a client without their page")
+	}
+	s := state(2)
+	info := r.gw.MercInfosOf(r.anna)[0]
+	for _, want := range []string{"Health", fmt.Sprintf("%d / %d", info.HP, info.MaxHP), "Power", "Armor", "Stamina", "Arcane resist"} {
+		if !bytes.Contains(s, []byte(want)) {
+			t.Errorf("no %q in the state", want)
+		}
+	}
+	if info.Stats[1] <= 0 {
+		t.Errorf("stamina %d", info.Stats[1])
+	}
+	if !r.anna.Keep().MercMenuStats {
+		t.Error("the page is forgotten over a keep restart")
+	}
+}
+
+// A merc's starting set has bracers or a bracelet, never both, as a player
+// wears them (Heirloom petition 4697).
+func TestMercStartingSetForearms(t *testing.T) {
+	_, m, _ := newMercFixture(t)
+	worn, err := m.heirlooms(0, 0, 0, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slots := map[int]int{}
+	for _, e := range worn {
+		slots[e.EquipLoc]++
+	}
+	if slots[8] != 1 || slots[6] != 0 {
+		t.Errorf("bracers %d, bracelets %d; want 1 and 0", slots[8], slots[6])
 	}
 }

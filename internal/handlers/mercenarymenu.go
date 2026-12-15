@@ -100,10 +100,32 @@ func (m *Mercs) nativeMenuFields(p *entity.Player, row database.MercRow, info *e
 	)
 }
 
+// mercStatFields is the menu's third page (2), read only: the merc's health,
+// power, armour, stats and resists as it stands, gear and spells counted
+// (Heirloom petition 4694); none for a merc not out. A client from before the
+// page shows none of it (it draws pages 0 and 1).
+func mercStatFields(info *entity.MercInfo) []mercMenuField {
+	if info == nil {
+		return nil
+	}
+	out := []mercMenuField{
+		{20, 2, 0, "Health", fmt.Sprintf("%d / %d", info.HP, info.MaxHP), nil, ""},
+		{21, 2, 0, "Power", fmt.Sprintf("%d / %d", info.Power, info.MaxPower), nil, ""},
+		{22, 2, 0, "Armor", fmt.Sprint(info.AC), nil, ""},
+	}
+	for i, name := range entity.MercStatNames {
+		out = append(out, mercMenuField{byte(23 + i), 2, 0, name, fmt.Sprint(info.Stats[i]), nil, ""})
+	}
+	return out
+}
+
 func (h *MercWindowHandler) HandleMenuOffer(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) == 1 {
-		sess.SetMercMenu(MercsOn() && data[0] == 1)
+		// 1 the menu, 2 the menu with its stats page: a client of 1 refuses a
+		// state with a page it does not know
+		sess.SetMercMenu(MercsOn() && (data[0] == 1 || data[0] == 2))
+		sess.SetMercMenuStats(data[0] == 2)
 	}
 	return nil
 }
@@ -238,6 +260,9 @@ func (m *Mercs) sendNativeMenu(sess *session.Session, p *entity.Player, slot int
 		}
 		names = []string{row.Name, entity.ClassName(row.Class), entity.RaceName(row.Race), status}
 		fields = m.nativeMenuFields(p, *row, info)
+		if sess.MercMenuStats() {
+			fields = append(fields, mercStatFields(info)...)
+		}
 		size += 14 // hire identity, entity, level and field count
 		for _, name := range names {
 			size += 1 + min(len(name), 255)

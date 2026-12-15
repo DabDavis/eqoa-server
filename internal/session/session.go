@@ -377,6 +377,8 @@ type Session struct {
 	// answered (a PS2, an older build), keeps the boxes.
 	mercWindow uint8
 	mercMenu   bool
+	// mercMenuStats: its menu draws the third page, the stats (offer 2)
+	mercMenuStats bool
 
 	// surnames: the client answered the surnames' offer 1
 	// (protocol.OpcodeSurnameOffer, handlers/surname.go), so it is sent the
@@ -708,6 +710,20 @@ func (s *Session) Surnames() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.surnames
+}
+
+// SetMercMenuStats keeps whether the client's mercenary menu has the stats page.
+func (s *Session) SetMercMenuStats(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mercMenuStats = on
+}
+
+// MercMenuStats reports a mercenary menu with the stats page.
+func (s *Session) MercMenuStats() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mercMenuStats
 }
 
 // SetMercMenu keeps the native mercenary menu's negotiated capability.

@@ -926,6 +926,9 @@ func (m *Mercs) heirlooms(owner uint32, class, race, level int) ([]database.Char
 	}
 	arch := entity.MercRoleName(class)
 	for _, w := range mercWear {
+		if w.role == "bracelet" && len(byRole["bracers"]) > 0 {
+			continue // one or the other, as a player wears them (wear 6 and 7; Heirloom petition 4697)
+		}
 		if w.role == "robe" && arch != "healer" && arch != "caster" {
 			continue // a robe over a tank's or a melee fighter's armour would hide it
 		}

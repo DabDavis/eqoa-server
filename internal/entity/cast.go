@@ -1655,6 +1655,9 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 				continue
 			}
 			if npc.Owner != 0 {
+				if songPassesPet(cs, caster, npc) { // bardsong.go
+					continue
+				}
 				if w.duelLandPetLocked(cs, caster, npc, now) { // harm on a pet: a duel's (duelfight.go)
 					continue
 				}

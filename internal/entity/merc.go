@@ -582,7 +582,17 @@ type MercInfo struct {
 	Master string
 	// Were is the were form it takes (MercKit.Were's name), "" none
 	Were string
+	// Stats are its figures now, gear and spells counted, in MercStatNames' order
+	// (the Mercenary menu's Stats page: Heirloom petition 4694)
+	Stats [13]int
 }
+
+// MercStatNames are MercInfo.Stats' names.
+var MercStatNames = [13]string{"Strength", "Stamina", "Agility", "Dexterity", "Wisdom", "Intelligence", "Charisma",
+	"Poison resist", "Disease resist", "Fire resist", "Cold resist", "Lightning resist", "Arcane resist"}
+
+// mercStatOrder is the stat of each of them.
+var mercStatOrder = [13]Stat{StatStr, StatSta, StatAgi, StatDex, StatWis, StatInt, StatCha, StatPR, StatDR, StatFR, StatCR, StatLR, StatAR}
 
 // MercInfosOf is the session's player's mercs out, by slot.
 func (w *World) MercInfosOf(sess *session.Session) []MercInfo {
@@ -594,6 +604,9 @@ func (w *World) MercInfosOf(sess *session.Session) []MercInfo {
 		info := MercInfo{EntityID: w.objectIDSeenByLocked(sess, n.ServerID), Slot: ms.slot, Name: n.Name, Class: ms.kit.Class, Race: ms.kit.Race, Sex: ms.kit.Sex, Level: n.Level, HP: n.HP,
 			MaxHP: n.MaxHP, Power: n.Power, MaxPower: n.MaxPower, Stance: ms.stance, Stay: ms.stay, Camp: ms.camp != nil, Grouped: w.mercInOwnGroupLocked(ms), Offensive: ms.kit.Offensive,
 			AC: ms.body.StatNow(StatAC), Worn: ms.kit.Worn, AoE: ms.kit.AoE, Master: ms.kit.Master}
+		for i, s := range mercStatOrder {
+			info.Stats[i] = ms.body.StatNow(s)
+		}
 		if ms.kit.Were != nil {
 			info.Were = ms.kit.Were.Name
 		}

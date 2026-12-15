@@ -146,7 +146,7 @@ func (w *World) ReservedFor(id EntityID) (string, []uint32) {
 
 // reserveRefreshLocked makes the party what it is now: every member of a group
 // or raid one of its characters stands in joins it, and may is its players in
-// the world and their pets, side pets and mercs. It returns the party's players
+// the world and their pets, side pets, mercs and mercs' pets. It returns the party's players
 // in the world. Must be called with the lock held.
 func (w *World) reserveRefreshLocked(r *npcReserve) []*Player {
 	groups := map[uint32]bool{}
@@ -180,6 +180,12 @@ func (w *World) reserveRefreshLocked(r *npcReserve) []*Player {
 		}
 		for _, ms := range w.mercsOfLocked(p) {
 			may[ms.npc.ServerID] = true
+			// a merc's own pet (mercpet.go): until 2026-12-15 it was no one's of
+			// the party, and stood idle at the boss its hirer woke (Heirloom
+			// petition 4676: Chimareon the Tyrant)
+			if ps := ms.pet; ps != nil && ps.npc != nil {
+				may[ps.npc.ServerID] = true
+			}
 		}
 	}
 	r.may = may

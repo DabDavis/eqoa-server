@@ -1192,6 +1192,19 @@ type npcCast struct {
 	lands       time.Time
 }
 
+// areaShownAt is whom a templated NPC's cast names in its 0x00B1: its target and
+// its others, but for an area round the caster the NPC itself, its target the
+// first of the others. CLIENT plays a visual's burst and ring on the target a
+// cast names, so a boss's breath spread from the player it fought (the owner,
+// 2026-12-15, Heirloom petition 4714: "their AoEs should radiate from the boss it
+// self not it's target"). What the cast hits is its own and not this.
+func (c *npcCast) areaShownAt() (EntityID, []EntityID) {
+	if c.strip || c.heal || c.spell.Area.Centre != AreaOnCaster || c.target == c.npc.ServerID {
+		return c.target, c.others
+	}
+	return c.npc.ServerID, append([]EntityID{c.target}, c.others...)
+}
+
 // templateCastLocked begins the NPC's cast of its ability i at target (a
 // heal on itself), as a player's begins (cast.go): its 0x00B1 to everyone who
 // sees the NPC, its cast time and its visual, an area spell's others named;
@@ -1246,7 +1259,9 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 	if j := i + 1; j < len(t.abilities) && t.abilities[j].Chain {
 		f.chain = j + 1
 	}
-	w.broadcastNPCSwingLocked(npc, c.target, uint32(ct/time.Millisecond), spell.visual(), c.others...)
+	at, others := c.areaShownAt()
+	w.faceLocked(npc, c.target)
+	w.broadcastNPCCastLocked(npc, at, uint32(ct/time.Millisecond), spell.visual(), others...)
 	figures := fmt.Sprintf("%d%% of its figures", c.pct)
 	if c.fixed > 0 {
 		figures = fmt.Sprintf("a fixed %d", c.fixed)

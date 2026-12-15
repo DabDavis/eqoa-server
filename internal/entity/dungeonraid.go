@@ -101,6 +101,12 @@ func (w *World) raidOccupantsLocked(in *dungeonInst) map[uint32]bool {
 }
 
 func (w *World) raidPullActiveLocked(in *dungeonInst) bool {
+	if f := in.icetomb; f != nil && f.raid != nil {
+		// Match stepIcetombRaidLocked. The King drops his target during
+		// scripted phases, but the pull lasts until a reset or victory.
+		boss := w.NPCs[f.boss]
+		return !f.done && boss != nil && !boss.Dead && (f.started || boss.CurrentEnemy != 0)
+	}
 	if twins := in.skyTwins; twins != nil {
 		return twins.active && !twins.completed
 	}
@@ -115,13 +121,9 @@ func (w *World) raidPullActiveLocked(in *dungeonInst) bool {
 
 func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 	d := &w.dungeons.defs[in.def]
-	if d.Intro != nil && !in.intro.Seen[char] && w.introFightActiveLocked(in) {
-		return "The fight is in progress. Enter after the pull ends."
-	}
-	if !d.heroicRaid() {
-		return ""
-	}
-	if w.raidPullActiveLocked(in) {
+	// During a pull the roster decides who may return. A participant
+	// whose client never negotiated cutscenes has no intro acknowledgement.
+	if d.heroicRaid() && w.raidPullActiveLocked(in) {
 		roster := in.raidPull
 		if roster == nil { // pulled, and the fight's next step saves its roster
 			roster = w.raidOccupantsLocked(in)
@@ -129,6 +131,11 @@ func (w *World) raidEntryRefusalLocked(in *dungeonInst, char uint32) string {
 		if !roster[char] {
 			return fmt.Sprintf("%s is in progress. New players can enter after the pull ends.", d.Name)
 		}
+	} else if d.Intro != nil && !in.intro.Seen[char] && w.introFightActiveLocked(in) {
+		return "The fight is in progress. Enter after the pull ends."
+	}
+	if !d.heroicRaid() {
+		return ""
 	}
 	if in.raidPull != nil && !in.raidPull[char] && w.raidWonLocked(in) {
 		return fmt.Sprintf(raidLineLocked, d.Name) // raidclose.go

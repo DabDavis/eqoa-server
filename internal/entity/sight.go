@@ -139,10 +139,23 @@ func (w *World) inSightLocked(world uint8, x0, y0, z0, x1, y1, z1 float32) bool 
 // bigger than a man's, to its own heights (bodyScale). Must be called with
 // the lock held.
 func (w *World) seesCreatureLocked(p *Player, npc *NPC) bool {
-	if p.World != npc.World {
+	return w.seesCreatureFromLocked(p.World, p.X, p.Y, p.Z, npc)
+}
+
+// npcSeesCreatureLocked is seesCreatureLocked for one fighting for a player (a
+// merc): its line of sight to a creature, as it begins a harmful spell at it.
+// Must be called with the lock held.
+func (w *World) npcSeesCreatureLocked(n, npc *NPC) bool {
+	return w.seesCreatureFromLocked(n.World, n.X, n.Y, n.Z, npc)
+}
+
+// seesCreatureFromLocked is seesCreatureLocked from one standing at (x, y, z)
+// in world. Must be called with the lock held.
+func (w *World) seesCreatureFromLocked(world uint8, x, y, z float32, npc *NPC) bool {
+	if world != npc.World {
 		return false
 	}
-	if w.inSightLocked(p.World, p.X, p.Y, p.Z, npc.X, npc.Y, npc.Z) {
+	if w.inSightLocked(world, x, y, z, npc.X, npc.Y, npc.Z) {
 		return true
 	}
 	k := bodyScale(npc)
@@ -150,8 +163,8 @@ func (w *World) seesCreatureLocked(p *Player, npc *NPC) bool {
 	if !ok || k <= 1 {
 		return false
 	}
-	return s.Sees(p.World, p.X, p.Y+sightHead, p.Z, npc.X, npc.Y+sightHead*k, npc.Z) ||
-		s.Sees(p.World, p.X, p.Y+sightWaist, p.Z, npc.X, npc.Y+sightWaist*k, npc.Z)
+	return s.Sees(world, x, y+sightHead, z, npc.X, npc.Y+sightHead*k, npc.Z) ||
+		s.Sees(world, x, y+sightWaist, z, npc.X, npc.Y+sightWaist*k, npc.Z)
 }
 
 // clearLineLocked is what an area spell asks of the line between two bodies:

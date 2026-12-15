@@ -1,7 +1,6 @@
 package entity
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -33,6 +32,16 @@ func (c *caster) castOn(t *testing.T, sp CastSpell, at time.Duration) {
 	c.tick(at + sp.CastTime + castLand)
 }
 
+// working is the names of the effects on that take effect: those waiting under
+// a stronger of their line (buffwait.go) left out.
+func (c *caster) working() []string {
+	var out []string
+	for _, e := range withoutWaiting(c.p.Effects) {
+		out = append(out, e.Name)
+	}
+	return out
+}
+
 func (c *caster) effectNames() []string {
 	var out []string
 	for _, e := range c.p.Effects {
@@ -42,7 +51,7 @@ func (c *caster) effectNames() []string {
 }
 
 // The ranks of a line: a higher one takes the lower one's place, a lower one
-// over a higher one does not take (its caster told), and the player's
+// over a higher one waits for it to end (its caster told: buffwait.go), and the player's
 // maximum hit points are the best rank's alone.
 func TestOnlyTheBestOfABuffLineCounts(t *testing.T) {
 	c := newCaster(t)
@@ -52,10 +61,10 @@ func TestOnlyTheBestOfABuffLineCounts(t *testing.T) {
 	}
 	arms := c.p.Mods
 	c.castOn(t, callToAction, 10*time.Second) // a lower rank
-	if got := c.effectNames(); len(got) != 1 || got[0] != "Call to Arms" || c.p.Mods != arms {
+	if got := c.working(); len(got) != 1 || got[0] != "Call to Arms" || c.p.Mods != arms {
 		t.Fatalf("a lower rank over a higher: effects %v, mods %+v (want %+v)", got, c.p.Mods, arms)
 	}
-	if red := redLines(c.sess); len(red) == 0 || !strings.Contains(red[len(red)-1], "Call to Arms, which is stronger") {
+	if red := redLines(c.sess); len(red) == 0 || red[len(red)-1] != "Call to Action will take effect when Call to Arms ends." {
 		t.Errorf("the caster was not told: %q", red)
 	}
 	c.castOn(t, callToCombat, 20*time.Second) // a higher rank
@@ -130,7 +139,7 @@ func TestABuffLineIsKeptOverALogout(t *testing.T) {
 		t.Fatalf("restored line %q rank %d", e.Line, e.Rank)
 	}
 	c.castOn(t, callToArms, 10*time.Second)
-	if got := c.effectNames(); len(got) != 1 || got[0] != "Call to Combat" {
+	if got := c.working(); len(got) != 1 || got[0] != "Call to Combat" {
 		t.Errorf("after a relog a lower rank took: %v", got)
 	}
 }

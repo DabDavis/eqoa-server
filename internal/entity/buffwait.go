@@ -64,15 +64,16 @@ func mayGoUnder(effects []*ActiveEffect, ae *ActiveEffect) bool {
 		lineVerdictBut(effects, ae, func(e *ActiveEffect) bool { return waitsUnder(ae, e) }) == nil
 }
 
-// buffWaits reports e waiting: an effect of its line that outranks it, by the
-// stats they share, is on its bearer too.
+// buffWaits reports e waiting: an effect of its line (not one nested with it)
+// that outranks it, by the stats they share, is on its bearer too.
 func buffWaits(effects []*ActiveEffect, e *ActiveEffect) bool {
 	if len(effects) < 2 || !e.canWait() {
 		return false
 	}
 	for _, o := range effects {
-		if o == nil || o == e || oneSpell(o.SpellID, e.SpellID) || empathyStacksWith(o.SpellID, e.SpellID) || !sameLine(o.Line, e.Line) {
-			continue
+		if o == nil || o == e || oneSpell(o.SpellID, e.SpellID) || empathyStacksWith(o.SpellID, e.SpellID) ||
+			!sameLine(o.Line, e.Line) || nestedLines(o.Line, e.Line) {
+			continue // a nested pair: each shared stat its larger once (sumEffectMods), the rest of both kept
 		}
 		if lineStrength(o, e) > 0 && lineOutranks(o, e) {
 			return true

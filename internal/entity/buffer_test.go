@@ -187,8 +187,8 @@ func TestBufferGMArmorStacksWithEveryACBuff(t *testing.T) {
 		t.Errorf("Test Skin after his, under Test Order: %v", c.effectNames())
 	}
 	c.w.LandOnSelf(c.sess, mightier, c.at(3*time.Minute))
-	if c.effectOf(9302) != nil || c.effectOf(9314) == nil || c.effectOf(905120) == nil {
-		t.Errorf("a stronger one of Test Order's line: %v (in Test Order's place, the GM Armor kept)", c.effectNames())
+	if c.effectOf(9302) == nil || !buffWaits(c.p.Effects, c.effectOf(9302)) || c.effectOf(9314) == nil || c.effectOf(905120) == nil {
+		t.Errorf("a stronger, shorter one of Test Order's line: %v (Test Order waiting, the GM Armor kept)", c.effectNames())
 	}
 	if c.p.Mods.AC != 700+500+248+30 {
 		t.Errorf("AC +%d, want %d", c.p.Mods.AC, 700+500+248+30)
@@ -291,11 +291,11 @@ func TestBufferTheSpeakerAlone(t *testing.T) {
 	}
 }
 
-// His line names what took: a spell under a stronger one of its line is not taken (its bearer told in red, the
+// His line names what took: a spell under a stronger one of its line that outlasts it (ten hours) is not taken (its bearer told in red, the
 // line rule's), and when none takes he says so.
 func TestBufferLineNamesWhatTook(t *testing.T) {
 	c := newBufferRig(t)
-	strong := bufferSpell(9321, 61, 1, "Test Mightier Order", `{"v":1,"scope":"target","harmful":false,"duration_s":1800,"stack":1,"level":61,"effects":[
+	strong := bufferSpell(9321, 61, 1, "Test Mightier Order", `{"v":1,"scope":"target","harmful":false,"duration_s":36000,"stack":1,"level":61,"effects":[
 		{"kind":"stat","stat":"ac","amount":700},{"kind":"stat","stat":"maxhp","amount":700}]}`, 0)
 	c.w.LandOnSelf(c.sess, strong, c.at(0))
 	c.sent()

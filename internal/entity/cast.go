@@ -2163,7 +2163,7 @@ func (w *World) tickEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
 	if ae.NextTick.IsZero() || now.Before(ae.NextTick) || (ae.HPTick == 0 && ae.PowerTick == 0) {
 		return
 	}
-	if hotHeldLocked(t, ae, now) { // a stronger heal of its slot ticks: this one waits (hot.go)
+	if hotHeldLocked(t, ae, now) || clarityWaits(t, ae, now) { // a stronger heal of its slot ticks, or power (buffwait.go): this one waits (hot.go)
 		ae.NextTick = w.nextRegularTick(ae.NextTick, now)
 		return
 	}

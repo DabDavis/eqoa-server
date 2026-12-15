@@ -130,7 +130,7 @@ func (w *World) dpsPowerByLocked(caster *Player, receiver EntityID, gained int) 
 // as gained goes, in the order the casters' effects come. Must be called with
 // the lock held.
 func (w *World) dpsStatPoTLocked(effects []*ActiveEffect, bearer EntityID, gained int) {
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if gained <= 0 {
 			return
 		}

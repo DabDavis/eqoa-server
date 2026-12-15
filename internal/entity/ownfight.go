@@ -77,7 +77,7 @@ func (w *World) playerStatHoTEffectsLocked(p *Player) (effects []*ActiveEffect, 
 		return effects, 0
 	}
 	for i, ae := range p.Effects {
-		if !hasSpellStatHoT(ae) || !w.mercEffectLocked(ae) {
+		if !hasSpellStatHoT(ae) || !w.mercEffectLocked(ae) || buffWaits(p.Effects, ae) {
 			continue
 		}
 		if held == 0 {

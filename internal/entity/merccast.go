@@ -637,6 +637,17 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 	if foe := w.NPCs[ms.target]; foe != nil && foe != t && w.npcsApartLocked(ms.npc, foe) {
 		return false
 	}
+	// nothing harmful at a creature out of the merc's sight, as a player's
+	// harmful spell is refused before it begins (cast.go; the owner,
+	// 2026-11-13): Heirloom petition 4677, Cucumber's necromancer mercs on
+	// stay round a corner began their power taps at Chimareon the Tyrant, out
+	// of their sight (his Frost Burst's own line: "out of sight ... Kardi")
+	if !w.npcSeesCreatureLocked(ms.npc, t) {
+		return false
+	}
+	if foe := w.NPCs[ms.target]; foe != nil && foe != t && !w.npcSeesCreatureLocked(ms.npc, foe) {
+		return false
+	}
 	if ms.role == roleTank && w.mercTauntTurnLocked(ms, t, now) {
 		return true
 	}

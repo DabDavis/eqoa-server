@@ -99,6 +99,34 @@ func TestTheGingerbreadMansIcing(t *testing.T) {
 	}
 }
 
+// Santa's Elf's hat (an itemaura hat on an outfit's item) is worn while its
+// illusion is the body shown, in place of the bearer's own hat, and gone with
+// it; the Santa Hat worn by no illusion is the control.
+func TestSantasElfWearsItsHat(t *testing.T) {
+	c := outfitRig(t)
+	hat := database.ItemAura{PatternID: testElfItem, Kind: database.AuraHat, Source: database.GnomeCap, Nodes: database.HatSanta}
+	turban := database.ItemAura{PatternID: 9200, Kind: database.AuraHat, Source: database.KappaHat}
+	c.w.SetItemAuras(map[int]database.ItemAura{testElfItem: hat, 9200: turban})
+	c.p.SetWornPiece(AuraHelm, 9200)
+	if a := c.w.PieceAurasOf(c.p); a == nil || a[AuraHelmHat] != turban {
+		t.Fatalf("before: %+v, want the worn hat", a)
+	}
+	if r := c.use(t, santasElf(), 0, 0); r != "" {
+		t.Fatalf("refused: %q", r)
+	}
+	a := c.w.PieceAurasOf(c.p)
+	if a == nil || a[AuraHelmHat] != hat || a[AuraBody] != (database.ItemAura{}) {
+		t.Fatalf("as the elf: %+v, want its hat", a)
+	}
+	if d := c.p.LookDyes(); d[database.DyeHelm] != elfGreen || d[database.DyeHelmTrim] != elfRed {
+		t.Errorf("the hat's colours %08X and %08X", d[database.DyeHelm], d[database.DyeHelmTrim])
+	}
+	c.w.EndItemForm(c.sess, testElfItem, "Santa's Elf", c.at(time.Minute))
+	if a := c.w.PieceAurasOf(c.p); a == nil || a[AuraHelmHat] != turban {
+		t.Errorf("after: %+v, want the worn hat again", a)
+	}
+}
+
 // plushieTick runs the plushie's system at d.
 func (r *mercRig) plushieTick(d time.Duration) {
 	r.w.mu.Lock()

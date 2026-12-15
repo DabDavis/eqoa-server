@@ -32,8 +32,8 @@ import (
 //     with them, for as long as they last.
 //   - A caster or a hybrid (mercSaysPower) says one line to its owner's group when its
 //     power falls under mercLowPowerSay of its most, once a dip: it says it again only
-//     after its power came back over mercLowPowerRearm, and never twice within
-//     mercLowPowerQuiet. The line goes as group chat (0x069E, which CLIENT shows as its
+//     after its power came back over mercLowPowerRearm, and never within
+//     mercLowPowerQuiet of another's of the same owner or group (that dip then goes unsaid). The line goes as group chat (0x069E, which CLIENT shows as its
 //     text), to its owner alone out of a group.
 
 // When a merc drinks and speaks of its power (ours).
@@ -44,12 +44,13 @@ const (
 	mercLowPowerSay = 10
 	// mercLowPowerRearm: its power back over this share, it may say so again
 	mercLowPowerRearm = 30
-	// mercLowPowerQuiet: never twice within this
-	mercLowPowerQuiet = time.Minute
+	// mercLowPowerQuiet: never twice within this, across every merc of one owner and of its
+	// group (jibrish, work board 2296: one short line each three minutes)
+	mercLowPowerQuiet = 3 * time.Minute
 )
 
 // mercLowPowerLine is its word to the group (CLIENT's group chat shows the text whole).
-const mercLowPowerLine = "%s tells the group: I'm nearly out of power! Give me a moment to rest, eat or drink."
+const mercLowPowerLine = "%s tells the group: Low power."
 
 // mercDrinking is the merc's drink on it, nil none.
 func mercDrinking(n *NPC) *ActiveEffect {
@@ -177,10 +178,22 @@ func (w *World) mercLowPowerLocked(ms *mercState, now time.Time) {
 	if ms.lowPowerSaid || m.Power*100 >= m.MaxPower*mercLowPowerSay {
 		return
 	}
-	if !ms.lowPowerAt.IsZero() && now.Before(ms.lowPowerAt.Add(mercLowPowerQuiet)) {
+	ms.lowPowerSaid = true // this dip's word, said or dropped
+	o := ms.owner
+	quiet := func(p *Player) bool {
+		return p != nil && !p.mercLowPowerAt.IsZero() && now.Before(p.mercLowPowerAt.Add(mercLowPowerQuiet))
+	}
+	if quiet(o) {
 		return
 	}
-	ms.lowPowerSaid, ms.lowPowerAt = true, now
+	if g := w.groups[o.GroupID]; o.GroupID != 0 && g != nil {
+		for _, id := range g.Members {
+			if quiet(w.Players[id]) {
+				return
+			}
+		}
+	}
+	o.mercLowPowerAt = now
 	w.mercGroupLineLocked(ms, fmt.Sprintf(mercLowPowerLine, m.Name))
 	log.Printf("Merc: %s's %q says its power is low (%d/%d)", ms.owner.Name, m.Name, m.Power, m.MaxPower)
 }

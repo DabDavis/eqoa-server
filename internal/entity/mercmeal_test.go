@@ -116,7 +116,7 @@ func TestMercSaysItsPowerIsLowOnceADip(t *testing.T) {
 		t.Errorf("at half its power it said %q", got)
 	}
 	got := say(5, 3*time.Second)
-	if len(got) != 1 || !strings.Contains(got[0], m.Name+" tells the group: I'm nearly out of power") {
+	if len(got) != 1 || !strings.Contains(got[0], m.Name+" tells the group: Low power.") {
 		t.Fatalf("at 5%% of its power it said %q", got)
 	}
 	if got := say(4, 4*time.Second); len(got) != 0 {
@@ -130,11 +130,25 @@ func TestMercSaysItsPowerIsLowOnceADip(t *testing.T) {
 	}
 	say(40, 7*time.Second) // back: re-armed
 	if got := say(5, 8*time.Second); len(got) != 0 {
-		t.Errorf("said it again within its quiet minute: %q", got)
+		t.Errorf("said it again within its quiet three minutes: %q", got)
 	}
-	say(40, 70*time.Second)
-	if got := say(5, 71*time.Second); len(got) != 1 {
-		t.Errorf("a new dip after its quiet minute: said %q", got)
+	// that dip's word was dropped: it stays quiet past the three minutes too
+	if got := say(5, 200*time.Second); len(got) != 0 {
+		t.Errorf("a dropped dip's word came late: %q", got)
+	}
+	say(40, 201*time.Second)
+	if got := say(5, 202*time.Second); len(got) != 1 {
+		t.Errorf("a new dip after its quiet three minutes: said %q", got)
+	}
+	// another of its owner's is quiet within the three minutes
+	other := r.hire(r.kit(13, 0, 0), MercAssist)
+	groupLines(r.sess)
+	r.w.mu.Lock()
+	other.npc.Power = other.npc.MaxPower * 5 / 100
+	r.w.mercLowPowerLocked(other, r.at(203*time.Second))
+	r.w.mu.Unlock()
+	if got := groupLines(r.sess); len(got) != 0 {
+		t.Errorf("a second merc of the same owner said %q within the three minutes", got)
 	}
 	// a warrior never speaks of it
 	r2 := newMercRig(t)

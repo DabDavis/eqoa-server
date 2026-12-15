@@ -489,6 +489,8 @@ type Player struct {
 
 	// Group (group.go): the group's id, 0 for none
 	GroupID uint32
+	// mercLowPowerAt is when a merc of its last said its power was low (mercmeal.go)
+	mercLowPowerAt time.Time
 	// raidReminder: its new client is to be told its group is a raid group (raid.go)
 	raidReminder bool
 	// groupRejoin: its new client is to be asked to show its group (grouprejoin.go)

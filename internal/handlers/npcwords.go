@@ -158,7 +158,7 @@ var porterWords = wayWords{Greet: "What can I do for you, %s?",
 var wayScripts = map[string]wayWords{
 	// Freeport's dock, a 2012 tape read frame by frame (board 745)
 	"Dockmaster Yarnning": {Greet: "What can I do for you today?",
-		Labels: map[string]string{"Arcadin": "I want to explore Frontiers."},
+		Labels: map[string]string{"Arcadin": "I want to explore Frontiers.", "Stone of Morathals": "I want to explore Frontiers."},
 		Tell:   "I hear there are some exciting places there. I can arrange for your travel.",
 		Ask:    "Are you certain that is where you want to go?", Yes: "Yes.", No: "No.",
 		Gone: "Off you go then."},

@@ -174,9 +174,6 @@ func wayWorld(t *testing.T) *talkWorld {
 // "Off you go then." and Arcadin, in front of Killeron; his one trip. The
 // controls: Exit at the first box and "No." at the third send nothing more.
 func TestYarnningSpeaksTheLiveMenu(t *testing.T) {
-	if r := wayRoutes["Dockmaster Yarnning"]; len(r) != 1 || r[0].To != "Arcadin" || r[0].Arrive != "Dockmaster Killeron" {
-		t.Fatalf("Yarnning's trips: %+v", r)
-	}
 	walk := func(answers ...byte) (*talkWorld, [][2]any) {
 		tw := wayWorld(t)
 		id := tw.add(1, &entity.NPC{ServerID: 702, Name: "Dockmaster Yarnning", SpawnX: 25500, SpawnY: 54.1, SpawnZ: 15703})

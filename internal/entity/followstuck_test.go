@@ -197,3 +197,75 @@ func TestAMercsStuckPetAndAMercOnStay(t *testing.T) {
 		}
 	})
 }
+
+// Heirloom petition 4674: an owner dropped off a ledge to a creature below,
+// where his pet had no way down (the Plane of Sky's one-way tube). A pet sent
+// at it waits on the ledge for a way (petwalk.go), and with its owner fighting
+// down there, beside the creature, it is put beside him after
+// followStuckWindow and fights; with its owner still up on the ledge it waits
+// there as before (TestPetAttackWaitsForAReachableTarget).
+func TestAFightingPetLeftOnALedgeIsPutBesideItsOwner(t *testing.T) {
+	cliff := ledgeGround{rampZ0: 1e6, rampZ1: 1e6 + 1}
+	for _, down := range []bool{true, false} {
+		name := "owner down"
+		if !down {
+			name = "owner on the ledge"
+		}
+		t.Run(name, func(t *testing.T) {
+			withRoutes(true, func() {
+				r, pet := walkRig(t, cliff, -6, 10, -6, 10)
+				if down {
+					r.w.SpatialIndex.Update(r.p.ServerID, r.p.X, r.p.Z, 12, 0)
+					r.p.X, r.p.Y, r.p.Z = 12, 0, 0
+				}
+				r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, 10, 0)
+				r.enemy.X, r.enemy.Y, r.enemy.Z = 10, 0, 0
+				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
+				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+				var downAt int
+				for i, p := range r.walk(pet, 200, hit) {
+					if downAt == 0 && p[1] < 5 {
+						downAt = i
+					}
+				}
+				if !down {
+					if downAt != 0 || hit() {
+						t.Fatalf("with its owner on the ledge the pet left it (tick %d) or hit (%v)", downAt, hit())
+					}
+					return
+				}
+				if downAt == 0 {
+					t.Fatal("the pet was never put beside its owner below")
+				}
+				if secs := time.Duration(downAt) * 100 * time.Millisecond; secs < followStuckWindow || secs > followStuckWindow+3*time.Second {
+					t.Errorf("put down after %v, the window %v", secs, followStuckWindow)
+				}
+				if !hit() {
+					t.Error("put beside its owner, the pet never fought")
+				}
+			})
+		})
+	}
+}
+
+// A pet standing on a ledge right over its owner (near across the ground, on
+// another floor, no way down) is put beside him as a far one is.
+func TestAPetOnALedgeOverItsOwnerIsPutBesideHim(t *testing.T) {
+	withRoutes(true, func() {
+		r, pet := walkRig(t, ledgeGround{rampZ0: 1e6, rampZ1: 1e6 + 1}, 2, 0, -2, 10)
+		var downAt int
+		for i, p := range r.walk(pet, 120, func() bool { return pet.Y < 5 }) {
+			if downAt == 0 && p[1] < 5 {
+				downAt = i
+			}
+		}
+		if downAt == 0 {
+			t.Fatalf("the pet stayed on the ledge at (%.1f, %.1f)", pet.X, pet.Y)
+		}
+		if secs := time.Duration(downAt) * 100 * time.Millisecond; secs < followStuckWindow {
+			t.Errorf("put down after %v, inside the window %v", secs, followStuckWindow)
+		}
+	})
+}

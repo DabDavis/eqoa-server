@@ -159,6 +159,10 @@ type NPC struct {
 	fslot followSlotCache
 	// fstuck is a pet's watch on its way to whom it follows (followstuck.go).
 	fstuck followStuck
+	// fightStuck is when a pet fighting a target on another floor, with no way
+	// to it, began to stand so (followstuck.go fightUnstuckLocked); zero: not
+	// standing so
+	fightStuck time.Time
 
 	// path is where it is on the path a GM gave it (path.go).
 	path pathState

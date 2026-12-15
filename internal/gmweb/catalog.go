@@ -82,7 +82,7 @@ func enums() map[string][]EnumValue {
 	}
 	return map[string][]EnumValue{
 		// verified on the wire (root CLAUDE.md, "Race/Class IDs"); raceEnum
-		"race": raceEnum(),
+		"race":  raceEnum(),
 		"class": classEnum(),
 		// classdefs.wire_class and like_class (entity/class.go): a class every client has
 		"wireclass": classEnum()[:15],
@@ -3018,7 +3018,8 @@ var catalog = map[string]tableNote{
 		Help: "Where the spells that teleport send, and whom (entity/gates.go): the wizard's gates, portals and evacuations " +
 			"and the druid's circles, a row a spell by its name in lower case. kind: self sends the caster; group the caster " +
 			"and the members of its group within radius of it as it lands (0: 20, the AE radius Allakhazam's 2004 records " +
-			"give); evac that group to the caster's bind point (where Return Home takes it), world/x/y/z unused (make it " +
+			"give); spot the caster alone to exactly the place, with " +
+			"its facing (a custom race's home spell); evac that group to the caster's bind point (where Return Home takes it), world/x/y/z unused (make it " +
 			"group to land it at its place). The landing is open, dry ground near x/y/z, clear of creatures, when the " +
 			"server has the ground files, else x/y/z as written; the group lands round the caster. A spell whose line " +
 			"teleports with no row, or whose world the caster's game cannot load, is refused before its power is spent; " +
@@ -3029,12 +3030,13 @@ var catalog = map[string]tableNote{
 		Search: []string{"spell", "place", "note"},
 		Cols: map[string]colNote{
 			"spell":  {Label: "Spell (key)", Help: "the spell's name in lower case, every record of that name"},
-			"kind":   {Label: "Whom", Help: "self, group or evac"},
+			"kind":   {Label: "Whom", Help: "self, group, evac or spot"},
 			"place":  {Label: "Place", Help: "as a player reads it"},
 			"world":  {Label: "World", Enum: "world"},
 			"x":      {Label: "X", Section: "Place"},
 			"y":      {Label: "Y (height)", Section: "Place"},
 			"z":      {Label: "Z", Section: "Place"},
+			"facing": {Label: "Facing", Section: "Place", Help: "a spot's heading in radians, 0 facing +z"},
 			"radius": {Label: "Group radius", Help: "how near the caster a member must stand; 0 the default, 20"},
 			"note":   {Label: "Note", Help: "where the place came from"},
 			"source": {Label: "Source", Help: "gm, or seed for tools/seed_spell_gates.py's rows (its --undo deletes those no GM changed)"},
@@ -3408,6 +3410,7 @@ var catalog = map[string]tableNote{
 			"description": {Label: "Description", Section: "Creation", Help: "the create page's text for the race (world.open_races: a client that can offers the race at creation)"},
 			"class_mask":  {Label: "Classes", Section: "Creation", Help: "the classes creation offers it when every class is not open to every race (world.all_classes off): bit N class N, WAR 1 ... ALC 16384; 0 its wire race's"},
 			"city":        {Label: "Human city", Section: "Creation", Help: "for a race passing as a human, the city it starts in where it has no start rows of its own: 1 Freeport (east), 2 Qeynos (west); 0 for any other"},
+			"home_spell":  {Label: "Home spell", Section: "Creation", Help: "a spellid a new character of the race has after Return Home; 0 none"},
 		},
 	},
 	"totems": {

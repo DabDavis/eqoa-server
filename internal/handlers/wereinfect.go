@@ -70,7 +70,8 @@ func IsAdvisorBox(id uint32) bool { return id&0xFF000000 == advisorBoxMark }
 // whose infection it looks for ("" any).
 var advisors = map[string]string{
 	"advisor gerahl":  "",
-	"advisor nilarha": "wolfwere",
+	"advisor nilarha": "wolfwere", // the name a database kept before work 1128
+	"advisor nitarha": "wolfwere",
 	"advisor wanda":   "bearwere",
 	"advisor thimpra": "ratwere",
 	"advisor sanne":   "lionwere",

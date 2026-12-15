@@ -126,7 +126,8 @@ func TestAPetSentAtACreatureGoesRoundByTheRamp(t *testing.T) {
 
 // A pet beside its owner across the ground but on the floor under it does not
 // stand there, nor fight a creature over it from there: it goes up to it. The
-// control: with the routes off it stands under its owner, as before.
+// control: with the routes off it stands under its owner until the stuck
+// watch puts it beside him (followstuck.go, petition 4674).
 func TestAPetUnderItsOwnersFloorGoesUpToIt(t *testing.T) {
 	ramp := ledgeGround{rampZ0: 16, rampZ1: 24}
 	for _, routes := range []bool{true, false} {
@@ -138,8 +139,10 @@ func TestAPetUnderItsOwnersFloorGoesUpToIt(t *testing.T) {
 			switch {
 			case routes && (!up || bad || !onRamp(at)):
 				t.Errorf("the pet under its owner's floor: up %v, on the ramp %v, tick %d from %v to %v", up, onRamp(at), i, at[max(i-1, 0)], at[i])
-			case !routes && up:
-				t.Error("the control: with the routes off the pet came up to its owner's floor")
+			case !routes && (!up || time.Duration(len(at)-1)*100*time.Millisecond < followStuckWindow):
+				// with no way looked for it stands under its owner; since petition
+				// 4674 not for ever: after followStuckWindow it is put beside him
+				t.Errorf("the control: with the routes off, up %v after %d ticks (the window %v)", up, len(at)-1, followStuckWindow)
 			}
 		})
 	}

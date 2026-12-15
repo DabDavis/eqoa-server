@@ -256,6 +256,19 @@ func turnToward(from, want, most float32) float32 {
 // the ground lets it run so, else round (chaseroute.go). Must be called with
 // the lock held.
 func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (inReach, giveUp bool) {
+	dives := w.divesToLocked(npc, x, y, z) // waterdepth.go
+	npc.diving = npc.diving || dives
+	last, held := npc.chase.last, npc.chase.heldSince
+	inReach, giveUp = w.chaseAcrossLocked(npc, x, y, z, vx, vz, dives, now)
+	if !dives || giveUp {
+		return inReach, giveUp
+	}
+	return w.diveLocked(npc, x, y, z, inReach, last, held, now)
+}
+
+// chaseAcrossLocked is chaseLocked across the ground; dives is whether the creature's depth follows its
+// enemy's (diveLocked). Must be called with the lock held.
+func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool, now time.Time) (inReach, giveUp bool) {
 	if !npc.chase.on {
 		fx, fy, fz := npc.X, npc.Y, npc.Z
 		if npc.chase.returning {
@@ -296,7 +309,7 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	// its enemy over or under it, on another floor within its reach across the
 	// ground (a ledge): no fight from there, but its way round to it at its run,
 	// where the ground has one (chaseroute.go)
-	if !shooting && d <= reach+routeLook && absf(y-npc.Y) > routeLevel && !still && dt > 0 {
+	if !shooting && !dives && d <= reach+routeLook && absf(y-npc.Y) > routeLevel && !still && dt > 0 {
 		run := npc.chaseSpeed() * npc.snareFactor(now)
 		way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, run*dt, true, now)
 		if way == routeFollow {
@@ -334,7 +347,7 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 			npc.stopMoving()
 			log.Printf("Chase: %s stands %.2f off its enemy (reach %.2f)", npc.Name, d, reach)
 		}
-		if !shooting && absf(y-npc.Y) > routeLevel && w.floorKnownLocked(npc.World, x, y, z) {
+		if !shooting && !dives && absf(y-npc.Y) > routeLevel && w.floorKnownLocked(npc.World, x, y, z) {
 			// under or over its enemy, on another floor the ground knows, with
 			// no way found to it: no fight through the floor (a clump of slime
 			// on the floor 10 under its players, 2026-11-11), and held as a
@@ -572,6 +585,7 @@ func (w *World) returningHas(npc *NPC) bool {
 // the user, 2026-11-07, "nagafen is standing on the lava not island after killing
 // raid").
 func (w *World) atHomeLocked(npc *NPC) {
+	npc.diving = false
 	npc.chase.returning = false
 	npc.chase.edgeHeld = false // home: its edge's hold over (water.go)
 	if npc.chase.evaded {
@@ -609,7 +623,8 @@ func (w *World) homeSystem(now time.Time) {
 			continue
 		}
 		speed := npc.runSpeed()
-		speed *= npc.snareFactor(now) // a snare's slow (workbook.go)
+		speed *= npc.snareFactor(now)   // a snare's slow (workbook.go)
+		w.diveHomeLocked(npc, speed*dt) // waterdepth.go
 		// round what stands between, where the straight way home is not one it
 		// can run (chaseroute.go: off a ledge it was led down, up the ramp)
 		home := distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ)

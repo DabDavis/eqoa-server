@@ -115,7 +115,9 @@ type NPC struct {
 	// swimming: it is at the water's surface, swimming (water.go's
 	// swimLocked); surface the height of that surface, found last
 	swimming bool
-	surface  float32
+	// diving is a creature of the water off its own depth after its enemy (waterdepth.go)
+	diving  bool
+	surface float32
 
 	// SpawnPoint
 	SpawnX, SpawnY, SpawnZ float32

@@ -161,7 +161,7 @@ func (w *World) groundNPCLocked(npc *NPC) (noFloor bool) {
 	npc.wasUnder, npc.under = npc.under, false
 	if w.spawnOnGroundLocked(npc) {
 		y, _, roofed, ok := w.floorOrBankRoofLocked(npc.World, npc.X, npc.Y, npc.Z)
-		if ok {
+		if ok && !(npc.diving && npc.Y > y && w.npcInWaterLocked(npc)) { // off the bed after its enemy: waterdepth.go
 			npc.Y = y
 		}
 		w.swimLocked(npc) // water.go: in deep water it swims at the surface

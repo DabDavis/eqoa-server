@@ -1315,8 +1315,10 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 			z = t.Z + (pet.Z-t.Z)/d*(petReach-1)
 		}
 		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now, true)
+		w.fightUnstuckLocked(ps, t, now) // followstuck.go: left on another floor than its fight and its owner
 		return
 	}
+	pet.fightStuck = time.Time{}
 	pet.stopMoving()
 	pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)
 	if w.petTemplateTurnLocked(ps, t, now) { // its template's abilities: casting, no melee (pettemplate.go)

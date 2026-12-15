@@ -66,6 +66,10 @@ const (
 	// followStuckLapse is the longest between two follow turns of one watch:
 	// a fight, a cast, a run between starts the watch again
 	followStuckLapse = time.Second
+	// followStuckLevel is how far over or under whom it follows a pet near its
+	// slot across the ground must stand to be watched: past a step, a stair's
+	// turn (routeLevel is 4), on another floor
+	followStuckLevel float32 = 8
 )
 
 // followStuck is a pet's watch on its way to whom it follows.
@@ -104,7 +108,10 @@ func (w *World) followUnstuckLocked(n *NPC, a *Player, s followSlot, now time.Ti
 	restart := func() {
 		*st = followStuck{anchor: a, seen: now, since: now, x: n.X, z: n.Z, gap: gap}
 	}
-	if n.World != a.World || gap > petLost || distXZ(n.X, n.Z, tx, tz) <= followStuckFar {
+	// near its slot across the ground but on another floor (a ledge over its
+	// owner, who dropped down a hole it cannot: Heirloom petition 4674) is far too
+	near := distXZ(n.X, n.Z, tx, tz) <= followStuckFar && absf(n.Y-a.Y) <= followStuckLevel
+	if n.World != a.World || gap > petLost || near {
 		*st = followStuck{} // not watched: its window starts at its next far turn
 		return false
 	}
@@ -131,4 +138,47 @@ func (w *World) followUnstuckLocked(n *NPC, a *Player, s followSlot, now time.Ti
 		n.Name, gap, a.Name, now.Sub(st.since).Round(time.Second), oldX, oldZ, n.World)
 	*st = followStuck{}
 	return true
+}
+
+// fightUnstuckLocked puts a fighting pet beside whom it follows when it has
+// stood followStuckWindow on another floor than both its target and its
+// owner, with no way to them (Heirloom petition 4674: Cucumber dropped down
+// the Plane of Sky's one-way tube to Ghizilanve, his mercs went with him, and
+// their pets stood on the ledge above for the whole fight, "stuck up above").
+// An attacking pet with no way waits for one (petwalk.go), and the follow
+// watch above sees only a following pet, so nothing ended that wait. Only
+// when its owner stands on the target's floor: one whose owner stayed on its
+// own floor keeps it, as before. Must be called with the lock held.
+func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
+	pet := ps.npc
+	a, s := ps.owner, slotPet
+	if ms := ps.merc; ms != nil && ms.body != nil {
+		a, s = ms.body, slotMercPet // a merc's pet follows its merc (mercpet.go)
+	} else if w.sidePets[ps.owner.ServerID] == ps {
+		s = slotSidePet // stackcharm.go
+	}
+	r := &pet.way.route
+	stuck := a != nil && a.World == pet.World && pet.way.goal == t.ServerID && r.fails > 0 && len(r.pts) == 0 &&
+		absf(t.Y-pet.Y) > routeLevel && absf(a.Y-pet.Y) > routeLevel && absf(a.Y-t.Y) <= routeLevel
+	if !stuck {
+		pet.fightStuck = time.Time{}
+		return
+	}
+	if pet.fightStuck.IsZero() {
+		pet.fightStuck = now
+		return
+	}
+	if now.Sub(pet.fightStuck) < followStuckWindow {
+		return
+	}
+	oldX, oldY, oldZ := pet.X, pet.Y, pet.Z
+	pet.X, pet.Y, pet.Z = w.followPlaceLocked(pet, a, s)
+	pet.stopMoving()
+	pet.way = petWay{}
+	if w.SpatialIndex != nil {
+		w.SpatialIndex.Update(pet.ServerID, oldX, oldZ, pet.X, pet.Z)
+	}
+	log.Printf("Pet: %q fighting %q stood %s at (%.0f, %.0f, %.0f), %.0f over or under it and %s, with no way down: put beside %s",
+		pet.Name, t.Name, now.Sub(pet.fightStuck).Round(time.Second), oldX, oldY, oldZ, absf(t.Y-oldY), a.Name, a.Name)
+	pet.fightStuck = time.Time{}
 }

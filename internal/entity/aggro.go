@@ -481,6 +481,9 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 		// and attack you if you have Cazic's Scent on you" (t196)
 		return r.Aggressive && w.holdsLocked(p, r.Holding)
 	}
+	if barrowCultistName(npc.Name) && p.inFirstWereForm() {
+		return false // the barrow's cultists leave a werebeast in its first form be (wereownbody.go)
+	}
 	if druidPeaceLocked(npc, p) {
 		return false // the animals and kin of Surefall Glade and Sycamore Joy's Rest, and all of its dome, leave a druid be (druidpeace.go)
 	}

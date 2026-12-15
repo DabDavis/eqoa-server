@@ -49,6 +49,24 @@ type wayRoute struct {
 	// out, the Mausoleum Portal letting in only at step 1 or once finished):
 	// back into the quest the trip's way is part of.
 	Underway bool
+	// Side is the side the trip is for, by the player's standings as it is
+	// offered (entity/evilside.go); sideAny: everyone's.
+	Side waySide
+}
+
+// waySide is whom a trip is for.
+type waySide byte
+
+const (
+	sideAny waySide = iota
+	sideGood
+	sideEvil
+)
+
+// takes reports whether a trip of the side is one for a player on the evil side
+// (evil) or the good.
+func (s waySide) takes(evil bool) bool {
+	return s == sideAny || (s == sideEvil) == evil
 }
 
 // porterFreeport and porterQeynos are a porter's trips (board 823).
@@ -155,12 +173,13 @@ var wayRoutes = map[string][]wayRoute{
 	// Bibbin offered "Bogman Village." and "Freeport." (pcaps/sandstorm-
 	// warp.pcap). Arcadin and the Stone of Morathals are Odus's (world 2),
 	// the rest Tunaria's. No fee: no guide gives one.
-	// Yarnning sails to Arcadin alone, as the live game's did (board 745:
-	// jibrish's "Live words, Arcadin only", a 2012 tape); the Stone of
-	// Morathals is Bogman Village's (Geben), and Bibbin's boat still comes in
-	// at Yarnning's
+	// Yarnning has one trip to anyone, in the live game's words (board 745, a
+	// 2012 tape): the good to Arcadin, the evil to the Stone of Morathals
+	// (jibrish, work board 2434; players' word, petitions 2793 and 5615: "in
+	// most cases there will only be one option due to alignment")
 	"Dockmaster Yarnning": {
-		{To: "Arcadin", Arrive: "Dockmaster Killeron"},
+		{To: "Arcadin", Arrive: "Dockmaster Killeron", Side: sideGood},
+		{To: "Stone of Morathals", Arrive: "Dockmaster Bibbin", Side: sideEvil},
 	},
 	"Dockmaster Endol": {
 		{To: "Hazinak", Arrive: "Dockmaster D'Eleth"},
@@ -592,7 +611,11 @@ func wayDests(gw *entity.World, sess *session.Session, waysender string, player 
 // wayDestsHeld is wayDests, and the line of the first trip the player lacks
 // an item for ("" none).
 func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, player *entity.Player) (dests []entity.CoachDest, barred string, locked lockedTrip, lacks string) {
+	evil := gw.EvilSide(player)
 	for _, r := range wayRoutes[waysender] {
+		if !r.Side.takes(evil) {
+			continue
+		}
 		var x, y, z, facing float32
 		var world uint8
 		if r.At != nil {

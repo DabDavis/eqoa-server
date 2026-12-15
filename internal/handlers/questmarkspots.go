@@ -334,6 +334,8 @@ type wayHop struct {
 	// questOnly is a trip only a quest opens (the Plane of Sky's): a way
 	// only where no open one leads
 	questOnly bool
+	// side is the side the trip is for (waysender.go)
+	side waySide
 	// coach is a coachman's stop (entity.CoachTrips); ledger, one sold only
 	// to a traveller who has signed the stop's ledger (its name)
 	coach, ledger bool
@@ -372,7 +374,7 @@ func (q *QuestEngine) wayHopsLocked(spots map[string][]entity.NPCSpot) []wayHop 
 			}
 			for _, s := range spots[foldName(n)] {
 				if at := wayNodeOf(s); !s.SpawnOnly && at != lands {
-					q.hops = append(q.hops, wayHop{from: s, to: lands.world, name: r.To, at: at, lands: lands, questOnly: r.QuestOnly})
+					q.hops = append(q.hops, wayHop{from: s, to: lands.world, name: r.To, at: at, lands: lands, questOnly: r.QuestOnly, side: r.Side})
 				}
 			}
 		}

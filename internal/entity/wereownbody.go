@@ -41,6 +41,36 @@ func IsWereForm(name string) bool {
 	return wereForms[strings.ToLower(strings.TrimSpace(name))]
 }
 
+// firstWereForms are the five lines' own forms, a werebeast's first: the ones
+// above without the Feral masteries'.
+var firstWereForms = map[string]bool{
+	"wolfwere": true, "bearwere": true, "ratwere": true, "lionwere": true, "lionesswere": true, "gatorwere": true,
+}
+
+// inFirstWereForm reports a player in a werebeast's first form.
+func (p *Player) inFirstWereForm() bool {
+	for _, e := range p.Effects {
+		if firstWereForms[strings.ToLower(strings.TrimSpace(e.Name))] {
+			return true
+		}
+	}
+	return false
+}
+
+// barrowCultistName is whether a creature is one of the barrow's between
+// Forkwatch and Darvar Manor, which are neutral to a werebeast in its first
+// form (Live petition 6120; a 2010 guide of the Eternal Desert level 43 quest,
+// eqoa.forumotion.com t112: "If you are a werebeast, try turning into your FIRST
+// form, this should make them all neutral to you"). Neutral, as the white face
+// is: one it attacks fights back.
+func barrowCultistName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "barrow cultist", "deranged cultist":
+		return true
+	}
+	return false
+}
+
 // cmNoWereIllusion is the effects key of a rank that keeps its owner's body
 // under a were form (parseStatList's spelling of "NoWereIllusion").
 const cmNoWereIllusion = "nowereillusion"

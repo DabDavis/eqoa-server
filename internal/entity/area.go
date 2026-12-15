@@ -966,6 +966,9 @@ func (w *World) landOthersLocked(cs *castState, caster *Player, casterSess *sess
 		}
 		switch {
 		case npc.Owner != 0:
+			if songPassesPet(cs, caster, npc) {
+				continue // bardsong.go
+			}
 			if !harmful {
 				w.landOnPetLocked(share, caster, casterSess, npc, now) // pet.go
 			} else if w.pvpFoePetLocked(caster, npc) != nil {

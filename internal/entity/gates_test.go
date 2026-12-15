@@ -672,3 +672,30 @@ func TestALogoutEndsACastOnItsWay(t *testing.T) {
 		}
 	}
 }
+
+// A spot gate (a custom race's home spell, work 1962) sends its caster alone to exactly its place, facing as the
+// row says, though a creature stands on it and one that attacks on sight is near. The control: a self gate at
+// the place carries no facing.
+func TestASpotGateLandsExactly(t *testing.T) {
+	for _, kind := range []string{database.GateSpot, database.GateSelf} {
+		f := newGateFixture(t)
+		f.member(1002, "Friend", 1003, 50, 1000)
+		f.gate(database.SpellGate{Spell: "Nerius Gate", Kind: kind, Place: "Guk", World: 0, X: 21000, Y: 61, Z: 7667, Facing: 1.5})
+		addNPC(f.w, 900, "orc pawn", 21001, 7667, creatureModel, 0)
+		if !f.w.StartCast(f.sess, neriusGate(), 0xFFFFFFFF, f.t0) {
+			t.Fatal("not begun")
+		}
+		f.w.mu.Lock()
+		f.w.castSystem(f.t0.Add(2*time.Second + castLand))
+		f.w.mu.Unlock()
+		f.w.runTravels()
+		if got := f.travellers(); len(got) != 1 || got[0] != "Wizard" {
+			t.Fatalf("%s: sent %v, want the caster alone", kind, got)
+		}
+		tr := f.sent[0]
+		spot := kind == database.GateSpot
+		if tr.HasFacing != spot || spot && (tr.Facing != 1.5 || tr.To.X != 21000 || tr.To.Y != 61 || tr.To.Z != 7667) {
+			t.Errorf("%s: %+v facing %v %.2f", kind, tr.To, tr.HasFacing, tr.Facing)
+		}
+	}
+}

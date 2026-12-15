@@ -228,7 +228,7 @@ func TestRaceDefsGainCreationsColumns(t *testing.T) {
 		cols = append(cols, n)
 	}
 	q.Close()
-	if fmt.Sprint(cols[len(cols)-3:]) != "[description class_mask city]" {
+	if fmt.Sprint(cols[len(cols)-4:]) != "[description class_mask city home_spell]" {
 		t.Errorf("columns %v", cols)
 	}
 }

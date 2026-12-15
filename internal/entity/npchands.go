@@ -1,6 +1,10 @@
 package entity
 
-import "github.com/eqoa/server/internal/database"
+import (
+	"strings"
+
+	"github.com/eqoa/server/internal/database"
+)
 
 // npcHandTypes is the attack types an NPC's two hands carry on its channel
 // (bytes 91 and 92, CLIENT's m_itemType), which the PS2 attaches the NPC's
@@ -21,7 +25,8 @@ func npcHandTypes(name string, primary, secondary uint32, ranged map[uint32]byte
 		if model == 0 {
 			return 0
 		}
-		if t, ok := sandstormHands[npcHand{database.NPCClassKey(name), model}]; ok {
+		// a name's backtick (Do`Nerua) is the table's apostrophe
+		if t, ok := sandstormHands[npcHand{strings.ReplaceAll(database.NPCClassKey(name), "`", "'"), model}]; ok {
 			return t
 		}
 		if t, ok := ranged[model]; ok {

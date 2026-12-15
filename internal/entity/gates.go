@@ -208,8 +208,9 @@ func (w *World) SpellGatesSummary() string {
 	for _, g := range w.gates.rows {
 		kinds[g.Kind]++
 	}
-	return fmt.Sprintf("spell gates: %d in spellgates (%d self, %d group, %d evacuations)",
-		len(w.gates.rows), kinds[database.GateSelf], kinds[database.GateGroup], kinds[database.GateEvac])
+	return fmt.Sprintf("spell gates: %d in spellgates (%d self, %d group, %d evacuations, %d spots)",
+		len(w.gates.rows), kinds[database.GateSelf], kinds[database.GateGroup], kinds[database.GateEvac],
+		kinds[database.GateSpot])
 }
 
 // OnTravel sets the travel hook.
@@ -280,7 +281,10 @@ func (w *World) gateLandLocked(cs *castState, caster *Player, casterSess *sessio
 	var at GateSpot
 	where := "its caster's bind point"
 	if g.Kind != database.GateEvac {
-		x, y, z := w.gateLandingLocked(g)
+		x, y, z := g.X, g.Y, g.Z // a spot: exactly there
+		if g.Kind != database.GateSpot {
+			x, y, z = w.gateLandingLocked(g)
+		}
 		at = GateSpot{World: g.World, X: x, Y: y, Z: z, Place: gatePlace(g)}
 		where = fmt.Sprintf("%s (%.1f, %.1f, %.1f) world %d", at.Place, x, y, z, g.World)
 	}
@@ -297,7 +301,8 @@ func (w *World) gateLandLocked(cs *castState, caster *Player, casterSess *sessio
 			t.Power = 0
 			t.StatsDirty = true
 		}
-		tr := GateTravel{Sess: sess, P: t, To: at, Ring: i, Spell: cs.spell.Name}
+		tr := GateTravel{Sess: sess, P: t, To: at, Ring: i, Spell: cs.spell.Name,
+			HasFacing: g.Kind == database.GateSpot, Facing: g.Facing}
 		if g.Kind == database.GateEvac {
 			tr.Home = caster.ServerID
 		}
@@ -323,7 +328,7 @@ func isEvacuation(name string, g database.SpellGate) bool {
 // held.
 func (w *World) gateTravellersLocked(caster *Player, g database.SpellGate) []*Player {
 	out := []*Player{caster}
-	if g.Kind == database.GateSelf {
+	if g.Kind == database.GateSelf || g.Kind == database.GateSpot {
 		return out
 	}
 	r := g.Radius

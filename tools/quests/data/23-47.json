@@ -3918,7 +3918,7 @@
      150
     ]
    ],
-   "offer": "Three rivals stand between me and my office. Ambassador Do'Nerua, in Darvar Manor by the coachman. Kill him first and bring me his seal; then we speak of the others.",
+   "offer": "Three rivals stand between me and my office. Ambassador Do`Nerua, in Darvar Manor by the coachman. Kill him first and bring me his seal; then we speak of the others.",
    "accept": "I will do it.",
    "decline": "Not now.",
    "declined": "Then go. Come back when you are ready.",
@@ -3926,27 +3926,27 @@
    "steps": [
     {
      "kind": "loot",
-     "target": "Ambassador Do'Nerua",
+     "target": "Ambassador Do`Nerua",
      "items": [
       {
-       "item": "Do'Nerua's Seal",
+       "item": "Do`Nerua's Seal",
        "count": 1
       }
      ],
      "count": 1,
      "chance": 1.0,
-     "journal": "Kill Ambassador Do'Nerua in the front room by the coachman in Darvar Manor."
+     "journal": "Kill Ambassador Do`Nerua in the front room by the coachman in Darvar Manor."
     },
     {
      "kind": "give",
      "target": "Ambassador Kizden G'Lux",
      "items": [
       {
-       "item": "Do'Nerua's Seal",
+       "item": "Do`Nerua's Seal",
        "count": 1
       }
      ],
-     "journal": "Bring Do'Nerua's seal to Ambassador Kizden G'Lux.",
+     "journal": "Bring Do`Nerua's seal to Ambassador Kizden G'Lux.",
      "says": "Good. Now Vu'Malik, in Freeport by the docks, north of the waysender."
     },
     {
@@ -5289,8 +5289,8 @@
    "like": "iron ore"
   },
   {
-   "name": "Do'Nerua's Seal",
-   "description": "The seal of Ambassador Do'Nerua.",
+   "name": "Do`Nerua's Seal",
+   "description": "The seal of Ambassador Do`Nerua.",
    "notrade": true,
    "like": "Goblin Warden's Headband"
   },

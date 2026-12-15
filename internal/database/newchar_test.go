@@ -361,3 +361,26 @@ func TestCreateNewStoresThePurse(t *testing.T) {
 		}
 	}
 }
+
+// A race with a home spell (racedefs.home_spell) has it in its book last, after its class's; a race with none,
+// and one of the game's, have nothing extra.
+func TestCreateNewGivesTheRacesHomeSpell(t *testing.T) {
+	db, s := newCharDB(t)
+	s.SetNewCharacterRules(NewCharacterRules{Level: 1, AllSpells: true})
+	for _, q := range []string{`INSERT INTO racedefs (id, name, wire_race, home_spell) VALUES (12, 'Kerran', 0, 13)`,
+		`INSERT INTO racedefs (id, name, wire_race) VALUES (13, 'Goblin', 5)`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for race, want := range map[int]int{12: 4, 13: 3, 0: 3} {
+		c := &CharacterRecord{CharName: "Race" + string(rune('A'+race)), AccountID: 1, TClass: 7, Race: race}
+		if _, err := s.CreateNew(c); err != nil {
+			t.Fatal(err)
+		}
+		got := book(t, db, c.ServerID)
+		if len(got) != want || want == 4 && got[3].spell != 13 {
+			t.Errorf("race %d: book %+v, want %d spells", race, got, want)
+		}
+	}
+}

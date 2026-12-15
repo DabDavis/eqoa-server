@@ -38,7 +38,8 @@ const raceDefsSchema = `
 		source      TEXT NOT NULL DEFAULT 'gm',
 		description TEXT NOT NULL DEFAULT '',
 		class_mask  INTEGER NOT NULL DEFAULT 0,
-		city        INTEGER NOT NULL DEFAULT 0
+		city        INTEGER NOT NULL DEFAULT 0,
+		home_spell  INTEGER NOT NULL DEFAULT 0
 	);`
 
 // raceDefsAdded are the columns the table gained after it was first made, each
@@ -47,6 +48,7 @@ var raceDefsAdded = []struct{ col, decl string }{
 	{"description", "TEXT NOT NULL DEFAULT ''"},
 	{"class_mask", "INTEGER NOT NULL DEFAULT 0"},
 	{"city", "INTEGER NOT NULL DEFAULT 0"},
+	{"home_spell", "INTEGER NOT NULL DEFAULT 0"}, // a new character's way back to its start (newchar.go); 0 none
 }
 
 // raceDefFromCode is the one race that was code before the table: the row a

@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -91,7 +92,25 @@ func (s *SQLiteCharacterStore) CreateNew(c *CharacterRecord) (int, error) {
 	if err != nil {
 		return n, fmt.Errorf("character %q made, its spells not: %w", c.CharName, err)
 	}
-	return n, nil
+	home, err := s.grantRaceHome(c.ServerID, c.Race)
+	if err != nil {
+		return n, fmt.Errorf("character %q made, its race's home spell not: %w", c.CharName, err)
+	}
+	return n + home, nil
+}
+
+// grantRaceHome puts the race's own home spell (racedefs.home_spell: to the spot the race starts on) in the
+// book after Return Home; a race with none gets nothing.
+func (s *SQLiteCharacterStore) grantRaceHome(serverID uint32, race int) (int, error) {
+	var spell int
+	err := s.db.QueryRow(`SELECT home_spell FROM racedefs WHERE id = ?`, race).Scan(&spell)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && spell <= 0 {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return s.grantSpells(serverID, []int{spell})
 }
 
 // raceFroglok is the race slot the froglok takes (handlers.RaceFroglok): a

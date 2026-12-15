@@ -35,10 +35,10 @@ func TestBuffLinesAcrossKinds(t *testing.T) {
 		t.Fatalf("Lightning Ward over Ice Ward: %v, %+v", got, c.p.Mods)
 	}
 	c.castOn(t, ice, 30*time.Second)
-	if got := c.effectNames(); strings.Join(got, ",") != "Lightning Ward" {
+	if got := c.effectNames(); strings.Join(got, ",") != "Lightning Ward,Ice Ward" || c.p.Mods.LR != 100 || c.p.Mods.PR != 100 {
 		t.Fatalf("Ice Ward under Lightning Ward: %v", got)
 	}
-	if red := redLines(c.sess); len(red) == 0 || !strings.Contains(red[len(red)-1], "Lightning Ward, which is stronger") {
+	if red := redLines(c.sess); len(red) == 0 || red[len(red)-1] != "Ice Ward will take effect when Lightning Ward ends." {
 		t.Errorf("not told: %q", red)
 	}
 
@@ -66,12 +66,12 @@ func TestBuffLinesAcrossKinds(t *testing.T) {
 	if got := c.effectNames(); len(got) != 3 || c.p.Mods.PR != 165 {
 		t.Fatalf("and Group Resist Affliction: %v, PR %d (want 120 + 45)", got, c.p.Mods.PR)
 	}
-	// a single-target PR/DR buff that adds nothing over the ward is refused
+	// a single-target PR/DR buff that adds nothing over the ward, cast later, goes on under it and gives nothing until it ends
 	weak := wbSpell(700518, 45, 1, "Absorb Affliction", `{"v":1,"scope":"target","stack":1,"level":45,"duration_s":1800,"effects":[{"kind":"stat","stat":"pr","amount":60},{"kind":"stat","stat":"dr","amount":60}]}`)
 	c = newCaster(t)
 	c.castOn(t, lightning, 0)
 	c.castOn(t, weak, 10*time.Second)
-	if got := c.effectNames(); strings.Join(got, ",") != "Lightning Ward" {
+	if got := c.effectNames(); strings.Join(got, ",") != "Lightning Ward,Absorb Affliction" || c.p.Mods.PR != 100 {
 		t.Fatalf("Absorb Affliction under Lightning Ward: %v", got)
 	}
 

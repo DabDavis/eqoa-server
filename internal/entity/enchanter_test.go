@@ -124,8 +124,8 @@ func clarityLine(id int, name, line string) CastSpell {
 		Range: 30, Def: ParseSpellNamed(name, line, "")}
 }
 
-// The clarity line is one at a time in each slot: Breeze (5) over Clarity
-// (17) does nothing and the caster is told; Lucidity (25) replaces Clarity
+// The clarity line is one at a time in each slot: Breeze (5) under Clarity
+// (17) waits for it to end (buffwait.go) and the caster is told; Lucidity (25) replaces Clarity
 // with no tick at once; Empathy (33), the Empathy CM's (the group slot: the
 // Ability Stacking Guide's third exception), goes on beside Lucidity, and
 // Empathic Tranquility (40) goes on beside both; the controls:
@@ -145,12 +145,15 @@ func TestTheClarityLineIsOneAtATime(t *testing.T) {
 	c.tick(10*time.Second + 2*time.Second + castLand)
 	told := false
 	for _, m := range c.sent() {
-		told = told || bytes.Contains(m, wide16("already has a stronger power over time"))
+		told = told || bytes.Contains(m, wide16("Breeze will take effect when Clarity ends."))
 	}
-	if len(c.p.Effects) != 1 || c.p.Effects[0].Name != "Clarity" || !told {
-		t.Errorf("Breeze over Clarity: effects %+v, told %v; want Clarity alone, the caster told", c.p.Effects, told)
+	if names := effectNamesOf(c.p); len(names) != 2 || names[0] != "Clarity" || !told || c.p.Power != 134 {
+		t.Errorf("Breeze under Clarity: effects %v, told %v, power %d; want both, the caster told, Clarity's second tick alone (134)", names, told, c.p.Power)
 	}
 	power := c.p.Power
+	c.w.mu.Lock()
+	c.w.removeEffectLocked(c.p, 512) // the rest of the line without it
+	c.w.mu.Unlock()
 	c.land(t, clarityLine(596, "Lucidity", "Target, Increase Power per tic by 25, 15min"), c.me, 15*time.Second)
 	if len(c.p.Effects) != 1 || c.p.Effects[0].Name != "Lucidity" || c.p.Power != power {
 		t.Errorf("Lucidity over Clarity: effects %+v, power %d (was %d); want Lucidity alone, no tick at once", c.p.Effects, c.p.Power, power)

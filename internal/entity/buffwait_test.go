@@ -73,6 +73,16 @@ func TestWhatWaitsAndWhatDoesNot(t *testing.T) {
 	}
 }
 
+// A nested pair keeps what only the weaker gives: an all-resist buff (55)
+// under a PR/DR one (65) still gives its FR.
+func TestANestedBuffDoesNotWait(t *testing.T) {
+	all := &ActiveEffect{SpellID: 1, Line: "stack1 player +FR +PR", Rank: 1, Mods: StatMods{FR: 55, PR: 55}}
+	pr := &ActiveEffect{SpellID: 2, Line: "stack1 player +PR", Rank: 2, Mods: StatMods{PR: 65}}
+	if m := sumEffectMods([]*ActiveEffect{all, pr}); m.FR != 55 || m.PR != 65 {
+		t.Errorf("FR %d PR %d, want 55 and 65", m.FR, m.PR)
+	}
+}
+
 // A pet's the same: the weaker's hit points count once the stronger is gone.
 func TestAPetsWeakerBuffWaits(t *testing.T) {
 	now := time.Unix(1000, 0)

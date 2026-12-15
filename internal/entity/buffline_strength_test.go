@@ -1,14 +1,13 @@
 package entity
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
 
 // The stronger of a line wins, the rank only between two as strong
 // (buffline.go's lineOutranks, 2026-11-14): a higher rank that gives less
-// (the bard's Harmony, 55, over Power Vibe, 49) does not take and its caster
+// (the bard's Harmony, 55, over Power Vibe, 49) waits (buffwait.go) and its caster
 // is told; the stronger lower rank takes the weaker higher one off; of one
 // rank the weaker cast after the stronger does not take (Warcry under
 // Ascended Warcry).
@@ -22,10 +21,10 @@ func TestTheStrongerOfALineWins(t *testing.T) {
 	c := newCaster(t)
 	c.castOn(t, strongLow, 0)
 	c.castOn(t, weakHigh, 10*time.Second) // the higher rank, weaker
-	if got := c.effectNames(); len(got) != 1 || got[0] != "Strong Low" || c.p.Mods.MaxHP != 134 {
+	if got := c.working(); len(got) != 1 || got[0] != "Strong Low" || c.p.Mods.MaxHP != 134 {
 		t.Fatalf("a weaker higher rank over a stronger: effects %v, max HP +%d", got, c.p.Mods.MaxHP)
 	}
-	if red := redLines(c.sess); len(red) == 0 || !strings.Contains(red[len(red)-1], "Strong Low, which is stronger") {
+	if red := redLines(c.sess); len(red) == 0 || red[len(red)-1] != "Weak High will take effect when Strong Low ends." {
 		t.Errorf("the caster was not told: %q", red)
 	}
 
@@ -40,8 +39,8 @@ func TestTheStrongerOfALineWins(t *testing.T) {
 	ascended := buffOf(9004, 49, 0, "Ascended Warcry", "Self, Increase MaxHP by 715, 10min")
 	c = newCaster(t)
 	c.castOn(t, ascended, 0)
-	c.castOn(t, plain, 10*time.Second) // of one rank, weaker: refused
-	if got := c.effectNames(); len(got) != 1 || got[0] != "Ascended Warcry" || c.p.Mods.MaxHP != 715 {
+	c.castOn(t, plain, 10*time.Second) // of one rank, weaker: it waits
+	if got := c.working(); len(got) != 1 || got[0] != "Ascended Warcry" || c.p.Mods.MaxHP != 715 {
 		t.Fatalf("a weaker of one rank after a stronger: effects %v, max HP +%d", got, c.p.Mods.MaxHP)
 	}
 	c.castOn(t, ascended, 20*time.Second) // a recast of itself still replaces itself

@@ -30,7 +30,7 @@ func t277Both(t *testing.T, a, b CastSpell) (*caster, []string) {
 	c := newCaster(t)
 	c.castOn(t, a, 0)
 	c.castOn(t, b, 10*time.Second)
-	return c, c.effectNames()
+	return c, c.working() // a weaker one waiting (buffwait.go) is not stacked
 }
 
 // 1. Cleric and druid AC/HP lines: a line's single and group forms do not stack (the cleric's all "group", the

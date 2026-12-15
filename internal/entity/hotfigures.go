@@ -81,7 +81,7 @@ func hasSpellStatHoT(ae *ActiveEffect) bool {
 // figures), else another's (0).
 func statHoT(effects []*ActiveEffect, owner EntityID) (n int, kind numberKind) {
 	own, first := true, true
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if !hasSpellStatHoT(ae) {
 			continue
 		}
@@ -112,7 +112,7 @@ type statHoTPart struct {
 func statHoTParts(effects []*ActiveEffect, skip EntityID) []statHoTPart {
 	var parts []statHoTPart
 next:
-	for _, ae := range effects {
+	for _, ae := range withoutWaiting(effects) { // buffwait.go
 		if !hasSpellStatHoT(ae) || ae.Caster == skip {
 			continue
 		}

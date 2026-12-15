@@ -222,7 +222,7 @@ func TestWorkbookResists(t *testing.T) {
 }
 
 // Stack types: two buffs of one stack type and the same stats are one line,
-// the higher level's taking the lower's place and a lower refused under it;
+// the higher level's taking the lower's place and a lower waiting under it (buffwait.go);
 // another stack type, or no stat shared, stacks (the control). (Nested stats,
 // the one's within the other's: TestNestedResistLines.)
 func TestWorkbookStackTypes(t *testing.T) {
@@ -245,13 +245,13 @@ func TestWorkbookStackTypes(t *testing.T) {
 		t.Fatalf("the higher over the lower: %v", got)
 	}
 	c.castOn(t, low, 20*time.Second)
-	if got := c.effectNames(); len(got) != 1 || got[0] != high.Name {
+	if got := c.working(); len(got) != 1 || got[0] != high.Name {
 		t.Errorf("the lower under the higher: %v", got)
 	}
 	c.castOn(t, other, 30*time.Second)
 	c.castOn(t, apart, 40*time.Second)
 	c.castOn(t, none, 50*time.Second)
-	if got := c.effectNames(); len(got) != 4 {
+	if got := c.working(); len(got) != 4 {
 		t.Errorf("another stack type, a stat not shared and no stack type stack: %v", got)
 	}
 	if BuffLine(&none) != "" {
@@ -1007,8 +1007,8 @@ func TestAOneTimeHealWithAMaxHPBuff(t *testing.T) {
 // cleric's all-resist buff (+55 to all six) and its PR/DR buff (+65), one stack
 // type, are both on in either order, PR and DR at the stronger 65 once (not 120)
 // and the other four at 55; the PR/DR buff ending leaves the resist buff's 55
-// to all. A PR/DR buff under a resist buff stronger in both (+85) is refused,
-// its caster told; a resist buff stronger in both over a PR/DR buff takes it
+// to all. A PR/DR buff under a resist buff stronger in both (+85) waits for it
+// to end (buffwait.go), its caster told; a resist buff stronger in both over a PR/DR buff takes it
 // off. The control: two buffs sharing a stat with neither within the other
 // (+STR +DEX, +STR +AGI) are one line, the higher rank taking the lower's place.
 func TestNestedResistLines(t *testing.T) {
@@ -1052,8 +1052,8 @@ func TestNestedResistLines(t *testing.T) {
 	c = newCaster(t)
 	c.castOn(t, bigResist, 0)
 	c.castOn(t, prdr, 10*time.Second)
-	want(c, "a PR/DR buff under a stronger resist buff", 85, 85, bigResist.Name)
-	if red := redLines(c.sess); len(red) == 0 || !strings.Contains(red[len(red)-1], bigResist.Name+", which is stronger") {
+	want(c, "a PR/DR buff under a stronger resist buff", 85, 85, bigResist.Name, prdr.Name)
+	if red := redLines(c.sess); len(red) == 0 || red[len(red)-1] != prdr.Name+" will take effect when "+bigResist.Name+" ends." {
 		t.Errorf("the caster was not told: %q", red)
 	}
 

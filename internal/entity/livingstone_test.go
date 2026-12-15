@@ -32,7 +32,7 @@ func TestLivingStoneStacksWithSelfACBuffs(t *testing.T) {
 		ac    int
 	}{
 		{stoneNew, []string{"Ebonweave", "Hand of Innoruuk", "Living Stone"}, 320 + 400}, // the knight's two nested: their bigger AC once
-		{stoneOld, []string{"Hand of Innoruuk", "Living Stone"}, 400},                    // the control: Ebonweave taken off, the AC its biggest once
+		{stoneOld, []string{"Hand of Innoruuk", "Living Stone"}, 400},                    // the control: Ebonweave waiting (buffwait.go), the AC its biggest once
 	} {
 		c := newCaster(t)
 		c.p.Level, c.p.Class = 60, 3
@@ -40,7 +40,7 @@ func TestLivingStoneStacksWithSelfACBuffs(t *testing.T) {
 		c.castOn(t, ebon, 0)
 		c.castOn(t, hand, 10*time.Second)
 		c.castOn(t, spell(760156, 60, "Living Stone", tc.stone), 20*time.Second)
-		got := c.effectNames()
+		got := c.working()
 		if strings.Join(got, ",") != strings.Join(tc.want, ",") || c.p.Mods.AC != tc.ac {
 			t.Errorf("stack in %q: effects %v, AC +%d; want %v, +%d", tc.stone[60:80], got, c.p.Mods.AC, tc.want, tc.ac)
 		}

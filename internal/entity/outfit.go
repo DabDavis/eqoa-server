@@ -24,7 +24,8 @@ import (
 //     all a PS2 draws, one of fifteen tints a slot, no trim;
 //   - a client of the live look (vanilla) the colours themselves, the trims'
 //     too (LookDyes: the outfit's in place of the bearer's dyes and pieces'
-//     colours; its held items keep theirs).
+//     colours; its held items keep theirs), and the hat of the item's
+//     itemaura row (kind 10: World.illusionAuras), if it has one.
 //
 // The held items, the cape, hair and face stay the bearer's, and so does the
 // character list (an illusion is never on it). Used again while its body is

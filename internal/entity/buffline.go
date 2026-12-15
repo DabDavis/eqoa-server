@@ -37,9 +37,11 @@ import (
 //
 //   - with an effect of its line of a higher rank on, does not take: the
 //     caster is told in red (a spent cast, as the clarity line's weaker one,
-//     enchanter.go);
+//     enchanter.go); but one of stats alone that outlasts it goes on and waits
+//     for it to end (buffwait.go, the owner 2026-12-15);
 //   - else takes off every effect of its line of its rank or below (a
-//     recast of the same spell included, as before) and goes on.
+//     recast of the same spell included, as before; but a weaker one of stats
+//     alone that outlasts it stays, waiting) and goes on.
 //
 // A spell's share on its own caster (lifetap.go: Pillar of Might's AC, cast
 // at a creature) is held to its line the same way, untold.
@@ -650,8 +652,9 @@ func harmonySongPoT(h, g *ActiveEffect) bool {
 // sumEffectMods is what a bearer's effects add to its stats: each one's, but a
 // stat nested lines share (nestedLines, linked one to another) counts its
 // largest once, and so does the PoT of Radiance and a group's (radianceSongPoT), and of the
-// Harmony line and a group's (harmonySongPoT).
+// Harmony line and a group's (harmonySongPoT); one that waits under a stronger of its line adds nothing (buffWaits).
 func sumEffectMods(effects []*ActiveEffect) StatMods {
+	effects = withoutWaiting(effects) // a weaker one waiting under a stronger adds nothing (buffwait.go)
 	var m StatMods
 	for _, e := range effects {
 		m.sum(e.Mods)
@@ -756,7 +759,10 @@ var buffKindNames = map[EffectKind]string{EffectShield: "shield", EffectDefProc:
 const (
 	lineStrongerSelf = "You already have %s, which is stronger."
 	lineStronger     = "%s already has %s, which is stronger."
+	lineWaits        = "%s will take effect when %s ends."
 )
+
+var lineWaitsRGB = [3]byte{255, 255, 255}
 
 // lineTakesLocked marks a beneficial effect landing on a player with its
 // spell's line and rank and reports whether it takes (the file's doc): not
@@ -768,6 +774,14 @@ func (w *World) lineTakesLocked(caster *Player, casterSess *session.Session, t *
 	ae.Line, ae.Rank = EffectLine(spell), lineRank(spell)
 	e := lineVerdictBut(t.Effects, ae, func(e *ActiveEffect) bool { return invisGivesWay(e, ae, now) })
 	if e == nil {
+		return true
+	}
+	if mayGoUnder(t.Effects, ae) { // it outlasts the stronger: on, and waiting for it to end (buffwait.go)
+		log.Printf("Cast: %s's %q (rank %d) waits on %s under %q (rank %d), line %s",
+			caster.Name, spell.Name, ae.Rank, t.Name, e.Name, e.Rank, ae.Line)
+		if casterSess != nil {
+			w.sendColoredLocked(casterSess, fmt.Sprintf(lineWaits, spell.Name, e.Name), lineWaitsRGB)
+		}
 		return true
 	}
 	log.Printf("Cast: %s's %q (rank %d) does not take on %s: %q (rank %d) is on, line %s",
@@ -916,6 +930,12 @@ func lineDrops(effects []*ActiveEffect, ae *ActiveEffect) []int {
 		if procRivals(e, ae) {
 			drop = append(drop, e.SpellID) // one proc slot: lineTakesLocked let ae on (petition 1359)
 			continue
+		}
+		if (sameLine(e.Line, ae.Line) && lineOutranks(ae, e) || nestedLines(e.Line, ae.Line)) && waitsUnder(e, ae) {
+			continue // weaker, with longer left: it stays, waiting (buffwait.go)
+		}
+		if sameLine(e.Line, ae.Line) && lineOutranks(e, ae) && waitsUnder(ae, e) {
+			continue // stronger: ae is the one that waits
 		}
 		if nestedLines(e.Line, ae.Line) {
 			if effectCovers(ae, e) {

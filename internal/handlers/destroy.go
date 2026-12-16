@@ -88,11 +88,7 @@ func (h *EquipHandler) destroy(sess *session.Session, key uint32, n int) bool {
 			return false
 		}
 	}
-	if n == held {
-		err = h.inventoryStore.DeleteCharItem(sid, row.ItemID) // its quick slot too
-	} else {
-		err = h.inventoryStore.SetItemStack(sid, row.ItemID, held-n)
-	}
+	err = h.inventoryStore.TakeItems(sid, row.ItemID, n) // the last of it: its quick slot too
 	if err != nil {
 		log.Printf("DestroyItem: %s, %q: %v", player.Name, row.Pattern.ItemName, err)
 		if worn {

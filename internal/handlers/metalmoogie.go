@@ -110,12 +110,7 @@ func (f *MoogieFavor) offers(p *entity.Player) bool {
 // take takes one tribute out of the player's pack, kept and shown (0x003D, as a quest's hand-in takes
 // an item). It reports whether one went.
 func (f *MoogieFavor) take(sess *session.Session, p *entity.Player, r database.CharInventoryEntry) bool {
-	var err error
-	if r.StackLeft > 1 {
-		err = f.inv.SetItemStack(p.CharServerID, r.ItemID, r.StackLeft-1)
-	} else {
-		err = f.inv.DeleteCharItem(p.CharServerID, r.ItemID)
-	}
+	err := f.inv.TakeItems(p.CharServerID, r.ItemID, 1)
 	if err != nil {
 		log.Printf("Moogie: taking %s's %q: %v", p.Name, r.Pattern.ItemName, err)
 		return false

@@ -571,7 +571,7 @@ func (h *NPCWindowHandler) giveItemWithLockout(player *entity.Player, l *invList
 	case lock.Key != "":
 		itemID, err = h.inv.GrantLockedLoot(player.CharServerID, rec, n, itemID, stack, location, lock, now)
 	case i >= 0:
-		err = h.inv.SetItemStack(player.CharServerID, itemID, stack)
+		err = h.inv.AddToStack(player.CharServerID, itemID, n)
 	default:
 		itemID, err = h.inv.AddCharItem(player.CharServerID, p.PatternID, n, rec.RemainHP, rec.Charges, location)
 	}
@@ -695,12 +695,7 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 // takeItem takes n off the record at list index i, in the database and in
 // the mirror (VIItemList::Took: the record leaves the list when none is left).
 func (h *NPCWindowHandler) takeItem(player *entity.Player, l *invList, i int, rec invRec, n int) error {
-	var err error
-	if rec.qty == n {
-		err = h.inv.DeleteCharItem(player.CharServerID, rec.itemID)
-	} else {
-		err = h.inv.SetItemStack(player.CharServerID, rec.itemID, rec.qty-n)
-	}
+	err := h.inv.TakeItems(player.CharServerID, rec.itemID, n)
 	if err != nil {
 		return err
 	}

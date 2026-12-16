@@ -372,12 +372,7 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 // takeOne takes one of the record at list index idx, in the database and in
 // the client's list (VIItemList::Took: the record leaves when none is left).
 func (h *EquipHandler) takeOne(sess *session.Session, player *entity.Player, idx int, row *database.CharInventoryEntry) error {
-	var err error
-	if row.StackLeft <= 1 {
-		err = h.inventoryStore.DeleteCharItem(player.CharServerID, row.ItemID)
-	} else {
-		err = h.inventoryStore.SetItemStack(player.CharServerID, row.ItemID, row.StackLeft-1)
-	}
+	err := h.inventoryStore.TakeItems(player.CharServerID, row.ItemID, 1)
 	if err != nil {
 		return err
 	}

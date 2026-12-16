@@ -108,7 +108,7 @@ func TestAccountBankBoundSpellStacks(t *testing.T) {
 	if f.stackOf(other) != 5 || f.stackOf(pack) != 2 || f.bankRowsOf(id) != 2 {
 		t.Fatal("off-page deposit combined different characters' spell scrolls")
 	}
-	if err := f.inv.SetItemStack(f.sid["Ash"], other, 6); err == nil {
+	if err := f.inv.AddToStack(f.sid["Ash"], other, 1); err == nil {
 		t.Fatal("alt changed another character's stack")
 	}
 	if err := f.inv.DeleteCharItem(f.sid["Ash"], other); err == nil {

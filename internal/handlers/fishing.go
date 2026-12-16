@@ -652,12 +652,7 @@ func (h *FishingHandler) takeBait(sess *session.Session, char uint32, bait *data
 		log.Printf("Fishing: the bait (item %d) is not in the client's list", bait.ItemID)
 		return
 	}
-	var err error
-	if bait.StackLeft <= 1 {
-		err = h.inv.DeleteCharItem(char, bait.ItemID)
-	} else {
-		err = h.inv.SetItemStack(char, bait.ItemID, bait.StackLeft-1)
-	}
+	err := h.inv.TakeItems(char, bait.ItemID, 1)
 	if err != nil {
 		log.Printf("Fishing: taking a bait: %v", err)
 		return

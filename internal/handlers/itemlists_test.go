@@ -470,7 +470,7 @@ func TestItemListsKeptRowsAreUnreachable(t *testing.T) {
 	if _, err := f.inv.GetCharItem(f.sid, keptID); err == nil {
 		t.Error("GetCharItem read a kept row")
 	}
-	if err := f.inv.SetItemStack(f.sid, keptID, 5); err == nil {
+	if err := f.inv.AddToStack(f.sid, keptID, 1); err == nil {
 		t.Error("a kept row's stack changed")
 	}
 	if err := f.inv.SetItemCharges(f.sid, keptID, 0); err == nil {

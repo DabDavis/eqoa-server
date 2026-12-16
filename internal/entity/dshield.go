@@ -54,13 +54,14 @@ import (
 // Proc:" does).
 //
 // Not read here, and why:
-//   - the cleric's Marks and Brands ("damages target when it hits", "Add
-//     Offensive Proc, Damage Target when they hit", 10; Inquisitor Brand
-//     "Doubles Mark damage"), the druid's Storm Caller's Curse ("Inflicts
-//     Damage on mob when it hits") and the cleric's Mark of Faith ("25-27
-//     Heal when Mob hits"): put on the creature, they answer ITS hits on
-//     anyone, the creature the bearer, and none but Mark of Faith names a
-//     number;
+//   - what a player puts ON a creature answers that creature's hits elsewhere:
+//     the cleric's damage Marks and Brands ("damages target when it hits", an
+//     offensive proc on the creature) in markhit.go, Mark of Faith (a
+//     mark_heal on the creature, healing whoever hits it) in markheal.go, and
+//     a damage shield or defensive proc of a harmful spell, a "reverse damage
+//     shield" (the druid's Storm Caller's Curse, "Inflicts Damage on mob when
+//     it hits", written as a def_proc), in creaturecurse.go; this file's
+//     answers end with those (creatureHitAnswersLocked);
 //   - Crusader's Aura ("Increase Hitpoints by 5 when Crusader is hit") and
 //     Tribal Ward ("waits to work till target is hit, Increase HP per tic by
 //     550"): heals set off by a hit, not a shield;
@@ -433,9 +434,9 @@ func (w *World) playerShieldsLocked(sess *session.Session, p *Player, npc *NPC, 
 	// killed the creature too, their damage only on one still standing
 	died = w.wornShieldsLocked(sess, p, npc, now) || died
 	w.wornBuffsLocked(sess, p, now)
-	// the creature's own brand answers its hit, its caster's (markhit.go)
+	// the creature's own brand and curses answer its hit, their casters' (markhit.go, creaturecurse.go)
 	if !died {
-		died = w.creatureMarkLocked(npc, now)
+		died = w.creatureHitAnswersLocked(npc, now)
 	}
 	return died
 }
@@ -450,7 +451,7 @@ func (w *World) petShieldsLocked(pet, npc *NPC, now time.Time) bool {
 		return false
 	}
 	if len(pet.Effects) == 0 {
-		return w.creatureMarkLocked(npc, now) // the creature's own brand (markhit.go)
+		return w.creatureHitAnswersLocked(npc, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
 	}
 	hits, resisted := shieldAnswers(pet.Effects, pet.Level, npc.Level, npcResistOffPct(npc, now),
 		func() bool { return w.undeadLocked(npc) }, now, procIntn)
@@ -464,5 +465,5 @@ func (w *World) petShieldsLocked(pet, npc *NPC, now time.Time) bool {
 			return true
 		}
 	}
-	return w.creatureMarkLocked(npc, now) // the creature's own brand (markhit.go)
+	return w.creatureHitAnswersLocked(npc, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
 }

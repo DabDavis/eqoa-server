@@ -82,8 +82,7 @@ func (s *Store) Publish(d Definition, sources []string) error {
 	return tx.Commit()
 }
 
-// FollowUp appends a ballot to the end of the open series. Each account
-// must finish the preceding ballot before the game can offer this one.
+// FollowUp appends an independently answerable ballot to the open series.
 func (s *Store) FollowUp(previous string, d Definition) error {
 	if err := d.Validate(); err != nil {
 		return err
@@ -100,8 +99,7 @@ func (s *Store) FollowUp(previous string, d Definition) error {
 		return err
 	}
 	defer tx.Rollback()
-	// Schema 2 games already check the direct prerequisite. Replace the
-	// old limit of one follow-up in total with one per open predecessor.
+	// Replace the old limit of one follow-up in total with one per open predecessor.
 	// The empty key is reserved for the single open original (IDs are
 	// nonempty). The fresh ID and open parent prevent cycles and gaps.
 	// Keep the close cascade in SQLite so even an older schema 2 staff

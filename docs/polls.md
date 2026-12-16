@@ -6,24 +6,27 @@ unset or no poll open, players see nothing.
 
 ## Player experience
 
-The invitation shows the title and progress, says that staff alone see results,
-and mentions ticket weighting. It usually appears five seconds after entering
-the world. When character setup or the welcome guide is due, it waits 40
-seconds. While loading, dead, respawning or in combat, it retries for up to
-three minutes. An unanswered poll can return on a future login.
+Each login offers every open ballot the account has yet to submit, including
+ballots skipped under the old rules. A player can choose any of them. When
+all open ballots are complete, the invitation stops across all characters
+and participating shards.
 
-- **Do it now** starts at the first unanswered question. Each choice saves
-  immediately. The last choice submits the ballot and displays a thank-you.
-- **Later (next login)** and **Finish later** preserve progress across characters
-  and server restarts. Six-choice questions use the client's **Close** to pause.
-  The next login offers the same unanswered question.
-- **Never show this poll again** discards partial answers to this ballot
-  and skips it across the account. Later ballots that depend on it stay
-  hidden. Earlier submissions are kept. Independent polls are still eligible.
+The invitation usually appears five seconds after entering the world, or
+after 40 seconds when character setup or the welcome guide is due. It waits
+through loading, death, respawn and combat. After three minutes it checks
+every 15 seconds until the player is free or leaves.
+
+- Choose a title or **Do it now** to start at the first unanswered question.
+  The numbers show that question and the total. **More polls** cycles
+  through long lists on clients with six buttons.
+- Each choice saves immediately. Submitting the last answer ends this
+  login's poll session. The next login offers any remaining ballots.
+- **Later (next login)** and **Finish later** keep progress across characters,
+  shards and restarts. Six-choice questions use **Close** to pause.
 
 The game sends no totals, rankings, individual weights or report link. One
-account can contribute at most once. A stale dialog cannot overwrite another
-session's newer progress, a skip, a completed ballot or a closed poll.
+account can contribute at most once per ballot. A stale dialog cannot
+overwrite newer progress or change a completed or closed ballot.
 
 ## Questions
 
@@ -108,10 +111,10 @@ pollctl report polls.db example-03
 
 Here `second.json` has ID `example-02` and `third.json` has ID `example-03`.
 Pass the ID of the last open ballot each time. A ballot can have only one
-open successor. After an account submits the second ballot, it gets the
-third invitation on its next eligible login. Accounts still working through
-earlier questions resume where they left off. Each report counts its own
-completed ballots using the original ticket snapshot.
+open successor. The link controls which polls close together and carries
+the original ticket snapshot forward. Players can answer in any order.
+Deploy the updated game server on every participating shard to offer all
+unfinished ballots. Existing files and definitions need no conversion.
 
 To withdraw just the third ballot, run `pollctl close polls.db example-03`.
 Closing the second closes both the second and third. Closing the original
@@ -122,8 +125,10 @@ closes the entire series. All reports remain available.
 **Offered** counts distinct accounts for which the server prepared an
 invitation. It does not confirm that a player read it. **Unanswered**,
 **Later**, **Partial**, **Skipped** and **Completed** show each account's
-latest state. Partial includes accounts that started without finishing.
-Only completed ballots contribute to answers.
+last saved action on that ballot. Deferring a menu with several polls leaves
+each ballot unchanged. **Skipped** counts old skips until the player acts
+on that ballot again. Answers discarded by the old skip action cannot be
+recovered. Only completed ballots contribute to answers.
 
 At opening, the tool sums submitted petitions by positive account ID across
 the selected worlds, including open, closed and player-deleted tickets still

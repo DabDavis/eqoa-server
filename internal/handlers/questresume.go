@@ -53,25 +53,54 @@ func (q *QuestEngine) raisedBehind(qu *database.Quest, step int) bool {
 	return false
 }
 
-// paidBehind reports a completed step with an XP or tunar payment. XP may
-// have gone partly or entirely to mastery. Neither balance is rolled back
-// when the journal entry is deleted. Check the current run's progress, not
-// the finish count: a repeatable quest starts fresh after a real turn-in.
+// paidBehind reports a completed step that gave the character something: XP,
+// tunar, items, spells or faction, its own or its class's or a choice's, or a
+// give at its done. Nothing it gave is taken back when the journal entry is
+// deleted. Check the current run's progress, not the finish count: a
+// repeatable quest starts fresh after a real turn-in.
 func paidBehind(qu *database.Quest, step int) bool {
 	if qu == nil {
 		return false
 	}
 	for i := range qu.Steps {
 		st := &qu.Steps[i]
-		if st.Step < step && (st.XP > 0 || st.RewardTunar > 0) {
+		if st.Step < step && stepPays(st) {
 			return true
 		}
 	}
 	return false
 }
 
+// stepPays reports whether doing st gives the character anything to keep.
+func stepPays(st *database.QuestStep) bool {
+	if st.XP > 0 || st.RewardTunar > 0 || len(st.RewardItems) > 0 || len(st.Spells) > 0 || len(st.Factions) > 0 {
+		return true
+	}
+	for _, cr := range st.ByClass {
+		if rewardPays(cr) {
+			return true
+		}
+	}
+	for _, o := range st.Choices.Options {
+		if rewardPays(o.Reward) {
+			return true
+		}
+	}
+	for _, e := range st.Events {
+		if e.On == database.EventDone && e.Do == database.EventGive {
+			return true
+		}
+	}
+	return false
+}
+
+// rewardPays reports whether a class's or a choice's reward gives anything.
+func rewardPays(r database.ClassReward) bool {
+	return r.XP > 0 || r.Tunar > 0 || len(r.Items) > 0 || len(r.Spells) > 0
+}
+
 // keepResumeLocked keeps the step of a quest the player is giving up when a
-// step behind it raised a creature, granted a path reward or paid XP or tunar.
+// step behind it raised a creature, granted a path reward or paid anything.
 // It goes on from there when taken again. False on a write failure, so the
 // caller can leave the journal entry intact. Must be called with q.mu held.
 func (q *QuestEngine) keepResumeLocked(c *questChar, cq *database.CharQuest) bool {

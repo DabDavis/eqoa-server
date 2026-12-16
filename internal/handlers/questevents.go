@@ -201,6 +201,10 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 				}
 				continue
 			}
+			if Triggers().BusyNamed(e.Trigger) && q.mateRunsLocked(p, e.Trigger) {
+				log.Printf("Quests: %q step %d: %s joins the group's %q", qu.Name, step, p.Name, e.Trigger)
+				continue
+			}
 			if _, err := Triggers().FireNamed(e.Trigger, TriggerFirer{Name: p.Name, Sess: sess, Player: p, Quiet: true}); err != nil {
 				log.Printf("Quests: %q step %d fires %q: %v", qu.Name, step, e.Trigger, err)
 			}
@@ -330,6 +334,55 @@ func (q *QuestEngine) triggerBusyLocked(st *database.QuestStep) string {
 		}
 	}
 	return ""
+}
+
+// joinsMatesFightLocked is whether a step whose trigger's lock is held is done all
+// the same: the run is one of p's group's (a raid's too), still on, and raises what
+// the quest's next step hunts. One of a group starts the fight and the others, on the
+// same step, go on to it beside them instead of being told to wait until it is over
+// (Live petition 6146: Watcher Gabnu's attack, one shard short in a group of two). A
+// talk or a reach alone, that takes nothing: what is handed in raises its own.
+func (q *QuestEngine) joinsMatesFightLocked(p *entity.Player, qu *database.Quest, st *database.QuestStep) bool {
+	if st.Kind != database.StepTalk && st.Kind != database.StepReach || len(st.Items) > 0 || st.Tunar > 0 {
+		return false
+	}
+	next := qu.Next(st.Step)
+	if next == nil || !database.Hunts(next.Kind) {
+		return false
+	}
+	raised := false
+	for _, e := range database.EventsOn(st.Events, database.EventDone) {
+		if e.Do != database.EventTrigger || !Triggers().BusyNamed(e.Trigger) {
+			continue
+		}
+		if !q.mateRunsLocked(p, e.Trigger) {
+			return false // another's fight
+		}
+		raised = raised || Triggers().SpawnsNPC(e.Trigger, next.Target)
+	}
+	return raised
+}
+
+// mateRunsLocked is whether a group mate of p (a raid's too) fired the run of the
+// trigger called name that is on.
+func (q *QuestEngine) mateRunsLocked(p *entity.Player, name string) bool {
+	if q.gw == nil || p == nil {
+		return false
+	}
+	by := Triggers().RunBy(name)
+	if by == 0 {
+		return false
+	}
+	members := q.gw.GroupMembers
+	if q.mates != nil {
+		members = q.mates
+	}
+	for _, m := range members(p) {
+		if m != nil && m != p && m.CharServerID == by {
+			return true
+		}
+	}
+	return false
 }
 
 // vampireLocked is a vampire event: the player's character made a vampire,

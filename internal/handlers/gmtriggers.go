@@ -576,6 +576,23 @@ func (e *TriggerEngine) RunningNamed(name string) bool {
 	return false
 }
 
+// RunBy is the character (serverid) who fired the run of the trigger called name that
+// is on, 0 for none: a quest's group mates join it (questevents.go).
+func (e *TriggerEngine) RunBy(name string) uint32 {
+	if e == nil {
+		return 0
+	}
+	name = strings.TrimSpace(name)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, r := range e.runs {
+		if !r.stopped && strings.EqualFold(strings.TrimSpace(r.trig.Name), name) {
+			return r.gmChar
+		}
+	}
+	return 0
+}
+
 // SpawnsNPC reports the trigger called name (as last read) spawns npc (any case):
 // a spawn or resummon step of it, a row key's ("#119634") as its row's name. What a
 // quest's kill step waits on (questencounter.go).

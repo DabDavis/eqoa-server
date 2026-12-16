@@ -54,13 +54,14 @@ func (w *World) restoreBuggupLocked(b *NPC, k *keptBuggup, ids map[EntityID]Enti
 }
 
 type keptShutaki struct {
-	Party                   []uint32
-	Props                   []EntityID
-	Floors                  [len(shutakiBeds)]EntityID
-	Fog                     []keptShutakiFog
-	Quarters, Color, Pulses int
-	Start, Next             time.Time
-	Mist                    bool
+	Party         []uint32
+	Props         []EntityID
+	Floors        [len(shutakiBeds)]EntityID
+	Fog           []keptShutakiFog
+	OriginX       float32
+	Color, Pulses int
+	Start, Next   time.Time
+	Mist          bool
 }
 
 type keptShutakiFog struct {
@@ -77,7 +78,7 @@ func (w *World) keepShutakiLocked(f *shutakiFight) *keptShutaki {
 	if b == nil || b.Dead {
 		return nil
 	}
-	k := &keptShutaki{Props: slices.Clone(f.props), Floors: f.floors, Quarters: f.quarters, Color: f.color,
+	k := &keptShutaki{Props: slices.Clone(f.props), Floors: f.floors, OriginX: f.originX, Color: f.color,
 		Pulses: f.pulses, Start: f.start, Next: f.next, Mist: b.shutakiMist}
 	for _, p := range f.party {
 		k.Party = append(k.Party, p.CharServerID)
@@ -105,7 +106,10 @@ func (w *World) restoreShutakiLocked(b *NPC, k *keptShutaki, ids map[EntityID]En
 	for i, id := range k.Floors {
 		f.floors[i] = ids[id]
 	}
-	f.quarters, f.color, f.pulses, f.start, f.next = k.Quarters, k.Color, k.Pulses, k.Start, k.Next
+	f.originX, f.color, f.pulses, f.start, f.next = k.OriginX, k.Color, k.Pulses, k.Start, k.Next
+	if k.Mist && f.originX == 0 { // Older saves omitted the fog origin.
+		f.originX = max(shutakiWest, min(b.X, shutakiEast))
+	}
 	shiftDungeonTimes(pause, &f.start, &f.next)
 	for _, fog := range k.Fog {
 		m := mistPoint{id: ids[fog.ID], x: fog.X, z: fog.Z, nextCloud: fog.Next}

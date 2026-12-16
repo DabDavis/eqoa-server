@@ -12,6 +12,11 @@ import (
 func TestAMercsPactCostsItHitPoints(t *testing.T) {
 	pact := bookSpell(882, "Gloom Pact", 1, 2*time.Second, 19*time.Second, 20,
 		"Target, Increase Hitpoints by 25, Decrease Hitpoints by 50 to Self")
+	for i := range pact.Def.Effects {
+		if pact.Def.Effects[i].Self {
+			pact.Def.Effects[i].Resist = StatAR // its workbook row's "resist":"ar" (payPriceLocked: a price's own resist)
+		}
+	}
 	r := newMercRig(t)
 	ms := r.hireSlot(1, r.kit(11, 0, 0, pact))
 	m := ms.npc
@@ -53,6 +58,21 @@ func TestAMercsPactCostsItHitPoints(t *testing.T) {
 	land()
 	if want >= 50 || m.HP != m.MaxHP-want {
 		t.Errorf("at arcane resist %d: merc lost %d, want %d (less than 50)", ms.body.StatNow(StatAR), m.MaxHP-m.HP, want)
+	}
+	// a price that names no resist of its own is taken whole, whatever the arcane resist
+	for i := range pact.Def.Effects {
+		pact.Def.Effects[i].Resist = StatNone
+	}
+	m.HP = m.MaxHP
+	syncMercBody(ms)
+	land()
+	if m.HP != m.MaxHP-50 {
+		t.Errorf("no resist of its own, at arcane resist 210: merc lost %d, want 50", m.MaxHP-m.HP)
+	}
+	for i := range pact.Def.Effects {
+		if pact.Def.Effects[i].Self {
+			pact.Def.Effects[i].Resist = StatAR
+		}
 	}
 	ms.body.ArcaneR = 0
 

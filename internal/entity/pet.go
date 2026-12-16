@@ -1565,7 +1565,7 @@ func petMeleeHit(pet, t *NPC, intn func(int) int) int {
 	}
 	r := creatureRoll(pet.Level)
 	m := pet.effectMods()
-	def := targetDefence(t) + t.creatureDefence(pet.Level) // its effects' AC and AGI
+	def := t.meleeDefenceAt(0) + t.creatureDefence(pet.Level) // its effects' DEF mods, AC and AGI
 	top := int(math.Round(r.Top - def))
 	low := top - r.Width
 	floor := r.Floor
@@ -1796,8 +1796,8 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	if w.creatureProcOnPetLocked(npc, pet, now) { // a template's melee proc (creatureshield.go)
 		return true
 	}
-	w.npcDefenseHealsLocked(pet, now)        // its heals set off by a hit (Tribal Ward's: workbookmore.go)
-	return w.petShieldsLocked(pet, npc, now) // its damage shield and defensive procs (dshield.go)
+	w.bearerDefenceProcsLocked(pet, npc, now) // its heals and spell procs set off by a hit (npcprocs.go)
+	return w.petShieldsLocked(pet, npc, now)  // its damage shield and defensive procs (dshield.go)
 }
 
 // retargetLocked turns a creature to its highest threat left, or to none.
@@ -1961,7 +1961,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 	pet := ps.npc
 	left := pet.Effects[:0]
 	for _, ae := range pet.Effects {
-		if !now.Before(ae.Until) {
+		if !now.Before(ae.Until) || !endTimedPartsOnNPC(pet, ae, now) { // a part's own time (parts.go)
 			continue
 		}
 		left = append(left, ae)

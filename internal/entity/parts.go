@@ -77,6 +77,12 @@ type effectPart struct {
 	Cast         bool `json:",omitempty"`
 	Invisibility bool `json:",omitempty"`
 	Ended        bool `json:",omitempty"`
+	// EndsBeforeMS is how long before its effect's end this part ends, in
+	// milliseconds: a part whose own time is shorter than its spell's
+	// longest (SpellEffect.Duration, spelljson.go partDurations); 0, with the
+	// effect. Counted from the effect's Until, so it holds over a logout
+	// (buffsave.go keeps the time left) and through a lull's longer time.
+	EndsBeforeMS int64 `json:",omitempty"`
 }
 
 // The ends a part may have alone. A beneficial cast ends no run speed
@@ -89,6 +95,48 @@ func partOnOwnHit(p *effectPart) bool         { return p.Contact && p.Speed }
 func partOnCast(p *effectPart) bool           { return p.Cast }
 func partOnBeneficialCast(p *effectPart) bool { return p.Cast && !p.Speed }
 func partInvisible(p *effectPart) bool        { return p.Invisibility }
+
+// partTimeUp is the ends of an effect's parts whose own time is up at now
+// (EndsBeforeMS), ae's Until counted back.
+func partTimeUp(ae *ActiveEffect, now time.Time) func(*effectPart) bool {
+	return func(p *effectPart) bool {
+		return p.EndsBeforeMS > 0 && !now.Before(ae.Until.Add(-time.Duration(p.EndsBeforeMS)*time.Millisecond))
+	}
+}
+
+// partEndsBefore is how long before the spell's end its part e ends
+// (effectPart.EndsBeforeMS): 0 for a part of the spell's own time.
+func partEndsBefore(d *SpellDef, e SpellEffect) int64 {
+	if e.Duration <= 0 || e.Duration >= d.Duration {
+		return 0
+	}
+	return (d.Duration - e.Duration).Milliseconds()
+}
+
+// timedParts reports whether any of the parts ends on its own time.
+func timedParts(parts []*effectPart) bool {
+	return slices.ContainsFunc(parts, func(p *effectPart) bool { return p.EndsBeforeMS > 0 })
+}
+
+// endTimedPartsOnPlayerLocked ends a player's effect's parts whose own time
+// is up (partTimeUp), the rest staying to the effect's end. It reports
+// whether the effect stays (it ends whole when nothing of it would last).
+func (w *World) endTimedPartsOnPlayerLocked(p *Player, ae *ActiveEffect, now time.Time) bool {
+	if ae.parts == nil || !timedParts(ae.parts) {
+		return true
+	}
+	w.endOnPlayerLocked(p, ae, partTimeUp(ae, now), "its time")
+	return slices.Contains(p.Effects, ae)
+}
+
+// endTimedPartsOnNPC is endTimedPartsOnPlayerLocked for a creature's, a
+// pet's or a merc's effect: it reports whether the effect stays.
+func endTimedPartsOnNPC(npc *NPC, ae *ActiveEffect, now time.Time) bool {
+	if ae.parts == nil || !timedParts(ae.parts) {
+		return true
+	}
+	return endOnNPC(npc, ae, partTimeUp(ae, now), "its time")
+}
 
 // partOf is what a's one part puts on, its marks e's.
 func partOf(a *ActiveEffect, e SpellEffect) *effectPart {
@@ -164,6 +212,7 @@ func partsOf(cs *castState, caster *Player, now time.Time, whole *ActiveEffect) 
 	for _, e := range d.Effects {
 		if e.Kind == EffectHPTick && len(ticks) > 0 {
 			if ticks[0].gives() {
+				ticks[0].EndsBeforeMS = partEndsBefore(d, e)
 				out = append(out, ticks[0])
 			}
 			ticks = ticks[1:]
@@ -176,8 +225,13 @@ func partsOf(cs *castState, caster *Player, now time.Time, whole *ActiveEffect) 
 			continue
 		}
 		if p := partOf(a, e); p.gives() || p.Form {
+			p.EndsBeforeMS = partEndsBefore(d, e)
 			out = append(out, p)
 		}
+	}
+	// a part that ends on its own time before the rest (partDurations)
+	if timedParts(out) && slices.ContainsFunc(out, func(p *effectPart) bool { return p.EndsBeforeMS == 0 }) {
+		return out
 	}
 	// a rogue's hide slows its bearer while it hides, and the slow is the
 	// hiding's own: it ends with the hiding at its bearer's action, though

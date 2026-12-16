@@ -177,6 +177,9 @@ type effectJSON struct {
 	// Stacks: an offensive proc effect's procs work beside the strongest proc buff on its
 	// bearer, as one that says it stacks (SpellDef.ProcStacks: procpick.go)
 	Stacks bool `json:"stacks"`
+	// Once: a defensive proc effect is spent by its first proc, the whole
+	// effect ending with it (SpellDef.ProcOnce: proconce.go)
+	Once bool `json:"once"`
 	// Radius is a proc heal's reach round its bearer with scope "group"
 	// (ProcHealGroup; board 1659), 30 where it gives none
 	Radius float64 `json:"radius,omitempty"`
@@ -406,6 +409,9 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			// its own marks (parts.go)
 			d.Effects[i].EndsOnContact, d.Effects[i].EndsOnCast = e.DispelOnContact, e.DispelOnCast
 			d.Effects[i].SelfOnly = e.SelfOnly // its caster's alone (cast.go forBearer)
+			if e.DurationS > 0 {
+				d.Effects[i].Duration = seconds(e.DurationS) // its own time (partDurations)
+			}
 		}
 		switch es := strings.ToLower(strings.TrimSpace(e.Scope)); {
 		case es == "self" && scope != "self" && scope != "player_aoe":
@@ -460,6 +466,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			d.unsupported("an effect for %q in a spell for %q (it lands as the spell's)", es, scope)
 		}
 	}
+	d.partDurations()
 	// invisibility is one part here (an Alter Appearance to the invisible
 	// body is read as invisibility: invisibleSprite), so a spell whose
 	// Invisible part a hit or a cast ends loses its invisibility whole, its
@@ -1026,6 +1033,39 @@ func (d *SpellDef) readSpeedJSON(e effectJSON) {
 	}
 }
 
+// partDurations keeps each part's own time where the workbook gives the
+// spell's parts different ones (an effect's duration_s beside the spell's,
+// or beside its first timed part's, which the spell's Duration is when it
+// has none of its own: spelljson's reading above). Until 2026-12-16 an effect's duration_s was read only
+// for a spell with no time of its own, and every part lasted the spell's:
+// Umbral Curse (the spell 18 s, its disease resist debuff; its STR, DEX and
+// INT debuffs 120 s) took its STR, DEX and INT off after 18 s. Now the spell
+// lasts its longest part, a part with no time of its own keeps the spell's,
+// and a part that ends sooner ends apart (parts.go partsOf), the rest staying.
+// A spell whose timed parts all agree with its Duration is as it was: every
+// Duration here 0.
+func (d *SpellDef) partDurations() {
+	longest, mixed := d.Duration, false
+	for _, e := range d.Effects {
+		if e.Duration > 0 && e.Duration != d.Duration {
+			mixed = true
+			longest = max(longest, e.Duration)
+		}
+	}
+	if !mixed || d.Duration <= 0 {
+		for i := range d.Effects {
+			d.Effects[i].Duration = 0 // one time for all of it, as before
+		}
+		return
+	}
+	for i := range d.Effects {
+		if d.Effects[i].Duration == 0 {
+			d.Effects[i].Duration = d.Duration
+		}
+	}
+	d.Duration = longest
+}
+
 // scaleRowOf reports whether offensive proc hit b is only hit a's scale on its own row: the same
 // figure, resist, target and look, a scale where a has none.
 func scaleRowOf(a, b SpellEffect) bool {
@@ -1062,6 +1102,9 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 	}
 	if e.Stacks {
 		d.ProcStacks = true // works beside the strongest proc buff (procpick.go)
+	}
+	if e.Once {
+		d.ProcOnce = true // its first defensive proc ends it (proconce.go)
 	}
 	for _, p := range e.Procs {
 		on := strings.ToLower(strings.TrimSpace(p.On))

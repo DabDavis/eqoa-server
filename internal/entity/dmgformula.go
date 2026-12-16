@@ -722,6 +722,15 @@ type dmgIn struct {
 	arrow, arrows int
 }
 
+// balanceSpellID is the spell whose damage this is, for the balance's class
+// share (balance.go spellDealtLocked): the cast's, else a tick's; 0 for none.
+func (fi *dmgIn) balanceSpellID() int {
+	if fi.spell != nil {
+		return fi.spell.SpellID
+	}
+	return fi.spellID
+}
+
 // dmgStage is what a path does to the built-in figure after its balance's
 // shares: a creature's melee on a player (systems.go npcAttackPlayer) takes
 // the player's mitigation off (workbook.go), a PvP hit (duel.go

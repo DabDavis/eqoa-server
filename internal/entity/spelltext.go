@@ -303,6 +303,13 @@ type SpellEffect struct {
 	// bearer, or its bearer's cast, ends it, and the spell's parts not
 	// marked stay (parts.go)
 	EndsOnContact, EndsOnCast bool
+	// Duration is this part's own time where the workbook gives the spell's
+	// parts different times (an effect's duration_s beside the spell's:
+	// Umbral Curse's 18 s disease resist debuff and 120 s STR, DEX and INT
+	// debuffs); 0, the spell's Duration. Set only on a spell whose parts
+	// differ (spelljson.go partDurations), whose Duration is then its
+	// longest part's: the parts that end sooner end apart (parts.go).
+	Duration time.Duration
 }
 
 // SpellDef is a spell's line, read: whom it lands on, what it does, how
@@ -318,6 +325,10 @@ type SpellDef struct {
 	// its bearer, which alone works of the rest (the proc effect's "stacks":
 	// procpick.go); a weapon's form's (weaponproc.go)
 	ProcStacks bool
+	// ProcOnce: its first defensive proc (a spell proc or a heal proc set off
+	// by a hit on its bearer) ends it whole (the proc effect's "once":
+	// proconce.go)
+	ProcOnce bool
 	// ProcChanceFrom and ProcChanceMost are its proc's chance by its bearer's DEX in place of ProcChance (a form's of
 	// a weapon whose chance DEX raises: WeaponProc.ChanceFrom), 0 none
 	ProcChanceFrom, ProcChanceMost int

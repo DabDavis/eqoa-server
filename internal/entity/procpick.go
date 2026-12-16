@@ -106,7 +106,7 @@ func procLineChance(ae *ActiveEffect, l MoreProc, stat func(Stat) int) int {
 // procAt is one hit's bearer and what its procs land on, for ranking them (procRankOf).
 type procAt struct {
 	stat   func(Stat) int // the bearer's stats
-	bearer *Player        // the bearer, nil for a pet (whose spell procs do not fire)
+	bearer *Player        // whose stats a spell proc's figure reads: the bearer, a pet's owner, a merc's body (npcprocs.go)
 	own    EntityID       // whose casts are the bearer's own: the player's, a pet's owner's
 	undead func() bool    // whether what the hit landed on is undead
 	// dealt is what n of a proc's damage of that resist comes to on what it lands on, with a
@@ -199,7 +199,7 @@ func procWeightOf(ae *ActiveEffect, h procAt) procWeight {
 		wt.heal += max(n, 0) * chance
 	}
 	if h.bearer == nil {
-		return wt // a pet's spell procs do not fire (petProcsLocked)
+		return wt // no one's stats to read a spell proc's figure off
 	}
 	for _, ps := range ae.ProcSpells {
 		if ps.Defense || (ps.Undead && !h.undead()) {

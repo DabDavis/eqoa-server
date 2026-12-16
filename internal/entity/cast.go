@@ -2267,7 +2267,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 					&dmgIn{spell: &cs.spell, resist: e.Resist})
 				// a life tap's heal (lifetap.go): what landed, after the
 				// con's cut (balance.go); on a sky twin, all its hit did
-				w.drainLocked(cs, caster, casterSess, e, npc.tapTake(w.dealtLocked(npc, caster, -n), took), now)
+				w.drainLocked(cs, caster, casterSess, e, npc.tapTake(w.spellDealtLocked(npc, caster, -n, cs.spell.SpellID), took), now)
 				if killed {
 					return
 				}
@@ -2375,10 +2375,10 @@ func spellHitClass(kind numberKind, fi *dmgIn) hitClass {
 // the damage too, not cut to the hit points left (tapTake).
 func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) (killed bool, took int) {
 	raw := n
-	n = w.dealtLocked(npc, caster, n) // balance.go (a dummy's figure as it is: unbalanced)
 	if fi == nil {
 		fi = &dmgIn{}
 	}
+	n = w.spellDealtLocked(npc, caster, n, fi.balanceSpellID()) // balance.go (a dummy's figure as it is: unbalanced)
 	fi.src, fi.kind, fi.ap, fi.dn, fi.raw = srcPlayer, dmgKindOf(kind), caster, npc, raw
 	n = w.formulaDamage(n, *fi)
 	if npc.Dummy != NotDummy {
@@ -2492,6 +2492,9 @@ func (w *World) effectSystem(now time.Time) {
 					continue
 				}
 			}
+			if now.Before(ae.Until) && !w.endTimedPartsOnPlayerLocked(p, ae, now) {
+				continue // its parts' own times all up (parts.go)
+			}
 			if !now.Before(ae.Until) {
 				if ae.Ticks > 0 {
 					w.tickEffectLocked(p, ae, now) // a heal's last tick due as it ends (hot.go)
@@ -2522,7 +2525,7 @@ func (w *World) effectSystem(now time.Time) {
 		}
 		left := npc.Effects[:0]
 		for _, ae := range npc.Effects {
-			if now.Before(ae.Until) {
+			if now.Before(ae.Until) && endTimedPartsOnNPC(npc, ae, now) { // a part's own time (parts.go)
 				left = append(left, ae)
 			}
 		}

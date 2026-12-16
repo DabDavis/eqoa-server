@@ -139,8 +139,9 @@ func (p *Player) RecalcStats(fill bool) {
 	p.ColdR, p.LightningR, p.ArcaneR = g.CR+c[cmSlotCR]+wr, g.LR+c[cmSlotLR]+wr, g.AR+c[cmSlotAR]+wr
 	// The old OFF/DEF placeholders (stats.go), which nothing rolls on any
 	// more: an NPC's melee is defence.go's on the AC and AGI, the player's
-	// offence.go's on the worn weapon (Gear). A mastery's OFF/DEF MOD only
-	// shows.
+	// offence.go's on the worn weapon (Gear). A mastery's OFF/DEF MOD shows
+	// here and counts in the melee as a spell's does (workbookmore.go
+	// meleeOffMod).
 	p.OffMod = CalculateOffMod(p.BaseStr, p.BaseDex, p.Level) + c[cmSlotOff]
 	p.DefMod = CalculateDefMod(50, p.BaseAgi, p.Level) + c[cmSlotDef]
 	p.WeaponDamage = p.Level / 3

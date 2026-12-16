@@ -227,7 +227,8 @@ func (w *World) dummyHitPetLocked(npc, pet *NPC, now time.Time) bool {
 		w.dropAggroLocked(pet.ServerID)
 		return true
 	}
-	w.petShieldsLocked(pet, npc, now) // told, taken off nothing (dshield.go)
+	w.bearerDefenceProcsLocked(pet, npc, now) // its heals and spell procs set off by a hit (npcprocs.go)
+	w.petShieldsLocked(pet, npc, now)         // told, taken off nothing (dshield.go)
 	if npc.Dummy == TrainingDummy {
 		pet.HP = min(pet.HP+dummyHeal, pet.MaxHP)
 	}

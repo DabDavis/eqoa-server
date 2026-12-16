@@ -397,7 +397,10 @@ type QuestEvent struct {
 	Do     string `json:"do"`               // what: popup, say, give, spawn, attack, visual, teleport, vampire
 	Text   string `json:"text,omitempty"`   // popup, say: the words (%p the player's name); trigger: said when its lock is held; bind: said as it binds
 	Answer string `json:"answer,omitempty"` // popup: its one answer ("OK" when none)
-	NPC    string `json:"npc,omitempty"`    // say: who says it (nobody: no name before it); spawn: whom; attack: who (none: the step's target)
+	// RowName is the name of the npcs row a spawn's NPC picks ("#n"), read with
+	// the quest (LoadQuests), never kept: who the creature is (Creature)
+	RowName string `json:"-"`
+	NPC     string `json:"npc,omitempty"` // say: who says it (nobody: no name before it); spawn: whom; attack: who (none: the step's target)
 	// Trigger (trigger): the name of the row of gmtriggers it fires
 	Trigger string `json:"trigger,omitempty"`
 	// Spell (cast): the spell's id (spellpattern; its effects its spelleffect row's)
@@ -539,6 +542,35 @@ func ClassQuestLevel(source string) int {
 		return 0
 	}
 	return n
+}
+
+// Creature is the name of the creature a spawn brings: its NPC, or the name of
+// the npcs row that names ("#168608" is Bloodletter).
+func (e QuestEvent) Creature() string {
+	if e.RowName != "" {
+		return strings.TrimSpace(e.RowName)
+	}
+	return strings.TrimSpace(e.NPC)
+}
+
+// nameRowSpawns gives each step's spawn of an npcs row ("#n") that row's name
+// (QuestEvent.RowName). A row that is gone leaves it as it is.
+func (s *QuestStore) nameRowSpawns(quests []Quest) {
+	for i := range quests {
+		for j := range quests[i].Steps {
+			evs := quests[i].Steps[j].Events
+			for k := range evs {
+				id, ok := strings.CutPrefix(strings.TrimSpace(evs[k].NPC), "#")
+				if !ok || evs[k].Do != EventSpawn {
+					continue
+				}
+				var name string
+				if err := s.db.QueryRow(`SELECT npc_name FROM npcs WHERE id = ?`, id).Scan(&name); err == nil {
+					evs[k].RowName = name
+				}
+			}
+		}
+	}
 }
 
 // ParseQuestEvents reads an events column: a JSON array of QuestEvent, ""
@@ -1776,6 +1808,7 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 	if err := srs.Err(); err != nil {
 		return nil, err
 	}
+	s.nameRowSpawns(out)
 	// each step's other creatures (queststeptargets), in the order written
 	trs, err := s.db.Query(`SELECT questid, step, target FROM queststeptargets ORDER BY questid, step, rowid`)
 	if err != nil {

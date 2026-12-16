@@ -53,9 +53,15 @@ func TestLavaBurnsAPlayerInIt(t *testing.T) {
 	if n := burnt(c, 6*time.Second); n != 0 {
 		t.Fatalf("out of it: %d", n)
 	}
-	c.p.X = 100 // back in: at once
+	c.p.X = 100 // back in, 3.5 s after the last burn: at once
 	if n := burnt(c, 6500*time.Millisecond); n == 0 {
 		t.Fatal("not at once on stepping in again")
+	}
+	c.p.X = 300 // out and back in within the 3 s: no sooner
+	burnt(c, 7*time.Second)
+	c.p.X = 100
+	if n := burnt(c, 8*time.Second); n != 0 {
+		t.Fatalf("burnt %d again 1.5 s after the last", n)
 	}
 	c.p.HP = 5 // a death of it
 	burnt(c, 10*time.Second)
@@ -118,9 +124,11 @@ func TestLavaOnMovement(t *testing.T) {
 			if reenter {
 				move(200.25, 200*time.Millisecond)
 				wantHP(510, "on exit")
-				lastBurn = 300 * time.Millisecond
-				move(199.75, lastBurn)
-				wantHP(20, "on reentry")
+				move(199.75, 300*time.Millisecond)
+				wantHP(510, "on reentry")
+				lastBurn = lavaEveryDefault
+				c.w.lavaSystem(c.at(lastBurn))
+				wantHP(20, "at the next burn")
 			} else {
 				c.w.lavaSystem(c.at(lavaEveryDefault - time.Millisecond))
 				wantHP(510, "before second tick")
@@ -181,7 +189,7 @@ func TestTheWayBackIsClearOfTheLava(t *testing.T) {
 	move(200.5, 10, 0)                    // dry
 	move(199.9, 10, 100*time.Millisecond) // in: burnt
 	move(199.8, 11, 200*time.Millisecond) // a hop over it
-	move(199.7, 10, 300*time.Millisecond) // in again: dead
+	move(199.7, 10, 3100*time.Millisecond) // in again, at the next burn: dead
 	if !c.p.IsDead() {
 		t.Fatalf("not dead: HP %d", c.p.HP)
 	}

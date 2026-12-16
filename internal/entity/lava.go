@@ -158,8 +158,16 @@ func (w *World) lavaStepLocked(p *Player, now time.Time) {
 	if fighter && !rule.On() {
 		rule = LavaRule{PctMaxHP: 5, Every: lavaEveryDefault}
 	}
-	if !rule.On() || p.HP <= 0 || p.respawnPending() || p.justRose(now) || (!fighter && (p.GM || p.flyingNow(now))) || !w.playerInLavaLocked(p) {
+	if !rule.On() || p.HP <= 0 || p.respawnPending() || p.justRose(now) || (!fighter && (p.GM || p.flyingNow(now))) {
 		p.lavaNext = time.Time{}
+		return
+	}
+	if !w.playerInLavaLocked(p) {
+		// out of it the time since its last burn still runs: a step out and
+		// back in is not burnt sooner (the owner, 2026-12-16)
+		if !now.Before(p.lavaNext) {
+			p.lavaNext = time.Time{}
+		}
 		return
 	}
 	if now.Before(p.lavaNext) {

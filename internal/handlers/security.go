@@ -66,35 +66,24 @@ func (sm *SecurityMiddleware) registerDefaults() {
 		sm.policies[op] = &OpcodePolicy{MaxPerMin: 300, RequireWorld: true}
 	}
 
-	// Emotes are shown to every player who can see the sender (0x0775).
-	for _, op := range []protocol.GameOpcode{protocol.OpcodeEmoteWave, protocol.OpcodeEmoteBow, protocol.OpcodeEmotePoint, protocol.OpcodeEmoteCheer} {
-		sm.policies[op] = &OpcodePolicy{MinInterval: time.Second, RequireWorld: true}
-	}
-
-	// Spells — prevent spam casting
-	sm.policies[protocol.OpcodeUseSkill] = &OpcodePolicy{
-		MinInterval:  500 * time.Millisecond,
-		MaxPerMin:    60,
-		RequireWorld: true,
-	}
-
-	// Merchant — prevent rapid buy/sell
-	sm.policies[protocol.OpcodeMerchantBuy] = &OpcodePolicy{
-		MinInterval:  200 * time.Millisecond,
-		MaxPerMin:    120,
-		RequireWorld: true,
-	}
-	sm.policies[protocol.OpcodeMerchantSell] = &OpcodePolicy{
-		MinInterval:  200 * time.Millisecond,
-		MaxPerMin:    120,
-		RequireWorld: true,
-	}
-
-	// Equipment — prevent rapid equip/unequip
-	sm.policies[protocol.OpcodeInteractItem] = &OpcodePolicy{
-		MinInterval:  200 * time.Millisecond,
-		MaxPerMin:    60,
-		RequireWorld: true,
+	// Message limits: a cap a minute and no least interval, since a message
+	// dropped leaves the client waiting for its answer and a burst is the
+	// game's own (a sale every half second, gear changed piece by piece). Each
+	// is well above what players sent in a day of both servers' logs,
+	// 2026-12-16: 59 sales, 26 buys and 26 equips in a minute, and 360 casts (a
+	// client that casts on its own asks six times a second).
+	for op, most := range map[protocol.GameOpcode]int{
+		protocol.OpcodeEmoteWave:    60, // shown to every player in sight (0x0775)
+		protocol.OpcodeEmoteBow:     60,
+		protocol.OpcodeEmotePoint:   60,
+		protocol.OpcodeEmoteCheer:   60,
+		protocol.OpcodeClientShout:  30,
+		protocol.OpcodeUseSkill:     1200,
+		protocol.OpcodeMerchantBuy:  300,
+		protocol.OpcodeMerchantSell: 300,
+		protocol.OpcodeInteractItem: 300,
+	} {
+		sm.policies[op] = &OpcodePolicy{MaxPerMin: most, RequireWorld: true}
 	}
 
 	// Chat — prevent flooding
@@ -116,10 +105,7 @@ func (sm *SecurityMiddleware) registerDefaults() {
 		MinInterval: 5 * time.Second,
 		MaxPerMin:   5,
 	}
-	sm.policies[protocol.OpcodeDelCharacter] = &OpcodePolicy{
-		MinInterval: 5 * time.Second,
-		MaxPerMin:   5,
-	}
+	sm.policies[protocol.OpcodeDelCharacter] = &OpcodePolicy{MaxPerMin: 10}
 }
 
 // Check validates an incoming opcode against rate limits and policies.
@@ -145,6 +131,7 @@ func (sm *SecurityMiddleware) Check(sess *session.Session, opcode protocol.GameO
 	defer sm.mu.Unlock()
 	state, ok := sm.sessions[instanceID]
 	if !ok {
+		sm.forgetIdle(time.Now())
 		state = &sessionRateState{
 			lastCall:   make(map[protocol.GameOpcode]time.Time),
 			callCount:  make(map[protocol.GameOpcode]int),
@@ -195,11 +182,17 @@ func (sm *SecurityMiddleware) Check(sess *session.Session, opcode protocol.GameO
 	return true
 }
 
-// CleanupSession removes rate state for a disconnected session.
-func (sm *SecurityMiddleware) CleanupSession(instanceID uint32) {
-	sm.mu.Lock()
-	delete(sm.sessions, instanceID)
-	sm.mu.Unlock()
+// rateIdle is how long past its minute a session's counts are kept.
+const rateIdle = 10 * time.Minute
+
+// forgetIdle drops the counts of sessions that sent nothing limited for
+// rateIdle. With sm.mu held.
+func (sm *SecurityMiddleware) forgetIdle(now time.Time) {
+	for id, state := range sm.sessions {
+		if now.Sub(state.countReset) > rateIdle {
+			delete(sm.sessions, id)
+		}
+	}
 }
 
 // GetViolations returns the violation count for a session.

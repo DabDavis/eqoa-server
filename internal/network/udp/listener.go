@@ -1240,6 +1240,11 @@ func (r *HandlerRegistry) Handle(sess *session.Session, msg *protocol.Message) {
 		sess.LockItems()
 		defer sess.UnlockItems()
 	}
+	// The limits hold for every opcode, whichever registry handles it.
+	if !r.security.Check(sess, msg.Opcode) {
+		return
+	}
+
 	r.mu.RLock()
 	handler, ok := r.handlers[msg.Opcode]
 	r.mu.RUnlock()
@@ -1251,11 +1256,6 @@ func (r *HandlerRegistry) Handle(sess *session.Session, msg *protocol.Message) {
 			return
 		}
 		log.Printf("Unhandled opcode: 0x%04X (%s)", uint16(msg.Opcode), msg.Opcode.String())
-		return
-	}
-
-	// Security middleware: rate limiting + validation
-	if !r.security.Check(sess, msg.Opcode) {
 		return
 	}
 

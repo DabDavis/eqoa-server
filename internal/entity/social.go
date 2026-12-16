@@ -26,6 +26,11 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
+// ignoreMost is the most names an ignore list holds.
+const ignoreMost = 200
+
+const ignoreFullLine = "Your ignore list is full."
+
 type ignoreEntry struct {
 	Name string
 	ID   uint32
@@ -74,6 +79,10 @@ func (w *World) IgnoreAdd(sess *session.Session, name string) {
 		return
 	}
 	list := w.social.ignores[me.ServerID]
+	if len(list) >= ignoreMost {
+		w.sendColoredLocked(sess, ignoreFullLine, castRefusalRGB)
+		return
+	}
 	for _, e := range list {
 		if strings.EqualFold(e.Name, name) {
 			return

@@ -215,9 +215,37 @@ func (h *GuildHandler) create(sess *session.Session, p *entity.Player, name stri
 		return
 	}
 	log.Printf("Guild: %s created %q (%d)", p.Name, g.Name, g.ID)
+	founders := h.foundWithGroup(p, g)
 	h.sendFullGuild(sess, g)
 	queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildWord(entity.GuildWordJoined))
 	h.gameWorld.MarkGuildAnnounced(p)
+	for _, m := range founders {
+		if ms := h.gameWorld.FindSessionByEntityID(m.ServerID); ms != nil {
+			h.sendFullGuild(ms, g)
+			queueReliable(ms, protocol.OpcodeGuildInfo, entity.BuildGuildWord(entity.GuildWordCreated))
+			h.gameWorld.MarkGuildAnnounced(m)
+		}
+	}
+}
+
+// foundWithGroup puts the group p leads into its new guild g, and is those who
+// joined (Heirloom petition 4785): a guild is its founding group's, the disc's
+// own words (word 567 "You must be the leader of a full group to create a guild",
+// and 577, to the others, "The group leader has created a guild"). One in a guild
+// already stays in it; a raid's members are asked one by one.
+func (h *GuildHandler) foundWithGroup(p *entity.Player, g *entity.Guild) []*entity.Player {
+	group := h.gameWorld.GroupMembers(p)
+	if len(group) == 0 || group[0] != p || h.gameWorld.GroupIsRaid(p) {
+		return nil
+	}
+	var joined []*entity.Player
+	for _, m := range group[1:] {
+		if h.gameWorld.JoinGuild(g, m) == nil {
+			log.Printf("Guild: %s joined %q with its founder's group", m.Name, g.Name)
+			joined = append(joined, m)
+		}
+	}
+	return joined
 }
 
 func (h *GuildHandler) disband(sess *session.Session, p *entity.Player) {

@@ -190,8 +190,12 @@ func playerRollBy(p *Player, npc *NPC, top, bottom int, archs *[4]offenceArch) (
 	}
 	a := archs[archetypeOf(p.Class)]
 	str, dex := float64(top), float64(bottom)
-	def := a.Defence * targetDefenceAt(npc, npc.Level-p.Mods.OffMod) // an OFF mod's levels (workbookmore.go)
-	def += npc.creatureDefence(p.Level)                              // its effects' AC and AGI (pet.go)
+	// Each point of OFF counts the target one level lower. The sheet's
+	// OffMod also includes a base rating, so take only the purchased points
+	// and active effects. Below level one the defence curve turns back up.
+	off := p.CMEffects[cmSlotOff] + p.Mods.OffMod
+	def := a.Defence * targetDefenceAt(npc, max(1, npc.Level-off))
+	def += npc.creatureDefence(p.Level) // its effects' AC and AGI (pet.go)
 	high = int(math.Round(offHighD*d + offHighSTR*str + a.High - def))
 	low = min(int(math.Round(a.LowShare*(offLowD+offLowDEX*dex)*d+a.Low-def)), high)
 	floor = int(math.Floor(offFloorD*fl + offFloorSTR*str))

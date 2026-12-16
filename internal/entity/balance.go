@@ -550,6 +550,35 @@ func (w *World) dealtLocked(npc *NPC, p *Player, n int) int {
 	return pct(n, w.balance.DealtPctAt(p.Class, p.Level))
 }
 
+// spellDealtLocked is dealtLocked for n of a player's spell's damage on an
+// NPC (its hit, its tick, a tap's take): a master class's ability takes the
+// con's share alone, not its class's (masterClassSpellLocked). The audit of
+// the master classes (jibrish, 2026-12-16: "Go with live if film for sure"):
+// a level 60 Slayer filmed in 2009 landed Infernal Bond's plain figures,
+// where the shadow knight's dealt_pct (130 from level 41) made them 30%
+// larger here; every master class's ability hit so for a class above 100.
+func (w *World) spellDealtLocked(npc *NPC, p *Player, n, spellID int) int {
+	if !w.masterClassSpellLocked(spellID) {
+		return w.dealtLocked(npc, p, n)
+	}
+	return w.takenLocked(npc, p.Level, n)
+}
+
+// masterClassSpellLocked reports whether a spell is a master class's own
+// ability: a classspells row says a master class gets it (database.GotBy,
+// World.spellRanks), or a master class's rank in cmcatalog adds it (the
+// racial and archetype master classes' tags and abilities, whose rows may
+// say only "eqoa-data"). Must be called with the lock held.
+func (w *World) masterClassSpellLocked(id int) bool {
+	if id == 0 {
+		return false
+	}
+	if w.spellRanks[id].Master {
+		return true
+	}
+	return w.cms != nil && w.cms.master[id]
+}
+
 // meleeDealtLocked is n of a player's own melee hit on an NPC (its
 // auto-attack's): dealtLocked's, then the share of a player's melee that
 // lands on an NPC of its level (balancelevel's player_melee_pct) times the

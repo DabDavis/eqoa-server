@@ -2215,7 +2215,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 					&dmgIn{spell: &cs.spell, resist: e.Resist})
 				// a life tap's heal (lifetap.go): what landed, after the
 				// con's cut (balance.go)
-				w.drainLocked(cs, caster, casterSess, e, w.dealtLocked(npc, caster, -n), now)
+				w.drainLocked(cs, caster, casterSess, e, w.spellDealtLocked(npc, caster, -n, cs.spell.SpellID), now)
 				if killed {
 					return
 				}
@@ -2307,10 +2307,10 @@ func (w *World) spellHitLocked(caster *Player, casterSess *session.Session, npc 
 // player_shield), what it knows of the spell in fi (nil: nothing).
 func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, npc *NPC, n, hateOff int, kind numberKind, fi *dmgIn) bool {
 	raw := n
-	n = w.dealtLocked(npc, caster, n) // balance.go (a dummy's figure as it is: unbalanced)
 	if fi == nil {
 		fi = &dmgIn{}
 	}
+	n = w.spellDealtLocked(npc, caster, n, fi.balanceSpellID()) // balance.go (a dummy's figure as it is: unbalanced)
 	fi.src, fi.kind, fi.ap, fi.dn, fi.raw = srcPlayer, dmgKindOf(kind), caster, npc, raw
 	n = w.formulaDamage(n, *fi)
 	if npc.Dummy != NotDummy {

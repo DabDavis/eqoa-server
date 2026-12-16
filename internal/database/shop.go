@@ -120,14 +120,41 @@ func addCharItem(exec func(string, ...any) (sql.Result, error), serverID uint32,
 	return int(id), err
 }
 
-// SetItemStack sets a row's stack. Scoped by serverID as SetEquipLoc is, and
-// like every change here to a row in the pack or the bank, never to one kept
-// for a larger client (itemlists.go): that is an error, as a row not there is.
-func (s *InventoryStore) SetItemStack(serverID uint32, itemID, stack int) error {
+// TakeItems takes n off a row's stack, the row with its last (its quick slot
+// too). It counts from the stack the row holds now; one that holds fewer is an
+// error and stays as it is. Scoped by serverID as SetEquipLoc is, and like
+// every change here to a row in the pack or the bank, never to one kept for a
+// larger client (itemlists.go): that is an error, as a row not there is.
+func (s *InventoryStore) TakeItems(serverID uint32, itemID, n int) error {
+	if n < 1 {
+		return fmt.Errorf("taking %d of item %d", n, itemID)
+	}
 	held, args := s.db.accessibleItems("", serverID)
-	return s.execOne(`UPDATE charinventory SET stackleft = ?, remaincharge =
+	res, err := s.db.Exec(`UPDATE charinventory SET stackleft = stackleft - ?, remaincharge =
 		CASE WHEN patternid = ? AND stackleft = 2 AND ? = 1 THEN remaincharge % 10 ELSE remaincharge END
-		WHERE itemid = ? AND `+held, append([]any{stack, DrunkUncleProtection, stack, itemID}, args...)...)
+		WHERE itemid = ? AND stackleft > ? AND `+held, append([]any{n, DrunkUncleProtection, n, itemID, n}, args...)...)
+	if err != nil {
+		return err
+	}
+	if some, err := res.RowsAffected(); err != nil || some == 1 {
+		return err
+	}
+	// a row of 0 is one item (GetCharItem's readers count it so)
+	if err := s.execOne(`DELETE FROM charinventory WHERE itemid = ? AND MAX(stackleft, 1) = ? AND `+held,
+		append([]any{itemID, n}, args...)...); err != nil {
+		return fmt.Errorf("taking %d of item %d: %w", n, itemID, err)
+	}
+	return s.dropQuickSlot(serverID, itemID)
+}
+
+// AddToStack puts n more onto a row's stack, scoped as TakeItems is.
+func (s *InventoryStore) AddToStack(serverID uint32, itemID, n int) error {
+	if n < 1 {
+		return fmt.Errorf("adding %d to item %d", n, itemID)
+	}
+	held, args := s.db.accessibleItems("", serverID)
+	return s.execOne(`UPDATE charinventory SET stackleft = stackleft + ? WHERE itemid = ? AND `+held,
+		append([]any{n, itemID}, args...)...)
 }
 
 // ItemCharges is how many uses a new one of the item holds (itemeffect.charges),

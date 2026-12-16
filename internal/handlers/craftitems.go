@@ -194,12 +194,7 @@ func (h *CraftHandler) takeCraft(charID uint32, l *invList, held []craftHeldRow,
 			continue
 		}
 		left := stacks[t.itemID] - t.n
-		var err error
-		if left <= 0 {
-			err = h.inv.DeleteCharItem(charID, t.itemID)
-		} else {
-			err = h.inv.SetItemStack(charID, t.itemID, left)
-		}
+		err := h.inv.TakeItems(charID, t.itemID, t.n)
 		if err != nil {
 			log.Printf("Craft: taking %d of item %d: %v", t.n, t.itemID, err)
 			continue

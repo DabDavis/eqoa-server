@@ -91,12 +91,7 @@ func takeStacks(inv *database.InventoryStore, sess *session.Session, p *entity.P
 			return
 		}
 		k := min(n, r.StackLeft)
-		var err error
-		if k >= r.StackLeft {
-			err = inv.DeleteCharItem(p.CharServerID, r.ItemID)
-		} else {
-			err = inv.SetItemStack(p.CharServerID, r.ItemID, r.StackLeft-k)
-		}
+		err := inv.TakeItems(p.CharServerID, r.ItemID, k)
 		if err != nil {
 			log.Printf("%s: taking %d %q from %s: %v", tag, k, r.Pattern.ItemName, p.Name, err)
 			return

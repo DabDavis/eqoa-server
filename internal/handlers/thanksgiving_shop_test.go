@@ -394,7 +394,7 @@ func TestGibletBankJoinsAndSplitsUsedShields(t *testing.T) {
 	mustOps(t, f.sent("Ash"), protocol.OpcodeRemoveBankItem, protocol.OpcodeAddInvItem)
 	row := check(active, 2, 2)
 	// Destroying a spare and buying it back keeps its one remaining charge.
-	if err := f.inv.SetItemStack(sid, active, 1); err != nil {
+	if err := f.inv.TakeItems(sid, active, 1); err != nil {
 		t.Fatal(err)
 	}
 	receipt, kept, err := f.inv.AddBuyBack(sid, &row, 1, 0, database.BuyBackDestroyed)

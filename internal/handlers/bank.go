@@ -357,7 +357,7 @@ func (h *NPCWindowHandler) bankDepositUnshown(sess *session.Session, player *ent
 			return false
 		}
 		for _, t := range tops {
-			if err := h.inv.SetItemStack(player.CharServerID, t.itemID, t.now); err != nil {
+			if err := h.inv.AddToStack(player.CharServerID, t.itemID, t.add); err != nil {
 				log.Printf("BankItem: %s: %v (%d %q left the pack and arrived nowhere)", player.Name, err, t.add, p.ItemName)
 				return false
 			}

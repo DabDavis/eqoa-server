@@ -40,7 +40,7 @@ func TestKeptRowsAreOutOfTheGame(t *testing.T) {
 		t.Error("GetCharItem read a kept row")
 	}
 	for name, err := range map[string]error{
-		"stack": inv.SetItemStack(sid, kept, 1), "hp": inv.SetItemRemainHP(sid, kept, 1), "charges": inv.SetItemCharges(sid, kept, 1),
+		"stack": inv.AddToStack(sid, kept, 1), "take": inv.TakeItems(sid, kept, 1), "hp": inv.SetItemRemainHP(sid, kept, 1), "charges": inv.SetItemCharges(sid, kept, 1),
 		"move": inv.MoveCharItem(sid, kept, LocBank), "delete": inv.DeleteCharItem(sid, kept),
 	} {
 		if err == nil {
@@ -62,7 +62,7 @@ func TestKeptRowsAreOutOfTheGame(t *testing.T) {
 		t.Errorf("kept patterns %v %v", p, err)
 	}
 	// the controls, on the held row
-	if err := inv.SetItemStack(sid, held, 6); err != nil {
+	if err := inv.AddToStack(sid, held, 1); err != nil {
 		t.Errorf("a held row's stack: %v", err)
 	}
 	if _, err := inv.GetCharItem(sid, held); err != nil {

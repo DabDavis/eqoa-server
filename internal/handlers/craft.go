@@ -1160,12 +1160,7 @@ func (h *CraftHandler) UseScroll(sess *session.Session, charID uint32, idx int, 
 	var out craftAnswer
 	out.reply = craftTokenReply(craftRepScribed)
 	l := sessionInvList(sess)
-	var err2 error
-	if row.StackLeft <= 1 {
-		err2 = h.inv.DeleteCharItem(charID, row.ItemID)
-	} else {
-		err2 = h.inv.SetItemStack(charID, row.ItemID, row.StackLeft-1)
-	}
+	err2 := h.inv.TakeItems(charID, row.ItemID, 1)
 	switch {
 	case err2 != nil:
 		log.Printf("Craft: character %d taking the scroll %q: %v (its recipes stay learned)", charID, row.Pattern.ItemName, err2)

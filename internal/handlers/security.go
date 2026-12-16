@@ -139,7 +139,10 @@ func (sm *SecurityMiddleware) Check(sess *session.Session, opcode protocol.GameO
 
 	instanceID := sess.InstanceID()
 
+	// The whole check holds the lock: packets are handled in goroutines of
+	// their own (udp readLoop), so one session's may be checked at once.
 	sm.mu.Lock()
+	defer sm.mu.Unlock()
 	state, ok := sm.sessions[instanceID]
 	if !ok {
 		state = &sessionRateState{
@@ -149,7 +152,6 @@ func (sm *SecurityMiddleware) Check(sess *session.Session, opcode protocol.GameO
 		}
 		sm.sessions[instanceID] = state
 	}
-	sm.mu.Unlock()
 
 	now := time.Now()
 

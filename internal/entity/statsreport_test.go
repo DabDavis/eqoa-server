@@ -61,7 +61,7 @@ func TestStatsReport(t *testing.T) {
 		fmt.Sprintf("STR %d = base 60 +0 items +0 spells +0 masteries (cap %d)", p.StatNow(StatStr), p.StatCapOf(StatStr)),
 		", 0 bought (#cm lists them)",
 		"Invisibility (1m30s)", "Healing +20 HP/tick (24s)",
-		"Off/def mod by the old fitted formulas (no roll uses them)",
+		"Off/def mod levels in melee: OFF 0 = 0 spells +0 masteries, DEF 0 = 0 spells +0 masteries",
 	} {
 		if !has(mine, want) {
 			t.Errorf("no line with %q in\n%s", want, strings.Join(mine, "\n"))

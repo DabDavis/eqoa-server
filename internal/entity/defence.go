@@ -210,6 +210,12 @@ func npcMeleeRoll(npc *NPC) meleeRoll {
 	c := creatureRoll(npc.Level)
 	r, ok := dummyRolls[npc.Dummy][npc.Level]
 	if !ok {
+		if npc.Dummy == NotDummy {
+			if l := npc.attackLevel(); l != npc.Level { // its effects' OFF mods (workbookmore.go)
+				c = creatureRoll(l)
+				c.Level = npc.Level // its con is its own level's (offsetShare)
+			}
+		}
 		return c.withMods(npc.creatureMods())
 	}
 	if r.Width == 0 {

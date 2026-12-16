@@ -1565,7 +1565,7 @@ func petMeleeHit(pet, t *NPC, intn func(int) int) int {
 	}
 	r := creatureRoll(pet.Level)
 	m := pet.effectMods()
-	def := targetDefence(t) + t.creatureDefence(pet.Level) // its effects' AC and AGI
+	def := t.meleeDefenceAt(0) + t.creatureDefence(pet.Level) // its effects' DEF mods, AC and AGI
 	top := int(math.Round(r.Top - def))
 	low := top - r.Width
 	floor := r.Floor

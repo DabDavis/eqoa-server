@@ -644,14 +644,49 @@ func (p *Player) disguised(now time.Time) bool {
 }
 
 // npcMeleeRollFor is a creature's melee roll on a player: a creature's of
-// its level less the player's DEF mods (the file's doc), a dummy's measured.
+// its level, with its own OFF mods, less the player's DEF mods (the file's
+// doc), a dummy's measured.
 func npcMeleeRollFor(npc *NPC, p *Player) meleeRoll {
-	if p.Mods.DefMod != 0 && npc.Dummy == NotDummy {
-		r := creatureRoll(max(npc.Level-p.Mods.DefMod, 1)).withMods(npc.creatureMods()) // its effects' STR and DEX (pet.go)
-		r.Level = npc.Level                                                             // its con on the player is its own level's (offsetShare)
+	if def := p.meleeDefMod(); def != 0 && npc.Dummy == NotDummy {
+		r := creatureRoll(max(npc.attackLevel()-def, 1)).withMods(npc.creatureMods()) // its effects' STR and DEX (pet.go)
+		r.Level = npc.Level                                                           // its con on the player is its own level's (offsetShare)
 		return r
 	}
 	return npcMeleeRoll(npc)
+}
+
+// meleeOffMod is the levels the player's melee counts its foe lower by: its
+// effects' OFF mods and its masteries' OFF MOD (cmbuy.go's passives, a master
+// class's tag and abilities). Until 2026-12-16 a mastery's OFF and DEF MOD
+// only showed (statsreport.go) and reached the damage formula's own
+// variables (dmgformula.go a_cm_offmod), which keep them apart from the
+// effects' (a_offmod), so nothing there counts them twice.
+func (p *Player) meleeOffMod() int {
+	return p.Mods.OffMod + p.CMEffects[cmSlotOff]
+}
+
+// meleeDefMod is the levels a creature's melee on the player counts lower by:
+// its effects' DEF mods and its masteries' DEF MOD (meleeOffMod).
+func (p *Player) meleeDefMod() int {
+	return p.Mods.DefMod + p.CMEffects[cmSlotDef]
+}
+
+// attackLevel is the level a creature's melee rolls as: its own, moved by
+// its effects' OFF mods (a debuff's negative lowers it), as a player's OFF
+// mods move its own melee; never below 1. Until 2026-12-16 an OFF or DEF mod
+// on a creature reached only the damage formula (dmgformula.go
+// d_effect_offmod), so Expose's DEF mod did nothing. Nothing for a pet: its
+// effects count through effectMods.
+func (n *NPC) attackLevel() int {
+	return max(n.Level+n.creatureMods().OffMod, 1)
+}
+
+// meleeDefenceAt is what a creature takes off a tank's roll on it
+// (targetDefence) for an attacker whose OFF mods count it off levels lower:
+// its level moved by its effects' DEF mods less off. A dummy keeps its
+// measured defence (targetDefenceAt).
+func (n *NPC) meleeDefenceAt(off int) float64 {
+	return targetDefenceAt(n, n.Level+n.creatureMods().DefMod-off)
 }
 
 // isRakish is whether an effect is one of the rogue's Rakish line's

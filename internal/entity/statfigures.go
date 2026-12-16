@@ -12,7 +12,8 @@ import (
 // window (vanilla's Stat Window; petition 2925: "Would it be possible to also
 // include OFF MODS, DEF MODS"; the owner, 2026-11-24: "Yes, real figures"). The
 // player's OffMod and DefMod are the old fitted placeholders no roll reads
-// (statsreport.go), so what goes is what #stats states of the rolls: the
+// (statsreport.go), so what goes is what #stats states of the rolls (its
+// effects' and masteries' OFF and DEF mods in them, workbookmore.go): the
 // player's hit on a creature of its own level (offence.go) and such a creature's
 // hit on it (defence.go), the same calls #stats makes (playerFigures).
 //
@@ -54,7 +55,7 @@ func playerFigures(p *Player) (ranged bool, lo, hi, floor, dlo, dhi int) {
 	} else {
 		floor, low, high = playerMeleeRoll(p, foe)
 	}
-	dlo, dhi = hitRangeOn(creatureRoll(p.Level), p)
+	dlo, dhi = hitRangeOn(npcMeleeRollFor(foe, p), p) // with its DEF mods (workbookmore.go)
 	return ranged, max(low, floor), max(high, floor), floor, dlo, dhi
 }
 

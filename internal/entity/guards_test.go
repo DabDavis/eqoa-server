@@ -7,7 +7,7 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// Town guards help players fighting creatures within normal aggro range.
+// Town guards engage wildlife within normal aggro range.
 
 // newWatchFix is socialFix with the player far off and the militia's Guard
 // Brenna at her post (2000, 10, 2000).
@@ -60,7 +60,7 @@ func (f *aggroFix) hitsNear(n *NPC) {
 
 // Every ineligible creature stands closer than the attacking wolf, so the
 // guard would choose it first if its faction or other protection were missed.
-// Both the eligible wolf and its player must be in normal aggro range.
+// Only the wolf needs to be in range.
 func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 	f, g := newWatchFix(t)
 	f.w.factions.hits[database.NPCClassKey("militia hound")] = []FactionHit{{"Citizens of Freeport", -50}, {"The Freeport Militia", -10}}
@@ -119,43 +119,28 @@ func TestATownGuardTakesOnACreatureHittingAPlayerBeforeIt(t *testing.T) {
 		t.Errorf("with the wolf gone the guard took on %q", f.w.NPCs[g.CurrentEnemy].Name)
 	}
 
-	idle := f.wanderer(330, "ravenous wolf", 20, bearBody, 2017, 2000)
-	f.watch()
-	if g.CurrentEnemy != 0 {
-		t.Error("the guard took on a wolf that only came near, no player in its fight")
-	}
-	fightsPlayer(f, idle)
-	f.moveTo(2000+DefaultAggroRadius+1, 2000)
-	f.watch()
-	if g.CurrentEnemy != 0 {
-		t.Error("the guard took on a wolf attacking a player outside normal aggro range")
-	}
-	f.moveTo(2000+DefaultAggroRadius, 2000)
+	idle := f.wanderer(330, "ravenous wolf", 20, bearBody, 2000+DefaultAggroRadius, 2000)
+	f.moveTo(5000, 5000)
 	f.watch()
 	if g.CurrentEnemy != idle.ServerID {
-		t.Errorf("the guard's enemy is %d at the aggro boundary, want wolf %d", g.CurrentEnemy, idle.ServerID)
+		t.Fatalf("idle wolf on the boundary: enemy %d", g.CurrentEnemy)
+	}
+	forget(g)
+	fightsPlayer(f, idle)
+	f.watch()
+	if g.CurrentEnemy != idle.ServerID {
+		t.Error("a distant player kept the nearby wolf safe")
 	}
 }
 
-func TestATownGuardHelpsWhenALocalSnakeAttacks(t *testing.T) {
+func TestGuardEngagesLocalWildlifeWithoutPlayers(t *testing.T) {
 	f, g := newWatchFix(t)
 	f.town(2000, 2030)
 	snake := f.npc(300, "snake", 2, bearBody, 2016, 2000)
-	f.w.mu.Lock()
-	inTown := f.w.inTownLocked(snake.World, snake.SpawnX, snake.SpawnZ)
-	f.w.mu.Unlock()
-	if !inTown {
-		t.Fatal("the snake's spawn is not in town")
-	}
-	f.moveTo(2015, 2000)
-	f.watch()
-	if g.CurrentEnemy != 0 {
-		t.Fatalf("the guard took on an idle snake: enemy %d", g.CurrentEnemy)
-	}
-	fightsPlayer(f, snake)
+	delete(f.w.Players, f.p.ServerID)
 	f.watch()
 	if g.CurrentEnemy != snake.ServerID {
-		t.Errorf("the guard took on %d, want the snake attacking the player (%d)", g.CurrentEnemy, snake.ServerID)
+		t.Fatalf("idle local snake: enemy %d", g.CurrentEnemy)
 	}
 }
 
@@ -216,8 +201,7 @@ func TestWhenAGuardLooks(t *testing.T) {
 }
 
 // The guard runs to the wolf hitting the player, kills it and walks back to
-// its post; the kill is the guards' (GuardsKill). The control: before the
-// guard's first hit the wolf is no one's.
+// its post. The guard claims the fight before its first hit.
 func TestAGuardKillsTheCreatureAndGoesBackToItsPost(t *testing.T) {
 	f, g := newWatchFix(t)
 	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2015, 2000)
@@ -226,8 +210,8 @@ func TestAGuardKillsTheCreatureAndGoesBackToItsPost(t *testing.T) {
 	if g.CurrentEnemy != wolf.ServerID {
 		t.Fatalf("the guard did not take the wolf on: enemy %d", g.CurrentEnemy)
 	}
-	if f.w.GuardsKill(wolf.ServerID) {
-		t.Fatal("the control: the wolf was the guards' before a guard hit it")
+	if !f.w.GuardsKill(wolf.ServerID) || wolf.HP != wolf.MaxHP {
+		t.Fatal("the guard must claim the fight on approach")
 	}
 	for i := 0; i < 1200 && !wolf.Dead; i++ {
 		f.tick()
@@ -409,5 +393,100 @@ func TestTheTickRunsTheGuardsLook(t *testing.T) {
 	}
 	if g.CurrentEnemy != wolf.ServerID {
 		t.Errorf("%d ticks on the guard has not taken the wolf on (enemy %d)", aggroScanTicks, g.CurrentEnemy)
+	}
+}
+
+func TestGuardApproachBlocksPlayerKillBeforeAnySwing(t *testing.T) {
+	f, g := newWatchFix(t)
+	wolf := f.npc(300, "wolf", 40, bearBody, 2017, 2000)
+	f.moveTo(wolf.X, wolf.Z)
+	f.watch()
+	f.tick()
+	if wolf.HP != wolf.MaxHP || g.CurrentEnemy != wolf.ServerID || !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("guard claim missing on the way to an idle wolf")
+	}
+	xp := f.p.TotalXP
+	f.w.mu.Lock()
+	f.w.spellHitLocked(f.p, f.sess, wolf, 1_000_000, numberSpell)
+	f.w.mu.Unlock()
+	if !wolf.Dead || f.p.TotalXP != xp || !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatalf("dead %v, XP %d -> %d, guard corpse %v", wolf.Dead, xp, f.p.TotalXP, f.w.GuardsKill(wolf.ServerID))
+	}
+}
+
+func TestGuardAssistOnNPCAttackUsesVictimPosition(t *testing.T) {
+	f, g := newWatchFix(t)
+	baker := f.npc(302, "Baker Dunn", 30, humanBody, 2018, 2000)
+	wolf := f.npc(300, "wolf", 30, bearBody, 2020, 2000)
+	f.w.mu.Lock()
+	f.w.npcHitNPCLocked(wolf, baker, f.now)
+	f.w.mu.Unlock()
+	if g.CurrentEnemy != wolf.ServerID || !f.w.GuardsKill(wolf.ServerID) || f.w.GuardsKill(baker.ServerID) {
+		t.Fatal("guard should immediately claim only the attacker outside its patrol radius")
+	}
+}
+
+func TestGuardWatchRequiresSightAndThreeDimensionalRange(t *testing.T) {
+	f, g := newWatchFix(t)
+	wolf := f.npc(301, "wolf", 40, bearBody, 2017, 2000)
+	f.w.SetGround(sightGround{wallAt(2005)})
+	f.watch()
+	if g.CurrentEnemy != 0 || f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("a wolf behind the wall attracted a guard")
+	}
+	f.w.SetGround(nil)
+	wolf.Y += 10
+	f.watch()
+	if g.CurrentEnemy != 0 || f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("a wolf outside the 3D radius attracted a guard")
+	}
+	wolf.Y = g.Y
+	f.watch()
+	if g.CurrentEnemy != wolf.ServerID || !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("the visible wolf should be claimed immediately")
+	}
+}
+
+func TestGuardRetaliationClaimsMobAndCallsNearbyGuards(t *testing.T) {
+	f, helper := newWatchFix(t)
+	victim := f.npc(302, "Guard Alinon", 30, humanBody, 2017, 2000)
+	wolf := f.npc(300, "wolf", 30, bearBody, 2020, 2000)
+	victim.HP, victim.MaxHP = 10000, 10000
+	f.w.mu.Lock()
+	f.w.npcHitNPCLocked(wolf, victim, f.now)
+	f.w.mu.Unlock()
+	if helper.CurrentEnemy != wolf.ServerID || !f.w.GuardsKill(wolf.ServerID) || f.w.GuardsKill(victim.ServerID) {
+		t.Fatal("a wolf attacking a guard should draw the nearby guard and lose rewards")
+	}
+}
+
+func TestGuardJoiningAnOngoingFightDoesNotStealThreat(t *testing.T) {
+	f, g := newWatchFix(t)
+	wolf := f.npc(300, "wolf", 40, bearBody, 2017, 2000)
+	fightsPlayer(f, wolf)
+	f.watch()
+	if !f.w.GuardsKill(wolf.ServerID) || !f.attacks(wolf) || wolf.Threats[g.ServerID] != 0 {
+		t.Fatal("joining should block rewards without changing existing threat")
+	}
+	forget(g)
+	f.tick()
+	if !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("a guard leaving early restored rewards in the same fight")
+	}
+}
+
+func TestGuardScriptedTargetClaimedBeforeNextTick(t *testing.T) {
+	f, g := newWatchFix(t)
+	wolf := f.npc(300, "wolf", 40, bearBody, 2025, 2000)
+	f.moveTo(wolf.X, wolf.Z)
+	if _, ok := f.w.SetNPCOn(g.ServerID, wolf.Name, 40, true); !ok || !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("scripted engagement should immediately claim the mob outside patrol range")
+	}
+	xp := f.p.TotalXP
+	f.w.mu.Lock()
+	f.w.spellHitLocked(f.p, f.sess, wolf, 1_000_000, numberSpell)
+	f.w.mu.Unlock()
+	if !wolf.Dead || f.p.TotalXP != xp || !f.w.GuardsKill(wolf.ServerID) {
+		t.Fatal("a kill before the next AI tick should still award nothing")
 	}
 }

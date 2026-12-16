@@ -7,9 +7,8 @@ import (
 	"time"
 )
 
-// Town guards come to the help of a player a creature is attacking within
-// the guard's normal aggro radius (the owner, 2026-12-05). Guard damage
-// makes the creature's kill the guards' (F3 20261030-063534).
+// Town guards engage nearby wildlife and defend their town's guards and
+// citizens. Both checks use the individual guard's normal aggro radius.
 //
 // Who is a town guard (townGuardLocked): an NPC whose npcsocial row is social
 // and whose faction there (the row's, else the one its kill lowers most) is a
@@ -23,12 +22,8 @@ import (
 // a camp a GM made social under a faction of its own; a GM makes another
 // guard by its row.
 //
-// What it does (guardWatchSystem, every aggroScanTicks): a town guard that is
-// free (alive, not fighting, not on its way home, not hidden, no NPC bit)
-// takes on the nearest eligible creature fighting a living player in its
-// world. Both the creature and the player must be within the guard's normal
-// aggro radius (aggroRadiusLocked). The creature's current enemy determines
-// whether it is fighting the player, regardless of where it spawned.
+// Every aggroScanTicks a free guard takes on the nearest eligible creature
+// it sees within its normal aggro radius. No player or prior fight is needed.
 // The guard leaves these alone (guardsPreyLocked):
 //   - a player's pet or a charmed creature (Owner, Charm): a player's own;
 //   - a town guard, or anything of a guard faction (its npcfaction or social
@@ -53,7 +48,7 @@ import (
 // its threat as ever, so it turns on a guard that hurts it more than a player
 // has.
 //
-// The kill is the guards': a creature a guard has damaged (guardHit, until
+// The kill is the guards': a creature a guard has engaged (guardHit, until
 // its fight ends with it alive, or its respawn) gives no experience
 // (awardKillXPLocked), no faction hits and no quest kill credit
 // (factionKillLocked), and its corpse is not lootable (GuardsKill,
@@ -64,14 +59,6 @@ import (
 // GuardLeash is how far from its post a town guard follows a creature before
 // it gives the fight up and walks back (the user's, 2026-10-31).
 const GuardLeash float32 = 100
-
-// fightsPlayerNearLocked reports creature c fighting a player who stands
-// within radius of guard g, alive and in g's world.
-// Must be called with the lock held.
-func (w *World) fightsPlayerNearLocked(c, g *NPC, radius float32) bool {
-	p := w.Players[c.CurrentEnemy]
-	return p != nil && !p.IsDead() && p.World == g.World && dist3(p.X, p.Y, p.Z, g.X, g.Y, g.Z) <= radius
-}
 
 // SignpostBody and BlockerBody are bodies of things, never creatures: every
 // sign post and board's (CHAR.ESF 0x6A82352C, handlers/signs.go's SignBody),
@@ -141,7 +128,7 @@ func (w *World) townGuardLocked(npc *NPC) bool {
 // file's doc). Must be called with the lock held.
 func (w *World) guardFreeLocked(g *NPC, now time.Time) bool {
 	return !g.Dead && g.Owner == 0 && g.Dummy == NotDummy && g.NPCType&0x80 == 0 && !g.SpawnOnly &&
-		g.CurrentEnemy == 0 && !g.chase.returning && !g.hiddenAt(now) && w.townGuardLocked(g)
+		g.CurrentEnemy == 0 && !g.chase.returning && !g.hiddenAt(now) && !g.lulledAt(now) && g.challenge == nil && w.townGuardLocked(g)
 }
 
 // guardsPreyLocked reports a creature guard g takes on when it comes near:
@@ -149,14 +136,15 @@ func (w *World) guardFreeLocked(g *NPC, now time.Time) bool {
 // with the lock held.
 func (w *World) guardsPreyLocked(g, c *NPC, now time.Time) bool {
 	if c == g || c.Dead || c.Owner != 0 || c.Charm != nil || c.Dummy != NotDummy || c.NPCType&0x80 != 0 ||
-		c.World != g.World || c.SpawnOnly || c.QuestSpawn || c.challenge != nil || c.hiddenAt(now) {
+		!w.npcsShareLocked(g, c) || c.SpawnOnly || c.QuestSpawn || c.challenge != nil || c.siege != nil ||
+		c.reserve != nil || c.hiddenAt(now) {
 		return false
 	}
 	body := uint32(c.ModelID)
-	if body == 0 || body == SignpostBody || body == BlockerBody || w.playerModels[body] {
+	if len(w.playerModels) == 0 || body == 0 || body == SignpostBody || body == BlockerBody || w.playerModels[body] {
 		return false // people and things, not creatures
 	}
-	if r, ruled := w.aggro.ruleFor(c.Name); ruled && !r.Aggressive {
+	if r, ruled := w.aggroRuleLocked(c); ruled && !r.Aggressive {
 		return false // a GM's peaceful
 	}
 	if w.townGuardLocked(c) {
@@ -166,34 +154,55 @@ func (w *World) guardsPreyLocked(g, c *NPC, now time.Time) bool {
 	if guardFaction(own) || guardFaction(w.socialFactionLocked(c)) {
 		return false
 	}
-	faction := w.socialFactionLocked(g)
-	if w.ofFactionLocked(c, faction) {
-		return false
-	}
-	town := GuardTown(faction)
-	return town == "" || DialogTown(own) != town
+	return !w.guardAllyLocked(c, w.socialFactionLocked(g), own)
 }
 
-// guardWatchSystem is the town guards' look round their posts: each free one
-// takes on the nearest eligible creature attacking a player in range. The
-// scan runs every aggroScanTicks ticks over the guards' set (npcsets.go).
-// Must be called with the lock held.
+// A guard protects its faction and its town's people. An area-specific
+// penalty for killing a citizen counts as membership even without an
+// npcfaction row. A gain for killing a town enemy never does.
+func (w *World) guardAllyLocked(n *NPC, faction, own string) bool {
+	if own == faction || w.ofFactionLocked(n, faction) {
+		return true
+	}
+	town := GuardTown(faction)
+	if town == "" {
+		return false
+	}
+	if DialogTown(own) == town || GuardTown(own) == town || w.ofFactionLocked(n, "Citizens of "+town) {
+		return true
+	}
+	return DialogTown(w.socialFactionLocked(n)) == town
+}
+
+// Claim the fight without changing threat. guardHit is the existing
+// per-fight flag shared by kill credit, corpse access and saved corpses.
+func (w *World) guardClaimLocked(g, mob *NPC) {
+	if mob.guardHit || mob.Dead || g.Dead || g.Owner != 0 || mob.Owner != 0 || !w.townGuardLocked(g) {
+		return
+	}
+	mob.guardHit = true
+	w.wakeNPCLocked(mob)
+}
+
+// Give idle wildlife a foe so its fight stays active during the approach.
+// Leave an existing fight's threat order alone until the guard hits.
+func (w *World) guardEngageLocked(g, mob *NPC) {
+	w.addThreatLocked(g, mob.ServerID, 1)
+	if g.CurrentEnemy == mob.ServerID && mob.CurrentEnemy == 0 && mob.HP > 0 {
+		w.addThreatLocked(mob, g.ServerID, 1)
+	}
+}
+
+// guardWatchSystem runs under the world lock.
 func (w *World) guardWatchSystem(now time.Time) {
 	if w.TickCount%aggroScanTicks != 0 || w.npcSocial.gen == 0 || len(w.playerModels) == 0 || w.SpatialIndex == nil {
 		return
 	}
-	w.syncNPCSetsLocked()
-	if w.sets.guardGen != w.npcSocial.gen {
-		w.refillGuardsLocked() // the social rules changed
-	}
+	w.syncGuardsLocked()
 	if npcSetsCheck {
 		w.checkGuardSetLocked()
 	}
-	// a guard takes on what fights a player before it: with no player in the
-	// world nothing does, and this loop was most of an empty server's turn
-	if len(w.Players) == 0 {
-		return
-	}
+	var nearby []EntityID
 	for id, g := range w.sets.guard.m {
 		if g = w.setMember(w.sets.guard.m, id, g); g == nil {
 			continue
@@ -204,17 +213,25 @@ func (w *World) guardWatchSystem(now time.Time) {
 		r := w.aggroRadiusLocked(g)
 		var prey *NPC
 		var near float32
-		for _, id := range w.SpatialIndex.QueryRadius(g.X, g.Z, r) {
-			c, ok := w.NPCs[id]
-			if !ok || !w.fightsPlayerNearLocked(c, g, r) || !w.guardsPreyLocked(g, c, now) {
+		// The spatial index has half-open bounds. Pad the candidate
+		// search only, then enforce the exact inclusive 3D radius.
+		nearby = w.SpatialIndex.appendRadius(nearby[:0], g.X, g.Z, r+1)
+		for _, id := range nearby {
+			c := w.NPCs[id]
+			if c == nil || c == g {
 				continue
 			}
-			if d := dist3(g.X, g.Y, g.Z, c.X, c.Y, c.Z); d <= r && (prey == nil || d < near) {
+			d := dist3(g.X, g.Y, g.Z, c.X, c.Y, c.Z)
+			if d <= r && (prey == nil || d < near) && w.guardsPreyLocked(g, c, now) &&
+				w.inSightLocked(g.World, g.X, g.Y, g.Z, c.X, c.Y, c.Z) {
 				prey, near = c, d
 			}
 		}
 		if prey != nil {
-			w.addThreatLocked(g, prey.ServerID, 1)
+			w.guardEngageLocked(g, prey)
+			if g.CurrentEnemy != prey.ServerID {
+				continue
+			}
 			log.Printf("Guards: %s takes on %s, %.1f from it", g.Name, prey.Name, near)
 		}
 	}
@@ -252,6 +269,7 @@ func (w *World) npcFoeLocked(npc *NPC) *NPC {
 // (classtemplate.go, creatureproc.go); any other two NPCs (a town's guard and a
 // creature) by their melee alone.
 func (w *World) npcFightNPCLocked(npc, foe *NPC, now time.Time) {
+	w.guardClaimLocked(npc, foe)
 	in, giveUp := w.chaseLocked(npc, foe.X, foe.Y, foe.Z, foe.VelX, foe.VelZ, now)
 	if giveUp {
 		w.giveUpLocked(npc)
@@ -310,10 +328,11 @@ func (w *World) npcHitNPCLocked(npc, foe *NPC, now time.Time) bool {
 	n = w.npcTakesLocked(foe, n, now) // nothing while held at 1 (deathhold.go)
 	foe.HP = max(foe.HP-n, 0)
 	npc.LastCombat = now
-	if n > 0 && w.townGuardLocked(npc) {
-		foe.guardHit = true
-	}
+	w.guardClaimLocked(npc, foe)
 	w.addThreatLocked(foe, npc.ServerID, n)
+	if !w.townGuardLocked(npc) && foe.challenge == nil && foe.siege == nil {
+		w.socialAssistLocked(foe, npc.ServerID)
+	}
 	log.Printf("Combat: %s hit %s for %d (HP %d/%d)", npc.Name, foe.Name, n, foe.HP, foe.MaxHP)
 	npc.meleeLanded(n, now) // unreached.go
 	w.rampageLocked(npc, foe.ServerID, n, now)
@@ -335,7 +354,7 @@ func guardsKillLocked(npc *NPC) bool {
 }
 
 // GuardsKill reports whether the NPC's corpse, or its fight, is the guards'
-// (the file's doc): a guard has damaged it since its fight began.
+// (the file's doc): a guard has engaged it since its fight began.
 func (w *World) GuardsKill(id EntityID) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()

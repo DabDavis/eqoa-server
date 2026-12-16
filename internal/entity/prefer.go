@@ -18,6 +18,18 @@ import "strings"
 // it, else its highest threat (the first of equal ones met); 0 for none above 0. Must be called with the
 // lock held.
 func (w *World) pickEnemyLocked(npc *NPC) EntityID {
+	id := w.chooseEnemyLocked(npc)
+	// A guard can acquire a scripted target or switch foes between AI
+	// ticks. Claim it here, before a player's finishing blow can arrive.
+	if id != 0 && id != npc.CurrentEnemy {
+		if mob := w.NPCs[id]; mob != nil {
+			w.guardClaimLocked(npc, mob)
+		}
+	}
+	return id
+}
+
+func (w *World) chooseEnemyLocked(npc *NPC) EntityID {
 	if id := w.preferredFoeLocked(npc); id != 0 {
 		return id
 	}

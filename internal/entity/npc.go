@@ -213,7 +213,7 @@ type NPC struct {
 	CurrentEnemy EntityID
 	LastCombat   time.Time
 
-	// guardHit: a town guard has damaged it since its fight began, so its
+	// guardHit: a town guard has engaged it since its fight began, so its
 	// kill is the guards' (guards.go); townGuard: it is a town's guard, as
 	// looked at under the social rules of generation guardGen.
 	guardHit  bool

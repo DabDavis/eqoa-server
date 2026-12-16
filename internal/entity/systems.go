@@ -227,7 +227,7 @@ func (w *World) aiSystem(now time.Time) {
 			}
 			continue
 		}
-		if npc.shutakiMist || npc.heldNow(now) || w.icetombHoldsLocked(npc, now) {
+		if npc.shutakiMist || npc.gukPaused(now) || npc.heldNow(now) || w.icetombHoldsLocked(npc, now) {
 			// held at 1 hit point: frozen where it stands, nothing of its own done (deathhold.go)
 			npc.stopMoving()
 			npc.loseDueHits(now)
@@ -409,6 +409,7 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	}
 	damage = max(damage, least) // its template's least hit (melee_min), whatever the formula and the mitigation left
 	damage = w.icetombStackedLocked(npc, w.skyTwinsMeleeLocked(npc, damage))
+	damage = w.gukMeleeLocked(npc, damage, now)
 	damage = rampagePct(damage, pct) // an area rampage's share (arearampage.go)
 	// an enrage's rampage goes by the hit before this player's incoming
 	// mitigation (workbook.go): its second foe's own is taken off its hit

@@ -1,6 +1,9 @@
 package entity
 
-import "math/rand/v2"
+import (
+	"math/rand/v2"
+	"time"
+)
 
 const (
 	chareekRow EntityID = 165992
@@ -131,4 +134,5 @@ func (w *World) callAgraLocked(n, agra *NPC) {
 	w.gukSayLocked(n, "Agra, to my side! Close the pincer!")
 	w.recallGukBossLocked(agra, x, y, z, n.Facing, "Agra breaks free at Chareek's call.")
 	w.joinAddLocked(agra, n)
+	w.gukAgraCalledLocked(agra, time.Now())
 }

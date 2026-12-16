@@ -323,6 +323,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	if npc, ok := targetEntity.(*entity.NPC); ok && (npc.Name == entity.GukBloodSeal || npc.Name == entity.GukSteelSeal) && h.gameWorld.TalkGukSeal(player, npc.ServerID) {
+		return nil
+	}
+
 	// Buggup challenges every faction when spoken to in Heroic Guk.
 	if npc, ok := targetEntity.(*entity.NPC); ok && npc.Name == "Summoner Buggup" && h.gameWorld.TalkBuggup(player, npc.ServerID) {
 		return nil

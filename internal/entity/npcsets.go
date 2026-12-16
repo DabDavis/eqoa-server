@@ -110,6 +110,11 @@ func (w *World) wakeNPCLocked(npc *NPC) {
 // known to the sets only if it was (one changed by hand before is still
 // filled again from at the next turn). Must be called with the lock held.
 func (w *World) putNPCLocked(npc *NPC) {
+	// A copy may be made from an active instance body. Only encounterOpen
+	// binds the original Guk creatures, after their insertion.
+	if npc.Temporary && npc.CopyOf != 0 && w.NPCs[npc.ServerID] != npc {
+		npc.gukMini, npc.gukProp, npc.gukRally, npc.gukBraced = nil, nil, nil, false
+	}
 	known := len(w.NPCs) == w.sets.n
 	w.NPCs[npc.ServerID] = npc
 	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)

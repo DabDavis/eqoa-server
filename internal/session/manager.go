@@ -201,6 +201,10 @@ func (m *Manager) GetOrCreateSession(addr *net.UDPAddr, packet interface{}) *Ses
 			log.Printf("GetOrCreateSession: cleaned up %d stale game sessions for IP %s", removed, addr.IP)
 		}
 
+		if !admit(m, addr) {
+			return nil
+		}
+
 		sess := NewSession(addr, instanceID, sessionID, clientEndpoint, serverEndpoint, false)
 		sess.SetTimeouts(m.preGameTimeout, m.inGameTimeout)
 

@@ -67,6 +67,12 @@ func (h *TrainingHandler) HandleUpdateTrainingPoints(sess *session.Session, msg 
 		return nil
 	}
 
+	if npc, ok := h.targetNPC(sess, player); ok {
+		log.Printf("TrainingPoints: %s has %q targeted, %.0f away", player.Name, npc.Name, entity.DistanceBetween(player, npc))
+	} else {
+		log.Printf("TrainingPoints: %s has no one to train with targeted", player.Name)
+	}
+
 	base := [7]int{player.BaseStr, player.BaseSta, player.BaseAgi, player.BaseDex, player.BaseWis, player.BaseInt, player.BaseCha}
 	if why := trainRefusal(adds, player.UnusedTP); why != "" {
 		// nothing spent: the trainer goes back to choosing with its points,
@@ -149,6 +155,13 @@ func (h *TrainingHandler) HandleUpdateTrainingPoints(sess *session.Session, msg 
 	}
 
 	return nil
+}
+
+// targetNPC is the NPC the player has targeted.
+func (h *TrainingHandler) targetNPC(sess *session.Session, player *entity.Player) (*entity.NPC, bool) {
+	e, found := h.gameWorld.FindEntityByObjectID(sess, player.TargetObjectID)
+	npc, ok := e.(*entity.NPC)
+	return npc, found && ok
 }
 
 // trainRefusal is why a training request is not paid at all, "" when it is,

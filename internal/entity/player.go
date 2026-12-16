@@ -476,7 +476,7 @@ type Player struct {
 	// (placetexts.go)
 	placeIn          map[int]bool
 	placeSeen        bool
-	lavaNext         time.Time // when the lava may burn it again (lava.go); zero out of it
+	lavaNext         time.Time // when the lava may burn it again (lava.go), in it or out; zero once past
 	roseAt           time.Time // when its last respawn came due (respawn.go justRose)
 	dry              dryGround // where it last stood clear of the lava (lava.go)
 	hazardX, hazardZ float32

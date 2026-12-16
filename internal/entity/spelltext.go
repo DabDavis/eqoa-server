@@ -325,6 +325,10 @@ type SpellDef struct {
 	// its bearer, which alone works of the rest (the proc effect's "stacks":
 	// procpick.go); a weapon's form's (weaponproc.go)
 	ProcStacks bool
+	// ProcOnce: its first defensive proc (a spell proc or a heal proc set off
+	// by a hit on its bearer) ends it whole (the proc effect's "once":
+	// proconce.go)
+	ProcOnce bool
 	// ProcChanceFrom and ProcChanceMost are its proc's chance by its bearer's DEX in place of ProcChance (a form's of
 	// a weapon whose chance DEX raises: WeaponProc.ChanceFrom), 0 none
 	ProcChanceFrom, ProcChanceMost int

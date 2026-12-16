@@ -177,6 +177,9 @@ type effectJSON struct {
 	// Stacks: an offensive proc effect's procs work beside the strongest proc buff on its
 	// bearer, as one that says it stacks (SpellDef.ProcStacks: procpick.go)
 	Stacks bool `json:"stacks"`
+	// Once: a defensive proc effect is spent by its first proc, the whole
+	// effect ending with it (SpellDef.ProcOnce: proconce.go)
+	Once bool `json:"once"`
 	// Radius is a proc heal's reach round its bearer with scope "group"
 	// (ProcHealGroup; board 1659), 30 where it gives none
 	Radius float64 `json:"radius,omitempty"`
@@ -1099,6 +1102,9 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 	}
 	if e.Stacks {
 		d.ProcStacks = true // works beside the strongest proc buff (procpick.go)
+	}
+	if e.Once {
+		d.ProcOnce = true // its first defensive proc ends it (proconce.go)
 	}
 	for _, p := range e.Procs {
 		on := strings.ToLower(strings.TrimSpace(p.On))

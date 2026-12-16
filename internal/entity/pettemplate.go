@@ -938,6 +938,9 @@ func (w *World) petDrainStatsLocked(ps *petState, t *NPC, spell *CastSpell, now 
 	pet.Effects = append(keep, &ActiveEffect{SpellID: own, Name: spell.Name, Icon: spell.Icon, Caster: ps.owner.ServerID,
 		Until: until, Mods: gain})
 	pet.syncEffectMaxHP()
+	if !t.duelHeld() {
+		w.updateAggro(t, pet.ServerID, 1) // a hostile act, as petDebuffLocked's (Live petition 6147)
+	}
 	log.Printf("Pet: %s's %q drains %s with %q: %+v", ps.owner.Name, pet.Name, t.Name, spell.Name, gain)
 }
 

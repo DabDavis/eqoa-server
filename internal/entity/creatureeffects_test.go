@@ -140,6 +140,9 @@ func TestANecromancersPetDrainsItsEnemysStats(t *testing.T) {
 	if m := pet.effectMods(); m.Str != 30 || m.AC != 90 {
 		t.Errorf("the pet: STR %+d, AC %+d; want +30, +90 (a pet of no workbook row has no STR to scale)", m.Str, m.AC)
 	}
+	if foe.CurrentEnemy != pet.ServerID { // the drain alone, no damage with it (Live petition 6147)
+		t.Errorf("the creature fights %d, want the pet %d", foe.CurrentEnemy, pet.ServerID)
+	}
 	if ps.ownsTap() {
 		t.Errorf("a pet of no template owns a tap")
 	}

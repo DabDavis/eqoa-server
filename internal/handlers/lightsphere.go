@@ -89,6 +89,7 @@ func (h *InteractHandler) lightSphereTalk(sess *session.Session, player *entity.
 	forgetDialogs(player)
 	player.PendingCoachDests = []entity.CoachDest{{Name: "the light", X: fx, Y: r.ToY, Z: fz, Facing: face,
 		World: uint8(r.ToWorld)}}
+	player.CoachFrom = npc.ServerID
 	player.PendingYesNo = true
 	answer := r.Answer
 	if answer == "" {

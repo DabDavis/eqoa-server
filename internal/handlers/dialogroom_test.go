@@ -176,7 +176,10 @@ func TestCoachPagesByTheRoom(t *testing.T) {
 			if c.room != 6 {
 				r.anna.SetDialogRoom(c.room)
 			}
-			r.pa.PendingCoachDests, r.pa.CoachPage = coachDests(c.n), 0
+			// a coachman beside Anna offers the list (a pick needs him near: coachPickReach)
+			coach := &entity.NPC{ServerID: 7701, Name: "Coachman Test", X: 5002, Y: 54, Z: 5002}
+			r.gw.NPCs[coach.ServerID] = coach
+			r.pa.PendingCoachDests, r.pa.CoachPage, r.pa.CoachFrom = coachDests(c.n), 0, coach.ServerID
 			r.ih.sendCoachPage(r.anna, r.pa)
 			for page, want := range c.boxes {
 				r.want("Anna", r.msgs(r.anna), "ask#0:"+greet+"|"+strings.Join(want, "|"))

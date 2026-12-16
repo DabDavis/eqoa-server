@@ -703,7 +703,7 @@ func (h *InteractHandler) offerWay(sess *session.Session, player *entity.Player,
 		return true
 	}
 	forgetDialogs(player)
-	player.PendingCoachDests = dests
+	player.PendingCoachDests, player.CoachFrom = dests, npc.ServerID
 	if w, ok := wayScripts[npc.Name]; ok { // its own words (npcwords.go)
 		player.CoachBy, player.WayStep = npc.Name, wayStepPick
 		h.sendOptionBox(sess, w.greet(player.Name), w.labels(dests))
@@ -726,6 +726,7 @@ func forgetDialogs(player *entity.Player) {
 	player.PendingCoachDests = nil
 	player.CoachPage = 0
 	player.CoachBy = ""
+	player.CoachFrom = 0
 	player.WayStep = 0
 	player.PendingYesNo = false
 	player.PendingBind = entity.Bind{}

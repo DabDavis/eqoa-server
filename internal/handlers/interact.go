@@ -610,6 +610,7 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 			forgetDialogs(player)
 			player.PendingCoachDests = routes
 			player.CoachPage = 0
+			player.CoachFrom = npc.ServerID
 			h.sendCoachPage(sess, player)
 			return nil
 		}
@@ -1026,6 +1027,17 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 		return nil
 	}
 
+	// A pick is taken only by the NPC that offered the list: a closed box
+	// leaves the list behind, and a player who walked off with it could
+	// otherwise answer it from anywhere and travel from there.
+	if !h.travelNPCNear(player) {
+		log.Printf("DialogueOption: %s picked option %d away from npc %d's travel list; dropped",
+			player.Name, selectedOption, player.CoachFrom)
+		forgetDialogs(player)
+		SendColoredChat(sess, talkOutOfReachLine, 255, 63, 63)
+		return nil
+	}
+
 	// A waysender's box of its own words (npcwords.go)
 	if player.WayStep != 0 {
 		h.answerWay(sess, player, int(selectedOption))
@@ -1092,6 +1104,26 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	h.travel(sess, player, dest)
 	return nil
+}
+
+// coachPickReach is how far from the NPC that offered a travel list a pick
+// is still taken: three times the reach to talk (a dyer's colour pick's),
+// room for a step back or a large coachman's bulk, never across a town.
+const coachPickReach = entity.InteractRange * 3
+
+// travelNPCNear is whether the NPC whose travel list the player has open
+// (CoachFrom) is still in the world, in the player's world and within
+// coachPickReach of the player across the ground.
+func (h *InteractHandler) travelNPCNear(player *entity.Player) bool {
+	if player.CoachFrom == 0 {
+		return false
+	}
+	w, x, _, z, ok := h.gameWorld.NPCSpot(player.CoachFrom)
+	if !ok || w != player.World {
+		return false
+	}
+	dx, dz := x-player.X, z-player.Z
+	return dx*dx+dz*dz <= coachPickReach*coachPickReach
 }
 
 // travel sends the player on a picked trip: a waysender's level and fee

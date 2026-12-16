@@ -32,6 +32,7 @@ func jsonPact(t *testing.T, res string) CastSpell {
 // Subversion's "none" whole, a pact's "ar" by arcane as before.
 func TestAPriceIsCutByItsOwnResist(t *testing.T) {
 	defer withResistModel(ResistModel{Version: ResistModelLegacy})()
+	defer withDice(0.5)() // a full resist: the dice at the cap are resist.go's
 	for _, tc := range []struct {
 		res   string
 		want  int    // the caster's hit points after (450 + its 50 price at most)

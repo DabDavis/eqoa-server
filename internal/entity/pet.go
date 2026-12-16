@@ -1961,7 +1961,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 	pet := ps.npc
 	left := pet.Effects[:0]
 	for _, ae := range pet.Effects {
-		if !now.Before(ae.Until) {
+		if !now.Before(ae.Until) || !endTimedPartsOnNPC(pet, ae, now) { // a part's own time (parts.go)
 			continue
 		}
 		left = append(left, ae)

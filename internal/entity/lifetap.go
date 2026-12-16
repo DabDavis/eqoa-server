@@ -41,7 +41,8 @@ import (
 // Here:
 //   - an effect marked Self lands on the caster, once a cast, before the
 //     targets (landOnCasterLocked): a price in hit points, less the share
-//     the caster's arcane resist takes (resist.go, the one rule on this
+//     the caster's resist of the price's own element takes, whole when it
+//     names none (payPriceLocked; resist.go, the one rule on this
 //     server for a resist's share, as the sparring dummy's strikes take
 //     theirs: 75% at the cap of 315, in proportion below it, and at the cap
 //     a chance to fail wholly or in part); it can kill. A gain in hit points or power is the
@@ -228,7 +229,7 @@ func (w *World) landOnCasterLocked(cs *castState, caster *Player, sess *session.
 		switch e.Kind {
 		case EffectHP:
 			if n < 0 {
-				w.payPriceLocked(cs, caster, sess, -n, now)
+				w.payPriceLocked(cs, caster, sess, -n, e, now)
 			} else {
 				w.healLocked(caster, sess, caster, n, cs.spell.healKind())
 			}
@@ -299,19 +300,36 @@ func groupShareReach(cs *castState) float32 {
 	return cs.spell.Range
 }
 
-// payPriceLocked takes a price of n hit points off the caster, less its
-// arcane resist's share on the player's line (elemental.go; the legacy model's
-// resist.go RollPactResist, 90% at 315: petition 1532, the owner 2026-11-11): the figure on the caster, a line saying it,
-// and a death when nothing is left.
-func (w *World) payPriceLocked(cs *castState, caster *Player, sess *session.Session, n int, now time.Time) {
-	// the player's line (elemental.go; the owner, 2026-11-14: "pacts worked exactly like other player
-	// calculations"), 315/350 = 90% at the cap as petition 1532's scale had it
-	res := resolvePlayerElemental(playerElem{d0: n, resist: caster.StatNow(StatAR), pact: true, noFloor: true})
+// payPriceLocked takes a price of n hit points off the caster, the price
+// effect e's: less the share of the caster's resist that e names (its JSON
+// "resist", on the player's line: elemental.go; the legacy model's
+// resist.go RollPactResist, 90% at 315: petition 1532's scale); a price that
+// names none, or "none", is taken whole (priceResist). The figure on the
+// caster, a line saying it, and a death when nothing is left.
+//
+// Until 2026-12-16 every price was cut by the caster's arcane resist,
+// whatever its effect said (petition 1532, the owner 2026-11-11): the
+// Doomseeker's Sacrifice, which every era source says kills its caster ("Large
+// heal, kills caster"), cost a resist-capped caster a tenth; Defile's price,
+// "DR resistable self damage", went by arcane; Subversion's, "unresistable self
+// damage", by arcane too. jibrish on the master class audit, 2026-12-16: "oh yeah
+// thats bad, fix it": each price's own resist decides.
+func (w *World) payPriceLocked(cs *castState, caster *Player, sess *session.Session, n int, e SpellEffect, now time.Time) {
+	resist := 0
+	st, resisted := priceResist(e)
+	if resisted {
+		resist = caster.StatNow(st)
+	}
+	res := resolvePlayerElemental(playerElem{d0: n, resist: resist, pact: true, noFloor: true})
 	share, how, taken := res.Share, res.How, res.Taken
 	log.Printf("Cast: %s's %q costs %s %d of %d hit points (resist %.0f%%; HP %d)",
 		caster.Name, cs.spell.Name, caster.Name, taken, n, share*100, caster.HP)
-	if sess != nil {
+	switch {
+	case sess == nil:
+	case resisted:
 		w.sendChatToSession(sess, fmt.Sprintf("%s costs you %d hit points (%s).", cs.spell.Name, taken, resistWords(share, how)))
+	default:
+		w.sendChatToSession(sess, fmt.Sprintf("%s costs you %d hit points.", cs.spell.Name, taken)) // no resist of its own
 	}
 	if taken <= 0 {
 		return
@@ -323,6 +341,17 @@ func (w *World) payPriceLocked(cs *castState, caster *Player, sess *session.Sess
 		caster.setDeathCause(CauseSelf, "their own spell") // hardcore.go
 		w.playerDiedLocked(sess, caster, now)
 	}
+}
+
+// priceResist is the resist a price effect is cut by: its own resist when
+// that is an element's (fire, cold, lightning, poison, disease, arcane), and
+// false for none: no resist named, "none" (Unresistable), or one a player has
+// no figure of (mind, a melee kind), so the price is taken whole.
+func priceResist(e SpellEffect) (Stat, bool) {
+	if e.Unresistable || e.Resist < StatFR || e.Resist > StatAR {
+		return StatNone, false
+	}
+	return e.Resist, true
 }
 
 // selfCostLocked takes a self spell's own price of n hit points off its

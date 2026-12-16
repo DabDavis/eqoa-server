@@ -403,6 +403,9 @@ type cmCatalog struct {
 	byID  map[int]*CMRank
 	order []*CMRank
 	adds  map[int]bool // the spells a rank adds (masterySpellLocked)
+	// master is the spells a master class's rank adds (CMCategoryMaster: its
+	// tag and its abilities; masterClassSpellLocked)
+	master map[int]bool
 	// racial is the spells a racial rank adds (racialpet.go)
 	racial map[int]bool
 }
@@ -417,6 +420,12 @@ func (c *cmCatalog) note(r *CMRank) {
 	for _, a := range r.Adds {
 		if a.SpellID != 0 {
 			c.adds[a.SpellID] = true
+			if r.Category == CMCategoryMaster {
+				if c.master == nil {
+					c.master = map[int]bool{}
+				}
+				c.master[a.SpellID] = true
+			}
 			if r.racialRank() {
 				if c.racial == nil {
 					c.racial = map[int]bool{}

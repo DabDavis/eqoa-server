@@ -13,7 +13,8 @@ import (
 // merc or a pet skips Self effects.
 //
 // Now the merc pays the same figure (its own body's scale), less the same share of its own
-// arcane resist on the player's line (resolvePlayerElemental's pact), once a cast, shown as a
+// resist that each price names, as a player's (payPriceLocked: none, none taken; until
+// 2026-12-16 always its arcane resist), on the player's line (resolvePlayerElemental's pact), once a cast, shown as a
 // number over the merc to its owner. Unlike a player, it stops at 1 hit point: a merc never
 // kills itself (the owner, 2026-12-03). And it does not choose a pact while its hit points are no more than
 // the price (mercReady): a pact cast at 1 would only heal and cost nothing.
@@ -56,7 +57,7 @@ func mercPactSpares(ms *mercState, s *CastSpell, share float64) bool {
 }
 
 // mercPayPriceLocked takes a cast's price off the merc as its landing begins (mercLandLocked):
-// its arcane resist's share off as a player's (payPriceLocked), never below 1 hit point, the
+// each price's own resist's share off as a player's (payPriceLocked), never below 1 hit point, the
 // figure over the merc to its owner. Must be called with the lock held.
 func (w *World) mercPayPriceLocked(ms *mercState, s *CastSpell, now time.Time) {
 	m := ms.npc
@@ -64,7 +65,24 @@ func (w *World) mercPayPriceLocked(ms *mercState, s *CastSpell, now time.Time) {
 	if n <= 0 || m.Dead {
 		return
 	}
-	res := resolvePlayerElemental(playerElem{d0: n, resist: ms.body.StatNow(StatAR), pact: true, noFloor: true})
+	taken, share := 0, 0.0
+	for _, e := range s.Def.Effects {
+		if !e.Self || e.Kind != EffectHP {
+			continue
+		}
+		p := spellAmount(e, ms.body)
+		if p >= 0 {
+			continue
+		}
+		resist := 0
+		if st, ok := priceResist(e); ok {
+			resist = ms.body.StatNow(st) // the price's own resist, as a player's (payPriceLocked)
+		}
+		res := resolvePlayerElemental(playerElem{d0: -p, resist: resist, pact: true, noFloor: true})
+		taken += res.Taken
+		share = max(share, res.Share)
+	}
+	res := elemResult{Taken: taken, Share: share}
 	was := m.HP
 	m.HP = max(m.HP-res.Taken, 1)
 	lost := was - m.HP

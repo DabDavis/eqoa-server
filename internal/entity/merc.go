@@ -1257,7 +1257,7 @@ func (w *World) mercEffectsLocked(ms *mercState, now time.Time) {
 	}
 	left := n.Effects[:0]
 	for _, ae := range n.Effects {
-		if !now.Before(ae.Until) {
+		if !now.Before(ae.Until) || !endTimedPartsOnNPC(n, ae, now) { // a part's own time (parts.go)
 			continue
 		}
 		left = append(left, ae)

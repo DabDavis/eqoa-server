@@ -195,13 +195,17 @@ func (w *World) icetombFailQueenLocked(in *dungeonInst, b *NPC, line string) {
 	w.icetombResetRaidLocked(in, b)
 }
 
-// TakeIcetombRespawn returns a failed Queen phase's destination for this death.
+// TakeIcetombRespawn returns the victory landing or a failed Queen phase's entrance.
 func (w *World) TakeIcetombRespawn(id EntityID) (GateSpot, float32, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.Players[id]
 	if p == nil || p.icetombRespawn == 0 {
 		return GateSpot{}, 0, false
+	}
+	if rally := w.icetombVictoryRespawnLocked(p); rally != nil {
+		p.icetombRespawn = 0
+		return rally.land, p.Facing, true
 	}
 	in := w.dungeons.insts[p.icetombRespawn]
 	p.icetombRespawn = 0

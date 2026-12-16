@@ -306,7 +306,8 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 	}
 	k := &RaidKill{Group: g.ID, Rule: g.rules.loot, Leader: seatOf(w, leader, false)}
 	fought := w.raidFoughtLocked(npc) // a Heroic Raid's loot is its fighters' alone (raidclose.go)
-	if fought != nil && k.Rule == LootMaster && !fought[leader.CharServerID] {
+	if k.Rule == LootMaster && (fought != nil && !fought[leader.CharServerID] ||
+		npc.IcetombVictory() && !w.dungeons.insts[npc.Instance].icetombParticipant(leader)) {
 		k.Rule = LootNeedGreed
 	}
 	if npc.tmpl != nil {
@@ -314,6 +315,9 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 	}
 	for _, id := range g.Members {
 		m := w.Players[id]
+		if npc.IcetombVictory() && !w.dungeons.insts[npc.Instance].icetombParticipant(m) {
+			continue
+		}
 		if m == nil || fought != nil && !fought[m.CharServerID] {
 			continue
 		}

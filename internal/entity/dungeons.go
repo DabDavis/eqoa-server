@@ -985,6 +985,11 @@ func (w *World) dungeonsSystem(now time.Time) {
 		if w.raidCloseStepLocked(in, now) {
 			continue
 		}
+		// A won Icetomb is governed by raidCloseStepLocked, even while
+		// the party is reconnecting or a loot lock is busy.
+		if in.icetomb != nil && in.icetomb.done {
+			continue
+		}
 		if now.Sub(in.lastIn) >= w.dungeons.set.CloseAfter && w.dungeonPeopleLocked(in) == 0 {
 			w.dungeonCloseLocked(in, fmt.Sprintf("no one in it for %v", w.dungeons.set.CloseAfter), now)
 		}

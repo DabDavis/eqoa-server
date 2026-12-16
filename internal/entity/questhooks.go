@@ -28,6 +28,8 @@ type KillCredit struct {
 	NPCSpawn    EntityID // its spawn row (npcs.id); 0 for a GM's #spawn copy (no row, its original's name)
 	NPCID       EntityID // the creature itself, whose corpse a loot step's drop goes on
 	Died        time.Time
+	LootAfter   time.Time // hard deadline. LootPending also checks the actual release.
+	rally       *icetombRally
 	Level       int
 	World       uint8
 	// X and Z are where it died (an AnyCreature step's area: database.QuestStep.TakesKillAt)
@@ -97,7 +99,15 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	if p == nil || npc == nil {
 		return
 	}
-	fallen := w.takeFallenLocked(npc)        // the members who died in its fight (fallen.go)
+	fallen := w.takeFallenLocked(npc) // the members who died in its fight (fallen.go)
+	var rally *icetombRally
+	if npc.IcetombVictory() {
+		if in, ok := w.icetombBossLocked(npc); ok {
+			fallen = w.icetombSharesLocked(in, p, fallen)
+			w.beginIcetombFinaleLocked(in, npc, p)
+			rally = in.icetomb.rally
+		}
+	}
 	raid := w.raidKillLocked(p, npc, fallen) // the kicked members' claims taken either way (raidrules.go)
 	if npc.challenge != nil || IsMetalMoogieName(npc.Name) {
 		// a Metal Moogie's corpse is his challenger's alone (metalmoogie.go's
@@ -110,7 +120,11 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 		// corpse rule (corpsesolo.go)
 		npc.soloDecay = 0
 	}
-	openAt := w.corpseOpenLocked(npc) // the corpse anyone's six minutes after the death (corpseopen.go)
+	openAt := w.corpseOpenLocked(npc)
+	lootAfter := w.icetombLootTimeLocked(npc)
+	if !lootAfter.IsZero() && !openAt.IsZero() {
+		openAt = openAt.Add(lootAfter.Sub(npc.DeathTime))
+	}
 	if len(w.onKill) == 0 {
 		w.bestiaryKillLocked(npc, []uint32{p.CharServerID}, time.Now()) // the killer's, with no other hearer (bestiary.go)
 		return
@@ -120,7 +134,7 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 		spawn = 0
 	}
 	c := KillCredit{NPCName: npc.Name, NPCSpawn: spawn, NPCID: npc.ServerID, Died: npc.DeathTime, Level: npc.Level, World: npc.World, X: npc.X, Z: npc.Z, Raid: raid,
-		Group: p.GroupID, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc)}
+		Group: p.GroupID, LootAfter: lootAfter, rally: rally, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc)}
 	if l := w.leaderOfLocked(w.groups[p.GroupID]); p.GroupID != 0 && l != nil {
 		c.Leader = l.CharServerID
 	}
@@ -160,6 +174,9 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 // one who died in the fight wherever it is (fallen.go); else one in the creature's
 // world within KillShareRange, alive or lying dead. Must be called with the lock held.
 func (w *World) memberSharesKillLocked(fallen map[EntityID]uint32, g uint32, m *Player, npc *NPC) bool {
+	if npc.IcetombVictory() && !w.dungeons.insts[npc.Instance].icetombParticipant(m) {
+		return false
+	}
 	if w.fellInFightLocked(fallen, g, m, npc) {
 		return true
 	}

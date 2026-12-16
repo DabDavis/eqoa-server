@@ -140,8 +140,8 @@ func TestIcetombNamedKingIsOneFightableBossPerInstance(t *testing.T) {
 	resumed.SetDungeons(true, 20, []DungeonDef{d}, DungeonSettings{})
 	ids, _ := resumed.RestoreDungeons(k)
 	resumed.DungeonsResumed(r.now.Add(time.Second))
-	if len(resumed.dungeons.insts[a.id].npcs) != 1 || !resumed.dungeons.insts[a.id].encounterDone() {
-		t.Fatal("a defeated King should not be respawned by a keep restart")
+	if len(resumed.dungeons.insts[a.id].npcs) != 0 || !resumed.dungeons.insts[a.id].encounterDone() {
+		t.Fatal("neither the defeated King nor the freed Queen should respawn after a keep restart")
 	}
 	live := resumed.dungeons.insts[b.id]
 	if live.scenery["the red queen"] == 0 || live.scenery["the red queen"] != ids[b.scenery["the red queen"]] || resumed.dungeons.insts[a.id].scenery["the red queen"] != ids[a.scenery["the red queen"]] {

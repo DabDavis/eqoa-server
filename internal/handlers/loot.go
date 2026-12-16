@@ -119,6 +119,15 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 		return false
 	}
 	died, lies := h.corpseOf(npc)
+	// Do not consume the pending kill or fall back to a free first-open
+	// roll if a player skips and reaches the corpse before the others.
+	if v, ok := h.raids.kills.Load(npc.ServerID); ok {
+		k := v.(entity.KillCredit)
+		if k.Died.Equal(died) && !k.LootAfter.IsZero() && k.LootPending(h.raidClock()) {
+			queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootNotLootable))
+			return true
+		}
+	}
 	// a pet's corpse carries nothing and is no one's to loot (pet.go), nor
 	// is a creature's the town guards hit (entity/guards.go: a GM's "no loot
 	// or xp should be given to the player if the guards hit it")
@@ -151,6 +160,12 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	defer func() { tellWinsQuests(won) }() // after the lock: a raid's won items taken (raidloot.go)
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
+	// Quest work and other openers can finish the previous corpse while
+	// this click waits. Never roll a new table from that stale click.
+	if current, present := h.corpseOf(npc); !present || !current.Equal(died) {
+		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootNotLootable))
+		return true
+	}
 	h.takeRaidKillLocked(ls, npc, died) // a raid's kill, rolled at its death (raidloot.go)
 	c := ls.corpses[npc.ServerID]
 	if c == nil || !c.died.Equal(died) {

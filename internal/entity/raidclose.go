@@ -147,7 +147,9 @@ func (w *World) raidCloseStepLocked(in *dungeonInst, now time.Time) bool {
 		}
 	}
 	name := w.dungeons.defs[in.def].Name
-	if loot == RaidLootRolling {
+	// Keep the entire pickup window for Icetomb, even if a winner has
+	// left the instance. The normal five minutes start once holds clear.
+	if loot == RaidLootRolling || (in.icetomb != nil && (now.Before(in.icetomb.finaleUntil) || loot == RaidLootWaits)) {
 		in.closeAt, in.closeWarned = time.Time{}, false
 		return false
 	}

@@ -88,6 +88,9 @@ func (w *World) introFightActiveLocked(in *dungeonInst) bool {
 // (introFightActiveLocked); Seen still lets one who has seen it back in then (raidEntryRefusalLocked).
 func (w *World) reserveDungeonIntroLocked(p *Player, in *dungeonInst, s *session.Session, now time.Time, again bool) {
 	d := &in.intro
+	if in.icetomb != nil && in.icetomb.rally != nil {
+		return
+	} // victory returns never replay the entrance
 	if w.dungeons.defs[in.def].Intro == nil || (!again && d.Seen[p.CharServerID]) || p.visitsRaid(in.id) {
 		return
 	}

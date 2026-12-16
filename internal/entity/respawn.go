@@ -130,6 +130,7 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 	}
 	debt = min(debt, MaxDebt-capDebt(p.Debt)) // deathdebt.go: no more past the cap
 	p.Debt = capDebt(p.Debt + debt)
+	w.noteIcetombFallLocked(p)
 	p.noteRezChance(debt, now) // resurrect.go: what a rez may give back of it
 	if sess != nil {
 		w.sendPlayerDied(sess)
@@ -194,7 +195,7 @@ func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 			if !due {
 				continue
 			}
-		} else if now.Sub(p.DiedAt) < PlayerRespawnDelay {
+		} else if now.Sub(p.DiedAt) < PlayerRespawnDelay && w.icetombVictoryRespawnLocked(p) == nil {
 			continue
 		}
 		w.riseLocked(p)

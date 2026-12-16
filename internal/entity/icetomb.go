@@ -54,6 +54,9 @@ func (c *IcetombEncounter) Valid() bool {
 }
 
 type icetombFight struct {
+	finaleUntil time.Time
+	rally       *icetombRally
+	casualties  map[uint32]uint32
 	icetombResonance
 	raid      *icetombRaidFight
 	config    IcetombEncounter

@@ -140,9 +140,10 @@ type heldItem struct {
 
 // raidCorpse is a corpse's raid hold (corpse.raid).
 type raidCorpse struct {
-	rule  entity.LootRule
-	group uint32
-	from  string // the creature's name, for the lines
+	icetomb bool // keep the King instance open during master assignment
+	rule    entity.LootRule
+	group   uint32
+	from    string // the creature's name, for the lines
 	// the master looter (LootMaster): its character, 0 once let go; its name; its time
 	master     uint32
 	masterName string
@@ -325,7 +326,7 @@ func mayNeed(s entity.RaidSeat, p *database.ItemPatternRecord) bool {
 // heardRaidKill takes a kill from the World (its lock held: never wait here): a raid's is
 // kept to be rolled, by the worker or the corpse's first opening, whichever is first.
 func (h *NPCWindowHandler) heardRaidKill(k entity.KillCredit) {
-	if k.Raid == nil && k.HeroicBoss == "" {
+	if k.Raid == nil && k.HeroicBoss == "" && k.LootAfter.IsZero() {
 		return
 	}
 	h.raids.kills.Store(k.NPCID, k)
@@ -354,6 +355,9 @@ func (h *NPCWindowHandler) raidWorker(wake <-chan struct{}) {
 func (h *NPCWindowHandler) takeRaidKills() {
 	h.raids.kills.Range(func(key, v any) bool {
 		k := v.(entity.KillCredit)
+		if !k.LootAfter.IsZero() && k.LootPending(h.raidClock()) {
+			return true // remain pending for raidLootState and the next tick
+		}
 		var npc *entity.NPC
 		if h.raid.npc != nil {
 			npc = h.raid.npc(k.NPCID)
@@ -368,6 +372,12 @@ func (h *NPCWindowHandler) takeRaidKills() {
 		h.raids.kills.Delete(key)
 		if npc == nil || !npc.Dead || !npc.DeathTime.Equal(k.Died) {
 			return true // gone, or up again
+		}
+		if !k.LootAfter.IsZero() {
+			// A cleared corpse can still have a dead NPC until respawn.
+			if current, present := h.corpseOf(npc); !present || !current.Equal(k.Died) {
+				return true
+			}
 		}
 		h.startRaidLootLocked(ls, npc, k)
 		return true
@@ -429,7 +439,7 @@ func (h *NPCWindowHandler) startRaidLootLocked(ls *lootState, npc *entity.NPC, k
 		return // a corpse like any other
 	}
 	now := h.raidClock()
-	rc := &raidCorpse{rule: r.Rule, group: r.Group, from: npc.Name, members: r.Members, locked: k.Fought != nil}
+	rc := &raidCorpse{icetomb: npc.IcetombVictory(), rule: r.Rule, group: r.Group, from: npc.Name, members: r.Members, locked: k.Fought != nil}
 	c.raid = rc
 	if r.Rule == entity.LootMaster {
 		rc.master, rc.masterName, rc.until = r.Leader.ServerID, r.Leader.Name, now.Add(raidHoldFor)
@@ -1397,6 +1407,9 @@ func (h *NPCWindowHandler) raidLootState(boss entity.EntityID) (state entity.Rai
 		return entity.RaidLootDone, true
 	}
 	now := h.raidClock()
+	if c.raid.icetomb && c.raid.master != 0 && now.Before(c.raid.until) && len(c.items) != 0 {
+		state = entity.RaidLootWaits
+	}
 	for _, hi := range c.raid.held {
 		switch {
 		case hi.roll != nil:

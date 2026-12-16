@@ -552,6 +552,7 @@ func (w *World) icetombClearRaidLocked(in *dungeonInst) {
 func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 	f, r := in.icetomb, in.icetomb.raid
 	in.raidPull = nil
+	f.casualties = nil
 	w.icetombClearRaidLocked(in)
 	// Outstanding transactional returns retain their reservation even after a wipe.
 	r.stage, r.waves, r.stacks, r.routeNext, r.tank = icetombOpening, 0, 0, 0, 0
@@ -577,15 +578,18 @@ func (w *World) icetombResetRaidLocked(in *dungeonInst, b *NPC) {
 func (w *World) stepIcetombRaidLocked(in *dungeonInst, now time.Time) {
 	f, r := in.icetomb, in.icetomb.raid
 	if f.done {
+		w.stepIcetombRallyLocked(in, now)
 		return
 	}
 	b := w.NPCs[f.boss]
 	if b == nil || b.Dead {
-		if b != nil {
+		if b != nil && f.finaleUntil.IsZero() {
 			w.icetombRaidLineLocked(in, b.Name, icetombKingLastWords)
 		}
 		f.done = true
+		w.icetombQueenGoneLocked(in)
 		w.icetombClearRaidLocked(in)
+		w.stepIcetombRallyLocked(in, now)
 		return
 	}
 	w.icetombFindQueenLocked(in, b)

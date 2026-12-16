@@ -47,6 +47,9 @@ func (w *World) spawnDungeonSceneryLocked(in *dungeonInst, previous map[string]E
 	}
 	in.scenery = make(map[string]EntityID, len(d.Scenery))
 	for _, a := range d.Scenery {
+		if in.icetomb != nil && in.icetomb.done && strings.EqualFold(strings.TrimSpace(a.Name), icetombQueenName) {
+			continue
+		}
 		x, y, z := a.Position[0], a.Position[1], a.Position[2]
 		facing := float32(a.Facing) / 256 * (2 * math.Pi)
 		look := &dungeonActorLook{}

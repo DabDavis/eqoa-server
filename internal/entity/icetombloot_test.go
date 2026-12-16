@@ -10,7 +10,7 @@ func TestIcetombVictoryCreditsOneCorpse(t *testing.T) {
 	g := w.groups[p.GroupID]
 	g.flagged, g.rules.loot = true, LootNeedGreed
 	for _, player := range r.ps {
-		player.X, player.Z = b.X, b.Z
+		player.X, player.Y, player.Z = b.X, b.Y, b.Z
 	}
 	// A member standing at the same point in another copy misses the pull.
 	r.ps[2].Instance = in.id + 1
@@ -32,6 +32,9 @@ func TestIcetombVictoryCreditsOneCorpse(t *testing.T) {
 		!credits[0].Fought[p.CharServerID] || !credits[0].Fought[r.ps[1].CharServerID] ||
 		credits[0].Fought[r.ps[2].CharServerID] || credits[0].Raid == nil || len(credits[0].Raid.Seats) != 2 {
 		t.Fatalf("wrong loot rights or corpse: credits=%+v, NoLoot=%v", credits, b.NoLoot)
+	}
+	if !credits[0].LootAfter.IsZero() || !in.icetomb.finaleUntil.IsZero() {
+		t.Fatal("no viewer had the finale cached, but loot was delayed")
 	}
 	w.stepIcetombLocked(in, r.now)
 	if !in.encounterDone() || w.NPCs[b.ServerID] != b || !b.IcetombVictory() {

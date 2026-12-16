@@ -1748,6 +1748,8 @@ const (
 	// A count of zero clears the buff. No personal debuffs are needed.
 	DungeonSacrificeCap byte = 10
 	DungeonSacrifice    byte = 11
+	IcetombFinaleCap    byte = 12
+	IcetombFinale       byte = 13
 )
 
 // The bestiary (handlers/bestiary.go). Not retail, away from the other lanes' ranges

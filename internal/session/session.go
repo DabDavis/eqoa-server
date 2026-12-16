@@ -314,6 +314,7 @@ type Session struct {
 	cutscenes            bool
 	dungeonAnnouncements bool
 	dungeonSacrifice     bool
+	icetombFinale        bool
 
 	// numberTags is the tags' layout the client answered the number tags'
 	// offer with (protocol.OpcodeNumberTagsAnswer, handlers/numbertags.go): 1

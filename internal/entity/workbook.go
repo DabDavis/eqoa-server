@@ -128,6 +128,8 @@ type EffectRules struct {
 	// ProcStacks: its offensive procs work beside the strongest proc buff on its
 	// bearer, the one that alone works of the rest (procpick.go)
 	ProcStacks bool `json:",omitempty"`
+	// ProcOnce: its first defensive proc ends it (proconce.go)
+	ProcOnce bool `json:",omitempty"`
 	// Disguise: the factions do not attack the bearer on sight
 	// (workbookmore.go)
 	Disguise bool `json:",omitempty"`
@@ -178,7 +180,7 @@ type EffectRules struct {
 func rulesOf(d *SpellDef) EffectRules {
 	r := EffectRules{DispelOnCast: d.DispelOnCast, DispelOnContact: d.DispelOnContact, Harm: d.Harmful, Stance: d.Stance,
 		ProcChance: d.ProcChance, ProcRound: d.ProcRound, ProcChanceFrom: d.ProcChanceFrom, ProcChanceMost: d.ProcChanceMost,
-		ProcTogether: d.ProcTogether, ProcStacks: d.ProcStacks}
+		ProcTogether: d.ProcTogether, ProcStacks: d.ProcStacks, ProcOnce: d.ProcOnce}
 	for _, e := range d.Effects {
 		if e.Resist != StatNone {
 			r.Resist = e.Resist
@@ -904,7 +906,7 @@ var reDoTWord = regexp.MustCompile(`\bdots?\b`)
 // hit or hitting (one for the undead alone heals only by an undead one).
 // Must be called with the lock held.
 func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
-	for _, ae := range effects {
+	for _, ae := range append([]*ActiveEffect(nil), effects...) { // a once-only one leaves effects as it fires (proconce.go)
 		r := ae.Rules
 		if r.ProcHeal <= 0 || r.ProcHealDef != defense || !now.Before(ae.Until) {
 			continue
@@ -936,6 +938,9 @@ func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, de
 			n += p.StatNow(r.ProcHealScale) * r.ProcHealScalePct / 100
 		}
 		w.procHealGroupLocked(p, w.findSessionByEntityIDLocked(p.ServerID), ae, n)
+		if defense {
+			w.procUsedLocked(p, ae, now) // a once-only proc is spent (proconce.go)
+		}
 	}
 }
 

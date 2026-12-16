@@ -120,7 +120,7 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*
 			continue
 		}
 		for i, ps := range ae.ProcSpells {
-			if ps.Defense != defense || !standing() || p.IsDead() || (ps.Undead && !undead()) {
+			if ps.Defense != defense || !standing() || p.IsDead() || (ps.Undead && !undead()) || !now.Before(ae.Until) {
 				continue
 			}
 			if !ps.Defense && ae.Rules.ProcTogether {
@@ -174,6 +174,9 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*
 				// Ward is heal ticking twice", then 5643 for every heal, and since
 				// 5964 no first tick lands twice)
 				w.landOnPlayerLocked(&castState{spell: proc, caster: p.ServerID}, p, sess, p, now)
+			}
+			if defense {
+				w.procUsedLocked(p, ae, now) // a once-only proc is spent (proconce.go)
 			}
 			if len(on) == 0 {
 				continue

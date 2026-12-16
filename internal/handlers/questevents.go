@@ -791,7 +791,7 @@ func stepSpawns(qu *database.Quest, st *database.QuestStep) (evs []database.Ques
 	}
 	for _, t := range st.Targets() {
 		for _, e := range evs {
-			if strings.EqualFold(strings.TrimSpace(e.NPC), t) {
+			if strings.EqualFold(e.Creature(), t) {
 				names = append(names, t)
 				break
 			}
@@ -1001,7 +1001,7 @@ func (q *QuestEngine) respawnLost() {
 			afterRestart := owed[[2]int{qu.ID, st.Step}]
 			if afterRestart {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
-			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, names, world, x, z)) {
+			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z)) {
 				continue
 			} else {
 				log.Printf("Quests: %q step %d: %s came back for %s", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
@@ -1041,7 +1041,7 @@ func waveCounts(evs []database.QuestEvent, names []string, left int) []int {
 	}
 	isTarget := func(e database.QuestEvent) bool {
 		for _, n := range names {
-			if strings.EqualFold(strings.TrimSpace(e.NPC), n) {
+			if strings.EqualFold(e.Creature(), n) {
 				return true
 			}
 		}
@@ -1089,7 +1089,7 @@ func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *databa
 // (petition 1539: Pages of Pardon's bloodletters come at the High Shaman, the
 // spawn-only one standing 380 off in another of Guk's halls), so they come
 // again there too.
-func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, names []string, world uint8, x, z float32) bool {
+func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, evs []database.QuestEvent, names []string, world uint8, x, z float32) bool {
 	var prev *database.QuestStep
 	for i := range qu.Steps {
 		if s := &qu.Steps[i]; s.Step < st.Step && (prev == nil || s.Step > prev.Step) {
@@ -1104,12 +1104,28 @@ func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, name
 		// world: its friendly original is no creature to kill (Heirloom
 		// petition 4104: Gnadriin's weary adventurer talked to at step 7,
 		// four of him hostile at step 8; a death lost them for good)
+		// so does one the quest picks by its npcs row ("#n"): others of its name
+		// stand in the world, but the one that comes is the quest's own
+		// (Heirloom petition 4743: "#168608" of the five Bloodletters)
+		if byRow(evs, n) {
+			continue
+		}
 		if !q.gw.SpawnOnlyNamed(n) && !strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(prev.Target)) {
 			return false
 		}
 	}
 	_, _, _, _, _, ok := q.gw.SpawnOfNPCNear(prev.Target, world, x, z, questRespawnReach)
 	return ok
+}
+
+// byRow reports a spawn of the creature named name that picks its npcs row.
+func byRow(evs []database.QuestEvent, name string) bool {
+	for _, e := range evs {
+		if e.RowName != "" && strings.EqualFold(e.Creature(), strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
 }
 
 // nextWaveLocked is a kill on a kill step whose spawns are its creatures

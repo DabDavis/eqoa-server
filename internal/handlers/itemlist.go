@@ -213,6 +213,12 @@ func (l *invList) at(i int) (invRec, bool) {
 	return l.recs[i], true
 }
 
+// stackRoom is how many more a stack of have may take, at most maxStack in
+// all, never below 0 (a stack kept from before a smaller maxStack).
+func stackRoom(have, maxStack int) int {
+	return max(0, maxStack-have)
+}
+
 // add is VIItemList::AddItem (0x00BBD130) for a record the server is about to
 // send: a stackable item (maxStack 2 or more) goes onto the FIRST record of the
 // same item, clamped at maxStack (what does not fit is dropped); anything else,
@@ -228,13 +234,8 @@ func (l *invList) add(itemID, patternID, qty, maxStack int) (key uint32, took in
 			if l.recs[i].patternID != patternID {
 				continue
 			}
-			took = qty
-			if sum := l.recs[i].qty + qty; maxStack < sum {
-				took = maxStack - l.recs[i].qty
-				l.recs[i].qty = maxStack
-			} else {
-				l.recs[i].qty = sum
-			}
+			took = min(qty, stackRoom(l.recs[i].qty, maxStack))
+			l.recs[i].qty += took
 			return l.recs[i].key, took
 		}
 	}
@@ -290,10 +291,7 @@ func (l *invList) wouldAdd(patternID, qty, maxStack int) int {
 			if l.recs[i].patternID != patternID {
 				continue
 			}
-			if sum := l.recs[i].qty + qty; maxStack < sum {
-				return maxStack - l.recs[i].qty
-			}
-			return qty
+			return min(qty, stackRoom(l.recs[i].qty, maxStack))
 		}
 	}
 	if len(l.recs) >= l.roomBound() {

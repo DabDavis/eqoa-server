@@ -491,9 +491,10 @@ func (h *NPCWindowHandler) buy(sess *session.Session, id uint32, index, count in
 	price := merchantPrice(p.ItemCost)
 
 	// A stack goes out as one record of count; anything else one at a time.
-	qty, records := count, 1
+	// At most one stack, or one pack of records, per buy.
+	qty, records := min(count, p.MaxStack), 1
 	if p.MaxStack < 2 {
-		qty, records = 1, count
+		qty, records = 1, min(count, inv.capacity())
 	}
 	bought := 0
 	for ; bought < records; bought++ {

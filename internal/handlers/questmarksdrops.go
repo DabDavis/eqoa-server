@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"log"
+	"slices"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
 )
 
 // maxDropNames bounds the creature names one item's marks count (a drop shared
@@ -47,22 +49,44 @@ func dropSources(store *database.QuestStore, quests []*database.Quest) map[int][
 	return src
 }
 
-// dropStep is a hunt step standing for a give step's first item that creatures
-// drop: a loot step for those creatures at the give step's place; nil for any
-// other step or an item no creature drops.
-func (q *QuestEngine) dropStep(st *database.QuestStep) *database.QuestStep {
+// maxDropItems bounds the items of one step whose creatures are marked.
+const maxDropItems = 3
+
+// dropSteps is a hunt step for each of a give step's items that creatures drop
+// (the first maxDropItems of them): a loot step for those creatures at the give
+// step's place; none for any other step. lacks, when given, is asked of each
+// item: only those still lacking count. The first such item alone was marked,
+// until the whole step was in hand: a quest for firefly wings and bat meat sent
+// its player to the fireflies with the wings in the pack, and to no bat
+// (Heirloom petition 4754, The Smoky Dagger).
+func (q *QuestEngine) dropSteps(st *database.QuestStep, lacks func(id int) bool) []*database.QuestStep {
 	if st.Kind != database.StepGive {
 		return nil
 	}
+	var out []*database.QuestStep
 	for _, it := range st.Items {
-		if names := q.dropSrc[it.PatternID]; len(names) > 0 {
-			h := *st
-			h.Kind = database.StepLoot
-			h.Target, h.Also = names[0], append([]string(nil), names[1:]...)
-			h.NPCID = 0
-			h.Items = []database.ItemCount{it}
-			return &h
+		names := q.dropSrc[it.PatternID]
+		if len(names) == 0 || lacks != nil && !lacks(it.PatternID) {
+			continue
+		}
+		h := *st
+		h.Kind = database.StepLoot
+		h.Target, h.Also = names[0], append([]string(nil), names[1:]...)
+		h.NPCID = 0
+		h.Items = []database.ItemCount{it}
+		out = append(out, &h)
+		if lacks != nil && len(out) == maxDropItems {
+			break
 		}
 	}
-	return nil
+	return out
+}
+
+// lackedDropsLocked is dropSteps for what the player's pack still lacks.
+func (q *QuestEngine) lackedDropsLocked(p *entity.Player, st *database.QuestStep) []*database.QuestStep {
+	if len(q.dropSteps(st, nil)) == 0 || q.lackingLocked(p, st) == "" {
+		return nil // no plan of the pack for a step whose items nothing drops
+	}
+	lack := q.planHandInLocked(p, st).lackIDs
+	return q.dropSteps(st, func(id int) bool { return slices.Contains(lack, id) })
 }

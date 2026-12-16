@@ -36,8 +36,8 @@ import (
 // lowers most where it spawned, so one name in two camps helps each camp's own.
 // tools/seed_npc_social.py writes the towns' guards, each town's under its
 // guard faction (The Freeport Militia, The Highpass Guard, The Qeynos Guard)
-// or, where the town has none, "Guards of <town>": guards help guards, not
-// townsfolk.
+// or, where the town has none, "Guards of <town>". Town guards help their
+// own guards and citizens within normal aggro range, including against wildlife.
 //
 // Chosen, as no capture holds a creature helping another:
 //   - "sight" is a radius in the same world and a line of sight (sight.go) to
@@ -141,11 +141,18 @@ func (w *World) helperLocked(helper, victim *NPC, now time.Time) bool {
 		return false
 	}
 	faction := w.socialFactionLocked(helper)
-	if faction == "" || !w.ofFactionLocked(victim, faction) {
+	if faction == "" {
 		return false
 	}
 	radius := r.Radius
-	if radius <= 0 {
+	if w.townGuardLocked(helper) {
+		if helper.SpawnOnly || !w.guardAllyLocked(victim, faction, w.npcFactionLocked(victim)) {
+			return false
+		}
+		radius = w.aggroRadiusLocked(helper)
+	} else if !w.ofFactionLocked(victim, faction) {
+		return false
+	} else if radius <= 0 {
 		radius = DefaultSocialRadius
 	}
 	dx, dy, dz := helper.X-victim.X, helper.Y-victim.Y, helper.Z-victim.Z
@@ -157,6 +164,9 @@ func (w *World) helperLocked(helper, victim *NPC, now time.Time) bool {
 func (w *World) helperSeesLocked(helper, victim *NPC, enemy EntityID) bool {
 	if w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, victim.X, victim.Y, victim.Z) {
 		return true
+	}
+	if c := w.NPCs[enemy]; c != nil {
+		return w.npcsShareLocked(helper, c) && w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, c.X, c.Y, c.Z)
 	}
 	p := w.Players[enemy]
 	return p != nil && w.npcSharesLocked(helper, p) && w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, p.X, p.Y, p.Z)
@@ -170,16 +180,35 @@ func (w *World) socialAssistLocked(victim *NPC, attackerID EntityID) {
 		return
 	}
 	enemy := w.socialEnemyLocked(attackerID)
+	var creature *NPC
 	if enemy == 0 {
-		return
+		creature = w.NPCs[attackerID]
+		if creature == nil || creature.Owner != 0 || !w.npcsShareLocked(creature, victim) {
+			return
+		}
+		enemy = attackerID
 	}
 	now := time.Now()
-	for _, id := range w.SpatialIndex.QueryRadius(victim.X, victim.Z, w.npcSocial.reach) {
-		helper, ok := w.NPCs[id]
-		if !ok || !w.helperLocked(helper, victim, now) || !w.helperSeesLocked(helper, victim, enemy) {
+	w.syncGuardsLocked()
+	// Include the positive edge of the spatial index. helperLocked
+	// enforces each helper's own range in all three dimensions.
+	reach := max(w.npcSocial.reach, w.sets.guardReach)
+	for _, id := range w.SpatialIndex.QueryRadius(victim.X, victim.Z, reach+1) {
+		helper := w.NPCs[id]
+		if helper == nil || !w.helperLocked(helper, victim, now) {
 			continue
 		}
-		w.addThreatLocked(helper, enemy, 1)
+		if creature != nil && (!w.townGuardLocked(helper) || !w.guardsPreyLocked(helper, creature, now)) {
+			continue
+		}
+		if !w.helperSeesLocked(helper, victim, enemy) {
+			continue
+		}
+		if creature != nil {
+			w.guardEngageLocked(helper, creature)
+		} else {
+			w.addThreatLocked(helper, enemy, 1)
+		}
 		log.Printf("Social: %s comes to the help of %s against %s (%.1f off, %s)",
 			helper.Name, victim.Name, w.entityNameLocked(enemy),
 			dist3(helper.X, helper.Y, helper.Z, victim.X, victim.Y, victim.Z), w.socialFactionLocked(helper))

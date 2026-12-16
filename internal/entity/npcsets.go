@@ -47,8 +47,10 @@ type npcSets struct {
 	// out of the regen set until each is due (npcregen.go)
 	regenWheel npcRegenWheel
 
-	n        int    // len(w.NPCs) when the sets last knew it
-	guardGen uint32 // the social rules' generation the guard set was made for
+	n             int     // len(w.NPCs) when the sets last knew it
+	guardReach    float32 // widest potential guard aggro radius in the set
+	guardAggroGen uint32
+	guardGen      uint32 // the social rules' generation the guard set was made for
 }
 
 // npcSetsCheck turns the full scan's check of the sets on, npcSetsCheckLog
@@ -124,7 +126,7 @@ func (w *World) npcChangedLocked(npc *NPC) {
 	w.applyNPCSwingLocked(npc) // its npcswing rule (npcswing.go)
 	w.wakeNPCLocked(npc)
 	if w.guardRuleLocked(npc) {
-		w.sets.guard.add(npc)
+		w.registerGuardLocked(npc)
 	}
 }
 
@@ -234,14 +236,36 @@ func (w *World) syncNPCSetsLocked() {
 	}
 }
 
+// Keep the spatial search wide enough for per-spawn guard radii and
+// refreshed GM rules without scanning all guards on every attack.
+func (w *World) registerGuardLocked(npc *NPC) {
+	w.sets.guard.add(npc)
+	w.sets.guardReach = max(w.sets.guardReach, w.aggroRadiusLocked(npc))
+}
+
+func (w *World) syncGuardsLocked() {
+	w.syncNPCSetsLocked()
+	if w.sets.guardGen != w.npcSocial.gen {
+		w.refillGuardsLocked()
+	} else if w.sets.guardAggroGen != w.aggro.gen {
+		w.sets.guardReach = 0
+		for _, g := range w.sets.guard.m {
+			w.sets.guardReach = max(w.sets.guardReach, w.aggroRadiusLocked(g))
+		}
+		w.sets.guardAggroGen = w.aggro.gen
+	}
+}
+
 // refillGuardsLocked makes the guard set again: every NPC with a helping
 // social rule, for the rules' generation now. Must be called with the lock
 // held.
 func (w *World) refillGuardsLocked() {
 	w.sets.guard = npcSet{}
+	w.sets.guardReach = 0
+	w.sets.guardAggroGen = w.aggro.gen
 	for _, npc := range w.NPCs {
 		if w.guardRuleLocked(npc) {
-			w.sets.guard.add(npc)
+			w.registerGuardLocked(npc)
 		}
 	}
 	w.sets.guardGen = w.npcSocial.gen

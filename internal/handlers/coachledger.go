@@ -217,6 +217,7 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 	player.PendingCoachDests = dests
 	player.CoachPage = 0
 	player.CoachBy = npc.Name // his own words, where he has them (npcwords.go)
+	player.CoachFrom = npc.ServerID
 	h.sendCoachPage(sess, player)
 	return true
 }

@@ -664,7 +664,7 @@ func (h *InteractHandler) portalTalk(sess *session.Session, player *entity.Playe
 		return true
 	}
 	forgetDialogs(player)
-	player.PendingCoachDests = allowed
+	player.PendingCoachDests, player.CoachFrom = allowed, npc.ServerID
 	if len(allowed) == 1 {
 		player.PendingYesNo = true
 		h.sendOptionBox(sess, wayAskOne(allowed[0]), []string{"Yes", "No"})

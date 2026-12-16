@@ -12,6 +12,7 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -622,4 +623,59 @@ func nearCoach(x, z, cx, cz float32) bool {
 	dx, dz := float64(x-cx), float64(z-cz)
 	d := math.Hypot(dx, dz)
 	return d > 1 && d < 5.1
+}
+
+// A coach list is answered only beside the coachman who offered it: a closed
+// box leaves the list behind, and a pick sent after walking away (a run across
+// the zone, or another world) moves nobody, drops the list and says the live
+// game's out-of-reach line. The controls: a step back (20 of coachPickReach's
+// 30) still travels, and a pick from beside him goes where it says.
+func TestACoachPickNeedsTheCoachman(t *testing.T) {
+	tw, ronks, book := coachWorld(t)
+	book[44] = map[string]bool{"Freeport": true, "Highpass Hold": true, "Neriak": true}
+	homeX, homeZ := tw.p.X, tw.p.Z
+
+	for _, away := range []struct {
+		name  string
+		x, z  float32
+		world uint8
+	}{
+		{"across the zone", 24925, 9429, 0},
+		{"just past reach", homeX + 32, homeZ, 0},
+		{"another world, same spot", homeX, homeZ, 1},
+	} {
+		tw.p.X, tw.p.Y, tw.p.Z, tw.p.World = homeX, 54, homeZ, 0
+		tw.talk(ronks)
+		if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold", "Neriak")) {
+			t.Fatalf("%s: Ronks offered %q", away.name, got)
+		}
+		tw.pick(ronks, 255) // the box closed: the list stays
+		if len(tw.p.PendingCoachDests) == 0 {
+			t.Fatalf("%s: a close dropped the list", away.name)
+		}
+		tw.p.X, tw.p.Z, tw.p.World = away.x, away.z, away.world
+		tw.s.Queue().GetPending()
+		tw.pick(ronks, 1)
+		if _, _, _, moved := teleported(tw.s); moved {
+			t.Errorf("%s: a pick away from Ronks moved the player", away.name)
+		}
+		if len(tw.p.PendingCoachDests) != 0 || tw.p.CoachFrom != 0 {
+			t.Errorf("%s: the list stayed (%d, from %d)", away.name, len(tw.p.PendingCoachDests), tw.p.CoachFrom)
+		}
+		if got := chatLines(tw.s, protocol.OpcodeColoredChat); !slices.Equal(got, []string{talkOutOfReachLine}) {
+			t.Errorf("%s: said %q, want %q", away.name, got, talkOutOfReachLine)
+		}
+	}
+
+	// the controls: a step back, then a pick from beside him
+	for _, step := range []float32{20, 0} {
+		tw.p.X, tw.p.Y, tw.p.Z, tw.p.World = homeX, 54, homeZ, 0
+		tw.talk(ronks)
+		tw.p.X = homeX + step
+		tw.s.Queue().GetPending()
+		tw.pick(ronks, 1)
+		if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
+			t.Errorf("%v back: the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach", step, x, z, world, moved)
+		}
+	}
 }

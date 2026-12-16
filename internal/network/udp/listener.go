@@ -514,7 +514,7 @@ func (l *Listener) dispatchMessages(sess *session.Session, packet *Packet, turn 
 			}
 
 			if l.handlers != nil {
-				l.handlers.Handle(sess, msg)
+				l.handle(sess, msg)
 			}
 		}
 	}

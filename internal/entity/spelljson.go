@@ -406,6 +406,9 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			// its own marks (parts.go)
 			d.Effects[i].EndsOnContact, d.Effects[i].EndsOnCast = e.DispelOnContact, e.DispelOnCast
 			d.Effects[i].SelfOnly = e.SelfOnly // its caster's alone (cast.go forBearer)
+			if e.DurationS > 0 {
+				d.Effects[i].Duration = seconds(e.DurationS) // its own time (partDurations)
+			}
 		}
 		switch es := strings.ToLower(strings.TrimSpace(e.Scope)); {
 		case es == "self" && scope != "self" && scope != "player_aoe":
@@ -460,6 +463,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			d.unsupported("an effect for %q in a spell for %q (it lands as the spell's)", es, scope)
 		}
 	}
+	d.partDurations()
 	// invisibility is one part here (an Alter Appearance to the invisible
 	// body is read as invisibility: invisibleSprite), so a spell whose
 	// Invisible part a hit or a cast ends loses its invisibility whole, its
@@ -1024,6 +1028,39 @@ func (d *SpellDef) readSpeedJSON(e effectJSON) {
 		se.Amount, se.AmountMax = max(n, -100), max(n, -100)
 		d.Effects = append(d.Effects, se)
 	}
+}
+
+// partDurations keeps each part's own time where the workbook gives the
+// spell's parts different ones (an effect's duration_s beside the spell's,
+// or beside its first timed part's, which the spell's Duration is when it
+// has none of its own: spelljson's reading above). Until 2026-12-16 an effect's duration_s was read only
+// for a spell with no time of its own, and every part lasted the spell's:
+// Umbral Curse (the spell 18 s, its disease resist debuff; its STR, DEX and
+// INT debuffs 120 s) took its STR, DEX and INT off after 18 s. Now the spell
+// lasts its longest part, a part with no time of its own keeps the spell's,
+// and a part that ends sooner ends apart (parts.go partsOf), the rest staying.
+// A spell whose timed parts all agree with its Duration is as it was: every
+// Duration here 0.
+func (d *SpellDef) partDurations() {
+	longest, mixed := d.Duration, false
+	for _, e := range d.Effects {
+		if e.Duration > 0 && e.Duration != d.Duration {
+			mixed = true
+			longest = max(longest, e.Duration)
+		}
+	}
+	if !mixed || d.Duration <= 0 {
+		for i := range d.Effects {
+			d.Effects[i].Duration = 0 // one time for all of it, as before
+		}
+		return
+	}
+	for i := range d.Effects {
+		if d.Effects[i].Duration == 0 {
+			d.Effects[i].Duration = d.Duration
+		}
+	}
+	d.Duration = longest
 }
 
 // scaleRowOf reports whether offensive proc hit b is only hit a's scale on its own row: the same

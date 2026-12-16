@@ -2492,6 +2492,9 @@ func (w *World) effectSystem(now time.Time) {
 					continue
 				}
 			}
+			if now.Before(ae.Until) && !w.endTimedPartsOnPlayerLocked(p, ae, now) {
+				continue // its parts' own times all up (parts.go)
+			}
 			if !now.Before(ae.Until) {
 				if ae.Ticks > 0 {
 					w.tickEffectLocked(p, ae, now) // a heal's last tick due as it ends (hot.go)
@@ -2522,7 +2525,7 @@ func (w *World) effectSystem(now time.Time) {
 		}
 		left := npc.Effects[:0]
 		for _, ae := range npc.Effects {
-			if now.Before(ae.Until) {
+			if now.Before(ae.Until) && endTimedPartsOnNPC(npc, ae, now) { // a part's own time (parts.go)
 				left = append(left, ae)
 			}
 		}

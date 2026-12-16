@@ -2170,6 +2170,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 		w.dropAggroLocked(pet.ServerID)
 		return
 	}
+	w.bearerDefenceProcsLocked(pet, npc, now) // its heals and spell procs set off by a hit (npcprocs.go)
 	w.petShieldsLocked(pet, npc, now)
 }
 

@@ -1766,8 +1766,8 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	if w.creatureProcOnPetLocked(npc, pet, now) { // a template's melee proc (creatureshield.go)
 		return true
 	}
-	w.npcDefenseHealsLocked(pet, now)        // its heals set off by a hit (Tribal Ward's: workbookmore.go)
-	return w.petShieldsLocked(pet, npc, now) // its damage shield and defensive procs (dshield.go)
+	w.bearerDefenceProcsLocked(pet, npc, now) // its heals and spell procs set off by a hit (npcprocs.go)
+	return w.petShieldsLocked(pet, npc, now)  // its damage shield and defensive procs (dshield.go)
 }
 
 // retargetLocked turns a creature to its highest threat left, or to none.

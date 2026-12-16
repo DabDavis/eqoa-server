@@ -322,6 +322,10 @@ func (w *World) mercMeleeLocked(ms *mercState, t *NPC, dt float32, now time.Time
 		if w.mercMeleeHitLocked(ms, t, now) {
 			return
 		}
+		// its buffs' procs, as a player's (npcprocs.go)
+		if b := w.mercBearer(ms); b != nil && !t.Dead && w.bearerProcsLocked(b, t, now) {
+			return
+		}
 	}
 }
 

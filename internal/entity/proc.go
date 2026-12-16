@@ -383,33 +383,10 @@ func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, no
 }
 
 // petProcsLocked runs a pet's procs after one of its melee hits on a
-// creature still standing: its owner's, as the pet's hits are. It reports a
-// kill.
+// creature still standing: its owner's, as the pet's hits are
+// (bearerProcsLocked, npcprocs.go). It reports a kill.
 func (w *World) petProcsLocked(ps *petState, t *NPC, now time.Time) bool {
-	beginProcHit() // a together proc rolls once for this hit (procTogether)
-	pet := ps.npc
-	// a pet has no stats of its own: each is its INT's stand-in, 3 a level
-	petStat := func(Stat) int { return petIntPerLvl * pet.Level }
-	undead := func() bool { return w.undeadLocked(t) }
-	// one proc buff works at a hit, the strongest, and those marked to stack (procpick.go)
-	picked := procPick(pet.Effects, procAt{stat: petStat, own: pet.Owner, undead: undead, ranks: w.spellRanks}, now)
-	hits, resisted := procRollsOf(picked, petStat, pet.Level, t.Level, npcResistOffPct(t, now), undead, now, procIntn)
-	if resisted > 0 {
-		log.Printf("Proc: the pet %q's proc resisted by %s", pet.Name, t.Name)
-	}
-	for _, h := range hits {
-		damage := -creatureResists(h.petElement(), t, -h.n, now)
-		log.Printf("Proc: the pet %q's %q hits %s for %d", pet.Name, h.ae.Name, t.Name, damage)
-		if fx := h.fx; fx != 0 {
-			// its own look at what it hits (Largesse of Plague's); a proc of none shows its
-			// figure alone, as before
-			w.broadcastNPCSwingLocked(pet, t.ServerID, 0, fx)
-		}
-		if damage > 0 && w.petDamageLocked(ps, t, damage, now, numberProc) {
-			return true
-		}
-	}
-	return false
+	return w.bearerProcsLocked(w.petBearer(ps), t, now)
 }
 
 func (ae *ActiveEffect) petProcResist() Stat {

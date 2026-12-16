@@ -313,6 +313,7 @@ func (w *World) askLocked(target, inviter *Player, tsess *session.Session, ask g
 		w.invites[target.ServerID] = map[EntityID]groupAsk{}
 	}
 	ask.sent = w.idSeenByLocked(tsess, inviter)
+	ask.group = inviter.GroupID
 	w.invites[target.ServerID][inviter.ServerID] = ask
 	sendGroupMsg(tsess, protocol.OpcodeGroupInviteReceived, func(b *buffer.Writer) {
 		b.WriteUint32(ask.sent)
@@ -389,6 +390,12 @@ func (w *World) GroupAccept(sess *session.Session, inviterID uint32) {
 	g := w.groups[inviter.GroupID]
 	if g == nil {
 		log.Printf("Group: %s's yes to %s not taken: %s is in no group now", p.Name, inviter.Name, inviter.Name)
+		w.sendGroupRemoved(p, 3)
+		return
+	}
+	// the group it was asked into, or one the inviter leads now
+	if ask.group != g.ID && (len(g.Members) == 0 || g.Members[0] != inviter.ServerID) {
+		log.Printf("Group: %s's yes to %s not taken: asked into group %d, %s is in %d now", p.Name, inviter.Name, ask.group, inviter.Name, g.ID)
 		w.sendGroupRemoved(p, 3)
 		return
 	}

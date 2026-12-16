@@ -323,7 +323,7 @@ func sheetMeleeHit(pet, t *NPC, intn func(int) int) (hit int, ok bool) {
 	d := float64(dmg)
 	a := measuredArchs[s.arch]
 	str, dex := float64(pet.petStat(StatStr)), float64(pet.petStat(StatDex))
-	def := a.Defence*targetDefence(t) + t.creatureDefence(pet.Level) // its effects' AC and AGI (pet.go)
+	def := a.Defence*t.meleeDefenceAt(0) + t.creatureDefence(pet.Level) // its effects' DEF mods, AC and AGI (pet.go)
 	high := int(math.Round(offHighD*d + offHighSTR*str + a.High - def))
 	low := min(int(math.Round(a.LowShare*(offLowD+offLowDEX*dex)*d+a.Low-def)), high)
 	floor := int(math.Floor(offFloorD*d + offFloorSTR*str))

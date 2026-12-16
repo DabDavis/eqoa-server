@@ -132,7 +132,8 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 	r := creatureRoll(p.Level)
 	out = append(out, fmt.Sprintf("Defence: a level %d creature hits for %d-%d (AC %d x %.4f and AGI %d x %.3f off its top, a %s's %+.1f)",
 		p.Level, lo, hi, p.StatNow(StatAC), r.ACSlope, p.StatNow(StatAgi), agiSlope[a], archNames[a], archOffset[a]))
-	out = append(out, fmt.Sprintf("Off/def mod by the old fitted formulas (no roll uses them): OFF %d, DEF %d", p.OffMod, p.DefMod))
+	out = append(out, fmt.Sprintf("Off/def mod levels in melee: OFF %d = %d spells %+d masteries, DEF %d = %d spells %+d masteries (the old fitted OFF %d, DEF %d: no roll uses them)",
+		p.meleeOffMod(), p.Mods.OffMod, p.CMEffects[cmSlotOff], p.meleeDefMod(), p.Mods.DefMod, p.CMEffects[cmSlotDef], p.OffMod, p.DefMod))
 	out = append(out, fmt.Sprintf("Move rate %d (run speed %.2f); training points %d unspent of %d; masteries: %s, %d bought (#cm lists them)",
 		p.MoveRate(), p.SpeedNow(), p.UnusedTP, p.TotalTP, MasteryLine(p.Mastery), len(p.CMs)))
 	out = append(out, "Effects: "+effectsLine(p.Effects, now))
@@ -165,13 +166,14 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 	out = append(out, fmt.Sprintf("Melee: %s, a round every %.1f s (its 0x00B1 says %.1f), %d hits; a hit %d-%d on a tank of no AC or AGI, never under %d",
 		swingName(npcSwingKind(npc)), length.Seconds(), delay.Seconds(), len(hits), max(top0-r.Width, r.Floor, 1), max(top0, r.Floor, 1), r.Floor))
 	if viewer != nil {
-		lo, hi := hitRangeOn(r, viewer)
+		rv := npcMeleeRollFor(npc, viewer) // with the viewer's DEF mods (workbookmore.go)
+		lo, hi := hitRangeOn(rv, viewer)
 		if npc.softFloor() {
-			lo, hi = r.softRangeOn(viewer) // under its floor, a boosted creature's (defence.go)
+			lo, hi = rv.softRangeOn(viewer) // under its floor, a boosted creature's (defence.go)
 		}
 		floor, low, high := playerMeleeRoll(viewer, npc)
 		out = append(out, fmt.Sprintf("On %s: %d-%d a hit (AC x %.4f off its top); %s's melee on it %d-%d, never under %d (its defence %.1f)",
-			viewer.Name, lo, hi, r.ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, targetDefence(npc)))
+			viewer.Name, lo, hi, r.ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
 	}
 	if npc.tmpl != nil {
 		out = append(out, w.templateLineLocked(npc, now)) // classtemplate.go

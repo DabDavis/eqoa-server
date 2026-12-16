@@ -406,7 +406,7 @@ own: its `_str` ... `_ar` are what its effects add.
 
 | Input | Meaning |
 |-------|---------|
-| `base` | the built-in figure of this hit, what would land without a formula |
+| `base` | the built-in figure of this hit, what would land without a formula. A melee hit's already counts every OFF and DEF mod the built-in roll does: a player's effects' and masteries', a creature's effects' (so a formula on `base` adds no `*_cm_*` or `*_effect_*` mod again) |
 | `base_pre` | the built-in figure before the path's stage (a mitigation, a flag carrier's wounds: "The comparison stages"); `base` on a path with none |
 | `raw` | the path's figure before the balance's shares (the weapon roll, the spell's amount after resists; `base` where the path has none) |
 | `kind` | 1 melee, 2 spell, 3 dot, 4 shield, 5 proc, 6 special |

@@ -228,6 +228,9 @@ type Player struct {
 	// CoachBy is the coachman whose menu PendingCoachDests is ("" another
 	// travel NPC's): his own words, where he has them (handlers/npcwords.go)
 	CoachBy string
+	// CoachFrom is the NPC whose travel list PendingCoachDests is: a pick is
+	// taken only while the player still stands by it (handlers' coachPickReach)
+	CoachFrom EntityID
 
 	// Which hard-disk-setup dialogue this player has open, if any. Separate
 	// from PendingCoachDests because the option handler has to know WHICH menu

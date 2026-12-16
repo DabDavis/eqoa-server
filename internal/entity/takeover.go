@@ -169,7 +169,7 @@ func (w *World) handedOverLocked(p *Player) {
 	p.disengage()
 	p.VelX, p.VelY, p.VelZ = 0, 0, 0
 	p.twinsFall = skyTwinsFall{} // the old client's (skytwinsfall.go)
-	p.PendingCoachDests, p.CoachPage, p.CoachBy, p.PendingYesNo, p.WayStep = nil, 0, "", false, 0
+	p.PendingCoachDests, p.CoachPage, p.CoachBy, p.CoachFrom, p.PendingYesNo, p.WayStep = nil, 0, "", 0, false, 0
 	p.PendingHDDMenu = 0
 	p.PendingBind = Bind{}
 	p.PendingSpar = SparPick{}

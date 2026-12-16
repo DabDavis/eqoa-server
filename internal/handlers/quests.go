@@ -1869,7 +1869,7 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		q.tellLocked(c, sess, "", line)
 		return
 	}
-	if line := q.triggerBusyLocked(st); line != "" {
+	if line := q.triggerBusyLocked(st); line != "" && !q.joinsMatesFightLocked(p, qu, st) {
 		q.tellLocked(c, sess, st.Target, line)
 		return
 	}
@@ -2528,7 +2528,7 @@ func (q *QuestEngine) checkReach() {
 			if dx, dz := x-st.X, z-st.Z; !(qu.ID == turkeyQuest && qu.Source == "thanksgiving-2026") && dx*dx+dz*dz > r*r {
 				continue
 			}
-			if line := q.triggerBusyLocked(st); line != "" && !(qu.Source == "thanksgiving-2026" && Triggers().RunningNamed("The King's Last Thanksgiving")) {
+			if line := q.triggerBusyLocked(st); line != "" && !q.joinsMatesFightLocked(p, qu, st) && !(qu.Source == "thanksgiving-2026" && Triggers().RunningNamed("The King's Last Thanksgiving")) {
 				q.reachBusyLocked(sess, c, qu, line, time.Now())
 				continue
 			}

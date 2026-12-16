@@ -338,3 +338,45 @@ func TestGuildJoinThoughTheViewMoved(t *testing.T) {
 		t.Fatal("a yes with the invitation's id did not join")
 	}
 }
+
+// A guild founded by a group's leader takes the group in (Heirloom petition
+// 4785): each other member's client is sent the guild and word 577, one in a
+// guild already stays in it, and a member who does not lead founds one alone.
+func TestAGuildIsFoundedWithItsGroup(t *testing.T) {
+	f := newGroupFixture(t, "Ann", "Bob", "Cam", "Dee")
+	gh := NewGuildHandler(f.sm)
+	gh.SetGameWorld(f.world)
+	grp := NewGroupHandler(f.world)
+	for _, who := range []string{"Bob", "Cam", "Dee"} {
+		if err := grp.handleInvite(f.sess["Ann"], groupMsg(protocol.OpcodeGroupInvite, u32b(f.seen("Ann", who)), str8b(who))); err != nil {
+			t.Fatal(err)
+		}
+		if err := grp.handleAccept(f.sess[who], u32Msg(protocol.OpcodeAcceptGroupInvite, f.seen(who, "Ann"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(f.world.GroupMembers(f.p["Ann"])); n != 4 {
+		t.Fatalf("a group of %d", n)
+	}
+	gh.HandleGuildCommand(f.sess["Dee"], guildCmd(guildCmdCreate, wideb("Alone")))
+	if g := f.world.GuildOf(f.p["Dee"]); g == nil || f.p["Ann"].GuildID != 0 || f.p["Bob"].GuildID != 0 {
+		t.Fatal("a member's own guild took the group in")
+	}
+	f.take("Bob")
+	gh.HandleGuildCommand(f.sess["Ann"], guildCmd(guildCmdCreate, wideb("Zion")))
+	g := f.world.GuildOf(f.p["Ann"])
+	for _, who := range []string{"Bob", "Cam"} {
+		if f.world.GuildOf(f.p[who]) != g || f.p[who].GuildRank != entity.GuildRankMember {
+			t.Errorf("%s is not a member of the new guild", who)
+		}
+		if msgs := f.take(who); !hasSub(msgs, 1) || !hasSub(msgs, entity.GuildWordCreated) {
+			t.Errorf("%s was sent %v", who, subsOf(msgs))
+		}
+	}
+	if d := f.world.GuildOf(f.p["Dee"]); d == g || d == nil {
+		t.Error("Dee was taken out of her own guild")
+	}
+	if n := len(f.world.GuildMembers(g.ID)); n != 3 {
+		t.Errorf("%d members online, want 3", n)
+	}
+}

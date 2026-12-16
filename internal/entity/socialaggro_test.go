@@ -49,14 +49,12 @@ func (f *aggroFix) hit(n *NPC, damage int) {
 	f.w.updateAggro(n, f.p.ServerID, damage)
 }
 
-// A player hits a guard: the guards of its militia within 10 of it (the
-// default radius, the owner's 2026-11-26) come at the player; one 12 off, a guard of another town's guard, a townsperson and a
-// guard with no row do not.
+// A player hits a guard. Only free guards of its town in aggro range join.
 func TestAGuardHitCallsTheGuardsOfItsFactionNearIt(t *testing.T) {
 	f := newSocialFix(t)
 	victim := f.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
 	near := f.npc(101, "Guard Brenna", 30, humanBody, 1008, 1000)
-	far := f.npc(102, "Guard Cadwell", 30, humanBody, 1012, 1000)
+	far := f.npc(102, "Guard Cadwell", 30, humanBody, 1019, 1000)
 	other := f.npc(103, "Guard Ely", 30, humanBody, 1000, 1010)
 	baker := f.npc(104, "Baker Dunn", 10, humanBody, 1000, 990)
 	rowless := f.npc(105, "Guard Fenwick", 30, humanBody, 990, 1000)
@@ -76,15 +74,34 @@ func TestAGuardHitCallsTheGuardsOfItsFactionNearIt(t *testing.T) {
 	}
 }
 
-// A townsperson hit calls no guard: the militia's guards help the militia,
-// and the baker is of the citizens only.
-func TestATownspersonHitCallsNoGuard(t *testing.T) {
+func TestGuardsDefendCitizensOfTheirOwnTown(t *testing.T) {
 	f := newSocialFix(t)
 	baker := f.npc(104, "Baker Dunn", 10, humanBody, 1000, 1000)
-	guard := f.npc(101, "Guard Brenna", 30, humanBody, 1010, 1000)
+	guard := f.npc(101, "Guard Brenna", 30, humanBody, 1018, 1000)
+	other := f.npc(102, "Guard Ely", 30, humanBody, 1001, 1000)
 	f.hit(baker, 5)
+	if !f.attacks(guard) || other.CurrentEnemy != 0 {
+		t.Errorf("Freeport enemy %d, Highpass enemy %d", guard.CurrentEnemy, other.CurrentEnemy)
+	}
+}
+
+func TestGuardDefendsAssignedCitizenButNotAnEnemyOfItsTown(t *testing.T) {
+	f := newSocialFix(t)
+	f.w.SetNPCFactions([]database.NPCFactionRow{{Name: "Trader", World: -1, Faction: "Citizens of Freeport"}})
+	guard := f.npc(101, "Guard Brenna", 30, humanBody, 1001, 1000)
+	trader := f.npc(102, "Trader", 10, bearBody, 1000, 1000)
+	f.watch()
 	if guard.CurrentEnemy != 0 {
-		t.Errorf("a militia guard came to a citizen's help (enemy %d)", guard.CurrentEnemy)
+		t.Fatal("town citizen treated as prey")
+	}
+	f.w.factions.hits[database.NPCClassKey("Raider")] = []FactionHit{{"Citizens of Freeport", 25}}
+	f.hit(f.npc(103, "Raider", 10, humanBody, 1000, 1000), 5)
+	if guard.CurrentEnemy != 0 {
+		t.Fatal("a kill that raises standing does not identify an ally")
+	}
+	f.hit(trader, 5)
+	if !f.attacks(guard) {
+		t.Fatal("no help for assigned citizen")
 	}
 }
 
@@ -199,17 +216,17 @@ func TestJoiningCallsNoOneElse(t *testing.T) {
 	f := newSocialFix(t)
 	victim := f.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
 	helper := f.npc(101, "Guard Brenna", 30, humanBody, 1008, 1000)
-	third := f.npc(102, "Guard Cadwell", 30, humanBody, 1016, 1000)
+	third := f.npc(102, "Guard Cadwell", 30, humanBody, 1024, 1000)
 	f.hit(victim, 4)
 	if !f.attacks(helper) {
 		t.Fatalf("the near guard came: enemy %d", helper.CurrentEnemy)
 	}
 	if third.CurrentEnemy != 0 {
-		t.Errorf("a guard 16 off the guard hit came through the helper (enemy %d)", third.CurrentEnemy)
+		t.Errorf("a guard 24 off the guard hit came through the helper (enemy %d)", third.CurrentEnemy)
 	}
 	f.hit(helper, 4)
 	if !f.attacks(third) {
-		t.Errorf("a hit on the helper called the guard 8 off it: enemy %d", third.CurrentEnemy)
+		t.Errorf("a hit on the helper called the guard 16 off it: enemy %d", third.CurrentEnemy)
 	}
 }
 
@@ -233,35 +250,37 @@ func TestEveryHitCallsAgain(t *testing.T) {
 	}
 }
 
-// A row's radius widens the call; with no rules at all nothing comes.
-func TestARowsRadiusAndNoRules(t *testing.T) {
+func TestGuardAssistUsesAggroRadiusInsteadOfSocialRadius(t *testing.T) {
 	f := newSocialFix(t)
 	f.w.SetSocialRules(map[string]SocialRule{
-		"Guard Brenna": {Social: true, Faction: "The Freeport Militia", Radius: 60},
+		"Guard Brenna":  {Social: true, Faction: "The Freeport Militia", Radius: 60},
+		"Guard Cadwell": {Social: true, Faction: "The Freeport Militia", Radius: 5},
 	})
 	victim := f.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
-	wide := f.npc(101, "Guard Brenna", 30, humanBody, 1055, 1000)
+	short := f.npc(101, "Guard Brenna", 30, humanBody, 1011, 1000)
+	long := f.npc(102, "Guard Cadwell", 30, humanBody, 1000, 1026)
+	f.w.SetAggroRules(map[string]AggroRule{short.Name: {Radius: 10}})
+	long.AggroRadius = 26
+	f.hit(victim, 4)
+	if short.CurrentEnemy != 0 || !f.attacks(long) {
+		t.Errorf("short enemy %d, long enemy %d", short.CurrentEnemy, long.CurrentEnemy)
+	}
+	f.w.SetSocialRules(map[string]SocialRule{short.Name: {Social: true, Faction: "The Freeport Militia"}})
+	f.w.SetAggroRules(map[string]AggroRule{short.Name: {Radius: 30}})
+	f.hit(f.npc(103, "Baker Dunn", 10, humanBody, 981, 1000), 5)
+	if !f.attacks(short) {
+		t.Error("reloaded guard radius missed a citizen 30 away")
+	}
+}
+
+func TestNonGuardStillUsesSocialRadius(t *testing.T) {
+	f := newSocialFix(t)
+	f.w.SetSocialRules(map[string]SocialRule{"Wolf": {Social: true, Faction: "Pack", Radius: 60}})
+	victim := f.npc(100, "Wolf", 30, bearBody, 1000, 1000)
+	wide := f.npc(101, "Wolf", 30, bearBody, 1055, 1000)
 	f.hit(victim, 4)
 	if !f.attacks(wide) {
-		t.Errorf("a guard 55 off with a radius of 60 came: enemy %d", wide.CurrentEnemy)
-	}
-
-	// each its own radius: the widest row (60) sets how far the call looks,
-	// and a guard of radius 10 twenty off stays
-	h := newSocialFix(t)
-	h.w.SetSocialRules(map[string]SocialRule{
-		"Guard Brenna":  {Social: true, Faction: "The Freeport Militia", Radius: 10},
-		"Guard Cadwell": {Social: true, Faction: "The Freeport Militia", Radius: 60},
-	})
-	hv := h.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
-	short := h.npc(101, "Guard Brenna", 30, humanBody, 1020, 1000)
-	long := h.npc(102, "Guard Cadwell", 30, humanBody, 1000, 1050)
-	h.hit(hv, 4)
-	if short.CurrentEnemy != 0 {
-		t.Errorf("a guard of radius 10 came from 20 off (enemy %d)", short.CurrentEnemy)
-	}
-	if long.CurrentEnemy != h.p.ServerID {
-		t.Errorf("a guard of radius 60 did not come from 50 off (enemy %d)", long.CurrentEnemy)
+		t.Fatal("pack ignored its social radius")
 	}
 
 	g := newSocialFix(t)

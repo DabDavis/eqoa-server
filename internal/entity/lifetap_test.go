@@ -243,10 +243,17 @@ func pactRig(t *testing.T) (*caster, *Player, uint32) {
 	return c, friend, 0x0F00F001
 }
 
+// gloomPact is Gloom Pact, its price resisted by arcane as its workbook row
+// says ("resist":"ar": payPriceLocked goes by a price's own resist).
 func gloomPact() CastSpell {
+	def := ParseSpellText("Target, Increase Hitpoints by 25, Decrease Hitpoints by 50 to Self")
+	for i := range def.Effects {
+		if def.Effects[i].Self {
+			def.Effects[i].Resist = StatAR
+		}
+	}
 	return CastSpell{SpellID: 882, DisplayIndex: 6, Level: 4, Scope: 1, Name: "Gloom Pact", Icon: 0x7966F926,
-		CastTime: 2 * time.Second, Recast: 19 * time.Second, PowerCost: 20, Range: 30,
-		Def: ParseSpellText("Target, Increase Hitpoints by 25, Decrease Hitpoints by 50 to Self")}
+		CastTime: 2 * time.Second, Recast: 19 * time.Second, PowerCost: 20, Range: 30, Def: def}
 }
 
 // A pact heals a friend and costs its caster twice that, less its arcane

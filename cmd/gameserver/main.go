@@ -1223,6 +1223,12 @@ func main() {
 	// Initialize and start patch server
 	if cfg.Server.PatchPort != 0 {
 		patchServer := tcp.NewPatchServer(cfg)
+		if impacts, err := patchServer.TargetSpellImpacts(); err != nil {
+			log.Printf("Patch server: targeted spell effects unavailable: %v", err)
+		} else if len(impacts) > 0 {
+			gameWorld.SetTargetSpellImpacts(impacts)
+			log.Printf("Patch server: %d targeted spell effects", len(impacts))
+		}
 		if err := patchServer.Start(); err != nil {
 			log.Fatalf("Failed to start patch server: %v", err)
 		}

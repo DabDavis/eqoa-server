@@ -158,7 +158,7 @@ func (w *World) hazardSystem(now time.Time) {
 		return
 	}
 	for _, p := range w.Players {
-		if len(w.hazards.byWorld[p.World]) == 0 || p.HP <= 0 || p.respawnPending() || p.flyingNow(now) || now.Before(p.hazardNext) {
+		if len(w.hazards.byWorld[p.World]) == 0 || p.HP <= 0 || p.respawnPending() || p.justRose(now) || p.flyingNow(now) || now.Before(p.hazardNext) {
 			continue
 		}
 		h := w.hazardAtLocked(p.World, p.X, p.Y, p.Z)

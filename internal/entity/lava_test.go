@@ -3,6 +3,8 @@ package entity
 import (
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/session"
 )
 
 // lavaEnv is lava where x < 200 up to y 10.3, nothing elsewhere.
@@ -132,5 +134,69 @@ func TestLavaOnMovement(t *testing.T) {
 				t.Fatal("the third burn did not kill the player")
 			}
 		})
+	}
+}
+
+// A player who died in the lava has its hit points back a moment before it is moved to its
+// bind point: the lava it still stands in does not take them again (petition 4779).
+func TestLavaLetsARespawnBeMovedFirst(t *testing.T) {
+	f := newDeathFixture(t)
+	f.w.SetEnv(lavaEnv{})
+	f.w.SetLava(LavaRule{PctMaxHP: 50, Every: 3 * time.Second})
+	f.p.X, f.p.Y = 100, 10 // in it
+	moved := 0
+	f.w.OnPlayerRespawn(func(_ *session.Session, p *Player) {
+		moved++
+		if p.HP <= 0 || p.respawnPending() {
+			t.Errorf("dead again before it was moved: HP %d", p.HP)
+		}
+	})
+	f.kill(t)
+	f.w.TickCount = hazardEvery - 1 // the lava's own look comes on this tick
+	f.w.Tick(f.t0.Add(PlayerRespawnDelay))
+	if moved != 1 {
+		t.Fatalf("moved %d times, want once", moved)
+	}
+	// left there, the lava burns it again once the moment is over
+	f.w.TickCount = hazardEvery - 1
+	f.w.Tick(f.t0.Add(PlayerRespawnDelay + roseHold + 100*time.Millisecond))
+	if f.p.HP > 0 && f.p.lavaNext.IsZero() {
+		t.Error("the lava never burns it again")
+	}
+}
+
+// A rez or a way back after a death in the lava leads to the dry ground the player last stood
+// on, not into the lava; a hop at the lava's top is no dry ground, and a death elsewhere keeps
+// its own place (petition 4779).
+func TestTheWayBackIsClearOfTheLava(t *testing.T) {
+	c := newCaster(t)
+	c.w.SetEnv(lavaEnv{})
+	c.w.SetLava(LavaRule{PctMaxHP: 60, Every: 3 * time.Second})
+	c.p.HP, c.p.MaxHP = 1000, 1000
+	c.p.Y = 10
+	move := func(x, y float32, at time.Duration) {
+		c.w.ApplyClientUpdate(c.p.ServerID, ClientUpdate{X: x, Y: y, Z: c.p.Z, At: c.at(at)})
+	}
+	c.p.X = 200.6
+	move(200.5, 10, 0)                    // dry
+	move(199.9, 10, 100*time.Millisecond) // in: burnt
+	move(199.8, 11, 200*time.Millisecond) // a hop over it
+	move(199.7, 10, 300*time.Millisecond) // in again: dead
+	if !c.p.IsDead() {
+		t.Fatalf("not dead: HP %d", c.p.HP)
+	}
+	if c.p.Rez.X != 200.5 || c.p.Rez.Y != 10 {
+		t.Errorf("brought back to (%.1f, %.1f), want the dry ground (200.5, 10)", c.p.Rez.X, c.p.Rez.Y)
+	}
+	d := newCaster(t)
+	d.w.SetEnv(lavaEnv{})
+	d.p.X, d.p.Y = 300, 10
+	d.w.mu.Lock()
+	d.p.dry = dryGround{known: true, world: d.p.World, instance: d.p.Instance, x: 250, y: 10}
+	d.p.HP = 0
+	d.w.playerDiedLocked(nil, d.p, d.at(0))
+	d.w.mu.Unlock()
+	if d.p.Rez.X != 300 {
+		t.Errorf("a death on dry ground brought back to x %.1f, want its own place", d.p.Rez.X)
 	}
 }

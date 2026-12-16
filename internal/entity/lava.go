@@ -88,6 +88,40 @@ func (w *World) playerInLavaLocked(p *Player) bool {
 	return ok && f&envLava != 0
 }
 
+// dryGround is where a player last stood clear of the lava.
+type dryGround struct {
+	known    bool
+	world    uint8
+	instance uint32
+	x, y, z  float32
+}
+
+// lavaClear is how far under its feet a player on dry ground has no lava: one
+// jumping or swimming at the lava's top is over it, not clear of it.
+const lavaClear float32 = 4
+
+// noteDryLocked keeps where p stands when it is clear of the lava. Must be
+// called with the lock held.
+func (w *World) noteDryLocked(p *Player) {
+	for d := float32(0); d <= lavaClear; d++ {
+		if f, ok := w.env.Flags(p.World, p.X, p.Y+lavaFeet-d, p.Z); ok && f&envLava != 0 {
+			return
+		}
+	}
+	p.dry = dryGround{true, p.World, p.Instance, p.X, p.Y, p.Z}
+}
+
+// deathSpotLocked is where a rez or a way back brings p back to: where it
+// died, or, dead in the lava, the dry ground it last stood on in that world,
+// for the lava would kill it again as it came (petition 4779). Must be called
+// with the lock held.
+func (w *World) deathSpotLocked(p *Player) (x, y, z float32) {
+	if d := p.dry; d.known && d.world == p.World && d.instance == p.Instance && w.playerInLavaLocked(p) {
+		return d.x, d.y, d.z
+	}
+	return p.X, p.Y, p.Z
+}
+
 // burn is what the rule takes from p now.
 func (r LavaRule) burn(p *Player) int {
 	n := int(float64(p.MaxHPNow())*r.PctMaxHP/100) + r.Flat
@@ -116,12 +150,15 @@ func (w *World) lavaSystem(now time.Time) {
 // lavaStepLocked checks the player's accepted position on movement and on world ticks.
 // Both paths share lavaNext so an entry and a world tick cannot burn twice.
 func (w *World) lavaStepLocked(p *Player, now time.Time) {
+	if w.env != nil && p.HP > 0 && !p.respawnPending() {
+		w.noteDryLocked(p)
+	}
 	rule := w.lava
 	fighter := p.arenaStay != nil && !p.arenaStay.observer && p.World == DuelArenaWorld
 	if fighter && !rule.On() {
 		rule = LavaRule{PctMaxHP: 5, Every: lavaEveryDefault}
 	}
-	if !rule.On() || p.HP <= 0 || p.respawnPending() || (!fighter && (p.GM || p.flyingNow(now))) || !w.playerInLavaLocked(p) {
+	if !rule.On() || p.HP <= 0 || p.respawnPending() || p.justRose(now) || (!fighter && (p.GM || p.flyingNow(now))) || !w.playerInLavaLocked(p) {
 		p.lavaNext = time.Time{}
 		return
 	}

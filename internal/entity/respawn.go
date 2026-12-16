@@ -132,6 +132,9 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 	p.Debt = capDebt(p.Debt + debt)
 	w.noteIcetombFallLocked(p)
 	p.noteRezChance(debt, now) // resurrect.go: what a rez may give back of it
+	if w.env != nil {
+		p.Rez.X, p.Rez.Y, p.Rez.Z = w.deathSpotLocked(p) // not back into the lava (lava.go)
+	}
 	if sess != nil {
 		w.sendPlayerDied(sess)
 		if debt > 0 {
@@ -181,6 +184,18 @@ func (w *World) riseLocked(p *Player) {
 	p.DrowningCounter = 0
 }
 
+// roseHold is how long after a respawn the ground a player died on leaves it
+// be (justRose).
+const roseHold = 2 * time.Second
+
+// justRose reports a player whose respawn has only now come due: its hit
+// points are back while it still stands where it died, until the respawn hook
+// has moved it (runRespawns). The lava and the hazards there let it be, so
+// that one death is not counted as two (Heirloom petition 4779).
+func (p *Player) justRose(now time.Time) bool {
+	return !p.roseAt.IsZero() && now.Sub(p.roseAt) < roseHold
+}
+
 // playerRespawnSystem restores every dead player whose respawn is due,
 // with full breath and out of combat, and returns them with
 // their sessions for the respawn hook, which runs once the lock is let go.
@@ -199,6 +214,7 @@ func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 			continue
 		}
 		w.riseLocked(p)
+		p.roseAt = now
 		p.LastCombatTime = time.Time{}
 		p.AutoAttack = false
 		p.disengage()

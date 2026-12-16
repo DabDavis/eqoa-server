@@ -289,6 +289,13 @@ type SpellEffect struct {
 	// bearer, or its bearer's cast, ends it, and the spell's parts not
 	// marked stay (parts.go)
 	EndsOnContact, EndsOnCast bool
+	// Duration is this part's own time where the workbook gives the spell's
+	// parts different times (an effect's duration_s beside the spell's:
+	// Umbral Curse's 18 s disease resist debuff and 120 s STR, DEX and INT
+	// debuffs); 0, the spell's Duration. Set only on a spell whose parts
+	// differ (spelljson.go partDurations), whose Duration is then its
+	// longest part's: the parts that end sooner end apart (parts.go).
+	Duration time.Duration
 }
 
 // SpellDef is a spell's line, read: whom it lands on, what it does, how

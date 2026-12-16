@@ -95,17 +95,19 @@ func RollResist(resist int) (float64, ResistOutcome) {
 // A pact's price (lifetap.go payPriceLocked) has its own scale (petition
 // 1532, a player: "id say cut by 90%" at 350 arcane resist; the owner,
 // 2026-11-11: "max ar is 315 for 90%"): the caster's
-// arcane resist cuts it in proportion up to PactResistCap, where it takes
-// PactResistCapShare, no more past it. The shared scale above (75% at 315)
+// resist cuts it in proportion up to PactResistCap, where it takes
+// PactResistCapShare, no more past it. Which resist is the price effect's
+// own (payPriceLocked's priceResist, 2026-12-16; until then always arcane),
+// and a price that names none is taken whole. The shared scale above (75% at 315)
 // is left as it is for every other spell.
 const (
-	// PactResistCap is the most arcane resist that counts against a pact's price.
+	// PactResistCap is the most resist that counts against a pact's price.
 	PactResistCap = 315
 	// PactResistCapShare is the share of the price a resist at PactResistCap takes.
 	PactResistCapShare = 0.90
 )
 
-// PactResistShare is the share of a pact's price a caster's arcane resist
+// PactResistShare is the share of a pact's price a caster's resist
 // takes: in proportion up to PactResistCapShare at PactResistCap.
 func PactResistShare(resist int) float64 {
 	r := min(max(resist, 0), PactResistCap)

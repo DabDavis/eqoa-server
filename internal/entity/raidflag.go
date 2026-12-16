@@ -62,6 +62,8 @@ type groupAsk struct {
 	// invite is, on a caller's own box, whom its yes invites (raidcmds.go's /raidinvite and
 	// /invite from one in no group); 0 is the flag's ask of everyone within reach
 	invite EntityID
+	// group is the inviter's group when it asked (0 none)
+	group uint32
 	// sent is the id the box named its inviter by: what the answer sends back,
 	// though the asked one's view may since have moved the inviter to another
 	// slot or out of it (answerInviterLocked)

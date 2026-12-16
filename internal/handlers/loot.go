@@ -1062,5 +1062,12 @@ func (h *NPCWindowHandler) openCorpse(sess *session.Session, ls *lootState) (*co
 		delete(ls.keys, sess)
 		return nil, nil, nil
 	}
+	if h.gameWorld != nil {
+		if npc := h.gameWorld.NPCByID(id); npc != nil {
+			if d := entity.DistanceBetween(player, npc); d > entity.InteractRange+npc.ReachExtra() {
+				log.Printf("Loot: %s takes from %q's corpse, %.0f away", player.Name, npc.Name, d)
+			}
+		}
+	}
 	return c, player, inv
 }

@@ -141,6 +141,28 @@ func (s *SpellbookStore) SpellIDByName(name string) (id int, ok bool, err error)
 	return id, true, nil
 }
 
+// LevelSpellIDs is the spells a class grant gives a class by level alone
+// (Granted): not a mastery's, an epic's, a quest's or a master class's.
+func (s *SpellbookStore) LevelSpellIDs(class int) (map[int]bool, error) {
+	rows, err := s.db.Query(`SELECT spellid, COALESCE(source, '') FROM classspells WHERE class = ?`, class)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]bool{}
+	for rows.Next() {
+		var id int
+		var source string
+		if err := rows.Scan(&id, &source); err != nil {
+			return nil, err
+		}
+		if Granted(source) {
+			out[id] = true
+		}
+	}
+	return out, rows.Err()
+}
+
 // ClassSpellIDs is the spells a class has (classspells), by id: which of
 // several records of one name a scroll teaches a character of the class
 // (handlers/scribe.go), every source counted.

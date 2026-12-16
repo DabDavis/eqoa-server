@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"strings"
 
 	"github.com/eqoa/server/internal/database"
@@ -9,6 +10,9 @@ import (
 
 type pathBookPolicy struct {
 	names, eligible, chosen map[string]bool
+	// free is the spell ids (level 60's policy alone) the class is given by
+	// level, with no epic done: holding one claims no epic ability.
+	free map[int]bool
 }
 
 const rehabPathBookConflict = "Another path ability for this level would remain in your book. Ask a GM to review your rewards first."
@@ -36,6 +40,17 @@ func (q *QuestEngine) pathBookChoices(p *entity.Player, tier int) pathBookPolicy
 func (q *QuestEngine) pathBookChoicesLocked(p *entity.Player, tier int) pathBookPolicy {
 	slot := pathRewardSlot{tier: tier, class: database.TransferClassSlugs[p.Class]}
 	policy := pathBookPolicy{names: map[string]bool{}, eligible: map[string]bool{}, chosen: map[string]bool{}}
+	if tier == 60 && q.spells != nil {
+		// The basic grant gives every wizard the plain Vylinnuza's Merciless
+		// Inferno and Blizzard, an enchanter Eldrich Rune and a shadow knight
+		// Infectious Aura, all of them names an epic reward offers: each had
+		// its owner refused every epic ability (Heirloom petition 4749).
+		free, err := q.spells.LevelSpellIDs(p.Class)
+		if err != nil {
+			log.Printf("Quests: the level spells of class %d: %v", p.Class, err)
+		}
+		policy.free = free
+	}
 	c := q.charLocked(p.CharServerID)
 	paid := map[int]database.CharQuest{}
 	for id, row := range q.pathQuestRowsLocked(c) {
@@ -117,7 +132,7 @@ func (p pathBookPolicy) scribeRefusal(spell database.SpellName, book []database.
 	}
 	for _, row := range book {
 		known := pathAbilityKey(row.Pattern.SpellName)
-		if known != name && p.names[known] {
+		if known != name && !p.free[row.Pattern.SpellID] && p.names[known] {
 			return "You already know a path ability for this level."
 		}
 	}
@@ -127,7 +142,7 @@ func (p pathBookPolicy) scribeRefusal(spell database.SpellName, book []database.
 func (p pathBookPolicy) hasOtherAbility(tier int, incoming string, book []database.CharSpellEntry) bool {
 	for _, row := range book {
 		name := pathAbilityKey(row.Pattern.SpellName)
-		if row.Pattern.AbilityLvl == tier && p.names[name] && name != incoming {
+		if row.Pattern.AbilityLvl == tier && !p.free[row.Pattern.SpellID] && p.names[name] && name != incoming {
 			return true
 		}
 	}

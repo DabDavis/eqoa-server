@@ -213,6 +213,12 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 	case u.HasVelocity:
 		p.VelX, p.VelY, p.VelZ = u.Velocity[0], u.Velocity[1], u.Velocity[2]
 	}
+	// on its feet and not moving, whatever it pushes against: a walker held by a
+	// wall keeps its run's velocity while its own gait says it stands, and every
+	// client carried it on through the wall (Live petition 6149)
+	if u.Animation == 0 && u.HasWalkFlags && Standing(u.WalkFlags) {
+		p.VelX, p.VelZ = 0, 0
+	}
 	if mode == MoveCheckOff || locoStates[u.Animation] {
 		p.Animation = u.Animation
 	} else {

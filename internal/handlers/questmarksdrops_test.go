@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/eqoa/server/internal/database"
@@ -13,9 +14,13 @@ func TestGiveStepMarksItsItemsDropCamp(t *testing.T) {
 	q := &QuestEngine{dropSrc: map[int][]string{701525: {"bandit", "bandit henchman"}}}
 	give := &database.QuestStep{Kind: database.StepGive, Target: "Zarakiel", World: 0, X: 14700, Z: 14520,
 		Items: []database.ItemCount{{PatternID: 701525, Count: 4}}}
-	h := q.dropStep(give)
-	if h == nil || h.Kind != database.StepLoot || h.Target != "bandit" || len(h.Also) != 1 || h.NPCID != 0 {
-		t.Fatalf("dropStep: %+v", h)
+	hunts := q.dropSteps(give, nil)
+	if len(hunts) != 1 {
+		t.Fatalf("dropSteps: %d hunts, want 1", len(hunts))
+	}
+	h := hunts[0]
+	if h.Kind != database.StepLoot || h.Target != "bandit" || len(h.Also) != 1 || h.NPCID != 0 {
+		t.Fatalf("dropSteps: %+v", h)
 	}
 	if give.Kind != database.StepGive || give.Target != "Zarakiel" {
 		t.Fatalf("the give step itself was changed: %+v", give)
@@ -39,10 +44,42 @@ func TestGiveStepMarksItsItemsDropCamp(t *testing.T) {
 		t.Errorf("the giver: %v %v", k, g)
 	}
 	// controls: no creature drops it, or not a give step
-	if q.dropStep(&database.QuestStep{Kind: database.StepGive, Target: "Zarakiel", Items: []database.ItemCount{{PatternID: 5, Count: 1}}}) != nil {
+	if q.dropSteps(&database.QuestStep{Kind: database.StepGive, Target: "Zarakiel", Items: []database.ItemCount{{PatternID: 5, Count: 1}}}, nil) != nil {
 		t.Error("an item nothing drops marked")
 	}
-	if q.dropStep(&database.QuestStep{Kind: database.StepTalk, Target: "Zarakiel"}) != nil {
+	if q.dropSteps(&database.QuestStep{Kind: database.StepTalk, Target: "Zarakiel"}, nil) != nil {
 		t.Error("a talk step marked")
+	}
+}
+
+// Heirloom petition 4754 (The Smoky Dagger: firefly wings and bat meat): each dropped item still lacking marks its own
+// creatures, and one in the pack marks none. The first item's alone were marked, until the whole step was in hand.
+func TestGiveStepMarksEachDroppedItemStillLacking(t *testing.T) {
+	f := newQuestFixture(t)
+	f.qe.mu.Lock()
+	f.qe.noPackCache = true
+	f.qe.dropSrc = map[int][]string{f.pincer: {"ant"}, f.bone: {"skeleton"}}
+	f.qe.mu.Unlock()
+	give := &database.QuestStep{Kind: database.StepGive, Target: "Kellina",
+		Items: []database.ItemCount{{PatternID: f.pincer, Count: 2}, {PatternID: f.bone, Count: 1}}}
+	hunted := func() []string {
+		f.qe.mu.Lock()
+		defer f.qe.mu.Unlock()
+		out := []string{}
+		for _, h := range f.qe.lackedDropsLocked(f.tw.p, give) {
+			out = append(out, h.Target)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		own, n int
+		want   []string
+	}{{0, 0, []string{"ant", "skeleton"}}, {f.pincer, 2, []string{"skeleton"}}, {f.bone, 1, []string{}}} {
+		if c.n > 0 {
+			f.own(c.own, c.n)
+		}
+		if got := hunted(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("with %d of item %d more: hunts %q, want %q", c.n, c.own, got, c.want)
+		}
 	}
 }

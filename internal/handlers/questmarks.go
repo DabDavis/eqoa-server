@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"log"
@@ -333,7 +334,7 @@ func (q *QuestEngine) markSpotsLocked(now time.Time) map[string][]entity.NPCSpot
 					names[foldName(t)] = true
 				}
 			}
-			if h := q.dropStep(st); h != nil {
+			for _, h := range q.dropSteps(st, nil) {
 				for _, t := range h.Targets() {
 					names[foldName(t)] = true
 				}
@@ -476,11 +477,11 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 					addAt(markStep, h.from, wq)
 				}
 			}
-			// a give step's item that creatures drop, while the player lacks it:
-			// their camp too, as a hunt (questmarksdrops.go; petition 3221)
-			if h := q.dropStep(st); h != nil && q.lackingLocked(p, st) != "" {
+			// a give step's items that creatures drop, while the player lacks
+			// each: their camps too, as hunts (questmarksdrops.go; petition 3221)
+			for _, h := range q.lackedDropsLocked(p, st) {
 				hq := mq
-				hq.detail = fmt.Sprintf("%s drops it", h.TargetWords())
+				hq.detail = fmt.Sprintf("%s drops %s", h.TargetWords(), cmp.Or(q.names[h.Items[0].PatternID], "it"))
 				hk, hat := q.stepSpotsLocked(spots, h, c.serverID, world, x, z)
 				for _, s := range hat {
 					addAt(hk, s, hq)

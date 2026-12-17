@@ -122,13 +122,15 @@ func (q *QuestEngine) SetProgress(sess *session.Session, p *entity.Player, on bo
 	}
 }
 
-// syncProgress sends each client that asked its tracker when it changed.
+// syncProgress checks for a newly visible quest opponent, then sends the
+// optional tracker to each client that asked for it when it changed.
 func (q *QuestEngine) syncProgress() {
 	if q.sessionOf == nil || q.playerOf == nil {
 		return
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.syncDefectorTargetsLocked()
 	for id, c := range q.chars {
 		if !c.progressOn {
 			continue

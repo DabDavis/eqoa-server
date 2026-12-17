@@ -141,6 +141,8 @@ type Player struct {
 
 	// Target
 	TargetObjectID uint32
+	// The quest copy already considered for a switch from its talker.
+	lastQuestTarget EntityID
 
 	// Attributes
 	Str, Sta, Agi, Dex, Wis, Int, Cha int

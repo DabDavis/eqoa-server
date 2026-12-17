@@ -173,6 +173,7 @@ func (s WornShield) ascended(kind ascendedScale) WornShield {
 	f := kind.figure()
 	s.Damage, s.DamageTo, s.Heal, s.Power = f(s.Damage), f(s.DamageTo), f(s.Heal), f(s.Power)
 	s.DamageMax, s.HealMax, s.HealPct = f(s.DamageMax), f(s.HealMax), f(s.HealPct)
+	s.SelfCost, s.GroupHeal, s.GroupPower = f(s.SelfCost), f(s.GroupHeal), f(s.GroupPower)
 	if kind.kind == craftedAscended {
 		s.ResistedHeal = f(s.ResistedHeal)
 	}

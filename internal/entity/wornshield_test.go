@@ -67,7 +67,7 @@ func TestWornShieldOf(t *testing.T) {
 	}
 	for _, name := range []string{"Robe of the Anointed", "Nightshade Boots", "Nite Jaguar-Hide Gloves", "seraphic planar robe",
 		"Seraphic Planar Greaves", "Worldbreaker Greaves", "Grundleskin Bracers", "Traitorous Greaves", "Golden Spiked Bracers",
-		"shield of the isle", "Imperial Breastplate", "Tobrin's Eyepatch", "Martyr's Breastplate", "Legacy Fungal Spore Tunic", "Fungal Spore Robe"} {
+		"shield of the isle", "Imperial Breastplate", "Tobrin's Eyepatch", "Legacy Fungal Spore Tunic", "Fungal Spore Robe"} {
 		if _, ok := of(name); ok {
 			t.Errorf("%s answers a hit", name)
 		}

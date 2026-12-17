@@ -52,8 +52,8 @@ import (
 //     its figure at none of the stat to its most at the cap.
 // The sheet's rows with no figure (Imperial Breastplate, Shield of the Isle,
 // Sandals of the Burning Sands), with no effect of these kinds (Tobrin's
-// Eyepatch's anti-aggro, the Desecrated breastplate's arcane resist debuff,
-// Martyr's Breastplate's extra damage taken) or with a figure of nothing
+// Eyepatch's anti-aggro, the Desecrated breastplate's arcane resist debuff)
+// or with a figure of nothing
 // said ("Imperial Forged: 120") are not read; nor are its items this server
 // has no record of (Deathwall Shroud, Serrated breastplate, Sanctified
 // Chestguard, Spiked chestguard, Isleguard Tunic, Thorned Belt).
@@ -82,6 +82,10 @@ type WornShield struct {
 	// at all of it (atResist). Damage is never resisted.
 	HealResist   Stat
 	ResistedHeal int
+	// SelfCost is hit points the hit costs the wearer besides its own, for
+	// which the wearer and its group near gain GroupHeal hit points and
+	// GroupPower power (wornMartyrLocked)
+	SelfCost, GroupHeal, GroupPower int
 }
 
 // wornShields are the items that do so, by their record's name in any case
@@ -145,6 +149,11 @@ var wornShields = map[string]WornShield{
 	// with other gear and buffs 20 heal damage shield"); its old copies,
 	// renamed "Legacy Fungal Spore Tunic", have none (the whole name keys)
 	"fungal spore tunic": {Heal: 20},
+	// the Storyteller's: a players' guide to his rewards (2010-07-31): "You take
+	// 100 extra dmg a swing on top of the mobs normal damage and it gives 50
+	// power 50 heal to the group per swing" (the owner's yes, 2026-12-17,
+	// Heirloom petitions 4169 and 4820)
+	"martyr's breastplate": {SelfCost: 100, GroupHeal: 50, GroupPower: 50},
 	// (Packmaster's own ring, Heirloom petition 3035, answered as the
 	// Ascended Seraphic Planar from 2026-11-25 to build 507h: its effect
 	// removed, the owner's yes, 2026-12-01)
@@ -252,6 +261,7 @@ func (s WornShield) weakened() WornShield {
 	}
 	s.Damage, s.DamageTo, s.Heal, s.Power = f(s.Damage), f(s.DamageTo), f(s.Heal), f(s.Power)
 	s.DamageMax, s.HealMax, s.HealPct = f(s.DamageMax), f(s.HealMax), f(s.HealPct)
+	s.SelfCost, s.GroupHeal, s.GroupPower = f(s.SelfCost), f(s.GroupHeal), f(s.GroupPower)
 	return s
 }
 
@@ -360,8 +370,57 @@ func (w *World) wornShieldsLocked(sess *session.Session, p *Player, npc *NPC, no
 			died = w.spellHitLocked(p, sess, npc, damage, numberProc) || died // a worn item's answer: a proc's (numbertags.go)
 		}
 		w.wornGiveLocked(p, sess, s, n, power)
+		w.wornMartyrLocked(p, sess, npc, s, now)
 	}
 	return died
+}
+
+// wornGroupRange is how near its wearer a group member stands to gain by a worn
+// item's hit: a group teleport's (the owner's yes, 2026-12-17).
+const wornGroupRange = GateGroupRadius
+
+// wornMartyrLocked is Martyr's Breastplate's answer to a creature's hit: its price off
+// its wearer first, which may kill it, as a pact's may (a dummy's hit leaves it 1), then,
+// the wearer standing, hit points and power to it and to each living player of its group
+// within wornGroupRange and in its sight: players alone, as a proc's group heal is
+// (procHealGroupLocked). A duel's hit sets off none of it (duelprocs.go). Must be called
+// with the lock held.
+func (w *World) wornMartyrLocked(p *Player, sess *session.Session, npc *NPC, s WornShield, now time.Time) {
+	if p.IsDead() || (s.SelfCost <= 0 && s.GroupHeal <= 0 && s.GroupPower <= 0) {
+		return
+	}
+	cost := s.SelfCost
+	if npc.Dummy != NotDummy {
+		cost = min(cost, p.HP-1)
+	}
+	if cost > 0 {
+		p.HP = max(p.HP-cost, 0)
+		p.StatsDirty = true
+		w.tellAmountLocked(p, sess, p.ServerID, -cost, 0) // a price on the bearer: untagged (numbertags.go)
+		if p.HP <= 0 {
+			log.Printf("Shield: %s's %q costs it its last %d hit points", p.Name, s.Item, cost)
+			p.setDeathCause(CauseSelf, s.Item) // hardcore.go
+			w.playerDiedLocked(sess, p, now)
+			return
+		}
+	}
+	w.wornGiveLocked(p, sess, s, s.GroupHeal, s.GroupPower)
+	given := 0
+	for _, m := range w.groupMembersLocked(p) {
+		if m == p || m.IsDead() || m.World != p.World || m.instanceKey() != p.instanceKey() || w.areaFoeLocked(p, m.ServerID) ||
+			outOfRange(p, m.X, m.Y, m.Z, wornGroupRange) || !w.inSightLocked(p.World, p.X, p.Y, p.Z, m.X, m.Y, m.Z) {
+			continue
+		}
+		w.healLocked(p, sess, m, s.GroupHeal, numberHeal)
+		if gained := min(s.GroupPower, m.MaxPowerNow()-m.Power); gained > 0 {
+			m.Power += gained
+			m.StatsDirty = true
+			w.dpsPowerLocked(p.ServerID, m.ServerID, gained)
+		}
+		given++
+	}
+	log.Printf("Shield: %s's %q costs it %d (HP %d): %d hit points and %d power to it and %d of its group",
+		p.Name, s.Item, cost, p.HP, s.GroupHeal, s.GroupPower, given)
 }
 
 // wornGiveLocked is what a worn item gives its wearer at a hit: hit points, told as a

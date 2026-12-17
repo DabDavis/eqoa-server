@@ -55,11 +55,11 @@ func TestPollctl(t *testing.T) {
 	}
 	defer store.Close()
 	for pick, id := range []int{190438, 190439} {
-		b, err := store.Offer(id)
-		if err != nil || b == nil {
-			t.Fatal(err)
+		b, err := store.Offers(id)
+		if err != nil || len(b) != 1 {
+			t.Fatal(b, err)
 		}
-		if err := store.Save(b, pick); err != nil {
+		if err := store.Save(b[0], pick); err != nil {
 			t.Fatal(err)
 		}
 	}

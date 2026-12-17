@@ -169,61 +169,54 @@ type Ballot struct {
 func (b *Ballot) Next() int      { return len(b.answers) }
 func (b *Ballot) Complete() bool { return b.Next() == len(b.Questions) }
 
-// Offer returns nil if there is nothing to ask. Count accounts offered
-// the poll once, even when two characters enter together on different shards.
-func (s *Store) Offer(account int) (*Ballot, error) {
+// Offers lists every open ballot this account has not submitted, in
+// publication order. The series links govern administration only.
+func (s *Store) Offers(account int) ([]*Ballot, error) {
 	if account <= 0 {
 		return nil, errors.New("missing account")
 	}
-	var def, answers string
-	b := &Ballot{account: account}
-	// A follow-up is eligible only after this account has submitted its
-	// original ballot. Read both states in one snapshot across the shards.
-	err := s.db.QueryRow(`SELECT p.definition,coalesce(b.answers,'[]'),coalesce(b.revision,-1)
-        FROM polls p LEFT JOIN ballots b ON b.poll=p.id AND b.account=?1
-        WHERE p.closed IS NULL AND coalesce(b.state,'') NOT IN ('complete','skipped')
-          AND (json_extract(p.definition,'$.follows') IS NULL OR EXISTS (
-            SELECT 1 FROM ballots prior WHERE prior.poll=json_extract(p.definition,'$.follows')
-              AND prior.account=?1 AND prior.state='complete'
-          ))`, account).Scan(&def, &answers, &b.revision)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	// First visits on two shards can race. Count each invitation once,
+	// leaving existing answers, revisions and legacy skips untouched.
+	if _, err := s.db.Exec(`INSERT INTO ballots(poll,account)
+        SELECT id,? FROM polls WHERE closed IS NULL
+        ON CONFLICT(poll,account) DO NOTHING`, account); err != nil {
+		return nil, err
 	}
+	rows, err := s.db.Query(`SELECT p.definition,b.answers,b.revision
+        FROM polls p JOIN ballots b ON b.poll=p.id AND b.account=?
+        WHERE p.closed IS NULL AND b.state!='complete' ORDER BY p.rowid`, account)
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal([]byte(def), &b.Definition); err != nil {
-		return nil, err
-	}
-	if err := b.Validate(); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal([]byte(answers), &b.answers); err != nil || b.Next() >= len(b.Questions) {
-		return nil, errors.New("invalid poll progress")
-	}
-	if b.revision < 0 {
-		res, err := s.db.Exec(`INSERT INTO ballots(poll,account)
-            SELECT id,? FROM polls WHERE id=? AND closed IS NULL
-            ON CONFLICT(poll,account) DO NOTHING`, account, b.ID)
-		if err != nil {
+	defer rows.Close()
+	var offers []*Ballot
+	for rows.Next() {
+		b := &Ballot{account: account}
+		var def, answers string
+		if err := rows.Scan(&def, &answers, &b.revision); err != nil {
 			return nil, err
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			return nil, nil
+		if err := json.Unmarshal([]byte(def), &b.Definition); err != nil {
+			return nil, err
 		}
-		b.revision = 0
+		if err := b.Validate(); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(answers), &b.answers); err != nil || b.Next() >= len(b.Questions) {
+			return nil, errors.New("invalid poll progress")
+		}
+		offers = append(offers, b)
 	}
-	return b, nil
+	return offers, rows.Err()
 }
 
 const (
 	Later = -1
-	Never = -2
 	Start = -3
 )
 
 // Save records a menu action or advances one question. A second session with an older
-// revision cannot overwrite an answer, the opt-out, or a finished ballot.
+// revision cannot overwrite an answer or a finished ballot.
 func (s *Store) Save(b *Ballot, choice int) error {
 	if b.Complete() {
 		return ErrStale
@@ -234,8 +227,6 @@ func (s *Store) Save(b *Ballot, choice int) error {
 		// Check the revision and open poll before showing any questions.
 	case Later:
 		state = "later"
-	case Never:
-		state, answers = "skipped", []int{}
 	default:
 		if choice < 0 || choice >= len(b.Questions[b.Next()].Choices) {
 			return errors.New("invalid choice")
@@ -250,7 +241,7 @@ func (s *Store) Save(b *Ballot, choice int) error {
 		return err
 	}
 	res, err := s.db.Exec(`UPDATE ballots SET state=?, answers=?,revision=revision+1,updated=CURRENT_TIMESTAMP
-        WHERE poll=? AND account=? AND revision=? AND state NOT IN ('skipped','complete')
+        WHERE poll=? AND account=? AND revision=? AND state!='complete'
         AND EXISTS (SELECT 1 FROM polls WHERE id=? AND closed IS NULL)`, state, string(data), b.ID, b.account, b.revision, b.ID)
 	if err != nil {
 		return err

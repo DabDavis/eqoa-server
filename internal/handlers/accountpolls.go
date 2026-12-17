@@ -26,8 +26,9 @@ type accountPolls struct {
 type pollDialog struct {
 	sess        *session.Session
 	player      *entity.Player
+	offers      []*polls.Ballot
+	offset      int
 	ballot      *polls.Ballot
-	started     bool
 	until, sent time.Time
 	box         uint32
 	retry       bool
@@ -93,6 +94,39 @@ func (a *accountPolls) current(d *pollDialog) bool {
 	return s.AccountID() == p.AccountID && a.gw.SessionPlayer(s) == p && a.gw.IsLivePlayer(p)
 }
 
+// Leave room for Later and, on long series, a button to cycle pages.
+// Keep the exact page shown so a reply always selects the same ballot.
+func (d *pollDialog) page() ([]*polls.Ballot, bool) {
+	if len(d.offers) < maxDialogOptions {
+		return d.offers, false
+	}
+	end := min(d.offset+maxDialogOptions-2, len(d.offers))
+	return d.offers[d.offset:end], true
+}
+
+func (d *pollDialog) menu() (string, []string) {
+	if b := d.ballot; b != nil {
+		text, choices := b.Questions[b.Next()].Menu()
+		return fmt.Sprintf("%d/%d. %s", b.Next()+1, len(b.Questions), text), choices
+	}
+	const privacy = " Only staff see results. Tickets may add weight."
+	const later = "Later (next login)"
+	if len(d.offers) == 1 {
+		b := d.offers[0]
+		return fmt.Sprintf("Account poll - %s (%d/%d).", b.Title, b.Next()+1, len(b.Questions)) + privacy, []string{"Do it now", later}
+	}
+	page, paged := d.page()
+	var options []string
+	for _, b := range page {
+		options = append(options, fmt.Sprintf("%s (%d/%d)", b.Title, b.Next()+1, len(b.Questions)))
+	}
+	options = append(options, later)
+	if paged {
+		options = append(options, "More polls")
+	}
+	return "Choose an account poll." + privacy, options
+}
+
 func (a *accountPolls) show(d *pollDialog) {
 	p, s := d.player, d.sess
 	a.mu.Lock()
@@ -109,30 +143,32 @@ func (a *accountPolls) show(d *pollDialog) {
 	if !free || snap.Attacking() || time.Since(snap.LastCombatTime) < 10*time.Second {
 		if time.Now().Before(d.until) {
 			a.later(welcomeRetry, func() { a.show(d) })
+		} else if d.offers == nil && d.ballot == nil {
+			// Long fights and loads must not consume the login invitation.
+			// Slow down until the player is free or leaves the world.
+			a.later(15*time.Second, func() { a.show(d) })
 		}
 		return
 	}
-	if d.ballot == nil {
-		b, err := a.store.Offer(p.AccountID)
+	if d.offers == nil && d.ballot == nil {
+		offers, err := a.store.Offers(p.AccountID)
 		if err != nil {
 			log.Printf("Poll offer: %v", err)
-		}
-		if b == nil {
+			if time.Now().Before(d.until) {
+				a.later(welcomeRetry, func() { a.show(d) })
+			}
 			return
 		}
-		d.ballot = b
+		if len(offers) == 0 {
+			return
+		}
+		d.offers = offers
+		d.until = time.Now().Add(welcomeGiveUp)
 	}
 	if !a.current(d) {
 		return
 	}
-	b := d.ballot
-	prompt := fmt.Sprintf("Account poll - %s (%d/%d). Only staff see results. Tickets may add weight.", b.Title, b.Next()+1, len(b.Questions))
-	options := []string{"Do it now", "Later (next login)", "Never show this poll again"}
-	if d.started {
-		text, choices := b.Questions[b.Next()].Menu()
-		prompt = fmt.Sprintf("%d/%d. %s", b.Next()+1, len(b.Questions), text)
-		options = choices
-	}
+	prompt, options := d.menu()
 	a.mu.Lock()
 	if a.active[p] != d {
 		a.mu.Unlock()
@@ -151,7 +187,7 @@ func (a *accountPolls) show(d *pollDialog) {
 func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, option byte) {
 	a.mu.Lock()
 	d := a.active[p]
-	if d == nil || d.sess != s || d.box != box {
+	if d == nil || d.sess != s || d.box == 0 || d.box != box {
 		a.mu.Unlock()
 		return
 	}
@@ -159,7 +195,7 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 	// keep the id valid for a real pick following the client's 255.
 	if option == 255 {
 		// A full box offers Close as the pause action, even on a quick press.
-		closePauses := d.started && len(d.ballot.Questions[d.ballot.Next()].Choices) == maxDialogOptions
+		closePauses := d.ballot != nil && len(d.ballot.Questions[d.ballot.Next()].Choices) == maxDialogOptions
 		again := !closePauses && !d.retry && time.Since(d.sent) < welcomeDeclined && time.Now().Before(d.until)
 		d.retry = true
 		a.mu.Unlock()
@@ -179,14 +215,23 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 	}
 	b := d.ballot
 	choice := int(option)
-	if !d.started {
-		switch option {
-		case 0:
+	if b == nil {
+		page, paged := d.page()
+		switch {
+		case choice < len(page):
+			b = page[choice]
 			choice = polls.Start
-		case 1:
+		case choice == len(page):
+			if len(d.offers) == 1 {
+				b = page[0]
+			}
 			choice = polls.Later
-		case 2:
-			choice = polls.Never
+		case paged && choice == len(page)+1:
+			d.offset = (d.offset + len(page)) % len(d.offers)
+			d.box = 0
+			a.mu.Unlock()
+			a.show(d)
+			return
 		default:
 			a.mu.Unlock()
 			return
@@ -211,6 +256,11 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 	if _, gone := boxFree(a.gw, s, p.CharServerID); gone {
 		return
 	}
+	if b == nil {
+		// Deferring the whole menu makes no choice on any individual poll.
+		SendClientMessage(s, "You can choose a poll next login.")
+		return
+	}
 	if err := a.store.Save(b, choice); err != nil {
 		if errors.Is(err, polls.ErrStale) {
 			SendClientMessage(s, "This poll has closed or your account's answers changed.")
@@ -221,9 +271,6 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 		return
 	}
 	switch {
-	case choice == polls.Never:
-		SendClientMessage(s, "Your account will skip this poll. Future polls will still appear.")
-		return
 	case choice == polls.Later:
 		SendClientMessage(s, "You can continue this poll next login.")
 		return
@@ -231,7 +278,8 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 		SendClientMessage(s, "Thank you! Your answers have been recorded.")
 		return
 	}
-	d.started = true
+	d.ballot = b
+	d.offers = nil
 	d.until = time.Now().Add(welcomeGiveUp)
 	a.show(d)
 }

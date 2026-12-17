@@ -82,16 +82,15 @@ func (s *Store) Publish(d Definition, sources []string) error {
 	return tx.Commit()
 }
 
-// FollowUp adds an independently reportable ballot for accounts that finish
-// the original. The link is stored internally, never taken from an input file.
-func (s *Store) FollowUp(original string, d Definition) error {
+// FollowUp appends an independently answerable ballot to the open series.
+func (s *Store) FollowUp(previous string, d Definition) error {
 	if err := d.Validate(); err != nil {
 		return err
 	}
 	def, err := json.Marshal(struct {
 		Definition
 		Follows string `json:"follows"`
-	}{d, original})
+	}{d, previous})
 	if err != nil {
 		return err
 	}
@@ -100,38 +99,50 @@ func (s *Store) FollowUp(original string, d Definition) error {
 		return err
 	}
 	defer tx.Rollback()
-	// Upgrade only on the first successful follow-up. Older binaries must
-	// refuse this file because they do not check the prerequisite ballot.
-	res, err := tx.Exec("UPDATE poll_schema SET version=2 WHERE version=1")
-	if err != nil {
+	// Replace the old limit of one follow-up in total with one per open predecessor.
+	// The empty key is reserved for the single open original (IDs are
+	// nonempty). The fresh ID and open parent prevent cycles and gaps.
+	// Keep the close cascade in SQLite so even an older schema 2 staff
+	// tool cannot leave later ballots open after closing an earlier one.
+	if _, err := tx.Exec(`
+        UPDATE poll_schema SET version=2 WHERE version=1;
+        CREATE UNIQUE INDEX IF NOT EXISTS one_open_successor
+            ON polls(coalesce(json_extract(definition,'$.follows'),''))
+            WHERE closed IS NULL;
+        DROP INDEX IF EXISTS one_active;
+        CREATE TRIGGER IF NOT EXISTS close_followups
+        AFTER UPDATE OF closed ON polls WHEN OLD.closed IS NULL AND NEW.closed IS NOT NULL
+        BEGIN
+            UPDATE polls SET closed=NEW.closed WHERE closed IS NULL AND id IN (
+                WITH RECURSIVE series(id) AS (
+                    SELECT NEW.id
+                    UNION ALL
+                    SELECT p.id FROM polls p JOIN series s
+                    ON json_extract(p.definition,'$.follows')=s.id
+                    WHERE p.closed IS NULL
+                )
+                SELECT id FROM series
+            );
+        END;`); err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
-		// Enforce one open original and one open follow-up at most.
-		if _, err := tx.Exec(`DROP INDEX one_active;
-            CREATE UNIQUE INDEX one_active ON polls((json_extract(definition,'$.follows') IS NULL))
-            WHERE closed IS NULL`); err != nil {
-			return err
-		}
-	}
-	res, err = tx.Exec(`INSERT INTO polls(id,definition)
-        SELECT ?,? FROM polls WHERE id=? AND closed IS NULL
-          AND json_extract(definition,'$.follows') IS NULL`, d.ID, string(def), original)
+	res, err := tx.Exec(`INSERT INTO polls(id,definition)
+        SELECT ?,? FROM polls WHERE id=? AND closed IS NULL`, d.ID, string(def), previous)
 	if err != nil {
-		return fmt.Errorf("open follow-up (requires a fresh ID and no open follow-up): %w", err)
+		return fmt.Errorf("open follow-up (requires a fresh ID and no open successor): %w", err)
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
-		return errors.New("expected an open original poll")
+		return errors.New("expected an open preceding poll")
 	}
 	if _, err := tx.Exec(`INSERT INTO tickets(poll,account,submitted)
-        SELECT ?,account,submitted FROM tickets WHERE poll=?`, d.ID, original); err != nil {
+        SELECT ?,account,submitted FROM tickets WHERE poll=?`, d.ID, previous); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// Ending the original also ends its follow-up. Closing just the follow-up
-// leaves the original available to unfinished voters.
+// End closes this ballot and all later ones. Include the direct successor
+// for files that still have the original schema 2 index and no trigger.
 func (s *Store) End(id string) error {
 	res, err := s.db.Exec(`UPDATE polls SET closed=CURRENT_TIMESTAMP
         WHERE closed IS NULL AND (id=?1 OR json_extract(definition,'$.follows')=?1)`, id)

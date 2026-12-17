@@ -1337,7 +1337,7 @@ func (f *simFight) play(pet *NPC) {
 	}
 	w, p := f.w, f.p
 	w.mu.RLock()
-	busy := p.Casting != nil && f.now.Before(p.Casting.ends)
+	busy := p.castBusyAt(f.now)
 	low := float64(p.HP) <= f.healAt()*float64(p.MaxHPNow())
 	petLow := pet != nil && !pet.Dead && pet.HP*2 <= pet.MaxHP
 	w.mu.RUnlock()

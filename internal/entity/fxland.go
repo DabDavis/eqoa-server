@@ -18,7 +18,7 @@ import (
 // has a row (StartCast):
 //
 //   - lands at its cast time + that hit, in place of castLand;
-//   - keeps every other cast off until it lands: its busy time runs to max(castBusy, the hit), a cast
+//   - keeps every other cast off until max(castBusy, cast time + the hit) from the start, a cast
 //     sent within it answered as one sent during another cast (castDuring: not at all);
 //   - an art's global cooldown runs to the larger of the arts' cooldown (balance.go ArtCooldown) and
 //     its cast time + the hit: after a Dazzling Blades press (0 s cast, 2 s hit, a 0.7 s cooldown) any

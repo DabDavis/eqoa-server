@@ -110,7 +110,7 @@ func TestAnAnimatedCastLandsAfterItsCastTime(t *testing.T) {
 }
 
 // The control: a spell whose visual has no row lands at its cast time + 0.5 s, the next art waits for the
-// arts' cooldown, a spell that is no art for the cast time + 0.4 s, as before.
+// arts' cooldown, a spell that is no art for 0.4 s from the art's start.
 func TestAVisualOfNoRowLandsAsEver(t *testing.T) {
 	c := fxRig(t, 700)
 	if !c.w.StartCast(c.sess, artOf(801, "Slash"), c.npcO, c.at(0)) {

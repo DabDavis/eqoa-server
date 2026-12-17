@@ -523,6 +523,8 @@ type Player struct {
 	Lockouts []castLockout
 	Effects  []*ActiveEffect
 	Mods     StatMods
+	// castHoldUntil keeps the minimum between starts after an early landing.
+	castHoldUntil time.Time
 	// artReady is when the combat arts' global cooldown is over (balance.go)
 	artReady time.Time
 	// potionReady is when each item with a cooldown may be used again, by

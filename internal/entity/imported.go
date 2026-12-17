@@ -49,5 +49,6 @@ func (s WornShield) imported() WornShield {
 	f := database.ImportedFigure
 	s.Damage, s.DamageTo, s.Heal, s.Power = f(s.Damage), f(s.DamageTo), f(s.Heal), f(s.Power)
 	s.DamageMax, s.HealMax, s.HealPct = f(s.DamageMax), f(s.HealMax), f(s.HealPct)
+	s.SelfCost, s.GroupHeal, s.GroupPower = f(s.SelfCost), f(s.GroupHeal), f(s.GroupPower)
 	return s
 }

@@ -37,7 +37,7 @@ import (
 //     friendly." (a harmful spell on a friend, the caster too), "Target is
 //     not friendly." (a heal on a creature), "Out of range.", "Not enough
 //     power.";
-//   - a cast sent during another's cast time (and 0.4 s on): nothing at all;
+//   - a cast sent during another's cast time or within 0.4 s of its start: nothing at all;
 //   - a cast sent into its own recovery, its cast time over: the red line
 //     "Recovery time for that ability has not been met. (34 seconds remaining)"
 //     (the live game's words, filmed twice with no time in them; the time left
@@ -53,9 +53,8 @@ import (
 // to land"; 1.4 s before, a reading of another server's captures).
 const castLand = 500 * time.Millisecond
 
-// castBusy is how long past its cast time a cast keeps another from
-// starting: the reference server dropped one 0.37 s after a 2 s cast and took one 0.55 s
-// after.
+// castBusy is the minimum between accepted player cast starts. It runs
+// alongside the cast time and each ability's own lockout.
 const castBusy = 400 * time.Millisecond
 
 // castLockoutExtra is what a lockout adds to the cast time and the recast: none,
@@ -326,9 +325,9 @@ type castState struct {
 	// from is a totem whose pulse this is (totem.go): its area's centre and
 	// the place its sight is looked at from, its caster its owner
 	from           *NPC
-	ends           time.Time // the cast time over: the caster may cast again
+	ends           time.Time // earliest next cast start
 	lands          time.Time
-	castEnds       time.Time // the cast time itself over (ends less castBusy)
+	castEnds       time.Time // the cast time itself over
 	heroicProcUsed *bool
 	// heals: the spell heals its target, though this area's share of it has no
 	// heal of its own but a HoT stat (Divinity's group: heroicmarks.go)
@@ -890,7 +889,7 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	TotemRecast(p, &spell) // a totem's recast mastery (totem.go)
 	switch wait, until := p.castWaitFor(&spell, now); wait {
 	case castDuring:
-		log.Printf("Cast: %s casts %q during %q: not answered", p.Name, spell.Name, p.Casting.spell.Name)
+		log.Printf("Cast: %s casts %q before the next cast is ready: not answered", p.Name, spell.Name)
 		return false
 	case castLocked:
 		w.recoveryAnswerLocked(sess, p, &spell, until.Sub(now), now)
@@ -937,12 +936,13 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	// after an art, the cast's busy time and its landing (castLand); an animated art's visual with a
 	// fxland row lands at its hit, nothing else cast before it, an art's cooldown run to it (fxland.go)
 	taunt := isTaunt(&spell)
-	busy, land := castBusy, castLand
+	var hold time.Duration
+	land := castLand
 	hit, animated := w.fxLandFor(p, &spell)
 	if taunt {
-		busy, land = tauntLockout, 0
+		hold, land = tauntLockout, 0
 	} else if animated {
-		busy, land = max(castBusy, hit), hit
+		hold, land = hit, hit
 	} else if instantHeal(&spell) {
 		land = 0 // a heal of no cast time lands at once (fxland.go instantHeal)
 	}
@@ -975,7 +975,8 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 		p.Lockouts = append(p.Lockouts, castLockout{spellID: spell.SpellID, displayIndex: spell.DisplayIndex, until: now.Add(lockout)})
 		w.lockRecastGroupLocked(sess, p, &spell, now, now.Add(lockout)) // recastgroup.go: its group's spells too
 	}
-	cs := &castState{spell: spell, caster: p.ServerID, targets: targets, ends: now.Add(spell.CastTime + busy), lands: now.Add(spell.CastTime + land),
+	busy := max(castBusy, spell.CastTime+hold)
+	cs := &castState{spell: spell, caster: p.ServerID, targets: targets, ends: now.Add(busy), lands: now.Add(spell.CastTime + land),
 		castEnds: now.Add(spell.CastTime), playerAction: !spell.ItemCast}
 	w.areaStartLocked(p, cs, now) // area.go: an area spell's others
 	p.Casting = cs
@@ -1007,7 +1008,7 @@ func (w *World) TravelBusy(sess *session.Session, now time.Time) bool {
 	if p == nil || p.IsDead() {
 		return true
 	}
-	if p.Casting != nil && now.Before(p.Casting.ends) {
+	if p.castBusyAt(now) {
 		return true
 	}
 	return w.travelOnItsWayLocked(p)
@@ -1034,21 +1035,37 @@ const (
 	castCooling                 // an art within the arts' cooldown: not answered
 )
 
+// The 400 ms minimum starts with the cast. Taunt and animation holds are
+// separate and must not extend this minimum when a spell lands early.
+func (cs *castState) minimumEnd() time.Time {
+	start := cs.castEnds.Add(-cs.spell.CastTime)
+	return start.Add(castBusy)
+}
+
+func (p *Player) castBusyAt(now time.Time) bool {
+	return now.Before(p.castHoldUntil) || p.Casting != nil && now.Before(p.Casting.ends)
+}
+
 // castWaitFor is what StartCast does with the player's cast before its
 // checks, and when the ability's lockout ends for one locked out.
 func (p *Player) castWaitFor(spell *CastSpell, now time.Time) (castWait, time.Time) {
-	if p.Casting != nil && now.Before(p.Casting.ends) {
-		// the same spell past its cast time is its recovery's to answer
-		// (below); within the cast time, or another spell in the 0.4 s
-		// after it: nothing, as on the reference server
-		if p.Casting.spell.SpellID != spell.SpellID || now.Before(p.Casting.castEnds) {
+	// Once its cast time ends the same ability gets its recovery answer.
+	// Other presses during the cast stay silent.
+	floor := p.castHoldUntil
+	if cs := p.Casting; cs != nil && now.Before(cs.ends) {
+		if cs.spell.SpellID != spell.SpellID || now.Before(cs.castEnds) {
 			return castDuring, time.Time{}
 		}
+		floor = cs.minimumEnd()
 	}
 	for _, l := range p.Lockouts {
 		if l.spellID == spell.SpellID && now.Before(l.until) {
 			return castLocked, l.until
 		}
+	}
+	// Also covers casts without an ability lockout, including item casts.
+	if now.Before(floor) {
+		return castDuring, time.Time{}
 	}
 	if isArt(spell) && now.Before(p.artReady) { // the arts' global cooldown (balance.go)
 		return castCooling, time.Time{}
@@ -1519,6 +1536,11 @@ func (w *World) castSystem(now time.Time) []respawnDue {
 			continue
 		}
 		if caster.Casting == cs {
+			// An instant heal can land on the first tick. Carry the original
+			// minimum forward without restarting it at the landing.
+			if now.Before(cs.ends) {
+				caster.castHoldUntil = cs.minimumEnd()
+			}
 			caster.Casting = nil
 		}
 		if caster.IsDead() {

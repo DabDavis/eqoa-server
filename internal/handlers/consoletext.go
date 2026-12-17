@@ -10,10 +10,8 @@ import "strings"
 // past its 256 characters and over its own stack: a gram of 360 characters of
 // `|+` killed the game as the gram was opened (the tracer, 2026-11-07, through
 // VIWndReadGram's CountLines; 340 survived, and 511 periods or letters do). No
-// PS2's keyboard can type that, and vanilla's paste keeps to the same list, but a
-// client of anyone's making can send anything, so the relay holds the line: every
-// path that hands a player's text to another comes through here, once, as the
-// text is relayed. What a keyboard can type passes byte for byte.
+// PS2's keyboard can type that. Both chat and other player text reject the
+// formatting bar, even if a client sends one.
 
 // The most of each a PS2 can type, less the terminator, off CLIENT: the chat
 // line's editor (VIWndGame, SetMaxLength(128)), and the gram's subject and text
@@ -40,20 +38,38 @@ func consoleTypable(c rune) bool {
 // space (a Windows line end one), whatever else a PS2's keyboard cannot type left
 // out. It may come back empty: the caller relays nothing then.
 func consoleLine(s string, most int) string {
-	return consoleText(s, most, false)
+	return filterText(s, most, false, consoleTypable)
 }
 
 // consoleBlock is consoleLine keeping its line ends, for what a PS2 types over
 // several lines (a gram's text, a guild's charter).
 func consoleBlock(s string, most int) string {
-	return consoleText(s, most, true)
+	return filterText(s, most, true, consoleTypable)
 }
 
-func consoleText(s string, most int, lines bool) string {
+// chatLine keeps the native and browser editors' printable ASCII for relay,
+// including to the other shard. Only the final recipient needs a PS2 fallback.
+func chatLine(s string, most int) string {
+	return filterText(s, most, false, func(c rune) bool {
+		return c >= ' ' && c <= '~' && c != '|'
+	})
+}
+
+// ps2Chat replaces one character for one, preserving positions in a clean line.
+func ps2Chat(s string) string {
+	return strings.Map(func(c rune) rune {
+		if !consoleTypable(c) {
+			return '?'
+		}
+		return c
+	}, s)
+}
+
+func filterText(s string, most int, lines bool, allowed func(rune) bool) string {
 	clean := len(s) <= most
 	if clean {
 		for _, c := range s {
-			if !consoleTypable(c) && !(lines && c == '\n') {
+			if !allowed(c) && !(lines && c == '\n') {
 				clean = false
 				break
 			}
@@ -81,7 +97,7 @@ func consoleText(s string, most int, lines bool) string {
 			}
 		case c == '\t':
 			c = ' '
-		case !consoleTypable(c):
+		case !allowed(c):
 			continue
 		}
 		b.WriteRune(c)

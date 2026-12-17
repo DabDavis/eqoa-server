@@ -354,6 +354,7 @@ func cloneEntry(e database.CharInventoryEntry) database.CharInventoryEntry {
 // takes the text alone).
 type chatText struct {
 	text  string
+	ps2   string     // wrapped line for a console, empty when identical
 	links []textLink // ascending, apart
 }
 
@@ -390,22 +391,18 @@ func (src *linkSource) make() uint32 {
 	return id
 }
 
-// clean is the line as it is relayed (consoleLine's, as every relayed line
-// is): the text between the links cleaned, the links' names (the server's,
-// clean already) as they are, the whole cut at most characters. A link the cut
-// goes through is no link: what is left of its name is plain text. With no
-// links it is consoleLine(text, most), and with them it is too, the names in
-// their places (a name is never empty and holds no line end).
+// clean applies chatLine to the player's text between the server's item names.
+// The limit counts the names too. Cutting through one leaves plain text.
 func (c chatText) clean(most int) chatText {
 	if len(c.links) == 0 {
-		return plainText(consoleLine(c.text, most))
+		return plainText(chatLine(c.text, most))
 	}
 	runes := []rune(c.text)
 	var b strings.Builder
 	n, pos := 0, 0
 	out := chatText{}
 	plain := func(s string) {
-		s = consoleLine(s, len(s)) // cleaned; never cut, its characters no more than its bytes
+		s = chatLine(s, len(s)) // cleaned; never cut, its characters no more than its bytes
 		b.WriteString(s)
 		n += utf8.RuneCountInString(s)
 	}
@@ -437,11 +434,25 @@ func (c chatText) clean(most int) chatText {
 func (c chatText) wrap(prefix, suffix string) chatText {
 	k := utf8.RuneCountInString(prefix)
 	out := chatText{text: prefix + c.text + suffix}
+	// Convert just the player's words, once per broadcast. Server tags such
+	// as [HC] and [H] keep their brackets on every client.
+	if body := ps2Chat(c.text); body != c.text {
+		out.ps2 = prefix + body + suffix
+	}
 	for _, l := range c.links {
 		l.at += k
 		out.links = append(out.links, l)
 	}
 	return out
+}
+
+// forSession uses the same client identification as chat commands. Native
+// and browser clients answer the bug report offer. A PS2 never does.
+func (c chatText) forSession(s *session.Session) string {
+	if c.ps2 != "" && !s.AckMasks() {
+		return c.ps2
+	}
+	return c.text
 }
 
 // tail is the line from where s, a suffix of its text (a tell's body:
@@ -468,7 +479,7 @@ func (c chatText) made() chatText {
 	if len(c.links) == 0 {
 		return c
 	}
-	out := chatText{text: c.text}
+	out := chatText{text: c.text, ps2: c.ps2}
 	for _, l := range c.links {
 		if l.id == 0 {
 			l.id = l.src.make()

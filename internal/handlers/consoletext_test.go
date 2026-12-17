@@ -77,9 +77,8 @@ func TestConsoleText(t *testing.T) {
 	}
 }
 
-// Every chat channel: what is heard by another of a hostile line is what a PS2's
-// keyboard could type and no longer than its chat line, an ordinary line comes
-// through byte for byte, and a line of nothing else is not relayed at all.
+// Every channel keeps ordinary text, drops unsafe input, and chooses punctuation
+// for the listener. A line made entirely of new symbols must still be delivered.
 func TestChatRelaysHoldToAConsole(t *testing.T) {
 	c := newChatWorld(t)
 	as, pa := c.join(1, "Ann", 25000, 16000, 0)
@@ -121,6 +120,10 @@ func TestChatRelaysHoldToAConsole(t *testing.T) {
 		if got, want := lastText(), ch.prefix+consoleOrdinary+ch.suffix; got != want {
 			t.Errorf("%s: an ordinary line came as %q, want %q", ch.name, got, want)
 		}
+		ch.send("$&<>[\\]^{}")
+		if got, want := lastText(), ch.prefix+"??????????"+ch.suffix; got != want {
+			t.Errorf("%s: PS2 symbols came as %q, want %q", ch.name, got, want)
+		}
 		ch.send(consoleHostile)
 		got := lastText()
 		if !strings.HasPrefix(got, ch.prefix) || !strings.HasSuffix(got, ch.suffix) {
@@ -132,6 +135,36 @@ func TestChatRelaysHoldToAConsole(t *testing.T) {
 			t.Errorf("%s: a line of nothing a console can type came as %q", ch.name, got)
 		}
 	}
+	bs.SetAckMasks()
+	for _, ch := range channels {
+		ch.send("WTB [shield] <$25> & {a\\b} ^` |*\r\n\t\x01éok")
+		if got, want := lastText(), ch.prefix+"WTB [shield] <$25> & {a\\b} ^` *  ok"+ch.suffix; got != want {
+			t.Errorf("%s: modern chat came as %q, want %q", ch.name, got, want)
+		}
+	}
+}
+
+func TestChatSymbolLimit(t *testing.T) {
+	body := strings.Repeat("$", chatLineMost)
+	got := plainText("||"+body+">").clean(chatLineMost).wrap("[L] Ann tells the raid: ", "")
+	if got.text != "[L] Ann tells the raid: "+body || got.ps2 != "[L] Ann tells the raid: "+strings.Repeat("?", chatLineMost) {
+		t.Fatalf("chat limit with a server tag: %q and %q", got.text, got.ps2)
+	}
+}
+
+func TestChatSymbolsMixedShout(t *testing.T) {
+	c := newChatWorld(t)
+	sender, _ := c.join(1, "Ann", 0, 0, 0)
+	ps2, _ := c.join(2, "Bob", 0, 0, 0)
+	viewer, _ := c.join(3, "Cal", 0, 0, 0)
+	sender.SetAckMasks()
+	viewer.SetAckMasks()
+	c.send(sender, protocol.OpcodeClientShout, append([]byte{2}, wide("test <$25> *", 0)...))
+	rgb := [3]byte{0x3f, 0xff, 0x3f}
+	modern := line{op: protocol.OpcodeColoredChat, text: "Ann shouts: test <$25> *", rgb: rgb}
+	wantShardLines(t, sender, modern)
+	wantShardLines(t, ps2, line{op: protocol.OpcodeColoredChat, text: "Ann shouts: test ??25? *", rgb: rgb})
+	wantShardLines(t, viewer, modern)
 }
 
 // A GM's Snoop is a copy of one player's line to another.
@@ -140,16 +173,20 @@ func TestASnoopHoldsToAConsole(t *testing.T) {
 	as, pa := c.join(1, "Ann", 25000, 16000, 0)
 	gs, pg := c.join(2, "Gil", 25010, 16000, 0)
 	c.h.gm.snoops = map[entity.EntityID]map[entity.EntityID]bool{pa.ServerID: {pg.ServerID: true}}
-	c.say(as, "a |+|+ b\u00e9")
-	var got string
-	for _, l := range heard(t, gs) {
-		if strings.Contains(l.text, "Snoop:") {
-			got = l.text
+	check := func(want string) {
+		t.Helper()
+		c.say(as, "a |+|+ b\u00e9 <$25>")
+		for _, l := range heard(t, gs) {
+			if strings.Contains(l.text, "Snoop:") && strings.HasSuffix(l.text, want) {
+				return
+			}
 		}
+		t.Errorf("want a GM copy ending in %q, got %q", want, texts(heard(t, gs)))
 	}
-	if !strings.HasSuffix(got, "a ++ b") {
-		t.Errorf("the GM saw %q", got)
-	}
+	check("a ++ b ??25?")
+	gs.SetAckMasks()
+	gs.Queue().GetPending()
+	check("a ++ b <$25>")
 }
 
 // Guild commands: the guild's chat, its name and its charter.
@@ -182,6 +219,15 @@ func TestGuildTextHoldsToAConsole(t *testing.T) {
 	}
 	run("Ann", guildCmd(guildCmdChat, wideb(consoleHostile)))
 	heldToAConsole(t, "guild chat", chatOf(), len("Ann: ")+chatLineMost)
+	run("Ann", guildCmd(guildCmdChat, wideb("<$25>")))
+	if got := chatOf(); got != "Ann: ??25?" {
+		t.Errorf("PS2 guild chat: %q", got)
+	}
+	f.sess["Bob"].SetAckMasks()
+	run("Ann", guildCmd(guildCmdChat, wideb("<$25>")))
+	if got := chatOf(); got != "Ann: <$25>" {
+		t.Errorf("modern guild chat: %q", got)
+	}
 
 	run("Ann", guildCmd(guildCmdCharter, wideb("Be kind.\nBe |+braveé.")))
 	if g.Charter != "Be kind.\nBe +brave." {

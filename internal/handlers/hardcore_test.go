@@ -526,6 +526,17 @@ func TestHardcoreChannel(t *testing.T) {
 	if got := hcWide(sentOp(r.sg, protocol.OpcodeColoredChat)); got != "[HC] Grim: hello" {
 		t.Errorf("a PS2's tell to the channel: %q", got)
 	}
+	r.sg.Queue().GetPending()
+	r.c.say(r.sg, "#hc <$25>")
+	if got := hcWide(sentOp(r.sg, protocol.OpcodeColoredChat)); got != "[HC] Grim: ??25?" {
+		t.Errorf("PS2 Hardcore chat: %q", got)
+	}
+	r.sg.Queue().GetPending()
+	r.sg.SetAckMasks()
+	r.c.say(r.sg, "/hc <$25>")
+	if got := hcWide(sentOp(r.sg, protocol.OpcodeColoredChat)); got != "[HC] Grim: <$25>" {
+		t.Errorf("modern Hardcore chat: %q", got)
+	}
 	r.sp.Queue().GetPending()
 	r.c.say(r.sp, "/hc let me in")
 	if got := hcWide(sentOp(r.sp, protocol.OpcodeErrorMessage)); got != hcChatOnly {

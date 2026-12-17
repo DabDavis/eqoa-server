@@ -192,6 +192,7 @@ func TestShardChatItemLinks(t *testing.T) {
 	v, _ := vanilla.join(1, "Viewer", 0, 0, 0)
 	s.SetItemLinks(true)
 	v.SetItemLinks(true)
+	v.SetAckMasks()
 	const sword = "Rusty Sword"
 	item := sandbox.own(sp.CharServerID, sandbox.item(sword, 1, 50, 5), 1, 37, 0)
 	sandbox.lists(s, sp.CharServerID)
@@ -205,6 +206,8 @@ func TestShardChatItemLinks(t *testing.T) {
 		want  string
 	}{
 		{itemLinkRouteShout, "look Rusty Sword", "s.Sender shouts: look Rusty Sword"},
+		{itemLinkRouteShout, "<$25> Rusty Sword &", "s.Sender shouts: <$25> Rusty Sword &"},
+		{itemLinkRouteSay, "/t vanilla.Viewer [WTB] Rusty Sword $25", "s.Sender tells you, '[WTB] Rusty Sword $25'"},
 		{itemLinkRouteSay, "/t vanilla.Viewer my Rusty Sword", "s.Sender tells you, 'my Rusty Sword'"},
 	} {
 		sandbox.linkSay(s, tc.route, noTarget, tc.typed, linkOn(tc.typed, sword, 0, 0))

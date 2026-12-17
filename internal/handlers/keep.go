@@ -391,6 +391,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 			record.CharName, saved.X, saved.Y, saved.Z, saved.World, record.X, record.Y, record.Z, record.World)
 	}
 	h.gameWorld.RestoreKeptPlayer(sess, kp, now)
+	ReofferServerWorlds(sess) // a world the restart added or rebuilt, built by its client in the world (serverworlds.go)
 	if kp.Pet != nil {
 		h.restorePet(sess, *kp.Pet, now) // its pet, summoned or charmed (entity/keeppet.go)
 	}

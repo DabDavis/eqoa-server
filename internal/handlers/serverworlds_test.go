@@ -564,3 +564,71 @@ func TestACharacterInTheWorldGoesByWhereItStands(t *testing.T) {
 		t.Fatal("a character not in the world stands nowhere")
 	}
 }
+
+// A client kept through a restart that added a world is offered the server's worlds again, answers 1 in the world
+// and is sent them alone, and holds the new world once it says it does: the Icetomb arena's door refused a GM
+// kept through the restart that added it (2026-12-10). The control: one kept through a restart with the same
+// worlds is offered nothing.
+func TestAKeptClientIsOfferedTheWorldsARestartAdded(t *testing.T) {
+	icetomb := worlds.Built{Recipe: worlds.Recipe{World: 20, Name: "Icetomb Raid Arena", Zones: []worlds.RecipeZone{{Name: "Icetomb", From: "TUNARIA.ESF", Zone: 11}}},
+		Size: 7628143, CRC: 0xEFA6F333, Rows: 1, Cols: 1, Parts: []worlds.BuiltZone{{From: "TUNARIA.ESF", Zone: 11, Size: 7628143, CRC: 0x1, Col: 0, Row: 0}}}
+	r := newCreationRig(t, entity.CreationRules{})
+	kept := func(added bool) *session.Session {
+		t.Helper()
+		withServerWorlds(t, homelands())
+		s := r.session()
+		s.SetState(session.StateInGame)
+		s.SetInGame(true)
+		s.TakeServerWorlds()
+		s.SetServerWorlds([]uint8{10})
+		k := s.Keep()
+		if added {
+			withServerWorlds(t, homelands(), icetomb)
+		}
+		back, err := session.NewManager().Resume(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return back
+	}
+
+	same := kept(false)
+	ReofferServerWorlds(same)
+	if d := sentOp(same, protocol.OpcodeServerWorlds); d != nil {
+		t.Fatalf("the same worlds: offered %x", d)
+	}
+
+	s := kept(true)
+	if dungeonsReaches(s, 20) {
+		t.Fatal("world 20 reached before its client built it")
+	}
+	ReofferServerWorlds(s)
+	if d := sentOp(s, protocol.OpcodeServerWorlds); len(d) != 6 || binary.LittleEndian.Uint32(d[2:]) != 1 {
+		t.Fatalf("the offer again: %x", d)
+	}
+	s.Queue().Clear()
+	ReofferServerWorlds(s)
+	if d := sentOp(s, protocol.OpcodeServerWorlds); d != nil {
+		t.Fatalf("offered twice: %x", d)
+	}
+	h := NewServerWorldsHandler(r.h)
+	m := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeServerWorlds)
+	m.SetData(u32b(1))
+	if err := h.HandleOffer(s, m); err != nil {
+		t.Fatal(err)
+	}
+	if got := lookOpsQueued(s); len(got) != 1 || got[0] != protocol.OpcodeServerWorldsData {
+		t.Fatalf("answered 1 in the world: %v, want the worlds alone", got)
+	}
+	if body := sentOp(s, protocol.OpcodeServerWorldsData)[2:]; !bytes.Equal(body, encodeServerWorlds([]worlds.Built{homelands(), icetomb})) {
+		t.Fatalf("the worlds sent: %x", body)
+	}
+	held := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeServerWorldsData)
+	held.SetData([]byte{2, 10, 20})
+	if err := h.HandleHeld(s, held); err != nil {
+		t.Fatal(err)
+	}
+	if !s.HoldsServerWorld(20) || !LoadableWorlds(s)(20) {
+		t.Fatalf("held %v: world 20 not loadable", s.ServerWorlds())
+	}
+}

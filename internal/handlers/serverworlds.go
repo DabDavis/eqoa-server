@@ -70,10 +70,19 @@ func SetServerWorlds(built []worlds.Built) {
 	serverWorldsMu.Lock()
 	serverWorlds = m
 	serverWorldsMu.Unlock()
-	// a kept session's held worlds are checked against these at a keep restart (session.stillHeld)
+	// a kept session's held worlds are checked against these at a keep restart (session.stillHeld), and its client
+	// is sent them again when they are not those it was kept with (session.servedChanged, ReofferServerWorlds)
 	session.ServerWorldCRC = func(slot uint8) (uint32, bool) {
 		b, ok := ServerWorld(slot)
 		return b.CRC, ok
+	}
+	session.ServerWorldSlots = func() []uint8 {
+		list := ServerWorldList()
+		slots := make([]uint8, len(list))
+		for i, b := range list {
+			slots[i] = uint8(b.World)
+		}
+		return slots
 	}
 	entity.SetCoachHomes(coachHomesOf(built))
 }
@@ -252,6 +261,23 @@ func SendServerWorldsOffer(sess *session.Session) {
 	if sess.OfferServerWorldsOnce() {
 		queueReliable(sess, protocol.OpcodeServerWorlds, buildServerWorldsOffer())
 	}
+}
+
+// ReofferServerWorlds offers a session carried through a restart the server's
+// own worlds again when the restart added or rebuilt one
+// (session.TakeServerWorldsResend): the offer is made once a session, so
+// without it the client kept what it built before and was refused every door
+// into the new world until its next login (Icetomb's arena, 2026-12-10). Its
+// client answers 1 in the world, as one whose pick went before the recipes
+// were in, and is sent them (HandleOffer); it builds only those not in its
+// cache and says again which it holds (HandleHeld). A PS2 never took the
+// offer and is never offered again.
+func ReofferServerWorlds(sess *session.Session) {
+	if sess == nil || len(ServerWorldList()) == 0 || !sess.TakeServerWorldsResend() {
+		return
+	}
+	queueReliable(sess, protocol.OpcodeServerWorlds, buildServerWorldsOffer())
+	log.Printf("ServerWorlds: %s kept through the restart, held %v: the server's worlds changed, offered again", sess.RemoteAddr(), sess.ServerWorlds())
 }
 
 // encodeServerWorlds is OpcodeServerWorldsData's body (protocol.OpcodeServerWorldsData).
@@ -518,7 +544,7 @@ func (h *ServerWorldsHandler) HandleOffer(sess *session.Session, msg *protocol.M
 	body := encodeServerWorlds(list)
 	sess.Queue().AddWithSequence(serverWorldsMessage(body))
 	log.Printf("ServerWorlds: %s told %d worlds of the server's own, %d bytes%s", sess.RemoteAddr(), len(list), len(body),
-		map[bool]string{true: " (asked again in the world: its character went in before they were all in)"}[again])
+		map[bool]string{true: " (asked again in the world: its character went in before they were all in, or a restart changed them)"}[again])
 	return nil
 }
 

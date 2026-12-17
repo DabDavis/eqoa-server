@@ -269,3 +269,52 @@ func TestAPetOnALedgeOverItsOwnerIsPutBesideHim(t *testing.T) {
 		}
 	})
 }
+
+// Heirloom petition 4802: a charmed creature stood behind something through a
+// fight on its own floor until its master walked away. With its master in
+// sight of the target it is put at it after followStuckWindow and fights; with
+// its master on its own side of the wall, the target unseen, it waits.
+func TestAFightingPetHeldOnItsTargetsFloorIsPutAtIt(t *testing.T) {
+	for _, sees := range []bool{true, false} {
+		name := "owner sees the target"
+		if !sees {
+			name = "owner behind the wall too"
+		}
+		t.Run(name, func(t *testing.T) {
+			withRoutes(true, func() {
+				r, pet := walkRig(t, petWallGround{}, -6, 0, -6, 0)
+				if sees {
+					r.w.SpatialIndex.Update(r.p.ServerID, r.p.X, r.p.Z, 25, 0)
+					r.p.X = 25
+				}
+				r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, 10, 0)
+				r.enemy.X, r.enemy.Y, r.enemy.Z = 10, 0, 0
+				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
+				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+				var putAt int
+				for i, p := range r.walk(pet, 200, hit) {
+					if putAt == 0 && p[0] > 0 {
+						putAt = i
+						if d := distXZ(p[0], p[2], 10, 0); d > petReach || p[0] < 10 {
+							t.Errorf("put at (%.1f, %.1f), want within %.0f of the target on its owner's side", p[0], p[2], petReach)
+						}
+					}
+				}
+				if !sees {
+					if putAt != 0 || hit() {
+						t.Fatalf("the target unseen, the pet crossed the wall (tick %d) or hit (%v)", putAt, hit())
+					}
+					return
+				}
+				if secs := time.Duration(putAt) * 100 * time.Millisecond; secs < followStuckWindow || secs > followStuckWindow+3*time.Second {
+					t.Errorf("put at its target after %v, the window %v", secs, followStuckWindow)
+				}
+				if !hit() {
+					t.Error("put at its target, the pet never fought")
+				}
+			})
+		})
+	}
+}

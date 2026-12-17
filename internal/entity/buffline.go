@@ -338,7 +338,7 @@ type lineParts struct {
 // parseLineText is parseLine read from the text (parseLine keeps what it
 // reads: linecache.go).
 func parseLineText(line string) (lp lineParts, ok bool) {
-	f := strings.Fields(line)
+	f := strings.Fields(buffFamilyLine(line))
 	if len(f) < 2 {
 		return lp, false
 	}
@@ -364,6 +364,27 @@ func parseLineText(line string) (lp lineParts, ok bool) {
 	}
 	lp.categorize()
 	return lp, len(lp.keys) > 0
+}
+
+// Resolve the old line names when reading them. A keep restart restores the
+// original line text, so old and new effects must use the same comparisons.
+// Match the entire signature to leave self buffs, shields with a resist,
+// all-resist wards, pet-only lines and unrelated stat combinations alone.
+func buffFamilyLine(line string) string {
+	switch line {
+	case "stack1 player +CR +FR", "stack3 player +CR +FR":
+		// Both scopes of Druid Elements (including Nature's Cloak) use
+		// Group Endure Elements' ID for their line. The Cleric ward path
+		// spans stacks 1 and 3, and must add to it (April 28, 2006).
+		return "stack700872 player +CR +FR"
+	case "stack700719 player +AGI +INT":
+		// Inspiration upgrades the Alchemist Thought line.
+		return "stack700833 player +AGI +INT"
+	case "stack900127 player +DEX +WIS":
+		// Concentration upgrades the Alchemist Intent line.
+		return "stack700065 player +DEX +WIS"
+	}
+	return line
 }
 
 // categorize sets lp's resist and nonResist from its keys.
@@ -649,6 +670,38 @@ func harmonySongPoT(h, g *ActiveEffect) bool {
 		(pg.stack == groupStack || pg.stack == 0 && pg.as == groupStack)
 }
 
+// The Cleric HP/AC line uses the group AC slot even for its targeted
+// ranks. Keep both buffs and their timers so Defender's resists and the
+// Cleric HP survive, whichever side supplies the greater AC.
+func clericPaladinAC(a, b *ActiveEffect) bool {
+	switch b.SpellID {
+	case 700142, 700245, 700425, 700831: // Disciple's Chant and the three Defenders
+		x, okX := parseLine(a.Line)
+		y, okY := parseLine(b.Line)
+		return okX && okY && x.stack == 700189 && y.stack == groupStack && x.bearer == y.bearer
+	}
+	return false
+}
+
+func shareStat(st Stat, a, b *ActiveEffect, effects []*ActiveEffect) bool {
+	// A pre-change save may contain both versions with equal strength and
+	// rank. Neither waits under the other, but they still give one bonus.
+	if a.Line != b.Line && buffFamilyLine(a.Line) == buffFamilyLine(b.Line) {
+		return true
+	}
+	if nestedLines(a.Line, b.Line) {
+		return true
+	}
+	switch st {
+	case StatAC:
+		return clericPaladinAC(a, b) || clericPaladinAC(b, a)
+	case StatPoT:
+		return radianceSongPoT(a, b, effects) || radianceSongPoT(b, a, effects) ||
+			harmonySongPoT(a, b) || harmonySongPoT(b, a)
+	}
+	return false
+}
+
 // sumEffectMods is what a bearer's effects add to its stats: each one's, but a
 // stat nested lines share (nestedLines, linked one to another) counts its
 // largest once, and so does the PoT of Radiance and a group's (radianceSongPoT), and of the
@@ -711,8 +764,7 @@ func sumEffectMods(effects []*ActiveEffect) StatMods {
 		for i := range on {
 			for j := i + 1; j < len(on); j++ {
 				x, y := effects[on[i]], effects[on[j]]
-				if nestedLines(x.Line, y.Line) || st == StatPoT && (radianceSongPoT(x, y, effects) || radianceSongPoT(y, x, effects) ||
-					harmonySongPoT(x, y) || harmonySongPoT(y, x)) {
+				if shareStat(st, x, y, effects) {
 					group[root(j)] = root(i)
 				}
 			}
@@ -984,7 +1036,7 @@ func (w *World) shareTakesLocked(caster *Player, ae *ActiveEffect) bool {
 // the lock held.
 func (w *World) dropLineLocked(t *Player, ae *ActiveEffect) {
 	for _, id := range lineDrops(t.Effects, ae) {
-		w.removeEffectLocked(t, id)
+		w.takeEffectOffLocked(t, id, true)
 	}
 }
 

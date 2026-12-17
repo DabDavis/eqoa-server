@@ -43,7 +43,7 @@ import (
 //     wearer's own power back ("mana proc 15 every hit"; no figure is told:
 //     the stat channel carries it). Its heal credits the wearer with its full
 //     amount on each creature already fighting the wearer;
-//   - a heal by a stat's percent (the Anointed's 15 + 10% of CHA, at most 75)
+//   - a heal by a stat's percent (the Anointed's 15 + 10% of CHA, no most)
 //     takes the stat as the client shows it (StatNow: within its cap, 400 at
 //     level 50 and up, more with the cap masteries); one in a line (the
 //     Seraphic Planar's, the user's choice: 75 at none of its INT to 120 at
@@ -73,6 +73,7 @@ type WornShield struct {
 	// Scale is the stat that raises them: with Line, Damage and Heal go in a
 	// line to DamageMax and HealMax at the wearer's cap of the stat; else
 	// HealPct percent of the stat is added to the heal, never past HealMax
+	// (0: no most)
 	Scale              Stat
 	Line               bool
 	DamageMax, HealMax int
@@ -231,8 +232,9 @@ func liveWornShieldOf(patternID int, itemName string) (WornShield, bool) {
 }
 
 // anointed is the Breastplate of the Anointed's: 15 and a tenth of the wearer's CHA
-// back at each hit, 75 at most, the heal's figure hate (the file's doc).
-var anointed = WornShield{Heal: 15, HealPct: 10, HealMax: 75, Scale: StatCha}
+// back at each hit, the heal's figure hate (the file's doc). It had a most of 75 from
+// 2026-11-05 to 12-17 (the owner's yes to none, Heirloom petition 4829: 640 CHA heals 79).
+var anointed = WornShield{Heal: 15, HealPct: 10, Scale: StatCha}
 
 // WeakenedPrefix is what a weakened record's name is its base's after: the Testing
 // Heroes Vendor's copies (petition 1471: "a nerfed version of
@@ -250,8 +252,8 @@ const WeakenedPercent = 50
 
 // weakened is the hit effect as a weakened record's worn item has it: its damage,
 // heal and power figures at WeakenedPercent, in whole numbers, half up, as a copy's
-// are scaled (ascended.go, imported.go): the Anointed's 15 + 10% of CHA to 75 is 8
-// + 5% to 38, the Seraphic Planar's 75 to 120 is 38 to 60.
+// are scaled (ascended.go, imported.go): the Anointed's 15 + 10% of CHA is 8
+// + 5%, the Seraphic Planar's 75 to 120 is 38 to 60.
 func (s WornShield) weakened() WornShield {
 	f := func(v int) int {
 		if v <= 0 {

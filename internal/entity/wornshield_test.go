@@ -14,7 +14,7 @@ func TestWornShieldOf(t *testing.T) {
 	if s, ok := of("Splendor"); !ok || s.Damage != 30 || s.Heal != 15 || s.Scale != StatNone || s.Item != "Splendor" {
 		t.Errorf("Splendor: %+v %v", s, ok)
 	}
-	if s, ok := of("breastplate of the ANOINTED "); !ok || s.Damage != 0 || s.Heal != 15 || s.HealPct != 10 || s.HealMax != 75 ||
+	if s, ok := of("breastplate of the ANOINTED "); !ok || s.Damage != 0 || s.Heal != 15 || s.HealPct != 10 || s.HealMax != 0 ||
 		s.Scale != StatCha || s.Line {
 		t.Errorf("the Anointed: %+v %v", s, ok)
 	}
@@ -131,8 +131,8 @@ func TestSplendorHitsBackAndHeals(t *testing.T) {
 // The Breastplate of the Anointed (the sheet's formula, the user's choice:
 // "procs 15 + 10% cha, so at 600 cha procs for 75"): no damage, the wearer
 // healed 15 and a tenth of its CHA as the client shows it (within the cap:
-// 400 at level 46 and up), never past 75; 600 CHA reached with the cap
-// masteries heals 75, and more heals no more.
+// 400 at level 46 and up), 600 CHA reached with the cap
+// masteries heals 75, Perdition's 640 79 and 800 95: no most since 2026-12-17.
 func TestTheAnointedHealsByCha(t *testing.T) {
 	c, crab := casterAndCrab(t)
 	s, _ := WornShieldOf(1076, "Breastplate of the Anointed")
@@ -141,7 +141,7 @@ func TestTheAnointedHealsByCha(t *testing.T) {
 	for _, k := range []struct {
 		cha, raise, want int
 	}{{0, 0, 15}, {100, 0, 25}, {200, 0, 35}, {capCha, 0, 15 + capCha/10}, {capCha + 100, 0, 15 + capCha/10},
-		{600, 600 - capCha, 75}, {800, 800 - capCha, 75}} {
+		{600, 600 - capCha, 75}, {640, 640 - capCha, 79}, {800, 800 - capCha, 95}} {
 		c.p.Cha, c.p.Mods.Cha = k.cha, 0
 		c.p.CMEffects[cmSlotCap+int(StatCha-StatStr)] = k.raise
 		c.p.HP = c.p.MaxHPNow() - 200
@@ -455,7 +455,7 @@ func TestAscendedAnointedHealsOnTheSeraphicCurveByCha(t *testing.T) {
 	if b, _ := WornShieldOf(1076, "Breastplate of the Anointed"); b != func() WornShield { x := anointed; x.Item = "Breastplate of the Anointed"; return x }() {
 		t.Errorf("the base changed: %+v", b)
 	}
-	if h, _ := WornShieldOf(990165, "Breastplate of the Anointed"); h.Heal != 15 || h.HealMax != 75 || h.Line {
+	if h, _ := WornShieldOf(990165, "Breastplate of the Anointed"); h.Heal != 15 || h.HealMax != 0 || h.Line {
 		t.Errorf("the Heirloom copy changed: %+v", h)
 	}
 }

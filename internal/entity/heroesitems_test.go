@@ -182,21 +182,21 @@ func TestALevelsTopUpLeavesTheBonusPoints(t *testing.T) {
 }
 
 // The three breastplates' heals: the Weakened's half (petition 1520: 8 and 5% of
-// CHA to 38), the Breastplate's own (15 and 10% to 75), the Ascended's a tenth more
+// CHA), the Breastplate's own (15 and 10%), the Ascended's a tenth more
 // (the Ascended records' rule), each holding hate as the Anointed's does.
 func TestTheThreeBreastplatesOfTheAnointed(t *testing.T) {
 	defer SetAscendedItems(nil)
 	SetAscendedItems(map[int]int{980777: 1076})
 	base, ok := WornShieldOf(1076, "Breastplate of the Anointed")
-	if !ok || base.Heal != 15 || base.HealPct != 10 || base.HealMax != 75 || base.Scale != StatCha {
+	if !ok || base.Heal != 15 || base.HealPct != 10 || base.HealMax != 0 || base.Scale != StatCha {
 		t.Fatalf("the Breastplate: %+v %v", base, ok)
 	}
 	weak, ok := WornShieldOf(960777, "Weakened Breastplate of the Anointed")
-	if !ok || weak.Heal != 8 || weak.HealPct != 5 || weak.HealMax != 38 || weak.Scale != StatCha || weak.Damage != 0 {
+	if !ok || weak.Heal != 8 || weak.HealPct != 5 || weak.HealMax != 0 || weak.Scale != StatCha || weak.Damage != 0 {
 		t.Fatalf("the Weakened: %+v %v", weak, ok)
 	}
 	asc, ok := WornShieldOf(980777, "Ascended Breastplate of the Anointed")
-	if !ok || asc.Heal <= base.Heal || asc.HealMax <= base.HealMax {
+	if !ok || asc.Heal <= base.Heal || asc.HealPct <= base.HealPct || asc.HealMax != 0 {
 		t.Fatalf("the Ascended: %+v %v", asc, ok)
 	}
 	if WeakenedPercent != 50 {

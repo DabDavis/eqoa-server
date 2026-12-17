@@ -100,8 +100,8 @@ func TestARaceFactionIllusionShowsTheRacesStandings(t *testing.T) {
 			t.Fatalf("a kill's -10: own %d (want -110), shown %d (want 890)", c.p.Factions[felwithe], standing())
 		}
 		for _, f := range c.w.PlayerFactions(c.sess) {
-			if f.Name == felwithe && f.Standing != -110 {
-				t.Errorf("the faction window: %d, want its own -110", f.Standing)
+			if f.Name == felwithe && f.Standing != 890 {
+				t.Errorf("the faction window: %d, want the shown 890 (jibrish, 2026-12-10)", f.Standing)
 			}
 		}
 		c.p.Factions[felwithe] = 1900

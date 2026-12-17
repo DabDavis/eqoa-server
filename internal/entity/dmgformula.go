@@ -191,14 +191,14 @@ var dmgVars = []struct {
 		if in.ap == nil {
 			return num(0)
 		}
-		dmg, _, _ := in.ap.meleeWeapon()
+		dmg, _, _ := in.ap.meleeWeaponAt(in.weaponHit())
 		return num(dmg)
 	}},
 	{"weapon_cond", func(in *dmgIn) formula.Value {
 		if in.ap == nil {
 			return num(0)
 		}
-		_, cond, _ := in.ap.meleeWeapon()
+		_, cond, _ := in.ap.meleeWeaponAt(in.weaponHit())
 		return formula.Number(cond)
 	}},
 	{"weapon_delay", func(in *dmgIn) formula.Value {
@@ -211,7 +211,7 @@ var dmgVars = []struct {
 		if in.ap == nil {
 			return num(0)
 		}
-		_, _, two := in.ap.meleeWeapon()
+		_, _, two := in.ap.meleeWeaponAt(in.weaponHit())
 		return flag(two)
 	}},
 	{"weapon_type", func(in *dmgIn) formula.Value { t, _ := in.weaponTypeOf(); return num(t) }},
@@ -466,6 +466,15 @@ func (in *dmgIn) place() (world, instance int) {
 // bow, 9 a crossbow, 10 thrown: workbookmore.go equipCodes).
 func isRangedAttackType(t int) bool { return t == 7 || t == 9 || t == 10 }
 
+// Only a melee swing uses the round's hand. An unrelated spell or shot
+// must not inherit the last swing's secondary weapon or fist.
+func (in *dmgIn) weaponHit() int {
+	if in.ap != nil && in.kind == dkMelee && !in.ranged {
+		return in.ap.RoundHits
+	}
+	return 0
+}
+
 // weaponTypeOf is the attack type of the weapon the hit's branch used: a
 // bow's shot the ranged slot's item's (its hand's weapon's when the slot's
 // item has none); any other hit the hand's whose hit it is, as the built-in
@@ -481,9 +490,9 @@ func (in *dmgIn) weaponTypeOf() (t int, mismatch bool) {
 		if p.Gear.RangedType != 0 {
 			return p.Gear.RangedType, false
 		}
-		return int(p.handType(p.RoundHits)), false
+		return int(p.handType(in.weaponHit())), false
 	}
-	t = int(p.handType(p.RoundHits))
+	t = int(p.handType(in.weaponHit()))
 	if in.kind == dkMelee && isRangedAttackType(t) {
 		return -1, true
 	}

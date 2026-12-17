@@ -146,20 +146,51 @@ func handToHandDMG(level int) int {
 	return max(int(math.Round(handToHandShare*(handToHandPerLevel*float64(level)+handToHandAt0))), 1)
 }
 
-// meleeWeapon is what the player's melee rolls on: its weapon's DMG, its
-// condition and whether it takes both hands, or a monk's bare hands'
-// (handToHandDMG). Any other class's bare hands roll a weapon's 0.
+// offHandHit selects one hand for damage, damage type, weapon procs and wear.
+// GetSwing already accounts for class, level, shields and held items. Attack4
+// alternates even with a free fist. Shorter rounds alternate only when armed
+// in both hands. Hit 0 means the primary weapon outside an attack.
+func (p *Player) offHandHit(hit int) bool {
+	g := &p.Gear
+	return hit > 0 && hit%2 == 0 && !g.WeaponTwoHanded && g.WeaponSlot != 18 &&
+		(g.OffArmed || p.Swing.Kind == 5) // Attack4
+}
+
+// meleeWeapon is the primary weapon shown by #stats, independent of which
+// hand swung last. A lone weapon in slot 15 leaves the primary fist free.
 func (p *Player) meleeWeapon() (dmg int, cond float64, twoHanded bool) {
 	g := &p.Gear
-	if g.BareHands && p.Class == classMonk {
-		return handToHandDMG(p.Level), 1, false
+	if g.BareHands || (g.OffArmed && g.WeaponSlot == 0) {
+		return p.bareFist()
 	}
 	return g.WeaponDamage, g.WeaponCond, g.WeaponTwoHanded
 }
 
-// playerMeleeRoll is the player's roll on the NPC: its floor and its ends.
+func (p *Player) meleeWeaponAt(hit int) (dmg int, cond float64, twoHanded bool) {
+	if !p.offHandHit(hit) {
+		return p.meleeWeapon()
+	}
+	if p.Gear.OffArmed {
+		return p.Gear.OffDamage, p.Gear.OffCond, false
+	}
+	return p.bareFist()
+}
+
+// A free hand follows the same rules as fighting completely unarmed.
+func (p *Player) bareFist() (dmg int, cond float64, twoHanded bool) {
+	if p.Class == classMonk {
+		return handToHandDMG(p.Level), 1, false
+	}
+	return 0, 1, false
+}
+
+// playerMeleeRoll is the primary roll for the stat window and #stats.
 func playerMeleeRoll(p *Player, npc *NPC) (floor, low, high int) {
-	return playerRollBy(p, npc, p.StatNow(StatStr), p.StatNow(StatDex), &offenceArchs)
+	return playerRollBy(p, npc, 0, p.StatNow(StatStr), p.StatNow(StatDex), &offenceArchs)
+}
+
+func playerSwingRoll(p *Player, npc *NPC) (floor, low, high int) {
+	return playerRollBy(p, npc, p.RoundHits, p.StatNow(StatStr), p.StatNow(StatDex), &offenceArchs)
 }
 
 // playerRangedRoll is the player's roll on the NPC for one arrow of a ranged
@@ -172,16 +203,16 @@ func playerMeleeRoll(p *Player, npc *NPC) (floor, low, high int) {
 // then a shot rolled the melee's, STR and DEX. Ours: no record of the live
 // game's ranged roll exists.
 func playerRangedRoll(p *Player, npc *NPC) (floor, low, high int) {
-	return playerRollBy(p, npc, p.StatNow(StatDex), p.StatNow(StatWis), &measuredArchs)
+	return playerRollBy(p, npc, 0, p.StatNow(StatDex), p.StatNow(StatWis), &measuredArchs)
 }
 
 // playerRollBy is a roll of the player's on the NPC with top the stat that
 // raises its top and floor (STR in melee), bottom the one that raises its
 // bottom (DEX in melee).
-func playerRollBy(p *Player, npc *NPC, top, bottom int, archs *[4]offenceArch) (floor, low, high int) {
+func playerRollBy(p *Player, npc *NPC, hit, top, bottom int, archs *[4]offenceArch) (floor, low, high int) {
 	// the weapon's DMG at its condition's worth (durability.go), to the roll
 	// and the floor alike; until 2026-12-07 a curve fitted on Sandstorm's swings
-	dmg, cond, two := p.meleeWeapon()
+	dmg, cond, two := p.meleeWeaponAt(hit)
 	d := float64(dmg) * ItemWorth(cond)
 	fl := d
 	if two {
@@ -202,7 +233,7 @@ func playerRollBy(p *Player, npc *NPC, top, bottom int, archs *[4]offenceArch) (
 // source (rand.Intn), with what the player's effects add to every hit
 // (Frenzy's "Increase Damage per Hit by 500": vampire.go).
 func playerMeleeHit(p *Player, npc *NPC, intn func(int) int) int {
-	return playerHitOf(p, npc, intn, playerMeleeRoll)
+	return playerHitOf(p, npc, intn, playerSwingRoll)
 }
 
 // playerRangedHit is playerMeleeHit on the ranged roll: one arrow's, before

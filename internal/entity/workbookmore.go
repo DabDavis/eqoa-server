@@ -291,14 +291,13 @@ func meleeArtDebuffed(d *SpellDef, e SpellEffect, p *Player, npc *NPC, n int, no
 
 // handType is the attack type of the weapon that made the player's hit, hit
 // its number in the round (RoundHits, from 1), by the hands handProcLocked
-// reads (weaponproc.go): with a weapon in each hand the even hits are the off
-// hand's, its own weapon's type; else, and the odd ones, the swinging
-// weapon's (heldType). Petition 1557: Rakish's pierce debuff went by the main
+// reads (weaponproc.go). An empty fist has type 0 (blunt).
+// Petition 1557: Rakish's pierce debuff went by the main
 // hand alone, so a slashing main hand with a piercer in the off hand had none
 // of it; each hand's hits now go by that hand's weapon.
 func (p *Player) handType(hit int) byte {
 	g := &p.Gear
-	if g.OffArmed && !g.WeaponTwoHanded && g.WeaponSlot != 18 && hit > 0 && hit%2 == 0 {
+	if p.offHandHit(hit) {
 		return byte(g.OffType)
 	}
 	return p.heldType()

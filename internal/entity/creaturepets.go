@@ -19,7 +19,8 @@ package entity
 // dead with it (masterdeath.go). A pet killed alone leaves with its corpse (a copy does not respawn) and comes back
 // with its owner's next spawn, not on its own, as companion.go's pets came back. Its owner leaving the world (a copy
 // gone, a GM's #despawn, a row deleted, an instance closed) takes it with it (dropNPCLocked); its owner out of view
-// (spawn-only, outside its hours, a ward down) takes it too, until it is back. A keep restart keeps none of them:
+// (spawn-only, outside its hours, a ward down) takes it too, until it is back. One a player or a merc has charmed is
+// left alone by all of these until it is let go. A keep restart keeps none of them:
 // its owner, kept, makes them again where it stands (keepnpc.go, keepdungeon.go, keepgmspawn.go keep no pet).
 
 import (
@@ -183,6 +184,15 @@ func (w *World) creaturePetsForLocked(owner *NPC, now time.Time) []*NPC {
 	}
 	alive := map[EntityID]int{}
 	for _, p := range have {
+		if p.Charm != nil {
+			// a charmer's for now: it stays theirs whatever becomes of its owner, and counts as the owner's, so no
+			// second one is made. Freed, the next look has it as any other (Live petition 6174: every respawn holds
+			// the owner out of view while its loot is rolled, and the charmed pet was taken away with that)
+			if !p.Dead {
+				alive[p.CopyOf]++
+			}
+			continue
+		}
 		if away || want[p.CopyOf] == 0 || !p.Dead && alive[p.CopyOf] >= want[p.CopyOf] {
 			w.removeCreaturePetLocked(p)
 			continue
@@ -339,11 +349,18 @@ func (w *World) creaturePetsGoneLocked(npc *NPC) {
 	if w.NPCs[npc.ServerID] != nil {
 		return // made again in its place (a GM's edit of its row): its pets are the new one's
 	}
-	delete(w.cpets.owners, npc.ServerID)
+	var charmed []EntityID
 	for _, id := range st.pets {
 		if p := w.NPCs[id]; p != nil && p.petOf == npc.ServerID {
+			if p.Charm != nil {
+				charmed = append(charmed, id) // its charmer's until it is let go: the sweep takes it then
+				continue
+			}
 			w.removeNPCLocked(p)
 		}
+	}
+	if st.pets, st.made = charmed, false; len(charmed) == 0 {
+		delete(w.cpets.owners, npc.ServerID)
 	}
 	w.companionOf = nil
 }

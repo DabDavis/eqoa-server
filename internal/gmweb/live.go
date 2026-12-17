@@ -53,6 +53,14 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveNPCSwing()
 	case "npccharm":
 		return s.liveCharm()
+	case "raidbosslist":
+		if s.d.World == nil || s.d.DB == nil {
+			return "no world is running: at the next start"
+		}
+		if err := s.d.World.LoadRaidBossCombat(s.d.DB); err != nil {
+			return "not applied to the world: " + err.Error()
+		}
+		return "at once: raid boss movement and immunities refreshed"
 	case "npcsocial":
 		return s.liveSocial()
 	case "npcspawnonly", "npcstands":

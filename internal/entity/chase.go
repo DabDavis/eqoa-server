@@ -59,20 +59,23 @@ var NPCChaseSpeed = RunSpeed
 
 // runSpeed is the NPC's pace on its way home: its template's run_speed,
 // else NPCRunSpeed.
-func (n *NPC) runSpeed() float32 {
-	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
-	}
-	return NPCRunSpeed
-}
+func (n *NPC) runSpeed() float32 { return n.runPace(NPCRunSpeed) }
 
 // chaseSpeed is the NPC's pace in a chase: its template's run_speed, else
 // NPCChaseSpeed.
-func (n *NPC) chaseSpeed() float32 {
+func (n *NPC) chaseSpeed() float32 { return n.runPace(NPCChaseSpeed) }
+
+// runPace is the NPC's run: its template's run_speed, else base, and a raid
+// boss's never slower than Spirit of the Wolf (raidbosscombat.go).
+func (n *NPC) runPace(base float32) float32 {
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
+		base = float32(n.tmpl.RunSpeed)
 	}
-	return NPCChaseSpeed
+	if n.raidBossCombat() {
+		// Innate SoW cannot expire, be dispelled or break on an attack.
+		return max(base, RunSpeed*speedBuff)
+	}
+	return base
 }
 
 // npcStopShort is how far inside its reach a chasing creature stands: half

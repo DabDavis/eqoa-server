@@ -813,6 +813,9 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 	}
 	level := w.balanceLevelOf(pet)
 	for _, o := range append([]*NPC{t}, w.petAreaFoesLocked(pet, t, spell.Area, now)...) {
+		if o.raidBossCombat() {
+			continue
+		}
 		if balanced(o) {
 			chance := w.balance.Con(o.Level-level).RootResistPct - float64(npcResistOffPct(o, now))
 			if chance > 0 && float64(rootIntn(10000)) < chance*100 {

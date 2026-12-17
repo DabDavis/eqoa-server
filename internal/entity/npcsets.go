@@ -42,6 +42,7 @@ import (
 // log each one and put it in its set (the scan costs what the full scans
 // did), and any other value panics.
 type npcSets struct {
+	listedBosses             map[string]bool // raidbosslist, keyed like npcclass
 	ai, corpse, regen, guard npcSet
 	// regenWheel: the creatures out of a fight whose healing clock runs,
 	// out of the regen set until each is due (npcregen.go)
@@ -123,6 +124,7 @@ func (w *World) putNPCLocked(npc *NPC) {
 // npcChangedLocked is npc new in the world, or made again in place (the GM
 // panel's remake): every set looks at it. Must be called with the lock held.
 func (w *World) npcChangedLocked(npc *NPC) {
+	w.applyRaidBossCombatLocked(npc)
 	w.applyNPCSwingLocked(npc) // its npcswing rule (npcswing.go)
 	w.wakeNPCLocked(npc)
 	if w.guardRuleLocked(npc) {

@@ -47,12 +47,19 @@ const (
 // and the caster told; it reports whether anything of the effect is left to
 // put on. Must be called with the lock held.
 func (w *World) rootResistLocked(caster *Player, casterSess *session.Session, npc *NPC, ae *ActiveEffect, now time.Time) bool {
-	if (!ae.Root && !ae.Snare) || !balanced(npc) {
+	if !balanced(npc) {
 		return true
 	}
-	chance := w.balance.Con(npc.Level-caster.Level).RootResistPct - float64(npcResistOffPct(npc, now))
-	if chance <= 0 || float64(rootIntn(10000)) >= chance*100 {
+	immune := npc.raidBossCombat()
+	if !ae.Root && !ae.Snare && !(immune && ae.Rules.SpeedPct < 0) {
 		return true
+	}
+	chance := 100.0
+	if !immune {
+		chance = w.balance.Con(npc.Level-caster.Level).RootResistPct - float64(npcResistOffPct(npc, now))
+		if chance <= 0 || float64(rootIntn(10000)) >= chance*100 {
+			return true
+		}
 	}
 	text := snareResisted
 	if ae.Root {
@@ -62,9 +69,16 @@ func (w *World) rootResistLocked(caster *Player, casterSess *session.Session, np
 	if casterSess != nil {
 		w.sendColoredLocked(casterSess, text, castRefusalRGB)
 	}
-	ae.Root, ae.Snare = false, false
-	ae.Rules.SpeedPct = 0 // a workbook slow is resisted with it (workbook.go)
+	ae.clearRootAndSnare()
 	return ae.lastsAnything()
+}
+
+// clearRootAndSnare takes a root, a snare and a workbook slow (workbook.go) off an effect.
+func (ae *ActiveEffect) clearRootAndSnare() {
+	ae.Root, ae.Snare = false, false
+	if ae.Rules.SpeedPct < 0 {
+		ae.Rules.SpeedPct = 0
+	}
 }
 
 // lastsAnything is whether an effect does anything while it lasts.

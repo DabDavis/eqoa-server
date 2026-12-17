@@ -435,6 +435,7 @@ type NPC struct {
 	// noHeal: nothing heals it (Metal Moogie V5 after his malfunction: metalv5.go); selfHealed: a heal of
 	// its template's own has landed on it this life (V5's Self Repair, his script's)
 	noHeal, selfHealed bool
+	listedRaidBoss     bool // the shard's curated raidbosslist
 
 	// siege marks a siege's King or gate (siege.go): its match, the one side
 	// that may hurt it; nil for every other NPC. Its corpse keeps it.

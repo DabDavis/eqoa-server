@@ -44,9 +44,27 @@ func IsSpiritmaster(name string) bool {
 	return strings.HasPrefix(name, "Spiritmaster ") || strings.HasPrefix(name, "Spiritbinder ")
 }
 
-// bindSpot is the spot right in front of a spiritmaster (inFrontOf).
-func bindSpot(npc *entity.NPC) entity.Bind {
+// bindDrop is how far the floor of a bind point may lie from its
+// spiritmaster's own.
+const bindDrop = 2.0
+
+// bindSpot is the spot right in front of a spiritmaster (inFrontOf), nearer
+// it where that is past the edge of what it stands on: Spiritmaster Zarg's was
+// 8 over the ground, beside his platform (petition 4847).
+func bindSpot(gw *entity.World, npc *entity.NPC) entity.Bind {
 	x, z, face := inFrontOf(npc.SpawnX, npc.SpawnZ, npc.SpawnFacing)
+	fx, fz := x-npc.SpawnX, z-npc.SpawnZ
+	for _, share := range []float32{1, 0.75, 0.5, 0.25, 0} {
+		sx, sz := npc.SpawnX+fx*share, npc.SpawnZ+fz*share
+		level, known := gw.LevelSpot(npc.World, sx, npc.SpawnY, sz, bindDrop)
+		if !known && share == 1 {
+			break
+		}
+		if level {
+			x, z = sx, sz
+			break
+		}
+	}
 	return entity.Bind{Set: true, World: npc.World, X: x, Y: npc.SpawnY, Z: z, Facing: face, By: npc.Name, NPC: npc.ServerID}
 }
 
@@ -98,7 +116,7 @@ func homeOf(gw *entity.World, sess *session.Session, id entity.EntityID) (x, y, 
 
 // askBind opens a spiritmaster's question.
 func (h *InteractHandler) askBind(sess *session.Session, player *entity.Player, npc *entity.NPC) {
-	player.PendingBind = bindSpot(npc)
+	player.PendingBind = bindSpot(h.gameWorld, npc)
 	w := bindWordsOf(npc.Name)
 	h.sendOptionBox(sess, w.Ask, []string{w.Answer})
 	log.Printf("Bind: %s asks %s", npc.Name, player.Name)

@@ -425,6 +425,23 @@ func (w *World) GroundFloor(world uint8, x, y, z float32) (float32, bool) {
 	return g.Floor(world, x, y, z)
 }
 
+// LevelSpot is whether (x, z) has a floor to stand on level with y, within
+// drop of it, as the game's collision has it (Stands); ok is false where the
+// world's floors are not known, and then nothing is said of the spot.
+func (w *World) LevelSpot(world uint8, x, y, z, drop float32) (level, ok bool) {
+	w.mu.RLock()
+	s, known := w.ground.(Stands)
+	w.mu.RUnlock()
+	if !known {
+		return false, false
+	}
+	h, _, roofed, found := s.Stand(world, x, y, z)
+	if !found {
+		return false, false
+	}
+	return !roofed && h >= y-drop && h <= y+drop, true
+}
+
 // NPCOnGround reports whether a creature walks on the ground (it spawned on
 // the terrain, groundnpc.go), so a path's heights are the floor's; false
 // for one off it or with no ground known.

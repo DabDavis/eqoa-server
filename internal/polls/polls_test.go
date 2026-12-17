@@ -48,11 +48,36 @@ func definition(id string) Definition {
 
 func offer(t *testing.T, s *Store, id int) *Ballot {
 	t.Helper()
-	b, err := s.Offer(id)
-	if err != nil || b == nil {
-		t.Fatalf("account %d: %v, %v", id, b, err)
+	b, err := s.Offers(id)
+	if err != nil || len(b) != 1 {
+		t.Fatalf("account %d: expected one invitation, got %v, %v", id, b, err)
+	}
+	return b[0]
+}
+
+func wantOffers(t *testing.T, s *Store, id int, want ...string) []*Ballot {
+	t.Helper()
+	b, err := s.Offers(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, ballot := range b {
+		got = append(got, ballot.ID)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("account %d: got %v, want %v", id, got, want)
 	}
 	return b
+}
+
+// Reproduce the record left by the retired permanent skip option.
+func legacySkip(t *testing.T, s *Store, b *Ballot) {
+	t.Helper()
+	if _, err := s.db.Exec(`UPDATE ballots SET state='skipped',answers='[]',revision=revision+1
+        WHERE poll=? AND account=?`, b.ID, b.account); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func save(t *testing.T, s *Store, b *Ballot, choices ...int) {
@@ -83,8 +108,8 @@ func TestSharedBallotAndReport(t *testing.T) {
 		t.Fatal("out-of-range choice accepted")
 	}
 	save(t, s, b, 0, Later)
-	if err := peer.Save(stale, Never); !errors.Is(err, ErrStale) {
-		t.Fatalf("stale skip: %v", err)
+	if err := peer.Save(stale, Later); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale deferral: %v", err)
 	}
 	resumed := offer(t, peer, 1)
 	if resumed.Next() != 1 {
@@ -96,15 +121,14 @@ func TestSharedBallotAndReport(t *testing.T) {
 	}
 	save(t, s, offer(t, s, 2), 0, 1)
 	save(t, s, offer(t, s, 3), 1, 0)
-	save(t, s, offer(t, s, 4), 0, Never)
+	legacySkip(t, s, offer(t, s, 4))
 	save(t, s, offer(t, s, 5), Later)
 	save(t, s, offer(t, s, 6), 1)
 	offer(t, s, 7)
-	for _, id := range []int{1, 2, 3, 4} {
-		if got, err := peer.Offer(id); err != nil || got != nil {
-			t.Fatalf("offered again to %d: %v %v", id, got, err)
-		}
+	for _, id := range []int{1, 2, 3} {
+		wantOffers(t, peer, id)
 	}
+	wantOffers(t, peer, 4, "one")
 	ro, err := Open(path, true)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +168,7 @@ func TestFollowUpAcrossShards(t *testing.T) {
 		t.Fatal(err)
 	}
 	save(t, s, offer(t, s, 1), 1, 2)
-	save(t, s, offer(t, s, 2), Never)
+	legacySkip(t, s, offer(t, s, 2))
 	save(t, s, offer(t, s, 3), 1, Later)
 	inFlight := offer(t, peer, 4)
 	save(t, peer, inFlight, 0)
@@ -156,20 +180,14 @@ func TestFollowUpAcrossShards(t *testing.T) {
 	if err := s.FollowUp("first", definition("extra")); err != nil {
 		t.Fatal(err)
 	}
-	noOffer := func(account int) {
-		t.Helper()
-		if got, err := peer.Offer(account); err != nil || got != nil {
-			t.Fatalf("unexpected offer for %d: %v, %v", account, got, err)
-		}
-	}
-	noOffer(2)
+	wantOffers(t, peer, 2, "first", "extra")
 	b := offer(t, peer, 1)
 	if b.ID != "extra" || b.Next() != 0 {
 		t.Fatal("repeated original ballot")
 	}
 	old := offer(t, s, 1)
 	save(t, peer, b, 0, Later)
-	if !errors.Is(s.Save(old, Never), ErrStale) {
+	if !errors.Is(s.Save(old, Later), ErrStale) {
 		t.Fatal("stale account overwrote progress")
 	}
 	resumed := offer(t, s, 1)
@@ -177,22 +195,22 @@ func TestFollowUpAcrossShards(t *testing.T) {
 		t.Fatal("lost follow-up progress")
 	}
 	save(t, s, resumed, 2)
-	noOffer(1)
+	wantOffers(t, peer, 1)
 	after, err := s.Report("first", 10, 100)
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("original report changed", after, err)
 	}
-	pending := offer(t, peer, 3)
-	if pending.ID != "first" || pending.Next() != 1 || offer(t, s, 5).ID != "first" {
-		t.Fatal("bypassed original questions")
+	pending := wantOffers(t, peer, 3, "first", "extra")
+	if pending[0].Next() != 1 || pending[1].Next() != 0 {
+		t.Fatal("lost original progress")
 	}
-	save(t, peer, pending, 2)
+	save(t, peer, pending[0], 2)
 	save(t, peer, inFlight, 1)
-	save(t, s, offer(t, s, 3), Never)
-	noOffer(3)
+	legacySkip(t, s, offer(t, s, 3))
+	wantOffers(t, peer, 3, "extra")
 	save(t, peer, offer(t, peer, 4), 1, 0)
 	r, err := s.Report("extra", 10, 100)
-	if err != nil || r.Offered != 3 || r.Skipped != 1 || r.Completed != 2 || r.Tickets != 3 ||
+	if err != nil || r.Offered != 4 || r.Skipped != 1 || r.Completed != 2 || r.Tickets != 3 ||
 		r.Score != 230 || r.Questions[0].Choices[0].Score != 130 {
 		t.Fatal(r, err)
 	}
@@ -200,7 +218,7 @@ func TestFollowUpAcrossShards(t *testing.T) {
 		t.Fatal(r, err)
 	}
 
-	save(t, peer, offer(t, peer, 5), 0, 0)
+	save(t, peer, wantOffers(t, peer, 5, "first", "extra")[0], 0, 0)
 	save(t, peer, offer(t, peer, 5), 1, Later)
 	before, err = s.Report("extra", 10, 100)
 	if err != nil {
@@ -209,9 +227,9 @@ func TestFollowUpAcrossShards(t *testing.T) {
 	if err := s.FollowUp("extra", definition("third")); err != nil {
 		t.Fatal(err)
 	}
-	noOffer(2) // skipped the original
-	noOffer(3) // skipped the second ballot
-	if b := offer(t, peer, 5); b.ID != "extra" || b.Next() != 1 {
+	wantOffers(t, peer, 2, "first", "extra", "third")
+	wantOffers(t, peer, 3, "extra", "third")
+	if b := wantOffers(t, peer, 5, "extra", "third")[0]; b.Next() != 1 {
 		t.Fatal("lost partial second ballot")
 	}
 	third := offer(t, peer, 1)
@@ -220,12 +238,31 @@ func TestFollowUpAcrossShards(t *testing.T) {
 	}
 	save(t, peer, third, 0, Later)
 	save(t, s, offer(t, s, 1), 2)
-	noOffer(1)
+	wantOffers(t, peer, 1)
 	if r, err := s.Report("third", 10, 100); err != nil || r.Completed != 1 || r.Tickets != 3 || r.Score != 130 {
 		t.Fatal("lost ticket snapshot", r, err)
 	}
 	if after, err := s.Report("extra", 10, 100); err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("second report changed", after, err)
+	}
+
+	// Answer out of order across shards, then revisit a legacy skip.
+	all := wantOffers(t, s, 2, "first", "extra", "third")
+	save(t, s, all[2], Start, 1, 0)
+	skipped := wantOffers(t, peer, 2, "first", "extra")[0]
+	save(t, peer, skipped, Start, 0, Later)
+	if err := s.Save(all[0], Start); !errors.Is(err, ErrStale) {
+		t.Fatal("stale session overwrote reopened ballot", err)
+	}
+	left := wantOffers(t, s, 2, "first", "extra")
+	if left[0].Next() != 1 {
+		t.Fatal("lost progress after reopening a skipped ballot")
+	}
+	save(t, s, left[0], 1)
+	save(t, peer, offer(t, peer, 2), 0, 0)
+	wantOffers(t, s, 2)
+	if r, err := s.Report("first", 10, 100); err != nil || r.Completed != 5 || r.Skipped != 0 {
+		t.Fatal("skipped ballot failed to count once", r, err)
 	}
 }
 
@@ -344,10 +381,10 @@ func TestLifecycle(t *testing.T) {
 			t.Fatal("published with invalid sources")
 		}
 	}
-	if b, err := s.Offer(3); err != nil || b != nil {
+	if b, err := s.Offers(3); err != nil || len(b) != 0 {
 		t.Fatal("poll opened on failure")
 	}
-	if _, err := s.Offer(0); err == nil {
+	if _, err := s.Offers(0); err == nil {
 		t.Fatal("anonymous offer")
 	}
 	publish := func(id string) error { return s.Publish(definition(id), []string{world}) }
@@ -358,7 +395,7 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("two active polls")
 	}
 	old := offer(t, s, 1)
-	save(t, s, offer(t, s, 2), Never)
+	legacySkip(t, s, offer(t, s, 2))
 	if err := s.End("one"); err != nil {
 		t.Fatal(err)
 	}

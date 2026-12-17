@@ -240,9 +240,8 @@ func (pc *WornPiece) lose(n int) bool {
 }
 
 // SumPieces puts the worn items' stats into the sums, each positive one at
-// its item's worth (rounded), and the swinging weapon's condition into
-// WeaponCond. A Gear made without pieces (a simulation's, a test's) is left as
-// it is.
+// its item's worth (rounded), and each weapon's condition into WeaponCond
+// or OffCond. A Gear made without pieces is left as it is.
 func (g *Gear) SumPieces() {
 	if len(g.Pieces) == 0 {
 		return
@@ -251,7 +250,7 @@ func (g *Gear) SumPieces() {
 	g.MaxHP, g.MaxPower, g.AC = 0, 0, 0
 	g.PR, g.DR, g.FR, g.CR, g.LR, g.AR = 0, 0, 0, 0, 0, 0
 	g.PoTItems, g.HoTItems = nil, nil
-	g.WeaponCond = 1
+	g.WeaponCond, g.OffCond = 1, 1
 	for i := range g.Pieces {
 		pc := &g.Pieces[i]
 		worth := ItemWorth(pc.condition())
@@ -264,6 +263,9 @@ func (g *Gear) SumPieces() {
 		}
 		if g.WeaponItem != 0 && pc.ItemID == g.WeaponItem {
 			g.WeaponCond = pc.condition()
+		}
+		if g.OffItem != 0 && pc.ItemID == g.OffItem {
+			g.OffCond = pc.condition()
 		}
 	}
 }
@@ -341,16 +343,15 @@ func (w *World) wearArmourLocked(p *Player, dmg int) {
 }
 
 // wearWeaponLocked wears the hand that landed p's hit of dmg on a creature:
-// its round's hit-th (handProcLocked's hands: the off hand's every second hit
-// with a weapon there and none two-handed; a bow's shot the bow, which is then
-// the swinging weapon). Must be called with the lock held.
+// the same hand as damage and procs. An empty fist wears no item.
+// Must be called with the lock held.
 func (w *World) wearWeaponLocked(p *Player, hit, dmg int) {
 	if dmg <= 0 || !w.wearsLocked(p) {
 		return
 	}
 	g := &p.Gear
 	id := g.WeaponItem
-	if g.OffArmed && !g.WeaponTwoHanded && hit > 0 && hit%2 == 0 {
+	if p.offHandHit(hit) {
 		id = g.OffItem
 	}
 	if id == 0 {

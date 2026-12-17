@@ -733,13 +733,10 @@ func onlyWords(only string) string {
 // creature, apart from every spell's and the workbook procs' (procSpellID).
 func weaponProcSpellID(pattern int) int { return -3_000_000 - pattern }
 
-// handProcLocked is the proc of the hand that made the player's hit, hit its
-// number in the round (RoundHits, from 1): with a weapon in each hand the odd
-// ones are the main hand's and the even ones the off hand's, else every hit
-// is the main hand's. Nil for a hand with no proc.
+// handProcLocked returns nil for an empty fist or a weapon without a proc.
 func handProcLocked(p *Player, hit int) *WeaponProc {
 	g := &p.Gear
-	if g.OffArmed && !g.WeaponTwoHanded && hit > 0 && hit%2 == 0 {
+	if p.offHandHit(hit) {
 		return g.OffProc
 	}
 	return g.MainProc

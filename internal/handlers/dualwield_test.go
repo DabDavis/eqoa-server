@@ -186,3 +186,25 @@ func TestASecondaryWeaponGoesWhereClientsEquipSlotForPutsIt(t *testing.T) {
 		}
 	}
 }
+
+func TestWornGearSecondaryWeapon(t *testing.T) {
+	items := []database.CharInventoryEntry{
+		{ItemID: 2, EquipLoc: 15, RemainHP: 50, Pattern: database.ItemPatternRecord{MaxHP: 100, AttackType: 5, WeaponDamage: 163}},
+		{ItemID: 1, EquipLoc: 14, RemainHP: 95, Pattern: database.ItemPatternRecord{MaxHP: 100, AttackType: 1, WeaponDamage: 1012}},
+	}
+	g := wornGear(items)
+	if !g.OffArmed || g.OffItem != 2 || g.OffType != 5 || g.OffDamage != 163 || g.OffCond != 0.5 ||
+		g.WeaponDamage != 1012 || g.WeaponCond != 0.95 {
+		t.Fatalf("weapon DMG and condition: %d at %v, off %d at %v", g.WeaponDamage, g.WeaponCond, g.OffDamage, g.OffCond)
+	}
+	g.Pieces[0].HP = 20
+	g.SumPieces()
+	if g.OffCond != 0.2 || g.WeaponCond != 0.95 {
+		t.Error("off-hand wear did not stay on that hand")
+	}
+	items[0].EquipLoc = -1
+	g = wornGear(items)
+	if g.OffArmed || g.OffItem != 0 || g.OffDamage != 0 || g.OffType != 0 || g.BareHands || g.WeaponDamage != 1012 {
+		t.Error("removing the secondary left stale hand data or changed the primary")
+	}
+}

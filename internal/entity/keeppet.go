@@ -44,9 +44,10 @@ type KeptPet struct {
 	World  uint8      `json:"world"`
 	// a charmed creature's charm: the spell's name, its time left (0: until it
 	// is let go) and the creature's own world
-	Charm  string `json:"charm,omitempty"`
-	LeftMS int64  `json:"left_ms,omitempty"`
-	Home   uint8  `json:"home,omitempty"`
+	Charm     string `json:"charm,omitempty"`
+	LeftMS    int64  `json:"left_ms,omitempty"`
+	Home      uint8  `json:"home,omitempty"`
+	HuntLevel int    `json:"hunt_level,omitempty"`
 	// Stacks: a stacking charm took it (stackcharm.go), so it comes back
 	// beside a pet when one is out (KeptPlayer.SidePet's is always one)
 	Stacks bool `json:"stacks,omitempty"`
@@ -127,6 +128,9 @@ func (w *World) keptPetOfLocked(p *Player, ps *petState, now time.Time) *KeptPet
 	switch h := pet.Charm; {
 	case h != nil:
 		k.NPC, k.Charm, k.Home = uint32(pet.ServerID), h.spell, h.world
+		if low, _ := pet.huntRhinoBand(); low != 0 {
+			k.HuntLevel = pet.Level
+		}
 		if !h.until.IsZero() {
 			k.LeftMS = max(h.until.Sub(now).Milliseconds(), 1)
 		}
@@ -162,6 +166,12 @@ func (w *World) RestorePet(sess *session.Session, k KeptPet, spell *CastSpell, n
 		if npc == nil || npc.Dead || npc.Owner != 0 || npc.Charm != nil || npc.Name != k.Name || npc.Temporary {
 			log.Printf("Keep: %s's charmed %q (%d) is not there to charm again", p.Name, k.Name, k.NPC)
 			return false
+		}
+		if npc.huntRhinoImmune() {
+			return false
+		}
+		if k.HuntLevel != 0 && npc.setHuntRhinoLevel(k.HuntLevel) {
+			w.applyBalanceLocked(npc)
 		}
 		if npc.World == k.World {
 			oldX, oldZ := npc.X, npc.Z

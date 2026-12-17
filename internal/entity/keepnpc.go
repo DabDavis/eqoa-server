@@ -93,8 +93,9 @@ import (
 // KeptNPC is an NPC of a row that differs from what its row makes of it, as a
 // restart carries it.
 type KeptNPC struct {
-	ID   uint32 `json:"id"`
-	Name string `json:"name"`
+	HuntLevel int    `json:"hunt_level,omitempty"`
+	ID        uint32 `json:"id"`
+	Name      string `json:"name"`
 	// World and Spawn (x, y, z, facing) are what its row said at the writing, to
 	// tell a row a data step changed.
 	World uint8      `json:"world,omitempty"`
@@ -250,7 +251,10 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 	// a camp's spawn standing as another of its kinds than its row's: its name
 	// says which (campspawn.go)
 	kind := w.campKindChangedLocked(npc) || w.rareKindChangedLocked(npc) // or a placeholder as its rare (npcrare.go)
-	if !all && !away && !k.Dead && k.MaxHP == 0 && k.Home == nil && k.PathDir == 0 && !k.ToSpawn && !kind && len(k.Cooldowns) == 0 && k.WereReady.IsZero() && k.Unarmed == 0 && k.Loot == nil {
+	if low, _ := npc.huntRhinoBand(); low != 0 {
+		k.HuntLevel = npc.Level
+	}
+	if !all && !away && !k.Dead && k.MaxHP == 0 && k.Home == nil && k.PathDir == 0 && !k.ToSpawn && !kind && k.HuntLevel == 0 && len(k.Cooldowns) == 0 && k.WereReady.IsZero() && k.Unarmed == 0 && k.Loot == nil {
 		return KeptNPC{}, false
 	}
 	if !k.finite() {
@@ -363,6 +367,9 @@ func (w *World) RestoreNPCs(kept []KeptNPC) NPCsRestored {
 		}
 		if npc.restoreLootLook(k.Loot, k.Unarmed) { // its spawn's loot in its hands (spawnlook.go)
 			r.LootLook++
+		}
+		if onRow && k.HuntLevel != 0 && npc.setHuntRhinoLevel(k.HuntLevel) {
+			w.applyBalanceLocked(npc)
 		}
 		w.restoreNPCLocked(npc, k, onRow, &r)
 	}

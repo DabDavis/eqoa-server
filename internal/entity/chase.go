@@ -64,7 +64,7 @@ func (n *NPC) runPace(base float32) float32 {
 	} else if n.icetombKing {
 		base = 12 // about 4.5% faster than Spirit of the Wolf
 	}
-	if n.raidBossCombat() {
+	if n.raidBossSoW() {
 		// Innate SoW cannot expire, be dispelled or break on an attack.
 		return max(base, RunSpeed*speedBuff)
 	}

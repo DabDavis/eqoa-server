@@ -25,6 +25,9 @@ func TestTrainRefusal(t *testing.T) {
 		{[7]int64{}, 9, false},                       // nothing
 		{[7]int64{5, -2, 0, 0, 0, 0, 0}, 9, false},   // a stat lowered
 		{[7]int64{1, 1, 1, 1, 1, 1, 1}, 7, true},
+		{[7]int64{1 << 62, 1 << 62, 1 << 62, 1 << 62, 1, 0, 0}, 347, false}, // each within them
+		{[7]int64{1, 1, 1, 1, 1, 1, 2}, 7, false},
+		{[7]int64{1, 0, 0, 0, 0, 0, 0}, -18, false},
 	}
 	for i, c := range cases {
 		why := trainRefusal(c.adds, c.unused)

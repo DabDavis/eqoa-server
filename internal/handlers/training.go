@@ -179,6 +179,10 @@ func trainRefusal(adds [7]int64, unused int) string {
 		if a < 0 {
 			return fmt.Sprintf("stat %d lowered by %d", i, -a)
 		}
+		// each within the points left, so their sum is a true one
+		if a > int64(max(unused, 0)) {
+			return fmt.Sprintf("spends %d with %d left", a, unused)
+		}
 		total += a
 	}
 	switch {

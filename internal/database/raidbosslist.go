@@ -89,6 +89,24 @@ var raidBossListSeed = []struct{ Name, Note string }{
 	{"The Grinch", "a season's event"},
 }
 
+// The level 60 epic raid bosses are the epic-sode group in the original
+// roster. Their NPC levels vary. Editing a GM's free-text note on a shard
+// must not change combat behavior.
+var level60EpicBossKeys = func() map[string]bool {
+	keys := make(map[string]bool)
+	for _, boss := range raidBossListSeed {
+		if boss.Note == "epic-sode" {
+			keys[NPCClassKey(boss.Name)] = true
+		}
+	}
+	return keys
+}()
+
+// IsLevel60EpicBoss identifies the raid bosses of the level 60 epic quests.
+func IsLevel60EpicBoss(name string) bool {
+	return level60EpicBossKeys[NPCClassKey(name)]
+}
+
 // ensureRaidBossList makes table raidbosslist (initSchema), with its seed when the table
 // is new.
 func (db *SQLiteDB) ensureRaidBossList() error {

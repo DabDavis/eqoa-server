@@ -41,6 +41,12 @@ func (w *World) applyRaidBossCombatLocked(n *NPC) {
 	n.listedRaidBoss = w.sets.listedBosses != nil && w.sets.listedBosses[database.NPCClassKey(n.Name)]
 }
 
+// The level 60 epic encounters keep their usual pace. They still use
+// raidBossCombat for root, snare and charm immunity.
+func (n *NPC) raidBossSoW() bool {
+	return n.raidBossCombat() && !database.IsLevel60EpicBoss(n.Name)
+}
+
 func (n *NPC) raidBossCombat() bool {
 	if n.Owner != 0 || n.Charm != nil || n.petOf != 0 || n.add != nil || !balanced(n) {
 		return false

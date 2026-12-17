@@ -1475,8 +1475,9 @@ var catalog = map[string]tableNote{
 	"raidbosslist": {
 		Label: "Raid boss list", Group: "World", Title: "npc_name", Sort: "npc_name",
 		Help: "The raid bosses a GM's #raidboss lists when they are up, by NPC NAME (lower case, no trailing $; every NPC " +
-			"of the name, a dungeon's copy too). Listed bosses run at least at Spirit of the Wolf speed and are immune to " +
-			"root, snare and charm. Raid loot and Testing Heroes' credit keep their own rule (a class template of a " +
+			"of the name, a dungeon's copy too). All listed bosses are immune to root, snare and charm. Level 60 epic " +
+			"bosses keep their usual run speed. All other bosses run at least at Spirit of the Wolf speed. " +
+			"Raid loot and Testing Heroes' credit keep their own rule (a class template of a " +
 			"raid's hit points, a boss loot profile or table), which #raidboss all lists. Rows of source seed are the list a " +
 			"new database is made with.",
 		Live:   "At once for #raidboss and boss combat rules. Existing charms run their course.",

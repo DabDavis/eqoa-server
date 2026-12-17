@@ -56,7 +56,7 @@ func (e *TriggerEngine) ReserveNamed(name string, by TriggerFirer) (*TriggerRese
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.lockHeldLocked(r.lock) {
-		return nil, []string{fmt.Sprintf("%s waits: a run of its lock %q lives", r.trig.Title(), r.lock)}, ErrTriggerBusy
+		return nil, []string{e.busyLine(r)}, ErrTriggerBusy
 	}
 	if e.reserved == nil {
 		e.reserved = map[int]*TriggerReservation{}

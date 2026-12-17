@@ -50,12 +50,12 @@ func (w *World) rootResistLocked(caster *Player, casterSess *session.Session, np
 	if !balanced(npc) {
 		return true
 	}
-	kingSlow := npc.icetombKing && ae.Rules.SpeedPct < 0
-	if !ae.Root && !ae.Snare && !kingSlow {
+	immune := npc.raidBossCombat()
+	if !ae.Root && !ae.Snare && !(immune && ae.Rules.SpeedPct < 0) {
 		return true
 	}
 	chance := 100.0
-	if !npc.icetombKing {
+	if !immune {
 		chance = w.balance.Con(npc.Level-caster.Level).RootResistPct - float64(npcResistOffPct(npc, now))
 		if chance <= 0 || float64(rootIntn(10000)) >= chance*100 {
 			return true

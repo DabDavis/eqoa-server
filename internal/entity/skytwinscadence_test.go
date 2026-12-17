@@ -152,9 +152,10 @@ func TestSkyTwinsAreaCadence(t *testing.T) {
 		// with the rampage every 16 s (the owner, 2026-12-04: "more often"); 1487, 684 and 1286, 617 at 32 s
 		// (jibrish 2026-12-03, #936 item 13); 1251, 580 before main's combat changes of 12-01..03
 		{"the raid's own timers", [2]float64{0, 16}, false, [2]float64{1543, 709}},
-		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1340, 627}},
+		// Both twins now keep up at SoW speed, so Talon lands more melee on a moving tank.
+		{"tanks on the move", [2]float64{0, 16}, true, [2]float64{1389, 636}},
 		{"both twins' clocks together", [2]float64{0, 0}, false, [2]float64{1543, 709}},
-		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1342, 629}},
+		{"both together on the move", [2]float64{0, 0}, true, [2]float64{1382, 636}},
 	} {
 		lands, taken := skyTwinsPlay(t, length, tc.later, tc.moves)
 		var count [2][2]int

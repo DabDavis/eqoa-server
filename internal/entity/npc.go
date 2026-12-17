@@ -446,6 +446,7 @@ type NPC struct {
 	noHeal, selfHealed   bool
 	coldImmune           bool // the Red Queen's authored immunity
 	icetombKing          bool // faster run and immunity to roots and snares
+	listedRaidBoss       bool // the shard's curated raidbosslist
 	icetombQueenMeleePct uint8
 	// turkeyWaves is the summons the event's Turkey King called in his fights before this one, his
 	// templateFight.summoned kept as his hurt is (thanksgiving.go's turkeyKeepsHurt); 0 for every other NPC

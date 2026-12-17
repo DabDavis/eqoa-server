@@ -8,8 +8,8 @@ import "fmt"
 // etc. Right now it shows tons of random raid mobs, not bosses": the raid loot's rule
 // (RaidBoss, entity's RaidBossHPPct) takes every creature of a raid's hit points, so
 // The Hunt's wildlife, the Khal infantry, the Zaoran captains and the Isle of Dread's
-// golems were listed beside the bosses. This table names only the bosses, and only
-// #raidboss reads it: the raid loot's need before greed and the Testing Heroes' credit
+// golems were listed beside the bosses. This table names the bosses for #raidboss
+// and their combat protections. Raid loot and Testing Heroes' credit
 // keep their own rule.
 //
 // A row's name is matched as npcclass keys one (NPCClassKey: lower case, trimmed, no

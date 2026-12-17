@@ -227,17 +227,17 @@ func skyTwinsRun(t *testing.T, i int, speed float32, before, each func(*skyTwins
 
 const skyTwinsWolf = float32(11.48) // Spirit of the Wolf's pace
 
-// Bulwark runs at 11.48, so a tank at Spirit of the Wolf's pace doesn't get
-// away. Talon runs as other creatures do, and is left behind.
+// Both twins keep a tank at Spirit of the Wolf's pace within reach.
 func TestSkyTwinsRunSpeed(t *testing.T) {
-	for i, want := range []float32{NPCChaseSpeed, skyTwinsWolf} {
-		r, step, off := skyTwinsRun(t, i, skyTwinsWolf, nil, nil)
+	want := RunSpeed * speedBuff
+	for i := range 2 {
+		r, step, off := skyTwinsRun(t, i, want, nil, nil)
 		twin := r.twin(i)
 		if math.Abs(float64(step-want*0.1)) > 0.01 {
 			t.Errorf("%s runs at %.2f, want %.2f", twin.Name, 10*step, want)
 		}
-		if inReach := off <= npcReach(twin); inReach != (i == 1) {
-			t.Errorf("after 3 s at %.2f, %s's tank is %.2f off it (its reach is %.2f)", skyTwinsWolf, twin.Name, off, npcReach(twin))
+		if off > npcReach(twin) {
+			t.Errorf("after 3 s at %.2f, %s's tank is %.2f off it (its reach is %.2f)", want, twin.Name, off, npcReach(twin))
 		}
 		if _, _, off = skyTwinsRun(t, i, RunSpeed, nil, nil); off > npcReach(twin) {
 			t.Errorf("after 3 s at the usual run, %s's tank is %.2f off it, past its reach of %.2f", twin.Name, off, npcReach(twin))

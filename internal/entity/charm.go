@@ -673,13 +673,16 @@ func (w *World) SetCharmRules(rules map[string]database.CharmRule) {
 	w.charmRules = rules
 }
 
-// LoadCharmRules reads table npccharm into the world: at the start and after
+// LoadCharmRules reads npccharm and the raid bosses immune to charm at the start and after
 // a GM's edit. Call it without the database held. It reports how many names
 // it read.
 func (w *World) LoadCharmRules(db *database.SQLiteDB) (int, error) {
 	rules, err := db.NPCCharmRules()
 	if err != nil {
 		return 0, fmt.Errorf("npccharm: %w", err)
+	}
+	if err := w.LoadRaidBossCombat(db); err != nil {
+		return 0, err
 	}
 	w.SetCharmRules(rules)
 	return len(rules), nil
@@ -688,7 +691,7 @@ func (w *World) LoadCharmRules(db *database.SQLiteDB) (int, error) {
 // charmRuleLocked is the creature's npccharm row, by its name. Must be called
 // with the lock held.
 func (w *World) charmRuleLocked(npc *NPC) (database.CharmRule, bool) {
-	if npc.huntRhinoImmune() {
+	if npc.raidBossCombat() || npc.huntRhinoImmune() {
 		// Refuse at selection and resist even a cast already in flight.
 		return database.CharmRule{Charmable: false, ResistPct: 100}, true
 	}

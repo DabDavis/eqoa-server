@@ -662,6 +662,23 @@ func (w *World) dismissPetLocked(ps *petState, sess *session.Session, text strin
 	log.Printf("Pet: %s's %q goes", ps.owner.Name, pet.Name)
 }
 
+// petLeftWorldLocked forgets a pet whose creature was taken out of the world
+// from under it. Kept, it fought on unseen, and its owner's client, sent no
+// more of it, ran it on forever the way it last went (Live petition 6174).
+// Must be called with the lock held.
+func (w *World) petLeftWorldLocked(ps *petState, sess *session.Session) {
+	delete(w.pets, ps.owner.ServerID)
+	w.petBuffsGoLocked(ps)
+	w.dropAggroLocked(ps.npc.ServerID)
+	if sess != nil {
+		sendClearPet(sess)
+		if ps.noCollide {
+			sendNoCollideRemove(sess, ps.noCollideID())
+		}
+	}
+	log.Printf("Pet: %s's %q (entity %d) was taken out of the world: forgotten", ps.owner.Name, ps.npc.Name, ps.npc.ServerID)
+}
+
 // petBuffsGoLocked takes off its owner the pet's buffs that last only while it is out
 // (TemplateAbility.WhileOut: the Undead Servant's, petition 1805). Must be called with the
 // lock held.
@@ -910,6 +927,10 @@ func (w *World) petSystem(now time.Time) {
 			continue
 		}
 		sess := w.findSessionByEntityIDLocked(id)
+		if w.NPCs[pet.ServerID] != pet {
+			w.petLeftWorldLocked(ps, sess)
+			continue
+		}
 		if pet.Dead {
 			w.dismissPetLocked(ps, sess, "Your pet has died.", now)
 			continue

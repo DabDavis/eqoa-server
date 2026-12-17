@@ -19,8 +19,8 @@ import (
 // itself, so its player types "#hc text" (or "#hcchat"), which goes out as chat,
 // or "/t hc text", a tell to the channel's name. A fallen character never
 // enters the world, so never speaks; its account's other Hardcore characters do.
-// The text is held to what a PS2 can show (consoleLine) and each hearer's
-// profanity filter (lineFor), as a tell's. A fall is told in it too
+// Each hearer gets the same character handling and profanity filter as
+// for a tell. A fall is told in it too
 // (hardcoreFell: the channel's colour and tag to the Hardcore, the shard's line
 // to everyone else).
 
@@ -70,7 +70,7 @@ func (h *ChatHandler) hcChat(sess *session.Session, player *entity.Player, text 
 		SendErrorMessage(sess, hcChatOnly)
 		return
 	}
-	text = consoleLine(text, hcChatMost)
+	text = chatLine(text, hcChatMost)
 	if text == "" {
 		SendErrorMessage(sess, fmt.Sprintf(hcChatUsage, hcChatSpelling(sess.AckMasks())))
 		return
@@ -78,14 +78,14 @@ func (h *ChatHandler) hcChat(sess *session.Session, player *entity.Player, text 
 	if !h.gmChatGate(sess, player, "hc", text) { // Silence, Snoop and a GM's mute, as every other channel
 		return
 	}
-	line := entity.HCTag + player.Name + ": " + text
+	line := plainText(text).wrap(entity.HCTag+player.Name+": ", "")
 	n := hcChatSay(h.gameWorld, line)
 	log.Printf("HCChat: %s: %q to %d", player.Name, text, n)
 }
 
 // hcChatSay tells every living Hardcore character in the world line (each
 // through its own profanity filter); it returns how many heard it.
-func hcChatSay(gw *entity.World, line string) int {
+func hcChatSay(gw *entity.World, line chatText) int {
 	if gw == nil {
 		return 0
 	}
@@ -97,7 +97,7 @@ func hcChatSay(gw *entity.World, line string) int {
 			return
 		}
 		msg := protocol.NewMessage(protocol.MessageTypeReliable, protocol.OpcodeColoredChat)
-		msg.SetData(coloredChatPayload(lineFor(p, line), hcChatRGB[0], hcChatRGB[1], hcChatRGB[2]))
+		msg.SetData(coloredChatPayload(lineFor(p, line.forSession(s)), hcChatRGB[0], hcChatRGB[1], hcChatRGB[2]))
 		s.Queue().AddWithSequence(msg)
 		n++
 	})

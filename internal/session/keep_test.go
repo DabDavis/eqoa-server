@@ -53,6 +53,7 @@ func TestAKeptSessionResumesWhereItWas(t *testing.T) {
 	s.SetCharacterInWorld(true)
 	s.SetLiveLook(true)
 	s.SetBugReports(true)
+	s.AcceptSilentItemHP()
 	s.SetFlyClient(true)
 	s.SetNumberTagsLayout(2) // a client that reads the merc's bit
 	s.SetSpellFX(80)         // a client that plays 80 spell visuals at once (spellfx.go)
@@ -97,7 +98,7 @@ func TestAKeptSessionResumesWhereItWas(t *testing.T) {
 		t.Fatalf("ids: object %d session %d account %d char %d", r.PlayerObjectID(), r.SessionID(), r.AccountID(), r.CharacterServerID())
 	}
 	if !r.DidServerInitiate() || !r.HasInstance() || r.NeedsNewInstance() || !r.InGame() || !r.CharacterInWorld() ||
-		r.State() != session.StateInGame || !r.LiveLook() || !r.BugReports() || !r.FlyClient() || r.DiscVersion() != 0x12 {
+		r.State() != session.StateInGame || !r.LiveLook() || !r.BugReports() || !r.SilentItemHP() || !r.FlyClient() || r.DiscVersion() != 0x12 {
 		t.Fatal("flags not kept")
 	}
 	// its figures' tags (entity/numbertags.go): still asked for

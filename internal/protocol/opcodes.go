@@ -1748,10 +1748,11 @@ const (
 	OpcodeBestiaryData GameOpcode = 0x7EF5
 )
 
-// OpcodeRepairAll is an empty server offer at world entry. Client: u32 smith id
-// to quote, plus u64 quoted cost to repair. Server answer: u32 smith id, u32
-// repairable count (max u32 if unavailable), u64 total cost. In a successful
-// batch, every 0x0060 after the first ends with a u8 1 to silence its repair sound.
+// OpcodeRepairAll is an empty server offer at world entry. A client can answer
+// with a single u8 1 to accept silent wear updates. A quote request also implies
+// support. Client: u32 smith id to quote, plus u64 quoted cost to repair. Server
+// answer: u32 smith id, u32 repairable count (max u32 if unavailable), u64 total
+// cost. Silent 0x0060 updates end with a u8 1, as do all but the first in a repair.
 const OpcodeRepairAll GameOpcode = 0x7ED3
 
 // The Board of Memories' window (handlers/memoryboard.go). Not retail. A PS2 and an

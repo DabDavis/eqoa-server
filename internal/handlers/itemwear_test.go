@@ -91,11 +91,8 @@ func TestARepairMendsTheWornWeaponInTheWorld(t *testing.T) {
 	}
 }
 
-// Wear is told the client only when an item goes under the X (jib board
-// #1401, jibrish 2026-12-10; Live petition 6002: CLIENT plays sound 1 on every
-// 0x0060, so a quad's wear played it four times); the rows take every wear, and
-// a repair tells its own and starts the count again.
-func TestItemWearIsToldOnlyAtTheX(t *testing.T) {
+// Clients without silent updates still hear only the X and repairs.
+func TestLegacyItemWearIsToldOnlyAtTheX(t *testing.T) {
 	f := newShopFixture(t)
 	id := f.own(f.sword, 1, 1000, 0)
 	if err := f.inv.SetEquipLoc(f.charSID, id, 14); err != nil {
@@ -141,6 +138,96 @@ func TestItemWearIsToldOnlyAtTheX(t *testing.T) {
 	// its most not known (taken off before its write): told
 	if n := told(90, 0); n != 1 {
 		t.Errorf("its most not known: told %d, want 1", n)
+	}
+}
+
+func TestItemWearSilentBetweenWarnings(t *testing.T) {
+	f := newShopFixture(t)
+	f.own(f.bait, 1, 100, 0)
+	id := f.own(f.sword, 1, 100, 0)
+	f.loadLists()
+	h := &EquipHandler{inventoryStore: f.inv}
+	wear := func(hp int) [][]byte {
+		t.Helper()
+		h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: hp, MaxHP: 100}})
+		row, err := f.inv.GetCharItem(f.charSID, id)
+		if err != nil || row.RemainHP != hp {
+			t.Fatalf("saving %d HP: row %v, err %v", hp, row, err)
+		}
+		return f.sent()
+	}
+	f.send(protocol.OpcodeRepairAll, func(w *buffer.Writer) { w.WriteByte(2) })
+	mustOps(t, wear(99))
+	f.send(protocol.OpcodeRepairAll, func(w *buffer.Writer) { w.WriteByte(1) })
+	mustOps(t, f.sent())
+	check := func(hp int, silent bool) {
+		t.Helper()
+		got := wear(hp)
+		mustOps(t, got, protocol.OpcodeAdjustItemHP)
+		want := adjustItemHPPayload(1, hp)
+		if silent {
+			want = append(want, 1)
+		}
+		if !bytes.Equal(got[0], want) {
+			t.Fatalf("at %d HP got %x, want %x", hp, got[0], want)
+		}
+	}
+	check(90, true)
+	mustOps(t, wear(90)) // a repeated save
+	check(25, true)
+	check(24, false)
+	sessionInvList(f.sess).sendWear(f.sess, id, 25, 100, true) // stale quote
+	mustOps(t, f.sent())
+	check(1, true)
+	f.send(protocol.OpcodeRequestRepair, func(w *buffer.Writer) {
+		w.WriteUint32(1)
+		w.WriteUint32(shopSmithID)
+	})
+	msgs := f.sent()
+	mustOps(t, msgs, protocol.OpcodeAdjustItemHP, protocol.OpcodePlayerTunar)
+	if !bytes.Equal(msgs[0], adjustItemHPPayload(1, 100)) {
+		t.Fatalf("normal repair should still sound: %x", msgs[0])
+	}
+	check(75, true)
+	check(20, false)
+}
+
+func TestItemWearFirstRepairQuoteCatchesUp(t *testing.T) {
+	f := newShopFixture(t)
+	id := f.own(f.sword, 1, 100, 0)
+	f.loadLists()
+	h := &EquipHandler{inventoryStore: f.inv}
+	h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: 50, MaxHP: 100}})
+	mustOps(t, f.sent())
+	quote := func() {
+		f.send(protocol.OpcodeRepairAll, func(w *buffer.Writer) { w.WriteUint32(shopSmithID) })
+	}
+	quote()
+	msgs := f.sent()
+	mustOps(t, msgs, protocol.OpcodeAdjustItemHP, protocol.OpcodeRepairAll)
+	if want := []byte{0x60, 0, 0, 0, 0, 0, 100, 1}; !bytes.Equal(msgs[0], want) {
+		t.Fatalf("silent update to 50 HP: %x, want %x", msgs[0], want)
+	}
+	r := buffer.NewReader(msgs[1][10:])
+	if cost, err := r.ReadUint64(); err != nil || cost != 50 {
+		t.Fatalf("quote at 50 HP: %d, %v", cost, err)
+	}
+	quote()
+	mustOps(t, f.sent(), protocol.OpcodeRepairAll)
+	h.itemWear(f.sess, f.charSID, []entity.ItemHP{{ItemID: id, HP: 45, MaxHP: 100}})
+	msgs = f.sent()
+	mustOps(t, msgs, protocol.OpcodeAdjustItemHP)
+	if !bytes.Equal(msgs[0], append(adjustItemHPPayload(0, 45), 1)) {
+		t.Fatalf("expected quiet wear after a quote: %x", msgs[0])
+	}
+	before := f.player.Tunar
+	f.send(protocol.OpcodeRequestRepair, func(w *buffer.Writer) {
+		w.WriteUint32(0)
+		w.WriteUint32(shopSmithID)
+	})
+	mustOps(t, f.sent(), protocol.OpcodeAdjustItemHP, protocol.OpcodePlayerTunar)
+	if cost := before - f.player.Tunar; cost != 55 {
+		t.Fatalf("charged %d for the repair at 45 HP, want 55", cost)
 	}
 }
 

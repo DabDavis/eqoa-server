@@ -311,3 +311,19 @@ func TestAReachStepWaitsForRoom(t *testing.T) {
 		t.Errorf("room made: step %d done %d aura %d", s, d, f.held(f.aura))
 	}
 }
+
+// A kit's item put away in the bank is held too: the kit does not give it again.
+func TestAKitCountsWhatIsBanked(t *testing.T) {
+	f := newQuestFixture(t)
+	malsis := f.tw.add(1, &entity.NPC{ServerID: 701, Name: "Malsis", SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5})
+	f.exec(`UPDATE quests SET events = ? WHERE questid = 10010`, fmt.Sprintf(`[{"on":"accept","do":"give","items":"%d, %d*2","unless_held":true}]`, f.aura, f.bone))
+	f.qe.ReloadQuests()
+	f.own(f.aura, 1)
+	f.exec(`UPDATE charinventory SET location = 1 WHERE patternid = ?`, f.aura)
+	f.tw.talk(malsis)
+	f.tw.pick(boxID(f.msgs()), 0)
+	f.msgs()
+	if a, b := f.held(f.aura), f.held(f.bone); a != 1 || b != 2 {
+		t.Errorf("an aura in the bank: owns %d auras and %d bones, want 1 and 2", a, b)
+	}
+}

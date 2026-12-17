@@ -970,6 +970,14 @@ func (d *SpellDef) readEffectJSON(name, desc string, e effectJSON, aoe bool, are
 		if se.Amount != 0 {
 			add(se)
 		}
+	case "melee_damage":
+		// what every melee hit the bearer lands does more, a line's "Increase
+		// Damage per Hit by 500" (Frenzy: vampire.go)
+		se := effectOf(EffectStat, e)
+		se.Stat, se.Resist = StatMelee, StatNone
+		if se.Amount != 0 || se.ScalePct != 0 || se.LevelPct != 0 {
+			add(se)
+		}
 	case "melee_debuff":
 		if st, ok := jsonStat(e.Stat); ok && st >= StatPierce && st <= StatRanged && e.Amount != 0 {
 			se := effectOf(EffectStat, e)

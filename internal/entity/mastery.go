@@ -134,9 +134,10 @@ func (p *Player) StatCapOf(st Stat) int {
 	return n
 }
 
-// capStat is v within the stat's cap.
+// capStat is v within the stat's cap, and never below 0: no stat goes under
+// nothing, whatever lowers it (Live petition 6184: a bard's WIS at -36).
 func (p *Player) capStat(st Stat, v int) int {
-	return min(v, p.StatCapOf(st))
+	return max(min(v, p.StatCapOf(st)), 0)
 }
 
 // StatCaps are the seven stats' caps, STR..CHA (StatCapOf).

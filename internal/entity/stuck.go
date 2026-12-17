@@ -12,7 +12,8 @@ import (
 // stuck.go — /stuck (the user, 2026-11-08: "[a player] is stuck, and we can add /stuck also"): a player
 // sends itself home as a gate sends its caster (the gate hook: where a spiritmaster bound it, else
 // where every login starts), once every StuckEvery. Refused, saying why: dead or about to rise, a
-// creature fighting it, its PvP flag held from a fight (pvp.go's hold), or too soon since the last.
+// creature fighting it, its PvP flag held from a fight (pvp.go's hold), or too soon since the last, which the
+// World keeps by character (World.stuckNext), so a new login does not clear it.
 
 // StuckEvery is how often a player may use /stuck (ours).
 const StuckEvery = 10 * time.Minute
@@ -39,8 +40,8 @@ func (w *World) Stuck(sess *session.Session, now time.Time) string {
 		why = stuckLineDead
 	case w.fightingLocked(p) > 0 || (p.pvp.on && now.Before(p.pvp.hold)):
 		why = stuckLineFight
-	case now.Before(p.stuckNext):
-		n, unit := int(math.Ceil(p.stuckNext.Sub(now).Minutes())), "minutes"
+	case now.Before(w.stuckNext[p.ServerID]):
+		n, unit := int(math.Ceil(w.stuckNext[p.ServerID].Sub(now).Minutes())), "minutes"
 		if n == 1 {
 			unit = "minute"
 		}
@@ -51,7 +52,15 @@ func (w *World) Stuck(sess *session.Session, now time.Time) string {
 		log.Printf("Stuck: %s refused: %s", p.Name, why)
 		return why
 	}
-	p.stuckNext = now.Add(StuckEvery)
+	if w.stuckNext == nil {
+		w.stuckNext = make(map[EntityID]time.Time)
+	}
+	for id, at := range w.stuckNext {
+		if !now.Before(at) {
+			delete(w.stuckNext, id)
+		}
+	}
+	w.stuckNext[p.ServerID] = now.Add(StuckEvery)
 	log.Printf("Stuck: %s at (%.1f, %.1f, %.1f) world %d goes home", p.Name, p.X, p.Y, p.Z, p.World)
 	due := []respawnDue{{sess: sess, p: p}}
 	w.mu.Unlock()

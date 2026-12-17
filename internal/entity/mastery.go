@@ -21,7 +21,8 @@ import (
 // sent m_p44 = 400 to a level 60 (Corsten, 2014) and 350 to a level 45
 // (Lostologist, 2015): read out of both retail save states' VIPlayer. Return
 // Home's server steps 350 to 400 at level 45, which the level 45 refutes by
-// one; nothing measured lies between 46 and 59, so the step is put at 46.
+// one; nothing measured lies between 46 and 59. The step was put at
+// 46 until a player's report placed it at level 50 (Live 6160).
 //
 // The masteries that raise a cap are EQOA-Data's (Information/databases/cms):
 // each stat's general one (Brawn, Vigor, Nimbleness, Balance, Insight, Wit,
@@ -135,9 +136,9 @@ func MasteryCapAt(level int) int {
 }
 
 // StatCapBase is the stat cap before masteries at a level (CLIENT's m_p44):
-// 350, and 400 past level 45.
+// 350, and 400 from level 50.
 func StatCapBase(level int) int {
-	if level > 45 {
+	if level >= 50 {
 		return 400
 	}
 	return 350

@@ -7,7 +7,7 @@ package entity
 // A merc's base stats are a player's of its class at its level (SimBaseStats:
 // the create screen's and every training point its levels give), its points
 // spent by its role here where the role says, each within the level's cap
-// (StatCapBase: 350, 400 past 45):
+// (StatCapBase: 350, 400 from 50):
 //   - a tank (warrior, paladin, shadow knight) all of them on STA and AGI,
 //     half each: at 60 its 485 points put both near the cap (a human
 //     warrior's STA 350, AGI 330 before its heirlooms), none on STR, so its

@@ -71,7 +71,7 @@ func (n *NPC) runPace(base float32) float32 {
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
 		base = float32(n.tmpl.RunSpeed)
 	}
-	if n.raidBossCombat() {
+	if n.raidBossSoW() {
 		// Innate SoW cannot expire, be dispelled or break on an attack.
 		return max(base, RunSpeed*speedBuff)
 	}

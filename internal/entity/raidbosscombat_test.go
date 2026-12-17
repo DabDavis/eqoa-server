@@ -33,6 +33,50 @@ func TestRaidBossCombatOnLoadAndSpawn(t *testing.T) {
 	}
 }
 
+func TestRaidBossCombatLevel60EpicPace(t *testing.T) {
+	w := NewWorld()
+	if _, err := w.LoadCharmRules(keepNPCDB(t)); err != nil {
+		t.Fatal(err)
+	}
+	// The quest level is 60. Boss levels on the two shards range from 62 to 67.
+	epics := map[string]int{
+		"Ahriaana the Ultimate": 66, "Aktana the Flamekissed": 65,
+		"An Ancient Corpse": 62, "Avatar of Hate": 65, "Avatar of Love": 63,
+		"Cyrcalis": 65, "Megametamilipizon": 65, "Synder of the Indigo": 67,
+		"Vylinnuza of the Tide": 63,
+	}
+	now := time.Unix(1800000000, 0)
+	caster := &Player{Level: 60}
+	charm := captivation()
+	for name, level := range epics {
+		b := &NPC{ServerID: 1, Name: name + "$", Level: level, Temporary: true, Instance: 2}
+		w.putNPCLocked(b)
+		if b.chaseSpeed() != NPCChaseSpeed || b.runSpeed() != NPCRunSpeed {
+			t.Errorf("%s: chase %v, reset %v", name, b.chaseSpeed(), b.runSpeed())
+		}
+		b.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{RunSpeed: 10}}
+		if b.chaseSpeed() != 10 || b.runSpeed() != 10 {
+			t.Errorf("%s: lost explicit run speed", name)
+		}
+		for _, effect := range []*ActiveEffect{{Root: true}, {Snare: true}} {
+			if w.rootResistLocked(caster, nil, b, effect, now) || effect.Root || effect.Snare {
+				t.Errorf("%s: movement control landed", name)
+			}
+		}
+		if w.charmStartLocked(&charm, []EntityID{b.ServerID}) != charmCannot || w.charmResistLocked(b, now) != 100 {
+			t.Errorf("%s: charm protection lost", name)
+		}
+	}
+	// A level 60 NPC and a god spoken to in an epic quest still get SoW.
+	for _, name := range []string{"Lady Vox", "Erollisi Marr"} {
+		b := &NPC{ServerID: 1, Name: name, Level: 60}
+		w.putNPCLocked(b)
+		if b.chaseSpeed() != RunSpeed*speedBuff || b.runSpeed() != RunSpeed*speedBuff {
+			t.Errorf("%s: lost innate SoW", name)
+		}
+	}
+}
+
 func TestRaidBossCombatScope(t *testing.T) {
 	w := NewWorld()
 	w.setRaidBossCombat([]string{"lord nagafen"})

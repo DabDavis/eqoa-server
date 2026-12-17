@@ -1787,7 +1787,7 @@ func (w *World) mercHarmLocked(ms *mercState, s *CastSpell, t *NPC, now time.Tim
 	}
 	cs := &castState{spell: rest, caster: m.ServerID, targets: []EntityID{t.ServerID}}
 	ae := lasting(cs, b, now)
-	if ae != nil && t.icetombKing {
+	if ae != nil && t.raidBossCombat() {
 		ae.clearRootAndSnare()
 	}
 	if ae == nil || !(ae.HPTick < 0 || ae.Mods != (StatMods{}) || ae.Root || ae.Snare) {

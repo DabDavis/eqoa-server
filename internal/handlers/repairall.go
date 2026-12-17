@@ -20,6 +20,10 @@ func sendRepairQuote(sess *session.Session, smith uint32, count uint32, total ui
 
 func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
+	if len(data) == 1 && data[0] == 1 {
+		sess.AcceptSilentItemHP()
+		return nil
+	}
 	if len(data) != 4 && len(data) != 12 {
 		return nil
 	}
@@ -30,6 +34,11 @@ func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.
 	if !ok || h.inv == nil || inv == nil || h.windowRefuses(sess, player, npc) {
 		sendRepairQuote(sess, smith, math.MaxUint32, 0)
 		return nil
+	}
+	// The first Repair All clients read silent 0x0060 but only identify
+	// themselves when requesting a quote. Flush pending wear in that mode.
+	if len(data) == 4 {
+		sess.AcceptSilentItemHP()
 	}
 	if h.gameWorld != nil {
 		h.gameWorld.FlushWear(player.ServerID)
@@ -50,6 +59,10 @@ func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.
 		key, ok := inv.keyOfItem(item.ItemID)
 		if !ok {
 			continue
+		}
+		if len(data) == 4 {
+			// Catch up wear saved before the client identified itself.
+			inv.sendWear(sess, item.ItemID, item.RemainHP, p.MaxHP, true)
 		}
 		items = append(items, item)
 		keys = append(keys, key)

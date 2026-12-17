@@ -453,7 +453,7 @@ func TestIcetombKingScriptedReturns(t *testing.T) {
 	}{
 		{"west", icetombOpening, icetombReturnWest, icetombShieldWest, 12, 17},
 		{"east", icetombBetween, icetombReturnEast, icetombShieldEast, 12, 17},
-		{"template", icetombBetween, icetombReturnEast, icetombShieldEast, 10, 20},
+		{"template", icetombBetween, icetombReturnEast, icetombShieldEast, RunSpeed * speedBuff, 18},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, in, b := icetombRaidRig(t, 1)
@@ -465,7 +465,7 @@ func TestIcetombKingScriptedReturns(t *testing.T) {
 			}
 			if tc.name == "template" {
 				b.tmpl = &ClassTemplate{}
-				b.tmpl.RunSpeed = float64(tc.speed)
+				b.tmpl.RunSpeed = 10 // the SoW minimum governs both travel and deadline
 			}
 			b.Z += 20
 			w.SpatialIndex.Update(b.ServerID, b.X, b.SpawnZ, b.X, b.Z)
@@ -540,8 +540,8 @@ func TestIcetombKingRunAndControl(t *testing.T) {
 	shared.RunSpeed = 10
 	b.tmpl = shared
 	other := &NPC{Name: b.Name, tmpl: shared}
-	if b.chaseSpeed() != 10 || b.runSpeed() != 10 || other.chaseSpeed() != 10 || other.runSpeed() != 10 {
-		t.Fatal("the explicit template speed should apply without any pursuit multiplier")
+	if b.chaseSpeed() != RunSpeed*speedBuff || b.runSpeed() != RunSpeed*speedBuff || other.chaseSpeed() != 10 || other.runSpeed() != 10 {
+		t.Fatal("only the raid boss should have a SoW minimum on the shared template")
 	}
 
 	hp := b.HP

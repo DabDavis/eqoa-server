@@ -813,7 +813,7 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 	}
 	level := w.balanceLevelOf(pet)
 	for _, o := range append([]*NPC{t}, w.petAreaFoesLocked(pet, t, spell.Area, now)...) {
-		if o.shadowOf != nil && spell.Area.Centre != AreaNone {
+		if o.raidBossCombat() || (o.shadowOf != nil && spell.Area.Centre != AreaNone) {
 			continue
 		}
 		if balanced(o) {

@@ -60,10 +60,13 @@ var NPCChaseSpeed = RunSpeed
 // An explicit template speed applies equally to chases, retreats and resets.
 func (n *NPC) runPace(base float32) float32 {
 	if n.tmpl != nil && n.tmpl.RunSpeed > 0 {
-		return float32(n.tmpl.RunSpeed)
+		base = float32(n.tmpl.RunSpeed)
+	} else if n.icetombKing {
+		base = 12 // about 4.5% faster than Spirit of the Wolf
 	}
-	if n.icetombKing {
-		return 12 // about 4.5% faster than Spirit of the Wolf
+	if n.raidBossCombat() {
+		// Innate SoW cannot expire, be dispelled or break on an attack.
+		return max(base, RunSpeed*speedBuff)
 	}
 	return base
 }

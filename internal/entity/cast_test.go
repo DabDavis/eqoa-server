@@ -236,14 +236,111 @@ func TestCastDuringACastIsNotAnswered(t *testing.T) {
 	if c.w.StartCast(c.sess, strike(), c.npcO, c.at(600*time.Millisecond)) || len(c.sent()) != 0 {
 		t.Error("a cast 0.6 s into another was answered")
 	}
-	if c.w.StartCast(c.sess, strike(), c.npcO, c.at(2399*time.Millisecond)) || len(c.sent()) != 0 {
-		t.Error("a cast within cast time + 0.4 s was answered")
+	if c.w.StartCast(c.sess, strike(), c.npcO, c.at(1999*time.Millisecond)) || len(c.sent()) != 0 {
+		t.Error("a cast just before another finished was answered")
 	}
 	if c.w.StartCast(c.sess, minorHeal(), c.me, c.at(1999*time.Millisecond)) || len(c.sent()) != 0 {
 		t.Error("a cast within its own cast time was answered")
 	}
-	if !c.w.StartCast(c.sess, strike(), c.npcO, c.at(2500*time.Millisecond)) {
-		t.Error("another spell after the cast was refused")
+	if !c.w.StartCast(c.sess, strike(), c.npcO, c.at(2*time.Second)) {
+		t.Error("another spell at the end of the cast was refused")
+	}
+}
+
+// The shared minimum runs from the accepted start. The spell's own recast
+// still follows its cast time and the client sees that same lockout.
+func TestCastStartSpacing(t *testing.T) {
+	const ms = time.Millisecond
+	for _, tc := range []struct {
+		name                    string
+		cast, recast, next, own time.Duration
+	}{
+		{"instant", 0, 0, 400 * ms, 400 * ms},
+		{"short", 150 * ms, 0, 400 * ms, 400 * ms},
+		{"exact", 400 * ms, 0, 400 * ms, 400 * ms},
+		{"one second", time.Second, 0, time.Second, time.Second},
+		{"short with recast", 250 * ms, 200 * ms, 400 * ms, 450 * ms},
+		{"listed recast", time.Second, time.Second, time.Second, 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, same := range []bool{true, false} {
+				c := newCaster(t)
+				s := minorHeal()
+				s.CastTime, s.Recast = tc.cast, tc.recast
+				if !c.w.StartCast(c.sess, s, c.me, c.at(0)) {
+					t.Fatal("first cast refused")
+				}
+				msgs := c.sent()
+				if len(msgs) == 0 {
+					t.Fatal("missing cooldown message")
+				}
+				if got := cdLockout(t, msgs[0]); got != tc.own {
+					t.Fatalf("client lockout %v, want %v", got, tc.own)
+				}
+				next, at := s, tc.own
+				if !same {
+					next.SpellID++
+					next.DisplayIndex++
+					at = tc.next
+				}
+				power := c.p.Power
+				c.tick(at - ms)
+				if c.w.StartCast(c.sess, next, c.me, c.at(at-ms)) || c.p.Power != power {
+					t.Fatalf("same spell %v, started or charged at %v", same, at-ms)
+				}
+				if !c.w.StartCast(c.sess, next, c.me, c.at(at)) {
+					t.Fatalf("same spell %v, refused at %v", same, at)
+				}
+			}
+		})
+	}
+}
+
+// Repeating an item cast has no spell lockout to enforce the minimum.
+func TestCastSpacingWithoutAbilityLockout(t *testing.T) {
+	c := newCaster(t)
+	s := minorHeal()
+	s.ItemCast, s.CastTime, s.Recast = true, 0, 0
+	if !c.w.StartCast(c.sess, s, c.me, c.at(0)) || len(c.p.Lockouts) != 0 {
+		t.Fatal("expected a cast without an ability lockout")
+	}
+	if c.w.StartCast(c.sess, s, c.me, c.at(399*time.Millisecond)) {
+		t.Fatal("item cast repeated early")
+	}
+	if !c.w.StartCast(c.sess, s, c.me, c.at(400*time.Millisecond)) {
+		t.Fatal("item cast refused at 400 ms")
+	}
+}
+
+// An instant heal can land on the very next tick. That must not let a
+// sequence of different instant abilities through the shared minimum.
+func TestCastSpacingAfterInstantLanding(t *testing.T) {
+	c := newCaster(t)
+	c.p.HP = 100
+	s := minorHeal()
+	s.CastTime, s.Recast = 0, 5*time.Second
+	s.Def = ParseSpellText("Target, Increase Hitpoints by 1")
+	for i := 0; i < 3; i++ {
+		start := time.Duration(i) * 400 * time.Millisecond
+		if !c.w.StartCast(c.sess, s, c.me, c.at(start)) {
+			t.Fatalf("instant %d refused at %v", i, start)
+		}
+		hp, power := c.p.HP, c.p.Power
+		c.tick(start + time.Millisecond)
+		if c.p.HP <= hp || c.p.Casting != nil {
+			t.Fatal("instant heal did not finish on its first tick")
+		}
+		s.SpellID++
+		s.DisplayIndex++
+		for _, d := range []time.Duration{time.Millisecond, 399 * time.Millisecond} {
+			now := c.at(start + d)
+			if !c.w.TravelBusy(c.sess, now) {
+				t.Errorf("travel free after %v", d)
+			}
+			if c.w.StartCast(c.sess, s, c.me, now) || c.p.Power != power {
+				t.Fatalf("instant %d left another cast free after %v", i, d)
+			}
+		}
 	}
 }
 
@@ -253,8 +350,7 @@ func TestCastDuringACastIsNotAnswered(t *testing.T) {
 // player's own 0x00B1 at itself, cast 0, the lockout cloud 0x9EC7854A, in
 // those bytes with this player's id; then nothing for 1.2 s, then answered
 // again; nothing taken, nothing begun, until the lockout is over. The
-// controls: a send within the cast time gets nothing; another spell in the
-// 0.4 s after the cast gets nothing.
+// controls: sends within the cast time get nothing.
 func TestCastIntoItsRecoveryIsAnswered(t *testing.T) {
 	c := newCaster(t)
 	rock := minorHeal()
@@ -267,8 +363,8 @@ func TestCastIntoItsRecoveryIsAnswered(t *testing.T) {
 	if c.w.StartCast(c.sess, rock, c.me, c.at(3500*time.Millisecond)) || len(c.sent()) != 0 {
 		t.Error("a send within its cast time was answered")
 	}
-	if c.w.StartCast(c.sess, strike(), c.npcO, c.at(4100*time.Millisecond)) || len(c.sent()) != 0 {
-		t.Error("another spell 0.1 s after the cast was answered")
+	if c.w.StartCast(c.sess, strike(), c.npcO, c.at(3900*time.Millisecond)) || len(c.sent()) != 0 {
+		t.Error("another spell 0.1 s before the cast ended was answered")
 	}
 	// 4.1 s in, 2.9 s of the 7 left: the live game's line with the time left
 	// rounded up (Heirloom petitions 2763/2764; none in it from board 686 to them)

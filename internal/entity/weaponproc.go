@@ -201,6 +201,11 @@ type WeaponProc struct {
 	// stats in its fights (pet.go's creatureMods)
 	DebuffStat Stat
 	DebuffBy   int
+	// GuardName, GuardLevel, GuardHits and GuardHitFrom to GuardHitTo are a ProcGuardian's own
+	// helper, Body its body (gust.go's guard): none said, the Gust's. Damage is its first
+	// strike, a nuke, 0 none (the Spear of the White Howler's wolf only bites).
+	GuardName                                       string
+	GuardLevel, GuardHits, GuardHitFrom, GuardHitTo int
 }
 
 // rootFor is how long its root holds.
@@ -341,6 +346,13 @@ var weaponProcsByName = map[string]WeaponProc{
 	"ultimate windblade": {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
 	"ultimate windmace":  {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
 	"ultimate rod":       {Kind: ProcGuardian, Damage: GustNuke, Chance: 2},
+	// the Excavations of Snowblind's tank reward (Heirloom petition 4809; the owner,
+	// 2026-12-17: "yes build the spear's wolf pet proc"): EQOA-Data's guide, "Level 50
+	// seconday spear, casts a level 40 The Howler white wolf pet that dies when he procs".
+	// The Howler comes as the Gust does (gust.go), in the arctic wolf's white body, and
+	// bites six times, then dies. Its chance and bites are ours.
+	"spear of the white howler": {Kind: ProcGuardian, Chance: 3, GuardName: "The Howler", Body: HowlerBody,
+		GuardLevel: 40, GuardHits: 6, GuardHitFrom: 40, GuardHitTo: 120},
 	// the file's doc. The body is the pixies' of the disc (CHAR.ESF 0x94BA77CD,
 	// the NPCs "pixie" and "pixie nettle"), the icon Faerie Form's. Its form's
 	// proc and stat are QuestMasters' list of procing items (2006, the owner's
@@ -641,7 +653,15 @@ func (wp WeaponProc) String() string {
 	case ProcDebuff:
 		s = fmt.Sprintf("-%d %s for %.0f s", wp.DebuffBy, procStatWord(wp.DebuffStat), wp.debuffFor().Seconds())
 	case ProcGuardian:
-		s = fmt.Sprintf("Gust, a level %d air elemental: a %d nuke, then %d hits of %d-%d", GustLevel, wp.Damage, gustHits, GustHitFrom, GustHitTo)
+		g := wp.guard()
+		if wp.GuardName == "" {
+			s = fmt.Sprintf("Gust, a level %d air elemental: a %d nuke, then %d hits of %d-%d", g.level, wp.Damage, g.hits, g.from, g.to)
+		} else {
+			s = fmt.Sprintf("%s, a level %d guardian: %d hits of %d-%d", g.name, g.level, g.hits, g.from, g.to)
+			if wp.Damage > 0 {
+				s = fmt.Sprintf("%s, a level %d guardian: a %d nuke, then %d hits of %d-%d", g.name, g.level, wp.Damage, g.hits, g.from, g.to)
+			}
+		}
 	default:
 		s = figure
 	}

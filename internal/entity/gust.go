@@ -36,7 +36,32 @@ const (
 	gustEvery          = 1500 * time.Millisecond
 	GustBody    uint32 = 3055564833 // the air elemental's (the NPC "Air Elemental")
 	gustName           = "Gust"
+	// HowlerBody is the arctic wolf's white body (the NPCs "arctic wolf", "arctic wolf cub"),
+	// the Spear of the White Howler's The Howler (weaponProcsByName)
+	HowlerBody uint32 = 4064235900
 )
+
+// guardDef is a guardian's name, body, level and hits: its weapon's own (WeaponProc.GuardName),
+// else the Gust's.
+type guardDef struct {
+	name                  string
+	body                  uint32
+	level, hits, from, to int
+}
+
+func (wp *WeaponProc) guard() guardDef {
+	if wp.GuardName == "" {
+		return guardDef{gustName, GustBody, GustLevel, gustHits, GustHitFrom, GustHitTo}
+	}
+	g := guardDef{wp.GuardName, wp.Body, wp.GuardLevel, wp.GuardHits, wp.GuardHitFrom, wp.GuardHitTo}
+	if g.body == 0 {
+		g.body = GustBody
+	}
+	if g.to < g.from {
+		g.to = g.from
+	}
+	return g
+}
 
 // gustState is a wielder's Gust out: its NPC, the creature it strikes, the hits left and
 // when the next lands.
@@ -46,6 +71,9 @@ type gustState struct {
 	target EntityID
 	left   int
 	next   time.Time
+	// name, from and to are its own name and hits (guardDef)
+	name     string
+	from, to int
 }
 
 // guardianProcLocked calls the wielder's Gust on npc (the file's doc), unless one is out.
@@ -54,8 +82,9 @@ func (w *World) guardianProcLocked(sess *session.Session, p *Player, wp *WeaponP
 	if w.gusts[p.ServerID] != nil {
 		return false
 	}
+	gd := wp.guard()
 	id := w.allocFreeIDLocked()
-	n := &NPC{ServerID: id, Name: gustName, World: npc.World, Level: GustLevel, ModelID: int64(GustBody), Size: 1,
+	n := &NPC{ServerID: id, Name: gd.name, World: npc.World, Level: gd.level, ModelID: int64(gd.body), Size: 1,
 		NPCType: 0x80, Faction: FactionFriendly, Temporary: true, RespawnTime: petCorpseTime, CorpseDecay: petCorpseTime,
 		MaxHP: 1000, HP: 1000, Race: "0"}
 	// beside the creature, on the wielder's side of it
@@ -73,15 +102,19 @@ func (w *World) guardianProcLocked(sess *session.Session, p *Player, wp *WeaponP
 	if w.gusts == nil {
 		w.gusts = make(map[EntityID]*gustState)
 	}
-	g := &gustState{owner: p, npc: n, target: npc.ServerID, left: gustHits, next: now.Add(gustEvery)}
+	g := &gustState{owner: p, npc: n, target: npc.ServerID, left: gd.hits, next: now.Add(gustEvery), name: gd.name, from: gd.from, to: gd.to}
 	w.gusts[p.ServerID] = g
 	nuke := wp.Damage
+	if nuke <= 0 { // no first strike: it only hits (the Howler's bites)
+		log.Printf("Proc: %s's %q calls %s (id %d) on %s", p.Name, wp.Item, gd.name, id, npc.Name)
+		return false
+	}
 	if npc.Dummy == NotDummy && procIntn(100) < npcSpellResistPct(p.Level, npc, wp.Resist, now) {
-		nuke = GustHitFrom
-		log.Printf("Proc: %s's %q: its Gust's nuke resisted by %s: %d", p.Name, wp.Item, npc.Name, nuke)
+		nuke = gd.from
+		log.Printf("Proc: %s's %q: its %s's nuke resisted by %s: %d", p.Name, wp.Item, gd.name, npc.Name, nuke)
 	}
 	w.broadcastNPCCastLocked(n, npc.ServerID, 0, wp.FX)
-	log.Printf("Proc: %s's %q calls Gust (id %d) on %s: its nuke %d", p.Name, wp.Item, id, npc.Name, nuke)
+	log.Printf("Proc: %s's %q calls %s (id %d) on %s: its nuke %d", p.Name, wp.Item, gd.name, id, npc.Name, nuke)
 	killed := w.spellHitLocked(p, sess, npc, nuke, numberProc)
 	if killed || npc.Dead {
 		w.gustGoLocked(p.ServerID, g)
@@ -115,10 +148,10 @@ func (w *World) gustSystem(now time.Time) {
 		}
 		g.left--
 		g.next = now.Add(gustEvery)
-		n := GustHitFrom + procIntn(GustHitTo-GustHitFrom+1)
+		n := g.from + procIntn(g.to-g.from+1)
 		g.npc.Facing = headingTo(t.X-g.npc.X, t.Z-g.npc.Z)
 		w.broadcastNPCCastLocked(g.npc, t.ServerID, 0, fxDamage)
-		log.Printf("Proc: %s's Gust hits %s for %d (%d left)", p.Name, t.Name, n, g.left)
+		log.Printf("Proc: %s's %s hits %s for %d (%d left)", p.Name, g.name, t.Name, n, g.left)
 		killed := w.spellHitLocked(p, w.findSessionByEntityIDLocked(id), t, n, numberProc)
 		if killed || t.Dead || g.left <= 0 {
 			w.gustGoLocked(id, g)

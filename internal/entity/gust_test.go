@@ -76,3 +76,59 @@ func TestTheGustComesNukesHitsFourTimesAndGoes(t *testing.T) {
 		t.Error("the control: its creature dead, the Gust stays")
 	}
 }
+
+// Heirloom petition 4809 (the owner, 2026-12-17: "yes build the spear's wolf pet proc"): the
+// Spear of the White Howler's proc calls The Howler, a level 40 white wolf, beside the
+// creature: no nuke, six bites of 40-120 a gustEvery apart, its wielder's figures, then it
+// goes. The controls: the Windblade's Gust keeps its own name, body and nuke; over the
+// chance nothing comes.
+func TestTheHowlerComesBitesSixTimesAndGoes(t *testing.T) {
+	wp, ok := WeaponProcOf(767604, "Spear of the White Howler", "")
+	if !ok || wp.Kind != ProcGuardian || wp.Chance != 3 || wp.Damage != 0 {
+		t.Fatalf("its proc: %+v", wp)
+	}
+	if s := wp.String(); s != "The Howler, a level 40 guardian: 6 hits of 40-120 at 3% a hit" {
+		t.Errorf("#stats: %q", s)
+	}
+	if g, _ := WeaponProcOf(9002, "Ultimate Windblade", ""); g.guard().name != "Gust" || g.guard().body != GustBody {
+		t.Errorf("the control: the Windblade's guardian %+v", g.guard())
+	}
+	r := weaponRig(t, "Spear of the White Howler", "")
+	r.npc.HP, r.npc.MaxHP = 100000, 100000
+	defer func(f func(int) int) { procIntn = f }(procIntn)
+	procIntn = dice(99, 99) // over the chance
+	r.hit()
+	if len(r.w.gusts) != 0 {
+		t.Fatal("over the chance: The Howler came")
+	}
+	figures(r.fsess)
+	procIntn = dice(0, 99) // under the chance; each bite 40 + 80 = 120
+	r.hit()
+	g := r.w.gusts[r.friend.ServerID]
+	if g == nil || g.npc.Name != "The Howler" || g.npc.ModelID != int64(HowlerBody) || g.npc.Level != 40 {
+		t.Fatalf("no Howler out: %+v", g)
+	}
+	if f := figures(r.fsess); len(f) != 1 {
+		t.Fatalf("the melee alone, no nuke: %v", f)
+	}
+	first := g.npc.ServerID
+	now := time.Now()
+	bites := 0
+	for i := 1; i <= 9; i++ {
+		r.w.mu.Lock()
+		r.w.gustSystem(now.Add(time.Duration(i) * gustEvery))
+		r.w.mu.Unlock()
+		for _, f := range figures(r.fsess) {
+			if -f < 40 || -f > 120 {
+				t.Errorf("a bite of %d", -f)
+			}
+			bites++
+		}
+	}
+	if bites != 6 {
+		t.Errorf("%d bites, want 6", bites)
+	}
+	if len(r.w.gusts) != 0 || r.w.NPCs[first] != nil {
+		t.Error("The Howler stays after its last bite")
+	}
+}

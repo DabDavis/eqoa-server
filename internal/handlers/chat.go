@@ -859,7 +859,7 @@ func (h *ChatHandler) say(sess *session.Session, player *entity.Player, message 
 	line := message.wrap(player.Name+": ", "").made()
 	hear := h.inSayRange(sess, player)
 	for _, l := range hear {
-		shown := lineFor(l.p, line.text)
+		shown := lineFor(l.p, line.forSession(l.s))
 		relayTo(l.s, protocol.OpcodeClientMessage, clientMessagePayload(shown), line, shown, wideLineMost)
 	}
 	log.Printf("SayChat: %q to %d players", line.text, len(hear))
@@ -886,7 +886,7 @@ func (h *ChatHandler) broadcastShout(name string, message chatText, sess *sessio
 	self := false
 	sessions := playerSessions(h.gameWorld)
 	to := func(s *session.Session, p *entity.Player) {
-		shown := shoutLineFor(p, line.text)
+		shown := shoutLineFor(p, line.forSession(s))
 		relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, 0x3F, 0xFF, 0x3F), line, shown, wideLineMost)
 		n++
 	}
@@ -935,7 +935,7 @@ func (h *ChatHandler) groupChat(sess *session.Session, player *entity.Player, me
 	sessions := playerSessions(h.gameWorld)
 	for _, m := range members {
 		if s := sessions[m.ServerID]; s != nil {
-			shown := lineFor(m, line.text)
+			shown := lineFor(m, line.forSession(s))
 			if raid {
 				relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, rgb[0], rgb[1], rgb[2]), line, shown, wideLineMost)
 			} else {
@@ -1018,7 +1018,7 @@ func routeGuildChat(gw *entity.World, sess *session.Session, player *entity.Play
 		}
 	})
 	for _, m := range to {
-		shown := lineFor(m.p, line.text)
+		shown := lineFor(m.p, line.forSession(m.s))
 		relayTo(m.s, protocol.OpcodeGuildInfo, entity.BuildGuildChat(0, shown), line, shown, guildLineMost)
 	}
 	log.Printf("GuildChat: %q to %d members", line.text, len(to))
@@ -1097,7 +1097,7 @@ func (h *ChatHandler) receiveTell(sess *session.Session, to *entity.Player, send
 
 // tellLine is one of a tell's or a whisper's lines to p, in the tells' colour.
 func (h *ChatHandler) tellLine(s *session.Session, p *entity.Player, line chatText) {
-	shown := lineFor(p, line.text)
+	shown := lineFor(p, line.forSession(s))
 	relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, tellR, tellG, tellB), line, shown, wideLineMost)
 }
 

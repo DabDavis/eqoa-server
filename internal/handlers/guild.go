@@ -171,8 +171,10 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	if line = line.clean(chatLineMost); line.text == "" {
 		return
 	}
-	if h.portal.TakeName(sess, p, line.text) || h.mercs.TakeTeamName(sess, p, line.text) ||
-		h.memories.TakeLine(sess, p, line.text) {
+	// Non-chat prompts still accept only the console alphabet.
+	answer := consoleLine(line.text, chatLineMost)
+	if h.portal.TakeName(sess, p, answer) || h.mercs.TakeTeamName(sess, p, answer) ||
+		h.memories.TakeLine(sess, p, answer) {
 		return
 	}
 	g := h.gameWorld.GuildOf(p)
@@ -185,13 +187,22 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	}
 	line = line.wrap(p.Name+": ", "").made()
 	payload := entity.BuildGuildChat(0, line.text)
-	if len(line.links) == 0 {
+	if len(line.links) == 0 && line.ps2 == "" {
 		h.broadcast(g, nil, payload)
 		return
 	}
+	var fallback []byte
+	if line.ps2 != "" {
+		fallback = entity.BuildGuildChat(0, line.ps2)
+	}
 	for _, m := range h.gameWorld.GuildMembers(g.ID) {
 		if s := h.gameWorld.FindSessionByEntityID(m.ServerID); s != nil {
-			relayTo(s, protocol.OpcodeGuildInfo, payload, line, line.text, guildLineMost)
+			shown := line.forSession(s)
+			data := payload
+			if shown != line.text {
+				data = fallback
+			}
+			relayTo(s, protocol.OpcodeGuildInfo, data, line, shown, guildLineMost)
 		}
 	}
 }

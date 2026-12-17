@@ -142,6 +142,7 @@ func (w *World) OnCorpseGone(fn CorpseGoneFunc) {
 // respawn time and wander radius, its balance, its class template and
 // whether it stands out of the world. Must be called with the lock held.
 func (w *World) applyNPCSettingsLocked(npc *NPC) {
+	npc.setHuntRhinoLevel(0)
 	npc.RespawnTime, npc.RespawnMax = w.respawnWindowLocked(npc.ServerID)
 	npc.RoamRadius = w.roamRadius
 	w.applyBalanceLocked(npc)  // its hit points (balance.go)
@@ -379,6 +380,9 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 		w.campRekindLocked(npc, time.Now())
 		// a placeholder pops its rare, or is itself again (npcrare.go)
 		w.rareRekindLocked(npc, time.Now())
+		if npc.setHuntRhinoLevel(0) {
+			w.applyBalanceLocked(npc)
+		}
 		// and what it carries of its row's weapons and shield this life (heldgear.go),
 		// and over that what its spawn's loot holds, out of view until it is rolled
 		// (spawnlook.go)

@@ -213,6 +213,10 @@ func simMeleeHands(main *database.ItemPatternRecord, two bool, off *database.Ite
 		add(off)
 		h.Worn[offSlot] = true
 		h.off, h.offSlot = off, offSlot
+		if offSlot == 15 {
+			h.Gear.OffArmed, h.Gear.OffType = true, off.AttackType
+			h.Gear.OffDamage, h.Gear.OffCond = off.WeaponDamage, 1
+		}
 		if offSlot == 15 || offSlot == 20 {
 			h.Secondary = byte(off.AttackType)
 		}
@@ -390,6 +394,7 @@ func (g Gear) with(h Gear) Gear {
 	out.PR, out.DR, out.FR, out.CR, out.LR, out.AR = g.PR+h.PR, g.DR+h.DR, g.FR+h.FR, g.CR+h.CR, g.LR+h.LR, g.AR+h.AR
 	out.WeaponDamage, out.WeaponCond, out.WeaponTwoHanded = h.WeaponDamage, h.WeaponCond, h.WeaponTwoHanded
 	out.WeaponSlot, out.WeaponType, out.BareHands = h.WeaponSlot, h.WeaponType, h.BareHands
+	out.OffArmed, out.OffType, out.OffDamage, out.OffCond = h.OffArmed, h.OffType, h.OffDamage, h.OffCond
 	return out
 }
 

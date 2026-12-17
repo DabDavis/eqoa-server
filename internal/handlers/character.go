@@ -1753,6 +1753,7 @@ func wornGear(items []database.CharInventoryEntry) entity.Gear {
 	}
 	if off != nil {
 		g.OffArmed, g.OffType, g.OffItem = true, off.Pattern.AttackType, off.ItemID
+		g.OffDamage = off.Pattern.WeaponDamage
 		procName, procDesc := off.Pattern.ProcSource()
 		if wp, ok := entity.WeaponProcOf(off.Pattern.PatternID, procName, procDesc); ok {
 			g.OffProc = &wp

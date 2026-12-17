@@ -447,17 +447,19 @@ func TestRakishCountsOnEachHandsWeapon(t *testing.T) {
 		{"1HS + 1HP", slash, pierce, false, [4]bool{false, true, false, true}},
 		{"1HP + 1HP", pierce, pierce, false, [4]bool{true, true, true, true}},
 		{"1HS alone", slash, 0, false, [4]bool{}},
-		{"1HP alone", pierce, 0, false, [4]bool{true, true, true, true}},
+		{"1HP alone", pierce, 0, false, [4]bool{true, false, true, false}},
 		{"1HP + 1HS", pierce, slash, false, [4]bool{true, false, true, false}},
 		{"2HS", slash2, 0, true, [4]bool{}},
 	} {
 		p := &Player{Class: 6 /* rogue */, Level: 50, Str: 300, Dex: 300, PrimaryType: byte(tc.main)}
+		p.Swing = SwingFor(p.Class, p.Level, [21]bool{14: !tc.two, 15: tc.off != 0, 16: tc.two}, true, tc.main, 0)
 		p.Gear.WeaponDamage, p.Gear.WeaponCond, p.Gear.WeaponSlot, p.Gear.WeaponType = 300, 1, 14, tc.main
 		if tc.two {
 			p.Gear.WeaponSlot, p.Gear.WeaponTwoHanded = 16, true
 		}
 		if tc.off != 0 {
 			p.Gear.OffArmed, p.Gear.OffType, p.SecondaryType = true, tc.off, byte(tc.off)
+			p.Gear.OffDamage, p.Gear.OffCond = 300, 1
 		}
 		fixed := func(int) int { return 0 }
 		for i, counted := range tc.want {

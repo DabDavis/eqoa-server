@@ -282,6 +282,8 @@ type Session struct {
 	// how to report a bug went out. boonNotice: the line on where the towns'
 	// boon is went out (handlers/boon.go).
 	bugReports bool
+	// silentItemHP: the client understands Repair All's quiet 0x0060 suffix.
+	silentItemHP bool
 	// og: the session's character is an [OG] one on a shard with
 	// world.og_accounts (handlers/ogaccount.go): the game's own UI for it
 	og bool
@@ -487,6 +489,19 @@ func (s *Session) SetBugReports(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.bugReports = on
+}
+
+// AcceptSilentItemHP records support for quiet condition updates for this connection.
+func (s *Session) AcceptSilentItemHP() {
+	s.mu.Lock()
+	s.silentItemHP = true
+	s.mu.Unlock()
+}
+
+func (s *Session) SilentItemHP() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.silentItemHP
 }
 
 // SetAckMasks marks the session's client as one of ours (it answered the bug

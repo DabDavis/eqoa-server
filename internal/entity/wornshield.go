@@ -45,7 +45,7 @@ import (
 //     amount on each creature already fighting the wearer;
 //   - a heal by a stat's percent (the Anointed's 15 + 10% of CHA, at most 75)
 //     takes the stat as the client shows it (StatNow: within its cap, 400 at
-//     level 46 and up, more with the cap masteries); one in a line (the
+//     level 50 and up, more with the cap masteries); one in a line (the
 //     Seraphic Planar's, the user's choice: 75 at none of its INT to 120 at
 //     the wearer's INT cap, its damage the same; 225 until the user's "the
 //     damage/heal shield should scale to 120 damage", 2026-11-08) goes from

@@ -21,7 +21,7 @@ import (
 // every character counted the general ranks as held: 550 at 60), and a cap
 // raise of one stat leaves the others.
 func TestStatCapsAreSOEsAndTheMasteriesBought(t *testing.T) {
-	for _, c := range []struct{ level, base int }{{1, 350}, {10, 350}, {45, 350}, {46, 400}, {60, 400}} {
+	for _, c := range []struct{ level, base int }{{1, 350}, {10, 350}, {45, 350}, {46, 350}, {49, 350}, {50, 400}, {60, 400}} {
 		if got := StatCapBase(c.level); got != c.base {
 			t.Errorf("level %d: base cap %d, want %d", c.level, got, c.base)
 		}
@@ -356,14 +356,14 @@ func TestGrantCMFollowsJibsExamples(t *testing.T) {
 // A kill's experience with a share set: CLIENT is told the points as its
 // Recv03 reads them (0x1402, 3, unspent, spent: it announces "You have
 // earned N mastery points."), the level the rest (0x0020), and a level
-// that moves the stat cap the new cap (0x001C, 400 at 46). The control: no
+// that moves the stat cap the new cap (0x001C, 400 at 50). The control: no
 // share, no 0x1402.
 func TestAKillMakesMasteryPointsAndTellsTheCap(t *testing.T) {
 	w := NewWorld()
 	mgr := session.NewManager()
 	w.SessionManager = mgr
 	s := mgr.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 7), Port: 7101}, 1, 1, 1, 2, true)
-	p := &Player{ServerID: 1001, Name: "Mastery", Level: 45, XPInLevel: CharXPDict[45] - 100}
+	p := &Player{ServerID: 1001, Name: "Mastery", Level: 49, XPInLevel: CharXPDict[49] - 100}
 	w.Players[p.ServerID] = p
 	s.SetECSEntity(p)
 	s.SetCharacterInWorld(true)
@@ -373,8 +373,8 @@ func TestAKillMakesMasteryPointsAndTellsTheCap(t *testing.T) {
 	if p.Mastery.Points != 1 || p.Mastery.XP != 1000 {
 		t.Fatalf("mastery %+v, want a point and 1000 toward the next", p.Mastery)
 	}
-	if p.Level != 46 {
-		t.Fatalf("level %d, want 46 (2000 of the 4000 to the level)", p.Level)
+	if p.Level != 50 {
+		t.Fatalf("level %d, want 50 (2000 of the 4000 to the level)", p.Level)
 	}
 	var points, statCap []byte
 	for _, m := range s.Queue().PeekPending() {
@@ -390,7 +390,7 @@ func TestAKillMakesMasteryPointsAndTellsTheCap(t *testing.T) {
 		t.Errorf("0x1402: % x, want 03, unspent 1, spent 0", points)
 	}
 	if len(statCap) != 4 || binary.LittleEndian.Uint32(statCap) != 400 {
-		t.Errorf("0x001C: % x, want 400 (level 46)", statCap)
+		t.Errorf("0x001C: % x, want 400 (level 50)", statCap)
 	}
 
 	s.Queue().GetPending()

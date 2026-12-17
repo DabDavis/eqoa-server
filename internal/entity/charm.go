@@ -688,6 +688,10 @@ func (w *World) LoadCharmRules(db *database.SQLiteDB) (int, error) {
 // charmRuleLocked is the creature's npccharm row, by its name. Must be called
 // with the lock held.
 func (w *World) charmRuleLocked(npc *NPC) (database.CharmRule, bool) {
+	if npc.huntRhinoImmune() {
+		// Refuse at selection and resist even a cast already in flight.
+		return database.CharmRule{Charmable: false, ResistPct: 100}, true
+	}
 	r, ok := w.charmRules[database.NPCClassKey(npc.Name)]
 	return r, ok
 }

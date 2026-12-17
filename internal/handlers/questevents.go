@@ -442,7 +442,7 @@ func (q *QuestEngine) giveItemsLocked(sess *session.Session, p *entity.Player, i
 	return lines
 }
 
-// notHeldLocked is items less what the player's inventory holds of each (a give event's
+// notHeldLocked is items less what the player's inventory and bank hold of each (a give event's
 // unless_held): the tradeskill tutorials give their kit each time they are taken, and giving one
 // up to take it again left one character 4 hammers and 4 recipes (board #204), while a used
 // emblem, sold by no merchant, must still come back.
@@ -450,6 +450,16 @@ func (q *QuestEngine) notHeldLocked(p *entity.Player, items []database.ItemCount
 	have := map[int]int{}
 	for _, r := range q.heldItems(p) {
 		have[r.Pattern.PatternID] += r.StackLeft
+	}
+	if q.inv != nil && len(items) > 0 {
+		// what is put away in the bank is held too
+		banked, err := q.inv.GetBankItems(p.CharServerID)
+		if err != nil {
+			log.Printf("Quests: %s's bank: %v", p.Name, err)
+		}
+		for _, r := range banked {
+			have[r.Pattern.PatternID] += r.StackLeft
+		}
 	}
 	var out []database.ItemCount
 	for _, it := range items {

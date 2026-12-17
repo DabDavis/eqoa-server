@@ -21,6 +21,13 @@ func TestStuckSendsHomeOnceInAWhile(t *testing.T) {
 	if why := c.w.Stuck(c.sess, c.at(time.Minute)); !strings.Contains(why, "9 minutes") || len(sent) != 1 {
 		t.Errorf("a minute on: %q, gates %v", why, sent)
 	}
+	// kept by character, not by its login's Player: a new login does not clear it
+	c.w.mu.Lock()
+	wait := c.w.stuckNext[c.p.ServerID]
+	c.w.mu.Unlock()
+	if !wait.Equal(c.at(StuckEvery)) {
+		t.Errorf("the wait is kept to %v by character, want %v", wait, c.at(StuckEvery))
+	}
 	later := c.at(StuckEvery + time.Second)
 	c.npc.Threats = map[EntityID]int64{c.p.ServerID: 5}
 	if why := c.w.Stuck(c.sess, later); why != stuckLineFight || len(sent) != 1 {

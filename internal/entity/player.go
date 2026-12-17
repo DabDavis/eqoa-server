@@ -630,8 +630,6 @@ type Player struct {
 	priceDeath bool
 	// ArmorBody is its race's body for the armour on its chest, 0 its own (armorbody.go)
 	ArmorBody uint32
-	// stuckNext is when /stuck may be used again (stuck.go)
-	stuckNext time.Time
 	// skyFallSince is when it began to be lost under the Plane of Sky's
 	// islands (skyfall.go), zero when it is not
 	skyFallSince time.Time

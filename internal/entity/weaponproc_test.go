@@ -111,13 +111,15 @@ func weaponRig(t *testing.T, name, desc string) *procRig {
 	return r
 }
 
+// hit is one of the friend's hits, its procs first as its round rolls them.
 func (r *procRig) hit() bool {
 	r.w.mu.Lock()
 	defer r.w.mu.Unlock()
-	return r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+	return r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF) // its procs first (roundprocs.go)
 }
 
-// A Selo's Jeweled Rapier's hit procs its 140 after the melee's figure; over
+// A Selo's Jeweled Rapier's hit procs its 140 before the melee's figure (its round's
+// start rolls it: roundprocs.go); over
 // the chance, or resisted, it does not, and the control, the same hit with
 // no weapon proc, is the melee alone.
 func TestAWeaponProcLands(t *testing.T) {
@@ -129,7 +131,7 @@ func TestAWeaponProcLands(t *testing.T) {
 		t.Fatal("killed")
 	}
 	f := figures(r.fsess)
-	if len(f) != 2 || f[1] != -140 || hp-r.npc.HP != -f[0]+140 {
+	if len(f) != 2 || f[0] != -140 || hp-r.npc.HP != -f[1]+140 {
 		t.Errorf("figures %v, the creature lost %d", f, hp-r.npc.HP)
 	}
 	procIntn = dice(99, 99) // over the chance
@@ -139,8 +141,8 @@ func TestAWeaponProcLands(t *testing.T) {
 	}
 	procIntn = dice(0, 0) // resisted: the least it does, never nothing
 	r.hit()
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -140 {
-		t.Errorf("resisted: figures %v, want the melee and 140", f)
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -140 {
+		t.Errorf("resisted: figures %v, want 140 and the melee", f)
 	}
 	r.friend.Gear.MainProc = nil
 	procIntn = dice(0, 99)
@@ -159,7 +161,7 @@ func TestAWeaponTapHeals(t *testing.T) {
 	before := r.npc.HP
 	r.hit()
 	f := figures(r.fsess)
-	if len(f) != 3 || f[1] != -25 || f[2] != 25 || r.friend.HP != 525 || before-r.npc.HP != -f[0]+25 {
+	if len(f) != 3 || f[0] != -25 || f[1] != 25 || r.friend.HP != 525 || before-r.npc.HP != -f[2]+25 { // the tap first (roundprocs.go)
 		t.Errorf("figures %v, the friend at %d, the creature lost %d", f, r.friend.HP, before-r.npc.HP)
 	}
 }
@@ -276,7 +278,7 @@ func TestAWeaponProcsOwnChanceHoldsAtAnyDEX(t *testing.T) {
 	r.npc.HP, r.npc.MaxHP = 50000, 50000
 	procIntn = dice(9, 99)
 	r.hit()
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -2000 {
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -2000 {
 		t.Errorf("a roll of 9: figures %v, want the hit and -2000", f)
 	}
 	procIntn = dice(10, 99)
@@ -293,7 +295,7 @@ func TestAWeaponProcsOwnChanceHoldsAtAnyDEX(t *testing.T) {
 	c.npc.HP, c.npc.MaxHP = 50000, 50000
 	procIntn = dice(10, 99)
 	c.hit()
-	if f := figures(c.fsess); len(f) != 2 || f[1] != -2000 {
+	if f := figures(c.fsess); len(f) != 2 || f[0] != -2000 {
 		t.Errorf("the control, no chance in its words, a roll of 10: figures %v", f)
 	}
 	if w := weaponProcWords(c.friend); !strings.Contains(w, "a hit of its hand (DEX ") {
@@ -326,7 +328,7 @@ func TestAWeaponProcGoesByDEXNotINT(t *testing.T) {
 	r.npc.HP, r.npc.MaxHP = 50000, 50000
 	procIntn = dice(pct-1, 99)
 	r.hit()
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -2000 {
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -2000 {
 		t.Errorf("a roll of %d under DEX's %d%%: figures %v, want the hit and -2000", pct-1, pct, f)
 	}
 	procIntn = dice(pct, 99)

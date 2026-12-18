@@ -347,8 +347,9 @@ func rollHitFX(h procRoll) uint32 {
 	return fxShieldHit
 }
 
-// playerProcsLocked runs a player's procs after one of its melee hits on a
-// creature still standing. It reports a kill.
+// playerProcsLocked runs the procs of one of a player's melee hits on a
+// creature still standing, p.RoundHits the hit's number in its round; its
+// round rolls every hit's at its start (roundProcsLocked). It reports a kill.
 func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, now time.Time) bool {
 	beginProcHit() // a together proc rolls once for this hit (procTogether)
 	undead := func() bool { return w.undeadLocked(npc) }

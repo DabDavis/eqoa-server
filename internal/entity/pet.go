@@ -1372,6 +1372,10 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 		}
 		w.broadcastNPCSwingLocked(pet, t.ServerID, uint32(delay/time.Millisecond), fx)
 		ps.rounds++
+		// every hit's procs as the round begins, before its hits (roundprocs.go)
+		if w.petRoundProcsLocked(ps, t, len(hits), now) {
+			return
+		}
 		w.petSpecialAfterSwingLocked(ps, now)
 		if ps.taunts && ps.rounds%petTauntEvery == 0 && w.petTauntLocked(ps, t, now) {
 			return
@@ -1426,8 +1430,9 @@ func (w *World) showPetTauntLocked(pet *NPC, target EntityID) {
 	w.broadcastNPCSwingLocked(pet, target, 0, petTauntFX)
 }
 
-// petHitLocked is one of the pet's hits on its target, then its template's
-// proc (pettemplate.go) and its effects' procs (proc.go). It reports a kill.
+// petHitLocked is one of the pet's hits on its target; its template's proc
+// (pettemplate.go) and its effects' procs (proc.go) are its round's, rolled at
+// the round's start (petRoundProcsLocked). It reports a kill.
 func (w *World) petHitLocked(ps *petState, t *NPC, now time.Time) bool {
 	ps.npc.LastCombatTime = now
 	if ps.npc.Charm != nil {
@@ -1436,7 +1441,8 @@ func (w *World) petHitLocked(ps *petState, t *NPC, now time.Time) bool {
 		if w.petLandHitLocked(ps, t, ps.meleeOut(w.charmedHitLocked(ps.npc, t, meleeIntn)), now, false, numberMelee) {
 			return true
 		}
-		if w.petTemplateProcLocked(ps, t, now) || w.petProcsLocked(ps, t, now) || w.petMarkHitLocked(ps, t, now) {
+		// its procs were the round's, at its start (roundprocs.go)
+		if w.petMarkHitLocked(ps, t, now) {
 			return true
 		}
 		return w.creatureShieldOnPetLocked(ps, t, now)
@@ -1449,8 +1455,8 @@ func (w *World) petHitLocked(ps *petState, t *NPC, now time.Time) bool {
 	if w.petDamageLocked(ps, t, n, now, numberMelee) {
 		return true
 	}
-	// its procs, then a damage mark on its target (markhit.go)
-	if w.petTemplateProcLocked(ps, t, now) || w.petProcsLocked(ps, t, now) || w.petMarkHitLocked(ps, t, now) {
+	// its procs were the round's, rolled at its start (roundprocs.go); a damage mark on its target (markhit.go)
+	if w.petMarkHitLocked(ps, t, now) {
 		return true
 	}
 	return w.creatureShieldOnPetLocked(ps, t, now) // creatureshield.go

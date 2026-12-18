@@ -158,7 +158,7 @@ func TestFaykindFormProcsUpToEightHundredARound(t *testing.T) {
 		if hp-r.npc.HP != lost {
 			t.Errorf("figures %v, the creature lost %d", f, hp-r.npc.HP)
 		}
-		return f[1:] // the melee's first
+		return f[:len(f)-1] // the melee's last: the procs came at its round's start (roundprocs.go)
 	}
 	c := r.formChance()
 	// chance, resist; then the staff's own roll is not made: the form is on
@@ -200,7 +200,7 @@ func TestFaykindFormProcIsCold(t *testing.T) {
 		if c.cut {
 			want = -full / 2
 		}
-		if len(f) != 2 || f[1] < want-1 || f[1] > want+1 {
+		if len(f) != 2 || f[0] < want-1 || f[0] > want+1 { // the proc first (roundprocs.go)
 			t.Errorf("%s 50: figures %v, want the melee and %d", c.kind, f, want)
 		}
 	}
@@ -215,7 +215,7 @@ func TestFaykindProcGoesWithTheForm(t *testing.T) {
 	want := min(r.formProc(), 800)
 	procIntn = dice(0, 99)
 	r.hit()
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -want {
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -want { // the proc first (roundprocs.go)
 		t.Errorf("without the staff: figures %v, want the melee and %d", f, want)
 	}
 	r.w.mu.Lock()

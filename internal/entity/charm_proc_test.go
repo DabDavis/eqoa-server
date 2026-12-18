@@ -46,10 +46,10 @@ func TestTheEnchantersProcGoesOnItsCharmedCreature(t *testing.T) {
 	r.w.mu.Lock()
 	crab.Effects[0].Until = r.at(10 * time.Minute)
 	before := foe.HP
-	r.w.petHitLocked(ps, foe, r.at(30*time.Second))
+	r.w.petHitAsItsRoundLocked(ps, foe, r.at(30*time.Second))
 	r.w.mu.Unlock()
-	if f := figures(r.sess); len(f) != 2 || f[0] != -plain || f[1] != -64 || before-foe.HP != plain+64 {
-		t.Errorf("the enchanter was told %v (want -%d, -64); the giant lost %d", f, plain, before-foe.HP)
+	if f := figures(r.sess); len(f) != 2 || f[0] != -64 || f[1] != -plain || before-foe.HP != plain+64 { // the proc first (roundprocs.go)
+		t.Errorf("the enchanter was told %v (want -64, -%d); the giant lost %d", f, plain, before-foe.HP)
 	}
 }
 

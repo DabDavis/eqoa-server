@@ -203,8 +203,8 @@ func TestChaoticFluxLandsOnAFriendAndProcs(t *testing.T) {
 	}
 }
 
-// The friend's own melee hit procs after its damage: two figures, the
-// melee's and the proc's.
+// The friend's own melee hit procs, its proc rolled as its round begins
+// (roundprocs.go): two figures, the proc's, then the melee's.
 func TestAMeleeHitProcs(t *testing.T) {
 	r := newProcRig(t)
 	defer func(f func(int) int) { procIntn = f }(procIntn)
@@ -212,15 +212,15 @@ func TestAMeleeHitProcs(t *testing.T) {
 	procIntn = dice(0, 99)
 	r.fsess.Queue().GetPending()
 	r.w.mu.Lock()
-	killed := r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+	killed := r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF)
 	r.w.mu.Unlock()
 	f := figures(r.fsess)
-	if killed || len(f) != 2 || f[1] != -64 || r.npc.HP != r.npc.MaxHP+f[0]+f[1] {
+	if killed || len(f) != 2 || f[0] != -64 || r.npc.HP != r.npc.MaxHP+f[0]+f[1] {
 		t.Errorf("figures %v, HP %d/%d", f, r.npc.HP, r.npc.MaxHP)
 	}
 	r.friend.Effects = nil
 	r.w.mu.Lock()
-	r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+	r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF)
 	r.w.mu.Unlock()
 	if f := figures(r.fsess); len(f) != 1 {
 		t.Errorf("the control, no proc on: figures %v", f)
@@ -250,10 +250,10 @@ func TestAPetsHitProcs(t *testing.T) {
 	ps := r.w.petStateLocked(r.p)
 	pet.Effects[0].Until = r.at(10 * time.Minute)
 	hp := r.enemy.HP
-	r.w.petHitLocked(ps, r.enemy, r.at(30*time.Second))
+	r.w.petHitAsItsRoundLocked(ps, r.enemy, r.at(30*time.Second))
 	r.w.mu.Unlock()
 	f := figures(r.sess)
-	if len(f) != 2 || f[1] != -64 || hp-r.enemy.HP != -f[0]+64 {
+	if len(f) != 2 || f[0] != -64 || hp-r.enemy.HP != -f[1]+64 { // the proc first (roundprocs.go)
 		t.Errorf("the owner was told %v; the crab lost %d", f, hp-r.enemy.HP)
 	}
 }

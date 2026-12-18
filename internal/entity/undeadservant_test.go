@@ -93,11 +93,11 @@ func TestTheServantsLifetapIs160OnWhatItsOwnerDebuffed(t *testing.T) {
 			procIntn = dice(0, 99)
 			r.fsess.Queue().GetPending()
 			r.w.mu.Lock()
-			r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+			r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF)
 			r.w.mu.Unlock()
 			f := figures(r.fsess)
-			if len(f) < 2 || f[1] != -c.want {
-				t.Errorf("figures %v: want the proc's -%d second", f, c.want)
+			if len(f) < 2 || f[0] != -c.want { // the proc at its round's start, before the melee (roundprocs.go)
+				t.Errorf("figures %v: want the proc's -%d first", f, c.want)
 			}
 			if r.friend.HP != 100+c.want {
 				t.Errorf("the tap healed %d, want %d", r.friend.HP-100, c.want)
@@ -127,11 +127,11 @@ func TestTheServitudeDrainHealsWhatItTakes(t *testing.T) {
 			procIntn = dice(0, 99)
 			r.fsess.Queue().GetPending()
 			r.w.mu.Lock()
-			r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+			r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF)
 			r.w.mu.Unlock()
 			f := figures(r.fsess)
-			if len(f) < 2 || f[1] != -c.want {
-				t.Errorf("figures %v: want the drain's -%d second", f, c.want)
+			if len(f) < 2 || f[0] != -c.want { // the drain at its round's start, before the melee (roundprocs.go)
+				t.Errorf("figures %v: want the drain's -%d first", f, c.want)
 			}
 			if r.friend.HP != 100+c.want {
 				t.Errorf("the drain healed %d, want %d", r.friend.HP-100, c.want)

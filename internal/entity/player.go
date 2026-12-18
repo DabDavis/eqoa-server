@@ -119,7 +119,9 @@ type Player struct {
 	// alive. It stays set until respawn.go brings the player back, so a
 	// death is told once and nothing heals or hits the corpse meanwhile.
 	DiedAt         time.Time
-	icetombRespawn uint32 // the instance entrance to use after a failed Queen phase
+	deadModel      uint32  // the body it fell in, kept until it rises (Body, playerFallsLocked)
+	deadSize       float32 // that body's scale
+	icetombRespawn uint32  // the instance entrance to use after a failed Queen phase
 
 	// Power
 	Power, MaxPower int

@@ -92,9 +92,15 @@ func TestTheElixirOfTheGiantGnome(t *testing.T) {
 	d.use(t, elixir(), 0, 0)
 	d.w.mu.Lock()
 	d.w.playerDiedLocked(d.sess, d.p, d.at(time.Minute))
+	// the corpse lies in the body it fell in (Live petition 6212); it rises in its own
+	m, s := channelBody(d.p)
+	d.w.riseLocked(d.p)
 	d.w.mu.Unlock()
+	if m != testGnomeMale || s != 4 {
+		t.Errorf("the corpse: body %#x at %v, want the gnome it fell as %#x at 4", m, s, testGnomeMale)
+	}
 	if m, s := channelBody(d.p); m != own || s != ownSize {
-		t.Errorf("after a death: body %#x at %v, want its own %#x at %v", m, s, own, ownSize)
+		t.Errorf("risen after a death: body %#x at %v, want its own %#x at %v", m, s, own, ownSize)
 	}
 	for _, e := range d.p.Effects {
 		if e.Form != 0 {

@@ -201,7 +201,7 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 				}
 				continue
 			}
-			if Triggers().BusyNamed(e.Trigger) && q.mateRunsLocked(p, e.Trigger) {
+			if Triggers().BusyNamed(e.Trigger) && q.mateRunsLocked(p, e.Trigger) && !q.mateRunKilledLocked(qu, step, e.Trigger) {
 				log.Printf("Quests: %q step %d: %s joins the group's %q", qu.Name, step, p.Name, e.Trigger)
 				continue
 			}
@@ -358,9 +358,24 @@ func (q *QuestEngine) joinsMatesFightLocked(p *entity.Player, qu *database.Quest
 		if !q.mateRunsLocked(p, e.Trigger) {
 			return false // another's fight
 		}
+		if Triggers().RunKilled(e.Trigger, next.Target) {
+			return false // its kill is down: nothing to join (Heirloom petition 4872)
+		}
 		raised = raised || Triggers().SpawnsNPC(e.Trigger, next.Target)
 	}
 	return raised
+}
+
+// mateRunKilledLocked is whether the run of the trigger called name that a step's
+// doing would join has already lost what the quest's next step hunts (RunKilled):
+// it is not joined; the firing then goes as any other (a fresh run, or none while
+// the lock is held).
+func (q *QuestEngine) mateRunKilledLocked(qu *database.Quest, step int, name string) bool {
+	if qu == nil {
+		return false
+	}
+	next := qu.Next(step)
+	return next != nil && database.Hunts(next.Kind) && Triggers().RunKilled(name, next.Target)
 }
 
 // mateRunsLocked is whether a group mate of p (a raid's too) fired the run of the

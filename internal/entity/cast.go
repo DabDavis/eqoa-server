@@ -329,6 +329,10 @@ type castState struct {
 	lands          time.Time
 	castEnds       time.Time // the cast time itself over
 	heroicProcUsed *bool
+	// bearerProc: a pet's or merc's proc, cast as its owner; its resists are
+	// not told the owner, who cast nothing (Heirloom petition 4856: a merc
+	// Shadow Knight's Shroud of Death proc's "resisted" on its owner's bard)
+	bearerProc bool
 	// heals: the spell heals its target, though this area's share of it has no
 	// heal of its own but a HoT stat (Divinity's group: heroicmarks.go)
 	heals        bool

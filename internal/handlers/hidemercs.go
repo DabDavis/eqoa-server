@@ -100,9 +100,13 @@ func (h *CharacterHandler) restoreMercsHidden(sess *session.Session, record *dat
 }
 
 // tellMercsHidden tells a player entering the world with other players'
-// mercenaries hidden, once a login, that they are (OnPlayerEntered).
+// mercenaries hidden, once a login, that they are (OnPlayerEntered). Where
+// world.mercs is off (a shard with no mercenaries) nothing is said.
 func tellMercsHidden(w *entity.World) func(sess *session.Session, p *entity.Player) {
 	return func(sess *session.Session, p *entity.Player) {
+		if !MercsOn() {
+			return
+		}
 		if on, ok := w.MercsHidden(sess); ok && on {
 			SendColoredChat(sess, mercsHiddenLoginLine, 255, 255, 0)
 		}

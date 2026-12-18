@@ -87,6 +87,13 @@ func TestHideMercsOutlivesALogin(t *testing.T) {
 		t.Fatal("a login that chose /show mercs hides them")
 	}
 	tell := tellMercsHidden(c.gw)
+	SetMercs(false) // a shard with no mercenaries says nothing of them
+	tell(s, p)
+	if got := heard(t, s); len(got) != 0 {
+		t.Fatalf("a login on a shard with no mercs told %q", texts(got))
+	}
+	SetMercs(true)
+	t.Cleanup(func() { SetMercs(false) })
 	tell(s, p)
 	if got := texts(heard(t, s)); len(got) != 1 || got[0] != mercsHiddenLoginLine {
 		t.Fatalf("the login told %q, want %q", got, mercsHiddenLoginLine)

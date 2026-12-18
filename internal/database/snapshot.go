@@ -149,6 +149,8 @@ var snapshotRules = map[string]snapshotRule{
 			"their note, their address's salted hash, and the GMs' decisions"},
 	"email_tokens": {clear: true, scan: []string{"token_hash", "email"},
 		why: "the links mailed to the accounts (verify, password reset): each token's hash and the address it went to"},
+	"wikicodes": {clear: true, scan: []string{"codehash"},
+		why: "the player wiki's sign-in codes (wikicodes.go): each code's hash and the account it signs in"},
 	"pwreset_meta": {clear: true, scan: []string{"value"},
 		why: "the salt the password reset form's senders' addresses are hashed with, as spellfx_meta's"},
 	"characters": {allow: []string{"surname", "surname_at"},

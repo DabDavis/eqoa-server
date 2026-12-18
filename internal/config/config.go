@@ -623,6 +623,12 @@ type WorldConfig struct {
 	AccountBank      bool `yaml:"account_bank"`
 	AccountBankSlots int  `yaml:"account_bank_slots"`
 
+	// WikiCodes turns on /wiki (a PS2's "/t wiki"; handlers/wikicode.go): a
+	// player is told a single-use 16-character code, good for 10 minutes, that
+	// signs that account in to the player wiki, whose own program reads the
+	// codes' SHA-256 from table wikicodes. Unset: no /wiki.
+	WikiCodes bool `yaml:"wiki_codes"`
+
 	// MailPostage is the tunar the post takes for a gram that carries an item
 	// or tunar (handlers/mailattach.go), on top of what it carries; a gram of
 	// text alone is free. Unset or 0: none.

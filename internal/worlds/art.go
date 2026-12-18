@@ -31,13 +31,14 @@ import (
 
 // ArtRecipe is what goes into a patch art file (tools/art/*.json).
 type ArtRecipe struct {
-	BuggupLanes   bool       `json:"buggup_lanes,omitempty"`
-	GukFloors     bool       `json:"guk_floors,omitempty"`
-	GukBarriers   bool       `json:"guk_barriers,omitempty"`
-	AssassinSmoke bool       `json:"assassin_smoke,omitempty"`
-	Shutaki       bool       `json:"shutaki,omitempty"`
-	Note          string     `json:"note,omitempty"`
-	Pieces        []ArtPiece `json:"pieces"`
+	BuggupLanes        bool       `json:"buggup_lanes,omitempty"`
+	GukFloors          bool       `json:"guk_floors,omitempty"`
+	GukBarriers        bool       `json:"guk_barriers,omitempty"`
+	AssassinSmoke      bool       `json:"assassin_smoke,omitempty"`
+	Shutaki            bool       `json:"shutaki,omitempty"`
+	TargetSpellImpacts bool       `json:"target_spell_impacts,omitempty"`
+	Note               string     `json:"note,omitempty"`
+	Pieces             []ArtPiece `json:"pieces"`
 }
 
 // ArtPiece is a sprite of the disc added to it: its DictID and where its
@@ -193,6 +194,13 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 		}
 		sprites = append(sprites, floors...)
 	}
+	if r.TargetSpellImpacts {
+		impacts, err := spellImpactArt(resident)
+		if err != nil {
+			return fail(err)
+		}
+		sprites = append(sprites, impacts...)
+	}
 	for _, n := range sprites {
 		idRecord := n
 		if idInHeader[n.ty] {
@@ -209,8 +217,9 @@ func AddArt(src Source, base []byte, r ArtRecipe, resident []Resident) ([]byte, 
 			}
 		})
 		if conflict != 0 {
-			return fail(fmt.Errorf("Guk encounter art conflicts at %#x", conflict))
+			return fail(fmt.Errorf("patch art conflicts at %#x", conflict))
 		}
+		registers(n, func(id uint32, m *node) { reg[id] = m })
 		added = append(added, n)
 	}
 

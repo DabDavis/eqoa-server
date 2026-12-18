@@ -123,6 +123,8 @@ type World struct {
 	balance *Balance
 	// When an animated art's hit lands, by its visual: table fxland (fxland.go); nil, none
 	fxLand map[uint32]time.Duration
+	// Stock to target-anchored visual IDs, from the served patch art.
+	targetSpellImpacts map[uint32]uint32
 	// The spells that send players to a named place, table spellgates, and
 	// those on their way (gates.go)
 	gates gateState

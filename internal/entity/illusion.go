@@ -168,6 +168,9 @@ func (w *World) illusionBodyLocked(form string, sex int) (model uint32, size flo
 // Moogie's Duelist's Favor, half again as big). A were form on a player who
 // keeps its own body (wereownbody.go) shows none.
 func (p *Player) Body() (model uint32, size float32) {
+	if p.deadModel != 0 && p.respawnPending() { // the body it fell in, until it rises (respawn.go)
+		return p.deadModel, p.deadSize
+	}
 	model, size = p.ownBody()
 	return model, size * p.grown()
 }

@@ -169,6 +169,16 @@ func TestALoreItemsSecondCopyGoesToTheNextRoller(t *testing.T) {
 			if r.corpse() != nil && len(r.corpse().raid.held) != 0 {
 				t.Errorf("%d held for a winner", len(r.corpse().raid.held))
 			}
+			// the top roll skipped is told why, once (Heirloom petition 4869)
+			told, lines := 0, r.lines(0)
+			for _, l := range lines {
+				if strings.Contains(l, "already (Lore): your Need roll is skipped.") {
+					told++
+				}
+			}
+			if want := map[bool]int{true: 1, false: 0}[c.lore]; told != want {
+				t.Errorf("Ann told %d times her Need was skipped, want %d (lines %q)", told, want, lines)
+			}
 		})
 	}
 }

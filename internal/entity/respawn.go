@@ -117,6 +117,11 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 	p.AutoAttack = false
 	w.markFallenLocked(p) // its share of its group's fights kept (fallen.go), before the hate lists drop it
 	p.disengage()
+	// the body it falls in stays on the corpse: clearing its spells would end
+	// an illusion or a were form and stand the corpse up in its own body
+	// (Body; Live petition 6212)
+	p.deadModel = 0 // Body reads its own, not an earlier death's
+	p.deadModel, p.deadSize = p.Body()
 	w.clearSpellsLocked(p)
 	w.dropAggroLocked(p.ServerID)
 	if fall != nil {
@@ -178,7 +183,8 @@ func (p *Player) setRezVitals() {
 // riseLocked ends a death at bind or on an accepted rez before the timer.
 func (w *World) riseLocked(p *Player) {
 	p.DiedAt = time.Time{}
-	w.pvpRiseLocked(p) // each client that saw the player fall makes it anew
+	p.deadModel, p.deadSize = 0, 0 // its own body again (Body)
+	w.pvpRiseLocked(p)             // each client that saw the player fall makes it anew
 	p.setRezVitals()
 	p.Breath = BreathFull
 	p.DrowningCounter = 0

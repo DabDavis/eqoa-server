@@ -3686,7 +3686,9 @@ var catalog = map[string]tableNote{
 	// IPv4 sender's hash can be walked back to the address, so no page shows it
 	"spellfx_meta": {Hidden: true},
 	// the map marks' senders' salt, hidden for the same reason
-	"mapmark_meta":    {Hidden: true},
+	"mapmark_meta": {Hidden: true},
+	// the player wiki's live sign-in codes (database/wikicodes.go): no page shows them
+	"wikicodes":       {Hidden: true},
 	"sqlite_sequence": {Hidden: true},
 	"sqlite_stat1":    {Hidden: true},
 }

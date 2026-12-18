@@ -358,6 +358,11 @@ world:
   # account_bank: true
   # account_bank_slots: 2000
 
+  # /wiki (a PS2: /t wiki) tells a player a single-use code, good for 10
+  # minutes, that signs the account in to the player wiki; the wiki's program
+  # reads the codes (kept hashed) from table wikicodes.
+  # wiki_codes: true
+
   # A cape slot of this server's own (entity/capes.go): items of wear slot 28
   # (tools/seed_capes.py makes them) worn in equip slot 22, drawn by a client
   # that draws capes (vanilla, offered them with opcode 0x7E25); a PS2 is sent

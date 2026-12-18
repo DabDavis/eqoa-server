@@ -638,6 +638,8 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		gameWorld.OnPlayerEntered(tellMercsHidden(gameWorld))
 		// a GM's chat mutes by the hour (chatmute.go): kept per shard, told at entry
 		chatHandler.SetChatMuteStore(charStore.DB())
+		// the player wiki's sign-in codes, /wiki (wikicode.go)
+		wikiIssuer.Store(newWikiCodes(charStore.DB()))
 		gameWorld.OnPlayerEntered(chatHandler.muteEntered)
 
 		// the welcome guide (welcome.go): the box a character's first world entry

@@ -788,6 +788,10 @@ func main() {
 			pack, max(pack, gPack), bank, max(bank, gBank), cfg.World.OGAccounts)
 	}
 	database.SetAccountBank(cfg.World.AccountBank, cfg.World.AccountBankSlots) // database/accountbank.go
+	handlers.SetWikiCodes(cfg.World.WikiCodes)                                 // handlers/wikicode.go
+	if handlers.WikiCodesOn() {
+		log.Printf("Wiki: /wiki makes sign-in codes for the player wiki (world.wiki_codes)")
+	}
 	if database.AccountBankOn() {
 		log.Printf("Bank: the account's, shared by its characters, %d records, shown a page at a time (world.account_bank)",
 			database.AccountBankSlots())

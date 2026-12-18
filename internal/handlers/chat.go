@@ -509,6 +509,12 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		h.pizzaFact(sess, player, time.Now())
 		return
 	}
+	// /wiki (or #wiki, a PS2's "/t wiki"): a sign-in code for the player wiki,
+	// with world.wiki_codes (wikicode.go)
+	if c := wikiIssuer.Load(); c != nil && WikiCodesOn() && wikiLine(message) {
+		c.command(sess, player)
+		return
+	}
 	// /hcchat and /hc (#hc from a PS2, or "/t hc ..."): the Hardcore channel (hcchat.go)
 	if text, ok := hcChatText(message); ok {
 		h.hcChat(sess, player, text)

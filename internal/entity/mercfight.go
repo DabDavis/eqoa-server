@@ -433,14 +433,16 @@ func (w *World) mercHitTookAsLocked(ms *mercState, t *NPC, n int, kind numberKin
 	n = w.mercRoleDamage(ms, n)
 	sess := w.findSessionByEntityIDLocked(owner.ServerID)
 	tell := func() {
-		if sess == nil {
-			return
+		tid := uint32(0)
+		if sess != nil {
+			tid = w.objectIDForEntityLocked(sess, t.ServerID)
 		}
-		if tid := w.objectIDForEntityLocked(sess, t.ServerID); tid != 0 {
+		if tid != 0 {
 			w.dpsByLocked(m.ServerID, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byMerc()) }) // its meter line (dpsmerc.go)
 		} else if n > 0 {
 			// a target its owner's client does not hold (a crowded camp past
-			// its view's slots, or out of its reach): no figure is told, and
+			// its view's slots, or out of its reach), or its owner's session
+			// gone: no figure is told, and
 			// its hit counts on the meter all the same, on its own line
 			// (Heirloom petition 3397: a cleric merc nuking all fight with no
 			// line)

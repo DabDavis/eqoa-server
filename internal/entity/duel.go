@@ -1110,11 +1110,7 @@ func (w *World) duelHurtAtLocked(d *Duel, attacker *Player, src EntityID, t *Pla
 		pvpAttackedLocked(attacker, t, now) // pvp.go: both flags held from now
 		w.contactPlayerLocked(t)            // workbook.go: what ends at a hit, as a creature's
 	}
-	if as := w.findSessionByEntityIDLocked(attacker.ServerID); as != nil {
-		if tid := w.objectIDSeenByLocked(as, t.ServerID); tid != 0 {
-			w.sendDamageIndication(as, as.PlayerObjectID(), -dmg, tid, kind)
-		}
-	}
+	w.duelTellAttackerLocked(attacker, t.ServerID, dmg, kind)
 	if ts := w.findSessionByEntityIDLocked(t.ServerID); ts != nil {
 		if sid := w.objectIDSeenByLocked(ts, src); sid != 0 {
 			w.sendDamageIndication(ts, sid, -dmg, ts.PlayerObjectID(), 0)
@@ -1136,6 +1132,19 @@ func (w *World) duelHurtAtLocked(d *Duel, attacker *Player, src EntityID, t *Pla
 	log.Printf("Duel %d: %s's %d leaves %s at %d", d.ID, w.duelHitterLocked(attacker, src), dmg, t.Name, t.HP)
 	w.endDuelLocked(d, t.ServerID, duelDefeated, now)
 	return true
+}
+
+// duelTellAttackerLocked tells attacker its dmg on target (a player or a
+// pet) as kind, when its client holds target; when it does not, the meter
+// counts it all the same (dpsUntoldLocked). Must be called with the lock held.
+func (w *World) duelTellAttackerLocked(attacker *Player, target EntityID, dmg int, kind numberKind) {
+	if as := w.findSessionByEntityIDLocked(attacker.ServerID); as != nil {
+		if tid := w.objectIDSeenByLocked(as, target); tid != 0 {
+			w.sendDamageIndication(as, as.PlayerObjectID(), -dmg, tid, kind)
+			return
+		}
+	}
+	w.dpsUntoldLocked(attacker, target, -dmg, kind)
 }
 
 // duelHitterLocked is who struck, for the log: the attacker, or its pet ("a player's pet "Haunting
@@ -1162,11 +1171,7 @@ func (w *World) duelHurtPetLocked(d *Duel, attacker *Player, pet *NPC, n int, no
 // duelHurtPetAtLocked applies damage after resistance and the fight's share.
 func (w *World) duelHurtPetAtLocked(d *Duel, attacker *Player, pet *NPC, dmg, n int, now time.Time, kind numberKind) {
 	attacker.LastCombatTime = now
-	if as := w.findSessionByEntityIDLocked(attacker.ServerID); as != nil {
-		if tid := w.objectIDSeenByLocked(as, pet.ServerID); tid != 0 {
-			w.sendDamageIndication(as, as.PlayerObjectID(), -dmg, tid, kind)
-		}
-	}
+	w.duelTellAttackerLocked(attacker, pet.ServerID, dmg, kind)
 	d.struck[pet.Owner] = true
 	d.petStruck[pet.Owner] = true
 	if d.pvp {

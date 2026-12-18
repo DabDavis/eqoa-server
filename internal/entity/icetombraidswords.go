@@ -150,6 +150,8 @@ func (w *World) icetombRaidStrikeLocked(in *dungeonInst, p *Player, block *NPC, 
 		block.HP -= damage
 		if id := w.objectIDForEntityLocked(bearer, block.ServerID); id != 0 {
 			w.sendDamageIndication(bearer, bearer.PlayerObjectID(), -damage, id, numberProc)
+		} else {
+			w.dpsUntoldLocked(p, block.ServerID, -damage, numberProc) // the meter's all the same (dpsmeter.go)
 		}
 		w.sendColoredLocked(bearer, fmt.Sprintf("Your relic deals %d mind damage to the Ice Block (%d/%d HP left).",
 			damage, block.HP, block.MaxHP), dungeonColour)

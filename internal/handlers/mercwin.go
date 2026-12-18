@@ -483,6 +483,11 @@ func (m *Mercs) spellsAsk(sess *session.Session, p *entity.Player, slot int, op 
 	if op == mercSpellsOpen {
 		return m.openSpellsWindow(sess, p, row.Slot)
 	}
+	if op >= mercSpellsSave && op <= mercSpellsRename { // its sets (mercspellsets.go)
+		ok := m.spellSetAsk(sess, p, row, op, rest)
+		m.sendSpells(sess, p, row.Slot, 0)
+		return ok
+	}
 	book, slots, _, out := m.gw.MercLoadout(sess, row.Slot)
 	if !out {
 		SendErrorMessage(sess, mercNoneOut(row.Slot, []database.MercRow{row}))
@@ -515,13 +520,9 @@ func (m *Mercs) spellsAsk(sess *session.Session, p *entity.Player, slot int, op 
 		log.Printf("MercWindow: spells ask %d from %s not known", op, sess.RemoteAddr())
 		return false
 	}
-	if err := m.db.SetMercSpellSlots(p.CharServerID, row.Slot, slots); err != nil {
-		log.Printf("Merc: %s's %q's spell slots not kept: %v", p.Name, row.Name, err)
-		SendErrorMessage(sess, mercKitFailed)
+	if !m.keepSpellSlots(sess, p, row, slots) {
 		return false
 	}
-	m.gw.SetMercLoadout(sess, row.Slot, slots)
-	log.Printf("Merc: %s's %q's spell slots: %v", p.Name, row.Name, slots)
 	m.sendSpells(sess, p, row.Slot, 0)
 	return true
 }
@@ -559,10 +560,14 @@ func (m *Mercs) sendSpells(sess *session.Session, p *entity.Player, slot int, fl
 		flags |= mercStateSet
 	}
 	var store *database.SpellPatternStore
+	var sets []database.MercSpellSet
 	if m.db != nil {
 		store = database.NewSpellPatternStore(m.db)
+		if row, ok, err := m.db.Merc(p.CharServerID, slot); err == nil && ok {
+			sets, _ = m.db.MercSpellSets(p.CharServerID, row.Class) // its class's saved sets (mercspellsets.go)
+		}
 	}
-	queueReliable(sess, protocol.OpcodeMercSpellsState, buildMercSpellsState(flags, slot, info, book, slots, func(id int) *database.SpellPatternRecord {
+	queueReliable(sess, protocol.OpcodeMercSpellsState, buildMercSpellsState(flags, slot, info, book, slots, sets, func(id int) *database.SpellPatternRecord {
 		if store == nil {
 			return nil
 		}
@@ -593,7 +598,10 @@ func mercAbility(s *entity.CastSpell, pattern *database.SpellPatternRecord, inde
 }
 
 // buildMercSpellsState is OpcodeMercSpellsState (the opcode's doc).
-func buildMercSpellsState(flags byte, slot int, info entity.MercInfo, book []entity.MercBookSpell, slots []int, pattern func(int) *database.SpellPatternRecord) []byte {
+// After the ten, the merc's class's saved sets (mercspellsets.go): a u8, the
+// most a class keeps, a u8 count, each set's name (u8 byte count, its bytes)
+// and its ten spell ids (u32). A client before them reads none of it.
+func buildMercSpellsState(flags byte, slot int, info entity.MercInfo, book []entity.MercBookSpell, slots []int, sets []database.MercSpellSet, pattern func(int) *database.SpellPatternRecord) []byte {
 	return build(protocol.OpcodeMercSpellsState, 1<<17, func(w *buffer.Writer) {
 		w.WriteByte(mercWindowLayout)
 		w.WriteByte(flags)
@@ -619,6 +627,19 @@ func buildMercSpellsState(flags byte, slot int, info entity.MercInfo, book []ent
 				id = slots[i]
 			}
 			w.WriteUint32(uint32(id))
+		}
+		w.WriteByte(byte(database.MercSpellSetsMax))
+		n = min(len(sets), 255)
+		w.WriteByte(byte(n))
+		for _, set := range sets[:n] {
+			writeName8(w, set.Name)
+			for i := range database.MercSpellSlotCount {
+				id := 0
+				if i < len(set.Slots) {
+					id = set.Slots[i]
+				}
+				w.WriteUint32(uint32(id))
+			}
 		}
 	})
 }

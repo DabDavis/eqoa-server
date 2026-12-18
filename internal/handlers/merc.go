@@ -115,7 +115,7 @@ const (
 	mercRestLine  = "Your mercenary %s rests for %d more seconds."
 	mercBackLine  = "Your mercenary %s is back at your side."
 	mercKitFailed = "The liaison's ledger is out of order. Try again."
-	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), were [form|none] (a were form your book holds), charm [off], group, revive, dismiss [all], give [item], inv, equip|unequip|take <item>, use <food or drink> (it eats or drinks it now), aoe|single (a Cocktail alchemist), helm|look [on|off] (its helm, or all its armour's look, shown or hidden), stock, claim, rename <new name> (3 to 15 letters, as a character's name), surname <surname>|clear (one word, as a character's surname): with no name, every merc out. /pet rename <new name> names your summoned pet. /familiar dismiss sends a familiar away."
+	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), were [form|none] (a were form your book holds), charm [off], group, revive, dismiss [all], give [item], inv, equip|unequip|take <item>, use <food or drink> (it eats or drinks it now), aoe|single (a Cocktail alchemist), helm|look [on|off] (its helm, or all its armour's look, shown or hidden), stock, claim, rename <new name> (3 to 15 letters, as a character's name), surname <surname>|clear (one word, as a character's surname), spells, unmem all|<1-10> (its spell slots, or one, emptied), spellset list|save|load|delete <set>|rename <set> to <new> (its ten spells saved by name for every merc of its class): with no name, every merc out. /pet rename <new name> names your summoned pet. /familiar dismiss sends a familiar away."
 )
 
 // mercRoles are the liaison's first answers, each role's classes in their
@@ -1232,6 +1232,14 @@ func (m *Mercs) Command(sess *session.Session, p *entity.Player, args string) {
 		m.surname(sess, p, rows, pick, rest)
 		return
 	}
+	if pick, verb, rest, ok := mercSpellsetLine(args); ok { // mercspellsets.go: a set's name as typed, not lowered
+		m.spellsetCommand(sess, p, rows, pick, verb, rest)
+		return
+	}
+	if pick, rest, ok := mercUnmemLine(args); ok { // mercspellsets.go: "unmem 1" names a slot of its, not a merc
+		m.unmemCommand(sess, p, rows, pick, rest)
+		return
+	}
 	words := strings.Fields(strings.ToLower(args))
 	if len(words) == 2 && words[0] == "dismiss" && words[1] == "all" {
 		m.dismissAll(sess, p) // petition 3204: every hire at once
@@ -1497,7 +1505,7 @@ var mercVerbs = map[string]bool{"status": true, "dismiss": true, "stance": true,
 	"group": true, "revive": true, "help": true, "path": true, "pet": true, "charm": true, "list": true, "defensive": true,
 	"offensive": true, "menu": true, "master": true, "aoe": true, "single": true, "give": true, "inv": true, "inventory": true, "items": true,
 	"equip": true, "unequip": true, "take": true, "use": true, "stock": true, "claim": true, "spells": true, "helm": true, "look": true,
-	"rename": true, "were": true, "surname": true}
+	"rename": true, "were": true, "surname": true, "spellset": true, "spellsets": true, "unmem": true, "unmemorize": true}
 
 // mercWords reports a tell's body that is /merc's: none, or one of its words
 // first, or second after a slot's number, or "rename" second after a merc's
@@ -1505,7 +1513,7 @@ var mercVerbs = map[string]bool{"status": true, "dismiss": true, "stance": true,
 func mercWords(body string) bool {
 	f := strings.Fields(strings.ToLower(body))
 	return len(f) == 0 || mercVerbs[f[0]] || len(f) > 1 && mercVerbs[f[1]] && len(f[0]) == 1 && f[0][0] >= '1' && f[0][0] <= '3' ||
-		len(f) > 2 && (f[1] == "rename" || f[1] == "surname")
+		len(f) > 2 && (f[1] == "rename" || f[1] == "surname" || f[1] == "spellset" || f[1] == "spellsets" || f[1] == "unmem" || f[1] == "unmemorize")
 }
 
 // A healer's modes' lines (the owner, 2026-11-12: "add defensive/offensive

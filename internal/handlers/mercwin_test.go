@@ -351,13 +351,7 @@ func TestMercSpellWindowSlots(t *testing.T) {
 		}
 		return got[len(got)-1]
 	}
-	slotsOf := func(d []byte) []int {
-		var out []int
-		for i := range database.MercSpellSlotCount {
-			out = append(out, int(binary.LittleEndian.Uint32(d[len(d)-40+4*i:])))
-		}
-		return out
-	}
+	slotsOf := func(d []byte) []int { return readMercSpellsState(t, d).slots }
 	ask(mercSpellsOpen)
 	d := last()
 	if d[2] != 1 || d[3] != mercStateOpen || d[4] != 1 {

@@ -775,6 +775,21 @@ var catalog = map[string]tableNote{
 			"saved":    {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
 		},
 	},
+	"charmercsets": {
+		Label: "Saved merc spell sets", Group: "Players", Sort: "serverid",
+		Help: "Each character's saved spell sets for its mercenaries (handlers/mercspellsets.go), a row a set: the ten spells " +
+			"of a mercenary's slots, saved under a name for a class of mercenary and offered on every mercenary of that class " +
+			"the character hires (the mercenary's spell window's Sets, or /merc spellset). Up to 10 a class.",
+		Live: "Read each time the character lists or loads its sets: a change here counts the next time.",
+		Show: []string{"serverid", "class", "name", "slots", "saved"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character", Ref: "characters"},
+			"class":    {Label: "Class", Enum: "class", Help: "the class of mercenary it is for"},
+			"name":     {Label: "Name", Help: "1 to 24 printable characters, unique within the class in any case"},
+			"slots":    {Label: "Slots", Help: "ten spell ids comma separated, slot 1 first, 0 an empty slot"},
+			"saved":    {Label: "Saved", Format: "stamp", ReadOnly: true, Help: "RFC 3339 in UTC"},
+		},
+	},
 	"charmercteammerc": {
 		Label: "Saved merc teams' mercs", Group: "Players", Sort: "serverid",
 		Help: "The mercenaries of each saved team (Saved merc teams), a row a mercenary, as its hire (charmerc) was when the " +

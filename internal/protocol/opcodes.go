@@ -1540,6 +1540,28 @@ const (
 	// quick slot -1), its key the link id, as the linker held it when it was
 	// linked. Nothing after the record.
 	OpcodeItemLinkRecord GameOpcode = 0x7E53
+
+	// OpcodeInspectOffer is not retail: a look at another player's worn gear
+	// (Heirloom petition 4854; handlers/inspect.go), server to a client that
+	// takes item links, a u8 1 after OpcodeItemLinksOffer at every world entry.
+	// A client that shows an Inspect asks with OpcodeInspectAsk; nothing
+	// answers the offer. A PS2 ignores it.
+	OpcodeInspectOffer GameOpcode = 0x7ECA
+
+	// OpcodeInspectAsk is a client's "show me this player's gear", client to
+	// server: a u32, the player's id as the client sees it (as an invite
+	// names one). Answered with OpcodeInspectGear, from a session in the
+	// world that takes links; counted with OpcodeItemLinkAsk's asks.
+	OpcodeInspectAsk GameOpcode = 0x7ECB
+
+	// OpcodeInspectGear is the answer, server to the asker: u32 the id asked,
+	// u8 status (1 the gear follows; 0 no player of that id in sight: not a
+	// player, another world, farther than inspectReach, a hidden GM), then for
+	// 1: u8 length and the player's name (UTF-8), u8 count, and each worn item
+	// in its slot's order: u8 worn slot (0x003B's equip slot), u32 link id (an
+	// item link, asked for with OpcodeItemLinkAsk as one in chat is), u8 length
+	// and its name as a link names it (UTF-8).
+	OpcodeInspectGear GameOpcode = 0x7ECC
 )
 
 // The profanity filter as a client's own setting (a GM's petition
@@ -2252,6 +2274,12 @@ func (op GameOpcode) String() string {
 		return "ItemLinkAsk"
 	case OpcodeItemLinkRecord:
 		return "ItemLinkRecord"
+	case OpcodeInspectOffer:
+		return "InspectOffer"
+	case OpcodeInspectAsk:
+		return "InspectAsk"
+	case OpcodeInspectGear:
+		return "InspectGear"
 	default:
 		return "Unknown"
 	}

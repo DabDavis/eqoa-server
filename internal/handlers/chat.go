@@ -161,6 +161,7 @@ func (h *ChatHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeItemLinksOffer, h.HandleItemLinksAnswer)
 	r.Register(protocol.OpcodeItemLinkSay, h.HandleItemLinkSay)
 	r.Register(protocol.OpcodeItemLinkAsk, h.HandleItemLinkAsk)
+	r.Register(protocol.OpcodeInspectAsk, h.HandleInspectAsk)
 }
 
 // chatMode is the mode p's last 0x000E named, say before any.

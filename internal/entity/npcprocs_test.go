@@ -90,7 +90,7 @@ func TestAPetsOffensiveHealAndSpellProcsFire(t *testing.T) {
 		}
 		r.w.mu.Lock()
 		defer r.w.mu.Unlock()
-		r.w.petHitLocked(r.ps, r.npc, time.Now())
+		r.w.petHitAsItsRoundLocked(r.ps, r.npc, time.Now())
 		return r.pet.HP, r.petThreat()
 	}
 	plainHP, plainThreat := run(false, false)

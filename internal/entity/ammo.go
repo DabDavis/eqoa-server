@@ -54,12 +54,15 @@ func (w *World) OnAmmoSpent(fn AmmoSpentFunc) {
 // needs none: true). Without it the shot is not made, as CLIENT makes none:
 // CLIENT has said word 724 or 725 itself. Must be called with the lock held.
 func (w *World) shotAmmoLocked(p *Player) bool {
-	if p.Swing.Ammo == 0 || p.Swing.AmmoLeft > 0 {
+	if hasAmmo(p) {
 		return true
 	}
 	log.Printf("Combat: %s has no ammunition (kind %d) for the shot: refused", p.Name, p.Swing.Ammo)
 	return false
 }
+
+// hasAmmo is shotAmmoLocked's answer, unlogged.
+func hasAmmo(p *Player) bool { return p.Swing.Ammo == 0 || p.Swing.AmmoLeft > 0 }
 
 // spendAmmoLocked takes one piece of p's ammunition for a shot made: the
 // swing's count now, the pack's through the hook. Must be called with the

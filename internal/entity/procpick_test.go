@@ -85,9 +85,9 @@ func TestAMeleeHitWithTwoProcBuffsProcsOnce(t *testing.T) {
 	procIntn = dice(0, 99)
 	r.fsess.Queue().GetPending()
 	r.w.mu.Lock()
-	r.w.playerHitLocked(r.fsess, r.friend, r.npc, r.npcF)
+	r.w.hitAsItsRoundLocked(r.fsess, r.friend, r.npc, r.npcF)
 	r.w.mu.Unlock()
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -645 {
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -645 { // the proc first (roundprocs.go)
 		t.Errorf("figures %v; want the melee's and Rune of Animation's -645", f)
 	}
 }
@@ -309,9 +309,9 @@ func TestAPetsProcBuffsDoNotStack(t *testing.T) {
 	r.w.mu.Lock()
 	ps := r.w.petStateLocked(r.p)
 	r.enemy.HP, r.enemy.MaxHP = 50000, 50000
-	r.w.petHitLocked(ps, r.enemy, r.at(30*time.Second))
+	r.w.petHitAsItsRoundLocked(ps, r.enemy, r.at(30*time.Second))
 	r.w.mu.Unlock()
-	if f := figures(r.sess); len(f) != 2 || f[1] != -1200 {
+	if f := figures(r.sess); len(f) != 2 || f[0] != -1200 { // the proc first (roundprocs.go)
 		t.Errorf("the owner was told %v; want the pet's hit and Largesse of Plague's 1200 alone", f)
 	}
 }

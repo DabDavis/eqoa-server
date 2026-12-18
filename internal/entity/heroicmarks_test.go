@@ -105,7 +105,7 @@ func TestHeroicMarksCombat(t *testing.T) {
 	figures(r.fsess)
 	procIntn = dice(0, 99, 0)
 	r.hit()
-	if got := figures(r.fsess); len(got) != 3 || got[1] != -140 || got[2] != -25 {
+	if got := figures(r.fsess); len(got) != 3 || got[0] != -140 || got[1] != -25 { // the procs first (roundprocs.go)
 		t.Fatalf("auto attack and independent weapon and relic procs: %v", got)
 	}
 	p.Gear.MainProc = nil

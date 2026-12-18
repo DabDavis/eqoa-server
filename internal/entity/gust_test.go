@@ -32,8 +32,8 @@ func TestTheGustComesNukesHitsFourTimesAndGoes(t *testing.T) {
 	if g == nil || r.w.NPCs[g.npc.ServerID] != g.npc || g.npc.Name != "Gust" || g.npc.ModelID != int64(GustBody) || g.npc.Level != GustLevel {
 		t.Fatalf("no Gust out: %+v", g)
 	}
-	if f := figures(r.fsess); len(f) != 2 || f[1] != -GustNuke {
-		t.Fatalf("the melee and the nuke: %v", f)
+	if f := figures(r.fsess); len(f) != 2 || f[0] != -GustNuke { // the nuke first, at its round's start (roundprocs.go)
+		t.Fatalf("the nuke and the melee: %v", f)
 	}
 	first := g.npc.ServerID
 	r.hit() // a second proc while it is out: no other Gust

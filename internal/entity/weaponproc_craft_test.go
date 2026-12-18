@@ -53,7 +53,7 @@ func TestAWeaponManaTapGivesPower(t *testing.T) {
 	before := r.npc.HP
 	r.hit()
 	f := figures(r.fsess)
-	if len(f) != 2 || f[1] != -10 || r.friend.Power != 110 || r.friend.HP != 500 || before-r.npc.HP != -f[0]+10 {
+	if len(f) != 2 || f[0] != -10 || r.friend.Power != 110 || r.friend.HP != 500 || before-r.npc.HP != -f[1]+10 { // the proc first (roundprocs.go)
 		t.Errorf("figures %v, power %d, health %d, the creature lost %d", f, r.friend.Power, r.friend.HP, before-r.npc.HP)
 	}
 	if s := r.friend.Gear.MainProc.String(); s != "10 mana tap at 25% a hit" {

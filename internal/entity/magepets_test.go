@@ -438,7 +438,7 @@ func TestTheBadiElderQuadsNear500WithTheEpicLine(t *testing.T) {
 		r.w.mu.Lock()
 		for i := 0; i < hits; i++ { // well within the buff's 10 minutes
 			pet.RoundHits = i%4 + 1
-			r.w.petHitLocked(ps, crab, r.at(30*time.Second+time.Duration(i)*time.Millisecond))
+			r.w.petHitAsItsRoundLocked(ps, crab, r.at(30*time.Second+time.Duration(i)*time.Millisecond))
 		}
 		r.w.mu.Unlock()
 		return float64(1_000_000_000-crab.HP) / hits

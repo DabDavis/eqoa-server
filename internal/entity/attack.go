@@ -686,6 +686,14 @@ func (w *World) attackSystem(now time.Time) {
 		p.NextSwing = p.RoundStart.Add(p.Swing.Delay)
 		p.swingTimer = p.NextSwing
 		w.broadcastPlayerSwingLocked(p, npc.ServerID)
+		// every hit's procs as the round begins, before its first hit's damage (roundprocs.go)
+		if w.roundProcsLocked(p, npc, now) {
+			p.disengage() // a proc killed it: no hit of the round lands on the corpse
+			continue
+		}
+		if p.RoundStart.IsZero() || p.AttackTarget != npc.ServerID || p.IsDead() {
+			continue // its procs ended the round
+		}
 		w.playerRoundHitsLocked(p, npc, now)
 	}
 }
@@ -910,7 +918,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 		w.markHealPlayerLocked(sess, attacker, npc, now) // markheal.go
 		w.dummyEngagedLocked(npc, attacker.ServerID, damage, now)
 		w.notePetDamageLocked(attacker, npc, damage)
-		w.playerProcsLocked(sess, attacker, npc, now)
+		// its procs were the round's, at its start (roundprocs.go)
 		w.markHitLocked(sess, attacker, npc, now) // markhit.go: told, as a dummy's hits are
 		return false
 	}
@@ -941,11 +949,9 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 		return true
 	}
 	w.hitLandedLocked(npc, damage, sess, attacker.ServerID) // its heal at every hit that lands, its ward's answer (hitheal.go, ward.go)
-	// a proc's damage after the hit (proc.go), then the creature's damage
-	// shield's answer, which may end the fight the other way (creatureshield.go)
-	if w.playerProcsLocked(sess, attacker, npc, attacker.LastCombatTime) {
-		return true
-	}
+	// its procs were the round's, rolled at its start (roundprocs.go); then the
+	// creature's damage shield's answer, which may end the fight the other way
+	// (creatureshield.go)
 	// a damage mark on it answers the hit (markhit.go)
 	if w.markHitLocked(sess, attacker, npc, attacker.LastCombatTime) {
 		return true

@@ -339,6 +339,10 @@ func (w *World) mercMeleeLocked(ms *mercState, t *NPC, dt float32, now time.Time
 		m.RoundStart, m.RoundHits = next, 0
 		breakNPCInvis(m)
 		w.broadcastNPCSwingLocked(m, t.ServerID, uint32(delay/time.Millisecond), fx)
+		// its buffs' procs, as a player's: every hit's as the round begins (roundprocs.go)
+		if w.mercRoundProcsLocked(ms, t, len(hits), now) {
+			return
+		}
 	}
 	for m.RoundHits < len(hits) && !now.Before(m.RoundStart.Add(hits[m.RoundHits])) {
 		m.RoundHits++
@@ -346,10 +350,6 @@ func (w *World) mercMeleeLocked(ms *mercState, t *NPC, dt float32, now time.Time
 			continue // past a player's reach (TargetInRange), the hit is lost
 		}
 		if w.mercMeleeHitLocked(ms, t, now) {
-			return
-		}
-		// its buffs' procs, as a player's (npcprocs.go)
-		if b := w.mercBearer(ms); b != nil && !t.Dead && w.bearerProcsLocked(b, t, now) {
 			return
 		}
 	}

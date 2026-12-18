@@ -2151,7 +2151,7 @@ func (w *World) tellAmountLocked(caster *Player, casterSess *session.Session, ta
 // the faster again (petition 1111: "SoW when cast on self does not seem to
 // work? my dual box character runs so far ahead").
 func (w *World) addEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
-	w.removeEffectLocked(t, ae.SpellID)
+	w.takeEffectOffLocked(t, ae.SpellID, true)
 	speed := t.SpeedNow()
 	t.Effects = append(t.Effects, ae)
 	if ae.Name != "" && len(t.Buffs) < MaxEffects {
@@ -2164,6 +2164,13 @@ func (w *World) addEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
 // removeEffectLocked takes spell's effect off a player, and its slot off
 // the effects channel.
 func (w *World) removeEffectLocked(t *Player, spellID int) bool {
+	return w.takeEffectOffLocked(t, spellID, false)
+}
+
+// Replacement removes a rank or a previous cast just before addEffectLocked
+// installs its successor. Clamping against the gap would drain HP and power
+// even on an identical refresh. The new effect clamps both before its tick.
+func (w *World) takeEffectOffLocked(t *Player, spellID int, replacing bool) bool {
 	for i, e := range t.Effects {
 		if e.SpellID != spellID {
 			continue
@@ -2175,6 +2182,10 @@ func (w *World) removeEffectLocked(t *Player, spellID int) bool {
 				t.Buffs = append(t.Buffs[:j], t.Buffs[j+1:]...)
 				break
 			}
+		}
+		if replacing && !e.powerBackSet {
+			w.effectSpeedChangedLocked(t, speed)
+			return true
 		}
 		w.effectsChangedLocked(t, speed)
 		if e.powerBackSet && !t.IsDead() { // a player's cap on its power given back (duelfight.go)
@@ -2195,6 +2206,10 @@ func (w *World) effectsChangedLocked(t *Player, speed float32) {
 	t.HP = min(t.HP, t.MaxHPNow())
 	t.Power = min(t.Power, t.MaxPowerNow())
 	t.StatsDirty = true
+	w.effectSpeedChangedLocked(t, speed)
+}
+
+func (w *World) effectSpeedChangedLocked(t *Player, speed float32) {
 	if s := t.SpeedNow(); s != speed {
 		if sess := w.findSessionByEntityIDLocked(t.ServerID); sess != nil {
 			sendPlayerSpeed(sess, s)

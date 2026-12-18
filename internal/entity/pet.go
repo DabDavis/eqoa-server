@@ -1723,11 +1723,8 @@ func (n *NPC) creatureDefence(attackerLevel int) float64 {
 // and those cast on it, which its fights take (npcHitOnPet, petMeleeHit); a
 // creature's are creatureMods.
 func (n *NPC) effectMods() StatMods {
-	var m StatMods
-	for _, e := range withoutWaiting(n.Effects) { // buffwait.go
-		m.sum(e.Mods)
-	}
-	return m
+	// Group spells also land on pets. Resolve shared stats as on the owner.
+	return sumEffectMods(n.Effects)
 }
 
 // petEnemyLocked is the pet a creature's current enemy is, when it is a pet
@@ -1919,11 +1916,8 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 // effect's maximum and its hit point factor at the NPC's level, as a
 // player's (MaxHPNow).
 func (n *NPC) effectsMaxHP() int {
-	add := 0
-	for _, ae := range withoutWaiting(n.Effects) { // buffwait.go
-		add += ae.Mods.MaxHP + ae.Mods.HPFactor*n.Level
-	}
-	return add
+	m := n.effectMods()
+	return m.MaxHP + m.HPFactor*n.Level
 }
 
 // syncEffectMaxHP moves the NPC's maximum hit points by what its effects add

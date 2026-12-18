@@ -281,3 +281,40 @@ func TestDPSMeterCountsAToldFigureOnce(t *testing.T) {
 		t.Errorf("the pet's share %d, told %d", p, petTold)
 	}
 }
+
+// The Icetomb relic's strike on the Ice Block counts on its bearer's meter, in
+// view (told, a proc's) and out of it (untold), at what the block lost.
+func TestDPSMeterCountsAnUnseenRelicStrike(t *testing.T) {
+	for _, seen := range []bool{true, false} {
+		r, in, b := icetombRaidRig(t, 2)
+		w, f := r.w, in.icetomb
+		w.OnIcetombRelicReturn(func(*session.Session, uint32, int) bool { return true })
+		f.raid.stage = icetombReturnWest
+		w.icetombArriveAtThroneLocked(in, b, r.now)
+		chest := w.NPCs[f.chests[icetombWest]]
+		p := r.ps[0]
+		p.X, p.Y, p.Z = chest.X, chest.Y, chest.Z
+		if got, line, handled := w.ClaimIcetombChest(r.ss[0], chest.ServerID); !handled || !got.Raid || !w.FinishIcetombClaim(got, 101) {
+			t.Fatalf("claiming the relic: %s", line)
+		}
+		block := w.NPCs[f.iceBlock]
+		p.X, p.Y, p.Z = block.X, block.Y, block.Z+1
+		p.Gear.WeaponItem, p.Gear.WeaponTwoHanded = 101, true
+		meterClock(t, r.now)
+		p.dps = &dpsMeter{}
+		view := GetOrCreateVisibility(r.ss[0])
+		if seen {
+			view.ChannelEntity[0], view.ChannelObjectID[0] = block.ServerID, 0x01313011
+		} else {
+			unsee(r.ss[0], block.ServerID)
+		}
+		hp := block.HP
+		w.mu.Lock()
+		w.icetombRaidStrikeLocked(in, p, block, 100, r.now)
+		w.mu.Unlock()
+		lost := int64(hp - block.HP)
+		if d, _, _ := line(w, p, p); lost <= 0 || d != lost {
+			t.Errorf("seen %v: the meter has %d, the block lost %d", seen, d, lost)
+		}
+	}
+}

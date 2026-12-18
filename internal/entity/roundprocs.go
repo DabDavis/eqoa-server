@@ -54,17 +54,7 @@ func (w *World) hitUnseenLocked(p *Player, npc *NPC) bool {
 // icetombTakesHitsLocked is whether icetombRelicHitLocked takes every hit on n
 // (its shield up, its immune stage, its wall): no hit's procs follow.
 func (w *World) icetombTakesHitsLocked(n *NPC) bool {
-	if w.icetombRaidBlockLocked(n) != nil {
-		return true
-	}
-	in, ok := w.icetombBossLocked(n)
-	if !ok {
-		return false
-	}
-	if in.icetomb.raid != nil {
-		return in.icetomb.raid.immune()
-	}
-	return in.icetomb.walled
+	return false // no Icetomb raid on Live
 }
 
 // shotPayableLocked is shotPowerLocked's answer with nothing taken.
@@ -118,7 +108,7 @@ func (w *World) roundProcsLocked(p *Player, npc *NPC, now time.Time) bool {
 // the water's edge none rolls. It reports a kill.
 func (w *World) petRoundProcsLocked(ps *petState, t *NPC, hits int, now time.Time) bool {
 	pet := ps.npc
-	if w.introHeldLocked(t.World, t.Instance) || w.npcsApartLocked(pet, t) {
+	if w.npcsApartLocked(pet, t) {
 		return false
 	}
 	for range hits {
@@ -138,7 +128,7 @@ func (w *World) petRoundProcsLocked(ps *petState, t *NPC, hits int, now time.Tim
 // It reports a kill.
 func (w *World) mercRoundProcsLocked(ms *mercState, t *NPC, hits int, now time.Time) bool {
 	m := ms.npc
-	if dist3(m.X, m.Y, m.Z, t.X, t.Y, t.Z) > mercHitReach(t) || w.introHeldLocked(t.World, t.Instance) || w.npcsApartLocked(m, t) {
+	if dist3(m.X, m.Y, m.Z, t.X, t.Y, t.Z) > mercHitReach(t) || w.npcsApartLocked(m, t) {
 		return false
 	}
 	for range hits {

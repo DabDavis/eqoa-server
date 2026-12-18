@@ -318,3 +318,73 @@ func TestAFightingPetHeldOnItsTargetsFloorIsPutAtIt(t *testing.T) {
 		})
 	}
 }
+
+// petCornerGround is a flat floor with a solid box round |x|, |z| < 2.5 (no
+// leg crosses its side, from in or out) and a step 3 high across 2 <= x < 3
+// inside it, which a pet's straight step toward +x does not climb: a pet in
+// the box heading east stops at the step, shut in and its step out refused.
+type petCornerGround struct{ ledgeGround }
+
+func (petCornerGround) Floor(_ uint8, x, _, _ float32) (float32, bool) {
+	if x >= 2 && x < 3 {
+		return 3, true
+	}
+	return 0, true
+}
+func (petCornerGround) Wall(_ uint8, x0, _, z0, x1, _, z1 float32) bool {
+	in := func(x, z float32) bool { return absf(x) < 2.5 && absf(z) < 2.5 }
+	return in(x0, z0) != in(x1, z1)
+}
+// Sees: the step is low, and hides nothing; west of x = -3 (where the owner
+// stands, round the corner) nothing east is seen.
+func (petCornerGround) Sees(_ uint8, x0, _, _, x1, _, _ float32) bool {
+	return (x0 < -3) == (x1 < -3)
+}
+
+// Live petition 6203: an enchanter's Blade Swarm stood caught on a corner of
+// the small temple 5 off its target, its owner round the corner out of the
+// target's sight, for 30 to 50 s at a time. Within petBoxedReach of a target
+// it sees on its floor, with no way to it, it is put at it after
+// followStuckWindow and fights; the control, its target past petBoxedReach,
+// leaves it waiting as before (and a wall between, in reach, is
+// TestPetAttackWaitsForAReachableTarget's "wall in melee range").
+func TestAFightingPetBoxedInNearItsTargetIsPutAtIt(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		enemyX float32
+		put    bool
+	}{{"5 off", 7, true}, {"past the reach", 12, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			withRoutes(true, func() {
+				r, pet := walkRig(t, petCornerGround{}, -8, 0, 1, 0)
+				r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, c.enemyX, 0)
+				r.enemy.X, r.enemy.Y, r.enemy.Z = c.enemyX, 0, 0
+				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
+				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+				var putAt int
+				for i, p := range r.walk(pet, 150, hit) {
+					if putAt == 0 && p[0] > 2.5 {
+						putAt = i
+					}
+				}
+				if !c.put {
+					if putAt != 0 || hit() {
+						t.Fatalf("past the reach, the pet left the box (tick %d) or hit (%v)", putAt, hit())
+					}
+					return
+				}
+				if putAt == 0 {
+					t.Fatalf("the pet stayed boxed in at (%.1f, %.1f) (fails %d)", pet.X, pet.Z, pet.way.route.fails)
+				}
+				if secs := time.Duration(putAt) * 100 * time.Millisecond; secs < followStuckWindow || secs > followStuckWindow+3*time.Second {
+					t.Errorf("put at its target after %v, the window %v", secs, followStuckWindow)
+				}
+				if !hit() {
+					t.Error("put at its target, the pet never fought")
+				}
+			})
+		})
+	}
+}

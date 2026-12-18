@@ -70,6 +70,9 @@ const (
 	// slot across the ground must stand to be watched: past a step, a stair's
 	// turn (routeLevel is 4), on another floor
 	followStuckLevel float32 = 8
+	// petBoxedReach is how near a target it sees itself a fighting pet with no
+	// way to it is put at it without its owner's sight of it (fightUnstuckLocked)
+	petBoxedReach = 2 * petReach
 )
 
 // followStuck is a pet's watch on its way to whom it follows.
@@ -168,6 +171,14 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 	noWay := a != nil && a.World == pet.World && pet.way.goal == t.ServerID && r.fails > 0 && len(r.pts) == 0
 	otherFloor := noWay && absf(t.Y-pet.Y) > routeLevel && absf(a.Y-pet.Y) > routeLevel && absf(a.Y-t.Y) <= routeLevel
 	held := noWay && absf(t.Y-pet.Y) <= routeLevel && w.seesCreatureFromLocked(a.World, a.X, a.Y, a.Z, t)
+	// caught on a corner a few steps from a target on its floor that it sees
+	// itself, with no way to it (Live petition 6203: an enchanter's Blade Swarm
+	// stood 5 off a child of Xrag in the small temple for 30 to 50 s at a time,
+	// its route searched ten times a second, its owner round the corner and out
+	// of the target's sight): put at it as one held; its own sight keeps it from
+	// being put through a wall
+	held = held || (noWay && absf(t.Y-pet.Y) <= routeLevel && distXZ(pet.X, pet.Z, t.X, t.Z) <= petBoxedReach &&
+		w.seesCreatureFromLocked(pet.World, pet.X, pet.Y, pet.Z, t))
 	if !otherFloor && !held {
 		pet.fightStuck = time.Time{}
 		return

@@ -45,6 +45,12 @@ const portNearReach float32 = 30
 // deathTouchLocked is a death touch of npc's (the file's doc). Must be called
 // with the lock held.
 func (w *World) deathTouchLocked(npc *NPC, m *database.TemplateAbility, now time.Time) {
+	if m.Pets {
+		if pet := w.NPCs[npc.CurrentEnemy]; pet != nil && pet.Owner != 0 && !pet.Dead && pet.World == npc.World {
+			w.deathTouchPetLocked(npc, pet, m, now)
+		}
+		return
+	}
 	p := w.Players[npc.CurrentEnemy]
 	if p == nil || p.IsDead() || p.respawnPending() || p.World != npc.World || !w.npcSharesLocked(npc, p) {
 		return
@@ -55,6 +61,31 @@ func (w *World) deathTouchLocked(npc *NPC, m *database.TemplateAbility, now time
 	}
 	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, fx)
 	w.deathTouchPlayerLocked(npc, p, momentName(m), now)
+}
+
+// deathTouchPetLocked kills pet, the one npc fights, outright (a deathtouch's
+// with Pets): its hit points to 0, no resist, a line to its owner. Must be
+// called with the lock held.
+func (w *World) deathTouchPetLocked(npc, pet *NPC, m *database.TemplateAbility, now time.Time) {
+	fx := m.FX
+	if fx == 0 {
+		fx = templateSpecialFX
+	}
+	name := momentName(m)
+	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, fx)
+	took := pet.HP
+	pet.HP = w.dpsTakeHPLocked(pet, took)
+	pet.LastCombatTime = now
+	if owner := w.Players[pet.Owner]; owner != nil {
+		if sess := w.findSessionByEntityIDLocked(owner.ServerID); sess != nil {
+			w.sendColoredLocked(sess, fmt.Sprintf("%s's %s takes your pet's life.", npc.Name, name), duelOrange)
+		}
+	}
+	log.Printf("Template: %s's %s kills the pet %q (%d hit points)", npc.Name, name, pet.Name, took)
+	if pet.HP <= 0 {
+		w.killNPC(pet)
+		w.dropAggroLocked(pet.ServerID)
+	}
 }
 
 // deathTouchPlayerLocked kills p outright by npc's name (its swing or cast already shown): its hit points

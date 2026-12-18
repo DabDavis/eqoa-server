@@ -662,6 +662,11 @@ type TemplateAbility struct {
 	// first of them first; and a killsay's: those whose death by its hit its
 	// line is for.
 	Foes []string `json:"foes,omitempty"`
+	// Pets is a deathtouch's that kills a pet alone, never a player: the one
+	// its creature fights, when that is a pet (Live petition 6198, the
+	// owner's yes: the Spheres of Annihilation death-touch the pets that
+	// tank them, Badi).
+	Pets bool `json:"pets,omitempty"`
 	// Top is a portnear's: it sends the one its creature fights (the top of
 	// its hate list) in place of Count players of its list at random.
 	Top bool `json:"top,omitempty"`

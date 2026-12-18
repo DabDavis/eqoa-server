@@ -28,6 +28,35 @@ func TestADeathTouchKillsTheFirstTarget(t *testing.T) {
 	}
 }
 
+// Live petition 6198 (the owner's yes): a Sphere of Annihilation's death touch
+// with Pets kills the pet it fights outright; the control: the same touch with
+// its player as its enemy leaves the player as it was.
+func TestAPetsDeathTouchKillsThePetAlone(t *testing.T) {
+	list := []database.TemplateAbility{{Kind: database.AbilityDeathTouch, Every: 6, Pets: true}}
+	if err := database.CheckTemplateAbilities(list); err != nil {
+		t.Fatal(err)
+	}
+	f := newAggroFix(t, 60)
+	f.p.HP, f.p.MaxHP = 9000, 9000
+	s := f.npc(3300, "Sphere of Annihilation", 63, creationBody, 1005, 1000)
+	s.HP, s.MaxHP = 100000, 100000
+	s.tmpl = &ClassTemplate{moments: list}
+	pet := f.npc(3301, "Badi", 55, creationBody, 1003, 1000)
+	pet.HP, pet.MaxHP = 20000, 20000
+	pet.Owner = f.p.ServerID
+	s.CurrentEnemy = f.p.ServerID
+	s.Threats = map[EntityID]int64{f.p.ServerID: 10, pet.ServerID: 5}
+	f.w.bossMomentsLocked(s, s.fight(), f.now)
+	if f.p.HP != 9000 {
+		t.Fatalf("the control: the player at %d after a pets' death touch", f.p.HP)
+	}
+	s.CurrentEnemy = pet.ServerID
+	f.w.bossMomentsLocked(s, s.fight(), f.now.Add(7*time.Second))
+	if pet.HP > 0 || !pet.Dead {
+		t.Fatalf("the pet at %d (dead %v) after the death touch", pet.HP, pet.Dead)
+	}
+}
+
 // Quintashi's port (the owner, 2026-11-13: "he will port players close to the
 // mobs in the chamber so they get attacked by them", every 3 minutes): a
 // player of his hate list sent beside one of the named creatures within his

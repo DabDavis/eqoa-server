@@ -162,6 +162,9 @@ type triggerRun struct {
 	lastNear   time.Time
 	died       []string
 	dead       *triggerPlaceAt
+	// fell is the names of every spawn of its that died, never reset (died is a
+	// wait's): whether a quest's group mate still has a kill to join (RunKilled)
+	fell []string
 	// resummons are its resummon steps from the step on: each keeps one of its spawns
 	// called back while its caller lives (resummonLocked)
 	resummons []*triggerResummon
@@ -569,6 +572,36 @@ func (e *TriggerEngine) RunBy(name string) uint32 {
 	return 0
 }
 
+// RunKilled reports the run of the trigger called name that is on has had a
+// spawn called npc (any case) die and holds none of that name alive: what a
+// quest's next step hunts is down, so a group mate does not join the run to
+// wait for nothing until it ends (Heirloom petition 4872: the Khal hounds'
+// Pack Leader dead, a mate's step done, no hounds until the run ran out).
+func (e *TriggerEngine) RunKilled(name, npc string) bool {
+	if e == nil {
+		return false
+	}
+	name, npc = strings.TrimSpace(name), strings.TrimSpace(npc)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, r := range e.runs {
+		if r.stopped || !strings.EqualFold(strings.TrimSpace(r.trig.Name), name) {
+			continue
+		}
+		fell := false
+		for _, n := range r.fell {
+			fell = fell || strings.EqualFold(strings.TrimSpace(n), npc)
+		}
+		for _, sp := range r.spawns {
+			if strings.EqualFold(strings.TrimSpace(sp.name), npc) {
+				return false // one stands still
+			}
+		}
+		return fell
+	}
+	return false
+}
+
 // SpawnsNPC reports the trigger called name (as last read) spawns npc (any case):
 // a spawn or resummon step of it, a row key's ("#119634") as its row's name. What a
 // quest's kill step waits on (questencounter.go).
@@ -932,6 +965,7 @@ func (e *TriggerEngine) Tick() {
 			case !e.gw.NPCAlive(s.id):
 				// dead (its corpse goes as a GM's spawn's does) or gone
 				r.died = append(r.died, s.name)
+				r.fell = append(r.fell, s.name)
 				if world, x, y, z, ok := e.gw.NPCSpot(s.id); ok {
 					r.dead = &triggerPlaceAt{world: world, x: x, y: y, z: z, inst: r.inst}
 				}

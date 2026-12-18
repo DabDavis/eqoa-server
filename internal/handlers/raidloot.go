@@ -115,6 +115,9 @@ type rollSeat struct {
 	choice  rollChoice
 	roll    int
 	closed  bool // its window or its lines are done with
+	// loreTold: it was told its roll is skipped, holding the Lore item already
+	// (decideLocked, which a roll's end may call more than once)
+	loreTold bool
 }
 
 // lootRoll is one item's roll.
@@ -824,7 +827,14 @@ func (h *NPCWindowHandler) decideLocked(r *lootRoll, rc *raidCorpse, now time.Ti
 			case s.choice != tier:
 			case h.loreHasLocked(r.item, rc, s.ServerID):
 				// a Lore item it holds or has won off this corpse already: the next
-				// highest's (a GM's petition 2248)
+				// highest's (a GM's petition 2248), and it is told so, not left to
+				// wonder why the top roll lost (Heirloom petition 4869)
+				if !s.loreTold {
+					s.loreTold = true
+					if sess, _ := h.raidSeatOf(s.ServerID); sess != nil {
+						h.linkedf(s.Name, "You hold %s already (Lore): your %s roll is skipped.", lootItem(r.item.rec, 0), tier).colored(sess, raidR, raidG, raidB)
+					}
+				}
 			case h.lootLockoutRefusal(s.ServerID, lock, now) != "" || heldLootClaim(rc, r.item, s.ServerID, lock.Key, now):
 				// This player took or is waiting to claim a drop from this lockout.
 			case s.roll > best:

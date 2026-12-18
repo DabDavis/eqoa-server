@@ -118,7 +118,9 @@ type Player struct {
 	// DiedAt is when the player last died (0x005E went out), zero while
 	// alive. It stays set until respawn.go brings the player back, so a
 	// death is told once and nothing heals or hits the corpse meanwhile.
-	DiedAt time.Time
+	DiedAt    time.Time
+	deadModel uint32  // the body it fell in, kept until it rises (Body, playerFallsLocked)
+	deadSize  float32 // that body's scale
 
 	// Power
 	Power, MaxPower int

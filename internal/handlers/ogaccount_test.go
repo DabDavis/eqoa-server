@@ -47,7 +47,7 @@ func TestOGSessionStopsItsOwnOffers(t *testing.T) {
 	og := entitySlotsSession()
 	og.SetOG(true)
 	mine := worldEntryOpsOf(t, og)
-	for _, op := range append(slices.Clone(qolOffers), protocol.OpcodeItemLinksOffer) {
+	for _, op := range append(slices.Clone(qolOffers), protocol.OpcodeItemLinksOffer, protocol.OpcodeInspectOffer) {
 		if !slices.Contains(plain, op) {
 			t.Errorf("another account's session: %v not offered", op)
 		}
@@ -60,8 +60,8 @@ func TestOGSessionStopsItsOwnOffers(t *testing.T) {
 			t.Errorf("the [OG] session: %v, not a quality-of-life offer, gone", op)
 		}
 	}
-	if len(plain)-len(mine) != len(qolOffers)+1 {
-		t.Fatalf("the [OG] session lost %d messages, want %d", len(plain)-len(mine), len(qolOffers)+1)
+	if len(plain)-len(mine) != len(qolOffers)+2 {
+		t.Fatalf("the [OG] session lost %d messages, want %d", len(plain)-len(mine), len(qolOffers)+2)
 	}
 }
 

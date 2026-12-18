@@ -913,6 +913,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCharPlayed(); err != nil { // charplayed.go
 		return err
 	}
+	if err := db.ensureWikiCodes(); err != nil { // wikicodes.go
+		return err
+	}
 	if err := db.ensureClassTemplates(); err != nil { // classtemplates.go
 		return err
 	}

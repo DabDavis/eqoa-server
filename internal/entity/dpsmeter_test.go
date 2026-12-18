@@ -306,12 +306,14 @@ func TestDPSMeterCountsWithoutTheTags(t *testing.T) {
 	r.w.petHitLocked(r.ps, r.npc, r.t0)
 	r.w.mu.Unlock()
 	var sum, pet int64
-	for _, f := range figTags(t, r.sess)[1:] {
+	// after the control, the nuke's figure, then the pet's (told by its
+	// place: a pet's hit of 50 is no nuke's)
+	for i, f := range figTags(t, r.sess)[1:] {
 		if f.tag != -1 {
 			t.Fatalf("%v tagged to a session that never asked", f)
 		}
 		sum -= int64(f.amount)
-		if f.src == r.me && f.dst == r.npcO && f.amount != -50 {
+		if i > 0 && f.src == r.me && f.dst == r.npcO {
 			pet -= int64(f.amount)
 		}
 	}

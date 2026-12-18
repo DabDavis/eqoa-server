@@ -311,7 +311,7 @@ func (w *World) bearerProcSpellsLocked(b *procBearer, effects []*ActiveEffect, n
 				log.Printf("Proc: the pet %q's %q casts on %s", pet.Name, ae.Name, npc.Name)
 				cs := &castState{spell: CastSpell{SpellID: id, Name: ae.Name, Icon: ae.Icon, Level: b.owner.Level,
 					Scope: 1, Def: SpellDef{Effects: on, Duration: ps.Duration, Harmful: true, Workbook: true}, figures: figuresProc},
-					caster: b.owner.ServerID, targets: []EntityID{npc.ServerID}}
+					caster: b.owner.ServerID, targets: []EntityID{npc.ServerID}, bearerProc: true}
 				w.landOnNPCLocked(cs, b.owner, w.findSessionByEntityIDLocked(b.owner.ServerID), npc, now)
 			}
 			if defense {

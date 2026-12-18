@@ -484,7 +484,7 @@ func (w *World) resistLocked(cs *castState, caster *Player, casterSess *session.
 		return cs, true
 	}
 	log.Printf("Cast: %s resists %d of %s's %q's %d harmful effects (%d of them land at their least)", npc.Name, harm-kept, caster.Name, cs.spell.Name, harm, least)
-	if kept == 0 && casterSess != nil {
+	if kept == 0 && casterSess != nil && !cs.bearerProc {
 		line := spellResisted
 		if least > 0 {
 			line = spellResistedLeast

@@ -330,6 +330,10 @@ type castState struct {
 	castEnds       time.Time // the cast time itself over
 	heroicProcUsed *bool
 	playerAction   bool // a player's accepted spell or art
+	// bearerProc: a pet's or merc's proc, cast as its owner; its resists are
+	// not told the owner, who cast nothing (Heirloom petition 4856: a merc
+	// Shadow Knight's Shroud of Death proc's "resisted" on its owner's bard)
+	bearerProc bool
 }
 
 // castLockout is one ability's lockout: 0x00CD again when it is over.

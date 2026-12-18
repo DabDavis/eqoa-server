@@ -96,8 +96,25 @@ func (s *SQLiteCharacterStore) CreateNew(c *CharacterRecord) (int, error) {
 	if err != nil {
 		return n, fmt.Errorf("character %q made, its race's home spell not: %w", c.CharName, err)
 	}
+	if c.TClass == classMonk {
+		// every race's monk starts at the western monastery (tools/monk_start.py), so it has the way back there
+		monk, err := s.grantSpells(c.ServerID, []int{monasteryHome})
+		if err != nil {
+			return n + home, fmt.Errorf("character %q made, its monastery spell not: %w", c.CharName, err)
+		}
+		home += monk
+	}
 	return n + home, nil
 }
+
+// classMonk is the monk's class id; monasteryHome is Return to Monastery, its spellgates row the western human
+// monk's start (defaultcharacter, world 0 (5593.7, 58.5, 17626.6)). Every new monk, of any race, has it after its
+// race's home spell (the owner, 2026-12-18: "for the monk classes for different races give them monastery home
+// teleport by default"). A server without its spellpattern row gives nothing (grantSpells).
+const (
+	classMonk     = 4
+	monasteryHome = 908034
+)
 
 // grantRaceHome puts the race's own home spell (racedefs.home_spell: to the spot the race starts on) in the
 // book after Return Home; a race with none gets nothing.

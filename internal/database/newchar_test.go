@@ -384,3 +384,33 @@ func TestCreateNewGivesTheRacesHomeSpell(t *testing.T) {
 		}
 	}
 }
+
+// A monk of any race has Return to Monastery last, after its race's home spell; another class has not.
+func TestCreateNewGivesAMonkTheMonastery(t *testing.T) {
+	db, s := newCharDB(t)
+	s.SetNewCharacterRules(NewCharacterRules{Level: 1, AllSpells: true})
+	for _, q := range []string{`INSERT INTO racedefs (id, name, wire_race, home_spell) VALUES (12, 'Kerran', 0, 13)`,
+		`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast,
+			eqprequire, spellname, spelldesc) VALUES (908034, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'Return to Monastery', '')`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []struct {
+		race, class int
+		monastery   bool
+	}{{12, classMonk, true}, {2, classMonk, true}, {0, classMonk, true}, {12, 7, false}, {2, 0, false}} {
+		r := &CharacterRecord{CharName: "Monk" + string(rune('A'+i)), AccountID: 1, TClass: c.class, Race: c.race}
+		if _, err := s.CreateNew(r); err != nil {
+			t.Fatal(err)
+		}
+		got := book(t, db, r.ServerID)
+		has := len(got) > 0 && got[len(got)-1].spell == monasteryHome
+		if has != c.monastery {
+			t.Errorf("race %d class %d: book %+v, Return to Monastery last %v, want %v", c.race, c.class, got, has, c.monastery)
+		}
+		if c.race == 12 && c.monastery && (len(got) < 2 || got[len(got)-2].spell != 13) {
+			t.Errorf("Kerran monk: book %+v, want the race's home spell just before the monastery", got)
+		}
+	}
+}

@@ -1495,18 +1495,20 @@ func (w *World) petLandHitLocked(ps *petState, t *NPC, n int, now time.Time, bal
 	}
 	sess := w.findSessionByEntityIDLocked(owner.ServerID)
 	tell := func() {
-		if sess == nil || ps.kind != petKindOurs {
+		tid := uint32(0)
+		if sess != nil {
+			tid = w.objectIDForEntityLocked(sess, t.ServerID)
+		}
+		if tid == 0 || ps.kind != petKindOurs {
 			// the reference server told its necromancer's zombie's, mummy's and
-			// spectre's owner no hit of theirs (petrotation.go); the damage
-			// meters count them where the figure would be (dpsmeter.go)
-			if sess != nil && w.objectIDForEntityLocked(sess, t.ServerID) != 0 {
-				w.dpsPetAddLocked(ps, dpsDamage, n) // a merc's own pet's: its merc's line (dpsmerc.go)
-			}
+			// spectre's owner no hit of theirs (petrotation.go), and no client
+			// is told a hit on what it does not hold (its owner gone, or the
+			// target past its view's slots or out of its reach): the damage
+			// meters count them all the same (dpsmeter.go's dpsUntoldLocked)
+			w.dpsPetAddLocked(ps, dpsDamage, n) // a merc's own pet's: its merc's line (dpsmerc.go)
 			return
 		}
-		if tid := w.objectIDForEntityLocked(sess, t.ServerID); tid != 0 {
-			w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet()) }) // a merc's own pet's: its merc's line (dpsmerc.go)
-		}
+		w.dpsByPetLocked(ps, func() { w.sendDamageIndication(sess, sess.PlayerObjectID(), -n, tid, kind.byPet()) }) // a merc's own pet's: its merc's line (dpsmerc.go)
 	}
 	raw := n
 	if balanced {

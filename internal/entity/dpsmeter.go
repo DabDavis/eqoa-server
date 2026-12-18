@@ -35,11 +35,14 @@ import (
 // duel's or a PvP fight's damage on another player (halved as told). Heals do
 // not, nor a figure on the player itself, nor one on its own pet (an alchemist's
 // Destroy Contraption: friendlyFigureLocked), nor any figure another made (a
-// creature's, the sun's, a price paid: all untagged). One exception is counted
-// with no figure: the necromancer's zombie, mummy and spectre fight untold, as
-// the reference server's did (petrotation.go), and their hits are counted where the figure
-// would be told (petLandHitLocked), as the pet's share, or a necromancer's meter
-// would leave its pet out.
+// creature's, the sun's, a price paid: all untagged). What is done and NOT told
+// counts all the same, as told it would (dpsUntoldLocked, since 2026-12-18):
+// a figure is told only to a client that holds its target, so a creature past
+// the view's channel slots (a big pull, an area spell's others), a pet's or a
+// merc's fight out of its owner's view, a damage over time ticking on with its
+// caster's session gone, each counted nothing before; and the necromancer's
+// zombie, mummy and spectre fight untold, as the reference server's did
+// (petrotation.go), their hits counted as the pet's share (petLandHitLocked).
 //
 // The scope is the group as the server holds it at each figure, and the fight
 // is the group's (the owner, 2026-11-11: "[a player] came in the raid late and

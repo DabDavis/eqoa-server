@@ -137,6 +137,9 @@ func (db *SQLiteDB) ensureMercs() error {
 	if err := db.ensureMercTeams(); err != nil { // mercteams.go: the teams saved at the board
 		return err
 	}
+	if err := db.ensureMercSpellSets(); err != nil { // mercspellsets.go: the spell sets saved by class
+		return err
+	}
 	return db.ensureMercItems() // mercitems.go: what mercs hold, the alchemists' stock
 }
 
@@ -489,12 +492,12 @@ func (db *SQLiteDB) DeleteMerc(serverID uint32, slot int) error {
 }
 
 // DeleteMercs ends every hire of the character's (its deletion), what they
-// held, its alchemists' stock and its saved teams with it, as its own pack
-// goes.
+// held, its alchemists' stock, its saved teams and its saved spell sets with
+// it, as its own pack goes.
 func (db *SQLiteDB) DeleteMercs(serverID uint32) error {
 	for _, q := range []string{`DELETE FROM charmerc WHERE serverid = ?`, `DELETE FROM charmercitem WHERE serverid = ?`,
 		`DELETE FROM charmercstock WHERE serverid = ?`, `DELETE FROM charmercteam WHERE serverid = ?`,
-		`DELETE FROM charmercteammerc WHERE serverid = ?`} {
+		`DELETE FROM charmercteammerc WHERE serverid = ?`, `DELETE FROM charmercsets WHERE serverid = ?`} {
 		if _, err := db.Exec(q, serverID); err != nil {
 			return err
 		}

@@ -1415,7 +1415,14 @@ const (
 	//     spell on another slot moves; the first change of a merc with none
 	//     set starts from its default ten;
 	//   3 clear: every slot emptied (it casts nothing it does not slot);
-	//   4 default: none set again (its whole book, as before the window).
+	//   4 default: none set again (its whole book, as before the window);
+	//   5 save, 6 load, 7 delete: a string, the name of a saved spell set of
+	//     the merc's class (handlers/mercspellsets.go; 1-24 printable
+	//     characters, any case): save keeps its ten under the name (over one
+	//     of the name; 10 sets a class at most), load puts the set's ten on
+	//     its slots, each spell it can cast (the rest left empty, the player
+	//     told how many);
+	//   8 rename: two strings, the set's name and its new one.
 	// The merc casts only what its ten hold once they are set
 	// (entity/mercloadout.go); a spell turned on in a PS2's Spells box goes on
 	// the first empty slot, one turned off comes off its slot.
@@ -1428,7 +1435,10 @@ const (
 	// MemoryDump's: its display index its place in this list, valid 1 and slot
 	// its slot 0-9 while on one, else 0 and -1, +0x14 1), then its use (a
 	// string: "hit", "heal", "buff", "pet", "potion"...) and a u8 1 when its
-	// menu turned it off; then ten u32s, the slots' spell ids (0 empty).
+	// menu turned it off; then ten u32s, the slots' spell ids (0 empty); then
+	// the character's saved spell sets of the merc's class: a u8 the most a
+	// class keeps (10), a u8 the count, and each set's name (a string) and ten
+	// u32 spell ids. A client before the sets stops reading at the ten.
 	OpcodeMercSpellsState GameOpcode = 0x7E77
 )
 

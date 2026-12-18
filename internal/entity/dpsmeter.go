@@ -35,11 +35,14 @@ import (
 // duel's or a PvP fight's damage on another player (halved as told). Heals do
 // not, nor a figure on the player itself, nor one on its own pet (an alchemist's
 // Destroy Contraption: friendlyFigureLocked), nor any figure another made (a
-// creature's, the sun's, a price paid: all untagged). One exception is counted
-// with no figure: the necromancer's zombie, mummy and spectre fight untold, as
-// the reference server's did (petrotation.go), and their hits are counted where the figure
-// would be told (petLandHitLocked), as the pet's share, or a necromancer's meter
-// would leave its pet out.
+// creature's, the sun's, a price paid: all untagged). What is done and NOT told
+// counts all the same, as told it would (dpsUntoldLocked, since 2026-12-18):
+// a figure is told only to a client that holds its target, so a creature past
+// the view's channel slots (a big pull, an area spell's others), a pet's or a
+// merc's fight out of its owner's view, a damage over time ticking on with its
+// caster's session gone, each counted nothing before; and the necromancer's
+// zombie, mummy and spectre fight untold, as the reference server's did
+// (petrotation.go), their hits counted as the pet's share (petLandHitLocked).
 //
 // The scope is the group as the server holds it at each figure, and the fight
 // is the group's (the owner, 2026-11-11: "[a player] came in the raid late and
@@ -298,6 +301,45 @@ func (w *World) dpsFigureLocked(sess *session.Session, n int, kind numberKind, t
 		return
 	}
 	w.dpsAddByLocked(p, dpsDamage, n, kind, w.dpsFigureMercLocked(p, kind), dpsMeterNow())
+}
+
+// dpsUntoldLocked counts a figure of amount on target (an entity id) that
+// maker made, as kind, and that no client of maker's was told: its session is
+// gone, or its client does not hold target (a creature past its view's
+// channel slots in a big pull, an area spell's others out there, a pet or a
+// merc fighting out of its owner's sight, a damage over time ticking on a
+// creature it left behind). The meter counts what was done, not what was
+// shown (the owner, 2026-12-18: the meter "is not catching everything
+// accurately"), so each place that tells maker a figure only when its client
+// holds the target counts it here when it does not: once either way, as
+// sendDamageIndication would have counted it told. Damage (amount < 0) counts
+// as dpsFigureLocked's, never on maker itself nor on its own pet or merc
+// (friendlyFigureLocked); a heal (amount > 0) as dpsHealFigureLocked's, at
+// most the heal's worth (dpsWorthLocked). A caster that is a merc's body
+// counts for the merc's owner as its merc's. A figure of no kind counts
+// nothing, as told. Must be called with the lock held.
+func (w *World) dpsUntoldLocked(maker *Player, target EntityID, amount int, kind numberKind) {
+	if maker == nil || amount == 0 || !kind.tagged() {
+		return
+	}
+	merc := EntityID(0)
+	if owner, ok := w.dpsMercBodyLocked(maker); ok {
+		merc, kind = maker.ServerID, kind.byMerc()
+		maker = owner
+	} else {
+		merc = w.dpsFigureMercLocked(maker, kind)
+	}
+	if amount > 0 {
+		w.dpsHealCountLocked(maker, amount, kind, merc)
+		return
+	}
+	if target == maker.ServerID || merc == target {
+		return
+	}
+	if n := w.NPCs[target]; n != nil && n.Owner != 0 && n.Owner == maker.ServerID {
+		return // its own pet's or merc's hurt (friendlyFigureLocked)
+	}
+	w.dpsAddByLocked(maker, dpsDamage, -amount, kind, merc, dpsMeterNow())
 }
 
 // friendlyFigureLocked is whether a figure on target (the id sess's client knows

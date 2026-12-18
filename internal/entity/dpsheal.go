@@ -60,11 +60,19 @@ func (w *World) dpsHealFigureLocked(sess *session.Session, n int, kind numberKin
 	if p == nil {
 		return
 	}
+	w.dpsHealCountLocked(p, n, kind, w.dpsFigureMercLocked(p, kind))
+}
+
+// dpsHealCountLocked counts a heal figure of n of kind as p's healing (merc:
+// the merc of p's that made it, or 0), at most what is left of the heal's
+// worth (dpsWorthLocked): told (dpsHealFigureLocked) or not
+// (dpsUntoldLocked). Must be called with the lock held.
+func (w *World) dpsHealCountLocked(p *Player, n int, kind numberKind, merc EntityID) {
 	if w.dpsWorthOn {
 		n = min(n, w.dpsWorth)
 		w.dpsWorth -= max(n, 0)
 	}
-	w.dpsAddByLocked(p, dpsHeal, n, kind, w.dpsFigureMercLocked(p, kind), dpsMeterNow())
+	w.dpsAddByLocked(p, dpsHeal, n, kind, merc, dpsMeterNow())
 }
 
 // dpsMakerLocked is the player id's figures count for: a player itself; a pet,

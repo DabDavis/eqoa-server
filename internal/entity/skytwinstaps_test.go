@@ -20,6 +20,9 @@ type skyTwinsTappers struct {
 	*skyTwinsSide
 	mate  *Player
 	brute *NPC
+	// aside is what a tap did to a creature beside the twin: untold, and
+	// metered all the same (dpsUntoldLocked)
+	aside int
 }
 
 func newSkyTwinsTappers(t *testing.T) *skyTwinsTappers {
@@ -163,7 +166,10 @@ var skyTwinsTapKinds = []skyTwinsTap{
 		do: func(s *skyTwinsTappers, n *NPC) {
 			spell := tapSpell(SpellEffect{Kind: EffectHP, Amount: -1, AmountMax: -1})
 			spell.Area = SpellArea{Centre: AreaOnTarget, Radius: 1000, Effects: []SpellEffect{fireTap(5000, DrainCaster)}}
-			s.w.landLocked(&castState{targets: []EntityID{s.creature(940111, nil).ServerID}, others: []EntityID{n.ServerID}, spell: spell}, s.p, s.now)
+			c := s.creature(940111, nil)
+			hp := c.HP
+			s.w.landLocked(&castState{targets: []EntityID{c.ServerID}, others: []EntityID{n.ServerID}, spell: spell}, s.p, s.now)
+			s.aside += hp - c.HP
 		}},
 	{name: "drain over time", healed: []string{"raider"},
 		dealt: [tapModes]int{10000, 4800, 15000}, was: [tapModes]int{10000, 6000, 10000}, heal: tapAll,
@@ -259,6 +265,7 @@ type skyTwinsTapped struct {
 	heals                    map[string]int
 	hate                     int
 	meterDamage, meterHealed int
+	aside                    int // the damage metered on a creature beside it
 }
 
 // tap lands a tap on n at hp hit points, all of the side hurt.
@@ -287,7 +294,9 @@ func (s *skyTwinsTappers) tap(n *NPC, hp int, do func(*skyTwinsTappers, *NPC)) (
 	n.HP, n.CurrentEnemy = hp, s.p.ServerID
 	n.Threats = map[EntityID]int64{s.p.ServerID: 1}
 	damage, healed := s.meter()
+	s.aside = 0
 	do(s, n)
+	got.aside = s.aside
 	got.meterDamage, got.meterHealed = s.meter()
 	got.meterDamage, got.meterHealed = got.meterDamage-damage, got.meterHealed-healed
 	got.lost = hp - n.HP
@@ -383,7 +392,7 @@ func TestSkyTwinsTapsHealWhatLanded(t *testing.T) {
 						if tapAll(got.told) != told {
 							t.Errorf("%s: the raider is told of %v healed, want %d", what, got.told, told)
 						}
-						if !kind.creatures() && (got.credit != got.lost || got.meterDamage != got.lost) {
+						if !kind.creatures() && (got.credit != got.lost || got.meterDamage-got.aside != got.lost) {
 							t.Errorf("%s: credit for %d and %d metered of %d", what, got.credit, got.meterDamage, got.lost)
 						}
 						if metered := told + heals["mercenary"]; got.meterHealed != metered {
@@ -450,7 +459,7 @@ func TestSkyTwinsTapsThatKill(t *testing.T) {
 					if !twin.Dead || got.lost != hp {
 						t.Fatalf("%s: took %d of %d, dead %v", what, got.lost, hp, twin.Dead)
 					}
-					if !kind.creatures() && (!slices.Equal(got.hits, want) || got.credit != hp || got.meterDamage != tapAll(want)) {
+					if !kind.creatures() && (!slices.Equal(got.hits, want) || got.credit != hp || got.meterDamage-got.aside != tapAll(want)) {
 						t.Errorf("%s: %+v, want %v told and metered, and credit for %d", what, got, want, hp)
 					}
 					heals := kind.heals(tapCut, want)

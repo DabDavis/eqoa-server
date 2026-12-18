@@ -2127,10 +2127,15 @@ func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Playe
 // made on it (untagged), but for its own merc's (the caster a merc's body,
 // kind the merc's: told as kind).
 func (w *World) tellAmountLocked(caster *Player, casterSess *session.Session, target EntityID, amount int, kind numberKind) {
+	told := false
 	if casterSess != nil {
 		if tid := w.objectIDSeenByLocked(casterSess, target); tid != 0 {
 			w.sendDamageIndication(casterSess, casterSess.PlayerObjectID(), amount, tid, kind)
+			told = true
 		}
+	}
+	if !told {
+		w.dpsUntoldLocked(caster, target, amount, kind) // the meter counts it all the same (dpsmeter.go)
 	}
 	if target == caster.ServerID {
 		return

@@ -470,10 +470,16 @@ func (w *World) legFromLocked(npc *NPC, fx, fy, fz, x, z float32, heights *[]flo
 	keeps := keepsToBoth
 	if w.env != nil && checks == legWhole {
 		keeps = w.keepsToLocked(npc)
-	} else if w.env != nil && checks == legRoute && w.keepsToLocked(npc) == keepsToWater {
+	} else if w.env != nil && checks == legRoute && !npc.walksTerrain() && w.keepsToLocked(npc) == keepsToWater {
 		// a chase's way round, of a creature of the water: in its water, as
 		// its straight steps are (chase.go: a fish ran up a bank of the
-		// Plane of Disease's slime by a way round to its enemy over it)
+		// Plane of Disease's slime by a way round to its enemy over it).
+		// Not a summoned pet's or a mercenary's: its "spawn" is where it was
+		// summoned, and one summoned in the water was kept to it, every leg
+		// of its way over the land refused, so sent at a creature down a bank
+		// it stood (Heirloom petition 4936, 2026-12-19: Charm's Storm of
+		// Blades, summoned in Quintashi's slime, "Enc pet also wont go down
+		// slope to attack"). It swims where it is in the water (pet.go).
 		keeps = keepsToWater
 	}
 	y := fy

@@ -50,7 +50,7 @@ func TestAMercWalksToACorpseItsOwnerMayLoot(t *testing.T) {
 	var arrived bool
 	for d := time.Second; d <= 12*time.Second && !arrived; d += 100 * time.Millisecond {
 		r.tick(d)
-		_, _, arrived = r.w.MercLootArrived(r.sess)
+		_, _, _, arrived = r.w.MercLootArrived(r.sess)
 	}
 	if !arrived {
 		t.Fatalf("the merc never reached the corpse: at (%.1f, %.1f), the corpse at (%.1f, %.1f)", ms.npc.X, ms.npc.Z, near.X, near.Z)
@@ -58,9 +58,12 @@ func TestAMercWalksToACorpseItsOwnerMayLoot(t *testing.T) {
 	if d := distXZ(ms.npc.X, ms.npc.Z, near.X, near.Z); d > mercLootStand+0.01 {
 		t.Fatalf("arrived %.1f off the corpse", d)
 	}
-	c, who, _ := r.w.MercLootArrived(r.sess)
-	if c.ID != near.ServerID || who != ms.npc.Name {
-		t.Fatalf("arrived at %v by %q", c, who)
+	c, who, slot, _ := r.w.MercLootArrived(r.sess)
+	if c.ID != near.ServerID || who != ms.npc.Name || slot != ms.slot {
+		t.Fatalf("arrived at %v by %q (slot %d)", c, who, slot)
+	}
+	if out := r.w.MercsOut(r.sess); len(out) != 1 || out[0].Slot != ms.slot || out[0].Name != ms.npc.Name {
+		t.Fatalf("mercs out %v", out)
 	}
 	r.w.MercLootDone(r.sess, c.ID)
 	if r.w.MercLooting(r.sess) {

@@ -68,7 +68,103 @@ func (db *SQLiteDB) ensureMercItems() error {
 			return fmt.Errorf("charmercitem: its wore column: %w", err)
 		}
 	}
+	// looted, to a table made before it (2026-12-19: a merc's loot carried, LootToMerc)
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('charmercitem') WHERE name = 'looted'`).Scan(&n); err != nil {
+		return fmt.Errorf("charmercitem: %w", err)
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE charmercitem ADD COLUMN looted INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("charmercitem: its looted column: %w", err)
+		}
+	}
 	return nil
+}
+
+// LootToMerc puts n of an item a merc looted for its owner (handlers/
+// mercloot.go) onto the character's merc of the slot: onto a stack of it the
+// merc carries with room (maxStack), else as a carried record of its own while
+// it holds fewer than MercItemsMax (ErrMercFull). The record is marked looted
+// (MercLooted). It returns the record's id.
+func (db *SQLiteDB) LootToMerc(serverID uint32, slot, pattern, n, hp, charges, maxStack int) (int, error) {
+	if slot <= MercKeeping || n < 1 {
+		return 0, errors.New("no merc slot or nothing to carry")
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if maxStack > 1 {
+		var onto int
+		e := tx.QueryRow(`SELECT id FROM charmercitem WHERE serverid = ? AND slot = ? AND patternid = ? AND equiploc < 0
+			AND stack + ? <= ? ORDER BY id LIMIT 1`, serverID, slot, pattern, n, maxStack).Scan(&onto)
+		if e == nil {
+			if _, err := tx.Exec(`UPDATE charmercitem SET stack = stack + ?, looted = 1 WHERE id = ?`, n, onto); err != nil {
+				return 0, err
+			}
+			return onto, tx.Commit()
+		}
+		if !errors.Is(e, sql.ErrNoRows) {
+			return 0, e
+		}
+	}
+	var count int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM charmercitem WHERE serverid = ? AND slot = ?`, serverID, slot).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count >= MercItemsMax {
+		return 0, ErrMercFull
+	}
+	res, err := tx.Exec(`INSERT INTO charmercitem (serverid, slot, patternid, stack, remainhp, charges, equiploc, added, looted)
+		VALUES (?, ?, ?, ?, ?, ?, -1, ?, 1)`, serverID, slot, pattern, n, hp, charges, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	return int(id), tx.Commit()
+}
+
+// MercItemCount is how many records the character's merc of the slot holds.
+func (db *SQLiteDB) MercItemCount(serverID uint32, slot int) (int, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM charmercitem WHERE serverid = ? AND slot = ?`, serverID, slot).Scan(&n)
+	return n, err
+}
+
+// MercLooted is what the character's mercs (not the keeping) carry that they
+// looted for it (LootToMerc), by slot then record; worn records are not.
+func (db *SQLiteDB) MercLooted(serverID uint32) ([]MercItem, error) {
+	rows, err := db.Query(`SELECT DISTINCT slot FROM charmercitem WHERE serverid = ? AND slot > ? AND looted = 1 AND equiploc < 0 ORDER BY slot`,
+		serverID, MercKeeping)
+	if err != nil {
+		return nil, err
+	}
+	var slots []int
+	for rows.Next() {
+		var s int
+		if err := rows.Scan(&s); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		slots = append(slots, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []MercItem
+	for _, s := range slots {
+		items, err := db.MercItems(serverID, s)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			if it.Looted && it.EquipLoc < 0 {
+				out = append(out, it)
+			}
+		}
+	}
+	return out, nil
 }
 
 // MercItem is one record a merc holds, its item's record joined.
@@ -82,6 +178,7 @@ type MercItem struct {
 	EquipLoc  int
 	PatternID int
 	Wore      map[int]int // where each class of its place last had it (-1 carried)
+	Looted    bool        // looted for its owner (LootToMerc)
 	Pattern   ItemPatternRecord
 }
 
@@ -89,7 +186,7 @@ type MercItem struct {
 // keeping), worn first in equip-slot order, then carried in the order given.
 // A row whose item record is gone is kept and left out.
 func (db *SQLiteDB) MercItems(serverID uint32, slot int) ([]MercItem, error) {
-	rows, err := db.Query(`SELECT id, stack, remainhp, charges, equiploc, patternid, wore FROM charmercitem
+	rows, err := db.Query(`SELECT id, stack, remainhp, charges, equiploc, patternid, wore, looted FROM charmercitem
 		WHERE serverid = ? AND slot = ? ORDER BY equiploc < 0, equiploc, id`, serverID, slot)
 	if err != nil {
 		return nil, err
@@ -98,7 +195,7 @@ func (db *SQLiteDB) MercItems(serverID uint32, slot int) ([]MercItem, error) {
 	for rows.Next() {
 		it := MercItem{ServerID: serverID, Slot: slot}
 		var wore string
-		if err := rows.Scan(&it.ID, &it.Stack, &it.RemainHP, &it.Charges, &it.EquipLoc, &it.PatternID, &wore); err != nil {
+		if err := rows.Scan(&it.ID, &it.Stack, &it.RemainHP, &it.Charges, &it.EquipLoc, &it.PatternID, &wore, &it.Looted); err != nil {
 			rows.Close()
 			return nil, err
 		}

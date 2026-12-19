@@ -131,11 +131,20 @@ func (w *World) RestoreVitals(sess *session.Session, hp, power int, away time.Du
 	}
 	top, topPower := p.MaxHPNow(), p.MaxPowerNow()
 	if ticks := int64(max(away, 0) / RegenInterval); ticks > 0 {
-		hp = int(min(int64(hp)+ticks*int64(p.HoTNow()), int64(top)))
-		power = int(min(int64(power)+ticks*int64(p.PoTNow()), int64(topPower)))
+		hp = int(min(int64(hp)+ticks*int64(p.restingHoT()), int64(top)))
+		power = int(min(int64(power)+ticks*int64(p.restingPoT()), int64(topPower)))
 	}
 	p.HP = max(1, min(hp, top))
 	p.Power = max(0, min(power, topPower))
 	p.StatsDirty = true
 	return p.HP, p.Power, true
 }
+
+// restingHoT and restingPoT are what a tick gives back while the character is
+// away: its HoT and PoT, but without a price its spell effects put on them
+// (Mods below nothing: Lich's -196 HoT). Its effects' time stops at the
+// logout (buffsave.go), so their cost does too; Heirloom petition 4945, a
+// necromancer left in Lich form for 19 hours came back at 1 HP and the
+// form's next tick killed it. A price paid in the world still kills (regen.go).
+func (p *Player) restingHoT() int { return max(0, p.HoTNow()-min(0, p.Mods.HoT)) }
+func (p *Player) restingPoT() int { return max(0, p.PoTNow()-min(0, p.Mods.PoT)) }

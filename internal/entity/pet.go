@@ -1027,7 +1027,19 @@ func (w *World) petFollowLocked(ps *petState, dt float32, now time.Time) {
 func (w *World) petStepLocked(pet *NPC, x, z, toward, speed, dt float32) {
 	own := pet.Y
 	pet.Y = toward
+	x0, z0 := pet.X, pet.Z
 	w.stepNPCToward(pet, x, z, speed, dt)
+	if pet.Charm != nil && pet.X == x0 && pet.Z == z0 && (x != x0 || z != z0) {
+		// a charmed creature is grounded as a creature (groundnpc.go): at a
+		// target's height well under the slope it stands on, no floor under
+		// it and the ground over it, its step was refused as one into the
+		// ground, every tick, and it stood where it was sent from (Heirloom
+		// petition 4936, 2026-12-19: "Charmed pet does not move when sent to
+		// attack", "it is random": a toxic breath on the bank, the scout 14
+		// down it). Stepped again from its own height, it walks down to it.
+		pet.Y = own
+		w.stepNPCToward(pet, x, z, speed, dt)
+	}
 	// where it was summoned is no spawn: a pet summoned on a bridge or a
 	// house's floor looks for its floor as one summoned on the terrain does
 	// (groundNPCLocked would keep it at its summoning height 10 off it, then

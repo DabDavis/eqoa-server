@@ -330,16 +330,25 @@ func runsContain(runs, w []letterRun) bool {
 // GMs when it changed. Its links stay where they were: a starred word keeps
 // its length.
 func hateFiltered(sess *session.Session, p *entity.Player, channel string, line chatText) chatText {
+	original := line.text
+	if line = hateStarred(line); line.text != original {
+		recordHate(sess, p, channel, original, line.text)
+	}
+	return line
+}
+
+// hateStarred is a line with the list's words starred, no one told and
+// nothing kept: a line from the other shard, which kept it when it was said
+// there (and starred it, so this is a second look, for a server behind).
+func hateStarred(line chatText) chatText {
 	out, changed := filterHate(line.text)
 	if !changed {
 		return line
 	}
-	original := line.text
 	line.text = out
 	if line.ps2 != "" {
 		line.ps2, _ = filterHate(line.ps2)
 	}
-	recordHate(sess, p, channel, original, out)
 	return line
 }
 

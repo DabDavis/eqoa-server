@@ -164,7 +164,7 @@ func profaneName(name string) bool {
 // map mark's: mapmarks.go): a word of it the chat would mask, or one of
 // nameRoots anywhere in it.
 func ProfaneLabel(name string) bool {
-	return profaneName(name) || maskProfanity(name) != name
+	return profaneName(name) || maskProfanity(name) != name || hateInName(name)
 }
 
 // HandleProfanityFilter is 0x0045 from the client: the filter turned over,

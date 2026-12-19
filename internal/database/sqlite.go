@@ -916,6 +916,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureWikiCodes(); err != nil { // wikicodes.go
 		return err
 	}
+	if err := db.ensureChatFilter(); err != nil { // chatfilter.go
+		return err
+	}
 	if err := db.ensureClassTemplates(); err != nil { // classtemplates.go
 		return err
 	}

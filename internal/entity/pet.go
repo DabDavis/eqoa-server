@@ -1080,14 +1080,16 @@ func (w *World) petStepLocked(pet *NPC, x, z, toward, speed, dt float32) {
 // petSwimLocked is swimLocked for a pet just set on its floor: in water deeper than it can wade it swims, not at the
 // surface alone but at the height it heads for (its owner's or its target's, toward), as deep as that and no deeper
 // than its floor, its feet at most swimDepth under the surface (petition 1842, 2026-11-12: "Pets don't swim,
-// they either walk on the surface or walk on the bottom"). A charmed creature swims as swimLocked has it. Must be
-// called with the lock held.
+// they either walk on the surface or walk on the bottom"). A charmed creature of the land swims so too: it had kept
+// to the surface, over a target deep under it, and its target came up to it (Heirloom petition 4936, 2026-12-19:
+// "the TB sent on mob in water will make mob go to top of water instead of the TB going straight to the mob"); one
+// of the water keeps its own depth (petStepLocked returns before this). Must be called with the lock held.
 func (w *World) petSwimLocked(pet *NPC, toward float32) bool {
 	floor := pet.Y
 	if !w.swimLocked(pet) {
 		return false
 	}
-	if pet.Owner != 0 && pet.Charm == nil {
+	if pet.Owner != 0 {
 		pet.Y = min(pet.Y, max(toward, floor))
 	}
 	return true

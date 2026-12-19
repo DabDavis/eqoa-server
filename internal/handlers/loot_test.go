@@ -476,3 +476,46 @@ func TestOrdinaryNoLootCorpseStaysClosed(t *testing.T) {
 		t.Fatal("a no-loot corpse became clearable")
 	}
 }
+
+// Live petition 6259: an opening that shows its looter nothing to take (no item, no coins)
+// leaves the corpse's decay as it stands; one that shows an item puts it back, and the same
+// looter's openings a few seconds apart (a client sends two to four a click) put it back once.
+func TestACorpseResetsOnlyOnAnOpeningWithSomethingToTake(t *testing.T) {
+	count := func(f *corpseFixture) *int {
+		n := new(int)
+		f.h.refreshCorpse = func(id entity.EntityID, died time.Time) bool { *n++; return true }
+		f.h.coinRoll = func(int) int { return 0 }
+		return n
+	}
+	clock := time.Now()
+
+	empty := newCorpseFixture(t, 0)
+	n := count(empty)
+	empty.h.lootNow = func() time.Time { return clock }
+	empty.h.OpenCorpse(empty.sess, empty.npc)
+	empty.sent()
+	if *n != 0 {
+		t.Fatalf("an opening showing nothing reset the corpse %d times", *n)
+	}
+
+	full := newCorpseFixture(t, 1)
+	n = count(full)
+	at := clock
+	full.h.lootNow = func() time.Time { return at }
+	for i := 0; i < 3; i++ { // one click: three openings in a second
+		full.h.OpenCorpse(full.sess, full.npc)
+		full.sent()
+		at = at.Add(300 * time.Millisecond)
+	}
+	if *n != 1 {
+		t.Fatalf("one click's openings reset the corpse %d times, want 1", *n)
+	}
+	full.send(protocol.OpcodeClientCloseLoot, nil)
+	full.sent()
+	at = clock.Add(corpseResetEvery + time.Second)
+	full.h.OpenCorpse(full.sess, full.npc)
+	full.sent()
+	if *n != 2 {
+		t.Fatalf("an opening %v later reset the corpse %d times in all, want 2", corpseResetEvery, *n)
+	}
+}

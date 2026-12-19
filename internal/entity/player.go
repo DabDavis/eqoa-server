@@ -386,6 +386,13 @@ type Player struct {
 	npcDebuffsSent string
 	npcDebuffsDue  bool
 
+	// NPCOverhead: the player's client draws icons over creatures' heads and asked for
+	// them (npcoverhead.go, opcodes 0x7EA2 and 0x7EA3); npcOverheadSent is the set it was
+	// last sent, npcOverheadDue sends the next whatever it is (just asked).
+	NPCOverhead     bool
+	npcOverheadSent string
+	npcOverheadDue  bool
+
 	// BuffWindow: the player's client draws its own buff window and asked for its set
 	// (buffwindow.go, opcodes 0x7E57-0x7E59); buffWindowSent is what made the set it was
 	// last sent, buffWindowDue sends the next whatever it is (just asked).

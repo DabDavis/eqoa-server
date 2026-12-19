@@ -1,0 +1,67 @@
+package handlers
+
+import (
+	"encoding/binary"
+	"log"
+
+	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/session"
+)
+
+// Icons over creatures' heads (protocol.OpcodeNPCOverhead, entity/npcoverhead.go): the
+// rat's over a boss that kept its body under a Transmutive Potion (entity/bossform.go).
+//
+// Once the player is in the world the server offers them (a u32, 1); a client that draws
+// them answers 1 to have them and 0 to stop, and from then on is sent the icons over the
+// creatures it draws (OpcodeNPCOverheadData) whenever they change. A PS2 ignores the
+// offer and is never sent any. Under world.vanilla_ui and on an [OG] character's session
+// (QoLOnFor) nothing is offered and an answer is taken as 0.
+
+// buildNPCOverheadOffer is OpcodeNPCOverhead from the server: a u32, 1.
+func buildNPCOverheadOffer() []byte {
+	return build(protocol.OpcodeNPCOverhead, 6, func(w *buffer.Writer) {
+		w.WriteUint32(1)
+	})
+}
+
+// SendNPCOverheadOffer offers the session's client the icons over creatures' heads.
+func SendNPCOverheadOffer(sess *session.Session) {
+	if !QoLOnFor(sess) { // world.vanilla_ui, an [OG] character (vanillaui.go, ogaccount.go)
+		return
+	}
+	queueReliable(sess, protocol.OpcodeNPCOverhead, buildNPCOverheadOffer())
+}
+
+// NPCOverheadHandler takes a client's OpcodeNPCOverhead: whether it wants the icons.
+type NPCOverheadHandler struct {
+	world *entity.World
+}
+
+// NewNPCOverheadHandler creates the over-head icons' handler.
+func NewNPCOverheadHandler(w *entity.World) *NPCOverheadHandler {
+	return &NPCOverheadHandler{world: w}
+}
+
+// RegisterHandlers registers the over-head icons' handler.
+func (h *NPCOverheadHandler) RegisterHandlers(r *Registry) {
+	r.Register(protocol.OpcodeNPCOverhead, h.HandleNPCOverhead)
+}
+
+// HandleNPCOverhead makes the client's answer its player's: a u32, nonzero to be sent the
+// icons over the creatures it draws, 0 to stop. Nothing is answered.
+func (h *NPCOverheadHandler) HandleNPCOverhead(sess *session.Session, msg *protocol.Message) error {
+	data := msg.Data()
+	if len(data) < 4 || h.world == nil {
+		log.Printf("NPCOverhead: short (%d bytes) from %s", len(data), sess.RemoteAddr())
+		return nil
+	}
+	on := qolAnswerFor(sess, binary.LittleEndian.Uint32(data[:4]) != 0)
+	if !h.world.SetNPCOverhead(sess, on) {
+		log.Printf("NPCOverhead: %s has no player in the world", sess.RemoteAddr())
+		return nil
+	}
+	log.Printf("NPCOverhead: %s %s", sess.RemoteAddr(), map[bool]string{true: "draws them", false: "stopped"}[on])
+	return nil
+}

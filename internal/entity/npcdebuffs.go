@@ -253,6 +253,9 @@ func (w *World) npcDebuffsSystem(now time.Time) {
 		if s.DungeonAnnouncements() {
 			w.raidMarkViewLocked(s, p, now)
 		}
+		if p.NPCOverhead {
+			w.npcOverheadViewLocked(s, p, now) // npcoverhead.go
+		}
 		if !p.NPCDebuffs {
 			return true
 		}

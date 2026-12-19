@@ -95,6 +95,8 @@ type lootState struct {
 	listed map[uint32]entity.EntityID
 	// asked is when each character was warned of a loot lockout (lootlockout.go)
 	asked map[lootLockoutAsk]time.Time
+	// reset is when each looter last put a corpse's decay back (corpseReset)
+	reset map[corpseResetKey]time.Time
 }
 
 func (h *NPCWindowHandler) loots() *lootState {
@@ -185,6 +187,7 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	}
 	ls.open[sess] = npc.ServerID
 	ls.since[sess] = now
+	coins := c.tunar
 	h.giveCorpseCoins(sess, npc, c.tunar)
 	c.tunar = 0
 	view := ls.viewLocked(npc.ServerID, c, h.charOf(sess))
@@ -192,8 +195,12 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	ls.sentLocked(sess, view)
 	SendLoot(sess, view)
 	h.raidOpenedLocked(sess, ls, npc, c)
-	if h.refreshCorpse != nil {
-		h.refreshCorpse(npc.ServerID, died) // checked: it lies on (petition 2590; outside a raid 10 minutes, ten times: petition 2752)
+	// checked: it lies on (petition 2590; outside a raid 10 minutes, ten times: petition 2752),
+	// but only for an opening that shows its looter something to take, once a few seconds
+	// (Live petition 6259: an open showing nothing put a tree eater's decay back)
+	if h.refreshCorpse != nil && (coins > 0 || h.takeableCount(h.charOf(sess), view, now) > 0) &&
+		ls.corpseReset(sess, npc.ServerID, died, now) {
+		h.refreshCorpse(npc.ServerID, died)
 	}
 	log.Printf("Loot: %s opened %q: %d items", sessName(h, sess), npc.Name, len(view))
 	return true
@@ -1070,4 +1077,52 @@ func (h *NPCWindowHandler) openCorpse(sess *session.Session, ls *lootState) (*co
 		}
 	}
 	return c, player, inv
+}
+
+// corpseResetEvery is how long after a looter's opening of a corpse put its decay back
+// another opening of it by the same looter does not again: a client sends two to four
+// openings a click (Live petition 6259, the Phantoms' corpses' "reset 1 of 10" and
+// "reset 2 of 10" in the same second).
+const corpseResetEvery = 10 * time.Second
+
+// corpseResetKey is a looter's opening of a corpse of one death.
+type corpseResetKey struct {
+	sess *session.Session
+	npc  entity.EntityID
+	died time.Time
+}
+
+// corpseReset reports whether sess's opening of npc's corpse of the death died at now
+// puts its decay back: not when the same looter's did less than corpseResetEvery ago.
+// Under ls.mu.
+func (ls *lootState) corpseReset(sess *session.Session, npc entity.EntityID, died, now time.Time) bool {
+	if ls.reset == nil {
+		ls.reset = map[corpseResetKey]time.Time{}
+	}
+	k := corpseResetKey{sess, npc, died}
+	if last, ok := ls.reset[k]; ok && now.Sub(last) < corpseResetEvery && !now.Before(last) {
+		return false
+	}
+	if len(ls.reset) > 512 { // old openings forgotten
+		for key, at := range ls.reset {
+			if now.Sub(at) >= corpseResetEvery {
+				delete(ls.reset, key)
+			}
+		}
+	}
+	ls.reset[k] = now
+	return true
+}
+
+// takeableCount is how many of a corpse's records shown to char it may take now: all but
+// those a loot lockout refuses it (lootlockout.go).
+func (h *NPCWindowHandler) takeableCount(char uint32, view []database.CharInventoryEntry, now time.Time) int {
+	n := 0
+	for _, rec := range view {
+		if lock := lootLockoutFor(rec.Pattern.PatternID); lock.Key != "" && h.lootLockoutRefusal(char, lock, now) != "" {
+			continue
+		}
+		n++
+	}
+	return n
 }

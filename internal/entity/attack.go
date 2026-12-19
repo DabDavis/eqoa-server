@@ -682,6 +682,9 @@ func (w *World) attackSystem(now time.Time) {
 			continue
 		}
 		p.newRound() // the hands it holds now (HandsChanged)
+		if w.heldRoundLocked(p, now) {
+			continue
+		}
 		p.RoundStart, p.RoundHits = start, 0
 		p.NextSwing = p.RoundStart.Add(p.Swing.Delay)
 		p.swingTimer = p.NextSwing
@@ -957,6 +960,25 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 		return true
 	}
 	return w.creatureShieldLocked(sess, attacker, npc, attacker.LastCombatTime)
+}
+
+// heldRoundLocked ends a fight whose next round the hands could not swing
+// (Swing.Held: a held item and no weapon, worn since the fight began) and says
+// so as a press is refused, reporting whether it did. Heirloom petition 4934
+// (2026-12-19: "when using two held items or Shield+held, the error message
+// doesn't show in chat that you cannot attack"): a press refuses such hands
+// aloud, but hands changed in a fight went on with it, no round ever
+// swinging and nothing said.
+func (w *World) heldRoundLocked(p *Player, now time.Time) bool {
+	held := p.Swing.Held
+	if held == "" {
+		return false
+	}
+	p.disengage()
+	if sess := w.findSessionByEntityIDLocked(p.ServerID); sess != nil {
+		w.heldRefusalLocked(sess, p, held, now)
+	}
+	return true
 }
 
 // heldRefusalLocked tells a player pressing attack with a held item and no

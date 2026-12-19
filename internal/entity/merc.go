@@ -318,6 +318,8 @@ type mercState struct {
 	// wereTried is the were form it last tried to take and could not show
 	// (mercwere.go), so the log says so once
 	wereTried int
+	// loot is its walk to a corpse it loots for its owner (mercloot.go), nil none
+	loot *mercLoot
 }
 
 // mercNoCollideID is a merc's entry on its owner's non-collide list (0x1003:
@@ -1304,6 +1306,9 @@ func (n *NPC) mercRegen() {
 // or the place it holds (/merc stay). Must be called with the lock held.
 func (w *World) mercHomeLocked(ms *mercState, dt float32, now time.Time) {
 	n := ms.npc
+	if w.mercLootWalkLocked(ms, dt, now) { // a corpse it loots for its owner (mercloot.go)
+		return
+	}
 	if ms.camp != nil { // its camp's place (merccamp.go)
 		w.mercCampHomeLocked(ms, dt, now)
 		return

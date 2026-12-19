@@ -994,6 +994,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCharHideMercs(); err != nil { // charhidemercs.go: who hid other players' mercenaries, /hide mercs
 		return err
 	}
+	if err := db.ensureCharMercLoot(); err != nil { // charmercloot.go: who has their mercs loot for them, /merc loot
+		return err
+	}
 	if err := db.ensureSpellOwners(); err != nil { // spellowners.go: a GM-only spell's owner accounts
 		return err
 	}

@@ -115,7 +115,7 @@ const (
 	mercRestLine  = "Your mercenary %s rests for %d more seconds."
 	mercBackLine  = "Your mercenary %s is back at your side."
 	mercKitFailed = "The liaison's ledger is out of order. Try again."
-	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), were [form|none] (a were form your book holds), charm [off], group, revive, dismiss [all], give [item], inv, equip|unequip|take <item>, use <food or drink> (it eats or drinks it now), aoe|single (a Cocktail alchemist), helm|look [on|off] (its helm, or all its armour's look, shown or hidden), stock, claim, rename <new name> (3 to 15 letters, as a character's name), surname <surname>|clear (one word, as a character's surname), spells, unmem all|<1-10> (its spell slots, or one, emptied), spellset list|save|load|delete <set>|rename <set> to <new> (its ten spells saved by name for every merc of its class): with no name, every merc out. /pet rename <new name> names your summoned pet. /familiar dismiss sends a familiar away."
+	mercHelpLine  = "/merc [name or 1-3] menu, stance passive|assist|aggressive, defensive|offensive (a healer), follow, stay, camp (here until you go 125 off; again breaks it), attack (your target), path, pet, master [name|none] (55+), were [form|none] (a were form your book holds), charm [off], group, revive, dismiss [all], give [item], inv, equip|unequip|take <item>, use <food or drink> (it eats or drinks it now), aoe|single (a Cocktail alchemist), helm|look [on|off] (its helm, or all its armour's look, shown or hidden), stock, claim, rename <new name> (3 to 15 letters, as a character's name), surname <surname>|clear (one word, as a character's surname), spells, unmem all|<1-10> (its spell slots, or one, emptied), spellset list|save|load|delete <set>|rename <set> to <new> (its ten spells saved by name for every merc of its class), loot on|off and loot full stop|delete (your mercs loot your group's kills for you; a full pack stops them or they destroy its cheapest item): with no name, every merc out. /pet rename <new name> names your summoned pet. /familiar dismiss sends a familiar away."
 )
 
 // mercRoles are the liaison's first answers, each role's classes in their
@@ -174,6 +174,7 @@ const (
 	mercStageTeamNamed  // a name for the team just saved
 	mercStageTeamName   // which team to name
 	mercStageTeamSure   // a team called over mercs in none, to be sure
+	mercStageLoot       // the looting's choices (mercloot.go)
 )
 
 // mercAsk is a liaison's open question: its box, its stage, what was chosen
@@ -217,6 +218,13 @@ type Mercs struct {
 	// vanilla (mercwin.go), its merc's slot and when its stock was last sent
 	winMu   sync.Mutex
 	winOpen map[uint32]*mercWinOpen
+
+	// lootH and sm are the corpses' handler and the sessions the looting's
+	// round works through (mercloot.go), set before Start; lootSt its state
+	lootH    *NPCWindowHandler
+	sm       *session.Manager
+	lootOnce sync.Once
+	lootSt   *mercLooter
 }
 
 // NewMercs is the mercenaries' handler over the World and the database; heir
@@ -238,6 +246,14 @@ func (m *Mercs) Start() {
 	mercsH.Store(m)
 	m.gw.OnPlayerEntered(func(sess *session.Session, p *entity.Player) { go m.comeBack(sess, p) })
 	m.gw.OnMercNote(m.note)
+	if m.lootH != nil && m.sm != nil { // mercs looting their owners' kills (mercloot.go)
+		m.gw.OnPlayerEntered(func(sess *session.Session, p *entity.Player) {
+			if MercsOn() {
+				go m.lootPref(p.CharServerID)
+			}
+		})
+		go m.loopLoot()
+	}
 }
 
 // mercRace is a race the liaison offers: its id, its name, whether it has
@@ -301,6 +317,7 @@ var mercLiaisonCommands = []string{
 	"/merc follow, or /merc stay: walk with you, or hold its place.",
 	"/merc camp: make camp where you stand; it holds there until you go 125 off. Again breaks camp.",
 	"/merc attack: it attacks your target.",
+	"/merc loot on: your mercenaries loot your group's kills for you (/merc loot full delete: a full pack loses its cheapest item for a better one).",
 	"/merc group: it joins your group.",
 	"/merc revive: it comes back after its rest.",
 	"/merc dismiss: send it away; a liaison will hire you another. /merc dismiss all lets every one go.",
@@ -462,7 +479,7 @@ func (m *Mercs) Answer(sess *session.Session, p *entity.Player, box uint32, opti
 		}
 	case mercStageMenu, mercStageSpells, mercStageStance, mercStageDismiss, mercStagePet, mercStageMore,
 		mercStageItems, mercStageInv, mercStageItem, mercStageGive, mercStageStock, mercStageMaster, mercStageMasterList,
-		mercStageWere:
+		mercStageWere, mercStageLoot:
 		m.menuAnswer(sess, p, a, n) // its own menu (mercmenu.go)
 	case mercStageTeams, mercStageTeamSave, mercStageTeamOver, mercStageTeamNamed, mercStageTeamName, mercStageTeamSure:
 		m.teamsAnswer(sess, p, a, n) // the saved teams (mercteam.go)
@@ -1376,6 +1393,8 @@ func (m *Mercs) Command(sess *session.Session, p *entity.Player, args string) {
 		m.mercHide(sess, p, rows, slot, words[1:], false)
 	case "look":
 		m.mercHide(sess, p, rows, slot, words[1:], true)
+	case "loot": // mercloot.go: the character's, every merc's
+		m.lootCommand(sess, p, words[1:])
 	case "group":
 		if line := m.gw.AskMercGroup(sess); line != "" {
 			SendClientMessage(sess, line)
@@ -1505,7 +1524,7 @@ var mercVerbs = map[string]bool{"status": true, "dismiss": true, "stance": true,
 	"group": true, "revive": true, "help": true, "path": true, "pet": true, "charm": true, "list": true, "defensive": true,
 	"offensive": true, "menu": true, "master": true, "aoe": true, "single": true, "give": true, "inv": true, "inventory": true, "items": true,
 	"equip": true, "unequip": true, "take": true, "use": true, "stock": true, "claim": true, "spells": true, "helm": true, "look": true,
-	"rename": true, "were": true, "surname": true, "spellset": true, "spellsets": true, "unmem": true, "unmemorize": true}
+	"rename": true, "were": true, "surname": true, "spellset": true, "spellsets": true, "unmem": true, "unmemorize": true, "loot": true}
 
 // mercWords reports a tell's body that is /merc's: none, or one of its words
 // first, or second after a slot's number, or "rename" second after a merc's

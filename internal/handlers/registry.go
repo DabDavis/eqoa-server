@@ -888,6 +888,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		// the familiars (familiar.go): their items' Use, /familiar
 		if gameWorld != nil {
 			mercs := NewMercs(gameWorld, charStore.DB(), charHandler.heirlooms)
+			mercs.lootH, mercs.sm = npcWindowHandler, sessionMgr // mercs looting their owners' kills (mercloot.go)
 			interactHandler.mercs, chatHandler.mercs = mercs, mercs
 			tradeHandler.mercs = mercs // a trade with one's own merc (merctrade.go)
 			guildHandler.mercs = mercs // a saved team's name typed in guild chat's mode (mercteam.go)

@@ -439,6 +439,9 @@ func (h *ChatHandler) playerHelp(sess *session.Session) {
 	if WikiCodesOn() { // wikicode.go
 		SendClientMessage(sess, wikiHelpLine)
 	}
+	if MercsOn() { // mercloot.go: mercs are Heirloom's alone
+		SendClientMessage(sess, mercLootHelpLine)
+	}
 	if may, gm := h.mayGrpSummon(sess); may && !gm { // a sub GM's or a listed account's own (grpsummon.go)
 		SendClientMessage(sess, grpSummonHelp)
 	}

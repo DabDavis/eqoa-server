@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -97,6 +98,10 @@ type tickTimer struct {
 
 	win tickWindow
 
+	// load is the turns' share of the tick lately, per mille, smoothed
+	// (TickLoad): read by any goroutine
+	load atomic.Int64
+
 	mu     sync.Mutex
 	report []string
 }
@@ -182,6 +187,11 @@ func (w *World) TickTurn(start, worldDone, end time.Time, interval time.Duration
 	if interval > 0 && turn > interval {
 		win.over++
 	}
+	if interval > 0 {
+		now := int64(turn * 1000 / interval)
+		old := t.load.Load()
+		t.load.Store(old + (now-old)/8) // about the last second's turns
+	}
 	if turn >= tickSlow {
 		win.slow++
 		if end.Sub(win.slowLogged) >= tickSlowEvery {
@@ -205,6 +215,11 @@ func (w *World) TickTurn(start, worldDone, end time.Time, interval time.Duration
 		t.win = tickWindow{from: end, lastStart: win.lastStart, slowLogged: win.slowLogged, slowQuiet: win.slowQuiet}
 	}
 }
+
+// TickLoad is how much of the tick the turns take lately (0.5 half, 1 all of
+// it, more when they run over): work that can wait (handlers/mercloot.go) waits
+// while it is high.
+func (w *World) TickLoad() float64 { return float64(w.ticks.load.Load()) / 1000 }
 
 // TickReport is the tick timer's last report, a line a part, or nil before
 // the first (a minute after the start).

@@ -1140,7 +1140,8 @@ func TestBuyBackOnlyFromASaleOrADestroy(t *testing.T) {
 			callers[name] = n
 		}
 	}
-	if len(callers) != 2 || callers["merchant.go"] != 1 || callers["destroy.go"] != 1 {
+	// mercloot.go's is a destroy too: a merc making room in its owner's pack
+	if len(callers) != 3 || callers["merchant.go"] != 1 || callers["destroy.go"] != 1 || callers["mercloot.go"] != 1 {
 		t.Errorf("keepBuyBack's callers: %v", callers)
 	}
 }

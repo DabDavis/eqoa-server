@@ -35,6 +35,8 @@ import (
 //     in the keeping (mercinv.go);
 //   - a merc of 55 or more's Master: its Master Class's kinds, then a kind's
 //     names (/merc master: mercmaster.go);
+//   - Looting: its owner's mercs loot the group's kills or not, and what a
+//     full pack does (/merc loot: mercloot.go), the owner's choice for all;
 //   - Dismiss, asked again before it goes (/merc dismiss).
 //
 // A box holds six answers (maxDialogOptions): a menu of more shows its first
@@ -137,6 +139,9 @@ func (m *Mercs) menuChoices(p *entity.Player, slot int, info entity.MercInfo) (k
 		}
 		add("were", "Were form: "+held) // mercwere.go
 	}
+	if m.lootH != nil {
+		add("loot", m.menuLootLabel(p)) // mercloot.go
+	}
 	add("items", "Items")
 	add("dismiss", "Dismiss")
 	return keys, answers
@@ -177,6 +182,10 @@ func (m *Mercs) menuAnswer(sess *session.Session, p *entity.Player, a mercAsk, n
 		m.wereAnswer(sess, p, a, n) // mercwere.go
 		return
 	}
+	if a.stage == mercStageLoot {
+		m.menuLootAnswer(sess, p, n) // mercloot.go
+		return
+	}
 	if a.stage == mercStageMaster || a.stage == mercStageMasterList {
 		m.masterAnswer(sess, p, a, info, n) // mercmaster.go
 		return
@@ -198,6 +207,8 @@ func (m *Mercs) menuAnswer(sess *session.Session, p *entity.Player, a mercAsk, n
 			}
 		case "items":
 			m.menuItems(sess, p, a.slot)
+		case "loot":
+			m.menuLoot(sess, p, a) // mercloot.go
 		case "master":
 			m.menuMaster(sess, p, a.slot, info) // mercmaster.go
 		case "were":

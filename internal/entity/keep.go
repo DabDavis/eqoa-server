@@ -109,6 +109,8 @@ type KeptPlayer struct {
 	GMModes *KeptGMModes `json:"gm_modes,omitempty"`
 	// NPCDebuffs: its client draws its effects on creatures under their plates (npcdebuffs.go)
 	NPCDebuffs bool `json:"npc_debuffs,omitempty"`
+	// NPCOverhead: its client draws icons over creatures' heads (npcoverhead.go)
+	NPCOverhead bool `json:"npc_overhead,omitempty"`
 }
 
 // KeptLockout is a spell's lockout and what is left of it.
@@ -182,6 +184,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.StatFigures = p.StatFigures
 	k.GroupEffects, k.GroupEffectsV2 = p.GroupEffects, p.GroupEffectsV2
 	k.NPCDebuffs = p.NPCDebuffs
+	k.NPCOverhead = p.NPCOverhead
 	k.RaceLabels = p.RaceLabels
 	k.ClassLabels = sess.ClassLabels()
 	k.WeatherDraws = p.WeatherDraws
@@ -250,6 +253,8 @@ func (w *World) RestoreKeptPlayer(sess *session.Session, k KeptPlayer, now time.
 	p.GroupEffects, p.GroupEffectsV2, p.groupEffectsSent, p.groupEffectsDue = k.GroupEffects, k.GroupEffectsV2, "", k.GroupEffects
 	// its effects on creatures again (npcdebuffs.go)
 	p.NPCDebuffs, p.npcDebuffsSent, p.npcDebuffsDue = k.NPCDebuffs, "", k.NPCDebuffs
+	// the icons over creatures' heads again (npcoverhead.go)
+	p.NPCOverhead, p.npcOverheadSent, p.npcOverheadDue = k.NPCOverhead, "", k.NPCOverhead
 	p.RaidRoster, p.raidRosterSent, p.RaidRosterGroups, p.RaidRosterKinds = k.RaidRoster, "", k.RaidRosterGroups, k.RaidRosterKinds
 	p.RaidWindows, p.raidStateSent = k.RaidWindows, "" // the state again at the next pass (raidrules.go)
 	if k.DPSMeter {

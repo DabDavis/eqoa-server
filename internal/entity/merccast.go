@@ -1790,6 +1790,9 @@ func (w *World) mercHarmLocked(ms *mercState, s *CastSpell, t *NPC, now time.Tim
 	if ae != nil && t.raidBossCombat() {
 		ae.clearRootAndSnare()
 	}
+	if ae != nil && s.Def.hasIllusion() && w.bossKeepsFormLocked(t) {
+		w.bossKeepsFormMarkLocked(s.Name, t, ae) // bossform.go: a merc's thrown potion's mark too
+	}
 	if ae == nil || !(ae.HPTick < 0 || ae.Mods != (StatMods{}) || ae.Root || ae.Snare) {
 		return
 	}

@@ -401,6 +401,9 @@ type ActiveEffect struct {
 	// none; FormSize its scale, 0 for the bearer's own.
 	Form     uint32
 	FormSize float32
+	// Overhead is the icon a client draws over the bearer's head while the
+	// effect lasts (npcoverhead.go), 0 none: a form a boss kept (bossform.go).
+	Overhead uint32
 	// Ticks is how many ticks a heal over time on a player has left
 	// (hot.go); 0 for an effect that ticks until it ends (a creature's, a
 	// pet's, one kept from before ticks were counted).
@@ -2350,7 +2353,11 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	}
 	ae := lasting(cs, caster, now)
 	if ae != nil && cs.spell.Def.hasIllusion() {
-		w.landNPCIllusionLocked(cs, npc, ae) // illusion.go: a thrown potion's body on the creature
+		if w.bossKeepsFormLocked(npc) {
+			w.bossKeepsFormMarkLocked(cs.spell.Name, npc, ae) // bossform.go: its debuffs, not the body
+		} else {
+			w.landNPCIllusionLocked(cs, npc, ae) // illusion.go: a thrown potion's body on the creature
+		}
 	}
 	if ae != nil && w.rootResistLocked(caster, casterSess, npc, ae, now) { // root.go
 		for i, old := range npc.Effects {

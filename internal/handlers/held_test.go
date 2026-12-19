@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 )
 
@@ -67,5 +68,56 @@ func TestAHeldItemsLootPressIsQuiet(t *testing.T) {
 	f.w.EngageAttack(f.sess, f.npcO, s, now.Add(3*time.Second))
 	if got := heard(t, f.sess); len(got) != 1 || got[0].text != "You can't fight while holding Test Orb." {
 		t.Fatalf("a press on the living creature: told %+v", got)
+	}
+}
+
+// Heirloom petition 4934 (2026-12-19: "when using two held items or
+// Shield+held, the error message doesn't show in chat that you cannot
+// attack"): hands changed in a fight to hold a held item and no weapon (two
+// held items, a shield and one, or one alone) ended no fight and said
+// nothing, its rounds never swinging. The next round's start, the button
+// held, ends the fight with the press's red line.
+func TestHandsChangedToAHeldItemInAFightSayItCannotFight(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		items []string
+		slots []int
+	}{
+		{"two held items", []string{"Orb A", "Orb B"}, []int{equipHeldMain, equipHeldOff}},
+		{"a shield and a held item", []string{"Buckler", "Orb A"}, []int{equipShield, equipHeldMain}},
+		{"a held item alone", []string{"Orb A"}, []int{equipHeldOff}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSwitchFixture(t, ClassWizard)
+			f.own(f.pattern("Test Blade", 14, 1, 0), equipPrimary)
+			f.loadList()
+			now := time.Now()
+			if !f.w.EngageAttack(f.sess, f.npcO, swingOf(f.w, f.inv, f.sess, f.player), now) {
+				t.Fatal("the blade did not engage")
+			}
+			if _, err := f.db.Exec(`UPDATE charinventory SET equiploc = -1`); err != nil {
+				t.Fatal(err)
+			}
+			for i, name := range c.items {
+				f.own(f.pattern(name, 18, 0, 0), c.slots[i])
+			}
+			f.loadList()
+			handsChanged(f.w, f.inv, f.sess, f.player)
+			f.sess.Queue().GetPending()
+			for i := 1; i <= 12; i++ {
+				at := now.Add(time.Duration(i) * 500 * time.Millisecond)
+				f.w.ApplyClientUpdate(f.player.ServerID, entity.ClientUpdate{X: f.player.X, Y: f.player.Y, Z: f.player.Z,
+					HasAutoAttack: true, AutoAttack: true, At: at})
+				f.w.TickCount = 0
+				f.w.Tick(at)
+			}
+			if f.player.AttackTarget != 0 {
+				t.Errorf("still fighting %d with %v", f.player.AttackTarget, c.items)
+			}
+			got := heard(t, f.sess)
+			if len(got) == 0 || got[0].op != protocol.OpcodeColoredChat || got[0].text != "You can't fight while holding Orb A." {
+				t.Fatalf("told %+v, want the held item's refusal", got)
+			}
+		})
 	}
 }

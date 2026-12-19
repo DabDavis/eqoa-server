@@ -1365,6 +1365,9 @@ func (w *World) duelRoundLocked(p *Player, now time.Time) bool {
 		return true
 	}
 	p.newRound() // the hands it holds now (attack.go HandsChanged)
+	if w.heldRoundLocked(p, now) {
+		return true
+	}
 	p.RoundStart, p.RoundHits = start, 0
 	p.NextSwing = p.RoundStart.Add(p.Swing.Delay)
 	p.swingTimer = p.NextSwing

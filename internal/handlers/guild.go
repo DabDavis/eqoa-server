@@ -185,6 +185,7 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	if h.chatGate != nil && !h.chatGate(sess, p, "guild", line.text) {
 		return
 	}
+	line = hateFiltered(sess, p, "guild", line) // chatfilter.go: the guild window's line
 	line = line.wrap(p.Name+": ", "").made()
 	payload := entity.BuildGuildChat(0, line.text)
 	if len(line.links) == 0 && line.ps2 == "" {
@@ -411,6 +412,7 @@ func (h *GuildHandler) refuse(sess *session.Session, p *entity.Player, inviterID
 }
 
 func (h *GuildHandler) charter(sess *session.Session, p *entity.Player, text string) {
+	text = hateFilteredText(sess, p, "charter", text) // chatfilter.go: every member reads it
 	g, err := h.gameWorld.SetCharter(p, text)
 	if h.failed(sess, guildCmdCharter, err) {
 		return

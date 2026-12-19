@@ -22,6 +22,7 @@ func (h *ChatHandler) addressedTell(sess *session.Session, from *entity.Player, 
 		SendErrorMessage(sess, "Tell Failed")
 		return
 	}
+	body = hateFiltered(sess, from, "tell", body) // chatfilter.go: a tell to the other shard
 	target := realm.Name(name)
 	if h.shards == nil || realm != h.shards.Home.Other() {
 		SendErrorMessage(sess, "Shard chat is unavailable.")
@@ -100,7 +101,7 @@ func shardMessage(channel, from, to string, body chatText) shardchat.Message {
 func (h *ChatHandler) shardBody(sender string, m shardchat.Message) chatText {
 	body := plainText(m.Text)
 	if len(m.Links) == 0 {
-		return body.clean(chatLineMost)
+		return hateStarred(body.clean(chatLineMost)) // chatfilter.go
 	}
 	runes := []rune(m.Text)
 	end := 0
@@ -114,5 +115,5 @@ func (h *ChatHandler) shardBody(sender string, m shardchat.Message) chatText {
 		body.links = append(body.links, textLink{at: l.Start, n: n, src: src})
 		end = l.Start + n
 	}
-	return body.clean(chatLineMost)
+	return hateStarred(body.clean(chatLineMost)) // chatfilter.go
 }

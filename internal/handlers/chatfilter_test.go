@@ -8,6 +8,7 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/shardchat"
 )
 
 // The list's words are spelled here rot13'd, as in its seed file, so the
@@ -235,5 +236,55 @@ func TestTheChatFilterStarsMailAndAwayMessages(t *testing.T) {
 	got, ok := c.gw.AFKReply(p.ServerID, 99, time.Now())
 	if !ok || strings.Contains(got, w) || !strings.Contains(got, "back soon ****") {
 		t.Errorf("away reply %q (%v)", got, ok)
+	}
+}
+
+// The guild window's own line (0x0578 sub 12) and the charter every member
+// reads are starred too, not only a line typed in guild mode.
+func TestTheChatFilterStarsTheGuildWindowAndCharter(t *testing.T) {
+	withSeedFilter(t)
+	w := unrot("xvxr")
+	f := newGroupFixture(t, "Ann", "Bob")
+	gh := NewGuildHandler(f.sm)
+	gh.SetGameWorld(f.world)
+	run := func(who string, m *protocol.Message) { gh.HandleGuildCommand(f.sess[who], m) }
+	run("Ann", guildCmd(guildCmdCreate, wideb("Kind Folk")))
+	g := f.world.GuildOf(f.p["Ann"])
+	if g == nil {
+		t.Fatal("no guild")
+	}
+	id := f.seen("Bob", "Ann")
+	run("Ann", guildCmd(guildCmdInvite, str8b("Bob"), wideb("Kind")))
+	run("Bob", guildCmd(guildCmdJoin, u32b(id)))
+	f.take("Bob")
+	run("Ann", guildCmd(guildCmdChat, wideb("hi "+w)))
+	r := open(t, lastOf(f.take("Bob"), protocol.OpcodeGuildInfo), protocol.OpcodeGuildInfo)
+	r.u8()
+	r.u32()
+	if got := r.wide(512); got != "Ann: hi ****" {
+		t.Errorf("guild window line: %q", got)
+	}
+	run("Ann", guildCmd(guildCmdCharter, wideb("No "+w+"s here")))
+	if g.Charter != "No ***** here" {
+		t.Errorf("charter: %q", g.Charter)
+	}
+}
+
+// A tell to the other shard is starred before it leaves, and a line coming
+// from the other shard is starred on arrival (a server behind would not have).
+func TestTheChatFilterStarsCrossShardTells(t *testing.T) {
+	withSeedFilter(t)
+	w := unrot("xvxr")
+	sandbox, vanilla := newChatWorld(t), newChatWorld(t)
+	linkChatWorlds(t, sandbox, vanilla)
+	speaker, _ := sandbox.join(1, "Speaker", 0, 0, 0)
+	twin, _ := vanilla.join(2, "Twin", 0, 0, 0)
+	sandbox.say(speaker, "/tell v.twin hi "+w)
+	got := texts(heard(t, twin))
+	if len(got) == 0 || strings.Contains(strings.Join(got, "|"), w) || !strings.Contains(strings.Join(got, "|"), "hi ****") {
+		t.Errorf("the other shard's hearer got %q", got)
+	}
+	if body := vanilla.h.shardBody("s.Old", shardchat.Message{Text: "from a server behind: " + w}); body.text != "from a server behind: ****" {
+		t.Errorf("a line from the other shard: %q", body.text)
 	}
 }

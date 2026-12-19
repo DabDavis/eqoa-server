@@ -136,3 +136,29 @@ func TestVitalsLeaveAndComeBack(t *testing.T) {
 		t.Errorf("below: %d HP %d power, want 1 0", p.HP, p.Power)
 	}
 }
+
+// A self form with a price on its HoT (Lich: -196 a tick) does not tick while
+// the character is away: its time stops at the logout, and so does its cost
+// (Heirloom petition 4945: 19 hours away came back at 1 HP, then died).
+func TestAnHoTPriceDoesNotTickWhileAway(t *testing.T) {
+	w, sess, p, _ := newQuitRig(t)
+	p.Mods.HoT = -196
+	if p.HoTNow() >= 0 {
+		t.Fatalf("the rig's HoT with the price: %d, want below nothing", p.HoTNow())
+	}
+	w.RestoreVitals(sess, 200, 25, 19*time.Hour)
+	if p.HP < 200 {
+		t.Errorf("away 19 h with Lich's price: %d HP, want at least the 200 it left with", p.HP)
+	}
+	// a positive effect's HoT still rests, and a price beside it is left out
+	p.Mods.HoT = 3
+	w.RestoreVitals(sess, 40, 25, time.Minute+3*time.Second)
+	if want := 40 + 10*p.HoTNow(); p.HP != want {
+		t.Errorf("a minute away with +3 HoT: %d HP, want %d", p.HP, want)
+	}
+	p.Mods.PoT = -50
+	w.RestoreVitals(sess, 40, 25, time.Minute+3*time.Second)
+	if p.Power < 25 {
+		t.Errorf("a PoT price away: %d power, want at least 25", p.Power)
+	}
+}

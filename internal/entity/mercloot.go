@@ -126,15 +126,33 @@ func (w *World) SendMercToLoot(sess *session.Session, c MercLootCorpse, now time
 
 // MercLootArrived is a corpse one of the session's player's mercs stands at,
 // and that merc's name.
-func (w *World) MercLootArrived(sess *session.Session) (MercLootCorpse, string, bool) {
+func (w *World) MercLootArrived(sess *session.Session) (MercLootCorpse, string, int, bool) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	for _, ms := range w.mercsOfLocked(w.sessionPlayerLocked(sess)) {
 		if ms.loot != nil && ms.loot.arrived {
-			return MercLootCorpse{ms.loot.id, ms.loot.died}, ms.npc.Name, true
+			return MercLootCorpse{ms.loot.id, ms.loot.died}, ms.npc.Name, ms.slot, true
 		}
 	}
-	return MercLootCorpse{}, "", false
+	return MercLootCorpse{}, "", 0, false
+}
+
+// MercOut is one of a player's mercs out: its hire's slot and its name.
+type MercOut struct {
+	Slot int
+	Name string
+}
+
+// MercsOut is the session's player's mercs out, by slot.
+func (w *World) MercsOut(sess *session.Session) []MercOut {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out []MercOut
+	for _, ms := range w.mercsOfLocked(w.sessionPlayerLocked(sess)) {
+		out = append(out, MercOut{ms.slot, ms.npc.Name})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Slot < out[j].Slot })
+	return out
 }
 
 // MercLootDone sends the session's player's mercs at or on their way to the

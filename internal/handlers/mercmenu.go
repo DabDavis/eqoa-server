@@ -35,8 +35,9 @@ import (
 //     in the keeping (mercinv.go);
 //   - a merc of 55 or more's Master: its Master Class's kinds, then a kind's
 //     names (/merc master: mercmaster.go);
-//   - Looting: its owner's mercs loot the group's kills or not, and what a
-//     full pack does (/merc loot: mercloot.go), the owner's choice for all;
+//   - Looting: its owner's mercs loot the group's kills or not (into their
+//     own packs), what a full merc does, and Hand me what you looted (/merc
+//     loot: mercloot.go), the owner's choice for all;
 //   - Dismiss, asked again before it goes (/merc dismiss).
 //
 // A box holds six answers (maxDialogOptions): a menu of more shows its first

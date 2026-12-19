@@ -78,6 +78,7 @@ func (h *ChatHandler) hcChat(sess *session.Session, player *entity.Player, text 
 	if !h.gmChatGate(sess, player, "hc", text) { // Silence, Snoop and a GM's mute, as every other channel
 		return
 	}
+	text = hateFilteredText(sess, player, "hc", text) // chatfilter.go
 	line := plainText(text).wrap(entity.HCTag+player.Name+": ", "")
 	n := hcChatSay(h.gameWorld, line)
 	log.Printf("HCChat: %s: %q to %d", player.Name, text, n)

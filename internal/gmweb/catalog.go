@@ -3702,6 +3702,38 @@ var catalog = map[string]tableNote{
 	"spellfx_meta": {Hidden: true},
 	// the map marks' senders' salt, hidden for the same reason
 	"mapmark_meta": {Hidden: true},
+	"chatfilter": {
+		Label: "Chat filter", Group: "Players", Title: "pattern", Sort: "pattern", Write: writeAdmin,
+		Help: "The hate-speech slurs starred out of every line a player sends others (say, shout, tells, group, raid, " +
+			"guild, the Hardcore channel, mail, away messages) for every hearer, whatever their own profanity setting, " +
+			"and refused in names (characters, surnames, pets, mercs, guilds, labels) (handlers/chatfilter.go). " +
+			"A word is matched with its letters typed more times, signs typed for letters (0 o, 1 i, 3 e, 4 a, 5 s, " +
+			"7 t, ! i, @ a, $ s) and signs or single spaced letters between them; a letter typed fewer times is " +
+			"another word, and a word is never matched inside another. Casual words are left to the Code of Conduct.",
+		Live:   "At once: the next line said and the next name taken use it.",
+		Search: []string{"pattern", "note"},
+		Cols: map[string]colNote{
+			"pattern": {Label: "Word", Help: "lower case, as it is spelled: the matcher reads the spellings round it"},
+			"kind":    {Label: "Kind", Help: "word: matched whole (plurals are their own rows); prefix: any word beginning with it"},
+			"enabled": {Label: "On", Help: "1 used, 0 kept but not used"},
+			"note":    {Label: "Note"},
+		},
+	},
+	"chatfilterhits": {
+		Label: "Chat filter hits", Group: "Players", Title: "charname", Sort: "id", Write: writeNone,
+		Help: "Each line the chat filter changed (chatfilter): when, the character, the channel, what it typed and what " +
+			"the others were shown. The filter mutes no one: GMs read these and act as the Code of Conduct says.",
+		Search: []string{"charname", "channel", "original"},
+		Cols: map[string]colNote{
+			"at":       {Label: "When"},
+			"shard":    {Label: "Shard"},
+			"serverid": {Label: "Character", Ref: "characters"},
+			"charname": {Label: "Name"},
+			"channel":  {Label: "Channel", Help: "say, shout, tell, whisper, group, raid, guild, hc, afk or mail"},
+			"original": {Label: "Typed"},
+			"filtered": {Label: "Shown"},
+		},
+	},
 	// the player wiki's live sign-in codes (database/wikicodes.go): no page shows them
 	"wikicodes":       {Hidden: true},
 	"sqlite_sequence": {Hidden: true},

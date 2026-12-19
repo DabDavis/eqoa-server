@@ -39,6 +39,14 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveCharacter(a, action, before, after)
 	case "factions", "factionhits", "factionstart", "npcfaction", "factionrefusetalk":
 		return s.liveFactions(t.Name)
+	case "chatfilter":
+		if s.d.DB == nil {
+			return "at the next start"
+		}
+		if err := handlers.ReloadChatFilter(s.d.DB); err != nil {
+			return "not applied: " + err.Error()
+		}
+		return "at once: the next line said and the next name taken use it"
 	case "npcaggro", "npcaggroplace":
 		return s.liveAggro()
 	case "npcrespawn":

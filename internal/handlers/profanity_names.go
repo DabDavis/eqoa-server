@@ -219,6 +219,9 @@ var nameBans = []nameBan{
 // vowel drawn in ("Shiit", "Seex") for the words with none (drawing in a
 // doubled consonant too would make Trapper "traper", holding "rape").
 func refusedName(name string) bool {
+	if hateInName(name) { // the chat filter's list (chatfilter.go)
+		return true
+	}
 	n := strings.ToLower(name)
 	if bannedIn(n, false) {
 		return true

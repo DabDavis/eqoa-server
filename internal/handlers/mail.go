@@ -688,6 +688,11 @@ func (h *MailHandler) deliverFrom(from string, fromID uint32, to []string, subje
 // every name its copies keep (nil: to), the other server's among them
 // (mailshard.go).
 func (h *MailHandler) deliverAs(from string, fromID uint32, to, all []string, subject, text string, sess *session.Session) gramOutcome {
+	if sess != nil { // a player's gram: its slurs starred (chatfilter.go)
+		p := h.playerNamed(from)
+		subject = hateFilteredText(sess, p, "mail", subject)
+		text = hateFilteredText(sess, p, "mail", text)
+	}
 	names := gramRecipients(to)
 	if len(names) == 0 {
 		return gramOutcome{noNames: true}

@@ -863,6 +863,7 @@ func (h *ChatHandler) say(sess *session.Session, player *entity.Player, message 
 	if message = message.clean(chatLineMost); message.text == "" {
 		return
 	}
+	message = hateFiltered(sess, player, "say", message) // chatfilter.go
 	line := message.wrap(player.Name+": ", "").made()
 	hear := h.inSayRange(sess, player)
 	for _, l := range hear {
@@ -879,6 +880,7 @@ func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, messag
 	if message = message.clean(chatLineMost); message.text == "" {
 		return
 	}
+	message = hateFiltered(sess, player, "shout", message) // chatfilter.go: the other shard is sent it starred
 	h.broadcastShout(player.Name, message, sess, player)
 	if h.shards != nil {
 		_, _ = h.shards.Send(shardMessage("shout", player.Name, "", message))
@@ -931,6 +933,11 @@ func (h *ChatHandler) groupChat(sess *session.Session, player *entity.Player, me
 		return
 	}
 	raid := h.gameWorld.GroupIsRaid(player)
+	channel := "group"
+	if raid {
+		channel = "raid"
+	}
+	message = hateFiltered(sess, player, channel, message) // chatfilter.go
 	line := message.wrap(player.Name+" tells the group: ", "")
 	rgb := raidChatRGB
 	if raid {
@@ -1009,6 +1016,7 @@ func routeGuildChat(gw *entity.World, sess *session.Session, player *entity.Play
 	if message = message.clean(chatLineMost); message.text == "" {
 		return
 	}
+	message = hateFiltered(sess, player, "guild", message) // chatfilter.go
 	// the guild handler's line (0x0578 sub 12): CLIENT prints it as it is
 	line := message.wrap(player.Name+": ", "").made()
 	sessions := playerSessions(gw)
@@ -1080,7 +1088,7 @@ func (h *ChatHandler) tell(sess *session.Session, from *entity.Player, name stri
 		SendErrorMessage(sess, fmt.Sprintf("%s is not connected.", name))
 		return
 	}
-	text = text.made()
+	text = hateFiltered(sess, from, "tell", text).made() // chatfilter.go
 	h.receiveTell(toSess, to, from.Name, text)
 	h.tellLine(sess, from, text.wrap("You told "+to.Name+", '", "'"))
 	h.afkAnswer(sess, from, to) // its away message, if it is away (afk.go)
@@ -1130,7 +1138,7 @@ func (h *ChatHandler) whisper(sess *session.Session, from *entity.Player, target
 		SendErrorMessage(sess, fmt.Sprintf("%s is not connected.", to.Name))
 		return
 	}
-	text = text.made()
+	text = hateFiltered(sess, from, "whisper", text).made() // chatfilter.go
 	h.tellLine(toSess, to, text.wrap(from.Name+" whispers, '", "'"))
 	if toSess != sess {
 		h.tellLine(sess, from, text.wrap("You whisper to "+to.Name+", '", "'"))

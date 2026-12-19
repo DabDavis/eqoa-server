@@ -789,6 +789,9 @@ func main() {
 	}
 	database.SetAccountBank(cfg.World.AccountBank, cfg.World.AccountBankSlots) // database/accountbank.go
 	handlers.SetWikiCodes(cfg.World.WikiCodes)                                 // handlers/wikicode.go
+	if err := handlers.SetChatFilter(db, cfg.GM.ShardID); err != nil { // handlers/chatfilter.go: hate-speech slurs starred
+		log.Printf("ChatFilter: the list could not be read: %v", err)
+	}
 	if handlers.WikiCodesOn() {
 		log.Printf("Wiki: /wiki makes sign-in codes for the player wiki (world.wiki_codes)")
 	}

@@ -60,6 +60,9 @@ func (h *ChatHandler) afkTyped(sess *session.Session, message string) bool {
 		return false
 	}
 	if want, msg, ok := h.afkLine(message); ok {
+		if msg != "" { // an away message others are told (chatfilter.go)
+			msg = hateFilteredText(sess, h.gameWorld.SessionPlayer(sess), "afk", msg)
+		}
 		h.gameWorld.AFKAsk(sess, want, msg)
 		return true
 	}

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 	"slices"
 	"strings"
@@ -286,5 +287,72 @@ func TestACoffinOpensForVampiresAlone(t *testing.T) {
 	tw.p.Vampire = false
 	if dests, _, _ := wayDests(tw.w, tw.s, "Sanctuary coffin", tw.p); len(dests) != 0 {
 		t.Errorf("the Sanctuary's coffin offers a mortal %d trips", len(dests))
+	}
+}
+
+// The Sanctuary's coffin takes a vampire back to every coffin the world
+// holds, not only the three placed first: the GMs' coffins in Guardian Forest,
+// Sslathis, the Spider Mines, Odus and the Feerrott (the owner, 2026-12-19),
+// each landing in front of its coffin, a duplicate row at one spot listed once.
+// Every one of them takes a vampire to the Sanctuary; a mortal, nowhere.
+func TestTheSanctuaryCoffinListsEveryCoffin(t *testing.T) {
+	tw := newTalkWorld(t, 25516.8, 15532)
+	coffins := []*entity.NPC{
+		{ServerID: 417, Name: "coffin", NPCType: 384, SpawnX: 25516.8, SpawnY: 54.1, SpawnZ: 15529.8, SpawnFacing: 253},
+		{ServerID: 980, Name: "coffin", NPCType: 384, SpawnX: 22838.9, SpawnY: 54.1, SpawnZ: 8844.9, SpawnFacing: 128},
+		{ServerID: 110220, Name: "Coffin1", World: 3, NPCType: 384, SpawnX: 5701.6, SpawnY: 75.3, SpawnZ: 5932.4, SpawnFacing: 89},
+		{ServerID: 127356, Name: "coffin", World: 1, NPCType: 384, SpawnX: 6926.38, SpawnY: 56.17, SpawnZ: 8921.94, SpawnFacing: 73},
+		{ServerID: 131475, Name: "coffin", World: 2, NPCType: 384, SpawnX: 11162.22, SpawnY: 100.8, SpawnZ: 7085.39, SpawnFacing: 186},
+		{ServerID: 131489, Name: "coffin", World: 2, NPCType: 384, SpawnX: 11162.22, SpawnY: 100.8, SpawnZ: 7085.39, SpawnFacing: 186},
+		{ServerID: 9291201, Name: "coffin", NPCType: 384, SpawnX: 10996.9, SpawnY: 54.125, SpawnZ: 7161.6, SpawnFacing: 226},
+		{ServerID: 9291202, Name: "coffin", NPCType: 384, SpawnX: 22708.6, SpawnY: 89.4, SpawnZ: 29319, SpawnFacing: 127},
+		{ServerID: 9291203, Name: "coffin", NPCType: 384, SpawnX: 9708.1, SpawnY: 52.89, SpawnZ: 18871.8, SpawnFacing: 119},
+	}
+	for i, c := range coffins {
+		tw.add(10+i, c)
+	}
+	tw.add(2, &entity.NPC{ServerID: 9001, Name: "Sanctuary coffin", World: 5, NPCType: 384, SpawnX: 4323.72, SpawnY: 273.62, SpawnZ: 6183.48})
+	tw.p.Vampire = true
+	tw.p.World, tw.p.X, tw.p.Y, tw.p.Z = 5, sanctuaryLanding.X, sanctuaryLanding.Y, sanctuaryLanding.Z
+
+	dests, _, _ := wayDests(tw.w, tw.s, "Sanctuary coffin", tw.p)
+	names := map[string]bool{}
+	for _, d := range dests {
+		if names[d.Name] {
+			t.Errorf("%q is listed twice", d.Name)
+		}
+		names[d.Name] = true
+	}
+	for _, want := range []string{"Freeport", "Collonridge Cemetery", "Solusek's Eye"} {
+		if !names[want] {
+			t.Errorf("the Sanctuary's coffin lost %q: %v", want, names)
+		}
+	}
+	t.Logf("the Sanctuary's coffin lists %v", names)
+	if len(dests) != 8 { // the three, and Odus's, the Feerrott's and the three new ones; the duplicate once
+		t.Errorf("the Sanctuary's coffin lists %d trips, want 8: %v", len(dests), names)
+	}
+	for _, c := range coffins {
+		near := false
+		for _, d := range dests {
+			if d.World == c.World && math.Hypot(float64(d.X-c.SpawnX), float64(d.Z-c.SpawnZ)) <= 6 {
+				near = true
+			}
+		}
+		if !near {
+			t.Errorf("no trip lands by coffin %d (world %d, %.1f, %.1f)", c.ServerID, c.World, c.SpawnX, c.SpawnZ)
+		}
+	}
+	for _, c := range coffins[3:] {
+		if d, _, _ := wayDests(tw.w, tw.s, c.Name, tw.p); len(d) != 1 || d[0].Name != "The Sanctuary" {
+			t.Errorf("coffin %d offers a vampire %v, want The Sanctuary", c.ServerID, d)
+		}
+	}
+	tw.p.Vampire = false
+	if d, _, _ := wayDests(tw.w, tw.s, "Sanctuary coffin", tw.p); len(d) != 0 {
+		t.Errorf("the Sanctuary's coffin offers a mortal %d trips", len(d))
+	}
+	if d, _, _ := wayDests(tw.w, tw.s, "coffin", tw.p); len(d) != 0 {
+		t.Errorf("a coffin offers a mortal %d trips", len(d))
 	}
 }

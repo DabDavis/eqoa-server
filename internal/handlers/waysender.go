@@ -52,6 +52,10 @@ type wayRoute struct {
 	// Side is the side the trip is for, by the player's standings as it is
 	// offered (entity/evilside.go); sideAny: everyone's.
 	Side waySide
+	// Spot, when set, is an NPC's spawn the player lands in front of, as
+	// Arrive's, without a lookup by name (a coffin among its namesakes:
+	// sanctuaryCoffinRoutes).
+	Spot *wayPlace
 }
 
 // waySide is whom a trip is for.
@@ -542,6 +546,71 @@ var wayRoutes = map[string][]wayRoute{
 	},
 }
 
+// sanctuaryCoffin is the Sanctuary's own coffin, whose trips are every
+// coffin's way back (sanctuaryCoffinRoutes).
+const sanctuaryCoffin = "Sanctuary coffin"
+
+// coffinSameSpot is how near a coffin stands to a trip already listed to be
+// that trip's (a duplicate row at one spot; a hardcoded landing three steps
+// off its coffin).
+const coffinSameSpot = 20
+
+// sanctuaryCoffinRoutes are the Sanctuary coffin's trips: its listed ones
+// (wayRoutes, the three placed first, by their names), then one to every
+// other coffin the world holds ("coffin" or "Coffin1", the names that take a
+// vampire to the Sanctuary), landing in front of it, named by its zone (the
+// owner, 2026-12-19: "make sure the coffins work properly for vamps"; the
+// GMs' coffins in Guardian Forest, Sslathis, the Spider Mines, Odus and the
+// Feerrott had no way back). A coffin at the spot of one already listed is
+// that one; two in one zone are told apart by a number.
+func sanctuaryCoffinRoutes(gw *entity.World) []wayRoute {
+	routes := append([]wayRoute(nil), wayRoutes[sanctuaryCoffin]...)
+	type spot struct {
+		world uint8
+		x, z  float32
+	}
+	var seen []spot
+	for _, r := range routes {
+		if r.At != nil {
+			seen = append(seen, spot{r.At.World, r.At.X, r.At.Z})
+		}
+	}
+	listed := func(world uint8, x, z float32) bool {
+		for _, s := range seen {
+			if s.world == world && math.Hypot(float64(s.x-x), float64(s.z-z)) <= coffinSameSpot {
+				return true
+			}
+		}
+		return false
+	}
+	names := map[string]int{}
+	for _, r := range routes {
+		names[r.To]++
+	}
+	if gw == nil {
+		return routes
+	}
+	for _, c := range gw.NPCsNamed(func(n string) bool {
+		return strings.EqualFold(n, "coffin") || strings.EqualFold(n, "Coffin1")
+	}) {
+		if listed(c.World, c.X, c.Z) {
+			continue
+		}
+		seen = append(seen, spot{c.World, c.X, c.Z})
+		name := bestiaryZone(c.World, c.X, c.Z)
+		if name == "" {
+			name = "a coffin"
+		}
+		names[name]++
+		if n := names[name]; n > 1 {
+			name = fmt.Sprintf("%s (%d)", name, n)
+		}
+		routes = append(routes, wayRoute{To: name, Vampire: true,
+			Spot: &wayPlace{World: c.World, X: c.X, Y: c.Y, Z: c.Z, Facing: c.Facing}})
+	}
+	return routes
+}
+
 // iodRaft is where every trip to the Isle of Dread's raft lands: Norach's (and
 // the hand-in of his quest, The Medallion of the Faceless: its teleport is the
 // first trip, tools/norach_raft_20261115.py) and the Teleporter's. The deck of
@@ -612,7 +681,11 @@ func wayDests(gw *entity.World, sess *session.Session, waysender string, player 
 // an item for ("" none).
 func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, player *entity.Player) (dests []entity.CoachDest, barred string, locked lockedTrip, lacks string) {
 	evil := gw.EvilSide(player)
-	for _, r := range wayRoutes[waysender] {
+	routes := wayRoutes[waysender]
+	if waysender == sanctuaryCoffin {
+		routes = sanctuaryCoffinRoutes(gw)
+	}
+	for _, r := range routes {
 		if !r.Side.takes(evil) {
 			continue
 		}
@@ -620,6 +693,8 @@ func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, pla
 		var world uint8
 		if r.At != nil {
 			x, y, z, world, facing = r.At.X, r.At.Y, r.At.Z, r.At.World, r.At.Facing
+		} else if r.Spot != nil {
+			x, y, z, world, facing = r.Spot.X, r.Spot.Y, r.Spot.Z, r.Spot.World, r.Spot.Facing
 		} else {
 			var ok bool
 			if x, y, z, facing, world, ok = gw.SpawnOfNPC(r.Arrive); !ok {

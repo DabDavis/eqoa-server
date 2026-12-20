@@ -167,3 +167,45 @@ func TestAHazardOfStrikesWarnsThenHits(t *testing.T) {
 		t.Fatal("strikes -1 passed")
 	}
 }
+
+// A death in a hazard leaves its way back (a rez's, a town board's: resurrect.go) outside it, so
+// the trip back does not set the player down in it to be struck again (Live petition 6274: the
+// Snow isle's pond ice, the board's way back killing a player again and again). A death beside one
+// is left where it was; overlapping areas are all cleared; a death on a round area's centre goes
+// out to one side.
+func TestAWayBackLeadsOutOfTheHazardThatKilled(t *testing.T) {
+	f := newDeathFixture(t)
+	f.p.HP, f.p.MaxHP = 500, 500
+	ice := database.Hazard{ID: 149, Name: "The ice", World: 0, X1: 90, Y1: 10, Z1: 100, X2: 110, Y2: 10, Z2: 100,
+		Radius: 11.2, Damage: 6000, EveryMS: 10000}
+	slab := database.Hazard{ID: 150, Name: "The ice", World: 0, X1: 100, Y1: 10, Z1: 116, X2: 100, Y2: 10, Z2: 116,
+		Radius: 5, Damage: 6000, EveryMS: 10000}
+	f.w.SetHazards([]database.Hazard{ice, slab})
+	f.p.X, f.p.Y, f.p.Z = 104, 10, 105
+	f.w.mu.Lock()
+	f.w.TickCount = 10
+	f.w.hazardSystem(f.t0)
+	f.w.mu.Unlock()
+	if f.died() != 1 {
+		t.Fatalf("the ice did not kill: HP %d", f.p.HP)
+	}
+	c := f.p.Rez
+	f.w.mu.Lock()
+	in := f.w.hazardAtLocked(c.World, c.X, c.Y, c.Z)
+	f.w.mu.Unlock()
+	if in != nil || !c.Placed {
+		t.Fatalf("the way back is at (%.1f, %.1f), in %v (placed %v)", c.X, c.Z, in, c.Placed)
+	}
+	if c.Z <= 100 {
+		t.Errorf("the way back went across the ice, to z %.1f: it should step out on the side it died", c.Z)
+	}
+
+	f.w.mu.Lock()
+	defer f.w.mu.Unlock()
+	if x, z := f.w.outOfHazardsLocked(0, 130, 10, 100); x != 130 || z != 100 {
+		t.Errorf("beside the ice: moved to (%.1f, %.1f)", x, z)
+	}
+	if x, z := f.w.outOfHazardsLocked(0, 100, 10, 116); f.w.hazardAtLocked(0, x, 10, z) != nil {
+		t.Errorf("a round area's centre: still in one at (%.1f, %.1f)", x, z)
+	}
+}

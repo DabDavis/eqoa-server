@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"log"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -99,6 +100,41 @@ func (w *World) hazardAtLocked(world uint8, x, y, z float32) *database.Hazard {
 		}
 	}
 	return best
+}
+
+// hazardClear is how far past a hazard's edge outOfHazardsLocked sets a place down.
+const hazardClear float32 = 3
+
+// outOfHazardsLocked is (x, z) moved out of every hazard holding feet at (x, y, z) in world,
+// straight away from the nearest point of its line to hazardClear past its edge; (x, z) when
+// none does. A rez's or a town board's way back leads to where its player died (resurrect.go),
+// and one that died in a hazard was set down in it again and struck before it could move: Live
+// petition 6274, 2026-12-20, two deaths on the Snow isle's pond ice, and another player's six.
+// Must be called with the lock held.
+func (w *World) outOfHazardsLocked(world uint8, x, y, z float32) (float32, float32) {
+	for range 8 { // overlapping areas: each step can land in the next
+		h := w.hazardAtLocked(world, x, y, z)
+		if h == nil {
+			break
+		}
+		sx, sz := h.X2-h.X1, h.Z2-h.Z1
+		t := float32(0)
+		if l := sx*sx + sz*sz; l > 0 {
+			t = min(max(((x-h.X1)*sx+(z-h.Z1)*sz)/l, 0), 1)
+		}
+		px, pz := h.X1+t*sx, h.Z1+t*sz
+		dx, dz := x-px, z-pz
+		d := float32(math.Sqrt(float64(dx*dx + dz*dz)))
+		if d < 0.01 { // on the line itself: off to one side of it
+			dx, dz, d = -sz, sx, float32(math.Sqrt(float64(sx*sx+sz*sz)))
+			if d < 0.01 {
+				dx, dz, d = 1, 0, 1
+			}
+		}
+		r := h.RadiusOr() + hazardClear
+		x, z = px+dx/d*r, pz+dz/d*r
+	}
+	return x, z
 }
 
 // hazardWords is what a hit by h tells its player.

@@ -140,6 +140,7 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 	if w.env != nil {
 		p.Rez.X, p.Rez.Y, p.Rez.Z = w.deathSpotLocked(p) // not back into the lava (lava.go)
 	}
+	p.Rez.X, p.Rez.Z = w.outOfHazardsLocked(p.Rez.World, p.Rez.X, p.Rez.Y, p.Rez.Z) // nor into a hazard (hazards.go)
 	if sess != nil {
 		w.sendPlayerDied(sess)
 		if debt > 0 {

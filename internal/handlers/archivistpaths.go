@@ -485,6 +485,12 @@ func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSp
 			u.out = append(u.out, e)
 			continue
 		}
+		if !epic && ok && i == k && tier == archivistPathCap && !eligibleAt(choices, tier, e.Pattern.SpellName) {
+			// the path's 49 written as the mixed one's before (Emblaze, where the line's own is
+			// Calefaction): out, and the one the path now earns in (Heirloom petition 5019)
+			u.out = append(u.out, e)
+			continue
+		}
 		u.stays = append(u.stays, e)
 		if e.Pattern.AbilityLvl <= archivistPathCap {
 			lowerBook = append(lowerBook, e)
@@ -509,6 +515,14 @@ func planPath(book []database.CharSpellEntry, paths []classPath, common []pathSp
 	}
 	u.order = displayRun(u.stays, len(u.in))
 	return u
+}
+
+// eligibleAt reports a spell of a tier the choices allow: one the tier's
+// quests name and do not offer the player is not (a 49 kept for another
+// standing); one they never name is.
+func eligibleAt(choices map[int]pathBookPolicy, tier int, name string) bool {
+	policy, key := choices[tier], pathAbilityKey(name)
+	return !policy.names[key] || policy.eligible[key]
 }
 
 // pathsFrom is the first level any of the paths gives a spell at (20, the
@@ -597,10 +611,9 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 		return
 	}
 	level := min(p.Level, archivistPathCap)
-	choices := archivistPathChoices(a.quests(), p)
 	var says []string
 	for _, pa := range paths {
-		spells := pa.upTo(level, map[int]bool{}, choices)
+		spells := pa.upTo(level, map[int]bool{}, archivistPathChoices(a.quests(), p, pa.name))
 		for _, s := range common {
 			if s.level <= level {
 				spells = append(spells, s)
@@ -742,7 +755,7 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 	}
 	qe := a.quests()
 	epicSpells := qe.epicPathRewardsKept(p.CharServerID, p.Class)
-	u := planPath(book, paths, common, k, p.Level, epicSpells, archivistPathChoices(qe, p))
+	u := planPath(book, paths, common, k, p.Level, epicSpells, archivistPathChoices(qe, p, paths[k].name))
 	switch {
 	case len(u.out) == 0 && len(u.in) == 0:
 		a.say(sess, fmt.Sprintf(archivistPathHasAll, u.name))
@@ -754,11 +767,19 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 	return u, true
 }
 
-func archivistPathChoices(qe *QuestEngine, p *entity.Player) map[int]pathBookPolicy {
+// archivistPathChoices is each tier's choices for the player; with a line
+// (a path's name), as they stand once the Archivist writes that path: his
+// path is one line at every tier no path quest recorded (jib board #2463,
+// Heirloom petition 5019), so its 49 is the line's own, not the mixed one's.
+func archivistPathChoices(qe *QuestEngine, p *entity.Player, line string) map[int]pathBookPolicy {
 	choices := map[int]pathBookPolicy{}
 	for _, tier := range []int{20, 30, 40, 49} {
 		if p.Level >= tier {
-			choices[tier] = qe.pathBookChoices(p, tier)
+			if line != "" {
+				choices[tier] = qe.pathBookChoicesAs(p, tier, line)
+			} else {
+				choices[tier] = qe.pathBookChoices(p, tier)
+			}
 		}
 	}
 	return choices

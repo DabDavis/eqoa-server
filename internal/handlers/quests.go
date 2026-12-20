@@ -104,7 +104,11 @@ func Quests() *QuestEngine { return questEngine.Load() }
 
 // QuestEngine runs the quests.
 type QuestEngine struct {
-	mu         sync.Mutex
+	mu sync.Mutex
+	// assumeLine is the path the Spell Archivist plans (pathBookChoicesAs),
+	// read as the book's at every tier while he does (bookPathLinesLocked);
+	// "" otherwise. Set and cleared under mu.
+	assumeLine string
 	lava       map[entity.EntityID]*lavaRun
 	lavaClaims map[[2]uint32]lavaClaim // character and quest inferred from the paid step
 	// pass holds one player's pack and the Ascended table for a marks pass

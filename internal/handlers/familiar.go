@@ -100,7 +100,7 @@ func familiarWords(body string) bool {
 	return b == "" || b == "dismiss"
 }
 
-// familiarDefOf is a row as the World calls it.
+// familiarDefOf is a row as the World calls it (its gift not read: defOf).
 func familiarDefOf(r database.FamiliarRow) entity.FamiliarDef {
 	return entity.FamiliarDef{Item: r.PatternID, Name: strings.TrimSpace(r.Name), Model: r.Model, Size: float32(r.Size), HP: r.HP,
 		Regen: r.Regen, Cast: time.Duration(r.CastMS) * time.Millisecond, CastFX: r.CastFX, Heal: r.Heal, HealBelow: r.HealBelow,
@@ -108,28 +108,54 @@ func familiarDefOf(r database.FamiliarRow) entity.FamiliarDef {
 		ShowsInfo: r.Class >= 0, Class: max(r.Class, 0)}
 }
 
+// defOf is a row as the World calls it, its gift (a spell kept on its owner
+// while it is out) read from spellpattern and spelleffect: a gift that is no
+// spell is none, logged.
+func (f *Familiars) defOf(r database.FamiliarRow) entity.FamiliarDef {
+	d := familiarDefOf(r)
+	if r.Gift <= 0 || f.db == nil {
+		return d
+	}
+	spells := database.NewSpellbookStore(f.db)
+	sp, err := spells.SpellPattern(r.Gift)
+	if err != nil || sp == nil {
+		log.Printf("Familiar: %q's gift %d: %v", d.Name, r.Gift, err)
+		return d
+	}
+	fx, _, err := spells.SpellEffectRow(r.Gift)
+	if err != nil {
+		log.Printf("Familiar: %q's gift %d's effect: %v", d.Name, r.Gift, err)
+		return d
+	}
+	g := castSpellRow(&database.CharSpellEntry{Pattern: *sp}, fx)
+	d.Gift = &g
+	return d
+}
+
 // Use is the Use of an item that calls a familiar: its cast, its familiar
 // beside the player as it lands. With familiars off it says so. A use within
-// another cast's time is let go, as any cast's is.
-func (f *Familiars) Use(sess *session.Session, p *entity.Player, item *database.ItemPatternRecord) {
+// another cast's time is let go, as any cast's is. It reports a cast begun.
+func (f *Familiars) Use(sess *session.Session, p *entity.Player, item *database.ItemPatternRecord) bool {
 	if f == nil || f.gw == nil || p == nil || item == nil {
-		return
+		return false
 	}
 	if !FamiliarsOn() {
 		SendErrorMessage(sess, fmt.Sprintf(familiarQuiet, item.ItemName))
-		return
+		return false
 	}
 	row, ok, err := f.db.Familiar(item.PatternID)
 	if err != nil || !ok {
 		if err != nil {
 			log.Printf("Familiar: %s's %q: %v", p.Name, item.ItemName, err)
 		}
-		return
+		return false
 	}
-	def := familiarDefOf(row)
+	def := f.defOf(row)
 	if f.gw.StartCast(sess, entity.FamiliarCast(def), 0xFFFFFFFF, f.now()) {
 		SendClientMessage(sess, fmt.Sprintf(familiarCalls, def.Name))
+		return true
 	}
+	return false
 }
 
 // Command is /familiar and its words (chat.go's routing): what is out, or
@@ -158,7 +184,7 @@ func (f *Familiars) Command(sess *session.Session, p *entity.Player, args string
 		}
 		line := fmt.Sprintf("Your familiar is %s.", name)
 		if row, found, err := f.db.Familiar(item); err == nil && found {
-			line += " " + entity.FamiliarLine(familiarDefOf(row))
+			line += " " + entity.FamiliarLine(f.defOf(row))
 		}
 		SendClientMessage(sess, line+" /familiar dismiss, or Dismiss Pet with no pet out, sends it away.")
 	}
@@ -174,5 +200,5 @@ func (f *Familiars) Restore(sess *session.Session, k entity.KeptFamiliar, now ti
 	if err != nil || !ok {
 		return
 	}
-	f.gw.RestoreFamiliar(sess, familiarDefOf(row), k.HPPct, now)
+	f.gw.RestoreFamiliar(sess, f.defOf(row), k.HPPct, now)
 }

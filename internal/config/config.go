@@ -493,6 +493,17 @@ type WorldConfig struct {
 	// /tauntadd in the game).
 	PlayerTauntAddPct int `yaml:"player_taunt_add_pct"`
 
+	// NPCACShelfPct and NPCAgiEffPct are the AC shelf and the AGI
+	// effectiveness of creatures' melee on players (entity/acagi.go, work
+	// #3469): 0 or unset is 100, the roll as it was. At 140 an ordinary
+	// creature's AC slope is divided by 1.4 (never a training dummy's or a
+	// boosted creature's); at 60 a point of AGI takes 60% of what it took
+	// (ordinary and boosted creatures, never a dummy). Each server's own; an
+	// admin changes them while the server runs (the GM panel's
+	// update_settings).
+	NPCACShelfPct int `yaml:"npc_ac_shelf_pct"`
+	NPCAgiEffPct  int `yaml:"npc_agi_effectiveness_pct"`
+
 	// RestartNotice is the line every player in the world is sent when the
 	// server stops (SIGINT or SIGTERM, or the GM panel's restart), in a GM
 	// broadcast's colour, RestartNoticeWait (unset or 0: 5s) before the game

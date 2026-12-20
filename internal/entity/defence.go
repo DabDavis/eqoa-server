@@ -67,6 +67,9 @@ type meleeRoll struct {
 	// Level is the creature's level the roll is of (creatureRoll's; 0 for a
 	// dummy's measured roll and any other: its archetype offset whole).
 	Level int
+	// AgiPct is the percent of its archetype's AGI slope a point of the
+	// player's AGI takes off the top (acagi.go); 0 is all of it.
+	AgiPct int
 }
 
 // hitOn is one hit of the roll on the player, intn the random source
@@ -81,7 +84,7 @@ func (r meleeRoll) hitOn(p *Player, intn func(int) int) int {
 func (r meleeRoll) topOn(p *Player) int {
 	a := archetypeOf(p.Class)
 	return int(math.Round(r.Top - r.ACSlope*float64(p.StatNow(StatAC)) -
-		agiSlope[a]*float64(p.StatNow(StatAgi)) + archOffset[a]*r.offsetShare(p.Level)))
+		r.agiSlopeOf(a)*float64(p.StatNow(StatAgi)) + archOffset[a]*r.offsetShare(p.Level)))
 }
 
 // offsetShare is the share of its archetype's offset a roll adds on a player
@@ -153,7 +156,7 @@ func (n *NPC) softFloor() bool {
 // for a boosted creature, boosted before it is rounded so that a hit keeps
 // its own figure.
 func npcMeleeOn(npc *NPC, p *Player, intn func(int) int) int {
-	r := npcMeleeRollFor(npc, p)
+	r := npcMeleeRollOn(npc, p) // with the AC shelf and the AGI effectiveness (acagi.go)
 	if !npc.softFloor() {
 		return npc.meleeOut(r.hitOn(p, intn))
 	}

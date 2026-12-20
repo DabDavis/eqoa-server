@@ -719,6 +719,9 @@ func main() {
 		}
 	}
 	handlers.RegisterDefaultHandlers(handlerRegistry, charStore, accountStore, sessionMgr, cfg.Server.ServerIP, gameWorld, inventoryStore, spellbookStore)
+	if qe := handlers.Quests(); qe != nil {
+		qe.ConfigureSnowChain(cfg.GM.ShardID)
+	}
 	if qe := handlers.Quests(); qe != nil && cfg.World.FroglokRefugeeDialogue {
 		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardID); err != nil {
 			log.Printf("Quests: Froglok refugee dialogue disabled: %v", err)

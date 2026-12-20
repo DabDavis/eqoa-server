@@ -124,6 +124,7 @@ type QuestEngine struct {
 	cat          questCatalog
 	chars        map[uint32]*questChar
 	froglokLines map[[2]int]froglokQuestLine // [quest ID, step]; step zero is the offer
+	vanillaSnow  atomic.Bool                 // questsnow.go
 	// prefarm is /prefarm's verdict on the kill being counted (prefarm.go), nil
 	// outside one
 	prefarm *prefarmKill
@@ -322,8 +323,9 @@ func (cat *questCatalog) foldedName(qu *database.Quest) string {
 
 // questChar is one character's quests.
 type questChar struct {
-	westGate westGateSample
-	serverID uint32
+	snowWarning snowWarning
+	westGate    westGateSample
+	serverID    uint32
 	// infection is its were infection's row (nil none), read once when
 	// infectionRead (wereinfect.go)
 	infection     *database.Infection
@@ -2042,6 +2044,13 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		cq.Picks = database.WithPick(cq.Picks, st.Step, pick)
 		log.Printf("Quests: %s picked %q at %q step %d", p.Name, opt.Answer, qu.Name, st.Step)
 	}
+	if qu.ID == snowChainID && st.Step == 5 && cq.Count == 1 && q.vanillaSnow.Load() && snowVillageSteps(qu) {
+		// Only this character has already earned Whirlwind. Leave Tamis's
+		// shared dialogue and the normal kill step intact for everyone else.
+		tamis := *st
+		tamis.Says = "Ryini is home and Whirlwind has fallen! Speak with Guenzi in the igloos."
+		st, skip = &tamis, 1
+	}
 	q.completeStepSkipLocked(sess, p, c, qu, cq, st, given, extra, skip)
 	// a repeatable turn-in finished with more sets held: "Hand in all" (questbulk.go)
 	q.offerBulkLocked(sess, p, c, qu, cq, st)
@@ -2365,6 +2374,9 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 				continue
 			}
 			if st == nil || st.Kind != database.StepKill || !stepKill(st, k) {
+				if qu.ID == snowChainID && q.saveWhirlwindLocked(k, kp, qu, cq) {
+					continue
+				}
 				q.laterStepKillLocked(c, kp, qu, st, k)
 				continue
 			}

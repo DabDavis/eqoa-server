@@ -308,6 +308,18 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 		refuse(why)
 		return
 	}
+	// a spell a mastery rank it owns took out of its book (Live petition
+	// 6285, Kraaven: Chardith's Boon 1 swaps Lifespike for Lifespike +, and a
+	// Lifespike scroll then put Lifespike back beside it): known, as the
+	// rank's improved one stands for it. A rank that does not take the base
+	// out (a bard's Anthem of Hope beside Anthem of Hope +) refuses nothing.
+	if taken, err := h.rankTaken(player.CharServerID); err != nil {
+		log.Printf("Scribe: %s, %q: the masteries: %v (read as none)", player.Name, p.ItemName, err)
+	} else if taken[spell.SpellID] {
+		unlock()
+		refuse(scribeKnown)
+		return
+	}
 
 	// An Ascended spell and its base (spellascended; board 1645): a base's
 	// scroll is refused once its Ascended spell is known, and an Ascended
@@ -462,4 +474,35 @@ func (h *EquipHandler) scribeAscended(sess *session.Session, player *entity.Play
 	log.Printf("Scribe: %s learned %q (spell %d) in place of %q (%d rows, display index %d; %d past the book's end)",
 		player.Name, spell.Name, spell.SpellID, first.Pattern.SpellName, gone, first.AddedOrder, len(later))
 	SendColoredChat(sess, fmt.Sprintf(scribeAscendedLine, spell.Name, first.Pattern.SpellName), 255, 255, 0)
+}
+
+// rankTaken is the spells the mastery ranks a character owns took out of its
+// book (entity.CMRank.BookChange's takes, each entry's alternatives too), a
+// wizard's familiar never (isFamiliar: the Guardian and Gargoyle Familiar
+// ranks put another pet beside it, as the Spell Archivist reads them,
+// takenByOwned).
+func (h *EquipHandler) rankTaken(serverID uint32) (map[int]bool, error) {
+	owned, err := h.spells.OwnedRanks(serverID)
+	if err != nil || len(owned) == 0 {
+		return nil, err
+	}
+	rows, err := h.spells.MasteryRanks()
+	if err != nil {
+		return nil, err
+	}
+	out := map[int]bool{}
+	for _, row := range rows {
+		if !row.Enabled || !owned[row.ID] {
+			continue
+		}
+		_, takes := entity.ParseCMRank(row).BookChange()
+		for _, a := range takes {
+			for _, id := range append([]int{a.SpellID}, a.Alts...) {
+				if id > 0 && !isFamiliar(a.Name) {
+					out[id] = true
+				}
+			}
+		}
+	}
+	return out, nil
 }

@@ -1,9 +1,10 @@
 package handlers
 
 import (
-	"reflect"
 	"bytes"
 	"encoding/hex"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -541,5 +542,45 @@ func TestScribeTakesAnyRaceWhenEveryClassIsOpen(t *testing.T) {
 				t.Errorf("the control: book %+v, %d items left, sent % X; want the race refusal and the scroll kept", book, left, msgs)
 			}
 		}
+	}
+}
+
+// A scroll of a spell a mastery rank the character owns took out of its book is known (Live petition
+// 6285: Chardith's Boon 1 swaps Lifespike for Lifespike +, and a Lifespike scroll put it back beside
+// it): refused, kept, the book as it was. The control: a rank that gives a "+" without taking the base
+// out (a bard's Anthem of Hope beside Anthem of Hope +) leaves the base's scroll to teach.
+func TestScribeRefusesASpellARankTookOut(t *testing.T) {
+	f := newScribeFixture(t)
+	f.spell(50, "Test Spike", 4)
+	f.spell(51, "Test Spike +", 4)
+	f.spell(52, "Test Hope", 4)
+	f.spell(53, "Test Hope +", 4)
+	f.know(51, 0)
+	f.know(53, 1)
+	if _, err := f.db.Exec(`INSERT INTO cmcatalog (id, classes, mastery, rank, name, adds, add_spells, removes, remove_spells)
+		VALUES (9001, ?, 'Test Boon', 1, 'Test Boon 1', 'Test Spike +@4', '51', 'Test Spike@4', '50'),
+		       (9002, ?, 'Test Song', 1, 'Test Song 1', 'Test Hope +@4', '53', '', '')`, druidMask, druidMask); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO charcms (serverid, cmid) VALUES (?, 9001), (?, 9002)`, f.sid, f.sid); err != nil {
+		t.Fatal(err)
+	}
+	f.own(f.item("Test Spike", true, druidMask, 4, 1), 1)
+	f.own(f.item("Test Hope", true, druidMask, 4, 1), 1)
+	f.loadList()
+
+	msgs := f.use(0)
+	mustOps(t, msgs, protocol.OpcodeColoredChat)
+	if want := mustHex(t, "7b0a1c00000059006f007500200061006c007200650061006400790020006b006e006f0077002000740068006900730020007300700065006c006c002e00ff3f3f"); !bytes.Equal(msgs[0], want) {
+		t.Errorf("the base a rank took out: % X\n want \"You already know this spell.\" % X", msgs[0], want)
+	}
+	msgs = f.use(1)
+	mustOps(t, msgs, protocol.OpcodeRemoveInvItem, protocol.OpcodeAbilityAdd)
+	var ids []int
+	for _, r := range f.book() {
+		ids = append(ids, r.SpellID)
+	}
+	if len(ids) != 3 || slices.Contains(ids, 50) || !slices.Contains(ids, 52) {
+		t.Errorf("book %v: want 51, 53 and the control's 52, not 50", ids)
 	}
 }

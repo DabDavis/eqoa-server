@@ -151,12 +151,7 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 	if sess == nil || p == nil || len(evs) == 0 {
 		return
 	}
-	slots := spawnSlots(evs, func(i int) int {
-		if evs[i].Do != database.EventSpawn {
-			return 0
-		}
-		return max(evs[i].Count, 1)
-	})
+	slots := eventSpawnSlots(evs)
 	for i, e := range evs {
 		switch e.Do {
 		case database.EventPlayerDeath:
@@ -174,6 +169,10 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
+			if e.Hostile && !e.Untouchable && readsBeforeSpawn(qu.ID, spawnStep) {
+				q.queueReadWaveLocked(c.serverID, qu.ID, spawnStep, step)
+				continue
+			}
 			q.spawnLocked(p, c, qu, spawnStep, e, false, slots[i])
 		case database.EventWeaken:
 			q.weakenSpawnLocked(sess, p, c, qu.ID, step, e)
@@ -496,7 +495,7 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 		slot = spawnSlot{0, n} // the event's own copies alone
 	}
 	if e.Group {
-		if mate := q.mateSpawnStandsLocked(p, c, qu.ID, step, strings.TrimSpace(e.NPC)); mate != "" {
+		if mate := q.mateSpawnStandsLocked(p, c, qu.ID, step, false, strings.TrimSpace(e.NPC)); mate != "" {
 			log.Printf("Quests: %q step %d: %s fights %s's spawns of the step (group)", qu.Name, step, p.Name, mate)
 			return
 		}
@@ -517,7 +516,9 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 // Evil Melee epic, 2026-11-18), "" for none: a group spawn event's
 // (database.QuestEvent.Group) one set for the group. Must be called with q.mu
 // held.
-func (q *QuestEngine) mateSpawnStandsLocked(p *entity.Player, c *questChar, quest, step int, npcs ...string) string {
+// Recovery also respects a mate's pending wave. At actual release only
+// standing copies count, so two readers cannot suppress each other.
+func (q *QuestEngine) mateSpawnStandsLocked(p *entity.Player, c *questChar, quest, step int, recovery bool, npcs ...string) string {
 	if q.gw == nil || p == nil {
 		return ""
 	}
@@ -529,7 +530,8 @@ func (q *QuestEngine) mateSpawnStandsLocked(p *entity.Player, c *questChar, ques
 		if m == nil || m == p || c != nil && m.CharServerID == c.serverID {
 			continue
 		}
-		if q.spawnStandsLocked(m.CharServerID, quest, step) || q.groupSpawnOfStandsLocked(m.CharServerID, npcs) {
+		if (recovery && q.readingLocked(m.CharServerID, quest, step)) ||
+			q.spawnStandsLocked(m.CharServerID, quest, step) || q.groupSpawnOfStandsLocked(m.CharServerID, npcs) {
 			return m.Name
 		}
 	}
@@ -636,6 +638,15 @@ func groupSpawns(evs []database.QuestEvent) bool {
 // spawnSlot is where a spawn event's copies stand among all its step's that
 // come at once at the same place: its copy i is number at+i of of.
 type spawnSlot struct{ at, of int }
+
+func eventSpawnSlots(evs []database.QuestEvent) []spawnSlot {
+	return spawnSlots(evs, func(i int) int {
+		if evs[i].Do != database.EventSpawn {
+			return 0
+		}
+		return max(evs[i].Count, 1)
+	})
+}
 
 // spawnSlots numbers the spawns of evs at once across the events (jib board
 // #1592/#1602, jibrish 2026-12-10: "spread a step's spawns apart, indexed
@@ -782,6 +793,9 @@ func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step in
 // clearSpawnsLocked takes away a character's spawns of the quest (step 0:
 // every step's). A spawn that died is left to its corpse.
 func (q *QuestEngine) clearSpawnsLocked(serverID uint32, quest, step int) {
+	if wave, ok := q.readWaves[serverID][quest]; ok && (step == 0 || wave.Step == step) {
+		q.dropReadWaveLocked(serverID, quest)
+	}
 	keep := q.spawns[serverID][:0]
 	for _, s := range q.spawns[serverID] {
 		if s.quest == quest && (step == 0 || s.step == step) {
@@ -1053,7 +1067,7 @@ func (q *QuestEngine) respawnLost() {
 			if len(evs) == 0 {
 				evs, names = stepNPCCopies(qu, st)
 			}
-			if len(evs) == 0 || q.spawnStandsLocked(id, qu.ID, st.Step) {
+			if len(evs) == 0 || q.readingLocked(id, qu.ID, st.Step) || q.spawnStandsLocked(id, qu.ID, st.Step) {
 				continue
 			}
 			if p == nil {
@@ -1065,7 +1079,7 @@ func (q *QuestEngine) respawnLost() {
 					break
 				}
 			}
-			if groupSpawns(evs) && q.mateSpawnStandsLocked(p, c, qu.ID, st.Step, eventNPCs(evs)...) != "" {
+			if groupSpawns(evs) && q.mateSpawnStandsLocked(p, c, qu.ID, st.Step, true, eventNPCs(evs)...) != "" {
 				continue // its group's stand: the group fights those
 			}
 			owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, st.Step, evs)

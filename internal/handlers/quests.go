@@ -187,6 +187,10 @@ type QuestEngine struct {
 	// spawns are the NPCs steps' spawn events placed, by character
 	// (questevents.go)
 	spawns map[uint32][]questSpawn
+	// Opening waves due after dialogue. The quest loop owns the timer.
+	readWaves map[uint32]map[int]KeptReadWave
+	readTimer *time.Timer
+	readNext  time.Time
 	// notYetLines is table questnotyet (database.QuestNotYet): what a giver
 	// says to a player too low for its next quest (quests_notyet.go); nil
 	// says questNotStrong
@@ -623,10 +627,17 @@ func (q *QuestEngine) WorkKill(npc entity.EntityID, died time.Time) {
 func (q *QuestEngine) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	alarm := time.NewTimer(0)
+	defer alarm.Stop()
+	q.mu.Lock()
+	q.readTimer = alarm
+	q.mu.Unlock()
 	for {
 		select {
 		case <-q.stop:
 			return
+		case <-alarm.C:
+			q.releaseReadWaves(time.Now())
 		case k := <-q.kills:
 			q.workKill(k.NPCID, k.Died) // unless a corpse's opening worked it already (WorkKill)
 		case h := <-q.infections:

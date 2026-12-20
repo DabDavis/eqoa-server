@@ -48,7 +48,7 @@ func (q *QuestEngine) checkSurvive() {
 				continue
 			}
 			st := qu.Step(cq.Step)
-			if st == nil || st.Kind != database.StepSurvive {
+			if st == nil || st.Kind != database.StepSurvive || q.readingLocked(id, qu.ID, st.Step) {
 				continue
 			}
 			sess := q.sessionOf(id)

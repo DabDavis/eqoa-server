@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/protocol"
 )
 
 // The Plane of Sky's Snow Chain as the owner's source has it (t212; tools/snow_chain_20261118.py): the code its
@@ -216,5 +219,56 @@ func TestQuestSetAndProtectMinutesProblems(t *testing.T) {
 		if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
 			t.Errorf("%s: problems %q, want %q", tc.steps, got, tc.want)
 		}
+	}
+}
+
+// Live 6273 (2026-12-20): Ryini's walk ran out of time with her alive, and as her
+// copy went with the run's spawns the group was told "Ryini has fallen to the
+// gargoyles". A clock's end with the protected NPC alive says the protect's fail
+// (its timeout text), the run going on from its end step, and the row is not kept
+// out of view from it; the control: her death still says the text.
+func TestProtectsClockEndSaysItsTimeout(t *testing.T) {
+	w := newTrigWorld(t)
+	start := time.Now().Truncate(time.Second)
+	w.now = start
+	row := &entity.NPC{ServerID: 721, Name: "Ryini", HP: 100, MaxHP: 100, Level: 60, X: w.gp.X, Y: w.gp.Y, Z: w.gp.Z,
+		SpawnX: w.gp.X, SpawnY: w.gp.Y, SpawnZ: w.gp.Z, World: w.gp.World}
+	w.gw.NPCs[row.ServerID] = row
+	w.set(33, "Escort", "near", 400, `[{"do":"clock","seconds":600},
+		{"do":"hide","npc":"Ryini","radius":10,"minutes":5},
+		{"do":"spawn","npc":"#721","spread":1,"minutes":30},
+		{"do":"protect","npc":"Ryini","radius":10,"minutes":60,"text":"She fell.","fail":"She tired of waiting."},
+		{"do":"wait","seconds":1800},
+		{"do":"end"},
+		{"do":"say","npc":"Ryini","text":"after the end"}]`)
+	if _, err := w.fire(33); err != nil {
+		t.Fatal(err)
+	}
+	w.clear()
+	w.now = start.Add(10*time.Minute + time.Second)
+	w.e.Tick()
+	w.now = w.now.Add(time.Second)
+	w.e.Tick()
+	said := func(text string) bool {
+		u := utf16.Encode([]rune(text))
+		b := make([]byte, 2*len(u))
+		for i, c := range u {
+			b[2*i], b[2*i+1] = byte(c), byte(c>>8)
+		}
+		for _, d := range sentAll(w.gs, protocol.OpcodeQuestPopupMulti) {
+			if bytes.Contains(d, b) {
+				return true
+			}
+		}
+		return false
+	}
+	if !said("She tired of waiting.") || said("She fell.") {
+		t.Fatalf("the clock's end: timeout told %v, death told %v; want the timeout alone", said("She tired of waiting."), said("She fell."))
+	}
+	if !row.HiddenUntil.Equal(start.Add(5 * time.Minute)) {
+		t.Fatalf("the row hidden until %v; want the start's five minutes, none from the timeout", row.HiddenUntil)
+	}
+	if len(w.spawned()) != 0 {
+		t.Fatal("her copy stands after the clock's end")
 	}
 }

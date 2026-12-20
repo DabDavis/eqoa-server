@@ -72,6 +72,15 @@ func newMemberRig(t *testing.T, on bool) *memberRig {
 	return m
 }
 
+// raiderInOwnersGroup numbers the raid so its owner, A, Raider and the duelist
+// are group 1 (a pet in a raid heals its owner's group number alone, the
+// owner's "group only", 2026-12-20): the tests of whom a pet heals of its side
+// then keep those of their own.
+func (m *memberRig) raiderInOwnersGroup() {
+	g := m.w.groups[9]
+	g.subs = map[EntityID]uint8{m.p.ServerID: 1, m.fullA.ServerID: 1, m.raider.ServerID: 1, m.duelist.ServerID: 1}
+}
+
 // mend casts the Mending now and lands it.
 func (m *memberRig) mend(t *testing.T) {
 	t.Helper()
@@ -90,6 +99,7 @@ func (m *memberRig) mend(t *testing.T) {
 // fight of its own), the member 40 off (5%) nor the stranger (7.5%).
 func TestWaterPetHealsTheWorstOffOfItsRaid(t *testing.T) {
 	m := newMemberRig(t, true)
+	m.raiderInOwnersGroup()
 	m.p.HP = 3000
 	m.w.mu.Lock()
 	defer m.w.mu.Unlock()
@@ -116,6 +126,7 @@ func TestWaterPetHealsTheWorstOffOfItsRaid(t *testing.T) {
 // rest are worse off; above it the rest are healed.
 func TestWaterPetHealsItsOwnerFirst(t *testing.T) {
 	m := newMemberRig(t, true)
+	m.raiderInOwnersGroup()
 	m.w.mu.Lock()
 	defer m.w.mu.Unlock()
 	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != m.p.ServerID {
@@ -275,9 +286,10 @@ func TestMercPetPassesItsHirerByInAnOwnFight(t *testing.T) {
 // group. They have an AoE heal now, that should be group only". In a raid a
 // merc's pet heals its hirer's group number alone (raidsubgroups.go: its hirer,
 // A, B and C are group 1; D, Raider, the duelist and Far group 2) with their
-// mercs, its group heal and its member heal alike. The controls: a player's own
-// pet keeps the whole raid; Raider moved into its hirer's group is healed; a
-// plain group (four or fewer, no flag) is all of it.
+// mercs, its group heal and its member heal alike. A player's own pet is held
+// the same way since the owner's "group only" (2026-12-20, Heirloom 4978). The
+// controls: Raider moved into its hirer's group is healed; a plain group (four
+// or fewer, no flag) is all of it.
 func TestMercPetHealsItsHirersRaidGroupAlone(t *testing.T) {
 	m := newMemberRig(t, true)
 	hire := func(id EntityID, name string, owner *Player) *mercState {
@@ -334,13 +346,19 @@ func TestMercPetHealsItsHirersRaidGroupAlone(t *testing.T) {
 		}
 	}
 
-	// a player's own pet: the whole raid, its worst off Raider's merc (20%)
+	// a player's own pet (the owner, 2026-12-20, "group only"): group 1 alone
+	// too, so Raider's merc (20%, group 2) is passed by for A (50%, group 1)
 	m.ps.merc = nil
-	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != raiderMerc.npc.ServerID {
-		t.Errorf("a class pet: picked %d, want Raider's merc %d", got, raiderMerc.npc.ServerID)
+	m.fullA.HP = 2000 // 50% again after the group heal
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != m.fullA.ServerID {
+		t.Errorf("a class pet in a raid: picked %d, want A %d of its owner's group", got, m.fullA.ServerID)
 	}
-	if !m.w.petGroupHurtLocked(m.ps, group) {
-		t.Error("a class pet's group heal is not wanted for Raider's merc")
+	m.fullA.HP, mateMerc.npc.HP = 4000, 5000
+	if got := m.w.petMemberPickLocked(m.ps, m.mending); got != 0 {
+		t.Errorf("a class pet in a raid, group 2 alone hurt: picked %d, want none", got)
+	}
+	if m.w.petGroupHurtLocked(m.ps, group) {
+		t.Error("a class pet's group heal is wanted for group 2 alone")
 	}
 
 	// Raider moved into its hirer's group: the merc's pet heals Raider's merc

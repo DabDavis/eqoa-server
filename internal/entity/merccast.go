@@ -366,6 +366,9 @@ type mercSpell struct {
 	// short: a buff that lasts under mercBuffLasts, kept in a bard's book
 	// (its songs) and an enchanter's (its power bursts) alone (mercsongs.go)
 	short bool
+	// fight: a self buff of its Master Class's that lasts under
+	// mercBuffLasts, put up in a fight (mercfightbuff.go), never out of one
+	fight bool
 }
 
 // mercBook is the merc's book as it casts it, its spells' worth on its body
@@ -387,12 +390,14 @@ func (ms *mercState) mercBook() []mercSpell {
 		if mercBardSongHeal(ms.kit.Class, s, u) {
 			u = useBuff // a bard's heal song kept up as its other songs (mercsongs.go)
 		}
-		short := false
+		short, fight := false, false
 		if u == useBuff {
 			if s.Def.Duration < mercBuffLasts {
 				switch {
 				case mercKeepsShort(ms.kit.Class, s):
 					short = true
+				case ms.mercFightBuff(s):
+					fight = true // its Master Class's Enrage, Battle Regeneration (mercfightbuff.go)
 				case mercHealUseOf(s) != useNone:
 					u = mercHealUseOf(s) // a fight's buff that heals over time: the heal it was (mercUseOf)
 				default:
@@ -402,7 +407,7 @@ func (ms *mercState) mercBook() []mercSpell {
 				continue // far beneath it: a level 1 +1 INT at 60 (mercBuffFloor)
 			}
 		}
-		out = append(out, mercSpell{s: s, use: u, worth: mercWorth(s, u, ms.body), short: short})
+		out = append(out, mercSpell{s: s, use: u, worth: mercWorth(s, u, ms.body), short: short, fight: fight})
 	}
 	out = mercBestBuffs(out)
 	// the biggest first: each turn takes the first of its kind it may cast
@@ -649,6 +654,9 @@ func (w *World) mercCastTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 		return false
 	}
 	if ms.role == roleTank && w.mercTauntTurnLocked(ms, t, now) {
+		return true
+	}
+	if w.mercFightBuffTurnLocked(ms, now) { // its Master Class's short self buffs (mercfightbuff.go)
 		return true
 	}
 	if w.mercTapTurnLocked(ms, w.NPCs[ms.target], now) { // its team low on power (mercpower.go)
@@ -1054,7 +1062,7 @@ func (w *World) mercBuffTurnLocked(ms *mercState, now time.Time) bool {
 	ownerNear := o.World == m.World
 	team := w.mercBuffTeamLocked(ms) // its whole group, on assist or aggressive (merccall.go)
 	for _, sp := range ms.mercBook() {
-		if sp.use != useBuff || sp.short || !ms.mercReady(sp.s, now) {
+		if sp.use != useBuff || sp.short || sp.fight || !ms.mercReady(sp.s, now) {
 			continue
 		}
 		s := sp.s

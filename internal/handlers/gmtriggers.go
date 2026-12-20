@@ -183,6 +183,9 @@ type triggerProtect struct {
 	text    string
 	minutes float64
 	reach   float32
+	// timeout is the protect step's fail: said as the run's clock runs out with
+	// its NPC alive (none: text)
+	timeout string
 	// onFail is the protect step's onfail: questsets done for the run's players
 	// as its NPC's death fails it (Heirloom petition 3588: Sterie fallen in the
 	// maze puts the quest back to its start)
@@ -1367,7 +1370,8 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		if !ok {
 			return fmt.Sprintf("no %s within reach to protect", strings.TrimSpace(s.NPC))
 		}
-		r.protect = &triggerProtect{id: id, name: strings.TrimSpace(s.NPC), text: s.Text, minutes: s.Minutes, reach: e.reachOf(r, s), onFail: s.OnFail}
+		r.protect = &triggerProtect{id: id, name: strings.TrimSpace(s.NPC), text: s.Text, minutes: s.Minutes, reach: e.reachOf(r, s),
+			timeout: s.Fail, onFail: s.OnFail}
 		return fmt.Sprintf("%s (%d) protected to the run's end", strings.TrimSpace(s.NPC), id)
 	case database.TriggerQuestStep:
 		qe := Quests()
@@ -1493,6 +1497,29 @@ func (e *TriggerEngine) emptyLocked(r *triggerRun, now time.Time) bool {
 // e.mu held.
 func (e *TriggerEngine) clockEndLocked(r *triggerRun) {
 	r.deadline, r.await, r.at = time.Time{}, nil, time.Time{}
+	if p := r.protect; p != nil {
+		// its NPC outlived the clock: the run failed by its time, not by a death
+		// (Live 6273: Ryini's walk timed out, and as her copy went with the spawns
+		// the next tick told the group she had fallen). Its timeout text, else its
+		// text, and its onfail; no hiding, as no one died.
+		r.protect = nil
+		who := e.audience(r)
+		t := strings.TrimSpace(p.timeout)
+		if t == "" {
+			t = strings.TrimSpace(p.text)
+		}
+		if t != "" {
+			for _, m := range who {
+				e.popupLocked(m.sess, triggerText(t, m.p.Name), "")
+			}
+		}
+		log.Printf("Triggers: %s's run %d failed: its clock ran out with %s (%d) alive (%s told)", r.trig.Title(), r.id, p.name, p.id, players(len(who)))
+		for _, s := range p.onFail {
+			if line := e.stepLocked(r, s); line != "" {
+				log.Printf("Triggers: %s's run %d failed: %s", r.trig.Title(), r.id, line)
+			}
+		}
+	}
 	e.despawnLocked(r, "")
 	next := len(r.steps)
 	for i := r.next; i < len(r.steps); i++ {

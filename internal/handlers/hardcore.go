@@ -441,11 +441,20 @@ func fallPlace(world uint8, x, y, z float32) string {
 	if home, ok := entity.HomeAt(world, x, z); ok {
 		return home
 	}
+	if world == 5 && z >= zaoranFromZ {
+		return "the Zaoran Plateau"
+	}
 	if n, ok := fallWorldNames[world]; ok {
 		return n
 	}
 	return worldName(world)
 }
+
+// zaoranFromZ is where world 5's north half, the Zaoran Plateau (Rallos Zek's
+// isle, "ZP"), begins: the Plane of Disease's rows end before z 4,000 and the
+// plateau's start past 6,000. Before it every world-5 place read as the Plane of
+// Disease (Live petition 6284: Vallon Zek filed under it in the bestiary).
+const zaoranFromZ = 5000
 
 // fallWorldNames are the disc's worlds by the names players know them by, and the Sky Twins' raid's
 // (tools/worlds/mythic_sky_twins.json).

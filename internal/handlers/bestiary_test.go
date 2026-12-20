@@ -174,4 +174,12 @@ func TestBestiaryZoneNames(t *testing.T) {
 	if got := bestiaryZone(3, -90000, -90000); got != fallPlace(3, -90000, 0, -90000) {
 		t.Errorf("Lavastorm far from its camps: %q", got)
 	}
+	// world 5 holds two places (Live petition 6284): Vallon Zek's spawn is the
+	// Zaoran Plateau's, Bertoxxulous's the Plane of Disease's
+	if got := bestiaryZone(5, 4370.05, 7104.4); got != "the Zaoran Plateau" {
+		t.Errorf("Vallon Zek: %q", got)
+	}
+	if got := bestiaryZone(5, 4842, 2750); got != "the Plane of Disease" {
+		t.Errorf("Bertoxxulous: %q", got)
+	}
 }

@@ -91,7 +91,18 @@ type FamiliarDef struct {
 	// a talk shows nothing, as before
 	ShowsInfo bool
 	Class     int
+	// Gift is a buff it keeps on its owner while it is out (table familiars'
+	// gift, nil none): landed as it comes, landed again when it is off its
+	// owner (familiarGiftEvery at the soonest), taken off as it goes, and never
+	// kept over a logout (a pet's WhileOut buff's petBound). Heirloom petition
+	// 5022: the Thexian Bonewing's, which as a pet took its owner's pet's place.
+	Gift *CastSpell
 }
+
+// familiarGiftEvery is the least time between two landings of a familiar's
+// gift on its owner (a lapsed or dispelled one comes again), as a pet's
+// owner buff waits its next ability turn (ours).
+const familiarGiftEvery = 6 * time.Second
 
 // familiarState is one familiar, kept by its owner's id.
 type familiarState struct {
@@ -111,6 +122,8 @@ type familiarState struct {
 	// when it may take the bar again once that pet went (familiarBarGrace)
 	petOut  bool
 	barFrom time.Time
+	// nextGift is when its gift may land on its owner again (familiarGiftEvery)
+	nextGift time.Time
 }
 
 // familiarBarGrace is how long the familiar keeps off its owner's pet bar
@@ -197,6 +210,7 @@ func (w *World) summonFamiliarLocked(p *Player, sess *session.Session, d *Famili
 	w.familiars[p.ServerID] = fs
 	w.familiarTellLocked(fs, sess)
 	w.familiarBarLocked(fs, sess, now)
+	w.familiarGiftLocked(fs, sess, now)
 	log.Printf("Familiar: %s calls %q (body %#x, size %.2f): %d HP, %d a tick, heals %d below %d%% every %v",
 		p.Name, n.Name, d.Model, n.Size, n.MaxHP, d.Regen, d.Heal, d.HealBelow, d.HealEvery)
 }
@@ -237,6 +251,9 @@ func (w *World) familiarGoesLocked(fs *familiarState, sess *session.Session) {
 		sendClearPet(sess)
 	}
 	fs.told = 0
+	if g := fs.def.Gift; g != nil && w.removeEffectLocked(fs.owner, g.SpellID) {
+		log.Printf("Familiar: %s's %q goes, and its %q with it", fs.owner.Name, n.Name, g.Name)
+	}
 	if sess != nil && fs.noCollide {
 		sendNoCollideRemove(sess, familiarNoCollideID)
 	}
@@ -392,9 +409,33 @@ func (w *World) familiarSystem(now time.Time) {
 		}
 		n.Level = owner.Level
 		w.familiarActLocked(fs, sess, now)
+		w.familiarGiftLocked(fs, sess, now)
 		w.familiarTellLocked(fs, sess)
 		w.familiarBarLocked(fs, sess, now)
 	}
+}
+
+// familiarGiftLocked lands the familiar's gift (FamiliarDef.Gift) on its
+// owner when it is not on it, at most every familiarGiftEvery, as a pet's
+// buff of its owner lands (pettemplate.go: its figures the pet's), bound to
+// the familiar: it goes as the familiar goes (familiarGoesLocked) and is never
+// kept over a logout. sess is the owner's, or nil. Must be called with the
+// lock held.
+func (w *World) familiarGiftLocked(fs *familiarState, sess *session.Session, now time.Time) {
+	g, o := fs.def.Gift, fs.owner
+	if g == nil || o.IsDead() || now.Before(fs.nextGift) || buffOn(o.Effects, g) {
+		return
+	}
+	fs.nextGift = now.Add(familiarGiftEvery)
+	cs := &castState{spell: *g, caster: o.ServerID, targets: []EntityID{o.ServerID}}
+	cs.spell.figures = figuresPet
+	w.landOnPlayerLocked(cs, o, sess, o, now)
+	for _, e := range o.Effects {
+		if e.SpellID == g.SpellID {
+			e.petBound = true
+		}
+	}
+	log.Printf("Familiar: %s's %q gives its owner %q", o.Name, fs.npc.Name, g.Name)
 }
 
 // familiarActLocked is the familiar's heal of its owner, when one is due (the
@@ -436,6 +477,9 @@ func (w *World) familiarActLocked(fs *familiarState, sess *session.Session, now 
 
 // FamiliarLine is a familiar's figures for a line (the handlers' /familiar).
 func FamiliarLine(d FamiliarDef) string {
+	if d.Gift != nil && d.Heal <= 0 {
+		return fmt.Sprintf("%s gives you %s while it is out.", d.Name, d.Gift.Name)
+	}
 	if d.Heal <= 0 {
 		return fmt.Sprintf("%s follows you and does nothing else.", d.Name)
 	}

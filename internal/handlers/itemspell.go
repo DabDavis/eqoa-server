@@ -22,7 +22,8 @@ import (
 //     (entity.SummonByItem, guenhwyvar.go): a pet of another kind out goes, as at any summoning; with the
 //     item's own pet out already the Use does nothing and spends nothing. The pet is its petstats row's
 //     (its body, its numbers, and the buffs it keeps on its owner while it is out: pettemplate.go's
-//     while_out);
+//     while_out); an item that also has a familiars row (familiar.go) calls that familiar instead, beside
+//     the player's pet, with its cast (Heirloom petition 5022: the Thexian Bonewing);
 //   - any other spell is cast through the World's casting as an item's (CastSpell.ItemCast): its cast
 //     time, its visual, its landing and area as the spell's, no power, no lockout and no 0x00CD (no
 //     ability of the book); a cast refused (another cast on, no target it needs) spends nothing.
@@ -96,7 +97,16 @@ func (h *EquipHandler) useItemSpell(sess *session.Session, player *entity.Player
 	spell := castSpellRow(&database.CharSpellEntry{Pattern: *sp}, fx)
 	spell.PowerCost, spell.ItemCast = 0, true
 	cast := false
-	if spell.Def.Summons() {
+	if spell.Def.Summons() && FamiliarsOn() && h.familiars.IsItem(row.Pattern.PatternID) {
+		// a summoning item that also has a familiars row calls its familiar in place of a pet, beside the
+		// player's own pet, its charges and rest still the row's (Heirloom petition 5022: the Rune of the
+		// Bonewing's Thexian Bonewing, its owner buff the familiar's gift)
+		if name, out, ok := h.gameWorld.FamiliarOf(sess); ok && out == row.Pattern.PatternID {
+			SendClientMessage(sess, fmt.Sprintf(itemPetOutLine, name)) // out already: nothing spent, as a pet's
+			return true
+		}
+		cast = h.familiars.Use(sess, player, &row.Pattern)
+	} else if spell.Def.Summons() {
 		switch h.gameWorld.SummonByItem(sess, spell, now, time.Time{}) {
 		case entity.ItemSummoned:
 			cast = true

@@ -95,7 +95,9 @@ const MercSlots = 3
 // (CHAR.ESF, as npcs.modelid) and size, its hit points and what it regenerates
 // each six-second tick, the item's cast and its visual (0: a buff's stand-in),
 // and its heal of its owner: so much (0: none), below heal_below percent of
-// its owner's hit points, at most every heal_every_ms, its visual (0: a heal's).
+// its owner's hit points, at most every heal_every_ms, its visual (0: a heal's);
+// gift is a spell (spellpattern + spelleffect) it keeps on its owner while it
+// is out, 0 none (Heirloom petition 5022: the Thexian Bonewing's).
 const familiarsSchema = `
 	CREATE TABLE IF NOT EXISTS familiars (
 		patternid     INTEGER PRIMARY KEY,
@@ -110,6 +112,7 @@ const familiarsSchema = `
 		heal_below    INTEGER NOT NULL DEFAULT 75,
 		heal_every_ms INTEGER NOT NULL DEFAULT 6000,
 		heal_fx       INTEGER NOT NULL DEFAULT 0,
+		gift          INTEGER NOT NULL DEFAULT 0,
 		note          TEXT NOT NULL DEFAULT '',
 		source        TEXT NOT NULL DEFAULT 'gm'
 	);`
@@ -134,6 +137,9 @@ func (db *SQLiteDB) ensureMercs() error {
 	if _, err := db.Exec(familiarsSchema); err != nil {
 		return fmt.Errorf("familiars: %w", err)
 	}
+	if err := db.familiarGiftCol(); err != nil {
+		return err
+	}
 	if err := db.ensureMercTeams(); err != nil { // mercteams.go: the teams saved at the board
 		return err
 	}
@@ -157,6 +163,22 @@ func (db *SQLiteDB) addMercCols(table string) error {
 		if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col.name + ` ` + col.def); err != nil {
 			return fmt.Errorf("%s: its %s column: %w", table, col.name, err)
 		}
+	}
+	return nil
+}
+
+// familiarGiftCol gives a familiars table made before 2026-12-20 its gift
+// column (0: none, as every row before).
+func (db *SQLiteDB) familiarGiftCol() error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('familiars') WHERE name = 'gift'`).Scan(&n); err != nil {
+		return fmt.Errorf("familiars: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE familiars ADD COLUMN gift INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("familiars: its gift column: %w", err)
 	}
 	return nil
 }
@@ -521,15 +543,17 @@ type FamiliarRow struct {
 	// Class is its name's npcclass row's class, -1 for none: with a row, a
 	// talk to it shows its level and class (entity.FamiliarDef.ShowsInfo)
 	Class int
+	// Gift is the spell it keeps on its owner while it is out, 0 none
+	Gift int
 }
 
 // Familiar is the familiar the item calls, false for an item that calls none.
 func (db *SQLiteDB) Familiar(patternID int) (FamiliarRow, bool, error) {
 	var r FamiliarRow
 	var model, castFX, healFX int64
-	err := db.QueryRow(`SELECT patternid, name, model, size, hp, regen, cast_ms, cast_fx, heal, heal_below, heal_every_ms, heal_fx
-		FROM familiars WHERE patternid = ?`, patternID).Scan(&r.PatternID, &r.Name, &model, &r.Size, &r.HP, &r.Regen, &r.CastMS,
-		&castFX, &r.Heal, &r.HealBelow, &r.HealEveryMS, &healFX)
+	err := db.QueryRow(`SELECT patternid, name, model, size, hp, regen, cast_ms, cast_fx, heal, heal_below, heal_every_ms, heal_fx,
+		gift FROM familiars WHERE patternid = ?`, patternID).Scan(&r.PatternID, &r.Name, &model, &r.Size, &r.HP, &r.Regen, &r.CastMS,
+		&castFX, &r.Heal, &r.HealBelow, &r.HealEveryMS, &healFX, &r.Gift)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FamiliarRow{}, false, nil
 	}

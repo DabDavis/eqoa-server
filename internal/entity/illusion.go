@@ -227,7 +227,13 @@ func (w *World) endIllusionsLocked(t *Player, keep int) bool {
 // buff that carries more than its body (Leopard's Elegance: DEX, WIS and CHA
 // with a leopard's look) loses only the body and keeps the rest to its time,
 // so the look is the bearer's choice (petition 2106, 2026-11-14).
-// A were form and a Wisp's Raiment still go whole.
+// A were form and a Wisp's Raiment still go whole, and so does a form that
+// holds its bearer in place (the druid's Spirit Form: STA, armour and power
+// with a tree's body, rooted): its gifts are the price of the hold, and kept
+// without the body they were kept without the hold too, which the next
+// illusion, finding no body on it, never took off (Heirloom petition 5013:
+// "Spirit Form keeps my character rooted even after using Remove Illusion or
+// changing to another form").
 func (w *World) endFormsLocked(t *Player) bool {
 	return w.endIllusionsKeepingLocked(t, 0, true)
 }
@@ -241,7 +247,7 @@ func (e *ActiveEffect) carriesMore() bool {
 func (w *World) endIllusionsKeepingLocked(t *Player, keep int, keepBuffs bool) bool {
 	gone := false
 	for _, e := range append([]*ActiveEffect(nil), t.Effects...) {
-		if keepBuffs && e.Form != 0 && !e.Rules.Raiment && !IsWereForm(e.Name) && e.carriesMore() {
+		if keepBuffs && e.Form != 0 && !e.Rules.Raiment && !IsWereForm(e.Name) && !e.Root && e.carriesMore() {
 			e.Form, e.FormSize = 0, 0
 			t.StatsDirty = true
 			log.Printf("Cast: %q on %s: its body is gone, its buff kept", e.Name, t.Name)

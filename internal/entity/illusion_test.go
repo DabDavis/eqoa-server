@@ -294,6 +294,42 @@ func TestTrueFormKeepsAFormsBuff(t *testing.T) {
 	}
 }
 
+// A form that holds its bearer (the druid's Spirit Form: a body, stats and a
+// root) goes whole with True Form or Remove Illusion, the hold with it: kept
+// as a buff without its body, it stayed rooted, and the next illusion, seeing
+// no body on it, never took it off (Heirloom petition 5013).
+func TestTrueFormEndsAFormThatHolds(t *testing.T) {
+	c := illusionRig(t)
+	// the record as eqoaclassic has it, with a troll's body for the rig's
+	spirit := illusionSpell(900418, "Spirit Form", "", "")
+	def, err := ParseSpellJSON("Spirit Form", "CM: A buff that increases your STA, armor and power regeneration. Changes your appearance.",
+		`{"v":1,"scope":"self","target_type":"Self","harmful":false,"duration_s":1800,"stack":2,"level":51,"min_level":1,"req_equipment":"Any","sheet_type":"Alter Appearance","arch_type":"Illusion","effects":[{"id":"01E4","type":"Alter Appearance","kind":"illusion","sprite":"0x32A56F4C"},{"id":"01E5","type":"Statistic Change","kind":"stat","stat":"sta","amount":100},{"id":"01E5","type":"Statistic Change","kind":"stat","stat":"ac","amount":2500},{"id":"01E5","type":"Statistic Change","kind":"stat","stat":"pot","amount":500},{"id":"01E6","type":"Statistic Absolute","kind":"speed","amount":-50,"absolute":true,"dispel_on_contact":true}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spirit.Def = def
+	c.land(t, spirit, 0xFFFFFFFF, 0)
+	if m, _ := channelBody(c.p); m != trollMale {
+		t.Fatalf("the form's body: model %d, want the troll's", m)
+	}
+	if s := c.p.SpeedNow(); s != 0 {
+		t.Fatalf("Spirit Form does not hold: speed %g", s)
+	}
+	trueForm := illusionSpell(454, "True Form", "", "Returns Caster to Natural Self.")
+	c.land(t, trueForm, 0xFFFFFFFF, 20*time.Second)
+	for _, e := range c.p.Effects {
+		if e.SpellID == 900418 {
+			t.Fatalf("Spirit Form stayed after True Form: %+v", e)
+		}
+	}
+	if s := c.p.SpeedNow(); s <= 0 {
+		t.Fatalf("still held after True Form: speed %g", s)
+	}
+	if m, _ := channelBody(c.p); m != gnomeMale {
+		t.Fatalf("after True Form: model %d, want the gnome's own", m)
+	}
+}
+
 // An "Illusion: <race>" of target scope lands on the player chosen, any
 // living one in reach, not only in the caster's group, in that player's own
 // sex's body; at no one or at a creature it is the caster's own; one of self

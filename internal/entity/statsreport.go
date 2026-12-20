@@ -129,9 +129,9 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 	} else {
 		out = append(out, "Swing: worked out from the worn gear when a fight begins")
 	}
-	r := creatureRoll(p.Level)
+	r := creatureRoll(p.Level).tunedFor(&NPC{Level: p.Level}) // the AC shelf and AGI effectiveness, as playerFigures' (acagi.go)
 	out = append(out, fmt.Sprintf("Defence: a level %d creature hits for %d-%d (AC %d x %.4f and AGI %d x %.3f off its top, a %s's %+.1f)",
-		p.Level, lo, hi, p.StatNow(StatAC), r.ACSlope, p.StatNow(StatAgi), agiSlope[a], archNames[a], archOffset[a]))
+		p.Level, lo, hi, p.StatNow(StatAC), r.ACSlope, p.StatNow(StatAgi), r.agiSlopeOf(a), archNames[a], archOffset[a]))
 	out = append(out, fmt.Sprintf("Off/def mod levels in melee: OFF %d = %d spells %+d masteries, DEF %d = %d spells %+d masteries (the old fitted OFF %d, DEF %d: no roll uses them)",
 		p.meleeOffMod(), p.Mods.OffMod, p.CMEffects[cmSlotOff], p.meleeDefMod(), p.Mods.DefMod, p.CMEffects[cmSlotDef], p.OffMod, p.DefMod))
 	out = append(out, fmt.Sprintf("Move rate %d (run speed %.2f); training points %d unspent of %d; masteries: %s, %d bought (#cm lists them)",
@@ -166,14 +166,14 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 	out = append(out, fmt.Sprintf("Melee: %s, a round every %.1f s (its 0x00B1 says %.1f), %d hits; a hit %d-%d on a tank of no AC or AGI, never under %d",
 		swingName(npcSwingKind(npc)), length.Seconds(), delay.Seconds(), len(hits), max(top0-r.Width, r.Floor, 1), max(top0, r.Floor, 1), r.Floor))
 	if viewer != nil {
-		rv := npcMeleeRollFor(npc, viewer) // with the viewer's DEF mods (workbookmore.go)
+		rv := npcMeleeRollOn(npc, viewer) // with the viewer's DEF mods (workbookmore.go), the AC shelf and AGI effectiveness (acagi.go)
 		lo, hi := hitRangeOn(rv, viewer)
 		if npc.softFloor() {
 			lo, hi = rv.softRangeOn(viewer) // under its floor, a boosted creature's (defence.go)
 		}
 		floor, low, high := playerMeleeRoll(viewer, npc)
 		out = append(out, fmt.Sprintf("On %s: %d-%d a hit (AC x %.4f off its top); %s's melee on it %d-%d, never under %d (its defence %.1f)",
-			viewer.Name, lo, hi, r.ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
+			viewer.Name, lo, hi, r.tunedFor(npc).ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
 	}
 	if npc.tmpl != nil {
 		out = append(out, w.templateLineLocked(npc, now)) // classtemplate.go
@@ -268,7 +268,7 @@ func meleeWeaponWords(p *Player) string {
 func hitRangeOn(r meleeRoll, p *Player) (lo, hi int) {
 	a := archetypeOf(p.Class)
 	top := int(math.Round(r.Top - r.ACSlope*float64(p.StatNow(StatAC)) -
-		agiSlope[a]*float64(p.StatNow(StatAgi)) + archOffset[a]))
+		r.agiSlopeOf(a)*float64(p.StatNow(StatAgi)) + archOffset[a]))
 	return max(top-r.Width, r.Floor, 1), max(top, r.Floor, 1)
 }
 

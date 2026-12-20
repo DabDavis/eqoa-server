@@ -472,6 +472,18 @@ world:
   # hate already built up stays.
   # player_taunt_add_pct: 0
 
+  # Creatures' melee on players (entity/acagi.go): npc_ac_shelf_pct (100 to
+  # 400) divides an ordinary creature's AC slope (what a point of AC takes
+  # off its hit) by the percent, so 140 asks 1.4 times the AC for the same
+  # hit (never a training dummy's or a boosted creature's: melee_pct above
+  # 100); npc_agi_effectiveness_pct (10 to 200) is the percent of its AGI
+  # slope a point of AGI takes (ordinary and boosted creatures, never a
+  # dummy). 100 (or unset) is the roll as it always was. Never a pet's or a
+  # merc's; floors, widths, DEF/OFF mods and the balance unchanged. An admin
+  # changes them while the server runs (the GM panel's update_settings).
+  # npc_ac_shelf_pct: 100
+  # npc_agi_effectiveness_pct: 100
+
   # A line every player in the world gets when the server stops (a restart:
   # SIGTERM from systemctl, or the GM panel's restart), restart_notice_wait
   # (5s when unset) before the game goes back to its login. Unset: none.

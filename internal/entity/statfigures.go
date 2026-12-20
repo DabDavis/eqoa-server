@@ -55,7 +55,7 @@ func playerFigures(p *Player) (ranged bool, lo, hi, floor, dlo, dhi int) {
 	} else {
 		floor, low, high = playerMeleeRoll(p, foe)
 	}
-	dlo, dhi = hitRangeOn(npcMeleeRollFor(foe, p), p) // with its DEF mods (workbookmore.go)
+	dlo, dhi = hitRangeOn(npcMeleeRollOn(foe, p), p) // with its DEF mods (workbookmore.go), the AC shelf and AGI effectiveness (acagi.go)
 	return ranged, max(low, floor), max(high, floor), floor, dlo, dhi
 }
 

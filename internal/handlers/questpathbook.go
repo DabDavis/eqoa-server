@@ -37,6 +37,54 @@ func (q *QuestEngine) pathBookChoices(p *entity.Player, tier int) pathBookPolicy
 	return q.pathBookChoicesLocked(p, tier)
 }
 
+// pathBookChoicesAs is pathBookChoices with the book read as holding the path
+// line (its name as the quests' options' Path give it) at every tier with no
+// path quest: the Spell Archivist's plan of that path (archivistPathChoices).
+func (q *QuestEngine) pathBookChoicesAs(p *entity.Player, tier int, line string) pathBookPolicy {
+	if q == nil || p == nil || p.Class < 0 || p.Class >= len(database.TransferClassSlugs) {
+		return pathBookPolicy{}
+	}
+	switch tier {
+	case 20, 30, 40, 49, 60:
+	default:
+		return pathBookPolicy{}
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if key := database.PathKey(line); q.isPathLocked(database.TransferClassSlugs[p.Class], key) {
+		q.assumeLine = key
+		defer func() { q.assumeLine = "" }()
+	}
+	return q.pathBookChoicesLocked(p, tier)
+}
+
+// isPathLocked reports a path (its PathKey) one of the class's 20, 30 or 40
+// path quests' options names: a line the Archivist names otherwise (its
+// quests disabled, the 49 alone left) is read off the book, as with no plan.
+// Must be called with q.mu held.
+func (q *QuestEngine) isPathLocked(class, key string) bool {
+	if key == "" {
+		return false
+	}
+	for id, slot := range q.cat.pathRewardSlots {
+		if slot.class != class || slot.tier < 20 || slot.tier > 40 {
+			continue
+		}
+		qu := q.cat.byID[id]
+		if qu == nil || !qu.Enabled {
+			continue
+		}
+		for i := range qu.Steps {
+			for _, o := range qu.Steps[i].Choices.Options {
+				if database.PathKey(o.Path) == key {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (q *QuestEngine) pathBookChoicesLocked(p *entity.Player, tier int) pathBookPolicy {
 	slot := pathRewardSlot{tier: tier, class: database.TransferClassSlugs[p.Class]}
 	policy := pathBookPolicy{names: map[string]bool{}, eligible: map[string]bool{}, chosen: map[string]bool{}}

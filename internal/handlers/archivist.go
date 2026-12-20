@@ -401,7 +401,7 @@ func clearable(qe *QuestEngine, arch *spellArchive, p *entity.Player) (map[int]b
 	}
 	if qe != nil && arch != nil {
 		paths, common := classPaths(qe, arch, p.Class)
-		choices := archivistPathChoices(qe, p)
+		choices := archivistPathChoices(qe, p, "")
 		for _, s := range common {
 			if s.level <= level {
 				add(s.id, s.name)

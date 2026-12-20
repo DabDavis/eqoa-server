@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"slices"
 
 	"github.com/eqoa/server/internal/database"
@@ -87,15 +88,23 @@ func (q *QuestEngine) shownOptionsWithPickLocked(c *questChar, st *database.Ques
 // Prove specialization with a recorded choice of the same line at each of
 // 20, 30 and 40. Mirror completions and contradictory legacy claims do not
 // count as proof. A missing pick receives the non-specialist menu.
+//
+// A tier with no path quest of it at all (none done, none mirrored) is read
+// off the book instead (bookPathLinesLocked): the path the Spell Archivist
+// wrote there, which is one line (jib board #2463, the owner 2026-12-20,
+// Heirloom petition 5019: a druid whose path came from the Archivist read as
+// mixed and was written Emblaze, not Calefaction, at 49). A book holding two
+// lines' spells of a tier is mixed there.
 func (q *QuestEngine) rewardPathStandingLocked(c *questChar, class string, quest, step, option int) database.PathStanding {
 	var names [3]string
-	var uncertain [3]bool
+	var uncertain, rowSeen [3]bool
 	if c != nil {
 		for id, row := range q.pathQuestRowsLocked(c) {
 			slot := q.cat.pathRewardSlots[id]
 			if slot.class != class || slot.tier < 20 || slot.tier > 40 {
 				continue
 			}
+			rowSeen[(slot.tier-20)/10] = true
 			qu := q.cat.byID[id]
 			if q.pathMirrorLocked(c, qu, row) {
 				continue
@@ -124,10 +133,93 @@ func (q *QuestEngine) rewardPathStandingLocked(c *questChar, class string, quest
 			}
 		}
 	}
+	if c != nil && (!rowSeen[0] || !rowSeen[1] || !rowSeen[2]) {
+		book, bookMixed := q.bookPathLinesLocked(c, class)
+		for t := range names {
+			if !rowSeen[t] {
+				names[t], uncertain[t] = book[t], bookMixed[t]
+			}
+		}
+	}
 	if !uncertain[0] && !uncertain[1] && !uncertain[2] && names[0] != "" && names[0] == names[1] && names[1] == names[2] {
 		return database.PathStanding{Path: names[0]}
 	}
 	return database.PathStanding{Mixed: true}
+}
+
+// bookPathLinesLocked is the path line the character's book holds at each of
+// 20, 30 and 40 (rewardPathStandingLocked's tiers with no path quest): the
+// Path of each of the class's path quests' options of the tier whose spell,
+// or whose scroll's name (a level 20 pick), the book holds by ability name
+// (pathAbilityKey: an Ascended record is its base's); two lines at a tier
+// are mixed there, none is "". While the Spell Archivist plans a path
+// (pathBookChoicesAs: q.assumeLine) every tier is that path's, the book as
+// it will be once he writes it. Must be called with q.mu held.
+func (q *QuestEngine) bookPathLinesLocked(c *questChar, class string) (names [3]string, mixed [3]bool) {
+	if q.assumeLine != "" {
+		return [3]string{q.assumeLine, q.assumeLine, q.assumeLine}, mixed
+	}
+	if q.spells == nil || c == nil {
+		return names, mixed
+	}
+	book, err := q.spells.GetCharacterSpells(c.serverID)
+	if err != nil {
+		log.Printf("Quests: character %d's book for its path: %v", c.serverID, err)
+		return names, mixed
+	}
+	held := map[string]bool{}
+	for _, e := range book {
+		held[pathAbilityKey(e.Pattern.SpellName)] = true
+	}
+	spellName := map[int]string{}
+	nameOf := func(id int) string {
+		if name, ok := spellName[id]; ok {
+			return name
+		}
+		name := ""
+		if pat, err := q.spells.SpellPattern(id); err == nil && pat != nil {
+			name = pathAbilityKey(pat.SpellName)
+		}
+		spellName[id] = name
+		return name
+	}
+	for id, slot := range q.cat.pathRewardSlots {
+		if slot.class != class || slot.tier < 20 || slot.tier > 40 {
+			continue
+		}
+		qu := q.cat.byID[id]
+		if qu == nil || !qu.Enabled {
+			continue
+		}
+		t := (slot.tier - 20) / 10
+		for i := range qu.Steps {
+			for _, o := range qu.Steps[i].Choices.Options {
+				path := database.PathKey(o.Path)
+				if o.Stay || path == "" {
+					continue
+				}
+				holds := false
+				for _, sid := range o.Reward.Spells {
+					holds = holds || held[nameOf(sid)]
+				}
+				if q.items != nil {
+					for _, it := range o.Reward.Items {
+						if pat, err := q.items.GetItemPattern(it.PatternID); err == nil && pat != nil && isScroll(pat) {
+							holds = holds || held[pathAbilityKey(pat.ItemName)]
+						}
+					}
+				}
+				switch {
+				case !holds:
+				case names[t] == "":
+					names[t] = path
+				case names[t] != path:
+					mixed[t] = true
+				}
+			}
+		}
+	}
+	return names, mixed
 }
 
 // pathStandingWithPickLocked reads the picks for other tagged menus, where

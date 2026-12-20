@@ -431,6 +431,13 @@ func main() {
 	}
 	// The towns' boards' boon (entity/boon.go)
 	gameWorld.SetBoon(boonOf(cfg.World))
+	if pct := cfg.World.NPCMeleeACShelfPct; pct != 0 {
+		if err := gameWorld.SetNPCMeleeACShelfPct(pct); err != nil {
+			log.Printf("world.npc_melee_ac_shelf_pct: %v; 100 kept", err)
+		} else {
+			log.Printf("NPC melee AC shelf: %d%%", pct)
+		}
+	}
 	log.Printf("Boon: %s", gameWorld.Boon())
 	log.Printf("Creatures: %s", gameWorld.AggroSummary())
 	// Nothing may attack a new character on sight where it first stands

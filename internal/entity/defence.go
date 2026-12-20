@@ -155,7 +155,7 @@ func (n *NPC) softFloor() bool {
 func npcMeleeOn(npc *NPC, p *Player, intn func(int) int) int {
 	r := npcMeleeRollFor(npc, p)
 	if !npc.softFloor() {
-		return npc.meleeOut(r.hitOn(p, intn))
+		return npc.meleeOut(r.shelvedFor(npc).hitOn(p, intn)) // the AC shelf (acshelf.go)
 	}
 	return npc.stoodOut(max(1, int(math.Round(r.softHit(p, intn)*float64(npc.tmpl.MeleePct)/100)))) // laststand.go
 }

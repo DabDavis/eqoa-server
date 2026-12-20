@@ -129,7 +129,7 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 	} else {
 		out = append(out, "Swing: worked out from the worn gear when a fight begins")
 	}
-	r := creatureRoll(p.Level)
+	r := creatureRoll(p.Level).shelvedFor(&NPC{Level: p.Level}) // the AC shelf, as playerFigures' (acshelf.go)
 	out = append(out, fmt.Sprintf("Defence: a level %d creature hits for %d-%d (AC %d x %.4f and AGI %d x %.3f off its top, a %s's %+.1f)",
 		p.Level, lo, hi, p.StatNow(StatAC), r.ACSlope, p.StatNow(StatAgi), agiSlope[a], archNames[a], archOffset[a]))
 	out = append(out, fmt.Sprintf("Off/def mod levels in melee: OFF %d = %d spells %+d masteries, DEF %d = %d spells %+d masteries (the old fitted OFF %d, DEF %d: no roll uses them)",
@@ -166,14 +166,14 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 	out = append(out, fmt.Sprintf("Melee: %s, a round every %.1f s (its 0x00B1 says %.1f), %d hits; a hit %d-%d on a tank of no AC or AGI, never under %d",
 		swingName(npcSwingKind(npc)), length.Seconds(), delay.Seconds(), len(hits), max(top0-r.Width, r.Floor, 1), max(top0, r.Floor, 1), r.Floor))
 	if viewer != nil {
-		rv := npcMeleeRollFor(npc, viewer) // with the viewer's DEF mods (workbookmore.go)
+		rv := npcMeleeRollOn(npc, viewer) // with the viewer's DEF mods (workbookmore.go) and the AC shelf (acshelf.go)
 		lo, hi := hitRangeOn(rv, viewer)
 		if npc.softFloor() {
 			lo, hi = rv.softRangeOn(viewer) // under its floor, a boosted creature's (defence.go)
 		}
 		floor, low, high := playerMeleeRoll(viewer, npc)
 		out = append(out, fmt.Sprintf("On %s: %d-%d a hit (AC x %.4f off its top); %s's melee on it %d-%d, never under %d (its defence %.1f)",
-			viewer.Name, lo, hi, r.ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
+			viewer.Name, lo, hi, r.shelvedFor(npc).ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
 	}
 	if npc.tmpl != nil {
 		out = append(out, w.templateLineLocked(npc, now)) // classtemplate.go

@@ -472,6 +472,14 @@ world:
   # hate already built up stays.
   # player_taunt_add_pct: 0
 
+  # The AC shelf of ordinary creatures' melee on players (entity/acshelf.go):
+  # the percent the AC slope (what a point of AC takes off a creature's hit)
+  # is divided by, 100 to 400. 100 (or unset) is the roll as it always was;
+  # 180 asks 1.8 times the AC for the same hit. Never a training dummy's, a
+  # boosted creature's (melee_pct above 100), a pet's or a merc's. An admin
+  # changes it while the server runs (the GM panel's update_settings).
+  # npc_melee_ac_shelf_pct: 100
+
   # A line every player in the world gets when the server stops (a restart:
   # SIGTERM from systemctl, or the GM panel's restart), restart_notice_wait
   # (5s when unset) before the game goes back to its login. Unset: none.

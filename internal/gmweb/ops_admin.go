@@ -137,7 +137,8 @@ func (s *Server) registerAdminOps() {
 			"vampire_sun_gms: what the sun does to a vampire by day; boon_xp_pct and boon_minutes: the boon a town's " +
 			"announcement board gives whoever talks to it, its experience and its time of play; player_taunt_add_pct: " +
 			"this server's taunt rule, 0 the taunts' raise to the top and hold, 100-300 the percent of its hate a taunt " +
-			"adds, nothing more), and the rest of the configuration, read-only.",
+			"adds, nothing more; npc_melee_ac_shelf_pct: the percent an ordinary creature's melee on a player divides " +
+			"its AC slope by, 100 as before), and the rest of the configuration, read-only.",
 		Handler: func(c *opCtx) (any, error) { return c.s.settingsView(), nil },
 	})
 	s.addOp(&Op{
@@ -161,6 +162,11 @@ func (s *Server) registerAdminOps() {
 				"their taunter to the top of the hate and hold the creature (as before); 100-300, every taunt only adds " +
 				"that percent of the hate it gave, and a creature fights the highest hate. At once, for later taunts; " +
 				"hate already built up stays. Told to the GMs in the game; 0 sets it back"),
+			"npc_melee_ac_shelf_pct": integer("this server's AC shelf for ordinary creatures' melee on players, 100-400: " +
+				"the percent the AC slope (what a point of AC takes off a creature's hit) is divided by, so 180 asks 1.8 " +
+				"times the AC for the same hit. Never a training dummy's, a boosted creature's (melee_pct above 100), a " +
+				"pet's or a merc's; floors, AGI, DEF/OFF mods and the balance unchanged. At once, for the next hit; 100 " +
+				"sets it back"),
 		}),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
@@ -171,12 +177,13 @@ func (s *Server) registerAdminOps() {
 				vampireSunChange
 				boonChange
 				TauntAdd *int `json:"player_taunt_add_pct"`
+				ACShelf  *int `json:"npc_melee_ac_shelf_pct"`
 			}
 			if err := c.decode(&req); err != nil {
 				return nil, err
 			}
 			return c.s.updateSettings(c.a, req.NPCText, req.StartLevel, req.StartAllSpells, req.AllowAutoRegister, req.vampireSunChange,
-				req.boonChange, req.TauntAdd)
+				req.boonChange, req.TauntAdd, req.ACShelf)
 		},
 	})
 	s.addOp(&Op{
@@ -307,18 +314,20 @@ func (s *Server) settingsNow() map[string]any {
 	if s.d.World != nil {
 		sun, boon, taunt = s.d.World.VampireSun(), s.d.World.Boon(), s.d.World.PlayerTauntAddPct()
 	}
+	shelf := entity.NPCMeleeACShelfPct()
 	return map[string]any{
-		"npc_text":             handlers.NPCText(),
-		"start_level":          max(1, rules.Level),
-		"start_all_spells":     rules.AllSpells,
-		"allow_auto_register":  auto,
-		"vampire_sun_damage":   sun.Damage,
-		"vampire_sun_interval": int(sun.Interval / time.Second),
-		"vampire_sun_shade":    sun.Shade,
-		"vampire_sun_gms":      sun.GMs,
-		"boon_xp_pct":          boon.Percent,
-		"boon_minutes":         int(boon.Duration / time.Minute),
-		"player_taunt_add_pct": taunt,
+		"npc_text":               handlers.NPCText(),
+		"start_level":            max(1, rules.Level),
+		"start_all_spells":       rules.AllSpells,
+		"allow_auto_register":    auto,
+		"vampire_sun_damage":     sun.Damage,
+		"vampire_sun_interval":   int(sun.Interval / time.Second),
+		"vampire_sun_shade":      sun.Shade,
+		"vampire_sun_gms":        sun.GMs,
+		"boon_xp_pct":            boon.Percent,
+		"boon_minutes":           int(boon.Duration / time.Minute),
+		"player_taunt_add_pct":   taunt,
+		"npc_melee_ac_shelf_pct": shelf,
 	}
 }
 
@@ -417,7 +426,7 @@ func (s *Server) settingsView() map[string]any {
 }
 
 func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel *int, allSpells, autoReg *bool, sunChange vampireSunChange,
-	boonCh boonChange, tauntAdd *int) (any, error) {
+	boonCh boonChange, tauntAdd, acShelf *int) (any, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	before := s.settingsNow()
@@ -476,6 +485,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		}
 		changes[tauntadd.ConfigKey] = *tauntAdd
 	}
+	if acShelf != nil {
+		if err := entity.CheckNPCMeleeACShelfPct(*acShelf); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		changes["world.npc_melee_ac_shelf_pct"] = *acShelf
+	}
 	if len(changes) == 0 {
 		return nil, badRequest("nothing to change")
 	}
@@ -523,6 +538,13 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 			}
 			s.d.Config.World.PlayerTauntAddPct = *tauntAdd
 		}
+	}
+	if acShelf != nil {
+		// the process's (acshelf.go): one world a server, set with no world too
+		if err := entity.SetNPCMeleeACShelfPct(*acShelf); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		s.d.Config.World.NPCMeleeACShelfPct = *acShelf
 	}
 	after := s.settingsNow()
 	s.audit(a, "settings", "", nil, before, after, "changed server settings")

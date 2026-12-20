@@ -493,6 +493,14 @@ type WorldConfig struct {
 	// /tauntadd in the game).
 	PlayerTauntAddPct int `yaml:"player_taunt_add_pct"`
 
+	// NPCMeleeACShelfPct is the percent an ordinary creature's melee on a
+	// player divides its AC slope by (entity/acshelf.go, work #3468): 0 or
+	// unset is 100, the roll as it was; 180 asks 1.8 times the AC for the
+	// same hit. Never a dummy's, a boosted creature's, a pet's or a merc's.
+	// Each server's own; an admin changes it while the server runs (the GM
+	// panel's update_settings).
+	NPCMeleeACShelfPct int `yaml:"npc_melee_ac_shelf_pct"`
+
 	// RestartNotice is the line every player in the world is sent when the
 	// server stops (SIGINT or SIGTERM, or the GM panel's restart), in a GM
 	// broadcast's colour, RestartNoticeWait (unset or 0: 5s) before the game

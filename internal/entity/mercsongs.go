@@ -334,7 +334,7 @@ func (w *World) mercTeamBuffTurnLocked(ms *mercState, now time.Time) bool {
 	}
 	for _, sp := range book {
 		s := sp.s
-		if sp.use != useBuff || sp.short || s.Scope != 1 || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
+		if sp.use != useBuff || sp.short || sp.fight || s.Scope != 1 || !ms.mercReady(s, now) || w.mercCastingLocked(ms, s) {
 			continue
 		}
 		proc, power := mercGivesProc(s), mercGivesPower(s)

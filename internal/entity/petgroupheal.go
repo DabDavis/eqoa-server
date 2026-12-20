@@ -27,14 +27,18 @@ import (
 // during lion fight", two merc magicians' Ghilan Nobles healing their hirer
 // through Metal Moogie V3's challenge).
 //
-// A merc's pet in a raid (raidingLocked: a raised flag, or past four) has of
-// the raid its hirer's group number's players alone (raidsubgroups.go), with
+// A pet in a raid (raidingLocked: a raised flag, or past four), a merc's or a
+// player's own, has of the raid its owner's group number's players alone
+// (raidsubgroups.go; a merc's pet's: its hirer's), with
 // their pets and mercs, as the merc's own heals have (merccall.go's
 // mercGroupPlayersLocked; a GM's request, 2026-12-08: "make sure mercenary
 // pets, such as all the mage pet water pet line, is not able to heal raid
 // members outside of that players group. They have an AoE heal now, that
 // should be group only"). Its member heal (petmemberheal.go) reads the same
-// side. A player's own pet keeps the whole raid (petmemberheal.go's doc).
+// side. A player's own pet is held to its group number too since the owner's
+// decision of 2026-12-20 (Heirloom petition 4978, "Ghilan Noble was only
+// allowed to heal itself and the caster, not other group/raid members"; the
+// owner: "group only"), so no pet heals the wider raid.
 
 // petGroupHealReach is how far from the pet its group heal reaches when its
 // spell has no range of its own: a spell's usual 30.
@@ -92,8 +96,8 @@ func (w *World) petSideLocked(ps *petState, reach float32) petSide {
 	addPlayer(owner)
 	if g := w.groups[owner.GroupID]; owner.GroupID != 0 && g != nil {
 		var subs map[EntityID]uint8
-		if ps.merc != nil && raidingLocked(g) {
-			subs = w.subgroupsLocked(g) // a merc's pet in a raid: its hirer's group number alone (the file's doc)
+		if raidingLocked(g) {
+			subs = w.subgroupsLocked(g) // a pet in a raid: its owner's group number alone (the file's doc)
 		}
 		for _, id := range g.Members {
 			if id == owner.ServerID || subs != nil && subs[id] != subs[owner.ServerID] {

@@ -242,7 +242,10 @@ type TriggerStep struct {
 	// Fail (awaitdead, awaitkill, awaitnear with seconds): its seconds run out with what
 	// it waits on not done, the run fails: this text in a window to its players, its
 	// spawns taken away, the rest left undone (Night 3's bishops, dead before the dukes
-	// reach the maiden)
+	// reach the maiden). On a protect: said instead of its text when the run's
+	// clock runs out with its NPC alive (Live 6273, 2026-12-20: Ryini's walk timed
+	// out and told the group "Ryini has fallen to the gargoyles"; the owner: what
+	// I think good), its onfail done the same; none: its text
 	Fail string `json:"fail,omitempty"`
 	// OnFail (with fail, or on a protect: its NPC's death fails the run, Heirloom
 	// petition 3588's Sterie Glitterlight): steps done as the run fails, for its players as they stand
@@ -781,8 +784,10 @@ func StepProblems(steps []TriggerStep) []string {
 		}
 		if strings.TrimSpace(s.Fail) != "" {
 			switch {
+			case s.Do == TriggerProtect:
+				// its clock's end with its NPC alive (the field's doc)
 			case s.Do != TriggerAwaitDead && s.Do != TriggerAwaitKill && s.Do != TriggerAwaitNear:
-				add(i, "fail is an awaitdead's, an awaitkill's or an awaitnear's")
+				add(i, "fail is an awaitdead's, an awaitkill's, an awaitnear's or a protect's")
 			case s.Seconds <= 0:
 				add(i, "fail needs the seconds it waits")
 			}

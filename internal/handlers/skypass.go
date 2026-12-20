@@ -262,8 +262,14 @@ var skyPasses = []skyPass{
 	// then from the igloo village below the first isle's mountain (Ryini's
 	// walk, or the Mark of the Majestic's trip to the first isle for those who
 	// finished the chain: waysender.go)
+	// The third isle's landing: 35 east of where it was (5832.8, 7079.7), the
+	// owner's "move landing" (2026-12-20, Live 6278, jib #2400: a group landing
+	// there met trigger 222's two glacial behemoths, spawned within 12 of that
+	// spot, and died in seconds). Trigger 222 keeps its spot, so its ambush comes
+	// when a group crosses it, past the landing's 20 + 12 + 18 (its reach, the
+	// spawn's spread, an aggro radius); the same flat ground, nothing walling it.
 	{NPC: "essence of snow", X: 5766.8, Z: 6702.1, KeepKey: true, Key: "Snow Key 2", To: "the third isle of snow",
-		At: wayPlace{World: 4, X: 5832.8, Y: 176.62, Z: 7079.7, Facing: 0.07}, Steps: [][2]int{{101307, 8}}},
+		At: wayPlace{World: 4, X: 5867.8, Y: 176.62, Z: 7079.7, Facing: 0.07}, Steps: [][2]int{{101307, 8}}},
 	{NPC: "essence of snow", X: 5906.3, Z: 7570.5, KeepKey: true, Key: "Snow Key 3", To: "the fourth isle of snow",
 		At: wayPlace{World: 4, X: 5527.8, Y: 95.00, Z: 7704.7, Facing: 3.69}, Steps: [][2]int{{101307, 11}}},
 	{NPC: "essence of snow", X: 5525.1, Z: 7708.0, KeepKey: true, Key: "Snow Key 4", To: "the Isle of Wonder",

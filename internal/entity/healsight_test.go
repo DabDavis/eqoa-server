@@ -110,6 +110,7 @@ func TestAPetHealsItsOwnerOnlyInSight(t *testing.T) {
 // then for A at 50%. The control: in sight, Raider.
 func TestAPetsMemberHealPassesOverOneOutOfSight(t *testing.T) {
 	m := newMemberRig(t, true)
+	m.raiderInOwnersGroup()
 	m.p.HP = 3000 // its owner at 75%: above the threshold
 	m.w.mu.Lock()
 	defer m.w.mu.Unlock()
@@ -130,6 +131,7 @@ func TestAPetsMemberHealPassesOverOneOutOfSight(t *testing.T) {
 // sight is healed.
 func TestAPetsGroupHealLeavesOutOneOutOfSight(t *testing.T) {
 	m := newMemberRig(t, true)
+	m.raiderInOwnersGroup()
 	m.w.mu.Lock()
 	defer m.w.mu.Unlock()
 	m.fullA.HP, m.raider.HP = 1000, 1000

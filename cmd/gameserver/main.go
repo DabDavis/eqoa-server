@@ -597,6 +597,7 @@ func main() {
 	// template of its own crits and rampages by the roamer's
 	// (entity/genericcrit.go) unless world.creature_crits is false.
 	gameWorld.SetGenericCrits(cfg.World.CreatureCrits == nil || *cfg.World.CreatureCrits)
+	gameWorld.ConfigureLowLevelMelee(cfg.GM.ShardID)
 	if _, err := gameWorld.LoadClassTemplates(db); err != nil {
 		log.Printf("WARNING: %v; no NPC fights by a class template", err)
 	}

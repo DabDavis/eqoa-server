@@ -383,11 +383,11 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 
 	// The reference server's roll on the player's AC, AGI and archetype (defence.go),
 	// as its class template makes it (classtemplate.go), then the balance's
-	// (balance.go: its level's, its con's and the player's class's); an add's
+	// (lowlevelmelee.go selects the shard's balance rule); an add's
 	// as its creature's at its share (summon.go)
 	src := npc.figures()
 	raw := npcMeleeOn(src, player, meleeIntn)
-	damage := npc.shared(w.npcHitPlayerLocked(src, player, raw))
+	damage := npc.shared(w.creatureHitPlayerLocked(src, player, raw, ramp))
 	// a template's fixed melee with a least hit (melee_min) is the figure the
 	// formula and the mitigation start from; with none it is put in after them
 	fixed, least := npc.meleeFixed(), npc.meleeMin()

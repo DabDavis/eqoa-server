@@ -115,11 +115,14 @@ func (p *Player) hpCap() (int, bool) {
 	return max(top, 1), capped
 }
 
-// statPin is what the player's effects hold each stat at (the lowest), and
-// whether any does.
-func (p *Player) statPin() (int, bool) {
+// statPin reports the value held by effects on a primary stat. StatNone
+// checks for any pin when deciding whether to recalculate maximum power.
+func (p *Player) statPin(st Stat) (int, bool) {
 	n, pinned := 0, false
 	for _, e := range p.Effects {
+		if e.SpellID == resurrectionEffectsID && st != StatSta && st != StatCha {
+			return 5, true
+		}
 		if e.Rules.StatPinned && (!pinned || e.Rules.StatPin < n) {
 			n, pinned = e.Rules.StatPin, true
 		}

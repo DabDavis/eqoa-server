@@ -531,20 +531,30 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 			w.offerRezChoiceLocked(casterSess, t, cs.spell.Name, pct, now)
 			return
 		}
-		w.rezGiveLocked(t, caster.Name, caster.ServerID, cs.spell.Name, pct, now)
+		w.rezGiveLocked(t, caster.Name, caster.ServerID, cs.spell.Name, pct, now, now)
 		return
 	}
 	w.offerRezLocked(caster, t, cs.spell.Name, pct, now)
 }
 
-// rezGiveLocked is a rez taken: its share of t's chance (rezAmount, judged at
-// at) off t's debt, the chance spent (once per death), 0x00D9 and a line to t
-// and a line to its caster when there is a share. Must be called with the
-// lock held.
-func (w *World) rezGiveLocked(t *Player, caster string, casterID EntityID, spell string, pct int, at time.Time) {
-	// A spell sets vitals even when the player has no debt left.
-	t.setRezVitals()
-	n := rezAmount(t, pct, at)
+// Resurrection Effects uses Revive's icon. A second return refreshes the same
+// effect. An automatic respawn at bind never goes through this path.
+const resurrectionEffectsID = -1026
+
+func (w *World) applyRezEffectsLocked(p *Player, now time.Time) {
+	w.addEffectLocked(p, &ActiveEffect{
+		SpellID: resurrectionEffectsID, Name: "Resurrection Effects", Icon: 0xfb4355df,
+		Until: now.Add(2 * time.Minute),
+		Rules: EffectRules{Harm: true, NoCure: true, Kept: true},
+	}, now)
+	p.setRezVitals()
+}
+
+// rezGiveLocked judges the debt share at the time of the offer. The two
+// minutes start when the spell is taken, even with no debt left.
+func (w *World) rezGiveLocked(t *Player, caster string, casterID EntityID, spell string, pct int, offered, now time.Time) {
+	w.applyRezEffectsLocked(t, now)
+	n := rezAmount(t, pct, offered)
 	added := t.Rez.Debt
 	t.Debt -= n
 	t.Rez = RezChance{}
@@ -767,7 +777,7 @@ func (w *World) TakeRezChoice(sess *session.Session, box uint32, option byte, no
 	if back && !w.reserveRaidReturnLocked(sess, p, r.World, r.Instance) {
 		return 0, 0, 0, 0, RezChoiceNone
 	}
-	w.rezGiveLocked(p, p.Name, p.ServerID, r.Spell, r.Pct, r.At)
+	w.rezGiveLocked(p, p.Name, p.ServerID, r.Spell, r.Pct, r.At, now)
 	if !back {
 		log.Printf("Rez: %s answers its own %q: stays", p.Name, r.Spell)
 		return 0, 0, 0, 0, RezChoseStay
@@ -836,7 +846,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	}
 	p.Rez.Placed = false
 	p.RezReturn = RezReturn{}
-	p.setRezVitals()
+	w.applyRezEffectsLocked(p, now)
 	log.Printf("Rez: %s takes a board's way back to (%.1f, %.1f, %.1f) world %d (debt %d, no share given)", p.Name, c.X, c.Y, c.Z, c.World, p.Debt)
 	return c.World, c.X, c.Y, c.Z, true
 }
@@ -885,7 +895,7 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 	if p.respawnPending() {
 		w.endDeathLocked(p)
 	}
-	w.rezGiveLocked(p, r.Caster, r.CasterID, r.Spell, r.Pct, at)
+	w.rezGiveLocked(p, r.Caster, r.CasterID, r.Spell, r.Pct, at, now)
 	if !move {
 		log.Printf("Rez: %s takes %s's offer where it stands", p.Name, r.Caster)
 		return 0, 0, 0, 0, false

@@ -48,7 +48,7 @@ func (w *World) SavedEffects(id EntityID, now time.Time) (rows []database.BuffRo
 // procs reads as none.
 type savedMods struct {
 	StatMods
-	// Burned hands runs in real time, including time spent logged out.
+	// Burned Hands and Resurrection Effects expire even while logged out.
 	ExpiresAtMS int64 `json:",omitempty"`
 	Proc        int   `json:",omitempty"`
 	ProcMax     int   `json:",omitempty"`
@@ -137,7 +137,7 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 			r := e.Rules
 			sm.Rules = &r
 		}
-		if e.SpellID == mythicBurnedHandsID {
+		if e.SpellID == mythicBurnedHandsID || e.SpellID == resurrectionEffectsID {
 			sm.ExpiresAtMS = e.Until.UnixMilli()
 		}
 		sm.ProcSpells = e.ProcSpells

@@ -252,6 +252,14 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.soloDecay, c.corpseChecks = 0, 0 // its own death's (corpsesolo.go)
 	c.stopMoving()
 	c.roam = roamState{}
+	// none of the original's fight's movement: `c := *t` kept its chase, so a copy
+	// made while the original fought or walked home took the original's home as its
+	// own, and a quest's copy in another world ran off for it, past every player
+	// (Heirloom petition 5033: The Dead Hills' Blight's three Jal Raeth Librarians,
+	// copies of Envar's, set off for Envar's spot from the Dead Hills' ruins). Its
+	// fights begin where it stands (chaseAcrossLocked); a caller that wants another
+	// home sets it after (gukambush.go, keepdungeoncombat.go).
+	c.chase = chaseState{}
 	c.spots = nil // its own, round its own spawn
 	c.Threats = nil
 	// its own maps, never the original's: `c := *t` shared them, so every copy of a

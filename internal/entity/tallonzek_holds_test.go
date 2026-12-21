@@ -126,3 +126,37 @@ func TestADoorsWardStandsWhileItsGuardianLives(t *testing.T) {
 		t.Fatal("the ward is down with its sentry respawned")
 	}
 }
+
+// A creature that holds its post, its enemy out of its reach behind something it
+// cannot see through (a pillar), gives up at chaseHeld and comes back whole: no
+// fight from cover with it standing hurt and unhitting for ever (Live 6311). The
+// controls: the same enemy in its sight keeps the fight (its casts from afar), and
+// the wall alone, without the holding rule, is the chase's to go round.
+func TestAPostHolderGivesUpOnAnEnemyHiddenOutOfReach(t *testing.T) {
+	for _, hidden := range []bool{true, false} {
+		c := newCaster(t)
+		c.npc.Name, c.npc.Level, c.npc.HP, c.npc.MaxHP = "Zek sentry", 64, 1500, 2000
+		c.npc.LeashRadius = DefaultLeash
+		c.w.SetAggroRules(map[string]AggroRule{"Zek sentry": {Aggressive: true, Holds: true}})
+		if hidden {
+			c.w.SetGround(sightGround{wallAt(110)})
+		} else {
+			c.w.SetGround(sightGround{})
+		}
+		c.p.X, c.p.HP, c.p.MaxHP = 120, 5000, 5000 // 18 off it at 102, past its reach
+		c.npc.CurrentEnemy = c.p.ServerID
+		c.npc.Threats = map[EntityID]int64{c.p.ServerID: 10}
+		for d := time.Duration(0); d <= chaseHeld+2*time.Second; d += 100 * time.Millisecond {
+			c.chaseTick(d)
+		}
+		if hidden && c.npc.CurrentEnemy != 0 {
+			t.Error("hidden behind the wall out of its reach: it kept its enemy")
+		}
+		if hidden && c.npc.HP != c.npc.MaxHP {
+			t.Errorf("gave up but stayed hurt: %d/%d", c.npc.HP, c.npc.MaxHP)
+		}
+		if !hidden && c.npc.CurrentEnemy != c.p.ServerID {
+			t.Error("in its sight it dropped its enemy")
+		}
+	}
+}

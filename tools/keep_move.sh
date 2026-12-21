@@ -21,6 +21,13 @@
 #   PID_CMD    prints the server's PID here             START_CMD starts it there
 #   STOP_CMD   stops it there (a move given up)         DBSHIP, NEW_DBSHIP  cmd/dbship here and there
 #   EXTRA      small files beside the database to carry over at the move
+#   EXTRA_DBS  small SQLite files to carry over at the move, by their full paths, the same there
+#   OLD_PORT   the game port here when it is not GAME_PORT
+#   BUILD      a gameserver to put in place here just before the save (the running one execs into it); without it
+#              the running build must be the one there
+#   PAIR, ME, OTHER, OTHER_NEW_DIR   two servers moved together, one run of this script each at the same time
+#              (one server reads the other's database): an empty folder both use here, the two names, and the
+#              other's folder there. Neither claims its players before both can; one given up gives up the other
 #   WARN       seconds of warning (60)                  WAIT      seconds from the save to the claim (45)
 set -uo pipefail
 [ -n "${KEEP_MOVE_CONF:-}" ] && . "$KEEP_MOVE_CONF"
@@ -35,7 +42,18 @@ umask 077
 
 T0=$(date +%s.%N)
 log() { echo "$(date -u '+%H:%M:%S') [$(awk -v a="$T0" -v b="$(date +%s.%N)" 'BEGIN { printf "%6.2f", b - a }')] $*"; }
-fail() { log "FAILED: $*"; exit 1; }
+fail() { log "FAILED: $*"; [ -n "${PAIR:-}" ] && : > "$PAIR/gaveup.$ME"; exit 1; }
+# meet STEP SECONDS: on once the server moving with this one has come as far
+meet() {
+	[ -n "${PAIR:-}" ] || return 0
+	: > "$PAIR/$1.$ME"
+	for _ in $(seq 1 $(($2 * 20))); do
+		[ -e "$PAIR/gaveup.$OTHER" ] && return 1
+		[ -e "$PAIR/$1.$OTHER" ] && return 0
+		sleep 0.05
+	done
+	return 1
+}
 far() { ssh -o ControlPath="$CTL" "$NEW" "$@"; }
 connect() {
 	ssh -o ControlMaster=yes -o ControlPath="$CTL" -o ControlPersist=900 -o ConnectTimeout=10 -o BatchMode=yes "$NEW" true || fail "no ssh to $NEW"
@@ -61,6 +79,7 @@ prepare() {
 # give_up tells the forwarder the sessions stay here; it takes them back by itself in $WAIT seconds otherwise.
 give_up() {
 	log "GIVING UP: $*"
+	[ -n "${PAIR:-}" ] && : > "$PAIR/gaveup.$ME"
 	far "$STOP_CMD" >/dev/null 2>&1
 	python3 - "$OLD_IP" "$CLAIM_PORT" "$TOKEN" <<'E'
 import json, socket, sys
@@ -71,7 +90,7 @@ try:
 except OSError as e:
     print("the forwarder:", e)
 E
-	far "rm -f $NEW_DIR/keep.link $NEW_DIR/keep-sessions.json"
+	far "rm -f $NEW_DIR/keep.link $NEW_DIR/keep.ready $NEW_DIR/keep-sessions.json"
 	for _ in $(seq 1 240); do
 		if tail -n +"$from" "$LOG" | grep -a "Keep: .* sessions resumed" >/dev/null; then
 			tail -n +"$from" "$LOG" | grep -a "Keep: .* sessions resumed" | cut -c21-
@@ -91,7 +110,8 @@ move() {
 	[ -e "$DIR/keep.moved" ] && fail "this server has moved already"
 	pid=$(eval "$PID_CMD")
 	[ -n "$pid" ] && kill -0 "$pid" || fail "no server here"
-	[ "$(sha256sum < "/proc/$pid/exe")" = "$(far "sha256sum < $NEW_DIR/gameserver")" ] || fail "the build there is not the one running here"
+	build=${BUILD:-/proc/$pid/exe}
+	[ "$(sha256sum < "$build")" = "$(far "sha256sum < $NEW_DIR/gameserver")" ] || fail "the build there is not $build"
 	[ "$(sha256sum < "/proc/$pid/exe")" = "$(sha256sum < "$DIR/gameserver")" ] || fail "the build on disk here is not the one running"
 	skew=$(( $(date +%s) - $(far date +%s) ))
 	[ "${skew#-}" -le 2 ] || fail "the clocks are $skew s apart"
@@ -101,11 +121,20 @@ move() {
 	for p in ${TCP:-}; do
 		tcp+="${tcp:+,}{\"listen\":\":${p%%:*}\",\"to\":\"$NEW_IP:${p%%:*}\",\"proxy\":$([ "${p#*:}" = proxy ] && echo true || echo false)}"
 	done
-	far "umask 077; cat > $NEW_DIR/keep.link" <<<"{\"peer\":\"$OLD_IP:${OLD_PORT:-$GAME_PORT}\",\"claim\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\"}" || fail "keep.link"
+	pair=""
+	[ -n "${PAIR:-}" ] && pair=",\"ready\":\"$NEW_DIR/keep.ready\",\"with\":\"$OTHER_NEW_DIR/keep.ready\""
+	far "rm -f $NEW_DIR/keep.ready; umask 077; cat > $NEW_DIR/keep.link" <<<"{\"peer\":\"$OLD_IP:${OLD_PORT:-$GAME_PORT}\",\"claim\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\"$pair}" || fail "keep.link"
 	if [ "$WARN" -gt 0 ]; then
 		kill -USR1 "$pid"
 		log "everyone warned; $WARN s"
 		sleep "$WARN"
+	fi
+	if ! meet ready 120; then
+		far "rm -f $NEW_DIR/keep.link"
+		fail "the server moving with this one is not ready; nothing was stopped here"
+	fi
+	if [ -n "${BUILD:-}" ]; then
+		cp -p "$DIR/gameserver" "$DIR/gameserver.before-move" && cp "$BUILD" "$DIR/gameserver.swap" && mv "$DIR/gameserver.swap" "$DIR/gameserver" || fail "the build could not be put in place"
 	fi
 	echo "{\"to\":\"$NEW_IP:$GAME_PORT\",\"listen\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\",\"wait\":\"${WAIT}s\",\"tcp\":[$tcp]}" > "$DIR/keep.move"
 	from=$(($(wc -l < "$LOG") + 1))
@@ -121,6 +150,7 @@ move() {
 	fi
 	log "saved; $(tail -n +"$from" "$LOG" | grep -a "Forward: holding" | cut -c21-)"
 
+	meet saved 15 || give_up "the server moving with this one was not saved"
 	# the old process is gone: what is left in the write-ahead log goes into the file, and nothing else may hold it
 	r=$(sqlite3 -bail -cmd ".timeout 3000" "$DIR/eqoa.db" "PRAGMA wal_checkpoint(TRUNCATE);" 2>&1)
 	[ "${r%%|*}" = 0 ] || give_up "the write-ahead log: $r"
@@ -128,11 +158,16 @@ move() {
 	got=$("$DBSHIP" send "$DIR/eqoa.db" "$SUMS" | far "$NEW_DBSHIP apply $NEW_DIR/eqoa.db") || give_up "the database"
 	[ "$got" = ok ] || give_up "the database there: $got"
 	log "the database is there, checked whole"
+	for f in ${EXTRA_DBS:-}; do
+		sqlite3 -bail "$f" ".backup $CTL.extra" && far "umask 077; cat > $f.part && rm -f $f-wal $f-shm && mv $f.part $f" < "$CTL.extra" || give_up "$f"
+		rm -f "$CTL.extra"
+	done
 	for f in ${EXTRA:-}; do
 		far "umask 077; cat > $NEW_DIR/$f" < "$DIR/$f" || give_up "$f"
 	done
 	zstd -q -1 -c "$DIR/keep-sessions.json" | far "umask 077; zstd -dqf -o $NEW_DIR/keep-sessions.json && : > $NEW_DIR/keep-move.mark" || give_up "the sessions"
-	far "wc -l < $NEW_DIR/gameserver.log 2>/dev/null || echo 0" > "$CTL.from"
+	far "touch $NEW_DIR/gameserver.log; wc -l < $NEW_DIR/gameserver.log" > "$CTL.from"
+	meet copied 40 || give_up "the server moving with this one was not copied"
 	far "$START_CMD" || give_up "the server there did not start"
 	log "the server there is starting"
 	n=$(($(cat "$CTL.from") + 1))

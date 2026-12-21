@@ -287,3 +287,29 @@ func TestATCPPortIsPassedOn(t *testing.T) {
 		t.Fatalf("%q", r)
 	}
 }
+
+// Two servers moving together: neither claims before both are ready.
+func TestClaimWaitsForThePair(t *testing.T) {
+	d := t.TempDir()
+	a := &LinkConfig{Ready: d + "/a", With: d + "/b"}
+	b := &LinkConfig{Ready: d + "/b", With: d + "/a"}
+	if err := a.AwaitPair(time.Now().Add(60 * time.Millisecond)); err == nil {
+		t.Fatal("claimed without the other")
+	}
+	done := make(chan error, 1)
+	go func() { done <- a.AwaitPair(time.Now().Add(5 * time.Second)) }()
+	select {
+	case err := <-done:
+		t.Fatalf("did not wait: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := b.AwaitPair(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := (&LinkConfig{}).AwaitPair(time.Time{}); err != nil {
+		t.Fatalf("a move alone waits for nothing: %v", err)
+	}
+}

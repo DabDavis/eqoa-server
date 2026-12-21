@@ -47,6 +47,37 @@ type LinkConfig struct {
 	Peer  string `json:"peer"`  // the forwarder's game socket, as this machine sees it
 	Claim string `json:"claim"` // its claim port
 	Token string `json:"token"` // 32 hex digits
+	// Ready and With are two servers moving together (one reads the other's
+	// database): this one makes the file Ready once its world is loaded and
+	// claims nothing before the other's, With, is there too.
+	Ready string `json:"ready,omitempty"`
+	With  string `json:"with,omitempty"`
+}
+
+// pairWait is how long after the snapshot a loaded server waits for the one
+// moving with it: longer than a forwarder holds the sessions.
+const pairWait = 50 * time.Second
+
+// AwaitPair says this server is ready to claim and waits until the one moving
+// with it is, or errs at the deadline. Nothing to wait for with no With.
+func (c *LinkConfig) AwaitPair(deadline time.Time) error {
+	if c.Ready != "" {
+		if err := os.WriteFile(c.Ready, nil, 0o600); err != nil {
+			return err
+		}
+	}
+	if c.With == "" {
+		return nil
+	}
+	for {
+		if _, err := os.Stat(c.With); err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the server moving with this one is not ready: no %s", c.With)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // ReadLinkConfig is the link at path; nil with no file.

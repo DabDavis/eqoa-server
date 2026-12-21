@@ -280,6 +280,9 @@ func askForwarder(addr string, req claimRequest) (claimReply, error) {
 // numbers them past its beats. An error leaves them the old machine's: this
 // process must not serve them.
 func ClaimSessions(cfg *LinkConfig, snap *Snapshot) error {
+	if err := cfg.AwaitPair(snap.Written.Add(pairWait)); err != nil {
+		return err
+	}
 	var last error
 	for i := 0; i < 5; i++ {
 		r, err := askForwarder(cfg.Claim, claimRequest{Token: cfg.Token, Op: "claim", Written: snap.Written})

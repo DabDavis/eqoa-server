@@ -820,9 +820,9 @@ func (w *World) DeathPlaceLive(sess *session.Session, now time.Time) bool {
 // a GM: "a 0% XP resurrect that sends them back to the point they
 // died at", "so if you die and ... no clerics on you can still get back"; the
 // words handlers/boardinvis.go's): where the player died, one trip, the place
-// spent as a rez's offer spends it. HP and power stay as they are. The debt is
-// as it was, so a cleric's rez in the chance's time still gives its share. ok
-// is false with no place, or the player dead.
+// spent as a rez's offer spends it. The trip gives the same HP and power as
+// a rez spell but leaves debt intact for a later spell. ok is false with no
+// place, or the player dead.
 func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint8, x, y, z float32, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -836,6 +836,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	}
 	p.Rez.Placed = false
 	p.RezReturn = RezReturn{}
+	p.setRezVitals()
 	log.Printf("Rez: %s takes a board's way back to (%.1f, %.1f, %.1f) world %d (debt %d, no share given)", p.Name, c.X, c.Y, c.Z, c.World, p.Debt)
 	return c.World, c.X, c.Y, c.Z, true
 }

@@ -173,8 +173,8 @@ func (w *World) dropAggroLocked(id EntityID) {
 	}
 }
 
-// setRezVitals applies a player spell's resurrection, even if the target
-// already respawned at bind before accepting the offer.
+// setRezVitals applies to a resurrection spell or a return to the death
+// location by signpost or town board, even after a full respawn at bind.
 func (p *Player) setRezVitals() {
 	p.HP = max(1, p.MaxHPNow()/5)
 	p.Power = 0

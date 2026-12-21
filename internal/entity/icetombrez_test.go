@@ -31,7 +31,6 @@ func TestIcetombRezDuringPull(t *testing.T) {
 			var x, y, z float32
 			var ok bool
 			wantDebt := 50
-			wantHP, wantPower := p.MaxHPNow()/5, 0
 			switch path {
 			case "spell":
 				world, x, y, z, ok = w.TakeRezReturn(s, true, r.now)
@@ -41,7 +40,6 @@ func TestIcetombRezDuringPull(t *testing.T) {
 				world, x, y, z, did = w.TakeRezChoice(s, p.RezReturn.Box, 0, r.now)
 				ok = did == RezChoseBack
 			case "signpost":
-				wantHP, wantPower = p.HP, p.Power
 				world, x, y, z, ok = w.TakeDeathPlace(s, r.now)
 				wantDebt = 100
 			}
@@ -49,7 +47,7 @@ func TestIcetombRezDuringPull(t *testing.T) {
 				t.Fatalf("return failed: ok=%v world=%d instance=%d", ok, world, p.Instance)
 			}
 			placed, _, ok := w.PlaceRespawn(p.ServerID, x, y, z, world)
-			if !ok || placed.Instance != in.id || placed.HP != wantHP || placed.Power != wantPower ||
+			if !ok || placed.Instance != in.id || placed.HP != placed.MaxHPNow()/5 || placed.Power != 0 ||
 				placed.Rez.Placed || placed.Debt != wantDebt || in.intro.Seen[p.CharServerID] || len(in.intro.Viewers) != 0 {
 				t.Fatalf("after return: instance=%d hp=%d power=%d debt=%d rez=%+v", placed.Instance, placed.HP, placed.Power, placed.Debt, placed.Rez)
 			}

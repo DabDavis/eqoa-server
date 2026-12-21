@@ -422,3 +422,48 @@ func TestACharmedMeleeCreatureUsesItsOwnSkills(t *testing.T) {
 		t.Errorf("a per-round crit chance alone gave %+v", got.ClassTemplate)
 	}
 }
+
+// A GM's template reload while a creature is charmed leaves it its own template and its hit points
+// (Live 6346: a template edit at 17:35 gave Arryl's charmed charging rhinoceros none, its 200,000 hit
+// points fell to its base 12,210 and the kobold slayers it tanked killed it). The control: let go, it
+// fights by its template as a creature again.
+func TestACharmedCreatureKeepsItsTemplateThroughAReload(t *testing.T) {
+	defer func(f func(int) int) { charmIntn = f }(charmIntn)
+	charmIntn = dice(99)
+	r, _, _ := charmRig(t)
+	big := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "big crab", Class: -1, HPPct: 1000, TakenPct: 100, MeleePct: 100}}
+	r.w.templates.byName = map[string]*ClassTemplate{"big crab": big}
+	r.w.templates.use = map[string]string{"desert crab": "big crab"}
+	r.w.SetCharmRules(map[string]database.CharmRule{"desert crab": {Charmable: true}})
+	crab := r.enemy
+	r.w.mu.Lock()
+	r.w.applyTemplateLocked(crab)
+	r.w.mu.Unlock()
+	want := crab.MaxHP
+	if crab.tmpl != big || want <= 0 {
+		t.Fatalf("the crab's own template not applied: %v, max HP %d", crab.tmpl, want)
+	}
+	if began, _ := castCharm(t, r, captivation(), crabID, 0); !began || crab.Owner != r.p.ServerID {
+		t.Fatalf("not charmed")
+	}
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	r.w.applyTemplateLocked(crab) // a GM's reload
+	if crab.tmpl != big || crab.MaxHP != want {
+		t.Errorf("charmed through a reload: template %v, max HP %d, want %v and %d", crab.tmpl, crab.MaxHP, big, want)
+	}
+	// a GM's fix to the template reaches the charmed one too: nothing is frozen
+	smaller := &ClassTemplate{ClassTemplate: big.ClassTemplate}
+	smaller.HPPct = 500
+	r.w.templates.byName["big crab"] = smaller
+	r.w.applyTemplateLocked(crab)
+	if crab.tmpl != smaller || crab.MaxHP != want/2 {
+		t.Errorf("charmed through a GM's edit to 500%%: template %v, max HP %d, want %d", crab.tmpl, crab.MaxHP, want/2)
+	}
+	r.w.templates.byName["big crab"] = big
+	r.w.applyTemplateLocked(crab)
+	r.w.unCharmLocked(crab)
+	if crab.tmpl != big || crab.MaxHP != want {
+		t.Errorf("let go: template %v, max HP %d, want %v and %d", crab.tmpl, crab.MaxHP, big, want)
+	}
+}

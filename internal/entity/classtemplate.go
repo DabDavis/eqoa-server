@@ -474,7 +474,11 @@ func (w *World) templateForLocked(npc *NPC) *ClassTemplate {
 	if npc.lavaWave {
 		return nil // Brood copies keep their own stats through a template reload.
 	}
-	if npc.Owner != 0 || npc.Dummy != NotDummy {
+	// A charmed creature keeps the template its name gives it, as the charm
+	// found it (Live 6346: a GM's template edit at 17:35 gave Arryl's charmed
+	// charging rhinoceros none, its 200,000 hit points fell to its base 12,210
+	// and the kobold slayers it was tanking killed it). Other pets have none.
+	if npc.Owner != 0 && npc.Charm == nil || npc.Dummy != NotDummy {
 		return nil
 	}
 	if npc.gukTest && npc.CopyOf == 166200 && npc.petOf != 0 {

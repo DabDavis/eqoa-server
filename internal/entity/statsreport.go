@@ -171,6 +171,11 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 		if npc.softFloor() {
 			lo, hi = rv.softRangeOn(viewer) // under its floor, a boosted creature's (defence.go)
 		}
+		share := k1000Share(npc, npc, viewer) // k1000.go
+		lo, hi = k1000Out(lo, share), k1000Out(hi, share)
+		if npc.k1000Melee() {
+			out = append(out, fmt.Sprintf("K1000: %s's AC and level let %.1f%% of a hit through", viewer.Name, share*100))
+		}
 		floor, low, high := playerMeleeRoll(viewer, npc)
 		out = append(out, fmt.Sprintf("On %s: %d-%d a hit (AC x %.4f off its top); %s's melee on it %d-%d, never under %d (its defence %.1f)",
 			viewer.Name, lo, hi, r.tunedFor(npc).ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))

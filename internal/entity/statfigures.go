@@ -56,7 +56,8 @@ func playerFigures(p *Player) (ranged bool, lo, hi, floor, dlo, dhi int) {
 		floor, low, high = playerMeleeRoll(p, foe)
 	}
 	dlo, dhi = hitRangeOn(npcMeleeRollOn(foe, p), p) // with its DEF mods (workbookmore.go), the AC shelf and AGI effectiveness (acagi.go)
-	return ranged, max(low, floor), max(high, floor), floor, dlo, dhi
+	share := k1000Share(foe, foe, p)                 // k1000.go
+	return ranged, max(low, floor), max(high, floor), floor, k1000Out(dlo, share), k1000Out(dhi, share)
 }
 
 // StatFiguresOf is p's set, in the ids' order.

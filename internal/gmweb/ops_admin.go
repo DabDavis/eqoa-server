@@ -140,7 +140,8 @@ func (s *Server) registerAdminOps() {
 			"adds, nothing more; npc_ac_shelf_pct and npc_agi_effectiveness_pct: creatures' melee on players, the " +
 			"percent an ordinary creature's AC slope is divided by and the percent of its AGI slope a point of AGI " +
 			"takes, 100 as before; npc_melee_variance_pct: how far each of creatures' melee hits on players goes either " +
-			"way, in percent, 0 none), and the rest of the configuration, read-only.",
+			"way, in percent, 0 none; npc_melee_mitigation: what a player's AC and level take off creatures' melee, " +
+			"builtin as before or k1000), and the rest of the configuration, read-only.",
 		Handler: func(c *opCtx) (any, error) { return c.s.settingsView(), nil },
 	})
 	s.addOp(&Op{
@@ -177,6 +178,11 @@ func (s *Server) registerAdminOps() {
 				"server, in percent, 0-25 (5: 95% to 105%), after AC and AGI and before the hit's floor: the average holds " +
 				"and a floored hit is still its floor. Never a training dummy's or a template's fixed melee, a pet's or a " +
 				"merc's. At once, for the next hit; 0 sets it back"),
+			"npc_melee_mitigation": str("what a player's AC and level take off creatures' melee on this server: " +
+				"\"builtin\", the roll's AC slope and the con's share; \"k1000\", both replaced by the stronger of the " +
+				"armour's share (1000 AC halves a hit, 90% off at most) and the level's (95% off ten levels below the " +
+				"player), a curated raid boss's by armour alone. The AC shelf counts for nothing under k1000. At once, " +
+				"for the next hit; builtin sets it back"),
 		}),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
@@ -186,16 +192,17 @@ func (s *Server) registerAdminOps() {
 				AllowAutoRegister *bool             `json:"allow_auto_register"`
 				vampireSunChange
 				boonChange
-				TauntAdd *int `json:"player_taunt_add_pct"`
-				ACShelf  *int `json:"npc_ac_shelf_pct"`
-				AgiEff   *int `json:"npc_agi_effectiveness_pct"`
-				Variance *int `json:"npc_melee_variance_pct"`
+				TauntAdd   *int    `json:"player_taunt_add_pct"`
+				ACShelf    *int    `json:"npc_ac_shelf_pct"`
+				AgiEff     *int    `json:"npc_agi_effectiveness_pct"`
+				Variance   *int    `json:"npc_melee_variance_pct"`
+				Mitigation *string `json:"npc_melee_mitigation"`
 			}
 			if err := c.decode(&req); err != nil {
 				return nil, err
 			}
 			return c.s.updateSettings(c.a, req.NPCText, req.StartLevel, req.StartAllSpells, req.AllowAutoRegister, req.vampireSunChange,
-				req.boonChange, req.TauntAdd, req.ACShelf, req.AgiEff, req.Variance)
+				req.boonChange, req.TauntAdd, req.ACShelf, req.AgiEff, req.Variance, req.Mitigation)
 		},
 	})
 	s.addOp(&Op{
@@ -342,6 +349,7 @@ func (s *Server) settingsNow() map[string]any {
 		"npc_ac_shelf_pct":          entity.NPCACShelfPct(),
 		"npc_agi_effectiveness_pct": entity.NPCAgiEffPct(),
 		"npc_melee_variance_pct":    entity.NPCMeleeVariancePct(),
+		"npc_melee_mitigation":      entity.NPCMeleeMitigation(),
 	}
 }
 
@@ -440,7 +448,7 @@ func (s *Server) settingsView() map[string]any {
 }
 
 func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel *int, allSpells, autoReg *bool, sunChange vampireSunChange,
-	boonCh boonChange, tauntAdd, acShelf, agiEff, variance *int) (any, error) {
+	boonCh boonChange, tauntAdd, acShelf, agiEff, variance *int, mitigation *string) (any, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	before := s.settingsNow()
@@ -517,6 +525,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		}
 		changes["world.npc_melee_variance_pct"] = *variance
 	}
+	if mitigation != nil {
+		if err := entity.CheckNPCMeleeMitigation(*mitigation); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		changes["world.npc_melee_mitigation"] = *mitigation
+	}
 	if len(changes) == 0 {
 		return nil, badRequest("nothing to change")
 	}
@@ -583,6 +597,16 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 			return nil, badRequest("%v", err)
 		}
 		s.d.Config.World.NPCMeleeVariancePct = *variance
+	}
+	if mitigation != nil {
+		set := entity.SetNPCMeleeMitigation
+		if s.d.World != nil {
+			set = s.d.World.SetNPCMeleeMitigation // between two hits
+		}
+		if err := set(*mitigation); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		s.d.Config.World.NPCMeleeMitigation = *mitigation
 	}
 	after := s.settingsNow()
 	s.audit(a, "settings", "", nil, before, after, "changed server settings")

@@ -401,7 +401,12 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	// this hit, as a preview that spends nothing (formulaFinish)
 	pre := damage
 	damage, rec := w.formulaBegin(damage, &dmgIn{src: srcNPC, kind: dkMelee, an: npc, dp: player, raw: raw,
-		stage: dmgStage{on: true, formulaBefore: true, pre: pre}})
+		noAC: src.k1000Melee(), stage: dmgStage{on: true, formulaBefore: true, pre: pre}})
+	// the player's AC and level under K1000 (k1000.go), once, on whichever
+	// figure stands: the roll and the formula had none
+	share := k1000Share(src, npc, player)
+	damage = k1000Out(damage, share)
+	rec.scale(share)
 	damage, mit := w.mitigateSnapLocked(player, damage, now) // workbook.go: a mitigation's share off
 	w.formulaFinish(rec, damage, mit)
 	if fixed > 0 && least == 0 {

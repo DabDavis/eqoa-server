@@ -510,6 +510,12 @@ type WorldConfig struct {
 	// admin changes it while the server runs (the GM panel's update_settings).
 	NPCMeleeVariancePct int `yaml:"npc_melee_variance_pct"`
 
+	// NPCMeleeMitigation is what a player's AC and level take off creatures'
+	// melee (entity/k1000.go): "" or "builtin" as before, "k1000" the K1000
+	// layer. Each server's own; an admin changes it while the server runs (the
+	// GM panel's update_settings).
+	NPCMeleeMitigation string `yaml:"npc_melee_mitigation"`
+
 	// RestartNotice is the line every player in the world is sent when the
 	// server stops (SIGINT or SIGTERM, or the GM panel's restart), in a GM
 	// broadcast's colour, RestartNoticeWait (unset or 0: 5s) before the game

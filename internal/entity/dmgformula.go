@@ -288,7 +288,7 @@ var dmgVars = []struct {
 		return num(0)
 	}},
 	{"d_str", defStat(StatStr)}, {"d_sta", defStat(StatSta)}, {"d_agi", defStat(StatAgi)}, {"d_dex", defStat(StatDex)},
-	{"d_wis", defStat(StatWis)}, {"d_int", defStat(StatInt)}, {"d_cha", defStat(StatCha)}, {"d_ac", defStat(StatAC)},
+	{"d_wis", defStat(StatWis)}, {"d_int", defStat(StatInt)}, {"d_cha", defStat(StatCha)}, {"d_ac", defAC},
 	{"d_fr", defStat(StatFR)}, {"d_cr", defStat(StatCR)}, {"d_pr", defStat(StatPR)}, {"d_dr", defStat(StatDR)},
 	{"d_lr", defStat(StatLR)}, {"d_ar", defStat(StatAR)},
 
@@ -669,6 +669,15 @@ func defStat(s Stat) func(in *dmgIn) formula.Value {
 	return func(in *dmgIn) formula.Value { return num(sideStat(in.dp, in.dn, s)) }
 }
 
+// defAC is the defender's AC, 0 on a hit whose AC is taken off after the
+// formula (dmgIn.noAC).
+func defAC(in *dmgIn) formula.Value {
+	if in.noAC {
+		return num(0)
+	}
+	return num(sideStat(in.dp, in.dn, StatAC))
+}
+
 // dmgVarIndex is an input's slot by its name.
 var dmgVarIndex = func() map[string]int {
 	m := make(map[string]int, len(dmgVars))
@@ -726,6 +735,7 @@ type dmgIn struct {
 	ranged, duel, byPet bool
 	mitigated           int // what a mitigation took off base before (the shadow log's alone)
 	stage               dmgStage
+	noAC                bool // d_ac is 0: the AC comes off after the formula (k1000.go)
 	// arrow is this run's arrow of a bow's shot (1, 2), arrows the shot's
 	// count; 0 for a shot run once on the whole and for no shot
 	arrow, arrows int

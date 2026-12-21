@@ -446,6 +446,12 @@ func main() {
 			log.Printf("world.npc_melee_variance_pct: %v; 0 kept", err)
 		}
 	}
+	if name := cfg.World.NPCMeleeMitigation; name != "" {
+		if err := entity.SetNPCMeleeMitigation(name); err != nil {
+			log.Printf("world.npc_melee_mitigation: %v; builtin kept", err)
+		}
+	}
+	log.Printf("Creatures' melee on players: mitigation %s (k1000.go)", entity.NPCMeleeMitigation())
 	log.Printf("Creatures' melee on players: AC shelf %d%%, AGI effectiveness %d%% (acagi.go), variance %d%% either way (meleevary.go)",
 		entity.NPCACShelfPct(), entity.NPCAgiEffPct(), entity.NPCMeleeVariancePct())
 	log.Printf("Boon: %s", gameWorld.Boon())

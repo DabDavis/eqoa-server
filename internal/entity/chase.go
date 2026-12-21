@@ -375,6 +375,18 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 			}
 			return false, now.Sub(held) >= chaseHeld
 		}
+		if d > reach && !shooting && w.aggro.holdsFor(npc.Name) && !w.inSightLocked(npc.World, npc.X, npc.Y, npc.Z, x, y, z) {
+			// holding its post (npcaggro's holds), its enemy out of its reach and
+			// out of its sight: held as a blocked step is, so it gives up at
+			// chaseHeld and comes back whole (giveUpLocked). Until 2026-12-21 it
+			// stood so for ever, hate on, while a pet and spells from behind a
+			// pillar killed it unhit (Live 6311: Tallon Zek's sentry)
+			if held.IsZero() {
+				held = now
+			}
+			npc.chase.heldSince = held
+			return false, now.Sub(held) >= chaseHeld
+		}
 		return d <= reach, false
 	}
 	ux, uz := (x-npc.X)/d, (z-npc.Z)/d

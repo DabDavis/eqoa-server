@@ -1090,6 +1090,9 @@ func TestTheRespawnsDumpShowsTheRezOfferAgain(t *testing.T) {
 	if r.b.respawnPending() {
 		t.Fatal("Bran did not respawn")
 	}
+	if r.b.HP != r.b.MaxHPNow() || r.b.Power != r.b.MaxPowerNow() {
+		t.Errorf("at bind with an unanswered offer: HP %d, power %d, want both full", r.b.HP, r.b.Power)
+	}
 	if r.b.RezReturn.Until != until {
 		t.Fatalf("the respawn moved the offer: %+v", r.b.RezReturn)
 	}
@@ -1104,6 +1107,9 @@ func TestTheRespawnsDumpShowsTheRezOfferAgain(t *testing.T) {
 	world, x, _, z, ok := r.w.TakeRezReturn(r.sb, true, r.at(30*time.Second))
 	if !ok || world != 0 || x != 106 || z != 100 || r.b.respawnPending() || r.b.Debt != 6137969-1227594 {
 		t.Fatalf("the Yes: %v (%v, %v) world %d, owes %d", ok, x, z, world, r.b.Debt)
+	}
+	if r.b.HP != 240 || r.b.Power != 0 {
+		t.Errorf("after accepting the spell: HP %d, power %d, want 240 and 0", r.b.HP, r.b.Power)
 	}
 	r.w.RezOfferDumped(r.sb, r.at(31*time.Second))
 	if len(*offered) != 2 {

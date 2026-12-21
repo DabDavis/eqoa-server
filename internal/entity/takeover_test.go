@@ -253,7 +253,7 @@ func TestADeadCharacterIsTakenOverDead(t *testing.T) {
 		t.Fatal("the respawn came before its time")
 	}
 	f.w.Tick(f.now.Add(3 * time.Second))
-	if len(to) != 1 || to[0] != f.new || f.p.HP != f.p.MaxHPNow()/5 || f.p.Power != 0 {
+	if len(to) != 1 || to[0] != f.new || f.p.HP != f.p.MaxHPNow() || f.p.Power != f.p.MaxPowerNow() {
 		t.Fatalf("the respawn went to %v (the new session %p), HP %d/%d, power %d", to, f.new, f.p.HP, f.p.MaxHP, f.p.Power)
 	}
 }

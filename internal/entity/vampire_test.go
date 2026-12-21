@@ -229,7 +229,7 @@ func TestTheSunKillsAsAnyDeath(t *testing.T) {
 	f.w.mu.Lock()
 	due := f.w.playerRespawnSystem(f.v.DiedAt.Add(PlayerRespawnDelay))
 	f.w.mu.Unlock()
-	if len(due) != 1 || f.v.HP != f.v.MaxHPNow()/5 || f.v.respawnPending() {
+	if len(due) != 1 || f.v.HP != f.v.MaxHPNow() || f.v.respawnPending() {
 		t.Errorf("the respawn: %d due, %d HP, dead %v", len(due), f.v.HP, f.v.respawnPending())
 	}
 }

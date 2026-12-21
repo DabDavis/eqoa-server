@@ -1,5 +1,7 @@
 package entity
 
+import "github.com/eqoa/server/internal/ground"
+
 // Ground is where creatures stand (internal/ground): the floor at (x, z)
 // under a height, false where it knows none.
 type Ground interface {
@@ -81,10 +83,62 @@ func (w *World) nearFloorLocked(world uint8, x, y, z, reach float32) (float32, b
 // ground that is not Stands). Must be called with the lock held and a ground.
 func (w *World) standLocked(world uint8, x, y, z float32) (f float32, placed, roofed, ok bool) {
 	if s, is := w.ground.(Stands); is {
-		return s.Stand(world, x, y, z)
+		f, placed, roofed, ok = s.Stand(world, x, y, z)
+		if roofed {
+			roofed = !w.underARoofLocked(world, x, z, f, y+ground.StepUp+ground.StandHead)
+		}
+		return f, placed, roofed, ok
 	}
 	f, ok = w.ground.Floor(world, x, y, z)
 	return f, false, false, ok
+}
+
+// roofSurfaces is every surface of the ground over a place between two
+// heights (internal/ground's Surfaces).
+type roofSurfaces interface {
+	Surfaces(world uint8, x, z, lo, hi float32) []ground.Surface
+}
+
+// roofGap is how far under the floor over a creature a ceiling may be and
+// still be that floor's own underside, and roofFeet how far over its feet one
+// must be to be over it at all.
+const (
+	roofGap  float32 = 0.05
+	roofFeet float32 = 0.15
+)
+
+// underARoofLocked reports the floor over a creature standing at f at (x, z)
+// (Stand's roofed, to hi) a roof it stands under, open beneath: a ceiling
+// (a surface facing down) between its feet and that floor, a roof's or a
+// lintel's underside. Stand's roofed is a body in a slab, a floor over it with
+// nothing beneath (Collonridge's mausoleum, a slab at 56.4 over the terrain's
+// 54.1 with no underside); a hut's roof has one. Heirloom petition 5073
+// (Smokinmana, 2026-12-21: "coldpaws in the huts do not run out if attacked
+// and they reset if you are not in the hut with them"): the coldpaws' huts'
+// roofs come down to 2.6 over the floor at the walls and over the door, both
+// sides of the roof a surface, so every cell of the doorway was roofed and no
+// chase or way round left a hut. Must be called with the lock held.
+func (w *World) underARoofLocked(world uint8, x, z, f, hi float32) bool {
+	g, ok := w.ground.(roofSurfaces)
+	if !ok {
+		return false
+	}
+	surfaces := g.Surfaces(world, x, z, f+roofFeet, hi)
+	roof, found := float32(0), false
+	for _, s := range surfaces {
+		if s.Up && (!found || s.Y < roof) {
+			roof, found = s.Y, true
+		}
+	}
+	if !found {
+		return false
+	}
+	for _, s := range surfaces {
+		if !s.Up && s.Y <= roof+roofGap {
+			return true
+		}
+	}
+	return false
 }
 
 // How near the terrain a creature's spawn must be for it to stand on the

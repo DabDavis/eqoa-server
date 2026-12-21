@@ -140,3 +140,76 @@ func TestAWayHomeKeepsToItsFloor(t *testing.T) {
 		t.Errorf("home %v at (%.1f, %.1f, %.1f), want (4, %.1f, 4)", home, last[0], last[1], last[2], slabY)
 	}
 }
+
+// roofRingGround is a flat terrain at 0 with a ring of something placed over it
+// at roofY, |x| or |z| from 6 to 9 (a hut's roof come down at its walls, over its
+// door): a roof, a surface both ways (its underside a ceiling) when shell, else a
+// slab's top with nothing under it.
+type roofRingGround struct{ shell bool }
+
+const roofY float32 = 2.6
+
+func overRoofRing(x, z float32) bool {
+	m := max(absf(x), absf(z))
+	return m >= 6 && m <= 9
+}
+
+func (roofRingGround) Floor(_ uint8, x, y, z float32) (float32, bool) {
+	if 0 > y+ground.StepUp {
+		return y, false
+	}
+	return 0, true
+}
+
+func (roofRingGround) Stand(_ uint8, x, y, z float32) (float32, bool, bool, bool) {
+	top := y + ground.StepUp
+	if overRoofRing(x, z) && roofY <= top {
+		return roofY, true, false, true
+	}
+	if 0 > top {
+		return y, false, false, false
+	}
+	return 0, false, overRoofRing(x, z) && roofY-0 <= ground.StandHead, true
+}
+
+func (g roofRingGround) Surfaces(_ uint8, x, z, lo, hi float32) []ground.Surface {
+	var out []ground.Surface
+	add := func(y float32, up, placed bool) {
+		if y >= lo && y <= hi {
+			out = append(out, ground.Surface{Y: y, Up: up, Placed: placed})
+		}
+	}
+	add(0, true, false)
+	if overRoofRing(x, z) {
+		add(roofY, true, true)
+		if g.shell {
+			add(roofY, false, true)
+		}
+	}
+	return out
+}
+
+// A creature under a roof that comes down to 2.6 over the floor round it (Heirloom
+// petition 5073, Smokinmana: "coldpaws in the huts do not run out if attacked and
+// they reset if you are not in the hut with them") runs out under it to its enemy:
+// a roof has an underside, so it stands under it, not in it. The control: a slab's
+// top at the same height, nothing under it, still keeps it in (a body in the slab,
+// Collonridge's mausoleum's).
+func TestAChaseRunsOutUnderARoof(t *testing.T) {
+	run := func(shell bool) (bool, [][3]float32) {
+		w := roamWorld(t)
+		w.SetGround(roofRingGround{shell: shell})
+		npc := addNPC(w, 100, "coldpaw shaman", 0, 0, creatureModel, 40)
+		return chaseOver(w, npc, 20, 0, 3, 600)
+	}
+	ok, at := run(true)
+	if last := at[len(at)-1]; !ok {
+		t.Errorf("under a roof: never reached its enemy, at (%.1f, %.1f, %.1f) after %d ticks", last[0], last[1], last[2], len(at)-1)
+	}
+	if i, why := throughAFloor(roofRingGround{shell: true}, 0, at); i >= 0 {
+		t.Errorf("under a roof: tick %d at %v: %s", i, at[i], why)
+	}
+	if ok, _ := run(false); ok {
+		t.Errorf("the control, a slab with nothing under it: ran out through it")
+	}
+}

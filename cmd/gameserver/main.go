@@ -441,7 +441,13 @@ func main() {
 			log.Printf("world.npc_agi_effectiveness_pct: %v; 100 kept", err)
 		}
 	}
-	log.Printf("Creatures' melee on players: AC shelf %d%%, AGI effectiveness %d%% (acagi.go)", entity.NPCACShelfPct(), entity.NPCAgiEffPct())
+	if pct := cfg.World.NPCMeleeVariancePct; pct != 0 {
+		if err := entity.SetNPCMeleeVariancePct(pct); err != nil {
+			log.Printf("world.npc_melee_variance_pct: %v; 0 kept", err)
+		}
+	}
+	log.Printf("Creatures' melee on players: AC shelf %d%%, AGI effectiveness %d%% (acagi.go), variance %d%% either way (meleevary.go)",
+		entity.NPCACShelfPct(), entity.NPCAgiEffPct(), entity.NPCMeleeVariancePct())
 	log.Printf("Boon: %s", gameWorld.Boon())
 	log.Printf("Creatures: %s", gameWorld.AggroSummary())
 	// Nothing may attack a new character on sight where it first stands

@@ -484,6 +484,14 @@ world:
   # npc_ac_shelf_pct: 100
   # npc_agi_effectiveness_pct: 100
 
+  # npc_melee_variance_pct (0 to 25; entity/meleevary.go): each of creatures'
+  # melee hits on players goes up to this percent either way, evenly, after AC
+  # and AGI and before the hit's floor, so the average holds and a floored hit
+  # is still its floor. Never a training dummy's or a template's fixed melee,
+  # a pet's or a merc's. 0 (or unset) is none. An admin changes it while the
+  # server runs (the GM panel's update_settings).
+  # npc_melee_variance_pct: 0
+
   # A line every player in the world gets when the server stops (a restart:
   # SIGTERM from systemctl, or the GM panel's restart), restart_notice_wait
   # (5s when unset) before the game goes back to its login. Unset: none.

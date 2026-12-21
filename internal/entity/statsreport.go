@@ -269,7 +269,8 @@ func hitRangeOn(r meleeRoll, p *Player) (lo, hi int) {
 	a := archetypeOf(p.Class)
 	top := int(math.Round(r.Top - r.ACSlope*float64(p.StatNow(StatAC)) -
 		r.agiSlopeOf(a)*float64(p.StatNow(StatAgi)) + archOffset[a]))
-	return max(top-r.Width, r.Floor, 1), max(top, r.Floor, 1)
+	least, most := r.varied(top-r.Width, func(int) int { return 0 }), r.varied(top, func(n int) int { return n - 1 })
+	return max(int(math.Round(least)), r.Floor, 1), max(int(math.Round(most)), r.Floor, 1)
 }
 
 func yesNo(b bool) string {

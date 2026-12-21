@@ -139,7 +139,8 @@ func (s *Server) registerAdminOps() {
 			"this server's taunt rule, 0 the taunts' raise to the top and hold, 100-300 the percent of its hate a taunt " +
 			"adds, nothing more; npc_ac_shelf_pct and npc_agi_effectiveness_pct: creatures' melee on players, the " +
 			"percent an ordinary creature's AC slope is divided by and the percent of its AGI slope a point of AGI " +
-			"takes, 100 as before), and the rest of the configuration, read-only.",
+			"takes, 100 as before; npc_melee_variance_pct: how far each of creatures' melee hits on players goes either " +
+			"way, in percent, 0 none), and the rest of the configuration, read-only.",
 		Handler: func(c *opCtx) (any, error) { return c.s.settingsView(), nil },
 	})
 	s.addOp(&Op{
@@ -172,6 +173,10 @@ func (s *Server) registerAdminOps() {
 				"10-200: the percent of its archetype's AGI slope a point of the player's AGI takes off a creature's hit " +
 				"(60: a tank's 0.305 is 0.183). Ordinary and boosted creatures, never a training dummy, a pet's or a " +
 				"merc's. At once, for the next hit; 100 sets it back"),
+			"npc_melee_variance_pct": integer("how far each of creatures' melee hits on players goes either way on this " +
+				"server, in percent, 0-25 (5: 95% to 105%), after AC and AGI and before the hit's floor: the average holds " +
+				"and a floored hit is still its floor. Never a training dummy's or a template's fixed melee, a pet's or a " +
+				"merc's. At once, for the next hit; 0 sets it back"),
 		}),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
@@ -184,12 +189,13 @@ func (s *Server) registerAdminOps() {
 				TauntAdd *int `json:"player_taunt_add_pct"`
 				ACShelf  *int `json:"npc_ac_shelf_pct"`
 				AgiEff   *int `json:"npc_agi_effectiveness_pct"`
+				Variance *int `json:"npc_melee_variance_pct"`
 			}
 			if err := c.decode(&req); err != nil {
 				return nil, err
 			}
 			return c.s.updateSettings(c.a, req.NPCText, req.StartLevel, req.StartAllSpells, req.AllowAutoRegister, req.vampireSunChange,
-				req.boonChange, req.TauntAdd, req.ACShelf, req.AgiEff)
+				req.boonChange, req.TauntAdd, req.ACShelf, req.AgiEff, req.Variance)
 		},
 	})
 	s.addOp(&Op{
@@ -332,9 +338,10 @@ func (s *Server) settingsNow() map[string]any {
 		"boon_xp_pct":          boon.Percent,
 		"boon_minutes":         int(boon.Duration / time.Minute),
 		"player_taunt_add_pct": taunt,
-		// the process's (entity/acagi.go): one world a server
+		// the process's (entity/acagi.go, meleevary.go): one world a server
 		"npc_ac_shelf_pct":          entity.NPCACShelfPct(),
 		"npc_agi_effectiveness_pct": entity.NPCAgiEffPct(),
+		"npc_melee_variance_pct":    entity.NPCMeleeVariancePct(),
 	}
 }
 
@@ -433,7 +440,7 @@ func (s *Server) settingsView() map[string]any {
 }
 
 func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel *int, allSpells, autoReg *bool, sunChange vampireSunChange,
-	boonCh boonChange, tauntAdd, acShelf, agiEff *int) (any, error) {
+	boonCh boonChange, tauntAdd, acShelf, agiEff, variance *int) (any, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	before := s.settingsNow()
@@ -504,6 +511,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		}
 		changes["world.npc_agi_effectiveness_pct"] = *agiEff
 	}
+	if variance != nil {
+		if err := entity.CheckNPCMeleeVariancePct(*variance); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		changes["world.npc_melee_variance_pct"] = *variance
+	}
 	if len(changes) == 0 {
 		return nil, badRequest("nothing to change")
 	}
@@ -564,6 +577,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 			return nil, badRequest("%v", err)
 		}
 		s.d.Config.World.NPCAgiEffPct = *agiEff
+	}
+	if variance != nil {
+		if err := entity.SetNPCMeleeVariancePct(*variance); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		s.d.Config.World.NPCMeleeVariancePct = *variance
 	}
 	after := s.settingsNow()
 	s.audit(a, "settings", "", nil, before, after, "changed server settings")

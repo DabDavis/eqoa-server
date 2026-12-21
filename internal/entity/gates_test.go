@@ -699,3 +699,31 @@ func TestASpotGateLandsExactly(t *testing.T) {
 		}
 	}
 }
+
+// gateStructure is a flat terrain at 33.9 with a structure's top at 40.7
+// just east of (3000, 3000): x from 3001 to 3010.
+type gateStructure struct{}
+
+func (gateStructure) Floor(_ uint8, x, y, z float32) (float32, bool) {
+	if x > 3001 && x < 3010 && z > 2990 && z < 3010 && y+2 >= 40.7 {
+		return 40.7, true
+	}
+	return 33.9, 33.9 <= y+2
+}
+
+// Live 6309: a Call of the Hero's member landed on top of a structure 6.8
+// over its caster, who stood beside it outdoors; a ring spot off the
+// caster's own floor lands on the caster's spot, and one on its floor still
+// lands round it.
+func TestARingSpotOffTheCastersFloorIsTheCastersSpot(t *testing.T) {
+	w := NewWorld()
+	w.ground = gateStructure{}
+	w.env = gatePond{}
+	at := GateSpot{World: 0, X: 3000, Y: 33.9, Z: 3000, Place: "Sueski's side"}
+	if s := w.GateRingSpot(at, 1); s != at { // ring 1 is +3 x: the structure's top
+		t.Errorf("ring 1 at (%.1f, %.1f, %.1f), want the caster's spot, not the structure's top", s.X, s.Y, s.Z)
+	}
+	if s := w.GateRingSpot(at, 3); s.Y != 33.9 || distXZ(s.X, s.Z, at.X, at.Z) < 2.9 { // ring 3 is -3 x: open ground
+		t.Errorf("ring 3 at (%.1f, %.1f, %.1f), want 3 off on the caster's floor", s.X, s.Y, s.Z)
+	}
+}

@@ -273,7 +273,8 @@ func TestEbonyRecluseResistsOnRestoredCharmAndTemplateReload(t *testing.T) {
 	if _, err := r.w.LoadClassTemplates(r.db); err != nil {
 		t.Fatal(err)
 	}
-	if pet.Owner != owner.ServerID || r.w.petStateLocked(owner).tmpl != nil || pet.tmpl != nil {
+	// a charmed creature keeps its own template through the reload (Live 6346), as the reloaded copy
+	if pet.Owner != owner.ServerID || r.w.petStateLocked(owner).tmpl != nil || pet.tmpl != r.w.templates.byName["recluse"] {
 		t.Fatal("reloading resists changed the pet's owner or combat template")
 	}
 	if fire, cold, poison := spellHit(StatFR), spellHit(StatCR), spellHit(StatPR); fire != 0 || cold != 200 || poison != 400 {

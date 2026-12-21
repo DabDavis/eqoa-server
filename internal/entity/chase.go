@@ -164,6 +164,10 @@ type chaseState struct {
 	// nothing passes between it and anyone out of its reach (water.go's
 	// edgeHeldFrom)
 	edgeHeld bool
+	// heldFor is how long it has been held from the players of the fight in all,
+	// freeFor how long since it last was, and unanswered how long a creature that
+	// holds its post has had no player it can answer (noreprisal.go)
+	heldFor, freeFor, unanswered time.Duration
 }
 
 // chaseHeld is how long a chase's steps may be refused, the ground in their way
@@ -271,10 +275,10 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	npc.diving = npc.diving || dives
 	last, held := npc.chase.last, npc.chase.heldSince
 	inReach, giveUp = w.chaseAcrossLocked(npc, x, y, z, vx, vz, dives, now)
-	if !dives || giveUp {
-		return inReach, giveUp
+	if dives && !giveUp {
+		inReach, giveUp = w.diveLocked(npc, x, y, z, inReach, last, held, now)
 	}
-	return w.diveLocked(npc, x, y, z, inReach, last, held, now)
+	return inReach, giveUp || w.heldTooLongLocked(npc, inReach, !held.IsZero(), last, now)
 }
 
 // chaseAcrossLocked is chaseLocked across the ground; dives is whether the creature's depth follows its
@@ -307,7 +311,7 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 	if d > npcGiveUp || distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ) > leash {
 		return false, true
 	}
-	if w.shoreHeldLocked(npc, now) {
+	if w.shoreHeldLocked(npc, now) || w.postHeldLocked(npc, dt) {
 		return false, true
 	}
 	reach, stop := npcReach(npc), npcStop(npc)
@@ -373,18 +377,6 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 				// edge, nothing passes between them while it is
 				npc.chase.edgeHeld = true
 			}
-			return false, now.Sub(held) >= chaseHeld
-		}
-		if d > reach && !shooting && w.aggro.holdsFor(npc.Name) && !w.inSightLocked(npc.World, npc.X, npc.Y, npc.Z, x, y, z) {
-			// holding its post (npcaggro's holds), its enemy out of its reach and
-			// out of its sight: held as a blocked step is, so it gives up at
-			// chaseHeld and comes back whole (giveUpLocked). Until 2026-12-21 it
-			// stood so for ever, hate on, while a pet and spells from behind a
-			// pillar killed it unhit (Live 6311: Tallon Zek's sentry)
-			if held.IsZero() {
-				held = now
-			}
-			npc.chase.heldSince = held
 			return false, now.Sub(held) >= chaseHeld
 		}
 		return d <= reach, false
@@ -457,6 +449,15 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 		npc.Loco = LocoRun
 	}
 	npc.Loco = locoIn(npc.Loco, npc.swimming, pace) // a chase into deep water swims (water.go)
+	if !shooting && !dives && w.underEnemyLocked(npc, x, y, z, d, now) {
+		// running to and fro under an enemy it has no way to: held from it as one
+		// that stands there is (noreprisal.go), and no fight through the floor
+		if held.IsZero() {
+			held = now
+		}
+		npc.chase.heldSince = held
+		return false, false
+	}
 	return d-step <= reach, false
 }
 
@@ -506,23 +507,10 @@ func (w *World) shoreHeldLocked(npc *NPC, now time.Time) bool {
 		return false
 	}
 	players, wet := 0, false
-	see := func(id EntityID) {
-		p := w.Players[id]
-		if p == nil || p.IsDead() || p.World != npc.World {
-			return
-		}
+	w.fightPlayersLocked(npc, func(p *Player) {
 		players++
-		if w.wetAtLocked(p.World, p.X, p.Y, p.Z) {
-			wet = true
-		}
-	}
-	for id := range npc.Threats {
-		if _, ok := w.Players[id]; ok {
-			see(id)
-		} else if o := w.NPCs[id]; o != nil && o.Owner != 0 {
-			see(o.Owner)
-		}
-	}
+		wet = wet || w.wetAtLocked(p.World, p.X, p.Y, p.Z)
+	})
 	if players == 0 || wet {
 		npc.chase.shoreSince = time.Time{}
 		return false

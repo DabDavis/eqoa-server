@@ -159,7 +159,11 @@ func (n *NPC) softFloor() bool {
 // for a boosted creature, boosted before it is rounded so that a hit keeps
 // its own figure.
 func npcMeleeOn(npc *NPC, p *Player, intn func(int) int) int {
-	r := npcMeleeRollOn(npc, p) // with the AC shelf and the AGI effectiveness (acagi.go)
+	return npcMeleeOf(npcMeleeRollOn(npc, p), npc, p, intn) // with the AC shelf and the AGI effectiveness (acagi.go)
+}
+
+// npcMeleeOf is npcMeleeOn of the roll r, the NPC's on the player.
+func npcMeleeOf(r meleeRoll, npc *NPC, p *Player, intn func(int) int) int {
 	if !npc.softFloor() {
 		return npc.meleeOut(r.hitOn(p, intn))
 	}

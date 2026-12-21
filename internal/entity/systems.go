@@ -386,7 +386,13 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	// (balance.go: its level's, its con's and the player's class's); an add's
 	// as its creature's at its share (summon.go)
 	src := npc.figures()
-	raw := npcMeleeOn(src, player, meleeIntn)
+	sn := w.formulaSnap() // one file and mode for the whole hit
+	roll := npcMeleeRollOn(src, player)
+	vary := 0 // the variance left for the end (meleevary.go)
+	if sn.live(srcNPC, dkMelee) && npc.meleeFixed() == 0 {
+		vary, roll.VaryPct = roll.VaryPct, 0
+	}
+	raw := npcMeleeOf(roll, src, player, meleeIntn)
 	damage := npc.shared(w.npcHitPlayerLocked(src, player, raw))
 	// a template's fixed melee with a least hit (melee_min) is the figure the
 	// formula and the mitigation start from; with none it is put in after them
@@ -400,12 +406,12 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	// the formula's figure is put through the mitigation as it stood before
 	// this hit, as a preview that spends nothing (formulaFinish)
 	pre := damage
-	damage, rec := w.formulaBegin(damage, &dmgIn{src: srcNPC, kind: dkMelee, an: npc, dp: player, raw: raw,
+	damage, rec := w.formulaBeginOn(sn, damage, &dmgIn{src: srcNPC, kind: dkMelee, an: npc, dp: player, raw: raw,
 		noAC: src.k1000Melee(), stage: dmgStage{on: true, formulaBefore: true, pre: pre}})
 	// the player's AC and level under K1000 (k1000.go), once, on whichever
 	// figure stands: the roll and the formula had none
 	share := k1000Share(src, npc, player)
-	damage = k1000Out(damage, share)
+	damage = k1000Out(damage, share*variance(vary, damage, meleeIntn)) // rounded once
 	rec.scale(share)
 	damage, mit := w.mitigateSnapLocked(player, damage, now) // workbook.go: a mitigation's share off
 	w.formulaFinish(rec, damage, mit)

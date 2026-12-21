@@ -487,7 +487,8 @@ world:
   # npc_melee_variance_pct (0 to 25; entity/meleevary.go): each of creatures'
   # melee hits on players goes up to this percent either way, evenly, after AC
   # and AGI and before the hit's floor, so the average holds and a floored hit
-  # is still its floor. Never a training dummy's or a template's fixed melee,
+  # is still its floor; where an npc_melee formula is live, after the formula
+  # and npc_melee_mitigation. Never a training dummy's or a template's fixed melee,
   # a pet's or a merc's. 0 (or unset) is none. An admin changes it while the
   # server runs (the GM panel's update_settings).
   # npc_melee_variance_pct: 0

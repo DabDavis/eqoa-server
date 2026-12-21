@@ -101,10 +101,10 @@ func (r meleeRoll) agiSlopeOf(a archetype) float64 {
 	return agiSlope[a] * float64(r.AgiPct) / 100
 }
 
-// tunedFor is the roll with the two settings on it, for a creature on a
+// tunedFor is the roll with the settings on it, for a creature on a
 // player: the AC shelf on an ordinary creature's AC slope, the AGI
-// effectiveness on an ordinary or boosted creature's; a training dummy's
-// as it is.
+// effectiveness and the hits' variance (meleevary.go) on an ordinary or
+// boosted creature's; a training dummy's as it is.
 func (r meleeRoll) tunedFor(npc *NPC) meleeRoll {
 	if npc.Dummy != NotDummy {
 		return r
@@ -115,6 +115,7 @@ func (r meleeRoll) tunedFor(npc *NPC) meleeRoll {
 	if pct := NPCAgiEffPct(); pct != 100 {
 		r.AgiPct = pct
 	}
+	r.VaryPct = NPCMeleeVariancePct()
 	return r
 }
 

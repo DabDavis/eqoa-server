@@ -504,6 +504,12 @@ type WorldConfig struct {
 	NPCACShelfPct int `yaml:"npc_ac_shelf_pct"`
 	NPCAgiEffPct  int `yaml:"npc_agi_effectiveness_pct"`
 
+	// NPCMeleeVariancePct is how far each of creatures' melee hits on players
+	// goes either way, in percent, after AC and AGI and before the hit's floor
+	// (entity/meleevary.go): 0 or unset none, at most 25. Each server's own; an
+	// admin changes it while the server runs (the GM panel's update_settings).
+	NPCMeleeVariancePct int `yaml:"npc_melee_variance_pct"`
+
 	// RestartNotice is the line every player in the world is sent when the
 	// server stops (SIGINT or SIGTERM, or the GM panel's restart), in a GM
 	// broadcast's colour, RestartNoticeWait (unset or 0: 5s) before the game

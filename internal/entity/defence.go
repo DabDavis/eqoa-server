@@ -70,13 +70,16 @@ type meleeRoll struct {
 	// AgiPct is the percent of its archetype's AGI slope a point of the
 	// player's AGI takes off the top (acagi.go); 0 is all of it.
 	AgiPct int
+	// VaryPct is how far each hit's roll goes either way, in percent, after
+	// the player's AC and AGI and before the floor (meleevary.go); 0 is none.
+	VaryPct int
 }
 
 // hitOn is one hit of the roll on the player, intn the random source
 // (rand.Intn): never less than one.
 func (r meleeRoll) hitOn(p *Player, intn func(int) int) int {
-	hit := r.topOn(p) - r.Width + intn(r.Width+1)
-	return max(hit, r.Floor, 1)
+	hit := r.varied(r.topOn(p)-r.Width+intn(r.Width+1), intn)
+	return max(int(math.Round(hit)), r.Floor, 1)
 }
 
 // topOn is the roll's top on the player: its top less what the player's AC
@@ -125,13 +128,13 @@ const softFloorLeast = 0.5
 // ever less (at AC 2000 and AGI 400 a level 66 creature's hits are 73-93% of
 // its floor, at AC 3000 68-80%). A roll at the floor or above is hitOn's.
 func (r meleeRoll) softHit(p *Player, intn func(int) int) float64 {
-	roll := r.topOn(p) - r.Width + intn(r.Width+1)
-	if roll >= r.Floor {
-		return float64(roll)
-	}
+	roll := r.varied(r.topOn(p)-r.Width+intn(r.Width+1), intn)
 	f, w := float64(r.Floor), float64(max(r.Width, 1))
+	if roll >= f {
+		return roll
+	}
 	least := f * softFloorLeast
-	return least + (f-least)*w/(w+f-float64(roll))
+	return least + (f-least)*w/(w+f-roll)
 }
 
 // softRangeOn is the least and the most softHit lands on the player,

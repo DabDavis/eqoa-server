@@ -535,7 +535,8 @@ func (w *World) gateWalkLocked(world uint8, x0, y0, z0, x1, y1, z1 float32) bool
 // the terrain and the ground has a floor there near at's height, out of the
 // water, and when at is inside (under a roof) under a roof too, walked to
 // from at through no wall, nothing placed on its floor (a chamber's walls
-// and tables), on at's own floor (within gateStep: not a hole's ceiling); at
+// and tables), on at's own floor (within gateStep, inside or out: not a
+// hole's ceiling, not the top of a structure beside it); at
 // at's height when at stands above the terrain (a pyramid's
 // top); else at itself, as a player without the ground lands (a height
 // guessed off a slope could be under it).
@@ -559,9 +560,14 @@ func (w *World) GateRingSpot(at GateSpot, ring int) GateSpot {
 	if !ok || float32(math.Abs(float64(fy-at.Y))) > gateRise || w.waterAtLocked(at.World, px, fy+bodyAbove, pz) {
 		return at
 	}
-	if inside && (!w.coveredLocked(at.World, px, fy, pz) || !w.gateWalkLocked(at.World, at.X, at.Y, at.Z, px, fy, pz) ||
-		float32(math.Abs(float64(fy-at.Y))) > gateStep) {
-		return at // inside: through its wall, out under the sky, onto a table, or off the room's own floor
+	if inside && !w.coveredLocked(at.World, px, fy, pz) {
+		return at // inside: out under the sky
+	}
+	if !w.gateWalkLocked(at.World, at.X, at.Y, at.Z, px, fy, pz) || float32(math.Abs(float64(fy-at.Y))) > gateStep {
+		// through a wall, onto a table, or off at's own floor: a room's, or
+		// outside the top of what stands beside it (Live 6309: a Call of the
+		// Hero landed its member on a structure's top 6.8 over its caster)
+		return at
 	}
 	return GateSpot{World: at.World, X: px, Y: fy, Z: pz, Place: at.Place}
 }

@@ -43,7 +43,6 @@ package udp
 
 import (
 	"log"
-	"net"
 	"os"
 	"strconv"
 	"sync"
@@ -137,7 +136,7 @@ type keepBeat struct {
 
 // startKeepBeat beats sessions on conn every keepBeatEvery, the first a beat
 // from now (the caller has just sent, or the client has just heard).
-func startKeepBeat(conn *net.UDPConn, sessions []*session.Session) *keepBeat {
+func startKeepBeat(conn gameConn, sessions []*session.Session) *keepBeat {
 	b := &keepBeat{stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(b.done)
@@ -184,19 +183,11 @@ type SnapshotBeat struct {
 // StartSnapshotBeat beats every session of snap on conn, from copies of them
 // made from the snapshot alone (a manager of their own: the real ones are
 // ResumeKept's), until Stop. Nil with no socket or snapshot.
-func StartSnapshotBeat(conn *net.UDPConn, snap *Snapshot) *SnapshotBeat {
+func StartSnapshotBeat(conn gameConn, snap *Snapshot) *SnapshotBeat {
 	if conn == nil || snap == nil || len(snap.Sessions) == 0 {
 		return nil
 	}
-	m := session.NewManager()
-	var copies []*session.Session
-	for _, ks := range snap.Sessions {
-		s, err := m.Resume(ks.Session)
-		if err != nil {
-			continue // ResumeKept says why
-		}
-		copies = append(copies, s)
-	}
+	copies := snapshotSessions(snap)
 	// a beat at once: the old image's last packet went before its exec
 	for _, s := range copies {
 		if data := beatPacket(s); data != nil {

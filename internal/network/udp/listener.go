@@ -45,7 +45,7 @@ type Listener struct {
 	// PlayerTermsAllowed also covers sessions carried over by a hot restart.
 	PlayerTermsAllowed func(int) bool
 
-	conn           *net.UDPConn
+	conn           gameConn // the kernel's socket, or a LinkedConn over it (link.go)
 	addr           *net.UDPAddr
 	cfg            *config.Config
 	sessionManager *session.Manager
@@ -134,19 +134,10 @@ func (l *Listener) Start() error {
 		l.addr, _ = l.conn.LocalAddr().(*net.UDPAddr)
 		log.Printf("UDP listener started on %s (the socket the last process held, kept open through the restart)", l.conn.LocalAddr())
 	} else {
-		conn, err := net.ListenUDP("udp", addr)
+		conn, err := BindGame(l.cfg)
 		if err != nil {
 			return err
 		}
-
-		// Set socket buffer sizes
-		if err := conn.SetReadBuffer(ReadBufferSize); err != nil {
-			log.Printf("Warning: failed to set read buffer size: %v", err)
-		}
-		if err := conn.SetWriteBuffer(WriteBufferSize); err != nil {
-			log.Printf("Warning: failed to set write buffer size: %v", err)
-		}
-
 		l.conn = conn
 		l.addr = addr
 
@@ -159,6 +150,21 @@ func (l *Listener) Start() error {
 	go l.readLoop()
 
 	return nil
+}
+
+// BindGame binds the game port, with room for a burst.
+func BindGame(cfg *config.Config) (*net.UDPConn, error) {
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP(cfg.Server.BindAddress), Port: cfg.Server.GamePort})
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.SetReadBuffer(ReadBufferSize); err != nil {
+		log.Printf("Warning: failed to set read buffer size: %v", err)
+	}
+	if err := conn.SetWriteBuffer(WriteBufferSize); err != nil {
+		log.Printf("Warning: failed to set write buffer size: %v", err)
+	}
+	return conn, nil
 }
 
 // Stop gracefully shuts down the listener.

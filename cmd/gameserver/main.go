@@ -77,6 +77,19 @@ func main() {
 		}
 	}
 	keptBeats := udp.InheritedBeats()
+	// A move to another machine that keeps the sessions (movekeep.go): the old
+	// machine's process becomes the forwarder here and does not come back
+	// unless the sessions stay its own; the new machine's takes the socket and
+	// the snapshot, and claims the sessions once its world is loaded.
+	forwardMoved(cfg, keptConn)
+	if keptConn != nil && keptFile != "" {
+		forwardMove(cfg, keptConn, keptFile, keptBeats)
+	}
+	link, moved := linkedStart(cfg, keptConn != nil)
+	if moved != nil {
+		keptConn, keptFile = moved.conn, ""
+	}
+	gameSocket := linkSocket(cfg, link, keptConn)
 	var keptSnap *udp.Snapshot
 	if keptFile != "" {
 		if snap, err := udp.ReadSnapshot(keptFile, time.Now()); err != nil {
@@ -86,8 +99,14 @@ func main() {
 		} else {
 			snap.Beaten(keptBeats)
 			keptSnap = snap
-			udp.StartSnapshotBeat(keptConn, snap) // ResumeKept stops it
+			if lc, ok := gameSocket.(*udp.LinkedConn); ok {
+				lc.Linked(snap.Linked)
+			}
+			udp.StartSnapshotBeat(gameSocket, snap) // ResumeKept stops it
 		}
+	}
+	if moved != nil {
+		keptSnap = moved.snap
 	}
 
 	// How much memory the process holds beyond what it uses (config's words),
@@ -1540,8 +1559,11 @@ func main() {
 
 	// The sessions a restart kept (udp/keep.go), put back before a datagram
 	// is read: the clients' packets wait in the socket meanwhile
-	if keptConn != nil {
-		udpListener.Adopt(keptConn)
+	if gameSocket != nil {
+		udpListener.Adopt(gameSocket)
+	}
+	if moved != nil {
+		claimMoved(link, moved, gameSocket)
 	}
 	if keptSnap != nil {
 		snap := keptSnap

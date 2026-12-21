@@ -67,7 +67,15 @@ prepare() {
 	# the server writes and reads times of day by the machine's zone
 	[ "$(date +%z)" = "$(far 'date +%z')" ] || fail "the clocks' zones differ: $(date +%Z) here, $(far 'date +%Z') there (timedatectl set-timezone)"
 	rm -f "$BASE" "$BASE"-* "$SUMS"
-	sqlite3 -bail -cmd ".timeout 10000" "$DIR/eqoa.db" ".backup $BASE" || fail "the database copy"
+	# one step, one read of the database as it stood: the shell's .backup steps through it and starts over at a
+	# write by the game, for good on a busy server (2026-12-21)
+	python3 - "$DIR/eqoa.db" "$BASE" <<'P' || fail "the database copy"
+import sqlite3, sys
+src = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True, timeout=10)
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst, pages=-1)
+dst.close()
+P
 	log "copied here"
 	"$DBSHIP" sums "$BASE" "$SUMS" || fail "the sums"
 	zstd -q -3 -T0 -c "$BASE" | far "umask 077; zstd -dqf -o $NEW_DIR/eqoa.db.part && mv $NEW_DIR/eqoa.db.part $NEW_DIR/eqoa.db" || fail "the copy there"

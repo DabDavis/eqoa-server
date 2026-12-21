@@ -701,7 +701,7 @@ func (m *StatMods) sum(o StatMods) {
 func (p *Player) StatNow(st Stat) int {
 	m := &p.Mods
 	if st >= StatStr && st <= StatCha {
-		if n, ok := p.statPin(); ok { // hpcap.go: held whatever else adds
+		if n, ok := p.statPin(st); ok { // hpcap.go: held whatever else adds
 			return n
 		}
 	}
@@ -771,7 +771,7 @@ func (p *Player) MaxHPNow() int {
 func (p *Player) MaxPowerNow() int {
 	n := p.MaxPower + p.Mods.MaxPower
 	m := p.Mods
-	if _, pinned := p.statPin(); pinned || m.Str|m.Sta|m.Agi|m.Dex|m.Wis|m.Int|m.Cha != 0 {
+	if _, pinned := p.statPin(StatNone); pinned || m.Str|m.Sta|m.Agi|m.Dex|m.Wis|m.Int|m.Cha != 0 {
 		n += CalculateMaxPower(p.Level, p.Class, p.StatNow(StatStr), p.StatNow(StatSta), p.StatNow(StatAgi), p.StatNow(StatDex),
 			p.StatNow(StatWis), p.StatNow(StatInt), p.StatNow(StatCha)) -
 			CalculateMaxPower(p.Level, p.Class, p.Str, p.Sta, p.Agi, p.Dex, p.Wis, p.Int, p.Cha)

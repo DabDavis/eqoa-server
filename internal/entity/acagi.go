@@ -116,6 +116,9 @@ func (r meleeRoll) tunedFor(npc *NPC) meleeRoll {
 		r.AgiPct = pct
 	}
 	r.VaryPct = NPCMeleeVariancePct()
+	if npc.k1000Melee() {
+		r.ACSlope = 0 // the AC comes off the whole hit, once (k1000.go)
+	}
 	return r
 }
 

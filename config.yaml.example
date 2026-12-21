@@ -492,6 +492,15 @@ world:
   # server runs (the GM panel's update_settings).
   # npc_melee_variance_pct: 0
 
+  # npc_melee_mitigation (entity/k1000.go): what a player's AC and level take
+  # off creatures' melee. builtin (or unset) is the roll's own AC slope and the
+  # con's share, as before; k1000 takes both out and multiplies the hit once by
+  # the stronger of the armour's share (1000 AC halves it, 10500 the most, 90%)
+  # and the level's (5% a level below the player to 95% at ten). A curated raid
+  # boss's by armour alone; never a training dummy's or a fixed melee, a pet's
+  # or a merc's. An admin changes it while the server runs, and back.
+  # npc_melee_mitigation: builtin
+
   # A line every player in the world gets when the server stops (a restart:
   # SIGTERM from systemctl, or the GM panel's restart), restart_notice_wait
   # (5s when unset) before the game goes back to its login. Unset: none.

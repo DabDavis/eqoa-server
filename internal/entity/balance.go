@@ -522,7 +522,11 @@ func (w *World) npcHitLocked(npc *NPC, foeLevel, n int) int {
 // then the share the player's class takes at its level (balanceclass and
 // balanceclasslevel).
 func (w *World) npcHitPlayerLocked(npc *NPC, p *Player, n int) int {
-	n = w.npcHitLocked(npc, p.Level, n)
+	if npc.k1000Melee() && npc.Level < p.Level {
+		n = pct(n, w.balance.Level(npc.Level).DamagePct) // K1000 has the level's advantage, not the con (k1000.go)
+	} else {
+		n = w.npcHitLocked(npc, p.Level, n)
+	}
 	if !balanced(npc) {
 		return n
 	}

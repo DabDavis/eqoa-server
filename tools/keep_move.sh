@@ -46,6 +46,8 @@ running_far() { far "[ -e $NEW_DIR/keep.link ] || [ -e $NEW_DIR/eqoa.db-wal ]"; 
 prepare() {
 	connect
 	running_far && fail "$NEW_DIR there has keep.link or an open database: a server has run on it"
+	# the server writes and reads times of day by the machine's zone
+	[ "$(date +%z)" = "$(far 'date +%z')" ] || fail "the clocks' zones differ: $(date +%Z) here, $(far 'date +%Z') there (timedatectl set-timezone)"
 	rm -f "$BASE" "$BASE"-* "$SUMS"
 	sqlite3 -bail -cmd ".timeout 10000" "$DIR/eqoa.db" ".backup $BASE" || fail "the database copy"
 	log "copied here"
@@ -99,7 +101,7 @@ move() {
 	for p in ${TCP:-}; do
 		tcp+="${tcp:+,}{\"listen\":\":${p%%:*}\",\"to\":\"$NEW_IP:${p%%:*}\",\"proxy\":$([ "${p#*:}" = proxy ] && echo true || echo false)}"
 	done
-	far "umask 077; cat > $NEW_DIR/keep.link" <<<"{\"peer\":\"$OLD_IP:$GAME_PORT\",\"claim\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\"}" || fail "keep.link"
+	far "umask 077; cat > $NEW_DIR/keep.link" <<<"{\"peer\":\"$OLD_IP:${OLD_PORT:-$GAME_PORT}\",\"claim\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\"}" || fail "keep.link"
 	if [ "$WARN" -gt 0 ]; then
 		kill -USR1 "$pid"
 		log "everyone warned; $WARN s"

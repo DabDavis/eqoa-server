@@ -908,6 +908,11 @@ func (w *World) formulaSnap() dmgSnap {
 	return dmgSnap{set: w.dmgf.set.Load(), mode: FormulaMode(w.dmgf.mode.Load())}
 }
 
+// live is whether a formula of the snapshot sets the path's figure.
+func (sn dmgSnap) live(src dmgSource, kind dmgKind) bool {
+	return sn.set != nil && sn.mode == FormulaLive && sn.set.paths[src][kind] != nil
+}
+
 // ranged is what the snapshot's file makes of a bow's shot.
 func (sn dmgSnap) ranged() rangedMode {
 	if sn.set == nil {

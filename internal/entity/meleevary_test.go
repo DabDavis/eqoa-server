@@ -155,3 +155,75 @@ func TestVarianceBounds(t *testing.T) {
 		t.Errorf("after the refusals: %d", NPCMeleeVariancePct())
 	}
 }
+
+// Where a formula is live a hit varies once, after it and K1000, whatever the
+// formula makes of the built-in figure; in shadow or off the roll varies as
+// it did, and none draws nothing more.
+func TestVarianceAfterALiveFormula(t *testing.T) {
+	r, npc, p, swing := k1000Rig(t)
+	setLevels(p, npc, 60, 60)
+	p.AC = 1000
+	draws := 0
+	at := func(d func(int) int) {
+		meleeIntn = func(n int) int { draws++; return d(n) }
+	}
+	hits := func() (lo, hi, each int) {
+		draws = 0
+		at(lowDraw)
+		lo = swing()
+		each = draws
+		at(highDraw)
+		return lo, swing(), each
+	}
+	writeFormulas(t, r.w, "formulas:\n  npc_melee: '1000'\n")
+	r.w.SetDamageFormulaMode(FormulaLive)
+	if lo, hi, each := hits(); lo != 1000 || hi != 1000 || each != 1 {
+		t.Fatalf("no variance: %d-%d in %d draws, want 1000 in 1", lo, hi, each)
+	}
+	withVariance(t, 5)
+	if lo, hi, each := hits(); lo != 950 || hi != 1050 || each != 2 {
+		t.Errorf("at 5: %d-%d in %d draws, want 950-1050 in 2", lo, hi, each)
+	}
+	withK1000(t)
+	if lo, hi, _ := hits(); lo != 475 || hi != 525 {
+		t.Errorf("at 5 under K1000: %d-%d, want 475-525", lo, hi)
+	}
+	npcMeleeK1000.Store(false)
+
+	// a formula of the built-in figure varies once, not twice
+	p.AC = 0
+	npcMeleeVary.Store(0)
+	r.w.SetDamageFormulaMode(FormulaOff)
+	at(highDraw)
+	top := swing()
+	npcMeleeVary.Store(5)
+	writeFormulas(t, r.w, "formulas:\n  npc_melee: 'base'\n")
+	r.w.SetDamageFormulaMode(FormulaLive)
+	at(highDraw)
+	if got, want := swing(), k1000Out(top, 1.05); got != want {
+		t.Errorf("a formula of base: %d, want %d (%d once varied)", got, want, top)
+	}
+
+	// spread evenly, the average held
+	writeFormulas(t, r.w, "formulas:\n  npc_melee: '237'\n")
+	at(rand.New(rand.NewSource(3)).Intn)
+	seen, sum := map[int]int{}, 0
+	const n = 5000
+	for range n {
+		h := swing()
+		if h < 225 || h > 249 {
+			t.Fatalf("%d is outside 225-249", h)
+		}
+		seen[h]++
+		sum += h
+	}
+	if avg := float64(sum) / n; len(seen) != 25 || math.Abs(avg-237) > 0.6 {
+		t.Errorf("%d different hits, average %.2f", len(seen), avg)
+	}
+
+	// a fixed melee stays fixed
+	npc.tmpl = &ClassTemplate{ClassTemplate: database.ClassTemplate{MeleePct: 100, MeleeFixed: 250}}
+	if lo, hi, _ := hits(); lo != 250 || hi != 250 {
+		t.Errorf("a fixed melee: %d-%d", lo, hi)
+	}
+}

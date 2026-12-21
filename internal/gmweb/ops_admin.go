@@ -176,7 +176,7 @@ func (s *Server) registerAdminOps() {
 				"merc's. At once, for the next hit; 100 sets it back"),
 			"npc_melee_variance_pct": integer("how far each of creatures' melee hits on players goes either way on this " +
 				"server, in percent, 0-25 (5: 95% to 105%), after AC and AGI and before the hit's floor: the average holds " +
-				"and a floored hit is still its floor. Never a training dummy's or a template's fixed melee, a pet's or a " +
+				"and a floored hit is still its floor. Where the damage formula is live, after it. Never a training dummy's or a template's fixed melee, a pet's or a " +
 				"merc's. At once, for the next hit; 0 sets it back"),
 			"npc_melee_mitigation": str("what a player's AC and level take off creatures' melee on this server: " +
 				"\"builtin\", the roll's AC slope and the con's share; \"k1000\", both replaced by the stronger of the " +

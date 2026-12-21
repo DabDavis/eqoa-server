@@ -18,6 +18,12 @@ import (
 // percent on average (the draws under the floor are the floor). A boosted
 // creature's roll under its floor goes on into its soft floor (softHit).
 //
+// Where the operator's npc_melee formula is live (dmgformula.go) its figure
+// takes the roll's place, and the roll's variance with it. There the roll is
+// made with none and the hit varies once at the end: after the formula and
+// K1000 (k1000.go), before the mitigations and a template's least hit. The
+// built-in floor is no part of such a hit, so none is kept.
+//
 // Ordinary and boosted creatures alike; never a training dummy, a template's
 // fixed melee (melee_fixed), or a pet's or a merc's hits or those on them.
 // The template's, the balance's and the mitigations' shares come after it.
@@ -61,6 +67,15 @@ func (r meleeRoll) varied(roll int, intn func(int) int) float64 {
 	if r.VaryPct <= 0 || roll <= 0 {
 		return float64(roll)
 	}
+	return float64(roll) * variance(r.VaryPct, roll, intn)
+}
+
+// variance is what one hit of n is multiplied by at pct either way, evenly: 1
+// and no draw for a pct or a hit of nothing.
+func variance(pct, n int, intn func(int) int) float64 {
+	if pct <= 0 || n <= 0 {
+		return 1
+	}
 	off := float64(intn(2*varySteps+1)-varySteps) / varySteps // -1 to 1
-	return float64(roll) * (1 + off*float64(r.VaryPct)/100)
+	return 1 + off*float64(pct)/100
 }

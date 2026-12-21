@@ -542,11 +542,8 @@ func (w *World) rezLandLocked(cs *castState, caster *Player, casterSess *session
 // and a line to its caster when there is a share. Must be called with the
 // lock held.
 func (w *World) rezGiveLocked(t *Player, caster string, casterID EntityID, spell string, pct int, at time.Time) {
-	// Players already up at bind can accept a rez even with no debt left.
-	// A corpse gets its vitals only when it can rise (a raid may refuse entry).
-	if !t.respawnPending() {
-		t.setRezVitals()
-	}
+	// A spell sets vitals even when the player has no debt left.
+	t.setRezVitals()
 	n := rezAmount(t, pct, at)
 	added := t.Rez.Debt
 	t.Debt -= n
@@ -823,7 +820,7 @@ func (w *World) DeathPlaceLive(sess *session.Session, now time.Time) bool {
 // a GM: "a 0% XP resurrect that sends them back to the point they
 // died at", "so if you die and ... no clerics on you can still get back"; the
 // words handlers/boardinvis.go's): where the player died, one trip, the place
-// spent as a rez's offer spends it. No experience comes back and the debt is
+// spent as a rez's offer spends it. HP and power stay as they are. The debt is
 // as it was, so a cleric's rez in the chance's time still gives its share. ok
 // is false with no place, or the player dead.
 func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint8, x, y, z float32, ok bool) {
@@ -839,7 +836,6 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	}
 	p.Rez.Placed = false
 	p.RezReturn = RezReturn{}
-	p.setRezVitals()
 	log.Printf("Rez: %s takes a board's way back to (%.1f, %.1f, %.1f) world %d (debt %d, no share given)", p.Name, c.X, c.Y, c.Z, c.World, p.Debt)
 	return c.World, c.X, c.Y, c.Z, true
 }
@@ -849,9 +845,8 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 // chance as it was, and the player is told. A Yes in its time gives the rez's
 // share off the debt and spends the chance (rezGiveLocked), and returns where
 // the offer leads, the player brought back to life there first when it lies
-// dead (the same HP and power as a respawn). ok is false with no
-// offer, a No, or nowhere to go: a Yes to stay where it stands, or a raid's
-// seat refused (the original chance kept for a retry).
+// dead. ok is false with no offer, a No, or nowhere to go: a Yes to stay
+// where it stands, or a raid's seat refused (the chance kept for a retry).
 func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (world uint8, x, y, z float32, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -886,13 +881,13 @@ func (w *World) TakeRezReturn(sess *session.Session, yes bool, now time.Time) (w
 	if move && !w.reserveRaidReturnLocked(sess, p, world, r.Instance) {
 		return 0, 0, 0, 0, false
 	}
+	if p.respawnPending() {
+		w.endDeathLocked(p)
+	}
 	w.rezGiveLocked(p, r.Caster, r.CasterID, r.Spell, r.Pct, at)
 	if !move {
 		log.Printf("Rez: %s takes %s's offer where it stands", p.Name, r.Caster)
 		return 0, 0, 0, 0, false
-	}
-	if p.respawnPending() {
-		w.riseLocked(p)
 	}
 	log.Printf("Rez: %s takes %s's offer, %s: (%.1f, %.1f, %.1f) world %d", p.Name, r.Caster, rezKindCaster[r.Kind], x, y, z, world)
 	return world, x, y, z, true

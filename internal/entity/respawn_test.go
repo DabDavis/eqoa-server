@@ -141,7 +141,7 @@ func TestRezVitalsUseEffectiveMaxima(t *testing.T) {
 }
 
 // The respawn comes PlayerRespawnDelay after the death, not a tick sooner,
-// and only once: 20% HP and zero power, breath full, the hook handed
+// and only once: HP, power and breath full, the hook handed
 // the player and its session after the lock is let go.
 func TestPlayerRespawnsAfterTheDelay(t *testing.T) {
 	f := newDeathFixture(t)
@@ -164,12 +164,13 @@ func TestPlayerRespawnsAfterTheDelay(t *testing.T) {
 	}
 
 	f.w.TickCount = 59 // coincide with the six-second regeneration tick
+	f.p.Mods.MaxHP, f.p.Mods.MaxPower = 25, -10
 	f.w.Tick(f.t0.Add(PlayerRespawnDelay))
 	if len(calls) != 1 || calls[0] != f.p {
 		t.Fatalf("hook calls %d at the delay, want 1 with the player", len(calls))
 	}
-	if f.p.HP != 9 || f.p.Power != 0 {
-		t.Errorf("respawned at %d/%d HP, %d/%d power, want 9 and 0", f.p.HP, f.p.MaxHP, f.p.Power, f.p.MaxPower)
+	if f.p.HP != f.p.MaxHPNow() || f.p.Power != f.p.MaxPowerNow() {
+		t.Errorf("respawned at %d/%d HP, %d/%d power, want both full", f.p.HP, f.p.MaxHPNow(), f.p.Power, f.p.MaxPowerNow())
 	}
 	if f.p.Breath != BreathFull || f.p.respawnPending() || f.p.IsDead() {
 		t.Errorf("breath %d, pending %v, dead %v after the respawn", f.p.Breath, f.p.respawnPending(), f.p.IsDead())

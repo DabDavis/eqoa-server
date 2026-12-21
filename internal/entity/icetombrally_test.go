@@ -122,7 +122,7 @@ func TestIcetombFinaleFullRally(t *testing.T) {
 		if seats[p.CharServerID] != 1 || p.Instance != in.id || p.World != 20 || p.X != b.X || p.Y != b.Y || p.Z != b.Z || p.Debt != debts[p.CharServerID] || p.IsDead() || p.respawnPending() {
 			t.Fatalf("wrong seat/landing/vitals for %d: seats=%d instance=%d world=%d", i, seats[p.CharServerID], p.Instance, p.World)
 		}
-		if i >= 1 && i <= 6 && (p.HP != p.MaxHPNow()/5 || p.Power != 0) {
+		if i >= 1 && i <= 6 && (p.HP != p.MaxHPNow() || p.Power != p.MaxPowerNow()) {
 			t.Fatal("abnormal return vitals")
 		}
 		if n := icetombFilms(r.ss[i]); n != 0 {

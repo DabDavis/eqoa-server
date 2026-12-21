@@ -29,7 +29,7 @@ import (
 // (0x0014, 0x000E, 0x00C9, 0x00CA), and the reference server sends nothing in reply.
 //
 // Here: the death drops every NPC's threat on the player and is told once;
-// PlayerRespawnDelay later the tick sets the player's resurrection HP and power
+// PlayerRespawnDelay later the tick restores the player's HP and power to full
 // and hands the player to the respawn hook (OnPlayerRespawn), which the
 // handlers set to move the player to the login spawn and send the dump.
 
@@ -173,20 +173,27 @@ func (w *World) dropAggroLocked(id EntityID) {
 	}
 }
 
-// setRezVitals sets the same amounts on every resurrection, even if the
-// player has recovered at bind before accepting a spell or using a sign.
+// setRezVitals applies a player spell's resurrection, even if the target
+// already respawned at bind before accepting the offer.
 func (p *Player) setRezVitals() {
 	p.HP = max(1, p.MaxHPNow()/5)
 	p.Power = 0
 	p.StatsDirty = true
 }
 
-// riseLocked ends a death at bind or on an accepted rez before the timer.
+// riseLocked restores full vitals on an automatic respawn.
 func (w *World) riseLocked(p *Player) {
+	w.endDeathLocked(p)
+	p.HP, p.Power = p.MaxHPNow(), p.MaxPowerNow()
+	p.StatsDirty = true
+}
+
+// endDeathLocked clears the death state shared by respawns and spell rezzes.
+// The caller sets HP and power according to how the player rose.
+func (w *World) endDeathLocked(p *Player) {
 	p.DiedAt = time.Time{}
 	p.deadModel, p.deadSize = 0, 0 // its own body again (Body)
 	w.pvpRiseLocked(p)             // each client that saw the player fall makes it anew
-	p.setRezVitals()
 	p.Breath = BreathFull
 	p.DrowningCounter = 0
 }

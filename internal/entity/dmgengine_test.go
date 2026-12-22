@@ -17,6 +17,7 @@ func TestShadowRNGFallbacksAndConcurrentCalls(t *testing.T) {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, sess := r.player("Hero", guard.X+1, guard.Z)
 	// npc_melee always fails after its draw (negative); player_melee draws and stands
 	writeFormulas(t, r.w, "formulas:\n  npc_melee: 'uniform() - 5'\n  player_melee: 'base + uniform()'\n  player_spell: 'normal(base, 2) + beta(2, 2)'\n")
@@ -87,6 +88,7 @@ func TestNPCMeleeFormulaBeforeMitigation(t *testing.T) {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, _ := r.player("Hero", guard.X+1, guard.Z)
 	fixDice(t)
 	swing := func() int {
@@ -302,6 +304,7 @@ func newShotRig(t *testing.T) *shotRig {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, sess := r.player("Hero", guard.X+1, guard.Z)
 	p.Class, p.Level = classRanger, 30
 	p.Gear.WeaponDamage, p.Gear.WeaponSlot, p.Gear.WeaponType, p.PrimaryType = 25, 14, 1, 1

@@ -144,7 +144,7 @@ func (w *World) mercGuardsLocked(ms *mercState, x, z, r float32) bool {
 // of its camp's spot, each once. Not camped, it is the owner's query alone.
 func (w *World) mercAroundLocked(ms *mercState, r float32) []EntityID {
 	o := ms.owner
-	ids := w.SpatialIndex.QueryRadius(o.X, o.Z, r)
+	ids := w.nearbyLocked(o.X, o.Z, r)
 	c := ms.camp
 	if !w.mercCampHoldsLocked(ms) || ms.npc.World != c.World || (c.X == o.X && c.Z == o.Z) {
 		return ids

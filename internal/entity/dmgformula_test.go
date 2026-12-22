@@ -63,6 +63,7 @@ func TestDamageFormulaReplacesPlayerMelee(t *testing.T) {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, sess := r.player("Hero", guard.X+1, guard.Z)
 	p.Class = 0 // the toy's "Warrior" profile
 	hit := func() int {

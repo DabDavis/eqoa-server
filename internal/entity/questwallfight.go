@@ -101,6 +101,23 @@ func (w *World) walledOffLocked(owner *Player, fighter, t *NPC) bool {
 	return false
 }
 
+// askWallsLocked asks each wall of the world whether the owner passes it, for
+// what wallPassedLocked remembers of him (questWallState.leaving: he stands on
+// a wall's far side, or its box is behind him), as walledOffLocked does of any
+// creature there. A look round that passes over the creatures nobody calls it
+// to (mercChooseTargetLocked) still asks once. Must be called with the lock
+// held.
+func (w *World) askWallsLocked(owner *Player, world uint8) {
+	for id, wl := range w.qwalls.walls {
+		if !wl.GroupOpens && wl.Item <= 0 {
+			continue // it remembers nothing
+		}
+		if n := w.NPCs[id]; n != nil && n.World == world && !n.Dead {
+			w.wallPassedLocked(n, owner)
+		}
+	}
+}
+
 // playerWalledOffLocked is whether a wall the player does not pass stands
 // between him and the creature, logged. Must be called with the lock held.
 func (w *World) playerWalledOffLocked(p *Player, t *NPC, what string) bool {

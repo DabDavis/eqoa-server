@@ -115,9 +115,9 @@ func relinkWorld(n int) *World {
 	for i := 0; i < n/100; i++ {
 		o := owners[rnd.Intn(len(owners))]
 		gmOwner := put("orc pawn", o.World, o.Instance, o.SpawnX+1, o.SpawnZ+1)
-		gmOwner.GMSpawn = true
+		gmOwner.GMSpawn, gmOwner.Temporary = true, true // a copy, as every GM's spawn (spawnCopyAsLocked)
 		gmPet := put("goblin pet", o.World, o.Instance, o.SpawnX+2, o.SpawnZ+1)
-		gmPet.GMSpawn = true
+		gmPet.GMSpawn, gmPet.Temporary = true, true
 		switch i % 4 {
 		case 0, 1:
 			gmPet.gmCompanionOf = gmOwner.ServerID
@@ -218,8 +218,11 @@ func TestTheRelinkPairsAsBefore(t *testing.T) {
 func TestARelinkCostsThePetsNotTheWorld(t *testing.T) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
+	defer func(v bool) { npcFindCheck = v }(npcFindCheck)
 	relinkAllocs := func(w *World) float64 {
+		npcFindCheck = true // the filing as it should be, then a relink's own cost
 		w.linkCompanionsLocked()
+		npcFindCheck = false
 		return testing.AllocsPerRun(5, func() {
 			w.companionsAt = -1 // a creature came or went
 			w.linkCompanionsLocked()

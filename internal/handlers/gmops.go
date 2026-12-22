@@ -18,12 +18,21 @@ import (
 
 // SessionOfCharacter is the in-world session playing a character (its
 // serverid), or nil.
+//
+// Whose character a session has is asked first, and of the session alone (a
+// Player's CharServerID is never changed). The rest takes the World's lock,
+// which a tick under way holds: until 2026-12-22 every session before the
+// character's was asked it all, and the quest engine asks for a session some
+// ten times a character it looks at.
 func SessionOfCharacter(gw *entity.World, sm *session.Manager, serverID uint32) *session.Session {
 	if gw == nil || sm == nil {
 		return nil
 	}
 	var found *session.Session
 	sm.ForEach(func(sess *session.Session) bool {
+		if p, _ := sess.ECSEntity().(*entity.Player); p == nil || p.CharServerID != serverID {
+			return true
+		}
 		if !sess.CharacterInWorld() {
 			return true
 		}

@@ -38,7 +38,11 @@ var wereForms = map[string]bool{
 
 // IsWereForm reports whether a spell (an effect) by this name is a were form.
 func IsWereForm(name string) bool {
-	return wereForms[strings.ToLower(strings.TrimSpace(name))]
+	name = strings.TrimSpace(name)
+	if n := len(name) - 4; n < 0 || !strings.EqualFold(name[n:], "were") && !strings.EqualFold(name[n:], "form") {
+		return false // each of them ends so: it is asked of every effect of every merc, each turn
+	}
+	return wereForms[strings.ToLower(name)]
 }
 
 // firstWereForms are the five lines' own forms, a werebeast's first: the ones

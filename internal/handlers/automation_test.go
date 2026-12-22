@@ -67,7 +67,7 @@ func TestAutomationLimits(t *testing.T) {
 
 	SendVanillaUI(first)
 	SendVanillaUI(ps2)
-	want := []byte{0xA4, 0x7E, 1, protocol.AutomationFirst | protocol.AutomationSplits, 0xFF, 0, 0, 0, 3, 0,
+	want := []byte{0xA4, 0x7E, 1, protocol.AutomationFirst | protocol.AutomationSplits, 0x3F, 0, 0, 0, 3, 0,
 		0x8A, 2, 0, 0, byte(entity.AutoAttack), 0x8B, 2, 0, 0, byte(entity.AutoSelf), 0x8C, 2, 0, 0, byte(entity.AutoGroup)}
 	if q := queued(first, protocol.OpcodeAutomation); len(q) != 1 || !bytes.Equal(q[0], want) {
 		t.Fatalf("told % x, not % x", q, want)
@@ -86,12 +86,12 @@ func TestAutomationLimits(t *testing.T) {
 		t.Fatal("told again with nothing changed")
 	}
 
-	// a GM allows its heals and its loot
-	if err := db.SetAutomationExempt(21, []string{"heals", "auto_loot"}, true, "petition 1", "a GM", time.Now()); err != nil {
+	// a GM allows its heals and its macros' repeat
+	if err := db.SetAutomationExempt(21, []string{"heals", "macro_repeat"}, true, "petition 1", "a GM", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	a.pass(nil)
-	exempt := automationAll &^ (AutomationHeals | AutomationLoot)
+	exempt := automationAll &^ (AutomationHeals | AutomationMacroRepeat)
 	if off, _ := last(first); off != exempt {
 		t.Fatalf("exempt: %#x", off)
 	}
@@ -120,7 +120,7 @@ func TestAutomationLimits(t *testing.T) {
 		t.Fatalf("learned: % x", m)
 	}
 	// taken back
-	if err := db.SetAutomationExempt(21, []string{"heals", "auto_loot"}, false, "", "a GM", time.Now()); err != nil {
+	if err := db.SetAutomationExempt(21, []string{"heals", "macro_repeat"}, false, "", "a GM", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	a.pass(nil)

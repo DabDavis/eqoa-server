@@ -994,8 +994,8 @@ type WorldConfig struct {
 	// AutomationLimits holds a client to what it may do for its player by
 	// itself (handlers/automation.go; jibrish, 2026-12-22, for Vanilla): it
 	// casts only buffs on its player alone, buffs on its pet and alchemists'
-	// recipes, takes no target, empties no corpse and neither holds nor repeats
-	// a macro; a GM exempts an account by hand (set_automation_exempt). Not
+	// recipes, and neither holds nor repeats a macro (auto target and auto loot
+	// stay); a GM exempts an account by hand (set_automation_exempt). Not
 	// VanillaUI: every other addition stays. Unset or false: as before.
 	AutomationLimits bool `yaml:"automation_limits"`
 

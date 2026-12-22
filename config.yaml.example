@@ -129,8 +129,8 @@ world:
   # What a client may do by itself (handlers/automation.go; jibrish 2026-12-22,
   # for Vanilla): true lets auto-cast use only buffs on its own player, buffs on
   # its pet and alchemists' recipes (no attacks, heals, group spells or
-  # summons), and turns off auto target, auto loot and a macro's toggle and
-  # repeat (opcode 0x7EA4). The DPS meter, quest helper, bars and the rest stay
+  # summons), and turns off a macro's toggle and repeat (opcode 0x7EA4). Auto
+  # target, auto loot, the DPS meter, quest helper, bars and the rest stay
   # (vanilla_ui is another switch). A GM exempts an account in the panel
   # (set_automation_exempt). Off unless set.
   # automation_limits: true

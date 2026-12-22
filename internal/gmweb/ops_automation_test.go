@@ -15,10 +15,10 @@ func TestAutomationExemptOps(t *testing.T) {
 			t.Errorf("%s: %s", bad, got)
 		}
 	}
-	runOp(t, f, testAdmin, "set_automation_exempt", `{"accountid":3,"features":["heals","auto_loot"],"exempt":true,"note":"petition 12"}`)
-	runOp(t, f, testAdmin, "set_automation_exempt", `{"accountid":3,"features":["auto_loot"],"exempt":false}`)
+	runOp(t, f, testAdmin, "set_automation_exempt", `{"accountid":3,"features":["heals","macro_repeat"],"exempt":true,"note":"petition 12"}`)
+	runOp(t, f, testAdmin, "set_automation_exempt", `{"accountid":3,"features":["macro_repeat"],"exempt":false}`)
 	got := runOp(t, f, testGM, "automation_exemptions", `{}`)
-	if !strings.Contains(got, `"by":"boss"`) || !strings.Contains(got, `"feature":"heals","note":"petition 12"`) || strings.Contains(got, `"feature":"auto_loot"`) || !strings.Contains(got, `"limits_on":false`) {
+	if !strings.Contains(got, `"by":"boss"`) || !strings.Contains(got, `"feature":"heals","note":"petition 12"`) || strings.Contains(got, `"feature":"macro_repeat"`) || !strings.Contains(got, `"limits_on":false`) {
 		t.Errorf("the exemptions: %s", got)
 	}
 }

@@ -1052,7 +1052,7 @@ func main() {
 	// what a client may do by itself (handlers/automation.go)
 	if cfg.World.AutomationLimits {
 		go handlers.SetAutomationLimits(db, gameWorld).Run()
-		log.Printf("Automation: limited to own and pet buffs and recipes; no auto target, auto loot, macro toggle or repeat (world.automation_limits)")
+		log.Printf("Automation: limited to own and pet buffs and recipes; no macro toggle or repeat (world.automation_limits)")
 	}
 	// [OG] characters: chosen when new, the game's own UI for their sessions,
 	// drawn "[OG] Name" (handlers/ogaccount.go, database/ogchar.go)

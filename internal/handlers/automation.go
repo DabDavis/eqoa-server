@@ -22,10 +22,10 @@ import (
 //   - casts by itself only a buff on its player alone, a buff on its pet and
 //     an alchemist's recipe, by what the spell does here (entity/automationkind.go);
 //     never an attack, a heal, a group's spell or a summoning;
-//   - takes no target and empties no corpse by itself;
 //   - runs no macro past its trigger (Press To Toggle) and repeats none (Frequency).
 //
-// Its other additions stay (world.vanilla_ui is another switch), and every
+// Its other additions stay, auto target and auto loot too (world.vanilla_ui is
+// another switch), and every
 // spell is cast by hand as ever. The client keeps the rule: an auto-cast comes
 // here as a press does (entity/afk.go), so a changed client or a program
 // outside it is not stopped.
@@ -38,8 +38,9 @@ import (
 // automationEvery.
 //
 // A vanilla from before protocol.OpcodeAutomation knows only OpcodeVanillaUI's
-// auto-cast bit, so it is sent that too: all its automation but its macros is
-// off (and the four small things that bit takes with it) until it updates.
+// auto-cast bit, so it is sent that too: all its auto-cast is off, with what else
+// that bit takes (auto target, auto loot and four small things), until it
+// updates.
 //
 // Unset (the default, Heirloom's), nothing here is sent.
 
@@ -51,18 +52,16 @@ const (
 	AutomationHeals       uint32 = 1 << 1
 	AutomationGroupSpells uint32 = 1 << 2
 	AutomationPetSummons  uint32 = 1 << 3
-	AutomationTarget      uint32 = 1 << 4
-	AutomationLoot        uint32 = 1 << 5
-	AutomationMacroToggle uint32 = 1 << 6
-	AutomationMacroRepeat uint32 = 1 << 7
+	AutomationMacroToggle uint32 = 1 << 4
+	AutomationMacroRepeat uint32 = 1 << 5
 
-	automationAll uint32 = 1<<8 - 1
+	automationAll uint32 = 1<<6 - 1
 )
 
 // automationFeatures are the features by the name a GM exempts one with.
 var automationFeatures = map[string]uint32{
 	"attacks": AutomationAttacks, "heals": AutomationHeals, "group_spells": AutomationGroupSpells,
-	"pet_summons": AutomationPetSummons, "auto_target": AutomationTarget, "auto_loot": AutomationLoot,
+	"pet_summons":  AutomationPetSummons,
 	"macro_toggle": AutomationMacroToggle, "macro_repeat": AutomationMacroRepeat,
 }
 

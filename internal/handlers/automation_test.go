@@ -15,8 +15,8 @@ import (
 )
 
 // Two characters of one account and a stranger: each vanilla is told its
-// limits and its spells' kinds, a PS2 nothing; an exemption is one
-// character's, the last to come, and reaches it in the world.
+// limits and its spells' kinds, a PS2 nothing; an exemption is every character's
+// of its account, together too, and reaches them in the world.
 func TestAutomationLimits(t *testing.T) {
 	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "auto.db"))
 	if err != nil {
@@ -99,23 +99,18 @@ func TestAutomationLimits(t *testing.T) {
 		t.Fatalf("the stranger: %#x, %d", off, n)
 	}
 
-	// a second of its characters comes in: the exemption is that one's alone
+	// a second of its characters comes in: both have it
 	second := put(4, 21, true)
 	SendVanillaUI(second)
 	if off, _ := last(second); off != exempt {
 		t.Fatalf("the second: %#x", off)
 	}
-	if off, _ := last(first); off != automationAll {
-		t.Fatalf("the first keeps it beside the second: %#x", off)
-	}
-	SendVanillaUI(first) // a zone line takes it back from no one
-	if off, _ := last(first); off != automationAll {
-		t.Fatalf("the first after a zone line: %#x", off)
-	}
-	second.SetCharacterInWorld(false)
-	a.pass(nil)
 	if off, _ := last(first); off != exempt {
-		t.Fatalf("the second left: %#x", off)
+		t.Fatalf("the first beside the second: %#x", off)
+	}
+	SendVanillaUI(first) // and after a zone line
+	if off, _ := last(first); off != exempt {
+		t.Fatalf("the first after a zone line: %#x", off)
 	}
 
 	// a spell learned goes alone, the list kept
@@ -129,7 +124,9 @@ func TestAutomationLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.pass(nil)
-	if off, _ := last(first); off != automationAll {
-		t.Fatalf("taken back: %#x", off)
+	for _, s := range []*session.Session{first, second} {
+		if off, _ := last(s); off != automationAll {
+			t.Fatalf("taken back: %#x", off)
+		}
 	}
 }

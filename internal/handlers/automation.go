@@ -32,9 +32,10 @@ import (
 //
 // A GM lets a player keep a feature by hand (table autoexempt, gmweb/ops_automation.go: a
 // player with a disability; "exempt some features for players with
-// disabilities, manually"). It holds for one of the account's characters at a
-// time, the last to come into the world, so it runs no boxed group. A change
-// reaches a player in the world within automationEvery.
+// disabilities, manually"). It is the whole account's: every character of it,
+// several in the world together too (jibrish, 2026-12-22: "even if they use
+// multiple characters"). A change reaches a player in the world within
+// automationEvery.
 //
 // A vanilla from before protocol.OpcodeAutomation knows only OpcodeVanillaUI's
 // auto-cast bit, so it is sent that too: all its automation but its macros is
@@ -94,8 +95,6 @@ type Automation struct {
 	gw    *entity.World
 
 	mu     sync.Mutex
-	came   map[*session.Session]uint64 // the order the sessions came in
-	last   uint64
 	told   map[*session.Session]automationTold
 	kinds  map[int]entity.AutoKind
 	kindAt time.Time
@@ -109,7 +108,7 @@ func SetAutomationLimits(db *database.SQLiteDB, gw *entity.World) *Automation {
 		return nil
 	}
 	a := &Automation{db: db, store: database.NewSpellbookStore(db), gw: gw,
-		came: map[*session.Session]uint64{}, told: map[*session.Session]automationTold{}, kinds: map[int]entity.AutoKind{}}
+		told: map[*session.Session]automationTold{}, kinds: map[int]entity.AutoKind{}}
 	automationLimits.Store(a)
 	return a
 }
@@ -154,33 +153,19 @@ func (a *Automation) pass(again *session.Session) {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for s := range a.came {
+	for s := range a.told {
 		if _, ok := in[s]; !ok {
-			delete(a.came, s)
 			delete(a.told, s)
 		}
 	}
 	if again != nil {
 		delete(a.told, again)
 	}
-	holder := map[int]*session.Session{} // by account, the last to come
-	for s := range in {
-		if a.came[s] == 0 {
-			a.last++
-			a.came[s] = a.last
-		}
-		if h := holder[s.AccountID()]; h == nil || a.came[s] > a.came[h] {
-			holder[s.AccountID()] = s
-		}
-	}
 	for s, char := range in {
 		if !s.BugReports() {
 			continue // a PS2, or not answered yet
 		}
-		want := automationTold{off: automationAll, char: char}
-		if holder[s.AccountID()] == s {
-			want.off &^= exempt[s.AccountID()]
-		}
+		want := automationTold{off: automationAll &^ exempt[s.AccountID()], char: char}
 		if was, ok := a.told[s]; ok && was == want {
 			continue
 		}

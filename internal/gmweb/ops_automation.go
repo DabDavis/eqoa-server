@@ -36,7 +36,7 @@ func (s *Server) registerAutomationOps() {
 	s.addOp(&Op{
 		Name: "set_automation_exempt", Title: "Exempt a player from the automation limits", Scope: scopeAdmin,
 		Description: "Let an account keep features the server's automation limits turn off (a player with a disability), or take them back. " +
-			"Features: " + features + ". A group heal is in group_spells. It holds for one of the account's characters at a time, the last to enter the world, " +
+			"Features: " + features + ". A group heal is in group_spells. It holds for every character of the account, several online together too, " +
 			"reaches a player already in within a few seconds, and outlives a wipe. Give only what the player needs, and put no medical details in the note.",
 		Input: obj(map[string]any{
 			"accountid": integer("the account"),

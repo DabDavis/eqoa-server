@@ -91,18 +91,15 @@ func groupFarID(id EntityID) uint32 { return 0x7F000000 | uint32(id) }
 
 // sessionOfLocked finds a player's session. Must be called with lock held.
 func (w *World) sessionOfLocked(p *Player) *session.Session {
-	var found *session.Session
-	if w.SessionManager == nil || p == nil {
+	if p == nil {
 		return nil
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	for _, s := range w.SessionManager.OfEntity(uint32(p.ServerID)) {
 		if w.sessionPlayerLocked(s) == p {
-			found = s
-			return false
+			return s
 		}
-		return true
-	})
-	return found
+	}
+	return nil
 }
 
 // idSeenByLocked is the id the receiver knows a member by.

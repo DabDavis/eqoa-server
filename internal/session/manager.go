@@ -12,7 +12,8 @@ import (
 
 // Manager manages all active sessions.
 type Manager struct {
-	sessions sync.Map // map[SessionKey]*Session
+	sessions filed // map[SessionKey]*Session
+	idx      index // by player and address (index.go)
 
 	// Instance ID generator
 	nextInstanceID uint32
@@ -119,15 +120,9 @@ func (m *Manager) GetOrCreateSession(addr *net.UDPAddr, packet interface{}) *Ses
 	// This handles game server packets that come without instance ID initially
 	if instanceID == 0 {
 		var existingSession *Session
-		addrStr := addr.String()
-		m.sessions.Range(func(key, value interface{}) bool {
-			k := key.(SessionKey)
-			if k.Addr == addrStr {
-				existingSession = value.(*Session)
-				return false // Found one, stop iterating
-			}
-			return true
-		})
+		if at := m.atAddr(addr.String()); len(at) > 0 {
+			existingSession = at[0]
+		}
 		if existingSession != nil {
 			if debuglog.Packets() {
 				log.Printf("GetOrCreateSession: instanceID=0, found existing session with instance=0x%X",
@@ -170,17 +165,12 @@ func (m *Manager) GetOrCreateSession(addr *net.UDPAddr, packet interface{}) *Ses
 	if sa, ok := packet.(softwareAddressed); !ok || sa.NamesSoftwareEndpoint() {
 		addrStr := addr.String()
 		var masterSess *Session
-		m.sessions.Range(func(k, v interface{}) bool {
-			sk := k.(SessionKey)
-			if sk.Addr == addrStr {
-				s := v.(*Session)
-				if s.DidServerInitiate() {
-					masterSess = s
-					return false
-				}
+		for _, at := range m.atAddr(addrStr) {
+			if at.DidServerInitiate() {
+				masterSess = at
+				break
 			}
-			return true
-		})
+		}
 		if masterSess != nil {
 			log.Printf("GetOrCreateSession: routing client instance 0x%X to master session (server instance 0x%X) for %s",
 				instanceID, masterSess.InstanceID(), addrStr)

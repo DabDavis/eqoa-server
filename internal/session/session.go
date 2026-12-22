@@ -2009,6 +2009,7 @@ func (s *Session) SetECSEntity(entity interface{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ecsEntity = entity
+	indexChanges.Add(1) // after the write (index.go)
 }
 
 // ECSEntity returns the stored ECS entity reference.

@@ -4,6 +4,14 @@ import (
 	"time"
 )
 
+// SessionKeys is what its session is found by (session.Keyed).
+func (p *Player) SessionKeys() (entityID, charID uint32, ok bool) {
+	if p == nil {
+		return 0, 0, false
+	}
+	return uint32(p.ServerID), p.CharServerID, true
+}
+
 // Player is a flat struct containing all player fields.
 // Replaces 15+ ECS components with direct field access.
 type Player struct {

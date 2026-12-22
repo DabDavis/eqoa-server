@@ -28,25 +28,23 @@ func SessionOfCharacter(gw *entity.World, sm *session.Manager, serverID uint32) 
 	if gw == nil || sm == nil {
 		return nil
 	}
-	var found *session.Session
-	sm.ForEach(func(sess *session.Session) bool {
+	for _, sess := range sm.OfCharacter(serverID) {
 		if p, _ := sess.ECSEntity().(*entity.Player); p == nil || p.CharServerID != serverID {
-			return true
+			continue
 		}
 		if !sess.CharacterInWorld() {
-			return true
+			continue
 		}
 		if _, replaced := sess.ReplacedFor(); replaced || sess.PendingTermination() {
-			return true
+			continue
 		}
 		p := gw.SessionPlayer(sess)
 		if p == nil || p.CharServerID != serverID || !gw.IsLivePlayer(p) {
-			return true
+			continue
 		}
-		found = sess
-		return false
-	})
-	return found
+		return sess
+	}
+	return nil
 }
 
 // GMLine sends one line to a player's chat window in the colour given, as a

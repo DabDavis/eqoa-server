@@ -1220,16 +1220,12 @@ func (w *World) FindSessionByEntityID(id EntityID) *session.Session {
 // findSessionByEntityIDLocked finds the session for a given entity ID.
 // Must be called with lock held.
 func (w *World) findSessionByEntityIDLocked(id EntityID) *session.Session {
-	var found *session.Session
-	w.SessionManager.ForEach(func(s *session.Session) bool {
-		p := w.sessionPlayerLocked(s)
-		if p != nil && p.ServerID == id && s.CharacterInWorld() {
-			found = s
-			return false
+	for _, s := range w.SessionManager.OfEntity(uint32(id)) {
+		if p := w.sessionPlayerLocked(s); p != nil && p.ServerID == id && s.CharacterInWorld() {
+			return s
 		}
-		return true
-	})
-	return found
+	}
+	return nil
 }
 
 // --- Combat helpers (must be called with lock held) ---

@@ -9,10 +9,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -91,7 +94,16 @@ const (
 	rehabWorn        = "Take off %s first: what a path gave goes back with it."
 	rehabDone        = "It is done."
 	rehabAskChange   = "Shall I make the change?"
+	rehabAskPaid     = "It costs %s. Shall I make the change?"
+	rehabPathPoor    = "Changing a path costs %s, and you carry %s."
 )
+
+// pathPrice is what an ordinary path changed costs (world.path_switch_tunar;
+// a GM, 2026-12-19: "Path switching allowed, 250k tunar a pop"); 0, free.
+var pathPrice atomic.Int64
+
+// SetPathSwitchPrice sets it (the server's start).
+func SetPathSwitchPrice(tunar int) { pathPrice.Store(int64(max(0, tunar))) }
 
 // The menus' answers, and what a confirmation does.
 const (
@@ -133,6 +145,7 @@ type rehabBox struct {
 	what    int        // a confirmation: what it does
 	terms   rehabTerms // and on what terms it was asked
 	swap    *pathSwap  // a path's change, as it was asked
+	price   int        // and what it costs
 	slot    int        // a template's slot (rehabtemplates.go)
 	tpl     string     // and what saving or using it does, as it was asked
 	// a level 60 epic's ability's swap (rehabepic.go), as it was asked, and on
@@ -941,9 +954,17 @@ func (r *Rehab) askSwap(sess *session.Session, p *entity.Player, speaker string,
 		r.say(sess, speaker, fmt.Sprintf(questPackFull, u.short))
 		return
 	}
+	price, question := int(pathPrice.Load()), rehabAskChange
+	if price > 0 {
+		if p.Tunar < price {
+			r.say(sess, speaker, fmt.Sprintf(rehabPathPoor, tunarText(price), tunarText(p.Tunar)))
+			return
+		}
+		question = fmt.Sprintf(rehabAskPaid, tunarText(price))
+	}
 	r.say(sess, speaker, r.swapLines(u)...)
-	r.ask(sess, p, &rehabBox{speaker: speaker, stage: rehabStageConfirm, what: rehabPath, swap: u},
-		rehabAskChange, []string{rehabChangeYes, rehabNotNow})
+	r.ask(sess, p, &rehabBox{speaker: speaker, stage: rehabStageConfirm, what: rehabPath, swap: u, price: price},
+		question, []string{rehabChangeYes, rehabNotNow})
 }
 
 // doSwap carries out a change asked and agreed, on the spot: planned again
@@ -968,8 +989,8 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	case u.short != "":
 		r.say(sess, b.speaker, fmt.Sprintf(questPackFull, u.short))
 		return
-	case u.pick.option != b.swap.pick.option:
-		r.askSwap(sess, p, b.speaker, u.pick, u.to) // the pick moved: asked again
+	case u.pick.option != b.swap.pick.option, b.price != int(pathPrice.Load()):
+		r.askSwap(sess, p, b.speaker, u.pick, u.to) // the pick or the price moved: asked again
 		return
 	}
 	if len(u.give) > 0 || slices.ContainsFunc(u.takes, func(t database.PathSwapTake) bool {
@@ -990,6 +1011,16 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	before := u.pick.pq.row
 	swap := database.PathRewardSwap{Before: before, Picks: database.WithPick(before.Picks, u.pick.step, u.to),
 		Out: abilityIDs(u.out), In: abilityIDs(u.in), Order: displayRun(u.stays, len(u.in)), Takes: u.takes, Gives: gifts}
+	if b.price > 0 {
+		// out of the purse first, under the World's lock, so nothing else
+		// spends it; given back when the change is not made (doEpic's way)
+		var ok bool
+		if swap.Purse, ok = r.gw.TakeTunar(p.CharServerID, b.price); !ok {
+			r.say(sess, b.speaker, fmt.Sprintf(rehabPathPoor, tunarText(b.price), tunarText(p.Tunar)))
+			return
+		}
+		swap.Paid = b.price
+	}
 	qe := r.quests()
 	var itemIDs []int
 	err := qe.changePick(p.CharServerID, before.QuestID, before.Picks, swap.Picks, func() error {
@@ -1019,6 +1050,13 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	})
 	if err != nil {
 		log.Printf("Rehab: %s's path swap did not commit: %v", p.Name, err)
+		if swap.Paid > 0 {
+			if purse, ok := r.gw.TakeTunar(p.CharServerID, -swap.Paid); ok {
+				r.keepPurse(sess, p, purse)
+			} else {
+				log.Printf("Rehab: %s left before %d tunar was given back", p.Name, swap.Paid)
+			}
+		}
 		switch {
 		case no != "":
 			r.say(sess, b.speaker, no)
@@ -1028,6 +1066,14 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 			r.say(sess, b.speaker, rehabTrouble)
 		}
 		return
+	}
+	cost := "free"
+	if swap.Paid > 0 {
+		cost = tunarText(swap.Paid)
+		economy.Spent(economy.PathSwitch, p.CharServerID, p.Name, swap.Paid)
+		if sess != nil {
+			queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(swap.Purse))
+		}
 	}
 	r.showPathItems(sess, p.CharServerID, u.takes, gifts, itemIDs, patterns)
 	later, ended := r.showRewardBookSwap(sess, p.CharServerID, swap.Out, swap.In, u.outRows, u.stays)
@@ -1050,9 +1096,9 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	if len(what) > 0 {
 		r.say(sess, "", strings.Join(what, " "))
 	}
-	log.Printf("Rehab: %s changed %q step %d from %q to %q (out %v, in %v, back %v, given %v, missing %v, inferred %v), free",
+	log.Printf("Rehab: %s changed %q step %d from %q to %q (out %v, in %v, back %v, given %v, missing %v, inferred %v), %s",
 		p.Name, u.pick.pq.quest.Name, u.pick.step, opts[u.pick.option].Answer, opts[u.to].Answer, spellNames(u.out), spellNames(u.in),
-		u.back, u.give, u.missing, u.pick.inferred)
+		u.back, u.give, u.missing, u.pick.inferred, cost)
 }
 
 // --- the counts and the items ---

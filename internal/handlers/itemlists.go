@@ -55,6 +55,8 @@ func listCaps(sess *session.Session) (pack, bank int) {
 		return pack, bank
 	}
 	most, mostBank := entity.ItemListsMostFor(sess.OG()) // an [OG] character's its own (entity/itemslots.go)
+	boughtPack, boughtBank := boughtSlots(sess)          // slotupgrade.go
+	most, mostBank = min(most+boughtPack, entity.MaxItemSlots), min(mostBank+boughtBank, entity.MaxItemSlots)
 	if a, b := sess.ItemLists(); a > 0 || b > 0 {
 		pack = max(entity.ClientItemSlots, min(a, most))
 		bank = max(entity.ClientItemSlots, min(b, mostBank))

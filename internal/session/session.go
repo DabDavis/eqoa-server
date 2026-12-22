@@ -236,7 +236,9 @@ type Session struct {
 	// PS2), which holds CLIENT's 40. itemListsOffered: the offer went out, once
 	// a session as the capes'.
 	itemListsPack, itemListsBank int
-	itemListsOffered             bool
+	// boughtPack and boughtBank are SetBoughtSlots'
+	boughtPack, boughtBank int
+	itemListsOffered       bool
 	// raceOptionsOffered: the race options' offer went out
 	// (protocol.OpcodeRaceOptions, handlers/raceoptions.go), once a session.
 	// raceLooks: the client answered it, so it is sent each race's options
@@ -528,6 +530,21 @@ func (s *Session) BugReports() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.bugReports
+}
+
+// SetBoughtSlots is the pack and bank records the session's character has
+// bought past the server's (handlers/slotupgrade.go), read as it is chosen.
+func (s *Session) SetBoughtSlots(pack, bank int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.boughtPack, s.boughtBank = pack, bank
+}
+
+// BoughtSlots is what SetBoughtSlots set.
+func (s *Session) BoughtSlots() (pack, bank int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.boughtPack, s.boughtBank
 }
 
 // SetOG marks the session's character as an [OG] one where world.og_accounts is

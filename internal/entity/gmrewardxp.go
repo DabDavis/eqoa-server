@@ -71,13 +71,18 @@ func (w *World) GiveRewardXP(sess *session.Session, gm string, now time.Time) (n
 // Glorious Experience sets the total while its timer runs. A form that stops experience
 // (xpforms.go) makes it 0, its tag the effect's name. Must be called with the lock held.
 func (w *World) xpPctLocked(p *Player) (int, string) {
+	return w.xpPctOfBoonLocked(p, w.boonPctLocked(p))
+}
+
+// xpPctOfBoonLocked is xpPctLocked with the towns' boon worth boon percent (100: left out).
+func (w *World) xpPctOfBoonLocked(p *Player, boon int) (int, string) {
 	if name := noXPOf(p); name != "" {
 		return 0, name
 	}
 	if p.hasEffect(gloriousXPEffectID) {
 		return 1500, "glorious experience x15"
 	}
-	pct := w.boonPctLocked(p)
+	pct := boon
 	tag := ""
 	if pct != 100 {
 		tag = boonTag(pct)

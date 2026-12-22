@@ -20,8 +20,8 @@ var rebuilt = []string{"characters", "charlook"}
 var cleared = []string{
 	// the account's own play: its shared bank, its holders, its rank and its own spells
 	"accountbank", "accountbank_holders", "accountheirloom", "spellowners",
-	// duels, auctions and their notices
-	"arena_duel_results", "duel_stakes", "auction_lots", "auction_bids", "auction_shares", "auction_notices",
+	// duels, auctions and their notices, who was over a boxing rule
+	"arena_duel_results", "boxlog", "duel_stakes", "auction_lots", "auction_bids", "auction_shares", "auction_notices",
 	// the character's state, progress and belongings
 	"charaura", "charbestiary", "charbind", "charbonustp", "charbuffs", "charbuyback", "charcms",
 	"charcoaches", "charcraftskills", "chardyes", "charfactions", "chargmnoaggro", "chargroupinvites",
@@ -31,7 +31,7 @@ var cleared = []string{
 	"charmercsets", "charmercstock", "charmercteam", "charmercteammerc", "charplayed", "charprefarm",
 	"charquestpointers", "charquestresume", "charquests", "charquesttrials", "charrecipes", "charrecord",
 	"charrelive", "charresets", "charrez", "charsafemode", "charvampire", "charvitals", "charwelcome",
-	"cmtaken", "gearsets", "hotkeys", "quickslots", "weaponhotbar", "spells", "spells_were_removed",
+	"charslots", "cmtaken", "gearsets", "hotkeys", "quickslots", "weaponhotbar", "spells", "spells_were_removed",
 	"potioncooldowns", "rehabtemplates", "seasongifts", "seasonplay", "icetomb_relic", "itemowner",
 	// item copies' own state (every copy goes with the inventories)
 	"norentclock", "instanceaura",
@@ -41,6 +41,10 @@ var cleared = []string{
 	// the economy's counts of the old characters' money
 	"tunar_ledger", "tunar_ledger_chars", "tunar_wealth",
 }
+
+// spared are the rows of a cleared table that are the world's: the house's
+// standing auction lots (database/auction_perpetual.go), no character's.
+var spared = map[string]string{"auction_lots": "perpetual = 1"}
 
 // kept are the tables that name a character, player or account but are the
 // accounts, the GMs' tools or the record of what happened: left as they are.
@@ -52,7 +56,7 @@ var kept = []string{
 	"email_tokens", "pwresets", "chatmutes", "memoryboard", "wikicodes",
 	"petitions", "petitionadopted", "chartransfers", "campfix_reports", "chatfilterhits", "petnamelog",
 	"testersuggestions", "mapmark_suggestions", "spellfx_suggestions",
-	"gmcamps", "gmmarks", "gmportals", "subgm_moves", "workboard", "workboard_overview",
+	"boxexempt", "gmcamps", "gmmarks", "gmportals", "subgm_moves", "workboard", "workboard_overview",
 	"og_char_migration", "og_char_migrated",
 	// world tables a column of which only looks like a player's
 	"balancelevel", "itemeffect", "npccharm", "npcpets", "npctours", "gmboard", "gmboard_read",

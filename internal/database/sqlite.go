@@ -1089,6 +1089,15 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureHardcore(); err != nil { // hardcore.go: [HC] Hardcore characters and their falls
 		return err
 	}
+	if err := db.ensureCharSlots(); err != nil { // charslots.go
+		return err
+	}
+	if err := db.ensureBoxing(); err != nil { // boxing.go
+		return err
+	}
+	if err := db.ensureRaidStages(); err != nil { // raidstages.go
+		return err
+	}
 	if err := db.ensureNPCHidden(); err != nil { // npchidden.go: the rows a GM's /delete hid (the owner, 2026-11-28)
 		return err
 	}
@@ -1467,6 +1476,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	}
 	// nor be a vampire (vampire.go)
 	if _, err := s.db.Exec(`DELETE FROM charvampire WHERE serverid = ?`, serverID); err != nil {
+		return err
+	}
+	// nor the slots it bought (charslots.go)
+	if _, err := s.db.Exec(`DELETE FROM charslots WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
 	// nor have a mercenary hired (mercs.go)

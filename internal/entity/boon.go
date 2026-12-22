@@ -193,6 +193,14 @@ func (w *World) boonPctLocked(p *Player) int {
 	return 100
 }
 
+// SetBoonTradeskills is whether the towns' boon multiplies a tradeskill's XP
+// too (world.boon_tradeskills), as it does unless told not to.
+func (w *World) SetBoonTradeskills(on bool) {
+	w.mu.Lock()
+	w.boonNoCrafts = !on
+	w.mu.Unlock()
+}
+
 // SetBoon sets what the towns' boon gives (world.boon_*, the GM panel's
 // settings): the percent counts at once for every boon on, the time for the
 // boons given after. A percent under 100 is 100 (no boon takes experience

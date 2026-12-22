@@ -69,6 +69,8 @@ type Kept struct {
 	ItemListsPack      int    `json:"item_lists_pack,omitempty"`
 	ItemListsBank      int    `json:"item_lists_bank,omitempty"`
 	ItemListsOffered   bool   `json:"item_lists_offered,omitempty"`
+	BoughtPack         int    `json:"bought_pack,omitempty"`
+	BoughtBank         int    `json:"bought_bank,omitempty"`
 	RaceOptionsOffered bool   `json:"race_options_offered,omitempty"`
 	RaceLooks          bool   `json:"race_looks,omitempty"`
 	RaceSkins          bool   `json:"race_skins,omitempty"`
@@ -265,6 +267,8 @@ func (s *Session) Keep() Kept {
 		ItemListsPack:      s.itemListsPack,
 		ItemListsBank:      s.itemListsBank,
 		ItemListsOffered:   s.itemListsOffered,
+		BoughtPack:         s.boughtPack,
+		BoughtBank:         s.boughtBank,
 		RaceOptionsOffered: s.raceOptionsOffered,
 		RaceLooks:          s.raceLooks,
 		RaceSkins:          s.raceSkins,
@@ -457,6 +461,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 		s.petDyesLayout = 1 // a kept file from before the layout
 	}
 	s.itemListsPack, s.itemListsBank, s.itemListsOffered = k.ItemListsPack, k.ItemListsBank, k.ItemListsOffered
+	s.boughtPack, s.boughtBank = k.BoughtPack, k.BoughtBank
 	// the client keeps its lists; a data step in the hold may have changed the
 	// looks, so the next refresh sends them again (handlers/keep.go)
 	s.raceOptionsOffered, s.raceLooks, s.raceCatalogueSent, s.raceLooksSent = k.RaceOptionsOffered, k.RaceLooks, k.RaceCatalogueSent, ""

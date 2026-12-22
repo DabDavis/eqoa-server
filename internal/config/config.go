@@ -484,6 +484,14 @@ type WorldConfig struct {
 	// server runs.
 	BoonXPPct    *int          `yaml:"boon_xp_pct"`
 	BoonDuration time.Duration `yaml:"boon_duration"`
+	// BoonTradeskills is whether the boon multiplies a tradeskill's XP too
+	// (unset: true). The other bonuses count for crafting either way.
+	BoonTradeskills *bool `yaml:"boon_tradeskills"`
+
+	// PathSwitchTunar is what a rehabilitator takes for an ordinary path
+	// changed (handlers/rehab.go); unset or 0, free. A change refused or not
+	// saved takes nothing.
+	PathSwitchTunar int `yaml:"path_switch_tunar"`
 
 	// PlayerTauntAddPct is the server's taunt rule (entity/tauntadd.go): 0 or
 	// unset, taunts raise their taunter to the top of the hate and hold the
@@ -645,6 +653,14 @@ type WorldConfig struct {
 	// (charinventory locations 2 and 3) until a client that holds them logs in.
 	PackSlots int `yaml:"pack_slots"`
 	BankSlots int `yaml:"bank_slots"`
+
+	// SlotUpgradePrices sells a character more pack and bank records for tunar
+	// (Gardabrish, handlers/slotupgrade.go): SlotUpgradeSize records an upgrade
+	// (unset: 5), the first at the first price, the next at the next, as many
+	// of each list as there are prices. Unset: none sold. Not together with a
+	// grandfathered list.
+	SlotUpgradeSize   int   `yaml:"slot_upgrade_size"`
+	SlotUpgradePrices []int `yaml:"slot_upgrade_prices"`
 
 	// GrandfatherPackSlots and GrandfatherBankSlots keep what characters hold
 	// when pack_slots or bank_slots comes down (the server owner, 2026-11-18,
@@ -1305,6 +1321,10 @@ type AuthConfig struct {
 	// through the web relay at once (0: no limit). A native client is not
 	// counted. It needs relay_lookup, which says relayed players are named.
 	BrowserCharacters int `yaml:"browser_characters"`
+
+	// AccountCharacters is the most of an account's characters in the game at
+	// once, whatever their clients (0: no limit; handlers/browserlimit.go).
+	AccountCharacters int `yaml:"account_characters"`
 
 	// SharedDB is another shard's database, whose accountinfo is the accounts
 	// of this one too (database.AccountMirror): this server's own table is a

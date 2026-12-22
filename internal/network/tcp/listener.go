@@ -389,6 +389,23 @@ func (s *AuthServer) SetBrowserLimit(most int, live func(accountID int, from fun
 	s.browserMost, s.browserLive = most, live
 }
 
+// PlayerIP is the address of the player behind a game source: the page's own
+// for one of the web relay's (SetRelay). nil where it cannot be told, and for
+// an address many players may share (the login limit's exempt ones).
+func (s *AuthServer) PlayerIP(a *net.UDPAddr) net.IP {
+	if a == nil {
+		return nil
+	}
+	ip := a.IP
+	if s.clientIP != nil {
+		ip = s.clientIP(a.Network(), a.IP, a.Port)
+	}
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || s.exemptIP(ip) || inPrefixes(ip, s.limitExempt) {
+		return nil
+	}
+	return ip
+}
+
 // Relayed reports whether a source is the web relay's.
 func (s *AuthServer) Relayed(ip net.IP) bool {
 	for _, a := range s.relays {

@@ -23,6 +23,9 @@ type PathRewardSwap struct {
 	Order  int
 	Takes  []PathSwapTake
 	Gives  []PathSwapGive
+	// Paid is what the switch cost, and Purse the carried tunar once it was
+	// taken, saved with the rest; Paid 0: free, the purse left alone.
+	Paid, Purse int
 }
 
 // SwapPathReward exchanges the book and inventory rewards, saves the choice
@@ -92,6 +95,14 @@ func (s *InventoryStore) SwapPathReward(x PathRewardSwap, at time.Time) ([]int, 
 	}
 	if err := swapRewardSpellRows(one, row.ServerID, x.Out, x.In, x.Order); err != nil {
 		return nil, err
+	}
+	if x.Paid > 0 {
+		if x.Purse < 0 {
+			return nil, fmt.Errorf("the purse: %d", x.Purse)
+		}
+		if err := one("the purse", `UPDATE characters SET tunar = ? WHERE serverid = ?`, x.Purse, row.ServerID); err != nil {
+			return nil, err
+		}
 	}
 	if err := one("path respec count", `INSERT INTO charresets (serverid,kind,used,updated) VALUES (?,?,1,?)
 		ON CONFLICT (serverid,kind) DO UPDATE SET used=used+1,updated=excluded.updated`, row.ServerID, ResetPath, stamp); err != nil {

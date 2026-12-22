@@ -55,6 +55,7 @@ var boxMarks = map[string]uint32{
 	"tokenShopBoxMark":   tokenShopBoxMark,
 	"raidPortalBoxMark":  raidPortalBoxMark,
 	"gemSetterBoxMark":   gemSetterBoxMark,
+	"slotBoxMark":        slotBoxMark,
 	"hotZoneBoxMark":     hotZoneBoxMark, // hotzones.go
 	"keeperBoxMark":      keeperBoxMark,  // keeper.go
 	"reliveBoxMark":      reliveBoxMark,  // relive.go

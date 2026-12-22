@@ -24,6 +24,13 @@ const MaxItemSlots = 255
 
 var packSlots, bankSlots atomic.Int32
 
+// soldSlots is the most records a character can buy past each list's own
+// (handlers/slotupgrade.go); 0 none.
+var soldSlots atomic.Int32
+
+// SetItemSlotsSold sets it: at the start, from config.
+func SetItemSlotsSold(n int) { soldSlots.Store(int32(max(0, min(n, MaxItemSlots)))) }
+
 func init() { SetItemSlots(ClientItemSlots, ClientItemSlots) }
 
 // ClampItemSlots is n as a list's size: ClientItemSlots for 0 or less, never
@@ -88,7 +95,11 @@ func ItemSlotsGrandfathered() (pack, bank int) { return ItemSlotsGrandfatheredFo
 
 // ItemListsMost is the most records a client is offered of each list: the
 // grandfathered size where there is one, else ItemSlots.
-func ItemListsMost() (pack, bank int) { return ItemListsMostFor(false) }
+func ItemListsMost() (pack, bank int) {
+	pack, bank = ItemListsMostFor(false)
+	sold := int(soldSlots.Load()) // and the most a character can buy
+	return min(pack+sold, MaxItemSlots), min(bank+sold, MaxItemSlots)
+}
 
 // [OG] characters' lists (world.og_pack_slots, world.og_bank_slots; the server
 // owner, 2026-11-18, of Vanilla Test: "lets make 100 inventory space in bank and

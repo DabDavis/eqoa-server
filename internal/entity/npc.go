@@ -209,6 +209,8 @@ type NPC struct {
 	Threats map[EntityID]int64
 	// damageBy is the damage each player made on it this life, its pets' and mercs' counted to it (killcredit.go)
 	damageBy map[EntityID]int64
+	// petDamage is what of it pets and mercs made (attend.go)
+	petDamage int64
 	// Zaoran Plateau rewards require one direct player action by the winning group.
 	zaoranGroups    map[int64]bool
 	zaoranResetAt   time.Time

@@ -2,6 +2,7 @@ package entity
 
 import (
 	"log"
+	"time"
 
 	"github.com/eqoa/server/internal/session"
 )
@@ -185,6 +186,7 @@ func (w *World) awardKillXPLocked(killerSess *session.Session, killer *Player, n
 		levels[i] = m.Level
 	}
 	raid := w.inRaidLocked(killer)
+	paid := map[*Player]int{}
 	for _, m := range sharers {
 		xp := groupExp(npc.Level, m.Level, levels)
 		if raid {
@@ -203,8 +205,10 @@ func (w *World) awardKillXPLocked(killerSess *session.Session, killer *Player, n
 			w.sendChatToSession(sess, zeroXPLine)
 			continue
 		}
+		paid[m] = xp
 		w.killMarksLocked(sess, m, npc, xp) // an Heirloom Mark's roll, on the experience before any boon (marks.go)
 		w.awardXP(sess, m, xp)
 		w.heroesCreditLocked(sess, m, npc) // heroes.go: a kill that gives experience, the Testing Heroes'
 	}
+	w.countAFKKillLocked(npc, paid, time.Now()) // attend.go
 }

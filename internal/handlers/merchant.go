@@ -112,6 +112,9 @@ type NPCWindowHandler struct {
 	// guardsKill is the World's GuardsKill: a corpse the town guards made
 	// is no one's to loot (entity/guards.go)
 	guardsKill func(entity.EntityID) bool
+	// afkLoot is the World's AFKLootRefused: no corpse opens for a player not
+	// there (entity/attend.go)
+	afkLoot func(p *entity.Player, id entity.EntityID, died, now time.Time) (line string, refused bool)
 	// duelLoot is the World's ChallengeLooter: a Metal Moogie's corpse is his
 	// challenger's alone to loot (entity/metalmoogie.go)
 	duelLoot func(*session.Session, *entity.NPC) (duel, mine bool, line string)
@@ -202,6 +205,7 @@ func (h *NPCWindowHandler) SetGameWorld(gw *entity.World) {
 	h.clearCorpse = gw.ClearCorpse
 	h.refreshCorpse = gw.RefreshCorpse
 	h.guardsKill = gw.GuardsKill
+	h.afkLoot = gw.AFKLootRefused
 	h.duelLoot = gw.ChallengeLooter // a Metal Moogie's corpse is his challenger's (entity/metalmoogie.go)
 	h.lootSeed = gw.NPCLootSeed     // loot determined at the spawn (entity/spawnloot.go)
 	h.spawnLoot = gw.SpawnLootOf    // and rolled at it where its look shows it (entity/spawnlook.go)

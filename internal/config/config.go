@@ -1004,6 +1004,14 @@ type WorldConfig struct {
 	// VanillaUI: every other addition stays. Unset or false: as before.
 	AutomationLimits bool `yaml:"automation_limits"`
 
+	// AFKMinutes is how long a player goes with no walk and no new chat line
+	// before what it earns is counted as unattended (entity/attend.go; the GM
+	// panel's afk_xp): unset 10, 0 never. AFKLootBlock keeps corpses closed to
+	// it until it walks or speaks: unset or false, only counted. Each server's
+	// own; an admin changes them while the server runs (update_settings).
+	AFKMinutes   *int `yaml:"afk_minutes"`
+	AFKLootBlock bool `yaml:"afk_loot_block"`
+
 	// OGAccounts turns [OG] characters on (handlers/ogaccount.go; the owner,
 	// 2026-11-18, for the Vanilla Test server: "[OG] tag shows players you
 	// opt-out of the QoL changes to EQOA and only use the most basic upgrades

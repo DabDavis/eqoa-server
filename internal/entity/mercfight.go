@@ -468,8 +468,8 @@ func (w *World) mercHitTookAsLocked(ms *mercState, t *NPC, n int, kind numberKin
 		w.dummyEngagedLocked(t, m.ServerID, n, now)
 		return false, n
 	}
-	n = w.npcTakesAsLocked(t, n, now, class)    // nothing while held at 1 (deathhold.go)
-	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the hirer's
+	n = w.npcTakesAsLocked(t, n, now, class)       // nothing while held at 1 (deathhold.go)
+	w.tallyPetDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the hirer's
 	t.HP = max(t.HP-n, 0)
 	tell()
 	w.updateAggro(t, m.ServerID, n)

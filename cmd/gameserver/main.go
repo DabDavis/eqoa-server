@@ -499,6 +499,16 @@ func main() {
 	log.Printf("Creatures' melee on players: mitigation %s (k1000.go)", entity.NPCMeleeMitigation())
 	log.Printf("Creatures' melee on players: AC shelf %d%%, AGI effectiveness %d%% (acagi.go), variance %d%% either way (meleevary.go)",
 		entity.NPCACShelfPct(), entity.NPCAgiEffPct(), entity.NPCMeleeVariancePct())
+	afkRule := entity.AFKRule{Minutes: entity.DefaultAFKMinutes, BlockLoot: cfg.World.AFKLootBlock}
+	if n := cfg.World.AFKMinutes; n != nil {
+		afkRule.Minutes = *n
+	}
+	if err := gameWorld.SetAFKRule(afkRule); err != nil {
+		log.Printf("world.afk_minutes: %v; %d kept", err, entity.DefaultAFKMinutes)
+		afkRule.Minutes = entity.DefaultAFKMinutes
+		gameWorld.SetAFKRule(afkRule)
+	}
+	log.Printf("Unattended players: after %d minutes, their corpses kept closed %v (attend.go)", afkRule.Minutes, afkRule.BlockLoot)
 	log.Printf("Boon: %s", gameWorld.Boon())
 	log.Printf("Creatures: %s", gameWorld.AggroSummary())
 	// Nothing may attack a new character on sight where it first stands
@@ -1262,6 +1272,7 @@ func main() {
 	// who plays several characters, and a GM's rules on it (handlers/boxing.go)
 	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
 	go boxing.Run()
+	go handlers.NewAFKXP(db, gameWorld).Run() // who earns with nobody there (entity/attend.go)
 	log.Printf("Auth: at most %d failed logins an account and %d an address every %v (addresses %v not counted)",
 		auth.FailsPerName, auth.FailsPerAddr, auth.FailWindow, exempt)
 	if requireGameLogin {

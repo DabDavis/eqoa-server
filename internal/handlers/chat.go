@@ -805,6 +805,7 @@ func (h *ChatHandler) HandleShoutChat(sess *session.Session, msg *protocol.Messa
 // too (summonportal.go), which takes the text alone.
 func (h *ChatHandler) shoutLine(sess *session.Session, player *entity.Player, line chatText) {
 	h.gameWorld.AFKActive(sess, "a shout") // an away tag ends (afk.go)
+	h.gameWorld.ChatAttends(sess, line.text, time.Now())
 	if h.portal.TakeName(sess, player, line.text) || h.mercs.TakeTeamName(sess, player, line.text) ||
 		h.memories.TakeLine(sess, player, line.text) {
 		return

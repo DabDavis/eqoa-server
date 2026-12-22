@@ -156,6 +156,15 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootAnotherOwner))
 		return true
 	}
+	if h.afkLoot != nil && opener != nil {
+		if line, refused := h.afkLoot(opener, npc.ServerID, died, time.Now()); refused { // nobody there (entity/attend.go)
+			if line != "" {
+				log.Printf("Loot: %s may not open %q's corpse: unattended", sessName(h, sess), npc.Name)
+				SendColoredChat(sess, line, 255, 63, 63)
+			}
+			return true
+		}
+	}
 	ls := h.loots()
 	h.workPendingKill(ls, npc.ServerID, died) // its quest drops on it before it opens (questloot.go)
 	var won []winTake

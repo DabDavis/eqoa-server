@@ -200,6 +200,7 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 	}
 	p.mv.tookMove(p, now, take)
 	w.afkMovedLocked(p, before) // a walk away ends an away tag (afk.go)
+	w.attendMovedLocked(p, before, now)
 	if u.HasFacing {
 		p.Facing = u.Facing
 	}

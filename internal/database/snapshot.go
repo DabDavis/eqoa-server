@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -29,7 +30,9 @@ import (
 //   - every table and column is read against snapshotRules, and the snapshot
 //     REFUSES when a table it does not know, or a column it has no rule for,
 //     is named like a secret (SecretLikeName): a table added tomorrow cannot
-//     leak by default, it stops the snapshot until it is given a rule;
+//     leak by default, it stops the snapshot until it is given a rule. A data
+//     tool's log with no rule is emptied instead (ruleFor): each data change
+//     makes one, and an empty table leaks nothing;
 //   - the rules run in one transaction, with secure_delete on and no trigger
 //     in place (each put back after), and the result is written to a new file
 //     by a second VACUUM INTO, so no page of the copy that held a secret is in
@@ -42,7 +45,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 20
+const SnapshotVersion = 21
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -78,8 +81,8 @@ type snapshotRule struct {
 
 // snapshotRules is what the sanitiser knows. A table not here is kept whole,
 // unless it or a column of it is named like a secret, which refuses the
-// snapshot until it is given a rule. CLAUDE.md's table of what a snapshot
-// leaves out is these rules.
+// snapshot until it is given a rule (a data tool's log is emptied instead,
+// ruleFor). CLAUDE.md's table of what a snapshot leaves out is these rules.
 var snapshotRules = map[string]snapshotRule{
 	"account_terms_acceptances": {clear: true, why: "private agreement receipts tied to individual accounts"},
 	"account_terms_renewals":    {clear: true, why: "private agreement renewals tied to individual accounts"},
@@ -102,6 +105,8 @@ var snapshotRules = map[string]snapshotRule{
 		why: "accounts a GM said share a connection with others, a household (boxing.go)"},
 	"boxlog": {clear: true,
 		why: "which characters were seen to be one player's, and what a boxing rule did (boxing.go)"},
+	"chardyes": {blank: []string{"note"},
+		why: "a dye's note names the GM who set it by login name, which for one no longer a GM may be an e-mail"},
 	"chatmutes": {clear: true,
 		why: "a GM's chat mutes, by account: which accounts a GM muted, and the GM's character (handlers/chatmute.go)"},
 	"gm_sessions": {clear: true, scan: []string{"hash", "csrf", "ip"},
@@ -590,12 +595,34 @@ func inFold(list []string, name string) bool {
 	return false
 }
 
+// toolLogName is what a data tool (tools/) calls the log it writes for its
+// own --undo: <name>_log, or <name>_<date>_meta.
+var toolLogName = regexp.MustCompile(`_log$|_\d{8}_meta$`)
+
+// ruleFor is the rule a table is sanitised by: its own in snapshotRules, else,
+// for a data tool's log that reads like it holds a secret (most have a column
+// named key or rowkey), every row deleted: an empty table leaks nothing. Any
+// other table not in snapshotRules has no rule.
+func ruleFor(t *snapTable) (snapshotRule, bool) {
+	if rule, ok := snapshotRules[t.name]; ok {
+		return rule, true
+	}
+	secretLike := SecretLikeName(t.name)
+	for _, c := range t.cols {
+		secretLike = secretLike || SecretLikeName(c.name)
+	}
+	if secretLike && toolLogName.MatchString(t.name) {
+		return snapshotRule{clear: true, why: "a data tool's log with no rule, named like it holds a secret"}, true
+	}
+	return snapshotRule{}, false
+}
+
 // checkSnapshotNames is every table and column the rules do not cover that is
 // named like a secret: a reason each, for SnapshotRefused.
 func checkSnapshotNames(tables []*snapTable) []string {
 	var reasons []string
 	for _, t := range tables {
-		rule, known := snapshotRules[t.name]
+		rule, known := ruleFor(t)
 		if !known && SecretLikeName(t.name) {
 			reasons = append(reasons, fmt.Sprintf("table %s is named like it holds a secret, and the sanitiser has no "+
 				"rule for it", t.name))
@@ -756,8 +783,9 @@ func applySnapshotRules(db *sql.DB, tables []*snapTable, made time.Time, by stri
 	}
 	defer tx.Rollback()
 	var steps []SnapshotStep
+	var toolLogs, toolRows int64 // emptied for having no rule: reported as one
 	for _, t := range tables {
-		rule, ok := snapshotRules[t.name]
+		rule, ok := ruleFor(t)
 		if !ok {
 			continue
 		}
@@ -768,6 +796,10 @@ func applySnapshotRules(db *sql.DB, tables []*snapTable, made time.Time, by stri
 				return nil, fmt.Errorf("clearing %s: %w", t.name, err)
 			}
 			n, _ := res.RowsAffected()
+			if _, listed := snapshotRules[t.name]; !listed {
+				toolLogs, toolRows = toolLogs+1, toolRows+n
+				continue
+			}
 			steps = append(steps, SnapshotStep{t.name, fmt.Sprintf("every row deleted (%d)", n)})
 			continue
 		}
@@ -812,6 +844,9 @@ func applySnapshotRules(db *sql.DB, tables []*snapTable, made time.Time, by stri
 		if len(did) > 0 {
 			steps = append(steps, SnapshotStep{t.name, strings.Join(did, "; ")})
 		}
+	}
+	if toolLogs > 0 {
+		steps = append(steps, SnapshotStep{"tool logs", fmt.Sprintf("%d with no rule emptied (%d rows)", toolLogs, toolRows)})
 	}
 	// what the snapshot is
 	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS ` + SnapshotInfoTable + ` (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
@@ -909,7 +944,7 @@ func verifySnapshot(path string, secrets *snapSecrets) error {
 		reasons = append(reasons, r...)
 	}
 	for _, t := range tables {
-		rule, ok := snapshotRules[t.name]
+		rule, ok := ruleFor(t)
 		if !ok {
 			continue
 		}

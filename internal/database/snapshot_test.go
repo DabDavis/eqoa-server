@@ -83,6 +83,7 @@ var planted = map[string]string{
 	"workboard.overview":    "PLANTED overview: the box's root password is not here",
 	"petitions.text":        "PLANTED petition: someone took my account, write me at planted.petitioner@example.org",
 	"campfix_reports.note":  "PLANTED camp report: the bandits are wrong, write me at planted.camper@example.org",
+	"chardyes.note":         "dyed by GM planted.dyer@example.org in the game",
 }
 
 // seededDB is a database with the game's tables, the panel's, content, a GM
@@ -157,6 +158,7 @@ func seededDB(t *testing.T) (*SQLiteDB, string) {
 	exec(`INSERT INTO campfix_reports (accountid, charname, note, created) VALUES (2, 'Hero', ?, '2026-11-10T12:00:00Z')`,
 		p["campfix_reports.note"])
 	exec(`INSERT INTO testersuggestions (kind, npc_row, accountid, charname) VALUES ('add', 1, 2, 'Hero')`)
+	exec(`INSERT INTO chardyes (serverid, slot, color, note, source) VALUES (1, 0, 4278190335, ?, 'gm')`, p["chardyes.note"])
 	exec(petitionFixLogForTest)
 	exec(`INSERT INTO petition_fix_log (petition, tbl, rowkey, col, before, after, at) VALUES
 		(?, 'itempattern', 10, 'weapondamage', '5', '7', '2026-10-29T10:04:00Z'),
@@ -327,8 +329,8 @@ func TestASnapshotRefusesWhatItDoesNotKnow(t *testing.T) {
 			"guild_notes.author_email"},
 		{"a known table's new column named like one", `ALTER TABLE characters ADD COLUMN recovery_email TEXT`,
 			"characters.recovery_email"},
-		{"a tool's log with a key the rules do not name", `CREATE TABLE new_fix_log (seq INTEGER, rowkey TEXT)`,
-			"new_fix_log.rowkey"},
+		{"a table that only reads like a tool's log", `CREATE TABLE login_logbook (id INTEGER, at TEXT)`,
+			"table login_logbook"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -340,6 +342,58 @@ func TestASnapshotRefusesWhatItDoesNotKnow(t *testing.T) {
 				t.Errorf("refused, but the message does not name %s and the fix: %s", tc.want, msg)
 			}
 		})
+	}
+}
+
+// A data tool's log with no rule that reads like it holds a secret is emptied,
+// so the logs each data change leaves behind do not stop every snapshot; any
+// other log stays as it is (tests read some).
+func TestASnapshotEmptiesAToolLogWithNoRule(t *testing.T) {
+	db, _ := seededDB(t)
+	for _, q := range []string{
+		`CREATE TABLE new_fix_log (seq INTEGER, rowkey TEXT, before TEXT)`,
+		`INSERT INTO new_fix_log VALUES (1, 'a', 'one'), (2, 'b', 'two')`,
+		`INSERT INTO new_fix_log SELECT 3, 'c', pwhash FROM accountinfo WHERE pwhash <> ''`,
+		`CREATE TABLE barrel_monkeys_0101_log (seq INTEGER)`,
+		`INSERT INTO barrel_monkeys_0101_log VALUES (1)`,
+		`CREATE TABLE new_camps_20260101_meta (key TEXT, value TEXT)`,
+		`INSERT INTO new_camps_20260101_meta VALUES ('version', '1')`,
+		`CREATE TABLE plain_fix_log (seq INTEGER, rid INTEGER)`,
+		`INSERT INTO plain_fix_log VALUES (1, 10)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	out := filepath.Join(t.TempDir(), "snap.db")
+	rep, err := db.WriteSnapshot(out, "keeper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := NewSQLite(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snap.Close()
+	for table, want := range map[string]int{
+		"new_fix_log": 0, "barrel_monkeys_0101_log": 0, "new_camps_20260101_meta": 0, "plain_fix_log": 1,
+	} {
+		var n int
+		if err := snap.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", table, err)
+		}
+		if n != want {
+			t.Errorf("%s: %d rows in the snapshot, want %d", table, n, want)
+		}
+	}
+	said := false
+	for _, s := range rep.Steps {
+		if s.Table == "tool logs" && strings.HasPrefix(s.Did, "3 with no rule emptied") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("the report does not say the logs were emptied: %v", rep.Steps)
 	}
 }
 
@@ -378,7 +432,7 @@ func TestASnapshotLeavesTheGamesConnectionAlone(t *testing.T) {
 	}
 
 	// and a refusal known from the schema makes no copy at all
-	if _, err := held.ExecContext(context.Background(), `CREATE TABLE new_fix_log (seq INTEGER, rowkey TEXT)`); err != nil {
+	if _, err := held.ExecContext(context.Background(), `CREATE TABLE login_attempts (id INTEGER, at TEXT)`); err != nil {
 		t.Fatal(err)
 	}
 	snap()

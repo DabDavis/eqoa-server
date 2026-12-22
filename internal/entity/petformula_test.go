@@ -68,3 +68,34 @@ func TestPetsOptionTakesItsWordsAlone(t *testing.T) {
 		t.Error("pets: sometimes was taken")
 	}
 }
+
+// A pet's hit in a duel is the same formula's, on a creature of its foe's
+// level, and the duel halves it after; without the option it is the built-in's.
+func TestPetsOnTheFormulasInADuel(t *testing.T) {
+	for _, c := range []struct {
+		head string
+		on   bool
+	}{{"", false}, {"options:\n  pets: builtin\n", false}, {"options:\n  pets: formula\n", true}} {
+		d := newDuelists(t)
+		duel := d.start(t)
+		writeFormulas(t, d.w, c.head+"formulas:\n  player_melee: 'd_kind == \"creature\" && raw == base ? a_level * 1000 + d_level * 2 : 1'\n")
+		pet := &NPC{ServerID: 4004, Name: "Pet", Level: 30, HP: 400, MaxHP: 400, Owner: d.a.ServerID, X: 101, Y: 10, Z: 101}
+		d.w.NPCs[pet.ServerID] = pet
+		if d.w.pets == nil {
+			d.w.pets = make(map[EntityID]*petState)
+		}
+		ps := &petState{owner: d.a, npc: pet, stance: petDefensive, last: d.at(time.Second)}
+		d.w.pets[d.a.ServerID] = ps
+		d.w.mu.Lock()
+		d.b.MaxHP, d.b.HP = 1_000_000, 1_000_000
+		d.w.duelHurtLocked(duel, d.b, d.b.ServerID, d.a, 10, d.at(2*time.Second), numberMelee)
+		for x := 2 * time.Second; x < 9*time.Second && d.b.HP == 1_000_000; x += 100 * time.Millisecond {
+			d.w.duelPetLocked(ps, 0.1, d.at(x))
+		}
+		hit, want := 1_000_000-d.b.HP, duelHalf(30*1000+d.b.Level*2)
+		d.w.mu.Unlock()
+		if hit <= 0 || (hit == want) != c.on {
+			t.Errorf("%q: the pet took %d off its owner's opponent; the formula's is %d, wanted %v", c.head, hit, want, c.on)
+		}
+	}
+}

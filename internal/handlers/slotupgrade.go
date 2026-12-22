@@ -19,7 +19,8 @@ import (
 // (an owner's ruling: "50/80 expansion, then additional upgrades for tunar";
 // world.slot_upgrade_size, world.slot_upgrade_prices, none sold unless prices
 // are set). Talked to, he says what the character's pack and bank hold and
-// offers the next upgrade of each at its price; a second box asks yes or no.
+// offers the next upgrade of each at its price, each sold one time per
+// character (slotTerms); a second box asks yes or no.
 // The first upgrade of a list costs the first price, the next the next, as
 // many of each as there are prices.
 //
@@ -50,6 +51,10 @@ const (
 	slotVendorReach = 30
 	slotAskFor      = 2 * time.Minute // a box older is asked again
 )
+
+// slotTerms is what an upgrade is, said before each offer (the owner,
+// 2026-12-22: "explain they are one time upgrades per character").
+const slotTerms = "Each upgrade is sold one time per character. Pay once and this character keeps it, but your other characters must buy their own. Each costs more than the last."
 
 // IsSlotBox reports a box he asked.
 func IsSlotBox(id uint32) bool { return id&0xFF000000 == slotBoxMark }
@@ -256,7 +261,7 @@ func (u *SlotUpgrades) Talk(sess *session.Session, p *entity.Player, npc *entity
 		return true
 	}
 	pack, bank := u.holds(s)
-	u.say(sess, fmt.Sprintf("Your pack holds %d and your bank %d. I can make room for %d more in either, for a price that grows each time.", pack, bank, u.size))
+	u.say(sess, fmt.Sprintf("Your pack holds %d and your bank %d.", pack, bank))
 	var lists []bool
 	var answers []string
 	for _, isBank := range []bool{false, true} {
@@ -272,11 +277,16 @@ func (u *SlotUpgrades) Talk(sess *session.Session, p *entity.Player, npc *entity
 			continue
 		}
 		lists = append(lists, isBank)
-		answers = append(answers, fmt.Sprintf("%d more %s slots: %s", u.size, slotWord(isBank), tunarText(price)))
+		step := s.PackSteps
+		if isBank {
+			step = s.BankSteps
+		}
+		answers = append(answers, fmt.Sprintf("%d more %s slots (%d of %d): %s", u.size, slotWord(isBank), step+1, len(u.prices), tunarText(price)))
 	}
 	if len(lists) == 0 {
 		return true
 	}
+	u.say(sess, slotTerms)
 	u.ask(sess, p, slotAsk{stage: slotStageWhich, npc: npc.ServerID, lists: lists}, "What shall I make larger?", append(answers, "Nothing today"))
 	return true
 }
@@ -331,7 +341,7 @@ func (u *SlotUpgrades) offer(sess *session.Session, p *entity.Player, npc entity
 	}
 	then := u.then(s, bank)
 	u.ask(sess, p, slotAsk{stage: slotStageBuy, npc: npc, bank: bank, was: s, price: price},
-		fmt.Sprintf("%s for %d more %s slots? From your next login your %s holds %d.", tunarText(price), u.size, slotWord(bank), slotWord(bank), then),
+		fmt.Sprintf("%s for %d more %s slots? A one-time upgrade for this character. From your next login your %s holds %d.", tunarText(price), u.size, slotWord(bank), slotWord(bank), then),
 		[]string{"Yes, pay " + tunarText(price), "Not now"})
 }
 

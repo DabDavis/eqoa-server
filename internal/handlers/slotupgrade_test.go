@@ -168,6 +168,41 @@ func TestGardabrishSellsFiveTiersOfEach(t *testing.T) {
 	}
 }
 
+// He says that an upgrade is one time per character before he offers any, in
+// both boxes' words, each whole in its box at every tier; and offers nothing
+// and says nothing of terms once all are bought.
+func TestGardabrishSaysOneTimePerCharacter(t *testing.T) {
+	f := newSlotFixture(t, 2_000_000)
+	if n := len([]rune(SlotVendorName + ": " + slotTerms)); n > questBoxChars {
+		t.Errorf("his terms are %d characters with his name, a box shows %d", n, questBoxChars)
+	}
+	for _, bank := range []bool{false, true} {
+		for i, price := range slotTestPrices {
+			said, box, answers := f.talk()
+			if !strings.Contains(strings.Join(said, "\n"), slotTerms) {
+				t.Fatalf("no terms before the offer: %q", said)
+			}
+			pick := 0
+			if bank {
+				pick = len(answers) - 2 // the pack's is gone once all are bought
+			}
+			if want := "slots (" + strconv.Itoa(i+1) + " of 5): " + tunarText(price); !strings.HasSuffix(answers[pick], want) {
+				t.Errorf("the answer is %q, want it to end %q", answers[pick], want)
+			}
+			said, box, _ = f.pick(box, byte(pick))
+			q := strings.TrimPrefix(said[len(said)-1], "ask:")
+			if !strings.Contains(q, "one-time upgrade for this character") || !strings.HasSuffix(q, ".") || len([]rune(q)) > questAskChars {
+				t.Errorf("tier %d asks %q (%d characters, a question shows %d)", i+1, q, len([]rune(q)), questAskChars)
+			}
+			f.pick(box, 0)
+		}
+	}
+	said, box, _ := f.talk()
+	if box != 0 || strings.Contains(strings.Join(said, "\n"), slotTerms) {
+		t.Errorf("all bought, and he says %q", said)
+	}
+}
+
 // One yes buys one tier: the same box answered again, an old box, a box of
 // another list, a close: nothing more paid or bought.
 func TestGardabrishSellsOnceABox(t *testing.T) {

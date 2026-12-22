@@ -315,7 +315,23 @@ moment still takes nothing (`deathhold.go`); a training dummy still takes
 nothing (it is told the figure); and damage that is no combat hit of these
 paths (hazards, drowning, a boss moment's scripted blast, a guard's or a
 charmed creature's hit on another creature, a creature's hit on a pet or a
-mercenary, a hit on a pet in a duel).
+mercenary, a hit on a pet in a duel). With `options: pets: formula` the charmed
+creature's melee and a creature's melee on a pet or a mercenary do run one:
+
+### Pets on the melee formulas
+
+`options: pets: formula` (`entity/petformula.go`) puts pets and mercenaries under
+the two melee formulas players fight by:
+
+- `npc_melee` also runs on a creature's melee hit on a pet or a mercenary
+  (`d_kind` is `"pet"`; a mercenary is read as the player it is made as), and on a
+  charmed creature's hit on a creature (`d_kind` `"creature"`).
+- `player_melee` also runs on a pet's and a mercenary's melee hit on a creature
+  (`a_kind` `"pet"`, `"merc"`), unless the file has a `pet_melee` or `merc_melee`.
+
+A creature or charmed pet with no numbers of its own stands with ten AC a level
+and its level in AGI, as in the built-in, plus its effects. A template's
+`melee_fixed` stays as it is. `pets: builtin` is the default: nothing changes.
 
 ## The file
 
@@ -326,6 +342,7 @@ version: 2026-11-15a       # optional: one line, at most 64 characters; logged
                            #   at load and in each shadow line (file_version)
 options:                   # optional
   ranged: swing            # swing (default) | arrow | builtin
+  pets: builtin            # builtin (default) | formula
 tables:
   <table>:                 # lower-case letters, digits, _
     <key>:                 # a record, under any text key
@@ -429,13 +446,13 @@ own: its `_str` ... `_ar` are what its effects add.
 | `a_level` | its level |
 | `a_offmod`, `a_defmod` | its OFF and DEF mods: a player's from its effects; a creature's its level-based estimate (its row's level through `NPCOffMod`/`NPCDefMod`; a pet its sheet's) |
 | `a_effect_offmod`, `a_effect_defmod` | its OFF and DEF mods from its effects alone: a player's (as `a_offmod`), a creature's what its effects add |
-| `a_cm_offmod`, `a_cm_defmod` | the OFF MOD and DEF MOD points a player's bought masteries give: the sum over its owned ranks of each rank's `cmcatalog` effect `offmod` / `defmod` (`CMEffects` OFF MOD and DEF MOD rows, what the mastery window shows). One unit is one point of OFF (DEF) MOD as the window shows it; a rank gives what its row says, so points equal ranks only where each rank's row gives 1. Not in `a_offmod` (a player's effects') nor in the level estimates; 0 for a creature |
+| `a_cm_offmod`, `a_cm_defmod` | a petstats pet's row's OFF and DEF MOD; for a player the OFF MOD and DEF MOD points a player's bought masteries give: the sum over its owned ranks of each rank's `cmcatalog` effect `offmod` / `defmod` (`CMEffects` OFF MOD and DEF MOD rows, what the mastery window shows). One unit is one point of OFF (DEF) MOD as the window shows it; a rank gives what its row says, so points equal ranks only where each rank's row gives 1. Not in `a_offmod` (a player's effects') nor in the level estimates; 0 for a creature |
 | `a_cm_off_ranks`, `a_cm_def_ranks` | how many of its owned ranks give any OFF MOD (DEF MOD): a count of ranks, whatever each gives; 0 for a creature |
 | `a_npc_row` | a creature's `npcs` row id (a copy's, a spawn's, the row it was copied from; 0 for a copy of none and for a player) |
 | `a_eff_level` | its combat level: `a_level + a_offmod` |
 | `a_hp`, `a_maxhp`, `a_power`, `a_maxpower` | its hit points and power now, and their maxima |
-| `a_str`, `a_sta`, `a_agi`, `a_dex`, `a_wis`, `a_int`, `a_cha`, `a_ac` | its stats as the client shows them |
-| `weapon_dmg` | the attacker's weapon's damage (a monk's bare hands' too; 0 for a creature) |
+| `a_str`, `a_sta`, `a_agi`, `a_dex`, `a_wis`, `a_int`, `a_cha`, `a_ac` | its stats as the client shows them (a petstats pet's row's with its effects; what its effects add for any other creature) |
+| `weapon_dmg` | the attacker's weapon's damage (a monk's bare hands' too; a petstats pet's own, its second one's on every other hit; 0 for a creature) |
 | `weapon_cond` | its condition, 0 to 1 |
 | `weapon_delay` | its swing's delay in seconds |
 | `two_handed` | 1 for a two-handed weapon |

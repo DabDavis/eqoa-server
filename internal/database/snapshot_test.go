@@ -2,6 +2,7 @@ package database
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -340,6 +341,57 @@ func TestASnapshotRefusesWhatItDoesNotKnow(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The game has one connection, and a snapshot's copy of a big database takes
+// many seconds: neither a snapshot made nor one refused waits for it or holds
+// it (2026-12-22: the tick stood 17.6 s behind a copy).
+func TestASnapshotLeavesTheGamesConnectionAlone(t *testing.T) {
+	db, _ := seededDB(t)
+	held, err := db.Conn(context.Background()) // the game busy with its one connection
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out string
+	done := make(chan error, 1)
+	snap := func() {
+		t.Helper()
+		out = filepath.Join(t.TempDir(), "snap.db")
+		go func(out string) {
+			_, err := db.WriteSnapshot(out, "keeper")
+			done <- err
+		}(out)
+		select {
+		case err = <-done:
+		case <-time.After(60 * time.Second):
+			held.Close()
+			<-done
+			t.Fatal("the snapshot waited for the game's connection")
+		}
+	}
+	snap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("no snapshot: %v", err)
+	}
+
+	// and a refusal known from the schema makes no copy at all
+	if _, err := held.ExecContext(context.Background(), `CREATE TABLE new_fix_log (seq INTEGER, rowkey TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	snap()
+	var refused *SnapshotRefused
+	if !errors.As(err, &refused) {
+		t.Fatalf("not refused: %v", err)
+	}
+	for _, f := range []string{out, out + ".copy"} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("a refused snapshot left %s: %v", filepath.Base(f), err)
+		}
+	}
+	held.Close()
 }
 
 func TestASnapshotKeepsAnUnknownTableNamedPlainly(t *testing.T) {

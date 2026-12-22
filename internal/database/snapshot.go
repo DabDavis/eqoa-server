@@ -22,9 +22,9 @@ import (
 // real-data tests (EQOA_REAL_DB) on, with every credential and every
 // person's data taken out and the game's content left whole.
 //
-// It is made from a consistent copy (VACUUM INTO), never from the live file,
-// and the copy is changed with its own connection, so the game waits only for
-// the copy. Then:
+// It is made from a consistent copy (VACUUM INTO), never from the live file.
+// The copy is read through the read-only pool (reader.go) and changed with its
+// own connection, so the game's one connection is never held for it. Then:
 //
 //   - every table and column is read against snapshotRules, and the snapshot
 //     REFUSES when a table it does not know, or a column it has no rule for,
@@ -350,14 +350,25 @@ func (e *SnapshotRefused) Error() string {
 // is made from goes beside out and is removed whatever happens; out is left
 // only when every check passed.
 func (db *SQLiteDB) WriteSnapshot(out, by string) (*SnapshotReport, error) {
+	// a refusal the schema alone decides costs no copy of the database (the
+	// copy is checked again: a table made meanwhile is caught there)
+	tables, err := snapshotTables(db.Reader())
+	if err != nil {
+		return nil, err
+	}
+	if reasons := checkSnapshotNames(tables); len(reasons) > 0 {
+		return nil, &SnapshotRefused{reasons}
+	}
+
 	raw := out + ".copy"
 	if err := createEmpty(raw); err != nil {
 		return nil, err
 	}
 	defer removeDB(raw)
-	// the only moment the live database is touched: a consistent copy, made
-	// on the game's own connection (the game waits for it, as for a backup)
-	if _, err := db.Exec(`VACUUM INTO ?`, raw); err != nil {
+	// a consistent copy from the reader, not the game's one connection: on it
+	// the game's writes waited for the whole copy (2026-12-22: 17.6 s of one
+	// tick on Heirloom, for a snapshot that was then refused)
+	if _, err := db.Reader().Exec(`VACUUM INTO ?`, raw); err != nil {
 		return nil, fmt.Errorf("copying the database: %w", err)
 	}
 	return sanitizeSnapshot(raw, out, by)

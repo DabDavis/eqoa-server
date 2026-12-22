@@ -64,7 +64,9 @@ func (r *Registry) SetShardPost(id string) *shardpost.Link {
 // SetPlayerTermsAllowed checks the account at the handshake and at character selection.
 func (r *Registry) SetPlayerTermsAllowed(allowed func(int) bool) {
 	r.authHandler.playerTermsAllowed = allowed
-	r.authHandler.characterHandler.playerTermsAllowed = allowed
+	if r.authHandler.characterHandler != nil { // the login service has none (RegisterLoginHandlers)
+		r.authHandler.characterHandler.playerTermsAllowed = allowed
+	}
 }
 
 // SetGMOnly keeps everyone but a GM's account out of this server (gmonly.go).

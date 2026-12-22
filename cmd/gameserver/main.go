@@ -66,6 +66,15 @@ func main() {
 		log.Fatalf("Failed to load config: %v", err)
 	}
 
+	switch *role {
+	case "", roleGame:
+	case roleLogin:
+		runLogin(cfg, *configPath)
+		return
+	default:
+		log.Fatalf("-role %q: \"\", %q or %q", *role, roleGame, roleLogin)
+	}
+
 	// What the restart kept, read now, and its clients sent a beat every
 	// couple of seconds while the world loads (udp/keepbeat.go): CLIENT gives
 	// up on a server silent 30 s, and the load and the characters' building
@@ -1366,7 +1375,7 @@ func main() {
 	}
 
 	// Initialize and start patch server
-	if cfg.Server.PatchPort != 0 {
+	if cfg.Server.PatchPort != 0 && *role != roleGame {
 		patchServer := tcp.NewPatchServer(cfg)
 		if err := patchServer.Start(); err != nil {
 			log.Fatalf("Failed to start patch server: %v", err)
@@ -1385,7 +1394,7 @@ func main() {
 	// server's HTTP route because the consumer is different: by the time our SD
 	// payload runs, the patcher module that owns the HTTP client has been
 	// unloaded by CLIENT, so the stager speaks this datagram protocol instead.
-	if cfg.Patch.WorldsUDPPort > 0 {
+	if cfg.Patch.WorldsUDPPort > 0 && *role != roleGame {
 		worldUDP := udp.NewWorldServer(cfg.Patch.WorldsDir, cfg.Patch.WorldsUDPPort)
 		// The same socket carries the payload's ANSWERS: what EQPREP did when
 		// the Freeport technician was asked to prepare a hard disk. The
@@ -1432,7 +1441,7 @@ func main() {
 			log.Printf("Accounts: e-mail on, LOGGED ONLY (mail.enabled false); links to %s", accountMail.PageURL())
 		}
 	}
-	if cfg.Server.AuthPort != 0 {
+	if cfg.Server.AuthPort != 0 && *role != roleGame {
 		authListener := tcp.NewListener(cfg, authHandler)
 		if err := authListener.Start(); err != nil {
 			log.Fatalf("Failed to start auth server: %v", err)
@@ -1455,7 +1464,7 @@ func main() {
 
 	// Initialize and start account registration server
 	var accountServer *tcp.AccountServer
-	if cfg.Server.AccountPort != 0 {
+	if cfg.Server.AccountPort != 0 && *role != roleGame {
 		accountServer = tcp.NewAccountServer(db, cfg.Server.AccountPort, cfg.Auth.BCryptCost)
 		if cfg.Auth.RequirePlayerTerms {
 			if err := accountServer.EnablePlayerTerms(!sharedAccounts, cfg.Auth.PlayerTermsContact); err != nil {
@@ -1604,7 +1613,7 @@ func main() {
 			// a shard whose accounts are another's: changed there alone. No
 			// account pages here, so no transfer form feeding the panel's page.
 			AccountsShared: sharedAccounts,
-			NoTransfers:    accountServer == nil,
+			NoTransfers:    accountServer == nil && *role != roleGame,
 			Formula:        formulaCtl,
 			TauntAdd:       tauntCtl,
 			AccountMail:    accountMail,
@@ -1691,11 +1700,11 @@ func main() {
 	// double, and an idle server's heap never does.
 	debug.FreeOSMemory()
 
-	if cfg.Server.AuthPort != 0 {
+	if cfg.Server.AuthPort != 0 && *role != roleGame {
 		log.Printf("Auth server ready on port %d", cfg.Server.AuthPort)
 	}
 	log.Printf("Game server ready on port %d", cfg.Server.GamePort)
-	if cfg.Server.PatchPort != 0 {
+	if cfg.Server.PatchPort != 0 && *role != roleGame {
 		log.Printf("Patch server ready on port %d", cfg.Server.PatchPort)
 	}
 	if accountServer != nil {

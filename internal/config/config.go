@@ -309,6 +309,11 @@ type ServerConfig struct {
 	AuthPort    int `yaml:"auth_port"`
 	PatchPort   int `yaml:"patch_port"`
 	AccountPort int `yaml:"account_port"`
+	// LoginPort is the UDP port of the login connection (the server list) when
+	// the login service runs on its own (-role login): 0 is 10070. The game
+	// server beside it (-role game) takes another game_port, which the server
+	// list (shards) names.
+	LoginPort int `yaml:"login_port"`
 
 	BindAddress string `yaml:"bind_address"`
 

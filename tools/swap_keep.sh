@@ -16,9 +16,9 @@
 # Staging is swap_when_empty.sh's: $SWAP/pending/{gameserver,sha256}, an optional before.sh and an optional
 # after.sh, run once the new server is up (a data step that needs the new code; it makes its own backup). A staging
 # with a file named `cold` in it is refused here (its data step is long, or it needs the server stopped): swap
-# it the old way. A server that does not answer the signal within 10 s (a binary from before this, on which
+# it the old way. A server that does not say it took the signal within 10 s (a binary from before this, on which
 # SIGUSR2 does nothing) is left as it was, and nothing is swapped (exit 3): the first swap INTO a binary that
-# keeps sessions is a cold one.
+# keeps sessions is a cold one. One that did take it has $EQOA_KEEP_SAVE_MAX seconds (120) to save.
 #
 # If before.sh fails or runs past $BEFORE_MAX seconds: the database goes back to the copy made after the save,
 # the old binary stays, keep.hold is removed, and the server re-execs into the same binary (the sessions
@@ -33,6 +33,7 @@ AUTH_PORT=${EQOA_AUTH_PORT:-9735}
 SWAP=${EQOA_SWAP_DIR:-$HOME/eqoa-swap}
 GAME_LOG=${EQOA_GAME_LOG:-$DIR/gameserver.log}
 BEFORE_MAX=${EQOA_BEFORE_MAX:-12}
+SAVE_MAX=${EQOA_KEEP_SAVE_MAX:-120}
 PENDING=$SWAP/pending
 HOLD=$DIR/keep.hold
 SAVED=$DIR/keep.saved
@@ -104,14 +105,24 @@ touch "$HOLD"
 from=$(wc -l < "$GAME_LOG")
 log "keep: swapping in ${got:0:16} keeping the sessions: SIGUSR2 to $pid"
 kill -USR2 "$pid"
-for _ in $(seq 1 100); do
+# A server that takes the signal logs it at once, then saves and writes keep.saved, which a slow disk can take past
+# 10 s (18 s on 2026-12-22: the script gave up and the server re-exec'd the old binary). No word in 10 s is a binary
+# from before keeping sessions.
+took() { tail -n +"$from" "$GAME_LOG" | grep -a "Keep: SIGUSR2" > /dev/null; }
+for i in $(seq 1 $((SAVE_MAX * 10))); do
 	[ -f "$SAVED" ] && break
+	[ "$i" -eq 100 ] && ! took && break
+	kill -0 "$pid" 2>/dev/null || break
 	sleep 0.1
 done
 if [ ! -f "$SAVED" ]; then
 	rm -f "$HOLD"
 	rm -f "$DIR/gameserver.bak-$when-pre-swap"
-	log "keep: the server did not answer SIGUSR2 in 10 s (a binary from before keeping sessions?): nothing swapped; swap it the old way"
+	if took; then
+		log "keep: the server took SIGUSR2 but wrote no keep.saved in ${SAVE_MAX} s: nothing swapped; it goes on with the same binary once it has saved"
+	else
+		log "keep: the server did not answer SIGUSR2 in 10 s (a binary from before keeping sessions?): nothing swapped; swap it the old way"
+	fi
 	exit 3
 fi
 held=$(date +%s.%N)

@@ -144,6 +144,29 @@ func TestALockedRaceOrClassIsNotPlayed(t *testing.T) {
 	}
 }
 
+// A race of our own that is locked is not made by a message naming it, though the
+// config opens such races, nor played by a character that is one already.
+func TestALockedRaceOfOursIsNotMade(t *testing.T) {
+	r := newCreationRig(t, entity.CreationRules{Races: true, AllClasses: true})
+	if r.createChar(r.session(), "Froggy", 10, 0, 0, 1) == nil {
+		t.Fatal("the control: not made")
+	}
+	rec, _ := r.store.GetByName("Froggy")
+	lockContent(t, content.Lock{Kind: content.Race, Ref: 10}, content.Lock{Kind: content.Race, Ref: 11}, content.Lock{Kind: content.Race, Ref: 12})
+	for _, race := range []int64{10, 11, 12} {
+		s := r.session()
+		if r.createChar(s, "Newone", race, 0, 0, 1) != nil || sentOp(s, protocol.OpcodeCreateCharFailed) == nil {
+			t.Errorf("race %d: made, or no refusal sent", race)
+		}
+	}
+	if !r.h.contentRefused(r.session(), rec) {
+		t.Error("the froglok made before is let in")
+	}
+	if got := mercOtherRaces(); len(got) != 0 {
+		t.Errorf("a mercenary may still be %v", got)
+	}
+}
+
 // A quest of a locked pack, and one whose reward is a locked item, are not
 // offered; unlocked, they are.
 func TestALockedQuestIsNotOffered(t *testing.T) {

@@ -114,7 +114,7 @@ func (s *Server) registerContentOps() {
 		Name: "set_content_lock", Title: "Add or remove a lock in a pack", Scope: scopeWrite,
 		Description: "Put one thing in a content pack (on true) or take it out (false), in force at once. kind is one of " +
 			content.KindList() + "; ref is a world's id, the level cap, a race's or class's id, an NPC row's id, a questid, " +
-			"an item's patternid, a spellid, a recipe's id, a trigger's slot, or a feature's name (vampire, were). Class masteries cannot be locked. " +
+			"an item's patternid, a spellid, a recipe's id, a trigger's slot, or a feature's name (vampire, were, christmas). Class masteries cannot be locked. " +
 			"A new pack is an insert_row into contentpacks. Audited; revert undoes it.",
 		Input: obj(map[string]any{
 			"pack": str("the pack's name"), "kind": str("what ref names"),

@@ -275,6 +275,14 @@ func Migrate(db *sql.DB, p Plan, apply, force bool, out io.Writer) (string, erro
 	if p.CharacterID != 0 && p.Character != "" && !strings.EqualFold(p.Character, ch.name) {
 		return "", fmt.Errorf("character %d is %q, not %q", ch.serverID, ch.name, p.Character)
 	}
+	for _, l := range []struct {
+		kind content.Kind
+		id   int
+	}{{content.Race, ch.race}, {content.Class, ch.class}} {
+		if title, on := content.LockedFor(uint32(ch.serverID), l.kind, int64(l.id)); on {
+			return "", fmt.Errorf("%s is of %s %d, which is not open on this server (%s)", ch.name, l.kind, l.id, title)
+		}
+	}
 	if ch.class > 14 {
 		// a class of classdefs (the Totemcaller): Heirloom's alone (the owner,
 		// 2026-11-28: "Live never gets it"); a server with no row for it (the

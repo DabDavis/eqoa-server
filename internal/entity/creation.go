@@ -3,6 +3,8 @@ package entity
 import (
 	"fmt"
 	"sync/atomic"
+
+	"github.com/eqoa/server/internal/content"
 )
 
 // creation.go — what character creation takes past the game's own races and
@@ -141,6 +143,48 @@ func CreationRaces() []CreationRace {
 			Bonus: d.Bonus, ClassMask: mask, Body: d.Body})
 	}
 	return out
+}
+
+// OpenCreationRaces is CreationRaces without the races a locked content pack
+// closes (package content): what a client is told, and a mercenary may be. A
+// GM's account with its locks set aside is told them all.
+func OpenCreationRaces(account int64) []CreationRace {
+	all := CreationRaces()
+	if content.Now() == nil || content.AccountBypassed(account) {
+		return all
+	}
+	out := make([]CreationRace, 0, len(all))
+	for _, c := range all {
+		if _, locked := content.Locked(content.Race, int64(c.ID)); !locked {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// raceBodyLocked is whether the body is that of a race past the game's a locked
+// content pack closes to the character: no illusion, one kept over a logout
+// among them, puts it on.
+func raceBodyLocked(char uint32, body uint32) bool {
+	if body == 0 || len(content.Now().Refs(content.Race)) == 0 {
+		return false
+	}
+	is := func(race int, bodies [2]int64) bool {
+		if uint32(bodies[0]) != body && uint32(bodies[1]) != body {
+			return false
+		}
+		_, locked := content.LockedFor(char, content.Race, int64(race))
+		return locked
+	}
+	if is(raceFroglok, froglok.Body) {
+		return true
+	}
+	for _, d := range RaceDefs() {
+		if is(d.ID, d.Body) {
+			return true
+		}
+	}
+	return false
 }
 
 // creationRace is race's entry of CreationRaces.

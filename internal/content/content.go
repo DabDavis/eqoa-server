@@ -16,7 +16,10 @@
 //	         that sends home whoever stands in one (handlers/contentlock.go)
 //	level    entity.PlayerTop (experience), entity.LevelCap (a level set)
 //	race,    NewCharLocked (a creation), CharacterHandler.contentRefused (an
-//	class    entry: the character keeps its name and its row)
+//	class    entry: the character keeps its name and its row), charmove, the
+//	         panel's characters row; the races of our own as well in
+//	         OpenCreationRaces (what a client is offered) and raceBodyLocked
+//	         (an illusion's body)
 //	npc      entity.applyContentHoldLocked (entity/contenthold.go)
 //	quest    QuestEngine.contentRefusalLocked (its offer, marks and helper) and
 //	         stepWaitsLine (one under way), both handlers/questcontent.go
@@ -73,16 +76,20 @@ var Kinds = []Kind{World, Level, Race, Class, NPC, Quest, Item, Spell, Recipe, T
 //	Were     entity.wereCritLocked and QuestEngine.grant (being infected),
 //	         activeLocked (an infection in force), AdvisorTalk (its cure),
 //	         Mercs.wereForms (a mercenary's forms)
-//	both     their abilities and forms (Set.Features): locked as spells are, so
+//	Christmas  the season (database.SeasonActive, ActiveSeasons,
+//	         ActiveSeasonRewards: off whatever its row; SetSeason) and the
+//	         townsfolk's lines of it (NPCDialog)
+//	the first two: their abilities and forms (Set.Features): locked as spells are, so
 //	         no grant gives one (kind spell); entity.StartCast's refusal,
 //	         addEffectLocked, ApplyFeatures (a form worn off at a lock) and
 //	         the ability list (handlers' abilityShown) for a character that has one
 const (
-	Vampire int64 = 1
-	Were    int64 = 2
+	Vampire   int64 = 1
+	Were      int64 = 2
+	Christmas int64 = 3
 )
 
-var features = map[int64]string{Vampire: "vampire", Were: "were"}
+var features = map[int64]string{Vampire: "vampire", Were: "were", Christmas: "christmas"}
 
 // FeatureName is a feature's name, "" for none.
 func FeatureName(f int64) string { return features[f] }

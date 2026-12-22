@@ -56,3 +56,25 @@ func TestContentPacksInThePanel(t *testing.T) {
 		t.Errorf("a tester set it: %d", code)
 	}
 }
+
+// A character is not made one of a locked race or class by the panel; another
+// column of one that is stays editable.
+func TestThePanelGivesNoLockedRace(t *testing.T) {
+	t.Cleanup(func() { content.Use(nil) })
+	lock := func() {
+		content.Use(content.Make([]content.Pack{{Name: "own", Title: "Ours", Locked: true}},
+			[]content.Lock{{Pack: "own", Kind: content.Race, Ref: 11}, {Pack: "own", Kind: content.Class, Ref: 14}}))
+	}
+	if err := checkGMColumns("characters", map[string]any{"race": 11}); err != nil {
+		t.Fatalf("the control: %v", err)
+	}
+	lock()
+	for _, v := range []map[string]any{{"race": 11}, {"race": "11"}, {"race": float64(11)}, {"tclass": int64(14)}} {
+		if checkGMColumns("characters", v) == nil {
+			t.Errorf("%v is taken", v)
+		}
+	}
+	if err := checkGMColumns("characters", map[string]any{"race": 5, "level": 11}); err != nil {
+		t.Errorf("an open race: %v", err)
+	}
+}

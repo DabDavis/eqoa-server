@@ -112,3 +112,49 @@ func TestAContentLockOfAFeature(t *testing.T) {
 		t.Fatal(locks, n, err)
 	}
 }
+
+// With Christmas locked the season is off whatever its row says and is not turned
+// on, and nobody speaks of it; opened, the row counts again.
+func TestALockedChristmas(t *testing.T) {
+	db := contentDB(t)
+	if _, err := db.Exec(`INSERT INTO gmseasons (name, active) VALUES ('Christmas', 1), ('Harvest', 1);
+		INSERT INTO seasonrewards (season, item) VALUES ('Christmas', 5);
+		INSERT INTO npcdialog (town, line, source) VALUES ('Freeport', 'See the tree.', 'christmas-2026'), ('Freeport', 'Well met.', 'gm')`); err != nil {
+		t.Fatal(err)
+	}
+	look := func() (on, other bool, rewards int, lines string) {
+		t.Helper()
+		InvalidateNPCDialog()
+		act, err := db.ActiveSeasons()
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := db.SeasonActive("Christmas")
+		r, _ := db.ActiveSeasonRewards()
+		said, err := db.NPCDialog()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range said {
+			if l.Line == "See the tree." || l.Line == "Well met." {
+				lines += l.Line
+			}
+		}
+		return a && act["christmas"], act["harvest"], len(r), lines
+	}
+	t.Cleanup(func() { content.Use(nil); InvalidateNPCDialog() })
+	if on, other, r, l := look(); !on || !other || r != 1 || l != "See the tree.Well met." {
+		t.Fatal("the control:", on, other, r, l)
+	}
+	content.Use(content.Make([]content.Pack{{Name: "x", Locked: true}}, []content.Lock{{Pack: "x", Kind: content.Feature, Ref: content.Christmas}}))
+	if on, other, r, l := look(); on || !other || r != 0 || l != "Well met." {
+		t.Error("locked:", on, other, r, l)
+	}
+	if _, err := db.SetSeason("christmas", true, "gm"); err == nil {
+		t.Error("turned on while locked")
+	}
+	content.Use(nil)
+	if on, _, r, _ := look(); !on || r != 1 {
+		t.Error("opened:", on, r)
+	}
+}

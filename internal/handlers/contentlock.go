@@ -239,6 +239,15 @@ func featuresChanged(db *database.SQLiteDB, gw *entity.World, sm *session.Manage
 		_, still := cur[f]
 		same = same && still
 	}
+	if gw != nil && db != nil && now.Refs(content.Feature)[content.Christmas] != was.Refs(content.Feature)[content.Christmas] {
+		// the season's people, lights and looks, as its trigger's step does
+		_, _, err1 := gw.LoadSpawnOnly(db)
+		_, _, _, _, err2 := gw.LoadDecorLights(db)
+		_, _, _, err3 := gw.LoadSeasonLooks(db)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			log.Printf("Content: the season's NPCs and looks: %v", err)
+		}
+	}
 	if gw == nil || sm == nil || same && (only == 0 || len(cur) == 0) {
 		return
 	}
@@ -309,8 +318,10 @@ func ReloadContent(db *database.SQLiteDB, gw *entity.World, sm *session.Manager)
 	out.Warnings = warn
 	was := content.Now()
 	content.Use(set)
+	database.InvalidateNPCDialog()
 	if gw != nil {
 		out.Held, out.Changed, out.Pending = gw.ApplyContent()
+		gw.ApplyFeatures()
 	}
 	Quests().ContentChanged()
 	featuresChanged(db, gw, sm, was, 0)

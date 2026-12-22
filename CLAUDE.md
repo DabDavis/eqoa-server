@@ -176,7 +176,8 @@ through a player's target (`targetOfLocked`); the split pass gives each the targ
 `TestTickParallelIsSerial` and `TestTickParallelTargetsAtTheirTurn` hold both ways equal; run `-race` after a change.
 
 **The tick timer** (`entity/ticktime.go`) times each system as a lap: a `Tick:` log line every minute, a turn past
-50 ms its own line, `#ticks` in the game.
+50 ms its own line, `#ticks` in the game. The minute's line ends with what held the process itself up: collections,
+and waits for a thread or a CPU (`tickstall.go`).
 
 **The reliable stream** (`session/queue.go`, `rxwindow.go`, `netstats.go`, `network/udp/rdp.go`) follows CLIENT's
 DRDP (`decomp/src/connection.cpp`): acks with masks, a resend timeout from the last sixteen round trips + 100 ms,

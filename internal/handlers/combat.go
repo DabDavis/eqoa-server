@@ -96,7 +96,8 @@ func (h *CombatHandler) HandleAttack(sess *session.Session, msg *protocol.Messag
 // (0x00BC76A0 [V]) found its due swing's target out of its reach, played no
 // swing and will look again in 2 s. The server's rounds keep that beat
 // (entity/attack.go SwingOutOfReach): the round begun for the swing is
-// called off and the next looked for 2 s on. Nothing is answered.
+// called off and the next looked for 2 s on. The player is told the target is
+// too far away, every few seconds (entity/swingmiss.go).
 func (h *CombatHandler) HandleSwingOutOfReach(sess *session.Session, msg *protocol.Message) error {
 	if h.gameWorld != nil {
 		h.gameWorld.SwingOutOfReach(sess, time.Now())

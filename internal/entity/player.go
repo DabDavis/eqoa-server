@@ -301,6 +301,8 @@ type Player struct {
 	// refused out of sight (sight.go meleeUnseenLocked), told at most every
 	// meleeUnseenEvery
 	meleeUnseenTold time.Time
+	// swingMiss is its last swing out of reach told and logged (swingmiss.go)
+	swingMiss swingMiss
 
 	// The melee round in hand (attack.go): when it began and how many of its
 	// hits have come due.

@@ -96,7 +96,8 @@ type tickTimer struct {
 	npcs, players int
 	sets          [4]int // fights, corpses, regeneration, guards (npcsets.go)
 
-	win tickWindow
+	win   tickWindow
+	stall stallMark // the process's own figures at the last report (tickstall.go)
 
 	// load is the turns' share of the tick lately, per mille, smoothed
 	// (TickLoad): read by any goroutine
@@ -208,6 +209,10 @@ func (w *World) TickTurn(start, worldDone, end time.Time, interval time.Duration
 	}
 	if end.Sub(win.from) >= tickReportEvery {
 		lines := t.reportLines(end)
+		var held string
+		if held, t.stall = stallLine(t.stall); held != "" {
+			lines = append(lines, held)
+		}
 		log.Printf("Tick: %s", strings.Join(lines, "; "))
 		t.mu.Lock()
 		t.report = lines

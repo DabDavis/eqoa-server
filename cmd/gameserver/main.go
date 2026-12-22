@@ -455,6 +455,19 @@ func main() {
 		gameWorld.SetBoonTradeskills(false)
 		log.Printf("Boon: not for tradeskills (world.boon_tradeskills)")
 	}
+	// What else the towns' signs give (handlers/signs.go)
+	if on := cfg.World.BoardWolf; on != nil && !*on {
+		gameWorld.SetBoardWolf(false)
+		log.Printf("Boards: no Spirit of the Wolf (world.board_wolf)")
+	}
+	if id := cfg.World.BoardInvisSpell; id > 0 {
+		handlers.SetBoardInvisSpell(id)
+		log.Printf("Boards: the invisibility offered is spell %d (world.board_invis_spell)", id)
+	}
+	if every := cfg.World.BoardReturnEvery; every > 0 {
+		gameWorld.SetBoardReturnEvery(every)
+		log.Printf("Signs: the way back to where one died once every %v (world.board_return_every)", every)
+	}
 	if n := cfg.World.PathSwitchTunar; n > 0 {
 		handlers.SetPathSwitchPrice(n)
 		log.Printf("Rehabilitators: an ordinary path changed for %d tunar (world.path_switch_tunar)", n)

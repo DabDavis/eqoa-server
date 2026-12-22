@@ -513,6 +513,18 @@ type WorldConfig struct {
 	// (unset: true). The other bonuses count for crafting either way.
 	BoonTradeskills *bool `yaml:"boon_tradeskills"`
 
+	// What else the towns' signs give (handlers/signs.go; the server owner,
+	// 2026-12-22, of Vanilla: "boon signs should only give a 0% xp rez once an
+	// hour, SoW should be removed, invis should only be the same as a level
+	// regular low level invis"). BoardWolf is whether a board gives its Spirit
+	// of the Wolf (unset: true). BoardInvisSpell is the spell a board offers
+	// (unset or 0: 700685, Superior Invisibility; 509 is the level 8
+	// Invisibility). BoardReturnEvery is how long after a sign's way back to
+	// where a character died it may take another (unset or 0: no wait).
+	BoardWolf        *bool         `yaml:"board_wolf"`
+	BoardInvisSpell  int           `yaml:"board_invis_spell"`
+	BoardReturnEvery time.Duration `yaml:"board_return_every"`
+
 	// PathSwitchTunar is what a rehabilitator takes for an ordinary path
 	// changed (handlers/rehab.go); unset or 0, free. A change refused or not
 	// saved takes nothing.

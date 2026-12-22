@@ -29,7 +29,7 @@ const triggerStepsHelp = `the steps in order, each {"do", ...}: broadcast {text}
 	`world/x/y/z (a place of their own; none: the trigger's)} copies of that NPC, as it is named in the game; ` +
 	`despawn {npc} this run's spawns alive (of that name; none: all) taken away; stop {slot} the runs of that ` +
 	`trigger ended (0: every other run); wait {seconds} the rest put off (at most 3600). A raid's script (a quest's trigger event or a ` +
-	`creature's death, table npcdeath, fires one by its name): lock {lock} no trigger of that lock fires while this run lives; place {world, x, y, z, or ` +
+	`creature's death, table npcdeath, fires one by its name): lock {lock} no trigger of that lock fires while this run lives; cooldown {seconds} keeps the run's lock shut that long from this step (at most 604800, a week), kept in the database (Trigger cooldowns) so no restart opens it: a raid boss's wait between wakings; place {world, x, y, z, or ` +
 	`dead: where its last spawn died; radius} the run's place from now on; clock {seconds, empty} the time it has, at its end its spawns go and it goes on ` +
 	`from its end step, empty the seconds with nobody in reach that end it too; repeat {count} repeats that many preceding spawn/wait steps ` +
 	`until the clock ends (include a wait of at least one second and follow the repeat with end); end; awaittalk {npc, classes, text, refuse, seconds} the rest waits for a ` +

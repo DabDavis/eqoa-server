@@ -796,3 +796,82 @@ func TestTriggerVisualPCOnly(t *testing.T) {
 		t.Fatalf("written %s", got)
 	}
 }
+
+// A cooldown step keeps its run's lock shut for its seconds, in the database, so a
+// cold restart (a new engine on the same table) does not open it (the owner,
+// 2026-12-12: Cazic Thule's statue "couldn't be chain popped"): fired again at once
+// and after the restart it is refused, its line saying how long is left; a second
+// past the time it fires. Deleting the row opens it at once. The control: the same
+// trigger with no cooldown step fires again as soon as its run is over. A cooldown
+// with no lock step, or of no time or past a week, is refused.
+func TestTriggerCooldownOutlastsRestart(t *testing.T) {
+	w := newTrigWorld(t)
+	w.set(3, "Statue", "near", 0, `[{"do":"lock","lock":"cazic statue"},{"do":"broadcast","text":"he wakes"},{"do":"cooldown","seconds":86400}]`)
+	lines, err := w.fire(3)
+	if err != nil || !hasLine(lines, `lock "cazic statue" shut for`) {
+		t.Fatalf("first firing: %q %v", lines, err)
+	}
+	w.at(time.Second)
+	if w.e.Running()[3] {
+		t.Fatal("the run outlived its steps")
+	}
+	if lines, err := w.fire(3); !errors.Is(err, ErrTriggerBusy) || !hasLine(lines, "is shut for") {
+		t.Fatalf("fired again during its cooldown: %q %v", lines, err)
+	}
+
+	// a cold restart: a new engine over the same database
+	e2 := NewTriggerEngine(w.db, w.gw, w.sm, nil)
+	e2.now = func() time.Time { return w.now }
+	if err := e2.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	w.e = e2
+	if _, err := w.fire(3); !errors.Is(err, ErrTriggerBusy) {
+		t.Fatalf("a restart opened the lock: %v", err)
+	}
+	if !w.e.BusyNamed("Statue") {
+		t.Error("BusyNamed does not see the cooldown")
+	}
+	w.at(24*time.Hour - time.Second)
+	if _, err := w.fire(3); !errors.Is(err, ErrTriggerBusy) {
+		t.Fatalf("opened before its time: %v", err)
+	}
+	w.at(24*time.Hour + time.Second)
+	if _, err := w.fire(3); err != nil {
+		t.Fatalf("still shut after its time: %v", err)
+	}
+
+	// a GM deleting the row opens it at once
+	if _, err := w.db.Exec(`DELETE FROM triggercooldowns`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.e.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	w.at(24*time.Hour + 2*time.Second)
+	if _, err := w.fire(3); err != nil {
+		t.Fatalf("the row deleted, still shut: %v", err)
+	}
+
+	// the control: no cooldown step, fired again once its run is over
+	w.set(4, "Plain", "near", 0, `[{"do":"lock","lock":"plain"},{"do":"broadcast","text":"again"}]`)
+	if _, err := w.fire(4); err != nil {
+		t.Fatal(err)
+	}
+	w.at(24*time.Hour + 3*time.Second)
+	if _, err := w.fire(4); err != nil {
+		t.Errorf("the control was kept shut: %v", err)
+	}
+
+	for _, bad := range []string{`[{"do":"cooldown","seconds":60}]`,
+		`[{"do":"lock","lock":"x"},{"do":"cooldown","seconds":0}]`,
+		`[{"do":"lock","lock":"x"},{"do":"cooldown","seconds":604801}]`} {
+		var steps []database.TriggerStep
+		if err := json.Unmarshal([]byte(bad), &steps); err != nil {
+			t.Fatal(err)
+		}
+		if errs := database.StepProblems(steps); len(errs) == 0 {
+			t.Errorf("%s was not refused", bad)
+		}
+	}
+}

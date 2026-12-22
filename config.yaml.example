@@ -1060,6 +1060,14 @@ gm:
   # A remote shout or tell shows v.Name, s.Name or b.Name. /tell vanilla.Name,
   # /tell sandbox.Name and /tell slagbreath.Name work too. A bare name stays
   # local. /reply uses the short address shown to the recipient.
+  #
+  # The panel as its own service (-role panel), so it stays up while a game
+  # server is down: it serves gm.port (and the wiki) with no game world, and
+  # hands this server's calls to the game server's own panel at own_url, which
+  # -role game then serves instead, with the key in key_file (chmod 600).
+  # front:
+  #   own_url: "http://127.0.0.1:8086"
+  #   key_file: "/home/eqoa/gm-own.key"
 
 # The quest engine (handlers/quests.go).
 # quests:

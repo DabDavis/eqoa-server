@@ -114,6 +114,10 @@ type sessionStore struct {
 	idle time.Duration
 	m    map[string]*gmSession
 	db   *sql.DB // nil: memory alone
+	// shared: another process (the game server's panel behind a front,
+	// front.go) may end a session in the database, or take its authenticator
+	// sign-in: read each request
+	shared bool
 }
 
 // sessionSeenEvery is how often a busy session's last use is written to gm_sessions.
@@ -203,6 +207,17 @@ func (st *sessionStore) get(token string) *gmSession {
 		// a session from before a restart: as gm_sessions keeps it
 		if s = st.loadLocked(token, now); s == nil {
 			return nil
+		}
+	} else if st.shared && st.db != nil {
+		var mfa int
+		switch err := st.db.QueryRow(`SELECT mfa FROM gm_sessions WHERE hash = ?`, hashToken(token)).Scan(&mfa); {
+		case errors.Is(err, sql.ErrNoRows):
+			delete(st.m, token) // ended by the game server's panel
+			return nil
+		case err != nil:
+			log.Printf("GM panel: sessions: %v", err)
+		default:
+			s.MFA = mfa != 0
 		}
 	}
 	if now.Sub(s.Seen) > st.idle || now.Sub(s.Created) > sessionMaxAge {

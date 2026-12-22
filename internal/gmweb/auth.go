@@ -238,7 +238,8 @@ func (s *Server) sessionInfo(accountID int, sess *gmSession, admin bool) map[str
 		"server": map[string]any{
 			"build":   s.build,
 			"started": stamp(s.started),
-			"restart": s.d.Restart != nil && !limitedRole(role),
+			// a front's restart is its game server's panel's (front.go)
+			"restart": (s.d.Restart != nil || s.front != nil) && !limitedRole(role),
 			// which of several (shard.go): the page says it, and what it leaves out
 			"shard":          s.shardName(),
 			"accountsShared": s.d.AccountsShared,

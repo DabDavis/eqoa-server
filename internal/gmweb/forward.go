@@ -80,6 +80,9 @@ type shardCall struct {
 	Scope     string          `json:"scope"`
 	MFA       bool            `json:"mfa"`
 	Args      json.RawMessage `json:"args"`
+	// Base is the address the GM reaches the handing panel at: the links the
+	// operation makes are made there.
+	Base string `json:"base,omitempty"`
 }
 
 // readShardKey reads a key file: its text, trimmed, of shardKeyMin bytes or
@@ -308,7 +311,7 @@ func (s *Server) dispatch(a *actor, name string, raw json.RawMessage, r *http.Re
 		if present && !s.ownShardArg[name] {
 			raw = withoutShard(raw) // "shard": "" is here; some operations refuse an argument they do not know
 		}
-		return s.run(a, name, raw, r)
+		return s.runHere(a, name, raw, r)
 	}
 	if hereOnlyOps[name] && len(s.peers) > 0 {
 		if present {
@@ -320,7 +323,7 @@ func (s *Server) dispatch(a *actor, name string, raw json.RawMessage, r *http.Re
 		if fromArgs {
 			raw = withoutShard(raw) // the operation's own: "" is here
 		}
-		return s.run(a, name, raw, r)
+		return s.runHere(a, name, raw, r)
 	}
 	if p := s.peer(route); p != nil {
 		if !mayForward {
@@ -332,10 +335,10 @@ func (s *Server) dispatch(a *actor, name string, raw json.RawMessage, r *http.Re
 		if fromArgs {
 			raw = withoutShard(raw)
 		}
-		return s.forward(p, a, name, raw)
+		return s.forward(p, a, name, raw, s.publicBase(r))
 	}
 	if fromArgs && s.ownShardArg[name] {
-		return s.run(a, name, raw, r) // the operation's own meaning ("other", a formula peer)
+		return s.runHere(a, name, raw, r) // the operation's own meaning ("other", a formula peer)
 	}
 	if len(s.peers) == 0 {
 		return nil, badRequest("unknown shard %q: this panel is %q's and hands calls to no other shard", route, s.ownShard())
@@ -365,7 +368,7 @@ var shardClient = &http.Client{
 
 // forward hands an operation to another shard's panel and returns its answer
 // as that panel gave it: the result, or its refusal with its status.
-func (s *Server) forward(p *shardPeer, a *actor, name string, raw json.RawMessage) (any, error) {
+func (s *Server) forward(p *shardPeer, a *actor, name string, raw json.RawMessage, base string) (any, error) {
 	if p.key == "" {
 		return nil, &opError{http.StatusServiceUnavailable, p.keyErr}
 	}
@@ -373,7 +376,7 @@ func (s *Server) forward(p *shardPeer, a *actor, name string, raw json.RawMessag
 		raw = json.RawMessage("{}")
 	}
 	body, err := json.Marshal(shardCall{From: s.ownShard(), AccountID: a.AccountID, Username: a.Username,
-		Via: a.Via, IP: a.IP, Scope: credScope(a), MFA: a.MFA, Args: raw})
+		Via: a.Via, IP: a.IP, Scope: credScope(a), MFA: a.MFA, Args: raw, Base: base})
 	if err != nil {
 		return nil, err
 	}
@@ -552,6 +555,9 @@ func (s *Server) handleShardOp(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.ops[name]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("no operation %q on %s", name, here), "noOp": true})
 		return
+	}
+	if u, err := url.Parse(call.Base); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+		r = r.WithContext(context.WithValue(r.Context(), handedBaseKey{}, strings.TrimRight(call.Base, "/")))
 	}
 	out, err := s.dispatch(a, name, call.Args, r, "", false)
 	if err != nil {

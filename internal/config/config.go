@@ -1,7 +1,10 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -258,6 +261,51 @@ type GMConfig struct {
 	// Wiki is a private set of pages for GMs only, served on a host name of
 	// its own (gmweb/wiki*.go). Off unless Wiki.Enabled.
 	Wiki GMWikiConfig `yaml:"wiki"`
+
+	// Front puts this server's panel in a process of its own (-role panel; the
+	// owner, 2026-12-22: "if you can decouple the gm panel also"): it serves
+	// Port (and the wiki) with no game world, so the panel stays up while a
+	// game server is down, and hands this shard's calls to the game server's
+	// own panel at Front.OwnURL, which -role game serves instead (Behind).
+	// Unused by a server in one process.
+	Front *GMFront `yaml:"front"`
+}
+
+// GMFront is the game server's panel behind the front (GMConfig.Front).
+type GMFront struct {
+	// OwnURL is that panel's address on this machine: http://127.0.0.1:8086.
+	OwnURL string `yaml:"own_url"`
+	// KeyFile holds the key the front hands it calls with.
+	KeyFile string `yaml:"key_file"`
+}
+
+// Behind is the game server's panel behind the front: on Front.OwnURL alone,
+// taking the front's calls, with no public name and no wiki (the front serves
+// both).
+func (c GMConfig) Behind() (GMConfig, error) {
+	if c.Front == nil {
+		return c, errors.New("gm.front is not set")
+	}
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(c.Front.OwnURL), "/"))
+	if err != nil || u.Scheme != "http" || u.Path != "" {
+		return c, fmt.Errorf("gm.front.own_url %q is not http://host:port", c.Front.OwnURL)
+	}
+	host, port, err := net.SplitHostPort(u.Host)
+	if ip := net.ParseIP(host); err != nil || !(host == "localhost" || ip != nil && ip.IsLoopback()) {
+		return c, fmt.Errorf("gm.front.own_url %q is not a port of this machine's own (127.0.0.1:port)", c.Front.OwnURL)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 || n == c.Port {
+		return c, fmt.Errorf("gm.front.own_url %q: a port other than gm.port's (the front's)", c.Front.OwnURL)
+	}
+	if strings.TrimSpace(c.Front.KeyFile) == "" {
+		return c, errors.New("gm.front.key_file is not set")
+	}
+	c.Bind, c.Port, c.PublicURL = host, n, ""
+	c.ShardKeyFile = c.Front.KeyFile
+	c.Wiki = GMWikiConfig{}
+	c.Front = nil
+	return c, nil
 }
 
 // ShardKind is the shard whose own rules this one goes by: ShardLike, else ShardID.

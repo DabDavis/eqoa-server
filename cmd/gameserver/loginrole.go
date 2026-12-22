@@ -44,13 +44,14 @@ import (
 	"github.com/eqoa/server/internal/transfers"
 )
 
-// role is which part of the server this process is: "" everything, "game" or
-// "login".
-var role = flag.String("role", "", `what to serve: "" everything, "login" (server list, Station login, patches, account pages), "game" (the game and the GM panel)`)
+// role is which part of the server this process is: "" everything, "game",
+// "login" or "panel".
+var role = flag.String("role", "", `what to serve: "" everything, "login" (server list, Station login, patches, account pages), "game" (the game and its GM panel), "panel" (the GM panel GMs reach, with no game world; gm.front)`)
 
 const (
 	roleGame  = "game"
 	roleLogin = "login"
+	rolePanel = "panel"
 )
 
 func runLogin(cfg *config.Config, configPath string) {

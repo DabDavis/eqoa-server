@@ -352,6 +352,10 @@ func (s *Server) handleSnapshotDownload(w http.ResponseWriter, r *http.Request) 
 	}
 	st.mu.Unlock()
 	if link == nil || !strings.HasPrefix(ticket, snapshotTicket) {
+		// a link made on a panel this one hands calls to is that panel's
+		if strings.HasPrefix(ticket, snapshotTicket) && s.proxySnapshot(w, r) {
+			return
+		}
 		s.badTokens.allow(limit)
 		writeError(w, http.StatusNotFound, fmt.Sprintf("no such snapshot link: a link works once, for %d minutes, and not "+
 			"after the server restarts; ask for a new one (download_snapshot)", int(snapshotTTL/time.Minute)))

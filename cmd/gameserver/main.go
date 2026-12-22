@@ -71,8 +71,11 @@ func main() {
 	case roleLogin:
 		runLogin(cfg, *configPath)
 		return
+	case rolePanel:
+		runPanel(cfg, *configPath)
+		return
 	default:
-		log.Fatalf("-role %q: \"\", %q or %q", *role, roleGame, roleLogin)
+		log.Fatalf("-role %q: \"\", %q, %q or %q", *role, roleGame, roleLogin, rolePanel)
 	}
 
 	// What the restart kept, read now, and its clients sent a beat every
@@ -1606,10 +1609,20 @@ func main() {
 	// for an AI agent (MCP, OpenAPI), off unless gm.port is set. It edits the
 	// database and the running world, so it is handed both, and the hooks
 	// that change what main owns: the new-character rules (both creation
-	// paths hold a copy), auto-registration, and a restart.
+	// paths hold a copy), auto-registration, and a restart. With a front
+	// (gm.front, -role panel) it is a port of this machine's own that takes
+	// the front's calls.
 	if cfg.GM.Port != 0 {
+		var behind *config.GMConfig
+		if cfg.GM.Front != nil && *role == roleGame {
+			b, err := cfg.GM.Behind()
+			if err != nil {
+				log.Fatalf("GM panel: %v", err)
+			}
+			behind = &b
+		}
 		gm, err := gmweb.New(gmweb.Deps{
-			Config: cfg, ConfigPath: *configPath, DB: db, World: gameWorld, Sessions: sessionMgr,
+			Config: cfg, GM: behind, ConfigPath: *configPath, DB: db, World: gameWorld, Sessions: sessionMgr,
 			Chat:       shardChat,
 			Post:       shardPost,
 			Characters: charStore, Accounts: accountStore, NPCs: npcStore, Boxing: boxing,

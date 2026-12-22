@@ -109,6 +109,13 @@ type Deps struct {
 	// AccountMail is the accounts' e-mail (internal/accountmail): the E-mail
 	// page's resend. Nil: e-mail off, or a shard (the owner's panel mails).
 	AccountMail *accountmail.Service
+
+	// Front: this panel is the front of gm.front (-role panel; front.go): it has
+	// no world, and hands this shard's calls to its game server's panel.
+	Front bool
+	// GM is the panel's settings in place of Config.GM: a game server's panel
+	// behind a front (config.GMConfig.Behind).
+	GM *config.GMConfig
 }
 
 // Server is the GM panel's HTTP server.
@@ -173,6 +180,8 @@ type Server struct {
 	peers       []*shardPeer
 	shardKey    string
 	ownShardArg map[string]bool
+	// front is the game server's own panel, on a front (front.go); nil else
+	front *shardPeer
 
 	// wiki is the GM-only wiki (wiki*.go); nil when gm.wiki is off
 	wiki *wikiSite
@@ -189,6 +198,9 @@ func New(d Deps) (*Server, error) {
 		return nil, errors.New("gmweb: a config and a database are required")
 	}
 	cfg := d.Config.GM
+	if d.GM != nil {
+		cfg = *d.GM
+	}
 	if cfg.Bind == "" {
 		cfg.Bind = "127.0.0.1"
 	}
@@ -255,11 +267,22 @@ func New(d Deps) (*Server, error) {
 	}
 	s.tokens = newTokenCache(s)
 	s.snap = newSnapshotStore()
-	s.clearSnapshotDir() // a link dies with the server that made it: so does its file
+	if !d.Front { // a front makes none: its server's panel clears its own
+		s.clearSnapshotDir() // a link dies with the server that made it: so does its file
+	}
+	s.sessions.shared = d.Front
 	s.registerOps()
 	s.holdSharedAccounts()
 	if err := s.initShards(); err != nil {
 		return nil, err
+	}
+	if d.Front {
+		if d.World != nil || cfg.Front == nil {
+			return nil, errors.New("gmweb: a front panel has gm.front and no world")
+		}
+		if err := s.initFront(); err != nil {
+			return nil, err
+		}
 	}
 	if d.Chat != nil || d.Post != nil {
 		s.chatCtx, s.stopChat = context.WithCancel(context.Background())
@@ -445,8 +468,14 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicBase is the panel's address as a client reaches it, without a
-// trailing slash: gm.public_url, else the request's own host.
+// trailing slash: on a handed call, the handing panel's; else gm.public_url,
+// else the request's own host.
 func (s *Server) publicBase(r *http.Request) string {
+	if r != nil {
+		if base, ok := r.Context().Value(handedBaseKey{}).(string); ok {
+			return base
+		}
+	}
 	if s.public != nil {
 		return s.public.String()
 	}

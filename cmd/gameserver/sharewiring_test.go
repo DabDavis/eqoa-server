@@ -37,11 +37,12 @@ func TestMainWiresASharedShard(t *testing.T) {
 	if hold < 0 || restart < 0 || hold > restart {
 		t.Errorf("the mirror is not held before a keep restart (%d, %d)", hold, restart)
 	}
-	// a port of 0 starts no listener: each start behind its own test
+	// a port of 0 starts no listener: each start behind its own test; and the
+	// game role leaves all three to the login service
 	for _, want := range []string{
-		"if cfg.Server.AuthPort != 0 {\n\t\tauthListener :=",
-		"if cfg.Server.PatchPort != 0 {\n\t\tpatchServer :=",
-		"if cfg.Server.AccountPort != 0 {\n",
+		"if cfg.Server.AuthPort != 0 && *role != roleGame {\n\t\tauthListener :=",
+		"if cfg.Server.PatchPort != 0 && *role != roleGame {\n\t\tpatchServer :=",
+		"if cfg.Server.AccountPort != 0 && *role != roleGame {\n",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("main.go does not say %q", want)

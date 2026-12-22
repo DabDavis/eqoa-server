@@ -35,6 +35,9 @@ func TestMain(m *testing.M) {
 	// a session or more (tickpar.go); TestTickParallelIsSerial holds both
 	// ways equal
 	tickParMin = 1
+	// and every scene's wander, a creature or more (roam.go);
+	// TestRoamSplitIsSerial holds both ways equal
+	roamParMin = 1
 	code := m.Run()
 	if petFixture.db != nil {
 		petFixture.db.Close()

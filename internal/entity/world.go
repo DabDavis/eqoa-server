@@ -190,6 +190,8 @@ type World struct {
 	roamers    []*NPC
 	roamSeen   map[EntityID]roamSeen // findRoamersLocked's look, its room kept
 	roamNearby []EntityID            // and its spatial query's
+	roamNear   []roamNear            // and the creatures it asks
+	roamTurns  []roamTurn            // roamSplitLocked's, its room kept
 	// the roamers known to be the map's own (roamersInWorldLocked): at npcGen
 	// roamGen and the map's size roamLen
 	roamKnown bool

@@ -368,7 +368,7 @@ func newPet(t *NPC, id EntityID, owner *Player, name string, level int) *NPC {
 	pet.Class = classWarrior // its swing a warrior's (petSwing has the enchanter's)
 	pet.MaxHP = NPCMaxHP(level)
 	pet.HP = pet.MaxHP
-	pet.effMaxHP = 0
+	pet.effMaxHP, pet.heldMaxHP = 0, 0
 	pet.OffMod, pet.DefMod, pet.WeaponDamage = NPCOffMod(level), NPCDefMod(level), NPCWeaponDamage(level)
 	if pet.PrimaryWeapon == 0 && pet.SecondaryWeapon == 0 {
 		pet.PrimaryType, pet.SecondaryType = 1, 5 // the reference server's pet's hands
@@ -1954,24 +1954,45 @@ func (n *NPC) maxHPOf(m StatMods) int { return m.MaxHP + m.HPFactor*n.Level }
 // now against what they added, its hit points kept within it.
 func (n *NPC) syncEffectMaxHP() { n.setEffectMaxHP(n.effectsMaxHP()) }
 
-// setEffectMaxHP is syncEffectMaxHP with what its effects add already summed.
+// setEffectMaxHP is syncEffectMaxHP with what its effects add already summed,
+// less what a ceiling on it takes (petCap).
 func (n *NPC) setEffectMaxHP(add int) {
-	if add == n.effMaxHP {
+	top := n.ownMaxHP() + add
+	held := 0
+	if c, ok := n.petCap(); ok {
+		held = max(top-c, 0)
+	}
+	if add == n.effMaxHP && held == n.heldMaxHP {
 		return
 	}
-	n.MaxHP = max(n.MaxHP+add-n.effMaxHP, 1)
-	n.effMaxHP = add
+	n.MaxHP = max(top-held, 1)
+	n.effMaxHP, n.heldMaxHP = add, held
 	n.HP = min(n.HP, n.MaxHP)
+}
+
+// ownMaxHP is the NPC's maximum hit points without what its effects add or a
+// ceiling takes.
+func (n *NPC) ownMaxHP() int { return n.MaxHP - n.effMaxHP + n.heldMaxHP }
+
+// petCap is the ceiling a sethp with cap_pets holds the NPC's maximum under,
+// and whether one does.
+func (n *NPC) petCap() (int, bool) {
+	for _, e := range n.Effects {
+		if e.SpellID == setHPCapSpellID && e.Rules.HPCapped {
+			return max(e.Rules.HPCap, 1), true
+		}
+	}
+	return 0, false
 }
 
 // dropEffectMaxHP takes back what the NPC's effects added to its maximum (a
 // respawn: its effects gone with its life).
 func (n *NPC) dropEffectMaxHP() {
-	if n.effMaxHP == 0 {
+	if n.effMaxHP == 0 && n.heldMaxHP == 0 {
 		return
 	}
-	n.MaxHP = max(n.MaxHP-n.effMaxHP, 1)
-	n.effMaxHP = 0
+	n.MaxHP = max(n.ownMaxHP(), 1)
+	n.effMaxHP, n.heldMaxHP = 0, 0
 	n.HP = min(n.HP, n.MaxHP)
 }
 

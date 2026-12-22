@@ -2580,7 +2580,7 @@ func (w *World) effectSystem(now time.Time) {
 	for id, npc := range w.affected {
 		if len(npc.Effects) == 0 || npc.Dead || w.NPCs[id] != npc {
 			npc.Effects = nil
-			if !npc.Dead && npc.effMaxHP != 0 {
+			if !npc.Dead && (npc.effMaxHP != 0 || npc.heldMaxHP != 0) {
 				was := npc.MaxHP
 				npc.syncEffectMaxHP() // its last maximum's effect ended (pet.go)
 				if npc.MaxHP > was {

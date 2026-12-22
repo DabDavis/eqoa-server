@@ -708,9 +708,15 @@ type TemplateAbility struct {
 	// DefaultSetHPCapSeconds) that holds its maximum hit points at SetHP at
 	// most, its hit points with them (entity/hpcap.go's ceiling); at its end
 	// the maximum is the player's own again, the hit points where they were
-	// left. A second landing replaces the first. Creatures fall as before.
+	// left. A second landing replaces the first. Creatures fall as before
+	// (CapPets holds the players' pets too).
 	CapMaxHP bool    `json:"cap_max_hp,omitempty"`
 	CapFor   float64 `json:"cap_for,omitempty"`
+	// CapPets puts CapMaxHP's ceiling on the players' summoned and charmed
+	// pets it reaches too, never a mercenary, its pet or an ordinary creature
+	// (jib, 2026-12-22, work board 3578: "dread should affect pets and charm
+	// pets").
+	CapPets bool `json:"cap_pets,omitempty"`
 	// Hold is a death hold's seconds frozen at 1 hit point (AbilityDeathHold;
 	// 0: DefaultHoldSeconds).
 	Hold float64 `json:"hold,omitempty"`
@@ -997,6 +1003,9 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 		}
 		if a.CapFor != 0 && !a.CapMaxHP {
 			return fmt.Errorf("ability %d: cap_for is a cap_max_hp's", n)
+		}
+		if a.CapPets && !a.CapMaxHP {
+			return fmt.Errorf("ability %d: cap_pets is a cap_max_hp's", n)
 		}
 		if !finite(a.CapFor) || a.CapFor < 0 || a.CapFor > MostSetHPCapSeconds {
 			return fmt.Errorf("ability %d: cap_for %.1f s: 0 (%d) to %d", n, a.CapFor, DefaultSetHPCapSeconds, MostSetHPCapSeconds)

@@ -505,11 +505,12 @@ func (n *NPC) petElementalHit(element Stat, damage int, now time.Time, floor int
 // summoned pet did nothing.
 func (n *NPC) petSheetRegen() {
 	s := n.sheet
-	hot, pot := max(1, n.MaxHP/50), max(1, n.MaxPower/50)
+	full := n.MaxHP + n.heldMaxHP // a ceiling takes nothing off its regeneration (pet.go)
+	hot, pot := max(1, full/50), max(1, n.MaxPower/50)
 	if s.HoT > 0 {
 		hot = s.HoT
-		if base := n.petBaseHP(); base > 0 && n.MaxHP != base {
-			hot = max(1, int(math.Round(float64(s.HoT)*float64(n.MaxHP)/float64(base))))
+		if base := n.petBaseHP(); base > 0 && full != base {
+			hot = max(1, int(math.Round(float64(s.HoT)*float64(full)/float64(base))))
 		}
 	}
 	if s.PoT > 0 {

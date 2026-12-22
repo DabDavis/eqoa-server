@@ -548,7 +548,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		return
 	}
 	if npc.tmpl == nil {
-		base := npc.MaxHP
+		base := npc.ownMaxHP() // not an effect's raise or a ceiling's
 		if npc.isTestShutaki() {
 			// An untemplated test copy already has the encounter multiplier.
 			// Save its ordinary base so future template reloads apply it once.
@@ -581,6 +581,8 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 			npc.HP = max(1, int(math.Round(float64(npc.HP)*float64(maxHP)/float64(npc.MaxHP))))
 		}
 		npc.MaxHP = maxHP
+		npc.effMaxHP, npc.heldMaxHP = 0, 0
+		npc.syncEffectMaxHP() // what its effects add and hold, on the new maximum (pet.go)
 	}
 	if t == nil {
 		npc.tbase = templateBase{}

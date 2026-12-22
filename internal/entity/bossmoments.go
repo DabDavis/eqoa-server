@@ -189,7 +189,7 @@ func (w *World) setHPMomentLocked(npc *NPC, m *database.TemplateAbility, now tim
 		if !m.CapMaxHP { // a ceiling lands on a player at any hit points
 			ps = slices.DeleteFunc(ps, func(p *Player) bool { return p.HP <= to })
 		}
-		ns = slices.DeleteFunc(ns, func(n *NPC) bool { return n.HP <= to })
+		ns = slices.DeleteFunc(ns, func(n *NPC) bool { return n.HP <= to && !(m.CapPets && w.playersPetLocked(n)) })
 	}
 	if len(ps) == 0 && len(ns) == 0 {
 		return
@@ -234,11 +234,13 @@ func (w *World) setHPMomentLocked(npc *NPC, m *database.TemplateAbility, now tim
 	}
 	for _, n := range ns {
 		n.LastCombatTime = now
-		if n.HP <= to {
-			continue
+		if n.HP > to {
+			log.Printf("Template: %s's %s takes the creature %q from %d to %d (HP %d/%d)", npc.Name, name, n.Name, n.HP, to, to, n.MaxHP)
+			n.HP = to
 		}
-		log.Printf("Template: %s's %s takes the creature %q from %d to %d (HP %d/%d)", npc.Name, name, n.Name, n.HP, to, to, n.MaxHP)
-		n.HP = to
+		if m.CapPets && w.playersPetLocked(n) {
+			w.setHPCapOnPetLocked(npc, m, n, now)
+		}
 	}
 	if m.Tick > 0 {
 		for _, p := range ps {
@@ -286,6 +288,39 @@ func (w *World) setHPCapOnPlayerLocked(npc *NPC, m *database.TemplateAbility, p 
 			ae.Rules.HPCap, int(setHPCapFor(m)/time.Second)))
 	}
 	log.Printf("Template: %s's %s caps %s's maximum hit points at %d for %s", npc.Name, name, p.Name, ae.Rules.HPCap, setHPCapFor(m))
+}
+
+// playersPetLocked is whether n is a player's summoned or charmed pet: not a
+// mercenary, a mercenary's pet or a creature's own.
+func (w *World) playersPetLocked(n *NPC) bool {
+	return !n.isMerc() && !n.isMercPet() && (n.Charm != nil || n.Owner != 0 && w.Players[n.Owner] != nil)
+}
+
+// setHPCapOnPetLocked is setHPCapOnPlayerLocked on a player's pet (cap_pets):
+// its maximum at m.SetHP at most for its time (setEffectMaxHP, pet.go), its
+// heals and regeneration within it; landing again replaces it; at its end the
+// maximum is its own again, the hit points where they were left. Its owner is
+// told. Must be called with the lock held.
+func (w *World) setHPCapOnPetLocked(npc *NPC, m *database.TemplateAbility, n *NPC, now time.Time) {
+	name := momentName(m)
+	n.Effects = slices.DeleteFunc(n.Effects, func(e *ActiveEffect) bool { return e.SpellID == setHPCapSpellID })
+	ae := &ActiveEffect{SpellID: setHPCapSpellID, Name: name, Icon: setHPDoTIcon, Caster: npc.ServerID, Until: now.Add(setHPCapFor(m))}
+	ae.Rules.Harm = true
+	ae.Rules.HPCap, ae.Rules.HPCapped = max(m.SetHP, 1), true
+	n.Effects = append(n.Effects, ae)
+	if w.affected == nil {
+		w.affected = make(map[EntityID]*NPC)
+	}
+	w.affected[n.ServerID] = n // its end gives the maximum back, as any effect's (cast.go)
+	n.syncEffectMaxHP()
+	if owner := w.Players[n.Owner]; owner != nil {
+		if sess := w.findSessionByEntityIDLocked(owner.ServerID); sess != nil {
+			w.sendChatToSession(sess, fmt.Sprintf("%s's %s holds %s's maximum hit points at %d for %d seconds.", npc.Name, name,
+				n.Name, ae.Rules.HPCap, int(setHPCapFor(m)/time.Second)))
+		}
+	}
+	log.Printf("Template: %s's %s caps the pet %q's maximum hit points at %d for %s (HP %d/%d)", npc.Name, name, n.Name,
+		ae.Rules.HPCap, setHPCapFor(m), n.HP, n.MaxHP)
 }
 
 // setHPDoTSpellID is the spell id a sethp's damage over time is kept under on

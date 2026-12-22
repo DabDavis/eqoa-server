@@ -277,8 +277,9 @@ func (n *NPC) petRegen() {
 		return
 	}
 	m := n.effectMods()
+	full := n.MaxHP + n.heldMaxHP // a ceiling takes nothing off its regeneration (pet.go)
 	if n.HP > 0 && n.HP < n.MaxHP {
-		n.HP = min(n.HP+max(1, n.MaxHP/50)+max(m.HoT, 0), n.MaxHP)
+		n.HP = min(n.HP+max(1, full/50)+max(m.HoT, 0), n.MaxHP)
 	}
 	if n.MaxPower > 0 && n.Power < n.MaxPower {
 		n.Power = min(n.Power+max(1, n.MaxPower/50)+max(m.PoT, 0), n.MaxPower)

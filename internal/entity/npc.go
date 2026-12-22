@@ -104,6 +104,9 @@ type NPC struct {
 	// effMaxHP is what a pet's effects add to its maximum hit points now,
 	// MaxHP holding it (syncEffectMaxHP, pet.go).
 	effMaxHP int
+	// heldMaxHP is what a sethp's ceiling takes off a pet's maximum now
+	// (cap_pets: bossmoments.go), MaxHP without it (setEffectMaxHP).
+	heldMaxHP int
 
 	// Combat — computed from level via SOE formulas
 	OffMod       int

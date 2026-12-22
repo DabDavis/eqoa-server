@@ -210,6 +210,9 @@ func playerRangedRoll(p *Player, npc *NPC) (floor, low, high int) {
 // raises its top and floor (STR in melee), bottom the one that raises its
 // bottom (DEX in melee).
 func playerRollBy(p *Player, npc *NPC, hit, top, bottom int, archs *[4]offenceArch) (floor, low, high int) {
+	if outgoingV2On(p, npc) {
+		return outgoingRollBy(p, npc, hit, top, bottom, archs)
+	}
 	// the weapon's DMG at its condition's worth (durability.go), to the roll
 	// and the floor alike; until 2026-12-07 a curve fitted on Sandstorm's swings
 	dmg, cond, two := p.meleeWeaponAt(hit)
@@ -250,5 +253,8 @@ func playerHitOf(p *Player, npc *NPC, intn func(int) int, roll func(*Player, *NP
 	// melee resist debuff of the kind of the hand's weapon that made it
 	// (workbookmore.go handType: the off hand's every second hit)
 	n := meleeDebuffed(p, p.RoundHits, npc, max(hit, floor)+max(p.Mods.Melee, 0), time.Now())
+	if outgoingV2On(p, npc) {
+		n = outgoingOffDealt(p, n, intn) // before the creature's own rules: a hit it takes as 1 stays 1
+	}
 	return npc.meleeTaken(npc.kindTakenOf(meleeKindOf(p.handType(p.RoundHits)), n))
 }

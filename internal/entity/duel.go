@@ -1235,7 +1235,7 @@ func (w *World) nameOfLocked(id EntityID) string {
 // duelStandIn is a creature of the target's level: the line a hit on a
 // duelist or its pet is rolled on ("as on a creature").
 func duelStandIn(level int) *NPC {
-	return &NPC{Level: level}
+	return &NPC{Level: level, duelist: true}
 }
 
 // duelEngageLocked is EngageAttack's duel half: a 0x000F at p's duel

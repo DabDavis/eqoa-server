@@ -867,7 +867,13 @@ auth:
 # Summoned and charmed pets use creature percentages from 0 to 100. An
 # effective 100 blocks that element in world combat and duels. The model in
 # force is logged at the start ("Resists: model").
+#
+# outgoing_v2 is the second roll of players' melee and bow hits on creatures
+# (internal/entity/outgoing.go): more from the weapon, STR and DEX, and 1.5 to
+# 2.25% more damage a point of OFF. Duels, PvP, pets and mercs keep the first.
+# To back it out, set it false and restart.
 # combat:
+#   outgoing_v2: false
 #   formula_file: ""
 #   formula_mode: "off"
 #   formula_shadow_log: ""

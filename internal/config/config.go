@@ -120,6 +120,12 @@ type CombatConfig struct {
 	// partial at R/350, else the hit lands whole. Refused at the start with
 	// any other mode. Off unless set.
 	ResistPartial bool `yaml:"resist_partial"`
+
+	// OutgoingV2 turns on the second roll of players' melee and bow hits on
+	// creatures (entity/outgoing.go), each server's own. Off (unset): the roll
+	// as it was, to the number. Read at the start alone: to back it out, turn
+	// it off and restart; nothing is stored.
+	OutgoingV2 bool `yaml:"outgoing_v2"`
 }
 
 // QuestsConfig is the quest engine's settings (internal/handlers/quests.go).

@@ -33,6 +33,7 @@ func TestASurviveStepKeepsItsSpawnsUpForItsTime(t *testing.T) {
 	if _, err := f.qe.SetCharacterQuest(f.sid, 81, QuestGive, 0); err != nil {
 		t.Fatal(err)
 	}
+	f.waitOver()
 	if a := live(); len(a) != 2 || a[0].CurrentEnemy != f.tw.p.ServerID {
 		t.Fatalf("%d bleeders at the start, want 2 at the player", len(a))
 	}

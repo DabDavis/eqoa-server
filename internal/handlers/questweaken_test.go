@@ -200,7 +200,9 @@ func TestCaliduxAttacksAfterSoulHandIn(t *testing.T) {
 		t.Fatal("Calidux attacked without a soul")
 	}
 	f.own(soul, 1)
-	if !f.qe.Talk(f.tw.s, f.tw.p, calidux) || !f.tw.w.NPCFighting(calidux.ServerID) || f.held(soul) != 0 {
+	taken := f.qe.Talk(f.tw.s, f.tw.p, calidux)
+	f.waitOver()
+	if !taken || !f.tw.w.NPCFighting(calidux.ServerID) || f.held(soul) != 0 {
 		t.Fatal("the soul hand-in did not consume the soul and start the fight")
 	}
 }

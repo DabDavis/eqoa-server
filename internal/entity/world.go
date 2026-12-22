@@ -211,6 +211,9 @@ type World struct {
 
 	// The paths GMs gave creatures, and those walking back from one (path.go)
 	paths pathTable
+
+	// questWaits is the quests' attackers standing before they attack (questwait.go)
+	questWaits []questWait
 	// The GMs' camps: their spawns, the rows their kinds are made from, their
 	// grounds the wander keeps out of (campspawn.go)
 	camps      campTable

@@ -229,8 +229,12 @@ func TestASpawnIsTheSteps(t *testing.T) {
 		t.Fatalf("%d copies, want one", len(cs))
 	}
 	c := cs[0]
-	if d := entity.DistanceBetween(f.tw.p, c); d > 5 || !c.Temporary || c.NPCType&0x80 != 0 || c.CurrentEnemy != f.tw.p.ServerID {
-		t.Fatalf("the hostile copy: %.1f off, temporary %v, type %#x, enemy %d", d, c.Temporary, c.NPCType, c.CurrentEnemy)
+	if d := entity.DistanceBetween(f.tw.p, c); d > 5 || !c.Temporary || c.NPCType&0x80 != 0 || c.CurrentEnemy != 0 {
+		t.Fatalf("the hostile copy: %.1f off, temporary %v, type %#x, enemy %d before its wait is over", d, c.Temporary, c.NPCType, c.CurrentEnemy)
+	}
+	f.waitOver()
+	if c.CurrentEnemy != f.tw.p.ServerID {
+		t.Fatalf("the hostile copy's enemy %d after its wait, want the player", c.CurrentEnemy)
 	}
 	f.killFor("Delvin", 0)
 	if s, _ := f.progress(80); s != 2 {
@@ -278,9 +282,6 @@ func TestAStepsSpawnEventsStandApart(t *testing.T) {
 		t.Fatalf("%d copies, want 5", len(cs))
 	}
 	for i, a := range cs {
-		if a.CurrentEnemy != f.tw.p.ServerID {
-			t.Errorf("%s is not at the player", a.Name)
-		}
 		if d := entity.DistanceBetween(f.tw.p, a); d > 12 {
 			t.Errorf("%s stands %.1f off the player", a.Name, d)
 		}
@@ -288,6 +289,12 @@ func TestAStepsSpawnEventsStandApart(t *testing.T) {
 			if d := entity.DistanceBetween(a, b); d < 2.5 {
 				t.Errorf("%s and %s stand %.1f apart", a.Name, b.Name, d)
 			}
+		}
+	}
+	f.waitOver()
+	for _, a := range cs {
+		if a.CurrentEnemy != f.tw.p.ServerID {
+			t.Errorf("%s is not at the player", a.Name)
 		}
 	}
 
@@ -298,7 +305,7 @@ func TestAStepsSpawnEventsStandApart(t *testing.T) {
 		}
 		return max(evs[i].Count, 1)
 	})
-	if want := []spawnSlot{{0, 3}, {0, 0}, {2, 3}, {0, 3}}; !reflect.DeepEqual(got, want) {
+	if want := []spawnSlot{{of: 3}, {}, {at: 2, of: 3}, {of: 3}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("spawnSlots %v, want %v", got, want)
 	}
 }
@@ -474,6 +481,10 @@ func TestAnAttackTurnsTheNPCTalkedTo(t *testing.T) {
 		t.Fatalf("the talk left the quest at step %d", s)
 	}
 	him, far := f.tw.w.NPCs[707], f.tw.w.NPCs[708]
+	if him.CurrentEnemy != 0 {
+		t.Fatal("he struck while his words were still up")
+	}
+	f.waitOver()
 	if him.CurrentEnemy != f.tw.p.ServerID || far.CurrentEnemy != 0 {
 		t.Fatalf("enemies: his %d, the far one's %d; want the player's and none", him.CurrentEnemy, far.CurrentEnemy)
 	}

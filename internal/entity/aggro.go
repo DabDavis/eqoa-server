@@ -671,7 +671,7 @@ func (w *World) drawNearLocked(p *Player, now time.Time, onSight bool) {
 	reach := max(w.aggro.reach, DefaultAggroRadius)
 	for _, id := range w.SpatialIndex.QueryRadius(p.X, p.Z, reach) {
 		npc, ok := w.NPCs[id]
-		if !ok || !w.npcSharesLocked(npc, p) || npc.CurrentEnemy != 0 || npc.chase.returning || npc.hiddenAt(now) || npc.lulledAt(now) {
+		if !ok || !w.npcSharesLocked(npc, p) || npc.CurrentEnemy != 0 || npc.chase.returning || npc.hiddenAt(now) || npc.lulledAt(now) || now.Before(npc.questHeld) {
 			continue
 		}
 		if p.Invisible() && !w.seesInvisLocked(npc, p) { // invisible, to all but those that see it

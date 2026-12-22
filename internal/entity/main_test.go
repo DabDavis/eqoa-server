@@ -22,6 +22,9 @@ func TestMain(m *testing.M) {
 	// every roamer the wander knows to be in the world is checked against
 	// the map (roam.go)
 	roamKnownCheck = true
+	// every NPC filed by name and spawn is checked against the map at each
+	// question put to the filing (npcfind.go)
+	npcFindCheck = true
 	// every channel's kept compare with its base is checked against a fresh
 	// one (session.StateUpdateData.GenerateXORDelta)
 	session.SetBaseCheck(true)

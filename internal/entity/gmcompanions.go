@@ -56,8 +56,9 @@ func (w *World) SetTriggerCompanions(pets map[string]string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.triggerPets = m
-	w.companionRules = nil // the names' answers with them (companionPetRuleLocked)
-	w.companionOf = nil    // read again (linkCompanionsLocked)
+	w.companionRules = nil                     // the names' answers with them (companionPetRuleLocked)
+	w.find.pets, w.find.petsKnown = nil, false // and the rows called by a pet's name (npcfind.go)
+	w.companionOf = nil                        // read again (linkCompanionsLocked)
 }
 
 // companionOriginal is whether n takes part in an original's pairs
@@ -80,19 +81,19 @@ func (w *World) companionsOfOriginalLocked(t *NPC) []*NPC {
 		return nil // a pet has none of its own
 	}
 	var near, pets []*NPC
-	for _, n := range w.NPCs {
+	w.eachRowSpawnedNearLocked(t.SpawnX, t.SpawnZ, 2*companionNamedReach, func(n *NPC) { // npcfind.go
 		if n == t || !companionOriginal(n) || w.cpets.templates[n.ServerID] || n.World != t.World || n.Instance != t.Instance ||
 			distXZ(n.SpawnX, n.SpawnZ, t.SpawnX, t.SpawnZ) > 2*companionNamedReach {
-			continue
+			return
 		}
 		if pet, _, _ := w.companionPetRuleLocked(n.Name); pet {
 			if distXZ(n.SpawnX, n.SpawnZ, t.SpawnX, t.SpawnZ) <= companionNamedReach {
 				pets = append(pets, n)
 			}
-			continue
+			return
 		}
 		near = append(near, n)
-	}
+	})
 	var out []*NPC
 	for _, pet := range pets {
 		_, named, ownerOnly := w.companionPetRuleLocked(pet.Name)

@@ -1067,7 +1067,7 @@ func syncMercBody(ms *mercState) {
 	b.X, b.Y, b.Z, b.Facing, b.World = n.X, n.Y, n.Z, n.Facing, n.World
 	b.Mods = ms.modsMemo.sum(n.Effects) // sumEffectMods, again only when an effect changed (linecache.go)
 	n.MaxHP, n.MaxPower = b.MaxHPNow(), b.MaxPowerNow()
-	n.effMaxHP = n.effectsMaxHP()
+	n.effMaxHP = n.maxHPOf(b.Mods) // effectsMaxHP, without summing them a second time
 	n.HP, n.Power = min(n.HP, n.MaxHP), min(max(n.Power, 0), n.MaxPower)
 	b.HP, b.Power = n.HP, n.Power
 	b.LastCombatTime = n.LastCombatTime

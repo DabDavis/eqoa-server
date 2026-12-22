@@ -136,6 +136,7 @@ func (w *World) restoreDungeonExtraLocked(in *dungeonInst, k *keptDungeonExtra, 
 		w.SpatialIndex.Insert(id, n.X, n.Z)
 	}
 	n.Instance, n.World, n.Temporary = in.id, k.World, true
+	w.fileNPCLocked(n) // a copy now, if it came with no row of its own (npcfind.go)
 	n.Name, n.ModelID, n.Size, n.Race = k.Name, k.Model, k.Size, k.Race
 	n.Level, n.Class, n.NPCType = k.Level, k.Class, k.NPCType
 	n.NoLoot, n.NoSelect, n.EventAggro = k.NoLoot, k.NoSelect, k.Event

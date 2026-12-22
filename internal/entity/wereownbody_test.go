@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -119,7 +120,12 @@ func TestNoWereIllusionIsReadOffTheEffects(t *testing.T) {
 			t.Errorf("%q is not a were form", name)
 		}
 	}
-	for _, name := range []string{"Vampire Form", "Bat Form", "Bear Form", "Illusion: Troll", "Lupine Guise"} {
+	for name := range wereForms { // each by its last four letters first
+		if !IsWereForm(name) || !IsWereForm("\t"+strings.ToUpper(name)+" ") {
+			t.Errorf("%q is not a were form", name)
+		}
+	}
+	for _, name := range []string{"Vampire Form", "Bat Form", "Bear Form", "Illusion: Troll", "Lupine Guise", "", "orm", "form", " were"} {
 		if IsWereForm(name) {
 			t.Errorf("%q read as a were form", name)
 		}

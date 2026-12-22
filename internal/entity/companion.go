@@ -292,8 +292,11 @@ func companionScore(pet, o *NPC, named string, ownerOnly bool) (float32, bool) {
 }
 
 // linkCompanionsLocked reads the pairs off the NPCs' spawns (the file's doc),
-// when the world's NPCs changed in number since it last did. Must be called
-// with the lock held.
+// when the world's NPCs changed in number since it last did. It asks the NPCs
+// that may be pets (every copy, and the rows called by a pet's name) and those
+// spawning round each, found where they are filed (npcfind.go), not every NPC
+// in the world, which was 17 ms of the turn after each one that came or went.
+// Must be called with the lock held.
 func (w *World) linkCompanionsLocked() {
 	if w.companionsAt == len(w.NPCs) && w.companionOf != nil {
 		return
@@ -301,34 +304,28 @@ func (w *World) linkCompanionsLocked() {
 	w.companionsAt = len(w.NPCs)
 	w.companionOf = map[EntityID]EntityID{}
 	w.companions = map[EntityID][]EntityID{}
-	type cell struct {
-		world uint8
-		inst  uint32
-		x, z  int
-	}
-	grid := map[cell][]*NPC{}
-	at := func(n *NPC) cell {
-		return cell{n.World, n.Instance, int(math.Floor(float64(n.SpawnX / companionNamedReach))), int(math.Floor(float64(n.SpawnZ / companionNamedReach)))}
+	w.syncNPCFindLocked()
+	pair := func(pet, owner *NPC) {
+		w.companionOf[pet.ServerID] = owner.ServerID
+		w.companions[owner.ServerID] = append(w.companions[owner.ServerID], pet.ServerID)
 	}
 	var pets []*NPC
-	others := w.companionScratch[:0] // the other fighters, in the map's order
-	for _, n := range w.NPCs {
+	others := w.companionScratch[:0] // the other fighters among the copies: an instance's creatures
+	for _, n := range w.find.copies {
 		if !companionFighter(n) {
 			continue
 		}
 		if n.petOf != 0 {
 			// a pet its owner summoned: its owner's, no other (creaturepets.go)
 			if o := w.NPCs[n.petOf]; o != nil && companionFighter(o) {
-				w.companionOf[n.ServerID] = o.ServerID
-				w.companions[o.ServerID] = append(w.companions[o.ServerID], n.ServerID)
+				pair(n, o)
 			}
 			continue
 		}
 		if n.GMSpawn {
 			// a GM's spawn: the pair its spawning made, no other (gmcompanions.go)
 			if o := w.NPCs[n.gmCompanionOf]; n.gmCompanionOf != 0 && o != nil && o.GMSpawn && companionFighter(o) {
-				w.companionOf[n.ServerID] = o.ServerID
-				w.companions[o.ServerID] = append(w.companions[o.ServerID], n.ServerID)
+				pair(n, o)
 			}
 			continue
 		}
@@ -338,42 +335,70 @@ func (w *World) linkCompanionsLocked() {
 		}
 		others = append(others, n)
 	}
-	// only the cells a pet looks in (its own and the eight round it) are
-	// gridded: the rest of the world's fighters are never asked
-	near := make(map[cell]bool, 9*len(pets))
+	for _, n := range w.petRowsLocked() {
+		if companionFighter(n) {
+			pets = append(pets, n)
+		}
+	}
+	// the copies in the cells a pet looks in (its own and the eight round it):
+	// the rest are never asked, and the rows are filed by theirs
+	type cell struct {
+		spawnCell
+		world uint8
+		inst  uint32
+	}
+	near := map[cell]bool{}
 	for _, pet := range pets {
-		c := at(pet)
-		for dx := -1; dx <= 1; dx++ {
-			for dz := -1; dz <= 1; dz++ {
-				near[cell{c.world, c.inst, c.x + dx, c.z + dz}] = true
+		if len(others) == 0 || pet.Instance == 0 {
+			continue // a copy that fights is an instance's (companionFighter)
+		}
+		c := spawnCellAt(pet.SpawnX, pet.SpawnZ)
+		for dx := int32(-1); dx <= 1; dx++ {
+			for dz := int32(-1); dz <= 1; dz++ {
+				near[cell{spawnCell{c.x + dx, c.z + dz}, pet.World, pet.Instance}] = true
 			}
 		}
 	}
-	for _, n := range others {
-		if c := at(n); near[c] {
-			grid[c] = append(grid[c], n)
+	grid := map[cell][]*NPC{}
+	if len(near) > 0 {
+		for _, n := range others {
+			if c := (cell{spawnCellAt(n.SpawnX, n.SpawnZ), n.World, n.Instance}); near[c] {
+				grid[c] = append(grid[c], n)
+			}
 		}
 	}
 	clear(others) // no NPC kept alive by the scratch
 	w.companionScratch = others[:0]
 	for _, pet := range pets {
 		_, named, ownerOnly := w.companionPetRuleLocked(pet.Name)
+		reach := companionReach // how far companionScore can find its owner
+		if named != "" {
+			reach = companionNamedReach
+		}
 		var owner *NPC
 		best := float32(math.MaxFloat32)
-		c := at(pet)
-		for dx := -1; dx <= 1; dx++ {
-			for dz := -1; dz <= 1; dz++ {
-				for _, o := range grid[cell{c.world, c.inst, c.x + dx, c.z + dz}] {
-					score, ok := companionScore(pet, o, named, ownerOnly)
-					if ok && score < best {
+		c := spawnCellAt(pet.SpawnX, pet.SpawnZ)
+		for dx := int32(-1); dx <= 1; dx++ {
+			for dz := int32(-1); dz <= 1; dz++ {
+				at := spawnCell{c.x + dx, c.z + dz}
+				for _, o := range w.find.cells[at] {
+					if o.World != pet.World || o.Instance != pet.Instance || distXZ(pet.SpawnX, pet.SpawnZ, o.SpawnX, o.SpawnZ) > reach ||
+						!companionFighter(o) || w.find.pets[o.ServerID] != nil {
+						continue
+					}
+					if score, ok := companionScore(pet, o, named, ownerOnly); ok && score < best {
+						owner, best = o, score
+					}
+				}
+				for _, o := range grid[cell{at, pet.World, pet.Instance}] {
+					if score, ok := companionScore(pet, o, named, ownerOnly); ok && score < best {
 						owner, best = o, score
 					}
 				}
 			}
 		}
 		if owner != nil {
-			w.companionOf[pet.ServerID] = owner.ServerID
-			w.companions[owner.ServerID] = append(w.companions[owner.ServerID], pet.ServerID)
+			pair(pet, owner)
 		}
 	}
 	log.Printf("Companions: %d creatures' pets beside them, of %d NPCs named as pets", len(w.companionOf), len(pets))

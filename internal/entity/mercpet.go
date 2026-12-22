@@ -115,6 +115,9 @@ func (w *World) petMasterLocked(npc *NPC) *Player {
 // (mercmaster.go); a racial ability's (MercKit.RacialPets: the gnome's
 // Invention) only when nothing else of its book summons.
 func (ms *mercState) mercPetSpell() *CastSpell {
+	if !ms.mercSummons() {
+		return nil // most books: asked every turn it has no pet out
+	}
 	racial := func(s *CastSpell) bool { return slices.Contains(ms.kit.RacialPets, s.SpellID) }
 	master := func(s *CastSpell) bool { return slices.Contains(ms.kit.MasterPets, s.SpellID) }
 	if len(ms.kit.PetPick) > 0 && !ms.kit.PetUsual {
@@ -184,6 +187,16 @@ func MercPetKindOf(name string, words []string) bool {
 	name = strings.ToLower(name)
 	for _, w := range words {
 		if strings.Contains(name, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// mercSummons reports a summoning in the merc's book.
+func (ms *mercState) mercSummons() bool {
+	for i := range ms.kit.Spells {
+		if ms.kit.Spells[i].Def.Summons() {
 			return true
 		}
 	}
@@ -452,7 +465,22 @@ func (w *World) mercPetChooseTargetLocked(ms *mercState, ps *petState) {
 	}
 	var best *NPC
 	var bestD float32
+	calls := w.mercCallMaps(ms, mates)
+	wallsAsked := len(w.qwalls.walls) == 0
 	for _, id := range w.mercAroundLocked(ms, petAssist) { // round its merc's camp too (merccamp.go)
+		n := w.NPCs[id]
+		if n == nil {
+			continue
+		}
+		if n.CurrentEnemy != pet.ServerID && n.CurrentEnemy != m.ServerID && mercNoCall(calls, mates, id) &&
+			!(ms.stance == MercAggressive && mercPetDefends(owner, mates, n)) {
+			// most of them: none of mine's
+			if !wallsAsked && mercMayFight(pet, n) && w.mercGuardsLocked(ms, n.X, n.Z, petLeash) {
+				w.askWallsLocked(owner, pet.World)
+				wallsAsked = true
+			}
+			continue
+		}
 		npc := valid(id)
 		if npc == nil || !mine(npc) {
 			continue

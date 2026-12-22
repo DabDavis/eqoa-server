@@ -1193,10 +1193,10 @@ func (w *World) mercBuffComingLocked(ms *mercState, s *CastSpell, id EntityID) b
 	}
 	line := EffectLine(s)
 	for _, c := range w.mercCasts {
-		if mercUseOf(&c.spell) != useBuff {
+		if c.target != id && !(c.group && (c.ms.owner == ms.owner || c.ms.owner.GroupID == ms.owner.GroupID && w.mercBuffsGroupLocked(c.ms))) {
 			continue
 		}
-		if c.target != id && !(c.group && (c.ms.owner == ms.owner || c.ms.owner.GroupID == ms.owner.GroupID && w.mercBuffsGroupLocked(c.ms))) {
+		if mercUseOf(&c.spell) != useBuff {
 			continue
 		}
 		cl := EffectLine(&c.spell)

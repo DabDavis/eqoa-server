@@ -39,6 +39,7 @@ type QuadTree struct {
 	bounds  Bounds
 	entries []qtEntry
 	divided bool
+	changes uint64 // how often anything was put in, taken out or moved (nearbyLocked)
 
 	northwest *QuadTree
 	northeast *QuadTree
@@ -56,6 +57,7 @@ func NewQuadTree(bounds Bounds) *QuadTree {
 
 // Insert adds an entity at the given position.
 func (qt *QuadTree) Insert(id EntityID, x, y float32) bool {
+	qt.changes++
 	if !qt.bounds.Contains(x, y) {
 		return false
 	}
@@ -115,6 +117,7 @@ func (qt *QuadTree) subdivide() {
 
 // Remove removes an entity from the quadtree using its last known position.
 func (qt *QuadTree) Remove(id EntityID, x, y float32) bool {
+	qt.changes++
 	if !qt.bounds.Contains(x, y) {
 		return false
 	}
@@ -146,6 +149,7 @@ func (qt *QuadTree) Remove(id EntityID, x, y float32) bool {
 
 // Update moves an entity from its old position to a new position.
 func (qt *QuadTree) Update(id EntityID, oldX, oldY, newX, newY float32) bool {
+	qt.changes++
 	if qt.bounds.Contains(oldX, oldY) && qt.bounds.Contains(newX, newY) {
 		if qt.divided {
 			// a step within one leaf (most of a walk's: a leaf is 100 units
@@ -234,6 +238,28 @@ func (qt *QuadTree) query(bounds Bounds, result *[]EntityID) {
 // QueryRadius returns all entity IDs within a radius of a point.
 func (qt *QuadTree) QueryRadius(x, y, radius float32) []EntityID {
 	return qt.appendRadius(nil, x, y, radius)
+}
+
+// nearMemo is a QueryRadius and its answer, right until the index changes.
+type nearMemo struct {
+	of      *QuadTree
+	changes uint64
+	x, z, r float32
+	ids     []EntityID
+}
+
+// nearbyLocked is the spatial index's QueryRadius, the last one's answer again
+// when it is asked the same with nothing moved since: a merc's turn asks who
+// is round its owner up to five times, and its owner's other mercs the same.
+// Must be called with the lock held to write; the answer is not to be written
+// in (an append copies it).
+func (w *World) nearbyLocked(x, z, r float32) []EntityID {
+	qt, m := w.SpatialIndex, &w.nearLast
+	if m.of != qt || m.changes != qt.changes || m.x != x || m.z != z || m.r != r {
+		// a slice of its own: whoever walks the last one may still be at it
+		*m = nearMemo{qt, qt.changes, x, z, r, qt.appendRadius(make([]EntityID, 0, len(m.ids)+8), x, z, r)}
+	}
+	return m.ids[:len(m.ids):len(m.ids)]
 }
 
 // appendRadius lets a pass reuse its result buffer across nearby players.

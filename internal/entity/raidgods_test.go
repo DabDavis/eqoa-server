@@ -38,6 +38,7 @@ func (r *templateRig) place(n *NPC, x, z float32) {
 	defer r.w.mu.Unlock()
 	r.w.SpatialIndex.Update(n.ServerID, n.X, n.Z, x, z)
 	n.X, n.Z, n.SpawnX, n.SpawnZ = x, z, x, z
+	r.w.fileNPCLocked(n)
 }
 
 // godTick runs a whole tick's fighting at d: the fights, the templates' landings, the adds and the

@@ -10,11 +10,11 @@ import (
 // figures (the sets' full scans, the class keys made again), back at the
 // end of the test.
 func rigChecksOff(tb testing.TB) {
-	sets, keys, view, roam := npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck
-	npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck = false, false, false, false
+	sets, keys, view, roam, find := npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck, npcFindCheck
+	npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck, npcFindCheck = false, false, false, false, false
 	session.SetBaseCheck(false)
 	tb.Cleanup(func() {
-		npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck = sets, keys, view, roam
+		npcSetsCheck, npcKeyCheck, chanViewCheck, roamKnownCheck, npcFindCheck = sets, keys, view, roam, find
 		session.SetBaseCheck(true)
 	})
 }

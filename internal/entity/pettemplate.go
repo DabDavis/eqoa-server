@@ -499,14 +499,30 @@ func (w *World) petUndeadMayLocked(s *CastSpell, t *NPC) bool {
 // not outrank (lineOutranks: as strong or stronger, then of its rank or
 // higher), or one that keeps it off (a nested line that covers it:
 // buffline.go's lineVerdict, putOnPetLocked), so casting it would do nothing.
+//
+// A merc asks it of each buff of its book and each of its team, every turn: the
+// spell's own effect first, which is mostly there, and each line read once.
 func buffOn(effects []*ActiveEffect, s *CastSpell) bool {
-	ae := &ActiveEffect{SpellID: s.SpellID, Line: EffectLine(s), Rank: lineRank(s), Mods: staticMods(s)}
 	for _, e := range effects {
-		if e.SpellID == s.SpellID || sameLine(e.Line, ae.Line) && !lineOutranks(ae, e) {
+		if e.SpellID == s.SpellID {
 			return true
 		}
 	}
-	return lineVerdict(effects, ae) != nil
+	if len(effects) == 0 {
+		return false
+	}
+	ae := &ActiveEffect{SpellID: s.SpellID, Line: EffectLine(s), Rank: lineRank(s), Mods: staticMods(s)}
+	if ae.Line == "" {
+		return false
+	}
+	line := readLine(ae.Line)
+	for _, e := range effects {
+		eLine := readLine(e.Line)
+		if (e.Line == ae.Line || sameRead(eLine, line)) && !lineOutranksRead(ae, e, line, eLine) || lineKeepsOff(e, ae, eLine, line) {
+			return true
+		}
+	}
+	return false
 }
 
 // staticMods is what a spell's stat changes give its target by their figures

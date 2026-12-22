@@ -401,7 +401,7 @@ func (lp *lineParts) categorize() {
 // lineFamily reports two read lines of one family (the doc above): one
 // bearer, and the same workbook stack type, or both plain, or a plain line
 // whose scope's stack type is the workbook line's.
-func lineFamily(a, b lineParts) bool {
+func lineFamily(a, b *lineParts) bool {
 	if a.bearer != b.bearer {
 		return false
 	}
@@ -425,39 +425,40 @@ func sameLine(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	if a == b {
-		return true
-	}
-	pa, oka := parseLine(a)
-	pb, okb := parseLine(b)
-	if !oka || !okb || !lineFamily(pa, pb) {
+	return a == b || sameRead(readLine(a), readLine(b))
+}
+
+// sameRead is sameLine of two lines as read, not of one text.
+func sameRead(a, b *parsedLine) bool {
+	if !a.ok || !b.ok || !lineFamily(&a.lp, &b.lp) {
 		return false
 	}
-	pa.keys, pb.keys = categoryParts(pa, pb)
-	if pa.stack > 0 && pb.stack > 0 {
-		for _, k := range pa.keys {
-			if slices.Contains(pb.keys, k) {
+	ka, kb := categoryParts(&a.lp, &b.lp)
+	if a.lp.stack > 0 && b.lp.stack > 0 {
+		for _, k := range ka {
+			if slices.Contains(kb, k) {
 				return true
 			}
 		}
 		return false
 	}
-	return slices.Equal(pa.keys, pb.keys)
+	return slices.Equal(ka, kb)
 }
 
 // nestedLines reports two lines nested (the docs above): lines of one family,
 // not of the same stats, the one's all among the other's.
-func nestedLines(a, b string) bool {
-	pa, oka := parseLine(a)
-	pb, okb := parseLine(b)
-	if !oka || !okb || !lineFamily(pa, pb) {
+func nestedLines(a, b string) bool { return nestedRead(readLine(a), readLine(b)) }
+
+// nestedRead is nestedLines of two lines as read.
+func nestedRead(a, b *parsedLine) bool {
+	if !a.ok || !b.ok || !lineFamily(&a.lp, &b.lp) {
 		return false
 	}
-	pa.keys, pb.keys = categoryParts(pa, pb)
-	if len(pa.keys) == 0 || len(pb.keys) == 0 || slices.Equal(pa.keys, pb.keys) {
+	ka, kb := categoryParts(&a.lp, &b.lp)
+	if len(ka) == 0 || len(kb) == 0 || slices.Equal(ka, kb) {
 		return false
 	}
-	return keysWithin(pa.keys, pb.keys) || keysWithin(pb.keys, pa.keys)
+	return keysWithin(ka, kb) || keysWithin(kb, ka)
 }
 
 // A resist buff and a buff of another kind are not one line (the owner, 2026-11-17: "druid's damage shields like
@@ -521,7 +522,7 @@ func categoryKeys(a, b []string) ([]string, []string) {
 // categoryParts is categoryKeys of two read lines, from what parseLine kept
 // of each (lineParts' resist and nonResist: the same test and the same strip,
 // made once a line, not once a pair weighed: linecache.go).
-func categoryParts(a, b lineParts) ([]string, []string) {
+func categoryParts(a, b *lineParts) ([]string, []string) {
 	if a.resist == b.resist {
 		return a.keys, b.keys
 	}
@@ -544,13 +545,12 @@ func keysWithin(a, b []string) bool {
 // procRivals reports nested lines that both carry a proc (the doc above:
 // they go as one line by rank).
 func procRivals(a, b *ActiveEffect) bool {
-	if !nestedLines(a.Line, b.Line) {
-		return false
-	}
-	pa, _ := parseLine(a.Line)
-	pb, _ := parseLine(b.Line)
-	return hasProcKey(pa.keys) && hasProcKey(pb.keys)
+	ra, rb := readLine(a.Line), readLine(b.Line)
+	return nestedRead(ra, rb) && procRead(ra, rb)
 }
+
+// procRead reports two lines as read that both carry a proc.
+func procRead(a, b *parsedLine) bool { return hasProcKey(a.lp.keys) && hasProcKey(b.lp.keys) }
 
 // hasProcKey reports a line's keys holding an offensive proc.
 func hasProcKey(keys []string) bool {
@@ -862,27 +862,28 @@ func lineVerdictBut(effects []*ActiveEffect, ae *ActiveEffect, gives func(*Activ
 	if ae.Line == "" {
 		return nil
 	}
+	line := readLine(ae.Line)
 	for _, e := range effects {
-		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) {
-			continue
+		if lineKeepsOff(e, ae, readLine(e.Line), line) && (gives == nil || !gives(e)) {
+			return e
 		}
-		if gives != nil && gives(e) {
-			continue
-		}
-		if procRivals(e, ae) {
-			if !procOutranks(e, ae) {
-				continue // the higher rank, or the bigger proc (petition 1359)
-			}
-		} else if nestedLines(e.Line, ae.Line) {
-			if !effectCovers(e, ae) {
-				continue // both on, each shared stat its stronger once (the doc above)
-			}
-		} else if !sameLine(e.Line, ae.Line) || !lineOutranks(e, ae) {
-			continue
-		}
-		return e
 	}
 	return nil
+}
+
+// lineKeepsOff reports e keeping ae off by their lines alone (lineVerdict), ae
+// of a line and both lines as read.
+func lineKeepsOff(e, ae *ActiveEffect, eLine, line *parsedLine) bool {
+	switch {
+	case oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID):
+		return false
+	case nestedRead(eLine, line):
+		if procRead(eLine, line) {
+			return procOutranks(e, ae) // the higher rank, or the bigger proc (petition 1359)
+		}
+		return effectCovers(e, ae) // else both on, each shared stat its stronger once (the doc above)
+	}
+	return (e.Line == ae.Line || sameRead(eLine, line)) && lineOutranksRead(e, ae, eLine, line)
 }
 
 // invisGiveWayLeft is how little time a stronger invisibility has left when a
@@ -918,19 +919,24 @@ func invisGivesWay(e, ae *ActiveEffect, now time.Time) bool {
 // lineStrength is what a gives of the stats its line shares with b's line:
 // the sum of a's amounts of each stat both raise ("+STR" in both lines).
 func lineStrength(a, b *ActiveEffect) int {
-	pa, oka := parseLine(a.Line)
-	pb, okb := parseLine(b.Line)
-	if !oka || !okb {
-		return 0
+	n, _ := lineStrengths(a, b, readLine(a.Line), readLine(b.Line))
+	return n
+}
+
+// lineStrengths is lineStrength of a against b and of b against a, their lines
+// as read.
+func lineStrengths(a, b *ActiveEffect, aLine, bLine *parsedLine) (ofA, ofB int) {
+	if !aLine.ok || !bLine.ok {
+		return 0, 0
 	}
-	pa.keys, pb.keys = categoryParts(pa, pb)
-	n := 0
+	ka, kb := categoryParts(&aLine.lp, &bLine.lp)
 	for st := Stat(1); int(st) < len(statLineNames)-1; st++ {
-		if hasStatKeyOf(pa.keys, st) && hasStatKeyOf(pb.keys, st) {
-			n += max(a.Mods.get(st), 0)
+		if hasStatKeyOf(ka, st) && hasStatKeyOf(kb, st) {
+			ofA += max(a.Mods.get(st), 0)
+			ofB += max(b.Mods.get(st), 0)
 		}
 	}
-	return n
+	return ofA, ofB
 }
 
 // hasStatKey reports a line's keys raising the stat of key k ("+AC"), on its
@@ -962,7 +968,12 @@ var statPlusKeys, statPlusSelfKeys = func() (plus, self []string) {
 // lineOutranks reports a, of b's line, keeping b off (the doc above): a gives
 // more of the stats they share, or as much and is of a higher rank.
 func lineOutranks(a, b *ActiveEffect) bool {
-	if sa, sb := lineStrength(a, b), lineStrength(b, a); sa != sb {
+	return lineOutranksRead(a, b, readLine(a.Line), readLine(b.Line))
+}
+
+// lineOutranksRead is lineOutranks, their lines as read.
+func lineOutranksRead(a, b *ActiveEffect, aLine, bLine *parsedLine) bool {
+	if sa, sb := lineStrengths(a, b, aLine, bLine); sa != sb {
 		return sa > sb
 	}
 	return a.Rank > b.Rank

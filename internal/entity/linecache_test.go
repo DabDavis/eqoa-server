@@ -74,7 +74,7 @@ func TestParseLineCacheIsTheTextsReading(t *testing.T) {
 		for _, b := range lineCorpus() {
 			pb, _ := parseLine(b)
 			ka, kb := categoryKeys(pa.keys, pb.keys)
-			ga, gb := categoryParts(pa, pb)
+			ga, gb := categoryParts(&pa, &pb)
 			if !slices.Equal(ka, ga) || !slices.Equal(kb, gb) {
 				t.Fatalf("%q / %q: categoryParts %v %v, categoryKeys %v %v", a, b, ga, gb, ka, kb)
 			}
@@ -175,6 +175,37 @@ func TestEffectModsMemoFollowsTheEffects(t *testing.T) {
 	check("an effect off")
 	effects = append(effects, ward(4, "player +DR ^s1", StatMods{DR: 50}))
 	check("an effect on")
+	// what lets one wait under a stronger of its line (buffwait.go), each
+	// edited in place: a part of it ended, its rank, its spell
+	weak, strong := ward(5, "player +AGI ^s1", StatMods{Agi: 10}), ward(6, "player +AGI ^s1", StatMods{Agi: 10})
+	strong.Rank = 1
+	both := StatMods{Agi: 20}
+	effects = []*ActiveEffect{weak, strong}
+	for _, e := range []struct {
+		what  string
+		do    func()
+		added bool // both count, else the stronger alone
+	}{
+		{"one waiting under the other", func() {}, false},
+		{"a run speed on the weaker", func() { weak.Speed = true }, true},
+		{"its run speed's end", func() { weak.Speed = false }, false},
+		{"a tick on it", func() { weak.HPTick = 5 }, true},
+		{"its last tick", func() { weak.HPTick = 0 }, false},
+		{"a rule of its own", func() { weak.Rules.SowPct = 120 }, true},
+		{"the rule's end", func() { weak.Rules.SowPct = 0 }, false},
+		{"a pet's buff that lasts while the pet is out", func() { weak.petBound = true }, true},
+		{"that no more", func() { weak.petBound = false }, false},
+		{"one rank for both", func() { weak.Rank = 1 }, true},
+		{"the other the higher", func() { weak.Rank = 2 }, false},
+		{"one spell's, two parts", func() { weak.SpellID = -strong.SpellID }, true},
+	} {
+		e.do()
+		check(e.what)
+		if got := m.sum(effects) == both; got != e.added {
+			t.Errorf("after %s: both count %v, want %v", e.what, got, e.added)
+		}
+	}
+	effects = []*ActiveEffect{a, c}
 	effects[0] = ward(1, "player +DR ^s1", StatMods{DR: 10})
 	check("an effect replaced by a copy of another")
 	effects = []*ActiveEffect{}
@@ -318,7 +349,7 @@ func mercSceneDigest(r *mercRig) [32]byte {
 		if n, ok := r.w.NPCs[id]; ok {
 			// (not its place: which follow place each merc takes goes by a
 			// map's order, and every spell here reaches across the camp)
-			fmt.Fprintf(h, "N%d %d/%d %d/%d %v %d", id, n.HP, n.MaxHP, n.Power, n.MaxPower, n.Dead, n.Owner)
+			fmt.Fprintf(h, "N%d %d/%d %d/%d %v %d %d", id, n.HP, n.MaxHP, n.Power, n.MaxPower, n.Dead, n.Owner, n.effMaxHP)
 			effects(n.Effects)
 			if n.merc != nil {
 				fmt.Fprintf(h, " %+v", n.merc.body.Mods)

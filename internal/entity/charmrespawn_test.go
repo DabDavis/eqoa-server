@@ -30,6 +30,7 @@ func TestARespawnedCreatureForgetsItsLastChase(t *testing.T) {
 	r := newMercRig(t)
 	rhino := r.creature("raging rhinoceros", 56, 40)
 	rhino.SpawnX, rhino.SpawnY, rhino.SpawnZ = rhino.X, rhino.Y, rhino.Z
+	fileByHand(r.w, rhino)
 	rhino.RespawnTime = 15 * time.Second
 	// its fight began 100 off its spawn (beside the merc that held it)
 	r.w.mu.Lock()

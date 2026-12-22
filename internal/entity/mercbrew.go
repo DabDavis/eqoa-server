@@ -682,15 +682,15 @@ const mercMealIcon uint32 = 0x828563AF
 // fight's end of one; it reports one eaten. Must be called with the lock held.
 func (w *World) mercEatTurnLocked(ms *mercState, now time.Time) bool {
 	m := ms.npc
-	fight := w.mercInFightLocked(ms) || ms.target != 0
 	if ae := mercEating(m); ae != nil {
-		if fight || m.LastCombatTime.After(ae.Until.Add(-ConsumableDuration)) {
+		if ms.target != 0 || m.LastCombatTime.After(ae.Until.Add(-ConsumableDuration)) || w.mercInFightLocked(ms) {
 			w.dropNPCEffect(m, FoodEffectID) // a fight ends a meal, as a player's
 			syncMercBody(ms)
 		}
 		return false
 	}
-	if fight || m.HP*100 >= m.MaxHP*mercEatBelow {
+	// the look round it for a fight last: it is seldom hungry
+	if m.HP*100 >= m.MaxHP*mercEatBelow || ms.target != 0 || w.mercInFightLocked(ms) {
 		return false
 	}
 	ration, _ := RationRestore(ms.body)

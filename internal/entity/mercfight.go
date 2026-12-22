@@ -103,10 +103,23 @@ func (w *World) mercChooseTargetLocked(ms *mercState) {
 	}
 	var best *NPC
 	var bestD float32
-	mates := w.mercGroupMatesLocked(ms)                    // an aggressive merc's (GM ticket 2025)
+	mates := w.mercGroupMatesLocked(ms) // an aggressive merc's (GM ticket 2025)
+	calls := w.mercCallMaps(ms, mates)
+	wallsAsked := len(w.qwalls.walls) == 0
 	for _, id := range w.mercAroundLocked(ms, petAssist) { // round its camp too (merccamp.go)
 		npc := w.NPCs[id]
-		if npc == nil || !mercMayFight(m, npc) || w.walledOffLocked(owner, m, npc) {
+		if npc == nil {
+			continue
+		}
+		if npc.CurrentEnemy != m.ServerID && mercNoCall(calls, mates, id) {
+			// most of them: neither fighting it nor called for
+			if !wallsAsked && mercMayFight(m, npc) {
+				w.askWallsLocked(owner, m.World)
+				wallsAsked = true
+			}
+			continue
+		}
+		if !mercMayFight(m, npc) || w.walledOffLocked(owner, m, npc) {
 			continue
 		}
 		// its owner's call or, aggressive, a group mate's (merccall.go), or

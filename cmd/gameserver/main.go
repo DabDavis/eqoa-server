@@ -1297,19 +1297,24 @@ func main() {
 	}
 	// The GMs' own entries of the server list, and a server that is the GMs'
 	// alone (handlers/gmonly.go), by the accounts as they stand here: with
-	// shared_db, the mirror's copy, refreshed as each signs in
-	handlerRegistry.SetServerListGM(handlers.GMAccounts(accountStore.AccessLevel))
+	// shared_db, the mirror's copy, refreshed as each signs in. The accounts of
+	// auth.gm_only_allow count with the GMs' here and at the gate alone
+	gmOrAllowed := handlers.AllowToo(handlers.GMAccounts(accountStore.AccessLevel), cfg.Auth.GMOnlyAllow)
+	handlerRegistry.SetServerListGM(gmOrAllowed)
+	if n := len(cfg.Auth.GMOnlyAllow); n > 0 {
+		log.Printf("Auth: %d account(s) of auth.gm_only_allow are let into GM-only servers and sent their entries", n)
+	}
 	if cfg.Auth.GMOnly {
 		if !requireGameLogin {
 			log.Fatalf("auth.gm_only needs auth.require_game_login: without it a client names any account it likes")
 		}
-		handlerRegistry.SetGMOnly(handlers.GMAccounts(accountStore.AccessLevel))
+		handlerRegistry.SetGMOnly(gmOrAllowed)
 		log.Printf("Auth: this server is the GMs' alone: every other account is refused (auth.gm_only)")
 		sweep := time.NewTicker(10 * time.Second)
 		defer sweep.Stop()
 		go func() {
 			for range sweep.C {
-				handlers.GMOnlySweep(sessionMgr, accountStore.AccessLevel)
+				handlers.GMOnlySweep(sessionMgr, accountStore.AccessLevel, cfg.Auth.GMOnlyAllow...)
 			}
 		}()
 	}
@@ -1550,7 +1555,7 @@ func main() {
 	udpListener := udp.NewListener(cfg, sessionMgr, udpHandlers, gameWorld)
 	udpListener.PlayerTermsAllowed = playerTermsAllowed
 	if cfg.Auth.GMOnly { // handlers/gmonly.go
-		udpListener.GMOnly = handlers.GMAccounts(accountStore.AccessLevel)
+		udpListener.GMOnly = gmOrAllowed
 	}
 	udpListener.SetCharStore(charStore)
 

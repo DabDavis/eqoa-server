@@ -888,6 +888,12 @@ auth:
   # shared_db: "/srv/eqoa-first/eqoa.db"
   # shared_refresh: 10s
 
+  # Accounts (by id) a GM-only server (auth.gm_only) lets in besides GMs', as
+  # players with no GM rights, and that the server list's GM-only entries
+  # (shards' gm_only) are also sent to. The list is sent by the server a client
+  # signed in to, so set it on each server that sends the list.
+  # gm_only_allow: [1234]
+
   # Accounts created at startup if they do not already exist, with the password
   # hashed. An account that already exists is left untouched, so changing a
   # password here does NOT reset one already in the database.

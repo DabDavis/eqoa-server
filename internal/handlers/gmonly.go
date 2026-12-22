@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"log"
+	"slices"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
@@ -46,10 +47,22 @@ func GMAccounts(level func(accountID int) (int, error)) func(accountID int) bool
 	}
 }
 
-// GMOnlySweep sends out each account signed in that is no GM's (any more). A
-// level that cannot be read sends no one out: that is the database's trouble,
-// and the gates above refuse on it. It returns how many sessions went.
-func GMOnlySweep(sm *session.Manager, level func(accountID int) (int, error)) int {
+// AllowToo is isGM widened by the accounts let in by id (auth.gm_only_allow),
+// for the gate and the server list alone: each stays a player with no GM rights.
+func AllowToo(isGM func(accountID int) bool, allow []int) func(accountID int) bool {
+	if len(allow) == 0 {
+		return isGM
+	}
+	return func(accountID int) bool {
+		return accountID > 0 && slices.Contains(allow, accountID) || isGM(accountID)
+	}
+}
+
+// GMOnlySweep sends out each account signed in that is no GM's (any more) and
+// is not in allow. A level that cannot be read sends no one out: that is the
+// database's trouble, and the gates above refuse on it. It returns how many
+// sessions went.
+func GMOnlySweep(sm *session.Manager, level func(accountID int) (int, error), allow ...int) int {
 	if sm == nil {
 		return 0
 	}
@@ -62,7 +75,7 @@ func GMOnlySweep(sm *session.Manager, level func(accountID int) (int, error)) in
 	})
 	n := 0
 	for id := range accounts {
-		if l, err := level(id); err == nil && l < 1 || errors.Is(err, database.ErrAccountNotFound) {
+		if l, err := level(id); err == nil && l < 1 && !slices.Contains(allow, id) || errors.Is(err, database.ErrAccountNotFound) {
 			n += EjectAccount(sm, id)
 		}
 	}

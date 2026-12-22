@@ -539,7 +539,9 @@ list, the accounts and the collision.
 - **A shard's panel** refuses account changes (`AccountsShared`) and transfers (`NoTransfers`).
 - **A GM-only shard** (`auth.gm_only`, `handlers/gmonly.go`): every other account is refused at sign-in, creation and
   world entry by its level in the accounts as they stand here (the mirror); one that stops being a GM is put out within
-  10 s. `gm_only` on its `shards` entry only keeps it off other accounts' list.
+  10 s. `gm_only` on its `shards` entry only keeps it off other accounts' list. `auth.gm_only_allow` (account ids) lets
+  accounts in besides GMs', as players with no GM rights, and sends them the GM-only entries: set it on every server
+  that sends the list, not the shard alone.
 - **A third shard** has its own `gm.shard_id` ("progression"): the main panel's `gm.other_shards` reaches it, and chat,
   mail and the Board of Memories join only the ids `shardchat.FromConfig` knows. `gm.shard_like: live` gives it Live's own
   rules of code (worn shields); chat and mail never read it.

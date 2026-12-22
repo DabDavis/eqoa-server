@@ -120,6 +120,32 @@ func TestServerListHidesAGMsShard(t *testing.T) {
 	}
 }
 
+// An account of gm_only_allow is let in and sent the GM-only entries as a
+// player: the gate and the sweep leave it; another account's id lets no one.
+func TestGMOnlyLetsAllowedAccountsIn(t *testing.T) {
+	a, _, _ := gmOnlyRig(t)
+	isGM := GMAccounts(a.accountStore.AccessLevel)
+	listed := AllowToo(isGM, []int{9})
+	if !listed(9) || !listed(10) || listed(404) || listed(0) {
+		t.Fatal("want the allowed account and the GM alone")
+	}
+	if s := testSession(); gmOnlyRefused(listed, s, "t", 9) {
+		t.Error("an allowed account refused")
+	}
+	if AllowToo(isGM, nil)(9) {
+		t.Error("no allow list lets a player in")
+	}
+	sm := session.NewManager()
+	erin := sm.CreateSession(testSession().RemoteAddr(), 1, 0, 1, GameServerEndpoint, false)
+	erin.SetAccountID(9)
+	if n := GMOnlySweep(sm, a.accountStore.AccessLevel, 9); n != 0 || erin.PendingTermination() {
+		t.Fatalf("an allowed account sent out (%d)", n)
+	}
+	if n := GMOnlySweep(sm, a.accountStore.AccessLevel, 8); n != 1 {
+		t.Fatalf("another account's allowance kept it in (%d sent out)", n)
+	}
+}
+
 func TestGMOnlySweepSendsOutWhoIsNoGMNow(t *testing.T) {
 	a, _, _ := gmOnlyRig(t)
 	sm := session.NewManager()

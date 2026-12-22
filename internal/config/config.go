@@ -1402,6 +1402,12 @@ type AuthConfig struct {
 	// (with shared_db, the shared accounts'). It needs require_game_login.
 	GMOnly bool `yaml:"gm_only"`
 
+	// GMOnlyAllow are accounts (by id) a gm_only server lets in besides GMs',
+	// as players with no GM rights, and that are sent the server list's
+	// GM-only entries too. The list is sent by the server a client signed in
+	// to, so each server that sends it needs the ids.
+	GMOnlyAllow []int `yaml:"gm_only_allow"`
+
 	// PasswordURL is the account pages' password page as players reach it
 	// ("example.com/eqoa/password"), named by the line the
 	// world says to an account whose password is a temporary one a GM set

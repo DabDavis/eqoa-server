@@ -2,6 +2,9 @@ package gmweb
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
@@ -63,7 +66,12 @@ func (s *Server) registerContentOps() {
 			}
 			rows := []map[string]any{}
 			for _, l := range locks {
-				rows = append(rows, map[string]any{"kind": l.Kind, "ref": l.Ref, "name": c.s.d.DB.ContentRefName(l.Kind, l.Ref)})
+				name := c.s.d.DB.ContentRefName(l.Kind, l.Ref)
+				ref := any(l.Ref)
+				if l.Kind == content.Feature {
+					ref = name
+				}
+				rows = append(rows, map[string]any{"kind": l.Kind, "ref": ref, "name": name})
 			}
 			out["locks"], out["total"] = rows, n
 			return out, nil
@@ -106,16 +114,16 @@ func (s *Server) registerContentOps() {
 		Name: "set_content_lock", Title: "Add or remove a lock in a pack", Scope: scopeWrite,
 		Description: "Put one thing in a content pack (on true) or take it out (false), in force at once. kind is one of " +
 			content.KindList() + "; ref is a world's id, the level cap, a race's or class's id, an NPC row's id, a questid, " +
-			"an item's patternid, a spellid, a recipe's id or a trigger's slot. Class masteries cannot be locked. " +
+			"an item's patternid, a spellid, a recipe's id, a trigger's slot, or a feature's name (vampire, were). Class masteries cannot be locked. " +
 			"A new pack is an insert_row into contentpacks. Audited; revert undoes it.",
 		Input: obj(map[string]any{
 			"pack": str("the pack's name"), "kind": str("what ref names"),
-			"ref": integer("the thing's id"), "on": boolean("true adds the lock, false removes it"),
+			"ref": map[string]any{"type": []string{"integer", "string"}, "description": "the thing's id; a feature's name"}, "on": boolean("true adds the lock, false removes it"),
 		}, "pack", "kind", "ref", "on"),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
 				Pack, Kind string
-				Ref        *int64
+				Ref        any
 				On         *bool
 			}
 			if err := c.decode(&req); err != nil {
@@ -128,21 +136,40 @@ func (s *Server) registerContentOps() {
 			if err != nil {
 				return nil, badRequest("%v", err)
 			}
-			changed, audit, err := c.s.d.DB.SetContentLock(c.gmEdit(), req.Pack, kind, *req.Ref, *req.On)
+			ref, err := lockRef(kind, req.Ref)
+			if err != nil {
+				return nil, badRequest("%v", err)
+			}
+			changed, audit, err := c.s.d.DB.SetContentLock(c.gmEdit(), req.Pack, kind, ref, *req.On)
 			if errors.Is(err, database.ErrNoContentPack) {
 				return nil, badRequest("there is no content pack %q", req.Pack)
 			}
 			if err != nil {
 				return nil, err
 			}
-			out := map[string]any{"pack": req.Pack, "kind": kind, "ref": *req.Ref, "on": *req.On, "changed": changed,
-				"audit": audit, "name": c.s.d.DB.ContentRefName(kind, *req.Ref)}
+			out := map[string]any{"pack": req.Pack, "kind": kind, "ref": req.Ref, "on": *req.On, "changed": changed,
+				"audit": audit, "name": c.s.d.DB.ContentRefName(kind, ref)}
 			if changed {
 				out["live"] = c.s.liveContent()
 			}
 			return out, nil
 		},
 	})
+}
+
+// lockRef is a lock's ref as a call names it: an id, or a feature's name.
+func lockRef(kind content.Kind, raw any) (int64, error) {
+	if kind == content.Feature {
+		return content.ParseFeature(fmt.Sprint(raw))
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(fmt.Sprint(raw)), 10, 64)
+	if f, ok := raw.(float64); ok && f == float64(int64(f)) {
+		n, err = int64(f), nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("ref %v is no id", raw)
+	}
+	return n, nil
 }
 
 // gmEdit is the caller as the audit log names it.

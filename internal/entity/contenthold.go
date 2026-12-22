@@ -39,14 +39,48 @@ func worldLockedFor(p *Player, world uint8) bool {
 	return locked
 }
 
-// contentWants is whether a locked pack keeps the NPC out of the world: its own
-// npcs row is named. Copies and pets go with what made them.
+// contentWants is whether a locked pack keeps the NPC out of the world: it names
+// the NPC's own npcs row, the row it was copied from (a quest's, a trigger's, an
+// instance's or a GM's spawn: row, npcrow.go), or the row of the kind it stands
+// as (a camp's spawn, a placeholder's rare: kindRow). A pet goes with its owner.
+//
+// Whatever puts an NPC in the world or makes one again passes npcChangedLocked,
+// and each new life passes respawnNPCLocked; both ask this, so an NPC a pack
+// names is in no view by any path. The paths that choose what to spawn ask it
+// first (npcByNameForLocked, npcNearestNamedLocked, campRekindLocked,
+// rareRekindLocked, a dungeon's instance, a summon), so they choose something else.
 func contentWants(npc *NPC) bool {
-	if npc.Temporary || npc.Owner != 0 {
+	if content.Now() == nil || npc.Owner != 0 {
 		return false
 	}
-	_, locked := content.Locked(content.NPC, int64(npc.ServerID))
+	return !npc.Temporary && contentRowLocked(npc.ServerID) || contentRowLocked(npc.row()) || contentRowLocked(npc.kindRow)
+}
+
+// contentRowLocked is whether a locked pack names the npcs row.
+func contentRowLocked(row EntityID) bool {
+	if row == 0 {
+		return false
+	}
+	_, locked := content.Locked(content.NPC, int64(row))
 	return locked
+}
+
+// contentOwnKindLocked makes a spawn standing as a locked kind (a camp's, a
+// placeholder's rare) its own row's kind again, when that is open; false for any
+// other NPC. Must be called with the lock held.
+func (w *World) contentOwnKindLocked(npc *NPC, now time.Time) bool {
+	if npc.Temporary || npc.kindRow == 0 || contentRowLocked(npc.ServerID) {
+		return false
+	}
+	own := w.camps.recs[int(npc.ServerID)]
+	if r := w.rares[npc.ServerID]; r != nil {
+		own = r.own
+	}
+	if own == nil || contentRowLocked(EntityID(own.rec.ID)) {
+		return false
+	}
+	w.makeKindLocked(npc, own.rec, own, now.Add(NPCRefreshHold))
+	return true
 }
 
 // applyContentHoldLocked holds an NPC out of every view (hiddenAt), or lets it
@@ -69,8 +103,13 @@ func (w *World) applyContentHoldLocked(npc *NPC, now time.Time) bool {
 		return false
 	}
 	delete(w.contentPending, npc.ServerID)
+	if want && w.contentOwnKindLocked(npc, now) {
+		return true
+	}
 	npc.contentHeld = want
-	if want {
+	if want && npc.Temporary {
+		delete(w.affected, npc.ServerID) // a copy: it has no row to go back to
+	} else if want {
 		// as a spawn-only NPC (spawnonly.go): whole, on its spawn, and with
 		// nothing of a fight to go on with out of sight
 		w.respawnNPCLocked(npc)

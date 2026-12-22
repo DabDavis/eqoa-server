@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/session"
@@ -403,7 +404,7 @@ func (q *QuestEngine) mateRunsLocked(p *entity.Player, name string) bool {
 // vampireLocked is a vampire event: the player's character made a vampire,
 // kept and in force where it stands.
 func (q *QuestEngine) vampireLocked(p *entity.Player, qu *database.Quest) {
-	if q.store == nil {
+	if q.store == nil || content.FeatureLocked(p.CharServerID, content.Vampire) {
 		return
 	}
 	newly, err := q.store.MarkVampire(p.CharServerID, qu.Name)

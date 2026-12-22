@@ -209,6 +209,75 @@ func SendHomeFromLocked(gw *entity.World, sm *session.Manager) int {
 	return n
 }
 
+// openBook is a character's abilities without a locked pack's were and vampire
+// ones: they stay its own, not in the list its client is sent. The very slice
+// when none is locked.
+func openBook(char uint32, book []database.CharSpellEntry) []database.CharSpellEntry {
+	if len(content.Now().Refs(content.Feature)) == 0 {
+		return book
+	}
+	out := make([]database.CharSpellEntry, 0, len(book))
+	for _, e := range book {
+		if !content.FeatureSpellLocked(char, int64(e.Pattern.SpellID)) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// featuresChanged puts a change of the locked features (package content) on the
+// characters in the world: a closed one's effects come off and its abilities
+// leave the lists, an opened one's abilities are back in them and an infection
+// that still runs shows again. was is the locks before the change; only is one
+// character whose own locks were set aside or put back, 0 for a change of the
+// packs.
+func featuresChanged(db *database.SQLiteDB, gw *entity.World, sm *session.Manager, was *content.Set, only uint32) {
+	now := content.Now()
+	old, cur := was.Refs(content.Feature), now.Refs(content.Feature)
+	same := len(old) == len(cur)
+	for f := range old {
+		_, still := cur[f]
+		same = same && still
+	}
+	if gw == nil || sm == nil || same && (only == 0 || len(cur) == 0) {
+		return
+	}
+	gw.ApplyFeatures()
+	var in []*session.Session
+	sm.ForEach(func(s *session.Session) bool {
+		if s.CharacterInWorld() && (only == 0 || s.CharacterServerID() == only) {
+			in = append(in, s)
+		}
+		return true
+	})
+	for _, sess := range in {
+		p := gw.SessionPlayer(sess)
+		if p == nil {
+			continue
+		}
+		Quests().InfectionLogin(sess, p)
+		if db == nil {
+			continue
+		}
+		book, err := database.NewSpellbookStore(db).GetCharacterSpells(p.CharServerID)
+		if err != nil {
+			log.Printf("Content: %s's abilities not read: %v", p.Name, err)
+			continue
+		}
+		for i := range book {
+			id := int64(book[i].Pattern.SpellID)
+			if !was.FeatureSpell(id) && !now.FeatureSpell(id) {
+				continue
+			}
+			// off first: CLIENT keeps one it holds already, and drops none it does not
+			SendAbilityRemove(sess, book[i].AddedOrder)
+			if !content.FeatureSpellLocked(p.CharServerID, id) {
+				SendAbilityAdd(sess, 0, false, &book[i])
+			}
+		}
+	}
+}
+
 // ContentChange is what a change of the packs came to in the running world.
 type ContentChange struct {
 	Held     int      `json:"npcs_held"`          // NPCs out of the world for a locked pack now
@@ -238,11 +307,13 @@ func ReloadContent(db *database.SQLiteDB, gw *entity.World, sm *session.Manager)
 		return out, err
 	}
 	out.Warnings = warn
+	was := content.Now()
 	content.Use(set)
 	if gw != nil {
 		out.Held, out.Changed, out.Pending = gw.ApplyContent()
 	}
 	Quests().ContentChanged()
+	featuresChanged(db, gw, sm, was, 0)
 	out.SentHome = SendHomeFromLocked(gw, sm)
 	return out, nil
 }

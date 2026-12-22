@@ -657,7 +657,7 @@ func (w *World) dungeonOpenLocked(def int, p *Player, now time.Time) *dungeonIns
 	for _, npc := range w.NPCs {
 		// a creature pets' template row is copied only as an owner's pet (creaturepets.go)
 		if w.dungeonTemplateLocked(npc) && d.holds(npc.World, npc.SpawnX, npc.SpawnZ) && !w.cpets.templates[npc.ServerID] &&
-			!d.spawnedOnly(npc.Name) {
+			!d.spawnedOnly(npc.Name) && !contentWants(npc) {
 			ts = append(ts, npc)
 		}
 	}

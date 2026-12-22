@@ -1498,6 +1498,10 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 			h.gmReply(sess, fmt.Sprintf("Bad world; expected 0..%d", len(worldNames)-1))
 			return
 		}
+		if title, locked := WorldLocked(sess, byte(w)); locked && byte(w) != player.World {
+			h.gmReply(sess, fmt.Sprintf("%s (world %d) is locked (%s; #content)", worldName(byte(w)), w, title))
+			return
+		}
 		player.World = byte(w)
 		h.gmReply(sess, fmt.Sprintf("World set to %d (%s). NPCs for that world "+
 			"will populate on the next visibility tick.", w, worldName(byte(w))))

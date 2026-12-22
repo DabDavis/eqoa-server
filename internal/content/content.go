@@ -27,6 +27,7 @@
 //	         database's grants of a class's spells, charmove's
 //	recipe   handlers.recipeLocked (the book, a craft, a scroll)
 //	trigger  TriggerEngine.prepareRun
+//	feature  FeatureLocked, below: a system of code with no rows of its own
 //
 // Class masteries are never locked: there is no kind for them.
 package content
@@ -54,10 +55,90 @@ const (
 	Spell   Kind = "spell"   // spellpattern.spellid
 	Recipe  Kind = "recipe"  // craftrecipes.id
 	Trigger Kind = "trigger" // gmtriggers.slot
+	Feature Kind = "feature" // a system's name (features), kept in the table as that word
 )
 
 // Kinds is every kind, in the order a listing shows them.
-var Kinds = []Kind{World, Level, Race, Class, NPC, Quest, Item, Spell, Recipe, Trigger}
+var Kinds = []Kind{World, Level, Race, Class, NPC, Quest, Item, Spell, Recipe, Trigger, Feature}
+
+// The features: the systems that are code and no rows. Another is a constant and
+// a name here, and FeatureLocked asked at its own gates.
+//
+// While one is locked nobody can catch, take or be given it, nothing speaks of
+// it, and a character that has it is treated as not having it; what it has stays
+// kept, and is in force again once the pack opens.
+//
+//	Vampire  entity.Player.vampire (the sun, the potions, the coffins),
+//	         QuestEngine.vampireLocked (being made one)
+//	Were     entity.wereCritLocked and QuestEngine.grant (being infected),
+//	         activeLocked (an infection in force), AdvisorTalk (its cure),
+//	         Mercs.wereForms (a mercenary's forms)
+//	both     their abilities and forms (Set.Features): locked as spells are, so
+//	         no grant gives one (kind spell); entity.StartCast's refusal,
+//	         addEffectLocked, ApplyFeatures (a form worn off at a lock) and
+//	         the ability list (handlers' abilityShown) for a character that has one
+const (
+	Vampire int64 = 1
+	Were    int64 = 2
+)
+
+var features = map[int64]string{Vampire: "vampire", Were: "were"}
+
+// FeatureName is a feature's name, "" for none.
+func FeatureName(f int64) string { return features[f] }
+
+// ParseFeature is the feature of that name.
+func ParseFeature(s string) (int64, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var names []string
+	for f, n := range features {
+		if n == s {
+			return f, nil
+		}
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return 0, fmt.Errorf("%q is no feature: one of %s", s, strings.Join(names, ", "))
+}
+
+// FeatureLocked is whether a locked pack closes the feature to the character (0:
+// to anyone).
+func FeatureLocked(char uint32, f int64) bool {
+	_, locked := LockedFor(char, Feature, f)
+	return locked
+}
+
+// FeatureSpellLocked is whether the spell is an ability or a form of a feature
+// closed to the character.
+func FeatureSpellLocked(char uint32, spell int64) bool {
+	return current.Load().FeatureSpell(spell) && !Bypassed(char)
+}
+
+// FeatureSpell is whether the spell is a locked feature's.
+func (s *Set) FeatureSpell(spell int64) bool { return s != nil && s.features[spell] }
+
+// Features has the locked features' own abilities and forms (feature to spells)
+// locked too, as spells and as the features' own (FeatureSpellLocked). Call it
+// before Use.
+func (s *Set) Features(spells map[int64][]int64) {
+	if s == nil {
+		return
+	}
+	for f, title := range s.by[Feature] {
+		for _, id := range spells[f] {
+			if s.features == nil {
+				s.features = map[int64]bool{}
+			}
+			s.features[id] = true
+			if s.by[Spell] == nil {
+				s.by[Spell] = map[int64]string{}
+			}
+			if _, ok := s.by[Spell][id]; !ok {
+				s.by[Spell][id] = title
+			}
+		}
+	}
+}
 
 // ParseKind is the kind of that name.
 func ParseKind(s string) (Kind, error) {
@@ -92,9 +173,11 @@ type Lock struct {
 
 // Set is what is locked now; never changed once made.
 type Set struct {
-	by    map[Kind]map[int64]string // the title of a locked pack that names it
-	level int                       // the lowest level cap; 0 none
-	title string                    // of the pack that sets it
+	by map[Kind]map[int64]string // the title of a locked pack that names it
+	// features is the locked features' own spells
+	features map[int64]bool
+	level    int    // the lowest level cap; 0 none
+	title    string // of the pack that sets it
 }
 
 // Make is the set of the locks whose packs are locked; nil when none is.

@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 )
 
@@ -433,6 +434,25 @@ func (cs *campSpawn) pickKind(rnd *rand.Rand) int {
 	return len(cs.kinds) - 1
 }
 
+// openKinds is the spawn without the kinds a locked content pack keeps out of
+// the world (contenthold.go): itself when none is.
+func (w *World) openKinds(cs *campSpawn) *campSpawn {
+	if content.Now() == nil {
+		return cs
+	}
+	out := &campSpawn{camp: cs.camp}
+	for i, id := range cs.kinds {
+		if k := w.camps.recs[id]; k != nil && contentRowLocked(EntityID(k.rec.ID)) {
+			continue
+		}
+		out.kinds = append(out.kinds, id)
+		if cs.weights != nil {
+			out.weights = append(out.weights, cs.weights[i])
+		}
+	}
+	return out
+}
+
 // campRekindLocked is a camp's spawn coming back from a death: one of its
 // kinds at random, made in its place (the file's doc). Must be called with
 // the lock held.
@@ -453,7 +473,10 @@ func (w *World) campRekindLocked(npc *NPC, now time.Time) {
 		return
 	}
 	spot := w.camps.recs[int(npc.ServerID)]
-	kind := w.camps.recs[cs.kinds[cs.pickKind(w.campRand())]]
+	kind := spot // when every kind of its is locked
+	if open := w.openKinds(cs); len(open.kinds) > 0 {
+		kind = w.camps.recs[open.kinds[open.pickKind(w.campRand())]]
+	}
 	if spot == nil || kind == nil || database.NPCClassKey(kind.rec.NPCName) == database.NPCClassKey(npc.Name) {
 		return // the kind it is
 	}
@@ -480,6 +503,9 @@ func (w *World) makeKindLocked(npc *NPC, spot database.NPCRecord, kind *campRec,
 	// rare on its placeholder, a camp's other kind) rolled its loot with the same
 	// dice, the same items at each pop until the server's next cold start
 	fresh.spawnGen = npc.spawnGen
+	if kind.rec.ID != spot.ID {
+		fresh.kindRow = EntityID(kind.rec.ID) // what a content pack's lock on the kind goes by (contenthold.go)
+	}
 	*npc = *fresh
 	w.npcChangedLocked(npc) // npcsets.go
 }

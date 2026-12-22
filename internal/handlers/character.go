@@ -2498,6 +2498,7 @@ func (h *CharacterHandler) queueMemoryDumpAt(sess *session.Session, player *enti
 			log.Printf("SendMemoryDump: spellbook for %d: %v", player.CharServerID, err)
 			spells = nil
 		}
+		spells = openBook(player.CharServerID, spells) // but a locked pack's were or vampire abilities
 	}
 	craft := craftSlotsDefault()
 	if h.craftSlots != nil {

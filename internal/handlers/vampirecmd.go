@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/session"
@@ -54,6 +55,10 @@ func (h *ChatHandler) vampireCommand(sess *session.Session, args []string) {
 	}
 	if h.vampires == nil {
 		h.gmReply(sess, "#vampire: vampires are not kept here")
+		return
+	}
+	if on && content.FeatureLocked(st.ServerID, content.Vampire) {
+		h.gmReply(sess, "#vampire: vampires are locked here (#content)")
 		return
 	}
 	who := database.GMEdit{AccountID: sess.AccountID(), Via: "game"}

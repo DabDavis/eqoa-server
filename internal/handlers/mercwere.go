@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/session"
@@ -52,7 +53,7 @@ type mercWereForm struct {
 // wereForms is the were forms the character's book holds, in its book's order, each name
 // once (its first record).
 func (m *Mercs) wereForms(serverID uint32) []mercWereForm {
-	if m.db == nil || serverID == 0 {
+	if m.db == nil || serverID == 0 || content.FeatureLocked(serverID, content.Were) {
 		return nil
 	}
 	book, err := database.NewSpellbookStore(m.db).GetCharacterSpells(serverID)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -891,6 +892,12 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil || p.IsDead() {
+		return false
+	}
+	if content.FeatureSpellLocked(p.CharServerID, int64(spell.SpellID)) {
+		// a locked pack's were or vampire ability (contentfeature.go): nothing spent
+		log.Printf("Cast: %s casts %q, whose content pack is locked: refused", p.Name, spell.Name)
+		w.sendColoredLocked(sess, featureCastLine, castRefusalRGB)
 		return false
 	}
 	TotemRecast(p, &spell) // a totem's recast mastery (totem.go)
@@ -2163,6 +2170,9 @@ func (w *World) tellAmountLocked(caster *Player, casterSess *session.Session, ta
 // the faster again (petition 1111: "SoW when cast on self does not seem to
 // work? my dual box character runs so far ahead").
 func (w *World) addEffectLocked(t *Player, ae *ActiveEffect, now time.Time) {
+	if featureEffectLocked(t, ae) {
+		return // a locked pack's form, whatever cast it (contentfeature.go)
+	}
 	w.takeEffectOffLocked(t, ae.SpellID, true)
 	speed := t.SpeedNow()
 	t.Effects = append(t.Effects, ae)

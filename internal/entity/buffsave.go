@@ -176,7 +176,7 @@ func (w *World) RestoreEffects(sess *session.Session, rows []database.BuffRow, n
 			continue
 		}
 		ae := effectFromRow(r, now)
-		if !now.Before(ae.Until) {
+		if !now.Before(ae.Until) || featureEffectLocked(p, ae) {
 			continue
 		}
 		if IsWereForm(ae.Name) {

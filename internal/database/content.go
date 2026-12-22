@@ -75,7 +75,7 @@ func (db *SQLiteDB) ContentPacks() ([]ContentPack, error) {
 		return nil, err
 	}
 	rows.Close()
-	counts, err := db.Query(`SELECT pack, kind, COUNT(*), MIN(ref) FROM contentlocks GROUP BY pack, kind`)
+	counts, err := db.Query(`SELECT pack, kind, COUNT(*), MIN(CAST(ref AS INTEGER)) FROM contentlocks GROUP BY pack, kind`)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +125,15 @@ func (db *SQLiteDB) ContentSet() (*content.Set, []string, error) {
 	}
 	for rows.Next() {
 		var pack, kind string
-		var ref int64
-		if err := rows.Scan(&pack, &kind, &ref); err != nil {
+		var raw any
+		if err := rows.Scan(&pack, &kind, &raw); err != nil {
 			return nil, nil, err
 		}
 		k, err := content.ParseKind(kind)
+		var ref int64
+		if err == nil {
+			ref, err = contentRef(k, raw)
+		}
 		switch {
 		case !known[pack]:
 			warn(fmt.Sprintf("pack %q has no contentpacks row", pack))
@@ -146,7 +150,67 @@ func (db *SQLiteDB) ContentSet() (*content.Set, []string, error) {
 	for _, s := range order {
 		warnings = append(warnings, fmt.Sprintf("%d rows lock nothing: %s", bad[s], s))
 	}
-	return content.Make(in, locks), warnings, nil
+	set := content.Make(in, locks)
+	if len(set.Refs(content.Feature)) > 0 {
+		rows.Close()
+		spells, err := db.featureSpells()
+		if err != nil {
+			return nil, nil, err
+		}
+		set.Features(spells)
+	}
+	return set, warnings, nil
+}
+
+// contentRef is a lock's ref off its row: a number, but for a feature its name.
+func contentRef(k content.Kind, raw any) (int64, error) {
+	if b, ok := raw.([]byte); ok {
+		raw = string(b)
+	}
+	if k == content.Feature {
+		return content.ParseFeature(fmt.Sprint(raw))
+	}
+	if n, ok := raw.(int64); ok {
+		return n, nil
+	}
+	return 0, fmt.Errorf("%s %v is no id", k, raw)
+}
+
+// contentRefValue is a lock's ref as its row keeps it.
+func contentRefValue(k content.Kind, ref int64) any {
+	if k == content.Feature {
+		return content.FeatureName(ref)
+	}
+	return ref
+}
+
+// vampireSpells is the vampires' abilities (tools/seed_vampires.py).
+var vampireSpells = map[int64]bool{1807: true, 1823: true, 760001: true, 760002: true, 760003: true, 760004: true,
+	760005: true, 760006: true, 760007: true}
+
+// featureSpells is the features' own abilities and forms: the vampires', and the
+// weres' (IsWereAbility).
+func (db *SQLiteDB) featureSpells() (map[int64][]int64, error) {
+	rows, err := db.Query(`SELECT spellid, COALESCE(spellname, ''), COALESCE(spelldesc, '') FROM spellpattern`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]int64{}
+	for rows.Next() {
+		var id int64
+		var name, desc string
+		if err := rows.Scan(&id, &name, &desc); err != nil {
+			return nil, err
+		}
+		switch {
+		case vampireSpells[id]:
+			out[content.Vampire] = append(out[content.Vampire], id)
+		case IsWereAbility(name, desc):
+			out[content.Were] = append(out[content.Were], id)
+		}
+	}
+	return out, rows.Err()
 }
 
 // ContentLocksOf is a pack's locks of a kind ("" every kind), at most max, by
@@ -168,8 +232,12 @@ func (db *SQLiteDB) ContentLocksOf(pack string, kind content.Kind, max int) ([]c
 	var out []content.Lock
 	for rows.Next() {
 		var l content.Lock
-		if err := rows.Scan(&l.Pack, &l.Kind, &l.Ref); err != nil {
+		var raw any
+		if err := rows.Scan(&l.Pack, &l.Kind, &raw); err != nil {
 			return nil, 0, err
+		}
+		if l.Ref, err = contentRef(l.Kind, raw); err != nil {
+			continue // ContentSet warns of it
 		}
 		out = append(out, l)
 	}
@@ -239,20 +307,21 @@ func (db *SQLiteDB) SetContentLock(who GMEdit, pack string, kind content.Kind, r
 		return false, 0, ErrNoContentPack
 	}
 	const q = `SELECT * FROM contentlocks WHERE pack = ? AND kind = ? AND ref = ?`
-	row, err := fullRow(tx, q, pack, string(kind), ref)
+	val := contentRefValue(kind, ref)
+	row, err := fullRow(tx, q, pack, string(kind), val)
 	if err != nil {
 		return false, 0, err
 	}
 	if (row != nil) == on {
 		return false, 0, nil
 	}
-	key := map[string]any{"pack": pack, "kind": string(kind), "ref": ref}
-	what := fmt.Sprintf("content pack %s: %s %d ", pack, kind, ref)
+	key := map[string]any{"pack": pack, "kind": string(kind), "ref": val}
+	what := fmt.Sprintf("content pack %s: %s %v ", pack, kind, val)
 	if on {
-		if _, err = tx.Exec(`INSERT INTO contentlocks (pack, kind, ref, source) VALUES (?, ?, ?, 'gm')`, pack, string(kind), ref); err != nil {
+		if _, err = tx.Exec(`INSERT INTO contentlocks (pack, kind, ref, source) VALUES (?, ?, ?, 'gm')`, pack, string(kind), val); err != nil {
 			return false, 0, err
 		}
-		after, err := fullRow(tx, q, pack, string(kind), ref)
+		after, err := fullRow(tx, q, pack, string(kind), val)
 		if err != nil {
 			return false, 0, err
 		}
@@ -260,7 +329,7 @@ func (db *SQLiteDB) SetContentLock(who GMEdit, pack string, kind content.Kind, r
 			return false, 0, err
 		}
 	} else {
-		if _, err = tx.Exec(`DELETE FROM contentlocks WHERE pack = ? AND kind = ? AND ref = ?`, pack, string(kind), ref); err != nil {
+		if _, err = tx.Exec(`DELETE FROM contentlocks WHERE pack = ? AND kind = ? AND ref = ?`, pack, string(kind), val); err != nil {
 			return false, 0, err
 		}
 		if audit, err = auditRowChange(tx, who, "delete", "contentlocks", key, row, nil, what+"removed"); err != nil {
@@ -272,6 +341,9 @@ func (db *SQLiteDB) SetContentLock(who GMEdit, pack string, kind content.Kind, r
 
 // ContentRefName is what a lock names, as a listing says it ("" unknown).
 func (db *SQLiteDB) ContentRefName(kind content.Kind, ref int64) string {
+	if kind == content.Feature {
+		return content.FeatureName(ref)
+	}
 	q := map[content.Kind]string{
 		content.NPC:     `SELECT npc_name FROM npcs WHERE id = ?`,
 		content.Quest:   `SELECT name FROM quests WHERE questid = ?`,

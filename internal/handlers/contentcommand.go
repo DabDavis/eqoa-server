@@ -245,6 +245,7 @@ func (h *ChatHandler) contentLockCommand(sess *session.Session, gm *entity.Playe
 	off := word == "off"
 	content.SetBypass(char, int64(sess.AccountID()), off)
 	Quests().ContentChanged()
+	featuresChanged(h.contentDB, h.gameWorld, h.sessionManager, content.Now(), char)
 	log.Printf("Content: account %d (%s) set the locks %s for character %d", sess.AccountID(), gm.Name, word, char)
 	if off {
 		h.gmReply(sess, fmt.Sprintf(contentLockOff, name))

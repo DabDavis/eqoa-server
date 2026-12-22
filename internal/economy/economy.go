@@ -61,6 +61,8 @@ const (
 	DeathLoss     Source = "death_loss"     // the carried tunar a PvE death takes (entity/deathtunar.go, world.death_tunar_pct)
 	GemSetting    Source = "gem_setting"    // Hogarth's price to set a Gem of Khalimet or take one out (handlers/gemsetter.go)
 	EpicAbility   Source = "epic_ability"   // a level 60 epic's ability swapped at a rehabilitator (handlers/rehabepic.go)
+	SlotUpgrade   Source = "slot_upgrade"   // more pack or bank slots (handlers/slotupgrade.go, world.slot_upgrade_prices)
+	PathSwitch    Source = "path_switch"    // an ordinary path changed at a rehabilitator (handlers/rehab.go, world.path_switch_tunar)
 )
 
 // Info says what a source is.
@@ -93,6 +95,8 @@ var Sources = []Info{
 	{Postage, Sink, "Postage", "the post's fee for a gram carrying an item or tunar (world.mail_postage)", "postage"},
 	{GemSetting, Sink, "Gem setting", "Hogarth Bartholomew setting a Gem of Khalimet in a Khal weapon, or taking one out", "gem setting"},
 	{EpicAbility, Sink, "Epic ability swaps", "a rehabilitator swapping a level 60 epic's ability, past the free swaps", "epic ability swaps"},
+	{SlotUpgrade, Sink, "Slot upgrades", "more pack or bank slots (world.slot_upgrade_prices)", "slot upgrades"},
+	{PathSwitch, Sink, "Path switches", "a rehabilitator changing an ordinary path (world.path_switch_tunar)", "path switches"},
 	{DeathLoss, Sink, "Lost at death", "the share of the carried tunar a death to a creature or the world takes (world.death_tunar_pct)", "deaths"},
 	{AuctionHouse, Sink, "Auction house's own lots", "buys from the house's standing lots, which have no seller", "the auction house's own lots"},
 	{GMTake, Sink, "GM removals", "#tunar, #banktunar and the panel's edits lowering a purse or a bank", "GM removals"},

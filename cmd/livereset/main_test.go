@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -62,7 +63,7 @@ func TestResetMakesEveryCharacterAnew(t *testing.T) {
 	src := liveDB(t)
 	srcBefore, _ := os.ReadFile(src)
 	out := filepath.Join(t.TempDir(), "fresh.db")
-	res, err := reset(src, out, database.NewCharacterRules{Level: 1, Tunar: 0})
+	res, err := reset(src, out, database.NewCharacterRules{Level: 1, Tunar: 0}, options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +133,63 @@ func TestResetMakesEveryCharacterAnew(t *testing.T) {
 		if n := count(tbl); n != want {
 			t.Errorf("%s has %d rows, want %d", tbl, n, want)
 		}
+	}
+}
+
+// With -drop-looks no skin or tattoo colour comes over, the body and face do;
+// with -close-raids every raid is closed, its rows still there, and opening
+// them all puts the world back as the old database had it. Slots a character
+// bought and its auctions are gone; a household a GM exempted and the house's
+// standing lots are not.
+func TestResetDropsLooksAndClosesRaids(t *testing.T) {
+	src := liveDB(t)
+	db, err := database.NewSQLite(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO npcs (id, npc_name, world, x_coord, y_coord, z_coord, facing, modelid, size, npc_level, npc_type, race) VALUES
+			(600, 'Granavik', 4, 4318, 50, 4700, 0, 1893243078, 1.0, 62, 0, '0'), (601, 'Kratas', 0, 13475, 50, 31455, 0, 1893243078, 1.0, 57, 0, '0')`,
+		`INSERT OR REPLACE INTO quests (questid, name, enabled, giver) VALUES (101300, 'a', 1, 'x'), (101265, 'b', 1, 'x')`,
+		`INSERT INTO charslots (serverid, pack, bank, pack_steps, bank_steps, updated) VALUES (1, 5, 0, 1, 0, '')`,
+		`INSERT INTO boxexempt (accountid) VALUES (7)`,
+		`INSERT INTO auction_lots (seller, seller_name, patternid, stack, remainhp, charges, min_bid, buyout, fee, listed_at, ends_at, perpetual) VALUES
+			(0, 'the house', 1297, 1, 0, 0, 5, 5, 0, 0, 4102444800, 1), (1, 'Oldhand', 5000, 1, 0, 0, 5, 5, 0, 0, 4102444800, 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	out := filepath.Join(t.TempDir(), "fresh.db")
+	res, err := reset(src, out, database.NewCharacterRules{Level: 1}, options{dropLooks: true, closeRaids: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.made != 2 || res.looksDropped != 2 || len(res.stages) != len(database.RaidStages) {
+		t.Fatalf("%+v", res)
+	}
+	if db, err = database.NewSQLite(out); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	state := func() (s string) {
+		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM charlook) || ' ' || (SELECT COUNT(*) FROM charslots) || ' ' || (SELECT COUNT(*) FROM boxexempt) || ' ' ||
+			(SELECT GROUP_CONCAT(seller_name) FROM auction_lots) || ' ' ||
+			(SELECT COUNT(*) FROM npcs) || ' ' || (SELECT COALESCE(GROUP_CONCAT(npc_row), '') FROM npchidden) || ' ' ||
+			(SELECT GROUP_CONCAT(questid || ':' || enabled) FROM (SELECT * FROM quests WHERE questid IN (101265, 101300) ORDER BY questid))`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if got := state(); got != "0 0 1 the house 2 600 101265:1,101300:0" {
+		t.Fatalf("closed: %s", got)
+	}
+	if err := db.SetRaidStage("all", true, "t", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got != "0 0 1 the house 2  101265:1,101300:1" {
+		t.Fatalf("opened: %s", got)
 	}
 }
 

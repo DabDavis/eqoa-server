@@ -631,6 +631,10 @@ func (l *Listener) tickAllSessions() {
 	// Collect sessions to remove (can't modify map during iteration)
 	var toRemove []*session.Session
 	var dumpSpent time.Duration
+	// the sessions in the world, ticked side by side once the rest are done
+	// (tickparallel.go); each once, filed under two keys or not
+	var ticking []*session.Session
+	taken := map[*session.Session]bool{}
 
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
 		l.endQuitStay(sess, time.Now())
@@ -675,7 +679,10 @@ func (l *Listener) tickAllSessions() {
 				sess.QueueGameTime(now)
 			}
 			// Full tick: timeout checks, state updates, packet send
-			rdp.TickSession(sess)
+			if !taken[sess] {
+				taken[sess] = true
+				ticking = append(ticking, sess)
+			}
 		} else if sess.InGame() {
 			// Session B (MemoryDump session) has messages queued before CharacterInWorld.
 			// Just send pending packets without full timeout/ping/state-update logic,
@@ -700,6 +707,7 @@ func (l *Listener) tickAllSessions() {
 		}
 		return true
 	})
+	tickSessions(rdp, ticking)
 
 	// Remove terminated sessions and their ECS entities
 	for _, sess := range toRemove {

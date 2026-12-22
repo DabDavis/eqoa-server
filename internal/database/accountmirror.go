@@ -38,6 +38,8 @@ type AccountMirror struct {
 
 	mu   sync.Mutex
 	held bool
+	// ownRoles: this shard's panel roles are its own, never copied (KeepOwnRoles)
+	ownRoles bool
 	// the file's size and time at the last Pull that read it whole, and when
 	// that was: a file that has not changed is not opened (mirrorMaxQuiet)
 	lastSize    int64
@@ -66,6 +68,14 @@ var mirrorSkip = map[string]bool{"lastlogin": true}
 // NewAccountMirror mirrors the accounts of the database at path into db.
 func NewAccountMirror(db *SQLiteDB, path string) *AccountMirror {
 	return &AccountMirror{db: db, path: path, now: time.Now}
+}
+
+// KeepOwnRoles leaves this shard's panel roles (mirrorRoleTables) alone: a
+// shard that limits its staff (auth.staff_accounts) has none of the other's.
+func (m *AccountMirror) KeepOwnRoles() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ownRoles = true
 }
 
 // Hold stops every Pull until Hold(false): nothing of this process writes the
@@ -335,11 +345,13 @@ func (m *AccountMirror) Pull() (changed, gone, total int, err error) {
 		}
 		changed++
 	}
-	roles, err := mirrorRoles(tx, src)
-	if err != nil {
-		return 0, 0, 0, err
+	if !m.ownRoles {
+		roles, err := mirrorRoles(tx, src)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		changed += roles
 	}
-	changed += roles
 	if changed > 0 || gone > 0 {
 		if err := tx.Commit(); err != nil {
 			return 0, 0, 0, err

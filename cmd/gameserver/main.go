@@ -1304,6 +1304,9 @@ func main() {
 	var mirror *database.AccountMirror
 	if sharedAccounts {
 		mirror = database.NewAccountMirror(db, cfg.Auth.SharedDB)
+		if len(cfg.Auth.StaffAccounts) > 0 {
+			mirror.KeepOwnRoles()
+		}
 		if ch, gone, n, err := mirror.Pull(); err != nil {
 			log.Printf("WARNING: the shared accounts (%s): %v; signing in by the copy here until they can be read", cfg.Auth.SharedDB, err)
 		} else {

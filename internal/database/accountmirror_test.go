@@ -340,6 +340,34 @@ func TestTheMirrorAndTheOwnerTakeTurns(t *testing.T) {
 	}
 }
 
+// A shard that keeps its own roles (auth.staff_accounts) is given none of the
+// owner's, the accounts still copied.
+func TestAShardKeepingItsOwnRolesIsGivenNone(t *testing.T) {
+	owner, shard, m, _ := twoShards(t)
+	m.KeepOwnRoles()
+	store := NewSQLiteAccountStore(owner)
+	kobe, _ := store.Create("fernmeadow", "h")
+	ddl := `CREATE TABLE gm_testers (accountid INTEGER PRIMARY KEY, granted_by TEXT NOT NULL DEFAULT '',
+		granted_at TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', subgm INTEGER NOT NULL DEFAULT 0);`
+	for _, db := range []*SQLiteDB{owner, shard} {
+		if _, err := db.Exec(ddl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := owner.Exec(`INSERT INTO gm_testers (accountid, granted_by) VALUES (?, 'dax')`, kobe.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := m.Pull(); err != nil {
+		t.Fatal(err)
+	}
+	var testers, accounts int
+	shard.QueryRow(`SELECT COUNT(*) FROM gm_testers`).Scan(&testers)
+	shard.QueryRow(`SELECT COUNT(*) FROM accountinfo WHERE accountid = ?`, kobe.ID).Scan(&accounts)
+	if testers != 0 || accounts != 1 {
+		t.Fatalf("%d testers, the account %d times", testers, accounts)
+	}
+}
+
 // The panel's roles go with the accounts (gmweb/shard.go): a tester, a game's
 // sub GM (subgm_moves) and a storyteller of the owner's are one in the copy too,
 // a role taken away there is gone here, and a SubGM check here reads it. The control: a shard

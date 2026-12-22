@@ -36,7 +36,7 @@ func (s *Server) registerAutomationOps() {
 	s.addOp(&Op{
 		Name: "set_automation_exempt", Title: "Exempt a player from the automation limits", Scope: scopeAdmin,
 		Description: "Let an account keep features the server's automation limits turn off (a player with a disability), or take them back. " +
-			"Features: " + features + ". A group heal is in group_spells. It holds for every character of the account, several online together too, " +
+			"Features: " + features + ". A group heal is in group_spells. afk_loot is the server's own rule, there without the limits: the account is never counted as away (afk_xp) nor refused a corpse for it (afk_loot_block). It holds for every character of the account, several online together too, " +
 			"reaches a player already in within a few seconds, and outlives a wipe. Give only what the player needs, and put no medical details in the note.",
 		Input: obj(map[string]any{
 			"accountid": integer("the account"),

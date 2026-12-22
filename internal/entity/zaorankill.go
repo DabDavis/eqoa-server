@@ -47,7 +47,7 @@ func (ae *ActiveEffect) zaoranCombatSupport() bool {
 // resetKillCreditLocked clears the old fight. An auto-attack press predating
 // the reset cannot qualify a group's subsequent swings in Zaoran Plateau.
 func (n *NPC) resetKillCreditLocked() {
-	n.damageBy = nil
+	n.damageBy, n.petDamage = nil, 0
 	n.zaoranGroups = nil
 	n.zaoranUnclaimed = false
 	n.zaoranResetAt = time.Time{}

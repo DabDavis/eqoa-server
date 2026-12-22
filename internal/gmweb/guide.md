@@ -497,6 +497,10 @@ goes on the work board above; a personal board is for talking about it.
   macro toggle or repeat): `automation_exemptions` lists who keeps what;
   `set_automation_exempt` allows a player features by hand, or takes them back. Give only what is asked for, and write
   no medical details in the note.
+- **Pets left to earn alone**: `afk_xp` lists who earned with nobody seen at the keyboard, how much of it pets made, and
+  who is away now. It is a sign, not proof: watch or message the player before acting. `update_settings`'
+  `afk_loot_block` keeps corpses closed to a player away, so its camp comes back slowly; read the list for a while
+  before turning it on. `set_automation_exempt`'s `afk_loot` lets a player with a disability off.
 - **Raids**: `raid_stages` says which are open; `set_raid_stage` opens or closes one at once. Ask before either.
 - **Answer a petition** (a player's request from Support in the game): `petition_list` (the open ones;
   `status` `waiting` for those filed or replied to since the last answer; `kind` `feature` for players' feature

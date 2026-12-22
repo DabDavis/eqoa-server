@@ -65,14 +65,15 @@ var automationFeatures = map[string]uint32{
 	"macro_toggle": AutomationMacroToggle, "macro_repeat": AutomationMacroRepeat,
 }
 
-// AutomationFeatures are the names a GM may exempt, in order.
+// AutomationFeatures are the names a GM may exempt, in order: the client's, and
+// afk_loot, the server's own rule (afkxp.go).
 func AutomationFeatures() []string {
 	out := make([]string, 0, len(automationFeatures))
 	for f := range automationFeatures {
 		out = append(out, f)
 	}
 	slices.SortFunc(out, func(a, b string) int { return int(automationFeatures[a]) - int(automationFeatures[b]) })
-	return out
+	return append(out, AFKLootFeature)
 }
 
 // automationLimits is world.automation_limits' keeper, nil where it is unset.

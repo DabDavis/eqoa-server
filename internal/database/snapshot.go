@@ -105,6 +105,8 @@ var snapshotRules = map[string]snapshotRule{
 		why: "accounts a GM said share a connection with others, a household (boxing.go)"},
 	"autoexempt": {clear: true,
 		why: "accounts a GM let keep some automation, some for a disability (automationexempt.go)"},
+	"afkxp": {clear: true,
+		why: "which characters earned experience with nobody at the keyboard, and where (afkxp.go)"},
 	"boxlog": {clear: true,
 		why: "which characters were seen to be one player's, and what a boxing rule did (boxing.go)"},
 	"chardyes": {blank: []string{"note"},

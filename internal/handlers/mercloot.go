@@ -253,7 +253,7 @@ func (m *Mercs) lootFor(sess *session.Session, char uint32, now time.Time) {
 		m.carried(sess, p, carry)
 		return
 	}
-	if m.gw.MercLooting(sess) {
+	if m.gw.MercLooting(sess) || m.gw.AFKLootHeld(p, now) { // nobody there to loot for (entity/attend.go)
 		return
 	}
 	if pref := m.lootPref(char); !pref.Delete && m.mercsFull(sess, p) {

@@ -134,6 +134,15 @@ world:
   # (vanilla_ui is another switch). A GM exempts an account in the panel
   # (set_automation_exempt). Off unless set.
   # automation_limits: true
+  # Who is at the keyboard (entity/attend.go; jibrish 2026-12-22). A player with
+  # no walk of 10 units and no new chat line for afk_minutes (10 unless set, 0
+  # never, at most 240) is unattended: what it and its pets earn is listed by the
+  # GM panel's afk_xp. Casts, attacks and looting are no sign, as macros make
+  # them. afk_loot_block: true keeps corpses closed to it until it walks or
+  # speaks (off unless set). An admin changes both while the server runs
+  # (update_settings); set_automation_exempt's afk_loot lets an account off.
+  # afk_minutes: 10
+  # afk_loot_block: true
 
   # [OG] characters (handlers/ogaccount.go, database/ogchar.go; the Vanilla
   # Test shard, the owner 2026-11-18, a character's since 2026-11-19): a new

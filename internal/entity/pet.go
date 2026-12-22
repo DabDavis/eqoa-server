@@ -1575,8 +1575,8 @@ func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, b
 	if t.duelHeld() {
 		return false, 0 // a Metal Moogie's countdown: nothing lands (metalmoogie.go, petition 1623)
 	}
-	n = w.npcTakesAsLocked(t, n, now, class)    // nothing while held at 1 (deathhold.go)
-	w.tallyDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the owner's
+	n = w.npcTakesAsLocked(t, n, now, class)       // nothing while held at 1 (deathhold.go)
+	w.tallyPetDamageLocked(t, owner, min(n, t.HP)) // killcredit.go: the owner's
 	t.HP = max(t.HP-n, 0)
 	tell()
 	w.markHealPetLocked(pet, t, now) // markheal.go: a mark on it heals the pet

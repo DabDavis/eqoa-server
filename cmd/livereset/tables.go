@@ -20,8 +20,8 @@ var rebuilt = []string{"characters", "charlook"}
 var cleared = []string{
 	// the account's own play: its shared bank, its holders, its rank and its own spells
 	"accountbank", "accountbank_holders", "accountheirloom", "spellowners",
-	// duels, auctions and their notices, who was over a boxing rule
-	"arena_duel_results", "boxlog", "duel_stakes", "auction_lots", "auction_bids", "auction_shares", "auction_notices",
+	// what was earned while away, duels, auctions and their notices, who was over a boxing rule
+	"afkxp", "arena_duel_results", "boxlog", "duel_stakes", "auction_lots", "auction_bids", "auction_shares", "auction_notices",
 	// the character's state, progress and belongings
 	"charaura", "charbestiary", "charbind", "charbonustp", "charbuffs", "charbuyback", "charcms",
 	"charcoaches", "charcraftskills", "chardyes", "charfactions", "chargmnoaggro", "chargroupinvites",

@@ -141,7 +141,8 @@ func (s *Server) registerAdminOps() {
 			"percent an ordinary creature's AC slope is divided by and the percent of its AGI slope a point of AGI " +
 			"takes, 100 as before; npc_melee_variance_pct: how far each of creatures' melee hits on players goes either " +
 			"way, in percent, 0 none; npc_melee_mitigation: what a player's AC and level take off creatures' melee, " +
-			"builtin as before or k1000), and the rest of the configuration, read-only.",
+			"builtin as before or k1000; afk_minutes and afk_loot_block: when a player counts as away (afk_xp), and whether " +
+			"corpses stay closed to it), and the rest of the configuration, read-only.",
 		Handler: func(c *opCtx) (any, error) { return c.s.settingsView(), nil },
 	})
 	s.addOp(&Op{
@@ -183,6 +184,10 @@ func (s *Server) registerAdminOps() {
 				"armour's share (1000 AC halves a hit, 90% off at most) and the level's (95% off ten levels below the " +
 				"player), a curated raid boss's by armour alone. The AC shelf counts for nothing under k1000. At once, " +
 				"for the next hit; builtin sets it back"),
+			"afk_minutes": integer("how long a player goes with no walk and no new chat line before it counts as away, 0-240 " +
+				"minutes, 0 never: what it then earns is listed by afk_xp. At once"),
+			"afk_loot_block": boolean("true: a player away opens no corpse, nor does its merc, until it walks or speaks; an " +
+				"unlooted corpse keeps its creature down for its whole ten minutes. false: only listed. At once"),
 		}),
 		Handler: func(c *opCtx) (any, error) {
 			var req struct {
@@ -192,6 +197,7 @@ func (s *Server) registerAdminOps() {
 				AllowAutoRegister *bool             `json:"allow_auto_register"`
 				vampireSunChange
 				boonChange
+				afkChange
 				TauntAdd   *int    `json:"player_taunt_add_pct"`
 				ACShelf    *int    `json:"npc_ac_shelf_pct"`
 				AgiEff     *int    `json:"npc_agi_effectiveness_pct"`
@@ -202,7 +208,7 @@ func (s *Server) registerAdminOps() {
 				return nil, err
 			}
 			return c.s.updateSettings(c.a, req.NPCText, req.StartLevel, req.StartAllSpells, req.AllowAutoRegister, req.vampireSunChange,
-				req.boonChange, req.TauntAdd, req.ACShelf, req.AgiEff, req.Variance, req.Mitigation)
+				req.boonChange, req.afkChange, req.TauntAdd, req.ACShelf, req.AgiEff, req.Variance, req.Mitigation)
 		},
 	})
 	s.addOp(&Op{
@@ -330,7 +336,9 @@ func (s *Server) settingsNow() map[string]any {
 		auto = s.d.Config.Auth.AllowAutoRegister
 	}
 	sun, boon, taunt := entity.DefaultVampireSun, entity.DefaultBoon, 0
+	var afk entity.AFKRule
 	if s.d.World != nil {
+		afk = s.d.World.AFKRuleNow()
 		sun, boon, taunt = s.d.World.VampireSun(), s.d.World.Boon(), s.d.World.PlayerTauntAddPct()
 	}
 	return map[string]any{
@@ -350,6 +358,8 @@ func (s *Server) settingsNow() map[string]any {
 		"npc_agi_effectiveness_pct": entity.NPCAgiEffPct(),
 		"npc_melee_variance_pct":    entity.NPCMeleeVariancePct(),
 		"npc_melee_mitigation":      entity.NPCMeleeMitigation(),
+		"afk_minutes":               afk.Minutes,
+		"afk_loot_block":            afk.BlockLoot,
 	}
 }
 
@@ -448,7 +458,7 @@ func (s *Server) settingsView() map[string]any {
 }
 
 func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel *int, allSpells, autoReg *bool, sunChange vampireSunChange,
-	boonCh boonChange, tauntAdd, acShelf, agiEff, variance *int, mitigation *string) (any, error) {
+	boonCh boonChange, afkCh afkChange, tauntAdd, acShelf, agiEff, variance *int, mitigation *string) (any, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	before := s.settingsNow()
@@ -498,6 +508,14 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		boon = s.d.World.Boon()
 	}
 	boon, boonChanged, err := boonCh.apply(boon, changes)
+	if err != nil {
+		return nil, err
+	}
+	var afk entity.AFKRule
+	if s.d.World != nil {
+		afk = s.d.World.AFKRuleNow()
+	}
+	afk, afkChanged, err := afkCh.apply(afk, changes)
 	if err != nil {
 		return nil, err
 	}
@@ -563,6 +581,12 @@ func (s *Server) updateSettings(a *actor, npcText map[string]string, startLevel 
 		s.d.World.SetBoon(boon)
 		w := &s.d.Config.World
 		w.BoonXPPct, w.BoonDuration = &boon.Percent, boon.Duration
+	}
+	if afkChanged && s.d.World != nil {
+		if err := s.d.World.SetAFKRule(afk); err != nil {
+			return nil, badRequest("%v", err)
+		}
+		s.d.Config.World.AFKMinutes, s.d.Config.World.AFKLootBlock = &afk.Minutes, afk.BlockLoot
 	}
 	// the taunt rule (internal/tauntadd): told to the GMs in the game when it changed
 	tauntWas := before["player_taunt_add_pct"]

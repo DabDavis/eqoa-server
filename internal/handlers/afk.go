@@ -67,6 +67,7 @@ func (h *ChatHandler) afkTyped(sess *session.Session, message string) bool {
 		return true
 	}
 	h.gameWorld.AFKActive(sess, "a chat line")
+	h.gameWorld.ChatAttends(sess, message, time.Now()) // entity/attend.go
 	return false
 }
 

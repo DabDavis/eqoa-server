@@ -442,6 +442,8 @@ type Player struct {
 
 	// afk: its away tag, message and anchor (afk.go); in no row
 	afk afkState
+	// attend is when it was last seen at the keyboard (attend.go)
+	attend attendState
 
 	// RaceLabels: the player's client shows a race of racedefs' own words and
 	// asked for them (racelabels.go, opcode 0x7E1C); raceLabelsSent is the list

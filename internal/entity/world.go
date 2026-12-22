@@ -49,7 +49,13 @@ type World struct {
 	// the Wisps in a mortal form, for the race looks (wispform.go)
 	wispLooks wispLooks
 
-	mu             sync.RWMutex
+	mu sync.RWMutex
+	// attend.go: the unattended rule, the accounts it passes over, and what
+	// each character has earned unattended; the stretches ended since taken
+	afkRule        AFKRule
+	afkExempt      map[int]bool
+	afkStretches   map[uint32]*AFKStretch
+	afkEnded       []AFKStretch
 	Players        map[EntityID]*Player
 	NPCs           map[EntityID]*NPC
 	SpatialIndex   *QuadTree

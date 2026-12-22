@@ -3,6 +3,9 @@ server:
   auth_port: 9735
   patch_port: 7000
   account_port: 8080
+  # The login connection's UDP port when the login service runs on its own
+  # (gameserver -role login; -role game beside it takes another game_port).
+  # login_port: 10070
 
   bind_address: "0.0.0.0"
 
@@ -202,6 +205,11 @@ world:
   # The accounts (accountinfo.username) whose GMs may /noclip: a flight through
   # every wall, floor and ceiling (handlers/noclip.go). Empty: nobody.
   # noclip_accounts: [someaccount]
+
+  # The accounts (accountinfo.username) whose GMs may /mute, /hardmute, /muteall
+  # and /suspend, for up to 7 days (handlers/enforcement.go). An account of
+  # gm.admin_level always may, for longer too. Empty: those alone.
+  # enforcement_accounts: [someaccount]
 
   # The accounts (accountinfo.username) that may /grpsummon though they are no
   # GM's: every other member of their group or raid brought to them

@@ -514,6 +514,9 @@ func (w *World) SwingOutOfReach(sess *session.Session, now time.Time) {
 		p.swingTimer = now.Add(outOfReachRetry)
 		return
 	}
+	if npc := w.NPCs[p.AttackTarget]; npc != nil && !npc.Dead && !p.IsDead() {
+		w.swingMissedLocked(sess, p, npc, true, now) // swingmiss.go
+	}
 	if !p.RoundStart.IsZero() && p.RoundHits == 0 {
 		p.RoundStart = time.Time{}
 	}
@@ -712,6 +715,9 @@ func (w *World) playerRoundHitsLocked(p *Player, npc *NPC, now time.Time) bool {
 			w.ownHitLocked(p, "a swing") // workbook.go: a run speed
 		}
 		if !inReach(p, npc) {
+			if p.RoundHits == 1 {
+				w.swingMissedLocked(w.findSessionByEntityIDLocked(p.ServerID), p, npc, false, now) // swingmiss.go
+			}
 			continue // swung at a target that stepped away
 		}
 		if p.RoundHits == 1 {

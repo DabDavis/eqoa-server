@@ -382,10 +382,19 @@ func (h *ChatHandler) raidSay(sess *session.Session, player *entity.Player, text
 
 // targetByName is /target <name> (/tar): the target the World finds (entity's TargetNear)
 // as Msg007B takes one, CLIENT's own and every client's: m_target set and 0x0010 asked.
-// None in reach: "No target in range" (petition 1452), and the target as it was.
+// None in reach: "No target in range" (petition 1452), and the target as it was. "group
+// leader" and "raid leader" are the sender's leader, not a name (entity's TargetLeader).
 func targetByName(gw *entity.World, sess *session.Session, name string) {
 	if strings.TrimSpace(name) == "" {
 		SendErrorMessage(sess, "Usage: /target <name> (or /tar): the nearest within 100 whose name starts so.")
+		return
+	}
+	switch strings.ToLower(strings.Join(strings.Fields(name), " ")) {
+	case "group leader", "raid leader":
+		raid := strings.EqualFold(strings.Fields(name)[0], "raid")
+		if id, ok := gw.TargetLeader(sess, raid); ok {
+			SendAssistTarget(sess, id)
+		}
 		return
 	}
 	id, ok := gw.TargetNear(sess, name)
@@ -419,6 +428,7 @@ var playerHelpLines = []string{
 	"  /tell Name - your server. Use v.Name for Vanilla or s.Name for Sandbox.",
 	"  /tell also accepts vanilla.Name and sandbox.Name. /reply answers the last teller.",
 	"  /target <name> (or /tar) - targets the nearest within 100 whose name starts so",
+	"  /target group leader, /target raid leader - targets your group's or raid's leader",
 	"  /tutorial - the welcome guide again",
 	"  /pizza - a Chicago pizza fact",
 	"  /quickchat reset - your quick chat (the L2 menus) back to the game's defaults",

@@ -153,7 +153,7 @@ func (w *World) rareKindChangedLocked(npc *NPC) bool {
 func (w *World) rareKeptKindLocked(npc *NPC, name string) bool {
 	r := w.rares[npc.ServerID]
 	if r == nil || database.NPCClassKey(name) != database.NPCClassKey(r.rare.rec.NPCName) ||
-		database.NPCClassKey(npc.Name) == database.NPCClassKey(name) {
+		database.NPCClassKey(npc.Name) == database.NPCClassKey(name) || contentRowLocked(EntityID(r.rare.rec.ID)) {
 		return false
 	}
 	w.makeKindLocked(npc, r.own.rec, r.rare, time.Time{})

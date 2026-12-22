@@ -70,3 +70,45 @@ func TestContentPacksAndLocks(t *testing.T) {
 		t.Fatal("audit lines", lines, err)
 	}
 }
+
+// A feature is kept by its name: read, listed, counted, added and taken out by
+// it, with its abilities locked as spells are; a name there is none of locks
+// nothing and is said.
+func TestAContentLockOfAFeature(t *testing.T) {
+	db := contentDB(t)
+	if _, err := db.Exec(`INSERT INTO contentpacks (pack, title, locked) VALUES ('w', 'Weres', 1);
+		INSERT INTO contentlocks (pack, kind, ref) VALUES ('w', 'feature', 'were'), ('w', 'feature', 'ghoul'), ('w', 'npc', 3);`); err != nil {
+		t.Fatal(err)
+	}
+	for id, sp := range map[int][2]string{991820: {"Ratwere", "Assume the form of the ratwere."},
+		760002: {"Vampire Form", "Assume the form of a vampire."}, 990055: {"Endure Fire", "Fire resistance."}} {
+		if _, err := db.Exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			VALUES (?, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)`, id, sp[0], sp[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set, warn, err := db.ContentSet()
+	if err != nil || len(warn) != 1 || set.Refs(content.Feature)[content.Were] != "Weres" {
+		t.Fatalf("%v, warnings %q, %v", set, warn, err)
+	}
+	if !set.FeatureSpell(991820) || set.FeatureSpell(760002) || set.FeatureSpell(990055) || set.Refs(content.Spell)[991820] != "Weres" {
+		t.Error("the weres' lock is not on their form alone")
+	}
+	if packs, err := db.ContentPacks(); err != nil || packs[0].Counts[content.Feature] != 2 {
+		t.Fatal(packs, err)
+	}
+	who := GMEdit{AccountID: 1, Username: "gina", Via: "game"}
+	if changed, _, err := db.SetContentLock(who, "w", content.Feature, content.Vampire, true); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	if set, _, _ = db.ContentSet(); !set.FeatureSpell(760002) {
+		t.Error("the vampires' lock is not on their form")
+	}
+	if changed, _, err := db.SetContentLock(who, "w", content.Feature, content.Were, false); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	locks, n, err := db.ContentLocksOf("w", content.Feature, 10)
+	if err != nil || n != 2 || len(locks) != 1 || locks[0].Ref != content.Vampire || db.ContentRefName(content.Feature, content.Vampire) != "vampire" {
+		t.Fatal(locks, n, err)
+	}
+}

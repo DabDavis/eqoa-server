@@ -91,6 +91,10 @@ func (w *World) contentOwnKindLocked(npc *NPC, now time.Time) bool {
 // lock held.
 func (w *World) applyContentHoldLocked(npc *NPC, now time.Time) bool {
 	want := contentWants(npc)
+	if want && npc.contentHeld && w.contentOwnKindLocked(npc, now) {
+		delete(w.contentPending, npc.ServerID)
+		return true
+	}
 	if npc.contentHeld == want {
 		delete(w.contentPending, npc.ServerID)
 		return false

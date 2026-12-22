@@ -540,6 +540,9 @@ list, the accounts and the collision.
   `set_content_lock`, a revert) and `#content`; `#contentlock off` sets the locks aside for one of a GM's characters until
   the next start. Rows written by SQL count after `#content reload` or a start. At a locked level cap experience goes to the
   masteries as at 60. A new way to give an item, a spell or a trip must go through a gate, or ask `content.LockedFor`.
+  A `feature` lock (ref by name: `were`, `vampire`) closes a system of code with no rows (`content.FeatureLocked`); its
+  abilities are locked as spells. A new system a shard may want closed gets a name in `content.features` and its gates.
+  A locked NPC is held in `npcChangedLocked` and `respawnNPCLocked` (`entity/contenthold.go` `contentWants`).
 - **Memory**: `cmd/groundmap <ground folder>` writes `<file>.map` beside each ground and walls file, mapped
   read-only and shared in the page cache by every process (valid while its source's CRC-32C matches);
   `server.gc_percent` and `server.no_huge_pages` trim the rest.

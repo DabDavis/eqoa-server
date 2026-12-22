@@ -535,7 +535,7 @@ func (w *World) campKeptKindLocked(npc *NPC, name string) bool {
 		return false
 	}
 	for _, id := range cs.kinds {
-		if kind := w.camps.recs[id]; kind != nil && database.NPCClassKey(kind.rec.NPCName) == key {
+		if kind := w.camps.recs[id]; kind != nil && database.NPCClassKey(kind.rec.NPCName) == key && !contentRowLocked(EntityID(kind.rec.ID)) {
 			w.makeKindLocked(npc, spot.rec, kind, time.Time{})
 			return true
 		}

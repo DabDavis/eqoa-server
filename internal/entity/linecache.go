@@ -50,38 +50,47 @@ const lineCacheMax = 1 << 14
 // spellMemoMax bounds the spells' kept lines (the doc above).
 const spellMemoMax = 1 << 12
 
-// parsedLine is a line's parseLine, kept.
+// parsedLine is a line's parseLine, kept: nobody writes in one.
 type parsedLine struct {
 	lp lineParts
 	ok bool
 }
 
 var (
-	parsedLines     sync.Map // string -> parsedLine
+	parsedLines     sync.Map // string -> *parsedLine
 	parsedLineCount atomic.Int64
+	noLine          parsedLine // parseLineText's answer for no text
 )
 
 // parseLine reads a line; ok is false for "" or a line too short. A text read
 // before is its first reading (the file's doc).
 func parseLine(line string) (lp lineParts, ok bool) {
+	r := readLine(line)
+	return r.lp, r.ok
+}
+
+// readLine is parseLine's reading, for a line weighed against several others:
+// read once for them all, not once a pair.
+func readLine(line string) *parsedLine {
 	if line == "" {
-		return lp, false // parseLineText's answer for no text, without the lookup
+		return &noLine // without the lookup
 	}
 	if lineCachesOff {
-		return parseLineText(line)
+		lp, ok := parseLineText(line)
+		return &parsedLine{lp, ok}
 	}
 	if v, hit := parsedLines.Load(line); hit {
-		r := v.(parsedLine)
-		return r.lp, r.ok
+		return v.(*parsedLine)
 	}
-	lp, ok = parseLineText(line)
+	lp, ok := parseLineText(line)
 	lp.keys, lp.nonResist = slices.Clip(lp.keys), slices.Clip(lp.nonResist)
+	r := &parsedLine{lp, ok}
 	if parsedLineCount.Load() < lineCacheMax {
-		if _, loaded := parsedLines.LoadOrStore(line, parsedLine{lp, ok}); !loaded {
+		if _, loaded := parsedLines.LoadOrStore(line, r); !loaded {
 			parsedLineCount.Add(1)
 		}
 	}
-	return lp, ok
+	return r
 }
 
 // spellLineInputs is every figure of a spell BuffLine and EffectLine read
@@ -176,17 +185,30 @@ func spellLinesOf(s *CastSpell) *spellLines {
 
 // effectModsMemo is a bearer's sumEffectMods kept with what it was summed of
 // (syncMercBody's, every merc every tick: pprof 2.1% of a shard's CPU): each
-// effect, its Mods and its Line, the only figures sumEffectMods reads (and
-// its SpellID, which an effect keeps). A sum
-// is used again only while the bearer has the same effects, in the same
-// order, with the same Mods and Lines, so any change (an effect on or off, a
-// recast's new Mods, an effect replaced in place) sums again.
+// effect and what of it sumEffectMods reads (modsInput). A sum is used again
+// only while the bearer has the same effects, in the same order, with the same
+// figures, so any change (an effect on or off, a recast's new Mods, an effect
+// replaced or a part of it ended in place) sums again.
 type effectModsMemo struct {
 	valid   bool
 	effects []*ActiveEffect
-	mods    []StatMods
-	lines   []string
+	of      []modsInput
 	out     StatMods
+}
+
+// modsInput is every figure of an effect sumEffectMods reads: its Mods and its
+// Line, and whether it waits under another of its line (buffwait.go): its rank,
+// its spell, and whether it is stat changes alone.
+type modsInput struct {
+	mods      StatMods
+	line      string
+	rank      int
+	spell     int
+	statsOnly bool
+}
+
+func modsInputOf(e *ActiveEffect) modsInput {
+	return modsInput{e.Mods, e.Line, e.Rank, e.SpellID, e.statsOnly()}
 }
 
 // sum is sumEffectMods(effects), kept (the doc above).
@@ -200,7 +222,7 @@ func (c *effectModsMemo) sum(effects []*ActiveEffect) StatMods {
 	if c.valid && len(c.effects) == len(effects) {
 		same := true
 		for i, e := range effects {
-			if c.effects[i] != e || c.mods[i] != e.Mods || c.lines[i] != e.Line {
+			if c.effects[i] != e || c.of[i] != modsInputOf(e) {
 				same = false
 				break
 			}
@@ -210,11 +232,10 @@ func (c *effectModsMemo) sum(effects []*ActiveEffect) StatMods {
 		}
 	}
 	c.out = sumEffectMods(effects)
-	c.effects, c.mods, c.lines = c.effects[:0], c.mods[:0], c.lines[:0]
+	c.effects, c.of = c.effects[:0], c.of[:0]
 	for _, e := range effects {
 		c.effects = append(c.effects, e)
-		c.mods = append(c.mods, e.Mods)
-		c.lines = append(c.lines, e.Line)
+		c.of = append(c.of, modsInputOf(e))
 	}
 	c.valid = true
 	return c.out

@@ -112,11 +112,12 @@ type petState struct {
 	owner     *Player
 	npc       *NPC
 	stance    petStance
-	target    EntityID  // what it fights, 0 none
-	told      uint32    // the object id the owner was last told (0x007E), 0 none
-	noCollide bool      // its non-collide entry is on the owner's list
-	heldUntil time.Time // a back off's: no fight of its own until then
-	last      time.Time // its last step
+	target    EntityID       // what it fights, 0 none
+	told      uint32         // the object id the owner was last told (0x007E), 0 none
+	modsMemo  effectModsMemo // petEffectsLocked's last sum of its effects (linecache.go)
+	noCollide bool           // its non-collide entry is on the owner's list
+	heldUntil time.Time      // a back off's: no fight of its own until then
+	last      time.Time      // its last step
 	// pvpTarget is the flagged player it goes for, 0 none (pvp.go)
 	pvpTarget EntityID
 	// taunts is whether it taunts every petTauntEvery rounds (an
@@ -1937,15 +1938,17 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 // effectsMaxHP is what the NPC's effects add to its maximum hit points: each
 // effect's maximum and its hit point factor at the NPC's level, as a
 // player's (MaxHPNow).
-func (n *NPC) effectsMaxHP() int {
-	m := n.effectMods()
-	return m.MaxHP + m.HPFactor*n.Level
-}
+func (n *NPC) effectsMaxHP() int { return n.maxHPOf(n.effectMods()) }
+
+// maxHPOf is effectsMaxHP of its effects as already summed.
+func (n *NPC) maxHPOf(m StatMods) int { return m.MaxHP + m.HPFactor*n.Level }
 
 // syncEffectMaxHP moves the NPC's maximum hit points by what its effects add
 // now against what they added, its hit points kept within it.
-func (n *NPC) syncEffectMaxHP() {
-	add := n.effectsMaxHP()
+func (n *NPC) syncEffectMaxHP() { n.setEffectMaxHP(n.effectsMaxHP()) }
+
+// setEffectMaxHP is syncEffectMaxHP with what its effects add already summed.
+func (n *NPC) setEffectMaxHP(add int) {
 	if add == n.effMaxHP {
 		return
 	}
@@ -2024,7 +2027,9 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 		}
 	}
 	pet.Effects = left
-	pet.syncEffectMaxHP() // a raise that ended (or went another way) taken back
+	// a raise that ended (or went another way) taken back: syncEffectMaxHP,
+	// summed again only when an effect changed (linecache.go)
+	pet.setEffectMaxHP(pet.maxHPOf(ps.modsMemo.sum(pet.Effects)))
 }
 
 // sendSetPet is 0x007E: the pet's id, one raw u32 into m_petId.

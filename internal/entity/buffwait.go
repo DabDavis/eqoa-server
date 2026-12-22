@@ -38,9 +38,15 @@ import "time"
 // canWait reports an effect that may wait: one of a line, of stat changes
 // alone, no harm and no rule of its own.
 func (ae *ActiveEffect) canWait() bool {
+	return ae.Line != "" && ae.statsOnly() && ae.Mods.gives()
+}
+
+// statsOnly reports an effect that does nothing but change stats: canWait's
+// rest, which a kept sum of the effects asks too (linecache.go).
+func (ae *ActiveEffect) statsOnly() bool {
 	r := ae.Rules
 	r.Resist = StatNone // what a cure reads: nothing it does
-	return ae.Line != "" && ae.Mods.gives() && r == (EffectRules{}) && ae.HPTick == 0 && ae.PowerTick == 0 &&
+	return r == (EffectRules{}) && ae.HPTick == 0 && ae.PowerTick == 0 &&
 		!ae.Root && !ae.Snare && !ae.Speed && !ae.Invis && ae.Proc == 0 && len(ae.MoreProcs) == 0 && len(ae.ProcSpells) == 0 &&
 		ae.WereBase == nil && ae.Form == 0 && ae.Shield == nil && !ae.PowerCapped && ae.Food == nil && !ae.petBound
 }
@@ -70,12 +76,16 @@ func buffWaits(effects []*ActiveEffect, e *ActiveEffect) bool {
 	if len(effects) < 2 || !e.canWait() {
 		return false
 	}
+	line := readLine(e.Line)
 	for _, o := range effects {
-		if o == nil || o == e || oneSpell(o.SpellID, e.SpellID) || empathyStacksWith(o.SpellID, e.SpellID) ||
-			!sameLine(o.Line, e.Line) || nestedLines(o.Line, e.Line) {
+		if o == nil || o == e || o.Line == "" || oneSpell(o.SpellID, e.SpellID) || empathyStacksWith(o.SpellID, e.SpellID) {
+			continue
+		}
+		oLine := readLine(o.Line)
+		if o.Line != e.Line && !sameRead(oLine, line) || nestedRead(oLine, line) {
 			continue // a nested pair: each shared stat its larger once (sumEffectMods), the rest of both kept
 		}
-		if lineStrength(o, e) > 0 && lineOutranks(o, e) {
+		if so, se := lineStrengths(o, e, oLine, line); so > 0 && (so > se || so == se && o.Rank > e.Rank) { // lineOutranks
 			return true
 		}
 	}

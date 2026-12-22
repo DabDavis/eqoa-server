@@ -139,6 +139,7 @@ type tableInfo struct {
 	name  string
 	place string
 	rows  int64
+	spare int64 // of them, the world's own (spared): kept
 	cols  []string
 }
 
@@ -167,6 +168,10 @@ func survey(db *sql.DB) (*plan, error) {
 			return nil, err
 		}
 		ti := tableInfo{name: n, place: place(n, cols), rows: rows, cols: cols}
+		if spare := spared[n]; spare != "" {
+			// a database from before the column has none
+			_ = db.QueryRow(`SELECT COUNT(*) FROM "` + n + `" WHERE ` + spare).Scan(&ti.spare)
+		}
 		p.tables = append(p.tables, ti)
 		if ti.place == "" {
 			p.unplaced = append(p.unplaced, ti)
@@ -199,9 +204,13 @@ func (p *plan) print(w *os.File) {
 	n := 0
 	for _, t := range p.tables {
 		if t.place == "cleared" || t.place == "rebuilt" {
-			fmt.Fprintf(w, "  %-8s %-28s %d rows\n", t.place, t.name, t.rows)
+			kept := ""
+			if t.spare > 0 {
+				kept = fmt.Sprintf(" (%d the world's own, kept)", t.spare)
+			}
+			fmt.Fprintf(w, "  %-8s %-28s %d rows%s\n", t.place, t.name, t.rows-t.spare, kept)
 			if t.place == "cleared" {
-				rows += t.rows
+				rows += t.rows - t.spare
 				n++
 			}
 		}
@@ -281,6 +290,10 @@ func reset(src, out string, rules database.NewCharacterRules, opt options) (*res
 	ro.Close()
 	if err != nil {
 		return nil, fmt.Errorf("copy: %w", err)
+	}
+	// accounts are in it: its owner's alone, as any database the server makes
+	if err := os.Chmod(out, 0o600); err != nil {
+		return nil, err
 	}
 	// the copy opened as the server opens it (its schema made up to date
 	// first, so the world's rows are compared after that, not across it)

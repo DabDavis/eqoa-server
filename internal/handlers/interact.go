@@ -569,11 +569,11 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.enchanter.Talk(sess, player, npc) {
 		return nil
 	}
-	// Hogarth Bartholomew's gem setting, once "Gnadriin" is done (gemsetter.go)
 	// Gardabrish: more pack and bank slots (slotupgrade.go)
 	if npc, ok := targetEntity.(*entity.NPC); ok && slotShop().Talk(sess, player, npc) {
 		return nil
 	}
+	// Hogarth Bartholomew's gem setting, once "Gnadriin" is done (gemsetter.go)
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.gemSetter.Talk(sess, player, npc) {
 		return nil
 	}

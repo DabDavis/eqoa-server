@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -168,6 +169,25 @@ func TestResetDropsLooksAndClosesRaids(t *testing.T) {
 	}
 	if res.made != 2 || res.looksDropped != 2 || len(res.stages) != len(database.RaidStages) {
 		t.Fatalf("%+v", res)
+	}
+	// the dry run counts the house's lot apart, and the copy, with the accounts
+	// in it, is its owner's alone
+	ro, err := openReadOnly(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := survey(ro)
+	ro.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range p.tables {
+		if i.name == "auction_lots" && (i.rows != 2 || i.spare != 1) || i.name != "auction_lots" && i.spare != 0 {
+			t.Errorf("%s: %d rows, %d of them kept", i.name, i.rows, i.spare)
+		}
+	}
+	if fi, err := os.Stat(out); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("the copy's mode: %v %v", fi.Mode(), err)
 	}
 	if db, err = database.NewSQLite(out); err != nil {
 		t.Fatal(err)

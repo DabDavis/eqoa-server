@@ -470,6 +470,10 @@ func (w *World) totemTargetsLocked(ts *totemState, cs *castState, now time.Time)
 	} else {
 		rez := cs.spell.Def.Resurrects() > 0
 		var members []*Player
+		has := w.spellGroupHasLocked(owner) // in a raid its owner's group of four (raidgroupspells.go)
+		if rez || d.Targets == database.TotemFriendly {
+			has = nil // a rez is the whole raid's; a friendly totem's every friend near
+		}
 		if d.Targets == database.TotemFriendly {
 			for _, id := range w.SpatialIndex.QueryRadius(n.X, n.Z, r) {
 				if t := w.Players[id]; t != nil && !owner.pvpFoe(t) && SamePlace(t, owner) {
@@ -477,7 +481,11 @@ func (w *World) totemTargetsLocked(ts *totemState, cs *castState, now time.Time)
 				}
 			}
 		} else {
-			members = w.groupMembersLocked(owner)
+			for _, m := range w.groupMembersLocked(owner) {
+				if has == nil || has(m.ServerID) {
+					members = append(members, m)
+				}
+			}
 		}
 		if len(members) == 0 {
 			members = []*Player{owner}
@@ -494,7 +502,7 @@ func (w *World) totemTargetsLocked(ts *totemState, cs *castState, now time.Time)
 				add(pet.ServerID, pet.World, pet.X, pet.Y, pet.Z)
 			}
 		}
-		for _, id := range w.groupMercsLocked(owner, nil, 0) {
+		for _, id := range w.groupMercsOfLocked(owner, nil, 0, has) {
 			if m := w.NPCs[id]; m != nil && !m.Dead {
 				add(m.ServerID, m.World, m.X, m.Y, m.Z)
 			}

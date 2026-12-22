@@ -379,7 +379,9 @@ Each system's file is its long form; its tests document the edge cases. `world.<
 
 **Raid groups**: past four only by a raid flag (`/raid`). CLIENT's `m_group[4]` is followed by its count and
 `Msg0772` reads the count unbounded, so **no client is told of more than four members** unless it asked for the
-roster (0x7E18/0x7E19/0x7E1A); the rest are ordinary players to it.
+roster (0x7E18/0x7E19/0x7E1A); the rest are ordinary players to it. A group spell in a raid reaches everyone of it in
+range, or its caster's own four alone with `world.raid_group_spells_of_four` (each server's own;
+`entity/raidgroupspells.go`): new code sharing something with a caster's group reads `spellGroupLocked`.
 
 ## The game's balance (`entity/balance.go`, tables `balance*`)
 

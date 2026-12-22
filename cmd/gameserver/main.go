@@ -930,6 +930,7 @@ func main() {
 	tauntCtl.SetTell(func(line string) { handlers.TellGMs(sessionMgr, accountStore, nil, line) })
 	handlers.SetTauntAddControl(tauntCtl, cfg.GM.AdminLevel)
 	gameWorld.SetVampireFemaleBody(cfg.World.VampireFemaleBody) // entity/illusion.go
+	gameWorld.SetRaidGroupSpellsOfFour(cfg.World.RaidGroupSpellsOfFour) // entity/raidgroupspells.go
 	gameWorld.SetJumps(cfg.World.Jump)                          // entity/jump.go, handlers/jump.go
 	handlers.SetJumps(cfg.World.Jump)
 	if cfg.World.Jump {

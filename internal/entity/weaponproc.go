@@ -1047,20 +1047,17 @@ func weaponProcWords(p *Player) string {
 func (w *World) restoreProcLocked(sess *session.Session, p *Player, wp *WeaponProc, n int) {
 	w.broadcastCastLocked(p, p.ServerID, 0, wp.FX)
 	to := []*Player{p}
-	if g := w.groups[p.GroupID]; p.GroupID != 0 && g != nil {
-		for _, id := range g.Members {
-			m := w.Players[id]
-			if m == nil || m == p || m.IsDead() || m.World != p.World {
-				continue
-			}
-			if dx, dz := m.X-p.X, m.Z-p.Z; dx*dx+dz*dz > procRestoreReach*procRestoreReach {
-				continue
-			}
-			if !w.playerSeesLocked(p, m) {
-				continue // out of the wielder's sight (sight.go)
-			}
-			to = append(to, m)
+	for _, m := range w.spellGroupLocked(p) {
+		if m == p || m.IsDead() || m.World != p.World {
+			continue
 		}
+		if dx, dz := m.X-p.X, m.Z-p.Z; dx*dx+dz*dz > procRestoreReach*procRestoreReach {
+			continue
+		}
+		if !w.playerSeesLocked(p, m) {
+			continue // out of the wielder's sight (sight.go)
+		}
+		to = append(to, m)
 	}
 	for _, t := range to {
 		w.procHealLocked(p, sess, t, n)

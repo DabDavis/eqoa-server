@@ -408,7 +408,7 @@ func (w *World) wornMartyrLocked(p *Player, sess *session.Session, npc *NPC, s W
 	}
 	w.wornGiveLocked(p, sess, s, s.GroupHeal, s.GroupPower)
 	given := 0
-	for _, m := range w.groupMembersLocked(p) {
+	for _, m := range w.spellGroupLocked(p) {
 		if m == p || m.IsDead() || m.World != p.World || m.instanceKey() != p.instanceKey() || w.areaFoeLocked(p, m.ServerID) ||
 			outOfRange(p, m.X, m.Y, m.Z, wornGroupRange) || !w.inSightLocked(p.World, p.X, p.Y, p.Z, m.X, m.Y, m.Z) {
 			continue

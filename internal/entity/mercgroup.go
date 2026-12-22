@@ -615,16 +615,24 @@ func (w *World) mercOwnNoLocked(sess *session.Session, p *Player, why byte, ask 
 }
 
 // groupMercsLocked adds to a group spell's targets the mercs of the caster's
-// group, alive, in its world and its range (cast.go's castTargetsLocked). Must
-// be called with the lock held.
+// group, alive, in its world and its range (cast.go's castTargetsLocked); in a
+// raid those its group spells reach (raidgroupspells.go). Must be called with
+// the lock held.
 func (w *World) groupMercsLocked(p *Player, ids []EntityID, rng float32) []EntityID {
+	return w.groupMercsOfLocked(p, ids, rng, w.spellGroupHasLocked(p))
+}
+
+// groupMercsOfLocked is groupMercsLocked for the mercs has holds, nil all of
+// the group's. Must be called with the lock held.
+func (w *World) groupMercsOfLocked(p *Player, ids []EntityID, rng float32, has func(EntityID) bool) []EntityID {
 	g := w.groups[p.GroupID]
 	if p.GroupID == 0 || g == nil {
 		return ids
 	}
 	for _, id := range g.Members {
 		n := w.NPCs[id]
-		if !n.isMerc() || n.Dead || !w.npcSharesLocked(n, p) || outOfRange(p, n.X, n.Y, n.Z, rng) {
+		if !n.isMerc() || n.Dead || !w.npcSharesLocked(n, p) || outOfRange(p, n.X, n.Y, n.Z, rng) ||
+			has != nil && !has(id) {
 			continue
 		}
 		ids = append(ids, id)

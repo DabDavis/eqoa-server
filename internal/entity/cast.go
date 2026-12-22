@@ -1318,7 +1318,11 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		return []EntityID{pet.ServerID}, ""
 	case 2:
 		ids := []EntityID{p.ServerID}
-		for _, m := range w.groupMembersLocked(p) {
+		members := w.spellGroupLocked(p) // in a raid its group of four (raidgroupspells.go)
+		if d.Resurrects() > 0 {
+			members = w.groupMembersLocked(p) // a group's rez is the whole raid's
+		}
+		for _, m := range members {
 			// the members its caster can see (sight.go)
 			if m != p && !m.IsDead() && m.World == p.World && !outOfRange(p, m.X, m.Y, m.Z, spell.Range) &&
 				w.helpSeenLocked(p, d, m.World, m.X, m.Y, m.Z, false) {

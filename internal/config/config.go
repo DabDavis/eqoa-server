@@ -539,6 +539,11 @@ type WorldConfig struct {
 	// /tauntadd in the game).
 	PlayerTauntAddPct int `yaml:"player_taunt_add_pct"`
 
+	// RaidGroupSpellsOfFour has a group spell cast in a raid reach its caster's
+	// own group of four (its raid group number) alone, not the whole raid
+	// (entity/raidgroupspells.go). Each server's own; read at the start.
+	RaidGroupSpellsOfFour bool `yaml:"raid_group_spells_of_four"`
+
 	// NPCACShelfPct and NPCAgiEffPct are the AC shelf and the AGI
 	// effectiveness of creatures' melee on players (entity/acagi.go, work
 	// #3469): 0 or unset is 100, the roll as it was. At 140 an ordinary

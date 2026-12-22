@@ -543,6 +543,10 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 	snap.beat = nil
 	for _, ks := range snap.Sessions {
 		allowed := l.PlayerTermsAllowed == nil || l.PlayerTermsAllowed(ks.Session.AccountID)
+		refusal := protocol.OpcodeBadLoginPassword
+		if allowed && l.GMOnly != nil && !l.GMOnly(ks.Session.AccountID) {
+			allowed, refusal = false, handlers.GMOnlyRefusal
+		}
 		if !allowed {
 			ks.Session.Unacked = nil
 			ks.Session.Pending = nil
@@ -555,7 +559,7 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 		addr := sess.RemoteAddr()
 		sess.SetSendFunc(func(data []byte) error { return l.SendTo(data, addr) })
 		if !allowed {
-			handlers.SendDisconnect(sess, protocol.OpcodeBadLoginPassword)
+			handlers.SendDisconnect(sess, refusal)
 			if l.conn != nil {
 				l.flushSession(sess)
 			}

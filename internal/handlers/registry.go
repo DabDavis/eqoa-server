@@ -67,6 +67,18 @@ func (r *Registry) SetPlayerTermsAllowed(allowed func(int) bool) {
 	r.authHandler.characterHandler.playerTermsAllowed = allowed
 }
 
+// SetGMOnly keeps everyone but a GM's account out of this server (gmonly.go).
+func (r *Registry) SetGMOnly(isGM func(accountID int) bool) {
+	r.authHandler.gmOnly = isGM
+	r.authHandler.characterHandler.gmOnly = isGM
+}
+
+// SetServerListGM says whose accounts a GM-only entry of the server list is
+// sent to (ServerHandler.listFor).
+func (r *Registry) SetServerListGM(isGM func(accountID int) bool) {
+	r.authHandler.serverHandler.isGM = isGM
+}
+
 // SetPasswordChecker lets the UDP handshake sign a username with no ticket in
 // by the password its token carries. See AuthHandler.SetPasswordChecker.
 func (r *Registry) SetPasswordChecker(c PasswordChecker) {

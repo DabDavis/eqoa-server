@@ -44,6 +44,9 @@ const (
 type Listener struct {
 	// PlayerTermsAllowed also covers sessions carried over by a hot restart.
 	PlayerTermsAllowed func(int) bool
+	// GMOnly, when set, is the accounts that may play here (auth.gm_only),
+	// asked of the sessions a hot restart carries over.
+	GMOnly func(int) bool
 
 	conn           *net.UDPConn
 	addr           *net.UDPAddr

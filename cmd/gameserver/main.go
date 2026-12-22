@@ -812,7 +812,7 @@ func main() {
 	}
 	database.SetAccountBank(cfg.World.AccountBank, cfg.World.AccountBankSlots) // database/accountbank.go
 	handlers.SetWikiCodes(cfg.World.WikiCodes)                                 // handlers/wikicode.go
-	if err := handlers.SetChatFilter(db, cfg.GM.ShardID); err != nil { // handlers/chatfilter.go: hate-speech slurs starred
+	if err := handlers.SetChatFilter(db, cfg.GM.ShardID); err != nil {         // handlers/chatfilter.go: hate-speech slurs starred
 		log.Printf("ChatFilter: the list could not be read: %v", err)
 	}
 	if handlers.WikiCodesOn() {
@@ -1207,6 +1207,24 @@ func main() {
 		stopMirror := mirror.Run(cfg.Auth.SharedRefresh)
 		defer stopMirror()
 	}
+	// The GMs' own entries of the server list, and a server that is the GMs'
+	// alone (handlers/gmonly.go), by the accounts as they stand here: with
+	// shared_db, the mirror's copy, refreshed as each signs in
+	handlerRegistry.SetServerListGM(handlers.GMAccounts(accountStore.AccessLevel))
+	if cfg.Auth.GMOnly {
+		if !requireGameLogin {
+			log.Fatalf("auth.gm_only needs auth.require_game_login: without it a client names any account it likes")
+		}
+		handlerRegistry.SetGMOnly(handlers.GMAccounts(accountStore.AccessLevel))
+		log.Printf("Auth: this server is the GMs' alone: every other account is refused (auth.gm_only)")
+		sweep := time.NewTicker(10 * time.Second)
+		defer sweep.Stop()
+		go func() {
+			for range sweep.C {
+				handlers.GMOnlySweep(sessionMgr, accountStore.AccessLevel)
+			}
+		}()
+	}
 	var playerTermsAllowed func(int) bool
 	if cfg.Auth.RequirePlayerTerms {
 		readReceipt := db.HasPlayerTerms
@@ -1439,6 +1457,9 @@ func main() {
 	// Initialize UDP listener with game world
 	udpListener := udp.NewListener(cfg, sessionMgr, udpHandlers, gameWorld)
 	udpListener.PlayerTermsAllowed = playerTermsAllowed
+	if cfg.Auth.GMOnly { // handlers/gmonly.go
+		udpListener.GMOnly = handlers.GMAccounts(accountStore.AccessLevel)
+	}
 	udpListener.SetCharStore(charStore)
 
 	// The restart the GM panel's restart_server and a GM's #servdown (the live

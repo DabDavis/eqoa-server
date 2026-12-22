@@ -153,6 +153,11 @@ type ShardConfig struct {
 
 	// IP is its public address; unset: server.server_ip.
 	IP string `yaml:"ip"`
+
+	// GMOnly leaves the entry out of the list of an account that is no GM's
+	// (acctlevel 1 or more). It hides the shard, no more: what keeps others
+	// out is auth.gm_only in that shard's own config.
+	GMOnly bool `yaml:"gm_only"`
 }
 
 // GMConfig is the GM panel (internal/gmweb): a web page, and the same work
@@ -1315,6 +1320,13 @@ type AuthConfig struct {
 	// only; empty on the shard that owns the accounts.
 	SharedDB      string        `yaml:"shared_db"`
 	SharedRefresh time.Duration `yaml:"shared_refresh"`
+
+	// GMOnly makes this server a GM's alone: every other account is refused at
+	// its sign-in, at character select, at a creation and at entering the
+	// world, whatever client or address it comes from, and one whose GM level
+	// is taken away while it plays is sent out. The level is accountinfo's
+	// (with shared_db, the shared accounts'). It needs require_game_login.
+	GMOnly bool `yaml:"gm_only"`
 
 	// PasswordURL is the account pages' password page as players reach it
 	// ("example.com/eqoa/password"), named by the line the

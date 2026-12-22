@@ -21,11 +21,36 @@ type ServerInfo struct {
 	Port        uint16
 	IP          net.IP
 	Language    byte
+	GMOnly      bool // listed to a GM's account alone (config's gm_only)
 }
 
 // ServerHandler handles server list related messages.
 type ServerHandler struct {
 	servers []ServerInfo
+	isGM    func(accountID int) bool // who a GMOnly entry is listed to; nil: no one
+}
+
+// listFor is the entries an account is sent: all of them, but a GM's alone only
+// to a GM's. The account is known by then: HandleAuthenticate signs the session
+// in before it sends the list.
+func (h *ServerHandler) listFor(accountID int) []ServerInfo {
+	out := h.servers
+	for i, srv := range h.servers {
+		if !srv.GMOnly {
+			continue
+		}
+		if accountID > 0 && h.isGM != nil && h.isGM(accountID) {
+			return h.servers
+		}
+		out = append([]ServerInfo(nil), h.servers[:i]...)
+		for _, s := range h.servers[i+1:] {
+			if !s.GMOnly {
+				out = append(out, s)
+			}
+		}
+		break
+	}
+	return out
 }
 
 // NewServerHandler creates a new server handler with the default server list:
@@ -119,7 +144,7 @@ func ShardList(shards []config.ShardConfig, serverIP string, gamePort int) ([]Se
 			continue
 		}
 		seen[c.Name] = true
-		info := ServerInfo{Name: c.Name, EndpointID: GameServerEndpoint, Port: uint16(c.Port), IP: ip}
+		info := ServerInfo{Name: c.Name, EndpointID: GameServerEndpoint, Port: uint16(c.Port), IP: ip, GMOnly: c.GMOnly}
 		if c.Recommended {
 			info.Recommended = 1
 		}
@@ -136,7 +161,8 @@ func (h *ServerHandler) RegisterHandlers(r *Registry) {
 // SendServerList sends the game server list to a session.
 // Format matches C# ServerListManager.ReadConfig (ServerListManager.cs lines 90-124).
 func (h *ServerHandler) SendServerList(sess *session.Session) {
-	log.Printf("Sending server list to %s (%d servers)", sess.RemoteAddr(), len(h.servers))
+	servers := h.listFor(int(sess.AccountID()))
+	log.Printf("Sending server list to %s (%d servers)", sess.RemoteAddr(), len(servers))
 
 	// Use Unreliable message type like C#
 	msg := protocol.NewMessage(protocol.MessageTypeUnreliable, protocol.OpcodeGameServers)
@@ -148,9 +174,9 @@ func (h *ServerHandler) SendServerList(sess *session.Session) {
 	// The count is ZIGZAG: CLIENT's VIShardInfo::Read takes it with
 	// ReadSigned (VIMemStreamArray.h). A raw byte N reads as N/2 entries, and
 	// one entry as -1, so nothing at all.
-	writer.Write7BitEncodedInt64(int64(len(h.servers)))
+	writer.Write7BitEncodedInt64(int64(len(servers)))
 
-	for _, srv := range h.servers {
+	for _, srv := range servers {
 		// Server name: WriteString(Encoding.Unicode, name)
 		// C# writes int32 LE char count, then UTF-16LE bytes (no null terminator)
 		name := utf16.Encode([]rune(srv.Name))

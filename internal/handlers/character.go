@@ -134,6 +134,7 @@ func swapBytes(val uint32) uint32 {
 // CharacterHandler handles character-related messages.
 type CharacterHandler struct {
 	playerTermsAllowed func(int) bool
+	gmOnly             func(accountID int) bool // gmonly.go: nil, anyone may play
 	// heirlooms is told each character's level as its gear is put on
 	// (heirloom.go); nil: no heirlooms
 	heirlooms      *Heirlooms
@@ -247,6 +248,9 @@ func (h *CharacterHandler) HandleLogout(sess *session.Session, msg *protocol.Mes
 
 // HandleCreateCharacter handles character creation requests (opcode 0x2B).
 func (h *CharacterHandler) HandleCreateCharacter(sess *session.Session, msg *protocol.Message) error {
+	if gmOnlyRefused(h.gmOnly, sess, "CreateCharacter", int(sess.AccountID())) {
+		return nil
+	}
 	data := msg.Data()
 	log.Printf("CreateCharacter: received %d bytes from %s", len(data), sess.RemoteAddr())
 	log.Printf("CreateCharacter: hex dump: %x", data)
@@ -539,6 +543,9 @@ func (h *CharacterHandler) getModelID(race Race, gender Gender) int64 {
 func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protocol.Message) error {
 	if h.playerTermsAllowed != nil && !h.playerTermsAllowed(int(sess.AccountID())) {
 		SendDisconnect(sess, protocol.OpcodeBadLoginPassword)
+		return nil
+	}
+	if gmOnlyRefused(h.gmOnly, sess, "SelectedChar", int(sess.AccountID())) {
 		return nil
 	}
 	data := msg.Data()

@@ -16,8 +16,8 @@ import (
 	"github.com/eqoa/server/internal/shardchat"
 )
 
-// The connections between the two servers, each its own: the players' chat
-// (shardchat.Bridge), and the mail and the Board of Memories (shardpost.Link).
+// The connections between Heirloom and another server, each its own: the players'
+// chat (a shardchat.Bridge to each), and with Vanilla the mail and the Board of Memories (shardpost.Link).
 const (
 	shardChatPath = "/api/shard/chat/v1"
 	shardPostPath = "/api/shard/post/v1"
@@ -39,16 +39,16 @@ func shardCredential(key, path string) string {
 
 func chatCredential(key string) string { return shardCredential(key, shardChatPath) }
 
-// vanillaPeer is Live's panel as Heirloom knows it: on this machine, with its
+// chatPeer is realm's panel as Heirloom knows it: on this machine, with its
 // key. what names the connection it is for, in the log.
-func (s *Server) vanillaPeer(what string) *shardPeer {
+func (s *Server) chatPeer(realm shardchat.Realm, what string) *shardPeer {
 	for _, p := range s.peers {
-		if shardchat.FromConfig(p.id) != shardchat.Vanilla || p.key == "" {
+		if shardchat.FromConfig(p.id) != realm || p.key == "" {
 			continue
 		}
 		u, err := url.Parse(p.url)
 		if err != nil || !(strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback()) {
-			log.Printf("%s: the peer panel must have a loopback URL", what)
+			log.Printf("%s: %s's panel must have a loopback URL", what, realm.Title())
 			return nil
 		}
 		return p
@@ -56,14 +56,17 @@ func (s *Server) vanillaPeer(what string) *shardPeer {
 	return nil
 }
 
-// Heirloom already knows Live's loopback panel and key. One connection over
-// that route carries player chat both ways, including replies after a restart.
+// Heirloom already knows the other servers' loopback panels and keys. One
+// connection to each over that route carries player chat both ways, including
+// replies after a restart.
 func (s *Server) startShardChat() {
 	if s.d.Chat == nil || s.d.Chat.Home != shardchat.Sandbox {
 		return
 	}
-	if p := s.vanillaPeer("Shard chat"); p != nil {
-		go s.connectShard("Shard chat", p, shardChatPath, s.d.Chat, nil)
+	for _, realm := range s.d.Chat.Home.Peers() {
+		if p := s.chatPeer(realm, "Shard chat"); p != nil {
+			go s.connectShard("Shard chat", p, shardChatPath, s.d.Chat.To(realm), nil)
+		}
 	}
 }
 
@@ -75,7 +78,7 @@ func (s *Server) pairShardPost() {
 	}
 	switch s.d.Post.Home {
 	case shardchat.Sandbox:
-		s.d.Post.SetPaired(s.vanillaPeer("Shard post") != nil)
+		s.d.Post.SetPaired(s.chatPeer(shardchat.Vanilla, "Shard post") != nil)
 	case shardchat.Vanilla:
 		s.d.Post.SetPaired(s.shardKey != "")
 	}
@@ -87,7 +90,7 @@ func (s *Server) startShardPost() {
 	if s.d.Post == nil || s.d.Post.Home != shardchat.Sandbox {
 		return
 	}
-	if p := s.vanillaPeer("Shard post"); p != nil {
+	if p := s.chatPeer(shardchat.Vanilla, "Shard post"); p != nil {
 		go s.connectShard("Shard post", p, shardPostPath, s.d.Post, func() { s.d.Post.SetPaired(false) })
 	}
 }
@@ -100,20 +103,21 @@ func (s *Server) connectShard(what string, p *shardPeer, path string, link shard
 		HTTPHeader: http.Header{chatKeyHeader: {shardCredential(p.key, path)}},
 	}
 	ctx := s.chatCtx
+	title := shardchat.FromConfig(p.id).Title()
 	reported := false
 	for ctx.Err() == nil {
 		dialCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		c, resp, err := websocket.Dial(dialCtx, p.url+path, opts)
 		cancel()
 		if err == nil {
-			log.Printf("%s: connected to Vanilla", what)
+			log.Printf("%s: connected to %s", what, title)
 			err = link.Serve(ctx, c)
 			reported = false
 		} else if unknown != nil && resp != nil && resp.StatusCode == http.StatusNotFound {
 			unknown()
 		}
 		if !reported && ctx.Err() == nil {
-			log.Printf("%s: disconnected, reconnecting: %v", what, err)
+			log.Printf("%s: disconnected from %s, reconnecting: %v", what, title, err)
 			reported = true
 		}
 		select {
@@ -125,24 +129,25 @@ func (s *Server) connectShard(what string, p *shardPeer, path string, link shard
 }
 
 func (s *Server) handleShardChat(w http.ResponseWriter, r *http.Request) {
-	if s.d.Chat == nil {
+	link := s.d.Chat.To(shardchat.Sandbox)
+	if link == nil {
 		http.NotFound(w, r)
 		return
 	}
-	s.acceptShard(w, r, "shard chat", shardChatPath, s.d.Chat.Home, s.d.Chat)
+	s.acceptShard(w, r, "shard chat", shardChatPath, link)
 }
 
 func (s *Server) handleShardPost(w http.ResponseWriter, r *http.Request) {
-	if s.d.Post == nil {
+	if s.d.Post == nil || s.d.Post.Home != shardchat.Vanilla {
 		http.NotFound(w, r)
 		return
 	}
-	s.acceptShard(w, r, "shard post", shardPostPath, s.d.Post.Home, s.d.Post)
+	s.acceptShard(w, r, "shard post", shardPostPath, s.d.Post)
 }
 
-// acceptShard takes Heirloom's connection at path, on Live.
-func (s *Server) acceptShard(w http.ResponseWriter, r *http.Request, what, path string, home shardchat.Realm, link shardSocket) {
-	if home != shardchat.Vanilla || s.shardKey == "" {
+// acceptShard takes Heirloom's connection at path, on a server it connects to.
+func (s *Server) acceptShard(w http.ResponseWriter, r *http.Request, what, path string, link shardSocket) {
+	if s.shardKey == "" {
 		http.NotFound(w, r)
 		return
 	}

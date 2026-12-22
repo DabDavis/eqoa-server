@@ -18,7 +18,12 @@ import (
 
 // A receipt from an absent target is also a fence: the peer has finished
 // delivering all earlier shouts on this connection.
-func fenceShardChat(t *testing.T, b *shardchat.Bridge) {
+func fenceShardChat(t *testing.T, chat *shardchat.Chat) {
+	t.Helper()
+	fenceShardLink(t, chat.To(chat.Home.Peers()[0]))
+}
+
+func fenceShardLink(t *testing.T, b *shardchat.Bridge) {
 	t.Helper()
 	probe := shardchat.Message{Channel: "tell", From: "Probe", To: "Unoccupied", Text: "ready"}
 	deadline := time.Now().Add(3 * time.Second)
@@ -35,12 +40,18 @@ func fenceShardChat(t *testing.T, b *shardchat.Bridge) {
 func linkChatWorlds(t *testing.T, sandbox, vanilla *chatWorld) {
 	t.Helper()
 	sandbox.h.shards = shardchat.New(shardchat.Sandbox, sandbox.h.receiveShardChat)
-	vanilla.h.shards = shardchat.New(shardchat.Vanilla, vanilla.h.receiveShardChat)
+	joinChatWorld(t, sandbox, vanilla, shardchat.Vanilla)
+}
+
+// joinChatWorld links other, a server of realm, to sandbox.
+func joinChatWorld(t *testing.T, sandbox, other *chatWorld, realm shardchat.Realm) {
+	t.Helper()
+	other.h.shards = shardchat.New(realm, other.h.receiveShardChat)
 	ctx, cancel := context.WithCancel(context.Background())
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, nil)
 		if err == nil {
-			_ = vanilla.h.shards.Serve(ctx, c)
+			_ = other.h.shards.To(shardchat.Sandbox).Serve(ctx, c)
 		}
 	}))
 	t.Cleanup(target.Close)
@@ -49,8 +60,8 @@ func linkChatWorlds(t *testing.T, sandbox, vanilla *chatWorld) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go sandbox.h.shards.Serve(ctx, c)
-	fenceShardChat(t, sandbox.h.shards)
+	go sandbox.h.shards.To(realm).Serve(ctx, c)
+	fenceShardLink(t, sandbox.h.shards.To(realm))
 }
 
 // Check every queued chat packet (including the reply opcode), then consume it.

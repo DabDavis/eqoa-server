@@ -22,13 +22,14 @@ func (h *ChatHandler) addressedTell(sess *session.Session, from *entity.Player, 
 		SendErrorMessage(sess, "Tell Failed")
 		return
 	}
-	body = hateFiltered(sess, from, "tell", body) // chatfilter.go: a tell to the other shard
+	body = hateFiltered(sess, from, "tell", body) // chatfilter.go: a tell to another shard
 	target := realm.Name(name)
-	if h.shards == nil || realm != h.shards.Home.Other() {
+	link := h.shards.To(realm)
+	if link == nil {
 		SendErrorMessage(sess, "Shard chat is unavailable.")
 		return
 	}
-	answer, err := h.shards.Send(shardMessage("tell", from.Name, name, body))
+	answer, err := link.Send(shardMessage("tell", from.Name, name, body))
 	// The peer can take a moment to answer. An echo belongs only to the
 	// character who sent the tell, even if the session went back to selection.
 	if !sess.CharacterInWorld() || h.gameWorld.SessionPlayer(sess) != from {
@@ -56,11 +57,11 @@ func (h *ChatHandler) addressedTell(sess *session.Session, from *entity.Player, 
 
 // receiveShardChat is the authenticated peer's local delivery path. Source
 // identity comes from the link; player text never runs through typedLine.
-func (h *ChatHandler) receiveShardChat(m shardchat.Message) shardchat.Receipt {
-	if h.gameWorld == nil || !shardPeerName(m.From) || h.shards.Home.Other() == "" {
+func (h *ChatHandler) receiveShardChat(peer shardchat.Realm, m shardchat.Message) shardchat.Receipt {
+	if h.gameWorld == nil || !shardPeerName(m.From) {
 		return shardchat.Receipt{}
 	}
-	sender := h.shards.Home.Other().Name(m.From)
+	sender := peer.Name(m.From)
 	body := h.shardBody(sender, m)
 	if body.text == "" {
 		return shardchat.Receipt{}
@@ -79,7 +80,7 @@ func (h *ChatHandler) receiveShardChat(m shardchat.Message) shardchat.Receipt {
 	return shardchat.Receipt{}
 }
 
-// shardPeerName is whether a name from the other shard is one a player could
+// shardPeerName is whether a name from another shard is one a player could
 // carry: console-clean (no '|', consoletext.go), no '.', and short enough that
 // "v."+name fits the drawn name's 23 bytes (entity.ShownNameMost).
 func shardPeerName(s string) bool {

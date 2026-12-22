@@ -525,8 +525,9 @@ The PS2 CLIENT (and its decomp) and packet captures are the source of truth, not
 A shard is a process of its own (database, characters, guilds, mailboxes, log, panel, keep restart); they share the
 list, the accounts and the collision.
 
-- **Two links join them**, both over the panels on one machine (`gmweb/shardchat.go`; Heirloom connects to Live, each
-  link with a credential of its own): the chat's (`internal/shardchat`) and the mail's and the Board of Memories'
+- **Two links join them**, both over the panels on one machine (`gmweb/shardchat.go`; Heirloom connects to the others,
+  each link with a credential of its own): the chat's (`internal/shardchat`: Heirloom with Live and with Slagbreath, not
+  those two with each other) and, with Live alone, the mail's and the Board of Memories'
   (`internal/shardpost`, an ask and its answer, 2 s at most). Never ask holding a game or world lock, nor from an answer. A
   Live from before a link (404) leaves Heirloom on its own.
 
@@ -543,8 +544,9 @@ list, the accounts and the collision.
   10 s. `gm_only` on its `shards` entry only keeps it off other accounts' list. `auth.gm_only_allow` (account ids) lets
   accounts in besides GMs', as players with no GM rights, and sends them the GM-only entries: set it on every server
   that sends the list, not the shard alone.
-- **A third shard** has its own `gm.shard_id` ("progression"): the main panel's `gm.other_shards` reaches it, and chat,
-  mail and the Board of Memories join only the ids `shardchat.FromConfig` knows. `gm.shard_like: live` gives it Live's own
+- **The third shard**, Slagbreath, has its own `gm.shard_id` ("progression" or "liveserver"): the main panel's
+  `gm.other_shards` reaches it, and chat joins it by that id (`shardchat.FromConfig`), its names `b.Name`; mail and the
+  Board of Memories do not. `gm.shard_like: live` gives it Live's own
   rules of code (worn shields); chat and mail never read it.
 - **Content packs** (`internal/content`, its doc lists every gate; tables `contentpacks`, `contentlocks`): what a shard
   keeps closed. Nothing is locked on a shard with no rows. Changed live by the panel (`set_content_pack`,

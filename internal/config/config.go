@@ -467,7 +467,8 @@ type WorldConfig struct {
 	// LavaPctMaxHP percent of its most hit points plus LavaDamage, at least 1, at once and
 	// every LavaInterval (unset or 0: 3s) it stays; LavaFireResist lets its fire resistance
 	// take its share as a fire spell's. No figure of the live game is known: both unset or 0,
-	// the lava burns no one (the default). The dead, GMs and a GM flying are never burnt.
+	// the lava burns no one (the default). The dead, a GM (but in #testmode)
+	// and a GM flying are never burnt.
 	LavaPctMaxHP   float64       `yaml:"lava_pct_max_hp"`
 	LavaDamage     int           `yaml:"lava_damage"`
 	LavaInterval   time.Duration `yaml:"lava_interval"`

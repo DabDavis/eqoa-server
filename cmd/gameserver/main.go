@@ -78,6 +78,19 @@ func main() {
 		}
 	}
 	keptBeats := udp.InheritedBeats()
+	// A move to another machine that keeps the sessions (movekeep.go): the old
+	// machine's process becomes the forwarder here and does not come back
+	// unless the sessions stay its own; the new machine's takes the socket and
+	// the snapshot, and claims the sessions once its world is loaded.
+	forwardMoved(cfg, keptConn)
+	if keptConn != nil && keptFile != "" {
+		forwardMove(cfg, keptConn, keptFile, keptBeats)
+	}
+	link, moved := linkedStart(cfg, keptConn != nil)
+	if moved != nil {
+		keptConn, keptFile = moved.conn, ""
+	}
+	gameSocket := linkSocket(cfg, link, keptConn)
 	var keptSnap *udp.Snapshot
 	if keptFile != "" {
 		if snap, err := udp.ReadSnapshot(keptFile, time.Now()); err != nil {
@@ -87,8 +100,14 @@ func main() {
 		} else {
 			snap.Beaten(keptBeats)
 			keptSnap = snap
-			udp.StartSnapshotBeat(keptConn, snap) // ResumeKept stops it
+			if lc, ok := gameSocket.(*udp.LinkedConn); ok {
+				lc.Linked(snap.Linked)
+			}
+			udp.StartSnapshotBeat(gameSocket, snap) // ResumeKept stops it
 		}
+	}
+	if moved != nil {
+		keptSnap = moved.snap
 	}
 
 	// How much memory the process holds beyond what it uses (config's words),
@@ -432,6 +451,18 @@ func main() {
 	}
 	// The towns' boards' boon (entity/boon.go)
 	gameWorld.SetBoon(boonOf(cfg.World))
+	if on := cfg.World.BoonTradeskills; on != nil && !*on {
+		gameWorld.SetBoonTradeskills(false)
+		log.Printf("Boon: not for tradeskills (world.boon_tradeskills)")
+	}
+	if n := cfg.World.PathSwitchTunar; n > 0 {
+		handlers.SetPathSwitchPrice(n)
+		log.Printf("Rehabilitators: an ordinary path changed for %d tunar (world.path_switch_tunar)", n)
+	}
+	if most := cfg.Auth.AccountCharacters; most > 0 {
+		handlers.SetAccountLimit(most)
+		log.Printf("Auth: at most %d of an account's characters in the game at once", most)
+	}
 	if pct := cfg.World.NPCACShelfPct; pct != 0 {
 		if err := entity.SetNPCACShelfPct(pct); err != nil {
 			log.Printf("world.npc_ac_shelf_pct: %v; 100 kept", err)
@@ -823,6 +854,15 @@ func main() {
 		log.Printf("Item lists: an [OG] account's pack holds %d (up to %d held) and its bank %d (up to %d held); og_accounts %v (world.og_pack_slots, world.og_bank_slots)",
 			pack, max(pack, gPack), bank, max(bank, gBank), cfg.World.OGAccounts)
 	}
+	upgradeSize := cfg.World.SlotUpgradeSize
+	if upgradeSize == 0 {
+		upgradeSize = 5
+	}
+	if err := handlers.SetSlotUpgrades(db, gameWorld, upgradeSize, cfg.World.SlotUpgradePrices); err != nil { // handlers/slotupgrade.go
+		log.Printf("Item lists: no slots sold: %v", err)
+	} else if n := len(cfg.World.SlotUpgradePrices); n > 0 {
+		log.Printf("Item lists: %d upgrades of %d slots sold for the pack and the bank each, from Gardabrish (world.slot_upgrade_prices)", n, upgradeSize)
+	}
 	database.SetAccountBank(cfg.World.AccountBank, cfg.World.AccountBankSlots) // database/accountbank.go
 	handlers.SetWikiCodes(cfg.World.WikiCodes)                                 // handlers/wikicode.go
 	if err := handlers.SetChatFilter(db, cfg.GM.ShardID); err != nil {         // handlers/chatfilter.go: hate-speech slurs starred
@@ -841,6 +881,8 @@ func main() {
 		log.Fatalf("Config: %v", err)
 	}
 	entity.SetResistModel(rm)
+	entity.SetOutgoingV2(cfg.Combat.OutgoingV2)
+	log.Printf("Players' melee and bows on creatures: outgoing_v2 %t (outgoing.go)", entity.OutgoingV2())
 	log.Printf("Resists: model %s (combat.resist_model)", rm)
 	// the operator's damage formulas (entity/dmgformula.go, docs/damage-formulas.md):
 	// read now, again within a second of the file changing; never logged but by name
@@ -1198,6 +1240,9 @@ func main() {
 	if err := authHandler.SetLimiter(loginLimiter, exempt); err != nil {
 		log.Fatalf("auth: %v", err)
 	}
+	// who plays several characters, and a GM's rules on it (handlers/boxing.go)
+	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
+	go boxing.Run()
 	log.Printf("Auth: at most %d failed logins an account and %d an address every %v (addresses %v not counted)",
 		auth.FailsPerName, auth.FailsPerAddr, auth.FailWindow, exempt)
 	if requireGameLogin {
@@ -1510,7 +1555,7 @@ func main() {
 			Config: cfg, ConfigPath: *configPath, DB: db, World: gameWorld, Sessions: sessionMgr,
 			Chat:       shardChat,
 			Post:       shardPost,
-			Characters: charStore, Accounts: accountStore, NPCs: npcStore,
+			Characters: charStore, Accounts: accountStore, NPCs: npcStore, Boxing: boxing,
 			ApplyNewCharacterRules: func(r database.NewCharacterRules) {
 				charStore.SetNewCharacterRules(r)
 				if accountServer != nil {
@@ -1578,8 +1623,11 @@ func main() {
 
 	// The sessions a restart kept (udp/keep.go), put back before a datagram
 	// is read: the clients' packets wait in the socket meanwhile
-	if keptConn != nil {
-		udpListener.Adopt(keptConn)
+	if gameSocket != nil {
+		udpListener.Adopt(gameSocket)
+	}
+	if moved != nil {
+		claimMoved(link, moved, gameSocket)
 	}
 	if keptSnap != nil {
 		snap := keptSnap

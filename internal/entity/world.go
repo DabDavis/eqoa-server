@@ -27,7 +27,7 @@ type EntityEnterCallback func(sess *session.Session, objectID uint32, ent Entity
 // acquire the mutex internally.
 type World struct {
 	// stuckNext is when each character may use /stuck again (stuck.go), kept past a relog
-	stuckNext map[EntityID]time.Time
+	stuckNext          map[EntityID]time.Time
 	icetombRelicReturn func(*session.Session, uint32, int) bool
 	// chanScratch is the channel passes' buffers (visibility.go)
 	chanScratch chanScratch
@@ -155,6 +155,8 @@ type World struct {
 	Weather *weather.Engine
 	// What the towns' boards' boon gives and for how long (boon.go)
 	boon Boon
+	// boonNoCrafts leaves tradeskills out of it (SetBoonTradeskills)
+	boonNoCrafts bool
 	// tauntAddPct is the server's player taunt rule (tauntadd.go): 0 the taunts' raise and hold,
 	// else the percent of a taunt's hate that is added; read under the lock
 	tauntAddPct int

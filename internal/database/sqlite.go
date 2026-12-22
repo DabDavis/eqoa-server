@@ -28,6 +28,9 @@ type SQLiteDB struct {
 	writers otherWriters
 	// reader is the long reads' own read-only pool (reader.go)
 	reader readerPool
+	// ckpt checkpoints the write-ahead log beside the game (checkpoint.go); nil
+	// where no second connection can open the database.
+	ckpt *checkpointer
 	// Set after Heirloom has installed its Ascended recipes for this process.
 	ascendedCrafting atomic.Bool
 }
@@ -100,6 +103,8 @@ func NewSQLite(dbPath string) (*SQLiteDB, error) {
 		return nil, err
 	}
 	sqlite.checkInventoryColumns() // the pack versions' hooks read serverid there (invversion.go)
+
+	sqlite.startCheckpointer() // checkpoint.go
 
 	log.Printf("SQLite database opened: %s", dbPath)
 	return sqlite, nil
@@ -1087,6 +1092,15 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureHardcore(); err != nil { // hardcore.go: [HC] Hardcore characters and their falls
 		return err
 	}
+	if err := db.ensureCharSlots(); err != nil { // charslots.go
+		return err
+	}
+	if err := db.ensureBoxing(); err != nil { // boxing.go
+		return err
+	}
+	if err := db.ensureRaidStages(); err != nil { // raidstages.go
+		return err
+	}
 	if err := db.ensureNPCHidden(); err != nil { // npchidden.go: the rows a GM's /delete hid (the owner, 2026-11-28)
 		return err
 	}
@@ -1113,6 +1127,7 @@ func (db *SQLiteDB) initSchema() error {
 // Close closes the database connection.
 func (db *SQLiteDB) Close() error {
 	db.closeReader()
+	db.ckpt.close()
 	if db.DB != nil {
 		return db.DB.Close()
 	}
@@ -1464,6 +1479,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	}
 	// nor be a vampire (vampire.go)
 	if _, err := s.db.Exec(`DELETE FROM charvampire WHERE serverid = ?`, serverID); err != nil {
+		return err
+	}
+	// nor the slots it bought (charslots.go)
+	if _, err := s.db.Exec(`DELETE FROM charslots WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
 	// nor have a mercenary hired (mercs.go)

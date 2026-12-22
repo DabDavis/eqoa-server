@@ -17,6 +17,11 @@
 //
 //	livereset -db eqoa.db                                         a dry run: what it would do
 //	livereset -db eqoa.db -config config.yaml -out new.db -apply -i-mean-it
+//
+// -drop-looks leaves the skin and tattoo colours (charlook) behind: the body,
+// face and hair of the character's own row stay. -close-raids starts the copy
+// with every raid stage closed (database/raidstages.go), the last thing done,
+// after the world is checked unchanged: a GM opens each with set_raid_stage.
 package main
 
 import (
@@ -30,6 +35,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eqoa/server/internal/config"
 	"github.com/eqoa/server/internal/database"
@@ -41,6 +47,8 @@ func main() {
 	out := flag.String("out", "", "with -apply: the fresh database to write (must not exist)")
 	apply := flag.Bool("apply", false, "write -out (else a dry run)")
 	meant := flag.Bool("i-mean-it", false, "with -apply: yes, every Live character starts over")
+	dropLooks := flag.Bool("drop-looks", false, "with -apply: leave the skin and tattoo colours behind")
+	closeRaids := flag.Bool("close-raids", false, "with -apply: every raid stage closed in the fresh database")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if *dbPath == "" {
@@ -81,13 +89,19 @@ func main() {
 		log.Fatal(err)
 	}
 	rules := database.NewCharacterRules{Level: cfg.World.StartLevel, AllSpells: cfg.World.StartAllSpells, Tunar: cfg.World.StartingTunar()}
-	res, err := reset(abs, *out, rules)
+	res, err := reset(abs, *out, rules, options{dropLooks: *dropLooks, closeRaids: *closeRaids})
 	if err != nil {
 		os.Remove(*out)
 		log.Fatalf("not written: %v", err)
 	}
 	fmt.Printf("written %s: %d characters made anew at level %d (%d tunar each), %d tables emptied (%d rows), %d world tables checked unchanged\n",
 		*out, res.made, rules.Level, rules.Tunar, res.tablesCleared, res.rowsCleared, res.worldChecked)
+	if *dropLooks {
+		fmt.Printf("skin and tattoo colours left behind: %d characters'\n", res.looksDropped)
+	}
+	for _, s := range res.stages {
+		fmt.Printf("  raid closed: %-10s %-40s %d creatures, %d quests, %d triggers held\n", s.Name, s.Label, s.Creatures, s.Quests, s.Triggers)
+	}
 }
 
 // holders names the processes that have path (or its journal) open: a
@@ -125,6 +139,7 @@ type tableInfo struct {
 	name  string
 	place string
 	rows  int64
+	spare int64 // of them, the world's own (spared): kept
 	cols  []string
 }
 
@@ -153,6 +168,10 @@ func survey(db *sql.DB) (*plan, error) {
 			return nil, err
 		}
 		ti := tableInfo{name: n, place: place(n, cols), rows: rows, cols: cols}
+		if spare := spared[n]; spare != "" {
+			// a database from before the column has none
+			_ = db.QueryRow(`SELECT COUNT(*) FROM "` + n + `" WHERE ` + spare).Scan(&ti.spare)
+		}
 		p.tables = append(p.tables, ti)
 		if ti.place == "" {
 			p.unplaced = append(p.unplaced, ti)
@@ -185,9 +204,13 @@ func (p *plan) print(w *os.File) {
 	n := 0
 	for _, t := range p.tables {
 		if t.place == "cleared" || t.place == "rebuilt" {
-			fmt.Fprintf(w, "  %-8s %-28s %d rows\n", t.place, t.name, t.rows)
+			kept := ""
+			if t.spare > 0 {
+				kept = fmt.Sprintf(" (%d the world's own, kept)", t.spare)
+			}
+			fmt.Fprintf(w, "  %-8s %-28s %d rows%s\n", t.place, t.name, t.rows-t.spare, kept)
 			if t.place == "cleared" {
-				rows += t.rows
+				rows += t.rows - t.spare
 				n++
 			}
 		}
@@ -238,6 +261,8 @@ func columns(db interface {
 type result struct {
 	made, tablesCleared, worldChecked int
 	rowsCleared                       int64
+	looksDropped                      int
+	stages                            []database.RaidStageState
 }
 
 // oldChar is what a character keeps: who it is and how it looks.
@@ -246,8 +271,14 @@ type oldChar struct {
 	looks []database.CharLook
 }
 
+// options are what a reset may do besides.
+type options struct {
+	dropLooks  bool // no charlook rows
+	closeRaids bool // every raid stage closed
+}
+
 // reset writes the fresh copy of src to out (see the file's comment).
-func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
+func reset(src, out string, rules database.NewCharacterRules, opt options) (*result, error) {
 	if _, err := os.Stat(out); err == nil {
 		return nil, fmt.Errorf("%s exists: name a new file", out)
 	}
@@ -259,6 +290,10 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 	ro.Close()
 	if err != nil {
 		return nil, fmt.Errorf("copy: %w", err)
+	}
+	// accounts are in it: its owner's alone, as any database the server makes
+	if err := os.Chmod(out, 0o600); err != nil {
+		return nil, err
 	}
 	// the copy opened as the server opens it (its schema made up to date
 	// first, so the world's rows are compared after that, not across it)
@@ -283,6 +318,11 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 	before, err := worldSums(db.DB, p)
 	if err != nil {
 		return nil, err
+	}
+	for name, spare := range spared {
+		if before["spared rows of "+name], err = tableSum(db.DB, name, spare); err != nil {
+			return nil, err
+		}
 	}
 
 	all, err := store.GetAll()
@@ -309,7 +349,11 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 		if t.place != "cleared" && t.place != "rebuilt" {
 			continue
 		}
-		r, err := tx.Exec(`DELETE FROM "` + t.name + `"`)
+		q := `DELETE FROM "` + t.name + `"`
+		if spare := spared[t.name]; spare != "" {
+			q += ` WHERE NOT COALESCE(` + spare + `, 0)`
+		}
+		r, err := tx.Exec(q)
 		if err != nil {
 			tx.Rollback()
 			return nil, fmt.Errorf("empty %s: %w", t.name, err)
@@ -336,7 +380,9 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 		if _, err := store.CreateNew(c); err != nil {
 			return nil, fmt.Errorf("make %q: %w", o.rec.CharName, err)
 		}
-		if len(o.looks) > 0 {
+		if len(o.looks) > 0 && opt.dropLooks {
+			res.looksDropped++
+		} else if len(o.looks) > 0 {
 			if err := db.SetCharLooks(c.ServerID, o.looks); err != nil {
 				return nil, fmt.Errorf("%q's look: %w", o.rec.CharName, err)
 			}
@@ -353,6 +399,11 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 	if err != nil {
 		return nil, err
 	}
+	for name := range spared {
+		if after["spared rows of "+name], err = tableSum(db.DB, name, ""); err != nil {
+			return nil, err
+		}
+	}
 	for name, sum := range before {
 		if after[name] != sum {
 			return nil, fmt.Errorf("world table %s changed", name)
@@ -361,6 +412,19 @@ func reset(src, out string, rules database.NewCharacterRules) (*result, error) {
 	}
 	if err := checkCharacters(db.DB, olds, rules); err != nil {
 		return nil, err
+	}
+	if opt.closeRaids {
+		if err := db.SetRaidStage("all", false, "livereset", time.Now()); err != nil {
+			return nil, err
+		}
+		if res.stages, err = db.RaidStageStates(); err != nil {
+			return nil, err
+		}
+		for _, s := range res.stages {
+			if s.Open {
+				return nil, fmt.Errorf("raid stage %s is open", s.Name)
+			}
+		}
 	}
 	return res, nil
 }
@@ -397,7 +461,7 @@ func worldSums(db *sql.DB, p *plan) (map[string]string, error) {
 		if t.place == "cleared" || t.place == "rebuilt" || t.name == "sqlite_sequence" || t.name == "livereset_map" {
 			continue
 		}
-		sum, err := tableSum(db, t.name)
+		sum, err := tableSum(db, t.name, "")
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", t.name, err)
 		}
@@ -406,8 +470,13 @@ func worldSums(db *sql.DB, p *plan) (map[string]string, error) {
 	return out, nil
 }
 
-func tableSum(db *sql.DB, table string) (string, error) {
-	rows, err := db.Query(`SELECT * FROM "` + table + `"`)
+// tableSum is a digest of a table's rows, or of those where holds.
+func tableSum(db *sql.DB, table, where string) (string, error) {
+	q := `SELECT * FROM "` + table + `"`
+	if where != "" {
+		q += ` WHERE ` + where
+	}
+	rows, err := db.Query(q)
 	if err != nil {
 		return "", err
 	}

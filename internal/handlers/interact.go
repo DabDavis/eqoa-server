@@ -569,6 +569,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.enchanter.Talk(sess, player, npc) {
 		return nil
 	}
+	// Gardabrish: more pack and bank slots (slotupgrade.go)
+	if npc, ok := targetEntity.(*entity.NPC); ok && slotShop().Talk(sess, player, npc) {
+		return nil
+	}
 	// Hogarth Bartholomew's gem setting, once "Gnadriin" is done (gemsetter.go)
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.gemSetter.Talk(sess, player, npc) {
 		return nil
@@ -868,6 +872,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// a Weapon Enchanter's (enchanter.go)
 	if h.enchanter.Answer(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// Gardabrish's (slotupgrade.go); an old one does nothing
+	if slotShop().Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// the gem setter's (gemsetter.go); an old one does nothing

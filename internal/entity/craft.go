@@ -33,7 +33,11 @@ func (w *World) CraftView(sess *session.Session) (CraftView, bool) {
 		return CraftView{}, false
 	}
 	v := CraftView{Name: p.Name, CharServerID: p.CharServerID, Level: p.Level, Dead: p.IsDead()}
-	v.XPPct, v.XPTag = w.xpPctLocked(p) // a boon's, a GM's reward's (gmrewardxp.go)
+	boon := 100 // the towns' boon left out (world.boon_tradeskills)
+	if !w.boonNoCrafts {
+		boon = w.boonPctLocked(p)
+	}
+	v.XPPct, v.XPTag = w.xpPctOfBoonLocked(p, boon) // and a GM's reward's (gmrewardxp.go)
 	for i, st := range CraftStatOrder {
 		v.Stats[i] = p.StatNow(st)
 	}

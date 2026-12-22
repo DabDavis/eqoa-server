@@ -632,11 +632,20 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 		return nil
 	}
 
+	// An account's characters, whatever their clients (browserlimit.go)
+	if accountFull(h.sessionManager, sess, uint32(record.ServerID)) {
+		log.Printf("SelectedChar: REFUSED '%s' (serverID=%d) from %s: account %d has %d characters in the game", record.CharName, charID, sess.RemoteAddr(), sess.AccountID(), accountMost.Load())
+		SendCharSelectNotice(sess, protocol.OpcodeCharSelectAreaUnavailable)
+		sess.Queue().SetBodyFlags(protocol.BodyFlagGuaranteedAck)
+		return nil
+	}
+
 	// A GM's approved character transfer applies now, before this login reads
 	// the character (transfers.go): no logout save can write over it here.
 	// An [OG] character's lists are its own sizes (entity/itemslots.go): the
 	// session knows it before the gifts below fill them (applyOG says it again)
 	h.readOG(sess, uint32(record.ServerID))
+	readBoughtSlots(h.store.DB(), sess, uint32(record.ServerID)) // slotupgrade.go: its lists' sizes too
 	if h.applyTransfer(uint32(record.ServerID), sessionListSizes(sess)) {
 		if again, err := h.store.GetByServerID(charID); err == nil {
 			record = again

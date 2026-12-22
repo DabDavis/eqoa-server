@@ -42,7 +42,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 19
+const SnapshotVersion = 20
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -98,6 +98,10 @@ var snapshotRules = map[string]snapshotRule{
 	},
 	"gm_tokens": {clear: true, scan: []string{"hash", "last_ip"},
 		why: "the GMs' API, OAuth and refresh tokens (hashes) and the address each was last used from"},
+	"boxexempt": {clear: true,
+		why: "accounts a GM said share a connection with others, a household (boxing.go)"},
+	"boxlog": {clear: true,
+		why: "which characters were seen to be one player's, and what a boxing rule did (boxing.go)"},
 	"chatmutes": {clear: true,
 		why: "a GM's chat mutes, by account: which accounts a GM muted, and the GM's character (handlers/chatmute.go)"},
 	"gm_sessions": {clear: true, scan: []string{"hash", "csrf", "ip"},

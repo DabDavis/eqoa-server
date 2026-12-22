@@ -217,6 +217,17 @@ func (w *World) SpellGatesSummary() string {
 		kinds[database.GateSpot])
 }
 
+// TravelNow lands a player by the travel hook at once, for a caller off the
+// tick that holds no lock (handlers/boxing.go).
+func (w *World) TravelNow(t GateTravel) {
+	w.mu.RLock()
+	fn := w.gates.travel
+	w.mu.RUnlock()
+	if fn != nil {
+		fn(t)
+	}
+}
+
 // OnTravel sets the travel hook.
 func (w *World) OnTravel(fn TravelFunc) {
 	w.mu.Lock()

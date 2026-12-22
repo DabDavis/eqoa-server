@@ -134,6 +134,9 @@ func (w *World) playerStatsLocked(p *Player, now time.Time) []string {
 		p.Level, lo, hi, p.StatNow(StatAC), r.ACSlope, p.StatNow(StatAgi), r.agiSlopeOf(a), archNames[a], archOffset[a]))
 	out = append(out, fmt.Sprintf("Off/def mod levels in melee: OFF %d = %d spells %+d masteries, DEF %d = %d spells %+d masteries (the old fitted OFF %d, DEF %d: no roll uses them)",
 		p.meleeOffMod(), p.Mods.OffMod, p.CMEffects[cmSlotOff], p.meleeDefMod(), p.Mods.DefMod, p.CMEffects[cmSlotDef], p.OffMod, p.DefMod))
+	if line := outgoingWords(p); line != "" {
+		out = append(out, line)
+	}
 	out = append(out, fmt.Sprintf("Move rate %d (run speed %.2f); training points %d unspent of %d; masteries: %s, %d bought (#cm lists them)",
 		p.MoveRate(), p.SpeedNow(), p.UnusedTP, p.TotalTP, MasteryLine(p.Mastery), len(p.CMs)))
 	out = append(out, "Effects: "+effectsLine(p.Effects, now))
@@ -177,8 +180,9 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 			out = append(out, fmt.Sprintf("K1000: %s's AC and level let %.1f%% of a hit through", viewer.Name, share*100))
 		}
 		floor, low, high := playerMeleeRoll(viewer, npc)
+		floor, low, high = outgoingShown(viewer, npc, floor, low, high)
 		out = append(out, fmt.Sprintf("On %s: %d-%d a hit (AC x %.4f off its top); %s's melee on it %d-%d, never under %d (its defence %.1f)",
-			viewer.Name, lo, hi, r.tunedFor(npc).ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.meleeOffMod())))
+			viewer.Name, lo, hi, r.tunedFor(npc).ACSlope, viewer.Name, max(low, floor), max(high, floor), floor, npc.meleeDefenceAt(viewer.offLevelsOn(npc))))
 	}
 	if npc.tmpl != nil {
 		out = append(out, w.templateLineLocked(npc, now)) // classtemplate.go

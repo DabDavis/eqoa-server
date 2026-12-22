@@ -18,6 +18,7 @@ func TestTheDatabaseIsWAL(t *testing.T) {
 	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil || mode != "wal" {
 		t.Fatalf("journal mode %q (%v), want wal", mode, err)
 	}
+	db.ckpt.close() // leaving WAL takes the database alone (checkpoint.go)
 	if _, err := db.Exec(`PRAGMA journal_mode = DELETE`); err != nil {
 		t.Fatal(err)
 	}

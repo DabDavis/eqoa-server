@@ -51,6 +51,7 @@ import (
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/formulamode"
+	"github.com/eqoa/server/internal/handlers"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/shardchat"
 	"github.com/eqoa/server/internal/shardpost"
@@ -74,6 +75,7 @@ type Deps struct {
 	Characters *database.SQLiteCharacterStore
 	Accounts   *database.SQLiteAccountStore
 	NPCs       *database.NPCStore
+	Boxing     *handlers.Boxing // who plays several characters (ops_boxing.go)
 
 	// ApplyNewCharacterRules gives every creation path new rules
 	// (world.start_level, world.start_all_spells).

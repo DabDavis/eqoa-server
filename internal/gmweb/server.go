@@ -66,7 +66,7 @@ var staticFS embed.FS
 type Deps struct {
 	Config     *config.Config
 	ConfigPath string
-	Chat       *shardchat.Bridge
+	Chat       *shardchat.Chat
 	Post       *shardpost.Link
 
 	DB         *database.SQLiteDB

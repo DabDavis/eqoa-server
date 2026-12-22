@@ -1,4 +1,4 @@
-// Package shardchat carries player chat across the two game servers.
+// Package shardchat carries player chat between the game servers.
 package shardchat
 
 import (
@@ -7,12 +7,14 @@ import (
 	"github.com/eqoa/server/internal/database"
 )
 
-// Realm is the prefix players see on a name from the other server.
+// Realm is the prefix players see on a name from another server.
 type Realm string
 
 const (
 	Vanilla Realm = "v"
 	Sandbox Realm = "s"
+	// Slagbreath is the third server, "Live Server" until 2026-12-22. "s" is Sandbox's.
+	Slagbreath Realm = "b"
 )
 
 // FromConfig maps gm.shard_id to the player's spelling. The panel's default is Heirloom.
@@ -22,10 +24,25 @@ func FromConfig(id string) Realm {
 		return Sandbox
 	case "live", "vanilla":
 		return Vanilla
+	case "slagbreath", "liveserver", "progression": // the last two its ids from before the name
+		return Slagbreath
 	}
 	return ""
 }
 
+// Peers are the servers r's chat is linked to. Sandbox (Heirloom) links to each of the others, and connects to them;
+// they are not linked to each other, and nothing is passed on from one to the next.
+func (r Realm) Peers() []Realm {
+	switch r {
+	case Sandbox:
+		return []Realm{Vanilla, Slagbreath}
+	case Vanilla, Slagbreath:
+		return []Realm{Sandbox}
+	}
+	return nil
+}
+
+// Other is the server r shares its mail and the Board of Memories with. Slagbreath shares them with none.
 func (r Realm) Other() Realm {
 	switch r {
 	case Vanilla:
@@ -45,6 +62,8 @@ func (r Realm) Title() string {
 		return "Vanilla"
 	case Sandbox:
 		return "Sandbox"
+	case Slagbreath:
+		return "Slagbreath"
 	}
 	return ""
 }
@@ -58,6 +77,8 @@ func Address(target string) (Realm, string) {
 			return Vanilla, name
 		case "s", "sandbox":
 			return Sandbox, name
+		case "b", "slagbreath":
+			return Slagbreath, name
 		}
 	}
 	return "", target

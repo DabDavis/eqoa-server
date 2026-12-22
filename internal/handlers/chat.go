@@ -49,7 +49,7 @@ const tellR, tellG, tellB = 0xFF, 0x7F, 0xFF
 type ChatHandler struct {
 	sessionManager *session.Manager
 	gameWorld      *entity.World
-	shards         *shardchat.Bridge
+	shards         *shardchat.Chat
 	tellMu         sync.Mutex // queue a received tell alongside its reply name
 
 	// diceAt is when each character last rolled the Rolling Dice (roll.go)
@@ -887,13 +887,11 @@ func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, messag
 	}
 	message = hateFiltered(sess, player, "shout", message) // chatfilter.go: the other shard is sent it starred
 	h.broadcastShout(player.Name, message, sess, player)
-	if h.shards != nil {
-		_, _ = h.shards.Send(shardMessage("shout", player.Name, "", message))
-	}
+	h.shards.Shout(shardMessage("shout", player.Name, "", message))
 }
 
 // broadcastShout is a shout to every player in the world here, this shard's or
-// the other's (shardchat.go), its slurs masked for all of them (shoutLineFor).
+// another's (shardchat.go), its slurs masked for all of them (shoutLineFor).
 func (h *ChatHandler) broadcastShout(name string, message chatText, sess *session.Session, player *entity.Player) {
 	line := message.wrap(name+" shouts: ", "").made()
 	n := 0

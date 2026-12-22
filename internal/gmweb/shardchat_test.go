@@ -24,7 +24,7 @@ func TestShardChatPanelConnection(t *testing.T) {
 	panel := func(cfg config.GMConfig) *Server {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
-		b := shardchat.New(shardchat.FromConfig(cfg.ShardID), func(m shardchat.Message) shardchat.Receipt {
+		b := shardchat.New(shardchat.FromConfig(cfg.ShardID), func(_ shardchat.Realm, m shardchat.Message) shardchat.Receipt {
 			return shardchat.Receipt{Name: m.To, Away: cfg.ShardID + " " + m.Text}
 		})
 		s := &Server{cfg: cfg, d: Deps{Chat: b}, chatCtx: ctx, stopChat: cancel}
@@ -40,13 +40,17 @@ func TestShardChatPanelConnection(t *testing.T) {
 		active.Load().(http.Handler).ServeHTTP(w, r)
 	}))
 	t.Cleanup(httpLive.Close)
-	box := panel(config.GMConfig{ShardID: "heirloom", OtherShards: []config.GMShardPanel{{Name: "live", URL: httpLive.URL, KeyFile: key}}})
+	slag := panel(config.GMConfig{ShardID: "liveserver", ShardKeyFile: key})
+	httpSlag := httptest.NewServer(slag.Handler())
+	t.Cleanup(httpSlag.Close)
+	box := panel(config.GMConfig{ShardID: "heirloom", OtherShards: []config.GMShardPanel{
+		{Name: "live", URL: httpLive.URL, KeyFile: key}, {Name: "liveserver", URL: httpSlag.URL, KeyFile: key}}})
 	box.startShardChat()
 	t.Cleanup(box.stopChat)
 
 	send := func(s *Server, dest, body string) error {
 		m := shardchat.Message{Channel: "tell", From: "Sender", To: "Recipient", Text: body}
-		r, err := s.d.Chat.Send(m)
+		r, err := s.d.Chat.To(shardchat.FromConfig(dest)).Send(m)
 		if err == nil && (r.Name != m.To || r.Away != dest+" "+body) {
 			return fmt.Errorf("receipt %+v for %q", r, body)
 		}
@@ -65,6 +69,8 @@ func TestShardChatPanelConnection(t *testing.T) {
 		}
 	}
 	ready(box, "live")
+	ready(box, "liveserver")
+	ready(slag, "heirloom")
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
@@ -83,6 +89,9 @@ func TestShardChatPanelConnection(t *testing.T) {
 	replacement := panel(live.cfg)
 	active.Store(replacement.Handler())
 	live.stopChat()
+	if err := send(box, "liveserver", "still up"); err != nil {
+		t.Errorf("Slagbreath while Vanilla restarts: %v", err)
+	}
 	ready(replacement, "heirloom")
 	ready(box, "live")
 }

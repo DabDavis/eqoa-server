@@ -96,6 +96,9 @@ func (h *MailHandler) gramAddresses(sess *session.Session, me *entity.Player, to
 				realm, name = shardchat.Address(a)
 			}
 		}
+		if realm != "" && realm != h.post.Home && realm != h.post.Home.Other() {
+			realm, name = "", n // a server only chat goes to: no one's here, never the mail partner's of that name
+		}
 		name = entity.PlainName(name)
 		if name == "" {
 			realm, name = "", n // no one's: it is answered as unknown

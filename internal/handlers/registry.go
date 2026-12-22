@@ -37,7 +37,7 @@ type Registry struct {
 func (r *Registry) SetPolls(store *polls.Store) { r.pollStore = store }
 
 // SetShardChat binds the registered game handlers to their local panel before serving players.
-func (r *Registry) SetShardChat(id string) *shardchat.Bridge {
+func (r *Registry) SetShardChat(id string) *shardchat.Chat {
 	h := r.chatHandler
 	if h == nil {
 		return nil

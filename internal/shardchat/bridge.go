@@ -23,18 +23,57 @@ type frame struct {
 	Receipt *Receipt `json:",omitempty"`
 }
 
+// Chat is this server's end of every link it has.
+type Chat struct {
+	Home  Realm
+	links []*Bridge
+}
+
+// New makes a link to each of home's peers. receive takes a message with the server it came from.
+func New(home Realm, receive func(Realm, Message) Receipt) *Chat {
+	c := &Chat{Home: home}
+	for _, peer := range home.Peers() {
+		c.links = append(c.links, &Bridge{Peer: peer, pending: make(map[uint64]chan Receipt),
+			receive: func(m Message) Receipt { return receive(peer, m) }})
+	}
+	return c
+}
+
+// To is the link to peer, nil when this server has none.
+func (c *Chat) To(peer Realm) *Bridge {
+	if c == nil {
+		return nil
+	}
+	for _, b := range c.links {
+		if b.Peer == peer {
+			return b
+		}
+	}
+	return nil
+}
+
+// Shout sends m over every link at once, so a server that does not answer holds
+// up no other's. It returns when each has it, which keeps a player's shouts in order.
+func (c *Chat) Shout(m Message) {
+	if c == nil {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, b := range c.links {
+		wg.Go(func() { _, _ = b.Send(m) })
+	}
+	wg.Wait()
+}
+
+// Bridge is the link to one other server.
 type Bridge struct {
-	Home    Realm
+	Peer    Realm
 	receive func(Message) Receipt
 
 	mu      sync.Mutex
 	conn    *websocket.Conn
 	next    uint64
 	pending map[uint64]chan Receipt
-}
-
-func New(home Realm, receive func(Message) Receipt) *Bridge {
-	return &Bridge{Home: home, receive: receive, pending: make(map[uint64]chan Receipt)}
 }
 
 // Send returns immediately when disconnected. A shout completes on write, a

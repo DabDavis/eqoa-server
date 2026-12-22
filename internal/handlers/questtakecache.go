@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 )
@@ -77,7 +78,9 @@ type takeCands struct {
 	// later the filter's quests to ask mayTakeAt of at their lowest levels
 	// (laterCandsLocked), in id order
 	filter uint8
-	later  []*database.Quest
+	// content is content.Gen as it was made: the packs locked (questcontent.go)
+	content uint64
+	later   []*database.Quest
 }
 
 // cqKey is what of a character's quest row the kept tests read.
@@ -130,12 +133,12 @@ func (q *QuestEngine) takesLocked(p *entity.Player, c *questChar, now time.Time)
 	if k := c.takes; k != nil && (k.cat == q.catIdentity() || ign&ignoreCatalog != 0) &&
 		(k.level == p.Level || ign&ignoreLevel != 0) && k.class == p.Class && k.race == p.Race && k.wre == entity.WireRace(p.Race) &&
 		now.Sub(k.at) < takeCandsMaxAge && now.Sub(k.at) >= 0 && (sameQuestRows(k.quests, c.quests) || ign&ignoreQuestRows != 0) &&
-		k.filter == c.marksFilter {
+		k.filter == c.marksFilter && k.content == content.Gen() {
 		return k
 	}
 	markers := q.wereQuestsLocked().markerLine
 	k := &takeCands{cat: q.catIdentity(), level: p.Level, class: p.Class, race: p.Race, wre: entity.WireRace(p.Race), at: now,
-		quests: make(map[int]cqKey, len(c.quests)), byGiver: map[string][]*database.Quest{}, filter: c.marksFilter}
+		quests: make(map[int]cqKey, len(c.quests)), byGiver: map[string][]*database.Quest{}, filter: c.marksFilter, content: content.Gen()}
 	for id, cq := range c.quests {
 		k.quests[id] = cqKey{cq.Step, cq.Done}
 	}
@@ -177,7 +180,7 @@ func (q *QuestEngine) takeRefusedLocked(p *entity.Player, c *questChar, qu *data
 // called with q.mu held.
 func (q *QuestEngine) takeRefusedAtLocked(p *entity.Player, c *questChar, qu *database.Quest, markers map[int]string, level int) bool {
 	switch {
-	case !qu.Enabled, qu.First() == nil:
+	case !qu.Enabled, qu.First() == nil, q.contentRefusalLocked(p, qu) != "":
 		return true
 	case qu.MinLevel > 0 && level < qu.MinLevel, qu.MaxLevel > 0 && level > qu.MaxLevel:
 		return true

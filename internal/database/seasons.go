@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/eqoa/server/internal/content"
 )
 
 // gmseasons and npcseason: a season a GM turns on and off (the owner,
@@ -83,7 +85,7 @@ func (db *SQLiteDB) ActiveSeasons() (map[string]bool, error) {
 	}
 	out := make(map[string]bool)
 	for _, s := range all {
-		if s.Active {
+		if s.Active && !SeasonClosed(s.Name) {
 			out[SeasonKey(s.Name)] = true
 		}
 	}
@@ -108,7 +110,13 @@ func (db *SQLiteDB) SeasonActive(name string) (bool, error) {
 		}
 		return false, err
 	}
-	return on != 0, nil
+	return on != 0 && !SeasonClosed(name), nil
+}
+
+// SeasonClosed is whether a locked content pack closes the season (package
+// content's Christmas): it is off, whatever its row says, and is not turned on.
+func SeasonClosed(name string) bool {
+	return SeasonKey(name) == content.FeatureName(content.Christmas) && content.FeatureLocked(0, content.Christmas)
 }
 
 // SetSeason turns a season on or off (making its row when there is none), by
@@ -118,6 +126,9 @@ func (db *SQLiteDB) SetSeason(name string, on bool, by string) (changed bool, er
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return false, fmt.Errorf("a season needs a name")
+	}
+	if on && SeasonClosed(name) {
+		return false, fmt.Errorf("the season is locked here (content packs)")
 	}
 	was, err := db.SeasonActive(name)
 	if err != nil {

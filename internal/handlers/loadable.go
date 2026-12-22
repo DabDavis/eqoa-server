@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -42,6 +43,9 @@ const s2Worlds = 8
 func LoadableWorlds(sess *session.Session) func(world uint8) bool {
 	loadable := clientWorlds(sess)
 	return func(world uint8) bool {
+		if _, locked := WorldLocked(sess, world); locked { // a content pack's (contentlock.go)
+			return false
+		}
 		return !entity.IsDuelArenaWorld(world) && loadable(world)
 	}
 }
@@ -80,6 +84,9 @@ func CanLoadWorld(sess *session.Session, world uint8) bool { return LoadableWorl
 // CannotLoad is the refusal for a teleport of who into a world their game
 // lacks.
 func CannotLoad(who string, world uint8) string {
+	if title, locked := content.Locked(content.World, int64(world)); locked {
+		return fmt.Sprintf("%s cannot go to %s (world %d): it is locked (%s; #content)", who, worldName(world), world, title)
+	}
 	return fmt.Sprintf("%s's game cannot load %s (world %d): it has the disc's %d worlds",
 		who, worldName(world), world, discWorlds)
 }
@@ -87,6 +94,9 @@ func CannotLoad(who string, world uint8) string {
 // TeleportClosed is what a quest's giver says to a player whose game cannot
 // load the world a trip of the quest goes to (questevents.go's teleportLocked).
 func TeleportClosed(world uint8) string {
+	if title, locked := content.Locked(content.World, int64(world)); locked {
+		return fmt.Sprintf(lockedLine, worldName(world), title)
+	}
 	return fmt.Sprintf("That way is closed to you: your game cannot load %s. Ask me of the roads on this side.", worldName(world))
 }
 

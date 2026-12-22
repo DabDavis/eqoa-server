@@ -225,7 +225,7 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 	var tunar int
 	// a corpse of nothing, a pet's or a charmed one's rolls as it always did (rollsCategories)
 	if l, ok := h.spawnLootOf(npc); ok && level == npc.Level && rollsCategories(npc) {
-		items, tunar = l.Items, l.Tunar
+		items, tunar = openItems(l.Items), l.Tunar // a pack locked since its spawn (contentlock.go)
 		log.Printf("Loot: %q (level %d) holds its spawn's roll: %d items", npc.Name, npc.Level, len(items))
 	} else {
 		items, tunar = h.rollSpawn(npc, level, true)
@@ -269,7 +269,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 		}
 	}
 	// equipment no more than lootLevelReach above the opener's level
-	items, cut := fitItems(items, level)
+	items, cut := fitItems(openItems(items), level)
 	// and what its loot tables roll (loottables, npcloot), then the tables every
 	// creature's corpse rolls (npcloot's "*")
 	for _, name := range lootNames(npc) {
@@ -278,7 +278,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 		} else if len(rolls) > 0 {
 			for i := range rolls {
 				var n int
-				rolls[i].Choices, n = fitChoices(rolls[i].Choices, level)
+				rolls[i].Choices, n = fitChoices(openChoices(rolls[i].Choices), level)
 				cut += n
 			}
 			got := rollLoot(rolls, intn)
@@ -302,7 +302,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 				if rolls[i].Category == "sky twins ascended" {
 					choiceLevel = 0
 				}
-				rolls[i].Choices, n = fitChoices(rolls[i].Choices, choiceLevel)
+				rolls[i].Choices, n = fitChoices(openChoices(rolls[i].Choices), choiceLevel)
 				cut += n
 			}
 			got := rollCategories(rolls, float, intn)

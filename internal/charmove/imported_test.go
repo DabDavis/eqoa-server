@@ -4,6 +4,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 )
 
@@ -72,5 +73,23 @@ func TestATransfersGearComesInAsItsImportedCopies(t *testing.T) {
 	m, err := database.ImportedMap(db)
 	if err != nil || len(m) != 3 {
 		t.Errorf("copies %v (%v), want the helm's, the sword's and the no-dachi's", m, err)
+	}
+}
+
+// A transfer to a character of a race a locked content pack holds is refused.
+func TestATransferToALockedRaceIsRefused(t *testing.T) {
+	db, _ := migrateDB(t)
+	p := testPlan()
+	var race int
+	if err := db.QueryRow(`SELECT race FROM characters WHERE serverid = 126`).Scan(&race); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Migrate(db, p, false, false, io.Discard); err != nil {
+		t.Fatalf("the control: %v", err)
+	}
+	content.Use(content.Make([]content.Pack{{Name: "a", Title: "Ours", Locked: true}}, []content.Lock{{Pack: "a", Kind: content.Race, Ref: int64(race)}}))
+	defer content.Use(nil)
+	if _, err := Migrate(db, p, false, false, io.Discard); err == nil {
+		t.Fatal("not refused")
 	}
 }

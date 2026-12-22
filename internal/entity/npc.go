@@ -318,6 +318,13 @@ type NPC struct {
 	// npcspawnonly): the original a quest's spawn event copies, in no view,
 	// fighting no one, standing on its spawn. Its copies are not.
 	SpawnOnly bool
+
+	// contentHeld keeps it out of every view while a locked content pack names
+	// it (contenthold.go).
+	contentHeld bool
+	// kindRow is the npcs row of the kind a camp's spawn or a placeholder stands
+	// as, 0 when that is its own row's (makeKindLocked)
+	kindRow EntityID
 	// Title is a line over its name (npctitle.go, table npctitle by its
 	// row): "" none.
 	Title string

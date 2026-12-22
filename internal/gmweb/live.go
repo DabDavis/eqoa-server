@@ -71,6 +71,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return "at once: raid boss movement and immunities refreshed"
 	case "npcsocial":
 		return s.liveSocial()
+	case "contentpacks", "contentlocks":
+		return s.liveContent()
 	case "npcspawnonly", "npcstands":
 		return s.liveSpawnOnly()
 	case "npcpets":
@@ -1247,4 +1249,16 @@ func checkNPCDialogRow(row map[string]any) error {
 			"or shop (the greeting atop the speaker's merchant window)", u)
 	}
 	return nil
+}
+
+// liveContent puts the content packs in force (handlers/contentlock.go).
+func (s *Server) liveContent() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	c, err := handlers.ReloadContent(s.d.DB, s.d.World, s.d.Sessions)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return "at once: " + c.String()
 }

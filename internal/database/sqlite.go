@@ -750,6 +750,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNPCSocial(); err != nil {
 		return err
 	}
+	if err := db.ensureContent(); err != nil { // content.go
+		return err
+	}
 	if err := db.ensureNPCSpawnOnly(); err != nil { // npcspawnonly.go
 		return err
 	}

@@ -238,7 +238,7 @@ func (s *Server) giveItem(a *actor, who, what any, count int, location string) (
 		// under the session's item lists' hold, as its own messages' handlers
 		// change them (session.LockItems)
 		sess.LockItems()
-		given, err := handlers.GiveItemNow(sess, s.d.World, database.NewInventoryStore(s.d.DB), item, count)
+		given, err := handlers.GMGiveItemNow(sess, s.d.World, database.NewInventoryStore(s.d.DB), item, count)
 		sess.UnlockItems()
 		if err != nil && given == 0 {
 			return nil, err

@@ -995,6 +995,9 @@ gm:
   # taken from a loopback address alone, never through the proxy. Empty:
   # this panel takes none.
   # shard_key_file: "/home/eqoa/gm-shard.key"
+  # The shard whose own rules of code this one goes by ("live"), for a third
+  # shard made from its data; chat and mail go by shard_id alone.
+  # shard_like: "live"
   #
   # Two-way player chat uses this same Heirloom -> Live panel route. Set
   # gm.shard_id to "heirloom" on Sandbox and "live" on Vanilla. Heirloom's
@@ -1054,4 +1057,5 @@ gm:
 #   - name: "Second Shard"
 #     port: 10071
 #     recommended: true
+#     gm_only: true        # listed to GMs' accounts alone (the shard itself needs auth.gm_only)
 #     ip: "203.0.113.20"   # unset: server.server_ip

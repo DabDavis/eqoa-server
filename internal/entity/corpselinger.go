@@ -105,7 +105,8 @@ func (w *World) leaveCorpseLocked(npc *NPC) *NPC {
 	c.soloDecay = 0 // a raid's kill's (corpsesolo.go)
 	c.CorpseDecay = w.corpseLinger
 	c.corpseLeft = true
-	w.wakeNPCLocked(c) // the corpses' set, for its decay
+	c.contentHeld = false // a corpse lies its time out, whatever pack is locked since
+	w.wakeNPCLocked(c)    // the corpses' set, for its decay
 	w.corpsesLeft = append(w.corpsesLeft, CorpseLeft{From: npc.ServerID, To: c.ServerID, Died: npc.DeathTime})
 	log.Printf("Corpse: '%s' (entity ID=%d) left its corpse as %d, lying to %v after its death; back in %v",
 		npc.Name, npc.ServerID, c.ServerID, w.corpseLinger, npc.respawnDue())

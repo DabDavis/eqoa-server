@@ -268,7 +268,7 @@ type mercRace struct {
 // froglok and the racedefs rows, world.open_races: entity.CreationRaces).
 func mercOtherRaces() []mercRace {
 	var out []mercRace
-	for _, c := range entity.CreationRaces() {
+	for _, c := range entity.OpenCreationRaces(0) {
 		out = append(out, mercRace{id: c.ID, name: c.Name, sexes: c.Body[1] != 0 && c.Body[1] != c.Body[0]})
 	}
 	return out

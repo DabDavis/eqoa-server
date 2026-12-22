@@ -44,6 +44,7 @@ type AuthHandler struct {
 	// of a verified e-mail (SetEmailRefusal).
 	emailRefused       func(accountID int) bool
 	playerTermsAllowed func(int) bool
+	gmOnly             func(accountID int) bool // gmonly.go: nil, anyone may play
 }
 
 // SetEmailRefusal has the handshake refuse an account f names, by ticket or
@@ -360,6 +361,9 @@ func (h *AuthHandler) HandleAuthenticate(sess *session.Session, msg *protocol.Me
 			return nil
 		}
 
+		if gmOnlyRefused(h.gmOnly, sess, "Authenticate", account.ID) {
+			return nil
+		}
 		sess.SetAccountID(account.ID)
 		log.Printf("Authenticate: account '%s' (ID=%d) logged in", username, account.ID)
 	}
@@ -463,6 +467,9 @@ func (h *AuthHandler) HandleAuthenticate2(sess *session.Session, msg *protocol.M
 			return nil
 		}
 
+		if gmOnlyRefused(h.gmOnly, sess, "Authenticate2", account.ID) {
+			return nil
+		}
 		sess.SetAccountID(account.ID)
 		log.Printf("Authenticate2: *** account '%s' (ID=%d) set on session ***", username, account.ID)
 	} else if sess.AccountID() > 0 {

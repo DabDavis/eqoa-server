@@ -126,7 +126,7 @@ func (w *World) RestoreCopies(kept []KeptCopy) (ids map[EntityID]EntityID, lost 
 		if k.MaxHP > 0 {
 			c.MaxHP = k.MaxHP
 		}
-		c.HP, c.Dead = 0, true
+		c.HP, c.Dead, c.contentHeld = 0, true, false
 		c.DeathTime, c.CorpseGone, c.corpseHeld = k.Died, k.Gone, k.CorpseHeld
 		c.GMHeld, c.guardHit = k.Held, k.GuardsKill
 		c.soloDecay, c.corpseChecks = k.SoloDecay, k.Checks

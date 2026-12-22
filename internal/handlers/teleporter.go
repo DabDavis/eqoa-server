@@ -743,7 +743,7 @@ func (h *InteractHandler) answerTeleporter(sess *session.Session, p *entity.Play
 	}
 	if _, err := ValidateTeleport(dest.X, dest.Y, dest.Z, dest.World); err != nil || !CanLoadWorld(sess, dest.World) {
 		log.Printf("Teleporter: %s's trip to %s refused: %v (world %d)", p.Name, kid.spot.label, err, dest.World)
-		teleSay(sess, teleLost)
+		teleSay(sess, closedLine(sess, dest.World, teleLost))
 		return true
 	}
 	log.Printf("Teleporter: %s to %s", p.Name, kid.spot.label)

@@ -320,6 +320,9 @@ func (t *TokenShop) stock(shop string) ([]tokenWare, error) {
 			log.Printf("TokenShop: tokenshop row %d (%s) sells record %d, which is no item (%v): not offered", r.ID, r.Shop, r.PatternID, err)
 			continue
 		}
+		if itemLocked(pat) { // contentlock.go
+			continue
+		}
 		if strings.EqualFold(strings.TrimSpace(r.Token), database.HeirloomMarksShopToken) {
 			if HeirloomMarksOn() && (pat.MaxStack == 1 || pat.GibletStack()) {
 				out = append(out, tokenWare{row: r, pat: *pat, tname: "Heirloom Mark", marks: true})

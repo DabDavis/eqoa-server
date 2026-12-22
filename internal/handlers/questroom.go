@@ -137,9 +137,14 @@ func packShort(l *invList, takes []invTake, gains []database.ItemCount, pattern 
 // it wants, the player told (again at most every questPackRetell), and true;
 // false when the step may be done now.
 func (q *QuestEngine) waitsForRoomLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep) bool {
-	short := q.packShortLocked(sess, nil, stepGains(p, qu, st, nil))
-	if short == "" {
-		return false
+	line := q.stepWaitsLine(p, qu, st, nil) // a content pack locked meanwhile (questcontent.go)
+	short := "its content pack to open"
+	if line == "" {
+		if short = q.packShortLocked(sess, nil, stepGains(p, qu, st, nil)); short == "" {
+			return false
+		}
+		line = fmt.Sprintf(questPackFullAway, short, qu.Name)
+		short = "room for " + short
 	}
 	need := max(st.Count, 1)
 	if st.Kind == database.StepLoot {
@@ -158,12 +163,12 @@ func (q *QuestEngine) waitsForRoomLocked(sess *session.Session, p *entity.Player
 	}
 	if told, ok := c.packTold[key]; !ok || now.Sub(told) >= questPackRetell {
 		c.packTold[key] = now
-		q.tellLocked(c, sess, "", fmt.Sprintf(questPackFullAway, short, qu.Name))
+		q.tellLocked(c, sess, "", line)
 		who := fmt.Sprintf("character %d", c.serverID)
 		if p != nil {
 			who = p.Name
 		}
-		log.Printf("Quests: %s's step %d of %q waits for room for %s", who, st.Step, qu.Name, short)
+		log.Printf("Quests: %s's step %d of %q waits for %s", who, st.Step, qu.Name, short)
 	}
 	return true
 }

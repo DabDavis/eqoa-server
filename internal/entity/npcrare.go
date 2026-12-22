@@ -124,7 +124,7 @@ func (w *World) rareRekindLocked(npc *NPC, now time.Time) {
 	}
 	key := database.NPCClassKey(npc.Name)
 	rareKey := database.NPCClassKey(r.rare.rec.NPCName)
-	if rareRand(w) < r.chance && !w.rareAliveLocked(rareKey, npc) {
+	if rareRand(w) < r.chance && !contentRowLocked(EntityID(r.rare.rec.ID)) && !w.rareAliveLocked(rareKey, npc) {
 		if key != rareKey {
 			log.Printf("Rares: placeholder %d (%q) comes back as its rare %q", npc.ServerID, npc.Name, r.rare.rec.NPCName)
 			w.makeKindLocked(npc, r.own.rec, r.rare, now.Add(NPCRefreshHold))
@@ -153,7 +153,7 @@ func (w *World) rareKindChangedLocked(npc *NPC) bool {
 func (w *World) rareKeptKindLocked(npc *NPC, name string) bool {
 	r := w.rares[npc.ServerID]
 	if r == nil || database.NPCClassKey(name) != database.NPCClassKey(r.rare.rec.NPCName) ||
-		database.NPCClassKey(npc.Name) == database.NPCClassKey(name) {
+		database.NPCClassKey(npc.Name) == database.NPCClassKey(name) || contentRowLocked(EntityID(r.rare.rec.ID)) {
 		return false
 	}
 	w.makeKindLocked(npc, r.own.rec, r.rare, time.Time{})

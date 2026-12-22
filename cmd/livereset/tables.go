@@ -56,7 +56,7 @@ var kept = []string{
 	"email_tokens", "pwresets", "chatmutes", "memoryboard", "wikicodes",
 	"petitions", "petitionadopted", "chartransfers", "campfix_reports", "chatfilterhits", "petnamelog",
 	"testersuggestions", "mapmark_suggestions", "spellfx_suggestions",
-	"boxexempt", "gmcamps", "gmmarks", "gmportals", "subgm_moves", "workboard", "workboard_overview",
+	"autoexempt", "boxexempt", "gmcamps", "gmmarks", "gmportals", "subgm_moves", "workboard", "workboard_overview",
 	"og_char_migration", "og_char_migrated",
 	// world tables a column of which only looks like a player's
 	"balancelevel", "itemeffect", "npccharm", "npcpets", "npctours", "gmboard", "gmboard_read",

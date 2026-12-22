@@ -996,6 +996,14 @@ type WorldConfig struct {
 	// any player can follow any player (the owner, 2026-11-11), Heirloom's.
 	FollowAnyPlayer *bool `yaml:"follow_any_player"`
 
+	// AutomationLimits holds a client to what it may do for its player by
+	// itself (handlers/automation.go; jibrish, 2026-12-22, for Vanilla): it
+	// casts only buffs on its player alone, buffs on its pet and alchemists'
+	// recipes, and neither holds nor repeats a macro (auto target and auto loot
+	// stay); a GM exempts an account by hand (set_automation_exempt). Not
+	// VanillaUI: every other addition stays. Unset or false: as before.
+	AutomationLimits bool `yaml:"automation_limits"`
+
 	// OGAccounts turns [OG] characters on (handlers/ogaccount.go; the owner,
 	// 2026-11-18, for the Vanilla Test server: "[OG] tag shows players you
 	// opt-out of the QoL changes to EQOA and only use the most basic upgrades

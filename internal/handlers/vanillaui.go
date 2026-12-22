@@ -123,7 +123,8 @@ func buildVanillaUI(off uint32) []byte {
 
 // SendVanillaUI tells a vanilla client (one that answered the bug report
 // offer) what is off on this server, where world.vanilla_ui is set, for an
-// [OG] character, or where world.follow_any_player is false; elsewhere, and
+// [OG] character, or where world.follow_any_player is false or
+// world.automation_limits set; elsewhere, and
 // to any other client, nothing goes.
 func SendVanillaUI(sess *session.Session) {
 	off := vanillaUIBits(sess)
@@ -131,6 +132,7 @@ func SendVanillaUI(sess *session.Session) {
 		return
 	}
 	queueReliable(sess, protocol.OpcodeVanillaUI, buildVanillaUI(off))
+	sendAutomation(sess) // what it may do by itself, where that is limited (automation.go)
 }
 
 // vanillaUIBits is what the session's client is told is off: an [OG]
@@ -146,6 +148,9 @@ func vanillaUIBits(sess *session.Session) uint32 {
 	}
 	if !FollowAnyPlayer() {
 		off |= QoLFollowGroupOnly
+	}
+	if AutomationLimits() {
+		off |= QoLAutoCast // for a client from before OpcodeAutomation (automation.go)
 	}
 	return off
 }

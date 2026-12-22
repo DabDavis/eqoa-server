@@ -233,6 +233,7 @@ func buildAbilityAdd(stamp uint32, announce bool, e *database.CharSpellEntry) []
 
 // SendAbilityAdd sends opcode 0x00B3.
 func SendAbilityAdd(sess *session.Session, stamp uint32, announce bool, e *database.CharSpellEntry) {
+	automationLearned(sess, e) // before it: the client judges a spell by its kind (automation.go)
 	queueReliable(sess, protocol.OpcodeAbilityAdd, buildAbilityAdd(stamp, announce, e))
 }
 

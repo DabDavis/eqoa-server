@@ -18,6 +18,7 @@ func BenchmarkRealCompanionRelink(b *testing.B) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
 	w := realCompanionWorld(b)
+	rigChecksOff(b)
 	w.linkCompanionsLocked()
 	b.Logf("%d NPCs, %d pets paired", len(w.NPCs), len(w.companionOf))
 	b.ReportAllocs()

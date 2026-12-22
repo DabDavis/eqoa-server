@@ -712,6 +712,7 @@ func TestAMetalMoogieIsNoRaidsKill(t *testing.T) {
 	r.w.OnKill(func(k KillCredit) { heard = append(heard, k) })
 	foe := r.fight(9400, 2)
 	foe.Name = MetalMoogieName
+	fileByHand(r.w, foe)
 	r.w.mu.Lock()
 	r.w.killNPC(foe)
 	r.w.creditKillLocked(r.sess[0], r.p[0], foe)

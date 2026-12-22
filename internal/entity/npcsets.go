@@ -111,19 +111,24 @@ func (w *World) wakeNPCLocked(npc *NPC) {
 // known to the sets only if it was (one changed by hand before is still
 // filled again from at the next turn). Must be called with the lock held.
 func (w *World) putNPCLocked(npc *NPC) {
-	known := len(w.NPCs) == w.sets.n
+	known, filed := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n
 	w.NPCs[npc.ServerID] = npc
 	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
 	w.npcChangedLocked(npc)
 	if known {
 		w.sets.n = len(w.NPCs)
 	}
+	if filed {
+		w.find.n = len(w.NPCs)
+	}
 	w.creaturePetPutLocked(npc) // its pets, if it summons any (creaturepets.go)
 }
 
 // npcChangedLocked is npc new in the world, or made again in place (the GM
-// panel's remake): every set looks at it. Must be called with the lock held.
+// panel's remake): every set looks at it, and it is filed by what it is now
+// (npcfind.go). Must be called with the lock held.
 func (w *World) npcChangedLocked(npc *NPC) {
+	w.fileNPCLocked(npc)
 	w.applyRaidBossCombatLocked(npc)
 	w.applyNPCSwingLocked(npc) // its npcswing rule (npcswing.go)
 	w.wakeNPCLocked(npc)
@@ -136,9 +141,10 @@ func (w *World) npcChangedLocked(npc *NPC) {
 // putNPCLocked keeps the map known. Must be called with the lock held.
 func (w *World) dropNPCLocked(npc *NPC) {
 	id := npc.ServerID
-	known := len(w.NPCs) == w.sets.n
+	known, filed := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n
 	delete(w.NPCs, id)
 	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
+	w.unfileNPCLocked(id)
 	delete(w.sets.ai.m, id)
 	delete(w.sets.corpse.m, id)
 	delete(w.sets.regen.m, id)
@@ -150,6 +156,9 @@ func (w *World) dropNPCLocked(npc *NPC) {
 	}
 	if known {
 		w.sets.n = len(w.NPCs)
+	}
+	if filed {
+		w.find.n = len(w.NPCs)
 	}
 	w.creaturePetsGoneLocked(npc) // its pets leave with it (creaturepets.go)
 }

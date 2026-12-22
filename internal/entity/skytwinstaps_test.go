@@ -662,6 +662,7 @@ func TestSkyTwinsTapsElsewhereAsBefore(t *testing.T) {
 			s := newSkyTwinsTappers(t)
 			n := s.creature(940120, s.mode(mode, on.taken))
 			on.set(n)
+			fileByHand(s.w, n)
 			for _, kind := range skyTwinsTapKinds {
 				dealt, was := kind.dealt[mode], kind.was[mode]
 				if on.most >= 0 {

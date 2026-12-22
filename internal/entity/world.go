@@ -454,6 +454,9 @@ type World struct {
 
 	// The NPCs each per-tick NPC system has work for (npcsets.go)
 	sets npcSets
+
+	// The NPCs by their names and by where they spawn (npcfind.go)
+	find npcFind
 	// How long the tick's systems take (ticktime.go)
 	ticks tickTimer
 	// The operator's damage formulas, combat.formula_file (dmgformula.go)
@@ -1929,7 +1932,9 @@ func sameNPCName(a, b string) bool {
 }
 
 // SpawnOfNPC returns the spawn point and world of the NPC of this name
-// (sameNPCName), or ok=false if no such NPC is loaded.
+// (sameNPCName), or ok=false if no such NPC is loaded. Of several of the name
+// it is a row's before a copy's, the lowest id's of those (it was whichever the
+// map's random order gave first).
 //
 // It reports the SPAWN rather than the live position deliberately: a wandering
 // or pushed NPC would otherwise make a named teleport land somewhere new every
@@ -1938,12 +1943,19 @@ func (w *World) SpawnOfNPC(name string) (x, y, z, facing float32, world uint8, o
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
-	for _, npc := range w.NPCs {
-		if sameNPCName(npc.Name, name) {
-			return npc.SpawnX, npc.SpawnY, npc.SpawnZ, npc.SpawnFacing, npc.World, true
+	var found *NPC
+	w.eachNamedLocked(name, true, func(npc *NPC) { // npcfind.go
+		if !sameNPCName(npc.Name, name) {
+			return
 		}
+		if found == nil || npc.Temporary == found.Temporary && npc.ServerID < found.ServerID || !npc.Temporary && found.Temporary {
+			found = npc
+		}
+	})
+	if found == nil {
+		return 0, 0, 0, 0, 0, false
 	}
-	return 0, 0, 0, 0, 0, false
+	return found.SpawnX, found.SpawnY, found.SpawnZ, found.SpawnFacing, found.World, true
 }
 
 // SpawnOfNPCNear is the spawn of the NPC of that name (sameNPCName) in the
@@ -1955,17 +1967,17 @@ func (w *World) SpawnOfNPCNear(name string, world uint8, x, z, reach float32) (s
 	defer w.mu.RUnlock()
 
 	best, bestID := reach*reach, EntityID(0)
-	for _, npc := range w.NPCs {
+	w.eachNamedLocked(name, false, func(npc *NPC) { // npcfind.go
 		if !sameNPCName(npc.Name, name) || npc.World != world || npc.Temporary {
-			continue
+			return
 		}
 		dx, dz := npc.SpawnX-x, npc.SpawnZ-z
-		// the nearest, the lower id of two as near (the map's order is random)
+		// the nearest, the lower id of two as near (they are asked in no order)
 		if d := dx*dx + dz*dz; d < best || (d == best && (!ok || npc.ServerID < bestID)) {
 			best, bestID = d, npc.ServerID
 			sx, sy, sz, facing, wld, ok = npc.SpawnX, npc.SpawnY, npc.SpawnZ, npc.SpawnFacing, npc.World, true
 		}
-	}
+	})
 	return
 }
 

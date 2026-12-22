@@ -32,6 +32,7 @@ func TestShadowLeavesTheGameRollsAlone(t *testing.T) {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, sess := r.player("Hero", guard.X+1, guard.Z)
 	writeFormulas(t, r.w, drawingFormulas)
 	seq := func() []int {
@@ -96,6 +97,7 @@ func TestShadowStageMitigation(t *testing.T) {
 	r := newTemplateRig(t)
 	guard := r.npc("Gnoll Guard")
 	guard.Name = "Toy Golem"
+	fileByHand(r.w, guard)
 	p, _ := r.player("Hero", guard.X+1, guard.Z)
 	writeFormulas(t, r.w, "formulas:\n  npc_melee: 'base_pre * 2'\n")
 	path := shadowOn(t, r.w, 0)

@@ -1028,6 +1028,20 @@ var catalog = map[string]tableNote{
 				"(\"90, 10\"; /ph keeps them adding to 100); empty for even odds, and a list that does not fit the kinds is read as even odds"},
 		},
 	},
+	"suspensions": {
+		Label: "Suspensions", Group: "Players", Sort: "accountid", Write: writeNone,
+		Help: "Accounts a GM has suspended (the game's #suspend, lifted with #unsuspend): until when, by whom. Read here only, " +
+			"since the commands alone hold a GM to their level and their 7 days.",
+		Show: []string{"accountid", "until", "gm", "since"},
+		Cols: map[string]colNote{"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true}},
+	},
+	"chatmutes": {
+		Label: "Chat mutes", Group: "Players", Sort: "accountid", Write: writeNone,
+		Help: "Accounts a GM has muted (the game's #mute, #hardmute and #muteall, lifted with #unmute): the scope, until when, " +
+			"by whom. Read here only, since the commands alone hold a GM to their level and their 7 days.",
+		Show: []string{"accountid", "scope", "until", "gm", "since"},
+		Cols: map[string]colNote{"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true}},
+	},
 	"pwresets": {
 		Label: "Password resets", Group: "Players", Title: "typed", Sort: "id", Write: writeNone,
 		Help: "Requests for a new password (the account pages' Forgot password form, tcp/accountpassword.go; a GM's " +

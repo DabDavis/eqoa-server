@@ -613,9 +613,10 @@ func (s *Server) registerAccountOps() {
 		},
 	})
 	s.addOp(&Op{
-		Name: "ban_account", Title: "Ban or unban an account", Scope: scopeWrite, Destructive: true, Core: true,
+		Name: "ban_account", Title: "Ban or unban an account", Scope: scopeAdmin, Destructive: true, Core: true,
 		Description: "Ban an account (its game sessions are ejected and its logins refused) or lift a ban. The " +
-			"reason goes in the audit log. An account at or above your level cannot be banned by you.",
+			"reason goes in the audit log. An admin only: it has no end (a top rank GM's /suspend in the game, up to 7 " +
+			"days, has one). An account at or above your level cannot be banned by you.",
 		Input: obj(map[string]any{
 			"account": idOrName("the account, by name or accountid"),
 			"banned":  boolean("true to ban, false to lift a ban"),

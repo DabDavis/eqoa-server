@@ -3,7 +3,6 @@ package handlers
 import (
 	"fmt"
 	"log"
-	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,12 +19,15 @@ import (
 // mute them from all chat channels, not just /shout. This should apply to all
 // characters on the account").
 //
-//   - #mute <name> <hours>: the account's shouts stop for so long;
-//     #muteall <name> <hours>: its every chat line (what gmChatGate passes,
-//     the Hardcore channel too). 0 lifts that one; no hours says what holds;
-//     #unmute <name> lifts both.
-//   - The name is any character's, in the world or not. A GM cannot mute an
-//     account at or above its own level.
+//   - #mute <name> <time>: the account's shouts stop for so long;
+//     #hardmute <name> <time>: its every line but the guild's and the group's
+//     (a raid's is the group's), and its mail (the GM Jibrish, 2026-12-21: "a
+//     way to completely lock out their chats to outside of guild and group");
+//     #muteall <name> <time>: its every chat line (what gmChatGate passes, the
+//     Hardcore channel too), and its mail. 0 lifts that one; no time says what
+//     holds; #unmute <name> lifts them all.
+//   - Who may, how long, and how a time is typed: enforcement.go.
+//   - The name is any character's, in the world or not.
 //   - Kept in table chatmutes (database/chatmutes.go), one row per account and
 //     scope, each with its own end: held in memory and read again once
 //     chatMuteReread old, so a panel edit counts within that and a chat line
@@ -38,11 +40,8 @@ import (
 // chatMuteReread is how old the mutes held in memory may be.
 const chatMuteReread = 30 * time.Second
 
-// chatMuteMostHours is the longest mute: a year.
-const chatMuteMostHours = 8760
-
 // chatMuteUsage is the commands' usage line.
-const chatMuteUsage = "Usage: #mute <name> <hours> (shouts) | #muteall <name> <hours> (all chat) | #unmute <name>; .5 is 30 minutes, 0 lifts, no hours: its mutes"
+const chatMuteUsage = "Usage: #mute <name> <time> (shouts) | #hardmute <name> <time> (all but guild and group) | #muteall <name> <time> (all chat) | #unmute <name>; time: " + enforceSpans
 
 // chatMuteStore keeps the mutes (database.SQLiteDB).
 type chatMuteStore interface {
@@ -51,14 +50,15 @@ type chatMuteStore interface {
 	ClearChatMutes(accountID int, scope string) error
 }
 
-// chatMuteEnd is one mute: its end and its GM's character.
+// chatMuteEnd is one mute: its start, its end and its GM's character.
 type chatMuteEnd struct {
-	until time.Time
-	gm    string
+	since, until time.Time
+	gm           string
 }
 
-// chatMuteAcct is an account's two mutes, apart.
-type chatMuteAcct struct{ shout, all chatMuteEnd }
+// chatMuteAcct is an account's mutes by scope, apart. Never changed once kept:
+// it is read with no lock held.
+type chatMuteAcct map[string]chatMuteEnd
 
 // chatMutes is the mutes held in memory.
 type chatMutes struct {
@@ -105,14 +105,10 @@ func (c *chatMutes) of(acct int) chatMuteAcct {
 		default:
 			m := make(map[int]chatMuteAcct, len(rows))
 			for _, r := range rows {
-				a := m[r.AccountID]
-				e := chatMuteEnd{until: r.Until, gm: r.GM}
-				if r.Scope == database.ChatMuteShout {
-					a.shout = e
-				} else {
-					a.all = e
+				if m[r.AccountID] == nil {
+					m[r.AccountID] = chatMuteAcct{}
 				}
-				m[r.AccountID] = a
+				m[r.AccountID][r.Scope] = chatMuteEnd{since: r.Since, until: r.Until, gm: r.GM}
 			}
 			c.byAcct = m
 		}
@@ -123,7 +119,7 @@ func (c *chatMutes) of(acct int) chatMuteAcct {
 }
 
 // set keeps the account's mute of the scope until then (zero: lifted; scope
-// "": both lifted), the store first: on its error nothing changes.
+// "": every one lifted), the store first: on its error nothing changes.
 func (c *chatMutes) set(acct int, scope string, until time.Time, gm string) error {
 	c.mu.Lock()
 	store := c.store
@@ -146,15 +142,12 @@ func (c *chatMutes) set(acct int, scope string, until time.Time, gm string) erro
 	if c.byAcct == nil {
 		c.byAcct = map[int]chatMuteAcct{}
 	}
-	a := c.byAcct[acct]
-	e := chatMuteEnd{until: until, gm: gm}
-	switch scope {
-	case database.ChatMuteShout:
-		a.shout = e
-	case database.ChatMuteAll:
-		a.all = e
-	default:
-		a = chatMuteAcct{}
+	a := chatMuteAcct{}
+	if scope != "" {
+		for k, e := range c.byAcct[acct] {
+			a[k] = e
+		}
+		a[scope] = chatMuteEnd{since: now, until: until, gm: gm}
 	}
 	c.byAcct[acct] = a
 	c.gen++
@@ -183,36 +176,35 @@ func muteSpan(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
-// parseMuteHours is a GM's hours: the span (0 lifts) or why it is refused.
-func parseMuteHours(raw string) (time.Duration, string) {
-	s := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), "h")
-	h, err := strconv.ParseFloat(s, 64)
-	switch {
-	case err != nil || math.IsNaN(h) || math.IsInf(h, 0):
-		return 0, fmt.Sprintf("%q is not a number of hours", raw)
-	case h < 0:
-		return 0, fmt.Sprintf("%q is below 0 hours", raw)
-	case h > chatMuteMostHours:
-		return 0, fmt.Sprintf("%q is past %d hours (a year)", raw, chatMuteMostHours)
-	}
-	secs := math.Round(h * 3600)
-	if h > 0 && secs == 0 {
-		return 0, fmt.Sprintf("%q is under a second", raw)
-	}
-	return time.Duration(secs) * time.Second, ""
-}
+// chatMuteScopes is every scope, the widest first.
+var chatMuteScopes = []string{database.ChatMuteAll, database.ChatMuteHard, database.ChatMuteShout}
 
 // muteWhat is a scope as the lines say it.
 func muteWhat(scope string) string {
-	if scope == database.ChatMuteShout {
+	switch scope {
+	case database.ChatMuteShout:
 		return "shouting"
+	case database.ChatMuteHard:
+		return "all chat but guild and group"
 	}
 	return "all chat"
 }
 
+// muteStops reports whether a mute of the scope stops a line of the kind
+// (gmChatGate's kinds, and "mail").
+func muteStops(scope, kind string) bool {
+	switch scope {
+	case database.ChatMuteShout:
+		return kind == "shout"
+	case database.ChatMuteHard:
+		return kind != "guild" && kind != "group"
+	}
+	return true
+}
+
 // mutedLine is the line a muted account's chat line of the kind is stopped
-// with, and whether it is stopped: a shout by either mute (the shout mute's
-// line when it ends later), any other line by the all mute alone.
+// with, and whether it is stopped: of the mutes that stop it, the one that ends
+// last (the widest of two that end together).
 func (h *ChatHandler) mutedLine(sess *session.Session, kind string) (string, bool) {
 	acct := sess.AccountID()
 	if acct == 0 {
@@ -220,14 +212,22 @@ func (h *ChatHandler) mutedLine(sess *session.Session, kind string) (string, boo
 	}
 	a := h.mutes.of(acct)
 	now := h.mutes.clock()
-	shout, all := now.Before(a.shout.until), now.Before(a.all.until)
-	if kind == "shout" && shout && (!all || a.shout.until.After(a.all.until)) {
-		return "You are muted from shouting for another " + muteSpan(a.shout.until.Sub(now)) + ".", true
+	by, until := "", now
+	for _, scope := range chatMuteScopes {
+		if e := a[scope]; muteStops(scope, kind) && e.until.After(until) {
+			by, until = scope, e.until
+		}
 	}
-	if all {
-		return "You are muted from all chat for another " + muteSpan(a.all.until.Sub(now)) + ".", true
+	if by == "" {
+		return "", false
 	}
-	return "", false
+	return "You are muted from " + muteWhat(by) + " for another " + muteSpan(until.Sub(now)) + ".", true
+}
+
+// mailMuted is the line a muted account's mail is refused with, and whether it
+// is: mail reaches anyone, so what stops a tell stops it.
+func (h *ChatHandler) mailMuted(sess *session.Session) (string, bool) {
+	return h.mutedLine(sess, "mail")
 }
 
 // muteHolds is the lines saying each mute of the account that holds.
@@ -238,11 +238,10 @@ func (h *ChatHandler) muteHolds(acct int, prefix string) []string {
 	a := h.mutes.of(acct)
 	now := h.mutes.clock()
 	var out []string
-	if now.Before(a.shout.until) {
-		out = append(out, prefix+"muted from shouting for another "+muteSpan(a.shout.until.Sub(now))+".")
-	}
-	if now.Before(a.all.until) {
-		out = append(out, prefix+"muted from all chat for another "+muteSpan(a.all.until.Sub(now))+".")
+	for i := len(chatMuteScopes) - 1; i >= 0; i-- {
+		if e := a[chatMuteScopes[i]]; now.Before(e.until) {
+			out = append(out, prefix+"muted from "+muteWhat(chatMuteScopes[i])+" for another "+muteSpan(e.until.Sub(now))+".")
+		}
 	}
 	return out
 }
@@ -285,83 +284,69 @@ func (h *ChatHandler) muteSubject(name string) (acct int, shown string, ok bool)
 	return 0, "", false
 }
 
-// muteCommand is #mute, #muteall and #unmute (the file's doc).
+// muteCommand is #mute, #hardmute, #muteall and #unmute (the file's doc).
 func (h *ChatHandler) muteCommand(sess *session.Session, gm *entity.Player, cmd string, args []string) {
-	if (cmd == "#unmute" && len(args) != 1) || (cmd != "#unmute" && (len(args) < 1 || len(args) > 2)) {
+	scope := map[string]string{"#mute": database.ChatMuteShout, "#hardmute": database.ChatMuteHard, "#muteall": database.ChatMuteAll}[cmd]
+	lift := scope == "" // #unmute: every one
+	if len(args) < 1 || (lift && len(args) != 1) {
 		h.gmReply(sess, chatMuteUsage)
 		return
 	}
-	acct, name, ok := h.muteSubject(args[0])
+	t, ok := h.enforceOn(sess, "Mute", args[0])
 	if !ok {
-		h.gmReply(sess, fmt.Sprintf("Mute: no character named %q", args[0]))
 		return
 	}
-	if cmd != "#unmute" && len(args) == 1 { // what holds
-		lines := h.muteHolds(acct, name+"'s account is ")
+	if !lift && len(args) == 1 { // what holds
+		lines := h.muteHolds(t.acct, t.name+"'s account is ")
 		if len(lines) == 0 {
-			lines = []string{name + "'s account is not muted."}
+			lines = []string{t.name + "'s account is not muted."}
 		}
 		for _, l := range append(lines, chatMuteUsage) {
 			h.gmReply(sess, l)
 		}
 		return
 	}
-	scope := database.ChatMuteShout
-	if cmd == "#muteall" {
-		scope = database.ChatMuteAll
-	}
 	var span time.Duration
-	if cmd != "#unmute" {
+	if !lift {
 		var why string
-		if span, why = parseMuteHours(args[1]); why != "" {
-			h.gmReply(sess, "Mute: "+why+". "+chatMuteUsage)
+		if span, why = parseEnforceSpan(strings.Join(args[1:], " ")); why == "" {
+			why = t.overCap(span)
+		}
+		if why != "" {
+			h.gmReply(sess, "Mute: "+why)
 			return
 		}
 	}
-	// only an account below the GM's own level
-	if h.access == nil {
-		h.gmReply(sess, "Mute: your account's level could not be read just now: try again.")
-		return
-	}
-	mine, err := h.access.AccessLevel(sess.AccountID())
-	if err != nil {
-		h.gmReply(sess, "Mute: your account's level could not be read just now: try again.")
-		return
-	}
-	theirs, err := h.access.AccessLevel(acct)
-	if err != nil {
-		h.gmReply(sess, fmt.Sprintf("Mute: %s's account's level could not be read just now: try again.", name))
-		return
-	}
-	if theirs >= mine {
-		h.gmReply(sess, fmt.Sprintf("Mute: %s's account is at or above your level: you cannot mute it.", name))
-		return
+	now := h.mutes.clock()
+	for held, e := range h.mutes.of(t.acct) {
+		if (lift || held == scope) && t.ownersOwn(now, e.since, e.until) {
+			h.gmReply(sess, "Mute: "+fmt.Sprintf(enforceOwners, t.name))
+			return
+		}
 	}
 	var until time.Time
-	if cmd == "#unmute" {
-		scope = ""
-	} else if span > 0 {
-		until = h.mutes.clock().Add(span)
+	if span > 0 {
+		until = now.Add(span)
 	}
-	if err := h.mutes.set(acct, scope, until, gm.Name); err != nil {
-		log.Printf("GM: %s's mute of %s's account %d not kept: %v", gm.Name, name, acct, err)
-		h.gmReply(sess, fmt.Sprintf("Mute: %s's account's mute could not be kept just now: try again.", name))
+	if err := h.mutes.set(t.acct, scope, until, gm.Name); err != nil {
+		log.Printf("GM: %s's mute of %s's account %d not kept: %v", gm.Name, t.name, t.acct, err)
+		h.gmReply(sess, fmt.Sprintf("Mute: %s's account's mute could not be kept just now: try again.", t.name))
 		return
 	}
 	switch {
-	case cmd == "#unmute":
-		log.Printf("GM: %s unmuted %s's account %d", gm.Name, name, acct)
-		h.muteTellAccount(acct, "A GM has lifted your chat mutes: you may chat again.")
-		h.gmReply(sess, name+"'s account may chat again: its mutes are lifted.")
+	case lift:
+		h.enforceAudit(sess, gm, fmt.Sprintf("lifted every mute of %s's account %d", t.name, t.acct))
+		h.muteTellAccount(t.acct, "A GM has lifted your chat mutes: you may chat again.")
+		h.gmReply(sess, t.name+"'s account may chat again: its mutes are lifted.")
 	case until.IsZero():
-		log.Printf("GM: %s lifted %s's account %d mute from %s", gm.Name, name, acct, muteWhat(scope))
-		h.muteTellAccount(acct, "A GM has lifted your mute from "+muteWhat(scope)+".")
-		h.gmReply(sess, name+"'s account is no longer muted from "+muteWhat(scope)+".")
+		h.enforceAudit(sess, gm, fmt.Sprintf("lifted %s's account %d's mute from %s", t.name, t.acct, muteWhat(scope)))
+		h.muteTellAccount(t.acct, "A GM has lifted your mute from "+muteWhat(scope)+".")
+		h.gmReply(sess, t.name+"'s account is no longer muted from "+muteWhat(scope)+".")
 	default:
-		log.Printf("GM: %s muted %s's account %d from %s for %s (until %s)", gm.Name, name, acct, muteWhat(scope),
-			muteSpan(span), until.UTC().Format(time.RFC3339))
-		h.muteTellAccount(acct, "A GM has muted you from "+muteWhat(scope)+" for "+muteSpan(span)+".")
-		h.gmReply(sess, fmt.Sprintf("%s's account is muted from %s for %s, until %s UTC: every character of it.", name,
+		h.enforceAudit(sess, gm, fmt.Sprintf("muted %s's account %d from %s for %s (until %s)", t.name, t.acct, muteWhat(scope),
+			muteSpan(span), until.UTC().Format(time.RFC3339)))
+		h.muteTellAccount(t.acct, "A GM has muted you from "+muteWhat(scope)+" for "+muteSpan(span)+".")
+		h.gmReply(sess, fmt.Sprintf("%s's account is muted from %s for %s, until %s UTC: every character of it.", t.name,
 			muteWhat(scope), muteSpan(span), until.UTC().Format("2006-01-02 15:04")))
 	}
 }

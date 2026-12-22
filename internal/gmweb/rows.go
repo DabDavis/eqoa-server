@@ -956,6 +956,10 @@ func (s *Server) updateRow(a *actor, t *Table, key, values, base map[string]any,
 	if err := checkRow(t.Name, after); err != nil {
 		return nil, err
 	}
+	if _, ok := set["acctstatus"]; ok && t.Name == "accountinfo" && !a.may(scopeAdmin) {
+		// a ban has no end: past the 7 days a GM may suspend for (handlers/enforcement.go)
+		return nil, forbidden("a ban, or lifting one, is an admin's: a top rank GM may /suspend for up to 7 days in the game")
+	}
 	if v, ok := set["acctlevel"]; ok && t.Name == "accountinfo" {
 		if err := s.guardLevel(a, before, fromSQL(v)); err != nil {
 			return nil, err

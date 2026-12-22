@@ -113,6 +113,9 @@ type gramNames interface {
 
 // MailHandler keeps every mailbox.
 type MailHandler struct {
+	// muted is the line a muted account's send is refused with (chatmute.go)
+	muted func(sess *session.Session) (string, bool)
+
 	gameWorld *entity.World
 	names     gramNames // nil: every name is someone's
 	// db keeps the grams and what they carry (database/mail.go); nil (a
@@ -484,6 +487,13 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 			// 12, "busy", in both forms: the compose stays
 			gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(12) })
 			return nil
+		}
+		if h.muted != nil {
+			if line, muted := h.muted(sess); muted { // a GM's mute of the account (chatmute.go)
+				SendErrorMessage(sess, line)
+				gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(gramBusy) })
+				return nil
+			}
 		}
 		var req gramSend
 		var ok bool

@@ -45,6 +45,7 @@ type AuthHandler struct {
 	emailRefused       func(accountID int) bool
 	playerTermsAllowed func(int) bool
 	gmOnly             func(accountID int) bool // gmonly.go: nil, anyone may play
+	suspended          func(accountID int) bool // a GM's suspension (suspend.go)
 }
 
 // SetEmailRefusal has the handshake refuse an account f names, by ticket or
@@ -115,6 +116,11 @@ func (h *AuthHandler) resolveAccount(username string, ticketID int) (*database.A
 // client waited on "Connecting..." for good.
 func (h *AuthHandler) authorizeUsername(sess *session.Session, stage, username string, token []byte) (int, bool) {
 	accountID, ok := h.authorizeLogin(sess, stage, username, token)
+	// a suspension holds on the game server alone: the login connection's list ("Authenticate") is still sent,
+	// so the account can play another server (the account pages' login service has no suspensions)
+	if ok && stage != "Authenticate" && refuseSuspended(sess, h.suspended, accountID) {
+		return 0, false
+	}
 	if ok && h.playerTermsAllowed != nil && !h.playerTermsAllowed(accountID) {
 		SendDisconnect(sess, protocol.OpcodeBadLoginPassword)
 		return 0, false

@@ -136,6 +136,7 @@ func swapBytes(val uint32) uint32 {
 type CharacterHandler struct {
 	playerTermsAllowed func(int) bool
 	gmOnly             func(accountID int) bool // gmonly.go: nil, anyone may play
+	suspended          func(accountID int) bool // a GM's suspension (suspend.go)
 	// heirlooms is told each character's level as its gear is put on
 	// (heirloom.go); nil: no heirlooms
 	heirlooms      *Heirlooms
@@ -553,6 +554,9 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 		return nil
 	}
 	if gmOnlyRefused(h.gmOnly, sess, "SelectedChar", int(sess.AccountID())) {
+		return nil
+	}
+	if refuseSuspended(sess, h.suspended, int(sess.AccountID())) {
 		return nil
 	}
 	data := msg.Data()

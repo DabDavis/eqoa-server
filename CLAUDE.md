@@ -256,10 +256,17 @@ client draws a box's title for a player alone). A ghost is named "<creature> Gho
 its body is sent in `entity.GhostTint` (near black) as an NPC tint to the clients shown it alone
 (`ghostTintNamesLocked`); no client draws a body see-through, and a PS2 draws no tint. Keep it so.
 
-**Chat mutes by the hour** (`handlers/chatmute.go`, `database/chatmutes.go`): `#mute <name> <hours>` stops the shouts
-of that character's ACCOUNT, `#muteall` its every chat line (what `gmChatGate` passes, the Hardcore channel too); 0
-lifts one, `#mute <name>` says what holds, `#unmute` lifts both; never an account at or above the GM's level. Table
-`chatmutes` (a row per account and scope), held in memory and read again once 30 s old; each shard keeps its own.
+**Mutes and suspensions** (`handlers/enforcement.go`, `chatmute.go`, `suspend.go`): `#mute <name> <time>` stops the
+shouts of that character's ACCOUNT, `#hardmute` its every line but guild and group (a raid's is the group's) and its
+mail, `#muteall` every line and its mail, `#suspend` ejects it and refuses its sign-ins. A time is `10m`, `5h`, `2d`, `1d12h`
+or a bare number of hours; 0 lifts, none says what holds, `#unmute` and `#unsuspend` lift. **Who**: accounts of
+`gm.admin_level` (the owners), and GMs listed in `world.enforcement_accounts`, the latter up to 7 days and never over what
+an owner gave past them; never an account at or above the GM's level. A ban (no end: `ban_account`, `acctstatus`) is an
+admin's. Tables `chatmutes` (a row per account and scope, held in memory, read again once 30 s old) and `suspensions`
+(read at the handshake and at character selection); each shard keeps its own. Each use is a `gm_audit` line.
+
+**Player petitions by chat** (`handlers/petitioncmd.go`): `/petition player <name> <what>` (Player Issue; the GMs' server
+view gets `reported`: who that is, where, what holds) and `/petition help <what>` (Help Request); a mute stops neither.
 
 ## Game systems (run in `Tick()`)
 

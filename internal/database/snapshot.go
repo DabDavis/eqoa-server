@@ -113,6 +113,8 @@ var snapshotRules = map[string]snapshotRule{
 		why: "a dye's note names the GM who set it by login name, which for one no longer a GM may be an e-mail"},
 	"chatmutes": {clear: true,
 		why: "a GM's chat mutes, by account: which accounts a GM muted, and the GM's character (handlers/chatmute.go)"},
+	"suspensions": {clear: true,
+		why: "a GM's timed suspensions, by account, and the GM's character (handlers/suspend.go)"},
 	"gm_sessions": {clear: true, scan: []string{"hash", "csrf", "ip"},
 		why: "the panel's browser sessions kept over a restart: each token's hash, its CSRF token and its address"},
 	"gm_totp": {clear: true, scan: []string{"secret"},

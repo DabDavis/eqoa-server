@@ -119,7 +119,10 @@ var csCategories = []csCategory{
 		{id: 10, name: "Crash", hidden: true}, {id: 11, name: "Graphics", hidden: true},
 		{id: bugSubcategory, name: "Sent from chat", hidden: true}}},
 	{id: 2, name: "Stuck", subs: []csSub{{id: 20, name: "In terrain"}, {id: 21, name: "Lost in a zone"}}},
-	{id: 3, name: "Player Issue", subs: []csSub{{id: 30, name: "Harassment"}, {id: 31, name: "Other", hidden: true}}},
+	{id: 3, name: "Player Issue", subs: []csSub{{id: 30, name: "Harassment"}, {id: 31, name: "Other"},
+		{id: playerIssueChatSubcategory, name: "Sent from chat", hidden: true}}},
+	{id: helpCategory, name: "Help Request", subs: []csSub{{id: 40, name: "I need a GM's help"},
+		{id: helpChatSubcategory, name: "Sent from chat", hidden: true}}},
 	{id: 9, name: "Internal", hidden: true, subs: []csSub{{id: 90, name: "Notes"}, {id: portalSubcategory, name: "Portal", hidden: true}}},
 }
 

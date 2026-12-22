@@ -21,6 +21,7 @@ func muteWorld(t *testing.T) (*chatWorld, *muteClock, *session.Session, *session
 	c, gs, _, ps, _ := gmWorld(t)
 	clk := &muteClock{at: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)}
 	c.h.mutes.now = clk.now
+	c.h.SetAccessLevels(levels{1: 2, 2: 0, 3: 0}) // an owner (enforcement.go)
 	by, _ := c.join(3, "Bystander", 25020, 15020, 0)
 	by.SetAccountID(3)
 	return c, clk, gs, ps, by
@@ -51,13 +52,14 @@ func TestMuteHoursAndSpans(t *testing.T) {
 	for _, c := range []struct {
 		raw  string
 		want time.Duration
-	}{{"26", 26 * time.Hour}, {".5", 30 * time.Minute}, {"0", 0}, {" 4H ", 4 * time.Hour}, {"8760", 8760 * time.Hour}} {
-		if got, why := parseMuteHours(c.raw); why != "" || got != c.want {
+	}{{"26", 26 * time.Hour}, {".5", 30 * time.Minute}, {"0", 0}, {" 4H ", 4 * time.Hour}, {"8760", 8760 * time.Hour}, {"1m", time.Minute}, {"5h", 5 * time.Hour},
+		{"2d", 48 * time.Hour}, {"1d12h", 36 * time.Hour}, {"10 Minutes", 10 * time.Minute}, {"1.5h", 90 * time.Minute}} {
+		if got, why := parseEnforceSpan(c.raw); why != "" || got != c.want {
 			t.Errorf("%q: %v %q", c.raw, got, why)
 		}
 	}
-	for _, raw := range []string{"", "x", "-1", "8761", "NaN", "inf", "0.00001"} {
-		if _, why := parseMuteHours(raw); why == "" {
+	for _, raw := range []string{"", "x", "-1", "8761", "NaN", "inf", "0.00001", "5x", "1mo", "h", "5h3", "1h2", "366d", "1..5", "."} {
+		if _, why := parseEnforceSpan(raw); why == "" {
 			t.Errorf("%q taken", raw)
 		}
 	}
@@ -233,8 +235,8 @@ func TestMuteLevels(t *testing.T) {
 	if !heardText(t, by, "free") {
 		t.Fatal("a bad command muted")
 	}
-	// another GM at the same level: refused; an admin (2) mutes a GM (1)
-	c.h.SetAccessLevels(levels{1: 1, 2: 1, 3: 0})
+	// another at the same level: refused; an admin (2) mutes a GM (1)
+	c.h.SetAccessLevels(levels{1: 2, 2: 2, 3: 0})
 	drainAll(gs)
 	c.say(gs, "/mute Player 1")
 	if !heardText(t, gs, "at or above your level") {

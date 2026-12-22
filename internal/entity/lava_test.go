@@ -208,3 +208,41 @@ func TestTheWayBackIsClearOfTheLava(t *testing.T) {
 		t.Errorf("a death on dry ground brought back to x %.1f, want its own place", d.p.Rez.X)
 	}
 }
+
+// A GM is spared but in #testmode: there the lava burns it as anyone, 49% of its most hit
+// points on entry and at each tick, stepping out and in again no sooner, and the burn that
+// would kill leaves 1 HP. Test mode off, or flying, it is spared again.
+func TestLavaBurnsAGMInTestMode(t *testing.T) {
+	c := newCaster(t)
+	c.w.SetEnv(lavaEnv{})
+	c.w.SetLava(LavaRule{PctMaxHP: 49})
+	c.p.HP, c.p.MaxHP = 1000, 1000
+	c.p.X, c.p.GM = 200.25, true
+	c.w.TickCount = 1 // between environment scans
+	step := func(x float32, at time.Duration, want int, when string) {
+		t.Helper()
+		c.w.ApplyClientUpdate(c.p.ServerID, ClientUpdate{X: x, Y: c.p.Y, Z: c.p.Z, At: c.at(at)})
+		if c.p.HP != want {
+			t.Fatalf("%s: HP %d, want %d", when, c.p.HP, want)
+		}
+	}
+	step(199.75, 0, 1000, "a GM, test mode off")
+	step(200.25, 100*time.Millisecond, 1000, "out")
+	if on, ok := c.w.ToggleGMTestMode(c.p.ServerID); !on || !ok {
+		t.Fatal("test mode did not go on")
+	}
+	step(199.75, 200*time.Millisecond, 510, "test mode, on entry")
+	step(200.25, 300*time.Millisecond, 510, "stepping out")
+	step(199.75, 400*time.Millisecond, 510, "straight back in")
+	step(199.5, 3200*time.Millisecond, 20, "the second tick")
+	step(199.25, 6200*time.Millisecond, 1, "the third, no death")
+	if c.p.IsDead() {
+		t.Fatal("a GM in test mode died")
+	}
+	c.p.HP = 1000
+	c.p.Flying = true
+	step(199.5, 9200*time.Millisecond, 1000, "flying")
+	c.p.Flying = false
+	c.w.ToggleGMTestMode(c.p.ServerID)
+	step(199.75, 12200*time.Millisecond, 1000, "test mode off again")
+}

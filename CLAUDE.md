@@ -440,7 +440,8 @@ kept in `gm_sessions` by the token's SHA-256, so they outlive a restart.
   for the Activity page's filters; a new derivation bumps `facetVersion`.
 - **Sanitised snapshot** (`database/snapshot.go`, `snapshot_names.go`, `ops_snapshot.go`): an admin's
   `download_snapshot` is the database with every credential and personal field taken out, for real-data tests. **A
-  new table must get a sanitiser rule** or the snapshot refuses it.
+  new table must get a sanitiser rule** or the snapshot refuses it (a data tool's `*_log` or `*_<date>_meta` with
+  none that reads like it holds a secret is emptied instead).
 - **Live edits** (`live.go`, `entity/gmlive.go`, `handlers/gmops.go`): an `npcs` row edited is changed where it
   stands; quests reload and journals redraw; dialog is read at the next talk.
 - Pages and their ops: quests (`ops_quests.go`), petitions, transfers, camp reports, triggers, the world map and its

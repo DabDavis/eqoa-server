@@ -1560,7 +1560,11 @@ func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, b
 		n = w.petDealtLocked(pet, t, n) // balance.go (a dummy's as it is: unbalanced)
 	}
 	// the operator's formula for the hit's kind (dmgformula.go: pet_melee, pet_spell, ...)
-	n = w.formulaDamage(n, dmgIn{src: srcPet, kind: dmgKindOf(kind), an: pet, dn: t, owner: owner, raw: raw})
+	if pet.Charm != nil && kind == numberMelee {
+		n = w.formulaByCharmed(pet, t, n, owner) // a creature's own strength (petformula.go)
+	} else {
+		n = w.formulaDamage(n, dmgIn{src: srcPet, kind: dmgKindOf(kind), an: pet, dn: t, owner: owner, raw: raw})
+	}
 	n = w.mercRoleDamage(ps.merc, n)
 	if t.Dummy != NotDummy {
 		// told, taken off nothing; the dummy's hate is the pet's (dummy.go)
@@ -1818,6 +1822,8 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	n = w.petTakenLocked(pet, n)                                                                                // the pet's template's taken_pct (pettemplate.go)
 	if fixed := npc.meleeFixed(); fixed > 0 {
 		n = fixed // its template's fixed melee (melee_fixed), through any armour
+	} else {
+		n = w.formulaOnPet(npc, pet, n) // the operator's npc_melee, when its file covers pets (petformula.go)
 	}
 	n = w.icetombStackedLocked(npc, w.skyTwinsMeleeLocked(npc, n))
 	n = rampagePct(n, pct)                    // an area rampage's share (arearampage.go)

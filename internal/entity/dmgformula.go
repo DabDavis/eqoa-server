@@ -175,8 +175,8 @@ var dmgVars = []struct {
 	}},
 	{"a_effect_offmod", func(in *dmgIn) formula.Value { off, _ := sideEffectMods(in.ap, in.an); return num(off) }},
 	{"a_effect_defmod", func(in *dmgIn) formula.Value { _, def := sideEffectMods(in.ap, in.an); return num(def) }},
-	{"a_cm_offmod", func(in *dmgIn) formula.Value { off, _ := sideCMMods(in.ap); return num(off) }},
-	{"a_cm_defmod", func(in *dmgIn) formula.Value { _, def := sideCMMods(in.ap); return num(def) }},
+	{"a_cm_offmod", func(in *dmgIn) formula.Value { off, _ := sideOwnMods(in.ap, in.an); return num(off) }},
+	{"a_cm_defmod", func(in *dmgIn) formula.Value { _, def := sideOwnMods(in.ap, in.an); return num(def) }},
 	{"a_cm_off_ranks", func(in *dmgIn) formula.Value { off, _ := sideCMRanks(in.ap); return num(off) }},
 	{"a_cm_def_ranks", func(in *dmgIn) formula.Value { _, def := sideCMRanks(in.ap); return num(def) }},
 	{"a_npc_row", func(in *dmgIn) formula.Value { return num(sideRow(in.an)) }},
@@ -189,14 +189,14 @@ var dmgVars = []struct {
 
 	{"weapon_dmg", func(in *dmgIn) formula.Value {
 		if in.ap == nil {
-			return num(0)
+			return num(petWeapon(in.an))
 		}
 		dmg, _, _ := in.ap.meleeWeaponAt(in.weaponHit())
 		return num(dmg)
 	}},
 	{"weapon_cond", func(in *dmgIn) formula.Value {
 		if in.ap == nil {
-			return num(0)
+			return num(min(petWeapon(in.an), 1)) // a pet's weapon never wears
 		}
 		_, cond, _ := in.ap.meleeWeaponAt(in.weaponHit())
 		return formula.Number(cond)
@@ -266,8 +266,8 @@ var dmgVars = []struct {
 	}},
 	{"d_effect_offmod", func(in *dmgIn) formula.Value { off, _ := sideEffectMods(in.dp, in.dn); return num(off) }},
 	{"d_effect_defmod", func(in *dmgIn) formula.Value { _, def := sideEffectMods(in.dp, in.dn); return num(def) }},
-	{"d_cm_offmod", func(in *dmgIn) formula.Value { off, _ := sideCMMods(in.dp); return num(off) }},
-	{"d_cm_defmod", func(in *dmgIn) formula.Value { _, def := sideCMMods(in.dp); return num(def) }},
+	{"d_cm_offmod", func(in *dmgIn) formula.Value { off, _ := sideOwnMods(in.dp, in.dn); return num(off) }},
+	{"d_cm_defmod", func(in *dmgIn) formula.Value { _, def := sideOwnMods(in.dp, in.dn); return num(def) }},
 	{"d_cm_off_ranks", func(in *dmgIn) formula.Value { off, _ := sideCMRanks(in.dp); return num(off) }},
 	{"d_cm_def_ranks", func(in *dmgIn) formula.Value { _, def := sideCMRanks(in.dp); return num(def) }},
 	{"d_npc_row", func(in *dmgIn) formula.Value { return num(sideRow(in.dn)) }},
@@ -625,6 +625,8 @@ func sideStat(p *Player, n *NPC, s Stat) int {
 	switch {
 	case p != nil:
 		return p.StatNow(s)
+	case n != nil && n.sheet != nil && petSheetStat(s):
+		return n.petStat(s) // a petstats pet's own, with what its effects add (petstats.go)
 	case n != nil:
 		m := n.effectMods()
 		switch s {
@@ -666,7 +668,7 @@ func attStat(s Stat) func(in *dmgIn) formula.Value {
 }
 
 func defStat(s Stat) func(in *dmgIn) formula.Value {
-	return func(in *dmgIn) formula.Value { return num(sideStat(in.dp, in.dn, s)) }
+	return func(in *dmgIn) formula.Value { return num(in.defenderStat(s)) }
 }
 
 // defAC is the defender's AC, 0 on a hit whose AC is taken off after the
@@ -675,7 +677,7 @@ func defAC(in *dmgIn) formula.Value {
 	if in.noAC {
 		return num(0)
 	}
-	return num(sideStat(in.dp, in.dn, StatAC))
+	return num(in.defenderStat(StatAC))
 }
 
 // dmgVarIndex is an input's slot by its name.
@@ -815,6 +817,8 @@ type dmgFormulaSet struct {
 	// ranged is what a bow's shot of a player's on a creature takes of the
 	// formulas (options: ranged:)
 	ranged rangedMode
+	// pets is options: pets: formula (petformula.go)
+	pets bool
 }
 
 // rangedMode is the file's options: ranged: word.
@@ -834,6 +838,8 @@ func dmgFileOption(name, value string) bool {
 	case "ranged":
 		_, ok := rangedModeWords[value]
 		return ok
+	case "pets":
+		return value == petsBuiltin || value == petsFormula
 	}
 	return false
 }
@@ -1069,7 +1075,7 @@ func compileDamageFormulas(data []byte) (*dmgFormulaSet, []error) {
 	}
 	sum := sha256.Sum256(data)
 	set := &dmgFormulaSet{names: formula.Names(progs), tables: tables, hash: hex.EncodeToString(sum[:8]), version: meta.Version,
-		ranged: rangedModeWords[meta.Options["ranged"]]}
+		ranged: rangedModeWords[meta.Options["ranged"]], pets: meta.Options["pets"] == petsFormula}
 	byName := map[string]*dmgEntry{}
 	for name, p := range progs {
 		if p.Slots() > len(dmgVars)+formula.MaxSteps {
@@ -1089,6 +1095,7 @@ func compileDamageFormulas(data []byte) (*dmgFormulaSet, []error) {
 			}
 		}
 	}
+	set.coverPets()
 	return set, nil
 }
 

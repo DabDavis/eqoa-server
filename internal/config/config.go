@@ -770,6 +770,13 @@ type WorldConfig struct {
 	// Unset or empty: nobody.
 	NoclipAccounts []string `yaml:"noclip_accounts"`
 
+	// EnforcementAccounts are the accounts (accountinfo.username, any case) whose
+	// GMs may /mute, /hardmute, /muteall and /suspend for up to 7 days
+	// (handlers/enforcement.go): a GM of acctlevel 1 or more alone, and one of
+	// these. An account of gm.admin_level always may, for longer too. Unset or
+	// empty: those alone.
+	EnforcementAccounts []string `yaml:"enforcement_accounts"`
+
 	// GrpSummonAccounts are the accounts (accountinfo.username, any case) that
 	// may use /grpsummon though they are no GM's (handlers/grpsummon.go; the
 	// owner, 2026-11-21: "/grpsummon new GM command summons whole raid or group

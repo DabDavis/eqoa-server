@@ -113,7 +113,8 @@ type ChatHandler struct {
 
 	camps campTools // /mark's, /camp's and /path's (gmcamps.go)
 
-	mutes chatMutes // #mute's, #muteall's and #unmute's (chatmute.go)
+	mutes    chatMutes    // #mute's, #hardmute's, #muteall's and #unmute's (chatmute.go)
+	suspends suspendStore // #suspend's (suspend.go)
 
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
 	reviews testerReviews  // the open reviews of the testers' suggestions (testerreview.go)
@@ -361,6 +362,12 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		} else {
 			SendErrorMessage(sess, "This server keeps no reports.")
 		}
+		return
+	}
+	// /petition (or #petition): a player reported or a GM asked for help, everyone's,
+	// the muted too (petitioncmd.go)
+	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/petition") || strings.EqualFold(word, "#petition") {
+		h.petitionCommand(sess, player, rest)
 		return
 	}
 	// /feature (or #feature): a feature request on the spot, apart from the
@@ -1834,9 +1841,12 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 	case "#makeguild":
 		// #makeguild <guild name> <character>: the character the guild's master (guildgm.go)
 		h.makeGuildCommand(sess, player, strings.TrimSpace(message[len(parts[0]):]))
-	case "#mute", "#muteall", "#unmute":
-		// an account's chat mutes by the hour (chatmute.go)
+	case "#mute", "#hardmute", "#muteall", "#unmute":
+		// an account's timed chat mutes, a top rank GM's (chatmute.go)
 		h.muteCommand(sess, player, cmd, parts[1:])
+	case "#suspend", "#unsuspend":
+		// an account's timed suspension, a top rank GM's (suspend.go)
+		h.suspendCommand(sess, player, cmd, parts[1:])
 	case "#dye":
 		// #dye [<slot|armor|all> <colour|none>]: the target's (a player) or
 		// the GM's dyes, drawn by clients of the live game's look (dye.go)
@@ -2089,9 +2099,11 @@ var gmHelpLines = []string{
 	"  #banktunar [name] <amount> - added to a bank (negative takes away; no name: your target, else you)",
 	"  #servdown - restart the server, everyone saved (an admin's; say it twice)",
 	"  #makeguild <guild name> <character> - the character (online or not) made the guild's master, the guild made if there is none (its masters set to Elder; out of another guild first); quote a name of several words (#makeguild \"Bad Boys\" Bob) or the last word is the character",
-	"  #mute <name> <hours> - that character's account cannot shout for so long, every character of it (.5 is 30 minutes; 0 lifts; no hours: its mutes)",
-	"  #muteall <name> <hours> - that account cannot say, shout, tell, group or guild for so long (0 lifts)",
-	"  #unmute <name> - both mutes of that character's account lifted",
+	"  #mute <name> <time> - a top rank GM's: that character's account cannot shout for so long, every character of it (10m, 5h, 2d; a bare number is hours; 0 lifts; no time: its mutes; past 7 days an owner's)",
+	"  #hardmute <name> <time> - that account has guild and group chat alone, and no mail, for so long (0 lifts)",
+	"  #muteall <name> <time> - that account cannot say, shout, tell, group, guild or mail for so long (0 lifts)",
+	"  #unmute <name> - every mute of that character's account lifted",
+	"  #suspend <name> <time> - a top rank GM's: that character's account put out of this server for so long (times as #mute's; 0 or #unsuspend <name> lifts; no time: what holds)",
 	"  #aggro [on|off] - whether creatures attack you on sight (off until #aggro on)",
 	"  #safemode [on|off] - the TEST menu's Safe Mode: creatures leave you alone (a toggle alone)",
 	"  #fly [on|off] - fly where you look at your run speed, no gravity (alone: on, or off again; until you log out)",

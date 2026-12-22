@@ -37,6 +37,8 @@ const KINDS = [
   ['all', 'Bugs and feature requests'],
   ['other', 'Not feature requests'],
   ['feature', 'Feature requests only'],
+  ['player', 'Player issues only'],
+  ['help', 'Help requests only'],
 ];
 
 export async function render(box) {
@@ -75,7 +77,10 @@ export async function render(box) {
       ? h('details', null, h('summary', { class: 'small' }, `${title} (${list.length})`), h('pre', { class: 'json' }, list.join('\n'))) : null);
     const t = v.target;
     const parts = [
-      kv('Filed', `${when(v.filed)} via ${v.via === 'chat' ? '/bug' : v.via === 'crash report' ? "the client's crash report (sent at its next login)" : "Support's form"}`),
+      kv('Filed', `${when(v.filed)} via ${v.via === 'chat' ? 'a typed command (/bug, /petition, /feature)' : v.via === 'crash report' ? "the client's crash report (sent at its next login)" : "Support's form"}`),
+      v.reported ? kv('Reported', v.reported.found
+        ? `${v.reported.name} (account ${v.reported.accountid}), ${v.reported.online ? 'in the ' + place(v.reported) : 'not in the world'}${v.reported.holds?.length ? '; ' + v.reported.holds.join(' ') : ''}`
+        : `${v.reported.name}: no character has this name`) : null,
       v.stopped ? kv('Client stopped', `last heard ${when(v.stopped.heard)}, ${v.stopped.how} (the server's record)`) : null,
       v.crash ? h('details', { open: true }, h('summary', { class: 'small' }, "The client's crash report"), h('pre', { class: 'json' }, v.crash)) : null,
       kv('Server', `build ${v.server?.build}, up ${v.server?.up}, ${v.server?.players} in the world`),

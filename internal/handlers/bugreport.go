@@ -318,16 +318,7 @@ func (h *SupportHandler) chatFile(sess *session.Session, me *entity.Player, text
 		SendErrorMessage(sess, "This server keeps no reports.")
 		return
 	}
-	p, err := h.fileTicket(sess, me, 1, sub, text, "chat", time.Now())
-	switch {
-	case err == errReportLimit:
-		SendErrorMessage(sess, reportLimitText)
-	case err != nil:
-		log.Printf("Support: %s's %s refused: %v", me.Name, word, err)
-		SendErrorMessage(sess, "Your "+kind+" could not be kept: "+refusalText(err))
-	default:
-		SendColoredChat(sess, fmt.Sprintf("Thank you: your %s is Ticket #%d. A GM answers in Support's inbox (start menu).", kind, p.ID), 255, 255, 0)
-	}
+	h.chatFileIn(sess, me, text, 1, sub, word, kind, nil) // petitioncmd.go
 }
 
 // refusalText is a refusal from the store as a player reads it.

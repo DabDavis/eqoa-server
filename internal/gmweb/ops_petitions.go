@@ -99,10 +99,11 @@ func (s *Server) registerPetitionOps() {
 		"character": str("only this character's (its name)"),
 		"search":    str("only petitions holding this text (the name or the text, any case)"),
 		"kind": strEnum("feature: only feature requests (Bug Report / Feature Request: /feature, or the form's topic); "+
-			"other: every petition but those; all (the default)", database.PetitionKindFilters...),
-		"full":      boolean(fmt.Sprintf("each petition's text whole (cut at %d characters otherwise)", petitionCut)),
-		"limit":     integer("at most this many (default and most 100)"),
-		"offset":    integer("petitions to skip, for the next page"),
+			"player: only Player Issue (/petition player); help: only Help Request (/petition help); "+
+			"other: every petition but feature requests; all (the default)", database.PetitionKindFilters...),
+		"full":   boolean(fmt.Sprintf("each petition's text whole (cut at %d characters otherwise)", petitionCut)),
+		"limit":  integer("at most this many (default and most 100)"),
+		"offset": integer("petitions to skip, for the next page"),
 	}
 	s.addOp(&Op{
 		Name: "petition_list", Title: "Petitions", Scope: scopeRead,
@@ -153,10 +154,10 @@ func (s *Server) registerPetitionOps() {
 		Name: "petition_get", Title: "Read a petition", Scope: scopeRead,
 		Description: "One petition whole (petition_list's fields, the text uncut) with its history (each GM's answer and " +
 			"close in the audit log) and server_view, the server's own view of the moment it was filed: when and how " +
-			"(via: support, the game's form; chat, /bug or #bug, /feature or #feature), the server's build, the client (disc version, whether it " +
+			"(via: support, the game's form; chat, /bug, /petition or /feature, or with #), the server's build, the client (disc version, whether it " +
 			"has the F3 key, its own note: build, platform, graphics, frame rate, what it showed), the character (place, " +
 			"hit points, whom it fought), #stats' lines on it and on its target, the entities it was shown with their " +
-			"distances, its quests under way, and lines: what it was shown in the last minutes (lines, boxes, questions, " +
+			"distances, its quests under way, reported (a /petition player's: the player named, its account, whether and where in the world, its mutes and suspension), and lines: what it was shown in the last minutes (lines, boxes, questions, " +
 			"damage figures, deaths), each ago seconds before filing. null for a petition filed before the server kept one. " +
 			petitionDataNote,
 		Input: obj(map[string]any{"id": integer("the ticket number")}, "id"),

@@ -423,6 +423,7 @@ var playerHelpLines = []string{
 	"  /pizza - a Chicago pizza fact",
 	"  /quickchat reset - your quick chat (the L2 menus) back to the game's defaults",
 	"  /who, /stuck, /roll, /pvp, /lfg on|off, /record [name], /bug <words>, /filter",
+	"  /petition player <name> <words> - reports a player to the GMs; /petition help <words> - asks a GM for help",
 	"  /feature <words> - asks the GMs for something new (a feature request, apart from bugs)",
 	"  /hide mercs, /show mercs - other players' mercenaries out of your view, or back",
 	"  /prefarm off (or on) - no quest items on your kills for steps no one is on; a leader's is the group's",

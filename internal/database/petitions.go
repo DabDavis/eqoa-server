@@ -359,12 +359,14 @@ var PetitionStatusFilters = []string{"open", "waiting", PetitionClosed, Petition
 // handlers' featureSubcategory is this, filed under FeatureRequestCategory.
 const (
 	FeatureRequestCategory    = 1
+	PlayerIssueCategory       = 3 // a player reported (kind player)
+	HelpRequestCategory       = 4 // a GM's help asked (kind help)
 	FeatureRequestSubcategory = 100
 )
 
 // PetitionKindFilters is what PetitionQuery.Kind takes: all, feature (the
 // feature requests alone, players' asks kept apart from the bugs) or other.
-var PetitionKindFilters = []string{"all", "feature", "other"}
+var PetitionKindFilters = []string{"all", "feature", "player", "help", "other"}
 
 // PetitionList is a page of petitions, the number matching, and how many there
 // are of each status (and waiting).
@@ -399,6 +401,9 @@ func (db *SQLiteDB) Petitions(q PetitionQuery) (PetitionList, error) {
 	case "feature":
 		where = append(where, "(category = ? AND subcategory = ?)")
 		args = append(args, FeatureRequestCategory, FeatureRequestSubcategory)
+	case "player", "help":
+		where = append(where, "category = ?")
+		args = append(args, map[string]int{"player": PlayerIssueCategory, "help": HelpRequestCategory}[q.Kind])
 	case "other":
 		where = append(where, "NOT (category = ? AND subcategory = ?)")
 		args = append(args, FeatureRequestCategory, FeatureRequestSubcategory)

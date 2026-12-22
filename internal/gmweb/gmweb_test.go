@@ -439,11 +439,24 @@ func TestLevelsGuardAccounts(t *testing.T) {
 	if code, _ := gm.op("set_account_level", map[string]any{"account": "player", "level": 1}); code != 403 {
 		t.Fatalf("a GM set a level: %d", code)
 	}
-	if code, out := gm.op("ban_account", map[string]any{"account": "player", "banned": true, "reason": "spam"}); code != 200 {
-		t.Fatalf("ban a player: %d %v", code, out)
+	// a ban has no end: an admin's, by its own tool or the row
+	if code, _ := gm.op("ban_account", map[string]any{"account": "player", "banned": true}); code != 403 {
+		t.Fatalf("a GM banned a player: %d", code)
+	}
+	var id, st int
+	f.db.QueryRow(`SELECT accountid FROM accountinfo WHERE username = 'player'`).Scan(&id)
+	if code, _ := gm.op("update_row", map[string]any{"table": "accountinfo", "key": map[string]any{"accountid": id},
+		"values": map[string]any{"acctstatus": -1}}); code != 403 {
+		t.Fatalf("a GM banned a player by the row: %d", code)
+	}
+	if f.db.QueryRow(`SELECT acctstatus FROM accountinfo WHERE accountid = ?`, id).Scan(&st); st < 0 {
+		t.Fatal("the player is banned")
 	}
 	boss := f.browser()
 	boss.login("boss")
+	if code, out := boss.op("ban_account", map[string]any{"account": "player", "banned": true, "reason": "spam"}); code != 200 {
+		t.Fatalf("ban a player: %d %v", code, out)
+	}
 	if code, _ := boss.op("set_account_level", map[string]any{"account": "boss", "level": 3}); code == 200 {
 		t.Fatal("an admin raised their own level")
 	}

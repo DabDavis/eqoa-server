@@ -585,6 +585,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// Register the tell-gram mail (0x0D01 in, 0x0D41 out; mail.go)
 	mailHandler := NewMailHandler(gameWorld, charStore)
 	mailHandler.SetItems(npcWindowHandler) // what a gram carries moves through its lists (mailattach.go)
+	mailHandler.muted = chatHandler.mailMuted
 	mailHandler.RegisterHandlers(r)
 	r.mailHandler = mailHandler
 
@@ -638,6 +639,12 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		gameWorld.OnPlayerEntered(tellMercsHidden(gameWorld))
 		// a GM's chat mutes by the hour (chatmute.go): kept per shard, told at entry
 		chatHandler.SetChatMuteStore(charStore.DB())
+		// and its suspensions (suspend.go), at the handshake and at character selection
+		chatHandler.SetSuspendStore(charStore.DB())
+		if r.authHandler != nil {
+			r.authHandler.suspended = chatHandler.Suspended
+		}
+		charHandler.suspended = chatHandler.Suspended
 		// the player wiki's sign-in codes, /wiki (wikicode.go)
 		wikiIssuer.Store(newWikiCodes(charStore.DB()))
 		gameWorld.OnPlayerEntered(chatHandler.muteEntered)

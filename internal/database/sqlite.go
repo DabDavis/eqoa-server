@@ -996,6 +996,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureChatMutes(); err != nil { // chatmutes.go: a GM's chat mutes by the hour, per account
 		return err
 	}
+	if err := db.ensureSuspensions(); err != nil { // suspensions.go: a GM's timed suspensions, per account
+		return err
+	}
 	if err := db.ensureCharGMNoAggro(); err != nil { // chargmnoaggro.go: GMs no creature attacks on sight, Safe Mode / #aggro off
 		return err
 	}

@@ -134,6 +134,7 @@ func swapBytes(val uint32) uint32 {
 // CharacterHandler handles character-related messages.
 type CharacterHandler struct {
 	playerTermsAllowed func(int) bool
+	suspended          func(accountID int) bool // a GM's suspension (suspend.go)
 	// heirlooms is told each character's level as its gear is put on
 	// (heirloom.go); nil: no heirlooms
 	heirlooms      *Heirlooms
@@ -539,6 +540,9 @@ func (h *CharacterHandler) getModelID(race Race, gender Gender) int64 {
 func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protocol.Message) error {
 	if h.playerTermsAllowed != nil && !h.playerTermsAllowed(int(sess.AccountID())) {
 		SendDisconnect(sess, protocol.OpcodeBadLoginPassword)
+		return nil
+	}
+	if refuseSuspended(sess, h.suspended, int(sess.AccountID())) {
 		return nil
 	}
 	data := msg.Data()

@@ -41,6 +41,8 @@ type serverView struct {
 	Stopped *session.ClientStop `json:"stopped,omitempty"`
 	// a GM's portal (gmportal.go): the row, its entry and its landing
 	Portal *portalView `json:"portal,omitempty"`
+	// the player a Player Issue names (petitioncmd.go)
+	Reported *viewReported `json:"reported,omitempty"`
 }
 
 // viewMark is one of the filer's marks (/mark), numbered as /marks numbers

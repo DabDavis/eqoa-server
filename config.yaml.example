@@ -186,6 +186,11 @@ world:
   # every wall, floor and ceiling (handlers/noclip.go). Empty: nobody.
   # noclip_accounts: [someaccount]
 
+  # The accounts (accountinfo.username) whose GMs may /mute, /hardmute, /muteall
+  # and /suspend, for up to 7 days (handlers/enforcement.go). An account of
+  # gm.admin_level always may, for longer too. Empty: those alone.
+  # enforcement_accounts: [someaccount]
+
   # The accounts (accountinfo.username) that may /grpsummon though they are no
   # GM's: every other member of their group or raid brought to them
   # (handlers/grpsummon.go). A GM and a sub GM always may. Empty: GMs and sub

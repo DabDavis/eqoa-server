@@ -8,8 +8,8 @@ import (
 
 // chatmutes: a GM's chat mutes by the hour, per account (board entry 1656;
 // handlers/chatmute.go): a row per account and scope, each with its own end.
-// Scope "shout" stops the account's shouts, "all" its every chat line. Each
-// shard keeps its own.
+// Scope "shout" stops the account's shouts, "hard" its every chat line but the
+// guild's and the group's, "all" its every chat line. Each shard keeps its own.
 const chatMutesSchema = `
 	CREATE TABLE IF NOT EXISTS chatmutes (
 		accountid INTEGER NOT NULL,
@@ -24,7 +24,10 @@ const chatMutesSchema = `
 const (
 	ChatMuteShout = "shout"
 	ChatMuteAll   = "all"
+	ChatMuteHard  = "hard"
 )
+
+func chatMuteScope(s string) bool { return s == ChatMuteShout || s == ChatMuteAll || s == ChatMuteHard }
 
 // ChatMute is a chatmutes row: the account's mute of the scope, until when,
 // given by which GM's character, since when.
@@ -59,7 +62,7 @@ func (db *SQLiteDB) ChatMutes() ([]ChatMute, error) {
 		if err := rows.Scan(&m.AccountID, &m.Scope, &until, &m.GM, &since); err != nil {
 			return nil, err
 		}
-		if m.Scope != ChatMuteShout && m.Scope != ChatMuteAll {
+		if !chatMuteScope(m.Scope) {
 			log.Printf("ChatMutes: account %d's row of scope %q left out", m.AccountID, m.Scope)
 			continue
 		}
@@ -76,7 +79,7 @@ func (db *SQLiteDB) ChatMutes() ([]ChatMute, error) {
 // SetChatMute keeps the account's mute of the scope (replacing one of the same
 // scope), then deletes every row ended by its Since.
 func (db *SQLiteDB) SetChatMute(m ChatMute) error {
-	if m.Scope != ChatMuteShout && m.Scope != ChatMuteAll {
+	if !chatMuteScope(m.Scope) {
 		return fmt.Errorf("chatmutes: no scope %q", m.Scope)
 	}
 	since := m.Since.UTC().Format(time.RFC3339)
@@ -88,7 +91,7 @@ func (db *SQLiteDB) SetChatMute(m ChatMute) error {
 	return err
 }
 
-// ClearChatMutes lifts the account's mute of the scope ("": both).
+// ClearChatMutes lifts the account's mute of the scope ("": every one).
 func (db *SQLiteDB) ClearChatMutes(accountID int, scope string) error {
 	if scope == "" {
 		_, err := db.Exec(`DELETE FROM chatmutes WHERE accountid = ?`, accountID)

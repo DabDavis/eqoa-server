@@ -100,6 +100,8 @@ var snapshotRules = map[string]snapshotRule{
 		why: "the GMs' API, OAuth and refresh tokens (hashes) and the address each was last used from"},
 	"chatmutes": {clear: true,
 		why: "a GM's chat mutes, by account: which accounts a GM muted, and the GM's character (handlers/chatmute.go)"},
+	"suspensions": {clear: true,
+		why: "a GM's timed suspensions, by account, and the GM's character (handlers/suspend.go)"},
 	"gm_sessions": {clear: true, scan: []string{"hash", "csrf", "ip"},
 		why: "the panel's browser sessions kept over a restart: each token's hash, its CSRF token and its address"},
 	"gm_totp": {clear: true, scan: []string{"secret"},

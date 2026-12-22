@@ -832,12 +832,12 @@ func (w *World) DeathPlaceLive(sess *session.Session, now time.Time) bool {
 // words handlers/boardinvis.go's): where the player died, one trip, the place
 // spent as a rez's offer spends it. The trip gives the same HP and power as
 // a rez spell but leaves debt intact for a later spell. ok is false with no
-// place, or the player dead.
+// place, the player dead, or its wait since the last not over (boardreturn.go).
 func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint8, x, y, z float32, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
-	if p == nil || p.IsDead() || p.respawnPending() || p.Fallen || !p.Rez.returns(now) {
+	if p == nil || p.IsDead() || p.respawnPending() || p.Fallen || !p.Rez.returns(now) || w.boardReturnWaitLocked(p, now) > 0 {
 		return 0, 0, 0, 0, false
 	}
 	c := p.Rez
@@ -847,6 +847,7 @@ func (w *World) TakeDeathPlace(sess *session.Session, now time.Time) (world uint
 	p.Rez.Placed = false
 	p.RezReturn = RezReturn{}
 	w.applyRezEffectsLocked(p, now)
+	w.boardReturnTakenLocked(p, now)
 	log.Printf("Rez: %s takes a board's way back to (%.1f, %.1f, %.1f) world %d (debt %d, no share given)", p.Name, c.X, c.Y, c.Z, c.World, p.Debt)
 	return c.World, c.X, c.Y, c.Z, true
 }

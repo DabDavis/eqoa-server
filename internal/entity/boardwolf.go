@@ -37,9 +37,23 @@ const (
 
 // GiveBoardWolf puts the boards' Spirit of the Wolf on the session's player
 // for its whole hour, in place of one on it. It reports whether the player
-// was given it (false: no living player) and whether one was on already.
+// was given it (false: no living player, or SetBoardWolf off) and whether one was on already.
 func (w *World) GiveBoardWolf(sess *session.Session, now time.Time) (given, renewed bool) {
+	w.mu.RLock()
+	off := w.boardNoWolf
+	w.mu.RUnlock()
+	if off {
+		return false, false
+	}
 	return w.GiveWolf(sess, now, "the boards'")
+}
+
+// SetBoardWolf is whether the towns' boards give their Spirit of the Wolf
+// (world.board_wolf), as they do unless told not to. An item's is its own.
+func (w *World) SetBoardWolf(on bool) {
+	w.mu.Lock()
+	w.boardNoWolf = !on
+	w.mu.Unlock()
 }
 
 // GiveWolf is GiveBoardWolf from any source, from naming it in the log ("the

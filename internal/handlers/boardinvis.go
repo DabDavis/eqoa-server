@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"fmt"
 	"log"
+	"sync/atomic"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
@@ -23,19 +25,33 @@ import (
 // resurrect that sends them back to the point they died at"): entity's TakeDeathPlace. A
 // town's other signs ask it alone, of one who has a place to go back to; a road's do not.
 
-// BoardInvisSpellID is Superior Invisibility's record (spellpattern, spelleffect).
+// BoardInvisSpellID is Superior Invisibility's record (spellpattern, spelleffect),
+// what a board offers unless the server names another (SetBoardInvisSpell).
 const BoardInvisSpellID = 700685
+
+var boardInvisSpellID atomic.Int64
+
+// SetBoardInvisSpell sets the spell the boards offer (world.board_invis_spell,
+// the server's start); 0, Superior Invisibility.
+func SetBoardInvisSpell(id int) { boardInvisSpellID.Store(int64(max(0, id))) }
+
+func boardInvisSpell() int {
+	if id := int(boardInvisSpellID.Load()); id > 0 {
+		return id
+	}
+	return BoardInvisSpellID
+}
 
 // boardBoxMark marks a board's question's id (beside the quests' 0x51 and a genie's 0x58).
 const boardBoxMark = 0x59000000
 
 // The board's question, in the box's order.
 const (
-	boardInvisQuestion = "The board also offers Superior Invisibility, for 10 minutes. Will you take it?"
+	boardInvisQuestion = "The board also offers %s. Will you take it?"
 	boardInvisYes      = "Yes, make me invisible"
 	boardInvisNo       = "No, thank you"
 	// with the way back beside it, and the way back alone (a town's sign's)
-	boardBothQuestion = "The board also offers Superior Invisibility, for 10 minutes, or the way back to where you last died, with none of the lost experience."
+	boardBothQuestion = "The board also offers %s, or the way back to where you last died, with none of the lost experience."
 	boardBackOption   = "Take me back to where I died"
 	signBackQuestion  = "This can send you back to where you last died, with none of the lost experience. Will you go?"
 	signBackYes       = "Yes, take me back"
@@ -43,14 +59,15 @@ const (
 
 // BoardInvisSpell is the spell's record as the World lands it.
 func BoardInvisSpell(store *database.SpellbookStore) (entity.CastSpell, bool) {
-	sp, err := store.SpellPattern(BoardInvisSpellID)
+	id := boardInvisSpell()
+	sp, err := store.SpellPattern(id)
 	if err != nil || sp == nil {
-		log.Printf("Boards: Superior Invisibility (%d): %v", BoardInvisSpellID, err)
+		log.Printf("Boards: the invisibility (%d): %v", id, err)
 		return entity.CastSpell{}, false
 	}
-	row, ok, err := store.SpellEffectRow(BoardInvisSpellID)
+	row, ok, err := store.SpellEffectRow(id)
 	if err != nil || !ok {
-		log.Printf("Boards: Superior Invisibility's effects (%d): %v", BoardInvisSpellID, err)
+		log.Printf("Boards: the invisibility's effects (%d): %v", id, err)
 		return entity.CastSpell{}, false
 	}
 	return entity.SpellOfRow(sp, 0, row.Line, row.Effects, row.FX), true
@@ -65,21 +82,56 @@ func (h *InteractHandler) SetBoardInvis(spell func() (entity.CastSpell, bool)) {
 	h.boardAsked = map[uint32]uint32{}
 }
 
-// askBoardInvis asks the player, board for a board and otherwise a town's sign: Superior
-// Invisibility on a board that offers it, the way back when the player has a place to go back
-// to, or nothing.
+// boardInvisWords names the board's spell and its time: "Superior Invisibility, for 10 minutes".
+func boardInvisWords(s entity.CastSpell) string {
+	d := s.Def.Duration
+	if d <= 0 {
+		return s.Name
+	}
+	n := int(d / time.Minute)
+	if d%time.Minute == 30*time.Second && n > 0 {
+		return fmt.Sprintf("%s, for %d and a half minutes", s.Name, n)
+	}
+	return fmt.Sprintf("%s, for %s", s.Name, minutesWords(d))
+}
+
+// minutesWords is d in whole minutes, rounded up: "1 minute", "42 minutes".
+func minutesWords(d time.Duration) string {
+	if n := int((d + time.Minute - 1) / time.Minute); n != 1 {
+		return fmt.Sprintf("%d minutes", n)
+	}
+	return "1 minute"
+}
+
+// askBoardInvis asks the player, board for a board and otherwise a town's sign: the board's
+// invisibility on a board that offers it, the way back when the player has a place to go back
+// to, or nothing. One whose wait for another way back is not over (entity/boardreturn.go) is told
+// what is left of it and offered none.
 func (h *InteractHandler) askBoardInvis(sess *session.Session, p *entity.Player, board bool) {
 	back := h.gameWorld != nil && h.gameWorld.DeathPlaceLive(sess, time.Now())
+	if back {
+		if wait := h.gameWorld.BoardReturnWait(sess, time.Now()); wait > 0 {
+			back = false
+			SendClientMessage(sess, "The way back to where you died opens to you again in "+minutesWords(wait)+".")
+		}
+	}
 	h.boardMu.Lock()
-	invis := board && h.boardSpell != nil
+	spell := h.boardSpell
+	h.boardMu.Unlock()
+	invis, words := false, ""
+	if board && spell != nil {
+		if s, found := spell(); found {
+			invis, words = true, boardInvisWords(s)
+		}
+	}
 	if !invis && !back {
-		h.boardMu.Unlock()
 		return
 	}
-	question, options, backAt := boardInvisQuestion, []string{boardInvisYes, boardInvisNo}, -1
+	h.boardMu.Lock()
+	question, options, backAt := fmt.Sprintf(boardInvisQuestion, words), []string{boardInvisYes, boardInvisNo}, -1
 	switch {
 	case invis && back:
-		question, options, backAt = boardBothQuestion, []string{boardInvisYes, boardBackOption, boardInvisNo}, 1
+		question, options, backAt = fmt.Sprintf(boardBothQuestion, words), []string{boardInvisYes, boardBackOption, boardInvisNo}, 1
 	case back:
 		question, options, backAt = signBackQuestion, []string{signBackYes, boardInvisNo}, 0
 	}

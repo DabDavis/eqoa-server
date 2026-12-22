@@ -157,6 +157,10 @@ type World struct {
 	boon Boon
 	// boonNoCrafts leaves tradeskills out of it (SetBoonTradeskills)
 	boonNoCrafts bool
+	// boardNoWolf leaves the boards' Spirit of the Wolf out (SetBoardWolf), and
+	// boardReturnEvery is the wait between a sign's ways back (boardreturn.go)
+	boardNoWolf      bool
+	boardReturnEvery time.Duration
 	// tauntAddPct is the server's player taunt rule (tauntadd.go): 0 the taunts' raise and hold,
 	// else the percent of a taunt's hate that is added; read under the lock
 	tauntAddPct int

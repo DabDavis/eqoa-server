@@ -103,12 +103,12 @@ func (w *World) MoogieReset(sess *session.Session, now time.Time) (name string, 
 }
 
 // resetAbilityCooldowns clears spell and combat-art lockouts and updates the client.
-// It keeps Mr. Moogie's service cooldown. The world lock must be held.
+// It keeps Mr. Moogie's service cooldown and the town signs' (boardreturn.go). The world lock must be held.
 func (p *Player) resetAbilityCooldowns(sess *session.Session, now time.Time) (n int) {
 	kept := p.Lockouts[:0]
 	told := map[int]bool{}
 	for _, l := range p.Lockouts {
-		if l.spellID == MoogieResetID {
+		if l.spellID == MoogieResetID || l.spellID == BoardReturnID {
 			if now.Before(l.until) {
 				kept = append(kept, l)
 			}

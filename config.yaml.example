@@ -463,6 +463,13 @@ world:
   # Whether the boon multiplies a tradeskill's XP too. The other bonuses count
   # for crafting either way.
   # boon_tradeskills: true
+  # What else the towns' signs give (handlers/signs.go): whether a board gives
+  # its Spirit of the Wolf; the invisibility it offers (700685 Superior
+  # Invisibility, 509 the level 8 Invisibility); and how long after a sign's
+  # 0% XP way back to where a character died it may take another (0: no wait).
+  # board_wolf: true
+  # board_invis_spell: 700685
+  # board_return_every: 0s
 
   # More pack and bank slots for tunar, each character's own, sold by an NPC
   # named Gardabrish (handlers/slotupgrade.go): this many an upgrade, the first at the first price, the next at the next, as

@@ -237,6 +237,9 @@ type NPC struct {
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
+	// questHeld is when it is set on its quest's player, attacking no one
+	// before (questwait.go); zero for no wait.
+	questHeld time.Time
 	lava       *lavaSpawn
 	lavaWave   bool
 	// questWeakenHP is the ordinary maximum of a quest spawn still eligible

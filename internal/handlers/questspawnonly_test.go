@@ -205,9 +205,12 @@ func TestJareksCreationIsMadeThenFoughtAndLooted(t *testing.T) {
 	if c.Name != "Jarek's Creation" || c.SpawnOnly || !c.Temporary || c.ModelID != creation.ModelID {
 		t.Fatalf("the creation made: %q, spawn-only %v, temporary %v, body %#x", c.Name, c.SpawnOnly, c.Temporary, c.ModelID)
 	}
-	if c.NPCType&0x80 != 0 || c.CurrentEnemy != f.tw.p.ServerID || entity.DistanceBetween(f.tw.p, c) > 5 {
-		t.Fatalf("the creation: type %#x, enemy %d, %.1f off; want attackable, at the player, before it",
-			c.NPCType, c.CurrentEnemy, entity.DistanceBetween(f.tw.p, c))
+	if off := entity.DistanceBetween(f.tw.p, c); c.CurrentEnemy != 0 || off > 5 {
+		t.Fatalf("the creation: enemy %d, %.1f off; want it standing its wait before him", c.CurrentEnemy, off)
+	}
+	f.waitOver()
+	if c.NPCType&0x80 != 0 || c.CurrentEnemy != f.tw.p.ServerID {
+		t.Fatalf("the creation: type %#x, enemy %d; want attackable, at the player", c.NPCType, c.CurrentEnemy)
 	}
 	if !creation.SpawnOnly || creation.CurrentEnemy != 0 {
 		t.Errorf("the original: spawn-only %v, enemy %d", creation.SpawnOnly, creation.CurrentEnemy)
@@ -273,6 +276,10 @@ func TestALostSpawnOfASpawnOnlyCreatureComesBack(t *testing.T) {
 	f.tw.p.X = creation.X + 20
 	f.qe.respawnLost()
 	cs := f.questCopies()
+	if len(cs) == 1 && cs[0].CurrentEnemy != 0 {
+		t.Fatal("the creation made again struck at once")
+	}
+	f.waitOver()
 	if len(cs) != 1 || cs[0].CurrentEnemy != f.tw.p.ServerID || cs[0].SpawnOnly {
 		t.Fatalf("20 off the original: %d creations (want one, at the player)", len(cs))
 	}
@@ -340,6 +347,11 @@ func TestAKeepRestartGivesBackAQuestSpawn(t *testing.T) {
 	f.qe.oweSpawns(f.sid, kept)
 	f.qe.respawnLost()
 	cs := f.questCopies()
+	f.tw.w.Tick(time.Now().Add(questSpawnWait + time.Second))
+	if len(cs) == 1 && cs[0].CurrentEnemy != 0 {
+		t.Fatal("it struck before the longer wait after a restart was over")
+	}
+	f.waitOver()
 	if len(cs) != 1 || cs[0].CurrentEnemy != f.tw.p.ServerID {
 		t.Fatalf("owed after the restart, 400 off: %d creations, want one at the player", len(cs))
 	}

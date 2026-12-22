@@ -141,13 +141,48 @@ func (q *QuestEngine) questEventsLocked(sess *session.Session, p *entity.Player,
 // stepEventsLocked does a step's events of one time, a spawn among them
 // spawnStep's (the step it lives for).
 func (q *QuestEngine) stepEventsLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, st *database.QuestStep, on string, spawnStep int) {
-	q.runEventsLocked(sess, p, c, qu, st.Step, spawnStep, database.EventsOn(st.Events, on))
+	q.runEventsAfterLocked(sess, p, c, qu, st.Step, spawnStep, database.EventsOn(st.Events, on), talkWait(qu, st, on))
+}
+
+// questSpawnWait is how long the attackers a conversation brings stand before
+// they attack (entity/questwait.go), the player's time to close the NPC's boxes
+// and turn to them; so do the ones made again as he comes back for them.
+// questRestartWait is theirs after a keep restart, as his client loads. Ours.
+const (
+	questSpawnWait   = 10 * time.Second
+	questRestartWait = 20 * time.Second
+)
+
+// talkWait is how long a step's attackers stand at one of its times: a talk's
+// (questSpawnWait) when the time comes of one, the step itself done at an NPC,
+// or started by the step before's, or by the quest's taking; none else (a kill,
+// a place reached: no box of an NPC's is open).
+func talkWait(qu *database.Quest, st *database.QuestStep, on string) time.Duration {
+	by := st
+	if on == database.EventStart {
+		by = nil
+		for i := range qu.Steps {
+			if s := &qu.Steps[i]; s.Step < st.Step && (by == nil || s.Step > by.Step) {
+				by = s
+			}
+		}
+	}
+	if by == nil || database.AtNPC(by.Kind) {
+		return questSpawnWait
+	}
+	return 0
 }
 
 // runEventsLocked does events in order for the quest (step its step, 0 the
 // quest's own; a spawn is spawnStep's). Nothing is done for a character not in
 // the world.
 func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, step, spawnStep int, evs []database.QuestEvent) {
+	q.runEventsAfterLocked(sess, p, c, qu, step, spawnStep, evs, 0)
+}
+
+// runEventsAfterLocked is runEventsLocked with whoever its events set on the
+// player standing for wait first (talkWait).
+func (q *QuestEngine) runEventsAfterLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, step, spawnStep int, evs []database.QuestEvent, wait time.Duration) {
 	if sess == nil || p == nil || len(evs) == 0 {
 		return
 	}
@@ -174,11 +209,12 @@ func (q *QuestEngine) runEventsLocked(sess *session.Session, p *entity.Player, c
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
 		case database.EventSpawn:
+			slots[i].wait = wait
 			q.spawnLocked(p, c, qu, spawnStep, e, false, slots[i])
 		case database.EventWeaken:
 			q.weakenSpawnLocked(sess, p, c, qu.ID, step, e)
 		case database.EventAttack:
-			q.attackLocked(p, qu, step, e)
+			q.attackLocked(p, qu, step, e, wait)
 		case database.EventVisual:
 			fx, ok := database.ParseVisualID(e.FX)
 			if !ok || q.gw == nil {
@@ -493,7 +529,7 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 	}
 	n := max(e.Count, 1)
 	if slot.of < slot.at+n {
-		slot = spawnSlot{0, n} // the event's own copies alone
+		slot = spawnSlot{of: n, wait: slot.wait} // the event's own copies alone
 	}
 	if e.Group {
 		if mate := q.mateSpawnStandsLocked(p, c, qu.ID, step, strings.TrimSpace(e.NPC)); mate != "" {
@@ -635,7 +671,11 @@ func groupSpawns(evs []database.QuestEvent) bool {
 
 // spawnSlot is where a spawn event's copies stand among all its step's that
 // come at once at the same place: its copy i is number at+i of of.
-type spawnSlot struct{ at, of int }
+// A hostile one stands for wait before it attacks (entity/questwait.go).
+type spawnSlot struct {
+	at, of int
+	wait   time.Duration
+}
 
 // spawnSlots numbers the spawns of evs at once across the events (jib board
 // #1592/#1602, jibrish 2026-12-10: "spread a step's spawns apart, indexed
@@ -690,9 +730,9 @@ func (q *QuestEngine) spawnSomeLocked(p *entity.Player, c *questChar, qu *databa
 		if placed {
 			id, name, ok = q.gw.SpawnForQuestAt(strings.TrimSpace(e.NPC), p, entity.QuestSpawnPlace{World: uint8(e.World),
 				X: e.X, Y: e.Y, Z: e.Z, Hostile: e.Hostile, Untouchable: e.Untouchable,
-				UnweakenedHPPercent: e.UnweakenedHPPercent}, slot.at+i, slot.of)
+				UnweakenedHPPercent: e.UnweakenedHPPercent, Wait: slot.wait}, slot.at+i, slot.of)
 		} else {
-			id, name, ok = q.gw.SpawnForQuestOf(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, slot.at+i, slot.of)
+			id, name, ok = q.gw.SpawnForQuestAfter(strings.TrimSpace(e.NPC), p, e.Hostile && !e.Untouchable, slot.at+i, slot.of, slot.wait)
 			if ok && e.Untouchable {
 				q.gw.MarkSpawn(id, true, false)
 			}
@@ -763,7 +803,7 @@ func (q *QuestEngine) dieLocked(p *entity.Player, qu *database.Quest, step int, 
 
 // attackLocked is an attack event of the quest's step: the NPC it names, else
 // the step's target, nearest the player turns on it.
-func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step int, e database.QuestEvent) {
+func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step int, e database.QuestEvent, wait time.Duration) {
 	if q.gw == nil || step == 0 {
 		return
 	}
@@ -771,7 +811,7 @@ func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step in
 	if st := qu.Step(step); name == "" && st != nil {
 		name = strings.TrimSpace(st.Target)
 	}
-	id, why := q.gw.QuestAttack(name, p)
+	id, why := q.gw.QuestAttackAfter(name, p, wait)
 	if why != "" {
 		log.Printf("Quests: %q step %d: %q does not attack %s: %s", qu.Name, step, name, p.Name, why)
 		return
@@ -1091,7 +1131,11 @@ func (q *QuestEngine) respawnLost() {
 				}
 			}
 			from := len(q.spawns[id])
-			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, afterRestart)
+			wait := questSpawnWait
+			if afterRestart {
+				wait = questRestartWait
+			}
+			q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, afterRestart, wait)
 			if afterRestart {
 				q.restorePortsLocked(id, qu.ID, st.Step, from) // as the restart found them (questrune.go)
 			}
@@ -1147,8 +1191,8 @@ func waveCounts(evs []database.QuestEvent, names []string, left int) []int {
 }
 
 // spawnWaveLocked makes a hunt step's spawns (stepSpawns' evs and names) as waveCounts allows with left kills
-// still wanted. Must be called with q.mu held.
-func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int, afterRestart bool) {
+// still wanted, the hostile ones standing for wait first. Must be called with q.mu held.
+func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *database.Quest, step int, evs []database.QuestEvent, names []string, left int, afterRestart bool, wait time.Duration) {
 	counts := waveCounts(evs, names, left)
 	slots := spawnSlots(evs, func(i int) int { return max(counts[i], 0) })
 	for i, n := range counts {
@@ -1157,6 +1201,7 @@ func (q *QuestEngine) spawnWaveLocked(p *entity.Player, c *questChar, qu *databa
 		}
 		e := evs[i]
 		e.Count = n
+		slots[i].wait = wait
 		q.spawnLocked(p, c, qu, step, e, afterRestart, slots[i])
 	}
 }
@@ -1236,7 +1281,8 @@ func (q *QuestEngine) nextWaveLocked(p *entity.Player, c *questChar, qu *databas
 		return
 	}
 	log.Printf("Quests: %q step %d: the next wave for %s (%d kills to go)", qu.Name, st.Step, p.Name, left)
-	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, false) // creatures, not events, held to the kills left (entry 1290)
+	// creatures, not events, held to the kills left (entry 1290); at once, in the fight's own time
+	q.spawnWaveLocked(p, c, qu, st.Step, evs, names, left, false, 0)
 }
 
 // teleportLocked warps the player as a travel NPC does. One whose game cannot

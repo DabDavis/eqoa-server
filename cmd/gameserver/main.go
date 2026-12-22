@@ -1319,16 +1319,23 @@ func main() {
 	if n := len(cfg.Auth.GMOnlyAllow); n > 0 {
 		log.Printf("Auth: %d account(s) of auth.gm_only_allow are let into GM-only servers and sent their entries", n)
 	}
+	gmGate := handlers.OpenFrom(gmOrAllowed, cfg.Auth.GMOnlyUntil)
 	if cfg.Auth.GMOnly {
 		if !requireGameLogin {
 			log.Fatalf("auth.gm_only needs auth.require_game_login: without it a client names any account it likes")
 		}
-		handlerRegistry.SetGMOnly(gmOrAllowed)
+		handlerRegistry.SetGMOnly(gmGate)
 		log.Printf("Auth: this server is the GMs' alone: every other account is refused (auth.gm_only)")
+		if until := cfg.Auth.GMOnlyUntil; !until.IsZero() {
+			log.Printf("Auth: it opens to every account at %s (auth.gm_only_until)", until.UTC().Format(time.RFC3339))
+		}
 		sweep := time.NewTicker(10 * time.Second)
 		defer sweep.Stop()
 		go func() {
 			for range sweep.C {
+				if until := cfg.Auth.GMOnlyUntil; !until.IsZero() && !time.Now().Before(until) {
+					continue // open now: no one to send out
+				}
 				handlers.GMOnlySweep(sessionMgr, accountStore.AccessLevel, cfg.Auth.GMOnlyAllow...)
 			}
 		}()
@@ -1570,7 +1577,7 @@ func main() {
 	udpListener := udp.NewListener(cfg, sessionMgr, udpHandlers, gameWorld)
 	udpListener.PlayerTermsAllowed = playerTermsAllowed
 	if cfg.Auth.GMOnly { // handlers/gmonly.go
-		udpListener.GMOnly = gmOrAllowed
+		udpListener.GMOnly = gmGate
 	}
 	udpListener.SetCharStore(charStore)
 

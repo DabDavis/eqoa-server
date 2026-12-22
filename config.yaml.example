@@ -902,6 +902,10 @@ auth:
   # signed in to, so set it on each server that sends the list.
   # gm_only_allow: [1234]
 
+  # Ends gm_only at this time: every account may sign in and play from then on,
+  # with no restart (UTC, unquoted). Unset: gm_only holds.
+  # gm_only_until: 2026-12-22T23:00:00Z
+
   # When set, the only accounts (by id) whose GM level counts on this server:
   # every other account is a player here, whatever its level (a public server
   # whose accounts are another's, shared_db). Empty: every account's own level.
@@ -1109,3 +1113,5 @@ gm:
 #     recommended: true
 #     gm_only: true        # listed to GMs' accounts alone (the shard itself needs auth.gm_only)
 #     ip: "203.0.113.20"   # unset: server.server_ip
+#     opens: 2026-12-22T23:00:00Z  # listed "Unavailable" until then, but to open_early
+#     open_early: [1]      # account ids that may pick it before then (none: GMs)

@@ -203,6 +203,15 @@ func runLogin(cfg *config.Config, configPath string) {
 	}
 	defer udpListener.Stop()
 	defer udpListener.StartTickRoutine(cfg.World.TickRate)()
+	for _, sh := range shards {
+		if d := time.Until(sh.Opens); !sh.Opens.IsZero() && d > 0 {
+			log.Printf("Server list: %q is listed closed until %s, open to accounts %v (none named: GMs) before then", sh.Name, sh.Opens.UTC().Format(time.RFC3339), sh.OpenEarly)
+			name := sh.Name
+			time.AfterFunc(d+time.Second, func() {
+				log.Printf("Server list: %q is open; %d signed in are sent the list again", name, registry.ResendServerList(sessionMgr))
+			})
+		}
+	}
 	log.Printf("Login connection on UDP %d", port)
 
 	if cfg.Server.PatchPort != 0 {

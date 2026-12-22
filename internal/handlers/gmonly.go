@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
@@ -55,6 +56,17 @@ func AllowToo(isGM func(accountID int) bool, allow []int) func(accountID int) bo
 	}
 	return func(accountID int) bool {
 		return accountID > 0 && slices.Contains(allow, accountID) || isGM(accountID)
+	}
+}
+
+// OpenFrom is isGM until at, and every account from then on: a server or a
+// list entry that opens at a time (auth.gm_only_until). A zero at never opens.
+func OpenFrom(isGM func(accountID int) bool, at time.Time) func(accountID int) bool {
+	if at.IsZero() {
+		return isGM
+	}
+	return func(accountID int) bool {
+		return accountID > 0 && !time.Now().Before(at) || isGM(accountID)
 	}
 }
 

@@ -165,6 +165,16 @@ type ShardConfig struct {
 	// (acctlevel 1 or more). It hides the shard, no more: what keeps others
 	// out is auth.gm_only in that shard's own config.
 	GMOnly bool `yaml:"gm_only"`
+
+	// Opens is when the entry opens to every account
+	// (2026-12-22T23:00:00Z, unquoted). Before it, an account not of
+	// OpenEarly (none set: no GM's, nor of auth.gm_only_allow) is sent the
+	// entry closed: "Unavailable", not to be picked (CLIENT's
+	// VIShardInfo::IsValid), and each signed in is sent the list again when it
+	// opens. It shows the shard as closed, no more: the shard's own gate is its
+	// auth.gm_only, ended by auth.gm_only_until. Unset: open.
+	Opens     time.Time `yaml:"opens"`
+	OpenEarly []int     `yaml:"open_early"`
 }
 
 // GMConfig is the GM panel (internal/gmweb): a web page, and the same work
@@ -1413,6 +1423,11 @@ type AuthConfig struct {
 	// is taken away while it plays is sent out. The level is accountinfo's
 	// (with shared_db, the shared accounts'). It needs require_game_login.
 	GMOnly bool `yaml:"gm_only"`
+
+	// GMOnlyUntil ends gm_only at this time (2026-12-22T23:00:00Z, unquoted):
+	// from it on every account may sign in and play, with no restart. Unset:
+	// gm_only holds.
+	GMOnlyUntil time.Time `yaml:"gm_only_until"`
 
 	// GMOnlyAllow are accounts (by id) a gm_only server lets in besides GMs',
 	// as players with no GM rights, and that are sent the server list's

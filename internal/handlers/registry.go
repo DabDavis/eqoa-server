@@ -81,6 +81,22 @@ func (r *Registry) SetServerListGM(isGM func(accountID int) bool) {
 	r.authHandler.serverHandler.isGM = isGM
 }
 
+// ResendServerList sends every session signed in its server list again, so an
+// entry that just opened shows open on the screen that lists it (CLIENT reads
+// a new list there, Msg07B3). Each goes out with the answer to the session's
+// next packet. It returns how many were queued one.
+func (r *Registry) ResendServerList(sm *session.Manager) int {
+	n := 0
+	sm.ForEach(func(s *session.Session) bool {
+		if s.AccountID() > 0 {
+			r.authHandler.serverHandler.SendServerList(s)
+			n++
+		}
+		return true
+	})
+	return n
+}
+
 // SetPasswordChecker lets the UDP handshake sign a username with no ticket in
 // by the password its token carries. See AuthHandler.SetPasswordChecker.
 func (r *Registry) SetPasswordChecker(c PasswordChecker) {

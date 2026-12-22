@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"slices"
+	"time"
 	"unicode/utf16"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -22,6 +24,28 @@ type ServerInfo struct {
 	IP          net.IP
 	Language    byte
 	GMOnly      bool // listed to a GM's account alone (config's gm_only)
+
+	// Opens and OpenEarly list the entry closed until a time (config's opens,
+	// open_early)
+	Opens     time.Time
+	OpenEarly []int
+}
+
+// closedEntry is a shard's address in the list when the account may not pick
+// it yet: CLIENT calls an entry whose eight bytes are all ones unavailable
+// (VIShardInfo::IsValid, m_id != -1).
+var closedEntry = [8]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}
+
+// closedTo is whether an account is sent the entry closed: before it opens,
+// and not one of those let in early.
+func (h *ServerHandler) closedTo(srv ServerInfo, accountID int) bool {
+	if srv.Opens.IsZero() || !time.Now().Before(srv.Opens) {
+		return false
+	}
+	if len(srv.OpenEarly) > 0 {
+		return !slices.Contains(srv.OpenEarly, accountID)
+	}
+	return accountID <= 0 || h.isGM == nil || !h.isGM(accountID)
 }
 
 // ServerHandler handles server list related messages.
@@ -144,7 +168,7 @@ func ShardList(shards []config.ShardConfig, serverIP string, gamePort int) ([]Se
 			continue
 		}
 		seen[c.Name] = true
-		info := ServerInfo{Name: c.Name, EndpointID: GameServerEndpoint, Port: uint16(c.Port), IP: ip, GMOnly: c.GMOnly}
+		info := ServerInfo{Name: c.Name, EndpointID: GameServerEndpoint, Port: uint16(c.Port), IP: ip, GMOnly: c.GMOnly, Opens: c.Opens, OpenEarly: c.OpenEarly}
 		if c.Recommended {
 			info.Recommended = 1
 		}
@@ -187,6 +211,14 @@ func (h *ServerHandler) SendServerList(sess *session.Session) {
 
 		// Recommended (1 byte)
 		writer.WriteByte(srv.Recommended)
+
+		if h.closedTo(srv, int(sess.AccountID())) {
+			for _, b := range closedEntry {
+				writer.WriteByte(b)
+			}
+			writer.WriteByte(srv.Language)
+			continue
+		}
 
 		// EndpointID (2 bytes LE)
 		writer.WriteUint16(srv.EndpointID)

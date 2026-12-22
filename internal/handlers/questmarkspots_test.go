@@ -168,6 +168,39 @@ func TestQuestMarksTheWayToAnotherWorld(t *testing.T) {
 	}
 }
 
+// Creatures scattered in ones and twos are marked where the only proper camp
+// stands far off (Freeport's level 3 "Further Training", 2026-12-22: the lone
+// pawns outside the north gate had no mark, the four scouts 11,000 away had
+// it), wherever the player stands; a stray by a proper camp is passed over
+// still, just inside huntCampFar and not just outside it.
+func TestHuntMarkScatteredFarFromTheCamp(t *testing.T) {
+	q := &QuestEngine{}
+	spots := map[string][]entity.NPCSpot{
+		"orc pawn": {spotAt(621, "orc pawn", 0, 25315, 15280), spotAt(116469, "orc pawn", 0, 25097, 14909), spotAt(116471, "orc pawn", 0, 25656, 14878)},
+		"orc scout": {spotAt(101762, "orc scout", 0, 17810, 7302), spotAt(101753, "orc scout", 0, 17941, 7167), spotAt(101760, "orc scout", 0, 17849, 7220),
+			spotAt(101757, "orc scout", 0, 17860, 7108), spotAt(9, "orc scout", 0, 18900, 7200)},
+	}
+	st := &database.QuestStep{Kind: database.StepLoot, Target: "orc pawn", Also: []string{"orc scout"}}
+	kind, at := q.stepSpotsLocked(spots, st, 0, 0, 25464, 15529)
+	if kind != markHunt || len(at) != 2 || at[0].ID != 621 || at[1].Z < 14000 {
+		t.Errorf("from Freeport: %v, want the pawns by the north gate, 621 first", at)
+	}
+	// by the camp: it, never the stray scout 1,000 from it nearer the player
+	if _, at := q.stepSpotsLocked(spots, st, 0, 0, 18950, 7200); len(at) == 0 || at[0].X > 18000 {
+		t.Errorf("by the scouts: %v, want their camp, not the stray (9)", at)
+	}
+
+	// the edge: strays each side of huntCampFar from a camp of three
+	edge := []entity.NPCSpot{spotAt(1, "rat", 0, -50, 0), spotAt(2, "rat", 0, 0, 0), spotAt(3, "rat", 0, 50, 0),
+		spotAt(4, "rat", 0, huntCampFar, 0), spotAt(5, "rat", 0, -huntCampFar-1, 0),
+		spotAt(6, "rat", 2, 10, 0)} // alone in its world: that world's biggest
+	for _, c := range campsOf(edge) {
+		if want := c.at.ID != 4; c.counts != want {
+			t.Errorf("camp at spawn %d (%d of them): counts %v, want %v", c.at.ID, c.n, c.counts, want)
+		}
+	}
+}
+
 // A hunt step with a place of its own marks the creatures' camps near it, of
 // any size, before a bigger camp far off (petition 5104: Collonridge
 // Cemetery's scattered widows, not Sslathis's six); with none near the place,
@@ -189,10 +222,14 @@ func TestHuntMarkAtTheStepsPlace(t *testing.T) {
 			t.Errorf("a mark at Sslathis's camp: %v", at)
 		}
 	}
-	// the control: no place on the step: the big camp, as before
+	// the control: no place on the step: from by the camp of six, it; from by
+	// the cemetery, its scattered ones, 20,000 off any camp (huntCampFar)
 	plain := &database.QuestStep{Kind: database.StepLoot, Target: "giant widow"}
-	if _, at := q.stepSpotsLocked(spots, plain, 0, 0, 25000, 8800); len(at) == 0 || at[0].Z < 20000 {
-		t.Errorf("no place: the camp of six: %v", at)
+	if _, at := q.stepSpotsLocked(spots, plain, 0, 0, 22500, 29000); len(at) == 0 || at[0].Z < 20000 {
+		t.Errorf("no place, by the camp of six: %v", at)
+	}
+	if _, at := q.stepSpotsLocked(spots, plain, 0, 0, 25000, 8800); len(at) == 0 || at[0].Z > 10000 {
+		t.Errorf("no place, by the cemetery: %v", at)
 	}
 }
 

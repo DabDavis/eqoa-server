@@ -20,6 +20,7 @@ import (
 	"github.com/eqoa/server/internal/auth"
 	"github.com/eqoa/server/internal/bootelf"
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/debuglog"
 	"github.com/eqoa/server/internal/economy"
@@ -533,6 +534,18 @@ func main() {
 	// npcspawnonly)
 	if _, _, err := gameWorld.LoadSpawnOnly(db); err != nil {
 		log.Printf("WARNING: %v; every NPC stands in the world", err)
+	}
+	// The content packs (package content, tables contentpacks and
+	// contentlocks): what this shard keeps closed; none on a server with none
+	if c, err := handlers.ReloadContent(db, gameWorld, nil); err != nil {
+		log.Fatalf("Content packs: %v: not started, since what is locked would stand open", err)
+	} else {
+		if c.Held+c.Pending > 0 || content.Now() != nil {
+			log.Printf("Content packs: locks in force, %d NPCs out of the world", c.Held)
+		}
+		for _, w := range c.Warnings {
+			log.Printf("WARNING: content packs: %s", w)
+		}
 	}
 	// the pets creatures summon (table npcpets, entity/creaturepets.go)
 	if _, _, err := gameWorld.LoadCreaturePets(db); err != nil {
@@ -1225,6 +1238,10 @@ func main() {
 			}
 		}()
 	}
+	// a locked content pack's NPCs out of their fights, its worlds emptied
+	stopContent := make(chan struct{})
+	defer close(stopContent)
+	go handlers.RunContentSweep(gameWorld, sessionMgr, stopContent)
 	var playerTermsAllowed func(int) bool
 	if cfg.Auth.RequirePlayerTerms {
 		readReceipt := db.HasPlayerTerms

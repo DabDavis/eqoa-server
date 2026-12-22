@@ -127,6 +127,10 @@ func (h *EquipHandler) useMetamorphicBox(sess *session.Session, player *entity.P
 		SendClientMessage(sess, metamorphicFailed)
 		return
 	}
+	if title, locked := itemLockedFor(player.CharServerID, pat.PatternID); locked { // before the old form is taken
+		SendClientMessage(sess, fmt.Sprintf(lockedLine, pat.ItemName, title))
+		return
+	}
 	if err := h.takeOne(sess, player, idx, &row); err != nil {
 		log.Printf("Metamorphic Box: %s: %q not taken: %v", player.Name, row.Pattern.ItemName, err)
 		SendClientMessage(sess, metamorphicFailed)
@@ -135,7 +139,7 @@ func (h *EquipHandler) useMetamorphicBox(sess *session.Session, player *entity.P
 	if n, err := GiveItemNow(sess, h.gameWorld, h.inventoryStore, *pat, 1); err != nil || n < 1 {
 		// put the old form back
 		log.Printf("Metamorphic Box: %s: %q not given (%d, %v): the old form given back", player.Name, pat.ItemName, n, err)
-		if _, err := GiveItemNow(sess, h.gameWorld, h.inventoryStore, row.Pattern, 1); err != nil {
+		if _, err := GMGiveItemNow(sess, h.gameWorld, h.inventoryStore, row.Pattern, 1); err != nil {
 			log.Printf("Metamorphic Box: %s: %q could not be given back: %v", player.Name, row.Pattern.ItemName, err)
 		}
 		SendClientMessage(sess, metamorphicFailed)

@@ -321,7 +321,7 @@ func (w *World) MasteryOf(id EntityID) (Mastery, bool) {
 // level's again: the experience goes to the level (#1816). Held under 2^31,
 // the client's signed int.
 func (p *Player) BarXP() int {
-	if p.Level < MaxLevel && (p.Mastery.Percent < 100 || p.Mastery.Points+p.Mastery.Spent >= MasteryCapAt(p.Level)) {
+	if l := masteryLevel(p); l < MaxLevel && (p.Mastery.Percent < 100 || p.Mastery.Points+p.Mastery.Spent >= MasteryCapAt(l)) {
 		return p.XPInLevel
 	}
 	m := p.Mastery
@@ -405,7 +405,7 @@ func (w *World) GrantMastery(sess *session.Session, amount int) (int, Mastery, b
 // GM's #grantcm or the cap reached move the bar as no award does. Must be
 // called with the lock held.
 func (w *World) sendMasteryBarLocked(p *Player) {
-	if p.Level < MaxLevel && p.Mastery.Percent < 100 {
+	if masteryLevel(p) < MaxLevel && p.Mastery.Percent < 100 {
 		return // the level's bar: no mastery point moves it
 	}
 	if w.SessionManager == nil {

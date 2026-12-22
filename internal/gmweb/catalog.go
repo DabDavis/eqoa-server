@@ -1903,6 +1903,29 @@ var catalog = map[string]tableNote{
 			"source": {Label: "Source", Help: "gm, or the tool that wrote the row"},
 		},
 	},
+	"contentpacks": {
+		Label: "Content packs", Group: "World", Title: "title", Sort: "sort",
+		Help: "What this shard keeps closed until a GM opens it (package content). A thing is locked while ANY locked pack " +
+			"names it (Content locks). Locked: a world cannot be reached and a character inside is sent home; an NPC stands " +
+			"out of the world; a quest is not offered; an item does not drop, sell or reward; a spell or recipe is not sold, " +
+			"scribed or granted; a race or class cannot be made or played (its characters keep their names); levels stop at " +
+			"the cap and experience goes to class masteries, which are never locked. set_content_pack and the game's " +
+			"#content do the same.",
+		Live: "At once.",
+		Cols: map[string]colNote{
+			"pack":       {Label: "Pack (key)"},
+			"locked":     {Label: "Locked", Enum: "bool"},
+			"changed":    {Label: "Changed", Format: "stamp", ReadOnly: true},
+			"changed_by": {Label: "Changed by", ReadOnly: true},
+		},
+	},
+	"contentlocks": {
+		Label: "Content locks", Group: "World", Title: "ref", Sort: "pack",
+		Help: "What each content pack holds, a row a thing: kind and ref. world a world's id; level the cap; race, class; " +
+			"npc an NPC row's id; quest its questid; item its patternid; spell its spellid; recipe its id; trigger its slot.",
+		Live:   "At once.",
+		Search: []string{"pack", "kind", "ref", "source"},
+	},
 	"npcspawnonly": {
 		Label: "NPC spawn only", Group: "World", Title: "name", Sort: "name",
 		Help: "NPCs that stand in no one's world, by NPC NAME (any case; entity/spawnonly.go): every NPC of the name is " +

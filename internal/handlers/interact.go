@@ -1142,6 +1142,10 @@ func (h *InteractHandler) travelNPCNear(player *entity.Player) bool {
 // travel sends the player on a picked trip: a waysender's level and fee
 // first (its words: the reference server's "Very well."), then the teleport.
 func (h *InteractHandler) travel(sess *session.Session, player *entity.Player, dest entity.CoachDest) {
+	if _, locked := WorldLocked(sess, dest.World); locked { // locked since the list was sent: before the fee
+		h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		return
+	}
 	if dest.MinLevel > 0 && player.Level < dest.MinLevel {
 		h.sendDialogueBox(sess, tooWeak(dest.Name))
 		return
@@ -1167,6 +1171,10 @@ func (h *InteractHandler) travel(sess *session.Session, player *entity.Player, d
 // warp is travel's teleport alone: the player sent to the trip's landing, no
 // level, fee or words (a Plane of Sky passage's key is its fare: skypass.go).
 func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, dest entity.CoachDest) {
+	if _, locked := WorldLocked(sess, dest.World); locked { // contentlock.go
+		h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		return
+	}
 	if h.gameWorld != nil {
 		// over the floor there, never a hair under it (petition 4631: entity/triplanding.go)
 		dest.Y = h.gameWorld.TripLandingY(dest.World, dest.X, dest.Y, dest.Z)

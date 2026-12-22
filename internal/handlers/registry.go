@@ -681,6 +681,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		// #announce (loginannounce.go; petition 2120)
 		announces := NewLoginAnnounces(charStore.DB())
 		chatHandler.announces = announces
+		chatHandler.contentDB = charStore.DB()
 		gameWorld.OnPlayerEntered(announces.Entered)
 	}
 

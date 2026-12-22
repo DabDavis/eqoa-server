@@ -283,6 +283,10 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 		refuse(scribeTooLow)
 		return
 	}
+	if title, locked := spellLockedFor(player.CharServerID, spell.SpellID); locked { // contentlock.go: the scroll kept
+		refuse(fmt.Sprintf(lockedLine, spell.Name, title))
+		return
+	}
 	pathChoices := Quests().pathBookChoices(player, spell.Level)
 	// the book locked from its read to the spell's write (booklock.go), not
 	// over the scroll's taking (the inventory's own locks)

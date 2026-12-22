@@ -143,7 +143,21 @@ func SendLevel(sess *session.Session, level, bar, trainerCap int) {
 // (session.LockItems: a message's handler does; anything else takes it,
 // itemsync.go's withItems), so nothing else changes them between its look at
 // the list and its message.
+//
+// Everything the game gives goes through it, so it is where a locked content
+// pack's item stops (contentlock.go): ErrItemLocked, the player told. What a GM
+// gives by hand is GMGiveItemNow's.
 func GiveItemNow(sess *session.Session, gw *entity.World, inv *database.InventoryStore, pattern database.ItemPatternRecord, n int) (int, error) {
+	if title, locked := itemLockedFor(charOfSession(sess), pattern.PatternID); locked {
+		SendClientMessage(sess, fmt.Sprintf(lockedLine, pattern.ItemName, title))
+		return 0, ErrItemLocked
+	}
+	return GMGiveItemNow(sess, gw, inv, pattern, n)
+}
+
+// GMGiveItemNow is GiveItemNow for a GM's own gift, and for an item handed back
+// to who held it: no content pack stops it.
+func GMGiveItemNow(sess *session.Session, gw *entity.World, inv *database.InventoryStore, pattern database.ItemPatternRecord, n int) (int, error) {
 	if sess == nil || gw == nil || inv == nil || n < 1 {
 		return 0, errors.New("nothing to give to")
 	}

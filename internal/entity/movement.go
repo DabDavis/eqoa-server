@@ -329,7 +329,7 @@ func MoveWhyText(why moveWhy, word string) string {
 // be called with the lock held (a read lock will do).
 func (w *World) movementLocked(npc *NPC) (wanders bool, why moveWhy, word string) {
 	switch {
-	case npc.SpawnOnly:
+	case npc.SpawnOnly, npc.contentHeld:
 		return false, whySpawnOnly, "" // spawnonly.go
 	case npc.offHours:
 		return false, whyOffHours, "" // npctime.go

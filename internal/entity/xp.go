@@ -11,12 +11,12 @@ const MaxLevel = 60
 const MaxGMLevel = 100
 
 // LevelCap is the highest level a character may be set to: its account's a GM's, or
-// not.
+// not; a player's never past the lowest cap a locked content pack sets.
 func LevelCap(gm bool) int {
 	if gm {
 		return MaxGMLevel
 	}
-	return MaxLevel
+	return PlayerTop(nil)
 }
 
 // CharXPDict maps level -> XP required to advance past that level: CLIENT's

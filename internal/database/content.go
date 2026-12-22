@@ -142,9 +142,9 @@ func (db *SQLiteDB) ContentSet() (*content.Set, []string, error) {
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	warnings := make([]string, len(order))
-	for i, s := range order {
-		warnings[i] = fmt.Sprintf("%d rows lock nothing: %s", bad[s], s)
+	var warnings []string
+	for _, s := range order {
+		warnings = append(warnings, fmt.Sprintf("%d rows lock nothing: %s", bad[s], s))
 	}
 	return content.Make(in, locks), warnings, nil
 }
@@ -288,4 +288,11 @@ func (db *SQLiteDB) ContentRefName(kind content.Kind, ref int64) string {
 		return ""
 	}
 	return strings.TrimSpace(name.String)
+}
+
+// spellLocked is whether a locked pack keeps the spell from the character: what
+// a creation, a level and a template give passes it over.
+func spellLocked(serverID uint32, spellID int) bool {
+	_, locked := content.LockedFor(serverID, content.Spell, int64(spellID))
+	return locked
 }

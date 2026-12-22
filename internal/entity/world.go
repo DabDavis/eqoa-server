@@ -386,6 +386,9 @@ type World struct {
 	// spawnStands: npcs rows that stand in the world though their names are
 	// in npcspawnonly, table npcstands (a GM's /place of such a name)
 	spawnStands map[EntityID]bool
+	// contentPending: NPCs of a locked content pack, fighting, charmed or dead
+	// when it was locked, still to be held out of the world (contenthold.go)
+	contentPending map[EntityID]bool
 	// qwalls is the quests' walls and what each character passes and holds
 	// (questwalls.go)
 	qwalls questWallState
@@ -1362,7 +1365,7 @@ func (w *World) awardXP(sess *session.Session, player *Player, xp int) {
 	if tag != "" {
 		boon = " (" + tag + ")"
 	}
-	shares := splitXP(player.Mastery, player.Level, player.Debt, xp)
+	shares := splitXP(player.Mastery, masteryLevel(player), player.Debt, xp)
 	if player.Relive != nil {
 		// a Relive's masteries sleep: all of it the Relive level's (marks.go)
 		shares.Level += shares.Mastery
@@ -1373,7 +1376,7 @@ func (w *World) awardXP(sess *session.Session, player *Player, xp int) {
 		log.Printf("XP: %s's %d goes nowhere: all to the masteries, %d points held at level %d's cap (petition 2726)",
 			player.Name, shares.Lost, player.Mastery.Points+player.Mastery.Spent, player.Level)
 	}
-	made := gainMastery(&player.Mastery, cmXP, player.Level) // the level splitXP was given
+	made := gainMastery(&player.Mastery, cmXP, masteryLevel(player)) // the level splitXP was given
 	if shares.Debt > 0 {
 		player.Debt = max(0, player.Debt-shares.Debt)
 		sendExpDebt(sess, player.Debt)
@@ -1399,7 +1402,7 @@ func (w *World) awardXP(sess *session.Session, player *Player, xp int) {
 			player.XPInLevel = t - 1
 		}
 		w.queueProgressLocked(player) // its Relive's row written at the next tick (marks.go)
-	} else if player.Level < MaxLevel {
+	} else if top := PlayerTop(player); player.Level < top {
 		for {
 			threshold, ok := CharXPDict[player.Level]
 			if !ok || threshold <= 0 {
@@ -1413,20 +1416,20 @@ func (w *World) awardXP(sess *session.Session, player *Player, xp int) {
 			player.RecalcStats(false)
 			log.Printf("Combat: player %s leveled up to %d!", sess.RemoteAddr(), player.Level)
 			w.sendChatToSession(sess, fmt.Sprintf("You have reached level %d!", player.Level))
-			if player.Level >= MaxLevel {
+			if player.Level >= top {
 				break
 			}
 		}
-		// what the ding to MaxLevel left over is the masteries', as all
+		// what the ding to the top level left over is the masteries', as all
 		// experience past it is (splitXP), not lost in a level that holds
 		// none (XPInLevel)
-		if over := player.XPInLevel; player.Level >= MaxLevel && over > 0 {
+		if over := player.XPInLevel; player.Level >= top && over > 0 {
 			player.XPInLevel = 0
 			player.TotalXP -= over
 			levelXP -= over
 			if player.Mastery.Points+player.Mastery.Spent < MasteryCap {
 				cmXP += over
-				made += gainMastery(&player.Mastery, over, player.Level)
+				made += gainMastery(&player.Mastery, over, masteryLevel(player))
 			}
 		}
 	}
@@ -2009,6 +2012,9 @@ func (w *World) BeginWarp(id EntityID, world byte) (facing float32, counter uint
 		return 0, 0, false, false
 	}
 	if world == DuelArenaWorld && w.duels.arenaMove != nil && p.arenaStay == nil {
+		return 0, 0, false, false
+	}
+	if p.World != world && worldLockedFor(p, world) { // a locked content pack's (contenthold.go)
 		return 0, 0, false, false
 	}
 	worldChanged = p.World != world

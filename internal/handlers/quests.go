@@ -262,6 +262,8 @@ type QuestEngine struct {
 	defMu  sync.Mutex
 	held   map[int]bool
 	pubGen atomic.Uint64
+	// what the content packs close, by quest and class (questcontent.go)
+	content contentMemo
 	// unpublished are the quests of an edit committed but not yet published
 	// (held until a reload succeeds)
 	unpublished map[int]bool
@@ -1487,6 +1489,8 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 		return "it is being changed (questdefgate.go)"
 	case !qu.Enabled:
 		return "it is a draft"
+	case q.contentRefusalLocked(p, qu) != "":
+		return q.contentRefusalLocked(p, qu) // questcontent.go
 	case qu.First() == nil:
 		return "it has no steps"
 	case qu.MinLevel > 0 && level < qu.MinLevel:
@@ -1868,6 +1872,11 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		q.tellLocked(c, sess, st.Target, line)
 		return
 	}
+	// a content pack locked since the quest was taken: nothing changes hands (questcontent.go)
+	if line := q.stepWaitsLine(p, qu, st, nil); line != "" {
+		q.tellLocked(c, sess, st.Target, line)
+		return
+	}
 	// the standing may have moved since the question was asked
 	if line := giverWontDeal(q.lookAt(sess), qu, st); line != "" {
 		q.tellLocked(c, sess, "", line)
@@ -1924,7 +1933,7 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		// a level 49 or 60 path reward's options for what the character's path
 		// picks earned; one not for it, picked from a box asked before, is asked
 		// again (questpathoptions.go)
-		shown := q.shownOptionsLocked(c, st)
+		shown := openOptions(c.serverID, st, q.shownOptionsLocked(c, st))
 		if shown != nil && pick >= 0 && pick < len(opts) && !shown[pick] {
 			pick = -1
 		}
@@ -2791,6 +2800,10 @@ func (q *QuestEngine) rewardLocked(sess *session.Session, p *entity.Player, rw d
 // there; it reports the spell's name and whether it was added.
 func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spellID int) (string, bool) {
 	if q.spells == nil {
+		return "", false
+	}
+	if title, locked := spellLockedFor(p.CharServerID, spellID); locked { // contentlock.go; its quest holds first (contentRefusalLocked)
+		log.Printf("Quests: %s is not taught spell %d: locked (%s)", p.Name, spellID, title)
 		return "", false
 	}
 	defer lockBook(p.CharServerID)() // booklock.go: one change to a book at a time

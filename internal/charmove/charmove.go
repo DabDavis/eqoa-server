@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 )
@@ -161,6 +162,9 @@ func (p Plan) Check() error {
 	}
 	if p.Level < 0 || p.Level > 60 {
 		return fmt.Errorf("level %d: 1-60, or 0 to leave it", p.Level)
+	}
+	if p.Level > entity.LevelCap(false) { // a locked content pack's (entity/contenthold.go)
+		return entity.CheckLevel(p.Level)
 	}
 	if p.MasteryPoints < 0 || p.MasteryPoints > entity.MasteryCap {
 		return fmt.Errorf("mastery_points %d: 0-%d", p.MasteryPoints, entity.MasteryCap)
@@ -607,6 +611,10 @@ func (m *migration) addMastery(points int) error {
 // give and those no bulk grant gives (database.NoFreeGrant), in level then
 // name order after what its book holds.
 func (m *migration) classSpells(level int) error {
+	lockedSpell := func(char uint32, id int) bool { // a locked content pack's
+		_, locked := content.LockedFor(char, content.Spell, int64(id))
+		return locked
+	}
 	rows, err := m.tx.Query(`SELECT c.spellid, p.spellname, COALESCE(p.spelldesc, ''), COALESCE(c.source, '') FROM classspells c
 		JOIN spellpattern p ON p.spellid = c.spellid
 		WHERE c.class = ? AND p.abilitylvl <= ? AND c.spellid NOT IN (SELECT spellid FROM spells WHERE serverid = ?)
@@ -627,7 +635,7 @@ func (m *migration) classSpells(level int) error {
 			rows.Close()
 			return err
 		}
-		if !seen[id] && !database.IsWereAbility(name, desc) && database.Granted(source) && !database.NoFreeGrant(id) {
+		if !seen[id] && !database.IsWereAbility(name, desc) && database.Granted(source) && !database.NoFreeGrant(id) && !lockedSpell(m.ch.serverID, id) {
 			seen[id] = true
 			give = append(give, sp{id, name})
 		}

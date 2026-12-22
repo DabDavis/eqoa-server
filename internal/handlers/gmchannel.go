@@ -648,7 +648,7 @@ func (h *ChatHandler) gmGivePattern(sess *session.Session, gm *entity.Player, to
 		h.gmReply(sess, "Items: this server keeps none")
 		return
 	}
-	given, err := GiveItemNow(to, h.gameWorld, inv, p, n)
+	given, err := GMGiveItemNow(to, h.gameWorld, inv, p, n)
 	switch {
 	case err != nil:
 		h.gmReply(sess, fmt.Sprintf("%q not given: %v", p.ItemName, err))

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"time"
+
+	"github.com/eqoa/server/internal/content"
 )
 
 // NewCharacterRules is what a new character starts with: world.start_level
@@ -34,7 +36,11 @@ func (s *SQLiteCharacterStore) NewCharacterRules() NewCharacterRules {
 
 // startLevel is the level a new character starts at.
 func (r NewCharacterRules) startLevel() int {
-	return max(1, min(60, r.Level))
+	most := 60
+	if n, _ := content.LevelCap(); n > 0 {
+		most = min(most, n) // a locked content pack's (content.go)
+	}
+	return max(1, min(most, r.Level))
 }
 
 // CreateNew creates a character as a new one starts, whichever way it was
@@ -312,7 +318,9 @@ func (s *SQLiteCharacterStore) grantSpells(serverID uint32, spells []int) (int, 
 			(SELECT COUNT(*) FROM spells WHERE serverid = ? AND spellid = ?)`, id, serverID, id).Scan(&known); err != nil {
 			return 0, err
 		}
-		if known > 0 {
+		if spellLocked(serverID, id) {
+			log.Printf("CreateNew: spell %d is locked (content.go); not given", id)
+		} else if known > 0 {
 			ids = append(ids, id)
 		} else {
 			log.Printf("CreateNew: spell %d is not in spellpattern or already known; not given", id)
@@ -373,7 +381,7 @@ func (s *SQLiteCharacterStore) grantClassSpellsTo(serverID uint32, class int, ev
 			rows.Close()
 			return 0, nil, err
 		}
-		if !IsWereAbility(name, desc) && (every || Granted(source)) && !NoFreeGrant(id) {
+		if !IsWereAbility(name, desc) && (every || Granted(source)) && !NoFreeGrant(id) && !spellLocked(serverID, id) {
 			ids = append(ids, id)
 		}
 	}

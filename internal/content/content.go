@@ -10,21 +10,22 @@
 // The gates, each the one place its kind goes through:
 //
 //	world    handlers.LoadableWorlds (every travel menu, coach, portal, gate,
-//	         trigger and summon asks it), entity.BeginWarp and place (the moves
-//	         themselves), handlers.openLoginPlace (a login), and a sweep that
-//	         sends home whoever stands in one (handlers/contentlock.go)
+//	         trigger and summon asks it), InteractHandler.travel and warp (the
+//	         last word before a fee), entity.BeginWarp and place (the moves
+//	         themselves), CharacterHandler.loginPlace (a login), and a sweep
+//	         that sends home whoever stands in one (handlers/contentlock.go)
 //	level    entity.PlayerTop (experience), entity.LevelCap (a level set)
-//	race,    handlers.newCharLocked (a creation), CharacterHandler.contentRefused
-//	class    (an entry: the character keeps its name and its row)
+//	race,    NewCharLocked (a creation), CharacterHandler.contentRefused (an
+//	class    entry: the character keeps its name and its row)
 //	npc      entity.applyContentHoldLocked (entity/contenthold.go)
-//	quest    QuestEngine.contentRefusalLocked (its offer, its marks, its helper,
-//	         a hand-in and a step's doing)
+//	quest    QuestEngine.contentRefusalLocked (its offer, marks and helper) and
+//	         stepWaitsLine (one under way), both handlers/questcontent.go
 //	item     rollSpawn and rollCorpse (a corpse), waresFor (a merchant), the
 //	         token shops' and the Heroes' stock, GiveItemNow (anything given),
-//	         CraftHandler.prepare (a product)
+//	         recipeLocked (a product)
 //	spell    EquipHandler.scribe, the Spell Archivist's grant, teachLocked,
-//	         database's grants of a class's spells
-//	recipe   CraftHandler.recipeLocked (the book, a craft, a scroll)
+//	         database's grants of a class's spells, charmove's
+//	recipe   handlers.recipeLocked (the book, a craft, a scroll)
 //	trigger  TriggerEngine.prepareRun
 //
 // Class masteries are never locked: there is no kind for them.
@@ -237,4 +238,20 @@ func AccountBypassed(account int64) bool {
 		}
 	}
 	return false
+}
+
+// NewCharLocked is why a character of the race and class cannot be made, "" when
+// it can: a locked race's or class's. account's GM may have set the locks aside
+// on one of its characters.
+func NewCharLocked(account int64, race, class int) string {
+	if AccountBypassed(account) {
+		return ""
+	}
+	if title, on := Locked(Race, int64(race)); on {
+		return fmt.Sprintf("race %d is locked (%s)", race, title)
+	}
+	if title, on := Locked(Class, int64(class)); on {
+		return fmt.Sprintf("class %d is locked (%s)", class, title)
+	}
+	return ""
 }

@@ -206,6 +206,12 @@ func (h *NPCWindowHandler) waresFor(player *entity.Player, npc *entity.NPC, cape
 	if !capes {
 		wares = waresBut(wares, isCape)
 	}
+	if itemsLocked() { // a locked content pack's (contentlock.go): neither listed nor bought
+		wares = waresBut(wares, func(p *database.ItemPatternRecord) bool {
+			_, locked := itemLockedFor(player.CharServerID, p.PatternID)
+			return locked
+		})
+	}
 	if classShop(npc) { // the buyer's class's alone, before the client's 40
 		wares = waresForClass(wares, int(player.Class))
 	}

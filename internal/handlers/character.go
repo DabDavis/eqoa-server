@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
@@ -340,6 +341,12 @@ func (h *CharacterHandler) HandleCreateCharacter(sess *session.Session, msg *pro
 		return nil
 	}
 
+	if why := content.NewCharLocked(int64(sess.AccountID()), int(race), int(class)); why != "" { // contentlock.go
+		log.Printf("CreateCharacter: refused '%s': %s", name, why)
+		h.sendCreateRefusal(sess, protocol.OpcodeCreateCharFailed)
+		return nil
+	}
+
 	// a custom race's own options, chosen on a page of a client that was
 	// offered them (raceoptions.go): its body, and the looks its parts take
 	rest, _ := reader.ReadBytes(reader.Remaining())
@@ -592,6 +599,10 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 	if h.hardcoreSelectRefused(sess, record) {
 		return nil
 	}
+	// nor one of a race or class a content pack locks (contentlock.go)
+	if h.contentRefused(sess, record) {
+		return nil
+	}
 
 	// One window a character: an account may have several in the game, each
 	// on its own character. A character still in the world in another
@@ -800,7 +811,7 @@ func (h *CharacterHandler) keepSelectedOptions(sess *session.Session, record *da
 func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *database.CharacterRecord) *entity.Player {
 	// Where the session starts (loginSpawn): where the character logged out,
 	// or beside Archivist Vaal. Decided here, before CreatePlayer reads it.
-	loginSpawn(h.gameWorld, record, sess.HoldsServerWorld, h.mainland)
+	h.loginPlace(sess, record)
 
 	// The training points its level is due and it has not been given (a
 	// character made at a level, or one from before levels gave any;
@@ -1408,7 +1419,7 @@ func (h *CharacterHandler) placeTakenOver(sess *session.Session, p *entity.Playe
 	if resume {
 		return
 	}
-	loginSpawn(gw, &at, sess.HoldsServerWorld, h.mainland)
+	h.loginPlace(sess, &at)
 	if at.X == snap.X && at.Y == snap.Y && at.Z == snap.Z && at.World == int(snap.World) {
 		return
 	}
@@ -1442,6 +1453,9 @@ func resumable(record *database.CharacterRecord, held func(world uint8) bool) (s
 	}
 	if record.World < 0 || record.World >= WorldCount {
 		return fmt.Sprintf("world %d is not on every disc", record.World), false
+	}
+	if recordWorldLocked(record) { // contentlock.go
+		return fmt.Sprintf("world %d is locked", record.World), false
 	}
 	if record.World >= discWorlds {
 		if _, server := ServerWorld(uint8(record.World)); !server || held == nil || !held(uint8(record.World)) {

@@ -389,3 +389,24 @@ func TestALockedTriggerDoesNotFire(t *testing.T) {
 		t.Fatalf("unlocked: %v", err)
 	}
 }
+
+// The options of a step's choice a locked pack holds are not shown, two of them
+// as one, and the caller's own list is left as it was.
+func TestLockedOptionsAreNotShown(t *testing.T) {
+	st := &database.QuestStep{Choices: database.StepChoices{Options: []database.StepOption{
+		{Answer: "A", Reward: database.ClassReward{Spells: []int{901}}},
+		{Answer: "B", Reward: database.ClassReward{Items: []database.ItemCount{{PatternID: 902}}}},
+		{Answer: "C", Reward: database.ClassReward{Spells: []int{903}}},
+	}}}
+	if got := openOptions(7, st, nil); got != nil {
+		t.Fatalf("nothing locked: %v, want nil (all of them)", got)
+	}
+	lockContent(t, content.Lock{Kind: content.Spell, Ref: 901}, content.Lock{Kind: content.Item, Ref: 902})
+	if got := openOptions(7, st, nil); !slices.Equal(got, []bool{false, false, true}) {
+		t.Errorf("two of three locked: %v", got)
+	}
+	shown := []bool{true, true, false}
+	if got := openOptions(7, st, shown); !slices.Equal(got, []bool{false, false, false}) || !slices.Equal(shown, []bool{true, true, false}) {
+		t.Errorf("two locked, the third not for it: %v, the caller's own list %v", got, shown)
+	}
+}

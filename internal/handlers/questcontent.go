@@ -147,17 +147,20 @@ func openOptions(char uint32, st *database.QuestStep, shown []bool) []bool {
 	if st == nil || content.Now() == nil || content.Bypassed(char) {
 		return shown
 	}
-	out := shown
+	var out []bool // shown itself until one is locked: it is the caller's
 	for i := range st.Choices.Options {
 		if optionLocked(&st.Choices.Options[i]) == "" {
 			continue
 		}
 		if out == nil {
-			out = slices.Repeat([]bool{true}, len(st.Choices.Options))
-		} else if &out[0] == &shown[0] {
-			out = slices.Clone(shown)
+			if out = slices.Clone(shown); out == nil {
+				out = slices.Repeat([]bool{true}, len(st.Choices.Options))
+			}
 		}
 		out[i] = false
+	}
+	if out == nil {
+		return shown
 	}
 	return out
 }

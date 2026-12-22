@@ -154,6 +154,7 @@ func TestResetDropsLooksAndClosesRaids(t *testing.T) {
 		`INSERT OR REPLACE INTO quests (questid, name, enabled, giver) VALUES (101300, 'a', 1, 'x'), (101265, 'b', 1, 'x')`,
 		`INSERT INTO charslots (serverid, pack, bank, pack_steps, bank_steps, updated) VALUES (1, 5, 0, 1, 0, '')`,
 		`INSERT INTO boxexempt (accountid) VALUES (7)`,
+		`INSERT INTO autoexempt (accountid, feature, by) VALUES (7, 'heals', 'a GM')`,
 		`INSERT INTO auction_lots (seller, seller_name, patternid, stack, remainhp, charges, min_bid, buyout, fee, listed_at, ends_at, perpetual) VALUES
 			(0, 'the house', 1297, 1, 0, 0, 5, 5, 0, 0, 4102444800, 1), (1, 'Oldhand', 5000, 1, 0, 0, 5, 5, 0, 0, 4102444800, 0)`,
 	} {
@@ -194,7 +195,7 @@ func TestResetDropsLooksAndClosesRaids(t *testing.T) {
 	}
 	defer db.Close()
 	state := func() (s string) {
-		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM charlook) || ' ' || (SELECT COUNT(*) FROM charslots) || ' ' || (SELECT COUNT(*) FROM boxexempt) || ' ' ||
+		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM charlook) || ' ' || (SELECT COUNT(*) FROM charslots) || ' ' || (SELECT COUNT(*) FROM boxexempt) || ' ' || (SELECT GROUP_CONCAT(feature) FROM autoexempt) || ' ' ||
 			(SELECT GROUP_CONCAT(seller_name) FROM auction_lots) || ' ' ||
 			(SELECT COUNT(*) FROM npcs) || ' ' || (SELECT COALESCE(GROUP_CONCAT(npc_row), '') FROM npchidden) || ' ' ||
 			(SELECT GROUP_CONCAT(questid || ':' || enabled) FROM (SELECT * FROM quests WHERE questid IN (101265, 101300) ORDER BY questid))`).Scan(&s); err != nil {
@@ -202,13 +203,13 @@ func TestResetDropsLooksAndClosesRaids(t *testing.T) {
 		}
 		return s
 	}
-	if got := state(); got != "0 0 1 the house 2 600 101265:1,101300:0" {
+	if got := state(); got != "0 0 1 heals the house 2 600 101265:1,101300:0" {
 		t.Fatalf("closed: %s", got)
 	}
 	if err := db.SetRaidStage("all", true, "t", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if got := state(); got != "0 0 1 the house 2  101265:1,101300:1" {
+	if got := state(); got != "0 0 1 heals the house 2  101265:1,101300:1" {
 		t.Fatalf("opened: %s", got)
 	}
 }

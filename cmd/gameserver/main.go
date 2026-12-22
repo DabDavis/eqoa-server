@@ -1049,6 +1049,11 @@ func main() {
 	if !handlers.FollowAnyPlayer() {
 		log.Printf("Follow: group members only (world.follow_any_player false)")
 	}
+	// what a client may do by itself (handlers/automation.go)
+	if cfg.World.AutomationLimits {
+		go handlers.SetAutomationLimits(db, gameWorld).Run()
+		log.Printf("Automation: limited to own and pet buffs and recipes; no auto target, auto loot, macro toggle or repeat (world.automation_limits)")
+	}
 	// [OG] characters: chosen when new, the game's own UI for their sessions,
 	// drawn "[OG] Name" (handlers/ogaccount.go, database/ogchar.go)
 	handlers.SetOGAccounts(cfg.World.OGAccounts)

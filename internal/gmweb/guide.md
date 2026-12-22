@@ -493,6 +493,10 @@ goes on the work board above; a personal board is for talking about it.
 - **Boxing**: `boxing_now` says who plays several characters and what joins them (an account is certain, a
   connection may be a household: `set_boxing_exempt`). `set_boxing_rule` limits one player's characters in a place or
   everywhere; start with `watch`, read `boxing_rules` for what it saw, then `warn`, `home` or `remove`.
+- **Automation limits** (a server with `world.automation_limits`: no auto-cast but own and pet buffs and recipes, no
+  auto target, auto loot, macro toggle or repeat): `automation_exemptions` lists who keeps what;
+  `set_automation_exempt` allows a player features by hand, or takes them back. Give only what is asked for, and write
+  no medical details in the note.
 - **Raids**: `raid_stages` says which are open; `set_raid_stage` opens or closes one at once. Ask before either.
 - **Answer a petition** (a player's request from Support in the game): `petition_list` (the open ones;
   `status` `waiting` for those filed or replied to since the last answer; `kind` `feature` for players' feature

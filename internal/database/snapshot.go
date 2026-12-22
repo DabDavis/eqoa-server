@@ -100,6 +100,8 @@ var snapshotRules = map[string]snapshotRule{
 		why: "the GMs' API, OAuth and refresh tokens (hashes) and the address each was last used from"},
 	"boxexempt": {clear: true,
 		why: "accounts a GM said share a connection with others, a household (boxing.go)"},
+	"autoexempt": {clear: true,
+		why: "accounts a GM let keep some automation, some for a disability (automationexempt.go)"},
 	"boxlog": {clear: true,
 		why: "which characters were seen to be one player's, and what a boxing rule did (boxing.go)"},
 	"chatmutes": {clear: true,

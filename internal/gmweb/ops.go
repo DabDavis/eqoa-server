@@ -119,8 +119,9 @@ func (s *Server) addOp(op *Op) {
 
 // registerOps registers every operation (ops_*.go).
 func (s *Server) registerOps() {
-	s.raidStageOps()      // ops_raidstages.go
-	s.registerBoxingOps() // ops_boxing.go
+	s.raidStageOps()          // ops_raidstages.go
+	s.registerBoxingOps()     // ops_boxing.go
+	s.registerAutomationOps() // ops_automation.go
 	s.registerDiscoveryOps()
 	s.registerWorkOps()  // ops_work.go: the work board, read before anything changes
 	s.registerBoardOps() // ops_boards.go: personal boards, one GM's private thread with the owner's sessions

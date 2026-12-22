@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -184,17 +185,23 @@ func (db *SQLiteDB) SetRaidStage(name string, open bool, by string, now time.Tim
 		}
 	}
 	at := now.UTC().Format(time.RFC3339)
+	freed := []int{} // the creatures an opening lets go
 	for _, s := range which {
-		step := closeRaidStage
-		if open {
-			step = openRaidStage
+		if !open {
+			err = closeRaidStage(tx, s, by, at, nil)
+		} else {
+			var npcs []int
+			npcs, err = openRaidStage(tx, s)
+			freed = append(freed, npcs...)
 		}
-		if err := step(tx, s, by, at); err != nil {
+		if err != nil {
 			return fmt.Errorf("raid stage %s: %w", s.Name, err)
 		}
 	}
 	if open {
-		// what a stage still closed needs too stays held, now by it
+		// what a stage still closed needs too stays held, now by it: looked for
+		// among the creatures just let go. A look through every creature for each
+		// closed stage held the database, and the running game with it, for seconds.
 		for _, s := range RaidStages {
 			var closed int
 			if err := tx.QueryRow(`SELECT COUNT(*) FROM raidstages WHERE stage = ? AND kind = 'closed'`, s.Name).Scan(&closed); err != nil {
@@ -203,7 +210,7 @@ func (db *SQLiteDB) SetRaidStage(name string, open bool, by string, now time.Tim
 			if closed == 0 {
 				continue
 			}
-			if err := closeRaidStage(tx, s, by, at); err != nil {
+			if err := closeRaidStage(tx, s, by, at, freed); err != nil {
 				return fmt.Errorf("raid stage %s: %w", s.Name, err)
 			}
 		}
@@ -213,7 +220,9 @@ func (db *SQLiteDB) SetRaidStage(name string, open bool, by string, now time.Tim
 
 func raidStageNote(s RaidStage) string { return "raid stage " + s.Name }
 
-func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string) error {
+// closeRaidStage takes the stage's creatures, those among alone unless it is
+// nil, and its quests and triggers.
+func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string, among []int) error {
 	if _, err := tx.Exec(`INSERT OR IGNORE INTO raidstages (stage, kind, target, at) VALUES (?, 'closed', 0, ?)`, s.Name, at); err != nil {
 		return err
 	}
@@ -234,6 +243,14 @@ func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string) error {
 	if len(conds) > 0 {
 		const free = ` AND NOT EXISTS (SELECT 1 FROM npchidden h WHERE h.npc_row = npcs.id)`
 		where := `(` + strings.Join(conds, ` OR `) + `)` + free
+		if among != nil {
+			ids, err := json.Marshal(among)
+			if err != nil {
+				return err
+			}
+			where += ` AND id IN (SELECT value FROM json_each(?))`
+			args = append(args, string(ids))
+		}
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO raidstages (stage, kind, target, at) SELECT ?, 'npc', id, ? FROM npcs WHERE `+where,
 			append([]any{s.Name, at}, args...)...); err != nil {
 			return err
@@ -260,7 +277,28 @@ func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string) error {
 	return nil
 }
 
-func openRaidStage(tx *sql.Tx, s RaidStage, _, _ string) error {
+// openRaidStage puts back what the stage's closing took, and returns the
+// creatures it held.
+func openRaidStage(tx *sql.Tx, s RaidStage) ([]int, error) {
+	var npcs []int
+	rows, err := tx.Query(`SELECT target FROM raidstages WHERE stage = ? AND kind = 'npc'`, s.Name)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		npcs = append(npcs, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for _, q := range []string{
 		`DELETE FROM npchidden WHERE note = '` + raidStageNote(s) + `' AND npc_row IN (SELECT target FROM raidstages WHERE stage = ? AND kind = 'npc')`,
 		`UPDATE quests SET enabled = 1 WHERE questid IN (SELECT target FROM raidstages WHERE stage = ? AND kind = 'quest')`,
@@ -268,8 +306,8 @@ func openRaidStage(tx *sql.Tx, s RaidStage, _, _ string) error {
 		`DELETE FROM raidstages WHERE stage = ?`,
 	} {
 		if _, err := tx.Exec(q, s.Name); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return npcs, nil
 }

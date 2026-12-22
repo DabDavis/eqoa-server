@@ -287,6 +287,11 @@ type SpellEffect struct {
 	// An explicit "none" resist basis on a pet spell component
 	// suppresses the normal fallback to the spell's element.
 	Unresistable bool
+	// ownKeep is the share of this part a beneficial spell's bearer kept
+	// after its own resist cut it (ownresist.go: a form's resist-tagged stat
+	// loss), rolled once a landing; ownCut marks it rolled
+	ownKeep float64
+	ownCut  bool
 	// SowPct is an EffectSpeed's run speed in percent of the movement buff's
 	// (hpcap.go: "Run Speed 2x Spirit of the Wolf" is 200); 0 the buff's own
 	SowPct int

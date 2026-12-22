@@ -1929,7 +1929,7 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 			ae.PowerTick += spellAmountOf(e, caster, cs.spell.SpellID)
 		case EffectStat:
 			if !e.Set { // a stat set is its bearer's to measure (setStatsLocked)
-				ae.Mods.add(e.Stat, spellAmountOf(e, caster, cs.spell.SpellID))
+				ae.Mods.add(e.Stat, e.ownCutOf(spellAmountOf(e, caster, cs.spell.SpellID))) // ownresist.go
 			}
 		case EffectRoot:
 			ae.Root = true
@@ -2017,6 +2017,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	w.mercCallHelpLocked(caster, t.ServerID, t.World, t.X, t.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                             // heroicmarks.go
 	cs = cs.forBearer(t == caster)                              // a part for its caster alone (Glamour: Brownie's speed)
+	cs = w.ownResistCastLocked(cs, t, casterSess, caster)       // ownresist.go: a resist-tagged loss cut by its bearer's resist
 	illusion := false
 	// a spell that raises the maximum heals after the raise (spellnotes.go),
 	// or a target at full health would get none of it

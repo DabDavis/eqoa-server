@@ -164,8 +164,8 @@ func (w *World) templatePhasesLocked(npc *NPC, now time.Time) {
 // lock held.
 func (w *World) summonLocked(npc *NPC, f *templateFight, s *templateSummon, now time.Time) {
 	orig := w.npcByNameLocked(s.NPC)
-	if orig == nil {
-		log.Printf("Template: %s's summon below %d%% calls %q, and no NPC has the name: none comes", npc.Name, s.Below, s.NPC)
+	if orig == nil || contentWants(orig) {
+		log.Printf("Template: %s's summon below %d%% calls %q, and no NPC in the world has the name: none comes", npc.Name, s.Below, s.NPC)
 		return
 	}
 	facing := npc.Facing

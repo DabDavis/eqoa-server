@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
@@ -134,6 +135,7 @@ func swapBytes(val uint32) uint32 {
 // CharacterHandler handles character-related messages.
 type CharacterHandler struct {
 	playerTermsAllowed func(int) bool
+	gmOnly             func(accountID int) bool // gmonly.go: nil, anyone may play
 	// heirlooms is told each character's level as its gear is put on
 	// (heirloom.go); nil: no heirlooms
 	heirlooms      *Heirlooms
@@ -247,6 +249,9 @@ func (h *CharacterHandler) HandleLogout(sess *session.Session, msg *protocol.Mes
 
 // HandleCreateCharacter handles character creation requests (opcode 0x2B).
 func (h *CharacterHandler) HandleCreateCharacter(sess *session.Session, msg *protocol.Message) error {
+	if gmOnlyRefused(h.gmOnly, sess, "CreateCharacter", int(sess.AccountID())) {
+		return nil
+	}
 	data := msg.Data()
 	log.Printf("CreateCharacter: received %d bytes from %s", len(data), sess.RemoteAddr())
 	log.Printf("CreateCharacter: hex dump: %x", data)
@@ -331,6 +336,12 @@ func (h *CharacterHandler) HandleCreateCharacter(sess *session.Session, msg *pro
 
 	if why := checkNewChar(race, class, gender, hairColor, hairLength, hairStyle, faceOption, humanType,
 		[]int32{strength, stamina, agility, dexterity, wisdom, intelligence, charisma}); why != "" {
+		log.Printf("CreateCharacter: refused '%s': %s", name, why)
+		h.sendCreateRefusal(sess, protocol.OpcodeCreateCharFailed)
+		return nil
+	}
+
+	if why := content.NewCharLocked(int64(sess.AccountID()), int(race), int(class)); why != "" { // contentlock.go
 		log.Printf("CreateCharacter: refused '%s': %s", name, why)
 		h.sendCreateRefusal(sess, protocol.OpcodeCreateCharFailed)
 		return nil
@@ -541,6 +552,9 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 		SendDisconnect(sess, protocol.OpcodeBadLoginPassword)
 		return nil
 	}
+	if gmOnlyRefused(h.gmOnly, sess, "SelectedChar", int(sess.AccountID())) {
+		return nil
+	}
 	data := msg.Data()
 	log.Printf("SelectedChar: received %d bytes from %s", len(data), sess.RemoteAddr())
 
@@ -583,6 +597,10 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 
 	// A fallen Hardcore character never enters the world again (hardcore.go)
 	if h.hardcoreSelectRefused(sess, record) {
+		return nil
+	}
+	// nor one of a race or class a content pack locks (contentlock.go)
+	if h.contentRefused(sess, record) {
 		return nil
 	}
 
@@ -802,7 +820,7 @@ func (h *CharacterHandler) keepSelectedOptions(sess *session.Session, record *da
 func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *database.CharacterRecord) *entity.Player {
 	// Where the session starts (loginSpawn): where the character logged out,
 	// or beside Archivist Vaal. Decided here, before CreatePlayer reads it.
-	loginSpawn(h.gameWorld, record, sess.HoldsServerWorld, h.mainland)
+	h.loginPlace(sess, record)
 
 	// The training points its level is due and it has not been given (a
 	// character made at a level, or one from before levels gave any;
@@ -1410,7 +1428,7 @@ func (h *CharacterHandler) placeTakenOver(sess *session.Session, p *entity.Playe
 	if resume {
 		return
 	}
-	loginSpawn(gw, &at, sess.HoldsServerWorld, h.mainland)
+	h.loginPlace(sess, &at)
 	if at.X == snap.X && at.Y == snap.Y && at.Z == snap.Z && at.World == int(snap.World) {
 		return
 	}
@@ -1444,6 +1462,9 @@ func resumable(record *database.CharacterRecord, held func(world uint8) bool) (s
 	}
 	if record.World < 0 || record.World >= WorldCount {
 		return fmt.Sprintf("world %d is not on every disc", record.World), false
+	}
+	if recordWorldLocked(record) { // contentlock.go
+		return fmt.Sprintf("world %d is locked", record.World), false
 	}
 	if record.World >= discWorlds {
 		if _, server := ServerWorld(uint8(record.World)); !server || held == nil || !held(uint8(record.World)) {
@@ -2486,6 +2507,7 @@ func (h *CharacterHandler) queueMemoryDumpAt(sess *session.Session, player *enti
 			log.Printf("SendMemoryDump: spellbook for %d: %v", player.CharServerID, err)
 			spells = nil
 		}
+		spells = openBook(player.CharServerID, spells) // but a locked pack's were or vampire abilities
 	}
 	craft := craftSlotsDefault()
 	if h.craftSlots != nil {

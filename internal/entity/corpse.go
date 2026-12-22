@@ -149,6 +149,7 @@ func (w *World) applyNPCSettingsLocked(npc *NPC) {
 	w.applyTemplateLocked(npc) // its name's class template (classtemplate.go)
 	// out of the world, there for the spawns that copy it alone (spawnonly.go)
 	npc.SpawnOnly = w.npcSpawnOnlyLocked(npc)
+	npc.contentHeld = contentWants(npc)   // a locked pack's (contenthold.go)
 	npc.Title = w.npcTitles[npc.ServerID] // a line over its name (npctitle.go)
 	npc.TitleColor = w.npcTitleColors[npc.ServerID]
 	npc.NoSelect = w.npcNoSelect[npc.ServerID]
@@ -398,6 +399,9 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	npc.dropEffectMaxHP() // a released charm's raise gone with its effects (pet.go)
 	npc.HP = npc.MaxHP
 	npc.Dead = false
+	if npc.contentHeld = contentWants(npc); npc.contentHeld {
+		delete(w.contentPending, npc.ServerID) // its pack locked while it lay dead (contenthold.go)
+	}
 	npc.DeathTime = time.Time{}
 	npc.CorpseGone = time.Time{}
 	npc.corpseHeld = time.Time{}

@@ -165,7 +165,7 @@ func (h *CreationHandler) HandleCreationOffer(sess *session.Session, msg *protoc
 // client's answer to the offer, and again at a login's world entry
 // (resendPregameExtras).
 func SendCreationRaces(sess *session.Session) {
-	rules, races := entity.Creation(), entity.CreationRaces()
+	rules, races := entity.Creation(), entity.OpenCreationRaces(int64(sess.AccountID()))
 	body := encodeCreationRaces(rules, races)
 	if sess.CreationAnswer() >= creationClassesVersion {
 		body = encodeCreationClasses(rules, races, entity.CreationClasses())

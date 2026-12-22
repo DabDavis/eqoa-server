@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 )
@@ -101,6 +102,13 @@ func (w *World) wereCritLocked(npc *NPC, target EntityID, now time.Time) bool {
 	if !npc.wereAbilityReady(now) {
 		return false
 	}
+	var char uint32
+	if p := w.Players[target]; p != nil {
+		char = p.CharServerID
+	}
+	if content.FeatureLocked(char, content.Were) {
+		return false // a locked pack's: the plain crit, no cloud and no roll
+	}
 	line := WereLine(npc.Name)
 	if line == "" {
 		return false
@@ -172,7 +180,7 @@ func conWords(con byte) string {
 
 // wereWords is a were's infection for #stats; "" for no were.
 func wereWords(npc *NPC, now time.Time) string {
-	if npc.tmpl == nil || !npc.tmpl.were {
+	if npc.tmpl == nil || !npc.tmpl.were || content.FeatureLocked(0, content.Were) {
 		return ""
 	}
 	if npc.wereAbilityReady(now) {

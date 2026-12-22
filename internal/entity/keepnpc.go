@@ -406,7 +406,7 @@ func (w *World) restoreNPCLocked(npc *NPC, k *KeptNPC, onRow bool, r *NPCsRestor
 		r.Placed++
 	}
 	if k.Dead {
-		npc.HP, npc.Dead = 0, true
+		npc.HP, npc.Dead, npc.contentHeld = 0, true, false // a corpse lies its time out; its next life is held
 		npc.DeathTime, npc.CorpseGone = k.Died, k.Gone
 		npc.GMHeld, npc.guardHit, npc.corpseHeld = k.Held, k.GuardsKill, k.CorpseHeld
 		npc.zaoranUnclaimed = k.ZaoranUnclaimed

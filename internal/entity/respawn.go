@@ -286,7 +286,8 @@ func (w *World) place(id EntityID, x, y, z float32, world uint8, facing *float32
 	defer w.mu.Unlock()
 
 	p, found := w.Players[id]
-	if !found || (world == DuelArenaWorld && w.duels.arenaMove != nil && p.arenaStay == nil) {
+	if !found || (world == DuelArenaWorld && w.duels.arenaMove != nil && p.arenaStay == nil) ||
+		p.World != world && worldLockedFor(p, world) { // contenthold.go
 		return Player{}, false, false
 	}
 	if facing != nil {

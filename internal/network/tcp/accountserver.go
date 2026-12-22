@@ -18,6 +18,7 @@ import (
 
 	"github.com/eqoa/server/internal/accountmail"
 	"github.com/eqoa/server/internal/auth"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/mailer"
@@ -1467,6 +1468,11 @@ func (s *AccountServer) handleAPICreateCharacter(w http.ResponseWriter, r *http.
 
 	if extraModel != 0 {
 		modelIDs[req.Race] = extraModel
+	}
+
+	if why := content.NewCharLocked(int64(sess.AccountID), req.Race, req.Class); why != "" {
+		json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": "That race or class is not open on this server yet"})
+		return
 	}
 
 	record := &database.CharacterRecord{

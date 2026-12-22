@@ -217,6 +217,9 @@ func (h *Heroes) stock() ([]heroesWare, error) {
 			log.Printf("Heroes: heroes_stock row %d sells record %d, which is no item (%v): not offered", r.ID, r.PatternID, err)
 			continue
 		}
+		if itemLocked(pat) { // contentlock.go
+			continue
+		}
 		out = append(out, heroesWare{row: r, pat: *pat})
 	}
 	return out, nil

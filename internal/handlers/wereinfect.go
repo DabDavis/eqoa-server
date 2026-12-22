@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
@@ -154,6 +155,9 @@ func (w wereQuests) turnedOf(c *questChar) string {
 // once (and its markers put in step with it: reconcileLocked). Must be called
 // with q.mu held.
 func (q *QuestEngine) activeLocked(c *questChar, now time.Time) *database.Infection {
+	if content.FeatureLocked(c.serverID, content.Were) {
+		return nil // a locked pack's: its row and markers left as they are
+	}
 	if !c.infectionRead {
 		inf, err := q.store.CharInfection(c.serverID)
 		if err != nil {
@@ -337,6 +341,9 @@ func (q *QuestEngine) grant(h entity.InfectionHit) bool {
 	if at.IsZero() || at.After(now) {
 		at = now
 	}
+	if content.FeatureLocked(h.ServerID, content.Were) {
+		return true // a pack locked between the crit and here
+	}
 	q.mu.Lock()
 	w := q.wereQuestsLocked()
 	c := q.charLocked(h.ServerID)
@@ -470,6 +477,9 @@ func (q *QuestEngine) InfectionLogin(sess *session.Session, p *entity.Player) {
 // not, with its markers (the line said to one online), and shows any in force
 // on a player online that its effect is missing from. Each second.
 func (q *QuestEngine) sweepInfections(now time.Time) {
+	if content.FeatureLocked(0, content.Were) {
+		return // a locked pack's: one that ran out meanwhile ends once it opens
+	}
 	due, err := q.store.DueInfections(now)
 	if err != nil {
 		log.Printf("Weres: the infections' ends not read: %v", err)
@@ -562,7 +572,7 @@ func advisorLine(name string) (string, bool) {
 // carries, and a cure offered for an infection. It reports whether the NPC was
 // one.
 func (q *QuestEngine) AdvisorTalk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
-	if q == nil || p == nil || npc == nil || npc.Dead {
+	if q == nil || p == nil || npc == nil || npc.Dead || content.FeatureLocked(p.CharServerID, content.Were) {
 		return false
 	}
 	looks, ok := advisorLine(npc.Name)
@@ -614,7 +624,7 @@ func (q *QuestEngine) AdvisorAnswer(sess *session.Session, p *entity.Player, box
 	if !IsAdvisorBox(box) {
 		return false
 	}
-	if q == nil || p == nil || option == 255 {
+	if q == nil || p == nil || option == 255 || content.FeatureLocked(p.CharServerID, content.Were) {
 		return true // a close: the PS2 sends one before the real pick when two boxes were open
 	}
 	q.mu.Lock()

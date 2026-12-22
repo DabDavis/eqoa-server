@@ -440,12 +440,12 @@ func (w *World) WeakenQuestSpawn(id EntityID) QuestWeaken {
 // be called with the lock held.
 func (w *World) npcNearestNamedLocked(name string, world uint8, x, z float32) *NPC {
 	if _, ok := ParseRowKey(name); ok {
-		return w.npcByNameLocked(name)
+		return w.npcByNameForLocked(name, world)
 	}
 	var best *NPC
 	var bestD float32
 	for _, npc := range w.NPCs {
-		if npc.Temporary || npc.World != world || !strings.EqualFold(strings.TrimSpace(npc.Name), strings.TrimSpace(name)) {
+		if npc.Temporary || contentWants(npc) || npc.World != world || !strings.EqualFold(strings.TrimSpace(npc.Name), strings.TrimSpace(name)) {
 			continue
 		}
 		d := distXZ(npc.X, npc.Z, x, z)

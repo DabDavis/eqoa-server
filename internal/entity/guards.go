@@ -136,7 +136,7 @@ func (w *World) guardFreeLocked(g *NPC, now time.Time) bool {
 // with the lock held.
 func (w *World) guardsPreyLocked(g, c *NPC, now time.Time) bool {
 	if c == g || c.Dead || c.Owner != 0 || c.Charm != nil || c.Dummy != NotDummy || c.NPCType&0x80 != 0 ||
-		!w.npcsShareLocked(g, c) || c.SpawnOnly || c.QuestSpawn || c.challenge != nil || c.siege != nil ||
+		!w.npcsShareLocked(g, c) || c.SpawnOnly || c.contentHeld || c.QuestSpawn || c.challenge != nil || c.siege != nil ||
 		c.reserve != nil || c.gukProtected || c.hiddenAt(now) {
 		return false
 	}

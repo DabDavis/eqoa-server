@@ -158,6 +158,8 @@ type NPCState struct {
 	// Stands: its row stands in the world though its name is spawn-only
 	// (table npcstands: a GM's /place of a quest's or trigger's spawn)
 	Stands bool `json:"standsDespiteSpawnOnly,omitempty"`
+	// ContentLocked: held out of the world by a locked content pack (contenthold.go)
+	ContentLocked bool `json:"contentLocked,omitempty"`
 }
 
 func (w *World) npcStateLocked(npc *NPC) NPCState {
@@ -173,6 +175,7 @@ func (w *World) npcStateLocked(npc *NPC) NPCState {
 	_, why, word := w.movementLocked(npc)
 	s.Movement = MoveWhyText(why, word)
 	s.Template = npc.TemplateName()
+	s.ContentLocked = npc.contentHeld
 	s.Stands = w.spawnStands[npc.ServerID] && w.spawnOnlyLocked(npc.Name)
 	if p, ok := w.Players[npc.CurrentEnemy]; ok && npc.CurrentEnemy != 0 {
 		s.Fighting = p.Name

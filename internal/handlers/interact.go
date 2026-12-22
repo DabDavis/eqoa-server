@@ -615,6 +615,13 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 			// only the worlds this client's table has (LoadableWorlds), and
 			// no homeland's (warpRoutes)
 			routes = warpRoutes(h.gameWorld, npc, LoadableWorlds(sess))
+			if len(routes) == 0 {
+				all := warpRoutes(h.gameWorld, npc, func(uint8) bool { return true })
+				if line := waysLocked(sess, all); line != "" { // contentlock.go
+					h.sendDialogueBox(sess, line)
+					return nil
+				}
+			}
 		case entity.IsCoachman(npc.Name):
 			// the towns his coach runs to whose ledgers the player signed,
 			// else why not, and his offer to sign every ledger at once
@@ -1150,6 +1157,10 @@ func (h *InteractHandler) travelNPCNear(player *entity.Player) bool {
 // travel sends the player on a picked trip: a waysender's level and fee
 // first (its words: the reference server's "Very well."), then the teleport.
 func (h *InteractHandler) travel(sess *session.Session, player *entity.Player, dest entity.CoachDest) {
+	if _, locked := WorldLocked(sess, dest.World); locked { // locked since the list was sent: before the fee
+		h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		return
+	}
 	if dest.MinLevel > 0 && player.Level < dest.MinLevel {
 		h.sendDialogueBox(sess, tooWeak(dest.Name))
 		return
@@ -1175,6 +1186,10 @@ func (h *InteractHandler) travel(sess *session.Session, player *entity.Player, d
 // warp is travel's teleport alone: the player sent to the trip's landing, no
 // level, fee or words (a Plane of Sky passage's key is its fare: skypass.go).
 func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, dest entity.CoachDest) {
+	if _, locked := WorldLocked(sess, dest.World); locked { // contentlock.go
+		h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		return
+	}
 	if h.gameWorld != nil {
 		// over the floor there, never a hair under it (petition 4631: entity/triplanding.go)
 		dest.Y = h.gameWorld.TripLandingY(dest.World, dest.X, dest.Y, dest.Z)

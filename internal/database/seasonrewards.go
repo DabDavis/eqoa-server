@@ -70,7 +70,9 @@ func (db *SQLiteDB) ActiveSeasonRewards() ([]SeasonReward, error) {
 		if err := rows.Scan(&r.Season, &r.Item, &r.DropPct, &r.NamedPct, &r.GiftNPC, &r.GiftCount, &r.Hourly); err != nil {
 			return nil, err
 		}
-		out = append(out, r)
+		if !SeasonClosed(r.Season) {
+			out = append(out, r)
+		}
 	}
 	return out, rows.Err()
 }

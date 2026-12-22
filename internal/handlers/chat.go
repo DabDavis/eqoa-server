@@ -92,6 +92,10 @@ type ChatHandler struct {
 
 	// announces is the GMs' announcement at login, #announce's (loginannounce.go)
 	announces *LoginAnnounces
+	// contentDB is where #content's packs are; contentAsks what it asked each
+	// account to confirm (contentcommand.go; under mu)
+	contentDB   *database.SQLiteDB
+	contentAsks map[int]contentAsking
 
 	// safe is where /testinvis keeps a player's safe mode (safemode.go)
 	safe safeModeStore
@@ -1494,6 +1498,10 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 			h.gmReply(sess, fmt.Sprintf("Bad world; expected 0..%d", len(worldNames)-1))
 			return
 		}
+		if title, locked := WorldLocked(sess, byte(w)); locked && byte(w) != player.World {
+			h.gmReply(sess, fmt.Sprintf("%s (world %d) is locked (%s; #content)", worldName(byte(w)), w, title))
+			return
+		}
 		player.World = byte(w)
 		h.gmReply(sess, fmt.Sprintf("World set to %d (%s). NPCs for that world "+
 			"will populate on the next visibility tick.", w, worldName(byte(w))))
@@ -1698,6 +1706,12 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		} else {
 			h.rewardCommand(sess, player, parts[1:])
 		}
+
+	case "#content":
+		h.contentCommand(sess, parts[1:])
+
+	case "#contentlock":
+		h.contentLockCommand(sess, player, parts[1:])
 
 	case "#announce":
 		// #announce [<text> | off | clear | none]: the line every player
@@ -2078,6 +2092,8 @@ var gmHelpLines = []string{
 	"  #effect [<icon hex> [name] | clear] - list, add or clear the effects channel's slots (the spells behind them go on)",
 	"  #clearbuffs - every buff on you ended now, as its time running out ends it (#nukebuffs too)",
 	"  #reward [player] - GM's Reward on your target (a player) for an hour: DS 25, heal 25 when hit, +100 AC, +50 stats",
+	"  #content - the content packs, what is locked; #content unlock|lock <pack>, then #content confirm",
+	"  " + contentLockUse,
 	"  #announce [<text> | off] - the login announcement: every player entering the world is sent it last; alone, says it",
 	"  #faction <faction> [standing] - your standing with a faction, or set it",
 	"  #grantcm <amount> [name] - mastery points to the named player, your target or you, never past the cap spent and unspent",

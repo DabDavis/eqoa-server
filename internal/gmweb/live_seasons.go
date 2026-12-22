@@ -58,6 +58,8 @@ func checkSeasonRow(row map[string]any) error {
 	if v, ok := row["active"]; ok {
 		if f, fok := asFloat(v); !fok || (f != 0 && f != 1) {
 			return badRequest("active is 1 (on) or 0 (off)")
+		} else if name, _ := row["name"].(string); f == 1 && database.SeasonClosed(name) {
+			return badRequest("the season is locked here: open its content pack first (set_content_pack)")
 		}
 	}
 	return nil

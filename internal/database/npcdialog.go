@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -153,7 +154,7 @@ func (db *SQLiteDB) NPCDialog() ([]NPCDialogLine, error) {
 	if npcDialogCache.db == db && time.Since(npcDialogCache.at) < npcDialogFor {
 		return npcDialogCache.lines, nil
 	}
-	rows, err := db.Query(`SELECT id, town, role, name, mood, race, sex, line, weight, speaker_race, away, class, not_race, use FROM npcdialog ORDER BY id`)
+	rows, err := db.Query(`SELECT id, town, role, name, mood, race, sex, line, weight, speaker_race, away, class, not_race, use, source FROM npcdialog ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -161,8 +162,12 @@ func (db *SQLiteDB) NPCDialog() ([]NPCDialogLine, error) {
 	var out []NPCDialogLine
 	for rows.Next() {
 		var l NPCDialogLine
-		if err := rows.Scan(&l.ID, &l.Town, &l.Role, &l.Name, &l.Mood, &l.Race, &l.Sex, &l.Line, &l.Weight, &l.SpeakerRace, &l.Away, &l.Class, &l.NotRace, &l.Use); err != nil {
+		var source string
+		if err := rows.Scan(&l.ID, &l.Town, &l.Role, &l.Name, &l.Mood, &l.Race, &l.Sex, &l.Line, &l.Weight, &l.SpeakerRace, &l.Away, &l.Class, &l.NotRace, &l.Use, &source); err != nil {
 			return nil, err
+		}
+		if strings.HasPrefix(source, "christmas") && SeasonClosed("christmas") {
+			continue // a locked pack's (seasons.go)
 		}
 		l.Voiced = l.SpeakerRace >= 0
 		l.ForClass, l.Unheard = l.Class >= 0, l.NotRace >= 0

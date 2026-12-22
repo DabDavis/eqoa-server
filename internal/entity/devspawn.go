@@ -149,7 +149,10 @@ func (w *World) npcByNameLocked(name string) *NPC {
 // npcByNameLocked's. Must be called with the lock held.
 func (w *World) npcByNameForLocked(name string, world uint8) *NPC {
 	if _, ok := ParseRowKey(name); ok {
-		return w.npcByNameLocked(name)
+		if npc := w.npcByNameLocked(name); npc != nil && !contentWants(npc) {
+			return npc
+		}
+		return nil // none, or a locked pack's: no copy of it either (contenthold.go)
 	}
 	rank := func(npc *NPC) int {
 		r := 0
@@ -167,7 +170,7 @@ func (w *World) npcByNameForLocked(name string, world uint8) *NPC {
 	var best *NPC
 	bestRank := 0
 	for _, npc := range w.NPCs {
-		if npc.Temporary || !strings.EqualFold(npc.Name, name) {
+		if npc.Temporary || !strings.EqualFold(npc.Name, name) || contentWants(npc) {
 			continue
 		}
 		r := rank(npc)
@@ -284,7 +287,8 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.Temporary = true
 	c.GMSpawn, c.gmCompanionOf, c.keptEvent = false, 0, false // a GM's spawn says so itself (gmcompanions.go)
 	c.stepPlaced = false                                      // SpawnNPCCopyIn's says so itself
-	c.SpawnOnly, c.HiddenUntil = false, time.Time{}           // in every view near it
+	c.contentHeld = false
+	c.SpawnOnly, c.HiddenUntil = false, time.Time{} // in every view near it
 	c.endDummyFight()
 	c.tfight = nil                        // its template's fight is its own (classtemplate.go)
 	c.turkeyWaves = 0                     // the waves of its own fights (thanksgiving.go)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -321,6 +322,10 @@ func (a *Archivist) grant(sess *session.Session, id uint32) {
 	}
 	level := min(p.Level, archivistLevelCap)
 	want := lacking(book, basicSpells(a.quests(), arch, p.Class, p.Race, p.Level))
+	want = slices.DeleteFunc(want, func(s database.SpellName) bool { // a locked content pack's (contentlock.go)
+		_, locked := spellLockedFor(p.CharServerID, s.SpellID)
+		return locked
+	})
 	if owned, err := a.spells.OwnedRanks(p.CharServerID); err != nil {
 		trouble("the masteries", err)
 		return

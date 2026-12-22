@@ -640,6 +640,12 @@ func (h *InteractHandler) portalTalk(sess *session.Session, player *entity.Playe
 	}
 	dests := portalDests(sess, ps, npc.Name)
 	if len(dests) == 0 {
+		for _, p := range ps {
+			if _, locked := WorldLocked(sess, uint8(p.World)); locked { // contentlock.go
+				h.sendDialogueBox(sess, TeleportClosed(uint8(p.World)))
+				return true
+			}
+		}
 		log.Printf("Portals: %s (npc %d) has portals on, none to a world %s's client loads", npc.Name, npc.ServerID, player.Name)
 		return false
 	}

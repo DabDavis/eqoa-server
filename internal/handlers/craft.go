@@ -553,7 +553,7 @@ func (h *CraftHandler) bookOf(c *craftCtx) ([]craftBookEntry, error) {
 	}
 	var out []craftBookEntry
 	for _, row := range rows {
-		if rec, ok := c.recipes.Recipe(row.Recipe); ok {
+		if rec, ok := c.recipes.Recipe(row.Recipe); ok && recipeLocked(c.char(), rec) == "" { // a locked one waits in the book unseen
 			out = append(out, craftBookEntry{recipe: rec, ord: row.Ord})
 		}
 	}
@@ -743,6 +743,9 @@ type craftCheck struct {
 // for the product once they are taken. The cooldown is the callers'.
 func (h *CraftHandler) prepare(c *craftCtx, rec *database.CraftRecipe) (craftAttempt, craftCheck) {
 	a := craftAttempt{recipe: rec}
+	if line := recipeLocked(c.char(), rec); line != "" { // contentlock.go
+		return a, craftCheck{line: line}
+	}
 	var err error
 	if a.skills, err = h.db.CharCraftSkills(c.char()); err != nil {
 		log.Printf("Craft: %s's skills: %v", c.view.Name, err)
@@ -1061,7 +1064,7 @@ func (h *CraftHandler) scribe(c *craftCtx, r *buffer.Reader) craftAnswer {
 	if err != nil || c.st.discovery == 0 || int(x) != c.st.discovery {
 		return craftAnswer{}
 	}
-	if _, ok := c.recipes.Recipe(int(x)); !ok {
+	if rec, ok := c.recipes.Recipe(int(x)); !ok || recipeLocked(c.char(), rec) != "" {
 		return craftAnswer{}
 	}
 	added, err := h.db.AddCharRecipes(c.char(), int(x))
@@ -1135,6 +1138,12 @@ func (h *CraftHandler) UseScroll(sess *session.Session, charID uint32, idx int, 
 	teaches := recipes.Scroll(row.Pattern.PatternID)
 	if len(teaches) == 0 {
 		return false
+	}
+	for _, r := range teaches {
+		if line := recipeLocked(charID, r); line != "" { // the scroll kept (contentlock.go)
+			craftRefusal(nil, line).send(sess)
+			return true
+		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

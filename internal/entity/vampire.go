@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -172,7 +173,7 @@ func (w *World) vampireSunSystem(now time.Time) {
 		return
 	}
 	for _, p := range w.Players {
-		if !p.Vampire || p.IsDead() || p.respawnPending() || (p.GM && !r.GMs) {
+		if !p.isVampire() || p.IsDead() || p.respawnPending() || (p.GM && !r.GMs) {
 			continue
 		}
 		var sess *session.Session
@@ -282,7 +283,7 @@ func (w *World) SunOn(sess *session.Session, now time.Time) (s SunState, ok bool
 		}
 	}
 	r := w.vampireSun
-	s = SunState{ServerID: p.CharServerID, Name: p.Name, Vampire: p.Vampire, Hour: ClientHour(ps, now)}
+	s = SunState{ServerID: p.CharServerID, Name: p.Name, Vampire: p.isVampire(), Hour: ClientHour(ps, now)}
 	s.Day = Daylight(s.Hour)
 	s.Spared = p.GM && !r.GMs
 	if s.Day && r.Shade {
@@ -401,7 +402,7 @@ func (w *World) VampirePotionRefusal(sess *session.Session, pe PotionEffect) str
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	if p == nil || !p.Vampire {
+	if p == nil || !p.isVampire() {
 		return ""
 	}
 	for _, e := range pe.Def.Effects {
@@ -412,10 +413,17 @@ func (w *World) VampirePotionRefusal(sess *session.Session, pe PotionEffect) str
 	return ""
 }
 
+// isVampire is whether the player is a vampire in force: not while a locked
+// content pack closes vampires to it (contentfeature.go). Every rule of theirs
+// asks this; Player.Vampire is what is kept.
+func (p *Player) isVampire() bool {
+	return p.Vampire && !content.FeatureLocked(p.CharServerID, content.Vampire)
+}
+
 // VampireOf is whether the session's character is a vampire.
 func (w *World) VampireOf(sess *session.Session) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	return p != nil && p.Vampire
+	return p != nil && p.isVampire()
 }

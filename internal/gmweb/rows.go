@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 )
 
@@ -26,6 +27,20 @@ func checkGMColumns(table string, values map[string]any) error {
 			}
 			if err := database.CheckGMText(fmt.Sprint(fromSQL(value))); err != nil {
 				return badRequest("%v", err)
+			}
+		}
+	case "characters": // a character made of, or changed to, what a content pack closes
+		for col, kind := range map[string]content.Kind{"race": content.Race, "tclass": content.Class} {
+			v, ok := values[col]
+			if !ok {
+				continue
+			}
+			f, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(fromSQL(v))), 64)
+			if err != nil {
+				continue
+			}
+			if title, locked := content.Locked(kind, int64(f)); locked {
+				return badRequest("%s %d is locked (%s): open its content pack first (set_content_pack)", kind, int64(f), title)
 			}
 		}
 	}

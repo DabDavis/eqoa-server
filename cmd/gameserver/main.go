@@ -20,6 +20,7 @@ import (
 	"github.com/eqoa/server/internal/auth"
 	"github.com/eqoa/server/internal/bootelf"
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/debuglog"
 	"github.com/eqoa/server/internal/economy"
@@ -565,6 +566,18 @@ func main() {
 	if _, _, err := gameWorld.LoadSpawnOnly(db); err != nil {
 		log.Printf("WARNING: %v; every NPC stands in the world", err)
 	}
+	// The content packs (package content, tables contentpacks and
+	// contentlocks): what this shard keeps closed; none on a server with none
+	if c, err := handlers.ReloadContent(db, gameWorld, nil); err != nil {
+		log.Fatalf("Content packs: %v: not started, since what is locked would stand open", err)
+	} else {
+		if c.Held+c.Pending > 0 || content.Now() != nil {
+			log.Printf("Content packs: locks in force, %d NPCs out of the world", c.Held)
+		}
+		for _, w := range c.Warnings {
+			log.Printf("WARNING: content packs: %s", w)
+		}
+	}
 	// the pets creatures summon (table npcpets, entity/creaturepets.go)
 	if _, _, err := gameWorld.LoadCreaturePets(db); err != nil {
 		log.Printf("Creature pets: %v (no creature summons a pet)", err)
@@ -699,7 +712,7 @@ func main() {
 		log.Printf("Items: %d Ascended records made their bases again (a base changed)", ascendedSynced)
 	}
 	if cfg.World.AscendedCrafting {
-		if !strings.EqualFold(strings.TrimSpace(cfg.GM.ShardID), "heirloom") {
+		if !strings.EqualFold(cfg.GM.ShardKind(), "heirloom") {
 			log.Print("Ascended crafting: requires gm.shard_id=heirloom")
 		} else if ascendedSyncErr != nil {
 			log.Print("Ascended crafting: disabled because the item sync failed")
@@ -774,7 +787,7 @@ func main() {
 	}
 	handlers.RegisterDefaultHandlers(handlerRegistry, charStore, accountStore, sessionMgr, cfg.Server.ServerIP, gameWorld, inventoryStore, spellbookStore)
 	if qe := handlers.Quests(); qe != nil && cfg.World.FroglokRefugeeDialogue {
-		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardID); err != nil {
+		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardKind()); err != nil {
 			log.Printf("Quests: Froglok refugee dialogue disabled: %v", err)
 		}
 	}
@@ -813,7 +826,7 @@ func main() {
 	if cfg.World.PvP {
 		log.Printf("PvP: players may flag themselves (world.pvp)")
 	}
-	entity.SetWornShieldShard(cfg.GM.ShardID) // entity/wornshield.go: the Live shard's own items
+	entity.SetWornShieldShard(cfg.GM.ShardKind()) // entity/wornshield.go: the Live shard's own items
 
 	entity.SetCapes(cfg.World.Capes) // entity/capes.go
 	if cfg.World.Capes {
@@ -1252,6 +1265,28 @@ func main() {
 		stopMirror := mirror.Run(cfg.Auth.SharedRefresh)
 		defer stopMirror()
 	}
+	// The GMs' own entries of the server list, and a server that is the GMs'
+	// alone (handlers/gmonly.go), by the accounts as they stand here: with
+	// shared_db, the mirror's copy, refreshed as each signs in
+	handlerRegistry.SetServerListGM(handlers.GMAccounts(accountStore.AccessLevel))
+	if cfg.Auth.GMOnly {
+		if !requireGameLogin {
+			log.Fatalf("auth.gm_only needs auth.require_game_login: without it a client names any account it likes")
+		}
+		handlerRegistry.SetGMOnly(handlers.GMAccounts(accountStore.AccessLevel))
+		log.Printf("Auth: this server is the GMs' alone: every other account is refused (auth.gm_only)")
+		sweep := time.NewTicker(10 * time.Second)
+		defer sweep.Stop()
+		go func() {
+			for range sweep.C {
+				handlers.GMOnlySweep(sessionMgr, accountStore.AccessLevel)
+			}
+		}()
+	}
+	// a locked content pack's NPCs out of their fights, its worlds emptied
+	stopContent := make(chan struct{})
+	defer close(stopContent)
+	go handlers.RunContentSweep(gameWorld, sessionMgr, stopContent)
 	var playerTermsAllowed func(int) bool
 	if cfg.Auth.RequirePlayerTerms {
 		readReceipt := db.HasPlayerTerms
@@ -1484,6 +1519,9 @@ func main() {
 	// Initialize UDP listener with game world
 	udpListener := udp.NewListener(cfg, sessionMgr, udpHandlers, gameWorld)
 	udpListener.PlayerTermsAllowed = playerTermsAllowed
+	if cfg.Auth.GMOnly { // handlers/gmonly.go
+		udpListener.GMOnly = handlers.GMAccounts(accountStore.AccessLevel)
+	}
 	udpListener.SetCharStore(charStore)
 
 	// The restart the GM panel's restart_server and a GM's #servdown (the live
@@ -1567,7 +1605,7 @@ func main() {
 	handlers.SetupHomes(gameWorld, cfg.World.Homes, db)
 	// the instanced raid dungeons in a world of the server's own (world.dungeons; handlers/dungeons.go), after the
 	// NPCs are loaded (their rows there are the dungeons' templates) and before the kept sessions
-	gameWorld.ConfigureGukWard(cfg.GM.ShardID)
+	gameWorld.ConfigureGukWard(cfg.GM.ShardKind())
 	handlers.SetupDungeons(gameWorld, cfg.World.Dungeons, db)
 	handlers.SetupDuelArena(gameWorld)
 

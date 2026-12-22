@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
@@ -740,6 +741,13 @@ func (e *TriggerEngine) prepareRun(slot int, by TriggerFirer) (*triggerRun, []st
 	}
 	if !t.Enabled {
 		return nil, []string{t.Title() + " is off (the GM panel's Triggers page turns it on)"}, ErrTriggerOff
+	}
+	var char uint32
+	if by.Player != nil {
+		char = by.Player.CharServerID
+	}
+	if title, locked := content.LockedFor(char, content.Trigger, int64(slot)); locked { // contentlock.go
+		return nil, []string{fmt.Sprintf("%s is locked (%s; #content)", t.Title(), title)}, ErrTriggerOff
 	}
 	if probs := database.TriggerProblems(t); len(probs) > 0 {
 		return nil, []string{fmt.Sprintf("%s cannot run: %s", t.Title(), probs[0])}, ErrTriggerBroken

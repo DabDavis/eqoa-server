@@ -44,6 +44,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.TickCount++
 
 	w.aggroSystem(now)      // a creature's first move (aggro.go)
+	w.questWaitSystem(now)  // the quests' attackers whose wait is over (questwait.go)
 	w.werehunterSystem(now) // werehunters seeing through were forms (werehunter.go)
 	t.mark(tsAggro)
 	w.guardWatchSystem(now) // the town guards on creatures hitting players before them (guards.go)

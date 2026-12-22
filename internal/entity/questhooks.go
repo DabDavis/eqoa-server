@@ -267,6 +267,12 @@ const questSpawnGap float32 = 1.5
 // pass the player's sides is pushed out instead. They still all come at the
 // player.
 func (w *World) SpawnForQuestOf(name string, p *Player, hostile bool, i, n int) (EntityID, string, bool) {
+	return w.SpawnForQuestAfter(name, p, hostile, i, n, 0)
+}
+
+// SpawnForQuestAfter is SpawnForQuestOf with a hostile copy standing for wait
+// before it attacks the player (questwait.go).
+func (w *World) SpawnForQuestAfter(name string, p *Player, hostile bool, i, n int, wait time.Duration) (EntityID, string, bool) {
 	if p == nil {
 		return 0, "", false
 	}
@@ -289,9 +295,7 @@ func (w *World) SpawnForQuestOf(name string, p *Player, hostile bool, i, n int) 
 	c.QuestSpawn = true
 	if hostile {
 		c.NPCType &^= 0x80
-		if cur, found := w.Players[p.ServerID]; found && cur == p && !p.IsDead() {
-			w.addThreatLocked(c, p.ServerID, 1)
-		}
+		w.questAttacksLocked(c, p, wait)
 	}
 	return c.ServerID, t.Name, true
 }
@@ -337,6 +341,8 @@ type QuestSpawnPlace struct {
 	// sight, not a fight). Neither: the copy as its original is.
 	Hostile, Untouchable bool
 	UnweakenedHPPercent  int
+	// Wait: how long a hostile one stands before it attacks (questwait.go).
+	Wait time.Duration
 }
 
 // questPlaceStep is how far apart the copies of a spawn of several at a place
@@ -385,9 +391,7 @@ func (w *World) SpawnForQuestAt(name string, p *Player, at QuestSpawnPlace, i, n
 		c.EventAggro = false
 	case at.Hostile:
 		c.NPCType &^= 0x80
-		if cur, found := w.Players[p.ServerID]; found && cur == p && p.World == at.World && !p.IsDead() {
-			w.addThreatLocked(c, p.ServerID, 1)
-		}
+		w.questAttacksLocked(c, p, at.Wait)
 	}
 	return c.ServerID, t.Name, true
 }
@@ -470,6 +474,12 @@ const QuestAttackReach float32 = 30
 // set's attackable list clears it) are left alone. It returns the NPC's id,
 // and why it did not turn ("" when it did).
 func (w *World) QuestAttack(name string, p *Player) (EntityID, string) {
+	return w.QuestAttackAfter(name, p, 0)
+}
+
+// QuestAttackAfter is QuestAttack with the NPC standing for wait before it
+// attacks (questwait.go).
+func (w *World) QuestAttackAfter(name string, p *Player, wait time.Duration) (EntityID, string) {
 	name = strings.TrimSpace(name)
 	if p == nil || name == "" {
 		return 0, "no NPC named"
@@ -502,7 +512,7 @@ func (w *World) QuestAttack(name string, p *Player) (EntityID, string) {
 	case best.NPCType&0x80 != 0:
 		return best.ServerID, "it has the NPC bit: players could not hit it back"
 	}
-	w.addThreatLocked(best, p.ServerID, 1)
+	w.questAttacksLocked(best, p, wait)
 	return best.ServerID, ""
 }
 

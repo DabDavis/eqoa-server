@@ -32,6 +32,7 @@ func TestATimedSpawnWaitsOutItsFight(t *testing.T) {
 		}
 		return nil
 	}
+	f.waitOver()
 	n := spawn()
 	if n == nil || n.CurrentEnemy == 0 {
 		t.Fatalf("no hostile spawn fighting: %v", n)

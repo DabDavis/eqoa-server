@@ -95,6 +95,54 @@ func TestTheRaidsCommandsAreRoutedInEverySpelling(t *testing.T) {
 	}
 }
 
+// /target group leader and /target raid leader take the leader, not a name: by the id the
+// asker knows it by in sight, by the roster's stand-in out of it; refused out of a group,
+// and the raid's in a plain group.
+func TestTargetGroupAndRaidLeader(t *testing.T) {
+	c := newChatWorld(t)
+	alice, pa := c.join(1, "Alice", 25000, 16000, 0)
+	bob, pb := c.join(2, "Bob", 25010, 16000, 0)
+	targets := func(s *session.Session, want uint32, lines ...string) {
+		t.Helper()
+		for _, l := range lines {
+			flushQueue(s)
+			c.say(s, l)
+			if got := assists(s); len(got) != 1 || got[0] != want {
+				t.Fatalf("%s: 0x007B %x, want %x", l, got, want)
+			}
+		}
+	}
+	refused := func(s *session.Session, line, want string) {
+		t.Helper()
+		flushQueue(s)
+		c.say(s, line)
+		if got := assists(s); len(got) != 0 {
+			t.Fatalf("%s: targeted %x", line, got)
+		}
+		if got := texts(heard(t, s)); len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: %q, want %q", line, got, want)
+		}
+	}
+	refused(bob, "/target group leader", "You are not in a group.")
+	refused(bob, "/target raid leader", "You are not in a raid.")
+
+	c.group(t, alice, pa, bob, pb)
+	far := 0x7F000000 | uint32(pa.ServerID)
+	targets(bob, far, "/target group leader") // out of sight: the stand-in
+	vs := entity.GetOrCreateVisibility(bob)
+	vs.ChannelEntity[0], vs.ChannelObjectID[0] = pa.ServerID, 0x00500001
+	targets(bob, 0x00500001, "/target group leader", "/tar Group  LEADER", "#target group leader", "/t target group leader")
+	targets(alice, alice.PlayerObjectID(), "/target group leader") // the leader: itself
+	refused(bob, "/target raid leader", "You are not in a raid.")
+
+	c.say(alice, "/raidaoe") // the flag up: a raid
+	targets(bob, 0x00500001, "/target raid leader", "/t tar raid leader", "/target group leader")
+	c.say(alice, "/raidleader Bob") // the lead handed on
+	targets(bob, bob.PlayerObjectID(), "/target raid leader")
+	targets(alice, 0x7F000000|uint32(pb.ServerID), "/target raid leader")
+	refused(bob, "/target raid", entity.NoTargetInRange) // half the words: a name (the control)
+}
+
 // /rsay is the group's chat, a raid's in its orange: a flagged group hears "tells the
 // raid"; a plain group the group's line (the control).
 func TestRsayIsTheRaidsChat(t *testing.T) {

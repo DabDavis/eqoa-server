@@ -31,7 +31,9 @@ import (
 //   - /invite <name>: a group invite by name, GroupInvite's rules (a caller in no group
 //     takes a box of its own first, as for the flag);
 //   - /target <name> (/tar): the nearest player, NPC or creature the client shows within
-//     TargetByNameRange whose name is it or starts with it (TargetNear).
+//     TargetByNameRange whose name is it or starts with it (TargetNear);
+//   - /target group leader, /target raid leader: the leader itself, at any distance, as
+//     a pick from the group window (TargetLeader).
 //
 // The lines are ours, in a PS2's own characters; a refusal is red.
 
@@ -604,6 +606,30 @@ func (w *World) TargetNear(sess *session.Session, name string) (uint32, bool) {
 		}
 	}
 	return best, best != 0
+}
+
+// TargetLeader is /target group leader and, with raid, /target raid leader: the id the
+// sender knows its leader by, the roster's own (idSeenByLocked: a stand-in out of sight),
+// so no range holds it; a leader asking gets itself. A raid is one group with one leader
+// (Members[0]; its groups of four have none), so in a raid both name the same player. Out
+// of a group, or of a raid for raid, it is refused and false.
+func (w *World) TargetLeader(sess *session.Session, raid bool) (uint32, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return 0, false
+	}
+	g, none := w.groups[p.GroupID], "You are not in a group."
+	if raid {
+		g, none = w.raidOfLocked(p), "You are not in a raid."
+	}
+	leader := w.leaderOfLocked(g)
+	if p.GroupID == 0 || leader == nil {
+		w.refuseLocked(sess, none)
+		return 0, false
+	}
+	return w.idSeenByLocked(sess, leader), true
 }
 
 // nameRank is how a name meets what /target typed (lower case): 0 it is the name, 1 the

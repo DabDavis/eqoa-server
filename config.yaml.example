@@ -902,6 +902,11 @@ auth:
   # signed in to, so set it on each server that sends the list.
   # gm_only_allow: [1234]
 
+  # When set, the only accounts (by id) whose GM level counts on this server:
+  # every other account is a player here, whatever its level (a public server
+  # whose accounts are another's, shared_db). Empty: every account's own level.
+  # staff_accounts: [1]
+
   # Accounts created at startup if they do not already exist, with the password
   # hashed. An account that already exists is left untouched, so changing a
   # password here does NOT reset one already in the database.

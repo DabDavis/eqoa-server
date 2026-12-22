@@ -172,6 +172,10 @@ func main() {
 	}
 	log.Printf("New characters start with %d tunar (world.start_tunar)", newRules.Tunar)
 	accountStore := database.NewSQLiteAccountStore(db)
+	accountStore.SetStaffAccounts(cfg.Auth.StaffAccounts)
+	if n := len(cfg.Auth.StaffAccounts); n > 0 {
+		log.Printf("Auth: GM levels count here for %d account(s) alone (auth.staff_accounts %v); every other is a player", n, cfg.Auth.StaffAccounts)
+	}
 	inventoryStore := database.NewInventoryStore(db)
 	spellbookStore := database.NewSpellbookStore(db)
 	// the spell merchants vanilla's minimap colours (handlers/npcroles.go)

@@ -1606,6 +1606,32 @@ type AccountRecord struct {
 // SQLiteAccountStore handles account persistence with SQLite.
 type SQLiteAccountStore struct {
 	db *SQLiteDB
+	// staff, when set (SetStaffAccounts), are the accounts whose GM level
+	// counts here; every other reads as a player's
+	staff map[int]bool
+}
+
+// SetStaffAccounts limits GM levels on this server to ids (auth.staff_accounts),
+// for a server whose accounts and their levels are another's: every other
+// account reads as a player. None: every account keeps its level. Set before
+// serving.
+func (s *SQLiteAccountStore) SetStaffAccounts(ids []int) {
+	s.staff = nil
+	if len(ids) == 0 {
+		return
+	}
+	s.staff = make(map[int]bool, len(ids))
+	for _, id := range ids {
+		s.staff[id] = true
+	}
+}
+
+// level is an account's GM level as this server counts it.
+func (s *SQLiteAccountStore) level(accountID, stored int) int {
+	if s.staff != nil && !s.staff[accountID] {
+		return 0
+	}
+	return stored
 }
 
 // NewSQLiteAccountStore creates a new account store.
@@ -1698,6 +1724,7 @@ func (s *SQLiteAccountStore) getByExactUsername(username string) (*AccountRecord
 	if banReason.Valid {
 		a.BanReason = banReason.String
 	}
+	a.AccessLevel = s.level(a.ID, a.AccessLevel)
 	return &a, nil
 }
 
@@ -1713,7 +1740,7 @@ func (s *SQLiteAccountStore) AccessLevel(accountID int) (int, error) {
 		}
 		return 0, err
 	}
-	return level, nil
+	return s.level(accountID, level), nil
 }
 
 // Username is the account's accountinfo.username (handlers/noclip.go: who may

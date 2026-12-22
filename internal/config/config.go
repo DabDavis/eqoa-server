@@ -1420,6 +1420,13 @@ type AuthConfig struct {
 	// to, so each server that sends it needs the ids.
 	GMOnlyAllow []int `yaml:"gm_only_allow"`
 
+	// StaffAccounts, when set, are the only accounts (by id) whose GM level
+	// counts on this server: every other reads as a player, whatever its
+	// level. For a public server whose accounts, levels and all, are another's
+	// (shared_db), whose testers and GMs have no powers here. Empty: every
+	// account's own level.
+	StaffAccounts []int `yaml:"staff_accounts"`
+
 	// PasswordURL is the account pages' password page as players reach it
 	// ("example.com/eqoa/password"), named by the line the
 	// world says to an account whose password is a temporary one a GM set

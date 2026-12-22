@@ -99,7 +99,7 @@ func (w *World) openHoptorLocked(h *NPC) {
 			World: h.World, Instance: h.Instance, ModelID: gukFroglokKnight, Size: h.Size, Race: h.Race,
 			Level: level, Class: shadowKnightClass, HP: hp, MaxHP: hp, PrimaryWeapon: virtueSword,
 			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z, Facing: h.Facing, SpawnFacing: h.Facing,
-			tmpl: h.tmpl, add: &addTie{by: h, fight: h.tfight, pct: 50, level: level, class: shadowKnightClass}}
+			tmpl: h.tmpl, add: &addTie{by: h, fight: h.tfight, pct: 150, level: level, class: shadowKnightClass}}
 		w.putNPCLocked(g)
 		w.SpatialIndex.Insert(g.ServerID, x, z)
 		f.guards[i] = g.ServerID

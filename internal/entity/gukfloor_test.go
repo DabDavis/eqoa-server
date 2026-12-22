@@ -35,7 +35,7 @@ func TestShutakiFloorMarksOffByDefault(t *testing.T) {
 			t.Fatalf("a floor marker %q spawned with the markers off", n.Name)
 		}
 	}
-	w.spellHitLocked(r.ps[0], r.ss[0], b, 10000, numberProc)
+	w.stepShutakiLocked(in, f.next)
 	if !b.shutakiMist {
 		t.Fatal("the mist did not come with the markers off")
 	}
@@ -72,7 +72,7 @@ func TestShutakiFloorSignals(t *testing.T) {
 	check(false)
 	for range 3 {
 		prev := f.floors
-		w.spellHitLocked(r.ps[0], r.ss[0], b, 10000, numberProc)
+		w.stepShutakiLocked(in, f.next)
 		check(true)
 		for _, id := range prev {
 			if w.NPCs[id] != nil {

@@ -226,6 +226,37 @@ func (w *World) mercCalledForLocked(ms *mercState, mates []*Player, npc *NPC) bo
 	return false
 }
 
+// mercCallMaps is the calls of the merc's owner and of its group mates, those
+// who have any; mercNoCall reports id on none of them, nor under a mate's
+// auto-attack: mercCalledForLocked says no of it, and lets go of no call that
+// is over. It is asked of every creature round the merc, before the tests that
+// cost more.
+func (w *World) mercCallMaps(ms *mercState, mates []*Player) (calls []map[EntityID]bool) {
+	if c := w.mercCalls[ms.owner.ServerID]; len(c) > 0 {
+		calls = append(calls, c)
+	}
+	for _, p := range mates {
+		if c := w.mercCalls[p.ServerID]; len(c) > 0 {
+			calls = append(calls, c)
+		}
+	}
+	return calls
+}
+
+func mercNoCall(calls []map[EntityID]bool, mates []*Player, id EntityID) bool {
+	for _, c := range calls {
+		if c[id] {
+			return false
+		}
+	}
+	for _, p := range mates {
+		if p.AttackTarget == id {
+			return false
+		}
+	}
+	return true
+}
+
 // mercHealTeamLocked is whom the merc's heals and power gifts reach: its own
 // team, and for an aggressive merc its group mates (mercGroupMatesLocked) and
 // their mercs. Must be called with the lock held.

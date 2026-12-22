@@ -1,15 +1,19 @@
 package entity
 
 import (
+	"maps"
 	"math/rand"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/database"
 )
 
 // What a merc's turn asks every tick, made cheaper on 2026-12-22 (each line
 // read once for all it is weighed against, the spell's own effect looked for
-// first): held here to the answers of the code before.
+// first, the creatures nobody calls it to passed over first, who is near asked
+// once): held here to the answers of the code before.
 
 // familyBefore is two lines' stats as weighed against each other, false for
 // lines not of one family.
@@ -252,4 +256,361 @@ func TestTheLinesAreWeighedAsBefore(t *testing.T) {
 		}
 	}
 	t.Log(count)
+}
+
+// chooseTargetBefore is mercChooseTargetLocked as it was.
+func (w *World) chooseTargetBefore(ms *mercState) {
+	owner, m := ms.owner, ms.npc
+	if w.duelEngagedLocked(owner.ServerID) {
+		if ms.target != 0 || ms.ordered != 0 {
+			ms.target, ms.ordered = 0, 0
+			m.endRound()
+		}
+		return
+	}
+	valid := func(id EntityID) *NPC {
+		t := w.NPCs[id]
+		if t == nil || !mercMayFight(m, t) || !w.mercGuardsLocked(ms, t.X, t.Z, petLeash) || w.walledOffLocked(owner, m, t) {
+			return nil
+		}
+		return t
+	}
+	if ms.ordered != 0 {
+		if valid(ms.ordered) != nil {
+			ms.target = ms.ordered
+			return
+		}
+		ms.ordered = 0
+	}
+	if ms.target != 0 && (valid(ms.target) == nil || w.mercLeftBehindLocked(ms, ms.target)) {
+		ms.target = 0
+		m.endRound()
+	}
+	if ms.stance == MercPassive {
+		if ms.target != 0 {
+			ms.target = 0
+			m.endRound()
+		}
+		return
+	}
+	if owner.Attacking() {
+		if t := valid(owner.AttackTarget); t != nil && w.attackEngagedLocked(owner, t) {
+			w.mercCallLocked(owner, t)
+			ms.target = t.ServerID
+			return
+		}
+	}
+	if ms.target != 0 {
+		return
+	}
+	if t := w.mercPetFightLocked(ms); t != nil && valid(t.ServerID) != nil {
+		ms.target = t.ServerID
+		return
+	}
+	var best *NPC
+	var bestD float32
+	mates := w.mercGroupMatesLocked(ms)
+	for _, id := range w.aroundBefore(ms, petAssist) {
+		npc := w.NPCs[id]
+		if npc == nil || !mercMayFight(m, npc) || w.walledOffLocked(owner, m, npc) {
+			continue
+		}
+		if npc.CurrentEnemy != m.ServerID && !w.mercCalledForLocked(ms, mates, npc) {
+			continue
+		}
+		if d := distXZ(m.X, m.Z, npc.X, npc.Z); best == nil || d < bestD {
+			best, bestD = npc, d
+		}
+	}
+	if best != nil {
+		ms.target = best.ServerID
+	}
+}
+
+// petChoosesBefore is mercPetChooseTargetLocked as it was.
+func (w *World) petChoosesBefore(ms *mercState, ps *petState) {
+	pet, m, owner := ps.npc, ms.npc, ms.owner
+	if !pet.petFights() {
+		if ps.target != 0 {
+			ps.target = 0
+			pet.endRound()
+		}
+		return
+	}
+	valid := func(id EntityID) *NPC {
+		t := w.NPCs[id]
+		if id == 0 || t == nil || !mercMayFight(pet, t) || !w.mercGuardsLocked(ms, t.X, t.Z, petLeash) || w.walledOffLocked(owner, pet, t) {
+			return nil
+		}
+		return t
+	}
+	set := func(t *NPC) {
+		id := EntityID(0)
+		if t != nil {
+			id = t.ServerID
+		}
+		if ps.target != id {
+			ps.target = id
+			pet.endRound()
+		}
+	}
+	if ms.stance == MercPassive {
+		set(valid(ms.target))
+		return
+	}
+	if owner.Attacking() || ms.petCall != 0 && ms.petCall == owner.AttackTarget {
+		if t := valid(owner.AttackTarget); t != nil {
+			set(t)
+			return
+		}
+	}
+	if t := valid(ms.target); t != nil {
+		set(t)
+		return
+	}
+	mates := w.mercGroupMatesLocked(ms)
+	mine := func(npc *NPC) bool {
+		return npc.CurrentEnemy == pet.ServerID || npc.CurrentEnemy == m.ServerID || w.mercCalledForLocked(ms, mates, npc) ||
+			ms.stance == MercAggressive && mercPetDefends(owner, mates, npc)
+	}
+	if t := valid(ps.target); t != nil && mine(t) {
+		return
+	}
+	var best *NPC
+	var bestD float32
+	for _, id := range w.aroundBefore(ms, petAssist) {
+		npc := valid(id)
+		if npc == nil || !mine(npc) {
+			continue
+		}
+		if d := distXZ(pet.X, pet.Z, npc.X, npc.Z); best == nil || d < bestD {
+			best, bestD = npc, d
+		}
+	}
+	set(best)
+}
+
+// aroundBefore is mercAroundLocked with every query put to the index.
+func (w *World) aroundBefore(ms *mercState, r float32) []EntityID {
+	o, c := ms.owner, ms.camp
+	ids := w.SpatialIndex.QueryRadius(o.X, o.Z, r)
+	if !w.mercCampHoldsLocked(ms) || ms.npc.World != c.World || (c.X == o.X && c.Z == o.Z) {
+		return ids
+	}
+	for _, id := range w.SpatialIndex.QueryRadius(c.X, c.Z, r) {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// leavingOf is the far sides the walls remember (questWallState.leaving), and
+// setLeaving puts them back.
+func (w *World) leavingOf() map[wallKey]bool {
+	out := map[wallKey]bool{}
+	w.qwalls.leaving.Range(func(k, _ any) bool { out[k.(wallKey)] = true; return true })
+	return out
+}
+
+func (w *World) setLeaving(keys map[wallKey]bool) {
+	w.qwalls.leaving.Clear()
+	for k := range keys {
+		w.qwalls.leaving.Store(k, true)
+	}
+}
+
+// A merc and its pet take on what they did, whoever fights, calls or stands
+// behind a wall; the same calls are let go of, and the walls remember the same
+// of who walks out of their far sides.
+func TestMercsTakeOnWhatTheyDidBefore(t *testing.T) {
+	r := newMercRig(t)
+	ms := mercWithPet(t, r, MercAggressive)
+	w, ps := r.w, ms.pet
+	_, bea := r.player("Bea", 0, 0)
+	_, cal := r.player("Cal", 0, 0)
+	r.group(bea)
+	var foes []*NPC
+	for i := range 24 {
+		foes = append(foes, r.creature("a crab", 28+i%4, float32(i)))
+	}
+	// a wall in the way, and two that remember: one whose far side the owner
+	// walks out of, one Bea opens for him
+	ox, oz, bx, bz := r.p.X, r.p.Z, bea.X, bea.Z
+	for id, at := range map[EntityID][2]float32{900: {ox + 12, oz}, 901: {ox - 20, oz + 20}, 902: {ox + 20, oz + 20}} {
+		putWall(w, id, 0, at[0], r.p.Y, at[1])
+	}
+	all := map[EntityID]database.QuestWall{900: {NPCID: 900, QuestID: 1, Step: 7},
+		901: {NPCID: 901, Item: 42, Inner: []database.WallBox{{X0: ox - 6, Y0: -1e4, Z0: oz - 40, X1: ox + 6, Y1: 1e4, Z1: oz - 4}}},
+		902: {NPCID: 902, QuestID: 1, Step: 7, GroupOpens: true}}
+	w.SetQuestState(bea.CharServerID, map[EntityID]bool{902: true}, nil)
+	places := [][2]float32{{ox, oz}, {ox, oz - 10}, {ox - 20, oz + 20}, {ox + 20, oz + 20}, {ox + 4, oz + 6}}
+	rnd := rand.New(rand.NewSource(1222))
+	fighters := []EntityID{0, 0, 0, 0, 0, r.p.ServerID, ms.npc.ServerID, ps.npc.ServerID, bea.ServerID, cal.ServerID}
+	pick := func() EntityID { return foes[rnd.Intn(len(foes))].ServerID }
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	took, petTook, letGo, walled := 0, 0, 0, 0
+	remembered := map[EntityID]int{}
+	for round := range 6000 {
+		for _, n := range foes {
+			x, z := r.p.X+rnd.Float32()*120-60, r.p.Z+rnd.Float32()*20-10
+			w.SpatialIndex.Update(n.ServerID, n.X, n.Z, x, z)
+			n.X, n.Z = x, z
+			n.CurrentEnemy, n.Dead = 0, rnd.Intn(12) == 0
+			if rnd.Intn(6) == 0 {
+				n.CurrentEnemy = fighters[rnd.Intn(len(fighters))]
+			}
+			n.Threats, n.chase.returning = nil, rnd.Intn(20) == 0
+			if rnd.Intn(3) == 0 {
+				n.Threats = map[EntityID]int64{r.p.ServerID: 5}
+			}
+		}
+		w.mercCalls = map[EntityID]map[EntityID]bool{}
+		for _, p := range []*Player{r.p, bea, cal} {
+			for range rnd.Intn(3) {
+				if w.mercCalls[p.ServerID] == nil {
+					w.mercCalls[p.ServerID] = map[EntityID]bool{}
+				}
+				w.mercCalls[p.ServerID][pick()] = true
+			}
+			p.AttackTarget, p.AutoAttack = 0, rnd.Intn(2) == 0
+			if rnd.Intn(3) == 0 {
+				p.AttackTarget = pick()
+			}
+		}
+		ms.stance = []MercStance{MercPassive, MercAssist, MercAggressive, MercAggressive}[rnd.Intn(4)]
+		ms.camp = nil
+		if rnd.Intn(3) == 0 {
+			ms.camp = &mercCamp{World: r.p.World, X: r.p.X + 25, Y: r.p.Y, Z: r.p.Z}
+		}
+		ms.target, ms.ordered, ms.petCall, ps.target = 0, 0, 0, 0
+		for _, id := range []*EntityID{&ms.target, &ms.ordered, &ms.petCall, &ps.target} {
+			if rnd.Intn(8) == 0 {
+				*id = pick()
+			}
+		}
+		calls := map[EntityID]map[EntityID]bool{}
+		for id, c := range w.mercCalls {
+			calls[id] = maps.Clone(c)
+		}
+		target, ordered, petTarget := ms.target, ms.ordered, ps.target
+		at := places[rnd.Intn(len(places))]
+		w.SpatialIndex.Update(r.p.ServerID, r.p.X, r.p.Z, at[0], at[1])
+		r.p.X, r.p.Z = at[0], at[1]
+		bea.X, bea.Z = bx, bz
+		if rnd.Intn(2) == 0 {
+			bea.X += 500 // out of reach of who she opens it for
+		}
+		// all the walls one round in four; else one, so that none is asked or
+		// not by a map's order (once one stands between, no more are)
+		w.qwalls.walls = all
+		if id := EntityID(900 + rnd.Intn(4)); id <= 902 {
+			w.qwalls.walls = map[EntityID]database.QuestWall{id: all[id]}
+		}
+		leaving := w.leavingOf()
+
+		w.chooseTargetBefore(ms)
+		wantT, wantO := ms.target, ms.ordered
+		w.petChoosesBefore(ms, ps)
+		wantP, wantCalls, wantLeaving := ps.target, w.mercCalls, w.leavingOf()
+		w.setLeaving(leaving)
+
+		had := 0
+		for _, c := range calls {
+			had += len(c)
+		}
+		ms.target, ms.ordered, ps.target, w.mercCalls = target, ordered, petTarget, calls
+		w.mercChooseTargetLocked(ms)
+		if ms.target != wantT || ms.ordered != wantO {
+			t.Fatalf("round %d: the merc takes on %d (ordered %d), before %d (%d)", round, ms.target, ms.ordered, wantT, wantO)
+		}
+		w.mercPetChooseTargetLocked(ms, ps)
+		if ps.target != wantP {
+			t.Fatalf("round %d: its pet takes on %d, before %d", round, ps.target, wantP)
+		}
+		if !maps.EqualFunc(w.mercCalls, wantCalls, maps.Equal[map[EntityID]bool, map[EntityID]bool]) {
+			t.Fatalf("round %d: the calls left are %v, before %v", round, w.mercCalls, wantCalls)
+		}
+		if got := w.leavingOf(); len(w.qwalls.walls) == 1 {
+			if !maps.Equal(got, wantLeaving) {
+				t.Fatalf("round %d: the walls remember %v, before %v (%v at its start)", round, got, wantLeaving, leaving)
+			}
+			for id := range w.qwalls.walls {
+				if k := (wallKey{r.p.CharServerID, id}); got[k] != leaving[k] {
+					remembered[id]++
+				}
+			}
+		}
+		for _, c := range w.mercCalls {
+			had -= len(c)
+		}
+		if had > 0 {
+			letGo++
+		}
+		if target == 0 && ms.target != 0 {
+			took++
+		}
+		if petTarget == 0 && ps.target != 0 {
+			petTook++
+		}
+		for _, n := range foes {
+			if w.walledOffLocked(r.p, ms.npc, n) {
+				walled++
+			}
+		}
+	}
+	t.Logf("%d fights taken on, %d by the pet, %d rounds that let go of a call, %d creatures behind a wall, what a wall remembers changed %v",
+		took, petTook, letGo, walled, remembered)
+	if took < 500 || petTook < 500 || letGo < 300 || walled < 1000 || remembered[901] < 200 || remembered[902] < 200 {
+		t.Error("too plain a test")
+	}
+}
+
+// Who is near is the index's own answer whatever moved between, and one
+// asker's list is not written over by the next question.
+func TestNearbyIsTheIndexsAnswer(t *testing.T) {
+	w := NewWorld()
+	rnd := rand.New(rand.NewSource(5))
+	at := map[EntityID][2]float32{}
+	again := 0
+	place := func() (x, z float32) { return 1000 + rnd.Float32()*400, 1000 + rnd.Float32()*400 }
+	var last, was []EntityID
+	x, z, reach := float32(1200), float32(1200), float32(80)
+	for i := range 40000 {
+		id := EntityID(1 + rnd.Intn(300))
+		p, in := at[id]
+		switch k := rnd.Intn(20); {
+		case k == 0 && !in:
+			nx, nz := place()
+			w.SpatialIndex.Insert(id, nx, nz)
+			at[id] = [2]float32{nx, nz}
+		case k == 1 && in:
+			w.SpatialIndex.Remove(id, p[0], p[1])
+			delete(at, id)
+		case k <= 3 && in:
+			nx, nz := place()
+			w.SpatialIndex.Update(id, p[0], p[1], nx, nz)
+			at[id] = [2]float32{nx, nz}
+		case k == 4:
+			x, z = place()
+		case k == 5:
+			reach = float32(20 + rnd.Intn(100))
+		}
+		changes := w.nearLast.changes
+		got := w.nearbyLocked(x, z, reach)
+		if want := w.SpatialIndex.QueryRadius(x, z, reach); !slices.Equal(got, want) {
+			t.Fatalf("question %d: %v near, the index says %v", i, got, want)
+		}
+		if w.nearLast.changes == changes {
+			again++
+		}
+		if !slices.Equal(last, was) {
+			t.Fatalf("question %d wrote over the answer to the one before", i)
+		}
+		last, was = got, slices.Clone(got)
+	}
+	if again < 1000 {
+		t.Errorf("only %d questions asked with nothing moved", again)
+	}
 }

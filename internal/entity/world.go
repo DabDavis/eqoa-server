@@ -457,6 +457,8 @@ type World struct {
 
 	// The NPCs by their names and by where they spawn (npcfind.go)
 	find npcFind
+	// Who was near the last place asked of (quadtree.go's nearbyLocked)
+	nearLast nearMemo
 	// How long the tick's systems take (ticktime.go)
 	ticks tickTimer
 	// The operator's damage formulas, combat.formula_file (dmgformula.go)

@@ -681,7 +681,7 @@ func main() {
 		log.Printf("Items: %d Ascended records made their bases again (a base changed)", ascendedSynced)
 	}
 	if cfg.World.AscendedCrafting {
-		if !strings.EqualFold(strings.TrimSpace(cfg.GM.ShardID), "heirloom") {
+		if !strings.EqualFold(cfg.GM.ShardKind(), "heirloom") {
 			log.Print("Ascended crafting: requires gm.shard_id=heirloom")
 		} else if ascendedSyncErr != nil {
 			log.Print("Ascended crafting: disabled because the item sync failed")
@@ -756,7 +756,7 @@ func main() {
 	}
 	handlers.RegisterDefaultHandlers(handlerRegistry, charStore, accountStore, sessionMgr, cfg.Server.ServerIP, gameWorld, inventoryStore, spellbookStore)
 	if qe := handlers.Quests(); qe != nil && cfg.World.FroglokRefugeeDialogue {
-		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardID); err != nil {
+		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardKind()); err != nil {
 			log.Printf("Quests: Froglok refugee dialogue disabled: %v", err)
 		}
 	}
@@ -795,7 +795,7 @@ func main() {
 	if cfg.World.PvP {
 		log.Printf("PvP: players may flag themselves (world.pvp)")
 	}
-	entity.SetWornShieldShard(cfg.GM.ShardID) // entity/wornshield.go: the Live shard's own items
+	entity.SetWornShieldShard(cfg.GM.ShardKind()) // entity/wornshield.go: the Live shard's own items
 
 	entity.SetCapes(cfg.World.Capes) // entity/capes.go
 	if cfg.World.Capes {
@@ -1560,7 +1560,7 @@ func main() {
 	handlers.SetupHomes(gameWorld, cfg.World.Homes, db)
 	// the instanced raid dungeons in a world of the server's own (world.dungeons; handlers/dungeons.go), after the
 	// NPCs are loaded (their rows there are the dungeons' templates) and before the kept sessions
-	gameWorld.ConfigureGukWard(cfg.GM.ShardID)
+	gameWorld.ConfigureGukWard(cfg.GM.ShardKind())
 	handlers.SetupDungeons(gameWorld, cfg.World.Dungeons, db)
 	handlers.SetupDuelArena(gameWorld)
 

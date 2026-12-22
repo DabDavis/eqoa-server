@@ -529,6 +529,17 @@ list, the accounts and the collision.
   `auth.shared_refresh` and at each sign-in. A pull that would remove more than a tenth of the accounts is refused.
 - **A shard signs in by the token alone** (`CheckUDPPassword` on the password the UDP token carries; no tickets).
 - **A shard's panel** refuses account changes (`AccountsShared`) and transfers (`NoTransfers`).
+- **A GM-only shard** (`auth.gm_only`, `handlers/gmonly.go`): every other account is refused at sign-in, creation and
+  world entry by its level in the accounts as they stand here (the mirror); one that stops being a GM is put out within
+  10 s. `gm_only` on its `shards` entry only keeps it off other accounts' list.
+- **A third shard** has its own `gm.shard_id` ("progression"): the main panel's `gm.other_shards` reaches it, and chat,
+  mail and the Board of Memories join only the ids `shardchat.FromConfig` knows. `gm.shard_like: live` gives it Live's own
+  rules of code (worn shields); chat and mail never read it.
+- **Content packs** (`internal/content`, its doc lists every gate; tables `contentpacks`, `contentlocks`): what a shard
+  keeps closed. Nothing is locked on a shard with no rows. Changed live by the panel (`set_content_pack`,
+  `set_content_lock`, a revert) and `#content`; `#contentlock off` sets the locks aside for one of a GM's characters until
+  the next start. Rows written by SQL count after `#content reload` or a start. At a locked level cap experience goes to the
+  masteries as at 60. A new way to give an item, a spell or a trip must go through a gate, or ask `content.LockedFor`.
 - **Memory**: `cmd/groundmap <ground folder>` writes `<file>.map` beside each ground and walls file, mapped
   read-only and shared in the page cache by every process (valid while its source's CRC-32C matches);
   `server.gc_percent` and `server.no_huge_pages` trim the rest.

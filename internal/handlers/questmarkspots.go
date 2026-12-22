@@ -22,8 +22,9 @@ import (
 //     creatures (the step's Target and Also) where they stand, else their
 //     nearest CAMPS, never one stray: the spawns of every name the step counts
 //     within huntCampLink of one another are a camp, and a camp of fewer than
-//     huntCampFew (or the world's biggest, if smaller) counts only where the
-//     world has no bigger one. A mark is at a camp's spawn nearest its middle
+//     huntCampFew (or the world's biggest, if smaller) counts only where no
+//     bigger one stands within huntCampFar of it (Freeport's lone orc pawns,
+//     the only camp of three 11,000 off). A mark is at a camp's spawn nearest its middle
 //     (a real creature's place). None in the player's world: the biggest
 //     elsewhere. A pinned spawn is marked besides;
 //   - a reach step: its place.
@@ -40,15 +41,21 @@ const huntCampLink = 120
 // huntCampFew is the size of camp a lone spawn or a pair is passed over for.
 const huntCampFew = 3
 
+// huntCampFar is how near a camp of huntCampFew must stand to a lone spawn or a
+// pair for it to be passed over. With none that near they are what there is to
+// hunt there, not strays of a camp: they count.
+const huntCampFar = 3000
+
 // huntPlaceReach is how near a hunt step's own place (queststeps x, z) a camp
 // must stand to be marked for it.
 const huntPlaceReach = 1500
 
-// huntCamp is a camp of a name's spawns: the spawn nearest its middle, and how
-// many it has.
+// huntCamp is a camp of a name's spawns: the spawn nearest its middle, how
+// many it has, and whether it counts for a mark (countCamps).
 type huntCamp struct {
-	at entity.NPCSpot
-	n  int
+	at     entity.NPCSpot
+	n      int
+	counts bool
 }
 
 // campsOf is a name's spawns as camps (spawn-only originals with the rest),
@@ -121,7 +128,36 @@ func campsOf(spots []entity.NPCSpot) []huntCamp {
 		}
 		return out[i].at.ID < out[j].at.ID
 	})
+	countCamps(out)
 	return out
+}
+
+// countCamps says which camps count for a mark: those of huntCampFew (or as
+// big as their world's biggest, if smaller), and the smaller ones with none of
+// those within huntCampFar. By the camps' own places, never the player's, so a
+// mark does not come and go as the player walks. camps are biggest first.
+func countCamps(camps []huntCamp) {
+	few := map[uint8]int{} // the size that counts anywhere, by world
+	proper := map[uint8][]entity.NPCSpot{}
+	for i := range camps {
+		c := &camps[i]
+		w := c.at.World
+		if _, ok := few[w]; !ok {
+			few[w] = min(huntCampFew, c.n)
+		}
+		if c.n >= few[w] {
+			c.counts = true
+			proper[w] = append(proper[w], c.at)
+			continue
+		}
+		c.counts = true
+		for _, p := range proper[w] {
+			if math.Hypot(float64(p.X-c.at.X), float64(p.Z-c.at.Z)) <= huntCampFar {
+				c.counts = false
+				break
+			}
+		}
+	}
 }
 
 // spotDist is a spot's distance from (x, z) in world, -1 in another.
@@ -241,8 +277,7 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 			names = names[1:]
 		}
 		// the step's creatures of every name it counts are one kind: their
-		// camps, the nearest that count in the player's world (at least
-		// huntCampFew, or its biggest where none is that big)
+		// camps, the nearest that count in the player's world (countCamps)
 		camps := q.campsLocked(spots, names)
 		if len(camps) == 0 {
 			break
@@ -264,15 +299,9 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 				break
 			}
 		}
-		big := 0
-		for _, c := range camps {
-			if c.at.World == world && c.n > big {
-				big = c.n
-			}
-		}
 		var near []entity.NPCSpot
 		for _, c := range camps {
-			if c.at.World == world && c.n >= min(huntCampFew, big) {
+			if c.at.World == world && c.counts {
 				near = append(near, c.at)
 			}
 		}

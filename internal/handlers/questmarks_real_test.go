@@ -29,7 +29,8 @@ import (
 //   - off: a mark more than markOffBy from every real target of its world (a spawn-only original
 //     where one stands, a namesake in another world, a pinned row gone);
 //   - stray: a hunt's mark on a spawn with fewer of the step's creatures within huntCampLink than
-//     min(huntCampFew, the world's biggest camp of them) while a bigger camp stands in its world;
+//     min(huntCampFew, the world's biggest camp of them) while a camp of that size stands within
+//     huntCampFar of it;
 //   - no way: the step's targets are all in another world than the player's and no mark in the
 //     player's world says how to get there;
 //   - none: no mark though the step has a real target;
@@ -199,7 +200,8 @@ func TestRealQuestMarks(t *testing.T) {
 			}
 			if database.Hunts(st.Kind) && st.NPCID == 0 {
 				// the camp the mark is in (the step's creatures linked within
-				// huntCampLink of one another) against the biggest of its world
+				// huntCampLink of one another) against the biggest of its world, where one
+				// of the size that counts is near
 				var mine []entity.NPCSpot
 				for i, r := range rs {
 					if r.world == m.World {
@@ -213,7 +215,13 @@ func TestRealQuestMarks(t *testing.T) {
 				for _, c := range campsOfWith(mine, m) {
 					here = c
 				}
-				if here < min(huntCampFew, big) {
+				near := false // a camp that size close enough to be the one to mark
+				for _, c := range campsOf(mine) {
+					if c.n >= min(huntCampFew, big) && math.Hypot(float64(c.at.X-m.X), float64(c.at.Z-m.Z)) <= huntCampFar {
+						near = true
+					}
+				}
+				if here < min(huntCampFew, big) && near {
 					stray = fmt.Sprintf("w%d (%.0f, %.0f): %d of them there, %d at the biggest camp", m.World, m.X, m.Z, here, big)
 				}
 			}

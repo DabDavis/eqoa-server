@@ -606,7 +606,8 @@ world:
   # lava_pct_max_hp percent of its most hit points plus lava_damage (at least
   # 1) at once and every lava_interval (unset or 0: 3s) it stays;
   # lava_fire_resist lets its fire resistance take its share. Both amounts
-  # unset or 0: lava burns no one (the default). The dead and GMs never burn.
+  # unset or 0: lava burns no one (the default). The dead never burn, nor a GM
+  # but in #testmode.
   # lava_pct_max_hp: 0
   # lava_damage: 0
   # lava_interval: 3s

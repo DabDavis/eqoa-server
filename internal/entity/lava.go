@@ -21,7 +21,8 @@ import (
 // and/or a flat figure, every Every; with neither, none (the default: off). Optionally its
 // fire resistance takes its share as a fire spell's would (resolvePlayerElemental, the
 // server's resist model, FR). Not burnt: the dead and those waiting to respawn, a GM (the
-// account's at its login), a GM flying (#fly), a session loading a world. No levitation
+// account's at its login) unless in #testmode, which takes every hit in full and holds the
+// death off, a GM flying (#fly), a session loading a world. No levitation
 // exists on this server (no spell gives one); a player over the lava, not in it, is not
 // burnt. A burn says its figure in red with the number on the player (as a hazard's,
 // hazards.go), and a death of it is a death as a drowning's.
@@ -158,7 +159,7 @@ func (w *World) lavaStepLocked(p *Player, now time.Time) {
 	if fighter && !rule.On() {
 		rule = LavaRule{PctMaxHP: 5, Every: lavaEveryDefault}
 	}
-	if !rule.On() || p.HP <= 0 || p.respawnPending() || p.justRose(now) || (!fighter && (p.GM || p.flyingNow(now))) {
+	if !rule.On() || p.HP <= 0 || p.respawnPending() || p.justRose(now) || (!fighter && ((p.GM && !p.GMTestMode) || p.flyingNow(now))) {
 		p.lavaNext = time.Time{}
 		return
 	}

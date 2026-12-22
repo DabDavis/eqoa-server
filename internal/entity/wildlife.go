@@ -202,4 +202,5 @@ func (w *World) forgetWildlifeLocked() {
 	w.wildMu.Lock()
 	w.wildCache = nil
 	w.wildMu.Unlock()
+	w.moveGen++ // and what each NPC kept of them (movement.go's moveKindLocked)
 }

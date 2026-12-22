@@ -204,6 +204,7 @@ type World struct {
 	ground       Ground // where creatures stand (groundnpc.go); nil: their own heights
 	groundGen    uint32 // raised at each SetGround and SetEnv: what a creature's spots were found on (roam.go)
 	playerModels map[uint32]bool
+	moveGen      uint64         // raised at each set of the tables an NPC's moveKind is read of (movement.go)
 	modelSex     map[uint32]int // a players' race body's sex (charactermodel): 0 male, 1 female
 	modelRace    map[uint32]int // and its race: the voice its NPC speaks in (dialog.go)
 	townRaces    townRaceCache  // each town's own races, its speakers' (dialog.go)

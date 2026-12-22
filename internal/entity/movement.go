@@ -138,6 +138,7 @@ func (w *World) SetMoveRules(rules map[string]database.NPCMoveRule) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.moveRules = rules
+	w.moveGen++ // each NPC's own answer read again (moveKindLocked)
 }
 
 // LoadMoveRules reads table npcmove into the world: at the start and after a
@@ -159,6 +160,7 @@ func (w *World) SetRowWander(rows map[EntityID]float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.rowWander = rows
+	w.moveGen++
 }
 
 // LoadRowWander reads table npcwander into the world (at the start). It
@@ -328,68 +330,139 @@ func MoveWhyText(why moveWhy, word string) string {
 // file's comment and roam.go's); word is the name's animal noun, if any. Must
 // be called with the lock held (a read lock will do).
 func (w *World) movementLocked(npc *NPC) (wanders bool, why moveWhy, word string) {
+	if why, stands := w.standsLocked(npc); stands {
+		return false, why, ""
+	}
+	if wanders, why, word = w.moveByRuleLocked(npc); !wanders {
+		return false, why, word
+	}
+	if w.offItsGroundLocked(npc) {
+		return false, whyOffGround, word
+	}
+	return true, why, word
+}
+
+// standsLocked is what keeps an NPC from wandering whatever its row and its
+// name say: what it is now, a path, a camp, an owner. Must be called with the
+// lock held (a read lock will do).
+func (w *World) standsLocked(npc *NPC) (why moveWhy, stands bool) {
 	switch {
 	case npc.SpawnOnly, npc.contentHeld:
-		return false, whySpawnOnly, "" // spawnonly.go
+		return whySpawnOnly, true // spawnonly.go
 	case npc.offHours:
-		return false, whyOffHours, "" // npctime.go
+		return whyOffHours, true // npctime.go
 	case npc.Dead:
-		return false, whyDead, ""
+		return whyDead, true
 	case npc.Owner != 0:
-		return false, whyPet, ""
+		return whyPet, true
 	case npc.Dummy != NotDummy:
-		return false, whyDummy, ""
+		return whyDummy, true
 	case npc.siege != nil:
-		return false, whySiege, ""
+		return whySiege, true
 	case w.pathedLocked(npc.ServerID):
-		return false, whyPath, ""
+		return whyPath, true
 	case w.campSpawnLocked(npc.ServerID):
 		// a camp's static spawn, by its row (campspawn.go): ahead of every
 		// rule by name, as a path is
-		return false, whyCampSpawn, ""
+		return whyCampSpawn, true
 	case w.companionOf[npc.ServerID] != 0 && companionFighter(npc):
 		// a creature's own pet (companion.go): it does not wander of itself,
 		// it walks beside its owner (companionsFollowLocked)
-		return false, whyCompanion, ""
+		return whyCompanion, true
 	case npc.ModelID == 0:
-		return false, whyNoBody, ""
+		return whyNoBody, true
 	case npc.NPCType&0x80 != 0:
-		return false, whyTalkedTo, ""
+		return whyTalkedTo, true
 	case npc.RoamRadius <= 0:
-		return false, whyNoRadius, ""
+		return whyNoRadius, true
 	}
+	return 0, false
+}
+
+// moveByRuleLocked is whether an NPC wanders by its row, its name and its
+// body (npcwander, npcmove, the players' bodies, its kind), and why. Must be
+// called with the lock held (a read lock will do).
+func (w *World) moveByRuleLocked(npc *NPC) (wanders bool, why moveWhy, word string) {
 	if r, own := w.rowWander[npc.ServerID]; own && r < 0 {
 		// its row's own "it does not roam" (a negative radius: the GM
 		// a GM's petitions 2088-2089, Croc Island's crocodiles in the
 		// hut), ahead of its name's and its kind
 		return false, whyRowOwnStands, ""
 	} else if own {
-		why = whyRowOwnWanders // its row's rule, ahead of its name's and its kind (npcwander)
-	} else if r, ok := w.moveRuleLocked(npc); ok && !r.ByKind {
+		return true, whyRowOwnWanders, "" // its row's rule, ahead of its name's and its kind (npcwander)
+	}
+	if r, ok := w.moveRuleLocked(npc); ok && !r.ByKind {
 		if !r.Roam {
 			return false, whyRowStands, ""
 		}
-		why = whyRowWanders
-	} else if w.playerModels[uint32(npc.ModelID)] {
+		return true, whyRowWanders, ""
+	}
+	if w.playerModels[uint32(npc.ModelID)] {
 		return false, whyTownsfolk, ""
-	} else {
-		var wild bool
-		word, wild = w.wildlifeLocked(npc)
-		switch {
-		case wild:
-			why = whyWildlife
-		case word != "":
-			return false, whyUndead, word
-		default:
-			return false, whyNotWildlife, ""
+	}
+	word, wild := w.wildlifeLocked(npc)
+	switch {
+	case wild:
+		return true, whyWildlife, word
+	case word != "":
+		return false, whyUndead, word
+	}
+	return false, whyNotWildlife, ""
+}
+
+// offItsGroundLocked reports a creature spawned off the ground; or high on a
+// placed floor (a tower's), which was off it before the ground knew placed
+// floors (groundnpc.go). Must be called with the lock held.
+func (w *World) offItsGroundLocked(npc *NPC) bool {
+	return w.ground != nil && ((!w.spawnOnGroundLocked(npc) && !w.spawnInWaterLocked(npc)) || npc.spawnDeck)
+}
+
+// moveKind is what the tables say of an NPC's walk by its row, its name and
+// its body, kept on it (moveKindLocked).
+type moveKind struct {
+	gen     uint64 // World.moveGen it was read at, one up (0: never read)
+	id      EntityID
+	name    string
+	model   int64
+	wanders bool    // moveByRuleLocked's
+	speed   float32 // walkSpeedLocked's
+}
+
+// moveKindLocked is npc's moveKind, read of the tables again only when one of
+// them was set since or its row, its name or its body is another: the wander
+// asks it of every creature walking near a player every tick. Must be called
+// with the lock held to write, or by the split wander's worker whose turn npc
+// is (roam.go).
+func (w *World) moveKindLocked(npc *NPC) *moveKind {
+	k := &npc.moveKind
+	if gen := w.moveGen + 1; k.gen != gen || k.id != npc.ServerID || k.name != npc.Name || k.model != npc.ModelID {
+		wanders, _, _ := w.moveByRuleLocked(npc)
+		*k = moveKind{gen, npc.ServerID, npc.Name, npc.ModelID, wanders, w.walkSpeedLocked(npc)}
+	}
+	if moveKindCheck {
+		if wanders, _, _ := w.moveByRuleLocked(npc); wanders != k.wanders || w.walkSpeedLocked(npc) != k.speed {
+			panic(fmt.Sprintf("the wander: %d (%s) kept as wandering %v at %v, the tables say %v at %v", npc.ServerID, npc.Name,
+				k.wanders, k.speed, wanders, w.walkSpeedLocked(npc)))
 		}
 	}
-	if w.ground != nil && ((!w.spawnOnGroundLocked(npc) && !w.spawnInWaterLocked(npc)) || npc.spawnDeck) {
-		// off the ground; or high on a placed floor (a tower's), which was off
-		// it before the ground knew placed floors (groundnpc.go)
-		return false, whyOffGround, word
+	return k
+}
+
+// moveKindCheck has every kept moveKind checked against the tables, and panic
+// on one they no longer say (this package's tests: main_test.go; a test that
+// sets a table by hand raises moveGen).
+var moveKindCheck = false
+
+// roamsLocked is wanders for the wander's own pass, the tables' part kept
+// (moveKindLocked, whose lock it asks).
+func (w *World) roamsLocked(npc *NPC) bool {
+	if npc.NPCType&0x80 != 0 || npc.RoamRadius <= 0 {
+		return false // standsLocked's cheapest first: most of a town
 	}
-	return true, why, word
+	if _, stands := w.standsLocked(npc); stands {
+		return false
+	}
+	return w.moveKindLocked(npc).wanders && !w.offItsGroundLocked(npc)
 }
 
 // roamRadiusLocked is how far from its spawn a creature wanders: its npcs

@@ -298,6 +298,7 @@ func (w *World) SetPlayerModels(models map[uint32]bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.playerModels = models
+	w.moveGen++   // who is one of them read again (movement.go's moveKindLocked)
 	w.towns = nil // its townsfolk changed (towns.go)
 }
 
@@ -333,6 +334,12 @@ func (w *World) roamSystem(now time.Time) {
 	}
 }
 
+// roamPaceLocked is the speed a creature walks its leg at: its name's, else
+// NPCWalkSpeed (movement.go), and a snare's slow (workbook.go).
+func (w *World) roamPaceLocked(npc *NPC, now time.Time) float32 {
+	return w.moveKindLocked(npc).speed * npc.snareFactor(now)
+}
+
 // roamAskMap has the wander ask the map of every roamer every tick, as it did
 // before roamersInWorldLocked (its test holds the two ways the same).
 var roamAskMap = false
@@ -360,7 +367,7 @@ func (w *World) roamersInWorldLocked() bool {
 func (w *World) findRoamersLocked(now time.Time) {
 	w.linkCompanionsLocked() // the creatures' own pets, who walk with them and not of themselves (companion.go)
 	// each NPC near a player: found, or one that does not wander, which it
-	// does not near the next player either (wanders reads the NPC and the
+	// does not near the next player either (roamsLocked reads the NPC and the
 	// world alone, and nothing here changes them), so a town's crowd near
 	// many players is asked once a look, not once a player (the owner
 	// 2026-11-29, the tick's CPU); kept from look to look for its room
@@ -381,7 +388,7 @@ func (w *World) findRoamersLocked(now time.Time) {
 			if !ok || !w.npcSharesLocked(npc, p) {
 				continue
 			}
-			if !w.wanders(npc) {
+			if !w.roamsLocked(npc) {
 				seen[id] = roamStands
 				continue
 			}
@@ -446,7 +453,7 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		}
 		return
 	}
-	if !w.wanders(npc) || npc.DummyTarget != 0 || npc.rooted(now) {
+	if !w.roamsLocked(npc) || npc.DummyTarget != 0 || npc.rooted(now) {
 		// a root, a dummy's fight or a death: standing, and a rest before it goes on
 		if npc.roam.walking || npc.moving() {
 			npc.stopMoving()
@@ -469,9 +476,7 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		npc.roam.toX, npc.roam.toZ = w.roamPointLocked(npc)
 		npc.roam.walking = true
 	}
-	speed := w.walkSpeedLocked(npc) // its name's, else NPCWalkSpeed (movement.go)
-	speed *= npc.snareFactor(now)   // a snare's slow (workbook.go)
-	if w.stepNPCOnLegLocked(npc, speed, dt) {
+	if w.stepNPCOnLegLocked(npc, w.roamPaceLocked(npc, now), dt) {
 		npc.roam.walking = false
 		npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
 	}

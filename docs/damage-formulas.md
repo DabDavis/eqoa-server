@@ -328,6 +328,9 @@ the two melee formulas players fight by:
   charmed creature's hit on a creature (`d_kind` `"creature"`).
 - `player_melee` also runs on a pet's and a mercenary's melee hit on a creature
   (`a_kind` `"pet"`, `"merc"`), unless the file has a `pet_melee` or `merc_melee`.
+- A pet's melee hit in a duel or a fight between players runs `player_melee` too,
+  on a creature of its foe's level with no name (`d_kind` `"creature"`), as the
+  built-in hit does; the duel's share comes after it.
 
 A creature or charmed pet with no numbers of its own stands with ten AC a level
 and its level in AGI, as in the built-in, plus its effects. A template's

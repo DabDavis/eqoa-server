@@ -296,7 +296,8 @@ func (w *World) duelPetRoundLocked(ps *petState, d *Duel, target EntityID, dt fl
 		if ps.hitScale > 0 && ps.hitScale != 1 {
 			n = int(math.Round(float64(n) * ps.hitScale)) // a recorded kind's (petrotation.go)
 		}
-		n = ps.meleeOut(n) // its template's melee_pct (pettemplate.go)
+		n = ps.meleeOut(n)                           // its template's melee_pct (pettemplate.go)
+		n = w.formulaPetInDuel(owner, pet, level, n) // the operator's player_melee, when its file covers pets (petformula.go)
 		if t := w.Players[target]; t != nil {
 			if w.duelHurtLocked(d, owner, pet.ServerID, t, n, now, numberMelee.byPet()) || w.duelAnswerLocked(d, t, duelMark{pet: pet}, now) { // duelprocs.go
 				return true

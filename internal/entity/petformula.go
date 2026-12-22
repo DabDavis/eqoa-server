@@ -49,6 +49,17 @@ func (w *World) formulaByCharmed(pet, t *NPC, n int, owner *Player) int {
 	return w.formulaPets(n, &dmgIn{src: srcNPC, kind: dkMelee, an: pet, dn: t, owner: owner, raw: n})
 }
 
+// formulaPetInDuel is a pet's melee hit of n in a duel or a fight between
+// players, on the stand-in of its foe's level that the built-in hit has too
+// (duelStandIn): the duel's own share comes after it, as after the built-in.
+func (w *World) formulaPetInDuel(owner *Player, pet *NPC, level, n int) int {
+	foe := duelStandIn(level)
+	if pet.Charm != nil {
+		return w.formulaByCharmed(pet, foe, n, owner)
+	}
+	return w.formulaPets(n, &dmgIn{src: srcPet, kind: dkMelee, an: pet, dn: foe, owner: owner, raw: n})
+}
+
 func (w *World) formulaPets(n int, in *dmgIn) int {
 	sn := w.formulaSnap()
 	if sn.set == nil || !sn.set.pets {

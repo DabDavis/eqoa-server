@@ -1056,7 +1056,7 @@ func (s *PatchServer) Start() error {
 	log.Printf("Patch server (HTTP) started on %s", listenAddr)
 
 	go func() {
-		if err := s.server.Serve(listener); err != nil && err != http.ErrServerClosed {
+		if err := s.server.Serve(withForwarded(listener)); err != nil && err != http.ErrServerClosed {
 			log.Printf("Patch server error: %v", err)
 		}
 	}()

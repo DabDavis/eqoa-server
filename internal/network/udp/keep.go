@@ -120,6 +120,10 @@ type Snapshot struct {
 	// 2026-11-16) leaves none, as every restart did.
 	Weather []weather.KeptOverride `json:"weather,omitempty"`
 
+	// Linked are the sessions reached through the machine this server moved
+	// from (link.go); none on a server that never moved.
+	Linked []string `json:"linked,omitempty"`
+
 	// live are the sessions written, in Sessions' order: the old image beats
 	// them through the hold (keepbeat.go).
 	live []*session.Session
@@ -268,11 +272,35 @@ func (s *Snapshot) Write(path string) error {
 // it (its PID: an exec keeps it), in this format, and under KeepMaxAge old; the
 // file is removed either way, so it is read once.
 func ReadSnapshot(path string, now time.Time) (*Snapshot, error) {
+	return readSnapshot(path, now, os.Getpid())
+}
+
+// ReadMovedSnapshot is a snapshot another machine's process wrote, for a
+// server that claims its sessions (ClaimSessions).
+func ReadMovedSnapshot(path string, now time.Time) (*Snapshot, error) {
+	return readSnapshot(path, now, 0)
+}
+
+// PeekSnapshot is ReadSnapshot leaving the file for a later image.
+func PeekSnapshot(path string, now time.Time) (*Snapshot, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseSnapshot(path, b, now, os.Getpid())
+}
+
+// readSnapshot takes any process's snapshot for pid 0.
+func readSnapshot(path string, now time.Time, pid int) (*Snapshot, error) {
 	b, err := os.ReadFile(path)
 	os.Remove(path)
 	if err != nil {
 		return nil, err
 	}
+	return parseSnapshot(path, b, now, pid)
+}
+
+func parseSnapshot(path string, b []byte, now time.Time, pid int) (*Snapshot, error) {
 	var s Snapshot
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -280,8 +308,8 @@ func ReadSnapshot(path string, now time.Time) (*Snapshot, error) {
 	switch {
 	case s.Version != KeepVersion:
 		return nil, fmt.Errorf("%s: format %d, this server reads %d", path, s.Version, KeepVersion)
-	case s.PID != os.Getpid():
-		return nil, fmt.Errorf("%s: written by process %d, this is %d", path, s.PID, os.Getpid())
+	case pid != 0 && s.PID != pid:
+		return nil, fmt.Errorf("%s: written by process %d, this is %d", path, s.PID, pid)
 	case now.Sub(s.Written) > KeepMaxAge:
 		return nil, fmt.Errorf("%s: written %v ago", path, now.Sub(s.Written).Round(time.Second))
 	}
@@ -319,7 +347,7 @@ func (l *Listener) KeepRestart(o KeepOptions) error {
 	if o.Exec == nil || o.File == "" {
 		return errors.New("no exec or no snapshot file")
 	}
-	f, fd, err := inheritable(l.conn)
+	f, fd, err := inheritable(rawConn(l.conn))
 	if err != nil {
 		return fmt.Errorf("the game socket: %w", err)
 	}
@@ -340,6 +368,7 @@ func (l *Listener) KeepRestart(o KeepOptions) error {
 	l.standCreatures()
 	l.SaveAll()
 	snap := l.snapshot(time.Now(), dungeonPause)
+	snap.Linked = linkedOf(l.conn, snap.Sessions)
 	l.frozen.Store(true)
 	// from here no send goes but the beats (keepbeat.go): the clients hear
 	// from the server through the save, the swap's step and the exec
@@ -439,6 +468,18 @@ func (l *Listener) tellInWorld(text string) int {
 	return len(told)
 }
 
+// KeepOpen is a descriptor of c that survives an exec (InheritedConn).
+func KeepOpen(c *net.UDPConn) (int, error) {
+	f, fd, err := inheritable(c)
+	if err == nil {
+		keptOpen = f
+	}
+	return fd, err
+}
+
+// keptOpen holds KeepOpen's copy from the collector until the exec.
+var keptOpen *os.File
+
 // InheritedConn is the game socket the last image of this process handed over
 // (KeepFDEnv), nil when there is none; the variable is cleared so no later
 // image takes a descriptor it does not hold.
@@ -471,7 +512,7 @@ func InheritedConn() (*net.UDPConn, error) {
 
 // Adopt makes c the listener's socket: Start reads it rather than binding
 // one (a restart's, InheritedConn).
-func (l *Listener) Adopt(c *net.UDPConn) {
+func (l *Listener) Adopt(c gameConn) {
 	l.conn = c
 }
 

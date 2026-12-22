@@ -115,7 +115,7 @@ func (l *Listener) Start() error {
 		return err
 	}
 
-	l.listener = listener
+	l.listener = withForwarded(listener)
 	log.Printf("TCP auth listener started on %s", listenAddr)
 
 	l.wg.Add(1)

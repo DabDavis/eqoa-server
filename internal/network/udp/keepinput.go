@@ -79,7 +79,7 @@ func (q *keepInput) bind(sessions []*session.Session) {
 
 // start owns the socket's only reader until the returned function joins it.
 // A short read deadline also stops an idle reader. Check stop even under load.
-func (q *keepInput) start(c *net.UDPConn, sessions []*session.Session) func() {
+func (q *keepInput) start(c gameConn, sessions []*session.Session) func() {
 	q.bind(sessions)
 	if c == nil || len(q.players) == 0 {
 		return func() {}

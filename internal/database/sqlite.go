@@ -28,6 +28,9 @@ type SQLiteDB struct {
 	writers otherWriters
 	// reader is the long reads' own read-only pool (reader.go)
 	reader readerPool
+	// ckpt checkpoints the write-ahead log beside the game (checkpoint.go); nil
+	// where no second connection can open the database.
+	ckpt *checkpointer
 	// Set after Heirloom has installed its Ascended recipes for this process.
 	ascendedCrafting atomic.Bool
 }
@@ -100,6 +103,8 @@ func NewSQLite(dbPath string) (*SQLiteDB, error) {
 		return nil, err
 	}
 	sqlite.checkInventoryColumns() // the pack versions' hooks read serverid there (invversion.go)
+
+	sqlite.startCheckpointer() // checkpoint.go
 
 	log.Printf("SQLite database opened: %s", dbPath)
 	return sqlite, nil
@@ -1110,6 +1115,7 @@ func (db *SQLiteDB) initSchema() error {
 // Close closes the database connection.
 func (db *SQLiteDB) Close() error {
 	db.closeReader()
+	db.ckpt.close()
 	if db.DB != nil {
 		return db.DB.Close()
 	}

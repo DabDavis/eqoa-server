@@ -492,6 +492,12 @@ world:
   # hate already built up stays.
   # player_taunt_add_pct: 0
 
+  # Group spells in a raid (entity/raidgroupspells.go): true, a group buff, song,
+  # heal or proc reaches its caster's own group of four (/raidgroup lists them)
+  # alone; false or unset, everyone of the raid in range. Group ports,
+  # evacuations, Call of the Hero and group rezzes reach the raid either way.
+  # raid_group_spells_of_four: false
+
   # Creatures' melee on players (entity/acagi.go): npc_ac_shelf_pct (100 to
   # 400) divides an ordinary creature's AC slope (what a point of AC takes
   # off its hit) by the percent, so 140 asks 1.4 times the AC for the same

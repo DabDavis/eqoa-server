@@ -955,7 +955,7 @@ func (w *World) procHealGroupLocked(p *Player, sess *session.Session, ae *Active
 		return
 	}
 	healed := 0
-	for _, m := range w.groupMembersLocked(p) {
+	for _, m := range w.spellGroupLocked(p) {
 		if m == p || m.IsDead() || m.World != p.World || outOfRange(p, m.X, m.Y, m.Z, reach) {
 			continue
 		}

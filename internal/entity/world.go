@@ -164,6 +164,9 @@ type World struct {
 	// tauntAddPct is the server's player taunt rule (tauntadd.go): 0 the taunts' raise and hold,
 	// else the percent of a taunt's hate that is added; read under the lock
 	tauntAddPct int
+	// raidSpellsOfFour is whether a group spell in a raid reaches its caster's group number
+	// alone (raidgroupspells.go); read under the lock
+	raidSpellsOfFour bool
 
 	// Corpses (corpse.go): how long one lies unlooted, how long after it
 	// goes its creature comes back, and the hook told which went.

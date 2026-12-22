@@ -268,7 +268,7 @@ func (w *World) landOnCasterLocked(cs *castState, caster *Player, sess *session.
 	// by default, CM may allow group"): its stats for the spell's time, its
 	// power at once
 	if group && !caster.IsDead() && (always || w.masterySpellLocked(cs.spell.SpellID)) {
-		for _, m := range w.groupMembersLocked(caster) {
+		for _, m := range w.spellGroupLocked(caster) {
 			if m == caster || m.IsDead() || m.World != caster.World || outOfRange(caster, m.X, m.Y, m.Z, groupShareReach(cs)) {
 				continue
 			}
@@ -513,7 +513,7 @@ func (w *World) drainersLocked(cs *castState, caster *Player, to DrainTo) []*Pla
 		return []*Player{caster}
 	}
 	out := []*Player{caster}
-	for _, m := range w.groupMembersLocked(caster) {
+	for _, m := range w.spellGroupLocked(caster) {
 		if m != caster && !m.IsDead() && m.World == caster.World && !outOfRange(caster, m.X, m.Y, m.Z, cs.spell.Range) &&
 			w.playerSeesLocked(caster, m) { // in its sight (sight.go)
 			out = append(out, m)
@@ -530,7 +530,7 @@ func (w *World) tickDrainersLocked(caster *Player, ae *ActiveEffect) []*Player {
 		return []*Player{caster}
 	}
 	out := []*Player{caster}
-	for _, m := range w.groupMembersLocked(caster) {
+	for _, m := range w.spellGroupLocked(caster) {
 		if m != caster && !m.IsDead() && m.World == caster.World && !outOfRange(caster, m.X, m.Y, m.Z, ae.TickRange) &&
 			w.playerSeesLocked(caster, m) { // in its sight at each tick (sight.go)
 			out = append(out, m)

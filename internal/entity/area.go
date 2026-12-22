@@ -795,7 +795,7 @@ func (w *World) targetGroupNearLocked(p *Player, cs *castState, cx, cy, cz, r fl
 	}
 	place := w.areaPlaceLocked(p, cs)
 	var out []areaNear
-	for _, m := range w.groupMembersLocked(t) {
+	for _, m := range w.spellGroupLocked(t) { // in a raid its group of four (raidgroupspells.go)
 		if areaHas(cs.targets, m.ServerID) || m.IsDead() || !SamePlace(m, p) || w.areaFoeLocked(p, m.ServerID) {
 			continue
 		}
@@ -838,7 +838,7 @@ func (w *World) areaFriendsLocked(p *Player, cs *castState, cx, cy, cz, r float3
 // own too) and the group's mercs. Must be
 // called with the lock held.
 func (w *World) groupNearLocked(p *Player, r float32) []areaNear {
-	members := w.groupMembersLocked(p)
+	members := w.spellGroupLocked(p) // in a raid its group of four (raidgroupspells.go)
 	if len(members) == 0 {
 		members = []*Player{p}
 	}

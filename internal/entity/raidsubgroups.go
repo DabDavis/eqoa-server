@@ -27,7 +27,8 @@ import (
 // (raidSubgroupMost), so a leader may always open a new one.
 //
 // The numbers are for organising alone: experience, chat, loot, group spells (scope 2
-// and a group's area: the whole raid, raid.go's doc) and quest credit read Group.Members
+// and a group's area: the whole raid, raid.go's doc, or its caster's number alone with
+// world.raid_group_spells_of_four, raidgroupspells.go) and quest credit read Group.Members
 // as before, and a PS2's window of four (shownMembersLocked) is unchanged.
 //
 // To vanilla they go as one more byte after each 0x7E1A record, to a client that answered

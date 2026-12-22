@@ -24,7 +24,8 @@ import (
 // leaves: a newcomer changes no one's window, and each window keeps its order.
 //
 // The rest is the server's alone: experience, chat, loot lines, group spells, quest
-// credit, invites and the rest all read Group.Members.
+// credit, invites and the rest all read Group.Members (group spells its caster's four
+// alone where the server says so: raidgroupspells.go).
 //
 // The cut is on a kill's whole award (awardKillXPLocked) by the group's size, whoever
 // of it is near the kill, so a boon's, a debt's and the masteries' shares (awardXP)

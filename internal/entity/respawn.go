@@ -102,6 +102,9 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 		log.Printf("Death: %s would have died (GM test mode): 1 HP left", p.Name)
 		return
 	}
+	for f := range p.gukEffects {
+		w.clearGukEffectLocked(f, p.ServerID)
+	}
 	var fall *HardcoreFall
 	price := p.priceDeath // questdeath.go: a quest's price is no Hardcore fall
 	p.priceDeath = false
@@ -295,6 +298,11 @@ func (w *World) place(id EntityID, x, y, z float32, world uint8, facing *float32
 	}
 	oldX, oldZ := p.X, p.Z
 	worldChanged = p.World != world
+	if worldChanged {
+		for f := range p.gukEffects {
+			w.clearGukEffectLocked(f, p.ServerID)
+		}
+	}
 	w.raidPlacementLocked(p, world)
 	p.World = world
 	p.X, p.Y, p.Z = x, y, z

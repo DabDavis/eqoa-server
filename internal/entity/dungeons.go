@@ -211,6 +211,7 @@ type dungeonInst struct {
 	shutaki  *shutakiFight
 	gukWard  *gukWard
 	gukCourt []EntityID
+	gukMinis []*gukMini
 	// skyTwins is the Plane of Sky twins' fight (skytwins.go), nil for none
 	skyTwins *skyTwinsFight
 	// raidPull is the set of Heroic Raid characters seated when the pull began,

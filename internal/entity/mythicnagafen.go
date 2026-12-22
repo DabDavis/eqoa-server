@@ -374,6 +374,7 @@ func (w *World) encounterOpenLocked(in *dungeonInst, now time.Time) {
 	if w.gukWardEnabled && d.Key == gukTestKey && d.World == 14 {
 		w.openBuggupLocked(in)
 		w.openShutakiLocked(in)
+		w.openGukMinisLocked(in)
 	}
 	w.openRaidEncounterLocked(in)
 }
@@ -432,6 +433,9 @@ func (w *World) encounterCloseLocked(in *dungeonInst) int {
 		}
 	}
 	w.endAssassinLocked(in)
+	for _, f := range in.gukMinis {
+		w.endGukMiniLocked(f)
+	}
 	if in.shutaki != nil {
 		w.clearShutakiLocked(in)
 	}
@@ -479,6 +483,9 @@ func (w *World) encounterSystem(now time.Time) {
 		}
 		if in.icetomb != nil {
 			w.stepIcetombLocked(in, now)
+		}
+		if len(in.gukMinis) != 0 {
+			w.stepGukMinisLocked(in, now)
 		}
 		if in.assassin != nil {
 			w.stepAssassinLocked(in, now)

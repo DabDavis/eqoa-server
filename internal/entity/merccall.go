@@ -62,7 +62,7 @@ package entity
 // mercCallLocked records p's call onto npc for his mercs, when he has any.
 // Must be called with the lock held.
 func (w *World) mercCallLocked(p *Player, npc *NPC) {
-	if p == nil || npc == nil || npc.Dead || npc.Owner != 0 || npc.isMerc() || !w.mercCallsHeardLocked(p) {
+	if p == nil || npc == nil || npc.Dead || npc.gukProp != nil || npc.Owner != 0 || npc.isMerc() || !w.mercCallsHeardLocked(p) {
 		return
 	}
 	if w.mercCalls == nil {

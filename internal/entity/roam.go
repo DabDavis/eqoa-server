@@ -774,6 +774,9 @@ func (w *World) roamRand() *rand.Rand {
 
 // rooted reports a spell holding it where it stands.
 func (n *NPC) rooted(now time.Time) bool {
+	if n.gukBraced || n.gukMini != nil && n.gukMini.gukPull != nil && n.gukMini.Phase == shieldTurn {
+		return true
+	}
 	if n.swarmRooted() {
 		return true // rooted for its swarm (swarm.go)
 	}

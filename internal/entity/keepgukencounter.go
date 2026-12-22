@@ -218,4 +218,6 @@ func (w *World) restoreGukEncountersLocked(in *dungeonInst, k *KeptDungeonInst, 
 		}
 	}
 	w.restoreAssassinLocked(in, k.Assassin, ids, pause)
+	w.openGukMinisLocked(in)
+	w.restoreGukMinisLocked(k.GukMinis, ids, pause)
 }

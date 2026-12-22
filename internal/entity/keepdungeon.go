@@ -110,6 +110,7 @@ type KeptDungeonInst struct {
 	Shutaki  *keptShutaki       `json:"shutaki,omitempty"`
 	Assassin *keptAssassin      `json:"assassin,omitempty"`
 	Extras   []keptDungeonExtra `json:"extras,omitempty"`
+    GukMinis []keptGukMini `json:"guk_minis,omitempty"`
 	// GukCourt distinguishes a run with the ward lowered from one that predates the encounter.
 	GukCourt bool `json:"guk_court,omitempty"`
 	// GukCaster is the template row sustaining a closed ward.
@@ -228,6 +229,7 @@ func (w *World) KeepDungeons(now time.Time) *KeptDungeons {
 		ki.Icetomb = w.keepIcetombLocked(in.icetomb, now)
 		ki.Buggup, ki.Shutaki, ki.Assassin = w.keepBuggupLocked(in.buggup), w.keepShutakiLocked(in.shutaki), keepAssassin(in.assassin)
 		ki.Extras = w.keepDungeonExtrasLocked(in, now)
+        ki.GukMinis=w.keepGukMinisLocked(in)
 		ki.GukCourt = len(in.gukCourt) > 0
 		if in.gukWard != nil {
 			ki.GukCaster = in.gukWard.row

@@ -336,7 +336,9 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 			return false, false
 		}
 	}
-	if d > 0 {
+	if f := npc.gukMini; f != nil && f.gukPull != nil && f.Phase == shieldTurn {
+		npc.Facing = f.Heading
+	} else if d > 0 {
 		npc.Facing = turnedInFight(npc, headingTo(x-npc.X, z-npc.Z), d, reach, dt)
 	}
 	// its pace: the speed its enemy moves away at (a player's velocity, out
@@ -526,6 +528,7 @@ func (w *World) shoreHeldLocked(npc *NPC, now time.Time) bool {
 // lock held.
 func (w *World) giveUpLocked(npc *NPC) {
 	w.endAssassinBossLocked(npc)
+	w.endGukMiniLocked(npc.gukMini)
 	if npc.tfight != nil && npc.tfight.chareek != nil {
 		npc.endTemplateFight() // detach his previous bodyguards even on an immediate repull
 	}

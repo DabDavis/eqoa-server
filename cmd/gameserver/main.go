@@ -868,6 +868,8 @@ func main() {
 		log.Fatalf("Config: %v", err)
 	}
 	entity.SetResistModel(rm)
+	entity.SetOutgoingV2(cfg.Combat.OutgoingV2)
+	log.Printf("Players' melee and bows on creatures: outgoing_v2 %t (outgoing.go)", entity.OutgoingV2())
 	log.Printf("Resists: model %s (combat.resist_model)", rm)
 	// the operator's damage formulas (entity/dmgformula.go, docs/damage-formulas.md):
 	// read now, again within a second of the file changing; never logged but by name

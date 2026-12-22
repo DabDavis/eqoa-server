@@ -6,6 +6,7 @@ import "time"
 // Replaces 11+ ECS components with direct field access.
 type NPC struct {
 	sceneDown bool // a temporary trigger actor held at one HP during dialogue
+	duelist   bool // a duel's or PvP's stand-in for a player or its pet (duelStandIn)
 	// key is NPCClassKey(Name) as classKey last made it (npckey.go)
 	key npcKey
 	// pickedAt is when a pickpocket last took from it (workbookmore.go)

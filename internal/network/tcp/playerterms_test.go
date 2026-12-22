@@ -85,7 +85,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 		if box < 0 || strings.Contains(page, " checked") {
 			t.Fatalf("%s must require an unchecked box for the current terms", path)
 		}
-		for _, notice := range []string{"Vanilla Test - Wipes", "will be wiped for testing", "Sandbox Test - No Wipes", "no planned character wipes",
+		for _, notice := range []string{"The Live Server is not open yet", "Sandbox Test - No Wipes", "no planned character wipes",
 			"Bugs and rollbacks can permanently erase progress on either server", "no guarantee of uptime", "those ordinary game losses",
 			"may mute, suspend or permanently ban", "give up money damages for ordinary game losses", "own ordinary negligence",
 			"US $250 fallback cap", `href="#ordinary-game-losses"`, `href="#player-claim-limit"`} {

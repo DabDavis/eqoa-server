@@ -224,7 +224,7 @@ func (h *InteractHandler) answerRaidPortal(sess *session.Session, p *entity.Play
 func (h *InteractHandler) raidPortalSend(sess *session.Session, p *entity.Player, rp *raidPortal) bool {
 	dest := entity.CoachDest{Name: rp.To, X: rp.At.X, Y: rp.At.Y, Z: rp.At.Z, Facing: rp.At.Facing, World: rp.At.World}
 	if !CanLoadWorld(sess, dest.World) {
-		h.sendDialogueBox(sess, fmt.Sprintf("Your client cannot travel to %s.", rp.To))
+		h.sendDialogueBox(sess, closedLine(sess, dest.World, fmt.Sprintf("Your client cannot travel to %s.", rp.To)))
 		return false
 	}
 	if _, err := ValidateTeleport(dest.X, dest.Y, dest.Z, dest.World); err != nil {

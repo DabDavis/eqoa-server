@@ -37,6 +37,26 @@ func WorldLocked(sess *session.Session, world uint8) (string, bool) {
 	return content.LockedFor(charOfSession(sess), content.World, int64(world))
 }
 
+// closedLine is a refusal of a way into a world: that the world is locked, when
+// a pack is why, else line, the refusal's own.
+func closedLine(sess *session.Session, world uint8, line string) string {
+	if _, locked := WorldLocked(sess, world); locked {
+		return TeleportClosed(world)
+	}
+	return line
+}
+
+// waysLocked is what an NPC of the way out answers when a locked pack closes
+// every world it goes to: the first one's line, "" when none is locked.
+func waysLocked(sess *session.Session, ways []entity.CoachDest) string {
+	for _, d := range ways {
+		if _, locked := WorldLocked(sess, d.World); locked {
+			return TeleportClosed(d.World)
+		}
+	}
+	return ""
+}
+
 // itemLocked is whether a locked pack holds the item: a corpse's, whose loot is
 // everyone's, so no character's bypass counts.
 func itemLocked(p *database.ItemPatternRecord) bool {

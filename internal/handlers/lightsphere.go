@@ -81,6 +81,9 @@ func (h *InteractHandler) lightSphereTalk(sess *session.Session, player *entity.
 		return false
 	}
 	if !CanLoadWorld(sess, uint8(r.ToWorld)) {
+		if _, locked := WorldLocked(sess, uint8(r.ToWorld)); locked {
+			SendClientMessage(sess, TeleportClosed(uint8(r.ToWorld)))
+		}
 		log.Printf("LightSphere: %s's client has no world %d (sphere %d)", player.Name, r.ToWorld, r.ID)
 		return false
 	}

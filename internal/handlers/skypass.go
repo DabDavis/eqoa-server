@@ -414,6 +414,9 @@ func (h *InteractHandler) skyPass(sess *session.Session, p *entity.Player, npc *
 	forgetDialogs(p)
 	dest := entity.CoachDest{Name: pass.To, X: pass.At.X, Y: pass.At.Y, Z: pass.At.Z, Facing: pass.At.Facing, World: pass.At.World}
 	if !CanLoadWorld(sess, dest.World) {
+		if _, locked := WorldLocked(sess, dest.World); locked {
+			h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		}
 		return
 	}
 	if _, err := ValidateTeleport(dest.X, dest.Y, dest.Z, dest.World); err != nil {
@@ -462,6 +465,9 @@ func (h *InteractHandler) skyBack(sess *session.Session, p *entity.Player, npc *
 	forgetDialogs(p)
 	dest := entity.CoachDest{Name: back.To, X: back.At.X, Y: back.At.Y, Z: back.At.Z, Facing: back.At.Facing, World: back.At.World}
 	if !CanLoadWorld(sess, dest.World) {
+		if _, locked := WorldLocked(sess, dest.World); locked {
+			h.sendDialogueBox(sess, TeleportClosed(dest.World))
+		}
 		return
 	}
 	if _, err := ValidateTeleport(dest.X, dest.Y, dest.Z, dest.World); err != nil {

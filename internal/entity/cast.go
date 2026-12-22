@@ -1125,7 +1125,7 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 		refusal, fizzle = w.rezStartLocked(p, spell, targets, now) // resurrect.go
 	}
 	if refusal == "" {
-		refusal = w.gateStartLocked(sess, spell) // gates.go
+		refusal = w.gateStartLocked(sess, p, spell) // gates.go
 	}
 	if refusal == "" && p.Power < spell.PowerCost {
 		refusal = castNoPower

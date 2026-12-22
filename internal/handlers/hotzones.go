@@ -139,7 +139,7 @@ func (m *HeirloomMarks) answerHerald(sess *session.Session, p *entity.Player, bo
 	}
 	if _, err := ValidateTeleport(dest.X, dest.Y, dest.Z, dest.World); err != nil || !CanLoadWorld(sess, dest.World) {
 		log.Printf("Marks: %s's trip to Hot zone %d refused: %v (world %d)", p.Name, zone.ID, err, dest.World)
-		marksSay(sess, HotZoneHeraldName, heraldLost)
+		marksSay(sess, HotZoneHeraldName, closedLine(sess, dest.World, heraldLost))
 		return true
 	}
 	if m.travel == nil {

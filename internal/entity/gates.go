@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/eqoa/server/internal/content"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 )
@@ -100,6 +101,7 @@ var gateSteps = [...]float32{0, 10, 20, 35, 50, 70, 90, 120, 150, 200}
 const (
 	gateNoPlace    = "That spell has no destination here."
 	gateCannotLoad = "Your game cannot load %s."
+	gateLocked     = "%s is not open on this server yet (%s)."
 )
 
 // reGateTeleport and reGateDrain are what a gate's line says that the line
@@ -251,14 +253,19 @@ func gatePlace(g database.SpellGate) string {
 // gateStartLocked is a gate's refusal as its cast begins, "" for none: a
 // line that teleports with no row here, or a row in a world the caster's
 // game cannot load (an evacuation's is its caster's bind, which its game
-// loads). Must be called with the lock held.
-func (w *World) gateStartLocked(sess *session.Session, spell *CastSpell) string {
+// loads) or a locked content pack closes. Must be called with the lock held.
+func (w *World) gateStartLocked(sess *session.Session, p *Player, spell *CastSpell) string {
 	g, ok := w.gates.rows[database.SpellGateKey(spell.Name)]
 	if !ok {
 		if teleports, _ := gateLine(&spell.Def); teleports {
 			return gateNoPlace
 		}
 		return ""
+	}
+	if g.Kind != database.GateEvac && p != nil {
+		if title, locked := content.LockedFor(p.CharServerID, content.World, int64(g.World)); locked { // contenthold.go
+			return fmt.Sprintf(gateLocked, gatePlace(g), title)
+		}
 	}
 	if g.Kind != database.GateEvac && !w.loadsLocked(sess, g.World) {
 		return fmt.Sprintf(gateCannotLoad, gatePlace(g))

@@ -44,7 +44,7 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 	}
 	to = gw.GateRingSpot(to, t.Ring)
 	if !CanLoadWorld(t.Sess, to.World) {
-		SendColoredChat(t.Sess, fmt.Sprintf(gateLeftBehind, to.Place), 255, 63, 63)
+		SendColoredChat(t.Sess, closedLine(t.Sess, to.World, fmt.Sprintf(gateLeftBehind, to.Place)), 255, 63, 63)
 		log.Printf("Gate: %s's game cannot load world %d; %q leaves it behind", t.P.Name, to.World, t.Spell)
 		return
 	}

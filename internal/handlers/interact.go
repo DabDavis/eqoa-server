@@ -611,6 +611,13 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 			// only the worlds this client's table has (LoadableWorlds), and
 			// no homeland's (warpRoutes)
 			routes = warpRoutes(h.gameWorld, npc, LoadableWorlds(sess))
+			if len(routes) == 0 {
+				all := warpRoutes(h.gameWorld, npc, func(uint8) bool { return true })
+				if line := waysLocked(sess, all); line != "" { // contentlock.go
+					h.sendDialogueBox(sess, line)
+					return nil
+				}
+			}
 		case entity.IsCoachman(npc.Name):
 			// the towns his coach runs to whose ledgers the player signed,
 			// else why not, and his offer to sign every ledger at once

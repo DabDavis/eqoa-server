@@ -22,6 +22,9 @@ func TestMain(m *testing.M) {
 	// every roamer the wander knows to be in the world is checked against
 	// the map (roam.go)
 	roamKnownCheck = true
+	// what the tables say of an NPC's walk, kept on it, is checked against
+	// them at each use (movement.go)
+	moveKindCheck = true
 	// every NPC filed by name and spawn is checked against the map at each
 	// question put to the filing (npcfind.go)
 	npcFindCheck = true
@@ -32,6 +35,9 @@ func TestMain(m *testing.M) {
 	// a session or more (tickpar.go); TestTickParallelIsSerial holds both
 	// ways equal
 	tickParMin = 1
+	// and every scene's wander, a creature or more (roam.go);
+	// TestRoamSplitIsSerial holds both ways equal
+	roamParMin = 1
 	code := m.Run()
 	if petFixture.db != nil {
 		petFixture.db.Close()

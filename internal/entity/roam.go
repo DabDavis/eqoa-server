@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"slices"
 	"time"
 )
 
@@ -298,6 +299,7 @@ func (w *World) SetPlayerModels(models map[uint32]bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.playerModels = models
+	w.moveGen++   // who is one of them read again (movement.go's moveKindLocked)
 	w.towns = nil // its townsfolk changed (towns.go)
 }
 
@@ -317,20 +319,137 @@ func (w *World) roamSystem(now time.Time) {
 	}
 	gen, n := w.npcGen, len(w.NPCs)
 	known, allIn := w.roamersInWorldLocked(), true
-	for _, npc := range w.roamers {
-		if w.roamersInWorldLocked() || w.NPCs[npc.ServerID] == npc {
-			if roamKnownCheck && w.NPCs[npc.ServerID] != npc {
-				panic(fmt.Sprintf("the wander: roamer %d (%s) known in the world, but the map's is %p, not %p", npc.ServerID, npc.Name, w.NPCs[npc.ServerID], npc))
+	if workers := TickWorkers(); workers > 1 && len(w.roamers) >= roamParMin {
+		allIn = w.roamSplitLocked(workers, now)
+	} else {
+		for _, npc := range w.roamers {
+			if w.roamerInWorldLocked(npc) {
+				w.roamStepInWorldLocked(npc, now)
+			} else {
+				allIn = false // taken out of the world since the creatures were found
 			}
-			w.roamStepInWorldLocked(npc, now)
-		} else {
-			allIn = false // taken out of the world since the creatures were found
+			w.companionsFollowLocked(npc, now) // its own pets beside it (companion.go)
 		}
-		w.companionsFollowLocked(npc, now) // its own pets beside it (companion.go)
 	}
 	if !known && allIn && w.npcGen == gen && len(w.NPCs) == n {
 		w.roamKnown, w.roamGen, w.roamLen = true, gen, n // every one asked of the map, and in it
 	}
+}
+
+// roamerInWorldLocked reports a roamer the map's own still.
+func (w *World) roamerInWorldLocked(npc *NPC) bool {
+	if !w.roamersInWorldLocked() {
+		return w.NPCs[npc.ServerID] == npc
+	}
+	if roamKnownCheck && w.NPCs[npc.ServerID] != npc {
+		panic(fmt.Sprintf("the wander: roamer %d (%s) known in the world, but the map's is %p, not %p", npc.ServerID, npc.Name, w.NPCs[npc.ServerID], npc))
+	}
+	return true
+}
+
+// roamParMin is the fewest creatures the wander splits over the tick's workers
+// for (this package's tests set 1).
+var roamParMin = 256
+
+// roamChunk is how many creatures a worker takes at a time.
+const roamChunk = 64
+
+// roamTurn is what is left of a creature's turn in the wander once a worker has
+// looked at it (roamTurnLocked).
+type roamTurn struct {
+	did  roamDid
+	pets bool // its own pets walk beside it (companion.go)
+	// where a stride took it, for the spatial index
+	id               EntityID
+	oldX, oldZ, x, z float32
+}
+
+type roamDid uint8
+
+const (
+	roamToDo   roamDid = iota // nothing: its whole turn is to do
+	roamGone                  // taken out of the world
+	roamRested                // all: it rests
+	roamStrode                // a stride along its leg, but for the spatial index
+)
+
+// roamSplitLocked is the roamers' turns with what is each creature's own on the
+// tick's workers (tickpar.go; the owner, 2026-12-22, for the players' lag): a
+// rest going on and a stride along a leg, nearly every turn, read the world's
+// tables and write the creature alone. What is left is done after,
+// one creature after another in the roamers' order as the one-thread pass does
+// it: the strides' places in the spatial index, whose own order each write
+// makes; the picks of a leg and the rests, which draw on the one random source,
+// each from where the last left it; and the creatures' pets, who follow where
+// their owner's turn took it. So both passes leave the same world
+// (TestRoamSplitIsSerial). It reports every roamer still in the world. Must be
+// called with the lock held.
+func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
+	turns := slices.Grow(w.roamTurns[:0], len(w.roamers))[:len(w.roamers)]
+	w.roamTurns = turns
+	parallelFor(workers, len(turns), roamChunk, func(_, i int) { turns[i] = w.roamTurnLocked(w.roamers[i], now) })
+	allIn = true
+	for i := range turns {
+		t := &turns[i]
+		switch t.did {
+		case roamToDo:
+			w.roamStepInWorldLocked(w.roamers[i], now)
+		case roamStrode:
+			if w.SpatialIndex != nil {
+				w.SpatialIndex.Update(t.id, t.oldX, t.oldZ, t.x, t.z)
+			}
+		case roamGone:
+			allIn = false
+		}
+		if t.pets {
+			w.companionsFollowLocked(w.roamers[i], now)
+		}
+	}
+	return allIn
+}
+
+// roamTurnLocked does npc's turn as far as it is npc's alone: a rest that goes
+// on or a stride, as roamStepInWorldLocked has them; any other is left whole,
+// npc as it was. It is a worker's: of the world it only reads.
+func (w *World) roamTurnLocked(npc *NPC, now time.Time) (t roamTurn) {
+	t.id = npc.ServerID
+	t.pets = len(w.companions[t.id]) > 0
+	if !w.roamerInWorldLocked(npc) {
+		t.did = roamGone
+		return t
+	}
+	if w.companionOf[t.id] != 0 {
+		return t // a creature's pet: its owner's turn, which may come first, moves it too
+	}
+	r := &npc.roam
+	if !r.walking {
+		if roamRestSkip && now.Before(r.restUntil) && !npc.moving() {
+			r.last = now
+			t.did = roamRested
+		}
+		return t
+	}
+	if !r.legUsable || npc.CurrentEnemy != 0 || npc.chase.returning || npc.wereHunting() || npc.DummyTarget != 0 || npc.rooted(now) || !w.roamsLocked(npc) {
+		return t
+	}
+	t.oldX, t.oldZ = npc.X, npc.Z
+	if npc.strideOnLeg(w.roamPaceLocked(npc, now), r.sinceLast(now)) {
+		r.last = now
+		t.did, t.x, t.z = roamStrode, npc.X, npc.Z
+	}
+	return t
+}
+
+// sinceLast is the seconds since it last moved; a stalled tick does not jump
+// it.
+func (r *roamState) sinceLast(now time.Time) float32 {
+	return min(float32(now.Sub(r.last).Seconds()), 0.5)
+}
+
+// roamPaceLocked is the speed a creature walks its leg at: its name's, else
+// NPCWalkSpeed (movement.go), and a snare's slow (workbook.go).
+func (w *World) roamPaceLocked(npc *NPC, now time.Time) float32 {
+	return w.moveKindLocked(npc).speed * npc.snareFactor(now)
 }
 
 // roamAskMap has the wander ask the map of every roamer every tick, as it did
@@ -360,7 +479,7 @@ func (w *World) roamersInWorldLocked() bool {
 func (w *World) findRoamersLocked(now time.Time) {
 	w.linkCompanionsLocked() // the creatures' own pets, who walk with them and not of themselves (companion.go)
 	// each NPC near a player: found, or one that does not wander, which it
-	// does not near the next player either (wanders reads the NPC and the
+	// does not near the next player either (roamsLocked reads the NPC and the
 	// world alone, and nothing here changes them), so a town's crowd near
 	// many players is asked once a look, not once a player (the owner
 	// 2026-11-29, the tick's CPU); kept from look to look for its room
@@ -369,7 +488,7 @@ func (w *World) findRoamersLocked(now time.Time) {
 	}
 	seen := w.roamSeen
 	clear(seen)
-	var next []*NPC
+	near := w.roamNear[:0]
 	nearby := w.roamNearby[:0]
 	for _, p := range w.Players {
 		nearby = w.SpatialIndex.appendRadius(nearby[:0], p.X, p.Z, roamActiveRange)
@@ -381,15 +500,24 @@ func (w *World) findRoamersLocked(now time.Time) {
 			if !ok || !w.npcSharesLocked(npc, p) {
 				continue
 			}
-			if !w.wanders(npc) {
-				seen[id] = roamStands
-				continue
-			}
-			seen[id] = roamFound
-			next = append(next, npc)
+			seen[id] = roamStands // until it is asked, below
+			near = append(near, roamNear{npc: npc})
 		}
 	}
-	w.roamNearby = nearby
+	workers := 1
+	if len(near) >= roamParMin {
+		workers = TickWorkers() // each creature's answer its own (roamSplitLocked)
+	}
+	parallelFor(workers, len(near), roamChunk, func(_, i int) { near[i].wanders = w.roamsLocked(near[i].npc) })
+	var next []*NPC
+	for _, n := range near {
+		if n.wanders {
+			seen[n.npc.ServerID] = roamFound
+			next = append(next, n.npc)
+		}
+	}
+	clear(near) // no creature kept by it
+	w.roamNear, w.roamNearby = near, nearby
 	for _, npc := range w.roamers {
 		if seen[npc.ServerID] != roamFound {
 			npc.stopMoving()
@@ -408,6 +536,12 @@ func (w *World) findRoamersLocked(now time.Time) {
 	w.roamKnown, w.roamGen, w.roamLen = true, w.npcGen, len(w.NPCs) // each taken from the map
 }
 
+// roamNear is a creature near a player, and whether it wanders.
+type roamNear struct {
+	npc     *NPC
+	wanders bool
+}
+
 // roamStepLocked is one tick of a creature's wander. Must be called with the
 // lock held.
 func (w *World) roamStepLocked(npc *NPC, now time.Time) {
@@ -420,11 +554,8 @@ func (w *World) roamStepLocked(npc *NPC, now time.Time) {
 // roamStepInWorldLocked is roamStepLocked of a creature known to be in the
 // world. Must be called with the lock held.
 func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
-	dt := float32(now.Sub(npc.roam.last).Seconds())
+	dt := npc.roam.sinceLast(now)
 	npc.roam.last = now
-	if dt > 0.5 {
-		dt = 0.5 // a stalled tick does not jump it
-	}
 	if roamRestSkip && !npc.roam.walking && now.Before(npc.roam.restUntil) && !npc.moving() {
 		// resting and standing still: nothing below changes it (a fight's,
 		// a root's and a rest's ends stop only one moving or walking, and
@@ -446,7 +577,7 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		}
 		return
 	}
-	if !w.wanders(npc) || npc.DummyTarget != 0 || npc.rooted(now) {
+	if !w.roamsLocked(npc) || npc.DummyTarget != 0 || npc.rooted(now) {
 		// a root, a dummy's fight or a death: standing, and a rest before it goes on
 		if npc.roam.walking || npc.moving() {
 			npc.stopMoving()
@@ -469,9 +600,7 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		npc.roam.toX, npc.roam.toZ = w.roamPointLocked(npc)
 		npc.roam.walking = true
 	}
-	speed := w.walkSpeedLocked(npc) // its name's, else NPCWalkSpeed (movement.go)
-	speed *= npc.snareFactor(now)   // a snare's slow (workbook.go)
-	if w.stepNPCOnLegLocked(npc, speed, dt) {
+	if w.stepNPCOnLegLocked(npc, w.roamPaceLocked(npc, now), dt) {
 		npc.roam.walking = false
 		npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
 	}

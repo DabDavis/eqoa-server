@@ -150,8 +150,10 @@ type NPC struct {
 	// wanders between, with the ways between them it has tried (roam.go's
 	// leg cache; nil until it first wanders on the ground). spots outlives
 	// roam: a death, a fight or no player near leaves them.
-	roam  roamState
-	spots *wanderSpots
+	// moveKind is what the tables say of its walk, kept (movement.go).
+	roam     roamState
+	spots    *wanderSpots
+	moveKind moveKind
 
 	// chase is a fight's movement: its chase, its leash and the way home
 	// (chase.go).

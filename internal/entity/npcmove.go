@@ -41,23 +41,6 @@ const (
 // updated. Within this step's reach it stops there and reports true. Must
 // be called with the lock held.
 func (w *World) stepNPCToward(npc *NPC, x, z, speed, dt float32) (arrived bool) {
-	return w.stepNPCLocked(npc, x, z, speed, dt, nil)
-}
-
-// stepNPCOnLegLocked is a wandering creature's step along the leg it walks
-// (roam.go): stepNPCToward's, its height read off the leg's floor as the
-// leg's check found it (roamState.legY) rather than asked of the ground at
-// each step, which was most of a step's cost with players about
-// (claude-notes/server-tick-profile-20261103.md); the ground is still asked
-// at the leg's end, and wherever the leg cannot say. Must be called with the
-// lock held.
-func (w *World) stepNPCOnLegLocked(npc *NPC, speed, dt float32) (arrived bool) {
-	return w.stepNPCLocked(npc, npc.roam.toX, npc.roam.toZ, speed, dt, &npc.roam)
-}
-
-// stepNPCLocked is stepNPCToward's step, its height on the way from leg when
-// leg can say (nil: the ground's). Must be called with the lock held.
-func (w *World) stepNPCLocked(npc *NPC, x, z, speed, dt float32, leg *roamState) (arrived bool) {
 	dx, dz := x-npc.X, z-npc.Z
 	dist := float32(math.Sqrt(float64(dx*dx + dz*dz)))
 	oldX, oldZ := npc.X, npc.Z
@@ -86,28 +69,75 @@ func (w *World) stepNPCLocked(npc *NPC, x, z, speed, dt float32, leg *roamState)
 		ux, uz := dx/dist, dz/dist
 		npc.X += ux * step
 		npc.Z += uz * step
-		if y, ok := leg.legY(npc); ok {
-			npc.Y = y // its leg's floor, checked whole (roam.go)
-		} else if w.intoGroundLocked(npc, w.groundNPCLocked(npc)) || w.movedUnderLocked(npc) {
+		if w.intoGroundLocked(npc, w.groundNPCLocked(npc)) || w.movedUnderLocked(npc) {
 			// into the ground, or under a floor (groundnpc.go): not taken
 			npc.X, npc.Y, npc.Z, npc.swimming, npc.under = oldX, oldY, oldZ, oldSwim, npc.wasUnder
 			npc.stopMoving()
 			return false
 		}
-		npc.VelX, npc.VelY, npc.VelZ = ux*speed, 0, uz*speed
-	}
-	npc.Facing = headingTo(dx, dz)
-	npc.Loco = LocoWalk
-	if speed >= NPCRunFrom {
-		npc.Loco = LocoRun
-	}
-	if npc.swimming {
-		npc.Loco = LocoSwim
+		npc.setMoving(ux, uz, dx, dz, speed)
 	}
 	if w.SpatialIndex != nil {
 		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
 	}
 	return false
+}
+
+// stepNPCOnLegLocked is a wandering creature's step along the leg it walks
+// (roam.go): stepNPCToward's, its height read off the leg's floor as the
+// leg's check found it (roamState.legY) rather than asked of the ground at
+// each step, which was most of a step's cost with players about
+// (claude-notes/server-tick-profile-20261103.md); the ground is still asked
+// at the leg's end, and wherever the leg cannot say. Must be called with the
+// lock held.
+func (w *World) stepNPCOnLegLocked(npc *NPC, speed, dt float32) (arrived bool) {
+	oldX, oldZ := npc.X, npc.Z
+	if !npc.strideOnLeg(speed, dt) {
+		return w.stepNPCToward(npc, npc.roam.toX, npc.roam.toZ, speed, dt)
+	}
+	if w.SpatialIndex != nil {
+		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
+	}
+	return false
+}
+
+// strideOnLeg is stepNPCOnLegLocked's step short of the leg's end with its
+// height read off the leg, all but the spatial index's: it reads and writes
+// npc alone. False for any other step, npc left as it was.
+func (npc *NPC) strideOnLeg(speed, dt float32) bool {
+	leg := &npc.roam
+	dx, dz := leg.toX-npc.X, leg.toZ-npc.Z
+	dist := float32(math.Sqrt(float64(dx*dx + dz*dz)))
+	step := speed * dt
+	if speed <= 0 || dt <= 0 || dist <= step {
+		return false
+	}
+	oldX, oldZ := npc.X, npc.Z
+	ux, uz := dx/dist, dz/dist
+	npc.X += ux * step
+	npc.Z += uz * step
+	y, ok := leg.legY(npc)
+	if !ok {
+		npc.X, npc.Z = oldX, oldZ
+		return false
+	}
+	npc.Y = y // its leg's floor, checked whole (roam.go)
+	npc.setMoving(ux, uz, dx, dz, speed)
+	return true
+}
+
+// setMoving gives it the velocity, facing and animation of a move at speed
+// along (ux, uz), by (dx, dz).
+func (n *NPC) setMoving(ux, uz, dx, dz, speed float32) {
+	n.VelX, n.VelY, n.VelZ = ux*speed, 0, uz*speed
+	n.Facing = headingTo(dx, dz)
+	n.Loco = LocoWalk
+	if speed >= NPCRunFrom {
+		n.Loco = LocoRun
+	}
+	if n.swimming {
+		n.Loco = LocoSwim
+	}
 }
 
 // stopMoving leaves it standing: no velocity, the standing animation (a

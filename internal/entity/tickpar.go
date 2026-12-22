@@ -15,6 +15,9 @@ import (
 // third idle, the tick one thread under the world lock: 65 ms on average,
 // 15-18% of ticks past the 100 ms budget).
 //
+// The creatures' wander is split too, each creature's own work apart from
+// what has an order (roam.go's roamSplitLocked).
+//
 // Two passes build each session's channels: entityChannelSyncSystem every
 // tick and the view's pass (visibilityPassLocked) every fifth. Each is split
 // into phases while the world lock is held:

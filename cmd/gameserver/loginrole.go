@@ -16,6 +16,7 @@ import (
 	"flag"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -91,6 +92,19 @@ func runLogin(cfg *config.Config, configPath string) {
 		content.Use(set)
 	}
 	loadContent()
+
+	// a server moved from another machine still takes players through it
+	// (keep.link, udp/forward.go): their logins and login-connection packets
+	// come from the old machine, the TCP headed by their own address, the
+	// datagrams framed. Before any listener starts
+	link, err := udp.ReadLinkConfig(besideDB(cfg, "keep.link"))
+	if err != nil {
+		log.Fatalf("Link: %v", err)
+	}
+	if link != nil {
+		tcp.ForwardPeer = netip.MustParseAddrPort(link.Peer).Addr()
+		log.Printf("Link: players may also come through %s", link.Peer)
+	}
 
 	tcp.SeedAccounts(accountStore, cfg.Auth.Accounts, cfg.Auth.BCryptCost)
 	sharedAccounts := cfg.Auth.SharedDB != ""
@@ -198,6 +212,9 @@ func runLogin(cfg *config.Config, configPath string) {
 	udpListener := udp.NewListener(&listenCfg, sessionMgr, udpHandlers, world)
 	udpListener.PlayerTermsAllowed = playerTermsAllowed
 	udpListener.SetCharStore(charStore)
+	if link != nil {
+		udpListener.Adopt(linkSocket(&listenCfg, link, nil))
+	}
 	if err := udpListener.Start(); err != nil {
 		log.Fatalf("Failed to start the login connection: %v", err)
 	}

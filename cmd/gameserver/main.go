@@ -1550,6 +1550,7 @@ func main() {
 		accountServer.InWorld = func(serverID uint32) bool {
 			return handlers.CharacterInWorld(gameWorld, sessionMgr, serverID, nil)
 		}
+		accountServer.Deleted = gameWorld.ForgetGuildMember
 		accountServer.Limiter = loginLimiter
 		// the community spell-visual page's list and form (internal/spellfx):
 		// anyone may suggest a spell's visual; GMs accept one in the panel

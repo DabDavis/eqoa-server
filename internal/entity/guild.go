@@ -263,6 +263,52 @@ func (w *World) RemoveGuildMember(actor *Player, id uint32) (*Guild, *GuildMembe
 	return g, m, nil
 }
 
+// ForgetGuildMember takes a deleted character out of its guild, as if it had
+// left: a master's lead passes on, the last member out ends the guild, and
+// the members online are told (0x0468/4, and a new master's record). Without
+// it a deleted character stayed on the roster until the server next started,
+// so a name made again was there twice (petition 6637).
+func (w *World) ForgetGuildMember(id uint32) {
+	var writes []guildWrite
+	defer writeGuilds(&writes)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, g := range w.guilds {
+		m := g.Members[id]
+		if m == nil {
+			continue
+		}
+		ended, lead := w.removeLocked(g, id)
+		w.keepGuildLocked(&writes, g, ended)
+		log.Printf("Guild: %s was deleted and is off %q's roster", m.Name, g.Name)
+		if ended {
+			log.Printf("Guild: %q ended with its last member", g.Name)
+			return
+		}
+		if lead != nil {
+			log.Printf("Guild: %s leads %q now", lead.Name, g.Name)
+		}
+		for _, p := range w.Players {
+			if p.GuildID != g.ID {
+				continue
+			}
+			sess := w.findSessionByEntityIDLocked(p.ServerID)
+			if sess == nil {
+				continue
+			}
+			queueGuild(sess, BuildGuildRemoveMember(id))
+			if lead == nil {
+				continue
+			}
+			queueGuild(sess, BuildGuildMember(*lead, w.memberPlayerLocked(lead.ID) != nil))
+			if GuildMemberID(p) == lead.ID {
+				queueGuild(sess, BuildGuildWord(GuildWordRank))
+			}
+		}
+		return
+	}
+}
+
 // removeLocked drops member id from g, clears its Player, and passes the lead
 // on or ends the guild.
 func (w *World) removeLocked(g *Guild, id uint32) (ended bool, lead *GuildMember) {

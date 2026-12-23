@@ -18,6 +18,8 @@ func TestTheAccountPageNeverDeletesACharacterInTheWorld(t *testing.T) {
 	chars := database.NewSQLiteCharacterStore(s.db)
 	inWorld := true
 	s.InWorld = func(serverID uint32) bool { return serverID == mine && inWorld }
+	var told []uint32
+	s.Deleted = func(serverID uint32) { told = append(told, serverID) }
 	post := func() map[string]interface{} {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/api/characters/delete", strings.NewReader(`{"id":`+itoa(int(mine))+`}`))
@@ -37,11 +39,17 @@ func TestTheAccountPageNeverDeletesACharacterInTheWorld(t *testing.T) {
 	if c, err := chars.GetByServerID(mine); err != nil || c == nil {
 		t.Fatalf("the row went: %v %v", c, err)
 	}
+	if len(told) != 0 {
+		t.Fatalf("a refused delete told the world %v", told)
+	}
 	inWorld = false
 	if out = post(); out["success"] != true {
 		t.Fatalf("out of the world: %v", out)
 	}
 	if c, err := chars.GetByServerID(mine); err == nil && c != nil {
 		t.Fatal("out of the world: not deleted")
+	}
+	if len(told) != 1 || told[0] != mine {
+		t.Fatalf("the world was told %v, want the deleted character once", told)
 	}
 }

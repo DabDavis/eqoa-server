@@ -1535,6 +1535,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	if _, err := s.db.Exec(`DELETE FROM charbonustp WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
+	// and its place in a guild (guilds.go)
+	if _, err := s.db.Exec(`DELETE FROM guild_members WHERE player_id = ?`, serverID); err != nil {
+		return err
+	}
 	// and its abilities' lockouts (lockouts.go)
 	if _, err := s.db.Exec(`DELETE FROM charlockouts WHERE serverid = ?`, serverID); err != nil {
 		return err

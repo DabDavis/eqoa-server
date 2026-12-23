@@ -93,6 +93,10 @@ type AccountServer struct {
 	// window or left behind in the world (handlers.CharacterInWorld): the
 	// page never deletes one. Nil: no game world attached.
 	InWorld func(serverID uint32) bool
+	// Deleted is told a character the page has deleted, so the running world
+	// forgets it too (its guild: entity.World.ForgetGuildMember). Nil: no
+	// game world attached.
+	Deleted func(serverID uint32)
 	// EndSessions ends every session an account has in the game (each is
 	// told 0x07A4, "You have logged in from another location.") and returns
 	// how many: /api/logout, the browser's way past "You are already logged
@@ -1563,6 +1567,9 @@ func (s *AccountServer) handleAPIDeleteCharacter(w http.ResponseWriter, r *http.
 	}
 
 	log.Printf("AccountServer: character '%s' (ServerID=%d) deleted by account %d", char.CharName, req.ID, sess.AccountID)
+	if s.Deleted != nil {
+		s.Deleted(uint32(req.ID))
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true})
 }
 

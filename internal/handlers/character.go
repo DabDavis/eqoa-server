@@ -1906,6 +1906,9 @@ func (h *CharacterHandler) HandleDelCharacter(sess *session.Session, msg *protoc
 		log.Printf("DelCharacter: failed to delete serverID=%d: %v", serverID, err)
 	} else {
 		log.Printf("DelCharacter: deleted serverID=%d ('%s')", serverID, record.CharName)
+		if h.gameWorld != nil {
+			h.gameWorld.ForgetGuildMember(serverID)
+		}
 	}
 
 	h.SendCharacterSelectEQOA(sess)

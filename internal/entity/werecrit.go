@@ -35,8 +35,7 @@ import (
 // rides plays Disease Cloud's visual (spell 875's, the reference server's recorded cast,
 // 0x052EF90F: a green cloud) in place of the special's, roll or none, and hits
 // for the crit's damage; on a player that stands after it, one roll in ten
-// thousand against wereInfectPer10000 of the con the were shows that player at
-// that moment. A roll that infects is told to the hearers with its own key;
+// thousand against wereInfectPer10000. A roll that infects is told to the hearers with its own key;
 // every later crit while the ability waits is the plain crit. Nothing else of a
 // were's (its quads, a kick, a proc) rolls.
 
@@ -132,11 +131,10 @@ func (w *World) wereCritLocked(npc *NPC, target EntityID, now time.Time) bool {
 // after it. Must be called with the lock held.
 func (w *World) wereInfectRollLocked(sess *session.Session, p *Player, npc *NPC, line string, now time.Time) {
 	con := ConColor(p.Level, npc.Level)
-	chance := wereInfectPer10000(con)
 	roll := infectIntn(10000)
-	took := roll < chance
+	took := roll < wereInfectPer10000
 	log.Printf("Weres: %s's infection on %s (con %s): rolled %d against %d in 10000, %v; ready again %s", npc.Name, p.Name,
-		conWords(con), roll, chance, map[bool]string{true: "infects", false: "no infection"}[took], npc.wereReady.UTC().Format(time.RFC3339))
+		conWords(con), roll, wereInfectPer10000, map[bool]string{true: "infects", false: "no infection"}[took], npc.wereReady.UTC().Format(time.RFC3339))
 	if !took || sess == nil {
 		return
 	}
@@ -184,7 +182,7 @@ func wereWords(npc *NPC, now time.Time) string {
 		return ""
 	}
 	if npc.wereAbilityReady(now) {
-		return fmt.Sprintf("were infection (%s) ready on its next crit: 1%% green, 5%% other cons", InfectionName(WereLine(npc.Name)))
+		return fmt.Sprintf("were infection (%s) ready on its next crit: 1%%", InfectionName(WereLine(npc.Name)))
 	}
 	return fmt.Sprintf("were infection (%s) spent, ready again in %v", InfectionName(WereLine(npc.Name)),
 		npc.wereReady.Sub(now).Round(time.Second))

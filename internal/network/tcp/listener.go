@@ -614,7 +614,8 @@ func (s *AuthServer) handleLoginVia(payload []byte, ip net.IP, relayed bool) []b
 	if !ok {
 		// The account ID is echoed even on failure, matching a real server's
 		// response shape. 0 is correct for an account we could not identify.
-		return s.buildLoginFailResponse(uint32(accountID))
+		// The text is the same whatever failed, so it names no account.
+		return s.buildLoginRefusedResponse(uint32(accountID), badLogin)
 	}
 	if s.limiter != nil {
 		if registered {
@@ -942,6 +943,7 @@ func (s *AuthServer) buildEmailRefusedResponse(accountID uint32) []byte {
 // for any nonzero result and never reads this field (OnValidateLogin's s12);
 // the browser client shows it.
 const (
+	badLogin           = "The name or password was not accepted."
 	alreadyLoggedIn    = "You are already logged in."
 	alreadyPlayingHere = "Someone is already playing from your address."
 	browserFull        = "This account has %d characters in a browser already."

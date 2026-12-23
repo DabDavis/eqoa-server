@@ -19,7 +19,8 @@ import (
 // Freeport and back 100 tunar, Neriak to Grobb 225), else none. A waysender
 // with no route here answers nothing, as any NPC with nothing to say. A trip a
 // quest in the game unlocks (questtrips.go, table questunlocks) is offered only
-// to a player who has finished it.
+// to a player who has finished it. The starter towns' waysenders send only a
+// player whose quest takes it there (waysendererrands.go).
 
 // wayRoute is one of a waysender's trips.
 type wayRoute struct {
@@ -36,6 +37,10 @@ type wayRoute struct {
 	// one that did. Every other trip is open until a quest in the game gates
 	// it.
 	QuestOnly bool
+	// Errands are the quest steps the trip is for (waysendererrands.go): with
+	// any, it is offered to a player on one of them and to no one else, but
+	// for one who finished a quest that unlocks it.
+	Errands []wayErrand
 	// Vampire is a trip only a vampire is offered (a coffin's: entity/
 	// vampire.go); to anyone else the coffin is a coffin and says nothing.
 	Vampire bool
@@ -110,49 +115,49 @@ var wayRoutes = map[string][]wayRoute{
 	// "To return to Grobb, pay 225 tunar to the Dark Elf Waysender"
 	// (grobb/warrior)
 	"Waysender Ti`Thox": {
-		{To: "Freeport", Arrive: "Waysender Abodai", Fee: 100},
-		{To: "Grobb", Arrive: "Waysender Zapgit", Fee: 225},
+		{To: "Freeport", Arrive: "Waysender Abodai", Fee: 100, Errands: errandsNeriakToFreeport},
+		{To: "Grobb", Arrive: "Waysender Zapgit", Fee: 225, Errands: errandsNeriakToGrobb},
 	},
 	// "hire Waysender Abodai to teleport you back to Neriak" (... and another
 	// 100 tunar to hire the waysender to get back)
 	// Prima Frontiers pp. 221-222 gives the Klick'Anon round trip for The Cadaver Gloves.
 	"Waysender Abodai": {
-		{To: "Neriak", Arrive: "Waysender Ti`Thox", Fee: 100},
-		{To: "Klik'Anon", Arrive: "Waysender Glowbap", Fee: 100},
+		{To: "Neriak", Arrive: "Waysender Ti`Thox", Fee: 100, Errands: errandsFreeportToNeriak},
+		{To: "Klik'Anon", Arrive: "Waysender Glowbap", Fee: 100, Errands: errandsFreeportToKlickAnon},
 	},
 	// "sends you to Scornblade D'Eleth in Neriak via Waysender Zapit";
 	// "Waysender Zapgit for a trip to Honjour" (grobb/shadowknight, shaman)
 	"Waysender Zapgit": {
-		{To: "Neriak", Arrive: "Waysender Ti`Thox"},
-		{To: "Honjour", Arrive: "Coachman Norial"},
+		{To: "Neriak", Arrive: "Waysender Ti`Thox", Errands: errandsGrobbToNeriak},
+		{To: "Honjour", Arrive: "Coachman Norial", Errands: errandsGrobbToHonjour},
 	},
 	// "Waysender Glowbap who will teleport you to Rivervale" (klick-anon/wizard)
 	"Waysender Glowbap": {
-		{To: "Rivervale", Arrive: "Waysender Windfoot"},
+		{To: "Rivervale", Arrive: "Waysender Windfoot", Errands: errandsKlickAnonToRivervale},
 		// Prima p.207 and Allakhazam q829 send the Klick'Anon alchemist to
 		// Highbourne by Glowbap and back by the Highbourne waysender
 		// (Prima's "Hganis", the game's Ilganis): work board 1933, section 5
-		{To: "Highbourne", Arrive: "Waysender Ilganis"},
-		{To: "Freeport", Arrive: "Waysender Abodai", Fee: 100},
+		{To: "Highbourne", Arrive: "Waysender Ilganis", Errands: errandsKlickAnonToHighbourne},
+		{To: "Freeport", Arrive: "Waysender Abodai", Fee: 100, Errands: errandsKlickAnonToFreeport},
 	},
 	"Waysender Ilganis": {
-		{To: "Klik'Anon", Arrive: "Waysender Glowbap"},
+		{To: "Klik'Anon", Arrive: "Waysender Glowbap", Errands: errandsHighbourneToKlickAnon},
 	},
 	// "Waysender Windfoot to teleport back to Klick'Anon" (klick-anon/wizard)
 	"Waysender Windfoot": {
-		{To: "Klik'Anon", Arrive: "Waysender Glowbap"},
+		{To: "Klik'Anon", Arrive: "Waysender Glowbap", Errands: errandsRivervaleToKlickAnon},
 	},
 	// "speak with Waysender Carowyn in Fayspires ... Carowyn sends you to
 	// Moradhim (sign the coach)" (klick-anon/magician)
 	"Waysender Carowyn": {
-		{To: "Moradhim", Arrive: "Coachman Doba"},
+		{To: "Moradhim", Arrive: "Coachman Doba", Errands: errandsFayspiresToMoradhim},
 	},
 	// "Go to Waysender Naelarie, near the well. Once in Surefall Glade, sign
 	// the coach"; "To get to Rivervale, see Waysender Naelarie in Qeynos"
 	// (qeynos/bard)
 	"Waysender Naelarie": {
-		{To: "Surefall Glade", Arrive: "Coachman Frender"},
-		{To: "Rivervale", Arrive: "Waysender Windfoot"},
+		{To: "Surefall Glade", Arrive: "Coachman Frender", Errands: errandsQeynosToSurefall},
+		{To: "Rivervale", Arrive: "Waysender Windfoot", Errands: errandsQeynosToRivervale},
 	},
 	// "coach to Klick'Anon, from coach, run out the west gate, follow
 	// mountains to the west. Soon you will see a shelter of sorts; there is a
@@ -664,9 +669,16 @@ func notUnlocked(place, quest string) string {
 	return fmt.Sprintf("You may not travel to %s until you have finished %s.", place, quest)
 }
 
+// noErrand is a waysender's answer to a player no quest sends by it
+// (waysendererrands.go; ours: no recording has one).
+const noErrand = "You may not travel from here unless a quest sends you."
+
 // lockedTrip is a trip a quest keeps the player from: the place and the
-// quest to finish.
-type lockedTrip struct{ place, quest string }
+// quest to finish, or errand: one only a quest's step opens.
+type lockedTrip struct {
+	place, quest string
+	errand       bool
+}
 
 // wayDests are the waysender's trips this session's player can take: each
 // landing on its NPC's spot, in a world the game loads; the ones its level
@@ -717,7 +729,7 @@ func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, pla
 		underway := r.Underway && Quests().TripUnderway(player, waysender, r.To)
 		if quest, no := Quests().TripBarred(player, waysender, r.To); no && !underway {
 			if locked.place == "" {
-				locked = lockedTrip{place: r.To, quest: quest}
+				locked = lockedTrip{place: r.To, quest: quest, errand: quest == "" && len(r.Errands) > 0}
 			}
 			continue
 		}
@@ -771,7 +783,10 @@ func (h *InteractHandler) offerWay(sess *session.Session, player *entity.Player,
 			h.sendDialogueBox(sess, tooWeak(barred))
 			log.Printf("Waysender: %s is too weak (%d) for %s's trip to %s", player.Name, player.Level, npc.Name, barred)
 		}
-		if locked.place != "" {
+		if locked.errand {
+			h.sendDialogueBox(sess, noErrand)
+			log.Printf("Waysender: no quest sends %s by %s's trips", player.Name, npc.Name)
+		} else if locked.place != "" {
 			h.sendDialogueBox(sess, notUnlocked(locked.place, locked.quest))
 			log.Printf("Waysender: %s has not finished %q for %s's trip to %s", player.Name, locked.quest, npc.Name, locked.place)
 		}

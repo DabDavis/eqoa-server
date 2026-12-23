@@ -317,6 +317,7 @@ func TestAPortalOnAsksAndSends(t *testing.T) {
 	}
 
 	// a waysender with trips of its own lists the portal's place with them
+	openTrips(t, "Waysender Abodai")
 	add(database.GMPortal{NPCID: 695, NPCName: "Waysender Abodai", Place: "the Old Ruins", World: 0, X: 300, Y: 60.5, Z: 400, Enabled: true})
 	g.forget()
 	abodai := tw.add(3, &entity.NPC{ServerID: 695, Name: "Waysender Abodai", SpawnX: 25011, SpawnY: 54, SpawnZ: 15011})

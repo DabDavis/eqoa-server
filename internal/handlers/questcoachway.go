@@ -102,9 +102,10 @@ func (q *QuestEngine) signedLocked(serverID uint32, now time.Time) map[string]bo
 }
 
 // wayAllowLocked is which trips the character may take: every travel NPC's
-// (its own rules are its menu's) but one for the other side, and a coach's stop only in a world its
-// client holds (holdsWorld) and, on a network, with its ledger signed. Must
-// be called with q.mu held.
+// (its own rules are its menu's) but one for the other side or one no quest of
+// the character's sends it by (waysendererrands.go), and a coach's stop only
+// in a world its client holds (holdsWorld) and, on a network, with its ledger
+// signed. Must be called with q.mu held.
 func (q *QuestEngine) wayAllowLocked(serverID uint32) func(wayHop) bool {
 	signed := q.signedLocked(serverID, time.Now())
 	var sess *session.Session
@@ -118,9 +119,10 @@ func (q *QuestEngine) wayAllowLocked(serverID uint32) func(wayHop) bool {
 			evil, known = q.gw.EvilSide(p), true
 		}
 	}
+	c := q.charLocked(serverID)
 	return func(h wayHop) bool {
 		if !h.coach {
-			return !known || h.side.takes(evil)
+			return (!known || h.side.takes(evil)) && q.wayHopOpenLocked(c, h)
 		}
 		if sess != nil && !holdsWorld(sess, h.to) {
 			return false

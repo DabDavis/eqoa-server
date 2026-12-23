@@ -134,15 +134,15 @@ func TestAnUnlockRowIsLive(t *testing.T) {
 	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES (40, 1, 'talk', 'Guard Dahvel', 'Go.')`)
 	q.Reload()
 	hero := &entity.Player{Name: "Hero", CharServerID: 7}
-	if _, barred := q.TripBarred(hero, "Waysender Abodai", "Neriak"); barred {
+	if _, barred := q.TripBarred(hero, "Waysender Mazaran", "Stone of Morathals"); barred {
 		t.Fatal("barred before any unlock")
 	}
 	code, out := c.op("insert_row", map[string]any{"table": "questunlocks",
-		"values": map[string]any{"questid": 40, "npc": "Waysender Abodai", "dest": "Neriak"}})
+		"values": map[string]any{"questid": 40, "npc": "Waysender Mazaran", "dest": "Stone of Morathals"}})
 	if code != 200 {
 		t.Fatalf("insert_row: %d %v", code, out)
 	}
-	if _, barred := q.TripBarred(hero, "Waysender Abodai", "Neriak"); !barred {
+	if _, barred := q.TripBarred(hero, "Waysender Mazaran", "Stone of Morathals"); !barred {
 		t.Errorf("the row is not the game's: not barred (live: %v)", out["live"])
 	}
 }

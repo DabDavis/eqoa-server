@@ -895,6 +895,30 @@ func TestItemListsASwapCountsWhatGoesOut(t *testing.T) {
 		ui(bSess, 6, nil)
 		a, _ = inv.GetCharacterItems(21)
 		b, _ = inv.GetCharacterItems(22)
+		// and as each side's client files what it is told: an item sent into a
+		// full list is dropped, so its own must go first (petition 6492)
+		for name, sess := range map[string]*session.Session{"Grind": aSess, "Buddy": bSess} {
+			held, dropped := 40, 0
+			for _, m := range sess.Queue().PeekPending() {
+				d := m.Data()
+				if len(d) < 2 {
+					continue
+				}
+				switch protocol.GameOpcode(uint16(d[0]) | uint16(d[1])<<8) {
+				case protocol.OpcodeRemoveInvItem:
+					held--
+				case protocol.OpcodeAddInvItem:
+					if held == 40 {
+						dropped++
+					} else {
+						held++
+					}
+				}
+			}
+			if dropped != 0 || held != 40 {
+				t.Errorf("%s's client: holds %d, dropped %d", name, held, dropped)
+			}
+		}
 		return a, b
 	}
 	count := func(rows []database.CharInventoryEntry, pattern int) int {

@@ -475,22 +475,32 @@ func (h *TradeHandler) completeLocked(t *trade) {
 			return
 		}
 	}
-	for _, m := range moves {
+	// Everything leaves before anything arrives: a client drops an item sent
+	// into a full list (itemlists.go), so a swap with a full pack lost the
+	// incoming item off the screen until the next login when one side's item
+	// came in before its own had gone (Slagbreath petition 6492).
+	held := make([]int, len(moves)) // what each giver's record held; 0: not taken
+	for i, m := range moves {
 		fromInv := sessionInvList(m.from.sess)
-		toInv := sessionInvList(m.to.sess)
-		i := fromInv.index(m.key)
-		rec, _ := fromInv.at(i)
-		if err := h.items.takeItem(m.from.player, fromInv, i, rec, m.n); err != nil {
+		at := fromInv.index(m.key)
+		rec, _ := fromInv.at(at)
+		if err := h.items.takeItem(m.from.player, fromInv, at, rec, m.n); err != nil {
 			log.Printf("Trade: taking from %s: %v", m.from.player.Name, err)
 			continue
 		}
-		queueReliable(m.from.sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(i, 0, m.n))
-		out, key, err := h.items.giveItem(m.to.player, toInv, m.row, m.n, 0)
+		held[i] = rec.qty
+		queueReliable(m.from.sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(at, 0, m.n))
+	}
+	for i, m := range moves {
+		if held[i] == 0 {
+			continue
+		}
+		out, key, err := h.items.giveItem(m.to.player, sessionInvList(m.to.sess), m.row, m.n, 0)
 		if err != nil {
 			log.Printf("Trade: giving to %s: %v", m.to.player.Name, err)
 			continue
 		}
-		if m.n == rec.qty {
+		if m.n == held[i] {
 			h.items.carryInstanceAura(m.row.ItemID, out.ItemID) // the copy's own aura goes with it
 		}
 		queueReliable(m.to.sess, protocol.OpcodeAddInvItem, addInvItemPayload(out, key, readsCapes(m.to.sess)))

@@ -20,7 +20,7 @@ import (
 // group's that made the most (killCreditLocked): the last blow's own when its group made the most, else given to that
 // group's member who made the most damage, in the creature's world. XP, faction, quests and loot rights all follow that
 // player as they followed the killer. A tie stays with the last blow's group. A creature no player's damage reached
-// (a GM's #kill, a guard's) keeps its killer as before. Its fight given up (giveUpLocked: it went home and healed) or a
+// (a GM's #kill, a guard's) keeps its killer as before. Its fight given up (giveUpLocked: it went home and healed), its return to full health out of a fight, or a
 // new life starts the count anew.
 
 // tallyDamageLocked counts n of damage on npc as maker's (a pet's or a merc's owner). Must be called with the lock held.

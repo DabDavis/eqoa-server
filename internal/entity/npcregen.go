@@ -76,6 +76,22 @@ func npcInFightLocked(npc *NPC, now time.Time) bool {
 	return false
 }
 
+// forgetWonFightLocked starts the kill's damage count anew for a creature
+// that ended its fight already whole (its own heal, say), which no heal out of
+// a fight would see. Must be called with the lock held.
+func forgetWonFightLocked(npc *NPC) {
+	if npc.damageBy == nil || npc.Dead || npc.Dummy != NotDummy || npc.siege != nil || npc.Owner != 0 ||
+		npc.CurrentEnemy != 0 || npc.HP < npc.MaxHP {
+		return
+	}
+	for _, t := range npc.Threats {
+		if t > 0 {
+			return
+		}
+	}
+	npc.resetKillCreditLocked()
+}
+
 // npcRegenResetLocked is a hit landing on a creature (npcTakesLocked): its healing
 // out of a fight stops and its clock starts again once it is out of one, a
 // hit that made it no hate too. Must be called with the lock held.
@@ -109,6 +125,7 @@ func (w *World) npcRegenSystem(now time.Time) {
 			continue
 		}
 		if regenQuiet(npc) {
+			forgetWonFightLocked(npc)
 			npc.regenAt = time.Time{}
 			delete(w.sets.regen.m, id) // a corpse, a dummy, or whole and calm
 			continue
@@ -189,9 +206,7 @@ func (w *World) npcRegenDueLocked(npc *NPC, now time.Time) {
 	npc.healing = npc.HP < npc.MaxHP
 	if !npc.healing {
 		npc.regenAt = time.Time{}
-		if npc.inZaoranPlateau() {
-			npc.resetKillCreditLocked()
-		}
+		npc.resetKillCreditLocked() // healed: the old fight's damage counts no more (killcredit.go)
 		log.Printf("Regen: %s is whole again", npc.Name)
 		return
 	}

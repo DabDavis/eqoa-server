@@ -1083,6 +1083,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureEmailVerify(); err != nil { // emailverify.go: the accounts' e-mail, verified and reset links
 		return err
 	}
+	if err := db.ensureLoginLimits(); err != nil { // loginlimits.go: failed logins and GMs' unlocks, between the services
+		return err
+	}
 	if err := db.ensureHeroes(); err != nil { // heroes.go: the Testing Heroes' stock, purchases and bonus training points
 		return err
 	}

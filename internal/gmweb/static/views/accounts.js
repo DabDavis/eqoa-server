@@ -38,6 +38,7 @@ export async function render(box, [id]) {
     side: async (row) => {
       const out = await op('fetch', { id: 'account:' + row.accountid });
       const r = out.record;
+      const fails = (await op('login_locks', { account: row.accountid }).catch(() => ({ accounts: [] }))).accounts;
       return h('div', { class: 'stack' },
         card('Status', h('div', { class: 'stack' },
           h('div', { class: 'row' },
@@ -49,6 +50,11 @@ export async function render(box, [id]) {
           h('dl', { class: 'kv' }, h('dt', null, 'Last address'), h('dd', null, row.ipaddress || '—'),
             h('dt', null, 'E-mail'), h('dd', null, h('span', { class: 'mono' }, r.email?.email || '—'), ' ', emailBadge(r.email))),
           r.email ? h('div', { class: 'row' }, ...emailActions(r.email, () => location.reload())) : null)),
+        fails.length ? card('Failed logins', h('div', { class: 'stack' },
+          ...fails.map((f) => h('div', { class: 'row small' },
+            f.locked ? h('span', { class: 'badge danger' }, `Locked out, ${f.minutes} min left`) : h('span', { class: 'badge' }, 'Not locked'),
+            h('span', null, f.byAddress ? 'too many from its address' : `${f.fails} failed`, `, last ${ago(f.last)} (${f.service})`))),
+          h('div', { class: 'row' }, button('Unlock login', { class: 'small', onclick: () => unlockLogin(row) })))) : null,
         card(`Characters (${r.characters.length})`, r.characters.length
           ? h('div', { class: 'table-scroll' }, h('table', { class: 'plain' }, h('tbody', null, ...r.characters.map((c) => h('tr', null,
             h('td', null, h('a', { href: '#/characters/' + c.serverid }, c.charName), c.online ? h('span', { class: 'badge ok' }, 'online') : null),
@@ -72,6 +78,13 @@ async function createAccount() {
     const out = await op('create_account', { username: v.username, password: v.password, level: v.level || 0 });
     toast('Account ' + out.username + ' made', 'ok');
     go('accounts/' + out.accountid);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function unlockLogin(row) {
+  try {
+    const out = await op('login_unlock', { account: row.accountid });
+    toast('Login unlocked', 'ok', out.note);
   } catch (e) { toast(e.message, 'error'); }
 }
 

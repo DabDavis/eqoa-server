@@ -131,6 +131,7 @@ func runLogin(cfg *config.Config, configPath string) {
 	if err := authHandler.SetLimiter(loginLimiter, exempt); err != nil {
 		log.Fatalf("auth: %v", err)
 	}
+	defer tcp.WatchLogins(db, loginLimiter, "login")() // the GM panel's view of it, and its unlocks
 
 	var playerTermsAllowed func(int) bool
 	if cfg.Auth.RequirePlayerTerms {

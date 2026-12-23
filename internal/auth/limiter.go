@@ -38,12 +38,20 @@ type Limiter struct {
 	mu     sync.Mutex
 	byAddr map[string][]time.Time
 	byName map[string][]time.Time
+	tried  map[string]lastTry // by name: what Tries and Unlock go by
 	slots  chan struct{}
+}
+
+// lastTry is a name's latest attempt not taken back, a refused one too.
+type lastTry struct {
+	addr string // its LimitKey, "" for none
+	at   time.Time
 }
 
 // NewLimiter makes an empty limiter.
 func NewLimiter() *Limiter {
-	return &Limiter{byAddr: map[string][]time.Time{}, byName: map[string][]time.Time{}, slots: make(chan struct{}, passwordSlots)}
+	return &Limiter{byAddr: map[string][]time.Time{}, byName: map[string][]time.Time{},
+		tried: map[string]lastTry{}, slots: make(chan struct{}, passwordSlots)}
 }
 
 // LimitKey is the address a limit is kept under: an IPv6 address by its
@@ -97,6 +105,12 @@ func (l *Limiter) Begin(addr, name string) time.Duration {
 	var a, n []time.Time
 	if addr != "" {
 		addr = LimitKey(addr)
+	}
+	if name != "" {
+		l.roomTried(name, now)
+		l.tried[name] = lastTry{addr, now}
+	}
+	if addr != "" {
 		a = recent(l.byAddr[addr], now)
 		if len(a) >= FailsPerAddr {
 			l.byAddr[addr] = a
@@ -132,7 +146,9 @@ func (l *Limiter) Begin(addr, name string) time.Duration {
 func (l *Limiter) Succeed(addr, name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.byName, strings.ToLower(strings.TrimSpace(name)))
+	name = strings.ToLower(strings.TrimSpace(name))
+	delete(l.byName, name)
+	delete(l.tried, name)
 	if addr == "" {
 		return
 	}
@@ -140,6 +156,84 @@ func (l *Limiter) Succeed(addr, name string) {
 	if f := l.byAddr[addr]; len(f) > 0 {
 		l.byAddr[addr] = f[:len(f)-1]
 	}
+}
+
+// roomTried is room for tried.
+func (l *Limiter) roomTried(name string, now time.Time) {
+	if _, ok := l.tried[name]; ok || len(l.tried) < limiterKeys {
+		return
+	}
+	for k, v := range l.tried {
+		if now.Sub(v.at) >= FailWindow {
+			delete(l.tried, k)
+		}
+	}
+	for k := range l.tried {
+		if len(l.tried) < limiterKeys {
+			break
+		}
+		delete(l.tried, k)
+	}
+}
+
+// Unlock forgets a name's attempts, and those of the address it was last
+// tried from, which may be what refuses it: a GM's word that its owner may
+// try again now.
+func (l *Limiter) Unlock(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	name = strings.ToLower(strings.TrimSpace(name))
+	delete(l.byName, name)
+	if t, ok := l.tried[name]; ok && t.addr != "" {
+		delete(l.byAddr, t.addr)
+	}
+	delete(l.tried, name)
+}
+
+// Tries is a name's failed attempts in the window.
+type Tries struct {
+	Name      string // lower case
+	Fails     int
+	Last      time.Time // the latest attempt, a refused one too
+	Until     time.Time // when one is allowed again; zero when it is now
+	ByAddress bool      // refused for its address's attempts, not its own
+}
+
+// Tries is every name with an attempt in the window that was not taken back
+// (one being checked this moment too), in no order.
+func (l *Limiter) Tries() []Tries {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	var out []Tries
+	for name, t := range l.tried {
+		if now.Sub(t.at) >= FailWindow {
+			continue
+		}
+		n := recent(l.byName[name], now)
+		if len(n) > 0 {
+			l.byName[name] = n
+		}
+		x := Tries{Name: name, Fails: len(n), Last: t.at}
+		if len(n) >= FailsPerName {
+			x.Until = n[len(n)-FailsPerName].Add(FailWindow)
+		}
+		if t.addr != "" {
+			a := recent(l.byAddr[t.addr], now)
+			if len(a) > 0 {
+				l.byAddr[t.addr] = a
+			}
+			if len(a) >= FailsPerAddr {
+				if u := a[len(a)-FailsPerAddr].Add(FailWindow); u.After(x.Until) {
+					x.Until, x.ByAddress = u, true
+				}
+			}
+		}
+		if x.Fails > 0 || !x.Until.IsZero() {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // Slot is one of the few password checks that run at once, waited for at

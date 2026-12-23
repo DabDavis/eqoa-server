@@ -53,7 +53,7 @@ var spared = map[string]string{"auction_lots": "perpetual = 1"}
 // became).
 var kept = []string{
 	"account_settings", "account_terms_acceptances", "account_terms_renewals", "accountinfo",
-	"email_tokens", "pwresets", "chatmutes", "suspensions", "memoryboard", "wikicodes",
+	"email_tokens", "loginfails", "loginunlocks", "pwresets", "chatmutes", "suspensions", "memoryboard", "wikicodes",
 	"petitions", "petitionadopted", "chartransfers", "campfix_reports", "chatfilterhits", "petnamelog",
 	"testersuggestions", "mapmark_suggestions", "spellfx_suggestions",
 	"autoexempt", "boxexempt", "gmcamps", "gmmarks", "gmportals", "subgm_moves", "workboard", "workboard_overview",

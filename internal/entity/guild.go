@@ -482,6 +482,7 @@ func (w *World) guildAnnounceSystem() {
 	if w.SessionManager == nil || w.TickCount%10 != 5 {
 		return
 	}
+	w.guildLevelSyncLocked()
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
 		if !sess.CharacterInWorld() {
 			return true
@@ -515,6 +516,34 @@ func (w *World) guildAnnounceSystem() {
 		}
 		return true
 	})
+}
+
+// guildLevelSyncLocked brings each online member's record up to its level,
+// and sends it to the guild's members online: their clients replace the
+// member of that id. A record was otherwise as old as its character's login.
+func (w *World) guildLevelSyncLocked() {
+	if len(w.guilds) == 0 {
+		return
+	}
+	for _, p := range w.Players {
+		g := w.guildOfLocked(p)
+		if g == nil {
+			continue
+		}
+		m := g.Members[GuildMemberID(p)]
+		if m == nil || m.Level == p.Level {
+			continue
+		}
+		m.Level = p.Level
+		rec := BuildGuildMember(*m, true)
+		for _, o := range w.Players {
+			if o.GuildID == g.ID && w.announced[o] { // one not yet told its guild gets it whole
+				if s := w.findSessionByEntityIDLocked(o.ServerID); s != nil {
+					queueGuild(s, rec)
+				}
+			}
+		}
+	}
 }
 
 func queueGuild(sess *session.Session, payload []byte) {

@@ -72,7 +72,9 @@ func (h *ChatHandler) receiveShardChat(peer shardchat.Realm, m shardchat.Message
 	case "tell":
 		to, sess := h.tellTarget(m.To)
 		if sess != nil {
-			h.receiveTell(sess, to, sender, body.made())
+			if !h.gameWorld.Ignores(to.CharServerID, sender) { // as a tell here (chat.go)
+				h.receiveTell(sess, to, sender, body.made())
+			}
 			away, _ := h.gameWorld.AFKReplyFromShard(to.ServerID, sender, time.Now())
 			return shardchat.Receipt{Name: to.Name, Away: away}
 		}

@@ -1,6 +1,8 @@
 package entity
 
-// Buddy and ignore lists, as CLIENT drives them. Kept per character id in the
+// Buddy and ignore lists, as CLIENT drives them. CLIENT itself only lists
+// the ignored and walks through them; the server keeps their chat from the
+// one who ignores them (Ignorers, Ignores; handlers/chat.go). Kept per character id in the
 // database (database/social.go), read when needed and written at each change;
 // until 2026-12-23 they lived in memory alone and every restart emptied them
 // (petition 6551). A world given no store keeps them in memory. Both are sent
@@ -44,6 +46,7 @@ const ignoreFullLine = "Your ignore list is full."
 // SocialStore keeps the buddy and ignore lists, by character id:
 // database.SQLiteDB. It is read and written off the world's lock.
 type SocialStore interface {
+	AllIgnores() (map[uint32][]database.IgnoreName, error)
 	Ignores(char uint32) ([]database.IgnoreName, error)
 	AddIgnore(char uint32, e database.IgnoreName) error
 	RemoveIgnore(char, id uint32) (bool, error)
@@ -54,6 +57,9 @@ type SocialStore interface {
 
 type socialLists struct {
 	store SocialStore
+	// deaf: character id -> the names it ignores, lower-cased and without
+	// tags; every list, so a chat line never waits on the database
+	deaf map[uint32]map[string]bool
 	// requests: asker -> the player asked
 	requests map[EntityID]EntityID
 }
@@ -67,11 +73,66 @@ func (w *World) socialInit() {
 	}
 }
 
-// SetSocialStore sets where the buddy and ignore lists are kept (at the start).
+// SetSocialStore sets where the buddy and ignore lists are kept (at the
+// start), and reads every ignore list from it.
 func (w *World) SetSocialStore(s SocialStore) {
+	all, err := s.AllIgnores()
+	if err != nil {
+		log.Printf("Social: the ignore lists: %v", err)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.social.store = s
+	w.social.deaf = nil
+	for char, list := range all {
+		w.deafenLocked(char, list)
+	}
+}
+
+// ignoreKey is a name as the ignore lists are matched: any case, no tags.
+func ignoreKey(name string) string { return strings.ToLower(PlainName(name)) }
+
+// deafenLocked holds char's ignore list as it now is, for chat.
+func (w *World) deafenLocked(char uint32, list []database.IgnoreName) {
+	if len(list) == 0 {
+		delete(w.social.deaf, char)
+		return
+	}
+	names := make(map[string]bool, len(list))
+	for _, e := range list {
+		names[ignoreKey(e.Name)] = true
+	}
+	if w.social.deaf == nil {
+		w.social.deaf = map[uint32]map[string]bool{}
+	}
+	w.social.deaf[char] = names
+}
+
+// Ignorers is the characters (by character id) who ignore the player named:
+// none of its says or shouts go to them. Nil when nobody does.
+func (w *World) Ignorers(name string) map[uint32]bool {
+	key := ignoreKey(name)
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out map[uint32]bool
+	for char, names := range w.social.deaf {
+		if names[key] {
+			if out == nil {
+				out = map[uint32]bool{}
+			}
+			out[char] = true
+		}
+	}
+	return out
+}
+
+// Ignores reports whether the character (by character id) ignores the player
+// named.
+func (w *World) Ignores(char uint32, name string) bool {
+	key := ignoreKey(name)
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.social.deaf[char][key]
 }
 
 // socialSelf is the session's player's character id and name, and the store.
@@ -132,10 +193,14 @@ func (w *World) IgnoreAdd(sess *session.Session, name string) {
 		name = p.Name
 	}
 	w.mu.Unlock()
-	if err := store.AddIgnore(char, database.IgnoreName{ID: id, Name: name}); err != nil {
+	entry := database.IgnoreName{ID: id, Name: name}
+	if err := store.AddIgnore(char, entry); err != nil {
 		log.Printf("Social: keeping %s's ignore of %q: %v", own, name, err)
 		return
 	}
+	w.mu.Lock()
+	w.deafenLocked(char, append(list, entry))
+	w.mu.Unlock()
 	sendGroupMsg(sess, protocol.OpcodeNoCollideAdd, func(b *buffer.Writer) {
 		writeName8(b, name)
 		b.WriteUint32(id)
@@ -172,6 +237,14 @@ func (w *World) IgnoreRemove(sess *session.Session, id uint32) {
 		return
 	}
 	if on {
+		left, err := store.Ignores(char)
+		if err != nil {
+			log.Printf("Social: %s's ignore list: %v", own, err)
+		} else {
+			w.mu.Lock()
+			w.deafenLocked(char, left)
+			w.mu.Unlock()
+		}
 		sendGroupMsg(sess, protocol.OpcodeNoCollideRemove, func(b *buffer.Writer) {
 			b.WriteUint32(id)
 		})
@@ -303,6 +376,12 @@ type socialMemory struct {
 	mu      sync.Mutex
 	ignores map[uint32][]database.IgnoreName
 	buddies map[uint32]map[uint32]database.BuddyRecord
+}
+
+func (m *socialMemory) AllIgnores() (map[uint32][]database.IgnoreName, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.ignores), nil
 }
 
 func (m *socialMemory) Ignores(char uint32) ([]database.IgnoreName, error) {

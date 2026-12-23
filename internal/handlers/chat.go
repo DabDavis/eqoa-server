@@ -877,12 +877,17 @@ func (h *ChatHandler) say(sess *session.Session, player *entity.Player, message 
 	}
 	message = hateFiltered(sess, player, "say", message) // chatfilter.go
 	line := message.wrap(player.Name+": ", "").made()
-	hear := h.inSayRange(sess, player)
-	for _, l := range hear {
+	deaf := h.gameWorld.Ignorers(player.Name) // who ignores the speaker hears nothing
+	n := 0
+	for _, l := range h.inSayRange(sess, player) {
+		if deaf[l.p.CharServerID] {
+			continue
+		}
 		shown := lineFor(l.p, line.forSession(l.s))
 		relayTo(l.s, protocol.OpcodeClientMessage, clientMessagePayload(shown), line, shown, wideLineMost)
+		n++
 	}
-	log.Printf("SayChat: %q to %d players", line.text, len(hear))
+	log.Printf("SayChat: %q to %d players", line.text, n)
 }
 
 // shout is mode 3: "Name shouts: text" in (63, 255, 63), 0x0A7B, as the reference server
@@ -904,7 +909,11 @@ func (h *ChatHandler) broadcastShout(name string, message chatText, sess *sessio
 	n := 0
 	self := false
 	sessions := playerSessions(h.gameWorld)
+	deaf := h.gameWorld.Ignorers(name) // before ForEachPlayer: it takes the world's lock
 	to := func(s *session.Session, p *entity.Player) {
+		if p != nil && deaf[p.CharServerID] {
+			return
+		}
 		shown := shoutLineFor(p, line.forSession(s))
 		relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, 0x3F, 0xFF, 0x3F), line, shown, wideLineMost)
 		n++
@@ -1099,7 +1108,11 @@ func (h *ChatHandler) tell(sess *session.Session, from *entity.Player, name stri
 		return
 	}
 	text = hateFiltered(sess, from, "tell", text).made() // chatfilter.go
-	h.receiveTell(toSess, to, from.Name, text)
+	// one who ignores the sender does not get it, and the sender is not told
+	// (a GM's tell always arrives)
+	if from.GM || !h.gameWorld.Ignores(to.CharServerID, from.Name) {
+		h.receiveTell(toSess, to, from.Name, text)
+	}
 	h.tellLine(sess, from, text.wrap("You told "+to.Name+", '", "'"))
 	h.afkAnswer(sess, from, to) // its away message, if it is away (afk.go)
 	log.Printf("Tell: %s -> %s", from.Name, to.Name)
@@ -1148,8 +1161,10 @@ func (h *ChatHandler) whisper(sess *session.Session, from *entity.Player, target
 		SendErrorMessage(sess, fmt.Sprintf("%s is not connected.", to.Name))
 		return
 	}
-	text = hateFiltered(sess, from, "whisper", text).made() // chatfilter.go
-	h.tellLine(toSess, to, text.wrap(from.Name+" whispers, '", "'"))
+	text = hateFiltered(sess, from, "whisper", text).made()          // chatfilter.go
+	if from.GM || !h.gameWorld.Ignores(to.CharServerID, from.Name) { // as a tell
+		h.tellLine(toSess, to, text.wrap(from.Name+" whispers, '", "'"))
+	}
 	if toSess != sess {
 		h.tellLine(sess, from, text.wrap("You whisper to "+to.Name+", '", "'"))
 		h.afkAnswer(sess, from, to) // afk.go

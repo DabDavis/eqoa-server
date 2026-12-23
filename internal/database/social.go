@@ -58,6 +58,26 @@ func (db *SQLiteDB) Ignores(char uint32) ([]IgnoreName, error) {
 	return out, rows.Err()
 }
 
+// AllIgnores is every character's ignore list, by character id: read once at
+// the start, for chat (entity/social.go).
+func (db *SQLiteDB) AllIgnores() (map[uint32][]IgnoreName, error) {
+	rows, err := db.Query(`SELECT serverid, entryid, name FROM charignore`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uint32][]IgnoreName{}
+	for rows.Next() {
+		var char uint32
+		var e IgnoreName
+		if err := rows.Scan(&char, &e.ID, &e.Name); err != nil {
+			return nil, err
+		}
+		out[char] = append(out[char], e)
+	}
+	return out, rows.Err()
+}
+
 // AddIgnore keeps one entry of the character's ignore list.
 func (db *SQLiteDB) AddIgnore(char uint32, e IgnoreName) error {
 	_, err := db.Exec(`INSERT OR REPLACE INTO charignore (serverid, entryid, name) VALUES (?, ?, ?)`, char, e.ID, e.Name)

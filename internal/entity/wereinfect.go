@@ -15,7 +15,7 @@ import (
 // (a GM, 2026-11-14) by the were's opening critical hit alone: each
 // spawn's infection ability rides its first crit and then waits a day
 // (werecrit.go), rolling once at the crit on the player it strikes, 1% from a
-// were that cons green to the player and 5% from every other con. A roll that
+// were of any con (a GM, 2026-12-22; until then 5% from every con but green). A roll that
 // infects is told to the hearers (OnInfection: the quest engine, which runs it
 // off the lock), who decide whether the character may catch it (a werehunter's
 // brand, an infection already, a form already: handlers/wereinfect.go), give it
@@ -74,15 +74,10 @@ func WereLine(name string) string {
 	return ""
 }
 
-// wereInfectPer10000 is the opening crit's chance in ten thousand by the con
-// the were shows the player (2026-11-14: "Set green con to 1%", every
-// other con 5%).
-func wereInfectPer10000(con byte) int {
-	if con == ConGreen {
-		return 100
-	}
-	return 500
-}
+// wereInfectPer10000 is the opening crit's chance in ten thousand, whatever the
+// con (a GM, 2026-12-22: "reduce the proc rate of all wereform infections from
+// 5% to 1%"; until then 1% green, 5% every other con).
+const wereInfectPer10000 = 100
 
 // infectIntn is the infection's dice (a test's own).
 var infectIntn = rand.Intn

@@ -215,7 +215,7 @@ func TestTheOpeningCritCarriesTheInfection(t *testing.T) {
 	r := newWereRig(t)
 	were := r.npc("wolfwere")
 	p, sess := r.player("Hero", 30, were) // white
-	r.roll = 499
+	r.roll = 99
 	hp := p.MaxHP
 	seen := r.fightFor(were, p.ServerID, sess, 0, 70*time.Second)
 	if got := fmt.Sprint(seen[WereInfectFX]); got != ds(0) {
@@ -244,11 +244,10 @@ func TestTheOpeningCritCarriesTheInfection(t *testing.T) {
 	}
 }
 
-// The chance by con, at its exact thresholds: 1% (100 in 10,000) from a were
-// that cons green to the player, 5% (500) from every other con; a roll at the
-// chance does not infect, one under it does. Each case is a fresh spawn of each
+// The chance at its exact threshold: 1% (100 in 10,000) from a were of any con;
+// a roll at the chance does not infect, one under it does. Each case is a fresh spawn of each
 // line's were (the five families) at levels 30, 45 and 60.
-func TestTheInfectionsChanceByCon(t *testing.T) {
+func TestTheInfectionsChanceIsOnePercentAtEveryCon(t *testing.T) {
 	seen := map[byte]bool{}
 	for _, name := range []string{"wolfwere", "Elder Werebear", "wererat", "lionwere", "Ancient Weregator"} {
 		for _, level := range []int{30, 45, 60} {
@@ -258,10 +257,7 @@ func TestTheInfectionsChanceByCon(t *testing.T) {
 			for _, pl := range []int{level - 4, level - 1, level, level + 1, level + 4, level + 20} {
 				con := ConColor(pl, level)
 				seen[con] = true
-				chance := 500
-				if con == ConGreen {
-					chance = 100
-				}
+				const chance = 100
 				p, _ := r.player(fmt.Sprintf("Hero%d", pl), pl, were)
 				for _, roll := range []int{chance, chance - 1} {
 					r.rolls, r.heard, r.roll = 0, nil, roll

@@ -733,6 +733,10 @@ func (s *AuthServer) checkPassword(username, password string, register bool) (au
 			log.Printf("Auth: login for '%s' rejected — no such account (auto-register disabled)", username)
 			return auth.LoginCredential{}, false, false
 		}
+		if password == "" {
+			log.Printf("Auth: login for '%s' rejected — no such account, and an empty password registers none", username)
+			return auth.LoginCredential{}, false, false
+		}
 		hash, err := auth.HashPassword(password, cost)
 		if err != nil {
 			log.Printf("Auth: could not hash password for new account '%s': %v", username, err)

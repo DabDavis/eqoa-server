@@ -1287,6 +1287,7 @@ func main() {
 	if err := authHandler.SetLimiter(loginLimiter, exempt); err != nil {
 		log.Fatalf("auth: %v", err)
 	}
+	defer tcp.WatchLogins(db, loginLimiter, "game")() // the GM panel's view of it, and its unlocks
 	// who plays several characters, and a GM's rules on it (handlers/boxing.go)
 	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
 	go boxing.Run()

@@ -101,3 +101,74 @@ func TestPasswordChecksRunAFewAtATime(t *testing.T) {
 		t.Fatal("RetryMinutes rounds wrong")
 	}
 }
+
+// A GM's unlock lets a name try again, whether its own attempts or its
+// address's refuse it, and Tries says which; the controls: another name's and
+// another address's counts stay.
+func TestAnUnlockForgetsANameAndItsAddress(t *testing.T) {
+	const here, there = "198.51.100.1", "203.0.113.9"
+	of := func(l *Limiter, name string) (Tries, bool) {
+		for _, x := range l.Tries() {
+			if x.Name == name {
+				return x, true
+			}
+		}
+		return Tries{}, false
+	}
+	l := NewLimiter()
+	for i := 0; i < FailsPerName; i++ {
+		l.Begin(here, "Player")
+		l.Begin(there, "other")
+	}
+	if l.Begin(here, "player") == 0 {
+		t.Fatal("setup: the name is not locked")
+	}
+	x, ok := of(l, "player")
+	if !ok || x.Fails != FailsPerName || x.ByAddress || !x.Until.After(time.Now()) {
+		t.Fatalf("a locked name's tries: %+v %v", x, ok)
+	}
+	l.Unlock(" PLAYER ")
+	if _, ok := of(l, "player"); ok {
+		t.Fatal("an unlocked name still has tries")
+	}
+	if w := l.Begin(here, "player"); w != 0 {
+		t.Fatalf("after its unlock the name waits %v", w)
+	}
+	if l.Begin(there, "other") == 0 {
+		t.Fatal("the unlock let another name in")
+	}
+
+	// an address spent on other names refuses a name with no attempt of its own
+	l = NewLimiter()
+	for i := 0; i < FailsPerAddr; i++ {
+		l.Begin(here, fmt.Sprintf("name%d", i))
+		l.Begin(there, fmt.Sprintf("name%d", i))
+	}
+	if l.Begin(here, "second") == 0 {
+		t.Fatal("setup: the address is not spent")
+	}
+	if x, ok := of(l, "second"); !ok || x.Fails != 0 || !x.ByAddress || x.Until.IsZero() {
+		t.Fatalf("a name its address refuses: %+v %v", x, ok)
+	}
+	l.Unlock("second")
+	if w := l.Begin(here, "second"); w != 0 {
+		t.Fatalf("after its unlock the name waits %v for its address", w)
+	}
+	if l.Begin(there, "third") == 0 {
+		t.Fatal("the unlock cleared another address")
+	}
+
+	// a right password leaves nothing to show
+	l = NewLimiter()
+	l.Begin(here, "player")
+	l.Succeed(here, "player")
+	if n := len(l.Tries()); n != 0 {
+		t.Fatalf("%d tries after a right password", n)
+	}
+	for i := 0; i < limiterKeys+500; i++ {
+		l.Begin("", fmt.Sprintf("name%d", i))
+	}
+	if n := len(l.tried); n > limiterKeys {
+		t.Fatalf("%d names kept", n)
+	}
+}

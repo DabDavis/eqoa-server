@@ -561,6 +561,10 @@ goes on the work board above; a personal board is for talking about it.
   must set their own on the website before its pages let them in; the game takes the temporary one and tells them
   to change it. Refused on a shard whose accounts are a copy: use the main shard's panel. With e-mail on, an account
   with a verified address resets its own by a mailed link and never reaches this list.
+- **"Too many failed logins"**: `login_locks` `{account?}` (who has failed logins, who is locked out and until when),
+  `login_unlock` `{account, reason}` (they can try again within seconds; the password is not changed). Have them retype
+  the name and the whole password: a wrong one saved in the client locks them out again. Unlocking is refused on a shard
+  whose accounts are a copy: use the main shard's panel.
 - **Accounts' e-mail**: `email_counts`, `email_list` `{filter: unverified|pending|none|verified|all}`, `email_get`
   `{account}`. An address is its owner's: you see it masked (`d***@g***.com`) and never whole, and you never ask a player
   for theirs. A player whose link is lost: `email_resend` `{account}`. A player who has shown the account is theirs and

@@ -79,7 +79,7 @@ func (q *QuestEngine) tripBarredLocked(c *questChar, p *entity.Player, npc strin
 			return "", false
 		}
 	}
-	if len(r.Errands) > 0 && q.onErrandLocked(c, r.Errands) {
+	if len(r.Errands) > 0 && q.onErrandLocked(c, npc, r) {
 		return "", false
 	}
 	if len(gate) == 0 {

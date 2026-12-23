@@ -37,9 +37,10 @@ type wayRoute struct {
 	// one that did. Every other trip is open until a quest in the game gates
 	// it.
 	QuestOnly bool
-	// Errands are the quest steps the trip is for (waysendererrands.go): with
-	// any, it is offered to a player on one of them and to no one else, but
-	// for one who finished a quest that unlocks it.
+	// Errands mark a trip that only a quest's step opens (waysendererrands.go):
+	// with any, it is offered to a player on one of them or on a step done
+	// where it ends, and to no one else but one who finished a quest that
+	// unlocks it.
 	Errands []wayErrand
 	// Vampire is a trip only a vampire is offered (a coffin's: entity/
 	// vampire.go); to anyone else the coffin is a coffin and says nothing.

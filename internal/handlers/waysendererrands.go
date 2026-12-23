@@ -1,17 +1,29 @@
 package handlers
 
+import (
+	"math"
+	"time"
+
+	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
+)
+
 // The starter towns' waysenders send a player only as part of a quest (the
 // owner, 2026-12-22: "they should only be porting as part of a quest, not
-// repeatable at will"). Each of their trips names its errands: the quests that
-// use it and whom or what those quests seek at the trip's end. The trip is
-// offered while a step the player is on seeks one of them, and closes as the
-// quest moves on: a trip back has errands of its own, so no one goes to and
-// fro. A player who dies or leaves partway is sent again, the step still being
-// to do.
+// repeatable at will"). A trip of theirs is offered while a step the player is
+// on is done where the trip ends (stepIsThere), whatever the quest, and closes
+// as the quest moves on: no one goes to and fro. A player who dies or leaves
+// partway is sent again, the step still being to do.
 //
-// The names are the steps' targets, not the steps' numbers, which a GM's edit
-// moves and which differ between servers. A step moved to a new target at a
-// trip's end, or a new quest that uses a trip, needs its line here.
+// Each trip also names its errands, for what the places do not say: a step on
+// from the trip's end by another road (Hazinak, by the Freeport boat), farther
+// from it than townReach, or a hunt for a creature that lives elsewhere too.
+// They are a quest and its steps' targets, not the steps' numbers, which a GM's
+// edit moves and which differ between servers.
+
+// townReach is how far from a trip's end a step may be done for the trip to be
+// its way, and from the waysender for the player to be there already.
+const townReach = 2500
 
 // wayErrand is quests that use a trip, and the NPCs and creatures they seek
 // where it ends.
@@ -58,10 +70,11 @@ var (
 	questsSpires = []int{100059, 100335, 100725, 100735, 100745}
 	// Farmer Hops's seed, and the old woman's string
 	questsHops   = []int{100555, 100615, 100695, 100705}
-	questsString = []int{100584, 100604, 100634}
+	questsString = []int{100564, 100574, 100584, 100604, 100634}
 )
 
-// Each trip's errands (waysender.go's wayRoutes).
+// Each trip's errands (waysender.go's wayRoutes), beside the steps done at its
+// end.
 var (
 	errandsNeriakToFreeport = []wayErrand{
 		{questsAssassination, []string{"Merchant Gilgash", "Nalzik P`Thek"}},
@@ -115,7 +128,7 @@ var (
 	}
 	errandsQeynosToSurefall = []wayErrand{
 		{questsString, []string{"Innkeep Martha", "Smithy Panderson", "Merchant Jasmine", "Ranger Kjartan",
-			"Old Woman", "black widow", "tree viper", "black wolf cub"}},
+			"Old Woman", "black widow", "tree viper", "black wolf cub", "giant beetle", "young wolf"}},
 		{[]int{100553, 100613}, []string{"Quartermaster Derosh", "Gorbrash Strongarm", "Vithara Swiftpaw"}},
 		{[]int{100612}, []string{"Shiol` Amara"}},
 	}
@@ -124,17 +137,54 @@ var (
 	}
 )
 
-// onErrandLocked reports whether a step the character is on is one of the
-// errands. Must be called with q.mu held.
-func (q *QuestEngine) onErrandLocked(c *questChar, errands []wayErrand) bool {
+// stepIsThere reports whether a step is done where a trip ends and not where it
+// starts: its NPC stands within townReach of the end and none of its names by
+// the waysender; its place is; or its creatures live there and nowhere else (a
+// rat to kill is no reason to travel).
+func stepIsThere(spots map[string][]entity.NPCSpot, st *database.QuestStep, from, end entity.NPCSpot) bool {
+	near := func(a entity.NPCSpot, world int, x, z float32) bool {
+		return int(a.World) == world && math.Hypot(float64(a.X-x), float64(a.Z-z)) <= townReach
+	}
+	if st.Kind == database.StepReach {
+		return (st.X != 0 || st.Z != 0) && near(end, st.World, st.X, st.Z) && !near(from, st.World, st.X, st.Z)
+	}
+	hunt := database.Hunts(st.Kind)
+	if !hunt && !database.AtNPC(st.Kind) {
+		return false
+	}
+	there := false
+	for i, n := range st.Targets() {
+		for _, s := range spots[foldName(n)] {
+			if i == 0 && st.NPCID != 0 && int(s.ID) != st.NPCID {
+				continue // the step's own NPC, not a namesake
+			}
+			at := near(end, int(s.World), s.X, s.Z)
+			if near(from, int(s.World), s.X, s.Z) || hunt && !at {
+				return false
+			}
+			there = there || at
+		}
+	}
+	return there
+}
+
+// onErrandLocked reports whether a step the character is on is one the NPC's
+// trip r is for: done where it ends, or one of its errands. Must be called with
+// q.mu held.
+func (q *QuestEngine) onErrandLocked(c *questChar, npc string, r wayRoute) bool {
+	spots := q.markSpotsLocked(time.Now())
+	from, end := spots[foldName(npc)], spots[foldName(r.Arrive)]
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]
 		if qu == nil || !qu.Enabled {
 			continue
 		}
 		for _, st := range openSteps(qu, cq) {
+			if len(from) > 0 && len(end) > 0 && stepIsThere(spots, st, from[0], end[0]) {
+				return true
+			}
 			targets := st.Targets()
-			for _, e := range errands {
+			for _, e := range r.Errands {
 				if e.seeks(qu.ID, targets) {
 					return true
 				}

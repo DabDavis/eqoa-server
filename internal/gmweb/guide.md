@@ -551,9 +551,9 @@ goes on the work board above; a personal board is for talking about it.
   (the entrance pond) and the Bloody Portal (the middle) take a level 60 to the Queen's bowl and the Twins' valley.
   The trips are code (`wayRoutes`), so moving one of these NPCs moves where its trip lands, and renaming it breaks
   it. The starter towns' waysenders (Ti`Thox, Abodai, Zapgit, Glowbap, Ilganis, Windfoot, Carowyn, Naelarie) send a
-  player only while a step it is on seeks someone at the trip's end: the quests and names are code
-  (`waysendererrands.go`), so a new quest that uses one of those trips, or a step given a new target there, needs its
-  line added. `tools/seed_pod.py` placed them and PoD's people (rows logged in `pod_seed_npcs`); the bosses are ordinary
+  player only while a step it is on is done where the trip ends (its NPC stands there, or its creatures live only
+  there), so a new quest opens them by itself. A step reached by going on from there (Hazinak, by the Freeport boat)
+  needs a line in `waysendererrands.go`. `tools/seed_pod.py` placed them and PoD's people (rows logged in `pod_seed_npcs`); the bosses are ordinary
   spawns, always up. In the game: `#tele pod`, `#tele deadhills`.
 - **Reset a forgotten password**: `pwreset_list` (waiting requests from the website's Forgot password form, each with
   its account's characters and last login). Reach the player at the contact they gave and have them prove the account

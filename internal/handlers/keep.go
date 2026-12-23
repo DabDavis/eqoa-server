@@ -186,11 +186,12 @@ func (q *QuestEngine) keptFlags(p *entity.Player) (marks, progress bool, filter 
 // no corpse (CLIENT's HaveCorpse, Msg000D) and the window would stand there saying
 // "Empty" over a corpse that is not; the client opens it again.
 type KeptCorpse struct {
-	ID     uint32                                   `json:"id"`
-	Died   time.Time                                `json:"died"`
-	Opened bool                                     `json:"opened,omitempty"`
-	Items  []database.CharInventoryEntry            `json:"items,omitempty"`
-	Drops  map[uint32][]database.CharInventoryEntry `json:"drops,omitempty"`
+	ID     uint32                        `json:"id"`
+	Died   time.Time                     `json:"died"`
+	Opened bool                          `json:"opened,omitempty"`
+	Items  []database.CharInventoryEntry `json:"items,omitempty"`
+	// Drops are its loot steps' drops, all under keptDropsKey (questloot.go's restoreDrops)
+	Drops map[uint32][]database.CharInventoryEntry `json:"drops,omitempty"`
 	// Raid is its raid's hold (raidloot.go: keepRaid), nil for none
 	Raid *KeptRaidCorpse `json:"raid,omitempty"`
 	// Shares are its No Trade stacks shared one to a character (lootshare.go)
@@ -272,7 +273,7 @@ func KeepCorpses() []KeptCorpse {
 			k.Shares = keepShares(c.shares)
 		}
 		if d := ls.drops[id]; d != nil && d.died.Equal(died) {
-			k.Drops = d.items
+			k.Drops = d.kept()
 		}
 		k.Right = h.keptRight(id, died)
 		if k.Opened || len(k.Drops) > 0 || k.Right != nil {
@@ -318,7 +319,7 @@ func RestoreCorpsesAs(kept []KeptCorpse, ids map[entity.EntityID]entity.EntityID
 			}
 		}
 		if len(k.Drops) > 0 {
-			ls.drops[id] = &questDrops{died: died, items: k.Drops}
+			ls.drops[id] = restoreDrops(died, k.Drops)
 		}
 		if k.Right != nil {
 			r := lootRight{died: died, chars: make(map[uint32]bool, len(k.Right.Chars)), group: k.Right.Group}

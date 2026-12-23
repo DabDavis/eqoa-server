@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -162,39 +163,24 @@ func TestACorpseNotOpenedIsRolledAtItsFirstOpening(t *testing.T) {
 	}
 }
 
-// A loot step's drop lies on its character's view from the kill, opened or not, and
-// stays there: another character's view does not get it.
+// A loot step's drop lies on the corpse from the kill, opened or not, and comes through a
+// restart for whoever loots it.
 func TestAQuestDropComesThrough(t *testing.T) {
 	f := newCorpseFixture(t, 1)
-	other := uint32(f.charSID + 100)
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, other, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), false)
 
 	g, n := nextCorpses(t, f, true)
 	if n != 1 {
 		t.Fatalf("%d back", n)
 	}
-	g.player.CharServerID = f.charSID
-	g.h.OpenCorpse(g.sess, g.npc)
-	got := g.sent()
-	if lootCount(t, lastOp(t, got, protocol.OpcodeLoot)) != 2 {
-		t.Fatalf("%d records, want its own 1 (rolled now) and the drop", lootCount(t, lastOp(t, got, protocol.OpcodeLoot)))
-	}
-	g.send(protocol.OpcodeClientCloseLoot, nil)
-	g.sent()
-
-	g.player.CharServerID = other
-	g.h.OpenCorpse(g.sess, g.npc)
-	if got := g.sent(); lootCount(t, lastOp(t, got, protocol.OpcodeLoot)) != 2 {
-		t.Fatalf("the other's view: %d records", lootCount(t, lastOp(t, got, protocol.OpcodeLoot)))
-	}
-	g.send(protocol.OpcodeClientCloseLoot, nil)
-	g.sent()
-
-	g.player.CharServerID = other + 1
-	g.h.OpenCorpse(g.sess, g.npc)
-	if got := g.sent(); lootCount(t, lastOp(t, got, protocol.OpcodeLoot)) != 1 {
-		t.Fatalf("a third's view: %d records, want no drop", lootCount(t, lastOp(t, got, protocol.OpcodeLoot)))
+	for _, char := range []uint32{f.charSID, f.charSID + 100} {
+		g.player.CharServerID = char
+		g.h.OpenCorpse(g.sess, g.npc)
+		if got := g.sent(); lootCount(t, lastOp(t, got, protocol.OpcodeLoot)) != 2 {
+			t.Fatalf("character %d: %d records, want the corpse's 1 (rolled now) and the drop", char, lootCount(t, lastOp(t, got, protocol.OpcodeLoot)))
+		}
+		g.send(protocol.OpcodeClientCloseLoot, nil)
+		g.sent()
 	}
 
 	// the control
@@ -203,6 +189,18 @@ func TestAQuestDropComesThrough(t *testing.T) {
 	c.h.OpenCorpse(c.sess, c.npc)
 	if got := c.sent(); lootCount(t, lastOp(t, got, protocol.OpcodeLoot)) != 1 {
 		t.Fatalf("control: the drop is there with nothing given back")
+	}
+}
+
+// A restart from a build that kept a copy for each character (before 2026-12-22) gives them
+// all to whoever loots the corpse, the same item one stack.
+func TestAnOldBuildsPrivateDropsAreAnyones(t *testing.T) {
+	f := newCorpseFixture(t, 0)
+	died := f.npc.DeathTime
+	d := restoreDrops(died, map[uint32][]database.CharInventoryEntry{
+		keptDropsKey: {f.dropOf(f.sword)}, 77: {f.dropOf(f.bait)}, 78: {f.dropOf(f.bait)}})
+	if len(d.items) != 2 || d.items[0].Pattern.PatternID != f.sword || d.items[1].Pattern.PatternID != f.bait || d.items[1].StackLeft != 2 {
+		t.Fatalf("the drops %v, want the sword and a stack of two baits", d.items)
 	}
 }
 

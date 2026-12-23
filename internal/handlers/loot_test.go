@@ -448,7 +448,7 @@ func TestIcetombSacrificeOpensEmptyAndClears(t *testing.T) {
 				f.h.startRaidLootLocked(ls, n, entity.KillCredit{Died: n.DeathTime, Raid: &entity.RaidKill{Rule: entity.LootNeedGreed}})
 				ls.mu.Unlock()
 			}
-			f.h.AddQuestDrop(n.ServerID, n.DeathTime, f.charSID, f.dropOf(f.bait))
+			f.h.AddCorpseQuestDrop(n.ServerID, n.DeathTime, f.dropOf(f.bait), false)
 			f.h.OpenCorpse(f.sess, n)
 			got := f.sent()
 			mustOps(t, got, protocol.OpcodeLoot)

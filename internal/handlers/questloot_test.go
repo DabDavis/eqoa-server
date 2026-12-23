@@ -20,50 +20,45 @@ func (f *corpseFixture) dropOf(pattern int) database.CharInventoryEntry {
 	return database.CharInventoryEntry{StackLeft: 1, EquipLoc: -1, Pattern: *pat}
 }
 
-// A loot step's drop lies on its own character's view of the corpse, after
-// the corpse's items: listed and taken there, never in another's view; the
-// corpse goes only when its own items and every drop are gone.
-func TestAQuestDropIsItsLootersOwn(t *testing.T) {
+// A loot step's drop is anyone's who may loot the corpse (the owner, 2026-12-22: "anyone in
+// the group can loot it off the corpse. Not per character flagging this"): every character
+// sees the one item after the corpse's own, the first to take it has it, and it is gone for
+// the rest. Two drops of it are one stack, not one to a character.
+func TestAGroupsQuestDropIsOneForAnyone(t *testing.T) {
 	f := newCorpseFixture(t, 1)
 	other := uint32(f.charSID + 100)
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, other, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), false)
 
 	f.h.OpenCorpse(f.sess, f.npc)
-	got := f.sent()
-	mustOps(t, got, protocol.OpcodeLoot)
-	if n := lootCount(t, got[0]); n != 2 {
-		t.Fatalf("the looter sees %d records, want its corpse's 1 and its own drop", n)
+	if n := lootCount(t, f.sent()[0]); n != 2 {
+		t.Fatalf("the first character sees %d records, want the corpse's 1 and the drop", n)
 	}
+	f.send(protocol.OpcodeClientCloseLoot, nil) // left for another
+	f.sent()
 
-	// the drop is the second record: taken into the inventory
+	f.player.CharServerID = other
+	f.h.OpenCorpse(f.sess, f.npc)
+	if n := lootCount(t, f.sent()[0]); n != 2 {
+		t.Fatalf("the other character sees %d records, want the same 2", n)
+	}
 	f.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(1); w.WriteUint32(1) })
 	f.sent()
 	if f.heldOf(f.bait) != 1 || f.heldOf(f.sword) != 0 {
 		t.Fatalf("after taking the drop: bait %d sword %d, want 1 0", f.heldOf(f.bait), f.heldOf(f.sword))
 	}
-	// the corpse's own item, now the only record: the window empties, but
-	// the other character's drop keeps the corpse
-	f.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(0); w.WriteUint32(1) })
-	got = f.sent()
-	if opOf(got[len(got)-1]) != protocol.OpcodeClientCloseLoot {
-		t.Fatalf("emptied for the looter, its window was not closed: %s", ops(got))
-	}
-	if len(f.cleared) != 0 {
-		t.Fatal("the corpse went with another character's drop on it")
-	}
+	f.send(protocol.OpcodeClientCloseLoot, nil)
+	f.sent()
 
-	// the control: the other character takes its drop, and the corpse goes
-	f.player.CharServerID = other
+	f.player.CharServerID = f.charSID
 	f.sess.SetInventoryList(newInvList(nil))
 	f.h.OpenCorpse(f.sess, f.npc)
 	if n := lootCount(t, f.sent()[0]); n != 1 {
-		t.Fatalf("the other character sees %d records, want its drop alone", n)
+		t.Fatalf("the drop taken, the first character sees %d records, want the corpse's 1", n)
 	}
 	f.send(protocol.OpcodeLootTakeAll, nil)
 	f.sent()
 	if len(f.cleared) != 1 {
-		t.Fatalf("every drop taken, the corpse did not go: cleared %v", f.cleared)
+		t.Fatalf("everything taken, the corpse did not go: cleared %v", f.cleared)
 	}
 }
 
@@ -71,13 +66,13 @@ func TestAQuestDropIsItsLootersOwn(t *testing.T) {
 // and a corpse forgotten forgets its drops.
 func TestAQuestDropIsOneDeaths(t *testing.T) {
 	f := newCorpseFixture(t, 0)
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime.Add(-60e9), f.charSID, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime.Add(-60e9), f.dropOf(f.bait), false)
 	f.h.OpenCorpse(f.sess, f.npc)
 	if n := lootCount(t, f.sent()[0]); n != 0 {
 		t.Fatalf("an earlier death's drop shows: %d records", n)
 	}
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), false)
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), false)
 	f.h.OpenCorpse(f.sess, f.npc)
 	got := f.sent()
 	if n := lootCount(t, got[0]); n != 1 {
@@ -92,10 +87,10 @@ func TestAQuestDropIsOneDeaths(t *testing.T) {
 // A shared drop (a season's token) is the kill group's, not one character's
 // (2026-11-16: "lootable by anyone with kill credit, not a specific
 // player. This is crushing multiboxers"): two credited characters' tokens are
-// one stack on the corpse, listed after its own items and before a character's
-// own drop; one character takes the whole stack, the other sees it gone; one
+// one stack on the corpse, listed after its own items and beside a loot
+// step's drop; one character takes the whole stack, the other sees it gone; one
 // outside the kill group still may not open the corpse; and the corpse goes
-// with the last of its items, the shared and the own drops taken.
+// with the last of its items and drops taken.
 func TestASharedDropIsTheKillGroups(t *testing.T) {
 	r := newRightsRig(t, 1)
 	first := r.player.CharServerID
@@ -104,7 +99,7 @@ func TestASharedDropIsTheKillGroups(t *testing.T) {
 		Players: []entity.KillPlayer{{ServerID: first, Name: "First"}, {ServerID: second, Name: "Second"}}})
 	r.h.AddSharedDrop(r.npc.ServerID, r.npc.DeathTime, r.dropOf(r.bait)) // the first's roll
 	r.h.AddSharedDrop(r.npc.ServerID, r.npc.DeathTime, r.dropOf(r.bait)) // the second's
-	r.h.AddQuestDrop(r.npc.ServerID, r.npc.DeathTime, first, r.dropOf(r.sword))
+	r.h.AddCorpseQuestDrop(r.npc.ServerID, r.npc.DeathTime, r.dropOf(r.sword), false)
 
 	r.h.OpenCorpse(r.other, r.npc)
 	if got := why(r.other); got != lootAnotherOwner {
@@ -114,8 +109,8 @@ func TestASharedDropIsTheKillGroups(t *testing.T) {
 	// the second character takes both tokens: they are the second record, one stack
 	r.player.CharServerID = second
 	r.h.OpenCorpse(r.sess, r.npc)
-	if n := lootCount(t, r.sent()[0]); n != 2 {
-		t.Fatalf("the second character sees %d records, want the corpse's 1 and the tokens", n)
+	if n := lootCount(t, r.sent()[0]); n != 3 {
+		t.Fatalf("the second character sees %d records, want the corpse's 1, the tokens and the quest drop", n)
 	}
 	r.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(1); w.WriteUint32(2) })
 	r.sent()
@@ -125,18 +120,17 @@ func TestASharedDropIsTheKillGroups(t *testing.T) {
 	r.h.HandleLootClose(r.sess, nil)
 	r.sent()
 
-	// the first sees no token left, and its own drop is still its own, after
-	// the corpse's item
+	// the first sees no token left, and the quest drop, after the corpse's item
 	r.player.CharServerID = first
 	r.sess.SetInventoryList(newInvList(nil))
 	r.h.OpenCorpse(r.sess, r.npc)
 	if n := lootCount(t, r.sent()[0]); n != 2 {
-		t.Fatalf("the first character sees %d records, want the corpse's 1 and its own drop", n)
+		t.Fatalf("the first character sees %d records, want the corpse's 1 and the quest drop", n)
 	}
 	r.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(1); w.WriteUint32(1) })
 	r.sent()
 	if r.heldOf(r.bait) != 0 || r.heldOf(r.sword) != 1 {
-		t.Fatalf("the first character holds bait %d sword %d, want its own drop alone", r.heldOf(r.bait), r.heldOf(r.sword))
+		t.Fatalf("the first character holds bait %d sword %d, want the quest drop alone", r.heldOf(r.bait), r.heldOf(r.sword))
 	}
 	if len(r.cleared) != 0 {
 		t.Fatal("the corpse went with its own item on it")
@@ -149,26 +143,25 @@ func TestASharedDropIsTheKillGroups(t *testing.T) {
 }
 
 // The control: a shared drop left on the corpse keeps it, and the take of a
-// character's own drop after a shared stack takes that one (the positions:
-// the corpse's items, the shared drops, its own).
+// loot step's drop after it takes that one (the positions: the corpse's items,
+// then its drops in order).
 func TestASharedDropKeepsTheCorpse(t *testing.T) {
 	f := newCorpseFixture(t, 0)
 	f.h.AddSharedDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait))
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.sword))
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, sharedDrops, f.dropOf(f.sword)) // no character: refused
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.sword), false)
 	f.h.OpenCorpse(f.sess, f.npc)
 	if n := lootCount(t, f.sent()[0]); n != 2 {
-		t.Fatalf("the looter sees %d records, want the token and its own drop", n)
+		t.Fatalf("the looter sees %d records, want the token and the quest drop", n)
 	}
 	f.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(1); w.WriteUint32(1) })
 	got := f.sent()
 	if f.heldOf(f.sword) != 1 || f.heldOf(f.bait) != 0 {
-		t.Fatalf("the second record taken: sword %d bait %d, want its own drop", f.heldOf(f.sword), f.heldOf(f.bait))
+		t.Fatalf("the second record taken: sword %d bait %d, want the quest drop", f.heldOf(f.sword), f.heldOf(f.bait))
 	}
 	// the token left: the take answered in place (0x0019 slot 1, petition 2616),
 	// the client's corpse the token alone as the server's view is
 	if opOf(got[0]) != protocol.OpcodeClientLoot || got[0][2] != 1 {
-		t.Fatalf("after its own drop: %s, want 0x0019 for slot 1", ops(got))
+		t.Fatalf("after the quest drop: %s, want 0x0019 for slot 1", ops(got))
 	}
 	f.send(protocol.OpcodeClientCloseLoot, nil)
 	f.sent()
@@ -189,61 +182,55 @@ func (f *corpseFixture) heldOf(pattern int) int {
 // A drop ahead of its step (questpreloot.go) keeps no corpse past aheadKeep (Live
 // petition 5118, a player: ant soldiers lay on, empty to their killer, holding Ant
 // Chitin dropped ahead for his other characters): the corpse's own item taken
-// after the keep, the corpse goes with another character's drop ahead still on it.
+// after the keep, the corpse goes at the close with the drop ahead left on it.
 func TestADropAheadKeepsNoCorpse(t *testing.T) {
 	f := newCorpseFixture(t, 1)
 	f.h.lootNow = func() time.Time { return f.npc.DeathTime.Add(aheadKeep + time.Second) }
-	other := uint32(f.charSID + 100)
-	f.h.AddQuestDropAhead(f.npc.ServerID, f.npc.DeathTime, other, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), true)
 	f.h.OpenCorpse(f.sess, f.npc)
-	if n := lootCount(t, f.sent()[0]); n != 1 {
-		t.Fatalf("the looter sees %d records, want its corpse's 1 alone", n)
+	if n := lootCount(t, f.sent()[0]); n != 2 {
+		t.Fatalf("the looter sees %d records, want its corpse's 1 and the drop ahead", n)
 	}
 	f.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(0); w.WriteUint32(1) })
+	f.send(protocol.OpcodeClientCloseLoot, nil)
 	f.sent()
 	if len(f.cleared) != 1 {
-		t.Fatalf("emptied but for another's drop ahead, the corpse did not go: cleared %v", f.cleared)
+		t.Fatalf("emptied but for a drop ahead, the corpse did not go: cleared %v", f.cleared)
 	}
 }
 
-// The control: the other character's drop ahead lies on its view while the
-// corpse does, and an on-step drop beside it still keeps the corpse.
+// The control: a drop ahead is taken while the corpse lies, by a take-all as any item.
 func TestADropAheadIsTakenWhileTheCorpseLies(t *testing.T) {
 	f := newCorpseFixture(t, 1)
-	other := uint32(f.charSID + 100)
-	f.h.AddQuestDrop(f.npc.ServerID, f.npc.DeathTime, other, f.dropOf(f.bait))
-	f.h.AddQuestDropAhead(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), true)
 	f.h.OpenCorpse(f.sess, f.npc)
 	if n := lootCount(t, f.sent()[0]); n != 2 {
-		t.Fatalf("the looter sees %d records, want its corpse's 1 and its drop ahead", n)
+		t.Fatalf("the looter sees %d records, want its corpse's 1 and the drop ahead", n)
 	}
 	f.send(protocol.OpcodeLootTakeAll, nil)
 	f.sent()
-	if f.heldOf(f.bait) != 1 {
-		t.Fatalf("the drop ahead not taken: bait %d", f.heldOf(f.bait))
-	}
-	if len(f.cleared) != 0 {
-		t.Fatal("the corpse went with another character's on-step drop on it")
+	if f.heldOf(f.bait) != 1 || len(f.cleared) != 1 {
+		t.Fatalf("the drop ahead not taken: bait %d, cleared %v", f.heldOf(f.bait), f.cleared)
 	}
 }
 
 // Within aheadKeep of the death a drop ahead keeps the corpse (Live petitions 5337,
-// 5340, 5347: one of a group's characters took everything it saw and the corpse went
-// with the others' drops ahead on it): the looter's window closes empty and the
-// corpse lies for the other character, who takes its drop; past the keep, closed
-// with none taken, it goes at the sweep.
+// 5340, 5347: a corpse went before the rest of its group came to it): the looter's
+// window closes with the drop left and the corpse lies for the other character, who
+// sees it; past the keep, closed with none taken, it goes at the sweep.
 func TestADropAheadKeepsTheCorpseAWhile(t *testing.T) {
 	f := newCorpseFixture(t, 1)
 	now := f.npc.DeathTime.Add(10 * time.Second)
 	f.h.lootNow = func() time.Time { return now }
 	other := uint32(f.charSID + 100)
-	f.h.AddQuestDropAhead(f.npc.ServerID, f.npc.DeathTime, other, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), true)
 	f.h.OpenCorpse(f.sess, f.npc)
 	f.sent()
 	f.send(protocol.OpcodeClientLoot, func(w *buffer.Writer) { w.WriteUint32(0); w.WriteUint32(1) })
+	f.send(protocol.OpcodeClientCloseLoot, nil)
 	f.sent()
 	if len(f.cleared) != 0 {
-		t.Fatalf("the corpse went at once with another character's drop ahead on it: cleared %v", f.cleared)
+		t.Fatalf("the corpse went at once with a drop ahead on it: cleared %v", f.cleared)
 	}
 	ls := f.h.loots()
 	ls.mu.Lock()
@@ -253,7 +240,7 @@ func TestADropAheadKeepsTheCorpseAWhile(t *testing.T) {
 		t.Fatal("swept inside the keep")
 	}
 	if v := ls.viewLocked(f.npc.ServerID, ls.corpses[f.npc.ServerID], other); len(v) != 1 {
-		t.Fatalf("the other character sees %d records, want its drop ahead", len(v))
+		t.Fatalf("the other character sees %d records, want the drop ahead", len(v))
 	}
 	now = f.npc.DeathTime.Add(aheadKeep + time.Second)
 	ls.mu.Lock()
@@ -264,14 +251,14 @@ func TestADropAheadKeepsTheCorpseAWhile(t *testing.T) {
 	}
 }
 
-// A looter's own drop ahead left on the corpse keeps it when the window closes
+// A drop ahead left on the corpse keeps it when the window closes
 // (Heirloom petition 2469: a corpse whose only loot was the SK exemplar's skull
 // rotted the moment its window closed), until the keep's end.
-func TestAnOwnDropAheadLeftKeepsTheCorpse(t *testing.T) {
+func TestADropAheadLeftKeepsTheCorpse(t *testing.T) {
 	f := newCorpseFixture(t, 0)
 	now := f.npc.DeathTime.Add(5 * time.Second)
 	f.h.lootNow = func() time.Time { return now }
-	f.h.AddQuestDropAhead(f.npc.ServerID, f.npc.DeathTime, f.charSID, f.dropOf(f.bait))
+	f.h.AddCorpseQuestDrop(f.npc.ServerID, f.npc.DeathTime, f.dropOf(f.bait), true)
 	f.h.OpenCorpse(f.sess, f.npc)
 	if n := lootCount(t, f.sent()[0]); n != 1 {
 		t.Fatalf("the looter sees %d records, want its drop ahead", n)
@@ -293,7 +280,7 @@ func TestAnOwnDropAheadLeftKeepsTheCorpse(t *testing.T) {
 	// past the keep, a close leaves no corpse for a drop ahead alone (5118)
 	g := newCorpseFixture(t, 0)
 	g.h.lootNow = func() time.Time { return g.npc.DeathTime.Add(aheadKeep) }
-	g.h.AddQuestDropAhead(g.npc.ServerID, g.npc.DeathTime, g.charSID, g.dropOf(g.bait))
+	g.h.AddCorpseQuestDrop(g.npc.ServerID, g.npc.DeathTime, g.dropOf(g.bait), true)
 	g.h.OpenCorpse(g.sess, g.npc)
 	g.sent()
 	g.send(protocol.OpcodeClientCloseLoot, nil)

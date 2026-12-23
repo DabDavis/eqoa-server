@@ -101,10 +101,10 @@ func TestTotemcallerRow(t *testing.T) {
 	// the buddy list's and a guild member's class
 	var buf [256]byte
 	wr := buffer.NewWriter(buf[:])
-	writeBuddy(wr, 7, infoOf(p), true)
+	writeBuddy(wr, buddyOf(p), true)
 	got := append([]byte(nil), buf[:wr.Position()]...)
 	wr = buffer.NewWriter(buf[:])
-	writeBuddy(wr, 7, infoOf(sha), true)
+	writeBuddy(wr, buddyOf(sha), true)
 	if !bytes.Equal(got, buf[:wr.Position()]) {
 		t.Error("the buddy record is not a Shaman's")
 	}

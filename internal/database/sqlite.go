@@ -1047,6 +1047,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureGroupInvites(); err != nil { // groupinvites.go: "Allow anyone in my group to invite"
 		return err
 	}
+	if err := db.ensureSocial(); err != nil { // social.go: the buddy and ignore lists
+		return err
+	}
 	if err := db.ensureHomes(); err != nil { // homes.go: the players' homes
 		return err
 	}
@@ -1506,6 +1509,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	}
 	// nor its "Allow anyone in my group to invite" (groupinvites.go)
 	if _, err := s.db.Exec(`DELETE FROM chargroupinvites WHERE serverid = ?`, serverID); err != nil {
+		return err
+	}
+	// nor its buddy and ignore lists, nor a place on others' (social.go)
+	if err := s.db.deleteSocial(serverID); err != nil {
 		return err
 	}
 	// and have nothing to buy back (buyback.go)

@@ -1,8 +1,13 @@
 package entity
 
-// Buddy and ignore lists, as CLIENT drives them. Kept in memory for the
-// server's life; nothing is written to the database. Both are sent again at
-// each world entry: the ignore list as 0x1005, the buddies 0x03D5 apiece.
+// Buddy and ignore lists, as CLIENT drives them. Kept per character id in the
+// database (database/social.go), read when needed and written at each change;
+// until 2026-12-23 they lived in memory alone and every restart emptied them
+// (petition 6551). A world given no store keeps them in memory. Both are sent
+// again at each world entry: the ignore list as 0x1005, the buddies 0x03D5
+// apiece. A buddy's id on the wire is its character id (the in-world id is not
+// the same from one session to the next): CLIENT uses it to replace or erase
+// that entry, and sends it back to remove one.
 //
 // Ignore list (VIClientPart38300): the client sends 0x1000 with a name and
 // 0x1002 with an entry's id; the server answers 0x1003 {string name, u32 id}
@@ -19,9 +24,14 @@ package entity
 // 0x0369 {zigzag id} removes one; the answer is 0x03D6 {zigzag id}.
 
 import (
+	"log"
+	"maps"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
@@ -31,30 +41,49 @@ const ignoreMost = 200
 
 const ignoreFullLine = "Your ignore list is full."
 
-type ignoreEntry struct {
-	Name string
-	ID   uint32
-}
-
-// buddyInfo is a buddy as last seen, for a list sent while it is offline.
-type buddyInfo struct {
-	Name               string
-	Class, Race, Level int
+// SocialStore keeps the buddy and ignore lists, by character id:
+// database.SQLiteDB. It is read and written off the world's lock.
+type SocialStore interface {
+	Ignores(char uint32) ([]database.IgnoreName, error)
+	AddIgnore(char uint32, e database.IgnoreName) error
+	RemoveIgnore(char, id uint32) (bool, error)
+	Buddies(char uint32) ([]database.BuddyRecord, error)
+	AddBuddies(a, b database.BuddyRecord) error
+	RemoveBuddy(char, buddy uint32) error
 }
 
 type socialLists struct {
-	ignores map[EntityID][]ignoreEntry
-	buddies map[EntityID]map[EntityID]buddyInfo
+	store SocialStore
 	// requests: asker -> the player asked
 	requests map[EntityID]EntityID
 }
 
 func (w *World) socialInit() {
-	if w.social.ignores == nil {
-		w.social.ignores = map[EntityID][]ignoreEntry{}
-		w.social.buddies = map[EntityID]map[EntityID]buddyInfo{}
+	if w.social.requests == nil {
 		w.social.requests = map[EntityID]EntityID{}
 	}
+	if w.social.store == nil {
+		w.social.store = &socialMemory{}
+	}
+}
+
+// SetSocialStore sets where the buddy and ignore lists are kept (at the start).
+func (w *World) SetSocialStore(s SocialStore) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.social.store = s
+}
+
+// socialSelf is the session's player's character id and name, and the store.
+func (w *World) socialSelf(sess *session.Session) (char uint32, name string, store SocialStore, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.socialInit()
+	me := w.sessionPlayerLocked(sess)
+	if me == nil {
+		return 0, "", nil, false
+	}
+	return me.CharServerID, me.Name, w.social.store, true
 }
 
 // playerNamedLocked finds an online player by name, any case.
@@ -71,33 +100,42 @@ func (w *World) playerNamedLocked(name string) *Player {
 // IgnoreAdd puts a player on the sender's ignore list (by name, online or
 // not: an unknown name gets an id of its own) and answers 0x1003.
 func (w *World) IgnoreAdd(sess *session.Session, name string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.socialInit()
-	me := w.sessionPlayerLocked(sess)
-	if me == nil || name == "" || strings.EqualFold(name, me.Name) {
+	char, own, store, ok := w.socialSelf(sess)
+	if len(name) > 23 {
+		name = name[:23] // as 0x1003 sends it (writeName8)
+	}
+	if !ok || name == "" || strings.EqualFold(name, own) {
 		return
 	}
-	list := w.social.ignores[me.ServerID]
+	list, err := store.Ignores(char)
+	if err != nil {
+		log.Printf("Social: %s's ignore list: %v", own, err)
+		return
+	}
 	if len(list) >= ignoreMost {
+		w.mu.Lock()
+		defer w.mu.Unlock()
 		w.sendColoredLocked(sess, ignoreFullLine, castRefusalRGB)
 		return
 	}
+	id := uint32(len(list) + 1)
 	for _, e := range list {
 		if strings.EqualFold(e.Name, name) {
 			return
 		}
-	}
-	id := uint32(len(list) + 1)
-	for _, e := range list {
 		if e.ID >= id {
 			id = e.ID + 1
 		}
 	}
+	w.mu.Lock()
 	if p := w.playerNamedLocked(name); p != nil {
 		name = p.Name
 	}
-	w.social.ignores[me.ServerID] = append(list, ignoreEntry{Name: name, ID: id})
+	w.mu.Unlock()
+	if err := store.AddIgnore(char, database.IgnoreName{ID: id, Name: name}); err != nil {
+		log.Printf("Social: keeping %s's ignore of %q: %v", own, name, err)
+		return
+	}
 	sendGroupMsg(sess, protocol.OpcodeNoCollideAdd, func(b *buffer.Writer) {
 		writeName8(b, name)
 		b.WriteUint32(id)
@@ -106,14 +144,16 @@ func (w *World) IgnoreAdd(sess *session.Session, name string) {
 
 // IgnoreList is a player's ignore list, for 0x1005 at the world entry.
 func (w *World) IgnoreList(sess *session.Session) (names []string, ids []uint32) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.socialInit()
-	me := w.sessionPlayerLocked(sess)
-	if me == nil {
+	char, own, store, ok := w.socialSelf(sess)
+	if !ok {
 		return nil, nil
 	}
-	for _, e := range w.social.ignores[me.ServerID] {
+	list, err := store.Ignores(char)
+	if err != nil {
+		log.Printf("Social: %s's ignore list: %v", own, err)
+		return nil, nil
+	}
+	for _, e := range list {
 		names = append(names, e.Name)
 		ids = append(ids, e.ID)
 	}
@@ -122,35 +162,33 @@ func (w *World) IgnoreList(sess *session.Session) (names []string, ids []uint32)
 
 // IgnoreRemove takes an entry off by id and answers 0x1004.
 func (w *World) IgnoreRemove(sess *session.Session, id uint32) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.socialInit()
-	me := w.sessionPlayerLocked(sess)
-	if me == nil {
+	char, own, store, ok := w.socialSelf(sess)
+	if !ok {
 		return
 	}
-	list := w.social.ignores[me.ServerID]
-	for i, e := range list {
-		if e.ID == id {
-			w.social.ignores[me.ServerID] = append(list[:i:i], list[i+1:]...)
-			sendGroupMsg(sess, protocol.OpcodeNoCollideRemove, func(b *buffer.Writer) {
-				b.WriteUint32(id)
-			})
-			return
-		}
+	on, err := store.RemoveIgnore(char, id)
+	if err != nil {
+		log.Printf("Social: taking an ignore off %s's list: %v", own, err)
+		return
+	}
+	if on {
+		sendGroupMsg(sess, protocol.OpcodeNoCollideRemove, func(b *buffer.Writer) {
+			b.WriteUint32(id)
+		})
 	}
 }
 
-func infoOf(p *Player) buddyInfo {
-	return buddyInfo{Name: p.Name, Class: p.Class, Race: p.Race, Level: p.Level}
+// buddyOf is a player as a buddy list keeps it.
+func buddyOf(p *Player) database.BuddyRecord {
+	return database.BuddyRecord{ID: p.CharServerID, Name: p.Name, Class: p.Class, Race: p.Race, Level: p.Level}
 }
 
-func writeBuddy(b *buffer.Writer, id EntityID, i buddyInfo, online bool) {
-	b.Write7BitEncodedInt64(int64(id))
-	writeName8(b, i.Name)
-	b.Write7BitEncodedInt64(int64(WireClass(i.Class)))
-	b.Write7BitEncodedInt64(int64(WireRace(i.Race)))
-	b.Write7BitEncodedInt64(int64(i.Level))
+func writeBuddy(b *buffer.Writer, r database.BuddyRecord, online bool) {
+	b.Write7BitEncodedInt64(int64(r.ID))
+	writeName8(b, r.Name)
+	b.Write7BitEncodedInt64(int64(WireClass(r.Class)))
+	b.Write7BitEncodedInt64(int64(WireRace(r.Race)))
+	b.Write7BitEncodedInt64(int64(r.Level))
 	if online {
 		b.WriteByte(1)
 	} else {
@@ -160,23 +198,27 @@ func writeBuddy(b *buffer.Writer, id EntityID, i buddyInfo, online bool) {
 }
 
 // SendBuddyList sends a player's list at the world entry, one 0x03D5 a
-// buddy, online or as last seen.
+// buddy, online or as its character was last saved.
 func (w *World) SendBuddyList(sess *session.Session) int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.socialInit()
-	me := w.sessionPlayerLocked(sess)
-	if me == nil {
+	char, own, store, ok := w.socialSelf(sess)
+	if !ok {
 		return 0
 	}
-	for id, info := range w.social.buddies[me.ServerID] {
-		online := false
-		if p := w.Players[id]; p != nil && w.sessionOfLocked(p) != nil {
-			info, online = infoOf(p), true
-		}
-		sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, id, info, online) })
+	list, err := store.Buddies(char)
+	if err != nil {
+		log.Printf("Social: %s's buddy list: %v", own, err)
+		return 0
 	}
-	return len(w.social.buddies[me.ServerID])
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range list {
+		online := false
+		if p := w.playerByCharLocked(r.ID); p != nil && w.sessionOfLocked(p) != nil {
+			r, online = buddyOf(p), true
+		}
+		sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online) })
+	}
+	return len(list)
 }
 
 // BuddyAdd asks the named player (0x076F); one nobody online has is
@@ -212,46 +254,109 @@ func (w *World) BuddyAdd(sess *session.Session, name string) {
 // request id 0x076F carried.
 func (w *World) BuddyAnswer(sess *session.Session, id uint32, accept bool, reason byte) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.socialInit()
 	me := w.sessionPlayerLocked(sess)
 	asker := w.Players[EntityID(id)]
 	if me == nil || asker == nil || w.social.requests[asker.ServerID] != me.ServerID {
+		w.mu.Unlock()
 		return
 	}
 	delete(w.social.requests, asker.ServerID)
 	to := w.sessionOfLocked(asker)
+	mine, theirs, store := buddyOf(me), buddyOf(asker), w.social.store
+	w.mu.Unlock()
 	if !accept {
 		sendGroupMsg(to, protocol.OpcodeBuddyListStuff, func(b *buffer.Writer) {
 			b.WriteByte(reason)
-			writeName8(b, me.Name)
+			writeName8(b, mine.Name)
 		})
 		return
 	}
-	for _, pair := range [][2]*Player{{asker, me}, {me, asker}} {
-		if w.social.buddies[pair[0].ServerID] == nil {
-			w.social.buddies[pair[0].ServerID] = map[EntityID]buddyInfo{}
-		}
-		w.social.buddies[pair[0].ServerID][pair[1].ServerID] = infoOf(pair[1])
+	if err := store.AddBuddies(theirs, mine); err != nil {
+		log.Printf("Social: keeping %s and %s as buddies: %v", theirs.Name, mine.Name, err)
+		return
 	}
-	sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, me.ServerID, infoOf(me), true) })
-	sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, asker.ServerID, infoOf(asker), true) })
+	sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, mine, true) })
+	sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, theirs, true) })
 	sendGroupMsg(to, protocol.OpcodeGroupInviteAcceptedMessage, func(b *buffer.Writer) {
-		writeName8(b, me.Name)
+		writeName8(b, mine.Name)
 	})
 }
 
 // BuddyRemove takes a buddy off the sender's list and answers 0x03D6.
 func (w *World) BuddyRemove(sess *session.Session, id int64) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.socialInit()
-	me := w.sessionPlayerLocked(sess)
-	if me == nil {
+	char, own, store, ok := w.socialSelf(sess)
+	if !ok {
 		return
 	}
-	delete(w.social.buddies[me.ServerID], EntityID(id))
+	if err := store.RemoveBuddy(char, uint32(id)); err != nil {
+		log.Printf("Social: taking a buddy off %s's list: %v", own, err)
+		return
+	}
 	sendGroupMsg(sess, protocol.OpcodeBuddyRemoved, func(b *buffer.Writer) {
 		b.Write7BitEncodedInt64(id)
 	})
+}
+
+// socialMemory is the lists of a world given no store, for its life.
+type socialMemory struct {
+	mu      sync.Mutex
+	ignores map[uint32][]database.IgnoreName
+	buddies map[uint32]map[uint32]database.BuddyRecord
+}
+
+func (m *socialMemory) Ignores(char uint32) ([]database.IgnoreName, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.ignores[char]), nil
+}
+
+func (m *socialMemory) AddIgnore(char uint32, e database.IgnoreName) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ignores == nil {
+		m.ignores = map[uint32][]database.IgnoreName{}
+	}
+	m.ignores[char] = append(m.ignores[char], e)
+	return nil
+}
+
+func (m *socialMemory) RemoveIgnore(char, id uint32) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	was := len(m.ignores[char])
+	m.ignores[char] = slices.DeleteFunc(m.ignores[char], func(e database.IgnoreName) bool { return e.ID == id })
+	return len(m.ignores[char]) < was, nil
+}
+
+func (m *socialMemory) Buddies(char uint32) ([]database.BuddyRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []database.BuddyRecord
+	for _, id := range slices.Sorted(maps.Keys(m.buddies[char])) {
+		out = append(out, m.buddies[char][id])
+	}
+	return out, nil
+}
+
+func (m *socialMemory) AddBuddies(a, b database.BuddyRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.buddies == nil {
+		m.buddies = map[uint32]map[uint32]database.BuddyRecord{}
+	}
+	for _, pair := range [][2]database.BuddyRecord{{a, b}, {b, a}} {
+		if m.buddies[pair[0].ID] == nil {
+			m.buddies[pair[0].ID] = map[uint32]database.BuddyRecord{}
+		}
+		m.buddies[pair[0].ID][pair[1].ID] = pair[1]
+	}
+	return nil
+}
+
+func (m *socialMemory) RemoveBuddy(char, buddy uint32) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.buddies[char], buddy)
+	return nil
 }

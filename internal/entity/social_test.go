@@ -111,3 +111,63 @@ func TestIgnoreAddAndRemove(t *testing.T) {
 		t.Errorf("left: %v", names)
 	}
 }
+
+// The lists outlive the server: a world made again on the same database has
+// them, by character id, whatever in-world id the character gets
+// (petition 6551).
+func TestSocialListsOutliveTheWorld(t *testing.T) {
+	db, err := database.NewSQLite(t.TempDir() + "/social.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	chars := database.NewSQLiteCharacterStore(db)
+	asker := &database.CharacterRecord{CharName: "Asker", AccountID: 1, Level: 3, TClass: 6, Race: 2, X: 100, Y: 54, Z: 100}
+	friend := &database.CharacterRecord{CharName: "Friend", AccountID: 2, Level: 3, TClass: 6, Race: 2, X: 100, Y: 54, Z: 100}
+	for _, c := range []*database.CharacterRecord{asker, friend} {
+		if err := chars.Create(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := func(taken ...EntityID) (*World, *session.Session, *session.Session) {
+		w := NewWorld()
+		w.SessionManager = session.NewManager()
+		w.SetSocialStore(db)
+		for _, id := range taken { // an NPC on a character's id: the player takes a free one
+			w.NPCs[id] = &NPC{ServerID: id, Dead: true}
+		}
+		mk := func(port int, r *database.CharacterRecord) *session.Session {
+			s := w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}, uint32(port), uint32(port), 1, 1, true)
+			w.CreatePlayer(s, r)
+			return s
+		}
+		return w, mk(20001, asker), mk(20002, friend)
+	}
+
+	w, a, b := start()
+	w.BuddyAdd(a, "Friend")
+	w.BuddyAnswer(b, uint32(w.sessionPlayerLocked(a).ServerID), true, 0)
+	w.IgnoreAdd(a, "Gone")
+
+	w, a, b = start(EntityID(asker.ServerID), EntityID(friend.ServerID))
+	if p := w.sessionPlayerLocked(a); p.ServerID == EntityID(p.CharServerID) {
+		t.Fatalf("the rig: the asker kept its character's id %d", p.ServerID)
+	}
+	sent(a)
+	if names, _ := w.IgnoreList(a); len(names) != 1 || names[0] != "Gone" {
+		t.Errorf("ignored after a restart: %v", names)
+	}
+	// the friend, in the world, under its character id and online
+	rec := []byte{0xD5, 0x03, byte(friend.ServerID * 2), 6, 0, 0, 0, 'F', 'r', 'i', 'e', 'n', 'd', 12, 4, 6, 1, 0, 0, 0, 0}
+	if n := w.SendBuddyList(a); n != 1 {
+		t.Fatalf("%d buddies after a restart", n)
+	}
+	if got := sent(a); len(got) != 1 || !bytes.Equal(got[0], rec) {
+		t.Errorf("the record %x, want %x", got, rec)
+	}
+	// removed by the id the record gave; the other list keeps its own
+	w.BuddyRemove(a, int64(friend.ServerID))
+	if n, m := w.SendBuddyList(a), w.SendBuddyList(b); n != 0 || m != 1 {
+		t.Errorf("after the removal: %d and %d", n, m)
+	}
+}

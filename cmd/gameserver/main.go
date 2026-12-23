@@ -196,6 +196,9 @@ func main() {
 		log.Printf("Guilds: %d kept", gameWorld.LoadGuilds(rows))
 	}
 	gameWorld.SetGuildStore(db)
+	// the buddy and ignore lists (database/social.go): until 2026-12-23 they
+	// lived in memory alone (petition 6551)
+	gameWorld.SetSocialStore(db)
 	// a guild whose master is a fallen Hardcore character hands the lead on;
 	// no fallen member ever takes it (entity/guildfall.go, petition 2384)
 	if ids, err := db.FallenIDs(); err != nil {

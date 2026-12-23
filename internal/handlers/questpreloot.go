@@ -17,14 +17,19 @@ import (
 // A kill of a loot step's creature (stepKill: its target, its other creatures, an area's any
 // creature) puts the step's item on the corpse. Each player of the kill (the killer's group or
 // raid in reach: entity.KillCredit.Players) on the step who still needs the item has a copy of
-// its own, at its own draw of the step's chance, on its own view of the corpse (questloot.go's
-// AddQuestDrop): a group of four on the step sees one each (the owner, 2026-11-22, Lord
-// Chardith's bones: "Should every grouped member on the step get one per kill? yes"); one of
-// the kill not on the step has none of those (helpers get nothing). With no player of the kill
+// its own, at its own draw of the step's chance: a group of four on the step gets one each
+// (the owner, 2026-11-22, Lord Chardith's bones: "Should every grouped member on the step get
+// one per kill? yes"); one of the kill not on the step has none of those (helpers get nothing).
+// The copy goes into the player's pack at the kill and counts at once (the owner, 2026-12-23:
+// a copy on the corpse, the player's alone, held it and its creature down for up to ten
+// minutes; questloot.go's BagQuestDrop). Only a copy that cannot go there (no room, a Lore
+// item held, the player away) lies on that player's own view of the corpse, which it keeps
+// aheadKeep and no longer. With no player of the kill
 // on the step the item still drops once, at one draw, for whoever may loot the corpse, whether
 // or not anyone of the kill is on the quest (the owner, 2026-11-21: "players dont need to be on
 // a quest to obtain a quest drop ... remove lore from quest stacks like madmen blood"). The
-// looter's own loot step counts it as it is taken (Looted); a pack's items count when their
+// looter's own loot step counts a copy off a corpse as it is taken (Looted); a pack's items
+// count when their
 // loot step becomes the step to do (lootStepHeldLocked); a give or show step takes or looks at
 // what the pack holds, as ever.
 //
@@ -245,9 +250,13 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 			log.Printf("Quests: %q dropped %q on its corpse (%s; no player of the kill on the step)", k.NPCName, d.pat.ItemName, d.why)
 			continue
 		}
-		n := 0
+		n, bagged := 0, 0
 		for _, sid := range d.members {
 			if !d.got[sid] {
+				continue
+			}
+			if q.bagDropLocked(k, sid, rec) {
+				bagged++
 				continue
 			}
 			n++
@@ -257,10 +266,35 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 				q.drop(k.NPCID, k.Died, rec, false)
 			}
 		}
+		if bagged > 0 {
+			log.Printf("Quests: %q dropped %d of %q into the packs of the kill's players on the step, one each (%s)", k.NPCName, bagged, d.pat.ItemName, d.why)
+		}
 		if n > 0 {
 			log.Printf("Quests: %q dropped %d of %q on its corpse, one each for the kill's players on the step (%s)", k.NPCName, n, d.pat.ItemName, d.why)
 		}
 	}
+}
+
+// bagDropLocked puts character sid's own copy of a kill's loot step item into its pack
+// (bag) and counts it as one taken off the corpse is (lootedLocked). False leaves the copy
+// for the corpse: no bag, the player gone since the kill, or one bag refuses (BagQuestDrop).
+// Must be called with q.mu held.
+func (q *QuestEngine) bagDropLocked(k entity.KillCredit, sid uint32, rec database.CharInventoryEntry) bool {
+	if q.bag == nil || q.playerOf == nil {
+		return false
+	}
+	for _, kp := range k.Players {
+		if kp.ServerID != sid || kp.Session == nil {
+			continue
+		}
+		p := q.playerOf(kp.Session)
+		if p == nil || p.CharServerID != sid || !q.bag(k.NPCID, k.Died, kp.Session, p, rec) {
+			return false
+		}
+		q.lootedLocked(kp.Session, p, rec.Pattern.PatternID, 1)
+		return true
+	}
+	return false
 }
 
 // aheadRefusalLocked is why a loot step's item does not drop ahead of its step for the player

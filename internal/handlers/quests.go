@@ -172,8 +172,12 @@ type QuestEngine struct {
 	// AddCorpseQuestDrop, questloot.go; questpreloot.go): ahead, no player of the kill on
 	// the step, it keeps the corpse only a while; nil drops nothing
 	drop func(npc entity.EntityID, died time.Time, rec database.CharInventoryEntry, ahead bool)
-	// dropFor puts a loot step's item on one character's own view of a corpse (the windows'
-	// AddQuestDrop): a player of the kill on the step's copy (questpreloot.go); nil, drop's
+	// bag puts a player of the kill on a loot step's own copy of its item into that player's
+	// pack at the kill (the windows' BagQuestDrop, questloot.go; questpreloot.go), false when
+	// it cannot; nil, none goes there
+	bag func(npc entity.EntityID, died time.Time, sess *session.Session, p *entity.Player, rec database.CharInventoryEntry) bool
+	// dropFor puts a copy that bag did not take on that character's own view of the corpse
+	// (the windows' AddQuestDropAhead: it keeps the corpse aheadKeep and no longer); nil, drop's
 	dropFor func(npc entity.EntityID, died time.Time, serverID uint32, rec database.CharInventoryEntry)
 	// pending and placed bracket a kill's time in the queue (the windows'
 	// QuestDropsPending and QuestDropsPlaced, questloot.go): its corpse is not

@@ -6,13 +6,14 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
 // A loot step's drops (questpreloot.go): since 2026-11-22 each player of the
-// kill on the step has a copy of its own (AddQuestDrop, below; the owner,
-// 2026-11-22: "Should every grouped member on the step get one per kill?
-// yes"), and an item no one of the kill is on the step for lies on the corpse
+// kill on the step has a copy of its own (the owner, 2026-11-22: "Should every
+// grouped member on the step get one per kill? yes"), since 2026-12-23 put in
+// its pack at the kill (BagQuestDrop, below), and an item no one of the kill is on the step for lies on the corpse
 // ONCE, a shared drop whoever may loot the corpse takes (AddCorpseQuestDrop;
 // the owner, 2026-11-21: "players dont need to be on a quest to obtain a quest
 // drop"). From 2026-11-21 to 11-22 the shared one was every quest drop.
@@ -80,8 +81,46 @@ func (h *NPCWindowHandler) AddCorpseQuestDrop(id entity.EntityID, died time.Time
 	h.addQuestDrop(id, died, sharedDrops, rec, ahead)
 }
 
+// BagQuestDrop puts a loot step's item of a player's own straight into its pack at the kill
+// of NPC id's death died (the owner, 2026-12-23: on the corpse, the player's alone, it held
+// the corpse and its creature down until that player came). False when it cannot go there:
+// the player not yet in the world, away (no corpse opens for it either: entity/attend.go), or
+// with no room for it (a full pack or stack, a Lore item held already). The copy then lies on
+// its own view of the corpse, as AddQuestDropAhead leaves it.
+func (h *NPCWindowHandler) BagQuestDrop(id entity.EntityID, died time.Time, sess *session.Session, player *entity.Player, rec database.CharInventoryEntry) bool {
+	inv := sessionInvList(sess)
+	if h.inv == nil || player == nil || inv == nil {
+		return false
+	}
+	rec = catalogRecord(rec)
+	p := &rec.Pattern
+	if _, locked := itemLockedFor(player.CharServerID, p.PatternID); locked || lootLockoutFor(p.PatternID).Key != "" {
+		return false
+	}
+	if inv.loreRoom(p, inv.wouldAdd(p.PatternID, 1, p.MaxStack)) < 1 {
+		return false
+	}
+	if h.afkLoot != nil {
+		if line, refused := h.afkLoot(player, id, died, time.Now()); refused {
+			if line != "" {
+				SendColoredChat(sess, line, 255, 63, 63)
+			}
+			return false
+		}
+	}
+	out, key, err := h.giveItem(player, inv, rec, 1, 0)
+	if err != nil {
+		log.Printf("Loot: %q into %s's pack: %v", p.ItemName, player.Name, err)
+		return false
+	}
+	queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(out, key, readsCapes(sess)))
+	h.tellLooted(sess, player.Name, rec, 1)
+	h.tellGroupLooted(player, rec, 1)
+	return true
+}
+
 // AddQuestDropAhead is AddQuestDrop for an item dropped ahead of its step
-// (questpreloot.go): it keeps no corpse.
+// (questpreloot.go), or a copy BagQuestDrop could not take: it keeps no corpse.
 func (h *NPCWindowHandler) AddQuestDropAhead(id entity.EntityID, died time.Time, serverID uint32, rec database.CharInventoryEntry) {
 	h.addQuestDrop(id, died, serverID, rec, true)
 }

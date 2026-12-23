@@ -1401,6 +1401,12 @@ func (q *QuestEngine) Looted(sess *session.Session, p *entity.Player, pattern, n
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.lootedLocked(sess, p, pattern, n)
+}
+
+// lootedLocked is Looted with q.mu held: a copy put straight into the pack at the kill
+// (bagDropLocked, questpreloot.go).
+func (q *QuestEngine) lootedLocked(sess *session.Session, p *entity.Player, pattern, n int) {
 	c := q.namedLocked(p.CharServerID, p.Name)
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]

@@ -744,12 +744,13 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		if qe, err := NewQuestEngine(charStore.DB(), gameWorld, sessionMgr, invStore, spellStore); err != nil {
 			log.Printf("Quests: not running: %v", err)
 		} else {
-			qe.drop = npcWindowHandler.AddCorpseQuestDrop // a loot step's drops, once a corpse (questpreloot.go)
-			qe.dropFor = npcWindowHandler.AddQuestDrop    // a player on the step's own copy (questpreloot.go)
-			npcWindowHandler.questItem = qe.QuestItem     // quest items are no No Trade share (lootshare.go)
-			qe.takeOff = equipHandler.TakeOff             // a worn item a give step takes comes off first
-			supportHandler.SetQuests(qe)                  // a petition's quests (petitionview.go)
-			tradeHandler.received = qe.Received           // a traded item on a loot step (petition 5248)
+			qe.drop = npcWindowHandler.AddCorpseQuestDrop   // a loot step's drops, once a corpse (questpreloot.go)
+			qe.bag = npcWindowHandler.BagQuestDrop          // a player on the step's own copy, into its pack (questpreloot.go)
+			qe.dropFor = npcWindowHandler.AddQuestDropAhead // one that cannot go there, on the corpse a while
+			npcWindowHandler.questItem = qe.QuestItem       // quest items are no No Trade share (lootshare.go)
+			qe.takeOff = equipHandler.TakeOff               // a worn item a give step takes comes off first
+			supportHandler.SetQuests(qe)                    // a petition's quests (petitionview.go)
+			tradeHandler.received = qe.Received             // a traded item on a loot step (petition 5248)
 			// a kill's corpse kept for its loot steps' drops (questloot.go)
 			qe.pending, qe.placed = npcWindowHandler.QuestDropsPending, npcWindowHandler.QuestDropsPlaced
 			qe.unpending = npcWindowHandler.QuestDropsUnpending // a kill the full queue dropped

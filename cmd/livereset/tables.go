@@ -24,7 +24,7 @@ var cleared = []string{
 	"afkxp", "arena_duel_results", "boxlog", "duel_stakes", "auction_lots", "auction_bids", "auction_shares", "auction_notices",
 	// the character's state, progress and belongings
 	"charaura", "charbestiary", "charbind", "charbonustp", "charbuddy", "charbuffs", "charbuyback", "charcms",
-	"charcoaches", "charcraftskills", "chardyes", "charfactions", "chargmnoaggro", "chargroupinvites",
+	"charcoaches", "charcraftskills", "chardiscoveries", "chardyes", "charfactions", "chargmnoaggro", "chargroupinvites",
 	"charhiddenlooks", "charhidegmtag", "charhidemercs", "charhomeguests", "charhomes", "charhomestay", "charignore",
 	"charinfection", "charinfection_migration", "charintro", "charinventory", "charlockouts", "charlogout",
 	"charlootlockout", "charmarks", "charmarks_log", "charmastery", "charmerc", "charmercitem", "charmercloot",

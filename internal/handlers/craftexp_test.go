@@ -581,3 +581,38 @@ func TestCraftGMCommands(t *testing.T) {
 		t.Fatalf("the GM's book: %+v", book)
 	}
 }
+
+// The discovery's ten times comes once a character and recipe: a recipe not
+// scribed, made again after a relog or a restart, is a make's XP.
+func TestCraftDiscoveryXPComesOnce(t *testing.T) {
+	f := newCraftFixture(t)
+	f.give(f.hammer, 1, 100, equipHeld)
+	f.give(f.ore, 9, 0, -1)
+	f.give(f.gem, 5, 0, -1)
+	f.loadList()
+	make12 := func(xp uint32, when string) {
+		t.Helper()
+		f.clock = f.clock.Add(craftCooldown)
+		f.dice = []float64{0.1}
+		got := f.combine(f.ore, f.ore, f.gem)
+		want := reply(12).u8(7).u32(0).u32(0).u32(1).u32(1).u32(4).u32(98).u32(xp).u32(0).u32(testRecipe).b
+		mustBytes(t, when, got[0][:len(want)], want)
+	}
+	make12(400, "the discovery")
+	// left the world and came back: the session's memory of it gone
+	f.h.mu.Lock()
+	delete(f.h.states, f.sid)
+	f.h.mu.Unlock()
+	make12(40, "after a relog")
+	// the server restarted: a new handler over the same database
+	old := f.h
+	f.h = NewCraftHandler(f.db, f.inv)
+	f.h.view, f.h.now, f.h.roll = old.view, old.now, old.roll
+	make12(40, "after a restart")
+	if had, err := f.db.CharDiscovered(f.sid, testRecipe); err != nil || !had {
+		t.Fatalf("not recorded: %v %v", had, err)
+	}
+	if s := f.skill(1); s.Level != 1 || s.Rank != 4 || s.XP != 80 {
+		t.Fatalf("after 400, 40 and 40 XP: %+v", s)
+	}
+}

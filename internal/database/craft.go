@@ -34,6 +34,8 @@ import (
 //     XP into the rank. No row: skills 0-3 at level 1 rank 0, skills 4 and 5
 //     never live (handlers/craftrules.go).
 //   - charrecipes: a character's recipe book, ord the client's order.
+//   - chardiscoveries: the recipes a character has had a discovery's XP for
+//     (ten times a make's): it comes once, kept over a relog and a restart.
 //
 // The recipes are the owner's to fill (a content tool writes them, a GM
 // edits them in the panel); none are made here.
@@ -68,6 +70,11 @@ CREATE TABLE IF NOT EXISTS charrecipes (
 	charid INTEGER NOT NULL,
 	recipe INTEGER NOT NULL,
 	ord    INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (charid, recipe)
+);
+CREATE TABLE IF NOT EXISTS chardiscoveries (
+	charid INTEGER NOT NULL,
+	recipe INTEGER NOT NULL,
 	PRIMARY KEY (charid, recipe)
 );`
 
@@ -489,13 +496,43 @@ func (db *SQLiteDB) CharCraftSkills(charID uint32) ([CraftSkills]CraftSkill, err
 
 // SetCharCraftSkill writes a character's skill.
 func (db *SQLiteDB) SetCharCraftSkill(charID uint32, skill int, s CraftSkill) error {
+	return setCharCraftSkill(db.Exec, charID, skill, s)
+}
+
+// setCharCraftSkill writes a skill through exec (the database's or a
+// transaction's).
+func setCharCraftSkill(exec func(string, ...any) (sql.Result, error), charID uint32, skill int, s CraftSkill) error {
 	if skill < 0 || skill >= CraftSkills {
 		return fmt.Errorf("skill %d is not 0-5", skill)
 	}
-	_, err := db.Exec(`INSERT INTO charcraftskills (charid, skill, level, rank, xp) VALUES (?, ?, ?, ?, ?)
+	_, err := exec(`INSERT INTO charcraftskills (charid, skill, level, rank, xp) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (charid, skill) DO UPDATE SET level = excluded.level, rank = excluded.rank, xp = excluded.xp`,
 		charID, skill, s.Level, s.Rank, s.XP)
 	return err
+}
+
+// CharDiscovered is whether a character has had a discovery's XP for a recipe.
+func (db *SQLiteDB) CharDiscovered(charID uint32, recipe int) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM chardiscoveries WHERE charid = ? AND recipe = ?`, charID, recipe).Scan(&n)
+	return n > 0, err
+}
+
+// SetCharCraftDiscovery writes a character's skill after a discovery, and that
+// it has had that recipe's discovery XP: both or neither.
+func (db *SQLiteDB) SetCharCraftDiscovery(charID uint32, skill int, s CraftSkill, recipe int) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO chardiscoveries (charid, recipe) VALUES (?, ?)`, charID, recipe); err != nil {
+		return err
+	}
+	if err := setCharCraftSkill(tx.Exec, charID, skill, s); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // CharRecipe is a recipe in a character's book and its place in the book's
@@ -591,6 +628,9 @@ func (db *SQLiteDB) SetCharRecipeOrders(charID uint32, ords map[int]int) error {
 // (SQLiteCharacterStore.Delete).
 func (db *SQLiteDB) deleteCharCraft(charID uint32) error {
 	if _, err := db.Exec(`DELETE FROM charcraftskills WHERE charid = ?`, charID); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`DELETE FROM chardiscoveries WHERE charid = ?`, charID); err != nil {
 		return err
 	}
 	_, err := db.Exec(`DELETE FROM charrecipes WHERE charid = ?`, charID)

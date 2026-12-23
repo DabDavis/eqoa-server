@@ -3057,6 +3057,16 @@ var catalog = map[string]tableNote{
 			"ord":    {Label: "Order", Help: "the book's order, lowest first"},
 		},
 	},
+	"chardiscoveries": {
+		Label: "Character discoveries", Group: "Players", Sort: "charid",
+		Help: "The recipes a character has had a discovery's XP for (ten times a make's), so it comes once. " +
+			"Delete a row to let that character have it once more.",
+		Live: "At once: the next time the character discovers that recipe.",
+		Cols: map[string]colNote{
+			"charid": {Label: "Character", Ref: "characters"},
+			"recipe": {Label: "Recipe", Ref: "craftrecipes"},
+		},
+	},
 	"gmtriggers": {
 		Label: "Triggers", Group: "World", Title: "name", Sort: "slot",
 		Help: "The GMs' scripted events (handlers/gmtriggers.go; edit them on the Triggers page): a row a trigger. " +

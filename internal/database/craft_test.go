@@ -182,3 +182,39 @@ func TestCraftBookAndSkills(t *testing.T) {
 		t.Fatalf("a deleted character's book %v and skills %v stayed", book, skills)
 	}
 }
+
+// A discovery's record is written with the skill, and goes with its character.
+func TestCharDiscoveries(t *testing.T) {
+	db, err := NewSQLite(t.TempDir() + "/d.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if had, err := db.CharDiscovered(7, 101); err != nil || had {
+		t.Fatalf("before: %v %v", had, err)
+	}
+	for range 2 { // a second time is no error
+		if err := db.SetCharCraftDiscovery(7, 1, CraftSkill{Level: 2, Rank: 3, XP: 4}, 101); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sk, err := db.CharCraftSkills(7)
+	if err != nil || sk[1].Level != 2 || sk[1].Rank != 3 || sk[1].XP != 4 {
+		t.Fatalf("the skill: %+v %v", sk[1], err)
+	}
+	if had, err := db.CharDiscovered(7, 101); err != nil || !had {
+		t.Fatalf("after: %v %v", had, err)
+	}
+	if err := db.SetCharCraftDiscovery(7, 9, CraftSkill{}, 102); err == nil {
+		t.Fatal("skill 9 was taken")
+	}
+	if had, _ := db.CharDiscovered(7, 102); had {
+		t.Fatal("recorded though the skill was refused")
+	}
+	if err := db.deleteCharCraft(7); err != nil {
+		t.Fatal(err)
+	}
+	if had, _ := db.CharDiscovered(7, 101); had {
+		t.Fatal("left behind a deleted character")
+	}
+}

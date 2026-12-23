@@ -119,11 +119,6 @@ type craftSession struct {
 	sess      *session.Session
 	attempted time.Time // its last attempt (craftCooldown)
 	discovery int       // the recipe its last 12/7 offered to scribe, 0 none
-	// found is the recipes a discovery's XP was given for this session: a
-	// recipe not scribed stays out of the book, so making it again is a
-	// 12/7 again, at a make's XP (ours: else declining the question would
-	// give ten times the XP every time)
-	found map[int]bool
 }
 
 // CraftHandler serves 0x1101.
@@ -494,7 +489,7 @@ func (h *CraftHandler) begin(sess *session.Session) (*craftCtx, bool) {
 	}
 	st := h.states[v.CharServerID]
 	if st == nil || st.sess != sess {
-		st = &craftSession{sess: sess, found: map[int]bool{}}
+		st = &craftSession{sess: sess}
 		h.states[v.CharServerID] = st
 	}
 	return &craftCtx{sess: sess, view: v, st: st, recipes: recipes, l: sessionInvList(sess)}, true
@@ -803,11 +798,12 @@ const (
 
 // attempt makes an attempt prepared: the cooldown starts, the tool wears
 // (broken, the attempt fails), the dice roll; a failure takes what a failure
-// loses, a success every ingredient, gives the product and the skill its XP,
-// kept (a.skill is the skill after). It returns how it went, what it took,
+// loses, a success every ingredient, gives the product and the skill its XP
+// (ten times when bonus: a discovery's, recorded with it), kept (a.skill is
+// the skill after). It returns how it went, what it took,
 // the records given and the XP the skill took. The messages go into the
 // batch.
-func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, discovery bool, out *craftBatch) (craftOutcome, []craftTake, []craftGiven, int) {
+func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, bonus bool, out *craftBatch) (craftOutcome, []craftTake, []craftGiven, int) {
 	rec := a.recipe
 	c.st.attempted = h.now()
 	broke := h.wearTool(c.char(), a.tool, out)
@@ -829,8 +825,14 @@ func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, discovery bool, out
 	taken := h.takeCraft(c.char(), c.l, a.held, a.all, out)
 	given := h.giveCraft(c.char(), c.l, a.product, rec.Yield, out, readsCapes(c.sess))
 	beforeLevel, beforeRank, wasCapped := a.skill.level, a.skill.rank, a.skill.capped()
-	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, discovery), c.view.XPPct))
-	if err := h.db.SetCharCraftSkill(c.char(), rec.Skill, a.skill.row()); err != nil {
+	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, bonus), c.view.XPPct))
+	var err error
+	if bonus {
+		err = h.db.SetCharCraftDiscovery(c.char(), rec.Skill, a.skill.row(), rec.ID)
+	} else {
+		err = h.db.SetCharCraftSkill(c.char(), rec.Skill, a.skill.row())
+	}
+	if err != nil {
 		log.Printf("Craft: %s's %s: %v", c.view.Name, craftSkillName(rec.Skill), err)
 	}
 	// petition 5073: say when a recipe is too easy to teach
@@ -984,7 +986,9 @@ func (h *CraftHandler) combine(c *craftCtx, r *buffer.Reader) craftAnswer {
 		return h.combineNothing(c, held, units, order)
 	}
 	discovery := !inBook(book, rec.ID)
-	bonus := discovery && !c.st.found[rec.ID]
+	// a recipe not scribed stays out of the book, so making it again is a
+	// 12/7 again, at a make's XP (ours)
+	bonus := discovery && !h.discovered(c, rec.ID)
 	a, check := h.prepare(c, rec)
 	switch {
 	case check.tooLow:
@@ -1012,11 +1016,22 @@ func (h *CraftHandler) combine(c *craftCtx, r *buffer.Reader) craftAnswer {
 		if discovery {
 			op = craftExpDiscovered
 			c.st.discovery = rec.ID
-			c.st.found[rec.ID] = true
 		}
 		out.reply = craftExpMadePayload(op, craftReport{rec.Skill, a.skill, gain}, rec.ID, took, &given[0].rec, given[0].key, readsCapes(c.sess))
 	}
 	return out
+}
+
+// discovered is whether the character has had a discovery's XP for the recipe
+// (chardiscoveries), kept over a relog and a restart. Unreadable counts as
+// had: a make's XP, never ten times twice.
+func (h *CraftHandler) discovered(c *craftCtx, recipe int) bool {
+	had, err := h.db.CharDiscovered(c.char(), recipe)
+	if err != nil {
+		log.Printf("Craft: %s's discoveries: %v", c.view.Name, err)
+		return true
+	}
+	return had
 }
 
 // combineNothing is an Experiment whose items make nothing: those some recipe

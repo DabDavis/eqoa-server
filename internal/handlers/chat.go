@@ -119,6 +119,7 @@ type ChatHandler struct {
 
 	mutes    chatMutes    // #mute's, #hardmute's, #muteall's and #unmute's (chatmute.go)
 	suspends suspendStore // #suspend's (suspend.go)
+	shouts   shoutLimits  // Slagbreath's shout limit (shoutlimit.go)
 
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
 	reviews testerReviews  // the open reviews of the testers' suggestions (testerreview.go)
@@ -895,6 +896,9 @@ func (h *ChatHandler) say(sess *session.Session, player *entity.Player, message 
 // takes them (relayTo).
 func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, message chatText) {
 	if message = message.clean(chatLineMost); message.text == "" {
+		return
+	}
+	if !h.shoutAllowed(sess) { // Slagbreath's three a minute (shoutlimit.go)
 		return
 	}
 	message = hateFiltered(sess, player, "shout", message) // chatfilter.go: the other shard is sent it starred

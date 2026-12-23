@@ -265,6 +265,9 @@ an owner gave past them; never an account at or above the GM's level. A ban (no 
 admin's. Tables `chatmutes` (a row per account and scope, held in memory, read again once 30 s old) and `suspensions`
 (read at the handshake and at character selection); each shard keeps its own. Each use is a `gm_audit` line.
 
+**Shout limit** (`handlers/shoutlimit.go`): on Slagbreath alone an account's shouts are 3 in any minute, a GM's never
+counted; one past it is answered with the wait and goes to neither server.
+
 **Player petitions by chat** (`handlers/petitioncmd.go`): `/petition player <name> <what>` (Player Issue; the GMs' server
 view gets `reported`: who that is, where, what holds) and `/petition help <what>` (Help Request); a mute stops neither.
 

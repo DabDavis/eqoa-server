@@ -269,8 +269,9 @@ func TestClassRewardsGoWithAStep(t *testing.T) {
 }
 
 // thoxWorld is the quest fixture with Waysender Ti`Thox (Freeport for 100,
-// Grobb for 225) and the two waysenders his trips land at.
+// Grobb for 225), his trips open to anyone, and the two waysenders they land at.
 func thoxWorld(t *testing.T) (*questFixture, uint32) {
+	openTrips(t, "Waysender Ti`Thox")
 	f := newQuestFixture(t)
 	thox := f.tw.add(1, &entity.NPC{ServerID: 2616, Name: "Waysender Ti`Thox", SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5})
 	f.tw.w.NPCs[695] = &entity.NPC{ServerID: 695, Name: "Waysender Abodai", SpawnX: 25405.4, SpawnY: 54.1, SpawnZ: 15781}

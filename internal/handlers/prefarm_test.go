@@ -49,7 +49,7 @@ func TestPrefarmOffKeepsAheadDropsOffItsKills(t *testing.T) {
 	}
 }
 
-// On the step, /prefarm off keeps the player's own drop: only items for no one of the kill
+// On the step, /prefarm off keeps the drop: only items for no one of the kill
 // on their step are kept off.
 func TestPrefarmOffKeepsTheStepsOwnDrop(t *testing.T) {
 	f := newQuestFixture(t)
@@ -65,9 +65,9 @@ func TestPrefarmOffKeepsTheStepsOwnDrop(t *testing.T) {
 	if _, err := f.qe.SetCharacterQuest(f.sid, 60, QuestGive, 0); err != nil {
 		t.Fatal(err)
 	}
-	f.killFor("Orc Pawn", 912) // on its step: its own belt
+	f.killFor("Orc Pawn", 912) // on its step: the belt
 	if len(*drops) != 1 || (*drops)[0].npc != 912 || (*drops)[0].ahead {
-		t.Fatalf("on the step, /prefarm off: drops %v, want its own belt on 912", *drops)
+		t.Fatalf("on the step, /prefarm off: drops %v, want the belt on 912", *drops)
 	}
 }
 

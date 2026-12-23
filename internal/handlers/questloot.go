@@ -2,199 +2,142 @@ package handlers
 
 import (
 	"log"
+	"slices"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
-// A loot step's drops (questpreloot.go): since 2026-11-22 each player of the
-// kill on the step has a copy of its own (the owner, 2026-11-22: "Should every
-// grouped member on the step get one per kill? yes"), since 2026-12-23 put in
-// its pack at the kill (BagQuestDrop, below), and an item no one of the kill is on the step for lies on the corpse
-// ONCE, a shared drop whoever may loot the corpse takes (AddCorpseQuestDrop;
-// the owner, 2026-11-21: "players dont need to be on a quest to obtain a quest
-// drop"). From 2026-11-21 to 11-22 the shared one was every quest drop.
+// A loot step's drops (questpreloot.go) lie on the corpse ONCE, for whoever may loot it
+// (lootrights.go: its kill group, then anyone once it unlocks): every one of them sees the
+// same item, and the first to take it has it. NO DROP IS ONE CHARACTER'S. The owner,
+// 2026-12-22: "The quest items should just drop, anyone in the group can loot it off the
+// corpse. Not per character flagging this"; 2026-11-21: "no instanced quest items for each
+// character". A copy for each member of the group on the step was put back after that ruling
+// (2026-11-22) and is gone again, its storage with it: do not bring it back without the
+// owner's word (TestAGroupsQuestDropIsOneForAnyone).
 //
-// A character's own drop (AddQuestDrop) lies on THAT character's view of the
-// corpse, after the corpse's own items (loot.go), and only that character sees
-// and takes it; a keep restart's corpses carry theirs (keep.go), and they are taken as they were. The corpse's window lists the
-// two together, keyed by position, so Take and Take all go on as before; a
-// corpse goes when its window closes with its own items AND every
-// character's drops gone, else when it decays. A drop ahead of its step
-// (questpreloot.go) keeps a corpse only a while: aheadKeep from the death, so
-// the kill's characters have time to come to it (Live petitions 5337, 5340,
-// 5347 and Heirloom 2469, 2026-11-20: one character's window closed empty and
-// the corpse went with its group's drops ahead still on it, and a corpse with
-// a looter's own drop ahead alone on it rotted the moment the window closed),
-// and no longer (Live petition 5118, 2026-11-14: ant soldiers lay on, empty to
-// their killer, holding Ant Chitin his other characters could have the quest
-// for: "could have a lot of dead wildlife just waiting to despawn holding up
-// other people"). Past aheadKeep a corpse with only drops ahead left goes as
-// an empty one does: at its window's close, or, closed already, then
-// (sweepAheadLocked).
+// A season's token (AddSharedDrop, seasonrewards.go) lies there the same way, the tokens of
+// every credited character's roll one stack (a GM, 2026-11-16: "lootable by anyone with kill
+// credit, not a specific player. This is crushing multiboxers").
 //
-// A shared drop (AddSharedDrop: a season's token, seasonrewards.go) is no one
-// character's: it lies on every view of the corpse, after the corpse's own
-// items and before the viewer's own drops, and whoever may open the corpse
-// (lootrights.go: its kill group, then anyone once it unlocks) takes it. The
-// tokens of every credited character's roll stack there together (a GM,
-// 2026-11-16: "lootable by anyone with kill credit, not a specific player. This
-// is crushing multiboxers": each window had to open the corpse for its own).
+// The window lists the corpse's own items (loot.go), its shares (lootshare.go), then these,
+// keyed by position, so Take and Take all go on as before; a corpse goes when its window
+// closes with all of them gone, else when it decays. A drop ahead of its step
+// (questpreloot.go) keeps a corpse only a while: aheadKeep from the death, so the kill's
+// characters have time to come to it (Live petitions 5337, 5340, 5347 and Heirloom 2469,
+// 2026-11-20), and no longer (Live petition 5118, 2026-11-14: ant soldiers lay on holding Ant
+// Chitin: "could have a lot of dead wildlife just waiting to despawn holding up other
+// people"). Past aheadKeep a corpse with only drops ahead left goes as an empty one does: at
+// its window's close, or, closed already, then (sweepAheadLocked).
 
-// sharedDrops is the key of a death's shared drops in questDrops.items: no
-// character's serverid is 0.
-const sharedDrops uint32 = 0
-
-// questDrops is one death's drops, each character's own, and the shared ones
-// under sharedDrops.
+// questDrops is one death's drops, for whoever may loot the corpse.
 type questDrops struct {
 	died  time.Time
-	items map[uint32][]database.CharInventoryEntry // by characters.serverid
-	// ahead is each character's items (pattern ids) dropped ahead of their
-	// step: they keep no corpse (emptyLocked)
-	ahead map[uint32]map[int]bool
-}
-
-// AddQuestDrop puts rec on character serverID's view of the corpse of the
-// death died of NPC id (a loot step's drop): a stack of the same item grows.
-func (h *NPCWindowHandler) AddQuestDrop(id entity.EntityID, died time.Time, serverID uint32, rec database.CharInventoryEntry) {
-	if serverID == sharedDrops {
-		return // no character: not everyone's by mistake
-	}
-	h.addQuestDrop(id, died, serverID, rec, false)
+	items []database.CharInventoryEntry
+	// ahead is the items (pattern ids) dropped ahead of their step: they keep no
+	// corpse past aheadKeep (emptyLocked)
+	ahead map[int]bool
 }
 
 // AddSharedDrop puts rec on the corpse of the death died of NPC id for whoever
 // may loot it (the file's doc): a stack of the same item grows.
 func (h *NPCWindowHandler) AddSharedDrop(id entity.EntityID, died time.Time, rec database.CharInventoryEntry) {
-	h.addQuestDrop(id, died, sharedDrops, rec, false)
+	h.AddCorpseQuestDrop(id, died, rec, false)
 }
 
 // AddCorpseQuestDrop puts a loot step's item on the corpse of the death died of
 // NPC id for whoever may loot it (questpreloot.go): one item, a stack of the same
 // item grows. Ahead (no player of the kill on the step) it keeps the corpse only
-// aheadKeep, as a drop ahead of its step did.
+// aheadKeep.
 func (h *NPCWindowHandler) AddCorpseQuestDrop(id entity.EntityID, died time.Time, rec database.CharInventoryEntry, ahead bool) {
-	h.addQuestDrop(id, died, sharedDrops, rec, ahead)
-}
-
-// BagQuestDrop puts a loot step's item of a player's own straight into its pack at the kill
-// of NPC id's death died (the owner, 2026-12-23: on the corpse, the player's alone, it held
-// the corpse and its creature down until that player came). False when it cannot go there:
-// the player not yet in the world, away (no corpse opens for it either: entity/attend.go), or
-// with no room for it (a full pack or stack, a Lore item held already). The copy then lies on
-// its own view of the corpse, as AddQuestDropAhead leaves it.
-func (h *NPCWindowHandler) BagQuestDrop(id entity.EntityID, died time.Time, sess *session.Session, player *entity.Player, rec database.CharInventoryEntry) bool {
-	inv := sessionInvList(sess)
-	if h.inv == nil || player == nil || inv == nil {
-		return false
-	}
-	rec = catalogRecord(rec)
-	p := &rec.Pattern
-	if _, locked := itemLockedFor(player.CharServerID, p.PatternID); locked || lootLockoutFor(p.PatternID).Key != "" {
-		return false
-	}
-	if inv.loreRoom(p, inv.wouldAdd(p.PatternID, 1, p.MaxStack)) < 1 {
-		return false
-	}
-	if h.afkLoot != nil {
-		if line, refused := h.afkLoot(player, id, died, time.Now()); refused {
-			if line != "" {
-				SendColoredChat(sess, line, 255, 63, 63)
-			}
-			return false
-		}
-	}
-	out, key, err := h.giveItem(player, inv, rec, 1, 0)
-	if err != nil {
-		log.Printf("Loot: %q into %s's pack: %v", p.ItemName, player.Name, err)
-		return false
-	}
-	queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(out, key, readsCapes(sess)))
-	h.tellLooted(sess, player.Name, rec, 1)
-	h.tellGroupLooted(player, rec, 1)
-	return true
-}
-
-// AddQuestDropAhead is AddQuestDrop for an item dropped ahead of its step
-// (questpreloot.go), or a copy BagQuestDrop could not take: it keeps no corpse.
-func (h *NPCWindowHandler) AddQuestDropAhead(id entity.EntityID, died time.Time, serverID uint32, rec database.CharInventoryEntry) {
-	h.addQuestDrop(id, died, serverID, rec, true)
-}
-
-func (h *NPCWindowHandler) addQuestDrop(id entity.EntityID, died time.Time, serverID uint32, rec database.CharInventoryEntry, ahead bool) {
 	ls := h.loots()
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	d := ls.drops[id]
 	if d == nil || !d.died.Equal(died) {
-		d = &questDrops{died: died, items: map[uint32][]database.CharInventoryEntry{}}
+		d = &questDrops{died: died}
 		ls.drops[id] = d
 	}
 	rec = catalogRecord(rec)
 	if ahead {
 		if d.ahead == nil {
-			d.ahead = map[uint32]map[int]bool{}
+			d.ahead = map[int]bool{}
 		}
-		if d.ahead[serverID] == nil {
-			d.ahead[serverID] = map[int]bool{}
-		}
-		d.ahead[serverID][rec.Pattern.PatternID] = true
-	} else if d.ahead != nil {
-		delete(d.ahead[serverID], rec.Pattern.PatternID) // one that keeps the corpse joins it: the stack does
+		d.ahead[rec.Pattern.PatternID] = true
+	} else {
+		delete(d.ahead, rec.Pattern.PatternID) // one that keeps the corpse joins it: the stack does
 	}
-	mine := d.items[serverID]
-	for i := range mine {
-		if mine[i].Pattern.PatternID == rec.Pattern.PatternID {
-			mine[i].StackLeft += rec.StackLeft
+	d.add(rec)
+}
+
+// add puts rec among the drops: a stack of the same item grows.
+func (d *questDrops) add(rec database.CharInventoryEntry) {
+	for i := range d.items {
+		if d.items[i].Pattern.PatternID == rec.Pattern.PatternID {
+			d.items[i].StackLeft += rec.StackLeft
 			return
 		}
 	}
-	d.items[serverID] = append(mine, rec)
+	d.items = append(d.items, rec)
 }
 
-// dropsLocked is the drops character serverID sees on the corpse of NPC id
-// (the death c is the loot of): the shared ones, then its own; or nil. Must be
-// called with ls.mu held.
-func (ls *lootState) dropsLocked(id entity.EntityID, c *corpse, serverID uint32) []database.CharInventoryEntry {
+// keptDropsKey is the one key a restart's file has the drops under
+// (KeptCorpse.Drops): no character's serverid is 0.
+const keptDropsKey uint32 = 0
+
+// kept is the drops as a restart carries them, nil for none.
+func (d *questDrops) kept() map[uint32][]database.CharInventoryEntry {
+	if len(d.items) == 0 {
+		return nil
+	}
+	return map[uint32][]database.CharInventoryEntry{keptDropsKey: d.items}
+}
+
+// restoreDrops is the drops a restart carried for the death died. A build before
+// 2026-12-22 kept some under a character's serverid: those are anyone's now too.
+func restoreDrops(died time.Time, kept map[uint32][]database.CharInventoryEntry) *questDrops {
+	keys := make([]uint32, 0, len(kept))
+	for k := range kept {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	d := &questDrops{died: died}
+	for _, k := range keys {
+		for _, rec := range kept[k] {
+			d.add(rec)
+		}
+	}
+	return d
+}
+
+// dropsLocked is the drops on the corpse of NPC id (the death c is the loot of),
+// or nil. Must be called with ls.mu held.
+func (ls *lootState) dropsLocked(id entity.EntityID, c *corpse) []database.CharInventoryEntry {
 	d := ls.drops[id]
 	if d == nil || c == nil || c.emptyOnly || !d.died.Equal(c.died) {
 		return nil
 	}
-	shared := d.items[sharedDrops]
-	if serverID == sharedDrops {
-		return shared
-	}
-	mine := d.items[serverID]
-	if len(shared) == 0 {
-		return mine
-	}
-	if len(mine) == 0 {
-		return shared
-	}
-	out := make([]database.CharInventoryEntry, 0, len(shared)+len(mine))
-	return append(append(out, shared...), mine...)
+	return d.items
 }
 
 // viewLocked is the corpse as character serverID's window lists it: its own
-// items, then its shares that character may take (lootshare.go), then the
-// shared drops, then that character's own drops.
+// items, then its shares that character may take (lootshare.go), then its drops,
+// the same for everyone.
 func (ls *lootState) viewLocked(id entity.EntityID, c *corpse, serverID uint32) []database.CharInventoryEntry {
-	mine := ls.dropsLocked(id, c, serverID)
+	drops := ls.dropsLocked(id, c)
 	shared := c.sharesViewLocked(serverID)
-	if len(mine) == 0 && len(shared) == 0 {
+	if len(drops) == 0 && len(shared) == 0 {
 		return c.items
 	}
-	out := make([]database.CharInventoryEntry, 0, len(c.items)+len(shared)+len(mine))
-	return append(append(append(out, c.items...), shared...), mine...)
+	out := make([]database.CharInventoryEntry, 0, len(c.items)+len(shared)+len(drops))
+	return append(append(append(out, c.items...), shared...), drops...)
 }
 
 // tookLocked takes n of the record at position i of character serverID's
-// view of the corpse (its own items first, then its shares, then the shared
-// drops, then the character's own).
+// view of the corpse (its own items first, then its shares, then its drops).
 func (ls *lootState) tookLocked(id entity.EntityID, c *corpse, serverID uint32, i, n int) {
 	if i < len(c.items) {
 		c.items[i].StackLeft -= n
@@ -208,32 +151,12 @@ func (ls *lootState) tookLocked(id entity.EntityID, c *corpse, serverID uint32, 
 		return
 	}
 	d := ls.drops[id]
-	if d == nil || !d.died.Equal(c.died) {
+	if d == nil || !d.died.Equal(c.died) || j < 0 || j >= len(d.items) {
 		return
 	}
-	shared := len(d.items[sharedDrops])
-	switch {
-	case j < shared:
-		d.takeLocked(sharedDrops, j, n)
-	case serverID != sharedDrops:
-		d.takeLocked(serverID, j-shared, n)
-	}
-}
-
-// takeLocked takes n of the record at position j of key's drops.
-func (d *questDrops) takeLocked(key uint32, j, n int) {
-	mine := d.items[key]
-	if j < 0 || j >= len(mine) {
-		return
-	}
-	mine[j].StackLeft -= n
-	if mine[j].StackLeft <= 0 {
-		mine = append(mine[:j], mine[j+1:]...)
-	}
-	if len(mine) == 0 {
-		delete(d.items, key)
-	} else {
-		d.items[key] = mine
+	d.items[j].StackLeft -= n
+	if d.items[j].StackLeft <= 0 {
+		d.items = append(d.items[:j], d.items[j+1:]...)
 	}
 }
 
@@ -242,8 +165,8 @@ func (d *questDrops) takeLocked(key uint32, j, n int) {
 const aheadKeep = 2 * time.Minute
 
 // emptyLocked is whether nothing is left on the corpse that keeps it at now: its
-// own items and every character's drops, those dropped ahead of their step only
-// until aheadKeep after the death.
+// own items and its drops, those dropped ahead of their step only until aheadKeep
+// after the death.
 func (ls *lootState) emptyLocked(id entity.EntityID, c *corpse, now time.Time) bool {
 	if c.emptyOnly {
 		return true
@@ -262,11 +185,9 @@ func (ls *lootState) emptyLocked(id entity.EntityID, c *corpse, now time.Time) b
 		return true
 	}
 	keepAhead := now.Before(c.died.Add(aheadKeep))
-	for sid, recs := range d.items {
-		for _, r := range recs {
-			if keepAhead || !d.ahead[sid][r.Pattern.PatternID] {
-				return false
-			}
+	for _, r := range d.items {
+		if keepAhead || !d.ahead[r.Pattern.PatternID] {
+			return false
 		}
 	}
 	return true

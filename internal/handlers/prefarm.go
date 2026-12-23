@@ -16,8 +16,8 @@ import (
 //
 // A quest's loot step item drops on a kill's corpse "ahead" when no player of the
 // kill is on the step (questpreloot.go: for whoever may loot it, so players can farm
-// it early). With /prefarm off, a kill the choice holds for has no such drop; a
-// player of the kill on the step still has its own copy, as ever. Whose choice holds:
+// it early). With /prefarm off, a kill the choice holds for has no such drop; with a
+// player of the kill on the step the item drops as ever. Whose choice holds:
 //
 //   - a kill of a group or raid (entity.KillCredit.Group): its leader's at the death
 //     (KillCredit.Leader), whoever of it killed; a member's own is not read while it

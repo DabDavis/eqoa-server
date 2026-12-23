@@ -357,7 +357,7 @@ func (q *QuestEngine) lavaDeathLocked(k *entity.KillCredit, now time.Time) (won 
 }
 
 // Record one earned objective on the existing item step. Do this after
-// rolling the ordinary personal corpse drops but before exposing them. A
+// rolling the ordinary corpse drops but before exposing them. A
 // normal pickup still advances the step via Looted. Count survives a restart.
 func (q *QuestEngine) lavaWonLocked(r *lavaRun, k entity.KillCredit) {
 	for _, kp := range k.Players {

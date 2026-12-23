@@ -328,13 +328,13 @@ func TestLavaMixedRoutesAndFullPack(t *testing.T) {
 	}
 	n := f.tw.w.NPCs[r.boss]
 	n.HP, n.Dead, n.DeathTime = 0, true, time.Now()
-	got := map[uint32]int{}
-	q.dropFor = func(_ entity.EntityID, _ time.Time, who uint32, rec database.CharInventoryEntry) { got[who]++ }
+	f.drops = nil
 	k := entity.KillCredit{World: 3, NPCID: r.boss, NPCName: n.Name, OriginalRow: n.CopyOf, Died: n.DeathTime, Players: []entity.KillPlayer{{ServerID: other.CharServerID}, {ServerID: f.sid, Session: f.tw.s}, {ServerID: late.CharServerID}}}
 	q.killed(k)
 	q.killed(k)
-	if len(got) != 2 || got[f.sid] != 1 || got[other.CharServerID] != 1 {
-		t.Fatalf("wrong drops %v", got)
+	// one on the corpse for whoever takes it; the other is owed theirs (lavaCollectedLocked)
+	if len(f.drops) != 1 {
+		t.Fatalf("wrong drops %v", f.drops)
 	}
 	var count int
 	if err := f.db.QueryRow("SELECT count FROM charquests WHERE serverid=? AND questid=101087", other.CharServerID).Scan(&count); err != nil || count != 1 {

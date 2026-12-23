@@ -354,8 +354,9 @@ goes on the work board above; a personal board is for talking about it.
   back"), `give` (hand it `items` and `tunar`, which are taken; for both, while the items lack the NPC's
   question offers only `notyet` and then says `reminder`), `kill` (`count` creatures named `target`, shared
   with the group within 200), `loot` (kill creatures named `target` until `count` of the item in `items` have been taken
-  off their corpses during the step: each kill credited to a player on the step drops one onto that player's
-  own view of the corpse with `chance`, 0 every kill; items held from before do not count), `reach` (within `radius` of `x`, `z` in
+  off their corpses during the step: each kill rolls `chance` once, 0 every kill, and drops ONE item on the
+  corpse that anyone who may loot it sees and takes, on the quest or not, never a copy a player; items held when the
+  step starts count), `reach` (within `radius` of `x`, `z` in
   `world`). A kill or loot step counts every creature its journal names: `target` and its `also`, a list of the
   others (`"target": "raven", "also": ["magpie"]` for "from the ravens and magpies"; a step's `also` left out of
   a save stays as it is, `[]` clears it). A step done says its `says`,

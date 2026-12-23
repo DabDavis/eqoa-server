@@ -292,7 +292,7 @@ func (h *ChatHandler) muteCommand(sess *session.Session, gm *entity.Player, cmd 
 		h.gmReply(sess, chatMuteUsage)
 		return
 	}
-	t, ok := h.enforceOn(sess, "Mute", args[0])
+	t, ok := h.enforceOn(sess, "Mute", args[0], h.isMuter(sess))
 	if !ok {
 		return
 	}

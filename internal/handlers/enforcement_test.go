@@ -311,3 +311,50 @@ func TestPetitionCommand(t *testing.T) {
 		t.Errorf("the form's: %q %q", a, b)
 	}
 }
+
+// A mute account (world.mute_accounts) has the four chat mutes, 7 days at most,
+// on players' accounts alone, and no other GM command.
+func TestAMuteAccountMutesAndNothingElse(t *testing.T) {
+	c, _, db, s := enforceWorld(t)
+	SetMuteAccounts([]string{" P "})
+	t.Cleanup(func() { SetMuteAccounts(nil) })
+	p := s["player"] // account 2, "p", no GM's level
+	for _, l := range []string{"/mute Bystander 1m", "#hardmute Bystander 1m", "/muteall Bystander 7d", "/mute Bystander"} {
+		if got := typed(t, c, p, l); strings.Contains(got, "Unrecognized") || strings.Contains(got, "only a top rank") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+	if len(c.h.muteHolds(3, "")) == 0 {
+		t.Fatal("the bystander is not muted")
+	}
+	if got := typed(t, c, p, "/mute Bystander 7d1m"); !strings.Contains(got, "7 days is the most") {
+		t.Errorf("past the cap: %q", got)
+	}
+	if got := typed(t, c, p, "/unmute Bystander"); !strings.Contains(got, "may chat again") || len(c.h.muteHolds(3, "")) != 0 {
+		t.Errorf("unmute: %q", got)
+	}
+	for _, l := range []string{"/suspend Bystander 1m", "#suspend Bystander 1m", "/unsuspend Bystander", "#goto 1 2 3", "#setlevel 60", "#kill"} {
+		if got := typed(t, c, p, l); !strings.Contains(got, "Unrecognized command") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+	if _, ok, _ := db.Suspension(3); ok {
+		t.Fatal("suspended")
+	}
+	// never a GM's or an owner's account
+	for _, l := range []string{"/mute Gm 1m", "/muteall Owner 1m", "/unmute Gm"} {
+		if got := typed(t, c, p, l); !strings.Contains(got, "at or above your level") {
+			t.Errorf("%s: %q", l, got)
+		}
+	}
+	// what an owner gave past the cap stays an owner's
+	typed(t, c, s["owner"], "/mute Bystander 30d")
+	if got := typed(t, c, p, "/unmute Bystander"); !strings.Contains(got, "only an owner may change it") {
+		t.Errorf("over an owner's: %q", got)
+	}
+	// off the list it is a player again
+	SetMuteAccounts(nil)
+	if got := typed(t, c, p, "/mute Bystander 1m"); !strings.Contains(got, "Unrecognized command") {
+		t.Errorf("off the list: %q", got)
+	}
+}

@@ -25,6 +25,10 @@ import (
 //     lift what an owner gave past it.
 //   - Never an account at or above the GM's own level.
 //   - Every use is a "live" line in gm_audit (database.AuditGMLive).
+//   - A mute account (world.mute_accounts; jibrish, 2026-12-23: "he just needs
+//     the chat mute commands") may #mute, #hardmute, #muteall and #unmute with
+//     the same cap, and nothing else: it needs no GM's level, has no other GM
+//     command (no #suspend) and acts on players' accounts alone.
 
 // enforceCap is the longest mute or suspension of a top rank GM who is no
 // owner; enforceMost an owner's: a year.
@@ -37,21 +41,61 @@ const (
 const enforceSpans = "10m, 5h, 2d or 1d12h (a bare number is hours); 0 lifts; no time: what holds"
 
 var enforcers = struct {
-	mu    sync.RWMutex
-	names map[string]bool
-	owner int
+	mu     sync.RWMutex
+	names  map[string]bool
+	muters map[string]bool // world.mute_accounts
+	owner  int
 }{owner: 2}
 
-// SetEnforcementAccounts sets world.enforcement_accounts (usernames, any case)
-// and the owners' level (gm.admin_level, never below 2: a server that runs its
-// panel at level 1 does not make every level 1 GM an owner).
-func SetEnforcementAccounts(names []string, ownerLevel int) {
+// muteCommands are a mute account's commands (granted, devcmds.go).
+var muteCommands = map[string]bool{"#mute": true, "#hardmute": true, "#muteall": true, "#unmute": true}
+
+// usernameSet is a config list of usernames, any case.
+func usernameSet(names []string) map[string]bool {
 	m := make(map[string]bool, len(names))
 	for _, n := range names {
 		if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
 			m[n] = true
 		}
 	}
+	return m
+}
+
+// SetMuteAccounts sets world.mute_accounts (usernames, any case).
+func SetMuteAccounts(names []string) {
+	m := usernameSet(names)
+	enforcers.mu.Lock()
+	enforcers.muters = m
+	enforcers.mu.Unlock()
+	if len(m) > 0 {
+		log.Printf("Enforcement: %d account(s) of world.mute_accounts may mute, nothing else", len(m))
+	}
+}
+
+// isMuter reports whether sess's account is one of world.mute_accounts.
+func (h *ChatHandler) isMuter(sess *session.Session) bool {
+	if h.access == nil || sess == nil || sess.AccountID() == 0 {
+		return false
+	}
+	enforcers.mu.RLock()
+	muters := enforcers.muters // replaced whole, never changed
+	enforcers.mu.RUnlock()
+	if len(muters) == 0 {
+		return false
+	}
+	u, ok := h.access.(usernames)
+	if !ok {
+		return false
+	}
+	name, err := u.Username(sess.AccountID())
+	return err == nil && muters[strings.ToLower(strings.TrimSpace(name))]
+}
+
+// SetEnforcementAccounts sets world.enforcement_accounts (usernames, any case)
+// and the owners' level (gm.admin_level, never below 2: a server that runs its
+// panel at level 1 does not make every level 1 GM an owner).
+func SetEnforcementAccounts(names []string, ownerLevel int) {
+	m := usernameSet(names)
 	enforcers.mu.Lock()
 	enforcers.names, enforcers.owner = m, max(ownerLevel, 2)
 	enforcers.mu.Unlock()
@@ -92,8 +136,9 @@ type enforceTarget struct {
 }
 
 // enforceOn checks the GM and finds the account of the character named; what
-// ("Mute", "Suspend") begins its lines. ok false: the GM has been told why.
-func (h *ChatHandler) enforceOn(sess *session.Session, what, name string) (enforceTarget, bool) {
+// ("Mute", "Suspend") begins its lines; muter, for a mute alone, is whether it
+// is a mute account's (world.mute_accounts). ok false: they have been told why.
+func (h *ChatHandler) enforceOn(sess *session.Session, what, name string, muter bool) (enforceTarget, bool) {
 	refuse := func(why string) (enforceTarget, bool) {
 		h.gmReply(sess, what+": "+why)
 		return enforceTarget{}, false
@@ -103,7 +148,10 @@ func (h *ChatHandler) enforceOn(sess *session.Session, what, name string) (enfor
 		return refuse("your account's level could not be read just now: try again.")
 	}
 	if !top {
-		return refuse("only a top rank GM may do this.")
+		if !muter {
+			return refuse("only a top rank GM may do this.")
+		}
+		mine = max(mine, 1) // a mute account acts on players' accounts alone
 	}
 	acct, shown, ok := h.muteSubject(name)
 	if !ok {

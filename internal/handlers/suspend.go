@@ -80,7 +80,7 @@ func (h *ChatHandler) suspendCommand(sess *session.Session, gm *entity.Player, c
 		h.gmReply(sess, "Suspend: this server keeps no suspensions.")
 		return
 	}
-	t, ok := h.enforceOn(sess, "Suspend", args[0])
+	t, ok := h.enforceOn(sess, "Suspend", args[0], false)
 	if !ok {
 		return
 	}

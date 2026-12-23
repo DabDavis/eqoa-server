@@ -513,7 +513,10 @@ func InheritedConn() (*net.UDPConn, error) {
 // Adopt makes c the listener's socket: Start reads it rather than binding
 // one (a restart's, InheritedConn).
 func (l *Listener) Adopt(c gameConn) {
-	l.conn = c
+	l.conn, l.direct = c, nil
+	if u, ok := c.(*net.UDPConn); ok {
+		l.direct = directOf(u)
+	}
 }
 
 // ResumeKept gives the creatures what was kept of them and puts the snapshot's

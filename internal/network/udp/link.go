@@ -161,6 +161,8 @@ type LinkedConn struct {
 
 	mu  sync.RWMutex
 	via map[netip.AddrPort]struct{} // players last heard through the link
+
+	direct *direct // direct_unix.go
 }
 
 // NewLinkedConn serves c's own players and cfg's link.
@@ -169,7 +171,7 @@ func NewLinkedConn(c *net.UDPConn, cfg *LinkConfig) (*LinkedConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &LinkedConn{UDPConn: c, link: k, via: map[netip.AddrPort]struct{}{}}, nil
+	return &LinkedConn{UDPConn: c, link: k, via: map[netip.AddrPort]struct{}{}, direct: directOf(c)}, nil
 }
 
 // ReadFromUDP is the next datagram and the player it is from, however it came.
@@ -214,9 +216,15 @@ func (c *LinkedConn) WriteToUDP(b []byte, addr *net.UDPAddr) (int, error) {
 	_, linked := c.via[player]
 	c.mu.RUnlock()
 	if !linked {
+		if c.direct.write(b, addr.AddrPort()) {
+			return len(b), nil
+		}
 		return c.UDPConn.WriteToUDP(b, addr)
 	}
 	f, _ := c.link.frame(make([]byte, 0, linkHeader+len(b)), b, player)
+	if c.direct.write(f, c.link.peer) {
+		return len(b), nil
+	}
 	if _, err := c.UDPConn.WriteToUDPAddrPort(f, c.link.peer); err != nil {
 		return 0, err
 	}

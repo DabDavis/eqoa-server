@@ -21,7 +21,7 @@ func TestSessionsTickedSideBySide(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { srv.Close() })
-	rdp := NewRDPHandler(&Listener{conn: srv})
+	rdp := NewRDPHandler(&Listener{conn: srv, direct: directOf(srv)})
 	var all []*session.Session
 	var clients []*net.UDPConn
 	// entity is what slot of session i carries, its value the v-th written

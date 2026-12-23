@@ -49,6 +49,7 @@ type Listener struct {
 	GMOnly func(int) bool
 
 	conn           gameConn // the kernel's socket, or a LinkedConn over it (link.go)
+	direct         *direct  // the kernel's socket's sends past Go's lock (direct_unix.go); a LinkedConn has its own
 	addr           *net.UDPAddr
 	cfg            *config.Config
 	sessionManager *session.Manager
@@ -142,6 +143,7 @@ func (l *Listener) Start() error {
 			return err
 		}
 		l.conn = conn
+		l.direct = directOf(conn)
 		l.addr = addr
 
 		log.Printf("UDP listener started on %s:%d", l.cfg.Server.BindAddress, l.cfg.Server.GamePort)
@@ -569,6 +571,9 @@ func (l *Listener) flushSession(sess *session.Session) {
 // numbers on from what was written.
 func (l *Listener) SendTo(data []byte, addr *net.UDPAddr) error {
 	if l.frozen.Load() {
+		return nil
+	}
+	if l.direct.write(data, addr.AddrPort()) {
 		return nil
 	}
 	_, err := l.conn.WriteToUDP(data, addr)

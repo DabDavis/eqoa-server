@@ -18,9 +18,8 @@ import (
 // puts the pet's master on its list, at 1 if it was not there, before the pet is taken off, and a creature
 // whose enemy the pet was chooses again from its list as ever (pickEnemyLocked): the next highest, another
 // pet or a tank, and the master only when it has the most or is all that is left. The master's small hate
-// lets a new pet or a groupmate take the creature back. A raid boss (heroes.go, raidBossLocked) keeps the
-// whole of the pet's hate to its master, so a raid cannot send pets at it one after another and stay off
-// its list.
+// lets a new pet or a groupmate take the creature back. Raid bosses are no exception (the owner,
+// 2026-12-24: "pets should bounce off them too").
 //
 // The master is:
 //   - a player's pet's (summoned or charmed: Owner), its owner;
@@ -57,9 +56,9 @@ func (w *World) hateMasterLocked(pet *NPC) (EntityID, uint8, float32, float32) {
 	return o.ServerID, o.World, o.X, o.Z
 }
 
-// petHateToMasterLocked puts the master of the NPC id on every creature's list that holds it, with its
-// whole hate on a raid boss and at least 1 on any other (the file's doc), before dropAggroLocked takes the
-// pet off. Nothing for an id that is no pet. Must be called with the lock held.
+// petHateToMasterLocked puts the master of the NPC id on every creature's list that holds it, at 1 if it
+// was not there (the file's doc), before dropAggroLocked takes the pet off. Nothing for an id that is no
+// pet. Must be called with the lock held.
 func (w *World) petHateToMasterLocked(id EntityID) {
 	pet := w.NPCs[id]
 	if pet == nil {
@@ -78,9 +77,7 @@ func (w *World) petHateToMasterLocked(id EntityID) {
 			continue
 		}
 		w.noteHateLocked(npc, master) // hcrules.go
-		if w.raidBossLocked(npc) {
-			npc.Threats[master] += max(th, 1)
-		} else if npc.Threats[master] < 1 {
+		if npc.Threats[master] < 1 {
 			npc.Threats[master] = 1
 		}
 		log.Printf("Pet: %q gone from %s (hate %d): its master %d is on the list (%d)", pet.Name, npc.Name, th, master, npc.Threats[master])

@@ -170,9 +170,8 @@ func TestAnOwnerKeepsItsOwnHateWhenThePetGoes(t *testing.T) {
 	}
 }
 
-// A raid boss keeps the whole of a fallen pet's hate to its owner, so a raid cannot send pets at it one
-// after another: here it turns on the owner past a second pet.
-func TestARaidBossTakesAFallenPetsHateToItsOwner(t *testing.T) {
+// A raid boss is no exception: a fallen pet leaves its owner at 1, and the boss turns on the next pet.
+func TestARaidBossPetsBounceToo(t *testing.T) {
 	r, pet := petHateRig(t)
 	r.w.SetRaidBossNames([]string{r.enemy.Name})
 	r.w.mu.Lock()
@@ -182,8 +181,9 @@ func TestARaidBossTakesAFallenPetsHateToItsOwner(t *testing.T) {
 	r.w.NPCs[other.ServerID] = other
 	r.w.addThreatLocked(r.enemy, other.ServerID, 20)
 	r.w.dropAggroLocked(pet.ServerID)
-	if r.enemy.Threats[r.p.ServerID] != 40 || r.enemy.CurrentEnemy != r.p.ServerID {
-		t.Errorf("a raid boss: owner's hate %d, fights %d: want 40, the owner over the 20 pet", r.enemy.Threats[r.p.ServerID], r.enemy.CurrentEnemy)
+	if r.enemy.Threats[r.p.ServerID] != 1 || r.enemy.CurrentEnemy != other.ServerID {
+		t.Errorf("a raid boss: owner's hate %d, fights %d: want the owner at 1 and the other pet (%d) fought",
+			r.enemy.Threats[r.p.ServerID], r.enemy.CurrentEnemy, other.ServerID)
 	}
 }
 

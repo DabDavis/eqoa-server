@@ -616,3 +616,23 @@ func TestCraftDiscoveryXPComesOnce(t *testing.T) {
 		t.Fatalf("after 400, 40 and 40 XP: %+v", s)
 	}
 }
+
+// A server whose first make pays twice (world.craft_first_make_xp: 2): the
+// discovery is 80 XP, the next make 40.
+func TestCraftFirstMakeTwice(t *testing.T) {
+	f := newCraftFixture(t)
+	f.view.FirstMakeXP = 2
+	f.give(f.hammer, 1, 100, equipHeld)
+	f.give(f.ore, 9, 0, -1)
+	f.give(f.gem, 5, 0, -1)
+	f.loadList()
+	for i, want := range []int{80, 120} {
+		f.clock = f.clock.Add(craftCooldown)
+		f.dice = []float64{0.1}
+		f.combine(f.ore, f.ore, f.gem)
+		s := f.skill(1)
+		if got := s.Rank*craftXPPerRank + s.XP; s.Level != 1 || got != want {
+			t.Fatalf("make %d: %d XP in all (%+v), want %d", i+1, got, s, want)
+		}
+	}
+}

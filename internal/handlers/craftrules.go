@@ -55,7 +55,7 @@ const (
 	craftRanks         = 10
 	craftRankMax       = craftRanks - 1
 	craftXPPerRank     = 100 // × the level
-	craftDiscoveryXP   = 10  // a discovery's XP is ten times a make's
+	craftDiscoveryXP   = 10  // a discovery's XP is ten times a make's (unset world.craft_first_make_xp)
 	craftPointsPerRank = 1
 	craftPointsPerLvl  = 10
 )
@@ -160,9 +160,9 @@ func (s *craftSkill) addXP(n int) int {
 
 // craftGain is the XP a success of a recipe gives a skill: its xp at the
 // recipe's own level, half of it one level below the skill's, none two or
-// more below; a discovery ten times that. (A recipe above the skill's level
-// is never made.)
-func craftGain(xp, recipeLevel, skillLevel int, discovery bool) int {
+// more below; times that (craftFirstMakeTimes). (A recipe above the skill's
+// level is never made.)
+func craftGain(xp, recipeLevel, skillLevel, times int) int {
 	g := 0
 	switch skillLevel - recipeLevel {
 	case 0:
@@ -170,10 +170,20 @@ func craftGain(xp, recipeLevel, skillLevel int, discovery bool) int {
 	case 1:
 		g = xp / 2
 	}
-	if discovery {
-		g *= craftDiscoveryXP
+	return g * times
+}
+
+// craftFirstMakeTimes is how many times a make's XP a success pays: a
+// discovery's the server's own (CraftView.FirstMakeXP; 0 is unset,
+// craftDiscoveryXP), any other's 1.
+func craftFirstMakeTimes(discovery bool, set int) int {
+	switch {
+	case !discovery:
+		return 1
+	case set > 0:
+		return set
 	}
-	return g
+	return craftDiscoveryXP
 }
 
 // craftStatPairs are the two stats each skill's roll reads, as indices of a

@@ -799,7 +799,7 @@ const (
 // attempt makes an attempt prepared: the cooldown starts, the tool wears
 // (broken, the attempt fails), the dice roll; a failure takes what a failure
 // loses, a success every ingredient, gives the product and the skill its XP
-// (ten times when bonus: a discovery's, recorded with it), kept (a.skill is
+// (craftFirstMakeTimes when bonus: a discovery's, recorded with it), kept (a.skill is
 // the skill after). It returns how it went, what it took,
 // the records given and the XP the skill took. The messages go into the
 // batch.
@@ -825,7 +825,7 @@ func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, bonus bool, out *cr
 	taken := h.takeCraft(c.char(), c.l, a.held, a.all, out)
 	given := h.giveCraft(c.char(), c.l, a.product, rec.Yield, out, readsCapes(c.sess))
 	beforeLevel, beforeRank, wasCapped := a.skill.level, a.skill.rank, a.skill.capped()
-	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, bonus), c.view.XPPct))
+	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, craftFirstMakeTimes(bonus, c.view.FirstMakeXP)), c.view.XPPct))
 	var err error
 	if bonus {
 		err = h.db.SetCharCraftDiscovery(c.char(), rec.Skill, a.skill.row(), rec.ID)
@@ -1024,7 +1024,7 @@ func (h *CraftHandler) combine(c *craftCtx, r *buffer.Reader) craftAnswer {
 
 // discovered is whether the character has had a discovery's XP for the recipe
 // (chardiscoveries), kept over a relog and a restart. Unreadable counts as
-// had: a make's XP, never ten times twice.
+// had: a make's XP, never a discovery's twice.
 func (h *CraftHandler) discovered(c *craftCtx, recipe int) bool {
 	had, err := h.db.CharDiscovered(c.char(), recipe)
 	if err != nil {

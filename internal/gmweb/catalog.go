@@ -3009,7 +3009,7 @@ var catalog = map[string]tableNote{
 			"nothing too); difficulty the skill points the roll opposes (a skill's points are 10 a level and 1 a rank: " +
 			"0.60 at the difficulty, 0.05 a point either side, plus the craft's two stats over 120 at 1/2000 a point, " +
 			"5% to 95%); xp what a success gives at the recipe's own level (half one level below the skill's, none two " +
-			"below, ten times for a discovery); discover 1 when an Experiment of exactly its ingredients finds it (a " +
+			"below, ten times for a discovery unless world.craft_first_make_xp says otherwise); discover 1 when an Experiment of exactly its ingredients finds it (a " +
 			"recipe in the book is made by one either way); scroll the item whose use from the inventory puts it in the " +
 			"book (0 none). Carpentry and Alchemy have no Recipe Book on the disc: an Experiment alone reaches them, and " +
 			"only for a character a GM gave the skill (#craftskill). The numbers are ours, not SOE's.",
@@ -3027,7 +3027,7 @@ var catalog = map[string]tableNote{
 			"yield":       {Label: "How many", Help: "of the product a success makes; a stacking one within its stack"},
 			"ingredients": {Label: "Ingredients", Format: "json", Help: "[{\"item\": id, \"count\": n, \"keep\": false}]: keep true survives a failure"},
 			"difficulty":  {Label: "Difficulty", Help: "the skill points the roll opposes (10 a level, 1 a rank)"},
-			"xp":          {Label: "XP", Help: "a success at the recipe's own level; half one level below, none two; a discovery ten times"},
+			"xp":          {Label: "XP", Help: "a success at the recipe's own level; half one level below, none two; a discovery ten times, or world.craft_first_make_xp"},
 			"discover":    {Label: "An Experiment finds it", Enum: "bool"},
 			"scroll":      {Label: "Taught by", Ref: "itempattern", Help: "the scroll item that puts it in the book when used; 0 none"},
 			"description": {Label: "Description", Help: "shown on Inspect when the product has none of its own (255 characters at most)"},
@@ -3062,7 +3062,7 @@ var catalog = map[string]tableNote{
 	},
 	"chardiscoveries": {
 		Label: "Character discoveries", Group: "Players", Sort: "charid",
-		Help: "The recipes a character has had a discovery's XP for (ten times a make's), so it comes once. " +
+		Help: "The recipes a character has had a discovery's XP for (ten times a make's, or world.craft_first_make_xp), so it comes once. " +
 			"Delete a row to let that character have it once more.",
 		Live: "At once: the next time the character discovers that recipe.",
 		Cols: map[string]colNote{

@@ -75,8 +75,29 @@ func TestCraftGainByTheRecipesLevel(t *testing.T) {
 		{2, 3, true, 220},
 		{1, 3, true, 0},
 	} {
-		if got := craftGain(45, c.recipe, c.skill, c.discovery); got != c.want {
+		if got := craftGain(45, c.recipe, c.skill, craftFirstMakeTimes(c.discovery, 0)); got != c.want {
 			t.Errorf("recipe level %d, skill %d, discovery %v: %d XP, want %d", c.recipe, c.skill, c.discovery, got, c.want)
+		}
+	}
+}
+
+// A server's own first make (world.craft_first_make_xp): that many times a
+// make's XP; any other make's is as it was.
+func TestCraftFirstMakeIsTheServers(t *testing.T) {
+	for _, c := range []struct {
+		skill, set int
+		discovery  bool
+		want       int
+	}{
+		{3, 2, true, 90},
+		{4, 2, true, 44},
+		{5, 2, true, 0},
+		{3, 1, true, 45},
+		{3, 0, true, 450},
+		{3, 2, false, 45},
+	} {
+		if got := craftGain(45, 3, c.skill, craftFirstMakeTimes(c.discovery, c.set)); got != c.want {
+			t.Errorf("skill %d, set %d, discovery %v: %d XP, want %d", c.skill, c.set, c.discovery, got, c.want)
 		}
 	}
 }

@@ -35,7 +35,7 @@ import (
 //     never live (handlers/craftrules.go).
 //   - charrecipes: a character's recipe book, ord the client's order.
 //   - chardiscoveries: the recipes a character has had a discovery's XP for
-//     (ten times a make's): it comes once, kept over a relog and a restart.
+//     (ten times a make's, or world.craft_first_make_xp): it comes once, kept over a relog and a restart.
 //
 // The recipes are the owner's to fill (a content tool writes them, a GM
 // edits them in the panel); none are made here.

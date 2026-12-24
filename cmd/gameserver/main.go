@@ -474,6 +474,10 @@ func main() {
 		gameWorld.SetBoonTradeskills(false)
 		log.Printf("Boon: not for tradeskills (world.boon_tradeskills)")
 	}
+	if n := cfg.World.CraftFirstMakeXP; n > 0 {
+		gameWorld.SetCraftFirstMakeXP(n)
+		log.Printf("Crafting: a recipe's first make pays %dx its XP (world.craft_first_make_xp)", n)
+	}
 	// What else the towns' signs give (handlers/signs.go)
 	if on := cfg.World.BoardWolf; on != nil && !*on {
 		gameWorld.SetBoardWolf(false)

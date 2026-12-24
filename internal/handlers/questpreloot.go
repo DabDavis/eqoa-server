@@ -105,6 +105,11 @@ func onLootStep(c *questChar, qu *database.Quest, st *database.QuestStep) bool {
 	return ok && cq != nil && cq.Active() && cq.Step == st.Step && cq.Count < need
 }
 
+// questCopies is how many of an item one drop puts on the corpse, each a record of its own, for a
+// group: the Dynmath chain's smudged totems, the pestilence rats' 3 and the keepers' 4, one each
+// (the patterns are Lore; a 2010 player guide; the owner, 2026-12-24).
+var questCopies = map[int]int{701338: 3, 701341: 4, 701344: 4, 701347: 4, 701350: 4}
+
 // questDrop is one item a kill's corpse rolls: once, at the highest chance of the steps that
 // drop it, for whoever may loot the corpse.
 type questDrop struct {
@@ -209,7 +214,9 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 			log.Printf("Quests: %q kept %q off its corpse (%s; no player of the kill on the step; /prefarm off of character %d)", k.NPCName, d.pat.ItemName, d.why, q.prefarm.whose)
 			continue
 		}
-		q.drop(k.NPCID, k.Died, rec, !d.onStep)
+		for range max(1, questCopies[pid]) {
+			q.drop(k.NPCID, k.Died, rec, !d.onStep)
+		}
 		who := "a player of the kill on the step"
 		if !d.onStep {
 			who = "no player of the kill on the step"

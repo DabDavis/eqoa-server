@@ -73,10 +73,11 @@ func (h *NPCWindowHandler) AddCorpseQuestDrop(id entity.EntityID, died time.Time
 	d.add(rec)
 }
 
-// add puts rec among the drops: a stack of the same item grows.
+// add puts rec among the drops: a stack of the same item grows, but an item that drops
+// as copies (questCopies) stays a record each, so that each can be taken by another.
 func (d *questDrops) add(rec database.CharInventoryEntry) {
 	for i := range d.items {
-		if d.items[i].Pattern.PatternID == rec.Pattern.PatternID {
+		if d.items[i].Pattern.PatternID == rec.Pattern.PatternID && questCopies[rec.Pattern.PatternID] == 0 {
 			d.items[i].StackLeft += rec.StackLeft
 			return
 		}

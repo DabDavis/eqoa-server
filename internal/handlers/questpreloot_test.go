@@ -422,3 +422,50 @@ func TestPreFarmASharedKillDropsOneBelt(t *testing.T) {
 		t.Fatalf("drops %v, want one belt on 872", *drops)
 	}
 }
+
+// A drop of copies (questCopies) lies on the corpse as that many records of one each, and a
+// restart's kept drops keep them apart; any other item's second drop still joins its stack.
+func TestADynmathTotemDropsFourApart(t *testing.T) {
+	totem := database.CharInventoryEntry{StackLeft: 1, EquipLoc: -1, Pattern: database.ItemPatternRecord{PatternID: 701347, MaxStack: 999, Lore: 1}}
+	other := database.CharInventoryEntry{StackLeft: 1, EquipLoc: -1, Pattern: database.ItemPatternRecord{PatternID: 5, MaxStack: 999}}
+	d := &questDrops{}
+	for range questCopies[701347] {
+		d.add(totem)
+	}
+	d.add(other)
+	d.add(other)
+	check := func(what string, d *questDrops) {
+		t.Helper()
+		if len(d.items) != 5 {
+			t.Fatalf("%s: %d records, want 4 totems and one stack", what, len(d.items))
+		}
+		for _, r := range d.items {
+			want := 1
+			if r.Pattern.PatternID == 5 {
+				want = 2
+			}
+			if r.StackLeft != want {
+				t.Fatalf("%s: item %d holds %d, want %d", what, r.Pattern.PatternID, r.StackLeft, want)
+			}
+		}
+	}
+	check("placed", d)
+	check("kept", restoreDrops(d.died, d.kept()))
+}
+
+// A kill's drop of copies puts each on the corpse.
+func TestAKillDropsItsCopies(t *testing.T) {
+	f := newQuestFixture(t)
+	belt := f.pattern("slashed belt", 20)
+	drops := prefarmQuest(f, belt, 0, 0, 0)
+	questCopies[belt] = 4
+	defer delete(questCopies, belt)
+	if _, err := f.qe.SetCharacterQuest(f.sid, 70, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.killed(entity.KillCredit{NPCName: "Orc Pawn", NPCSpawn: 870, NPCID: 870, Died: time.Now(),
+		Players: []entity.KillPlayer{{Session: f.tw.s, ServerID: f.sid, Name: "Talker"}}})
+	if len(*drops) != 4 {
+		t.Fatalf("drops %v, want 4", *drops)
+	}
+}

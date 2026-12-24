@@ -576,6 +576,9 @@ type WorldConfig struct {
 	// BoonTradeskills is whether the boon multiplies a tradeskill's XP too
 	// (unset: true). The other bonuses count for crafting either way.
 	BoonTradeskills *bool `yaml:"boon_tradeskills"`
+	// CraftFirstMakeXP is how many times a make's XP the first make of a recipe
+	// pays (unset or 0: 10; 1: no bonus). Later makes of it are not changed.
+	CraftFirstMakeXP int `yaml:"craft_first_make_xp"`
 
 	// What else the towns' signs give (handlers/signs.go; the server owner,
 	// 2026-12-22, of Vanilla: "boon signs should only give a 0% xp rez once an

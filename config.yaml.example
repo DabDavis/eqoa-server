@@ -503,6 +503,9 @@ world:
   # Whether the boon multiplies a tradeskill's XP too. The other bonuses count
   # for crafting either way.
   # boon_tradeskills: true
+  # How many times a make's XP the first make of a recipe pays a tradeskill
+  # (1: no bonus).
+  # craft_first_make_xp: 10
   # What else the towns' signs give (handlers/signs.go): whether a board gives
   # its Spirit of the Wolf; the invisibility it offers (700685 Superior
   # Invisibility, 509 the level 8 Invisibility); and how long after a sign's

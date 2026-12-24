@@ -6,6 +6,18 @@ import (
 	"time"
 )
 
+// A server's first make of a recipe (world.craft_first_make_xp) reaches the
+// tradeskills' view, 0 until it is set.
+func TestCraftFirstMakeXPInTheView(t *testing.T) {
+	k := newKillWorld(t, 30)
+	for _, c := range []struct{ set, want int }{{0, 0}, {2, 2}, {1, 1}, {-3, 0}} {
+		k.w.SetCraftFirstMakeXP(c.set)
+		if v, ok := k.w.CraftView(k.sess[0]); !ok || v.FirstMakeXP != c.want {
+			t.Fatalf("set %d: %d (%v), want %d", c.set, v.FirstMakeXP, ok, c.want)
+		}
+	}
+}
+
 // A server whose boon is not for tradeskills: a kill's experience is still
 // the boon's, a craft's is not, and the other bonuses count for both.
 func TestBoonLeftOutOfTradeskills(t *testing.T) {

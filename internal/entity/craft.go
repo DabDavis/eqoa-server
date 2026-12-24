@@ -18,6 +18,17 @@ type CraftView struct {
 	// boon 6x bonus xp for live and heirloom applies to crafting also"). 0 is 100.
 	XPPct int
 	XPTag string
+	// FirstMakeXP is how many times a make's XP the first make of a recipe pays
+	// (world.craft_first_make_xp); 0 is unset, the handlers' own ten.
+	FirstMakeXP int
+}
+
+// SetCraftFirstMakeXP is how many times a make's XP the first make of a recipe
+// pays (world.craft_first_make_xp): 1 no bonus, 0 or less unset.
+func (w *World) SetCraftFirstMakeXP(times int) {
+	w.mu.Lock()
+	w.craftFirstMakeXP = max(0, times)
+	w.mu.Unlock()
 }
 
 // CraftStatOrder is the stats of a CraftView's Stats, in their order.
@@ -32,7 +43,8 @@ func (w *World) CraftView(sess *session.Session) (CraftView, bool) {
 	if p == nil {
 		return CraftView{}, false
 	}
-	v := CraftView{Name: p.Name, CharServerID: p.CharServerID, Level: p.Level, Dead: p.IsDead()}
+	v := CraftView{Name: p.Name, CharServerID: p.CharServerID, Level: p.Level, Dead: p.IsDead(),
+		FirstMakeXP: w.craftFirstMakeXP}
 	boon := 100 // the towns' boon left out (world.boon_tradeskills)
 	if !w.boonNoCrafts {
 		boon = w.boonPctLocked(p)

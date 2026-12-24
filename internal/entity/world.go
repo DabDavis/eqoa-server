@@ -163,6 +163,9 @@ type World struct {
 	boon Boon
 	// boonNoCrafts leaves tradeskills out of it (SetBoonTradeskills)
 	boonNoCrafts bool
+	// craftFirstMakeXP is how many times a make's XP a recipe's first make pays
+	// (SetCraftFirstMakeXP), 0 unset
+	craftFirstMakeXP int
 	// boardNoWolf leaves the boards' Spirit of the Wolf out (SetBoardWolf), and
 	// boardReturnEvery is the wait between a sign's ways back (boardreturn.go)
 	boardNoWolf      bool

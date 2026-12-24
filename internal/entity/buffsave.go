@@ -88,6 +88,8 @@ type savedMods struct {
 	// reads as none
 	Line string `json:",omitempty"`
 	Rank int    `json:",omitempty"`
+	// its spell's named set (exclusive.go); a row kept before reads as none
+	Exclusive string `json:",omitempty"`
 	// a meal's or a drink's rule (consumable.go); a row kept before reads as
 	// none, the default rule
 	Food *FoodRule `json:",omitempty"`
@@ -127,7 +129,7 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 			tick = max(0, e.NextTick.Sub(now).Milliseconds())
 		}
 		sm := savedMods{StatMods: e.Mods, Proc: e.Proc, ProcMax: e.ProcMax, ProcScale: e.ProcScale, ProcScalePct: e.ProcScalePct,
-			ProcCap: e.ProcCap, ProcUndead: e.ProcUndead, Form: e.Form, FormSize: e.FormSize, Ticks: e.Ticks, HoTSlot: e.HoTSlot, Shield: e.Shield, Line: e.Line, Rank: e.Rank,
+			ProcCap: e.ProcCap, ProcUndead: e.ProcUndead, Form: e.Form, FormSize: e.FormSize, Ticks: e.Ticks, HoTSlot: e.HoTSlot, Shield: e.Shield, Line: e.Line, Rank: e.Rank, Exclusive: e.Exclusive,
 			Food: e.Food, Parts: e.parts, Figures: e.figures, WereBase: e.WereBase}
 		if e.PowerCapped {
 			top := e.PowerCap
@@ -240,7 +242,7 @@ func effectFromRow(r database.BuffRow, now time.Time) *ActiveEffect {
 		ae.Ticks = sm.Ticks
 		ae.HoTSlot = sm.HoTSlot
 		ae.Shield = sm.Shield
-		ae.Line, ae.Rank = sm.Line, sm.Rank
+		ae.Line, ae.Rank, ae.Exclusive = sm.Line, sm.Rank, sm.Exclusive
 		if sm.Rules != nil {
 			ae.Rules = *sm.Rules
 		}

@@ -326,6 +326,9 @@ type SpellDef struct {
 	// ProcTogether: its offensive procs fire together, on one roll a hit, each
 	// still resisted on its own (the proc effect's "together": proc.go)
 	ProcTogether bool
+	// Exclusive is the named set its record puts it in, "" none: one spell of
+	// a set at a time on a bearer (exclusive.go)
+	Exclusive string
 	// ProcStacks: its offensive procs work beside the strongest proc buff on
 	// its bearer, which alone works of the rest (the proc effect's "stacks":
 	// procpick.go); a weapon's form's (weaponproc.go)

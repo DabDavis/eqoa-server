@@ -2,6 +2,7 @@ package entity
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -71,19 +72,27 @@ import (
 // ParseSpellNamed reads it. Every place that builds what a spell does goes
 // through here.
 func SpellDefFrom(name, line, desc, effects string) SpellDef {
+	set := exclusiveOf(effects) // exclusive.go: whichever of record and line is read
 	if strings.TrimSpace(effects) != "" {
 		d, err := ParseSpellJSON(name, desc, effects)
 		if err == nil {
 			d.undeadFromLine(line)
 			d.charmCapFromWords(line, desc)
+			d.Exclusive = set
 			return d
 		}
-		if _, seen := badSpellJSON.LoadOrStore(name, true); !seen {
+		// a record that only names its set (no effects) is not a bad one
+		if _, seen := badSpellJSON.LoadOrStore(name, true); !seen && !(set != "" && errors.Is(err, errNoEffects)) {
 			log.Printf("Spell: %q's effects (JSON) are not read, its line is: %v", name, err)
 		}
 	}
-	return ParseSpellNamed(name, line, desc)
+	d := ParseSpellNamed(name, line, desc)
+	d.Exclusive = set
+	return d
 }
+
+// errNoEffects is ParseSpellJSON's answer for a record with no effects.
+var errNoEffects = errors.New("no effects")
 
 // charmCapFromWords gives a charm read from the workbook the level cap its
 // line or description words ("Charms up to level 58 mobs", Binding Grasp's;
@@ -354,7 +363,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 		return SpellDef{}, fmt.Errorf("version %d, not 1", s.V)
 	}
 	if len(s.Effects) == 0 {
-		return SpellDef{}, fmt.Errorf("no effects")
+		return SpellDef{}, errNoEffects
 	}
 	d := SpellDef{Workbook: true, Stack: s.Stack, StackLevel: s.Level, MinLevel: s.MinLevel,
 		AltersLook: strings.EqualFold(strings.TrimSpace(s.SheetType), "Alter Appearance")}

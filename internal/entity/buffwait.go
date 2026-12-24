@@ -59,7 +59,7 @@ func (ae *ActiveEffect) outlasts(b *ActiveEffect) bool {
 // waitsUnder reports ae kept off by over alone as a thing that may wait for
 // it: of one line or nested in it, and outlasting it.
 func waitsUnder(ae, over *ActiveEffect) bool {
-	return ae.canWait() && ae.outlasts(over) && !procRivals(over, ae) &&
+	return ae.canWait() && ae.outlasts(over) && !procRivals(over, ae) && !exclusiveRivals(over, ae) &&
 		(sameLine(over.Line, ae.Line) || nestedLines(over.Line, ae.Line))
 }
 

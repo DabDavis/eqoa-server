@@ -473,6 +473,8 @@ type ActiveEffect struct {
 	// (buffline.go): only the best of a line counts; "" for none
 	Line string
 	Rank int
+	// Exclusive is its spell's named set, "" none (exclusive.go)
+	Exclusive string
 	// Rules are what the workbook's effects say beside their numbers
 	// (workbook.go): kept over a logout
 	Rules EffectRules

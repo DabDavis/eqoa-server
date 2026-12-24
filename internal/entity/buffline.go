@@ -823,7 +823,7 @@ var lineWaitsRGB = [3]byte{255, 255, 255}
 // invisibility takes over a stronger one near its end (invisGivesWay). Must be
 // called with the lock held.
 func (w *World) lineTakesLocked(caster *Player, casterSess *session.Session, t *Player, spell *CastSpell, ae *ActiveEffect, now time.Time) bool {
-	ae.Line, ae.Rank = EffectLine(spell), lineRank(spell)
+	ae.Line, ae.Rank, ae.Exclusive = EffectLine(spell), lineRank(spell), spell.Def.Exclusive
 	e := lineVerdictBut(t.Effects, ae, func(e *ActiveEffect) bool { return invisGivesWay(e, ae, now) })
 	if e == nil {
 		return true
@@ -859,6 +859,11 @@ func lineVerdict(effects []*ActiveEffect, ae *ActiveEffect) *ActiveEffect {
 // lineVerdictBut is lineVerdict with the effects gives says give way to ae
 // left out (nil: none).
 func lineVerdictBut(effects []*ActiveEffect, ae *ActiveEffect, gives func(*ActiveEffect) bool) *ActiveEffect {
+	for _, e := range effects {
+		if exclusiveRivals(e, ae) && e.Rank > ae.Rank && (gives == nil || !gives(e)) {
+			return e // one of its set is on, of a higher level (exclusive.go)
+		}
+	}
 	if ae.Line == "" {
 		return nil
 	}
@@ -982,12 +987,17 @@ func lineOutranksRead(a, b *ActiveEffect, aLine, bLine *parsedLine) bool {
 // lineDrops is the spell ids of effects ae takes off as it goes on
 // (lineVerdict let it on): its line's, a proc rival, a nested line it covers.
 func lineDrops(effects []*ActiveEffect, ae *ActiveEffect) []int {
-	if ae.Line == "" {
-		return nil
-	}
 	var drop []int
 	for _, e := range effects {
-		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) {
+		if exclusiveRivals(e, ae) {
+			drop = append(drop, e.SpellID) // one of a set at a time (exclusive.go)
+		}
+	}
+	if ae.Line == "" {
+		return drop
+	}
+	for _, e := range effects {
+		if oneSpell(e.SpellID, ae.SpellID) || empathyStacksWith(e.SpellID, ae.SpellID) || exclusiveRivals(e, ae) {
 			continue
 		}
 		if procRivals(e, ae) {

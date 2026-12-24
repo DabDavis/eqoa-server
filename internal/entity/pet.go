@@ -2009,7 +2009,7 @@ func (n *NPC) dropEffectMaxHP() {
 // goes on (the same rule as a player's since 2026-11-12: a merc's Blessing
 // and Minor Blessing, its Ice and Lightning Ward, had all stayed on it).
 func putOnPetLocked(pet *NPC, spell *CastSpell, ae *ActiveEffect) (over *ActiveEffect) {
-	ae.Line, ae.Rank = EffectLine(spell), lineRank(spell)
+	ae.Line, ae.Rank, ae.Exclusive = EffectLine(spell), lineRank(spell), spell.Def.Exclusive
 	if e := lineVerdict(pet.Effects, ae); e != nil && !mayGoUnder(pet.Effects, ae) { // one that outlasts it waits under it (buffwait.go)
 		return e // as on a player (buffline.go): a higher rank, a nested line that covers it
 	}

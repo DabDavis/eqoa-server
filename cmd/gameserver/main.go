@@ -1013,6 +1013,7 @@ func main() {
 	// who may /mute and /suspend (handlers/enforcement.go)
 	handlers.SetEnforcementAccounts(cfg.World.EnforcementAccounts, cfg.GM.AdminLevel)
 	handlers.SetMuteAccounts(cfg.World.MuteAccounts)
+	handlers.SetSuspendAccounts(cfg.World.SuspendAccounts)
 	// /grpsummon's accounts that are no GM's, and their wait (handlers/grpsummon.go)
 	grpSummonWait := -1 // the default, 60 s
 	if cfg.World.GrpSummonCooldown != nil {

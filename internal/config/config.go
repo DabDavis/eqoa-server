@@ -905,6 +905,12 @@ type WorldConfig struct {
 	// commands, never an account of a GM's level. Unset or empty: nobody.
 	MuteAccounts []string `yaml:"mute_accounts"`
 
+	// SuspendAccounts are the accounts (accountinfo.username, any case) that
+	// may /suspend a player's account for up to 4 hours, a reason required,
+	// and /unsuspend their own (handlers/enforcement.go): no GM's level needed,
+	// none of a GM's other commands. Unset or empty: nobody.
+	SuspendAccounts []string `yaml:"suspend_accounts"`
+
 	// GrpSummonAccounts are the accounts (accountinfo.username, any case) that
 	// may use /grpsummon though they are no GM's (handlers/grpsummon.go; the
 	// owner, 2026-11-21: "/grpsummon new GM command summons whole raid or group

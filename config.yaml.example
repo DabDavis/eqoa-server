@@ -216,6 +216,11 @@ world:
   # GM's other commands, never a GM's account (handlers/enforcement.go).
   # mute_accounts: [someaccount]
 
+  # The accounts (accountinfo.username) that may /suspend a player's account for
+  # up to 4 hours, a reason required, and /unsuspend their own: no GM's level
+  # needed, none of a GM's other commands (handlers/enforcement.go).
+  # suspend_accounts: [someaccount]
+
   # The accounts (accountinfo.username) that may /grpsummon though they are no
   # GM's: every other member of their group or raid brought to them
   # (handlers/grpsummon.go). A GM and a sub GM always may. Empty: GMs and sub

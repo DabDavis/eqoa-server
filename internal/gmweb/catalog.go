@@ -1030,10 +1030,11 @@ var catalog = map[string]tableNote{
 	},
 	"suspensions": {
 		Label: "Suspensions", Group: "Players", Sort: "accountid", Write: writeNone,
-		Help: "Accounts a GM has suspended (the game's #suspend, lifted with #unsuspend): until when, by whom. Read here only, " +
-			"since the commands alone hold a GM to their level and their 7 days.",
-		Show: []string{"accountid", "until", "gm", "since"},
-		Cols: map[string]colNote{"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true}},
+		Help: "Accounts a GM has suspended (the game's #suspend, lifted with #unsuspend): until when, by whom and why. Read " +
+			"here only, since the commands alone hold a GM to their level and their 7 days (a suspend account, 4 hours).",
+		Show: []string{"accountid", "until", "gm", "since", "reason"},
+		Cols: map[string]colNote{"accountid": {Label: "Account", Ref: "accountinfo", ReadOnly: true},
+			"byaccount": {Label: "Given by account", Ref: "accountinfo", ReadOnly: true}},
 	},
 	"chatmutes": {
 		Label: "Chat mutes", Group: "Players", Sort: "accountid", Write: writeNone,

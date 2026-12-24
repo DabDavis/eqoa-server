@@ -28,27 +28,37 @@ import (
 //   - A mute account (world.mute_accounts; jibrish, 2026-12-23: "he just needs
 //     the chat mute commands") may #mute, #hardmute, #muteall and #unmute with
 //     the same cap, and nothing else: it needs no GM's level, has no other GM
-//     command (no #suspend) and acts on players' accounts alone.
+//     command and acts on players' accounts alone.
+//   - A suspend account (world.suspend_accounts; jibrish, 2026-12-23: "the
+//     ability to temporarily suspend, with reason, for up to 4 hours") may
+//     #suspend a player's account for suspendAccountCap at most, the reason
+//     required, and change or lift its own suspensions alone.
 
 // enforceCap is the longest mute or suspension of a top rank GM who is no
 // owner; enforceMost an owner's: a year.
 const (
-	enforceCap  = 7 * 24 * time.Hour
-	enforceMost = 365 * 24 * time.Hour
+	enforceCap        = 7 * 24 * time.Hour
+	enforceMost       = 365 * 24 * time.Hour
+	suspendAccountCap = 4 * time.Hour
 )
 
 // enforceSpans is how a span is typed, for the usage lines.
 const enforceSpans = "10m, 5h, 2d or 1d12h (a bare number is hours); 0 lifts; no time: what holds"
 
 var enforcers = struct {
-	mu     sync.RWMutex
-	names  map[string]bool
-	muters map[string]bool // world.mute_accounts
-	owner  int
+	mu         sync.RWMutex
+	names      map[string]bool
+	muters     map[string]bool // world.mute_accounts
+	suspenders map[string]bool // world.suspend_accounts
+	owner      int
 }{owner: 2}
 
-// muteCommands are a mute account's commands (granted, devcmds.go).
-var muteCommands = map[string]bool{"#mute": true, "#hardmute": true, "#muteall": true, "#unmute": true}
+// muteCommands are a mute account's commands, suspendCommands a suspend
+// account's (granted, devcmds.go).
+var (
+	muteCommands    = map[string]bool{"#mute": true, "#hardmute": true, "#muteall": true, "#unmute": true}
+	suspendCommands = map[string]bool{"#suspend": true, "#unsuspend": true}
+)
 
 // usernameSet is a config list of usernames, any case.
 func usernameSet(names []string) map[string]bool {
@@ -74,13 +84,34 @@ func SetMuteAccounts(names []string) {
 
 // isMuter reports whether sess's account is one of world.mute_accounts.
 func (h *ChatHandler) isMuter(sess *session.Session) bool {
-	if h.access == nil || sess == nil || sess.AccountID() == 0 {
-		return false
-	}
 	enforcers.mu.RLock()
 	muters := enforcers.muters // replaced whole, never changed
 	enforcers.mu.RUnlock()
-	if len(muters) == 0 {
+	return h.listedAccount(sess, muters)
+}
+
+// SetSuspendAccounts sets world.suspend_accounts (usernames, any case).
+func SetSuspendAccounts(names []string) {
+	m := usernameSet(names)
+	enforcers.mu.Lock()
+	enforcers.suspenders = m
+	enforcers.mu.Unlock()
+	if len(m) > 0 {
+		log.Printf("Enforcement: %d account(s) of world.suspend_accounts may suspend for up to 4 hours", len(m))
+	}
+}
+
+// isSuspender reports whether sess's account is one of world.suspend_accounts.
+func (h *ChatHandler) isSuspender(sess *session.Session) bool {
+	enforcers.mu.RLock()
+	suspenders := enforcers.suspenders // replaced whole, never changed
+	enforcers.mu.RUnlock()
+	return h.listedAccount(sess, suspenders)
+}
+
+// listedAccount reports whether sess's account is in list (usernames, lower case).
+func (h *ChatHandler) listedAccount(sess *session.Session, list map[string]bool) bool {
+	if len(list) == 0 || h.access == nil || sess == nil || sess.AccountID() == 0 {
 		return false
 	}
 	u, ok := h.access.(usernames)
@@ -88,7 +119,7 @@ func (h *ChatHandler) isMuter(sess *session.Session) bool {
 		return false
 	}
 	name, err := u.Username(sess.AccountID())
-	return err == nil && muters[strings.ToLower(strings.TrimSpace(name))]
+	return err == nil && list[strings.ToLower(strings.TrimSpace(name))]
 }
 
 // SetEnforcementAccounts sets world.enforcement_accounts (usernames, any case)
@@ -130,15 +161,17 @@ func (h *ChatHandler) enforcer(sess *session.Session) (level int, top, owner boo
 
 // enforceTarget is the account a GM's mute or suspension of a character names.
 type enforceTarget struct {
-	acct  int
-	name  string
-	owner bool // the GM is an owner
+	acct    int
+	name    string
+	owner   bool // the GM is an owner
+	limited bool // no top rank GM's: a mute or suspend account
 }
 
 // enforceOn checks the GM and finds the account of the character named; what
-// ("Mute", "Suspend") begins its lines; muter, for a mute alone, is whether it
-// is a mute account's (world.mute_accounts). ok false: they have been told why.
-func (h *ChatHandler) enforceOn(sess *session.Session, what, name string, muter bool) (enforceTarget, bool) {
+// ("Mute", "Suspend") begins its lines; listed is whether the GM's account is
+// on the list for it (world.mute_accounts, world.suspend_accounts). ok false:
+// they have been told why.
+func (h *ChatHandler) enforceOn(sess *session.Session, what, name string, listed bool) (enforceTarget, bool) {
 	refuse := func(why string) (enforceTarget, bool) {
 		h.gmReply(sess, what+": "+why)
 		return enforceTarget{}, false
@@ -148,10 +181,10 @@ func (h *ChatHandler) enforceOn(sess *session.Session, what, name string, muter 
 		return refuse("your account's level could not be read just now: try again.")
 	}
 	if !top {
-		if !muter {
+		if !listed {
 			return refuse("only a top rank GM may do this.")
 		}
-		mine = max(mine, 1) // a mute account acts on players' accounts alone
+		mine = max(mine, 1) // a listed account acts on players' accounts alone
 	}
 	acct, shown, ok := h.muteSubject(name)
 	if !ok {
@@ -164,7 +197,7 @@ func (h *ChatHandler) enforceOn(sess *session.Session, what, name string, muter 
 	if theirs >= mine {
 		return refuse(fmt.Sprintf("%s's account is at or above your level: you cannot %s it.", shown, strings.ToLower(what)))
 	}
-	return enforceTarget{acct: acct, name: shown, owner: owner}, true
+	return enforceTarget{acct: acct, name: shown, owner: owner, limited: !top}, true
 }
 
 // overCap is why a span is refused to who asks for it, or "".

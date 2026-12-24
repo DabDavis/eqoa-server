@@ -358,3 +358,115 @@ func TestAMuteAccountMutesAndNothingElse(t *testing.T) {
 		t.Errorf("off the list: %q", got)
 	}
 }
+
+// A suspend account (world.suspend_accounts) suspends players' accounts for 4
+// hours at most, the reason required, and changes or lifts its own alone.
+func TestASuspendAccount(t *testing.T) {
+	c, clk, db, s := enforceWorld(t)
+	SetSuspendAccounts([]string{" P "})
+	t.Cleanup(func() { SetSuspendAccounts(nil) })
+	p := s["player"] // account 2, "p", no GM's level
+	held := func() database.Suspension {
+		row, ok, err := db.Suspension(3)
+		if err != nil || !ok {
+			return database.Suspension{}
+		}
+		return row
+	}
+	// no reason, past 4 hours, no time: refused, nothing kept
+	for l, want := range map[string]string{
+		"/suspend Bystander 1h":          "give the reason",
+		"#suspend Bystander 4 hours":     "give the reason",
+		"/suspend Bystander 4h1m spam":   "4 hours is the most",
+		"/suspend Bystander 5 hours x":   "4 hours is the most",
+		"/suspend Bystander 1h 30m":      "give the reason",
+		"/suspend Bystander spamming":    "is not a time",
+		"/suspend Bystander":             "is not suspended",
+		"/suspend":                       "<time> <reason>",
+		"/unsuspend Bystander and more":  "<time> <reason>",
+		"/suspend Gm 1h spam":            "at or above your level",
+		"/suspend Owner 1h spam":         "at or above your level",
+		"/mute Bystander 1m":             "Unrecognized command",
+		"#goto 1 2 3":                    "Unrecognized command",
+		"/suspend Nobody 1h spam":        "no character named",
+		"/unsuspend Bystander":           "it may sign in",
+		"/suspend Bystander 0":           "it may sign in",
+		"/suspend Bystander 4 minutes x": "for 4 minutes",
+	} {
+		if got := typed(t, c, p, l); !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", l, got, want)
+		}
+		if l != "/suspend Bystander 4 minutes x" && held().ByAccount != 0 {
+			t.Fatalf("%s: suspended", l)
+		}
+		if l == "/suspend Bystander 4 minutes x" {
+			typed(t, c, p, "/unsuspend Bystander")
+		}
+	}
+	if got := typed(t, c, p, "/suspend Bystander 4 hours spamming the shouts"); !strings.Contains(got, "for 4 hours,") {
+		t.Fatalf("at the cap: %q", got)
+	}
+	if row := held(); row.Reason != "spamming the shouts" || row.ByAccount != 2 || row.GM != "Player" ||
+		!row.Until.Equal(clk.now().Add(4*time.Hour)) {
+		t.Fatalf("the row: %+v", row)
+	}
+	if got := typed(t, c, p, "/suspend Bystander"); !strings.Contains(got, "another 4 hours (by Player)") ||
+		!strings.Contains(got, "Reason: spamming the shouts") {
+		t.Errorf("what holds: %q", got)
+	}
+	// its own it may shorten and lift
+	if got := typed(t, c, p, "/suspend Bystander 30m less"); !strings.Contains(got, "for 30 minutes,") || held().Reason != "less" {
+		t.Errorf("shorter: %q %+v", got, held())
+	}
+	if got := typed(t, c, p, "/unsuspend Bystander"); !strings.Contains(got, "it may sign in") || c.h.Suspended(3) {
+		t.Errorf("lifted: %q", got)
+	}
+	// another GM's it may neither change nor lift, until it has ended
+	typed(t, c, s["gm"], "/suspend Bystander 1h")
+	for _, l := range []string{"/suspend Bystander 2h longer", "/suspend Bystander 1m shorter", "/unsuspend Bystander", "/suspend Bystander 0"} {
+		if got := typed(t, c, p, l); !strings.Contains(got, "another GM") {
+			t.Errorf("%s over a GM's: %q", l, got)
+		}
+	}
+	if row := held(); row.GM != "Gm" || row.ByAccount != 1 || !c.h.Suspended(3) {
+		t.Fatalf("a GM's was changed: %+v", row)
+	}
+	if got := typed(t, c, p, "/suspend Bystander"); !strings.Contains(got, "(by Gm)") || strings.Contains(got, "Reason:") {
+		t.Errorf("a GM's holds: %q", got)
+	}
+	clk.at = clk.at.Add(time.Hour + time.Second)
+	if got := typed(t, c, p, "/suspend Bystander 10m after it"); !strings.Contains(got, "for 10 minutes,") {
+		t.Errorf("after it ended: %q", got)
+	}
+	// a GM may change a suspend account's
+	if got := typed(t, c, s["gm"], "/unsuspend Bystander"); !strings.Contains(got, "it may sign in") {
+		t.Errorf("a GM's lift: %q", got)
+	}
+	// a top rank GM's time is still the whole line, with no reason
+	if got := typed(t, c, s["gm"], "/suspend Bystander 1 day 12 hours"); !strings.Contains(got, "for 1 day 12 hours,") || held().Reason != "" {
+		t.Errorf("a GM's words: %q", got)
+	}
+	// off the list it is a player again
+	SetSuspendAccounts(nil)
+	if got := typed(t, c, p, "/suspend Bystander 1m x"); !strings.Contains(got, "Unrecognized command") {
+		t.Errorf("off the list: %q", got)
+	}
+}
+
+func TestSplitSpanReason(t *testing.T) {
+	for line, want := range map[string][2]string{
+		"1h spam":                 {"1h", "spam"},
+		"4 hours spam in shout":   {"4 hours", "spam in shout"},
+		"1h 30m being rude":       {"1h 30m", "being rude"},
+		"1 hour 30 minutes x":     {"1 hour 30 minutes", "x"},
+		"2 2nd warning":           {"2", "2nd warning"},
+		"30m 2 accounts spamming": {"30m", "2 accounts spamming"},
+		"1d12h":                   {"1d12h", ""},
+		"soon because":            {"soon", "because"},
+	} {
+		span, reason := splitSpanReason(strings.Fields(line))
+		if span != want[0] || reason != want[1] {
+			t.Errorf("%q: %q %q", line, span, reason)
+		}
+	}
+}

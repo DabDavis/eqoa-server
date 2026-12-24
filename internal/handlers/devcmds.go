@@ -96,12 +96,13 @@ func (h *ChatHandler) isSubGM(sess *session.Session) bool {
 }
 
 // granted reports whether sess's account may use the GM command cmd (spelled
-// "#fly") though it is no GM's: a sub GM's commands (subGMCommands) or a mute
-// account's (muteCommands, enforcement.go), none of a GM's others. A word a
+// "#fly") though it is no GM's: a sub GM's commands (subGMCommands), a mute
+// account's (muteCommands, enforcement.go) or a suspend account's
+// (suspendCommands), none of a GM's others. A word a
 // tester's own command goes by too (testerAliases) is that command, never the
 // GM's: handleGMCommand takes it so.
 func (h *ChatHandler) granted(sess *session.Session, cmd string) bool {
-	if muteCommands[cmd] && h.isMuter(sess) {
+	if muteCommands[cmd] && h.isMuter(sess) || suspendCommands[cmd] && h.isSuspender(sess) {
 		return true
 	}
 	return subGMCommands[testerAlias(cmd)] && h.isSubGM(sess)

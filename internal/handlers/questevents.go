@@ -37,7 +37,8 @@ import (
 //     copied, no other to fight), a kill or loot step's spawns lost (gone
 //     with their life or the player's leaving, a corpse gone unlooted) are
 //     made again as the step first made them when the player comes within
-//     questRespawnReach of where that NPC stands (respawnLost).
+//     questRespawnReach of where that NPC stands, or, for a kill or loot step,
+//     within questPlacedReach of the spot the spawn places it (respawnLost).
 //   - attack: an NPC near the player (the event's npc, else the step's target)
 //     turns on it, as a hostile spawn does (World.QuestAttack): the man
 //     himself, not a copy, so a talk step's done is the one the player came to
@@ -91,6 +92,11 @@ const questSpawnLife = 10 * time.Minute
 // when the creatures' sight came down to 18 (entity.DefaultAggroRadius, Live
 // petition 5726): a quest's reach is not a creature's sight.
 const questRespawnReach = 21
+
+// questPlacedReach is how near the spot a spawn event places its creature a
+// player on a kill or loot step must come for it to be made again
+// (byPlacedSpot).
+const questPlacedReach = 40
 
 // questPopupAnswer is a popup's answer when its event names none.
 const questPopupAnswer = "OK"
@@ -1052,9 +1058,10 @@ func (q *QuestEngine) oweSpawns(serverID uint32, steps [][2]int) {
 // the step's spawns for the player is alive or lies dead any more (their life
 // up, the player away and back, a corpse gone unlooted), and the player, alive
 // in the world, comes within questRespawnReach of where that creature stands
-// (the quest marks lead there), the step's spawns are made before the player
-// as the step first made them. Until then a lost spawn of such a step left it
-// undoable.
+// (the quest marks lead there), or for a kill or loot step within
+// questPlacedReach of the spot a spawn places it (byPlacedSpot), the step's
+// spawns are made before the player as the step first made them. Until then a
+// lost spawn of such a step left it undoable.
 func (q *QuestEngine) respawnLost() {
 	if q.sessionOf == nil || q.playerOf == nil || q.gw == nil {
 		return
@@ -1120,7 +1127,8 @@ func (q *QuestEngine) respawnLost() {
 			afterRestart := owed[[2]int{qu.ID, st.Step}]
 			if afterRestart {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
-			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) && (atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z)) {
+			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) &&
+				(atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z) && !q.byPlacedSpot(evs, names, world, x, z)) {
 				continue
 			} else {
 				log.Printf("Quests: %q step %d: %s came back for %s", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
@@ -1240,6 +1248,29 @@ func (q *QuestEngine) byStepNPC(qu *database.Quest, st *database.QuestStep, evs 
 	}
 	_, _, _, _, _, ok := q.gw.SpawnOfNPCNear(prev.Target, world, x, z, questRespawnReach)
 	return ok
+}
+
+// byPlacedSpot reports the player within questPlacedReach of a spot a spawn of
+// the step is placed at, every creature its spawns bring standing out of the
+// world: where it first rose, which may be far from the spawn-only creature it
+// is made from. Clockwork Invasion's Klockizar Riddik stands 633 from his hill,
+// so once one of a group had looted him nothing brought him back for the rest
+// (board entry 3700).
+func (q *QuestEngine) byPlacedSpot(evs []database.QuestEvent, names []string, world uint8, x, z float32) bool {
+	for _, n := range names {
+		if !byRow(evs, n) && !q.gw.SpawnOnlyNamed(n) {
+			return false
+		}
+	}
+	for _, e := range evs {
+		if (e.X == 0 && e.Z == 0) || e.World != int(world) {
+			continue
+		}
+		if dx, dz := x-e.X, z-e.Z; dx*dx+dz*dz <= questPlacedReach*questPlacedReach {
+			return true
+		}
+	}
+	return false
 }
 
 // byRow reports a spawn of the creature named name that picks its npcs row.

@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Petition 1656 (magician 60, multiboxing petters): a pet's hate falls to its master when the pet
-// dies or goes (pethate.go). The controls: a dead master gets none (the creature goes home as before), nor
+// Petition 1656 (magician 60, multiboxing petters): a creature that loses a pet goes for the pet's
+// master when nothing else is left, and for another pet while one is on its list (pethate.go). The controls: a dead master gets none (the creature goes home as before), nor
 // one far off or in another world, nor a merc's hirer; a merc's pet's goes to its merc.
 
 // petHateRig is the pet rig with the owner's pet on the crab's list and the crab fighting it; the owner
@@ -27,8 +27,8 @@ func petHateRig(t *testing.T) (*petRig, *NPC) {
 	return r, pet
 }
 
-// Killed by the creature, the pet's hate is its owner's, and the creature comes on and hits the owner
-// rather than running home.
+// Killed by the creature, the pet leaves its owner on the list at 1, and the creature comes on and hits
+// the owner, the only one left, rather than running home.
 func TestAKilledPetsHateFallsToItsOwner(t *testing.T) {
 	r, pet := petHateRig(t)
 	pet.HP = 30
@@ -42,8 +42,8 @@ func TestAKilledPetsHateFallsToItsOwner(t *testing.T) {
 	if !pet.Dead {
 		t.Fatalf("the crab never killed the pet: %d HP", pet.HP)
 	}
-	if r.enemy.CurrentEnemy != r.p.ServerID || r.enemy.Threats[r.p.ServerID] < 40 {
-		t.Fatalf("the pet dead: the crab fights %d, the owner's hate %d (want the owner, at least the pet's 40)",
+	if r.enemy.CurrentEnemy != r.p.ServerID || r.enemy.Threats[r.p.ServerID] != 1 {
+		t.Fatalf("the pet dead: the crab fights %d, the owner's hate %d (want the owner, 1)",
 			r.enemy.CurrentEnemy, r.enemy.Threats[r.p.ServerID])
 	}
 	hp := r.p.HP
@@ -55,15 +55,15 @@ func TestAKilledPetsHateFallsToItsOwner(t *testing.T) {
 	}
 }
 
-// Dismissed in a fight, the pet's hate is its owner's.
+// Dismissed in a fight, the pet leaves its owner on the list at 1.
 func TestADismissedPetsHateFallsToItsOwner(t *testing.T) {
 	r, pet := petHateRig(t)
 	r.w.PetCommand(r.sess, petCmdDismiss, 0, r.at(10*time.Second))
 	if !pet.Dead {
 		t.Fatal("the pet was not dismissed")
 	}
-	if r.enemy.CurrentEnemy != r.p.ServerID || r.enemy.Threats[r.p.ServerID] != 40 {
-		t.Errorf("dismissed: the crab fights %d, the owner's hate %d: want the owner, 40", r.enemy.CurrentEnemy, r.enemy.Threats[r.p.ServerID])
+	if r.enemy.CurrentEnemy != r.p.ServerID || r.enemy.Threats[r.p.ServerID] != 1 {
+		t.Errorf("dismissed: the crab fights %d, the owner's hate %d: want the owner, 1", r.enemy.CurrentEnemy, r.enemy.Threats[r.p.ServerID])
 	}
 	if _, on := r.enemy.Threats[pet.ServerID]; on {
 		t.Error("the dismissed pet is still on the list")
@@ -85,9 +85,9 @@ func TestADeadOwnersPetLeavesNoHate(t *testing.T) {
 	}
 }
 
-// Several boxes' pets on one creature, their owners never touching it: each pet that falls puts its own
-// owner on the list with its hate; the creature fights the highest, then the next as each owner goes.
-// An owner far off (past npcGiveUp) or in another world gets none.
+// Several boxes' pets on one creature, their owners never touching it: as each falls, the creature turns
+// to the next pet, the fallen pet's owner on the list at 1 only; with every pet down it goes for the
+// owners one by one. An owner far off (past npcGiveUp) or in another world gets none.
 func TestSeveralOwnersPetsHateFallsToEachOwner(t *testing.T) {
 	r := newPetRig(t)
 	crab := r.enemy
@@ -125,14 +125,17 @@ func TestSeveralOwnersPetsHateFallsToEachOwner(t *testing.T) {
 	if _, on := crab.Threats[1603]; on || crab.CurrentEnemy != pets[1601].ServerID {
 		t.Fatalf("the far owner's pet dead: list %v, fights %d: want no far owner, the 70 pet", crab.Threats, crab.CurrentEnemy)
 	}
-	die(1601) // 70 to its owner: the owner the highest
-	if crab.Threats[1601] != 70 || crab.CurrentEnemy != 1601 {
-		t.Fatalf("pet of 1601 dead: list %v, fights %d", crab.Threats, crab.CurrentEnemy)
+	die(1601) // the 70 pet down: the next pet, 50, not its owner
+	if crab.Threats[1601] != 1 || crab.CurrentEnemy != pets[1602].ServerID {
+		t.Fatalf("pet of 1601 dead: list %v, fights %d: want the 50 pet, its owner at 1", crab.Threats, crab.CurrentEnemy)
 	}
 	die(1602)
+	if crab.CurrentEnemy != pets[1600].ServerID {
+		t.Fatalf("pet of 1602 dead: list %v, fights %d: want the 30 pet", crab.Threats, crab.CurrentEnemy)
+	}
 	die(1600)
 	die(1604) // another world: none to it
-	want := map[EntityID]int64{1600: 30, 1601: 70, 1602: 50}
+	want := map[EntityID]int64{1600: 1, 1601: 1, 1602: 1}
 	if len(crab.Threats) != len(want) {
 		t.Fatalf("every pet dead: list %v, want %v", crab.Threats, want)
 	}
@@ -141,34 +144,51 @@ func TestSeveralOwnersPetsHateFallsToEachOwner(t *testing.T) {
 			t.Errorf("owner %d's hate %d, want %d", id, crab.Threats[id], h)
 		}
 	}
-	if crab.CurrentEnemy != 1601 {
-		t.Errorf("the crab fights %d, want 1601 (70)", crab.CurrentEnemy)
-	}
-	// the owners go down one by one: the creature turns to the next, not home
-	for _, next := range []EntityID{1602, 1600, 0} {
+	// the owners go down one by one: the creature turns to another, not home, until none is left
+	for range want {
 		o := owners[crab.CurrentEnemy]
+		if o == nil {
+			t.Fatalf("every pet dead: the crab fights %d, want an owner", crab.CurrentEnemy)
+		}
 		o.HP = 0
 		w.dropAggroLocked(o.ServerID)
-		if crab.CurrentEnemy != next {
-			t.Fatalf("owner %d dead: the crab fights %d, want %d", o.ServerID, crab.CurrentEnemy, next)
-		}
+	}
+	if crab.CurrentEnemy != 0 || len(crab.Threats) != 0 {
+		t.Errorf("every owner dead: list %v, fights %d: want none", crab.Threats, crab.CurrentEnemy)
 	}
 }
 
-// An owner already on the list keeps its own hate and adds its pet's.
-func TestAPetsHateAddsToItsOwners(t *testing.T) {
+// An owner already on the list keeps its own hate, not its pet's.
+func TestAnOwnerKeepsItsOwnHateWhenThePetGoes(t *testing.T) {
 	r, pet := petHateRig(t)
 	r.w.mu.Lock()
 	defer r.w.mu.Unlock()
 	r.w.addThreatLocked(r.enemy, r.p.ServerID, 15)
 	r.w.dropAggroLocked(pet.ServerID)
-	if r.enemy.Threats[r.p.ServerID] != 55 || r.enemy.CurrentEnemy != r.p.ServerID {
-		t.Errorf("owner's hate %d, fights %d: want 15+40, the owner", r.enemy.Threats[r.p.ServerID], r.enemy.CurrentEnemy)
+	if r.enemy.Threats[r.p.ServerID] != 15 || r.enemy.CurrentEnemy != r.p.ServerID {
+		t.Errorf("owner's hate %d, fights %d: want its own 15, the owner", r.enemy.Threats[r.p.ServerID], r.enemy.CurrentEnemy)
 	}
 }
 
-// A merc is the group's and fights on its own: its hate does not pass to its hirer. A merc's pet's passes
-// to its merc.
+// A raid boss keeps the whole of a fallen pet's hate to its owner, so a raid cannot send pets at it one
+// after another: here it turns on the owner past a second pet.
+func TestARaidBossTakesAFallenPetsHateToItsOwner(t *testing.T) {
+	r, pet := petHateRig(t)
+	r.w.SetRaidBossNames([]string{r.enemy.Name})
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	other := &NPC{ServerID: 4200, Name: "Pet", Level: 55, HP: 1000, MaxHP: 1000, Owner: 1650,
+		X: r.enemy.X + 2, Y: r.enemy.Y, Z: r.enemy.Z, World: r.enemy.World}
+	r.w.NPCs[other.ServerID] = other
+	r.w.addThreatLocked(r.enemy, other.ServerID, 20)
+	r.w.dropAggroLocked(pet.ServerID)
+	if r.enemy.Threats[r.p.ServerID] != 40 || r.enemy.CurrentEnemy != r.p.ServerID {
+		t.Errorf("a raid boss: owner's hate %d, fights %d: want 40, the owner over the 20 pet", r.enemy.Threats[r.p.ServerID], r.enemy.CurrentEnemy)
+	}
+}
+
+// A merc is the group's and fights on its own: its hate does not pass to its hirer. A merc's pet's puts
+// its merc on the list.
 func TestMercHateStaysAndMercPetsFallsToTheMerc(t *testing.T) {
 	r := newPetRig(t)
 	crab, w := r.enemy, r.w
@@ -183,8 +203,8 @@ func TestMercHateStaysAndMercPetsFallsToTheMerc(t *testing.T) {
 	w.NPCs[merc.ServerID], w.NPCs[mpet.ServerID] = merc, mpet
 	w.addThreatLocked(crab, mpet.ServerID, 60)
 	w.dropAggroLocked(mpet.ServerID)
-	if crab.Threats[merc.ServerID] != 60 || crab.CurrentEnemy != merc.ServerID {
-		t.Fatalf("merc pet gone: list %v, fights %d: want the merc with 60", crab.Threats, crab.CurrentEnemy)
+	if crab.Threats[merc.ServerID] != 1 || crab.CurrentEnemy != merc.ServerID {
+		t.Fatalf("merc pet gone: list %v, fights %d: want the merc at 1", crab.Threats, crab.CurrentEnemy)
 	}
 	merc.HP = 0
 	w.killNPC(merc)

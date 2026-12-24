@@ -163,7 +163,7 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 // current enemy it was turns to the next highest threat, or to nothing. Must
 // be called with the lock held.
 func (w *World) dropAggroLocked(id EntityID) {
-	w.petHateToMasterLocked(id) // a pet's hate falls to its master first (pethate.go)
+	w.petHateToMasterLocked(id) // a pet's master goes on the list first (pethate.go)
 	for _, npc := range w.NPCs {
 		if _, ok := npc.Threats[id]; ok {
 			delete(npc.Threats, id)

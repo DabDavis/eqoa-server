@@ -5,19 +5,22 @@ import (
 	"time"
 )
 
-// pethate.go — a pet's hate falls to its master (petition 1656, a magician 60 who multiboxes
-// petters: "the hate doesn't transfer from the pet when it dies to the caster. my other boxes don't cast
-// now ... so when main box dies, and their pets die, the mob just runs away").
+// pethate.go — a creature that loses a pet of its hate list turns on the rest of the list, and on the
+// pet's master only when nothing else is left (petition 1656, a magician 60 who multiboxes petters: "the
+// hate doesn't transfer from the pet when it dies to the caster. my other boxes don't cast now ... so when
+// main box dies, and their pets die, the mob just runs away"; and the owner, 2026-12-24: "4 pets aggro
+// would bounce off pets, right now if a pet dies monster goes right at owners").
 //
 // A creature's hate list (its Threats) held only who hurt or angered it. A pet sent in by an owner who
 // never cast or swung put the pet alone on the list; when the pet went (killed, dismissed, let go with
 // its master's death) dropAggroLocked took it off, the list was empty and the creature gave up and went
-// home (aiSystem, chase.go). As EverQuest's (and EQOA's) pets, the master is the one the creature turns
-// on: whenever a pet leaves the hate lists, each living creature that hated it adds the pet's hate to its
-// master's entry (at least 1, so a master who never touched it is on the list) before the pet is taken
-// off, and a creature whose enemy the pet was chooses again from its list as ever (pickEnemyLocked): the
-// master, unless another's hate is higher. Each pet of each owner passes to its own owner, so one
-// creature fought by several boxes' pets turns on each box in turn as its pet falls.
+// home (aiSystem, chase.go). So whenever a pet leaves the hate lists, each living creature that hated it
+// puts the pet's master on its list, at 1 if it was not there, before the pet is taken off, and a creature
+// whose enemy the pet was chooses again from its list as ever (pickEnemyLocked): the next highest, another
+// pet or a tank, and the master only when it has the most or is all that is left. The master's small hate
+// lets a new pet or a groupmate take the creature back. A raid boss (heroes.go, raidBossLocked) keeps the
+// whole of the pet's hate to its master, so a raid cannot send pets at it one after another and stay off
+// its list.
 //
 // The master is:
 //   - a player's pet's (summoned or charmed: Owner), its owner;
@@ -30,7 +33,7 @@ import (
 // duel); a dummy keeps its own list (dummy.go), a familiar is never on one. Those creatures go on as ever:
 // the next on their list, or home.
 
-// hateMasterLocked is who a pet's hate falls to (the file's doc): its living master's id, world and place;
+// hateMasterLocked is who takes a fallen pet's place on a list (the file's doc): its living master's id, world and place;
 // id 0 for an NPC that is no pet, a merc, or a pet with no living master. Must be called with the lock
 // held.
 func (w *World) hateMasterLocked(pet *NPC) (EntityID, uint8, float32, float32) {
@@ -54,9 +57,9 @@ func (w *World) hateMasterLocked(pet *NPC) (EntityID, uint8, float32, float32) {
 	return o.ServerID, o.World, o.X, o.Z
 }
 
-// petHateToMasterLocked passes the hate on every creature's list for the NPC id to its master (the file's
-// doc), before dropAggroLocked takes it off. Nothing for an id that is no pet. Must be called with the
-// lock held.
+// petHateToMasterLocked puts the master of the NPC id on every creature's list that holds it, with its
+// whole hate on a raid boss and at least 1 on any other (the file's doc), before dropAggroLocked takes the
+// pet off. Nothing for an id that is no pet. Must be called with the lock held.
 func (w *World) petHateToMasterLocked(id EntityID) {
 	pet := w.NPCs[id]
 	if pet == nil {
@@ -75,7 +78,11 @@ func (w *World) petHateToMasterLocked(id EntityID) {
 			continue
 		}
 		w.noteHateLocked(npc, master) // hcrules.go
-		npc.Threats[master] += max(th, 1)
-		log.Printf("Pet: %q's hate on %s (%d) falls to its master %d (now %d)", pet.Name, npc.Name, th, master, npc.Threats[master])
+		if w.raidBossLocked(npc) {
+			npc.Threats[master] += max(th, 1)
+		} else if npc.Threats[master] < 1 {
+			npc.Threats[master] = 1
+		}
+		log.Printf("Pet: %q gone from %s (hate %d): its master %d is on the list (%d)", pet.Name, npc.Name, th, master, npc.Threats[master])
 	}
 }

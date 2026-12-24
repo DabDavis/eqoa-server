@@ -48,6 +48,19 @@ func (l ledgerBook) SignCoachLedgers(id uint32, towns []string, _ string, at tim
 	return n, nil
 }
 
+// askedBook marks, in a ledgerBook, the character's towns whose entry to sign
+// it has picked: kept apart from the ledgers it signed.
+const askedBook = 1 << 31
+
+func (l ledgerBook) CoachLedgerAsked(id uint32, town string) (bool, error) {
+	return l[id|askedBook][town], nil
+}
+
+func (l ledgerBook) MarkCoachLedgerAsked(id uint32, town string, at time.Time) error {
+	_, err := l.SignCoachLedger(id|askedBook, town, at)
+	return err
+}
+
 // coachWorld is Freeport's stable: Coachman Ronks on the session's slot 1, the
 // coachmen of the towns Freeport's coach runs to (Highpass Hold, Neriak,
 // Bobble-by-Water, Muniel's Tea Garden) and of two it never ran to
@@ -685,9 +698,57 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 	}
 }
 
+// The entry to sign goes away once picked, at that coachman and for that
+// character alone, and the ledger stays signed (the owner, 2026-12-24). The
+// talk signs by itself, and an entry not picked stays, however often he is
+// talked to. With no town to offer he then says only why.
+func TestTheEntryThatSignsGoesOncePicked(t *testing.T) {
+	tw, ronks, book := coachWorld(t)
+	book[44] = map[string]bool{"Highpass Hold": true}
+	for i := 0; i < 2; i++ { // the second talk finds the ledger signed
+		tw.talk(ronks)
+		if !book[44]["Freeport"] {
+			t.Fatal("the talk did not sign Ronks's ledger")
+		}
+		if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+			t.Fatalf("talk %d, not picked: Ronks offered %q, want the entry too", i+1, got)
+		}
+	}
+	tw.pick(ronks, 1)
+	questMsgs(tw.s)
+	tw.talk(ronks)
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold")) {
+		t.Errorf("picked: Ronks offered %q, want Highpass Hold alone", got)
+	}
+	if !book[44]["Freeport"] {
+		t.Error("picking the entry took the signature away")
+	}
+
+	delete(book[44], "Highpass Hold") // no town to offer
+	tw.talk(ronks)
+	if msgs := questMsgs(tw.s); len(msgs) != 1 || !strings.HasPrefix(msgs[0], "box:Coachman Ronks: My horses run to ") {
+		t.Errorf("picked, with no town: Ronks answered %q, want only why", msgs)
+	}
+
+	quick := tw.add(2, tw.w.NPCs[415])
+	tw.w.UpdatePosition(tw.p.ServerID, 16781, 188, 15353, 0)
+	tw.talk(quick)
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
+		t.Errorf("the control: Quicksteed, not asked, offered %q", got)
+	}
+	tw.p.CharServerID = 45
+	book[45] = map[string]bool{"Highpass Hold": true}
+	tw.w.UpdatePosition(tw.p.ServerID, 25274, 54, 15716, 0)
+	tw.talk(ronks)
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+		t.Errorf("the control: another character was offered %q", got)
+	}
+}
+
 // Every coachman's menu has "I just need to sign your ledger." (work board
 // 3683): picked, he says the name is in it and moves nobody; a filmed
-// coachman in their own words. With no town it is the menu, asked as such;
+// coachman in their own words. It stays until picked
+// (TestTheEntryThatSignsGoesOncePicked). With no town it is the menu, asked as such;
 // without a ledger store there is none.
 func TestTheEntryThatSignsAnswers(t *testing.T) {
 	tw, ronks, book := coachWorld(t)

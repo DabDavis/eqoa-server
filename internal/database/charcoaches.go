@@ -16,21 +16,50 @@ import (
 // once, at a coachman's offer: SignCoachLedgers) or gm (the GM panel's
 // grant); signed when, RFC 3339 in UTC (empty for a grant that left it out).
 // No row, no town: a character made before the ledgers signs them as it talks.
+// asked is when the character picked the coachman's "I just need to sign your
+// ledger." (RFC 3339 in UTC), which his menu then leaves out; empty: not yet.
 const charCoachesSchema = `
 	CREATE TABLE IF NOT EXISTS charcoaches (
 		serverid INTEGER NOT NULL,
 		town     TEXT NOT NULL,
 		source   TEXT NOT NULL DEFAULT 'gm',
 		signed   TEXT NOT NULL DEFAULT '',
+		asked    TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (serverid, town)
 	);`
 
-// ensureCharCoaches makes table charcoaches (initSchema).
+// ensureCharCoaches makes table charcoaches (initSchema), with its asked
+// column on a table from before it.
 func (db *SQLiteDB) ensureCharCoaches() error {
 	if _, err := db.Exec(charCoachesSchema); err != nil {
 		return fmt.Errorf("charcoaches: %w", err)
 	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('charcoaches') WHERE name = 'asked'`).Scan(&n); err != nil {
+		return fmt.Errorf("charcoaches: %w", err)
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE charcoaches ADD COLUMN asked TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("charcoaches: %w", err)
+		}
+	}
 	return nil
+}
+
+// CoachLedgerAsked is whether the character has picked the entry to sign the
+// town's ledger; one it has not signed, it has not.
+func (s *SQLiteCharacterStore) CoachLedgerAsked(serverID uint32, town string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM charcoaches WHERE serverid = ? AND town = ? AND asked <> ''`, serverID, town).Scan(&n)
+	return n > 0, err
+}
+
+// MarkCoachLedgerAsked keeps that the character picked the entry to sign the
+// town's ledger, at; the first time stays.
+func (s *SQLiteCharacterStore) MarkCoachLedgerAsked(serverID uint32, town string, at time.Time) error {
+	_, err := s.db.Exec(`UPDATE charcoaches SET asked = ? WHERE serverid = ? AND town = ? AND asked = ''`,
+		at.UTC().Format(time.RFC3339), serverID, town)
+	return err
 }
 
 // CoachTowns is the coach towns whose ledger the character has signed.

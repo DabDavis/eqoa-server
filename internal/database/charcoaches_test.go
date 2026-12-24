@@ -52,7 +52,7 @@ func TestCoachLedgersAreKept(t *testing.T) {
 	if towns, _ := s.CoachTowns(9); !towns["Neriak"] {
 		t.Errorf("the control: character 9's are %v", towns)
 	}
-	for _, name := range []string{"charcoaches", "serverid", "town", "source", "signed"} {
+	for _, name := range []string{"charcoaches", "serverid", "town", "source", "signed", "asked"} {
 		if SecretLikeName(name) {
 			t.Errorf("%q reads like a secret: every snapshot would be refused", name)
 		}
@@ -111,5 +111,69 @@ func TestEveryCoachLedgerAtOnce(t *testing.T) {
 	}
 	if SecretLikeName(CoachLedgersAll) {
 		t.Errorf("%q reads like a secret", CoachLedgersAll)
+	}
+}
+
+// That a character picked the entry to sign is kept by character and town, the
+// first time only, and only on a ledger it signed. A table from before the
+// column keeps its signatures, none of them asked, and opening it again
+// changes nothing.
+func TestTheLedgerAskedIsKept(t *testing.T) {
+	path := t.TempDir() + "/asked.db"
+	db, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	NewSQLiteCharacterStore(db).SignCoachLedger(7, "Freeport", at)
+	if _, err := db.Exec(`ALTER TABLE charcoaches DROP COLUMN asked`); err != nil { // a table from before it
+		t.Fatal(err)
+	}
+	db.Close()
+
+	if db, err = NewSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLiteCharacterStore(db)
+	if towns, err := s.CoachTowns(7); err != nil || !towns["Freeport"] || len(towns) != 1 {
+		t.Fatalf("after the column was added: %v (%v), want Freeport still signed", towns, err)
+	}
+	asked := func(id uint32, town string) bool {
+		t.Helper()
+		got, err := s.CoachLedgerAsked(id, town)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if asked(7, "Freeport") {
+		t.Error("an old signature reads as asked")
+	}
+	s.SignCoachLedger(7, "Neriak", at)
+	s.SignCoachLedger(9, "Freeport", at)
+	for _, when := range []time.Time{at, at.Add(time.Hour)} {
+		if err := s.MarkCoachLedgerAsked(7, "Freeport", when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.MarkCoachLedgerAsked(7, "Qeynos", at); err != nil {
+		t.Fatal(err)
+	}
+	if !asked(7, "Freeport") || asked(7, "Neriak") || asked(9, "Freeport") || asked(7, "Qeynos") {
+		t.Error("asked is not kept for character 7 at Freeport alone")
+	}
+	if towns, _ := s.CoachTowns(7); len(towns) != 2 {
+		t.Errorf("asking changed the ledgers signed: %v", towns)
+	}
+	db.Close()
+
+	if db, err = NewSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var when string
+	db.QueryRow(`SELECT asked FROM charcoaches WHERE serverid = 7 AND town = 'Freeport'`).Scan(&when)
+	if when != "2026-12-24T09:00:00Z" {
+		t.Errorf("asked %q after a restart, want the first time", when)
 	}
 }

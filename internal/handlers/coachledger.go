@@ -29,8 +29,10 @@ import (
 // Every coachman of a town on the network also lists "I just need to sign
 // your ledger." after his towns (work board 3683: the talk signs by itself,
 // and players could not tell they were signed): picked, he says the name is in
-// his ledger. With no town to offer, that entry is his menu, after his words
-// on why.
+// his ledger, and his menu leaves it out for that character from then on
+// (the owner, 2026-12-24: "auto sign, and offer the ledger option but the ledger
+// option should go away when hit"; charcoaches.asked). With no town to offer,
+// that entry is his menu, after his words on why; once picked, only the words.
 //
 // Every ledger at once (the user, 2026-11-06: "lets add option to Coachmen to
 // grant all coaches if they want, but may break immersion"): a coachman on
@@ -67,6 +69,8 @@ type coachLedger interface {
 	CoachTowns(serverID uint32) (map[string]bool, error)
 	SignCoachLedger(serverID uint32, town string, at time.Time) (bool, error)
 	SignCoachLedgers(serverID uint32, towns []string, source string, at time.Time) (int, error)
+	CoachLedgerAsked(serverID uint32, town string) (bool, error)
+	MarkCoachLedgerAsked(serverID uint32, town string, at time.Time) error
 }
 
 // ledgerSigned is what a coachman says as he signs a new name into his ledger
@@ -221,7 +225,7 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 	}
 	Quests().CoachStops(player, npc, dests) // a " ?" at a quest's stop (questcoachway.go)
 	var tail []entity.CoachDest             // the entries that are no trip, last
-	if _, named := entity.CoachTown(npc); named && h.ledger != nil && !npc.Dead && player.CharServerID != 0 {
+	if h.offersToSign(player, npc) {
 		tail = append(tail, entity.CoachDest{Name: signMyLedger, SignLedger: true})
 	}
 	if every {
@@ -241,9 +245,25 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 	return true
 }
 
+// offersToSign is whether the coachman's menu lists the entry to sign his
+// ledger: a town's coachman, until the character has picked it at his. A
+// ledger that cannot be read lists it.
+func (h *InteractHandler) offersToSign(player *entity.Player, npc *entity.NPC) bool {
+	town, named := entity.CoachTown(npc)
+	if !named || h.ledger == nil || npc.Dead || player.CharServerID == 0 {
+		return false
+	}
+	asked, err := h.ledger.CoachLedgerAsked(player.CharServerID, town)
+	if err != nil {
+		log.Printf("Coach: reading whether %s asked to sign %s's ledger (%s): %v", player.Name, npc.Name, town, err)
+	}
+	return !asked
+}
+
 // confirmLedger is the menu's entry to sign the ledger picked, at the
 // coachman who offered it: he signs the player in if the talk had not, and
-// says the name is in his ledger, in his own words where he has them.
+// says the name is in his ledger, in his own words where he has them. His menu
+// lists the entry no more (offersToSign).
 func (h *InteractHandler) confirmLedger(sess *session.Session, player *entity.Player) {
 	npc := h.gameWorld.NPCByID(player.CoachFrom)
 	if h.ledger == nil || npc == nil || npc.Dead || player.CharServerID == 0 {
@@ -261,6 +281,9 @@ func (h *InteractHandler) confirmLedger(sess *session.Session, player *entity.Pl
 		log.Printf("Coach: signing %s into %s's ledger (%s): %v", player.Name, npc.Name, town, err)
 		h.sendDialogueBox(sess, npc.Name+": Something went wrong with the ledger. Try again.")
 		return
+	}
+	if err := h.ledger.MarkCoachLedgerAsked(player.CharServerID, town, time.Now()); err != nil {
+		log.Printf("Coach: keeping that %s asked to sign %s's ledger (%s): %v", player.Name, npc.Name, town, err)
 	}
 	line := ledgerHeld
 	if w, ok := coachWordsByName[npc.Name]; ok && w.Signed != "" {

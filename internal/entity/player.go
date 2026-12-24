@@ -589,6 +589,7 @@ type Player struct {
 	// GM's own invisibility (no effect, so nothing breaks it), the body it
 	// shows (0 its own), and a player frozen where it stands.
 	GMHidden   bool
+	GMVanished bool // /gminvis: in no other client's view (gmvanish.go); GMHidden with it
 	GMForm     uint32
 	GMFormSize float32
 	Frozen     bool

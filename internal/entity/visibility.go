@@ -324,6 +324,10 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 		if id == player.ServerID {
 			continue
 		}
+		// a GM's /gminvis: it and what it owns (gmvanish.go)
+		if w.vanishedFromLocked(id, player) {
+			continue
+		}
 
 		// Check NPC
 		if npc, ok := w.NPCs[id]; ok {

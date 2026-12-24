@@ -221,6 +221,10 @@ world:
   # needed, none of a GM's other commands (handlers/enforcement.go).
   # suspend_accounts: [someaccount]
 
+  # The accounts (accountinfo.username) whose GMs may /gminvis: no other player
+  # sees them, can target them or bumps into them (handlers/gminvis.go). Empty: nobody.
+  # gminvis_accounts: [someaccount]
+
   # The accounts (accountinfo.username) that may /grpsummon though they are no
   # GM's: every other member of their group or raid brought to them
   # (handlers/grpsummon.go). A GM and a sub GM always may. Empty: GMs and sub

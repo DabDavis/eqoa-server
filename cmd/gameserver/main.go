@@ -1014,6 +1014,8 @@ func main() {
 	handlers.SetEnforcementAccounts(cfg.World.EnforcementAccounts, cfg.GM.AdminLevel)
 	handlers.SetMuteAccounts(cfg.World.MuteAccounts)
 	handlers.SetSuspendAccounts(cfg.World.SuspendAccounts)
+	// /gminvis's GMs (handlers/gminvis.go)
+	handlers.SetGMInvisAccounts(cfg.World.GMInvisAccounts)
 	// /grpsummon's accounts that are no GM's, and their wait (handlers/grpsummon.go)
 	grpSummonWait := -1 // the default, 60 s
 	if cfg.World.GrpSummonCooldown != nil {

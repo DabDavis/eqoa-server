@@ -56,8 +56,19 @@ func (w *World) AssistLeader(sess *session.Session) (uint32, bool) {
 // mercenary of the sender's group (the roster names a merc its client has no
 // channel for by groupFarID too, mercgroup.go; petition 2805: a group mate's
 // heal at another's merc picked from the group window found no target). Must
-// be called with the lock held.
+// be called with the lock held. A vanished GM (gmvanish.go), and what it owns,
+// is no one's but its own, whatever id names it: no target.
 func (w *World) entitySeenByLocked(sender *session.Session, id uint32) Entity {
+	e := w.entityKnownByLocked(sender, id)
+	if e != nil && w.vanishedFromLocked(e.GetEntityID(), w.sessionPlayerLocked(sender)) {
+		return nil
+	}
+	return e
+}
+
+// entityKnownByLocked is entitySeenByLocked but for a vanished GM. Must be called
+// with the lock held.
+func (w *World) entityKnownByLocked(sender *session.Session, id uint32) Entity {
 	if id == 0 || id == NoAssist {
 		return nil
 	}

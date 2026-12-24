@@ -911,6 +911,12 @@ type WorldConfig struct {
 	// none of a GM's other commands. Unset or empty: nobody.
 	SuspendAccounts []string `yaml:"suspend_accounts"`
 
+	// GMInvisAccounts are the accounts (accountinfo.username, any case) whose GMs
+	// may use /gminvis (handlers/gminvis.go): in no other client's view, so not
+	// seen, targeted or bumped into. A GM of acctlevel 1 or more alone, and one of
+	// these. Unset or empty: nobody.
+	GMInvisAccounts []string `yaml:"gminvis_accounts"`
+
 	// GrpSummonAccounts are the accounts (accountinfo.username, any case) that
 	// may use /grpsummon though they are no GM's (handlers/grpsummon.go; the
 	// owner, 2026-11-21: "/grpsummon new GM command summons whole raid or group

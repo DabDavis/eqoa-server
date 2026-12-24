@@ -1347,11 +1347,11 @@ func (w *World) templateCastLocked(npc *NPC, i int, target EntityID, now time.Ti
 // it).
 func (w *World) templateMayHitLocked(npc *NPC, target EntityID) bool {
 	if p := w.Players[target]; p != nil {
-		return !p.IsDead() && !p.respawnPending() && w.npcSharesLocked(npc, p) && !w.apartLocked(p, npc)
+		return !p.IsDead() && !p.respawnPending() && w.npcSharesLocked(npc, p) && !w.npcHitApartLocked(npc, p.World, p.X, p.Y, p.Z)
 	}
 	n := w.NPCs[target]
 	return n != nil && (n.Owner != 0 || scriptedFoes(npc, n)) && !n.Dead && w.npcsShareLocked(n, npc) &&
-		(w.env == nil || w.npcInWaterLocked(n) == w.npcInWaterLocked(npc))
+		!w.npcHitApartLocked(npc, n.World, n.X, n.Y, n.Z)
 }
 
 // castFoeLocked is the NPC a templated NPC's cast or special at target lands on
@@ -2178,7 +2178,7 @@ func (w *World) templateStrikesLocked(npc *NPC, target EntityID) bool {
 		return true
 	}
 	if p := w.Players[target]; p != nil {
-		return !p.IsDead() && !w.apartLocked(p, npc)
+		return !p.IsDead() && !w.npcHitApartLocked(npc, p.World, p.X, p.Y, p.Z)
 	}
 	pet := w.NPCs[target]
 	return pet != nil && pet.Owner != 0 && !pet.Dead

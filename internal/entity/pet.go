@@ -1817,7 +1817,7 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 // further. It reports the fight with the pet over for this round: the pet dead, or a proc's or a
 // shield's answer having ended it. Must be called with the lock held.
 func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.Time) bool {
-	if w.npcsApartLocked(npc, pet) {
+	if w.npcHitApartLocked(npc, pet.World, pet.X, pet.Y, pet.Z) {
 		return false // across the water's edge (water.go)
 	}
 	src := npc.figures()                                                                                        // an add's are its creature's (summon.go)

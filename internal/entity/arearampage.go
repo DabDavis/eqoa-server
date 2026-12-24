@@ -234,7 +234,7 @@ func upperASCII(s string) string {
 // areaRampageTargetLocked finds the primary victim of an aimed rampage. The
 // primary only needs to be a valid combat target at impact. Must be called with the lock held.
 func (w *World) areaRampageTargetLocked(npc *NPC, target EntityID, now time.Time) (*Player, *NPC) {
-	if p := w.Players[target]; p != nil && w.presentLocked(p) && w.npcSharesLocked(npc, p) && !w.apartLocked(p, npc) {
+	if p := w.Players[target]; p != nil && w.presentLocked(p) && w.npcSharesLocked(npc, p) && !w.npcHitApartLocked(npc, p.World, p.X, p.Y, p.Z) {
 		return p, nil
 	}
 	if n := w.NPCs[target]; w.areaRampagePetLocked(npc, n, now) {
@@ -245,7 +245,7 @@ func (w *World) areaRampageTargetLocked(npc *NPC, target EntityID, now time.Time
 
 func (w *World) areaRampagePetLocked(npc, pet *NPC, now time.Time) bool {
 	return pet != nil && pet != npc && pet.Owner != 0 && !pet.Dead && pet.HP > 0 && !pet.hiddenAt(now) &&
-		w.npcsShareLocked(npc, pet) && !w.npcsApartLocked(npc, pet)
+		w.npcsShareLocked(npc, pet) && !w.npcHitApartLocked(npc, pet.World, pet.X, pet.Y, pet.Z)
 }
 
 // areaRampageReachLocked returns the players and pets a rampage reaches, each

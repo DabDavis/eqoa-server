@@ -26,10 +26,11 @@ import (
 // creature of the water, else of the land. Wandering, a creature of the land
 // never steps into the water and one of the water never out of it (roam.go's
 // legs); a fight takes a creature where its enemy is, but one of the water
-// stops at the water's edge. And no damage passes between the water and the
-// land: a harmful spell between one in the water and one out of it is
-// refused with the line below, and a melee or thrown hit across it is lost,
-// both ways (the player's said once in a while). The words are ours: no
+// stops at the water's edge. And no damage of a player's (or a pet's or a
+// merc's) passes between the water and the land: a harmful spell between one in
+// the water and one out of it is refused with the line below, and a melee or
+// thrown hit across it is lost (the player's said once in a while). A creature's
+// own hits do pass it (npcHitApartLocked). The words are ours: no
 // recording of the live game's exists, and CLIENT keeps no line of sight.
 //
 // Without the files (no <world>.env) the server knows no water: nothing of
@@ -345,7 +346,7 @@ func (w *World) apartLocked(p *Player, npc *NPC) bool {
 // the shallows past its reach was "in the water with it": it stood at its edge for ever, never giving up and never
 // hit back, while the wader's spells and his pets' and mercs' hits all landed. Now:
 //
-//   - no damage of a pet's or a merc's passes the edge, either way (npcsApartLocked: its melee, shots, throws,
+//   - no damage of a pet's or a merc's passes the edge (npcsApartLocked: its melee, shots, throws,
 //     spells and their ticks are lost; a merc casts nothing harmful across it, mercCastTurnLocked);
 //   - a creature of the water held at its edge (waterEdgeLocked) with its enemy out of its reach, in the shallows
 //     or on the land, gives up at chaseHeld as it did for one on the land, and goes home whole (giveUpLocked); so
@@ -354,8 +355,8 @@ func (w *World) apartLocked(p *Player, npc *NPC) bool {
 //     anyone out of its reach (edgeHeldFrom): a fight with it is inside its reach, or none. Ours: no recording of
 //     the live game's water shows its rule.
 
-// npcsApartLocked is apartLocked for two NPCs: a pet or a merc and the creature it fights, either way. Must be
-// called with the lock held.
+// npcsApartLocked is apartLocked for two NPCs: a pet or a merc and the creature it fights. A creature's
+// own hits on it are npcHitApartLocked's. Must be called with the lock held.
 func (w *World) npcsApartLocked(a, b *NPC) bool {
 	if w.env == nil {
 		return false
@@ -365,6 +366,19 @@ func (w *World) npcsApartLocked(a, b *NPC) bool {
 	}
 	return apartBodies(w.edgeInLocked(a.World, a.X, a.Y, a.Z), w.edgeWetLocked(a.World, a.X, a.Y, a.Z),
 		w.edgeInLocked(b.World, b.X, b.Y, b.Z), w.edgeWetLocked(b.World, b.X, b.Y, b.Z))
+}
+
+// npcHitApartLocked is whether a creature's harm (its melee, shots, spells and area hits) is kept from a player, pet
+// or merc at (x, y, z) by the water's edge. The edge keeps nothing of a creature's from a body in the water (the owner,
+// 2026-12-24: a player in the water beside the bank took no hit from the creatures standing on it in reach;
+// "mobs should be able to hit always"), nor the hits of one that goes in and out
+// of the water from a body on the bank. What stays is a creature of the water, in it: it harms no one dry on the land,
+// who cannot harm it either, and one held at its edge harms no one out of its reach. Must be called with the lock held.
+func (w *World) npcHitApartLocked(npc *NPC, world uint8, x, y, z float32) bool {
+	if w.env == nil {
+		return false
+	}
+	return edgeHeldFrom(npc, x, y, z) || w.staysInWaterLocked(npc) && !w.edgeWetLocked(world, x, y, z)
 }
 
 // edgeHeldFrom reports a creature held at its water's edge (waterEdgeLocked; or under an enemy out of the water on a

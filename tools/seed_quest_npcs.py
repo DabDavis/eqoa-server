@@ -284,7 +284,7 @@ SPECS = [
     S("goblin burglar", FOE, ("kind", "goblin"), ("poi", "tunaria", "goblin burglars"), count=4, level=7,
       note="roam Misty Thicket, past the pickclaws"),
     S("Orc Thief", FOE, ("kind", "orc"), ("ff",), count=3),
-    S("Orc Wizard", FOE, ("kind", "orc"), ("poi", "tunaria", "Orc Wizard"), level=10,
+    S("hatebone wizard", FOE, ("kind", "orc"), ("poi", "tunaria", "Orc Wizard"), level=10,
       note="near the Hatebone orc cave, between the hills"),
     S("Jarek's Creation", FOE, ("kind", "insect"), ("ff",)),
     S("Grizglurg", FOE, ("kind", "goblin"), ("ff",), note="holds a holy symbol"),

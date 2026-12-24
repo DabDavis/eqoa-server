@@ -420,7 +420,7 @@
     },
     {
      "kind": "loot",
-     "target": "orc wizard",
+     "target": "hatebone wizard",
      "items": [
       {
        "item": "Orc Wizard's Staff",
@@ -429,7 +429,7 @@
      ],
      "count": 1,
      "chance": 0.5,
-     "journal": "Collect Orc Wizard's Staff from Orc Wizards."
+     "journal": "Collect Orc Wizard's Staff from a hatebone wizard."
     },
     {
      "kind": "give",

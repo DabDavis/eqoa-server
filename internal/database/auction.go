@@ -1420,6 +1420,26 @@ func (db *SQLiteDB) AuctionClosedLots(now time.Time, since time.Time) ([]Auction
 		ORDER BY l.lot DESC`, AuctionOpen, now.Unix(), AuctionSold, AuctionUnsold, since.Unix())
 }
 
+// TradeskillGems is every gem the jewelers work, by pattern: the "craft gems"
+// drop table's (not the pools' "gems" category, which also drops cooking's
+// and tailoring's things).
+func (db *SQLiteDB) TradeskillGems() (map[int]bool, error) {
+	rows, err := db.Query(`SELECT DISTINCT patternid FROM loottables WHERE tablename = 'craft gems' AND weight > 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	gems := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		gems[id] = true
+	}
+	return gems, rows.Err()
+}
+
 // AuctionLotsByID is the lots of those ids, in no order.
 func (db *SQLiteDB) AuctionLotsByID(ids []int) ([]AuctionLot, error) {
 	if len(ids) == 0 {

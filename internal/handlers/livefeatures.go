@@ -48,10 +48,22 @@ func buildLiveFeatures() []byte {
 	})
 }
 
-// buildAuctionFormOffer is OpcodeAuctionForm from the server: a u32, 1.
+// The auction form offer's bits (OpcodeAuctionForm). They are here and not in
+// the feature word, whose bits are the live client's own. A client that knows
+// only the first takes any value but 0 as the forms' offer.
+const (
+	// AuctionFormLive offers the live auction forms.
+	AuctionFormLive uint32 = 1
+	// AuctionFormCrafting says a search's wear slot may be
+	// auctionWearCrafting: the client lists CRAFTING among the equip types.
+	AuctionFormCrafting uint32 = 2
+)
+
+// buildAuctionFormOffer is OpcodeAuctionForm from the server: a u32, the bits
+// above.
 func buildAuctionFormOffer() []byte {
 	return build(protocol.OpcodeAuctionForm, 6, func(w *buffer.Writer) {
-		w.WriteUint32(1)
+		w.WriteUint32(AuctionFormLive | AuctionFormCrafting)
 	})
 }
 

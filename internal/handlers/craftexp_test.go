@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"unicode/utf16"
 
@@ -634,5 +635,35 @@ func TestCraftFirstMakeTwice(t *testing.T) {
 		if got := s.Rank*craftXPPerRank + s.XP; s.Level != 1 || got != want {
 			t.Fatalf("make %d: %d XP in all (%+v), want %d", i+1, got, s, want)
 		}
+	}
+}
+
+// A craft at its character level's cap makes its item, gives no XP and says at
+// what level it gains again; a level later it gains, a rank costing the
+// server's 500 and not 100.
+func TestCraftAtTheCharactersCap(t *testing.T) {
+	f := newCraftFixture(t)
+	f.standard(4)
+	f.learn(testRecipe)
+	f.view.Level, f.view.LevelCaps = 5, []int{1, 6, 11}
+	f.view.RankXP = [database.CraftSkills]int{5, 5, 5, 17}
+	if err := f.db.SetCharCraftSkill(f.sid, 1, database.CraftSkill{Level: 1, Rank: 9, Row: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.dice = []float64{0.1}
+	got := f.create(testRecipe)
+	if s := f.skill(1); s.Level != 1 || s.Rank != 9 || s.XP != 0 {
+		t.Fatalf("at the cap: %+v, want level 1 rank 9 and no XP", s)
+	}
+	last := got[len(got)-1]
+	if opOf(last) != protocol.OpcodeClientMessage || !strings.Contains(wideText(last[2:]), "until you are level 6") {
+		t.Fatalf("the cap's line: op %v %q", opOf(last), wideText(last[2:]))
+	}
+	f.view.Level = 6
+	f.clock = f.clock.Add(craftCooldown)
+	f.dice = []float64{0.1}
+	f.create(testRecipe)
+	if s := f.skill(1); s.Level != 1 || s.Rank != 9 || s.XP != 40 {
+		t.Fatalf("a level later: %+v, want level 1 rank 9 and 40 XP of 500", s)
 	}
 }

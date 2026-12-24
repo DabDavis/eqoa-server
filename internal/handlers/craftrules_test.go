@@ -31,7 +31,7 @@ func TestCraftXPRollsRanksAndLevels(t *testing.T) {
 	}
 	for _, c := range cases {
 		s := c.from
-		got := s.addXP(c.gain)
+		got := s.addXP(c.gain, craftXPPerRank, database.CraftLevelMax)
 		if s.level != c.level || s.rank != c.rank || s.xp != c.xp || got != c.ok {
 			t.Errorf("%s: level %d rank %d xp %d, took %d; want level %d rank %d xp %d, took %d",
 				c.name, s.level, s.rank, s.xp, got, c.level, c.rank, c.xp, c.ok)
@@ -40,8 +40,8 @@ func TestCraftXPRollsRanksAndLevels(t *testing.T) {
 	// the control: a rank is 100 x the LEVEL, so the same 150 at level 1 is a
 	// rank and 50 over, at level 2 no rank at all
 	a, b := craftSkill{level: 1}, craftSkill{level: 2}
-	a.addXP(150)
-	b.addXP(150)
+	a.addXP(150, craftXPPerRank, database.CraftLevelMax)
+	b.addXP(150, craftXPPerRank, database.CraftLevelMax)
 	if a.rank != 1 || a.xp != 50 || b.rank != 0 || b.xp != 150 {
 		t.Fatalf("150 XP: level 1 to rank %d xp %d, level 2 to rank %d xp %d", a.rank, a.xp, b.rank, b.xp)
 	}
@@ -176,5 +176,54 @@ func TestCraftSkillDefaults(t *testing.T) {
 	rows[1] = database.CraftSkill{Level: 40, Rank: -2, XP: -5, Row: true}
 	if s := craftSkillOf(rows, 1); s.level != 10 || s.rank != 0 || s.xp != 0 {
 		t.Errorf("a row out of the scale: %+v", s)
+	}
+}
+
+// A slower server (world.craft_rank_xp): a rank costs that many times 100 x the
+// level. Its level caps (world.craft_level_caps): XP stops at the last rank of
+// the highest level the character's level allows, and goes on as that rises; a
+// skill above it takes none.
+func TestCraftSlowerRanksAndLevelCaps(t *testing.T) {
+	rates := [database.CraftSkills]int{5, 5, 5, 17}
+	for skill, want := range []int{500, 500, 500, 1700, 100, 100} {
+		if got := craftRankCost(rates, skill); got != want {
+			t.Errorf("skill %d: a rank costs %d, want %d", skill, got, want)
+		}
+	}
+	caps := []int{1, 6, 11, 16, 21, 26, 31, 38, 41, 46}
+	for level, want := range map[int]int{1: 1, 5: 1, 6: 2, 10: 2, 31: 7, 37: 7, 38: 8, 41: 9, 46: 10, 60: 10} {
+		if got := craftTop(caps, level); got != want {
+			t.Errorf("character level %d: craft level %d allowed, want %d", level, got, want)
+		}
+	}
+	if got := craftTop(nil, 1); got != database.CraftLevelMax {
+		t.Errorf("without caps: %d, want %d", got, database.CraftLevelMax)
+	}
+	s := craftSkill{level: 1}
+	if got := s.addXP(25, 500, 10); got != 25 || s.rank != 0 || s.xp != 25 {
+		t.Errorf("25 XP at 500 a rank: took %d, %+v", got, s)
+	}
+	s = craftSkill{level: 2, rank: 8}
+	if got := s.addXP(100000, 500, 2); got != 100000 || s != (craftSkill{level: 2, rank: 9}) {
+		t.Errorf("a gain past the cap: took %d, %+v, want level 2 rank 9", got, s)
+	}
+	if got := s.addXP(40, 500, 2); got != 0 || s != (craftSkill{level: 2, rank: 9}) {
+		t.Errorf("at the cap: took %d, %+v", got, s)
+	}
+	if got := craftGainsAt(caps, s); got != 11 {
+		t.Errorf("level 2 rank 9 gains again at character level %d, want 11", got)
+	}
+	if got := s.addXP(1000, 500, 3); got != 1000 || s != (craftSkill{level: 3}) {
+		t.Errorf("the cap raised: took %d, %+v, want level 3 rank 0", got, s)
+	}
+	s = craftSkill{level: 8, rank: 3}
+	if got := s.addXP(40, 500, 2); got != 0 || s != (craftSkill{level: 8, rank: 3}) {
+		t.Errorf("above the cap: took %d, %+v", got, s)
+	}
+	if got := craftGainsAt(caps, s); got != 38 {
+		t.Errorf("level 8 gains again at %d, want 38", got)
+	}
+	if got := craftGainsAt(caps, craftSkill{level: 10, rank: 9}); got != 0 {
+		t.Errorf("the top never gains, got %d", got)
 	}
 }

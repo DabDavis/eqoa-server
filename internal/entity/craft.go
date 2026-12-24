@@ -1,6 +1,11 @@
 package entity
 
-import "github.com/eqoa/server/internal/session"
+import (
+	"slices"
+
+	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/session"
+)
 
 // CraftView is a player as the tradeskills see it (handlers/craft.go): who it
 // is, and the seven stats a craft's roll reads, as the stat channel carries
@@ -21,6 +26,11 @@ type CraftView struct {
 	// FirstMakeXP is how many times a make's XP the first make of a recipe pays
 	// (world.craft_first_make_xp); 0 is unset, the handlers' own ten.
 	FirstMakeXP int
+	// RankXP is, by skill, how many times 100 x level XP a rank costs (world.craft_rank_xp; 0:
+	// once), LevelCaps the character level each craft level needs (world.craft_level_caps;
+	// none: any).
+	RankXP    [database.CraftSkills]int
+	LevelCaps []int
 }
 
 // SetCraftFirstMakeXP is how many times a make's XP the first make of a recipe
@@ -28,6 +38,15 @@ type CraftView struct {
 func (w *World) SetCraftFirstMakeXP(times int) {
 	w.mu.Lock()
 	w.craftFirstMakeXP = max(0, times)
+	w.mu.Unlock()
+}
+
+// SetCraftPace is how many times 100 x level XP a rank of each tradeskill
+// costs (world.craft_rank_xp; 0: once) and the character level each craft level
+// needs (world.craft_level_caps; nil: any).
+func (w *World) SetCraftPace(rankXP [database.CraftSkills]int, levelCaps []int) {
+	w.mu.Lock()
+	w.craftRankXP, w.craftCaps = rankXP, slices.Clone(levelCaps)
 	w.mu.Unlock()
 }
 
@@ -44,7 +63,7 @@ func (w *World) CraftView(sess *session.Session) (CraftView, bool) {
 		return CraftView{}, false
 	}
 	v := CraftView{Name: p.Name, CharServerID: p.CharServerID, Level: p.Level, Dead: p.IsDead(),
-		FirstMakeXP: w.craftFirstMakeXP}
+		FirstMakeXP: w.craftFirstMakeXP, RankXP: w.craftRankXP, LevelCaps: w.craftCaps}
 	boon := 100 // the towns' boon left out (world.boon_tradeskills)
 	if !w.boonNoCrafts {
 		boon = w.boonPctLocked(p)

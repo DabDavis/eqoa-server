@@ -824,8 +824,10 @@ func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, bonus bool, out *cr
 	}
 	taken := h.takeCraft(c.char(), c.l, a.held, a.all, out)
 	given := h.giveCraft(c.char(), c.l, a.product, rec.Yield, out, readsCapes(c.sess))
-	beforeLevel, beforeRank, wasCapped := a.skill.level, a.skill.rank, a.skill.capped()
-	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, craftFirstMakeTimes(bonus, c.view.FirstMakeXP)), c.view.XPPct))
+	top := craftTop(c.view.LevelCaps, c.view.Level)
+	beforeLevel, beforeRank, wasCapped := a.skill.level, a.skill.rank, a.skill.atTop(top)
+	gain := a.skill.addXP(craftBoonXP(craftGain(rec.XP, rec.Level, a.skill.level, craftFirstMakeTimes(bonus, c.view.FirstMakeXP)), c.view.XPPct),
+		craftRankCost(c.view.RankXP, rec.Skill), top)
 	var err error
 	if bonus {
 		err = h.db.SetCharCraftDiscovery(c.char(), rec.Skill, a.skill.row(), rec.ID)
@@ -838,6 +840,11 @@ func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, bonus bool, out *cr
 	// petition 5073: say when a recipe is too easy to teach
 	// anything, and when the skill rises a rank or a level
 	switch {
+	case wasCapped && rec.XP > 0:
+		if at := craftGainsAt(c.view.LevelCaps, a.skill); at > 0 {
+			out.add(protocol.OpcodeClientMessage, clientMessagePayload(fmt.Sprintf(
+				"Your %s can't rise further until you are level %d.", craftSkillName(rec.Skill), at)))
+		}
 	case gain == 0 && !wasCapped && rec.XP > 0 && beforeLevel-rec.Level > 1:
 		out.add(protocol.OpcodeClientMessage, clientMessagePayload(fmt.Sprintf(
 			"That recipe is too easy for your %s (level %d) to teach you anything: recipes of level %d give full XP, level %d half.",
@@ -1238,7 +1245,7 @@ func (h *CraftHandler) Skills(sess *session.Session) ([]string, error) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("%d %s: level %d, rank %d, %d of %d XP", i, craftSkillName(i), s.level, s.rank,
-			s.xp, craftXPPerRank*s.level))
+			s.xp, craftRankCost(v.RankXP, i)*s.level))
 	}
 	return out, nil
 }

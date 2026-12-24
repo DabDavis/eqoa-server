@@ -3036,9 +3036,10 @@ var catalog = map[string]tableNote{
 	},
 	"charcraftskills": {
 		Label: "Character tradeskills", Group: "Players", Sort: "charid",
-		Help: "A character's tradeskill: level 1-10, rank 0-9 and the XP into the rank (100 x the level makes a rank, ten " +
-			"ranks the next level; level 10 rank 9 is the top). With no row: Weapon, Armor, Tailoring and Jewel Crafting " +
-			"at level 1 rank 0, Carpentry and Alchemy not live (sent as Sandstorm sends them, 99 and 99, and refusing " +
+		Help: "A character's tradeskill: level 1-10, rank 0-9 and the XP into the rank (100 x the level makes a rank, times " +
+			"world.craft_rank_xp for the skill; ten ranks the next level; level 10 rank 9 is the top, and world.craft_level_caps " +
+			"may cap a character lower). With no row: Weapon, Armor, Tailoring and Jewel Crafting " +
+			"at level 1 rank 0, Carpentry and Alchemy not live (sent as 99 and 99, and refusing " +
 			"every craft) until a row gives them.",
 		Live: "At once: a character in the world is sent its six skills (its Recipe Book's title); else at its next login.",
 		Cols: map[string]colNote{
@@ -3046,7 +3047,7 @@ var catalog = map[string]tableNote{
 			"skill":  {Label: "Skill", Enum: "craftskill"},
 			"level":  {Label: "Level", Help: "1-10"},
 			"rank":   {Label: "Rank", Help: "0-9"},
-			"xp":     {Label: "XP into the rank", Help: "100 x the level makes the next rank"},
+			"xp":     {Label: "XP into the rank", Help: "100 x the level (x world.craft_rank_xp) makes the next rank"},
 		},
 	},
 	"charrecipes": {

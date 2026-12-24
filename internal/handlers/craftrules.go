@@ -133,27 +133,69 @@ func (s craftSkill) points() int {
 
 // capped is whether the skill is at the top, where XP stops.
 func (s craftSkill) capped() bool {
-	return s.level >= database.CraftLevelMax && s.rank >= craftRankMax
+	return s.atTop(database.CraftLevelMax)
 }
 
-// addXP gives the skill n XP: 100 × its level make a rank, the tenth rank
-// the next level at rank 0, and the top keeps none. It returns the XP the
-// skill took: n, or 0 at the top.
-func (s *craftSkill) addXP(n int) int {
-	if n <= 0 || s.capped() {
+// atTop is whether the skill takes no XP with top its highest level: above it,
+// or at its last rank.
+func (s craftSkill) atTop(top int) bool {
+	return s.level > top || s.level >= top && s.rank >= craftRankMax
+}
+
+// craftRankCost is the XP a rank of the skill costs a level of it: 100, times the
+// server's for the skill (world.craft_rank_xp).
+func craftRankCost(rankXP [database.CraftSkills]int, skill int) int {
+	if skill >= 0 && skill < len(rankXP) && rankXP[skill] > 1 {
+		return craftXPPerRank * rankXP[skill]
+	}
+	return craftXPPerRank
+}
+
+// craftTop is the highest craft level a character of the level may reach
+// (world.craft_level_caps: the character level each craft level needs).
+func craftTop(caps []int, level int) int {
+	if len(caps) == 0 {
+		return database.CraftLevelMax
+	}
+	top := database.CraftLevelMin
+	for i, need := range caps {
+		if level >= need {
+			top = max(top, i+1)
+		}
+	}
+	return min(top, database.CraftLevelMax)
+}
+
+// craftGainsAt is the character level at which a skill at its cap gains again, 0
+// if never (the absolute top, or no caps).
+func craftGainsAt(caps []int, s craftSkill) int {
+	for i, need := range caps {
+		if i < database.CraftLevelMax && !s.atTop(i+1) {
+			return need
+		}
+	}
+	return 0
+}
+
+// addXP gives the skill n XP: rankCost × its level make a rank (rankCost 100, or
+// more on a slower server), the tenth rank the next level at rank 0, and at the
+// last rank of its highest level (top) it keeps none. It returns the XP the
+// skill took.
+func (s *craftSkill) addXP(n, rankCost, top int) int {
+	if n <= 0 || s.atTop(top) {
 		return 0
 	}
 	s.xp += n
-	for !s.capped() && s.xp >= craftXPPerRank*s.level {
-		s.xp -= craftXPPerRank * s.level
+	for !s.atTop(top) && s.xp >= rankCost*s.level {
+		s.xp -= rankCost * s.level
 		s.rank++
 		if s.rank >= craftRanks {
 			s.level++
 			s.rank = 0
 		}
 	}
-	if s.capped() {
-		s.level, s.rank, s.xp = database.CraftLevelMax, craftRankMax, 0
+	if s.atTop(top) {
+		s.level, s.rank, s.xp = top, craftRankMax, 0
 	}
 	return n
 }

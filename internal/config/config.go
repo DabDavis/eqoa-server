@@ -579,6 +579,13 @@ type WorldConfig struct {
 	// CraftFirstMakeXP is how many times a make's XP the first make of a recipe
 	// pays (unset or 0: 10; 1: no bonus). Later makes of it are not changed.
 	CraftFirstMakeXP int `yaml:"craft_first_make_xp"`
+	// CraftRankXP slows a tradeskill: a rank of it costs this many times 100 × its level XP
+	// (0 or 1: as ever). CraftLevelCaps is the character level each craft level needs, craft
+	// level 1's first (empty: any); at the highest its level allows, a craft gains nothing.
+	// Slagbreath (jibrish, work board 3715, after a 2010 player's tradeskill page): weapon,
+	// armor and tailoring 5, jewel 17; 1, 6, 11, 16, 21, 26, 31, 38, 41, 46.
+	CraftRankXP    CraftRankXPConfig `yaml:"craft_rank_xp"`
+	CraftLevelCaps []int             `yaml:"craft_level_caps"`
 
 	// What else the towns' signs give (handlers/signs.go; the server owner,
 	// 2026-12-22, of Vanilla: "boon signs should only give a 0% xp rez once an
@@ -1189,6 +1196,21 @@ type WorldConfig struct {
 
 // DungeonsConfig is world.dungeons: the switch, the world's slot, how long an instance no one stands in stays
 // open (unset: 30m) and how many may be open at once (unset: 30).
+// CraftRankXPConfig is world.craft_rank_xp: a rank's XP, times 100 × level, by tradeskill.
+type CraftRankXPConfig struct {
+	Weapon    int `yaml:"weapon"`
+	Armor     int `yaml:"armor"`
+	Tailoring int `yaml:"tailoring"`
+	Jewel     int `yaml:"jewel"`
+	Carpentry int `yaml:"carpentry"`
+	Alchemy   int `yaml:"alchemy"`
+}
+
+// BySkill is the six in the crafts' order (charcraftskills.skill).
+func (c CraftRankXPConfig) BySkill() [6]int {
+	return [6]int{c.Weapon, c.Armor, c.Tailoring, c.Jewel, c.Carpentry, c.Alchemy}
+}
+
 type DungeonsConfig struct {
 	Enabled      bool          `yaml:"enabled"`
 	HeroicMarks  bool          `yaml:"heroic_marks"`

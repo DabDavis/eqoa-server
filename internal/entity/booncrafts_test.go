@@ -1,9 +1,12 @@
 package entity
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eqoa/server/internal/database"
 )
 
 // A server's first make of a recipe (world.craft_first_make_xp) reaches the
@@ -15,6 +18,28 @@ func TestCraftFirstMakeXPInTheView(t *testing.T) {
 		if v, ok := k.w.CraftView(k.sess[0]); !ok || v.FirstMakeXP != c.want {
 			t.Fatalf("set %d: %d (%v), want %d", c.set, v.FirstMakeXP, ok, c.want)
 		}
+	}
+}
+
+// The server's crafting pace (world.craft_rank_xp, craft_level_caps) reaches
+// the tradeskills' view, its own copy of the caps.
+func TestCraftPaceInTheView(t *testing.T) {
+	k := newKillWorld(t, 30)
+	view := func() CraftView {
+		v, ok := k.w.CraftView(k.sess[0])
+		if !ok {
+			t.Fatal("no view")
+		}
+		return v
+	}
+	if v := view(); v.RankXP != [database.CraftSkills]int{} || v.LevelCaps != nil {
+		t.Fatalf("unset, the view carries %v %v", v.RankXP, v.LevelCaps)
+	}
+	caps := []int{1, 6, 11}
+	k.w.SetCraftPace([database.CraftSkills]int{5, 5, 5, 17}, caps)
+	caps[2] = 99
+	if v := view(); v.RankXP[3] != 17 || !slices.Equal(v.LevelCaps, []int{1, 6, 11}) {
+		t.Fatalf("set, the view carries %v %v", v.RankXP, v.LevelCaps)
 	}
 }
 

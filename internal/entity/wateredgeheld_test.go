@@ -210,7 +210,7 @@ func TestAMercOnTheLandCannotHitACreatureInTheWater(t *testing.T) {
 }
 
 // A pet on the land and a creature in the sea: the pet's hits are lost, and the
-// creature's on the pet. The control: on the same side, both land.
+// creature's on the pet. (A creature of the land's hit does land: TestACreatureOnTheBankHitsWhatIsInTheWater.) The control: on the same side, both land.
 func TestAPetAndACreatureAcrossTheWatersEdgeCannotHitEachOther(t *testing.T) {
 	r := newTagRig(t)
 	r.w.SetEnv(eastSea{})
@@ -218,6 +218,7 @@ func TestAPetAndACreatureAcrossTheWatersEdgeCannotHitEachOther(t *testing.T) {
 	defer r.w.mu.Unlock()
 	r.pet.X, r.pet.Y, r.pet.Z = 1000, 0, 1000
 	r.npc.X, r.npc.Y, r.npc.Z, r.npc.World = 1010, 0, 1000, r.pet.World
+	r.npc.SpawnX, r.npc.SpawnY, r.npc.SpawnZ = 1010, 0, 1000 // a creature of the water
 	r.npc.HP, r.npc.MaxHP = 900000, 900000
 	r.pet.HP, r.pet.MaxHP = 5000, 5000
 	if !r.w.npcsApartLocked(r.pet, r.npc) {

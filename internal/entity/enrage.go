@@ -162,7 +162,7 @@ func (w *World) secondFoeLocked(npc *NPC, main EntityID) (id EntityID, x, y, z f
 			continue
 		}
 		if p := w.Players[other]; p != nil {
-			if p.IsDead() || p.respawnPending() || !w.npcSharesLocked(npc, p) || w.apartLocked(p, npc) {
+			if p.IsDead() || p.respawnPending() || !w.npcSharesLocked(npc, p) || w.npcHitApartLocked(npc, p.World, p.X, p.Y, p.Z) {
 				continue
 			}
 			id, top, x, y, z = other, th, p.X, p.Y, p.Z

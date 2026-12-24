@@ -36,8 +36,9 @@ import (
 // gives up there (a creature of the water gives up at the edge after
 // chaseHeld and goes home whole: wholeAgainLocked), so only its jumps heal it;
 // and it takes up on sight no one across the edge from it (aggro.go), as a
-// creature of the water takes up no one on the land. No hit passes the edge
-// (apartLocked), so its players must come to its side to fight it. Its leash
+// creature of the water takes up no one on the land. No hit of a player's passes
+// the edge (apartLocked), so its players must come to its side to fight it; from
+// the land it hits one in the water within its reach (npcHitApartLocked). Its leash
 // and an enemy far off end its fight as any creature's. Without the water
 // files none of the side applies.
 //
@@ -204,8 +205,8 @@ func (w *World) portStepKeepsLocked(npc *NPC, wet bool, x, z float32) bool {
 
 // portEdgeLocked is a creature with a port held at the water's edge in its
 // chase of an enemy at (x, y, z), d off, wet its side the water's: standing,
-// turned to it. An enemy on its side within its reach it fights; one across
-// the edge it waits for, its hate kept, and never gives up on (the file's
+// turned to it. An enemy within its reach it fights, but from the water one dry on
+// the land; any other it waits for, its hate kept, and never gives up on (the file's
 // doc). Must be called with the lock held.
 func (w *World) portEdgeLocked(npc *NPC, wet bool, x, y, z, d, reach float32) (inReach, giveUp bool) {
 	if npc.moving() {
@@ -214,7 +215,7 @@ func (w *World) portEdgeLocked(npc *NPC, wet bool, x, y, z, d, reach float32) (i
 	if wet {
 		return d <= reach && w.wetAtLocked(npc.World, x, y, z), false
 	}
-	return d <= reach && !w.edgeInLocked(npc.World, x, y, z), false
+	return d <= reach, false // one in the water beside the bank too (npcHitApartLocked)
 }
 
 // BindOutcome is what a bind (BindNPC) did.

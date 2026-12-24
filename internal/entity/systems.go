@@ -378,7 +378,7 @@ func (w *World) npcMeleeOnPlayerLocked(npc *NPC, player *Player, pct int, ramp b
 	if player.IsDead() {
 		return
 	}
-	if w.apartLocked(player, npc) {
+	if w.npcHitApartLocked(npc, player.World, player.X, player.Y, player.Z) {
 		return // across the water's edge (water.go)
 	}
 

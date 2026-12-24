@@ -74,7 +74,7 @@ func inFightLocked(npc *NPC, p *Player) bool {
 // damage over time (setHPReachLocked), an area rampage (areaRampageLocked) and
 // a swarm (swarmReachLocked), each by this one rule. p is taken when it is
 // there (presentLocked), where npc is (npcSharesLocked, the water's edge:
-// apartLocked) and seen by it (an invisible player only by one that sees
+// npcHitApartLocked) and seen by it (an invisible player only by one that sees
 // invisibility, seesInvisLocked), and, in a player's safe mode (/testinvis) or
 // a GM's Safe Mode (#aggro off, aggro.go), only while it is part of npc's
 // fight (inFightLocked: on its hate list, a hit of either's put it there, or
@@ -84,7 +84,7 @@ func inFightLocked(npc *NPC, p *Player) bool {
 // creatures from setting on it on sight (aggroSystem, healAggroLocked). Must
 // be called with the lock held.
 func (w *World) areaTakesPlayerLocked(npc *NPC, p *Player) bool {
-	if p == nil || !w.presentLocked(p) || !w.npcSharesLocked(npc, p) || w.apartLocked(p, npc) {
+	if p == nil || !w.presentLocked(p) || !w.npcSharesLocked(npc, p) || w.npcHitApartLocked(npc, p.World, p.X, p.Y, p.Z) {
 		return false
 	}
 	if p.Invisible() && !w.seesInvisLocked(npc, p) {

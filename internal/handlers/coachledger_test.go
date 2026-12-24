@@ -88,7 +88,7 @@ func offered(p *entity.Player) []string {
 	var out []string
 	for _, d := range p.PendingCoachDests {
 		switch {
-		case d.Ledgers || d.Name == coachGroupBack:
+		case d.Ledgers || d.SignLedger || d.Name == coachGroupBack:
 		case d.Submenu != nil: // a group's towns (coachgroups.go)
 			for _, g := range d.Submenu {
 				if g.Submenu == nil {
@@ -109,6 +109,10 @@ func offersEvery(p *entity.Player) bool {
 	return n > 0 && p.PendingCoachDests[n-1].Ledgers
 }
 
+// ronksMenu is Ronks's menu of those towns: the entry to sign his ledger
+// after them.
+func ronksMenu(towns ...string) []string { return append(ronksLabels(towns...), signMyLedger) }
+
 // A coachman's menu offers the towns his coach runs to whose ledgers the
 // player has signed, and nothing else: Rivervale and Qeynos signed but never on Freeport's coach
 // are not offered, nor Neriak, Bobble-by-Water and Muniel's Tea Garden, on it
@@ -120,14 +124,14 @@ func TestACoachRunsOnlyToSignedNeighbours(t *testing.T) {
 	book[44] = map[string]bool{"Freeport": true, "Highpass Hold": true, "Rivervale": true, "Qeynos": true}
 
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
 		t.Fatalf("Ronks offered %q; want Highpass Hold alone (Rivervale and Qeynos are signed but his "+
 			"coach never ran there; Neriak, Bobble-by-Water and Muniel's Tea Garden it ran to are not signed)", got)
 	}
 
 	book[44]["Neriak"] = true
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold", "Neriak")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold", "Neriak")) {
 		t.Fatalf("with Neriak signed Ronks offered %q, want Highpass Hold and Neriak", got)
 	}
 	tw.pick(ronks, 1)
@@ -181,7 +185,7 @@ func TestTalkingToACoachmanSignsHisLedger(t *testing.T) {
 	if !book[44]["Highpass Hold"] {
 		t.Errorf("Quicksteed did not sign Highpass Hold: %v", book[44])
 	}
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport"}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
 		t.Errorf("Quicksteed offered %q, want Freeport (signed at Ronks's) alone", got)
 	}
 }
@@ -291,12 +295,12 @@ func everyAsked(t *testing.T, msgs []string, coachman string) uint32 {
 // questAnswerChars, the question at most questAskChars, which carries the
 // warning; what he says it does and his word when it is done, one box each.
 func TestTheEveryLedgerWordsFit(t *testing.T) {
-	for _, o := range []string{everyLedgerOption, everyLedgerYes, everyLedgerNo} {
+	for _, o := range []string{everyLedgerOption, everyLedgerYes, everyLedgerNo, signMyLedger, coachWordsByName["Coachwoman Dainei"].Sign} {
 		if n := utf8.RuneCountInString(o); n > questAnswerChars {
 			t.Errorf("%q is %d characters, more than an answer's %d", o, n, questAnswerChars)
 		}
 	}
-	for _, q := range []string{everyLedgerAsk, everyLedgerAlone} {
+	for _, q := range []string{everyLedgerAsk, everyLedgerAlone, ledgerOnlyAsk} {
 		if n := utf8.RuneCountInString(q); n > questAskChars {
 			t.Errorf("%q is %d characters, more than a question's %d", q, n, questAskChars)
 		}
@@ -324,10 +328,10 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	book[44] = map[string]bool{"Highpass Hold": true}
 
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels("Highpass Hold"), everyLedgerOption)) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksMenu("Highpass Hold"), everyLedgerOption)) {
 		t.Fatalf("Ronks offered %q, want Highpass Hold and his offer last", got)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	box := everyAsked(t, questMsgs(tw.s), "Coachman Ronks")
 	if len(tw.p.PendingCoachDests) != 0 {
 		t.Errorf("the question left %v to pick from", tw.p.PendingCoachDests)
@@ -345,10 +349,10 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	}
 
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels("Highpass Hold"), everyLedgerOption)) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksMenu("Highpass Hold"), everyLedgerOption)) {
 		t.Fatalf("after No Ronks offered %q, want Highpass Hold and his offer again", got)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	box = everyAsked(t, questMsgs(tw.s), "Coachman Ronks")
 	tw.pick(box, 0) // Yes
 	towns := entity.CoachTownNames()
@@ -362,7 +366,7 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	}
 	msgs := questMsgs(tw.s)
 	want := []string{"box:Coachman Ronks: " + everyLedgerDone,
-		"ask#0:" + coachWordsByName["Coachman Ronks"].Greet + "|" + strings.Join(ronksLabels("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak"), "|")} // his words (board 659)
+		"ask#0:" + coachWordsByName["Coachman Ronks"].Greet + "|" + strings.Join(ronksMenu("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak"), "|")} // his words (board 659)
 	if !slices.Equal(msgs, want) {
 		t.Fatalf("Yes answered %q, want %q", msgs, want)
 	}
@@ -385,10 +389,10 @@ func TestACoachmanOffersEveryLedgerWhenNoneHeRunsToIsSigned(t *testing.T) {
 	msgs := questMsgs(tw.s)
 	if len(msgs) != 3 || msgs[0] != "chat:Coachman Ronks: "+ledgerSigned ||
 		!strings.HasPrefix(msgs[1], "box:Coachman Ronks: My horses run to ") ||
-		msgs[2] != "ask#0:"+everyLedgerAlone+"|"+everyLedgerOption {
-		t.Fatalf("Ronks answered %q, want his ledger signed, why he offers no town, then his offer alone", msgs)
+		msgs[2] != "ask#0:"+everyLedgerAlone+"|"+signMyLedger+"|"+everyLedgerOption {
+		t.Fatalf("Ronks answered %q, want his ledger signed, why he offers no town, then his offer", msgs)
 	}
-	tw.pick(ronks, 0)
+	tw.pick(ronks, 1)
 	box := everyAsked(t, questMsgs(tw.s), "Coachman Ronks")
 	tw.pick(box, 255)
 	if len(book[44]) != 1 {
@@ -413,7 +417,7 @@ func TestNoEveryLedgerOfferWhereItGrantsNothing(t *testing.T) {
 		book[44][town] = true
 	}
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak")) {
 		t.Errorf("with every ledger signed Ronks offered %q, want his neighbours alone", got)
 	}
 
@@ -468,7 +472,7 @@ func TestEveryLedgerAtOnceIsKeptAsItsOwnSource(t *testing.T) {
 
 	tw.talk(ronks)
 	questMsgs(tw.s)
-	tw.pick(ronks, 0)
+	tw.pick(ronks, 1)
 	tw.pick(everyAsked(t, questMsgs(tw.s), "Coachman Ronks"), 0)
 	rows := map[string]string{}
 	r, err := db.Query(`SELECT town, source FROM charcoaches WHERE serverid = 44`)
@@ -552,11 +556,12 @@ func TestEachLedgerIsSignedAtItsOwnCoachman(t *testing.T) {
 		t.Fatalf("after Ronks the book holds %v, want %v", book[44], want)
 	}
 	msgs := questMsgs(tw.s)
-	if len(msgs) != 2 || msgs[0] != "chat:Coachman Ronks: "+ledgerSigned || !strings.HasPrefix(msgs[1], "box:Coachman Ronks: My horses run to ") {
-		t.Fatalf("Ronks answered %q, want his ledger signed and why he offers no town, no offer to sign every ledger", msgs)
+	if len(msgs) != 3 || msgs[0] != "chat:Coachman Ronks: "+ledgerSigned || !strings.HasPrefix(msgs[1], "box:Coachman Ronks: My horses run to ") ||
+		msgs[2] != "ask#0:"+coachWordsByName["Coachman Ronks"].Greet+"|"+signMyLedger {
+		t.Fatalf("Ronks answered %q, want his ledger signed, why he offers no town, then the entry to sign it alone", msgs)
 	}
-	if offersEvery(tw.p) || len(tw.p.PendingCoachDests) != 0 {
-		t.Errorf("Ronks's menu holds %v, want nothing", tw.p.PendingCoachDests)
+	if offersEvery(tw.p) || len(offered(tw.p)) != 0 {
+		t.Errorf("Ronks's menu holds %v, want no town and no offer to sign every ledger", tw.p.PendingCoachDests)
 	}
 
 	quick := tw.add(2, tw.w.NPCs[415])
@@ -565,7 +570,7 @@ func TestEachLedgerIsSignedAtItsOwnCoachman(t *testing.T) {
 	if want := map[string]bool{"Freeport": true, "Highpass Hold": true}; !maps.Equal(book[44], want) {
 		t.Fatalf("after Quicksteed the book holds %v, want %v", book[44], want)
 	}
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport"}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
 		t.Errorf("Quicksteed offered %q, want Freeport alone", got)
 	}
 
@@ -577,7 +582,7 @@ func TestEachLedgerIsSignedAtItsOwnCoachman(t *testing.T) {
 	tw.p.CharServerID = 45
 	tw.w.UpdatePosition(tw.p.ServerID, 25274, 54, 15716, 0)
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Bobble-by-Water", "Highpass Hold", "Muniel's Tea Garden", "Neriak")) {
 		t.Errorf("with every ledger signed before, Ronks offered %q, want his four neighbours", got)
 	}
 	if len(book[45]) != len(entity.CoachTownNames()) {
@@ -594,7 +599,7 @@ func TestTheEveryLedgerOfferSignsNothingOnceOff(t *testing.T) {
 	tw, ronks, book := coachWorld(t)
 	tw.talk(ronks)
 	questMsgs(tw.s)
-	tw.pick(ronks, 0)
+	tw.pick(ronks, 1)
 	box := everyAsked(t, questMsgs(tw.s), "Coachman Ronks")
 
 	SetCoachSignAll(false)
@@ -609,7 +614,7 @@ func TestTheEveryLedgerOfferSignsNothingOnceOff(t *testing.T) {
 	SetCoachSignAll(true)
 	tw.talk(ronks)
 	questMsgs(tw.s)
-	tw.pick(ronks, 0)
+	tw.pick(ronks, 1)
 	tw.pick(everyAsked(t, questMsgs(tw.s), "Coachman Ronks"), 0)
 	if len(book[44]) != len(entity.CoachTownNames()) {
 		t.Errorf("the control: Yes with the offer on signed %d of %d", len(book[44]), len(entity.CoachTownNames()))
@@ -646,7 +651,7 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 	} {
 		tw.p.X, tw.p.Y, tw.p.Z, tw.p.World = homeX, 54, homeZ, 0
 		tw.talk(ronks)
-		if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold", "Neriak")) {
+		if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold", "Neriak")) {
 			t.Fatalf("%s: Ronks offered %q", away.name, got)
 		}
 		tw.pick(ronks, 255) // the box closed: the list stays
@@ -677,5 +682,60 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 		if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
 			t.Errorf("%v back: the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach", step, x, z, world, moved)
 		}
+	}
+}
+
+// Every coachman's menu has "I just need to sign your ledger." (work board
+// 3683): picked, he says the name is in it and moves nobody; a filmed
+// coachman in their own words. With no town it is the menu, asked as such;
+// without a ledger store there is none.
+func TestTheEntryThatSignsAnswers(t *testing.T) {
+	tw, ronks, book := coachWorld(t)
+	book[44] = map[string]bool{"Highpass Hold": true}
+	tw.talk(ronks)
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+		t.Fatalf("Ronks offered %q", got)
+	}
+	delete(book[44], "Freeport") // the talk's signature gone: the entry signs it again
+	tw.pick(ronks, 1)
+	if got := dialogueBoxes(tw.s); !slices.Equal(got, []string{"Coachman Ronks: " + ledgerHeld}) {
+		t.Errorf("the entry picked answered %q", got)
+	}
+	if !book[44]["Freeport"] {
+		t.Errorf("the entry did not sign: %v", book[44])
+	}
+	if _, _, _, moved := teleported(tw.s); moved || len(tw.p.PendingCoachDests) != 0 {
+		t.Error("the entry moved the player or left its list")
+	}
+
+	dudley := tw.add(2, &entity.NPC{ServerID: 9002, Name: "Coachman Dudley", SpawnX: 100, SpawnY: 54, SpawnZ: 100})
+	if _, named := entity.CoachTown(tw.w.NPCs[9002]); !named {
+		t.Fatal("the control: Dudley's town is on no network")
+	}
+	tw.w.UpdatePosition(tw.p.ServerID, 100, 54, 103, 0)
+	tw.talk(dudley)
+	menu := optionBox(t, tw.s)
+	if len(menu) == 0 || menu[len(menu)-1] != signMyLedger {
+		t.Fatalf("Dudley offered %q, want the entry last", menu)
+	}
+	tw.pick(dudley, byte(len(menu)-1))
+	if got := dialogueBoxes(tw.s); !slices.Equal(got, []string{"Coachman Dudley: " + coachWordsByName["Coachman Dudley"].Signed}) {
+		t.Errorf("Dudley answered %q, want their own words", got)
+	}
+
+	huff := tw.add(3, tw.w.NPCs[977]) // Rivervale, with no town signed
+	tw.w.UpdatePosition(tw.p.ServerID, 18335, 54, 11355, 0)
+	delete(book[44], "Freeport")
+	delete(book[44], "Highpass Hold")
+	tw.talk(huff)
+	if msgs := questMsgs(tw.s); len(msgs) == 0 || msgs[len(msgs)-1] != "ask#0:"+coachWordsByName["Coachman Huff"].Greet+"|"+signMyLedger {
+		t.Errorf("Huff with no town answered %q", msgs)
+	}
+
+	tw.h.ledger = nil
+	tw.w.UpdatePosition(tw.p.ServerID, 25274, 54, 15716, 0)
+	tw.talk(ronks)
+	if got := optionBox(t, tw.s); slices.Contains(got, signMyLedger) {
+		t.Errorf("with no ledger store Ronks offered %q", got)
 	}
 }

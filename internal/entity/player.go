@@ -699,6 +699,11 @@ type CoachDest struct {
 	// coachledger.go), which asks Yes or No when picked.
 	Ledgers bool
 
+	// SignLedger marks an entry of a coachman's menu that is no trip: "I just
+	// need to sign your ledger.", which says the name is in it (handlers/
+	// coachledger.go).
+	SignLedger bool
+
 	// Submenu marks an entry of a coachman's menu that is no trip but a
 	// menu of its own, opened when picked: Freeport's "Homelands" entry,
 	// the races' homes (handlers/coachgroups.go).

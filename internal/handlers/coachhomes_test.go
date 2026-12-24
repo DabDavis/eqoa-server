@@ -98,7 +98,7 @@ func TestAHomesCoachRunsToFreeportAndTheOtherHomes(t *testing.T) {
 
 	book[44]["Freeport"], book[44][homesMenuWest], book[44]["Highpass Hold"] = true, true, true
 	tw.talk(harrek)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest, signMyLedger}) {
 		t.Fatalf("Harrek offered %q, want Freeport and West Plateau (Highpass Hold is signed, and no coach of a home's "+
 			"runs there; Gerntar Mines' ledger is not signed)", got)
 	}
@@ -133,7 +133,7 @@ func TestFreeportsCoachRunsToTheHomesAClientHolds(t *testing.T) {
 		t.Fatalf("Ronks offered %q, want %q (Tunaria's Gerntar Mines is no neighbour of Freeport's)", got, want)
 	}
 	// the homes behind one Homelands entry (Heirloom petition 4299, coachgroups.go)
-	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels("Highpass Hold"), "Homelands")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels("Highpass Hold"), "Homelands", signMyLedger)) {
 		t.Errorf("Ronks's page %q, want Highpass Hold (in his words) and the Homelands", got)
 	}
 	tw.pick(ronks, 1)
@@ -206,7 +206,7 @@ func TestEveryLedgerTakesTheHomesIn(t *testing.T) {
 	if !offersEvery(tw.p) {
 		t.Fatal("Ronks made no offer to sign every ledger")
 	}
-	tw.pick(ronks, 0)
+	tw.pick(ronks, 1) // after the entry that signs his own
 	id := boxID(questMsgs(tw.s))
 	tw.pick(id, 0)
 	for _, town := range []string{homesMenuAviak, homesMenuWest, homesMenuGerntar, "Gerntar Mines", "Halas"} {
@@ -348,7 +348,7 @@ func TestFreeportsHomesAreBehindOneHomelandsEntry(t *testing.T) {
 	tw, ronks, book := homesCoachWorld(t)
 	book[44] = map[string]bool{"Freeport": true, "Highpass Hold": true, homesMenuAviak: true, homesMenuWest: true}
 	tw.talk(ronks)
-	top := append(ronksLabels("Highpass Hold"), "Homelands")
+	top := append(ronksLabels("Highpass Hold"), "Homelands", signMyLedger)
 	if got := optionBox(t, tw.s); !slices.Equal(got, top) {
 		t.Fatalf("Ronks's menu %q, want %q", got, top)
 	}
@@ -373,7 +373,7 @@ func TestFreeportsHomesAreBehindOneHomelandsEntry(t *testing.T) {
 	book[44]["Freeport"] = true
 	harrek := tw.at(2, 9001)
 	tw.talk(harrek)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest, signMyLedger}) {
 		t.Errorf("Harrek offered %q, want Freeport and West Plateau in one list", got)
 	}
 }

@@ -64,12 +64,14 @@ func bindWordsOf(name string) bindWords {
 
 // coachWords is a coachman's: his menu's question (Greet), each destination
 // as Dest words it (a fmt format of the place: the town as Names writes it,
-// else its own name, its fee after it as destLabel puts it) and what he says
-// once his ledger is signed (Signed; "" the shared ledgerSigned). "More...",
-// "Back" and the every-ledger offer keep their words.
+// else its own name, its fee after it as destLabel puts it), his menu's entry
+// that signs his ledger (Sign; "" the shared signMyLedger) and what he says
+// once his ledger is signed (Signed; "" the shared ledgerSigned at the first
+// signing, ledgerHeld at that entry). "More...", "Back" and the every-ledger
+// offer keep their words.
 type coachWords struct {
-	Greet, Dest, Signed string
-	Names               map[string]string
+	Greet, Dest, Sign, Signed string
+	Names                     map[string]string
 }
 
 // label is a destination in his words.
@@ -98,6 +100,7 @@ var coachWordsByName = map[string]coachWords{
 	"Coachman Dudley": {Greet: "Come to drink some ale? Maybe not, looking to travel then?", Dest: "Travel sir, I would like to go to %s.",
 		Signed: "Well, ya can come back to here from Castle Lightwolf and Moradhim now... those dwarves sure know how to drink."},
 	"Coachwoman Dainei": {Greet: "Do you need to travel?", Dest: "Yes, I would like to go to %s.",
+		Sign:   "I just need to sign your ledger please.",
 		Signed: "Sure, you may now come back to the village of Murnf from Wyndhaven or Castle Lightwolf."},
 	"Coachman Rizkar": {Greet: "Can I help you with something?", Dest: "I want to go to %s.",
 		Names: map[string]string{"Bobble-by-Water": "Bobble-by-water", "Fayspire": "Fayspires"}},

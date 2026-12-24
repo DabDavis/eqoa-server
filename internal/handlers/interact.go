@@ -784,6 +784,14 @@ func (h *InteractHandler) sendCoachPage(sess *session.Session, player *entity.Pl
 		if d.QuestStop {
 			tag = questStopTag // a step of a quest under way there (questcoachway.go)
 		}
+		if d.SignLedger {
+			label := signMyLedger
+			if own && words.Sign != "" {
+				label = words.Sign
+			}
+			options = append(options, label)
+			continue
+		}
 		if own && !d.Ledgers && d.Submenu == nil {
 			options = append(options, words.labelTagged(d, tag))
 			continue
@@ -798,12 +806,20 @@ func (h *InteractHandler) sendCoachPage(sess *session.Session, player *entity.Pl
 	}
 
 	greeting := "Greetings, traveler! Where would you like to go?"
-	if len(dests) > 0 && dests[0].Via != "" {
+	trips, every := false, false
+	for _, d := range dests {
+		every = every || d.Ledgers
+		trips = trips || !d.Ledgers && !d.SignLedger
+	}
+	switch {
+	case len(dests) > 0 && dests[0].Via != "":
 		greeting = wayAskMany // a waysender's, as the reference server's dockmasters ask
-	} else if len(dests) == 1 && dests[0].Ledgers {
-		greeting = everyLedgerAlone // a coachman's offer alone (coachledger.go)
-	} else if own && words.Greet != "" {
+	case !trips && every:
+		greeting = everyLedgerAlone // a coachman's offer with no town (coachledger.go)
+	case own && words.Greet != "":
 		greeting = words.Greet
+	case !trips && len(dests) > 0:
+		greeting = ledgerOnlyAsk // the entry to sign his ledger alone (coachledger.go)
 	}
 	log.Printf("Coaching: page %d, showing %d dests (%d-%d of %d), options=%v", page, len(pageDests), start, end-1, total, options)
 	h.sendOptionBox(sess, greeting, options)
@@ -1137,6 +1153,11 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	if dest.Ledgers {
 		// no trip: a coachman's offer to sign every ledger (coachledger.go)
 		h.askEveryLedger(sess, player)
+		return nil
+	}
+	if dest.SignLedger {
+		// no trip: the name in this coachman's ledger (coachledger.go)
+		h.confirmLedger(sess, player)
 		return nil
 	}
 	h.travel(sess, player, dest)

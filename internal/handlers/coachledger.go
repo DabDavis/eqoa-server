@@ -26,6 +26,12 @@ import (
 // coachman whose town is not on the network every coach town of the world.
 // Without a ledger store (no database) the menus are as before.
 //
+// Every coachman of a town on the network also lists "I just need to sign
+// your ledger." after his towns (work board 3683: the talk signs by itself,
+// and players could not tell they were signed): picked, he says the name is in
+// his ledger. With no town to offer, that entry is his menu, after his words
+// on why.
+//
 // Every ledger at once (the user, 2026-11-06: "lets add option to Coachmen to
 // grant all coaches if they want, but may break immersion"): a coachman on
 // the network offers anyone who is not a GM and has not signed every coach
@@ -67,6 +73,15 @@ type coachLedger interface {
 // (the reference server's Coachman Ronks: "All you need to do is talk to the coachman of
 // the stable and he will add you to his ledger. I'll add you to mine now.").
 const ledgerSigned = "I'll add you to my ledger now."
+
+// The words of the menu's entry that signs a coachman's ledger (Coachman
+// Dudley's, filmed, board 659), his answer where he has none of his own, and
+// his menu's question when the entry is all he offers.
+const (
+	signMyLedger  = "I just need to sign your ledger."
+	ledgerHeld    = "Your name is in my ledger."
+	ledgerOnlyAsk = "What can I do for you, traveler?"
+)
 
 // coachNone is a coachman's answer when his coach runs to no town whose
 // ledger the player has signed: the towns it runs to (the stops of this
@@ -205,11 +220,15 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 		}
 	}
 	Quests().CoachStops(player, npc, dests) // a " ?" at a quest's stop (questcoachway.go)
-	dests = groupHomes(npc, dests)          // the races' homes behind one entry (coachgroups.go)
+	var tail []entity.CoachDest             // the entries that are no trip, last
+	if _, named := entity.CoachTown(npc); named && h.ledger != nil && !npc.Dead && player.CharServerID != 0 {
+		tail = append(tail, entity.CoachDest{Name: signMyLedger, SignLedger: true})
+	}
 	if every {
-		dests = append(dests, entity.CoachDest{Name: everyLedgerOption, Ledgers: true})
+		tail = append(tail, entity.CoachDest{Name: everyLedgerOption, Ledgers: true})
 		h.every.offer(player.CharServerID, npc)
 	}
+	dests = groupHomes(npc, dests, tail...) // the races' homes behind one entry (coachgroups.go)
 	if len(dests) == 0 {
 		return none != ""
 	}
@@ -220,6 +239,36 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 	player.CoachFrom = npc.ServerID
 	h.sendCoachPage(sess, player)
 	return true
+}
+
+// confirmLedger is the menu's entry to sign the ledger picked, at the
+// coachman who offered it: he signs the player in if the talk had not, and
+// says the name is in his ledger, in his own words where he has them.
+func (h *InteractHandler) confirmLedger(sess *session.Session, player *entity.Player) {
+	npc := h.gameWorld.NPCByID(player.CoachFrom)
+	if h.ledger == nil || npc == nil || npc.Dead || player.CharServerID == 0 {
+		return
+	}
+	if h.coachRefuses(sess, npc) {
+		h.sayCoachRefusal(sess, player, npc)
+		return
+	}
+	town, named := entity.CoachTown(npc)
+	if !named {
+		return
+	}
+	if _, err := h.ledger.SignCoachLedger(player.CharServerID, town, time.Now()); err != nil {
+		log.Printf("Coach: signing %s into %s's ledger (%s): %v", player.Name, npc.Name, town, err)
+		h.sendDialogueBox(sess, npc.Name+": Something went wrong with the ledger. Try again.")
+		return
+	}
+	line := ledgerHeld
+	if w, ok := coachWordsByName[npc.Name]; ok && w.Signed != "" {
+		line = w.Signed // his own (npcwords.go)
+	}
+	forgetDialogs(player)
+	h.sendDialogueBox(sess, npc.Name+": "+line)
+	log.Printf("Coach: %s asked %s to sign their ledger (%s): signed", player.Name, npc.Name, town)
 }
 
 // holdsWorld is whether sess's client can be sent to a stable of world: any

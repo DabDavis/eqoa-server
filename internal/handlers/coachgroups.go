@@ -22,10 +22,11 @@ import (
 const coachGroupBack = "Other stops"
 
 // groupHomes is dests with its races' homes behind one entry each world (the
-// file's doc), for a coachman whose stable is no home.
-func groupHomes(npc *entity.NPC, dests []entity.CoachDest) []entity.CoachDest {
+// file's doc), for a coachman whose stable is no home; tail (the entries that
+// are no trip: coachledger.go) comes last, going back from a group too.
+func groupHomes(npc *entity.NPC, dests []entity.CoachDest, tail ...entity.CoachDest) []entity.CoachDest {
 	if town, _ := entity.CoachTown(npc); entity.IsCoachHome(town) {
-		return dests
+		return append(dests, tail...)
 	}
 	var main []entity.CoachDest
 	var order []string
@@ -43,7 +44,7 @@ func groupHomes(npc *entity.NPC, dests []entity.CoachDest) []entity.CoachDest {
 		groups[label] = append(groups[label], d)
 	}
 	if len(order) == 0 {
-		return dests
+		return append(dests, tail...)
 	}
 	starts := len(main)
 	for _, label := range order {
@@ -53,8 +54,10 @@ func groupHomes(npc *entity.NPC, dests []entity.CoachDest) []entity.CoachDest {
 		}
 		main = append(main, g)
 	}
+	ends := len(main)
+	main = append(main, tail...)
 	// each group's menu ends going back to the stops (the whole menu again)
-	for i := starts; i < len(main); i++ {
+	for i := starts; i < ends; i++ {
 		sub := append([]entity.CoachDest(nil), main[i].Submenu...)
 		main[i].Submenu = append(sub, entity.CoachDest{Name: coachGroupBack, Submenu: main})
 	}

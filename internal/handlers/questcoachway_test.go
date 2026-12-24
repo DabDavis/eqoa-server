@@ -128,7 +128,7 @@ func TestCoachMenuMarksTheQuestsStop(t *testing.T) {
 	f.tw.s.Queue().GetPending()
 	f.tw.talk(ronks)
 	// the homes behind Freeport's Homelands entry, which keeps the stop's mark (coachgroups.go)
-	if got := optionBox(t, f.tw.s); !slices.Equal(got, []string{"Homelands" + questStopTag}) {
+	if got := optionBox(t, f.tw.s); !slices.Equal(got, []string{"Homelands" + questStopTag, signMyLedger}) {
 		t.Fatalf("Ronks's menu %q, want the Homelands entry with the quest's mark", got)
 	}
 	f.tw.pick(ronks, 0)

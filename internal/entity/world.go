@@ -692,6 +692,7 @@ func (w *World) RemovePlayer(id EntityID) {
 	for _, fn := range fns {
 		fn(p)
 	}
+	w.tellBuddies(p, false)
 }
 
 // RemovePlayerBySession removes the player entity associated with a session.
@@ -728,6 +729,7 @@ func (w *World) RemovePlayerBySession(sess *session.Session) {
 	for _, fn := range fns {
 		fn(p)
 	}
+	w.tellBuddies(p, false)
 }
 
 // OnPlayerLeaving registers fn to run as a player leaves the world, after its

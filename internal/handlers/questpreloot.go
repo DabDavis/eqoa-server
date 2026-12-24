@@ -106,9 +106,10 @@ func onLootStep(c *questChar, qu *database.Quest, st *database.QuestStep) bool {
 }
 
 // questCopies is how many of an item one drop puts on the corpse, each a record of its own, for a
-// group: the Dynmath chain's smudged totems, the pestilence rats' 3 and the keepers' 4, one each
-// (the patterns are Lore; a 2010 player guide; the owner, 2026-12-24).
-var questCopies = map[int]int{701338: 3, 701341: 4, 701344: 4, 701347: 4, 701350: 4}
+// group, one each (the patterns are Lore): the Dynmath chain's smudged totems, the pestilence rats'
+// 3 and the keepers' 4 (a 2010 player guide), and Klockizar Riddik's 4 Stage 4 Operations (1000978,
+// and 1000621 on Heirloom). The owner, 2026-12-24.
+var questCopies = map[int]int{701338: 3, 701341: 4, 701344: 4, 701347: 4, 701350: 4, 1000978: 4, 1000621: 4}
 
 // questDrop is one item a kill's corpse rolls: once, at the highest chance of the steps that
 // drop it, for whoever may loot the corpse.

@@ -23,6 +23,7 @@ func (w *World) ToggleGMHidden(id EntityID) (on, ok bool) {
 		return false, false
 	}
 	p.GMHidden = !p.GMHidden
+	p.GMVanished = false // off, it ends /gminvis too (gmvanish.go)
 	return p.GMHidden, true
 }
 

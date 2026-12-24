@@ -4,7 +4,7 @@ package entity
 // (keep.go; the owner, 2026-11-16: "also keep gm safemode on across
 // restarts"). Before it every one was lost at each such restart, the GM's
 // client still believing them on: the TEST menu's Safe Mode (#aggro off),
-// Toggle Invis, Change Sprite, Freeze, and #testmode, #tankprofile, #speed and
+// Toggle Invis, /gminvis, Change Sprite, Freeze, and #testmode, #tankprofile, #speed and
 // #size. Each is the running world's alone and ends at the character's next
 // login, as before; a restart that keeps the players is no login, so it keeps
 // them. The Safe Mode is kept by the handlers besides (handlers/gmnoaggro.go),
@@ -16,6 +16,7 @@ package entity
 type KeptGMModes struct {
 	NoAggro     bool    `json:"no_aggro,omitempty"`     // Safe Mode, #aggro off (aggro.go)
 	Hidden      bool    `json:"hidden,omitempty"`       // Toggle Invis (gmchannel.go)
+	Vanished    bool    `json:"vanished,omitempty"`     // /gminvis (gmvanish.go)
 	Form        uint32  `json:"form,omitempty"`         // Change Sprite's body, 0 its own
 	FormSize    float32 `json:"form_size,omitempty"`    // and its scale
 	Frozen      bool    `json:"frozen,omitempty"`       // a GM's Freeze on it
@@ -28,7 +29,7 @@ type KeptGMModes struct {
 // keptGMModesLocked is what a restart carries of p's GM modes, nil for none.
 // Must be called with the lock held.
 func (w *World) keptGMModesLocked(p *Player) *KeptGMModes {
-	k := KeptGMModes{NoAggro: w.aggro.ignored[p.CharServerID], Hidden: p.GMHidden, Form: p.GMForm, FormSize: p.GMFormSize,
+	k := KeptGMModes{NoAggro: w.aggro.ignored[p.CharServerID], Hidden: p.GMHidden, Vanished: p.GMVanished, Form: p.GMForm, FormSize: p.GMFormSize,
 		Frozen: p.Frozen, TestMode: p.GMTestMode, TankProfile: p.GMTankProfile}
 	if p.gmSpeedBase > 0 {
 		k.Speed = p.Speed / p.gmSpeedBase
@@ -55,6 +56,7 @@ func (w *World) restoreGMModesLocked(p *Player, k *KeptGMModes) {
 		w.aggro.ignored[p.CharServerID] = true
 	}
 	p.GMHidden, p.Frozen, p.GMTestMode = k.Hidden, k.Frozen, k.TestMode
+	p.GMVanished = k.Vanished
 	if k.Form != 0 {
 		p.GMForm, p.GMFormSize = k.Form, k.FormSize
 	}

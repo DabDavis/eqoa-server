@@ -1036,7 +1036,7 @@ func (w *World) pinTourLocked(p *Player, cands []entityDist) []entityDist {
 		cands = pinLocked(cands, w.NPCs[m.id], p)
 	}
 	for id := range r.riders {
-		if id == p.ServerID || w.Players[id] == nil {
+		if id == p.ServerID || w.Players[id] == nil || w.vanishedFromLocked(id, p) {
 			continue
 		}
 		found := false

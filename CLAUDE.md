@@ -239,7 +239,7 @@ CLIENT forwards only tells, so some commands also take `/t <word>`. Players' own
 `playerHelpLines`) are separate from a GM's `#help`. Among them: travel (`#goto`, `#tele`, the map), `#summon`,
 `#grpsummon` (the group or raid; also `world.grpsummon_accounts`' players),
 `#spawn`, `#template`, `#stats`, `#ticks`, `#net`, `#packetlog`, `#movecheck`, `#giveitem`, `#clearbuffs`, flight and
-`/noclip`, the GM TEST menu, and **triggers**: GM-scripted events (spawns, steps, walls, encounter runs) kept over a
+`/noclip`, `/gminvis` (`world.gminvis_accounts`' GMs, in no other client's view: `entity/gmvanish.go`), the GM TEST menu, and **triggers**: GM-scripted events (spawns, steps, walls, encounter runs) kept over a
 keep restart, edited in the panel.
 
 **Testers' suggestions** (`handlers/testersuggest.go`, `handlers/testerreview.go`, `database/testersuggest.go`): a sub

@@ -1820,6 +1820,10 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// #tauntadd [0|100-300]: this server's taunt rule, and an admin's
 		// change of it (tauntaddcmd.go)
 		h.tauntAddCommand(sess, parts[1:])
+	case "#gminvis":
+		// #gminvis: the GM out of every other client's view, or back (gminvis.go)
+		h.gmInvisCommand(sess, player)
+
 	case "#noclip":
 		// #noclip [on|off]: the server's own GMs' flight through walls, alone it
 		// turns over (noclip.go, petition 1904)
@@ -1965,6 +1969,9 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 	case "#help":
 		for _, l := range gmHelpLines {
 			h.gmReply(sess, l)
+		}
+		if h.mayGMInvis(sess) {
+			h.gmReply(sess, gmInvisHelp)
 		}
 
 	default:

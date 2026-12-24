@@ -833,6 +833,41 @@ func TestAuctionSearchPages(t *testing.T) {
 	if p := search(12, -1, true, q); len(p.lots) != 0 {
 		t.Errorf("no axe: %d", len(p.lots))
 	}
+	// Crafting: the tradeskill gems alone, whatever class is picked with it;
+	// a stackable thing that is not one stays out, and so do the swords
+	crafting := any
+	crafting.flags, crafting.wear = 2, auctionWearCrafting
+	if p := search(20, -1, true, crafting); len(p.lots) != 0 {
+		t.Errorf("crafting with no gem up: %d lots", len(p.lots))
+	}
+	third := f.chars["Third"]
+	ruby, ore := f.pattern("Ruby", 10, 20), f.pattern("Iron Ore", 10, 20)
+	if _, err := f.db.Exec(`UPDATE itempattern SET equipslot = -1 WHERE patternid IN (?, ?)`, ruby, ore); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO loottables (tablename, patternid, weight, minlevel, maxlevel)
+		VALUES ('craft gems', ?, 3, 1, 60), ('craft modifiers', ?, 1, 1, 60)`, ruby, ore); err != nil {
+		t.Fatal(err)
+	}
+	f.give(third, ruby, 5)
+	f.give(third, ore, 5)
+	f.sell(third, 0, 100, 1000, 720)
+	f.sell(third, 1, 100, 1000, 720)
+	f.drain(third)
+	if p := search(21, -1, true, any); len(p.lots) != 20 || p.lots[0].id != 47 {
+		t.Fatalf("the ruby and the ore are not up: %d lots from %d", len(p.lots), p.lots[0].id)
+	}
+	for _, classes := range []uint32{0xFFFFFFFF, 1 << 1} {
+		crafting.classes = classes
+		if p := search(22, -1, true, crafting); len(p.lots) != 1 || p.lots[0].id != 46 {
+			t.Errorf("crafting, classes %#x: %d lots, want the ruby's alone", classes, len(p.lots))
+		}
+	}
+	q = any
+	q.flags, q.wear = 2, -1
+	if p := search(23, -1, true, q); len(p.lots) != 2 {
+		t.Errorf("worn nowhere: %d lots, want the ruby and the ore", len(p.lots))
+	}
 	q = any
 	q.minLevel, q.maxLevel = 11, 60
 	if p := search(13, -1, true, q); len(p.lots) != 0 {

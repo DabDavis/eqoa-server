@@ -48,7 +48,8 @@ import (
 //	C>S 0x1205 7  zz page, zz the lot it starts from (-1 a new search), u8
 //	              forward, the query (u8 flags, str seller, wide keywords,
 //	              u32 classes, u32 races, zz min/max level, zz min/max
-//	              price, zz wear slot, zz attack type, u8 open)  Search/Next/PrevPage
+//	              price, zz wear slot (auctionWearCrafting: no slot, the
+//	              tradeskill gems), zz attack type, u8 open)  Search/Next/PrevPage
 //	C>S 0x1205 8  zz page, zz count, zz lot ids                       RequestLots/RequestBids
 //	C>S 0x1205 9  zz lot                                              Send09 (the bid history)
 //	S>C 0x1206 129 zz page, zz the house's minutes, the lots, then three
@@ -719,6 +720,12 @@ func (a *AuctionHouse) sendPage(sess *session.Session, page int, lots []database
 	queueReliable(sess, protocol.OpcodeAuctionStuff, resultsPayload(page, m, lots, v))
 }
 
+// auctionWearCrafting is a search's wear slot that is not retail: the
+// tradeskill gems, whatever slot they have. A client lists it (CRAFTING) once
+// the auction form's offer carries AuctionFormCrafting. It is past every slot
+// an item can have.
+const auctionWearCrafting = 100
+
 // auctionQuery is VIAuctionQuery as Search (0x00C139B0) fills it.
 type auctionQuery struct {
 	flags              byte   // 16 a price ceiling, 2 a wear slot, 1 an attack type, 12 keywords
@@ -728,7 +735,8 @@ type auctionQuery struct {
 	minLevel, maxLevel int
 	minPrice, maxPrice int
 	wear, attack       int
-	open               bool // "Status: Open"; Closed: lots that ended
+	open               bool         // "Status: Open"; Closed: lots that ended
+	gems               map[int]bool // auctionWearCrafting's items, by pattern (search fills it)
 }
 
 func readAuctionQuery(r *clientReader) auctionQuery {
@@ -752,6 +760,7 @@ func readAuctionQuery(r *clientReader) auctionQuery {
 // item allows, and race NONE an item every race may use.
 func (q *auctionQuery) matches(l *database.AuctionLot) bool {
 	p := &l.Item.Pattern
+	crafting := q.flags&2 != 0 && q.wear == auctionWearCrafting
 	level := max(1, p.LevelReq)
 	price := l.MinNext()
 	if l.State != database.AuctionOpen {
@@ -765,7 +774,9 @@ func (q *auctionQuery) matches(l *database.AuctionLot) bool {
 		return false
 	case price < q.minPrice || (q.flags&16 != 0 && price > q.maxPrice):
 		return false
-	case q.flags&2 != 0 && p.EquipSlot != q.wear:
+	case crafting && !q.gems[p.PatternID]:
+		return false
+	case !crafting && q.flags&2 != 0 && p.EquipSlot != q.wear:
 		return false
 	case q.flags&1 != 0 && p.AttackType != q.attack:
 		return false
@@ -775,11 +786,12 @@ func (q *auctionQuery) matches(l *database.AuctionLot) bool {
 		return false
 	case q.classes != 0xFFFFFFFF && p.ClassUse != 0 && uint32(p.ClassUse)&q.classes == 0:
 		return false
-	case q.classes != 0xFFFFFFFF && p.EquipSlot < 0 && (p.ClassUse == 0 || p.ClassUse&0x7FFF == 0x7FFF):
+	case !crafting && q.classes != 0xFFFFFFFF && p.EquipSlot < 0 && (p.ClassUse == 0 || p.ClassUse&0x7FFF == 0x7FFF):
 		// a search by class is for what the class can use: an item nothing
 		// wears and every class may hold (a gem, a crafting material) is
 		// left out of it; a class's own spell scroll still shows (petition
-		// 2136, a player: "it lists gems as well")
+		// 2136, a player: "it lists gems as well"), and so do the gems when
+		// they are what was asked for
 		return false
 	}
 	races := uint32(raceUseForWire(p.RaceUse))
@@ -806,6 +818,11 @@ func (a *AuctionHouse) search(sess *session.Session, player *entity.Player, page
 	}
 	if err != nil {
 		log.Printf("Auction: %s's search: %v", player.Name, err)
+	}
+	if q.flags&2 != 0 && q.wear == auctionWearCrafting {
+		if q.gems, err = a.db.TradeskillGems(); err != nil {
+			log.Printf("Auction: %s's search for gems: %v", player.Name, err)
+		}
 	}
 	var hits []database.AuctionLot
 	perpetual := PerpetualAuctionsOn()

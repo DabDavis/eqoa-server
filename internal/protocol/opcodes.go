@@ -465,7 +465,8 @@ const (
 	OpcodeMailForm GameOpcode = 0x7E0A
 	// OpcodeAuctionForm is not retail: whether a client has SOE's live
 	// auction forms (the stack UI of feature bit 0x08, handlers/auction.go),
-	// a u32 after the opcode, both ways. The server offers it (1) once the
+	// a u32 after the opcode, both ways. The server offers it (bit 1; bit 2
+	// says its search has the CRAFTING equip type) once the
 	// player is in the world; a client whose sell form names a quantity
 	// answers 1, and from then on its Sell's count is how many items go up
 	// (one of a stack is one item, not the whole record) and it is shown a

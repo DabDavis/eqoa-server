@@ -17,7 +17,7 @@ func (s *Server) registerOGCharOps() {
 		Name: "set_character_og", Title: "Make a character [OG] or not", Scope: scopeWrite, Destructive: true,
 		Description: "Set whether a character is an [OG] one (characters.og): on a shard with world.og_accounts (the " +
 			"Vanilla Test server) its sessions have the game's own UI (no quality-of-life additions, no map, minimap " +
-			"or item links, no mouse or touch in vanilla) and its name is drawn \"[OG] Name\". A player chooses it " +
+			"or item links, no mouse or touch in vanilla), the towns' boon gives it nothing and its name is drawn \"[OG] Name\". A player chooses it " +
 			"once, while the character is new, and cannot change it: this is the GM's way. Its choice is marked made " +
 			"(og_chosen), so the game does not ask again. The reason is required and kept in the audit log; revert " +
 			"undoes the row change. It counts at the character's next world entry.",

@@ -194,7 +194,7 @@ func TestSeedSignsKeepsTheSignBody(t *testing.T) {
 	}
 }
 
-// A town's board gives its boon to whoever talks to it, after its words
+// A town's board gives its boon to whoever says yes to it, after its words
 // (entity/boon.go: the Boon of its town, its buff visual played and a line in
 // chat), and a second talk renews it (its line alone); a board by its name
 // alone with nothing to say (Qeynos's) gives its own in its place. The
@@ -223,10 +223,15 @@ func TestABoardGivesItsTownsBoon(t *testing.T) {
 		t.Fatalf("the control, a road sign: %q, %d effects", m, len(tw.p.Effects))
 	}
 	tw.talk(board)
-	if m := questMsgs(tw.s); !slices.Equal(m, []string{"box:Welcome to Freeport.", "op:00B1",
+	m := questMsgs(tw.s)
+	if len(boons()) != 0 || !slices.Contains(m, "box:Welcome to Freeport.") || !hasAskOf(m, boonYes) {
+		t.Fatalf("the board, before an answer: %q, boons %q", m, boons())
+	}
+	tw.pick(boxID(m), 0)
+	if m := questMsgs(tw.s); !slices.Equal(m, []string{"op:00B1",
 		"chat:You have been blessed by the Boon of Freeport: double experience for 4 hours of play.",
-		"chat:The spirit of the wolf quickens your step for an hour of play. A hostile act ends it."}) {
-		t.Errorf("the board: %q", m)
+		"chat:" + boonEndLine}) {
+		t.Errorf("the yes: %q", m)
 	}
 	if on := boons(); !slices.Equal(on, []string{"Boon of Freeport"}) {
 		t.Fatalf("boons on: %q", on)
@@ -303,6 +308,7 @@ func TestABoardOffersInvisibility(t *testing.T) {
 		tw := newTalkWorld(t, 25403, 15725)
 		tw.p.HP, tw.p.MaxHP, tw.p.Level = 100, 100, 5
 		tw.s.SetPlayerObjectID(4242)
+		tw.w.SetBoon(entity.Boon{Percent: 100}) // its question is TestABoardAsksBeforeItsBoon's
 		tw.h.SetBoardInvis(func() (entity.CastSpell, bool) { return spell, true })
 		signRows(tw.h, database.SignText{NPCID: 462, Kind: database.SignKindBoard, Text: "Welcome to Freeport."},
 			database.SignText{NPCID: 702, Kind: database.SignKindRoad, Text: "North: Highpass Hold"})
@@ -361,6 +367,7 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	tw := newTalkWorld(t, 25403, 15725)
 	tw.p.HP, tw.p.MaxHP, tw.p.Level = 100, 100, 5
 	tw.s.SetPlayerObjectID(4242)
+	tw.w.SetBoon(entity.Boon{Percent: 100}) // its question is TestABoardAsksBeforeItsBoon's
 	tw.h.SetBoardInvis(func() (entity.CastSpell, bool) { return spell, true })
 	signRows(tw.h, database.SignText{NPCID: 462, Kind: database.SignKindBoard, Text: "Welcome to Freeport."},
 		database.SignText{NPCID: 702, Kind: database.SignKindRoad, Text: "North: Highpass Hold"},
@@ -486,4 +493,9 @@ func TestASignWithATalkTreePlaysIt(t *testing.T) {
 	if m := questMsgs(tw.s); len(m) < 1 || m[0] != "box:Welcome to Graumord." {
 		t.Errorf("the control, a board keeps its words: %q", m)
 	}
+}
+
+// hasAskOf is whether a box with the answer was sent.
+func hasAskOf(msgs []string, answer string) bool {
+	return slices.ContainsFunc(msgs, func(m string) bool { return strings.HasPrefix(m, "ask#") && strings.Contains(m, "|"+answer) })
 }

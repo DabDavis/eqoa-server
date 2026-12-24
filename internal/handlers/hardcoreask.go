@@ -84,8 +84,8 @@ const (
 // The [OG] boxes' words (127 characters a question, 63 an answer): what [OG]
 // gives up said at the choice (the basic upgrades only).
 const (
-	ogQ1       = "Make %s an [OG] character? Basic upgrades only: no map, minimap or item links, no mouse or touch. Permanent."
-	ogQ1Anon   = "Make this an [OG] character? Basic upgrades only: no map, minimap or item links, no mouse or touch. Permanent."
+	ogQ1       = "Make %s an [OG] character? Basic upgrades only: no map, minimap, item links, mouse, touch or XP Boon. Permanent."
+	ogQ1Anon   = "Make this an [OG] character? Basic upgrades only: no map, minimap, item links, mouse, touch or XP Boon. Permanent."
 	ogQ2       = "Are you sure? %s will be [OG] for good, drawn [OG] %s: the game as it was, with no way back."
 	ogQ2Anon   = "Are you sure? This character will be [OG] for good, drawn [OG]: the game as it was, with no way back."
 	ogYes1     = "Yes, make me [OG]"

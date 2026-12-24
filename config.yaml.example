@@ -484,10 +484,11 @@ world:
   # vampire_sun_shade: true
   # vampire_sun_gms: true
 
-  # The towns' boon (entity/boon.go): talking to a town's announcement board
+  # The towns' boon (entity/boon.go): a town's announcement board asks, and a yes
   # gives the player boon_xp_pct percent of every experience award (kills,
   # quests; 200: double; 100: the boards give none) for boon_duration of play.
-  # The GM panel's settings change both while the server runs.
+  # Never an [OG] character's; /boon off ends it. The GM panel's settings change
+  # both while the server runs.
   # boon_xp_pct: 200
   # boon_duration: 4h
   # Whether the boon multiplies a tradeskill's XP too. The other bonuses count

@@ -28,8 +28,11 @@ import (
 // death does not end it (clearSpellsLocked), a GM's #clearbuffs does. The
 // percent is read at each award, so a GM's change (world.boon_xp_pct, the GM
 // panel's settings) is every boon's at once; the time is a boon's from its
-// giving. None of it is a record's: the user's 2x and 4 hours; the name, the
-// icon, the visual and the lines ours.
+// giving. An [OG] character is given none, and one already on it pays nothing
+// more (the owner, 2026-12-23). A board asks before a new one
+// (handlers/boardboon.go), and its bearer may take it off: in the buff window
+// (buffwindow.go) or with /boon off (RemoveBoon). None of it is a record's: the
+// user's 2x and 4 hours; the name, the icon, the visual and the lines ours.
 
 // BoonEffectID keys the boon among a player's effects: one at a time.
 // Spells' ids are positive; food and drink are -1001 and -1002
@@ -138,14 +141,14 @@ func (g BoonGiven) Line() string {
 // GiveBoon puts a town's boon on the session's player for the boon's whole
 // time, in place of one on it; a new one (none on before) plays the buff
 // visual on it to those round it, so a board talked to over and over is no
-// spell cast at everyone near. False with no living player, or when the
-// boards give none (Boon.On).
+// spell cast at everyone near. False with no living player, for an [OG]
+// character, or when the boards give none (Boon.On).
 func (w *World) GiveBoon(sess *session.Session, town string, now time.Time) (BoonGiven, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	b := w.boon
-	if p == nil || p.IsDead() || !b.On() {
+	if p == nil || p.IsDead() || p.OG || !b.On() {
 		return BoonGiven{}, false
 	}
 	g := BoonGiven{Name: BoonName(town), Rule: b}
@@ -171,12 +174,12 @@ func (w *World) GiveBoon(sess *session.Session, town string, now time.Time) (Boo
 // BoonNotice is what a player entering the world is told of the boon (the
 // user, 2026-11-05: "say Boon will be available at all City Announcements"):
 // where it is and what it gives; false when the boards give none, or the
-// player is not in the world or has one on.
+// player is not in the world, is an [OG] character or has one on.
 func (w *World) BoonNotice(sess *session.Session) (string, bool) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	if p == nil || !w.boon.On() || p.hasEffect(BoonEffectID) {
+	if p == nil || p.OG || !w.boon.On() || p.hasEffect(BoonEffectID) {
 		return "", false
 	}
 	return fmt.Sprintf("The Boon is available at all City Announcements: %s for %s of play.", w.boon.What(),
@@ -184,13 +187,52 @@ func (w *World) BoonNotice(sess *session.Session) (string, bool) {
 }
 
 // boonPctLocked is the share of an experience award a player gets: the
-// boon's percent while one is on it, else 100. Must be called with the lock
-// held.
+// boon's percent while one is on it, else 100, as an [OG] character's always
+// is. Must be called with the lock held.
 func (w *World) boonPctLocked(p *Player) int {
-	if w.boon.Percent > 100 && p.hasEffect(BoonEffectID) {
+	if w.boon.Percent > 100 && !p.OG && p.hasEffect(BoonEffectID) {
 		return w.boon.Percent
 	}
 	return 100
+}
+
+// BoonOn is the boon on the session's player and what is left of it; false
+// with none.
+func (w *World) BoonOn(sess *session.Session, now time.Time) (name string, left time.Duration, ok bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return "", 0, false
+	}
+	for _, e := range p.Effects {
+		if e.SpellID == BoonEffectID {
+			return e.Name, max(0, e.Until.Sub(now)), true
+		}
+	}
+	return "", 0, false
+}
+
+// RemoveBoon takes the boon off the session's player at its own asking, as its
+// time running out would, and names it; false with none on.
+func (w *World) RemoveBoon(sess *session.Session) (name string, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return "", false
+	}
+	for _, e := range p.Effects {
+		if e.SpellID == BoonEffectID {
+			name = e.Name
+			if !w.removeEffectLocked(p, BoonEffectID) {
+				return "", false
+			}
+			log.Printf("Boon: %s took the %s off", p.Name, name)
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // SetBoonTradeskills is whether the towns' boon multiplies a tradeskill's XP

@@ -545,6 +545,13 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
+	// /boon (or #boon, a PS2's "/t boon"): the towns' boon on the player, and
+	// "/boon off" to end it (boardboon.go)
+	if off, ok := boonLine(message); ok {
+		h.boonCommand(sess, off)
+		return
+	}
+
 	// /grpsummon (#grpsummon, a PS2's "/t grpsummon"): the caller's group or raid
 	// brought to it, a GM's or a listed account's (grpsummon.go); anyone else's
 	// goes on as any other line, an unknown command or a tell

@@ -326,3 +326,60 @@ func TestBoonWords(t *testing.T) {
 		t.Errorf("names: %q %q", BoonName(""), BoonName(" Surefall "))
 	}
 }
+
+// An [OG] character (the owner, 2026-12-23) is given no boon, and one already
+// on it pays the plain award. The control: the same boon on a standard one.
+func TestAnOGCharacterGetsNothingOfTheBoon(t *testing.T) {
+	k := newKillWorld(t, 30, 30)
+	og, plain := k.players[0], k.players[1]
+	for _, s := range k.sess[:2] {
+		if _, ok := k.w.GiveBoon(s, "Freeport", time.Now()); !ok {
+			t.Fatal("no boon before [OG]")
+		}
+	}
+	k.w.SetPlayerOG(k.sess[0], true)
+	was, ctl := earned(og, 0), earned(plain, 0)
+	k.w.AwardXP(k.sess[0], og, 150)
+	k.w.AwardXP(k.sess[1], plain, 150)
+	if a, b := earned(og, 0)-was, earned(plain, 0)-ctl; a != 150 || b != 300 {
+		t.Errorf("150 paid the [OG] character %d and the standard one %d", a, b)
+	}
+	if _, ok := k.w.GiveBoon(k.sess[0], "Halas", time.Now()); ok {
+		t.Error("an [OG] character was given a boon")
+	}
+}
+
+// The boon's bearer takes it off in the buff window, shown as removable, or by
+// RemoveBoon, and is paid the plain award after; a strip still leaves it.
+func TestTheBoonComesOffAtItsBearersAsking(t *testing.T) {
+	k := newKillWorld(t, 30)
+	p, s, now := k.players[0], k.sess[0], time.Now()
+	k.w.GiveBoon(s, "Freeport", now)
+	k.w.mu.Lock()
+	set := k.w.buffWindowSetLocked(p, now)
+	k.w.mu.Unlock()
+	if len(set) != 1 || !set[0].Removable {
+		t.Fatalf("the window's set: %+v", set)
+	}
+	if !k.w.RemoveBuffAt(s, BuffOnPlayer, set[0].ID, set[0].Icon, now) {
+		t.Fatal("not clicked off")
+	}
+	if n, _ := boonsOn(p); n != 0 {
+		t.Fatalf("%d boons after the click", n)
+	}
+	k.w.GiveBoon(s, "Halas", now)
+	if name, left, ok := k.w.BoonOn(s, now); !ok || name != "Boon of Halas" || left != DefaultBoon.Duration {
+		t.Errorf("on: %q, %v, %v", name, left, ok)
+	}
+	if name, ok := k.w.RemoveBoon(s); !ok || name != "Boon of Halas" {
+		t.Errorf("taken off: %q, %v", name, ok)
+	}
+	if _, ok := k.w.RemoveBoon(s); ok {
+		t.Error("taken off twice")
+	}
+	was := earned(p, 0)
+	k.w.AwardXP(s, p, 150)
+	if got := earned(p, 0) - was; got != 150 {
+		t.Errorf("150 paid %d after it", got)
+	}
+}

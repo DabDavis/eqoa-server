@@ -492,7 +492,11 @@ func (g *WelcomeGuide) Answer(sess *session.Session, p *entity.Player, box uint3
 	if act.step == stepGuide && act.page == 0 {
 		log.Printf("Welcome: %s asked for the guide", p.Name)
 	}
-	w, ok := window(act, g.factsNow(), sess)
+	facts := g.factsNow()
+	if sess.OG() {
+		facts.boon = entity.Boon{} // the boards give an [OG] character none (entity/boon.go)
+	}
+	w, ok := window(act, facts, sess)
 	if !ok {
 		return true
 	}

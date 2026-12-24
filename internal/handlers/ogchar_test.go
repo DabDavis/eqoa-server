@@ -240,7 +240,7 @@ func TestOGAskedAfterHardcore(t *testing.T) {
 		t.Fatalf("the [OG] box not waited for: %d", len(r.later))
 	}
 	r.run()
-	box = r.ogBox(r.anna, "Make Anna an [OG] character? Basic upgrades only: no map, minimap or item links, no mouse or touch. Permanent.", ogYes1, ogNo1)
+	box = r.ogBox(r.anna, "Make Anna an [OG] character? Basic upgrades only: no map, minimap, item links, mouse, touch or XP Boon. Permanent.", ogYes1, ogNo1)
 	r.pick(r.anna, box, 0)
 	box = r.ogBox(r.anna, "Are you sure? Anna will be [OG] for good, drawn [OG] Anna: the game as it was, with no way back.", ogYes2, ogNo2)
 	r.pick(r.anna, box, 0)
@@ -313,8 +313,10 @@ func TestOGQuestionsFit(t *testing.T) {
 			if name == "Meshuggahhhhhhh" && !strings.Contains(q, name) {
 				t.Errorf("a full name left out: %q", q)
 			}
-			if !second && !strings.Contains(q, "no map, minimap or item links, no mouse or touch") {
-				t.Errorf("the first box does not say what [OG] gives up: %q", q)
+			for _, gone := range []string{"no map,", "minimap", "item links", "mouse", "touch", "XP Boon", "Permanent"} {
+				if !second && !strings.Contains(q, gone) {
+					t.Errorf("the first box does not say [OG] gives up %q: %q", gone, q)
+				}
 			}
 			for _, a := range answers {
 				if len(a) > 63 {

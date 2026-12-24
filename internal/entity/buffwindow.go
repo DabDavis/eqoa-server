@@ -29,9 +29,9 @@ import (
 // backs (a GM's #effect), then the pet's (petEffectSetLocked's), each with its time left,
 // its name and whether the player may take it off. A removal (OpcodeBuffRemove,
 // RemoveBuff) takes off a beneficial effect (beneficialEffect: what a creature's strip
-// takes, a buff with its price, the Tester Pro's too) as its time running out would, and
-// never a harmful one, the towns' Boon or a slot no effect backs. A PS2 never answers, and
-// is sent nothing: its window is channel 0x43's, as it was.
+// takes, a buff with its price, the Tester Pro's too) or the towns' Boon, as its time
+// running out would, and never a harmful one or a slot no effect backs. A PS2 never answers,
+// and is sent nothing: its window is channel 0x43's, as it was.
 
 // BuffWindowPlayerMost and BuffWindowPetMost are the most of the player's and of its pet's
 // effects a set carries: two rows of eight and one of eight, the client's window.
@@ -114,7 +114,7 @@ func (w *World) buffWindowSetLocked(p *Player, now time.Time) []BuffWindowLine {
 		if mine == BuffWindowPlayerMost && !pinnedEffect(e.SpellID) {
 			continue
 		}
-		line := BuffWindowLine{Whose: BuffOnPlayer, Removable: beneficialEffect(e), ID: uint32(e.SpellID), Icon: e.Icon, LeftMS: left(e), Name: petEffectName(e.Name),
+		line := BuffWindowLine{Whose: BuffOnPlayer, Removable: bearerMayRemove(e), ID: uint32(e.SpellID), Icon: e.Icon, LeftMS: left(e), Name: petEffectName(e.Name),
 			Stacks: uint8(min(max(e.Stacks, 0), BuffWindowStacksMost))}
 		if mine == BuffWindowPlayerMost {
 			// over the last line that is not pinned too
@@ -242,6 +242,12 @@ func (w *World) RemoveBuffAt(sess *session.Session, whose uint8, id, icon uint32
 	return ok
 }
 
+// bearerMayRemove is whether a player may take the effect off itself: what a strip takes
+// (beneficialEffect), and the towns' Boon, which a strip leaves.
+func bearerMayRemove(e *ActiveEffect) bool {
+	return e.SpellID == BoonEffectID || beneficialEffect(e)
+}
+
 // removeBuffLocked is RemoveBuff's rule: whether it was taken off, and the line to tell.
 func (w *World) removeBuffLocked(p *Player, whose uint8, id, icon uint32, now time.Time) (bool, string) {
 	find := func(fx []*ActiveEffect) *ActiveEffect {
@@ -258,7 +264,7 @@ func (w *World) removeBuffLocked(p *Player, whose uint8, id, icon uint32, now ti
 		if e == nil || id == 0 {
 			return false, "" // gone already (ran out as it was asked): the set says so
 		}
-		if !beneficialEffect(e) {
+		if !bearerMayRemove(e) {
 			return false, fmt.Sprintf("%s cannot be removed.", e.Name)
 		}
 		if p.IsDead() || !w.removeEffectLocked(p, e.SpellID) {

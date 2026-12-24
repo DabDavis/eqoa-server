@@ -1,0 +1,182 @@
+package handlers
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
+)
+
+// questneeds.go: a quest's No Trade items kept from a merchant, and handed out
+// again to a player who lost one (Slagbreath petitions 6527 and 6773; jibrish,
+// 2026-12-24).
+//
+// Chef Blignart hands over the shipment of froglok legs as step 3 of The Thin
+// Cloth Pants is done, and step 4 gives it to Sorceress X`Lottl. A merchant
+// bought it for 0 tunar, five more sales pushed it off the buy-back list
+// (database/buyback.go), and the quest, deleted and taken again, went on from
+// step 4 (questresume.go), past the step that hands it over: the player could
+// not go on without a GM. So:
+//
+//   - a merchant refuses a No Trade item that a quest under way still needs, or
+//     one given up that goes on from a kept step. Copies past what the quests
+//     need sell as ever, and so does an item that trades;
+//   - a quest taken again at its kept step hands over again what the steps
+//     behind it handed out and a step still to do wants, as far as the pack and
+//     the bank lack it. No Trade items alone: one that trades could be passed
+//     on and had again each time round.
+
+// questItemNotSold is a merchant's refusal of an item a quest needs (ours).
+const questItemNotSold = "You still need the %s for %q."
+
+// NeedsItem is the quest that keeps the player from parting with n of an item:
+// one under way, or one given up with a step kept, whose steps still to do want
+// more of it than would be left. "" when it may go.
+func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecord, n int) string {
+	if q == nil || p == nil || pat == nil || pat.Trade == 0 {
+		return ""
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	asc := q.ascendedMapLocked()
+	base := func(id int) int {
+		if b, ok := asc[id]; ok {
+			return b // an Ascended record stands for its base (questascended.go)
+		}
+		return id
+	}
+	want := base(pat.PatternID)
+	c := q.namedLocked(p.CharServerID, p.Name)
+	need, name := 0, ""
+	add := func(quest, step int) {
+		qu := q.cat.byID[quest]
+		if qu == nil {
+			return
+		}
+		if k := stepsNeed(qu, step)[want]; k > 0 {
+			need += k
+			if name == "" {
+				name = qu.Name
+			}
+		}
+	}
+	for _, cq := range c.active() {
+		add(cq.QuestID, cq.Step)
+	}
+	for id, r := range c.resume {
+		if cq := c.quests[id]; cq == nil || !cq.Active() {
+			add(id, r.Step)
+		}
+	}
+	if need == 0 {
+		return ""
+	}
+	held := 0
+	for _, r := range q.heldItems(p) {
+		if base(r.Pattern.PatternID) == want {
+			held += r.StackLeft
+		}
+	}
+	if held-n >= need {
+		return ""
+	}
+	return name
+}
+
+// stepsNeed is how many of each item a quest's steps from step on want held:
+// all its give steps take, or the most a show or loot step wants if that is more.
+func stepsNeed(qu *database.Quest, step int) map[int]int {
+	need, shown := map[int]int{}, map[int]int{}
+	for i := range qu.Steps {
+		st := &qu.Steps[i]
+		if st.Step < step {
+			continue
+		}
+		switch st.Kind {
+		case database.StepGive:
+			for _, it := range st.Items {
+				need[it.PatternID] += it.Count
+			}
+		case database.StepShow:
+			for _, it := range st.Items {
+				shown[it.PatternID] = max(shown[it.PatternID], it.Count)
+			}
+		case database.StepLoot:
+			if id, n, ok := st.LootItem(); ok {
+				shown[id] = max(shown[id], n)
+			}
+		}
+	}
+	for id, n := range shown {
+		need[id] = max(need[id], n)
+	}
+	return need
+}
+
+// lostHandoutsLocked is what a quest going on from st hands over again: the No
+// Trade items the steps before st gave (their rewards and give events), less
+// what give steps before st took, that a step from st on wants and the player's
+// pack and bank lack. What the quest's accept events and st's own start events
+// give is left to them. Must be called with q.mu held.
+func (q *QuestEngine) lostHandoutsLocked(p *entity.Player, qu *database.Quest, st *database.QuestStep) []database.ItemCount {
+	if p == nil || q.items == nil {
+		return nil
+	}
+	out, order := map[int]int{}, []int{}
+	for i := range qu.Steps {
+		s := &qu.Steps[i]
+		if s.Step >= st.Step {
+			continue
+		}
+		gave := append([]database.ItemCount(nil), s.RewardFor(p.Class).Items...)
+		for _, e := range s.Events {
+			if e.Do == database.EventGive && (e.On == database.EventStart || e.On == database.EventDone) {
+				gave = append(gave, database.ParseItemCounts(e.Items)...)
+			}
+		}
+		if s.Kind == database.StepGive {
+			for _, it := range s.Items {
+				out[it.PatternID] = max(out[it.PatternID]-it.Count, 0) // taken before the step gives
+			}
+		}
+		for _, it := range gave {
+			if _, ok := out[it.PatternID]; !ok {
+				order = append(order, it.PatternID)
+			}
+			out[it.PatternID] += it.Count
+		}
+	}
+	for _, it := range startGains(qu, st) {
+		delete(out, it.PatternID)
+	}
+	need := stepsNeed(qu, st.Step)
+	asc := q.ascendedMapLocked()
+	var lost []database.ItemCount
+	for _, id := range order {
+		n := min(out[id], need[id])
+		if n < 1 {
+			continue
+		}
+		pat, err := q.items.GetItemPattern(id)
+		if err != nil || pat == nil {
+			log.Printf("Quests: item %d of %q: %v", id, qu.Name, err)
+			continue
+		}
+		if pat.Trade == 0 {
+			continue
+		}
+		for _, r := range q.heldItems(p) {
+			if asc[r.Pattern.PatternID] == id {
+				n -= r.StackLeft // an Ascended record stands for it
+			}
+		}
+		if n > 0 {
+			lost = append(lost, database.ItemCount{PatternID: id, Count: n})
+		}
+	}
+	return q.notHeldLocked(p, lost)
+}
+
+// questNotSold is the refusal's words.
+func questNotSold(item, quest string) string { return fmt.Sprintf(questItemNotSold, item, quest) }

@@ -135,6 +135,9 @@ type NPCWindowHandler struct {
 	// No Trade stack of one on a corpse is not shared one to a character (lootshare.go);
 	// nil, none is
 	questItem func(pattern int) bool
+	// questNeeds is the quest that still needs what a player offers a merchant, ""
+	// none (QuestEngine.NeedsItem, questneeds.go); nil, none does
+	questNeeds func(p *entity.Player, pat *database.ItemPatternRecord, n int) string
 	// lootSeed is a creature's loot seed for its spawn (entity/spawnloot.go): the
 	// corpse's dice where the hooks above are nil; nil: unseeded dice
 	lootSeed func(*entity.NPC) uint64
@@ -679,6 +682,14 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 		SendColoredChat(sess, roseNotSold, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 		log.Printf("MerchantSell: %s offered %q to %q, which merchants do not buy", player.Name, row.Pattern.ItemName, npc.Name)
 		return false
+	}
+	if h.questNeeds != nil {
+		// a No Trade item a quest still needs (questneeds.go; petitions 6527, 6773)
+		if quest := h.questNeeds(player, &row.Pattern, n); quest != "" {
+			SendColoredChat(sess, questNotSold(row.Pattern.ItemName, quest), scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
+			log.Printf("MerchantSell: %s offered %d %q to %q, which %q still needs", player.Name, n, row.Pattern.ItemName, npc.Name, quest)
+			return false
+		}
 	}
 	paid := n * sellPrice(row.Pattern.ItemCost, row.RemainHP, row.Pattern.MaxHP)
 	if err := h.takeItem(player, inv, i, rec, n); err != nil {

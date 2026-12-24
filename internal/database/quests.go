@@ -169,6 +169,8 @@ func (db *SQLiteDB) initQuests() error {
 		{"quests", "offerradius", `REAL NOT NULL DEFAULT 0`}, {"quests", "offerheight", `REAL NOT NULL DEFAULT 0`},
 		{"queststeps", "anyorder", `INTEGER NOT NULL DEFAULT 0`},
 		{"queststeps", "exactbase", `INTEGER NOT NULL DEFAULT 0`},
+		// a held reward swapped even when not Lore (Quest.SwapHeld; handlers/lorereward.go)
+		{"quests", "swapheld", `INTEGER NOT NULL DEFAULT 0`},
 	} {
 		has, err := hasColumn(db.DB, c.table, c.col)
 		if err != nil {
@@ -929,6 +931,10 @@ type Quest struct {
 	// the quest: how to earn the standing (Heirloom petition 2742: "Kill the
 	// gnolls and bandits that trouble the Black Swan Inn."); "" none
 	Untrusted string
+	// SwapHeld (the swapheld column): a reward the player holds already is
+	// swapped for an unheld piece of its set even when it is not Lore
+	// (handlers/lorereward.go)
+	SwapHeld bool
 	// Offer is the giver's words offering it, a paragraph (lines between
 	// blank lines) a question: its lines a box each, its last line the
 	// question the paragraph's answer (Accept's line of that number) answers.
@@ -1700,7 +1706,7 @@ func (s *QuestStore) MarkVampire(serverID uint32, quest string) (bool, error) {
 // LoadQuests reads every quest, drafts too, with its steps in order.
 func (s *QuestStore) LoadQuests() ([]Quest, error) {
 	rs, err := s.db.Query(`SELECT questid, name, enabled, giver, minlevel, maxlevel, classes, races, requires,
-		repeatable, offer, accept, decline, declined, started, source, notes, events, factionreq, excludes, asks, daygroup, untrusted FROM quests ORDER BY questid`)
+		repeatable, offer, accept, decline, declined, started, source, notes, events, factionreq, excludes, asks, daygroup, untrusted, swapheld FROM quests ORDER BY questid`)
 	if err != nil {
 		return nil, err
 	}
@@ -1708,15 +1714,16 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 	byID := map[int]int{}
 	for rs.Next() {
 		var q Quest
-		var enabled, repeatable int
+		var enabled, repeatable, swapHeld int
 		var classes, races, requires, events, factionReq, excludes, asks string
 		if err := rs.Scan(&q.ID, &q.Name, &enabled, &q.Giver, &q.MinLevel, &q.MaxLevel, &classes, &races, &requires,
 			&repeatable, &q.Offer, &q.Accept, &q.Decline, &q.Declined, &q.Started, &q.Source, &q.Notes, &events, &factionReq, &excludes,
-			&asks, &q.DayGroup, &q.Untrusted); err != nil {
+			&asks, &q.DayGroup, &q.Untrusted, &swapHeld); err != nil {
 			rs.Close()
 			return nil, err
 		}
 		q.Enabled, q.Repeatable, q.Daily = enabled != 0, repeatable != 0, repeatable == 2
+		q.SwapHeld = swapHeld != 0
 		if repeatable >= 3 {
 			q.Cooldown = time.Duration(repeatable) * time.Minute
 		}

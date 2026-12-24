@@ -26,6 +26,10 @@ import (
 // value (itempattern.itemcost) is given in tunar. A reward not Lore, or not held, is given as ever; so is
 // one with no equipment slot (a key, a token: no piece of a set) and every reward of a repeatable quest
 // (its Lore reward held, a round again would pay a piece or its value each time).
+//
+// A quest marked swapheld (Quest.SwapHeld) swaps a held reward that is not Lore the same way: the
+// city level 17 quests give some classes one piece twice, Lore on none of them (board entry 3697).
+// With every piece held, one not Lore is given as ever.
 
 // questSetLocked is the pieces of the class's set at level (the file's doc), by patternid.
 func (q *QuestEngine) questSetLocked(class, level int) []*database.ItemPatternRecord {
@@ -74,9 +78,10 @@ func pieceKey(p *database.ItemPatternRecord) string {
 	return fmt.Sprintf("%s|%d", strings.ToLower(strings.TrimSpace(p.ItemName)), p.EquipSlot)
 }
 
-// swapHeldLoreLocked takes the Lore items of a quest's reward the player holds already out of rw and
-// gives, in their place, an unheld piece of the reward's set each, else its value in tunar (the file's
-// doc). It returns the reward to give and a line for each swap.
+// swapHeldLoreLocked takes the Lore items (any items, for a quest marked swapheld) of a quest's reward
+// the player holds already out of rw and gives, in their place, an unheld piece of the reward's set
+// each, else a Lore one's value in tunar (the file's doc). It returns the reward to give and a line for
+// each swap.
 func (q *QuestEngine) swapHeldLoreLocked(sess *session.Session, class int, qu *database.Quest, rw database.ClassReward, who string) (database.ClassReward, []string) {
 	l := sessionInvList(sess)
 	if l == nil || q.items == nil || qu == nil || qu.Repeatable || qu.Daily || len(rw.Items) == 0 {
@@ -93,7 +98,7 @@ func (q *QuestEngine) swapHeldLoreLocked(sess *session.Session, class int, qu *d
 	}
 	for _, it := range rw.Items {
 		pat, err := q.items.GetItemPattern(it.PatternID)
-		if err != nil || pat == nil || pat.Lore == 0 || pat.EquipSlot < 0 || !l.loreHeld(pat.PatternID) {
+		if err != nil || pat == nil || (pat.Lore == 0 && !qu.SwapHeld) || pat.EquipSlot < 0 || !l.loreHeld(pat.PatternID) {
 			out.Items = append(out.Items, it)
 			continue
 		}
@@ -118,7 +123,12 @@ func (q *QuestEngine) swapHeldLoreLocked(sess *session.Session, class int, qu *d
 			taken[instead.PatternID] = true
 			out.Items = append(out.Items, database.ItemCount{PatternID: instead.PatternID, Count: 1})
 			lines = append(lines, fmt.Sprintf("You already have %s: you are given %s instead.", pat.ItemName, instead.ItemName))
-			log.Printf("Quests: %s holds the Lore reward %q of %q: given %q of its set instead (lorereward.go)", who, pat.ItemName, qu.Name, instead.ItemName)
+			log.Printf("Quests: %s holds the reward %q of %q: given %q of its set instead (lorereward.go)", who, pat.ItemName, qu.Name, instead.ItemName)
+			continue
+		}
+		if pat.Lore == 0 {
+			// the whole set held: a reward that is not Lore is given as ever
+			out.Items = append(out.Items, it)
 			continue
 		}
 		if pat.ItemCost > 0 {

@@ -167,3 +167,48 @@ func TestARepeatableQuestsHeldLoreRewardIsNotSwapped(t *testing.T) {
 		t.Errorf("a repeatable quest swapped: %v, %d tunar, %q", out.Items, out.Tunar, lines)
 	}
 }
+
+// Board entry 3697: a quest marked swapheld swaps a held piece that is not Lore too; one not marked
+// gives it again, as ever.
+func TestAQuestMarkedSwapHeldSwapsAPieceThatIsNotLore(t *testing.T) {
+	for _, marked := range []bool{false, true} {
+		f := newLoreRewardFixture(t)
+		f.exec(`UPDATE itempattern SET lore = 0 WHERE patternid IN (?, ?, ?)`, f.tome, f.sash, f.circlet)
+		if marked {
+			f.exec(`UPDATE quests SET swapheld = 1 WHERE questid = ?`, loreTomeB)
+		}
+		if err := f.qe.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		f.own(f.tome, 1)
+		m := f.take(f.verna, "Will you do the second tome?")
+		tome, sash := 2, 0
+		if marked {
+			tome, sash = 1, 1
+			f.want(m, "box:You already have Chromatic Tome: you are given Chromatic Sash instead.")
+		}
+		if f.held(f.tome) != tome || f.held(f.sash) != sash || f.held(f.robe) != 1 {
+			t.Errorf("marked %v: tome %d (want %d), sash %d (want %d), robe %d, told %q",
+				marked, f.held(f.tome), tome, f.held(f.sash), sash, f.held(f.robe), m)
+		}
+	}
+}
+
+// With every piece held, a marked quest's reward that is not Lore is given as ever: no tunar.
+func TestASwapHeldQuestWithItsWholeSetHeldGivesThePieceAgain(t *testing.T) {
+	f := newLoreRewardFixture(t)
+	f.exec(`UPDATE itempattern SET lore = 0 WHERE patternid IN (?, ?, ?)`, f.tome, f.sash, f.circlet)
+	f.exec(`UPDATE quests SET swapheld = 1 WHERE questid = ?`, loreTomeB)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{f.tome, f.sash, f.circlet, f.robe} {
+		f.own(id, 1)
+	}
+	before := f.tw.p.Tunar
+	m := f.take(f.verna, "Will you do the second tome?")
+	f.want(m, "box:You have received Chromatic Tome.")
+	if f.held(f.tome) != 2 || f.tw.p.Tunar != before {
+		t.Errorf("tome %d, tunar %d -> %d, told %q", f.held(f.tome), before, f.tw.p.Tunar, m)
+	}
+}

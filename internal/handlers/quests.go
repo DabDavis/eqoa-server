@@ -1818,7 +1818,11 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 		if line := q.pathRewardRefusalLocked(c, qu, true); line != "" {
 			return line
 		}
-		if short := q.packShortLocked(sess, nil, startGains(qu, st)); short != "" {
+		gains := startGains(qu, st)
+		if resumed {
+			gains = append(gains, q.lostHandoutsLocked(p, qu, st)...)
+		}
+		if short := q.packShortLocked(sess, nil, gains); short != "" {
 			q.tellLocked(c, sess, questVoice(qu), fmt.Sprintf(questPackFull, short))
 			return "the pack is too full for what it hands over"
 		}
@@ -1855,6 +1859,10 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	// its events (questevents.go): the quest's on taking it, then its step's
 	q.questEventsLocked(sess, p, c, qu, database.EventAccept)
+	if resumed && sess != nil && p != nil {
+		// what the steps behind it handed out and the player lost (questneeds.go)
+		q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, q.lostHandoutsLocked(p, qu, st))...)
+	}
 	q.stepStartedLocked(sess, p, c, qu, cq, st)
 	return ""
 }

@@ -746,6 +746,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		} else {
 			qe.drop = npcWindowHandler.AddCorpseQuestDrop // a loot step's drops, once a corpse, for whoever loots it (questpreloot.go)
 			npcWindowHandler.questItem = qe.QuestItem     // quest items are no No Trade share (lootshare.go)
+			npcWindowHandler.questNeeds = qe.NeedsItem    // nor does a merchant buy one a quest still needs (questneeds.go)
 			qe.takeOff = equipHandler.TakeOff             // a worn item a give step takes comes off first
 			supportHandler.SetQuests(qe)                  // a petition's quests (petitionview.go)
 			tradeHandler.received = qe.Received           // a traded item on a loot step (petition 5248)

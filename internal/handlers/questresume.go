@@ -20,8 +20,9 @@ import (
 // the player's delete keeps the step it was at (table charquestresume, with the
 // options picked at its choices) when a step before it raises such a creature,
 // and the player taking the quest again goes on from that step: the steps
-// behind it are not done again, nothing they gave is given again and their
-// creatures are not raised. A delete before any such step starts the quest over
+// behind it are not done again, nothing they gave is given again (but a No
+// Trade item the quest still needs and the player lost: questneeds.go) and
+// their creatures are not raised. A delete before any such step starts the quest over
 // as ever. A GM's give and set-step start where the GM says, and a GM's give,
 // complete or reset takes the kept step away (questgm.go).
 

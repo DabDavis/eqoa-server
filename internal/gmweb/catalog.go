@@ -508,12 +508,14 @@ var catalog = map[string]tableNote{
 			"(the Rathe's Coachman Dilga). A coachman also offers anyone else to sign every ledger at once (Yes or No, " +
 			"with a word that it may break immersion). A row here grants a town, deleting it takes the town away.",
 		Live: "At once: the character's next talk to a coachman reads it.",
-		Show: []string{"serverid", "town", "source", "signed"},
+		Show: []string{"serverid", "town", "source", "signed", "asked"},
 		Cols: map[string]colNote{
 			"serverid": {Label: "Character", Ref: "characters"},
 			"town":     {Label: "Town", Help: coachTownHelp()},
 			"source":   {Label: "Source", Help: "talk: signed in the game; coachman-all: every ledger at once, at a coachman's offer; gm: granted here"},
 			"signed":   {Label: "Signed", Format: "stamp", Help: "when, RFC 3339 in UTC (2026-10-30T01:30:00Z); empty for a grant"},
+			"asked": {Label: "Picked the sign entry", Format: "stamp", Help: "when the character picked \"I just need to sign your ledger.\" at this " +
+				"town's coachman (UTC), whose menu then leaves it out; empty: not yet, and it is listed. The signature does not depend on it"},
 		},
 	},
 	"charmarks": {

@@ -75,3 +75,26 @@ func TestTheSocialListsAreKept(t *testing.T) {
 		t.Errorf("%d buddy rows left", n)
 	}
 }
+
+// BuddyOf is the lists a character is on: one side taken off leaves the other.
+func TestBuddyOf(t *testing.T) {
+	db, err := NewSQLite(t.TempDir() + "/buddyof.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, id := range []uint32{7, 9} {
+		if err := db.AddBuddies(BuddyRecord{ID: id}, BuddyRecord{ID: 40}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.RemoveBuddy(7, 40); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.BuddyOf(40); err != nil || len(got) != 1 || got[0] != 9 {
+		t.Errorf("who lists 40: %v, %v", got, err)
+	}
+	if got, err := db.BuddyOf(7); err != nil || len(got) != 1 || got[0] != 40 {
+		t.Errorf("who lists 7: %v, %v", got, err)
+	}
+}

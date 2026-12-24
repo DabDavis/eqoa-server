@@ -16,7 +16,8 @@ const socialSchema = `
 		serverid INTEGER NOT NULL,
 		buddyid  INTEGER NOT NULL,
 		PRIMARY KEY (serverid, buddyid)
-	);`
+	);
+	CREATE INDEX IF NOT EXISTS charbuddy_buddyid ON charbuddy (buddyid);`
 
 // IgnoreName is one entry of a character's ignore list: the id 0x1003 gave it.
 type IgnoreName struct {
@@ -111,6 +112,24 @@ func (db *SQLiteDB) Buddies(char uint32) ([]BuddyRecord, error) {
 			return nil, err
 		}
 		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// BuddyOf is the characters (by character id) whose buddy lists hold char.
+func (db *SQLiteDB) BuddyOf(char uint32) ([]uint32, error) {
+	rows, err := db.Query(`SELECT serverid FROM charbuddy WHERE buddyid = ? ORDER BY serverid`, char)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uint32
+	for rows.Next() {
+		var id uint32
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
 	}
 	return out, rows.Err()
 }

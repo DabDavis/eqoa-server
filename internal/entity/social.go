@@ -51,6 +51,7 @@ type SocialStore interface {
 	AddIgnore(char uint32, e database.IgnoreName) error
 	RemoveIgnore(char, id uint32) (bool, error)
 	Buddies(char uint32) ([]database.BuddyRecord, error)
+	BuddyOf(char uint32) ([]uint32, error)
 	AddBuddies(a, b database.BuddyRecord) error
 	RemoveBuddy(char, buddy uint32) error
 }
@@ -60,13 +61,14 @@ type socialLists struct {
 	// deaf: character id -> the names it ignores, lower-cased and without
 	// tags; every list, so a chat line never waits on the database
 	deaf map[uint32]map[string]bool
-	// requests: asker -> the player asked
-	requests map[EntityID]EntityID
+	// requests: asker -> the players asked and yet to answer. Several at once:
+	// one kept per asker lost every accept but the last asked's
+	requests map[EntityID]map[EntityID]bool
 }
 
 func (w *World) socialInit() {
 	if w.social.requests == nil {
-		w.social.requests = map[EntityID]EntityID{}
+		w.social.requests = map[EntityID]map[EntityID]bool{}
 	}
 	if w.social.store == nil {
 		w.social.store = &socialMemory{}
@@ -270,8 +272,40 @@ func writeBuddy(b *buffer.Writer, r database.BuddyRecord, online bool) {
 	protocol.WriteWideString(b, "") // the guild column
 }
 
+// tellBuddies sends p's record (0x03D5: CLIENT replaces the one it has) to
+// each online player who lists it, as p comes into the world or leaves it.
+// Must be called without the lock held.
+func (w *World) tellBuddies(p *Player, online bool) {
+	w.mu.Lock()
+	w.socialInit()
+	if !online {
+		delete(w.social.requests, p.ServerID)
+	}
+	r, store := buddyOf(p), w.social.store
+	w.mu.Unlock()
+	owners, err := store.BuddyOf(r.ID)
+	if err != nil {
+		log.Printf("Social: who lists %s: %v", r.Name, err)
+		return
+	}
+	if len(owners) == 0 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !online && w.playerByCharLocked(r.ID) != nil {
+		return // in the world again already
+	}
+	for _, char := range owners {
+		if to := w.sessionOfLocked(w.playerByCharLocked(char)); to != nil {
+			sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online) })
+		}
+	}
+}
+
 // SendBuddyList sends a player's list at the world entry, one 0x03D5 a
-// buddy, online or as its character was last saved.
+// buddy, online or as its character was last saved, and tells those who list
+// the player that it is online.
 func (w *World) SendBuddyList(sess *session.Session) int {
 	char, own, store, ok := w.socialSelf(sess)
 	if !ok {
@@ -281,6 +315,9 @@ func (w *World) SendBuddyList(sess *session.Session) int {
 	if err != nil {
 		log.Printf("Social: %s's buddy list: %v", own, err)
 		return 0
+	}
+	if p := w.SessionPlayer(sess); p != nil {
+		w.tellBuddies(p, true)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -316,7 +353,10 @@ func (w *World) BuddyAdd(sess *session.Session, name string) {
 		})
 		return
 	}
-	w.social.requests[me.ServerID] = p.ServerID
+	if w.social.requests[me.ServerID] == nil {
+		w.social.requests[me.ServerID] = map[EntityID]bool{}
+	}
+	w.social.requests[me.ServerID][p.ServerID] = true
 	sendGroupMsg(to, protocol.OpcodeBuddyInvite, func(b *buffer.Writer) {
 		b.WriteUint32(uint32(me.ServerID))
 		writeName8(b, me.Name)
@@ -330,11 +370,14 @@ func (w *World) BuddyAnswer(sess *session.Session, id uint32, accept bool, reaso
 	w.socialInit()
 	me := w.sessionPlayerLocked(sess)
 	asker := w.Players[EntityID(id)]
-	if me == nil || asker == nil || w.social.requests[asker.ServerID] != me.ServerID {
+	if me == nil || asker == nil || !w.social.requests[asker.ServerID][me.ServerID] {
 		w.mu.Unlock()
+		if me != nil {
+			log.Printf("Social: %s answers a buddy request (id %d, accept %v) that is not waiting", me.Name, id, accept)
+		}
 		return
 	}
-	delete(w.social.requests, asker.ServerID)
+	delete(w.social.requests[asker.ServerID], me.ServerID)
 	to := w.sessionOfLocked(asker)
 	mine, theirs, store := buddyOf(me), buddyOf(asker), w.social.store
 	w.mu.Unlock()
@@ -349,6 +392,7 @@ func (w *World) BuddyAnswer(sess *session.Session, id uint32, accept bool, reaso
 		log.Printf("Social: keeping %s and %s as buddies: %v", theirs.Name, mine.Name, err)
 		return
 	}
+	log.Printf("Social: %s and %s are buddies", theirs.Name, mine.Name)
 	sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, mine, true) })
 	sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, theirs, true) })
 	sendGroupMsg(to, protocol.OpcodeGroupInviteAcceptedMessage, func(b *buffer.Writer) {
@@ -414,6 +458,18 @@ func (m *socialMemory) Buddies(char uint32) ([]database.BuddyRecord, error) {
 	var out []database.BuddyRecord
 	for _, id := range slices.Sorted(maps.Keys(m.buddies[char])) {
 		out = append(out, m.buddies[char][id])
+	}
+	return out, nil
+}
+
+func (m *socialMemory) BuddyOf(char uint32) ([]uint32, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []uint32
+	for owner, list := range m.buddies {
+		if _, on := list[char]; on {
+			out = append(out, owner)
+		}
 	}
 	return out, nil
 }

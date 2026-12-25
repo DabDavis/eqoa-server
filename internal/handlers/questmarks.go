@@ -476,6 +476,14 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 					wq.detail = wayLine(h, "")
 					addAt(markStep, h.from, wq)
 				}
+			} else if len(at) > 0 {
+				// the step's errand opens a far shorter way than the road: its
+				// waysender too (questmarkerrand.go)
+				if h, ok := q.errandWayLocked(spots, p, qu.ID, st, world, x, z, at[0]); ok {
+					wq := mq
+					wq.line, wq.detail = st.Journal, wayLine(h, "")
+					addAt(markStep, h.from, wq)
+				}
 			}
 			// a give step's items that creatures drop, while the player lacks
 			// each: their camps too, as hunts (questmarksdrops.go; petition 3221)

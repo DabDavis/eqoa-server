@@ -618,6 +618,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	mailHandler.muted = chatHandler.mailMuted
 	mailHandler.RegisterHandlers(r)
 	r.mailHandler = mailHandler
+	mailPresents.Store(mailHandler) // the Dev Team's presents for a PS2 (mailpresent.go)
 
 	// Register the Board of Memories (0x7ED8, 0x7ED9 both ways; memoryboard.go):
 	// its letters go through the mail

@@ -290,12 +290,14 @@ func buildMailFormOffer() []byte {
 func SendMailOffer(sess *session.Session) {
 	queueReliable(sess, protocol.OpcodeMailForm, buildMailFormOffer())
 	sendMailAttachOffer(sess) // what a gram carries, when this server's mail carries anything
+	deliverPresentsLater(sess) // a PS2 cannot take them: the Dev Team's go into its bag (mailpresent.go)
 }
 
 // resumeMailOffer offers a session carried through a restart the forms again
 // when its client has not said it keeps a server's mark in a name: it was
 // offered them before mail went to another server. A PS2 never took them.
 func resumeMailOffer(sess *session.Session) {
+	deliverPresentsLater(sess)
 	if mailRealmsOn() && sess.MailLiveForms() && !sess.MailRealms() {
 		queueReliable(sess, protocol.OpcodeMailForm, buildMailFormOffer())
 	}

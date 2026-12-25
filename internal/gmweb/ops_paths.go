@@ -86,6 +86,9 @@ func checkRow(table string, row map[string]any) error {
 	if table == "noroam" && row != nil {
 		return checkNoRoamRow(row) // live_hazards.go
 	}
+	if table == "roads" && row != nil {
+		return checkRoadRow(row) // live_hazards.go
+	}
 	if table == "npcmove" && row != nil {
 		return checkNPCMoveRow(row) // live.go
 	}

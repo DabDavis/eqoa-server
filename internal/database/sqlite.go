@@ -867,6 +867,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNoRoam(); err != nil { // noroam.go
 		return err
 	}
+	if err := db.ensureRoads(); err != nil { // roads.go
+		return err
+	}
 	if err := db.ensureFishCatch(); err != nil { // fishing.go
 		return err
 	}

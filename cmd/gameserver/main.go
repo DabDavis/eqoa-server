@@ -819,6 +819,11 @@ func main() {
 		log.Printf("WARNING: %v; wanderers walk anywhere", err)
 	}
 	log.Printf("World: %s", gameWorld.NoRoamSummary())
+	// The drawn roads (entity/roads.go, table roads): wildlife usually keeps off them
+	if _, err := gameWorld.LoadRoads(db); err != nil {
+		log.Printf("WARNING: %v; wildlife wanders over the roads", err)
+	}
+	log.Printf("World: %s", gameWorld.RoadSummary())
 
 	log.Printf("Entity world: %d players, %d NPCs", gameWorld.PlayerCount(), gameWorld.NPCCount())
 

@@ -215,6 +215,8 @@ func (q *QuestEngine) runEventsAfterLocked(sess *session.Session, p *entity.Play
 				items = q.notHeldLocked(p, items)
 			}
 			q.tellLocked(c, sess, "", q.giveItemsLocked(sess, p, items)...)
+		case database.EventTake:
+			q.tellLocked(c, sess, "", q.takeBackLocked(sess, p, database.ParseItemCounts(e.Items))...)
 		case database.EventSpawn:
 			slots[i].wait = wait
 			q.spawnLocked(p, c, qu, spawnStep, e, false, slots[i])

@@ -286,6 +286,11 @@ const (
 	// them (petition 2411, the owner 2026-11-19: "Build the cast event": Tilmiraen's port to the fairy village
 	// makes the player a brownie, Illusion: Brownie 700789)
 	EventCast = "cast"
+	// EventTake: items taken back where the player carries or wears them (a quest's
+	// tool or token once its part is done: Washburn's pickaxe, Dixxon's writ,
+	// petitions 6984 and 6986): up to each count held, and nothing when none is, so
+	// one thrown away earlier holds nothing up. The bank is left alone.
+	EventTake = "take"
 	// EventClassQuest: the player's own city class quests of a level (Level) finished too, silently: a
 	// homeland's starter quest stands for its city's (handlers/questevents.go). A quest's, on its finish.
 	EventClassQuest = "classquest"
@@ -379,7 +384,7 @@ const TeleportMainland = "mainland"
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
 	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventTake, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -635,6 +640,10 @@ func EventProblems(s string, step bool) []string {
 		case EventGive:
 			if len(ParseItemCounts(e.Items)) == 0 {
 				add(i, "give names no items (patternid*count)")
+			}
+		case EventTake:
+			if len(ParseItemCounts(e.Items)) == 0 {
+				add(i, "take names no items (patternid*count)")
 			}
 		case EventSpawn:
 			if strings.TrimSpace(e.NPC) == "" {

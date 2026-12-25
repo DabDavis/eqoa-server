@@ -967,6 +967,8 @@ func (s *Server) eventProblems(events string, step bool, what string, add func(s
 			}
 		case database.EventGive:
 			s.itemProblems(database.ParseItemCounts(e.Items), where+" gives", add)
+		case database.EventTake:
+			s.itemProblems(database.ParseItemCounts(e.Items), where+" takes back", add)
 		case database.EventBind:
 			// its NPC as the step's spawn event names it ("#n" a row)
 			var n int

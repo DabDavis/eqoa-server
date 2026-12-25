@@ -38,7 +38,8 @@ import (
 //   - anything with the NPC bit (0x80: no one may attack it), a training,
 //     regular or sparring dummy, a quest's spawn (a player's own kill), one
 //     kept out of the world (SpawnOnly) or hidden, the dead;
-//   - anything a GM's npcaggro row makes peaceful (Aggressive false);
+//   - anything a GM's npcaggro row makes peaceful (Aggressive false), but what
+//     the guard's town hunts all the same (huntedByTown: Highpass's pickclaws);
 //
 // The fight (npcFoeLocked, npcFightNPCLocked) is a fight's: the chase and the
 // way home (chase.go), with a guard's leash GuardLeash from where it began,
@@ -81,6 +82,15 @@ var guardFactionWord = regexp.MustCompile(`(?i)\b(guard|guards|militia|watch|def
 var namedGuardFactions = map[string]string{
 	"Craknek Warriors": "Oggok",
 	"Da Bashers":       "Grobb",
+}
+
+// huntedByTown are the creatures a town's guards take on though a GM's row
+// makes them peaceful to players: the pickclaw goblins coming up the hill to
+// Highpass stay harmless to players (npcaggro, the owner 2026-11-14), and its
+// guards kill any that comes within their radius (the owner, 2026-12-25). Lord
+// Pickclaw, who is spoken to before his fight, is not one.
+var huntedByTown = map[string]*regexp.Regexp{
+	"Highpass": regexp.MustCompile(`(?i)^(adept )?pickclaw `),
 }
 
 // GuardTown is the town a faction is the guards of: "Guards of X" is X's, a
@@ -144,7 +154,7 @@ func (w *World) guardsPreyLocked(g, c *NPC, now time.Time) bool {
 	if len(w.playerModels) == 0 || body == 0 || body == SignpostBody || body == BlockerBody || w.playerModels[body] {
 		return false // people and things, not creatures
 	}
-	if r, ruled := w.aggroRuleLocked(c); ruled && !r.Aggressive {
+	if r, ruled := w.aggroRuleLocked(c); ruled && !r.Aggressive && !w.townHuntsLocked(g, c) {
 		return false // a GM's peaceful
 	}
 	if w.townGuardLocked(c) {
@@ -155,6 +165,13 @@ func (w *World) guardsPreyLocked(g, c *NPC, now time.Time) bool {
 		return false
 	}
 	return !w.guardAllyLocked(c, w.socialFactionLocked(g), own)
+}
+
+// townHuntsLocked reports a creature guard g's town hunts whatever its aggro
+// rule says (huntedByTown). Must be called with the lock held.
+func (w *World) townHuntsLocked(g, c *NPC) bool {
+	re := huntedByTown[GuardTown(w.socialFactionLocked(g))]
+	return re != nil && re.MatchString(strings.TrimSpace(c.Name))
 }
 
 // A guard protects its faction and its town's people. An area-specific

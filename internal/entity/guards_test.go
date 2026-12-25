@@ -498,3 +498,40 @@ func TestGuardScriptedTargetClaimedBeforeNextTick(t *testing.T) {
 		t.Fatal("a kill before the next AI tick should still award nothing")
 	}
 }
+
+// The pickclaws coming up the hill to Highpass stay harmless to players, and
+// its guards kill any within their radius (the owner, 2026-12-25). A guard of
+// another town leaves them, as Highpass's leaves Lord Pickclaw, who is spoken
+// to before his fight, and any other peaceful creature.
+func TestHighpassGuardsHuntThePickclawsThoughTheyArePeaceful(t *testing.T) {
+	f := newSocialFix(t)
+	f.p.HP, f.p.MaxHP = 1_000_000, 1_000_000
+	f.w.SetAggroRules(map[string]AggroRule{
+		"pickclaw warrior":     {Aggressive: false},
+		"adept pickclaw elder": {Aggressive: false, Radius: 10.5},
+		"Lord Pickclaw":        {Aggressive: false},
+		"cave minnow":          {Aggressive: false},
+	})
+	ely := f.npc(101, "Guard Ely", 50, humanBody, 2000, 2000)
+	brenna := f.npc(102, "Guard Brenna", 50, humanBody, 3000, 3000)
+	f.wanderer(301, "Lord Pickclaw", 51, bearBody, 2002, 2000)
+	f.wanderer(302, "cave minnow", 2, bearBody, 2003, 2000)
+	elder := f.wanderer(303, "adept pickclaw elder", 58, bearBody, 2010, 2000)
+	f.wanderer(304, "pickclaw warrior", 19, bearBody, 3005, 3000)
+	f.moveTo(5000, 5000)
+
+	f.watch()
+	if ely.CurrentEnemy != elder.ServerID {
+		t.Fatalf("Highpass's guard took on %d, want the elder %d", ely.CurrentEnemy, elder.ServerID)
+	}
+	if brenna.CurrentEnemy != 0 {
+		t.Errorf("Freeport's guard took on %q", f.w.NPCs[brenna.CurrentEnemy].Name)
+	}
+
+	warrior := f.wanderer(305, "pickclaw warrior", 19, bearBody, 4000, 4000)
+	f.moveTo(4001, 4000) // right on top of it
+	f.look()
+	if f.attacks(warrior) || f.attacks(elder) {
+		t.Error("a pickclaw attacked a player")
+	}
+}

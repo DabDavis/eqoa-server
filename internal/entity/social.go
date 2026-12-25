@@ -293,14 +293,21 @@ func (w *World) tellBuddies(p *Player, online bool) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !online && w.playerByCharLocked(r.ID) != nil {
-		return // in the world again already
+	if (w.playerByCharLocked(r.ID) != nil) != online {
+		return // in the world again already, or out of it already
 	}
 	for _, char := range owners {
 		if to := w.sessionOfLocked(w.playerByCharLocked(char)); to != nil {
 			sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online) })
 		}
 	}
+}
+
+// levelToBuddies sends p's record again at each change of its level (petition
+// 7015: a friend's level showed as at their last login). A level hearer,
+// called with the lock held, so the lists are read after it.
+func (w *World) levelToBuddies(_ *session.Session, p *Player) {
+	go w.tellBuddies(p, true)
 }
 
 // SendBuddyList sends a player's list at the world entry, one 0x03D5 a

@@ -515,6 +515,7 @@ func NewWorld() *World {
 		vampireSun:      DefaultVampireSun,
 		boon:            DefaultBoon,
 	}
+	w.onLevelUp = append(w.onLevelUp, w.levelToBuddies) // social.go
 	log.Println("Entity World initialized")
 	return w
 }

@@ -207,9 +207,9 @@ func (h *InteractHandler) coachDests(sess *session.Session, player *entity.Playe
 	return dests, "", every
 }
 
-// coachMenu opens a coachman's menu (coachDests): the towns he offers, then
-// his offer to sign every ledger at once when he makes it; with no town, why
-// not first. It reports whether he said anything: a coachman with no other
+// coachMenu opens a coachman's menu (coachDests): his ledger's entry first,
+// the towns he offers, then his offer to sign every ledger at once when he
+// makes it; with no town, why not first. It reports whether he said anything: a coachman with no other
 // coach in his world has nothing to say here.
 func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player, npc *entity.NPC) bool {
 	if h.coachRefuses(sess, npc) {
@@ -224,10 +224,12 @@ func (h *InteractHandler) coachMenu(sess *session.Session, player *entity.Player
 		}
 	}
 	Quests().CoachStops(player, npc, dests) // a " ?" at a quest's stop (questcoachway.go)
-	var tail []entity.CoachDest             // the entries that are no trip, last
 	if h.offersToSign(player, npc) {
-		tail = append(tail, entity.CoachDest{Name: signMyLedger, SignLedger: true})
+		// at the top (the owner, 2026-12-25, ticket 6994: players picked a trip
+		// by habit when they meant to sign)
+		dests = append([]entity.CoachDest{{Name: signMyLedger, SignLedger: true}}, dests...)
 	}
+	var tail []entity.CoachDest // the offer that is no trip, last
 	if every {
 		tail = append(tail, entity.CoachDest{Name: everyLedgerOption, Ledgers: true})
 		h.every.offer(player.CharServerID, npc)

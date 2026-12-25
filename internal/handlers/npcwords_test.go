@@ -113,7 +113,7 @@ func TestFilmedCoachmensWords(t *testing.T) {
 	tw.w.NPCs[1003] = &entity.NPC{ServerID: 1003, Name: "Coachman Brumley", SpawnX: 4715, SpawnY: 54, SpawnZ: 13211, X: 4715, Y: 54, Z: 13211}
 	tw.talk(billfer)
 	if q, opts := askedBox(t, tw.s); q != "Greetings, are you looking to travel or to sign my Ledger?" ||
-		!slices.Equal(opts, []string{"I would like to travel to Wyndhaven.", signMyLedger}) {
+		!slices.Equal(opts, []string{signMyLedger, "I would like to travel to Wyndhaven."}) {
 		t.Errorf("Billfer asked %q %q", q, opts)
 	}
 

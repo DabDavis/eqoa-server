@@ -308,9 +308,11 @@ func (w *World) floorOrBankRoofLocked(world uint8, x, y, z float32) (f float32, 
 
 // movedUnderLocked reports a creature in a fight or on its way home after one
 // that its last grounding (groundNPCLocked) set under a floor from a place that
-// was not. Must be called with the lock held.
+// was not. Never a pet: a charmed creature keeps its last fight's chase until it
+// is free (charm.go), and walks as a summoned one does. Must be called with the
+// lock held.
 func (w *World) movedUnderLocked(npc *NPC) bool {
-	return npc.under && !npc.wasUnder && (npc.chase.on || npc.chase.returning)
+	return npc.under && !npc.wasUnder && npc.Owner == 0 && (npc.chase.on || npc.chase.returning)
 }
 
 // inGroundLocked reports a place in the ground: no floor within the step under

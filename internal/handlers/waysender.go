@@ -209,6 +209,12 @@ var wayRoutes = map[string][]wayRoute{
 		{To: "Freeport", Arrive: "Dockmaster Yarnning"},
 		{To: "Highbourne", Arrive: "Dockmaster Thinda"},
 	},
+	// Arcadin's other dockmaster, to the Stone (Slagbreath petition 7098:
+	// "Dockmaster Resset should send you to SoM from Arcadia"), landing in
+	// front of Bibbin as Geben's boat does
+	"Dockmaster Resset": {
+		{To: "Stone of Morathals", Arrive: "Dockmaster Bibbin"},
+	},
 	"Dockmaster Bibbin": {
 		{To: "Freeport", Arrive: "Dockmaster Yarnning"},
 		{To: "Bogman Village", Arrive: "Dockmaster Geben"},

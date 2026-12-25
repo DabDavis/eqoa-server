@@ -19,7 +19,7 @@ func TestTheBoatsLandOnDockmastersWithBoats(t *testing.T) {
 	harbour := map[string]string{
 		"Dockmaster Yarnning": "Freeport", "Dockmaster Endol": "Freeport", "Dockmaster D'Eleth": "Hazinak",
 		"Dockmaster Thinda": "Highbourne", "Dockmaster Killeron": "Arcadin", "Dockmaster Bibbin": "Stone of Morathals",
-		"Dockmaster Geben": "Bogman Village",
+		"Dockmaster Geben": "Bogman Village", "Dockmaster Resset": "Arcadin",
 	}
 	odus := map[string]bool{"Arcadin": true, "Stone of Morathals": true}
 	for from := range harbour {

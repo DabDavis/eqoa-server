@@ -198,17 +198,17 @@ type effectModsMemo struct {
 
 // modsInput is every figure of an effect sumEffectMods reads: its Mods and its
 // Line, and whether it waits under another of its line (buffwait.go): its rank,
-// its spell, and whether it is stat changes alone.
+// its spell, and whether it may wait at all.
 type modsInput struct {
-	mods      StatMods
-	line      string
-	rank      int
-	spell     int
-	statsOnly bool
+	mods    StatMods
+	line    string
+	rank    int
+	spell   int
+	canWait bool
 }
 
 func modsInputOf(e *ActiveEffect) modsInput {
-	return modsInput{e.Mods, e.Line, e.Rank, e.SpellID, e.statsOnly()}
+	return modsInput{e.Mods, e.Line, e.Rank, e.SpellID, e.canWait()}
 }
 
 // sum is sumEffectMods(effects), kept (the doc above).

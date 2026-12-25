@@ -34,21 +34,40 @@ import "time"
 // as a stat among them) and for the clarity line's power over time
 // (enchanter.go). A damage shield, a proc, a speed, an invisibility, a form, a
 // ceiling or a rule of its own is refused and replaced as before.
+//
+// A buff's own slow is no such rule (the owner, 2026-12-25: Sacred Shield
+// comes back after Towering Wall): a stat buff that slows its bearer waits as
+// any other, and slows nothing while it adds nothing (slowPaused). Until then
+// Towering Wall (45 s) or Vanguard took a paladin's Sacred Shield off for good.
 
-// canWait reports an effect that may wait: one of a line, of stat changes
-// alone, no harm and no rule of its own.
+// canWait reports an effect that may wait: one of a line, of stat changes (a
+// slow of its own aside), no harm and no rule of its own.
 func (ae *ActiveEffect) canWait() bool {
-	return ae.Line != "" && ae.statsOnly() && ae.Mods.gives()
-}
-
-// statsOnly reports an effect that does nothing but change stats: canWait's
-// rest, which a kept sum of the effects asks too (linecache.go).
-func (ae *ActiveEffect) statsOnly() bool {
 	r := ae.Rules
-	r.Resist = StatNone // what a cure reads: nothing it does
-	return r == (EffectRules{}) && ae.HPTick == 0 && ae.PowerTick == 0 &&
+	r.Resist = StatNone             // what a cure reads: nothing it does
+	r.SpeedPct = max(r.SpeedPct, 0) // a slow waits with its buff
+	return ae.Line != "" && ae.Mods.gives() && r == (EffectRules{}) && ae.HPTick == 0 && ae.PowerTick == 0 &&
 		!ae.Root && !ae.Snare && !ae.Speed && !ae.Invis && ae.Proc == 0 && len(ae.MoreProcs) == 0 && len(ae.ProcSpells) == 0 &&
 		ae.WereBase == nil && ae.Form == 0 && ae.Shield == nil && !ae.PowerCapped && ae.Food == nil && !ae.petBound
+}
+
+// slowPaused reports a buff whose slow is off for now: it waits under a
+// stronger of its line, or one nested with it that slows less gives all it
+// gives (Vanguard over Sacred Shield). It adds nothing then, so it slows
+// nothing either.
+func slowPaused(effects []*ActiveEffect, e *ActiveEffect) bool {
+	if len(effects) < 2 || !e.canWait() {
+		return false
+	}
+	if buffWaits(effects, e) {
+		return true
+	}
+	for _, o := range effects {
+		if o != e && o.Rules.SpeedPct > e.Rules.SpeedPct && nestedLines(o.Line, e.Line) && effectCovers(o, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // outlasts reports a still on after b ends.

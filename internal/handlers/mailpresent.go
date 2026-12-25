@@ -3,7 +3,6 @@ package handlers
 import (
 	"log"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/eqoa/server/internal/entity"
@@ -30,12 +29,9 @@ const (
 	presentHeldLine = "The Dev Team's present waits in your mail: make room in your bag, then log out and back in."
 )
 
-// mailPresents is the mail the presents are taken from (registry.go).
-var mailPresents atomic.Pointer[MailHandler]
-
 // deliverPresentsLater takes the session's character's presents presentWait from now, if its client then takes none.
 func deliverPresentsLater(sess *session.Session) {
-	h := mailPresents.Load()
+	h := mailH.Load() // mailstatus.go
 	if h == nil || !mailAttachOn.Load() {
 		return
 	}
@@ -61,6 +57,7 @@ func (h *MailHandler) takePresents(sess *session.Session, charID uint32) {
 			}
 			SendColoredChat(sess, presentLine, 255, 255, 0)
 			log.Printf("MailAttach: %s's client takes no attachments: the Dev Team's gram %d taken for them", me.Name, id)
+			h.sendStatus(sess, me)
 		}
 	})
 }

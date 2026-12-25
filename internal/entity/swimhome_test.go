@@ -58,3 +58,26 @@ func TestACreatureHomeOnItsDeckNoLongerSwims(t *testing.T) {
 		t.Errorf("home in the water: swimming %v, animation %d at height %.1f; want treading (%d) at 48.5", npc.swimming, npc.Loco, npc.Y, LocoTread)
 	}
 }
+
+// A restart puts a swimmer back swimming only in water: one the old build left
+// treading on its deck stands (ticket 7009).
+func TestARestartStandsOneKeptSwimmingOnDryLand(t *testing.T) {
+	for _, c := range []struct {
+		y    float32
+		swim bool
+	}{{60, false}, {48.5, true}} {
+		db := keepNPCDB(t)
+		old := keepNPCProcess(t, db)
+		npc := old.NPCs[keepWolf]
+		moveNPC(old, npc, npc.SpawnX+5, c.y, npc.SpawnZ, 1)
+		npc.swimming, npc.surface = true, 50
+		kept := keepFile(t, old.KeepNPCs())
+		w := keepNPCProcess(t, db)
+		w.SetEnv(seaWater{})
+		w.RestoreNPCs(kept)
+		npc = w.NPCs[keepWolf]
+		if npc.swimming != c.swim || (npc.Loco == LocoTread) != c.swim {
+			t.Errorf("at height %v: swimming %v, animation %d; want swimming %v", c.y, npc.swimming, npc.Loco, c.swim)
+		}
+	}
+}

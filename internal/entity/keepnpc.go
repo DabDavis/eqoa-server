@@ -431,7 +431,12 @@ func (w *World) restoreNPCLocked(npc *NPC, k *KeptNPC, onRow bool, r *NPCsRestor
 	}
 	if k.Surface != 0 {
 		npc.swimming, npc.surface = true, k.Surface
-		npc.Loco = LocoTread
+		if w.env != nil {
+			w.outOfWaterLocked(npc) // one kept treading on dry ground stands (ticket 7009)
+		}
+		if npc.swimming {
+			npc.Loco = LocoTread
+		}
 	}
 	if k.Home != nil {
 		npc.chase = chaseState{on: true, fromX: k.Home[0], fromY: k.Home[1], fromZ: k.Home[2]}

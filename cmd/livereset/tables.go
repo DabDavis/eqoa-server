@@ -38,6 +38,8 @@ var cleared = []string{
 	// pets' names and dyes, guilds, mail, shops' purchases
 	"petdyes", "petnames", "guilds", "guild_members", "mail_grams", "mail_attachments",
 	"heroes_purchases", "tokenshop_purchases",
+	// what each character landed on the snowball boss (database/snowboss.go)
+	"snowbosshits",
 	// the economy's counts of the old characters' money
 	"tunar_ledger", "tunar_ledger_chars", "tunar_wealth",
 }

@@ -120,6 +120,7 @@ type QuestEngine struct {
 	db      *database.SQLiteDB
 	store   *database.QuestStore
 	inv     *database.InventoryStore
+	links   *ItemLinks // reward choices named as links (questrewardlinks.go)
 	items   *database.ItemPatternStore
 	spells  *database.SpellbookStore
 	gw      *entity.World
@@ -1963,6 +1964,7 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 				q.tellLocked(c, sess, st.Target, "There is no path ability configured for your choices here. Please ask a GM.")
 				return
 			}
+			q.tellRewardsLocked(sess, p, opts, shown) // the items each option gives (questrewardlinks.go)
 			q.askLocked(sess, c, st.Target, words, questAskChoice, choices)
 			return
 		}

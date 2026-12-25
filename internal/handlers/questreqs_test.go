@@ -398,8 +398,9 @@ func TestAStepsChoiceGivesThePickedOption(t *testing.T) {
 	f.tw.talk(orinas) // the offer, taken at once
 	f.msgs()
 	f.tw.talk(orinas)
+	// the options' items named in chat first (questrewardlinks.go), then the question
 	m := f.msgs()
-	if len(m) != 1 || !strings.HasSuffix(m[0], ":Which weapon?|The blade.|The staff.|Neither.") {
+	if len(m) != 3 || m[0] != "op:0A7B" || m[1] != "op:0A7B" || !strings.HasSuffix(m[2], ":Which weapon?|The blade.|The staff.|Neither.") {
 		t.Fatalf("the choice: %q", m)
 	}
 	f.tw.pick(boxID(m), 2)

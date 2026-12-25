@@ -1422,7 +1422,7 @@ func (w *World) petTauntLocked(ps *petState, t *NPC, now time.Time) bool {
 	if w.petSparesTankLocked(ps, t) { // a grouped tank keeps it (pettaunttank.go)
 		return false
 	}
-	defer w.petTauntHateCutLocked(ps, t)() // an enchanter's pet's taunt: 70% of its threat, an earth pet's 95% (pettaunthate.go)
+	defer w.petTauntHateCutLocked(ps, t)() // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
 	w.petTauntHateLocked(pet, t, false)    // the top of its hate and a margin, or its hate added (tauntadd.go)
 	n := petMeleeHit(pet, t, meleeIntn)
 	if ps.madeAs() == grandAnimation {

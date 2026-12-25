@@ -1404,7 +1404,7 @@ func petTauntFigure(hits [][3]float64, level int) (n int, ok bool) {
 // through the balance as its hits are.
 func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC, now time.Time) bool {
 	pet := ps.npc
-	defer w.petTauntHateCutLocked(ps, t)()          // an enchanter's pet's taunt: 70% of its threat, an earth pet's 95% (pettaunthate.go)
+	defer w.petTauntHateCutLocked(ps, t)()          // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
 	w.petTauntHateLocked(pet, t, ps.secondTaunt(a)) // the top of its hate, or its hate added (tauntadd.go)
 	w.showPetTauntLocked(pet, t.ServerID)           // pet.go
 	pet.LastCombatTime = now

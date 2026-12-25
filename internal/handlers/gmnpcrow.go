@@ -254,6 +254,8 @@ func (h *ChatHandler) reloadNPCExtras(tables []string) {
 			_, err = h.gameWorld.LoadCampSpawns(db)
 		case "npcstands":
 			_, _, err = h.gameWorld.LoadSpawnOnly(db)
+		case "npctalkreach":
+			_, err = h.gameWorld.LoadTalkReach(db)
 		}
 		if err != nil {
 			log.Printf("GM: %s not read again: %v", t, err)

@@ -78,6 +78,7 @@ NOTE_COLS = {"note", "notes", "source", "detail", "why"}
 REF_INT = {
     "npcs": {("npcrespawn", "npc_row"), ("npcwander", "npcid"), ("npcpaths", "npcid"), ("npcrare", "npc_row"),
              ("npctitle", "npcid"), ("signtext", "npcid"), ("campspawns", "npcid"), ("npcstands", "npc_row"),
+             ("npctalkreach", "npc_row"),
              ("npcitem", "npcid"), ("questwalls", "npcid"), ("npcrarecycle", "npc_row"), ("questdoors", "npcid"),
              ("queststeps", "npcid")},
     "itempattern": {(t, "patternid") for t in ("itemeffect", "itemaura", "itemfactions", "foodeffect", "gemsetting",

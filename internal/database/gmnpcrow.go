@@ -35,7 +35,8 @@ var npcRowExtras = []struct {
 	{"signtext", "npcid", true},
 	{"npcpaths", "npcid", false},
 	{"campspawns", "npcid", false},
-	{"npcstands", "npc_row", true}, // a spawn-only name's row that stands (npcstands.go)
+	{"npcstands", "npc_row", true},    // a spawn-only name's row that stands (npcstands.go)
+	{"npctalkreach", "npc_row", true}, // talked to only from nearer (npctalkreach.go)
 }
 
 // npcDeletePrefix begins the audit detail of a /delete's lines; /delete undo

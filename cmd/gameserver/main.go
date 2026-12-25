@@ -616,6 +616,12 @@ func main() {
 	if _, _, err := gameWorld.LoadSpawnOnly(db); err != nil {
 		log.Printf("WARNING: %v; every NPC stands in the world", err)
 	}
+	// The NPCs talked to only from nearer than the rest (entity/talkreach.go)
+	if n, err := gameWorld.LoadTalkReach(db); err != nil {
+		log.Printf("WARNING: %v; every NPC is talked to from the usual range", err)
+	} else if n > 0 {
+		log.Printf("NPCs: %d talked to only from nearer (npctalkreach)", n)
+	}
 	// The snowball bosses (entity/snowboss.go, tables snowboss and
 	// snowbosshits): the Giant Snowman
 	if n, err := gameWorld.LoadSnowBosses(db); err != nil {

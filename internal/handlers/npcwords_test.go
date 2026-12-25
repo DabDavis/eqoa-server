@@ -101,7 +101,7 @@ func TestFilmedCoachmensWords(t *testing.T) {
 	if q != "Welcome my friend, do you need to take a horse somewhere?" {
 		t.Errorf("Ronks asked %q", q)
 	}
-	want := []string{"Get me a horse to Bobble-by-Water.", "Get me a horse to Highpass.", "Get me a horse to the Muniel's Tea Garden.", signMyLedger}
+	want := []string{"Get me a horse to Bobble-by-Water.", "Get me a horse to Highpass.", "Get me a horse to the Muniel's Tea Garden."}
 	slices.Sort(opts)
 	if !slices.Equal(opts, want) {
 		t.Errorf("Ronks offered %q, want %q (in any order)", opts, want)

@@ -122,9 +122,14 @@ func offersEvery(p *entity.Player) bool {
 	return n > 0 && p.PendingCoachDests[n-1].Ledgers
 }
 
-// ronksMenu is Ronks's menu of those towns: the entry to sign his ledger
-// first.
+// ronksMenu is Ronks's menu of those towns for a character already in his
+// ledger: no entry to sign it. signingMenu is the menu of the talk that signs
+// the name: that entry first (ticket 7013).
 func ronksMenu(towns ...string) []string {
+	return ronksLabels(towns...)
+}
+
+func signingMenu(towns ...string) []string {
 	return append([]string{signMyLedger}, ronksLabels(towns...)...)
 }
 
@@ -149,7 +154,7 @@ func TestACoachRunsOnlyToSignedNeighbours(t *testing.T) {
 	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold", "Neriak")) {
 		t.Fatalf("with Neriak signed Ronks offered %q, want Highpass Hold and Neriak", got)
 	}
-	tw.pick(ronks, 2)
+	tw.pick(ronks, 1)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
 		t.Errorf("the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach (24925, 9429)", x, z, world, moved)
 	}
@@ -343,7 +348,7 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	book[44] = map[string]bool{"Highpass Hold": true}
 
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksMenu("Highpass Hold"), everyLedgerOption)) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, append(signingMenu("Highpass Hold"), everyLedgerOption)) {
 		t.Fatalf("Ronks offered %q, want Highpass Hold and his offer last", got)
 	}
 	tw.pick(ronks, 2)
@@ -367,7 +372,7 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksMenu("Highpass Hold"), everyLedgerOption)) {
 		t.Fatalf("after No Ronks offered %q, want Highpass Hold and his offer again", got)
 	}
-	tw.pick(ronks, 2)
+	tw.pick(ronks, 1)
 	box = everyAsked(t, questMsgs(tw.s), "Coachman Ronks")
 	tw.pick(box, 0) // Yes
 	towns := entity.CoachTownNames()
@@ -388,7 +393,7 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	if offersEvery(tw.p) {
 		t.Error("with every ledger signed the menu still offers to sign them")
 	}
-	tw.pick(ronks, 4)
+	tw.pick(ronks, 3)
 	if x, z, _, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) {
 		t.Errorf("the pick went to (%.0f, %.0f) (%v), want Neriak's coach", x, z, moved)
 	}
@@ -629,7 +634,7 @@ func TestTheEveryLedgerOfferSignsNothingOnceOff(t *testing.T) {
 	SetCoachSignAll(true)
 	tw.talk(ronks)
 	questMsgs(tw.s)
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 0) // signed already: the offer is the menu
 	tw.pick(everyAsked(t, questMsgs(tw.s), "Coachman Ronks"), 0)
 	if len(book[44]) != len(entity.CoachTownNames()) {
 		t.Errorf("the control: Yes with the offer on signed %d of %d", len(book[44]), len(entity.CoachTownNames()))
@@ -675,7 +680,7 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 		}
 		tw.p.X, tw.p.Z, tw.p.World = away.x, away.z, away.world
 		tw.s.Queue().GetPending()
-		tw.pick(ronks, 2)
+		tw.pick(ronks, 1)
 		if _, _, _, moved := teleported(tw.s); moved {
 			t.Errorf("%s: a pick away from Ronks moved the player", away.name)
 		}
@@ -693,37 +698,47 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 		tw.talk(ronks)
 		tw.p.X = homeX + step
 		tw.s.Queue().GetPending()
-		tw.pick(ronks, 2)
+		tw.pick(ronks, 1)
 		if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
 			t.Errorf("%v back: the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach", step, x, z, world, moved)
 		}
 	}
 }
 
-// The entry to sign goes away once picked, at that coachman and for that
-// character alone, and the ledger stays signed (the owner, 2026-12-24). The
-// talk signs by itself, and an entry not picked stays, however often he is
-// talked to. With no town to offer he then says only why.
+// The entry to sign is on the menu of the talk that signs the name, and of no
+// other: a character already in the ledger is not offered it (ticket 7013).
+// Picked, it goes at that coachman and for that character alone, even for a
+// ledger signed anew, and the ledger stays signed (the owner, 2026-12-24).
 func TestTheEntryThatSignsGoesOncePicked(t *testing.T) {
 	tw, ronks, book := coachWorld(t)
 	book[44] = map[string]bool{"Highpass Hold": true}
-	for i := 0; i < 2; i++ { // the second talk finds the ledger signed
-		tw.talk(ronks)
-		if !book[44]["Freeport"] {
-			t.Fatal("the talk did not sign Ronks's ledger")
-		}
-		if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
-			t.Fatalf("talk %d, not picked: Ronks offered %q, want the entry too", i+1, got)
-		}
+	tw.talk(ronks)
+	if !book[44]["Freeport"] {
+		t.Fatal("the talk did not sign Ronks's ledger")
+	}
+	if got := optionBox(t, tw.s); !slices.Equal(got, signingMenu("Highpass Hold")) {
+		t.Fatalf("the talk that signed: Ronks offered %q, want the entry too", got)
+	}
+	tw.s.Queue().GetPending()
+	tw.talk(ronks)
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+		t.Fatalf("already in the ledger: Ronks offered %q, want Highpass Hold alone", got)
+	}
+
+	delete(book[44], "Freeport")
+	tw.talk(ronks) // signs anew, not picked yet: offered
+	if got := optionBox(t, tw.s); !slices.Equal(got, signingMenu("Highpass Hold")) {
+		t.Fatalf("signed anew, not picked: Ronks offered %q, want the entry too", got)
 	}
 	tw.pick(ronks, 0)
 	questMsgs(tw.s)
+	delete(book[44], "Freeport")
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
 		t.Errorf("picked: Ronks offered %q, want Highpass Hold alone", got)
 	}
 	if !book[44]["Freeport"] {
-		t.Error("picking the entry took the signature away")
+		t.Error("the talk did not sign the ledger again")
 	}
 
 	delete(book[44], "Highpass Hold") // no town to offer
@@ -742,7 +757,7 @@ func TestTheEntryThatSignsGoesOncePicked(t *testing.T) {
 	book[45] = map[string]bool{"Highpass Hold": true}
 	tw.w.UpdatePosition(tw.p.ServerID, 25274, 54, 15716, 0)
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, signingMenu("Highpass Hold")) {
 		t.Errorf("the control: another character was offered %q", got)
 	}
 }
@@ -756,7 +771,7 @@ func TestTheEntryThatSignsAnswers(t *testing.T) {
 	tw, ronks, book := coachWorld(t)
 	book[44] = map[string]bool{"Highpass Hold": true}
 	tw.talk(ronks)
-	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold")) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, signingMenu("Highpass Hold")) {
 		t.Fatalf("Ronks offered %q", got)
 	}
 	delete(book[44], "Freeport") // the talk's signature gone: the entry signs it again

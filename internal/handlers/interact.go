@@ -520,8 +520,9 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 
 	// A coachman signs his ledger for whoever talks to him (coachledger.go),
 	// before his quest's step, which is that signing.
+	signedNow := false // this talk signed the coachman's ledger
 	if npc, ok := targetEntity.(*entity.NPC); ok && entity.IsCoachman(npc.Name) {
-		h.signLedger(sess, player, npc)
+		signedNow = h.signLedger(sess, player, npc)
 	}
 
 	// A season's gift of the day from its NPC (seasonrewards.go); the talk goes on
@@ -632,7 +633,7 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 			// the towns his coach runs to whose ledgers the player signed,
 			// else why not, and his offer to sign every ledger at once
 			// (coachledger.go)
-			if h.coachMenu(sess, player, npc) {
+			if h.coachMenu(sess, player, npc, signedNow) {
 				return nil
 			}
 		}

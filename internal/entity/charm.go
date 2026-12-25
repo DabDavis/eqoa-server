@@ -399,6 +399,12 @@ func (w *World) takeCharmedLocked(owner *Player, npc *NPC, hold *charmHold) {
 	npc.RoundTarget = 0
 	npc.stopMoving()
 	npc.roam = roamState{}
+	if npc.chase.returning {
+		// taken on its way home from a fight: homeSystem would go on walking it
+		// there while petSystem took it to its master or its target. Its fight's
+		// place is kept, and it goes home there once it is free (aiSystem)
+		npc.chase.returning, npc.chase.on = false, true
+	}
 	if owner.AttackTarget == npc.ServerID {
 		owner.disengage()
 	}

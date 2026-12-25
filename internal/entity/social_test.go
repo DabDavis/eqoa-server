@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
@@ -169,5 +170,33 @@ func TestSocialListsOutliveTheWorld(t *testing.T) {
 	w.BuddyRemove(a, int64(friend.ServerID))
 	if n, m := w.SendBuddyList(a), w.SendBuddyList(b); n != 0 || m != 1 {
 		t.Errorf("after the removal: %d and %d", n, m)
+	}
+}
+
+// petition 7015: a friend's level on the list is their level now.
+func TestALevelChangeReachesTheBuddyList(t *testing.T) {
+	w, a, b := socialPair(t)
+	w.BuddyAdd(a, "Friend")
+	w.BuddyAnswer(b, 7, true, 0)
+	sent(a)
+	sent(b)
+	if !w.SetPlayerLevel(40, 12) {
+		t.Fatal("no player 40")
+	}
+	// the record: 0x03D5, id, name, class, race, level (zigzag), online
+	want := []byte{0xD5, 0x03, 80, 6, 0, 0, 0, 'F', 'r', 'i', 'e', 'n', 'd'}
+	var got [][]byte
+	for until := time.Now().Add(5 * time.Second); len(got) == 0 && time.Now().Before(until); time.Sleep(5 * time.Millisecond) {
+		for _, m := range sent(a) {
+			if bytes.HasPrefix(m, want) {
+				got = append(got, m)
+			}
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("no buddy record after the level change: %x", got)
+	}
+	if tail := got[0][len(want):]; len(tail) < 4 || tail[2] != 24 || tail[3] != 1 {
+		t.Fatalf("the record after the name: %x, want level 12 online", tail)
 	}
 }

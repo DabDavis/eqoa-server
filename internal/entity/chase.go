@@ -621,10 +621,11 @@ func (w *World) atHomeLocked(npc *NPC) {
 	if npc.chase.evaded {
 		w.wholeAgainLocked(npc) // a fight it gave up: whole again
 	}
-	npc.stopMoving()
 	if distXZ(npc.X, npc.Z, npc.chase.fromX, npc.chase.fromZ) < 0.5 {
 		npc.Y = npc.chase.fromY
+		w.outOfWaterLocked(npc) // water.go: back up out of it, it swims no more
 	}
+	npc.stopMoving() // standing, or treading water (npcmove.go)
 	if !w.wanders(npc) && distXZ(npc.X, npc.Z, npc.SpawnX, npc.SpawnZ) < 0.5 {
 		npc.Facing = npc.SpawnFacing
 	}

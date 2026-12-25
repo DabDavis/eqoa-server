@@ -765,6 +765,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureSeasons(); err != nil { // seasons.go
 		return err
 	}
+	if err := db.ensureSnowBoss(); err != nil { // snowboss.go
+		return err
+	}
 	if err := db.ensureDecorLights(); err != nil { // decorlights.go
 		return err
 	}

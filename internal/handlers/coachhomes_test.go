@@ -98,11 +98,11 @@ func TestAHomesCoachRunsToFreeportAndTheOtherHomes(t *testing.T) {
 
 	book[44]["Freeport"], book[44][homesMenuWest], book[44]["Highpass Hold"] = true, true, true
 	tw.talk(harrek)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest, signMyLedger}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{signMyLedger, "Freeport", homesMenuWest}) {
 		t.Fatalf("Harrek offered %q, want Freeport and West Plateau (Highpass Hold is signed, and no coach of a home's "+
 			"runs there; Gerntar Mines' ledger is not signed)", got)
 	}
-	tw.pick(harrek, 0)
+	tw.pick(harrek, 1)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 25273.7, 15719.1) || world != 0 {
 		t.Errorf("the ride to Freeport went to (%.1f, %.1f) world %d (%v), want Ronks's spot in Tunaria", x, z, world, moved)
 	}
@@ -111,7 +111,7 @@ func TestAHomesCoachRunsToFreeportAndTheOtherHomes(t *testing.T) {
 	harrek = tw.at(2, 9001)
 	tw.talk(harrek)
 	tw.s.Queue().GetPending()
-	tw.pick(harrek, 1)
+	tw.pick(harrek, 2)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 6947, 3300) || world != 10 {
 		t.Errorf("the ride to West Plateau went to (%.0f, %.0f) world %d (%v), want its coachman's spot in the Homelands", x, z, world, moved)
 	}
@@ -133,10 +133,10 @@ func TestFreeportsCoachRunsToTheHomesAClientHolds(t *testing.T) {
 		t.Fatalf("Ronks offered %q, want %q (Tunaria's Gerntar Mines is no neighbour of Freeport's)", got, want)
 	}
 	// the homes behind one Homelands entry (Heirloom petition 4299, coachgroups.go)
-	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels("Highpass Hold"), "Homelands", signMyLedger)) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksMenu("Highpass Hold"), "Homelands")) {
 		t.Errorf("Ronks's page %q, want Highpass Hold (in his words) and the Homelands", got)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	if got := optionBox(t, tw.s); !slices.Equal(got, append(ronksLabels(homesMenuAviak, homesMenuGerntar, homesMenuWest), coachGroupBack)) {
 		t.Errorf("the Homelands' page %q, want the three homes and the way back", got)
 	}
@@ -348,11 +348,11 @@ func TestFreeportsHomesAreBehindOneHomelandsEntry(t *testing.T) {
 	tw, ronks, book := homesCoachWorld(t)
 	book[44] = map[string]bool{"Freeport": true, "Highpass Hold": true, homesMenuAviak: true, homesMenuWest: true}
 	tw.talk(ronks)
-	top := append(ronksLabels("Highpass Hold"), "Homelands", signMyLedger)
+	top := append(ronksMenu("Highpass Hold"), "Homelands")
 	if got := optionBox(t, tw.s); !slices.Equal(got, top) {
 		t.Fatalf("Ronks's menu %q, want %q", got, top)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	homes := append(ronksLabels(homesMenuAviak, homesMenuWest), coachGroupBack)
 	if got := optionBox(t, tw.s); !slices.Equal(got, homes) {
 		t.Fatalf("the Homelands' menu %q, want %q", got, homes)
@@ -361,7 +361,7 @@ func TestFreeportsHomesAreBehindOneHomelandsEntry(t *testing.T) {
 	if got := optionBox(t, tw.s); !slices.Equal(got, top) {
 		t.Fatalf("back from the Homelands: %q, want %q", got, top)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	tw.s.Queue().GetPending()
 	tw.pick(ronks, 1)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 6947, 3300) || world != 10 {
@@ -373,7 +373,7 @@ func TestFreeportsHomesAreBehindOneHomelandsEntry(t *testing.T) {
 	book[44]["Freeport"] = true
 	harrek := tw.at(2, 9001)
 	tw.talk(harrek)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", homesMenuWest, signMyLedger}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{signMyLedger, "Freeport", homesMenuWest}) {
 		t.Errorf("Harrek offered %q, want Freeport and West Plateau in one list", got)
 	}
 }

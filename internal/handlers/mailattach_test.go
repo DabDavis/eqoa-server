@@ -674,3 +674,49 @@ func TestMailAttachOffer(t *testing.T) {
 		t.Fatalf("with postage Ann's purse %d", r.purse(21))
 	}
 }
+
+// The Dev Team's present reaches a client that takes no attachments (a PS2): put in its bag
+// (mailpresent.go). One that takes them is left to take it; a player's own gram waits either way.
+func TestMailPresentsReachAClientThatTakesNone(t *testing.T) {
+	r := newMailRig(t)
+	bob := r.sess["Bob"]
+	bob.SetCharacterServerID(22)
+	for _, from := range []string{devTeamSender, "Ann"} {
+		res, err := r.db.Exec(`INSERT INTO mail_grams (owner, owner_id, sender, recipients, subject, body, sent) VALUES ('bob', 22, ?, 'Bob', 's', 'b', 1)`, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		if _, err := r.db.Exec(`INSERT INTO mail_attachments (gramid, patternid, stack, itemname, to_id, to_name) VALUES (?, ?, 1, 'Keen Sword', 22, 'Bob')`, id, mtSword); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := r.handler() // as at a start: the grams read
+	m.takePresents(bob, 22)
+	if got := r.held(22, mtSword); got != 0 {
+		t.Fatalf("a client that takes attachments was given %d", got)
+	}
+	bob.SetMailAttach(false)
+	bob.Queue().GetPending()
+	m.takePresents(bob, 23) // another character than the one it was set for
+	if got := r.held(22, mtSword); got != 0 {
+		t.Fatalf("taken for another character: %d", got)
+	}
+	m.takePresents(bob, 22)
+	m.takePresents(bob, 22) // a second entry finds nothing
+	if got := r.held(22, mtSword); got != 1 {
+		t.Fatalf("Bob holds %d swords, want the Dev Team's one", got)
+	}
+	if len(queued(bob, protocol.OpcodeAddInvItem)) != 1 {
+		t.Error("Bob was not sent the sword's record")
+	}
+	var left []string
+	for _, g := range r.box(m, "Bob") {
+		if len(g.atts) > 0 {
+			left = append(left, g.from)
+		}
+	}
+	if len(left) != 1 || left[0] != "Ann" {
+		t.Errorf("grams still carrying: %v, want Ann's only", left)
+	}
+}

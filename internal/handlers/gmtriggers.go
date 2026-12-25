@@ -323,6 +323,8 @@ func NewTriggerEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manag
 func (e *TriggerEngine) Start() {
 	if e.gw != nil {
 		e.gw.OnKill(e.heardKill)
+		// a melted snowball boss's season off (entity/snowboss.go)
+		e.gw.OnSnowBossMelted(func(season string) { e.seasonOff(season, "the melted snowman") })
 	}
 	go func() {
 		t := time.NewTicker(triggerTick)
@@ -2572,6 +2574,14 @@ func (h *ChatHandler) HandleGMTriggerFire(sess *session.Session, msg *protocol.M
 	log.Printf("GM channel: %s: TRIGGER slot %d", gm.Name, slot)
 	h.fireTrigger(sess, gm, int(slot))
 	return nil
+}
+
+// seasonOff turns a season off as a season step does, for no run (a melted
+// snowball boss's: entity/snowboss.go).
+func (e *TriggerEngine) seasonOff(season, by string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seasonLocked(&triggerRun{by: by}, database.TriggerStep{Do: database.TriggerSeason, Season: season, Turn: database.SeasonOff})
 }
 
 // seasonLocked turns a season (a season step: on, off, or over), keeps it in

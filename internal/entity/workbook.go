@@ -241,11 +241,11 @@ func (ae *ActiveEffect) workbookLasting(e SpellEffect, d *SpellDef, caster *Play
 
 // snareFactor is what the creature's slows leave of its pace: a line's
 // snare half, a workbook snare its percent less (the slowest one), 1 for
-// none.
+// none. A merc's or pet's buff that adds nothing slows nothing (slowPaused).
 func (n *NPC) snareFactor(now time.Time) float32 {
 	f := float32(1)
 	for _, e := range n.Effects {
-		if !now.Before(e.Until) {
+		if !now.Before(e.Until) || e.Rules.SpeedPct < 0 && slowPaused(n.Effects, e) {
 			continue
 		}
 		switch {
@@ -259,11 +259,12 @@ func (n *NPC) snareFactor(now time.Time) float32 {
 }
 
 // slowFactor is what a player's own slows leave of its run speed (a buff's
-// SpeedPct), 1 for none.
+// SpeedPct), 1 for none; a buff that adds nothing beside a stronger one
+// slows nothing meanwhile (slowPaused).
 func (p *Player) slowFactor() float32 {
 	f := float32(1)
 	for _, e := range p.Effects {
-		if e.duelFoe == 0 && e.Rules.SpeedPct < 0 {
+		if e.duelFoe == 0 && e.Rules.SpeedPct < 0 && !slowPaused(p.Effects, e) {
 			f = min(f, float32(100+max(e.Rules.SpeedPct, -100))/100)
 		}
 	}

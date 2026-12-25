@@ -88,8 +88,10 @@ func usesPotion(pe *entity.PotionEffect, p *database.ItemPatternRecord, interact
 
 // snowballAtPlayer is whether a Use of the item is a snowball's at another
 // player (usesPotion's atPlayer): false for any other item.
+// A snowball boss is its mark too (entity/snowboss.go).
 func (h *EquipHandler) snowballAtPlayer(sess *session.Session, pe *entity.PotionEffect, target uint32) bool {
-	return pe.Special == entity.PotionSnowball && h.gameWorld != nil && h.gameWorld.TargetsOtherPlayer(sess, target)
+	return pe.Special == entity.PotionSnowball && h.gameWorld != nil &&
+		(h.gameWorld.TargetsOtherPlayer(sess, target) || h.gameWorld.TargetsSnowBoss(sess, target))
 }
 
 // usePotion answers a Use of the potion at list index idx (row): used and one

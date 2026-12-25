@@ -622,6 +622,13 @@ func main() {
 	} else if n > 0 {
 		log.Printf("NPCs: %d talked to only from nearer (npctalkreach)", n)
 	}
+	// The snowball bosses (entity/snowboss.go, tables snowboss and
+	// snowbosshits): the Giant Snowman
+	if n, err := gameWorld.LoadSnowBosses(db); err != nil {
+		log.Printf("WARNING: %v; no snowball boss", err)
+	} else if n > 0 {
+		log.Printf("NPCs: %d snowball bosses (snowboss)", n)
+	}
 	// The content packs (package content, tables contentpacks and
 	// contentlocks): what this shard keeps closed; none on a server with none
 	if c, err := handlers.ReloadContent(db, gameWorld, nil); err != nil {

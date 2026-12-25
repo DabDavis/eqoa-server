@@ -161,6 +161,7 @@ func (h *MailHandler) HandleMailAttach(sess *session.Session, msg *protocol.Mess
 			w.WriteUint32(id)
 			w.WriteByte(b2u8(ok))
 		}))
+		h.sendStatus(sess, me) // what it carried is gone, or was found gone
 	}
 	return nil
 }

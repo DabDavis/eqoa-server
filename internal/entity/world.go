@@ -312,6 +312,11 @@ type World struct {
 	// Automatic Snowball Launchers switched on, by their owners' ids
 	// (snowlauncher.go)
 	launchers map[EntityID]*launcherState
+	// the snowball bosses, by their rows' ids, their counts' writer and
+	// their season's off (snowboss.go)
+	snow       map[EntityID]*snowBoss
+	snowSave   snowBossSaveFunc
+	snowMelted func(season string)
 
 	// Duels, asked and on (duel.go), and their wagers' writes (duelpurse.go)
 	duels     duelTable
@@ -513,6 +518,7 @@ func NewWorld() *World {
 		vampireSun:      DefaultVampireSun,
 		boon:            DefaultBoon,
 	}
+	w.onLevelUp = append(w.onLevelUp, w.levelToBuddies) // social.go
 	log.Println("Entity World initialized")
 	return w
 }

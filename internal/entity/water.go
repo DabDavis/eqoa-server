@@ -512,6 +512,25 @@ func (w *World) liquidSurfaceLocked(in func(world uint8, x, y, z float32) bool, 
 	return lo, true
 }
 
+// outOfWaterLocked stops a swimmer set somewhere out of the water (at the
+// height its fight began, atHomeLocked) from swimming on: one that swam home
+// under a ledge over the water was set up onto it and stood there treading water
+// (Slagbreath ticket 7009, 2026-12-25). One still in the water is left as it is:
+// swimLocked, asked from the height a swimmer is at, reads wading. Must be called
+// with the lock held.
+func (w *World) outOfWaterLocked(npc *NPC) {
+	if !npc.swimming {
+		return
+	}
+	in := w.waterAtLocked
+	if npc.Owner != 0 {
+		in = w.swimmableAtLocked // a pet swims where its owner can: mud too
+	}
+	if !in(npc.World, npc.X, npc.Y+bodyAbove, npc.Z) {
+		npc.swimming = false
+	}
+}
+
 // swimLocked puts a creature of the land or a pet just set on its floor at
 // the water's surface when the water there is deeper than swimDepth, and
 // says whether it swims; anything else is left as it is, out of the water.

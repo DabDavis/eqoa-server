@@ -47,7 +47,7 @@ func TestBlackveinDeepsCoachRunsToMoradhimForAClientThatHoldsIt(t *testing.T) {
 	if got := offered(tw.p); !slices.Equal(got, []string{"Moradhim"}) {
 		t.Fatalf("Blackvein Deep's coach offered %q, want Moradhim alone", got)
 	}
-	tw.pick(deep, 0)
+	tw.pick(deep, 1)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 15352, 9267) || world != 0 {
 		t.Errorf("the ride to Moradhim went to (%.1f, %.1f) world %d (%v), want Doba's spot in Tunaria", x, z, world, moved)
 	}

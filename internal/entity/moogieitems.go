@@ -136,6 +136,16 @@ func (w *World) moogieUseLocked(sess *session.Session, p *Player, pe *PotionEffe
 // the lock held.
 func (w *World) throwSnowballLocked(sess *session.Session, p *Player, pe *PotionEffect, targetObjectID uint32, now time.Time) string {
 	e := w.entitySeenByLocked(sess, targetObjectID)
+	if n, ok := e.(*NPC); ok && n != nil { // a snowball boss alone takes one (snowboss.go)
+		b := w.snowBossStandingLocked(n, now)
+		if b == nil || !w.npcSharesLocked(n, p) || dist3(p.X, p.Y, p.Z, n.X, n.Y, n.Z) > b.radius {
+			return SnowballRefusal
+		}
+		w.potionUsedLocked(p, pe, now)
+		w.snowBossShowLocked(sess, p, n, b, pe.SpecialFX, now)
+		w.snowBossHitLocked(sess, p, n, now)
+		return ""
+	}
 	t, ok := e.(*Player)
 	if !ok || t == nil || t == p || t.IsDead() || t.respawnPending() || !playersShare(p, t) ||
 		dist3(p.X, p.Y, p.Z, t.X, t.Y, t.Z) > SnowballRange {

@@ -257,6 +257,7 @@ func (h *MailHandler) RegisterHandlers(r *Registry) {
 	if h.db != nil && h.items != nil && h.items.inv != nil {
 		mailAttachOn.Store(true) // the offer goes out (mailattach.go)
 	}
+	mailH.Store(h) // mailstatus.go
 	if h.gameWorld != nil {
 		h.gameWorld.OnPlayerEntered(h.announceUnread)
 	}
@@ -290,12 +291,14 @@ func buildMailFormOffer() []byte {
 func SendMailOffer(sess *session.Session) {
 	queueReliable(sess, protocol.OpcodeMailForm, buildMailFormOffer())
 	sendMailAttachOffer(sess) // what a gram carries, when this server's mail carries anything
+	deliverPresentsLater(sess) // a PS2 cannot take them: the Dev Team's go into its bag (mailpresent.go)
 }
 
 // resumeMailOffer offers a session carried through a restart the forms again
 // when its client has not said it keeps a server's mark in a name: it was
 // offered them before mail went to another server. A PS2 never took them.
 func resumeMailOffer(sess *session.Session) {
+	deliverPresentsLater(sess)
 	if mailRealmsOn() && sess.MailLiveForms() && !sess.MailRealms() {
 		queueReliable(sess, protocol.OpcodeMailForm, buildMailFormOffer())
 	}
@@ -329,11 +332,13 @@ func notifyNewMail(sess *session.Session) {
 	sess.Queue().AddWithSequence(buildClientMessage(newMailText))
 }
 
-// announceUnread tells a player entering the world of grams it has not read.
+// announceUnread tells a player entering the world of grams it has not read,
+// and its mail icon what its box holds (mailstatus.go).
 func (h *MailHandler) announceUnread(sess *session.Session, p *entity.Player) {
 	if h.unread(p.Name) > 0 {
 		notifyNewMail(sess)
 	}
+	h.sendStatus(sess, p)
 }
 
 // unread is how many grams in name's box are unread.
@@ -574,6 +579,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 		})
 		if found != nil {
 			h.sendAttachments(sess, found.id, atts)
+			h.sendStatus(sess, me) // it may have been unread
 		}
 	case 4:
 		id, err := r.Read7BitEncodedInt64()
@@ -582,6 +588,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 		}
 		status, said, back := h.remove(me, uint32(id))
 		gramReply(sess, 4, func(w *buffer.Writer) { w.WriteByte(status) })
+		h.sendStatus(sess, me)
 		if said != "" {
 			SendColoredChat(sess, said, 255, 255, 0)
 		}
@@ -838,6 +845,7 @@ func (h *MailHandler) tellArrived(name string) {
 	if target := h.playerNamed(name); target != nil {
 		if s := h.gameWorld.FindSessionByEntityID(target.ServerID); s != nil {
 			notifyNewMail(s)
+			h.sendStatus(s, target)
 		}
 	}
 }

@@ -298,6 +298,33 @@ func (q *QuestEngine) takeOneLocked(sess *session.Session, p *entity.Player, row
 	return true
 }
 
+// takeBackLocked takes up to each item's count from what the player carries or
+// wears (a take event), one at a time as takeOneLocked does, a carried copy
+// before a worn one; what is not held is passed over. The lines it returns say
+// what went. Must be called with q.mu held.
+func (q *QuestEngine) takeBackLocked(sess *session.Session, p *entity.Player, items []database.ItemCount) []string {
+	var lines []string
+	for _, it := range items {
+		taken, name := 0, ""
+		for _, row := range q.heldItems(p) {
+			if row.Pattern.PatternID != it.PatternID {
+				continue
+			}
+			for n := max(row.StackLeft, 1); n > 0 && taken < it.Count; n-- {
+				if !q.takeOneLocked(sess, p, row) {
+					break
+				}
+				taken, name = taken+1, row.Pattern.ItemName
+				row.StackLeft, row.EquipLoc = row.StackLeft-1, -1
+			}
+		}
+		if taken > 0 {
+			lines = append(lines, "You have given away "+countOf(taken, name)+".")
+		}
+	}
+	return lines
+}
+
 // KeptQuestPort is what a restart that keeps the sessions carries of a quest
 // spawn with a port (entity/port.go) for the one made again in its place
 // (respawnLost): on its port's place, and bound.

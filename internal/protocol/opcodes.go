@@ -1172,6 +1172,23 @@ const (
 	OpcodeFactionTrackData GameOpcode = 0x7E88
 )
 
+// The HUD's mail icon (handlers/mailstatus.go; the owner, 2026-12-25: "lets add
+// a mail icon to hud bottom right if player has mail"). Not retail. 0x0D41's
+// sub-op 5 says only that a gram came, nothing of reading, deleting or taking,
+// and OpcodeMailForm and OpcodeMailAttach say what a client may send.
+const (
+	// OpcodeMailStatus is server to client only: a u8 version (1), a u16 count
+	// of the unread grams in the player's box and a u16 count of those still
+	// carrying something it can take, read or not (handlers/mailattach.go). A
+	// client shows its icon while either is above 0. Sent at every world entry
+	// and keep restart, and after a gram arrives, is opened, deleted or has
+	// what it carries taken; both are 0 where the quality-of-life additions
+	// are off for the session (an [OG] character, world.vanilla_ui). A PS2
+	// ignores it (CLIENT has no case for 0x7Exx), as does a client without the
+	// icon.
+	OpcodeMailStatus GameOpcode = 0x7E89
+)
+
 // Characters' surnames on the name plates of a client that draws them
 // (handlers/surname.go; Live petition 5648). A PS2 ignores the offer: its
 // players see a surname in /who alone.
@@ -2300,6 +2317,8 @@ func (op GameOpcode) String() string {
 		return "FactionTrackAnswer"
 	case OpcodeFactionTrackData:
 		return "FactionTrackData"
+	case OpcodeMailStatus:
+		return "MailStatus"
 	case OpcodeMemoryBoard:
 		return "MemoryBoard"
 	case OpcodeMemoryBoardData:

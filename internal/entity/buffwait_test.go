@@ -107,3 +107,54 @@ func TestAPetsWeakerBuffWaits(t *testing.T) {
 		t.Errorf("the stronger gone: max %d, want 1100", pet.MaxHP)
 	}
 }
+
+// A paladin's Sacred Shield comes back after Towering Wall or Vanguard (the
+// owner, 2026-12-25): it waits under either, and its own slow waits with it
+// (Vanguard does not slow; Towering Wall slows as much).
+func TestASlowingBuffWaitsAndItsSlowWaits(t *testing.T) {
+	spell := func(id, level int, name, effects string) CastSpell {
+		s := buffOf(id, level, 0, name, "Self, Increase AC by 1, 1min")
+		d, err := ParseSpellJSON(name, "", effects)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Def = d
+		return s
+	}
+	shield := spell(9121, 1, "Sacred Shield", `{"v":1,"scope":"self","duration_s":315360000,"stack":2,"level":1,"effects":[{"kind":"stat","stat":"ac","amount":40},{"kind":"speed","amount":-30}]}`)
+	wall := spell(9122, 13, "Towering Wall", `{"v":1,"scope":"self","duration_s":45,"stack":2,"level":13,"effects":[{"kind":"stat","stat":"ac","amount":91},{"kind":"speed","amount":-30}]}`)
+	vanguard := buffOf(9123, 12, 0, "Vanguard", "Self, Increase AC by 80, Decrease DEX by 15, 60sec")
+
+	// one with less AC than the Shield leaves it working, and slowing
+	ward := buffOf(9124, 20, 0, "Small Ward", "Self, Increase AC by 10, Increase STA by 5, 1min")
+	c := newCaster(t)
+	base := c.p.SpeedNow()
+	c.castOn(t, shield, 0)
+	c.castOn(t, ward, 5*time.Second)
+	if c.p.Mods.AC != 40 || c.p.SpeedNow() != base*0.7 {
+		t.Fatalf("under a smaller ward: AC +%d speed %v of %v; want the Shield's +40, slowed", c.p.Mods.AC, c.p.SpeedNow(), base)
+	}
+	for _, over := range []CastSpell{wall, vanguard} {
+		overAC, overSpeed := 91, float32(0.7)
+		if over.Name == "Vanguard" {
+			overAC, overSpeed = 80, 1
+		}
+		for _, first := range []bool{true, false} { // the Shield cast first, or under
+			c := newCaster(t)
+			base := c.p.SpeedNow()
+			casts := []CastSpell{shield, over}
+			if !first {
+				casts = []CastSpell{over, shield}
+			}
+			c.castOn(t, casts[0], 0)
+			c.castOn(t, casts[1], 5*time.Second)
+			if got := c.effectNames(); len(got) != 2 || c.p.Mods.AC != overAC || c.p.SpeedNow() != base*overSpeed {
+				t.Fatalf("%s, shield first %v: %v AC +%d speed %v of %v; want both, +%d, %v of it", over.Name, first, got, c.p.Mods.AC, c.p.SpeedNow(), base, overAC, overSpeed)
+			}
+			c.tick(2 * time.Minute)
+			if got := c.effectNames(); len(got) != 1 || got[0] != "Sacred Shield" || c.p.Mods.AC != 40 || c.p.SpeedNow() != base*0.7 {
+				t.Fatalf("%s over, shield first %v: %v AC +%d speed %v; want the Shield back, +40, slowed", over.Name, first, got, c.p.Mods.AC, c.p.SpeedNow())
+			}
+		}
+	}
+}

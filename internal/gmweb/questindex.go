@@ -475,10 +475,10 @@ func (s *Server) loadQuestIndex() (*questIndex, error) {
 						r.lack("NPC", who, "no NPC %q (step %d's %s)", who, n, e.Do)
 					}
 				}
-			case database.EventGive:
+			case database.EventGive, database.EventTake:
 				for _, it := range database.ParseItemCounts(e.Items) {
 					if !names.items[int64(it.PatternID)] {
-						r.lack("item", fmt.Sprint(it.PatternID), "no item %d (step %d's give)", it.PatternID, n)
+						r.lack("item", fmt.Sprint(it.PatternID), "no item %d (step %d's %s)", it.PatternID, n, e.Do)
 					}
 				}
 			}

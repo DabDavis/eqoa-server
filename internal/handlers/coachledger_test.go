@@ -123,8 +123,10 @@ func offersEvery(p *entity.Player) bool {
 }
 
 // ronksMenu is Ronks's menu of those towns: the entry to sign his ledger
-// after them.
-func ronksMenu(towns ...string) []string { return append(ronksLabels(towns...), signMyLedger) }
+// first.
+func ronksMenu(towns ...string) []string {
+	return append([]string{signMyLedger}, ronksLabels(towns...)...)
+}
 
 // A coachman's menu offers the towns his coach runs to whose ledgers the
 // player has signed, and nothing else: Rivervale and Qeynos signed but never on Freeport's coach
@@ -147,7 +149,7 @@ func TestACoachRunsOnlyToSignedNeighbours(t *testing.T) {
 	if got := optionBox(t, tw.s); !slices.Equal(got, ronksMenu("Highpass Hold", "Neriak")) {
 		t.Fatalf("with Neriak signed Ronks offered %q, want Highpass Hold and Neriak", got)
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 2)
 	if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
 		t.Errorf("the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach (24925, 9429)", x, z, world, moved)
 	}
@@ -198,7 +200,7 @@ func TestTalkingToACoachmanSignsHisLedger(t *testing.T) {
 	if !book[44]["Highpass Hold"] {
 		t.Errorf("Quicksteed did not sign Highpass Hold: %v", book[44])
 	}
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{signMyLedger, "Freeport"}) {
 		t.Errorf("Quicksteed offered %q, want Freeport (signed at Ronks's) alone", got)
 	}
 }
@@ -386,7 +388,7 @@ func TestACoachmanSignsEveryLedgerAtOnce(t *testing.T) {
 	if offersEvery(tw.p) {
 		t.Error("with every ledger signed the menu still offers to sign them")
 	}
-	tw.pick(ronks, 3)
+	tw.pick(ronks, 4)
 	if x, z, _, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) {
 		t.Errorf("the pick went to (%.0f, %.0f) (%v), want Neriak's coach", x, z, moved)
 	}
@@ -583,7 +585,7 @@ func TestEachLedgerIsSignedAtItsOwnCoachman(t *testing.T) {
 	if want := map[string]bool{"Freeport": true, "Highpass Hold": true}; !maps.Equal(book[44], want) {
 		t.Fatalf("after Quicksteed the book holds %v, want %v", book[44], want)
 	}
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{signMyLedger, "Freeport"}) {
 		t.Errorf("Quicksteed offered %q, want Freeport alone", got)
 	}
 
@@ -673,7 +675,7 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 		}
 		tw.p.X, tw.p.Z, tw.p.World = away.x, away.z, away.world
 		tw.s.Queue().GetPending()
-		tw.pick(ronks, 1)
+		tw.pick(ronks, 2)
 		if _, _, _, moved := teleported(tw.s); moved {
 			t.Errorf("%s: a pick away from Ronks moved the player", away.name)
 		}
@@ -691,7 +693,7 @@ func TestACoachPickNeedsTheCoachman(t *testing.T) {
 		tw.talk(ronks)
 		tw.p.X = homeX + step
 		tw.s.Queue().GetPending()
-		tw.pick(ronks, 1)
+		tw.pick(ronks, 2)
 		if x, z, world, moved := teleported(tw.s); !moved || !nearCoach(x, z, 24925, 9429) || world != 0 {
 			t.Errorf("%v back: the pick went to (%.0f, %.0f) world %d (%v), want Neriak's coach", step, x, z, world, moved)
 		}
@@ -714,7 +716,7 @@ func TestTheEntryThatSignsGoesOncePicked(t *testing.T) {
 			t.Fatalf("talk %d, not picked: Ronks offered %q, want the entry too", i+1, got)
 		}
 	}
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 0)
 	questMsgs(tw.s)
 	tw.talk(ronks)
 	if got := optionBox(t, tw.s); !slices.Equal(got, ronksLabels("Highpass Hold")) {
@@ -733,7 +735,7 @@ func TestTheEntryThatSignsGoesOncePicked(t *testing.T) {
 	quick := tw.add(2, tw.w.NPCs[415])
 	tw.w.UpdatePosition(tw.p.ServerID, 16781, 188, 15353, 0)
 	tw.talk(quick)
-	if got := optionBox(t, tw.s); !slices.Equal(got, []string{"Freeport", signMyLedger}) {
+	if got := optionBox(t, tw.s); !slices.Equal(got, []string{signMyLedger, "Freeport"}) {
 		t.Errorf("the control: Quicksteed, not asked, offered %q", got)
 	}
 	tw.p.CharServerID = 45
@@ -758,7 +760,7 @@ func TestTheEntryThatSignsAnswers(t *testing.T) {
 		t.Fatalf("Ronks offered %q", got)
 	}
 	delete(book[44], "Freeport") // the talk's signature gone: the entry signs it again
-	tw.pick(ronks, 1)
+	tw.pick(ronks, 0)
 	if got := dialogueBoxes(tw.s); !slices.Equal(got, []string{"Coachman Ronks: " + ledgerHeld}) {
 		t.Errorf("the entry picked answered %q", got)
 	}
@@ -776,10 +778,10 @@ func TestTheEntryThatSignsAnswers(t *testing.T) {
 	tw.w.UpdatePosition(tw.p.ServerID, 100, 54, 103, 0)
 	tw.talk(dudley)
 	menu := optionBox(t, tw.s)
-	if len(menu) == 0 || menu[len(menu)-1] != signMyLedger {
-		t.Fatalf("Dudley offered %q, want the entry last", menu)
+	if len(menu) == 0 || menu[0] != signMyLedger {
+		t.Fatalf("Dudley offered %q, want the entry first", menu)
 	}
-	tw.pick(dudley, byte(len(menu)-1))
+	tw.pick(dudley, 0)
 	if got := dialogueBoxes(tw.s); !slices.Equal(got, []string{"Coachman Dudley: " + coachWordsByName["Coachman Dudley"].Signed}) {
 		t.Errorf("Dudley answered %q, want their own words", got)
 	}

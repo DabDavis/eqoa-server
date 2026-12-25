@@ -210,3 +210,31 @@ func TestNPCDebuffsKept(t *testing.T) {
 		t.Fatalf("npc debuffs %v due %v: its client asked before the restart", r.p.NPCDebuffs, r.p.npcDebuffsDue)
 	}
 }
+
+// A proc's parts are each an effect of their own with the buff's name and icon (Cursed
+// Hand's damage over time and its armor loss): ending together they are listed once
+// (petition 7126); one of that name ending at another time is listed beside them.
+func TestNPCDebuffsPartsOfAProcListedOnce(t *testing.T) {
+	r := newPetRig(t)
+	crab := r.enemy
+	r.w.SetNPCDebuffs(r.sess, true)
+	part := ActiveEffect{Name: "Cursed Hand", Icon: 0xAAAA0004, Caster: r.p.ServerID, Until: r.at(60 * time.Second)}
+	dot, ac := part, part
+	dot.SpellID, dot.HPTick = -2_005_688, -10
+	ac.SpellID, ac.Mods, ac.Until = -2_005_689, StatMods{AC: -10}, r.at(60*time.Second+time.Millisecond)
+	later := part
+	later.SpellID, later.Mods, later.Until = 504, StatMods{Str: -5}, r.at(90*time.Second)
+	for _, e := range []*ActiveEffect{&dot, &ac, &later} {
+		r.putOn(crab, e)
+	}
+	r.npcDebuffsPass(10 * time.Second)
+	sets := r.npcDebuffSets()
+	if len(sets) != 1 {
+		t.Fatalf("%d sets sent, want 1", len(sets))
+	}
+	_, fx := decodeNPCDebuffs(t, sets[0])
+	got := fx[0x0133E8A0]
+	if len(got) != 2 || got[0] != (decodedDebuff{0xAAAA0004, npcDebuffMine, 50000, "Cursed Hand"}) || got[1].leftMS != 80000 {
+		t.Fatalf("crab's effects %+v, want Cursed Hand once and the longer one beside it", got)
+	}
+}

@@ -99,9 +99,13 @@ func (w *World) npcDebuffWhoseLocked(p *Player, e *ActiveEffect) (byte, bool) {
 }
 
 // npcDebuffsOnLocked is p's harmful effects on n at now that have a name and have not run
-// out, in the order they went on, at most NPCDebuffsMost. Must be called with the lock held.
+// out, in the order they went on, at most NPCDebuffsMost. Effects of one name and icon that
+// end together are listed once: each part of a proc (Cursed Hand's damage over time and its
+// armor loss) is an effect of its own, and showed as two copies (petition 7126). Must be
+// called with the lock held.
 func (w *World) npcDebuffsOnLocked(p *Player, n *NPC, now time.Time) []npcDebuff {
 	var out []npcDebuff
+	var ends []time.Time // each of out's
 	for _, e := range n.Effects {
 		if len(out) == NPCDebuffsMost {
 			break
@@ -117,7 +121,15 @@ func (w *World) npcDebuffsOnLocked(p *Player, n *NPC, now time.Time) []npcDebuff
 		if d := e.Until.Sub(now); d <= noEndShown {
 			left = uint32(max(0, min(d.Milliseconds(), buffNoEnd-1)))
 		}
-		out = append(out, npcDebuff{icon: e.Icon, whose: whose, leftMS: left, name: petEffectName(e.Name)})
+		d := npcDebuff{icon: e.Icon, whose: whose, leftMS: left, name: petEffectName(e.Name)}
+		twice := false
+		for i, o := range out {
+			twice = twice || o.icon == d.icon && o.whose == d.whose && o.name == d.name && ends[i].Sub(e.Until).Abs() < time.Second
+		}
+		if twice {
+			continue
+		}
+		out, ends = append(out, d), append(ends, e.Until)
 	}
 	return out
 }

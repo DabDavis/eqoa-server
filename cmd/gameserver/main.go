@@ -616,6 +616,12 @@ func main() {
 	if _, _, err := gameWorld.LoadSpawnOnly(db); err != nil {
 		log.Printf("WARNING: %v; every NPC stands in the world", err)
 	}
+	// The NPCs talked to only from nearer than the rest (entity/talkreach.go)
+	if n, err := gameWorld.LoadTalkReach(db); err != nil {
+		log.Printf("WARNING: %v; every NPC is talked to from the usual range", err)
+	} else if n > 0 {
+		log.Printf("NPCs: %d talked to only from nearer (npctalkreach)", n)
+	}
 	// The content packs (package content, tables contentpacks and
 	// contentlocks): what this shard keeps closed; none on a server with none
 	if c, err := handlers.ReloadContent(db, gameWorld, nil); err != nil {

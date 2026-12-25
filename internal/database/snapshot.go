@@ -255,6 +255,8 @@ var snapshotRules = map[string]snapshotRule{
 		"a note of its sources (handlers/legacyforms.go)"},
 	"legacy_forms_1126_log": {allow: []string{"rowkey"}, why: "tools/legacy_forms_20261126.py's log"},
 
+	"npctalkreach": {why: "the npcs rows talked to only from nearer than the rest: how near, how high (npctalkreach.go)"},
+
 	"npcpets": {why: "the pets each creature summons, by its name or its row: a template npcs row, how many, their level " +
 		"against the owner's (npcpets.go)"},
 

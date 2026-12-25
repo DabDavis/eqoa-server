@@ -413,6 +413,9 @@ type World struct {
 	// spawnStands: npcs rows that stand in the world though their names are
 	// in npcspawnonly, table npcstands (a GM's /place of such a name)
 	spawnStands map[EntityID]bool
+	// talkReach: npcs rows talked to only from nearer than InteractRange, table
+	// npctalkreach (talkreach.go)
+	talkReach map[EntityID]database.TalkReach
 	// contentPending: NPCs of a locked content pack, fighting, charmed or dead
 	// when it was locked, still to be held out of the world (contenthold.go)
 	contentPending map[EntityID]bool

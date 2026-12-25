@@ -2146,6 +2146,22 @@ var catalog = map[string]tableNote{
 			"source":  {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
+	"npctalkreach": {
+		Label: "NPC talk reach", Group: "World", Title: "npc_row", Sort: "npc_row",
+		Help: "An NPC row talked to only from nearer than the usual 10 units (entity/talkreach.go), which looks through " +
+			"walls and floors: a quest's \"?\" inside a tomb, not to be used from outside it. It only narrows the " +
+			"reach, for a talk (quest steps with it): fights and corpses are as before. One of the row's own: /clone " +
+			"copies it.",
+		Live:   "At once: the next talk uses it.",
+		Search: []string{"note", "source"},
+		Cols: map[string]colNote{
+			"npc_row": {Label: "NPC row", Ref: "npcs", Help: "its id in NPCs"},
+			"reach":   {Label: "Reach", Help: "units along the ground; 0: the usual 10. More than 10 does nothing"},
+			"height":  {Label: "Height", Help: "units above or below the NPC; 0: no limit of its own"},
+			"note":    {Label: "Note", Help: "why"},
+			"source":  {Label: "Source", Help: "gm, or the tool that wrote it"},
+		},
+	},
 	"npcdialog": {
 		Label: "NPC dialog", Group: "World", Title: "line", Sort: "town",
 		Help: "What a town's people and the guards of Norrath say when talked to and nothing else answers (no quest, " +

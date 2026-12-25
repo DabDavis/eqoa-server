@@ -294,7 +294,8 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 			return nil
 		}
 	}
-	if !entity.InRange(player, targetEntity, entity.InteractRange) {
+	// An NPC may have a nearer reach of its own (entity/talkreach.go).
+	if !h.gameWorld.InTalkReach(player, targetEntity) {
 		// A monster out of reach is looked at, not talked to: its name and
 		// level, where world.mob_info is on (mobinfo.go).
 		if npc, ok := targetEntity.(*entity.NPC); ok && showMobInfo(sess, player, npc, targetObjectID) {
@@ -307,7 +308,7 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		// recycled per session, so a stale one still resolves — to someone
 		// else). With the name in the log, one line tells them apart.
 		tx, ty, tz := targetEntity.GetPosition()
-		log.Printf("Interact: %s too far from %s (dist=%.1f > %.1f) player=(%.1f, %.1f, %.1f) target=(%.1f, %.1f, %.1f) objID=%d",
+		log.Printf("Interact: %s too far from %s (dist=%.1f, reach %.1f or its npctalkreach) player=(%.1f, %.1f, %.1f) target=(%.1f, %.1f, %.1f) objID=%d",
 			player.Name, entity.EntityName(targetEntity),
 			entity.DistanceBetween(player, targetEntity), entity.InteractRange,
 			player.X, player.Y, player.Z, tx, ty, tz, targetObjectID)

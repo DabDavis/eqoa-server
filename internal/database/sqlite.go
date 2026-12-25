@@ -759,6 +759,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNPCStands(); err != nil { // npcstands.go
 		return err
 	}
+	if err := db.ensureNPCTalkReach(); err != nil { // npctalkreach.go
+		return err
+	}
 	if err := db.ensureSeasons(); err != nil { // seasons.go
 		return err
 	}

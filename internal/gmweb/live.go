@@ -75,6 +75,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveContent()
 	case "npcspawnonly", "npcstands":
 		return s.liveSpawnOnly()
+	case "npctalkreach":
+		return s.liveTalkReach()
 	case "npcpets":
 		return s.liveCreaturePets()
 	case "gmseasons", "npcseason", "lighttemplates", "lightstrings", "decorart", "decorassets":
@@ -403,6 +405,19 @@ func (s *Server) liveSpawnOnly() string {
 	}
 	return fmt.Sprintf("at once: %d NPC(s) changed, %d out of the world in all; the quests' and triggers' spawns copy them as before",
 		changed, held)
+}
+
+// liveTalkReach reads which NPCs are talked to only from nearer again
+// (entity/talkreach.go; the change is committed: the database is free).
+func (s *Server) liveTalkReach() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	n, err := s.d.World.LoadTalkReach(s.d.DB)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return fmt.Sprintf("at once: the next talk uses it; %d NPC row(s) have a reach of their own", n)
 }
 
 // liveCreaturePets reads the pets creatures summon again (entity/creaturepets.go; the change is committed: the

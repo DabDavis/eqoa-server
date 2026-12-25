@@ -144,6 +144,8 @@ type World struct {
 	wear       wearState // durability.go: what wears worn items, and their writes
 	// noRoam is the ground no wandering creature walks into (noroam.go)
 	noRoam noRoamState
+	// roads is the drawn roads wildlife usually keeps off (roads.go)
+	roads roadState
 	// kickZones are the creatures whose template guards the ground round them (kickzone.go)
 	kickZones map[EntityID]*kickZoneState
 	// clouds are the clouds on the ground creatures' bursts left (groundcloud.go)

@@ -97,3 +97,41 @@ func checkNoRoamRow(row map[string]any) error {
 	}
 	return nil
 }
+
+// liveRoads reads the roads again (entity/roads.go, table roads).
+func (s *Server) liveRoads() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	if _, err := s.d.World.LoadRoads(s.d.DB); err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return "at once: the next leg each wild creature chooses"
+}
+
+// checkRoadRow holds a roads row to what the world can use (database.ParseRoad). A column the row
+// leaves out takes the table's default, but for points: a road needs its line.
+func checkRoadRow(row map[string]any) error {
+	world, width, points := 0.0, 16.0, "[]"
+	for col, dst := range map[string]*float64{"world": &world, "width": &width} {
+		v, ok := row[col]
+		if !ok || v == nil {
+			continue
+		}
+		f, fok := asFloat(v)
+		if !fok || math.IsNaN(f) || math.IsInf(f, 0) {
+			return badRequest("%s is a number", col)
+		}
+		*dst = f
+	}
+	if world != math.Trunc(world) || math.Abs(world) > 1e6 {
+		return badRequest("world is a whole number")
+	}
+	if v, ok := row["points"]; ok && v != nil {
+		points = fmt.Sprint(v)
+	}
+	if _, err := database.ParseRoad(int(world), width, points); err != nil {
+		return badRequest("%v", err)
+	}
+	return nil
+}

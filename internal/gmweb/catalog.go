@@ -3188,6 +3188,25 @@ var catalog = map[string]tableNote{
 			"source":   {Label: "Source", Help: "gm, or vines for tools/seed_hazards.py's rows (its --undo deletes those no GM changed)"},
 		},
 	},
+	"roads": {
+		Label: "Roads", Group: "World", Title: "name", Sort: "id",
+		Help: "The roads drawn on the map, which wildlife usually keeps off (entity/roads.go): a line along the road's " +
+			"middle and its width. A wild creature's wander neither stops on one nor runs along it, but may cross it, so a " +
+			"road parts no creature from its ground; one whose whole ground is road wanders it as ever. A fight's chase, " +
+			"the walk home after one, a GM's patrol path and creatures that are not wildlife are not held to it. No rows: " +
+			"wildlife wanders over the roads.",
+		Live:   "At once: the next leg each wild creature chooses.",
+		Show:   []string{"id", "name", "world", "width", "source"},
+		Search: []string{"name", "note", "source"},
+		Cols: map[string]colNote{
+			"name":   {Label: "Name", Help: "the road as a GM reads it"},
+			"world":  {Label: "World", Enum: "world", Section: "Where it lies"},
+			"width":  {Label: "Width", Section: "Where it lies", Help: "across, edge to edge (2-200)"},
+			"points": {Label: "Points", Format: "multiline", Section: "Where it lies", Help: "the line along its middle: a JSON list of [x, z], 2 to 2000"},
+			"note":   {Label: "Note", Format: "multiline", Help: "where it came from"},
+			"source": {Label: "Source", Help: "gm, or a tool's rows"},
+		},
+	},
 	"noroam": {
 		Label: "No-roam areas", Group: "World", Title: "name", Sort: "id",
 		Help: "Ground no wandering creature walks into or through (entity/noroam.go; petitions 1963-1965, three kobold " +

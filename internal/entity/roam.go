@@ -611,7 +611,8 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 // direction from where it stands, ending within its radius of its spawn,
 // neither ending in a town nor passing through one unless its spawn is in
 // that town's ground (towns.go), nor in or through a camp's but its own
-// (campspawn.go) or a no-roam area but its own (noroam.go), and standable all along (legOKLocked), to
+// (campspawn.go) or a no-roam area but its own (noroam.go), nor, for wildlife that can help it, onto or
+// along a road (roads.go), and standable all along (legOKLocked), to
 // one of its spots once it has them all (the file's comment); where it
 // stands when no such leg is found (it rests and tries again).
 func (w *World) roamPointLocked(npc *NPC) (x, z float32) {
@@ -627,7 +628,12 @@ func (w *World) roamPointLocked(npc *NPC) (x, z float32) {
 			return x, z
 		}
 	}
-	for i := 0; i < 16; i++ {
+	const tries = 16
+	roads, last := true, tries // wildlife keeps off the roads (roads.go)
+	for i := 0; i < last; i++ {
+		if i == tries {
+			roads = false // no leg clear of the roads: any that will do
+		}
 		d := min(max(roamLeg(w.roamRand().Float64())*w.roamLegScaleLocked(r), roamMinStep), r)
 		a := w.roamRand().Float64() * 2 * math.Pi
 		x = npc.X + d*float32(math.Sin(a))
@@ -641,13 +647,18 @@ func (w *World) roamPointLocked(npc *NPC) (x, z float32) {
 		if w.legInCampLocked(npc, x, z) || w.legInNoRoamLocked(npc, x, z) {
 			continue // a camp's ground (campspawn.go), a no-roam area (noroam.go)
 		}
+		onRoad := w.legOnRoadLocked(npc, x, z)
+		if onRoad && roads {
+			last = 2 * tries
+			continue // onto a road or along it (roads.go)
+		}
 		heights := npc.roam.heights[:0]
 		if !w.legCheckLocked(npc, x, z, &heights) {
 			npc.roam.heights = heights[:0] // its room kept for the next try
 			continue                       // somewhere it cannot stand, or into or out of the water (movement.go)
 		}
 		w.keepLegLocked(npc, x, z, heights)
-		if spots != nil && len(heights) > 0 {
+		if spots != nil && len(heights) > 0 && !onRoad {
 			// its end a spot while it has room for one, and the way there walkable
 			spots.learn(from, spots.add(x, heights[len(heights)-1], z), true)
 		}
@@ -702,6 +713,9 @@ func (w *World) spotLegLocked(npc *NPC, s *wanderSpots, from int, r float32, tow
 		}
 		if w.legInCampLocked(npc, x, z) || w.legInNoRoamLocked(npc, x, z) {
 			continue // a camp's ground, which a GM's /camp makes (campspawn.go); a no-roam area (noroam.go)
+		}
+		if w.legOnRoadLocked(npc, x, z) {
+			continue // onto a road or along it (roads.go)
 		}
 		heights := npc.roam.heights[:0]
 		walkable := from >= 0 && s.good[from]&(1<<j) != 0 && w.legFloorsLocked(npc, x, z, &heights)

@@ -164,6 +164,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return "within 30 seconds: the next talk to a sphere"
 	case "noroam":
 		return s.liveNoRoam() // live_hazards.go
+	case "roads":
+		return s.liveRoads() // live_hazards.go
 	case "racesize":
 		return s.liveRaceSizes() // live_racesize.go
 	case "fxland":

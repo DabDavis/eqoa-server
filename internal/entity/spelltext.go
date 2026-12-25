@@ -419,6 +419,11 @@ type SpellDef struct {
 	// it compares (buffline.go); MinLevel the lowest level a player may be to
 	// receive it (workbook.go)
 	Stack, StackLevel, MinLevel int
+	// AlsoStack is a second stack type the spell's line is one with
+	// (also_stack), 0 none: the bard's power dances (stack 3, the
+	// enchanter's Empathies') are one power buff with the songs' too
+	// (Live petition 6940, dab 2026-12-25)
+	AlsoStack int
 	// AltersLook marks a workbook spell of the sheet's "Alter Appearance"
 	// type (a form's buff: Scorpion's Pestilence, Form of the Master), which
 	// has no buff line as a form has none (buffline.go, petition 1529)

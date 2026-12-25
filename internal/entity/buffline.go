@@ -138,7 +138,11 @@ func buffLineOf(s *CastSpell) string {
 		if d.Stack <= 0 {
 			return "" // no stack type: no line (the file's doc)
 		}
-		return fmt.Sprintf("%s%d %s %s", stackLinePrefix, d.Stack, bearer, strings.Join(keys, " "))
+		line := fmt.Sprintf("%s%d %s %s", stackLinePrefix, d.Stack, bearer, strings.Join(keys, " "))
+		if d.AlsoStack > 0 && d.AlsoStack != d.Stack {
+			line += fmt.Sprintf(" %s%d", plainStackTag, d.AlsoStack) // one with that type's lines too (lineFamily)
+		}
+		return line
 	}
 	return bearer + " " + strings.Join(keys, " ")
 }
@@ -350,9 +354,16 @@ func parseLineText(line string) (lp lineParts, ok bool) {
 		if err != nil || n <= 0 {
 			return lp, false
 		}
-		lp.stack, lp.bearer, lp.keys = n, f[1], f[2:]
+		lp.stack, lp.bearer = n, f[1]
+		for _, k := range f[2:] {
+			if strings.HasPrefix(k, plainStackTag) { // SpellDef.AlsoStack
+				lp.as, _ = strconv.Atoi(strings.TrimPrefix(k, plainStackTag))
+				continue
+			}
+			lp.keys = append(lp.keys, k)
+		}
 		lp.categorize()
-		return lp, true
+		return lp, len(lp.keys) > 0
 	}
 	lp.bearer = f[0]
 	for _, k := range f[1:] {
@@ -399,15 +410,16 @@ func (lp *lineParts) categorize() {
 }
 
 // lineFamily reports two read lines of one family (the doc above): one
-// bearer, and the same workbook stack type, or both plain, or a plain line
-// whose scope's stack type is the workbook line's.
+// bearer, and the same workbook stack type (or one line's second type, as),
+// or both plain, or a plain line whose scope's stack type is the workbook
+// line's.
 func lineFamily(a, b *lineParts) bool {
 	if a.bearer != b.bearer {
 		return false
 	}
 	switch {
 	case a.stack > 0 && b.stack > 0:
-		return a.stack == b.stack
+		return a.stack == b.stack || a.as == b.stack || b.as == a.stack
 	case a.stack == 0 && b.stack == 0:
 		return true
 	case a.stack == 0:

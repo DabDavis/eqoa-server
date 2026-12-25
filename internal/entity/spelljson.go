@@ -139,6 +139,7 @@ type spellJSON struct {
 	NoSocial   bool         `json:"no_social"` // SpellDef.NoSocial
 	DurationS  float64      `json:"duration_s"`
 	Stack      int          `json:"stack"`
+	AlsoStack  int          `json:"also_stack"` // SpellDef.AlsoStack
 	SheetType  string       `json:"sheet_type"`
 	Level      int          `json:"level"`
 	MinLevel   int          `json:"min_level"`
@@ -365,7 +366,7 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 	if len(s.Effects) == 0 {
 		return SpellDef{}, errNoEffects
 	}
-	d := SpellDef{Workbook: true, Stack: s.Stack, StackLevel: s.Level, MinLevel: s.MinLevel,
+	d := SpellDef{Workbook: true, Stack: s.Stack, StackLevel: s.Level, MinLevel: s.MinLevel, AlsoStack: s.AlsoStack,
 		AltersLook: strings.EqualFold(strings.TrimSpace(s.SheetType), "Alter Appearance")}
 	scope := strings.ToLower(strings.TrimSpace(s.Scope))
 	if scope == "target" && allTargetArea(s.Effects) {

@@ -105,6 +105,7 @@ type spellLineInputs struct {
 	altersLook  bool
 	workbook    bool
 	stack       int
+	alsoStack   int
 	effects     []lineEffectInputs
 }
 
@@ -121,7 +122,7 @@ type lineEffectInputs struct {
 func (in *spellLineInputs) matches(s *CastSpell) bool {
 	d := &s.Def
 	if in.spellID != s.SpellID || in.scope != s.Scope || in.name != s.Name || in.recastGroup != s.RecastGroup ||
-		in.formKind != d.FormKind || in.altersLook != d.AltersLook || in.workbook != d.Workbook || in.stack != d.Stack ||
+		in.formKind != d.FormKind || in.altersLook != d.AltersLook || in.workbook != d.Workbook || in.stack != d.Stack || in.alsoStack != d.AlsoStack ||
 		len(in.effects) != len(d.Effects) {
 		return false
 	}
@@ -138,7 +139,7 @@ func (in *spellLineInputs) matches(s *CastSpell) bool {
 func spellLineInputsOf(s *CastSpell) spellLineInputs {
 	d := &s.Def
 	in := spellLineInputs{spellID: s.SpellID, name: s.Name, recastGroup: s.RecastGroup, scope: s.Scope,
-		formKind: d.FormKind, altersLook: d.AltersLook, workbook: d.Workbook, stack: d.Stack,
+		formKind: d.FormKind, altersLook: d.AltersLook, workbook: d.Workbook, stack: d.Stack, alsoStack: d.AlsoStack,
 		effects: make([]lineEffectInputs, len(d.Effects))}
 	for i := range d.Effects {
 		e := &d.Effects[i]

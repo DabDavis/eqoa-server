@@ -32,6 +32,7 @@ func TestPathRewardClaimSurvivesDroppingJournalEntry(t *testing.T) {
 	f.msgs()
 	f.tw.talk(f.arik)
 	f.tw.pick(boxID(f.msgs()), 0)
+	f.yes(f.msgs())
 	if step, _ := f.progress(qPathReward); step != 2 {
 		t.Fatalf("first reward left step %d, want 2", step)
 	}

@@ -379,6 +379,9 @@ type questChar struct {
 	// bulking is whether a "Hand in all" is handing in its sets
 	// (questbulk.go): none of its hand-ins asks it again
 	bulking bool
+	// sure is the path pick said yes to a second time, for the atNPCLocked
+	// call that takes it (questpathsure.go)
+	sure pathSurePick
 	// pointerIDs is the quests of the pointer lines at the end of shown, in
 	// order (questpointers.go); dismissed the pointers the player deleted
 	// (kept in charquestpointers over logins)
@@ -462,6 +465,8 @@ const (
 	choiceBoard     // a quest picked off a giver's board (questboard.go)
 	choiceBoardMore // the board's next page (option: the page)
 	choiceBulk      // "Hand in all": a repeatable turn-in's other sets (option: how many; questbulk.go)
+	choicePickSure  // "yes" to a path pick's warning: the pick taken (questpathsure.go)
+	choicePickAgain // "no" to it: the pick asked again
 )
 
 // NewQuestEngine reads the quests out of db. Start sets it running.
@@ -1992,6 +1997,11 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			log.Printf("Quests: %s picked %q at %q step %d without the %d tunar", p.Name, opt.Answer, qu.Name, st.Step, opt.Cost)
 			return
 		}
+		// a path's pick is warned of and asked again first (questpathsure.go)
+		if pathSureNeeded(st, shown) && c.sure != (pathSurePick{qu.ID, st.Step, pick}) {
+			q.askPathSureLocked(sess, p, c, qu, st, pick)
+			return
+		}
 		q.optionFactionsLocked(sess, p, opt) // the standings an option changes (questtrials.go)
 	}
 	// a held trigger (database.QuestEvent's Hold): the trigger fired, the step
@@ -2154,18 +2164,23 @@ func (q *QuestEngine) Answer(sess *session.Session, p *entity.Player, box uint32
 		if st := qu.Step(ch.step); st != nil {
 			q.tellLocked(c, sess, st.Target, sayLines(orText(st.Reminder, questNotYet))...)
 		}
-	case choiceStep, choicePick:
+	case choiceStep, choicePick, choicePickSure, choicePickAgain:
 		cq := c.quests[qu.ID]
 		st := qu.Step(ch.step)
 		if cq == nil || !isOpen(qu, cq, ch.step) || st == nil {
 			return true
 		}
 		pick := -1
-		if ch.kind == choicePick {
+		switch ch.kind {
+		case choicePick:
 			pick = ch.option
+		case choicePickSure:
+			pick = ch.option
+			c.sure = pathSurePick{qu.ID, ch.step, ch.option}
 		}
 		done := q.doneCount(c)
 		q.atNPCLocked(sess, p, c, qu, cq, st, true, pick)
+		c.sure = pathSurePick{}
 		q.offerAfterFinishLocked(sess, p, c, st.Target, done)
 	}
 	return true

@@ -357,7 +357,8 @@ func (w *questWalker) answer() bool {
 	}
 	pick := 0
 	for i, ch := range b.choices {
-		if ch.kind == choiceAccept || ch.kind == choiceStep {
+		// choicePickSure: the yes to a path pick's warning
+		if ch.kind == choiceAccept || ch.kind == choiceStep || ch.kind == choicePickSure {
 			pick = i
 			break
 		}

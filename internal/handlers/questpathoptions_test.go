@@ -195,6 +195,7 @@ func TestThe49RewardAsksWhatThePathPicksEarned(t *testing.T) {
 	f.wantAsked("every pick of the Burning Mark path", f.arik, 0, 3, 4)
 	f.tw.talk(f.arik)
 	f.tw.pick(boxID(f.msgs()), 1) // the second asked: the other path's weaker one, the step's option 3
+	f.yes(f.msgs())
 	if s, d := f.progress(qPathReward); s != 0 || d != 1 {
 		t.Fatalf("the reward picked: step %d done %d", s, d)
 	}
@@ -295,6 +296,7 @@ func TestThe60EpicAsksWhatThePathPicksEarned(t *testing.T) {
 	f.picked(picks3("0", "0", "0")...)
 	f.tw.talk(f.ruddish)
 	f.tw.pick(boxID(f.msgs()), 2) // the third, the step's option 6: past the six a box of the step shows
+	f.yes(f.msgs())
 	var picks string
 	f.db.QueryRow(`SELECT picks FROM charquests WHERE serverid = ? AND questid = ?`, f.sid, qPathEpic).Scan(&picks)
 	if s, d := f.progress(qPathEpic); s != 0 || d != 1 || picks != "1:6" {

@@ -626,8 +626,10 @@ func (q *QuestEngine) PassSteps(sess *session.Session, p *entity.Player, name st
 		pick := -1
 		if len(st.Choices.Options) > 0 {
 			pick = 0
+			c.sure = pathSurePick{qu.ID, st.Step, pick} // the passage asks nothing
 		}
 		q.atNPCLocked(sess, p, c, qu, cq, st, true, pick)
+		c.sure = pathSurePick{}
 		done++
 	}
 }

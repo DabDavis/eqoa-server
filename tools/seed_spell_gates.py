@@ -102,7 +102,9 @@ ones) or 20 (Barren Coast, Rathe Mountains, Stonebrunt), every circle and
 evacuation "Group" within 20 (the server's default). Commons Escape is "Self
 Only" there too, but every wizard escape and evacuation takes the group (the
 owner, 2026-12-25; petition 7004: it was seeded a self gate until then), at
-its record's radius as the other escapes are (OWN); the evacuations are
+no more than 20 (the owner, 2026-12-25, as every escape: entity.EscapeRadius);
+the merchants' three 20-yard portals (Barren Coast, Rathe Mountains,
+Stonebrunt) take the caster alone (the owner, 2026-12-25); the evacuations are
 group gates at the places their lines name, Freeport, Melton and Highpass
 (the test lanes' report of 2026-10-29: Melton's and Highpass's sent the
 group to the caster's bind, entity/gates.go's evacuation, which until then
@@ -249,7 +251,7 @@ GATES = [
      "Set Maximum Power to 0 Teleport group to FP; Allakhazam: Group, AE 20"),
     ("Highpass Evacuation", GROUP, 0, "Highpass Hold", beside("Coachman Quicksteed", 0, "Highpass Hold, by its coachman: ours"),
      "Group, Set Maximum Power to 0 and teleport to HP; Allakhazam: Group, AE 20"),
-    ("Commons Escape", GROUP, OWN, "the Commons", COMMONS,
+    ("Commons Escape", GROUP, 20, "the Commons", COMMONS,
      "Group (its record), as every escape is (the owner, 2026-12-25); Allakhazam: Self Only"),
     ("Commons Gate", SELF, 0, "the Commons", COMMONS,
      "Group, Teleports to Commons? (EQOA-Data); Allakhazam: Self Only; Sandstorm's scroll: Self Teleport to Commons gate"),
@@ -259,11 +261,11 @@ GATES = [
      "Group, Teleport to N.Ro; Allakhazam: Group, AE 15"),
     ("Kelinar's Gate", SELF, 0, "Kelinar", KELINAR,
      "Self, Teleports group to Kelinar (EQOA-Data); Allakhazam: Self Only"),
-    ("Barren Coast Portal", GROUP, 0, "South Barren Coast", SBC_HILL,
+    ("Barren Coast Portal", SELF, 0, "South Barren Coast", SBC_HILL,
      "Group, Set Maximum Power to 0 and teleport to Barren Coast; Sage Wythin's spot 'on a mountain in South Barren Coast (S) ... It teleports an entire group to that spot, and leaves you within sight of the gargoyle fortess'"),
-    ("Rathe Mountains Portal", GROUP, 0, "Cyclops Fortress", RATHE_STONE,
+    ("Rathe Mountains Portal", SELF, 0, "Cyclops Fortress", RATHE_STONE,
      "Group, Set Maximum Power to 0 and teleport to Rathe; Allakhazam: Group, AE 20"),
-    ("Stonebrunt Portal", GROUP, 0, "Stonebrunt Mountains", STONEBRUNT,
+    ("Stonebrunt Portal", SELF, 0, "Stonebrunt Mountains", STONEBRUNT,
      "Group, Set Maximum Power to 0 and teleport to Stonebrunt; Allakhazam: Group, AE 20"),
     ("Odus gate", SELF, 0, "Arcadin", ARCADIN,
      "Self, Teleport to Odus"),
@@ -298,7 +300,7 @@ GATES = [
     ("Stonewatcher's Portal", GROUP, OWN, "Stone Watchers", STONEWATCH_DAM,
      "Group (its record), the wizard's mastery for North Ro Gate; 'He sends you to Stone Watchers (C) next to a dam "
      "(wizard's port takes you very close)' (EQOA-Data's stat-boost quests, the wisdom trial)"),
-    ("Odus Escape", GROUP, OWN, "Arcadin", ARCADIN,
+    ("Odus Escape", GROUP, 20, "Arcadin", ARCADIN,
      "Group (its record), wizard 55; where Odus gate and Odus Portal land, as an escape lands where its gate does "
      "(the Nerius, Sslathis and Kelinar's Escape rows)"),
     # ---- an alchemist's of eqoa-data's (2026-11-01)

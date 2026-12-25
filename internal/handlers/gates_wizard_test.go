@@ -31,6 +31,8 @@ var wizardTeleports = []wizardTeleport{
 	{700157, "Nerius Gate", false}, {700168, "Baga Gate", false}, {700266, "Sslathis Gate", false},
 	{700310, "Melton Gate", false}, {700365, "Commons Gate", false}, {700437, "North Ro Gate", false},
 	{700502, "Kelinar's Gate", false}, {700727, "Odus gate", false},
+	// the merchants' three 20-yard portals (the owner, 2026-12-25: the caster alone)
+	{700669, "Rathe Mountains Portal", false}, {700733, "Stonebrunt Portal", false}, {901755, "Barrens Coast Portal", false},
 	// every escape and evacuation
 	{700364, "Commons Escape", true}, {901653, "Nerius Escape", true}, {901672, "Sslathis Escape", true},
 	{901714, "Kelinar's Escape", true}, {901743, "Odus Escape", true}, {700284, "Freeport Evacuation", true},
@@ -325,7 +327,7 @@ func TestRelocationMasteryTurnsTheGateIntoAGroupPortal(t *testing.T) {
 }
 
 // Who of the group goes: a member (of a raid, any of its groups) within the spell's radius of the caster as it lands
-// (a portal's and an escape's 30, an evacuation's 20), alive, in its world and not still loading one.
+// (a portal's 30, an escape's and an evacuation's 20: entity.EscapeRadius), alive, in its world and not still loading one.
 func TestWhomAWizardsGroupTeleportTakes(t *testing.T) {
 	b := newWizardBook(t, true)
 	for _, tc := range []struct {
@@ -334,7 +336,7 @@ func TestWhomAWizardsGroupTeleportTakes(t *testing.T) {
 		edge bool // the member 25 off goes
 	}{
 		{"Sslathis Portal", 901684, true},
-		{"Commons Escape", 700364, true},
+		{"Commons Escape", 700364, false}, // 25 off: past an escape's 20, though its row says 30
 		{"Highpass Evacuation", 700554, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

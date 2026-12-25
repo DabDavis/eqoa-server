@@ -22,8 +22,9 @@ import (
 // tools/seed_spell_gates.py.
 //
 // Whom: a self gate its caster; a group gate (a portal, a circle) its caster
-// and the members of its group within the row's radius of it as it lands,
-// alive, in its world and not loading one (Allakhazam's April 2004 records,
+// and the members of its group within the row's radius of it as it lands
+// (an escape and an evacuation at most EscapeRadius), alive, in its world,
+// its copy of an instanced one, and not loading one (Allakhazam's April 2004 records,
 // archived, give the wizard's 60-second portals an AE radius of 15 and the
 // other group teleports 20, GateGroupRadius); an evacuation the same group,
 // to its caster's bind point, where Return Home takes the caster (ours: of
@@ -58,6 +59,16 @@ import (
 // the AE radius Allakhazam's April 2004 records give the group teleports
 // (Freeport Evacuation, Stonebrunt Portal, Circle of Stonebrunt: 20).
 const GateGroupRadius float32 = 20
+
+// EscapeRadius is the furthest an escape or an evacuation reaches: a member of
+// the group goes only when this near its caster as it lands (the owner,
+// 2026-12-25: "only within 20m of caster"), whatever the gate's row says.
+const EscapeRadius float32 = 20
+
+// isEscape reports whether a gate's spell is one of the wizard's escapes.
+func isEscape(spell string) bool {
+	return strings.HasSuffix(database.SpellGateKey(spell), "escape")
+}
 
 // Where a gate lands round its place (gateLandingLocked), ours, as
 // CampLanding's: on the terrain within gateRise of the place's floor, no
@@ -343,9 +354,10 @@ func isEvacuation(name string, g database.SpellGate) bool {
 
 // gateTravellersLocked is whom a gate sends, its caster first: the caster
 // alone for a self gate; for a group gate or an evacuation also each member
-// of its group within the row's radius of it (as a spell's range, 3D),
-// alive, in its world and not loading one. Must be called with the lock
-// held.
+// of its group within the row's radius of it (as a spell's range, 3D; an
+// escape's and an evacuation's at most EscapeRadius), alive, in its world
+// (and, in an instanced one, its copy) and not loading one. Must be called
+// with the lock held.
 func (w *World) gateTravellersLocked(caster *Player, g database.SpellGate) []*Player {
 	out := []*Player{caster}
 	if g.Kind == database.GateSelf || g.Kind == database.GateSpot {
@@ -355,8 +367,12 @@ func (w *World) gateTravellersLocked(caster *Player, g database.SpellGate) []*Pl
 	if r <= 0 {
 		r = GateGroupRadius
 	}
+	if (isEscape(g.Spell) || isEvacuation(g.Spell, g)) && r > EscapeRadius {
+		r = EscapeRadius
+	}
 	for _, m := range w.groupMembersLocked(caster) {
-		if m == caster || m.IsDead() || m.respawnPending() || m.World != caster.World || outOfRange(caster, m.X, m.Y, m.Z, r) {
+		// SamePlace: the same world and, in an instanced one, the caster's copy
+		if m == caster || m.IsDead() || m.respawnPending() || !SamePlace(caster, m) || outOfRange(caster, m.X, m.Y, m.Z, r) {
 			continue
 		}
 		if s := w.findSessionByEntityIDLocked(m.ServerID); s == nil || s.StateChannelsHeld() {

@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -216,5 +217,74 @@ func TestSnowBossTakesAThrownSnowball(t *testing.T) {
 	}
 	if refused != SnowballRefusal || b.taken != 1 {
 		t.Errorf("at the crab: %q, taken %d", refused, b.taken)
+	}
+}
+
+// The snowman is out only while a GM has its season on: held out at the start, after a restart and once it has
+// melted, pelting no one, and no snowball counts on it (the owner, 2026-12-25: "the snowman dont spawn unless
+// triggered by gm").
+func TestSnowBossStandsOnlyWhileItsSeasonIsOn(t *testing.T) {
+	r := newMercRig(t)
+	n, b, saved := r.snowman(5, 3, time.Second)
+	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "eqoa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO npcseason (name, season) VALUES ('Giant Snowman', 'Giant Snowman')`); err != nil {
+		t.Fatal(err)
+	}
+	load := func() {
+		t.Helper()
+		if _, _, err := r.w.LoadSpawnOnly(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := func(on bool) {
+		t.Helper()
+		if _, err := db.SetSeason("Giant Snowman", on, "a GM"); err != nil {
+			t.Fatal(err)
+		}
+		load()
+	}
+	out := func() bool {
+		r.w.mu.RLock()
+		defer r.w.mu.RUnlock()
+		return r.w.snowBossStandingLocked(n, r.at(0)) != nil
+	}
+	load() // the server's start, the season never turned
+	for d := time.Duration(0); d < 10*time.Second; d += 500 * time.Millisecond {
+		r.bossTick(d)
+	}
+	if out() || !n.SpawnOnly {
+		t.Fatal("it stands with no GM's word")
+	}
+	r.w.mu.Lock()
+	volley := b.next
+	r.w.mu.Unlock()
+	if !volley.IsZero() {
+		t.Error("it pelted while held out")
+	}
+	turn(true)
+	if !out() {
+		t.Fatal("the season on, it does not stand")
+	}
+	turn(false)
+	if out() {
+		t.Fatal("the season off, it still stands")
+	}
+	// melted, its season left on: once off it is made whole, and stays out until a GM's word
+	turn(true)
+	r.w.mu.Lock()
+	b.taken = b.needed
+	r.w.snowBossMeltLocked(b, n, r.at(20*time.Second))
+	r.w.mu.Unlock()
+	turn(false)
+	r.bossTick(30 * time.Second)
+	r.wrote(b, saved)
+	load() // and a restart
+	r.bossTick(31 * time.Second)
+	if out() || n.Dead || b.round != 2 || b.taken != 0 {
+		t.Fatalf("after the melt: out %v, dead %v, round %d, taken %d; want held out, whole, round 2", out(), n.Dead, b.round, b.taken)
 	}
 }

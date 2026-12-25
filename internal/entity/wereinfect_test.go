@@ -244,10 +244,11 @@ func TestTheOpeningCritCarriesTheInfection(t *testing.T) {
 	}
 }
 
-// The chance at its exact threshold: 1% (100 in 10,000) from a were of any con;
-// a roll at the chance does not infect, one under it does. Each case is a fresh spawn of each
+// The chance at its exact threshold: 1% (100 in 10,000) from a were light blue or
+// higher; a roll at the chance does not infect, one under it does. A green one
+// never rolls and keeps its ability. Each case is a fresh spawn of each
 // line's were (the five families) at levels 30, 45 and 60.
-func TestTheInfectionsChanceIsOnePercentAtEveryCon(t *testing.T) {
+func TestTheInfectionsChanceIsOnePercentFromLightBlueUp(t *testing.T) {
 	seen := map[byte]bool{}
 	for _, name := range []string{"wolfwere", "Elder Werebear", "wererat", "lionwere", "Ancient Weregator"} {
 		for _, level := range []int{30, 45, 60} {
@@ -259,19 +260,25 @@ func TestTheInfectionsChanceIsOnePercentAtEveryCon(t *testing.T) {
 				seen[con] = true
 				const chance = 100
 				p, _ := r.player(fmt.Sprintf("Hero%d", pl), pl, were)
-				for _, roll := range []int{chance, chance - 1} {
+				for _, roll := range []int{chance, chance - 1, 0} {
 					r.rolls, r.heard, r.roll = 0, nil, roll
 					were.wereReady = time.Time{} // a fresh spawn's
 					r.w.mu.Lock()
 					r.w.critHitLocked(were, p.ServerID, r.at(0))
 					r.w.mu.Unlock()
-					want := 0
-					if roll < chance {
+					want, wantRolls := 0, 1
+					if con == ConGreen {
+						wantRolls = 0
+					} else if roll < chance {
 						want = 1
 					}
-					if r.rolls != 1 || len(r.heard) != want {
-						t.Errorf("%s at %d on a level %d (con %s), roll %d: %d rolls, %d infections; want 1 and %d", name, level, pl,
-							conWords(con), roll, r.rolls, len(r.heard), want)
+					if r.rolls != wantRolls || len(r.heard) != want {
+						t.Errorf("%s at %d on a level %d (con %s), roll %d: %d rolls, %d infections; want %d and %d", name, level, pl,
+							conWords(con), roll, r.rolls, len(r.heard), wantRolls, want)
+						continue
+					}
+					if ready := were.wereAbilityReady(r.at(time.Second)); ready != (con == ConGreen) {
+						t.Errorf("%s at %d on a level %d (con %s): still ready %v", name, level, pl, conWords(con), ready)
 					}
 					if want == 1 && r.heard[0].Line != WereLine(name) {
 						t.Errorf("%s: line %q", name, r.heard[0].Line)
@@ -284,6 +291,26 @@ func TestTheInfectionsChanceIsOnePercentAtEveryCon(t *testing.T) {
 		if !seen[con] {
 			t.Errorf("con %s untested", conWords(con))
 		}
+	}
+}
+
+// A were green to the player it opens on hits with the plain crit: its damage, no
+// cloud, no roll. Its ability stays ready for the next player it is not green to.
+func TestAGreenWeresOpeningCritIsPlain(t *testing.T) {
+	r := newWereRig(t)
+	were := r.npc("wolfwere") // level 30
+	high, hsess := r.player("High", 60, were)
+	even, esess := r.player("Even", 30, were)
+	r.roll = 0 // any roll would infect
+	seen := r.fightFor(were, high.ServerID, hsess, 0, 2*time.Second)
+	if len(seen[WereInfectFX]) != 0 || len(seen[templateSpecialFX])+len(seen[redSwingFX]) == 0 || r.rolls != 0 || len(r.heard) != 0 {
+		t.Errorf("green: visuals %v, %d rolls, %d infections; want a plain crit alone", seen, r.rolls, len(r.heard))
+	}
+	r.stop(were, 2*time.Second)
+	drain(esess)
+	seen = r.fightFor(were, even.ServerID, esess, 40*time.Second, 42*time.Second)
+	if len(seen[WereInfectFX]) != 1 || r.rolls != 1 || len(r.heard) != 1 || r.heard[0].ServerID != even.CharServerID {
+		t.Errorf("then white: visuals %v, %d rolls, heard %+v; want one infection", seen, r.rolls, r.heard)
 	}
 }
 

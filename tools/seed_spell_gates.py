@@ -95,11 +95,14 @@ Circle (Allakhazam's comment names the ninth, not the spot), and the middles
 of Sycamore Joy's Rest and Stonebrunt Mountains (the nearest level, open,
 dry spot clear of creatures to each).
 
-Whom each sends: Allakhazam's April 2004 records (archived): every Gate and
-Commons Escape "Self Only" (the reference server's scrolls too, "Level 39 - Self
+Whom each sends: Allakhazam's April 2004 records (archived): every Gate
+"Self Only" (the reference server's scrolls too, "Level 39 - Self
 Teleport to Nothern Ro"), every Portal "Group" within 15 (the 60-second
 ones) or 20 (Barren Coast, Rathe Mountains, Stonebrunt), every circle and
-evacuation "Group" within 20 (the server's default); the evacuations are
+evacuation "Group" within 20 (the server's default). Commons Escape is "Self
+Only" there too, but every wizard escape and evacuation takes the group (the
+owner, 2026-12-25; petition 7004: it was seeded a self gate until then), at
+its record's radius as the other escapes are (OWN); the evacuations are
 group gates at the places their lines name, Freeport, Melton and Highpass
 (the test lanes' report of 2026-10-29: Melton's and Highpass's sent the
 group to the caster's bind, entity/gates.go's evacuation, which until then
@@ -246,8 +249,8 @@ GATES = [
      "Set Maximum Power to 0 Teleport group to FP; Allakhazam: Group, AE 20"),
     ("Highpass Evacuation", GROUP, 0, "Highpass Hold", beside("Coachman Quicksteed", 0, "Highpass Hold, by its coachman: ours"),
      "Group, Set Maximum Power to 0 and teleport to HP; Allakhazam: Group, AE 20"),
-    ("Commons Escape", SELF, 0, "the Commons", COMMONS,
-     "Self, Teleports ?, Increase Maximum Power by 10 for 12 seconds; Allakhazam: Self Only"),
+    ("Commons Escape", GROUP, OWN, "the Commons", COMMONS,
+     "Group (its record), as every escape is (the owner, 2026-12-25); Allakhazam: Self Only"),
     ("Commons Gate", SELF, 0, "the Commons", COMMONS,
      "Group, Teleports to Commons? (EQOA-Data); Allakhazam: Self Only; Sandstorm's scroll: Self Teleport to Commons gate"),
     ("North Ro Gate", SELF, 0, "Northern Ro", NORTH_RO,

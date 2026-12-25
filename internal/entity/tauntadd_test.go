@@ -345,7 +345,7 @@ func twoTaunts() []templateAbility {
 }
 
 // A pet's taunt above 0 adds its level's figure (its second taunt the step below) as a player's
-// taunt's hate at the setting, no tank's share, then its cut as before (an enchanter's 70%, an earth
+// taunt's hate at the setting, no tank's share, then its cut as before (an enchanter's 73.5%, an earth
 // pet's 95%); no raise, margin or turn: a pet still behind does not take the creature.
 func TestTauntAddPetsAddTheirStep(t *testing.T) {
 	for _, add := range []int{100, 137, 251} {
@@ -363,7 +363,7 @@ func TestTauntAddPetsAddTheirStep(t *testing.T) {
 					r.w.mu.Lock()
 					cast := r.w.petCastLocked(r.ps, i, r.npc, r.t0)
 					r.w.mu.Unlock()
-					want := pctOf(pctOf(int64(playerTauntHate(amount)), add), petTauntHatePct(r.ps))
+					want := petTauntHateKept(pctOf(int64(playerTauntHate(amount)), add), petTauntHatePermille(r.ps))
 					if got := r.npc.Threats[r.pet.ServerID]; !cast || got != want || r.npc.CurrentEnemy != 7777 {
 						t.Errorf("setting %d, level %d, %s pet, taunt %d: cast %v, hate %d (want %d), enemy %d (want 7777)",
 							add, s.level, kind, i+1, cast, got, want, r.npc.CurrentEnemy)

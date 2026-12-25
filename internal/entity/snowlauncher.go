@@ -32,6 +32,8 @@ import (
 //     the launcher's snowball at a creature is for the look only: its visual,
 //     and nothing more (no damage, no hate, no fight, nothing answers it). The
 //     owner is told once a creature ("You pelt the gnoll with snowballs!").
+//     A snowball boss alone counts it (snowboss.go: the Giant Snowman), from
+//     its own radius.
 //
 // It stops by itself, its owner told, when he dies, goes to another world or
 // instance, is moved far at once (a gate, a teleport, a GM's move: farther than
@@ -170,7 +172,12 @@ func (w *World) snowLauncherSystem(now time.Time) {
 			w.snowballHitLocked(sess, p, t, SnowballFX)
 		case *NPC:
 			st.next = now.Add(LauncherEvery)
-			w.broadcastCastLocked(p, t.ServerID, 0, SnowballFX)
+			if b := w.snowBossStandingLocked(t, now); b != nil { // a snowball boss: it counts (snowboss.go)
+				w.snowBossShowLocked(sess, p, t, b, SnowballFX, now)
+				w.snowBossHitLocked(sess, p, t, now)
+			} else {
+				w.broadcastCastLocked(p, t.ServerID, 0, SnowballFX)
+			}
 			if st.toldNPC != t.ServerID {
 				st.toldNPC = t.ServerID
 				w.sendChatToSession(sess, fmt.Sprintf(launcherNPCLine, t.Name))
@@ -205,7 +212,7 @@ func (w *World) launcherTargetLocked(sess *session.Session, st *launcherState, n
 		if t == nil || t.IsDead() || t.isMonkey() || !w.npcSharesLocked(t, p) {
 			return nil
 		}
-		if dist3(p.X, p.Y, p.Z, t.X, t.Y, t.Z) > SnowballRange || !w.inSightLocked(p.World, p.X, p.Y, p.Z, t.X, t.Y, t.Z) {
+		if dist3(p.X, p.Y, p.Z, t.X, t.Y, t.Z) > w.snowReachLocked(t) || !w.inSightLocked(p.World, p.X, p.Y, p.Z, t.X, t.Y, t.Z) {
 			return nil
 		}
 		return t

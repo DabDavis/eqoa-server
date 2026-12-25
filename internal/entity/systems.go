@@ -70,6 +70,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.plushieSystem(now)      // the Pegasus Plushies' winged horses (plushie.go)
 	w.gustSystem(now)         // the Gusts of the Binding an Elemental weapons (gust.go)
 	w.snowLauncherSystem(now) // the Automatic Snowball Launchers (snowlauncher.go)
+	w.snowBossSystem(now)     // the Giant Snowman (snowboss.go)
 	w.uiToldSystem(now)       // the mercs and the group search's standing told (uitold.go)
 	t.mark(tsPets)
 	w.duelSystem(now)        // duels' invitations and ends (duel.go)

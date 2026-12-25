@@ -485,6 +485,9 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 		SendLoreBooksOffer(sess) // its answer lost with a session kept before it (librarian.go)
 	}
 	resumeMailOffer(sess)
+	// what its box holds now: a data step in the hold may have added to it,
+	// and a server from before the icon never said (mailstatus.go)
+	refreshMailStatus(sess, player)
 	if q := Quests(); q != nil {
 		q.oweSpawns(player.CharServerID, ex.QuestSpawns)
 		q.restoreSpawnRetries(player.CharServerID, ex.QuestSpawnRetries)

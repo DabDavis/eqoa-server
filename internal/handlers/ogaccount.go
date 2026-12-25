@@ -117,6 +117,9 @@ func madeOG(w *entity.World, sess *session.Session) {
 	}
 	stopKeptQoL(w, sess)
 	SendVanillaUI(sess)
+	if w != nil {
+		refreshMailStatus(sess, w.SessionPlayer(sess)) // its mail icon out (mailstatus.go)
+	}
 }
 
 func playerName(p *entity.Player) string {

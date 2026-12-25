@@ -513,6 +513,7 @@ func (a *HardcoreAsk) choose(sess *session.Session, p *entity.Player, on bool) {
 		if a.gw != nil {
 			a.gw.SetPlayerHardcore(sess, true, false)
 		}
+		refreshMailStatus(sess, p) // it takes nothing from a gram now (mailstatus.go)
 		hcEntered.LoadOrStore(p.CharServerID, time.Now())
 		SendColoredChat(sess, fmt.Sprintf(hardcoreMadeLine, p.Name), hardcoreAnnounceRGB[0], hardcoreAnnounceRGB[1], hardcoreAnnounceRGB[2])
 	} else {

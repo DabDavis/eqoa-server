@@ -37,7 +37,9 @@ import (
 // for the crit's damage; on a player that stands after it, one roll in ten
 // thousand against wereInfectPer10000. A roll that infects is told to the hearers with its own key;
 // every later crit while the ability waits is the plain crit. Nothing else of a
-// were's (its quads, a kick, a proc) rolls.
+// were's (its quads, a kick, a proc) rolls. On a player the were is green to, the
+// crit is the plain one too: no cloud, no roll, and the ability stays ready for
+// one it is light blue or higher to.
 
 // WereInfectCooldown is the infection ability's wait after its use.
 const WereInfectCooldown = 24 * time.Hour
@@ -95,7 +97,8 @@ func (n *NPC) wereAbilityReady(now time.Time) bool {
 
 // wereCritLocked lands a were's crit with its infection when the ability is
 // ready, the ability spent first (whatever it lands on and whatever the roll);
-// false when it is not ready (the plain crit is the caller's). Must be called
+// false when it is not ready or the were is green to the player it strikes (the
+// plain crit is the caller's, the ability not spent). Must be called
 // with the lock held.
 func (w *World) wereCritLocked(npc *NPC, target EntityID, now time.Time) bool {
 	if !npc.wereAbilityReady(now) {
@@ -103,6 +106,9 @@ func (w *World) wereCritLocked(npc *NPC, target EntityID, now time.Time) bool {
 	}
 	var char uint32
 	if p := w.Players[target]; p != nil {
+		if greenTo(npc, p) {
+			return false
+		}
 		char = p.CharServerID
 	}
 	if content.FeatureLocked(char, content.Were) {
@@ -182,7 +188,7 @@ func wereWords(npc *NPC, now time.Time) string {
 		return ""
 	}
 	if npc.wereAbilityReady(now) {
-		return fmt.Sprintf("were infection (%s) ready on its next crit: 1%%", InfectionName(WereLine(npc.Name)))
+		return fmt.Sprintf("were infection (%s) ready on its next crit: 1%%, never on a player it is green to", InfectionName(WereLine(npc.Name)))
 	}
 	return fmt.Sprintf("were infection (%s) spent, ready again in %v", InfectionName(WereLine(npc.Name)),
 		npc.wereReady.Sub(now).Round(time.Second))

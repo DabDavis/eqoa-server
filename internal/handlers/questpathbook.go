@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/eqoa/server/internal/database"
@@ -128,12 +129,18 @@ func (q *QuestEngine) pathBookChoicesLocked(p *entity.Player, tier int) pathBook
 			st := &qu.Steps[i]
 			shown := q.shownOptionsLocked(c, st)
 			pick, picked := picks[st.Step]
+			// At 49 a menu of spells offers each to the path it names in For,
+			// one spell each (shownOptionsWithPickLocked). An option nobody is
+			// offered makes no path ability: the magician's Incinerating Aura,
+			// sold by merchants, is any magician's to scribe (petition 7123).
+			// One picked before it stopped being offered still is its picker's.
+			menu := tier == 49 && slices.ContainsFunc(st.Choices.Options, func(o database.StepOption) bool { return len(o.Reward.Spells) > 0 })
 			for k, o := range st.Choices.Options {
-				if o.Stay {
+				selected := picked && pick == k && passed(row, st.Step)
+				if o.Stay || menu && !selected && (len(o.Reward.Spells) != 1 || len(o.For) == 0) {
 					continue
 				}
 				allowed := shown == nil || shown[k]
-				selected := picked && pick == k && passed(row, st.Step)
 				for _, id := range o.Reward.Spells {
 					name, ok := seen[id]
 					if !ok && q.spells != nil {

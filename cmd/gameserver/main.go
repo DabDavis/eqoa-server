@@ -474,6 +474,10 @@ func main() {
 		gameWorld.SetBoonTradeskills(false)
 		log.Printf("Boon: not for tradeskills (world.boon_tradeskills)")
 	}
+	if cfg.World.BoonOG {
+		gameWorld.SetBoonOG(true)
+		log.Printf("Boon: for [OG] characters too (world.boon_og)")
+	}
 	if n := cfg.World.CraftFirstMakeXP; n > 0 {
 		gameWorld.SetCraftFirstMakeXP(n)
 		log.Printf("Crafting: a recipe's first make pays %dx its XP (world.craft_first_make_xp)", n)

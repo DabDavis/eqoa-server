@@ -86,6 +86,29 @@ func TestABoardGivesAnOGCharacterNoBoon(t *testing.T) {
 	}
 }
 
+// With world.boon_og a board asks an [OG] character as it does any other, a yes
+// gives the boon, and /boon says what is left of it.
+func TestABoardGivesAnOGCharacterTheBoonWhereItIsForThem(t *testing.T) {
+	tw, board := boonBoard(t)
+	tw.w.SetBoonOG(true)
+	tw.s.SetOG(true)
+	tw.w.SetPlayerOG(tw.s, true)
+	tw.talk(board)
+	m := questMsgs(tw.s)
+	if hasBoon(tw.p) || slices.Contains(m, "chat:"+boonOGLine) || boxID(m) == 0 {
+		t.Fatalf("the board: boon on %v, %q", hasBoon(tw.p), m)
+	}
+	tw.pick(boxID(m), 0)
+	questMsgs(tw.s)
+	if !hasBoon(tw.p) {
+		t.Fatal("the yes gave no boon")
+	}
+	(&ChatHandler{gameWorld: tw.w}).boonCommand(tw.s, false)
+	if m := questMsgs(tw.s); len(m) == 0 || !strings.HasPrefix(m[0], "chat:The Boon of Freeport is on you: double experience") {
+		t.Errorf("/boon: %q", m)
+	}
+}
+
 // /boon says what is on the player, and /boon off ends it.
 func TestBoonOffEndsTheBoon(t *testing.T) {
 	tw, _ := boonBoard(t)

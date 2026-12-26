@@ -502,13 +502,15 @@ world:
   # The towns' boon (entity/boon.go): a town's announcement board asks, and a yes
   # gives the player boon_xp_pct percent of every experience award (kills,
   # quests; 200: double; 100: the boards give none) for boon_duration of play.
-  # Never an [OG] character's; /boon off ends it. The GM panel's settings change
-  # both while the server runs.
+  # An [OG] character's only with boon_og; /boon off ends it. The GM panel's
+  # settings change both while the server runs.
   # boon_xp_pct: 200
   # boon_duration: 4h
   # Whether the boon multiplies a tradeskill's XP too. The other bonuses count
   # for crafting either way.
   # boon_tradeskills: true
+  # Whether the boon is for [OG] characters too.
+  # boon_og: false
   # How many times a make's XP the first make of a recipe pays a tradeskill
   # (1: no bonus).
   # craft_first_make_xp: 10

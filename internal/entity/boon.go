@@ -29,7 +29,8 @@ import (
 // percent is read at each award, so a GM's change (world.boon_xp_pct, the GM
 // panel's settings) is every boon's at once; the time is a boon's from its
 // giving. An [OG] character is given none, and one already on it pays nothing
-// more (the owner, 2026-12-23). A board asks before a new one
+// more (the owner, 2026-12-23), unless world.boon_og has it for them too (the
+// owner, 2026-12-25). A board asks before a new one
 // (handlers/boardboon.go), and its bearer may take it off: in the buff window
 // (buffwindow.go) or with /boon off (RemoveBoon). None of it is a record's: the
 // user's 2x and 4 hours; the name, the icon, the visual and the lines ours.
@@ -142,13 +143,13 @@ func (g BoonGiven) Line() string {
 // time, in place of one on it; a new one (none on before) plays the buff
 // visual on it to those round it, so a board talked to over and over is no
 // spell cast at everyone near. False with no living player, for an [OG]
-// character, or when the boards give none (Boon.On).
+// character where the boon is not for them (SetBoonOG), or when the boards give none (Boon.On).
 func (w *World) GiveBoon(sess *session.Session, town string, now time.Time) (BoonGiven, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	b := w.boon
-	if p == nil || p.IsDead() || p.OG || !b.On() {
+	if p == nil || p.IsDead() || w.boonBarredLocked(p) || !b.On() {
 		return BoonGiven{}, false
 	}
 	g := BoonGiven{Name: BoonName(town), Rule: b}
@@ -174,12 +175,12 @@ func (w *World) GiveBoon(sess *session.Session, town string, now time.Time) (Boo
 // BoonNotice is what a player entering the world is told of the boon (the
 // user, 2026-11-05: "say Boon will be available at all City Announcements"):
 // where it is and what it gives; false when the boards give none, or the
-// player is not in the world, is an [OG] character or has one on.
+// player is not in the world, is an [OG] character it is not for or has one on.
 func (w *World) BoonNotice(sess *session.Session) (string, bool) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	p := w.sessionPlayerLocked(sess)
-	if p == nil || p.OG || !w.boon.On() || p.hasEffect(BoonEffectID) {
+	if p == nil || w.boonBarredLocked(p) || !w.boon.On() || p.hasEffect(BoonEffectID) {
 		return "", false
 	}
 	return fmt.Sprintf("The Boon is available at all City Announcements: %s for %s of play.", w.boon.What(),
@@ -188,9 +189,9 @@ func (w *World) BoonNotice(sess *session.Session) (string, bool) {
 
 // boonPctLocked is the share of an experience award a player gets: the
 // boon's percent while one is on it, else 100, as an [OG] character's always
-// is. Must be called with the lock held.
+// is where the boon is not for them. Must be called with the lock held.
 func (w *World) boonPctLocked(p *Player) int {
-	if w.boon.Percent > 100 && !p.OG && p.hasEffect(BoonEffectID) {
+	if w.boon.Percent > 100 && !w.boonBarredLocked(p) && p.hasEffect(BoonEffectID) {
 		return w.boon.Percent
 	}
 	return 100
@@ -242,6 +243,25 @@ func (w *World) SetBoonTradeskills(on bool) {
 	w.boonNoCrafts = !on
 	w.mu.Unlock()
 }
+
+// SetBoonOG is whether the towns' boon is for [OG] characters too
+// (world.boon_og), as it is not unless told so.
+func (w *World) SetBoonOG(on bool) {
+	w.mu.Lock()
+	w.boonOG = on
+	w.mu.Unlock()
+}
+
+// BoonOG is whether the towns' boon is for [OG] characters too.
+func (w *World) BoonOG() bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.boonOG
+}
+
+// boonBarredLocked is whether the boon is not for the player: an [OG]
+// character's, unless SetBoonOG. Must be called with the lock held.
+func (w *World) boonBarredLocked(p *Player) bool { return p.OG && !w.boonOG }
 
 // SetBoon sets what the towns' boon gives (world.boon_*, the GM panel's
 // settings): the percent counts at once for every boon on, the time for the

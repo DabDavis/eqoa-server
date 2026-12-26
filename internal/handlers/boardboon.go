@@ -14,10 +14,10 @@ import (
 // before accepting the buff and no way to get rid of it"). A player with no
 // boon on is asked, and a yes gives it; one with a boon on said yes before, so
 // its boon is put back to its whole time unasked. An [OG] character is given
-// none and told so. After the answer, either way, the board's other offer is
-// asked (boardinvis.go): one box at a time. "/boon off" ends the boon, for a
-// client with no buff window to click it off in (a PS2's, an [OG]
-// character's). The words are ours.
+// none and told so, unless world.boon_og has the boon for them too. After the
+// answer, either way, the board's other offer is asked (boardinvis.go): one box
+// at a time. "/boon off" ends the boon, for a client with no buff window to
+// click it off in (a PS2's, an [OG] character's). The words are ours.
 
 // boonAsk is a board's boon asked of a character: its box and the board's town.
 type boonAsk struct {
@@ -39,13 +39,13 @@ const (
 )
 
 // boardBoon is a board's boon for one who talks to it: renewed, asked, or
-// refused an [OG] character. It reports whether a box was sent.
+// refused an [OG] character it is not for. It reports whether a box was sent.
 func (h *InteractHandler) boardBoon(sess *session.Session, p *entity.Player, town string) bool {
 	rule := h.gameWorld.Boon()
 	if !rule.On() || p.IsDead() {
 		return false
 	}
-	if sess.OG() {
+	if sess.OG() && !h.gameWorld.BoonOG() {
 		SendClientMessage(sess, boonOGLine)
 		return false
 	}
@@ -142,7 +142,7 @@ func (h *ChatHandler) boonCommand(sess *session.Session, off bool) {
 	case !on:
 		SendClientMessage(sess, boonNoneLine)
 		return
-	case sess.OG():
+	case sess.OG() && !h.gameWorld.BoonOG():
 		SendClientMessage(sess, fmt.Sprintf(boonOGOnLine, name))
 	default:
 		SendClientMessage(sess, fmt.Sprintf(boonLeftLine, name, h.gameWorld.Boon().What(), entity.SpanWords(left)))

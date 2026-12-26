@@ -493,8 +493,8 @@ func (g *WelcomeGuide) Answer(sess *session.Session, p *entity.Player, box uint3
 		log.Printf("Welcome: %s asked for the guide", p.Name)
 	}
 	facts := g.factsNow()
-	if sess.OG() {
-		facts.boon = entity.Boon{} // the boards give an [OG] character none (entity/boon.go)
+	if sess.OG() && !(g.gw != nil && g.gw.BoonOG()) {
+		facts.boon = entity.Boon{} // the boards give an [OG] character none (entity/boon.go, world.boon_og)
 	}
 	w, ok := window(act, facts, sess)
 	if !ok {

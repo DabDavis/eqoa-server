@@ -9,6 +9,7 @@ import (
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/playertext"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
@@ -545,7 +546,7 @@ func (w *World) guildAnnounceSystem() {
 		if g == nil {
 			return true
 		}
-		queueGuild(sess, BuildGuildInfo(g))
+		queueGuild(sess, BuildGuildInfoFor(sess, g))
 		for _, r := range w.rosterLocked(g) {
 			queueGuild(sess, BuildGuildMember(r.GuildMember, r.Online))
 		}
@@ -680,6 +681,16 @@ func BuildGuildInfo(g *Guild) []byte {
 		writeWide(w, g.Name, 128)
 		writeWide(w, g.Charter, 512)
 	})
+}
+
+// BuildGuildInfoFor is BuildGuildInfo as sess's client can draw it: a PS2 (it
+// answers no offer: Session.AckMasks) gets the charter without the letters past
+// ASCII its leader may have written.
+func BuildGuildInfoFor(sess *session.Session, g *Guild) []byte {
+	if sess.AckMasks() {
+		return BuildGuildInfo(g)
+	}
+	return BuildGuildInfo(&Guild{Name: g.Name, Charter: playertext.PS2Text(g.Charter)})
 }
 
 // BuildGuildReset is 0x0468/2: no guild.

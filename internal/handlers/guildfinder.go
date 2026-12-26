@@ -148,7 +148,7 @@ func (h *GuildHandler) finderList(sess *session.Session, p *entity.Player) error
 			line += " (applied)"
 		}
 		if r.Message != "" {
-			line += " - " + r.Message
+			line += " - " + shownTo(sess, chatLine(r.Message, guildAdMaxUnits))
 		}
 		lines = append(lines, line)
 	}
@@ -403,7 +403,7 @@ func (h *GuildHandler) finderAd(sess *session.Session, p *entity.Player, text st
 		if r.Closed {
 			open = "not taking applications"
 		}
-		SendClientMessage(sess, g.Name+" on the guild list, "+open+": "+msg)
+		SendClientMessage(sess, g.Name+" on the guild list, "+open+": "+shownTo(sess, msg))
 		SendClientMessage(sess, "/guildad <text> sets the message; /guildad off takes the guild off the list, /guildad on puts it back.")
 		return nil
 	case "off":
@@ -419,6 +419,7 @@ func (h *GuildHandler) finderAd(sess *session.Session, p *entity.Player, text st
 // finderMessage sets g's recruiting message to text, as chat may be said: the
 // guild takes applications again with one, and "" clears it.
 func (h *GuildHandler) finderMessage(sess *session.Session, p *entity.Player, g *entity.Guild, r database.GuildRecruit, text string) error {
+	text = strings.TrimSpace(chatLine(text, len(text)))
 	if text != "" {
 		if h.chatGate != nil && !h.chatGate(sess, p, "guild ad", text) {
 			return nil
@@ -446,7 +447,7 @@ func (h *GuildHandler) keepRecruit(sess *session.Session, p *entity.Player, g *e
 	case r.Message == "":
 		SendClientMessage(sess, g.Name+" is on the guild list and takes applications.")
 	default:
-		SendClientMessage(sess, g.Name+" is on the guild list: "+r.Message)
+		SendClientMessage(sess, g.Name+" is on the guild list: "+shownTo(sess, r.Message))
 	}
 	return nil
 }

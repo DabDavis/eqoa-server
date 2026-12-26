@@ -1,6 +1,11 @@
 package handlers
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eqoa/server/internal/playertext"
+	"github.com/eqoa/server/internal/session"
+)
 
 // consoletext.go: what one player's text may be when it goes to another. A
 // PS2's edit box types letters, digits, a space and ! " % ' ( ) * + , - . / : ;
@@ -12,6 +17,12 @@ import "strings"
 // VIWndReadGram's CountLines; 340 survived, and 511 periods or letters do). No
 // PS2's keyboard can type that. Both chat and other player text reject the
 // formatting bar, even if a client sends one.
+//
+// A client with the game's languages types their letters too
+// (playertext.Letter), in what is said and written: chat, mail, a guild's
+// charter, an away message. They are kept as written, and each session that is a
+// PS2's is sent its own form of the text (ps2Chat, shownTo). A name, and a line
+// a prompt waits for, is a console's alphabet still.
 
 // The most of each a PS2 can type, less the terminator, off CLIENT: the chat
 // line's editor (VIWndGame, SetMaxLength(128)), and the gram's subject and text
@@ -23,16 +34,8 @@ const (
 	gramTextMost    = 511
 )
 
-// consoleTypable is whether a PS2's own line can hold c: what its keyboard
-// types, and the backquote and # of a creature's name (Maeyni Do`Traelix, Zombie
-// #22), which its Hail puts in a line with no key pressed. Both draw with a width.
-func consoleTypable(c rune) bool {
-	switch {
-	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		return true
-	}
-	return c < 0x80 && strings.ContainsRune(" !\"#%'()*+,-./:;=?@_`~", c)
-}
+// consoleTypable is whether a PS2's own line can hold c (playertext.Console).
+func consoleTypable(c rune) bool { return playertext.Console(c) }
 
 // consoleLine is s as one line of at most most characters: a line end or a tab a
 // space (a Windows line end one), whatever else a PS2's keyboard cannot type left
@@ -47,22 +50,52 @@ func consoleBlock(s string, most int) string {
 	return filterText(s, most, true, consoleTypable)
 }
 
-// chatLine keeps the native and browser editors' printable ASCII for relay,
-// including to the other shard. Only the final recipient needs a PS2 fallback.
+// chatLine keeps the native and browser editors' printable ASCII and their
+// languages' letters (playertext.Letter) for relay, including to the other
+// shard. Only the final recipient needs a PS2 fallback.
 func chatLine(s string, most int) string {
-	return filterText(s, most, false, func(c rune) bool {
-		return c >= ' ' && c <= '~' && c != '|'
+	return filterText(playertext.Spaces(s), most, false, func(c rune) bool {
+		return c >= ' ' && c <= '~' && c != '|' || playertext.Letter(c)
 	})
 }
 
-// ps2Chat replaces one character for one, preserving positions in a clean line.
+// writtenLine is consoleLine with the languages' letters too, for what a player
+// writes that is not chat: a mail's subject, an away message. Whoever sends it on
+// passes it through shownTo.
+func writtenLine(s string, most int) string {
+	return filterText(playertext.Spaces(s), most, false, writtenTypable)
+}
+
+// writtenBlock is writtenLine keeping its line ends (a mail's text, a guild's
+// charter).
+func writtenBlock(s string, most int) string {
+	return filterText(playertext.Spaces(s), most, true, writtenTypable)
+}
+
+func writtenTypable(c rune) bool { return consoleTypable(c) || playertext.Letter(c) }
+
+// ps2Chat replaces one character for one, preserving positions in a clean line:
+// a letter with an accent by the letter, the rest a console cannot type by '?'.
 func ps2Chat(s string) string {
 	return strings.Map(func(c rune) rune {
-		if !consoleTypable(c) {
+		switch {
+		case consoleTypable(c):
+			return c
+		case c < 0x80:
 			return '?'
 		}
-		return c
+		return playertext.PS2(c)
 	}, s)
+}
+
+// shownTo is text a player wrote (writtenLine, writtenBlock) as sess's client can
+// draw it: a PS2 gets no letter past ASCII. What is ASCII stays, the server's own
+// words and line ends among it.
+func shownTo(sess *session.Session, s string) string {
+	if sess.AckMasks() { // one of ours, as chatText.forSession has it
+		return s
+	}
+	return playertext.PS2Text(s)
 }
 
 func filterText(s string, most int, lines bool, allowed func(rune) bool) string {

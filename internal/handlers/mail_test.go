@@ -19,7 +19,7 @@ func TestGramHeaderLayout(t *testing.T) {
 	g := &gram{id: 0x01020304, from: "Ann", subject: "Hi", date: time.Date(2026, 10, 19, 21, 5, 3, 0, time.UTC), read: true}
 	buf := make([]byte, 128)
 	w := buffer.NewWriter(buf)
-	writeGramHeader(w, g)
+	writeGramHeader(w, g, g.subject)
 	want := []byte{4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 'A', 'n', 'n', 2, 0, 0, 0, 'H', 0, 'i', 0, 0xEA, 0x07, 10, 19, 21, 5, 3, 1}
 	if got := buf[:w.Position()]; !bytes.Equal(got, want) {
 		t.Fatalf("header\n got %v\nwant %v", got, want)

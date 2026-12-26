@@ -368,7 +368,7 @@ func (m *MemoryBoard) deliver(p *entity.Player, sender int, r database.Memory, s
 
 // takeLetter delivers a letter from the other server to its account's characters here.
 func (m *MemoryBoard) takeLetter(l memoryLetterAsk) memoryLetterAnswer {
-	subject, text := consoleLine(l.Subject, gramSubjectMost), consoleBlock(l.Text, gramTextMost)
+	subject, text := writtenLine(l.Subject, gramSubjectMost), writtenBlock(l.Text, gramTextMost)
 	if l.Sender <= 0 || l.To <= 0 || l.Sender == l.To || !shardPeerName(l.From) || subject == "" || text == "" {
 		return memoryLetterAnswer{}
 	}

@@ -372,12 +372,14 @@ func mailNow() time.Time {
 	return time.Now()
 }
 
-func writeGramHeader(w *buffer.Writer, g *gram) {
+// writeGramHeader is a gram in the inbox, its subject as the reader's client can
+// draw it (shownTo).
+func writeGramHeader(w *buffer.Writer, g *gram, subject string) {
 	w.WriteUint32(g.id)
 	w.WriteUint32(0)
 	w.WriteUint32(0)
 	writeString8(w, g.from, 24)
-	writeWideString(w, g.subject, 128)
+	writeWideString(w, subject, 128)
 	w.WriteUint16(uint16(g.date.Year()))
 	w.WriteByte(byte(g.date.Month()))
 	w.WriteByte(byte(g.date.Day()))
@@ -511,7 +513,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 			gramReply(sess, 1, func(w *buffer.Writer) { w.WriteByte(0) })
 			return nil
 		}
-		out := h.sendGram(sess, me, req.to, consoleLine(req.subject, gramSubjectMost), consoleBlock(req.text, gramTextMost))
+		out := h.sendGram(sess, me, req.to, writtenLine(req.subject, gramSubjectMost), writtenBlock(req.text, gramTextMost))
 		gramReply(sess, 1, func(w *buffer.Writer) {
 			if disc {
 				w.WriteByte(out.discStatus())
@@ -531,7 +533,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 			w.WriteByte(2)
 			w.Write7BitEncodedInt64(int64(len(box)))
 			for _, g := range box {
-				writeGramHeader(w, g)
+				writeGramHeader(w, g, shownTo(sess, g.subject))
 			}
 		})
 		h.sendMarks(sess, box)
@@ -575,7 +577,7 @@ func (h *MailHandler) handleRequest(sess *session.Session, msg *protocol.Message
 				// the live read window's To line (msg+0xB0), then the text
 				writeWideString(w, strings.Join(to, ";"), 1024)
 			}
-			writeWideString(w, text, 1024)
+			writeWideString(w, shownTo(sess, text), 1024)
 		})
 		if found != nil {
 			h.sendAttachments(sess, found.id, atts)

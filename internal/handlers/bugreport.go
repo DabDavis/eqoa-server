@@ -14,6 +14,7 @@ import (
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/playertext"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
@@ -154,7 +155,11 @@ func (h *SupportHandler) handleBugReportOffer(sess *session.Session, msg *protoc
 	}
 	on := binary.LittleEndian.Uint32(data[:4]) != 0
 	sess.SetBugReports(on)
+	first := !sess.AckMasks()
 	sess.SetAckMasks() // any answer: one of ours, which takes our acks' masks
+	if first {
+		h.guildInfoAgain(sess)
+	}
 	log.Printf("BugReports: %s %s", sess.RemoteAddr(), map[bool]string{true: "reports with F3 and a note", false: "has no report key"}[on])
 	// a client that answers is one of ours, not a PS2: it may be offered the
 	// jump (jump.go), which no PS2 is ever sent
@@ -272,10 +277,22 @@ func TellGMs(sm *session.Manager, access accessLevels, from *session.Session, li
 			return true
 		}
 		if level, err := access.AccessLevel(sess.AccountID()); err == nil && level >= 1 {
-			SendColoredChat(sess, line, 255, 255, 0)
+			SendColoredChat(sess, shownTo(sess, line), 255, 255, 0)
 		}
 		return true
 	})
+}
+
+// guildInfoAgain sends the session its guild's charter again when it has letters
+// a PS2 is not sent: the world entry may have sent it before the client's answer
+// said it is no PS2.
+func (h *SupportHandler) guildInfoAgain(sess *session.Session) {
+	if h.gameWorld == nil {
+		return
+	}
+	if g := h.gameWorld.GuildOf(h.gameWorld.SessionPlayer(sess)); g != nil && playertext.PS2Text(g.Charter) != g.Charter {
+		queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildInfoFor(sess, g))
+	}
 }
 
 // tellGMs says a new petition to every GM in the world but its own filer.
@@ -283,7 +300,7 @@ func (h *SupportHandler) tellGMs(from *session.Session, p database.Petition, cat
 	if h.sessions == nil || h.access == nil || h.gameWorld == nil {
 		return
 	}
-	short := strings.Join(strings.Fields(consoleLine(text, len(text))), " ")
+	short := strings.Join(strings.Fields(writtenLine(text, len(text))), " ")
 	if r := []rune(short); len(r) > 100 {
 		short = string(r[:100]) + "..."
 	}

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -1126,7 +1127,7 @@ func memoryNote(text string, r database.Memory) string {
 		fmt.Sprintf("\n\n(To %s of %s, from the %s.)", r.Name, r.Server, MemoryBoardName),
 		"\n(" + MemoryBoardName + ")",
 	} {
-		if len(text)+len(note) <= gramTextMost {
+		if utf8.RuneCountInString(text)+utf8.RuneCountInString(note) <= gramTextMost {
 			return text + note
 		}
 	}
@@ -1140,7 +1141,7 @@ func (m *MemoryBoard) letter(sess *session.Session, p *entity.Player, id int64, 
 		return hcNoMailWords
 	}
 	account := sess.AccountID()
-	subject, text = strings.TrimSpace(consoleLine(subject, gramSubjectMost)), strings.TrimSpace(consoleBlock(text, gramTextMost))
+	subject, text = strings.TrimSpace(writtenLine(subject, gramSubjectMost)), strings.TrimSpace(writtenBlock(text, gramTextMost))
 	if subject == "" {
 		subject = memoryLetterSubj
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/playertext"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
@@ -38,7 +39,40 @@ var profaneRoots = []string{
 // cumFair begin the clean words that begin with "cum", which every other
 // word that does is masked for ("cumming", "cumshot"; the GM Jibrish,
 // 2026-12-09: "anything sexual with cum in it").
-var cumFair = []string{"cumul", "cumber", "cumbr", "cumin", "cumquat"}
+//
+// From "cumpl" on they are the other languages the client has, as they are read
+// without their marks (wordSpans): Spanish's cumplir and cumpleaños and
+// Portuguese's cumprir and cumprimento (to fulfil, birthday, greeting), cumbia,
+// Portuguese's cumeeira (a ridge), and Turkish's cümle, cümbüş, cumhuriyet and
+// cumartesi (sentence, revel, republic, Saturday). Each is as long as it takes
+// to begin no English word; the shorter forms are fairWords'.
+var cumFair = []string{"cumul", "cumber", "cumbr", "cumin", "cumquat",
+	"cumpli", "cumplel", "cumplem", "cumplen", "cumplean", "cumplam", "cumpri", "cumpram", "cumbia", "cumead", "cumeei",
+	"cumle", "cumbus", "cumhur", "cumartes", "cumalar"}
+
+// fairWords are whole words of the client's languages that begin as one of
+// profaneRoots or "cum" does and are clean, read without their marks. No English
+// word is one: "wanker", "wanked" and "wanking" are masked beside German's.
+var fairWords = map[string]bool{
+	// Spanish, to fulfil; Portuguese, the same, and a summit
+	"cumple": true, "cumples": true, "cumplo": true, "cumpla": true, "cumplas": true, "cumplan": true, "cumplase": true,
+	"cumpre": true, "cumpres": true, "cumprem": true, "cumpro": true, "cumpra": true, "cumpras": true,
+	"cume": true, "cumes": true,
+	// Turkish: Friday, a bay window, a splash
+	"cuma": true, "cumaya": true, "cumayi": true, "cumada": true, "cumadan": true, "cumanin": true, "cumasi": true,
+	"cumalik": true, "cumayla": true, "cumaki": true, "cumali": true,
+	"cumba": true, "cumbasi": true, "cumbali": true, "cumbur": true, "cumburlop": true,
+	// German: to sway, and fickle
+	"wanke": true, "wanken": true, "wankst": true, "wankt": true, "wankte": true, "wankten": true, "wanktest": true,
+	"wankend": true, "wankende": true, "wankenden": true, "wankender": true, "wankendem": true, "wankendes": true,
+	"wankel": true, "wankelmut": true, "wankelmuts": true, "wankelmutig": true, "wankelmutige": true,
+	"wankelmutigen": true, "wankelmutiger": true, "wankelmutiges": true, "wankelmutigkeit": true, "wankelmotor": true,
+}
+
+// markedFair are clean words that only their marks tell from a masked one, which
+// stays masked without them: French's grater and grated, Portuguese's and
+// Spanish's snuff, Portuguese's smooth talk. None is a slur's reading.
+var markedFair = map[string]bool{"râpe": true, "râpé": true, "rapé": true, "lábia": true}
 
 // profaneWords are masked as whole words only: each is the start of a clean
 // word too ("ass" in "assist", "cock" in "cockatrice", which Tunaria has).
@@ -74,6 +108,9 @@ var nameRoots = []string{
 // profane is whether one word (letters, any case) is masked.
 func profane(word string) bool {
 	w := strings.ToLower(word)
+	if fairWords[w] {
+		return false
+	}
 	if profaneWords[w] {
 		return true
 	}
@@ -122,21 +159,22 @@ func maskProfanity(text string) string {
 	return maskWords(text, func(w string) bool { return profane(w) || slur(w) })
 }
 
-// maskWords is text with the letters of every word bad says is one starred.
+// maskWords is text with the letters of every word bad says is one starred. A
+// word with letters past ASCII is read as it looks (wordSpans).
 func maskWords(text string, bad func(string) bool) string {
 	runes := []rune(text)
 	changed := false
 	for i := 0; i < len(runes); {
-		if !unicode.IsLetter(runes[i]) {
+		if !wordLetter(runes[i]) {
 			i++
 			continue
 		}
 		j := i
-		for j < len(runes) && unicode.IsLetter(runes[j]) {
+		for j < len(runes) && wordLetter(runes[j]) {
 			j++
 		}
-		if bad(string(runes[i:j])) {
-			for k := i; k < j; k++ {
+		for _, w := range wordSpans(runes[i:j], bad) {
+			for k := i + w[0]; k < i+w[1]; k++ {
 				runes[k] = '*'
 			}
 			changed = true
@@ -147,6 +185,63 @@ func maskWords(text string, bad func(string) bool) string {
 		return text
 	}
 	return string(runes)
+}
+
+// wordLetter is whether c is a letter of a word: one that is, or a sign drawn as
+// one (a circled one).
+func wordLetter(c rune) bool {
+	return unicode.IsLetter(c) || c >= 0x80 && playertext.Latin(c)
+}
+
+// wordSpans are the parts of word, from and to, that bad says are a word of its
+// list: all of it, or none, for an ASCII one. One with other letters is read as a
+// reader sees it (playertext.Read: an accent off, a Cyrillic or Greek letter as
+// the Latin one it is drawn as), whole; and, when it has Latin letters, in the
+// pieces between the letters like none of them too, as a language written
+// without spaces runs on into the next word.
+func wordSpans(word []rune, bad func(string) bool) [][2]int {
+	ascii, latin := true, false
+	for _, c := range word {
+		ascii = ascii && c < 0x80
+		latin = latin || playertext.Latin(c)
+	}
+	if ascii {
+		if bad(string(word)) {
+			return [][2]int{{0, len(word)}}
+		}
+		return nil
+	}
+	if markedFair[strings.ToLower(string(word))] {
+		return nil
+	}
+	read := func(as func(rune) rune) []rune {
+		out := make([]rune, len(word))
+		for i, c := range word {
+			out[i] = as(c)
+		}
+		return out
+	}
+	strict := read(playertext.Read)
+	if bad(string(strict)) {
+		return [][2]int{{0, len(word)}}
+	}
+	if !latin {
+		return nil
+	}
+	var out [][2]int
+	for _, letters := range [][]rune{strict, read(playertext.ReadLoose)} {
+		for i := 0; i < len(letters); i++ {
+			j := i
+			for j < len(letters) && letters[j] < 0x80 {
+				j++
+			}
+			if j > i && bad(string(letters[i:j])) {
+				out = append(out, [2]int{i, j})
+			}
+			i = j
+		}
+	}
+	return out
 }
 
 // profaneName is whether a label holds one of nameRoots.

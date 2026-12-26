@@ -46,10 +46,10 @@ func (h *ChatHandler) afkLine(message string) (want entity.AFKWant, msg string, 
 	return entity.AFKToggle, afkMessage(rest), true
 }
 
-// afkMessage is an away message as other players are sent it: one line a PS2
-// can draw (consoletext.go), at most entity.AFKMessageMost.
+// afkMessage is an away message as other players are sent it: one line, a
+// PS2's form of it left to afkAnswer (consoletext.go), at most entity.AFKMessageMost.
 func afkMessage(s string) string {
-	return strings.TrimSpace(consoleLine(strings.TrimSpace(s), entity.AFKMessageMost))
+	return strings.TrimSpace(writtenLine(strings.TrimSpace(s), entity.AFKMessageMost))
 }
 
 // afkTyped is a typed line's turn at the away tag: /afk handled (true), or any
@@ -75,6 +75,6 @@ func (h *ChatHandler) afkTyped(sess *session.Session, message string) bool {
 // at most once a minute to one sender (entity.AFKReply).
 func (h *ChatHandler) afkAnswer(sess *session.Session, from, to *entity.Player) {
 	if line, ok := h.gameWorld.AFKReply(to.ServerID, from.ServerID, time.Now()); ok {
-		h.tellLine(sess, from, plainText(line))
+		h.tellLine(sess, from, writtenText(line))
 	}
 }

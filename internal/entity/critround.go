@@ -23,9 +23,8 @@ import "time"
 //   - no round begins inside a wind-up: one due then begins as the special lands, keeping its own
 //     due time when that is later than critLands less the first hit's time; one round waits, however
 //     long the wind-up; its swing goes out when it begins;
-//   - a round that is the first at a new target (endRound: a target change) begins at once, or as a
-//     winding special lands, its first hit a first hit's time after that (npcSwingHits: with the
-//     special, after it in the same tick).
+//   - a target change begins no round: the one under way goes on at the new target, its hits left at
+//     their times and the next round on time (turnRoundLocked, rounds.go).
 //
 // The opening: a crit begun before any normal round of the fight is its opening crit.
 //
@@ -39,8 +38,8 @@ import "time"
 //     rounds' swings queued between (swingqueue.go): its first round waits (openingRoundStart), its
 //     first hit at the earlier of openingGap after the crit lands and when the round after a whole
 //     crit round came before crits ran on their own clock. So an orc siegemaster fought (a live film
-//     of 2009): the first normal hit 2.1 s after his opening special landed. A target change drops
-//     that wait.
+//     of 2009): the first normal hit 2.1 s after his opening special landed. A target change
+//     leaves that wait as it is.
 //
 // What is left on the old clock: a creature's fight with another NPC (guards.go, a trigger's),
 // which keeps templateSpecialLocked's own clock, and a player's pet's specials (pettemplate.go),
@@ -139,7 +138,8 @@ func (w *World) critHitLocked(npc *NPC, target EntityID, now time.Time) (time.Ti
 // over): ok false while it waits (a two-hit creature's opening, or a special winding up but the
 // opening crit: the file's doc). A round begins a round's length on from the last one's start, a
 // steady cadence as the reference server's; the first from now; one after a pause of a round or more
-// from now (not one a wind-up held back).
+// from now (not one a wind-up held back), and one that came due before a new target was reached
+// (roundTurned), so that no hits of it are owed at once.
 func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time) (time.Time, bool) {
 	f := n.tfight
 	fresh := n.RoundStart.IsZero()
@@ -152,6 +152,8 @@ func (n *NPC) roundDue(length time.Duration, hits []time.Duration, now time.Time
 			}
 			due, fresh = f.openAt, false
 		}
+	} else if n.roundTurned && due.Before(now) {
+		due = now
 	}
 	start := due
 	switch {

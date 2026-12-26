@@ -301,6 +301,8 @@ type NPC struct {
 	RoundStart  time.Time
 	RoundHits   int
 	RoundTarget EntityID
+	// roundTurned: its enemy changed since its round began (turnRoundLocked)
+	roundTurned bool
 
 	// Dummy is a training dummy's kind (dummy.go), by its name, and the
 	// one it fights: a player, or a player's pet or mercenary.

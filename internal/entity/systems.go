@@ -170,7 +170,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 // (rounds.go): its swing at its current enemy when a round begins, then the
 // round's hits. Out of its reach it runs at its enemy, and past its leash it
 // gives up and goes home (chase.go); it drops an enemy that is gone or dead,
-// and a new enemy starts a new round. Every tick, over the NPCs of the fights'
+// and its round goes on at a new enemy. Every tick, over the NPCs of the fights'
 // set (npcsets.go); must be called with the lock held.
 func (w *World) aiSystem(now time.Time) {
 	type fight struct {
@@ -294,10 +294,7 @@ func (w *World) aiSystem(now time.Time) {
 		}
 		in = in && !flownOutOfReach(npc, enemy) // its reach is across the ground (fly.go)
 
-		if npc.RoundTarget != enemy.ServerID {
-			npc.endRound()
-			npc.RoundTarget = enemy.ServerID
-		}
+		w.turnRoundLocked(npc, enemy.ServerID) // its round goes on at a new enemy (rounds.go)
 		if !in {
 			npc.loseDueHits(now) // closing in: no hit lands from out of reach
 			if npc.tmpl != nil {

@@ -13,7 +13,7 @@ import "time"
 // than swingLateMost late. They only show: no hit, damage or round waits on them.
 //
 // What waits goes with its creature's death or its fight's end (the fight keeps it), a round's own
-// with the round (endRound: a target change), and a special's red swings with the special when it
+// with the round (endRound), and a special's red swings with the special when it
 // lands nothing (critLandSystem), its second never sent.
 
 // redSwingFX is a single red swing of the primary hand, cast time 0.
@@ -145,7 +145,16 @@ func (w *World) swingQueueSystem(now time.Time) {
 	}
 }
 
-// dropRoundSwings drops the rounds' swings waiting (a target change's: endRound).
+// turnRoundSwings turns the rounds' swings waiting to target (a target change's: turnRoundLocked).
+func (f *templateFight) turnRoundSwings(target EntityID) {
+	for i := range f.swings {
+		if f.swings[i].crit == 0 {
+			f.swings[i].target = target
+		}
+	}
+}
+
+// dropRoundSwings drops the rounds' swings waiting (a round forgotten's: endRound).
 func (f *templateFight) dropRoundSwings() {
 	f.dropSwings(func(s queuedSwing) bool { return s.crit == 0 })
 }

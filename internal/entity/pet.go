@@ -92,7 +92,8 @@ const (
 	petAssist      float32 = 30  // how far round its owner it looks for a fight (petition 1134: "approximately 30 meters")
 	petRunSpeed    float32 = 8.833333
 	petCorpseTime          = 10 * time.Second
-	petBackOffHold         = 6 * time.Second // after a back off it takes no fight of its own
+	petBackOffHold         = 6 * time.Second        // after a back off it takes no fight of its own
+	petHitGrace            = 150 * time.Millisecond // a hit due this lately still lands on a new foe: a tick and a half
 )
 
 // An enchanter's pet taunts its target every third round it fights it (F3
@@ -116,8 +117,10 @@ type petState struct {
 	told      uint32         // the object id the owner was last told (0x007E), 0 none
 	modsMemo  effectModsMemo // petEffectsLocked's last sum of its effects (linecache.go)
 	noCollide bool           // its non-collide entry is on the owner's list
-	heldUntil time.Time      // a back off's: no fight of its own until then
-	last      time.Time      // its last step
+	// letGo: it let go of what it fought since its last turn at a foe, its round going on (petFightLocked)
+	letGo     bool
+	heldUntil time.Time // a back off's: no fight of its own until then
+	last      time.Time // its last step
 	// pvpTarget is the flagged player it goes for, 0 none (pvp.go)
 	pvpTarget EntityID
 	// taunts is whether it taunts every petTauntEvery rounds (an
@@ -796,7 +799,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 	case petCmdBackOff:
 		ps.target, ps.pvpTarget = 0, 0
 		ps.heldUntil = now.Add(petBackOffHold)
-		pet.endRound()
+		ps.letGo = true                      // its round goes on: no swing at once for an attack after it
 		w.sideBackOffLocked(p, ps.heldUntil) // the animal beside it too (stackcharm.go)
 		w.sendChatToSession(sess, "Your pet backs off.")
 	case petCmdAttack:
@@ -852,7 +855,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 // Must be called with the lock held.
 func (w *World) petStandsDownLocked(ps *petState) {
 	ps.target, ps.pvpTarget = 0, 0
-	ps.npc.endRound()
+	ps.letGo = true
 	if d := w.duelOnLocked(ps.owner.ServerID); d != nil && d.pets[ps.owner.ServerID] {
 		d.pets[ps.owner.ServerID] = false // the duel's pet, until an attack command (duelfight.go)
 	}
@@ -1185,7 +1188,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 		t := w.NPCs[ps.target]
 		if t == nil || !w.petKeepsFightLocked(owner, pet, t) {
 			ps.target = 0
-			pet.endRound()
+			ps.letGo = true
 		} else {
 			return
 		}
@@ -1366,18 +1369,25 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 		return
 	}
 	length, delay, fx, hits := npcRound(pet)
+	if ps.letGo || pet.RoundTarget != t.ServerID {
+		// its round goes on through a back off, a kill or a change of target (as a
+		// creature's: turnRoundLocked), so that no order gives it a swing before its
+		// time; what fell due meanwhile is lost, but a hit of this very tick
+		ps.letGo = false
+		pet.loseDueHits(now.Add(-petHitGrace))
+		pet.roundTurned = !pet.RoundStart.IsZero()
+	}
 	if pet.RoundTarget != t.ServerID {
-		pet.endRound()
 		pet.RoundTarget = t.ServerID
 		ps.rounds = 0
 		ps.specialAt, ps.fightStart = time.Time{}, time.Time{}
 	}
 	if pet.RoundStart.IsZero() || !now.Before(pet.RoundStart.Add(length)) {
 		next := pet.RoundStart.Add(length)
-		if pet.RoundStart.IsZero() || now.Sub(next) >= length {
+		if pet.RoundStart.IsZero() || pet.roundTurned || now.Sub(next) >= length {
 			next = now
 		}
-		pet.RoundStart, pet.RoundHits = next, 0
+		pet.RoundStart, pet.RoundHits, pet.roundTurned = next, 0, false
 		breakNPCInvis(pet) // a pet that fights is seen (invis.go)
 		// a recorded kind's spell of the round goes first, as the reference server's
 		// did, in the swing's moment (petrotation.go)
@@ -1598,7 +1608,7 @@ func (w *World) petHitTookAsLocked(ps *petState, t *NPC, n int, now time.Time, b
 		// its fight over; a kill of another (its damage over time left on
 		// one it fought before, an area spell's others) leaves its fight on
 		ps.target = 0
-		pet.endRound()
+		ps.letGo = true
 	}
 	return true, n
 }
@@ -1792,10 +1802,7 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 	// closes in and then stands, its channel's run ended with its steps (the
 	// rubberbanding of F3 20261031-061313, a run kept while it stood, cannot
 	// come back: chaseLocked stops it when it stands)
-	if npc.RoundTarget != pet.ServerID {
-		npc.endRound()
-		npc.RoundTarget = pet.ServerID
-	}
+	w.turnRoundLocked(npc, pet.ServerID) // its round goes on at a new enemy (rounds.go)
 	if npc.tmpl != nil {
 		w.templateTurnLocked(npc, pet.ServerID, now) // its casts at the pet; its rounds go on beside one (classtemplate.go)
 	}

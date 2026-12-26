@@ -38,8 +38,8 @@ func TestAPassivePetStopsFightingAndComesBack(t *testing.T) {
 	if msgs := r.sent(); len(msgs) != 1 || chatText(msgs[0]) != petStanceWords[petPassive] {
 		t.Fatalf("passive's answer: %x", msgs)
 	}
-	if ps.target != 0 || !pet.RoundStart.IsZero() {
-		t.Fatalf("made passive, the pet keeps its fight: target %d, round %v", ps.target, pet.RoundStart)
+	if ps.target != 0 || !ps.letGo {
+		t.Fatalf("made passive, the pet keeps its fight: target %d, let go %v", ps.target, ps.letGo)
 	}
 	r.enemy.CurrentEnemy, r.enemy.Threats = 0, nil // the crab stands: only the pet's own doing is looked at
 	hp := r.enemy.HP

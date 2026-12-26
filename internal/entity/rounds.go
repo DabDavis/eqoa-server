@@ -161,7 +161,7 @@ func (w *World) npcRoundAtLocked(npc *NPC, target EntityID, now time.Time, hit f
 		if !ok {
 			return // waiting: a two-hit creature's opening, or a special winding up (critround.go)
 		}
-		npc.RoundStart, npc.RoundHits = start, 0
+		npc.RoundStart, npc.RoundHits, npc.roundTurned = start, 0, false
 		w.npcSwingLocked(npc, target, uint32(delay/time.Millisecond), fx, now) // none while it casts (classtemplate.go)
 	}
 	for npc.RoundHits < len(hits) && !now.Before(npc.RoundStart.Add(hits[npc.RoundHits])) {
@@ -190,13 +190,37 @@ func (n *NPC) loseDueHits(now time.Time) {
 	}
 }
 
-// endRound forgets the NPC's round: its next fight, or its fight with a new
-// target, starts a new one, without a two-hit creature's opening wait
-// (critround.go); the swing of it still waiting to be shown goes with it
-// (swingqueue.go).
+// turnRoundLocked is a creature's round at the enemy it fights now: one that
+// changed takes the round as it stands (jibrish, 2026-12-25: "mobs are also
+// 'resetting' quads and abilities on target change"). The hits left in it land
+// on the new enemy at their times, and the next round comes when it would have:
+// until then every change began a round at once, a quad's 3 s of rest skipped
+// and its kick by chance rolled again. A swing still waiting to be shown is
+// shown at the new enemy (swingqueue.go). A round that came due on the way to
+// the new enemy begins as it is reached (roundDue). Must be called with the
+// lock held.
+func (w *World) turnRoundLocked(n *NPC, target EntityID) {
+	if n.RoundTarget == target {
+		return
+	}
+	n.RoundTarget = target
+	if n.RoundStart.IsZero() {
+		return // no round to go on: its first begins as ever
+	}
+	n.roundTurned = true
+	if n.tfight != nil {
+		n.tfight.turnRoundSwings(target)
+	}
+	w.faceLocked(n, target)
+}
+
+// endRound forgets the NPC's round: its next fight starts a new one, without
+// a two-hit creature's opening wait (critround.go); the swing of it still
+// waiting to be shown goes with it (swingqueue.go).
 func (n *NPC) endRound() {
 	n.RoundStart = time.Time{}
 	n.RoundHits = 0
+	n.roundTurned = false
 	if f := n.tfight; f != nil {
 		f.openAt = time.Time{}
 		f.roundHeld = false

@@ -276,16 +276,20 @@ func (w *World) duelPetRoundLocked(ps *petState, d *Duel, target EntityID, dt fl
 		return true
 	}
 	length, delay, fx, hits := npcRound(pet)
-	if pet.RoundTarget != target {
-		pet.endRound()
+	if ps.letGo || pet.RoundTarget != target {
+		// as against a creature (petFightLocked): its round goes on through a back
+		// off, a passive or a change of foe, what fell due meanwhile lost
+		ps.letGo = false
+		pet.loseDueHits(now.Add(-petHitGrace))
+		pet.roundTurned = !pet.RoundStart.IsZero()
 		pet.RoundTarget = target
 	}
 	if pet.RoundStart.IsZero() || !now.Before(pet.RoundStart.Add(length)) {
 		next := pet.RoundStart.Add(length)
-		if pet.RoundStart.IsZero() || now.Sub(next) >= length {
+		if pet.RoundStart.IsZero() || pet.roundTurned || now.Sub(next) >= length {
 			next = now
 		}
-		pet.RoundStart, pet.RoundHits = next, 0
+		pet.RoundStart, pet.RoundHits, pet.roundTurned = next, 0, false
 		breakNPCInvis(pet)
 		w.broadcastNPCSwingLocked(pet, target, uint32(delay/time.Millisecond), fx)
 	}

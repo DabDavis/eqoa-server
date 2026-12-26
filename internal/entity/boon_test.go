@@ -349,6 +349,32 @@ func TestAnOGCharacterGetsNothingOfTheBoon(t *testing.T) {
 	}
 }
 
+// With world.boon_og (the owner, 2026-12-25) an [OG] character is told of the
+// boon, given it and paid by it. The control: the same character before it.
+func TestAnOGCharacterGetsTheBoonWhereItIsForThem(t *testing.T) {
+	k := newKillWorld(t, 30)
+	og, s := k.players[0], k.sess[0]
+	k.w.SetPlayerOG(s, true)
+	if _, ok := k.w.BoonNotice(s); ok {
+		t.Fatal("told of the boon before boon_og")
+	}
+	if _, ok := k.w.GiveBoon(s, "Freeport", time.Now()); ok {
+		t.Fatal("given the boon before boon_og")
+	}
+	k.w.SetBoonOG(true)
+	if _, ok := k.w.BoonNotice(s); !ok {
+		t.Error("not told of the boon")
+	}
+	if _, ok := k.w.GiveBoon(s, "Freeport", time.Now()); !ok {
+		t.Fatal("given no boon")
+	}
+	was := earned(og, 0)
+	k.w.AwardXP(s, og, 150)
+	if a := earned(og, 0) - was; a != 300 {
+		t.Errorf("150 paid %d, want 300", a)
+	}
+}
+
 // The boon's bearer takes it off in the buff window, shown as removable, or by
 // RemoveBoon, and is paid the plain award after; a strip still leaves it.
 func TestTheBoonComesOffAtItsBearersAsking(t *testing.T) {

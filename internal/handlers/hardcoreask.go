@@ -100,6 +100,13 @@ const (
 	ogLaterLn  = "You can still make %s [OG] while it is new: type %s."
 )
 
+// What ogQ1's end says where the boon is for [OG] characters too
+// (world.boon_og): it is not given up.
+const (
+	ogGivesUpBoon = "mouse, touch or XP Boon."
+	ogKeepsBoon   = "mouse or touch."
+)
+
 // ogWord is /og's word: "/og", "#og", a PS2's "/t og" (no name is 2 letters).
 const ogWord = "og"
 
@@ -305,6 +312,9 @@ func (a *HardcoreAsk) try(b *hardcoreAskBox) {
 	q, answers := hardcoreQuestion(name, second)
 	if og {
 		q, answers = ogQuestion(name, second)
+		if a.gw.BoonOG() { // [OG] gives up no boon (world.boon_og)
+			q = strings.Replace(q, ogGivesUpBoon, ogKeepsBoon, 1)
+		}
 	}
 	SendQuestPopupMulti(sess, box, q, answers)
 }

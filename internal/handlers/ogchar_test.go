@@ -326,3 +326,16 @@ func TestOGQuestionsFit(t *testing.T) {
 		}
 	}
 }
+
+// With world.boon_og the [OG] question does not name the boon among what is
+// given up.
+func TestTheOGQuestionLeavesTheBoonOutWhereItIsForThem(t *testing.T) {
+	r := newOGAskRig(t)
+	r.gw.SetBoonOG(true)
+	r.ask.Entered(r.anna, r.pa)
+	r.run()
+	r.pick(r.anna, r.box(r.anna, "", hardcoreYes1, hardcoreNo1), 1)
+	r.msgs(r.anna)
+	r.run()
+	r.ogBox(r.anna, "Make Anna an [OG] character? Basic upgrades only: no map, minimap, item links, mouse or touch. Permanent.", ogYes1, ogNo1)
+}

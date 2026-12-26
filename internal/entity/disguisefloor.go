@@ -4,7 +4,7 @@ import "strings"
 
 // disguisefloor.go — Master of Disguise's standing with the cities (Heirloom
 // petition 3630, Grind; jibrish's yes on his board #539, 2026-11-29). While the
-// rogue's disguise is on (Player.disguised: Master of Disguise 700756), every
+// rogue's disguise is on (World.disguisedLocked: Master of Disguise 700756), every
 // city and village faction but Oggok's treats it as having at least
 // DisguiseFloor; a higher standing stays as it is, and its own (what a hit
 // moves, what the faction window shows: ownStandingLocked) never changes. A

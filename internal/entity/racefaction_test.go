@@ -106,7 +106,7 @@ func TestARaceGlamourShowsTheRacesStandings(t *testing.T) {
 	// a form that is no race: the disguise, no shift
 	c4, _, standing4 := raceFactionRig(t)
 	c4.land(t, workbookIllusion(520, "Glamour: Clay Golem", clayGolem, true), 0xFFFFFFFF, 0)
-	if !c4.p.disguised(c4.at(10 * time.Second)) {
+	if !c4.w.disguisedLocked(c4.p, c4.at(10*time.Second)) {
 		t.Error("the golem glamour gives no disguise")
 	}
 	if got := standing4(); got != -200 {
@@ -118,7 +118,8 @@ func TestARaceGlamourShowsTheRacesStandings(t *testing.T) {
 // Glamour: Elf "should act as if he's an elf"; on Heirloom wildlife jumped
 // one, he fought back and was a troll to the elves again): after an engaged
 // attack or a harmful spell at a creature the bearer still has the elf's
-// standing and its disguise, and is told nothing.
+// standing, and is told nothing. A race glamour gives no disguise (the owner,
+// 2026-12-26).
 func TestAFightKeepsARaceGlamoursRegard(t *testing.T) {
 	for _, how := range []string{"attack", "spell"} {
 		c, _, standing := raceFactionRig(t)
@@ -136,8 +137,8 @@ func TestAFightKeepsARaceGlamoursRegard(t *testing.T) {
 		if got := standing(); got != 800 {
 			t.Errorf("%s: after: %d, want the elf's 800 kept", how, got)
 		}
-		if !c.p.disguised(c.at(at + time.Second)) {
-			t.Errorf("%s: the disguise ended", how)
+		if c.w.disguisedLocked(c.p, c.at(at+time.Second)) {
+			t.Errorf("%s: a race glamour gives a disguise", how)
 		}
 		if m, _ := channelBody(c.p); m != elfMale || c.p.Mods.Dex != 10 {
 			t.Errorf("%s: body %d, DEX +%d; want the elf's body and +10 kept", how, m, c.p.Mods.Dex)
@@ -154,7 +155,7 @@ func TestANonRaceDisguiseIsSeenThroughByAnAttack(t *testing.T) {
 		c, _, standing := raceFactionRig(t)
 		c.land(t, workbookIllusion(520, "Glamour: Clay Golem", clayGolem, true), 0xFFFFFFFF, 0)
 		at := 20 * time.Second
-		if !c.p.disguised(c.at(at)) {
+		if !c.w.disguisedLocked(c.p, c.at(at)) {
 			t.Fatalf("%s: the golem's glamour gives no disguise", how)
 		}
 		harmCreature(t, c, how, at)
@@ -167,7 +168,7 @@ func TestANonRaceDisguiseIsSeenThroughByAnAttack(t *testing.T) {
 		if said != 1 {
 			t.Errorf("%s: %q said %d times, want once", how, disguiseSeenThrough, said)
 		}
-		if c.p.disguised(c.at(at + time.Second)) {
+		if c.w.disguisedLocked(c.p, c.at(at+time.Second)) {
 			t.Errorf("%s: still disguised", how)
 		}
 		if got := standing(); got != -200 {
@@ -304,7 +305,7 @@ func TestTheRingOfGuisesIsFactionless(t *testing.T) {
 		if g, e := standing(guiseGood), standing(guiseEvil); g != -1200 || e != 900 {
 			t.Errorf("%s: good %d (want the dark elf's -1200), evil %d (want 900)", when, g, e)
 		}
-		if c.p.disguised(time.Now()) {
+		if c.w.disguisedLocked(c.p, time.Now()) {
 			t.Errorf("%s: disguised", when)
 		}
 		if !c.w.Refuses(c.sess, good) || c.w.Refuses(c.sess, evil) {
@@ -355,18 +356,19 @@ func TestTheRingOfGuisesIsFactionless(t *testing.T) {
 
 // The control: the enchanter's own Illusion: Human, the same spell, keeps its
 // faction change (Heirloom petition 2792): the good city sees a human Shadow
-// Knight (-1200 + 400 + 1200 = 400, raised to the disguise's 1000 with a
-// city), the evil temple too (900 - 900 - 900 = -900); no attack on sight
-// (the disguise), the good guard serves and the evil refuses; her attack keeps
-// it all (jibrish, 2026-12-10: a fight never ends a race's regard).
+// Knight (-1200 + 400 + 1200 = 400), the evil temple too (900 - 900 - 900 =
+// -900); no disguise (a race form's: the owner, 2026-12-26), so the evil guard
+// attacks on sight and the good does not; the good guard serves and the evil
+// refuses; her attack keeps it all (jibrish, 2026-12-10: a fight never ends a
+// race's regard).
 func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
 	c, good, evil, standing := guiseRig(t)
 	c.land(t, humanGuise(false), 0xFFFFFFFF, 0)
 	if m, _ := channelBody(c.p); m != humanFemale {
 		t.Fatalf("the illusion's body: %d, want the human woman's", m)
 	}
-	if g, e := standing(guiseGood), standing(guiseEvil); g != DisguiseFloor || e != -900 {
-		t.Errorf("as a human: good %d (want %d), evil %d (want -900)", g, DisguiseFloor, e)
+	if g, e := standing(guiseGood), standing(guiseEvil); g != 400 || e != -900 {
+		t.Errorf("as a human: good %d (want 400), evil %d (want -900)", g, e)
 	}
 	c.w.mu.Lock()
 	if g := c.w.illusionStandingLocked(c.p, guiseGood); g != 400 {
@@ -374,8 +376,8 @@ func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
 	}
 	gt, et := c.w.threatensLocked(good, c.p), c.w.threatensLocked(evil, c.p)
 	c.w.mu.Unlock()
-	if !c.p.disguised(time.Now()) || gt || et {
-		t.Errorf("disguised %v, attacked on sight by the good guard %v, the evil %v; want a disguise, no attack", c.p.disguised(time.Now()), gt, et)
+	if c.w.disguisedLocked(c.p, time.Now()) || gt || !et {
+		t.Errorf("disguised %v, attacked on sight by the good guard %v, the evil %v; want no disguise, the evil's attack", c.w.disguisedLocked(c.p, time.Now()), gt, et)
 	}
 	if c.w.Refuses(c.sess, good) || !c.w.Refuses(c.sess, evil) {
 		t.Errorf("good guard refuses %v (want false), evil %v (want true)", c.w.Refuses(c.sess, good), c.w.Refuses(c.sess, evil))
@@ -389,7 +391,7 @@ func TestAnEnchantersIllusionStillChangesFaction(t *testing.T) {
 			said++
 		}
 	}
-	if said != 0 || standing(guiseGood) != DisguiseFloor || standing(guiseEvil) != -900 {
-		t.Errorf("after her attack: said %d (want 0), good %d (want %d), evil %d (want -900)", said, standing(guiseGood), DisguiseFloor, standing(guiseEvil))
+	if said != 0 || standing(guiseGood) != 400 || standing(guiseEvil) != -900 {
+		t.Errorf("after her attack: said %d (want 0), good %d (want 400), evil %d (want -900)", said, standing(guiseGood), standing(guiseEvil))
 	}
 }

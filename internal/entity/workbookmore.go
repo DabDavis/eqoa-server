@@ -635,10 +635,15 @@ func sendPurse(sess *session.Session, tunar int) {
 	sess.Queue().AddWithSequence(msg)
 }
 
-// disguised reports a disguise on the player (the file's doc).
-func (p *Player) disguised(now time.Time) bool {
+// disguisedLocked is whether p is under a disguise no faction attacks on sight
+// and every city takes in (disguisefloor.go): Master of Disguise's, or a form's
+// that is no race's (a Brownie's). A race glamour or illusion only shows its
+// race's standings (racefaction.go), so a camp that hates that race too
+// attacks (the owner, 2026-12-26, petition 7305: a gnome in Glamour: Erudite
+// walked the camp of Nasehir who hate both). Must be called with the lock held.
+func (w *World) disguisedLocked(p *Player, now time.Time) bool {
 	for _, e := range p.Effects {
-		if e.Rules.Disguise && now.Before(e.Until) {
+		if e.Rules.Disguise && now.Before(e.Until) && !w.givesRaceRegardLocked(e, p.Sex) {
 			return true
 		}
 	}

@@ -659,7 +659,7 @@ func (w *World) startForLocked(race, class, hum int, faction string) int {
 // of Disguise lasts (disguisefloor.go). Must be called with the lock held.
 func (w *World) standingLocked(p *Player, faction string) int {
 	v := w.illusionStandingLocked(p, faction)
-	if disguiseFloorFaction(faction) && p.disguised(time.Now()) {
+	if disguiseFloorFaction(faction) && w.disguisedLocked(p, time.Now()) {
 		v = max(v, DisguiseFloor) // a city taken in by Master of Disguise (disguisefloor.go)
 	}
 	return v

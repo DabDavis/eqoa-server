@@ -24,7 +24,9 @@ import (
 // name ("Glamour: Halfling") or, for one named otherwise, of its body
 // (raceBodyLocked: the workbook's race sprites). A form that is no race
 // (Brownie, Clay Golem) keeps the disguise alone (no attack on sight by
-// standing, workbookmore.go). Nothing else changes: the face, a merchant's or
+// standing, workbookmore.go). A race form gives no such disguise, neither
+// that nor the cities' floor (the owner, 2026-12-26: World.disguisedLocked),
+// only the standings. Nothing else changes: the face, a merchant's or
 // coachman's refusal, dialog's mood, quest gates and #stats read the shown
 // standing (standingLocked); the faction window, kill, quest and raise hits and
 // the Testing Heroes read the real one (ownStandingLocked).
@@ -33,8 +35,7 @@ import (
 // enchanter's Glamour: Elf "should act as if he's an elf"; Heirloom, a troll
 // whose glamour was seen through when wildlife jumped him and he fought back
 // was a troll to the elves again for the rest of the hour). The bearer keeps
-// the race's standings, and the disguise that comes with them, to the
-// illusion's end, however it fights; a kill still moves its own standing,
+// the race's standings to the illusion's end, however it fights; a kill still moves its own standing,
 // and so the shown one, as an elf's own kill would. The faction window shows
 // the standings the world sees while it lasts (PlayerFactions).
 //

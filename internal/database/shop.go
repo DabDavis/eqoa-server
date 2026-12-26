@@ -93,7 +93,8 @@ func (s *InventoryStore) GetCharItem(serverID uint32, itemID int) (CharInventory
 	if err == nil {
 		s.db.bindSpell(&e.Pattern)
 		s.db.ViewPattern(serverID, &e.Pattern) // heirlooms.go: the character's own view
-		e.AuraTag = InstanceTag(e.ItemID)      // the copy's own tag (instanceaura.go)
+		e.Pattern.HoldsStack(e.StackLeft)
+		e.AuraTag = InstanceTag(e.ItemID) // the copy's own tag (instanceaura.go)
 	}
 	return e, err
 }

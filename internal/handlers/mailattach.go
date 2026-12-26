@@ -443,6 +443,7 @@ func (h *MailHandler) take(sess *session.Session, me *entity.Player, id uint32) 
 			return false
 		}
 		h.db.ViewPattern(me.CharServerID, p)
+		p.HoldsStack(a.Stack)
 		if p.Lore != 0 && inv.loreHeld(p.PatternID) {
 			SendErrorMessage(sess, fmt.Sprintf(loreLine, p.ItemName))
 			return false

@@ -1051,6 +1051,7 @@ func (a *AuctionHouse) fileLocked(sess *session.Session, d database.AuctionDeliv
 		return // no MemoryDump yet: the dump carries it
 	}
 	p := &d.Item.Pattern
+	p.HoldsStack(d.Item.StackLeft)
 	key, took := bank.add(d.Item.ItemID, p.PatternID, d.Item.StackLeft, p.MaxStack)
 	if took != d.Item.StackLeft {
 		log.Printf("Auction: lot %d's %d %q into a bank list that kept %d", d.Lot, d.Item.StackLeft, p.ItemName, took)

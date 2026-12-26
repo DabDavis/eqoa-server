@@ -380,6 +380,7 @@ func (h *NPCWindowHandler) buyBack(sess *session.Session, player *entity.Player,
 		bankMu.Lock()
 		defer bankMu.Unlock()
 	}
+	p.HoldsStack(n)
 	room := inv.wouldAdd(p.PatternID, n, p.MaxStack)
 	if !p.GibletStack() {
 		room = inv.loreRoom(p, room)

@@ -28,6 +28,19 @@ type CharInventoryEntry struct {
 	Pattern ItemPatternRecord
 }
 
+// HoldsStack lets a stack already over its record's maxstack keep its count
+// and move whole. A limit brought down leaves the stacks held over it, and the
+// client keeps of a new record no more than the maxstack sent with it
+// (VIItemList::AddItem 0x00BBD130), so one is sent and moved with its own count
+// as its maxstack (petition 7349: mailed potions "pack is full"). No other of
+// the item stacks onto it past the record's: what comes in is judged by its
+// own.
+func (p *ItemPatternRecord) HoldsStack(n int) {
+	if n > 1 && n > p.MaxStack {
+		p.MaxStack = n
+	}
+}
+
 // GetCharacterItems returns all inventory+bank items for a character, joined with patterns:
 // the pack (LocPack) and the bank (LocBank), never the rows kept for a larger client
 // (LocPackKept, LocBankKept: itemlists.go), which nothing in the game may reach.
@@ -99,6 +112,7 @@ func (s *InventoryStore) itemsWhere(serverID uint32, cond string, args []any) ([
 	for i := range items {
 		s.db.bindSpell(&items[i].Pattern)
 		s.db.ViewPattern(serverID, &items[i].Pattern) // heirlooms.go: the character's own view
+		items[i].Pattern.HoldsStack(items[i].StackLeft)
 	}
 	tagRows(items) // each copy's own tag (instanceaura.go)
 	return items, nil

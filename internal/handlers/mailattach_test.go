@@ -463,6 +463,48 @@ func TestMailAttachPackFull(t *testing.T) {
 	}
 }
 
+// A stack held over its record's limit (the limit brought down under it) goes
+// through the mail whole: taken, a new record of as many, sent so. One more of
+// the item does not stack onto it (petition 7349).
+func TestMailAttachTakesAStackOverItsLimit(t *testing.T) {
+	r := newMailRig(t)
+	const potion = 990501
+	if err := database.NewItemPatternStore(r.db).UpsertItemPattern(&database.ItemPatternRecord{PatternID: potion,
+		ItemName: "Quick Potion", MaxStack: 3, Rent: 1, ClassUse: 32767, RaceUse: 32767}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.inv.AddCharItem(21, potion, 7, 100, 0, database.LocPack); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := r.inv.GetCharacterItems(21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.sess["Ann"].SetInventoryList(newInvList(rows))
+	r.send("Ann", "Bob", 0, mailItemReq{key: r.key("Ann", potion), n: 7})
+	box := r.box(r.m, "Bob")
+	if len(box) != 1 {
+		t.Fatalf("the send: %q", mailLines(r.sess["Ann"]))
+	}
+	if !r.take("Bob", box[0].id) {
+		t.Fatalf("the take was refused: %q", mailLines(r.sess["Bob"]))
+	}
+	got, err := r.inv.GetCharacterItems(22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].StackLeft != 7 || got[0].Pattern.MaxStack != 7 {
+		t.Fatalf("Bob holds %+v", got)
+	}
+	if one, err := r.inv.GetCharItem(22, got[0].ItemID); err != nil || one.Pattern.MaxStack != 7 {
+		t.Errorf("the row read alone: maxstack %d, %v", one.Pattern.MaxStack, err)
+	}
+	l := sessionInvList(r.sess["Bob"])
+	if n := l.wouldAdd(potion, 1, 3); n != 0 {
+		t.Errorf("one more potion onto 7: %d would go, want none", n)
+	}
+}
+
 // Deleting a gram that still carries something returns it to its sender: a
 // returned gram in the sender's box carrying it (logged), which cannot be
 // deleted until it is taken; taken, it can. A gram of text alone just goes.

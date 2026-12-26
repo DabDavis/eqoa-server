@@ -112,6 +112,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.vampireSunSystem(now) // after the regen, as the reference server's (vampire.go)
 	t.mark(tsVampires)
 	w.weatherSystem(now) // the regional weather, once a second (weather.go)
+	w.newYearSystem(now) // the countdown to a new year, as each hour begins (newyear.go)
 	t.mark(tsWeather)
 	w.npcRegenSystem(now) // creatures out of a fight (npcregen.go)
 	t.mark(tsNPCRegen)

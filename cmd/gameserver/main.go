@@ -547,6 +547,8 @@ func main() {
 			log.Printf("Factions: %s", l)
 		}
 	}
+	// The countdown to 2027, every hour to every player (entity/newyear.go)
+	gameWorld.SetNewYearCountdown(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC))
 	// Which creatures are undead, for the spells that take nothing else
 	// (entity/undead.go, table npcundead)
 	if _, _, err := gameWorld.LoadUndeadTags(db); err != nil {

@@ -210,11 +210,16 @@ func (w *World) SetPlayerHardcore(sess *session.Session, hardcore, fallen bool) 
 
 // AnnounceAll tells every player in the world a coloured line.
 func (w *World) AnnounceAll(line string, rgb [3]byte) int {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.announceAllLocked(line, rgb)
+}
+
+// announceAllLocked is AnnounceAll with the lock held.
+func (w *World) announceAllLocked(line string, rgb [3]byte) int {
 	if w.SessionManager == nil {
 		return 0
 	}
-	w.mu.RLock()
-	defer w.mu.RUnlock()
 	n := 0
 	w.SessionManager.ForEach(func(s *session.Session) bool {
 		if !s.CharacterInWorld() || s.PendingTermination() {

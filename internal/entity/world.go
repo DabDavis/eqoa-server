@@ -298,6 +298,8 @@ type World struct {
 	// "Allow anyone in my group to invite" is off (groupinvites.go)
 	uiTold           time.Time
 	groupInvitesShut map[uint32]bool
+	// the new year counted down to, hourly, and the hour last told (newyear.go)
+	newYear, newYearTold time.Time
 	// Familiars by their owners' ids (familiar.go)
 	familiars map[EntityID]*familiarState
 	// totems are each player's totems standing, oldest first (totem.go)

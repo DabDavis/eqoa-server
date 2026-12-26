@@ -235,7 +235,7 @@ func (w *World) isSidePetLocked(npc *NPC) bool {
 func (w *World) sideBackOffLocked(p *Player, until time.Time) {
 	if ps := w.sidePets[p.ServerID]; ps != nil && ps.owner == p {
 		ps.target, ps.heldUntil = 0, until
-		ps.npc.endRound()
+		ps.letGo = true // its round goes on (petFightLocked)
 	}
 }
 
@@ -325,7 +325,7 @@ func (w *World) sideChooseTargetLocked(ps *petState, now time.Time) {
 	if main != nil && main.stance == petPassive {
 		if id := mainFight(); id != ps.target {
 			ps.target = id
-			pet.endRound()
+			ps.letGo = true // as the pet's (petFightLocked)
 		}
 		return
 	}

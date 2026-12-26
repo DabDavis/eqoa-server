@@ -141,6 +141,9 @@ func (s *skyTwinsSide) charmedTurn(n *NPC, own database.ClassTemplate, abilities
 	}
 	s.w.pets[s.p.ServerID] = ps // the raider's one pet
 	ps.target, ps.npc.tfight = n.ServerID, nil
+	if ps.npc.RoundTarget != n.ServerID {
+		ps.npc.endRound() // its first fight with n: else its round goes on from foe to foe (petFightLocked)
+	}
 	s.w.petFightLocked(ps, n, 0, s.now)
 	s.w.petCastSystemLocked(s.now.Add(time.Minute))
 	s.w.pets[s.p.ServerID], ps.tmpl = s.pet, nil

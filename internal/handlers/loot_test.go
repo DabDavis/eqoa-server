@@ -519,3 +519,25 @@ func TestACorpseResetsOnlyOnAnOpeningWithSomethingToTake(t *testing.T) {
 		t.Fatalf("an opening %v later reset the corpse %d times in all, want 2", corpseResetEvery, *n)
 	}
 }
+
+// A dead player opens no corpse, and one who dies with its window open takes
+// nothing from it (petition 7157: a corpse looted seconds after dying).
+func TestTheDeadLootNothing(t *testing.T) {
+	f := newCorpseFixture(t, 1)
+	f.player.DiedAt = time.Now()
+	f.h.OpenCorpse(f.sess, f.npc)
+	got := f.sent()
+	mustOps(t, got, protocol.OpcodeColoredChat, protocol.OpcodeLootOptions)
+	if got[1][2] != lootNotLootable {
+		t.Fatalf("a dead opener answered 0x0085 %d", got[1][2])
+	}
+	f.player.DiedAt = time.Time{}
+	f.h.OpenCorpse(f.sess, f.npc)
+	mustOps(t, f.sent(), protocol.OpcodeLoot)
+	f.player.DiedAt = time.Now()
+	f.send(protocol.OpcodeLootTakeAll, nil)
+	mustOps(t, f.sent(), protocol.OpcodeClientCloseLoot)
+	if !f.lies {
+		t.Fatal("the corpse was emptied by the dead")
+	}
+}

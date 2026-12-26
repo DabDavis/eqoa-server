@@ -151,6 +151,11 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	if h.playerOf != nil {
 		opener = h.playerOf(sess)
 	}
+	if opener != nil && !opener.DiedAt.IsZero() { // the dead take nothing (petition 7157)
+		SendColoredChat(sess, corpseWhileDead, 255, 63, 63)
+		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootNotLootable))
+		return true
+	}
 	if !h.mayLoot(opener, npc.ServerID, died) {
 		log.Printf("Loot: %s may not open %q's corpse: another's kill", sessName(h, sess), npc.Name)
 		queueReliable(sess, protocol.OpcodeLootOptions, buildLootOption(lootAnotherOwner))
@@ -641,6 +646,9 @@ func (h *NPCWindowHandler) HandleLootCorpse(sess *session.Session, msg *protocol
 // refusal as nothing said).
 const corpseTooFar = "You are too far away to loot that corpse."
 
+// corpseWhileDead is what a dead player is told on opening a corpse (petition 7157).
+const corpseWhileDead = "You cannot loot while you are dead."
+
 // HandleLootClose is 0x0016 (LootNoWindow): answered with 0x0016. A corpse
 // closed with nothing left on it goes (emptiedLocked).
 func (h *NPCWindowHandler) HandleLootClose(sess *session.Session, msg *protocol.Message) error {
@@ -1072,7 +1080,7 @@ func (h *NPCWindowHandler) openCorpse(sess *session.Session, ls *lootState) (*co
 	c := ls.corpses[id]
 	player := h.playerOf(sess)
 	inv := sessionInvList(sess)
-	if c == nil || player == nil || inv == nil {
+	if c == nil || player == nil || inv == nil || !player.DiedAt.IsZero() { // died with the window open: nothing taken
 		delete(ls.open, sess)
 		delete(ls.since, sess)
 		delete(ls.keys, sess)

@@ -90,8 +90,10 @@ type KeptPlayer struct {
 	ProfanityMedium bool `json:"profanity_medium,omitempty"`
 	// LFG: registered in the group search (lfg.go; petition 1582: a
 	// restart dropped every registration), and the group's chat hidden
-	LFG             bool `json:"lfg,omitempty"`
-	GroupChatHidden bool `json:"group_chat_hidden,omitempty"`
+	LFG bool `json:"lfg,omitempty"`
+	// AutoGroup: when it joined the auto-group queue, Unix ms (autogroup.go), 0 out of it
+	AutoGroup       int64 `json:"auto_group,omitempty"`
+	GroupChatHidden bool  `json:"group_chat_hidden,omitempty"`
 	// Pet: its pet, summoned or charmed (keeppet.go), nil none
 	Pet *KeptPet `json:"pet,omitempty"`
 	// SidePet: the animal a stacking charm keeps beside it (stackcharm.go),
@@ -199,6 +201,9 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	}
 	k.ProfanityOff, k.ProfanityMedium = p.ProfanityFilterOff, p.ProfanityFilterMedium
 	k.LFG, k.GroupChatHidden = p.LFG, p.GroupChatHidden
+	if !p.autoSince.IsZero() {
+		k.AutoGroup = p.autoSince.UnixMilli()
+	}
 	if p.pvp.on {
 		k.PvP, k.PvPHoldMS = true, max(0, p.pvp.hold.Sub(now).Milliseconds())
 	}
@@ -245,6 +250,9 @@ func (w *World) RestoreKeptPlayer(sess *session.Session, k KeptPlayer, now time.
 	p.WeatherDraws, p.weatherSent, p.weatherKey = k.WeatherDraws, false, ""
 	p.ProfanityFilterOff, p.ProfanityFilterMedium = k.ProfanityOff, k.ProfanityMedium
 	p.LFG, p.GroupChatHidden = k.LFG, k.GroupChatHidden
+	if k.AutoGroup != 0 {
+		p.autoSince = time.UnixMilli(k.AutoGroup)
+	}
 	p.PetEffects, p.petEffectsSent, p.petEffectsDue = k.PetEffects, "", k.PetEffects // its pet's set again once the pet is back
 	p.BuffWindow, p.buffWindowSent, p.buffWindowDue = k.BuffWindow, "", k.BuffWindow // its buff window's set again (buffwindow.go)
 	// its offence and defence figures again (statfigures.go)

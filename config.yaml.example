@@ -116,6 +116,12 @@ world:
   # target box beside the name. Off unless set: /con is then an unknown command.
   # con_level: true
 
+  # The auto-group queue (internal/entity/autogroup.go): registering in the group
+  # search asks "Join the auto-group queue?", and the server invites up to 1 tank,
+  # 1 healer and 2 damage dealers, each within 4 levels of the starter and in
+  # experience range of every member. Off unless set.
+  # auto_group: true
+
   # The game's own UI (handlers/vanillaui.go; the Vanilla Test shard, the owner
   # 2026-11-18): none of the server's quality-of-life offers (others' power,
   # the pet's effects, the buff window, number colours, the DPS meter, the

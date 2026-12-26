@@ -528,6 +528,8 @@ type Player struct {
 	// on), as a character looking for a group or, leading one, as a group
 	// looking for members; it lasts until unregistered or the logout.
 	LFG bool
+	// autoSince is when it joined the auto-group queue (autogroup.go), zero out of it
+	autoSince time.Time
 	// GroupChatHidden: the Group menu's Hide Chat (lfg.go: the disc's
 	// 0x0B01, the live 0x0801 sub 1); its group's chat is not sent to it.
 	GroupChatHidden bool

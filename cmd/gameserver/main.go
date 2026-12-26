@@ -1102,6 +1102,11 @@ func main() {
 	if cfg.World.ConLevel {
 		log.Printf("Con level: a target's level is shown (world.con_level)")
 	}
+	// the auto-group queue (entity/autogroup.go)
+	gameWorld.SetAutoGroup(cfg.World.AutoGroup)
+	if cfg.World.AutoGroup {
+		log.Printf("Auto-group: the queue is open (world.auto_group)")
+	}
 	// the game's own UI: no quality-of-life offers, vanilla's own off
 	// (handlers/vanillaui.go)
 	handlers.SetVanillaUI(cfg.World.VanillaUI)

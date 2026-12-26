@@ -146,6 +146,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.questHeadMarksSystem() // the quest marks over the NPCs on this tick's slots (questheadmarks.go)
 	t.mark(tsVisibility)
 	w.groupSyncSystem()
+	w.autoGroupSystem(now) // the auto-group queue's invitations (autogroup.go)
 	t.mark(tsGroupSync)
 	w.powerSyncSystem()
 	w.raidRosterSystem()

@@ -52,7 +52,10 @@ type World struct {
 	mu sync.RWMutex
 	// attend.go: the unattended rule, the accounts it passes over, and what
 	// each character has earned unattended; the stretches ended since taken
-	afkRule        AFKRule
+	afkRule AFKRule
+	// autogroup.go: world.auto_group, and when its queue runs next
+	autoGroupOn    bool
+	autoGroupNext  time.Time
 	afkExempt      map[int]bool
 	afkStretches   map[uint32]*AFKStretch
 	afkEnded       []AFKStretch

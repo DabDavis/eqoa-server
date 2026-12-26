@@ -24,6 +24,7 @@ import (
 
 // boxMarks is every feature's mark by its const's name.
 var boxMarks = map[string]uint32{
+	"autoGroupBoxMark":   autoGroupBoxMark, // autogroup.go
 	"questBoxMark":       questBoxMark,
 	"hardcoreBoxMark":    hardcoreBoxMark, // hardcoreask.go
 	"ogBoxMark":          ogBoxMark,       // hardcoreask.go: the [OG] choice

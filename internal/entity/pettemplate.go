@@ -239,6 +239,11 @@ func (w *World) petTemplateTurnLocked(ps *petState, t *NPC, now time.Time) bool 
 	if now.Before(f.busy) {
 		return true
 	}
+	// an earth pet's taunt goes before anything else it casts (pettauntfirst.go)
+	if i := w.petTauntFirstLocked(ps, f, t, now); i >= 0 {
+		f.next[i] = now.Add(abilities[i].every)
+		w.petCastLocked(ps, i, t, now)
+	}
 	if i := ps.petSharePickLocked(f, now); i >= 0 {
 		f.next[i] = now.Add(abilities[i].every)
 		w.petShareHealLocked(ps, &abilities[i], now)
@@ -306,6 +311,9 @@ func (w *World) petFarTurnLocked(ps *petState, t *NPC, now time.Time) bool {
 	f := ps.petAbilityClocks(now)
 	if now.Before(f.busy) {
 		return true
+	}
+	if w.petRunsToTauntLocked(ps, f, t, now) {
+		return false // it runs in and taunts before it casts (pettauntfirst.go)
 	}
 	d := dist3(pet.X, pet.Y, pet.Z, t.X, t.Y, t.Z)
 	seen := 0 // 1 in its sight, -1 not: looked at once, when a spell is due

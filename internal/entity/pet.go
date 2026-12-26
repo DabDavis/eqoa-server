@@ -133,6 +133,11 @@ type petState struct {
 	// earth is whether it is a magician's earth pet (the "pet earth" template's: its taunts'
 	// threat cut to 95%, pettaunthate.go)
 	earth bool
+	// tauntsFirst is whether it is a magician's earth pet, whose due taunt goes before its spells;
+	// runAt the foe it is running in to and runSince when it set off (pettauntfirst.go)
+	tauntsFirst bool
+	runAt       EntityID
+	runSince    time.Time
 	// tapNext is when its life tap is up again (pettap.go)
 	tapNext time.Time
 	// running is whether a charmed pet runs to its master after a trip,
@@ -502,7 +507,7 @@ func (w *World) makePetLocked(spell *CastSpell, caster, owner *Player, ms *mercS
 		hitScale = was / petHitRate(pet)                               // its damage a second kept
 	}
 	ps := &petState{owner: owner, npc: pet, stance: petSheetStance(sheet), last: now,
-		taunts: caster.Class == classEnchanter && pt == nil, enchanter: caster.Class == classEnchanter, earth: earth, kind: kind, hitScale: hitScale, tmpl: pt, spell: spell.SpellID, merc: ms,
+		taunts: caster.Class == classEnchanter && pt == nil, enchanter: caster.Class == classEnchanter, earth: earth, kind: kind, tauntsFirst: caster.Class == classMagician && (earth || sheet != nil && sheet.Element == "earth"), hitScale: hitScale, tmpl: pt, spell: spell.SpellID, merc: ms,
 		kindName: petName(pet.Name)}
 	if given := owner.PetNames[spell.SpellID]; ms == nil && given != "" {
 		pet.Name, ps.renamed = given, true // the name its owner gave this spell's pet (petrename.go)
@@ -1357,6 +1362,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 		return
 	}
 	pet.fightStuck = time.Time{}
+	ps.runAt = 0 // in reach: its next chase holds its spells again (pettauntfirst.go)
 	pet.stopMoving()
 	pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)
 	if w.petTemplateTurnLocked(ps, t, now) { // its template's abilities: casting, no melee (pettemplate.go)

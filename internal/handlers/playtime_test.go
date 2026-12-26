@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/session"
 )
 
 func newPlayTimeTest(t *testing.T) (*chatWorld, *database.SQLiteDB, *PlayTime, *time.Time) {
@@ -124,6 +125,37 @@ func TestPlayedWords(t *testing.T) {
 		90061: "1 day, 1 hour, 1 minute", 400 * 86400: "400 days, 0 hours, 0 minutes"} {
 		if got := playedWords(secs); got != want {
 			t.Errorf("%d: %q, want %q", secs, got, want)
+		}
+	}
+}
+
+// A character that leaves while the tick is looking at the World is not counted
+// again afterwards: its time out of the world would be written as played.
+func TestPlayTimeLeftDuringTick(t *testing.T) {
+	c, _, pt, _ := newPlayTimeTest(t)
+	for round := 0; round < 40; round++ {
+		var in []*session.Session
+		for i := 0; i < 100; i++ {
+			s, p := c.join(100+i, "Plain", 100, 100, 0)
+			playTimeEntered(p)
+			in = append(in, s)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for i := 0; i < 4; i++ {
+				pt.Tick()
+			}
+		}()
+		for _, s := range in {
+			c.gw.RemovePlayerBySession(s)
+		}
+		<-done
+		pt.mu.Lock()
+		n := len(pt.from)
+		pt.mu.Unlock()
+		if n != 0 {
+			t.Fatalf("round %d: %d characters gone from the world are still counted", round, n)
 		}
 	}
 }

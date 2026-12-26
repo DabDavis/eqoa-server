@@ -41,7 +41,8 @@ type PlayTime struct {
 	now   func() time.Time
 
 	// mu is held over the writes too, so a count read is never between a
-	// mark moved and its seconds written. The World is never called under it.
+	// mark moved and its seconds written. The World is read under it in
+	// countPresent alone, and never calls here with its own lock held.
 	mu sync.Mutex
 	// from is up to when each character in the world is written, by server id
 	from map[uint32]time.Time
@@ -82,12 +83,13 @@ func FlushPlayTime() {
 
 // Entered begins a character's count, or lets one that runs go on (a takeover).
 func (t *PlayTime) Entered(id uint32) {
-	if id == 0 {
-		return
-	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, ok := t.from[id]; !ok {
+	t.enteredLocked(id)
+}
+
+func (t *PlayTime) enteredLocked(id uint32) {
+	if _, ok := t.from[id]; !ok && id != 0 {
 		t.from[id] = t.now()
 	}
 }
@@ -106,12 +108,17 @@ func (t *PlayTime) Left(p *entity.Player) {
 // Tick writes everyone's time, and begins the count of any character in the
 // world without one (a new login's, begun before its old session left).
 func (t *PlayTime) Tick() {
-	var in []uint32
-	t.gw.ForEachPlayer(func(p *entity.Player) { in = append(in, p.CharServerID) })
-	for _, id := range in {
-		t.Entered(id)
-	}
+	t.countPresent()
 	t.Flush()
+}
+
+// countPresent begins the missing counts with the lock held from before the
+// look at the World: a character seen there has not been told of its leaving
+// yet (Left, which runs after it is gone), so none is counted again after it.
+func (t *PlayTime) countPresent() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.gw.ForEachPlayer(func(p *entity.Player) { t.enteredLocked(p.CharServerID) })
 }
 
 // Flush writes everyone's time up to now.

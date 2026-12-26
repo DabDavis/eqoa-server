@@ -573,7 +573,7 @@ func TestTheAnimationsHealsByTheirShare(t *testing.T) {
 	ps := r.w.pets[r.p.ServerID]
 	pet.MaxHP, pet.HP = 1000, 1000
 	now := r.at(30 * time.Second)
-	f := ps.petAbilityClocks(0, now)
+	f := ps.petAbilityClocks(now)
 	share := func(i int) int { return ps.petAbilities()[i].HealPct }
 	ready := func() {
 		for i := range ps.petAbilities() {

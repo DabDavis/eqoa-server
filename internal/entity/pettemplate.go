@@ -199,24 +199,17 @@ func petSpellClass(a *templateAbility, pet *NPC) int {
 	return pet.Class
 }
 
-// petAbilityClocks starts the pet's ability clocks once (its heals and buffs
-// keep theirs from fight to fight), and those of what it casts at a foe
-// again for a new one (its first into that fight).
-func (ps *petState) petAbilityClocks(foe EntityID, now time.Time) *templateFight {
+// petAbilityClocks starts the pet's ability clocks once, each at its first from
+// the pet's first turn. They go on from foe to foe: a new one starts none of them
+// again (jibrish, 2026-12-25: "pet abilities should keep their cool downs
+// normally no per mob reset").
+func (ps *petState) petAbilityClocks(now time.Time) *templateFight {
 	abilities := ps.petAbilities()
 	f := ps.npc.fight()
 	if !f.on {
 		f.on = true
 		for i := range abilities {
 			f.next[i] = now.Add(abilities[i].first)
-		}
-	}
-	if foe != 0 && foe != ps.foe {
-		ps.foe = foe
-		for i := range abilities {
-			if petAtFoe(abilities[i].Kind) {
-				f.next[i] = now.Add(abilities[i].first)
-			}
 		}
 	}
 	return f
@@ -242,11 +235,7 @@ func (w *World) petTemplateTurnLocked(ps *petState, t *NPC, now time.Time) bool 
 	if len(abilities) == 0 {
 		return false
 	}
-	var foe EntityID
-	if t != nil {
-		foe = t.ServerID
-	}
-	f := ps.petAbilityClocks(foe, now)
+	f := ps.petAbilityClocks(now)
 	if now.Before(f.busy) {
 		return true
 	}
@@ -314,7 +303,7 @@ func (w *World) petFarTurnLocked(ps *petState, t *NPC, now time.Time) bool {
 	if len(abilities) == 0 || t == nil || t.Dead || t.World != pet.World {
 		return false
 	}
-	f := ps.petAbilityClocks(t.ServerID, now)
+	f := ps.petAbilityClocks(now)
 	if now.Before(f.busy) {
 		return true
 	}

@@ -140,7 +140,7 @@ func (s *skyTwinsSide) charmedTurn(n *NPC, own database.ClassTemplate, abilities
 		s.t.Fatal("the charmed pet has none of its own skills")
 	}
 	s.w.pets[s.p.ServerID] = ps // the raider's one pet
-	ps.target, ps.foe, ps.npc.tfight = n.ServerID, 0, nil
+	ps.target, ps.npc.tfight = n.ServerID, nil
 	s.w.petFightLocked(ps, n, 0, s.now)
 	s.w.petCastSystemLocked(s.now.Add(time.Minute))
 	s.w.pets[s.p.ServerID], ps.tmpl = s.pet, nil

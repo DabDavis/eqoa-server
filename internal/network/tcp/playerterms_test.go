@@ -34,7 +34,7 @@ const testTermsContact = "operators@example.com"
 
 func enableTerms(t *testing.T, s *AccountServer, authority bool) {
 	t.Helper()
-	if err := s.EnablePlayerTerms(authority, testTermsContact); err != nil {
+	if err := s.EnablePlayerTerms(authority, true, testTermsContact); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -58,7 +58,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 	if privacy.Code != 200 {
 		t.Fatalf("signed-out privacy notice: %d", privacy.Code)
 	}
-	for _, disclosure := range []string{"Version 1.3", "write to " + testTermsContact + ",", "age 18 and older", "up to 24 hours", "detailed network logging", "but not its tells or whispers",
+	for _, disclosure := range []string{"Version 1.4", "Slagbreath, Heirloom and Vanilla Test share", "write to " + testTermsContact + ",", "age 18 and older", "up to 24 hours", "detailed network logging", "but not its tells or whispers",
 		"including tells and whispers, can also be included in a support report", "accept once more"} {
 		if !strings.Contains(privacy.Body.String(), disclosure) {
 			t.Fatalf("privacy notice missing %q", disclosure)
@@ -85,8 +85,8 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 		if box < 0 || strings.Contains(page, " checked") {
 			t.Fatalf("%s must require an unchecked box for the current terms", path)
 		}
-		for _, notice := range []string{"The Live Server is not open yet", "Sandbox Test - No Wipes", "no planned character wipes",
-			"Bugs and rollbacks can permanently erase progress on either server", "no guarantee of uptime", "those ordinary game losses",
+		for _, notice := range []string{"<strong>Slagbreath</strong> is our live vanilla server", "Sandbox Test - No Wipes", "no planned character wipes",
+			"Bugs and rollbacks can permanently erase progress on any server", "no guarantee of uptime", "those ordinary game losses",
 			"may mute, suspend or permanently ban", "give up money damages for ordinary game losses", "own ordinary negligence",
 			"US $250 fallback cap", `href="#ordinary-game-losses"`, `href="#player-claim-limit"`} {
 			if !strings.Contains(page[:box], notice) {
@@ -117,7 +117,7 @@ func TestPlayerTermsAgeBeforeCredentialsAndExplicitAccountDecision(t *testing.T)
 		}
 	}
 	check(false)
-	for _, bad := range []string{"", "1.0", "1.1", "1.2", previousVersion, "1.5"} {
+	for _, bad := range []string{"", "1.0", "1.1", "1.2", previousVersion, "1.5", "1.6"} {
 		f.Set("agree", bad)
 		if resp := termsRequest(h, "POST", "/terms", f, cookie); resp.Code != 400 {
 			t.Fatalf("accepted %q: %d", bad, resp.Code)
@@ -444,14 +444,14 @@ func TestPlayerTermsNeedTheOperatorsAddress(t *testing.T) {
 	r := newPwRig(t)
 	for _, contact := range []string{"", "   ", "operators", "@example.com", "operators@example", "a@b@example.com",
 		"operators@example.com <x>", "Operators <operators@example.com>"} {
-		if err := r.s.EnablePlayerTerms(true, contact); err == nil {
+		if err := r.s.EnablePlayerTerms(true, true, contact); err == nil {
 			t.Errorf("the documents were enabled with the address %q", contact)
 		}
 	}
 	if r.s.playerTerms != nil {
 		t.Fatal("a refused address left the documents enabled")
 	}
-	if err := r.s.EnablePlayerTerms(true, "  "+testTermsContact+" "); err != nil {
+	if err := r.s.EnablePlayerTerms(true, true, "  "+testTermsContact+" "); err != nil {
 		t.Fatal(err)
 	}
 	h := r.s.Handler()
@@ -478,5 +478,41 @@ func TestPlayerTermsNeedTheOperatorsAddress(t *testing.T) {
 		if strings.Contains(string(b), "NOT-SET") {
 			t.Errorf("%s still holds a NOT-SET marker", f.Name())
 		}
+	}
+}
+
+// Published ahead of the requirement: the pages are up and record an
+// acceptance, say play is still open, and a password change opens nothing.
+func TestPlayerTermsPublishedBeforeTheyAreRequired(t *testing.T) {
+	r := newPwRig(t)
+	if err := r.s.EnablePlayerTerms(true, false, testTermsContact); err != nil {
+		t.Fatal(err)
+	}
+	r.h = r.s.Handler()
+	for _, path := range []string{"/terms", "/terms?mode=create", "/privacy"} {
+		if got := termsRequest(r.h, "GET", path, nil, nil); got.Code != 200 {
+			t.Fatalf("%s: %d", path, got.Code)
+		}
+	}
+	age := termsRequest(r.h, "POST", "/terms", url.Values{"step": {"age"}, "age": {"25"}}, nil)
+	cookie := age.Result().Cookies()[0]
+	declined := termsRequest(r.h, "POST", "/terms", url.Values{"step": {"decline"}, "proof": {cookie.Value}}, cookie).Body.String()
+	if !strings.Contains(declined, "You can still play for now.") || strings.Contains(declined, "You need a current agreement on file") {
+		t.Fatal("declining ahead of the requirement must say play is still open")
+	}
+	r.setTemp("bob", "otter-maple-lantern-42")
+	if _, out, _ := r.post("/api/password/change", "203.0.113.9", true, map[string]any{"account": "bob", "current": "otter-maple-lantern-42", "password": "own-one"}); out["ok"] != true || out["next"] != nil {
+		t.Fatalf("a password change ahead of the requirement: %v", out)
+	}
+	if resp := termsRequest(r.h, "POST", "/terms", url.Values{"step": {"accept"}, "agree": {PlayerTermsVersion},
+		"username": {"alice"}, "password": {"pw-alice"}, "proof": {cookie.Value}}, cookie); resp.Code != 200 {
+		t.Fatalf("accepting: %d", resp.Code)
+	}
+	account, err := r.s.accountStore.GetByUsername("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := r.db.HasPlayerTerms(account.ID, PlayerTermsVersion); err != nil || !ok {
+		t.Fatalf("receipt %v, %v", ok, err)
 	}
 }

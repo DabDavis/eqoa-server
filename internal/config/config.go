@@ -1417,6 +1417,13 @@ type PatchConfig struct {
 }
 
 // AuthConfig holds authentication settings.
+// ServePlayerTerms is whether the account pages publish the Player Terms and
+// the Privacy Notice and take acceptances: when play requires them, or ahead of
+// that once the operators' address is set.
+func (a AuthConfig) ServePlayerTerms() bool {
+	return a.RequirePlayerTerms || strings.TrimSpace(a.PlayerTermsContact) != ""
+}
+
 type AuthConfig struct {
 	// Accounts are created in the database at startup if they do not already
 	// exist, with their password hashed. An existing account is left alone, so
@@ -1455,7 +1462,9 @@ type AuthConfig struct {
 	// PlayerTermsContact is the operators' email address. The Player Terms
 	// (1.6 on) and the Privacy Notice give it for rights notices, questions
 	// and privacy requests. Required with RequirePlayerTerms wherever the
-	// account pages run: the server will not start without it.
+	// account pages run: the server will not start without it. Set alone, it
+	// publishes the pages and takes acceptances while play stays open to all
+	// (ServePlayerTerms).
 	PlayerTermsContact string `yaml:"player_terms_contact"`
 
 	// TicketTTL is how long a completed TCP login stays valid for the UDP

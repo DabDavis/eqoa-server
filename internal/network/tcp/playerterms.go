@@ -16,9 +16,9 @@ import (
 	"time"
 )
 
-const PlayerTermsVersion = "1.6"
+const PlayerTermsVersion = "1.7"
 
-// playerTermsMinimumAge is the youngest age the agreement admits (terms 1.6:
+// playerTermsMinimumAge is the youngest age the agreement admits (since terms 1.6:
 // 18 and older, so no one can later cancel it as a minor).
 const playerTermsMinimumAge = 18
 const playerTermsAddress = "eqoaclassic.com/terms"
@@ -39,6 +39,7 @@ var policyPage = template.Must(template.ParseFS(playerPolicy, "playerpolicy/*.ht
 
 type playerTermsPortal struct {
 	authority bool
+	required  bool   // play is refused without an acceptance (auth.require_player_terms)
 	contact   string // the operators' address, printed in both documents
 	key       [32]byte
 }
@@ -48,12 +49,14 @@ type playerTermsPortal struct {
 // operators' email address (auth.player_terms_contact), which both documents
 // give for notices and privacy requests: without one the documents are not
 // served at all, so they are never published with a gap where it belongs.
-func (s *AccountServer) EnablePlayerTerms(authority bool, contact string) error {
+// required says whether play is refused without an acceptance; without it the
+// pages are up and take acceptances ahead of that.
+func (s *AccountServer) EnablePlayerTerms(authority, required bool, contact string) error {
 	contact = strings.TrimSpace(contact)
 	if err := checkPlayerTermsContact(contact); err != nil {
 		return err
 	}
-	p := &playerTermsPortal{authority: authority, contact: contact}
+	p := &playerTermsPortal{authority: authority, required: required, contact: contact}
 	rand.Read(p.key[:])
 	s.playerTerms = p
 	return nil
@@ -76,7 +79,7 @@ func checkPlayerTermsContact(contact string) error {
 type policyView struct {
 	Stage, Message, Proof, Version, Username, Email string
 	Contact                                         string
-	Signup, Mail, TempPassword                      bool
+	Signup, Mail, TempPassword, Required            bool
 }
 
 func (s *AccountServer) policyLinks() string {
@@ -101,6 +104,7 @@ func (p *playerTermsPortal) writePolicy(w http.ResponseWriter, status int, v pol
 	w.WriteHeader(status)
 	v.Version = PlayerTermsVersion
 	v.Contact = p.contact
+	v.Required = p.required
 	if err := policyPage.ExecuteTemplate(w, "page.html", v); err != nil {
 		log.Printf("Player Terms: rendering page: %v", err)
 	}

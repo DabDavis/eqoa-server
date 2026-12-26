@@ -97,6 +97,10 @@ type Message struct {
 	To      string `json:",omitempty"`
 	Text    string
 	Links   []Link `json:",omitempty"`
+	// LFG is a "shout" said in the LFG channel (/l). A mark and not a Channel
+	// of its own: a server from before it closes the link at an unknown
+	// Channel, and takes this one as the shout it was.
+	LFG bool `json:",omitempty"`
 }
 
 // A tell receipt names the character whose session was sent the tell. An empty

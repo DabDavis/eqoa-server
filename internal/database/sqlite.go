@@ -1029,6 +1029,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCharPrefarm(); err != nil { // charprefarm.go: who has /prefarm off (no quest items dropped ahead)
 		return err
 	}
+	if err := db.ensureCharLFGClosed(); err != nil { // charlfgclosed.go: who closed the LFG channel, /l off
+		return err
+	}
 	if err := db.ensureMercs(); err != nil { // mercs.go: the mercenaries hired and the familiars
 		return err
 	}

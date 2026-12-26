@@ -46,10 +46,15 @@ func (l *shoutLimits) take(acct int, now time.Time) (wait time.Duration) {
 // shoutAllowed counts the session's shout against Slagbreath's limit: false
 // past it, the sender told how long to wait.
 func (h *ChatHandler) shoutAllowed(sess *session.Session) bool {
+	return h.withinLimit(sess, &h.shouts, "shout")
+}
+
+// withinLimit is shoutAllowed for the lines l counts, said as what ("shout").
+func (h *ChatHandler) withinLimit(sess *session.Session, l *shoutLimits, what string) bool {
 	if h.shards == nil || h.shards.Home != shardchat.Slagbreath || sess.AccountID() == 0 || h.isGM(sess) {
 		return true
 	}
-	wait := h.shouts.take(sess.AccountID(), h.mutes.clock())
+	wait := l.take(sess.AccountID(), h.mutes.clock())
 	if wait <= 0 {
 		return true
 	}
@@ -58,6 +63,6 @@ func (h *ChatHandler) shoutAllowed(sess *session.Session) bool {
 	if secs == 1 {
 		unit = "second"
 	}
-	SendErrorMessage(sess, fmt.Sprintf("You can shout %d times a minute. Try again in %d %s.", shoutLimitMost, secs, unit))
+	SendErrorMessage(sess, fmt.Sprintf("You can %s %d times a minute. Try again in %d %s.", what, shoutLimitMost, secs, unit))
 	return false
 }

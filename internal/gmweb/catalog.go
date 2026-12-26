@@ -3834,7 +3834,7 @@ var catalog = map[string]tableNote{
 			"shard":    {Label: "Shard"},
 			"serverid": {Label: "Character", Ref: "characters"},
 			"charname": {Label: "Name"},
-			"channel":  {Label: "Channel", Help: "say, shout, tell, whisper, group, raid, guild, hc, afk or mail"},
+			"channel":  {Label: "Channel", Help: "say, shout, lfg, tell, whisper, group, raid, guild, hc, afk or mail"},
 			"original": {Label: "Typed"},
 			"filtered": {Label: "Shown"},
 		},

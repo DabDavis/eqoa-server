@@ -37,6 +37,9 @@ const (
 	ChatModeGroup   byte = 2
 	ChatModeShout   byte = 3
 	ChatModeGuild   byte = 4
+	// ChatModeLFG is no mode of the PS2's: the Rust client's, whose plain text
+	// (0x000B) goes to the LFG channel while it is set (lfgchannel.go)
+	ChatModeLFG byte = 5
 )
 
 // sayRadius is how far a say carries (the C# reference's SayChat.Radius).
@@ -120,6 +123,7 @@ type ChatHandler struct {
 	mutes    chatMutes    // #mute's, #hardmute's, #muteall's and #unmute's (chatmute.go)
 	suspends suspendStore // #suspend's (suspend.go)
 	shouts   shoutLimits  // Slagbreath's shout limit (shoutlimit.go)
+	lfg      lfgChannel   // /l's channel, LFG (lfgchannel.go)
 
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
 	reviews testerReviews  // the open reviews of the testers' suggestions (testerreview.go)
@@ -348,6 +352,12 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 	// player types "#lfg on", which goes out as chat
 	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/lfg") || strings.EqualFold(word, "#lfg") {
 		lfgCommand(h.gameWorld, sess, strings.ToLower(word), rest)
+		return
+	}
+
+	// /l (or #l; a PS2's is "/t l", below): the LFG channel, everyone's (lfgchannel.go)
+	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/l") || strings.EqualFold(word, "#l") {
+		h.lfgLine(sess, player, line.tail(strings.TrimLeft(rest, " ")))
 		return
 	}
 
@@ -589,6 +599,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.whoList(sess)
 			return
 		}
+		// a PS2's /l, the LFG channel (lfgchannel.go): no character's name is one letter
+		if strings.EqualFold(name, "l") {
+			h.lfgLine(sess, player, line.tail(body))
+			return
+		}
 		// a GM's "/t delete", "/t delete undo", "/t clone", "/t place <name>"
 		// and "/t move" (with their options, gmnpcrow.go), and a tester's of
 		// its own (testersuggest.go); anyone else's is a tell
@@ -794,6 +809,8 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		routeGuildChat(h.gameWorld, sess, player, line)
 	case ChatModeShout:
 		h.shout(sess, player, line)
+	case ChatModeLFG:
+		h.lfgSay(sess, player, line)
 	case ChatModeWhisper:
 		h.whisper(sess, player, target, line)
 	default:
@@ -928,17 +945,28 @@ func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, messag
 // broadcastShout is a shout to every player in the world here, this shard's or
 // another's (shardchat.go), its slurs masked for all of them (shoutLineFor).
 func (h *ChatHandler) broadcastShout(name string, message chatText, sess *session.Session, player *entity.Player) {
-	line := message.wrap(name+" shouts: ", "").made()
+	n := h.broadcast(name, message.wrap(name+" shouts: ", "").made(), shoutRGB, nil, sess, player)
+	log.Printf("ShoutChat: %q to %d players", name+" shouts: "+message.text, n)
+}
+
+// shoutRGB is a shout's colour.
+var shoutRGB = [3]byte{0x3F, 0xFF, 0x3F}
+
+// broadcast sends name's line in the colour to every player in the world, but
+// those who ignore the name and those skip names (by CharServerID; nil: none),
+// and to the speaker (sess and player, nil another shard's) wherever it is;
+// how many were sent it.
+func (h *ChatHandler) broadcast(name string, line chatText, rgb [3]byte, skip map[uint32]bool, sess *session.Session, player *entity.Player) int {
 	n := 0
 	self := false
 	sessions := playerSessions(h.gameWorld)
 	deaf := h.gameWorld.Ignorers(name) // before ForEachPlayer: it takes the world's lock
 	to := func(s *session.Session, p *entity.Player) {
-		if p != nil && deaf[p.CharServerID] {
+		if p != nil && (deaf[p.CharServerID] || skip[p.CharServerID]) {
 			return
 		}
 		shown := shoutLineFor(p, line.forSession(s))
-		relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, 0x3F, 0xFF, 0x3F), line, shown, wideLineMost)
+		relayTo(s, protocol.OpcodeColoredChat, coloredChatPayload(shown, rgb[0], rgb[1], rgb[2]), line, shown, wideLineMost)
 		n++
 	}
 	h.gameWorld.ForEachPlayer(func(p *entity.Player) {
@@ -954,7 +982,7 @@ func (h *ChatHandler) broadcastShout(name string, message chatText, sess *sessio
 	if !self && sess != nil {
 		to(sess, player)
 	}
-	log.Printf("ShoutChat: %q to %d players", line.text, n)
+	return n
 }
 
 // groupChat is mode 2: 0x069E (the dispatcher [A]: a u32 CLIENT does not use,

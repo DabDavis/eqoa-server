@@ -709,6 +709,7 @@ func (h *CharacterHandler) HandleSelectedChar(sess *session.Session, msg *protoc
 		if player, took := h.gameWorld.TakeOverPlayer(sess, uint32(record.ServerID)); player != nil {
 			h.applyOG(sess, player)       // the session's own, an [OG] character's (ogaccount.go)
 			h.applyHardcore(sess, player) // a Hardcore character's (hardcore.go)
+			playTimeEntered(player)       // /played's count (playtime.go)
 			h.gameWorld.SetSelectedPlayerLook(record, pickedModel)
 			h.placeTakenOver(sess, player, record)
 			log.Printf("SelectedChar: '%s' (serverID=%d) TAKEN OVER by %s as it stands: %s",
@@ -857,6 +858,7 @@ func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *databa
 		h.applyOG(sess, player)
 		// a Hardcore character's: its tag and its final death (hardcore.go)
 		h.applyHardcore(sess, player)
+		playTimeEntered(player) // /played's count (playtime.go)
 		if player != nil && bonus > 0 {
 			h.gameWorld.RestoreBonusTraining(sess, bonus) // a level it leaves tops up beside them
 		}

@@ -422,6 +422,13 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
+	// /played (or #played; a PS2's is "/t played", below): the character's whole
+	// time in the world, everyone's (playtime.go)
+	if word, rest, _ := strings.Cut(message, " "); (strings.EqualFold(word, "/"+playedWord) || strings.EqualFold(word, "#"+playedWord)) && strings.TrimSpace(rest) == "" {
+		h.playedCommand(sess, player)
+		return
+	}
+
 	// /con (or #con; a PS2's is "/t con", below): the target's level, everyone's,
 	// where world.con_level is on (conlevel.go)
 	if word, rest, _ := strings.Cut(message, " "); ConLevelOnFor(sess) && conLine(word, rest) {
@@ -666,6 +673,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// and /testinvis, safe mode (safemode.go)
 		if strings.TrimSpace(body) == "" && strings.EqualFold(name, testInvisWord) {
 			h.testInvisCommand(sess, player)
+			return
+		}
+		// and /played, the time played (playtime.go): "/t played" alone
+		if strings.TrimSpace(body) == "" && strings.EqualFold(name, playedWord) {
+			h.playedCommand(sess, player)
 			return
 		}
 		// and /quickchat reset (quickchat.go): "/t quickchat" alone or with "reset";

@@ -431,6 +431,7 @@ var playerHelpLines = []string{
 	"  /target group leader, /target raid leader - targets your group's or raid's leader",
 	"  /tutorial - the welcome guide again",
 	"  /pizza - a Chicago pizza fact",
+	"  /played - how long you have played this character",
 	"  /quickchat reset - your quick chat (the L2 menus) back to the game's defaults",
 	"  /who, /stuck, /roll, /pvp, /lfg on|off, /record [name], /bug <words>, /filter",
 	"  /petition player <name> <words> - reports a player to the GMs; /petition help <words> - asks a GM for help",

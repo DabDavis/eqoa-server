@@ -410,8 +410,12 @@ func (w *World) GroupAccept(sess *session.Session, inviterID uint32) {
 		}
 		return
 	}
+	if !ask.autoUntil.IsZero() && w.autoYesRefusedLocked(p, g) { // autogroup.go
+		return
+	}
 	g.Members = append(g.Members, p.ServerID)
 	p.GroupID = g.ID
+	w.autoGroupedLocked(p)
 	log.Printf("Group: %s joined %s's group %d (%d members)", p.Name, inviter.Name, g.ID, len(g.Members))
 	w.mercsMakeRoomLocked(g, p, time.Now()) // the merc that joined last on standby (mercbench.go)
 	w.mercFollowIntoLocked(p)               // its mercs with it, to places still free (mercgroup.go)
@@ -453,6 +457,9 @@ func (w *World) GroupDecline(sess *session.Session, inviterID uint32, why byte) 
 		sub = 2
 	}
 	w.sendGroupNotice(w.sessionOfLocked(inviter), sub, p.Name)
+	if !ask.autoUntil.IsZero() {
+		w.autoDeclinedLocked(p, why) // autogroup.go
+	}
 }
 
 // GroupLeave is 0x0623.
@@ -460,6 +467,9 @@ func (w *World) GroupLeave(sess *session.Session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if p := w.sessionPlayerLocked(sess); p != nil {
+		if p.GroupID != 0 {
+			w.autoLeaveLocked(p, autoLeftLine) // one who leaves is not put in another at once
+		}
 		w.leaveGroupLocked(p)
 	}
 }
@@ -597,6 +607,7 @@ func (w *World) GroupDisband(sess *session.Session) {
 	if g == nil {
 		return
 	}
+	w.autoLeaveLocked(p, autoLeftLine) // autogroup.go
 	// CLIENT's DisbandGroup lets its own group go before it sends: one that no longer
 	// leads (a lead handed on, /raidleader) and a raid's leader in a fight leave
 	// instead, the rest going on (raidcmds.go)

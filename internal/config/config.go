@@ -1074,6 +1074,12 @@ type WorldConfig struct {
 	// unknown command and the target box the game's, as before.
 	ConLevel bool `yaml:"con_level"`
 
+	// AutoGroup opens the auto-group queue (entity/autogroup.go): a character
+	// registering in the group search is asked whether to join it, and the
+	// server sends group invitations between the players in it, by role, level
+	// and wait. Unset or false: nothing is asked and /lfg auto is unknown.
+	AutoGroup bool `yaml:"auto_group"`
+
 	// VanillaUI is the game's own UI (handlers/vanillaui.go; the owner,
 	// 2026-11-18, for the Vanilla Test shard: "disable all quality of life
 	// settings like map, minimap, level display, dps meter, custom colors, the

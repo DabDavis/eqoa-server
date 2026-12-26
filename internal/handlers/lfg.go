@@ -149,6 +149,9 @@ func lfgRegister(gw *entity.World, sess *session.Session, on bool) {
 	}
 	SendColoredChat(sess, line, lfgBlue[0], lfgBlue[1], lfgBlue[2])
 	log.Printf("LFG: %s registered %v (status %d)", sess.RemoteAddr(), on, status)
+	if on {
+		askAutoGroup(gw, sess, leader)
+	}
 }
 
 // search is sub 4: answered with one 0x0840 whatever it holds.
@@ -204,6 +207,12 @@ func lfgCommand(gw *entity.World, sess *session.Session, word, rest string) {
 		lfgRegister(gw, sess, true)
 	case "off", "unregister":
 		lfgRegister(gw, sess, false)
+	case "auto", "auto on", "auto off":
+		if !gw.AutoGroupOn() {
+			SendErrorMessage(sess, fmt.Sprintf("Unrecognized command %q.", strings.TrimSpace(word+" "+strings.TrimSpace(rest))))
+			return
+		}
+		autoGroupCommand(gw, sess, arg != "auto off")
 	case "":
 		status, registered := gw.LFGStanding(sess)
 		var line string
@@ -224,6 +233,9 @@ func lfgCommand(gw *entity.World, sess *session.Session, word, rest string) {
 		SendColoredChat(sess, line, lfgBlue[0], lfgBlue[1], lfgBlue[2])
 		SendColoredChat(sess, fmt.Sprintf("You can register or unregister in chat with: %s on, %s off", word, word),
 			lfgBlue[0], lfgBlue[1], lfgBlue[2])
+		if gw.AutoGroupOn() {
+			sayAutoGroup(gw, sess)
+		}
 	default:
 		SendErrorMessage(sess, fmt.Sprintf("Unrecognized command %q.", strings.TrimSpace(word+" "+strings.TrimSpace(rest))))
 	}

@@ -86,6 +86,17 @@ func expLimit(top int) int {
 	return r
 }
 
+// groupExpFloor is the lowest level that shares a kill's experience in a group
+// whose highest is top: three quarters of it, or six under when that is nearer
+// (GroupExp, 0x00CC6A70).
+func groupExpFloor(top int) int {
+	limit := int(float32(top) * 0.75)
+	if top-limit <= 5 {
+		limit = top - 6
+	}
+	return limit
+}
+
 // groupExp is one member's share of a kill (GroupExp, 0x00CC6A70): none for a
 // member below three quarters of the group's highest level (six under, when
 // that is nearer), else the kill's worth by the member's level squared over
@@ -96,11 +107,7 @@ func groupExp(mob, level int, levels []int) int {
 		return 0
 	}
 	top := maxLevel(levels)
-	limit := int(float32(top) * 0.75)
-	if top-limit <= 5 {
-		limit = top - 6
-	}
-	if level < limit {
+	if level < groupExpFloor(top) {
 		return 0
 	}
 	exp := killExp(mob, levels)

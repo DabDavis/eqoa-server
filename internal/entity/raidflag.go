@@ -62,6 +62,8 @@ type groupAsk struct {
 	// invite is, on a caller's own box, whom its yes invites (raidcmds.go's /raidinvite and
 	// /invite from one in no group); 0 is the flag's ask of everyone within reach
 	invite EntityID
+	// autoUntil is, on the auto-group queue's ask (autogroup.go), when it runs out
+	autoUntil time.Time
 	// group is the inviter's group when it asked (0 none)
 	group uint32
 	// sent is the id the box named its inviter by: what the answer sends back,
@@ -113,6 +115,8 @@ func (w *World) ownBoxYesLocked(sess *session.Session, p *Player, ask groupAsk) 
 	g := w.formGroupLocked(p)
 	w.sendRosterLocked(g, true)
 	switch t := w.Players[ask.invite]; {
+	case !ask.autoUntil.IsZero():
+		w.autoGroupNext = time.Time{} // autogroup.go: the group's first invitation at once
 	case ask.invite == 0:
 		w.raidFlagLocked(sess, p, time.Now())
 	case ask.raid:
@@ -133,6 +137,10 @@ func (w *World) ownBoxNoLocked(sess *session.Session, p *Player, why byte, ask g
 	}
 	if why == 2 && p.GroupID == 0 {
 		w.ownBoxYesLocked(sess, p, ask)
+		return
+	}
+	if !ask.autoUntil.IsZero() {
+		w.autoDeclinedLocked(p, 1) // autogroup.go
 	}
 }
 

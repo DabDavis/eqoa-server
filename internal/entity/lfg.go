@@ -90,6 +90,9 @@ func (w *World) SetLFG(sess *session.Session, on bool) (status LFGStatus, was bo
 		return LFGNotLeader, was
 	}
 	p.LFG = on
+	if !on {
+		w.autoLeaveLocked(p, autoLeftLine) // autogroup.go
+	}
 	return status, was
 }
 

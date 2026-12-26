@@ -472,6 +472,7 @@ func (p *Player) pressed(now time.Time) {
 	p.swingTimer = start
 	p.ButtonReadAt = now.Add(firstRound)
 	p.roundWaits = false
+	p.shotPressed = rangedKind(p.Swing.Kind)
 }
 
 // pressSlack is how much sooner than the server's copy of the client's swing
@@ -523,6 +524,7 @@ func (w *World) SwingOutOfReach(sess *session.Session, now time.Time) {
 	p.NextSwing = now.Add(outOfReachRetry)
 	p.swingTimer = p.NextSwing
 	p.roundWaits = false
+	p.shotPressed = false // it shot nothing
 }
 
 // roundStartLocked is when the player's next round begins, if it begins at
@@ -532,14 +534,22 @@ func (w *World) SwingOutOfReach(sess *session.Session, now time.Time) {
 // its swings, F3 20261026-020605), then on the beat when the button came
 // within buttonLate of it, else from now. Not by the reach: see the file's
 // doc.
+//
+// A bow's or a thrown weapon's 0x000F begins its one round with the button up
+// too: CLIENT looses the arrow or the potion at the press, so a tap, or a second
+// press that turned the Auto Attack option's toggle off again, was a shot that
+// flew at its target and did nothing, nothing said (2026-12-26, a player's
+// recording). Its timer is the press's, so tapping shoots no faster, and a 0x00D8
+// still calls it off. A melee tap starts nothing, as before.
 func (p *Player) roundStart(now time.Time) (time.Time, bool) {
 	if now.Before(p.NextSwing) || now.Before(p.ButtonReadAt) {
 		return time.Time{}, false
 	}
-	if !p.AutoAttack {
+	if !p.AutoAttack && !p.shotPressed {
 		p.roundWaits = true
 		return time.Time{}, false
 	}
+	p.shotPressed = false
 	start := p.NextSwing
 	if p.roundWaits && now.Sub(start) > buttonLate {
 		start = now
@@ -555,7 +565,7 @@ func (p *Player) disengage() {
 	p.AttackObjectID = 0
 	p.NextSwing = time.Time{}
 	p.ButtonReadAt = time.Time{}
-	p.roundWaits = false
+	p.roundWaits, p.shotPressed = false, false
 	p.RoundStart, p.RoundHits = time.Time{}, 0
 	p.swingNew = false
 }
@@ -763,6 +773,10 @@ const (
 	swingRange1, swingRange4 = 8, 11
 	rangedShare              = 1.95
 )
+
+// rangedKind is whether a swing kind is a ranged weapon's: a bow's, a crossbow's
+// or a thrown weapon's (CLIENT's Range1-4).
+func rangedKind(kind int) bool { return kind >= swingRange1 && kind <= swingRange4 }
 
 // rangedSwing is whether the player's swing is a bow's shot (playerShotHit's
 // arrows), not a melee roll or a thrown potion.

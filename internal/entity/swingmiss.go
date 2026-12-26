@@ -18,8 +18,10 @@ import (
 // client found out of reach at a creature the server has in it is the two seeing it
 // in different places. Nothing of the fight changes here.
 //
-// A ranged swing is logged and not told: CLIENT has its own "Out of range." for
-// one (its word 723). A duel's or a player fight's swings are neither.
+// A ranged swing the client found out of reach is logged and not told: CLIENT has
+// its own "Out of range." for one (its word 723). One only the server found out of
+// reach is told: the client played the shot and said nothing. A duel's or a player
+// fight's swings are neither.
 
 // swingTooFar is what the player is told: its own words, not a cast's
 // castOutOfRange, so the two are not taken for each other.
@@ -61,7 +63,7 @@ func (w *World) swingMissedLocked(sess *session.Session, p *Player, npc *NPC, by
 	}
 	log.Printf("Combat: %s's swing at %s missed, too far by %s: here %.2f off, reach %.2f, %s%s", p.Name, npc.Name, who,
 		dist3(p.X, p.Y, p.Z, npc.X, npc.Y, npc.Z), p.Swing.Reach+npcReachExtra(npc), here, more)
-	if sess == nil || p.Swing.Kind >= swingRange1 && p.Swing.Kind <= swingRange4 {
+	if sess == nil || byClient && rangedKind(p.Swing.Kind) {
 		return
 	}
 	w.sendColoredLocked(sess, swingTooFar, castRefusalRGB)

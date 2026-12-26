@@ -301,6 +301,9 @@ type Player struct {
 	// roundWaits: the next round waits for the button and the reach, and
 	// begins with the tick that sees both (attack.go)
 	roundWaits bool
+	// shotPressed: a 0x000F's shot or throw not begun yet, which the client has
+	// played whether or not the button is still down (attack.go roundStart)
+	shotPressed bool
 	// swingTimer is CLIENT's own swing timer as the server follows it
 	// (VIClient m_p071E8): when the client's next swing is due, a round's
 	// start and its delay, 2 s after a swing out of reach; kept over a

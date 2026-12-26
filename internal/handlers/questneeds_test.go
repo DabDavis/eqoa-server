@@ -110,6 +110,46 @@ func TestAMerchantRefusesWhatAQuestStillNeeds(t *testing.T) {
 	}
 }
 
+// A follow-up of a quest under way keeps what it wants before it is offered,
+// whatever the level it starts at (petition 7255); one for another class, or one
+// already done, does not.
+func TestAMerchantRefusesWhatAFollowUpNeeds(t *testing.T) {
+	f, _, _, merchant, win, _ := clothPantsFixture(t)
+	tablet := f.pattern("runed tablet", 1)
+	f.exec(`UPDATE itempattern SET trade = 1 WHERE patternid = ?`, tablet)
+	const next = clothPants + 1
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes, requires, offer, accept, decline, started)
+		VALUES (?, 'The Tablet', 1, 'Chef Blignart', 50, 60, '10', ?, 'Chef Blignart: Tablet?', 'Yes.', 'No.', 'Chef Blignart: Go.')`, next, fmt.Sprint(clothPants))
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, items, journal) VALUES (?, 1, 'give', 'Chef Blignart', ?, 'Bring it.')`, next, fmt.Sprint(tablet))
+	reload := func() {
+		t.Helper()
+		if err := f.qe.Reload(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reload()
+	f.own(tablet, 1)
+	if f.sellOne(win, merchant, tablet) || f.held(tablet) != 1 {
+		t.Fatal("a merchant bought what a follow-up needs")
+	}
+	if got := texts(heard(t, f.tw.s)); !hasLine(got, questNotSold("runed tablet", "The Tablet")) {
+		t.Errorf("the refusal not said: %q", got)
+	}
+	f.exec(`UPDATE quests SET classes = '3' WHERE questid = ?`, next)
+	reload()
+	if !f.sellOne(win, merchant, tablet) {
+		t.Fatal("another class's follow-up kept the item")
+	}
+	f.exec(`UPDATE quests SET classes = '10' WHERE questid = ?`, next)
+	f.exec(`INSERT INTO charquests (serverid, questid, step, done) VALUES (?, ?, 0, 1)`, f.sid, next)
+	reload()
+	f.relog()
+	f.own(tablet, 1)
+	if !f.sellOne(win, merchant, tablet) {
+		t.Fatal("a follow-up already done kept the item")
+	}
+}
+
 // An item that trades sells as ever, needed or not.
 func TestAMerchantBuysAQuestItemThatTrades(t *testing.T) {
 	f, _, _, merchant, win, crate := clothPantsFixture(t)

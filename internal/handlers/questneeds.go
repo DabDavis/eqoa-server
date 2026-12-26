@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"log"
+	"slices"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -31,8 +32,9 @@ import (
 const questItemNotSold = "You still need the %s for %q."
 
 // NeedsItem is the quest that keeps the player from parting with n of an item:
-// one under way, or one given up with a step kept, whose steps still to do want
-// more of it than would be left. "" when it may go.
+// one under way, one given up with a step kept, or a follow-up of theirs not
+// yet taken, whose steps still to do want more of it than would be left. "" when
+// it may go.
 func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecord, n int) string {
 	if q == nil || p == nil || pat == nil || pat.Trade == 0 {
 		return ""
@@ -69,6 +71,9 @@ func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecor
 			add(id, r.Step)
 		}
 	}
+	for _, id := range q.followUpsLocked(p, c) {
+		add(id, 0)
+	}
 	if need == 0 {
 		return ""
 	}
@@ -82,6 +87,37 @@ func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecor
 		return ""
 	}
 	return name
+}
+
+// followUpsLocked is the quests the player has yet to take that build on one
+// they have finished or are doing, in id order: theirs by class, race and the
+// level's end, not done, under way or given up, and not kept from them by a twin
+// done. Such a quest takes items before it is offered: the three tablets' hand-in
+// asks for all three, and a player sold two of them before its offer (Slagbreath
+// petition 7255). Must be called with q.mu held.
+func (q *QuestEngine) followUpsLocked(p *entity.Player, c *questChar) []int {
+	started := func(id int) bool {
+		cq := c.quests[id]
+		return cq != nil && (cq.Done > 0 || cq.Active())
+	}
+	var out []int
+	for id, qu := range q.cat.byID {
+		if _, kept := c.resume[id]; kept || !qu.Enabled || started(id) ||
+			(qu.MaxLevel > 0 && p.Level > qu.MaxLevel) ||
+			(len(qu.Classes) > 0 && !containsInt(qu.Classes, p.Class)) ||
+			(len(qu.Races) > 0 && !questRaceTakes(qu.Races, p.Race)) ||
+			slices.ContainsFunc(qu.Excludes, started) {
+			continue
+		}
+		for _, group := range qu.Required() {
+			if slices.ContainsFunc(group, started) {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // stepsNeed is how many of each item a quest's steps from step on want held:

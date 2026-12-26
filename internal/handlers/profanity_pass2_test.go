@@ -76,7 +76,8 @@ func TestRefusedLabel(t *testing.T) {
 	for _, n := range []string{
 		"Sex Kings", "The Cum Guild", "Pussy Patrol", "Bdsm Club", "Loli Lovers",
 		"Futa Squad", "Knights of Bondage", "B0ndage", "f u c k", "Fuc King Crew",
-		"Scat Pack", "Iron Condom", "Shit-Kickers",
+		"Scat Pack", "Iron Condom", "Shit-Kickers", "Trump Nation", "Obama",
+		"Team Biden", "Adolf", "Adolfs Army", "Kirk", "Deez Nuts", "Tr ump",
 	} {
 		if !RefusedLabel(n) {
 			t.Errorf("%q was let by", n)
@@ -86,6 +87,7 @@ func TestRefusedLabel(t *testing.T) {
 		"Knights of Truth", "Highpass Hold", "Scattered Bones", "Peg Leg Pirates",
 		"Spunky Halflings", "Essex Rangers", "The Sexton", "Bass Rock", "Zion",
 		"Brimming Cup", "Glass Cannons", "Assassins Guild", "Analysts",
+		"Kirkwall Guard", "Trumpets of War",
 	} {
 		if RefusedLabel(n) {
 			t.Errorf("%q was refused", n)

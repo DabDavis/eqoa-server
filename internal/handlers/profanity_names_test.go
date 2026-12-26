@@ -41,6 +41,11 @@ func TestNamesWithAWordAreRefused(t *testing.T) {
 		"Chink", "Coon", "Hitler", "Nazifan", "Porn", "Analbeads", "Milf",
 		"Skank", "Pedobear", "Nagger", "Naggers", "Bignagger", "Naaagger",
 		"Snagger", "Naggger", "Nagggger", "Nagerr", "Nagerrr", "Nagerrrr",
+		"Deeznuts", "Deeznutz", "Deznuts", "Dezznuts", "Deeeznuts", "Jablomi",
+		"Jablomy", "Jablome", "Jablowme", "Boyshole", "Boyhole", "Tiddies",
+		"Tiddy", "Bigtiddies", "Bushdidit",
+		"Kirk", "Kirks", "Captainkirk", "Trump", "Trumpster", "Obama", "Biden",
+		"Joebiden", "Truuump", "Adolf", "Adolfs", "Xadolf",
 	} {
 		if h.isValidName(n) {
 			t.Errorf("%s was taken", n)
@@ -63,7 +68,10 @@ func TestFairNamesPassTheNameFilter(t *testing.T) {
 		"Fagin", "Bonereaver", "Hatebone", "Analyst", "Canal", "Alanus",
 		"Uranus", "Semenov", "Horsemen", "Milford", "Arsenal", "Farseer",
 		"Moonseeker", "Leeroy", "Funyun", "Jibrish", "Manager", "Swagger",
-		"Dagger",
+		"Dagger", "Dezra", "Desmond", "Walnut", "Chestnut", "Jabari", "Boyd",
+		"Boysenberry", "Tidebreaker", "Tiddly", "Tidus", "Bushido", "Ambusher",
+		"Kirkland", "Kirkwood", "Kirkpatrick", "Dunkirk", "Selkirk", "Trumpet",
+		"Trumpeter", "Triumph", "Kira", "Bidder", "Obadiah", "Adolfo", "Adol",
 	} {
 		if !h.isValidName(n) {
 			t.Errorf("%s was refused", n)
@@ -142,14 +150,19 @@ func TestRefusedFullName(t *testing.T) {
 		t.Errorf("only %d words could be split: the test tries nothing", ways)
 	}
 	for _, n := range [][2]string{{"Dic", "Kley"}, {"Dic", "Ks"}, {"Diiic", "Kley"}, {"Dickhead", ""}, {"Rennis", "Dickhead"}, {"Dickhead", "Vale"},
-		{"Bit", "C'hley"}, {"Rennis", "Di'ckhead"}} { // an apostrophe within the word hides nothing
+		{"Bit", "C'hley"}, {"Rennis", "Di'ckhead"},
+		{"Dezz", "Nuts"}, {"Deez", "Nuts"}, {"Deez", "Nutz"}, {"Rennis", "Deeznuts"}, {"Rennis", "Jablomi"}, {"Rennis", "Boyshole"},
+		{"Rennis", "N'Tiddies"}, {"Bushdid", "Vale"}, {"Bush", "Didnine"},
+		{"Charlie", "Kirk"}, {"Donald", "Trump"}, {"Barack", "Obama"}, {"Joe", "Biden"}, {"Joe", "Bi'den"},
+		{"Rennis", "Adolf"}, {"Adolf", "Vale"}, {"Ado", "Lf"}} { // an apostrophe within the word hides nothing
 		if !refusedFullName(n[0], n[1]) {
 			t.Errorf("%q with %q passed", n[0], n[1])
 		}
 	}
 	for _, n := range [][2]string{{"Rennis", ""}, {"Rennis", "Stoneheart"}, {"Boris", "Exley"}, {"Boris", "Hitower"}, {"Thalas", "Hitman"},
 		{"Rick", "Kane"}, {"Alanus", "Lorador"}, {"Grimjaw", "Vale"},
-		{"Rennis", "Do'Urden"}, {"Rennis", "O'Brien"}, {"Boris", "Ex'ley"}} {
+		{"Rennis", "Do'Urden"}, {"Rennis", "O'Brien"}, {"Boris", "Ex'ley"},
+		{"Dezra", "Nutley"}, {"Rennis", "Tidebreaker"}} {
 		if refusedFullName(n[0], n[1]) {
 			t.Errorf("the control: %q with %q was refused", n[0], n[1])
 		}

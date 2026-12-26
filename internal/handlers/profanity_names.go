@@ -211,6 +211,30 @@ var nameBans = []nameBan{
 	{word: "nazi", at: anywhere, fair: []string{"nazir", "nazim", "kenazi"}},
 	{word: "hitler", at: anywhere},
 	{word: "kkk", at: anywhere},
+
+	// Joke names that sound out what the words above refuse, and one on the
+	// 2001 attacks (the GM Jibrish, 2026-12-26). "deznut" is "Deeznuts" with
+	// its vowels drawn in.
+	{word: "deznut", at: anywhere},
+	{word: "dezznut", at: anywhere},
+	{word: "jablom", at: anywhere},
+	{word: "jablow", at: anywhere},
+	{word: "boyhole", at: anywhere},
+	{word: "boyshole", at: anywhere},
+	{word: "tiddy", at: anywhere},
+	{word: "tiddie", at: anywhere},
+	{word: "bushdid", at: anywhere},
+
+	// Real people's names (the GM Jibrish, 2026-12-26: "also add the word
+	// 'kirk' to surname blocker, same with trump, obama, biden"; "block
+	// adolf", first names, surnames and guilds). Adolfo is a fair name.
+	{word: "kirk", at: anywhere, fair: []string{
+		"kirkland", "kirkwood", "kirkwall", "kirkby", "kirkpatrick",
+		"dunkirk", "selkirk", "falkirk", "ormskirk"}},
+	{word: "trump", at: anywhere, fair: []string{"trumpet"}},
+	{word: "obama", at: anywhere},
+	{word: "biden", at: anywhere},
+	{word: "adolf", at: anywhere, fair: []string{"adolfo"}},
 }
 
 // refusedName is whether a new character's name carries a word of

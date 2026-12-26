@@ -426,6 +426,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		if len(out) == 0 {
 			out = orig
 		}
+		out = pinnedSpot(out, q.cat.giverPins[foldName(name)])
 		nearestFirst(out, world, x, z)
 		if len(out) > maxMarkSpots {
 			out = out[:maxMarkSpots]
@@ -938,4 +939,39 @@ func (q *QuestEngine) questTexts(all []*database.Quest) (map[int]*questText, map
 		out[qu.ID] = t
 	}
 	return out, itemName
+}
+
+// giverPinsOf is each giver name's one pinned spawn: the spawn every step of
+// its quests that is at the giver by name, and pinned, is pinned to. A name
+// whose quests pin it to two spawns, or to none, has none.
+func giverPinsOf(givers map[string][]*database.Quest) map[string]entity.EntityID {
+	pins := map[string]entity.EntityID{}
+	for name, quests := range givers {
+		var pin entity.EntityID
+		differ := false
+		for _, qu := range quests {
+			for _, st := range qu.Steps {
+				if st.NPCID == 0 || !database.AtNPC(st.Kind) || foldName(st.Target) != name {
+					continue
+				}
+				differ = differ || pin != 0 && pin != entity.EntityID(st.NPCID)
+				pin = entity.EntityID(st.NPCID)
+			}
+		}
+		if pin != 0 && !differ {
+			pins[name] = pin
+		}
+	}
+	return pins
+}
+
+// pinnedSpot is the giver's pinned spawn's spot alone, all of spots when it has
+// no pin or the pinned spawn stands in none of them.
+func pinnedSpot(spots []entity.NPCSpot, pin entity.EntityID) []entity.NPCSpot {
+	for _, s := range spots {
+		if pin != 0 && s.ID == pin {
+			return []entity.NPCSpot{s}
+		}
+	}
+	return spots
 }

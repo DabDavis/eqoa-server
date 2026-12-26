@@ -280,7 +280,11 @@ type QuestEngine struct {
 type questCatalog struct {
 	byID   map[int]*database.Quest
 	givers map[string][]*database.Quest // by the giver's folded name, enabled ones, by id
-	all    []*database.Quest
+	// giverPins is, by a giver's folded name, the one spawn (npcs.id) its
+	// quests' steps at it are pinned to: its "!" is marked there alone
+	// (giverPinsOf; petition 7152, two Deputy Sools by one name)
+	giverPins map[string]entity.EntityID
+	all       []*database.Quest
 	// gates are the trips enabled quests unlock, by tripKey: the quests that
 	// unlock each, by id (a draft's unlock bars no one: no one can finish it);
 	// unlockers every quest that unlocks each, drafts too (one finished
@@ -722,6 +726,7 @@ func (q *QuestEngine) publishLocked() error {
 		cat.giverOrder = append(cat.giverOrder, g)
 	}
 	sort.Strings(cat.giverOrder)
+	cat.giverPins = giverPinsOf(cat.givers)
 	cat.successors = successorsOf(cat.all)
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
 	cat.encounters = encounterLinks(cat.all)

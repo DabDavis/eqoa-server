@@ -255,3 +255,25 @@ func TestStepMarksGoByWorldNotPlace(t *testing.T) {
 		t.Errorf("the control, in world 2 by the eastern camp: %v, want both camps, the eastern first", here)
 	}
 }
+
+// Two spawns of one name, a level 30 and a level 40 Deputy Sools: a giver
+// whose own steps pin its name to one is marked there alone (petition 7152).
+func TestGiverMarkFollowsItsPinnedSpawn(t *testing.T) {
+	give := func(npcid int) database.QuestStep {
+		return database.QuestStep{Kind: database.StepGive, Target: "Deputy Sools", NPCID: npcid}
+	}
+	sools := func(steps ...database.QuestStep) map[string][]*database.Quest {
+		return map[string][]*database.Quest{"deputy sools": {{ID: 1, Giver: "Deputy Sools", Steps: steps}}}
+	}
+	both := []entity.NPCSpot{spotAt(101775, "Deputy Sools", 0, 9320, 6644), spotAt(102975, "Deputy Sools", 0, 7233, 10440)}
+	if got := pinnedSpot(both, giverPinsOf(sools(give(101775), give(101775)))["deputy sools"]); len(got) != 1 || got[0].ID != 101775 {
+		t.Errorf("pinned to the castle spawn: %v", got)
+	}
+	for name, givers := range map[string]map[string][]*database.Quest{
+		"no pin": sools(give(0)), "two pins": sools(give(101775), give(102975)), "a pin not standing": sools(give(9)),
+	} {
+		if got := pinnedSpot(both, giverPinsOf(givers)["deputy sools"]); len(got) != 2 {
+			t.Errorf("%s: %v, want both spawns", name, got)
+		}
+	}
+}

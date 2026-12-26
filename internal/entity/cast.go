@@ -1009,7 +1009,9 @@ func (w *World) StartCast(sess *session.Session, spell CastSpell, targetObjectID
 	if len(targets) > 0 {
 		target = targets[0]
 	}
-	w.broadcastCastLocked(p, target, spell.CastTime, p.castVisual(&spell), cs.others...)
+	fx := p.castVisual(&spell)
+	impact := w.spellImpactLocked(p.ServerID, target, cs.spell.Area.Centre, fx)
+	w.broadcastCastVisualLocked(p, target, spell.CastTime, fx, impact, cs.others...)
 	log.Printf("Cast: %s begins %q (spell %d) on %#x: %v cast, %d power (%d left), lands in %v",
 		p.Name, spell.Name, spell.SpellID, targetObjectID, spell.CastTime, spell.PowerCost, p.Power, spell.CastTime+land)
 	return true
@@ -1491,6 +1493,10 @@ func (w *World) groupMembersLocked(p *Player) []*Player {
 // it, each with the ids it knows the caster and the target by, and an area
 // spell's others it sees (area.go).
 func (w *World) broadcastCastLocked(caster *Player, target EntityID, castTime time.Duration, fx uint32, others ...EntityID) {
+	w.broadcastCastVisualLocked(caster, target, castTime, fx, 0, others...)
+}
+
+func (w *World) broadcastCastVisualLocked(caster *Player, target EntityID, castTime time.Duration, fx, impact uint32, others ...EntityID) {
 	if w.SessionManager == nil {
 		return
 	}
@@ -1504,10 +1510,16 @@ func (w *World) broadcastCastLocked(caster *Player, target EntityID, castTime ti
 			return true
 		}
 		t := w.objectIDSeenByLocked(s, target)
-		if t == 0 {
+		visual := fx
+		if impact != 0 {
+			visual = impact
+			if t == 0 {
+				t = ^uint32(0) // no target actor on this client
+			}
+		} else if t == 0 {
 			t = c
 		}
-		w.sendCastingCombat(s, c, t, ms, fx, w.areaSeenLocked(s, others)...)
+		w.sendCastingCombat(s, c, t, ms, visual, w.areaSeenLocked(s, others)...)
 		return true
 	})
 }

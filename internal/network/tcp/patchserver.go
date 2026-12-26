@@ -22,6 +22,7 @@ import (
 	"github.com/eqoa/server/internal/accountmail"
 	"github.com/eqoa/server/internal/auth"
 	"github.com/eqoa/server/internal/config"
+	"github.com/eqoa/server/internal/worlds"
 )
 
 // ssFile selects which SS payload is served. SS is the BOOTSTRAP: it is the
@@ -639,6 +640,16 @@ func NewPatchServer(cfg *config.Config) *PatchServer {
 	s.buildPatchFiles()
 	s.bumpProductVersion()
 	return s
+}
+
+// TargetSpellImpacts reports the variants in the patch art exactly as served.
+func (s *PatchServer) TargetSpellImpacts() (map[uint32]uint32, error) {
+	for _, file := range s.files {
+		if strings.EqualFold(file.LocalName, "ss-art.csf") && !file.Delete {
+			return worlds.TargetSpellImpacts(file.Content)
+		}
+	}
+	return nil, nil
 }
 
 // buildPatchFiles generates the patch file entries from server config.

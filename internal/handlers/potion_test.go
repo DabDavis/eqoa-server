@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/database"
@@ -352,5 +353,35 @@ func TestMagicItemThrownByUseCostsNoPower(t *testing.T) {
 			t.Errorf("attack type %d at %d power: %d power, the creature at %d; want %d, %d",
 				tc.attack, tc.power, f.player.Power, npc.HP, tc.wantPower, tc.wantHP)
 		}
+	}
+}
+
+// A summon whose items do not fit says so (Live petition 7267): a full stack
+// of three, then another three.
+func TestASummonThatDoesNotFitSaysSo(t *testing.T) {
+	f := newScribeFixture(t)
+	f.potionWorld()
+	f.potion("Faulty Ethereal Potion", -1, 3, 1, "Self, Increase Power by 20", "", "")
+	f.loadList()
+	said := func(text string) bool {
+		wide := make([]byte, 0, 2*len(text))
+		for _, u := range utf16.Encode([]rune(text)) {
+			wide = append(wide, byte(u), byte(u>>8))
+		}
+		for _, m := range f.sess.Queue().GetPending() {
+			if d := m.Data(); bytes.Contains(d, wide) || bytes.Contains(d, []byte(text)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	f.h.summonItem(f.sess, f.sid, "faulty ethereal potion", 3, "Crude Sublimation")
+	if said("Your stack of") || said("Your inventory is full") {
+		t.Fatal("the control: all three fit, and a line was sent")
+	}
+	f.h.summonItem(f.sess, f.sid, "faulty ethereal potion", 3, "Crude Sublimation")
+	if !said("Your stack of Faulty Ethereal Potion is full: 0 of 3 made.") {
+		t.Error("a summon onto a full stack said nothing")
 	}
 }

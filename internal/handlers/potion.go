@@ -373,6 +373,30 @@ func (h *EquipHandler) summonItem(sess *session.Session, charServerID uint32, it
 		return
 	}
 	log.Printf("Potion: %q summons %d of %d %q for %s", spell, n, count, pattern.ItemName, p.Name)
+	if n < count {
+		saySummonShort(sess, &pattern, n, count)
+	}
+}
+
+// Why fewer of a summon's items came than it makes (saySummonShort).
+const (
+	summonStackFull = "Your stack of %s is full: %d of %d made."
+	summonPackFull  = "Your inventory is full: %d of %d %s made."
+)
+
+// saySummonShort tells the summoner why (Live petition 7267, 2026-12-26: a
+// potion cast on a full stack took its power and said nothing). A Lore item
+// already held has been told (loreLine).
+func saySummonShort(sess *session.Session, p *database.ItemPatternRecord, n, count int) {
+	l := sessionInvList(sess)
+	if p.Lore != 0 && l.loreHeld(p.PatternID) {
+		return
+	}
+	if p.MaxStack >= 2 && l.held(p.PatternID) > 0 {
+		SendClientMessage(sess, fmt.Sprintf(summonStackFull, p.ItemName, n, count))
+		return
+	}
+	SendClientMessage(sess, fmt.Sprintf(summonPackFull, n, count, p.ItemName))
 }
 
 // summonCount is how many of an item a spell summons when its words say no

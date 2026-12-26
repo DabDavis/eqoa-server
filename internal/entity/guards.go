@@ -212,7 +212,7 @@ func (w *World) guardEngageLocked(g, mob *NPC) {
 
 // guardWatchSystem runs under the world lock.
 func (w *World) guardWatchSystem(now time.Time) {
-	if w.TickCount%aggroScanTicks != 0 || w.npcSocial.gen == 0 || len(w.playerModels) == 0 || w.SpatialIndex == nil {
+	if w.TickCount%aggroScanTicks != aggroScanPhase || w.npcSocial.gen == 0 || len(w.playerModels) == 0 || w.SpatialIndex == nil {
 		return
 	}
 	w.syncGuardsLocked()

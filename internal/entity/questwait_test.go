@@ -32,7 +32,7 @@ func TestAQuestsAttackerStandsItsWait(t *testing.T) {
 	f, c = make1(t, wait)
 	c.EventAggro = true // one that attacks any player it sees
 	now := time.Now()
-	f.w.TickCount = aggroScanTicks
+	f.w.TickCount = aggroScanTicks + aggroScanPhase
 	f.w.aggroSystem(now.Add(wait / 2))
 	f.w.questWaitSystem(now.Add(wait / 2))
 	if c.CurrentEnemy != 0 {

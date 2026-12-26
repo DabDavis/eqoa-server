@@ -314,7 +314,7 @@ func (w *World) wanders(npc *NPC) bool {
 // roamSystem walks the creatures near a player (the file's doc). Every
 // tick; must be called with the lock held.
 func (w *World) roamSystem(now time.Time) {
-	if w.TickCount%roamRefreshTicks == 0 || w.roamers == nil {
+	if w.TickCount%roamRefreshTicks == roamRefreshPhase || w.roamers == nil {
 		w.findRoamersLocked(now)
 	}
 	gen, n := w.npcGen, len(w.NPCs)

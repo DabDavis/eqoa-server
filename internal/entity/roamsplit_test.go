@@ -187,7 +187,7 @@ func (w *World) findBefore(now time.Time) {
 
 // roamBefore is roamSystem as it was.
 func (w *World) roamBefore(now time.Time) {
-	if w.TickCount%roamRefreshTicks == 0 || w.roamers == nil {
+	if w.TickCount%roamRefreshTicks == roamRefreshPhase || w.roamers == nil {
 		w.findBefore(now)
 	}
 	for _, npc := range w.roamers {
@@ -474,7 +474,7 @@ func TestTickRigRoam(t *testing.T) {
 		r.now = r.now.Add(100 * time.Millisecond)
 		w.TickCount++
 		way, find := &ways[i%3], 0
-		if w.TickCount%roamRefreshTicks == 0 {
+		if w.TickCount%roamRefreshTicks == roamRefreshPhase {
 			find = 1
 		}
 		start := time.Now()

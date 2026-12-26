@@ -67,7 +67,7 @@ func (f *aggroFix) town(x, z float32) {
 func (f *aggroFix) look() {
 	f.w.mu.Lock()
 	defer f.w.mu.Unlock()
-	f.w.TickCount = aggroScanTicks * (f.w.TickCount/aggroScanTicks + 1)
+	f.w.TickCount = aggroScanTicks*(f.w.TickCount/aggroScanTicks+1) + aggroScanPhase
 	f.w.aggroSystem(f.now)
 }
 

@@ -159,7 +159,7 @@ func (w *World) werehunterSystem(now time.Time) {
 	for _, npc := range w.wereHunters {
 		w.wereHuntStepLocked(npc, now)
 	}
-	if w.TickCount%aggroScanTicks != 0 || w.SpatialIndex == nil {
+	if w.TickCount%aggroScanTicks != aggroScanPhase || w.SpatialIndex == nil {
 		return
 	}
 	for _, p := range w.Players {

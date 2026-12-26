@@ -112,7 +112,7 @@ func sendWeatherByte(s *session.Session, b byte, instant bool) {
 // weatherSystem sends each player in the world its weather when it changed:
 // once a second. Must be called with the lock held.
 func (w *World) weatherSystem(now time.Time) {
-	if w.Weather == nil || w.SessionManager == nil || w.TickCount%10 != 0 {
+	if w.Weather == nil || w.SessionManager == nil || w.TickCount%10 != weatherPhase {
 		return
 	}
 	w.SessionManager.ForEach(func(s *session.Session) bool {

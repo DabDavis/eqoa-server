@@ -159,7 +159,7 @@ func TestGuardSetIsTheSocialNPCs(t *testing.T) {
 		w.putNPCLocked(npc)
 		w.SpatialIndex.Insert(npc.ServerID, npc.X, npc.Z)
 	}
-	w.TickCount = 0
+	w.TickCount = aggroScanPhase
 	w.guardWatchSystem(time.Now())
 	if len(w.sets.guard.m) != 3 || w.sets.guard.m[30001] != nil {
 		t.Fatalf("the guards' set holds %d (the rat: %v), want the three Guard Bobs", len(w.sets.guard.m), w.sets.guard.m[30001] != nil)

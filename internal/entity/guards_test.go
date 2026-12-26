@@ -32,7 +32,7 @@ func (f *aggroFix) wanderer(id EntityID, name string, level int, body uint32, x,
 func (f *aggroFix) watch() {
 	f.w.mu.Lock()
 	defer f.w.mu.Unlock()
-	f.w.TickCount = aggroScanTicks * (f.w.TickCount/aggroScanTicks + 1)
+	f.w.TickCount = aggroScanTicks*(f.w.TickCount/aggroScanTicks+1) + aggroScanPhase
 	f.w.guardWatchSystem(f.now)
 }
 
@@ -395,6 +395,7 @@ func TestTheTickRunsTheGuardsLook(t *testing.T) {
 	f, g := newWatchFix(t)
 	wolf := f.wanderer(300, "ravenous wolf", 20, bearBody, 2020, 2000)
 	f.hitsNear(wolf)
+	f.w.TickCount = aggroScanPhase // the next look comes aggroScanTicks on, after the wolf's turns
 	for i := 0; i < aggroScanTicks && g.CurrentEnemy == 0; i++ {
 		f.now = f.now.Add(100 * time.Millisecond)
 		f.w.tickLocked(f.now, nil)

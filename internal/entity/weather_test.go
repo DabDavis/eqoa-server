@@ -69,7 +69,7 @@ func newWeatherWorld(t *testing.T, x, z float32) *weatherWorld {
 
 // pass is one weather pass at now (every tenth tick).
 func (ww *weatherWorld) pass(now time.Time) {
-	ww.w.TickCount += 10
+	ww.w.TickCount = (ww.w.TickCount/10+1)*10 + weatherPhase
 	ww.w.mu.Lock()
 	ww.w.weatherSystem(now)
 	ww.w.mu.Unlock()

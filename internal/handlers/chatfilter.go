@@ -10,6 +10,7 @@ import (
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/playertext"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -30,7 +31,9 @@ import (
 // more single letters with spaces between ("f a g") read as one word. A
 // letter typed fewer times than the word has it is another word ("con" is
 // not "coon"), and a word is matched whole or from its start, never inside
-// another ("raccoon", "snigger" pass).
+// another ("raccoon", "snigger" pass). A letter past ASCII is read as the one it
+// looks like (playertext.Read), in the list as in the line; one like none is
+// itself, so the list may hold a word of any alphabet.
 
 // chatFilterWarn is what the sender is told (in red, at most once a minute).
 const chatFilterWarn = "Hate-speech slurs aren't allowed here; your message was sent with them starred out. See the Code of Conduct."
@@ -129,14 +132,66 @@ var leet = map[rune]rune{'0': 'o', '1': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 
 // read as those letters, any other sign or digit left out.
 func normalizeWord(w string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(w) {
-		if l, ok := leet[r]; ok {
+	for _, r := range w {
+		if l := filterLetter(r, playertext.Read); l != 0 {
 			b.WriteRune(l)
-		} else if unicode.IsLetter(r) {
-			b.WriteRune(r)
 		}
 	}
 	return b.String()
+}
+
+// filterLetter is the letter r is matched as, a letter past ASCII read by as; 0
+// for a sign or digit that is none.
+func filterLetter(r rune, as func(rune) rune) rune {
+	if l, ok := leet[playertext.Plain(r)]; ok {
+		return l
+	}
+	if wordLetter(r) {
+		return as(r)
+	}
+	return 0
+}
+
+// badPieces are the parts of runes[from:to+1], a word of a line that is not on
+// the list whole, that are: the pieces between its letters like no Latin one,
+// and between its signs past ASCII, as a language written without spaces has
+// them round a word. Only a word with Latin letters and others has any.
+func (f *chatFilter) badPieces(runes []rune, from, to int) [][2]int {
+	ascii, latin := true, false
+	for _, c := range runes[from : to+1] {
+		ascii = ascii && c < 0x80
+		latin = latin || playertext.Latin(c)
+	}
+	if ascii || !latin {
+		return nil
+	}
+	var out [][2]int
+	for _, as := range []func(rune) rune{playertext.Read, playertext.ReadLoose} {
+		for _, signs := range []bool{false, true} { // signs past ASCII left out of a word, or its end
+			var letters []rune
+			first, last := 0, 0
+			end := func() {
+				if f.bad(letterRunsOf(letters)) {
+					out = append(out, [2]int{first, last})
+				}
+				letters = letters[:0]
+			}
+			for k := from; k <= to; k++ {
+				l := filterLetter(runes[k], as)
+				switch {
+				case l >= 0x80, l == 0 && signs && runes[k] >= 0x80:
+					end()
+				case l != 0:
+					if len(letters) == 0 {
+						first = k
+					}
+					letters, last = append(letters, l), k
+				}
+			}
+			end()
+		}
+	}
+	return out
 }
 
 // letterRunsOf is letters as runs.
@@ -224,14 +279,14 @@ func filterTokens(runes []rune) []filterToken {
 // wordEdge is whether runes[k], at an end of the word runes[i:j], is part of
 // it: a letter, or a digit typed for one in a word with letters.
 func wordEdge(runes []rune, k, i, j int) bool {
-	if unicode.IsLetter(runes[k]) {
+	if wordLetter(runes[k]) {
 		return true
 	}
-	if _, ok := leet[runes[k]]; !ok || !unicode.IsDigit(runes[k]) {
+	if c := playertext.Plain(runes[k]); leet[c] == 0 || !unicode.IsDigit(c) {
 		return false
 	}
 	for m := i; m < j; m++ {
-		if m != k && unicode.IsLetter(runes[m]) {
+		if m != k && wordLetter(runes[m]) {
 			return true
 		}
 	}
@@ -260,6 +315,9 @@ func filterHate(text string) (string, bool) {
 		if f.bad(letterRunsOf(toks[i].letters)) {
 			star(toks[i].from, toks[i].to)
 			continue
+		}
+		for _, p := range f.badPieces(runes, toks[i].from, toks[i].to) {
+			star(p[0], p[1])
 		}
 		// three or more single letters in a row, spaced: one word ("f a g")
 		if len(toks[i].letters) != 1 {

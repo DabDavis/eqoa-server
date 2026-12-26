@@ -361,6 +361,10 @@ type chatText struct {
 // plainText is a line without links.
 func plainText(s string) chatText { return chatText{text: s} }
 
+// writtenText is a line with a player's words in it (an away message), and its
+// form for a PS2.
+func writtenText(s string) chatText { return plainText(s).wrap("", "") }
+
 // textLink is one link of a chatText: its item's name, in runes of the text.
 type textLink struct {
 	at, n int

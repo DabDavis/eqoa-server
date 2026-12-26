@@ -149,7 +149,7 @@ func (h *MailHandler) HandleMailAttach(sess *session.Session, msg *protocol.Mess
 			}
 			items = append(items, mailItemReq{key: key, n: int(count)})
 		}
-		req.subject, req.text = consoleLine(req.subject, gramSubjectMost), consoleBlock(req.text, gramTextMost)
+		req.subject, req.text = writtenLine(req.subject, gramSubjectMost), writtenBlock(req.text, gramTextMost)
 		h.sendAttached(sess, me, req, int(int32(tunar)), items)
 	case mailAttachTake:
 		id, err := r.ReadUint32()
@@ -529,7 +529,7 @@ func (h *MailHandler) remove(me *entity.Player, id uint32) (status byte, said, b
 		return 0, "", ""
 	} else if ok && (g.fromID == 0 || r.ServerID == g.fromID) {
 		sender = r
-		subject := consoleLine("Returned: "+g.subject, gramSubjectMost)
+		subject := writtenLine("Returned: "+g.subject, gramSubjectMost)
 		text := fmt.Sprintf("%s did not take what your mail carried, and it is back with you: take it from this mail.", me.Name)
 		backG := &gram{from: me.Name, fromID: me.CharServerID, ownerID: r.ServerID, to: []string{r.Name},
 			subject: subject, text: text, date: mailNow(), returned: true}

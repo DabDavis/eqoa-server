@@ -48,7 +48,7 @@ const (
 	afkMoveMost = 2.0
 	// afkReplyEvery is how often one teller is answered by the away message.
 	afkReplyEvery = time.Minute
-	// AFKMessageMost is the most bytes of an away message (handlers cut it).
+	// AFKMessageMost is the most characters of an away message (handlers cut it).
 	AFKMessageMost = 80
 )
 
@@ -104,8 +104,8 @@ func (w *World) AFKAsk(sess *session.Session, want AFKWant, msg string) bool {
 		return false
 	}
 	msg = strings.TrimSpace(msg)
-	if len(msg) > AFKMessageMost {
-		msg = msg[:AFKMessageMost]
+	if r := []rune(msg); len(r) > AFKMessageMost {
+		msg = string(r[:AFKMessageMost])
 	}
 	if want == AFKToggle {
 		want = AFKWantOn

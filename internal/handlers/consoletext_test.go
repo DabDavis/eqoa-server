@@ -130,7 +130,7 @@ func TestChatRelaysHoldToAConsole(t *testing.T) {
 			t.Fatalf("%s: a hostile line came as %q", ch.name, got)
 		}
 		heldToAConsole(t, ch.name, got, len(ch.prefix)+chatLineMost+len(ch.suffix))
-		ch.send("||||\x01é")
+		ch.send("||||\x01\u202e")
 		if got := lastText(); got != "" {
 			t.Errorf("%s: a line of nothing a console can type came as %q", ch.name, got)
 		}
@@ -138,7 +138,7 @@ func TestChatRelaysHoldToAConsole(t *testing.T) {
 	bs.SetAckMasks()
 	for _, ch := range channels {
 		ch.send("WTB [shield] <$25> & {a\\b} ^` |*\r\n\t\x01éok")
-		if got, want := lastText(), ch.prefix+"WTB [shield] <$25> & {a\\b} ^` *  ok"+ch.suffix; got != want {
+		if got, want := lastText(), ch.prefix+"WTB [shield] <$25> & {a\\b} ^` *  éok"+ch.suffix; got != want {
 			t.Errorf("%s: modern chat came as %q, want %q", ch.name, got, want)
 		}
 	}
@@ -183,10 +183,10 @@ func TestASnoopHoldsToAConsole(t *testing.T) {
 		}
 		t.Errorf("want a GM copy ending in %q, got %q", want, texts(heard(t, gs)))
 	}
-	check("a ++ b ??25?")
+	check("a ++ be ??25?")
 	gs.SetAckMasks()
 	gs.Queue().GetPending()
-	check("a ++ b <$25>")
+	check("a ++ b\u00e9 <$25>")
 }
 
 // Guild commands: the guild's chat, its name and its charter.
@@ -230,7 +230,7 @@ func TestGuildTextHoldsToAConsole(t *testing.T) {
 	}
 
 	run("Ann", guildCmd(guildCmdCharter, wideb("Be kind.\nBe |+braveé.")))
-	if g.Charter != "Be kind.\nBe +brave." {
+	if g.Charter != "Be kind.\nBe +braveé." {
 		t.Errorf("the charter: %q", g.Charter)
 	}
 	run("Ann", guildCmd(guildCmdCharter, wideb(consoleOrdinary)))
@@ -266,8 +266,8 @@ func TestGramsHoldToAConsole(t *testing.T) {
 	}
 	send(liveSend([]string{"Bob"}, consoleHostile, strings.Repeat("|+", 255)))
 	g := box()
-	heldToAConsole(t, "a gram's subject", g.subject, gramSubjectMost)
-	heldToAConsole(t, "a gram's text", g.text, gramTextMost)
+	heldToAConsole(t, "a gram's subject", shownTo(as, g.subject), gramSubjectMost)
+	heldToAConsole(t, "a gram's text", shownTo(as, g.text), gramTextMost)
 	if strings.Contains(g.text, "|") {
 		t.Fatalf("the crashing gram: %q", g.text)
 	}
@@ -276,7 +276,7 @@ func TestGramsHoldToAConsole(t *testing.T) {
 		writeWideString(w, "sé", 1024)
 		writeWideString(w, strings.Repeat("|-", 200)+"end", 1024)
 	}))
-	if g := box(); g.text != strings.Repeat("-", 200)+"end" || g.subject != "s" {
+	if g := box(); g.text != strings.Repeat("-", 200)+"end" || g.subject != "sé" {
 		t.Errorf("the disc's form: %q %q", g.subject, g.text)
 	}
 }
@@ -288,7 +288,7 @@ func TestAPetitionsLineToGMsHoldsToAConsole(t *testing.T) {
 	bs.Queue().GetPending()
 	chat(t, c, as, "/bug the bat |+|+ floatsé")
 	got := sentText(t, bs)
-	if !strings.Contains(got, "the bat ++ floats") || strings.Contains(got, "|") {
+	if !strings.Contains(got, "the bat ++ floatse") || strings.Contains(got, "|") {
 		t.Errorf("the GM was told %q", got)
 	}
 	p, ok, err := db.PetitionByID(1001)

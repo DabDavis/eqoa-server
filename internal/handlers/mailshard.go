@@ -217,7 +217,7 @@ func (h *MailHandler) sendGram(sess *session.Session, me *entity.Player, to []st
 // takeGram files a gram from the other server.
 func (h *MailHandler) takeGram(g shardGram) shardGramAnswer {
 	home := h.post.Home
-	names, subject, text := gramRecipients(g.To), consoleLine(g.Subject, gramSubjectMost), consoleBlock(g.Text, gramTextMost)
+	names, subject, text := gramRecipients(g.To), writtenLine(g.Subject, gramSubjectMost), writtenBlock(g.Text, gramTextMost)
 	if !shardPeerName(g.From) || len(names) == 0 || len(names) > gramRecipientsMax {
 		return shardGramAnswer{Failed: g.To, Reasons: make([]byte, len(g.To))} // gramFailOther, each
 	}

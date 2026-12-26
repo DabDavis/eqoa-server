@@ -153,7 +153,7 @@ func (h *GuildHandler) HandleGuildCommand(sess *session.Session, msg *protocol.M
 		inviter := r.u32()
 		h.refuse(sess, p, inviter, r.u8())
 	case guildCmdCharter:
-		h.charter(sess, p, consoleBlock(r.str16(guildCharterMaxUnits), guildCharterMaxUnits))
+		h.charter(sess, p, writtenBlock(r.str16(guildCharterMaxUnits), guildCharterMaxUnits))
 	case guildCmdChat:
 		text := r.str16(1023)
 		if r.err {
@@ -176,10 +176,11 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	if line = line.clean(chatLineMost); line.text == "" {
 		return
 	}
-	// Non-chat prompts still accept only the console alphabet.
+	// Prompts for a name still accept only the console alphabet. The Board of
+	// Memories may wait for a letter, and holds a name to its own letters itself.
 	answer := consoleLine(line.text, chatLineMost)
 	if h.portal.TakeName(sess, p, answer) || h.mercs.TakeTeamName(sess, p, answer) ||
-		h.memories.TakeLine(sess, p, answer) {
+		h.memories.TakeLine(sess, p, line.text) {
 		return
 	}
 	g := h.gameWorld.GuildOf(p)
@@ -424,7 +425,12 @@ func (h *GuildHandler) charter(sess *session.Session, p *entity.Player, text str
 		return
 	}
 	log.Printf("Guild: %s set %q's charter", p.Name, g.Name)
-	h.broadcast(g, nil, entity.BuildGuildInfo(g), entity.BuildGuildWord(entity.GuildWordCharter))
+	for _, m := range h.gameWorld.GuildMembers(g.ID) {
+		if s := h.gameWorld.FindSessionByEntityID(m.ServerID); s != nil {
+			queueReliable(s, protocol.OpcodeGuildInfo, entity.BuildGuildInfoFor(s, g))
+			queueReliable(s, protocol.OpcodeGuildInfo, entity.BuildGuildWord(entity.GuildWordCharter))
+		}
+	}
 }
 
 // failed answers a command's error with 0x0579 and reports whether there
@@ -483,7 +489,7 @@ func (h *GuildHandler) takeInvite(invitee entity.EntityID) (guildInvite, bool) {
 // sendFullGuild sends 0x0468/1 and a 0x0468/3 per member, as the reference server's
 // world entry does.
 func (h *GuildHandler) sendFullGuild(sess *session.Session, g *entity.Guild) {
-	queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildInfo(g))
+	queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildInfoFor(sess, g))
 	for _, r := range h.gameWorld.GuildRoster(g) {
 		queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildMember(r.GuildMember, r.Online))
 	}

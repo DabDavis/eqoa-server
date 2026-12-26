@@ -288,9 +288,7 @@ func (w *World) SpawnForQuestAfter(name string, p *Player, hostile bool, i, n in
 	if n > 1 {
 		ahead, facing = questSpawnArc(edge, i, n, facing)
 	}
-	// the facing CLIENT reads: the direction (sin h, cos h) (npcmove.go)
-	sx := x + ahead*float32(math.Sin(facing))
-	sz := z + ahead*float32(math.Cos(facing))
+	sx, sz := w.questSeenSpotLocked(world, x, y, z, ahead, edge, facing)
 	c := w.spawnCopyLocked(t, sx, y, sz, headingTo(x-sx, z-sz), world)
 	c.QuestSpawn = true
 	if hostile {
@@ -325,6 +323,27 @@ func questSpawnArc(edge float32, i, n int, facing float64) (float32, float64) {
 	ahead = max(ahead, step/(2*math.Sin(math.Pi/float64(2*(n-1)))))
 	turn := 2 * math.Asin(step/(2*ahead)) // the angle whose chord is step
 	return float32(ahead), facing + (float64(i)-float64(n-1)/2)*turn
+}
+
+// questSeenSpotLocked is where a quest's copy of a body of edge stands, meant
+// for ahead of the player at (x, y, z) along facing: there when the player sees
+// it (and the body's edge past it, so it does not stand half in a wall), else
+// the first seen of the same distance turned round the player, then of half of
+// it, else the player's own spot. A guard raised by talking to one who stands
+// by a wall stood behind the wall, out of sight of every attack (Slagbreath
+// petition 7310). Must be called with the lock held.
+func (w *World) questSeenSpotLocked(world uint8, x, y, z, ahead, edge float32, facing float64) (float32, float32) {
+	turns := [...]float64{0, math.Pi / 4, -math.Pi / 4, math.Pi / 2, -math.Pi / 2, 3 * math.Pi / 4, -3 * math.Pi / 4, math.Pi}
+	for _, d := range [...]float32{ahead, ahead / 2} {
+		for _, turn := range turns {
+			// the facing CLIENT reads: the direction (sin h, cos h) (npcmove.go)
+			sin, cos := float32(math.Sin(facing+turn)), float32(math.Cos(facing+turn))
+			if w.inSightLocked(world, x, y, z, x+(d+edge)*sin, y, z+(d+edge)*cos) {
+				return x + d*sin, z + d*cos
+			}
+		}
+	}
+	return x, z
 }
 
 // QuestSpawnPlace is where a quest step's spawn event puts its copies when it

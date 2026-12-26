@@ -41,14 +41,35 @@ func TestWeaponProcsReadFromTheirWords(t *testing.T) {
 	}
 }
 
+// Petition 7332: a damage proc shows its element's effect, not the fire
+// nuke's for every one; a heal or a calm keeps its own.
+func TestADamageProcShowsItsElement(t *testing.T) {
+	for desc, want := range map[string]uint32{
+		"Procs 40 cold damage.":         fxProcIce,
+		"Procs 40 frost damage.":        fxProcIce,
+		"Procs 40 fire damage.":         fxDamage,
+		"Procs 40 lightning damage.":    fxProcLightning,
+		"Procs 40 poison damage.":       fxProcPoison,
+		"Procs 40 disease damage.":      fxProcDisease,
+		"Procs 40 damage.":              fxProcArcane,
+		"Procs a 40 dmg slashing proc.": fxProcStrike,
+		"Procs 40 piercing damage.":     fxProcStrike,
+	} {
+		got, ok := WeaponProcOf(42, "Crafted Warhammer", desc)
+		if !ok || got.Kind != ProcHit || got.FX != want {
+			t.Errorf("%q: %v %+v, want the effect %#x", desc, ok, got, want)
+		}
+	}
+}
+
 // The epics and the described weapons with no figure go by their record's
 // name, in any case, before their words; each gets its visual and AR when it
 // says no element. The control: a name not listed with words of no proc.
 func TestWeaponProcsByName(t *testing.T) {
 	for name, want := range map[string]WeaponProc{
-		"Selo's Jeweled Rapier": {Kind: ProcHit, Damage: 140, Resist: StatAR, FX: fxDamage},
-		"SCIMITAR OF FURY":      {Kind: ProcHit, Damage: 100, Resist: StatAR, FX: fxDamage},
-		"Blacktongue":           {Kind: ProcDoT, Damage: 50, Resist: StatPR, FX: fxDamage},
+		"Selo's Jeweled Rapier": {Kind: ProcHit, Damage: 140, Resist: StatAR, FX: fxProcArcane},
+		"SCIMITAR OF FURY":      {Kind: ProcHit, Damage: 100, Resist: StatAR, FX: fxProcArcane},
+		"Blacktongue":           {Kind: ProcDoT, Damage: 50, Resist: StatPR, FX: fxProcPoisonDoT},
 		"Sunsilver Blade":       {Kind: ProcCalm, Resist: StatAR, FX: fxBuff},
 		"Bonesaw":               {Kind: ProcDebuff, DebuffStat: StatStr, DebuffBy: 30, Duration: procDebuffFor, Resist: StatAR, FX: fxDamage},
 	} {

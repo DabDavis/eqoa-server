@@ -310,6 +310,46 @@ const procDoTFor = 30 * time.Second
 // fxProcLifeTap is Life Tap's visual (spelleffect 880's fxdict, 0xAF72B893).
 const fxProcLifeTap uint32 = 0xAF72B893
 
+// A damage proc's look is its element's (petition 7332: every element showed
+// the fire nuke's, fxDamage): the disc's own effects by their names, a damage
+// over time taking its element's where the disc has one.
+const (
+	fxProcIce        uint32 = 0x5C0E59CE // DD_Ice2
+	fxProcLightning  uint32 = 0xB12F1DAB // DD_Lightning2
+	fxProcPoison     uint32 = 0x052EF90F // DD_Poison2
+	fxProcPoisonDoT  uint32 = 0x9DF0E3C4 // Dot_Poison2
+	fxProcDisease    uint32 = 0xADA0F021 // DD_Disease2
+	fxProcDiseaseDoT uint32 = 0xD8DC0AC0 // Dot_Disease2
+	fxProcArcane     uint32 = 0xF588B741 // DD_Arcane2
+	fxProcArcaneDoT  uint32 = 0x8E4AA1F6 // Dot_Arcane2
+	fxProcStrike     uint32 = 0x0A286E2E // Kick: a piercing or slashing proc
+)
+
+// procDamageFX is the look of a proc that hurts, by its element.
+func procDamageFX(element Stat, overTime bool) uint32 {
+	pick := func(hit, dot uint32) uint32 {
+		if overTime {
+			return dot
+		}
+		return hit
+	}
+	switch element {
+	case StatFR:
+		return fxDamage // DD_Fire2
+	case StatCR:
+		return fxProcIce
+	case StatLR:
+		return fxProcLightning
+	case StatPR:
+		return pick(fxProcPoison, fxProcPoisonDoT)
+	case StatDR:
+		return pick(fxProcDisease, fxProcDiseaseDoT)
+	case StatPierce, StatSlash:
+		return fxProcStrike
+	}
+	return pick(fxProcArcane, fxProcArcaneDoT)
+}
+
 // weaponProcsByName are the weapons whose proc no description here gives, by
 // their record's name in any case.
 var weaponProcsByName = map[string]WeaponProc{
@@ -639,6 +679,8 @@ func WeaponProcOf(patternID int, itemName, desc string) (WeaponProc, bool) {
 			wp.FX = fxProcLifeTap
 		case ProcCalm, ProcRestore, ProcForm, ProcRoot, ProcSnare:
 			wp.FX = fxBuff
+		case ProcHit, ProcDoT:
+			wp.FX = procDamageFX(wp.Resist, wp.Kind == ProcDoT)
 		default:
 			wp.FX = fxDamage
 		}

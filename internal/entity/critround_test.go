@@ -240,9 +240,8 @@ func TestTheOpeningLikeLive(t *testing.T) {
 }
 
 // 2. An aggro change during the opening crit's wind-up (1 s): the crit still lands on the first
-// player (1.4 s); the new target's round begins at once, not held by the opening's wind-up (1 s, its
-// first hit with it, the next round at 7 s); the first player took only the first round's first hit
-// (0 s). No second opening crit: the clock runs on (the next at 10 s).
+// player (1.4 s); the round goes on at the new target, its hits left at their times (1, 2 and 3 s) and
+// the next round on time (6 s); the first player took only the first round's first hit (0 s). No second opening crit: the clock runs on (the next at 10 s).
 func TestTheOpeningWithATargetChangeInTheWindUp(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
@@ -257,12 +256,12 @@ func TestTheOpeningWithATargetChangeInTheWindUp(t *testing.T) {
 	if fmt.Sprint(lp.critHits) != ds(1400) || fmt.Sprint(lp.hits) != ds(0) {
 		t.Errorf("the first player: the crit at %v, normal hits %v; want the crit at 1.4 s and a hit at 0 s", lp.critHits, lp.hits)
 	}
-	if len(lq.critHits) != 0 || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000, 4000, 7000) {
+	if len(lq.critHits) != 0 || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000, 6000, 7000) {
 		t.Errorf("the new target: crits %v, hits %v; want none and hits from 1 s", lq.critHits, lq.hits)
 	}
 	// the swings it sees: the first round's at the first player (0 s), then its own
-	if fmt.Sprint(lq.swings) != ds(0, 1000, 7000) {
-		t.Errorf("the new target's swings at %v, want 0, 1 and 7 s", lq.swings)
+	if fmt.Sprint(lq.swings) != ds(0, 6000) {
+		t.Errorf("the new target's swings at %v, want 0 and 6 s", lq.swings)
 	}
 	if fmt.Sprint(lq.crits) != ds(0) {
 		t.Errorf("crits seen by the new target at %v, want only the opening's at the first player (0 s)", lq.crits)
@@ -270,9 +269,9 @@ func TestTheOpeningWithATargetChangeInTheWindUp(t *testing.T) {
 }
 
 // 3. An aggro change after the opening crit lands and the first round's hits, before the second round
-// (3.5 s): the new target's round begins at once; the first player took the first round whole and
-// takes no more normal hits; the new target gets no opening crit (the clock runs on: the next at
-// 10 s, in the round from 9.5 s, whose second hit, 10.5 s, lands on time inside its wind-up).
+// (3.5 s): the new target's round begins when the next was due (6 s), the round's rest kept; the first
+// player took the first round whole and takes no more normal hits; the new target gets no opening
+// crit (the clock runs on: the next at 10 s).
 func TestTheOpeningWithATargetChangeBeforeTheSecondRound(t *testing.T) {
 	r := newCritRig(t)
 	p, _ := r.player("Hero", 2001.5, 100)
@@ -288,8 +287,8 @@ func TestTheOpeningWithATargetChangeBeforeTheSecondRound(t *testing.T) {
 		t.Errorf("the first player: normal hits %v, the crit %v", lp.hits, lp.critHits)
 	}
 	// the swings it sees: the first round's at the first player (0 s), then its own
-	if fmt.Sprint(lq.swings) != ds(0, 3500, 9500) || fmt.Sprint(lq.hits) != ds(3500, 4500, 5500, 6500, 9500, 10500) {
-		t.Errorf("the new target: swings %v, hits %v; want rounds from 3.5 s and 9.5 s, hits from 3.5 s", lq.swings, lq.hits)
+	if fmt.Sprint(lq.swings) != ds(0, 6000) || fmt.Sprint(lq.hits) != ds(6000, 7000, 8000, 9000) {
+		t.Errorf("the new target: swings %v, hits %v; want the round and its hits from 6 s", lq.swings, lq.hits)
 	}
 	var after []time.Duration // its crits seen since it turned (the opening's at the first player was seen too)
 	for _, d := range lq.crits {
@@ -764,7 +763,7 @@ func TestACritWaitsForReach(t *testing.T) {
 // 10. The same rules against a player's pet: the opening crit on it with its first round begun on
 // the same turn, the round's hits through the wind-up and the crit landing among them (1.4 s); a
 // later crit (10 s, landing 11.4 s) and the rounds on time; and a target change in the opening's
-// wind-up to the pet's owner, whose round begins at once.
+// wind-up to the pet's owner, who takes the round's hits left.
 func TestCritRulesOnAPet(t *testing.T) {
 	r := newCritRig(t)
 	owner, sess := r.player("Owner", 2001.5, 101)
@@ -826,12 +825,12 @@ func TestCritRulesOnAPet(t *testing.T) {
 	if fmt.Sprint(petHit) != ds(0, 1400) {
 		t.Errorf("the pet hit at %v, want the first round's first hit (0 s) and the crit (1.4 s)", petHit)
 	}
-	if fmt.Sprint(l.hits) != ds(1000, 2000, 3000, 4000) || len(l.critHits) != 0 {
+	if fmt.Sprint(l.hits) != ds(1000, 2000, 3000) || len(l.critHits) != 0 {
 		t.Errorf("the owner's hits at %v, the crit's %v; want hits from 1 s and no crit", l.hits, l.critHits)
 	}
-	// the swings the owner sees: the first round's at the pet (0 s), then his own from 1 s
-	if fmt.Sprint(l.swings) != ds(0, 1000) {
-		t.Errorf("round swings at %v, want 0 and 1 s", l.swings)
+	// the swings the owner sees: the first round's at the pet (0 s) alone, the next not due until 6 s
+	if fmt.Sprint(l.swings) != ds(0) {
+		t.Errorf("round swings at %v, want 0 s alone", l.swings)
 	}
 }
 
@@ -853,11 +852,11 @@ func TestEveryEngagementOpensWithTheCrit(t *testing.T) {
 	if got, want := fmt.Sprint(l.crits), ds(0, 4100); got != want {
 		t.Errorf("crits at %s, want %s (the second fight's opening at 4.1 s)", got, want)
 	}
-	// the target changes at 7 s, after the crit landed (5.5 s): the new round at once, no crit
+	// the target changes at 7 s, after the crit landed (5.5 s): the round on time (10.1 s), no crit
 	r.fight(r.brute, q.ServerID)
 	r.run(7*time.Second, 12*time.Second, map[*Player]*fightLog{q: lq}, nil)
-	if len(lq.crits) != 0 || fmt.Sprint(lq.swings) != ds(7000) {
-		t.Errorf("after the target change: crits %v, swings %v; want none and the round at 7 s", lq.crits, lq.swings)
+	if len(lq.crits) != 0 || fmt.Sprint(lq.swings) != ds(10100) {
+		t.Errorf("after the target change: crits %v, swings %v; want none and the round at 10.1 s", lq.crits, lq.swings)
 	}
 	// its clock ran on: ready at 14.1 s (10 s after 4.1 s)
 	r.run(12*time.Second, 20*time.Second, map[*Player]*fightLog{q: lq}, nil)

@@ -116,8 +116,8 @@ func TestASlowBodysCritHoldsItsNextRound(t *testing.T) {
 }
 
 // What was decided as the animation began stays so: the hit lands on a player who stepped out of
-// reach during it (1.4 s), and not on the one the creature turned to (1 s); the opening crit's
-// wind-up holds no round, so the round at the other begins at once.
+// reach during it (1.4 s), and not on the one the creature turned to (1 s), who takes the
+// round's hits left.
 func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 	r := newCritRig(t)
 	p, sess := r.player("Hero", 2001.5, 100)
@@ -139,9 +139,9 @@ func TestACritUnderWayLandsOnItsTarget(t *testing.T) {
 	if len(lq.critHits) != 0 {
 		t.Errorf("the hit on the other at %v", lq.critHits)
 	}
-	// the swings the other sees: the first round's at its target (0 s), then its own from 1 s
-	if fmt.Sprint(lq.swings) != ds(0, 1000) || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000) {
-		t.Errorf("the other: swings %v, hits %v; want its round from 1 s, its hits from 1 s", lq.swings, lq.hits)
+	// the swings the other sees: the first round's at its target (0 s) alone
+	if fmt.Sprint(lq.swings) != ds(0) || fmt.Sprint(lq.hits) != ds(1000, 2000, 3000) {
+		t.Errorf("the other: swings %v, hits %v; want the round under way (0 s), its hits from 1 s", lq.swings, lq.hits)
 	}
 }
 

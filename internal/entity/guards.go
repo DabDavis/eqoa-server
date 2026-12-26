@@ -292,10 +292,7 @@ func (w *World) npcFightNPCLocked(npc, foe *NPC, now time.Time) {
 		w.giveUpLocked(npc)
 		return
 	}
-	if npc.RoundTarget != foe.ServerID {
-		npc.endRound()
-		npc.RoundTarget = foe.ServerID
-	}
+	w.turnRoundLocked(npc, foe.ServerID) // its round goes on at a new enemy (rounds.go)
 	byTemplate := npc.tmpl != nil && scriptedFoes(npc, foe)
 	if !in {
 		npc.loseDueHits(now) // closing in: no hit lands from out of reach
@@ -315,10 +312,10 @@ func (w *World) npcFightNPCLocked(npc, foe *NPC, now time.Time) {
 	length, delay, fx, hits := npcRound(npc)
 	if npc.RoundStart.IsZero() || !now.Before(npc.RoundStart.Add(length)) {
 		next := npc.RoundStart.Add(length)
-		if npc.RoundStart.IsZero() || now.Sub(next) >= length {
+		if npc.RoundStart.IsZero() || npc.roundTurned || now.Sub(next) >= length {
 			next = now
 		}
-		npc.RoundStart, npc.RoundHits = next, 0
+		npc.RoundStart, npc.RoundHits, npc.roundTurned = next, 0, false
 		w.npcSwingLocked(npc, foe.ServerID, uint32(delay/time.Millisecond), fx, now) // none while it casts
 	}
 	for npc.RoundHits < len(hits) && !now.Before(npc.RoundStart.Add(hits[npc.RoundHits])) {

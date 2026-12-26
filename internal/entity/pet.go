@@ -1792,10 +1792,7 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 	// closes in and then stands, its channel's run ended with its steps (the
 	// rubberbanding of F3 20261031-061313, a run kept while it stood, cannot
 	// come back: chaseLocked stops it when it stands)
-	if npc.RoundTarget != pet.ServerID {
-		npc.endRound()
-		npc.RoundTarget = pet.ServerID
-	}
+	w.turnRoundLocked(npc, pet.ServerID) // its round goes on at a new enemy (rounds.go)
 	if npc.tmpl != nil {
 		w.templateTurnLocked(npc, pet.ServerID, now) // its casts at the pet; its rounds go on beside one (classtemplate.go)
 	}

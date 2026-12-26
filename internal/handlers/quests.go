@@ -369,6 +369,9 @@ type questChar struct {
 	// windowNotYet is the quests a shop NPC's window has said "not yet" for
 	// this session (quests_notyet.go), as windowOffered
 	windowNotYet map[int]bool
+	// windowShort is the give and show steps a shop NPC's window has said
+	// this session it is short of tunar for, by quest and step
+	windowShort map[[2]int]bool
 	// laterSaid is when a kill of a later step's creature of each quest was
 	// last said to count later (laterStepKillLocked): once a laterSayGap
 	laterSaid map[int]time.Time

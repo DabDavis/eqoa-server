@@ -1570,6 +1570,39 @@ func (q *QuestEngine) AtWindow(sess *session.Session, p *entity.Player, npc *ent
 		q.sayNotYetLocked(sess, p, c, npc, qu)
 		return true
 	}
+	return q.windowShortLocked(sess, p, c, look, npc)
+}
+
+// windowShortLocked says, once a session a step, the reminder of a give or show
+// step at npc's window that is short of tunar and nothing else, in place of the
+// window: an NPC whose window sells nothing said nothing at all (a warrior short
+// of Thuldreksh's 600 tunar, petition 7223). The next request opens the window;
+// a step short of items opens it as ever.
+func (q *QuestEngine) windowShortLocked(sess *session.Session, p *entity.Player, c *questChar, look *factionLook, npc *entity.NPC) bool {
+	for _, cq := range c.active() {
+		qu := q.cat.byID[cq.QuestID]
+		if qu == nil {
+			continue
+		}
+		for _, st := range openSteps(qu, cq) {
+			key := [2]int{qu.ID, st.Step}
+			if st.Kind != database.StepGive && st.Kind != database.StepShow || st.Tunar <= 0 || p.Tunar >= st.Tunar ||
+				!stepNPC(st, npc.Name, npc.ServerID) || c.windowShort[key] || giverWontDeal(look, qu, st) != "" {
+				continue
+			}
+			if len(q.planHandInLocked(p, st).lackIDs) > 0 {
+				continue // short of items too
+			}
+			if c.windowShort == nil {
+				c.windowShort = make(map[[2]int]bool)
+			}
+			c.windowShort[key] = true
+			c.box = nil
+			q.atNPCLocked(sess, p, c, qu, cq, st, false, -1)
+			log.Printf("Quests: %s's window said %q step %d is short of tunar", npc.Name, qu.Name, st.Step)
+			return true
+		}
+	}
 	return false
 }
 
@@ -1578,6 +1611,11 @@ func (q *QuestEngine) AtWindow(sess *session.Session, p *entity.Player, npc *ent
 func (c *questChar) forgetOffer(questID int) {
 	delete(c.windowOffered, questID)
 	delete(c.windowNotYet, questID)
+	for key := range c.windowShort {
+		if key[0] == questID {
+			delete(c.windowShort, key)
+		}
+	}
 }
 
 // LoggedIn starts a character's session: what the shops' windows offered
@@ -1591,6 +1629,7 @@ func (q *QuestEngine) LoggedIn(serverID uint32) {
 	defer q.mu.Unlock()
 	if c := q.chars[serverID]; c != nil {
 		// the pointers it deleted stay deleted (Heirloom petition 3467)
+		c.windowShort = nil
 		c.windowOffered, c.windowNotYet, c.declined = nil, nil, nil
 		c.atPlace, c.placeBox, c.placeQuest = nil, 0, 0 // a login at a quest's place is a coming in (questplaceoffer.go)
 		c.nearAt = nil                                  // so is one at a step's near place (questnear.go)

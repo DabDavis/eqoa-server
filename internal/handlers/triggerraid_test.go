@@ -759,3 +759,34 @@ func TestTriggerLastWaitHoldsItsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A give step short of its tunar at a shop's window says its reminder once a
+// session, in place of the window, which opens after (petition 7223: Thuldreksh
+// sells nothing, and a warrior short of the 600 tunar saw an empty shop). With
+// the tunar the window does the step.
+func TestAShortGiveStepAtAWindowSaysSoOnce(t *testing.T) {
+	f := newQuestFixture(t)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (73, 'Sauce', 1, 'Nungzsh')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, tunar, journal, reminder, says)
+		VALUES (73, 1, 'give', 'Wibble', 600, 'Buy the sauce.', 'Wibble: Sauce cost six hundred tunar.', 'Wibble: Here.')`)
+	f.qe.Reload()
+	f.exec(`INSERT INTO charquests (serverid, questid, step) VALUES (?, 73, 1)`, f.sid)
+	f.qe.ReloadCharacter(f.sid)
+	f.msgs()
+	shop := &entity.NPC{Name: "Wibble", ServerID: 901, NPCType: 0x81}
+	f.tw.p.Tunar = 512
+	if !f.qe.AtWindow(f.tw.s, f.tw.p, shop) {
+		t.Fatal("short of the tunar, the window opened without a word")
+	}
+	f.want(f.msgs(), "box:Wibble: Sauce cost six hundred tunar.")
+	if f.qe.AtWindow(f.tw.s, f.tw.p, shop) {
+		t.Fatalf("the next request did not open the window: %v", f.msgs())
+	}
+	f.tw.p.Tunar = 700
+	if !f.qe.AtWindow(f.tw.s, f.tw.p, shop) {
+		t.Fatal("with the tunar, the window did not do the step")
+	}
+	if _, done := f.progress(73); done != 1 || f.tw.p.Tunar != 100 {
+		t.Fatalf("done %d tunar %d, want done 1 tunar 100", done, f.tw.p.Tunar)
+	}
+}

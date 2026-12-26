@@ -914,6 +914,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		}
 		// #makeguild's audit lines (guildgm.go)
 		chatHandler.SetGuildGM(guildHandler, charStore.DB())
+		guildHandler.SetFinder(charStore.DB()) // /guilds, /apply ... (guildfinder.go)
 
 		// /testinvis's safe mode (safemode.go)
 		chatHandler.SetSafeModeStore(charStore.DB())

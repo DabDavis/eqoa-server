@@ -1844,6 +1844,30 @@ const (
 // cost. Silent 0x0060 updates end with a u8 1, as do all but the first in a repair.
 const OpcodeRepairAll GameOpcode = 0x7ED3
 
+// The guild list's window (handlers/guildfinder.go). Not retail. A PS2 and an
+// older vanilla ignore the offer and never answer it: /guilds lists in chat.
+const (
+	// OpcodeGuildFinder is the window's offer, a u32 1, sent at the world entry.
+	// A client that has the window answers with a u32, nonzero.
+	OpcodeGuildFinder GameOpcode = 0x7E7C
+	// OpcodeGuildFinderData, server to client, is a part of the list: a u8 version
+	// (1), a u8 of flags (1 its first part, which empties the one kept; 2 its last;
+	// 4 the window is to open), with the first a u8 of the player's standing (1 in
+	// a guild, 2 an officer of it), its guild's name and message and a u8 (1 it
+	// takes no applications), then a zigzag count and the rows, each a u8 of its
+	// kind: 0 a guild (a u32 id, name, zigzag members and online, the master's
+	// name, the message, a u8, 1 the player has applied) or 1, to an officer, an
+	// applicant (a u32 character, name, zigzag level, the class's and the race's
+	// names, a u8 (1 on), when it applied). Strings are a u32 count and the
+	// bytes.
+	//
+	// Client to server: a u8, 1 the list, 2 apply and 3 take back (a u32 guild),
+	// 4 accept and 5 decline (a u32 character), 6 the guild's message (a wide
+	// string, "" clears it), 7 take applications (a u8, 1 yes). Each but 1 is
+	// answered in chat and with the list again.
+	OpcodeGuildFinderData GameOpcode = 0x7E7D
+)
+
 // The Board of Memories' window (handlers/memoryboard.go). Not retail. A PS2 and an
 // older vanilla ignore the offer and never answer it: the board lists in its boxes.
 const (
@@ -2319,6 +2343,10 @@ func (op GameOpcode) String() string {
 		return "FactionTrackData"
 	case OpcodeMailStatus:
 		return "MailStatus"
+	case OpcodeGuildFinder:
+		return "GuildFinder"
+	case OpcodeGuildFinderData:
+		return "GuildFinderData"
 	case OpcodeMemoryBoard:
 		return "MemoryBoard"
 	case OpcodeMemoryBoardData:

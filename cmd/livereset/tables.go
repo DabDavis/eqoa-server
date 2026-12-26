@@ -35,8 +35,8 @@ var cleared = []string{
 	"potioncooldowns", "rehabtemplates", "seasongifts", "seasonplay", "icetomb_relic", "itemowner",
 	// item copies' own state (every copy goes with the inventories)
 	"norentclock", "instanceaura",
-	// pets' names and dyes, guilds, mail, shops' purchases
-	"petdyes", "petnames", "guilds", "guild_members", "mail_grams", "mail_attachments",
+	// pets' names and dyes, guilds (and their list's entries and applications), mail, shops' purchases
+	"petdyes", "petnames", "guilds", "guild_members", "guild_recruit", "guild_applications", "mail_grams", "mail_attachments",
 	"heroes_purchases", "tokenshop_purchases",
 	// what each character landed on the snowball boss (database/snowboss.go)
 	"snowbosshits",

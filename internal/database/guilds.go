@@ -93,6 +93,12 @@ func (db *SQLiteDB) SaveGuild(g GuildRow) error {
 		(SELECT guild_id FROM guilds WHERE name = ? COLLATE NOCASE AND guild_id != ?)`, g.Name, g.ID); err != nil {
 		return err
 	}
+	for _, table := range []string{"guild_recruit", "guild_applications"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE guild_id IN
+			(SELECT guild_id FROM guilds WHERE name = ? COLLATE NOCASE AND guild_id != ?)`, g.Name, g.ID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM guilds WHERE name = ? COLLATE NOCASE AND guild_id != ?`, g.Name, g.ID); err != nil {
 		return err
 	}
@@ -121,11 +127,10 @@ func (db *SQLiteDB) DeleteGuild(id uint32) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM guild_members WHERE guild_id = ?`, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM guilds WHERE guild_id = ?`, id); err != nil {
-		return err
+	for _, table := range []string{"guild_members", "guild_recruit", "guild_applications", "guilds"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE guild_id = ?`, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

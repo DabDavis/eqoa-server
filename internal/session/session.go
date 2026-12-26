@@ -153,6 +153,9 @@ type Session struct {
 	// (OpcodeMemoryBoard, handlers/memoryboard.go): it shows the board's window,
 	// and its form to register in.
 	memoryBoard, memoryForm bool
+	// guildWindow is the client's answer to the guild list's offer
+	// (OpcodeGuildFinder, handlers/guildfinder.go): it shows the list in a window.
+	guildWindow bool
 	// loreBooks is the client's answer to the lore books' offer
 	// (OpcodeLoreBooks, handlers/librarian.go): it shows a book in its own window.
 	loreBooks bool
@@ -455,6 +458,21 @@ func (s *Session) SetMemoryBoard(window, form bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.memoryBoard, s.memoryForm = window, form
+}
+
+// SetGuildWindow records the client's answer to the guild list's offer.
+func (s *Session) SetGuildWindow(window bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.guildWindow = window
+}
+
+// GuildWindow is whether the client said it shows the guild list's window. A
+// client that never answered (a PS2, an older vanilla) did not.
+func (s *Session) GuildWindow() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.guildWindow
 }
 
 // SetLoreBooks records the client's answer to the lore books' offer.

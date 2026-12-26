@@ -578,6 +578,20 @@ func (db *SQLiteDB) initSchema() error {
 		FOREIGN KEY (player_id) REFERENCES characters(serverid) ON DELETE CASCADE
 	);
 
+	-- guild_recruit and guild_applications: the guild list players apply
+	-- from (guildfinder.go)
+	CREATE TABLE IF NOT EXISTS guild_recruit (
+		guild_id INTEGER PRIMARY KEY,
+		message  TEXT NOT NULL DEFAULT '',
+		closed   INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS guild_applications (
+		guild_id   INTEGER NOT NULL,
+		player_id  INTEGER NOT NULL,
+		applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (guild_id, player_id)
+	);
+
 	-- factions: every faction and the standing a character starts with;
 	-- charfactions: a character's own standings; factionhits: what killing an
 	-- NPC of a name does to the killer's (factions.go, entity/faction.go)

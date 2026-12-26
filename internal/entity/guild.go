@@ -549,6 +549,9 @@ func (w *World) guildAnnounceSystem() {
 		for _, r := range w.rosterLocked(g) {
 			queueGuild(sess, BuildGuildMember(r.GuildMember, r.Online))
 		}
+		if line := w.applicantsLine(g, p); line != "" {
+			w.sendChatToSession(sess, line)
+		}
 		// The others see it come online.
 		if m := g.Members[GuildMemberID(p)]; m != nil {
 			on := BuildGuildMember(*m, true)

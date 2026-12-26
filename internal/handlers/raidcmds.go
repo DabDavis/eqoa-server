@@ -443,6 +443,8 @@ var playerHelpLines = []string{
 	"  /boon - the XP Boon on you and its time left; /boon off ends it",
 	"  /mastery <name or id> [rank] - buys a mastery's ranks up to that rank (or as far as your points go) after one Yes",
 	"  /surname <name> - a surname after your name, from level 20 (/surname clear takes it off; a change waits a week)",
+	"  /guilds - the guilds taking applications; /apply <guild>, /unapply <guild>, /applications",
+	"  /gaccept <name>, /gdecline <name> - officers answer; /guildad <text|off|on> - your guild's line there",
 }
 
 // playerHelp is /help: playerHelpLines, and to a GM where its own commands are.

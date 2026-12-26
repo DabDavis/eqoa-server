@@ -85,6 +85,8 @@ type World struct {
 	rezOffer    RezOfferFunc                      // OnRezOffer (resurrect.go)
 	rezBox      uint32                            // the last self rez's question's number (resurrect.go)
 	announced   map[*Player]bool                  // guildAnnounceSystem: told its guild at login
+	// guildfinder.go: the applications waiting on each guild
+	guildApplicants map[uint32]int
 	// OnEntityEnter is called when a new entity enters a player's visibility range.
 	// Set by the handler layer to send FullEntityCreate (0x00B3) reliable opcodes.
 	OnEntityEnter EntityEnterCallback

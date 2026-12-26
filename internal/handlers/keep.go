@@ -484,6 +484,9 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	if !sess.LoreBooks() {
 		SendLoreBooksOffer(sess) // its answer lost with a session kept before it (librarian.go)
 	}
+	if !sess.GuildWindow() {
+		SendGuildFinderOffer(sess) // a server from before the list kept no answer
+	}
 	resumeMailOffer(sess)
 	// what its box holds now: a data step in the hold may have added to it,
 	// and a server from before the icon never said (mailstatus.go)

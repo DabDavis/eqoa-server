@@ -50,18 +50,19 @@ const (
 
 // 0x0579 reasons.
 const (
-	guildFailGrouped     byte = 1  // create: 565
-	guildFailName        byte = 2  // create: 566
-	guildFailNotAllowed  byte = 5  // 546
-	guildFailNotInGuild  byte = 8  // 570
-	guildFailLowestRank  byte = 12 // 745
-	guildInviteDeclined  byte = 1  // 0x057A/3: 558
-	guildInviteBusy      byte = 2  // 559
-	guildInviteCannot    byte = 3  // 560
-	guildInviteInAGuild  byte = 4  // 576
-	guildOfficerRank          = 1  // the lowest rank that may invite [P]
-	guildCharterMaxUnits      = 255
-	guildNameMaxUnits         = 63
+	guildFailGrouped    byte = 1  // create: 565
+	guildFailName       byte = 2  // create: 566
+	guildFailNotAllowed byte = 5  // 546
+	guildFailNotInGuild byte = 8  // 570
+	guildFailLowestRank byte = 12 // 745
+	guildInviteDeclined byte = 1  // 0x057A/3: 558
+	guildInviteBusy     byte = 2  // 559
+	guildInviteCannot   byte = 3  // 560
+	guildInviteInAGuild byte = 4  // 576
+
+	guildOfficerRank     = entity.GuildOfficerRank // the lowest rank that may invite [P]
+	guildCharterMaxUnits = 255
+	guildNameMaxUnits    = 63
 )
 
 // GuildHandler handles the guild commands.
@@ -75,6 +76,8 @@ type GuildHandler struct {
 	// chatGate is a guild line's check (a GM's Silence and Snoop,
 	// gmchannel.go): false keeps it from the guild.
 	chatGate func(sess *session.Session, p *entity.Player, kind, text string) bool
+
+	finder guildFinderStore // the guild list's messages and applications (guildfinder.go)
 
 	portal   *Portal      // the name typed for a Summoning Portal (summonportal.go)
 	mercs    *Mercs       // and for a saved team of mercenaries (mercteam.go)
@@ -107,6 +110,8 @@ func (h *GuildHandler) SetGameWorld(gw *entity.World) {
 // RegisterHandlers registers 0x0578.
 func (h *GuildHandler) RegisterHandlers(r *Registry) {
 	r.Register(opGuildCommand, h.HandleGuildCommand)
+	r.Register(protocol.OpcodeGuildFinder, h.HandleFinderAnswer)
+	r.Register(protocol.OpcodeGuildFinderData, h.HandleFinderAsk)
 }
 
 // HandleGuildCommand is 0x0578.
@@ -379,11 +384,12 @@ func (h *GuildHandler) join(sess *session.Session, p *entity.Player, inviterID u
 		return
 	}
 	log.Printf("Guild: %s joined %q", p.Name, g.Name)
-	h.sendFullGuild(sess, g)
-	queueReliable(sess, protocol.OpcodeGuildInfo, entity.BuildGuildWord(entity.GuildWordJoined))
-	h.gameWorld.MarkGuildAnnounced(p)
-	if rec, ok := h.gameWorld.GuildMemberRecord(g, entity.GuildMemberID(p)); ok {
-		h.broadcast(g, p, entity.BuildGuildMember(rec, true), entity.BuildGuildAdded(inviter.Name, p.Name))
+	h.welcome(sess, p, g, inviter.Name)
+	if h.finder != nil { // its applications are answered
+		if err := h.finder.RemoveCharacterApplications(entity.GuildMemberID(p)); err != nil {
+			log.Printf("Guild: %v", err)
+		}
+		h.applicantsChanged()
 	}
 	h.sendRaw(inviter, protocol.OpcodeGuildInviteStuff, buildGuildInviteAccepted(p.Name))
 }

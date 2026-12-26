@@ -295,6 +295,14 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
+	// the guild list and applications, /guilds, /apply ... (guildfinder.go), everyone's;
+	// a PS2 keeps an unknown /command to itself, so its player types "#guilds", which
+	// goes out as chat, or "/t guilds" (below)
+	if word, rest, _ := strings.Cut(message, " "); h.guildGM != nil && len(word) > 1 && (word[0] == '/' || word[0] == '#') && guildCommandWords[strings.ToLower(word[1:])] {
+		h.guildGM.FinderCommand(sess, player, strings.ToLower(word[1:]), rest)
+		return
+	}
+
 	// the raid's commands, /raid and /raidaoe (a group's raid flag, entity/raidflag.go)
 	// among them, and /help, /invite, /target and /tar, everyone's (raidcmds.go; a PS2's
 	// "/t <word>" spellings are below)
@@ -636,6 +644,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// text is no tell; /t invite, /t target, /t need ... when they are commands
 		// (raidcmds.go)
 		if h.raidTell(sess, player, name, body) {
+			return
+		}
+		// and the guild list: "/t guilds", "/t apply <guild>" ... (guildfinder.go)
+		if w := strings.ToLower(strings.TrimSpace(name)); guildCommandWords[w] && h.guildGM != nil && findPlayerByName(h.gameWorld, w) == nil {
+			h.guildGM.FinderCommand(sess, player, w, body)
 			return
 		}
 		// the PvP flag the same way (pvp.go), and "/t pvp off" or "/t pvp on" for one way

@@ -383,7 +383,7 @@ func (s *AccountServer) handleAPIChangePassword(w http.ResponseWriter, r *http.R
 // password page opens.
 func (s *AccountServer) passwordSet(w http.ResponseWriter, accountID int, message string) {
 	out := map[string]any{"ok": true, "message": message}
-	if s.playerTerms != nil && s.playerTerms.authority {
+	if s.playerTerms != nil && s.playerTerms.authority && s.playerTerms.required {
 		accepted, err := s.db.HasPlayerTerms(accountID, PlayerTermsVersion)
 		if err != nil {
 			log.Printf("Player Terms: checking acceptance after a password change: %v", err)

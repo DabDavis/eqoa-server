@@ -264,8 +264,8 @@ func runLogin(cfg *config.Config, configPath string) {
 	var accountServer *tcp.AccountServer
 	if cfg.Server.AccountPort != 0 {
 		accountServer = tcp.NewAccountServer(db, cfg.Server.AccountPort, cfg.Auth.BCryptCost)
-		if cfg.Auth.RequirePlayerTerms {
-			if err := accountServer.EnablePlayerTerms(true, cfg.Auth.PlayerTermsContact); err != nil {
+		if cfg.Auth.ServePlayerTerms() {
+			if err := accountServer.EnablePlayerTerms(true, cfg.Auth.RequirePlayerTerms, cfg.Auth.PlayerTermsContact); err != nil {
 				log.Fatalf("Player Terms: %v", err)
 			}
 		}

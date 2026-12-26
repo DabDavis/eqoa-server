@@ -871,6 +871,8 @@ auth:
   # The operators' email address, printed in the Player Terms and the Privacy
   # Notice for notices, questions and privacy requests. Required (and checked
   # at startup) when require_player_terms is true and the account pages run.
+  # Set while require_player_terms is false, it publishes /terms and /privacy
+  # and records acceptances, and refuses nobody the game: the step before.
   player_terms_contact: ""
 
   # How long a completed login stays usable for the UDP handshake. It needs to

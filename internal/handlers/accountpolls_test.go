@@ -80,7 +80,7 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 		}
 		return boxID(got)
 	}
-	const invite = "|Do it now|Later (next login)"
+	const invite = "|Ask me later|Do it now"
 	enter(s)
 	expect(s, "")
 	publish("one")
@@ -102,24 +102,24 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	pick(alt, box, 2) // another session cannot answer a box even for this account
 	expect(alt, "")
 	pick(s, box, 255)
-	pick(s, box, 1)
+	pick(s, box, 0)
 	expect(s, "chat:You can continue this poll next login.")
 	tick() // the real pick cancelled the client's automatic retry
 	expect(s, "")
 	enter(alt)
-	pick(alt, expect(alt, invite), 0)
-	first := expect(alt, "1/2. First?|A|B|Finish later")
+	pick(alt, expect(alt, invite), 1)
+	first := expect(alt, "1/2. First?|Ask me later|A|B")
 	pick(alt, first, 9)
 	expect(alt, "")
-	pick(alt, first, 1)
-	second := expect(alt, "2/2. Next?|A|B|C|D|E|Finish later")
+	pick(alt, first, 2)
+	second := expect(alt, "2/2. Next?|Ask me later|A|B|C|D|E")
 	pick(alt, first, 0)
 	expect(alt, "")
-	pick(alt, second, 5)
+	pick(alt, second, 0)
 	expect(alt, "continue this poll")
 	enter(s)
-	pick(s, expect(s, invite), 0)
-	pick(s, expect(s, "2/2. Next?"), 4)
+	pick(s, expect(s, invite), 1)
+	pick(s, expect(s, "2/2. Next?"), 5)
 	expect(s, "chat:Thank you! Your answers have been recorded.")
 	enter(alt)
 	expect(alt, "")
@@ -127,7 +127,7 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	box = expect(other, invite)
 	pick(other, box, 2) // removed skip option
 	expect(other, "")
-	pick(other, box, 1)
+	pick(other, box, 0)
 	expect(other, "continue this poll")
 	enter(other)
 	expect(other, invite)
@@ -141,12 +141,12 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	enter(other)
-	const pair = "|Sample (1/2)|Follow-up (1/1)|Later (next login)"
-	pick(other, expect(other, pair), 2)
+	const pair = "|Ask me later|Sample (1/2)|Follow-up (1/1)"
+	pick(other, expect(other, pair), 0)
 	expect(other, "choose a poll next login")
 	enter(alt)
-	pick(alt, expect(alt, "Follow-up (1/1)"), 0)
-	pick(alt, expect(alt, "1/1. Another?|X|Y|Z|Finish later"), 2)
+	pick(alt, expect(alt, "Follow-up (1/1)"), 1)
+	pick(alt, expect(alt, "1/1. Another?|Ask me later|X|Y|Z"), 3)
 	expect(alt, "Thank you!")
 	enter(s)
 	expect(s, "")
@@ -156,16 +156,16 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	enter(other)
-	pick(other, expect(other, "|Sample (1/2)|Follow-up (1/1)|Last (1/1)|Later (next login)"), 2)
-	pick(other, expect(other, "Last question?|Yes|No|Finish later"), 1)
+	pick(other, expect(other, "|Ask me later|Sample (1/2)|Follow-up (1/1)|Last (1/1)"), 3)
+	pick(other, expect(other, "Last question?|Ask me later|Yes|No"), 2)
 	expect(other, "Thank you!")
 	enter(other)
-	pick(other, expect(other, pair), 0)
-	pick(other, expect(other, "1/2. First?"), 0)
-	pick(other, expect(other, "2/2. Next?"), 5)
+	pick(other, expect(other, pair), 1)
+	pick(other, expect(other, "1/2. First?"), 1)
+	pick(other, expect(other, "2/2. Next?"), 0)
 	expect(other, "continue this poll")
 	enter(other)
-	expect(other, "|Sample (2/2)|Follow-up (1/1)|Later (next login)")
+	expect(other, "|Ask me later|Sample (2/2)|Follow-up (1/1)")
 	enter(s)
 	expect(s, "Account poll - Last (1/1)")
 
@@ -182,8 +182,8 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 		prev = title
 	}
 	enter(other)
-	const firstPage = "|Sample (2/2)|Follow-up (1/1)|Part4 (1/1)|Part5 (1/1)|Later (next login)|More polls"
-	const lastPage = "|Part6 (1/1)|Part7 (1/1)|Later (next login)|More polls"
+	const firstPage = "|Ask me later|Sample (2/2)|Follow-up (1/1)|Part4 (1/1)|Part5 (1/1)|More polls"
+	const lastPage = "|Ask me later|Part6 (1/1)|Part7 (1/1)|More polls"
 	box = expect(other, firstPage)
 	pick(other, box, 5)
 	last := expect(other, lastPage)
@@ -191,8 +191,8 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	expect(other, "")
 	pick(other, last, 3)
 	pick(other, expect(other, firstPage), 5)
-	pick(other, expect(other, lastPage), 1)
-	pick(other, expect(other, "1/1. Part7?"), 1)
+	pick(other, expect(other, lastPage), 2)
+	pick(other, expect(other, "1/1. Part7?"), 2)
 	expect(other, "Thank you!")
 	if err := store.End("one"); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	if err := store.End("two"); err != nil {
 		t.Fatal(err)
 	}
-	pick(other, old, 0)
+	pick(other, old, 1)
 	expect(other, "This poll has closed")
 	// A fresh poll is available without restarting. The sixth choice
 	// survives the retail client's limit, and Close resumes on another character.
@@ -215,14 +215,14 @@ func TestAccountPollLoginAndAnswers(t *testing.T) {
 	}
 	const six = "Choose one. Close to pause.|A|B|C|D|E|F"
 	enter(s)
-	pick(s, expect(s, invite), 0)
+	pick(s, expect(s, invite), 1)
 	full := expect(s, six)
 	pick(s, full, 6) // no seventh answer
 	expect(s, "")
 	pick(s, full, 255)
 	expect(s, "")
 	enter(alt)
-	pick(alt, expect(alt, invite), 0)
+	pick(alt, expect(alt, invite), 1)
 	pick(alt, expect(alt, six), 5)
 	expect(alt, "Thank you!")
 	rep, err = store.Report("three", 10, 100)

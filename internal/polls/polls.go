@@ -30,7 +30,9 @@ type Question struct {
 	Choices []string `json:"choices"`
 }
 
-const Pause = "Finish later"
+// Pause is the menu's way to put a poll off, listed first (petition 7134: a
+// player pressing through the boxes must not record a vote).
+const Pause = "Ask me later"
 
 // A full six-choice box uses the client's own Close to pause. It can
 // never carry a seventh answer, even when newer clients have extra room.
@@ -43,7 +45,19 @@ func (q Question) Menu() (string, []string) {
 	if len(q.Choices) == maxChoices {
 		return q.Text + closeHint, q.Choices
 	}
-	return q.Text, slices.Concat(q.Choices, []string{Pause})
+	return q.Text, slices.Concat([]string{Pause}, q.Choices)
+}
+
+// Pick is what Menu's option number stands for: a choice's index, or Later for
+// the pause; false for none.
+func (q Question) Pick(option int) (int, bool) {
+	if len(q.Choices) < maxChoices {
+		if option == 0 {
+			return Later, true
+		}
+		option--
+	}
+	return option, option >= 0 && option < len(q.Choices)
 }
 
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)

@@ -110,17 +110,17 @@ func (d *pollDialog) menu() (string, []string) {
 		return fmt.Sprintf("%d/%d. %s", b.Next()+1, len(b.Questions), text), choices
 	}
 	const privacy = " Only staff see results. Tickets may add weight."
-	const later = "Later (next login)"
+	// Putting it off comes first: a player pressing through records nothing
+	// (petition 7134).
 	if len(d.offers) == 1 {
 		b := d.offers[0]
-		return fmt.Sprintf("Account poll - %s (%d/%d).", b.Title, b.Next()+1, len(b.Questions)) + privacy, []string{"Do it now", later}
+		return fmt.Sprintf("Account poll - %s (%d/%d).", b.Title, b.Next()+1, len(b.Questions)) + privacy, []string{polls.Pause, "Do it now"}
 	}
 	page, paged := d.page()
-	var options []string
+	options := []string{polls.Pause}
 	for _, b := range page {
 		options = append(options, fmt.Sprintf("%s (%d/%d)", b.Title, b.Next()+1, len(b.Questions)))
 	}
-	options = append(options, later)
 	if paged {
 		options = append(options, "More polls")
 	}
@@ -218,14 +218,14 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 	if b == nil {
 		page, paged := d.page()
 		switch {
-		case choice < len(page):
-			b = page[choice]
-			choice = polls.Start
-		case choice == len(page):
+		case choice == 0:
 			if len(d.offers) == 1 {
 				b = page[0]
 			}
 			choice = polls.Later
+		case choice <= len(page):
+			b = page[choice-1]
+			choice = polls.Start
 		case paged && choice == len(page)+1:
 			d.offset = (d.offset + len(page)) % len(d.offers)
 			d.box = 0
@@ -237,13 +237,10 @@ func (a *accountPolls) answer(s *session.Session, p *entity.Player, box uint32, 
 			return
 		}
 	} else {
-		n := len(b.Questions[b.Next()].Choices)
-		if choice > n || choice >= maxDialogOptions {
+		var ok bool
+		if choice, ok = b.Questions[b.Next()].Pick(choice); !ok {
 			a.mu.Unlock()
 			return
-		}
-		if choice == n {
-			choice = polls.Later
 		}
 	}
 	// Consume the id before touching storage. No database work under

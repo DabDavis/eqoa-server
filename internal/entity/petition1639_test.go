@@ -39,7 +39,7 @@ func ghilanTurn(t *testing.T, on, tideFirst bool, ownerHP, mateHP int) int {
 	now := r.at(120 * time.Second)
 	r.w.mu.Lock()
 	defer r.w.mu.Unlock()
-	f := ps.petAbilityClocks(0, now)
+	f := ps.petAbilityClocks(now)
 	for i, a := range ps.petAbilities() {
 		f.next[i] = now.Add(time.Hour) // her buff and nukes not due: her heals alone
 		if a.Kind == "heal" {

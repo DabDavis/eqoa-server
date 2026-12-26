@@ -101,8 +101,8 @@ func duelPetKind(kind string) bool {
 
 // duelPetTurnLocked is the pet's template's turn in a duel, at each of its turns in reach: its
 // heals and buffs as while it follows (petTemplateTurnLocked), then the first of its harmful
-// abilities due at the mark (on the clocks a creature fight keeps: its first into the fight, then
-// its every). It reports whether it is casting, its melee waiting.
+// abilities due at the mark (on the clocks a creature fight keeps, which go on into the duel). It
+// reports whether it is casting, its melee waiting.
 func (w *World) duelPetTurnLocked(ps *petState, m duelMark, now time.Time) bool {
 	abilities := ps.petAbilities()
 	if len(abilities) == 0 {
@@ -112,7 +112,7 @@ func (w *World) duelPetTurnLocked(ps *petState, m duelMark, now time.Time) bool 
 		return true
 	}
 	pet := ps.npc
-	f := ps.petAbilityClocks(m.id(), now)
+	f := ps.petAbilityClocks(now)
 	if now.Before(f.busy) {
 		return true
 	}

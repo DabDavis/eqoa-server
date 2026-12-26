@@ -148,10 +148,8 @@ type petState struct {
 	// nothing): a recorded kind's, so that the reference server's slower round deals
 	// the damage a second its own round did (petrotation.go)
 	hitScale float64
-	// tmpl is the pettemplate row it fights by, nil for none; foe what its
-	// abilities' clocks were last started on (pettemplate.go)
+	// tmpl is the pettemplate row it fights by, nil for none (pettemplate.go)
 	tmpl *petTemplate
-	foe  EntityID
 	// spell is the summoning spell that made it, 0 for a charmed one: what a
 	// restart summons it again by (keeppet.go)
 	spell int

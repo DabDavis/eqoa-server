@@ -195,7 +195,7 @@ func muteWhat(scope string) string {
 func muteStops(scope, kind string) bool {
 	switch scope {
 	case database.ChatMuteShout:
-		return kind == "shout"
+		return kind == "shout" || kind == lfgKind // LFG is heard as widely (lfgchannel.go)
 	case database.ChatMuteHard:
 		return kind != "guild" && kind != "group"
 	}

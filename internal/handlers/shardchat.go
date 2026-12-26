@@ -68,7 +68,11 @@ func (h *ChatHandler) receiveShardChat(peer shardchat.Realm, m shardchat.Message
 	}
 	switch m.Channel {
 	case "shout":
-		h.broadcastShout(sender, body, nil, nil)
+		if m.LFG {
+			h.broadcastLFG(sender, body, nil, nil)
+		} else {
+			h.broadcastShout(sender, body, nil, nil)
+		}
 	case "tell":
 		to, sess := h.tellTarget(m.To)
 		if sess != nil {

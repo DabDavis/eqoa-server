@@ -268,6 +268,13 @@ admin's. Tables `chatmutes` (a row per account and scope, held in memory, read a
 **Shout limit** (`handlers/shoutlimit.go`): on Slagbreath alone an account's shouts are 3 in any minute, a GM's never
 counted; one past it is answered with the wait and goes to neither server.
 
+**The LFG channel** (`handlers/lfgchannel.go`): `/l <text>` (`#l`; a PS2's `/t l <text>`) is "Name tells LFG: text" in
+(120, 200, 255) to everyone a shout reaches, the linked shards too (`shardchat.Message.LFG`, a shout with a mark: a server
+from before it shows a shout). It is a shout in all else: the mutes that stop a shout, the filters, /ignore, item links,
+and Slagbreath's limit, counted apart. `/l off` closes it for the character (table `charlfgclosed`), `/l on` opens it;
+the Rust client also closes its LFG tab by itself, and may
+keep LFG as its chat mode (0x000E 5, `ChatModeLFG`: its plain text goes there). `/lfg on|off` is another thing, the group search's (`lfg.go`).
+
 **Player petitions by chat** (`handlers/petitioncmd.go`): `/petition player <name> <what>` (Player Issue; the GMs' server
 view gets `reported`: who that is, where, what holds) and `/petition help <what>` (Help Request); a mute stops neither.
 

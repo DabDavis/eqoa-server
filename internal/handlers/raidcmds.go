@@ -427,6 +427,7 @@ var playerHelpLines = []string{
 	"  /invite <name> - invites a player to your group",
 	"  /tell Name - your server. Use v.Name for Vanilla or s.Name for Sandbox.",
 	"  /tell also accepts vanilla.Name and sandbox.Name. /reply answers the last teller.",
+	"  /l <text> - the LFG channel, heard by everyone; /l off closes it, /l on opens it",
 	"  /target <name> (or /tar) - targets the nearest within 100 whose name starts so",
 	"  /target group leader, /target raid leader - targets your group's or raid's leader",
 	"  /tutorial - the welcome guide again",

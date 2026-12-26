@@ -219,6 +219,8 @@ func TestShardChatItemLinks(t *testing.T) {
 		{itemLinkRouteShout, "look Rusty Sword", "s.Sender shouts: look Rusty Sword"},
 		{itemLinkRouteShout, "<$25> Rusty Sword &", "s.Sender shouts: <$25> Rusty Sword &"},
 		{itemLinkRouteSay, "/t vanilla.Viewer [WTB] Rusty Sword $25", "s.Sender tells you, '[WTB] Rusty Sword $25'"},
+		{itemLinkRouteSay, "/l selling Rusty Sword", "s.Sender tells LFG: selling Rusty Sword"},
+		{itemLinkRouteSay, "/t l selling Rusty Sword", "s.Sender tells LFG: selling Rusty Sword"},
 		{itemLinkRouteSay, "/t vanilla.Viewer my Rusty Sword", "s.Sender tells you, 'my Rusty Sword'"},
 	} {
 		sandbox.linkSay(s, tc.route, noTarget, tc.typed, linkOn(tc.typed, sword, 0, 0))

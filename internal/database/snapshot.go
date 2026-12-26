@@ -247,7 +247,8 @@ var snapshotRules = map[string]snapshotRule{
 	"charbestiary": {why: "each character's bestiary: the creature kinds it met, by zone, when first, how many it killed (bestiary.go)"},
 
 	// A player's own setting, no person's data: kept whole, said here so a snapshot's reader knows it.
-	"charprefarm": {why: "each character's /prefarm choice (on or off: quest items dropped ahead on its kills) and when (handlers/prefarm.go)"},
+	"charprefarm":   {why: "each character's /prefarm choice (on or off: quest items dropped ahead on its kills) and when (handlers/prefarm.go)"},
+	"charlfgclosed": {why: "each character that closed the LFG channel (/l off) and when (handlers/lfgchannel.go)"},
 
 	// The pets creatures summon (npcpets.go, entity/creaturepets.go): game data, no person's; kept whole, said here
 	// so a snapshot's reader knows it.

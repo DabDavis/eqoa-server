@@ -922,6 +922,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		chatHandler.SetMercsHiddenStore(charStore.DB())
 		chatHandler.SetGMTagHiddenStore(charStore.DB())
 		chatHandler.SetPrefarmStore(charStore.DB())   // /prefarm, kept (prefarm.go)
+		chatHandler.SetLFGClosedStore(charStore.DB()) // /l off, kept (lfgchannel.go)
 		chatHandler.SetGMNoAggroStore(charStore.DB()) // a GM's Safe Mode, kept (gmnoaggro.go)
 
 		// the mercenaries (merc.go): the liaisons, /merc, the hires kept; and

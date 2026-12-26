@@ -881,6 +881,7 @@ func (l *Listener) SaveAll() {
 	l.gameWorld.FlushCombatRecords()
 	l.gameWorld.FlushBestiary() // and the bestiary's (entity/bestiary.go)
 	l.gameWorld.FlushAllWear()  // and worn items' wear not yet written (entity/durability.go)
+	handlers.FlushPlayTime()    // and everyone's time played (handlers/playtime.go)
 	var inWorld []*session.Session
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
 		if sess.CharacterInWorld() {

@@ -694,6 +694,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		// asks (hardcoreask.go) and its answers, /hardcore
 		gameWorld.OnHardcoreFall(charHandler.hardcoreFell)
 		gameWorld.OnPlayerLeaving(hardcoreLeft(charStore.DB()))
+		NewPlayTime(charStore.DB(), gameWorld).Start() // /played (playtime.go)
 		hcAsk := NewHardcoreAsk(gameWorld, charStore.DB())
 		hardcoreAsker.Store(hcAsk)
 		gameWorld.OnPlayerEntered(hcAsk.Entered)

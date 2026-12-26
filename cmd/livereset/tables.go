@@ -28,7 +28,7 @@ var cleared = []string{
 	"charhiddenlooks", "charhidegmtag", "charhidemercs", "charhomeguests", "charhomes", "charhomestay", "charignore",
 	"charinfection", "charinfection_migration", "charintro", "charinventory", "charlockouts", "charlogout",
 	"charlootlockout", "charmarks", "charmarks_log", "charmastery", "charmerc", "charmercitem", "charmercloot",
-	"charmercsets", "charmercstock", "charmercteam", "charmercteammerc", "charplayed", "charprefarm",
+	"charmercsets", "charmercstock", "charmercteam", "charmercteammerc", "charplayed", "charplaytime", "charprefarm",
 	"charquestpointers", "charquestresume", "charquests", "charquesttrials", "charrecipes", "charrecord",
 	"charrelive", "charresets", "charrez", "charsafemode", "charvampire", "charvitals", "charwelcome",
 	"charslots", "cmtaken", "gearsets", "hotkeys", "quickslots", "weaponhotbar", "spells", "spells_were_removed",

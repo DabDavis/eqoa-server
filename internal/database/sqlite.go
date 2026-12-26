@@ -1113,6 +1113,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureHardcore(); err != nil { // hardcore.go: [HC] Hardcore characters and their falls
 		return err
 	}
+	if err := db.ensureCharPlayTime(time.Now()); err != nil { // charplaytime.go: after hc_played, which it starts from
+		return err
+	}
 	if err := db.ensureCharSlots(); err != nil { // charslots.go
 		return err
 	}
@@ -1491,6 +1494,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	}
 	// and when it last entered it (charplayed.go)
 	if _, err := s.db.Exec(`DELETE FROM charplayed WHERE serverid = ?`, serverID); err != nil {
+		return err
+	}
+	// and its time played (charplaytime.go)
+	if _, err := s.db.Exec(`DELETE FROM charplaytime WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
 	// and its welcome guide's day and never (welcome.go)

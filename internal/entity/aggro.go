@@ -547,6 +547,8 @@ func (w *World) targetFaceLocked(p *Player, npc *NPC) byte {
 		return FaceHostile
 	case p != nil && w.threatensLocked(npc, p):
 		return FaceHostile
+	case p != nil && !npc.Dead && p.inWereForm() && w.isWerehunterLocked(npc):
+		return FaceHostile // it attacks a were form on sight (werehunter.go, petition 7169)
 	}
 	if p != nil && !w.aggro.factionOff {
 		if f := w.npcFactionLocked(npc); f != "" {

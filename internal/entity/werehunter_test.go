@@ -147,3 +147,37 @@ func TestRevealShowsAWereFormKeptOffTheBody(t *testing.T) {
 		t.Error("a revealed were form under its mastery still hides its body")
 	}
 }
+
+// Petition 7166: a coach is a safe spot. A were at a coachman is left alone
+// until it steps away from the coach.
+func TestAWerehunterLeavesAWereAtACoachAlone(t *testing.T) {
+	f := newAggroFix(t, 34)
+	f.wolfwere()
+	f.npc(4110, "Coachman Testin", 10, humanBody, 1000, 1005) // 5 from the player
+	h := f.npc(4111, "Werehunter", 37, humanBody, 1050, 1000) // 50 off
+	f.huntFor(3 * time.Second)
+	if h.wereHunting() || f.p.wereRevealed() {
+		t.Fatal("a werehunter went after a were standing at a coach")
+	}
+	f.w.mu.Lock()
+	f.p.X, f.p.Z = 1030, 970 // 39 from the coachman, 36 from the werehunter
+	f.w.mu.Unlock()
+	f.huntFor(2 * time.Second)
+	if !h.wereHunting() {
+		t.Fatal("a werehunter ignored a were away from the coach")
+	}
+}
+
+// Petition 7169: a werehunter shows its red face to a were form, which it
+// attacks on sight, and only to one.
+func TestAWerehunterShowsAWereItsRedFace(t *testing.T) {
+	f := newAggroFix(t, 34)
+	h := f.npc(4112, "Werehunter", 37, humanBody, 1050, 1000)
+	if got := f.w.TargetFace(f.p, h); got == FaceHostile {
+		t.Fatalf("face %d to a player in its own form, want no red", got)
+	}
+	f.wolfwere()
+	if got := f.w.TargetFace(f.p, h); got != FaceHostile {
+		t.Fatalf("face %d to a were, want the red %d", got, FaceHostile)
+	}
+}

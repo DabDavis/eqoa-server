@@ -37,6 +37,10 @@ const (
 	// WereHuntRange is the werehunter's casting range: it stops this far from
 	// the player to cast.
 	WereHuntRange float32 = 30
+	// WereHuntCoachSafe is how near a coachman a player in a were form is
+	// left alone: the coach is a safe spot (petition 7166: Elder Tchekof
+	// stands 52 from where the Oasis coach sets a rider down).
+	WereHuntCoachSafe float32 = 20
 	// WereHuntWait is the time between the reveal and the attack, in which the
 	// player may drop the form.
 	WereHuntWait = 5 * time.Second
@@ -135,15 +139,30 @@ func (w *World) freeHunterLocked(npc *NPC, now time.Time) bool {
 		!npc.chase.on && !npc.chase.returning && !npc.hiddenAt(now) && !npc.lulledAt(now)
 }
 
-// huntableLocked reports a player a werehunter may hunt: in a were form, there
-// to be taken, in its sight and reach, not a GM out of aggro, not in safe mode.
+// atCoachLocked reports p at a coach: within WereHuntCoachSafe of a coachman.
 // Must be called with the lock held.
+func (w *World) atCoachLocked(p *Player) bool {
+	if w.SpatialIndex == nil {
+		return false
+	}
+	for _, id := range w.SpatialIndex.QueryRadius(p.X, p.Z, WereHuntCoachSafe) {
+		npc, ok := w.NPCs[id]
+		if ok && !npc.Dead && npc.World == p.World && IsCoachman(npc.Name) && distXZ(npc.X, npc.Z, p.X, p.Z) <= WereHuntCoachSafe {
+			return true
+		}
+	}
+	return false
+}
+
+// huntableLocked reports a player a werehunter may hunt: in a were form, there
+// to be taken, in its sight and reach, not a GM out of aggro, not in safe mode,
+// not at a coach. Must be called with the lock held.
 func (w *World) huntableLocked(npc *NPC, p *Player, reach float32) bool {
 	if p == nil || !p.inWereForm() || p.World != npc.World || !w.npcSharesLocked(npc, p) ||
 		!w.noticeableByLocked(npc, p) || w.safeLocked(p) {
 		return false
 	}
-	if distXZ(npc.X, npc.Z, p.X, p.Z) > reach {
+	if distXZ(npc.X, npc.Z, p.X, p.Z) > reach || w.atCoachLocked(p) {
 		return false
 	}
 	return w.inSightLocked(npc.World, npc.X, npc.Y, npc.Z, p.X, p.Y, p.Z)
@@ -252,8 +271,8 @@ func (w *World) wereHuntStepLocked(npc *NPC, now time.Time) {
 		if now.Before(h.at) {
 			return
 		}
-		if p == nil || !w.presentLocked(p) || !p.inWereForm() {
-			w.endWereHuntLocked(npc, wh.next) // gone or the form dropped as it cast
+		if p == nil || !w.presentLocked(p) || !p.inWereForm() || w.atCoachLocked(p) {
+			w.endWereHuntLocked(npc, wh.next) // gone, the form dropped or at a coach as it cast
 			return
 		}
 		w.addEffectLocked(p, &ActiveEffect{SpellID: WereRevealSpellID, Name: "Revealed", Icon: wereRevealIcon,
@@ -269,9 +288,9 @@ func (w *World) wereHuntStepLocked(npc *NPC, now time.Time) {
 		if now.Before(h.at) {
 			return
 		}
-		if p == nil || !w.presentLocked(p) || !p.inWereForm() || p.World != npc.World {
-			// Remove Illusion in time (or gone): nothing happens
-			log.Printf("Werehunter: %s lets %s be: the form is gone", npc.Name, playerName(p))
+		if p == nil || !w.presentLocked(p) || !p.inWereForm() || p.World != npc.World || w.atCoachLocked(p) {
+			// Remove Illusion in time, gone or at a coach: nothing happens
+			log.Printf("Werehunter: %s lets %s be", npc.Name, playerName(p))
 			w.endWereHuntLocked(npc, wh.next)
 			return
 		}

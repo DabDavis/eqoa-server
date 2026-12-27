@@ -57,6 +57,7 @@ func TestACorpseGoneEndsItsRolls(t *testing.T) {
 	if r.rollOf("Fine Steel Sword") == nil {
 		t.Fatal("another corpse's going ended the roll")
 	}
+	r.f.lies = false // the World takes it away, then tells
 	r.f.h.CorpsesGone([]entity.EntityID{r.f.npc.ServerID})
 	if r.rollOf("Fine Steel Sword") != nil {
 		t.Fatal("the roll outlived its corpse")

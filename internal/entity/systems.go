@@ -34,7 +34,9 @@ func (w *World) Tick(now time.Time) {
 // corpses decayed, and every other queue a hook hears with the lock let go.
 func (w *World) tickLocked(now time.Time, after *afterLock) {
 	asked := time.Now()
+	w.ticks.watch.arm(asked) // who has the lock, when the wait is long (lockwatch.go)
 	w.mu.Lock()
+	w.ticks.watch.disarm()
 	defer w.mu.Unlock()
 	// each system a lap of the tick timer's (ticktime.go)
 	t := &w.ticks

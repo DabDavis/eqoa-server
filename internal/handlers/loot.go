@@ -556,12 +556,19 @@ func (h *NPCWindowHandler) corpseGoneLocked(ls *lootState, id entity.EntityID) {
 }
 
 // CorpsesGone is the World's hook for corpses that decayed (OnCorpseGone):
-// each forgotten, and the windows open on it closed.
+// each forgotten, and the windows open on it closed. It is told beside the turn
+// (entity/beside.go), so a creature may be back and dead again when it comes:
+// the corpse that lies there now is another, and keeps its loot.
 func (h *NPCWindowHandler) CorpsesGone(ids []entity.EntityID) {
 	ls := h.loots()
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	for _, id := range ids {
+		if h.corpseLies != nil {
+			if _, lies := h.corpseLies(id); lies {
+				continue
+			}
+		}
 		h.corpseGoneLocked(ls, id)
 	}
 }

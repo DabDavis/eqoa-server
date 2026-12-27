@@ -78,6 +78,7 @@ func TestAQuestDropIsOneDeaths(t *testing.T) {
 	if n := lootCount(t, got[0]); n != 1 {
 		t.Fatalf("two drops of one item are %d records, want one stack", n)
 	}
+	f.lies = false // the World takes it away, then tells
 	f.h.CorpsesGone([]entity.EntityID{f.npc.ServerID})
 	if f.h.loots().drops[f.npc.ServerID] != nil {
 		t.Fatal("a gone corpse's drops are remembered")

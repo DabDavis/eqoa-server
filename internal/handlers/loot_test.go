@@ -127,11 +127,37 @@ func TestADecayedCorpseClosesItsWindows(t *testing.T) {
 	f.h.OpenCorpse(f.sess, f.npc)
 	f.sent()
 
+	f.lies = false // the World takes it away, then tells
 	f.h.CorpsesGone([]entity.EntityID{f.npc.ServerID})
 	mustOps(t, f.sent(), protocol.OpcodeClientCloseLoot)
 	ls := f.h.loots()
 	if len(ls.open) != 0 || len(ls.since) != 0 || ls.corpses[f.npc.ServerID] != nil {
 		t.Fatalf("a decayed corpse is remembered: %d open, record %v", len(ls.open), ls.corpses[f.npc.ServerID])
+	}
+}
+
+// The going of a corpse is told beside the turn (entity/beside.go): a creature that is back
+// and dead again by then keeps its new corpse's loot, window and kill group. The control:
+// the same telling once this one is gone too.
+func TestALateTellingLeavesTheNextCorpse(t *testing.T) {
+	f := newCorpseFixture(t, 1)
+	f.npc.DeathTime = f.npc.DeathTime.Add(time.Minute) // killed again; the first death's telling is on its way
+	f.h.heardKillRight(entity.KillCredit{NPCID: f.npc.ServerID, Died: f.npc.DeathTime,
+		Players: []entity.KillPlayer{{ServerID: f.player.CharServerID}}})
+	f.h.OpenCorpse(f.sess, f.npc)
+	f.sent()
+	f.h.CorpsesGone([]entity.EntityID{f.npc.ServerID})
+	ls := f.h.loots()
+	if got := f.sent(); len(got) != 0 || len(ls.open) != 1 || ls.corpses[f.npc.ServerID] == nil {
+		t.Fatalf("a late telling took the next corpse: %s sent, %d open, record %v", ops(got), len(ls.open), ls.corpses[f.npc.ServerID])
+	}
+	if _, ok := f.h.killRights.Load(f.npc.ServerID); !ok {
+		t.Fatal("and its kill group")
+	}
+	f.lies = false
+	f.h.CorpsesGone([]entity.EntityID{f.npc.ServerID})
+	if len(ls.open) != 0 || ls.corpses[f.npc.ServerID] != nil {
+		t.Fatalf("gone itself, it is remembered: %d open, record %v", len(ls.open), ls.corpses[f.npc.ServerID])
 	}
 }
 

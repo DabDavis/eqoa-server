@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -26,14 +27,21 @@ import (
 //     bigger one stands within huntCampFar of it (Freeport's lone orc pawns,
 //     the only camp of three 11,000 off). A mark is at a camp's spawn nearest its middle
 //     (a real creature's place). None in the player's world: the biggest
-//     elsewhere. A pinned spawn is marked besides;
+//     elsewhere. A pinned spawn is marked besides. A camp whose every creature
+//     is down for longer than huntGoneFor is passed over while another has one
+//     standing, and where the step wants as many as there are places with one
+//     such slow creature each, every place is marked (petition 7501: quest
+//     100905's three agents, one a place and an hour in coming back; with two
+//     of their notes in hand the map showed the two dead ones' places and never
+//     the third's);
 //   - a reach step: its place.
 //
-// The marks are the nearest maxMarkSpots, the player's world first. And where
-// none is in the player's world, a "way" mark goes at the nearest NPC whose
-// trip (waysender.go's wayRoutes: a waysender, a dockmaster, a gate, a portal)
-// leads toward the step's world (the fewest trips, the nearest first), so the
-// map of the world the player stands in says where to go.
+// The marks are the nearest maxMarkSpots (maxMarkEach where the step wants one
+// of each place), the player's world first. And where none is in the player's
+// world, a "way" mark goes at the nearest NPC whose trip (waysender.go's
+// wayRoutes: a waysender, a dockmaster, a gate, a portal) leads toward the
+// step's world (the fewest trips, the nearest first), so the map of the world
+// the player stands in says where to go.
 
 // huntCampLink is how near one another a creature's spawns are one camp.
 const huntCampLink = 120
@@ -50,12 +58,58 @@ const huntCampFar = 3000
 // must stand to be marked for it.
 const huntPlaceReach = 1500
 
+// huntGoneFor is how long a camp's every creature must still be down for
+// another to be marked in its place: longer than a camp's usual return, so a
+// mark does not come and go as a camp is fought.
+const huntGoneFor = 5 * time.Minute
+
+// maxMarkEach is how many places are marked for a step that wants one creature
+// of each (oneOfEach).
+const maxMarkEach = 6
+
 // huntCamp is a camp of a name's spawns: the spawn nearest its middle, how
-// many it has, and whether it counts for a mark (countCamps).
+// many it has, whether it counts for a mark (countCamps), and when the first of
+// its creatures stands again (zero: one stands now).
 type huntCamp struct {
 	at     entity.NPCSpot
 	n      int
 	counts bool
+	back   time.Time
+}
+
+// standingCamps is camps without those that are empty for long at now
+// (huntGoneFor); all of them where every one is.
+func standingCamps(camps []huntCamp, now time.Time) []huntCamp {
+	var out []huntCamp
+	for _, c := range camps {
+		if c.back.IsZero() || c.back.Sub(now) <= huntGoneFor {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		return camps
+	}
+	return out
+}
+
+// oneOfEach is whether a kill or loot step wants a creature of every one of
+// camps: at least as many as there are, each a lone spawn that is longer than
+// huntGoneFor in coming back (one that is back sooner can be waited for where
+// it stands).
+func oneOfEach(st *database.QuestStep, camps []huntCamp) bool {
+	need := max(st.Count, 1)
+	if _, n, ok := st.LootItem(); ok && st.Kind == database.StepLoot {
+		need = n
+	}
+	if len(camps) < 2 || need < len(camps) {
+		return false
+	}
+	for _, c := range camps {
+		if c.n != 1 || c.at.Respawn <= huntGoneFor {
+			return false
+		}
+	}
+	return true
 }
 
 // campsOf is a name's spawns as camps (spawn-only originals with the rest),
@@ -120,7 +174,13 @@ func campsOf(spots []entity.NPCSpot) []huntCamp {
 				best, bd = i, d
 			}
 		}
-		out = append(out, huntCamp{at: spots[best], n: len(m)})
+		c := huntCamp{at: spots[best], n: len(m), back: spots[m[0]].Back}
+		for _, i := range m[1:] {
+			if b := spots[i].Back; b.Before(c.back) { // a standing one's is zero: before any
+				c.back = b
+			}
+		}
+		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].n != out[j].n {
@@ -232,11 +292,11 @@ func (q *QuestEngine) copiesLocked(serverID uint32, names []string) []entity.NPC
 
 // stepSpotsLocked is where a step's marks go for a player (character
 // serverID, 0 for none) in world at (x, z): its kind of mark and the spots,
-// at most maxMarkSpots, the player's world first, nearest first. Must be
-// called with q.mu held.
+// at most maxMarkSpots (maxMarkEach: oneOfEach), the player's world first,
+// nearest first. Must be called with q.mu held.
 func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *database.QuestStep, serverID uint32, world uint8, x, z float32) (byte, []entity.NPCSpot) {
 	var out []entity.NPCSpot
-	kind := markStep
+	kind, most := markStep, maxMarkSpots
 	switch {
 	case database.AtNPC(st.Kind):
 		names := st.Targets() // the step's NPC, then its others (Also): either may be the one
@@ -299,16 +359,21 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 				break
 			}
 		}
-		var near []entity.NPCSpot
+		var near []huntCamp
 		for _, c := range camps {
 			if c.at.World == world && c.counts {
-				near = append(near, c.at)
+				near = append(near, c)
 			}
 		}
 		if len(near) == 0 {
-			near = []entity.NPCSpot{camps[0].at} // another world's biggest
+			near = camps[:1] // another world's biggest
 		}
-		out = append(out, near...)
+		if oneOfEach(st, near) {
+			most = maxMarkEach
+		}
+		for _, c := range standingCamps(near, q.spotsAt) {
+			out = append(out, c.at)
+		}
 	case st.Kind == database.StepReach && (st.X != 0 || st.Z != 0) && st.World >= 0 && st.World < 256:
 		return markStep, []entity.NPCSpot{{World: uint8(st.World), X: st.X, Z: st.Z, Name: st.Journal}}
 	default:
@@ -329,8 +394,8 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 			kept = append(kept, s)
 		}
 	}
-	if len(kept) > maxMarkSpots {
-		kept = kept[:maxMarkSpots]
+	if len(kept) > most {
+		kept = kept[:most]
 	}
 	return kind, kept
 }

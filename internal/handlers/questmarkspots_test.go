@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -275,5 +277,87 @@ func TestGiverMarkFollowsItsPinnedSpawn(t *testing.T) {
 		if got := pinnedSpot(both, giverPinsOf(givers)["deputy sools"]); len(got) != 2 {
 			t.Errorf("%s: %v, want both spawns", name, got)
 		}
+	}
+}
+
+// A hunt's place whose creature is down for long is passed over while another's
+// stands, and a step that wants one of each place marks them all (petition
+// 7501: quest 100905's agents, an hour apart each: with two notes in hand the
+// map showed the two dead ones' places, and the third's never from Freeport).
+func TestHuntMarksGoToWhatStands(t *testing.T) {
+	now := time.Date(2026, 12, 27, 11, 33, 0, 0, time.UTC)
+	const hour, minute = time.Hour, time.Minute
+	agents := func(backs ...time.Duration) map[string][]entity.NPCSpot {
+		at := []entity.NPCSpot{
+			spotAt(122603, "Tarlin's agent", 0, 21107, 19030), // the Deathfist Citadel
+			spotAt(122604, "Tarlin's agent", 0, 22924, 24048), // the Great Waste
+			spotAt(122605, "Tarlin's agent", 0, 19179, 17080), // Ferran's Hope
+		}
+		for i := range at {
+			at[i].Respawn = hour
+		}
+		for i, b := range backs {
+			if b > 0 {
+				at[i].Back = now.Add(b)
+			}
+		}
+		return map[string][]entity.NPCSpot{"tarlin's agent": at}
+	}
+	note := func(n int) *database.QuestStep {
+		return &database.QuestStep{Kind: database.StepLoot, Target: "Tarlin's agent", Count: n,
+			Items: []database.ItemCount{{PatternID: 700892, Count: n}}}
+	}
+	quick := agents()
+	for i := range quick["tarlin's agent"] {
+		quick["tarlin's agent"][i].Respawn = minute
+	}
+	for _, c := range []struct {
+		what  string
+		spots map[string][]entity.NPCSpot
+		st    *database.QuestStep
+		want  []entity.EntityID // nearest first, from Freeport's docks
+	}{
+		{"three notes, all three standing: all marked", agents(), note(3), []entity.EntityID{122603, 122605, 122604}},
+		{"two of them down for most of an hour: the third alone", agents(50*minute, 0, 58*minute), note(3), []entity.EntityID{122604}},
+		{"one down: the two that stand", agents(0, 0, 58*minute), note(3), []entity.EntityID{122603, 122604}},
+		{"all down: every place, to wait at", agents(hour, hour, hour), note(3), []entity.EntityID{122603, 122605, 122604}},
+		{"back within minutes: as if they stood", agents(minute, 0, 4*minute), note(3), []entity.EntityID{122603, 122605, 122604}},
+		{"three notes of agents back in a minute: the nearest two", quick, note(3), []entity.EntityID{122603, 122605}},
+		{"one note is any agent's: the nearest two", agents(), note(1), []entity.EntityID{122603, 122605}},
+		{"one note, the nearest down for long: the two others", agents(hour), note(1), []entity.EntityID{122605, 122604}},
+	} {
+		q := &QuestEngine{spotsAt: now}
+		_, at := q.stepSpotsLocked(c.spots, c.st, 0, 0, 25278, 15723)
+		var got []entity.EntityID
+		for _, s := range at {
+			got = append(got, s.ID)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: marked %v, want %v", c.what, got, c.want)
+		}
+	}
+	// a camp stays marked while one of it stands, and gives way when all are long down
+	camp := func(backs ...time.Duration) map[string][]entity.NPCSpot {
+		var at []entity.NPCSpot
+		for i, b := range backs {
+			s := spotAt(i+1, "sprite", 0, 100+float32(i)*20, 0)
+			if b > 0 {
+				s.Back = now.Add(b)
+			}
+			at = append(at, s)
+		}
+		for i := 10; i < 13; i++ {
+			at = append(at, spotAt(i, "sprite", 0, 9000+float32(i)*20, 0))
+		}
+		return map[string][]entity.NPCSpot{"sprite": at}
+	}
+	kill := &database.QuestStep{Kind: database.StepKill, Target: "sprite", Count: 5}
+	q := &QuestEngine{spotsAt: now}
+	if _, at := q.stepSpotsLocked(camp(hour, 0, hour), kill, 0, 0, 0, 0); len(at) != 2 || at[0].X > 200 {
+		t.Errorf("a camp with one standing: %v", at)
+	}
+	q = &QuestEngine{spotsAt: now}
+	if _, at := q.stepSpotsLocked(camp(hour, hour, hour), kill, 0, 0, 0, 0); len(at) != 1 || at[0].X < 9000 {
+		t.Errorf("a camp all down for an hour, another standing: %v", at)
 	}
 }

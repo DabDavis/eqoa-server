@@ -21,7 +21,7 @@ import (
 // bestiary (720 ms). Its own work in a respawn is next to nothing: it is all waiting.
 //
 // With SetWorkBesideTick on (the game server's start; the tests' worlds do it all in
-// Tick, so that what a tick did is done when it returns) three lanes take that work,
+// Tick, so that what a tick did is done when it returns) four lanes take that work,
 // each a goroutine that lives while there is something in its queue:
 //
 //   - the saves (duels' purses, the combat records, the bestiary, the progress saves).
@@ -33,9 +33,14 @@ import (
 //     a turn at the connection each: over 100 ms of the longest turn's sessions in 28 of
 //     259 minutes of that day, over 500 in 4), then its leaving the world. The character
 //     stands in the world until it is saved, as one does whose client is silent.
+//   - the corpses: those left to lie as copies, then those gone. Their hooks take the
+//     loot's lock, which a corpse's opening keeps while it reads and writes the items and
+//     the tunar: 183 ms of the turn at 11:41:23 of that day, a login having the
+//     connection. A left corpse opens once its loot is its own (CorpseMoved), and a
+//     creature that lies again by then keeps its new corpse's (handlers' CorpsesGone).
 //
-// The rest (gates, travels, hero calls, the mercs' notes, corpses gone) stays the
-// tick's: the hooks that move a player change it without the lock, and they are quick.
+// The rest (gates, travels, hero calls, the mercs' notes) stays the tick's: the hooks
+// that move a player change it without the lock, and they are quick.
 //
 // A player whose respawn waits in its lane is still dead: it rises in the same hold of
 // the lock that puts it at its new place (PlaceRisen), never alive for a moment among
@@ -46,10 +51,11 @@ const (
 	besideSaves = iota
 	besideRespawns
 	besideLogouts
+	besideCorpses
 	besideLanes
 )
 
-var besideNames = [besideLanes]string{"saves", "respawns", "logouts"}
+var besideNames = [besideLanes]string{"saves", "respawns", "logouts", "corpses"}
 
 // besideWork is the lanes and their figures.
 type besideWork struct {
@@ -75,8 +81,8 @@ type besideJob struct {
 	run func()
 }
 
-// SetWorkBesideTick says whether the saves, the respawns and the logouts run beside the
-// tick.
+// SetWorkBesideTick says whether the saves, the respawns, the logouts and the corpses'
+// loot run beside the tick.
 func (w *World) SetWorkBesideTick(on bool) { w.beside.on.Store(on) }
 
 // LogoutBeside runs a session's end in the logouts' lane; here, with the work beside the

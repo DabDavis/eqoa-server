@@ -121,6 +121,7 @@ func TestOnlyTheKillGroupLootsACorpse(t *testing.T) {
 	// it goes with the corpse
 	r.h.heardKillRight(entity.KillCredit{NPCID: r.npc.ServerID, Died: r.npc.DeathTime,
 		Players: []entity.KillPlayer{{ServerID: r.player.CharServerID}}})
+	r.lies = false // the World takes it away, then tells
 	r.h.CorpsesGone([]entity.EntityID{r.npc.ServerID})
 	if _, ok := r.h.killRights.Load(r.npc.ServerID); ok {
 		t.Fatal("a gone corpse's kill group is remembered")

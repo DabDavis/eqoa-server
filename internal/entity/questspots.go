@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // spotsAtOnce is how many NPCs NPCSpotsNamed asks before it lets the lock go.
@@ -21,6 +22,12 @@ type NPCSpot struct {
 	// a step's spawns come again by it, so a mark may point there, but a
 	// standing NPC of the name is where a player meets it
 	SpawnOnly bool
+	// Back is when a creature that is down stands here again: zero while it
+	// stands, and where that is not known
+	Back time.Time
+	// Respawn is how long after its corpse goes the creature comes back (the
+	// least of it, where that is rolled); zero where that is not known
+	Respawn time.Duration
 }
 
 // NPCSpotsNamed is the spawns of the NPCs of each name in names (trimmed and
@@ -49,8 +56,12 @@ func (w *World) NPCSpotsNamed(names map[string]bool) map[string][]NPCSpot {
 			wanted = names[k]
 		}
 		if wanted {
-			found = append(found, spotOf{k, NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: n.Name,
-				SpawnOnly: n.SpawnOnly || w.npcSpawnOnlyLocked(n)}})
+			s := NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: n.Name,
+				SpawnOnly: n.SpawnOnly || w.npcSpawnOnlyLocked(n), Respawn: n.RespawnTime}
+			if n.Dead && !n.GMHeld && !n.DeathTime.IsZero() {
+				s.Back = n.respawnFrom(w.corpseDecay).Add(n.respawnDue())
+			}
+			found = append(found, spotOf{k, s})
 		}
 	}
 	filed := make(map[string]bool, len(names))

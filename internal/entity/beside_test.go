@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -221,6 +222,57 @@ func TestSavesDoNotHoldTheTick(t *testing.T) {
 	}
 	if got := strings.Join(wrote, ""); got != "abcdefghijklmnopqrstu" {
 		t.Errorf("wrote %q, want every note in order", got)
+	}
+}
+
+// The corpses' hooks take the loot's lock, which a corpse's opening may keep for as long as
+// the database takes: the tick does not wait for them, and they hear every corpse in order,
+// the ones left to lie before the ones gone.
+func TestCorpsesDoNotHoldTheTick(t *testing.T) {
+	for _, beside := range []bool{true, false} {
+		w := NewWorld()
+		w.SetWorkBesideTick(beside)
+		began, let := make(chan struct{}, 64), make(chan struct{})
+		var heard []EntityID // the lane's alone, read once it is done
+		w.OnCorpseLeft(func(left []CorpseLeft) {
+			began <- struct{}{}
+			<-let
+			for _, l := range left {
+				heard = append(heard, l.From)
+			}
+		})
+		w.OnCorpseGone(func(ids []EntityID) { heard = append(heard, ids...) })
+		if !beside {
+			close(let) // in the tick: it is told all before the tick ends
+		}
+		now := time.Now()
+		for i := range 5 {
+			w.mu.Lock()
+			w.corpsesLeft = append(w.corpsesLeft, CorpseLeft{From: EntityID(10*i + 1), To: EntityID(10*i + 5)})
+			w.dungeons.raidCorpses = append(w.dungeons.raidCorpses, EntityID(10*i+2), EntityID(10*i+3))
+			w.mu.Unlock()
+			w.Tick(now.Add(time.Duration(i) * 100 * time.Millisecond))
+			if n := len(began); !beside && n != i+1 {
+				t.Fatalf("in the tick: %d told after %d ticks", n, i+1)
+			}
+		}
+		if beside {
+			<-began // the lane is at the first, all five ticks done
+			w.beside.mu.Lock()
+			waiting := len(w.beside.lanes[besideCorpses].jobs)
+			w.beside.mu.Unlock()
+			if waiting != 4 {
+				t.Errorf("%d turns' corpses wait behind the first, want 4", waiting)
+			}
+			close(let)
+			if !w.WaitBesideTick(10 * time.Second) {
+				t.Fatal("the corpses were not told")
+			}
+		}
+		want := []EntityID{1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 41, 42, 43}
+		if !slices.Equal(heard, want) {
+			t.Errorf("beside %v: heard %v, want %v", beside, heard, want)
+		}
 	}
 }
 

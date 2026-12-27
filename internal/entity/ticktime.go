@@ -98,6 +98,7 @@ type tickTimer struct {
 
 	win   tickWindow
 	stall stallMark // the process's own figures at the last report (tickstall.go)
+	watch lockWatch // who has the lock while a turn waits long for it (lockwatch.go)
 
 	// load is the turns' share of the tick lately, per mille, smoothed
 	// (TickLoad): read by any goroutine

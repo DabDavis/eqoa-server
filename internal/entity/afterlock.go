@@ -53,8 +53,8 @@ func (w *World) takeAfterLocked(now time.Time, a *afterLock) {
 }
 
 // runAfterLock is Tick's work after its lock, in the order it has always run, the
-// queues as tickLocked took them; the saves and the respawns beside it on the game
-// server (beside.go). Must be called WITHOUT the lock.
+// queues as tickLocked took them; the saves, the respawns and the corpses beside it on
+// the game server (beside.go). Must be called WITHOUT the lock.
 func (w *World) runAfterLock(now time.Time, a *afterLock) {
 	if w.beside.on.Load() { // the saves and the respawns, not waited for (beside.go)
 		w.beside.hand(besideSaves, true, func() { w.runSaves(now) })
@@ -82,9 +82,19 @@ func (w *World) runAfterLock(now time.Time, a *afterLock) {
 		w.runAmbient(now) // the NPCs' unprompted lines, npcdialog read with no lock held (ambient.go)
 	}
 	w.ticks.markPost("ambient dialogue")
-	w.deliverCorpsesLeft(a.left, a.onCorpseLeft)
-	if len(a.gone) > 0 && a.onCorpseGone != nil {
-		a.onCorpseGone(a.gone)
+	if len(a.left) > 0 || len(a.gone) > 0 {
+		left, onLeft, gone, onGone := a.left, a.onCorpseLeft, a.gone, a.onCorpseGone
+		corpses := func() {
+			w.deliverCorpsesLeft(left, onLeft)
+			if len(gone) > 0 && onGone != nil {
+				onGone(gone)
+			}
+		}
+		if w.beside.on.Load() {
+			w.beside.hand(besideCorpses, false, corpses)
+		} else {
+			corpses()
+		}
 	}
 	w.ticks.markPost("corpses gone")
 }

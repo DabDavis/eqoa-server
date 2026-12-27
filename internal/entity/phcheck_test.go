@@ -2,6 +2,7 @@ package entity
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -136,6 +137,31 @@ func TestPHGroupsReadTheNamedsTheirSpotsAndChances(t *testing.T) {
 	}
 	if left := a.Back.Sub(w.NPCs[phSpotA].DeathTime); left < 5*time.Minute {
 		t.Fatalf("back %v after the death", left)
+	}
+	// the quest marks' spots say the same of it, and nothing of one that stands
+	names := map[string]bool{}
+	for _, n := range w.NPCs {
+		names[strings.ToLower(strings.TrimSpace(n.Name))] = true
+	}
+	down, up := 0, 0
+	for _, spots := range w.NPCSpotsNamed(names) {
+		for _, s := range spots {
+			n := w.NPCs[s.ID]
+			switch {
+			case n.Dead && s.Name == n.Name && !n.Temporary && !s.Back.IsZero():
+				down++
+				if s.ID == phSpotA && !s.Back.Equal(a.Back) {
+					t.Errorf("the spot says back %v, the check %v", s.Back, a.Back)
+				}
+			case !n.Dead && !s.Back.IsZero():
+				t.Errorf("%q stands and its spot is back %v", s.Name, s.Back)
+			case !n.Dead:
+				up++
+			}
+		}
+	}
+	if down != 2 || up == 0 {
+		t.Errorf("%d spots down and %d up: want the two killed down", down, up)
 	}
 	// read-only: nothing came back, nothing changed kind
 	if n := w.NPCs[phSpotA]; !n.Dead || n.Name != before || !w.NPCs[phLord].Dead {

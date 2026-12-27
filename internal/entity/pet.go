@@ -1019,6 +1019,20 @@ func (w *World) petFollowLocked(ps *petState, dt float32, now time.Time) {
 	w.petFollowSlotLocked(ps.npc, ps.owner, slotPet, dt, now) // followslot.go: its slot, at its owner's right (followstuck.go: unstuck)
 }
 
+// petPace is the run a follower of owner's moves at: its owner's, and under a
+// movement buff of its own (Velocity, Spirit of the Wolf) no less than that
+// buff's run, the player's own (cast.go's SpeedNow at rate 100). Never less
+// than its owner's.
+func (n *NPC) petPace(owner *Player, now time.Time) float32 {
+	pace := owner.SpeedNow()
+	for _, e := range n.Effects {
+		if e.Speed && now.Before(e.Until) {
+			return max(pace, RunSpeed*speedBuff)
+		}
+	}
+	return pace
+}
+
 // petStepLocked steps the pet toward (x, z), its floor looked for from
 // toward's height (its owner's or its target's: a floor they went down to, a
 // cave under the hill it stands on), else, where the ground at its place has
@@ -1357,7 +1371,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 			x = t.X + (pet.X-t.X)/d*(petReach-1)
 			z = t.Z + (pet.Z-t.Z)/d*(petReach-1)
 		}
-		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(ps.owner.SpeedNow(), petRunSpeed), dt, now, true)
+		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(pet.petPace(ps.owner, now), petRunSpeed), dt, now, true)
 		w.fightUnstuckLocked(ps, t, now) // followstuck.go: left on another floor than its fight and its owner
 		return
 	}

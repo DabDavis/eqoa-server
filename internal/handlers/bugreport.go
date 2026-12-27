@@ -164,6 +164,11 @@ func (h *SupportHandler) handleBugReportOffer(sess *session.Session, msg *protoc
 	// a client that answers is one of ours, not a PS2: it may be offered the
 	// jump (jump.go), which no PS2 is ever sent
 	if on {
+		// an [OG] character's is not offered Repair All, whose answer accepts
+		// quiet wear for anyone else (repairall.go)
+		if sess.OG() {
+			sess.AcceptSilentItemHP()
+		}
 		OfferJump(sess)
 		// and, on a shard with the game's own UI, which of its additions are off
 		// (vanillaui.go)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -640,6 +641,62 @@ func TestRepairAllQuotesAndChargesTheWholePack(t *testing.T) {
 	mustOps(t, send(110), protocol.OpcodeRepairAll)
 	if f.player.Tunar != 90 {
 		t.Fatal("a repeat repair charged twice")
+	}
+}
+
+// An [OG] character is refused Repair All, quote and repair, by a client that
+// still has the bar (made [OG] after its offer); one item at a time still
+// repairs. The control: the same requests once it is not [OG].
+func TestRepairAllRefusedToOG(t *testing.T) {
+	f := newShopFixture(t)
+	a := f.own(f.sword, 1, 40, 0)
+	b := f.own(f.sword, 1, 75, 0)
+	f.loadLists()
+	f.player.Tunar = 200
+	send := func(quoted ...uint64) [][]byte {
+		f.send(protocol.OpcodeRepairAll, func(w *buffer.Writer) {
+			w.WriteUint32(shopSmithID)
+			for _, total := range quoted {
+				w.WriteUint64(total)
+			}
+		})
+		return f.sent()
+	}
+	hp := func(itemID int) int {
+		t.Helper()
+		row, err := f.inv.GetCharItem(f.charSID, itemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.RemainHP
+	}
+	f.sess.SetOG(true)
+	for _, msgs := range [][][]byte{send(), send(85)} {
+		mustOps(t, msgs, protocol.OpcodeRepairAll)
+		r := buffer.NewReader(msgs[0][2:])
+		smith, _ := r.ReadUint32()
+		count, _ := r.ReadUint32()
+		total, err := r.ReadUint64()
+		if err != nil || smith != shopSmithID || count != math.MaxUint32 || total != 0 {
+			t.Fatalf("answered smith %d, %d items, %d tunar, %v: want unavailable", smith, count, total, err)
+		}
+	}
+	if hp(a) != 40 || hp(b) != 75 || f.player.Tunar != 200 {
+		t.Fatal("a refused Repair All changed the pack or purse")
+	}
+	f.send(protocol.OpcodeRequestRepair, func(w *buffer.Writer) {
+		w.WriteUint32(0)
+		w.WriteUint32(shopSmithID)
+	})
+	mustOps(t, f.sent(), protocol.OpcodeAdjustItemHP, protocol.OpcodePlayerTunar)
+	if hp(a) != 100 || hp(b) != 75 || f.player.Tunar != 140 {
+		t.Fatalf("one item's repair: %d and %d HP, purse %d", hp(a), hp(b), f.player.Tunar)
+	}
+	f.sess.SetOG(false)
+	send()
+	send(25)
+	if hp(b) != 100 || f.player.Tunar != 115 {
+		t.Fatalf("the control: %d HP, purse %d", hp(b), f.player.Tunar)
 	}
 }
 

@@ -596,3 +596,20 @@ func (w *World) NPCAlive(id EntityID) bool {
 	n, ok := w.NPCs[id]
 	return ok && !n.Dead
 }
+
+// FellBy reports p lying dead within r of the NPC of that id, which lives, in
+// the same world and the same copy of it: a quest's fight that took it
+// (handlers/questfall.go).
+func (w *World) FellBy(p *Player, id EntityID, r float32) bool {
+	if p == nil {
+		return false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	n, ok := w.NPCs[id]
+	if !ok || n.Dead || w.Players[p.ServerID] != p || !p.IsDead() || n.World != p.World || n.Instance != p.Instance {
+		return false
+	}
+	dx, dz := p.X-n.X, p.Z-n.Z
+	return dx*dx+dz*dz <= r*r
+}

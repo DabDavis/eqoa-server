@@ -99,6 +99,11 @@ const questRespawnReach = 21
 // (byPlacedSpot).
 const questPlacedReach = 40
 
+// questFloorReach is how far over or under a player a creature may stand and
+// still be one it can hunt from there (byReachedPlace): past that it is on
+// another floor. Ours.
+const questFloorReach = 25
+
 // questPopupAnswer is a popup's answer when its event names none.
 const questPopupAnswer = "OK"
 
@@ -272,6 +277,8 @@ func (q *QuestEngine) runEventsAfterLocked(sess *session.Session, p *entity.Play
 			q.startClockLocked(c, qu, e, time.Now()) // questtrials.go
 		case database.EventWard:
 			// held while the step is the one to do (questtrials.go's checkWardsLocked)
+		case database.EventFall:
+			// held while the step is the one to do (questfall.go)
 		case database.EventBack:
 			q.backEventLocked(sess, p, c, qu, e) // questtrials.go
 		default:
@@ -1296,12 +1303,18 @@ func (q *QuestEngine) byPlacedSpot(evs []database.QuestEvent, names []string, wo
 }
 
 // byReachedPlace reports the player in the place of the reach step before a kill
-// or loot step whose done raises the step's creatures before the player, every
-// one of them standing out of the world: where they first rose, anywhere in that
-// place. The place may be far wider than questRespawnReach, and the spawn-only
-// original may stand anywhere: once they were gone (killed by a passer-by, their
-// life up, the player dead and back), walking the same place again brought none
-// (Slagbreath petition 7417).
+// or loot step whose creatures rise before the player as it is reached (that
+// step's done, or this one's start), none of their kind standing there to be
+// hunted: where they first rose, anywhere in that place. The place may be far
+// wider than questRespawnReach, and the spawn-only original may stand anywhere:
+// once they were gone (killed by a passer-by, their life up, the player dead and
+// back), walking the same place again brought none (Slagbreath petition 7417).
+//
+// Of their kind there: one that stands in the world within the place and on the
+// player's floor (questFloorReach). One elsewhere counted too at first, so
+// Tarlin's three thugs, who come at the foot of his floating tower, never came
+// again for the player they killed: a guard of that name stands up in the tower,
+// 53 over the ground (Slagbreath petition 7456).
 func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep, evs []database.QuestEvent, names []string, world uint8, x, y, z float32) bool {
 	var prev *database.QuestStep
 	for i := range qu.Steps {
@@ -1312,14 +1325,9 @@ func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep,
 	if prev == nil || prev.Kind != database.StepReach || int(world) != prev.World || !withinHeight(prev, y) {
 		return false
 	}
-	for _, n := range names {
-		if !byRow(evs, n) && !q.gw.SpawnOnlyNamed(n) {
-			return false
-		}
-	}
 	raised := false // before the player: one placed comes again by its own spot
-	for _, e := range database.EventsOn(prev.Events, database.EventDone) {
-		raised = raised || e.Do == database.EventSpawn && e.X == 0 && e.Z == 0
+	for _, e := range evs {
+		raised = raised || e.X == 0 && e.Z == 0
 	}
 	if !raised {
 		return false
@@ -1328,8 +1336,15 @@ func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep,
 	if r <= 0 {
 		r = reachRadius
 	}
-	dx, dz := x-prev.X, z-prev.Z
-	return dx*dx+dz*dz <= r*r
+	if dx, dz := x-prev.X, z-prev.Z; dx*dx+dz*dz > r*r {
+		return false
+	}
+	for _, n := range names {
+		if !byRow(evs, n) && q.gw.KindStandsNear(n, world, prev.X, y, prev.Z, r, questFloorReach) {
+			return false
+		}
+	}
+	return true
 }
 
 // byRow reports a spawn of the creature named name that picks its npcs row.

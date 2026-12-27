@@ -383,7 +383,9 @@ goes on the work board above; a personal board is for talking about it.
   within the radius of its group's spawn of `npc`, alive and not bound, uses one: its raiser, with nobody fighting
   it, binds it there, rooted and porting no more for the rest of its life, `text` said in white to it and its group;
   anyone else, or once its fight is on, loses the item for nothing, `says` said; `%n`, `%i`, `%p` the NPC's, the
-  item's and the player's names; once each coming within). A trial's setbacks (Live petition 5663, the
+  item's and the player's names; once each coming within), `fall` (a kill step's, on `start`: "kill or die": the
+  player's own death by a living spawn of the step, its own or its group's `group` spawn, does the step too, `text`
+  said; the thugs of Tarlin's Guards). A trial's setbacks (Live petition 5663, the
   Were-Hunter Trials) put the quest back to an earlier step `back`, change `factions` (`Faction Name:-75`) and, with
   `regain`, keep that step's NPC from doing it again until the standing lost is earned back; the steps passed back over
   are undone (what their give steps took handed back, what they gave taken back), their spawns gone: `clock` (a

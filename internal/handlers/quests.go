@@ -123,13 +123,13 @@ type QuestEngine struct {
 	marking   marksRoom
 	marksBody []byte
 	db        *database.SQLiteDB
-	store   *database.QuestStore
-	inv     *database.InventoryStore
-	links   *ItemLinks // reward choices named as links (questrewardlinks.go)
-	items   *database.ItemPatternStore
-	spells  *database.SpellbookStore
-	gw      *entity.World
-	sm      *session.Manager
+	store     *database.QuestStore
+	inv       *database.InventoryStore
+	links     *ItemLinks // reward choices named as links (questrewardlinks.go)
+	items     *database.ItemPatternStore
+	spells    *database.SpellbookStore
+	gw        *entity.World
+	sm        *session.Manager
 
 	cat          questCatalog
 	chars        map[uint32]*questChar
@@ -325,6 +325,8 @@ type questCatalog struct {
 	places []*database.Quest
 	// nears is the quests with a near event on a step, by id (questnear.go)
 	nears map[int]bool
+	// falls is the quests with a kill step the player's own fall does too, by id (questfall.go)
+	falls map[int]bool
 	// filters is each class's quests of the map's quest filters
 	// (questmarksfilter.go)
 	filters *questFilters
@@ -662,6 +664,7 @@ func (q *QuestEngine) run() {
 				q.checkPlaceOffers, // questplaceoffer.go: a quest offered at a place
 				q.checkSurvive,     // questsurvive.go: the Trial of Endurance's kind of step
 				q.checkWaiting,     // questroom.go: steps that waited for room
+				q.checkFalls,       // questfall.go: a kill step the player's own fall does too
 				q.expireSpawns,
 				q.respawnLost,                          // questevents.go: a spawn-only creature's lost spawns
 				q.checkNear,                            // questnear.go: also acts on the spawns made above
@@ -755,6 +758,7 @@ func (q *QuestEngine) publishLocked() error {
 	cat.encounters = encounterLinks(cat.all)
 	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
 	cat.nears = nearQuestsOf(cat.all)   // questnear.go
+	cat.falls = fallQuestsOf(cat.all)   // questfall.go
 	texts, names := q.questTexts(cat.all)
 	cat.filters = q.questFiltersOf(&cat, texts) // questmarksfilter.go
 	marked, err := q.store.MarkedQuests()

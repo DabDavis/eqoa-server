@@ -189,3 +189,23 @@ func (w *World) SpawnOnlyNear(world uint8, x, z, r float32, names []string) bool
 	}
 	return false
 }
+
+// KindStandsNear reports a creature a row made, of that name, standing in the
+// world (alive or on its respawn) with its spawn within r of (x, z) and no more
+// than up over or under y: one a player there can hunt. One on another floor is
+// none of those (Tarlin's guard in his floating tower, 53 over the foot his
+// quest's thugs come at), nor one out of the world, nor a spawn's copy
+// (handlers/questevents.go's byReachedPlace).
+func (w *World) KindStandsNear(name string, world uint8, x, y, z, r, up float32) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	stands := false
+	w.eachNamedLocked(name, false, func(npc *NPC) {
+		if stands || npc.World != world || npc.Temporary || npc.SpawnOnly || !sameNPCName(npc.Name, name) {
+			return
+		}
+		dx, dy, dz := npc.SpawnX-x, npc.SpawnY-y, npc.SpawnZ-z
+		stands = dx*dx+dz*dz <= r*r && dy <= up && -dy <= up
+	})
+	return stands
+}

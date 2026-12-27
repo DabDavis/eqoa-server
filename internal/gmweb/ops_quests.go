@@ -789,6 +789,13 @@ func (s *Server) questProblems(q map[string]any, steps []map[string]any, unlocks
 		}
 		s.eventProblems(text(st, "events"), true, where+"'s", add)
 		s.nearProblems(st, text(st, "events"), where+"'s", add)
+		if evs, err := database.ParseQuestEvents(text(st, "events")); err == nil && kind != database.StepKill {
+			for i, e := range evs {
+				if e.Do == database.EventFall {
+					add("%s's event %d: a fall is a kill step's (\"kill or die\"): on a %s step it does nothing", where, i+1, kind)
+				}
+			}
+		}
 		if text(st, "journal") == "" {
 			add("%s has no journal line (the quest's name is shown)", where)
 		} else if utf8.RuneCountInString(text(st, "journal")) > 127 {

@@ -29,8 +29,7 @@ func reachSpawnFixture(t *testing.T) *questFixture {
 
 // Lost, the creature a reached place raised comes again for its player anywhere
 // in that place, at the player's front as it first did; not past its edge, nor
-// on another floor, nor while one stands. One whose kind stands in the world is
-// not made again: the player can hunt those.
+// on another floor, nor while one stands.
 func TestAReachedPlacesSpawnComesBackInThatPlace(t *testing.T) {
 	f := reachSpawnFixture(t)
 	f.tw.w.SetSpawnOnly(map[string]bool{database.NPCClassKey("Klockizar Riddik"): true})
@@ -75,19 +74,31 @@ func TestAReachedPlacesSpawnComesBackInThatPlace(t *testing.T) {
 	}
 }
 
-func TestAReachedPlacesSpawnOfACommonCreatureStaysGone(t *testing.T) {
-	f := reachSpawnFixture(t)
-	f.tw.p.X, f.tw.p.Y, f.tw.p.Z = 25440, 54, 15725
-	if _, err := f.qe.SetCharacterQuest(f.sid, 142, QuestSetStep, 1); err != nil {
-		t.Fatal(err)
-	}
-	f.qe.checkReach()
-	if n := len(liveRiddiks(f)); n != 1 {
-		t.Fatalf("%d creatures, want one", n)
-	}
-	takeRiddik(t, f)
-	f.qe.respawnLost()
-	if n := len(liveRiddiks(f)); n != 0 {
-		t.Errorf("its kind stands in the world, and %d came again", n)
+// One whose kind stands in that place is not made again: the player there can
+// hunt those. One standing elsewhere in the world does not hold it back.
+func TestAReachedPlacesSpawnWhoseKindStandsThereStaysGone(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		z    float32
+		want int
+	}{{"in the valley", 15725 + 60, 0}, {"800 off", 16525, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := reachSpawnFixture(t)
+			original := f.tw.w.NPCs[200024]
+			original.Z, original.SpawnZ = tc.z, tc.z
+			f.tw.p.X, f.tw.p.Y, f.tw.p.Z = 25440, 54, 15725
+			if _, err := f.qe.SetCharacterQuest(f.sid, 142, QuestSetStep, 1); err != nil {
+				t.Fatal(err)
+			}
+			f.qe.checkReach()
+			if n := len(liveRiddiks(f)); n != 1 {
+				t.Fatalf("%d creatures, want one", n)
+			}
+			takeRiddik(t, f)
+			f.qe.respawnLost()
+			if n := len(liveRiddiks(f)); n != tc.want {
+				t.Errorf("%d came again, want %d", n, tc.want)
+			}
+		})
 	}
 }

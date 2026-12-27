@@ -339,6 +339,11 @@ const (
 	// (none: BindFailLine). %p the player's name, %n the NPC's, %i the item's. Once each coming within; the
 	// first of a step's bind events whose item is held is the one used.
 	EventBind = "bind"
+	// EventFall (a kill step's, on its start: held while the step is the one to do): the player's own fall does
+	// the step too: lying dead by a living spawn of the step, its own or its group's (Text said, none: the step's
+	// lines alone; handlers/questfall.go). The guide's Tarlin's Guards: "Three lvl 40 thugs spawn. Kill or die;
+	// return to Daresh." (Slagbreath petition 7456)
+	EventFall = "fall"
 )
 
 // BindReach is a bind event's radius when it names none (ours: past a creature's sight, 18, as "just out of
@@ -384,7 +389,7 @@ const TeleportMainland = "mainland"
 var (
 	QuestEventWhens   = []string{EventAccept, EventFinish}
 	StepEventWhens    = []string{EventStart, EventDone, EventLacking, EventNear}
-	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventTake, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind}
+	QuestEventActions = []string{EventPopup, EventSay, EventGive, EventTake, EventSpawn, EventWeaken, EventAttack, EventVisual, EventTeleport, EventVampire, EventTrigger, EventDoStep, EventClassQuest, EventCast, EventHide, EventDie, EventPlayerDeath, EventClock, EventWard, EventBack, EventBind, EventFall}
 )
 
 // DoesStep reports a step tried at once when it starts (EventDoStep).
@@ -773,6 +778,10 @@ func EventProblems(s string, step bool) []string {
 			}
 			if to := strings.ToLower(strings.TrimSpace(e.To)); to != "" && to != BindToSpawn && to != BindToPort {
 				add(i, "bind's to %q is not %q (its spawn, the default) or %q (its port's place)", e.To, BindToSpawn, BindToPort)
+			}
+		case EventFall:
+			if !step || e.On != EventStart {
+				add(i, "a fall is a kill step's, on its start: held while the step is the one to do")
 			}
 		case EventClassQuest:
 			if step || e.On != EventFinish {

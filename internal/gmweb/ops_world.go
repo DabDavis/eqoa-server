@@ -208,28 +208,7 @@ func (s *Server) registerWorldOps() {
 			if c.s.d.World == nil {
 				return map[string]any{"npcs": []any{}, "names": []string{}, "players": []any{}}, nil
 			}
-			index := map[string]int{}
-			var names []string
-			npcs := make([][7]any, 0, 4096)
-			for _, n := range c.s.d.World.NPCStates(req.World) {
-				i, ok := index[n.Name]
-				if !ok {
-					i = len(names)
-					index[n.Name] = i
-					names = append(names, n.Name)
-				}
-				flags := 0
-				if n.Dead {
-					flags |= 1
-				}
-				if n.Temporary {
-					flags |= 2
-				}
-				if n.Faction == entity.FactionHostile {
-					flags |= 4
-				}
-				npcs = append(npcs, [7]any{n.ID, round1(n.X), round1(n.Z), n.Level, n.NPCType, flags, i})
-			}
+			npcs, names := mapMarkers(c.s.d.World.NPCMarks(req.World))
 			var players []map[string]any
 			for _, p := range c.s.d.World.PlayerStates() {
 				if int(p.World) == req.World {
@@ -629,6 +608,52 @@ func (s *Server) registerWorldOps() {
 }
 
 func round1(v float32) float64 { return math.Round(float64(v)*10) / 10 }
+
+// mapMarkers is map_markers' npcs, written as JSON at once (some 2 MB for
+// Tunaria, asked for every three seconds by every open map: made as values
+// first, it was a twentieth of all the game server allocated), and the names
+// their last numbers point at.
+func mapMarkers(marks []entity.NPCMark) (json.RawMessage, []string) {
+	index := map[string]int{}
+	var names []string
+	out := append(make([]byte, 0, 2+40*len(marks)), '[')
+	number := func(v float32) {
+		f := round1(v)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			f = 0 // JSON has neither
+		}
+		out = append(strconv.AppendFloat(out, f, 'f', -1, 64), ',')
+	}
+	for i, n := range marks {
+		at, ok := index[n.Name]
+		if !ok {
+			at = len(names)
+			index[n.Name] = at
+			names = append(names, n.Name)
+		}
+		flags := int64(0)
+		if n.Dead {
+			flags |= 1
+		}
+		if n.Temporary {
+			flags |= 2
+		}
+		if n.Hostile {
+			flags |= 4
+		}
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = append(strconv.AppendUint(append(out, '['), uint64(n.ID), 10), ',')
+		number(n.X)
+		number(n.Z)
+		out = append(strconv.AppendInt(out, int64(n.Level), 10), ',')
+		out = append(strconv.AppendInt(out, int64(n.Type), 10), ',')
+		out = append(strconv.AppendInt(out, flags, 10), ',')
+		out = append(strconv.AppendInt(out, int64(at), 10), ']')
+	}
+	return append(out, ']'), names
+}
 
 // teleportCharacter is teleport_character.
 func (s *Server) teleportCharacter(a *actor, who any, place string, npc any, player string, x, y, z *float64, world *int) (any, error) {

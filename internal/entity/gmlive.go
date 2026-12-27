@@ -1,7 +1,9 @@
 package entity
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -198,32 +200,73 @@ func (w *World) NPCStateOf(id EntityID) (NPCState, bool) {
 }
 
 // NPCStates is every NPC of a world as it stands now (world < 0: all of them),
-// in id order. Tens of thousands: the map's markers take it whole.
+// in id order. Tens of thousands: what the map draws of them is NPCMarks.
 func (w *World) NPCStates(world int) []NPCState {
+	var out []NPCState
+	w.eachNPC(world, func(npc *NPC) { out = append(out, w.npcStateLocked(npc)) })
+	slices.SortFunc(out, func(a, b NPCState) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
+// npcsAtOnce is how many NPCs eachNPC reads in one hold of the world's lock.
+const npcsAtOnce = 1024
+
+// eachNPC runs fn on every NPC of a world (world < 0: of all of them) under the
+// world's read lock, let go and taken again every npcsAtOnce of them. A look at
+// all 60,000 in one hold kept every tick that came meanwhile waiting for its end
+// (2026-12-27: four GMs' open map pages asked for it more than once a second);
+// this way a waiting tick goes in between. An NPC taken out of the world in one
+// of the gaps is passed over, one put in is not seen.
+func (w *World) eachNPC(world int, fn func(npc *NPC)) {
 	w.mu.RLock()
-	out := make([]NPCState, 0, len(w.NPCs))
+	all := make([]*NPC, 0, len(w.NPCs))
 	for _, npc := range w.NPCs {
-		if world >= 0 && int(npc.World) != world {
-			continue
-		}
-		out = append(out, w.npcStateLocked(npc))
+		all = append(all, npc)
 	}
 	w.mu.RUnlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	for some := range slices.Chunk(all, npcsAtOnce) {
+		w.mu.RLock()
+		for _, npc := range some {
+			if (world < 0 || int(npc.World) == world) && w.NPCs[npc.ServerID] == npc {
+				fn(npc)
+			}
+		}
+		w.mu.RUnlock()
+	}
+}
+
+// NPCMark is an NPC as the panel's map draws it.
+type NPCMark struct {
+	ID          EntityID
+	Name        string
+	X, Z        float32
+	Level, Type int
+	Dead        bool
+	Temporary   bool // a GM's spawn
+	Hostile     bool
+}
+
+// NPCMarks is every NPC of a world as it stands now, as the map draws it (world
+// < 0: all of them), in id order.
+func (w *World) NPCMarks(world int) []NPCMark {
+	var out []NPCMark
+	w.eachNPC(world, func(npc *NPC) {
+		out = append(out, NPCMark{ID: npc.ServerID, Name: npc.Name, X: npc.X, Z: npc.Z, Level: npc.Level, Type: npc.NPCType,
+			Dead: npc.Dead, Temporary: npc.Temporary, Hostile: npc.Faction == FactionHostile})
+	})
+	slices.SortFunc(out, func(a, b NPCMark) int { return cmp.Compare(a.ID, b.ID) })
 	return out
 }
 
 // TemporaryNPCs is every GM spawn in the world (devspawn.go), in id order.
 func (w *World) TemporaryNPCs() []NPCState {
-	w.mu.RLock()
 	var out []NPCState
-	for _, npc := range w.NPCs {
+	w.eachNPC(-1, func(npc *NPC) {
 		if npc.Temporary && npc.petOf == 0 { // a creature's summoned pet is no GM's spawn (creaturepets.go)
 			out = append(out, w.npcStateLocked(npc))
 		}
-	}
-	w.mu.RUnlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	})
+	slices.SortFunc(out, func(a, b NPCState) int { return cmp.Compare(a.ID, b.ID) })
 	return out
 }
 

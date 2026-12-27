@@ -379,6 +379,9 @@ func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, no
 	}
 	w.procHealsLocked(p, picked, npc, false, now)        // its offensive proc heals (workbook.go)
 	w.procSpellsLocked(p, sess, picked, npc, false, now) // and spell procs (workbookmore.go)
+	if p.Swing.Potion != 0 {
+		return npc.Dead // a thrown potion's: its thrower's spell procs alone (potion.go)
+	}
 	// and the weapon's own (weaponproc.go)
 	if !npc.Dead && w.weaponProcLocked(sess, p, npc, now) {
 		return true

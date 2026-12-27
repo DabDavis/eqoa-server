@@ -165,6 +165,9 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 	if w.duelOverForLocked(d, p, m) {
 		return true
 	}
+	if p.Swing.Potion != 0 && m.t != nil {
+		return false // a thrown potion's: its thrower's spell procs alone (potion.go)
+	}
 	return w.duelWeaponProcLocked(d, p, sess, m, now) || w.heroicDuelProcsLocked(d, p, m, false, now)
 }
 

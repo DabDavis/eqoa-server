@@ -133,6 +133,9 @@ func (w *World) capesSyncSystem() {
 			return
 		}
 		vs := GetOrCreateVisibility(s)
+		if viewSpread && !w.viewTurnLocked(p, VisibilityTickInterval) && !vs.capesDue.Load() {
+			return // with its view, or at once when it has just asked
+		}
 		body := encodeCapesInView(w.capesInViewLocked(s, p))
 		if !vs.capesDue.Swap(false) && string(body) == vs.capesSent {
 			return

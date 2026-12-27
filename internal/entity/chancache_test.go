@@ -9,17 +9,17 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-// The channel cache (chancache.go) changes no byte: a scene of many players
+// The kept parts (chancache.go) change no byte: a scene of many players
 // seeing the same creatures, mercs and a pet, each viewer's client asking for
 // another look (the disc's, the live game's, armour, every aura layout,
 // decorations), players targeting what their own tables number, PvP foes and
 // a fight, creatures walking, hurt, dying and lying as corpses, a creature
 // that cannot be selected, a dyed one: at every tick's end every channel
 // holds what serializeEntityForChannelIn makes of its entity for its viewer
-// (the path the cache replaced), and a pass made side by side, the cached and
-// the old, gives every channel the same bytes (the old serializer is a
-// verbatim copy of it before the cache: chanlegacy_test.go). The control: a pass's cache
-// kept into the next (no reset) after the world changed gives channels the
+// (the path the parts replaced), and a pass made side by side, from kept parts
+// and the old, gives every channel the same bytes (the old serializer is a
+// verbatim copy of it before any of this: chanlegacy_test.go). The control: the
+// parts of one pass used in the next after the world changed give channels the
 // old path does not.
 
 // chanScene is the scene, ticked to its first view.
@@ -173,6 +173,21 @@ func (c *chanScene) change(step int) {
 	}
 }
 
+// keptParts is a scene's entities' parts of a test's own (chanKept), each made
+// at its first use.
+type keptParts map[EntityID]*chanKept
+
+// lay is id's record to s as the channels' pass lays it.
+func (m keptParts) lay(w *World, scratch *chanScratch, s *session.Session, id EntityID, obj uint32) []byte {
+	k := m[id]
+	if k == nil {
+		k = &chanKept{id: id}
+		w.renewLocked(k, new(chanEntry))
+		m[id] = k
+	}
+	return w.layKeptLocked(k, scratch, s, s.ChannelLook(), obj)
+}
+
 // compare holds every channel to the old path (the file's doc), side by side
 // and as the tick left it; it returns the channels compared.
 func (c *chanScene) compare(t *testing.T, when string) int {
@@ -180,8 +195,7 @@ func (c *chanScene) compare(t *testing.T, when string) int {
 	w := c.r.w
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	var cache chanCache
-	cache.reset()
+	kept := keptParts{}
 	var scratch chanScratch
 	n := 0
 	for _, s := range c.viewers {
@@ -193,7 +207,7 @@ func (c *chanScene) compare(t *testing.T, when string) int {
 			}
 			obj := vis.ChannelObjectID[i]
 			want := w.legacySerializeEntityForChannelIn(nil, s, id, obj)
-			got := w.serializeEntityChannelCached(&cache, &scratch, s, id, obj)
+			got := kept.lay(w, &scratch, s, id, obj)
 			if string(got) != string(want) || (got == nil) != (want == nil) {
 				t.Fatalf("%s: slot %d (entity %d, id %#x) to %s: cached %x\nwant %x", when, i+1, id, obj,
 					w.sessionPlayerLocked(s).Name, got, want)
@@ -259,16 +273,15 @@ func TestChannelCacheChangesNoByte(t *testing.T) {
 	t.Logf("%d channels compared over 30 ticks; %d entities seen by more than one viewer; %d dead, %d fighting", total, shared, dead, fighting)
 }
 
-// The control: a pass's cache kept into the next after the world changed
-// (no reset) gives channels the old path does not, so the reset is what
-// keeps each pass's bytes its own.
-func TestChannelCacheKeptPastItsPassIsStale(t *testing.T) {
+// The control: the parts of one pass used in the next after the world changed
+// give channels the old path does not, and made anew (renewLocked) give its
+// bytes again, each that changed under another version and no other.
+func TestChannelPartNotRenewedIsStale(t *testing.T) {
 	c := newChanScene(t)
 	w := c.r.w
-	var cache chanCache
-	cache.reset()
+	kept := keptParts{}
 	var scratch chanScratch
-	pass := func(stale bool) (differ int) {
+	pass := func() (differ int) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		for _, s := range c.viewers {
@@ -278,23 +291,40 @@ func TestChannelCacheKeptPastItsPassIsStale(t *testing.T) {
 					continue
 				}
 				want := w.legacySerializeEntityForChannelIn(nil, s, id, vis.ChannelObjectID[i])
-				if got := w.serializeEntityChannelCached(&cache, &scratch, s, id, vis.ChannelObjectID[i]); string(got) != string(want) {
+				if got := kept.lay(w, &scratch, s, id, vis.ChannelObjectID[i]); string(got) != string(want) {
 					differ++
 				}
 			}
 		}
 		return differ
 	}
-	if d := pass(false); d != 0 {
+	if d := pass(); d != 0 {
 		t.Fatalf("the first pass: %d channels differ", d)
 	}
 	c.change(4)
-	if d := pass(true); d == 0 {
-		t.Fatal("a cache kept past its pass gave every channel the old path's bytes: the control shows nothing")
+	if d := pass(); d == 0 {
+		t.Fatal("parts kept past a change gave every channel the old path's bytes: the control shows nothing")
 	}
-	cache.reset()
-	if d := pass(false); d != 0 {
-		t.Fatalf("after the reset: %d channels differ", d)
+	w.mu.Lock()
+	same, other := 0, 0
+	for _, k := range kept {
+		was, ver := k.e, k.ver
+		w.renewLocked(k, new(chanEntry))
+		switch {
+		case k.ver == ver:
+			same++
+		case was.base == k.e.base && was.target == k.e.target && was.kind != chanPlate:
+			t.Errorf("entity %d: another version of the same part", k.id)
+		default:
+			other++
+		}
+	}
+	w.mu.Unlock()
+	if same == 0 || other == 0 {
+		t.Fatalf("%d parts as they were, %d changed: the scene tests little", same, other)
+	}
+	if d := pass(); d != 0 {
+		t.Fatalf("made anew: %d channels differ", d)
 	}
 }
 

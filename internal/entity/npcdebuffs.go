@@ -260,14 +260,7 @@ func (w *World) affectedInViewLocked(sess *session.Session, fn func(oid uint32, 
 // npcDebuffsTicks, after the visibility system placed the slots and effectSystem took off
 // what ran out. Must be called with the lock held.
 func (w *World) npcDebuffsSystem(now time.Time) {
-	if w.TickCount%npcDebuffsTicks != 0 {
-		return
-	}
-	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
-		p := w.sessionPlayerLocked(s)
-		if p == nil {
-			return
-		}
+	w.turnsSplitLocked(npcDebuffsTicks, func(s *session.Session, p *Player) { // on the tick's workers (tickpar.go)
 		// The public encounter buff shares this post-visibility pass only.
 		// Its own negotiation applies even with personal debuffs turned off.
 		if s.DungeonSacrifice() {

@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"sync"
+	"sync/atomic"
 )
 
 // entityStateSize and statUpdateSize are the wire sizes of the object channels
@@ -101,6 +102,11 @@ const RefnumOffsetMax = 32
 // compass) and kept it lost, every later delta landing on the bad copy.
 type StateUpdateData struct {
 	mu sync.Mutex
+
+	// laid is the tag PutLaid put the data under, 0 once anything else wrote
+	// it: whoever lays the channels asks it whether this one holds what it
+	// would lay (Laid), and leaves it alone if so
+	laid atomic.Uint64
 
 	// Current entity state data (what we want to send)
 	data []byte
@@ -388,6 +394,14 @@ func (cd *ConnectionData) GetServerObjects() []*StateUpdateData {
 	return append([]*StateUpdateData(nil), cd.serverObjects[:cd.slots]...)
 }
 
+// ObjectChannels appends every object channel allocated to to, by slot (a nil
+// for one that is not), as GetServerObject would give them one at a time.
+func (cd *ConnectionData) ObjectChannels(to []*StateUpdateData) []*StateUpdateData {
+	cd.objMu.RLock()
+	defer cd.objMu.RUnlock()
+	return append(to, cd.serverObjects...)
+}
+
 // EntitySlots is how many entity slots the client keeps, the player's own
 // among them: RetailEntitySlots until it asks for another number.
 func (cd *ConnectionData) EntitySlots() int {
@@ -635,6 +649,7 @@ func (s *StateUpdateData) MarkRemoved() {
 	if len(s.data) == 0 || s.data[0] == 0 {
 		return
 	}
+	s.unlaid()
 	s.data[0] = 0
 	s.forgetBase()
 	s.dirty = true
@@ -699,6 +714,7 @@ func (s *StateUpdateData) SetData(data []byte) {
 // setDataLocked is SetData with s.mu held.
 func (s *StateUpdateData) setDataLocked(data []byte) {
 	// Check if data actually changed (over the shorter of the two)
+	s.unlaid()
 	n := min(len(s.data), len(data))
 	if !bytes.Equal(s.data[:n], data[:n]) {
 		copy(s.data, data)
@@ -722,6 +738,33 @@ func (s *StateUpdateData) PutData(data []byte) {
 	s.setSizedDataLocked(data)
 }
 
+// PutLaid is PutData, the data put known by tag from here on (Laid) until
+// anything else writes the channel. The same data under the same tag is not to
+// be put again: that is what a tag is for. A tag of 0 is none.
+func (s *StateUpdateData) PutLaid(data []byte, tag uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.data) == len(data) {
+		s.setDataLocked(data)
+	} else {
+		s.setSizedDataLocked(data)
+	}
+	if tag != 0 {
+		s.laid.Store(tag)
+	}
+}
+
+// Laid is the tag the data was last put under (PutLaid), 0 when something
+// else has written it since, or nothing has.
+func (s *StateUpdateData) Laid() uint64 { return s.laid.Load() }
+
+// unlaid forgets the tag: the data is written. Must be called with s.mu held.
+func (s *StateUpdateData) unlaid() {
+	if s.laid.Load() != 0 {
+		s.laid.Store(0)
+	}
+}
+
 // Len is the length of the channel's value.
 func (s *StateUpdateData) Len() int {
 	s.mu.Lock()
@@ -743,6 +786,7 @@ func (s *StateUpdateData) SetSizedData(data []byte) {
 
 // setSizedDataLocked is SetSizedData with s.mu held.
 func (s *StateUpdateData) setSizedDataLocked(data []byte) {
+	s.unlaid()
 	if bytes.Equal(s.data, data) {
 		return
 	}

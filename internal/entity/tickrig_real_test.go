@@ -106,6 +106,10 @@ func newTickRig(tb testing.TB, n int, seed int64) *tickRig {
 	}
 	tb.Cleanup(func() { db.Close() })
 	rigChecksOff(tb) // the server's own work, not this package's tests' checks (tickrig_hooks_test.go)
+	// each view on its player's own tick, as the server has it; EQOA_RIG_SPREAD=0
+	// all on every fifth, to hold its bytes to an older build's
+	viewSpread = rigEnv("EQOA_RIG_SPREAD", 1) != 0
+	tb.Cleanup(func() { viewSpread = false })
 	store := database.NewNPCStore(db)
 	w := NewWorld()
 	if m, err := store.PlayerModels(); err == nil {
@@ -350,6 +354,7 @@ func TestTickRig(t *testing.T) {
 	var lapMax [tsCount]time.Duration
 	var total, most time.Duration
 	var turns, tickTurns, locked, chans, views []time.Duration
+	var laid, onSlots int
 	var mem runtimeMem // the steps' own, the digests' left out
 	for i := 0; i < ticks; i++ {
 		m0 := readMem()
@@ -380,7 +385,15 @@ func TestTickRig(t *testing.T) {
 		}
 		locked = append(locked, under)
 		chans = append(chans, r.w.ticks.lap[tsEntityChannels])
-		if r.w.TickCount%VisibilityTickInterval == 0 {
+		laid += r.w.chanCache.laid
+		for _, rp := range r.players {
+			for _, id := range GetOrCreateVisibility(rp.sess).ChannelEntity {
+				if id != 0 {
+					onSlots++
+				}
+			}
+		}
+		if viewSpread || r.w.TickCount%VisibilityTickInterval == 0 {
 			views = append(views, r.w.ticks.lap[tsVisibility])
 		}
 		for k := range laps {
@@ -392,6 +405,7 @@ func TestTickRig(t *testing.T) {
 	sort.Slice(turns, func(i, j int) bool { return turns[i] < turns[j] })
 	t.Logf("%d ticks measured: %.2f ms a step on average (tick + sends), p50 %.2f, p95 %.2f, most %.2f; %d channel bytes, %d messages",
 		m, float64(total)/float64(m)/1e6, ms(turns[len(turns)/2]), ms(turns[len(turns)*95/100]), ms(most), r.sent, r.msgs)
+	t.Logf("channels laid a tick: %d of %d in use", laid/m, onSlots/m)
 	t.Logf("allocations a tick: %.0f (%.1f KB); GC cycles %d", float64(mem.mallocs)/float64(m), float64(mem.bytes)/float64(m)/1024, mem.gc)
 	for _, d := range []struct {
 		name string

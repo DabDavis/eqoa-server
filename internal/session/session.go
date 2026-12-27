@@ -1121,6 +1121,34 @@ func (s *Session) HatAura() bool {
 	return s.hatAura && s.secondAura && s.handAura && s.capeAura && s.bodyAura && s.pieceAuras && s.armorLook && s.liveLook
 }
 
+// ChannelLook is everything a record on an entity's channel takes of what the
+// session's client asked for (the looks above, the decorations' layout) and
+// its own player's object id: two looks alike give one entity's record alike.
+type ChannelLook struct {
+	Aura   uint8 // 0 none (LiveLook's or the disc's), then PieceAuras, BodyAura, CapeAura, HandAura, SecondAura, HatAura
+	Live   bool  // LiveLook
+	Armor  bool  // ArmorLook
+	Decor  uint8 // DecorLightsLayout
+	Player uint32
+}
+
+// Hat reports the look of a client that has asked for everything (HatAura).
+func (l ChannelLook) Hat() bool { return l.Aura == 6 }
+
+// ChannelLook is the session's, all of it read at once.
+func (s *Session) ChannelLook() ChannelLook {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	l := ChannelLook{Live: s.liveLook, Armor: s.armorLook && s.liveLook, Decor: s.decorLights, Player: s.playerObjectID}
+	for _, on := range [...]bool{s.pieceAuras && l.Armor, s.bodyAura, s.capeAura, s.handAura, s.secondAura, s.hatAura} {
+		if !on {
+			break // each asks for the one before it too
+		}
+		l.Aura++
+	}
+	return l
+}
+
 // OfferLiveLookOnce reports whether the live look's offer is still to be
 // made on this session, and marks it made.
 func (s *Session) OfferLiveLookOnce() bool {

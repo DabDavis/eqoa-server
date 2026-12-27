@@ -2,7 +2,6 @@ package entity
 
 import (
 	"encoding/binary"
-	"github.com/eqoa/server/internal/debuglog"
 	"log"
 	"slices"
 	"sync/atomic"
@@ -45,6 +44,32 @@ type VisibilityState struct {
 	sacrificeSent icetombSacrificeView
 	// Raid marks use this viewer's object IDs, which can change mid-cast.
 	raidMarksSent raidMarkView
+
+	// made: its table has been made once (viewTablesLocked), so that one new in
+	// the world has not to wait for its turn
+	made bool
+	// what the channels' pass last laid each slot's channel from
+	// (tickpar_passes.go): the slot's entity's kept part, the table and the look
+	// then; due: a slot whose table changed, not laid since
+	kept       []*chanKept
+	laidEntity []EntityID
+	laidObject []uint32
+	due        []bool
+	laidLook   session.ChannelLook
+}
+
+// roomForKept fits the channels' pass's memory to the table's slots.
+func (vs *VisibilityState) roomForKept() {
+	n := len(vs.ChannelEntity)
+	if len(vs.kept) == n {
+		return
+	}
+	kept, entity, object, due := vs.kept, vs.laidEntity, vs.laidObject, vs.due
+	vs.kept, vs.laidEntity, vs.laidObject, vs.due = make([]*chanKept, n), make([]EntityID, n), make([]uint32, n), make([]bool, n)
+	copy(vs.kept, kept)
+	copy(vs.laidEntity, entity)
+	copy(vs.laidObject, object)
+	copy(vs.due, due)
 }
 
 // GetOrCreateVisibility retrieves or creates a VisibilityState from a session.
@@ -127,97 +152,22 @@ func byPinThenDistance(a, b entityDist) int {
 	return 0
 }
 
-// visibilitySystem assigns nearby entities to each player session's entity
-// slots: state channels 1-23, or as many more as its client asked for.
-func (w *World) visibilitySystem() {
-	w.visibilityPassLocked(nil)
-}
-
-// visibilityPassLocked is visibilitySystem, each occupied channel's record
-// made with the entities' own parts out of cache when it is not nil: the
-// tick's (tickLocked hands it entityChannelSyncSystem's pass's, the systems
-// between changing nothing a channel reads: chancache.go's "The view's pass").
-// A session's player's own part is made again once the pass has changed that
-// session's tables, as whom it targets is read through them (targetOfLocked);
-// every other part is the entity's alone, which nothing here changes. Must be
+// visibilitySystem is the view's pass and the channels' as the tick runs them,
+// every session's turn, on the ticks VisibilityTickInterval apart. Must be
 // called with the lock held.
-func (w *World) visibilityPassLocked(cache *chanCache) {
-	if w.SessionManager == nil {
-		return
-	}
-
+func (w *World) visibilitySystem() {
 	if w.TickCount%VisibilityTickInterval != 0 {
 		return
 	}
+	w.viewTablesLocked(func(*Player, *VisibilityState) bool { return true })
+	w.entityChannelSyncSystem()
+}
 
-	if w.visibilitySplitLocked(cache) { // on the tick's workers (tickpar_passes.go)
-		return
-	}
-
-	var nearbyIDs []EntityID
-	w.SessionManager.ForEach(func(sess *session.Session) bool {
-		if !sess.CharacterInWorld() {
-			return true
-		}
-
-		player := w.sessionPlayerLocked(sess)
-		if player == nil {
-			return true
-		}
-
-		conn := sess.Connection()
-		if conn == nil {
-			return true
-		}
-
-		vis := GetOrCreateVisibility(sess)
-		vis.fit(conn)
-		slots := len(vis.ChannelEntity)
-
-		var candidates []entityDist
-		nearbyIDs, candidates, _ = w.viewCandidatesLocked(player, conn, nearbyIDs, nil, nil)
-		candidates = w.viewOrderLocked(sess, player, candidates, slots, nil)
-		newCount := w.viewAssignLocked(sess, conn, vis, candidates, slots, debuglog.Packets())
-
-		// this session's tables are as the pass leaves them: its player's
-		// target, which is read through them, is found again by the next
-		// viewer to see the player (the function's doc)
-		if cache != nil {
-			cache.forget(player.ServerID)
-		}
-
-		// Phase 4: Serialize state for all occupied channels
-		var occupiedChannels []int
-		for i := 0; i < slots; i++ {
-			id := vis.ChannelEntity[i]
-			if id == 0 {
-				continue
-			}
-			objectID := vis.ChannelObjectID[i]
-
-			var stateData []byte
-			if cache != nil {
-				stateData = w.serializeEntityChannelCached(cache, &w.chanScratch, sess, id, objectID)
-				if chanViewCheck {
-					w.checkViewRecordLocked(sess, id, objectID, stateData)
-				}
-			} else {
-				stateData = w.serializeEntityForChannelIn(&w.chanScratch, sess, id, objectID)
-			}
-			if stateData != nil {
-				SetEntityState(conn.GetServerObject(i+1), stateData)
-				if debuglog.Packets() {
-					occupiedChannels = append(occupiedChannels, int(session.EntityChannel(i+1))) // for the SUMMARY line alone
-				}
-			}
-		}
-
-		if debuglog.Packets() {
-			log.Printf("CHANNEL_MAP: SUMMARY candidates=%d occupied=%d/%d new=%d channels=%v",
-				len(candidates), len(occupiedChannels), slots, newCount, occupiedChannels)
-		}
-
-		return true
+// visibilityTurnSystem makes the views whose turn it is this tick, and any not
+// made yet. Must be called with the lock held.
+func (w *World) visibilityTurnSystem() {
+	w.viewTablesLocked(func(p *Player, vis *VisibilityState) bool {
+		return w.viewTurnLocked(p, VisibilityTickInterval) || viewSpread && !vis.made
 	})
 }
 
@@ -252,7 +202,7 @@ const chanScratchSize = LiveEntityStateSize + trimBytes + PieceAuraSize*AuraWire
 // code path for both.
 func (w *World) serializeEntityForChannelIn(s *chanScratch, sess *session.Session, id EntityID, objectID uint32) []byte {
 	var e chanEntry
-	w.fillChanEntryLocked(&e, id, nil)
+	w.fillChanEntryLocked(&e, id)
 	return w.layChannelLocked(&e, s, sess, objectID)
 }
 
@@ -266,7 +216,7 @@ func (w *World) serializeEntityDiscLocked(sess *session.Session, id EntityID, ob
 // EntityStateSize bytes (nil: a new buffer).
 func (w *World) serializeEntityDiscIn(to []byte, sess *session.Session, id EntityID, objectID uint32) ([]byte, *Player) {
 	var e chanEntry
-	w.fillChanEntryLocked(&e, id, nil)
+	w.fillChanEntryLocked(&e, id)
 	return w.layDiscLocked(&e, to, sess, objectID), e.p
 }
 
@@ -302,7 +252,7 @@ func putChannelTargetOfLocked(w *World, sess *session.Session, isPlayer bool, t 
 }
 
 // viewCandidatesLocked is what player's view may hold (the view's pass,
-// visibilityPassLocked): every NPC and player near it to its connection's
+// viewTablesLocked): every NPC and player near it to its connection's
 // view distance it may see, each papered board's name plate beside its
 // board (after every candidate, in their boards' order), its pets and its
 // tour pinned. nearby, cands and plates are buffers to reuse (nil: new);

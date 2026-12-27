@@ -127,8 +127,11 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.silentAirSystem(now)                         // movecheck.go
 	gates = append(gates, w.skyFallSystem(now)...) // a fall off the Plane of Sky's islands, home (skyfall.go)
 	t.mark(tsSilentAir)
+	w.listSessionsLocked() // for every pass from here on (tickpar.go)
 	w.stateSyncSystem()
 	t.mark(tsStateSync)
+	w.visibilityTurnSystem() // whose each slot is, then what its channel says of it (tickpar_passes.go)
+	t.mark(tsVisibility)
 	w.entityChannelSyncSystem()
 	t.mark(tsEntityChannels)
 	w.statChannelSyncSystem()
@@ -137,10 +140,6 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	t.mark(tsBuffChannels)
 	w.guildAnnounceSystem()
 	t.mark(tsGuildAnnounce)
-	// the view's records with the channels' pass's parts of the entities:
-	// nothing since that pass changes an entity (chancache.go's "The view's
-	// pass"); a system that does, put here, makes this nil
-	w.visibilityPassLocked(&w.chanCache)
 	w.capesSyncSystem()      // the capes on this tick's slots, to the clients that draw them (capes.go)
 	w.petDyesSyncSystem()    // the dyed pets on this tick's slots, to the clients that draw them (petdyes.go)
 	w.questHeadMarksSystem() // the quest marks over the NPCs on this tick's slots (questheadmarks.go)
@@ -160,6 +159,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.statFiguresSystem()   // the offence and defence figures, to the stat windows open (statfigures.go)
 	w.factionTrackSystem()  // a followed faction's standing, to the clients that track one (factiontrack.go)
 	t.mark(tsPowerSync)
+	w.unlistSessionsLocked()
 	w.tickSeenLocked()
 	if after != nil {
 		after.due, after.gates, after.gone = due, gates, gone
@@ -597,53 +597,6 @@ func (w *World) stateSyncSystem() {
 	})
 	w.noteWispFormsLocked(mortal)
 	w.noteWispMercsLocked() // a Wisp merc's look of its own (wispform.go)
-}
-
-// entityChannelSyncSystem re-serializes all occupied entity channels every tick.
-// This mirrors stateSyncSystem (which handles channel 0 for the player) but for NPCs
-// and other players. Without this, entity channels are only written once during
-// visibility assignment and never update — so position/HP/animation changes are never sent.
-// Must be called with lock held.
-func (w *World) entityChannelSyncSystem() {
-	if w.SessionManager == nil {
-		return
-	}
-
-	// each entity's own part made once this pass, every viewer's laid over
-	// it (chancache.go: the owner 2026-11-26, "cache the other items like
-	// mercs"; pprof: entity channel sync 13% of a shard's CPU)
-	cache := &w.chanCache
-	cache.reset()
-	if w.entityChannelsSplitLocked(cache) { // on the tick's workers (tickpar_passes.go)
-		return
-	}
-	w.SessionManager.ForEach(func(sess *session.Session) bool {
-		if !sess.CharacterInWorld() {
-			return true
-		}
-
-		conn := sess.Connection()
-		if conn == nil {
-			return true
-		}
-
-		vis := GetOrCreateVisibility(sess)
-
-		for i, id := range vis.ChannelEntity {
-			if id == 0 {
-				continue
-			}
-			objectID := vis.ChannelObjectID[i]
-
-			// made in the pass's buffers, copied onto the channel
-			stateData := w.serializeEntityChannelCached(cache, &w.chanScratch, sess, id, objectID)
-			if stateData != nil {
-				SetEntityState(conn.GetServerObject(i+1), stateData)
-			}
-		}
-
-		return true
-	})
 }
 
 // isSwimAnimation returns true if the animation byte indicates swimming.

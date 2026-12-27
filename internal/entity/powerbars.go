@@ -139,12 +139,8 @@ func encodePowerBars(bars []powerBar) []byte {
 // member's id is the one its roster was just sent. Must be called with the
 // lock held.
 func (w *World) powerSyncSystem() {
-	if w.TickCount%5 != 0 {
-		return
-	}
-	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
-		p := w.sessionPlayerLocked(s)
-		if p == nil || !p.PowerBars {
+	w.turnsSplitLocked(VisibilityTickInterval, func(s *session.Session, p *Player) { // on the tick's workers (tickpar.go)
+		if !p.PowerBars {
 			return
 		}
 		body := encodePowerBars(w.powerBarsLocked(s, p))

@@ -278,6 +278,10 @@ func (w *World) petDyesSyncSystem() {
 			return
 		}
 		vs := GetOrCreateVisibility(s)
+		p := w.sessionPlayerLocked(s)
+		if viewSpread && p != nil && !w.viewTurnLocked(p, VisibilityTickInterval) && !vs.petDyesDue.Load() {
+			return // with its view, or at once when it has just asked
+		}
 		layout := s.PetDyesLayout()
 		body := encodePetDyes(w.petDyesInViewLocked(s, layout), layout)
 		if !vs.petDyesDue.Swap(false) && string(body) == vs.petDyesSent {

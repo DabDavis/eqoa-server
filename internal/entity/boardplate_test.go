@@ -266,8 +266,7 @@ func TestATitledBoardInASplitPass(t *testing.T) {
 		w.mu.Lock()
 		board.Title = title
 		w.mu.Unlock()
-		splitBoth(t, w, c.viewers, true, "cached: "+title)
-		splitBoth(t, w, c.viewers, false, "alone: "+title)
+		splitBoth(t, w, c.viewers, title)
 		names, titles := 0, 0
 		for _, s := range c.viewers {
 			for _, id := range GetOrCreateVisibility(s).ChannelEntity {

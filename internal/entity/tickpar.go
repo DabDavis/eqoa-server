@@ -20,29 +20,28 @@ import (
 // The creatures' wander is split too, each creature's own work apart from
 // what has an order (roam.go's roamSplitLocked).
 //
-// Two passes build each session's channels: entityChannelSyncSystem every
-// tick and the view's pass (visibilityPassLocked) every fifth. Each is split
-// into phases while the world lock is held:
+// Two passes keep each session's channels, every tick: the view's
+// (viewTablesLocked: whose is each slot) and the channels'
+// (entityChannelSyncSystem: what each says). Each is split into phases while the
+// world lock is held:
 //
-//   - serial: the sessions taken in the order session.Manager.ForEach gives
-//     them (the order the one-thread pass visits them in), and whatever the
-//     pass writes that is not one session's own decided there;
-//   - parallel: each session's own work (its candidates, its tables, its
+//   - serial: the sessions taken, and whatever the pass writes that is not one
+//     session's own decided there;
+//   - parallel: each session's own work (its candidates, its table, its
 //     channels' bytes) on a pool of tickWorkers goroutines, one session to a
 //     worker at a time, each worker with its own buffers. Nothing in it
-//     writes anything but that session's own tables and channels (each
+//     writes anything but that session's own table and channels (each
 //     channel takes its own lock: session.StateUpdateData) or an entity's
-//     entry of the pass's cache that only that worker fills;
-//   - serial again for what must be in the old order.
+//     kept part, which only the worker that claimed it makes.
 //
-// The bytes are the one-thread pass's, byte for byte: the tick rig
-// (tickrig_real_test.go) digests everything sent and the NPCs' states over
-// 1000 ticks of a real database at several places, both ways;
-// TestTickParallelIsSerial holds both ways equal over this package's scenes,
-// and chanViewCheck checks every record. Where an order could show (a log
-// line a session, a callback into the server, a client asking for fewer
-// slots, which marks another session's view of it), the pass runs on one
-// thread as before.
+// The passes whose work is one session's alone go through sessionsSplitLocked.
+//
+// So what each client is sent does not hang on how many workers there are:
+// TestTickParallelIsSerial holds one and four equal over this package's scenes,
+// the tick rig (tickrig_real_test.go) digests everything sent and the NPCs'
+// states over a real database's ticks, and chanViewCheck checks every record.
+// Where an order could show (a log line a session, a callback into the server),
+// the pass runs on one thread.
 //
 // tick_workers in the config (Server.TickWorkers) or EQOA_TICK_WORKERS sets
 // the pool: 1 the one-thread passes, 0 or unset GOMAXPROCS (at least 2).
@@ -85,8 +84,13 @@ var tickParMin = 4
 
 // tickPool is the tick's workers' buffers, kept from pass to pass.
 type tickPool struct {
-	scratch []chanScratch // a worker's channel buffers
-	nearby  [][]EntityID  // a worker's spatial query
+	scratch []chanScratch                // a worker's channel buffers
+	nearby  [][]EntityID                 // a worker's spatial query
+	entry   []chanEntry                  // the part it makes
+	fresh   [][]*chanKept                // the parts it claimed
+	lost    [][]slotLost                 // the slots it found no part for
+	objects [][]*session.StateUpdateData // its session's object channels
+	laid    []int                        // the channels it laid this pass
 }
 
 // grow gives the pool n workers' buffers.
@@ -96,6 +100,11 @@ func (p *tickPool) grow(n int) {
 	}
 	for len(p.nearby) < n {
 		p.nearby = append(p.nearby, nil)
+	}
+	for len(p.entry) < n {
+		p.entry = append(p.entry, chanEntry{})
+		p.fresh, p.lost, p.objects = append(p.fresh, nil), append(p.lost, nil), append(p.objects, nil)
+		p.laid = append(p.laid, 0)
 	}
 }
 
@@ -112,23 +121,64 @@ func (w *World) sessionsSplitLocked(fn func(s *session.Session)) {
 	if w.SessionManager == nil {
 		return
 	}
+	each := w.eachSessionLocked()
+	parallelFor(tickSplitWorkers(len(each)), len(each), 4, func(_, i int) { fn(each[i]) })
+}
+
+// turnsSplitLocked is sessionsSplitLocked for what each player is told every
+// every ticks: called every tick, it runs fn for the players whose turn it is
+// (viewTurnLocked), on the tick their view is made and after it, so that what
+// names creatures by their slots names this tick's. Must be called with the lock
+// held.
+func (w *World) turnsSplitLocked(every uint64, fn func(s *session.Session, p *Player)) {
+	if !viewSpread && w.TickCount%every != 0 {
+		return
+	}
+	w.sessionsSplitLocked(func(s *session.Session) {
+		if p := w.sessionPlayerLocked(s); p != nil && w.viewTurnLocked(p, every) {
+			fn(s, p)
+		}
+	})
+}
+
+// eachSessionLocked is every session, each once: one may be filed under two
+// keys, and must not be on two workers at once. The tick lists them once for all
+// its passes (listSessionsLocked); a pass run apart from it, for itself. Must be
+// called with the lock held.
+func (w *World) eachSessionLocked() []*session.Session {
 	p := &w.par
+	if p.listed {
+		return p.each
+	}
+	w.unlistSessionsLocked()
 	if p.eachSeen == nil {
 		p.eachSeen = map[*session.Session]struct{}{}
 	}
 	w.SessionManager.ForEach(func(s *session.Session) bool {
-		// a session may be filed under two keys: never on two workers at once
 		if _, seen := p.eachSeen[s]; !seen {
 			p.eachSeen[s] = struct{}{}
 			p.each = append(p.each, s)
 		}
 		return true
 	})
-	parallelFor(tickSplitWorkers(len(p.each)), len(p.each), 4, func(_, i int) { fn(p.each[i]) })
-	// no session is held past its pass
 	clear(p.eachSeen)
+	return p.each
+}
+
+// listSessionsLocked lists the sessions for the passes from here to
+// unlistSessionsLocked, which lets go of them.
+func (w *World) listSessionsLocked() {
+	if w.SessionManager != nil {
+		w.par.listed = false
+		w.eachSessionLocked()
+		w.par.listed = true
+	}
+}
+
+func (w *World) unlistSessionsLocked() {
+	p := &w.par
 	clear(p.each)
-	p.each = p.each[:0]
+	p.each, p.listed = p.each[:0], false
 }
 
 // parallelFor runs fn(worker, i) for every i in [0, n) on up to workers

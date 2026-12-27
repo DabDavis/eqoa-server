@@ -16,9 +16,12 @@ func TestMain(m *testing.M) {
 	npcSetsCheck = true
 	// every NPC class key kept is checked against one made afresh (npckey.go)
 	npcKeyCheck = true
-	// every record the view's pass makes out of the tick's channel cache is
-	// checked against one made afresh (chancache.go)
+	// every channel is checked against a record made afresh at each pass's
+	// end (chancache.go)
 	chanViewCheck = true
+	// every view on the ticks VisibilityTickInterval apart, which a scene's
+	// ticks are counted by (tickpar_passes.go); viewspread_test.go turns it on
+	viewSpread = false
 	// every roamer the wander knows to be in the world is checked against
 	// the map (roam.go)
 	roamKnownCheck = true

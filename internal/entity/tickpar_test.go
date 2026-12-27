@@ -26,10 +26,10 @@ type splitSnap struct {
 	next uint32
 }
 
-// splitBoth runs the passes (the view's with the channels' cache when
-// cached, else alone) on one thread and then on four workers from the same
-// state, and fails on a byte apart. It returns the channels compared.
-func splitBoth(t *testing.T, w *World, sessions []*session.Session, cached bool, when string) int {
+// splitBoth runs the view's pass and the channels' on one thread and then on
+// four workers from the same state, and fails on a byte apart. It returns the
+// channels compared.
+func splitBoth(t *testing.T, w *World, sessions []*session.Session, when string) int {
 	t.Helper()
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -46,7 +46,7 @@ func splitBoth(t *testing.T, w *World, sessions []*session.Session, cached bool,
 			vis := GetOrCreateVisibility(s)
 			vis.ChannelEntity = append(vis.ChannelEntity[:0:0], snaps[i].ent...)
 			vis.ChannelObjectID = append(vis.ChannelObjectID[:0:0], snaps[i].obj...)
-			vis.nextObjectID = snaps[i].next
+			vis.nextObjectID, vis.kept = snaps[i].next, nil
 			for k, ch := range s.Connection().GetServerObjects() {
 				// every channel the same marked bytes before each run: one a
 				// run leaves alone shows
@@ -55,12 +55,8 @@ func splitBoth(t *testing.T, w *World, sessions []*session.Session, cached bool,
 		}
 		old := tickWorkersSet.Load()
 		tickWorkersSet.Store(workers)
-		if cached {
-			w.entityChannelSyncSystem()
-			w.visibilityPassLocked(&w.chanCache)
-		} else {
-			w.visibilityPassLocked(nil)
-		}
+		w.chanCache.at = nil // each run's parts its own, the versions never given again
+		w.visibilitySystem()
 		tickWorkersSet.Store(old)
 		for _, s := range sessions {
 			vis := GetOrCreateVisibility(s)
@@ -168,8 +164,7 @@ func TestTickParallelIsSerial(t *testing.T) {
 			w.groups[71].rules.assist = players[2].ServerID
 		}
 		w.mu.Unlock()
-		total += splitBoth(t, w, c.viewers, true, fmt.Sprintf("step %d (cached)", step))
-		total += splitBoth(t, w, c.viewers, false, fmt.Sprintf("step %d (alone)", step))
+		total += splitBoth(t, w, c.viewers, fmt.Sprintf("step %d", step))
 		c.tick() // the world on, the split passes' own (chanViewCheck)
 	}
 	w.mu.Lock()
@@ -242,7 +237,7 @@ func TestTickParallelTargetsAtTheirTurn(t *testing.T) {
 		w.Tick(r.at(d))
 	}
 	tick()
-	n := splitBoth(t, w, all, true, "the first views")
+	n := splitBoth(t, w, all, "the first views")
 	tick()
 	w.mu.Lock()
 	for _, p := range walkers {
@@ -254,8 +249,7 @@ func TestTickParallelTargetsAtTheirTurn(t *testing.T) {
 		}
 	}
 	w.mu.Unlock()
-	n += splitBoth(t, w, all, true, "the walkers' targets")
-	n += splitBoth(t, w, all, false, "the walkers' targets (alone)")
+	n += splitBoth(t, w, all, "the walkers' targets")
 	tick()
 	w.mu.Lock()
 	for _, p := range walkers {
@@ -264,8 +258,7 @@ func TestTickParallelTargetsAtTheirTurn(t *testing.T) {
 		w.SpatialIndex.Insert(p.ServerID, p.X, p.Z)
 	}
 	w.mu.Unlock()
-	n += splitBoth(t, w, all, true, "the target leaving the walkers' views")
-	n += splitBoth(t, w, all, false, "the target leaving the walkers' views (alone)")
+	n += splitBoth(t, w, all, "the target leaving the walkers' views")
 	tick()
 	tick()
 	t.Logf("%d records compared", n)
@@ -284,7 +277,7 @@ func TestTickRigSplitIsSerial(t *testing.T) {
 	for i := 0; i < ticks; i++ {
 		r.step()
 		if r.w.TickCount%VisibilityTickInterval == 0 {
-			n += splitBoth(t, r.w, sessions, true, fmt.Sprintf("tick %d", r.tick))
+			n += splitBoth(t, r.w, sessions, fmt.Sprintf("tick %d", r.tick))
 		}
 	}
 	t.Logf("%d records compared", n)

@@ -8,12 +8,10 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
-// chanview_test.go — the view's pass made with the tick's channel cache
-// (visibilityPassLocked, chancache.go's "The view's pass") changes no byte.
-// chanViewCheck (on in this package's tests) checks each record it makes
-// against one made afresh; this scene is the one case the pass itself
-// changes a cached part: a player whose target leaves its own view in the
-// pass, seen by players whose turn comes before and after its own.
+// chanview_test.go — the one case where a table changes another entity's record:
+// a player whose target leaves its own view, seen by players whose turn comes
+// before and after its own. chanViewCheck (on in this package's tests) checks
+// every channel against a record made afresh at each pass's end.
 
 // viewTargetScene is pairs of players: each walker targets a creature it and
 // its watcher both see, the watcher standing between the two.

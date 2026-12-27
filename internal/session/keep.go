@@ -602,6 +602,7 @@ func (s *StateUpdateData) restore(k KeptChannel, object bool) {
 	if k.Next != 0 {
 		s.messageCounter = k.Next
 	}
+	s.unlaid()
 	if k.Data != nil {
 		s.data = append([]byte(nil), k.Data...)
 	}

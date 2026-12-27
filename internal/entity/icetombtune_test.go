@@ -197,7 +197,7 @@ func TestIcetombTuneQueenStepsOutBehindAWard(t *testing.T) {
 		t.Fatalf("recipe cloth %v", red)
 	}
 	var e chanEntry
-	w.fillChanEntryLocked(&e, q.ServerID, nil)
+	w.fillChanEntryLocked(&e, q.ServerID)
 	if e.auras == nil || e.auras[AuraChest] != red {
 		t.Fatal("the Queen's recipe auras are not on her channel")
 	}
@@ -217,7 +217,7 @@ func TestIcetombTuneQueenStepsOutBehindAWard(t *testing.T) {
 		}
 	}
 	e = chanEntry{}
-	w.fillChanEntryLocked(&e, q.ServerID, nil)
+	w.fillChanEntryLocked(&e, q.ServerID)
 	if e.auras == nil || e.auras[AuraBody] != ward {
 		t.Fatal("the ward is not on her channel")
 	}

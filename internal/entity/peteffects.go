@@ -133,12 +133,8 @@ func encodePetEffects(fx []*ActiveEffect, now time.Time) []byte {
 // petEffectsTicks, after petSystem took off what ran out. Must be called with the
 // lock held.
 func (w *World) petEffectsSystem(now time.Time) {
-	if w.TickCount%petEffectsTicks != 0 {
-		return
-	}
-	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
-		p := w.sessionPlayerLocked(s)
-		if p == nil || !p.PetEffects {
+	w.turnsSplitLocked(petEffectsTicks, func(s *session.Session, p *Player) { // on the tick's workers (tickpar.go)
+		if !p.PetEffects {
 			return
 		}
 		fx := w.petEffectSetLocked(p, now)

@@ -53,6 +53,13 @@ import (
 // does not take) and went as before: through. A search 0.1 to 5 ms, 2 ms the
 // longest tick.
 //
+// A pet sent at a creature swings only where it sees it (petMeleeBlockedLocked),
+// so its way ends only there, and within its own reach (World.routeSees): "near
+// its enemy" alone was the place it stood at, arm's length off through a tent's
+// cloth, and its search ended before its first step and found no way (Live
+// petition 7591: an enchanter's pet sent into a tent from behind "runs into the
+// back of the tent and just stands there", 0 points tried eight times in 80 s).
+//
 // What is left as it was, and why: a pet or its goal off the terrain (on a
 // bridge's deck, a dock, a house's own floor more than petOnTerrain over the
 // ground, swimming, in the air) takes the old step. The search knows the
@@ -155,7 +162,9 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 	// An attack that still needs movement inside melee range has a blocked
 	// swing. Search for a path even when the target is on the same level.
 	detour := (attacking && d <= petReach) || (absf(gy-pet.Y) > routeLevel && d <= routeFinish)
+	w.routeSees = attacking
 	decision := w.routeWayLocked(pet, &way.route, gx, gy, gz, d, speed*dt, detour, now)
+	w.routeSees = false
 	if decision == routeFollow {
 		w.followRouteLocked(pet, &way.route, speed, dt)
 		return

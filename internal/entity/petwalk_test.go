@@ -309,3 +309,51 @@ func TestAnAttackingPetShutInAWallStepsOut(t *testing.T) {
 		}
 	})
 }
+
+// petTentGround is a flat floor with a tent on it: its back a wall at x=0, its
+// sides at z=5 and z=-5 to its open front at x=8.
+type petTentGround struct{ ledgeGround }
+
+func (petTentGround) Floor(uint8, float32, float32, float32) (float32, bool) { return 0, true }
+func (petTentGround) Wall(_ uint8, x0, _, z0, x1, _, z1 float32) bool {
+	// where the line crosses a side's plane, on the side
+	cross := func(a0, a1, b0, b1, at, from, to float32) bool {
+		if (a0 < at) == (a1 < at) {
+			return false
+		}
+		b := b0 + (b1-b0)*(at-a0)/(a1-a0)
+		return b >= from && b <= to
+	}
+	return cross(x0, x1, z0, z1, 0, -5, 5) || cross(z0, z1, x0, x1, 5, 0, 8) || cross(z0, z1, x0, x1, -5, 0, 8)
+}
+
+func (g petTentGround) Sees(world uint8, x0, y0, z0, x1, y1, z1 float32) bool {
+	return !g.Wall(world, x0, y0, z0, x1, y1, z1)
+}
+
+// Live petition 7591: a pet sent from behind a tent at a creature inside it ran
+// to the cloth at its back, within its reach of the creature through it, and
+// stood there. It goes round by the open front, through nothing, from afar and
+// from the very cloth, and fights it there.
+func TestAPetSentIntoATentGoesRoundToItsFront(t *testing.T) {
+	for _, from := range []float32{-12, -1.5} {
+		withRoutes(true, func() {
+			g := petTentGround{}
+			r, pet := walkRig(t, g, -12, 0, from, 0)
+			r.w.SpatialIndex.Update(r.enemy.ServerID, r.enemy.X, r.enemy.Z, 1.5, 0)
+			r.enemy.X, r.enemy.Y, r.enemy.Z = 1.5, 0, 0
+			r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
+			r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+			hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
+			at := r.walk(pet, 150, hit)
+			for i := 1; i < len(at); i++ {
+				if g.Wall(0, at[i-1][0], 0, at[i-1][2], at[i][0], 0, at[i][2]) {
+					t.Fatalf("from %v: through the tent's cloth at tick %d, %v to %v", from, i, at[i-1], at[i])
+				}
+			}
+			if !hit() {
+				t.Fatalf("from %v: the pet never fought its creature: it stands at (%.1f, %.1f), %d searches failed", from, pet.X, pet.Z, pet.way.route.fails)
+			}
+		})
+	}
+}

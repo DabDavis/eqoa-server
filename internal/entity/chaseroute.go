@@ -326,6 +326,9 @@ func (w *World) planRouteLocked(npc *NPC, tx, ty, tz float32, limit int) ([]rout
 	taken := map[routeKey]bool{}
 	q := &routeQueue{{f: distXZ(npc.X, npc.Z, tx, tz), i: 0}}
 	near := max(npcReach(npc)-0.5, 1.5)
+	if w.routeSees {
+		near = min(near, petReach-0.5)
+	}
 	span := int32(routeSpan / routeCell)
 	tried := 0
 	for q.Len() > 0 && tried < limit {
@@ -361,10 +364,11 @@ func (w *World) planRouteLocked(npc *NPC, tx, ty, tz float32, limit int) ([]rout
 			continue // this cell's floor was reached a shorter way
 		}
 		taken[k] = true
-		// the end: near its enemy on its floor, or a clear leg to it from near
+		// the end: near its enemy on its floor (a pet's, where it sees it too:
+		// petwalk.go), or a clear leg to it from near
 		if absf(n.y-ty) <= routeLevel {
 			dxz := distXZ(n.x, n.z, tx, tz)
-			if dxz <= near {
+			if dxz <= near && (!w.routeSees || w.inSightLocked(npc.World, n.x, n.y, n.z, tx, ty, tz)) {
 				return w.pullRouteLocked(npc, nodes, i), tried, true
 			}
 			if dxz <= routeFinish {

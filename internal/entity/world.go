@@ -44,7 +44,10 @@ type World struct {
 	// routeDry is a search for a creature of the land on its way home, its
 	// legs' length in the water counted into routeWet (landwater.go)
 	routeDry bool
-	routeWet float32
+	// routeSees is a search for a pet sent at a creature, over with it: its way
+	// ends where it can strike that creature from (petwalk.go)
+	routeSees bool
+	routeWet  float32
 
 	// the Wisps in a mortal form, for the race looks (wispform.go)
 	wispLooks wispLooks

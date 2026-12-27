@@ -2,6 +2,7 @@ package entity
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -29,6 +30,19 @@ func (n *NPC) classKey() string {
 		}
 	}
 	return n.key.key
+}
+
+// lowerName is strings.ToLower(strings.TrimSpace(n.Name)), which the quests' marks
+// go by, from the key kept for the name (a view asks it of every creature in it).
+// It writes nothing: the tick's workers may ask it of one NPC at once.
+func (n *NPC) lowerName() string {
+	if l := len(n.Name); l == 0 || n.Name[l-1] == '$' || n.Name[l-1] <= ' ' {
+		return strings.ToLower(strings.TrimSpace(n.Name)) // its class key is not it
+	}
+	if n.key.ok && n.key.name == n.Name {
+		return n.key.key
+	}
+	return database.NPCClassKey(n.Name)
 }
 
 // npcKeyCheck has classKey check a kept key against NPCClassKey (this

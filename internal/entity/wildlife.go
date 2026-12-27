@@ -170,17 +170,14 @@ type wildKind struct {
 // worked out once a name. Must be called with the World's lock held (a read
 // lock will do).
 func (w *World) wildlifeLocked(npc *NPC) (word string, ok bool) {
-	w.wildMu.Lock()
-	defer w.wildMu.Unlock()
-	k, found := w.wildCache[npc.Name]
-	if !found {
-		k.word = WildlifeWord(npc.Name)
-		k.wild = k.word != "" && !w.undeadLocked(npc)
-		if w.wildCache == nil {
-			w.wildCache = make(map[string]wildKind)
-		}
-		w.wildCache[npc.Name] = k
+	if k, found := w.wildCache.Load(npc.Name); found {
+		k := k.(*wildKind)
+		return k.word, k.wild
 	}
+	var k wildKind
+	k.word = WildlifeWord(npc.Name)
+	k.wild = k.word != "" && !w.undeadLocked(npc)
+	w.wildCache.Store(npc.Name, &k)
 	return k.word, k.wild
 }
 
@@ -199,8 +196,6 @@ func (w *World) IsWildlife(npc *NPC) bool {
 // forgetWildlifeLocked drops the verdicts, for the undead tags changed. Must
 // be called with the World's lock held.
 func (w *World) forgetWildlifeLocked() {
-	w.wildMu.Lock()
-	w.wildCache = nil
-	w.wildMu.Unlock()
+	w.wildCache.Clear()
 	w.moveGen++ // and what each NPC kept of them (movement.go's moveKindLocked)
 }

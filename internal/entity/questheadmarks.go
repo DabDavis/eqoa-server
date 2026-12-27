@@ -2,7 +2,6 @@ package entity
 
 import (
 	"encoding/binary"
-	"strings"
 
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -47,7 +46,10 @@ func (m *QuestHeadMarks) markOf(npc *NPC) byte {
 	if k := m.Spawns[npc.ServerID]; k != 0 {
 		return k
 	}
-	return m.Names[strings.ToLower(strings.TrimSpace(npc.Name))]
+	if len(m.Names) == 0 {
+		return 0
+	}
+	return m.Names[npc.lowerName()]
 }
 
 // SetQuestHeadMarks keeps the character's marks (nil forgets them): the next

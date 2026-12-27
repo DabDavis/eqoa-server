@@ -68,11 +68,8 @@ func (p *Player) inFirstWereForm() bool {
 // form, this should make them all neutral to you"). Neutral, as the white face
 // is: one it attacks fights back.
 func barrowCultistName(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "barrow cultist", "deranged cultist":
-		return true
-	}
-	return false
+	name = strings.TrimSpace(name)
+	return strings.EqualFold(name, "barrow cultist") || strings.EqualFold(name, "deranged cultist")
 }
 
 // cmNoWereIllusion is the effects key of a rank that keeps its owner's body

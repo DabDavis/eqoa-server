@@ -500,10 +500,10 @@ type World struct {
 	npcTitleColors map[EntityID]uint8     // npctitle's color: its NameColors index, by its row (npctitle.go)
 	npcNoSelect    map[EntityID]bool      // npctitle's noselect: rows no client may select (npctitle.go)
 	apartToldAt    map[EntityID]time.Time // when a player was last told its melee crossed the water's edge
-	// Whether each NPC name is wildlife's (wildlife.go), worked out once a
-	// name; its own lock, as the GM panel reads under the World's read lock
-	wildMu    sync.Mutex
-	wildCache map[string]wildKind
+	// Whether each NPC name is wildlife's (wildlife.go), a *wildKind worked
+	// out once a name; a sync.Map, as the GM panel reads under the World's read
+	// lock, and the tick's workers many at once
+	wildCache sync.Map
 
 	// The NPCs each per-tick NPC system has work for (npcsets.go)
 	sets npcSets

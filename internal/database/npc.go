@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // NPCRecord represents a row from the npcs table.
@@ -147,28 +148,27 @@ func NPCClassKey(name string) string {
 	if isOwnClassKey(name) {
 		return name
 	}
-	classKeys.RLock()
-	k, ok := classKeys.m[name]
-	classKeys.RUnlock()
-	if ok {
-		return k
+	if k, ok := classKeys.Load(name); ok {
+		return *k.(*string)
 	}
-	k = npcClassKeyOf(name)
-	classKeys.Lock()
-	if len(classKeys.m) < maxClassKeys {
-		classKeys.m[name] = k
+	k := npcClassKeyOf(name)
+	if classKeysKept.Load() < maxClassKeys {
+		if _, had := classKeys.LoadOrStore(strings.Clone(name), &k); !had {
+			classKeysKept.Add(1)
+		}
 	}
-	classKeys.Unlock()
 	return k
 }
 
 // classKeys holds the keys of the names that are not their own (capitals,
 // spaces at an end, the '$'). It is bounded so that names made without end
-// (a GM's, a player's pet's) cannot grow it past maxClassKeys.
-var classKeys = struct {
-	sync.RWMutex
-	m map[string]string
-}{m: map[string]string{}}
+// (a GM's, a player's pet's) cannot grow it past maxClassKeys (or by a few, its
+// readers many at once). A sync.Map: the tick's workers ask it at once, and a
+// lock's own count, read lock or not, had them wait on one another.
+var (
+	classKeys     sync.Map // name -> *string
+	classKeysKept atomic.Int32
+)
 
 const maxClassKeys = 1 << 16
 

@@ -162,8 +162,9 @@ type AggroRule struct {
 // A rule is for its name as npcclass keys one (database.NPCClassKey: any case,
 // trimmed, no trailing $), so one row covers every spelling the imports gave
 // a name ("Cave Minnow" the reference server's, the lake's "cave minnow" Return Home's);
-// byName keeps each spelling's lookup, made once (cacheMu: a lookup may come
-// under the World's read lock).
+// byName keeps each spelling's lookup, made once: a *aggroLookup by the name (a
+// sync.Map: many ask at once, under the World's read lock and on the tick's
+// workers, and none waits on another).
 type aggroState struct {
 	off        bool
 	factionOff bool
@@ -176,8 +177,7 @@ type aggroState struct {
 	reach      float32
 	ignored    map[uint32]bool
 	safe       map[uint32]bool // the players' /testinvis (safemode.go)
-	cacheMu    sync.Mutex
-	byName     map[string]aggroLookup
+	byName     sync.Map
 	looks      []aggroLook // aggroSystem's, its room kept
 }
 
@@ -329,20 +329,15 @@ func (a *aggroState) holdsFor(name string) bool {
 
 // lookup is a spelling's rule and leash, looked up once.
 func (a *aggroState) lookup(name string) aggroLookup {
-	a.cacheMu.Lock()
-	defer a.cacheMu.Unlock()
-	l, seen := a.byName[name]
-	if !seen {
-		k := database.NPCClassKey(name)
-		l.rule, l.ok = a.rules[k]
-		l.leash = a.leash[k]
-		l.seeInvis = a.seeInvis[k]
-		l.holds = a.holds[k]
-		if a.byName == nil {
-			a.byName = make(map[string]aggroLookup)
-		}
-		a.byName[name] = l
+	if l, seen := a.byName.Load(name); seen {
+		return *l.(*aggroLookup)
 	}
+	k, l := database.NPCClassKey(name), aggroLookup{}
+	l.rule, l.ok = a.rules[k]
+	l.leash = a.leash[k]
+	l.seeInvis = a.seeInvis[k]
+	l.holds = a.holds[k]
+	a.byName.Store(name, &l)
 	return l
 }
 
@@ -850,9 +845,7 @@ func (w *World) SetAggroRules(rules map[string]AggroRule) {
 	w.aggro.leash = leash
 	w.aggro.seeInvis = seeInvis
 	w.aggro.holds = holds
-	w.aggro.cacheMu.Lock()
-	w.aggro.byName = nil
-	w.aggro.cacheMu.Unlock()
+	w.aggro.byName.Clear()
 	w.aggro.gen++
 	w.aggro.reach = DefaultAggroRadius
 	for _, r := range rules {

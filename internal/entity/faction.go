@@ -255,11 +255,12 @@ type factionTable struct {
 	// the default (talkrefusal.go)
 	talkRefuse map[string]string
 
-	// what was worked out from starts and npcs (cacheMu: the world's read
-	// lock may be all a caller holds): a combo's starts, a raw NPC name's rows
-	cacheMu  sync.Mutex
-	combos   map[factionCombo]map[string]int
-	npcNames map[string][]npcFactionRow
+	// what was worked out from starts and npcs: a combo's starts (a
+	// factionCombo's map[string]int), a raw NPC name's rows (a string's
+	// *[]npcFactionRow). sync.Maps: many ask at once, under the world's read
+	// lock and on the tick's workers, and none waits on another
+	combos   sync.Map
+	npcNames sync.Map
 }
 
 func (t *factionTable) ensure() {
@@ -285,18 +286,15 @@ func (t *factionTable) setDefaults(d []database.FactionDefault) {
 
 // forget drops what was worked out from the starts and the members.
 func (t *factionTable) forget() {
-	t.cacheMu.Lock()
-	t.combos, t.npcNames = nil, nil
-	t.cacheMu.Unlock()
+	t.combos.Clear()
+	t.npcNames.Clear()
 }
 
 // startsFor is every faction a combo starts with otherwise than the
 // faction's own: its most specific row of each.
 func (t *factionTable) startsFor(c factionCombo) map[string]int {
-	t.cacheMu.Lock()
-	defer t.cacheMu.Unlock()
-	if m, ok := t.combos[c]; ok {
-		return m
+	if m, ok := t.combos.Load(c); ok {
+		return m.(map[string]int)
 	}
 	m := make(map[string]int)
 	for f, rows := range t.starts {
@@ -307,10 +305,7 @@ func (t *factionTable) startsFor(c factionCombo) map[string]int {
 			}
 		}
 	}
-	if t.combos == nil {
-		t.combos = make(map[factionCombo]map[string]int)
-	}
-	t.combos[c] = m
+	t.combos.Store(c, m)
 	return m
 }
 
@@ -320,16 +315,11 @@ func (t *factionTable) npcRows(name string) []npcFactionRow {
 	if len(t.npcs) == 0 {
 		return nil
 	}
-	t.cacheMu.Lock()
-	defer t.cacheMu.Unlock()
-	rows, ok := t.npcNames[name]
-	if !ok {
-		rows = t.npcs[database.NPCClassKey(name)]
-		if t.npcNames == nil {
-			t.npcNames = make(map[string][]npcFactionRow)
-		}
-		t.npcNames[name] = rows
+	if rows, ok := t.npcNames.Load(name); ok {
+		return *rows.(*[]npcFactionRow)
 	}
+	rows := t.npcs[database.NPCClassKey(name)]
+	t.npcNames.Store(name, &rows)
 	return rows
 }
 

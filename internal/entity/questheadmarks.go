@@ -145,15 +145,13 @@ func EncodeQuestHeadMarks(ids []uint32, marks []byte) []byte {
 // after the visibility system has put this tick's entities on their slots.
 // Must be called with the lock held.
 func (w *World) questHeadMarksSystem() {
-	if w.TickCount%questHeadTicks != 0 || w.SessionManager == nil {
+	if w.TickCount%questHeadTicks != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
-		if !s.CharacterInWorld() {
-			return true
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
+		if s.CharacterInWorld() {
+			w.sendQuestHeadLocked(s, w.sessionPlayerLocked(s))
 		}
-		w.sendQuestHeadLocked(s, w.sessionPlayerLocked(s))
-		return true
 	})
 }
 

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+
+	"github.com/eqoa/server/internal/session"
 )
 
 // tickpar.go — the tick's per-player work on more than one core (the owner
@@ -95,6 +97,38 @@ func (p *tickPool) grow(n int) {
 	for len(p.nearby) < n {
 		p.nearby = append(p.nearby, nil)
 	}
+}
+
+// sessionsSplitLocked runs fn once for every session, on the tick's workers
+// when there are enough of them: a pass whose work for a session reads the
+// world and writes nothing but that session's own (its player's, its view's,
+// its channels', its queue's), so that whichever goes first each client is
+// sent the same. What a pass writes that is not one session's own it does
+// itself, before or after. Must be called with the lock held.
+//
+// Until 2026-12-27 these passes ran on one thread one after another, 15 ms of
+// a 75 ms turn at 550 players with half the machine idle.
+func (w *World) sessionsSplitLocked(fn func(s *session.Session)) {
+	if w.SessionManager == nil {
+		return
+	}
+	p := &w.par
+	if p.eachSeen == nil {
+		p.eachSeen = map[*session.Session]struct{}{}
+	}
+	w.SessionManager.ForEach(func(s *session.Session) bool {
+		// a session may be filed under two keys: never on two workers at once
+		if _, seen := p.eachSeen[s]; !seen {
+			p.eachSeen[s] = struct{}{}
+			p.each = append(p.each, s)
+		}
+		return true
+	})
+	parallelFor(tickSplitWorkers(len(p.each)), len(p.each), 4, func(_, i int) { fn(p.each[i]) })
+	// no session is held past its pass
+	clear(p.eachSeen)
+	clear(p.each)
+	p.each = p.each[:0]
 }
 
 // parallelFor runs fn(worker, i) for every i in [0, n) on up to workers

@@ -202,22 +202,21 @@ func groupEffectsKey(set []memberEffects, v2 bool, now time.Time) string {
 // groupEffectsTicks, after groupSyncSystem and after effectSystem took off what ran out.
 // Must be called with the lock held.
 func (w *World) groupEffectsSystem(now time.Time) {
-	if w.TickCount%groupEffectsTicks != 0 || w.SessionManager == nil {
+	if w.TickCount%groupEffectsTicks != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		p := w.sessionPlayerLocked(s)
 		if p == nil || !p.GroupEffects {
-			return true
+			return
 		}
 		set := w.groupEffectsLocked(s, p, now)
 		key := groupEffectsKey(set, p.GroupEffectsV2, now)
 		if !p.groupEffectsDue && key == p.groupEffectsSent {
-			return true
+			return
 		}
 		p.groupEffectsSent, p.groupEffectsDue = key, false
 		body := encodeGroupEffects(set, p.GroupEffectsV2)
 		sendGroupMsg(s, protocol.OpcodeGroupEffectsData, func(b *buffer.Writer) { b.WriteBytes(body) })
-		return true
 	})
 }

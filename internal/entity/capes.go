@@ -121,24 +121,23 @@ func capesMessage(op protocol.GameOpcode, body []byte) *protocol.Message {
 // that never asked for capes (a PS2's) is skipped, and on a server without
 // them nothing runs. Must be called with the lock held.
 func (w *World) capesSyncSystem() {
-	if !CapesOn() || w.SessionManager == nil {
+	if !CapesOn() {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		if !s.Capes() || !s.CharacterInWorld() {
-			return true
+			return
 		}
 		p := w.sessionPlayerLocked(s)
 		if p == nil {
-			return true
+			return
 		}
 		vs := GetOrCreateVisibility(s)
 		body := encodeCapesInView(w.capesInViewLocked(s, p))
 		if !vs.capesDue.Swap(false) && string(body) == vs.capesSent {
-			return true
+			return
 		}
 		vs.capesSent = string(body)
 		s.Queue().AddWithSequence(capesMessage(protocol.OpcodeCapesInView, body))
-		return true
 	})
 }

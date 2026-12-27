@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -230,10 +231,32 @@ func newTickRig(tb testing.TB, n int, seed int64) *tickRig {
 			sess.SetSecondAura(true)
 			sess.SetHatAura(true)
 			sess.SetDecorLights(DecorPetArtLayout)
+			// and what the live client asks for beside its channels
+			sess.SetPetDyesLayout(2)
+			sess.SetCapes(true)
+			p.GroupEffects, p.PowerBars, p.PetEffects, p.BuffWindow = true, true, true, true
+			p.NPCDebuffs, p.NPCOverhead = true, true
+			p.QuestHeadMarks, p.questHeadDue = true, true
+			p.CapeStyle = uint8(i%4 + 1)
+			w.SetQuestHeadMarks(p.CharServerID, &QuestHeadMarks{Names: rigMarks(w, p)})
 		}
 		r.players = append(r.players, rp)
 	}
+	was := CapesOn()
+	SetCapes(true)
+	tb.Cleanup(func() { SetCapes(was) })
 	return r
+}
+
+// rigMarks marks a third of the names near p, as a character's quests do.
+func rigMarks(w *World, p *Player) map[string]byte {
+	out := map[string]byte{}
+	for _, n := range w.NPCs {
+		if dx, dz := n.X-p.X, n.Z-p.Z; n.World == p.World && dx*dx+dz*dz < 100*100 && n.ServerID%3 == 0 {
+			out[strings.ToLower(strings.TrimSpace(n.Name))] = byte(n.ServerID%2) + 1
+		}
+	}
+	return out
 }
 
 // step is one tick: the walkers move along their circles (a walk's pace, a

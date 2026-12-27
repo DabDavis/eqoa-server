@@ -139,21 +139,12 @@ func (w *World) npcDebuffsOnLocked(p *Player, n *NPC, now time.Time) []npcDebuff
 // effects; its target first, then the nearest. Must be called with the lock held.
 func (w *World) npcDebuffsLocked(sess *session.Session, me *Player, now time.Time) []npcDebuffs {
 	var out []npcDebuffs
-	for id, n := range w.affected {
-		if n == nil || n.Dead || len(n.Effects) == 0 || w.NPCs[id] != n {
-			continue
+	w.affectedInViewLocked(sess, func(oid uint32, id EntityID, n *NPC) {
+		if fx := w.npcDebuffsOnLocked(me, n, now); len(fx) > 0 {
+			dx, dz := n.X-me.X, n.Z-me.Z
+			out = append(out, npcDebuffs{id: oid, npc: id, dist2: dx*dx + dz*dz, effects: fx})
 		}
-		fx := w.npcDebuffsOnLocked(me, n, now)
-		if len(fx) == 0 {
-			continue
-		}
-		oid := w.objectIDForEntityLocked(sess, id)
-		if oid == 0 {
-			continue // not on the client's slots: it draws no plate for it
-		}
-		dx, dz := n.X-me.X, n.Z-me.Z
-		out = append(out, npcDebuffs{id: oid, npc: id, dist2: dx*dx + dz*dz, effects: fx})
-	}
+	})
 	sort.Slice(out, func(i, j int) bool {
 		ti, tj := out[i].id == me.TargetObjectID, out[j].id == me.TargetObjectID
 		if ti != tj {
@@ -244,18 +235,38 @@ func npcDebuffsKey(set []npcDebuffs, now time.Time) string {
 	return b.String()
 }
 
+// affectedInViewLocked calls fn for each living creature with an effect on it
+// that is on one of sess's client's slots, with the id the client knows it by
+// (it draws no plate for another). By the slots, not by the world's affected
+// creatures: those were asked for each player, so the work grew with both.
+// Must be called with the lock held.
+func (w *World) affectedInViewLocked(sess *session.Session, fn func(oid uint32, id EntityID, n *NPC)) {
+	vs, _ := sess.VisibilityState().(*VisibilityState)
+	if vs == nil || len(w.affected) == 0 {
+		return
+	}
+	for i, id := range vs.ChannelEntity {
+		if id == 0 || i >= len(vs.ChannelObjectID) || vs.ChannelObjectID[i] == 0 {
+			continue
+		}
+		if n := w.affected[id]; n != nil && !n.Dead && len(n.Effects) > 0 && w.NPCs[id] == n {
+			fn(vs.ChannelObjectID[i], id, n)
+		}
+	}
+}
+
 // npcDebuffsSystem sends each client that asked the effects it has on the creatures it
 // draws when they changed (npcDebuffsKey), and at once after the ask. Every
 // npcDebuffsTicks, after the visibility system placed the slots and effectSystem took off
 // what ran out. Must be called with the lock held.
 func (w *World) npcDebuffsSystem(now time.Time) {
-	if w.TickCount%npcDebuffsTicks != 0 || w.SessionManager == nil {
+	if w.TickCount%npcDebuffsTicks != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		p := w.sessionPlayerLocked(s)
 		if p == nil {
-			return true
+			return
 		}
 		// The public encounter buff shares this post-visibility pass only.
 		// Its own negotiation applies even with personal debuffs turned off.
@@ -269,16 +280,15 @@ func (w *World) npcDebuffsSystem(now time.Time) {
 			w.npcOverheadViewLocked(s, p, now) // npcoverhead.go
 		}
 		if !p.NPCDebuffs {
-			return true
+			return
 		}
 		set := fitNPCDebuffs(w.npcDebuffsLocked(s, p, now))
 		key := npcDebuffsKey(set, now)
 		if !p.npcDebuffsDue && key == p.npcDebuffsSent {
-			return true
+			return
 		}
 		p.npcDebuffsSent, p.npcDebuffsDue = key, false
 		body := encodeNPCDebuffs(set)
 		sendGroupMsg(s, protocol.OpcodeNPCDebuffsData, func(b *buffer.Writer) { b.WriteBytes(body) })
-		return true
 	})
 }

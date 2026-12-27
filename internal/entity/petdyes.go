@@ -273,22 +273,18 @@ func (vs *VisibilityState) ResendPetDyes() {
 // together. A session that never asked (a PS2's) is skipped. Must be called
 // with the lock held.
 func (w *World) petDyesSyncSystem() {
-	if w.SessionManager == nil {
-		return
-	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		if !s.PetDyes() || !s.CharacterInWorld() {
-			return true
+			return
 		}
 		vs := GetOrCreateVisibility(s)
 		layout := s.PetDyesLayout()
 		body := encodePetDyes(w.petDyesInViewLocked(s, layout), layout)
 		if !vs.petDyesDue.Swap(false) && string(body) == vs.petDyesSent {
-			return true
+			return
 		}
 		vs.petDyesSent = string(body)
 		s.Queue().AddWithSequence(capesMessage(protocol.OpcodePetDyes, body))
-		return true
 	})
 }
 

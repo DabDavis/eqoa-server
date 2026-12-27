@@ -133,22 +133,21 @@ func encodePetEffects(fx []*ActiveEffect, now time.Time) []byte {
 // petEffectsTicks, after petSystem took off what ran out. Must be called with the
 // lock held.
 func (w *World) petEffectsSystem(now time.Time) {
-	if w.TickCount%petEffectsTicks != 0 || w.SessionManager == nil {
+	if w.TickCount%petEffectsTicks != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		p := w.sessionPlayerLocked(s)
 		if p == nil || !p.PetEffects {
-			return true
+			return
 		}
 		fx := w.petEffectSetLocked(p, now)
 		key := petEffectsKey(fx)
 		if !p.petEffectsDue && key == p.petEffectsSent {
-			return true
+			return
 		}
 		p.petEffectsSent, p.petEffectsDue = key, false
 		body := encodePetEffects(fx, now)
 		sendGroupMsg(s, protocol.OpcodePetEffectsData, func(b *buffer.Writer) { b.WriteBytes(body) })
-		return true
 	})
 }

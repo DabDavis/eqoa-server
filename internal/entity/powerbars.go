@@ -139,20 +139,19 @@ func encodePowerBars(bars []powerBar) []byte {
 // member's id is the one its roster was just sent. Must be called with the
 // lock held.
 func (w *World) powerSyncSystem() {
-	if w.TickCount%5 != 0 || w.SessionManager == nil {
+	if w.TickCount%5 != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
 		p := w.sessionPlayerLocked(s)
 		if p == nil || !p.PowerBars {
-			return true
+			return
 		}
 		body := encodePowerBars(w.powerBarsLocked(s, p))
 		if !p.powerBarsDue && string(body) == p.powerBarsSent {
-			return true
+			return
 		}
 		p.powerBarsSent, p.powerBarsDue = string(body), false
 		sendGroupMsg(s, protocol.OpcodePowerBarsData, func(b *buffer.Writer) { b.WriteBytes(body) })
-		return true
 	})
 }

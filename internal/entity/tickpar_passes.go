@@ -27,6 +27,9 @@ type tickPar struct {
 	pre, post map[*Player]Entity       // that player's target before and after the pass changed its tables
 	deferred  []int                    // views whose order waits for the serial phase
 	sessIdx   map[*session.Session]int // a view's index by its session
+	// sessionsSplitLocked's sessions, for its pass alone
+	each     []*session.Session
+	eachSeen map[*session.Session]struct{}
 }
 
 // parChanView is one session of the channels' pass.

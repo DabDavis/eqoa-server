@@ -188,16 +188,13 @@ func EncodeBuffWindow(lines []BuffWindowLine) []byte {
 // the ask. Every buffWindowTicks, after effectSystem and petSystem took off what ran out.
 // Must be called with the lock held.
 func (w *World) buffWindowSystem(now time.Time) {
-	if w.TickCount%buffWindowTicks != 0 || w.SessionManager == nil {
+	if w.TickCount%buffWindowTicks != 0 {
 		return
 	}
-	w.SessionManager.ForEach(func(s *session.Session) bool {
-		p := w.sessionPlayerLocked(s)
-		if p == nil || !p.BuffWindow {
-			return true
+	w.sessionsSplitLocked(func(s *session.Session) { // on the tick's workers (tickpar.go)
+		if p := w.sessionPlayerLocked(s); p != nil && p.BuffWindow {
+			w.sendBuffWindowLocked(s, p, now, false)
 		}
-		w.sendBuffWindowLocked(s, p, now, false)
-		return true
 	})
 }
 

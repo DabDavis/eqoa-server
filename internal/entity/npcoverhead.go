@@ -60,20 +60,11 @@ func npcOverheadIcon(n *NPC, now time.Time) uint32 {
 // the lock held.
 func (w *World) npcOverheadLocked(sess *session.Session, now time.Time) []npcOverhead {
 	var out []npcOverhead
-	for id, n := range w.affected {
-		if n == nil || n.Dead || len(n.Effects) == 0 || w.NPCs[id] != n {
-			continue
+	w.affectedInViewLocked(sess, func(oid uint32, _ EntityID, n *NPC) {
+		if icon := npcOverheadIcon(n, now); icon != 0 {
+			out = append(out, npcOverhead{id: oid, icon: icon})
 		}
-		icon := npcOverheadIcon(n, now)
-		if icon == 0 {
-			continue
-		}
-		oid := w.objectIDForEntityLocked(sess, id)
-		if oid == 0 {
-			continue // not on the client's slots: it draws no plate for it
-		}
-		out = append(out, npcOverhead{id: oid, icon: icon})
-	}
+	})
 	sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
 	if len(out) > npcOverheadMost {
 		out = out[:npcOverheadMost]

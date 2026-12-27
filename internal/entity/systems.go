@@ -551,6 +551,7 @@ func (w *World) stateSyncSystem() {
 		return
 	}
 
+	// what is not one session's own first, on one thread
 	var mortal []string // the Wisps in a mortal form (wispform.go)
 	var fighting map[uint32][]*NPC
 	w.SessionManager.ForEach(func(sess *session.Session) bool {
@@ -571,21 +572,28 @@ func (w *World) stateSyncSystem() {
 			}
 			w.sendRaidStateLocked(sess, player, fighting, false)
 		}
-
+		return true
+	})
+	// then each session's own channel 0, on the tick's workers (tickpar.go)
+	w.sessionsSplitLocked(func(sess *session.Session) {
+		if !sess.CharacterInWorld() {
+			return
+		}
+		player := w.sessionPlayerLocked(sess)
+		if player == nil {
+			return
+		}
 		objectID := sess.PlayerObjectID()
 		if objectID == 0 {
-			return true
+			return
 		}
 
 		// in the client's look: the disc's, or the live game's (livelook.go)
 		stateData := ForViewerAuras(sess, SerializePlayerUpdate(objectID, player), player.LookDyes(), w.PieceAurasOf(player))
 
-		conn := sess.Connection()
-		if conn != nil {
+		if conn := sess.Connection(); conn != nil {
 			SetEntityState(conn.GetServerObject(0), stateData)
 		}
-
-		return true
 	})
 	w.noteWispFormsLocked(mortal)
 	w.noteWispMercsLocked() // a Wisp merc's look of its own (wispform.go)

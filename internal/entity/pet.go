@@ -120,6 +120,7 @@ type petState struct {
 	// letGo: it let go of what it fought since its last turn at a foe, its round going on (petFightLocked)
 	letGo     bool
 	heldUntil time.Time // a back off's: no fight of its own until then
+	noWay     petNoWay  // how long it has stood with no way to what it fights (petnoway.go)
 	last      time.Time // its last step
 	// pvpTarget is the flagged player it goes for, 0 none (pvp.go)
 	pvpTarget EntityID
@@ -1209,20 +1210,29 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 			ps.target = 0
 			ps.letGo = true
 		} else {
+			w.petLeavesNoWayLocked(ps, t, now) // petnoway.go: another foe, when it has no way to this one
 			return
 		}
 	}
+	if best := w.petPickLocked(ps, nil, now); best != nil {
+		ps.target = best.ServerID
+	}
+}
+
+// petPickLocked is the fight a pet's stance takes on (petChooseTargetLocked), nil for none. With
+// stuckOn, a creature it has no way to, it is another than that one, and one the pet sees
+// (petnoway.go). Must be called with the lock held.
+func (w *World) petPickLocked(ps *petState, stuckOn *NPC, now time.Time) *NPC {
+	owner, pet := ps.owner, ps.npc
 	if ps.stance == petPassive || now.Before(ps.heldUntil) || !pet.petFights() {
-		return
+		return nil
 	}
 	if pet.sheet.familiar() == familiarGuardian {
-		w.guardianChooseLocked(ps) // only what hits it or its master (petition 1952)
-		return
+		return w.guardianPickLocked(ps, stuckOn) // only what hits it or its master (petition 1952)
 	}
 	if ps.stance == petAggressive {
-		if t := w.NPCs[owner.AttackTarget]; owner.Attacking() && petMayFight(pet, t) && !w.walledOffLocked(owner, pet, t) {
-			ps.target = t.ServerID
-			return
+		if t := w.NPCs[owner.AttackTarget]; owner.Attacking() && petMayFight(pet, t) && !w.walledOffLocked(owner, pet, t) && w.petCanTurnToLocked(pet, t, stuckOn) {
+			return t
 		}
 	}
 	var best *NPC
@@ -1241,38 +1251,35 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 			_, hurt := npc.Threats[owner.ServerID]
 			mine = mine || hurt || w.petAssistsDamageLocked(ps, owner, npc)
 		}
-		if !mine {
+		if !mine || !w.petCanTurnToLocked(pet, npc, stuckOn) {
 			continue
 		}
 		if d := distXZ(pet.X, pet.Z, npc.X, npc.Z); best == nil || d < bestD {
 			best, bestD = npc, d
 		}
 	}
-	if best != nil {
-		ps.target = best.ServerID
-	}
+	return best
 }
 
-// guardianChooseLocked is a wizard's guardian's choice of a fight (petition 1952: the
+// guardianPickLocked is a wizard's guardian's choice of a fight (petition 1952: the
 // mastery's familiar attacks "when hit only"): out of passive, the nearest creature in
 // reach fighting the guardian itself or its master, nothing else (no group's fight, no
 // fight of its master's own choosing). Must be called with the lock held.
-func (w *World) guardianChooseLocked(ps *petState) {
+func (w *World) guardianPickLocked(ps *petState, stuckOn *NPC) *NPC {
 	owner, pet := ps.owner, ps.npc
 	var best *NPC
 	var bestD float32
 	for _, id := range w.SpatialIndex.QueryRadius(owner.X, owner.Z, petAssist) {
 		npc := w.NPCs[id]
-		if !petMayFight(pet, npc) || npc.CurrentEnemy != pet.ServerID && npc.CurrentEnemy != owner.ServerID || w.walledOffLocked(owner, pet, npc) {
+		if !petMayFight(pet, npc) || npc.CurrentEnemy != pet.ServerID && npc.CurrentEnemy != owner.ServerID || w.walledOffLocked(owner, pet, npc) ||
+			!w.petCanTurnToLocked(pet, npc, stuckOn) {
 			continue
 		}
 		if d := distXZ(pet.X, pet.Z, npc.X, npc.Z); best == nil || d < bestD {
 			best, bestD = npc, d
 		}
 	}
-	if best != nil {
-		ps.target = best.ServerID
-	}
+	return best
 }
 
 // fightsGroupMate reports a creature fighting a player of the owner's group
@@ -1364,6 +1371,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 		if w.petFarTurnLocked(ps, t, now) { // its spells from wherever they reach (pettemplate.go)
 			pet.stopMoving()
 			pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)
+			ps.noWay = petNoWay{} // its spells reach it
 			return
 		}
 		x, z := pet.X, pet.Z
@@ -1373,9 +1381,10 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 		}
 		w.movePetLocked(pet, t.ServerID, x, z, t.X, t.Y, t.Z, max(pet.petPace(ps.owner, now), petRunSpeed), dt, now, true)
 		w.fightUnstuckLocked(ps, t, now) // followstuck.go: left on another floor than its fight and its owner
+		ps.watchNoWay(t, now)            // petnoway.go
 		return
 	}
-	pet.fightStuck = time.Time{}
+	pet.fightStuck, ps.noWay = time.Time{}, petNoWay{}
 	ps.runAt = 0 // in reach: its next chase holds its spells again (pettauntfirst.go)
 	pet.stopMoving()
 	pet.Facing = headingTo(t.X-pet.X, t.Z-pet.Z)

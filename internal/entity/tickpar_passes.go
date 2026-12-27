@@ -141,7 +141,8 @@ func (w *World) viewTablesLocked(turn func(*Player, *VisibilityState) bool) {
 		slots := len(v.vis.ChannelEntity)
 		p.pool.nearby[k], v.cands, v.plates = w.viewCandidatesLocked(v.player, v.conn, p.pool.nearby[k], v.cands, v.plates)
 		v.cands = w.viewOrderLocked(v.sess, v.player, v.cands, slots, func(*Player) Entity { return v.aim })
-		entered := w.viewAssignLocked(v.sess, v.conn, v.vis, v.cands, slots, logs)
+		seen := len(v.cands)
+		entered := w.viewAssignLocked(v.sess, v.conn, v.vis, v.cands, slots, logs, &p.pool.seen[k])
 		if logs {
 			var on []int
 			for c, id := range v.vis.ChannelEntity {
@@ -149,7 +150,7 @@ func (w *World) viewTablesLocked(turn func(*Player, *VisibilityState) bool) {
 					on = append(on, int(session.EntityChannel(c+1)))
 				}
 			}
-			log.Printf("CHANNEL_MAP: SUMMARY candidates=%d occupied=%d/%d new=%d channels=%v", len(v.cands), len(on), slots, entered, on)
+			log.Printf("CHANNEL_MAP: SUMMARY candidates=%d occupied=%d/%d new=%d channels=%v", seen, len(on), slots, entered, on)
 		}
 	})
 	for i := range p.views {

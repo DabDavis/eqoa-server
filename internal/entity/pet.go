@@ -635,7 +635,7 @@ func pinLocked(cands []entityDist, n *NPC, p *Player) []entityDist {
 			return cands
 		}
 	}
-	return append(cands, entityDist{ID: n.ServerID, DistSq: -1})
+	return append(cands, entityDist{ID: n.ServerID, DistSq: -1, npc: n})
 }
 
 // dismissPetLocked takes the pet away: off every fight, out of the world

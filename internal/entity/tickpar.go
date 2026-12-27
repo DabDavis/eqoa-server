@@ -86,6 +86,7 @@ var tickParMin = 4
 type tickPool struct {
 	scratch []chanScratch                // a worker's channel buffers
 	nearby  [][]EntityID                 // a worker's spatial query
+	seen    []idTable                    // its view's entities (viewAssignLocked)
 	entry   []chanEntry                  // the part it makes
 	fresh   [][]*chanKept                // the parts it claimed
 	lost    [][]slotLost                 // the slots it found no part for
@@ -99,7 +100,7 @@ func (p *tickPool) grow(n int) {
 		p.scratch = append(p.scratch, chanScratch{})
 	}
 	for len(p.nearby) < n {
-		p.nearby = append(p.nearby, nil)
+		p.nearby, p.seen = append(p.nearby, nil), append(p.seen, idTable{})
 	}
 	for len(p.entry) < n {
 		p.entry = append(p.entry, chanEntry{})

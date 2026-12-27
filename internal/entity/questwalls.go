@@ -36,7 +36,10 @@ const questWallPin float32 = 120
 
 // questWallState is the World's walls and what each character passes and holds.
 type questWallState struct {
-	walls  map[EntityID]database.QuestWall
+	walls map[EntityID]database.QuestWall
+	// marks has a bit for each wall by its id's low ten (set): an id without
+	// its bit is no wall, and the view asks it of every creature it meets
+	marks  [16]uint64
 	passes map[uint32]map[EntityID]bool // by character id
 	holds  map[uint32]map[int]bool      // by character id: the watched items it holds
 	// at is, by character id, the creatures (NPCClassKey) whose kick zone
@@ -49,6 +52,23 @@ type questWallState struct {
 	leaving sync.Map
 }
 
+// set makes walls the walls.
+func (s *questWallState) set(walls map[EntityID]database.QuestWall) {
+	s.walls, s.marks = walls, [16]uint64{}
+	for id := range walls {
+		s.marks[id>>6&15] |= 1 << (id & 63)
+	}
+}
+
+// has is whether the NPC of that id is a wall.
+func (s *questWallState) has(id EntityID) bool {
+	if s.marks[id>>6&15]&(1<<(id&63)) == 0 {
+		return false
+	}
+	_, ok := s.walls[id]
+	return ok
+}
+
 // wallKey is a character and a wall it walks out of from the far side.
 type wallKey struct {
 	char uint32
@@ -59,10 +79,11 @@ type wallKey struct {
 func (w *World) SetQuestWalls(rows []database.QuestWall) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.qwalls.walls = make(map[EntityID]database.QuestWall, len(rows))
+	walls := make(map[EntityID]database.QuestWall, len(rows))
 	for _, r := range rows {
-		w.qwalls.walls[EntityID(r.NPCID)] = r
+		walls[EntityID(r.NPCID)] = r
 	}
+	w.qwalls.set(walls)
 }
 
 // LoadQuestWalls reads table questwalls into the world; it reports how many.
@@ -157,11 +178,7 @@ func (w *World) SetQuestAt(charID uint32, names map[string]bool) {
 
 // isQuestWallLocked is whether the NPC is a wall (a copy of none).
 func (w *World) isQuestWallLocked(npc *NPC) bool {
-	if npc.Temporary || len(w.qwalls.walls) == 0 {
-		return false
-	}
-	_, ok := w.qwalls.walls[npc.ServerID]
-	return ok
+	return !npc.Temporary && w.qwalls.has(npc.ServerID)
 }
 
 // wallPassedLocked is whether p walks through the wall npc: out of its view.

@@ -504,9 +504,9 @@ func TestMercsTakeOnWhatTheyDidBefore(t *testing.T) {
 		}
 		// all the walls one round in four; else one, so that none is asked or
 		// not by a map's order (once one stands between, no more are)
-		w.qwalls.walls = all
+		w.qwalls.set(all)
 		if id := EntityID(900 + rnd.Intn(4)); id <= 902 {
-			w.qwalls.walls = map[EntityID]database.QuestWall{id: all[id]}
+			w.qwalls.set(map[EntityID]database.QuestWall{id: all[id]})
 		}
 		leaving := w.leavingOf()
 

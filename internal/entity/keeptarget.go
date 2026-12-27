@@ -1,6 +1,10 @@
 package entity
 
-import "github.com/eqoa/server/internal/session"
+import (
+	"slices"
+
+	"github.com/eqoa/server/internal/session"
+)
 
 // The fight a player is in keeps its place in the player's view (Heirloom
 // petition 3156, Grimmy, 2026-11-26, a raid on Bertoxxulous: "when the mob
@@ -40,11 +44,11 @@ func (w *World) keepFightOfLocked(sess *session.Session, p *Player, cands []enti
 			c.keep = true
 			continue
 		}
-		if _, ok := ids[c.ID]; ok {
+		if slices.Contains(ids, c.ID) {
 			c.keep, c.DistSq = true, -1 // its target(s): ahead of the rest of the fight
 			continue
 		}
-		if n, ok := w.NPCs[c.ID]; ok && !n.Dead && n.fightsLocked(p) {
+		if n := c.npc; n != nil && !n.Dead && n.fightsLocked(p) {
 			c.keep = true
 		}
 	}
@@ -60,11 +64,11 @@ func (n *NPC) fightsLocked(p *Player) bool {
 
 // fightOfLocked is the targets p's view keeps first: its own, its group's
 // main assist's, its pet's, mercenaries' and familiar's enemies.
-func (w *World) fightOfLocked(sess *session.Session, p *Player, assistTarget func(*Player) Entity) map[EntityID]struct{} {
-	ids := make(map[EntityID]struct{}, 4)
+func (w *World) fightOfLocked(sess *session.Session, p *Player, assistTarget func(*Player) Entity) []EntityID {
+	ids := make([]EntityID, 0, 8)
 	add := func(e Entity) {
 		if e != nil && e.GetEntityID() != p.ServerID {
-			ids[e.GetEntityID()] = struct{}{}
+			ids = append(ids, e.GetEntityID())
 		}
 	}
 	if p.TargetObjectID != 0 && p.TargetObjectID != NoAssist {

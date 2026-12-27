@@ -116,40 +116,91 @@ func (vs *VisibilityState) fit(conn *session.ConnectionData) {
 type entityDist struct {
 	ID     EntityID
 	DistSq float32
-	// pin is the sort's: a quest's wall or blocker near the observer, first
-	// (visibilitySystem)
+	// pin is the order's: a quest's wall or blocker near the observer, first
+	// (viewOrderLocked)
 	pin bool
-	// keep is the sort's next: the observer's fight (keeptarget.go), its
+	// keep is the order's next: the observer's fight (keeptarget.go), its
 	// pets and its tour, ahead of the nearer crowd
 	keep bool
+	// on: it has a slot already (viewAssignLocked)
+	on bool
+	// npc is the NPC of that id, found once; nil for a player, a board's
+	// plate and a ghost
+	npc *NPC
 }
 
-// sortView sorts a view's candidates (byPinThenDistance).
-func sortView(c []entityDist) { slices.SortFunc(c, byPinThenDistance) }
-
-// byPinThenDistance is the view's order (visibilitySystem): a pinned
-// candidate first, then a kept one (keeptarget.go), then the nearer. Only its sign below zero is read: it is
-// sort.Slice's less as slices.SortFunc asks it.
-func byPinThenDistance(a, b entityDist) int {
-	if a.pin != b.pin {
-		if a.pin {
+// sortView puts a view's candidates in its order (viewLess).
+func sortView(c []entityDist) {
+	slices.SortFunc(c, func(a, b entityDist) int {
+		if viewLess(&a, &b) {
 			return -1
 		}
-		return 1
+		if viewLess(&b, &a) {
+			return 1
+		}
+		return 0
+	})
+}
+
+// viewLess is the view's order (viewOrderLocked): a pinned candidate first, then
+// a kept one (keeptarget.go), then the nearer, then the lower id, so that no two
+// are alike and any way to sort them gives one order.
+func viewLess(a, b *entityDist) bool {
+	if a.pin != b.pin {
+		return a.pin
 	}
 	if a.keep != b.keep {
-		if a.keep {
-			return -1
+		return a.keep
+	}
+	if a.DistSq != b.DistSq {
+		return a.DistSq < b.DistSq
+	}
+	return a.ID < b.ID
+}
+
+// takeNearest puts the first k of c in the view's order at its front, in no
+// order there: a crowd's view is cut to its slots, and only what is new to it
+// has to be in order (viewAssignLocked).
+func takeNearest(c []entityDist, k int) {
+	lo, hi := 0, len(c) // the cut lies in c[lo:hi]
+	for round := 0; k > lo && k < hi; round++ {
+		if hi-lo <= 12 || round == 48 { // few left, or a crowd the pivots halve badly
+			sortView(c[lo:hi])
+			return
 		}
-		return 1
+		// the middle one of three as the pivot
+		x, y, z := c[lo], c[lo+(hi-lo)/2], c[hi-1]
+		if viewLess(&y, &x) {
+			x, y = y, x
+		}
+		if viewLess(&z, &y) {
+			if y = z; viewLess(&y, &x) {
+				y = x
+			}
+		}
+		i, j := lo, hi-1
+		for i <= j {
+			for viewLess(&c[i], &y) {
+				i++
+			}
+			for viewLess(&y, &c[j]) {
+				j--
+			}
+			if i <= j {
+				c[i], c[j] = c[j], c[i]
+				i++
+				j--
+			}
+		}
+		switch { // c[lo:j+1] is no later than the pivot, c[i:hi] no earlier
+		case k <= j+1:
+			hi = j + 1
+		case k >= i:
+			lo = i
+		default:
+			return
+		}
 	}
-	if a.DistSq < b.DistSq {
-		return -1
-	}
-	if b.DistSq < a.DistSq {
-		return 1
-	}
-	return 0
 }
 
 // visibilitySystem is the view's pass and the channels' as the tick runs them,
@@ -270,15 +321,11 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 	// in the order of their boards)
 	candidates, plates := cands[:0], plates[:0]
 	blind := player.hasEffect(assassinBlind)
+	hidesMercs := w.mercsHidden[player.CharServerID]
 	for _, id := range nearby {
 		if id == player.ServerID {
 			continue
 		}
-		// a GM's /gminvis: it and what it owns (gmvanish.go)
-		if w.vanishedFromLocked(id, player) {
-			continue
-		}
-
 		// Check NPC
 		if npc, ok := w.NPCs[id]; ok {
 			// The spatial index is keyed on (x, z) ONLY, so it cannot tell
@@ -289,6 +336,10 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			// placed over inhabited coordinates would have its NPCs show up
 			// as ghosts in Tunaria. Filter on the world itself.
 			if npc.World != player.World {
+				continue
+			}
+			// a GM's /gminvis: what it owns (gmvanish.go)
+			if npc.Owner != 0 && w.vanishedFromLocked(id, player) {
 				continue
 			}
 			// an instanced world's other copies (homes.go): another's home, its pets
@@ -306,7 +357,7 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			// another player's mercenary, to a player that hid them (/hide
 			// mercs, hidemercs.go): out of its view alone, in the game as
 			// ever
-			if w.mercHiddenFromLocked(npc, player) {
+			if hidesMercs && w.mercHiddenFromLocked(npc, player) {
 				continue
 			}
 			// a quest's wall the player is past: out of its view, so its
@@ -321,7 +372,7 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			}
 			dx := npc.X - viewX
 			dz := npc.Z - viewZ
-			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz})
+			candidates = append(candidates, entityDist{ID: id, DistSq: dx*dx + dz*dz, npc: npc})
 			if npc.hasPlate() {
 				plates = append(plates, plateDist(npc, dx*dx+dz*dz))
 				if npc.hasBoardTitle() {
@@ -334,6 +385,9 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 		// Check other players
 		if other, ok := w.Players[id]; ok {
 			if !SamePlace(other, player) { // its world, and its instance (homes.go)
+				continue
+			}
+			if other.GMVanished { // a GM's /gminvis (gmvanish.go)
 				continue
 			}
 			dx := other.X - viewX
@@ -354,22 +408,23 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 	return nearby, candidates, plates
 }
 
-// viewOrderLocked is the candidates in the view's order, cut at the
-// session's slots: a quest's wall near the player first, the player's fight
-// ahead of a crowd past the slots (keeptarget.go), then the nearer.
+// viewOrderLocked is the candidates the session's slots hold, in no order: all
+// of them, or of a crowd past the slots the first in the view's order (viewLess),
+// a quest's wall near the player before anything, the player's fight ahead of the
+// crowd (keeptarget.go), then the nearer.
 // assistTarget finds the group's main assist's target (nil: targetOfLocked;
 // keepFightOfLocked). Must be called with the lock held.
 func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidates []entityDist, slots int, assistTarget func(*Player) Entity) []entityDist {
-	// Sort by distance (closest first), a quest's wall near the player
+	// Closest first, a quest's wall near the player
 	// before everything (questwalls.go), and any other invisible blocker
 	// (a trigger's door ward: Tallon's fortress while its sentry lives):
 	// a crowd never pushes it out, so CLIENT keeps it solid
-	pinWall := func(c entityDist) bool {
+	pinWall := func(c *entityDist) bool {
 		if c.DistSq > questWallPin*questWallPin {
 			return false
 		}
-		n, ok := w.NPCs[c.ID]
-		if !ok {
+		n := c.npc
+		if n == nil {
 			return false
 		}
 		if n.gukProp != nil {
@@ -393,86 +448,69 @@ func (w *World) viewOrderLocked(sess *session.Session, player *Player, candidate
 		}
 		return w.isQuestWallLocked(n)
 	}
-	// (each candidate's pin found once, not at each comparison; and
-	// slices.SortFunc, the same pattern-defeating quicksort as
-	// sort.Slice's made from the same template, without its reflection:
-	// the same order, a profile of the Live shard's 2026-11-20)
+	// (each candidate's pin found once, not at each comparison)
 	for i := range candidates {
-		candidates[i].pin = pinWall(candidates[i])
+		candidates[i].pin = pinWall(&candidates[i])
+	}
+	if len(candidates) <= slots {
+		return candidates
 	}
 	// a crowd past the slots: the player's fight ahead of it (keeptarget.go)
-	if len(candidates) > slots {
-		w.keepFightOfLocked(sess, player, candidates, assistTarget)
-	}
-	sortView(candidates)
-
-	// Cap at the session's slots
-	if len(candidates) > slots {
-		candidates = candidates[:slots]
-	}
-	return candidates
+	w.keepFightOfLocked(sess, player, candidates, assistTarget)
+	takeNearest(candidates, slots)
+	return candidates[:slots]
 }
 
 // viewAssignLocked lays the view's candidates (viewOrderLocked's) on the
 // session's slots: an entity still in view keeps its slot, one gone marks
-// its channel removed and frees it, and each new one takes the first free
-// slot under a new object id (each a CHANNEL_MAP line when logPackets). It
-// returns the entities new to the view. It
+// its channel removed and frees it, and each new one, in the view's order
+// (viewLess), takes the first free slot under a new object id (each a CHANNEL_MAP
+// line when logPackets). It returns the entities new to the view. seen is a table
+// to reuse; the candidates come back in no order, some of them written over. It
 // writes the session's own tables and channels alone (the split pass runs it
 // for every session at once when there is no OnEntityEnter and no packet
 // log: tickpar_passes.go). Must be called with the lock held.
-func (w *World) viewAssignLocked(sess *session.Session, conn *session.ConnectionData, vis *VisibilityState, candidates []entityDist, slots int, logPackets bool) int {
-	// Build set of currently visible entity IDs for fast lookup
-	visibleSet := make(map[EntityID]bool, len(candidates))
-	for _, c := range candidates {
-		visibleSet[c.ID] = true
+func (w *World) viewAssignLocked(sess *session.Session, conn *session.ConnectionData, vis *VisibilityState, candidates []entityDist, slots int, logPackets bool, seen *idTable) int {
+	seen.empty(len(candidates))
+	for i := range candidates {
+		candidates[i].on = !seen.put(candidates[i].ID, i) // there twice: once is enough
 	}
 
-	// Phase 1: Identify channels to keep (entity still visible)
-	usedChannels := make(map[EntityID]int) // entity ID -> channel index
+	// Phase 1: keep the channels of the entities still visible, and
+	// deactivate the others'
 	for i := 0; i < slots; i++ {
 		id := vis.ChannelEntity[i]
 		if id == 0 {
 			continue
 		}
-		if visibleSet[id] {
-			usedChannels[id] = i
-		}
-	}
-
-	// Phase 2: Deactivate channels for entities no longer visible
-	for i := 0; i < slots; i++ {
-		id := vis.ChannelEntity[i]
-		if id == 0 {
+		if at, ok := seen.find(id); ok {
+			candidates[at].on = true
 			continue
 		}
-		if _, kept := usedChannels[id]; !kept {
-			// The entity's own id and type with the flag cleared, which
-			// CLIENT's ChannelEntity reads as "delete it, make nothing";
-			// 162 zero bytes would be type 0 (see MarkRemoved).
-			if state := conn.GetServerObject(i + 1); state != nil {
-				state.MarkRemoved()
-			}
-			vis.ChannelEntity[i] = 0
-			vis.ChannelObjectID[i] = 0
+		// The entity's own id and type with the flag cleared, which
+		// CLIENT's ChannelEntity reads as "delete it, make nothing";
+		// 162 zero bytes would be type 0 (see MarkRemoved).
+		if state := conn.GetServerObject(i + 1); state != nil {
+			state.MarkRemoved()
 		}
+		vis.ChannelEntity[i] = 0
+		vis.ChannelObjectID[i] = 0
 	}
 
-	// Phase 3: Assign new entities to free channels
-	newCount := 0
-	for _, c := range candidates {
-		if _, already := usedChannels[c.ID]; already {
-			continue
+	// Phase 2: the new entities, in the view's order, on the free channels
+	fresh := candidates[:0]
+	for i := range candidates {
+		if !candidates[i].on {
+			fresh = append(fresh, candidates[i])
 		}
-		// Find a free channel
-		freeIdx := -1
-		for i := 0; i < slots; i++ {
-			if vis.ChannelEntity[i] == 0 {
-				freeIdx = i
-				break
-			}
+	}
+	sortView(fresh)
+	newCount, freeIdx := 0, 0
+	for _, c := range fresh {
+		for freeIdx < slots && vis.ChannelEntity[freeIdx] != 0 {
+			freeIdx++
 		}
-		if freeIdx < 0 {
+		if freeIdx == slots {
 			break
 		}
 		// Assign a stable object ID
@@ -492,7 +530,6 @@ func (w *World) viewAssignLocked(sess *session.Session, conn *session.Connection
 
 		vis.ChannelEntity[freeIdx] = c.ID
 		vis.ChannelObjectID[freeIdx] = objectID
-		usedChannels[c.ID] = freeIdx
 		newCount++
 
 		// Send FullEntityCreate (0x00B3) reliable opcode for PS2 clients

@@ -223,7 +223,8 @@ func (w *World) moveRuleLocked(npc *NPC) (database.NPCMoveRule, bool) {
 }
 
 // walkSpeedLocked is the pace a creature wanders at (roam.go) and walks
-// home off a path (path.go): its name's npcmove speed, else NPCWalkSpeed.
+// home off a path (path.go): its name's npcmove speed, else its body's own
+// (bodywalk.go), at most NPCWalkSpeed.
 // A body whose walk covers less ground a cycle than a man's is given a slower
 // one (petition 5189, 2026-11-16: "Gharial conned runs too fast
 // when roaming"): CLIENT plays byte 58's walk at the body's own rate,
@@ -234,11 +235,12 @@ func (w *World) walkSpeedLocked(npc *NPC) float32 {
 	if r, ok := w.moveRuleLocked(npc); ok && r.Speed > 0 {
 		return r.Speed
 	}
-	return NPCWalkSpeed
+	return w.bodyWalkLocked(npc)
 }
 
 // WalkSpeedOf is the pace the creatures called name wander at
-// (walkSpeedLocked): their npcmove speed, else NPCWalkSpeed.
+// (walkSpeedLocked) at the most: their npcmove speed, else NPCWalkSpeed (a
+// body's own may be slower: bodywalk.go).
 func (w *World) WalkSpeedOf(name string) float32 {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -424,20 +426,21 @@ type moveKind struct {
 	id      EntityID
 	name    string
 	model   int64
+	size    float32
 	wanders bool    // moveByRuleLocked's
 	speed   float32 // walkSpeedLocked's
 }
 
 // moveKindLocked is npc's moveKind, read of the tables again only when one of
-// them was set since or its row, its name or its body is another: the wander
+// them was set since or its row, its name, its body or its size is another: the wander
 // asks it of every creature walking near a player every tick. Must be called
 // with the lock held to write, or by the split wander's worker whose turn npc
 // is (roam.go).
 func (w *World) moveKindLocked(npc *NPC) *moveKind {
 	k := &npc.moveKind
-	if gen := w.moveGen + 1; k.gen != gen || k.id != npc.ServerID || k.name != npc.Name || k.model != npc.ModelID {
+	if gen := w.moveGen + 1; k.gen != gen || k.id != npc.ServerID || k.name != npc.Name || k.model != npc.ModelID || k.size != npc.Size {
 		wanders, _, _ := w.moveByRuleLocked(npc)
-		*k = moveKind{gen, npc.ServerID, npc.Name, npc.ModelID, wanders, w.walkSpeedLocked(npc)}
+		*k = moveKind{gen, npc.ServerID, npc.Name, npc.ModelID, npc.Size, wanders, w.walkSpeedLocked(npc)}
 	}
 	if moveKindCheck {
 		if wanders, _, _ := w.moveByRuleLocked(npc); wanders != k.wanders || w.walkSpeedLocked(npc) != k.speed {

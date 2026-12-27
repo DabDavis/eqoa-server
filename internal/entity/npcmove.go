@@ -27,8 +27,9 @@ const (
 )
 
 // NPCWalkSpeed is a creature's walking pace, the reference server's (5.0 to 5.2 units a
-// second on every wandering creature recorded). NPCRunFrom is the speed from
-// which a move plays the run instead.
+// second on every wandering creature recorded), and a man's; a body with a shorter
+// stride goes slower (bodywalk.go). NPCRunFrom is the speed from which a move plays
+// the run instead.
 const (
 	NPCWalkSpeed float32 = 5.0
 	NPCRunFrom   float32 = 7.0

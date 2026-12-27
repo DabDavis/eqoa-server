@@ -353,6 +353,14 @@ func main() {
 	} else {
 		log.Printf("Creatures: no bodies' swings (%v): every crit hits as a man's ends", err)
 	}
+	// The bodies' walking paces (entity/bodywalk.go), baked from the disc by
+	// cmd/modelbake -walks into <worlds>/walks.txt: a rat walks at a rat's pace
+	if m, err := entity.LoadBodyWalks(filepath.Join(worlds.Dir(cfg.Patch.WorldsDir), "walks.txt")); err == nil {
+		gameWorld.SetBodyWalks(m)
+		log.Printf("Creatures: the walks of %d bodies: each wanders at its own pace", len(m))
+	} else {
+		log.Printf("Creatures: no bodies' walks (%v): every creature wanders at a man's pace", err)
+	}
 	// The paths GMs gave creatures (entity/path.go, the GM panel's map)
 	if recs, bad, err := database.NewNPCPathStore(db).All(); err != nil {
 		log.Printf("Creatures: the paths: %v (none walked)", err)

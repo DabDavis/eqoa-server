@@ -88,6 +88,16 @@ func (w *World) stepBefore(npc *NPC, x, z, speed, dt float32, leg *roamState) (a
 	return false
 }
 
+// restBefore is a creature's rest, its pace asked of the tables: longer by as
+// much as it walks slower than NPCWalkSpeed (bodywalk.go).
+func (w *World) restBefore(npc *NPC) time.Duration {
+	rest := w.diceLocked(npc).duration(roamRestMin, roamRestMax)
+	if pace := w.walkSpeedLocked(npc); pace < NPCWalkSpeed {
+		rest = time.Duration(float64(rest) * float64(NPCWalkSpeed/pace))
+	}
+	return rest
+}
+
 // roamStepBefore is roamStepInWorldLocked as it was.
 func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 	dt := float32(now.Sub(npc.roam.last).Seconds())
@@ -104,7 +114,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 		}
 		npc.roam.walking = false
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.restBefore(npc))
 		}
 		return
 	}
@@ -114,7 +124,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 			npc.roam.walking = false
 		}
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.restBefore(npc))
 		}
 		return
 	}
@@ -124,7 +134,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 		}
 		if w.swimmerAshoreLocked(npc) {
 			w.backInTheWaterLocked(npc)
-			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.restBefore(npc))
 			return
 		}
 		npc.roam.toX, npc.roam.toZ = w.roamPointLocked(npc)
@@ -134,7 +144,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 	speed *= npc.snareFactor(now)
 	if w.stepBefore(npc, npc.roam.toX, npc.roam.toZ, speed, dt, &npc.roam) {
 		npc.roam.walking = false
-		npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
+		npc.roam.restUntil = now.Add(w.restBefore(npc))
 	}
 }
 
@@ -260,6 +270,7 @@ func TestRoamSplitIsSerial(t *testing.T) {
 			w.roamRnd = rand.New(rand.NewSource(11))
 			w.SetPlayerModels(map[uint32]bool{humanModel: true})
 			w.SetMoveRules(rules)
+			w.SetBodyWalks(map[uint32]float32{ratModel: 2.4, giantModel: 6})
 			w.SetGround(g.g)
 			for i, at := range [][2]float32{{1000, 1000}, {1100, 1050}} {
 				p := &Player{ServerID: EntityID(1 + i), X: at[0], Z: at[1]}
@@ -274,10 +285,14 @@ func TestRoamSplitIsSerial(t *testing.T) {
 					x -= 10.6 // beside its necromancer
 				}
 				model := int64(creatureModel)
-				if i%31 == 0 {
+				switch {
+				case i%31 == 0:
 					model = int64(humanModel)
+				case i%4 == 1: // a body with a pace of its own
+					model = int64(ratModel)
 				}
-				npc := &NPC{ServerID: EntityID(100 + i), Name: name, X: x, Z: z, SpawnX: x, SpawnZ: z, ModelID: model, Level: 5, HP: 50, MaxHP: 50}
+				npc := &NPC{ServerID: EntityID(100 + i), Name: name, X: x, Z: z, SpawnX: x, SpawnZ: z, ModelID: model, Level: 5, HP: 50, MaxHP: 50,
+					Size: float32(i%3) * 0.6}
 				if f, ok := (wavyGround{}).Floor(0, x, 50, z); ok && g.g != nil {
 					npc.Y, npc.SpawnY = f, f
 				}
@@ -355,7 +370,8 @@ func TestRoamSplitIsSerial(t *testing.T) {
 				})
 			case 52:
 				some(func(npc *NPC) {
-					npc.ModelID = []int64{int64(creatureModel), int64(humanModel), 0}[rnd.Intn(3)]
+					npc.ModelID = []int64{int64(creatureModel), int64(humanModel), 0, int64(ratModel), int64(giantModel)}[rnd.Intn(5)]
+					npc.Size = float32(rnd.Intn(4)) / 2
 					if w.NPCs[npc.ServerID] == npc {
 						w.fileNPCLocked(npc) // npcfind.go: a row is filed by its body too
 					}
@@ -374,6 +390,7 @@ func TestRoamSplitIsSerial(t *testing.T) {
 				}
 				r["statue"] = database.NPCMoveRule{Roam: rnd.Intn(2) == 0}
 				w.SetMoveRules(r)
+				w.SetBodyWalks(map[uint32]float32{ratModel: 1 + float32(rnd.Intn(5)), giantModel: 6})
 				w.mu.Lock()
 			case 66:
 				w.mu.Unlock()

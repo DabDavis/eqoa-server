@@ -14,8 +14,10 @@ import (
 // from F3 20261029-024920, a GM's "by triple", 75 from F3 20261025-164404, 15
 // before), in legs of the reference server's lengths (roamLegs) in any direction from
 // where it stands, inside the radius, walked at the reference server's walking pace
-// (npcmove.go), each followed by the reference server's rest of 4.1 to 4.6 s, so a
-// creature is on its feet about half the time, as the reference server's are.
+// (npcmove.go; a body with a short stride slower, at its own: bodywalk.go), each
+// followed by the reference server's rest of 4.1 to 4.6 s (longer by as much for a
+// slower one), so a creature is on its feet about half the time, as the reference
+// server's are.
 //
 // The census (cmd/sandroute's flights, tools/seed_sandstorm_census.py; the
 // harvester tracked every creature in sight every half second, its velocity
@@ -438,8 +440,8 @@ func (r *roamState) sinceLast(now time.Time) float32 {
 	return min(float32(now.Sub(r.last).Seconds()), 0.5)
 }
 
-// roamPaceLocked is the speed a creature walks its leg at: its name's, else
-// NPCWalkSpeed (movement.go), and a snare's slow (workbook.go).
+// roamPaceLocked is the speed a creature walks its leg at: its name's, else its
+// body's (movement.go's walkSpeedLocked), and a snare's slow (workbook.go).
 func (w *World) roamPaceLocked(npc *NPC, now time.Time) float32 {
 	return w.moveKindLocked(npc).speed * npc.snareFactor(now)
 }
@@ -602,10 +604,16 @@ func (w *World) roamAloneLocked(npc *NPC, now time.Time) (moved bool) {
 	return moved
 }
 
-// roamRestLocked is a rest of npc's from now, as long as its dice say. Must be
-// called with the lock held.
+// roamRestLocked is a rest of npc's from now, as long as its dice say, and
+// longer by as much as it walks slower than NPCWalkSpeed: a small body's round
+// is the same round at its own pace (bodywalk.go). Must be called with the
+// lock held.
 func (w *World) roamRestLocked(npc *NPC, now time.Time) {
-	npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
+	rest := w.diceLocked(npc).duration(roamRestMin, roamRestMax)
+	if pace := w.moveKindLocked(npc).speed; pace > 0 && pace < NPCWalkSpeed {
+		rest = time.Duration(float64(rest) * float64(NPCWalkSpeed/pace))
+	}
+	npc.roam.restUntil = now.Add(rest)
 }
 
 // roamPointLocked is where a creature walks next: a leg of the reference server's

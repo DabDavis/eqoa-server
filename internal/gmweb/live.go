@@ -918,7 +918,7 @@ func checkNPCWanderRow(row map[string]any) error {
 }
 
 // checkNPCMoveRow holds an npcmove row's speed to what a wander can walk
-// (database.CheckNPCMoveSpeed): 0, the server's walk, or 0.5 to 9.9 units a
+// (database.CheckNPCMoveSpeed): 0, its body's own walk, or 0.5 to 9.9 units a
 // second; a row that leaves it out takes the default 0.
 func checkNPCMoveRow(row map[string]any) error {
 	v, ok := row["speed"]

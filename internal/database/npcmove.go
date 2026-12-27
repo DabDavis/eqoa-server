@@ -37,14 +37,14 @@ const npcMoveSchema = `
 		speed  REAL NOT NULL DEFAULT 0
 	);`
 
-// The bounds of npcmove.speed other than 0 (the server's walk): slow enough to
+// The bounds of npcmove.speed other than 0 (its body's own walk): slow enough to
 // see it move, and no faster than a chase.
 const (
 	MinNPCMoveSpeed = 0.5
 	MaxNPCMoveSpeed = 9.9
 )
 
-// CheckNPCMoveSpeed refuses a speed npcmove cannot hold: 0 (the server's
+// CheckNPCMoveSpeed refuses a speed npcmove cannot hold: 0 (its body's own
 // walk) or MinNPCMoveSpeed to MaxNPCMoveSpeed units a second.
 func CheckNPCMoveSpeed(v float64) error {
 	if v == 0 {
@@ -148,7 +148,7 @@ type NPCMoveRule struct {
 	Roam   bool
 	Radius float32
 	Water  string // "" (by its spawn), "land", "both" or "water"
-	// Speed is its wandering walk, units a second; 0 the server's
+	// Speed is its wandering walk, units a second; 0 its body's own, at most the server's
 	// (entity.NPCWalkSpeed). One out of CheckNPCMoveSpeed's bounds reads 0.
 	Speed float32
 }

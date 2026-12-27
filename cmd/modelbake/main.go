@@ -12,8 +12,13 @@
 // (entity/critswing.go), from which the server times a creature's crit to the
 // end of its last swing. Without the file every crit takes a man's 2.7 s.
 //
+// With -walks it writes each body's walking pace (entity/bodywalk.go), at which
+// its feet do not slide more than a man's. Without the file every creature
+// walks at a man's 5 a second.
+//
 //	modelbake -iso /path/to/frontiers.iso [-out worlds/models.txt]
 //	modelbake -iso /path/to/frontiers.iso -swings worlds/swings.txt
+//	modelbake -iso /path/to/frontiers.iso -walks worlds/walks.txt
 package main
 
 import (
@@ -31,6 +36,7 @@ func main() {
 	iso := flag.String("iso", "", "the game's disc image (EverQuest Online Adventures: Frontiers, SLUS-20744)")
 	out := flag.String("out", "worlds/models.txt", "the file the sizes go to")
 	swings := flag.String("swings", "", "write the bodies' attack animations to this file, and no sizes")
+	walks := flag.String("walks", "", "write the bodies' walking pace to this file, and no sizes")
 	flag.Parse()
 	if *iso == "" {
 		flag.Usage()
@@ -42,6 +48,14 @@ func main() {
 			log.Fatal(err)
 		}
 		log.Printf("%d bodies' swings to %s", n, *swings)
+		return
+	}
+	if *walks != "" {
+		n, err := bakeWalks(*iso, *walks)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("%d bodies' walks to %s", n, *walks)
 		return
 	}
 	bodies, err := read(*iso)

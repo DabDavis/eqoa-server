@@ -164,16 +164,14 @@ func (w *World) playerFallsLocked(sess *session.Session, p *Player, now time.Tim
 // be called with the lock held.
 func (w *World) dropAggroLocked(id EntityID) {
 	w.petHateToMasterLocked(id) // a pet's master goes on the list first (pethate.go)
-	for _, npc := range w.NPCs {
-		if _, ok := npc.Threats[id]; ok {
-			delete(npc.Threats, id)
-		}
+	w.eachHaterLocked(func(npc *NPC) {
+		delete(npc.Threats, id)
 		if npc.CurrentEnemy != id {
-			continue
+			return
 		}
 		npc.CurrentEnemy = w.pickEnemyLocked(npc) // its next, a preferred foe first (prefer.go)
 		w.wakeNPCLocked(npc)                      // its next enemy, or its fight to put away (npcsets.go)
-	}
+	})
 }
 
 // setRezVitals applies to a resurrection spell or a return to the death

@@ -103,15 +103,11 @@ func (w *World) RareSummary() string {
 // than npc (a GM's #spawn copy counts: one at a time). Must be called with the
 // lock held.
 func (w *World) rareAliveLocked(key string, npc *NPC) bool {
-	for id, n := range w.NPCs {
-		if id == npc.ServerID || n.Dead || n.SpawnOnly {
-			continue
-		}
-		if database.NPCClassKey(n.Name) == key {
-			return true
-		}
-	}
-	return false
+	alive := false
+	w.eachNamedLocked(key, true, func(n *NPC) { // npcfind.go
+		alive = alive || n.ServerID != npc.ServerID && !n.Dead && !n.SpawnOnly && database.NPCClassKey(n.Name) == key
+	})
+	return alive
 }
 
 // rareRekindLocked is a placeholder coming back from a death: its rare at its

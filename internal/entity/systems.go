@@ -50,6 +50,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.guardWatchSystem(now) // the town guards on creatures hitting players before them (guards.go)
 	w.doorWardSystem(now)   // doors' wards up while their guardians live (doorwards.go)
 	t.mark(tsGuards)
+	w.hateSweepSystem()   // the hate set kept to the NPCs that hate anyone (npcsets.go)
 	w.critLandSystem(now) // the specials' hits, before the turns a hit may wait on (critswing.go)
 	w.aiSystem(now)
 	t.mark(tsAI)

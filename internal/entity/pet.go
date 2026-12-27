@@ -321,21 +321,13 @@ func (w *World) petTemplateLocked(spellName, lineName string, class int) *NPC {
 	}
 	add(petClassStandIn[class])
 
-	byName := map[string][]*NPC{}
 	for _, n := range names {
-		byName[n] = nil
-	}
-	for _, npc := range w.NPCs {
-		if npc.Temporary || npc.Owner != 0 {
-			continue
-		}
-		n := petName(npc.Name)
-		if _, want := byName[n]; want {
-			byName[n] = append(byName[n], npc)
-		}
-	}
-	for _, n := range names {
-		npcs := byName[n]
+		var npcs []*NPC
+		w.eachNamedLocked(n, false, func(npc *NPC) { // npcfind.go
+			if !npc.Temporary && npc.Owner == 0 && petName(npc.Name) == n {
+				npcs = append(npcs, npc)
+			}
+		})
 		if len(npcs) == 0 {
 			continue
 		}

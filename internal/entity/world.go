@@ -1749,6 +1749,12 @@ func IsCoachman(name string) bool {
 	return strings.HasPrefix(name, "Coachman ") || strings.HasPrefix(name, "Coachwoman ")
 }
 
+// coachmanKey is whether any name filed under key (npcNameKey) may be a
+// coachman's (IsCoachman, which its asker still asks of the name).
+func coachmanKey(key string) bool {
+	return strings.HasPrefix(key, "coachman") || strings.HasPrefix(key, "coachwoman")
+}
+
 // warpLocationNames maps warp NPC names to the place they stand in.
 //
 // Gatekeepers and Harbormasters are the CROSS-WORLD travel NPCs; coachmen only
@@ -1809,6 +1815,12 @@ func IsWarpNPC(name string) bool {
 	return strings.HasPrefix(name, "Gatekeeper ") || strings.HasPrefix(name, "Harbormaster ")
 }
 
+// warpNPCKey is whether any name filed under key (npcNameKey) may be a warp
+// NPC's (IsWarpNPC, which its asker still asks of the name).
+func warpNPCKey(key string) bool {
+	return strings.HasPrefix(key, "gatekeeper") || strings.HasPrefix(key, "harbormaster")
+}
+
 // GetWarpDestinations returns every warp NPC except the one named excludeName,
 // each as a destination at that NPC's own spawn point and world, of the worlds
 // loadable takes (nil: all of them).
@@ -1829,29 +1841,31 @@ func (w *World) GetWarpDestinations(excludeName string, loadable func(world uint
 	// a new player who talks to it before the starter quests flies nowhere
 	// (its quest answers first, its own lines after: handlers/interact.go)
 	if excludeName != "" {
-		for _, npc := range w.NPCs {
-			if npc.Name == excludeName && Composed(npc.World) {
-				return nil
-			}
+		home := false
+		w.eachNamedLocked(excludeName, true, func(npc *NPC) { // npcfind.go
+			home = home || npc.Name == excludeName && Composed(npc.World)
+		})
+		if home {
+			return nil
 		}
 	}
 
 	var dests []CoachDest
-	for _, npc := range w.NPCs {
+	w.eachNamedLikeLocked(warpNPCKey, true, func(npc *NPC) {
 		if !IsWarpNPC(npc.Name) || npc.Name == excludeName {
-			continue
+			return
 		}
 		if by, only := warpOfferedBy[npc.Name]; only && excludeName != "" && excludeName != by {
-			continue
+			return
 		}
 		// a homeland's gatekeeper (a world the server composed) flies its own
 		// people out by its quest, one way: no other warp NPC offers it (a
 		// GM's own list, with no one asking, has it)
 		if excludeName != "" && Composed(npc.World) {
-			continue
+			return
 		}
 		if loadable != nil && !loadable(npc.World) {
-			continue
+			return
 		}
 		label := npc.Name
 		if friendly, ok := warpLocationNames[npc.Name]; ok {
@@ -1865,7 +1879,7 @@ func (w *World) GetWarpDestinations(excludeName string, loadable func(world uint
 			Facing: npc.SpawnFacing,
 			World:  npc.World,
 		})
-	}
+	})
 	sortDests(dests)
 	return dests
 }
@@ -1920,15 +1934,11 @@ func (w *World) coachDestinations(excludeName string, keep func(*NPC) bool) []Co
 	defer w.mu.RUnlock()
 
 	var dests []CoachDest
-	for _, npc := range w.NPCs {
-		if !IsCoachman(npc.Name) {
-			continue
+	w.eachNamedLikeLocked(coachmanKey, true, func(npc *NPC) { // npcfind.go
+		if IsCoachman(npc.Name) && npc.Name != excludeName && keep(npc) {
+			dests = append(dests, w.coachDestLocked(npc))
 		}
-		if npc.Name == excludeName || !keep(npc) {
-			continue
-		}
-		dests = append(dests, w.coachDestLocked(npc))
-	}
+	})
 	sortDests(dests)
 	return dests
 }
@@ -2133,17 +2143,17 @@ func (w *World) WarpPoints(loadable func(world uint8) bool) []WarpPoint {
 	defer w.mu.RUnlock()
 
 	var out []WarpPoint
-	for _, npc := range w.NPCs {
+	w.eachNamedLikeLocked(warpNPCKey, true, func(npc *NPC) { // npcfind.go
 		if !IsWarpNPC(npc.Name) {
-			continue
+			return
 		}
 		// a homeland's gatekeeper is no route a player could ask a
 		// Harbormaster for (GetWarpDestinations)
 		if Composed(npc.World) {
-			continue
+			return
 		}
 		if loadable != nil && !loadable(npc.World) {
-			continue
+			return
 		}
 		label := npc.Name
 		if friendly, ok := warpLocationNames[npc.Name]; ok {
@@ -2153,7 +2163,7 @@ func (w *World) WarpPoints(loadable func(world uint8) bool) []WarpPoint {
 			NPC: npc.Name, Label: label, World: npc.World,
 			X: npc.SpawnX, Y: npc.SpawnY, Z: npc.SpawnZ, Facing: npc.SpawnFacing,
 		})
-	}
+	})
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].World != out[j].World {
 			return out[i].World < out[j].World

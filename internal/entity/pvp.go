@@ -660,7 +660,7 @@ func (w *World) PetTargetersOf(t *Player) []PetTargeter {
 		return nil
 	}
 	var pets []*NPC
-	for _, n := range w.NPCs {
+	for _, n := range w.ownedLocked() { // npcfind.go
 		if n.Owner == t.ServerID && !n.Dead {
 			pets = append(pets, n)
 		}

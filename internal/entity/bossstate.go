@@ -35,19 +35,19 @@ func (w *World) BossState(name string, world uint8, now time.Time) BossState {
 	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	for _, n := range w.NPCs {
+	w.eachNamedLocked(name, true, func(n *NPC) { // npcfind.go
 		if n.World != world || n.SpawnOnly || !strings.EqualFold(strings.TrimSpace(n.Name), name) {
-			continue
+			return
 		}
 		if !n.Dead {
 			st.Up = true
 		}
 		if n.Temporary {
-			continue
+			return
 		}
 		st.Rows++
 		if !n.Dead || n.GMHeld || n.DeathTime.IsZero() {
-			continue
+			return
 		}
 		back := n.respawnFrom(w.corpseDecay).Add(n.respawnDue())
 		if back.Before(now) {
@@ -56,6 +56,6 @@ func (w *World) BossState(name string, world uint8, now time.Time) BossState {
 		if st.Back.IsZero() || back.Before(st.Back) {
 			st.Back = back
 		}
-	}
+	})
 	return st
 }

@@ -107,11 +107,10 @@ const aggroScanTicks = 5
 // them all (F3 petition 7144, 2026-12-26: at 500 players the tenth ran past the
 // 100 ms tick about once a second). The visibility pass runs on 0 and 5 of the
 // ten (VisibilityTickInterval); the aggro, guard and werehunter looks on 1 and 6,
-// the roamers found again on 3, the weather on 7.
+// the roamers found again on 3; the weather is spread over all ten.
 const (
 	aggroScanPhase   = 1
 	roamRefreshPhase = 3
-	weatherPhase     = 7
 )
 
 // The target box's faces for an NPC of no faction (0x0010's disposition, as

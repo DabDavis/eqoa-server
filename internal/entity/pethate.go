@@ -68,18 +68,18 @@ func (w *World) petHateToMasterLocked(id EntityID) {
 	if master == 0 {
 		return
 	}
-	for _, npc := range w.NPCs {
+	w.eachHaterLocked(func(npc *NPC) {
 		th, ok := npc.Threats[id]
 		if !ok || npc == pet || npc.ServerID == master || npc.Dead || npc.Dummy != NotDummy {
-			continue
+			return
 		}
 		if npc.World != world || distXZ(npc.X, npc.Z, mx, mz) > npcGiveUp || challengeBars(npc, master) || w.moogieSparesLocked(npc, master, time.Now()) {
-			continue
+			return
 		}
 		w.noteHateLocked(npc, master) // hcrules.go
 		if npc.Threats[master] < 1 {
 			npc.Threats[master] = 1
 		}
 		log.Printf("Pet: %q gone from %s (hate %d): its master %d is on the list (%d)", pet.Name, npc.Name, th, master, npc.Threats[master])
-	}
+	})
 }

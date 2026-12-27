@@ -567,6 +567,7 @@ func (w *World) metalMoogieSystem(now time.Time) {
 	if npc.CurrentEnemy != p.ServerID && !p.IsDead() {
 		w.addThreatLocked(npc, p.ServerID, 1) // let go (a feigned death, an invisibility): taken up again
 		npc.CurrentEnemy = p.ServerID
+		w.wakeNPCLocked(npc) // npcsets.go
 	}
 	if strings.EqualFold(d.name, MetalMoogieV5Name) {
 		w.metalV5Locked(d, npc, now) // his script (metalv5.go)
@@ -602,6 +603,7 @@ func (w *World) metalCountLocked(d *metalDuel, npc *NPC, p *Player, sess *sessio
 	npc.Threats = nil
 	w.addThreatLocked(npc, p.ServerID, 1) // he goes for the challenger now, the duel's rules as before
 	npc.CurrentEnemy = p.ServerID
+	w.wakeNPCLocked(npc) // npcsets.go
 	log.Printf("Metal Moogie: %s's duel with %s begins (FIGHT, %v after he rose)", d.c.name, d.name, now.Sub(d.began).Round(time.Millisecond))
 }
 

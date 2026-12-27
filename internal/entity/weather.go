@@ -109,15 +109,20 @@ func sendWeatherByte(s *session.Session, b byte, instant bool) {
 	sendGroupMsg(s, op, func(wr *buffer.Writer) { wr.WriteByte(b) })
 }
 
+// weatherEvery is how often each player's weather is looked at, in ticks.
+const weatherEvery = 10
+
 // weatherSystem sends each player in the world its weather when it changed:
-// once a second. Must be called with the lock held.
+// once a second each, a tenth of the players a turn (all of them in one took
+// 7 ms of it with 270 on). Must be called with the lock held.
 func (w *World) weatherSystem(now time.Time) {
-	if w.Weather == nil || w.SessionManager == nil || w.TickCount%10 != weatherPhase {
+	if w.Weather == nil || w.SessionManager == nil {
 		return
 	}
+	turn := w.TickCount % weatherEvery
 	w.SessionManager.ForEach(func(s *session.Session) bool {
 		p := w.sessionPlayerLocked(s)
-		if p == nil || !s.CharacterInWorld() || s.StateChannelsHeld() {
+		if p == nil || uint64(p.ServerID)%weatherEvery != turn || !s.CharacterInWorld() || s.StateChannelsHeld() {
 			return true
 		}
 		b, zones := w.weatherOfLocked(p, now, p.WeatherDraws)

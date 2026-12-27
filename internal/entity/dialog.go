@@ -171,34 +171,38 @@ func (w *World) SetModelRaces(races map[uint32]int) {
 // gnomes and dark elves are its own, Neriak's one ogre, Bouncer Frada, a guest.
 const TownResidentShare = 0.2
 
-// townRaceCache is each town's own races, made from the World's NPCs and made
-// again when their number changes (a GM's or a quest's spawn).
+// townRaceCache is each town's own races, made from the World's rows and made
+// again once one of them came, went or changed (npcFind.rowsGen). Until
+// 2026-12-27 it was made again of every NPC at each change of their number, a
+// quest's spawn or a pet's: 12 ms for nearly every line an NPC said unasked.
 type townRaceCache struct {
-	n     int
+	gen   uint64
 	races map[string]map[int]bool
 }
 
 // townRacesLocked is each town's own races (TownResidentShare): of the
-// players' race bodies of the NPCs of the town's factions. Must be called with
-// the World's lock held.
+// players' race bodies of the rows' NPCs of the town's factions. Must be called
+// with the World's lock held to write.
 func (w *World) townRacesLocked() map[string]map[int]bool {
-	if w.townRaces.races != nil && w.townRaces.n == len(w.NPCs) {
+	w.syncNPCFindLocked()
+	if w.townRaces.races != nil && w.townRaces.gen == w.find.rowsGen {
 		return w.townRaces.races
 	}
 	counts := map[string]map[int]int{}
-	for _, n := range w.NPCs {
-		r, ok := w.modelRace[uint32(n.ModelID)]
-		if !ok || n.Owner != 0 || n.Dummy != NotDummy {
-			continue
-		}
-		town := DialogTown(w.npcFactionLocked(n))
-		if town == "" {
-			continue
-		}
-		if counts[town] == nil {
-			counts[town] = map[int]int{}
-		}
-		counts[town][r]++
+	for body, r := range w.modelRace {
+		w.eachRowWearingLocked(body, func(n *NPC) { // npcfind.go
+			if n.Owner != 0 || n.Dummy != NotDummy {
+				return
+			}
+			town := DialogTown(w.npcFactionLocked(n))
+			if town == "" {
+				return
+			}
+			if counts[town] == nil {
+				counts[town] = map[int]int{}
+			}
+			counts[town][r]++
+		})
 	}
 	races := make(map[string]map[int]bool, len(counts))
 	for town, c := range counts {
@@ -217,7 +221,7 @@ func (w *World) townRacesLocked() map[string]map[int]bool {
 		}
 		races[town] = own
 	}
-	w.townRaces = townRaceCache{n: len(w.NPCs), races: races}
+	w.townRaces = townRaceCache{gen: w.find.rowsGen, races: races}
 	return races
 }
 

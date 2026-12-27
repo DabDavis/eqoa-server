@@ -185,13 +185,13 @@ func (w *World) NPCIndividualNamed(name string) bool {
 	}
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	for _, n := range w.NPCs {
-		if n == nil || n.Owner != 0 || n.isMerc() || len(n.Name) != len(name) {
-			continue
+	found := false
+	w.eachNamedLocked(name, true, func(n *NPC) { // npcfind.go
+		if found || n.Owner != 0 || n.isMerc() || len(n.Name) != len(name) {
+			return
 		}
-		if r := []rune(n.Name); len(r) > 0 && unicode.IsUpper(r[0]) && strings.EqualFold(n.Name, name) {
-			return true
-		}
-	}
-	return false
+		r := []rune(n.Name)
+		found = len(r) > 0 && unicode.IsUpper(r[0]) && strings.EqualFold(n.Name, name)
+	})
+	return found
 }

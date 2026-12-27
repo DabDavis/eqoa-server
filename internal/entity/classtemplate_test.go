@@ -1330,6 +1330,7 @@ func TestAnNPCSetOnAnotherFightsAndIsFoughtBack(t *testing.T) {
 	mage.X, mage.Z, mage.SpawnX, mage.SpawnZ = brute.X, brute.Z+3, brute.X, brute.Z+3
 	for _, n := range []*NPC{brute, guard, mage} {
 		n.HP, n.MaxHP = 100000, 100000
+		fileByHand(r.w, n)
 	}
 	if name, ok := r.w.SetNPCOn(brute.ServerID, "gnoll guard", 30, false); !ok || name != "Gnoll Guard" {
 		t.Fatalf("SetNPCOn: %q %v", name, ok)

@@ -50,6 +50,7 @@ func lancelFight(t *testing.T, dx float32) (*mercRig, *mercState, *NPC) {
 	ms := r.hire(r.kit(classBard, 0, 0), MercAssist)
 	boss := r.creature("Arch Bishop Lancel", 32, dx)
 	boss.ModelID = int64(lancelModel)
+	fileByHand(r.w, boss)
 	boss.HP, boss.MaxHP = 9000000, 9000000
 	r.run(0, time.Second)
 	ms.npc.X, ms.npc.Z = r.p.X-3.6, r.p.Z // behind its owner, the creature ahead
@@ -122,6 +123,7 @@ func TestMercMeleeArtFromItsTargetsSide(t *testing.T) {
 	ms := r.hire(r.kit(classBard, 0, 0), MercAssist)
 	boss := r.creature("Arch Bishop Lancel", 32, 3.24)
 	boss.ModelID = int64(lancelModel)
+	fileByHand(r.w, boss)
 	m := ms.npc
 	m.X, m.Z = r.p.X-3.6, r.p.Z
 	art := bookSpell(901204, "Arcanic Assault", 1, 0, 0, 10, "Target, Decrease Hitpoints by 200")

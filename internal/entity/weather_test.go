@@ -67,12 +67,15 @@ func newWeatherWorld(t *testing.T, x, z float32) *weatherWorld {
 	return &weatherWorld{w: w, p: p, ps2: s}
 }
 
-// pass is one weather pass at now (every tenth tick).
+// pass is a second of weather passes at now: each player's weather is looked at
+// in one of them.
 func (ww *weatherWorld) pass(now time.Time) {
-	ww.w.TickCount = (ww.w.TickCount/10+1)*10 + weatherPhase
 	ww.w.mu.Lock()
-	ww.w.weatherSystem(now)
-	ww.w.mu.Unlock()
+	defer ww.w.mu.Unlock()
+	for range weatherEvery {
+		ww.w.TickCount++
+		ww.w.weatherSystem(now)
+	}
 }
 
 // sent is the weather messages queued: each its opcode and body.

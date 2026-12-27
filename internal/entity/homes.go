@@ -507,15 +507,21 @@ func (w *World) homeWayOutLocked(char uint32) (GateSpot, float32, bool) {
 // homesBoardSpotLocked is the spot in front of the board outside the homes, facing away from it. Must be called
 // with the lock held.
 func (w *World) homesBoardSpotLocked() (GateSpot, float32, bool) {
-	for _, npc := range w.NPCs {
+	var best *NPC
+	w.eachNamedLocked(HomesBoardName, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || npc.Dead || !strings.EqualFold(npc.Name, HomesBoardName) || npc.World == w.homes.world {
-			continue
+			return
 		}
-		f := float64(npc.Facing)
-		return GateSpot{World: npc.World, Y: npc.Y, Place: "in front of the " + HomesBoardName,
-			X: npc.X + homesOut*float32(math.Sin(f)), Z: npc.Z + homesOut*float32(math.Cos(f))}, npc.Facing, true
+		if best == nil || npc.ServerID < best.ServerID {
+			best = npc
+		}
+	})
+	if best == nil {
+		return GateSpot{}, 0, false
 	}
-	return GateSpot{}, 0, false
+	f := float64(best.Facing)
+	return GateSpot{World: best.World, Y: best.Y, Place: "in front of the " + HomesBoardName,
+		X: best.X + homesOut*float32(math.Sin(f)), Z: best.Z + homesOut*float32(math.Cos(f))}, best.Facing, true
 }
 
 // HomeLogin decides a login of the character saved in the homes' world: it resumes in the home it stood in (its

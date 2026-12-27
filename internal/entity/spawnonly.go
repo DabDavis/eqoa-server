@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,8 +54,16 @@ func (w *World) spawnOnlyLocked(name string) bool {
 // name), or its own npcs row's ("#n", npcrow.go), or a dungeon's template.
 // Must be called with the lock held.
 func (w *World) npcSpawnOnlyLocked(npc *NPC) bool {
-	return w.spawnOnlyLocked(npc.Name) && !w.spawnStands[npc.ServerID] || w.spawnOnly[RowKey(npc.ServerID)] ||
+	return w.spawnOnlyLocked(npc.Name) && !w.spawnStands[npc.ServerID] || w.spawnOnlyRowLocked(npc.ServerID) ||
 		w.dungeonTemplateLocked(npc)
+}
+
+// spawnOnlyRowLocked is spawnOnly's answer for the row's own key (RowKey), the
+// key made on the stack: it is asked of tens of thousands of NPCs at a time
+// (questspots.go). Must be called with the lock held.
+func (w *World) spawnOnlyRowLocked(id EntityID) bool {
+	var b [12]byte
+	return w.spawnOnly[string(strconv.AppendUint(append(b[:0], '#'), uint64(id), 10))]
 }
 
 // StandsDespiteName reports an npcs row that stands in the world though its

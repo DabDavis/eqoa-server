@@ -166,6 +166,7 @@ func (w *World) resumeDungeonPullLocked(pull keptDungeonPull, ids map[EntityID]E
 	} else {
 		n.CurrentEnemy = w.pickEnemyLocked(n)
 	}
+	w.wakeNPCLocked(n) // npcsets.go: its fight as it was
 	if id := w.dungeonRefLocked(k.CastsAt, ids); w.dungeonFoeLocked(n, id) {
 		n.castsAt = id
 	}

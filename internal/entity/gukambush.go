@@ -76,6 +76,7 @@ func (w *World) hoptorEngagePlayerLocked(n *NPC, p *Player) {
 	n.taunt = tauntHold{}
 	w.addThreatLocked(n, p.ServerID, int(top-n.Threats[p.ServerID])+1)
 	n.CurrentEnemy = p.ServerID
+	w.wakeNPCLocked(n) // npcsets.go
 }
 
 // Rank living players by their own positive threat. When only companions

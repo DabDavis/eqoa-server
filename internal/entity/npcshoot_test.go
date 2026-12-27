@@ -158,6 +158,7 @@ func TestASicWithCastsFightsByTheWholeTemplate(t *testing.T) {
 		r.assign("gnoll mage", "wizard")
 		for _, n := range []*NPC{pup, guard, priest, brute, mage} {
 			n.HP, n.MaxHP = 100000, 100000
+			fileByHand(r.w, n)
 		}
 		necro.HP, necro.MaxHP = 50000, 100000 // hurt, and enough to outlast the pup's melee
 		_, sess := r.player("Watcher", 100, 110)

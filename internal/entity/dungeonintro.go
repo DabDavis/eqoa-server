@@ -73,12 +73,11 @@ func (w *World) introFightActiveLocked(in *dungeonInst) bool {
 	if w.raidPullActiveLocked(in) {
 		return true
 	}
-	for _, n := range w.NPCs {
-		if n.Instance == in.id && n.World == w.dungeons.defs[in.def].World && !n.Dead && (n.CurrentEnemy != 0 || len(n.Threats) != 0) {
-			return true
-		}
-	}
-	return false
+	on := false
+	w.readHatersLocked(func(n *NPC) { // npcsets.go
+		on = on || n.Instance == in.id && n.World == w.dungeons.defs[in.def].World && !n.Dead && (n.CurrentEnemy != 0 || len(n.Threats) != 0)
+	})
+	return on
 }
 
 // reserveDungeonIntroLocked reserves p's intro. again: an entry (the door, a summon, a raid's rez return) plays it

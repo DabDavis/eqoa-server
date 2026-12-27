@@ -34,19 +34,27 @@ import (
 // QuitLinger is the longest a character that quit in a fight stays in it.
 const QuitLinger = 60 * time.Second
 
-// fightingLocked is how many creatures fight p: their threat on it, or it
-// their enemy (a training dummy's fight is not one). Must be called with the
-// lock held.
+// fights reports npc fighting p: its threat on it, or it its enemy (a dead
+// one and a training dummy fight nobody).
+func (npc *NPC) fights(p *Player) bool {
+	if npc.Dead || npc.Dummy != NotDummy {
+		return false
+	}
+	_, threat := npc.Threats[p.ServerID]
+	return threat || npc.CurrentEnemy == p.ServerID
+}
+
+// fightingLocked is how many creatures fight p. A stay after a quit asks it
+// every turn: of the hate set alone (npcsets.go; 7 ms of each turn when it
+// asked every NPC, 61,000 of them). Must be called with the lock held (a
+// reader's will do).
 func (w *World) fightingLocked(p *Player) int {
 	n := 0
-	for _, npc := range w.NPCs {
-		if npc.Dead || npc.Dummy != NotDummy {
-			continue
-		}
-		if _, threat := npc.Threats[p.ServerID]; threat || npc.CurrentEnemy == p.ServerID {
+	w.readHatersLocked(func(npc *NPC) {
+		if npc.fights(p) {
 			n++
 		}
-	}
+	})
 	return n
 }
 

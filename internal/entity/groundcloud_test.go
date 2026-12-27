@@ -191,7 +191,8 @@ func TestACloudsBodiesAreNeverATarget(t *testing.T) {
 func TestACloudHitsAPlayersPetNotACreature(t *testing.T) {
 	r := newCloudRig(t, cloudAbility())
 	pet := r.f().npc(3202, "a pet", 40, creationBody, 1005, 1005)
-	pet.HP, pet.MaxHP, pet.Owner = 5000, 5000, r.p.ServerID
+	pet.HP, pet.MaxHP, pet.Owner, pet.Temporary = 5000, 5000, r.p.ServerID, true // as a summoned one
+	fileByHand(r.w, pet)
 	wild := r.f().npc(3203, "a rat", 40, creationBody, 1005, 995)
 	wild.HP, wild.MaxHP = 5000, 5000
 	r.land()

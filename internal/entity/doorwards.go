@@ -37,15 +37,12 @@ func (w *World) doorWardSystem(now time.Time) {
 	}
 	if w.wardIDs == nil || w.TickCount%(doorWardEvery*30) == 0 {
 		w.wardIDs = map[EntityID]string{}
-		for id, n := range w.NPCs {
-			if uint32(n.ModelID) != BlockerBody || n.Temporary {
-				continue
-			}
-			for _, d := range doorWards {
-				if strings.EqualFold(n.Name, d.Ward) {
-					w.wardIDs[id] = d.Guardian
+		for _, d := range doorWards {
+			w.eachNamedLocked(d.Ward, false, func(n *NPC) { // npcfind.go
+				if uint32(n.ModelID) == BlockerBody && !n.Temporary && strings.EqualFold(n.Name, d.Ward) {
+					w.wardIDs[n.ServerID] = d.Guardian
 				}
-			}
+			})
 		}
 	}
 	for id, guardian := range w.wardIDs {

@@ -807,15 +807,17 @@ func (w *World) underLiquidLocked(p *Player) (under, known bool) {
 // collision-only SimpleSprite, 5 a side, which a body may stand on and the
 // ground does not hold). Must be called with the lock held.
 func (w *World) nearBlockerLocked(p *Player, x, y, z float32) bool {
-	for _, n := range w.NPCs {
-		if uint32(n.ModelID) != BlockerBody || !w.npcSharesLocked(n, p) {
-			continue
+	on := false
+	look := func(n *NPC) {
+		if on || uint32(n.ModelID) != BlockerBody || !w.npcSharesLocked(n, p) {
+			return
 		}
-		if dx, dz := n.X-x, n.Z-z; dx*dx+dz*dz < 6*6 && y > n.Y-1 && y < n.Y+8 {
-			return true
-		}
+		dx, dz := n.X-x, n.Z-z
+		on = dx*dx+dz*dz < 6*6 && y > n.Y-1 && y < n.Y+8
 	}
-	return false
+	w.eachRowWearingLocked(BlockerBody, look) // npcfind.go
+	w.eachCopyLocked(look)
+	return on
 }
 
 // blockerBetweenLocked is an invisible blocker's box (BlockerBody: CLIENT's

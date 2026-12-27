@@ -492,12 +492,12 @@ func (w *World) landNPCIllusionLocked(cs *castState, npc *NPC, ae *ActiveEffect)
 // wears it.
 func (w *World) bodySizeLocked(model uint32) float32 {
 	count := map[float32]int{}
-	for _, n := range w.NPCs {
+	w.eachRowWearingLocked(model, func(n *NPC) { // npcfind.go
 		if n.Temporary || n.Owner != 0 || uint32(n.ModelID) != model || n.Size <= 0 {
-			continue
+			return
 		}
 		count[n.Size]++
-	}
+	})
 	best, most := float32(0), 0
 	for s, k := range count {
 		if k > most || (k == most && s < best) {

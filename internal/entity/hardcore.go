@@ -132,10 +132,10 @@ func (w *World) fallKillerLocked(p *Player) (cause, killer string) {
 	}
 	var best *NPC
 	var bestThreat int64 = -1
-	for _, npc := range w.NPCs {
+	w.eachHaterLocked(func(npc *NPC) {
 		t, hates := npc.Threats[p.ServerID]
 		if !hates && npc.CurrentEnemy != p.ServerID {
-			continue
+			return
 		}
 		if npc.CurrentEnemy == p.ServerID {
 			t += 1 << 40 // the one fighting it first
@@ -143,7 +143,7 @@ func (w *World) fallKillerLocked(p *Player) (cause, killer string) {
 		if t > bestThreat {
 			best, bestThreat = npc, t
 		}
-	}
+	})
 	if best == nil {
 		return CauseOther, "unknown causes"
 	}

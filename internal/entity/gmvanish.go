@@ -29,11 +29,11 @@ func (w *World) ToggleGMVanish(id EntityID) (on, ok bool) {
 	on = !p.GMVanished
 	p.GMVanished, p.GMHidden = on, on
 	if on {
-		for _, npc := range w.NPCs {
+		w.eachHaterLocked(func(npc *NPC) {
 			if _, hated := npc.Threats[id]; hated || npc.CurrentEnemy == id {
 				w.forgetLocked(npc, p)
 			}
-		}
+		})
 	}
 	return on, true
 }

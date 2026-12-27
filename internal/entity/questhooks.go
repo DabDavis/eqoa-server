@@ -494,9 +494,9 @@ func (w *World) npcNearestNamedLocked(name string, world uint8, x, z float32) *N
 	}
 	var best *NPC
 	var bestD float32
-	for _, npc := range w.NPCs {
+	w.eachNamedLocked(name, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || contentWants(npc) || npc.World != world || !strings.EqualFold(strings.TrimSpace(npc.Name), strings.TrimSpace(name)) {
-			continue
+			return
 		}
 		d := distXZ(npc.X, npc.Z, x, z)
 		switch {
@@ -505,7 +505,7 @@ func (w *World) npcNearestNamedLocked(name string, world uint8, x, z float32) *N
 			best.Dead == npc.Dead && (d < bestD || d == bestD && npc.ServerID < best.ServerID):
 			best, bestD = npc, d
 		}
-	}
+	})
 	if best != nil {
 		return best
 	}
@@ -542,16 +542,16 @@ func (w *World) QuestAttackAfter(name string, p *Player, wait time.Duration) (En
 	now := time.Now()
 	var best *NPC
 	bestD := QuestAttackReach * QuestAttackReach
-	for _, n := range w.NPCs {
+	w.eachNamedLocked(name, true, func(n *NPC) { // npcfind.go
 		if n.Dead || n.SpawnOnly || n.World != p.World || now.Before(n.HiddenUntil) ||
 			!strings.EqualFold(strings.TrimSpace(n.Name), name) {
-			continue
+			return
 		}
 		dx, dz := n.X-p.X, n.Z-p.Z
 		if d := dx*dx + dz*dz; d <= bestD {
 			best, bestD = n, d
 		}
-	}
+	})
 	switch {
 	case best == nil:
 		return 0, fmt.Sprintf("none within %.0f", QuestAttackReach)

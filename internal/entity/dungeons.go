@@ -804,14 +804,14 @@ func (w *World) dungeonWayOutLocked(char uint32) (GateSpot, float32, bool) {
 // dungeonWardenSpotLocked is the spot in front of a Dungeon Warden outside the dungeons, facing away from it.
 func (w *World) dungeonWardenSpotLocked() (GateSpot, float32, bool) {
 	var best *NPC
-	for _, npc := range w.NPCs {
+	w.eachNamedLikeLocked(IsDungeonWarden, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || npc.Dead || !IsDungeonWarden(npc.Name) || w.dungeonWorldLocked(npc.World) {
-			continue
+			return
 		}
 		if best == nil || npc.ServerID < best.ServerID {
 			best = npc
 		}
-	}
+	})
 	if best == nil {
 		return GateSpot{}, 0, false
 	}

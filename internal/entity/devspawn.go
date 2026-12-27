@@ -121,9 +121,9 @@ func (w *World) npcByNameLocked(name string) *NPC {
 		return nil
 	}
 	var best *NPC
-	for _, npc := range w.NPCs {
+	w.eachNamedLocked(name, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || !strings.EqualFold(npc.Name, name) {
-			continue
+			return
 		}
 		switch {
 		case best == nil,
@@ -131,7 +131,7 @@ func (w *World) npcByNameLocked(name string) *NPC {
 			best.Dead == npc.Dead && npc.ServerID < best.ServerID:
 			best = npc
 		}
-	}
+	})
 	return best
 }
 
@@ -169,15 +169,15 @@ func (w *World) npcByNameForLocked(name string, world uint8) *NPC {
 	}
 	var best *NPC
 	bestRank := 0
-	for _, npc := range w.NPCs {
+	w.eachNamedLocked(name, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || !strings.EqualFold(npc.Name, name) || contentWants(npc) {
-			continue
+			return
 		}
 		r := rank(npc)
 		if best == nil || r < bestRank || r == bestRank && npc.ServerID < best.ServerID {
 			best, bestRank = npc, r
 		}
-	}
+	})
 	return best
 }
 

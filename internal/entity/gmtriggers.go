@@ -166,17 +166,17 @@ func (w *World) npcsNearLocked(name string, world uint8, x, z, reach float32) []
 // with the lock held.
 func (w *World) npcsNearInLocked(name string, world uint8, inst uint32, x, z, reach float32) []*NPC {
 	var out []*NPC
-	for _, n := range w.NPCs {
+	w.eachNamedLocked(name, true, func(n *NPC) { // npcfind.go
 		if n.Dead || n.SpawnOnly || n.World != world || !strings.EqualFold(strings.TrimSpace(n.Name), name) {
-			continue
+			return
 		}
 		if inst != 0 && n.Instance != inst {
-			continue
+			return
 		}
 		if distXZ(n.X, n.Z, x, z) <= reach {
 			out = append(out, n)
 		}
-	}
+	})
 	sort.Slice(out, func(i, j int) bool { return out[i].ServerID < out[j].ServerID })
 	return out
 }
@@ -407,6 +407,7 @@ func (w *World) SetNPCOn(id EntityID, target string, reach float32, casts bool) 
 	}
 	w.addThreatLocked(c, best.ServerID, 1)
 	c.CurrentEnemy = best.ServerID
+	w.wakeNPCLocked(c) // npcsets.go
 	c.castsAt = 0
 	if casts {
 		c.castsAt = best.ServerID
@@ -512,16 +513,16 @@ func (w *World) HideNPCsIn(name string, world uint8, inst uint32, x, z, reach fl
 func (w *World) CopyStands(names []string, corpses bool) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	now := time.Now()
-	for _, n := range w.NPCs {
-		if !n.Temporary || n.SpawnOnly || n.Dead && (!corpses || !n.corpseLies(now, w.corpseDecay)) {
-			continue
+	now, stands := time.Now(), false
+	w.eachCopyLocked(func(n *NPC) { // npcfind.go: asked once a second for each character on such a step
+		if stands || !n.Temporary || n.SpawnOnly || n.Dead && (!corpses || !n.corpseLies(now, w.corpseDecay)) {
+			return
 		}
 		for _, name := range names {
 			if strings.TrimSpace(name) != "" && strings.EqualFold(strings.TrimSpace(n.Name), strings.TrimSpace(name)) {
-				return true
+				stands = true
 			}
 		}
-	}
-	return false
+	})
+	return stands
 }

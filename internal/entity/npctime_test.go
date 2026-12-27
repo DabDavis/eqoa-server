@@ -163,7 +163,9 @@ func TestNPCTimeReload(t *testing.T) {
 	// a row's NPC remade (the panel) is found again within the rescan
 	w.SetNPCTimes(map[string]bool{"skeletal watchman": false}, now)
 	fresh := &NPC{ServerID: watch.ServerID, Name: watch.Name, HP: 100, MaxHP: 100, X: watch.SpawnX, SpawnX: watch.SpawnX}
-	w.NPCs[watch.ServerID] = fresh
+	w.mu.Lock()
+	w.putNPCLocked(fresh)
+	w.mu.Unlock()
 	tickTimes(w, now.Add(npcTimeRescan))
 	if !fresh.hiddenAt(now) {
 		t.Fatal("a remade watchman stood by day")

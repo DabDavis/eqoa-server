@@ -616,14 +616,14 @@ func (w *World) TourStandLine(npc *NPC, now time.Time) (string, bool) {
 // GM's spawn). Must be called with the lock held.
 func (w *World) tourNPCLocked(d *tourDef, name string) *NPC {
 	var best *NPC
-	for _, npc := range w.NPCs {
+	w.eachNamedLocked(name, false, func(npc *NPC) { // npcfind.go
 		if npc.Temporary || npc.Dead || npc.World != d.World || !strings.EqualFold(npc.Name, name) {
-			continue
+			return
 		}
 		if best == nil || npc.ServerID < best.ServerID {
 			best = npc
 		}
-	}
+	})
 	return best
 }
 

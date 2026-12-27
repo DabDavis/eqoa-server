@@ -24,7 +24,12 @@ import (
 //     a fight is yet to begin; one whose clock runs waits on the regen
 //     wheel instead (npcregen.go);
 //   - guard: every NPC whose name has a social rule that comes to help, the
-//     only NPCs townGuardLocked can find a town's guard (guardWatchSystem).
+//     only NPCs townGuardLocked can find a town's guard (guardWatchSystem);
+//   - hate: every NPC with an enemy or anyone on its threat list (hateQuiet is
+//     the opposite), pets among them. No system works through it: whoever is
+//     taken off every list (a player's death, a pet gone, a hate dropped) is
+//     looked for in it, and whether creatures fight a player (eachHaterLocked,
+//     readHatersLocked).
 //
 // An NPC joins a set where its state changes (wakeNPCLocked beside each such
 // change; putNPCLocked for one put in the world) and leaves it when a visit
@@ -42,8 +47,8 @@ import (
 // log each one and put it in its set (the scan costs what the full scans
 // did), and any other value panics.
 type npcSets struct {
-	listedBosses             map[string]bool // raidbosslist, keyed like npcclass
-	ai, corpse, regen, guard npcSet
+	listedBosses                   map[string]bool // raidbosslist, keyed like npcclass
+	ai, corpse, regen, guard, hate npcSet
 	// regenWheel: the creatures out of a fight whose healing clock runs,
 	// out of the regen set until each is due (npcregen.go)
 	regenWheel npcRegenWheel
@@ -94,13 +99,14 @@ func (s *npcSet) tidy() {
 }
 
 // wakeNPCLocked puts npc in the sets a change of its state may give work:
-// the fights' and the regeneration's (a visit with nothing to do lets it go
-// again), and the corpses' when it is dead. Call it where an NPC's enemy,
-// fight, death, owner or hit points change. Must be called with the lock
-// held.
+// the fights', the regeneration's and the hate's (a visit with nothing to do
+// lets it go again), and the corpses' when it is dead. Call it where an NPC's
+// enemy, threat list, fight, death, owner or hit points change. Must be called
+// with the lock held.
 func (w *World) wakeNPCLocked(npc *NPC) {
 	w.sets.ai.add(npc)
 	w.sets.regen.add(npc)
+	w.sets.hate.add(npc)
 	if npc.Dead {
 		w.sets.corpse.add(npc)
 	}
@@ -155,6 +161,7 @@ func (w *World) dropNPCLocked(npc *NPC) {
 	delete(w.sets.corpse.m, id)
 	delete(w.sets.regen.m, id)
 	delete(w.sets.guard.m, id)
+	delete(w.sets.hate.m, id)
 	if npc.Temporary {
 		// a trigger's walk (gmtriggers.go): the id may be another copy's next
 		delete(w.paths.byNPC, id)
@@ -222,6 +229,64 @@ func regenQuiet(npc *NPC) bool {
 // corpseQuiet reports an NPC corpseSystem has nothing to do for: a living one.
 func corpseQuiet(npc *NPC) bool { return !npc.Dead }
 
+// hateQuiet reports an NPC with no enemy and no one on its threat list.
+func hateQuiet(npc *NPC) bool { return npc.CurrentEnemy == 0 && len(npc.Threats) == 0 }
+
+// hateSweepEvery is how often the hate set lets go the NPCs that hate no one
+// any more, in ticks (hateSweepSystem): a reader cannot (readHatersLocked).
+const hateSweepEvery = 10
+
+// hateSweepSystem keeps the hate set to the NPCs that belong in it, once a
+// second. Must be called with the lock held.
+func (w *World) hateSweepSystem() {
+	if w.TickCount%hateSweepEvery == 0 {
+		w.eachHaterLocked(func(*NPC) {})
+	}
+}
+
+// eachHaterLocked calls look with every NPC that has an enemy or anyone on its
+// threat list, dead or alive, and lets the rest go from the hate set. look may
+// change what they hate. Must be called with the lock held to write.
+func (w *World) eachHaterLocked(look func(*NPC)) {
+	w.syncNPCSetsLocked()
+	if npcSetsCheck {
+		w.checkNPCSetLocked("hate", &w.sets.hate, hateQuiet)
+	}
+	for id, npc := range w.sets.hate.m {
+		if npc = w.setMember(w.sets.hate.m, id, npc); npc == nil {
+			continue
+		}
+		if hateQuiet(npc) {
+			delete(w.sets.hate.m, id) // no one's until its next fight
+			continue
+		}
+		look(npc)
+	}
+	w.sets.hate.tidy()
+}
+
+// readHatersLocked is eachHaterLocked for a reader's lock: the set is left as
+// it is, and the whole map asked where it was changed by hand (a test's). Must
+// be called with the lock held.
+func (w *World) readHatersLocked(look func(*NPC)) {
+	if len(w.NPCs) != w.sets.n {
+		for _, npc := range w.NPCs {
+			if !hateQuiet(npc) {
+				look(npc)
+			}
+		}
+		return
+	}
+	if npcSetsCheck && !npcSetsCheckLog { // to mend the set takes a writer's lock
+		w.checkNPCSetLocked("hate", &w.sets.hate, hateQuiet)
+	}
+	for id := range w.sets.hate.m {
+		if npc := w.NPCs[id]; npc != nil && !hateQuiet(npc) {
+			look(npc)
+		}
+	}
+}
+
 // syncNPCSetsLocked fills every set again from the map when the map's size
 // changed other than through putNPCLocked and dropNPCLocked (the type's
 // doc). Must be called with the lock held.
@@ -242,6 +307,9 @@ func (w *World) syncNPCSetsLocked() {
 		}
 		if npc.Dead {
 			w.sets.corpse.add(npc)
+		}
+		if !hateQuiet(npc) {
+			w.sets.hate.add(npc)
 		}
 	}
 	w.refillGuardsLocked()

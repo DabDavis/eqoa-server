@@ -523,6 +523,7 @@ func (w *World) restoreInstOwnLocked(t *NPC, kn *KeptInstNPC, inst uint32, nr *N
 	if enemy != nil && !c.Dead {
 		w.addThreatLocked(c, enemy.ServerID, 1)
 		c.CurrentEnemy = enemy.ServerID
+		w.wakeNPCLocked(c) // npcsets.go
 		if o.Casts {
 			c.castsAt = enemy.ServerID
 		}

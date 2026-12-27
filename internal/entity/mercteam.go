@@ -48,18 +48,15 @@ func (w *World) mercsFoughtLocked(p *Player) bool {
 	if len(mine) == 0 {
 		return false
 	}
-	for _, npc := range w.NPCs {
-		if npc.Dead || npc.Dummy != NotDummy {
-			continue
+	fought := false
+	w.readHatersLocked(func(npc *NPC) {
+		if fought || npc.Dead || npc.Dummy != NotDummy {
+			return
 		}
-		if mine[npc.CurrentEnemy] {
-			return true
+		fought = mine[npc.CurrentEnemy]
+		for id := range npc.Threats {
+			fought = fought || mine[id]
 		}
-		for id := range mine {
-			if _, hates := npc.Threats[id]; hates {
-				return true
-			}
-		}
-	}
-	return false
+	})
+	return fought
 }

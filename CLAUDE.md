@@ -156,6 +156,15 @@ NPC's enemy, dummy's player, death, owner or hit points calls `wakeNPCLocked`** 
 that sets a fight or death by hand after the first tick calls `wakeNPCLocked` too (`EQOA_CHECK_NPC_SETS=log` lists
 every such place in one run).
 
+**Looking an NPC up** (`entity/npcfind.go`; 2026-12-27): a walk of `w.NPCs` is 4 to 10 ms of the lock, so nothing
+that runs in a turn or at a player's request should walk it. The rows are filed by name, by spawn place and by body,
+and every `Temporary` NPC (pets, mercenaries, instance and quest creatures) is among the copies: ask `eachNamedLocked`,
+`eachNamedLikeLocked`, `eachRowWearingLocked`, `eachCopyLocked`, `ownedLocked`, and `readHatersLocked` or
+`eachHaterLocked` for who is in a fight (`npcsets.go`, the hate set). **Any write of `Threats` or `CurrentEnemy` calls
+`wakeNPCLocked`; a row's name, spawn or body changed in place calls `fileNPCLocked`** (or `npcChangedLocked`): the
+package's tests check the whole filing at each question. A charmed creature is a row with an `Owner`, not a copy.
+`npcsearch_real_test.go` holds each search to the walk it replaced on a real world (`EQOA_REAL_DB`).
+
 **Tick caches** (2026-11-26): `entityChannelSyncSystem` makes each entity's own part of its channel once a pass and
 lays each viewer's part over it (`entity/chancache.go`: a new viewer-dependent write goes in
 `serializeEntityChannelCached` too, in `serializeEntityDiscIn`'s order); buff lines are read once a text and a

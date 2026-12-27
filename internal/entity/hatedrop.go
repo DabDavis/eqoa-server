@@ -42,13 +42,13 @@ func (w *World) landHateDropLocked(cs *castState, caster *Player, t *Player) {
 		return
 	}
 	n := 0
-	for _, npc := range w.NPCs {
+	w.eachHaterLocked(func(npc *NPC) {
 		if npc.Dead || npc.World != t.World || npc.Threats[t.ServerID] <= 0 {
-			continue
+			return
 		}
 		w.addThreatLocked(npc, t.ServerID, amount)
 		n++
-	}
+	})
 	log.Printf("Cast: %s's %q on %s takes %d hate off %d creatures fighting him (petition 3258)",
 		caster.Name, cs.spell.Name, t.Name, -amount, n)
 }

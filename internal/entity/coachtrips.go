@@ -32,16 +32,16 @@ func (w *World) CoachTrips() []CoachTrip {
 	}
 	var men []man
 	w.mu.RLock()
-	for _, n := range w.NPCs {
+	w.eachNamedLikeLocked(coachmanKey, false, func(n *NPC) { // npcfind.go
 		if !IsCoachman(n.Name) || n.Temporary || n.Owner != 0 {
-			continue
+			return
 		}
 		town, named := coachLabel(n)
 		men = append(men, man{
 			spot: NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: n.Name},
 			name: n.Name, town: town, named: named, stop: w.coachDestLocked(n),
 		})
-	}
+	})
 	w.mu.RUnlock()
 	var out []CoachTrip
 	for i, m := range men {

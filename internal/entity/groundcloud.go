@@ -241,8 +241,8 @@ func (w *World) cloudTickLocked(g *groundCloud, now time.Time) {
 			}
 		}
 	}
-	for _, pet := range w.NPCs {
-		if pet.Owner == 0 || pet.Dead || pet.World != g.world || !w.npcsShareLocked(pet, npc) || !g.inCloud(pet.X, pet.Y, pet.Z) {
+	for _, pet := range w.ownedLocked() { // npcfind.go
+		if pet.Dead || pet.World != g.world || !w.npcsShareLocked(pet, npc) || !g.inCloud(pet.X, pet.Y, pet.Z) {
 			continue
 		}
 		hit := a.Damage

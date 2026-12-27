@@ -354,7 +354,12 @@ func TestRoamSplitIsSerial(t *testing.T) {
 					w.npcChangedLocked(npc)
 				})
 			case 52:
-				some(func(npc *NPC) { npc.ModelID = []int64{int64(creatureModel), int64(humanModel), 0}[rnd.Intn(3)] })
+				some(func(npc *NPC) {
+					npc.ModelID = []int64{int64(creatureModel), int64(humanModel), 0}[rnd.Intn(3)]
+					if w.NPCs[npc.ServerID] == npc {
+						w.fileNPCLocked(npc) // npcfind.go: a row is filed by its body too
+					}
+				})
 			case 55:
 				some(func(npc *NPC) { npc.Dead = !npc.Dead })
 			case 60: // the tables set again, as a GM's edit does

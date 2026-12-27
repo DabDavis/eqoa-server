@@ -164,14 +164,14 @@ func loadPetSheets(db *database.SQLiteDB) (map[int]*petSheet, []string, error) {
 func (w *World) petBodyLocked(s *petSheet, spellName, lineName string, class int) *NPC {
 	if s.Model != 0 {
 		var wearing, sized []*NPC
-		for _, npc := range w.NPCs {
+		w.eachRowWearingLocked(s.Model, func(npc *NPC) { // npcfind.go
 			if !npc.Temporary && npc.Owner == 0 && uint32(npc.ModelID) == s.Model {
 				wearing = append(wearing, npc)
 				if npc.Size >= petSizeLeast && npc.Size <= petSizeMost {
 					sized = append(sized, npc)
 				}
 			}
-		}
+		})
 		rescale := len(sized) == 0
 		if !rescale {
 			wearing = sized

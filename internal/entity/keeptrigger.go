@@ -132,6 +132,7 @@ func (w *World) RestoreEventNPCs(kept []KeptEventNPC) (ids map[EntityID]EntityID
 		if enemy != nil {
 			w.addThreatLocked(c, enemy.ServerID, 1)
 			c.CurrentEnemy = enemy.ServerID
+			w.wakeNPCLocked(c) // npcsets.go
 			if k.Casts {
 				c.castsAt = enemy.ServerID
 			}

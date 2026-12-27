@@ -20,14 +20,15 @@ import (
 // in; linkCompanionsLocked, the first time the creatures' pairs are wanted
 // after any NPC came or went, 17 ms of that turn).
 //
-// So the NPCs are filed as they come (npcFind): a row's by its name's key and
-// by the cell of its spawn, a copy (Temporary: a quest's or a GM's spawn, an
+// So the NPCs are filed as they come (npcFind): a row's by its name's key, by
+// the cell of its spawn and by the body it wears (a summoned pet is made after
+// one that wears its own, petstats.go), a copy (Temporary: a quest's or a GM's spawn, an
 // instance's creature, a pet, a mercenary) in a list of its own. What is filed
 // says only where to look: the asker still puts its own question, unchanged, to
 // each NPC it finds there.
 //
 // What has to hold is that no NPC is missing from where it is looked for. A
-// row's name and spawn change in place in one way alone, a remake from its row
+// row's name, spawn and body change in place in one way alone, a remake from its row
 // (the GM panel's, a camp's other kind), which goes through npcChangedLocked. A
 // copy's change freely after it is made (a pet is given a name, a mark its
 // place), so copies are filed under neither: a question that takes copies is
@@ -42,11 +43,14 @@ type npcFind struct {
 	// n is len(w.NPCs) as the filing last knew it. Another number says the map
 	// was changed by hand (a test's), and the filing is made again
 	// (syncNPCFindLocked) or, under a reader's lock, left alone for the map
-	n      int
-	rows   map[EntityID]npcFiled // each row's NPC, and what it is filed under
-	names  map[string][]*NPC     // the rows' by npcNameKey
-	cells  map[spawnCell][]*NPC  // the rows' by where they spawn
-	copies map[EntityID]*NPC     // every Temporary NPC
+	n int
+	// rowsGen is raised at every row's NPC filed, filed anew or taken out
+	rowsGen uint64
+	rows    map[EntityID]npcFiled // each row's NPC, and what it is filed under
+	names   map[string][]*NPC     // the rows' by npcNameKey
+	cells   map[spawnCell][]*NPC  // the rows' by where they spawn
+	bodies  map[uint32][]*NPC     // the rows' by ModelID
+	copies  map[EntityID]*NPC     // every Temporary NPC
 	// pets are the rows' NPCs called by a pet's name (companionPetRuleLocked),
 	// kept from the first time they are asked for (petRowsLocked) until the
 	// names' rules change
@@ -59,6 +63,12 @@ type npcFiled struct {
 	npc  *NPC
 	name string
 	cell spawnCell
+	body uint32
+}
+
+// filedAs is what a row's NPC is filed under as it is now.
+func filedAs(npc *NPC) npcFiled {
+	return npcFiled{npc, npcNameKey(npc.Name), spawnCellAt(npc.SpawnX, npc.SpawnZ), uint32(npc.ModelID)}
 }
 
 // npcFindCheck has the filing checked against the map at each question (this
@@ -126,17 +136,20 @@ func (w *World) fileNPCLocked(npc *NPC) {
 		f.copies[id] = npc
 		return
 	}
-	at := npcFiled{npc, npcNameKey(npc.Name), spawnCellAt(npc.SpawnX, npc.SpawnZ)}
+	at := filedAs(npc)
 	if f.rows[id] != at {
 		w.unfileNPCLocked(id)
+		f.rowsGen++
 		if f.rows == nil {
 			f.rows = make(map[EntityID]npcFiled)
 			f.names = make(map[string][]*NPC)
 			f.cells = make(map[spawnCell][]*NPC)
+			f.bodies = make(map[uint32][]*NPC)
 		}
 		f.rows[id] = at
 		f.names[at.name] = append(f.names[at.name], npc)
 		f.cells[at.cell] = append(f.cells[at.cell], npc)
+		f.bodies[at.body] = append(f.bodies[at.body], npc)
 	}
 	if f.petsKnown {
 		w.filePetLocked(npc)
@@ -162,10 +175,12 @@ func (w *World) unfileNPCLocked(id EntityID) {
 	if !ok {
 		return
 	}
+	f.rowsGen++
 	delete(f.rows, id)
 	delete(f.pets, id)
 	unfileFrom(f.names, at.name, at.npc)
 	unfileFrom(f.cells, at.cell, at.npc)
+	unfileFrom(f.bodies, at.body, at.npc)
 }
 
 // unfileFrom takes npc out of the list under key, and the list with its last.
@@ -191,7 +206,7 @@ func unfileFrom[K comparable](lists map[K][]*NPC, key K, npc *NPC) {
 // dropNPCLocked). Must be called with the lock held.
 func (w *World) syncNPCFindLocked() {
 	if w.find.n != len(w.NPCs) {
-		w.find = npcFind{n: len(w.NPCs)}
+		w.find = npcFind{n: len(w.NPCs), rowsGen: w.find.rowsGen + 1}
 		for _, npc := range w.NPCs {
 			w.fileNPCLocked(npc)
 		}
@@ -223,6 +238,108 @@ func (w *World) eachNamedLocked(name string, copies bool, look func(*NPC)) {
 		for _, npc := range f.copies {
 			look(npc)
 		}
+	}
+}
+
+// eachNamedLikeLocked is eachNamedLocked for every name whose key (npcNameKey)
+// like holds for, each asked once, a few thousand: look still compares the
+// name itself. Must be called with the lock held (a reader's will do).
+func (w *World) eachNamedLikeLocked(like func(key string) bool, copies bool, look func(*NPC)) {
+	f := &w.find
+	if f.n != len(w.NPCs) {
+		for _, npc := range w.NPCs {
+			look(npc)
+		}
+		return
+	}
+	if npcFindCheck {
+		w.checkNPCFindLocked()
+	}
+	for key, npcs := range f.names {
+		if like(key) {
+			for _, npc := range npcs {
+				look(npc)
+			}
+		}
+	}
+	if copies {
+		for _, npc := range f.copies {
+			look(npc)
+		}
+	}
+}
+
+// eachCopyLocked calls look with every Temporary NPC. The whole map's where the
+// filing does not know it (npcFind.n). Must be called with the lock held (a
+// reader's will do).
+func (w *World) eachCopyLocked(look func(*NPC)) {
+	f := &w.find
+	if f.n != len(w.NPCs) {
+		for _, npc := range w.NPCs {
+			if npc.Temporary {
+				look(npc)
+			}
+		}
+		return
+	}
+	if npcFindCheck {
+		w.checkNPCFindLocked()
+	}
+	for _, npc := range f.copies {
+		look(npc)
+	}
+}
+
+// ownedLocked is every NPC someone owns: those of the copies (a pet, a
+// mercenary, a familiar) and the charmed creatures, who are rows' own and a
+// player's or a mercenary's pet (charm.go, mercharm.go). Must be called with
+// the lock held (a reader's will do).
+func (w *World) ownedLocked() []*NPC {
+	var out []*NPC
+	w.eachCopyLocked(func(npc *NPC) {
+		if npc.Owner != 0 {
+			out = append(out, npc)
+		}
+	})
+	charmed := func(ps *petState) {
+		if ps == nil || ps.npc == nil {
+			return
+		}
+		if npc := ps.npc; !npc.Temporary && npc.Owner != 0 && w.NPCs[npc.ServerID] == npc {
+			out = append(out, npc)
+		}
+	}
+	for _, ps := range w.pets {
+		charmed(ps)
+	}
+	for _, ps := range w.sidePets {
+		charmed(ps)
+	}
+	for _, team := range w.mercs {
+		for _, ms := range team {
+			charmed(ms.pet)
+		}
+	}
+	if npcFindCheck {
+		n := 0
+		for _, npc := range w.NPCs {
+			if npc.Owner != 0 {
+				n++
+			}
+		}
+		if n != len(out) {
+			panic(fmt.Sprintf("npcfind: %d NPCs have an owner and %d are found by it%s", n, len(out), testCaller()))
+		}
+	}
+	return out
+}
+
+// eachRowWearingLocked calls look with every row's NPC whose body is model.
+// Must be called with the lock held to write.
+func (w *World) eachRowWearingLocked(model uint32, look func(*NPC)) {
+	w.syncNPCFindLocked()
+	for _, npc := range w.find.bodies[model] {
+		look(npc)
 	}
 }
 
@@ -261,7 +378,7 @@ func (w *World) petRowsLocked() map[EntityID]*NPC {
 func (w *World) checkNPCFindLocked() {
 	f := &w.find
 	fail := func(npc *NPC, what string) {
-		panic(fmt.Sprintf("npcfind: %q (id %d, copy %v, spawn %.1f %.1f) %s (a row's name or spawn changed in place without "+
+		panic(fmt.Sprintf("npcfind: %q (id %d, copy %v, spawn %.1f %.1f) %s (a row's name, spawn or body changed in place without "+
 			"npcChangedLocked, or the map without putNPCLocked and dropNPCLocked; a test that changes one by hand calls them too)%s",
 			npc.Name, npc.ServerID, npc.Temporary, npc.SpawnX, npc.SpawnZ, what, testCaller()))
 	}
@@ -285,8 +402,8 @@ func (w *World) checkNPCFindLocked() {
 		if npc.GMSpawn || npc.petOf != 0 {
 			fail(npc, "is a GM's spawn or a creature's pet, and no copy")
 		}
-		at := npcFiled{npc, npcNameKey(npc.Name), spawnCellAt(npc.SpawnX, npc.SpawnZ)}
-		if rows++; f.rows[id] != at || !filedIn(f.names[at.name], npc) || !filedIn(f.cells[at.cell], npc) {
+		at := filedAs(npc)
+		if rows++; f.rows[id] != at || !filedIn(f.names[at.name], npc) || !filedIn(f.cells[at.cell], npc) || !filedIn(f.bodies[at.body], npc) {
 			fail(npc, fmt.Sprintf("is filed as %+v", f.rows[id]))
 		}
 		if f.petsKnown {

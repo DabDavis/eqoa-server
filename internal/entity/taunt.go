@@ -152,6 +152,7 @@ func (w *World) tauntHateLocked(npc *NPC, by EntityID, hate, pct, level int) {
 		}
 		if was := npc.Threats[by]; was < top {
 			npc.Threats[by] = was + pctOf(top-was, pct)
+			w.wakeNPCLocked(npc) // npcsets.go: updateAggro leaves some alone (a protected creature)
 		}
 		if level > 0 {
 			hate = int(playerTauntFloor(hate, level, top)) // pettaunttank.go

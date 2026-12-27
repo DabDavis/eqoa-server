@@ -128,9 +128,25 @@ func (w *World) scanNPCTimesLocked(now time.Time) {
 	old := w.times.npcs
 	found := make(map[EntityID]bool)
 	if len(w.times.rules) > 0 {
-		for id, npc := range w.NPCs {
+		// asked of each name the NPCs are filed under, a few thousand, and of
+		// the rows' own NPCs (npcfind.go); asking all 61,000 NPCs was 20 ms of
+		// one turn a minute
+		w.syncNPCFindLocked()
+		look := func(npc *NPC) {
 			if day, ok := w.npcTimeOfLocked(npc); ok {
-				found[id] = day
+				found[npc.ServerID] = day
+			}
+		}
+		for name, npcs := range w.find.names {
+			if _, ok := w.times.rules[database.NPCClassKey(name)]; ok {
+				for _, npc := range npcs {
+					look(npc)
+				}
+			}
+		}
+		for key := range w.times.rules {
+			if id, ok := ParseRowKey(key); ok && w.NPCs[id] != nil {
+				look(w.NPCs[id])
 			}
 		}
 	}

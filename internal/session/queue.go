@@ -155,17 +155,25 @@ func (q *MessageQueue) CheckQueue() bool {
 }
 
 // GetPending returns and clears pending messages.
-func (q *MessageQueue) GetPending() []*protocol.Message {
+func (q *MessageQueue) GetPending() []*protocol.Message { return q.TakePending(nil) }
+
+// TakePending is GetPending into the caller's slice (what it holds is written
+// over): a packet a tick a player takes what is queued, and the queue keeps its
+// own slice for the next.
+func (q *MessageQueue) TakePending(into []*protocol.Message) []*protocol.Message {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	if len(q.pending) == 0 {
-		return nil
+		return into[:0]
 	}
 
-	msgs := q.pending
-	q.pending = make([]*protocol.Message, 0, 16)
-	return msgs
+	into = append(into[:0], q.pending...)
+	clear(q.pending)
+	if q.pending = q.pending[:0]; cap(q.pending) > 1024 {
+		q.pending = nil // a world entry's burst does not stay
+	}
+	return into
 }
 
 // PeekPending returns pending messages without removing them.

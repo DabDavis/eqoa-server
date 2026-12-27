@@ -224,7 +224,29 @@ func mergeReliablesInSequenceOrder(pending, retrans []*protocol.Message) []*prot
 // PreparePacket builds an outgoing packet for a session. The session is not
 // promoted while it does (session.LockSend): what it drains from the queue
 // and the header it writes over it are one connection's.
+//
+// The packet is the caller's own; what sends it at once is sendNext, which
+// builds it in a kept buffer.
 func (r *RDPHandler) PreparePacket(sess *session.Session) []byte {
+	return r.preparePacket(sess, NewPacketBuilder())
+}
+
+// sendNext sends the packet PreparePacket would build, if there is one, and
+// reports how many bytes went.
+func (r *RDPHandler) sendNext(sess *session.Session) (int, error) {
+	builder := builders.Get().(*PacketBuilder)
+	defer builders.Put(builder) // the write is over when SendPacket returns: nothing keeps the bytes
+	builder.Reset()
+	data := r.preparePacket(sess, builder)
+	if data == nil {
+		return 0, nil
+	}
+	return len(data), r.SendPacket(sess, data)
+}
+
+// preparePacket is PreparePacket in builder, an empty one: the packet is its
+// buffer's.
+func (r *RDPHandler) preparePacket(sess *session.Session, builder *PacketBuilder) []byte {
 	sess.LockSend()
 	defer sess.UnlockSend()
 	queue := sess.Queue()
@@ -267,7 +289,9 @@ func (r *RDPHandler) PreparePacket(sess *session.Session) []byte {
 	}
 
 	// Drain messages atomically to avoid races between queue peek and get.
-	pending := queue.GetPending()
+	pending := queue.TakePending(builder.queued)
+	builder.queued = pending
+	defer clear(builder.queued) // a kept builder holds on to no message
 	if testAfterDrain != nil {
 		testAfterDrain(sess)
 	}
@@ -286,7 +310,6 @@ func (r *RDPHandler) PreparePacket(sess *session.Session) []byte {
 	}
 
 	// Build the packet
-	builder := NewPacketBuilder()
 	conn := sess.Connection()
 
 	// Write endpoints
@@ -688,12 +711,12 @@ func (r *RDPHandler) SendWaiting(sess *session.Session) int {
 				break
 			}
 		}
-		data := r.PreparePacket(sess)
-		if data == nil {
+		n, err := r.sendNext(sess)
+		if err != nil {
+			log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
 			break
 		}
-		if err := r.SendPacket(sess, data); err != nil {
-			log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
+		if n == 0 {
 			break
 		}
 		sent++
@@ -703,10 +726,8 @@ func (r *RDPHandler) SendWaiting(sess *session.Session) int {
 
 // sendPrepared sends the packet PreparePacket builds, if there is one.
 func (r *RDPHandler) sendPrepared(sess *session.Session) {
-	if data := r.PreparePacket(sess); data != nil {
-		if err := r.SendPacket(sess, data); err != nil {
-			log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
-		}
+	if _, err := r.sendNext(sess); err != nil {
+		log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
 	}
 }
 
@@ -732,17 +753,24 @@ type entityRound struct {
 // With round-robin, channels beyond this limit are served in subsequent ticks.
 const MaxStateUpdatesPerTick = 10
 
+// stateRoom is the room a state message's value is made in: any channel's but
+// the effects' at eight or more (4 bytes and 132 each), which allocates.
+const stateRoom = 1024
+
 // GenerateStateUpdates generates state channel updates using XOR delta encoding.
 // Uses round-robin starting offset to ensure all channels get fair access to the packet.
 // It returns the tick's round robin over the entity channels as it left it.
 func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 	conn := sess.Connection()
 
+	// each message's bytes, before SetData copies them into it
+	var room [stateRoom]byte
+
 	// Player channel 0
 	playerState := conn.GetServerObject(0)
 	count := 0
 	playerSent := false
-	if data, seq, xorByte := playerState.GenerateXORDelta(); data != nil {
+	if data, seq, xorByte := playerState.AppendXORDelta(room[:0]); data != nil {
 		msg := protocol.GetMessage()
 		msg.Type = protocol.MessageType(0)
 		msg.Sequence = seq
@@ -774,7 +802,7 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 
 	// Generate stat update (channel 0x42) using XOR delta encoding
 	statUpdate := conn.GetClientStatUpdate()
-	if data, seq, xorByte := statUpdate.GenerateXORDelta(); data != nil {
+	if data, seq, xorByte := statUpdate.AppendXORDelta(room[:0]); data != nil {
 		msg := protocol.GetMessage()
 		msg.Type = protocol.MessageTypeStatUpdate
 		msg.Sequence = seq
@@ -789,7 +817,7 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 
 	// Generate buff update (channel 0x43) using XOR delta encoding
 	buffUpdate := conn.GetClientBuffUpdate()
-	if data, seq, xorByte := buffUpdate.GenerateXORDelta(); data != nil {
+	if data, seq, xorByte := buffUpdate.AppendXORDelta(room[:0]); data != nil {
 		msg := protocol.GetMessage()
 		msg.Type = protocol.MessageTypeBuffUpdate
 		msg.Sequence = seq
@@ -800,7 +828,7 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 
 	// Generate group update (channel 0x40) using XOR delta encoding
 	groupUpdate := conn.GetServerGroupUpdate()
-	if data, seq, xorByte := groupUpdate.GenerateXORDelta(); data != nil {
+	if data, seq, xorByte := groupUpdate.AppendXORDelta(room[:0]); data != nil {
 		msg := protocol.GetMessage()
 		msg.Type = protocol.MessageTypeGroupUpdate
 		msg.Sequence = seq
@@ -822,6 +850,7 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 // channels it queued.
 func (r *RDPHandler) queueEntityUpdates(sess *session.Session, round *entityRound) (queued, active int, sent []int) {
 	conn := sess.Connection()
+	var room [stateRoom]byte // each message's bytes, before SetData copies them into it
 	for ; round.visited < round.n && queued < MaxStateUpdatesPerTick; round.visited++ {
 		slot := 1 + (round.start+round.visited)%round.n
 		state := conn.GetServerObject(slot)
@@ -831,7 +860,7 @@ func (r *RDPHandler) queueEntityUpdates(sess *session.Session, round *entityRoun
 		if state.IsActive() {
 			active++
 		}
-		if data, seq, xorByte := state.GenerateXORDelta(); data != nil {
+		if data, seq, xorByte := state.AppendXORDelta(room[:0]); data != nil {
 			ch := session.EntityChannel(slot)
 			msg := protocol.GetMessage()
 			msg.Type = protocol.MessageType(ch)
@@ -843,9 +872,9 @@ func (r *RDPHandler) queueEntityUpdates(sess *session.Session, round *entityRoun
 			if debuglog.Packets() {
 				sent = append(sent, int(ch)) // for the SUMMARY line alone
 				// Log first 16 bytes of delta for rendered-vs-not comparison
-				hexLen := min(16, len(data))
+				first := append([]byte(nil), data[:min(16, len(data))]...) // its own, so room stays on the stack
 				log.Printf("CHANNEL_DELTA: ch=%d seq=%d xorByte=%d dataLen=%d first16=%x",
-					ch, seq, xorByte, len(data), data[:hexLen])
+					ch, seq, xorByte, len(data), first)
 			}
 		}
 	}

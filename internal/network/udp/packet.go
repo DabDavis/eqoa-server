@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/eqoa/server/internal/debuglog"
 	"log"
+	"sync"
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/protocol"
@@ -145,7 +146,15 @@ func ParsePacket(data []byte) (*Packet, error) {
 type PacketBuilder struct {
 	writer *buffer.Writer
 	buf    []byte
+	rle    []byte // the last state message as it went, for the next one's (WriteMessage)
+	// queued is what the packet took off its session's queue (preparePacket)
+	queued []*protocol.Message
 }
+
+// builders are PacketBuilders between packets (sendNext): a packet a tick a
+// player, each its 1,328 bytes, was a fifteenth of all the live server
+// allocated (2026-12-27).
+var builders = sync.Pool{New: func() any { return NewPacketBuilder() }}
 
 // NewPacketBuilder creates a new packet builder.
 func NewPacketBuilder() *PacketBuilder {
@@ -244,7 +253,8 @@ func (b *PacketBuilder) WriteMessage(msg *protocol.Message, seqNum uint16) error
 	// Handle state channel messages (0x00-0xF7) - need to RLE encode first to get correct size
 	if msg.Type.IsStateChannel() && !msg.Type.IsReliable() {
 		// RLE encode the data first
-		rleData := protocol.RunLengthEncode(msg.Data())
+		b.rle = protocol.AppendRunLength(b.rle[:0], msg.Data())
+		rleData := b.rle
 
 		if debuglog.Packets() {
 			log.Printf("WriteMessage: type=0x%02X (state channel) seq=%d xorByte=%d rawSize=%d rleSize=%d",

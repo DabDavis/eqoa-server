@@ -461,11 +461,12 @@ func runLengthDecode(data []byte) []byte {
 // Format: (copyCount|0x80), zeroCount, [copyBytes]... repeated, terminated by 0x00
 // From each position: count leading zeroes, then count bytes to copy (allowing isolated zeros).
 func RunLengthEncode(data []byte) []byte {
-	if len(data) == 0 {
-		return []byte{0x00} // Just terminator
-	}
+	return AppendRunLength(make([]byte, 0, len(data)+10), data)
+}
 
-	result := make([]byte, 0, len(data)+10)
+// AppendRunLength is RunLengthEncode, written after dst.
+func AppendRunLength(dst, data []byte) []byte {
+	result := dst
 	length := len(data)
 	i := 0
 

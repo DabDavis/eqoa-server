@@ -129,7 +129,13 @@ type StateUpdateData struct {
 	// the newest acknowledgement. A message is XORed against the head when the
 	// head is that acknowledged message (ackSeq, acked), and goes out whole
 	// with refnum 0 otherwise.
+	//
+	// A value sent is never written again: baseXOR is the acknowledged one's
+	// own bytes, not a copy. spare are the buffers neither holds any more, for
+	// the next values sent (at most spareValues): a channel that changes every
+	// tick and is acknowledged as fast makes no garbage.
 	sent   []sentValue
+	spare  [][]byte
 	ackSeq uint16
 	acked  bool
 
@@ -583,17 +589,14 @@ func (s *StateUpdateData) UpdateBaseXor(msgCounter uint16) {
 		return // this one or a newer one is acknowledged already
 	}
 	s.ackSeq, s.acked = msgCounter, true
-	for len(s.sent) > 0 && seqBefore(s.sent[0].seq, msgCounter) {
-		s.sent = s.sent[1:]
-	}
+	s.dropSentBefore(msgCounter)
 	if len(s.sent) > 0 && s.sent[0].seq == msgCounter {
-		s.baseXOR = append([]byte(nil), s.sent[0].data...)
+		s.setBase(s.sent[0].data)
 	} else {
 		// sent too long ago to be held: its value is unknown here, so the
 		// channel counts as unsynced and goes out whole until a newer ack
-		s.baseXOR = nil
+		s.setBase(nil)
 	}
-	s.forgetBase()
 
 	// Reset the resend throttle
 	s.resendTicks = 0
@@ -809,6 +812,12 @@ const ResendInterval = 10
 // Returns the XOR'd delta data (to be RLE encoded), the sequence number, and the XOR byte (refnum).
 // XORs the current buffer with base, uses refnum for delta reference.
 func (s *StateUpdateData) GenerateXORDelta() (data []byte, seq uint16, xorByte byte) {
+	return s.AppendXORDelta(nil)
+}
+
+// AppendXORDelta is GenerateXORDelta with its data written over dst (from its
+// start), a caller's own buffer: with the room there, nothing is allocated.
+func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, xorByte byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -844,19 +853,19 @@ func (s *StateUpdateData) GenerateXORDelta() (data []byte, seq uint16, xorByte b
 		// A new number per resend made the client apply the same state again,
 		// and an entity removal applied twice lands on an empty slot.
 		if s.sentOnce {
-			return s.retransmitLocked()
+			return s.retransmitLocked(dst)
 		}
 	}
 
 	// A new message: numbered once, its value kept in sent for the ack
 	seq = s.messageCounter
 	s.messageCounter++
-	s.sent = append(s.sent, sentValue{seq, append([]byte(nil), s.data...)})
+	s.sent = append(s.sent, sentValue{seq, s.copyOfData()})
 	s.lastSentSeq, s.sentOnce = seq, true
 	s.dirty = false
 	s.resendTicks = 0
 
-	data, xorByte = s.encodeLocked(seq)
+	data, xorByte = s.encodeLocked(dst, seq)
 	return data, seq, xorByte
 }
 
@@ -877,9 +886,9 @@ func SetBaseCheck(on bool) { baseCheck = on }
 // in flight. The client drops it if it already holds that sequence, and
 // re-acknowledges it. Must be called with s.mu held, after a first send; data
 // has not changed since (a change dirties the channel: a new message).
-func (s *StateUpdateData) retransmitLocked() (data []byte, seq uint16, xorByte byte) {
+func (s *StateUpdateData) retransmitLocked(dst []byte) (data []byte, seq uint16, xorByte byte) {
 	seq = s.lastSentSeq
-	data, xorByte = s.encodeLocked(seq)
+	data, xorByte = s.encodeLocked(dst, seq)
 	return data, seq, xorByte
 }
 
@@ -890,12 +899,13 @@ func (s *StateUpdateData) retransmitLocked() (data []byte, seq uint16, xorByte b
 // (the rest as it is) with the distance back as its refnum; otherwise whole,
 // refnum 0. So the refnum is never above RefnumOffsetMax and always names a
 // message the client holds: it acked it, and connection.cpp's receive keeps
-// every message from a received one's reference on.
-func (s *StateUpdateData) encodeLocked(seq uint16) ([]byte, byte) {
-	for len(s.sent) > 0 && seqBefore(s.sent[0].seq, seq-RefnumOffsetMax) {
-		s.sent = s.sent[1:]
+// every message from a received one's reference on. Written over dst.
+func (s *StateUpdateData) encodeLocked(dst []byte, seq uint16) ([]byte, byte) {
+	s.dropSentBefore(seq - RefnumOffsetMax)
+	out := append(dst[:0], s.data...)
+	if len(out) == 0 {
+		return nil, 0 // a value of no bytes: nothing goes
 	}
-	out := append([]byte(nil), s.data...)
 	if !s.acked || len(s.sent) == 0 || s.sent[0].seq != s.ackSeq || s.ackSeq == seq {
 		return out, 0
 	}
@@ -904,6 +914,72 @@ func (s *StateUpdateData) encodeLocked(seq uint16) ([]byte, byte) {
 		out[i] ^= ref[i]
 	}
 	return out, byte(seq - s.ackSeq)
+}
+
+// spareValues is how many buffers a channel keeps for its next values.
+const spareValues = 3
+
+// dropSentBefore takes the values sent before message seq off sent. Must be
+// called with s.mu held.
+func (s *StateUpdateData) dropSentBefore(seq uint16) {
+	k := 0
+	for k < len(s.sent) && seqBefore(s.sent[k].seq, seq) {
+		if !sameBuffer(s.sent[k].data, s.baseXOR) {
+			s.release(s.sent[k].data)
+		}
+		k++
+	}
+	if k == 0 {
+		return
+	}
+	n := copy(s.sent, s.sent[k:])
+	clear(s.sent[n:])
+	s.sent = s.sent[:n]
+}
+
+// setBase makes b, a value of sent's or nil, the one the client is known to
+// hold; the last one's buffer is spare, sent having let it go
+// (dropSentBefore: it was acknowledged before this one). Must be called with
+// s.mu held.
+func (s *StateUpdateData) setBase(b []byte) {
+	old := s.baseXOR
+	s.baseXOR = b
+	s.forgetBase()
+	if sameBuffer(old, b) {
+		return
+	}
+	for i := range s.sent {
+		if sameBuffer(old, s.sent[i].data) {
+			return
+		}
+	}
+	s.release(old)
+}
+
+// release keeps b, which nothing holds any more, for a value to come. Must be
+// called with s.mu held.
+func (s *StateUpdateData) release(b []byte) {
+	if cap(b) > 0 && len(s.spare) < spareValues {
+		s.spare = append(s.spare, b)
+	}
+}
+
+// copyOfData is data in a buffer of its own, a spare one if there is one. Must
+// be called with s.mu held.
+func (s *StateUpdateData) copyOfData() []byte {
+	n := len(s.spare)
+	if n == 0 {
+		return append([]byte(nil), s.data...)
+	}
+	b := s.spare[n-1]
+	s.spare[n-1] = nil
+	s.spare = s.spare[:n-1]
+	return append(b[:0], s.data...)
+}
+
+// sameBuffer is whether a and b are the same bytes in memory (false for none).
+func sameBuffer(a, b []byte) bool {
+	return cap(a) > 0 && cap(b) > 0 && &a[:1][0] == &b[:1][0]
 }
 
 // GenerateUpdate generates an update message if dirty (legacy method).

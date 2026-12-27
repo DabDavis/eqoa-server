@@ -555,14 +555,10 @@ func noteLobbyAfterPromotion(sess *session.Session, packet *Packet) {
 func (l *Listener) flushSession(sess *session.Session) {
 	rdp := NewRDPHandler(l)
 
-	if data := rdp.PreparePacket(sess); data != nil {
-		if err := l.SendToSession(data, sess); err != nil {
-			log.Printf("Failed to flush session %s: %v", sess.RemoteAddr(), err)
-		} else {
-			if debuglog.Packets() {
-				log.Printf("Flushed %d bytes to %s", len(data), sess.RemoteAddr())
-			}
-		}
+	if n, err := rdp.sendNext(sess); err != nil {
+		log.Printf("Failed to flush session %s: %v", sess.RemoteAddr(), err)
+	} else if n > 0 && debuglog.Packets() {
+		log.Printf("Flushed %d bytes to %s", n, sess.RemoteAddr())
 	}
 }
 
@@ -660,10 +656,8 @@ func (l *Listener) tickAllSessions() {
 				toRemove = append(toRemove, sess)
 				return true
 			}
-			if data := rdp.PreparePacket(sess); data != nil {
-				if err := rdp.SendPacket(sess, data); err != nil {
-					log.Printf("Failed to send disconnect to replaced session %s: %v", sess.RemoteAddr(), err)
-				}
+			if _, err := rdp.sendNext(sess); err != nil {
+				log.Printf("Failed to send disconnect to replaced session %s: %v", sess.RemoteAddr(), err)
 			}
 			return true
 		}
@@ -699,10 +693,8 @@ func (l *Listener) tickAllSessions() {
 				toRemove = append(toRemove, sess)
 				return true
 			}
-			if data := rdp.PreparePacket(sess); data != nil {
-				if err := rdp.SendPacket(sess, data); err != nil {
-					log.Printf("Failed to send initial packet to %s: %v", sess.RemoteAddr(), err)
-				}
+			if _, err := rdp.sendNext(sess); err != nil {
+				log.Printf("Failed to send initial packet to %s: %v", sess.RemoteAddr(), err)
 			}
 		} else if sess.ServerWorldsTaken() {
 			// At character select, a client of ours that took the server's

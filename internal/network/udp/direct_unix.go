@@ -10,6 +10,7 @@ package udp
 import (
 	"net"
 	"net/netip"
+	"sync"
 	"syscall"
 )
 
@@ -45,16 +46,46 @@ func (d *direct) write(b []byte, to netip.AddrPort) bool {
 	if d == nil {
 		return false
 	}
-	var sa syscall.Sockaddr
+	s := directSends.Get().(*directSend)
+	defer s.done()
 	switch a := to.Addr(); {
 	case d.ipv6 && a.IsValid() && a.Zone() == "":
-		sa = &syscall.SockaddrInet6{Port: int(to.Port()), Addr: a.As16()}
+		s.v6 = syscall.SockaddrInet6{Port: int(to.Port()), Addr: a.As16()}
+		s.to = &s.v6
 	case !d.ipv6 && (a.Is4() || a.Is4In6()):
-		sa = &syscall.SockaddrInet4{Port: int(to.Port()), Addr: a.Unmap().As4()}
+		s.v4 = syscall.SockaddrInet4{Port: int(to.Port()), Addr: a.Unmap().As4()}
+		s.to = &s.v4
 	default:
 		return false
 	}
-	var serr error
-	err := d.rc.Control(func(fd uintptr) { serr = syscall.Sendto(int(fd), b, syscall.MSG_DONTWAIT, sa) })
-	return err == nil && serr == nil
+	s.b = b
+	err := d.rc.Control(s.send)
+	return err == nil && s.err == nil
+}
+
+// directSend is one send's address and answer, kept for the next: every packet
+// made its own (2026-12-27: 23 GB in three hours).
+type directSend struct {
+	b    []byte
+	v4   syscall.SockaddrInet4
+	v6   syscall.SockaddrInet6
+	to   syscall.Sockaddr // one of the two
+	err  error
+	send func(fd uintptr) // sendTo, bound once
+}
+
+var directSends = sync.Pool{New: func() any {
+	s := &directSend{}
+	s.send = s.sendTo
+	return s
+}}
+
+func (s *directSend) sendTo(fd uintptr) {
+	s.err = syscall.Sendto(int(fd), s.b, syscall.MSG_DONTWAIT, s.to)
+}
+
+// done gives s back, holding on to nothing of the send's.
+func (s *directSend) done() {
+	s.b, s.to, s.err = nil, nil, nil
+	directSends.Put(s)
 }

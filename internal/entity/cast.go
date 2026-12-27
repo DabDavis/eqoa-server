@@ -1437,9 +1437,12 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		// "casters that cast from behind a barrier ... still drains mana and
 		// visually casts but no damage, should just say no line of sight, no
 		// cast"); the landing still spares one moved out of sight (sight.go)
-		// (an area round its caster goes off where its caster stands: it
-		// needs no sight of its target, and spares what is out of sight)
-		if spell.Area.Centre != AreaOnCaster && !w.seesCreatureLocked(p, t) { // its body, as big as it is (petition 2202)
+		// (an area round its caster goes off where its caster stands: with
+		// another creature in it, it begins, and spares what is out of sight;
+		// with nothing else to take it is refused as the rest: a warrior's
+		// shout at a creature behind a wall "took his power and put it on
+		// cooldown, but shouldnt work", the owner, 2026-12-27)
+		if !w.seesCreatureLocked(p, t) && !w.shoutTakesOthersLocked(p, spell, t.ServerID) { // its body, as big as it is (petition 2202)
 			log.Printf("LoS: %s's %q at %s refused before it began, out of sight", p.Name, spell.Name, t.Name)
 			return nil, castNotSeen
 		}

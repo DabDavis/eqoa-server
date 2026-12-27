@@ -99,3 +99,70 @@ func TestWhatIsAnAreaTaunt(t *testing.T) {
 		t.Error("a cone is an area taunt")
 	}
 }
+
+// A shout at a creature its caster cannot see is refused as any harmful spell
+// is, its power and its cooldown kept (the owner, 2026-12-27: "taunted out of
+// Line of sight and it took his power and put it on cooldown, but shouldnt
+// work"): with nothing else within the shout, or nothing else in sight. With
+// another creature in it and in sight it goes off for that one, and spares its
+// target. The controls: the same target with no wall between them, and one
+// whose own body stands over a low wall, are taunted.
+func TestAShoutAtACreatureOutOfSightIsRefused(t *testing.T) {
+	noResist(t)
+	const target, other, human = 2001, 2002, uint32(0x70D898C6)
+	SetModelRadii(map[uint32]float32{human: humanRadius})
+	t.Cleanup(func() { SetModelRadii(nil) })
+	low := sightBox{1002, -90000, -90000, 1002.5, 12.5, 90000} // over a man's head (11.7), under a giant's
+	for _, c := range []struct {
+		name        string
+		ground      sightGround
+		otherX      float32 // 0: no other
+		size        float32
+		begins      bool
+		taunts, too bool // its target, the other
+	}{
+		{"behind a wall, alone", sightGround{wallAt(1002)}, 0, 1, false, false, false},
+		{"behind a wall, another behind it too", sightGround{wallAt(1002)}, 1004, 1, false, false, false},
+		{"behind a wall, another outside the shout", sightGround{wallAt(1002)}, 985, 1, false, false, false},
+		{"behind a wall, another beside the warrior", sightGround{wallAt(1002)}, 996, 1, true, false, true},
+		{"in sight, alone", sightGround{}, 0, 1, true, true, false},
+		{"a giant over a low wall", sightGround{low}, 0, 12, true, true, false},
+		{"a man behind a low wall", sightGround{low}, 0, 1, false, false, false},
+	} {
+		r := newAreaRig(t)
+		r.p.Class = 0 // a warrior
+		n := r.creature(target, "Deathfist prophet", 1006, 1000)
+		n.ModelID, n.Size = int64(human), c.size
+		var o *NPC
+		if c.otherX != 0 {
+			o = r.creature(other, "Deathfist slayer", c.otherX, 1000)
+		}
+		r.w.SetGround(c.ground)
+		shout := tauntingShout()
+		shout.CastTime, shout.PowerCost = 0, 90
+		r.drain()
+		power := r.p.Power
+		began := r.w.StartCast(r.sess, shout, r.objectID(target), r.t0)
+		if began != c.begins {
+			t.Errorf("%s: began %v (body %.2f, told %q)", c.name, began, bodyScale(n), redLines(r.sess))
+			continue
+		}
+		if !began {
+			if r.p.Power != power || len(r.p.Lockouts) != 0 || r.p.Casting != nil {
+				t.Errorf("%s: refused, and it cost %d power, %d lockouts, casting %v", c.name, power-r.p.Power, len(r.p.Lockouts), r.p.Casting != nil)
+			}
+			if red := redLines(r.sess); len(red) == 0 || red[len(red)-1] != castNotSeen {
+				t.Errorf("%s: not told: %q", c.name, red)
+			}
+		}
+		r.w.mu.Lock()
+		r.w.castSystem(r.t0.Add(castLand))
+		r.w.mu.Unlock()
+		if got := n.Threats[r.p.ServerID] > 0; got != c.taunts {
+			t.Errorf("%s: its target taunted: %v", c.name, got)
+		}
+		if got := o != nil && o.Threats[r.p.ServerID] > 0; got != c.too {
+			t.Errorf("%s: the other taunted: %v", c.name, got)
+		}
+	}
+}

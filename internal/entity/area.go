@@ -710,7 +710,26 @@ func (w *World) areaOwnSparedLocked(caster *Player, cs *castState, npc *NPC) boo
 	// cover (the owner, 2026-11-13: "they are allowed to hit their target though
 	// they may no longer have line of sight")
 	return a.Centre == AreaOnCaster && cs.spell.Def.Harmful && npc.World == caster.World &&
-		!w.clearLineLocked(caster.World, caster.X, caster.Y, caster.Z, npc.X, npc.Y, npc.Z)
+		!w.seesCreatureLocked(caster, npc) // as it was looked at to begin (cast.go)
+}
+
+// shoutTakesOthersLocked reports a harmful area round its caster (a shout, a
+// whirl) with someone in it as it begins besides its own target, own, a creature
+// its caster cannot see: a cast at that one goes off for the rest. An area that
+// lies elsewhere, and a spell of none, does not. Must be called with the lock
+// held.
+func (w *World) shoutTakesOthersLocked(p *Player, spell *CastSpell, own EntityID) bool {
+	cs := &castState{spell: *spell, targets: []EntityID{own}}
+	a := &cs.spell.Area
+	if isAreaTaunt(spell) {
+		*a = a.asTaunt() // as areaStartLocked lays it
+	}
+	if a.Centre != AreaOnCaster || w.SpatialIndex == nil {
+		return false
+	}
+	r := a.radiusFor(true)
+	return len(w.areaCreaturesLocked(p, cs, p.X, p.Y, p.Z, r, time.Now())) > 0 ||
+		len(w.areaFoesLocked(p, cs, p.X, p.Y, p.Z, r)) > 0
 }
 
 // areaCreaturesLocked is the creatures a harmful area's others may be (the

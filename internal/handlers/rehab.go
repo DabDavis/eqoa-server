@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -564,6 +565,12 @@ func (r *Rehab) optionSpells(o database.StepOption, names []database.SpellName) 
 	return ids, keys
 }
 
+// taughtKey is what an option teaches (optionSpells) as one string: the same for two options of the same
+// spells, whatever else they give.
+func taughtKey(ids map[int]bool, keys map[string]bool) string {
+	return fmt.Sprint(slices.Sorted(maps.Keys(ids)), slices.Sorted(maps.Keys(keys)))
+}
+
 // spellNames is every spell's name, for the scrolls (nil without a spell
 // book).
 func (r *Rehab) spellNames() []database.SpellName {
@@ -757,15 +764,19 @@ func (r *Rehab) planSwap(sess *session.Session, p *entity.Player, pk pathPick, t
 		keyOf[e.Pattern.SpellID] = spellKey(e.Pattern.SpellName)
 		knownKeys[spellKey(e.Pattern.SpellName)] = true
 	}
-	unexplained := 0
+	// (options that teach the same spells beside another weapon, as the paths of level 30, 40 and 49 ask,
+	// are one of them: each was counted, and a path so asked could never be chosen again)
+	unexplained, counted := 0, map[string]bool{}
 	for _, o := range opts {
 		if o.Stay {
 			continue
 		}
 		ids, keys := r.optionSpells(o, names)
-		if len(ids)+len(keys) == 0 {
+		teaches := taughtKey(ids, keys)
+		if len(ids)+len(keys) == 0 || counted[teaches] {
 			continue
 		}
+		counted[teaches] = true
 		all, explained := true, false
 		for id := range ids {
 			all = all && known[id]

@@ -729,6 +729,66 @@ func TestRehabPathChangeTradesItsItems(t *testing.T) {
 	}
 }
 
+// A path that asks each ability with a choice of weapons (four options of two abilities, as the class quests of
+// level 30, 40 and 49 ask) can be chosen again: the book holding the ability its pick gave is no reward too
+// many, though two options teach it. The control is a book that holds both abilities, which keeps them.
+func TestRehabPathOfAnAbilityAndAWeapon(t *testing.T) {
+	four := func(f *rehabFixture) {
+		f.warriorPaths()
+		f.exec(`UPDATE queststeps SET choices = ? WHERE questid = ?`, choice(
+			fmt.Sprintf("Pillar of Force and the Calamitous Falchion=%d:%d", spForce, itFalchion),
+			fmt.Sprintf("Pillar of Force and the Calamitous Poleaxe=%d:%d", spForce, itPoleaxe),
+			fmt.Sprintf("Howl and the Calamitous Falchion=%d:%d", spHowl, itFalchion),
+			fmt.Sprintf("Howl and the Calamitous Poleaxe=%d:%d", spHowl, itPoleaxe)), qL40)
+		f.exec(`UPDATE charquests SET picks = '1:2' WHERE questid = ?`, qL40)
+		f.qe.ReloadQuests()
+		f.qe.ReloadCharacter(f.sid)
+	}
+	for _, c := range []struct {
+		name               string
+		to                 byte
+		picks              string
+		howl, force        bool
+		falchion, poleaxe  int
+		says               string
+		bothBefore, noneGo bool
+	}{
+		{"the other ability, the same weapon", 0, "1:0", false, true, 1, 0, "Howl leaves your book and Pillar of Force enters it.", false, false},
+		{"the other ability, the other weapon", 1, "1:1", false, true, 0, 1,
+			"Howl leaves your book, Pillar of Force enters it, I take back the Calamitous Falchion and I give you the Calamitous Poleaxe.", false, false},
+		{"the same ability, the other weapon", 2, "1:3", true, false, 0, 1,
+			"I take back the Calamitous Falchion and I give you the Calamitous Poleaxe.", false, false},
+		{"both abilities in the book", 0, "1:0", true, true, 1, 0, rehabKnowsAll, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRehabFixture(t)
+			four(f)
+			if c.bothBefore {
+				f.know(spForce)
+			}
+			if c.falchion == 1 { // kept, so it may stay worn
+				f.exec(`UPDATE charinventory SET equiploc = 12 WHERE serverid = ? AND patternid = ?`, f.sid, itFalchion)
+				f.lists()
+			}
+			f.pathsAsked()
+			m := f.pick(2)
+			if _, a := asked(m); len(a) != 3 {
+				t.Fatalf("the other options: %q", m)
+			}
+			m = f.pick(c.to)
+			if !rehabSays(m, c.says) || rehabSays(m, rehabKnowsAll) != c.noneGo {
+				t.Fatalf("the question's words: %q", m)
+			}
+			f.pick(0)
+			if f.knows(spHowl) != c.howl || f.knows(spForce) != c.force || f.held(itFalchion) != c.falchion || f.held(itPoleaxe) != c.poleaxe ||
+				f.picks(qL40) != c.picks || !f.rowsAsTheyWere() {
+				t.Errorf("after: Howl %v Force %v falchion %d poleaxe %d picks %q", f.knows(spHowl), f.knows(spForce), f.held(itFalchion),
+					f.held(itPoleaxe), f.picks(qL40))
+			}
+		})
+	}
+}
+
 // A shared item stays in place. A missing item cannot fund an exchange.
 func TestRehabPathChangeItemsSharedAndLost(t *testing.T) {
 	t.Run("shared", func(t *testing.T) {

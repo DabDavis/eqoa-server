@@ -575,7 +575,7 @@ func (w *World) stateSyncSystem() {
 		return true
 	})
 	// then each session's own channel 0, on the tick's workers (tickpar.go)
-	w.sessionsSplitLocked(func(sess *session.Session) {
+	w.sessionsSplitWorkersLocked(func(k int, sess *session.Session) {
 		if !sess.CharacterInWorld() {
 			return
 		}
@@ -589,10 +589,12 @@ func (w *World) stateSyncSystem() {
 		}
 
 		// in the client's look: the disc's, or the live game's (livelook.go)
-		stateData := ForViewerAuras(sess, SerializePlayerUpdate(objectID, player), player.LookDyes(), w.PieceAurasOf(player))
+		disc, live := w.par.pool.scratch[k].buffers()
+		clear(disc)
+		stateData := forViewerAuras(live, sess, putPlayerUpdate(disc, objectID, player), player.LookDyes(), w.PieceAurasOf(player))
 
 		if conn := sess.Connection(); conn != nil {
-			SetEntityState(conn.GetServerObject(0), stateData)
+			SetEntityState(conn.GetServerObject(0), stateData) // it copies: the buffers are the worker's
 		}
 	})
 	w.noteWispFormsLocked(mortal)

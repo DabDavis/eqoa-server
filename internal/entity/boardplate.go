@@ -196,22 +196,30 @@ func boardTitleDist(n *NPC, distSq float32) entityDist {
 // serializePlateID is the channel under objectID of board's plate, or of its
 // title, as id says (plateBoardLocked's).
 func serializePlateID(id EntityID, objectID uint32, board *NPC) []byte {
-	if isBoardTitleID(id) {
-		return serializeBoardTitle(objectID, board)
-	}
-	return serializePlate(objectID, board)
+	return putPlateID(make([]byte, EntityStateSize), id, objectID, board)
 }
 
-// serializeBoardTitle is the channel of a titled board's title: its name's
+// putPlateID is serializePlateID into buf, EntityStateSize bytes of zeros,
+// and returns it. The plate as an NPC stays on the stack: every sign's plate is
+// written at every tick it is in someone's view (fillChanEntryLocked).
+func putPlateID(buf []byte, id EntityID, objectID uint32, board *NPC) []byte {
+	if isBoardTitleID(id) {
+		return putBoardTitle(buf, objectID, board)
+	}
+	return putPlate(buf, objectID, board)
+}
+
+// putBoardTitle is the channel of a titled board's title: its name's
 // plate, titleOver higher and titleBehind it, under the title in the title's
 // colour.
-func serializeBoardTitle(objectID uint32, board *NPC) []byte {
-	p := boardPlate(board)
+func putBoardTitle(buf []byte, objectID uint32, board *NPC) []byte {
+	var p NPC
+	p.asPlateOf(board)
 	p.ServerID, p.Name = boardTitleID(board), board.Title
 	p.Size += titleOver / humanPlate
 	p.X -= titleBehind * float32(math.Sin(float64(board.Facing)))
 	p.Z -= titleBehind * float32(math.Cos(float64(board.Facing)))
-	return titleColored(plateBytes(objectID, p), board.TitleColor)
+	return titleColored(putPlateBytes(buf, objectID, &p), board.TitleColor)
 }
 
 // serializePlate is the channel of board's plate under objectID: the
@@ -219,26 +227,27 @@ func serializeBoardTitle(objectID uint32, board *NPC) []byte {
 // body at plateSize, with nothing worn or held, its
 // skins hidden and not selectable.
 func serializePlate(objectID uint32, board *NPC) []byte {
-	if !board.isBoard() {
-		return serializeTitlePlate(objectID, board) // npctitle.go
-	}
-	return plateBytes(objectID, boardPlate(board))
+	return putPlate(make([]byte, EntityStateSize), objectID, board)
 }
 
-// boardPlate is a board's plate as an NPC.
-func boardPlate(board *NPC) *NPC {
-	return &NPC{
-		ServerID: plateID(board),
-		Name:     board.Name,
-		X:        board.X, Y: board.Y, Z: board.Z,
-		Facing:  board.Facing,
-		World:   board.World,
-		ModelID: bodyHumanMale,
-		Size:    plateSize(board),
-		NPCType: board.NPCType,
-		Level:   board.Level,
-		Race:    "0",
+// putPlate is serializePlate into buf, EntityStateSize bytes of zeros, and
+// returns it.
+func putPlate(buf []byte, objectID uint32, board *NPC) []byte {
+	if !board.isBoard() {
+		return putTitlePlate(buf, objectID, board) // npctitle.go
 	}
+	var p NPC
+	p.asPlateOf(board)
+	return putPlateBytes(buf, objectID, &p)
+}
+
+// asPlateOf makes p, an NPC of nothing, a board's plate.
+func (p *NPC) asPlateOf(board *NPC) {
+	p.ServerID, p.Name = plateID(board), board.Name
+	p.X, p.Y, p.Z = board.X, board.Y, board.Z
+	p.Facing, p.World = board.Facing, board.World
+	p.ModelID, p.Size = bodyHumanMale, plateSize(board)
+	p.NPCType, p.Level, p.Race = board.NPCType, board.Level, "0"
 }
 
 // plateLoco is a plate's locomotion (byte 58), which holds its body still
@@ -258,10 +267,11 @@ func boardPlate(board *NPC) *NPC {
 // and the 20 player bodies) all stand still on 63 within 3 s.
 const plateLoco byte = 63
 
-// plateBytes is p's channel as a plate: not selectable, never a fight's, its
-// skins hidden, nothing held, holding still (plateLoco).
-func plateBytes(objectID uint32, p *NPC) []byte {
-	buf := SerializeNPCUpdate(objectID, p)
+// putPlateBytes is p's channel as a plate, into buf (EntityStateSize bytes of
+// zeros): not selectable, never a fight's, its skins hidden, nothing held,
+// holding still (plateLoco).
+func putPlateBytes(buf []byte, objectID uint32, p *NPC) []byte {
+	putNPCUpdate(buf, objectID, p)
 	buf[26] = 0 // not selectable (CLIENT's VIEntity +0x18 bit 0)
 	buf[58] = plateLoco
 	buf[143] = 0 // never a fight's

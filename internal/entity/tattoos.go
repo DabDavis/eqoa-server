@@ -61,10 +61,10 @@ const (
 	barbarianChestMale = 5
 )
 
-// tattooRows is race's tattoo row, on a server that offers it (world.tattoos):
-// the barbarian's alone.
+// tattooRows is race's tattoo row, for a server that offers it (world.tattoos,
+// gameRaceRows): the barbarian's alone.
 func tattooRows(race int) []OptionRow {
-	if race != raceBarbarian || !Creation().Tattoos {
+	if race != raceBarbarian {
 		return nil
 	}
 	b := gameSkins[raceBarbarian]

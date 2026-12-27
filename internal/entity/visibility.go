@@ -241,6 +241,15 @@ type chanScratch struct {
 	disc, live []byte
 }
 
+// buffers is s's two buffers: the disc's look's, EntityStateSize bytes of
+// whatever was last made there, and the live look's, empty.
+func (s *chanScratch) buffers() (disc, live []byte) {
+	if s.disc == nil {
+		s.disc, s.live = make([]byte, EntityStateSize), make([]byte, 0, chanScratchSize)
+	}
+	return s.disc, s.live[:0]
+}
+
 // chanScratchSize is the live look's room: its channel, the trims, every
 // piece's aura (forViewerAuras's largest).
 const chanScratchSize = LiveEntityStateSize + trimBytes + PieceAuraSize*AuraWire

@@ -134,12 +134,12 @@ func cleanTitle(t string) string {
 	return t
 }
 
-// serializeTitlePlate is the channel of n's title plate under objectID
-// (serializePlate's for a titled NPC): n's place, facing, world, NPC bits and
+// putTitlePlate is the channel of n's title plate under objectID (putPlate's
+// for a titled NPC), into buf: n's place, facing, world, NPC bits and
 // level, its body at titleScale of its size (a human's over its top for one of
 // titleTops), under its title, nothing worn or held, its skins hidden and not
 // selectable, in its title's colour.
-func serializeTitlePlate(objectID uint32, n *NPC) []byte {
+func putTitlePlate(buf []byte, objectID uint32, n *NPC) []byte {
 	model, size := n.Body()
 	if size <= 0 {
 		size = 1
@@ -148,19 +148,10 @@ func serializeTitlePlate(objectID uint32, n *NPC) []byte {
 	if top, ok := titleTops[model]; ok {
 		plate, scale = bodyHumanMale, (top*size+plateAbove)/humanPlate
 	}
-	p := &NPC{
-		ServerID: plateID(n),
-		Name:     n.Title,
-		X:        n.X, Y: n.Y, Z: n.Z,
-		Facing:  n.Facing,
-		World:   n.World,
-		ModelID: plate,
-		Size:    scale,
-		NPCType: n.NPCType,
-		Level:   n.Level,
-		Race:    "0",
-	}
-	return titleColored(plateBytes(objectID, p), n.TitleColor)
+	var p NPC
+	p.asPlateOf(n)
+	p.Name, p.ModelID, p.Size = n.Title, plate, scale
+	return titleColored(putPlateBytes(buf, objectID, &p), n.TitleColor)
 }
 
 // titleColored is a plate's channel in a title's colour (TitleColor's).

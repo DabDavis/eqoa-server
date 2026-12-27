@@ -2,8 +2,7 @@ package entity
 
 import (
 	"encoding/binary"
-	"fmt"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -50,6 +49,10 @@ type memberEffect struct {
 	leftMS uint32
 	name   string
 }
+
+// keyRoom is the room a look's key is written in before any is made of it
+// (groupEffectsKey, buffWindowKey): most looks find the key they sent.
+const keyRoom = 1024
 
 // memberEffects is one member's effects, by the id the receiving client knows it.
 type memberEffects struct {
@@ -173,14 +176,14 @@ func encodeGroupEffects(set []memberEffects, v2 bool) []byte {
 // groupEffectsKey is what makes a set: in version 1 its body; in version 2 each member's
 // id and each effect's icon, name and end, not its time left (less at every look), so a
 // set goes out only when an effect goes on, runs out, is cast again or the group changes.
-func groupEffectsKey(set []memberEffects, v2 bool, now time.Time) string {
+// It is added to b (a look's buffer: the key is compared at every look and kept seldom).
+func groupEffectsKey(b []byte, set []memberEffects, v2 bool, now time.Time) []byte {
 	if !v2 {
-		return string(encodeGroupEffects(set, false))
+		return append(b, encodeGroupEffects(set, false)...)
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d\x00", len(set))
+	b = append(strconv.AppendInt(b, int64(len(set)), 10), 0)
 	for _, m := range set {
-		fmt.Fprintf(&b, "%d\x01", m.id)
+		b = append(strconv.AppendUint(b, uint64(m.id), 10), 1)
 		for i, e := range m.effects {
 			if i == GroupEffectsMost {
 				break
@@ -190,10 +193,12 @@ func groupEffectsKey(set []memberEffects, v2 bool, now time.Time) string {
 				// to the second: the same end read at two looks rounds alike
 				end = (now.UnixMilli() + int64(e.leftMS) + 500) / 1000
 			}
-			fmt.Fprintf(&b, "%d|%d|%s\x00", e.icon, end, e.name)
+			b = append(strconv.AppendUint(b, uint64(e.icon), 10), '|')
+			b = append(strconv.AppendInt(b, end, 10), '|')
+			b = append(append(b, e.name...), 0)
 		}
 	}
-	return b.String()
+	return b
 }
 
 // groupEffectsSystem sends each client that asked its members' effects when they changed
@@ -211,11 +216,12 @@ func (w *World) groupEffectsSystem(now time.Time) {
 			return
 		}
 		set := w.groupEffectsLocked(s, p, now)
-		key := groupEffectsKey(set, p.GroupEffectsV2, now)
-		if !p.groupEffectsDue && key == p.groupEffectsSent {
+		var room [keyRoom]byte
+		key := groupEffectsKey(room[:0], set, p.GroupEffectsV2, now)
+		if !p.groupEffectsDue && string(key) == p.groupEffectsSent {
 			return
 		}
-		p.groupEffectsSent, p.groupEffectsDue = key, false
+		p.groupEffectsSent, p.groupEffectsDue = string(key), false
 		body := encodeGroupEffects(set, p.GroupEffectsV2)
 		sendGroupMsg(s, protocol.OpcodeGroupEffectsData, func(b *buffer.Writer) { b.WriteBytes(body) })
 	})

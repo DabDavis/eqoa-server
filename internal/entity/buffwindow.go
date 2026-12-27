@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -147,18 +147,23 @@ func (w *World) buffWindowSetLocked(p *Player, now time.Time) []BuffWindowLine {
 
 // buffWindowKey is what makes a set: each line but its time left (less at every look), and
 // each effect's end, so a set goes out only when an effect goes on, runs out, is cast again
-// or is taken off, or the pet goes.
-func buffWindowKey(lines []BuffWindowLine, now time.Time) string {
-	var b strings.Builder
+// or is taken off, or the pet goes. It is added to b (keyRoom).
+func buffWindowKey(b []byte, lines []BuffWindowLine, now time.Time) []byte {
 	for _, l := range lines {
 		end := int64(-1)
 		if l.LeftMS != buffNoEnd {
 			// to the second: the same end read at two looks rounds alike
 			end = (now.UnixMilli() + int64(l.LeftMS) + 500) / 1000
 		}
-		fmt.Fprintf(&b, "%d|%v|%d|%d|%d|%d|%s\x00", l.Whose, l.Removable, l.ID, l.Icon, end, l.Stacks, l.Name)
+		b = append(strconv.AppendUint(b, uint64(l.Whose), 10), '|')
+		b = append(strconv.AppendBool(b, l.Removable), '|')
+		b = append(strconv.AppendUint(b, uint64(l.ID), 10), '|')
+		b = append(strconv.AppendUint(b, uint64(l.Icon), 10), '|')
+		b = append(strconv.AppendInt(b, end, 10), '|')
+		b = append(strconv.AppendUint(b, uint64(l.Stacks), 10), '|')
+		b = append(append(b, l.Name...), 0)
 	}
-	return b.String()
+	return b
 }
 
 // EncodeBuffWindow is OpcodeBuffWindowData's body: a u8 count, then each line's u8 whose
@@ -198,11 +203,12 @@ func (w *World) buffWindowSystem(now time.Time) {
 // sendBuffWindowLocked sends p's set to s when it changed, or whatever it is when force.
 func (w *World) sendBuffWindowLocked(s *session.Session, p *Player, now time.Time, force bool) {
 	lines := w.buffWindowSetLocked(p, now)
-	key := buffWindowKey(lines, now)
-	if !force && !p.buffWindowDue && key == p.buffWindowSent {
+	var room [keyRoom]byte
+	key := buffWindowKey(room[:0], lines, now)
+	if !force && !p.buffWindowDue && string(key) == p.buffWindowSent {
 		return
 	}
-	p.buffWindowSent, p.buffWindowDue = key, false
+	p.buffWindowSent, p.buffWindowDue = string(key), false
 	body := EncodeBuffWindow(lines)
 	sendGroupMsg(s, protocol.OpcodeBuffWindowData, func(b *buffer.Writer) { b.WriteBytes(body) })
 }

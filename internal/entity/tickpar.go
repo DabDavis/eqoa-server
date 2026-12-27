@@ -119,11 +119,20 @@ func (p *tickPool) grow(n int) {
 // Until 2026-12-27 these passes ran on one thread one after another, 15 ms of
 // a 75 ms turn at 550 players with half the machine idle.
 func (w *World) sessionsSplitLocked(fn func(s *session.Session)) {
+	w.sessionsSplitWorkersLocked(func(_ int, s *session.Session) { fn(s) })
+}
+
+// sessionsSplitWorkersLocked is sessionsSplitLocked for a pass that uses a
+// worker's own buffers (tickPool): fn is told which worker runs it. Must be
+// called with the lock held.
+func (w *World) sessionsSplitWorkersLocked(fn func(k int, s *session.Session)) {
 	if w.SessionManager == nil {
 		return
 	}
 	each := w.eachSessionLocked()
-	parallelFor(tickSplitWorkers(len(each)), len(each), 4, func(_, i int) { fn(each[i]) })
+	workers := tickSplitWorkers(len(each))
+	w.par.pool.grow(workers)
+	parallelFor(workers, len(each), 4, func(k, i int) { fn(k, each[i]) })
 }
 
 // turnsSplitLocked is sessionsSplitLocked for what each player is told every

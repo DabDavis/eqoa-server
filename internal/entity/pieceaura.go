@@ -601,7 +601,8 @@ func (w *World) pieceAuras(pieces *[AuraSlots]int, items *[AuraSlots]int, mask u
 	if !any {
 		return nil
 	}
-	return &out
+	made := out // out itself is not returned, which would make one for every wearer of nothing too
+	return &made
 }
 
 // ownOnly reports whether aura slot i is a character's own alone (charaura),

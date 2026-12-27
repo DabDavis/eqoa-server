@@ -132,10 +132,8 @@ func (w *World) layKeptLocked(k *chanKept, s *chanScratch, sess *session.Session
 	if len(k.hat) == 0 || !look.Hat() {
 		return w.layChannelLocked(e, s, sess, objectID)
 	}
-	if s.disc == nil {
-		s.disc, s.live = make([]byte, EntityStateSize), make([]byte, 0, chanScratchSize)
-	}
-	buf := append(s.live[:0], k.hat...) // what a viewer changes is before byte 99, the live look's as the disc's (liveChannel)
+	_, live := s.buffers()
+	buf := append(live, k.hat...) // what a viewer changes is before byte 99, the live look's as the disc's (liveChannel)
 	binary.LittleEndian.PutUint32(buf[1:5], objectID)
 	if e.arted && look.Decor != 0 {
 		binary.LittleEndian.PutUint32(buf[28:32], e.art)
@@ -190,7 +188,10 @@ var chanViewCheck = false
 // kept as chanlegacy_test.go's oracle). Must be called with the lock held.
 func (w *World) fillChanEntryLocked(e *chanEntry, id EntityID) {
 	if board := w.plateBoardLocked(id); board != nil {
-		e.kind, e.board, e.plate = chanPlate, board, id
+		// its board's as it stands (boardplate.go), nothing in it a viewer's:
+		// until 2026-12-27 it was written for every viewer every tick
+		e.kind, e.plain, e.board, e.plate = chanPlate, true, board, id
+		putPlateID(e.base[:], id, 0, board)
 		if n, ok := w.NPCs[id]; ok { // the old path looked for an NPC of any id, a plate's too
 			e.npc = n
 			if n.WornMask != 0 {
@@ -291,6 +292,9 @@ func (w *World) plainLocked(e *chanEntry) bool {
 // writeViewerLocked is every write on buf, e's entity's record to sess, that is
 // one viewer's and not another's. Must be called with the lock held.
 func (w *World) writeViewerLocked(e *chanEntry, sess *session.Session, buf []byte) {
+	if e.kind == chanPlate {
+		return // a sign's name: the same to all
+	}
 	if npc := e.npc; e.kind == chanNPC {
 		w.duelViewPetLocked(sess, npc, buf)   // a duel opponent's pet as a creature (duel.go)
 		w.pvpViewPetLocked(sess, npc, buf)    // a foe's pet, to be swung at (pvp.go)
@@ -331,10 +335,7 @@ func (w *World) writeViewerLocked(e *chanEntry, sess *session.Session, buf []byt
 func (w *World) layChannelLocked(e *chanEntry, s *chanScratch, sess *session.Session, objectID uint32) []byte {
 	var disc, live []byte
 	if s != nil {
-		if s.disc == nil {
-			s.disc, s.live = make([]byte, EntityStateSize), make([]byte, 0, chanScratchSize)
-		}
-		disc, live = s.disc, s.live
+		disc, live = s.buffers()
 	}
 	buf := w.layDiscLocked(e, disc, sess, objectID)
 	if buf == nil {
@@ -344,15 +345,12 @@ func (w *World) layChannelLocked(e *chanEntry, s *chanScratch, sess *session.Ses
 }
 
 // layDiscLocked is the channel in the disc's look of e's entity as sess sees
-// it under objectID, made in to (EntityStateSize bytes; nil: a new buffer;
-// a plate's is a new one), nil for no entity: e's part with its viewer's own
-// laid over it. Must be called with the lock held.
+// it under objectID, made in to (EntityStateSize bytes; nil: a new buffer),
+// nil for no entity: e's part with its viewer's own laid over it. Must be
+// called with the lock held.
 func (w *World) layDiscLocked(e *chanEntry, to []byte, sess *session.Session, objectID uint32) []byte {
-	switch e.kind {
-	case chanNone:
+	if e.kind == chanNone {
 		return nil
-	case chanPlate:
-		return serializePlateID(e.plate, objectID, e.board) // a board's name plate, from its board as it stands (boardplate.go)
 	}
 	if to == nil {
 		to = make([]byte, EntityStateSize)

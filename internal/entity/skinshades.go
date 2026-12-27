@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -93,16 +94,53 @@ var gameSkins = map[int][2]skinBody{
 
 // gameRaceRows is race's rows as a game race (0-9): the skin shades on its
 // own bodies, on a server that offers them (world.skin_shades), after the
-// barbarians' tattoo (world.tattoos: tattoos.go); none else.
+// barbarians' tattoo (world.tattoos: tattoos.go); none else. Shared, as
+// raceOptionRows' are: not to be written.
 func gameRaceRows(race int) []OptionRow {
+	if race < 0 || race >= numGameRaces {
+		return nil
+	}
+	c, i := Creation(), 0
+	if c.Skins {
+		i |= 1
+	}
+	if c.Tattoos {
+		i |= 2
+	}
+	return madeGameRows()[race][i]
+}
+
+// madeGameRows are gameRaceRows' rows made once, by race and by whether the
+// server offers the shades (1) and the tattoos (2). Asked of every player and
+// every plate each time one is looked at (its body's size, whether it is a
+// Wisp), they were an eighth of all the live server allocated (2026-12-27: 427
+// GB in 3 hours).
+var madeGameRows = sync.OnceValue(func() (t [numGameRaces][4][]OptionRow) {
+	for race := range t {
+		for i := range t[race] {
+			t[race][i] = slices.Clip(makeGameRaceRows(race, i&1 != 0, i&2 != 0))
+		}
+	}
+	return t
+})
+
+// numGameRaces is how many races the game has (gameSkins' keys, 0 to 9).
+const numGameRaces = 10
+
+// makeGameRaceRows is gameRaceRows' rows for a server that offers the shades
+// (skins) and the tattoos.
+func makeGameRaceRows(race int, skins, tattoos bool) []OptionRow {
 	b, ok := gameSkins[race]
 	if !ok {
 		return nil
 	}
 	// the tattoo first: a client lays it on the face before the skin's shade,
 	// which then shades the tattooed face as it does the disc's own
-	rows := tattooRows(race)
-	if Creation().Skins {
+	var rows []OptionRow
+	if tattoos {
+		rows = tattooRows(race)
+	}
+	if skins {
 		rows = append(rows, OptionRow{Key: skinRowKey, Label: "Skin", Kind: KindColour,
 			Parts: []OptionPart{whole(b[0].body, b[0].entries...), whole(b[1].body, b[1].entries...)}, Male: skinShades})
 	}

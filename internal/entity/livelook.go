@@ -145,7 +145,8 @@ func (p *Player) LookDyes() *Dyes {
 	if !changed {
 		return &p.Dyes
 	}
-	return &d
+	made := d // d itself is not returned, which would make one for every player with no colour of its own too
+	return &made
 }
 
 // ArmorColor is an armour piece's own colour for the live game's look off its

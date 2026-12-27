@@ -537,6 +537,9 @@ type Player struct {
 	// GroupChatHidden: the Group menu's Hide Chat (lfg.go: the disc's
 	// 0x0B01, the live 0x0801 sub 1); its group's chat is not sent to it.
 	GroupChatHidden bool
+	// GuildChatHidden and ShoutsHidden: the quick chat's Ignore Guild and
+	// Ignore Shouts (chathidden.go); neither is sent to it but its own lines.
+	GuildChatHidden, ShoutsHidden bool
 
 	// Guild
 	GuildID       uint32

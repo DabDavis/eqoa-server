@@ -194,6 +194,7 @@ func TestKeptPlayerTargetLockoutsOffers(t *testing.T) {
 	old.p.ProfanityFilterOff = true
 	old.p.ProfanityFilterMedium = true            // petition 1625: the tier kept with it
 	old.p.LFG, old.p.GroupChatHidden = true, true // petition 1582: a registration over the restart
+	old.p.GuildChatHidden, old.p.ShoutsHidden = true, true
 	kp, ok := old.w.KeepPlayer(old.sess, now)
 	if !ok || kp.Target != 100001 || len(kp.Lockouts) != 1 || kp.Lockouts[0].LeftMS < 39000 || !kp.PowerBars || !kp.DuelWindow || kp.Dead || !kp.PetEffects {
 		t.Fatalf("kept %+v", kp)
@@ -214,6 +215,9 @@ func TestKeptPlayerTargetLockoutsOffers(t *testing.T) {
 	}
 	if !r.p.LFG || !r.p.GroupChatHidden {
 		t.Errorf("the group search's registration %v, the group chat hidden %v: dropped over the restart", r.p.LFG, r.p.GroupChatHidden)
+	}
+	if !r.p.GuildChatHidden || !r.p.ShoutsHidden {
+		t.Errorf("the guild's chat hidden %v, the shouts hidden %v: dropped over the restart", r.p.GuildChatHidden, r.p.ShoutsHidden)
 	}
 	if r.p.TargetObjectID != 100001 || !r.p.PowerBars || !r.p.powerBarsDue || !r.p.DuelWindow {
 		t.Fatalf("target %d power bars %v due %v duel %v", r.p.TargetObjectID, r.p.PowerBars, r.p.powerBarsDue, r.p.DuelWindow)

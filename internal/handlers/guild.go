@@ -46,6 +46,7 @@ const (
 	guildCmdRefuse  byte = 10
 	guildCmdCharter byte = 11
 	guildCmdChat    byte = 12
+	guildCmdShow    byte = 13 // Restore Guild (1) or Ignore Guild (0), entity/chathidden.go
 )
 
 // 0x0579 reasons.
@@ -160,6 +161,17 @@ func (h *GuildHandler) HandleGuildCommand(sess *session.Session, msg *protocol.M
 			return nil
 		}
 		h.chatLine(sess, p, plainText(text))
+	case guildCmdShow:
+		show := r.u8() != 0
+		if r.err || !h.gameWorld.SetGuildChatShown(sess, show) {
+			return nil
+		}
+		word := entity.GuildWordHidden
+		if show {
+			word = entity.GuildWordShown
+		}
+		log.Printf("Guild: %s has its guild's chat shown: %v", p.Name, show)
+		h.sendTo(p, entity.BuildGuildWord(word))
 	default:
 		log.Printf("Guild: sub-command %d from %s ignored", sub, p.Name)
 	}
@@ -194,15 +206,18 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 	line = hateFiltered(sess, p, "guild", line) // chatfilter.go: the guild window's line
 	line = line.wrap(p.Name+": ", "").made()
 	payload := entity.BuildGuildChat(0, line.text)
+	hear := h.gameWorld.GuildChatHearers(g.ID, p) // not who chose Ignore Guild (entity/chathidden.go)
 	if len(line.links) == 0 && line.ps2 == "" {
-		h.broadcast(g, nil, payload)
+		for _, m := range hear {
+			h.sendTo(m, payload)
+		}
 		return
 	}
 	var fallback []byte
 	if line.ps2 != "" {
 		fallback = entity.BuildGuildChat(0, line.ps2)
 	}
-	for _, m := range h.gameWorld.GuildMembers(g.ID) {
+	for _, m := range hear {
 		if s := h.gameWorld.FindSessionByEntityID(m.ServerID); s != nil {
 			shown := line.forSession(s)
 			data := payload

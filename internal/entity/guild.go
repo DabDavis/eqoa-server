@@ -664,6 +664,8 @@ const (
 	GuildWordCharter   byte = 10 // 581 "The guild charter has changed."
 	GuildWordDisbanded byte = 11 // 582 "The guild has been disbanded."
 	GuildWordRemoved   byte = 12 // 583 "You have been removed from the guild."
+	GuildWordShown     byte = 13 // 647 "Messages from your guild are visible."
+	GuildWordHidden    byte = 14 // 648 "Messages from your guild are hidden."
 )
 
 func guildMsg(fill func(w *buffer.Writer)) []byte {

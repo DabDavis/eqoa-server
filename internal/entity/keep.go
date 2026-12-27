@@ -94,6 +94,10 @@ type KeptPlayer struct {
 	// AutoGroup: when it joined the auto-group queue, Unix ms (autogroup.go), 0 out of it
 	AutoGroup       int64 `json:"auto_group,omitempty"`
 	GroupChatHidden bool  `json:"group_chat_hidden,omitempty"`
+	// GuildChatHidden, ShoutsHidden: the quick chat's Ignore Guild and Ignore
+	// Shouts (chathidden.go)
+	GuildChatHidden bool `json:"guild_chat_hidden,omitempty"`
+	ShoutsHidden    bool `json:"shouts_hidden,omitempty"`
 	// Pet: its pet, summoned or charmed (keeppet.go), nil none
 	Pet *KeptPet `json:"pet,omitempty"`
 	// SidePet: the animal a stacking charm keeps beside it (stackcharm.go),
@@ -201,6 +205,7 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	}
 	k.ProfanityOff, k.ProfanityMedium = p.ProfanityFilterOff, p.ProfanityFilterMedium
 	k.LFG, k.GroupChatHidden = p.LFG, p.GroupChatHidden
+	k.GuildChatHidden, k.ShoutsHidden = p.GuildChatHidden, p.ShoutsHidden
 	if !p.autoSince.IsZero() {
 		k.AutoGroup = p.autoSince.UnixMilli()
 	}
@@ -250,6 +255,7 @@ func (w *World) RestoreKeptPlayer(sess *session.Session, k KeptPlayer, now time.
 	p.WeatherDraws, p.weatherSent, p.weatherKey = k.WeatherDraws, false, ""
 	p.ProfanityFilterOff, p.ProfanityFilterMedium = k.ProfanityOff, k.ProfanityMedium
 	p.LFG, p.GroupChatHidden = k.LFG, k.GroupChatHidden
+	p.GuildChatHidden, p.ShoutsHidden = k.GuildChatHidden, k.ShoutsHidden
 	if k.AutoGroup != 0 {
 		p.autoSince = time.UnixMilli(k.AutoGroup)
 	}

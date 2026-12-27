@@ -832,12 +832,17 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 }
 
 // HandleShoutChat is 0x0C01, VIClientPart2EFCC's message: sub 2 is a shout
-// (func_00CBBE10 [A]: u8 2, a wide string); sub 1 is func_00CBBEE0's u8 (a
-// switch the client's menu sends, probably whether it hears shouts — its sense
-// is not pinned, so it is only logged).
+// (func_00CBBE10 [A]: u8 2, a wide string); sub 1 is func_00CBBEE0's u8, the
+// quick chat's Restore Shouts (1) and Ignore Shouts (0): entity/chathidden.go.
 func (h *ChatHandler) HandleShoutChat(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
 	if len(data) < 1 || h.gameWorld == nil {
+		return nil
+	}
+	if data[0] == 1 && len(data) > 1 {
+		if h.gameWorld.SetShoutsHeard(sess, data[1] != 0) {
+			log.Printf("Shout: %s hears shouts: %v", h.gameWorld.SessionPlayer(sess).Name, data[1] != 0)
+		}
 		return nil
 	}
 	if data[0] != 2 {
@@ -957,8 +962,13 @@ func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, messag
 
 // broadcastShout is a shout to every player in the world here, this shard's or
 // another's (shardchat.go), its slurs masked for all of them (shoutLineFor).
+// It goes to none who chose Ignore Shouts but its speaker (entity/chathidden.go).
 func (h *ChatHandler) broadcastShout(name string, message chatText, sess *session.Session, player *entity.Player) {
-	n := h.broadcast(name, message.wrap(name+" shouts: ", "").made(), shoutRGB, nil, sess, player)
+	skip := h.gameWorld.ShoutsHidden()
+	if player != nil {
+		delete(skip, player.CharServerID)
+	}
+	n := h.broadcast(name, message.wrap(name+" shouts: ", "").made(), shoutRGB, skip, sess, player)
 	log.Printf("ShoutChat: %q to %d players", name+" shouts: "+message.text, n)
 }
 
@@ -1109,7 +1119,7 @@ func routeGuildChat(gw *entity.World, sess *session.Session, player *entity.Play
 	}
 	var to []member
 	gw.ForEachPlayer(func(p *entity.Player) {
-		if p.GuildID == player.GuildID {
+		if p.GuildID == player.GuildID && p.HearsGuildChatOf(player) {
 			if s := sessions[p.ServerID]; s != nil {
 				to = append(to, member{s, p})
 			}

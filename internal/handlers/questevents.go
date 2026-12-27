@@ -546,6 +546,9 @@ func (q *QuestEngine) spawnLocked(p *entity.Player, c *questChar, qu *database.Q
 			return
 		}
 	}
+	if q.holdSpawnLocked(p, c, qu, step, e) {
+		return
+	}
 	owner, index, retry := q.spawnRetryLocked(p, c.serverID, qu.ID, step, []database.QuestEvent{e})
 	if retry && !q.spawnRetryReadyLocked(owner, index) {
 		return
@@ -831,6 +834,7 @@ func (q *QuestEngine) attackLocked(p *entity.Player, qu *database.Quest, step in
 // clearSpawnsLocked takes away a character's spawns of the quest (step 0:
 // every step's). A spawn that died is left to its corpse.
 func (q *QuestEngine) clearSpawnsLocked(serverID uint32, quest, step int) {
+	q.releaseHeldLocked(serverID, quest, step)
 	keep := q.spawns[serverID][:0]
 	for _, s := range q.spawns[serverID] {
 		if s.quest == quest && (step == 0 || s.step == step) {
@@ -1103,7 +1107,9 @@ func (q *QuestEngine) respawnLost() {
 			if len(evs) == 0 {
 				evs, names = stepNPCCopies(qu, st)
 			}
-			if len(evs) == 0 || q.spawnStandsLocked(id, qu.ID, st.Step) {
+			spot, held := q.away[id][[2]int{qu.ID, st.Step}]
+			standing := q.spawnStandsLocked(id, qu.ID, st.Step)
+			if len(evs) == 0 || standing && !held {
 				continue
 			}
 			if p == nil {
@@ -1127,13 +1133,24 @@ func (q *QuestEngine) respawnLost() {
 				continue
 			}
 			afterRestart := owed[[2]int{qu.ID, st.Step}]
-			if afterRestart {
+			// held spawns come once it is back, alive, and none of the step's
+			// lives (the last wave's corpses may lie yet)
+			back := held && spot.near(world, x, z) && !p.IsDead() && !q.spawnAliveLocked(id, qu.ID, st.Step)
+			if !back && standing {
+				continue
+			}
+			if back {
+				log.Printf("Quests: %q step %d: %s is back at the fight: %s come", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
+			} else if afterRestart && !held {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
 			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) &&
 				(atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z) && !q.byPlacedSpot(evs, names, world, x, z)) {
 				continue
 			} else {
 				log.Printf("Quests: %q step %d: %s came back for %s", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
+			}
+			if held {
+				q.releaseHeldLocked(id, qu.ID, st.Step)
 			}
 			left := waveUnbounded
 			if st.Kind == database.StepKill {

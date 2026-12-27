@@ -140,6 +140,11 @@ type QuestEngine struct {
 	// owedPorts are the ports (entity/port.go) of the owed spawns, by character:
 	// on the port's place, bound (questrune.go's owePorts)
 	owedPorts map[uint32]map[[2]int]KeptQuestPort
+	// fight is where the creature whose kill is being counted died (nil
+	// otherwise), and away the steps whose spawns are held for a character
+	// away from that fight, by character (questheld.go)
+	fight *questSpot
+	away  map[uint32]map[[2]int]questSpot
 	// runeIn is the spawns each character stood within a bind event's reach of
 	// at the last look, by character (questrune.go): a rune is used once each
 	// coming within
@@ -2389,6 +2394,10 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 	}
 	q.prefarm = &prefarmKill{k: k} // /prefarm (prefarm.go): read at its first need
 	defer func() { q.prefarm = nil }()
+	if k.X != 0 || k.Z != 0 { // where it died, known (questheld.go)
+		q.fight = &questSpot{World: k.World, X: k.X, Z: k.Z}
+		defer func() { q.fight = nil }()
+	}
 	dropped := q.corpseDropsLocked(k, chars) // before the steps move on: who is on which, at the kill
 	defer q.placeDropsLocked(k, dropped)     // after: but those a full stack counted (lootKillLocked)
 	if won != nil {

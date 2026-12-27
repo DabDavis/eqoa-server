@@ -48,6 +48,7 @@ func newSwitchFixture(t *testing.T, class Class) *switchFixture {
 	sess.SetPlayerObjectID(0x00AA0002)
 	f.npc = &entity.NPC{ServerID: 2003, Name: "Mire Toad", Level: 18, HP: 5000, MaxHP: 5000, X: 103, Y: 10, Z: 100}
 	w.NPCs[f.npc.ServerID] = f.npc
+	w.SpatialIndex.Insert(f.npc.ServerID, f.npc.X, f.npc.Z) // a view made of the world has it
 	f.npcO = 0x0131_4022
 	vs := entity.GetOrCreateVisibility(sess)
 	vs.ChannelEntity[0] = f.npc.ServerID

@@ -20,7 +20,9 @@ import (
 // The set of a reward is read off the quests as they reward the class (questSetLocked): every item the
 // enabled quests of the same level (Quest.MinLevel) give that class, by a step's own rewards, its
 // rewards by class or a choice's options, that the class may wear (its class mask) and that has an
-// equipment slot. The piece given instead is the first of them, by patternid, the player holds nowhere
+// equipment slot. A path quest's options (ChoiceOption.Path) are no pieces of it: the player picks one of
+// them, at that quest ("The Shaman's Reward, Level 30": a second weapon of it was given for a held tunic,
+// Live petition 7640). The piece given instead is the first of them, by patternid, the player holds nowhere
 // a Lore item counts (worn, the pack, the bank, the shared bank: invList.loreHeld) and whose name and
 // slot are not another held piece's (two records of one piece). With every piece held, the reward's
 // value (itempattern.itemcost) is given in tunar. A reward not Lore, or not held, is given as ever; so is
@@ -53,7 +55,9 @@ func (q *QuestEngine) questSetLocked(class, level int) []*database.ItemPatternRe
 				add(cr.Items)
 			}
 			for _, o := range st.Choices.Options {
-				add(o.Reward.Items)
+				if o.Path == "" {
+					add(o.Reward.Items)
+				}
 			}
 		}
 	}

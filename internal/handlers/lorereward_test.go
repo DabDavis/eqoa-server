@@ -95,6 +95,27 @@ func TestALoreRewardsSetIsWhatTheLevelsQuestsGive(t *testing.T) {
 	}
 }
 
+// A path quest's options are the player's to pick one of, there: no pieces of the level's set (Live
+// petition 7640, a second path weapon given for a held tunic).
+func TestAPathsWeaponIsNoPieceOfTheSet(t *testing.T) {
+	f := newLoreRewardFixture(t)
+	kris := f.gearPattern("Skin Turned Kris", 12, 10)
+	f.exec(`UPDATE itempattern SET lore = 1, classuse = 1024 WHERE patternid = ?`, kris)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes, repeatable, offer, accept, decline, declined, started)
+		VALUES (30150, 'the path', 1, 'Kell', 3, 10, '', 0, 'Will you?', 'I will.', 'Not now.', 'Then not.', 'Go on.')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal, says, reminder, rewarditems, byclass, choices)
+		VALUES (30150, 1, 'talk', 'Kell', 1, 'Talk.', 'There.', 'Not yet.', '', '', ?)`,
+		fmt.Sprintf(`{"ask":"Which?","options":[{"answer":"The wind and the kris","says":"Yours.","items":"%d","path":"Wind"},{"answer":"The guard","says":"Yours.","path":"Guard"}]}`, kris))
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range f.qe.questSetLocked(10, 3) {
+		if p.PatternID == kris {
+			t.Fatal("the path's weapon is a piece of the set")
+		}
+	}
+}
+
 // Wreckage's: the tome held, the second tome quest gives an unheld piece of the set instead
 // (the sash, the first by patternid not held), and says so; the robe beside it, no Lore, as ever.
 func TestAHeldLoreRewardGivesAnUnheldPieceOfItsSet(t *testing.T) {

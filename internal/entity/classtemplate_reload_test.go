@@ -128,3 +128,41 @@ func TestATemplateTakenAwayEndsTheFight(t *testing.T) {
 		t.Errorf("template %v, fight %+v; want none of either", guard.tmpl, guard.tfight)
 	}
 }
+
+// A reload gives the templates in parts (templatesAtOnce), the world's lock let
+// go between them: every creature of a world of more than one part has its own
+// at the end, and one gone since the reload began is given none.
+func TestAReloadOfManyCreaturesGoesInParts(t *testing.T) {
+	r, guard := reloadRig(t)
+	const more = 2*templatesAtOnce + 7
+	var added []*NPC
+	r.w.mu.Lock()
+	for i := range more {
+		npc := &NPC{ServerID: EntityID(900000 + i), Name: guard.Name, Level: 10, HP: 100, MaxHP: 100}
+		r.w.NPCs[npc.ServerID] = npc
+		added = append(added, npc)
+	}
+	r.w.mu.Unlock()
+	for _, pct := range []int{300, 150} {
+		if _, err := r.db.Exec(`UPDATE classtemplates SET hp_pct = ? WHERE name = 'boss'`, pct); err != nil {
+			t.Fatal(err)
+		}
+		n, err := r.w.LoadClassTemplates(r.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n < more+1 {
+			t.Fatalf("%d%%: %d creatures fight by a template, want %d and the guard", pct, n, more)
+		}
+		want := r.w.templates.byName["boss"]
+		for _, npc := range append(added, guard) {
+			if npc.tmpl != want || npc != guard && npc.MaxHP != pct {
+				t.Fatalf("%d%%: %d has %p and %d HP, want %p and %d", pct, npc.ServerID, npc.tmpl, npc.MaxHP, want, pct)
+			}
+		}
+	}
+	gone := &NPC{ServerID: 990000, Name: guard.Name, HP: 100, MaxHP: 100}
+	if n := r.w.applyTemplates([]*NPC{gone, added[0]}, sameTemplates{}); n != 1 || gone.tmpl != nil || gone.MaxHP != 100 {
+		t.Errorf("a creature out of the world: %d given, its template %v, HP %d", n, gone.tmpl, gone.MaxHP)
+	}
+}

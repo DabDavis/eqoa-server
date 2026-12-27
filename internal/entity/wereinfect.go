@@ -66,6 +66,9 @@ var WereLines = []string{"wolfwere", "bearwere", "ratwere", "lionwere", "gatorwe
 // that is no were.
 func WereLine(name string) string {
 	n := strings.ToLower(name)
+	if !strings.Contains(n, "were") {
+		return "" // every kind's words have it: nearly all the world's names end here
+	}
 	for _, k := range wereKinds {
 		if strings.Contains(n, k.a) || strings.Contains(n, k.b) {
 			return k.line

@@ -526,7 +526,29 @@ func (w *World) namedTemplateLocked(npc *NPC) *ClassTemplate {
 // pointer compare had ended every templated creature's fight in progress
 // (its clocks back to first; enrage, summons, last stand, ward forgotten).
 // Must be called with the lock held.
-func (w *World) applyTemplateLocked(npc *NPC) {
+func (w *World) applyTemplateLocked(npc *NPC) { w.applyTemplateByLocked(npc, sameTemplateContent) }
+
+// sameTemplates is sameTemplateContent answered once for each two templates: a
+// reload asks it for every templated creature of the world, thousands of them
+// of one template.
+type sameTemplates map[[2]*ClassTemplate]bool
+
+func (m sameTemplates) content(a, b *ClassTemplate) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	k := [2]*ClassTemplate{a, b}
+	same, known := m[k]
+	if !known {
+		same = sameTemplateContent(a, b)
+		m[k] = same
+	}
+	return same
+}
+
+// applyTemplateByLocked is applyTemplateLocked, with same for
+// sameTemplateContent. Must be called with the lock held.
+func (w *World) applyTemplateByLocked(npc *NPC, same func(a, b *ClassTemplate) bool) {
 	if npc.Charm != nil {
 		npc.Charm.kinds = w.charmKindsLocked(npc)
 		npc.Charm.resists = w.namedTemplateLocked(npc)
@@ -542,7 +564,7 @@ func (w *World) applyTemplateLocked(npc *NPC) {
 		return // an add of a share keeps its creature's template it was called with (summon.go)
 	}
 	t := w.templateForLocked(npc)
-	if t == npc.tmpl || sameTemplateContent(t, npc.tmpl) {
+	if t == npc.tmpl || same(t, npc.tmpl) {
 		npc.tmpl = t                 // a reload's copy: its fight, kick zones and hit points go on
 		w.kinHealWatchLocked(npc, t) // a copy made with its row's template (kinheal.go)
 		return
@@ -1000,16 +1022,41 @@ func (w *World) LoadClassTemplates(db *database.SQLiteDB) (int, error) {
 	problems = append(problems, sheetProblems...)
 
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.templates = classTemplates{byName: byName, use: use, pets: pets, weapon: weapon, sheets: sheets, problems: problems}
-	n := 0
+	npcs := make([]*NPC, 0, len(w.NPCs))
 	for _, npc := range w.NPCs {
-		w.applyTemplateLocked(npc)
+		npcs = append(npcs, npc)
+	}
+	w.mu.Unlock()
+	n, same := 0, sameTemplates{}
+	for part := range slices.Chunk(npcs, templatesAtOnce) {
+		n += w.applyTemplates(part, same)
+	}
+	return n, nil
+}
+
+// templatesAtOnce is how many creatures a reload gives their templates in one
+// hold of the world's lock. The live shard has 61,000: all of them in one hold
+// stopped its world for 130 ms at every edit of a spell's row (2026-12-27).
+const templatesAtOnce = 2000
+
+// applyTemplates gives those creatures the template their names have now (those
+// gone since the reload began are left out), in one hold of the lock, and says
+// how many fight by one.
+func (w *World) applyTemplates(npcs []*NPC, same sameTemplates) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, npc := range npcs {
+		if w.NPCs[npc.ServerID] != npc {
+			continue
+		}
+		w.applyTemplateByLocked(npc, same.content)
 		if npc.tmpl != nil {
 			n++
 		}
 	}
-	return n, nil
+	return n
 }
 
 // ClassTemplateSummary is the templates for the server's log: how many NPCs

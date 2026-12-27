@@ -615,6 +615,11 @@ func (s *AuthServer) handleLoginVia(payload []byte, ip net.IP, relayed bool) []b
 		// The account ID is echoed even on failure, matching a real server's
 		// response shape. 0 is correct for an account we could not identify.
 		// The text is the same whatever failed, so it names no account.
+		// an e-mail typed for the name is told so, whether or not an
+		// account is named it: it names none
+		if strings.Contains(username, "@") {
+			return s.buildLoginRefusedResponse(uint32(accountID), badEmailLogin)
+		}
 		return s.buildLoginRefusedResponse(uint32(accountID), badLogin)
 	}
 	if s.limiter != nil {
@@ -735,6 +740,13 @@ func (s *AuthServer) checkPassword(username, password string, register bool) (au
 		}
 		if password == "" {
 			log.Printf("Auth: login for '%s' rejected — no such account, and an empty password registers none", username)
+			return auth.LoginCredential{}, false, false
+		}
+		// An e-mail address is no account name (no creation form takes one,
+		// validNewAccount): a second window signed in with the account's
+		// e-mail made a second account (petition 7352, the owner 2026-12-27).
+		if strings.Contains(username, "@") {
+			log.Printf("Auth: login for '%s' rejected — no such account, and an e-mail address registers none", username)
 			return auth.LoginCredential{}, false, false
 		}
 		hash, err := auth.HashPassword(password, cost)
@@ -948,6 +960,7 @@ func (s *AuthServer) buildEmailRefusedResponse(accountID uint32) []byte {
 // the browser client shows it.
 const (
 	badLogin           = "The name or password was not accepted."
+	badEmailLogin      = "Not accepted. Use your account name, not your e-mail address."
 	alreadyLoggedIn    = "You are already logged in."
 	alreadyPlayingHere = "Someone is already playing from your address."
 	browserFull        = "This account has %d characters in a browser already."

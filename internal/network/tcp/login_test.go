@@ -321,3 +321,29 @@ func TestStationReadsRequestsAcrossTCPBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An e-mail address typed for the name registers no account (petition 7352:
+// a second window signed in with the e-mail made a second one), and the
+// refusal says to use the account name; an account already named one keeps
+// its sign-in.
+func TestAnEmailAddressRegistersNoAccount(t *testing.T) {
+	s, store := newLoginTestServer(t, nil)
+
+	response := s.handleLogin(buildLoginPayload(t, "someone@example.com", "correct-horse"))
+	if succeeded(t, response) {
+		t.Fatal("an e-mail address registered an account")
+	}
+	if got := extractString(response[12:75]); got != badEmailLogin {
+		t.Fatalf("refusal %q, want %q", got, badEmailLogin)
+	}
+	if _, err := store.GetByUsername("someone@example.com"); err == nil {
+		t.Fatal("an account was made")
+	}
+
+	if _, err := store.Create("older@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !login(t, s, "older@example.com", "correct-horse") {
+		t.Fatal("an account already named an e-mail lost its sign-in")
+	}
+}

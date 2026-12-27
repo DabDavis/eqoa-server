@@ -89,6 +89,7 @@ func (f *archivistFixture) stand(name string, npcid, npcType int, object uint32)
 	n := &entity.NPC{ServerID: entity.EntityID(9000 + f.slot), Name: name, NPCID: npcid, NPCType: npcType,
 		X: 101, Y: 54, Z: 100, Level: 50, HP: 1000, MaxHP: 1000}
 	f.w.NPCs[n.ServerID] = n
+	f.w.SpatialIndex.Insert(n.ServerID, n.X, n.Z) // a view made of the world has it
 	vs := entity.GetOrCreateVisibility(f.sess)
 	vs.ChannelEntity[f.slot], vs.ChannelObjectID[f.slot] = n.ServerID, object
 	f.slot++

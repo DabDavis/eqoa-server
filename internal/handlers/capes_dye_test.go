@@ -43,10 +43,18 @@ func oneCape(id uint32, style uint8, color uint32) []byte {
 	return binary.LittleEndian.AppendUint32(b, color)
 }
 
+// viewsRound is one round of the views: a tick for each of the turns the
+// players' views, and what each shows with its view, are made by.
+func viewsRound(w *entity.World) {
+	for range entity.VisibilityTickInterval {
+		w.Tick(time.Now())
+	}
+}
+
 // A cape dyed alone goes out at once in its dye: the dyer's "Cape" (the second
 // answer of "Robe, cape and shield", the first question's fourth) and #dye cape each put the
-// dye on the character where it stands, and the next tick sends its client its
-// capes in view with the cape in the new colour. The controls: the robe dyed
+// dye on the character where it stands, and its client's next view sends it its
+// capes in view, once, with the cape in the new colour. The controls: the robe dyed
 // alone sends no capes, nor does a tick with nothing changed.
 func TestACapeDyedAloneGoesOutAtOnce(t *testing.T) {
 	capesOn(t)
@@ -68,7 +76,7 @@ func TestACapeDyedAloneGoesOutAtOnce(t *testing.T) {
 	dyer := &entity.NPC{ServerID: 3101, Name: "Armor Dyer", NPCType: 0x80}
 	tick := func() [][]byte {
 		t.Helper()
-		tw.w.Tick(time.Now())
+		viewsRound(tw.w)
 		return capeSetsSent(tw.s)
 	}
 	// which: "Robe, cape and shield"'s answer (0 the robe, 1 the cape), dyed
@@ -112,7 +120,7 @@ func TestACapeDyedAloneGoesOutAtOnce(t *testing.T) {
 	capeSession(gs)
 	gs.SetPlayerObjectID(5555)
 	gp.CapeStyle, gp.CapeColor = 5, 0xC01010FF
-	c.gw.Tick(time.Now())
+	viewsRound(c.gw)
 	if got, want := capeSetsSent(gs), oneCape(5555, 5, 0xC01010FF); len(got) != 1 || !bytes.Equal(got[0], want) {
 		t.Fatalf("the GM's first set: %x, want %x (the record's colour)", got, want)
 	}
@@ -120,7 +128,7 @@ func TestACapeDyedAloneGoesOutAtOnce(t *testing.T) {
 	if got := gmReplies(t, gs); !hasLine(got, "cape: 2050E0FF") {
 		t.Fatalf("#dye cape said %q", got)
 	}
-	c.gw.Tick(time.Now())
+	viewsRound(c.gw)
 	if got, want := capeSetsSent(gs), oneCape(5555, 5, 0x2050E0FF); len(got) != 1 || !bytes.Equal(got[0], want) {
 		t.Fatalf("#dye cape: %x, want %x (the dye)", got, want)
 	}
@@ -175,7 +183,7 @@ func TestTheCapeAloneIsUnderRobeCapeAndShield(t *testing.T) {
 	for _, f := range database.DyeFamilies {
 		families = append(families, f.Label)
 	}
-	tw.w.Tick(time.Now())
+	viewsRound(tw.w)
 	if got, want := capeSetsSent(tw.s), oneCape(4242, 2, 0); len(got) != 1 || !bytes.Equal(got[0], want) {
 		t.Fatalf("the first set: %x, want %x", got, want)
 	}
@@ -208,7 +216,7 @@ func TestTheCapeAloneIsUnderRobeCapeAndShield(t *testing.T) {
 			t.Fatalf("the cape alone dyed %s %08X, want %08X", database.DyeSlotNames[slot], c, want)
 		}
 	}
-	tw.w.Tick(time.Now())
+	viewsRound(tw.w)
 	if got, want := capeSetsSent(tw.s), oneCape(4242, 2, 0xA0001EFF); len(got) != 1 || !bytes.Equal(got[0], want) {
 		t.Fatalf("the cape's dye: %x, want %x (crimson)", got, want)
 	}

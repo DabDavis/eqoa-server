@@ -777,6 +777,10 @@ def faq_camps(zones, rows, fitted, taken):
 CENSUS_ZONE = {"cryptkeepersgeomancerspass": "Dead Hills", "toxicmistsgeomancerspass": "Dead Hills"}
 
 CENSUS_CAMPS = [
+    ("adeptpickclawbrawlersrunnyeyenorth", "Adept Pickclaw Brawlers (Runnyeye, north)", 0, (17140.0, 12729.0), r"^(adept pickclaw brawler|adept pickclaw shaman)$", 60.0),  # n 8, 13-15, the census of 2026-12-27
+    ("adeptpickclawbrawlersrunnyeyesouth", "Adept Pickclaw Brawlers (Runnyeye, south)", 0, (16760.0, 14530.0), r"^(adept pickclaw brawler|adept pickclaw shaman)$", 210.0),  # n 58, 11-17, the census of 2026-12-27
+    ("adeptpickclaweldersrunnyeye", "Adept Pickclaw Elders (Runnyeye)", 0, (17500.0, 12380.0), r"^(adept pickclaw elder|adept pickclaw soldier)$", 250.0),  # n 57, 58, the census of 2026-12-27
+    ("adeptpickclawwarriorsrunnyeye", "Adept Pickclaw Warriors (Runnyeye)", 0, (17640.0, 13065.0), r"^(adept pickclaw warrior|adept pickclaw mystic)$", 230.0),  # n 29, 33, the census of 2026-12-27
     ("alkaradghastsputridskeletonsalkaradruins", "Al'karad Ghasts & Putrid Skeletons (Al Karad Ruins)", 0, (10762.0, 14853.8), r"^(al'karad ghast|putrid skeleton|al'karad ghoul|rotbone skeleton)$", 140.0),  # n 26, 27-29
     ("ancientgharielsserpenthills", "Ancient Ghariels (Serpent Hills)", 0, (16273.5, 22215.4), r"^(ancient ghariel)$", 70.0),  # n 9, 45-45
     ("ancientsawtuskselephantgraveyard", "Ancient Sawtusks (Elephant Graveyard)", 0, (14817.0, 26748.5), r"^(ancient sawtusk)$", 60.0),  # n 10, 37-54
@@ -784,9 +788,12 @@ CENSUS_CAMPS = [
     ("ancientsawtuskstakxizeast", "Ancient Sawtusks (Tak 'Xiz, east)", 0, (16696.1, 25043.4), r"^(ancient sawtusk)$", 60.0),  # n 6, 42-44
     ("ancientsawtuskstakxiznorth", "Ancient Sawtusks (Tak 'Xiz, north)", 0, (16362.0, 24322.5), r"^(ancient sawtusk)$", 60.0),  # n 6, 42-44
     ("ancientsawtuskstakxizsouth", "Ancient Sawtusks (Tak 'Xiz, south)", 0, (16124.5, 25327.3), r"^(ancient sawtusk)$", 60.0),  # n 6, 42-44
+    ("animatedankexfensphinxpyramid", "Animated Ankexfen (Sphinx Pyramid)", 1, (9411.0, 4578.0), r"^(animated ankexfen|enraged ankexfen)$", 100.0),  # n 14, 33-34, the census of 2026-12-27
     ("aviakthrashersbashersgoldfeathereyrie", "Aviak Thrashers & Bashers (Goldfeather Eyrie)", 0, (14660.9, 7441.0), r"^(aviak thrasher|aviak basher)$", 180.0),  # n 14, 20-20
     ("aviakswidowspeak", "Aviaks (Widow's Peak)", 0, (12891.3, 22472.0), r"^(aviak|aviak scouter)$", 240.0),  # n 44, 41-43, guide: AVIAKS
+    ("banditsmarielvillage", "Bandits (Mariel Village)", 0, (4880.0, 11415.0), r"^(bandit)$", 90.0),  # n 15, 31-33, the census of 2026-12-27
     ("blackantsantcolonies", "Black Ants (Ant Colonies)", 0, (21098.6, 29660.0), r"^(black ant scout|black ant leafcutter|black ant worker)$", 140.0),  # n 13, 25-32
+    ("blackscourgepiratessaltmine", "Blackscourge Pirates (Salt Mine)", 0, (15454.0, 19341.0), r"^(blackscourge buccaneer|blackscourge fryar|blackscourge brigand)$", 100.0),  # n 28, 40, the census of 2026-12-27
     ("blacktongueferranshope", "Blacktongue (Ferran's Hope)", 0, (18531.3, 16679.5), r"^(blacktongue disciple|blacktongue orc|blacktongue apprenctice)$", 100.0),  # n 12, 37-40
     ("breathstealersdreadrotsisleofdread", "Breath Stealers & Dread Rots (Isle of Dread)", 0, (25398.9, 3194.6), r"^(breath stealer|dread rot)$", 150.0),  # n 13, 53-53
     ("breathstealersisleofdreadnorth", "Breath Stealers (Isle of Dread, north)", 0, (24976.8, 2360.1), r"^(breath stealer|dread rot|virulent blade)$", 170.0),  # n 14, 53-55
@@ -794,11 +801,11 @@ CENSUS_CAMPS = [
     ("centaurwarderselephantgraveyard", "Centaur Warders (Elephant Graveyard)", 0, (14776.3, 26269.2), r"^(centaur warder|centaur elder)$", 60.0),  # n 17, 42-45
     ("chaoshoundstakishhiznorth", "Chaos Hounds (Takish'Hiz, north)", 0, (19304.5, 26624.3), r"^(chaos hound)$", 60.0),  # n 6, 44-45
     ("chaoshoundstakishhizsouth", "Chaos Hounds (Takish'Hiz, south)", 0, (18961.3, 27252.5), r"^(chaos hound)$", 60.0),  # n 6, 44-46
+    ("corrodedclockworkseternaldesert", "Corroded Clockworks (Eternal Desert)", 0, (20849.0, 22883.0), r"^(corroded clockwork)$", 90.0),  # n 19, 37, the census of 2026-12-27
     ("cryptmummiessslathis", "Crypt Mummies (Sslathis)", 0, (22733.7, 28546.3), r"^(crypt mummy)$", 110.0),  # n 17, 26-28
     ("darkwispsgriffenneselephantgraveyard", "Darkwisps & Griffennes (Elephant Graveyard)", 0, (13650.9, 26272.7), r"^(darkwisp|griffenne|spineback)$", 60.0),  # n 24, 37-38
     ("darkwispsspiritselephantgraveyard", "Darkwisps & Spirits (Elephant Graveyard)", 0, (13623.8, 27712.2), r"^(darkwisp|spirit)$", 60.0),  # n 12, 37-40, guide: PHANTOMS
     ("deathfistdeathfistforge", "Deathfist (Deathfist Forge)", 0, (20890.5, 17469.2), r"^(deathfist myrmidon|deathfist priest|deathfist champion)$", 100.0),  # n 15, 27-33, guide: DFC - DEATHFIST CITADEL; MYRMIDONS
-    ("deathfistnorthwesternro", "Deathfist (Northwestern Ro)", 0, (22550.2, 18544.7), r"^(deathfist legionnaire|deathfist healer|deathfist myrmidon|deathfist priest|deathfist oracle)$", 100.0),  # n 17, 23-30, guide: MTG DEATHFISTS; MTG DEATHFISTS/NASEHIRS; MYRMIDONS
     ("deathfistmyrmidonspriestsdeathfistforge", "Deathfist Myrmidons & Priests (Deathfist Forge)", 0, (21350.9, 17548.5), r"^(deathfist myrmidon|deathfist priest)$", 100.0),  # n 15, 27-42, guide: MYRMIDONS
     ("deathfistmyrmidonsdeathfistforge", "Deathfist Myrmidons (Deathfist Forge)", 0, (21664.2, 16516.4), r"^(deathfist myrmidon|deathfist priest)$", 80.0),  # n 14, 27-31, guide: MYRMIDONS
     ("deathfistprophetsreaversserpenthills", "Deathfist Prophets & Reavers (Serpent Hills)", 0, (17885.9, 22152.7), r"^(deathfist prophet|deathfist reaver)$", 100.0),  # n 10, 38-40, guide: DFC - DEATHFIST CITADEL
@@ -808,6 +815,8 @@ CENSUS_CAMPS = [
     ("deathfistreaversdeathfisthordesouth", "Deathfist Reavers (Deathfist Horde, south)", 0, (19229.1, 21506.3), r"^(deathfist reaver|deathfist prophet)$", 90.0),  # n 11, 38-40, guide: DFC - DEATHFIST CITADEL
     ("deathfistridersdeathfistcitadel", "Deathfist Riders (Deathfist Citadel)", 0, (21705.8, 18026.9), r"^(deathfist rider)$", 70.0),  # n 7, 31-33
     ("decayingzombiesnorthwesternro", "Decaying Zombies (Northwestern Ro)", 0, (22927.3, 16943.6), r"^(decaying zombie|skeleton|decaying guardian|rotting wolf|grave rat)$", 150.0),  # n 15, 17-22
+    ("deathrattlersnorthwesternronorth", "Death Rattlers (Northwestern Ro, north)", 0, (22522.0, 16314.0), r"^(death rattler|scarab)$", 190.0),  # n 7, 23-24, ticket 7625
+    ("deathrattlersnorthwesternrosouth", "Death Rattlers (Northwestern Ro, south)", 0, (22256.0, 16639.0), r"^(death rattler)$", 210.0),  # n 11, 23-25, ticket 7625
     ("defiledmummiesfortalliance", "Defiled Mummies (Fort Alliance)", 0, (14484.3, 24563.5), r"^(defiled mummy)$", 80.0),  # n 8, 42-43
     ("direratshagley", "Dire Rats (Hagley)", 0, (7739.3, 17447.5), r"^(dire rat|tomb rat|grave spider)$", 100.0),  # n 17, 15-17
     ("direworgsrabidgreatbearsdshinnsredoubt", "Dire Worgs & Rabid Great Bears (Dshinn's Redoubt)", 0, (16124.8, 18829.3), r"^(dire worg|rabid great bear)$", 190.0),  # n 12, 44-51
@@ -815,37 +824,67 @@ CENSUS_CAMPS = [
     ("elephantsrazorbackswidowspeak", "Elephants & Razorbacks (Widow's Peak)", 0, (13880.6, 22961.4), r"^(elephant|razorback)$", 270.0),  # n 18, 28-38
     ("elitefungusmencentaurvalley", "Elite Fungusmen (Centaur Valley)", 0, (14477.9, 22367.8), r"^(elite fungusman)$", 70.0),  # n 8, 36-40
     ("enthralledminotaursrunnyeye", "Enthralled Minotaurs (Runnyeye)", 0, (17744.0, 13563.5), r"^(enthralled minotaur)$", 100.0),  # n 7, 26-26
+    ("envariczombiesskeletonsenvar", "Envaric Zombies & Skeletons (Envar)", 1, (5281.0, 9260.0), r"^(envaric zombie|envaric skeleton|jal'raeth commoner|jal'raeth noble)$", 180.0),  # n 50, 53-57, the census of 2026-12-27
+    ("farstoneminerssphinxpyramid", "Farstone Miners (Sphinx Pyramid)", 1, (9823.0, 5785.0), r"^(farstone miner)$", 60.0),  # n 9, 10-12, the census of 2026-12-27
     ("fireantsrogueclockworks", "Fire Ants (Rogue Clockworks)", 0, (25005.5, 6157.2), r"^(fire ant)$", 60.0),  # n 6, 8-10
+    ("frightenersdespairsmulinsreach", "Frighteners & Despairs (Mu Lin's Reach)", 0, (23326.0, 12672.0), r"^(frightener|despair|dark chanter|dread)$", 110.0),  # n 36, 29-34, the census of 2026-12-27
     ("froglokdarguk", "Froglok Dar (Guk)", 0, (24726.2, 29347.0), r"^(froglok dar warrior|froglok dar wizard|froglok dar shaman)$", 90.0),  # n 19, 38-43
     ("froglokguardsguk", "Froglok Guards (Guk)", 0, (25216.7, 30357.8), r"^(froglok guard|froglok fisherman|froglok forager)$", 80.0),  # n 13, 5-6
+    ("froglokwarriorsscoutssslathis", "Froglok Warriors & Scouts (Sslathis)", 0, (23579.0, 29599.0), r"^(froglok warrior|froglok scout)$", 130.0),  # n 13, 23-25, the census of 2026-12-27
     ("froglokwarriorsshamansantcolonies", "Froglok Warriors & Shamans (Ant Colonies)", 0, (20233.5, 29344.7), r"^(froglok warrior|froglok shaman)$", 90.0),  # n 15, 31-33
     ("frosthoundspermafrost", "Frost Hounds (Permafrost)", 0, (4503.9, 4415.9), r"^(frost hound)$", 90.0),  # n 9, 47-51, guide: PERMAFROST
     ("funguscockroachescollonridgecemetary", "Fungus Cockroaches (Collonridge Cemetary)", 0, (24027.1, 8161.7), r"^(fungus cockroach)$", 80.0),  # n 8, 6-7
+    ("ghastlykinsoulescortswestfeerrott", "Ghastly Kin & Soul Escorts (West Feerrott)", 1, (6258.0, 8816.0), r"^(ghastly kin|soul escort)$", 180.0),  # n 13, 24-27, the census of 2026-12-27
     ("gnollberserkersshamanswidowspeak", "Gnoll Berserkers & Shamans (Widow's Peak)", 0, (13696.4, 22506.5), r"^(gnoll berserker|gnoll shaman)$", 120.0),  # n 12, 33-40
     ("gnollraidersbandithills", "Gnoll Raiders (Bandit Hills)", 0, (13575.2, 14646.9), r"^(gnoll raider|gnoll mystic)$", 100.0),  # n 17, 16-35
     ("gnollsbearcave", "Gnolls (Bear Cave)", 0, (9280.0, 17517.3), r"^(gnoll strongfang|widowmaker|gnoll spiritpaw)$", 130.0),  # n 26, 16-27
+    ("gnollscoutssoldiersblackburrow", "Gnoll Scouts & Soldiers (Blackburrow)", 0, (12598.0, 12976.0), r"^(gnoll scout|gnoll soldier|gnoll shaman|gnoll ruffian)$", 150.0),  # n 27, 20-28, the census of 2026-12-27
     ("gnollsjethroscast", "Gnolls (Jethro's Cast)", 0, (6470.8, 13292.3), r"^(gnoll ranger|gnoll ovate|gnoll warder|gnoll spear fisher|gnoll hierophant)$", 180.0),  # n 28, 17-22
     ("goblinbanditssaerktowers", "Goblin Bandits (Saerk Towers)", 0, (20350.2, 13177.8), r"^(goblin bandit)$", 60.0),  # n 7, 25-25
+    ("goblingladiatorsmossmouthcavern", "Goblin Gladiators (Moss Mouth Cavern)", 0, (19376.0, 12697.0), r"^(goblin gladiator|goblin witch doctor|goblin brigand|goblin scout)$", 160.0),  # n 28, 33-34, the census of 2026-12-27
     ("goldenemberfliesspidermine", "Golden Emberflies (Spider Mine)", 0, (9150.8, 19046.5), r"^(golden emberfly)$", 60.0),  # n 6, 28-28
+    ("graniteguardiansgeomancerscitadel", "Granite Guardians (Geomancer's Citadel)", 1, (4675.0, 2493.0), r"^(granite guardian|mithril gargoyle|construct of earth|mercurial construct)$", 90.0),  # n 20, 51-60, the census of 2026-12-27
     ("greyfleshpikesqeynosprison", "Greyflesh Pikes (Qeynos Prison)", 0, (4089.4, 17213.9), r"^(greyflesh pike)$", 90.0),  # n 11, 8-8
     ("griffawnsgriffonssaltmine", "Griffawns & Griffons (Salt Mine)", 0, (15036.7, 18535.8), r"^(griffawn|griffon|rabid great bear)$", 170.0),  # n 12, 32-45
     ("griffonsserpenthills", "Griffons (Serpent Hills)", 0, (17603.5, 22991.3), r"^(griffon warrior|griffon nest protector|griffon elder)$", 180.0),  # n 27, 48-49, guide: GRIFFON WARRIORS
+    ("highwaymennorthernro", "Highwaymen (Northern Ro)", 0, (24240.0, 15817.0), r"^(highwayman)$", 70.0),  # n 11, 5, the census of 2026-12-27
     ("holcieltombofkings", "Holciel (Tomb of Kings)", 0, (21072.5, 14183.0), r"^(holciel guard|holciel commoner|holciel noble|holciel bureaucrat|summoned sentinel|hociel bureaucrat|fallen treasure hunter)$", 310.0),  # n 56, 31-34
+    ("housedshinndshinnsredoubt", "House Dshinn (Dshinn's Redoubt)", 0, (16532.0, 18520.0), r"^(house dshinn knight|house dshinn ritualist|house dshinn cleric|dshinn necromancer)$", 85.0),  # n 28, 42-45, the census of 2026-12-27
     ("icedrakesanuvillage", "Ice Drakes (Anu Village)", 0, (8803.2, 6022.4), r"^(ice drake)$", 160.0),  # n 12, 43-50, guide: SNOW GRIFFONS
     ("icedrakespermafrost", "Ice Drakes (Permafrost)", 0, (4428.9, 4896.1), r"^(ice drake)$", 70.0),  # n 16, 48-52
     ("iceclawbearssnowblindplains", "Iceclaw Bears (Snowblind Plains)", 0, (7664.4, 4150.7), r"^(iceclaw bear)$", 110.0),  # n 19, 46-50
+    ("icegoblinspermafrost", "Ice Goblins (Permafrost)", 0, (4906.0, 4361.0), r"^(ice goblin warrior|ice goblin shaman|ice goblin wizard|ice goblin guard)$", 150.0),  # n 69, 45-53, the census of 2026-12-27
     ("imprisonedsoulsisleofdread", "Imprisoned Souls (Isle of Dread)", 0, (24863.6, 2597.8), r"^(imprisoned soul)$", 90.0),  # n 9, 53-53
+    ("lionguardbrigandsseaoflions", "Lionguard Brigands (Sea of Lions)", 0, (20536.0, 26329.0), r"^(lionguard brigand|lionguard cultist)$", 60.0),  # n 9, 39-41, the census of 2026-12-27
+    ("lizardmanoutcastsmoggoksgate", "Lizardman Outcasts (Moggok's Gate)", 1, (8407.0, 7656.0), r"^(lizardman outcast)$", 150.0),  # n 8, 5-7, the census of 2026-12-27
+    ("magmaguardiansgeomancerscitadel", "Magma Guardians (Geomancer's Citadel)", 1, (4700.0, 2345.0), r"^(magma guardian|construct of fire)$", 60.0),  # n 9, 58-60, the census of 2026-12-27
+    ("mindwhipperscollonridgecemetary", "Mindwhippers (Collonridge Cemetary)", 0, (22280.0, 7720.0), r"^(mindwhipper|mindwhipper drone)$", 80.0),  # n 10, 7-10, the census of 2026-12-27
+    ("modelxivsdeadlycorrosionsrogueclockworks", "Model XIVs & Deadly Corrosions (Rogue Clockworks)", 0, (24921.0, 7303.0), r"^(model xiv|deadly corrosion|model series xxiii|guard model)$", 150.0),  # n 32, 13-19, the census of 2026-12-27
     ("mosssnakesbagavillage", "Moss Snakes (Baga Village)", 0, (14634.9, 9748.8), r"^(moss snake|lightning bug)$", 110.0),  # n 12, 8-9
+    ("murkwoodspidershogspaineel", "Murkwood Spiders & Hogs (Paineel)", 2, (7853.0, 9339.0), r"^(murkwood spider|murkwood hog|ooze)$", 230.0),  # n 38, 31-35, the census of 2026-12-27
+    ("nasehirnorthwesternro", "Nasehir (Northwestern Ro)", 0, (22550.2, 18544.7), r"^(nasehir wizard|nasehir ranger|nasehir rogue|nasehir scout)$", 150.0),  # n 17, 24-29, where the Deathfist stood until 2026-12
+    ("orcraidersthedruk", "Orc Raiders (Thedruk)", 0, (19462.0, 8723.0), r"^(orc raider|orc war brute)$", 150.0),  # n 16, 16-17, the census of 2026-12-27
+    ("orcransackershodstockandtemby", "Orc Ransackers (Hodstock and Temby)", 0, (25053.0, 14553.0), r"^(orc ransacker)$", 60.0),  # n 9, 10, the census of 2026-12-27
     ("orcthugsspiritiststhedruk", "Orc Thugs & Spiritists (Thedruk)", 0, (18431.6, 8248.0), r"^(orc thug|orc spiritist)$", 60.0),  # n 9, 7-8
     ("orcsthedruknorth", "Orcs (Thedruk, north)", 0, (19298.1, 7893.7), r"^(orc arsonist|orc chemist|orc spiritist)$", 160.0),  # n 19, 7-12
     ("petroleumoozeswhalehill", "Petroleum Oozes (Whale Hill)", 0, (5072.0, 15661.9), r"^(petroleum ooze)$", 170.0),  # n 15, 12-12
+    ("pickclawbrawlersbastablevillage", "Pickclaw Brawlers (Bastable Village)", 0, (17318.0, 15050.0), r"^(pickclaw brawler|pickclaw shaman)$", 230.0),  # n 73, 1-9, the census of 2026-12-27
+    ("pickclawbrawlersrunnyeye", "Pickclaw Brawlers (Runnyeye)", 0, (17073.0, 13370.0), r"^(pickclaw brawler|pickclaw shaman)$", 110.0),  # n 12, 8-9, the census of 2026-12-27
+    ("pickclawsoldiersrunnyeyeeast", "Pickclaw Soldiers (Runnyeye, east)", 0, (17671.0, 12787.0), r"^(pickclaw soldier|pickclaw elder)$", 150.0),  # n 27, 48, the census of 2026-12-27
+    ("pickclawsoldiersrunnyeyesouth", "Pickclaw Soldiers (Runnyeye, south)", 0, (16693.0, 14145.0), r"^(pickclaw soldier|pickclaw elder)$", 80.0),  # n 9, 48, the census of 2026-12-27
+    ("pickclawwarriorsbandithills", "Pickclaw Warriors (Bandit Hills)", 0, (16503.0, 14587.0), r"^(pickclaw warrior|pickclaw mystic)$", 90.0),  # n 24, 20-28, the census of 2026-12-27
+    ("pickclawwarriorsrunnyeye", "Pickclaw Warriors (Runnyeye)", 0, (16995.0, 12228.0), r"^(pickclaw warrior|pickclaw mystic)$", 100.0),  # n 13, 26-28, the census of 2026-12-27
     ("prisonratsqeynosprison", "Prison Rats (Qeynos Prison)", 0, (5496.8, 19045.8), r"^(prison rat)$", 80.0),  # n 8, 17-18
     ("redantcarpentersburialmounds", "Red Ant Carpenters (Burial Mounds)", 0, (19051.4, 29769.2), r"^(red ant carpenter)$", 60.0),  # n 6, 34-35
     ("redantcarpentersstonewatchers", "Red Ant Carpenters (Stone Watchers)", 0, (19759.4, 30069.8), r"^(red ant carpenter)$", 60.0),  # n 6, 34-36
     ("redantsantcolonies", "Red Ants (Ant Colonies)", 0, (21489.3, 28535.2), r"^(red ant leafcutter|red ant warrior|red ant carpenter)$", 120.0),  # n 11, 35-40
     ("sacredmonarchsmayflyglade", "Sacred Monarchs (Mayfly Glade)", 0, (10540.5, 18828.9), r"^(sacred monarch)$", 90.0),  # n 11, 30-30
+    ("scarabsscorpionsseaoflions", "Scarabs & Scorpions (Sea of Lions)", 0, (21659.0, 27693.0), r"^(shredder scarab|whiptail scorpion|scorched spirit|stone spider)$", 60.0),  # n 24, 35-38, the census of 2026-12-27
     ("scorchedspiritsseaoflions", "Scorched Spirits (Sea of Lions)", 0, (21045.2, 26410.2), r"^(scorched spirit)$", 60.0),  # n 7, 37-38
+    ("seisenmonksshontomonastery", "Seisen Monks (Shon-To Monastery)", 0, (16232.0, 8524.0), r"^(seisen initiate|seisen disciple|seisen ironskin)$", 150.0),  # n 31, 10-14, the census of 2026-12-27
+    ("shriekstakxizsouth", "Shrieks (Tak 'Xiz South)", 0, (17779.0, 27417.0), r"^(shriek)$", 60.0),  # n 8, 43, the census of 2026-12-27
     ("shrublingsspirittalkerswood", "Shrublings (Spirit Talker's Wood)", 0, (12132.0, 11518.0), r"^(shrubling)$", 60.0),  # n 8, 30-30
+    ("silothssaltminesouth", "Siloths (Salt Mine, south)", 0, (14829.0, 19409.0), r"^(siloth knight|siloth necromancer|siloth guard)$", 80.0),  # n 13, 40, the census of 2026-12-27
     ("skeletonpiratesalfarakruins", "Skeleton Pirates (Al Farak Ruins)", 0, (23622.9, 19313.7), r"^(skeleton pirate)$", 60.0),  # n 6, 15-18
     ("skeletonsdecayingzombiesalkaradruins", "Skeletons & Decaying Zombies (Al Karad Ruins)", 0, (9089.2, 14882.5), r"^(skeleton|decaying zombie|grave rat)$", 200.0),  # n 33, 16-20
     ("skeletonsbagavillage", "Skeletons (Baga Village)", 0, (14041.8, 11612.1), r"^(skeleton)$", 60.0),  # n 8, 19-21
@@ -856,18 +895,25 @@ CENSUS_CAMPS = [
     ("snowgriffonsanuvillage", "Snow Griffons (Anu Village)", 0, (8939.9, 5120.8), r"^(snow griffon)$", 60.0),  # n 6, 46-46, guide: SNOW GRIFFONS
     ("snowgriffonssnowblindplains", "Snow Griffons (Snowblind Plains)", 0, (7436.0, 4583.3), r"^(snow griffon)$", 60.0),  # n 6, 46-47, guide: SNOW GRIFFONS
     ("spinebackslionweressaltmine", "Spinebacks & Lionweres (Salt Mine)", 0, (13507.9, 19644.4), r"^(spineback|lionwere)$", 160.0),  # n 11, 33-42
-    ("spinebacksmilasreef", "Spinebacks (Mila's Reef)", 0, (12452.3, 31176.0), r"^(spineback)$", 60.0),  # n 6, 36-38
     ("sunbeetleswhalehill", "Sunbeetles (Whale Hill)", 0, (4360.2, 16696.1), r"^(sunbeetle|giant rat|large spider)$", 240.0),  # n 16, 5-10
     ("sunstarstakishhiz", "Sunstars (Takish'Hiz)", 0, (19508.2, 27554.5), r"^(sunstar|moon wraith|star knight|plague stalker)$", 210.0),  # n 28, 44-52
+    ("taeewbrokenskullrockwest", "Tae Ew (Brokenskull Rock, west)", 0, (20709.0, 30144.0), r"^(tae ew shaman|tae ew soldier)$", 70.0),  # n 10, 42-47, the census of 2026-12-27
     ("taeewcazicthule", "Tae Ew (Cazic-Thule)", 0, (14757.1, 30440.1), r"^(tae ew devastator|tae ew templar|tae ew champion|tae ew crusader|tae ew hierophant|tae ew zealot|thulian maneater|tae ew chosen)$", 310.0),  # n 56, 42-49
+    ("taeewcrusaderslakenoregard", "Tae Ew Crusaders (Lake Noregard)", 0, (17025.0, 29637.0), r"^(tae ew crusader|tae ew hierophant|tae ew devastator)$", 110.0),  # n 22, 41-43, the census of 2026-12-27
     ("taeewelephantgraveyard", "Tae Ew (Elephant Graveyard)", 0, (14915.7, 27755.0), r"^(tae ew crusader|tae ew devastator|tae ew hierophant)$", 140.0),  # n 15, 41-43
     ("taeewhierophantslakenoregard", "Tae Ew Hierophants (Lake Noregard)", 0, (17120.7, 28448.2), r"^(tae ew hierophant|tae ew crusader|tae ew devastator)$", 100.0),  # n 12, 41-43
     ("taeewknightsstonewatchers", "Tae Ew Knights (Stone Watchers)", 0, (18237.4, 30294.9), r"^(tae ew knight|tae ew destroyer|tae ew witchdoctor)$", 90.0),  # n 14, 37-39
+    ("taeewtakxizsouthnorth", "Tae Ew (Tak 'Xiz South, north)", 0, (16212.0, 27219.0), r"^(tae ew crusader|tae ew hierophant|tae ew devastator)$", 60.0),  # n 11, 42-44, the census of 2026-12-27
     ("taintedwolvesmarielvillage", "Tainted Wolves (Mariel Village)", 0, (5501.8, 11317.5), r"^(tainted wolf)$", 80.0),  # n 6, 32-32
+    ("taksehirguardsgreatwaste", "Taksehir Guards (Great Waste)", 0, (23758.0, 24589.0), r"^(taksehir guard|taksehir warrior|taksehir ranger)$", 60.0),  # n 18, 43-45, the census of 2026-12-27
     ("tamegriffonsnorthkithicor", "Tame Griffons (North Kithicor)", 0, (21281.9, 10704.0), r"^(tame griffon)$", 70.0),  # n 8, 28-28
+    ("tarlinsbanditsjethroscast", "Tarlin's Bandits (Jethro's Cast)", 0, (5414.0, 13387.0), r"^(tarlin's bandit)$", 60.0),  # n 8, 37-39, the census of 2026-12-27
     ("tenaciousfrostgiantspermafrosteast", "Tenacious Frost Giants (Permafrost, east)", 0, (5503.0, 5110.8), r"^(tenacious frost giant)$", 290.0),  # n 32, 44-59, guide: TFGS - TENACIOUS FROST GIANTS
     ("tenaciousfrostgiantspermafrostwest", "Tenacious Frost Giants (Permafrost, west)", 0, (4939.8, 5466.0), r"^(tenacious frost giant)$", 70.0),  # n 10, 57-60, guide: TFGS - TENACIOUS FROST GIANTS
     ("thicketvipersmistythicket", "Thicket Vipers (Misty Thicket)", 0, (17911.2, 10551.9), r"^(thicket viper)$", 60.0),  # n 6, 8-8
+    ("trollcrusaderselementaltowers", "Troll Crusaders (Elemental Towers)", 0, (25676.0, 26174.0), r"^(troll crusader|troll raider)$", 90.0),  # n 14, 30-31, the census of 2026-12-27
+    ("truearrowwarriorstakxiv", "Truearrow Warriors (Tak 'Xiv)", 0, (18588.0, 24484.0), r"^(truearrow warrior|truearrow scout)$", 75.0),  # n 13, 46, the census of 2026-12-27
+    ("truearrowwarriorstakxiz", "Truearrow Warriors (Tak 'Xiz)", 0, (17109.0, 24741.0), r"^(truearrow warrior|truearrow scout)$", 95.0),  # n 12, 46, the census of 2026-12-27
     ("waterratshodstockandtemby", "Water Rats (Hodstock and Temby)", 0, (24932.6, 13616.6), r"^(water rat)$", 80.0),  # n 12, 10-13
     ("werelionscentaurrangerscentaurvalley", "Werelions & Centaur Rangers (Centaur Valley)", 0, (14511.3, 21470.3), r"^(werelion|centaur ranger|centaur druid)$", 130.0),  # n 14, 33-33
     ("widowspiderlingsrogueclockworks", "Widow Spiderlings (Rogue Clockworks)", 0, (24160.6, 6776.5), r"^(widow spiderling)$", 60.0),  # n 6, 7-8
@@ -953,6 +999,7 @@ CENSUS_CAMPS = [
     ("welahinaierudscrossing", "Welahi-Nai (Erud's Crossing)", 2, (11192.0, 2472.1), r"^(welahi\-nai mujahed|welahi\-nai spahi|welahi\-nai ademzada|stoneshell seaturtle)$", 150.0),  # n 22, 56-63
     ("welahinaikerraisle", "Welahi-Nai (Kerra Isle)", 2, (4742.1, 6645.2), r"^(welahi\-nai myrmidon|welahi\-nai amir|welahi\-nai priestess|welahi\-nai mage|welahi\-nai puzhal|welahi\-nai fisherman)$", 260.0),  # n 50, 59-63
     ("welahinaifishermenkerraisle", "Welahi-Nai Fishermen (Kerra Isle)", 2, (4456.6, 7088.4), r"^(welahi\-nai fisherman)$", 60.0),  # n 6, 59-61
+    ("zombieswalkingdeadthegreenrift", "Zombies & Walking Dead (The Green Rift)", 0, (23482.0, 10468.0), r"^(zombie|walking dead|skeleton|skeletal wolf|haunt)$", 150.0),  # n 59, 17-21, the census of 2026-12-27
 ]
 
 

@@ -39,7 +39,9 @@ class TestCensusList(unittest.TestCase):
         tele = set(g.tele_camps(CAMPS)) | {a for spec in g.CAMPS for a in spec[1]}
         for key, name, w, (x, z), pattern, reach in g.CENSUS_CAMPS:
             self.assertRegex(key, r"^[a-z0-9]+$")
-            self.assertEqual(key, re.sub(r"[^a-z0-9]", "", name.lower()), key)
+            # a camp renamed keeps its first key (CENSUS_ZONE)
+            if key not in g.CENSUS_ZONE:
+                self.assertEqual(key, re.sub(r"[^a-z0-9]", "", name.lower()), key)
             self.assertNotIn(key, tele)
             self.assertIn(w, (0, 1, 2))
             self.assertTrue(re.match(r"^\^\(.+\)\$$", pattern), pattern)

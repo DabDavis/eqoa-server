@@ -485,3 +485,23 @@ func TestAKillWorkedAheadOfItsPendingMarkKeepsNoCorpse(t *testing.T) {
 		t.Fatalf("its kill worked and the corpse emptied, it lay on: cleared %v", f.cleared)
 	}
 }
+
+// Slagbreath 2026-12-27: the quest worker's passes wait for the World's lock on
+// a busy server, and the kills heard meanwhile filled the queue and were
+// dropped. The kills waiting are worked between the passes, not only once they
+// are all done.
+func TestKillsWaitingAreWorkedBetweenPasses(t *testing.T) {
+	q := &QuestEngine{kills: make(chan entity.KillCredit, 4)}
+	placed := 0
+	q.placed = func(entity.EntityID, time.Time) { placed++ }
+	q.passes(
+		func() {
+			q.heardKill(entity.KillCredit{NPCID: 77, Died: time.Now(), NPCName: "a gharial"})
+		},
+		func() {
+			if placed != 1 || len(q.kills) != 0 {
+				t.Fatalf("the kill waited for the passes to end: worked %d, queued %d", placed, len(q.kills))
+			}
+		},
+	)
+}

@@ -501,7 +501,7 @@ func (q *QuestEngine) syncPointersLocked(sess *session.Session, p *entity.Player
 	if p == nil {
 		return
 	}
-	want, ids := q.wantLinesLocked(q.lookAt(sess), p, c)
+	want, ids := q.wantLinesLocked(q.lookAllAt(sess), p, c)
 	if sameLines(want, c.shown) {
 		c.pointerIDs = ids
 		return

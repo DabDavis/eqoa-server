@@ -38,8 +38,8 @@ func SessionOfCharacter(gw *entity.World, sm *session.Manager, serverID uint32) 
 		if _, replaced := sess.ReplacedFor(); replaced || sess.PendingTermination() {
 			continue
 		}
-		p := gw.SessionPlayer(sess)
-		if p == nil || p.CharServerID != serverID || !gw.IsLivePlayer(p) {
+		p := gw.LivePlayerOf(sess)
+		if p == nil || p.CharServerID != serverID {
 			continue
 		}
 		return sess

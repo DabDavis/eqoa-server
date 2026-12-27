@@ -298,7 +298,7 @@ func (q *QuestEngine) sendMarksLocked(sess *session.Session, p *entity.Player, c
 		return
 	}
 	end := q.beginPassLocked(p)
-	marks, ok := q.marksLocked(q.lookAt(sess), p, c, time.Now())
+	marks, ok := q.marksLocked(q.lookAllAt(sess), p, c, time.Now())
 	end()
 	if !ok {
 		return

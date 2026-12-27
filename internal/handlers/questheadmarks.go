@@ -211,7 +211,7 @@ func (q *QuestEngine) syncHeadMarks(now time.Time) {
 		}
 		c.headKey, c.headAt = key, now
 		end := q.beginPassLocked(p)
-		m := q.headMarksLocked(q.lookAt(sess), p, c)
+		m := q.headMarksLocked(q.lookAllAt(sess), p, c)
 		end()
 		if s := headMarksText(m); s != c.headSent {
 			c.headSent = s

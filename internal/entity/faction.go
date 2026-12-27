@@ -699,13 +699,47 @@ func (w *World) ownStandingLocked(p *Player, faction string) int {
 // its starting one), false when the session has no player in the world: for
 // the quests' faction requirements and anything else outside the World.
 func (w *World) Standing(sess *session.Session, faction string) (int, bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	defer w.lockForStandings()()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil {
 		return 0, false
 	}
 	return w.standingLocked(p, faction), true
+}
+
+// Standings is Standing for every faction the world lists and any the
+// player has a standing of its own with, under one lock: the quest marks ask
+// for dozens a character every pass. False as Standing's.
+func (w *World) Standings(sess *session.Session) (map[string]int, bool) {
+	defer w.lockForStandings()()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil {
+		return nil, false
+	}
+	out := make(map[string]int, len(w.factions.list)+len(p.Factions))
+	for _, f := range w.factions.list {
+		out[f.Name] = w.standingLocked(p, f.Name)
+	}
+	for name := range p.Factions {
+		if _, ok := out[name]; !ok {
+			out[name] = w.standingLocked(p, name)
+		}
+	}
+	return out, true
+}
+
+// lockForStandings read-locks the world for reading standings, and returns
+// the unlock. Before a faction table is set (tests) it write-locks, as the
+// read then writes the default table.
+func (w *World) lockForStandings() func() {
+	w.mu.RLock()
+	if w.factions.set {
+		return w.mu.RUnlock
+	}
+	w.mu.RUnlock()
+	w.mu.Lock()
+	w.factions.ensure()
+	return w.mu.Unlock
 }
 
 // npcFactionLocked is the faction an NPC is of (npcfaction: its name's row

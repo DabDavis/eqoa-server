@@ -1155,6 +1155,18 @@ func (w *World) SessionPlayer(sess *session.Session) *Player {
 	return w.sessionPlayerLocked(sess)
 }
 
+// LivePlayerOf is the session's player while it is the world's current one
+// for its ServerID (SessionPlayer and IsLivePlayer under one lock), else nil.
+func (w *World) LivePlayerOf(sess *session.Session) *Player {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p := w.sessionPlayerLocked(sess)
+	if p == nil || w.Players[p.ServerID] != p {
+		return nil
+	}
+	return p
+}
+
 // IsLivePlayer reports whether p is the world's current Player for its
 // ServerID — false for the Player of a session whose character logged in
 // again (CreatePlayer replaced it).

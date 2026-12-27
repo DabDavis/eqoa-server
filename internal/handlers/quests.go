@@ -493,7 +493,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 		gw:         gw,
 		sm:         sm,
 		chars:      map[uint32]*questChar{},
-		kills:      make(chan entity.KillCredit, 256),
+		kills:      make(chan entity.KillCredit, 4096),
 		queued:     map[killKey]entity.KillCredit{},
 		infections: make(chan entity.InfectionHit, 64),
 		cures:      map[uint32]advisorBox{},
@@ -653,28 +653,55 @@ func (q *QuestEngine) run() {
 		case h := <-q.infections:
 			q.infect(h) // wereinfect.go
 		case <-q.wake:
-			q.syncMarks(time.Now())
-			q.syncProgress()
-			q.syncPointers()            // questpointers.go
-			q.syncHeadMarks(time.Now()) // questheadmarks.go
+			q.passes(
+				func() { q.syncMarks(time.Now()) },
+				q.syncProgress,
+				q.syncPointers,                         // questpointers.go
+				func() { q.syncHeadMarks(time.Now()) }, // questheadmarks.go
+			)
 		case <-tick.C:
-			q.checkReach()
-			q.checkPlaceOffers() // questplaceoffer.go: a quest offered at a place
-			q.checkSurvive()     // questsurvive.go: the Trial of Endurance's kind of step
-			q.checkWaiting()     // questroom.go: steps that waited for room
-			q.expireSpawns()
-			q.respawnLost()             // questevents.go: a spawn-only creature's lost spawns
-			q.checkNear()               // questnear.go: also acts on the spawns made above
-			q.checkStranded(time.Now()) // questencounter.go: a kill whose encounter ended
-			q.checkTrials(time.Now())   // questtrials.go: a trial's clocks and wards
-			q.checkRunes()              // questrune.go: a bind event's rune
-			q.syncMarks(time.Now())
-			q.syncProgress()
-			q.syncPointers()
-			q.syncQuestState() // questwalls.go: the walls passed, the items held
-			q.syncHeadMarks(time.Now())
-			q.retryInfections()           // wereinfect.go: grants whose keeping failed
-			q.sweepInfections(time.Now()) // wereinfect.go: infections at their end
+			q.passes(
+				q.checkReach,
+				q.checkPlaceOffers, // questplaceoffer.go: a quest offered at a place
+				q.checkSurvive,     // questsurvive.go: the Trial of Endurance's kind of step
+				q.checkWaiting,     // questroom.go: steps that waited for room
+				q.expireSpawns,
+				q.respawnLost,                          // questevents.go: a spawn-only creature's lost spawns
+				q.checkNear,                            // questnear.go: also acts on the spawns made above
+				func() { q.checkStranded(time.Now()) }, // questencounter.go: a kill whose encounter ended
+				func() { q.checkTrials(time.Now()) },   // questtrials.go: a trial's clocks and wards
+				q.checkRunes,                           // questrune.go: a bind event's rune
+				func() { q.syncMarks(time.Now()) },
+				q.syncProgress,
+				q.syncPointers,
+				q.syncQuestState, // questwalls.go: the walls passed, the items held
+				func() { q.syncHeadMarks(time.Now()) },
+				q.retryInfections,                        // wereinfect.go: grants whose keeping failed
+				func() { q.sweepInfections(time.Now()) }, // wereinfect.go: infections at their end
+			)
+		}
+	}
+}
+
+// passes runs the worker's passes, working every kill waiting after each: a
+// pass may wait seconds for the World's lock on a busy server, and the kills
+// must not wait for all of them (Slagbreath 2026-12-27: 2,000 kills dropped
+// with the queue full).
+func (q *QuestEngine) passes(run ...func()) {
+	for _, pass := range run {
+		pass()
+		q.drainKills()
+	}
+}
+
+// drainKills works every kill waiting, without waiting for more.
+func (q *QuestEngine) drainKills() {
+	for {
+		select {
+		case k := <-q.kills:
+			q.workKill(k.NPCID, k.Died)
+		default:
+			return
 		}
 	}
 }
@@ -1435,6 +1462,20 @@ type factionLook struct {
 // lookAt is a look at the session's player's standings.
 func (q *QuestEngine) lookAt(sess *session.Session) *factionLook {
 	return &factionLook{gw: q.gw, sess: sess}
+}
+
+// lookAllAt is lookAt with every standing read at once, under one World lock:
+// for a pass that reads many and changes none (the marks, the pointers).
+func (q *QuestEngine) lookAllAt(sess *session.Session) *factionLook {
+	look := q.lookAt(sess)
+	if look.gw != nil && sess != nil {
+		if all, ok := look.gw.Standings(sess); ok {
+			look.got = all
+		} else {
+			look.none = true
+		}
+	}
+	return look
 }
 
 // standing is the player's standing with a faction, false when it is not

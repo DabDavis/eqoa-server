@@ -22,7 +22,8 @@
 #
 # If before.sh fails or runs past $BEFORE_MAX seconds: the database goes back to the copy made after the save,
 # the old binary stays, keep.hold is removed, and the server re-execs into the same binary (the sessions
-# kept). If the new binary does not listen within a minute of the exec: it is stopped, the old binary goes
+# kept). If the new binary has not put the sessions back $EQOA_KEEP_RESUME_MAX seconds (300) after the exec, or
+# has died, or does not listen: it is stopped, the old binary goes
 # back (and the database, when a before.sh ran) and is started: the sessions end, as a cold swap ends them.
 #
 #   EQOA_UNIT=eqoa-game ./swap_keep.sh        (on the box; logs to $SWAP/swap.log)
@@ -153,9 +154,11 @@ if ! cp "$PENDING/gameserver" "$DIR/gameserver.swap" || ! mv "$DIR/gameserver.sw
 fi
 rm -f "$HOLD"
 log "keep: the new binary is in place after $(awk -v a="$held" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }') s of hold; the server execs into it"
-# the new process says what it put back; a binary that never gets that far is rolled back as a cold swap is
+# the new process says what it put back; a binary that never gets that far is rolled back as a cold swap is.
+# It builds the characters one after another, slower the more there are: 651 sessions were not back in 60 s on
+# 2026-12-27 and a sound binary was rolled back, so the wait is long, and short only when the process has gone
 ok=no
-for _ in $(seq 1 120); do
+for _ in $(seq 1 $((${EQOA_KEEP_RESUME_MAX:-300} * 2))); do
 	# not grep -q: it stops at the match, and under pipefail the tail it leaves with more than a pipe's
 	# worth of log to write dies of SIGPIPE, so the pipeline fails and a server that came up is rolled
 	# back (2026-11-07: 92 KB of dumps followed the line within the second; every player booted)
@@ -163,6 +166,7 @@ for _ in $(seq 1 120); do
 		ok=yes
 		break
 	fi
+	kill -0 "$pid" 2>/dev/null || break
 	sleep 0.5
 done
 if [ "$ok" = yes ] && listening; then

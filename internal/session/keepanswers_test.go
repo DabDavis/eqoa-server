@@ -12,6 +12,7 @@ import (
 var notKept = map[string]string{
 	"needsNewInstance":    "the client has the instance: the flag would start it over",
 	"pendingTermination":  "a session that ends is not kept",
+	"ending":              "a session that ends is not kept",
 	"ackCallbackFired":    "the login's: its callback is not carried either",
 	"worldMismatchLogged": "the log's alone: said once more",
 	"stoppedNoted":        "the log's alone: said once more",

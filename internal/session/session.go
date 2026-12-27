@@ -47,6 +47,7 @@ type Session struct {
 	characterInWorld   bool
 	inGame             bool
 	pendingTermination bool
+	ending             bool      // its end is being worked off (BeginEnding)
 	replacedAt         time.Time // set when another session took this one's character
 	quitAt             time.Time // its client quit (0x09B0) while creatures fought it: it ends when they stop
 	charListSent       bool      // Track if character list was actually sent
@@ -1927,6 +1928,26 @@ func (s *Session) SetPendingTermination(pending bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pendingTermination = pending
+}
+
+// BeginEnding marks the session as one whose end is being worked off (its
+// character's saves, its leaving the world), beside the tick (entity/beside.go).
+// It reports whether it was not: the end is one, however many ticks it takes.
+func (s *Session) BeginEnding() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ending {
+		return false
+	}
+	s.ending = true
+	return true
+}
+
+// Ending is whether the session's end is being worked off: it is sent nothing more.
+func (s *Session) Ending() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.ending
 }
 
 // SetQuitting records that the client quit (0x09B0) while creatures fought

@@ -359,6 +359,17 @@ func (w *World) PlayerSnapshot(id EntityID) (Player, bool) {
 	return *p, true
 }
 
+// SnapshotOf is a copy of p as it is now, taken under the lock, and whether p is the
+// world's own (not one a newer login replaced).
+func (w *World) SnapshotOf(p *Player) (Player, bool) {
+	if p == nil {
+		return Player{}, false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return *p, w.Players[p.ServerID] == p
+}
+
 // SyncSelfChannels writes the session's player into its own state channel
 // (0) and its stat channel (0x42) now rather than at the next sync, so a
 // respawn's HP and place go out with it, as the reference server's do.

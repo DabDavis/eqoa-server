@@ -642,6 +642,9 @@ func (l *Listener) tickAllSessions() {
 	taken := map[*session.Session]bool{}
 
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
+		if sess.Ending() {
+			return true // its logout is under way beside the tick
+		}
 		l.endQuitStay(sess, time.Now())
 		// Clean up sessions flagged for termination (ping timeout, disconnect)
 		if sess.PendingTermination() {
@@ -714,9 +717,17 @@ func (l *Listener) tickAllSessions() {
 	})
 	tickSessions(rdp, ticking)
 
-	// Remove terminated sessions and their ECS entities
+	// Remove terminated sessions and their ECS entities, their characters' saves
+	// not waited for (entity/beside.go)
 	for _, sess := range toRemove {
-		l.endSession(sess)
+		if !sess.BeginEnding() {
+			continue
+		}
+		if l.gameWorld == nil {
+			l.endSession(sess)
+			continue
+		}
+		l.gameWorld.LogoutBeside(func() { l.endSession(sess) })
 	}
 	if l.gameWorld != nil {
 		l.gameWorld.TickTurn(start, worldDone, time.Now(), l.tickInterval)
@@ -740,7 +751,8 @@ func (l *Listener) endQuitStay(sess *session.Session, now time.Time) {
 }
 
 // endSession saves a terminated session's character and takes it and the
-// session away.
+// session away. The tick runs on meanwhile (tickAllSessions): what it writes of
+// the player is read in one hold of the World's lock.
 func (l *Listener) endSession(sess *session.Session) {
 	log.Printf("Cleaning up terminated session %s (instance=0x%X, objectID=%d)",
 		sess.RemoteAddr(), sess.InstanceID(), sess.PlayerObjectID())
@@ -909,34 +921,35 @@ func (l *Listener) SaveAll() {
 
 // savePlayerPosition saves the player's current position to the database on disconnect.
 func (l *Listener) savePlayerPosition(sess *session.Session) {
-	player := l.gameWorld.SessionPlayer(sess)
-	if player == nil {
+	inWorld := l.gameWorld.SessionPlayer(sess)
+	if inWorld == nil {
+		return
+	}
+	// The character's row by its own serverid: the Player's ServerID is its
+	// entity id, another number when the character's collided with an NPC's
+	// (CreatePlayer).
+	record, err := l.charStore.GetByServerID(inWorld.CharServerID)
+	if err != nil {
+		log.Printf("savePlayerPosition: failed to load record for serverID=%d: %v", inWorld.CharServerID, err)
 		return
 	}
 	// A session whose character logged in again holds the OLD Player, no
 	// longer the world's: saving it wrote the stale window's position over
 	// the live one's.
-	if !l.gameWorld.IsLivePlayer(player) {
+	now, live := l.gameWorld.SnapshotOf(inWorld)
+	if !live {
 		log.Printf("savePlayerPosition: '%s' was replaced by a newer login, not saving the old session's position",
-			player.Name)
+			now.Name)
 		return
 	}
-
-	// The character's row by its own serverid: the Player's ServerID is its
-	// entity id, another number when the character's collided with an NPC's
-	// (CreatePlayer).
-	record, err := l.charStore.GetByServerID(player.CharServerID)
-	if err != nil {
-		log.Printf("savePlayerPosition: failed to load record for serverID=%d: %v", player.CharServerID, err)
-		return
-	}
+	player := &now
 
 	// The level and the experience into it, as the game holds them, whatever
 	// becomes of the place: until 2026-10-25 nothing wrote them, so every
 	// level gained, and a level a GM set, was gone at the next login.
 	// (a Relive's true level, never the Relive's: entity/marks.go, its row written beside)
 	record.Level, record.TotalXP, record.Debt = player.SavedProgress() // the debt: what experience has not yet paid (awardXP)
-	l.gameWorld.FlushRelive(player)
+	l.gameWorld.FlushRelive(inWorld)
 	record.UnusedTP, record.TotalTP = player.UnusedTP, player.TotalTP
 
 	// A death's place is not where the next login starts: the respawn would
@@ -1002,7 +1015,7 @@ func (l *Listener) savePlayerPosition(sess *session.Session) {
 			player.Name, player.World, player.X, player.Z, worldToSave)
 	}
 	record.World = int(worldToSave)
-	if to, facing, ok := l.gameWorld.ArenaReturn(player); ok {
+	if to, facing, ok := l.gameWorld.ArenaReturn(inWorld); ok {
 		record.World, record.X, record.Y, record.Z, record.Facing = int(to.World), to.X, to.Y, to.Z, facing
 	}
 

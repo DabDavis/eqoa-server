@@ -21,14 +21,18 @@ import (
 // bestiary (720 ms). Its own work in a respawn is next to nothing: it is all waiting.
 //
 // With SetWorkBesideTick on (the game server's start; the tests' worlds do it all in
-// Tick, so that what a tick did is done when it returns) two lanes take that work, each
-// a goroutine that lives while there is something in its queue:
+// Tick, so that what a tick did is done when it returns) three lanes take that work,
+// each a goroutine that lives while there is something in its queue:
 //
 //   - the saves (duels' purses, the combat records, the bestiary, the progress saves).
 //     Each empties a queue of its own with its own lock, in its order, and handlers
 //     and SaveAll already call them from their goroutines.
 //   - the respawns, one after another as they came due: the hook that moves the player
 //     and builds its MemoryDump, as a packet handler does for a rez's Yes.
+//   - the logouts, one after another: the character's saves (nine questions and writes,
+//     a turn at the connection each: over 100 ms of the longest turn's sessions in 28 of
+//     259 minutes of that day, over 500 in 4), then its leaving the world. The character
+//     stands in the world until it is saved, as one does whose client is silent.
 //
 // The rest (gates, travels, hero calls, the mercs' notes, corpses gone) stays the
 // tick's: the hooks that move a player change it without the lock, and they are quick.
@@ -41,10 +45,11 @@ import (
 const (
 	besideSaves = iota
 	besideRespawns
+	besideLogouts
 	besideLanes
 )
 
-var besideNames = [besideLanes]string{"saves", "respawns"}
+var besideNames = [besideLanes]string{"saves", "respawns", "logouts"}
 
 // besideWork is the lanes and their figures.
 type besideWork struct {
@@ -70,8 +75,19 @@ type besideJob struct {
 	run func()
 }
 
-// SetWorkBesideTick says whether the saves and the respawns run beside the tick.
+// SetWorkBesideTick says whether the saves, the respawns and the logouts run beside the
+// tick.
 func (w *World) SetWorkBesideTick(on bool) { w.beside.on.Store(on) }
+
+// LogoutBeside runs a session's end in the logouts' lane; here, with the work beside the
+// tick off.
+func (w *World) LogoutBeside(end func()) {
+	if !w.beside.on.Load() {
+		end()
+		return
+	}
+	w.beside.hand(besideLogouts, false, end)
+}
 
 // hand gives a lane a job. once leaves it out when one waits there already (the saves:
 // a run empties the queues whole).

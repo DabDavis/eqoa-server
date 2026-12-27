@@ -40,6 +40,7 @@ func newReviewWorld(t *testing.T) *reviewWorld {
 			campDummy+1+i, 25110+10*i, 15010+10*i, campWolfNear)
 	}
 	c.gw.LoadNPCs(database.NewNPCStore(db))
+	c.gw.SetRoamRadius(0) // state compares where they stand: none sets off on a wander while sees ticks the world
 	return w
 }
 

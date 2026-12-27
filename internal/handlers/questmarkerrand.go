@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync/atomic"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -17,6 +18,20 @@ import (
 // Such a step is marked at the waysender too while riding is far shorter than
 // the road.
 
+// wayNamesKept is wayNames'.
+var wayNamesKept atomic.Pointer[[]string]
+
+// wayNames is wayRoutes' names in order, sorted once: a marks pass goes through
+// them for every step under way, every second for every player.
+func wayNames() []string {
+	if k := wayNamesKept.Load(); k != nil && len(*k) == len(wayRoutes) {
+		return *k
+	}
+	names := slices.Sorted(maps.Keys(wayRoutes))
+	wayNamesKept.Store(&names)
+	return names
+}
+
 // errandWayLocked is the travel NPC in the player's place whose trip the
 // step's errand opens (waysendererrands.go) and that makes the shortest way to
 // target: the walk to the NPC and the walk on from where its trip lands,
@@ -29,7 +44,7 @@ func (q *QuestEngine) errandWayLocked(spots map[string][]entity.NPCSpot, p *enti
 	seeks := func(e wayErrand) bool { return e.seeks(quest, targets) }
 	var best wayHop
 	shortest, found := walk(x, z, target.X, target.Z)-coachStopGain, false
-	for _, npc := range slices.Sorted(maps.Keys(wayRoutes)) {
+	for _, npc := range wayNames() {
 		for _, r := range wayRoutes[npc] {
 			if r.Vampire || p.Level < r.MinLevel || !slices.ContainsFunc(r.Errands, seeks) {
 				continue

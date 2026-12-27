@@ -117,7 +117,12 @@ type QuestEngine struct {
 	// syncAsc is the Ascended records a sync of the marks reads once for
 	// every character's pass (questpass.go)
 	syncAsc *syncAscended
-	db      *database.SQLiteDB
+	// standings is lookAllAt's map, marking what a marks pass works in and
+	// marksBody what it writes, kept from one character's pass to the next
+	standings map[string]int
+	marking   marksRoom
+	marksBody []byte
+	db        *database.SQLiteDB
 	store   *database.QuestStore
 	inv     *database.InventoryStore
 	links   *ItemLinks // reward choices named as links (questrewardlinks.go)
@@ -1448,11 +1453,16 @@ func (q *QuestEngine) lookAt(sess *session.Session) *factionLook {
 }
 
 // lookAllAt is lookAt with every standing read at once, under one World lock:
-// for a pass that reads many and changes none (the marks, the pointers).
+// for a pass that reads many and changes none (the marks, the pointers). The
+// standings are in the engine's own map (q.standings), which the next lookAllAt
+// writes over: the look is the pass's alone. Must be called with q.mu held.
 func (q *QuestEngine) lookAllAt(sess *session.Session) *factionLook {
 	look := q.lookAt(sess)
 	if look.gw != nil && sess != nil {
-		if all, ok := look.gw.Standings(sess); ok {
+		if q.standings == nil {
+			q.standings = map[string]int{}
+		}
+		if all, ok := look.gw.Standings(sess, q.standings); ok {
 			look.got = all
 		} else {
 			look.none = true

@@ -699,14 +699,19 @@ func (w *World) Standing(sess *session.Session, faction string) (int, bool) {
 
 // Standings is Standing for every faction the world lists and any the
 // player has a standing of its own with, under one lock: the quest marks ask
-// for dozens a character every pass. False as Standing's.
-func (w *World) Standings(sess *session.Session) (map[string]int, bool) {
+// for dozens a character every pass. False as Standing's. They go in into,
+// emptied first (nil: a new map), which is what is returned.
+func (w *World) Standings(sess *session.Session, into map[string]int) (map[string]int, bool) {
 	defer w.lockForStandings()()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil {
 		return nil, false
 	}
-	out := make(map[string]int, len(w.factions.list)+len(p.Factions))
+	out := into
+	if out == nil {
+		out = make(map[string]int, len(w.factions.list)+len(p.Factions))
+	}
+	clear(out)
 	for _, f := range w.factions.list {
 		out[f.Name] = w.standingLocked(p, f.Name)
 	}

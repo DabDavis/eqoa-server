@@ -303,7 +303,8 @@ func (q *QuestEngine) sendMarksLocked(sess *session.Session, p *entity.Player, c
 	if !ok {
 		return
 	}
-	body := encodeQuestMarks(marks)
+	q.marksBody = appendQuestMarks(q.marksBody[:0], marks)
+	body := q.marksBody
 	if string(body) == c.marksSent {
 		return
 	}
@@ -381,10 +382,11 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		return float32(math.Hypot(float64(s.X-x), float64(s.Z-z)))
 	}
-	byKey := map[markKey]*questMark{}
+	room := &q.marking
+	byKey := emptied(&room.byKey)
 	var marks []*questMark
 	// the spots a step's mark is at: a giver there shows its "?" alone
-	stepAt := map[markSpot]bool{}
+	stepAt := emptied(&room.stepAt)
 	addAt := func(kind byte, s entity.NPCSpot, mq markQuest) {
 		spot := markSpotOf(s)
 		if kind == markTake && stepAt[spot] {
@@ -407,7 +409,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 	// a giver's: the nearest maxMarkSpots of its spawns that stand in the
 	// world (its spawn-only originals only where none does); each giver's
 	// worked out once a pass (the same spots, the same place: the same answer)
-	giverAt := map[string][]entity.NPCSpot{}
+	giverAt := emptied(&room.giverAt)
 	addGiver := func(name string, mq markQuest) {
 		if out, ok := giverAt[name]; ok {
 			for _, s := range out {
@@ -516,7 +518,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 	// that may be done again aside) marked by none, and each other name by the
 	// nearest of its givers (one in the player's world before one in another,
 	// before one standing nowhere)
-	taken := map[string]bool{}
+	taken := emptied(&room.taken)
 	for _, cq := range c.quests {
 		if qu := q.cat.byID[cq.QuestID]; qu != nil && (cq.Active() || cq.Done > 0 && !qu.Repeatable) {
 			taken[q.cat.foldedName(qu)] = true
@@ -541,10 +543,6 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		sort.Strings(givers)
 	}
-	type takeAt struct {
-		qu   *database.Quest
-		dist float32
-	}
 	// the quests still to be asked, the rest refused by what rarely changes,
 	// kept from the pass before (questtakecache.go; nil: every one)
 	cands := q.takeCandsLocked(p, c, now)
@@ -554,7 +552,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		return q.cat.givers[g]
 	}
-	byName := map[string]takeAt{}
+	byName := emptied(&room.byName)
 	for _, g := range givers {
 		d := float32(-1)
 		for _, qu := range giverQuests(g) {
@@ -575,7 +573,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			}
 		}
 	}
-	chosen := map[int]bool{}
+	chosen := emptied(&room.chosen)
 	for _, b := range byName {
 		chosen[b.qu.ID] = true
 	}
@@ -673,6 +671,32 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 	return out, true
 }
 
+// takeAt is a quest to take and how far its giver is.
+type takeAt struct {
+	qu   *database.Quest
+	dist float32
+}
+
+// marksRoom is what marksLocked works in, emptied at each pass: some six
+// hundred passes a second at six hundred players, each once with maps of its own.
+type marksRoom struct {
+	byKey   map[markKey]*questMark
+	stepAt  map[markSpot]bool
+	giverAt map[string][]entity.NPCSpot
+	taken   map[string]bool
+	byName  map[string]takeAt
+	chosen  map[int]bool
+}
+
+// emptied is *m with nothing in it, made at the first.
+func emptied[K comparable, V any](m *map[K]V) map[K]V {
+	if *m == nil {
+		*m = map[K]V{}
+	}
+	clear(*m)
+	return *m
+}
+
 // laterOnly is whether every quest on the mark is for later (a filter's,
 // questmarksfilter.go).
 func (m *questMark) laterOnly() bool {
@@ -717,21 +741,28 @@ func markCoord(f float32) uint64 {
 
 // clip is s within n bytes, cut at a rune and marked.
 func clip(s string, n int) string {
+	head, end := clipped(s, n)
+	return head + end
+}
+
+// clipped is clip in two parts: as much of s as is kept, and the mark ("" for a
+// text kept whole).
+func clipped(s string, n int) (head, end string) {
 	s = strings.TrimSpace(s)
 	if len(s) <= n {
-		return s
+		return s, ""
 	}
 	cut := n - 3
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return strings.TrimSpace(s[:cut]) + "..."
+	return strings.TrimSpace(s[:cut]), "..."
 }
 
 // putText writes a u8 byte count and the text, clipped to maxMarkText.
 func putText(b []byte, s string) []byte {
-	s = clip(s, maxMarkText)
-	return append(append(b, byte(len(s))), s...)
+	head, end := clipped(s, maxMarkText)
+	return append(append(append(b, byte(len(head)+len(end))), head...), end...)
 }
 
 // Quest flags, one u8 a quest after a set of marks or a tracker (petition
@@ -768,11 +799,14 @@ func markFlags(mq markQuest) byte {
 // each of its marks' quests' u8 flags in the same order (questFlagAbility,
 // questFlagLater).
 // Marks past maxMarksBytes (the flags in it) are left out.
-func encodeQuestMarks(marks []questMark) []byte {
-	out := []byte{0}
+func encodeQuestMarks(marks []questMark) []byte { return appendQuestMarks(nil, marks) }
+
+// appendQuestMarks is encodeQuestMarks added to out, an empty buffer.
+func appendQuestMarks(out []byte, marks []questMark) []byte {
+	out = append(out, 0)
 	n, flags := 0, 0
 	for _, m := range marks {
-		var b []byte
+		b := out // written after the marks before it, and left off when it does not fit
 		b = append(b, m.kind, m.world)
 		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(m.x))
 		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(m.z))
@@ -784,10 +818,10 @@ func encodeQuestMarks(marks []questMark) []byte {
 			b = putText(b, mq.line)
 			b = putText(b, mq.detail)
 		}
-		if len(out)+len(b)+flags+len(m.quests) > maxMarksBytes || n == 255 {
+		if len(b)+flags+len(m.quests) > maxMarksBytes || n == 255 {
 			break
 		}
-		out = append(out, b...)
+		out = b
 		n++
 		flags += len(m.quests)
 	}

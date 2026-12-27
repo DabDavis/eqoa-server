@@ -9,6 +9,7 @@ import (
 
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/protocol"
+	"github.com/eqoa/server/internal/session"
 )
 
 var (
@@ -146,7 +147,8 @@ func ParsePacket(data []byte) (*Packet, error) {
 type PacketBuilder struct {
 	writer *buffer.Writer
 	buf    []byte
-	rle    []byte // the last state message as it went, for the next one's (WriteMessage)
+	rle    []byte // the last state message as it went, for the next one's (WriteState)
+	value  []byte // the last entity update's value, for the next one's (entityRound.next)
 	// queued is what the packet took off its session's queue (preparePacket)
 	queued []*protocol.Message
 }
@@ -244,45 +246,15 @@ func (b *PacketBuilder) WriteMessage(msg *protocol.Message, seqNum uint16) error
 	// Checkpoint position so we can rollback on partial write failure
 	checkpoint := b.writer.Position()
 
+	// Handle state channel messages (0x00-0xF7) - need to RLE encode first to get correct size
+	if msg.Type.IsStateChannel() && !msg.Type.IsReliable() {
+		return b.WriteState(msg.Type, seqNum, msg.XORByte, msg.Data())
+	}
+
 	// Write message type
 	if err := b.writer.WriteByte(byte(msg.Type)); err != nil {
 		b.writer.SetPosition(checkpoint)
 		return err
-	}
-
-	// Handle state channel messages (0x00-0xF7) - need to RLE encode first to get correct size
-	if msg.Type.IsStateChannel() && !msg.Type.IsReliable() {
-		// RLE encode the data first
-		b.rle = protocol.AppendRunLength(b.rle[:0], msg.Data())
-		rleData := b.rle
-
-		if debuglog.Packets() {
-			log.Printf("WriteMessage: type=0x%02X (state channel) seq=%d xorByte=%d rawSize=%d rleSize=%d",
-				msg.Type, seqNum, msg.XORByte, msg.Size(), len(rleData))
-		}
-
-		// Write ORIGINAL data size (matching C# and Java reference implementations).
-		// Both write the pre-RLE data size here, NOT the encoded content size.
-		// The PS2 client uses this value for buffer allocation during RLE decode.
-		if err := b.writer.WriteSize(msg.Size()); err != nil {
-			b.writer.SetPosition(checkpoint)
-			return err
-		}
-
-		// Write seqNum + refNum + RLE data
-		if err := b.writer.WriteUint16(seqNum); err != nil {
-			b.writer.SetPosition(checkpoint)
-			return err
-		}
-		if err := b.writer.WriteByte(msg.XORByte); err != nil {
-			b.writer.SetPosition(checkpoint)
-			return err
-		}
-		if err := b.writer.WriteBytes(rleData); err != nil {
-			b.writer.SetPosition(checkpoint)
-			return err
-		}
-		return nil
 	}
 
 	// Debug: log the size being written (cast opcode to uint16 to ensure numeric format)
@@ -311,6 +283,48 @@ func (b *PacketBuilder) WriteMessage(msg *protocol.Message, seqNum uint16) error
 		return err
 	}
 	return nil
+}
+
+// nextUpdate is round's next update if it fits in left bytes of the packet, its
+// value in the builder's own room.
+func (b *PacketBuilder) nextUpdate(round *entityRound, conn *session.ConnectionData, left int) (entityUpdate, bool) {
+	u, ok := round.next(conn, b.value[:0], updateRoom(left))
+	if ok {
+		b.value = u.value[:0] // grown for it once
+	}
+	return u, ok
+}
+
+// WriteState writes state message seqNum on channel ch: its value XORed
+// against the message xorByte before it (0: whole), run-length encoded. An
+// error leaves the packet as it was.
+func (b *PacketBuilder) WriteState(ch protocol.MessageType, seqNum uint16, xorByte byte, value []byte) error {
+	checkpoint := b.writer.Position()
+	b.rle = protocol.AppendRunLength(b.rle[:0], value)
+	if debuglog.Packets() {
+		log.Printf("WriteState: type=0x%02X seq=%d xorByte=%d rawSize=%d rleSize=%d",
+			ch, seqNum, xorByte, len(value), len(b.rle))
+	}
+	err := b.writer.WriteByte(byte(ch))
+	// The ORIGINAL data size (matching C# and Java reference implementations),
+	// NOT the encoded content size: the PS2 client uses this value for buffer
+	// allocation during RLE decode.
+	if err == nil {
+		err = b.writer.WriteSize(len(value))
+	}
+	if err == nil {
+		err = b.writer.WriteUint16(seqNum)
+	}
+	if err == nil {
+		err = b.writer.WriteByte(xorByte)
+	}
+	if err == nil {
+		err = b.writer.WriteBytes(b.rle)
+	}
+	if err != nil {
+		b.writer.SetPosition(checkpoint)
+	}
+	return err
 }
 
 // Finish completes the packet by appending the CRC.

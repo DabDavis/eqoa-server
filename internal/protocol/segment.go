@@ -1,6 +1,9 @@
 package protocol
 
 import (
+	"encoding/binary"
+	"math/bits"
+
 	"github.com/eqoa/pkg/pkg/buffer"
 )
 
@@ -464,43 +467,40 @@ func RunLengthEncode(data []byte) []byte {
 	return AppendRunLength(make([]byte, 0, len(data)+10), data)
 }
 
-// AppendRunLength is RunLengthEncode, written after dst.
+// AppendRunLength is RunLengthEncode, written after dst. Zeroes, most of a state's
+// change, are counted eight bytes at a time.
 func AppendRunLength(dst, data []byte) []byte {
 	result := dst
 	length := len(data)
-	i := 0
-
-	for i < length {
+	for i := 0; i < length; {
 		// Count leading zeroes from position i
-		j := i
-		for j < length && data[j] == 0 && j-i < 0x7F {
+		j, end := i, min(length, i+0x7F)
+		for j+8 <= end {
+			w := binary.LittleEndian.Uint64(data[j:])
+			if w != 0 {
+				j += bits.TrailingZeros64(w) / 8
+				break
+			}
+			j += 8
+		}
+		for j < end && data[j] == 0 {
 			j++
 		}
-		zeroes := j - i
+		from := j
 
 		// Count bytes to copy (including isolated zeros followed by non-zero)
 		// Java: (buf.getByte(j) != 0 || j == end-1 || buf.getByte(j+1) != 0)
-		for j < length && (data[j] != 0 || j == length-1 || data[j+1] != 0) && j-i-zeroes < 0x7F {
+		end = min(length, from+0x7F)
+		for j < end && (data[j] != 0 || j == length-1 || data[j+1] != 0) {
 			j++
-		}
-		copyCount := j - zeroes - i
-
-		if copyCount == 0 && zeroes == 0 {
-			break
 		}
 
 		// Write: (copyCount|0x80), zeroCount, [copyBytes]
-		result = append(result, byte(copyCount|0x80))
-		result = append(result, byte(zeroes))
-		if copyCount > 0 {
-			result = append(result, data[i+zeroes:i+zeroes+copyCount]...)
-		}
-
-		i += copyCount + zeroes
+		result = append(result, byte((j-from)|0x80), byte(from-i))
+		result = append(result, data[from:j]...)
+		i = j
 	}
 
 	// Terminator
-	result = append(result, 0x00)
-
-	return result
+	return append(result, 0x00)
 }

@@ -555,7 +555,7 @@ func noteLobbyAfterPromotion(sess *session.Session, packet *Packet) {
 func (l *Listener) flushSession(sess *session.Session) {
 	rdp := NewRDPHandler(l)
 
-	if n, err := rdp.sendNext(sess); err != nil {
+	if n, err := rdp.sendNext(sess, nil); err != nil {
 		log.Printf("Failed to flush session %s: %v", sess.RemoteAddr(), err)
 	} else if n > 0 && debuglog.Packets() {
 		log.Printf("Flushed %d bytes to %s", n, sess.RemoteAddr())
@@ -656,7 +656,7 @@ func (l *Listener) tickAllSessions() {
 				toRemove = append(toRemove, sess)
 				return true
 			}
-			if _, err := rdp.sendNext(sess); err != nil {
+			if _, err := rdp.sendNext(sess, nil); err != nil {
 				log.Printf("Failed to send disconnect to replaced session %s: %v", sess.RemoteAddr(), err)
 			}
 			return true
@@ -693,7 +693,7 @@ func (l *Listener) tickAllSessions() {
 				toRemove = append(toRemove, sess)
 				return true
 			}
-			if _, err := rdp.sendNext(sess); err != nil {
+			if _, err := rdp.sendNext(sess, nil); err != nil {
 				log.Printf("Failed to send initial packet to %s: %v", sess.RemoteAddr(), err)
 			}
 		} else if sess.ServerWorldsTaken() {

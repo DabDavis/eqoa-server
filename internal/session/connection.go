@@ -2,6 +2,8 @@ package session
 
 import (
 	"bytes"
+	"crypto/subtle"
+	"math"
 	"sync"
 	"sync/atomic"
 )
@@ -406,6 +408,15 @@ func (cd *ConnectionData) ObjectChannels(to []*StateUpdateData) []*StateUpdateDa
 	cd.objMu.RLock()
 	defer cd.objMu.RUnlock()
 	return append(to, cd.serverObjects...)
+}
+
+// EntityObjects is every object channel allocated, by slot. The slice is never
+// written once it is given (growEntitySlots makes another), so it is read
+// without the lock.
+func (cd *ConnectionData) EntityObjects() []*StateUpdateData {
+	cd.objMu.RLock()
+	defer cd.objMu.RUnlock()
+	return cd.serverObjects
 }
 
 // EntitySlots is how many entity slots the client keeps, the player's own
@@ -818,11 +829,19 @@ func (s *StateUpdateData) GenerateXORDelta() (data []byte, seq uint16, xorByte b
 // AppendXORDelta is GenerateXORDelta with its data written over dst (from its
 // start), a caller's own buffer: with the room there, nothing is allocated.
 func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, xorByte byte) {
+	data, seq, xorByte, _ = s.AppendXORDeltaWithin(dst, math.MaxInt)
+	return data, seq, xorByte
+}
+
+// AppendXORDeltaWithin is AppendXORDelta for a caller with room for a value of
+// most bytes: a change to send of a longer value is left as it is, the next
+// call's, and fits is false.
+func (s *StateUpdateData) AppendXORDeltaWithin(dst []byte, most int) (data []byte, seq uint16, xorByte byte, fits bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if !s.isActive {
-		return nil, 0, 0
+		return nil, 0, 0, true
 	}
 
 	// Check if data differs from base (matches C# ServerObjectUpdate.GenerateUpdate);
@@ -836,7 +855,7 @@ func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, x
 	}
 
 	if !differs && !s.dirty {
-		return nil, 0, 0
+		return nil, 0, 0, true
 	}
 
 	// If data hasn't been newly dirtied but differs from base (client hasn't ACK'd),
@@ -844,7 +863,10 @@ func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, x
 	if !s.dirty && differs {
 		s.resendTicks++
 		if s.resendTicks < ResendInterval {
-			return nil, 0, 0
+			return nil, 0, 0, true
+		}
+		if len(s.data) > most {
+			return nil, 0, 0, false
 		}
 		s.resendTicks = 0
 		// A retransmission, not a new message: connection_append_state gives a
@@ -853,8 +875,12 @@ func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, x
 		// A new number per resend made the client apply the same state again,
 		// and an entity removal applied twice lands on an empty slot.
 		if s.sentOnce {
-			return s.retransmitLocked(dst)
+			data, seq, xorByte = s.retransmitLocked(dst)
+			return data, seq, xorByte, true
 		}
+	}
+	if len(s.data) > most {
+		return nil, 0, 0, false
 	}
 
 	// A new message: numbered once, its value kept in sent for the ack
@@ -866,7 +892,7 @@ func (s *StateUpdateData) AppendXORDelta(dst []byte) (data []byte, seq uint16, x
 	s.resendTicks = 0
 
 	data, xorByte = s.encodeLocked(dst, seq)
-	return data, seq, xorByte
+	return data, seq, xorByte, true
 }
 
 // forgetBase is for every write of data or baseXOR: GenerateXORDelta
@@ -910,9 +936,8 @@ func (s *StateUpdateData) encodeLocked(dst []byte, seq uint16) ([]byte, byte) {
 		return out, 0
 	}
 	ref := s.sent[0].data
-	for i := 0; i < len(out) && i < len(ref); i++ {
-		out[i] ^= ref[i]
-	}
+	n := min(len(out), len(ref))
+	subtle.XORBytes(out[:n], out[:n], ref[:n]) // many bytes at a time, no secret
 	return out, byte(seq - s.ackSeq)
 }
 

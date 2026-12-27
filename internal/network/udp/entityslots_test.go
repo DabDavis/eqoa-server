@@ -91,20 +91,21 @@ func TestPS2TickIsOneDatagram(t *testing.T) {
 	}
 }
 
-// A client keeping 128 has a datagram more for each 24 slots, each of them as
-// full as a PS2's, on the slots' own channels, and every channel is served as
-// soon as a PS2's would be: 127 in three ticks.
+// A client keeping 128 has as many updates more as a PS2 has for each 24
+// slots, on the slots' own channels, and every channel is served as soon as a
+// PS2's would be: 127 in three ticks. They go in as few datagrams as hold them:
+// sixty of these, of about 14 bytes, in one.
 func TestExtendedTickServesEverySlot(t *testing.T) {
 	r, sess, cli := slotsTick(t, 128)
 	seen := map[byte]int{}
 	for k := 0; k < 3; k++ {
 		got := tick(t, r, sess, cli)
-		if len(got) > statePacketsPerTick(128) {
-			t.Fatalf("tick %d: %d datagrams, want at most %d", k, len(got), statePacketsPerTick(128))
+		if len(got) != 1 {
+			t.Fatalf("tick %d: %d datagrams, want one", k, len(got))
 		}
 		for i, chs := range got {
-			if len(chs) > MaxStateUpdatesPerTick {
-				t.Fatalf("tick %d datagram %d: %d entity channels, more than one fits", k, i, len(chs))
+			if len(chs) > MaxStateUpdatesPerTick*statePacketsPerTick(128) {
+				t.Fatalf("tick %d datagram %d: %d entity channels, more than a tick's", k, i, len(chs))
 			}
 			for _, ch := range chs {
 				if ch >= 0x40 && ch < 0x6C {
@@ -123,7 +124,7 @@ func TestExtendedTickServesEverySlot(t *testing.T) {
 		}
 	}
 	if statePacketsPerTick(24) != 1 || statePacketsPerTick(25) != 2 || statePacketsPerTick(204) != 9 {
-		t.Fatal("statePacketsPerTick is not one datagram for each 24 slots")
+		t.Fatal("statePacketsPerTick is not one for each 24 slots")
 	}
 }
 

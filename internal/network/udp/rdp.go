@@ -228,16 +228,17 @@ func mergeReliablesInSequenceOrder(pending, retrans []*protocol.Message) []*prot
 // The packet is the caller's own; what sends it at once is sendNext, which
 // builds it in a kept buffer.
 func (r *RDPHandler) PreparePacket(sess *session.Session) []byte {
-	return r.preparePacket(sess, NewPacketBuilder())
+	return r.preparePacket(sess, NewPacketBuilder(), nil)
 }
 
-// sendNext sends the packet PreparePacket would build, if there is one, and
-// reports how many bytes went.
-func (r *RDPHandler) sendNext(sess *session.Session) (int, error) {
+// sendNext sends the packet PreparePacket would build, with round's next entity
+// updates in the room left (nil: none), if there is one, and reports how many
+// bytes went.
+func (r *RDPHandler) sendNext(sess *session.Session, round *entityRound) (int, error) {
 	builder := builders.Get().(*PacketBuilder)
 	defer builders.Put(builder) // the write is over when SendPacket returns: nothing keeps the bytes
 	builder.Reset()
-	data := r.preparePacket(sess, builder)
+	data := r.preparePacket(sess, builder, round)
 	if data == nil {
 		return 0, nil
 	}
@@ -245,24 +246,33 @@ func (r *RDPHandler) sendNext(sess *session.Session) (int, error) {
 }
 
 // preparePacket is PreparePacket in builder, an empty one: the packet is its
-// buffer's.
-func (r *RDPHandler) preparePacket(sess *session.Session, builder *PacketBuilder) []byte {
+// buffer's. round's next entity updates go in after what was queued, as many as
+// fit whole; with nothing else to send, one of them is the packet's reason.
+func (r *RDPHandler) preparePacket(sess *session.Session, builder *PacketBuilder, round *entityRound) []byte {
 	sess.LockSend()
 	defer sess.UnlockSend()
 	queue := sess.Queue()
+	conn := sess.Connection()
 
 	// Check if we need to send anything. A due retransmit counts as work even
 	// when nothing new is queued — otherwise a stalled transfer never recovers.
 	// The resend timeout: the client's round trip's (netstats.go's RTO)
-	rto := resendDelay(sess, sess.Connection().Net().RTO())
+	rto := resendDelay(sess, conn.Net().RTO())
 	needRetransmit := queue.HasRetransmits(rto)
+	var update entityUpdate
+	updating := false // update is the round's next, not yet written
 	if !queue.CheckQueue() && !needRetransmit {
 		flags := queue.GetBodyFlags()
 		// Send if we have ACK flags OR RdpMessage flag (for responding to new connections)
 		if flags&protocol.BodyFlagGuaranteedAck == 0 &&
 			flags&protocol.BodyFlagClientUpdateAck == 0 &&
 			flags&protocol.BodyFlagRdpMessage == 0 {
-			return nil
+			if round != nil {
+				update, updating = builder.nextUpdate(round, conn, builder.Remaining()-headerRoom)
+			}
+			if !updating {
+				return nil
+			}
 		}
 	}
 
@@ -310,7 +320,6 @@ func (r *RDPHandler) preparePacket(sess *session.Session, builder *PacketBuilder
 	}
 
 	// Build the packet
-	conn := sess.Connection()
 
 	// Write endpoints
 	builder.WriteEndpoints(conn.ServerID(), conn.ClientID())
@@ -486,6 +495,21 @@ func (r *RDPHandler) preparePacket(sess *session.Session, builder *PacketBuilder
 		queue.RequeueBatch(deferred)
 	}
 
+	// The entity channels' updates in the room left (entityround.go)
+	for round != nil {
+		if !updating {
+			update, updating = builder.nextUpdate(round, conn, builder.Remaining())
+		}
+		if !updating {
+			break
+		}
+		updating = false
+		if err := builder.WriteState(update.ch, update.seq, update.xorByte, update.value); err != nil {
+			log.Printf("PreparePacket: an update of %d bytes on channel %#x did not fit the room kept for it: %v", len(update.value), update.ch, err)
+			break
+		}
+	}
+
 	// === Body ends here — patch segment header with actual body size ===
 	actualBodySize := builder.Position() - bodyStartPos
 	builder.PatchSegmentHeaderSize(segHeaderPos, segFlags, actualBodySize)
@@ -548,20 +572,17 @@ func (r *RDPHandler) TickSession(sess *session.Session) {
 	// the world, and was sent the world's changes every tick, to a relay port
 	// long closed (the production server's kernel counted ~9 such datagrams a second). A
 	// client heard from again gets them from its last acknowledged state on.
-	states := sess.CharacterInWorld() && !sess.StateChannelsHeld() && silent < StateSilence
-	var round entityRound
-	if states {
-		round = r.GenerateStateUpdates(sess)
+	var round *entityRound
+	conn := sess.Connection()
+	if sess.CharacterInWorld() && !sess.StateChannelsHeld() && silent < StateSilence {
+		r.GenerateStateUpdates(sess)
+		turn := newEntityRound(conn)
+		round = &turn
 	}
 
 	// Prepare and send packet if needed
-	r.sendPrepared(sess)
+	r.sendPrepared(sess, round)
 
-	// A client keeping more entity slots than CLIENT's 24 (OpcodeEntitySlots)
-	// has a packet more in the tick for each 24 slots more, each with up to
-	// MaxStateUpdatesPerTick entity channels further round the round robin, so
-	// each of its channels is served as often as a PS2's are. A PS2's tick is
-	// the one packet above.
 	// A burst of reliable messages goes out in more packets this tick, while
 	// they wait within the client's window (BurstPackets)
 	for p := 0; p < BurstPackets; p++ {
@@ -569,22 +590,21 @@ func (r *RDPHandler) TickSession(sess *session.Session) {
 		if !sess.Queue().Sendable(ack, SendWindow, SendWindowBytes) {
 			break
 		}
-		r.sendPrepared(sess)
+		r.sendPrepared(sess, round)
 	}
 
-	if states {
-		conn := sess.Connection()
-		more := false
-		for p := 1; p < statePacketsPerTick(conn.EntitySlots()); p++ {
-			if n, _, _ := r.queueEntityUpdates(sess, &round); n == 0 {
+	// The entity channels' updates left once those packets are full: to a
+	// client keeping more entity slots than CLIENT's 24 (OpcodeEntitySlots) in
+	// more packets, up to one for each 24 slots, so each of its channels is
+	// served as often as a PS2's are. A PS2's tick is the packets above, its
+	// updates left the next tick's first.
+	if round != nil {
+		for p := 1; p < statePacketsPerTick(round.n+1) && round.more(); p++ {
+			if !r.sendPrepared(sess, round) {
 				break
 			}
-			more = true
-			r.sendPrepared(sess)
 		}
-		if more {
-			conn.SetStateUpdateOffset((round.start + round.visited) % round.n)
-		}
+		conn.SetStateUpdateOffset(round.end())
 	}
 }
 
@@ -711,7 +731,7 @@ func (r *RDPHandler) SendWaiting(sess *session.Session) int {
 				break
 			}
 		}
-		n, err := r.sendNext(sess)
+		n, err := r.sendNext(sess, nil)
 		if err != nil {
 			log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
 			break
@@ -724,43 +744,25 @@ func (r *RDPHandler) SendWaiting(sess *session.Session) int {
 	return sent
 }
 
-// sendPrepared sends the packet PreparePacket builds, if there is one.
-func (r *RDPHandler) sendPrepared(sess *session.Session) {
-	if _, err := r.sendNext(sess); err != nil {
+// sendPrepared sends the packet preparePacket builds with round's updates, if
+// there is one, and reports whether one went.
+func (r *RDPHandler) sendPrepared(sess *session.Session, round *entityRound) bool {
+	n, err := r.sendNext(sess, round)
+	if err != nil {
 		log.Printf("Failed to send packet to %s: %v", sess.RemoteAddr(), err)
 	}
+	return n > 0 && err == nil
 }
-
-// statePacketsPerTick is how many packets a tick may send a client keeping
-// slots entity slots: one for each RetailEntitySlots, so 1 for a PS2.
-func statePacketsPerTick(slots int) int {
-	return (slots + session.RetailEntitySlots - 1) / session.RetailEntitySlots
-}
-
-// entityRound is a tick's round robin over the entity channels, slots 1 to n:
-// slot 1 + (start+k)%n is the k-th visited, and visited of them have been.
-type entityRound struct {
-	start, visited, n int
-}
-
-// MaxStateUpdatesPerTick limits how many entity channel messages are queued for
-// one packet (a PS2's tick sends one; see TickSession).
-// Each state update is ~100-135 bytes after RLE. With MaxPacketSize=0x530 (1328 bytes)
-// and ~100 bytes of header overhead, roughly 9-10 updates fit per packet.
-// CRITICAL: This value must not exceed what fits in one packet, because calculateBodySize
-// includes all queued messages in the segment header body size. If messages are dropped
-// due to buffer overflow, the header body size won't match actual data, corrupting the packet.
-// With round-robin, channels beyond this limit are served in subsequent ticks.
-const MaxStateUpdatesPerTick = 10
 
 // stateRoom is the room a state message's value is made in: any channel's but
 // the effects' at eight or more (4 bytes and 132 each), which allocates.
 const stateRoom = 1024
 
-// GenerateStateUpdates generates state channel updates using XOR delta encoding.
-// Uses round-robin starting offset to ensure all channels get fair access to the packet.
-// It returns the tick's round robin over the entity channels as it left it.
-func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
+// GenerateStateUpdates queues the changes of the player's own channels: their
+// entity slot (0x00), stats, effects and group, each XORed against the newest
+// value the client acknowledged. The other entities' go into the packet itself
+// (entityround.go).
+func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) {
 	conn := sess.Connection()
 
 	// each message's bytes, before SetData copies them into it
@@ -768,8 +770,6 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 
 	// Player channel 0
 	playerState := conn.GetServerObject(0)
-	count := 0
-	playerSent := false
 	if data, seq, xorByte := playerState.AppendXORDelta(room[:0]); data != nil {
 		msg := protocol.GetMessage()
 		msg.Type = protocol.MessageType(0)
@@ -777,27 +777,10 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 		msg.XORByte = xorByte
 		msg.SetData(data)
 		sess.Queue().Add(msg)
-		count++
-		playerSent = true
 		if debuglog.Packets() {
 			log.Printf("GenerateStateUpdates: channel 0 (player), seq=%d, xorByte=%d, dataLen=%d",
 				seq, xorByte, len(data))
 		}
-	}
-
-	// The entity slots past the player's, round robin from where the last
-	// tick left off
-	round := entityRound{start: conn.StateUpdateOffset(), n: conn.EntitySlots() - 1}
-	npcCount, activeCount, sentNPC := r.queueEntityUpdates(sess, &round)
-	count += npcCount
-
-	// Advance round-robin offset so next tick starts from a different channel
-	conn.SetStateUpdateOffset((round.start + MaxStateUpdatesPerTick) % round.n)
-
-	// Diagnostic summary: active channels vs sent channels
-	if debuglog.Packets() {
-		log.Printf("GenerateStateUpdates: SUMMARY sent=%d player=%v active=%d npcSent=%v",
-			count, playerSent, activeCount, sentNPC)
 	}
 
 	// Generate stat update (channel 0x42) using XOR delta encoding
@@ -840,45 +823,6 @@ func (r *RDPHandler) GenerateStateUpdates(sess *session.Session) entityRound {
 				seq, xorByte, len(data))
 		}
 	}
-	return round
-}
-
-// queueEntityUpdates queues the messages of up to MaxStateUpdatesPerTick entity
-// channels, visiting them on round's way round (each at most once a tick),
-// each on its slot's state channel (session.EntityChannel). It returns how
-// many it queued, how many of the channels it visited were active, and the
-// channels it queued.
-func (r *RDPHandler) queueEntityUpdates(sess *session.Session, round *entityRound) (queued, active int, sent []int) {
-	conn := sess.Connection()
-	var room [stateRoom]byte // each message's bytes, before SetData copies them into it
-	for ; round.visited < round.n && queued < MaxStateUpdatesPerTick; round.visited++ {
-		slot := 1 + (round.start+round.visited)%round.n
-		state := conn.GetServerObject(slot)
-		if state == nil {
-			continue
-		}
-		if state.IsActive() {
-			active++
-		}
-		if data, seq, xorByte := state.AppendXORDelta(room[:0]); data != nil {
-			ch := session.EntityChannel(slot)
-			msg := protocol.GetMessage()
-			msg.Type = protocol.MessageType(ch)
-			msg.Sequence = seq
-			msg.XORByte = xorByte
-			msg.SetData(data)
-			sess.Queue().Add(msg)
-			queued++
-			if debuglog.Packets() {
-				sent = append(sent, int(ch)) // for the SUMMARY line alone
-				// Log first 16 bytes of delta for rendered-vs-not comparison
-				first := append([]byte(nil), data[:min(16, len(data))]...) // its own, so room stays on the stack
-				log.Printf("CHANNEL_DELTA: ch=%d seq=%d xorByte=%d dataLen=%d first16=%x",
-					ch, seq, xorByte, len(data), first)
-			}
-		}
-	}
-	return queued, active, sent
 }
 
 // BuildPacketData builds raw packet data from components.

@@ -57,12 +57,14 @@ func TestSendNextSendsPreparePacketsBytes(t *testing.T) {
 				s.Queue().AddWithSequence(m)
 			}
 		}
-		for _, s := range []*session.Session{built, sent} {
+		rounds := make([]entityRound, 2)
+		for i, s := range []*session.Session{built, sent} {
 			rdp.GenerateStateUpdates(s)
+			rounds[i] = newEntityRound(s.Connection())
 		}
 		for {
-			want := rdp.PreparePacket(built)
-			n, err := rdp.sendNext(sent)
+			want := rdp.preparePacket(built, NewPacketBuilder(), &rounds[0])
+			n, err := rdp.sendNext(sent, &rounds[1])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,6 +84,9 @@ func TestSendNextSendsPreparePacketsBytes(t *testing.T) {
 			}
 			packets++
 			whole += got
+		}
+		for i, s := range []*session.Session{built, sent} {
+			s.Connection().SetStateUpdateOffset(rounds[i].end())
 		}
 		// the client's word: every message to here, most ticks
 		if rng.Intn(4) > 0 {
@@ -130,8 +135,8 @@ func TestSendNextSideBySide(t *testing.T) {
 				b[0], b[5], b[100] = 1, 0x82, byte(v)
 				binary.LittleEndian.PutUint32(b[1:], uint32(1000+i))
 				s.Connection().GetServerObject(1).SetData(b)
-				rdp.GenerateStateUpdates(s)
-				if n, err := rdp.sendNext(s); err != nil || n == 0 {
+				round := newEntityRound(s.Connection())
+				if n, err := rdp.sendNext(s, &round); err != nil || n == 0 {
 					t.Errorf("session %d: %d bytes, %v", i, n, err)
 					return
 				}
@@ -180,7 +185,8 @@ func TestATicksPacketMakesLittleGarbage(t *testing.T) {
 			}
 		}
 		rdp.GenerateStateUpdates(s)
-		if got, err := rdp.sendNext(s); err != nil || got == 0 {
+		round := newEntityRound(s.Connection())
+		if got, err := rdp.sendNext(s, &round); err != nil || got == 0 {
 			t.Fatal(got, err)
 		}
 	}

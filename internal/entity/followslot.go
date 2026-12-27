@@ -364,7 +364,7 @@ func (w *World) followLocked(npc *NPC, owner *Player, s followSlot, dt float32, 
 		return
 	}
 	npc.fslot.align = false
-	top := max(owner.SpeedNow(), 3)
+	top := max(npc.petPace(owner, now), 3)
 	gx, gz := sx, sz
 	var speed float32
 	if moving {
@@ -459,7 +459,7 @@ func (w *World) followTrailLocked(npc *NPC, owner *Player, dt float32, now time.
 		npc.stopMoving()
 		return
 	}
-	speed := max(owner.SpeedNow(), 3)
+	speed := max(npc.petPace(owner, now), 3)
 	if d > petCatchUp {
 		speed *= 1.5
 	}

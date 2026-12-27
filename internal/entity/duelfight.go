@@ -266,7 +266,7 @@ func (w *World) duelPetRoundLocked(ps *petState, d *Duel, target EntityID, dt fl
 		x := tx + (pet.X-tx)/dist*(petReach-1)
 		z := tz + (pet.Z-tz)/dist*(petReach-1)
 		pet.Y = ty
-		w.stepNPCToward(pet, x, z, max(owner.SpeedNow(), petRunSpeed), dt)
+		w.stepNPCToward(pet, x, z, max(pet.petPace(owner, now), petRunSpeed), dt)
 		return true
 	}
 	pet.stopMoving()

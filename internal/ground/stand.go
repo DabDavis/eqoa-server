@@ -39,19 +39,17 @@ const (
 // body standing under it in it, where CLIENT shows it); false where the world
 // has neither file or there is none (the caller keeps its own height).
 func (g *Ground) Stand(worldN uint8, x, y, z float32) (h float32, placed, roofed, ok bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	top := y + StepUp
 	best, found := float32(0), false
 	next, over := float32(0), false // the lowest floor over the step, within StandHead of it
 	ceil := top + StandHead
 	if w := g.worldAt[worldN]; w != nil {
-		for _, zi := range w.terrainIndexLocked().near(x, z, x, z) {
+		for _, zi := range w.index.near(x, z, x, z) {
 			i, e := int(zi), w.entries[zi]
 			if e.verts == 0 || x < e.minX || x > e.maxX || z < e.minZ || z > e.maxZ {
 				continue
 			}
-			zg, err := g.zoneLocked(w, i)
+			zg, err := g.zone(w, i)
 			if err != nil {
 				continue
 			}
@@ -81,12 +79,12 @@ func (g *Ground) Stand(worldN uint8, x, y, z float32) (h float32, placed, roofed
 			low = best
 		}
 		a, b := Vertex{x, ceil, z}, Vertex{x, low, z}
-		for _, zi := range ww.wallsIndexLocked().near(x, z, x, z) {
+		for _, zi := range ww.index.near(x, z, x, z) {
 			i, e := int(zi), ww.zones[zi]
 			if e.count == 0 || !overlaps(b, a, e.lo, e.hi) {
 				continue
 			}
-			zz, err := g.wallZoneLocked(ww, i)
+			zz, err := g.wallsZone(ww, i)
 			if err != nil {
 				continue
 			}

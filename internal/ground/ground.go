@@ -40,6 +40,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -183,7 +184,7 @@ type zoneGrid struct {
 	minX, minZ float32
 	floors     triGrid
 	wallGrid   triGrid
-	used       uint64
+	used       atomic.Uint64 // when it was last asked, by the clock (touch)
 }
 
 // triGrid is a grid over a zone of the triangles each cell meets, as one
@@ -217,25 +218,30 @@ func (z *zoneGrid) wall(i int32) tri {
 type world struct {
 	f       *os.File
 	entries []entry
-	loaded  map[int]*zoneGrid
-	// at is loaded by zone, for zoneLocked's look (a map's hash a query was
-	// a share of the creatures' wander checks, 2026-11-20)
-	at    []*zoneGrid
-	index *zoneIndex // its zones by place (zoneindex.go), made at its first query
+	loaded  map[int]*zoneGrid // under Ground.mu
+	// at is loaded by zone, for the queries, which take no lock (zone)
+	at    []atomic.Pointer[zoneGrid]
+	index *zoneIndex // its zones by place (zoneindex.go)
 	m     *mapFile   // its map (mapfile.go), nil: its zones are decoded
 }
 
 // Ground is the worlds' ground, a file each, their zones loaded as asked;
 // and what stands on it, a walls file each where the bake wrote one.
+//
+// Any number of queries may run at once: what is loaded is only read, and a
+// query takes the lock for a zone nobody has asked yet, alone. Until 2026-12-27
+// each query held the one lock from end to end, so that the creatures' wander,
+// split across the tick's workers, would have stood in line at it. Close is not
+// a query's to meet: a server closes its ground when nothing asks any more.
 type Ground struct {
-	mu     sync.Mutex
+	mu     sync.Mutex // the zones loaded, and let go
 	worlds map[uint8]*world
 	walls  map[uint8]*wallWorld
 	// worldAt and wallsAt are worlds and walls by number, for the queries'
 	// look (Open, Close)
 	worldAt [256]*world
 	wallsAt [256]*wallWorld
-	clock   uint64
+	clock   atomic.Uint64 // moves at each load (touch)
 	// keep is how many zones stay loaded at once (SetKeep), the walls
 	// files' as many again, counted apart; 0, every zone once read. A zone
 	// loads in 6 ms (12 at most) and takes 2.4 MB on average loaded, all six
@@ -245,7 +251,7 @@ type Ground struct {
 	// worlds read a zone for nearly every report and would have taken 13
 	// cores to keep up (2026-11-01); the creatures near the players ask the
 	// same zones.
-	keep int
+	keep atomic.Int64
 	// Loads counts the zones read from the ground files, WallLoads those
 	// read from the walls files (for a test and the log).
 	Loads, WallLoads int
@@ -351,9 +357,7 @@ func (g *Ground) Worlds() (worlds, zones int) {
 // files' zones), the least lately used let go past it; 0 (Open's) keeps
 // every zone once read.
 func (g *Ground) SetKeep(n int) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.keep = max(0, n)
+	g.keep.Store(int64(max(0, n)))
 }
 
 // Close closes the files.
@@ -385,7 +389,7 @@ func readTable(f *os.File) (*world, error) {
 	if vz[0] != version {
 		return nil, fmt.Errorf("version %d, this server reads %d", vz[0], version)
 	}
-	w := &world{f: f, entries: make([]entry, vz[1]), loaded: make(map[int]*zoneGrid)}
+	w := &world{f: f, entries: make([]entry, vz[1]), loaded: make(map[int]*zoneGrid), at: make([]atomic.Pointer[zoneGrid], vz[1])}
 	for i := range w.entries {
 		var fl [7]float32
 		var off int64
@@ -401,7 +405,7 @@ func readTable(f *os.File) (*world, error) {
 		}
 		w.entries[i] = entry{fl[0], fl[1], fl[2], fl[3], fl[4], fl[5], fl[6], off, counts[0], counts[1]}
 	}
-	return w, nil
+	return w.indexed(), nil
 }
 
 // load reads zone i of w and grids its floors (a triangle that faces up
@@ -543,19 +547,17 @@ func heightAt(t tri, x, z float32) (float32, bool) {
 // world has no ground file or no terrain there (the caller keeps its own
 // height).
 func (g *Ground) Floor(worldN uint8, x, y, z float32) (float32, bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	w := g.worldAt[worldN]
 	if w == nil {
 		return y, false
 	}
 	best, found := float32(0), false
-	for _, zi := range w.terrainIndexLocked().near(x, z, x, z) {
+	for _, zi := range w.index.near(x, z, x, z) {
 		i, e := int(zi), w.entries[zi]
 		if e.verts == 0 || x < e.minX || x > e.maxX || z < e.minZ || z > e.maxZ {
 			continue
 		}
-		zg, err := g.zoneLocked(w, i)
+		zg, err := g.zone(w, i)
 		if err != nil {
 			continue
 		}
@@ -579,10 +581,8 @@ func (g *Ground) Floor(worldN uint8, x, y, z float32) (float32, bool) {
 // anything placed on it that has collision (the walls file: a house, a
 // fence, a tree's trunk, a table); false where the world has neither file.
 func (g *Ground) Wall(worldN uint8, x0, y0, z0, x1, y1, z1 float32) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	a, b := Vertex{x0, y0, z0}, Vertex{x1, y1, z1}
-	return g.terrainWallLocked(worldN, a, b) || g.placedLocked(worldN, a, b)
+	return g.terrainWall(worldN, a, b) || g.placedOn(worldN, a, b)
 }
 
 // Placed is Wall's half for what is placed on the terrain alone (the walls
@@ -591,22 +591,20 @@ func (g *Ground) Wall(worldN uint8, x0, y0, z0, x1, y1, z1 float32) bool {
 // Downward it finds what stands above a floor, sideways a wall beside it
 // (entity's clearLocked: where CLIENT sets a creature down).
 func (g *Ground) Placed(worldN uint8, x0, y0, z0, x1, y1, z1 float32) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.placedLocked(worldN, Vertex{x0, y0, z0}, Vertex{x1, y1, z1})
+	return g.placedOn(worldN, Vertex{x0, y0, z0}, Vertex{x1, y1, z1})
 }
 
-// terrainWallLocked is whether the way from a to b crosses the terrain's own
-// steep faces. Must be called with g.mu held.
-func (g *Ground) terrainWallLocked(worldN uint8, a, b Vertex) bool {
+// terrainWall is whether the way from a to b crosses the terrain's own
+// steep faces.
+func (g *Ground) terrainWall(worldN uint8, a, b Vertex) bool {
 	lo, hi := lowest(a, b), highest(a, b)
 	if w := g.worldAt[worldN]; w != nil {
-		for _, zi := range w.terrainIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+		for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 			i, e := int(zi), w.entries[zi]
 			if e.verts == 0 || hi.X < e.minX || lo.X > e.maxX || hi.Z < e.minZ || lo.Z > e.maxZ {
 				continue
 			}
-			zg, err := g.zoneLocked(w, i)
+			zg, err := g.zone(w, i)
 			if err != nil {
 				continue
 			}
@@ -627,17 +625,17 @@ func (g *Ground) terrainWallLocked(worldN uint8, a, b Vertex) bool {
 	return false
 }
 
-// placedLocked is whether the way from a to b meets a face of anything
-// placed on the terrain. Must be called with g.mu held.
-func (g *Ground) placedLocked(worldN uint8, a, b Vertex) bool {
+// placedOn is whether the way from a to b meets a face of anything
+// placed on the terrain.
+func (g *Ground) placedOn(worldN uint8, a, b Vertex) bool {
 	lo, hi := lowest(a, b), highest(a, b)
 	if w := g.wallsAt[worldN]; w != nil {
-		for _, zi := range w.wallsIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+		for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 			i, e := int(zi), w.zones[zi]
 			if e.count == 0 || !overlaps(lo, hi, e.lo, e.hi) {
 				continue
 			}
-			z, err := g.wallZoneLocked(w, i)
+			z, err := g.wallsZone(w, i)
 			if err != nil {
 				continue
 			}
@@ -665,123 +663,99 @@ func (g *Ground) placedLocked(worldN uint8, a, b Vertex) bool {
 	return false
 }
 
-// wallZoneLocked is zone i of the walls file w, loaded now if it is not, the
-// least lately used of the walls files' zones let go past keep. Must be
-// called with g.mu held.
-func (g *Ground) wallZoneLocked(w *wallWorld, i int) (*wallZone, error) {
-	g.clock++
-	if z := w.loadedAt(i); z != nil {
-		z.used = g.clock
+// touch marks a zone asked now, where zones are let go at all (keep): by a clock
+// that moves at each load alone, so that those who ask the same zones at once
+// read its mark and seldom write it. A zone asked since another was loaded is
+// the later used of the two.
+func (g *Ground) touch(used *atomic.Uint64) {
+	if g.keep.Load() == 0 {
+		return
+	}
+	if now := g.clock.Load(); used.Load() != now {
+		used.Store(now)
+	}
+}
+
+// loadedNow is the clock's mark of a zone loaded now: before what is asked from
+// here on.
+func (g *Ground) loadedNow() uint64 { return g.clock.Add(2) - 1 }
+
+// wallsZone is zone i of the walls file w, loaded now if it is not, the
+// least lately used of the walls files' zones let go past keep.
+func (g *Ground) wallsZone(w *wallWorld, i int) (*wallZone, error) {
+	if z := w.at[i].Load(); z != nil {
+		g.touch(&z.used)
 		return z, nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if z := w.at[i].Load(); z != nil {
+		return z, nil // loaded while this query waited
 	}
 	z, err := w.load(i)
 	if err != nil {
 		return nil, err
 	}
 	g.WallLoads++
-	z.used = g.clock
+	z.used.Store(g.loadedNow())
 	w.loaded[i] = z
-	w.setAt(i, z)
+	w.at[i].Store(z)
 	total := 0
 	for _, ww := range g.walls {
 		total += len(ww.loaded)
 	}
-	for g.keep > 0 && total > g.keep {
+	for keep := int(g.keep.Load()); keep > 0 && total > keep; total-- {
 		var oldW *wallWorld
 		oldI, oldUsed := -1, uint64(math.MaxUint64)
 		for _, ww := range g.walls {
 			for j, zz := range ww.loaded {
-				if zz.used < oldUsed {
-					oldW, oldI, oldUsed = ww, j, zz.used
+				if u := zz.used.Load(); u < oldUsed {
+					oldW, oldI, oldUsed = ww, j, u
 				}
 			}
 		}
 		delete(oldW.loaded, oldI)
-		oldW.setAt(oldI, nil)
-		total--
+		oldW.at[oldI].Store(nil) // whoever reads it now keeps it till done
 	}
 	return z, nil
 }
 
-// zoneLocked is zone i of w, loaded now if it is not, the least lately used
-// let go past keep. Must be called with g.mu held.
-func (g *Ground) zoneLocked(w *world, i int) (*zoneGrid, error) {
-	g.clock++
-	if z := w.loadedAt(i); z != nil {
-		z.used = g.clock
+// zone is zone i of w, loaded now if it is not, the least lately used let go
+// past keep.
+func (g *Ground) zone(w *world, i int) (*zoneGrid, error) {
+	if z := w.at[i].Load(); z != nil {
+		g.touch(&z.used)
 		return z, nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if z := w.at[i].Load(); z != nil {
+		return z, nil // loaded while this query waited
 	}
 	z, err := w.load(i)
 	if err != nil {
 		return nil, err
 	}
 	g.Loads++
-	z.used = g.clock
+	z.used.Store(g.loadedNow())
 	w.loaded[i] = z
-	w.setAt(i, z)
+	w.at[i].Store(z)
 	total := 0
 	for _, ww := range g.worlds {
 		total += len(ww.loaded)
 	}
-	for g.keep > 0 && total > g.keep {
+	for keep := int(g.keep.Load()); keep > 0 && total > keep; total-- {
 		var oldW *world
 		oldI, oldUsed := -1, uint64(math.MaxUint64)
 		for _, ww := range g.worlds {
 			for j, zz := range ww.loaded {
-				if zz.used < oldUsed {
-					oldW, oldI, oldUsed = ww, j, zz.used
+				if u := zz.used.Load(); u < oldUsed {
+					oldW, oldI, oldUsed = ww, j, u
 				}
 			}
 		}
 		delete(oldW.loaded, oldI)
-		oldW.setAt(oldI, nil)
-		total--
+		oldW.at[oldI].Store(nil) // whoever reads it now keeps it till done
 	}
 	return z, nil
-}
-
-// loadedAt is zone i loaded, nil when it is not.
-func (w *world) loadedAt(i int) *zoneGrid {
-	if i >= 0 && i < len(w.at) {
-		return w.at[i]
-	}
-	return w.loaded[i]
-}
-
-// setAt keeps loaded's zone i in at.
-func (w *world) setAt(i int, z *zoneGrid) {
-	if w.at == nil {
-		w.at = make([]*zoneGrid, len(w.entries))
-		for j, zz := range w.loaded {
-			if j >= 0 && j < len(w.at) {
-				w.at[j] = zz
-			}
-		}
-	}
-	if i >= 0 && i < len(w.at) {
-		w.at[i] = z
-	}
-}
-
-// loadedAt is zone i loaded, nil when it is not.
-func (w *wallWorld) loadedAt(i int) *wallZone {
-	if i >= 0 && i < len(w.at) {
-		return w.at[i]
-	}
-	return w.loaded[i]
-}
-
-// setAt keeps loaded's zone i in at.
-func (w *wallWorld) setAt(i int, z *wallZone) {
-	if w.at == nil {
-		w.at = make([]*wallZone, len(w.zones))
-		for j, zz := range w.loaded {
-			if j >= 0 && j < len(w.at) {
-				w.at[j] = zz
-			}
-		}
-	}
-	if i >= 0 && i < len(w.at) {
-		w.at[i] = z
-	}
 }

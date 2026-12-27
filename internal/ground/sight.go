@@ -15,27 +15,24 @@ package ground
 // meeting nothing of the game's collision; true where the world has neither
 // file.
 func (g *Ground) Sees(worldN uint8, x0, y0, z0, x1, y1, z1 float32) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	a, b := Vertex{x0, y0, z0}, Vertex{x1, y1, z1}
-	return !g.terrainMeetsLocked(worldN, a, b) && !g.placedMeetsLocked(worldN, a, b)
+	return !g.terrainMeets(worldN, a, b) && !g.placedMeets(worldN, a, b)
 }
 
-// terrainMeetsLocked is whether the line from a to b meets a triangle of the
-// terrain, its floors and ceilings or its steep faces, from either side. Must
-// be called with g.mu held.
-func (g *Ground) terrainMeetsLocked(worldN uint8, a, b Vertex) bool {
+// terrainMeets is whether the line from a to b meets a triangle of the
+// terrain, its floors and ceilings or its steep faces, from either side.
+func (g *Ground) terrainMeets(worldN uint8, a, b Vertex) bool {
 	w := g.worldAt[worldN]
 	if w == nil {
 		return false
 	}
 	lo, hi := lowest(a, b), highest(a, b)
-	for _, zi := range w.terrainIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+	for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 		i, e := int(zi), w.entries[zi]
 		if e.verts == 0 || hi.X < e.minX || lo.X > e.maxX || hi.Z < e.minZ || lo.Z > e.maxZ {
 			continue
 		}
-		zg, err := g.zoneLocked(w, i)
+		zg, err := g.zone(w, i)
 		if err != nil {
 			continue
 		}
@@ -63,20 +60,20 @@ func (z *zoneGrid) gridMeets(g *triGrid, tri func(int32) tri, lo, hi, a, b Verte
 	return false
 }
 
-// placedMeetsLocked is whether the line from a to b meets a face of anything
-// placed on the terrain, from either side. Must be called with g.mu held.
-func (g *Ground) placedMeetsLocked(worldN uint8, a, b Vertex) bool {
+// placedMeets is whether the line from a to b meets a face of anything
+// placed on the terrain, from either side.
+func (g *Ground) placedMeets(worldN uint8, a, b Vertex) bool {
 	w := g.wallsAt[worldN]
 	if w == nil {
 		return false
 	}
 	lo, hi := lowest(a, b), highest(a, b)
-	for _, zi := range w.wallsIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+	for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 		i, e := int(zi), w.zones[zi]
 		if e.count == 0 || !overlaps(lo, hi, e.lo, e.hi) {
 			continue
 		}
-		z, err := g.wallZoneLocked(w, i)
+		z, err := g.wallsZone(w, i)
 		if err != nil {
 			continue
 		}

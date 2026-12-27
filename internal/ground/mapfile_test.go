@@ -319,9 +319,9 @@ func TestRealMapsAreTheDecode(t *testing.T) {
 		for i := range w.bufs {
 			a := w.mappedBuffer(int32(i))
 			w.m = nil
-			w.read[i] = nil
+			w.read[i].Store(nil)
 			b, err := w.buffer(int32(i))
-			w.read[i] = nil
+			w.read[i].Store(nil)
 			w.m = m
 			if err != nil {
 				t.Fatal(err)

@@ -180,8 +180,8 @@ func TestWallZonesLoadAsAskedAndTheOldestGo(t *testing.T) {
 		t.Errorf("the oldest was kept")
 	}
 	read := 0
-	for _, b := range g.walls[0].read {
-		if b != nil {
+	for i := range g.walls[0].read {
+		if g.walls[0].read[i].Load() != nil {
 			read++
 		}
 	}

@@ -28,9 +28,7 @@ func TestLoadingARealWorldsZones(t *testing.T) {
 	runtime.ReadMemStats(&m0)
 	for i := range w.entries {
 		start := time.Now()
-		g.mu.Lock()
-		_, err := g.zoneLocked(w, i)
-		g.mu.Unlock()
+		_, err := g.zone(w, i)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,8 +51,7 @@ func TestLoadingARealWorldsZones(t *testing.T) {
 	runtime.ReadMemStats(&m0)
 	for i := range ww.zones {
 		start := time.Now()
-		g.mu.Lock()
-		z, err := g.wallZoneLocked(ww, i)
+		z, err := g.wallsZone(ww, i)
 		if err == nil {
 			for _, p := range z.places {
 				if _, err = ww.buffer(p.buf); err != nil {
@@ -62,7 +59,6 @@ func TestLoadingARealWorldsZones(t *testing.T) {
 				}
 			}
 		}
-		g.mu.Unlock()
 		if err != nil {
 			t.Fatal(err)
 		}

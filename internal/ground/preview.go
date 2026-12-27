@@ -16,8 +16,8 @@ func (g *Ground) PreviewTriangles(worldN uint8, lo, hi Vertex, limit int) ([][3]
 	}
 	tooLarge := fmt.Errorf("camera preview exceeds %d triangles; use the editor without -ground for this route", limit)
 	if w := g.worldAt[worldN]; w != nil {
-		for _, i := range w.terrainIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
-			z, err := g.zoneLocked(w, int(i))
+		for _, i := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
+			z, err := g.zone(w, int(i))
 			if err != nil {
 				return nil, err
 			}
@@ -36,8 +36,8 @@ func (g *Ground) PreviewTriangles(worldN uint8, lo, hi Vertex, limit int) ([][3]
 		}
 	}
 	if w := g.wallsAt[worldN]; w != nil {
-		for _, i := range w.wallsIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
-			zone, err := g.wallZoneLocked(w, int(i))
+		for _, i := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
+			zone, err := g.wallsZone(w, int(i))
 			if err != nil {
 				return nil, err
 			}

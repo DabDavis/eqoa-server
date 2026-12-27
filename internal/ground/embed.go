@@ -28,20 +28,18 @@ import "math"
 // floors are the movement check's crossings). False where the world has no
 // walls file.
 func (g *Ground) Embedded(worldN uint8, x, y, z, mid, r float32) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	w := g.wallsAt[worldN]
 	if w == nil {
 		return false
 	}
 	c := Vertex{x, y + mid, z}
 	lo, hi := Vertex{x - r, c.Y - r, z - r}, Vertex{x + r, c.Y + r, z + r}
-	for _, zi := range w.wallsIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+	for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 		i, e := int(zi), w.zones[zi]
 		if e.count == 0 || !overlaps(lo, hi, e.lo, e.hi) {
 			continue
 		}
-		zz, err := g.wallZoneLocked(w, i)
+		zz, err := g.wallsZone(w, i)
 		if err != nil {
 			continue
 		}
@@ -232,9 +230,7 @@ func (g *Ground) Free(worldN uint8, x, y, z, mid, r float32) (fx, fy, fz float32
 			if !found || h < y-freeDrop || abs32(h-y) >= bestH || !free(px, h, pz) {
 				continue
 			}
-			g.mu.Lock()
-			through := g.terrainWallLocked(worldN, Vertex{x, y + mid, z}, Vertex{px, h + mid, pz})
-			g.mu.Unlock()
+			through := g.terrainWall(worldN, Vertex{x, y + mid, z}, Vertex{px, h + mid, pz})
 			if through {
 				continue
 			}

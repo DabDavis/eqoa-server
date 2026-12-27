@@ -360,7 +360,7 @@ func WriteMaps(dir string, report func(file string, bytes int64)) error {
 				if err := array(mw, b.strips); err != nil {
 					return err
 				}
-				w.read[i] = nil
+				w.read[i].Store(nil)
 			}
 			for i := range w.zones {
 				z, err := w.load(i)

@@ -26,17 +26,15 @@ type Surface struct {
 // heights lo and hi (lo below hi), in no order; nil where the world has
 // neither file or nothing is there.
 func (g *Ground) Surfaces(worldN uint8, x, z, lo, hi float32) []Surface {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	var out []Surface
 	in := func(h float32) bool { return h >= lo && h <= hi }
 	if w := g.worldAt[worldN]; w != nil {
-		for _, zi := range w.terrainIndexLocked().near(x, z, x, z) {
+		for _, zi := range w.index.near(x, z, x, z) {
 			i, e := int(zi), w.entries[zi]
 			if e.verts == 0 || x < e.minX || x > e.maxX || z < e.minZ || z > e.maxZ {
 				continue
 			}
-			zg, err := g.zoneLocked(w, i)
+			zg, err := g.zone(w, i)
 			if err != nil {
 				continue
 			}
@@ -60,12 +58,12 @@ func (g *Ground) Surfaces(worldN uint8, x, z, lo, hi float32) []Surface {
 	}
 	if w := g.wallsAt[worldN]; w != nil {
 		a, b := Vertex{x, hi, z}, Vertex{x, lo, z}
-		for _, zi := range w.wallsIndexLocked().near(x, z, x, z) {
+		for _, zi := range w.index.near(x, z, x, z) {
 			i, e := int(zi), w.zones[zi]
 			if e.count == 0 || !overlaps(b, a, e.lo, e.hi) {
 				continue
 			}
-			zz, err := g.wallZoneLocked(w, i)
+			zz, err := g.wallsZone(w, i)
 			if err != nil {
 				continue
 			}
@@ -176,36 +174,33 @@ func (c Crossing) String() string {
 // cave's ceiling) and anything placed on it; CrossNone where it passes
 // through nothing, or the world has neither file.
 func (g *Ground) Crosses(worldN uint8, x0, y0, z0, x1, y1, z1 float32) Crossing {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	a, b := Vertex{x0, y0, z0}, Vertex{x1, y1, z1}
-	if g.terrainWallLocked(worldN, a, b) {
+	if g.terrainWall(worldN, a, b) {
 		return CrossTerrainWall
 	}
-	if g.terrainFloorLocked(worldN, a, b) {
+	if g.terrainFloor(worldN, a, b) {
 		return CrossTerrainFloor
 	}
-	if g.placedLocked(worldN, a, b) {
+	if g.placedOn(worldN, a, b) {
 		return CrossPlaced
 	}
 	return CrossNone
 }
 
-// terrainFloorLocked is whether the way from a to b crosses one of the
-// terrain's floors (or ceilings) from its front. Must be called with g.mu
-// held.
-func (g *Ground) terrainFloorLocked(worldN uint8, a, b Vertex) bool {
+// terrainFloor is whether the way from a to b crosses one of the
+// terrain's floors (or ceilings) from its front.
+func (g *Ground) terrainFloor(worldN uint8, a, b Vertex) bool {
 	lo, hi := lowest(a, b), highest(a, b)
 	w := g.worldAt[worldN]
 	if w == nil {
 		return false
 	}
-	for _, zi := range w.terrainIndexLocked().near(lo.X, lo.Z, hi.X, hi.Z) {
+	for _, zi := range w.index.near(lo.X, lo.Z, hi.X, hi.Z) {
 		i, e := int(zi), w.entries[zi]
 		if e.verts == 0 || hi.X < e.minX || lo.X > e.maxX || hi.Z < e.minZ || lo.Z > e.maxZ {
 			continue
 		}
-		zg, err := g.zoneLocked(w, i)
+		zg, err := g.zone(w, i)
 		if err != nil {
 			continue
 		}

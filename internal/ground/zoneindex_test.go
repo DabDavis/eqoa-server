@@ -84,9 +84,9 @@ func TestRealZoneIndexFindsWhatTheWalkFound(t *testing.T) {
 	g.mu.Lock()
 	for n, w := range g.worlds {
 		p := &pair{}
-		p.terrain = [2]*zoneIndex{w.terrainIndexLocked(), everyZone(len(w.entries))}
+		p.terrain = [2]*zoneIndex{w.index, everyZone(len(w.entries))}
 		if ww := g.walls[n]; ww != nil {
-			p.walls = [2]*zoneIndex{ww.wallsIndexLocked(), everyZone(len(ww.zones))}
+			p.walls = [2]*zoneIndex{ww.index, everyZone(len(ww.zones))}
 		}
 		idx[n] = p
 	}

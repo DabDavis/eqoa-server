@@ -34,6 +34,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"sync/atomic"
 )
 
 const (
@@ -238,11 +239,11 @@ type wallWorld struct {
 	f      *os.File
 	bufs   []bufEntry
 	zones  []wallEntry
-	read   []*wallBuffer
-	loaded map[int]*wallZone
-	at     []*wallZone // loaded by zone (world.at)
-	index  *zoneIndex  // its zones by place (zoneindex.go), made at its first query
-	m      *mapFile    // its map (mapfile.go), nil: its zones and buffers are decoded
+	read   []atomic.Pointer[wallBuffer]
+	loaded map[int]*wallZone          // under Ground.mu
+	at     []atomic.Pointer[wallZone] // loaded by zone (world.at)
+	index  *zoneIndex                 // its zones by place (zoneindex.go)
+	m      *mapFile                   // its map (mapfile.go), nil: its zones and buffers are decoded
 }
 
 // wallBuffer is a buffer read: its vertices and its strips, each with its
@@ -266,7 +267,7 @@ type wallZone struct {
 	nx, nz     int32
 	offsets    []int32
 	cells      []int32
-	used       uint64
+	used       atomic.Uint64 // zoneGrid.used
 }
 
 type placed struct {
@@ -291,7 +292,8 @@ func readWalls(f *os.File) (*wallWorld, error) {
 	if h[1] > 1<<24 || h[2] > 1<<16 {
 		return nil, fmt.Errorf("%d buffers and %d zones", h[1], h[2])
 	}
-	w := &wallWorld{f: f, bufs: make([]bufEntry, h[1]), zones: make([]wallEntry, h[2]), read: make([]*wallBuffer, h[1]), loaded: make(map[int]*wallZone)}
+	w := &wallWorld{f: f, bufs: make([]bufEntry, h[1]), zones: make([]wallEntry, h[2]), read: make([]atomic.Pointer[wallBuffer], h[1]),
+		loaded: make(map[int]*wallZone), at: make([]atomic.Pointer[wallZone], h[2])}
 	for i := range w.bufs {
 		var off int64
 		var counts [2]uint32
@@ -322,18 +324,17 @@ func readWalls(f *os.File) (*wallWorld, error) {
 		}
 		w.zones[i] = wallEntry{Vertex{b[0], b[1], b[2]}, Vertex{b[3], b[4], b[5]}, off, count}
 	}
-	return w, nil
+	return w.indexed(), nil
 }
 
-// buffer is buffer i of w, read now if it is not.
+// buffer is buffer i of w, read now if it is not (two who ask it at once may
+// both read it: one reading is kept).
 func (w *wallWorld) buffer(i int32) (*wallBuffer, error) {
-	if b := w.read[i]; b != nil {
+	if b := w.read[i].Load(); b != nil {
 		return b, nil
 	}
 	if w.m != nil {
-		b := w.mappedBuffer(i)
-		w.read[i] = b
-		return b, nil
+		return w.keepBuffer(i, w.mappedBuffer(i)), nil
 	}
 	e := w.bufs[i]
 	buf := make([]byte, int(e.strips)*2+int(e.verts)*12)
@@ -360,8 +361,16 @@ func (w *wallWorld) buffer(i int32) (*wallBuffer, error) {
 			b.strips = append(b.strips, st)
 		}
 	}
-	w.read[i] = b
-	return b, nil
+	return w.keepBuffer(i, b), nil
+}
+
+// keepBuffer keeps buffer i as read, b unless another reading of it was kept
+// first, and returns the one kept.
+func (w *wallWorld) keepBuffer(i int32, b *wallBuffer) *wallBuffer {
+	if w.read[i].CompareAndSwap(nil, b) {
+		return b
+	}
+	return w.read[i].Load()
 }
 
 // load reads zone i's placements of w and grids them.

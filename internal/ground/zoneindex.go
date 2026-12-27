@@ -97,26 +97,20 @@ func (ix *zoneIndex) near(x0, z0, x1, z1 float32) []int32 {
 	return out
 }
 
-// terrainIndexLocked is the index of w's terrain zones, made at its first
-// query. Must be called with g.mu held.
-func (w *world) terrainIndexLocked() *zoneIndex {
-	if w.index == nil {
-		w.index = newZoneIndex(len(w.entries), func(i int) (float32, float32, float32, float32, bool) {
-			e := w.entries[i]
-			return e.minX, e.minZ, e.maxX, e.maxZ, e.verts != 0
-		})
-	}
-	return w.index
+// indexed makes the index of w's terrain zones.
+func (w *world) indexed() *world {
+	w.index = newZoneIndex(len(w.entries), func(i int) (float32, float32, float32, float32, bool) {
+		e := w.entries[i]
+		return e.minX, e.minZ, e.maxX, e.maxZ, e.verts != 0
+	})
+	return w
 }
 
-// wallsIndexLocked is the index of w's walls zones, made at its first query.
-// Must be called with g.mu held.
-func (w *wallWorld) wallsIndexLocked() *zoneIndex {
-	if w.index == nil {
-		w.index = newZoneIndex(len(w.zones), func(i int) (float32, float32, float32, float32, bool) {
-			e := w.zones[i]
-			return e.lo.X, e.lo.Z, e.hi.X, e.hi.Z, e.count != 0
-		})
-	}
-	return w.index
+// indexed makes the index of w's walls zones.
+func (w *wallWorld) indexed() *wallWorld {
+	w.index = newZoneIndex(len(w.zones), func(i int) (float32, float32, float32, float32, bool) {
+		e := w.zones[i]
+		return e.lo.X, e.lo.Z, e.hi.X, e.hi.Z, e.count != 0
+	})
+	return w
 }

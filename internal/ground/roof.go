@@ -25,16 +25,14 @@ package ground
 // collision faces out of the house, up, and a body under it looks at its
 // back). False where the world has neither file.
 func (g *Ground) Roof(worldN uint8, x, y0, y1, z float32) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	over := func(h float32, ok bool) bool { return ok && h > y0 && h <= y1 }
 	if w := g.worldAt[worldN]; w != nil {
-		for _, zi := range w.terrainIndexLocked().near(x, z, x, z) {
+		for _, zi := range w.index.near(x, z, x, z) {
 			i, e := int(zi), w.entries[zi]
 			if e.verts == 0 || x < e.minX || x > e.maxX || z < e.minZ || z > e.maxZ {
 				continue
 			}
-			zg, err := g.zoneLocked(w, i)
+			zg, err := g.zone(w, i)
 			if err != nil {
 				continue
 			}
@@ -56,12 +54,12 @@ func (g *Ground) Roof(worldN uint8, x, y0, y1, z float32) bool {
 	}
 	if w := g.wallsAt[worldN]; w != nil {
 		a, b := Vertex{x, y0, z}, Vertex{x, y1, z}
-		for _, zi := range w.wallsIndexLocked().near(x, z, x, z) {
+		for _, zi := range w.index.near(x, z, x, z) {
 			i, e := int(zi), w.zones[zi]
 			if e.count == 0 || !overlaps(a, b, e.lo, e.hi) {
 				continue
 			}
-			zz, err := g.wallZoneLocked(w, i)
+			zz, err := g.wallsZone(w, i)
 			if err != nil {
 				continue
 			}

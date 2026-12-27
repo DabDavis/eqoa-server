@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -432,6 +433,46 @@ func TestReloadingACharacterRedrawsItsJournal(t *testing.T) {
 	if m := f.msgs(); len(m) != 0 {
 		t.Errorf("an unchanged journal was redrawn: %q", m)
 	}
+}
+
+// A character's rows read again leave its client's map marks and tracker on, with
+// its filter, and both follow the row at once (ticket 7466: a panel edit of a finished
+// quest froze a player's map on the giver of the quest they took next).
+func TestReloadingACharacterKeepsItsMarksAndTracker(t *testing.T) {
+	f := newQuestFixture(t)
+	f.tw.p.HP = 100
+	f.tw.add(2, &entity.NPC{ServerID: 702, Name: "Kellina", SpawnX: 25404, SpawnY: 54.1, SpawnZ: 15726})
+	f.tw.w.NPCs[702].World = 0
+	if _, err := f.qe.SetCharacterQuest(f.sid, 10010, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.SetMarkersFiltered(f.tw.s, f.tw.p, true, markFiltersAll)
+	f.qe.SetProgress(f.tw.s, f.tw.p, true)
+	f.exec(`UPDATE charquests SET step = 2 WHERE serverid = ? AND questid = 10010`, f.sid)
+	f.qe.ReloadCharacter(f.sid)
+	if marks, progress, filter := f.qe.keptFlags(f.tw.p); !marks || !progress || filter != markFiltersAll {
+		t.Fatalf("after a reload: marks %v, tracker %v, filter %#x: what its client asked for is forgotten", marks, progress, filter)
+	}
+	f.qe.SetMarkersFiltered(f.tw.s, f.tw.p, true, 0)
+	f.exec(`UPDATE charquests SET step = 1 WHERE serverid = ? AND questid = 10010`, f.sid)
+	f.qe.ReloadCharacter(f.sid)
+	f.exec(`UPDATE charquests SET step = 2 WHERE serverid = ? AND questid = 10010`, f.sid)
+	f.qe.ReloadCharacter(f.sid)
+	// no drain before this: the worker may have sent the set already, and sentMarks
+	// takes the last one queued
+	f.qe.syncMarks(time.Now())
+	marks, ok := sentMarks(t, f.tw.s)
+	if !ok {
+		t.Fatal("no marks sent after a reload moved a step")
+	}
+	for _, m := range marks {
+		for _, mq := range m.quests {
+			if m.kind == markStep && strings.Contains(mq.line, "Bring Kellina two cracked ant pincers.") {
+				return
+			}
+		}
+	}
+	t.Fatalf("the marks do not show the step the row is at: %+v", marks)
 }
 
 // Another dialog's answer (id 0) is not the quests': the quests leave it to

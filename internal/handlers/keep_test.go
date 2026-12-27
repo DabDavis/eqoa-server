@@ -137,6 +137,52 @@ func TestAResumedCharacterComesBackWithItsListsAndADump(t *testing.T) {
 	}
 }
 
+// A character whose record says its client asked for no quest marks and no tracker
+// is offered both again at the resume (its ask may have been lost: ticket 7466); one
+// with both on is offered neither, its map and its tracker going on as they were.
+func TestAResumedClientIsOfferedTheQuestMarksItHasNot(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		db := keepDB(t)
+		_, gw, sm := keepProcess(t, db)
+		sess := sm.CreateSession(&net.UDPAddr{IP: net.IPv4(203, 0, 113, 7), Port: 5007}, 7, 7, 7, 1, true)
+		sess.SetAccountID(3)
+		sess.SetPlayerObjectID(500000007)
+		sess.SetState(session.StateInGame)
+		sess.SetCharacterInWorld(true)
+		rec, err := database.NewSQLiteCharacterStore(db).GetByServerID(7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := keepChars.Load().enterFromRecord(sess, rec); p == nil {
+			t.Fatal("no player")
+		}
+		kp, ok := gw.KeepPlayer(sess, time.Now())
+		if !ok {
+			t.Fatal("no player kept")
+		}
+		ex := KeepExtras(sess, gw.SessionPlayer(sess))
+		ex.QuestMarks, ex.QuestProgress = on, on
+		kept := sess.Keep()
+
+		_, _, sm2 := keepProcess(t, db)
+		rs, err := sm2.Resume(kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ResumeCharacter(rs, ex, kp, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if on {
+			want = 0
+		}
+		ops := queuedOpcodes(rs)
+		if m, p := ops[protocol.OpcodeQuestMarkers], ops[protocol.OpcodeQuestProgress]; m != want || p != want {
+			t.Errorf("kept as asked for %v: %d offers of the marks and %d of the tracker, want %d of each", on, m, p, want)
+		}
+	}
+}
+
 // One that was dead when the restart came respawns with its dump, as it
 // would have; and the control: a session whose account is not the
 // character's gets no character.

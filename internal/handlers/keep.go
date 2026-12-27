@@ -487,6 +487,16 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	if !sess.GuildWindow() {
 		SendGuildFinderOffer(sess) // a server from before the list kept no answer
 	}
+	// its map's quest marks and its tracker, by the record not asked for: offered
+	// again, as at a world entry. A client with its Quest Helper off answers
+	// nothing; one whose ask the server before this lost (ReloadCharacter forgot
+	// both until 2026-12-27) asks afresh.
+	if !ex.QuestMarks {
+		SendQuestMarkersOffer(sess)
+	}
+	if !ex.QuestProgress {
+		SendQuestProgressOffer(sess)
+	}
 	resumeMailOffer(sess)
 	// what its box holds now: a data step in the hold may have added to it,
 	// and a server from before the icon never said (mailstatus.go)

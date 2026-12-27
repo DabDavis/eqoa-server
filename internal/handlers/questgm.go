@@ -238,7 +238,13 @@ func (q *QuestEngine) ReloadCharacter(serverID uint32) string {
 	delete(q.chars, serverID)
 	c := q.charLocked(serverID)
 	if old != nil {
-		c.token, c.shown = old.token, old.shown
+		// what its client was told and has asked for, which no row holds.
+		// Without the asks its map marks and its tracker stopped where they
+		// stood until its next world entry (ticket 7466, 2026-12-27: a row edit
+		// of 114 characters' finished quests, and those online were pointed at
+		// the giver of the quest they had since taken).
+		c.token, c.shown, c.pointerIDs, c.name = old.token, old.shown, old.pointerIDs, old.name
+		c.marksOn, c.marksFilter, c.progressOn = old.marksOn, old.marksFilter, old.progressOn
 	}
 	var sess *session.Session
 	if q.sessionOf != nil {

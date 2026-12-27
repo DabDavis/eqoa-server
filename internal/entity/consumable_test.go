@@ -180,7 +180,7 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 		t.Errorf("after the refusals: HoT %d, %d effects", p.HoTNow(), len(p.Effects))
 	}
 	// a drink in a fight is drunk (the owner, 2026-12-03: "they can"): its
-	// first tick lands, then the auto-attack ends every meal and drink
+	// first tick lands, then the next swing ends every meal and drink
 	p.AttackTarget, p.HP = 2002, 500
 	at := now.Add(10*time.Second + ConsumeCooldown)
 	power := p.Power
@@ -191,7 +191,7 @@ func TestConsumeAddsToTheRegen(t *testing.T) {
 		t.Errorf("a drink in a fight: power %d; want %d (its first tick)", p.Power, power+5)
 	}
 	w.mu.Lock()
-	w.consumableSystem(at)
+	w.ownHitLocked(p, "a swing")
 	w.mu.Unlock()
 	if p.PoTNow() != 10 || p.HoTNow() != 20 || len(p.Effects) != 0 {
 		t.Errorf("swinging after it: HoT %d, PoT %d, %d effects; want 20, 10, 0", p.HoTNow(), p.PoTNow(), len(p.Effects))
@@ -240,8 +240,9 @@ func TestConsumableLastsAMinute(t *testing.T) {
 	}
 }
 
-// A meal and a drink end once their eater engages, lands a blow or a harmful
-// spell, or is hit, after eating (LastCombatTime moves past the meal); since
+// A meal and a drink end once their eater lands a blow or a harmful spell, or
+// is hit, after eating (LastCombatTime moves past the meal), not at the press
+// that engages (TestADrinkOutlastsAPressOutOfReach); since
 // 2026-12-03 (the owner: "This buff should drop the moment someone commits a
 // hostile act or receives one") the drink too, where the reference server's
 // Elven Wine gave its power through its owner's fight. The control: a fight
@@ -257,7 +258,7 @@ func TestConsumableEndsInAFight(t *testing.T) {
 	}{
 		{"a fight before the meal", func(p *Player, at time.Time) { p.LastCombatTime = at.Add(-10 * time.Second) }, false},
 		{"nothing", func(*Player, time.Time) {}, false},
-		{"auto-attack engaged", func(p *Player, _ time.Time) { p.AttackTarget = 2002 }, true},
+		{"auto-attack engaged", func(p *Player, _ time.Time) { p.AttackTarget = 2002 }, false},
 		{"hit, or a blow landed", func(p *Player, at time.Time) { p.LastCombatTime = at.Add(5 * time.Second) }, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -368,13 +369,13 @@ func TestConsumableRuleFromItsRow(t *testing.T) {
 		t.Fatalf("a contact drink through a fight: %d effects", len(p.Effects))
 	}
 	// a drink in a fight is drunk (the owner, 2026-12-03 later), its effect
-	// gone at the next tick of auto-attack
+	// gone at the next swing
 	p.AttackTarget = 2002
 	if err := eatNow(w, sess, ale, now.Add(3*time.Second)); err != nil {
 		t.Fatalf("a contact drink in a fight: %v", err)
 	}
 	w.mu.Lock()
-	w.consumableSystem(now.Add(3 * time.Second))
+	w.ownHitLocked(p, "a swing")
 	w.mu.Unlock()
 	if len(p.Effects) != 0 {
 		t.Fatalf("a contact drink swinging: %d effects", len(p.Effects))
@@ -528,14 +529,15 @@ func TestAMealInAFightIsEaten(t *testing.T) {
 	if len(p.Effects) != 0 || p.HoTNow() != 20 || p.HP != 510 {
 		t.Errorf("after the next blow: %d effects, HoT %d, HP %d; want 0, 20, 510", len(p.Effects), p.HoTNow(), p.HP)
 	}
-	// with auto-attack on, as well: eaten, its first tick, then gone
+	// with auto-attack on, as well: eaten, its first tick, then gone at the
+	// next swing
 	p.AttackTarget, p.AutoAttack = 2002, true
 	at := now.Add(2*time.Second + ConsumeCooldown)
 	if err := eatNow(w, sess, Consumable{Name: "Food", Icon: breadIcon, Amount: 10}, at); err != nil {
 		t.Fatalf("a meal swinging: %v", err)
 	}
 	w.mu.Lock()
-	w.consumableSystem(at)
+	w.ownHitLocked(p, "a swing")
 	w.mu.Unlock()
 	if p.HP != 520 || len(p.Effects) != 0 {
 		t.Errorf("a meal swinging: HP %d, %d effects; want 520, 0", p.HP, len(p.Effects))
@@ -657,19 +659,18 @@ func TestEatingIsACast(t *testing.T) {
 // 2026-12-03 later: "they can [eat and drink in combat], but the BUFF it
 // gives AFTER the initial heal or mana tick dispels on any hostile inbound or
 // outbound action"): the meal lands with its first tick whatever came during
-// its cast, and its effect stays but for an act after it lands (auto-attack
-// still engaged). The control: no act.
+// its cast, and its effect stays but for an act after it lands. The control:
+// no act.
 func TestAHostileActDoesNotStopEating(t *testing.T) {
 	for _, c := range []struct {
-		name    string
-		act     func(w *World, p *Player, at time.Time)
-		effects int
+		name string
+		act  func(w *World, p *Player, at time.Time)
 	}{
-		{"nothing", func(*World, *Player, time.Time) {}, 1},
-		{"its own swing", func(w *World, p *Player, _ time.Time) { w.ownHitLocked(p, "a swing") }, 1},
-		{"a hit taken", func(w *World, p *Player, _ time.Time) { w.contactPlayerLocked(p) }, 1},
-		{"a blow the tick finds", func(_ *World, p *Player, at time.Time) { p.LastCombatTime = at }, 1},
-		{"auto-attack engaged", func(_ *World, p *Player, _ time.Time) { p.AttackTarget = 2002 }, 0},
+		{"nothing", func(*World, *Player, time.Time) {}},
+		{"its own swing", func(w *World, p *Player, _ time.Time) { w.ownHitLocked(p, "a swing") }},
+		{"a hit taken", func(w *World, p *Player, _ time.Time) { w.contactPlayerLocked(p) }},
+		{"a blow the tick finds", func(_ *World, p *Player, at time.Time) { p.LastCombatTime = at }},
+		{"auto-attack engaged", func(_ *World, p *Player, _ time.Time) { p.AttackTarget = 2002 }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w, sess, p, now := newEater(t)
@@ -687,9 +688,9 @@ func TestAHostileActDoesNotStopEating(t *testing.T) {
 			w.mu.Lock()
 			w.consumableSystem(now.Add(ConsumeCastTime))
 			w.mu.Unlock()
-			if p.HP != 510 || p.eating != nil || len(p.Effects) != c.effects {
-				t.Errorf("after the cast: HP %d, eating %v, %d effects; want 510, landed, %d",
-					p.HP, p.eating != nil, len(p.Effects), c.effects)
+			if p.HP != 510 || p.eating != nil || len(p.Effects) != 1 {
+				t.Errorf("after the cast: HP %d, eating %v, %d effects; want 510, landed, 1",
+					p.HP, p.eating != nil, len(p.Effects))
 			}
 		})
 	}
@@ -725,6 +726,43 @@ func TestFoodDropsAtAHostileAct(t *testing.T) {
 					len(p.Effects), len(p.Buffs), p.HoTNow(), p.PoTNow())
 			}
 		})
+	}
+}
+
+// A press at a foe out of reach ends no drink (Slagbreath petition 7618: a
+// magician's ale gone at a press meant for a corpse, which went to a goblin 35
+// off): its client swings at nothing and says so with a 0x00D8, as at the
+// board's wolf and invisibility. The control: the foe in reach, the next
+// round's swing ends it.
+func TestADrinkOutlastsAPressOutOfReach(t *testing.T) {
+	f := newFight(t)
+	f.npc.X = 40 // far beyond the reach of 4.5
+	eatNow(f.w, f.sess, Consumable{Drink: true, Name: "Ginger Root Ale", Icon: waterIcon, Amount: 127, Duration: 2 * time.Minute,
+		Rule: &FoodRule{EndsOnCast: true, EndsOnContact: true}}, f.t0)
+	tick := func(at time.Duration) {
+		f.tick(at)
+		f.w.mu.Lock()
+		f.w.consumableSystem(f.t0.Add(at))
+		f.w.mu.Unlock()
+	}
+	if !f.w.EngageAttack(f.sess, f.npcID, swing6s, f.t0.Add(2*time.Second)) {
+		t.Fatal("not engaged")
+	}
+	f.p.AutoAttack = true
+	tick(2100 * time.Millisecond)
+	f.w.SwingOutOfReach(f.sess, f.t0.Add(2200*time.Millisecond))
+	for _, at := range []time.Duration{2300 * time.Millisecond, 3 * time.Second, 4 * time.Second} {
+		tick(at)
+	}
+	if !f.p.hasEffect(DrinkEffectID) {
+		t.Fatal("a press at a foe out of reach ended the drink")
+	}
+	f.npc.X = 102 // the foe comes into reach: the next round's swing ends it
+	for _, at := range []time.Duration{5 * time.Second, 6 * time.Second, 7 * time.Second} {
+		tick(at)
+	}
+	if f.p.hasEffect(DrinkEffectID) {
+		t.Error("a swing that reached its foe left the drink on")
 	}
 }
 

@@ -340,10 +340,14 @@ var foodRunsThroughFights = false
 
 // consumableSystem puts on the meals and drinks whose cast has run
 // (mealCastSystem), then ends every meal and drink whose eater has made or
-// taken a hostile act since it was taken and no hook ended it at once:
-// auto-attack engaged, or a fight marked since (LastCombatTime: its swing or
-// harmful spell landing, a creature's or a dummy's hit on it). Every tick;
-// must be called with the lock held.
+// taken a hostile act since it was taken and no hook ended it at once: a fight
+// marked since (LastCombatTime: its swing or harmful spell landing, a
+// creature's or a dummy's hit on it). The attack engaged is none: a press at a
+// foe out of reach swings at nothing, as for the wolf and for invisibility
+// (attack.go), and ended the drink all the same until 2026-12-27 (Slagbreath
+// petition 7618: "when opening a corpse it breaks the mage created drinks", the
+// press meant for the corpse gone to a goblin 35 off). Its swing ends them by
+// ownHitLocked. Every tick; must be called with the lock held.
 func (w *World) consumableSystem(now time.Time) {
 	w.mealCastSystem(now)
 	if foodRunsThroughFights {
@@ -358,7 +362,7 @@ func (w *World) consumableSystem(now time.Time) {
 			if ae.Food != nil {
 				since = ae.Food.Since
 			}
-			if !p.Attacking() && !p.LastCombatTime.After(since) {
+			if !p.LastCombatTime.After(since) {
 				continue
 			}
 			w.removeEffectLocked(p, ae.SpellID)

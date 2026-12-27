@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/binary"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -158,9 +159,25 @@ func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
 
 // In the same world the respawn holds nothing and keeps the scene: the
 // visibility system moves it on as the player's place changes, as for a warp.
+// The creature by the corpse stays on its channel through the respawn's tick,
+// and gives way to the one by the respawn's place at the player's next view.
 func TestRespawnInTheSameWorldKeepsTheScene(t *testing.T) {
 	f := newRespawnFixture(t, 0, 25100, 54, 15500)
-	f.w.Tick(f.t0.Add(entity.PlayerRespawnDelay))
+	dest := teleDests[loginSpawnDest]
+	stands := func(id entity.EntityID, x, y, z float32) {
+		f.w.NPCs[id] = &entity.NPC{ServerID: id, Name: "Citizen", Level: 10, Size: 1, HP: 100, MaxHP: 100, NPCType: 0x80,
+			X: x, Y: y, Z: z, SpawnX: x, SpawnY: y, SpawnZ: z}
+		f.w.SpatialIndex.Insert(id, x, z)
+	}
+	stands(7777, 25110, 54, 15500)
+	stands(7778, dest.X+20, dest.Y, dest.Z)
+	now := f.t0.Add(entity.PlayerRespawnDelay)
+	f.w.Tick(f.t0.Add(time.Second)) // the view at the corpse
+	vis := entity.GetOrCreateVisibility(f.sess)
+	if vis.ChannelEntity[0] != 7777 {
+		t.Fatalf("channel 0 holds %d at the corpse, want 7777", vis.ChannelEntity[0])
+	}
+	f.w.Tick(now)
 
 	n := 0
 	for _, d := range f.sent() {
@@ -174,8 +191,14 @@ func TestRespawnInTheSameWorldKeepsTheScene(t *testing.T) {
 	if f.sess.ConsumeWorldLoadPending() {
 		t.Error("a respawn in the same world held the state channels")
 	}
-	if vis := entity.GetOrCreateVisibility(f.sess); vis.ChannelEntity[0] != 7777 {
+	if vis.ChannelEntity[0] != 7777 {
 		t.Error("a respawn in the same world cleared the scene")
+	}
+	for i := range entity.VisibilityTickInterval {
+		f.w.Tick(now.Add(time.Duration(i+1) * 100 * time.Millisecond))
+	}
+	if !slices.Contains(vis.ChannelEntity, 7778) || slices.Contains(vis.ChannelEntity, 7777) {
+		t.Errorf("the player's next view holds %v, want 7778 alone", vis.ChannelEntity[:4])
 	}
 }
 

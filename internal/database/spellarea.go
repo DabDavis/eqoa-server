@@ -50,8 +50,8 @@ type SpellAreaRow struct {
 	Cone       float64 // a cone's half-angle, degrees; 0: entity.ConeHalfAngle
 }
 
-// SpellArea is a spell's spellarea row; ok is false for a spell with none.
-func (s *SpellbookStore) SpellArea(spellID int) (row SpellAreaRow, ok bool, err error) {
+// readSpellArea reads SpellArea's row (spellkept.go).
+func (s *SpellbookStore) readSpellArea(spellID int) (row SpellAreaRow, ok bool, err error) {
 	err = s.db.QueryRow(`SELECT centre, radius, maxtargets, cone FROM spellarea WHERE spellid = ?`, spellID).
 		Scan(&row.Centre, &row.Radius, &row.MaxTargets, &row.Cone)
 	if err == sql.ErrNoRows {

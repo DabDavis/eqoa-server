@@ -1,9 +1,8 @@
 package database
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -123,41 +122,35 @@ func (s *InventoryStore) CategoryRolls(name string, level int) ([]CategoryRoll, 
 // dungeon's trash rolls its own profile where its open-world namesake keeps
 // its own). Only the region and the profile come from the "#" row; the pool's
 // own rows (lootpool.npc_name) stay its NAME's.
+//
+// Its rows are matched as they were stored, in whatever case (board 743): by
+// the key each makes. Every table it reads is kept in memory until a row of it
+// changes (lootkept.go).
 func (s *InventoryStore) CategoryRollsOf(row, name string, level int) ([]CategoryRoll, error) {
 	key := NPCClassKey(name)
-	var rowKey any // NULL matches no row
-	if row = strings.TrimSpace(row); row != "" {
-		rowKey = row
-	}
-	region, profile := "", ""
-	// the spawn's "#" row first; then the name's, matched by NPCClassKey
-	// whatever case the row was stored in (board 743), the row stored as its
-	// key first
-	switch err := s.db.QueryRow(`SELECT region, profile FROM lootcreature
-		WHERE npc_name = ? OR `+RuleKeySQL("npc_name")+` = ?
-		ORDER BY npc_name = ? DESC, npc_name = ? DESC LIMIT 1`, rowKey, key, rowKey, key).Scan(&region, &profile); {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
+	creatures, err := s.lootCreatures()
+	if err != nil {
 		return nil, fmt.Errorf("lootcreature: %w", err)
 	}
-	if region == NoLootRegion {
+	c := creatures.of(strings.TrimSpace(row), key)
+	if c.region == NoLootRegion {
 		return nil, nil
 	}
-	if profile == "" {
-		profile = DefaultLootProfile
+	if c.profile == "" {
+		c.profile = DefaultLootProfile
 	}
-	var preset string
-	switch err := s.db.QueryRow(`SELECT name FROM lootpreset WHERE active <> 0 ORDER BY name LIMIT 1`).Scan(&preset); {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
+	preset, err := s.activePreset()
+	if err != nil {
 		return nil, fmt.Errorf("lootpreset: %w", err)
 	}
-	out, err := s.lootRates(preset, profile)
+	if preset == "" {
+		return nil, nil
+	}
+	out, err := s.lootRates(preset, c.profile)
 	if err != nil {
 		return nil, err
 	}
-	if len(out) == 0 && profile != DefaultLootProfile {
+	if len(out) == 0 && c.profile != DefaultLootProfile {
 		if out, err = s.lootRates(preset, DefaultLootProfile); err != nil {
 			return nil, err
 		}
@@ -165,57 +158,23 @@ func (s *InventoryStore) CategoryRollsOf(row, name string, level int) ([]Categor
 	if len(out) == 0 {
 		return nil, nil
 	}
-	at := map[string]int{}
-	for i, r := range out {
-		at[r.Category] = i
-	}
-	pool, err := s.db.Query(`
-		SELECT l.category, l.npc_name <> '', 0, 1, p.maxhp, 0, -1, 0, 0,
-		`+itemPatternColumns+`, l.weight
-		FROM lootpool l
-		JOIN itempattern p ON p.patternid = l.patternid
-		WHERE l.weight > 0 AND l.minlevel <= ? AND l.maxlevel >= ?
-		  AND (l.npc_name = ? OR (l.npc_name = '' AND (l.region = ? OR l.region = ?)))
-		ORDER BY l.id`, level, level, key, region, AnyLootRegion)
-	if err != nil {
-		return nil, fmt.Errorf("lootpool: %w", err)
-	}
-	defer pool.Close()
-	own := map[string][]LootChoice{}
-	shared := map[string][]LootChoice{}
-	for pool.Next() {
-		var cat string
-		var mine bool
-		var c LootChoice
-		e, err := scanItemRow(func(dest ...any) error {
-			return pool.Scan(append(append([]any{&cat, &mine}, dest...), &c.Weight)...)
-		})
-		if err != nil {
-			return nil, err
-		}
-		s.db.bindSpell(&e.Pattern)
-		c.Item = e
-		if mine {
-			own[cat] = append(own[cat], c)
-		} else {
-			shared[cat] = append(shared[cat], c)
-		}
-	}
-	if err := pool.Err(); err != nil {
+	if err := s.categoryPools(out, key, c.region, level); err != nil {
 		return nil, err
-	}
-	for cat, i := range at {
-		if len(own[cat]) > 0 {
-			out[i].Choices = own[cat]
-		} else {
-			out[i].Choices = shared[cat]
-		}
 	}
 	return out, nil
 }
 
-// lootRates is a preset's rows for a profile, in order.
+// lootRates is a preset's rows for a profile, in order, with no items: the
+// caller's own copy.
 func (s *InventoryStore) lootRates(preset, profile string) ([]CategoryRoll, error) {
+	out, err := s.db.loot.rates.get(s.db, lootRateTables, [2]string{preset, profile}, func() ([]CategoryRoll, error) {
+		return s.readLootRates(preset, profile)
+	})
+	return slices.Clone(out), err
+}
+
+// readLootRates reads lootRates' rows.
+func (s *InventoryStore) readLootRates(preset, profile string) ([]CategoryRoll, error) {
 	rows, err := s.db.Query(`SELECT category, rate, counts, minstack, maxstack FROM lootrate
 		WHERE preset = ? AND profile = ? ORDER BY position, category`, preset, profile)
 	if err != nil {

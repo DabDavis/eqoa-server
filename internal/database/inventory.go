@@ -1,5 +1,7 @@
 package database
 
+import "slices"
+
 // InventoryStore queries character inventory data (charinventory joined with itempattern).
 type InventoryStore struct {
 	db *SQLiteDB
@@ -58,9 +60,41 @@ func (s *InventoryStore) GetPackItems(serverID uint32) ([]CharInventoryEntry, er
 	return s.itemsWhere(serverID, `c.serverid = ? AND c.location = 0`, []any{serverID})
 }
 
+// handRowsWhere is the pack rows a swing reads (HandRows).
+const handRowsWhere = `c.serverid = ? AND c.location = 0
+	AND (c.equiploc BETWEEN 14 AND 20 OR p.equipslot = -1 AND p.unk3 <> 0)`
+
+var handTables = []*tableVersion{itemPatternRows}
+
+// HandRows is the rows of the character's pack a swing reads, in GetPackItems'
+// order: what its hands hold (equip slots 14 to 20: weapons, shield, held
+// items) and what may be ammunition (entity.IsAmmo: a kind, never worn). A
+// client asks for a new target every few seconds, and each reads them, so they
+// are kept until the pack changes (kept.go). The caller's own copy.
+func (s *InventoryStore) HandRows(serverID uint32) ([]CharInventoryEntry, error) {
+	rows, err := s.db.hands.get(s.db, &invVersions, handTables, serverID, func() ([]CharInventoryEntry, error) {
+		return s.readItems(handRowsWhere, []any{serverID})
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.Clone(rows)
+	s.viewItems(serverID, rows)
+	return rows, nil
+}
+
 // itemsWhere is GetCharacterItems' read of the rows cond (on charinventory c)
 // takes, serverID's view of their records.
 func (s *InventoryStore) itemsWhere(serverID uint32, cond string, args []any) ([]CharInventoryEntry, error) {
+	items, err := s.readItems(cond, args)
+	if err == nil {
+		s.viewItems(serverID, items)
+	}
+	return items, err
+}
+
+// readItems reads itemsWhere's rows as the database holds them.
+func (s *InventoryStore) readItems(cond string, args []any) ([]CharInventoryEntry, error) {
 	order := `c.location, c.listnumber`
 	if AccountBankOn() {
 		order += `, c.itemid`
@@ -108,14 +142,17 @@ func (s *InventoryStore) itemsWhere(serverID uint32, cond string, args []any) ([
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows.Close()
+	return items, nil
+}
+
+// viewItems makes rows as read the character's own view of its items.
+func (s *InventoryStore) viewItems(serverID uint32, items []CharInventoryEntry) {
 	for i := range items {
 		s.db.bindSpell(&items[i].Pattern)
 		s.db.ViewPattern(serverID, &items[i].Pattern) // heirlooms.go: the character's own view
 		items[i].Pattern.HoldsStack(items[i].StackLeft)
 	}
 	tagRows(items) // each copy's own tag (instanceaura.go)
-	return items, nil
 }
 
 // HandInRows is the character's pack rows (LocPack) in GetCharacterItems's

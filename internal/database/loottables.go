@@ -2,8 +2,8 @@ package database
 
 import (
 	"fmt"
-	"log"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -128,63 +128,17 @@ func ParseLootChances(s string) ([]float64, error) {
 // binding whose chances cannot be read is left out, and logged: the creature's
 // other tables still roll.
 func (s *InventoryStore) NPCLootRolls(name string, level int) ([]LootRoll, error) {
-	// every binding first, the rows closed: the database has one connection
-	rows, err := s.db.Query(`SELECT tablename, chance, rolls, chances FROM npcloot WHERE npc_name = ? ORDER BY tablename`,
-		NPCClassKey(name))
+	bound, err := s.lootBound()
 	if err != nil {
 		return nil, err
 	}
-	var out []LootRoll
-	for rows.Next() {
-		var r LootRoll
-		var chances string
-		if err := rows.Scan(&r.Table, &r.Chance, &r.Rolls, &chances); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if r.Chances, err = ParseLootChances(chances); err != nil {
-			log.Printf("Loot: npcloot %q / %q left out: %v", NPCClassKey(name), r.Table, err)
-			continue
-		}
-		out = append(out, r)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
+	out := slices.Clone(bound[NPCClassKey(name)])
 	for i := range out {
-		choices, err := s.lootChoices(out[i].Table, level)
+		rows, err := s.lootTable(out[i].Table)
 		if err != nil {
 			return nil, err
 		}
-		out[i].Choices = choices
+		out[i].Choices = choicesAt(level, rows)
 	}
 	return out, nil
-}
-
-// lootChoices is a table's items for a creature of that level.
-func (s *InventoryStore) lootChoices(table string, level int) ([]LootChoice, error) {
-	rows, err := s.db.Query(`
-		SELECT 0, 1, p.maxhp, 0, -1, 0, 0,
-		`+itemPatternColumns+`, t.weight
-		FROM loottables t
-		JOIN itempattern p ON t.patternid = p.patternid
-		WHERE t.tablename = ? AND t.minlevel <= ? AND t.maxlevel >= ? AND t.weight > 0
-		ORDER BY t.id
-	`, table, level, level)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []LootChoice
-	for rows.Next() {
-		var c LootChoice
-		e, err := scanItemRow(func(dest ...any) error { return rows.Scan(append(dest, &c.Weight)...) })
-		if err != nil {
-			return nil, err
-		}
-		s.db.bindSpell(&e.Pattern)
-		c.Item = e
-		out = append(out, c)
-	}
-	return out, rows.Err()
 }

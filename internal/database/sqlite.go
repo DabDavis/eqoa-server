@@ -26,6 +26,14 @@ type SQLiteDB struct {
 	personalSpells atomic.Pointer[personalSpellSet]
 	// writers is its PRAGMA data_version as last asked (invversion.go)
 	writers otherWriters
+	// loot is the loot tables as deaths and spawns read them (lootkept.go)
+	loot lootReads
+	// hands is what each character's swing reads of its pack (HandRows)
+	hands charKept[[]CharInventoryEntry]
+	// books is the spellbooks as casts read them, spells their spells' own rows
+	// (spellkept.go)
+	books  charKept[[]CharSpellEntry]
+	spells spellReads
 	// reader is the long reads' own read-only pool (reader.go)
 	reader readerPool
 	// ckpt checkpoints the write-ahead log beside the game (checkpoint.go); nil
@@ -379,6 +387,7 @@ func (db *SQLiteDB) initSchema() error {
 		FOREIGN KEY (patternid) REFERENCES itempattern(patternid) ON DELETE CASCADE
 	);
 	CREATE INDEX IF NOT EXISTS idx_npcitem_pattern_npc ON npcitem(patternid, npcid);
+	CREATE INDEX IF NOT EXISTS idx_npcitem_npc ON npcitem(npcid);
 
 	-- npcs
 	CREATE TABLE IF NOT EXISTS npcs (

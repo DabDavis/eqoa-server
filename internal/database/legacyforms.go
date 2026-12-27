@@ -37,9 +37,8 @@ type LegacyForm struct {
 	Note                              string
 }
 
-// LegacyFormsOf is the enabled older forms of the ability spellID, by mastery
-// rank order (a character owning two such ranks casts the first's).
-func (s *SpellbookStore) LegacyFormsOf(spellID int) ([]LegacyForm, error) {
+// readLegacyForms reads LegacyFormsOf's rows (spellkept.go).
+func (s *SpellbookStore) readLegacyForms(spellID int) ([]LegacyForm, error) {
 	rows, err := s.db.Query(`SELECT spellid, legacy_spellid, mastery_id, note FROM legacyforms
 		WHERE spellid = ? AND enabled <> 0 ORDER BY mastery_id`, spellID)
 	if err != nil {

@@ -1,6 +1,9 @@
 package database
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // A quest spell is NO TRADE for every copy of its pattern, including drops
 // and copies already in circulation. Existing NO TRADE spells are personal
@@ -18,6 +21,7 @@ func (db *SQLiteDB) SetPersonalSpells(ids []int) {
 	data, _ := json.Marshal(ids) // integers only
 	set.ids = string(data)
 	db.personalSpells.Store(set)
+	itemPatternRows.bump(time.Now()) // the records kept read as before it (bindSpell)
 }
 
 func (db *SQLiteDB) bindSpell(p *ItemPatternRecord) {

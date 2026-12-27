@@ -38,7 +38,7 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 	if p == nil {
 		return nil
 	}
-	book, err := h.store.GetCharacterSpells(p.CharServerID)
+	book, err := h.store.Book(p.CharServerID) // only read here
 	if err != nil {
 		log.Printf("Cast: %s's book: %v", p.Name, err)
 		return nil

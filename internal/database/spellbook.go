@@ -320,9 +320,8 @@ type SpellEffectRow struct {
 	FX      uint32
 }
 
-// SpellEffectRow is a spell's spelleffect row; ok is false for a spell with
-// none.
-func (s *SpellbookStore) SpellEffectRow(spellID int) (SpellEffectRow, bool, error) {
+// readSpellEffect reads SpellEffectRow's row (spellkept.go).
+func (s *SpellbookStore) readSpellEffect(spellID int) (SpellEffectRow, bool, error) {
 	var r SpellEffectRow
 	var dict int64
 	err := s.db.QueryRow(`SELECT line, effects, fxdict FROM spelleffect WHERE spellid = ?`, spellID).Scan(&r.Line, &r.Effects, &dict)

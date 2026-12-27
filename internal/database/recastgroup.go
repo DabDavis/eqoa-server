@@ -30,9 +30,8 @@ func (db *SQLiteDB) ensureSpellRecastGroup() error {
 	return nil
 }
 
-// RecastGroup is a spell's recast group and every spell of it (the spell
-// included, by id), "" and none for a spell in no group.
-func (s *SpellbookStore) RecastGroup(spellID int) (string, []int, error) {
+// readRecastGroup reads RecastGroup's rows (spellkept.go).
+func (s *SpellbookStore) readRecastGroup(spellID int) (string, []int, error) {
 	var grp string
 	err := s.db.QueryRow(`SELECT grp FROM spellrecastgroup WHERE spellid = ?`, spellID).Scan(&grp)
 	if err != nil {

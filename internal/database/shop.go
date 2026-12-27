@@ -48,10 +48,8 @@ func patternDest(p *ItemPatternRecord) []any {
 	}
 }
 
-// GetNPCItems returns an NPC's merchant catalog (npcitem joined with
-// itempattern) in list order — the order 0x00B7 writes it, so a 0x004A's
-// list index names a row of it.
-func (s *InventoryStore) GetNPCItems(npcID int) ([]CharInventoryEntry, error) {
+// readNPCItems reads GetNPCItems' rows (lootkept.go).
+func (s *InventoryStore) readNPCItems(npcID int) ([]CharInventoryEntry, error) {
 	rows, err := s.db.Query(`
 		SELECT n.itemid, n.stackleft, n.remainHP, n.remaincharge, n.equiploc, n.location, n.listnumber,
 		`+itemPatternColumns+`

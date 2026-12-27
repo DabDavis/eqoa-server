@@ -161,11 +161,21 @@ const ScrollArt = -607649328
 // name, and a cocktail's spell its potion's): of several, one that has a use
 // (an itemeffect row) first, then the lowest id. ok false when none has it.
 func (s *InventoryStore) ItemPatternByName(name string) (ItemPatternRecord, bool, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	r, err := s.db.spells.byName.get(s.db, itemNameTables, name, func() (r itemByNameRead, err error) {
+		r.rec, r.ok, err = s.readItemByName(name)
+		return r, err
+	})
+	return r.rec, r.ok, err
+}
+
+// readItemByName reads ItemPatternByName's record (kept.go), name in lower case.
+func (s *InventoryStore) readItemByName(name string) (ItemPatternRecord, bool, error) {
 	var id int
 	err := s.db.QueryRow(`SELECT p.patternid FROM itempattern p LEFT JOIN itemeffect e ON e.patternid = p.patternid
 		WHERE lower(p.itemname) = ? AND NOT (p.itemicon = ? AND p.equipslot = -1)
 		ORDER BY e.patternid IS NULL, p.patternid LIMIT 1`,
-		strings.ToLower(strings.TrimSpace(name)), ScrollArt).Scan(&id)
+		name, ScrollArt).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ItemPatternRecord{}, false, nil
 	}

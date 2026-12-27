@@ -10,6 +10,17 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
+// SendRepairAllOffer offers Repair All at world entry, never to an [OG]
+// character (ogaccount.go), who repairs an item at a time as the game does.
+// Its client accepts quiet wear by its bug report answer instead
+// (bugreport.go), having no offer to answer.
+func SendRepairAllOffer(sess *session.Session) {
+	if sess.OG() {
+		return
+	}
+	queueReliable(sess, protocol.OpcodeRepairAll, build(protocol.OpcodeRepairAll, 2, nil))
+}
+
 func sendRepairQuote(sess *session.Session, smith uint32, count uint32, total uint64) {
 	queueReliable(sess, protocol.OpcodeRepairAll, build(protocol.OpcodeRepairAll, 18, func(w *buffer.Writer) {
 		w.WriteUint32(smith)
@@ -29,6 +40,12 @@ func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.
 	}
 	r := buffer.NewReader(data)
 	smith, _ := r.ReadUint32()
+	// Made [OG] after its offer (madeOG), or kept through a restart: its
+	// window still has the bar, and is told it is unavailable.
+	if sess.OG() {
+		sendRepairQuote(sess, smith, math.MaxUint32, 0)
+		return nil
+	}
 	player, npc, ok := h.windowNPC(sess, smith, npcFlagBlacksmith, "Repair All")
 	inv := sessionInvList(sess)
 	if !ok || h.inv == nil || inv == nil || h.windowRefuses(sess, player, npc) {

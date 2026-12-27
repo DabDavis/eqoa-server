@@ -28,6 +28,8 @@ import (
 //     server's quality-of-life offers (QoLOnFor), an answer to any taken as
 //     off, /con the game's unknown command (ConLevelOnFor), a resume's kept
 //     ones ended (stopKeptQoL);
+//   - is never offered the blacksmith's Repair All, and refused it
+//     (repairall.go);
 //   - is never offered item links (itemlinks.go): its lines and the lines it
 //     hears are plain names;
 //   - is told, a vanilla client (one that answered the bug report offer; a PS2

@@ -61,7 +61,13 @@ import (
 //     worn in the ranged slot by Use, and each throw of the ranged
 //     auto-attack is one of them, gone from the stack
 //     (thrownPotionHitLocked). Use throws one only when it is worn nowhere
-//     (a GM's potion; handlers/potion.go usesPotion).
+//     (a GM's potion; handlers/potion.go usesPotion). An auto-attack's throw
+//     sets off its thrower's spell procs, the enchanter's line among them, as
+//     a bow's shot does (jibrish, 2026-12-27: "alc thrown procs should work
+//     with spell procs, like the enchanter proc line"): one roll a throw, on
+//     the creature or foe thrown at and never on its splash, by the one proc
+//     buff that works at a hit (procpick.go). A weapon's own proc and the
+//     heroic ones stay melee's and a bow's (playerProcsLocked).
 //
 // A use may show a body (illusion.go; 2026-11-01, the user's "fix all these"
 // of the potions that changed no body): its effect's name read as a spell's
@@ -415,6 +421,21 @@ func (t *potionTable) throwCostOf(p *Player, pe *PotionEffect) int {
 		return 0
 	}
 	return t.throwPowerCost(p)
+}
+
+// throwPayableLocked reports whether p's worn potion would be thrown now:
+// thrownPotionHitLocked's own gates, asked with nothing taken (a snowball is
+// no potion of a fight with a creature). True with none worn.
+func (w *World) throwPayableLocked(p *Player) bool {
+	if p.Swing.Potion == 0 {
+		return true
+	}
+	pe := w.potions.byPattern[p.Swing.Potion]
+	if pe == nil || !pe.Thrown() || pe.Special == PotionSnowball {
+		return false
+	}
+	cost := w.potions.throwCostOf(p, pe)
+	return cost <= 0 || p.Power >= cost
 }
 
 // throwPowerLocked takes a throw's power from p and reports true, or tells p
@@ -873,6 +894,9 @@ func (w *World) thrownPotionAtFoeLocked(p *Player, t *Player, now time.Time) boo
 		w.broadcastCastLocked(p, t.ServerID, 0, pe.FX) // its line's visual (the client's swing is its own)
 	}
 	over := w.throwAtFoeLocked(sess, p, pe, t, now)
+	if d := w.fightBetweenLocked(p, t); !over && d != nil {
+		over = w.duelProcsLocked(d, p, duelMark{t: t}, now) // its thrower's spell procs (duelprocs.go)
+	}
 	p.Swing.PotionLeft--
 	if fn := w.potions.onThrown; fn != nil && sess != nil {
 		go fn(sess, p.CharServerID, pe.PatternID)

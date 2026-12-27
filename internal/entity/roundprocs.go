@@ -35,12 +35,12 @@ import (
 // playerHitLocked's gates, asked without what they do (no word told, no power
 // or ammunition spent, no relic strike): the water's edge between (water.go), a
 // Metal Moogie's countdown, a target out of sight (sight.go; a shot's quest
-// wall too), the Icetomb's shield (icetomb.go), a thrown potion's round (its
-// throw has no procs: potion.go), a bow's shot without its ammunition or power
-// (rangedpower.go). Must be called with the lock held.
+// wall too), the Icetomb's shield (icetomb.go), a thrown potion's round that
+// cannot be thrown (throwPayableLocked: potion.go), a bow's shot without its
+// ammunition or power (rangedpower.go). Must be called with the lock held.
 func (w *World) hitHeldLocked(p *Player, npc *NPC) bool {
 	return w.apartLocked(p, npc) || npc.duelHeld() || w.hitUnseenLocked(p, npc) || w.icetombTakesHitsLocked(npc) ||
-		p.Swing.Potion != 0 || !w.shotPayableLocked(p)
+		!w.throwPayableLocked(p) || !w.shotPayableLocked(p)
 }
 
 // hitUnseenLocked is shotUnseenLocked's and meleeUnseenLocked's test, untold.

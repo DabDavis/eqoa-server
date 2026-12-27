@@ -642,6 +642,29 @@ func (e *TriggerEngine) RunKilled(name, npc string) bool {
 	return false
 }
 
+// RunStanding is the names of the spawns alive in the run of the trigger called
+// name (any case) that is on, each once, in the order they rose; nil with none.
+func (e *TriggerEngine) RunStanding(name string) []string {
+	if e == nil {
+		return nil
+	}
+	name = strings.TrimSpace(name)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for _, r := range e.runs {
+		if r.stopped || !strings.EqualFold(strings.TrimSpace(r.trig.Name), name) {
+			continue
+		}
+		for _, sp := range r.spawns {
+			if n := strings.TrimSpace(sp.name); n != "" && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 // SpawnsNPC reports the trigger called name (as last read) spawns npc (any case):
 // a spawn or resummon step of it, a row key's ("#119634") as its row's name. What a
 // quest's kill step waits on (questencounter.go).

@@ -3,6 +3,8 @@ package handlers
 import (
 	"strings"
 	"testing"
+
+	"github.com/eqoa/server/internal/entity"
 )
 
 // questnear.go's tests: a step's near events (Heirloom petition 3332, Tallon's
@@ -198,5 +200,77 @@ func TestANearEventTakesItsStepsPlace(t *testing.T) {
 	f.qe.checkNear()
 	if fort, _ := woke(e); !fort {
 		t.Fatal("not fired within the step's place")
+	}
+}
+
+// Coming in again while one's own creature stands: told it is here, not that
+// others are (Live petition 7703). A group mate's run the same. The controls: a
+// stranger's run, and one's own with nothing of it standing any more, keep the
+// words for a lock held.
+func TestANearStepNamesOnesOwnCreature(t *testing.T) {
+	const others, here = "Others are there already. Come back when they are done.", "Rauntet is here already. Have a look around."
+	for _, tc := range []struct {
+		name string
+		by   string // whose run: "own" (its near event's), "mate", "stranger"
+		dead bool   // what it raised is gone
+		want string
+	}{
+		{"one's own", "own", false, here},
+		{"a group mate's", "mate", false, here},
+		{"a stranger's", "stranger", false, others},
+		{"one's own, its creature gone", "own", true, others},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, e := nearFixture(t)
+			f.tw.w.NPCs[706] = &entity.NPC{ServerID: 706, Name: "Rauntet", HP: 100, MaxHP: 100, Level: 38, X: 100, Y: 0, Z: 200}
+			f.exec(`INSERT INTO gmtriggers (slot, name, world, x, y, z, steps) VALUES (32, 'Rauntet', 0, 100, 0, 200,
+				'[{"do":"lock","lock":"rauntet"},{"do":"clock","seconds":3600,"empty":900},{"do":"spawn","npc":"Rauntet","minutes":60},{"do":"wait","seconds":3000},{"do":"end"},{"do":"despawn"}]')`)
+			if err := e.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (91, 'Ore for the Forge', 1, 'Smith')`)
+			f.exec(`INSERT INTO queststeps (questid, step, kind, target, count, journal, events) VALUES (91, 1, 'kill', 'Rauntet', 1, 'Kill him.',
+				'[{"on":"near","do":"trigger","trigger":"Rauntet","world":0,"x":100,"z":200,"radius":50}]')`)
+			if err := f.qe.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.qe.SetCharacterQuest(f.sid, 91, QuestGive, 0); err != nil {
+				t.Fatal(err)
+			}
+			other := &entity.Player{CharServerID: 4242, Name: "Other"}
+			if tc.by == "mate" {
+				f.qe.mates = func(p *entity.Player) []*entity.Player { return []*entity.Player{p, other} }
+			}
+			if tc.by != "own" {
+				if _, err := e.FireNamed("Rauntet", TriggerFirer{Name: other.Name, Player: other, Quiet: true}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				f.at(100, 200)
+				f.qe.checkNear() // its own rises
+				if m := strings.Join(f.msgs(), "\n"); strings.Contains(m, others) || strings.Contains(m, here) {
+					t.Fatalf("told on its own firing: %q", m)
+				}
+			}
+			if up := e.RunStanding("rauntet"); len(up) != 1 || up[0] != "Rauntet" {
+				t.Fatalf("standing: %q, want Rauntet", up)
+			}
+			if tc.dead {
+				e.mu.Lock()
+				for _, r := range e.runs {
+					r.spawns = nil
+				}
+				e.mu.Unlock()
+			}
+			f.at(400, 400)
+			f.qe.checkNear()
+			f.msgs()
+			f.at(100, 200)
+			f.qe.checkNear()
+			f.qe.checkNear()
+			if m := strings.Join(f.msgs(), "\n"); strings.Count(m, tc.want) != 1 {
+				t.Errorf("told %q, want once %q", m, tc.want)
+			}
+		})
 	}
 }

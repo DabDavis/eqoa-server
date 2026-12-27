@@ -71,7 +71,8 @@ func (q *QuestEngine) refreshWeakenNearLocked(p *entity.Player, c *questChar, ev
 //     it in progress: triggerBusyLocked's rule, as step 4's reach waits): the
 //     trigger event's text is said ("The fortress is awake already: another
 //     raid is inside."), once that coming in, and the events run the second the
-//     lock is free while the player is still there.
+//     lock is free while the player is still there. In a run of the player's own,
+//     or of its group's, what it raised is named instead (nearBusyLocked).
 //
 // Nothing else of the step is done here: a kill step stays a kill step.
 
@@ -130,13 +131,27 @@ func nearQuestsOf(all []*database.Quest) map[int]bool {
 	return out
 }
 
-// nearBusy is what is said when a trigger among a near place's events is kept
-// from firing by its lock (its event's text), "" when they may run.
-func nearBusy(evs []database.QuestEvent) string {
+// nearBusyLocked is what p is told, on step st, when a trigger among a near
+// place's events is kept from firing by its lock, "" when they may run: its
+// event's text, or, while the run is p's own or one of its group's and what it
+// raised still stands, that it is here. Live petition 7703: Rauntet had risen
+// for a player in the pit below; they stepped out of the place and in again and
+// were told that others were there, to come back when they are done.
+func (q *QuestEngine) nearBusyLocked(p *entity.Player, st *database.QuestStep, evs []database.QuestEvent) string {
 	for _, e := range evs {
-		if e.Do == database.EventTrigger && Triggers().BusyNamed(e.Trigger) {
-			return orText(e.Text, "Others are there already. Come back when they are done.")
+		if e.Do != database.EventTrigger || !Triggers().BusyNamed(e.Trigger) {
+			continue
 		}
+		if up := Triggers().RunStanding(e.Trigger); len(up) > 0 && (Triggers().RunBy(e.Trigger) == p.CharServerID || q.mateRunsLocked(p, e.Trigger)) {
+			who := up[0]
+			for _, n := range up {
+				if strings.EqualFold(n, strings.TrimSpace(st.Target)) {
+					who = n // what the step hunts, among all that rose
+				}
+			}
+			return who + " is here already. Have a look around."
+		}
+		return orText(e.Text, "Others are there already. Come back when they are done.")
 	}
 	return ""
 }
@@ -199,7 +214,7 @@ func (q *QuestEngine) checkNear() {
 				if c.nearAt == nil {
 					c.nearAt = map[nearKey]int{}
 				}
-				if line := nearBusy(g.evs); line != "" {
+				if line := q.nearBusyLocked(p, st, g.evs); line != "" {
 					if state == 0 {
 						c.nearAt[k] = nearWaiting
 						log.Printf("Quests: %s near step %d of %q (world %d, %.1f, %.1f): a trigger's lock is held", p.Name, st.Step, qu.Name, world, x, z)

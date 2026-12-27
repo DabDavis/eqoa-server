@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -26,7 +27,9 @@ import (
 //   - a quest taken again at its kept step hands over again what the steps
 //     behind it handed out and a step still to do wants, as far as the pack and
 //     the bank lack it. No Trade items alone: one that trades could be passed
-//     on and had again each time round.
+//     on and had again each time round;
+//   - selling one that trades, or destroying any, that a quest under way needs is
+//     asked about first (PartingAsks): done once more it goes.
 
 // questItemNotSold is a merchant's refusal of an item a quest needs (ours).
 const questItemNotSold = "You still need the %s for %q."
@@ -41,6 +44,12 @@ func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecor
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.needsLocked(p, pat, n, false)
+}
+
+// needsLocked is NeedsItem's count, whether the item trades or not; underWay:
+// of the quests under way alone. Must be called with q.mu held.
+func (q *QuestEngine) needsLocked(p *entity.Player, pat *database.ItemPatternRecord, n int, underWay bool) string {
 	asc := q.ascendedMapLocked()
 	base := func(id int) int {
 		if b, ok := asc[id]; ok {
@@ -66,13 +75,15 @@ func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecor
 	for _, cq := range c.active() {
 		add(cq.QuestID, cq.Step)
 	}
-	for id, r := range c.resume {
-		if cq := c.quests[id]; cq == nil || !cq.Active() {
-			add(id, r.Step)
+	if !underWay {
+		for id, r := range c.resume {
+			if cq := c.quests[id]; cq == nil || !cq.Active() {
+				add(id, r.Step)
+			}
 		}
-	}
-	for _, id := range q.followUpsLocked(p, c) {
-		add(id, 0)
+		for _, id := range q.followUpsLocked(p, c) {
+			add(id, 0)
+		}
 	}
 	if need == 0 {
 		return ""
@@ -87,6 +98,60 @@ func (q *QuestEngine) NeedsItem(p *entity.Player, pat *database.ItemPatternRecor
 		return ""
 	}
 	return name
+}
+
+// How a player parts with an item, as the question says it (PartingAsks).
+const (
+	partSell    = "sell"
+	partDestroy = "destroy"
+)
+
+// questItemAsked is what a player is told the first time they would sell or
+// destroy an item a quest under way still needs (ours).
+const questItemAsked = "You still need the %s for %q. Do it once more to %s it anyway."
+
+// partSureFor is how long the second time counts as the answer, and
+// partSureAfter how long the same item then goes without being asked again.
+const (
+	partSureFor   = time.Minute
+	partSureAfter = 5 * time.Minute
+)
+
+// partAsked is the last item a character was asked about.
+type partAsked struct {
+	pattern int
+	how     string
+	until   time.Time
+}
+
+// PartingAsks is what is said to a player who would sell or destroy (how) n of
+// an item that a quest of theirs under way still needs, the first time: it is
+// kept then. Done once more within partSureFor it goes, and more of it for a
+// while. "" when it may go. Live petitions 7702 and 7710, both on 2026-12-27: a
+// quest's chalice destroyed as one of no use, and three characters' chalices
+// sold with the day's loot for 98 tunar each, all four stuck until a GM put
+// their quest back. NeedsItem refuses a merchant the No Trade ones outright.
+func (q *QuestEngine) PartingAsks(p *entity.Player, pat *database.ItemPatternRecord, n int, how string) string {
+	if q == nil || p == nil || pat == nil {
+		return ""
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	quest := q.needsLocked(p, pat, n, true)
+	if quest == "" {
+		return ""
+	}
+	now := time.Now()
+	if a, ok := q.partAsked[p.CharServerID]; ok && a.pattern == pat.PatternID && a.how == how && now.Before(a.until) {
+		a.until = now.Add(partSureAfter)
+		q.partAsked[p.CharServerID] = a
+		return ""
+	}
+	if q.partAsked == nil {
+		q.partAsked = map[uint32]partAsked{}
+	}
+	q.partAsked[p.CharServerID] = partAsked{pattern: pat.PatternID, how: how, until: now.Add(partSureFor)}
+	return fmt.Sprintf(questItemAsked, pat.ItemName, quest, how)
 }
 
 // followUpsLocked is the quests the player has yet to take that build on one

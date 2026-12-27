@@ -748,10 +748,12 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			qe.drop = npcWindowHandler.AddCorpseQuestDrop // a loot step's drops, once a corpse, for whoever loots it (questpreloot.go)
 			npcWindowHandler.questItem = qe.QuestItem     // quest items are no No Trade share (lootshare.go)
 			npcWindowHandler.questNeeds = qe.NeedsItem    // nor does a merchant buy one a quest still needs (questneeds.go)
-			qe.takeOff = equipHandler.TakeOff             // a worn item a give step takes comes off first
-			qe.links = chatHandler.links                  // reward choices' item links (questrewardlinks.go)
-			supportHandler.SetQuests(qe)                  // a petition's quests (petitionview.go)
-			tradeHandler.received = qe.Received           // a traded item on a loot step (petition 5248)
+			// one that trades sold, or any destroyed, while a quest needs it: asked first
+			npcWindowHandler.questAsks, equipHandler.questAsks = qe.PartingAsks, qe.PartingAsks
+			qe.takeOff = equipHandler.TakeOff   // a worn item a give step takes comes off first
+			qe.links = chatHandler.links        // reward choices' item links (questrewardlinks.go)
+			supportHandler.SetQuests(qe)        // a petition's quests (petitionview.go)
+			tradeHandler.received = qe.Received // a traded item on a loot step (petition 5248)
 			// a kill's corpse kept for its loot steps' drops (questloot.go)
 			qe.pending, qe.placed = npcWindowHandler.QuestDropsPending, npcWindowHandler.QuestDropsPlaced
 			npcWindowHandler.workKill = qe.WorkKill // a corpse opens with its quest drops on it (petition 2980)

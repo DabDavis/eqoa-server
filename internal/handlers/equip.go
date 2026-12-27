@@ -48,6 +48,10 @@ type EquipHandler struct {
 	eat      func(*session.Session, entity.Consumable, time.Time) error
 	consumed func(*session.Session) // the World's Consumed: the cheer
 
+	// questAsks is what is said the first time a player would destroy an item a
+	// quest under way still needs (QuestEngine.PartingAsks); nil, nothing
+	questAsks func(p *entity.Player, pat *database.ItemPatternRecord, n int, how string) string
+
 	// genie is the lamps' genies (genie.go): a lamp's Use brings one
 	genie *Genie
 	// portal is the Summoning Portals' talk (summonportal.go): the item's Use

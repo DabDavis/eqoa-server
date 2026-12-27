@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eqoa/server/internal/entity"
+	"github.com/eqoa/server/internal/session"
 )
 
 const clothPants = 10077
@@ -34,7 +35,7 @@ func clothPantsFixture(t *testing.T) (f *questFixture, chef, sorceress, merchant
 	}
 	win = NewNPCWindowHandler(f.tw.mgr, f.inv)
 	win.SetGameWorld(f.tw.w)
-	win.questNeeds = f.qe.NeedsItem
+	win.questNeeds, win.questAsks = f.qe.NeedsItem, f.qe.PartingAsks
 	f.take(chef)
 	f.own(legs, 2)
 	f.tw.talk(chef)
@@ -150,12 +151,92 @@ func TestAMerchantRefusesWhatAFollowUpNeeds(t *testing.T) {
 	}
 }
 
-// An item that trades sells as ever, needed or not.
-func TestAMerchantBuysAQuestItemThatTrades(t *testing.T) {
+// An item that trades and a quest under way needs is asked about once, by the
+// quest's name; offered again it sells, and what more of it there is for a while
+// (Live petition 7710). The controls: a spare one sells at once; the question a
+// minute old is asked again; one the quest, given up, would want again sells at
+// once, as before.
+func TestAMerchantAsksBeforeAQuestItemThatTrades(t *testing.T) {
 	f, _, _, merchant, win, crate := clothPantsFixture(t)
 	f.exec(`UPDATE itempattern SET trade = 0 WHERE patternid = ?`, crate)
-	if !f.sellOne(win, merchant, crate) {
-		t.Fatal("a merchant refused an item that trades")
+	asked := func() bool {
+		said := texts(heard(t, f.tw.s))
+		f.msgs() // read: the next look has only what comes after
+		return hasLine(said, `You still need the shipment of froglok legs for "The Thin Cloth Pants". Do it once more to sell it anyway.`)
+	}
+	f.own(crate, 1)
+	if !f.sellOne(win, merchant, crate) || asked() {
+		t.Fatal("a spare one did not sell at once")
+	}
+	if f.sellOne(win, merchant, crate) || f.held(crate) != 1 || !asked() {
+		t.Fatal("the one the quest needs sold with no question")
+	}
+	a := f.qe.partAsked[f.sid]
+	a.until = a.until.Add(-2 * partSureFor)
+	f.qe.partAsked[f.sid] = a
+	if f.sellOne(win, merchant, crate) || !asked() {
+		t.Fatal("the answer to a question long asked sold it")
+	}
+	if !f.sellOne(win, merchant, crate) || f.held(crate) != 0 || asked() {
+		t.Fatal("offered again, it did not sell")
+	}
+	f.own(crate, 1)
+	if !f.sellOne(win, merchant, crate) || asked() {
+		t.Fatal("sure a moment ago, it was asked again")
+	}
+	delete(f.qe.partAsked, f.sid)
+	f.own(crate, 1)
+	f.giveUp(clothPants)
+	f.relog()
+	if !f.sellOne(win, merchant, crate) || asked() {
+		t.Fatal("one a quest given up would want did not sell at once")
+	}
+}
+
+// Destroying what a quest under way needs, No Trade or not, is asked about once
+// and done the second time (Live petition 7702). The controls: the server's own
+// taking of an item whose hours are up asks nothing, nor does a spare one.
+func TestDestroyingAQuestItemIsAskedFirst(t *testing.T) {
+	f, _, _, _, _, crate := clothPantsFixture(t)
+	eq := NewEquipHandler(f.tw.mgr, f.inv, nil, nil)
+	eq.playerOf = func(*session.Session) *entity.Player { return f.tw.p }
+	eq.questAsks = f.qe.PartingAsks
+	destroy := func(byHand bool) bool {
+		t.Helper()
+		rows, err := f.inv.GetCharacterItems(f.sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := newInvList(rows)
+		f.tw.s.SetInventoryList(l)
+		for _, r := range rows {
+			if r.Pattern.PatternID == crate {
+				rec, _ := l.at(l.indexOfItem(r.ItemID))
+				return eq.destroyAs(f.tw.s, rec.key, 1, byHand)
+			}
+		}
+		t.Fatal("no crate to destroy")
+		return false
+	}
+	asked := func() bool {
+		said := texts(heard(t, f.tw.s))
+		f.msgs() // read: the next look has only what comes after
+		return hasLine(said, `You still need the shipment of froglok legs for "The Thin Cloth Pants". Do it once more to destroy it anyway.`)
+	}
+	f.own(crate, 1)
+	if !destroy(true) || asked() {
+		t.Fatal("a spare one was not destroyed at once")
+	}
+	if destroy(true) || f.held(crate) != 1 || !asked() {
+		t.Fatal("the one the quest needs destroyed with no question")
+	}
+	if !destroy(true) || f.held(crate) != 0 || asked() {
+		t.Fatal("asked, and done again, it was not destroyed")
+	}
+	delete(f.qe.partAsked, f.sid)
+	f.own(crate, 1)
+	if !destroy(false) || f.held(crate) != 0 || asked() {
+		t.Fatal("the server's own taking was asked about")
 	}
 }
 

@@ -138,6 +138,10 @@ type NPCWindowHandler struct {
 	// questNeeds is the quest that still needs what a player offers a merchant, ""
 	// none (QuestEngine.NeedsItem, questneeds.go); nil, none does
 	questNeeds func(p *entity.Player, pat *database.ItemPatternRecord, n int) string
+	// questAsks is what is said the first time a player would sell an item that a
+	// quest under way still needs and that trades (QuestEngine.PartingAsks); nil,
+	// nothing
+	questAsks func(p *entity.Player, pat *database.ItemPatternRecord, n int, how string) string
 	// lootSeed is a creature's loot seed for its spawn (entity/spawnloot.go): the
 	// corpse's dice where the hooks above are nil; nil: unseeded dice
 	lootSeed func(*entity.NPC) uint64
@@ -688,6 +692,13 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 		if quest := h.questNeeds(player, &row.Pattern, n); quest != "" {
 			SendColoredChat(sess, questNotSold(row.Pattern.ItemName, quest), scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 			log.Printf("MerchantSell: %s offered %d %q to %q, which %q still needs", player.Name, n, row.Pattern.ItemName, npc.Name, quest)
+			return false
+		}
+	}
+	if h.questAsks != nil {
+		if line := h.questAsks(player, &row.Pattern, n, partSell); line != "" {
+			SendColoredChat(sess, line, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
+			log.Printf("MerchantSell: %s asked before selling %d %q to %q", player.Name, n, row.Pattern.ItemName, npc.Name)
 			return false
 		}
 	}

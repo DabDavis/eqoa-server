@@ -155,6 +155,9 @@ type QuestEngine struct {
 	// at the last look, by character (questrune.go): a rune is used once each
 	// coming within
 	runeIn map[uint32]map[entity.EntityID]bool
+	// partAsked is the last quest item each character was asked about before it
+	// was sold or destroyed (questneeds.go)
+	partAsked map[uint32]partAsked
 	// afterDeath are the events a quest's price waits to run until its player's
 	// respawn, by character (questdeath.go)
 	afterDeath map[uint32]priceRest

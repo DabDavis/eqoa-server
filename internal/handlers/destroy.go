@@ -40,7 +40,7 @@ func (h *EquipHandler) HandleDestroyItem(sess *session.Session, msg *protocol.Me
 	r := buffer.NewReader(data)
 	key, _ := r.ReadUint32()
 	count, _ := r.ReadUint32()
-	if !h.destroy(sess, key, int(int32(count))) {
+	if !h.destroyAs(sess, key, int(int32(count)), true) {
 		refuse(sess)
 	}
 	return nil
@@ -50,6 +50,13 @@ func (h *EquipHandler) HandleDestroyItem(sess *session.Session, msg *protocol.Me
 // client's list, the item off first when it is worn, and tells the client;
 // false (nothing changed) when the list holds no such record or fewer than n.
 func (h *EquipHandler) destroy(sess *session.Session, key uint32, n int) bool {
+	return h.destroyAs(sess, key, n, false)
+}
+
+// destroyAs is destroy, by the player's own hand or not (a lasting item's
+// hours up, norent.go): their own is asked about first where a quest of theirs
+// under way still needs the item, and done again it goes (questneeds.go).
+func (h *EquipHandler) destroyAs(sess *session.Session, key uint32, n int, byHand bool) bool {
 	if h.playerOf == nil || h.inventoryStore == nil {
 		return false
 	}
@@ -80,6 +87,13 @@ func (h *EquipHandler) destroy(sess *session.Session, key uint32, n int) bool {
 		log.Printf("DestroyItem: %s destroys %d of %q, of which the list holds %d and the inventory %d",
 			player.Name, n, row.Pattern.ItemName, rec.qty, held)
 		return false
+	}
+	if byHand && h.questAsks != nil {
+		if line := h.questAsks(player, &row.Pattern, n, partDestroy); line != "" {
+			SendColoredChat(sess, line, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
+			log.Printf("DestroyItem: %s asked before destroying %d of %q", player.Name, n, row.Pattern.ItemName)
+			return false
+		}
 	}
 	worn := row.EquipLoc >= 0
 	if worn {

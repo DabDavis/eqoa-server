@@ -452,7 +452,8 @@ func (l *Listener) WarnKeepRestart(text string) int {
 	return l.tellInWorld(text)
 }
 
-// tellInWorld says text to every player in the world and sends it at once.
+// tellInWorld says text, a line about the server's update, to every player in
+// the world and sends it at once.
 func (l *Listener) tellInWorld(text string) int {
 	var told []*session.Session
 	l.sessionManager.ForEach(func(sess *session.Session) bool {
@@ -462,7 +463,7 @@ func (l *Listener) tellInWorld(text string) int {
 		return true
 	})
 	for _, sess := range told {
-		handlers.SendClientMessage(sess, text)
+		handlers.SendUpdateLine(sess, text)
 		l.flushSession(sess)
 	}
 	return len(told)
@@ -622,6 +623,8 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 		beat := startKeepBeat(l.conn, beaten)
 		defer beat.Stop()
 	}
+	endResume := handlers.BeginResume() // what the characters share, once for all (handlers/keepbatch.go)
+	defer endResume()
 	for _, c := range conns {
 		sess, ks := c.sess, c.ks
 		if testResumeEach != nil {
@@ -643,6 +646,7 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 		in = append(in, back{sess, ks})
 		resumed++
 	}
+	endResume()
 	if l.gameWorld != nil && len(snap.Groups) > 0 {
 		n, err := l.gameWorld.RestoreGroups(snap.Groups)
 		if err != nil {

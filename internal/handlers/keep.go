@@ -417,17 +417,13 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 		// offered the jump before a restart into a server without them (jump.go)
 		SendJumpsOff(sess)
 	}
-	if kp.RaceLabels {
-		// its client keeps its list; a data step in the hold may have changed it
-		h.gameWorld.RefreshRaceLabels(h.store.DB())
-	}
 	if kp.ClassLabels {
-		// the same for the class labels, the session's (classlabels.go)
-		sess.SetClassLabels(true)
-		h.gameWorld.RefreshClassLabels(h.store.DB())
+		sess.SetClassLabels(true) // the session's (classlabels.go)
 	}
-	// and its race looks, the same (raceoptions.go)
-	h.gameWorld.RefreshRaceLooks(h.store.DB(), sess)
+	// its client keeps the race labels', the class labels' and the race looks'
+	// lists; a data step in the hold may have changed them (keepbatch.go: read
+	// once for everyone a restart puts back)
+	h.resumeLists(sess, kp.RaceLabels, kp.ClassLabels)
 	// and the NPCs' body tints, to a client that asked (npctint.go)
 	h.gameWorld.RefreshNPCTints(sess)
 	// and the decoration lights, the same (decorlights.go)
@@ -535,6 +531,17 @@ func resumeWindows(sess *session.Session, ex KeptExtras) {
 // ResumeLine is what a player carried through a restart is told once back.
 const ResumeLine = "The server was updated. You stayed in the world."
 
+// updateRGB is the colour of the server's words about its own update (the
+// minute's warning, the update begun, the update over): a turquoise nothing
+// else is said in, as in white they were lost among the experience and the
+// standings (Live petition 7405).
+var updateRGB = [3]byte{0x40, 0xFF, 0xD0}
+
+// SendUpdateLine says text, a line about the server's own update, to sess.
+func SendUpdateLine(sess *session.Session, text string) {
+	SendColoredChat(sess, text, updateRGB[0], updateRGB[1], updateRGB[2])
+}
+
 // ResumeDump sends a resumed session's client its MemoryDump where its
 // character stands now (respawned home if it was dead when the restart came),
 // with what the dump leaves out: the run speed its effects give, its lockouts
@@ -554,7 +561,7 @@ func ResumeDump(sess *session.Session, dead bool) bool {
 	if !dumpWhereItStands(sess, dead) {
 		return false
 	}
-	SendClientMessage(sess, ResumeLine)
+	SendUpdateLine(sess, ResumeLine)
 	return true
 }
 

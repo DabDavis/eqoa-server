@@ -173,6 +173,8 @@ type QuestEngine struct {
 	stop  chan struct{}
 	// wake is nudge's: the marks and trackers looked at now
 	wake chan struct{}
+	// passHolds counts who has the passes wait (HoldPasses, keepbatch.go)
+	passHolds atomic.Int32
 
 	// drop puts a loot step's item on a corpse for whoever may loot it (the windows'
 	// AddCorpseQuestDrop, questloot.go; questpreloot.go): ahead, no player of the kill on
@@ -679,6 +681,9 @@ func (q *QuestEngine) run() {
 // with the queue full, a fixed size then: killqueue.go).
 func (q *QuestEngine) passes(run ...func()) {
 	for _, pass := range run {
+		if q.passHolds.Load() > 0 {
+			return
+		}
 		pass()
 		q.kills.drain(func(k entity.KillCredit) { q.workKill(k.NPCID, k.Died) })
 	}

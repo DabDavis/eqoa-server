@@ -20,11 +20,15 @@ import (
 
 // standWith sets the player's own standing with a faction (charfactions'),
 // which World.Standing reads before any starting one.
+// It goes in under the world's lock: the engine's worker reads standings
+// while a test runs.
 func (f *questFixture) standWith(faction string, v int) {
-	if f.tw.p.Factions == nil {
-		f.tw.p.Factions = map[string]int{}
+	m, _ := f.tw.w.SavedFactions(f.tw.p.ServerID)
+	if m == nil {
+		m = map[string]int{}
 	}
-	f.tw.p.Factions[faction] = v
+	m[faction] = v
+	f.tw.w.RestoreFactions(f.tw.s, m)
 }
 
 // takeMarks is the givers the marks sent now show a quest to take at; the

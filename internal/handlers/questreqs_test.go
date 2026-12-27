@@ -687,3 +687,31 @@ func TestAGiversRefusedStepDoesNotHideItsOtherQuests(t *testing.T) {
 		t.Fatalf("with nothing else, the refusal: %q", m)
 	}
 }
+
+// A cap on a faction the quest itself raises keeps it from being taken, not
+// from being handed in (petition 7377: Hinder the Siloths taken under the cap,
+// the standing passed it since).
+func TestACapTheQuestRaisesStillLetsItBeHandedIn(t *testing.T) {
+	f := newQuestFixture(t)
+	f.tw.p.HP = 100
+	holt := f.tw.add(1, &entity.NPC{ServerID: 711, Name: "Warden Holt", SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5})
+	f.exec(`UPDATE quests SET enabled = 0 WHERE questid = 10010`)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, repeatable, factionreq) VALUES (60, 'Low work', 1, 'Warden Holt', 1, 'Testmoor Watch:-2000..100')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, factions) VALUES (60, 1, 'talk', 'Warden Holt', 'Report to Holt.', 'Testmoor Watch:75')`)
+	f.exec(`INSERT INTO charquests (serverid, questid, step, done, updated) VALUES (?, 60, 1, 1, '2026-12-27')`, f.sid)
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.qe.ReloadCharacter(f.sid)
+	f.msgs()
+	f.standWith("Testmoor Watch", 2000)
+
+	f.tw.talk(holt)
+	m := f.msgs()
+	f.want(m, "box:"+questFinished)
+
+	// past the cap, it is not offered again
+	f.tw.talk(holt)
+	m = f.msgs()
+	f.not(m, "box:"+questReceived)
+}

@@ -1474,20 +1474,51 @@ func unmetFaction(look *factionLook, qu *database.Quest) (database.FactionReq, i
 // giverWontDeal is the line said when a step at the quest's giver is not
 // done for the player's standing with a faction (no recording has one: ours),
 // or "" when the step may be done: it is not at the giver, or every
-// requirement is met.
+// requirement is met. A cap on a faction the quest itself raises keeps it from
+// being taken (mayTakeLocked), not from being handed in: whoever took it under
+// the cap and passed it meanwhile may still finish it (petition 7377, the
+// owner 2026-12-27).
 func giverWontDeal(look *factionLook, qu *database.Quest, st *database.QuestStep) string {
 	if len(qu.FactionReqs) == 0 || !database.AtNPC(st.Kind) || foldName(st.Target) != foldName(qu.Giver) {
 		return ""
 	}
-	r, v, unmet := unmetFaction(look, qu)
-	if !unmet {
-		return ""
+	for _, r := range qu.FactionReqs {
+		v, ok := look.standing(r.Faction)
+		if ok && (r.Met(v) || r.HasMax && v > r.Max && questRaises(qu, r.Faction)) {
+			continue
+		}
+		how := "too low"
+		if r.HasMax && v > r.Max {
+			how = "too high"
+		}
+		return fmt.Sprintf("%s will not deal with you: your standing with %s is %s.", strings.TrimSpace(qu.Giver), r.Faction, how)
 	}
-	how := "too low"
-	if r.HasMax && v > r.Max {
-		how = "too high"
+	return ""
+}
+
+// questRaises is whether a step of the quest raises the player's standing with
+// the faction, of itself or by one of its choices.
+func questRaises(qu *database.Quest, faction string) bool {
+	name := foldName(faction)
+	raises := func(hits []database.FactionDelta) bool {
+		for _, h := range hits {
+			if h.Delta > 0 && foldName(h.Faction) == name {
+				return true
+			}
+		}
+		return false
 	}
-	return fmt.Sprintf("%s will not deal with you: your standing with %s is %s.", strings.TrimSpace(qu.Giver), r.Faction, how)
+	for i := range qu.Steps {
+		if raises(qu.Steps[i].Factions) {
+			return true
+		}
+		for _, o := range qu.Steps[i].Choices.Options {
+			if raises(o.Factions) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mayTakeLocked is "" when the player may take the quest, else why not; its

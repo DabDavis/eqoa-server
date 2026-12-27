@@ -5,32 +5,62 @@ import "time"
 // NPC is a flat struct containing all NPC fields.
 // Replaces 11+ ECS components with direct field access.
 type NPC struct {
+	// What every player's view reads of each NPC near it (viewCandidatesLocked)
+	// comes first, in two of the processor's 64-byte lines: the views read some
+	// hundred thousands of NPCs a second out of 61,000, few of them in its cache, and
+	// each line more is another wait. TestNPCFirstLines holds it there.
+
+	ServerID EntityID
+	X, Y, Z  float32
+	Facing   float32
+	// Owner is the player whose pet it is (pet.go), 0 for any other NPC.
+	Owner EntityID
+	// Instance is the copy of an instanced world it stands in (homes.go), 0 every copy (the yard's board); an
+	// NPC with an owner stands in its owner's
+	Instance uint32
+	// World is the world index this NPC lives in (0=Tunaria … 8=Guk), from the
+	// npcs.world column. Until Guk there was exactly one world and nothing
+	// needed to ask; now an NPC at Guk's (1200, 0, 1000) and a Tunarian at the
+	// same coordinates are different places, so visibility has to filter on it.
+	World uint8
+	Dead  bool
+	// Temporary is a GM's /spawn (devspawn.go): it has no database row, and
+	// once dead it leaves the world after its corpse time instead of
+	// respawning.
+	Temporary bool
+	// SpawnOnly keeps it out of the world for good (spawnonly.go, table
+	// npcspawnonly): the original a quest's spawn event copies, in no view,
+	// fighting no one, standing on its spawn. Its copies are not.
+	SpawnOnly bool
+	// contentHeld keeps it out of every view while a locked content pack names
+	// it (contenthold.go).
+	contentHeld bool
+	// wardDown is a door's ward held out of the world while its guardian is dead
+	// (doorwards.go)
+	wardDown bool
+	// offHours is an NPC of a time of day (npctime.go) held out of the world
+	// outside it
+	offHours bool
+	gukProp  *gukMini // temporary cue owned by a pull
+	// HiddenUntil keeps it out of every view until then (gmlive.go): an NPC
+	// the GM panel changed leaves each client's channels and comes back as
+	// a new entity, made from its new record.
+	HiddenUntil time.Time
+	Name        string
+	// Title is a line over its name (npctitle.go, table npctitle by its
+	// row): "" none.
+	Title   string
+	ModelID int64
+	NPCType int
+
 	sceneDown bool // a temporary trigger actor held at one HP during dialogue
 	duelist   bool // a duel's or PvP's stand-in for a player or its pet (duelStandIn)
 	// key is NPCClassKey(Name) as classKey last made it (npckey.go)
 	key npcKey
 	// pickedAt is when a pickpocket last took from it (workbookmore.go)
 	pickedAt time.Time
-	// Identity
-	ServerID EntityID
-	Name     string
-
-	// Spatial
-	X, Y, Z float32
-	Facing  float32
-
-	// World is the world index this NPC lives in (0=Tunaria … 8=Guk), from the
-	// npcs.world column. Until Guk there was exactly one world and nothing
-	// needed to ask; now an NPC at Guk's (1200, 0, 1000) and a Tunarian at the
-	// same coordinates are different places, so visibility has to filter on it.
-	World uint8
-	// Instance is the copy of an instanced world it stands in (homes.go), 0 every copy (the yard's board); an
-	// NPC with an owner stands in its owner's
-	Instance uint32
-
-	// Model
-	ModelID int64
-	Size    float32
+	// Model (ModelID is among the first)
+	Size float32
 	// Scripted targets can set the client's reach bit independently of their model.
 	reachOverride uint16
 	// Art is a player's pet's look past any body CHAR.ESF holds (a mastery
@@ -42,9 +72,8 @@ type NPC struct {
 	// gmScaleBase is its size before a GM's /scale (gmscale.go), 0 when unscaled.
 	gmScaleBase float32
 
-	// NPCInfo
-	NPCID   int
-	NPCType int
+	// NPCInfo (NPCType is among the first)
+	NPCID int
 
 	// NPCEquipment; the two hands' attack types are npcHandTypes'
 	PrimaryWeapon   int
@@ -93,7 +122,6 @@ type NPC struct {
 	Level   int
 	Speed   float32
 	Faction byte
-	Dead    bool
 
 	// Class is the NPC's class (WAR=0 ... ALC=14), from the npcclass table
 	// by its name; it picks the NPC's melee swing (rounds.go).
@@ -241,18 +269,14 @@ type NPC struct {
 	nature    int8
 	natureGen uint32
 
-	// Temporary is a GM's /spawn (devspawn.go): it has no database row, and
-	// once dead it leaves the world after its corpse time instead of
-	// respawning.
-	Temporary bool
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
 	// questHeld is when it is set on its quest's player, attacking no one
 	// before (questwait.go); zero for no wait.
 	questHeld time.Time
-	lava       *lavaSpawn
-	lavaWave   bool
+	lava      *lavaSpawn
+	lavaWave  bool
 	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
 	// for its pre-pull potion; cleared when weakened or when engaged.
 	questWeakenHP int
@@ -267,7 +291,6 @@ type NPC struct {
 	shadowOf     *NPC     // image of the heroic Guk assassin
 	gukTest      bool     // spawned in the test board instance
 	gukMini      *gukMini // original encounter spawn
-	gukProp      *gukMini // temporary cue owned by a pull
 	gukRally     *gukMini // the captain whose drum reached this creature
 	gukBraced    bool     // Trub's knights
 	gukProtected bool     // held passive and unattackable while its instance's Guk ward stands
@@ -320,31 +343,9 @@ type NPC struct {
 	// for every other
 	DummyHits int
 
-	// HiddenUntil keeps it out of every view until then (gmlive.go): an NPC
-	// the GM panel changed leaves each client's channels and comes back as
-	// a new entity, made from its new record.
-	HiddenUntil time.Time
-	// wardDown is a door's ward held out of the world while its guardian is dead
-	// (doorwards.go)
-	wardDown bool
-	// offHours is an NPC of a time of day (npctime.go) held out of the world
-	// outside it
-	offHours bool
-
-	// SpawnOnly keeps it out of the world for good (spawnonly.go, table
-	// npcspawnonly): the original a quest's spawn event copies, in no view,
-	// fighting no one, standing on its spawn. Its copies are not.
-	SpawnOnly bool
-
-	// contentHeld keeps it out of every view while a locked content pack names
-	// it (contenthold.go).
-	contentHeld bool
 	// kindRow is the npcs row of the kind a camp's spawn or a placeholder stands
 	// as, 0 when that is its own row's (makeKindLocked)
 	kindRow EntityID
-	// Title is a line over its name (npctitle.go, table npctitle by its
-	// row): "" none.
-	Title string
 	// TitleColor is its title plate's colour, CLIENT's NameColors index: 0
 	// an NPC's gold, 1 blue, 2 green (npctitle.go).
 	TitleColor uint8
@@ -362,8 +363,6 @@ type NPC struct {
 	// spawn-only check and kept state) stays the placeholder's.
 	RareRow EntityID
 
-	// Owner is the player whose pet it is (pet.go), 0 for any other NPC.
-	Owner EntityID
 	// GenieOf is the player whose lamp brought it (genie.go): never a pet
 	// (Owner 0), 0 for any other NPC.
 	GenieOf EntityID

@@ -288,8 +288,8 @@ func (w *World) SpawnForQuestAfter(name string, p *Player, hostile bool, i, n in
 	if n > 1 {
 		ahead, facing = questSpawnArc(edge, i, n, facing)
 	}
-	sx, sz := w.questSeenSpotLocked(world, x, y, z, ahead, edge, facing)
-	c := w.spawnCopyLocked(t, sx, y, sz, headingTo(x-sx, z-sz), world)
+	sx, sy, sz := w.questSeenSpotLocked(world, x, y, z, ahead, edge, facing)
+	c := w.spawnCopyLocked(t, sx, sy, sz, headingTo(x-sx, z-sz), world)
 	c.QuestSpawn = true
 	if hostile {
 		c.NPCType &^= 0x80
@@ -331,19 +331,50 @@ func questSpawnArc(edge float32, i, n int, facing float64) (float32, float64) {
 // the first seen of the same distance turned round the player, then of half of
 // it, else the player's own spot. A guard raised by talking to one who stands
 // by a wall stood behind the wall, out of sight of every attack (Slagbreath
-// petition 7310). Must be called with the lock held.
-func (w *World) questSeenSpotLocked(world uint8, x, y, z, ahead, edge float32, facing float64) (float32, float32) {
+// petition 7310). It stands on the floor of its spot (questFloorLocked): at the
+// player's own height, one raised before a tower's stairs stood in them, where
+// it could neither move nor be hit (Slagbreath petition 7414). Must be called
+// with the lock held.
+func (w *World) questSeenSpotLocked(world uint8, x, y, z, ahead, edge float32, facing float64) (sx, sy, sz float32) {
+	// where the ground files lack the floor the player stands on (or it swims, or
+	// jumps), no floor of theirs says where a copy beside it would stand
+	own, known := w.questFloorLocked(world, x, y, z)
+	known = known && absf(own-y) <= eventStandReach
 	turns := [...]float64{0, math.Pi / 4, -math.Pi / 4, math.Pi / 2, -math.Pi / 2, 3 * math.Pi / 4, -3 * math.Pi / 4, math.Pi}
 	for _, d := range [...]float32{ahead, ahead / 2} {
 		for _, turn := range turns {
 			// the facing CLIENT reads: the direction (sin h, cos h) (npcmove.go)
 			sin, cos := float32(math.Sin(facing+turn)), float32(math.Cos(facing+turn))
-			if w.inSightLocked(world, x, y, z, x+(d+edge)*sin, y, z+(d+edge)*cos) {
-				return x + d*sin, z + d*cos
+			sx, sy, sz = x+d*sin, y, z+d*cos
+			if known {
+				f, ok := w.questFloorLocked(world, sx, y, sz)
+				if !ok {
+					continue // a drop, or no room to stand
+				}
+				sy = f
+			}
+			if w.inSightLocked(world, x, y, z, x+(d+edge)*sin, sy, z+(d+edge)*cos) {
+				return sx, sy, sz
 			}
 		}
 	}
-	return x, z
+	return x, y, z
+}
+
+// questFloorReach is how far over or under its player a quest's copy may stand:
+// a few stairs' steps, or a slope's rise to it.
+const questFloorReach float32 = 3
+
+// questFloorLocked is the floor a copy raised at (x, z) beside a player at
+// height y stands on: the highest there within questFloorReach of y, with room
+// for a body on it; false with none, or no ground. Must be called with the lock
+// held.
+func (w *World) questFloorLocked(world uint8, x, y, z float32) (float32, bool) {
+	if w.ground == nil {
+		return y, false
+	}
+	f, _, roofed, ok := w.standLocked(world, x, y+questFloorReach-floorStepUp, z)
+	return f, ok && !roofed && y-f <= questFloorReach
 }
 
 // QuestSpawnPlace is where a quest step's spawn event puts its copies when it

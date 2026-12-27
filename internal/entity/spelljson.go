@@ -35,6 +35,8 @@ import (
 //     level_from and level_to (ours) count only the levels between them,
 //     the amount the figure at level_from, and amount_to, in place of
 //     level_pct, the figure at level_to (levelShare);
+//   - scope "self" on a self spell's lost hit points that name a resist
+//     (ours): its caster's price, cut by that resist as a pact's is;
 //   - self_only (ours): a part that lands only when its bearer is its
 //     caster (forBearer);
 //   - stack and level: the stack type the best-of-a-line rule goes by
@@ -429,6 +431,16 @@ func ParseSpellJSON(name, desc, text string) (SpellDef, error) {
 			// share, a taunt's AC): lifetap.go lands it, once a cast
 			for i := n; i < len(d.Effects); i++ {
 				if k := d.Effects[i].Kind; k == EffectHP || k == EffectPower || k == EffectStat {
+					d.Effects[i].Self = true
+				}
+			}
+		case es == "self" && scope == "self" && e.Amount < 0 && strings.EqualFold(strings.TrimSpace(e.Kind), "hp"):
+			// a self spell's own price that names a resist (the alchemist's
+			// Infusions, "resist":"pr"): paid as a pact's, less what that
+			// resist takes (lifetap.go payPriceLocked). One that names none
+			// stays whole (selfCostLocked: Cannibalize)
+			for i := n; i < len(d.Effects); i++ {
+				if _, resisted := priceResist(d.Effects[i]); resisted && d.Effects[i].Kind == EffectHP {
 					d.Effects[i].Self = true
 				}
 			}

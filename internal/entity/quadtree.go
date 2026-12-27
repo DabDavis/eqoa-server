@@ -157,15 +157,9 @@ func (qt *QuadTree) Update(id EntityID, oldX, oldY, newX, newY float32) bool {
 			// entry taken out and put at the leaf's end, without the two
 			// descents (a profile of the Live shard, 2026-11-20: an eighth
 			// of the creatures' wandering)
-			if leaf := qt.leafOf(oldX, oldY); leaf != nil && leaf == qt.leafOf(newX, newY) {
-				e := leaf.entries
-				for i := range e {
-					if e[i].ID == id {
-						copy(e[i:], e[i+1:])
-						e[len(e)-1] = qtEntry{ID: id, X: newX, Y: newY}
-						return true
-					}
-				}
+			if leaf, i := qt.findStep(id, oldX, oldY, newX, newY); leaf != nil {
+				leaf.stepEntry(i, newX, newY)
+				return true
 			}
 			qt.Remove(id, oldX, oldY)
 			return qt.Insert(id, newX, newY)
@@ -183,6 +177,52 @@ func (qt *QuadTree) Update(id EntityID, oldX, oldY, newX, newY float32) bool {
 
 	qt.Remove(id, oldX, oldY)
 	return qt.Insert(id, newX, newY)
+}
+
+// findStep is where an entity that steps within one leaf is kept: the leaf and
+// its entry's place there; nil for a step out of its leaf, one not found where
+// it was, and in a tree never divided, whose entries Update moves where they
+// stand. It only reads the tree, so that a worker may find a creature's while
+// others do (roam.go's roamTurnLocked).
+func (qt *QuadTree) findStep(id EntityID, oldX, oldY, newX, newY float32) (*QuadTree, int) {
+	if !qt.divided {
+		return nil, 0
+	}
+	// the new place is asked of the leaf alone, not of the tree again: the
+	// bounds halve exactly, so no other leaf has a point this one contains
+	leaf := qt.leafOf(oldX, oldY)
+	if leaf == nil || !leaf.bounds.Contains(newX, newY) {
+		return nil, 0
+	}
+	for i := range leaf.entries {
+		if leaf.entries[i].ID == id {
+			return leaf, i
+		}
+	}
+	return nil, 0
+}
+
+// stepEntry moves a leaf's entry i, taken out and put at the leaf's end.
+func (leaf *QuadTree) stepEntry(i int, x, y float32) {
+	e := leaf.entries
+	id := e[i].ID
+	copy(e[i:], e[i+1:])
+	e[len(e)-1] = qtEntry{ID: id, X: x, Y: y}
+}
+
+// updateFound is Update for an entity findStep found in leaf at i, whatever
+// others were moved since; false when it is not to be found there any more (the
+// leaf was split): Update is to be asked. An entry moves towards the front as
+// those before it are taken out, never back but by its own step.
+func (qt *QuadTree) updateFound(leaf *QuadTree, i int, id EntityID, newX, newY float32) bool {
+	for i = min(i, len(leaf.entries)-1); i >= 0; i-- {
+		if leaf.entries[i].ID == id {
+			qt.changes++
+			leaf.stepEntry(i, newX, newY)
+			return true
+		}
+	}
+	return false
 }
 
 // leafOf is the leaf a point is put in (Insert's descent: the first child

@@ -349,9 +349,12 @@ const roamChunk = 64
 type roamTurn struct {
 	did  roamDid
 	pets bool // its own pets walk beside it (companion.go)
-	// where its step took it, for the spatial index
+	// where its step took it, for the spatial index, and where that keeps it
+	// (QuadTree.findStep; no leaf: its step left the one it stood in)
 	id               EntityID
 	oldX, oldZ, x, z float32
+	leaf             *QuadTree
+	at               int
 }
 
 type roamDid uint8
@@ -373,6 +376,10 @@ const (
 // owner's turn took it. So both passes leave the same world
 // (TestRoamSplitIsSerial). It reports every roamer still in the world. Must be
 // called with the lock held.
+//
+// Where the index keeps a creature the workers look up too: the search was two
+// thirds of the wander's time on the one thread (2026-12-27, 3.1 ms of a 22 ms
+// turn at 300 players), its write is a tenth of that.
 func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
 	turns := slices.Grow(w.roamTurns[:0], len(w.roamers))[:len(w.roamers)]
 	w.roamTurns = turns
@@ -389,7 +396,7 @@ func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
 		case roamToDo:
 			w.roamStepInWorldLocked(w.roamers[i], now)
 		case roamMoved:
-			if w.SpatialIndex != nil {
+			if w.SpatialIndex != nil && (t.leaf == nil || !w.SpatialIndex.updateFound(t.leaf, t.at, t.id, t.x, t.z)) {
 				w.SpatialIndex.Update(t.id, t.oldX, t.oldZ, t.x, t.z)
 			}
 		case roamGone:
@@ -418,6 +425,9 @@ func (w *World) roamTurnLocked(npc *NPC, now time.Time) (t roamTurn) {
 	t.did, t.oldX, t.oldZ = roamStood, npc.X, npc.Z
 	if w.roamAloneLocked(npc, now) {
 		t.did, t.x, t.z = roamMoved, npc.X, npc.Z
+		if w.SpatialIndex != nil {
+			t.leaf, t.at = w.SpatialIndex.findStep(t.id, t.oldX, t.oldZ, t.x, t.z)
+		}
 	}
 	return t
 }

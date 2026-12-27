@@ -153,7 +153,7 @@ type QuestEngine struct {
 	// respawn, by character (questdeath.go)
 	afterDeath map[uint32]priceRest
 
-	kills chan entity.KillCredit
+	kills *killQueue // killqueue.go: none is ever thrown away
 	// queued is the kills in kills not yet taken to be worked, by NPC and death
 	// (queuedMu: taken under the World's lock, so never q.mu), and workMu is held
 	// across a kill's taking and its working (workKill): a corpse opened while its
@@ -184,8 +184,6 @@ type QuestEngine struct {
 	// petition 2833: a quest ring placed two seconds after its corpse was emptied
 	// and gone). pending runs under the World's lock; nil, neither
 	pending, placed func(npc entity.EntityID, died time.Time)
-	// unpending lifts pending's mark from a kill the full queue dropped (no lock taken)
-	unpending func(npc entity.EntityID, died time.Time)
 	// questItems is every item a quest step names (questItemsOf), for the loot's sharing
 	// (QuestItem): read with no lock, so a corpse's roll never waits on the quests
 	questItems atomic.Pointer[map[int]bool]
@@ -493,7 +491,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 		gw:         gw,
 		sm:         sm,
 		chars:      map[uint32]*questChar{},
-		kills:      make(chan entity.KillCredit, 4096),
+		kills:      newKillQueue("Quests"),
 		queued:     map[killKey]entity.KillCredit{},
 		infections: make(chan entity.InfectionHit, 64),
 		cures:      map[uint32]advisorBox{},
@@ -585,17 +583,7 @@ func (q *QuestEngine) heardKill(k entity.KillCredit) {
 	if q.pending != nil {
 		q.pending(k.NPCID, k.Died)
 	}
-	select {
-	case q.kills <- k:
-	default:
-		q.queuedMu.Lock()
-		delete(q.queued, key)
-		q.queuedMu.Unlock()
-		if q.unpending != nil {
-			q.unpending(k.NPCID, k.Died) // never to be worked: the corpse waits no more
-		}
-		log.Printf("Quests: a kill of %q was not counted (the queue is full)", k.NPCName)
-	}
+	q.kills.put(k)
 }
 
 // killKey is a kill in the queue: its NPC and its death.
@@ -648,8 +636,10 @@ func (q *QuestEngine) run() {
 		select {
 		case <-q.stop:
 			return
-		case k := <-q.kills:
-			q.workKill(k.NPCID, k.Died) // unless a corpse's opening worked it already (WorkKill)
+		case <-q.kills.ready:
+			if k, ok := q.kills.take(); ok {
+				q.workKill(k.NPCID, k.Died) // unless a corpse's opening worked it already (WorkKill)
+			}
 		case h := <-q.infections:
 			q.infect(h) // wereinfect.go
 		case <-q.wake:
@@ -685,24 +675,12 @@ func (q *QuestEngine) run() {
 
 // passes runs the worker's passes, working every kill waiting after each: a
 // pass may wait seconds for the World's lock on a busy server, and the kills
-// must not wait for all of them (Slagbreath 2026-12-27: 2,000 kills dropped
-// with the queue full).
+// must not wait for all of them (Slagbreath 2026-12-27: 4,080 kills dropped
+// with the queue full, a fixed size then: killqueue.go).
 func (q *QuestEngine) passes(run ...func()) {
 	for _, pass := range run {
 		pass()
-		q.drainKills()
-	}
-}
-
-// drainKills works every kill waiting, without waiting for more.
-func (q *QuestEngine) drainKills() {
-	for {
-		select {
-		case k := <-q.kills:
-			q.workKill(k.NPCID, k.Died)
-		default:
-			return
-		}
+		q.kills.drain(func(k entity.KillCredit) { q.workKill(k.NPCID, k.Died) })
 	}
 }
 

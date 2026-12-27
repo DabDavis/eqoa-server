@@ -115,7 +115,7 @@ type TriggerEngine struct {
 	// selfRefires are, by trigger, the times in the last hour its own spawns'
 	// deaths fired it again (selfRefireOK)
 	selfRefires map[string][]time.Time
-	kills       chan entity.KillCredit
+	kills       *killQueue
 
 	// reserved are the runs admitted ahead of a quest hand-in's commit, by
 	// their number: each holds its lock until activated or released
@@ -308,7 +308,7 @@ func NewTriggerEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manag
 		now:   time.Now,
 		rand:  rand.Float64,
 		stop:  make(chan struct{}),
-		kills: make(chan entity.KillCredit, 256),
+		kills: newKillQueue("Triggers"),
 	}
 	if db != nil {
 		e.items = database.NewItemPatternStore(db)
@@ -333,11 +333,17 @@ func (e *TriggerEngine) Start() {
 			select {
 			case <-e.stop:
 				return
-			case k := <-e.kills:
-				e.Killed(k)
+			case <-e.kills.ready:
+				if k, ok := e.kills.take(); ok {
+					e.Killed(k)
+				}
 			case <-t.C:
+				// the kills waiting after each: a turn may wait long for the
+				// World's lock on a busy server (killqueue.go)
 				e.Tick()
+				e.kills.drain(e.Killed)
 				e.StartNear()
+				e.kills.drain(e.Killed)
 			}
 		}
 	}()
@@ -433,13 +439,7 @@ func triggerBossStarts(all []database.GMTrigger) []entity.DungeonBossStart {
 }
 
 // heardKill takes a kill from the World (its lock held: never wait here).
-func (e *TriggerEngine) heardKill(k entity.KillCredit) {
-	select {
-	case e.kills <- k:
-	default:
-		log.Printf("Triggers: a kill of %q was not heard (the queue is full)", k.NPCName)
-	}
-}
+func (e *TriggerEngine) heardKill(k entity.KillCredit) { e.kills.put(k) }
 
 // Killed fires what a creature's death fires (table npcdeath) where it fell.
 func (e *TriggerEngine) Killed(k entity.KillCredit) {

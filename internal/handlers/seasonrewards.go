@@ -60,7 +60,7 @@ type SeasonRewards struct {
 	mu     sync.Mutex
 	active []database.SeasonReward // the rows of the seasons that are on
 	envar  map[entity.EntityID]string
-	kills  chan entity.KillCredit
+	kills  *killQueue
 	stop   chan struct{}
 	roll   func() float64
 	now    func() time.Time
@@ -71,7 +71,7 @@ type SeasonRewards struct {
 
 // NewSeasonRewards makes the rewards over db; Start sets them running.
 func NewSeasonRewards(db *database.SQLiteDB, gw *entity.World, sm *session.Manager, inv *database.InventoryStore) *SeasonRewards {
-	r := &SeasonRewards{db: db, gw: gw, sm: sm, inv: inv, kills: make(chan entity.KillCredit, 512), stop: make(chan struct{}),
+	r := &SeasonRewards{db: db, gw: gw, sm: sm, inv: inv, kills: newKillQueue("SeasonRewards"), stop: make(chan struct{}),
 		roll: rand.Float64, now: time.Now, played: map[string]map[uint32]int{}}
 	if db != nil {
 		r.items = database.NewItemPatternStore(db)
@@ -112,12 +112,7 @@ func (r *SeasonRewards) activeRows() []database.SeasonReward {
 // running rewards.
 func (r *SeasonRewards) Start() {
 	if r.gw != nil {
-		r.gw.OnKill(func(k entity.KillCredit) {
-			select {
-			case r.kills <- k:
-			default: // never block the World
-			}
-		})
+		r.gw.OnKill(r.kills.put) // it never waits (killqueue.go): the World's lock is held
 	}
 	go func() {
 		t := time.NewTicker(seasonRewardsTick)
@@ -126,11 +121,14 @@ func (r *SeasonRewards) Start() {
 			select {
 			case <-r.stop:
 				return
-			case k := <-r.kills:
-				r.Killed(k)
+			case <-r.kills.ready:
+				if k, ok := r.kills.take(); ok {
+					r.Killed(k)
+				}
 			case <-t.C:
 				r.Refresh()
 				r.Tick(seasonRewardsTick)
+				r.kills.drain(r.Killed)
 			}
 		}
 	}()

@@ -429,15 +429,15 @@ func TestAQueuedKillIsWorkedOnce(t *testing.T) {
 	var pend, placed int
 	q.pending = func(entity.EntityID, time.Time) { pend++ }
 	q.placed = func(entity.EntityID, time.Time) { placed++ }
-	q.kills = make(chan entity.KillCredit, 2)
+	q.kills = newKillQueue("Quests")
 	q.heardKill(k)
-	if pend != 1 || len(q.kills) != 1 {
-		t.Fatalf("heard: pending %d, queue %d; want 1 and 1", pend, len(q.kills))
+	if pend != 1 || q.kills.waiting() != 1 {
+		t.Fatalf("heard: pending %d, queue %d; want 1 and 1", pend, q.kills.waiting())
 	}
 	if !q.workKill(77, died) || placed != 1 {
 		t.Fatalf("the opening did not work the queued kill (placed %d)", placed)
 	}
-	if q.workKill((<-q.kills).NPCID, died) || placed != 1 {
+	if k, _ := q.kills.take(); q.workKill(k.NPCID, died) || placed != 1 {
 		t.Fatalf("the queue worked the kill again (placed %d)", placed)
 	}
 	if q.workKill(78, died) {
@@ -455,16 +455,9 @@ func TestAQueuedKillIsWorkedOnce(t *testing.T) {
 func TestAKillWorkedAheadOfItsPendingMarkKeepsNoCorpse(t *testing.T) {
 	f := newCorpseFixture(t, 1)
 	f.h.lootNow = func() time.Time { return f.npc.DeathTime.Add(time.Second) }
-	q := &QuestEngine{kills: make(chan entity.KillCredit, 4)}
+	q := &QuestEngine{kills: newKillQueue("Quests")}
 	runQueue := func() { // run: the queue's goroutine, each kill in it worked
-		for {
-			select {
-			case k := <-q.kills:
-				q.workKill(k.NPCID, k.Died)
-			default:
-				return
-			}
-		}
+		q.kills.drain(func(k entity.KillCredit) { q.workKill(k.NPCID, k.Died) })
 	}
 	q.pending = func(id entity.EntityID, died time.Time) {
 		runQueue() // the queue's goroutine gets in first, where it can
@@ -491,7 +484,7 @@ func TestAKillWorkedAheadOfItsPendingMarkKeepsNoCorpse(t *testing.T) {
 // dropped. The kills waiting are worked between the passes, not only once they
 // are all done.
 func TestKillsWaitingAreWorkedBetweenPasses(t *testing.T) {
-	q := &QuestEngine{kills: make(chan entity.KillCredit, 4)}
+	q := &QuestEngine{kills: newKillQueue("Quests")}
 	placed := 0
 	q.placed = func(entity.EntityID, time.Time) { placed++ }
 	q.passes(
@@ -499,8 +492,8 @@ func TestKillsWaitingAreWorkedBetweenPasses(t *testing.T) {
 			q.heardKill(entity.KillCredit{NPCID: 77, Died: time.Now(), NPCName: "a gharial"})
 		},
 		func() {
-			if placed != 1 || len(q.kills) != 0 {
-				t.Fatalf("the kill waited for the passes to end: worked %d, queued %d", placed, len(q.kills))
+			if placed != 1 || q.kills.waiting() != 0 {
+				t.Fatalf("the kill waited for the passes to end: worked %d, queued %d", placed, q.kills.waiting())
 			}
 		},
 	)

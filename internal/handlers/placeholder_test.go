@@ -287,6 +287,9 @@ func TestPhIsAGMsAndBindsTheTarget(t *testing.T) {
 	}
 
 	// /ph clear: its row gone, audited; it is itself again at its next return
+	// (aimed at again: the ticks made the GM's own view, and it is out of every
+	// view a moment as another kind comes back)
+	targetAs(gp, campWolfNear, 100107, gs)
 	c.say(gs, "/ph clear")
 	if l := gmReplies(t, gs); !hasLine(l, "wolf (row 101) is no placeholder now: it comes back as itself from its next respawn.") {
 		t.Fatalf("/ph clear: %q", l)
@@ -305,6 +308,7 @@ func TestPhIsAGMsAndBindsTheTarget(t *testing.T) {
 	if st, _ := c.gw.NPCStateOf(campWolfNear); st.Name != "wolf" || st.Dead {
 		t.Fatalf("after its return: %q dead %v", st.Name, st.Dead)
 	}
+	targetAs(gp, campWolfNear, 100107, gs)
 	c.say(gs, "/ph clear")
 	if l := gmReplies(t, gs); !hasLine(l, "is no placeholder: nothing to clear.") {
 		t.Fatalf("/ph clear again: %q", l)

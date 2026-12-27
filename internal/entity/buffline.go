@@ -289,6 +289,18 @@ const stackLinePrefix = "stack"
 // An effect kept from before (its plain line untagged) is of no workbook
 // family until it ends; BuffLine itself (the balance simulator's key) is
 // unchanged.
+//
+// A drink's resists are a self buff's (petition 7423, an alchemist's Tonic of
+// +45 AR, which waited for the cleric's Disease Ward to end). SOE's update
+// notes: "Draughts now stack correctly as a self buff", "Wonderous Vaccine now
+// stacks correctly as a self buff" (2006-03-09), and a targeted buff "will now
+// stack properly with SELF and GROUP buffs" (2006-03-10). A tonic and the
+// Vaccine are read from words, as the cleric's wards of DR, PR, FR, CR and LR
+// are, so the two were one kind of plain line, whose single, self and group
+// forms are one; beside the workbook's own wards (Elemental Ward) the same
+// tonic counted. Its line is the workbook's self stack type's now: a ward cast
+// on its drinker counts beside it, another tonic or a self buff of the same
+// resists does not.
 
 // EffectLine is the line a beneficial effect of the spell is kept under:
 // BuffLine, a plain line tagged with its scope's workbook stack type (the doc
@@ -301,6 +313,9 @@ func EffectLine(s *CastSpell) string {
 func effectLineOf(s *CastSpell, l string) string {
 	if l == "" || strings.HasPrefix(l, stackLinePrefix) || strings.HasPrefix(l, recastLinePrefix) {
 		return l
+	}
+	if _, potion := potionOfEffect(s.SpellID); potion && s.Scope == 0 && readLine(l).lp.resist {
+		return fmt.Sprintf("%s%d %s", stackLinePrefix, scopeStack(0), l) // a drink's resists (the doc above)
 	}
 	if st := scopeStack(s.Scope); st > 0 {
 		return fmt.Sprintf("%s %s%d", l, plainStackTag, st)

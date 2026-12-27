@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/binary"
 	"fmt"
 	"hash/fnv"
 	"log"
@@ -162,7 +163,7 @@ func (q *QuestEngine) SetHeadMarks(p *entity.Player, on bool) {
 	if !on && q.gw != nil {
 		q.gw.SetQuestHeadMarks(p.CharServerID, nil)
 	}
-	q.nudge()
+	q.nudgeChar(p.CharServerID)
 }
 
 // resumeHeadMarks is a keep restart's: the client asked before it, so it is
@@ -183,16 +184,14 @@ func (q *QuestEngine) headMarksOn(p *entity.Player) bool {
 
 // syncHeadMarks works out the marks of each character in the world whose
 // client asked, when what they hang on changed (headKeyLocked) or headEvery
-// went by, and gives the World a set that differs from the last. Off the
-// engine's own goroutine, every second and at each nudge.
-func (q *QuestEngine) syncHeadMarks(now time.Time) {
+// went by, and gives the World a set that differs from the last: of the
+// characters named, nobody named everybody's. Off the engine's own goroutine,
+// every second and at each nudge.
+func (q *QuestEngine) syncHeadMarks(now time.Time, whose ...uint32) {
 	if q.gw == nil || q.sessionOf == nil || q.playerOf == nil {
 		return
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	defer q.beginSyncLocked()()
-	for id, c := range q.chars {
+	q.eachChar(whose, func(id uint32, c *questChar) {
 		sess := q.sessionOf(id)
 		var p *entity.Player
 		if sess != nil {
@@ -203,29 +202,37 @@ func (q *QuestEngine) syncHeadMarks(now time.Time) {
 				q.gw.SetQuestHeadMarks(id, nil)
 			}
 			c.headKey, c.headSent = "", ""
-			continue
+			return
 		}
-		key := q.headKeyLocked(sess, p)
+		look := q.lookAllAt(sess)
+		key := q.headKeyLocked(look, sess, p)
 		if key == c.headKey && now.Sub(c.headAt) < headEvery {
-			continue
+			return
 		}
 		c.headKey, c.headAt = key, now
 		end := q.beginPassLocked(p)
-		m := q.headMarksLocked(q.lookAllAt(sess), p, c)
+		m := q.headMarksLocked(look, p, c)
 		end()
 		if s := headMarksText(m); s != c.headSent {
 			c.headSent = s
 			q.gw.SetQuestHeadMarks(id, m)
 			log.Printf("QuestHeadMarks: %s: %s", p.Name, clip(s, 300))
 		}
-	}
+	})
 }
 
-// headKeyLocked is what a character's marks hang on, past its quests' and
-// standings': the quests' changes (gen), the mode, its level, class, race and
-// tunar, and its pack as its client's list holds it.
-func (q *QuestEngine) headKeyLocked(sess *session.Session, p *entity.Player) string {
+// headKeyLocked is what a character's marks hang on: the changes of its own
+// quests (movesOf) and of everybody's (gen), the mode, its level, class, race
+// and tunar, its standings a quest asks for, and its pack as its client's list
+// holds it. Until 2026-12-27 a step of anybody's quest was a change of
+// everybody's, and its standings were seen by that alone.
+func (q *QuestEngine) headKeyLocked(look *factionLook, sess *session.Session, p *entity.Player) string {
 	h := fnv.New64a()
+	var b [8]byte
+	for _, f := range q.cat.asked {
+		binary.LittleEndian.PutUint64(b[:], uint64(look.got[f]))
+		h.Write(b[:])
+	}
 	if l := sessionInvList(sess); l != nil {
 		l.mu.Lock()
 		for _, r := range l.recs {
@@ -233,7 +240,7 @@ func (q *QuestEngine) headKeyLocked(sess *session.Session, p *entity.Player) str
 		}
 		l.mu.Unlock()
 	}
-	return fmt.Sprintf("%d %d %d %d %d %d %x", q.gen.Load(), questHeadMode.Load(), p.Level, p.Class, p.Race, p.Tunar, h.Sum64())
+	return fmt.Sprintf("%d %d %d %d %d %d %d %x", q.gen.Load(), q.movesOf(p.CharServerID), questHeadMode.Load(), p.Level, p.Class, p.Race, p.Tunar, h.Sum64())
 }
 
 // markedWithFollowUps is table questmarks' quests and every quest that follows
@@ -316,15 +323,12 @@ func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *qu
 	// "!": a quest to take; "?" in its place for a hand-in held now
 	all := questHeadMode.Load() == headAll
 	// the quests still to be asked, as the map's marks keep them (questtakecache.go)
-	cands := q.takeCandsLocked(p, c, time.Now())
-	for giver, quests := range q.cat.givers {
+	for _, of := range q.takesInOrderLocked(p, c, time.Now()) {
+		giver := of.giver
 		if m.Names[giver] == entity.QuestMarkStep {
 			continue
 		}
-		if cands != nil {
-			quests = cands[giver]
-		}
-		for _, qu := range quests {
+		for _, qu := range of.quests {
 			if !q.headShows(qu) || all && !markLevelNear(p.Level, qu.MinLevel) {
 				continue
 			}

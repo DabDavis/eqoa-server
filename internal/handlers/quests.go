@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"math/rand"
 	"slices"
@@ -176,8 +177,15 @@ type QuestEngine struct {
 	later laterInfections
 	wereq wereQuests
 	stop  chan struct{}
-	// wake is nudge's: the marks and trackers looked at now
-	wake chan struct{}
+	// wake is nudge's and nudgeChar's: the marks and trackers looked at now,
+	// of the characters in woken or, wokenAll, of everybody. moves counts each
+	// character's nudges, for what is worked out again only at a change
+	// (headKeyLocked). wokenMu is theirs alone: a nudge comes with q.mu held or not.
+	wake     chan struct{}
+	wokenMu  sync.Mutex
+	woken    map[uint32]bool
+	wokenAll bool
+	moves    map[uint32]uint64
 	// passHolds counts who has the passes wait (HoldPasses, keepbatch.go)
 	passHolds atomic.Int32
 
@@ -253,7 +261,7 @@ type QuestEngine struct {
 
 	// marked is table questmarks, the quests flagged for the marks over
 	// their NPCs' heads (questheadmarks.go), read at Reload; gen counts the
-	// quests' changes (nudge), which those marks are worked out again on
+	// changes of everybody's (nudge), which those marks are worked out again on
 	marked map[int]bool
 	gen    atomic.Uint64
 
@@ -315,11 +323,12 @@ type questCatalog struct {
 	// encounters are the quests whose kills wait on a trigger's spawns
 	// (questencounter.go)
 	encounters []encounterLink
-	// folded is each quest's name folded (foldName), by id, and giverOrder
-	// the givers' keys sorted: what the marks ask of every quest for every
-	// player each second (questmarks.go), made once
-	folded     map[int]string
-	giverOrder []string
+	// folded is each quest's name folded (foldName), by id: what the marks ask
+	// of every quest for every player each second (questmarks.go), made once
+	folded map[int]string
+	// asked is the factions a quest asks a standing with (factionreq), each
+	// once: what a look at every standing reads (lookAllAt)
+	asked []string
 	// places is the enabled quests offered at a place (database.Quest.OfferAt;
 	// questplaceoffer.go), in id order
 	places []*database.Quest
@@ -652,11 +661,15 @@ func (q *QuestEngine) run() {
 		case h := <-q.infections:
 			q.infect(h) // wereinfect.go
 		case <-q.wake:
+			whose, woken := q.takeWoken()
+			if !woken {
+				continue
+			}
 			q.passes(
-				func() { q.syncMarks(time.Now()) },
-				q.syncProgress,
-				q.syncPointers,                         // questpointers.go
-				func() { q.syncHeadMarks(time.Now()) }, // questheadmarks.go
+				func() { q.syncMarks(time.Now(), whose...) },
+				func() { q.syncProgress(whose...) },
+				func() { q.syncPointers(whose...) },              // questpointers.go
+				func() { q.syncHeadMarks(time.Now(), whose...) }, // questheadmarks.go
 			)
 		case <-tick.C:
 			q.passes(
@@ -672,8 +685,8 @@ func (q *QuestEngine) run() {
 				func() { q.checkTrials(time.Now()) },   // questtrials.go: a trial's clocks and wards
 				q.checkRunes,                           // questrune.go: a bind event's rune
 				func() { q.syncMarks(time.Now()) },
-				q.syncProgress,
-				q.syncPointers,
+				func() { q.syncProgress() },
+				func() { q.syncPointers() },
 				q.syncQuestState, // questwalls.go: the walls passed, the items held
 				func() { q.syncHeadMarks(time.Now()) },
 				q.retryInfections,                        // wereinfect.go: grants whose keeping failed
@@ -748,10 +761,7 @@ func (q *QuestEngine) publishLocked() error {
 		}
 	}
 	thanksgivingQuests.Store(&turkey)
-	for g := range cat.givers {
-		cat.giverOrder = append(cat.giverOrder, g)
-	}
-	sort.Strings(cat.giverOrder)
+	cat.asked = factionsAsked(cat.all)
 	cat.giverPins = giverPinsOf(cat.givers)
 	cat.successors = successorsOf(cat.all)
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
@@ -788,6 +798,19 @@ func (q *QuestEngine) publishLocked() error {
 	q.mu.Unlock()
 	q.nudge() // a GM's edit: the marks and trackers again
 	return nil
+}
+
+// factionsAsked is the factions the quests ask a standing with, each once, by
+// name.
+func factionsAsked(all []*database.Quest) []string {
+	var out []string
+	for _, qu := range all {
+		for _, r := range qu.FactionReqs {
+			out = append(out, r.Faction)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // questItemsOf is every item a quest's loot, give or show step names: its quest items
@@ -1002,7 +1025,7 @@ func (q *QuestEngine) dropLineLocked(sess *session.Session, c *questChar, idx in
 func (q *QuestEngine) addLineLocked(sess *session.Session, c *questChar, text string) {
 	if len(c.pointerIDs) > 0 {
 		q.stripPointersLocked(sess, c)
-		q.nudge()
+		q.nudgeChar(c.serverID)
 	}
 	q.appendLineLocked(sess, c, text)
 }
@@ -1066,16 +1089,91 @@ func (q *QuestEngine) saveLocked(cq *database.CharQuest) {
 	if err := q.store.SaveCharQuest(cq); err != nil {
 		log.Printf("Quests: saving character %d's quest %d: %v", cq.ServerID, cq.QuestID, err)
 	}
-	q.nudge()
+	q.nudgeChar(cq.ServerID)
 }
 
-// nudge has the worker look at the marks and the trackers at once (a quest
-// taken, counted, advanced, finished or given up), not at its next second.
+// nudge has the worker look at everybody's marks and trackers at once (a GM's
+// edit, a pack opened, a keep restart's end), not at its next second.
 func (q *QuestEngine) nudge() {
 	q.gen.Add(1)
+	q.wokenMu.Lock()
+	q.wokenAll = true
+	q.wokenMu.Unlock()
+	q.wakeWorker()
+}
+
+// nudgeChar is nudge for one character's alone: a quest of its taken, counted,
+// advanced, finished or given up. Everybody else's hang on none of that, and
+// are looked at each second as ever; until 2026-12-27 a step of anybody's had
+// the marks of all 530 players on the production server worked out again.
+func (q *QuestEngine) nudgeChar(serverID uint32) {
+	q.wokenMu.Lock()
+	if q.woken == nil {
+		q.woken = map[uint32]bool{}
+	}
+	if q.moves == nil {
+		q.moves = map[uint32]uint64{}
+	}
+	q.woken[serverID] = true
+	q.moves[serverID]++
+	q.wokenMu.Unlock()
+	q.wakeWorker()
+}
+
+// movesOf is how often the character's quests changed since the start.
+func (q *QuestEngine) movesOf(serverID uint32) uint64 {
+	q.wokenMu.Lock()
+	defer q.wokenMu.Unlock()
+	return q.moves[serverID]
+}
+
+func (q *QuestEngine) wakeWorker() {
 	select {
 	case q.wake <- struct{}{}:
 	default:
+	}
+}
+
+// takeWoken is whose marks and trackers the nudges since the last call are
+// for, nobody named everybody's, and whether there was one.
+func (q *QuestEngine) takeWoken() (whose []uint32, woken bool) {
+	q.wokenMu.Lock()
+	defer q.wokenMu.Unlock()
+	woken = q.wokenAll || len(q.woken) > 0
+	if !q.wokenAll {
+		whose = slices.Collect(maps.Keys(q.woken))
+	}
+	q.woken, q.wokenAll = nil, false
+	return whose, woken
+}
+
+// syncStretch is how many characters' marks or trackers are worked out before
+// the quests are let go for whoever waits: a word to an NPC, a hand-in, a
+// kill's step. Held throughout, everybody's kept them waiting 0.2 s; so many
+// take some 4 ms.
+const syncStretch = 32
+
+// eachChar is a sync (questpass.go) of the characters named, nobody named every
+// one: do is called for each the quests know, with q.mu held, let go between
+// every syncStretch of them.
+func (q *QuestEngine) eachChar(whose []uint32, do func(id uint32, c *questChar)) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	defer q.beginSyncLocked()()
+	if len(whose) == 0 {
+		whose = slices.Collect(maps.Keys(q.chars))
+	}
+	asc := q.syncAsc
+	for stretch := range slices.Chunk(whose, syncStretch) {
+		q.syncAsc = asc
+		for _, id := range stretch {
+			if c := q.chars[id]; c != nil {
+				do(id, c)
+			}
+		}
+		q.syncAsc = nil // whoever has the quests now reads for itself
+		q.mu.Unlock()
+		q.mu.Lock()
 	}
 }
 
@@ -1456,8 +1554,9 @@ func (q *QuestEngine) lookAt(sess *session.Session) *factionLook {
 	return &factionLook{gw: q.gw, sess: sess}
 }
 
-// lookAllAt is lookAt with every standing read at once, under one World lock:
-// for a pass that reads many and changes none (the marks, the pointers). The
+// lookAllAt is lookAt with every standing a quest asks for read at once, under
+// one World lock: for a pass that reads many and changes none (the marks, the
+// pointers); any other is asked of the World as lookAt's are. The
 // standings are in the engine's own map (q.standings), which the next lookAllAt
 // writes over: the look is the pass's alone. Must be called with q.mu held.
 func (q *QuestEngine) lookAllAt(sess *session.Session) *factionLook {
@@ -1466,7 +1565,7 @@ func (q *QuestEngine) lookAllAt(sess *session.Session) *factionLook {
 		if q.standings == nil {
 			q.standings = map[string]int{}
 		}
-		if all, ok := look.gw.Standings(sess, q.standings); ok {
+		if all, ok := look.gw.Standings(sess, q.cat.asked, q.standings); ok {
 			look.got = all
 		} else {
 			look.none = true

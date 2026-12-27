@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -270,25 +271,21 @@ func (q *QuestEngine) SetMarkersFiltered(sess *session.Session, p *entity.Player
 	}
 }
 
-// syncMarks sends each client that asked its set when it changed. Every
-// second, off the engine's own goroutine.
-func (q *QuestEngine) syncMarks(now time.Time) {
+// syncMarks sends each client that asked its set when it changed: of the
+// characters named, nobody named everybody's. Every second, and at each nudge,
+// off the engine's own goroutine.
+func (q *QuestEngine) syncMarks(now time.Time, whose ...uint32) {
 	if q.sessionOf == nil || q.playerOf == nil {
 		return
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	defer q.beginSyncLocked()()
-	for id, c := range q.chars {
+	q.eachChar(whose, func(id uint32, c *questChar) {
 		if !c.marksOn {
-			continue
+			return
 		}
-		sess := q.sessionOf(id)
-		if sess == nil {
-			continue
+		if sess := q.sessionOf(id); sess != nil {
+			q.sendMarksLocked(sess, q.playerOf(sess), c)
 		}
-		q.sendMarksLocked(sess, q.playerOf(sess), c)
-	}
+	})
 }
 
 // sendMarksLocked sends the character's set when it differs from the last
@@ -410,7 +407,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 	// world (its spawn-only originals only where none does); each giver's
 	// worked out once a pass (the same spots, the same place: the same answer)
 	giverAt := emptied(&room.giverAt)
-	addGiver := func(name string, mq markQuest) {
+	addGiver := func(name string, mq markQuest) { // name folded (foldName)
 		if out, ok := giverAt[name]; ok {
 			for _, s := range out {
 				addAt(markTake, s, mq)
@@ -418,7 +415,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			return
 		}
 		var out, orig []entity.NPCSpot
-		for _, s := range spots[foldName(name)] {
+		for _, s := range spots[name] {
 			if s.SpawnOnly {
 				orig = append(orig, s)
 			} else {
@@ -428,7 +425,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		if len(out) == 0 {
 			out = orig
 		}
-		out = pinnedSpot(out, q.cat.giverPins[foldName(name)])
+		out = pinnedSpot(out, q.cat.giverPins[name])
 		nearestFirst(out, world, x, z)
 		if len(out) > maxMarkSpots {
 			out = out[:maxMarkSpots]
@@ -535,27 +532,13 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		return best
 	}
-	givers := q.cat.giverOrder // sorted (Reload)
-	if len(givers) != len(q.cat.givers) {
-		givers = make([]string, 0, len(q.cat.givers))
-		for g := range q.cat.givers {
-			givers = append(givers, g)
-		}
-		sort.Strings(givers)
-	}
 	// the quests still to be asked, the rest refused by what rarely changes,
-	// kept from the pass before (questtakecache.go; nil: every one)
-	cands := q.takeCandsLocked(p, c, now)
-	giverQuests := func(g string) []*database.Quest {
-		if cands != nil {
-			return cands[g]
-		}
-		return q.cat.givers[g]
-	}
+	// kept from the pass before, by giver (questtakecache.go)
+	takes := q.takesInOrderLocked(p, c, now)
 	byName := emptied(&room.byName)
-	for _, g := range givers {
-		d := float32(-1)
-		for _, qu := range giverQuests(g) {
+	for _, of := range takes {
+		g, d := of.giver, float32(-1)
+		for _, qu := range of.quests {
 			k := q.cat.foldedName(qu)
 			// a quest offered at a place is marked there (questplaceoffer.go);
 			// a filter's at any level below the player's
@@ -577,22 +560,26 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 	for _, b := range byName {
 		chosen[b.qu.ID] = true
 	}
-	for _, g := range givers {
+	offers := room.offers
+	for _, of := range takes {
 		// in the order the giver offers them (nextOfferLocked): the ones never
 		// finished first, a finished repeatable one after
-		var takes []*database.Quest
-		for _, qu := range giverQuests(g) { // the chosen are among them
+		offers = offers[:0]
+		for _, qu := range of.quests { // the chosen are among them
 			if chosen[qu.ID] {
-				takes = append(takes, qu)
+				offers = append(offers, qu)
 			}
 		}
-		sort.SliceStable(takes, func(i, j int) bool { return c.timesDone(takes[i].ID) < c.timesDone(takes[j].ID) })
-		for _, qu := range takes {
+		if len(offers) > 1 {
+			slices.SortStableFunc(offers, func(a, b *database.Quest) int { return cmp.Compare(c.timesDone(a.ID), c.timesDone(b.ID)) })
+		}
+		for _, qu := range offers {
 			t := q.texts[qu.ID]
-			addGiver(qu.Giver, markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+			addGiver(of.giver, markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
 				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
 		}
 	}
+	room.offers = offers
 	// the quests offered at a place, at their places (questplaceoffer.go)
 	q.placeMarksLocked(look, p, c, filter, taken, func(k string) bool { _, ok := byName[k]; return ok }, addAt)
 	// a filter's quests for later (questmarksfilter.go): those the player's
@@ -644,7 +631,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				addAt(markTake, entity.NPCSpot{World: uint8(pl.World), X: pl.X, Z: pl.Z, Name: name}, mq)
 				continue
 			}
-			addGiver(qu.Giver, mq)
+			addGiver(foldName(qu.Giver), mq)
 		}
 	}
 	sort.SliceStable(marks, func(i, j int) bool {
@@ -686,6 +673,7 @@ type marksRoom struct {
 	taken   map[string]bool
 	byName  map[string]takeAt
 	chosen  map[int]bool
+	offers  []*database.Quest
 }
 
 // emptied is *m with nothing in it, made at the first.

@@ -182,7 +182,7 @@ func (q *QuestEngine) changePick(serverID uint32, questID int, was, picks string
 		return err
 	}
 	cq.Picks = picks
-	q.nudge()
+	q.nudgeChar(cq.ServerID)
 	return nil
 }
 

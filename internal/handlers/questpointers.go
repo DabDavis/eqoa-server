@@ -474,24 +474,20 @@ func (q *QuestEngine) JournalFor(sess *session.Session, p *entity.Player) (uint3
 	return c.token, lines
 }
 
-// syncPointers keeps the pointers of the characters in the world current.
-func (q *QuestEngine) syncPointers() {
+// syncPointers keeps the pointers of the characters in the world current: of
+// those named, nobody named everybody's.
+func (q *QuestEngine) syncPointers(whose ...uint32) {
 	if q.sessionOf == nil || q.playerOf == nil {
 		return
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	defer q.beginSyncLocked()() // one read of the Ascended table for every pass (questpass.go)
-	for id, c := range q.chars {
+	q.eachChar(whose, func(id uint32, c *questChar) {
 		if len(c.pointerIDs) == 0 && !NextGiverPointer() {
-			continue
+			return
 		}
-		sess := q.sessionOf(id)
-		if sess == nil {
-			continue
+		if sess := q.sessionOf(id); sess != nil {
+			q.syncPointersLocked(sess, q.playerOf(sess), c)
 		}
-		q.syncPointersLocked(sess, q.playerOf(sess), c)
-	}
+	})
 }
 
 // syncPointersLocked makes the client's journal the character's, pointers
@@ -545,6 +541,6 @@ func (q *QuestEngine) dropPointerLocked(sess *session.Session, c *questChar, idx
 		log.Printf("Quests: keeping character %d's deleted pointer to %d: %v", c.serverID, id, err)
 	}
 	q.dropLineLocked(sess, c, idx)
-	q.nudge()
+	q.nudgeChar(c.serverID)
 	return true
 }

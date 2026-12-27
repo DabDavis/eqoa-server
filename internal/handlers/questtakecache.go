@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/eqoa/server/internal/content"
@@ -67,13 +69,15 @@ const (
 )
 
 // takeCands is a character's quests still to be asked of mayTakeLocked, by
-// giver (q.cat.givers' keys and order), and what they were made from.
+// giver, and what they were made from.
 type takeCands struct {
 	cat                     uintptr // q.cat.byID's identity: the catalog
 	level, class, race, wre int
 	quests                  map[int]cqKey
 	at                      time.Time
-	byGiver                 map[string][]*database.Quest
+	// inOrder is the quests, by giver, by the givers' names: some dozens of
+	// the 900, walked twice a pass (marksLocked)
+	inOrder []giverTakes
 	// filter is the map's quest filter it was made for (questmarksfilter.go),
 	// later the filter's quests to ask mayTakeAt of at their lowest levels
 	// (laterCandsLocked), in id order
@@ -81,6 +85,12 @@ type takeCands struct {
 	// content is content.Gen as it was made: the packs locked (questcontent.go)
 	content uint64
 	later   []*database.Quest
+}
+
+// giverTakes is a giver (its name folded) and its quests to ask of.
+type giverTakes struct {
+	giver  string
+	quests []*database.Quest
 }
 
 // cqKey is what of a character's quest row the kept tests read.
@@ -101,16 +111,33 @@ func (q *QuestEngine) catIdentity() uintptr {
 	return reflect.ValueOf(q.cat.byID).Pointer()
 }
 
-// takeCandsLocked is the character's quests to ask mayTakeLocked of, by
-// giver, made again when what they were made from changed; nil when none
-// are kept (q.noTakeCache): every quest is to be asked. Must be called with
-// q.mu held.
-func (q *QuestEngine) takeCandsLocked(p *entity.Player, c *questChar, now time.Time) map[string][]*database.Quest {
-	k := q.takesLocked(p, c, now)
-	if k == nil {
-		return nil
+// takesInOrderLocked is the character's quests to ask mayTakeLocked of, by
+// giver, by the givers' names, made again when what they were made from
+// changed; none kept (q.noTakeCache): every giver's every quest. Must be
+// called with q.mu held.
+func (q *QuestEngine) takesInOrderLocked(p *entity.Player, c *questChar, now time.Time) []giverTakes {
+	if k := q.takesLocked(p, c, now); k != nil {
+		return k.inOrder
 	}
-	return k.byGiver
+	return givesInOrder(q.cat.givers, func(*database.Quest) bool { return true })
+}
+
+// givesInOrder is the quests kept, by giver, by the givers' names.
+func givesInOrder(by map[string][]*database.Quest, keep func(*database.Quest) bool) []giverTakes {
+	var out []giverTakes
+	for g, all := range by {
+		var quests []*database.Quest
+		for _, qu := range all {
+			if keep(qu) {
+				quests = append(quests, qu)
+			}
+		}
+		if len(quests) > 0 {
+			out = append(out, giverTakes{g, quests})
+		}
+	}
+	slices.SortFunc(out, func(a, b giverTakes) int { return strings.Compare(a.giver, b.giver) })
+	return out
 }
 
 // laterTakesLocked is the filter's quests to ask mayTakeAt of for later
@@ -138,17 +165,11 @@ func (q *QuestEngine) takesLocked(p *entity.Player, c *questChar, now time.Time)
 	}
 	markers := q.wereQuestsLocked().markerLine
 	k := &takeCands{cat: q.catIdentity(), level: p.Level, class: p.Class, race: p.Race, wre: entity.WireRace(p.Race), at: now,
-		quests: make(map[int]cqKey, len(c.quests)), byGiver: map[string][]*database.Quest{}, filter: c.marksFilter, content: content.Gen()}
+		quests: make(map[int]cqKey, len(c.quests)), filter: c.marksFilter, content: content.Gen()}
 	for id, cq := range c.quests {
 		k.quests[id] = cqKey{cq.Step, cq.Done}
 	}
-	for g, list := range q.cat.givers {
-		for _, qu := range list {
-			if !q.takeRefusedLocked(p, c, qu, markers) {
-				k.byGiver[g] = append(k.byGiver[g], qu)
-			}
-		}
-	}
+	k.inOrder = givesInOrder(q.cat.givers, func(qu *database.Quest) bool { return !q.takeRefusedLocked(p, c, qu, markers) })
 	k.later = q.laterCandsLocked(p, c, c.marksFilter)
 	c.takes = k
 	return k

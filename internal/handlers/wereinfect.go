@@ -257,7 +257,7 @@ func (q *QuestEngine) endLocked(c *questChar, how string, at time.Time) (bool, e
 	if sess := q.sessionOfLocked(c.serverID); sess != nil && q.gw != nil {
 		q.gw.TakeInfection(sess)
 	}
-	q.nudge()
+	q.nudgeChar(c.serverID)
 	return true, nil
 }
 
@@ -384,7 +384,7 @@ func (q *QuestEngine) grant(h entity.InfectionHit) bool {
 		c.quests[marker] = &database.CharQuest{ServerID: h.ServerID, QuestID: marker, Done: 1, Updated: at.UTC().Format(time.RFC3339)}
 	}
 	q.mu.Unlock()
-	q.nudge()
+	q.nudgeChar(h.ServerID)
 	log.Printf("Weres: %s caught the %s from %s, until %s", h.Name, entity.InfectionName(h.Line), h.NPCName, row.ExpiresAt.UTC().Format(time.RFC3339))
 	sess := q.sessionOfLocked(h.ServerID)
 	if q.sessionOf == nil {

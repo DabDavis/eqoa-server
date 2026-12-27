@@ -13,7 +13,7 @@ import (
 // players, 64% of the server's CPU (a profile, 2026-11-13: the owner's "lets
 // look if we can fix tick spikes on the server"; also the cause of a slow keep
 // restart whose clients gave up). A pass now reads each once; nothing changes
-// between the asks of one pass (q.mu is held throughout), so its answers are
+// between the asks of one pass (q.mu is held throughout it), so its answers are
 // the same.
 //
 // A pass reads less, and once (a profile of the live Heirloom server,
@@ -76,10 +76,10 @@ func (q *QuestEngine) beginPassLocked(p *entity.Player) func() {
 }
 
 // syncAscended is the Ascended records (and the records they were made of)
-// read once a sync of the marks, for every character's pass in it: q.mu is
-// held throughout, and a hand-in that makes a record holds it too, so they are
-// what each pass would have read (a tool's row lands before the sync or after
-// it, as it would land between two passes).
+// read once a sync of the marks, for every character's pass in it. A record
+// made while the sync lets the quests go (eachChar) is the next sync's, a
+// second later, as one made just after this one is; the character whose
+// hand-in made it has a sync of its own at once (nudgeChar).
 type syncAscended struct {
 	asc map[int]int
 	has map[int]bool

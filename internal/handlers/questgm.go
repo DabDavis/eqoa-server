@@ -245,6 +245,7 @@ func (q *QuestEngine) ReloadCharacter(serverID uint32) string {
 		// the giver of the quest they had since taken).
 		c.token, c.shown, c.pointerIDs, c.name = old.token, old.shown, old.pointerIDs, old.name
 		c.marksOn, c.marksFilter, c.progressOn = old.marksOn, old.marksFilter, old.progressOn
+		c.headSent = old.headSent // what the World marks for it, to be taken back when there is none now
 	}
 	var sess *session.Session
 	if q.sessionOf != nil {

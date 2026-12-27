@@ -24,13 +24,16 @@ import (
 //
 // realMarksRig puts every character of the database (or the EQOA_MARKS_CHARS
 // first, by serverid) in the World, each where it logged out and again at the
-// giver of a quest near its level, and TestRealQuestMarksGolden holds each
-// one's body (what sendMarksLocked sends) and head marks (syncHeadMarks's
-// line), all in one sync as syncMarks runs them, to the file EQOA_MARKS_GOLDEN names:
+// giver of a quest near its level, with its standings, and
+// TestRealQuestMarksGolden holds each one's body (what sendMarksLocked sends),
+// head marks (syncHeadMarks's line) and journal (syncPointers's lines), all in
+// one sync as syncMarks runs them, to the file EQOA_MARKS_GOLDEN names:
 // written there when EQOA_MARKS_GOLDEN_WRITE is set (from the code before a
 // change), compared byte for byte otherwise (after it).
 // BenchmarkRealMarksSync is one syncMarks over the 34 characters with the most
 // inventory rows.
+// BenchmarkRealQuestSecond is what the quests look at for everybody each second,
+// with the 500 characters played last in the World.
 
 type realMarksRig struct {
 	w     *questWalker
@@ -72,6 +75,24 @@ func newRealMarksRig(t testing.TB, src string, limit int) *realMarksRig {
 		all = append(all, r)
 	}
 	rows.Close()
+	standings := map[uint32]map[string]int{}
+	fr, err := w.db.Query(`SELECT serverid, faction, standing FROM charfactions`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for fr.Next() {
+		var id uint32
+		var faction string
+		var standing int
+		if err := fr.Scan(&id, &faction, &standing); err != nil {
+			t.Fatal(err)
+		}
+		if standings[id] == nil {
+			standings[id] = map[string]int{}
+		}
+		standings[id][faction] = standing
+	}
+	fr.Close()
 	if limit > 0 && len(all) > limit {
 		all = all[:limit]
 	}
@@ -104,7 +125,7 @@ func newRealMarksRig(t testing.TB, src string, limit int) *realMarksRig {
 		mk := func(label string, world uint8, x, y, z float32) {
 			next++
 			p := &entity.Player{ServerID: next, CharServerID: r.id, Name: r.name, Level: r.level, Class: r.class, Race: r.rc,
-				Tunar: r.tunar, World: world, X: x, Y: y, Z: z, HP: 100}
+				Tunar: r.tunar, World: world, X: x, Y: y, Z: z, HP: 100, Factions: standings[r.id]}
 			rig.chars = append(rig.chars, realMarksChar{label: fmt.Sprintf("%d %s %s", r.id, r.name, label), p: p})
 		}
 		mk("logout", uint8(r.world), r.x, r.y, r.z)
@@ -119,11 +140,11 @@ func newRealMarksRig(t testing.TB, src string, limit int) *realMarksRig {
 }
 
 // bodyLocked is the character's marks body as sendMarksLocked sends it (""
-// when none is sent: not in the world), and its head marks' line as
-// syncHeadMarks makes it. The player stands in the World alone (another
-// character's copy at another place is taken out). Must be called with q.mu
-// held.
-func (r *realMarksRig) bodyLocked(ch realMarksChar) (string, string) {
+// when none is sent: not in the world), its head marks' line as syncHeadMarks
+// makes it and its journal's lines as syncPointers keeps them. The player
+// stands in the World alone (another character's copy at another place is taken
+// out). Must be called with q.mu held.
+func (r *realMarksRig) bodyLocked(ch realMarksChar) (body, head, journal string) {
 	gw := r.w.gw
 	gw.Players = map[entity.EntityID]*entity.Player{ch.p.ServerID: ch.p}
 	q := r.w.qe
@@ -131,9 +152,10 @@ func (r *realMarksRig) bodyLocked(ch realMarksChar) (string, string) {
 	c.marksSent = ""
 	q.sendMarksLocked(r.sess, ch.p, c)
 	end := q.beginPassLocked(ch.p)
-	head := headMarksText(q.headMarksLocked(q.lookAt(r.sess), ch.p, c))
+	head = headMarksText(q.headMarksLocked(q.lookAllAt(r.sess), ch.p, c))
 	end()
-	return c.marksSent, head
+	lines, ids := q.wantLinesLocked(q.lookAllAt(r.sess), ch.p, c)
+	return c.marksSent, head, fmt.Sprintf("%q %v", lines, ids)
 }
 
 // syncLocked runs f as a sync of the marks runs its passes (one read of the
@@ -163,7 +185,7 @@ func TestRealQuestMarksGolden(t *testing.T) {
 	q.mu.Lock()
 	rig.syncLocked(func() {
 		for _, ch := range rig.chars {
-			b, head := rig.bodyLocked(ch)
+			b, head, journal := rig.bodyLocked(ch)
 			if b != "" {
 				sent++
 				marks += int(b[0])
@@ -174,8 +196,10 @@ func TestRealQuestMarksGolden(t *testing.T) {
 			fmt.Fprintf(&out, "%s\x00", ch.label)
 			out.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(b))))
 			out.WriteString(b)
-			out.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(head))))
-			out.WriteString(head)
+			for _, s := range []string{head, journal} {
+				out.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(s))))
+				out.WriteString(s)
+			}
 		}
 	})
 	q.mu.Unlock()
@@ -264,4 +288,58 @@ func BenchmarkRealMarksSync(b *testing.B) {
 		rig.sess.Queue().GetPending()
 	}
 	b.ReportMetric(float64(cpu()-c0)/float64(b.N), "cpu-ns/op")
+}
+
+func BenchmarkRealQuestSecond(b *testing.B) {
+	src := os.Getenv("EQOA_REAL_DB")
+	if src == "" {
+		b.Skip("EQOA_REAL_DB names a server database")
+	}
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	rig := newRealMarksRig(b, src, 0)
+	defer rig.w.db.Close()
+	gw, q, mgr := rig.w.gw, rig.w.qe, rig.w.mgr
+	gw.Players = map[entity.EntityID]*entity.Player{}
+	var ss []*session.Session
+	seen := map[uint32]bool{}
+	for i := len(rig.chars) - 1; i >= 0 && len(ss) < 500; i-- {
+		p := rig.chars[i].p
+		if seen[p.CharServerID] {
+			continue
+		}
+		seen[p.CharServerID] = true
+		k := len(ss)
+		s := mgr.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, byte(k>>8), byte(k)), Port: 7000}, uint32(100+k), 1, 1, 2, true)
+		s.SetECSEntity(p)
+		s.SetCharacterInWorld(true)
+		gw.Players[p.ServerID] = p
+		gw.WantQuestHeadMarks(p, true)
+		q.mu.Lock()
+		q.namedLocked(p.CharServerID, p.Name).marksOn = true
+		q.mu.Unlock()
+		ss = append(ss, s)
+	}
+	now := time.Now()
+	for _, part := range []struct {
+		name string
+		do   func()
+	}{
+		{"marks", func() { q.syncMarks(now) }},
+		{"pointers", func() { q.syncPointers() }},
+		{"heads", func() { q.syncHeadMarks(now) }},
+	} {
+		b.Run(part.name, func(b *testing.B) {
+			part.do()
+			b.ReportAllocs()
+			for b.Loop() {
+				part.do()
+				b.StopTimer()
+				for _, s := range ss {
+					s.Queue().Clear()
+				}
+				b.StartTimer()
+			}
+		})
+	}
 }

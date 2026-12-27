@@ -514,6 +514,9 @@ type World struct {
 	nearLast nearMemo
 	// How long the tick's systems take (ticktime.go)
 	ticks tickTimer
+
+	// beside is the work the tick hands on without waiting for it (beside.go)
+	beside besideWork
 	// The operator's damage formulas, combat.formula_file (dmgformula.go)
 	dmgf dmgFormulaState
 }

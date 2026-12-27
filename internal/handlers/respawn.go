@@ -10,9 +10,9 @@ import (
 )
 
 // respawnPlayer is the World's respawn hook (entity/respawn.go): a player who
-// died PlayerRespawnDelay ago, HP and Power already restored, is put at its
-// home (homeOf: its bind point, else where every login starts) and sent a
-// MemoryDump.
+// died PlayerRespawnDelay ago is put at its home (homeOf: its bind point, else
+// where every login starts), its HP and Power restored (PlaceRisen), and sent a
+// MemoryDump. It runs beside the tick on the game server (entity/beside.go).
 //
 // The dump, not a 0x00B2 teleport, because it is the only thing that ends a
 // death on the client: CLIENT clears its dead flag (m_pC1B0) in Msg000D and
@@ -35,7 +35,7 @@ func (h *CharacterHandler) respawnPlayer(sess *session.Session, p *entity.Player
 	if at, facing, arena := gw.CTFRespawnSpot(p.ServerID); arena {
 		// the arena's (entity/ctf.go): its team's camp, or beside the herald once its match is over
 		at = gw.GateRingSpot(at, ctfRing(p.ServerID))
-		placed, worldChanged, ok := gw.PlaceFacing(p.ServerID, at.X, at.Y, at.Z, at.World, facing)
+		placed, worldChanged, ok := gw.PlaceRisen(p.ServerID, at.X, at.Y, at.Z, at.World, &facing)
 		if !ok {
 			return
 		}
@@ -49,19 +49,17 @@ func (h *CharacterHandler) respawnPlayer(sess *session.Session, p *entity.Player
 			placed.Name, at.Place, placed.X, placed.Y, placed.Z, placed.World, worldChanged, placed.HP, placed.MaxHP, n)
 		return
 	}
-	place := gw.PlaceRespawn
-	if at, facing, ok := gw.TakeIcetombRespawn(p.ServerID); ok {
+	var facing *float32 // nil: its own
+	if at, faces, ok := gw.TakeIcetombRespawn(p.ServerID); ok {
 		x, y, z, world, where = at.X, at.Y, at.Z, at.World, at.Place
-		place = func(id entity.EntityID, x, y, z float32, world uint8) (entity.Player, bool, bool) {
-			return gw.PlaceFacing(id, x, y, z, world, facing)
-		}
+		facing = &faces
 	} else if hx, hy, hz, hw, via, found := homeOf(gw, sess, p.ServerID); !found {
 		log.Printf("Respawn: no home for '%s'; it respawns where it died", snap.Name)
 	} else {
 		x, y, z, world, where = hx, hy, hz, hw, via
 	}
 
-	placed, worldChanged, ok := place(p.ServerID, x, y, z, world)
+	placed, worldChanged, ok := gw.PlaceRisen(p.ServerID, x, y, z, world, facing)
 	if !ok {
 		return
 	}

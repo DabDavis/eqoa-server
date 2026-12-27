@@ -876,6 +876,9 @@ func (l *Listener) SaveAll() {
 	if l.gameWorld == nil || l.charStore == nil {
 		return
 	}
+	if !l.gameWorld.WaitBesideTick(2 * time.Second) { // the respawns and saves under way (entity/beside.go)
+		log.Printf("SaveAll: a respawn or a save is still under way; going on without it")
+	}
 	// the combat records' last counts (entity/combatrecord.go): written every tick,
 	// and here for a kill in the tick before a restart or a shutdown
 	l.gameWorld.FlushCombatRecords()

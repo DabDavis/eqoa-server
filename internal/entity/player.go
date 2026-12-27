@@ -505,6 +505,7 @@ type Player struct {
 	placeSeen        bool
 	lavaNext         time.Time // when the lava may burn it again (lava.go), in it or out; zero once past
 	roseAt           time.Time // when its last respawn came due (respawn.go justRose)
+	rising           time.Time // when the respawn it waits for came due, its hook to come (beside.go); zero for none
 	dry              dryGround // where it last stood clear of the lava (lava.go)
 	hazardX, hazardZ float32
 	hazardHit        bool

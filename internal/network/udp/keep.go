@@ -151,11 +151,13 @@ var pauses sync.Map // *Listener -> *pauseState
 
 // Pause stops the listener reading and ticking without closing its socket,
 // and returns once the read loop has stopped, every packet it read has been
-// handled and no tick is running; or an error past wait.
+// handled, no tick is running and the work the ticks handed on is done; or an
+// error past wait.
 func (l *Listener) Pause(wait time.Duration) error {
 	ps := &pauseState{parked: make(chan struct{})}
 	pauses.Store(l, ps)
 	l.paused.Store(true)
+	until := time.Now().Add(wait)
 	deadline := time.After(wait)
 	if l.reading.Load() {
 		select {
@@ -173,6 +175,11 @@ func (l *Listener) Pause(wait time.Duration) error {
 	}
 	l.tickMu.Lock() // a tick running finishes; the next sees paused
 	l.tickMu.Unlock()
+	// and what the last ticks handed on beside them (entity/beside.go): each respawn
+	// under way placed and told, nothing of them written past here
+	if l.gameWorld != nil && !l.gameWorld.WaitBesideTick(time.Until(until)) {
+		return errors.New("respawns or saves still under way")
+	}
 	return nil
 }
 
@@ -184,11 +191,13 @@ func (l *Listener) Unpause() {
 
 // park is the read loop's stop while paused.
 func (l *Listener) park() {
-	if v, ok := pauses.Load(l); ok {
-		ps := v.(*pauseState)
-		ps.once.Do(func() { close(ps.parked) })
-	}
 	for l.paused.Load() {
+		// each Pause's own word: one may follow a failed one's Unpause before this
+		// loop has seen it
+		if v, ok := pauses.Load(l); ok {
+			ps := v.(*pauseState)
+			ps.once.Do(func() { close(ps.parked) })
+		}
 		select {
 		case <-l.ctx.Done():
 			return

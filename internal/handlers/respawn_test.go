@@ -24,6 +24,22 @@ type respawnFixture struct {
 	t0   time.Time
 }
 
+// eachRespawnWay runs a test with the respawn on the tick's goroutine and beside it, as
+// on the game server (entity/beside.go).
+func eachRespawnWay(t *testing.T, run func(t *testing.T, beside bool)) {
+	t.Run("on the tick", func(t *testing.T) { run(t, false) })
+	t.Run("beside it", func(t *testing.T) { run(t, true) })
+}
+
+// respawnTick is the tick a respawn comes due on, and the respawn's end.
+func (f *respawnFixture) respawnTick(t *testing.T, now time.Time) {
+	t.Helper()
+	f.w.Tick(now)
+	if !f.w.WaitBesideTick(10 * time.Second) {
+		t.Fatal("the respawn beside the tick did not end")
+	}
+}
+
 func newRespawnFixture(t *testing.T, world uint8, x, y, z float32) *respawnFixture {
 	t.Helper()
 	w := entity.NewWorld()
@@ -109,8 +125,13 @@ func opcode(d []byte) protocol.GameOpcode { return protocol.GameOpcode(binary.Li
 // spawn, the old world's entities go, the stat channel shows the respawn HP and power, and the
 // state channels wait for the load until the client's 0x0014.
 func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
+	eachRespawnWay(t, respawnSendsTheDumpAtTheLoginSpawn)
+}
+
+func respawnSendsTheDumpAtTheLoginSpawn(t *testing.T, beside bool) {
 	f := newRespawnFixture(t, 3, 4768, 100, 4500)
-	f.w.Tick(f.t0.Add(entity.PlayerRespawnDelay))
+	f.w.SetWorkBesideTick(beside)
+	f.respawnTick(t, f.t0.Add(entity.PlayerRespawnDelay))
 
 	var dumps [][]byte
 	for _, d := range f.sent() {
@@ -162,7 +183,12 @@ func TestRespawnSendsTheDumpAtTheLoginSpawn(t *testing.T) {
 // The creature by the corpse stays on its channel through the respawn's tick,
 // and gives way to the one by the respawn's place at the player's next view.
 func TestRespawnInTheSameWorldKeepsTheScene(t *testing.T) {
+	eachRespawnWay(t, respawnInTheSameWorldKeepsTheScene)
+}
+
+func respawnInTheSameWorldKeepsTheScene(t *testing.T, beside bool) {
 	f := newRespawnFixture(t, 0, 25100, 54, 15500)
+	f.w.SetWorkBesideTick(beside)
 	dest := teleDests[loginSpawnDest]
 	stands := func(id entity.EntityID, x, y, z float32) {
 		f.w.NPCs[id] = &entity.NPC{ServerID: id, Name: "Citizen", Level: 10, Size: 1, HP: 100, MaxHP: 100, NPCType: 0x80,
@@ -177,7 +203,7 @@ func TestRespawnInTheSameWorldKeepsTheScene(t *testing.T) {
 	if vis.ChannelEntity[0] != 7777 {
 		t.Fatalf("channel 0 holds %d at the corpse, want 7777", vis.ChannelEntity[0])
 	}
-	f.w.Tick(now)
+	f.respawnTick(t, now)
 
 	n := 0
 	for _, d := range f.sent() {
@@ -209,12 +235,17 @@ func TestRespawnInTheSameWorldKeepsTheScene(t *testing.T) {
 // display index, stamp 0, what is left in ms), one over by then is not, and
 // none goes before the dump.
 func TestRespawnTellsTheLockoutsStillRunning(t *testing.T) {
+	eachRespawnWay(t, respawnTellsTheLockoutsStillRunning)
+}
+
+func respawnTellsTheLockoutsStillRunning(t *testing.T, beside bool) {
 	f := newRespawnFixture(t, 0, 25100, 54, 15500)
+	f.w.SetWorkBesideTick(beside)
 	f.w.RestoreKeptPlayer(f.sess, entity.KeptPlayer{Lockouts: []entity.KeptLockout{
 		{Spell: 901, Index: 6, LeftMS: 600_000},
 		{Spell: 902, Index: 7, LeftMS: -1_000}, // over before the respawn
 	}}, time.Now())
-	f.w.Tick(f.t0.Add(entity.PlayerRespawnDelay))
+	f.respawnTick(t, f.t0.Add(entity.PlayerRespawnDelay))
 
 	dumpAt := -1
 	type told struct {

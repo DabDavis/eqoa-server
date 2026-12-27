@@ -40,8 +40,8 @@ import (
 const PlayerRespawnDelay = 15 * time.Second
 
 // RespawnFunc moves a player who has just been restored to the respawn point
-// and tells its client. It runs on the tick goroutine after the tick, with
-// the World lock released.
+// (PlaceRisen) and tells its client. It runs after the tick with the World lock
+// released: beside it on the game server (beside.go), on its goroutine elsewhere.
 type RespawnFunc func(sess *session.Session, p *Player)
 
 // respawnDue is a player whose respawn came due this tick, with the session
@@ -194,7 +194,7 @@ func (w *World) riseLocked(p *Player) {
 // endDeathLocked clears the death state shared by respawns and spell rezzes.
 // The caller sets HP and power according to how the player rose.
 func (w *World) endDeathLocked(p *Player) {
-	p.DiedAt = time.Time{}
+	p.DiedAt, p.rising = time.Time{}, time.Time{}
 	p.deadModel, p.deadSize = 0, 0 // its own body again (Body)
 	w.pvpRiseLocked(p)             // each client that saw the player fall makes it anew
 	p.Breath = BreathFull
@@ -216,11 +216,13 @@ func (p *Player) justRose(now time.Time) bool {
 // playerRespawnSystem restores every dead player whose respawn is due,
 // with full breath and out of combat, and returns them with
 // their sessions for the respawn hook, which runs once the lock is let go.
-// Every tick; must be called with the lock held.
+// With the respawns beside the tick (beside.go) each stays dead until the hook
+// places it. Every tick; must be called with the lock held.
 func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 	var due []respawnDue
+	beside := w.beside.on.Load()
 	for _, p := range w.Players {
-		if !p.respawnPending() || p.Fallen { // a fallen Hardcore character never respawns (hardcore.go)
+		if !p.respawnPending() || p.Fallen || !p.rising.IsZero() { // a fallen Hardcore character never respawns (hardcore.go)
 			continue
 		}
 		if due, arena := w.ctfRespawnDueLocked(p, now); arena { // ctf.go: the arena's waves
@@ -230,20 +232,30 @@ func (w *World) playerRespawnSystem(now time.Time) []respawnDue {
 		} else if now.Sub(p.DiedAt) < PlayerRespawnDelay && w.icetombVictoryRespawnLocked(p) == nil {
 			continue
 		}
-		w.riseLocked(p)
-		p.roseAt = now
-		p.LastCombatTime = time.Time{}
-		p.AutoAttack = false
-		p.disengage()
-		p.VelX, p.VelY, p.VelZ = 0, 0, 0
+		if beside {
+			p.rising = now // it rises where the hook puts it (beside.go)
+		} else {
+			w.riseDueLocked(p, now)
+		}
 		var sess *session.Session
 		if w.SessionManager != nil {
 			sess = w.findSessionByEntityIDLocked(p.ServerID)
 		}
-		log.Printf("Respawn: %s restored to %d/%d HP, %d/%d power", p.Name, p.HP, p.MaxHPNow(), p.Power, p.MaxPowerNow())
 		due = append(due, respawnDue{sess: sess, p: p})
 	}
 	return due
+}
+
+// riseDueLocked is a respawn come due at now: the player whole again, out of combat and
+// standing still. Must be called with the lock held.
+func (w *World) riseDueLocked(p *Player, now time.Time) {
+	w.riseLocked(p)
+	p.roseAt = now
+	p.LastCombatTime = time.Time{}
+	p.AutoAttack = false
+	p.disengage()
+	p.VelX, p.VelY, p.VelZ = 0, 0, 0
+	log.Printf("Respawn: %s restored to %d/%d HP, %d/%d power", p.Name, p.HP, p.MaxHPNow(), p.Power, p.MaxPowerNow())
 }
 
 // runRespawns hands each player whose respawn came due to the respawn hook.
@@ -282,12 +294,33 @@ func (w *World) PlaceFacing(id EntityID, x, y, z float32, world uint8, facing fl
 	return w.place(id, x, y, z, world, &facing)
 }
 
+// PlaceRisen is the respawn hook's PlaceRespawn, facing nil to keep the player's: a
+// player whose respawn waited beside the tick (beside.go) rises here, at its new place.
+// It is not ok for one something else brought back while the hook worked (a rez's Yes,
+// which has placed it): the hook then leaves it there.
+func (w *World) PlaceRisen(id EntityID, x, y, z float32, world uint8, facing *float32) (placed Player, worldChanged, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.beside.on.Load() {
+		p := w.Players[id]
+		if !w.risingLocked(p) {
+			return Player{}, false, false
+		}
+		w.riseDueLocked(p, p.rising)
+	}
+	return w.placeLocked(id, x, y, z, world, facing)
+}
+
 // place is PlaceRespawn's and PlaceFacing's move, facing nil to keep the
 // player's.
 func (w *World) place(id EntityID, x, y, z float32, world uint8, facing *float32) (placed Player, worldChanged, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.placeLocked(id, x, y, z, world, facing)
+}
 
+// placeLocked is place with the lock held.
+func (w *World) placeLocked(id EntityID, x, y, z float32, world uint8, facing *float32) (placed Player, worldChanged, ok bool) {
 	p, found := w.Players[id]
 	if !found || (world == DuelArenaWorld && w.duels.arenaMove != nil && p.arenaStay == nil) ||
 		p.World != world && worldLockedFor(p, world) { // contenthold.go

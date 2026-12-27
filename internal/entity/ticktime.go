@@ -209,6 +209,9 @@ func (w *World) TickTurn(start, worldDone, end time.Time, interval time.Duration
 	}
 	if end.Sub(win.from) >= tickReportEvery {
 		lines := t.reportLines(end)
+		if beside := w.beside.report(); beside != "" {
+			lines = append(lines, beside)
+		}
 		var held string
 		if held, t.stall = stallLine(t.stall); held != "" {
 			lines = append(lines, held)

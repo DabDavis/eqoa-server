@@ -1766,7 +1766,9 @@ func main() {
 	}
 	defer udpListener.Stop()
 
-	// Start session tick routine for keepalives and state updates
+	// Start session tick routine for keepalives and state updates; the saves and the
+	// respawns are not waited for (entity/beside.go)
+	gameWorld.SetWorkBesideTick(true)
 	stopTick := udpListener.StartTickRoutine(cfg.World.TickRate)
 	defer stopTick()
 

@@ -38,7 +38,8 @@ import (
 //     with their life or the player's leaving, a corpse gone unlooted) are
 //     made again as the step first made them when the player comes within
 //     questRespawnReach of where that NPC stands, or, for a kill or loot step,
-//     within questPlacedReach of the spot the spawn places it (respawnLost).
+//     within questPlacedReach of the spot the spawn places it, or in the place
+//     whose reaching raised it (respawnLost).
 //   - attack: an NPC near the player (the event's npc, else the step's target)
 //     turns on it, as a hostile spawn does (World.QuestAttack): the man
 //     himself, not a copy, so a talk step's done is the one the player came to
@@ -1065,7 +1066,8 @@ func (q *QuestEngine) oweSpawns(serverID uint32, steps [][2]int) {
 // up, the player away and back, a corpse gone unlooted), and the player, alive
 // in the world, comes within questRespawnReach of where that creature stands
 // (the quest marks lead there), or for a kill or loot step within
-// questPlacedReach of the spot a spawn places it (byPlacedSpot), the step's
+// questPlacedReach of the spot a spawn places it (byPlacedSpot) or in the place
+// whose reaching raised it (byReachedPlace), the step's
 // spawns are made before the player as the step first made them. Until then a
 // lost spawn of such a step left it undoable.
 func (q *QuestEngine) respawnLost() {
@@ -1128,7 +1130,7 @@ func (q *QuestEngine) respawnLost() {
 			if retry && !q.spawnRetryReadyLocked(owner, index) {
 				continue
 			}
-			world, x, _, z, ok := q.gw.PlayerPlace(p)
+			world, x, y, z, ok := q.gw.PlayerPlace(p)
 			if !ok {
 				continue
 			}
@@ -1144,7 +1146,8 @@ func (q *QuestEngine) respawnLost() {
 			} else if afterRestart && !held {
 				log.Printf("Quests: %q step %d: %s's spawns (%s) made again after a keep restart", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
 			} else if !q.gw.SpawnOnlyNear(world, x, z, questRespawnReach, names) &&
-				(atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z) && !q.byPlacedSpot(evs, names, world, x, z)) {
+				(atNPC || !q.byStepNPC(qu, st, evs, names, world, x, z) && !q.byPlacedSpot(evs, names, world, x, z) &&
+					!q.byReachedPlace(qu, st, evs, names, world, x, y, z)) {
 				continue
 			} else {
 				log.Printf("Quests: %q step %d: %s came back for %s", qu.Name, st.Step, p.Name, strings.Join(names, ", "))
@@ -1290,6 +1293,43 @@ func (q *QuestEngine) byPlacedSpot(evs []database.QuestEvent, names []string, wo
 		}
 	}
 	return false
+}
+
+// byReachedPlace reports the player in the place of the reach step before a kill
+// or loot step whose done raises the step's creatures before the player, every
+// one of them standing out of the world: where they first rose, anywhere in that
+// place. The place may be far wider than questRespawnReach, and the spawn-only
+// original may stand anywhere: once they were gone (killed by a passer-by, their
+// life up, the player dead and back), walking the same place again brought none
+// (Slagbreath petition 7417).
+func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep, evs []database.QuestEvent, names []string, world uint8, x, y, z float32) bool {
+	var prev *database.QuestStep
+	for i := range qu.Steps {
+		if s := &qu.Steps[i]; s.Step < st.Step && (prev == nil || s.Step > prev.Step) {
+			prev = s
+		}
+	}
+	if prev == nil || prev.Kind != database.StepReach || int(world) != prev.World || !withinHeight(prev, y) {
+		return false
+	}
+	for _, n := range names {
+		if !byRow(evs, n) && !q.gw.SpawnOnlyNamed(n) {
+			return false
+		}
+	}
+	raised := false // before the player: one placed comes again by its own spot
+	for _, e := range database.EventsOn(prev.Events, database.EventDone) {
+		raised = raised || e.Do == database.EventSpawn && e.X == 0 && e.Z == 0
+	}
+	if !raised {
+		return false
+	}
+	r := prev.Radius
+	if r <= 0 {
+		r = reachRadius
+	}
+	dx, dz := x-prev.X, z-prev.Z
+	return dx*dx+dz*dz <= r*r
 }
 
 // byRow reports a spawn of the creature named name that picks its npcs row.

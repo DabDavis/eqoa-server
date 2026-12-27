@@ -2614,7 +2614,7 @@ func (q *QuestEngine) checkReach() {
 			}
 			r := st.Radius
 			if r <= 0 {
-				r = 15
+				r = reachRadius
 			}
 			if dx, dz := x-st.X, z-st.Z; !(qu.ID == turkeyQuest && qu.Source == "thanksgiving-2026") && dx*dx+dz*dz > r*r {
 				continue
@@ -2679,6 +2679,10 @@ func (q *QuestEngine) reachBusyLocked(sess *session.Session, c *questChar, qu *d
 	c.busyTold[qu.ID] = now
 	q.tellLocked(c, sess, "", line)
 }
+
+// reachRadius is how near a reach step's place counts as there when the step
+// says no radius.
+const reachRadius = 15
 
 // withinHeight is whether a player at height y is on a reach step's floor:
 // within its Height of its Y, any height when it has none.

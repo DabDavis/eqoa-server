@@ -104,7 +104,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 		}
 		npc.roam.walking = false
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
 		}
 		return
 	}
@@ -114,7 +114,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 			npc.roam.walking = false
 		}
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
 		}
 		return
 	}
@@ -124,7 +124,7 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 		}
 		if w.swimmerAshoreLocked(npc) {
 			w.backInTheWaterLocked(npc)
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+			npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
 			return
 		}
 		npc.roam.toX, npc.roam.toZ = w.roamPointLocked(npc)
@@ -134,20 +134,21 @@ func (w *World) roamStepBefore(npc *NPC, now time.Time) {
 	speed *= npc.snareFactor(now)
 	if w.stepBefore(npc, npc.roam.toX, npc.roam.toZ, speed, dt, &npc.roam) {
 		npc.roam.walking = false
-		npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+		npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
 	}
 }
 
-// findBefore is findRoamersLocked as it was.
+// findBefore is findRoamersLocked as it was: a query a player.
 func (w *World) findBefore(now time.Time) {
 	w.linkCompanionsLocked()
-	if w.roamSeen == nil {
-		w.roamSeen = make(map[EntityID]roamSeen)
-	}
-	seen := w.roamSeen
-	clear(seen)
+	const (
+		roamUnseen = iota // not yet asked (or not sharing a player's place)
+		roamFound         // it wanders: one of the roamers
+		roamStands        // it does not wander
+	)
+	seen := make(map[EntityID]int)
 	var next []*NPC
-	nearby := w.roamNearby[:0]
+	var nearby []EntityID
 	for _, p := range w.Players {
 		nearby = w.SpatialIndex.appendRadius(nearby[:0], p.X, p.Z, roamActiveRange)
 		for _, id := range nearby {
@@ -166,7 +167,6 @@ func (w *World) findBefore(now time.Time) {
 			next = append(next, npc)
 		}
 	}
-	w.roamNearby = nearby
 	for _, npc := range w.roamers {
 		if seen[npc.ServerID] != roamFound {
 			npc.stopMoving()
@@ -175,7 +175,7 @@ func (w *World) findBefore(now time.Time) {
 	}
 	for _, npc := range next {
 		if !npc.roam.nearPlayer {
-			npc.roam = roamState{nearPlayer: true, restUntil: now.Add(w.roamDuration(0, roamFirstRest)), last: now}
+			npc.roam = roamState{nearPlayer: true, restUntil: now.Add(w.diceLocked(npc).duration(0, roamFirstRest)), last: now}
 		}
 	}
 	if next == nil {
@@ -403,7 +403,7 @@ func TestRoamSplitIsSerial(t *testing.T) {
 			for _, s := range sides[1:] {
 				for i := range a.npcs {
 					x, y := a.npcs[i], s.npcs[i]
-					if walkedOf(x) != walkedOf(y) || !slices.Equal(x.roam.heights, y.roam.heights) {
+					if walkedOf(x) != walkedOf(y) || x.dice != y.dice || !slices.Equal(x.roam.heights, y.roam.heights) {
 						t.Fatalf("%s, tick %d, creature %d (%s): %s\n%+v, before\n%+v", g.name, tick, i, x.Name, s.name, walkedOf(y), walkedOf(x))
 					}
 					if want := s.w.movementBefore(y); s.w.roamsLocked(y) != want {
@@ -434,12 +434,6 @@ func TestRoamSplitIsSerial(t *testing.T) {
 				was = append(was, walkedOf(npc))
 			}
 			now = now.Add(100 * time.Millisecond)
-		}
-		draw := sides[0].w.roamRnd.Int63()
-		for _, s := range sides[1:] {
-			if s.w.roamRnd.Int63() != draw {
-				t.Errorf("%s: %s drew another number of times", g.name, s.name)
-			}
 		}
 		if strides < 20000 || picks < 1000 || pets < 500 {
 			t.Errorf("%s, too plain a test: %d strides, %d legs picked, %d steps of a creature's pet", g.name, strides, picks, pets)

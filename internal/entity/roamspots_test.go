@@ -118,8 +118,8 @@ func (g stepGround) Wall(_ uint8, _, _, _, _, _, _ float32) bool {
 }
 
 // A way from a spot that failed is not tried again, and one that was walked
-// needs no whole check: a creature at a spot below the step, its spots on
-// both sides of it, is asked for its next leg again and again where it
+// needs no whole check: a creature at each of its spots below the step, its
+// spots on both sides of it, is asked for its next leg again and again where it
 // stands; its first asks check the ways from there whole (those up the
 // step fail), and once every way from there is known none is checked whole
 // and none goes up the step.
@@ -137,44 +137,46 @@ func TestASpotsWaysAreCheckedOnce(t *testing.T) {
 		}
 	}
 	s := npc.spots
-	below := -1
-	up := 0
+	var below []int
 	for i := 0; i < s.n; i++ {
-		switch {
-		case s.x[i] >= 1010 && below < 0:
-			below = i
-		case s.x[i] < 1010:
-			up++
+		if s.x[i] >= 1010 {
+			below = append(below, i)
 		}
 	}
-	if below < 0 || up == 0 {
+	if len(below) == 0 || len(below) == s.n {
 		t.Fatalf("its spots are not on both sides of the step: %v", s.x[:s.n])
 	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	npc.stopMoving()
-	npc.roam = roamState{}
-	npc.X, npc.Y, npc.Z = s.x[below], s.y[below], s.z[below]
-	asks, lastWhole := 0, -1
-	for i := 0; i < 400; i++ {
-		before := walls
-		x, z := w.roamPointLocked(npc)
-		if x < 1010 {
-			t.Fatalf("ask %d: a leg up the step to (%.1f, %.1f)", i, x, z)
+	failed := 0
+	for _, at := range below {
+		npc.stopMoving()
+		npc.roam = roamState{}
+		npc.X, npc.Y, npc.Z = s.x[at], s.y[at], s.z[at]
+		const asks = 400
+		lastWhole := -1
+		for i := range asks {
+			before := walls
+			x, z := w.roamPointLocked(npc)
+			if x < 1010 {
+				t.Fatalf("spot %d, ask %d: a leg up the step to (%.1f, %.1f)", at, i, x, z)
+			}
+			if walls != before {
+				lastWhole = i
+			}
 		}
-		if walls != before {
-			lastWhole = i
+		if s.tried[at]&^s.good[at] != 0 {
+			failed++
 		}
-		asks++
+		if lastWhole >= asks-100 {
+			t.Errorf("spot %d: the last ask that checked a way whole was ask %d of %d: want the first asks only", at, lastWhole, asks)
+		}
+		t.Logf("spot %d: the last whole check at ask %d of %d; ways known from it %b, walkable %b", at, lastWhole, asks, s.tried[at], s.good[at])
 	}
-	if s.tried[below]&^s.good[below] == 0 {
+	if failed == 0 {
 		t.Error("no way up the step was found to fail: the test proves nothing")
 	}
-	if lastWhole < 0 || lastWhole >= asks-100 {
-		t.Errorf("the last ask that checked a way whole was ask %d of %d: want the first asks only", lastWhole, asks)
-	}
-	t.Logf("%d asks: the last whole check at ask %d; ways known from its spot %b, walkable %b", asks, lastWhole, s.tried[below], s.good[below])
 }
 
 // A creature's spots are made again when what they were found for changes

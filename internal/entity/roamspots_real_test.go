@@ -97,7 +97,10 @@ func TestRealSpotLegsAreWalkable(t *testing.T) {
 					}
 				}
 			}
-			for k := 0; !w.stepNPCOnLegLocked(npc, NPCWalkSpeed, 0.1); k++ { // its walk to the leg's end
+			for k := 0; ; k++ { // its walk to the leg's end
+				if arrived, _ := w.legStepLocked(npc, NPCWalkSpeed, 0.1); arrived {
+					break
+				}
 				if k > 1000 {
 					t.Fatalf("creature %d: a leg of %.1f not walked in 1000 steps", id, distXZ(sx, sz, x, z))
 				}

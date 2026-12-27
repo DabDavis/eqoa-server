@@ -3,7 +3,6 @@ package entity
 import (
 	"fmt"
 	"math"
-	"math/rand"
 	"slices"
 	"time"
 )
@@ -143,15 +142,6 @@ const roamActiveRange float32 = 1000
 // roamRestSkip is roamStepLocked's way past a creature resting and standing
 // (on; its tests turn it off to hold the two ways the same).
 var roamRestSkip = true
-
-// roamSeen is what findRoamersLocked's look made of an NPC near a player.
-type roamSeen uint8
-
-const (
-	roamUnseen roamSeen = iota // not yet asked (or not sharing a player's place)
-	roamFound                  // it wanders: one of the roamers
-	roamStands                 // it does not wander
-)
 
 // roamRefreshTicks is how often the creatures near players are found again.
 const roamRefreshTicks = 10
@@ -355,11 +345,11 @@ var roamParMin = 256
 const roamChunk = 64
 
 // roamTurn is what is left of a creature's turn in the wander once a worker has
-// looked at it (roamTurnLocked).
+// taken it (roamTurnLocked).
 type roamTurn struct {
 	did  roamDid
 	pets bool // its own pets walk beside it (companion.go)
-	// where a stride took it, for the spatial index
+	// where its step took it, for the spatial index
 	id               EntityID
 	oldX, oldZ, x, z float32
 }
@@ -367,26 +357,30 @@ type roamTurn struct {
 type roamDid uint8
 
 const (
-	roamToDo   roamDid = iota // nothing: its whole turn is to do
-	roamGone                  // taken out of the world
-	roamRested                // all: it rests
-	roamStrode                // a stride along its leg, but for the spatial index
+	roamToDo  roamDid = iota // nothing: its whole turn is to do
+	roamGone                 // taken out of the world
+	roamStood                // all: it stands where it stood
+	roamMoved                // all but the spatial index: it took a step
 )
 
-// roamSplitLocked is the roamers' turns with what is each creature's own on the
-// tick's workers (tickpar.go; the owner, 2026-12-22, for the players' lag): a
-// rest going on and a stride along a leg, nearly every turn, read the world's
-// tables and write the creature alone. What is left is done after,
-// one creature after another in the roamers' order as the one-thread pass does
-// it: the strides' places in the spatial index, whose own order each write
-// makes; the picks of a leg and the rests, which draw on the one random source,
-// each from where the last left it; and the creatures' pets, who follow where
-// their owner's turn took it. So both passes leave the same world
+// roamSplitLocked is the roamers' turns on the tick's workers (tickpar.go; the
+// owner, 2026-12-22, for the players' lag, and 2026-12-27, for many more of
+// them): each reads the world's tables and the ground and writes its creature
+// alone, a leg's pick too, whose dice are the creature's own (wanderdice.go).
+// What is left is done after, one creature after another in the roamers' order
+// as the one-thread pass does it: their places in the spatial index, whose own
+// order each write makes, and the creatures' pets, who follow where their
+// owner's turn took it. So both passes leave the same world
 // (TestRoamSplitIsSerial). It reports every roamer still in the world. Must be
 // called with the lock held.
 func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
 	turns := slices.Grow(w.roamTurns[:0], len(w.roamers))[:len(w.roamers)]
 	w.roamTurns = turns
+	// what the first pick to ask would make, for the workers to only read
+	w.wanderSeedLocked()
+	if w.towns == nil {
+		w.buildTownsLocked()
+	}
 	parallelFor(workers, len(turns), roamChunk, func(_, i int) { turns[i] = w.roamTurnLocked(w.roamers[i], now) })
 	allIn = true
 	for i := range turns {
@@ -394,7 +388,7 @@ func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
 		switch t.did {
 		case roamToDo:
 			w.roamStepInWorldLocked(w.roamers[i], now)
-		case roamStrode:
+		case roamMoved:
 			if w.SpatialIndex != nil {
 				w.SpatialIndex.Update(t.id, t.oldX, t.oldZ, t.x, t.z)
 			}
@@ -408,9 +402,9 @@ func (w *World) roamSplitLocked(workers int, now time.Time) (allIn bool) {
 	return allIn
 }
 
-// roamTurnLocked does npc's turn as far as it is npc's alone: a rest that goes
-// on or a stride, as roamStepInWorldLocked has them; any other is left whole,
-// npc as it was. It is a worker's: of the world it only reads.
+// roamTurnLocked is npc's turn, as roamStepInWorldLocked has it but for the
+// spatial index; a creature's pet's is left whole, npc as it was. It is a
+// worker's: of the world it only reads.
 func (w *World) roamTurnLocked(npc *NPC, now time.Time) (t roamTurn) {
 	t.id = npc.ServerID
 	t.pets = len(w.companions[t.id]) > 0
@@ -419,23 +413,11 @@ func (w *World) roamTurnLocked(npc *NPC, now time.Time) (t roamTurn) {
 		return t
 	}
 	if w.companionOf[t.id] != 0 {
-		return t // a creature's pet: its owner's turn, which may come first, moves it too
+		return t // its owner's turn, which may come first, moves it too
 	}
-	r := &npc.roam
-	if !r.walking {
-		if roamRestSkip && now.Before(r.restUntil) && !npc.moving() {
-			r.last = now
-			t.did = roamRested
-		}
-		return t
-	}
-	if !r.legUsable || npc.CurrentEnemy != 0 || npc.chase.returning || npc.wereHunting() || npc.DummyTarget != 0 || npc.rooted(now) || !w.roamsLocked(npc) {
-		return t
-	}
-	t.oldX, t.oldZ = npc.X, npc.Z
-	if npc.strideOnLeg(w.roamPaceLocked(npc, now), r.sinceLast(now)) {
-		r.last = now
-		t.did, t.x, t.z = roamStrode, npc.X, npc.Z
+	t.did, t.oldX, t.oldZ = roamStood, npc.X, npc.Z
+	if w.roamAloneLocked(npc, now) {
+		t.did, t.x, t.z = roamMoved, npc.X, npc.Z
 	}
 	return t
 }
@@ -478,68 +460,59 @@ func (w *World) roamersInWorldLocked() bool {
 // is. Must be called with the lock held.
 func (w *World) findRoamersLocked(now time.Time) {
 	w.linkCompanionsLocked() // the creatures' own pets, who walk with them and not of themselves (companion.go)
-	// each NPC near a player: found, or one that does not wander, which it
-	// does not near the next player either (roamsLocked reads the NPC and the
-	// world alone, and nothing here changes them), so a town's crowd near
-	// many players is asked once a look, not once a player (the owner
-	// 2026-11-29, the tick's CPU); kept from look to look for its room
-	if w.roamSeen == nil {
-		w.roamSeen = make(map[EntityID]roamSeen)
-	}
-	seen := w.roamSeen
-	clear(seen)
-	near := w.roamNear[:0]
-	nearby := w.roamNearby[:0]
+	// each creature near a player once, however many stand by it (nearany.go; the
+	// owner, 2026-11-29 and 2026-12-27, the tick's CPU), and whether it wanders:
+	// its answer its own, so a worker's, a leaf of the spatial index at a time
+	points := w.roamPoints[:0]
 	for _, p := range w.Players {
-		nearby = w.SpatialIndex.appendRadius(nearby[:0], p.X, p.Z, roamActiveRange)
-		for _, id := range nearby {
-			if seen[id] != roamUnseen {
-				continue
-			}
-			npc, ok := w.NPCs[id]
-			if !ok || !w.npcSharesLocked(npc, p) {
-				continue
-			}
-			seen[id] = roamStands // until it is asked, below
-			near = append(near, roamNear{npc: npc})
-		}
+		points = append(points, nearPoint{p.X, p.Z, nearPlaceOf(p), p})
 	}
+	look := &w.roamLook
+	look.find(w.SpatialIndex, points, roamActiveRange)
+	found := slices.Grow(w.roamFound[:0], look.total)[:look.total]
 	workers := 1
-	if len(near) >= roamParMin {
-		workers = TickWorkers() // each creature's answer its own (roamSplitLocked)
+	if look.total >= roamParMin {
+		workers = TickWorkers()
 	}
-	parallelFor(workers, len(near), roamChunk, func(_, i int) { near[i].wanders = w.roamsLocked(near[i].npc) })
-	var next []*NPC
-	for _, n := range near {
-		if n.wanders {
-			seen[n.npc.ServerID] = roamFound
-			next = append(next, n.npc)
+	parallelFor(workers, len(look.leaves), 8, func(_, k int) {
+		l := &look.leaves[k]
+		for i := range l.entries {
+			npc := w.NPCs[l.entries[i].ID]
+			if npc == nil || npc.NPCType&0x80 != 0 || npc.RoamRadius <= 0 || !l.sharesNearLocked(w, i, npc, look.r2) || !w.roamsLocked(npc) {
+				npc = nil
+			}
+			found[l.at+i] = npc
+		}
+	})
+	w.roamPass++
+	was, next := w.roamers, w.roamSpare[:0]
+	for _, npc := range found {
+		if npc != nil && npc.roamPass != w.roamPass {
+			npc.roamPass = w.roamPass
+			next = append(next, npc)
 		}
 	}
-	clear(near) // no creature kept by it
-	w.roamNear, w.roamNearby = near, nearby
-	for _, npc := range w.roamers {
-		if seen[npc.ServerID] != roamFound {
+	for _, npc := range was {
+		if npc.roamPass != w.roamPass {
 			npc.stopMoving()
 			npc.roam = roamState{}
 		}
 	}
 	for _, npc := range next {
 		if !npc.roam.nearPlayer {
-			npc.roam = roamState{nearPlayer: true, restUntil: now.Add(w.roamDuration(0, roamFirstRest)), last: now}
+			npc.roam = roamState{nearPlayer: true, restUntil: now.Add(w.diceLocked(npc).duration(0, roamFirstRest)), last: now}
 		}
 	}
 	if next == nil {
 		next = []*NPC{}
 	}
-	w.roamers = next
+	// no creature and no player kept by the room kept
+	clear(found)
+	clear(was)
+	clear(points)
+	look.forget()
+	w.roamPoints, w.roamFound, w.roamSpare, w.roamers = points, found, was, next
 	w.roamKnown, w.roamGen, w.roamLen = true, w.npcGen, len(w.NPCs) // each taken from the map
-}
-
-// roamNear is a creature near a player, and whether it wanders.
-type roamNear struct {
-	npc     *NPC
-	wanders bool
 }
 
 // roamStepLocked is one tick of a creature's wander. Must be called with the
@@ -554,6 +527,17 @@ func (w *World) roamStepLocked(npc *NPC, now time.Time) {
 // roamStepInWorldLocked is roamStepLocked of a creature known to be in the
 // world. Must be called with the lock held.
 func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
+	oldX, oldZ := npc.X, npc.Z
+	if w.roamAloneLocked(npc, now) && w.SpatialIndex != nil {
+		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
+	}
+}
+
+// roamAloneLocked is a creature's tick of wander, all but its place in the
+// spatial index, its caller's to keep when it reports a step taken: of the
+// world it only reads, and it writes npc alone, so many creatures' may go on at
+// once (roamSplitLocked). Must be called with the lock held.
+func (w *World) roamAloneLocked(npc *NPC, now time.Time) (moved bool) {
 	dt := npc.roam.sinceLast(now)
 	npc.roam.last = now
 	if roamRestSkip && !npc.roam.walking && now.Before(npc.roam.restUntil) && !npc.moving() {
@@ -562,7 +546,7 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		// put a rest off only one that has ended), so the rules are not
 		// asked of it every tick (a profile, 2026-11-18: most of the
 		// roamers rest at any time)
-		return
+		return false
 	}
 	if npc.CurrentEnemy != 0 || npc.chase.returning || npc.wereHunting() {
 		// a fight, or the way home after one (or a werehunter's hunt: werehunter.go): its movement theirs once the
@@ -573,9 +557,9 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 		}
 		npc.roam.walking = false
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+			w.roamRestLocked(npc, now)
 		}
-		return
+		return false
 	}
 	if !w.roamsLocked(npc) || npc.DummyTarget != 0 || npc.rooted(now) {
 		// a root, a dummy's fight or a death: standing, and a rest before it goes on
@@ -584,26 +568,34 @@ func (w *World) roamStepInWorldLocked(npc *NPC, now time.Time) {
 			npc.roam.walking = false
 		}
 		if npc.roam.restUntil.Before(now) {
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+			w.roamRestLocked(npc, now)
 		}
-		return
+		return false
 	}
 	if !npc.roam.walking {
 		if now.Before(npc.roam.restUntil) {
-			return
+			return false
 		}
 		if w.swimmerAshoreLocked(npc) {
 			w.backInTheWaterLocked(npc) // a swimmer of the water up on the sand: back on its spawn (water.go)
-			npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
-			return
+			w.roamRestLocked(npc, now)
+			return true
 		}
 		npc.roam.toX, npc.roam.toZ = w.roamPointLocked(npc)
 		npc.roam.walking = true
 	}
-	if w.stepNPCOnLegLocked(npc, w.roamPaceLocked(npc, now), dt) {
+	arrived, moved := w.legStepLocked(npc, w.roamPaceLocked(npc, now), dt)
+	if arrived {
 		npc.roam.walking = false
-		npc.roam.restUntil = now.Add(w.roamDuration(roamRestMin, roamRestMax))
+		w.roamRestLocked(npc, now)
 	}
+	return moved
+}
+
+// roamRestLocked is a rest of npc's from now, as long as its dice say. Must be
+// called with the lock held.
+func (w *World) roamRestLocked(npc *NPC, now time.Time) {
+	npc.roam.restUntil = now.Add(w.diceLocked(npc).duration(roamRestMin, roamRestMax))
 }
 
 // roamPointLocked is where a creature walks next: a leg of the reference server's
@@ -629,13 +621,14 @@ func (w *World) roamPointLocked(npc *NPC) (x, z float32) {
 		}
 	}
 	const tries = 16
+	dice := w.diceLocked(npc)
 	roads, last := true, tries // wildlife keeps off the roads (roads.go)
 	for i := 0; i < last; i++ {
 		if i == tries {
 			roads = false // no leg clear of the roads: any that will do
 		}
-		d := min(max(roamLeg(w.roamRand().Float64())*w.roamLegScaleLocked(r), roamMinStep), r)
-		a := w.roamRand().Float64() * 2 * math.Pi
+		d := min(max(roamLeg(dice.Float64())*w.roamLegScaleLocked(r), roamMinStep), r)
+		a := dice.Float64() * 2 * math.Pi
 		x = npc.X + d*float32(math.Sin(a))
 		z = npc.Z + d*float32(math.Cos(a))
 		if distXZ(x, z, npc.SpawnX, npc.SpawnZ) > r {
@@ -679,8 +672,9 @@ func (w *World) spotLegLocked(npc *NPC, s *wanderSpots, from int, r float32, tow
 	if from >= 0 {
 		skip = s.tried[from] &^ s.good[from] // its way there failed
 	}
+	dice := w.diceLocked(npc)
 	for i := 0; i < 16; i++ {
-		d := min(max(roamLeg(w.roamRand().Float64())*w.roamLegScaleLocked(r), roamMinStep), r)
+		d := min(max(roamLeg(dice.Float64())*w.roamLegScaleLocked(r), roamMinStep), r)
 		j, gap := -1, float32(0)
 		jk, gapk := -1, float32(0)
 		for k := 0; k < s.n; k++ {
@@ -773,17 +767,10 @@ func (w *World) spotsLocked(npc *NPC, r float32) (*wanderSpots, int) {
 	return s, s.at(npc.X, here, npc.Z)
 }
 
-// roamDuration is a time evenly between lo and hi.
+// roamDuration is a time evenly between lo and hi (a merc's at ease:
+// mercidle.go; a creature's are its own dice's).
 func (w *World) roamDuration(lo, hi time.Duration) time.Duration {
 	return lo + time.Duration(w.roamRand().Int63n(int64(hi-lo)+1))
-}
-
-// roamRand is the wander's own random source (tests seed it).
-func (w *World) roamRand() *rand.Rand {
-	if w.roamRnd == nil {
-		w.roamRnd = rand.New(rand.NewSource(time.Now().UnixNano()))
-	}
-	return w.roamRnd
 }
 
 // rooted reports a spell holding it where it stands.

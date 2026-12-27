@@ -213,13 +213,16 @@ type World struct {
 
 	// Creatures' wandering (roam.go): how far from its spawn one goes, those
 	// near a player (the ones that move), the players' race models (whose
-	// NPCs are townsfolk and stand) and the wander's random source.
+	// NPCs are townsfolk and stand) and the random source the creatures' own
+	// dice are thrown from (wanderdice.go).
 	roamRadius float32
 	roamers    []*NPC
-	roamSeen   map[EntityID]roamSeen // findRoamersLocked's look, its room kept
-	roamNearby []EntityID            // and its spatial query's
-	roamNear   []roamNear            // and the creatures it asks
-	roamTurns  []roamTurn            // roamSplitLocked's, its room kept
+	roamPass   uint32      // findRoamersLocked's looks so far, and the rest its room kept
+	roamPoints []nearPoint // the players
+	roamLook   nearSearch
+	roamFound  []*NPC
+	roamSpare  []*NPC     // the roamers before
+	roamTurns  []roamTurn // roamSplitLocked's, its room kept
 	// the roamers known to be the map's own (roamersInWorldLocked): at npcGen
 	// roamGen and the map's size roamLen
 	roamKnown bool
@@ -239,6 +242,7 @@ type World struct {
 	modelRace    map[uint32]int // and its race: the voice its NPC speaks in (dialog.go)
 	townRaces    townRaceCache  // each town's own races, its speakers' (dialog.go)
 	roamRnd      *rand.Rand
+	wanderSeed   uint64 // the creatures' dice's (wanderdice.go)
 
 	// The paths GMs gave creatures, and those walking back from one (path.go)
 	paths pathTable

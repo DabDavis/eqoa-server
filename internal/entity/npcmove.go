@@ -41,69 +41,72 @@ const (
 // updated. Within this step's reach it stops there and reports true. Must
 // be called with the lock held.
 func (w *World) stepNPCToward(npc *NPC, x, z, speed, dt float32) (arrived bool) {
+	oldX, oldZ := npc.X, npc.Z
+	arrived, moved := w.stepAloneLocked(npc, x, z, speed, dt)
+	if moved && w.SpatialIndex != nil {
+		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
+	}
+	return arrived
+}
+
+// stepAloneLocked is stepNPCToward's step, all but the spatial index's, its
+// caller's to keep when it reports a step taken: of the world it only reads,
+// and it writes npc alone (the wander's workers: roam.go). Must be called with
+// the lock held.
+func (w *World) stepAloneLocked(npc *NPC, x, z, speed, dt float32) (arrived, moved bool) {
 	dx, dz := x-npc.X, z-npc.Z
 	dist := float32(math.Sqrt(float64(dx*dx + dz*dz)))
 	oldX, oldZ := npc.X, npc.Z
 	if speed <= 0 || dt <= 0 {
 		npc.stopMoving()
-		return dist == 0
+		return dist == 0, false
 	}
 	oldY, oldSwim := npc.Y, npc.swimming
-	if step := speed * dt; dist <= step {
+	step := speed * dt
+	if dist <= step {
 		npc.X, npc.Z = x, z
 		if w.intoGroundLocked(npc, w.groundNPCLocked(npc)) || w.movedUnderLocked(npc) {
 			// into the ground, or under a floor (groundnpc.go): not taken
 			npc.X, npc.Y, npc.Z, npc.swimming, npc.under = oldX, oldY, oldZ, oldSwim, npc.wasUnder
 			npc.stopMoving()
-			return false
+			return false, false
 		}
 		if dist > 0 {
 			npc.Facing = headingTo(dx, dz)
 		}
 		npc.stopMoving()
-		if w.SpatialIndex != nil {
-			w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
-		}
-		return true
-	} else {
-		ux, uz := dx/dist, dz/dist
-		npc.X += ux * step
-		npc.Z += uz * step
-		if w.intoGroundLocked(npc, w.groundNPCLocked(npc)) || w.movedUnderLocked(npc) {
-			// into the ground, or under a floor (groundnpc.go): not taken
-			npc.X, npc.Y, npc.Z, npc.swimming, npc.under = oldX, oldY, oldZ, oldSwim, npc.wasUnder
-			npc.stopMoving()
-			return false
-		}
-		npc.setMoving(ux, uz, dx, dz, speed)
+		return true, true
 	}
-	if w.SpatialIndex != nil {
-		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
+	ux, uz := dx/dist, dz/dist
+	npc.X += ux * step
+	npc.Z += uz * step
+	if w.intoGroundLocked(npc, w.groundNPCLocked(npc)) || w.movedUnderLocked(npc) {
+		// into the ground, or under a floor (groundnpc.go): not taken
+		npc.X, npc.Y, npc.Z, npc.swimming, npc.under = oldX, oldY, oldZ, oldSwim, npc.wasUnder
+		npc.stopMoving()
+		return false, false
 	}
-	return false
+	npc.setMoving(ux, uz, dx, dz, speed)
+	return false, true
 }
 
-// stepNPCOnLegLocked is a wandering creature's step along the leg it walks
-// (roam.go): stepNPCToward's, its height read off the leg's floor as the
+// legStepLocked is a wandering creature's step along the leg it walks
+// (roam.go): stepAloneLocked's, its height read off the leg's floor as the
 // leg's check found it (roamState.legY) rather than asked of the ground at
 // each step, which was most of a step's cost with players about
 // (claude-notes/server-tick-profile-20261103.md); the ground is still asked
 // at the leg's end, and wherever the leg cannot say. Must be called with the
 // lock held.
-func (w *World) stepNPCOnLegLocked(npc *NPC, speed, dt float32) (arrived bool) {
-	oldX, oldZ := npc.X, npc.Z
-	if !npc.strideOnLeg(speed, dt) {
-		return w.stepNPCToward(npc, npc.roam.toX, npc.roam.toZ, speed, dt)
+func (w *World) legStepLocked(npc *NPC, speed, dt float32) (arrived, moved bool) {
+	if npc.strideOnLeg(speed, dt) {
+		return false, true
 	}
-	if w.SpatialIndex != nil {
-		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
-	}
-	return false
+	return w.stepAloneLocked(npc, npc.roam.toX, npc.roam.toZ, speed, dt)
 }
 
-// strideOnLeg is stepNPCOnLegLocked's step short of the leg's end with its
-// height read off the leg, all but the spatial index's: it reads and writes
-// npc alone. False for any other step, npc left as it was.
+// strideOnLeg is legStepLocked's step short of the leg's end with its height
+// read off the leg: it reads and writes npc alone. False for any other step,
+// npc left as it was.
 func (npc *NPC) strideOnLeg(speed, dt float32) bool {
 	leg := &npc.roam
 	dx, dz := leg.toX-npc.X, leg.toZ-npc.Z

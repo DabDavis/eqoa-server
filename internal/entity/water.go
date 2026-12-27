@@ -271,17 +271,14 @@ func (w *World) swimmerAshoreLocked(npc *NPC) bool {
 		w.spawnInWaterLocked(npc) && !w.npcInWaterLocked(npc)
 }
 
-// backInTheWaterLocked sets a swimmer ashore back on its spawn, standing (swimmerAshoreLocked). Must be called
-// with the lock held.
+// backInTheWaterLocked sets a swimmer ashore back on its spawn, standing (swimmerAshoreLocked); its place in the
+// spatial index is its caller's (roam.go: it is a worker's). Must be called with the lock held.
 func (w *World) backInTheWaterLocked(npc *NPC) {
 	oldX, oldZ := npc.X, npc.Z
 	npc.stopMoving()
 	npc.X, npc.Y, npc.Z, npc.Facing = npc.SpawnX, npc.SpawnY, npc.SpawnZ, npc.SpawnFacing
 	npc.roam.walking = false
 	w.swimLocked(npc)
-	if w.SpatialIndex != nil {
-		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
-	}
 	log.Printf("Water: %s (id %d) was out of its water at (%.1f, %.1f): back on its spawn", npc.Name, npc.ServerID, oldX, oldZ)
 }
 

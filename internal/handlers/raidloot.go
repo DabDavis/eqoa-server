@@ -27,7 +27,8 @@ import (
 // rule is this: entity.KillCredit.Raid) is rolled at its death rather than at its first
 // opening, for the highest level among its seats (loot.go's lootLevelReach), and each item
 // the rules cover (raidCovers: never a stackable or vendor trash; a no trade item, an item
-// with stats, or anything else a raid boss drops) is taken off it and offered to its seats
+// with stats, or anything else a raid boss drops; and raidHolds: never junk gear) is taken
+// off it and offered to its seats
 // (the raid's members within KillShareRange of the corpse and those kicked from it during
 // the fight, entity's RaidKill): Need (a seat the equip rules let wear or use it:
 // cannotWear, scrollRefusal), Greed (any seat), or Pass, for raidRollFor. A choice of Need
@@ -284,13 +285,19 @@ func (h *NPCWindowHandler) holdCorpseFor(id entity.EntityID, died, end time.Time
 // itemHasStats is whether an item gives anything when worn or held: a stat, hit points,
 // power, AC, a resist, regeneration, a weapon's damage or proc.
 func itemHasStats(p *database.ItemPatternRecord) bool {
+	return itemHasBonus(p) || p.WeaponDamage > 0 || (p.AC != nil && *p.AC != 0)
+}
+
+// itemHasBonus is whether an item gives more than plain gear does: anything itemHasStats
+// counts but a weapon's damage and a piece's AC.
+func itemHasBonus(p *database.ItemPatternRecord) bool {
 	for _, v := range []*int{p.Str, p.Sta, p.Agi, p.Wis, p.Dex, p.Cha, p.Intelligence, p.HPMAX, p.POWMAX, p.PoT, p.HoT,
-		p.AC, p.PR, p.DR, p.FR, p.CR, p.LR, p.AR, p.WeaponProc} {
+		p.PR, p.DR, p.FR, p.CR, p.LR, p.AR, p.WeaponProc} {
 		if v != nil && *v != 0 {
 			return true
 		}
 	}
-	return p.WeaponDamage > 0
+	return false
 }
 
 // vendorTrash is an item worth its price alone: no stats, nothing to wear, no scroll,
@@ -325,6 +332,25 @@ func mayNeed(s entity.RaidSeat, p *database.ItemPatternRecord) bool {
 		return scrollRefusal(p.ClassUse, p.RaceUse, p.LevelReq, s.Class, s.Race, s.Level) == ""
 	}
 	return cannotWear(&entity.Player{CharServerID: s.ServerID, Class: s.Class, Race: s.Race, Level: s.Level}, p) == ""
+}
+
+// raidHolds is whether the rules hold an item of a kill: raidCovers, but for junk gear, the
+// plain steel and cloth that creatures drop to be sold (jibrish, 2026-12-28: "need before
+// greed is popping up for junk items"). Its damage or AC alone made it an item with stats.
+// Junk is what the loot's junk categories give (database.JunkLoot), and never a piece with
+// a bonus, No Trade or Lore: plenty of named gear has only its damage or AC and is rolled.
+func (h *NPCWindowHandler) raidHolds(p *database.ItemPatternRecord, boss bool) bool {
+	if !raidCovers(p, boss) {
+		return false
+	}
+	if h.inv == nil || itemHasBonus(p) || p.Trade != 0 || p.Lore != 0 {
+		return true
+	}
+	junk, err := h.inv.JunkLoot(p.PatternID)
+	if err != nil {
+		log.Printf("Raid loot: is %q junk: %v", p.ItemName, err)
+	}
+	return !junk
 }
 
 // heardRaidKill takes a kill from the World (its lock held: never wait here): a raid's is
@@ -433,7 +459,7 @@ func (h *NPCWindowHandler) startRaidLootLocked(ls *lootState, npc *entity.NPC, k
 	boss := h.raidBoss(npc.Name, r.TemplateHPPct)
 	var covered []linkedItem
 	for i := range c.items {
-		if raidCovers(&c.items[i].Pattern, boss) {
+		if h.raidHolds(&c.items[i].Pattern, boss) {
 			covered = append(covered, lootItem(c.items[i], 0))
 		}
 	}
@@ -462,7 +488,7 @@ func (h *NPCWindowHandler) startRaidLootLocked(ls *lootState, npc *entity.NPC, k
 	keep := c.items[:0:0]
 	var rolls []*lootRoll
 	for _, it := range c.items {
-		if !raidCovers(&it.Pattern, boss) {
+		if !h.raidHolds(&it.Pattern, boss) {
 			keep = append(keep, it)
 			continue
 		}

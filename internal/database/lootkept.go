@@ -24,6 +24,7 @@ type lootReads struct {
 	tables    kept[string, []lootRow]
 	npcItems  kept[int, []CharInventoryEntry]
 	holders   kept[struct{}, map[int]bool] // the npcs with npcitem rows
+	junk      kept[struct{}, map[int]bool] // the items of the junk categories
 }
 
 var (
@@ -31,6 +32,7 @@ var (
 	lootPresetTables   = []*tableVersion{lootPresetRows}
 	lootRateTables     = []*tableVersion{lootRateRows}
 	lootPoolTables     = []*tableVersion{lootPoolRows, itemPatternRows}
+	junkLootTables     = []*tableVersion{lootPoolRows}
 	npcLootTables      = []*tableVersion{npcLootRows}
 	lootTableTables    = []*tableVersion{lootTableRows, itemPatternRows}
 	npcItemTables      = []*tableVersion{npcItemRows, itemPatternRows}
@@ -201,6 +203,29 @@ func (s *InventoryStore) categoryPools(out []CategoryRoll, key, region string, l
 		}
 	}
 	return nil
+}
+
+// JunkLoot is whether an item is one the junk categories give ("junk weapon", "junk 1-9",
+// "named junk gear": the word junk in a lootpool category's name), wherever it dropped.
+func (s *InventoryStore) JunkLoot(patternID int) (bool, error) {
+	junk, err := s.db.loot.junk.get(s.db, junkLootTables, struct{}{}, func() (map[int]bool, error) {
+		rows, err := s.db.Query(`SELECT DISTINCT patternid FROM lootpool
+			WHERE weight > 0 AND ' ' || lower(category) || ' ' LIKE '% junk %'`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[int]bool{}
+		for rows.Next() {
+			var id int
+			if err := rows.Scan(&id); err != nil {
+				return nil, err
+			}
+			out[id] = true
+		}
+		return out, rows.Err()
+	})
+	return junk[patternID], err
 }
 
 // lootBound is every creature's tables (npcloot), by its name, each in order,

@@ -130,3 +130,65 @@ func TestAutomationLimits(t *testing.T) {
 		}
 	}
 }
+
+// The Smart Button casts for an account a GM lets, by name or with the attacks,
+// and for everyone with world.smart_button; the flag goes with what is told, a
+// spell learned too, and a change reaches a player already in.
+func TestSmartButton(t *testing.T) {
+	db, err := database.NewSQLite(filepath.Join(t.TempDir(), "smart.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	w, mgr := entity.NewWorld(), session.NewManager()
+	w.SessionManager = mgr
+	put := func(n uint32, account int) *session.Session {
+		s := mgr.CreateSession(&net.UDPAddr{IP: net.IPv4(192, 0, 2, byte(n)), Port: 7000}, n, n, uint16(n), 2, true)
+		s.SetAccountID(account)
+		p := &entity.Player{ServerID: entity.EntityID(1000 + n), CharServerID: n, AccountID: account, Name: "P", Level: 30, HP: 10}
+		w.Players[p.ServerID] = p
+		s.SetECSEntity(p)
+		s.SetCharacterInWorld(true)
+		s.SetBugReports(true)
+		return s
+	}
+	named, attacks, heals, other := put(1, 21), put(2, 22), put(3, 23), put(4, 24)
+	a := SetAutomationLimits(db, w)
+	t.Cleanup(func() { SetAutomationLimits(nil, nil); SetSmartButton(false) })
+	casts := func(s *session.Session) bool {
+		q := queued(s, protocol.OpcodeAutomation)
+		return len(q) > 0 && q[len(q)-1][3]&protocol.AutomationPressed != 0
+	}
+	check := func(when string, want ...bool) {
+		t.Helper()
+		for i, s := range []*session.Session{named, attacks, heals, other} {
+			if got := casts(s); got != want[i] {
+				t.Errorf("%s: account %d casts %v, not %v", when, 21+i, got, want[i])
+			}
+		}
+	}
+	a.pass(nil)
+	check("nobody let", false, false, false, false)
+	for account, f := range map[int]string{21: SmartButtonFeature, 22: "attacks", 23: "heals"} {
+		if err := db.SetAutomationExempt(account, []string{f}, true, "", "a GM", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.pass(nil)
+	check("let", true, true, false, false)
+	q := queued(named, protocol.OpcodeAutomation)
+	if off := binary.LittleEndian.Uint32(q[len(q)-1][4:]); off != automationAll {
+		t.Errorf("the Smart Button alone frees %#x of auto-cast", automationAll&^off)
+	}
+	automationLearned(named, &database.CharSpellEntry{Pattern: database.SpellPatternRecord{SpellID: 651}})
+	check("a spell learned", true, true, false, false)
+	SetSmartButton(true)
+	a.pass(nil)
+	check("everyone", true, true, true, true)
+	SetSmartButton(false)
+	if err := db.SetAutomationExempt(21, []string{SmartButtonFeature}, false, "", "a GM", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	a.pass(nil)
+	check("taken back", false, true, false, false)
+}

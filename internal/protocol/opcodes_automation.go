@@ -9,13 +9,16 @@ package protocol
 // AutomationPart spells at a time, and a spell learned later goes alone without it); 2,
 // OpcodeVanillaUI's auto-cast bit is this message's own, there for a client from before
 // it, and one that reads this leaves what else that bit turned off as it was. A spell the
-// list does not name may not be cast by the client itself.
+// list does not name may not be cast by the client itself. 4, this account's Smart Button
+// (vanilla's One-Handed Mode: one press, one cast) casts here; without it the button only
+// shows the next ability, as for a client told by a server from before the flag.
 const OpcodeAutomation GameOpcode = 0x7EA4
 
 // The flags of OpcodeAutomation.
 const (
-	AutomationFirst  byte = 1
-	AutomationSplits byte = 2
+	AutomationFirst   byte = 1
+	AutomationSplits  byte = 2
+	AutomationPressed byte = 4
 )
 
 // AutomationPart is the most spells one OpcodeAutomation names.

@@ -1115,6 +1115,13 @@ type WorldConfig struct {
 	// VanillaUI: every other addition stays. Unset or false: as before.
 	AutomationLimits bool `yaml:"automation_limits"`
 
+	// SmartButton lets every account's Smart Button cast (vanilla's One-Handed
+	// Mode: one press, one cast; handlers/automation.go) where AutomationLimits
+	// is set. Unset, only the accounts a GM lets (set_automation_exempt,
+	// smart_button, or attacks); for the others it shows the next ability. Not
+	// read where AutomationLimits is unset: there it casts for everyone.
+	SmartButton bool `yaml:"smart_button"`
+
 	// AFKMinutes is how long a player goes with no walk and no new chat line
 	// before what it earns is counted as unattended (entity/attend.go; the GM
 	// panel's afk_xp): unset 10, 0 never. AFKLootBlock keeps corpses closed to

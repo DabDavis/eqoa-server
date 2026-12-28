@@ -143,6 +143,11 @@ world:
   # (vanilla_ui is another switch). A GM exempts an account in the panel
   # (set_automation_exempt). Off unless set.
   # automation_limits: true
+  # The Smart Button of vanilla's One-Handed Mode (one press, one cast) where
+  # automation_limits is set: true lets it cast for everyone. Unset, only for the
+  # accounts a GM lets (set_automation_exempt, smart_button or attacks); for the
+  # others it shows the next ability and casts nothing.
+  # smart_button: true
   # Who is at the keyboard (entity/attend.go; jibrish 2026-12-22). A player with
   # no walk of 10 units and no new chat line for afk_minutes (10 unless set, 0
   # never, at most 240) is unattended: what it and its pets earn is listed by the

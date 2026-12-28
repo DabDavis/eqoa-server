@@ -37,6 +37,12 @@ import (
 // multiple characters"). A change reaches a player in the world within
 // automationEvery.
 //
+// The Smart Button of vanilla's One-Handed Mode (one press, one cast of the next
+// ability that is ready) is no auto-cast: it is the account's a GM lets have it
+// (SmartButtonFeature), those let auto-cast attacks among them, or everyone's with
+// world.smart_button. Without either the button shows the next ability and casts
+// nothing.
+//
 // A vanilla from before protocol.OpcodeAutomation knows only OpcodeVanillaUI's
 // auto-cast bit, so it is sent that too: all its auto-cast is off, with what else
 // that bit takes (auto target, auto loot and four small things), until it
@@ -45,6 +51,16 @@ import (
 // Unset (the default, Heirloom's), nothing here is sent.
 
 const automationEvery = 5 * time.Second
+
+// SmartButtonFeature is the exemption (table autoexempt) that lets an account's
+// Smart Button cast.
+const SmartButtonFeature = "smart_button"
+
+// smartButtonForAll is world.smart_button.
+var smartButtonForAll atomic.Bool
+
+// SetSmartButton is world.smart_button: every account's Smart Button casts.
+func SetSmartButton(on bool) { smartButtonForAll.Store(on) }
 
 // What is off, a bit each (vanilla's `settings::automation`, the same bits).
 const (
@@ -65,15 +81,15 @@ var automationFeatures = map[string]uint32{
 	"macro_toggle": AutomationMacroToggle, "macro_repeat": AutomationMacroRepeat,
 }
 
-// AutomationFeatures are the names a GM may exempt, in order: the client's, and
-// afk_loot, the server's own rule (afkxp.go).
+// AutomationFeatures are the names a GM may exempt, in order: the client's, the
+// Smart Button, and afk_loot, the server's own rule (afkxp.go).
 func AutomationFeatures() []string {
 	out := make([]string, 0, len(automationFeatures))
 	for f := range automationFeatures {
 		out = append(out, f)
 	}
 	slices.SortFunc(out, func(a, b string) int { return int(automationFeatures[a]) - int(automationFeatures[b]) })
-	return append(out, AFKLootFeature)
+	return append(out, SmartButtonFeature, AFKLootFeature)
 }
 
 // automationLimits is world.automation_limits' keeper, nil where it is unset.
@@ -84,8 +100,9 @@ func AutomationLimits() bool { return automationLimits.Load() != nil }
 
 // automationTold is what a session's client was last told.
 type automationTold struct {
-	off  uint32
-	char uint32
+	off     uint32
+	char    uint32
+	pressed bool
 }
 
 // Automation keeps the limits.
@@ -131,13 +148,16 @@ func sendAutomation(sess *session.Session) {
 // pass tells each client in the world whose limits changed since it was told,
 // and again whatever they are.
 func (a *Automation) pass(again *session.Session) {
-	exempt := map[int]uint32{}
+	exempt, smart := map[int]uint32{}, map[int]bool{}
 	rows, err := a.db.AutomationExempt()
 	if err != nil {
 		log.Printf("Automation: the exemptions: %v", err) // everyone's limits whole
 	}
 	for _, r := range rows {
 		exempt[r.AccountID] |= automationFeatures[r.Feature]
+		if r.Feature == SmartButtonFeature || automationFeatures[r.Feature] == AutomationAttacks {
+			smart[r.AccountID] = true
+		}
 	}
 	in := map[*session.Session]uint32{}
 	if a.gw != nil && a.gw.SessionManager != nil {
@@ -165,7 +185,7 @@ func (a *Automation) pass(again *session.Session) {
 		if !s.BugReports() {
 			continue // a PS2, or not answered yet
 		}
-		want := automationTold{off: automationAll &^ exempt[s.AccountID()], char: char}
+		want := automationTold{off: automationAll &^ exempt[s.AccountID()], char: char, pressed: smartButtonForAll.Load() || smart[s.AccountID()]}
 		if was, ok := a.told[s]; ok && was == want {
 			continue
 		}
@@ -175,7 +195,7 @@ func (a *Automation) pass(again *session.Session) {
 			continue // told at the next pass
 		}
 		a.told[s] = want
-		a.send(s, want.off, true, book)
+		a.send(s, want, true, book)
 		if want.off != automationAll {
 			log.Printf("Automation: account %d's character %d is exempt from %#x", s.AccountID(), char, automationAll&^want.off)
 		}
@@ -191,12 +211,12 @@ func automationLearned(sess *session.Session, e *database.CharSpellEntry) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if was, ok := a.told[sess]; ok {
-		a.send(sess, was.off, false, []database.CharSpellEntry{*e})
+		a.send(sess, was, false, []database.CharSpellEntry{*e})
 	}
 }
 
 // send is the message, a part at a time. Must be called with a.mu held.
-func (a *Automation) send(s *session.Session, off uint32, first bool, book []database.CharSpellEntry) {
+func (a *Automation) send(s *session.Session, told automationTold, first bool, book []database.CharSpellEntry) {
 	var flags byte
 	if first {
 		flags |= protocol.AutomationFirst
@@ -204,9 +224,12 @@ func (a *Automation) send(s *session.Session, off uint32, first bool, book []dat
 	if !s.OG() && !VanillaUI() {
 		flags |= protocol.AutomationSplits
 	}
+	if told.pressed {
+		flags |= protocol.AutomationPressed
+	}
 	for {
 		n := min(len(book), protocol.AutomationPart)
-		queueReliable(s, protocol.OpcodeAutomation, buildAutomation(flags, off, book[:n], a.kindOf))
+		queueReliable(s, protocol.OpcodeAutomation, buildAutomation(flags, told.off, book[:n], a.kindOf))
 		book, flags = book[n:], flags&^protocol.AutomationFirst
 		if len(book) == 0 {
 			return

@@ -499,7 +499,8 @@ goes on the work board above; a personal board is for talking about it.
   everywhere; start with `watch`, read `boxing_rules` for what it saw, then `warn`, `home` or `remove`.
 - **Automation limits** (a server with `world.automation_limits`: no auto-cast but own and pet buffs and recipes, no
   macro toggle or repeat): `automation_exemptions` lists who keeps what;
-  `set_automation_exempt` allows a player features by hand, or takes them back. Give only what is asked for, and write
+  `set_automation_exempt` allows a player features by hand, or takes them back. `smart_button` is the mildest: the
+  client's One-Handed Mode casts the next ready ability at each press, nothing by itself. Give only what is asked for, and write
   no medical details in the note.
 - **Pets left to earn alone**: `afk_xp` lists who earned with nobody seen at the keyboard, how much of it pets made, and
   who is away now. It is a sign, not proof: watch or message the player before acting. `update_settings`'

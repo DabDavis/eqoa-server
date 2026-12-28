@@ -291,7 +291,7 @@ func (w *World) critLandSystem(now time.Time) {
 			w.buggupAreaHitLocked(npc, c.target, now, damage)
 			continue
 		}
-		w.templateStrikeLandLocked(npc, c.target, now, damage, specialName(c.tmpl), nil)
+		w.specialLandLocked(npc, c.target, now, damage, specialName(c.tmpl))
 	}
 }
 

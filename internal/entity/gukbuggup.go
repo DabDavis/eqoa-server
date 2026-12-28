@@ -475,7 +475,7 @@ func (w *World) buggupAreaHitLocked(b *NPC, target EntityID, now time.Time, spec
 			}
 		}
 		if special > 0 {
-			w.templateStrikeLandLocked(b, id, now, special*multiplier, specialName(b.tmpl), nil)
+			w.templateStrikeLandLocked(b, id, now, special*multiplier, specialName(b.tmpl))
 		} else if p != nil {
 			w.npcMeleeOnPlayerLocked(b, p, 100*multiplier, true, now)
 			if id == target {

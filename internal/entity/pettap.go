@@ -163,6 +163,7 @@ func (w *World) petTapLocked(ps *petState, t *NPC, now time.Time) bool {
 	if tap.Hit.AmountMax > tap.Hit.Amount {
 		n += petTapIntn(tap.Hit.AmountMax - tap.Hit.Amount + 1)
 	}
+	breakNPCInvis(pet, "a life tap") // invis.go
 	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, tap.FX)
 	log.Printf("Pet: %s's %q casts %s on %s for %d", ps.owner.Name, pet.Name, tap.Name, t.Name, n)
 	killed, took := w.petHitTookLocked(ps, t, n, now, true, numberSpell)

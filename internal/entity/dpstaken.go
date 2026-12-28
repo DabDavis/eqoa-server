@@ -32,8 +32,12 @@ func (w *World) dpsTakenFigureLocked(p *Player, n int) {
 
 // dpsTakeHPLocked is t's hit points after n of damage, counting what it lost
 // as damage taken when t is a merc (on its line and its owner's merc share).
-// Must be called with the lock held.
+// Every hit on a pet comes through here, and shows an invisible one as a hit on
+// a player does (invis.go). Must be called with the lock held.
 func (w *World) dpsTakeHPLocked(t *NPC, n int) int {
+	if t.Owner != 0 && !t.isMerc() {
+		breakNPCInvis(t, "a hit")
+	}
 	hp := max(t.HP-n, 0)
 	if lost := t.HP - hp; lost > 0 && t.isMerc() && t.merc.owner != nil {
 		w.dpsAddByLocked(t.merc.owner, dpsTaken, lost, numberByMerc, t.ServerID, dpsMeterNow())

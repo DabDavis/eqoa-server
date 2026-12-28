@@ -564,6 +564,7 @@ func (w *World) petCastLocked(ps *petState, i int, t *NPC, now time.Time) bool {
 		if t == nil || t.Dead || w.petSparesTankLocked(ps, t) { // a grouped tank keeps it (pettaunttank.go)
 			return false
 		}
+		breakNPCInvis(pet, "a taunt")
 		w.petTemplateTauntLocked(ps, a, t, now)
 		return true
 	}
@@ -607,6 +608,7 @@ func (w *World) petCastLocked(ps *petState, i int, t *NPC, now time.Time) bool {
 	default:
 		c.target = pet.ServerID
 	}
+	breakNPCInvis(pet, "a spell cast") // as its owner's (invis.go)
 	w.petCasts = append(w.petCasts, c)
 	pet.Power -= cost
 	f := pet.fight()
@@ -665,6 +667,7 @@ func (w *World) petTemplateSpecialLocked(ps *petState, t *NPC, now time.Time) bo
 	if fx == 0 {
 		fx = templateSpecialFX
 	}
+	breakNPCInvis(pet, "a special") // invis.go
 	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, fx)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s's %q (%s) lands its %s on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, specialName(tm), t.Name, n)
@@ -697,6 +700,7 @@ func (w *World) petTemplateKickLocked(ps *petState, t *NPC, now time.Time) bool 
 		return false
 	}
 	f.kickLeft = templateJitter(tm.KickEvery, 0)
+	breakNPCInvis(pet, "a kick") // invis.go
 	w.broadcastNPCSwingLocked(pet, t.ServerID, 0, templateSpecialFX)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s's %q (%s) lands its Kick on %s for %d before the balance", ps.owner.Name, pet.Name, tm.Name, t.Name, tm.KickDamage)

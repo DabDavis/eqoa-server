@@ -15,7 +15,7 @@ package entity
 // sparring dummy's swing, a duel's hit: the workbook's own rule ends at a
 // creature's swing only the parts it marks, which left the EQOA-Data lines'
 // invisibilities on, Sneak's, Stalk's and Improved Invisibility's); a pet's,
-// every round it swings. Nothing else of its bearer's ends it (the user,
+// every round it swings, its own casts and every hit on it. Nothing else of its bearer's ends it (the user,
 // 2026-11-02: "invisibility was dropping when emoting, pressing square, but
 // only should drop if casting a spell, or attacking a mob", then "potions
 // should still break it, hits too"): from F3 20261026-014527 (a GM:
@@ -43,11 +43,13 @@ func (w *World) breakInvisLocked(p *Player, why string) {
 	}
 }
 
-// breakNPCInvis is breakInvisLocked for a creature (a pet that fights).
-func breakNPCInvis(npc *NPC) {
+// breakNPCInvis is breakInvisLocked for a creature: a pet that swings, casts or
+// is hit (2026-12-28: until then its swing alone, so a pet that nuked, or one a
+// creature beat on, stayed unseen by every other), or a charmed one let go.
+func breakNPCInvis(npc *NPC, why string) {
 	left := npc.Effects[:0]
 	for _, e := range npc.Effects {
-		if !e.Invis || endOnNPC(npc, e, partInvisible, "a swing") {
+		if !e.Invis || endOnNPC(npc, e, partInvisible, why) {
 			left = append(left, e)
 		}
 	}

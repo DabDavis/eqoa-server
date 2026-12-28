@@ -363,7 +363,7 @@ func (w *World) mercThrowTurnLocked(ms *mercState, t *NPC, now time.Time) bool {
 	if land := now.Add(mercThrowLand); ms.busy.Before(land) {
 		ms.busy = land // it stands for its throw (a cast's own time kept)
 	}
-	breakNPCInvis(m)
+	breakNPCInvis(m, "a swing")
 	w.broadcastNPCSwingLocked(m, t.ServerID, uint32(s.Delay/time.Millisecond), HashResourceID(SwingEffectName(s.Kind)))
 	log.Printf("Merc: %s's %q throws %q at %s (%d power left)", ms.owner.Name, m.Name, what.pe.ItemName, t.Name, m.Power)
 	return true

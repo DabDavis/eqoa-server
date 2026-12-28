@@ -294,7 +294,7 @@ view gets `reported`: who that is, where, what holds) and `/petition help <what>
 |--------|----------|---------|
 | `aiSystem` | every tick | NPC melee in rounds (`rounds.go`): a swing (0x00B1) then hits at fixed times, the swing CLIENT's GetSwing for the NPC's class (`npcclass`) |
 | `templateSystem` | every tick | NPC class templates (`classtemplate.go`, `classtemplates`): casts land after their cast time |
-| `aggroSystem` | every 5 ticks | creatures attack on sight, by line of sight off the game's collision (`sight.go`, `ground.Sees`); area spells and ranged shots need the same line |
+| `aggroSystem` | every 5 ticks | creatures attack on sight, a player's pet as its owner (`petaggro.go`: the owner's standing and level, the pet's own place and invisibility), by line of sight off the game's collision (`sight.go`, `ground.Sees`); area spells and ranged shots need the same line |
 | `socialAssistLocked` | every hit | social NPCs of a faction join within a radius (`socialaggro.go`, `npcsocial`); a row with no faction helps the one its kill lowers most where it spawned (`factionhitareas`), so one name serves two camps |
 | `guardWatchSystem` | every 5 ticks | town guards take on a creature fighting a player near them (`guards.go`) |
 | `npcRegenSystem` | every 6 s | creatures heal out of a fight (`npcregen.go`, by level's `regen_pct`); pets regenerate as players |

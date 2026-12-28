@@ -1381,7 +1381,7 @@ func (w *World) petFightLocked(ps *petState, t *NPC, dt float32, now time.Time) 
 			next = now
 		}
 		pet.RoundStart, pet.RoundHits, pet.roundTurned = next, 0, false
-		breakNPCInvis(pet) // a pet that fights is seen (invis.go)
+		breakNPCInvis(pet, "a swing") // a pet that fights is seen (invis.go)
 		// a recorded kind's spell of the round goes first, as the reference server's
 		// did, in the swing's moment (petrotation.go)
 		if ps.kind != petKindOurs && w.petRoundSpellLocked(ps, t, ps.rounds+1, now) {

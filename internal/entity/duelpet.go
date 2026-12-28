@@ -137,6 +137,7 @@ func (w *World) duelPetTurnLocked(ps *petState, m duelMark, now time.Time) bool 
 			continue
 		}
 		ct := a.castTime(spell)
+		breakNPCInvis(ps.npc, "a spell cast") // invis.go
 		w.petCasts = append(w.petCasts, &petCast{ps: ps, tmpl: ps.tmpl, a: a, spell: spell, target: m.id(),
 			lands: now.Add(ct + castLand), duel: true})
 		pet.Power -= cost

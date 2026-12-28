@@ -553,6 +553,7 @@ func (w *World) releaseCharmLocked(ps *petState, sess *session.Session, text str
 		return
 	}
 	home := w.unCharmLocked(npc)
+	breakNPCInvis(npc, "its charm ended") // or it attacks players who cannot see it (invis.go)
 	// it keeps what was cast on it until each runs out (the user,
 	// 2026-11-01: "is charm breaks/release the mob retains all buffs until
 	// they expire"): its maximum's raise (pet.go) and its heals over time,

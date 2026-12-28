@@ -233,7 +233,7 @@ func TestAPetsSwingEndsItsInvisibilityAlone(t *testing.T) {
 	pet := &NPC{ServerID: 7001, Name: "Test Pet"}
 	pet.Effects = []*ActiveEffect{{SpellID: 9920, Name: "Test Pet Veil", Invis: true, Mods: StatMods{AC: 50},
 		parts: []*effectPart{{Invis: true, Invisibility: true}, {Mods: StatMods{AC: 50}}}}}
-	breakNPCInvis(pet)
+	breakNPCInvis(pet, "a swing")
 	if len(pet.Effects) != 1 || pet.invisible() || pet.Effects[0].Mods.AC != 50 {
 		t.Errorf("after its swing: %d effects, invisible %v; want the AC staying", len(pet.Effects), pet.invisible())
 	}

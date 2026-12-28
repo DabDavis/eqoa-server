@@ -196,6 +196,8 @@ type NPC struct {
 	// chase is a fight's movement: its chase, its leash and the way home
 	// (chase.go).
 	chase chaseState
+	// lowRun is its run from its enemy near death (lowhealthrun.go)
+	lowRun lowRun
 
 	// way is a pet's or a mercenary's way round what stands between it and
 	// whom it goes to (petwalk.go).

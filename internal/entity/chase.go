@@ -281,19 +281,24 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	return inReach, giveUp || w.heldTooLongLocked(npc, inReach, !held.IsZero(), last, now)
 }
 
+// openChase begins the NPC's chase where it stands, unless it is on one.
+func (n *NPC) openChase() {
+	if !n.chase.on {
+		fx, fy, fz := n.X, n.Y, n.Z
+		if n.chase.returning {
+			// on its way home from a fight: that home kept, not a place in the
+			// water it was crossing (landwater.go)
+			fx, fy, fz = n.chase.fromX, n.chase.fromY, n.chase.fromZ
+		}
+		n.chase = chaseState{on: true, fromX: fx, fromY: fy, fromZ: fz}
+	}
+	n.chase.returning = false
+}
+
 // chaseAcrossLocked is chaseLocked across the ground; dives is whether the creature's depth follows its
 // enemy's (diveLocked). Must be called with the lock held.
 func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool, now time.Time) (inReach, giveUp bool) {
-	if !npc.chase.on {
-		fx, fy, fz := npc.X, npc.Y, npc.Z
-		if npc.chase.returning {
-			// on its way home from a fight: that home kept, not a place in the
-			// water it was crossing (landwater.go)
-			fx, fy, fz = npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ
-		}
-		npc.chase = chaseState{on: true, fromX: fx, fromY: fy, fromZ: fz}
-	}
-	npc.chase.returning = false
+	npc.openChase()
 	npc.chase.edgeHeld = false // set again while its edge holds it (waterEdgeLocked)
 	if w.liftOutLocked(npc) {
 		log.Printf("Chase: %s was in the ground at (%.1f, %.1f, %.1f): set on the floor over it", npc.Name, npc.X, npc.Y, npc.Z)

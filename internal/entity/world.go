@@ -385,6 +385,8 @@ type World struct {
 	wereHunters []*NPC
 	// genericCrits: the creatures of no template crit and rampage by the roamer's (genericcrit.go)
 	genericCrits bool
+	// lowHealthRun: humanoids near death turn and run (lowhealthrun.go)
+	lowHealthRun bool
 	// critStrikes are the creatures' specials under way, their hits to land (critswing.go), critSeq
 	// the last one's id; swingNPCs the creatures with swings waiting to be shown (swingqueue.go)
 	critStrikes []critStrike

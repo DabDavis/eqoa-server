@@ -346,8 +346,8 @@ func (w *World) corpseSystem(now time.Time) []EntityID {
 			log.Printf("CorpseSystem: removed spawned NPC '%s' (entity ID=%d)", npc.Name, npc.ServerID)
 			continue
 		}
-		if now.Sub(npc.respawnFrom(w.corpseDecay)) < npc.respawnDue() || npc.GMHeld {
-			continue // a GM's Kill Spawner holds it (gmchannel.go)
+		if now.Sub(npc.respawnFrom(w.corpseDecay)) < npc.respawnDue() || npc.GMHeld || now.Before(npc.returnHeld) {
+			continue // a GM's Kill Spawner holds it (gmchannel.go), or a trigger's hide (HoldDeadNPCsIn)
 		}
 		if w.companionAwaitsOwnerLocked(npc) {
 			continue // a creature's own pet comes back with its owner, not before it (companion.go)
@@ -404,6 +404,7 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 	}
 	npc.DeathTime = time.Time{}
 	npc.CorpseGone = time.Time{}
+	npc.returnHeld = time.Time{}
 	npc.corpseHeld = time.Time{}
 	npc.soloDecay, npc.corpseChecks = 0, 0 // a new life (corpsesolo.go)
 	// a new life's clock out of a fight (npcregen.go)

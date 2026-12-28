@@ -506,6 +506,27 @@ func (w *World) HideNPCsIn(name string, world uint8, inst uint32, x, z, reach fl
 	return len(npcs)
 }
 
+// HoldDeadNPCsIn keeps the creatures of that name that lie dead, their spawn places
+// within reach of (x, z), from coming back before until (zero: as ever), their corpses
+// left as they are: the dead's half of a trigger's hide. Its own fighters had just
+// killed four of the six crocodiles it cleared an island of, and those, their corpses
+// emptied, were back in half a minute (Live petition 7812). inst as HideNPCsIn's. It
+// says how many.
+func (w *World) HoldDeadNPCsIn(name string, world uint8, inst uint32, x, z, reach float32, until time.Time) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	held := 0
+	w.eachNamedLocked(name, false, func(n *NPC) { // no copies: a dead one of those never comes back
+		if !n.Dead || n.Temporary || n.SpawnOnly || n.World != world || inst != 0 && n.Instance != inst ||
+			!strings.EqualFold(strings.TrimSpace(n.Name), name) || distXZ(n.SpawnX, n.SpawnZ, x, z) > reach {
+			return
+		}
+		n.returnHeld = until
+		held++
+	})
+	return held
+}
+
 // CopyStands reports a copy (a trigger's, a quest's or a GM's spawn: Temporary, not
 // a spawn-only original) named any of names (any case) alive, or with corpses dead
 // and its corpse still lying: what a quest's kill step (a loot step: its corpse too)

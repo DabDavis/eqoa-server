@@ -1509,7 +1509,13 @@ func (e *TriggerEngine) stepLocked(r *triggerRun, s database.TriggerStep) string
 		if s.Minutes > 0 {
 			until = e.now().Add(time.Duration(s.Minutes * float64(time.Minute)))
 		}
-		return fmt.Sprintf("%d of %s out of view for %s", e.gw.HideNPCsIn(strings.TrimSpace(s.NPC), r.world, r.inst, r.x, r.z, e.reachOf(r, s), until), s.NPC, seconds(s.Minutes*60))
+		name, reach := strings.TrimSpace(s.NPC), e.reachOf(r, s)
+		did := fmt.Sprintf("%d of %s out of view for %s", e.gw.HideNPCsIn(name, r.world, r.inst, r.x, r.z, reach, until), s.NPC, seconds(s.Minutes*60))
+		// and those dead already come back no sooner
+		if n := e.gw.HoldDeadNPCsIn(name, r.world, r.inst, r.x, r.z, reach, until); n > 0 {
+			did += fmt.Sprintf(", %d dead held as long", n)
+		}
+		return did
 	}
 	return ""
 }

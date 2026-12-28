@@ -166,6 +166,9 @@ type NPC struct {
 	// CorpseGone is when its corpse left the world: emptied and closed, or
 	// decayed (corpse.go). Zero while it is alive or its corpse still lies.
 	CorpseGone time.Time
+	// returnHeld keeps a dead one from coming back before then: a trigger's hide
+	// over what its fighters killed (HoldDeadNPCsIn, gmtriggers.go); zero none.
+	returnHeld time.Time
 	// corpseHeld keeps its corpse lying until then at least: a raid's loot rolls and
 	// its winners' time (corpse.go's HoldCorpse); zero none.
 	corpseHeld time.Time

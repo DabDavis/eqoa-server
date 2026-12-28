@@ -155,3 +155,59 @@ func TestCorpseTimesFromTheConfig(t *testing.T) {
 		t.Fatalf("set 30s, 5m: %v, %v, the NPC's %v", d, r, npc.RespawnTime)
 	}
 }
+
+// A trigger's hide holds the dead of that name too: one whose corpse was emptied
+// comes back when the hide is over, not on its own shorter time, once, and as ever
+// after its next death; its corpse, still lying, stays to be looted. The controls: one
+// of another name, one whose spawn place is out of reach, and a hide taken back (Live
+// petition 7812: Croc's island filled again half a minute after the trolls cleared it).
+func TestAHideHoldsTheDeadToo(t *testing.T) {
+	died := time.Now()
+	w, emptied := corpseWorld(t, died)
+	w.SetCorpseLinger(-1)
+	add := func(id EntityID, name string, x float32) *NPC {
+		n := &NPC{ServerID: id, Name: name, X: x, Z: 1000, ModelID: 0x1234, Level: 2, MaxHP: 20,
+			SpawnX: x, SpawnZ: 1000, RespawnTime: 30 * time.Second, Dead: true, DeathTime: died, CorpseGone: died}
+		w.NPCs[id] = n
+		w.SpatialIndex.Insert(id, n.X, n.Z)
+		return n
+	}
+	emptied.RespawnTime, emptied.CorpseGone = 30*time.Second, died
+	lying := add(20001, "beetle", 1010)
+	lying.CorpseGone = time.Time{}
+	other, far := add(20002, "wasp", 1010), add(20003, "beetle", 1100)
+	alive := add(20004, "beetle", 1012)
+	alive.Dead, alive.HP, alive.DeathTime, alive.CorpseGone = false, 20, time.Time{}, time.Time{}
+	until := died.Add(2 * time.Minute)
+	if hid, held := w.HideNPCsIn("beetle", 0, 0, 1000, 1000, 45, until), w.HoldDeadNPCsIn("Beetle", 0, 0, 1000, 1000, 45, until); hid != 1 || held != 2 {
+		t.Fatalf("hid %d and held %d, want the living one and the two dead", hid, held)
+	}
+	if !lying.corpseLies(died.Add(time.Second), w.corpseDecay) {
+		t.Fatal("the corpse went with the hide")
+	}
+	w.corpseSystem(died.Add(31 * time.Second))
+	if !emptied.Dead {
+		t.Fatal("back half a minute after its death: the hide does not hold the dead")
+	}
+	if other.Dead || far.Dead {
+		t.Fatalf("held another's: the wasp dead %v, the far one dead %v", other.Dead, far.Dead)
+	}
+	w.corpseSystem(until)
+	if emptied.Dead || !emptied.returnHeld.IsZero() {
+		t.Fatalf("not back as the hide ends: dead %v, held until %v", emptied.Dead, emptied.returnHeld)
+	}
+	// its next death is its own time again
+	emptied.Dead, emptied.HP, emptied.DeathTime, emptied.CorpseGone = true, 0, until, until
+	w.corpseSystem(until.Add(31 * time.Second))
+	if emptied.Dead {
+		t.Fatal("the hide held its next death too")
+	}
+	// a hide taken back (0 minutes)
+	emptied.Dead, emptied.HP, emptied.DeathTime, emptied.CorpseGone = true, 0, until, until
+	w.HoldDeadNPCsIn("beetle", 0, 0, 1000, 1000, 45, until.Add(time.Hour))
+	w.HoldDeadNPCsIn("beetle", 0, 0, 1000, 1000, 45, time.Time{})
+	w.corpseSystem(until.Add(31 * time.Second))
+	if emptied.Dead {
+		t.Fatal("still held after the hide was taken back")
+	}
+}

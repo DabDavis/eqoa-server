@@ -65,6 +65,7 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 	h.recastGroupOf(&spell, book)              // its recast group's spells (entity/recastgroup.go)
 	if spell.Def.Reagent == "" || spell.Def.ReagentCount <= 0 {
 		h.autoSwapFor(sess, p, &spell, target, auto)
+		spell.NoAmmo = h.ammoWanting(sess, p, &spell)
 		h.gameWorld.StartCast(sess, spell, target, time.Now())
 		return nil
 	}
@@ -75,6 +76,7 @@ func (h *SpellbookHandler) handleUseSkill(sess *session.Session, msg *protocol.M
 		return nil
 	}
 	h.autoSwapFor(sess, p, &spell, target, auto)
+	spell.NoAmmo = h.ammoWanting(sess, p, &spell)
 	if h.gameWorld.StartCast(sess, spell, target, time.Now()) {
 		h.takeReagent(sess, p, held, spell.Def.ReagentCount)
 	}
@@ -90,6 +92,26 @@ func (h *SpellbookHandler) autoSwapFor(sess *session.Session, p *entity.Player, 
 		return
 	}
 	h.autoSet(sess, p, spell.Def.ReqEquip)
+}
+
+// ammoWanting is the kind of ammunition the art shoots (entity.ArtAmmo, of the
+// weapon in hand after any swap) when the pack holds none of it, counted as an
+// auto-attack's is (ammoHeld); else 0. A pack that cannot be read refuses
+// nothing.
+func (h *SpellbookHandler) ammoWanting(sess *session.Session, p *entity.Player, spell *entity.CastSpell) int {
+	kind := entity.ArtAmmo(p, &spell.Def)
+	if kind == 0 || h.inv == nil {
+		return 0
+	}
+	rows, err := h.inv.HandRows(p.CharServerID)
+	if err != nil {
+		log.Printf("Cast: %s's ammunition: %v", p.Name, err)
+		return 0
+	}
+	if ammoHeld(sessionInvList(sess), rows, kind) > 0 {
+		return 0
+	}
+	return kind
 }
 
 // recastGroupOf gives the cast its recast group (table spellrecastgroup) and the

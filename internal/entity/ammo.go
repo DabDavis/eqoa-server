@@ -39,6 +39,36 @@ func IsAmmo(unk3, equipSlot, kind int) bool {
 	return kind != 0 && unk3 == kind && equipSlot == -1
 }
 
+// ArtAmmo is the ammunition an attack art shoots from the ranged weapon in
+// its caster's hand, 0 none: arrows for a bow, bolts for a crossbow (approved
+// by jibrish, 2026-12-28). CLIENT asks HasAmmoFor of its
+// auto-attack alone and nothing before a 0x0032, so an art went with an empty
+// quiver. A buff that only wants the bow held (the ranger's Eyes) shoots
+// nothing, and a thrown weapon has no ammunition. The art takes none off the
+// stack: only an auto-attack's shot does (spendAmmoLocked).
+func ArtAmmo(p *Player, def *SpellDef) int {
+	if !def.Harmful || !wantsRanged(def.ReqEquip) {
+		return 0
+	}
+	if kind := AmmoKind(int(p.SecondaryType)); kind != 0 { // a bow is held in the off hand (applyEquipmentFromDB)
+		return kind
+	}
+	return AmmoKind(int(p.PrimaryType))
+}
+
+// ammoRefusalLine is the words (ours, as equipRefusalLine's) of an art
+// refused for want of ammunition (CastSpell.NoAmmo).
+func ammoRefusalLine(kind int, spell string) string {
+	need := "arrows"
+	if kind == AmmoBolts {
+		need = "bolts"
+	}
+	if spell == "" {
+		spell = "that"
+	}
+	return "You need " + need + " to use " + spell + "."
+}
+
 // AmmoSpentFunc takes one piece of ammunition of the kind off the character's
 // pack (the handlers' hook), called after a shot, off the World's lock.
 type AmmoSpentFunc func(sess *session.Session, charServerID uint32, kind int)

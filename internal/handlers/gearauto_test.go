@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eqoa/pkg/pkg/buffer"
+	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 )
 
@@ -78,6 +79,7 @@ func newAutoFixture(t *testing.T) *autoFixture {
 	f.setOf(0, "Blades", [2]int{f.swordA, 14}, [2]int{f.swordB, 15})
 	f.setOf(1, "Bow", [2]int{f.bow, 18})
 	f.wear([2]int{f.swordA, 14}, [2]int{f.swordB, 15})
+	f.quiver(entity.AmmoArrows, 20)
 	f.art(1820, "Test Shot", "Range")
 	f.art(1821, "Test Slash", "1HS")
 	f.look()
@@ -270,6 +272,7 @@ func TestAutoWeaponSwapIsRememberedForSwapBack(t *testing.T) {
 	f.loadList()
 	f.setOf(0, "Bow", [2]int{bow, 18})
 	f.wear([2]int{a, 14}, [2]int{b, 15})
+	f.quiver(entity.AmmoArrows, 20)
 	f.art(1825, "Test Shot", "Range")
 	f.look()
 	f.sess.Queue().GetPending()

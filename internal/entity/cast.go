@@ -233,6 +233,11 @@ type CastSpell struct {
 	// Rune of Defilement's; a potion's: potion.go), its spell's own landing in every
 	// other way; no ability of the book, as Travel's: no lockout and no 0x00CD
 	ItemCast bool
+	// NoAmmo is the kind of ammunition a bow's or a crossbow's attack art
+	// shoots (ArtAmmo, ammo.go) when its caster's pack holds none of it: the
+	// cast is refused. 0 for every other. The handlers', which read the pack
+	// (handlers/cast.go)
+	NoAmmo int
 	// RecastGroup is the spell's recast group, "" for none, and GroupMates
 	// the spells of it with their places in the caster's book (recastgroup.go):
 	// the handlers' (handlers/cast.go), from table spellrecastgroup
@@ -1118,6 +1123,9 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 	}
 	if refusal == "" && hands && spell.Def.ReqEquip != "" {
 		refusal = equipRefusal(p, spell.Def.ReqEquip, spell.Name) // workbookmore.go
+	}
+	if refusal == "" && hands && spell.NoAmmo != 0 {
+		refusal = ammoRefusalLine(spell.NoAmmo, spell.Name) // ammo.go
 	}
 	if refusal == "" && spell.Def.Backstab {
 		refusal = w.backstabRefusalLocked(p, targets) // backstab.go

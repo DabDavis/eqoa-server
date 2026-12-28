@@ -192,7 +192,6 @@ func (w *World) findBefore(now time.Time) {
 		next = []*NPC{}
 	}
 	w.roamers = next
-	w.roamKnown, w.roamGen, w.roamLen = true, w.npcGen, len(w.NPCs)
 }
 
 // roamBefore is roamSystem as it was.
@@ -355,8 +354,7 @@ func TestRoamSplitIsSerial(t *testing.T) {
 						a, b = b, a // the pet's turn before its owner's
 					}
 					if w.companionOf[a.ServerID] == 0 && w.companionOf[b.ServerID] == 0 {
-						w.companionOf[b.ServerID] = a.ServerID
-						w.companions[a.ServerID] = append(w.companions[a.ServerID], b.ServerID)
+						w.pairLocked(b, a)
 					}
 				}
 			case 37: // held by a locked content pack, or let go (contenthold.go)

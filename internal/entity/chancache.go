@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -40,11 +41,19 @@ import (
 // (session.StateUpdateData.PutLaid), and a channel that still holds the version
 // is left alone, unless its viewer's table or look has changed since
 // (tickpar_passes.go). Anything else that writes a channel takes the version off it.
-// One record in 128 is laid again every tick whatever its version, so that a
-// change this forgot would show for seconds, not for good; chanViewCheck, on in
-// this package's tests, holds every channel to a record made afresh at every
-// pass's end, chancache_test.go to a verbatim copy of the serializer before any
-// of this (chanlegacy_test.go), and TestTickRigChannels does on a real database.
+//
+// Since 2026-12-28 most parts are not even made again to be compared: a creature
+// nobody owns or fights, with nothing on it, is shown by the head of its record
+// alone (NPC.headOnly), and a sum over that head (npctouch.go) says that it is as
+// it was, or that it has only walked, when its place alone is written anew
+// (npcPlace).
+//
+// One record in 128 is laid again every tick whatever its version, and one part in
+// 64 made whole, so that a change this forgot would show for seconds, not for good;
+// chanViewCheck, on in this package's tests, holds every channel to a record made
+// afresh at every pass's end, chancache_test.go to a verbatim copy of the
+// serializer before any of this (chanlegacy_test.go), and TestTickRigChannels does
+// on a real database.
 
 // chanEntry is one entity's part of its channels (the doc above).
 type chanEntry struct {
@@ -79,17 +88,27 @@ func (e *chanEntry) is(o *chanEntry) bool {
 		(e.auras == nil) == (o.auras == nil) && (e.auras == nil || *e.auras == *o.auras)
 }
 
-// chanKept is an entity's part kept from pass to pass (the file's doc).
+// chanKept is an entity's part kept from pass to pass (the file's doc). What
+// most passes ask of it comes first, in one of the processor's 64-byte lines with
+// the eight bytes the allocator puts before it (TestChanKeptLine).
 type chanKept struct {
 	id    EntityID
 	gone  bool          // swept from the cache: found anew by a slot that still has it
 	aims  bool          // e.target is somebody
+	plain bool          // e.plain
 	pass  atomic.Uint64 // the last pass with the entity on a channel (claim)
 	ver   uint64        // the part's own number: another at each change, none ever twice; 0 before the first
-	e     chanEntry     // its dyes and auras are the two below, not the entity's own, which change under it
-	dyes  Dyes
-	auras PieceAuras
-	hat   []byte // a plain part whole in today's client's look (hatAuraChannel): a copy for each viewer, not a making
+	// npc is the entity while its head alone is what it looks like (NPC.headOnly),
+	// nil otherwise; body and walk the head's two sums as e has it (NPC.bodySum,
+	// walkSum), tables the generation of the tables e was made by (chanTables)
+	npc        *NPC
+	body, walk uint64
+	tables     uint32
+	place      npcPlace  // while npc is set: the place e's record holds
+	e          chanEntry // its dyes and auras are the two below, not the entity's own, which change under it
+	dyes       Dyes
+	auras      PieceAuras
+	hat        []byte // a plain part whole in today's client's look (hatAuraChannel): a copy for each viewer, not a making
 }
 
 // claim reports the pass's first use of k: whoever has it makes the part anew.
@@ -98,11 +117,104 @@ func (k *chanKept) claim(pass uint64) bool {
 	return last != pass && k.pass.CompareAndSwap(last, pass)
 }
 
+// wholeEvery is how seldom a part is made whole whatever its creature's sums say.
+const wholeEvery = 64
+
+// What a part's creature's head says of the part (headSaysLocked).
+const (
+	partAnew   = iota // it must be made whole
+	partStands        // it is the creature's as it stands
+	partWalked        // all but its place is
+)
+
+// headSaysLocked is what the head of k's creature says of k's part, made while the
+// creature was no more than its head: nothing (partAnew) when it is no longer the
+// world's own under its id, the tables are not those the part was made by, or it is
+// the part's turn to be made whole. walk is the sum of its place as it stands. Must
+// be called with the lock held.
+func (w *World) headSaysLocked(k *chanKept) (says int, walk uint64) {
+	n := k.npc
+	if n == nil || k.tables != w.chanCache.tables.gen || (w.TickCount+uint64(k.id))%wholeEvery == 0 || !w.inWorldLocked(n) || n.bodySum() != k.body {
+		return partAnew, 0
+	}
+	if walk = n.walkSum(); walk == k.walk {
+		return partStands, walk
+	}
+	if n.Dead {
+		return partAnew, 0 // a corpse's legs are not its walk's (fillChanEntryLocked)
+	}
+	return partWalked, walk
+}
+
+// renewRunLocked renews every part of run, to a worker's room for one: what each
+// will read asked for ahead of all of them (npctouch.go). Must be called with the
+// lock held.
+func (w *World) renewRunLocked(run []*chanKept, to *chanEntry) {
+	var left [renewRun]*chanKept // to be made whole, and those that walked, to where (walks)
+	var walked [renewRun]bool
+	var walks [renewRun]uint64
+	n, sum := 0, uint64(0)
+	for _, k := range run {
+		sum += k.body
+	}
+	for _, k := range run {
+		if k.npc != nil {
+			sum += k.npc.lookLines()
+		}
+	}
+	for _, k := range run {
+		says, walk := w.headSaysLocked(k)
+		if says == partStands {
+			continue
+		}
+		left[n], walked[n], walks[n] = k, says == partWalked, walk
+		n++
+		sum += uint64(k.e.base[0]) + uint64(k.e.base[EntityStateSize-1])
+		if len(k.hat) != 0 {
+			sum += uint64(k.hat[0])
+		}
+	}
+	touched(sum)
+	for i, k := range left[:n] {
+		if walked[i] {
+			w.walkOnLocked(k, walks[i])
+		} else {
+			w.renewLocked(k, to)
+		}
+	}
+}
+
+// renewRun is the most parts renewRunLocked takes at once.
+const renewRun = 16
+
+// walkOnLocked puts k's creature's place, all that has changed of it (walk its
+// sum), on its part, under a new version when the record's bytes differ for it.
+// Must be called with the lock held.
+func (w *World) walkOnLocked(k *chanKept, walk uint64) {
+	k.walk = walk
+	place := npcPlaceOf(k.npc, uint32(k.npc.ModelID)) // nothing on it: its own body
+	if place == k.place {
+		return
+	}
+	k.place = place
+	place.put(k.e.base[:])
+	if len(k.hat) != 0 {
+		place.put(k.hat)
+	}
+	k.ver = w.chanCache.vers.Add(1)
+}
+
 // renewLocked makes k's part anew, in to, and takes it with a version of its
 // own when it is not what k has. Must be called with the lock held.
 func (w *World) renewLocked(k *chanKept, to *chanEntry) {
 	*to = chanEntry{}
 	w.fillChanEntryLocked(to, k.id)
+	k.npc = nil
+	if n := to.npc; to.kind == chanNPC && n.ServerID == k.id && n.headOnly() && w.inWorldLocked(n) {
+		// its sums after its part, whose making keeps its class key in its head
+		k.npc, k.body, k.walk, k.tables = n, n.bodySum(), n.walkSum(), w.chanCache.tables.gen
+		k.place = npcPlaceOf(n, uint32(n.ModelID))
+	}
 	if k.ver != 0 && k.e.is(to) {
 		return
 	}
@@ -115,12 +227,32 @@ func (w *World) renewLocked(k *chanKept, to *chanEntry) {
 		k.auras = *to.auras
 		k.e.auras = &k.auras
 	}
-	k.aims = to.target != nil
+	k.aims, k.plain = to.target != nil, to.plain
 	k.hat = k.hat[:0]
 	if to.plain {
 		k.hat = hatAuraChannel(k.hat, k.e.base[:], k.e.dyes, k.e.auras)
 	}
 	k.ver = w.chanCache.vers.Add(1)
+}
+
+// chanTables is the tables an NPC's part takes by its name or its body, each made
+// whole and put in one store at a GM's edit, and a number that is another whenever
+// one of them is another table: a part made by the ones before is made again.
+type chanTables struct {
+	gen   uint32
+	art   *map[string]database.DecorArt
+	dyes  *map[string]*Dyes
+	robes *map[string]byte
+	radii *map[uint32]float32
+}
+
+// look sees which tables stand at a pass's start.
+func (t *chanTables) look(w *World) {
+	now := chanTables{gen: t.gen, art: w.decorLights.art.Load(), dyes: npcDyes.Load(), robes: npcDyeRobes.Load(), radii: modelRadii.Load()}
+	if now != *t {
+		now.gen++
+		*t = now
+	}
 }
 
 // layKeptLocked is k's entity's channel as sess sees it under objectID, look
@@ -144,10 +276,11 @@ func (w *World) layKeptLocked(k *chanKept, s *chanScratch, sess *session.Session
 
 // chanCache is every kept part, by entity (the file's doc).
 type chanCache struct {
-	at   map[EntityID]*chanKept
-	pass uint64        // the pass running, or the last one
-	laid int           // the channels that pass laid, of all on
-	vers atomic.Uint64 // the last version given
+	at     map[EntityID]*chanKept
+	pass   uint64        // the pass running, or the last one
+	laid   int           // the channels that pass laid, of all on
+	vers   atomic.Uint64 // the last version given
+	tables chanTables    // the tables the pass's parts are made by
 }
 
 // chanSweepEvery is how many passes apart the parts of entities on nobody's

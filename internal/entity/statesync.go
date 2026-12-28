@@ -391,6 +391,47 @@ func healthBar(hp, top int) byte {
 	return byte(max(min(hp, top)*255/top, 1))
 }
 
+// npcPlace is what of an NPC's record its walk changes, as the record holds it,
+// apart from the rest so that a creature seen to have only walked has these
+// bytes alone written anew (chancache.go).
+type npcPlace struct {
+	at   [10]byte // 6-15: its position and its facing
+	vel  [3]byte  // 40-42: its velocity
+	loco byte     // 58: its legs' animation
+}
+
+// npcPlaceOf is n's as it stands, model the body it is shown in (Body).
+func npcPlaceOf(n *NPC, model uint32) (p npcPlace) {
+	// Position: 3-byte big-endian mediums at offsets 6, 9, 12
+	posX := int32(n.X * 128.0)
+	posY := int32(n.Y * 128.0)
+	posZ := int32(n.Z * 128.0)
+
+	// Facing, as the player's (byte 15)
+	p.at = [10]byte{byte(posX >> 16), byte(posX >> 8), byte(posX), byte(posY >> 16), byte(posY >> 8), byte(posY),
+		byte(posZ >> 16), byte(posZ >> 8), byte(posZ), FacingByte(n.Facing)}
+
+	// Offset 40-42: the velocity (npcmove.go), units a second × 128/21, which
+	// CLIENT carries a creature along between updates (ExtrapolateMove); 0
+	// standing.
+	p.vel = [3]byte{velocityToByte(n.VelX), velocityToByte(n.VelY), velocityToByte(n.VelZ)}
+
+	// Offset 58: the animation CLIENT's sprite plays (UpdateCreatures'
+	// SetLocomotion, a VICSpriteAnimID): 0 standing, 1 walking (npcmove.go);
+	// a corpse's 14 is serializeEntityForChannel's; a sea creature's body
+	// the water's (swimmerbody.go)
+	p.loco = bodyLoco(model, n.Loco)
+	return p
+}
+
+// put writes it on a record, the disc's or the live look's: no look moves a
+// byte before 99 (liveChannel).
+func (p *npcPlace) put(buf []byte) {
+	copy(buf[6:16], p.at[:])
+	copy(buf[40:43], p.vel[:])
+	buf[58] = p.loco
+}
+
 // SerializeNPCUpdate builds a 162-byte state channel buffer for an NPC.
 // Byte-for-byte identical output to the ECS SerializeNPCObjectUpdate.
 func SerializeNPCUpdate(objectID uint32, n *NPC) []byte {
@@ -407,25 +448,7 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	// Bytes 1-4: ObjectID (LE)
 	binary.LittleEndian.PutUint32(buf[1:5], objectID)
 
-	// Position: 3-byte big-endian mediums at offsets 6, 9, 12
-	posX := int32(n.X * 128.0)
-	posY := int32(n.Y * 128.0)
-	posZ := int32(n.Z * 128.0)
-
-	buf[6] = byte(posX >> 16)
-	buf[7] = byte(posX >> 8)
-	buf[8] = byte(posX)
-	buf[9] = byte(posY >> 16)
-	buf[10] = byte(posY >> 8)
-	buf[11] = byte(posY)
-	buf[12] = byte(posZ >> 16)
-	buf[13] = byte(posZ >> 8)
-	buf[14] = byte(posZ)
-
 	buf[5] = 0x82
-
-	// Facing, as the player's (byte 15)
-	buf[15] = FacingByte(n.Facing)
 
 	buf[17] = n.World // World — see SerializePlayerUpdate for the measurement
 
@@ -447,12 +470,10 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	// Leave as 0x00000000
 	binary.LittleEndian.PutUint32(buf[36:40], math.Float32bits(size))
 
-	// Offset 40-42: the velocity (npcmove.go), units a second × 128/21, which
-	// CLIENT carries a creature along between updates (ExtrapolateMove); 0
-	// standing.
-	buf[40] = velocityToByte(n.VelX)
-	buf[41] = velocityToByte(n.VelY)
-	buf[42] = velocityToByte(n.VelZ)
+	// Its place, its facing, its velocity and its legs' animation: bytes 6-15,
+	// 40-42 and 58 (npcPlaceOf)
+	place := npcPlaceOf(n, modelID)
+	place.put(buf)
 
 	// Offset 50-57: eqoa.live constant for NPCs (float32: 54.245, -2.528)
 	// Player entities have different values here (position-related)
@@ -464,12 +485,6 @@ func putNPCUpdate(buf []byte, objectID uint32, n *NPC) []byte {
 	buf[55] = 0xCA
 	buf[56] = 0x21
 	buf[57] = 0xC0
-
-	// Offset 58: the animation CLIENT's sprite plays (UpdateCreatures'
-	// SetLocomotion, a VICSpriteAnimID): 0 standing, 1 walking (npcmove.go);
-	// a corpse's 14 is serializeEntityForChannel's; a sea creature's body
-	// the water's (swimmerbody.go)
-	buf[58] = bodyLoco(modelID, n.Loco)
 
 	// Target = 0 (no target) — eqoa.live: 0 for NPCs, player OID for pets
 	binary.LittleEndian.PutUint32(buf[59:63], 0x00000000)

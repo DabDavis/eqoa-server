@@ -5,20 +5,29 @@ import (
 	"time"
 )
 
-// roamknown_test.go — the wander's roamers known to be in the world without
-// asking the map one by one (roamersInWorldLocked, 2026-11-29) changes
-// nothing: two worlds seeded alike, one asking the map of every roamer every
-// tick (roamAskMap, the way before) and one not, through creatures taken out
+// roamknown_test.go — the wander's roamers known to be in the world by their own
+// word, the map not asked (npcsets.go's inWorldLocked; 2026-11-29's known roamers
+// before), changes nothing: two worlds seeded alike, one asking the map of every roamer
+// every tick (npcAskMap, the way before) and one not, through creatures taken out
 // of the world and put back by dropNPCLocked and putNPCLocked, a creature
 // made again under its id (a new NPC), creatures taken out and put back by
 // hand (a test's way, the map's size), new creatures put in, all between the
 // looks for the roamers and at them, stay the same tick for tick.
 
 func TestRoamKnownChangesNothing(t *testing.T) {
-	defer func(v bool) { roamAskMap = v }(roamAskMap)
+	defer func(v bool) { npcAskMap = v }(npcAskMap)
 	const n = 300
 	wa, na := roamRestWorld(t, n)
 	wb, nb := roamRestWorld(t, n)
+	for _, r := range []struct {
+		w    *World
+		npcs []*NPC
+	}{{wa, na}, {wb, nb}} { // put in as the server puts them, the map's size known
+		clear(r.w.NPCs)
+		for _, npc := range r.npcs {
+			r.w.putNPCLocked(npc)
+		}
+	}
 	start := time.Unix(1_800_000_000, 0)
 	// the same events in both, by tick (their NPCs by index: a remade one
 	// takes the place of the old in the list)
@@ -66,10 +75,10 @@ func TestRoamKnownChangesNothing(t *testing.T) {
 			npcs []*NPC
 			ask  bool
 		}{{wa, na, false}, {wb, nb, true}} {
-			roamAskMap = r.ask
+			npcAskMap = r.ask
 			event(r.w, r.npcs, tick)
 			r.w.TickCount++
-			if !r.ask && r.w.roamersInWorldLocked() {
+			if !r.ask && len(r.w.NPCs) == r.w.npcLen {
 				fast++
 			}
 			r.w.roamSystem(now)

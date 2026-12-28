@@ -53,21 +53,202 @@ type NPC struct {
 	ModelID int64
 	NPCType int
 
-	sceneDown bool // a temporary trigger actor held at one HP during dialogue
-	duelist   bool // a duel's or PvP's stand-in for a player or its pet (duelStandIn)
+	// What the channels' pass reads of every creature on a client each tick
+	// (putNPCUpdate, fillChanEntryLocked, plainLocked), side by side, then what
+	// the wander reads of every one near a player (roam.go), on 64-byte lines of
+	// their own: lookLines and roamLines ask for them ahead, many creatures' at
+	// once (npctouch.go), and TestNPCLines holds them there. Until 2026-12-28 they
+	// lay on some twenty of an NPC's forty lines, and waiting for those, one after
+	// another, was most of both passes' time (the owner: "optimize the ticks ...
+	// for the server to hold many more"). What its fights, its loot and the
+	// scripts use comes after.
+
 	// key is NPCClassKey(Name) as classKey last made it (npckey.go)
 	key npcKey
-	// pickedAt is when a pickpocket last took from it (workbookmore.go)
-	pickedAt time.Time
 	// Model (ModelID is among the first)
 	Size float32
-	// Scripted targets can set the client's reach bit independently of their model.
-	reachOverride uint16
 	// Art is a player's pet's look past any body CHAR.ESF holds (a mastery
 	// rank's PetArt: a zone's prop, a player's catapult; cmpetlook.go), sent
 	// in place of ModelID to a client that draws it (decorlights.go's
 	// petArtViewLocked); 0 none
 	Art uint32
+	// CopyOf is the npcs row a copy (Temporary: a spawn's, SpawnNPCCopy) was
+	// made from, 0 for any other NPC (npcrow.go): a table's row key ("#n")
+	// holds for the copies of that row too.
+	CopyOf EntityID
+	// CurrentEnemy is whom it fights, 0 for none; DummyTarget the one a training
+	// dummy fights: a player, or a player's pet or mercenary (Dummy)
+	CurrentEnemy EntityID
+	DummyTarget  EntityID
+	// Scripted targets can set the client's reach bit independently of their model.
+	reachOverride uint16
+	// WornMask is the pieces of WornPieces with a record (below), 0 but for a mercenary
+	WornMask uint16
+	// Health
+	HP, MaxHP int
+	Level     int
+	// Effects is the spells on it (cast.go): damage ticks, holds, slows.
+	Effects  []*ActiveEffect
+	shadowOf *NPC // image of the heroic Guk assassin
+	// tmpl is the class template it fights by (classtemplate.go), nil for
+	// none; tfight its fight by it (its abilities' clocks, its cast's time, its
+	// special), nil out of one: tens of thousands of NPCs, a handful fighting by one.
+	tmpl        *ClassTemplate
+	tfight      *templateFight
+	dungeonLook *dungeonActorLook // recipe-owned actor dyes and piece auras
+	// challenge is the duel Mr. Moogie's challenge stood it in (metalmoogie.go):
+	// the one player it fights and the one alone who may hurt it, and whose its
+	// corpse's loot is; nil for every other NPC. Its corpse keeps it.
+	challenge *npcChallenge
+	// siege marks a siege's King or gate (siege.go): its match, the one side
+	// that may hurt it; nil for every other NPC. Its corpse keeps it.
+	siege *npcSiege
+	// add is its tie to the creature whose summon called it (summon.go): whose
+	// fight it joined, and its share of that creature's figures; nil for every
+	// other NPC. Its corpse keeps it (a corpse of nothing: handlers' loot).
+	add *addTie
+	// merc is a hired mercenary's (merc.go: Owner its hirer's); nil for every other NPC
+	merc *mercState
+	// monkey is a Barrel of Monkeys' monkey's (monkeys.go: never owned)
+	monkey *monkeyState
+	// totem is a Totemcaller's totem's (totem.go: never owned)
+	totem *totemState
+	// cloud is the cloud a body standing in one is of (groundcloud.go: never a target)
+	cloud *groundCloud
+	// NPCEquipment; the two hands' attack types are npcHandTypes'
+	PrimaryWeapon   int
+	SecondaryWeapon int
+	Shield          int
+	Torso           int
+	Tint            int // its armour's tint (npcs.unk_o): the channel's 99-104, $Tints' 0-14
+	Forearm         int
+	NPCGloves       int
+	NPCLegs         int
+	Feet            int
+	Head            int
+	HairColor       int
+	HairLength      int
+	HairStyle       int
+	Face            int
+	RobeStyle       string
+	Race            string
+	// swing is its npcswing rule (npcswing.go): the attack types a GM set for its hands
+	swing         npcSwingSet
+	PrimaryType   byte
+	SecondaryType byte
+	buggupShell   bool
+	shutakiMist   bool
+	gukTest       bool // spawned in the test board instance
+	gukProtected  bool // held passive and unattackable while its instance's Guk ward stands
+	// stepPlaced is a creature a step placed in a dungeon's instance (SpawnNPCCopyIn: a
+	// heroic raid's trigger spawn), not one its opening made: on its own spawn, with
+	// what the step made of it, which a keep restart carries (keepdungeon.go)
+	stepPlaced bool
+	// NoSelect: no client may select it (npctitle's noselect, npctitle.go):
+	// its channel's byte 26 bit 0 clear, as a decoration's.
+	NoSelect bool
+	// Dummy is a training dummy's kind (dummy.go), by its name
+	Dummy DummyKind
+	// nature is whether it attacks on sight (aggro.go's hostileLocked): 0
+	// not looked at, 1 it does, -1 it does not; natureGen the GMs' rules it
+	// was looked at under.
+	nature    int8
+	natureGen uint32
+	// guardHit: a town guard has engaged it since its fight began, so its
+	// kill is the guards' (guards.go); townGuard: it is a town's guard, as
+	// looked at under the social rules of generation guardGen.
+	guardHit  bool
+	townGuard bool
+	guardGen  uint32
+
+	// Movement on the state channel (npcmove.go): the velocity in units a
+	// second (bytes 40-42) and the animation CLIENT plays (byte 58, a
+	// VICSpriteAnimID: 0 stand, 1 walk, 3 run; a corpse's 14 is written by
+	// the channel). All zero for an NPC standing still, as before.
+	VelX, VelY, VelZ float32
+	Loco             byte
+	// petPaired: it is a creature's own pet, who walks with its owner, and
+	// ownsPets one that has such pets (companion.go's pairs, linkCompanionsLocked)
+	petPaired, ownsPets bool
+	// inWorld: it is the world's own under its id, so who keeps a pointer to it
+	// need not ask the map (npcsets.go's inWorldLocked)
+	inWorld bool
+	// roam is its wander round its spawn (roam.go), and spots the places it
+	// wanders between, with the ways between them it has tried (roam.go's
+	// leg cache; nil until it first wanders on the ground). spots outlives
+	// roam: a death, a fight or no player near leaves them.
+	// moveKind is what the tables say of its walk, kept (movement.go), and dice
+	// its wander's own random source (wanderdice.go); roamPass is
+	// the last look for the creatures near players that found it (World.roamPass).
+	roam roamState
+	// SpawnPoint
+	SpawnX, SpawnY, SpawnZ float32
+	SpawnFacing            float32
+	moveKind               moveKind
+	spots                  *wanderSpots
+	dice                   wanderDice
+	roamPass               uint32
+	// RoamRadius is how far from its spawn a creature wanders (roam.go); 0 for none.
+	RoamRadius float32
+	// wereHunt is a werehunter's hunt of a player in a were form and its clock
+	// (werehunter.go), nil for an NPC that never hunted.
+	wereHunt *wereHuntNPC
+	// onGround: it spawned on the terrain of the world's ground, so its moves
+	// take its floor (groundnpc.go); groundKnown once that was looked at;
+	// spawnLift how far above that terrain it spawned (a house's floor over
+	// the street: Neriak's tavern's 0.77), which its wander is tested for
+	// walls above too (movement.go). spawnPlaced: the floor it spawned on is
+	// something placed's (a mausoleum's slab, a tower's floor: a ground that
+	// is Stands, groundnpc.go), so its wander may keep to such floors;
+	// spawnDeck: that floor is further over the terrain than spawnedAbove,
+	// where it stood off the ground before the ground knew placed floors, and
+	// does not wander, as then (movement.go's movementLocked). spawnFloor:
+	// the floor it spawned on, the slime's surface it keeps to for a
+	// creature of the water in the slime (water.go's keepsInLocked).
+	groundKnown, onGround  bool
+	spawnPlaced, spawnDeck bool
+	spawnLift              float32
+	spawnFloor             float32
+	// under: where it stands another floor is over its own within its body
+	// (groundnpc.go's movedUnderLocked), wasUnder before its last grounding
+	under, wasUnder bool
+	// diving is a creature of the water off its own depth after its enemy (waterdepth.go)
+	diving bool
+	// swimming: it is at the water's surface, swimming (water.go's
+	// swimLocked); surface the height of that surface, found last
+	swimming  bool
+	surface   float32
+	gukMini   *gukMini // original encounter spawn
+	gukBraced bool     // Trub's knights
+	// portBound is a quest's bind on it (port.go): rooted, no port, for this
+	// life; a hit never frees it
+	portBound bool
+	// petOf is the creature whose own pet this is, made beside it from its npcpets rule (creaturepets.go): a copy
+	// (Temporary) of the rule's template row, paired with it alone. 0 for any other NPC.
+	petOf EntityID
+	// Charm is a charm's hold on it (charm.go): what it was before, put
+	// back when the charm ends or it comes back after dying; nil for a
+	// creature no one charmed.
+	Charm *charmHold
+	// GMSpawn is a GM's spawn (#spawn, the panel's spawn_npc: SpawnGMCopy) or one
+	// of the companions it brought: a keep restart carries it alive
+	// (keepgmspawn.go). gmCompanionOf is the GM's spawn whose companion it is
+	// (gmcompanions.go), 0 none.
+	GMSpawn       bool
+	gmCompanionOf EntityID
+	// questHeld is when it is set on its quest's player, attacking no one
+	// before (questwait.go); zero for no wait.
+	questHeld time.Time
+	// chase is a fight's movement: its chase, its leash and the way home
+	// (chase.go).
+	chase chaseState
+	// AggroState
+	Threats map[EntityID]int64
+
+	sceneDown bool // a temporary trigger actor held at one HP during dialogue
+	duelist   bool // a duel's or PvP's stand-in for a player or its pet (duelStandIn)
+	// pickedAt is when a pickpocket last took from it (workbookmore.go)
+	pickedAt time.Time
 
 	// gmScaleBase is its size before a GM's /scale (gmscale.go), 0 when unscaled.
 	gmScaleBase float32
@@ -75,51 +256,25 @@ type NPC struct {
 	// NPCInfo (NPCType is among the first)
 	NPCID int
 
-	// NPCEquipment; the two hands' attack types are npcHandTypes'
-	PrimaryWeapon   int
-	SecondaryWeapon int
-	PrimaryType     byte
-	SecondaryType   byte
-	// swing is its npcswing rule (npcswing.go): the attack types a GM set for its hands
-	swing      npcSwingSet
-	Shield     int
-	Torso      int
-	Tint       int // its armour's tint (npcs.unk_o): the channel's 99-104, $Tints' 0-14
-	Forearm    int
-	NPCGloves  int
-	NPCLegs    int
-	Feet       int
-	Head       int
-	HairColor  int
-	HairLength int
-	HairStyle  int
-	Face       int
-	RobeStyle  string
-	Race       string
-	// WornPieces and WornMask: the item records a mercenary wears on the
+	// WornPieces, and WornMask above: the item records a mercenary wears on the
 	// pieces an aura can be on (MercLook's; pieceaura.go), none for others
 	WornPieces [AuraSlots]int
-	WornMask   uint16
 	// WornItems: the copies a mercenary holds (MercLook's), none for others
 	WornItems [AuraSlots]int
 	// HiddenParts: the parts of a mercenary's look its hirer hides (MercLook's
 	// Hidden: /merc helm off), their auras too; none for others
 	HiddenParts uint16
-	dungeonLook *dungeonActorLook // recipe-owned actor dyes and piece auras
 	// kit is what its row holds in the hands and on the arm, of which
 	// PrimaryWeapon, SecondaryWeapon and Shield carry what this spawn's roll
 	// gave it (heldgear.go)
 	kit npcKit
 
-	// Health
-	HP, MaxHP      int
 	LastCombatTime time.Time
 	// Power is a pet's (summoned or charmed), regenerated as a player's
 	// (npcregen.go); a creature that is nobody's pet keeps none
 	Power, MaxPower int
 
 	// Core stats
-	Level   int
 	Speed   float32
 	Faction byte
 
@@ -127,8 +282,6 @@ type NPC struct {
 	// by its name; it picks the NPC's melee swing (rounds.go).
 	Class int
 
-	// Effects is the spells on it (cast.go): damage ticks, holds, slows.
-	Effects []*ActiveEffect
 	// effMaxHP is what a pet's effects add to its maximum hit points now,
 	// MaxHP holding it (syncEffectMaxHP, pet.go).
 	effMaxHP int
@@ -141,22 +294,6 @@ type NPC struct {
 	DefMod       int
 	WeaponDamage int
 
-	// Movement on the state channel (npcmove.go): the velocity in units a
-	// second (bytes 40-42) and the animation CLIENT plays (byte 58, a
-	// VICSpriteAnimID: 0 stand, 1 walk, 3 run; a corpse's 14 is written by
-	// the channel). All zero for an NPC standing still, as before.
-	VelX, VelY, VelZ float32
-	Loco             byte
-	// swimming: it is at the water's surface, swimming (water.go's
-	// swimLocked); surface the height of that surface, found last
-	swimming bool
-	// diving is a creature of the water off its own depth after its enemy (waterdepth.go)
-	diving  bool
-	surface float32
-
-	// SpawnPoint
-	SpawnX, SpawnY, SpawnZ float32
-	SpawnFacing            float32
 	// RespawnTime is how long after its corpse goes (corpse.go) it comes back; with
 	// RespawnMax above it, the shortest of a window, each death's time drawn in it
 	// (respawnDue, respawnwindow.go).
@@ -180,22 +317,6 @@ type NPC struct {
 	soloDecay    time.Duration
 	corpseChecks int
 
-	// roam is its wander round its spawn (roam.go), and spots the places it
-	// wanders between, with the ways between them it has tried (roam.go's
-	// leg cache; nil until it first wanders on the ground). spots outlives
-	// roam: a death, a fight or no player near leaves them.
-	// moveKind is what the tables say of its walk, kept (movement.go), and dice
-	// its wander's own random source (wanderdice.go); roamPass is
-	// the last look for the creatures near players that found it (World.roamPass).
-	roam     roamState
-	spots    *wanderSpots
-	moveKind moveKind
-	dice     wanderDice
-	roamPass uint32
-
-	// chase is a fight's movement: its chase, its leash and the way home
-	// (chase.go).
-	chase chaseState
 	// lowRun is its run from its enemy near death (lowhealthrun.go)
 	lowRun lowRun
 
@@ -215,38 +336,10 @@ type NPC struct {
 	// path is where it is on the path a GM gave it (path.go).
 	path pathState
 
-	// wereHunt is a werehunter's hunt of a player in a were form and its clock
-	// (werehunter.go), nil for an NPC that never hunted.
-	wereHunt *wereHuntNPC
-
-	// onGround: it spawned on the terrain of the world's ground, so its moves
-	// take its floor (groundnpc.go); groundKnown once that was looked at;
-	// spawnLift how far above that terrain it spawned (a house's floor over
-	// the street: Neriak's tavern's 0.77), which its wander is tested for
-	// walls above too (movement.go). spawnPlaced: the floor it spawned on is
-	// something placed's (a mausoleum's slab, a tower's floor: a ground that
-	// is Stands, groundnpc.go), so its wander may keep to such floors;
-	// spawnDeck: that floor is further over the terrain than spawnedAbove,
-	// where it stood off the ground before the ground knew placed floors, and
-	// does not wander, as then (movement.go's movementLocked). spawnFloor:
-	// the floor it spawned on, the slime's surface it keeps to for a
-	// creature of the water in the slime (water.go's keepsInLocked).
-	groundKnown, onGround  bool
-	spawnPlaced, spawnDeck bool
-	spawnLift              float32
-	spawnFloor             float32
-	// under: where it stands another floor is over its own within its body
-	// (groundnpc.go's movedUnderLocked), wasUnder before its last grounding
-	under, wasUnder bool
-
-	// AggroBehavior. RoamRadius is how far from its spawn a creature wanders
-	// (roam.go); 0 for none.
+	// AggroBehavior (RoamRadius is among the wander's)
 	AggroRadius float32
 	LeashRadius float32
-	RoamRadius  float32
 
-	// AggroState
-	Threats map[EntityID]int64
 	// damageBy is the damage each player made on it this life, its pets' and mercs' counted to it (killcredit.go)
 	damageBy map[EntityID]int64
 	// petDamage is what of it pets and mercs made (attend.go)
@@ -257,32 +350,15 @@ type NPC struct {
 	zaoranUnclaimed bool // this death earned no lootable corpse
 	// hcHate is every holder of its hate this life, as a Hardcore character's
 	// kill reads it (hcrules.go)
-	hcHate       map[EntityID]hcHolder
-	healOnly     map[EntityID]bool // on its hate list for healing what it fights, and nothing else (healonly.go)
-	CurrentEnemy EntityID
-	LastCombat   time.Time
-
-	// guardHit: a town guard has engaged it since its fight began, so its
-	// kill is the guards' (guards.go); townGuard: it is a town's guard, as
-	// looked at under the social rules of generation guardGen.
-	guardHit  bool
-	townGuard bool
-	guardGen  uint32
-
-	// nature is whether it attacks on sight (aggro.go's hostileLocked): 0
-	// not looked at, 1 it does, -1 it does not; natureGen the GMs' rules it
-	// was looked at under.
-	nature    int8
-	natureGen uint32
+	hcHate     map[EntityID]hcHolder
+	healOnly   map[EntityID]bool // on its hate list for healing what it fights, and nothing else (healonly.go)
+	LastCombat time.Time
 
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed
 	// (SpawnForQuest): the quests take it away when the step is done.
 	QuestSpawn bool
-	// questHeld is when it is set on its quest's player, attacking no one
-	// before (questwait.go); zero for no wait.
-	questHeld time.Time
-	lava      *lavaSpawn
-	lavaWave  bool
+	lava       *lavaSpawn
+	lavaWave   bool
 	// questWeakenHP is the ordinary maximum of a quest spawn still eligible
 	// for its pre-pull potion; cleared when weakened or when engaged.
 	questWeakenHP int
@@ -291,15 +367,8 @@ type NPC struct {
 	questWeakened bool
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
-	EventAggro   bool
-	buggupShell  bool
-	shutakiMist  bool
-	shadowOf     *NPC     // image of the heroic Guk assassin
-	gukTest      bool     // spawned in the test board instance
-	gukMini      *gukMini // original encounter spawn
-	gukRally     *gukMini // the captain whose drum reached this creature
-	gukBraced    bool     // Trub's knights
-	gukProtected bool     // held passive and unattackable while its instance's Guk ward stands
+	EventAggro bool
+	gukRally   *gukMini // the captain whose drum reached this creature
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
 	// template (SetNPCOn's casts, classtemplate.go): its casts and specials land
 	// on that NPC too, where a fight between two NPCs is their melee alone. 0 none.
@@ -308,15 +377,6 @@ type NPC struct {
 	// keep restart made again under its id: the clients' slots go on describing it
 	// (keep.go's RestoreView)
 	keptEvent bool
-	// GMSpawn is a GM's spawn (#spawn, the panel's spawn_npc: SpawnGMCopy) or one
-	// of the companions it brought: a keep restart carries it alive
-	// (keepgmspawn.go). gmCompanionOf is the GM's spawn whose companion it is
-	// (gmcompanions.go), 0 none.
-	GMSpawn       bool
-	gmCompanionOf EntityID
-	// petOf is the creature whose own pet this is, made beside it from its npcpets rule (creaturepets.go): a copy
-	// (Temporary) of the rule's template row, paired with it alone. 0 for any other NPC.
-	petOf EntityID
 	// corpseLeft is a corpse a row's creature left where it fell (corpselinger.go)
 	// whose loot the handlers have not taken over yet: no one's to open until then
 	corpseLeft bool
@@ -324,10 +384,6 @@ type NPC struct {
 	// having moved its spawn (keepnpc.go): every client that had it in view is made to
 	// let go of it (RestoreView), so it comes in again where it stands, not sliding there
 	keptMoved bool
-	// stepPlaced is a creature a step placed in a dungeon's instance (SpawnNPCCopyIn: a
-	// heroic raid's trigger spawn), not one its opening made: on its own spawn, with
-	// what the step made of it, which a keep restart carries (keepdungeon.go)
-	stepPlaced bool
 
 	// Its melee round (rounds.go): when it began, how many of its hits
 	// have landed, and at whom
@@ -337,10 +393,6 @@ type NPC struct {
 	// roundTurned: its enemy changed since its round began (turnRoundLocked)
 	roundTurned bool
 
-	// Dummy is a training dummy's kind (dummy.go), by its name, and the
-	// one it fights: a player, or a player's pet or mercenary.
-	Dummy       DummyKind
-	DummyTarget EntityID
 	// dummyHate is what each one in a dummy's reach has been told on it, a
 	// player, a pet or a mercenary: it fights the one with the most (dummy.go)
 	dummyHate map[EntityID]int64
@@ -355,13 +407,6 @@ type NPC struct {
 	// TitleColor is its title plate's colour, CLIENT's NameColors index: 0
 	// an NPC's gold, 1 blue, 2 green (npctitle.go).
 	TitleColor uint8
-	// NoSelect: no client may select it (npctitle's noselect, npctitle.go):
-	// its channel's byte 26 bit 0 clear, as a decoration's.
-	NoSelect bool
-	// CopyOf is the npcs row a copy (Temporary: a spawn's, SpawnNPCCopy) was
-	// made from, 0 for any other NPC (npcrow.go): a table's row key ("#n")
-	// holds for the copies of that row too.
-	CopyOf EntityID
 	// RareRow is the npcs row of the rare an npcrare placeholder stands as
 	// (npcrare.go), 0 for any other NPC: while it stands so, row() is the
 	// rare's row and every table keyed by row ("#n") gives it the rare's
@@ -395,10 +440,6 @@ type NPC struct {
 	SparRounds  int
 	SparStruck  time.Time
 
-	// Charm is a charm's hold on it (charm.go): what it was before, put
-	// back when the charm ends or it comes back after dying; nil for a
-	// creature no one charmed.
-	Charm *charmHold
 	// charmDied: it died charmed (charm.go releaseCharmLocked), its corpse one
 	// of nothing (CorpseOfNothing) until it comes back, in charmHome, the world
 	// it was charmed in (respawnNPCLocked).
@@ -417,17 +458,8 @@ type NPC struct {
 	// that keeps the sessions keeps it too: keepnpc.go).
 	GMHeld bool
 
-	// portBound is a quest's bind on it (port.go): rooted, no port, for this
-	// life; a hit never frees it
-	portBound bool
-
-	// tmpl is the class template it fights by (classtemplate.go), nil for
-	// none; tbase what it was without one, kept while it has one; tfight its
-	// fight by it (its abilities' clocks, its cast's time, its special), nil
-	// out of one: tens of thousands of NPCs, a handful fighting by one.
-	tmpl   *ClassTemplate
-	tbase  templateBase
-	tfight *templateFight
+	// tbase is what it was without its class template (tmpl), kept while it has one
+	tbase templateBase
 	// mythic is the scripted fight it is the boss of (mythicnagafen.go), nil for none
 	mythic   *mythicFight
 	skyTwins *skyTwinsFight
@@ -463,10 +495,6 @@ type NPC struct {
 	// profile on its combat template. Its wild NPC AI stays detached.
 	petResists *ClassTemplate
 
-	// challenge is the duel Mr. Moogie's challenge stood it in (metalmoogie.go):
-	// the one player it fights and the one alone who may hurt it, and whose its
-	// corpse's loot is; nil for every other NPC. Its corpse keeps it.
-	challenge *npcChallenge
 	// moogieWarned and moogieOK are Mr. Moogie's own (moogie.go, Heirloom petition 3331): the players
 	// he has warned off ("You are outmatched", when) and those who attacked him again after it, each with
 	// the time its consent lasts to once off his hate list; nil for every other NPC
@@ -485,17 +513,10 @@ type NPC struct {
 	// templateFight.summoned kept as his hurt is (thanksgiving.go's turkeyKeepsHurt); 0 for every other NPC
 	turkeyWaves uint32
 
-	// siege marks a siege's King or gate (siege.go): its match, the one side
-	// that may hurt it; nil for every other NPC. Its corpse keeps it.
-	siege *npcSiege
 	// reserve keeps it for the party that woke it (reserve.go): no one else may hurt it, and it
 	// notices no one else; nil for every other NPC
 	reserve *npcReserve
 
-	// add is its tie to the creature whose summon called it (summon.go): whose
-	// fight it joined, and its share of that creature's figures; nil for every
-	// other NPC. Its corpse keeps it (a corpse of nothing: handlers' loot).
-	add *addTie
 	// withMaster: it died with its master (masterdeath.go), its body lying
 	// petDismissedLies, a corpse of nothing; its next life clears it
 	withMaster bool
@@ -508,16 +529,8 @@ type NPC struct {
 	NoLoot bool
 	// EmptyCorpse opens for removal on close, but never carries rewards.
 	EmptyCorpse bool
-	// merc is a hired mercenary's (merc.go: Owner its hirer's), familiar a
-	// familiar's (familiar.go: never owned); nil for every other NPC
-	merc     *mercState
+	// familiar is a familiar's (familiar.go: never owned); nil for every other NPC
 	familiar *familiarState
-	// monkey is a Barrel of Monkeys' monkey's (monkeys.go: never owned)
-	monkey *monkeyState
-	// totem is a Totemcaller's totem's (totem.go: never owned)
-	totem *totemState
-	// cloud is the cloud a body standing in one is of (groundcloud.go: never a target)
-	cloud *groundCloud
 	// mercPet is the merc whose pet this is (mercpet.go: Owner its merc's
 	// hirer's), nil for every other NPC
 	mercPet *mercState

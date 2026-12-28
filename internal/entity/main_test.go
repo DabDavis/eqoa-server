@@ -22,9 +22,9 @@ func TestMain(m *testing.M) {
 	// every view on the ticks VisibilityTickInterval apart, which a scene's
 	// ticks are counted by (tickpar_passes.go); viewspread_test.go turns it on
 	viewSpread = false
-	// every roamer the wander knows to be in the world is checked against
-	// the map (roam.go)
-	roamKnownCheck = true
+	// every NPC's word that it is in the world is checked against the map
+	// (npcsets.go's inWorldLocked)
+	npcWorldCheck = true
 	// what the tables say of an NPC's walk, kept on it, is checked against
 	// them at each use (movement.go)
 	moveKindCheck = true

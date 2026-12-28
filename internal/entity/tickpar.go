@@ -196,14 +196,25 @@ func (w *World) unlistSessionsLocked() {
 // returns when all are done. A panic in a worker is the caller's, after
 // every worker stops.
 func parallelFor(workers, n, chunk int, fn func(worker, i int)) {
+	parallelRuns(workers, n, chunk, func(k, lo, hi int) {
+		for i := lo; i < hi; i++ {
+			fn(k, i)
+		}
+	})
+}
+
+// parallelRuns is parallelFor a take at a time, fn(worker, lo, hi) for the run
+// [lo, hi) of chunk items (the last may be shorter): for a pass that reads a run's
+// NPCs ahead of its work on them (npctouch.go).
+func parallelRuns(workers, n, chunk int, fn func(worker, lo, hi int)) {
 	if n <= 0 {
 		return
 	}
 	chunk = max(chunk, 1)
 	workers = min(workers, (n+chunk-1)/chunk)
 	if workers <= 1 {
-		for i := 0; i < n; i++ {
-			fn(0, i)
+		for lo := 0; lo < n; lo += chunk {
+			fn(0, lo, min(lo+chunk, n))
 		}
 		return
 	}
@@ -222,9 +233,7 @@ func parallelFor(workers, n, chunk int, fn func(worker, i int)) {
 			if lo >= n {
 				return
 			}
-			for i := lo; i < min(lo+chunk, n); i++ {
-				fn(k, i)
-			}
+			fn(k, lo, min(lo+chunk, n))
 		}
 	}
 	wg.Add(workers - 1)

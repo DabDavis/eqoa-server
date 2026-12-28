@@ -314,11 +314,12 @@ func (w *World) linkCompanionsLocked() {
 	w.companionsAt = len(w.NPCs)
 	w.companionOf = map[EntityID]EntityID{}
 	w.companions = map[EntityID][]EntityID{}
-	w.syncNPCFindLocked()
-	pair := func(pet, owner *NPC) {
-		w.companionOf[pet.ServerID] = owner.ServerID
-		w.companions[owner.ServerID] = append(w.companions[owner.ServerID], pet.ServerID)
+	for _, n := range w.paired { // the pairs before, whatever became of their NPCs
+		n.petPaired, n.ownsPets = false, false
 	}
+	clear(w.paired)
+	w.paired = w.paired[:0]
+	w.syncNPCFindLocked()
 	var pets []*NPC
 	others := w.companionScratch[:0] // the other fighters among the copies: an instance's creatures
 	for _, n := range w.find.copies {
@@ -328,14 +329,14 @@ func (w *World) linkCompanionsLocked() {
 		if n.petOf != 0 {
 			// a pet its owner summoned: its owner's, no other (creaturepets.go)
 			if o := w.NPCs[n.petOf]; o != nil && companionFighter(o) {
-				pair(n, o)
+				w.pairLocked(n, o)
 			}
 			continue
 		}
 		if n.GMSpawn {
 			// a GM's spawn: the pair its spawning made, no other (gmcompanions.go)
 			if o := w.NPCs[n.gmCompanionOf]; n.gmCompanionOf != 0 && o != nil && o.GMSpawn && companionFighter(o) {
-				pair(n, o)
+				w.pairLocked(n, o)
 			}
 			continue
 		}
@@ -408,11 +409,28 @@ func (w *World) linkCompanionsLocked() {
 			}
 		}
 		if owner != nil {
-			pair(pet, owner)
+			w.pairLocked(pet, owner)
 		}
 	}
 	log.Printf("Companions: %d creatures' pets beside them, of %d NPCs named as pets", len(w.companionOf), len(pets))
 }
+
+// pairLocked makes pet owner's: the maps, and each NPC's own word of it
+// (NPC.petPaired, ownsPets), which the wander goes by. Must be called with the
+// lock held.
+func (w *World) pairLocked(pet, owner *NPC) {
+	w.companionOf[pet.ServerID] = owner.ServerID
+	w.companions[owner.ServerID] = append(w.companions[owner.ServerID], pet.ServerID)
+	pet.petPaired, owner.ownsPets = true, true
+	w.paired = append(w.paired, pet, owner)
+}
+
+// walkedByOwnerLocked reports npc a creature's own pet, whom its owner's wander
+// moves: companionOf's answer, off the NPC itself (the wander asks it of every
+// creature near a player every tick). Between a change of the pairs and their next
+// look nobody is one, as companionOf holds nothing then. Must be called with the
+// lock held.
+func (w *World) walkedByOwnerLocked(npc *NPC) bool { return npc.petPaired && w.companionOf != nil }
 
 // companionMasterLocked is the creature npc is the pet of (the pairs, linkCompanionsLocked), nil for none.
 // Must be called with the lock held.

@@ -233,14 +233,8 @@ type World struct {
 	roamFound  []*NPC
 	roamSpare  []*NPC     // the roamers before
 	roamTurns  []roamTurn // roamSplitLocked's, its room kept
-	// the roamers known to be the map's own (roamersInWorldLocked): at npcGen
-	// roamGen and the map's size roamLen
-	roamKnown bool
-	roamGen   uint64
-	roamLen   int
-	// npcGen is raised at every NPC put into or taken out of the map
-	// (putNPCLocked, dropNPCLocked)
-	npcGen       uint64
+	// npcLen is the map's size as putNPCLocked and dropNPCLocked left it (inWorldLocked)
+	npcLen       int
 	returning    []*NPC   // NPCs on their way home after a fight (chase.go)
 	towns        townGrid // the towns' people, for the wander to keep out of (towns.go); nil until first asked
 	townFolk     int
@@ -494,6 +488,7 @@ type World struct {
 	// for the next (companion.go)
 	companionRules   map[string]companionRule
 	companionScratch []*NPC
+	paired           []*NPC // the pairs' NPCs, their petPaired and ownsPets set
 	// cpets are the pets creatures summon (table npcpets) and those made (creaturepets.go)
 	cpets creaturePetsState
 	// Every item's use, and the hooks that give and take potions (potion.go)
@@ -1012,8 +1007,9 @@ func (w *World) LoadNPCs(npcStore *database.NPCStore) {
 	count := 0
 	hands := map[byte]int{} // the held items' attack types, both hands
 	// one array of them, as they stay for the server's life: an NPC alone is
-	// rounded up to its size class, 104 bytes each over 61,139 of them
-	slab := make([]NPC, len(npcs))
+	// rounded up to its size class, 104 bytes each over 61,139 of them; each on
+	// lines of its own (npctouch.go)
+	slab := make([]npcCell, len(npcs))
 	// and each spelling once: a name is shared by a kind's every creature
 	spellings := map[string]string{}
 	once := func(s string) string {
@@ -1025,7 +1021,7 @@ func (w *World) LoadNPCs(npcStore *database.NPCStore) {
 	}
 	for i, rec := range npcs {
 		rec.NPCName, rec.RobeStyle, rec.Race = once(rec.NPCName), once(rec.RobeStyle), once(rec.Race)
-		npc := &slab[i]
+		npc := &slab[i].NPC
 		npc.fromRecord(rec, classes[database.NPCClassKey(rec.NPCName)], w.rangedModels)
 		w.applyNPCSettingsLocked(npc)
 		w.putNPCLocked(npc)

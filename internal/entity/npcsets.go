@@ -122,9 +122,23 @@ func (w *World) putNPCLocked(npc *NPC) {
 	if npc.Temporary && npc.CopyOf != 0 && w.NPCs[npc.ServerID] != npc {
 		npc.gukMini, npc.gukProp, npc.gukRally, npc.gukBraced = nil, nil, nil, false
 	}
-	known, filed := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n
+	known, filed, own := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n, len(w.NPCs) == w.npcLen
+	if was := w.NPCs[npc.ServerID]; was != npc {
+		if was != nil {
+			was.inWorld = false
+		}
+		// a copy has its original's, and another in the place of one paired is paired as it was
+		// (companion.go's maps go by id)
+		npc.petPaired, npc.ownsPets = w.companionOf[npc.ServerID] != 0, len(w.companions[npc.ServerID]) > 0
+		if npc.petPaired || npc.ownsPets {
+			w.paired = append(w.paired, npc)
+		}
+	}
 	w.NPCs[npc.ServerID] = npc
-	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
+	npc.inWorld = true
+	if own {
+		w.npcLen = len(w.NPCs)
+	}
 	w.npcChangedLocked(npc)
 	if known {
 		w.sets.n = len(w.NPCs)
@@ -134,6 +148,29 @@ func (w *World) putNPCLocked(npc *NPC) {
 	}
 	w.creaturePetPutLocked(npc) // its pets, if it summons any (creaturepets.go)
 }
+
+// inWorldLocked reports npc the world's own under its id. It goes by the NPC's own
+// word: the map's look, two or three waits for memory, was asked of every creature near
+// a player every tick (a profile of Heirloom, 2026-11-29: a fifth of the wander's turn),
+// and putNPCLocked and dropNPCLocked, the only ways in and out, keep the word true. A map
+// changed by hand (this package's tests) is of another size than the two left it and is
+// asked from then on, as is one of an NPC put in by hand. Must be called with the lock held.
+func (w *World) inWorldLocked(npc *NPC) bool {
+	if !npc.inWorld || len(w.NPCs) != w.npcLen || npcAskMap {
+		return w.NPCs[npc.ServerID] == npc
+	}
+	if npcWorldCheck && w.NPCs[npc.ServerID] != npc {
+		panic(fmt.Sprintf("the world: %d (%s) says it is in the world, but the map's is %p, not %p", npc.ServerID, npc.Name, w.NPCs[npc.ServerID], npc))
+	}
+	return true
+}
+
+// npcAskMap has inWorldLocked ask the map every time, as the wander did before 2026-11-29
+// (its test holds the two ways the same); npcWorldCheck has it check each NPC's word
+// against the map, and panic on one that is wrong (this package's tests: main_test.go; a
+// test that swaps an NPC in the map by hand, keeping its size, puts it through
+// putNPCLocked instead).
+var npcAskMap, npcWorldCheck = false, false
 
 // npcChangedLocked is npc new in the world, or made again in place (the GM
 // panel's remake): every set looks at it, and it is filed by what it is now
@@ -153,9 +190,15 @@ func (w *World) npcChangedLocked(npc *NPC) {
 // putNPCLocked keeps the map known. Must be called with the lock held.
 func (w *World) dropNPCLocked(npc *NPC) {
 	id := npc.ServerID
-	known, filed := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n
+	known, filed, own := len(w.NPCs) == w.sets.n, len(w.NPCs) == w.find.n, len(w.NPCs) == w.npcLen
+	if in := w.NPCs[id]; in != nil {
+		in.inWorld = false
+	}
 	delete(w.NPCs, id)
-	w.npcGen++ // the roamers asked of the map again (roamersInWorldLocked)
+	npc.inWorld = false
+	if own {
+		w.npcLen = len(w.NPCs)
+	}
 	w.unfileNPCLocked(id)
 	delete(w.sets.ai.m, id)
 	delete(w.sets.corpse.m, id)

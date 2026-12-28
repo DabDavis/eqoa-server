@@ -134,13 +134,13 @@ func (w *World) leashLocked(npc *NPC) float32 {
 // chaseState is a fight's movement: where it began (the leash's centre, and
 // home after it), its last step, and the way home.
 type chaseState struct {
+	on            bool
+	returning     bool
 	returnToSpawn bool // a summoned assassin fights at the ambush spot, then goes back to camp
 
-	on           bool
 	fromX, fromY float32
 	fromZ        float32
 	last         time.Time
-	returning    bool
 	route        chaseRoute // its way round, while it has one (chaseroute.go)
 	// goal is the enemy its way was made for: a new enemy gets a way of its
 	// own (forRoute), the chase's start kept for the leash

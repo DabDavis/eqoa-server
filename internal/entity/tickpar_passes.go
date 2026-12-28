@@ -204,6 +204,7 @@ func (w *World) entityChannelSyncSystem() {
 		}
 	}
 	c.pass++
+	c.tables.look(w)
 	workers := tickSplitWorkers(len(p.chans))
 	p.pool.grow(workers)
 
@@ -220,7 +221,7 @@ func (w *World) entityChannelSyncSystem() {
 		p.fresh = append(p.fresh, p.pool.fresh[k]...)
 		p.pool.lost[k], p.pool.fresh[k] = p.pool.lost[k][:0], p.pool.fresh[k][:0]
 	}
-	parallelFor(workers, len(p.fresh), 16, func(k, i int) { w.renewLocked(p.fresh[i], &p.pool.entry[k]) })
+	parallelRuns(workers, len(p.fresh), renewRun, func(k, lo, hi int) { w.renewRunLocked(p.fresh[lo:hi], &p.pool.entry[k]) })
 	parallelFor(workers, len(p.chans), 1, func(k, i int) { w.laySlotsLocked(&p.chans[i], &p.pool, k) })
 	c.laid = 0
 	for k, n := range p.pool.laid {
@@ -245,6 +246,13 @@ func (v *parChanView) slots(c *chanCache, pool *tickPool, k, i int) {
 	v.look = v.sess.ChannelLook()
 	v.anew = v.look != vis.laidLook
 	vis.laidLook = v.look
+	sum := uint64(0) // each slot's part's first line, asked for ahead (npctouch.go)
+	for _, kept := range vis.kept {
+		if kept != nil {
+			sum += uint64(kept.id)
+		}
+	}
+	touched(sum)
 	for s, id := range vis.ChannelEntity {
 		if vis.laidEntity[s] != id || vis.laidObject[s] != vis.ChannelObjectID[s] {
 			vis.laidEntity[s], vis.laidObject[s] = id, vis.ChannelObjectID[s]
@@ -274,12 +282,24 @@ func (w *World) laySlotsLocked(v *parChanView, pool *tickPool, k int) {
 	vis, scratch, laid := v.vis, &pool.scratch[k], 0
 	pool.objects[k] = v.conn.ObjectChannels(pool.objects[k][:0])
 	objects := pool.objects[k]
+	sum := uint64(0) // what each slot is judged by, asked for ahead (npctouch.go)
+	for _, kept := range vis.kept {
+		if kept != nil {
+			sum += kept.ver
+		}
+	}
+	for _, ch := range objects {
+		if ch != nil {
+			sum += ch.Laid()
+		}
+	}
+	touched(sum)
 	for s, id := range vis.ChannelEntity {
 		if id == 0 || s+1 >= len(objects) || objects[s+1] == nil {
 			continue
 		}
 		kept, ch := vis.kept[s], objects[s+1]
-		if kept.e.plain && !v.anew && !vis.due[s] && !(v.went && kept.aims) && ch.Laid() == kept.ver &&
+		if kept.plain && !v.anew && !vis.due[s] && !(v.went && kept.aims) && ch.Laid() == kept.ver &&
 			(w.TickCount+uint64(s))%layAgainEvery != 0 {
 			continue
 		}
@@ -289,7 +309,7 @@ func (w *World) laySlotsLocked(v *parChanView, pool *tickPool, k int) {
 		}
 		vis.due[s] = false
 		laid++
-		if kept.e.plain {
+		if kept.plain {
 			ch.PutLaid(data, kept.ver)
 		} else {
 			ch.PutData(data) // under no version: the next pass lays it whatever it holds

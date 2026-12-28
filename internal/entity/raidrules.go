@@ -33,10 +33,10 @@ import (
 type LootRule uint8
 
 const (
-	// LootFreeForAll: anyone loots anything. The default for a plain group.
+	// LootFreeForAll: anyone loots anything.
 	LootFreeForAll LootRule = 0
 	// LootNeedGreed: the rules' items of a raid's kill are rolled on, Need
-	// before Greed (handlers/raidloot.go). The default for a new raid.
+	// before Greed (handlers/raidloot.go). The default for a new group or raid.
 	LootNeedGreed LootRule = 1
 	// LootMaster: a raid's kill holding a rules' item is its master looter's
 	// (the leader's) to take, assign or abandon (handlers/raidloot.go).
@@ -77,8 +77,9 @@ type raidRules struct {
 	assist       EntityID
 }
 
-// setDefaultRaidLootLocked applies the raid default to a group that just became a raid.
-func (g *Group) setDefaultRaidLootLocked() {
+// setDefaultLootLocked gives a group whose leader has chosen no rule the default, need before
+// greed: at its forming, at a restart's restore, and when it becomes a raid.
+func (g *Group) setDefaultLootLocked() {
 	if g.rules.loot == LootFreeForAll && !g.rules.lootSelected {
 		g.rules.loot = LootNeedGreed
 	}
@@ -257,6 +258,7 @@ func (w *World) sweepRaidClaimsAtLocked(now time.Time) {
 // kicked ones). Each seat as the kill found it.
 type RaidKill struct {
 	Group   uint32
+	Plain   bool // a plain group's own rule (grouploot.go), not a raid's
 	Rule    LootRule
 	Leader  RaidSeat
 	Seats   []RaidSeat
@@ -294,7 +296,8 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 		return nil // a Hardcore group helped: no rolls, its corpse not its (hcrules.go)
 	}
 	g := w.raidOfLocked(killer)
-	if g == nil {
+	plain := g == nil
+	if plain {
 		g = w.plainGroupNeedGreedLocked(killer) // a group's own need before greed (grouploot.go)
 	}
 	if g == nil || g.rules.loot == LootFreeForAll {
@@ -304,7 +307,7 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 	if leader == nil {
 		return nil
 	}
-	k := &RaidKill{Group: g.ID, Rule: g.rules.loot, Leader: seatOf(w, leader, false)}
+	k := &RaidKill{Group: g.ID, Plain: plain, Rule: g.rules.loot, Leader: seatOf(w, leader, false)}
 	fought := w.raidFoughtLocked(npc) // a Heroic Raid's loot is its fighters' alone (raidclose.go)
 	if k.Rule == LootMaster && (fought != nil && !fought[leader.CharServerID] ||
 		npc.IcetombVictory() && !w.dungeons.insts[npc.Instance].icetombParticipant(leader)) {
@@ -342,6 +345,9 @@ func (w *World) raidKillLocked(killer *Player, npc *NPC, fallen map[EntityID]uin
 		s := seatOf(w, m, true)
 		k.Seats = append(k.Seats, s)
 		k.Members = append(k.Members, s)
+	}
+	if plain && len(k.Seats) < 2 {
+		return nil // no one to roll against: a player and its mercs, or alone at the kill (grouploot.go)
 	}
 	log.Printf("Raid: group %d's kill of %q under %s: %d seats, %d members", g.ID, npc.Name, k.Rule, len(k.Seats), len(k.Members))
 	return k

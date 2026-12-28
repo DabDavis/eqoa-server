@@ -54,7 +54,7 @@ func (g *Group) isRaid() bool { return len(g.Members) > GroupWindowSize }
 // raiseRaidFlagLocked promotes a group to a raid on its first flag.
 func (g *Group) raiseRaidFlagLocked() {
 	if !raidingLocked(g) {
-		g.setDefaultRaidLootLocked()
+		g.setDefaultLootLocked()
 	}
 	g.flagged = true
 }
@@ -130,7 +130,7 @@ func (w *World) raidChangedLocked(g *Group) {
 	log.Printf("Group: group %d, %d members, raid group %v", g.ID, len(g.Members), now)
 	if now {
 		if !g.flagged {
-			g.setDefaultRaidLootLocked()
+			g.setDefaultLootLocked()
 		}
 		for _, id := range g.Members {
 			if o := w.Players[id]; o != nil {

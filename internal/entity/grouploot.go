@@ -24,6 +24,13 @@ import (
 // its rules' items, its lines), and its members' clients that show the raid's windows are
 // told it in OpcodeRaidState with leader 0 (no raid), the rule byte 1 and flag bit 3
 // (groupRuleFlag), their leader's bit 1 as a raid's.
+//
+// Since 2026-12-27 (the owner: "Enable need b4 greed in groups, turn it on by default") a new
+// group starts under need before greed, as a new raid does; a leader's own choice, free for
+// all included, stands (raidRules.lootSelected). A kill with fewer than two players to roll
+// (a player with its mercs, or one alone in reach) is free for all: no one to roll against.
+// A group's corpse that a won roll leaves empty goes at once, so its creature's respawn time
+// runs from then (handlers/raidloot.go's wonEmptyLocked).
 
 // groupRuleFlag is OpcodeRaidState's flag bit for a plain group's own rule.
 const groupRuleFlag = 8

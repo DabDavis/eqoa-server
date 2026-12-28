@@ -642,12 +642,25 @@ func TestARaidsRulesAreKeptOverARestart(t *testing.T) {
 	if !g.flagged || g.rules.loot != LootFreeForAll || g.rules.helper != r.p[1].ServerID || g.rules.assist != r.p[2].ServerID {
 		t.Fatalf("restored %+v", g)
 	}
-	// a plain group's keeps nothing of the kind
+	// a plain group's keeps its rule, unchosen, and no flag; one from before the default (no rule
+	// written, none chosen) takes it
 	r2 := newRaidRig(t, 3, 30)
 	r2.form(3)
 	b, _ = json.Marshal(r2.w.KeepGroups())
-	if strings.Contains(string(b), "loot") || strings.Contains(string(b), "flagged") {
+	if !strings.Contains(string(b), `"loot":1`) || strings.Contains(string(b), "loot_selected") || strings.Contains(string(b), "flagged") {
 		t.Fatalf("a plain group kept %s", b)
+	}
+	old := r2.w.KeepGroups()
+	old[0].Loot = LootFreeForAll
+	for _, p := range r2.p {
+		p.GroupID = 0
+	}
+	r2.w.groups = nil
+	if n, err := r2.w.RestoreGroups(old); n != 1 || err != nil {
+		t.Fatalf("restored %d: %v", n, err)
+	}
+	if g := r2.raidOf(0); g.rules.loot != LootNeedGreed || g.rules.lootSelected {
+		t.Fatalf("an older snapshot's group: %+v", g.rules)
 	}
 }
 

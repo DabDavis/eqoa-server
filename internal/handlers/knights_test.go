@@ -27,6 +27,9 @@ func TestAKnightHoldsAWeaponInItsPrimaryHandAlone(t *testing.T) {
 	}{
 		{"a shadow knight", ClassShadowKnight, 14, -1},
 		{"a paladin", ClassPaladin, 14, -1},
+		{"a cleric", ClassCleric, 14, -1},
+		{"a magician", ClassMagician, 14, -1},
+		{"a necromancer", ClassNecromancer, 14, -1},
 		{"a warrior", ClassWarrior, 15, 14},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,9 +66,9 @@ func TestAKnightHoldsAWeaponInItsPrimaryHandAlone(t *testing.T) {
 			}
 		})
 	}
-	// only the paladin and the shadow knight
+	// every class but the warrior, ranger, monk, bard and rogue
 	for class := range 15 {
-		if got, want := offHandWeaponBarred(class), class == 2 || class == 3; got != want {
+		if got, want := offHandWeaponBarred(class), !slices.Contains([]int{0, 1, 4, 5, 6}, class); got != want {
 			t.Errorf("class %d barred %v, want %v", class, got, want)
 		}
 	}
@@ -103,5 +106,34 @@ func TestAKnightsWeaponSetLeavesTheOffHandWeapon(t *testing.T) {
 	}
 	if w := f.worn(); w[14] != sword || len(w) != 1 {
 		t.Errorf("worn %v: want the sword alone", w)
+	}
+}
+
+// A weapon a magician put in its off hand before the rule is in the pack,
+// unworn, after a login; its main hand's stays, and so does its held item. The
+// control: a rogue keeps both.
+func TestALoginTakesASecondWeaponOffAClassThatHoldsOne(t *testing.T) {
+	for _, c := range []struct {
+		class Class
+		off   bool
+	}{{ClassMagician, true}, {ClassCleric, true}, {ClassRogue, false}, {ClassWarrior, false}} {
+		f := newGearFixture(t)
+		f.player.Class = int(c.class)
+		main := f.own(f.pattern("Dagger of Insight", 12, 5, 0), 14)
+		off := f.own(f.pattern("Sandhorn Dagger", 14, 5, 0), 15)
+		f.h.charHandler.stowOffHandWeapon(f.player, f.sid)
+		w := f.worn()
+		if w[14] != main || (w[15] == off) == c.off {
+			t.Errorf("class %d: worn %v, want the main hand %d kept and the off hand %d taken off: %v", c.class, w, main, off, c.off)
+		}
+	}
+	// bait and a held item are no weapons
+	f := newGearFixture(t)
+	f.player.Class = int(ClassNecromancer)
+	bait := f.own(f.pattern("can of worms", wearBait, 0, 0), 15)
+	wand := f.own(f.pattern("Wand", 18, 0, 0), 20)
+	f.h.charHandler.stowOffHandWeapon(f.player, f.sid)
+	if w := f.worn(); w[15] != bait || w[20] != wand {
+		t.Errorf("worn %v: want the bait and the wand kept", w)
 	}
 }

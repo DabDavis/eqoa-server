@@ -54,8 +54,8 @@ func TestASecondaryWeaponTakesTheSecondaryHandsPlace(t *testing.T) {
 			15, map[int]string{14: "right dagger", 15: "new fist"}},
 		{"a bard's", ClassBard, []item{right, left}, item{"new dagger", 14, -1},
 			15, map[int]string{14: "right dagger", 15: "new dagger"}},
-		{"a cleric's (any class but a knight holds two here)", ClassCleric, []item{right, left}, item{"new mace", 14, -1},
-			15, map[int]string{14: "right dagger", 15: "new mace"}},
+		{"a cleric's (offHandWeaponBarred)", ClassCleric, []item{right}, item{"new mace", 14, -1},
+			14, map[int]string{14: "new mace"}},
 		// a SECONDARY weapon into a free hand, as before
 		{"the primary hand alone full", ClassRogue, []item{right}, item{"new dagger", 14, -1},
 			15, map[int]string{14: "right dagger", 15: "new dagger"}},
@@ -132,9 +132,8 @@ func clientEitherHandSlot(worn map[int]bool, class Class, level int) int {
 // for every class CLIENT lets hold two, over every set of hands that may be
 // full at once: the hands (14, 15), the two-hander (16), the shield (17), the
 // ranged weapon (18) and the held items (19, 20). EquipSlotFor's gate (those
-// five classes, from 20) is not this server's: every other class but the
-// knights takes the same hand here, and a knight's goes into the primary hand
-// alone. The first free hand of the pair, else the first (the rule until
+// five classes, from 20) is this server's but for the level: every other
+// class's goes into the primary hand alone. The first free hand of the pair, else the first (the rule until
 // petition 1376), fails it wherever both hands are full.
 func TestASecondaryWeaponGoesWhereClientsEquipSlotForPutsIt(t *testing.T) {
 	if clientEitherHandSlot(map[int]bool{14: true, 15: true}, ClassRogue, 60) != equipSecondary {
@@ -159,12 +158,10 @@ func TestASecondaryWeaponGoesWhereClientsEquipSlotForPutsIt(t *testing.T) {
 			}
 			var want int
 			switch class {
-			case ClassPaladin, ClassShadowKnight:
-				want = equipPrimary // offHandWeaponBarred
 			case ClassWarrior, ClassRogue, ClassMonk, ClassRanger, ClassBard:
 				want = clientEitherHandSlot(worn, class, 60) // CLIENT's own
 			default:
-				want = clientEitherHandSlot(worn, ClassWarrior, 60) // ours: as any class's that may hold two
+				want = equipPrimary // offHandWeaponBarred
 			}
 			if !plan.equip || plan.slot != want {
 				t.Errorf("hands %v, class %d: into %d, want %d", worn, class, plan.slot, want)

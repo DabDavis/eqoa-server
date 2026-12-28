@@ -147,7 +147,17 @@ func (q *QuestEngine) pointersLocked(look *factionLook, p *entity.Player, c *que
 				continue
 			}
 			seen[s.ID] = true
-			if c.dismissed[s.ID] || c.timesDone(s.ID) > 0 || q.endsAtGiverLocked(c, s) {
+			if c.dismissed[s.ID] || c.timesDone(s.ID) > 0 {
+				continue
+			}
+			// one of a set finished, others not: what is left (questsets.go)
+			if left := q.setLeftLocked(look, p, c, s); len(left) > 0 {
+				out = append(out, questPointer{quest: s.ID, line: setLine(s, left, questLineChars)})
+				continue
+			}
+			// a set's next quest is pointed to at the same giver too: its
+			// quests are finished in any order, and all of them have left the journal
+			if q.cat.sets[s.ID] == nil && q.endsAtGiverLocked(c, s) {
 				continue
 			}
 			if q.homeCarriesLocked(p, s) {
@@ -312,7 +322,7 @@ func (q *QuestEngine) SendOn(sess *session.Session, p *entity.Player, npc *entit
 			return true
 		}
 	}
-	return false
+	return q.saySetLeftLocked(sess, p, c, look, npc.Name) // questsets.go
 }
 
 // pointerWorlds is how a pointer names a world its giver stands in when no

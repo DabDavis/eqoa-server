@@ -283,8 +283,21 @@ func TestAPlaceQuestIsMarkedAtItsPlace(t *testing.T) {
 	if x, z, ok := where(); !ok || x != 26000 || z != 15725 {
 		t.Errorf("with no place the mark at %v, %v (%v), want the giver's 26000, 15725", x, z, ok)
 	}
+	// at its place too a quest far below the player's level is marked only when
+	// it is the class's own (markNear)
+	f.tw.p.Level = 60
+	f.exec(`UPDATE quests SET offerradius = 6, minlevel = 1, maxlevel = 60, classes = '' WHERE questid = 500`)
+	f.qe.Reload()
+	if _, _, ok := where(); ok {
+		t.Error("anybody's quest of level 1 marked at its place for a level 60")
+	}
+	f.exec(`UPDATE quests SET classes = ? WHERE questid = 500`, itoa(f.tw.p.Class))
+	f.qe.Reload()
+	if x, z, ok := where(); !ok || x != 25450 || z != 15800 {
+		t.Errorf("the class's own quest of level 1 at %v, %v (%v) for a level 60, want 25450, 15800", x, z, ok)
+	}
 	// and a place quest a player may not take is marked nowhere
-	f.exec(`UPDATE quests SET offerradius = 6, classes = '0' WHERE questid = 500`)
+	f.exec(`UPDATE quests SET classes = '0' WHERE questid = 500`)
 	f.qe.Reload()
 	if _, _, ok := where(); ok {
 		t.Error("a quest not for the player's class marked at its place")

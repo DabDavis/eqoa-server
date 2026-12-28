@@ -142,17 +142,17 @@ func (q *QuestEngine) checkPlaceOffers() {
 
 // placeMarksLocked is the map's "!" of the quests offered at a place the
 // player may take now (as the givers' in marksLocked: a name once, none while
-// a quest of its name is under way or finished, only near the player's level):
-// each at its place, its giver's name (or its own) the mark's. byName is the
-// names the givers mark already, which a place's does not mark again. Must be
-// called with q.mu held.
+// a quest of its name is under way or finished, only near the player's level
+// unless it is a class's own: markNear): each at its place, its giver's name
+// (or its own) the mark's. byName is the names the givers mark already, which
+// a place's does not mark again. Must be called with q.mu held.
 func (q *QuestEngine) placeMarksLocked(look *factionLook, p *entity.Player, c *questChar, filter uint8, taken map[string]bool, marked func(string) bool,
 	add func(kind byte, s entity.NPCSpot, mq markQuest)) {
 	for _, qu := range q.cat.places {
 		k := q.cat.foldedName(qu)
 		pl := qu.OfferAt
 		// a filter's (questmarksfilter.go) at any level below the player's
-		if taken[k] || marked(k) || filter == 0 && !markLevelNear(p.Level, qu.MinLevel) || !q.inFilterLocked(p, qu, filter) || pl.World < 0 || pl.World > 255 {
+		if taken[k] || marked(k) || filter == 0 && !markNear(p.Level, qu) || !q.inFilterLocked(p, qu, filter) || pl.World < 0 || pl.World > 255 {
 			continue
 		}
 		if q.mayTakeLocked(look, p, c, qu) != "" {

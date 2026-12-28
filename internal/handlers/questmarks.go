@@ -36,7 +36,8 @@ import (
 //     name is under way or finished (one finished that may be done again
 //     aside); and only while its lowest level is near the player's
 //     (SetQuestMarksBelow: a level 60 may take some 150 quests, three in
-//     five of them for below level 50);
+//     five of them for below level 50), a class's own quests aside
+//     (markNear);
 //   - the NPC of a step the player has to do there (talk, show, give): kind
 //     2, "?", with the step's journal line and what it needs; a giver it is
 //     at shows no "!" besides;
@@ -112,6 +113,22 @@ func QuestMarksBelow() int {
 func markLevelNear(level, min int) bool {
 	n := QuestMarksBelow()
 	return n < 0 || max(min, 1) >= level-n
+}
+
+// classQuest is whether a quest is a class's own: for some classes and fewer
+// than eight (a quest for eight or more is one for nearly everybody).
+func classQuest(qu *database.Quest) bool {
+	return len(qu.Classes) > 0 && len(qu.Classes) < 8
+}
+
+// markNear is whether a quest has its "!" for a player of level level: its
+// lowest level near enough (markLevelNear), or a class's own quest however far
+// below. Each of those opens the next of its chain, so a player who fell
+// behind saw no mark for the one quest that held up all the others: an elf
+// wizard of level 18 with the level 7 quest still to do (Live petition 7868).
+// A player may take one or two of them at a time: no crowd of marks.
+func markNear(level int, qu *database.Quest) bool {
+	return classQuest(qu) || markLevelNear(level, qu.MinLevel)
 }
 
 // questMark is one mark.
@@ -542,7 +559,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			k := q.cat.foldedName(qu)
 			// a quest offered at a place is marked there (questplaceoffer.go);
 			// a filter's at any level below the player's
-			if qu.OfferAt != nil || taken[k] || filter == 0 && !markLevelNear(p.Level, qu.MinLevel) || !q.inFilterLocked(p, qu, filter) {
+			if qu.OfferAt != nil || taken[k] || filter == 0 && !markNear(p.Level, qu) || !q.inFilterLocked(p, qu, filter) {
 				continue
 			}
 			if d < 0 {

@@ -315,6 +315,60 @@ func TestQuestMarksNearThePlayersLevel(t *testing.T) {
 	}
 }
 
+// A class's own quest is marked however far below the player's level (Live
+// petition 7868: past level 17 nothing showed an elf wizard that the level 7
+// quest of the class was the next to do): one for the player's class alone and
+// one for seven classes, on the map and over the giver's head (quests.markers
+// "all"), at a level 60 as at an 11. The controls: a quest for eight classes
+// and one for anybody have the level window still, another class's quest is
+// marked nowhere, and a class quest above the player's level is not either.
+func TestQuestMarksAClassQuestAtAnyLevel(t *testing.T) {
+	setHeadMode(t, "all")
+	f := newQuestFixture(t)
+	f.tw.p.HP, f.tw.p.Class = 100, 13
+	var givers []uint32
+	for i, n := range []string{"Own", "Seven", "Eight", "Anybody", "Other", "Above"} {
+		givers = append(givers, f.tw.add(i+1, &entity.NPC{ServerID: entity.EntityID(701 + i), Name: n,
+			SpawnX: 25403 + 10*float32(i), SpawnY: 54.1, SpawnZ: 15725}))
+	}
+	f.tw.add(9, &entity.NPC{ServerID: 709, Name: "Kellina", SpawnX: 25404, SpawnY: 54.1, SpawnZ: 15740})
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes) VALUES
+		(20011, 'The wizard''s', 1, 'Own', 1, 60, '13'), (20012, 'The seven''s', 1, 'Seven', 1, 60, '7, 8, 9, 10, 11, 12, 13'),
+		(20013, 'The eight''s', 1, 'Eight', 1, 60, '7, 8, 9, 10, 11, 12, 13, 14'), (20014, 'Anybody''s', 1, 'Anybody', 1, 60, ''),
+		(20015, 'The warrior''s', 1, 'Other', 1, 60, '0'), (20016, 'The next''s', 1, 'Above', 61, 70, '13')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal)
+		SELECT questid, 1, 'talk', 'Kellina', 'a' FROM quests WHERE questid BETWEEN 20011 AND 20016`)
+	f.reload()
+	f.msgs()
+	headAnswer(t, f.tw.w, f.tw.s, 1)
+	for _, c := range []struct {
+		level int
+		want  string
+		heads []int
+	}{
+		{60, "Own: The wizard's|Seven: The seven's", []int{0, 1}},
+		{12, "Own: The wizard's|Seven: The seven's", []int{0, 1}},
+		{11, "Anybody: Anybody's|Eight: The eight's|Own: The wizard's|Seven: The seven's", []int{0, 1, 2, 3}},
+	} {
+		f.tw.p.Level = c.level
+		if got := strings.Join(f.takeMarksBy(), "|"); got != c.want {
+			t.Errorf("level %d: marks %q, want %q", c.level, got, c.want)
+		}
+		heads := map[uint32]string{}
+		for _, i := range c.heads {
+			heads[givers[i]] = "!"
+		}
+		got, ok := f.headLook(t)
+		if c.level == 12 { // the heads of level 60 stand
+			if ok {
+				t.Errorf("level 12: heads sent again: %v", got)
+			}
+			continue
+		}
+		f.headSame(t, "level "+itoa(c.level)+"'s heads", got, ok, heads)
+	}
+}
+
 // A giver where the player has a step to do shows that step's "?" alone, not
 // a "!" for its own quest besides; once the step is done, its "!" is back.
 // The control: the giver's "!" before the step is taken.

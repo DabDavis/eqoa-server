@@ -41,8 +41,8 @@ import (
 //
 // "?" goes before "!" at one NPC. Which quests are marked is the server's:
 // quests.markers "flagged" (the default) the quests of table questmarks, "all"
-// every quest (a "!" only near the player's level, as the map's
-// markLevelNear), "off" none, and no offer is made. The marks are worked out
+// every quest (a "!" only near the player's level or for a class's own quest,
+// as the map's markNear), "off" none, and no offer is made. The marks are worked out
 // by name in the engine, never per tick: when the quests change (a quest
 // taken, a step done, a kill counted, a GM's edit: nudge), when the player's
 // level, class, race, tunar or pack changes, and every headEvery besides (a
@@ -329,7 +329,7 @@ func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *qu
 			continue
 		}
 		for _, qu := range of.quests {
-			if !q.headShows(qu) || all && !markLevelNear(p.Level, qu.MinLevel) {
+			if !q.headShows(qu) || all && !markNear(p.Level, qu) {
 				continue
 			}
 			if q.mayTakeLocked(look, p, c, qu) != "" {

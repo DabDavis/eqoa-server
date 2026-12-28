@@ -42,7 +42,8 @@ import (
 // Chosen, as no capture holds a creature helping another:
 //   - "sight" is a radius in the same world and a line of sight (sight.go) to
 //     the one attacked or its attacker, so a guard behind a house, or on the
-//     floor above, sees no hit;
+//     floor above, sees no hit; a fight just round a trunk or a post it notices
+//     (seesRoundLocked, Live petition 7680);
 //   - the radius: 10 unless its row says (the owner, 2026-11-26, petition 3234:
 //     "should be only within 10"; it was 30, a spell's usual range, and pulled
 //     a camp's far side onto a single pull);
@@ -171,16 +172,56 @@ func (w *World) helperLocked(helper, victim *NPC, now time.Time) bool {
 }
 
 // helperSeesLocked reports a helper with a line of sight (sight.go) to the one
-// attacked or to its attacker. Must be called with the lock held.
+// attacked or to its attacker, or one with the fight just round something in
+// the way (seesRoundLocked). Must be called with the lock held.
 func (w *World) helperSeesLocked(helper, victim *NPC, enemy EntityID) bool {
 	if w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, victim.X, victim.Y, victim.Z) {
 		return true
 	}
 	if c := w.NPCs[enemy]; c != nil {
-		return w.npcsShareLocked(helper, c) && w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, c.X, c.Y, c.Z)
+		if w.npcsShareLocked(helper, c) && w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, c.X, c.Y, c.Z) {
+			return true
+		}
+	} else if p := w.Players[enemy]; p != nil && w.npcSharesLocked(helper, p) &&
+		w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, p.X, p.Y, p.Z) {
+		return true
 	}
-	p := w.Players[enemy]
-	return p != nil && w.npcSharesLocked(helper, p) && w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, p.X, p.Y, p.Z)
+	return w.seesRoundLocked(helper, victim)
+}
+
+// How a helper notices a fight just round something in the way (seesRoundLocked):
+// at most helpRoundNear off, by a place helpRoundSide to either side of the
+// middle between the two.
+const (
+	helpRoundNear         = DefaultSocialRadius
+	helpRoundSide float32 = 4
+)
+
+// seesRoundLocked reports victim's fight close to helper and only just hidden
+// from it, by a trunk, a post or a rock: a place a few steps to the side of the
+// straight line sees them both. Live petition 7680 (2026-12-28): three level 48
+// pickclaws stand round a tree in Tunaria (16667, 14193), 4.4 off each other
+// with its trunk, 4 across, between them. A magician's pets struck one for three
+// seconds and neither of the others stirred, for each saw neither the one struck
+// nor the pets behind the trunk; both saw the magician further off, so the
+// magician's own spell sent them there and not at the pets. A wall longer than
+// the way round, a floor and a closed room hide a fight as they did. Must be
+// called with the lock held.
+func (w *World) seesRoundLocked(helper, victim *NPC) bool {
+	dx, dz := victim.X-helper.X, victim.Z-helper.Z
+	d := distXZ(helper.X, helper.Z, victim.X, victim.Z)
+	if d == 0 || dist3(helper.X, helper.Y, helper.Z, victim.X, victim.Y, victim.Z) > helpRoundNear {
+		return false
+	}
+	x, y, z := (helper.X+victim.X)/2, (helper.Y+victim.Y)/2, (helper.Z+victim.Z)/2
+	for _, side := range [2]float32{helpRoundSide, -helpRoundSide} {
+		sx, sz := x-dz/d*side, z+dx/d*side
+		if w.inSightLocked(helper.World, helper.X, helper.Y, helper.Z, sx, y, sz) &&
+			w.inSightLocked(helper.World, sx, y, sz, victim.X, victim.Y, victim.Z) {
+			return true
+		}
+	}
+	return false
 }
 
 // socialAssistLocked is a hit on victim by attackerID seen by the social NPCs

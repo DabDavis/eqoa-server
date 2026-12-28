@@ -15,8 +15,8 @@ import (
 // trees should block aoes, also walls". It holds for:
 //
 //   - a creature noticing a player, on sight or as it heals itself (aggro.go);
-//   - a social NPC coming to help, which sees the one attacked or its attacker
-//     (socialaggro.go);
+//   - a social NPC coming to help, which sees the one attacked or its attacker,
+//     or has the fight just round a trunk or a post (socialaggro.go);
 //   - an area spell, whoever casts it (area.go, classtemplate.go,
 //     pettemplate.go, potion.go): it reaches a body only with nothing between
 //     the body and its caster, nor between the body and its centre, looked at

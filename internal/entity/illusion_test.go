@@ -403,3 +403,56 @@ func TestIllusionLandsOnTheChosenPlayer(t *testing.T) {
 	}
 
 }
+
+// A form that is a group's lands on the whole group with everything else its
+// spell gives, whoever is targeted (the live game's lists: "Group Wolf Form -
+// Group, Wolf Form, Increase STR by 29, AGI by 29, SoW"; Live petition 7808:
+// "why doesn't group wolf form change the whole group?"). It went as a
+// glamour does, to its caster or the one member it had targeted. The
+// controls: a member out of its range and someone near who is not of the
+// group keep their own bodies.
+func TestGroupFormLandsOnTheWholeGroup(t *testing.T) {
+	c := illusionRig(t)
+	add := func(id uint32, name string, x float32, group uint32) *Player {
+		s := c.w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, byte(id)), Port: 7000}, id, id, uint16(id), 3, true)
+		p := &Player{ServerID: EntityID(1000 + id), Name: name, Race: 0, Sex: 1, ModelID: 223572789, Size: 1, Level: 46, HP: 100, MaxHP: 100, Speed: c.p.Speed, X: x, Y: c.p.Y, Z: c.p.Z, GroupID: group}
+		c.w.Players[p.ServerID] = p
+		s.SetECSEntity(p)
+		s.SetCharacterInWorld(true)
+		s.SetPlayerObjectID(0x22220000 + id)
+		return p
+	}
+	near, far, stranger := add(11, "Near", c.p.X+4, 7), add(12, "Far", c.p.X+60, 7), add(13, "Stranger", c.p.X+4, 0)
+	c.p.GroupID = 7
+	c.w.groups = map[uint32]*Group{7: {ID: 7, Members: []EntityID{c.p.ServerID, near.ServerID, far.ServerID}}}
+	vs := GetOrCreateVisibility(c.sess)
+	vs.ChannelEntity[1], vs.ChannelObjectID[1] = near.ServerID, 0x01312E99
+
+	const wolf = 0x30f8e15a
+	js := `{"v":1,"scope":"group","target_type":"Friendly","harmful":false,"duration_s":1800,"stack":3,"level":46,"min_level":1,"radius":30,"effects":[` +
+		`{"id":"01CC","type":"Statistic Absolute","kind":"speed","amount":130,"absolute":true,"dispel_on_cast":true,"dispel_on_contact":true},` +
+		`{"id":"01CD","type":"Alter Appearance","kind":"illusion","sprite":"0x5AE1F830"},` +
+		`{"id":"01CE","type":"Statistic Change","kind":"stat","stat":"str","amount":29},{"id":"01CE","type":"Statistic Change","kind":"stat","stat":"agi","amount":29}]}`
+	pack := wbSpell(700538, 46, 2, "Group Wolf Form", js)
+	plain := near.SpeedNow()
+	for i, target := range []uint32{0xFFFFFFFF, 0x01312E99} { // no one targeted, then one of the group
+		at := time.Duration(i) * time.Minute
+		for _, p := range []*Player{c.p, near} {
+			c.w.endIllusionsLocked(p, 0)
+		}
+		c.land(t, pack, target, at)
+		for _, p := range []*Player{c.p, near} {
+			if m, _ := channelBody(p); m != wolf {
+				t.Errorf("target %#x: %s is model %#x, want the wolf's %#x", target, p.Name, m, wolf)
+			}
+			if p.Mods.Str != 29 || p.Mods.Agi != 29 || p.SpeedNow() <= plain {
+				t.Errorf("target %#x: %s has STR +%d AGI +%d and runs at %v; want 29, 29 and faster than %v", target, p.Name, p.Mods.Str, p.Mods.Agi, p.SpeedNow(), plain)
+			}
+		}
+		for _, p := range []*Player{far, stranger} {
+			if m, _ := channelBody(p); m != uint32(p.ModelID) || len(p.Effects) != 0 {
+				t.Errorf("target %#x: %s is model %#x with %d effects, want its own body and none", target, p.Name, m, len(p.Effects))
+			}
+		}
+	}
+}

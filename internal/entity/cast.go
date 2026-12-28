@@ -1294,7 +1294,12 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 	case FormEnd:
 		return []EntityID{p.ServerID}, ""
 	case FormGroup:
-		return w.glamourTargetsLocked(sess, p, spell, targetObjectID)
+		// a glamour picks one of its caster's group; a form that is the group's
+		// (scope 2: "Group Wolf Form", "Halfling Heroism") goes on all of it,
+		// with whatever else the spell gives, as any group spell below
+		if spell.Scope != 2 {
+			return w.glamourTargetsLocked(sess, p, spell, targetObjectID)
+		}
 	}
 	// a resurrection whose line says Self goes on its caster, whatever its
 	// record's scope (resurrect.go: the paladin's self-rez)

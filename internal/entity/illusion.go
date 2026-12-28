@@ -42,7 +42,7 @@ type FormKind int
 const (
 	FormNone  FormKind = iota
 	FormSelf           // "Illusion: X", "X Form": the caster, whatever is targeted (an "Illusion: X" of target scope: illusionTargetsLocked)
-	FormGroup          // "Glamour: X": the caster or a member of its group
+	FormGroup          // "Glamour: X": the caster or a member of its group; the whole group of a group spell (scope 2, castTargetsLocked)
 	FormEnd            // "Remove Illusion", "True Form": the caster's own body back
 )
 

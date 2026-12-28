@@ -204,21 +204,29 @@ func TestANearEventTakesItsStepsPlace(t *testing.T) {
 }
 
 // Coming in again while one's own creature stands: told it is here, not that
-// others are (Live petition 7703). A group mate's run the same. The controls: a
-// stranger's run, and one's own with nothing of it standing any more, keep the
-// words for a lock held.
+// others are (Live petition 7703). A group mate's run the same. Once it has
+// fallen and the lock is still held, that it is to come again (petition 7738).
+// The control: a stranger's run keeps the words for a lock held, whatever stands.
 func TestANearStepNamesOnesOwnCreature(t *testing.T) {
-	const others, here = "Others are there already. Come back when they are done.", "Rauntet is here already. Have a look around."
+	const (
+		others = "Others are there already. Come back when they are done."
+		here   = "Rauntet is here already. Have a look around."
+		fell   = "Rauntet has only just fallen. Stay close, and it will be back for you soon."
+		yet    = "It isn't over here yet. Stay close."
+	)
 	for _, tc := range []struct {
 		name string
 		by   string // whose run: "own" (its near event's), "mate", "stranger"
-		dead bool   // what it raised is gone
+		now  string // what became of what it raised: "" it stands, "fell", "gone" (not by a death)
 		want string
 	}{
-		{"one's own", "own", false, here},
-		{"a group mate's", "mate", false, here},
-		{"a stranger's", "stranger", false, others},
-		{"one's own, its creature gone", "own", true, others},
+		{"one's own", "own", "", here},
+		{"a group mate's", "mate", "", here},
+		{"a stranger's", "stranger", "", others},
+		{"one's own, its creature dead", "own", "fell", fell},
+		{"a group mate's, its creature dead", "mate", "fell", fell},
+		{"a stranger's, its creature dead", "stranger", "fell", others},
+		{"one's own, its creature gone", "own", "gone", yet},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, e := nearFixture(t)
@@ -255,10 +263,13 @@ func TestANearStepNamesOnesOwnCreature(t *testing.T) {
 			if up := e.RunStanding("rauntet"); len(up) != 1 || up[0] != "Rauntet" {
 				t.Fatalf("standing: %q, want Rauntet", up)
 			}
-			if tc.dead {
+			if tc.now != "" {
 				e.mu.Lock()
 				for _, r := range e.runs {
 					r.spawns = nil
+					if tc.now == "fell" {
+						r.fell = append(r.fell, "Rauntet")
+					}
 				}
 				e.mu.Unlock()
 			}

@@ -133,27 +133,44 @@ func nearQuestsOf(all []*database.Quest) map[int]bool {
 
 // nearBusyLocked is what p is told, on step st, when a trigger among a near
 // place's events is kept from firing by its lock, "" when they may run: its
-// event's text, or, while the run is p's own or one of its group's and what it
-// raised still stands, that it is here. Live petition 7703: Rauntet had risen
-// for a player in the pit below; they stepped out of the place and in again and
-// were told that others were there, to come back when they are done.
+// event's text, or, while the run is p's own or one of its group's, how that
+// run stands (nearOwnRun). Live petition 7703: Rauntet had risen for a player
+// in the pit below; they stepped out of the place and in again and were told
+// that others were there, to come back when they are done.
 func (q *QuestEngine) nearBusyLocked(p *entity.Player, st *database.QuestStep, evs []database.QuestEvent) string {
 	for _, e := range evs {
 		if e.Do != database.EventTrigger || !Triggers().BusyNamed(e.Trigger) {
 			continue
 		}
-		if up := Triggers().RunStanding(e.Trigger); len(up) > 0 && (Triggers().RunBy(e.Trigger) == p.CharServerID || q.mateRunsLocked(p, e.Trigger)) {
-			who := up[0]
-			for _, n := range up {
-				if strings.EqualFold(n, strings.TrimSpace(st.Target)) {
-					who = n // what the step hunts, among all that rose
-				}
-			}
-			return who + " is here already. Have a look around."
+		if Triggers().RunBy(e.Trigger) == p.CharServerID || q.mateRunsLocked(p, e.Trigger) {
+			return nearOwnRun(e.Trigger, st)
 		}
 		return orText(e.Text, "Others are there already. Come back when they are done.")
 	}
 	return ""
+}
+
+// nearOwnRun is what a player on step st is told of a run of trigger that is
+// their own or their group's and holds its lock: what it raised is here, or has
+// fallen and comes again. Whoever stays in the place needs do nothing more
+// (checkNear: nearWaiting), so the words say to stay. Live petition 7738: a
+// group's Tomb Keeper had just been killed, its lock was held a minute longer,
+// and a mate who came in then was told that others were there.
+func nearOwnRun(trigger string, st *database.QuestStep) string {
+	target := strings.TrimSpace(st.Target)
+	if up := Triggers().RunStanding(trigger); len(up) > 0 {
+		who := up[0]
+		for _, n := range up {
+			if strings.EqualFold(n, target) {
+				who = n // what the step hunts, among all that rose
+			}
+		}
+		return who + " is here already. Have a look around."
+	}
+	if target != "" && Triggers().RunKilled(trigger, target) {
+		return target + " has only just fallen. Stay close, and it will be back for you soon."
+	}
+	return "It isn't over here yet. Stay close."
 }
 
 // checkNear runs the near events of the characters standing in their steps'

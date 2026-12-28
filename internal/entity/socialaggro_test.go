@@ -2,6 +2,7 @@ package entity
 
 import (
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 )
@@ -192,8 +193,8 @@ func TestHelpersThatDoNotCome(t *testing.T) {
 	}
 }
 
-// A pet's hit sends the helpers at its owner (they do not run after pets).
-func TestAPetsHitSendsTheHelpersAtItsOwner(t *testing.T) {
+// A pet's hit sends the helpers at the pet (the owner, 2026-12-27), not at its owner.
+func TestAPetsHitSendsTheHelpersAtThePet(t *testing.T) {
 	f := newSocialFix(t)
 	victim := f.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
 	helper := f.npc(101, "Guard Brenna", 30, humanBody, 1008, 1000)
@@ -205,8 +206,114 @@ func TestAPetsHitSendsTheHelpersAtItsOwner(t *testing.T) {
 	if victim.CurrentEnemy != pet.ServerID {
 		t.Fatalf("the guard hit fights the pet: enemy %d", victim.CurrentEnemy)
 	}
+	if helper.CurrentEnemy != pet.ServerID || helper.Threats[f.p.ServerID] != 0 {
+		t.Errorf("the helper went for %d (hate for the owner %d), want the pet %d alone",
+			helper.CurrentEnemy, helper.Threats[f.p.ServerID], pet.ServerID)
+	}
+}
+
+// A pet sent at one of three (a necromancer's, at Xrag's children): all three
+// close on it and stay on it, and none turns to its owner 25 off until the pet
+// is gone.
+func TestAPetPullHoldsTheWholePackUntilItIsGone(t *testing.T) {
+	f := newCampFix(t)
+	f.w.SetSocialRules(map[string]SocialRule{"gnoll strongfang": {Social: true}})
+	f.moveTo(campX-25, campZ)
+	pack := []*NPC{
+		f.npc(100, "gnoll strongfang", 20, bearBody, campX, campZ),
+		f.npc(101, "gnoll strongfang", 20, bearBody, campX+8, campZ),
+		f.npc(102, "gnoll strongfang", 20, bearBody, campX, campZ+8),
+	}
+	pet := f.npc(300, "Bone servant", 30, bearBody, campX-2, campZ)
+	pet.Owner, pet.HP, pet.MaxHP = f.p.ServerID, 100000, 100000
+	strike := func() {
+		f.w.mu.Lock()
+		f.w.updateAggro(pack[0], pet.ServerID, 20)
+		f.w.mu.Unlock()
+	}
+	strike()
+	for i := 0; i < 60; i++ {
+		f.tick()
+		if i%10 == 0 {
+			strike()
+		}
+		for _, n := range pack {
+			if n.CurrentEnemy != pet.ServerID || n.Threats[f.p.ServerID] != 0 {
+				t.Fatalf("tick %d: %d fights %d (hate for the owner %d), want the pet", i, n.ServerID, n.CurrentEnemy, n.Threats[f.p.ServerID])
+			}
+		}
+	}
+	for _, n := range pack {
+		if d := distXZ(n.X, n.Z, pet.X, pet.Z); d > 10 {
+			t.Errorf("%d never closed on the pet: %.1f off", n.ServerID, d)
+		}
+	}
+	f.w.mu.Lock()
+	f.w.petHateToMasterLocked(pet.ServerID)
+	f.w.dropAggroLocked(pet.ServerID)
+	f.w.mu.Unlock()
+	for _, n := range pack {
+		if !f.attacks(n) {
+			t.Errorf("the pet gone, %d fights %d, want its owner", n.ServerID, n.CurrentEnemy)
+		}
+	}
+}
+
+// The owner's own hit calls them at the owner, a pet out or not.
+func TestTheOwnersOwnHitStillCallsThemAtTheOwner(t *testing.T) {
+	f := newSocialFix(t)
+	victim := f.npc(100, "Guard Alinon", 30, humanBody, 1000, 1000)
+	helper := f.npc(101, "Guard Brenna", 30, humanBody, 1008, 1000)
+	pet := f.npc(300, "Iron Golem", 30, bearBody, 1002, 1000)
+	pet.Owner = f.p.ServerID
+	f.hit(victim, 5)
 	if !f.attacks(helper) {
-		t.Errorf("the helper went for %d, want the pet's owner %d", helper.CurrentEnemy, f.p.ServerID)
+		t.Errorf("the helper went for %d, want the player", helper.CurrentEnemy)
+	}
+}
+
+// A damage tick whose caster has run off or left the world calls no one: each
+// helper gave up at once and was called again at the next tick. One still by
+// the fight, out of the helpers' own range, calls them as ever.
+func TestATickCallsNoOneAtACasterWhoHasGone(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		off   float32
+		world uint8
+		comes bool
+	}{{"30 off", 30, 0, true}, {"3000 off", 3000, 0, false}, {"in another world", 0, 5, false}} {
+		f := newCampFix(t)
+		f.w.SetSocialRules(map[string]SocialRule{"gnoll strongfang": {Social: true}})
+		v := f.npc(100, "gnoll strongfang", 20, bearBody, campX, campZ)
+		h := f.npc(101, "gnoll strongfang", 20, bearBody, campX+8, campZ)
+		d, err := ParseSpellJSON("Disease Cloud", "", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"duration_s":600,`+
+			`"stack":0,"level":4,"min_level":1,"req_equipment":"Any","sheet_type":"DoT","effects":[{"kind":"hp_tick","amount":-10}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.HP, v.MaxHP = 100000, 100000
+		cs := &castState{spell: CastSpell{SpellID: 902, Name: "Disease Cloud", Level: 4, Scope: 1, Def: d}, caster: f.p.ServerID,
+			targets: []EntityID{v.ServerID}}
+		f.moveTo(campX+20, campZ)
+		f.w.mu.Lock()
+		f.w.landOnNPCLocked(cs, f.p, f.sess, v, f.now)
+		f.w.mu.Unlock()
+		if len(v.Effects) != 1 {
+			t.Fatalf("effects %d", len(v.Effects))
+		}
+		h.CurrentEnemy, h.Threats = 0, nil // the landing's call, over
+		f.moveTo(campX+c.off, campZ)
+		f.p.World = c.world
+		f.w.mu.Lock()
+		f.w.tickNPCEffectLocked(v, v.Effects[0], f.now.Add(15*time.Second))
+		quiet := f.w.socialQuiet
+		f.w.mu.Unlock()
+		if quiet {
+			t.Errorf("caster %s: socialQuiet left set", c.what)
+		}
+		if got := h.CurrentEnemy != 0; got != c.comes {
+			t.Errorf("caster %s: came %v, want %v", c.what, got, c.comes)
+		}
 	}
 }
 

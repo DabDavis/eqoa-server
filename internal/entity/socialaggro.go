@@ -21,7 +21,7 @@ import (
 // (updateAggro: a melee hit, a spell's damage or its landing, a hate clause, a
 // resisted charm, each damage tick), every social NPC of the same faction
 // standing within its social radius of it, in its world, joins the fight
-// against the attacker as a hit of its own would start one (addThreatLocked:
+// against the attacker (the pet itself) as a hit of its own would start one (addThreatLocked:
 // the chase, the leash and the way home are the fight's). Every hit calls them
 // again, so one that walks up late joins at the next hit it is near; a player
 // who only runs past them with a fight on is left alone.
@@ -49,9 +49,14 @@ import (
 //   - a helper already fighting, on its way home after a fight, dead, hidden,
 //     a pet or a charmed creature, a dummy, or with the NPC bit (0x80: it
 //     attacks no one, aggro.go) does not come; nor does anyone for a pet;
-//   - a pet's hit sends them at its owner: a creature does not run after a pet
-//     (npcFightPetLocked lets one 10 off go), so one sent at a pet 25 off would
-//     drop it at once and help no one;
+//   - a pet's hit sends them at the pet, a merc's at the merc: whoever struck
+//     (the owner, 2026-12-27: "They should go to the pet first"). Its owner
+//     comes into it as in any fight with a pet: by a hit or a heal of their
+//     own, or when the pet is gone (pethate.go). A familiar draws no hate
+//     (familiar.go), so its hit still sends them at its owner;
+//   - a damage tick whose caster has left the world or run past npcGiveUp
+//     calls no one (goneFromLocked): every helper would give up at once and be
+//     called again at the next tick;
 //   - their joining calls no one else: the next hit on one of them does;
 //   - a GM's #aggro off counts for nothing here: the GM attacked.
 
@@ -110,21 +115,27 @@ func (w *World) ofFactionLocked(npc *NPC, faction string) bool {
 }
 
 // socialEnemyLocked is whom the NPCs that help go for after a hit by
-// attackerID: a player in the world, or a pet's owner (the file's doc); 0
-// for anyone else. Must be called with the lock held.
+// attackerID: a living player, or a player's living pet or merc itself (a
+// familiar's owner); 0 for anyone else (the file's doc). Must be called with
+// the lock held.
 func (w *World) socialEnemyLocked(attackerID EntityID) EntityID {
-	if p, ok := w.Players[attackerID]; ok {
+	if p := w.Players[attackerID]; p != nil {
 		if p.IsDead() {
 			return 0
 		}
 		return attackerID
 	}
-	if pet, ok := w.NPCs[attackerID]; ok && pet.Owner != 0 {
-		if p, ok := w.Players[pet.Owner]; ok && !p.IsDead() {
-			return pet.Owner
-		}
+	pet := w.NPCs[attackerID]
+	if pet == nil {
+		return 0
 	}
-	return 0
+	if p := w.Players[pet.Owner]; p == nil || p.IsDead() {
+		return 0
+	}
+	if pet.Dead || w.isFamiliarIDLocked(attackerID) {
+		return pet.Owner
+	}
+	return attackerID
 }
 
 // helperLocked reports a social NPC free to come to victim's help: the
@@ -213,6 +224,13 @@ func (w *World) socialAssistLocked(victim *NPC, attackerID EntityID) {
 			helper.Name, victim.Name, w.entityNameLocked(enemy),
 			dist3(helper.X, helper.Y, helper.Z, victim.X, victim.Y, victim.Z), w.socialFactionLocked(helper))
 	}
+}
+
+// goneFromLocked reports a caster no longer by npc: in another world or
+// instance, or past where a creature gives a fight up (npcGiveUp). Must be
+// called with the lock held.
+func (w *World) goneFromLocked(npc *NPC, p *Player) bool {
+	return !w.npcSharesLocked(npc, p) || distXZ(npc.X, npc.Z, p.X, p.Z) > npcGiveUp
 }
 
 // entityNameLocked is a player's or an NPC's name, for the log.

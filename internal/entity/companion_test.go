@@ -54,15 +54,15 @@ func TestACreatureAndItsPetFightAsOne(t *testing.T) {
 		t.Errorf("the minion hit: the necromancer's threats %v, the griffawn's %v", owner.Threats, other.Threats)
 	}
 
-	// a player's pet's hit sends them at its owner
+	// a player's pet's hit sends them at the pet
 	w, owner, pet, _, p = companionWorld(t)
 	ppet := &NPC{ServerID: 5001, Name: "Fire Elemental", Level: 40, Owner: p.ServerID, HP: 1, MaxHP: 1, X: 105, Z: 100}
 	w.NPCs[ppet.ServerID] = ppet
 	w.mu.Lock()
 	w.updateAggro(owner, ppet.ServerID, 50)
 	w.mu.Unlock()
-	if pet.Threats[p.ServerID] == 0 {
-		t.Errorf("a player's pet's hit: the minion's threats %v, want its owner's", pet.Threats)
+	if pet.Threats[ppet.ServerID] == 0 || pet.Threats[p.ServerID] != 0 {
+		t.Errorf("a player's pet's hit: the minion's threats %v, want the pet's alone", pet.Threats)
 	}
 
 	// the owner gives up: its pet goes home with it; the griffawn keeps its fight

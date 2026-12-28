@@ -572,7 +572,7 @@ func (w *World) areaStartLocked(p *Player, cs *castState, now time.Time) {
 		}
 	} else if (cs.spell.Scope == 2 || d.Target == TargetGroup) && !d.Harmful {
 		cs.targets = []EntityID{p.ServerID}
-		near = w.groupNearLocked(p, r)
+		near = w.groupNearLocked(p, r, songNeedsNoSight(p, &cs.spell))
 		most = a.mostOfGroup(len(near) + 1)
 	} else {
 		if d.Harmful {
@@ -854,9 +854,10 @@ func (w *World) areaFriendsLocked(p *Player, cs *castState, cx, cy, cz, r float3
 
 // groupNearLocked is a group's area beside its caster: each member alive in
 // its world within r of it and in its sight (sight.go), each member's pet (its
-// own too) and the group's mercs. Must be
+// own too) and the group's mercs. unseen takes those out of its sight too (a
+// bard's song: songNeedsNoSight). Must be
 // called with the lock held.
-func (w *World) groupNearLocked(p *Player, r float32) []areaNear {
+func (w *World) groupNearLocked(p *Player, r float32, unseen bool) []areaNear {
 	members := w.spellGroupLocked(p) // in a raid its group of four (raidgroupspells.go)
 	if len(members) == 0 {
 		members = []*Player{p}
@@ -869,7 +870,7 @@ func (w *World) groupNearLocked(p *Player, r float32) []areaNear {
 		// in its caster's sight too (sight.go: the owner, 2026-11-18, "healing
 		// shouldnt fire if there is no Line of sight")
 		if dd := dist3(x, y, z, p.X, p.Y, p.Z); world == p.World && dd <= r && w.instanceOfLocked(id) == p.instanceKey() &&
-			w.inSightLocked(world, p.X, p.Y, p.Z, x, y, z) {
+			(unseen || w.inSightLocked(world, p.X, p.Y, p.Z, x, y, z)) {
 			out = append(out, areaNear{id, dd})
 		}
 	}

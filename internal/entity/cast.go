@@ -1323,14 +1323,15 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		return []EntityID{pet.ServerID}, ""
 	case 2:
 		ids := []EntityID{p.ServerID}
-		members := w.spellGroupLocked(p) // in a raid its group of four (raidgroupspells.go)
+		unseen := songNeedsNoSight(p, spell) // bardsong.go
+		members := w.spellGroupLocked(p)     // in a raid its group of four (raidgroupspells.go)
 		if d.Resurrects() > 0 {
 			members = w.groupMembersLocked(p) // a group's rez is the whole raid's
 		}
 		for _, m := range members {
 			// the members its caster can see (sight.go)
 			if m != p && !m.IsDead() && m.World == p.World && !outOfRange(p, m.X, m.Y, m.Z, spell.Range) &&
-				w.helpSeenLocked(p, d, m.World, m.X, m.Y, m.Z, false) {
+				(unseen || w.helpSeenLocked(p, d, m.World, m.X, m.Y, m.Z, false)) {
 				ids = append(ids, m.ServerID)
 			}
 		}
@@ -1341,7 +1342,7 @@ func (w *World) castTargetsLocked(sess *session.Session, p *Player, spell *CastS
 		// the pets and mercs its caster can see, as its players (sight.go)
 		seen := ids[:0]
 		for _, id := range ids {
-			if n := w.NPCs[id]; n != nil && !w.helpSeenLocked(p, d, n.World, n.X, n.Y, n.Z, false) {
+			if n := w.NPCs[id]; n != nil && !unseen && !w.helpSeenLocked(p, d, n.World, n.X, n.Y, n.Z, false) {
 				continue
 			}
 			seen = append(seen, id)

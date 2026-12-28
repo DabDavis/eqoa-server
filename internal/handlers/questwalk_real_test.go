@@ -406,11 +406,14 @@ func (w *questWalker) walkOne(qu *database.Quest) string {
 		why = w.qe.mayTakeLocked(w.qe.lookAt(w.sess), w.p, w.qe.charLocked(w.p.CharServerID), qu)
 		w.qe.mu.Unlock()
 	}
-	if why != "" {
+	// "under way": the quest before it handed this one on by itself
+	if why != "" && why != "under way" {
 		return "not to be taken: " + why
 	}
-	if _, err := w.qe.SetCharacterQuest(w.p.CharServerID, qu.ID, QuestGive, 0); err != nil {
-		return "not taken: " + err.Error()
+	if why == "" {
+		if _, err := w.qe.SetCharacterQuest(w.p.CharServerID, qu.ID, QuestGive, 0); err != nil {
+			return "not taken: " + err.Error()
+		}
 	}
 	w.settle()
 	for guard := 0; guard < 4*len(qu.Steps)+8; guard++ {

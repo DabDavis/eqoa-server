@@ -1230,8 +1230,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 				w.petAssistsGroupMateLocked(ps, npc) || groupPetsFight(w, ps, npc)
 		}
 		if ps.stance == petAggressive {
-			_, hurt := npc.Threats[owner.ServerID]
-			mine = mine || hurt || w.petAssistsDamageLocked(ps, owner, npc)
+			mine = mine || npc.struckBy(owner.ServerID) || w.petAssistsDamageLocked(ps, owner, npc)
 		}
 		if !mine {
 			continue
@@ -1333,8 +1332,8 @@ func (w *World) petAssistsGroupMateLocked(ps *petState, npc *NPC) bool {
 		if m.Attacking() && m.AttackTarget == npc.ServerID {
 			return true
 		}
-		if _, hurt := npc.Threats[m.ServerID]; hurt {
-			return true
+		if npc.struckBy(m.ServerID) {
+			return true // not for a heal alone, of someone it fights (healonly.go)
 		}
 	}
 	return false

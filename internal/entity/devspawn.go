@@ -274,6 +274,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	// and its abilities' clocks go on from the original's, as its own.
 	c.resetKillCreditLocked()
 	c.hcHate = maps.Clone(t.hcHate)
+	c.healOnly = nil // of a hate list it does not have (healonly.go)
 	c.abilityReady = maps.Clone(t.abilityReady)
 	c.CurrentEnemy = 0
 	c.castsAt = 0 // a trigger's sic sets its own (gmtriggers.go)

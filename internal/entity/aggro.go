@@ -931,7 +931,11 @@ func (w *World) healHateLocked(healer, target EntityID, amount int) {
 		if !w.npcSharesLocked(npc, player) && !w.npcsShareLocked(npc, companion) {
 			continue
 		}
+		only := !npc.struckBy(healer) // on its list for what it healed alone, if at all (healonly.go)
 		w.addThreatLocked(npc, healer, amount)
+		if only {
+			npc.noteHealOnly(healer)
+		}
 		if caster := w.Players[healer]; caster != nil && player != nil {
 			w.turkeyHealedLocked(npc, caster, player) // thanksgiving.go
 		}

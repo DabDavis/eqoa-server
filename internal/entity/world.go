@@ -1403,8 +1403,10 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 	w.moogieHateLocked(npc, attackerID, time.Now()) // a consent to fight Mr. Moogie kept on (moogie.go)
 	if npc.Threats == nil {
 		npc.Threats = make(map[EntityID]int64)
+		npc.healOnly = nil // a new list (healonly.go)
 	}
 	npc.Threats[attackerID] = addHate(npc.Threats[attackerID], damage) // never below 0 (hatefloor.go)
+	delete(npc.healOnly, attackerID)                                   // more than a heal of its foe, unless healHateLocked says so (healonly.go)
 	npc.LastCombat = time.Now()
 
 	// its enemy the highest threat, or a preferred foe of its on the list (prefer.go)

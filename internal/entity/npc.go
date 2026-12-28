@@ -253,6 +253,7 @@ type NPC struct {
 	// hcHate is every holder of its hate this life, as a Hardcore character's
 	// kill reads it (hcrules.go)
 	hcHate       map[EntityID]hcHolder
+	healOnly     map[EntityID]bool // on its hate list for healing what it fights, and nothing else (healonly.go)
 	CurrentEnemy EntityID
 	LastCombat   time.Time
 

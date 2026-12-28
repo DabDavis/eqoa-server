@@ -38,9 +38,10 @@ import (
 // (EQOA_RIG_LOG keeps the server's log lines); EQOA_RIG_DIGESTS=file writes a
 // line a tick (the tick, what the clients were sent, the NPCs' places and
 // states) for a run of another build to be compared with (cmp), in a run that
-// repeats itself: EQOA_RIG_LAYOUT=one (newTickRig). TestTickRigChannels
-// checks every channel against its entity at every tick's end. Skipped
-// without both variables: neither is in this repository.
+// repeats itself: EQOA_RIG_LAYOUT=one (newTickRig). EQOA_RIG_PETS=k gives
+// every k-th player a pet, the players then in groups of four (givePets).
+// TestTickRigChannels checks every channel against its entity at every tick's
+// end. Skipped without both variables: neither is in this repository.
 
 // rigPlayer is one simulated player: its session, where it stands, and
 // whether it walks (a circle round its place) or stands.
@@ -157,6 +158,7 @@ func newTickRig(tb testing.TB, n int, seed int64) *tickRig {
 		"pet dyes":    func() error { _, err := w.LoadPetDyeAreas(db); return err },
 		"auras":       func() error { _, err := w.LoadItemAuras(db); return err },
 		"no roam":     func() error { _, err := w.LoadNoRoam(db); return err },
+		"quest walls": func() error { _, err := w.LoadQuestWalls(db); return err },
 	} {
 		if err := load(); err != nil {
 			tb.Logf("%s: %v", name, err)
@@ -246,10 +248,52 @@ func newTickRig(tb testing.TB, n int, seed int64) *tickRig {
 		}
 		r.players = append(r.players, rp)
 	}
+	r.givePets(tb, rigEnv("EQOA_RIG_PETS", 0))
 	was := CapesOn()
 	SetCapes(true)
 	tb.Cleanup(func() { SetCapes(was) })
 	return r
+}
+
+// givePets gives every k-th player a pet of its own level, two in three of
+// them defensive and the rest aggressive, and puts the players in groups of
+// four, whose fights are such pets' too; 0 gives none.
+func (r *tickRig) givePets(tb testing.TB, k int) {
+	if k <= 0 {
+		return
+	}
+	w := r.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	body := w.petTemplateLocked("Fire Elemental", "", classMagician)
+	if body == nil {
+		tb.Fatal("no creature in this world for a pet's body")
+	}
+	if w.pets == nil {
+		w.pets = make(map[EntityID]*petState)
+	}
+	if w.groups == nil {
+		w.groups = make(map[uint32]*Group)
+	}
+	for i, rp := range r.players {
+		gid := uint32(i/4 + 1)
+		if w.groups[gid] == nil {
+			w.groups[gid] = &Group{ID: gid, lastRoster: make(map[EntityID]string)}
+		}
+		w.groups[gid].Members = append(w.groups[gid].Members, rp.p.ServerID)
+		rp.p.GroupID = gid
+		if i%k != 0 {
+			continue
+		}
+		pet := newPet(body, w.allocFreeIDLocked(), rp.p, "Fire Elemental", rp.p.Level)
+		ps := &petState{owner: rp.p, npc: pet, stance: petDefensive, last: r.now, kindName: petName(pet.Name)}
+		if i%(3*k) == 0 {
+			ps.stance = petAggressive
+		}
+		w.putNPCLocked(pet)
+		w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+		w.pets[rp.p.ServerID] = ps
+	}
 }
 
 // rigMarks marks a third of the names near p, as a character's quests do.
@@ -340,7 +384,7 @@ func (r *tickRig) npcDigest() [32]byte {
 func TestTickRig(t *testing.T) {
 	n, ticks, seed := rigEnv("EQOA_RIG_PLAYERS", 36), rigEnv("EQOA_RIG_TICKS", 600), int64(rigEnv("EQOA_RIG_SEED", 1))
 	r := newTickRig(t, n, seed)
-	t.Logf("%d NPCs, %d players (%d vanilla)", len(r.w.NPCs), len(r.players), countVanilla(r.players))
+	t.Logf("%d NPCs, %d players (%d vanilla), %d pets", len(r.w.NPCs), len(r.players), countVanilla(r.players), len(r.w.pets))
 	var out *os.File
 	if f := os.Getenv("EQOA_RIG_DIGESTS"); f != "" {
 		var err error
@@ -407,6 +451,15 @@ func TestTickRig(t *testing.T) {
 		m, float64(total)/float64(m)/1e6, ms(turns[len(turns)/2]), ms(turns[len(turns)*95/100]), ms(most), r.sent, r.msgs)
 	t.Logf("channels laid a tick: %d of %d in use", laid/m, onSlots/m)
 	t.Logf("allocations a tick: %.0f (%.1f KB); GC cycles %d", float64(mem.mallocs)/float64(m), float64(mem.bytes)/float64(m)/1024, mem.gc)
+	if len(r.w.pets) > 0 {
+		fights := 0
+		for _, ps := range r.w.pets {
+			if ps.target != 0 {
+				fights++
+			}
+		}
+		t.Logf("pets at the end: %d, %d of them in a fight", len(r.w.pets), fights)
+	}
 	for _, d := range []struct {
 		name string
 		v    []time.Duration

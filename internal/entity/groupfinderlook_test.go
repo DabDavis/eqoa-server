@@ -598,7 +598,7 @@ func TestFinderChaos(t *testing.T) {
 		masks := []uint32{0, finderAllClasses, fTank, fHealer, fNec | fEnc}
 		for step := range 300 {
 			a, b := rnd.Intn(12), rnd.Intn(12)
-			op := rnd.Intn(17)
+			op := rnd.Intn(20)
 			if !in[a] && op != 0 {
 				continue
 			}
@@ -644,6 +644,16 @@ func TestFinderChaos(t *testing.T) {
 			case 16:
 				r.w.FinderUnlist(r.sess[a])
 				r.w.FinderLookOff(r.sess[a])
+			case 17:
+				r.w.SetLFG(r.sess[a], rnd.Intn(4) > 0)
+			case 18:
+				if rnd.Intn(4) > 0 {
+					r.w.FinderOn(r.sess[a])
+				} else {
+					r.w.FinderOff(r.sess[a])
+				}
+			case 19:
+				r.found(a)
 			}
 			r.pass()
 			held := map[EntityID]uint32{}

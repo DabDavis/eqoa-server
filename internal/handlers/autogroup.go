@@ -67,6 +67,8 @@ func autoGroupCommand(gw *entity.World, sess *session.Session, on bool) {
 		if status, _ := gw.SetLFG(sess, true); status == entity.LFGNotLeader {
 			SendErrorMessage(sess, lfgNotLeader)
 			return
+		} else if status == entity.LFGCannot { // told why
+			return
 		}
 		joinAutoGroup(gw, sess)
 		return

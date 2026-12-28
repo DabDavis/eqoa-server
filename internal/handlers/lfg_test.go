@@ -311,6 +311,21 @@ func TestLFGChatCommands(t *testing.T) {
 	if got := heard(t, w.dave); len(got) != 1 || got[0].op != protocol.OpcodeErrorMessage || got[0].text != `Unrecognized command "/lfg maybe".` {
 		t.Errorf("/lfg maybe: %+v", got)
 	}
+	// a client with the group finder: the finder's list, and off both
+	w.say(w.dave, "/lfg off")
+	w.dave.SetGroupFinder(true)
+	w.dave.Queue().GetPending()
+	w.say(w.dave, "/lfg on")
+	if got := texts(heard(t, w.dave)); w.pd.LFG || len(got) != 1 || got[0] != "You are on the looking for group list." {
+		t.Errorf("/lfg on with the finder: registered %v, told %q", w.pd.LFG, got)
+	}
+	if got := rowNames(lfgSearch(t, w.h, w.alice, 0, 1<<6, -1, 1, 60)); len(got) != 1 || got[0] != "Dave" {
+		t.Errorf("the search found %v, want Dave", got)
+	}
+	w.say(w.dave, "/lfg off")
+	if got := lfgSearch(t, w.h, w.alice, 0, 1<<6, -1, 1, 60); len(got) != 0 {
+		t.Errorf("after /lfg off the search found %v", rowNames(got))
+	}
 	// nobody else heard any of it
 	if got := heard(t, w.cara); len(got) != 0 {
 		t.Errorf("a bystander heard %+v", got)

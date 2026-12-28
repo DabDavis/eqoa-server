@@ -68,6 +68,7 @@ const (
 	LFGNotLeader                  // in a group and not its leader: refused (live word 1848)
 	LFGSolo                       // registered or not, in no group
 	LFGLeader                     // registered or not, as its group's leader
+	LFGCannot                     // leads a group the finder may not list (full, a raid): refused, and told why
 )
 
 // SetLFG registers (on) or unregisters the session's character as looking
@@ -91,9 +92,14 @@ func (w *World) SetLFG(sess *session.Session, on bool) (status LFGStatus, was bo
 	default:
 		return LFGNotLeader, was
 	}
-	p.LFG = on
-	if !on {
-		w.autoLeaveLocked(p, autoLeftLine) // autogroup.go
+	// the group finder shows it too, and is left with it (groupfindercross.go)
+	if on {
+		if why := w.finderRegisterLocked(p); why != "" {
+			w.finderRefuseLocked(sess, why)
+			return LFGCannot, was
+		}
+	} else {
+		was = w.seekOffLocked(p)
 	}
 	return status, was
 }
@@ -109,16 +115,17 @@ func (w *World) LFGStanding(sess *session.Session) (status LFGStatus, registered
 	}
 	switch g := w.groups[p.GroupID]; {
 	case p.GroupID == 0 || g == nil:
-		return LFGSolo, p.LFG
+		return LFGSolo, p.LFG || w.finderSeeksLocked(p)
 	case len(g.Members) > 0 && g.Members[0] == p.ServerID:
-		return LFGLeader, p.LFG
+		return LFGLeader, p.LFG || w.finderSeeksLocked(p)
 	}
 	return LFGNotLeader, p.LFG
 }
 
 // LFGSearch is a search from the session's character: the registered
 // characters in the world the query's type, classes, races and levels take,
-// by name, at most MaxResults; never the searcher, nor its own group. The
+// by name, at most MaxResults, and those on the group finder's lists
+// (groupfindercross.go); never the searcher, nor its own group. The
 // second answer is how many more it would take but for their levels.
 func (w *World) LFGSearch(sess *session.Session, q LFGQuery) (rows []LFGRow, otherLevels int) {
 	w.mu.RLock()
@@ -144,7 +151,7 @@ func (w *World) LFGSearch(sess *session.Session, q LFGQuery) (rows []LFGRow, oth
 	}
 	var found []*Player
 	for _, p := range w.Players {
-		if p == me || !p.LFG || !inWorld[p] {
+		if p == me || !inWorld[p] || !(p.LFG || w.finderSeeksLocked(p)) || p.GMHidden || w.finderShutLocked(p, me) {
 			continue
 		}
 		if me.GroupID != 0 && p.GroupID == me.GroupID {

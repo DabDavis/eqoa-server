@@ -430,6 +430,7 @@ func (w *World) joinGroupLocked(sess *session.Session, p *Player, g *Group, whos
 	g.Members = append(g.Members, p.ServerID)
 	p.GroupID, p.finderJoined = g.ID, time.Time{}
 	w.autoGroupedLocked(p)
+	w.registerEndsLocked(p) // groupfindercross.go
 	log.Printf("Group: %s joined %s's group %d (%d members)", p.Name, whose, g.ID, len(g.Members))
 	w.mercsMakeRoomLocked(g, p, time.Now()) // the merc that joined last on standby (mercbench.go)
 	w.mercFollowIntoLocked(p)               // its mercs with it, to places still free (mercgroup.go)

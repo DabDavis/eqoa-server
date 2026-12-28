@@ -167,7 +167,7 @@ const (
 // with the lock held.
 func (w *World) groupRegBodyLocked(p *Player) []byte {
 	var f byte
-	if p.LFG {
+	if p.LFG || w.finderSeeksLocked(p) { // off either is off both (groupfindercross.go)
 		f |= groupRegRegistered
 	}
 	if w.groupInvitesOpenLocked(p) {

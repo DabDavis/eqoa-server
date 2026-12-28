@@ -199,10 +199,9 @@ func (w *World) FinderLook(sess *session.Session, auto bool) {
 func (w *World) FinderLookOff(sess *session.Session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if p := w.finderPlayerLocked(sess); p != nil && w.looking[p.ServerID] != nil {
-		delete(w.looking, p.ServerID)
+	if p := w.finderPlayerLocked(sess); p != nil && (w.looking[p.ServerID] != nil || w.finderRegisteredLocked(p)) {
+		w.seekOffLocked(p) // the search's register too (groupfindercross.go)
 		w.finderSayLocked(p, finderLookOffLine)
-		w.finderSoonLocked()
 	}
 }
 
@@ -214,7 +213,7 @@ func (w *World) FinderInvite(sess *session.Session, player uint32) {
 	if p == nil {
 		return
 	}
-	if c == nil || c == p || w.looking[c.ServerID] == nil || !w.autoAloneLocked(c) || w.finderShutLocked(p, c) || !mercClientReady(w.sessionOfLocked(c)) {
+	if c == nil || c == p || (w.looking[c.ServerID] == nil && !w.finderRegisteredLocked(c)) || !w.autoAloneLocked(c) || w.finderShutLocked(p, c) || !mercClientReady(w.sessionOfLocked(c)) {
 		w.finderRefuseLocked(sess, finderLookGoneLine)
 		return
 	}
@@ -259,7 +258,7 @@ func (w *World) finderKickedLocked(g *Group, m *Player) {
 // finderRefusedLocked is c's no to inviter's box: it is not asked again from the list for a
 // while.
 func (w *World) finderRefusedLocked(inviter, c *Player) {
-	if w.looking[c.ServerID] != nil {
+	if w.looking[c.ServerID] != nil || w.finderRegisteredLocked(c) {
 		w.finderPastLocked(inviter, c).refused = time.Now().Add(finderTurnedDown)
 		w.finderSoonLocked()
 	}
@@ -450,15 +449,20 @@ func (w *World) finderSeatAskingLocked(p *Player) {
 }
 
 // finderPlayerPartsLocked is OpcodeGroupFinderData's kind 4 for p: the players of lookers
-// it may see, but itself.
+// (finderShownLocked's) it may see, but itself.
 func (w *World) finderPlayerPartsLocked(p *Player, lookers []*Player) [][]byte {
 	parts := [][]byte{{1, 4, 1, 0}}
+	members := w.autoMembersLocked(p) // finderShutLocked's, read once for them all
+	apart := func(c *Player) bool {
+		return slices.ContainsFunc(members, func(m *Player) bool { return m != c && w.finderApartLocked(m, c) })
+	}
+	var row []byte // used again: finderAddRow copies it
 	for _, c := range lookers {
-		if c == p || c.GMHidden || w.sessionOfLocked(c) == nil || w.finderShutLocked(p, c) {
+		if c == p || apart(c) {
 			continue
 		}
 		var flags byte
-		if w.looking[c.ServerID].Auto {
+		if look := w.looking[c.ServerID]; look != nil && look.Auto { // nil: the search's register
 			flags |= 1
 		}
 		if w.finderInvitedLocked(p, c) {
@@ -467,8 +471,9 @@ func (w *World) finderPlayerPartsLocked(p *Player, lookers []*Player) [][]byte {
 		if past := w.finderPast[[2]EntityID{p.ServerID, c.ServerID}]; past != nil && past.refused.After(time.Now()) {
 			flags |= 4
 		}
-		row := finderString(binary.LittleEndian.AppendUint32(nil, uint32(c.ServerID)), c.Name)
-		parts = finderAddRow(parts, 4, append(row, byte(WireClass(c.Class)), byte(c.Level), flags))
+		row = finderString(binary.LittleEndian.AppendUint32(row[:0], uint32(c.ServerID)), c.Name)
+		row = append(row, byte(WireClass(c.Class)), byte(c.Level), flags)
+		parts = finderAddRow(parts, 4, row)
 	}
 	parts[len(parts)-1][2] |= 2
 	return parts

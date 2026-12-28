@@ -131,6 +131,43 @@ func TestWhoIsACreaturesPet(t *testing.T) {
 	}
 }
 
+// A creature a floor over or under a pet is not beside it (Live petitions 7817, 7819: Mistmoore's glyphed
+// familiar came to the help of the drachnid 2 off it and 16 below, and died with it); one 5 lower on a slope
+// is, and one whose name names its owner keeps it at any height. A glyphed familiar is a creature of its own,
+// beside whatever it stands.
+func TestAPetIsNoneOfTheFloorBelow(t *testing.T) {
+	for _, c := range []struct {
+		name, pet, owner string
+		dy               float32
+		paired           bool
+	}{
+		{"on its floor", "Feral Spirit", "goblin shaman", 0, true},
+		{"5 lower on a slope", "Feral Spirit", "goblin shaman", -5, true},
+		{"a floor below", "Feral Spirit", "goblin excavator", -16, false},
+		{"a floor above", "Feral Spirit", "goblin excavator", 16, false},
+		{"its named owner, a floor below", "Goran's pet", "Goran", -16, true},
+		{"a glyphed familiar, beside one", "glyphed familiar", "drachnid parasite", 0, false},
+		{"a vampire's familiar, beside one", "Familiar", "drachnid parasite", 0, true},
+	} {
+		w := NewWorld()
+		add := func(id EntityID, name string, x, y float32) *NPC {
+			n := &NPC{ServerID: id, Name: name, Level: 40, HP: 10, MaxHP: 10, X: x, Y: y, Z: 100, SpawnX: x, SpawnY: y, SpawnZ: 100}
+			w.NPCs[id] = n
+			w.SpatialIndex.Insert(id, x, 100)
+			return n
+		}
+		pet, owner := add(4001, c.pet, 100, 50), add(4002, c.owner, 102, 50+c.dy)
+		w.mu.Lock()
+		w.linkCompanionsLocked()
+		got := w.companionOf[pet.ServerID] == owner.ServerID
+		copies := len(w.companionsOfOriginalLocked(owner)) == 1 // and the copies a GM makes of the owner
+		w.mu.Unlock()
+		if got != c.paired || copies != c.paired {
+			t.Errorf("%s: paired %v, its copy's %v, want %v", c.name, got, copies, c.paired)
+		}
+	}
+}
+
 // The owner, 2026-11-11: "there are many pets not connected to their master".
 // A creature that wanders takes its pet with it (a hobgoblin oracle and its
 // Companion Spirit 1.5 off it, as the reference server's census saw the oracles walk):

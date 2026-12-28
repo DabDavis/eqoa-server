@@ -35,7 +35,8 @@ import (
 // pet's (companionName) is the companion of the creature its name names
 // ("<owner>'s pet", "Servant of <owner>": the name, or its first or last
 // words, punctuation aside, companionNamesOwner) within companionNamedReach of
-// its spawn, else of the nearest creature within companionReach of it; never one
+// its spawn, else of the nearest creature within companionReach of it on its
+// floor (companionHeight); never one
 // that is a pet itself, has the NPC bit (0x80: a merchant or a quest giver,
 // who fights no one), is a training dummy, a spawn-only original or a GM's
 // copy; and no kind a pet's word names that is no one's pet (companionNotPets).
@@ -62,10 +63,15 @@ import (
 // are never paired, and town guards' assist (socialaggro.go) is untouched.
 
 // companionReach is how near a creature's spawn its unnamed pet spawns, and
-// companionNamedReach how near one whose name names its owner.
+// companionNamedReach how near one whose name names its owner. companionHeight
+// is how far over or under it an unnamed pet may be: past it, it is on another
+// floor and beside nobody there (Live petitions 7817, 7819; jibrish, 2026-12-28).
+// Of the 26 pairs of the production server 23 stand within 1, one 5 apart, and
+// two were 16 apart, a floor of a keep and of a mine between them.
 const (
 	companionReach      float32 = 4
 	companionNamedReach float32 = 40
+	companionHeight     float32 = 8
 )
 
 // companionFollowAt is the most a pet keeps off its owner as it walks with it
@@ -83,9 +89,12 @@ const (
 // creature of their own, 20 rows standing in fives with no caster near), and
 // a village's animal (Qeynos hills' "village pet" among the farmers). Read as
 // pets, they were the owner's "pets not connected to their master"
-// (2026-11-11): a third of the 60 the log counted with none.
+// (2026-11-11): a third of the 60 the log counted with none. And Mistmoore's
+// glyphed familiars, a kind the guides of 2006 have one clear from a room
+// (QuestMasters id312 and GameFAQs: "Clear the room of the glyphed familiars").
 var companionNotPets = map[string]bool{
 	"blood thirsty minion": true,
+	"glyphed familiar":     true,
 	"village pet":          true,
 }
 
@@ -279,13 +288,14 @@ func (w *World) companionPetRuleUncachedLocked(name string) (pet bool, named str
 
 // companionScore is how good an owner o is for pet (lower better), false when it
 // is none: the owner its name names within companionNamedReach before any other,
-// else (unless ownerOnly) the nearest within companionReach.
+// else (unless ownerOnly) the nearest within companionReach on its floor
+// (companionHeight).
 func companionScore(pet, o *NPC, named string, ownerOnly bool) (float32, bool) {
 	d := distXZ(pet.SpawnX, pet.SpawnZ, o.SpawnX, o.SpawnZ)
 	switch {
 	case named != "" && d <= companionNamedReach && companionNamesOwner(named, o.Name):
 		return d - companionNamedReach - companionReach, true
-	case d <= companionReach && !ownerOnly:
+	case d <= companionReach && !ownerOnly && absf(pet.SpawnY-o.SpawnY) <= companionHeight:
 		return d, true
 	}
 	return 0, false

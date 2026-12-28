@@ -642,6 +642,10 @@ world:
   # the roamer template's (entity/genericcrit.go). Unset: it does; false:
   # only a template's creatures crit.
   # creature_crits: true
+  # A humanoid (not the undead, raids or raid zones) at 5% of its hit points
+  # turns and runs from its enemy for a minute at a quarter of its run, not
+  # attacking (entity/lowhealthrun.go). Unset: it fights to the death.
+  # low_health_run: true
 
   # How long a creature's corpse lies when nothing empties it (unset or 0: 3m),
   # and how long after its corpse goes the creature comes back (unset or 0:

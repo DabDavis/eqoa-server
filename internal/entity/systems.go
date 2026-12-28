@@ -228,6 +228,7 @@ func (w *World) aiSystem(now time.Time) {
 			if !npc.Dead {
 				npc.guardHit = false // its fight is over: the next is no one's yet (guards.go)
 			}
+			npc.lowRun = lowRun{}  // lowhealthrun.go
 			npc.endTemplateFight() // its next fight starts its template's clocks (classtemplate.go)
 			if npc.chase.on && !npc.Dead {
 				w.goHomeLocked(npc) // its fight is over: back where it began (chase.go)
@@ -246,6 +247,9 @@ func (w *World) aiSystem(now time.Time) {
 			npc.stopMoving()
 			npc.loseDueHits(now)
 			continue
+		}
+		if w.lowRunLocked(npc, now) {
+			continue // near death, it runs and does nothing else (lowhealthrun.go)
 		}
 		if npc.tmpl != nil && (len(npc.tmpl.summons) > 0 || npc.tmpl.enrage != nil || npc.tmpl.lastStand != nil || npc.tmpl.ward != nil ||
 			len(npc.tmpl.selfBuffs) > 0 || len(npc.tmpl.moments) > 0 || len(npc.tmpl.thresholdHeals) > 0) {

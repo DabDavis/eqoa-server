@@ -518,6 +518,11 @@ type WorldConfig struct {
 	// creatures crit, as before 2026-12-02.
 	CreatureCrits *bool `yaml:"creature_crits"`
 
+	// LowHealthRun is whether a humanoid outside the raids turns and runs from
+	// its enemy at 5% of its hit points (entity/lowhealthrun.go). Unset: it
+	// fights to the death.
+	LowHealthRun bool `yaml:"low_health_run"`
+
 	// Weather is whether the regional weather runs (entity/weather.go,
 	// internal/weather): unset, it does; false, no engine, nothing is sent
 	// and #weather says it is off.

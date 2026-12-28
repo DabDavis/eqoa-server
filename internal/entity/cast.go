@@ -368,6 +368,10 @@ type ActiveEffect struct {
 	// for nobody; TickRange the spell's range, for a group's share.
 	TickDrain DrainTo
 	TickRange float32
+	// began is when it landed: a potion's hit "since it began" (potionSystem),
+	// whose time need not be its line's (drawnTime). Kept for a potion's alone
+	// (buffsave.go), zero for one kept from before
+	began time.Time
 	// togetherHit and togetherFired are a together proc's one roll for the
 	// hit numbered togetherHit (proc.go's procTogether)
 	togetherHit   uint64
@@ -1916,7 +1920,7 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 	}
 	dur += lullBonus(d, caster.StatNow(StatCha)) // a lull's CHA share (workbook.go)
 	ae := &ActiveEffect{SpellID: cs.spell.SpellID, Name: cs.spell.Name, Icon: cs.spell.Icon, Caster: caster.ServerID,
-		Until: now.Add(dur), NextTick: now, Ticks: d.Ticks}
+		Until: now.Add(dur), NextTick: now, Ticks: d.Ticks, began: now}
 	ae.Rules = rulesOf(d) // workbook.go
 	ae.ProcSpells = d.ProcSpells
 	ae.figures = cs.spell.figures  // its ticks told as its cast's figures (numbertags.go)

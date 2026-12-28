@@ -2808,7 +2808,7 @@ var catalog = map[string]tableNote{
 		Search: []string{"line", "name"},
 		Cols: map[string]colNote{
 			"patternid": {Label: "Item", Ref: "itempattern"},
-			"line":      {Label: "What it does", Help: "spelleffect's words: Self, Decrease Hitpoints by 20, Increase Power per tic by 25, 18sec"},
+			"line":      {Label: "What it does", Help: "spelleffect's words: Self, Decrease Hitpoints by 20, Increase Power per tic by 25, 18sec. A time may be a least and a most, drawn at each use: Self, Invis, 5-10min"},
 			"name":      {Label: "Effect name", Help: "on the effects list; empty: the item's name"},
 			"icon":      {Label: "Effect icon", Format: hex32, Look: lookUIIcon, Store: storeUint32, Help: "an ability's front icon (spellpattern.icon)"},
 			"breaks":    {Label: "Ends on", Help: "attack, damage, or attack,damage"},

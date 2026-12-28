@@ -14,7 +14,8 @@ import (
 //     first word says on whom: "Self" (drunk: a draught, a speed or an
 //     invisibility potion) or "Target" (thrown at a creature); a clause
 //     "Visual 0x..." names the 0x00B1 visual its use plays (entity/potion.go
-//     readVisual; Live petition 5173, the magician's Lava Stone);
+//     readVisual; Live petition 5173, the magician's Lava Stone); its time may
+//     be a least and a most ("5-10min"), drawn at each use (readSpan);
 //   - name: the effect's name on the effects list (” is the item's own);
 //   - icon: the effect's icon there, an ability's front icon (a UI.CSF
 //     surface, spellpattern.icon), 0 for none;

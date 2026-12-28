@@ -98,6 +98,9 @@ type savedMods struct {
 	// effect's own fields and marked so here, so a login brings it back on
 	// no one; a row kept before reads as none (it ends whole, as then)
 	Parts []*effectPart `json:",omitempty"`
+	// how long a potion's has run (ActiveEffect.began); a row kept before
+	// reads as none
+	RanMS int64 `json:",omitempty"`
 	// whose its ticks' figures are (numbertags.go): a proc's, a pet's, a
 	// gift's; none, a spell of its caster's (a row kept before reads so)
 	Figures castFigures `json:",omitempty"`
@@ -141,6 +144,9 @@ func effectRows(effects []*ActiveEffect, now time.Time, keep func(*ActiveEffect)
 		}
 		if e.SpellID == mythicBurnedHandsID || e.SpellID == resurrectionEffectsID {
 			sm.ExpiresAtMS = e.Until.UnixMilli()
+		}
+		if _, potion := potionOfEffect(e.SpellID); potion && !e.began.IsZero() {
+			sm.RanMS = max(now.Sub(e.began).Milliseconds(), 1)
 		}
 		sm.ProcSpells = e.ProcSpells
 		sm.MoreProcs = e.MoreProcs
@@ -232,6 +238,9 @@ func effectFromRow(r database.BuffRow, now time.Time) *ActiveEffect {
 		_ = json.Unmarshal([]byte(r.Mods), &sm)
 		if sm.ExpiresAtMS != 0 {
 			ae.Until = time.UnixMilli(sm.ExpiresAtMS)
+		}
+		if sm.RanMS > 0 {
+			ae.began = now.Add(-time.Duration(sm.RanMS) * time.Millisecond)
 		}
 		ae.Mods, ae.Proc, ae.ProcMax = sm.StatMods, sm.Proc, sm.ProcMax
 		ae.ProcScale, ae.ProcScalePct, ae.ProcCap = sm.ProcScale, sm.ProcScalePct, sm.ProcCap

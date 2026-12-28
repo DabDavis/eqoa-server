@@ -22,9 +22,11 @@ of 3", F3 20261026-014336) unless its words say how many.
   numbers), stacking to 3, usable from the spell's level.
 - Speed (the Quickening line) and invisibility (the Sublimation line), a GM's
   design: Spirit of the Wolf's own line ("sow, 30min"), on the effects list by
-  the spell's name, ended by the drinker's attack; invisibility 4 minutes, a 1%
-  chance each tick to wear off, ended by an attack or a hit. The crude ones
-  (Crude Quickening, Crude Sublimation) last a minute (F3 20261026-014527).
+  the spell's name, ended by the drinker's attack; invisibility ended by an
+  attack or a hit, its times the live game's alchemist guide's (QuestMasters'
+  "Alchemist 101", March 2006): 1 to 10 minutes, 5 to 10, and a set 10. Until
+  2026-12-28 a 1% chance each tick to wear off, a GM's design, stood in for
+  them. The crude quickening lasts a minute (F3 20261026-014527).
 - Tonics (the Infusion line): an arcane resist, 15 and 30 the list's own (Minor
   and Lesser Tonic), 45, 60 and 75 past them and the 30 minutes ours.
 - Correctives and restoratives (Distillation, Purification): one or three
@@ -153,9 +155,9 @@ POTIONS = [
     ("Faulty Alacrity Potion", "Crude Quickening", 13, "speed", "Self, Sow, 1min", "Crude Quickening", 0),
     ("Self Alacrity Potion", "Quickening", 33, "speed", "Self, Sow, 30min", "Quickening", 0),
     # the Sublimation line
-    ("Faulty Ethereal Potion", "Crude Sublimation", 7, "invis", "Self, Invis, 1min", "Crude Sublimation", 0),
-    ("Ethereal Potion", "Sublimation", 27, "invis", "Self, Invis, 4min", "Sublimation", 0),
-    ("Aether Potion", "Volatile Sublimation", 47, "invis", "Self, Invis, 4min", "Volatile Sublimation", 0),
+    ("Faulty Ethereal Potion", "Crude Sublimation", 7, "invis", "Self, Invis, 1-10min", "Crude Sublimation", 0),
+    ("Ethereal Potion", "Sublimation", 27, "invis", "Self, Invis, 5-10min", "Sublimation", 0),
+    ("Aether Potion", "Volatile Sublimation", 47, "invis", "Self, Invis, 10min", "Volatile Sublimation", 0),
     # the Infusion line
     ("Minor Tonic", "Minor Infusion", 4, "tonic", "Self, Increase AR by 15, 30min", "", 0),
     ("Lesser Tonic", "Lesser Infusion", 16, "tonic", "Self, Increase AR by 30, 30min", "", 0),
@@ -206,8 +208,7 @@ def item_of(name, spell, level, kind):
 def effect_of(kind, line, name, area):
     icon = {"draught": FX_POWER, "speed": FX_SOW, "invis": FX_INVIS, "tonic": FX_RESIST}.get(kind, 0)
     breaks = {"speed": "attack", "invis": "attack,damage"}.get(kind, "")
-    wear = 1 if kind == "invis" else 0
-    return {"line": line, "name": name, "icon": icon, "breaks": breaks, "wear": wear, "area": area}
+    return {"line": line, "name": name, "icon": icon, "breaks": breaks, "wear": 0, "area": area}
 
 
 

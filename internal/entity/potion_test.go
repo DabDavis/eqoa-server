@@ -231,6 +231,151 @@ func TestSublimationWearsOffOrBreaksOnAHit(t *testing.T) {
 	}
 }
 
+// A line's time may be a least and a most (the alchemist guide of 2006: "Self
+// Invisibility Potion 1-10min", "Invisibility 5-10min", the last's "set time:
+// 10min"): each drink draws its own between them, in whole seconds, both ends
+// drawn too, and the timer shows it.
+func TestADrinkDrawsItsTimeBetweenTheLinesTwo(t *testing.T) {
+	for _, h := range []struct {
+		line        string
+		least, most time.Duration
+	}{
+		{"Self, Invis, 1-10min", time.Minute, 10 * time.Minute},
+		{"Self, Invis, 5 - 10min, Visual 0x1A2B8058", 5 * time.Minute, 10 * time.Minute},
+		{"Self, Invis, 2-5sec", 2 * time.Second, 5 * time.Second},
+		{"Self, Invis, 10-5sec", 5 * time.Second, 10 * time.Second}, // written the wrong way round
+	} {
+		pe := NewPotionEffect(sublimeID, "Faulty Ethereal Potion", h.line, "Crude Sublimation", 0, "attack,damage", 0, 0)
+		if pe.Least != h.least || pe.Def.Duration != h.most || len(pe.Def.Unread) != 0 || len(pe.Def.Effects) != 1 {
+			t.Fatalf("%q read as least %v, most %v, unread %q, %d effects", h.line, pe.Least, pe.Def.Duration, pe.Def.Unread, len(pe.Def.Effects))
+		}
+		var short, long, between int
+		drawn := map[time.Duration]bool{}
+		for i := 0; i < 400; i++ {
+			c := newCaster(t)
+			if r := c.use(t, pe, 0, 0); r != "" || !c.p.Invisible() {
+				t.Fatalf("%q: refused %q, invisible %v", h.line, r, c.p.Invisible())
+			}
+			d := c.p.Effects[0].Until.Sub(c.t0)
+			if d < h.least || d > h.most || d%time.Second != 0 {
+				t.Fatalf("%q lasts %v", h.line, d)
+			}
+			drawn[d] = true
+			switch span := h.most - h.least; {
+			case d <= h.least+span/3:
+				short++
+			case d >= h.most-span/3:
+				long++
+			default:
+				between++
+			}
+		}
+		if span := h.most - h.least; span <= 5*time.Second {
+			if len(drawn) != int(span/time.Second)+1 { // each second of them, both ends too
+				t.Errorf("%q: %d lengths drawn: %v", h.line, len(drawn), drawn)
+			}
+		} else if short < 40 || long < 40 || between < 40 {
+			t.Errorf("%q: %d short, %d between, %d long of 400: no even draw", h.line, short, between, long)
+		}
+	}
+	// the last one's set time, and the names of things with a dash in them
+	set := NewPotionEffect(sublimeID, "Aether Potion", "Self, Invis, 10min", "Volatile Sublimation", 0, "attack,damage", 0, 0)
+	c := newCaster(t)
+	c.use(t, set, 0, 0)
+	if set.Least != 0 || c.p.Effects[0].Until.Sub(c.t0) != 10*time.Minute {
+		t.Errorf("a set time: least %v, lasts %v", set.Least, c.p.Effects[0].Until.Sub(c.t0))
+	}
+	if least, line := readSpan("Target, Decrease Hitpoints by 10-20"); least != 0 || line != "Target, Decrease Hitpoints by 10-20" {
+		t.Errorf("a hit's two figures read as a time: %v, %q", least, line)
+	}
+}
+
+// A bottle more never cuts short the one of its kind still on: it lasts as
+// long as that would, or longer, and never past the line's most.
+func TestABottleMoreNeverCutsItsKindShort(t *testing.T) {
+	pe := NewPotionEffect(sublimeID, "Faulty Ethereal Potion", "Self, Invis, 1-10min", "Crude Sublimation", 0, "attack,damage", 0, 0)
+	longer := 0
+	for i := 0; i < 300; i++ {
+		c := newCaster(t)
+		c.use(t, pe, 0, 0)
+		left := c.p.Effects[0].Until.Sub(c.at(10 * time.Second))
+		c.use(t, pe, 0, 10*time.Second)
+		if len(c.p.Effects) != 1 || len(c.p.Buffs) != 1 {
+			t.Fatalf("two bottles: %d effects, %d icons", len(c.p.Effects), len(c.p.Buffs))
+		}
+		now := c.p.Effects[0].Until.Sub(c.at(10 * time.Second))
+		if now < left || now > 10*time.Minute {
+			t.Fatalf("%v left, a bottle more: %v", left, now)
+		}
+		if now > left {
+			longer++
+		}
+	}
+	if longer < 60 {
+		t.Errorf("a bottle more lasted longer %d times of 300", longer)
+	}
+}
+
+// Only a hit after the drink ends it, however short its time was drawn: the
+// line's most counted back from its end lies before the drink. So too after a
+// logout, where a hit is one since the login.
+func TestAHitBeforeTheDrinkLeavesAShortOne(t *testing.T) {
+	pe := NewPotionEffect(sublimeID, "Faulty Ethereal Potion", "Self, Invis, 1-10min", "Crude Sublimation", 0, "attack,damage", 0, 0)
+	short := pe
+	short.Def.Duration = time.Minute // drawn short
+	short.Least = 0
+	c := newCaster(t)
+	c.w.SetPotionEffects([]PotionEffect{pe})
+	c.p.LastCombatTime = c.at(50 * time.Second)
+	c.w.mu.Lock()
+	c.w.potions.byPattern[sublimeID] = &pe
+	c.w.mu.Unlock()
+	c.use(t, short, 0, time.Minute)
+	c.w.mu.Lock()
+	c.w.potions.byPattern[sublimeID] = &pe // the row's own again, of 1 to 10 minutes
+	c.w.mu.Unlock()
+	c.potionTick(61 * time.Second)
+	if !c.p.Invisible() {
+		t.Fatal("a hit ten seconds before the drink ended it")
+	}
+	rows, ok := c.w.SavedEffects(c.p.ServerID, c.at(70*time.Second))
+	if !ok || len(rows) != 1 {
+		t.Fatalf("kept %+v", rows)
+	}
+	back := effectFromRow(rows[0], c.at(10*time.Minute))
+	if ran := c.at(10 * time.Minute).Sub(back.began); ran != 10*time.Second {
+		t.Errorf("kept 10 s after the drink, it has run %v", ran)
+	}
+	if left := back.Until.Sub(c.at(10 * time.Minute)); left != 50*time.Second {
+		t.Errorf("kept with 50 s left, it has %v", left)
+	}
+	c.p.LastCombatTime = c.at(80 * time.Second)
+	c.potionTick(81 * time.Second)
+	if c.p.Invisible() {
+		t.Error("a hit after the drink left it on")
+	}
+}
+
+// An effect kept by a server from before a start was kept: its line's time
+// counted back from its end, as then.
+func TestAPotionKeptFromBeforeAStartWas(t *testing.T) {
+	c := newCaster(t)
+	pe := sublimation(0) // 4 minutes
+	c.w.SetPotionEffects([]PotionEffect{pe})
+	c.use(t, pe, 0, time.Minute)
+	c.p.Effects[0].began = time.Time{}
+	c.p.LastCombatTime = c.at(30 * time.Second)
+	c.potionTick(2 * time.Minute)
+	if !c.p.Invisible() {
+		t.Error("a hit before the drink ended it")
+	}
+	c.p.LastCombatTime = c.at(121 * time.Second)
+	c.potionTick(122 * time.Second)
+	if c.p.Invisible() {
+		t.Error("a hit after the drink left it on")
+	}
+}
+
 // Thrown at the creature targeted, a potion lands as a spell's hit (the cast
 // played to those who see it, the figure told); refused, as a cast is, with no
 // target, at a friendly creature and out of its range.

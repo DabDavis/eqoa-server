@@ -90,9 +90,16 @@ import (
 // any aggressive action done by the character": its auto-attack, a harmful
 // cast or a throw), "damage" (a sublimation "drops on aggressive action ... or
 // upon taking any damage": LastCombatTime, a hit taken or dealt, past its
-// start), and wear, a percent chance each six-second tick (a sublimation's
-// 1%). An effect's id is potionEffectBase less the item's id, so a second
-// potion of a kind replaces the first and the rules come back after a logout.
+// start), and wear, a percent chance each six-second tick (none's now: until
+// 2026-12-28 the sublimations' 1%, our own). An effect's id is potionEffectBase
+// less the item's id, so a second potion of a kind replaces the first and the
+// rules come back after a logout.
+//
+// A line's time may be a least and a most ("Self, Invis, 5-10min"): one between
+// them by chance at each drink, and what the drinker's timer shows (drawnTime).
+// So the sublimations of the live game's alchemist guide (QuestMasters'
+// "Alchemist 101", March 2006): "Invisibility Potion 1-10min", "Invisibility
+// 5-10min", and the last's "set time: 10min".
 //
 // The numbers are EQOA-Data's where its lists give them (the "Mix Potion"
 // lines are the thrown potions' hits) and ours elsewhere: the draughts mirror
@@ -168,6 +175,9 @@ type PotionEffect struct {
 	BreaksOnDamage bool
 	WearPct        int
 	Cures          int // harmful effects a drink takes off
+	// Least is the least one use lasts when its line gives a least and a most
+	// ("5-10min"; Def.Duration is the most), 0 for a set time (drawnTime)
+	Least time.Duration
 	// Body is the body it shows (its row's, SetBody), 0 none but its name's
 	Body uint32
 	// TargetShare is what a thrown one's target alone takes beside its line
@@ -225,6 +235,39 @@ func readVisual(line string) (uint32, string) {
 	return uint32(v), line[:m[0]] + line[m[4]:m[5]] + line[m[1]:]
 }
 
+// reSpan is a line's time given as a least and a most ("1-10min"), a clause of
+// its own.
+var reSpan = regexp.MustCompile(`(?i)([,;]\s*)(\d+)\s*-\s*(\d+)\s*(sec|min)\b`)
+
+// readSpan is the least a line's time may be (0: the line gives a set one) and
+// the line with the most in its place, for the spell-text reader.
+func readSpan(line string) (time.Duration, string) {
+	m := reSpan.FindStringSubmatchIndex(line)
+	if m == nil {
+		return 0, line
+	}
+	unit := line[m[8]:m[9]]
+	least, most := spellDuration(line[m[4]:m[5]], strings.ToLower(unit)), spellDuration(line[m[6]:m[7]], strings.ToLower(unit))
+	return min(least, most), line[:m[4]] + strconv.Itoa(int(max(least, most)/spellDuration("1", strings.ToLower(unit)))) + unit + line[m[1]:]
+}
+
+// drawnTime is how long one drink of it lasts p: its line's time, or one
+// between its least and its most by chance, in whole seconds. A bottle more
+// never cuts short the one of its kind still on p.
+func (pe *PotionEffect) drawnTime(p *Player, now time.Time) time.Duration {
+	most := pe.Def.Duration
+	if pe.Least <= 0 || pe.Least >= most {
+		return most
+	}
+	d := pe.Least + time.Duration(rand.Int63n(int64((most-pe.Least)/time.Second)+1))*time.Second
+	for _, ae := range p.Effects {
+		if ae.SpellID == PotionEffectID(pe.PatternID) {
+			d = max(d, ae.Until.Sub(now))
+		}
+	}
+	return d
+}
+
 // reDispel is a cure's words in a line ("Dispel Effect x3"): spelltext.go
 // leaves them unread.
 var reDispel = regexp.MustCompile(`^(?:dispel|cure|remove)\s+(?:harmful\s+)?effects?(?:\s+x\s*(\d+))?$`)
@@ -232,8 +275,9 @@ var reDispel = regexp.MustCompile(`^(?:dispel|cure|remove)\s+(?:harmful\s+)?effe
 // NewPotionEffect reads an itemeffect row.
 func NewPotionEffect(patternID int, itemName, line, name string, icon uint32, breaks string, wear int, area float64) PotionEffect {
 	fx, words := readVisual(line)
+	least, words := readSpan(words)
 	pe := PotionEffect{PatternID: patternID, ItemName: itemName, Name: name, Icon: icon,
-		Def: ParseSpellText(words), Area: float32(area), WearPct: wear, FX: fx}
+		Def: ParseSpellText(words), Area: float32(area), WearPct: wear, Least: least, FX: fx}
 	if strings.TrimSpace(pe.Name) == "" {
 		pe.Name = itemName
 	}
@@ -794,6 +838,7 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 			resistLine = fmt.Sprintf("%s hits you for %d (%s).", pe.ItemName, cost, resistWords(res.Share, res.How))
 		}
 	}
+	lasts := pe.drawnTime(p, now) // by what the last of its kind has left, before it goes
 	// a potion drunk shows its drinker (the user, 2026-11-02: "potions should
 	// still break it"), before its own effects land: an invisibility potion's
 	// stays (invis.go)
@@ -817,6 +862,7 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 	// its health is paid above, refused where it would kill: the landing (a
 	// self spell's own price, cast.go ownPrice) takes it no second time
 	drunk := spell
+	drunk.Def.Duration = lasts
 	drunk.Def.Effects = nil
 	for _, e := range spell.Def.Effects {
 		if e.Kind == EffectHP && e.Amount < 0 {
@@ -1153,7 +1199,10 @@ func (w *World) potionSystem(now time.Time) {
 			if pe == nil {
 				continue
 			}
-			start := ae.Until.Add(-pe.duration())
+			start := ae.began
+			if start.IsZero() { // kept from before a start was (buffsave.go)
+				start = ae.Until.Add(-pe.duration())
+			}
 			why := ""
 			switch {
 			case pe.BreaksOnAttack && attacking:

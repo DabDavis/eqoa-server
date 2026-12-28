@@ -307,6 +307,9 @@ type questCatalog struct {
 	// successors is the enabled quests with a giver that require each quest,
 	// by its id (questpointers.go)
 	successors map[int][]*database.Quest
+	// sets is the enabled quests that want several others finished in any order,
+	// by id, each without what it requires (questsets.go).
+	sets map[int]*database.Quest
 	// homeClassLevels is, by racedefs race, the levels of the city class
 	// quests its homeland's own quests stand for (their classquest events):
 	// questpointers.go points none of those races to a city's quest of them
@@ -754,6 +757,7 @@ func (q *QuestEngine) publishLocked() error {
 	sort.Strings(cat.giverOrder)
 	cat.giverPins = giverPinsOf(cat.givers)
 	cat.successors = successorsOf(cat.all)
+	cat.sets = questSetsOf(&cat) // questsets.go
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
 	cat.encounters = encounterLinks(cat.all)
 	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
@@ -1603,12 +1607,7 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 	}
 	// a homeland's quest stands finished when the city class quest it stands
 	// for is (standsFinishedLocked): for its own offer and for the next one's
-	finished := func(id int) bool {
-		if line, ok := q.wereQuestsLocked().markerLine[id]; ok {
-			return q.feverLineLocked(c, time.Now()) == line // a fever marker is the infection in force (wereinfect.go)
-		}
-		return c.hasFinished(id) || q.standsFinishedLocked(p, c, q.cat.byID[id])
-	}
+	finished := func(id int) bool { return q.requirementDoneLocked(p, c, id) }
 	if g, unmet := database.UnmetRequire(qu.Required(), finished); unmet {
 		if len(g) == 1 {
 			return fmt.Sprintf("quest %d is to be finished first", g[0])
@@ -1683,6 +1682,15 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 		return fmt.Sprintf("its standing with %s is %d, not %s", r.Faction, v, database.FormatFactionReqs([]database.FactionReq{r}))
 	}
 	return ""
+}
+
+// requirementDoneLocked is whether a quest another requires stands finished for
+// the character.
+func (q *QuestEngine) requirementDoneLocked(p *entity.Player, c *questChar, id int) bool {
+	if line, ok := q.wereQuestsLocked().markerLine[id]; ok {
+		return q.feverLineLocked(c, time.Now()) == line // a fever marker is the infection in force (wereinfect.go)
+	}
+	return c.hasFinished(id) || q.standsFinishedLocked(p, c, q.cat.byID[id])
 }
 
 // hasFinished is whether the character has finished the quest at least once.
@@ -2820,6 +2828,9 @@ func (q *QuestEngine) completeStepSkipLocked(sess *session.Session, p *entity.Pl
 		for _, name := range q.gw.CMOpenedBy(sess, qu.ID, k) {
 			lines = append(lines, name+" is now available for purchase.")
 		}
+	}
+	if next == nil && !stay && sess != nil && p != nil {
+		lines = append(lines, q.setLinesLocked(sess, p, c, qu)...) // what its set still needs (questsets.go)
 	}
 	q.tellLocked(c, sess, "", lines...)
 	// the level the quest was finished at, before its experience: its marks

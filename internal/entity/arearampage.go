@@ -202,13 +202,13 @@ func (w *World) areaRampageLocked(npc *NPC, target EntityID, now time.Time) int 
 				w.sendColoredLocked(sess, line, duelOrange)
 			}
 			if crit > 0 {
-				w.templateStrikeLandLocked(npc, id, now, crit, name, nil)
+				w.templateStrikeLandLocked(npc, id, now, crit, name)
 			} else {
 				w.npcMeleeOnPlayerLocked(npc, p, pct, true, now)
 			}
 		case pet != nil && !pet.Dead:
 			if crit > 0 {
-				w.templateStrikeLandLocked(npc, id, now, crit, name, nil)
+				w.templateStrikeLandLocked(npc, id, now, crit, name)
 			} else {
 				w.npcMeleeOnPetLocked(npc, pet, pct, true, now)
 			}
@@ -252,6 +252,12 @@ func (w *World) areaRampagePetLocked(npc, pet *NPC, now time.Time) bool {
 // list in id order. Must be called with the lock held.
 func (w *World) areaRampageReachLocked(npc *NPC, target EntityID, now time.Time) ([]*Player, []*NPC) {
 	a := npc.tmpl.areaRampage
+	return w.rampageReachLocked(npc, target, a.RadiusOr(), a.Front, now)
+}
+
+// rampageReachLocked is areaRampageReachLocked at a radius, for what reaches as a
+// rampage does (a were's crit: werecrit.go). Must be called with the lock held.
+func (w *World) rampageReachLocked(npc *NPC, target EntityID, radius float64, inFront bool, now time.Time) ([]*Player, []*NPC) {
 	var ps []*Player
 	var pets []*NPC
 	cx, cy, cz := npc.X, npc.Y, npc.Z
@@ -269,8 +275,8 @@ func (w *World) areaRampageReachLocked(npc *NPC, target EntityID, now time.Time)
 		}
 		w.faceLocked(npc, target)
 	}
-	r := float32(a.RadiusOr())
-	front := target != 0 || a.Front
+	r := float32(radius)
+	front := target != 0 || inFront
 	place := npcAreaPlace(npc, npc.X, npc.Y, npc.Z, false)
 	reaches := func(x, y, z float32) bool {
 		return dist3(x, y, z, cx, cy, cz) <= r && (!front || !behind(npc, x, z)) && w.reachesLocked(place, x, y, z)

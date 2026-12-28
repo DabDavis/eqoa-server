@@ -125,6 +125,21 @@ func (r *wereRig) player(name string, level int, by *NPC) (*Player, *session.Ses
 	return p, sess
 }
 
+// move puts p at (x, z).
+func (r *wereRig) move(p *Player, x, z float32) {
+	r.w.SpatialIndex.Remove(p.ServerID, p.X, p.Z)
+	p.X, p.Z = x, z
+	r.w.SpatialIndex.Insert(p.ServerID, x, z)
+}
+
+// crit is one crit of n's at target at d, its animation over.
+func (r *wereRig) crit(n *NPC, target EntityID, d time.Duration) {
+	r.w.mu.Lock()
+	defer r.w.mu.Unlock()
+	r.w.critHitLocked(n, target, r.at(d))
+	r.w.critLandSystem(r.at(d + 3*time.Second))
+}
+
 // fightFor sets n on foe and runs the fight from from to to (exclusive), every
 // 100 ms; the 0x00B1s of n that sess saw, by visual, at their times.
 func (r *wereRig) fightFor(n *NPC, foe EntityID, sess *session.Session, from, to time.Duration) map[uint32][]time.Duration {
@@ -284,6 +299,7 @@ func TestTheInfectionsChanceIsOnePercentFromLightBlueUp(t *testing.T) {
 						t.Errorf("%s: line %q", name, r.heard[0].Line)
 					}
 				}
+				r.move(p, 0, 500) // out of the next one's crit
 			}
 		}
 	}
@@ -301,12 +317,14 @@ func TestAGreenWeresOpeningCritIsPlain(t *testing.T) {
 	were := r.npc("wolfwere") // level 30
 	high, hsess := r.player("High", 60, were)
 	even, esess := r.player("Even", 30, were)
-	r.roll = 0 // any roll would infect
+	r.move(even, even.X, even.Z+100) // out of the crit's reach
+	r.roll = 0                       // any roll would infect
 	seen := r.fightFor(were, high.ServerID, hsess, 0, 2*time.Second)
 	if len(seen[WereInfectFX]) != 0 || len(seen[templateSpecialFX])+len(seen[redSwingFX]) == 0 || r.rolls != 0 || len(r.heard) != 0 {
 		t.Errorf("green: visuals %v, %d rolls, %d infections; want a plain crit alone", seen, r.rolls, len(r.heard))
 	}
 	r.stop(were, 2*time.Second)
+	r.move(even, were.X+1.5, were.Z)
 	drain(esess)
 	seen = r.fightFor(were, even.ServerID, esess, 40*time.Second, 42*time.Second)
 	if len(seen[WereInfectFX]) != 1 || r.rolls != 1 || len(r.heard) != 1 || r.heard[0].ServerID != even.CharServerID {
@@ -317,8 +335,8 @@ func TestAGreenWeresOpeningCritIsPlain(t *testing.T) {
 // The ability waits a day per spawn, shared across its targets: a re-engagement
 // opens with the plain crit and no roll, another player's fight too; once the day
 // is over the next crit rolls again; a death and a new spawn are ready at once.
-// What a pet takes first spends it with no roll, and a lethal opening hit spends
-// it with none either.
+// What a pet takes first, no player near it, spends it with no roll; a lethal
+// opening hit rolls as any other, and infects the one it kills.
 func TestTheInfectionWaitsADayPerSpawn(t *testing.T) {
 	r := newWereRig(t)
 	were := r.npc("lionwere")
@@ -364,18 +382,20 @@ func TestTheInfectionWaitsADayPerSpawn(t *testing.T) {
 	r2.w.NPCs[pet.ServerID] = pet
 	r2.w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
 	r2.roll = 0
+	r2.move(owner, owner.X, owner.Z+100)
 	seen = r2.fightFor(were2, pet.ServerID, osess, 0, 2*time.Second)
 	if len(seen[WereInfectFX]) != 1 || r2.rolls != 0 || len(r2.heard) != 0 || were2.wereAbilityReady(r2.at(time.Second)) {
 		t.Errorf("a pet first: infection visuals %v, %d rolls, %d infections, still ready %v", seen[WereInfectFX], r2.rolls, len(r2.heard),
 			were2.wereAbilityReady(r2.at(time.Second)))
 	}
 	r2.stop(were2, 2*time.Second)
+	r2.move(owner, were2.X+1.5, were2.Z)
 	r2.fightFor(were2, owner.ServerID, osess, 2100*time.Millisecond, 4*time.Second)
 	if r2.rolls != 0 {
 		t.Errorf("the owner after its pet: %d rolls", r2.rolls)
 	}
 
-	// a lethal opening: spent, no roll
+	// a lethal opening: spent, one roll, its victim infected
 	r3 := newWereRig(t)
 	were3 := r3.npc("wolfwere")
 	v, _ := r3.player("Victim", 30, were3)
@@ -384,8 +404,109 @@ func TestTheInfectionWaitsADayPerSpawn(t *testing.T) {
 	r3.w.mu.Lock()
 	r3.w.critHitLocked(were3, v.ServerID, r3.at(0))
 	r3.w.mu.Unlock()
-	if !v.IsDead() || r3.rolls != 0 || were3.wereAbilityReady(r3.at(time.Second)) {
-		t.Errorf("a lethal opening: dead %v, %d rolls, still ready %v", v.IsDead(), r3.rolls, were3.wereAbilityReady(r3.at(time.Second)))
+	if !v.IsDead() || r3.rolls != 1 || len(r3.heard) != 1 || were3.wereAbilityReady(r3.at(time.Second)) {
+		t.Errorf("a lethal opening: dead %v, %d rolls, %d infections, still ready %v", v.IsDead(), r3.rolls, len(r3.heard), were3.wereAbilityReady(r3.at(time.Second)))
+	}
+}
+
+// A were's crit hits everyone a rampage would, the infection's and the plain one: the one it
+// fights and those within a rampage's radius of it in front of the were, for the same damage
+// each; no one behind the were or past the radius. The infection is one roll for all of it: under
+// the chance every player hit catches it, at the chance none does. One it is green to is hit
+// and never infected.
+func TestAWeresCritHitsAnAreaOnOneRoll(t *testing.T) {
+	for _, c := range []struct {
+		roll int
+		want int // of the three it may infect
+	}{{99, 3}, {100, 0}} {
+		r := newWereRig(t)
+		were := r.npc("wolfwere") // level 30: a crit of 222
+		tank, _ := r.player("Tank", 30, were)
+		near, _ := r.player("Near", 30, were)
+		frail, _ := r.player("Frail", 32, were)
+		green, _ := r.player("Green", 60, were)
+		behind, _ := r.player("Behind", 30, were)
+		far, _ := r.player("Far", 30, were)
+		r.move(near, tank.X+4, tank.Z+3)
+		r.move(frail, tank.X+3, tank.Z-3)
+		frail.HP, frail.MaxHP = 10, 10
+		r.move(behind, were.X-3, were.Z)
+		r.move(far, tank.X+10.5, tank.Z)
+		pet := &NPC{ServerID: 3000, Name: "skeleton", Level: 30, HP: 1000000, MaxHP: 1000000, X: tank.X + 2, Y: 10, Z: tank.Z, Owner: tank.ServerID}
+		r.w.NPCs[pet.ServerID] = pet
+		r.w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+		r.roll = c.roll
+
+		r.crit(were, tank.ServerID, 0)
+		if r.rolls != 1 || len(r.heard) != c.want {
+			t.Fatalf("roll %d: %d rolls, %d infected; want 1 and %d", c.roll, r.rolls, len(r.heard), c.want)
+		}
+		took := map[uint32]bool{}
+		for _, h := range r.heard {
+			took[h.ServerID] = true
+			if h.Line != "wolfwere" || h.Key != r.heard[0].Key {
+				t.Errorf("heard %+v", h)
+			}
+		}
+		if c.want > 0 && (!took[tank.CharServerID] || !took[near.CharServerID] || !took[frail.CharServerID]) {
+			t.Errorf("infected %v, want the tank, the one near and the one it killed", took)
+		}
+		if !frail.IsDead() {
+			t.Error("the frail one lived through it")
+		}
+		hit := func(when string, n int) {
+			t.Helper()
+			for _, p := range []*Player{tank, near, green} {
+				if got := p.MaxHP - p.HP; got != 222*n {
+					t.Errorf("%s: %s has taken %d, want %d", when, p.Name, got, 222*n)
+				}
+			}
+			if got := pet.MaxHP - pet.HP; got != 222*n {
+				t.Errorf("%s: the pet has taken %d, want %d", when, got, 222*n)
+			}
+			if behind.HP != behind.MaxHP || far.HP != far.MaxHP {
+				t.Errorf("%s: behind it %d, past the radius %d; want nothing", when, behind.MaxHP-behind.HP, far.MaxHP-far.HP)
+			}
+		}
+		hit("the infection's crit", 1)
+		r.crit(were, tank.ServerID, 30*time.Second) // the plain one
+		hit("the plain crit", 2)
+		if r.rolls != 1 || len(r.heard) != c.want {
+			t.Errorf("the plain crit: %d rolls, %d infected in all", r.rolls, len(r.heard))
+		}
+	}
+}
+
+// The roll is for whoever the crit reaches, not the one the were fights: a pet's or a green
+// player's fight beside one it may infect rolls once and infects that one alone.
+func TestAWeresCritRollsForThoseBesideItsTarget(t *testing.T) {
+	r := newWereRig(t)
+	were := r.npc("wolfwere")
+	green, _ := r.player("Green", 60, were)
+	even, _ := r.player("Even", 30, were)
+	pet := &NPC{ServerID: 3000, Name: "skeleton", Level: 30, HP: 1000000, MaxHP: 1000000, X: were.X + 1.5, Y: 10, Z: were.Z, Owner: even.ServerID}
+	r.w.NPCs[pet.ServerID] = pet
+	r.w.SpatialIndex.Insert(pet.ServerID, pet.X, pet.Z)
+	r.roll = 0
+	for i, target := range []EntityID{green.ServerID, pet.ServerID} {
+		r.rolls, r.heard = 0, nil
+		were.wereReady = time.Time{}
+		r.crit(were, target, time.Duration(i)*time.Minute)
+		if r.rolls != 1 || len(r.heard) != 1 || r.heard[0].ServerID != even.CharServerID || were.wereAbilityReady(r.at(2*time.Minute)) {
+			t.Errorf("at %d: %d rolls, heard %+v; want one, the level 30 alone", target, r.rolls, r.heard)
+		}
+	}
+}
+
+// Only a were's crit is an area's: another creature's lands on the one it fights.
+func TestAnotherCreaturesCritHitsItsTargetAlone(t *testing.T) {
+	r := newWereRig(t)
+	snake := r.npc("grass snake")
+	tank, _ := r.player("Tank", 34, snake)
+	near, _ := r.player("Near", 34, snake)
+	r.crit(snake, tank.ServerID, 0)
+	if tank.HP == tank.MaxHP || near.HP != near.MaxHP {
+		t.Errorf("the tank took %d, the one beside it %d; want some and none", tank.MaxHP-tank.HP, near.MaxHP-near.HP)
 	}
 }
 

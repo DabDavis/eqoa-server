@@ -2192,7 +2192,8 @@ func (w *World) templateSpecialHitLocked(npc *NPC, target EntityID, now time.Tim
 	}
 	if after <= 0 {
 		// an add's is its creature's of its level, at its share (summon.go)
-		w.templateStrikeLocked(npc, target, now, npc.shared(creatureSpecialFigure(t, npc.figureLevel())), specialName(t))
+		w.broadcastNPCSwingLocked(npc, target, 0, fx)
+		w.specialLandLocked(npc, target, now, npc.shared(creatureSpecialFigure(t, npc.figureLevel())), specialName(t))
 		return time.Time{}, true
 	}
 	f := npc.fight()
@@ -2258,29 +2259,28 @@ func (w *World) templateKickLocked(npc *NPC, target EntityID, now time.Time) {
 // player's or a pet's, through any armour, with the special's visual; name says it in the log.
 // Must be called with the lock held.
 func (w *World) templateStrikeLocked(npc *NPC, target EntityID, now time.Time, damage int, name string) {
-	w.templateStrikeFXLocked(npc, target, now, damage, name, 0, nil)
-}
-
-// templateStrikeFXLocked is templateStrikeLocked with a visual of its own (0: the
-// special's), and landed told of a player it hit who stands after it (a were's
-// infection: werecrit.go). Must be called with the lock held.
-func (w *World) templateStrikeFXLocked(npc *NPC, target EntityID, now time.Time, damage int, name string, fx uint32,
-	landed func(*session.Session, *Player)) {
-	if fx == 0 {
-		fx = specialVisual(npc.tmpl)
-	}
 	if !w.templateStrikesLocked(npc, target) {
 		return
 	}
-	w.broadcastNPCSwingLocked(npc, target, 0, fx)
-	w.templateStrikeLandLocked(npc, target, now, damage, name, landed)
+	w.broadcastNPCSwingLocked(npc, target, 0, specialVisual(npc.tmpl))
+	w.templateStrikeLandLocked(npc, target, now, damage, name)
 }
 
-// templateStrikeLandLocked is templateStrikeFXLocked's hit without its visual: the special's when
+// specialLandLocked lands a creature's special on target, and a were's on everyone it reaches
+// (wereReachLocked: werecrit.go). Must be called with the lock held.
+func (w *World) specialLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string) {
+	for _, id := range w.wereReachLocked(npc, target, now) {
+		if npc.Dead {
+			return // a damage shield's answer killed it
+		}
+		w.templateStrikeLandLocked(npc, id, now, damage, name)
+	}
+}
+
+// templateStrikeLandLocked is templateStrikeLocked's hit without its visual: the special's when
 // it lands (critswing.go). Nothing on a target it may not land on by now. Must be called with
 // the lock held.
-func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string,
-	landed func(*session.Session, *Player)) {
+func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Time, damage int, name string) {
 	if !w.templateStrikesLocked(npc, target) {
 		return
 	}
@@ -2315,9 +2315,6 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 			w.playerDiedLocked(sess, p, now)
 			w.killedPlayerLocked(npc, p) // its line at the kill (selfbuff.go)
 			return
-		}
-		if landed != nil {
-			landed(sess, p) // a were's infection on its crit (werecrit.go)
 		}
 		if !w.playerShieldsLocked(sess, p, npc, now) { // a melee hit's answer (dshield.go)
 			w.defenceProcsLocked(sess, p, npc, now)

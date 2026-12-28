@@ -2101,9 +2101,11 @@ func (e *TriggerEngine) teleportLocked(r *triggerRun, s database.TriggerStep) st
 		if !ok {
 			continue
 		}
-		sendTeleportWarp(m.sess, world, s.X, s.Y, s.Z, facing, counter)
+		// beside whoever landed before, never on their head (entity/openspot.go)
+		x, y, z := e.gw.OpenLanding(m.p.ServerID, world, s.X, s.Y, s.Z)
+		sendTeleportWarp(m.sess, world, x, y, z, facing, counter)
 		beginWorldLoad(m.sess, changed)
-		e.gw.UpdatePosition(m.p.ServerID, s.X, s.Y, s.Z, facing)
+		e.gw.UpdatePosition(m.p.ServerID, x, y, z, facing)
 		n++
 	}
 	line := fmt.Sprintf("moved %s to (%.0f, %.0f, %.0f) in %s", players(n), s.X, s.Y, s.Z, placeName(world, s.X, s.Y, s.Z))

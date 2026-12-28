@@ -320,6 +320,12 @@ the client's own clock: its walk and its reports, one each 101.7 ms of that cloc
 logs the rest; in every mode but off a client sending over 1.5 times the reports its clock allows is logged
 (`MOVECHECK clock`) and listed by `#movecheck`.
 
+**Nobody hangs in the air** (Live petitions 7887, 7834): CLIENT's walk hangs a body for good on another's head, and
+wedged between solid things. Every landing the server makes asks `World.OpenLanding` (`entity/openspot.go`): taken, it
+is moved to the nearest free place beside it. A new teleport calls it too; a GM's `#goto`, a bind point set and a login
+stay exact. A player still hanging after two seconds is set down beside what holds it (`entity/hang.go`; log
+`MOVECHECK set down:`, `MOVECHECK hangs:`, `Landing:`).
+
 ## Feature index
 
 Each system's file is its long form; its tests document the edge cases. `world.<key>` is its config switch.

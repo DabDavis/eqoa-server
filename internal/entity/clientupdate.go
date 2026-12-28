@@ -42,6 +42,8 @@ const (
 	walkFlagsSubmerged = 0x0854 // in water, lava, slime or mud
 	walkFlagsAtSurface = 0x10A8 // at the surface of one of them
 	walkFlagsOnFloor   = 0x0003 // on a floor (bits 0 and 1)
+	walkFlagFloor      = 0x0001 // the floor's own bit: it stands on one
+	walkFlagContact    = 0x0002 // its last step's sweep met something (hang.go)
 )
 
 // Standing reports whether walker flags say the body stands somewhere: on a
@@ -262,4 +264,6 @@ func (w *World) ApplyClientUpdate(id EntityID, u ClientUpdate) {
 	if take && before != [3]float32{p.X, p.Y, p.Z} {
 		w.lavaStepLocked(p, now)
 	}
+	// hung in the air, on a head or between two rocks: set down (hang.go)
+	w.hangStepLocked(p, &u, take, now)
 }

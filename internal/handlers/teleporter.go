@@ -793,9 +793,11 @@ func (h *InteractHandler) moveGroup(p *entity.Player, npc entity.EntityID, dest 
 			continue
 		}
 		SendClientMessage(ms, words)
-		sendTeleportWarp(ms, dest.World, dest.X, dest.Y, dest.Z, dest.Facing, counter)
+		// beside whoever landed before, never on their head (entity/openspot.go)
+		tx, ty, tz := gw.OpenLanding(m.ServerID, dest.World, dest.X, dest.Y, dest.Z)
+		sendTeleportWarp(ms, dest.World, tx, ty, tz, dest.Facing, counter)
 		beginWorldLoad(ms, changed)
-		gw.UpdatePosition(m.ServerID, dest.X, dest.Y, dest.Z, dest.Facing)
+		gw.UpdatePosition(m.ServerID, tx, ty, tz, dest.Facing)
 		log.Printf("%s: %s goes with %s to %s", who, m.Name, p.Name, label)
 		if also != nil {
 			also(ms, m)

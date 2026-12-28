@@ -271,6 +271,7 @@ type moveState struct {
 	breathLogged uint64 // the tick the breath's disagreement was last logged
 
 	inAt time.Time // since when the places taken have been in something placed; zero, not
+	hang hangState // hung in the air (hang.go)
 
 	// a silence's end (entry 1623, snapback): when the last report came,
 	// when the first after a silence of mcSnapSilence came and the place the
@@ -749,12 +750,14 @@ func (st *moveState) tookMove(p *Player, now time.Time, taken bool) {
 }
 
 // inAir reports the player in the air at its last report: the judge's own
-// word where it enforces and knows the ground, else the walker's flags.
+// word where it enforces and knows the ground, else the walker's flags. One
+// that only touches something is in the air too: hung there (hang.go), its
+// place was kept as where it last stood, and the next login hung again.
 func (p *Player) inAir() bool {
 	if MoveCheck() == MoveCheckEnforce && p.mv.init && p.mv.judged {
 		return p.mv.air
 	}
-	return p.HasWalkFlags && !Standing(p.WalkFlags)
+	return p.HasWalkFlags && !footing(p.WalkFlags)
 }
 
 // heldLocked is whether a body with its feet at (x, y, z) stands on a floor
@@ -1078,7 +1081,6 @@ func (w *World) putOutLocked(p *Player, now time.Time, x, y, z float32, how stri
 	if !ok {
 		return false
 	}
-	st := &p.mv
 	world := p.World
 	fx, fy, fz, top, ok := eg.Free(world, x, y, z, mcMiddle, mcClear)
 	where := "beside it"
@@ -1093,12 +1095,19 @@ func (w *World) putOutLocked(p *Player, now time.Time, x, y, z float32, how stri
 	}
 	log.Printf("MOVECHECK put out: %s in something placed at (%.1f, %.1f, %.1f) world %d (%s), to (%.1f, %.1f, %.1f) %s",
 		p.Name, x, y, z, world, how, fx, fy, fz, where)
-	st.why = "in something placed"
-	st.world, st.x, st.y, st.z, st.at = world, fx, fy, fz, now
+	w.setDownLocked(p, fx, fy, fz, "in something placed", now)
+	return true
+}
+
+// setDownLocked puts a player at a place to stand in its own world, for the
+// reason why, and sends its client there. Must be called with the lock held.
+func (w *World) setDownLocked(p *Player, x, y, z float32, why string, now time.Time) {
+	st := &p.mv
+	st.why = why
+	st.world, st.x, st.y, st.z, st.at = p.World, x, y, z, now
 	st.judged, st.air, st.wet = true, false, false
 	oldX, oldZ := p.X, p.Z
-	p.X, p.Y, p.Z = fx, fy, fz
-	w.SpatialIndex.Update(p.ServerID, oldX, oldZ, fx, fz)
+	p.X, p.Y, p.Z = x, y, z
+	w.SpatialIndex.Update(p.ServerID, oldX, oldZ, x, z)
 	w.moveBackLocked(p, now)
-	return true
 }

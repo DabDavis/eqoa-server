@@ -63,6 +63,8 @@ func (h *CharacterHandler) travelPlayer(t entity.GateTravel) {
 			return
 		}
 	}
+	// beside whoever stands there, never on their head (entity/openspot.go)
+	to.X, to.Y, to.Z = gw.OpenLanding(t.P.ServerID, to.World, to.X, to.Y, to.Z)
 	// the world and the place set under the lock, standing still, as a
 	// respawn's are (the same move)
 	place := gw.PlaceRespawn

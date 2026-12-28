@@ -118,6 +118,7 @@ func (h *CharacterHandler) handleRezAnswer(sess *session.Session, msg *protocol.
 	if p == nil {
 		return nil
 	}
+	x, y, z = gw.OpenLanding(p.ServerID, world, x, y, z) // beside whoever stands there (entity/openspot.go)
 	placed, worldChanged, ok := gw.PlaceRespawn(p.ServerID, x, y, z, world)
 	if !ok {
 		return nil

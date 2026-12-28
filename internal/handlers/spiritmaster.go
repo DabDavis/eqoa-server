@@ -88,8 +88,8 @@ func rowOfBind(b entity.Bind) database.BindRow {
 
 // homeOf is where Return Home and a death take player id: its bind point when
 // it has one its game can load and that is a place to stand, else where
-// every login starts (loginSpawnDest, loginSpawnOffset off it); via names it
-// for the log.
+// every login starts (loginSpawnDest, loginSpawnOffset off it); beside
+// whoever stands there (entity/openspot.go); via names it for the log.
 func homeOf(gw *entity.World, sess *session.Session, id entity.EntityID) (x, y, z float32, world uint8, via string, ok bool) {
 	if b, bound := gw.BindOf(id); bound {
 		if w, err := ValidateTeleport(b.X, b.Y, b.Z, b.World); err != nil {
@@ -97,7 +97,8 @@ func homeOf(gw *entity.World, sess *session.Session, id entity.EntityID) (x, y, 
 		} else if !CanLoadWorld(sess, w) {
 			log.Printf("Home: the bind point by %s is in world %d, which this game cannot load; the login spawn instead", b.By, w)
 		} else {
-			return b.X, b.Y, b.Z, w, "the bind point by " + b.By, true
+			x, y, z = gw.OpenLanding(id, w, b.X, b.Y, b.Z)
+			return x, y, z, w, "the bind point by " + b.By, true
 		}
 	}
 	dx, dy, dz, dw, via, found := ResolveTeleDest(gw, loginSpawnDest)
@@ -111,7 +112,8 @@ func homeOf(gw *entity.World, sess *session.Session, id entity.EntityID) (x, y, 
 		log.Printf("Home: %s is not a placeable spawn (%v)", via, err)
 		return 0, 0, 0, 0, "", false
 	}
-	return x, dy, z, w, via, true
+	x, y, z = gw.OpenLanding(id, w, x, dy, z)
+	return x, y, z, w, via, true
 }
 
 // askBind opens a spiritmaster's question.

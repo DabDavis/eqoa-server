@@ -1229,6 +1229,8 @@ func (h *InteractHandler) warp(sess *session.Session, player *entity.Player, des
 	if h.gameWorld != nil {
 		// over the floor there, never a hair under it (petition 4631: entity/triplanding.go)
 		dest.Y = h.gameWorld.TripLandingY(dest.World, dest.X, dest.Y, dest.Z)
+		// beside whoever stands there, never on their head (entity/openspot.go)
+		dest.X, dest.Y, dest.Z = h.gameWorld.OpenLanding(player.ServerID, dest.World, dest.X, dest.Y, dest.Z)
 	}
 	log.Printf("Coaching: teleporting %s to %s (%.1f, %.1f, %.1f) world=%d",
 		player.Name, dest.Name, dest.X, dest.Y, dest.Z, dest.World)

@@ -1429,10 +1429,13 @@ func (q *QuestEngine) teleportLocked(sess *session.Session, p *entity.Player, c 
 	if e.Facing != 0 {
 		facing = e.Facing // its landing's heading (a waysender's trip's: iodRaft)
 	}
-	sendTeleportWarp(sess, world, e.X, e.Y, e.Z, facing, counter)
+	// beside whoever stands there, never on their head (entity/openspot.go); a
+	// bind point is the place itself
+	x, y, z := q.gw.OpenLanding(p.ServerID, world, e.X, e.Y, e.Z)
+	sendTeleportWarp(sess, world, x, y, z, facing, counter)
 	beginWorldLoad(sess, changed)
-	q.gw.UpdatePosition(p.ServerID, e.X, e.Y, e.Z, facing)
-	log.Printf("Quests: %q teleported %s to (%.1f, %.1f, %.1f) world=%d", qu.Name, p.Name, e.X, e.Y, e.Z, world)
+	q.gw.UpdatePosition(p.ServerID, x, y, z, facing)
+	log.Printf("Quests: %q teleported %s to (%.1f, %.1f, %.1f) world=%d", qu.Name, p.Name, x, y, z, world)
 	if e.Bind {
 		by := e.NPC
 		if by == "" {

@@ -290,7 +290,7 @@ func (w *World) duelPetRoundLocked(ps *petState, d *Duel, target EntityID, dt fl
 			next = now
 		}
 		pet.RoundStart, pet.RoundHits, pet.roundTurned = next, 0, false
-		breakNPCInvis(pet)
+		breakNPCInvis(pet, "a swing")
 		w.broadcastNPCSwingLocked(pet, target, uint32(delay/time.Millisecond), fx)
 	}
 	for pet.RoundHits < len(hits) && !now.Before(pet.RoundStart.Add(hits[pet.RoundHits])) {

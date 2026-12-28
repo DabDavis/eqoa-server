@@ -350,7 +350,7 @@ func (w *World) mercMeleeLocked(ms *mercState, t *NPC, dt float32, now time.Time
 			next = now
 		}
 		m.RoundStart, m.RoundHits = next, 0
-		breakNPCInvis(m)
+		breakNPCInvis(m, "a swing")
 		w.broadcastNPCSwingLocked(m, t.ServerID, uint32(delay/time.Millisecond), fx)
 		// its buffs' procs, as a player's: every hit's as the round begins (roundprocs.go)
 		if w.mercRoundProcsLocked(ms, t, len(hits), now) {

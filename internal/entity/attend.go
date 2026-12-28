@@ -156,13 +156,19 @@ func (w *World) ChatAttends(sess *session.Session, line string, now time.Time) {
 
 // unattendedLocked reports p unattended for the rule's time.
 func (w *World) unattendedLocked(p *Player, now time.Time) bool {
-	if p == nil || w.afkRule.Minutes <= 0 || w.afkExempt[p.AccountID] {
+	return p != nil && w.afkRule.Minutes > 0 && w.awayForLocked(p, time.Duration(w.afkRule.Minutes)*time.Minute, now)
+}
+
+// awayForLocked reports p with no sign of being there for d (the file's doc),
+// an exempt account's never. Must be called with the lock held.
+func (w *World) awayForLocked(p *Player, d time.Duration, now time.Time) bool {
+	if w.afkExempt[p.AccountID] {
 		return false
 	}
 	if p.attend.since.IsZero() {
 		p.attended(now)
 	}
-	return now.Sub(p.attend.since) >= time.Duration(w.afkRule.Minutes)*time.Minute
+	return now.Sub(p.attend.since) >= d
 }
 
 // afkStretchLocked is p's stretch, a new one when it was attended since the last.

@@ -151,7 +151,7 @@ func (w *World) mercShootLocked(ms *mercState, t *NPC, now time.Time) bool {
 		m.Facing = headingTo(t.X-m.X, t.Z-m.Z)
 		ms.shotReady = now.Add(s.Delay)
 		ms.shot = &mercShot{target: t.ServerID, lands: now.Add(swingHits(s.Kind)[0])}
-		breakNPCInvis(m)
+		breakNPCInvis(m, "a swing")
 		w.broadcastNPCSwingLocked(m, t.ServerID, uint32(s.Delay/time.Millisecond), HashResourceID(SwingEffectName(s.Kind)))
 		return true
 	}

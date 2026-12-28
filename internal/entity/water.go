@@ -324,13 +324,19 @@ func apartBodies(inA, wetA, inB, wetB bool) bool {
 // apartLocked reports a player and a creature on either side of the
 // water's edge. Must be called with the lock held.
 func (w *World) apartLocked(p *Player, npc *NPC) bool {
+	return w.apartAtLocked(p.World, p.X, p.Y, p.Z, npc)
+}
+
+// apartAtLocked is apartLocked for a body at (x, y, z) in world, a player's or
+// its pet's (petaggro.go). Must be called with the lock held.
+func (w *World) apartAtLocked(world uint8, x, y, z float32, npc *NPC) bool {
 	if w.env == nil {
 		return false
 	}
-	if edgeHeldFrom(npc, p.X, p.Y, p.Z) {
+	if edgeHeldFrom(npc, x, y, z) {
 		return true // a creature held at its water's edge, the player out of its reach
 	}
-	return apartBodies(w.edgeInLocked(p.World, p.X, p.Y, p.Z), w.edgeWetLocked(p.World, p.X, p.Y, p.Z),
+	return apartBodies(w.edgeInLocked(world, x, y, z), w.edgeWetLocked(world, x, y, z),
 		w.edgeInLocked(npc.World, npc.X, npc.Y, npc.Z), w.edgeWetLocked(npc.World, npc.X, npc.Y, npc.Z))
 }
 

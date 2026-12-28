@@ -671,6 +671,7 @@ func (w *World) aggroSystem(now time.Time) {
 			looks = append(looks, aggroLook{p: p})
 		}
 	}
+	looks = w.petLooksLocked(looks, now) // after the players: one both draw is the player's (petaggro.go)
 	workers := 1
 	if len(looks) >= tickParMin {
 		workers = TickWorkers()
@@ -684,7 +685,12 @@ func (w *World) aggroSystem(now time.Time) {
 	})
 	for i := range looks {
 		for _, npc := range looks[i].drawn {
-			if w.drawsLocked(npc, looks[i].p, now, true) {
+			if !w.lookDrawsLocked(npc, &looks[i], now) {
+				continue
+			}
+			if pet := looks[i].pet; pet != nil {
+				w.petDrawLocked(npc, pet, looks[i].p)
+			} else {
 				w.drawLocked(npc, looks[i].p, true)
 			}
 		}
@@ -693,9 +699,11 @@ func (w *World) aggroSystem(now time.Time) {
 	w.aggro.looks = looks[:0]
 }
 
-// aggroLook is a player's look round for the creatures it draws (aggroSystem).
+// aggroLook is a player's look round for the creatures it draws (aggroSystem),
+// or, with a pet, its pet's (petaggro.go).
 type aggroLook struct {
 	p     *Player
+	pet   *NPC
 	drawn []*NPC
 }
 
@@ -704,9 +712,13 @@ type aggroLook struct {
 // (hostileLocked). It is a worker's: of the world it only reads. near is its
 // room for the query, given back. Must be called with the lock held.
 func (w *World) lookNearLocked(l *aggroLook, near []EntityID, now time.Time) []EntityID {
-	near = w.SpatialIndex.appendRadius(near[:0], l.p.X, l.p.Z, w.aggroReachLocked())
+	x, z := l.p.X, l.p.Z
+	if l.pet != nil {
+		x, z = l.pet.X, l.pet.Z
+	}
+	near = w.SpatialIndex.appendRadius(near[:0], x, z, w.aggroReachLocked())
 	for _, id := range near {
-		if npc := w.NPCs[id]; npc != nil && (!w.natureKnownLocked(npc) || w.drawsLocked(npc, l.p, now, true)) {
+		if npc := w.NPCs[id]; npc != nil && (!w.natureKnownLocked(npc) || w.lookDrawsLocked(npc, l, now)) {
 			l.drawn = append(l.drawn, npc)
 		}
 	}
@@ -743,34 +755,43 @@ func (w *World) drawNearLocked(p *Player, now time.Time, onSight bool) {
 // drawsLocked reports a creature p draws now (drawNearLocked). Must be called
 // with the lock held.
 func (w *World) drawsLocked(npc *NPC, p *Player, now time.Time, onSight bool) bool {
-	if !w.npcSharesLocked(npc, p) || npc.CurrentEnemy != 0 || npc.chase.returning || npc.hiddenAt(now) || npc.lulledAt(now) || now.Before(npc.questHeld) {
+	return w.npcSharesLocked(npc, p) &&
+		w.drawsAtLocked(npc, p, p.Invisible(), p.World, p.X, p.Y, p.Z, now, onSight)
+}
+
+// drawsAtLocked is drawsLocked for a body of p's at (x, y, z) in world, its own
+// or its pet's (petaggro.go), invisible or not, already known to share npc's
+// place: whether npc attacks it is p's standing, level and form. Must be called
+// with the lock held.
+func (w *World) drawsAtLocked(npc *NPC, p *Player, invisible bool, world uint8, x, y, z float32, now time.Time, onSight bool) bool {
+	if npc.CurrentEnemy != 0 || npc.chase.returning || npc.hiddenAt(now) || npc.lulledAt(now) || now.Before(npc.questHeld) {
 		return false
 	}
-	if p.Invisible() && !w.seesInvisLocked(npc, p) { // invisible, to all but those that see it
+	if invisible && !w.seesInvisLocked(npc, p) { // invisible, to all but those that see it
 		return false
 	}
 	if !w.threatensLocked(npc, p) || onSight && !w.attacksGreensLocked(npc) && greenTo(npc, p) {
 		return false
 	}
 	r := w.aggroRadiusLocked(npc)
-	if aggroDist2(npc, p) > r*r || !w.inSightLocked(npc.World, npc.X, npc.Y, npc.Z, p.X, p.Y, p.Z) {
+	if aggroDist2(npc, x, y, z) > r*r || !w.inSightLocked(npc.World, npc.X, npc.Y, npc.Z, x, y, z) {
 		return false
 	}
 	// a creature of the water takes up no one out on the land (water.go;
 	// petition 2190), and one with a port no one across the edge (port.go)
-	return !(w.staysInWaterLocked(npc) || npc.porter()) || !w.apartLocked(p, npc)
+	return !(w.staysInWaterLocked(npc) || npc.porter()) || !w.apartAtLocked(world, x, y, z, npc)
 }
 
-// aggroDist2 is the square of how far npc stands from p.
-func aggroDist2(npc *NPC, p *Player) float32 {
-	dx, dy, dz := p.X-npc.X, p.Y-npc.Y, p.Z-npc.Z
+// aggroDist2 is the square of how far npc stands from (x, y, z).
+func aggroDist2(npc *NPC, x, y, z float32) float32 {
+	dx, dy, dz := x-npc.X, y-npc.Y, z-npc.Z
 	return dx*dx + dy*dy + dz*dz
 }
 
 // drawLocked sets npc on p, who drew it (drawsLocked). Must be called with the
 // lock held.
 func (w *World) drawLocked(npc *NPC, p *Player, onSight bool) {
-	away := math.Sqrt(float64(aggroDist2(npc, p)))
+	away := math.Sqrt(float64(aggroDist2(npc, p.X, p.Y, p.Z)))
 	// a hit's own entry, but no one else told: the NPCs of its own come
 	// only to a player's attack (socialaggro.go)
 	w.addThreatLocked(npc, p.ServerID, 1)

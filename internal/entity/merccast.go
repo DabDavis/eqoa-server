@@ -1420,7 +1420,7 @@ func (w *World) mercCastLocked(ms *mercState, s *CastSpell, target EntityID, gro
 	w.mercCasts = append(w.mercCasts, &mercCast{ms: ms, life: ms.life, spell: *s, target: target, group: group,
 		lands: now.Add(s.CastTime + castLand)})
 	if target != m.ServerID && w.NPCs[target] != nil {
-		breakNPCInvis(m)
+		breakNPCInvis(m, "a swing")
 	}
 	w.broadcastNPCSwingLocked(m, target, uint32(s.CastTime/time.Millisecond), s.visual())
 	log.Printf("Merc: %s's %q begins %q (spell %d) on %s: %v cast, %d power (%d left)", ms.owner.Name, m.Name, s.Name, s.SpellID,

@@ -98,6 +98,10 @@ type World struct {
 	groups      map[uint32]*Group
 	nextGroupID uint32
 	invites     map[EntityID]map[EntityID]groupAsk // invitee -> inviters
+	listings    map[EntityID]*groupListing         // the group finder's, by who listed (groupfinder.go)
+	looking     map[EntityID]*FinderLook           // the players looking for a group (groupfinderlook.go)
+	finderPast  map[[2]EntityID]*finderPast        // a leader's and another's (groupfinderlook.go)
+	finderNext  time.Time                          // when the group finder looks again
 	raids       raidWorld                          // the kicked members' loot claims (raidrules.go)
 
 	// dpsFight is the last damage meter fight's number given (dpsmeter.go)
@@ -720,6 +724,7 @@ func (w *World) RemovePlayer(id EntityID) {
 		w.mu.Unlock()
 		return
 	}
+	w.finderGoneLocked(p) // groupfinder.go
 	w.leaveGroupLocked(p)
 	w.SpatialIndex.Remove(id, p.X, p.Z)
 	delete(w.Players, id)
@@ -758,6 +763,7 @@ func (w *World) RemovePlayerBySession(sess *session.Session) {
 		w.mu.Unlock()
 		return
 	}
+	w.finderGoneLocked(p) // groupfinder.go
 	w.leaveGroupLocked(p)
 	w.SpatialIndex.Remove(p.ServerID, p.X, p.Z)
 	delete(w.Players, p.ServerID)

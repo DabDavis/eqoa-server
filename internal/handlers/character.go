@@ -1198,6 +1198,10 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// among them, ignores it and /guilds lists in chat
 	SendGuildFinderOffer(sess)
 
+	// Offer the group finder's window (groupfinder.go): a client without one, a PS2
+	// among them, ignores it
+	SendGroupFinderOffer(sess)
+
 	// Offer the lore books' window (librarian.go): a client without one, a PS2
 	// among them, ignores it and reads a book in the librarian's boxes
 	SendLoreBooksOffer(sess)

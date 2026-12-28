@@ -93,6 +93,9 @@ func (sm *SecurityMiddleware) registerDefaults() {
 		RequireWorld: true,
 	}
 
+	// The group finder's asks: faster than anyone presses its buttons is a program
+	sm.policies[protocol.OpcodeGroupFinderData] = &OpcodePolicy{MaxPerMin: 120, RequireWorld: true}
+
 	// Interact — prevent rapid NPC interaction
 	sm.policies[protocol.OpcodeInteract] = &OpcodePolicy{
 		MinInterval:  300 * time.Millisecond,

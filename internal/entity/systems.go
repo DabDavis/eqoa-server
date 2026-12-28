@@ -74,6 +74,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.gustSystem(now)         // the Gusts of the Binding an Elemental weapons (gust.go)
 	w.snowLauncherSystem(now) // the Automatic Snowball Launchers (snowlauncher.go)
 	w.snowBossSystem(now)     // the Giant Snowman (snowboss.go)
+	w.groupFinderSystem(now)  // the group finder's listings, told (groupfinder.go)
 	w.uiToldSystem(now)       // the mercs and the group search's standing told (uitold.go)
 	t.mark(tsPets)
 	w.duelSystem(now)        // duels' invitations and ends (duel.go)

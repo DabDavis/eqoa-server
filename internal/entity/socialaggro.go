@@ -233,6 +233,17 @@ func (w *World) goneFromLocked(npc *NPC, p *Player) bool {
 	return !w.npcSharesLocked(npc, p) || distXZ(npc.X, npc.Z, p.X, p.Z) > npcGiveUp
 }
 
+// foeGoneLocked is goneFromLocked for anyone a creature may hate: a player, a
+// pet or another creature; one who has left the game is gone too. Must be
+// called with the lock held.
+func (w *World) foeGoneLocked(npc *NPC, id EntityID) bool {
+	if p := w.Players[id]; p != nil {
+		return w.goneFromLocked(npc, p)
+	}
+	n := w.NPCs[id]
+	return n == nil || !w.npcsShareLocked(npc, n) || distXZ(npc.X, npc.Z, n.X, n.Z) > npcGiveUp
+}
+
 // entityNameLocked is a player's or an NPC's name, for the log.
 func (w *World) entityNameLocked(id EntityID) string {
 	if p, ok := w.Players[id]; ok {

@@ -557,6 +557,39 @@ func (w *World) giveUpLocked(npc *NPC) {
 	w.companionsHomeLocked(npc) // its pets home with it (companion.go)
 }
 
+// turnFromGoneLocked is a creature whose enemy is gone (foeGoneLocked: gated
+// off, or in another world) while others it fights are still by it: the gone
+// are off its hate list and it turns to the next it hates, the fight going on,
+// where it gave the whole fight up and came home whole with the rest of the
+// group still at it (Live petition 7825). False, with nothing changed, for one
+// whose enemy is there (its leash, or the ground, ended the chase) or that has
+// nobody else by it. Must be called with the lock held.
+func (w *World) turnFromGoneLocked(npc *NPC) bool {
+	if !w.foeGoneLocked(npc, npc.CurrentEnemy) {
+		return false
+	}
+	var gone []EntityID
+	left := false
+	for id := range npc.Threats {
+		if w.foeGoneLocked(npc, id) {
+			gone = append(gone, id)
+		} else if w.tauntHolderStandsLocked(npc, id) {
+			left = true
+		}
+	}
+	if !left {
+		return false
+	}
+	from := npc.CurrentEnemy
+	for _, id := range gone {
+		delete(npc.Threats, id)
+	}
+	npc.CurrentEnemy = w.pickEnemyLocked(npc)
+	w.wakeNPCLocked(npc)
+	log.Printf("Chase: %s turns from %s, who is gone, to %s", npc.Name, w.entityNameLocked(from), w.entityNameLocked(npc.CurrentEnemy))
+	return true
+}
+
 // wholeAgainLocked is a creature home from a fight it gave up (past its leash,
 // its enemy out of its reach, the ground in its way): its hit points full at
 // once, as the live game's creatures came back from an evade, not healed out of

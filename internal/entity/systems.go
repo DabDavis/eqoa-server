@@ -298,7 +298,9 @@ func (w *World) aiSystem(now time.Time) {
 			in, giveUp = w.chaseLocked(npc, enemy.X, enemy.Y, enemy.Z, enemy.VelX, enemy.VelZ, now)
 		}
 		if giveUp || !w.npcSharesLocked(npc, enemy) {
-			w.giveUpLocked(npc)
+			if !w.turnFromGoneLocked(npc) { // its enemy gone, others of the fight still there
+				w.giveUpLocked(npc)
+			}
 			continue
 		}
 		in = in && !flownOutOfReach(npc, enemy) // its reach is across the ground (fly.go)

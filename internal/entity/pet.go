@@ -1799,7 +1799,9 @@ func (w *World) npcFightPetLocked(npc, pet *NPC, now time.Time) {
 	npc.chase.forRoute(pet.ServerID)
 	in, giveUp := w.chaseLocked(npc, pet.X, pet.Y, pet.Z, pet.VelX, pet.VelZ, now)
 	if giveUp || pet.World != npc.World {
-		w.giveUpLocked(npc)
+		if !w.turnFromGoneLocked(npc) { // as from a player (aiSystem)
+			w.giveUpLocked(npc)
+		}
 		return
 	}
 	if !in {

@@ -910,7 +910,10 @@ func (w *World) SetAggroIgnored(sess *session.Session, ignored bool) bool {
 }
 
 // healHateLocked puts the full amount of a heal, including overheal, on each
-// creature already fighting the healed target. The caller holds the world lock.
+// creature already fighting the healed target. A healer who is not by the
+// creature (foeGoneLocked: a heal over time ticking on long after its caster
+// left) gets none: it would turn to one it cannot find, give the fight up and
+// come home whole (Live petition 7825). The caller holds the world lock.
 func (w *World) healHateLocked(healer, target EntityID, amount int) {
 	if healer == 0 || amount <= 0 {
 		return
@@ -929,6 +932,9 @@ func (w *World) healHateLocked(healer, target EntityID, amount int) {
 			continue
 		}
 		if !w.npcSharesLocked(npc, player) && !w.npcsShareLocked(npc, companion) {
+			continue
+		}
+		if w.foeGoneLocked(npc, healer) {
 			continue
 		}
 		only := !npc.struckBy(healer) // on its list for what it healed alone, if at all (healonly.go)

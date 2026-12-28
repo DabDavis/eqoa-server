@@ -2316,7 +2316,7 @@ var catalog = map[string]tableNote{
 		Label: "Social NPCs", Group: "World", Title: "npc_name", Sort: "npc_name",
 		Help: "Which NPCs come to the help of their own, by NPC name (entity/socialaggro.go): when a player (or a player's " +
 			"pet) hits an NPC or casts something hostile on it, every NPC of the same faction whose row says social 1 and " +
-			"stands within its radius of it (default 10, the owner's 2026-11-26) joins the fight against that player. " +
+			"stands within its radius of it (default 10, the owner's 2026-11-26) joins the fight against that player, or against the pet if the pet struck. " +
 			"faction is the faction (or any group name) it belongs to and helps; an attacked NPC is of its own row's " +
 			"faction and of every faction its kill lowers (Faction hits), so only the NPCs that help need a row. A " +
 			"creature noticing a player on its own calls no one; one already fighting, going home, a pet or with the NPC " +

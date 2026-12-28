@@ -2,6 +2,7 @@ package entity
 
 import (
 	"encoding/binary"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -148,5 +149,61 @@ func TestAKinHealOutOfItsOwnFight(t *testing.T) {
 	idle(20 * time.Second)
 	if pup.HP != 8000 {
 		t.Fatalf("after its recast: pup %d (want 8000)", pup.HP)
+	}
+}
+
+// A healer nobody hurt and fighting stands near (kinHurtNearLocked) has nobody
+// to heal: what it looks round itself for is never missed.
+func TestNobodyHurtNearIsNobodyToHeal(t *testing.T) {
+	r := newTemplateRig(t)
+	if _, err := r.db.Exec(`INSERT INTO classtemplates (name, class, abilities) VALUES ('kin healer', -1,
+		'[{"kind": "heal", "every": 15, "first": 1, "heal_pct": 15, "below": 85, "target": "kin"}]')`); err != nil {
+		t.Fatal(err)
+	}
+	r.assign("gnoll necro", "kin healer")
+	r.w.SetSocialRules(map[string]SocialRule{"gnoll necro": {Social: true, Faction: "Gnolls", Radius: 14}, "gnoll pup": {Social: true, Faction: "Gnolls"}})
+	w, healer, pup := r.w, r.npc("Gnoll Necro"), r.npc("Gnoll Pup")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	g := rand.New(rand.NewPCG(3, 4))
+	var pups []*NPC
+	for i := range 40 {
+		n := *pup
+		n.ServerID = EntityID(900000 + i)
+		w.putNPCLocked(&n)
+		w.SpatialIndex.Insert(n.ServerID, n.X, n.Z)
+		pups = append(pups, &n)
+	}
+	a := &healer.tmpl.abilities[0]
+	healed, none := 0, 0
+	for round := range 3000 {
+		for _, n := range pups {
+			x, z := healer.X+(g.Float32()-0.5)*120, healer.Z+(g.Float32()-0.5)*120
+			if g.IntN(8) == 0 { // at the reach's very edge
+				x, z = healer.X+14, healer.Z
+			}
+			w.SpatialIndex.Update(n.ServerID, n.X, n.Z, x, z)
+			n.X, n.Y, n.Z = x, healer.Y, z
+			n.MaxHP, n.HP, n.CurrentEnemy = 100, 100, 0
+			if g.IntN(4) == 0 {
+				n.HP = 1 + g.IntN(100)
+			}
+			if g.IntN(4) == 0 {
+				n.CurrentEnemy = 77
+				w.wakeNPCLocked(n)
+			}
+		}
+		on := w.kinHealTargetLocked(healer, a)
+		switch near := w.kinHurtNearLocked(healer, w.kinHurtLocked()); {
+		case on != nil && !near:
+			t.Fatalf("round %d: %d at (%g, %g) is to be healed, and nobody hurt is near", round, on.ServerID, on.X-healer.X, on.Z-healer.Z)
+		case on != nil:
+			healed++
+		case !near:
+			none++
+		}
+	}
+	if healed < 100 || none < 100 {
+		t.Fatalf("%d with somebody to heal, %d with nobody near: the rounds try too little", healed, none)
 	}
 }

@@ -165,6 +165,7 @@ type World struct {
 	// kinHealers are the creatures whose template heals their kin, for their
 	// heals out of their own fights (kinheal.go)
 	kinHealers map[EntityID]*NPC
+	kinHurt    []*NPC // kinHurtLocked's room
 	// regenAt is when the last regen tick fell (regenSystem): the regular
 	// tick a heal over time's ticks after its first keep to (hot.go)
 	regenAt time.Time

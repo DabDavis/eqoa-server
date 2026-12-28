@@ -105,6 +105,38 @@ func (w *World) kinHealTargetLocked(npc *NPC, a *templateAbility) *NPC {
 // this many ticks (a second at the world's 100 ms).
 const kinHealIdleTicks = 10
 
+// kinHurtLocked is every creature in a fight and hurt, the only ones a healer
+// out of its own fight heals. They are a dozen or two, where each healer's look
+// round it for one was hundreds of searches in one turn (a profile, 2026-12-28:
+// 6 ms of that turn at 295 players). What it returns is the world's until the
+// next call. Must be called with the lock held.
+func (w *World) kinHurtLocked() []*NPC {
+	hurt := w.kinHurt[:0]
+	w.readHatersLocked(func(o *NPC) {
+		if o.CurrentEnemy != 0 && o.Owner == 0 && !o.Dead && o.HP < o.MaxHP {
+			hurt = append(hurt, o)
+		}
+	})
+	w.kinHurt = hurt
+	return hurt
+}
+
+// kinHurtNearLocked reports one of hurt within npc's heal's reach over the
+// ground, all but its last word on who can be healed (kinHealTargetLocked). Must
+// be called with the lock held.
+func (w *World) kinHurtNearLocked(npc *NPC, hurt []*NPC) bool {
+	if len(hurt) == 0 {
+		return false
+	}
+	r := w.kinHealRangeLocked(npc) + 1 // a little more than the search's own, for its rounding
+	for _, o := range hurt {
+		if dx, dz := o.X-npc.X, o.Z-npc.Z; o != npc && dx*dx+dz*dz <= r*r {
+			return true
+		}
+	}
+	return false
+}
+
 // kinHealWatchLocked keeps the creatures whose template t heals their kin
 // (the file's comment): npc among them while it fights by one. Must be called
 // with the lock held.
@@ -126,6 +158,7 @@ func (w *World) kinHealSystem(now time.Time) {
 	if len(w.kinHealers) == 0 || w.TickCount%kinHealIdleTicks != 0 {
 		return
 	}
+	hurt := w.kinHurtLocked()
 	for id, npc := range w.kinHealers {
 		if w.NPCs[id] != npc || npc.tmpl == nil || !npc.tmpl.kinHeals {
 			delete(w.kinHealers, id) // gone from the world, made again, or its template changed
@@ -141,6 +174,9 @@ func (w *World) kinHealSystem(now time.Time) {
 			if a.Kind != database.AbilityHeal || a.Target != database.AbilityOnKin || npc.Level < a.From ||
 				npc.coolingDown(a, now) {
 				continue
+			}
+			if !w.kinHurtNearLocked(npc, hurt) {
+				break // nobody it could heal, by any heal of its
 			}
 			on := w.kinHealTargetLocked(npc, a) // one of its kin fighting, never itself
 			if on == nil {

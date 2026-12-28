@@ -2536,6 +2536,10 @@ func (w *World) tickNPCEffectLocked(npc *NPC, ae *ActiveEffect, now time.Time) {
 	defer func() { ae.ticking = false }()
 	{
 		if caster := w.Players[ae.Caster]; caster != nil && !npc.Dead {
+			if !w.socialQuiet && w.goneFromLocked(npc, caster) { // no one comes to its help against one who has left (socialaggro.go)
+				w.socialQuiet = true
+				defer func() { w.socialQuiet = false }()
+			}
 			sess := w.findSessionByEntityIDLocked(caster.ServerID)
 			hit := -creatureResists(ae.Rules.Resist, npc, arcaneDebuffed(ae.Rules.Resist, npc, ae.HPTick, now), now)
 			died, took := w.spellHitHateLocked(caster, sess, npc, hit, 0, ae.tickKind(false),

@@ -444,7 +444,7 @@ func (w *World) companionPartnersLocked(npc *NPC) []*NPC {
 }
 
 // companionJoinLocked brings npc's partners into its fight against attacker
-// (a player, or a player's pet sent at its owner), each alive, in its world and
+// (a player, or a player's pet itself), each alive, in its world and
 // not already fighting that one. Must be called with the lock held.
 func (w *World) companionJoinLocked(npc *NPC, attackerID EntityID) {
 	if !companionFighter(npc) {

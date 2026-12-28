@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"log"
+	"runtime/debug"
 	"strings"
 
 	"github.com/eqoa/pkg/pkg/buffer"
@@ -75,12 +76,29 @@ func (h *LFGHandler) HandleGroupShow(sess *session.Session, msg *protocol.Messag
 	return nil
 }
 
+// lfgFault keeps a fault of the group search's or the finder's lists to the one ask: it is
+// logged, where it would end the server. To be deferred.
+func lfgFault(what string) {
+	if err := recover(); err != nil {
+		log.Printf("LFG: FAULT in %s: %v\n%s", what, err, debug.Stack())
+	}
+}
+
 // HandleLFG is the live client's 0x0801: a sub-op and its fields.
 func (h *LFGHandler) HandleLFG(sess *session.Session, msg *protocol.Message) error {
+	search := len(msg.Data()) >= 1 && msg.Data()[0] == lfgSubSearch
+	answered := false
+	defer func() {
+		if search && !answered {
+			sendLFGResults(sess, nil) // a fault: the client waits for its one answer
+		}
+	}()
+	defer lfgFault("0x0801")
 	data := msg.Data()
 	if len(data) < 1 || h.world == nil {
 		if len(data) >= 1 && data[0] == lfgSubSearch {
 			sendLFGResults(sess, nil) // always one answer to a search
+			answered = true
 		}
 		return nil
 	}
@@ -94,6 +112,7 @@ func (h *LFGHandler) HandleLFG(sess *session.Session, msg *protocol.Message) err
 		lfgRegister(h.world, sess, data[0] == lfgSubRegister)
 	case lfgSubSearch:
 		h.search(sess, data[1:])
+		answered = true
 	default:
 		log.Printf("LFG: %s sent sub %d (% X)", sess.RemoteAddr(), data[0], data)
 	}
@@ -120,7 +139,7 @@ var lfgBlue = [3]uint8{128, 128, 255}
 // a member of a group who does not lead it is refused in red.
 func lfgRegister(gw *entity.World, sess *session.Session, on bool) {
 	status, was := gw.SetLFG(sess, on)
-	if status == entity.LFGNoPlayer {
+	if status == entity.LFGNoPlayer || status == entity.LFGCannot {
 		return
 	}
 	if status == entity.LFGNotLeader {
@@ -213,9 +232,22 @@ func sendLFGResults(sess *session.Session, rows []entity.LFGRow) {
 // lfgCommand is /lfg and #lfg: "on" or "register" registers, "off" or
 // "unregister" unregisters (the live client's own words for its /lfg, 1876-
 // 1878), nothing says where the character stands; anything else is the live
-// client's own "Unrecognized command".
+// client's own "Unrecognized command". For a client with the group finder,
+// on and off are the finder's.
 func lfgCommand(gw *entity.World, sess *session.Session, word, rest string) {
-	switch arg := strings.ToLower(strings.TrimSpace(rest)); arg {
+	defer lfgFault("/lfg")
+	arg := strings.ToLower(strings.TrimSpace(rest))
+	if has, _ := sess.GroupFinder(); has { // the group finder's (entity/groupfindercross.go)
+		switch arg {
+		case "on", "register":
+			gw.FinderOn(sess)
+			return
+		case "off", "unregister":
+			gw.FinderOff(sess)
+			return
+		}
+	}
+	switch arg {
 	case "on", "register":
 		lfgRegister(gw, sess, true)
 	case "off", "unregister":

@@ -27,8 +27,9 @@ import (
 //     more or raises a raid, and when no seat is open. A keep restart keeps it.
 //   - Joining forms the group when there is none, and never asks a box of anyone.
 //
-// Players looking for a group, and auto join: groupfinderlook.go. It is apart from the group
-// search (lfg.go) and the auto-group queue (autogroup.go).
+// Players looking for a group, and auto join: groupfinderlook.go. Who is on the
+// group search's register (lfg.go): groupfindercross.go. It is apart from the auto-group queue
+// (autogroup.go).
 
 // FinderSeats is how many seats a listing wants: the group's, but its leader's.
 const FinderSeats = GroupWindowSize - 1
@@ -226,6 +227,7 @@ func (w *World) unlistLocked(p *Player, line string) bool {
 		return false
 	}
 	delete(w.listings, p.ServerID)
+	w.registerEndsLocked(p) // groupfindercross.go
 	w.finderSayLocked(p, line)
 	for _, id := range l.asking {
 		if c := w.Players[id]; c != nil && c != p {
@@ -309,6 +311,7 @@ func (w *World) FinderUnlist(sess *session.Session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if p := w.finderPlayerLocked(sess); p != nil && w.unlistLocked(p, finderOffLine) {
+		w.seekOffLocked(p) // the search's register too (groupfindercross.go)
 		w.finderSoonLocked()
 	}
 }
@@ -527,7 +530,8 @@ func (w *World) groupFinderSystem(now time.Time) {
 	})
 	w.finderAutoLocked(ids, now)
 	w.finderFormLocked(now)
-	lookers, rows := w.finderLookersLocked(), w.finderRowsLocked(ids) // some are full now
+	w.registerTendLocked()
+	lookers, rows := w.finderShownLocked(w.finderLookersLocked()), w.finderRowsLocked(ids) // some are full now
 	w.SessionManager.ForEach(func(s *session.Session) bool {
 		has, open := s.GroupFinder()
 		if !has || !s.CharacterInWorld() {
@@ -578,6 +582,8 @@ func (w *World) finderStandingLocked(p *Player) []byte {
 		if look.Auto {
 			flags |= 16
 		}
+	} else if w.finderRegisteredLocked(p) {
+		flags |= 8
 	}
 	b := []byte{1, 1, flags, byte(l.Min), byte(l.Max)}
 	for _, s := range l.Seats {

@@ -267,7 +267,7 @@ func TestAGroupSpellSparesItsOwnBehindAWall(t *testing.T) {
 			Def: SpellDef{Effects: []SpellEffect{{Kind: EffectHP, Amount: 100}}}}, caster: r.p.ServerID}
 		r.w.mu.Lock()
 		defer r.w.mu.Unlock()
-		for _, n := range r.w.groupNearLocked(r.p, 30) {
+		for _, n := range r.w.groupNearLocked(r.p, 30, false) {
 			found = append(found, n.id)
 		}
 		cs.others = found // as it began: a group's is its caster's line then (petition 2494)

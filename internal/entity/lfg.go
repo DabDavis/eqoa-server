@@ -1,7 +1,6 @@
 package entity
 
 import (
-	"math"
 	"sort"
 
 	"github.com/eqoa/server/internal/session"
@@ -27,11 +26,14 @@ import (
 // every registered group leader (petition 1476's rule, inferred: no capture of
 // SOE's server holds a search).
 //
-// The levels: the window opens with the range its searcher hunts with
-// (LevelRange, the live client's 0x012EC0C0: a level 60 searcher's is 45-60),
-// which hid every registered character out of it, though the player chose no
-// levels. A query whose levels are that range (lfgDefaultRange) takes every
-// level; levels the player typed are a filter.
+// The levels are a filter whoever set them. The window opens with the range its
+// searcher hunts with (LevelRange, the live client's 0x012EC0C0: a level 60
+// searcher's is 45-60, a level 4 one's 1-10), and petition 1582's first build
+// took every level for a search with that range: on a full server a level 4
+// character's window said 1-10 and listed eleven of level 29 to 60 (Live
+// petition 7884). What it was for, that a searcher sees somebody is registered
+// though out of its range, is LFGSearch's second answer: how many the levels
+// alone left out, which the handler says when nobody is found.
 
 // LFGMaxRows is the most rows a search returns (ours: the client allocates 56
 // bytes a row and shows ten at a time).
@@ -116,13 +118,14 @@ func (w *World) LFGStanding(sess *session.Session) (status LFGStatus, registered
 
 // LFGSearch is a search from the session's character: the registered
 // characters in the world the query's type, classes, races and levels take,
-// by name, at most MaxResults; never the searcher, nor its own group.
-func (w *World) LFGSearch(sess *session.Session, q LFGQuery) []LFGRow {
+// by name, at most MaxResults; never the searcher, nor its own group. The
+// second answer is how many more it would take but for their levels.
+func (w *World) LFGSearch(sess *session.Session, q LFGQuery) (rows []LFGRow, otherLevels int) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	me := w.sessionPlayerLocked(sess)
 	if me == nil {
-		return nil
+		return nil, 0
 	}
 	limit := q.MaxResults
 	if limit <= 0 || limit > LFGMaxRows {
@@ -139,7 +142,6 @@ func (w *World) LFGSearch(sess *session.Session, q LFGQuery) []LFGRow {
 			return true
 		})
 	}
-	anyLevel := w.lfgDefaultRangeLocked(me, q.MinLevel, q.MaxLevel)
 	var found []*Player
 	for _, p := range w.Players {
 		if p == me || !p.LFG || !inWorld[p] {
@@ -166,7 +168,11 @@ func (w *World) LFGSearch(sess *session.Session, q LFGQuery) []LFGRow {
 		if g := w.groups[p.GroupID]; p.GroupID != 0 && g != nil && w.groupFullForPlayerLocked(g) && !w.mercOnlyGroupLocked(p) {
 			continue
 		}
-		if !lfgBit(q.Classes, WireClass(p.Class)) || !lfgBit(q.Races, WireRace(p.Race)) || (!anyLevel && (p.Level < q.MinLevel || p.Level > q.MaxLevel)) {
+		if !lfgBit(q.Classes, WireClass(p.Class)) || !lfgBit(q.Races, WireRace(p.Race)) {
+			continue
+		}
+		if p.Level < q.MinLevel || p.Level > q.MaxLevel {
+			otherLevels++
 			continue
 		}
 		found = append(found, p)
@@ -180,12 +186,12 @@ func (w *World) LFGSearch(sess *session.Session, q LFGQuery) []LFGRow {
 	if len(found) > limit {
 		found = found[:limit]
 	}
-	rows := make([]LFGRow, 0, len(found))
+	rows = make([]LFGRow, 0, len(found))
 	for _, p := range found {
 		rows = append(rows, LFGRow{Name: p.Name, Level: p.Level, Class: p.Class, Race: p.Race,
 			X: p.X, Y: p.Y, Z: p.Z, World: p.World, ID: w.idSeenByLocked(sess, p)})
 	}
-	return rows
+	return rows, otherLevels
 }
 
 // lfgBit is whether a picker's mask takes an id: its bit (1 << id); a mask
@@ -226,70 +232,4 @@ func (w *World) GroupChatHearers(p *Player) []*Player {
 		}
 	}
 	return out
-}
-
-// lfgLevelRange is the live client's LevelRange (0x012EC0C0, as vanilla's
-// groupsearch.rs level_range ports it) over a list's lowest and highest
-// levels: down to three quarters of the highest (at least six under it), up to
-// a third over the lowest (more than five over it), the low end no higher
-// than the high, both 1..60. The third's product is the EE's, which chops
-// where IEEE rounds: both are reported (the same but at a tie).
-func lfgLevelRange(lo, hi int) [2][2]int {
-	third := float64(lo) * float64(math.Float32frombits(0x3FAA3D71))
-	rounded := float32(third)
-	chopped := rounded
-	if float64(chopped) > third {
-		chopped = math.Nextafter32(chopped, 0)
-	}
-	var out [2][2]int
-	for i, f := range [2]float32{chopped, rounded} {
-		low := int(float32(hi) * 0.75) // exact: three quarters, truncated
-		high := int(f + 0.5)
-		if high-lo <= 5 {
-			high = lo + 6
-		}
-		if hi-low < 6 {
-			low = max(hi-6, 1)
-		}
-		low = min(low, high)
-		out[i] = [2]int{min(max(low, 1), 60), min(max(high, 1), 60)}
-	}
-	return out
-}
-
-// lfgDefaultRangeLocked is whether a search's levels are the range the window
-// opened with for me (its LevelRange over its group's levels: each member's
-// as the client sees its creature, its own for one out of its view, so each
-// other member either; out of a group its own alone). Must be called with
-// the lock held.
-func (w *World) lfgDefaultRangeLocked(me *Player, low, high int) bool {
-	var others []int
-	if g := w.groups[me.GroupID]; me.GroupID != 0 && g != nil {
-		for _, id := range g.Members {
-			if id == me.ServerID {
-				continue
-			}
-			if p := w.Players[id]; p != nil {
-				others = append(others, p.Level)
-			} else if n := w.NPCs[id]; n != nil {
-				others = append(others, n.Level)
-			}
-		}
-	}
-	others = others[:min(len(others), 8)]
-	for set := 0; set < 1<<len(others); set++ { // which members are seen at their own level
-		lo, hi := me.Level, me.Level
-		for i, l := range others {
-			if set&(1<<i) == 0 {
-				l = me.Level
-			}
-			lo, hi = min(lo, l), max(hi, l)
-		}
-		for _, r := range lfgLevelRange(lo, hi) {
-			if low == r[0] && high == r[1] {
-				return true
-			}
-		}
-	}
-	return false
 }

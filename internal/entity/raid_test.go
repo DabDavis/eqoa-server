@@ -1015,7 +1015,7 @@ func TestTheGroupSearchOffersNoRaid(t *testing.T) {
 		r := newRaidRig(t, tc.n+1, 30)
 		r.form(tc.n)
 		r.p[0].LFG = true
-		rows := r.w.LFGSearch(r.sess[tc.n], LFGQuery{Type: 1, Classes: 0xFFFFFFFF, Races: 0xFFFFFFFF, MinLevel: 1, MaxLevel: 60})
+		rows, _ := r.w.LFGSearch(r.sess[tc.n], LFGQuery{Type: 1, Classes: 0xFFFFFFFF, Races: 0xFFFFFFFF, MinLevel: 1, MaxLevel: 60})
 		if found := len(rows) == 1; found != tc.find {
 			t.Errorf("a group of %d: rows %+v, want found %v", tc.n, rows, tc.find)
 		}

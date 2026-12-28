@@ -167,11 +167,24 @@ func (h *LFGHandler) search(sess *session.Session, fields []byte) {
 		sendLFGResults(sess, nil)
 		return
 	}
-	rows := h.world.LFGSearch(sess, entity.LFGQuery{Type: typ, Classes: uint32(classes), Races: uint32(races),
+	rows, others := h.world.LFGSearch(sess, entity.LFGQuery{Type: typ, Classes: uint32(classes), Races: uint32(races),
 		MinLevel: int(lo), MaxLevel: int(hi)})
 	sendLFGResults(sess, rows)
-	log.Printf("LFG: %s searched type %d, classes %#x, races %#x, levels %d-%d: %d found",
-		sess.RemoteAddr(), typ, uint32(classes), uint32(races), lo, hi, len(rows))
+	if len(rows) == 0 && others > 0 {
+		SendColoredChat(sess, lfgOthersLine(int(lo), int(hi), others), lfgBlue[0], lfgBlue[1], lfgBlue[2])
+	}
+	log.Printf("LFG: %s searched type %d, classes %#x, races %#x, levels %d-%d: %d found, %d at other levels",
+		sess.RemoteAddr(), typ, uint32(classes), uint32(races), lo, hi, len(rows), others)
+}
+
+// lfgOthersLine says why a search's list is empty when only its levels kept
+// everybody out of it (petition 1582: the window opens with a range of its own,
+// so a searcher may not know it has one).
+func lfgOthersLine(lo, hi, others int) string {
+	if others == 1 {
+		return fmt.Sprintf("Nobody of level %d to %d is looking for a group. One player of another level is.", lo, hi)
+	}
+	return fmt.Sprintf("Nobody of level %d to %d is looking for a group. %d players of other levels are.", lo, hi, others)
 }
 
 // lfgResultsPayload is 0x0840 sub 0x40.

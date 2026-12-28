@@ -382,29 +382,41 @@ func TestGroupChatShowHide(t *testing.T) {
 	}
 }
 
-// The window opens with its searcher's hunting range (LevelRange: Alice, 20
-// and in no group, 14-27), and a search with it takes every level (petition
-// 1582: a level 60 searcher's 45-60 hid every registered character under 45,
-// though no levels were chosen): Cara (40) is found. Levels typed are a
-// filter: 14-26 and 15-27 leave her out. In a group the range is its members'
-// (Fay, 23, with Erin, 19: 17-25, or 17-31 with Erin out of view, her own
-// level counted for Erin's).
-func TestLFGWindowsOwnRangeTakesEveryLevel(t *testing.T) {
+// A search keeps to the levels its window shows, the range it opened with (the
+// searcher's hunting range: Alice's, 20 and in no group, is 14-27) as well as one
+// the player typed: Cara (40) is in neither (Live petition 7884: a level 4
+// character's 1-10 listed characters of 29 to 60; petition 1582's first build
+// took every level for the opening range). When the levels alone leave the list
+// empty a line says how many are out of them; with somebody found, or nobody
+// registered at all, there is none.
+func TestLFGSearchKeepsToItsLevels(t *testing.T) {
 	w := newLFGWorld(t)
-	if got := rowNames(lfgSearch(t, w.h, w.alice, 1, -1, -1, 14, 27)); strings.Join(got, ",") != "Bob,Cara,Fay" {
-		t.Errorf("the window's own 14-27: %v, want every registered character", got)
-	}
-	for _, r := range [][2]byte{{14, 26}, {15, 27}} {
-		if got := rowNames(lfgSearch(t, w.h, w.alice, 1, -1, -1, r[0], r[1])); strings.Join(got, ",") != "Bob,Fay" {
-			t.Errorf("typed %d-%d: %v, want Bob and Fay", r[0], r[1], got)
+	for _, c := range []struct {
+		what    string
+		who     *session.Session
+		classes int32
+		lo, hi  byte
+		names   string
+		line    string
+	}{
+		{"the window's own range", w.alice, -1, 14, 27, "Bob,Fay", ""},
+		{"a range typed", w.alice, -1, 15, 27, "Bob,Fay", ""},
+		{"its ends count", w.alice, -1, 22, 23, "Bob,Fay", ""},
+		{"her group's own range", w.fay, -1, 17, 25, "Bob", ""},
+		{"nobody in it", w.alice, -1, 1, 10, "", "Nobody of level 1 to 10 is looking for a group. 3 players of other levels are."},
+		{"one out of it", w.alice, 1 << 9, 41, 60, "", "Nobody of level 41 to 60 is looking for a group. One player of another level is."},
+		{"nobody of the classes", w.alice, 0, 1, 60, "", ""},
+	} {
+		got := strings.Join(rowNames(lfgSearch(t, w.h, c.who, 1, c.classes, -1, c.lo, c.hi)), ",")
+		if got != c.names {
+			t.Errorf("%s, %d-%d: %q, want %q", c.what, c.lo, c.hi, got, c.names)
 		}
-	}
-	for _, r := range [][2]byte{{17, 25}, {17, 31}} {
-		if got := rowNames(lfgSearch(t, w.h, w.fay, 0, -1, -1, r[0], r[1])); strings.Join(got, ",") != "Bob,Cara" {
-			t.Errorf("Fay's group's %d-%d: %v, want Bob and Cara", r[0], r[1], got)
+		line := ""
+		for _, l := range heard(t, c.who) {
+			line += l.text
 		}
-	}
-	if got := rowNames(lfgSearch(t, w.h, w.fay, 0, -1, -1, 17, 29)); strings.Join(got, ",") != "Bob" {
-		t.Errorf("Fay's typed 17-29: %v, want Bob", got)
+		if line != c.line {
+			t.Errorf("%s: told %q, want %q", c.what, line, c.line)
+		}
 	}
 }

@@ -246,6 +246,8 @@ func heroicMarksFromTheInstanceCorpse(t *testing.T, set *database.HeroicMarkSet,
 				r.gw.RaidInvite(r.anna, r.pb.Name, 0)
 				r.gw.RaidLootRuleTo(r.anna, entity.LootNeedGreed)
 				r.gw.SetRaidWindows(r.anna, true)
+			} else {
+				r.gw.GroupLootRule(r.anna, "ffa") // a group's own default is need before greed
 			}
 			r.talk(r.anna, board)
 			heroicRaids.mu.Lock()

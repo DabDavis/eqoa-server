@@ -471,6 +471,7 @@ func (w *World) RestoreGroups(groups []KeptGroup) (int, error) {
 		}
 		g := &Group{ID: k.ID, lastRoster: map[EntityID]string{}, raid: len(k.Members) > GroupWindowSize,
 			flagged: k.Flagged, rules: raidRules{loot: k.Loot, lootSelected: k.LootSelected}}
+		g.setDefaultLootLocked()
 		for i, c := range k.Members {
 			if p := w.playerByCharacterLocked(c); p != nil && p.GroupID == 0 {
 				g.Members = append(g.Members, p.ServerID)

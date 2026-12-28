@@ -43,8 +43,8 @@ type Session struct {
 	state              State
 	hasInstance        bool
 	didServerInitiate  bool
-	needsNewInstance   bool // Set true on first packet after promoting to master session
-	characterInWorld   bool
+	needsNewInstance   bool        // Set true on first packet after promoting to master session
+	characterInWorld   atomic.Bool // read by every walk over the sessions: no lock
 	inGame             bool
 	pendingTermination bool
 	ending             bool      // its end is being worked off (BeginEnding)
@@ -80,10 +80,10 @@ type Session struct {
 	playerObjectID uint32      // Unique ID for this player in the game world (assigned on enter world)
 
 	// ECS entity reference (stored as any to avoid circular import with ecs package)
-	ecsEntity interface{}
+	ecsEntity held
 
 	// Visibility state (stored as interface{} to avoid circular import with ecs package)
-	visibilityState interface{}
+	visibilityState held
 
 	// inventoryList is the handlers package's copy of the client's inventory
 	// list: which record sits at each list index and the key the client files
@@ -1949,16 +1949,12 @@ func (s *Session) SetInGame(inGame bool) {
 
 // CharacterInWorld returns whether the character is in the world.
 func (s *Session) CharacterInWorld() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.characterInWorld
+	return s.characterInWorld.Load()
 }
 
 // SetCharacterInWorld sets whether the character is in the world.
 func (s *Session) SetCharacterInWorld(inWorld bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.characterInWorld = inWorld
+	s.characterInWorld.Store(inWorld)
 }
 
 // CharListSent returns whether the character list was sent.
@@ -2132,31 +2128,23 @@ func (s *Session) SetPlayerObjectID(id uint32) {
 // SetECSEntity stores the ECS entity reference.
 // Stored as interface{} to avoid circular import with ecs package.
 func (s *Session) SetECSEntity(entity interface{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ecsEntity = entity
+	s.ecsEntity.store(entity)
 	indexChanges.Add(1) // after the write (index.go)
 }
 
 // ECSEntity returns the stored ECS entity reference.
 func (s *Session) ECSEntity() interface{} {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.ecsEntity
+	return s.ecsEntity.load()
 }
 
 // SetVisibilityState stores the visibility state.
 func (s *Session) SetVisibilityState(v interface{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.visibilityState = v
+	s.visibilityState.store(v)
 }
 
 // VisibilityState returns the stored visibility state.
 func (s *Session) VisibilityState() interface{} {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.visibilityState
+	return s.visibilityState.load()
 }
 
 // SetInventoryList stores the copy of the client's inventory list.

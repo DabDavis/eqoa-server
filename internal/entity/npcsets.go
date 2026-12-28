@@ -269,10 +269,15 @@ func (w *World) eachHaterLocked(look func(*NPC)) {
 // it is, and the whole map asked where it was changed by hand (a test's). Must
 // be called with the lock held.
 func (w *World) readHatersLocked(look func(*NPC)) {
+	w.readHatersUntilLocked(func(npc *NPC) bool { look(npc); return false })
+}
+
+// readHatersUntilLocked is readHatersLocked up to the first look that is true.
+func (w *World) readHatersUntilLocked(look func(*NPC) bool) {
 	if len(w.NPCs) != w.sets.n {
 		for _, npc := range w.NPCs {
-			if !hateQuiet(npc) {
-				look(npc)
+			if !hateQuiet(npc) && look(npc) {
+				return
 			}
 		}
 		return
@@ -281,8 +286,8 @@ func (w *World) readHatersLocked(look func(*NPC)) {
 		w.checkNPCSetLocked("hate", &w.sets.hate, hateQuiet)
 	}
 	for id := range w.sets.hate.m {
-		if npc := w.NPCs[id]; npc != nil && !hateQuiet(npc) {
-			look(npc)
+		if npc := w.NPCs[id]; npc != nil && !hateQuiet(npc) && look(npc) {
+			return
 		}
 	}
 }

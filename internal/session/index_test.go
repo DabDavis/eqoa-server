@@ -96,3 +96,76 @@ func TestTheIndexUnderChange(t *testing.T) {
 		}
 	}
 }
+
+// everyoneIn is how often ForEach calls each session.
+func everyoneIn(m *Manager) map[*Session]int {
+	n := map[*Session]int{}
+	m.ForEach(func(s *Session) bool { n[s]++; return true })
+	return n
+}
+
+// A walk over the sessions meets every one filed, each once, and none taken out.
+func TestAWalkMeetsEverySessionOnce(t *testing.T) {
+	m := NewManager()
+	if n := everyoneIn(m); len(n) != 0 {
+		t.Fatalf("%d sessions met before any came", len(n))
+	}
+	addr := func(port int) *net.UDPAddr { return &net.UDPAddr{IP: net.IPv4(10, 0, 0, 7), Port: port} }
+	a := m.CreateSession(addr(7000), 1, 1, 1, 2, true)
+	b := m.CreateSession(addr(7001), 2, 2, 1, 2, true)
+	if n := everyoneIn(m); len(n) != 2 || n[a] != 1 || n[b] != 1 {
+		t.Fatalf("met %v, want both once", n)
+	}
+	// filed under a second key too, as a master session's routing is
+	other := a.Key()
+	other.InstanceID++
+	m.sessions.Store(other, a)
+	if n := everyoneIn(m); len(n) != 2 || n[a] != 1 {
+		t.Errorf("filed twice, met %d times", n[a])
+	}
+	m.RemoveSession(b)
+	if n := everyoneIn(m); len(n) != 1 || n[b] != 0 {
+		t.Errorf("one taken out is still met: %v", n)
+	}
+	m.RemoveSessionByKey(other)
+	if n := everyoneIn(m); len(n) != 1 || n[a] != 1 {
+		t.Errorf("a's second key taken out: met %v, want a once", n)
+	}
+	// a walk that is told to stop does
+	m.CreateSession(addr(7002), 3, 3, 1, 2, true)
+	calls := 0
+	m.ForEach(func(*Session) bool { calls++; return false })
+	if calls != 1 {
+		t.Errorf("a walk stopped at the first session went on to %d", calls)
+	}
+}
+
+// Sessions come and go while walks are made: every walk meets the one that
+// stays, and once they are done the list is the sessions left (run with -race).
+func TestWalksWhileSessionsComeAndGo(t *testing.T) {
+	m := NewManager()
+	stays := m.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 7000}, 1, 1, 1, 2, true)
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 200 {
+				s := m.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 1, byte(g)), Port: 7000 + i}, uint32(1000*g+i+2), 1, 1, 2, true)
+				s.SetCharacterInWorld(true)
+				s.SetECSEntity(i)
+				if everyoneIn(m)[s] != 1 {
+					t.Errorf("a session its own goroutine made is not met")
+				}
+				m.RemoveSession(s)
+				if n := everyoneIn(m); n[stays] != 1 || n[s] != 0 {
+					t.Errorf("met the one that stays %d times, the one taken out %d", n[stays], n[s])
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if n := everyoneIn(m); len(n) != 1 {
+		t.Errorf("%d sessions met at the end, want 1", len(n))
+	}
+}

@@ -26,21 +26,30 @@ type Keyed interface {
 var indexChanges atomic.Uint64
 
 // filed is the manager's sessions by key. It has no write that leaves the
-// index standing.
-type filed struct{ m sync.Map }
+// index or the list of everyone standing.
+type filed struct {
+	m sync.Map
+	// changes counts the keys written and taken out, each after it was
+	changes atomic.Uint64
+}
+
+func (f *filed) changed() {
+	f.changes.Add(1)
+	indexChanges.Add(1)
+}
 
 func (f *filed) Load(key any) (any, bool)       { return f.m.Load(key) }
 func (f *filed) Range(fn func(key, v any) bool) { f.m.Range(fn) }
 
 func (f *filed) Store(key, v any) {
 	f.m.Store(key, v)
-	indexChanges.Add(1)
+	f.changed()
 }
 
 func (f *filed) LoadOrStore(key, v any) (any, bool) {
 	actual, loaded := f.m.LoadOrStore(key, v)
 	if !loaded {
-		indexChanges.Add(1)
+		f.changed()
 	}
 	return actual, loaded
 }
@@ -48,9 +57,40 @@ func (f *filed) LoadOrStore(key, v any) (any, bool) {
 func (f *filed) LoadAndDelete(key any) (any, bool) {
 	v, loaded := f.m.LoadAndDelete(key)
 	if loaded {
-		indexChanges.Add(1)
+		f.changed()
 	}
 	return v, loaded
+}
+
+// everyone is the filed sessions, each once, as they stood at a count of the
+// changes. Its list is never changed once made, so a walk over it takes no
+// lock, and sessions may come and go meanwhile.
+type everyone struct {
+	at   uint64
+	list []*Session
+}
+
+// all is every session, each once, though it be filed under two keys. Not to be
+// changed. The list is made again at the first call after a session came or
+// went: the walks over it are made many times a turn (a cast, a swing, each
+// told to those who see it), and over the map itself they were an eighth of
+// the world's turn at 530 players (2026-12-27).
+func (m *Manager) all() []*Session {
+	changes := m.sessions.changes.Load() // before the walk: a change during it is seen by the next call
+	if e := m.every.Load(); e != nil && e.at == changes {
+		return e.list
+	}
+	var list []*Session
+	seen := map[*Session]bool{}
+	m.sessions.Range(func(_, value any) bool {
+		if s := value.(*Session); !seen[s] {
+			seen[s] = true
+			list = append(list, s)
+		}
+		return true
+	})
+	m.every.Store(&everyone{at: changes, list: list})
+	return list
 }
 
 // index is the sessions by what a lookup asks for. Its maps and lists are
@@ -119,4 +159,17 @@ func (m *Manager) OfCharacter(charID uint32) []*Session {
 func (m *Manager) atAddr(addr string) []*Session {
 	_, _, byAddr := m.current()
 	return byAddr[addr]
+}
+
+// held is a value of a session that every walk over the sessions reads: kept
+// apart from the session's lock.
+type held struct{ v atomic.Pointer[any] }
+
+func (h *held) store(v any) { h.v.Store(&v) }
+
+func (h *held) load() any {
+	if v := h.v.Load(); v != nil {
+		return *v
+	}
+	return nil
 }

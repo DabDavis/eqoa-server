@@ -44,10 +44,9 @@ func (npc *NPC) fights(p *Player) bool {
 	return threat || npc.CurrentEnemy == p.ServerID
 }
 
-// fightingLocked is how many creatures fight p. A stay after a quit asks it
-// every turn: of the hate set alone (npcsets.go; 7 ms of each turn when it
-// asked every NPC, 61,000 of them). Must be called with the lock held (a
-// reader's will do).
+// fightingLocked is how many creatures fight p: of the hate set alone
+// (npcsets.go), as every NPC is 61,000 of them. Must be called with the lock
+// held (a reader's will do).
 func (w *World) fightingLocked(p *Player) int {
 	n := 0
 	w.readHatersLocked(func(npc *NPC) {
@@ -56,6 +55,25 @@ func (w *World) fightingLocked(p *Player) int {
 		}
 	})
 	return n
+}
+
+// foughtByLocked is a creature that fights p, 0 for none: last, the one found
+// the time before, while it still does, else the first of the hate set. A stay
+// after a quit asks every turn, and counting them all took 1.6 ms of each while
+// a few players stayed so (530 online, 2026-12-27). Must be called with the
+// lock held (a reader's will do).
+func (w *World) foughtByLocked(p *Player, last EntityID) EntityID {
+	if npc := w.NPCs[last]; npc != nil && npc.fights(p) {
+		return last
+	}
+	var by EntityID
+	w.readHatersUntilLocked(func(npc *NPC) bool {
+		if npc.fights(p) {
+			by = npc.ServerID
+		}
+		return by != 0
+	})
+	return by
 }
 
 // QuitInFight is a client's Quit (0x09B0): when creatures fight its
@@ -81,7 +99,8 @@ func (w *World) QuitInFight(sess *session.Session) int {
 // QuitStayOver reports a stay that is over for a session whose client quit
 // in a fight at since: its character gone from it, or none fighting it any
 // more, or QuitLinger past; never while its character is dead and its
-// respawn to come (the bind point is where it then leaves the world).
+// respawn to come (the bind point is where it then leaves the world). The tick
+// goroutine alone asks it.
 func (w *World) QuitStayOver(sess *session.Session, since, now time.Time) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -92,7 +111,11 @@ func (w *World) QuitStayOver(sess *session.Session, since, now time.Time) bool {
 	if p.respawnPending() {
 		return false
 	}
-	return now.Sub(since) >= QuitLinger || w.fightingLocked(p) == 0
+	if now.Sub(since) >= QuitLinger {
+		return true
+	}
+	p.quitFoughtBy = w.foughtByLocked(p, p.quitFoughtBy)
+	return p.quitFoughtBy == 0
 }
 
 // RespawnPending reports whether the session's player is the world's and

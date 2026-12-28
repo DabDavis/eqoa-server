@@ -14,6 +14,7 @@ import (
 type Manager struct {
 	sessions filed // map[SessionKey]*Session
 	idx      index // by player and address (index.go)
+	every    atomic.Pointer[everyone]
 
 	// Instance ID generator
 	nextInstanceID uint32
@@ -322,11 +323,14 @@ func (m *Manager) TotalCount() int64 {
 	return atomic.LoadInt64(&m.totalCount)
 }
 
-// ForEach iterates over all sessions.
+// ForEach calls fn with every session, each once, until fn returns false. A
+// session that comes or goes meanwhile may be called or not.
 func (m *Manager) ForEach(fn func(*Session) bool) {
-	m.sessions.Range(func(key, value interface{}) bool {
-		return fn(value.(*Session))
-	})
+	for _, s := range m.all() {
+		if !fn(s) {
+			return
+		}
+	}
 }
 
 // softwareAddressed is a packet that can say whether its segment names a

@@ -63,6 +63,49 @@ func TestAQuitInAFightStaysUntilTheFightIsOver(t *testing.T) {
 	}
 }
 
+// A stay with several creatures on the character lasts until the last of them
+// stops, whichever it asked first; one that dies or leaves the world counts no
+// more.
+func TestAQuitStaysForTheLastOfItsCreatures(t *testing.T) {
+	w, sess, p, bear := newQuitRig(t)
+	at := time.Unix(1_800_000_000, 0)
+	pack := []*NPC{bear}
+	for i := range EntityID(4) {
+		wolf := &NPC{ServerID: 3001 + i, Name: "wolf", Level: 22, HP: 900, MaxHP: 900, ModelID: 0x1234, Size: 1,
+			X: 1003, Z: 1002, World: 0, NPCType: 0x0100}
+		w.NPCs[wolf.ServerID] = wolf
+		w.SpatialIndex.Insert(wolf.ServerID, wolf.X, wolf.Z)
+		w.mu.Lock()
+		w.updateAggro(wolf, p.ServerID, 10)
+		w.mu.Unlock()
+		pack = append(pack, wolf)
+	}
+	if n := w.QuitInFight(sess); n != len(pack) {
+		t.Fatalf("%d fighting, want %d", n, len(pack))
+	}
+	for i, npc := range pack {
+		for range 3 {
+			if w.QuitStayOver(sess, at, at.Add(5*time.Second)) {
+				t.Fatalf("its stay ended with %d creatures still on it", len(pack)-i)
+			}
+		}
+		w.mu.Lock()
+		switch i % 3 {
+		case 0: // it gives up
+			delete(npc.Threats, p.ServerID)
+			npc.CurrentEnemy = 0
+		case 1:
+			npc.Dead = true
+		case 2: // it is gone from the world
+			w.dropNPCLocked(npc)
+		}
+		w.mu.Unlock()
+	}
+	if !w.QuitStayOver(sess, at, at.Add(6*time.Second)) {
+		t.Error("its stay did not end with the last creature's fight")
+	}
+}
+
 // Killed in its stay, a character waits for its respawn, past QuitLinger
 // too: it leaves the world from its bind point, its debt paid as any death's.
 func TestAQuitInAFightDiesAsAnyDeath(t *testing.T) {

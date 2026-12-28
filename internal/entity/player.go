@@ -282,6 +282,9 @@ type Player struct {
 	// AutoAttack is the 0x40's byte 36, CLIENT's m_autoAttack: the attack
 	// button held (or toggled on). attack.go reads it at every swing.
 	AutoAttack bool
+	// quitFoughtBy is the creature a stay after a quit last found fighting it
+	// (foughtByLocked), the tick goroutine's alone
+	quitFoughtBy EntityID
 	// buttonUpAt is when it last went up (attack.go pressUnsentLocked)
 	buttonUpAt time.Time
 

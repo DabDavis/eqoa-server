@@ -246,7 +246,7 @@ func (s *Session) Keep() Kept {
 		State:              s.state,
 		HasInstance:        s.hasInstance,
 		DidServerInitiate:  s.didServerInitiate,
-		CharacterInWorld:   s.characterInWorld,
+		CharacterInWorld:   s.characterInWorld.Load(),
 		InGame:             s.inGame,
 		CharListSent:       s.charListSent,
 		AccountID:          s.accountID,
@@ -444,7 +444,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.hasInstance = k.HasInstance
 	s.didServerInitiate = k.DidServerInitiate
 	s.needsNewInstance = false // the client has the instance: a NewInstance flag would start it over
-	s.characterInWorld = k.CharacterInWorld
+	s.characterInWorld.Store(k.CharacterInWorld)
 	s.inGame = k.InGame
 	s.charListSent = k.CharListSent
 	s.accountID = k.AccountID

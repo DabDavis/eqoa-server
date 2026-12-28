@@ -204,7 +204,7 @@ func (h *GuildHandler) chatLine(sess *session.Session, p *entity.Player, line ch
 		return
 	}
 	line = hateFiltered(sess, p, "guild", line) // chatfilter.go: the guild window's line
-	line = line.wrap(p.Name+": ", "").made()
+	line = guildSpeech(p.Name, line)
 	payload := entity.BuildGuildChat(0, line.text)
 	hear := h.gameWorld.GuildChatHearers(g.ID, p) // not who chose Ignore Guild (entity/chathidden.go)
 	if len(line.links) == 0 && line.ps2 == "" {

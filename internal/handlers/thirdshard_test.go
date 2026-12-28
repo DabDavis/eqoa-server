@@ -73,12 +73,12 @@ func TestSlagbreathsChatIsLinkedToSandbox(t *testing.T) {
 
 	for _, address := range []string{"b.twin", "Slagbreath.Twin"} {
 		sandbox.say(s, "/tell "+address+" hello")
-		wantShardLines(t, s, tellPacket("You told b.Twin, 'hello'"))
-		wantShardLines(t, b, line{op: protocol.OpcodeReplyName, text: "s.Twin"}, tellPacket("s.Twin tells you, 'hello'"))
+		wantShardLines(t, s, tellPacket("You tell b.Twin: hello"))
+		wantShardLines(t, b, line{op: protocol.OpcodeReplyName, text: "s.Twin"}, tellPacket("s.Twin tells you: hello"))
 	}
 	slag.say(b, "/tell s.Twin back")
-	wantShardLines(t, s, line{op: protocol.OpcodeReplyName, text: "b.Twin"}, tellPacket("b.Twin tells you, 'back'"))
-	wantShardLines(t, b, tellPacket("You told s.Twin, 'back'"))
+	wantShardLines(t, s, line{op: protocol.OpcodeReplyName, text: "b.Twin"}, tellPacket("b.Twin tells you: back"))
+	wantShardLines(t, b, tellPacket("You tell s.Twin: back"))
 	vanilla.say(v, "/tell b.Twin hello")
 	wantShardLines(t, v, line{op: protocol.OpcodeErrorMessage, text: "Shard chat is unavailable."})
 	wantShardLines(t, b)

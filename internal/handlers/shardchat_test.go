@@ -99,20 +99,20 @@ func TestShardChatAddressesAndReply(t *testing.T) {
 
 			for _, address := range []string{"twin", tc.home + ".twin", tc.homeLong + ".twin"} {
 				local.say(speaker, "/tell "+address+" local")
-				wantShardLines(t, localTwin, line{op: protocol.OpcodeReplyName, text: "Speaker"}, tellPacket("Speaker tells you, 'local'"))
-				wantShardLines(t, speaker, tellPacket("You told Twin, 'local'"))
+				wantShardLines(t, localTwin, line{op: protocol.OpcodeReplyName, text: "Speaker"}, tellPacket("Speaker tells you: local"))
+				wantShardLines(t, speaker, tellPacket("You tell Twin: local"))
 				wantShardLines(t, remoteTwin)
 			}
 			for _, address := range []string{strings.ToUpper(tc.peerLong) + ".tWiN", tc.peer + ".twin"} {
 				// "duel" is normally a PS2 command. In a qualified tell it is the message.
 				local.say(speaker, "/tell "+address+" duel")
 				reply := heard(t, remoteTwin)
-				wantShardLines(t, remoteTwin, line{op: protocol.OpcodeReplyName, text: sender}, tellPacket(sender+" tells you, 'duel'"))
-				wantShardLines(t, speaker, tellPacket("You told "+target+", 'duel'"))
+				wantShardLines(t, remoteTwin, line{op: protocol.OpcodeReplyName, text: sender}, tellPacket(sender+" tells you: duel"))
+				wantShardLines(t, speaker, tellPacket("You tell "+target+": duel"))
 				// Both clients turn /r and /reply into /t plus this exact opcode's name.
 				remote.say(remoteTwin, "/t "+reply[0].text+" back")
-				wantShardLines(t, speaker, line{op: protocol.OpcodeReplyName, text: target}, tellPacket(target+" tells you, 'back'"))
-				wantShardLines(t, remoteTwin, tellPacket("You told "+sender+", 'back'"))
+				wantShardLines(t, speaker, line{op: protocol.OpcodeReplyName, text: target}, tellPacket(target+" tells you: back"))
+				wantShardLines(t, remoteTwin, tellPacket("You tell "+sender+": back"))
 				wantShardLines(t, otherSpeaker)
 				wantShardLines(t, localTwin)
 			}
@@ -169,8 +169,8 @@ func TestShardChatPeerDown(t *testing.T) {
 	wantShardLines(t, a, line{op: protocol.OpcodeErrorMessage, text: "Could not confirm delivery to s.Twin."})
 	wantShardLines(t, b)
 	c.say(a, "/tell vanilla.Twin local")
-	wantShardLines(t, b, line{op: protocol.OpcodeReplyName, text: "Speaker"}, tellPacket("Speaker tells you, 'local'"))
-	wantShardLines(t, a, tellPacket("You told Twin, 'local'"))
+	wantShardLines(t, b, line{op: protocol.OpcodeReplyName, text: "Speaker"}, tellPacket("Speaker tells you: local"))
+	wantShardLines(t, a, tellPacket("You tell Twin: local"))
 	c.mode(a, ChatModeShout)
 	c.say(a, "anyone here?")
 	wantShardLines(t, b, line{op: protocol.OpcodeColoredChat, text: "Speaker shouts: anyone here?", rgb: [3]byte{0x3f, 0xff, 0x3f}})
@@ -186,14 +186,14 @@ func TestShardChatAwayAndReplyTargetChanges(t *testing.T) {
 	vanilla.say(recipient, "/afk back soon")
 	drain(recipient)
 	sandbox.say(remote, "/tell v.Twin hello")
-	wantShardLines(t, recipient, line{op: protocol.OpcodeReplyName, text: "s." + name}, tellPacket("s."+name+" tells you, 'hello'"))
-	wantShardLines(t, remote, tellPacket("You told v.Twin, 'hello'"), tellPacket("v.Twin is away: back soon"))
+	wantShardLines(t, recipient, line{op: protocol.OpcodeReplyName, text: "s." + name}, tellPacket("s."+name+" tells you: hello"))
+	wantShardLines(t, remote, tellPacket("You tell v.Twin: hello"), tellPacket("v.Twin is away: back soon"))
 	sandbox.say(remote, "/tell vanilla.Twin again")
-	wantShardLines(t, remote, tellPacket("You told v.Twin, 'again'"))
+	wantShardLines(t, remote, tellPacket("You tell v.Twin: again"))
 	drain(recipient)
 	vanilla.say(local, "/tell Twin here")
-	wantShardLines(t, recipient, line{op: protocol.OpcodeReplyName, text: name}, tellPacket(name+" tells you, 'here'"))
-	wantShardLines(t, local, tellPacket("You told Twin, 'here'"), tellPacket("Twin is away: back soon"))
+	wantShardLines(t, recipient, line{op: protocol.OpcodeReplyName, text: name}, tellPacket(name+" tells you: here"))
+	wantShardLines(t, local, tellPacket("You tell Twin: here"), tellPacket("Twin is away: back soon"))
 }
 
 func TestShardChatItemLinks(t *testing.T) {
@@ -218,10 +218,10 @@ func TestShardChatItemLinks(t *testing.T) {
 	}{
 		{itemLinkRouteShout, "look Rusty Sword", "s.Sender shouts: look Rusty Sword"},
 		{itemLinkRouteShout, "<$25> Rusty Sword &", "s.Sender shouts: <$25> Rusty Sword &"},
-		{itemLinkRouteSay, "/t vanilla.Viewer [WTB] Rusty Sword $25", "s.Sender tells you, '[WTB] Rusty Sword $25'"},
+		{itemLinkRouteSay, "/t vanilla.Viewer [WTB] Rusty Sword $25", "s.Sender tells you: [WTB] Rusty Sword $25"},
 		{itemLinkRouteSay, "/l selling Rusty Sword", "s.Sender tells LFG: selling Rusty Sword"},
 		{itemLinkRouteSay, "/t l selling Rusty Sword", "s.Sender tells LFG: selling Rusty Sword"},
-		{itemLinkRouteSay, "/t vanilla.Viewer my Rusty Sword", "s.Sender tells you, 'my Rusty Sword'"},
+		{itemLinkRouteSay, "/t vanilla.Viewer my Rusty Sword", "s.Sender tells you: my Rusty Sword"},
 	} {
 		sandbox.linkSay(s, tc.route, noTarget, tc.typed, linkOn(tc.typed, sword, 0, 0))
 		fenceShardChat(t, sandbox.h.shards)

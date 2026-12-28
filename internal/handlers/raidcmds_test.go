@@ -227,9 +227,9 @@ func TestATellIsKeptWhereTheWordIsNoCommand(t *testing.T) {
 		to   *session.Session
 		want string
 	}{
-		{"/t help me please", help, "Alice tells you, 'me please'"},
-		{"/t need 3", need, "Alice tells you, '3'"},
-		{"/t raid hello", raid, "Alice tells you, 'hello'"},
+		{"/t help me please", help, "Alice tells you: me please"},
+		{"/t need 3", need, "Alice tells you: 3"},
+		{"/t raid hello", raid, "Alice tells you: hello"},
 	} {
 		flushQueue(tc.to)
 		c.say(alice, tc.line)

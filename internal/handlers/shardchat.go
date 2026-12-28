@@ -48,7 +48,7 @@ func (h *ChatHandler) addressedTell(sess *session.Session, from *entity.Player, 
 		return
 	}
 	target = realm.Name(answer.Name)
-	h.tellLine(sess, from, body.made().wrap("You told "+target+", '", "'"))
+	h.tellLine(sess, from, tellTo(target, body.made()))
 	if away := writtenLine(realm.Name(answer.Away), chatLineMost); answer.Away != "" && away != "" {
 		h.tellLine(sess, from, writtenText(away))
 	}

@@ -45,7 +45,7 @@ func TestAnIgnoredPlayerIsNotHeard(t *testing.T) {
 
 	c.say(troll, "/t Bob psst")
 	check("a tell to the one ignoring", bob)
-	check("the sender's echo", troll, "You told Bob, 'psst'")
+	check("the sender's echo", troll, "You tell Bob: psst")
 
 	c.mode(troll, ChatModeWhisper)
 	c.send(troll, protocol.OpcodeClientSayChat, wide("close", c.gw.IDSeenBy(troll, c.gw.PlayerByName("Bob"))))
@@ -70,7 +70,7 @@ func TestAnIgnoredPlayerIsNotHeard(t *testing.T) {
 
 	pt.GM = true
 	c.say(troll, "/t Bob a GM's word")
-	if got := taken(bob); !slices.Contains(got, "Troll tells you, 'a GM's word'") {
+	if got := taken(bob); !slices.Contains(got, "Troll tells you: a GM's word") {
 		t.Errorf("a GM's tell: %q", got)
 	}
 	taken(troll)

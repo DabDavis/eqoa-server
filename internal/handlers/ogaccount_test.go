@@ -231,17 +231,17 @@ func TestOGTagKeepsNamesForTellsAndInvites(t *testing.T) {
 		flushQueue(bob)
 		c.say(bob, typed)
 		got := heard(t, og)
-		if len(got) != 2 || got[0].op != protocol.OpcodeReplyName || got[0].text != "Bob" || got[1].text != "Bob tells you, 'hail'" {
+		if len(got) != 2 || got[0].op != protocol.OpcodeReplyName || got[0].text != "Bob" || got[1].text != "Bob tells you: hail" {
 			t.Fatalf("%q: Meshuggah heard %+v", typed, got)
 		}
-		if echo := texts(heard(t, bob)); len(echo) != 1 || echo[0] != "You told Meshuggah, 'hail'" {
+		if echo := texts(heard(t, bob)); len(echo) != 1 || echo[0] != "You tell Meshuggah: hail" {
 			t.Fatalf("%q: Bob's echo %q", typed, echo)
 		}
 	}
 	// the [OG] player's own tell: its reply name and line are its plain name
 	flushQueue(bob)
 	c.say(og, "/t Bob hi")
-	if got := heard(t, bob); len(got) != 2 || got[0].text != "Meshuggah" || got[1].text != "Meshuggah tells you, 'hi'" {
+	if got := heard(t, bob); len(got) != 2 || got[0].text != "Meshuggah" || got[1].text != "Meshuggah tells you: hi" {
 		t.Fatalf("Bob heard %+v", got)
 	}
 	for _, name := range []string{"Meshuggah", "[OG] Meshuggah", "[GM] [OG] meshuggah"} {

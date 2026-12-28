@@ -305,7 +305,7 @@ func TestGuildJoinByTheInviteesIDAndChat(t *testing.T) {
 	f.take("Bob")
 	run("Ann", guildCmd(guildCmdChat, wideb("hello")))
 	r := open(t, lastOf(f.take("Bob"), protocol.OpcodeGuildInfo), protocol.OpcodeGuildInfo)
-	if sub, _, text := r.u8(), r.u32(), r.wide(512); sub != 5 || text != "Ann: hello" {
+	if sub, _, text := r.u8(), r.u32(), r.wide(512); sub != 5 || text != "Ann tells the guild: hello" {
 		t.Errorf("chat: %d %q", sub, text)
 	}
 	if lastOf(f.take("Ann"), protocol.OpcodeGuildInfo) == nil {

@@ -1128,7 +1128,7 @@ func TestItemLinkGuildLinesEndAtANUL(t *testing.T) {
 	if !ok || !bytes.Equal(inner, plain) || len(spans) != 1 || on(t, spans[0], inner) != "Rusty Sword" {
 		t.Fatalf("Bob: %+v % x, the line as 0x0578 % x", spans, inner, plain)
 	}
-	if got := string(utf16.Decode(innerUnits(t, inner))); got != "Alice: a Rusty Sword" {
+	if got := string(utf16.Decode(innerUnits(t, inner))); got != "Alice tells the guild: a Rusty Sword" {
 		t.Fatalf("the line %q", got)
 	}
 }

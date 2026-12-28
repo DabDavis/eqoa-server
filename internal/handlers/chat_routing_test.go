@@ -241,7 +241,7 @@ func TestChatGuildModeReachesTheGuildOnly(t *testing.T) {
 	c.say(alice, "guild only")
 	for _, s := range []*session.Session{alice, bob} {
 		got := heard(t, s)
-		if len(got) != 1 || got[0].op != protocol.OpcodeGuildInfo || got[0].sub != 5 || got[0].text != "Alice: guild only" {
+		if len(got) != 1 || got[0].op != protocol.OpcodeGuildInfo || got[0].sub != 5 || got[0].text != "Alice tells the guild: guild only" {
 			t.Errorf("a member heard %+v", got)
 		}
 	}
@@ -289,12 +289,12 @@ func TestChatTellReachesTheNamedPlayerOnly(t *testing.T) {
 		if got[i].op != protocol.OpcodeReplyName || got[i].text != "Alice" {
 			t.Errorf("Bob's message %d: %+v, want 0x07A3 Alice", i, got[i])
 		}
-		if got[i+1].op != protocol.OpcodeColoredChat || got[i+1].text != "Alice tells you, 'meet at the gate'" {
+		if got[i+1].op != protocol.OpcodeColoredChat || got[i+1].text != "Alice tells you: meet at the gate" {
 			t.Errorf("Bob's message %d: %+v", i+1, got[i+1])
 		}
 	}
 	echo := heard(t, alice)
-	if len(echo) != 2 || echo[0].text != "You told Bob, 'meet at the gate'" {
+	if len(echo) != 2 || echo[0].text != "You tell Bob: meet at the gate" {
 		t.Errorf("Alice's echo: %+v", echo)
 	}
 	if got := heard(t, carl); len(got) != 0 {
@@ -310,7 +310,7 @@ func TestChatReplyIsATell(t *testing.T) {
 	c.say(alice, "/t Bob hi")
 	c.say(bob, "/t Alice hi back") // what Bob's /r sends after the 0x07A3 above
 	got := heard(t, alice)
-	if len(got) != 3 || got[1].op != protocol.OpcodeReplyName || got[1].text != "Bob" || got[2].text != "Bob tells you, 'hi back'" {
+	if len(got) != 3 || got[1].op != protocol.OpcodeReplyName || got[1].text != "Bob" || got[2].text != "Bob tells you: hi back" {
 		t.Errorf("Alice got %+v", got)
 	}
 }

@@ -86,8 +86,8 @@ func TestIgnoreGuildHoldsTheGuildsChatBack(t *testing.T) {
 		t.Fatalf("the speaker heard %q, want all three", got)
 	}
 	run("Bob", guildCmd(guildCmdChat, wideb("quiet please")))
-	want("its own line", "Bob", "Bob: quiet please")
-	want("its own line", "Ann", "Bob: quiet please")
+	want("its own line", "Bob", "Bob tells the guild: quiet please")
+	want("its own line", "Ann", "Bob tells the guild: quiet please")
 	clear()
 	run("Ann", guildCmd(guildCmdCharter, wideb("Be kind")))
 	if !hasSub(f.take("Bob"), entity.GuildWordCharter) {
@@ -153,7 +153,7 @@ func TestIgnoreShoutsHoldsShoutsBack(t *testing.T) {
 	c.say(a, "/t Bob psst")
 	c.say(a, "/l anyone?")
 	wantTexts(t, "a say, a tell and an LFG line with shouts ignored", b,
-		"Alice: near", "Alice", "Alice tells you, 'psst'", "Alice tells LFG: anyone?")
+		"Alice: near", "Alice", "Alice tells you: psst", "Alice tells LFG: anyone?")
 	drainAll(a, d)
 
 	choose(1)

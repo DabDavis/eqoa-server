@@ -522,10 +522,10 @@ func TestAPortalNameLeavesCommandsAlone(t *testing.T) {
 
 	r.say(r.anna, "/t Bert hello")
 	got := r.msgs(r.bert)
-	if !hasMsg(got, "colour:Anna tells you, 'hello'") {
+	if !hasMsg(got, "colour:Anna tells you: hello") {
 		t.Errorf("the tell: %q", got)
 	}
-	if !hasMsg(r.msgs(r.anna), "colour:You told Bert, 'hello'") {
+	if !hasMsg(r.msgs(r.anna), "colour:You tell Bert: hello") {
 		t.Error("the tell's copy to its sender")
 	}
 

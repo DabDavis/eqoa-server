@@ -1088,8 +1088,16 @@ func guildChatLinePayload(senderID uint32, text string) []byte {
 	})
 }
 
+// guildSpeech is a guild chat line with its speaker in it, "Name tells the guild: text", as the
+// original's servers wrote it (a raid filmed on them, on a PS2, YouTube UCb3uxNthFM of 2006-11-30: its
+// chat box holds five such lines; Live petition 7750). CLIENT prints the line of 0x0468/5 as it is,
+// so the words are the server's: "Name: text" until 2026-12-28, which was ours.
+func guildSpeech(name string, line chatText) chatText {
+	return line.wrap(name+" tells the guild: ", "").made()
+}
+
 // RouteGuildChat is guild chat from 0x000B in mode 4 (0x0578 sub 12 is the
-// guild handler's): "Name: text" to every online member, the sender included,
+// guild handler's): guildSpeech to every online member, the sender included,
 // as the guild handler sends it.
 // Not in a guild: an error to the sender alone.
 func RouteGuildChat(gw *entity.World, sess *session.Session, player *entity.Player, message string) {
@@ -1111,7 +1119,7 @@ func routeGuildChat(gw *entity.World, sess *session.Session, player *entity.Play
 	}
 	message = hateFiltered(sess, player, "guild", message) // chatfilter.go
 	// the guild handler's line (0x0578 sub 12): CLIENT prints it as it is
-	line := message.wrap(player.Name+": ", "").made()
+	line := guildSpeech(player.Name, message)
 	sessions := playerSessions(gw)
 	type member struct {
 		s *session.Session
@@ -1163,12 +1171,18 @@ func findPlayerByName(gw *entity.World, name string) *entity.Player {
 	return found
 }
 
-// tell delivers a tell to the named player only: "Sender tells you, 'text'",
-// with 0x07A3 naming the sender so the recipient's /r answers them
+// tellTo and tellFrom are a tell's two lines as the original's servers wrote them: "You tell Name:
+// text" to who tells it and "Name tells you: text" to who is told (raw footage of them on a PS2,
+// YouTube PckWMDXSU6M at 2:25, both in its chat box; a player's picture of it, Live petition 7750).
+// Until 2026-12-28 they were ours: "You told Name, 'text'" and "Name tells you, 'text'".
+func tellTo(name string, text chatText) chatText   { return text.wrap("You tell "+name+": ", "") }
+func tellFrom(name string, text chatText) chatText { return text.wrap(name+" tells you: ", "") }
+
+// tell delivers a tell to the named player only (tellFrom), with 0x07A3
+// naming the sender so the recipient's /r answers them
 // (Msg07A3 [A]: ReadString(name, 24) into +0x4F0B8, the only writer of the
-// reply name). The sender sees "You told Name, 'text'"; CLIENT echoes
+// reply name). The sender sees tellTo's line; CLIENT echoes
 // nothing itself. An unknown or offline name is an error to the sender alone.
-// The texts are a choice [P]: no capture holds a tell.
 // Both lines carry the body's links to a client that takes them (relayTo).
 func (h *ChatHandler) tell(sess *session.Session, from *entity.Player, name string, text chatText) {
 	text = text.clean(chatLineMost)
@@ -1187,7 +1201,7 @@ func (h *ChatHandler) tell(sess *session.Session, from *entity.Player, name stri
 	if from.GM || !h.gameWorld.Ignores(to.CharServerID, from.Name) {
 		h.receiveTell(toSess, to, from.Name, text)
 	}
-	h.tellLine(sess, from, text.wrap("You told "+to.Name+", '", "'"))
+	h.tellLine(sess, from, tellTo(to.Name, text))
 	h.afkAnswer(sess, from, to) // its away message, if it is away (afk.go)
 	log.Printf("Tell: %s -> %s", from.Name, to.Name)
 }
@@ -1204,7 +1218,7 @@ func (h *ChatHandler) receiveTell(sess *session.Session, to *entity.Player, send
 	h.tellMu.Lock()
 	defer h.tellMu.Unlock()
 	SendReplyName(sess, sender)
-	h.tellLine(sess, to, text.wrap(sender+" tells you, '", "'"))
+	h.tellLine(sess, to, tellFrom(sender, text))
 }
 
 // tellLine is one of a tell's or a whisper's lines to p, in the tells' colour.

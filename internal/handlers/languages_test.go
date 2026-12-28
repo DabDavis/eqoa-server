@@ -97,9 +97,9 @@ func TestEveryChannelCarriesTheLanguages(t *testing.T) {
 		"say":   {"Ann: ", "", func(s string) { c.mode(as, ChatModeSay); c.say(as, s) }},
 		"shout": {"Ann shouts: ", "", func(s string) { c.mode(as, ChatModeShout); c.say(as, s) }},
 		"group": {"Ann tells the group: ", "", func(s string) { c.mode(as, ChatModeGroup); c.say(as, s) }},
-		"guild": {"Ann: ", "", func(s string) { c.mode(as, ChatModeGuild); c.say(as, s) }},
+		"guild": {"Ann tells the guild: ", "", func(s string) { c.mode(as, ChatModeGuild); c.say(as, s) }},
 		"lfg":   {"Ann" + lfgSays, "", func(s string) { c.mode(as, ChatModeSay); c.say(as, "/l "+s) }},
-		"tell":  {"Ann tells you, '", "'", func(s string) { c.mode(as, ChatModeSay); c.say(as, "/t Bob "+s) }},
+		"tell":  {"Ann tells you: ", "", func(s string) { c.mode(as, ChatModeSay); c.say(as, "/t Bob "+s) }},
 		"whisper": {"Ann whispers, '", "'", func(s string) {
 			c.mode(as, ChatModeWhisper)
 			c.send(as, protocol.OpcodeClientSayChat, wide(s, target))
@@ -140,15 +140,15 @@ func TestTheLanguagesCrossTheServers(t *testing.T) {
 	vanilla.say(bob, "/afk скоро é")
 	drain(bob)
 	sandbox.say(ann, "/tell v.Bob привет é")
-	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you, '?????? e'"))
-	wantShardLines(t, ann, tellPacket("You told v.Bob, 'привет é'"), tellPacket("v.Bob is away: скоро é"))
+	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you: ?????? e"))
+	wantShardLines(t, ann, tellPacket("You tell v.Bob: привет é"), tellPacket("v.Bob is away: скоро é"))
 	bob.SetAckMasks()
 	sandbox.say(ann, "/tell v.Bob 你好")
-	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you, '你好'"))
+	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you: 你好"))
 	drain(ann)
 	// what another server sends is cleaned here again
 	vanilla.h.receiveShardChat("s", shardchat.Message{Channel: "tell", From: "Ann", To: "Bob", Text: "при|\u202eвет\U0001f600"})
-	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you, 'привет'"))
+	wantShardLines(t, bob, line{op: protocol.OpcodeReplyName, text: "s.Ann"}, tellPacket("s.Ann tells you: привет"))
 }
 
 func TestAnAwayMessageInTheLanguages(t *testing.T) {

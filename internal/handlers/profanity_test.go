@@ -261,7 +261,7 @@ func TestShoutsAlwaysMaskSlurs(t *testing.T) {
 	}
 	drainAll(as, bs, cs)
 	home.say(cs, "/tell Ann "+slurred)
-	wantShardLines(t, as, line{op: protocol.OpcodeReplyName, text: "Cid"}, tellPacket("Cid tells you, '"+slurred+"'"))
+	wantShardLines(t, as, line{op: protocol.OpcodeReplyName, text: "Cid"}, tellPacket("Cid tells you: "+slurred))
 	if !ap.ProfanityFilterOff || !bp.ProfanityFilterMedium || cp.ProfanityFilterOff || cp.ProfanityFilterMedium || !dp.ProfanityFilterOff {
 		t.Error("a shout changed someone's setting")
 	}

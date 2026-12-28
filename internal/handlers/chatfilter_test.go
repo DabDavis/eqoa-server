@@ -261,7 +261,7 @@ func TestTheChatFilterStarsTheGuildWindowAndCharter(t *testing.T) {
 	r := open(t, lastOf(f.take("Bob"), protocol.OpcodeGuildInfo), protocol.OpcodeGuildInfo)
 	r.u8()
 	r.u32()
-	if got := r.wide(512); got != "Ann: hi ****" {
+	if got := r.wide(512); got != "Ann tells the guild: hi ****" {
 		t.Errorf("guild window line: %q", got)
 	}
 	run("Ann", guildCmd(guildCmdCharter, wideb("No "+w+"s here")))

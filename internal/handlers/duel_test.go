@@ -103,7 +103,7 @@ func TestDuelChatCommands(t *testing.T) {
 		t.Fatalf("/tell Alice duel: duel %d on %v", id, on)
 	}
 	for _, l := range heard(t, sa) {
-		if l.op == protocol.OpcodeColoredChat && l.text == "Bob tells you, 'duel'" {
+		if l.op == protocol.OpcodeColoredChat && l.text == "Bob tells you: duel" {
 			t.Fatal("the challenge was delivered as a tell")
 		}
 	}
@@ -114,7 +114,7 @@ func TestDuelChatCommands(t *testing.T) {
 	c.send(sa, protocol.OpcodeClientSayChat, wide("/tell Bob duel me later", 0xFFFFFFFF))
 	found := false
 	for _, l := range heard(t, sb) {
-		found = found || (l.op == protocol.OpcodeColoredChat && l.text == "Alice tells you, 'duel me later'")
+		found = found || (l.op == protocol.OpcodeColoredChat && l.text == "Alice tells you: duel me later")
 	}
 	if !found {
 		t.Fatalf("a plain tell was not delivered: %+v", heard(t, sb))

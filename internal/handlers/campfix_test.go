@@ -334,7 +334,7 @@ func TestCampfixRouting(t *testing.T) {
 	w := campfixWorld(t)
 	ms, _ := w.join(3, "Mark", 25020, 15000, 0)
 	w.ok(w.ps, "/t mark bob")
-	if l := texts(heard(t, ms)); !hasLine(l, "Player tells you, 'bob'") {
+	if l := texts(heard(t, ms)); !hasLine(l, "Player tells you: bob") {
 		t.Fatalf("Mark heard %q", l)
 	}
 	ms.Queue().GetPending()

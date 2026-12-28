@@ -53,16 +53,16 @@ func TestAFKCommandsAndAutoReply(t *testing.T) {
 	drain()
 	c.say(sb, "/t Alice hello")
 	got := texts(heard(t, sb))
-	if !slices.Contains(got, "You told Alice, 'hello'") || !slices.Contains(got, "Alice is away: back in 10") {
+	if !slices.Contains(got, "You tell Alice: hello") || !slices.Contains(got, "Alice is away: back in 10") {
 		t.Fatalf("the teller heard %q", got)
 	}
-	if got := texts(heard(t, sa)); !slices.Contains(got, "Bobby tells you, 'hello'") {
+	if got := texts(heard(t, sa)); !slices.Contains(got, "Bobby tells you: hello") {
 		t.Fatalf("the away player heard %q", got)
 	}
 	drain()
 	c.say(sb, "/t [AFK] Alice again") // its drawn name finds it
 	got = texts(heard(t, sb))
-	if !slices.Contains(got, "You told Alice, 'again'") || slices.Contains(got, "Alice is away: back in 10") {
+	if !slices.Contains(got, "You tell Alice: again") || slices.Contains(got, "Alice is away: back in 10") {
 		t.Fatalf("a second tell within the minute: %q", got)
 	}
 	if !a.AFK() {
@@ -91,7 +91,7 @@ func TestAFKCommandsAndAutoReply(t *testing.T) {
 	if b.AFK() {
 		t.Fatal("a tell to Afk made the teller away")
 	}
-	if got := texts(heard(t, sk)); !slices.Contains(got, "Bobby tells you, 'hello there'") {
+	if got := texts(heard(t, sk)); !slices.Contains(got, "Bobby tells you: hello there") {
 		t.Fatalf("Afk heard %q", got)
 	}
 	_ = k

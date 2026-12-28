@@ -96,8 +96,8 @@ func TestChatRelaysHoldToAConsole(t *testing.T) {
 		}},
 		{"shout mode", "Ann shouts: ", "", func(text string) { c.mode(as, ChatModeShout); c.say(as, text) }},
 		{"group", "Ann tells the group: ", "", func(text string) { c.mode(as, ChatModeGroup); c.say(as, text) }},
-		{"guild", "Ann: ", "", func(text string) { c.mode(as, ChatModeGuild); c.say(as, text) }},
-		{"tell", "Ann tells you, '", "'", func(text string) { c.mode(as, ChatModeSay); c.say(as, "/t Bob "+text) }},
+		{"guild", "Ann tells the guild: ", "", func(text string) { c.mode(as, ChatModeGuild); c.say(as, text) }},
+		{"tell", "Ann tells you: ", "", func(text string) { c.mode(as, ChatModeSay); c.say(as, "/t Bob "+text) }},
 		{"whisper", "Ann whispers, '", "'", func(text string) {
 			c.mode(as, ChatModeWhisper)
 			c.send(as, protocol.OpcodeClientSayChat, wide(text, target))
@@ -214,18 +214,18 @@ func TestGuildTextHoldsToAConsole(t *testing.T) {
 		return r.wide(512)
 	}
 	run("Ann", guildCmd(guildCmdChat, wideb(consoleOrdinary)))
-	if got := chatOf(); got != "Ann: "+consoleOrdinary {
+	if got := chatOf(); got != "Ann tells the guild: "+consoleOrdinary {
 		t.Errorf("an ordinary guild line: %q", got)
 	}
 	run("Ann", guildCmd(guildCmdChat, wideb(consoleHostile)))
-	heldToAConsole(t, "guild chat", chatOf(), len("Ann: ")+chatLineMost)
+	heldToAConsole(t, "guild chat", chatOf(), len("Ann tells the guild: ")+chatLineMost)
 	run("Ann", guildCmd(guildCmdChat, wideb("<$25>")))
-	if got := chatOf(); got != "Ann: ??25?" {
+	if got := chatOf(); got != "Ann tells the guild: ??25?" {
 		t.Errorf("PS2 guild chat: %q", got)
 	}
 	f.sess["Bob"].SetAckMasks()
 	run("Ann", guildCmd(guildCmdChat, wideb("<$25>")))
-	if got := chatOf(); got != "Ann: <$25>" {
+	if got := chatOf(); got != "Ann tells the guild: <$25>" {
 		t.Errorf("modern guild chat: %q", got)
 	}
 

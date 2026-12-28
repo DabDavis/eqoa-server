@@ -378,7 +378,7 @@ func TestASubGMIsDrawnWithTheTestTag(t *testing.T) {
 	flushQueue(fs)
 	flushQueue(ps)
 	c.say(ps, "/t [Test] Neo hail")
-	if got := heard(t, fs); len(got) != 2 || got[1].text != "Player tells you, 'hail'" {
+	if got := heard(t, fs); len(got) != 2 || got[1].text != "Player tells you: hail" {
 		t.Fatalf("Neo heard %+v", got)
 	}
 	c.h.SetAccessLevels(subs{levels{1: 0, 2: 0}, map[int]bool{}})

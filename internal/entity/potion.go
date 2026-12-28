@@ -508,6 +508,37 @@ func (w *World) OnPotionThrown(fn ThrownPotionFunc) {
 // ours, the game has no word for it.
 const PotionTooWeak = "You are too weak to drink that."
 
+// potionSpeedOn is what a bottle of speed says when it would only cut a longer one short
+// (longerSpeedOn); it is not used up.
+const potionSpeedOn = "You already have %s, which lasts longer."
+
+// longerSpeedOn is the running speed on p that a drunk bottle of nothing but speed would cut short:
+// one at least as fast with more time left than the bottle gives; nil lets the bottle do its work.
+// Two speeds share no stat, so the line's rule (buffline.go) had the later take the older off however
+// long it had left: a Faulty Alacrity Potion of a minute ended an Alacrity Potion's half hour (Live
+// petition 7777). The original's alchemists: "The plus side is that you can use another bottle while
+// alacrity or invisibility is in effect and it will not break those effects" (QuestMasters'
+// "Alchemist 101", id15).
+func longerSpeedOn(p *Player, pe *PotionEffect, now time.Time) *ActiveEffect {
+	fast := -1
+	for _, e := range pe.Def.Effects {
+		if e.Kind != EffectSpeed {
+			return nil // it does more than run
+		}
+		fast = max(fast, e.SowPct)
+	}
+	if fast < 0 {
+		return nil
+	}
+	until := now.Add(pe.Def.Duration)
+	for _, e := range p.Effects {
+		if e.Speed && e.Rules.SowPct >= fast && (e.Until.IsZero() || e.Until.After(until)) {
+			return e
+		}
+	}
+	return nil
+}
+
 // potionCoolingLine refuses an item used again within its cooldown (ours): its
 // name and the minutes and seconds left.
 const potionCoolingLine = "You can use %s again in %d:%02d."
@@ -708,6 +739,9 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 		return "", nil, nil
 	}
 
+	if on := longerSpeedOn(p, &pe, now); on != nil {
+		return fmt.Sprintf(potionSpeedOn, on.Name), nil, nil
+	}
 	cost := 0
 	gate := false
 	// a potion that takes its drinker to a named place: that gate's landing

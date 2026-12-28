@@ -53,6 +53,69 @@ func (c *caster) use(t *testing.T, pe PotionEffect, target uint32, d time.Durati
 	return refusal
 }
 
+// A bottle of speed never cuts a longer one short: refused and not used up while a speed at least as
+// fast outlasts it, by a bottle or a spell; drunk when it lasts longer than what is on, as the same
+// bottle again does; one that does more than run is drunk (Live petition 7777).
+func TestAShorterSpeedBottleLeavesTheLongerOn(t *testing.T) {
+	c := newCaster(t)
+	long := NewPotionEffect(1015, "Alacrity Potion", "Self, Sow, 30min", "", 638503769, "attack", 0, 0)
+	short := NewPotionEffect(quickID, "Faulty Alacrity Potion", "Self, Sow, 1min", "Crude Quickening", 0x260ECB59, "attack", 0, 0)
+	speeds := func(when string, want string, left time.Duration, d time.Duration) {
+		t.Helper()
+		var got []string
+		for _, e := range c.p.Effects {
+			if e.Speed {
+				got = append(got, e.Name)
+				if e.Until.Sub(c.at(d)) != left {
+					t.Errorf("%s: %q has %v left, want %v", when, e.Name, e.Until.Sub(c.at(d)), left)
+				}
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: speeds %q, want %q", when, got, want)
+		}
+	}
+	if r := c.use(t, short, 0xFFFFFFFF, 0); r != "" {
+		t.Fatalf("the short one alone: %q", r)
+	}
+	if r := c.use(t, long, 0xFFFFFFFF, 10*time.Second); r != "" {
+		t.Fatalf("the long one over it: %q", r)
+	}
+	speeds("the long one", "Alacrity Potion", 30*time.Minute, 10*time.Second)
+	if r := c.use(t, short, 0xFFFFFFFF, 20*time.Second); r != "You already have Alacrity Potion, which lasts longer." {
+		t.Fatalf("the short one over the long: %q", r)
+	}
+	speeds("the short one refused", "Alacrity Potion", 30*time.Minute-10*time.Second, 20*time.Second)
+	if r := c.use(t, long, 0xFFFFFFFF, time.Minute); r != "" {
+		t.Fatalf("the long one again: %q", r)
+	}
+	speeds("the long one again", "Alacrity Potion", 30*time.Minute, time.Minute)
+	near := time.Minute + 30*time.Minute - 30*time.Second // half a minute left: the short one lasts longer
+	if r := c.use(t, short, 0xFFFFFFFF, near); r != "" {
+		t.Fatalf("the short one near the long one's end: %q", r)
+	}
+	speeds("the short one near the long one's end", "Crude Quickening", time.Minute, near)
+
+	// a spell's speed is kept as a bottle's
+	c.p.Effects = nil
+	c.w.mu.Lock()
+	wolf := &CastSpell{SpellID: 452, Name: "Spirit of the Wolf", Level: 12, Def: ParseSpellText("Target, Sow, 30min")}
+	c.w.landOnPlayerLocked(&castState{spell: *wolf, caster: c.p.ServerID, targets: []EntityID{c.p.ServerID}}, c.p, c.sess, c.p, c.at(near))
+	c.w.mu.Unlock()
+	if r := c.use(t, short, 0xFFFFFFFF, near+time.Second); r != "You already have Spirit of the Wolf, which lasts longer." {
+		t.Errorf("over a spell's: %q", r)
+	}
+	// a bottle that does more than run is drunk; and a faster one, however short
+	more := NewPotionEffect(quickID+100, "Sneaky Potion", "Self, Sow, Increase AGI by 10, 1min", "", 0, "", 0, 0)
+	if longerSpeedOn(c.p, &more, c.at(near+time.Second)) != nil {
+		t.Error("a bottle that raises agility too is refused for its speed")
+	}
+	fast := NewPotionEffect(quickID+101, "Fast Potion", "Self, Run Speed 2x Spirit of the Wolf, 1min", "", 0, "", 0, 0)
+	if longerSpeedOn(c.p, &fast, c.at(near+time.Second)) != nil {
+		t.Error("a faster bottle is refused")
+	}
+}
+
 // The words a row may hold: whom it lands on, what ends it, a cure.
 func TestPotionEffectRead(t *testing.T) {
 	q := quickening()

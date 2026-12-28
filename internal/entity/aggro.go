@@ -466,7 +466,25 @@ func (w *World) hostileLocked(npc *NPC) bool {
 // it then, nothing is written, as the tick's workers must have it
 // (lookNearLocked). Must be called with the lock held.
 func (w *World) natureKnownLocked(npc *NPC) bool {
-	return npc.natureGen == w.aggro.gen && (npc.nature == -1 || npc.nature == 1 && npc.NPCType&0x80 == 0)
+	if !(npc.natureGen == w.aggro.gen && (npc.nature == -1 || npc.nature == 1 && npc.NPCType&0x80 == 0)) {
+		return false
+	}
+	o := w.summonerLocked(npc)
+	return o == nil || w.natureKnownLocked(o) // threatensLocked asks its owner too
+}
+
+// summonerLocked is the living creature whose own pet npc is (creaturepets.go);
+// nil for any other, for one whose owner is dead or gone, and for a protected
+// owner's (gukProtected: its pets are held as it is). Must be called with the lock
+// held.
+func (w *World) summonerLocked(npc *NPC) *NPC {
+	if npc.petOf == 0 {
+		return nil
+	}
+	if o := w.NPCs[npc.petOf]; o != nil && o.petOf == 0 && !o.Dead && !o.gukProtected {
+		return o
+	}
+	return nil
 }
 
 // threatensLocked reports a creature that attacks p on sight: alive, its own
@@ -487,6 +505,11 @@ func (w *World) threatensLocked(npc *NPC, p *Player) bool {
 	}
 	if npc.reserve != nil && !npc.reserve.may[p.ServerID] {
 		return false // another party's woken creature notices no one but its party (reserve.go)
+	}
+	if o := w.summonerLocked(npc); o != nil && !w.threatensLocked(o, p) {
+		// a creature's own pet leaves alone whom its owner does: a spirit given to a bear a quest has its
+		// callers talk to killed every one that came (Live petition 7960)
+		return false
 	}
 	if npc.EventAggro {
 		return true

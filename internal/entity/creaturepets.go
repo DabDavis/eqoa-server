@@ -16,7 +16,7 @@ package entity
 // place round it a pet's own, companionFollowAt's), on the ground's floor there, its spawn as far off its owner's;
 // a copy (Temporary, CopyOf its template) whose petOf is its owner, paired with it as companion.go's pairs are
 // (linkCompanionsLocked): they fight as one, walk together, go home together, and its owner's death lays it down
-// dead with it (masterdeath.go). A pet killed alone leaves with its corpse (a copy does not respawn) and comes back
+// dead with it (masterdeath.go). On sight it attacks no one its owner leaves alone (aggro.go's summonerLocked). A pet killed alone leaves with its corpse (a copy does not respawn) and comes back
 // with its owner's next spawn, not on its own, as companion.go's pets came back. Its owner leaving the world (a copy
 // gone, a GM's #despawn, a row deleted, an instance closed) takes it with it (dropNPCLocked); its owner out of view
 // (spawn-only, outside its hours, a ward down) takes it too, until it is back. One a player or a merc has charmed is

@@ -293,6 +293,7 @@ func (w *World) formGroupLocked(leader *Player) *Group {
 	}
 	w.nextGroupID++
 	g := &Group{ID: w.nextGroupID, Members: []EntityID{leader.ServerID}, lastRoster: map[EntityID]string{}}
+	g.setDefaultLootLocked() // need before greed until its leader picks (grouploot.go)
 	w.groups[g.ID] = g
 	leader.GroupID = g.ID
 	log.Printf("Group: %s formed group %d", leader.Name, g.ID)

@@ -738,3 +738,44 @@ func TestRollsTakeTenSecondsMoreForEachRolledWithThem(t *testing.T) {
 		t.Errorf("the PS2 told: %q", l)
 	}
 }
+
+// A plain group's corpse goes with its last item won, so its creature's respawn time runs from then
+// (wonEmptyLocked), across a restart too; one with anything left on it lies on, and a raid's always does.
+func TestAGroupsCorpseGoesWithItsLastItemWon(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		plain, more bool
+		cleared     int
+	}{{"group", true, false, 1}, {"group, more on it", true, true, 0}, {"raid", false, false, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRaidLootRig(t, 2)
+			cleared := 0
+			r.f.h.clearCorpse = func(entity.EntityID, time.Time) bool { cleared++; return true }
+			r.item("Fine Steel Sword", 1, 12, 0, 5, 0, 1)
+			r.kill(entity.LootNeedGreed)
+			c := r.corpse()
+			c.raid.plain = tc.plain
+			if !tc.more {
+				c.items = nil
+			} else if len(c.items) == 0 {
+				c.items = append(c.items, r.rollOf("Fine Steel Sword").item.rec)
+			}
+			ls := r.f.h.loots()
+			ls.mu.Lock()
+			kept := keepRaid(ls, c, r.now)
+			ls.rolls = map[int]*lootRoll{}
+			restoreRaid(ls, r.f.npc.ServerID, c, kept, r.now)
+			ls.mu.Unlock()
+			id := r.rollOf("Fine Steel Sword").id
+			r.dice = []int{77}
+			r.f.h.RaidRollChoice(r.sess[0], id, rollNeed)
+			if cleared != 0 {
+				t.Fatal("the corpse went with its roll open")
+			}
+			r.f.h.RaidRollChoice(r.sess[1], id, rollPass)
+			if r.owns(0, "Fine Steel Sword") != 1 || cleared != tc.cleared {
+				t.Fatalf("won %d, the corpse cleared %d times, want %d", r.owns(0, "Fine Steel Sword"), cleared, tc.cleared)
+			}
+		})
+	}
+}

@@ -123,6 +123,34 @@ func (h *NPCWindowHandler) giveCorpseCoins(sess *session.Session, npc *entity.NP
 	log.Printf("Loot: %s took %d tunar from %q's corpse (%d now)", player.Name, n, npc.Name, player.Tunar)
 }
 
+// unopenedCoinsLocked pays the coins of corpse c of NPC id when it goes before anyone has
+// opened it (raidloot.go's wonEmptyLocked: its last rolled item won): to the character that
+// took that item and its group about, as at an opening. Each purse is paid under the World's
+// lock: the roll may end on another's choice or at its time, on no goroutine of the winner's.
+// Must be called with ls.mu held.
+func (h *NPCWindowHandler) unopenedCoinsLocked(id entity.EntityID, c *corpse, char uint32) {
+	if c.tunar <= 0 || h.gameWorld == nil || h.raid.npc == nil {
+		return
+	}
+	npc := h.raid.npc(id)
+	_, player := h.raidSeatOf(char)
+	if npc == nil || player == nil {
+		return
+	}
+	sharers, sessions := h.gameWorld.CoinSharers(player, npc)
+	each := c.tunar / len(sharers)
+	for i, m := range sharers {
+		n := each
+		if i == 0 {
+			n = c.tunar - each*(len(sharers)-1) // the odd coins the winner's
+		}
+		if n > 0 {
+			h.giveCoinSplit(sessions[i], m, npc, n)
+		}
+	}
+	c.tunar = 0
+}
+
 // giveCoinSplit is a member's share of a corpse's coins another opened: its
 // purse paid under the World's lock (it is another session's player), kept,
 // sent and said.

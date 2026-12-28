@@ -66,6 +66,10 @@ type corpse struct {
 	died      time.Time // the death it is the loot of
 	items     []database.CharInventoryEntry
 	tunar     int // its coins until the first opener takes them (corpsecoins.go)
+	// opened is whether anyone has looked into it since the death. One no one has
+	// is known here all the same when its kill was rolled (a raid's, a group's under
+	// need before greed: raidloot.go), and lies as any other (QuestDropsPlaced)
+	opened bool
 	// raid is its raid's hold on it: rolls, winners, a master looter (raidloot.go);
 	// nil for every other corpse
 	raid *raidCorpse
@@ -201,6 +205,7 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	}
 	ls.open[sess] = npc.ServerID
 	ls.since[sess] = now
+	c.opened = true
 	coins := c.tunar
 	h.giveCorpseCoins(sess, npc, c.tunar)
 	c.tunar = 0

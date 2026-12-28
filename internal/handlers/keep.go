@@ -185,7 +185,7 @@ func (q *QuestEngine) keptFlags(p *entity.Player) (marks, progress bool, filter 
 // keep: its contents are rolled when it first is, in whichever process. One that
 // has been must be kept, even with nothing left on it: forgotten, its next opener
 // would roll it all again, coins too (they went to the first opener: a corpse
-// here holds none). A loot step's drops lie on it from the kill, opened or not.
+// here holds none but one rolled at its death and not looked into: Unseen). A loot step's drops lie on it from the kill, opened or not.
 // A window open on one is closed at the resume: the dump tells its client it holds
 // no corpse (CLIENT's HaveCorpse, Msg000D) and the window would stand there saying
 // "Empty" over a corpse that is not; the client opens it again.
@@ -194,6 +194,11 @@ type KeptCorpse struct {
 	Died   time.Time                     `json:"died"`
 	Opened bool                          `json:"opened,omitempty"`
 	Items  []database.CharInventoryEntry `json:"items,omitempty"`
+	// Unseen is one no one has looked into, known all the same for its kill was rolled (a
+	// raid's, a group's under need before greed: raidloot.go), Tunar the coins it holds until
+	// someone does (corpsecoins.go)
+	Unseen bool `json:"unseen,omitempty"`
+	Tunar  int  `json:"tunar,omitempty"`
 	// Drops are its loot steps' drops, all under keptDropsKey (questloot.go's restoreDrops)
 	Drops map[uint32][]database.CharInventoryEntry `json:"drops,omitempty"`
 	// Raid is its raid's hold (raidloot.go: keepRaid), nil for none
@@ -272,7 +277,7 @@ func KeepCorpses() []KeptCorpse {
 		}
 		k := KeptCorpse{ID: uint32(id), Died: died}
 		if c := ls.corpses[id]; c != nil && c.died.Equal(died) {
-			k.Opened, k.Items = true, c.items
+			k.Opened, k.Items, k.Unseen, k.Tunar = true, c.items, !c.opened, c.tunar
 			k.Raid = keepRaid(ls, c, h.raidClock())
 			k.Shares = keepShares(c.shares)
 		}
@@ -316,7 +321,7 @@ func RestoreCorpsesAs(kept []KeptCorpse, ids map[entity.EntityID]entity.EntityID
 			continue
 		}
 		if k.Opened {
-			c := &corpse{died: died, items: k.Items, shares: restoreShares(k.Shares)}
+			c := &corpse{died: died, items: k.Items, tunar: k.Tunar, opened: !k.Unseen, shares: restoreShares(k.Shares)}
 			ls.corpses[id] = c
 			if restoreRaid(ls, id, c, k.Raid, h.raidClock()) {
 				h.startRaidWorker() // its rolls and holds end on time

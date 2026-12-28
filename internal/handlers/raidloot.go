@@ -981,7 +981,7 @@ func (h *NPCWindowHandler) endRollLocked(ls *lootState, r *lootRoll, now time.Ti
 		}
 		h.raidSayLocked(rc, r.seats, h.linkedf(win.Name, "%s wins %s with %s %d.", win.Name, item, win.choice, win.roll))
 		if took != nil {
-			h.wonEmptyLocked(ls, r.corpse, c, now)
+			h.wonEmptyLocked(ls, r.corpse, c, win.ServerID, now)
 			return []winTake{*took}
 		}
 		h.holdCorpseFor(r.corpse, r.died, hi.until)
@@ -993,15 +993,18 @@ func (h *NPCWindowHandler) endRollLocked(ls *lootState, r *lootRoll, now time.Ti
 	}
 }
 
-// wonEmptyLocked takes away a plain group's corpse whose last item a winner took: no window
-// closes on it afterwards to do so, and its creature waits for its going (entity's
-// corpsesolo.go). A raid's lies on by the raid's rules. Must be called with ls.mu held.
-func (h *NPCWindowHandler) wonEmptyLocked(ls *lootState, id entity.EntityID, c *corpse, now time.Time) {
+// wonEmptyLocked takes away a plain group's corpse whose last item the character winner took:
+// no window closes on it afterwards to do so, and its creature waits for its going (entity's
+// corpsesolo.go). Its coins, if no one has opened it, are the winner's and its group's first, as
+// at an opening: they went with it unpaid (2026-12-28). A raid's lies on by the raid's rules.
+// Must be called with ls.mu held.
+func (h *NPCWindowHandler) wonEmptyLocked(ls *lootState, id entity.EntityID, c *corpse, winner uint32, now time.Time) {
 	if c.raid == nil || !c.raid.plain {
 		return
 	}
 	h.servedHoldersLocked(c, nil, 0, nil)
 	if ls.emptyLocked(id, c, now) {
+		h.unopenedCoinsLocked(id, c, winner)
 		h.emptiedLocked(ls, id, c)
 	}
 }
@@ -1105,7 +1108,7 @@ func (h *NPCWindowHandler) raidOpenLocked(sess *session.Session, ls *lootState, 
 			}
 		}
 		log.Printf("Raid loot: %s claims %d won items on %q's corpse, %d taken", sessName(h, sess), len(mine), npc.Name, len(won))
-		h.wonEmptyLocked(ls, npc.ServerID, c, now)
+		h.wonEmptyLocked(ls, npc.ServerID, c, char, now)
 		return true, won
 	}
 	if rc.master != 0 && rc.master != char && now.Before(rc.until) {

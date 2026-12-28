@@ -211,7 +211,10 @@ func (h *NPCWindowHandler) QuestDropsPending(id entity.EntityID, died time.Time)
 
 // QuestDropsPlaced is the quests' hook once a kill is worked, its drops on its
 // corpse (no quest lock held): the corpse no longer waits, each window open on it
-// is sent again with them, and a corpse with no window open and nothing on it goes.
+// is sent again with them, and an opened one with no window open and nothing on it
+// goes. One no one has opened lies on, empty or not: a kill rolled at the death
+// (raidloot.go) is known here before anyone has seen it, and its body went the
+// second it fell, its coins with it (Live petitions 7940 and 7942, 2026-12-28).
 func (h *NPCWindowHandler) QuestDropsPlaced(id entity.EntityID, died time.Time) {
 	ls := h.loots()
 	ls.mu.Lock()
@@ -222,7 +225,7 @@ func (h *NPCWindowHandler) QuestDropsPlaced(id entity.EntityID, died time.Time) 
 	}
 	ls.pending.CompareAndDelete(id, v)
 	c := ls.corpses[id]
-	if c == nil || !c.died.Equal(died) {
+	if c == nil || !c.died.Equal(died) || !c.opened {
 		return // never opened: nothing waits
 	}
 	var looking []*session.Session

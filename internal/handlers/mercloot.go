@@ -434,6 +434,7 @@ func (h *NPCWindowHandler) mercLoot(sess *session.Session, player *entity.Player
 		return
 	}
 	h.servedHoldersLocked(c, sess, char, inv)
+	c.opened = true
 	if c.tunar > 0 {
 		h.mercCoins(sess, player, npc, c.tunar, merc)
 		c.tunar = 0

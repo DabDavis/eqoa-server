@@ -178,7 +178,9 @@ type NPCWindowHandler struct {
 	// corpseMoved tells the World a left corpse's loot is its copy's (corpseleft.go)
 	corpseMoved func(entity.EntityID)
 	groupIDOf   func(*entity.Player) uint32
-	lootNow     func() time.Time
+	// finderJoined is the World's FinderJoinedAt (nil: no one came by the group finder)
+	finderJoined func(*entity.Player) time.Time
+	lootNow      func() time.Time
 }
 
 // NewNPCWindowHandler creates the handler. inv may be nil (no database): the
@@ -217,6 +219,7 @@ func (h *NPCWindowHandler) SetGameWorld(gw *entity.World) {
 	gw.OnCorpseLeft(h.moveCorpse) // a corpse left to lie 20 minutes (corpseleft.go)
 	h.corpseMoved = gw.CorpseMoved
 	h.groupIDOf = gw.GroupIDOf
+	h.finderJoined = gw.FinderJoinedAt
 	gw.OnKill(h.heardKillRight) // the kill group's alone (lootrights.go)
 	h.setRaidHooks(gw)          // a raid's loot rules (raidloot.go)
 	gw.SetRaidLoot(h.raidLootState)

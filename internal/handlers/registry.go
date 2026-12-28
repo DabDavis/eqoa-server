@@ -594,6 +594,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// The live client's group search and the Group menu's Show/Hide Chat
 	// (0x0801, the disc's 0x0B01; lfg.go, entity/lfg.go)
 	NewLFGHandler(gameWorld).RegisterHandlers(r)
+	NewGroupFinderHandler(gameWorld, chatHandler.gmChatGate).RegisterHandlers(r) // groupfinder.go
 	// and its standing told and "Allow anyone in my group to invite" (groupreg.go)
 	var groupRegDB *database.SQLiteDB
 	if charStore != nil {

@@ -402,6 +402,10 @@ type Session struct {
 	// standing (OpcodeGroupRegState) whenever it differs from groupRegSent
 	groupReg     bool
 	groupRegSent string
+	// groupFinder: the client has the group finder's window (OpcodeGroupFinder);
+	// finderOpen: it is open; what each was last sent (entity/groupfinder.go)
+	groupFinder, finderOpen            bool
+	finderStandingSent, finderListSent string
 
 	// itemLinks: the client answered the item links' offer 1
 	// (protocol.OpcodeItemLinksOffer, handlers/itemlinks.go), so a chat line
@@ -860,6 +864,61 @@ func (s *Session) TakeGroupReg(body string) bool {
 		return false
 	}
 	s.groupRegSent = body
+	return true
+}
+
+// SetGroupFinder records the client's answer to the group finder's offer.
+func (s *Session) SetGroupFinder(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.groupFinder, s.finderOpen = on, false
+	s.finderStandingSent, s.finderListSent = "", ""
+}
+
+// GroupFinder is whether the client has the group finder's window, and
+// whether it is open. A client that never answered (a PS2) has none.
+func (s *Session) GroupFinder() (has, open bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.groupFinder, s.finderOpen
+}
+
+// SetFinderOpen is the window opened or closed: opened, it is sent the list
+// whole again.
+func (s *Session) SetFinderOpen(open bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finderOpen, s.finderListSent = open && s.groupFinder, ""
+}
+
+// TakeFinderStanding is TakeMercs for the group finder's standing.
+func (s *Session) TakeFinderStanding(body string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.groupFinder || body == s.finderStandingSent {
+		return false
+	}
+	s.finderStandingSent = body
+	return true
+}
+
+// ForgetFinderStanding has the client told its standing again, the same or not: what it
+// asked for may have been refused.
+func (s *Session) ForgetFinderStanding() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finderStandingSent = ""
+}
+
+// TakeFinderList is TakeMercs for the group finder's list, while its window is
+// open.
+func (s *Session) TakeFinderList(body string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.finderOpen || body == s.finderListSent {
+		return false
+	}
+	s.finderListSent = body
 	return true
 }
 

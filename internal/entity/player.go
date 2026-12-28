@@ -522,6 +522,9 @@ type Player struct {
 
 	// Group (group.go): the group's id, 0 for none
 	GroupID uint32
+	// finderJoined is when the group finder put it in the group it is in, zero when it came
+	// in any other way (groupfinder.go; FinderJoinedAt)
+	finderJoined time.Time
 	// mercLowPowerAt is when a merc of its last said its power was low (mercmeal.go)
 	mercLowPowerAt time.Time
 	// raidReminder: its new client is to be told its group is a raid group (raid.go)

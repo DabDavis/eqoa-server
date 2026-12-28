@@ -174,9 +174,15 @@ func (w *World) autoAloneLocked(p *Player) bool {
 // autoReadyLocked reports p in the queue and able to be grouped now; one who is not keeps
 // its place.
 func (w *World) autoReadyLocked(p *Player, now time.Time) bool {
-	return !p.autoSince.IsZero() && p.LFG && w.autoLeadsLocked(p) &&
+	return !p.autoSince.IsZero() && p.LFG && w.autoAbleLocked(p) && !w.unattendedLocked(p, now)
+}
+
+// autoAbleLocked reports p able to be put in a group now, or to start one: here, at its
+// client, and in nothing else.
+func (w *World) autoAbleLocked(p *Player) bool {
+	return w.autoLeadsLocked(p) &&
 		mercClientReady(w.sessionOfLocked(p)) && !p.groupRejoin && !p.GMHidden &&
-		!p.IsDead() && !p.respawnPending() && !w.unattendedLocked(p, now) &&
+		!p.IsDead() && !p.respawnPending() &&
 		w.duelOnLocked(p.ServerID) == nil && w.ctfMatchOfLocked(p) == nil
 }
 
@@ -200,8 +206,7 @@ func (w *World) autoFitsLocked(party []*Player, c *Player) bool {
 	role, same := autoRoleOf(c.Class), 0
 	lo, hi := c.Level, c.Level
 	for _, m := range party {
-		if m == c || !SamePlace(m, c) || HardcoreMismatch(m, c) ||
-			w.social.deaf[m.CharServerID][ignoreKey(c.Name)] || w.social.deaf[c.CharServerID][ignoreKey(m.Name)] {
+		if m == c || !SamePlace(m, c) || w.finderApartLocked(m, c) {
 			return false
 		}
 		if autoRoleOf(m.Class) == role {

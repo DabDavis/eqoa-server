@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"log"
 	"sync"
 
@@ -29,7 +30,9 @@ import (
 //     (TradeSend7).
 //     To the client: 1 cancelled (Trade01), 2 {id} the other said yes
 //     (Trade02: the asker sets its partner from it and opens the window), 16
-//     done (Trade16), 17/21/22 refused (words 733/734/735), 20 busy
+//     done (Trade16), 17/21/22 refused (words 733/734/735: "you" have no
+//     room for that many items, can't stack enough of one, already have an
+//     offered lore item), 20 busy
 //     (Trade20, word 651), 6 the other accepted, 7 the accepts cleared, and
 //     the offer changes. Those are numbered by WHOSE change it is: the
 //     asker's are 3/4/5 to both sides, the asked side's 8/9/10 to both
@@ -411,9 +414,18 @@ func (h *TradeHandler) withdrawLocked(t *trade, me, you *tradeSide, id int) {
 	h.clearAcceptsLocked(t)
 }
 
+// The other side's line when a trade is refused over what one side can take: the
+// client's own three words (17, 21, 22) speak only to that side ("you").
+const (
+	tradeTheyHaveLore = "Trade invalid: %s already has an offered lore item."
+	tradeTheyHaveFull = "Trade invalid: %s doesn't have enough inventory space for that many items."
+)
+
 // completeLocked moves both offers and both sums, then closes both windows
-// (16). An offer the giver no longer holds, or the taker has no room for,
-// refuses the trade (17 to both, the accepts cleared) before anything moves.
+// (16). An offer the giver no longer holds refuses the trade (17 to both, the
+// accepts cleared) before anything moves; so does one the taker has no room for
+// (17) or, a Lore item, holds already (22), each told to that side, the other
+// told whose it is.
 func (h *TradeHandler) completeLocked(t *trade) {
 	type move struct {
 		from, to *tradeSide
@@ -449,7 +461,7 @@ func (h *TradeHandler) completeLocked(t *trade) {
 		// a Lore item it holds already: refused; its room is asked below, with
 		// what the side gives away taken out first
 		if toInv.loreRoom(&m.row.Pattern, m.n) < m.n {
-			h.refuseLocked(t)
+			h.refuseForLocked(t, m.to, tradeRefusedLore, tradeTheyHaveLore)
 			return
 		}
 		gives[m.to] = append(gives[m.to], invGive{patternID: m.row.Pattern.PatternID, n: m.n, maxStack: m.row.Pattern.MaxStack})
@@ -464,7 +476,7 @@ func (h *TradeHandler) completeLocked(t *trade) {
 	for side, g := range gives {
 		if short := sessionInvList(side.sess).roomFor(takes[side], g); len(short) > 0 {
 			log.Printf("Trade: %s has no room for all %d offers", side.player.Name, len(g))
-			h.refuseLocked(t)
+			h.refuseForLocked(t, side, tradeRefusedRoom, tradeTheyHaveFull)
 			return
 		}
 	}
@@ -527,11 +539,33 @@ func (h *TradeHandler) completeLocked(t *trade) {
 	}
 }
 
+// The refusals the client has a line of its own for (Trade17, Trade22), each of
+// which clears the accepts as 7 does.
+const (
+	tradeRefusedRoom = 17 // word 733
+	tradeRefusedLore = 22 // word 735
+)
+
 // refuseLocked is 17 to both: the trade stays, the accepts cleared.
 func (h *TradeHandler) refuseLocked(t *trade) {
 	t.a.accepted = false
 	t.b.accepted = false
-	h.send(t.a, 17, h.seen(t.a, t.b.player), nil)
-	h.send(t.b, 17, h.seen(t.b, t.a.player), nil)
+	h.send(t.a, tradeRefusedRoom, h.seen(t.a, t.b.player), nil)
+	h.send(t.b, tradeRefusedRoom, h.seen(t.b, t.a.player), nil)
 	log.Printf("Trade: %s and %s refused", t.a.player.Name, t.b.player.Name)
+}
+
+// refuseForLocked refuses a trade over what one side can take in (Live petition
+// 7830: a Lore item the other player had already was refused with "you don't have
+// enough inventory space", to both): that side is told so in the client's own
+// line (sub), the other whose fault it is (line, with that side's name), its
+// accept cleared by a 7. The trade stays.
+func (h *TradeHandler) refuseForLocked(t *trade, side *tradeSide, sub byte, line string) {
+	other := t.other(side)
+	t.a.accepted = false
+	t.b.accepted = false
+	h.send(side, sub, h.seen(side, other.player), nil)
+	h.send(other, 7, h.seen(other, side.player), nil)
+	SendColoredChat(other.sess, fmt.Sprintf(line, side.player.Name), 255, 63, 63)
+	log.Printf("Trade: %s and %s refused (%d, %s's)", t.a.player.Name, t.b.player.Name, sub, side.player.Name)
 }

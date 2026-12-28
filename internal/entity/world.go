@@ -2210,3 +2210,21 @@ func (w *World) BindOf(id EntityID) (Bind, bool) {
 	}
 	return p.Bind, true
 }
+
+// EachSessionPlayer calls fn with every session in the world and its player.
+// fn must not call back into the World.
+func (w *World) EachSessionPlayer(fn func(s *session.Session, p *Player)) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.SessionManager == nil {
+		return
+	}
+	w.SessionManager.ForEach(func(s *session.Session) bool {
+		if s.CharacterInWorld() {
+			if p := w.sessionPlayerLocked(s); p != nil {
+				fn(s, p)
+			}
+		}
+		return true
+	})
+}

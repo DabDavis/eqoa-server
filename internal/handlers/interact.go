@@ -404,6 +404,11 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// The New Year's timekeeper (newyear.go): how long until the next drop.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.newYearTalk(sess, player, npc) {
+		return nil
+	}
+
 	// The PvP Events herald (ctf.go): capture the flag's sign-up; and a talk to a banner or a power-up
 	// of the arena's match is a touch.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.ctfTalk(sess, player, npc) {

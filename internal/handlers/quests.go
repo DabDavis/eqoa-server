@@ -681,6 +681,7 @@ func (q *QuestEngine) run() {
 			q.passes(
 				q.checkReach,
 				q.checkPlaceOffers, // questplaceoffer.go: a quest offered at a place
+				q.checkParty,       // partypopper.go: the New Year's people and wishes
 				q.checkSurvive,     // questsurvive.go: the Trial of Endurance's kind of step
 				q.checkWaiting,     // questroom.go: steps that waited for room
 				q.checkFalls,       // questfall.go: a kill step the player's own fall does too
@@ -1692,6 +1693,9 @@ func (q *QuestEngine) mayTakeAtLocked(look *factionLook, p *entity.Player, c *qu
 		return "not for that class"
 	case len(qu.Races) > 0 && !questRaceTakes(qu.Races, p.Race):
 		return "not for that race"
+	}
+	if qu.Source == newYearQuestSource && !newYear.Load().Open() {
+		return "the New Year's party is not on"
 	}
 	if qu.Source == "thanksgiving-2026" {
 		if !q.thanksgivingOpen() {

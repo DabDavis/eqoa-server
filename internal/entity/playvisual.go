@@ -58,3 +58,68 @@ func (w *World) NPCVisual(npc, target EntityID, castTime time.Duration, fx uint3
 	w.broadcastNPCSwingLocked(n, target, uint32(castTime/time.Millisecond), fx)
 	return true
 }
+
+// VisualFor plays a visual from an NPC or a player onto itself, no cast time,
+// to the sessions that see it and keep takes alone: what is shown to a client
+// that draws no New Year's show of its own (a PS2: handlers/newyear.go). It
+// reports how many were sent it. keep must not call back into the World.
+func (w *World) VisualFor(from EntityID, fx uint32, keep func(*session.Session) bool) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.SessionManager == nil {
+		return 0
+	}
+	sent := 0
+	w.SessionManager.ForEach(func(s *session.Session) bool {
+		if s.CharacterInWorld() && keep(s) {
+			if id := w.objectIDSeenByLocked(s, from); id != 0 {
+				w.sendCastingCombat(s, id, id, 0, fx)
+				sent++
+			}
+		}
+		return true
+	})
+	return sent
+}
+
+// VisualAt plays a visual from a player onto another, no cast time, to everyone
+// who sees the first. It returns where the two stand, false with either gone.
+func (w *World) VisualAt(from, to EntityID, fx uint32) (a, b [3]float32, ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p, t := w.Players[from], w.Players[to]
+	if p == nil || t == nil {
+		return a, b, false
+	}
+	w.broadcastCastLocked(p, to, 0, fx)
+	return [3]float32{p.X, p.Y, p.Z}, [3]float32{t.X, t.Y, t.Z}, true
+}
+
+// PlayerTargeted is the other player the session names by its object id, alive,
+// in its world and within reach, and that player's session, nil for anything
+// else; fighting is whether a creature is on either of them.
+func (w *World) PlayerTargeted(sess *session.Session, objectID uint32, reach float32) (other *Player, ts *session.Session, fighting bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	p := w.sessionPlayerLocked(sess)
+	t, ok := w.entitySeenByLocked(sess, objectID).(*Player)
+	if !ok || t == nil || p == nil || t == p || t.IsDead() || t.respawnPending() || !playersShare(p, t) ||
+		dist3(p.X, p.Y, p.Z, t.X, t.Y, t.Z) > reach {
+		return nil, nil, false
+	}
+	return t, w.findSessionByEntityIDLocked(t.ServerID), w.fightingLocked(p) > 0 || w.fightingLocked(t) > 0
+}
+
+// NamedNPCs is the ids of the NPCs of that name standing in world (the New
+// Year's firework launchers: handlers/newyear.go).
+func (w *World) NamedNPCs(name string, world uint8) []EntityID {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out []EntityID
+	w.eachNamedLocked(name, false, func(n *NPC) {
+		if n.World == world && n.Name == name && !n.Dead {
+			out = append(out, n.GetEntityID())
+		}
+	})
+	return out
+}

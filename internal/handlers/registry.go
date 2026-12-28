@@ -797,6 +797,8 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		sr := NewSeasonRewards(charStore.DB(), gameWorld, sessionMgr, invStore)
 		sr.drop = npcWindowHandler.AddSharedDrop // anyone who may loot the corpse (questloot.go)
 		sr.Start()
+		// the New Year's ball drop in Freeport (newyear.go), while its season is on
+		NewNewYear(charStore.DB(), gameWorld, sessionMgr).Start()
 	}
 
 	// Register others' power (0x7E01; powerbars.go): a client that draws
@@ -823,6 +825,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// The NPCs' body tints (0x7E3F; npctint.go): a client that draws them
 	NewNPCTintsHandler(gameWorld).RegisterHandlers(r)
 	NewDecorLightsHandler(gameWorld).RegisterHandlers(r)
+	NewPartyHandler().RegisterHandlers(r) // the New Year's show (0x7EE1; newyear.go)
 	(&PetDyesHandler{}).RegisterHandlers(r)            // the pets' dyes (petgroomer.go)
 	NewDyePickerHandler(gameWorld).RegisterHandlers(r) // the dyers' colour picker (dyepicker.go)
 	// A damage meter (0x7E3B, 0x7E3D; dpsmeter.go): a client that draws one

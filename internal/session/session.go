@@ -360,7 +360,10 @@ type Session struct {
 	// offer with (protocol.OpcodeDecorLightsAnswer, handlers/decorlights.go; 0
 	// none, a PS2), decorLightsSent what it was last sent ("" none since its
 	// answer; npcTintsUnknown after a keep restart): entity/decorlights.go
-	decorLights     uint8
+	decorLights uint8
+	// party is the layout the client answered the New Year's show's offer with
+	// (protocol.OpcodeParty, handlers/newyear.go; 0 none, a PS2)
+	party           uint8
 	decorLightsSent string
 
 	// mobInfo: the client answered the mob info's offer 1
@@ -693,6 +696,21 @@ func (s *Session) TakeNPCTints(body string, empty bool) bool {
 	}
 	s.npcTintsSent = body
 	return true
+}
+
+// SetParty records the client's answer to the New Year's show's offer
+// (protocol.OpcodeParty): the layout it reads, 0 none.
+func (s *Session) SetParty(layout uint8) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.party = layout
+}
+
+// PartyLayout is the layout of the show the client is sent (0: none).
+func (s *Session) PartyLayout() uint8 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.party
 }
 
 // SetDecorLights records the client's answer to the decoration lights' offer:

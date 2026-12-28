@@ -254,10 +254,14 @@ const (
 	// set) and none of its kept spawns alive: the Trial of Endurance's 30
 	// minutes of thoughtbleeders, "you must kill them all" (handlers/questsurvive.go)
 	StepSurvive = "survive"
+	// StepCheer: count different people shared a Party Popper with, whoever
+	// popped whom; StepWish: count New Year's Wishes held (handlers/partypopper.go)
+	StepCheer = "cheer"
+	StepWish  = "wish"
 )
 
 // StepKinds is every step kind, in the order the panel offers them.
-var StepKinds = []string{StepTalk, StepShow, StepGive, StepKill, StepLoot, StepReach, StepSurvive}
+var StepKinds = []string{StepTalk, StepShow, StepGive, StepKill, StepLoot, StepReach, StepSurvive, StepCheer, StepWish}
 
 // When a quest's events happen: a quest's when it is taken and when it is
 // finished, a step's when it becomes the step to do and when it is done.

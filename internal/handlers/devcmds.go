@@ -139,7 +139,7 @@ var gmCommands = map[string]bool{
 	"#hp": true, "#tunar": true, "#kill": true, "#pos": true, "#who": true,
 	"#guildhall": true, "#effect": true, "#faction": true, "#template": true, "#help": true,
 	"#grantcm": true, "#npcinfo": true, "#fx": true, "#spellfx": true, "#hotzone": true,
-	"#aggro": true, "#weather": true, "#fly": true, "#movecheck": true, "#ticks": true, "#net": true, "#packetlog": true, "#stats": true, "#cm": true, "#cmreset": true, "#debt": true,
+	"#aggro": true, "#weather": true, "#newyear": true, "#fly": true, "#movecheck": true, "#ticks": true, "#net": true, "#packetlog": true, "#stats": true, "#cm": true, "#cmreset": true, "#debt": true,
 	"#trigger": true, "#tour": true, "#craftskill": true, "#craftlearn": true,
 	"#clearbuffs": true, "#nukebuffs": true, "#reward": true, "#dye": true, "#vampire": true,
 	"#rst_mastr": true, "#rst_both": true, "#rem_abil": true, "#banktunar": true, "#servdown": true,

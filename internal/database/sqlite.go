@@ -794,6 +794,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureDecorLights(); err != nil { // decorlights.go
 		return err
 	}
+	if err := db.ensureNewYear(); err != nil { // newyear.go
+		return err
+	}
 	if err := db.ensureNPCTours(); err != nil { // npctours.go
 		return err
 	}
@@ -1050,6 +1053,9 @@ func (db *SQLiteDB) initSchema() error {
 		return err
 	}
 	if err := db.ensureCharPrefarm(); err != nil { // charprefarm.go: who has /prefarm off (no quest items dropped ahead)
+		return err
+	}
+	if err := db.ensureNewYearPops(); err != nil { // newyearpops.go: the New Year's poppers
 		return err
 	}
 	if err := db.ensureCharLFGClosed(); err != nil { // charlfgclosed.go: who closed the LFG channel, /l off

@@ -176,8 +176,8 @@ func findSetItem(inv []*database.CharInventoryEntry, itemID, patternID int, skip
 	return nil
 }
 
-// offHandRefusal is what a knight is told when a weapon set would put a
-// weapon in its off hand (ours: the reference server's lines have none).
+// offHandRefusal is what a class that holds one weapon alone is told when
+// a weapon set would put one in its off hand (ours).
 const offHandRefusal = "You can only wield that weapon in your primary hand."
 
 // mainSlotFor is the equip slot a set's main hand goes into: a one-handed
@@ -377,7 +377,7 @@ func (h *EquipHandler) takeUpSet(sess *session.Session, player *entity.Player, s
 		h.takeOff(sess, serverID, items, offHandSlots)
 	} else if off := findSetItem(inventoryRows(items), g.OffItem, g.OffPattern, main.ItemID); off != nil {
 		if off.Pattern.EquipSlot == wearEitherHand && offHandWeaponBarred(player.Class) {
-			// a knight's off hand holds no weapon (equip.go): a set made before
+			// its class's off hand holds no weapon (equip.go): a set made before
 			log.Printf("UseWeaponSet: serverID=%d set %d %q: its off hand %q is a weapon, which a class %d holds in its primary hand alone",
 				serverID, set, g.Name, off.Pattern.ItemName, player.Class)
 			SendColoredChat(sess, offHandRefusal, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])

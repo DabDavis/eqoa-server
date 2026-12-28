@@ -930,6 +930,7 @@ func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *databa
 
 	// Load equipped items from DB and apply visual equipment to player
 	if player != nil && h.inventoryStore != nil {
+		h.stowOffHandWeapon(player, record.ServerID) // a second weapon its class may not hold (equip.go)
 		h.applyEquipmentFromDB(player, record.ServerID, true)
 	}
 	// and its dyes, drawn by a client of the live game's look (livelook.go)

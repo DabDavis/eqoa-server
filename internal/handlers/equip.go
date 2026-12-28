@@ -204,8 +204,8 @@ func heldSlot(worn map[int]bool) int {
 // holds anything (FindEquipped(list, 14)), and its item window's stat preview
 // (StatWithItem: EquipItem on a copy of the list, into EquipSlotFor's hand)
 // showed a dual wielder the weapon so while this server put it in the other
-// hand. Its gate of a WAR, RAN, MNK, BRD or RGE of 20 and up is not this
-// server's: every class but the knights holds two here (offHandWeaponBarred).
+// hand. Of its gate, a WAR, RAN, MNK, BRD or RGE of 20 and up, this server
+// keeps the classes (offHandWeaponBarred) and not the level.
 func eitherHandSlot(worn map[int]bool) int {
 	if worn[equipPrimary] {
 		return equipSecondary
@@ -214,21 +214,56 @@ func eitherHandSlot(worn map[int]bool) int {
 }
 
 // offHandWeaponBarred is whether a class holds a weapon in its primary hand
-// alone, its secondary hand a shield's (the user, 2026-10-30: "for player
+// alone, its secondary hand a shield's or a held item's: every class but the
+// five CLIENT's EquipSlotFor (0x00BDCEA0) gives a second weapon, the warrior,
+// ranger, monk, bard and rogue. A class of classdefs goes by its wire class,
+// as CLIENT judges it. Until 2026-12-28 only the knights were barred, and a
+// magician held a dagger in each hand (the user: "fix it for all").
+//
+// The knights (the user, 2026-10-30: "for player
 // Shadowknights they should not be able to equip a weapon in their
 // secondary hand. they can only wear it in their primary, but secondary can
 // be used in either hand. Same for paladins. they are the Knight type tanks,
-// they can wear shields in their secondary hand of course"): the paladin and
-// the shadow knight. Ours: CLIENT's fit check and its UI take any class's.
-// Held items and bait are no weapons and go in as before.
+// they can wear shields in their secondary hand of course"). CLIENT's fit
+// check takes any class's, so the server must refuse. Held items and bait are
+// no weapons and go in as before.
 func offHandWeaponBarred(class int) bool {
-	return class == int(ClassPaladin) || class == int(ClassShadowKnight)
+	switch Class(entity.WireClass(class)) {
+	case ClassWarrior, ClassRanger, ClassMonk, ClassBard, ClassRogue:
+		return false
+	}
+	return true
+}
+
+// stowOffHandWeapon takes a weapon out of the off hand of a character whose
+// class holds none there (offHandWeaponBarred), at a login, before its gear
+// and its inventory list are read: one put on before the rule stays in the
+// pack, unworn.
+func (h *CharacterHandler) stowOffHandWeapon(player *entity.Player, serverID uint32) {
+	if !offHandWeaponBarred(int(player.Class)) {
+		return
+	}
+	items, err := h.inventoryStore.GetCharacterItems(serverID)
+	if err != nil {
+		log.Printf("stowOffHandWeapon: serverID=%d: %v", serverID, err)
+		return
+	}
+	for _, e := range inventoryRows(items) {
+		if e.EquipLoc != equipSecondary || e.Pattern.EquipSlot != wearEitherHand {
+			continue
+		}
+		if err := h.inventoryStore.SetEquipLoc(serverID, e.ItemID, -1); err != nil {
+			log.Printf("stowOffHandWeapon: %s's %q: %v", player.Name, e.Pattern.ItemName, err)
+			continue
+		}
+		log.Printf("stowOffHandWeapon: %s's %q taken out of the off hand: a class %d holds no weapon there", player.Name, e.Pattern.ItemName, player.Class)
+	}
 }
 
 // equipSlotsFor is the equip slots an item of wear w may go in on a character
-// of the class: itemSlotToEquipSlot's, a knight's weapon (offHandWeaponBarred)
-// the primary hand's alone, so it takes the place of what is there. A cape
-// (capes.go) goes in the cape's slot, which is none of CLIENT's and so not in
+// of the class: itemSlotToEquipSlot's, a weapon of a class that holds one
+// alone (offHandWeaponBarred) the primary hand's only, so it takes the place
+// of what is there. A cape (capes.go) goes in the cape's slot, which is none of CLIENT's and so not in
 // the table; only a client that draws capes is let ask (HandleInteractItem).
 func equipSlotsFor(w, class int) []int {
 	if w == wearEitherHand && offHandWeaponBarred(class) {

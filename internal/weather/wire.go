@@ -2,9 +2,7 @@ package weather
 
 import (
 	"encoding/binary"
-	"fmt"
 	"math"
-	"strings"
 	"time"
 )
 
@@ -59,16 +57,22 @@ func ZonesNear(world int, x, z float32) []Zone {
 
 // DataKey is what a 0x7E94 of these zones says, for sending it only when it
 // changes: the zones' ids and their timelines' revisions.
-func DataKey(zones []ZoneData) string {
-	var b strings.Builder
+func DataKey(zones []ZoneData) string { return string(AppendDataKey(nil, zones)) }
+
+// AppendDataKey is DataKey into b.
+func AppendDataKey(b []byte, zones []ZoneData) []byte {
+	be := binary.BigEndian
 	for _, z := range zones {
-		b.WriteString(z.Zone.ID())
+		b = be.AppendUint32(b, uint32(int32(z.Zone.World)))
+		b = be.AppendUint32(b, uint32(int32(z.Zone.Col)))
+		b = be.AppendUint32(b, uint32(int32(z.Zone.Row)))
+		b = append(b, byte(len(z.Timelines)))
 		for _, t := range z.Timelines {
-			fmt.Fprintf(&b, ":%08x/%04x", t.Revision, t.Mask)
+			b = be.AppendUint32(b, t.Revision)
+			b = be.AppendUint16(b, t.Mask)
 		}
-		b.WriteByte(';')
 	}
-	return b.String()
+	return b
 }
 
 // EncodeData is 0x7E94's body for zones at now (each phase's time relative to

@@ -134,8 +134,10 @@ func (w *World) weatherSystem(now time.Time) {
 		}
 		p.weatherSent, p.weatherByte = true, b
 		if p.WeatherDraws {
-			if key := "z" + weather.DataKey(zones); key != p.weatherKey {
-				p.weatherKey = key
+			// (its key: "z", so that a world of none is not the empty one of
+			// a player told nothing yet)
+			if w.weatherKeys = weather.AppendDataKey(append(w.weatherKeys[:0], 'z'), zones); string(w.weatherKeys) != p.weatherKey {
+				p.weatherKey = string(w.weatherKeys)
 				body := weather.EncodeData(zones, now)
 				sendGroupMsg(s, protocol.OpcodeWeatherData, func(wr *buffer.Writer) { wr.WriteBytes(body) })
 			}

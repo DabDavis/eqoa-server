@@ -173,6 +173,8 @@ type World struct {
 	// Weather is the regional weather (weather.go, internal/weather); nil
 	// when world.weather is false: nothing sent
 	Weather *weather.Engine
+	// weatherKeys is the weather system's own scratch: a 0x7E94's key
+	weatherKeys []byte
 	// What the towns' boards' boon gives and for how long (boon.go)
 	boon Boon
 	// boonNoCrafts leaves tradeskills out of it (SetBoonTradeskills)

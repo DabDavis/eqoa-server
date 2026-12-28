@@ -178,11 +178,45 @@ type Engine struct {
 	rules     Rules
 	overrides []*override
 	seq       int
+
+	// What the grids and the rules alone say, worked out once: every player's
+	// weather is looked at once a second, and a zone's course stays the same
+	// until its event is over. Emptied with either (forgetLocked).
+	climates map[Zone][]zoneClimate
+	courses  map[courseKey]course
+}
+
+// zoneClimate is one of a zone's climates with the bits of its squares.
+type zoneClimate struct {
+	climate Climate
+	mask    uint16
+}
+
+// courseKey is a climate of a zone.
+type courseKey struct {
+	zone    Zone
+	climate Climate
+}
+
+// course is what autoLocked says of a climate of a zone with no barrier, from
+// from until until: its event under way or the next, or (ok false) none in
+// sight.
+type course struct {
+	timeline    Timeline
+	ok          bool
+	from, until time.Time
+}
+
+// forgetLocked empties what was worked out of the grids and the rules.
+func (e *Engine) forgetLocked() {
+	e.climates, e.courses = map[Zone][]zoneClimate{}, map[courseKey]course{}
 }
 
 // NewEngine is an engine with no grids and no rules: no automatic weather.
 func NewEngine() *Engine {
-	return &Engine{grids: map[int]*Profiles{}, rules: Rules{Profiles: map[int]Climate{}, Zones: map[Zone]Climate{}, Climates: map[Climate]Rule{}}}
+	e := &Engine{grids: map[int]*Profiles{}, rules: Rules{Profiles: map[int]Climate{}, Zones: map[Zone]Climate{}, Climates: map[Climate]Rule{}}}
+	e.forgetLocked()
+	return e
 }
 
 // SetGrids sets the worlds' profile grids (read once at the start).
@@ -193,6 +227,7 @@ func (e *Engine) SetGrids(g map[int]*Profiles) {
 	for w, p := range g {
 		e.grids[w] = p
 	}
+	e.forgetLocked()
 }
 
 // SetRules sets the three tables' word.
@@ -209,6 +244,7 @@ func (e *Engine) SetRules(r Rules) {
 		r.Climates = map[Climate]Rule{}
 	}
 	e.rules = r
+	e.forgetLocked()
 }
 
 // Counts is how many grids and rows it holds.
@@ -266,6 +302,21 @@ func (e *Engine) zoneClimatesLocked(z Zone) map[Climate]uint16 {
 		}
 	}
 	return out
+}
+
+// climatesLocked is zoneClimatesLocked in the climates' order, kept. The
+// slice is the engine's: it is not to be changed.
+func (e *Engine) climatesLocked(z Zone) []zoneClimate {
+	if cl, ok := e.climates[z]; ok {
+		return cl
+	}
+	cl := []zoneClimate{}
+	for c, mask := range e.zoneClimatesLocked(z) {
+		cl = append(cl, zoneClimate{c, mask})
+	}
+	sort.Slice(cl, func(i, j int) bool { return cl[i].climate < cl[j].climate })
+	e.climates[z] = cl
+	return cl
 }
 
 // ZoneClimates is a zone's climates other than none, each with its squares' bits.
@@ -348,6 +399,12 @@ func cycleAt(a area, r Rule, t int64) int64 {
 	return floorDiv64(t-a.offset(cycle), cycle)
 }
 
+// cycleStart is the unix second the cycle of an area at unix second t began.
+func cycleStart(a area, r Rule, t int64) int64 {
+	cycle := int64(r.CycleMinutes) * 60
+	return a.offset(cycle) + cycleAt(a, r, t)*cycle
+}
+
 // draw is cycle k's event of an area; false for none.
 func draw(a area, r Rule, k int64) (event, bool) {
 	cycle := int64(r.CycleMinutes) * 60
@@ -419,6 +476,29 @@ func (e *Engine) autoLocked(z Zone, c Climate, now, barrier time.Time) (Timeline
 	if !ok || c == None {
 		return Timeline{}, false
 	}
+	if !barrier.IsZero() {
+		return autoTimeline(z, c, r, now, barrier)
+	}
+	key := courseKey{z, c}
+	if m, ok := e.courses[key]; ok && !now.Before(m.from) && now.Before(m.until) {
+		return m.timeline, m.ok
+	}
+	m := course{from: now}
+	if m.timeline, m.ok = autoTimeline(z, c, r, now, barrier); m.ok {
+		// an event never leaves its cycle, so until it is over it is the
+		// first of those still to end at any later time too
+		m.until = m.timeline.End()
+	} else {
+		// none in the cycles looked at: another one comes into sight as the
+		// next cycle begins
+		m.until = time.Unix(cycleStart(areaOf(z, c), r, now.Unix())+int64(r.CycleMinutes)*60, 0)
+	}
+	e.courses[key] = m
+	return m.timeline, m.ok
+}
+
+// autoTimeline is autoLocked's answer, worked out.
+func autoTimeline(z Zone, c Climate, r Rule, now, barrier time.Time) (Timeline, bool) {
 	a := areaOf(z, c)
 	from := now
 	if barrier.After(from) {
@@ -475,17 +555,11 @@ func (e *Engine) zoneLocked(z Zone, now time.Time) []Timeline {
 	if o := e.overrideForLocked(z, now); o != nil {
 		return []Timeline{o.timeline(z)}
 	}
-	cl := e.zoneClimatesLocked(z)
-	order := make([]Climate, 0, len(cl))
-	for c := range cl {
-		order = append(order, c)
-	}
-	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
 	barrier := e.barrierLocked(z, now)
 	var out []Timeline
-	for _, c := range order {
-		if tl, ok := e.autoLocked(z, c, now, barrier); ok {
-			tl.Mask = cl[c]
+	for _, c := range e.climatesLocked(z) {
+		if tl, ok := e.autoLocked(z, c.climate, now, barrier); ok {
+			tl.Mask = c.mask
 			out = append(out, tl)
 		}
 	}

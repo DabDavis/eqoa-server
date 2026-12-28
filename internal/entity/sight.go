@@ -37,8 +37,10 @@ import (
 //     caster cannot see. Once begun it lands wherever either has gone since
 //     (petition 2494, 2026-11-20: "in live that you just needed los when you
 //     casted and could move out of the way"; it had spared a body gone behind
-//     something before it landed). Either line clear is enough (a low wall
-//     hides no one from a healer). A resurrection is not held to it.
+//     something before it landed). A bard's song for its group is held to its
+//     reach alone, unless it heals (songNeedsNoSight, bardsong.go). Either line
+//     clear is enough (a low wall hides no one from a healer). A resurrection is
+//     not held to it.
 //
 //   - every other heal on another (the owner, 2026-11-18: "also healing
 //     shouldnt fire if there is no Line of sight"): a group's spell with a

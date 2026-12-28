@@ -469,3 +469,41 @@ func TestAKillDropsItsCopies(t *testing.T) {
 		t.Fatalf("drops %v, want 4", *drops)
 	}
 }
+
+// A Lore piece that every player of the kill holds already stays off the corpse: none of them could
+// take it, and the body lay there with it (Live petition 7771). One of them without it, one on the
+// step, or a piece that is no Lore item, and it drops as ever.
+func TestALorePieceEveryoneHoldsStaysOffTheCorpse(t *testing.T) {
+	f := newQuestFixture(t)
+	purse := f.pattern("siloth coin purse", 1)
+	f.exec(`UPDATE itempattern SET lore = 1 WHERE patternid = ?`, purse)
+	drops := prefarmQuest(f, purse, 0, 0, 0, 0, 0, 0)
+	kill := func(what string, npc entity.EntityID, want int, players ...entity.KillPlayer) {
+		t.Helper()
+		*drops = nil
+		f.qe.killed(entity.KillCredit{NPCName: "Orc Pawn", NPCSpawn: npc, NPCID: npc, Died: time.Now(), Players: players})
+		if len(*drops) != want {
+			t.Fatalf("%s: drops %v, want %d", what, *drops, want)
+		}
+	}
+	me := entity.KillPlayer{Session: f.tw.s, ServerID: f.sid, Name: "Talker"}
+	kill("holding none", 870, 1, me)
+	f.own(purse, 1)
+	kill("holding one", 871, 0, me)
+
+	rec := &database.CharacterRecord{CharName: "Second", AccountID: 2}
+	if err := database.NewSQLiteCharacterStore(f.db).Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	s2 := f.tw.mgr.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 10), Port: 7010}, 10, 2, 3, 4, true)
+	p2 := &entity.Player{ServerID: 1010, Name: "Second", Level: 5, Class: 10, CharServerID: rec.ServerID}
+	f.tw.w.Players[p2.ServerID] = p2
+	s2.SetECSEntity(p2)
+	s2.SetCharacterInWorld(true)
+	s2.SetInventoryList(newInvList(nil))
+	second := entity.KillPlayer{Session: s2, ServerID: rec.ServerID, Name: "Second"}
+	kill("the other holds none", 872, 1, me, second)
+
+	f.exec(`UPDATE itempattern SET lore = 0 WHERE patternid = ?`, purse)
+	kill("no Lore item", 873, 1, me)
+}

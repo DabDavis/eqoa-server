@@ -64,7 +64,9 @@ import (
 // of the kill is on the step for keeps it as any loot does. A kill no player is credited with
 // drops nothing. With /prefarm off (prefarm.go: the group or raid leader's choice, else the
 // killer's) an item for no player of the kill on its step is not dropped at all (petition 2975,
-// the owner 2026-11-25); with a player of the kill on the step it drops as ever. The tracker (questprogress.go) shows the items held ahead of a later loot
+// the owner 2026-11-25); with a player of the kill on the step it drops as ever. Nor is one no
+// player of the kill could take: a Lore item each of them holds already (Live petition 7771: a
+// purse at two of three kills, destroyed each time to empty the next body). The tracker (questprogress.go) shows the items held ahead of a later loot
 // step of a quest under way; a kill of a later step's creature says that its item drops
 // (laterStepKillLocked).
 
@@ -218,6 +220,10 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 			log.Printf("Quests: %q kept %q off its corpse (%s; no player of the kill on the step; /prefarm off of character %d)", k.NPCName, d.pat.ItemName, d.why, q.prefarm.whose)
 			continue
 		}
+		if !d.onStep && allHoldLore(k, d.pat) {
+			log.Printf("Quests: %q kept %q off its corpse (%s; Lore, and every player of the kill holds one)", k.NPCName, d.pat.ItemName, d.why)
+			continue
+		}
 		for range max(1, questCopies[pid]) {
 			q.drop(k.NPCID, k.Died, rec, !d.onStep)
 		}
@@ -227,6 +233,21 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 		}
 		log.Printf("Quests: %q dropped %q on its corpse for whoever loots it (%s; %s)", k.NPCName, d.pat.ItemName, d.why, who)
 	}
+}
+
+// allHoldLore is whether an item is Lore and every player of a kill holds one already, worn, in the
+// pack or the bank (itemlist.go's loreHeld: the refusal at the corpse): no one the kill is credited
+// to could take it. A player whose pack is not read yet counts as holding none.
+func allHoldLore(k entity.KillCredit, pat *database.ItemPatternRecord) bool {
+	if pat.Lore == 0 || len(k.Players) == 0 {
+		return false
+	}
+	for _, kp := range k.Players {
+		if !sessionInvList(kp.Session).loreHeld(pat.PatternID) {
+			return false
+		}
+	}
+	return true
 }
 
 // aheadRefusalLocked is why a loot step's item does not drop ahead of its step for the player

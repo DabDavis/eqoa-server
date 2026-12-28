@@ -98,6 +98,15 @@ type KeptPlayer struct {
 	// Shouts (chathidden.go)
 	GuildChatHidden bool `json:"guild_chat_hidden,omitempty"`
 	ShoutsHidden    bool `json:"shouts_hidden,omitempty"`
+	// Listing: its group's listing in the group finder (groupfinder.go), nil none;
+	// who was asking to join asks again
+	Listing *GroupListing `json:"listing,omitempty"`
+	// Listed: when it was listed, Unix ms: the first listed fill first
+	Listed int64 `json:"listed,omitempty"`
+	// FinderJoined: when the group finder put it in its group, Unix ns, 0 it did not
+	FinderJoined int64 `json:"finder_joined,omitempty"`
+	// Looking: on the group finder's looking for group list (groupfinderlook.go)
+	Looking *FinderLook `json:"looking,omitempty"`
 	// Pet: its pet, summoned or charmed (keeppet.go), nil none
 	Pet *KeptPet `json:"pet,omitempty"`
 	// SidePet: the animal a stacking charm keeps beside it (stackcharm.go),
@@ -206,6 +215,17 @@ func (w *World) KeepPlayer(sess *session.Session, now time.Time) (KeptPlayer, bo
 	k.ProfanityOff, k.ProfanityMedium = p.ProfanityFilterOff, p.ProfanityFilterMedium
 	k.LFG, k.GroupChatHidden = p.LFG, p.GroupChatHidden
 	k.GuildChatHidden, k.ShoutsHidden = p.GuildChatHidden, p.ShoutsHidden
+	if !p.finderJoined.IsZero() {
+		k.FinderJoined = p.finderJoined.UnixNano()
+	}
+	if l := w.listings[p.ServerID]; l != nil {
+		listing := l.GroupListing
+		k.Listing, k.Listed = &listing, l.since.UnixMilli()
+	}
+	if l := w.looking[p.ServerID]; l != nil {
+		look := *l
+		k.Looking = &look
+	}
 	if !p.autoSince.IsZero() {
 		k.AutoGroup = p.autoSince.UnixMilli()
 	}
@@ -256,6 +276,18 @@ func (w *World) RestoreKeptPlayer(sess *session.Session, k KeptPlayer, now time.
 	p.ProfanityFilterOff, p.ProfanityFilterMedium = k.ProfanityOff, k.ProfanityMedium
 	p.LFG, p.GroupChatHidden = k.LFG, k.GroupChatHidden
 	p.GuildChatHidden, p.ShoutsHidden = k.GuildChatHidden, k.ShoutsHidden
+	if k.FinderJoined != 0 {
+		p.finderJoined = time.Unix(0, k.FinderJoined)
+	}
+	if k.Listing != nil {
+		w.listLocked(p, *k.Listing)
+		if k.Listed != 0 {
+			w.listings[p.ServerID].since = time.UnixMilli(k.Listed)
+		}
+	}
+	if k.Looking != nil {
+		w.lookLocked(p, *k.Looking)
+	}
 	if k.AutoGroup != 0 {
 		p.autoSince = time.UnixMilli(k.AutoGroup)
 	}

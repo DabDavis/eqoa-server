@@ -30,6 +30,10 @@ import (
 // both from the kill and the World, so it tells either rule. Considering a corpse (0x0010 on it) says so in one line
 // (corpseConLine).
 //
+// One the group finder put in the group (entity/groupfinder.go: auto join takes in whoever
+// fits, asking no one) is of the group for what died after it joined alone: what the group
+// killed before is not its, nor its merc's, to loot (killGroupHas). One invited is as ever.
+//
 // A Heroic Raid's corpse (KillCredit.Fought, entity/raidclose.go) is its fighters'
 // alone instead, in the killer's group or not, and never anyone's.
 //
@@ -102,7 +106,7 @@ func (h *NPCWindowHandler) mayLoot(player *entity.Player, id entity.EntityID, di
 	if !r.died.Equal(died) || player == nil || r.chars[player.CharServerID] || r.fought[player.CharServerID] {
 		return true
 	}
-	if r.group != 0 && h.groupIDOf != nil && h.groupIDOf(player) == r.group {
+	if h.killGroupHas(r, player) {
 		return true
 	}
 	if !r.openAt.IsZero() && !h.lootClock().Before(r.openAt) {
@@ -126,7 +130,16 @@ func (h *NPCWindowHandler) hardcoreMayLoot(player *entity.Player, v any, ok bool
 	if r.chars[player.CharServerID] {
 		return true
 	}
-	return r.hcEarned && r.group != 0 && h.groupIDOf != nil && h.groupIDOf(player) == r.group
+	return r.hcEarned && h.killGroupHas(r, player)
+}
+
+// killGroupHas reports the player in the killer's group now, and not put there by the group
+// finder since the death (the file's doc).
+func (h *NPCWindowHandler) killGroupHas(r lootRight, player *entity.Player) bool {
+	if r.group == 0 || h.groupIDOf == nil || h.groupIDOf(player) != r.group {
+		return false
+	}
+	return h.finderJoined == nil || !h.finderJoined(player).After(r.died)
 }
 
 // heldByOtherLocked reports whether another player's window holds the corpse
@@ -194,7 +207,7 @@ func (h *NPCWindowHandler) corpseConLine(sess *session.Session, npc *entity.NPC,
 				opener = h.playerOf(sess)
 			}
 			mine := opener != nil && (r.chars[opener.CharServerID] || r.fought[opener.CharServerID] ||
-				r.fought == nil && r.group != 0 && h.groupIDOf != nil && h.groupIDOf(opener) == r.group)
+				r.fought == nil && h.killGroupHas(r, opener))
 			switch {
 			case r.openAt.IsZero() && mine:
 				return "This corpse is yours alone."

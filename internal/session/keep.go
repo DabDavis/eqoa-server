@@ -143,6 +143,10 @@ type Kept struct {
 	LoreBooks bool `json:"lore_books,omitempty"`
 	// GuildWindow is its answer to the guild list's offer (handlers/guildfinder.go).
 	GuildWindow bool `json:"guild_window,omitempty"`
+	// GroupFinder is its answer to the group finder's offer, FinderOpen its window open
+	// (handlers/groupfinder.go).
+	GroupFinder bool `json:"group_finder,omitempty"`
+	FinderOpen  bool `json:"finder_open,omitempty"`
 
 	Clock *KeptClock `json:"clock,omitempty"`
 	Conn  KeptConn   `json:"conn"`
@@ -258,6 +262,8 @@ func (s *Session) Keep() Kept {
 		MemoryForm:         s.memoryForm,
 		LoreBooks:          s.loreBooks,
 		GuildWindow:        s.guildWindow,
+		GroupFinder:        s.groupFinder,
+		FinderOpen:         s.finderOpen,
 		LiveLook:           s.liveLook,
 		LiveLookOffered:    s.liveLookOffered,
 		ManyChars:          s.manyChars,
@@ -453,6 +459,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.memoryBoard, s.memoryForm = k.MemoryBoard, k.MemoryForm
 	s.loreBooks = k.LoreBooks
 	s.guildWindow = k.GuildWindow
+	s.groupFinder, s.finderOpen = k.GroupFinder, k.FinderOpen
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered
 	s.manyChars = k.ManyChars

@@ -381,6 +381,12 @@ func (w *World) GroupAccept(sess *session.Session, inviterID uint32) {
 			who = inviter.Name
 		}
 		log.Printf("Group: %s's yes to %#x (%s) not taken: invited %v, in group %d", p.Name, inviterID, who, asked, p.GroupID)
+		// put in another by the group finder as it said yes: its client is told that one's
+		// roster, not that it is out
+		if g := w.groups[p.GroupID]; g != nil && len(g.Members) > 1 {
+			w.sendRosterLocked(g, true)
+			return
+		}
 		w.sendGroupRemoved(p, 3)
 		return
 	}
@@ -413,10 +419,17 @@ func (w *World) GroupAccept(sess *session.Session, inviterID uint32) {
 	if !ask.autoUntil.IsZero() && w.autoYesRefusedLocked(p, g) { // autogroup.go
 		return
 	}
+	w.joinGroupLocked(sess, p, g, inviter.Name)
+}
+
+// joinGroupLocked puts p, in no group, into g, whose is who asked it, and the roster to
+// all: GroupAccept's end and the group finder's (groupfinder.go). Must be called with the
+// lock held.
+func (w *World) joinGroupLocked(sess *session.Session, p *Player, g *Group, whose string) {
 	g.Members = append(g.Members, p.ServerID)
-	p.GroupID = g.ID
+	p.GroupID, p.finderJoined = g.ID, time.Time{}
 	w.autoGroupedLocked(p)
-	log.Printf("Group: %s joined %s's group %d (%d members)", p.Name, inviter.Name, g.ID, len(g.Members))
+	log.Printf("Group: %s joined %s's group %d (%d members)", p.Name, whose, g.ID, len(g.Members))
 	w.mercsMakeRoomLocked(g, p, time.Now()) // the merc that joined last on standby (mercbench.go)
 	w.mercFollowIntoLocked(p)               // its mercs with it, to places still free (mercgroup.go)
 	w.sendRosterLocked(g, true)
@@ -457,6 +470,9 @@ func (w *World) GroupDecline(sess *session.Session, inviterID uint32, why byte) 
 		sub = 2
 	}
 	w.sendGroupNotice(w.sessionOfLocked(inviter), sub, p.Name)
+	if why == 1 {
+		w.finderRefusedLocked(inviter, p) // groupfinderlook.go
+	}
 	if !ask.autoUntil.IsZero() {
 		w.autoDeclinedLocked(p, why) // autogroup.go
 	}
@@ -468,6 +484,7 @@ func (w *World) GroupLeave(sess *session.Session) {
 	defer w.mu.Unlock()
 	if p := w.sessionPlayerLocked(sess); p != nil {
 		if p.GroupID != 0 {
+			w.unlistLocked(p, finderLeftLine)
 			w.autoLeaveLocked(p, autoLeftLine) // one who leaves is not put in another at once
 		}
 		w.leaveGroupLocked(p)
@@ -509,6 +526,8 @@ func (w *World) leaveGroupLocked(p *Player) {
 	if g == nil {
 		return
 	}
+	w.finderPartedLocked(p, g)        // groupfinderlook.go
+	w.unlistLocked(p, finderLeftLine) // by whatever way it leaves
 	led := len(g.Members) > 0 && g.Members[0] == p.ServerID
 	for i, id := range g.Members {
 		if id == p.ServerID {
@@ -579,6 +598,7 @@ func (w *World) GroupBoot(sess *session.Session, memberID uint32) {
 // its claims (raidrules.go). Must be called with the lock held.
 func (w *World) bootLocked(g *Group, m *Player) {
 	w.raidKickedLocked(g, m)
+	w.finderKickedLocked(g, m) // groupfinderlook.go
 	for i, id := range g.Members {
 		if id == m.ServerID {
 			g.Members = append(g.Members[:i], g.Members[i+1:]...)
@@ -607,6 +627,8 @@ func (w *World) GroupDisband(sess *session.Session) {
 	if g == nil {
 		return
 	}
+	w.finderPartedLocked(p, g) // groupfinderlook.go
+	w.unlistLocked(p, finderLeftLine)
 	w.autoLeaveLocked(p, autoLeftLine) // autogroup.go
 	// CLIENT's DisbandGroup lets its own group go before it sends: one that no longer
 	// leads (a lead handed on, /raidleader) and a raid's leader in a fight leave

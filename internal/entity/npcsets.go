@@ -106,6 +106,9 @@ func (s *npcSet) tidy() {
 func (w *World) wakeNPCLocked(npc *NPC) {
 	w.sets.ai.add(npc)
 	w.sets.regen.add(npc)
+	if w.petFoes.on {
+		w.petFoes.add(npc) // drawn in while the pets' turn runs (petfoes.go)
+	}
 	w.sets.hate.add(npc)
 	if npc.Dead {
 		w.sets.corpse.add(npc)

@@ -390,8 +390,13 @@ func (ps *petState) petSharePickLocked(f *templateFight, now time.Time) int {
 	pet := ps.npc
 	missing := pet.MaxHP - pet.HP
 	best, most := -1, 0
-	for i, a := range ps.petAbilities() {
-		if !petShareHeal(&a) || a.Chain || now.Before(f.next[i]) || pet.Level < a.From {
+	if missing < 1 {
+		return best // whole: the least share is a hit point too many
+	}
+	abilities := ps.petAbilities()
+	for i := range abilities {
+		a := &abilities[i]
+		if !petShareHeal(a) || a.Chain || now.Before(f.next[i]) || pet.Level < a.From {
 			continue
 		}
 		if n := petShareAmount(pet.MaxHP, a.HealPct); n <= missing && n > most {

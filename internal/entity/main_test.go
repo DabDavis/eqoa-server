@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	// every NPC filed by name and spawn is checked against the map at each
 	// question put to the filing (npcfind.go)
 	npcFindCheck = true
+	// every pet's choice of a fight is checked against a look round every
+	// creature near its owner (petfoes.go)
+	petChoiceSeen = checkPetChoice
 	// every channel's kept compare with its base is checked against a fresh
 	// one (session.StateUpdateData.GenerateXORDelta)
 	session.SetBaseCheck(true)

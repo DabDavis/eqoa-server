@@ -282,6 +282,8 @@ type World struct {
 	pets map[EntityID]*petState
 	// Recent exchanges of damage between a player and a mob, for Aggressive pets.
 	petDamage map[petDamagePair]uint64
+	// petFoes are the creatures a pet can be called to, listed for the pets' turn (petfoes.go)
+	petFoes petFoes
 	// sidePets are the animals a stacking charm (Cat Magnetism) keeps beside
 	// those pets, by their owners' ids (stackcharm.go)
 	sidePets map[EntityID]*petState

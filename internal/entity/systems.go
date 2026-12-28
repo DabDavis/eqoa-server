@@ -64,8 +64,13 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	t.mark(tsHome)
 	w.attackSystem(now)
 	t.mark(tsAttack)
+	if len(w.pets) > 0 || len(w.sidePets) > 0 {
+		w.listPetFoesLocked() // whom a pet can be called to, once for both turns (petfoes.go)
+		w.petFoes.on = true
+	}
 	w.petSystem(now)
-	w.sidePetSystem(now)      // the animals beside the pets (stackcharm.go)
+	w.sidePetSystem(now) // the animals beside the pets (stackcharm.go)
+	w.petFoes.on = false
 	w.mercSystem(now)         // the mercenaries (merc.go)
 	w.familiarSystem(now)     // the familiars (familiar.go)
 	w.totemSystem(now)        // the totems (totem.go)

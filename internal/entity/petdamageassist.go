@@ -15,6 +15,9 @@ func (w *World) notePetDamageLocked(player *Player, mob *NPC, damage int) {
 		w.petDamage = make(map[petDamagePair]uint64)
 	}
 	w.petDamage[petDamagePair{player, mob}] = w.TickCount
+	if w.petFoes.on {
+		w.petFoes.add(mob) // petfoes.go
+	}
 }
 
 // The ordinary target picker checks the pet's stance, existing fight, range,

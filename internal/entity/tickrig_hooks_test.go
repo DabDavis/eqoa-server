@@ -11,10 +11,13 @@ import (
 // end of the test.
 func rigChecksOff(tb testing.TB) {
 	sets, keys, view, world, find, kind := npcSetsCheck, npcKeyCheck, chanViewCheck, npcWorldCheck, npcFindCheck, moveKindCheck
+	pets := petChoiceSeen
 	npcSetsCheck, npcKeyCheck, chanViewCheck, npcWorldCheck, npcFindCheck, moveKindCheck = false, false, false, false, false, false
+	petChoiceSeen = nil
 	session.SetBaseCheck(false)
 	tb.Cleanup(func() {
 		npcSetsCheck, npcKeyCheck, chanViewCheck, npcWorldCheck, npcFindCheck, moveKindCheck = sets, keys, view, world, find, kind
+		petChoiceSeen = pets
 		session.SetBaseCheck(true)
 	})
 }

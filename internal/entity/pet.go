@@ -1217,28 +1217,18 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 			return
 		}
 	}
-	var best *NPC
-	var bestD float32
-	for _, id := range w.SpatialIndex.QueryRadius(owner.X, owner.Z, petAssist) {
-		npc := w.NPCs[id]
-		if !petMayFight(pet, npc) || w.walledOffLocked(owner, pet, npc) {
-			continue
+	// whom it is called to, of the creatures in a fight round its owner (petfoes.go)
+	best := w.petNearestFoeLocked(ps, func(npc *NPC) bool {
+		if npc.CurrentEnemy == pet.ServerID {
+			return true
 		}
-		mine := npc.CurrentEnemy == pet.ServerID
-		if ps.stance != petNeutral { // defensive or aggressive: the group's fights
-			mine = mine || npc.CurrentEnemy == owner.ServerID || fightsGroupMate(w, owner, npc) ||
-				w.petAssistsGroupMateLocked(ps, npc) || groupPetsFight(w, ps, npc)
+		if ps.stance != petNeutral && // defensive or aggressive: the group's fights
+			(npc.CurrentEnemy == owner.ServerID || fightsGroupMate(w, owner, npc) ||
+				w.petAssistsGroupMateLocked(ps, npc) || groupPetsFight(w, ps, npc)) {
+			return true
 		}
-		if ps.stance == petAggressive {
-			mine = mine || npc.struckBy(owner.ServerID) || w.petAssistsDamageLocked(ps, owner, npc)
-		}
-		if !mine {
-			continue
-		}
-		if d := distXZ(pet.X, pet.Z, npc.X, npc.Z); best == nil || d < bestD {
-			best, bestD = npc, d
-		}
-	}
+		return ps.stance == petAggressive && (npc.struckBy(owner.ServerID) || w.petAssistsDamageLocked(ps, owner, npc))
+	})
 	if best != nil {
 		ps.target = best.ServerID
 	}
@@ -1250,17 +1240,9 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 // fight of its master's own choosing). Must be called with the lock held.
 func (w *World) guardianChooseLocked(ps *petState) {
 	owner, pet := ps.owner, ps.npc
-	var best *NPC
-	var bestD float32
-	for _, id := range w.SpatialIndex.QueryRadius(owner.X, owner.Z, petAssist) {
-		npc := w.NPCs[id]
-		if !petMayFight(pet, npc) || npc.CurrentEnemy != pet.ServerID && npc.CurrentEnemy != owner.ServerID || w.walledOffLocked(owner, pet, npc) {
-			continue
-		}
-		if d := distXZ(pet.X, pet.Z, npc.X, npc.Z); best == nil || d < bestD {
-			best, bestD = npc, d
-		}
-	}
+	best := w.petNearestFoeLocked(ps, func(npc *NPC) bool {
+		return npc.CurrentEnemy == pet.ServerID || npc.CurrentEnemy == owner.ServerID
+	})
 	if best != nil {
 		ps.target = best.ServerID
 	}

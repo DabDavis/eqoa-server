@@ -2325,6 +2325,10 @@ func (op GameOpcode) String() string {
 		return "NPCTintsAnswer"
 	case OpcodeNPCTints:
 		return "NPCTints"
+	case OpcodeParty:
+		return "Party"
+	case OpcodePartyData:
+		return "PartyData"
 	case OpcodeDecorLightsOffer:
 		return "DecorLightsOffer"
 	case OpcodeDecorLightsAnswer:

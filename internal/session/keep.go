@@ -100,9 +100,11 @@ type Kept struct {
 	NPCTintsLayout uint8 `json:"npc_tints_layout,omitempty"`
 	// DecorLights is the decoration lights' layout the client answered
 	DecorLights uint8 `json:"decor_lights,omitempty"`
-	MobInfo     bool  `json:"mob_info,omitempty"`
-	MobInfoLay  uint8 `json:"mob_info_layout,omitempty"` // 0 from an older binary: layout 1
-	MercsTold   bool  `json:"mercs_told,omitempty"`
+	// Party is the New Year's show's layout the client answered
+	Party      uint8 `json:"party,omitempty"`
+	MobInfo    bool  `json:"mob_info,omitempty"`
+	MobInfoLay uint8 `json:"mob_info_layout,omitempty"` // 0 from an older binary: layout 1
+	MercsTold  bool  `json:"mercs_told,omitempty"`
 	// MercsLayout is the layout of OpcodeMercsData the client asked for (2
 	// names each merc's hirer, the client's "<X's Mercenary>" tag): without
 	// it a kept session fell back to 1 and every tag went (2026-11-11).
@@ -305,6 +307,7 @@ func (s *Session) Keep() Kept {
 		NPCTints:           s.npcTints,
 		NPCTintsLayout:     s.npcTintsLayout,
 		DecorLights:        s.decorLights,
+		Party:              s.party,
 		MobInfo:            s.mobInfo,
 		MobInfoLay:         s.mobInfoLayout,
 		MercsTold:          s.mercsTold,
@@ -517,6 +520,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	}
 	// the lights as the tints: sent again at the next refresh
 	s.decorLights, s.decorLightsSent = k.DecorLights, ""
+	s.party = k.Party
 	if k.DecorLights != 0 {
 		s.decorLightsSent = npcTintsUnknown
 	}

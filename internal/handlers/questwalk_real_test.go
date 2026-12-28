@@ -46,6 +46,10 @@ func TestRealQuestChainsWalk(t *testing.T) {
 	}
 	w := newQuestWalker(t, src)
 	defer w.db.Close()
+	// the New Year's quests are walked with their party on (partypopper.go)
+	ny := NewNewYear(w.db, w.gw, w.mgr)
+	ny.open = true
+	defer newYear.Store(newYear.Swap(ny))
 	var ids []int
 	if v := os.Getenv("EQOA_WALK_QUESTS"); v != "" {
 		ids = database.ParseIntList(v)
@@ -507,6 +511,16 @@ func (w *questWalker) doStep(qu *database.Quest, st *database.QuestStep) string 
 		w.gw.UpdatePosition(w.p.ServerID, float32(st.X), float32(st.Y), float32(st.Z), 0)
 		w.p.World = uint8(st.World)
 		w.qe.checkReach()
+		w.settle()
+	case database.StepCheer, database.StepWish:
+		// each popped by an account more (partypopper.go)
+		n := newYear.Load()
+		for i := range st.Count {
+			if _, err := n.pops.pop(uint32(800000+i), 800000+i, w.p.CharServerID, 1); err != nil {
+				return err.Error()
+			}
+		}
+		w.qe.checkParty()
 		w.settle()
 	default:
 		return "a kind the walk does not know"

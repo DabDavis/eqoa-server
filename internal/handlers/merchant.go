@@ -397,7 +397,7 @@ func sellPrice(value, cur, max int) int {
 // buying one back after a Destroy (buyback.go): sellPrice, and nothing for what
 // merchants do not buy.
 func merchantWouldPay(row *database.CharInventoryEntry) int {
-	if row.Pattern.PatternID == database.RoseOfRehabilitation {
+	if row.Pattern.PatternID == database.RoseOfRehabilitation || isPartyGood(&row.Pattern) {
 		return 0
 	}
 	return sellPrice(row.Pattern.ItemCost, row.RemainHP, row.Pattern.MaxHP)
@@ -688,6 +688,11 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 		// ten million tunar
 		SendColoredChat(sess, roseNotSold, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 		log.Printf("MerchantSell: %s offered %q to %q, which merchants do not buy", player.Name, row.Pattern.ItemName, npc.Name)
+		return false
+	}
+	if isPartyGood(&row.Pattern) {
+		// given away at the New Year's party: tunar for it would be tunar for nothing (partypopper.go)
+		SendColoredChat(sess, partyNotSold, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 		return false
 	}
 	if h.questNeeds != nil {

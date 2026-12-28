@@ -636,6 +636,16 @@ func (h *EquipHandler) HandleInteractItem(sess *session.Session, msg *protocol.M
 			h.useMonkeyBarrel(sess, player, &row.Pattern)
 			return nil
 		}
+		// a New Year's firework or a glass of champagne, one spent (partyitems.go)
+		if k := partyItemOf(&row.Pattern); row.EquipLoc < 0 && k != partyNone {
+			h.usePartyItem(sess, player, idx, row, k)
+			return nil
+		}
+		// a Party Popper, over the player targeted (partypopper.go)
+		if is, kept := popperOf(&row.Pattern); row.EquipLoc < 0 && is {
+			h.usePopper(sess, player, idx, row, target, kept)
+			return nil
+		}
 		// the Pegasus Plushie, never spent: its winged horse out or home (plushie.go)
 		if row.EquipLoc < 0 && IsPegasusPlushie(&row.Pattern) {
 			h.usePegasusPlushie(sess, player)

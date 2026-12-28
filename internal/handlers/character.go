@@ -1089,6 +1089,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and the decoration lights (decorlights.go): a client that draws them
 	// asks, a PS2 ignores it
 	SendDecorLightsOffer(sess)
+	// and the New Year's show (newyear.go): a client that draws it asks, a PS2
+	// ignores it
+	SendPartyOffer(sess)
 	// and the pets' dyes (petgroomer.go): a client that draws them asks, a
 	// PS2 ignores it
 	SendPetDyesOffer(sess)

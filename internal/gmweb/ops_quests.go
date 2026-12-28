@@ -90,7 +90,7 @@ func (s *Server) registerQuestOps() {
 		"target raven, also [\"magpie\"]): a kill of any counts, the item drops off any; left as they are when not given, " +
 		"an empty list: none"
 	stepSchema := obj(map[string]any{
-		"kind":        strEnum("talk: talk to target; show: talk to target holding items (kept); give: hand target items and tunar (taken); kill: kill count of target (or of also's); loot: kill target (or also's) until count of the item in items have been taken off their corpses during the step, each kill dropping one on the corpse with chance; reach: come within radius of x, z in world", database.StepKinds...),
+		"kind":        strEnum("talk: talk to target; show: talk to target holding items (kept); give: hand target items and tunar (taken); kill: kill count of target (or of also's); loot: kill target (or also's) until count of the item in items have been taken off their corpses during the step, each kill dropping one on the corpse with chance; reach: come within radius of x, z in world; survive: count seconds pass; cheer: count different people shared a Party Popper with; wish: count New Year's Wishes held", database.StepKinds...),
 		"target":      str("talk/give: the NPC's name; kill/loot: the creature's name (its others in also)"),
 		"also":        arr(str("a creature's name as the game shows it"), alsoHelp),
 		"npcid":       integer("only that spawn (npcs.id) of target; 0: any of the name (also's creatures count at any spawn)"),
@@ -780,6 +780,10 @@ func (s *Server) questProblems(q map[string]any, steps []map[string]any, unlocks
 		case database.StepReach:
 			if num(st, "x") == 0 && num(st, "z") == 0 {
 				add("%s's place is 0, 0", where)
+			}
+		case database.StepSurvive, database.StepCheer, database.StepWish:
+			if num(st, "count") < 1 {
+				add("%s counts fewer than one", where)
 			}
 		default:
 			add("%s: no kind %q (talk, show, give, kill, loot or reach)", where, kind)

@@ -406,7 +406,7 @@ func (s *Server) loadQuestIndex() (*questIndex, error) {
 					r.lack("creature", c, "every %q carries the NPC bit, so none can be attacked (step %d)", c, n)
 				}
 			}
-		case database.StepReach:
+		case database.StepReach, database.StepSurvive, database.StepCheer, database.StepWish:
 		default:
 			r.why("step %d is of no kind the engine has (%q)", n, kind)
 		}

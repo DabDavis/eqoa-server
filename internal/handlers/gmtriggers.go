@@ -2615,6 +2615,18 @@ func (e *TriggerEngine) seasonOff(season, by string) {
 	e.seasonLocked(&triggerRun{by: by}, database.TriggerStep{Do: database.TriggerSeason, Season: season, Turn: database.SeasonOff})
 }
 
+// TurnSeason turns a season on or off by a GM's own command, as a season step
+// does, and says what it did (#newyear on and off: newyear.go).
+func (e *TriggerEngine) TurnSeason(season string, on bool, by string) string {
+	turn := database.SeasonOff
+	if on {
+		turn = database.SeasonOn
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.seasonLocked(&triggerRun{by: by}, database.TriggerStep{Do: database.TriggerSeason, Season: season, Turn: turn})
+}
+
 // seasonLocked turns a season (a season step: on, off, or over), keeps it in
 // gmseasons, and makes the world hold it: its NPCs (npcseason) into every view
 // or out of them, its decoration lights lit or put out for every client that

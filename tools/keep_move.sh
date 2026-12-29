@@ -68,6 +68,11 @@ prepare() {
 	running_far && fail "$NEW_DIR there has keep.link or an open database: a server has run on it"
 	# the server writes and reads times of day by the machine's zone
 	[ "$(date +%z)" = "$(far 'date +%z')" ] || fail "the clocks' zones differ: $(date +%Z) here, $(far 'date +%Z') there (timedatectl set-timezone)"
+	# the web relay here goes on with the pages open at the move: the server there must know this address for a
+	# relay's (auth.relay_addrs), or everyone behind it counts as one player to its rules
+	here=$(sed -nE 's/^ *server_ip: *"?([0-9.]+).*/\1/p' "$DIR/config.yaml" | head -1)
+	[ -z "$here" ] || far "grep -E '^ *(server_ip|relay_addrs):' $NEW_DIR/config.yaml" | grep -F "\"$here\"" >/dev/null ||
+		fail "auth.relay_addrs in $NEW_DIR/config.yaml there lacks this machine's address: \"$here\""
 	rm -f "$BASE" "$BASE"-* "$SUMS"
 	# one step, one read of the database as it stood: the shell's .backup steps through it and starts over at a
 	# write by the game, for good on a busy server (2026-12-21)

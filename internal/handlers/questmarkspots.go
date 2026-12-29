@@ -374,8 +374,13 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 		for _, c := range standingCamps(near, q.spotsAt) {
 			out = append(out, c.at)
 		}
-	case st.Kind == database.StepReach && (st.X != 0 || st.Z != 0) && st.World >= 0 && st.World < 256:
-		return markStep, []entity.NPCSpot{{World: uint8(st.World), X: st.X, Z: st.Z, Name: st.Journal}}
+	case st.Kind == database.StepReach:
+		// its place, and its others (QuestStep.Places): the nearest of them
+		for _, pl := range st.ReachPlaces() {
+			if pl.World >= 0 && pl.World < 256 {
+				out = append(out, entity.NPCSpot{World: uint8(pl.World), X: pl.X, Z: pl.Z, Name: st.Journal})
+			}
+		}
 	default:
 		return markStep, nil
 	}

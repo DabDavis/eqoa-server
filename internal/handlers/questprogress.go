@@ -187,12 +187,18 @@ func (q *QuestEngine) progressLocked(l *invList, p *entity.Player, c *questChar)
 		// a group done in any order: a goal each of those left (questanyorder.go)
 		if g, _ := anyOrderState(qu, cq); g != nil {
 			for _, s := range openSteps(qu, cq) {
+				if s.Kind == database.StepReach && strings.TrimSpace(s.Target) == "" {
+					qp.goals = append(qp.goals, progressGoal{text: strings.TrimSpace(c.say(s.Journal))})
+					continue
+				}
 				verb := "Speak with "
 				switch s.Kind {
 				case database.StepGive:
 					verb = "Give to "
 				case database.StepShow:
 					verb = "Show to "
+				case database.StepReach:
+					verb = "Find "
 				}
 				qp.goals = append(qp.goals, progressGoal{text: verb + strings.TrimSpace(c.say(s.Target))})
 			}

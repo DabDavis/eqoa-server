@@ -169,6 +169,8 @@ func (db *SQLiteDB) initQuests() error {
 		{"quests", "offerradius", `REAL NOT NULL DEFAULT 0`}, {"quests", "offerheight", `REAL NOT NULL DEFAULT 0`},
 		{"queststeps", "anyorder", `INTEGER NOT NULL DEFAULT 0`},
 		{"queststeps", "exactbase", `INTEGER NOT NULL DEFAULT 0`},
+		// a reach step's other places (QuestStep.Places)
+		{"queststeps", "places", `TEXT NOT NULL DEFAULT ''`},
 		// a held reward swapped even when not Lore (Quest.SwapHeld; handlers/lorereward.go)
 		{"quests", "swapheld", `INTEGER NOT NULL DEFAULT 0`},
 	} {
@@ -1101,6 +1103,10 @@ type QuestStep struct {
 	// kappa fortress's top rooms: the FAQ's popup "as you approach the room
 	// with the wooden spiral ramp"); 0 any height, as before the column
 	Height float32
+	// Places is the other places a reach step is done at (the places column):
+	// any of them as well as its own X, Z. Each of Magus Niska's four books lay
+	// in the bookcases of several towns (Live petition 7983).
+	Places []QuestPlace
 	// Journal is the journal's line while this is the step to do.
 	Journal string
 	// Answer is the player's answer that does a talk or give step; "" does
@@ -1130,8 +1136,8 @@ type QuestStep struct {
 	// Choices is the pick a talk, show or give step asks for when it is done
 	// (the choices column; a guide's "choose your epic weapon").
 	Choices StepChoices
-	// AnyOrder (the anyorder column) puts a step at an NPC in a group with the
-	// steps next to it that have it too: the group's steps are done in any
+	// AnyOrder (the anyorder column) puts a step at an NPC or a reach step in a
+	// group with the steps next to it that have it too: the group's steps are done in any
 	// order, the quest going on past the group once all are (the owner,
 	// 2026-11-17: "players can speak with bowyer koll or tailor bariston in
 	// any order"; AnyOrderGroup)
@@ -1143,10 +1149,10 @@ type QuestStep struct {
 }
 
 // AnyOrderGroup is the steps done in any order that step n is one of, in
-// step order: the run of steps at an NPC, each AnyOrder, next to one another
-// (by Next) that holds n; nil when n is not such a step or stands alone.
+// step order: the run of steps at an NPC or a place, each AnyOrder, next to one
+// another (by Next) that holds n; nil when n is not such a step or stands alone.
 func (q *Quest) AnyOrderGroup(n int) []*QuestStep {
-	in := func(s *QuestStep) bool { return s != nil && s.AnyOrder && AtNPC(s.Kind) }
+	in := func(s *QuestStep) bool { return s != nil && s.AnyOrder && (AtNPC(s.Kind) || s.Kind == StepReach) }
 	st := q.Step(n)
 	if !in(st) {
 		return nil
@@ -1801,17 +1807,17 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 	}
 	srs, err := s.db.Query(`SELECT questid, step, kind, target, npcid, items, tunar, count, world, x, y, z, radius,
 		journal, answer, says, waiting, notyet, reminder, xp, rewardtunar, rewarditems, factions, spells, chance, events, byclass,
-		choices, height, anyorder, exactbase FROM queststeps ORDER BY questid, step`)
+		choices, height, anyorder, exactbase, places FROM queststeps ORDER BY questid, step`)
 	if err != nil {
 		return nil, err
 	}
 	for srs.Next() {
 		var st QuestStep
-		var items, rewardItems, factions, spells, events, byClass, choices string
+		var items, rewardItems, factions, spells, events, byClass, choices, places string
 		if err := srs.Scan(&st.Quest, &st.Step, &st.Kind, &st.Target, &st.NPCID, &items, &st.Tunar, &st.Count, &st.World,
 			&st.X, &st.Y, &st.Z, &st.Radius, &st.Journal, &st.Answer, &st.Says, &st.Waiting, &st.NotYet, &st.Reminder,
 			&st.XP, &st.RewardTunar,
-			&rewardItems, &factions, &spells, &st.Chance, &events, &byClass, &choices, &st.Height, &st.AnyOrder, &st.ExactBase); err != nil {
+			&rewardItems, &factions, &spells, &st.Chance, &events, &byClass, &choices, &st.Height, &st.AnyOrder, &st.ExactBase, &places); err != nil {
 			srs.Close()
 			return nil, err
 		}
@@ -1820,6 +1826,9 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 		st.Factions, st.Spells = ParseFactionDeltas(factions), ParseIntList(spells)
 		if st.Events, err = ParseQuestEvents(events); err != nil {
 			log.Printf("Quests: quest %d step %d's events are not read: %v", st.Quest, st.Step, err)
+		}
+		if st.Places, err = ParseStepPlaces(places); err != nil {
+			log.Printf("Quests: quest %d step %d's other places are not read: %v", st.Quest, st.Step, err)
 		}
 		if st.ByClass, err = ParseClassRewards(byClass); err != nil {
 			log.Printf("Quests: quest %d step %d's rewards by class are not read: %v", st.Quest, st.Step, err)

@@ -31,6 +31,10 @@ import (
 // (a player with its mercs, or one alone in reach) is free for all: no one to roll against.
 // A group's corpse that a won roll leaves empty goes at once, so its creature's respawn time
 // runs from then (handlers/raidloot.go's wonEmptyLocked).
+//
+// One who joins a group or a raid is told its loot rule (the owner, 2026-12-28: "Add a line
+// when you join group that says what loot mode is on"), and so is the player a first join
+// makes a group with: its own box said nothing.
 
 // groupRuleFlag is OpcodeRaidState's flag bit for a plain group's own rule.
 const groupRuleFlag = 8
@@ -66,6 +70,31 @@ func (w *World) groupLootStateLocked(p *Player, b []byte) []byte {
 		flags |= 2
 	}
 	return append(b, byte(g.rules.loot), flags)
+}
+
+// lootRuleOnJoinLocked tells p, just put in g, g's loot rule, and the other player too when
+// p's joining made g a group of two players (mercs aside). Must be called with the lock held.
+func (w *World) lootRuleOnJoinLocked(g *Group, p *Player) {
+	line := fmt.Sprintf("Your group's loot rule is %s.", g.rules.loot)
+	if raidingLocked(g) {
+		line = fmt.Sprintf("Your raid's loot rule is %s.", g.rules.loot)
+		if leader := w.leaderOfLocked(g); leader != nil && g.rules.loot == LootMaster {
+			line = fmt.Sprintf("Your raid's loot rule is %s (%s).", g.rules.loot, leader.Name)
+		}
+	}
+	var players []*Player
+	for _, id := range g.Members {
+		if m := w.Players[id]; m != nil {
+			players = append(players, m)
+		}
+	}
+	for _, m := range players {
+		if m == p || len(players) == 2 {
+			if s := w.sessionOfLocked(m); s != nil {
+				w.raidLineLocked(s, line)
+			}
+		}
+	}
 }
 
 // GroupLootRule is /grouploot (and /groupnbg): the word a rule (ParseLootRule's, or on

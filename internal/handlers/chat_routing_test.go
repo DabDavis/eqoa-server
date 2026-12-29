@@ -106,6 +106,9 @@ func heard(t *testing.T, s *session.Session) []line {
 			if len(rest) >= 3 {
 				copy(l.rgb[:], rest)
 			}
+			if l.text == "Your group's loot rule is need before greed." {
+				continue // told each on joining a group (entity/grouploot.go)
+			}
 		case protocol.OpcodeGroupChat:
 			l.text, _ = readWideLine(d[6:])
 		case protocol.OpcodeGuildInfo:
@@ -122,7 +125,7 @@ func heard(t *testing.T, s *session.Session) []line {
 
 // group makes a and b a group the way clients do: a invites b, b accepts,
 // each naming the other by the id its own session knows it by (heard skips
-// the invitation and the roster this sends).
+// the invitation, the roster and the loot rule's line this sends).
 func (c *chatWorld) group(t *testing.T, sa *session.Session, pa *entity.Player, sb *session.Session, pb *entity.Player) {
 	t.Helper()
 	c.gw.GroupInvite(sa, c.gw.IDSeenBy(sa, pb))

@@ -297,7 +297,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 		} else if len(rolls) > 0 {
 			for i := range rolls {
 				var n int
-				rolls[i].Choices, n = fitChoices(openChoices(rolls[i].Choices), level)
+				rolls[i].Choices, n = fitTable(rolls[i], openChoices(rolls[i].Choices), level)
 				cut += n
 			}
 			got := rollLoot(rolls, intn)
@@ -457,6 +457,23 @@ func fitChoices(cs []database.LootChoice, level int) ([]database.LootChoice, int
 	out := make([]database.LootChoice, 0, len(cs))
 	for _, c := range cs {
 		if lootFits(&c.Item.Pattern, level) {
+			out = append(out, c)
+		}
+	}
+	return out, len(cs) - len(out)
+}
+
+// fitTable is fitChoices for a creature's loot table: one bound with
+// npcloot.anylevel 1 keeps its equipment however far above the level (a level 28
+// spectre's level 39 robe; jibrish, 2026-12-29). Its spell scrolls are judged as
+// any table's.
+func fitTable(r database.LootRoll, cs []database.LootChoice, level int) ([]database.LootChoice, int) {
+	if !r.AnyLevel {
+		return fitChoices(cs, level)
+	}
+	out := make([]database.LootChoice, 0, len(cs))
+	for _, c := range cs {
+		if !classSpellScroll(&c.Item.Pattern) || lootFits(&c.Item.Pattern, level) {
 			out = append(out, c)
 		}
 	}

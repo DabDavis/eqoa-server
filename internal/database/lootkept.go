@@ -232,7 +232,7 @@ func (s *InventoryStore) JunkLoot(patternID int) (bool, error) {
 // with no items.
 func (s *InventoryStore) lootBound() (map[string][]LootRoll, error) {
 	return s.db.loot.bound.get(s.db, npcLootTables, struct{}{}, func() (map[string][]LootRoll, error) {
-		rows, err := s.db.Query(`SELECT npc_name, tablename, chance, rolls, chances FROM npcloot ORDER BY tablename`)
+		rows, err := s.db.Query(`SELECT npc_name, tablename, chance, rolls, chances, anylevel != 0 FROM npcloot ORDER BY tablename`)
 		if err != nil {
 			return nil, err
 		}
@@ -241,7 +241,7 @@ func (s *InventoryStore) lootBound() (map[string][]LootRoll, error) {
 		for rows.Next() {
 			var r LootRoll
 			var name, chances string
-			if err := rows.Scan(&name, &r.Table, &r.Chance, &r.Rolls, &chances); err != nil {
+			if err := rows.Scan(&name, &r.Table, &r.Chance, &r.Rolls, &chances, &r.AnyLevel); err != nil {
 				return nil, err
 			}
 			if r.Chances, err = ParseLootChances(chances); err != nil {

@@ -359,7 +359,7 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 				src = lootFromEvery
 			}
 			for i := range rolls {
-				rolls[i].Choices, _ = fitChoices(rolls[i].Choices, level)
+				rolls[i].Choices, _ = fitTable(rolls[i], rolls[i].Choices, level)
 			}
 			rows = append(rows, tableChart(rolls, src)...)
 		}

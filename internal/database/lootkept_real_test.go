@@ -242,7 +242,7 @@ func queriedCategoryRolls(s *InventoryStore, row, name string, level int) ([]Cat
 
 // queriedLootRolls is NPCLootRolls as it asked the database.
 func queriedLootRolls(s *InventoryStore, name string, level int) ([]LootRoll, error) {
-	rows, err := s.db.Query(`SELECT tablename, chance, rolls, chances FROM npcloot WHERE npc_name = ? ORDER BY tablename`, NPCClassKey(name))
+	rows, err := s.db.Query(`SELECT tablename, chance, rolls, chances, anylevel != 0 FROM npcloot WHERE npc_name = ? ORDER BY tablename`, NPCClassKey(name))
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func queriedLootRolls(s *InventoryStore, name string, level int) ([]LootRoll, er
 	for rows.Next() {
 		var r LootRoll
 		var chances string
-		if err := rows.Scan(&r.Table, &r.Chance, &r.Rolls, &chances); err != nil {
+		if err := rows.Scan(&r.Table, &r.Chance, &r.Rolls, &chances, &r.AnyLevel); err != nil {
 			return nil, err
 		}
 		if r.Chances, err = ParseLootChances(chances); err != nil {

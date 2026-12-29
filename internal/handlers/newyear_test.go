@@ -15,10 +15,8 @@ import (
 // Every place's midnight is its own on its own clock, read off the time zone
 // database, east to west with none out of turn.
 func TestTheDropsAreEachPlacesMidnight(t *testing.T) {
-	where := map[string]string{"Auckland": "Pacific/Auckland", "Sydney": "Australia/Sydney", "Tokyo": "Asia/Tokyo", "Hong Kong": "Asia/Hong_Kong",
-		"Bangkok": "Asia/Bangkok", "New Delhi": "Asia/Kolkata", "Dubai": "Asia/Dubai", "Moscow": "Europe/Moscow", "Athens": "Europe/Athens",
-		"Paris": "Europe/Paris", "London": "Europe/London", "Rio de Janeiro": "America/Sao_Paulo", "St. John's": "America/St_Johns", "Halifax": "America/Halifax", "New York": "America/New_York",
-		"Chicago": "America/Chicago", "Denver": "America/Denver", "Los Angeles": "America/Los_Angeles", "Anchorage": "America/Anchorage", "Honolulu": "Pacific/Honolulu"}
+	where := map[string]string{"New York": "America/New_York", "Chicago": "America/Chicago", "Denver": "America/Denver",
+		"Los Angeles": "America/Los_Angeles", "Anchorage": "America/Anchorage", "Honolulu": "Pacific/Honolulu"}
 	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	for i, z := range newYearZones {
 		_, d := newYearDrops(now)
@@ -37,7 +35,7 @@ func TestTheDropsAreEachPlacesMidnight(t *testing.T) {
 			t.Errorf("%s: at its midnight the last drop is %v", d.Name, last)
 		}
 	}
-	if last, next := newYearDrops(now.Add(25 * time.Hour)); !last.At.IsZero() || next.Name != "Auckland" || next.Year != 2028 {
+	if last, next := newYearDrops(now.Add(25 * time.Hour)); !last.At.IsZero() || next.Name != "New York" || next.Year != 2028 {
 		t.Errorf("a day after the last: %v, %v", last, next)
 	}
 }
@@ -197,7 +195,7 @@ func TestTheTimekeeper(t *testing.T) {
 		t.Errorf("no show: %q", got)
 	}
 	n.show, _ = f.db.NewYearShow(false)
-	if got := n.keeperWords(now); !bytes.Contains([]byte(got), []byte("in Auckland, 2 hours and 5 minutes from now")) || len(got) > questBoxChars {
+	if got := n.keeperWords(now); !bytes.Contains([]byte(got), []byte("in New York, 20 hours and 5 minutes from now")) || len(got) > questBoxChars {
 		t.Errorf("%d: %q", len(got), got)
 	}
 	for d, want := range map[time.Duration]string{time.Second: "1 second", 61 * time.Second: "1 minute and 1 second", 10 * time.Minute: "10 minutes",
@@ -259,14 +257,14 @@ func TestAGlassDazesAPS2(t *testing.T) {
 func TestTheShowsBytes(t *testing.T) {
 	f, n := newYearRig(t)
 	n.show, _ = f.db.NewYearShow(false)
-	now := time.Date(2027, 1, 1, 4, 59, 55, 0, time.UTC)
+	now := time.Date(2027, 1, 1, 5, 59, 55, 0, time.UTC)
 	b := n.encode(now)
 	le := binary.LittleEndian
 	if le.Uint16(b) != uint16(protocol.OpcodePartyData) || b[2] != 1 || b[3] != 1 || int64(le.Uint64(b[partyClockAt:])) != now.UnixMilli() {
 		t.Fatalf("% x", b)
 	}
-	// opcode, kind, on, world, 6 floats, clock, year, last (Halifax), next (New York), a spot, a sign
-	if want := 2 + 3 + 24 + 8 + 2 + (9 + 7) + (9 + 8) + (1 + 12) + (1 + 24); len(b) != want {
+	// opcode, kind, on, world, 6 floats, clock, year, last (New York), next (Chicago), a spot, a sign
+	if want := 2 + 3 + 24 + 8 + 2 + (9 + 8) + (9 + 7) + (1 + 12) + (1 + 24); len(b) != want {
 		t.Errorf("%d bytes, want %d", len(b), want)
 	}
 	n.show = nil
@@ -286,7 +284,7 @@ func TestARehearsal(t *testing.T) {
 		t.Fatalf("%v", next)
 	}
 	n.Tick(now.Add(80 * time.Second))
-	if last, next := n.drops(now.Add(80 * time.Second)); last.Name != newYearHome || next.Name != "Auckland" {
+	if last, next := n.drops(now.Add(80 * time.Second)); last.Name != newYearHome || next.Name != "New York" {
 		t.Errorf("after: %v, %v", last, next)
 	}
 	n.Tick(now.Add(10 * time.Minute))
@@ -422,19 +420,16 @@ func TestWhatAUseCosts(t *testing.T) {
 	}
 }
 
-// Every time zone of the United States and Canada has its midnight rung, to the
-// tick: each province's and state's own clock off the time zone database, those
-// that keep their neighbour's too (jibrish, 2026-12-27: "make sure these will
-// fire off for every time zone in the USA and canada, right on time").
-func TestEveryAmericanAndCanadianMidnightRings(t *testing.T) {
+// Every time zone of the United States has its midnight rung, to the
+// tick: each state's own clock off the time zone database, those
+// that keep their neighbour's too (jibrish, 2026-12-29: "only USA time zones").
+func TestEveryAmericanMidnightRings(t *testing.T) {
 	f, n := newYearRig(t)
 	if _, err := f.db.SetSeason("New Year", true, "test"); err != nil {
 		t.Fatal(err)
 	}
-	for _, zone := range []string{"America/St_Johns", "America/Halifax", "America/Moncton", "America/Goose_Bay", "America/Glace_Bay",
-		"America/Toronto", "America/Iqaluit", "America/New_York", "America/Detroit", "America/Indiana/Indianapolis", "America/Winnipeg",
-		"America/Regina", "America/Rankin_Inlet", "America/Chicago", "America/Edmonton", "America/Yellowknife", "America/Whitehorse",
-		"America/Denver", "America/Boise", "America/Phoenix", "America/Vancouver", "America/Los_Angeles", "America/Anchorage",
+	for _, zone := range []string{"America/New_York", "America/Detroit", "America/Indiana/Indianapolis", "America/Chicago",
+		"America/Denver", "America/Boise", "America/Phoenix", "America/Los_Angeles", "America/Anchorage",
 		"America/Juneau", "America/Adak", "Pacific/Honolulu"} {
 		loc, err := time.LoadLocation(zone)
 		if err != nil {

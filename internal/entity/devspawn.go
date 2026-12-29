@@ -225,6 +225,7 @@ func (w *World) SpawnNPCCopyIn(name string, x, y, z, facing float32, world uint8
 // with the lock held.
 func (w *World) spawnCopyLocked(t *NPC, x, y, z, facing float32, world uint8) *NPC {
 	c := w.spawnCopyAsLocked(t, x, y, z, facing, world, 0)
+	w.sinkLocked(c) // one of the sea put down at a swimmer's feet: its body in the water (seabody.go)
 	// a copy of a row that walks a path walks it too, from its nearest leg (the
 	// Trial of Contention's Watchman, spawned by Kithgrin's talk on the row's
 	// round of the halls: npcrow.go); dropNPCLocked takes it with the copy

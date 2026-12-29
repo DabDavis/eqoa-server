@@ -71,6 +71,9 @@ func (w *World) SetEnv(e Env) {
 	defer w.mu.Unlock()
 	w.env = e
 	w.groundGen++
+	for _, npc := range w.NPCs {
+		w.sinkLocked(npc) // the sea's creatures, loaded before it (seabody.go)
+	}
 }
 
 // waterAtLocked reports a point in the water, or in slime, which bodies swim
@@ -390,7 +393,7 @@ func (w *World) npcHitApartLocked(npc *NPC, world uint8, x, y, z float32) bool {
 // between them.
 func edgeHeldFrom(npc *NPC, x, y, z float32) bool {
 	return npc.chase.edgeHeld && (npc.CurrentEnemy != 0 || npc.chase.returning) &&
-		(distXZ(x, z, npc.X, npc.Z) > npcReach(npc) || absf(y-npc.Y) > routeLevel)
+		(distXZ(x, z, npc.X, npc.Z) > npcReach(npc) || absf(y-npc.Y) > npcLevel(npc))
 }
 
 // edgeInLocked and edgeWetLocked are the water's edge's in-the-water and wet-feet tests: water, slime and mud

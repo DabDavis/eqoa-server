@@ -271,12 +271,15 @@ func turnToward(from, want, most float32) float32 {
 // the ground lets it run so, else round (chaseroute.go). Must be called with
 // the lock held.
 func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (inReach, giveUp bool) {
-	dives := w.divesToLocked(npc, x, y, z) // waterdepth.go
+	dives, depth := w.divesToLocked(npc, x, y, z), y // waterdepth.go
 	npc.diving = npc.diving || dives
+	if dives {
+		depth = w.diveDepthLocked(npc, x, y, z) // its body kept in the water (seabody.go)
+	}
 	last, held := npc.chase.last, npc.chase.heldSince
-	inReach, giveUp = w.chaseAcrossLocked(npc, x, y, z, vx, vz, dives, now)
+	inReach, giveUp = w.chaseAcrossLocked(npc, x, y, z, vx, vz, dives, y-depth, now)
 	if dives && !giveUp {
-		inReach, giveUp = w.diveLocked(npc, x, y, z, inReach, last, held, now)
+		inReach, giveUp = w.diveLocked(npc, x, y, z, depth, inReach, last, held, now)
 	}
 	return inReach, giveUp || w.heldTooLongLocked(npc, inReach, !held.IsZero(), last, now)
 }
@@ -296,8 +299,9 @@ func (n *NPC) openChase() {
 }
 
 // chaseAcrossLocked is chaseLocked across the ground; dives is whether the creature's depth follows its
-// enemy's (diveLocked). Must be called with the lock held.
-func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool, now time.Time) (inReach, giveUp bool) {
+// enemy's (diveLocked), and under how far under him it stays for its body (seabody.go). Must be called with
+// the lock held.
+func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool, under float32, now time.Time) (inReach, giveUp bool) {
 	npc.openChase()
 	npc.chase.edgeHeld = false // set again while its edge holds it (waterEdgeLocked)
 	if w.liftOutLocked(npc) {
@@ -320,6 +324,10 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 		return false, true
 	}
 	reach, stop := npcReach(npc), npcStop(npc)
+	if under > 0 {
+		reach = reachUnder(reach, under)
+		stop = reach - npcStopShort
+	}
 	// a creature that shoots fights from its bow's reach where it sees its enemy,
 	// on another floor or not (npcshoot.go)
 	shot, shooting := w.shootReachLocked(npc, d, x, y, z)

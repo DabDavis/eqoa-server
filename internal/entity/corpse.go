@@ -139,8 +139,8 @@ func (w *World) OnCorpseGone(fn CorpseGoneFunc) {
 }
 
 // applyNPCSettingsLocked gives an NPC just made from its row the world's
-// respawn time and wander radius, its balance, its class template and
-// whether it stands out of the world. Must be called with the lock held.
+// respawn time and wander radius, its balance, its class template,
+// whether it stands out of the world and, one of the sea, its depth. Must be called with the lock held.
 func (w *World) applyNPCSettingsLocked(npc *NPC) {
 	npc.setHuntRhinoLevel(0)
 	npc.RespawnTime, npc.RespawnMax = w.respawnWindowLocked(npc.ServerID)
@@ -153,6 +153,7 @@ func (w *World) applyNPCSettingsLocked(npc *NPC) {
 	npc.Title = w.npcTitles[npc.ServerID] // a line over its name (npctitle.go)
 	npc.TitleColor = w.npcTitleColors[npc.ServerID]
 	npc.NoSelect = w.npcNoSelect[npc.ServerID]
+	w.sinkLocked(npc) // a body of the sea, in it (seabody.go)
 }
 
 // corpseLies reports a dead NPC whose corpse is still where it fell at now:

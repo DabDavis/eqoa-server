@@ -52,7 +52,7 @@ func (w *World) fightPlayersLocked(npc *NPC, see func(*Player)) {
 // stands: near enough, on its floor. Must be called with the lock held.
 func (w *World) inReachLocked(npc *NPC, p *Player) bool {
 	return distXZ(npc.X, npc.Z, p.X, p.Z) <= npcReach(npc) && !flownOutOfReach(npc, p) &&
-		(absf(p.Y-npc.Y) <= routeLevel || !w.floorKnownLocked(npc.World, p.X, p.Y, p.Z))
+		(absf(p.Y-npc.Y) <= npcLevel(npc) || !w.floorKnownLocked(npc.World, p.X, p.Y, p.Z))
 }
 
 // answersLocked reports a player in npc's sight (as its casts from afar look:

@@ -17,11 +17,12 @@ func (w *World) divesToLocked(npc *NPC, x, y, z float32) bool {
 		!w.slimeOnlyLocked(npc.World, x, y+bodyAbove, z)
 }
 
-// diveLocked is the creature's step up or down to its enemy's depth after its step across (inReach its
+// diveLocked is the creature's step up or down to depth, its enemy's or as near it as its body stays in the water
+// (diveDepthLocked), after its step across (inReach its
 // answer; last and held its chase's last step and hold before it): in reach only with the height counted.
 // One over or under its enemy that can come no nearer gives up at chaseHeld, as a chase the ground holds
 // does. Must be called with the lock held.
-func (w *World) diveLocked(npc *NPC, x, y, z float32, inReach bool, last, held, now time.Time) (bool, bool) {
+func (w *World) diveLocked(npc *NPC, x, y, z, depth float32, inReach bool, last, held, now time.Time) (bool, bool) {
 	if _, shooting := w.shootReachLocked(npc, distXZ(npc.X, npc.Z, x, z), x, y, z); shooting {
 		return inReach, false
 	}
@@ -30,7 +31,7 @@ func (w *World) diveLocked(npc *NPC, x, y, z float32, inReach bool, last, held, 
 	if !last.IsZero() {
 		dt = min(max(float32(now.Sub(last).Seconds()), 0), 0.5)
 	}
-	moved := still || dt == 0 || w.depthStepLocked(npc, y, npc.chaseSpeed()*npc.snareFactor(now)*dt)
+	moved := still || dt == 0 || w.depthStepLocked(npc, depth, npc.chaseSpeed()*npc.snareFactor(now)*dt)
 	if dist3(npc.X, npc.Y, npc.Z, x, y, z) <= npcReach(npc) {
 		return inReach, false
 	}

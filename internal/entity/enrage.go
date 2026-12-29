@@ -90,7 +90,7 @@ func (w *World) enragePhaseLocked(npc *NPC, f *templateFight, now time.Time) {
 // the ground within its reach (npcReach), on its floor (not over or under it). Must be called with the
 // lock held.
 func inMeleeReach(npc *NPC, x, y, z float32) bool {
-	return distXZ(npc.X, npc.Z, x, z) <= npcReach(npc) && absf(y-npc.Y) <= routeLevel
+	return distXZ(npc.X, npc.Z, x, z) <= npcReach(npc) && absf(y-npc.Y) <= npcLevel(npc)
 }
 
 // enragePullLocked brings every player of npc's hate list who is not within its reach beside it (the file's

@@ -42,6 +42,8 @@ var cleared = []string{
 	"snowbosshits",
 	// whom each character shared the New Year's party with (database/newyearpops.go)
 	"newyearpops",
+	// deleted Hardcore characters still on the memorial (database/hcmemorial.go)
+	"hcmemorial",
 	// the economy's counts of the old characters' money
 	"tunar_ledger", "tunar_ledger_chars", "tunar_wealth",
 }

@@ -51,6 +51,7 @@ type Hero struct {
 type Page struct {
 	db                        *database.SQLiteDB
 	shard, otherDB, otherMark string
+	otherMin                  int    // the other shard's memorial_min_level
 	site                      string // world.hardcore.site_name; "" none
 	open                      func(string) (*sql.DB, error)
 	now                       func() time.Time
@@ -85,7 +86,7 @@ func New(db *database.SQLiteDB, c config.HardcoreConfig) *Page {
 		return nil
 	}
 	return &Page{db: db, shard: strings.TrimSpace(c.Shard), otherDB: strings.TrimSpace(c.OtherDB),
-		otherMark: strings.TrimSpace(c.OtherMark), site: strings.TrimSpace(c.SiteName), open: database.OpenReadOnly, now: time.Now}
+		otherMark: strings.TrimSpace(c.OtherMark), otherMin: c.OtherMemorialMinLevel, site: strings.TrimSpace(c.SiteName), open: database.OpenReadOnly, now: time.Now}
 }
 
 // HeroOf is a fall as the page shows it.
@@ -127,7 +128,7 @@ func (p *Page) read() ([]Hero, []Living, error) {
 		return p.heroes, p.living, nil
 	}
 	now := p.now().Unix()
-	falls, err := p.db.FallenList(most)
+	falls, err := p.db.MemorialList(most)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,7 +148,7 @@ func (p *Page) read() ([]Hero, []Living, error) {
 		if db, err := p.open(p.otherDB); err != nil {
 			log.Printf("Fallen: the other shard's database (%s): %v", p.otherDB, err)
 		} else {
-			more, err := database.FallenListOf(db, most)
+			more, err := database.MemorialListOf(db, most, p.otherMin)
 			if err != nil {
 				log.Printf("Fallen: the other shard's falls: %v", err)
 			}

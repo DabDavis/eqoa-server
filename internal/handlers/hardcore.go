@@ -27,6 +27,7 @@ type hardcoreSettings struct {
 	shard              string
 	logout             time.Duration
 	otherDB, otherMark string
+	memorialMin        int // memorial_min_level: a fall below it is neither announced nor listed
 }
 
 var hardcoreCfg atomic.Pointer[hardcoreSettings]
@@ -40,7 +41,7 @@ const hardcoreLogoutDefault = entity.PlayerRespawnDelay
 // SetHardcore sets world.hardcore.
 func SetHardcore(c config.HardcoreConfig) {
 	s := &hardcoreSettings{on: c.Enabled, shard: strings.TrimSpace(c.Shard), logout: hardcoreLogoutDefault,
-		otherDB: strings.TrimSpace(c.OtherDB), otherMark: strings.TrimSpace(c.OtherMark)}
+		otherDB: strings.TrimSpace(c.OtherDB), otherMark: strings.TrimSpace(c.OtherMark), memorialMin: c.MemorialMinLevel}
 	if c.FallLogoutSeconds > 0 {
 		s.logout = time.Duration(min(c.FallLogoutSeconds, 600)) * time.Second
 	}
@@ -395,7 +396,8 @@ func hardcoreLeft(db *database.SQLiteDB) func(p *entity.Player) {
 
 // The fall's words (ours).
 const (
-	hardcoreYouFell = "You have fallen. A Hardcore character's death is final: %s's journey ends here. Their name stands on the Memorial of the Fallen in Freeport."
+	hardcoreYouFell = "You have fallen. A Hardcore character's death is final: %s's journey ends here."
+	hardcoreListed  = " Their name stands on the Memorial of the Fallen in Freeport."
 )
 
 var hardcoreAnnounceRGB = [3]byte{0xC8, 0x3C, 0x3C}
@@ -469,7 +471,8 @@ func HardcoreFallLine(f database.FallRecord) string {
 
 // hardcoreFell is a Hardcore character's fall: written to its row (tried
 // again a few times; the select refuses a character fallen in the world
-// meanwhile), the shard told, its client told and, after the fall's wait, sent
+// meanwhile), the shard told (at memorial_min_level or higher), its client
+// told and, after the fall's wait, sent
 // back to its login (0x0777, CLIENT's quiet disconnect: a PS2 lies dead with
 // its pad shut until a MemoryDump, which never comes), its session ended.
 func (h *CharacterHandler) hardcoreFell(sess *session.Session, f entity.HardcoreFall) {
@@ -507,12 +510,16 @@ func (h *CharacterHandler) hardcoreFell(sess *session.Session, f entity.Hardcore
 	line := HardcoreFallLine(rec)
 	log.Printf("Hardcore: FALL %s (serverid %d, level %d %s, %d CMs, %ds played): %s [%s]", f.Name, f.CharServerID, f.Level,
 		entity.ClassName(f.Class), rec.CMs, rec.Played, line, f.Cause)
-	announceFall(h.gameWorld, line)
+	told := fmt.Sprintf(hardcoreYouFell, f.Name)
+	if f.Level >= hardcoreCfg.Load().memorialMin {
+		announceFall(h.gameWorld, line)
+		told += hardcoreListed
+	}
 	if sess == nil {
 		return
 	}
 	wait := hardcoreCfg.Load().logout
-	SendColoredChat(sess, fmt.Sprintf(hardcoreYouFell, f.Name), hardcoreAnnounceRGB[0], hardcoreAnnounceRGB[1], hardcoreAnnounceRGB[2])
+	SendColoredChat(sess, told, hardcoreAnnounceRGB[0], hardcoreAnnounceRGB[1], hardcoreAnnounceRGB[2])
 	if sess.HardcoreClient() {
 		queueReliable(sess, protocol.OpcodeHardcoreFall, buildHardcoreFall(rec, wait))
 	}

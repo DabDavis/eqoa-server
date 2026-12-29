@@ -390,11 +390,11 @@ type questChar struct {
 	progressOn   bool
 	progressSent string
 	// windowOffered is the quests a shop NPC's window has offered this
-	// session (AtWindow): offered once, the next request opens the window;
-	// forgotten at a login (LoggedIn) and when the quest is given up
-	windowOffered map[int]bool
+	// session (AtWindow, shopOffer); forgotten at a login (LoggedIn) and when
+	// the quest is given up
+	windowOffered map[int]*shopOffer
 	// windowNotYet is the quests a shop NPC's window has said "not yet" for
-	// this session (quests_notyet.go), as windowOffered
+	// this session (quests_notyet.go), forgotten as windowOffered is
 	windowNotYet map[int]bool
 	// windowShort is the give and show steps a shop NPC's window has said
 	// this session it is short of tunar for, by quest and step
@@ -1391,7 +1391,7 @@ func (q *QuestEngine) stepAtLineLocked(sess *session.Session, p *entity.Player, 
 // (then the first). So a giver whose quests are all repeatable (Chef Lukkif's
 // Hunt and Gather) takes the player through them in order and round again,
 // where offering the first takeable one offered its first quest for ever.
-// skip leaves quests out (a shop's offered this session); nil none.
+// skip leaves quests out (a shop's offers resting: offersResting); nil none.
 func (q *QuestEngine) nextOfferLocked(look *factionLook, p *entity.Player, c *questChar, giver string, skip map[int]bool) *database.Quest {
 	var again *database.Quest
 	for _, qu := range q.cat.givers[foldName(giver)] {
@@ -2338,6 +2338,9 @@ func (q *QuestEngine) Answer(sess *session.Session, p *entity.Player, box uint32
 			c.declined = map[int]bool{}
 		}
 		c.declined[qu.ID] = true
+		if o := c.windowOffered[qu.ID]; o != nil { // at a shop's window (AtWindow)
+			o.at, o.noes = time.Now(), o.noes+1
+		}
 		q.antidoteLocked(c, qu) // a were line's third quest: its antidote (wereinfect.go)
 		log.Printf("Quests: %s refused %q", p.Name, qu.Name)
 	case choiceAsk:

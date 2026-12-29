@@ -1578,14 +1578,16 @@ func (q *QuestEngine) countLootLocked(sess *session.Session, p *entity.Player, c
 // instead), so a talk, show or give step to do at it is done here, first, when
 // it can be done now (a show or give step's items and tunar held); else the
 // window opens as ever. A quest it gives is offered first too, as a talk offers
-// one (the user's "have shop NPCs offer the quest first"), once a session a
-// quest: declined or left unanswered, the next request opens the window; so is
-// its "not yet" for a quest the player is too low for (quests_notyet.go). A
-// new login (LoggedIn) and the quest given up forget the offer, so it is made
-// again (it was remembered for the server's whole run: a GM's quest walk of
-// 2026-10-30, Spellsmith Ulla's "The Orb of Parathior" offered once and never
-// again until a restart). It reports whether the quests answered (the window
-// is not opened then).
+// one (the user's "have shop NPCs offer the quest first"): declined or left
+// unanswered, the next request opens the window, and the offer comes again
+// later (shopOffer: it was once a session, and a box closed by mistake kept the
+// quest from the player until a new login, Live petition 8086). Its "not yet"
+// for a quest the player is too low for is said once a session
+// (quests_notyet.go). A new login (LoggedIn) and the quest given up forget the
+// offer, so it is made again (it was remembered for the server's whole run: a
+// GM's quest walk of 2026-10-30, Spellsmith Ulla's "The Orb of Parathior"
+// offered once and never again until a restart). It reports whether the quests
+// answered (the window is not opened then).
 func (q *QuestEngine) AtWindow(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
 	if q == nil || p == nil || npc == nil || npc.Dead {
 		return false
@@ -1593,6 +1595,58 @@ func (q *QuestEngine) AtWindow(sess *session.Session, p *entity.Player, npc *ent
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	c := q.namedLocked(p.CharServerID, p.Name)
+	if q.atWindowLocked(sess, p, c, npc) {
+		return true
+	}
+	for _, qu := range q.cat.givers[foldName(npc.Name)] {
+		if o := c.windowOffered[qu.ID]; o != nil {
+			o.opened = true
+		}
+	}
+	return false
+}
+
+// shopOffer is a quest's offer at a shop NPC's window this session: when it was
+// last made or refused, how often each, and whether the window has opened since.
+type shopOffer struct {
+	at         time.Time
+	made, noes int
+	opened     bool
+}
+
+const (
+	// shopOfferAgain is how long after an offer the window makes it again,
+	// once it has opened in between, and twice as long after each one more:
+	// who sells there all day and closes it is asked ever less
+	shopOfferAgain   = time.Minute
+	shopOfferDoubles = 5
+	// shopRefusedAgain is how long after the first refusal at the least; the
+	// second holds for the session
+	shopRefusedAgain = 5 * time.Minute
+)
+
+// rests reports that the window does not make the offer at now.
+func (o *shopOffer) rests(now time.Time) bool {
+	wait := shopOfferAgain << min(max(o.made-1, 0), shopOfferDoubles)
+	if o.noes > 0 {
+		wait = max(wait, shopRefusedAgain)
+	}
+	return o.noes > 1 || !o.opened || now.Sub(o.at) < wait
+}
+
+// offersResting is the quests no shop's window offers the character at now.
+func (c *questChar) offersResting(now time.Time) map[int]bool {
+	out := make(map[int]bool, len(c.windowOffered))
+	for id, o := range c.windowOffered {
+		if o.rests(now) {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// atWindowLocked is AtWindow with the lock held.
+func (q *QuestEngine) atWindowLocked(sess *session.Session, p *entity.Player, c *questChar, npc *entity.NPC) bool {
 	look := q.lookAt(sess)
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]
@@ -1621,18 +1675,24 @@ func (q *QuestEngine) AtWindow(sess *session.Session, p *entity.Player, npc *ent
 			return true
 		}
 	}
-	if qu := q.nextOfferLocked(look, p, c, npc.Name, c.windowOffered); qu != nil {
+	now := time.Now()
+	if qu := q.nextOfferLocked(look, p, c, npc.Name, c.offersResting(now)); qu != nil {
 		if c.windowOffered == nil {
-			c.windowOffered = make(map[int]bool)
+			c.windowOffered = make(map[int]*shopOffer)
 		}
-		c.windowOffered[qu.ID] = true
+		o := c.windowOffered[qu.ID]
+		if o == nil {
+			o = &shopOffer{}
+			c.windowOffered[qu.ID] = o
+		}
+		o.at, o.made, o.opened = now, o.made+1, false
 		c.box = nil
 		q.offerLocked(sess, p, c, qu)
 		log.Printf("Quests: %s's window offered %q first", npc.Name, qu.Name)
 		return true
 	}
 	// a quest it gives that waits on the player's level alone: its city's
-	// "not yet" first, once a session a quest as an offer (quests_notyet.go)
+	// "not yet" first, once a session a quest (quests_notyet.go)
 	if qu := q.notYetLocked(look, p, c, npc); qu != nil && !c.windowNotYet[qu.ID] {
 		if c.windowNotYet == nil {
 			c.windowNotYet = make(map[int]bool)

@@ -22,6 +22,11 @@ import (
 // The owner's exemptions are the pet's: a GM's #aggro off or Toggle Invis, safe
 // mode, dead, loading. A merc's pet draws no one, as its merc doesn't, and a heal
 // near a creature draws it to the healed player alone (healAggroLocked).
+//
+// A pet that never fights (petFights: a contraption, a swamp friend, a wizard's
+// plain familiar, a never_attacks row's) draws no one: jibrish, 2026-12-29,
+// "non-combat pets shouldn't pull line of sight agro", "Any pet capable of combat
+// should". One on passive still can, and does; so does a familiar's guardian.
 
 // A pet whose owner has been away petAwayAfter (attend.go: no walk of a real
 // way, no new chat line) draws no one either (jibrish, 2026-12-28): an invisible
@@ -43,7 +48,7 @@ func (w *World) petLooksLocked(looks []aggroLook, now time.Time) []aggroLook {
 			continue
 		}
 		for _, ps := range [...]*petState{w.pets[l.p.ServerID], w.sidePets[l.p.ServerID]} {
-			if ps != nil && ps.owner == l.p && ps.npc != nil && !ps.npc.Dead && !w.awayForLocked(l.p, petAwayAfter, now) {
+			if ps != nil && ps.owner == l.p && ps.npc != nil && !ps.npc.Dead && ps.npc.petFights() && !w.awayForLocked(l.p, petAwayAfter, now) {
 				looks = append(looks, aggroLook{p: l.p, pet: ps.npc})
 			}
 		}

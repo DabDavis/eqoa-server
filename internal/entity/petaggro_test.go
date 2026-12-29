@@ -145,3 +145,27 @@ func TestTheAnimalBesideAPetDrawsToo(t *testing.T) {
 		t.Errorf("the bear fights %d, want the charmed animal", bear.CurrentEnemy)
 	}
 }
+
+// A pet that never fights draws no one; any that can fight does, on passive too.
+func TestOnlyAPetThatFightsDraws(t *testing.T) {
+	for _, c := range []struct {
+		row   database.PetStats
+		drawn bool
+	}{
+		{database.PetStats{Name: "Crazy Contraption", Type: database.PetTypeNonCombat}, false},
+		{database.PetStats{Name: "Swamp Friend", Type: database.PetTypeNonCombat}, false},
+		{database.PetStats{Name: "Undead Servant", Type: database.PetTypeMelee, NeverAttacks: true}, false},
+		{database.PetStats{Name: "Arch Familiar", Type: database.PetTypeMelee}, false},
+		{database.PetStats{Name: "Arch Guardian", Type: database.PetTypeMelee}, true},
+		{database.PetStats{Name: "Fire Elemental", Type: database.PetTypeMelee}, true},
+		{database.PetStats{Name: "Water Elemental", Type: database.PetTypePriest}, true},
+	} {
+		f, pet := petAggroFix(t, 30) // its stance passive
+		pet.sheet = &petSheet{PetStats: c.row}
+		bear := f.npc(2001, "Brown Bear", 25, bearBody, 1065, 1000)
+		f.look()
+		if got := bear.CurrentEnemy == pet.ServerID; got != c.drawn {
+			t.Errorf("%s: drew the bear %v, want %v", c.row.Name, got, c.drawn)
+		}
+	}
+}

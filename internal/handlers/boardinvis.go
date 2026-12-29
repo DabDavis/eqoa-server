@@ -23,7 +23,10 @@ import (
 // still holds that place (petition 1218: "Add to all signposts /
 // announcement boards in town an additional option players can select to get a 0% XP
 // resurrect that sends them back to the point they died at"): entity's TakeDeathPlace. A
-// town's other signs ask it alone, of one who has a place to go back to; a road's do not.
+// town's other signs ask it alone, of one who has a place to go back to; a road's do not. The
+// box opens on its first answer, so none there is the way back: a player back after a while
+// clicked through the sign's words and it, and died where they had died before (Live petition
+// 8215).
 
 // BoardInvisSpellID is Superior Invisibility's record (spellpattern, spelleffect),
 // what a board offers unless the server names another (SetBoardInvisSpell).
@@ -45,7 +48,14 @@ func boardInvisSpell() int {
 // boardBoxMark marks a board's question's id (beside the quests' 0x51 and a genie's 0x58).
 const boardBoxMark = 0x59000000
 
-// The board's question, in the box's order.
+// boardBox is a question put: its box's id, and which of its answers is the invisibility and
+// which the way back (-1 none).
+type boardBox struct {
+	id          uint32
+	invis, back int
+}
+
+// The board's question and its answers.
 const (
 	boardInvisQuestion = "The board also offers %s. Will you take it?"
 	boardInvisYes      = "Yes, make me invisible"
@@ -79,7 +89,7 @@ func (h *InteractHandler) SetBoardInvis(spell func() (entity.CastSpell, bool)) {
 	h.boardMu.Lock()
 	defer h.boardMu.Unlock()
 	h.boardSpell = spell
-	h.boardAsked = map[uint32]uint32{}
+	h.boardAsked = map[uint32]boardBox{}
 }
 
 // boardInvisWords names the board's spell and its time: "Superior Invisibility, for 10 minutes".
@@ -128,52 +138,48 @@ func (h *InteractHandler) askBoardInvis(sess *session.Session, p *entity.Player,
 		return
 	}
 	h.boardMu.Lock()
-	question, options, backAt := fmt.Sprintf(boardInvisQuestion, words), []string{boardInvisYes, boardInvisNo}, -1
+	question, options, box := fmt.Sprintf(boardInvisQuestion, words), []string{boardInvisYes, boardInvisNo}, boardBox{invis: 0, back: -1}
 	switch {
 	case invis && back:
-		question, options, backAt = fmt.Sprintf(boardBothQuestion, words), []string{boardInvisYes, boardBackOption, boardInvisNo}, 1
+		question, options, box = fmt.Sprintf(boardBothQuestion, words), []string{boardInvisYes, boardBackOption, boardInvisNo}, boardBox{invis: 0, back: 1}
 	case back:
-		question, options, backAt = signBackQuestion, []string{signBackYes, boardInvisNo}, 0
+		question, options, box = signBackQuestion, []string{boardInvisNo, signBackYes}, boardBox{invis: -1, back: 1}
 	}
 	h.boardSeq++
-	id := boardBoxMark | (h.boardSeq & 0xFFFFFF)
+	box.id = boardBoxMark | (h.boardSeq & 0xFFFFFF)
 	if h.boardAsked == nil {
-		h.boardAsked = map[uint32]uint32{}
+		h.boardAsked = map[uint32]boardBox{}
 	}
-	if h.boardBack == nil {
-		h.boardBack = map[uint32]int{}
-	}
-	h.boardAsked[p.CharServerID], h.boardBack[p.CharServerID] = id, backAt
+	h.boardAsked[p.CharServerID] = box
 	h.boardMu.Unlock()
-	SendQuestPopupMulti(sess, id, question, options)
+	SendQuestPopupMulti(sess, box.id, question, options)
 }
 
 // answerBoardInvis is HandleDialogueOption's question for a board's box: its way back sends the
-// player there, its first answer otherwise lands the spell, each once. It reports whether the box
-// was a board's (an old one does nothing).
+// player there, its invisibility lands the spell, each once, and any other answer does nothing.
+// It reports whether the box was a board's (an old one does nothing).
 func (h *InteractHandler) answerBoardInvis(sess *session.Session, p *entity.Player, box uint32, option byte) bool {
 	if box&0xFF000000 != boardBoxMark {
 		return false
 	}
 	h.boardMu.Lock()
 	asked, ok := h.boardAsked[p.CharServerID]
-	backAt := h.boardBack[p.CharServerID]
-	if ok && asked == box {
+	ok = ok && asked.id == box
+	if ok {
 		delete(h.boardAsked, p.CharServerID)
-		delete(h.boardBack, p.CharServerID)
 	}
 	spell := h.boardSpell
 	h.boardMu.Unlock()
-	if !ok || asked != box || h.gameWorld == nil {
+	if !ok || h.gameWorld == nil {
 		return true
 	}
-	if backAt >= 0 && int(option) == backAt {
+	if int(option) == asked.back {
 		if world, x, y, z, found := h.gameWorld.TakeDeathPlace(sess, time.Now()); found {
 			h.travel(sess, p, entity.CoachDest{Name: "where it died", World: world, X: x, Y: y, Z: z, Facing: p.Facing})
 		}
 		return true
 	}
-	if option != 0 || spell == nil || backAt == 0 {
+	if int(option) != asked.invis || spell == nil {
 		return true
 	}
 	if s, found := spell(); found {

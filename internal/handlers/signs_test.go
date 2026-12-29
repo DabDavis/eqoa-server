@@ -432,21 +432,26 @@ func TestBoardsAndTownSignsOfferTheWayBack(t *testing.T) {
 	if gone() || !tw.p.Invisible() {
 		t.Errorf("the first answer: at %.0f, invisible %v", tw.p.X, tw.p.Invisible())
 	}
-	// a building's sign: its first answer the way back, its second no
+	// a building's sign: its first answer no, so that clicking through moves no one, its second
+	// the way back (Live petition 8215)
 	tw.p.Effects = nil
 	died()
 	tw.talk(house)
-	id = boxID(questMsgs(tw.s))
-	tw.pick(id, 1)
-	if gone() {
-		t.Error("the sign's no took it")
+	m := questMsgs(tw.s)
+	if !lastAskOffers(m, "|"+boardInvisNo+"|"+signBackYes) {
+		t.Errorf("the sign's answers: %q", m)
+	}
+	id = boxID(m)
+	tw.pick(id, 0)
+	if gone() || tw.p.Invisible() {
+		t.Errorf("the sign's no: at %.0f, invisible %v", tw.p.X, tw.p.Invisible())
 	}
 	if tw.p.HP != 95 || tw.p.Power != 220 {
 		t.Error("declining the sign changed HP or power")
 	}
 	tw.talk(house)
 	id = boxID(questMsgs(tw.s))
-	tw.pick(id, 0)
+	tw.pick(id, 1)
 	if !gone() || tw.p.Invisible() {
 		t.Errorf("the sign's yes: at %.0f, invisible %v", tw.p.X, tw.p.Invisible())
 	}

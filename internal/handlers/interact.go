@@ -75,9 +75,8 @@ type InteractHandler struct {
 	// the boards' offer of Superior Invisibility (boardinvis.go)
 	boardMu    sync.Mutex
 	boardSeq   uint32
-	boardAsked map[uint32]uint32  // the box last asked, by the character's serverid
-	boardBack  map[uint32]int     // that box's option of the way back, -1 none
-	boonAsked  map[uint32]boonAsk // the boon's box last asked (boardboon.go), by the character's serverid
+	boardAsked map[uint32]boardBox // the question last put, by the character's serverid
+	boonAsked  map[uint32]boonAsk  // the boon's box last asked (boardboon.go), by the character's serverid
 	boardSpell func() (entity.CastSpell, bool)
 	// Mr. Moogie's boxes (moogie.go), under boardMu, and his favor's turn-in (metalmoogie.go; nil:
 	// none offered)

@@ -1086,6 +1086,10 @@ gm:
   # shard_id is this panel's name in that argument, shard_label its switch's.
   # shard_id: "heirloom"
   # shard_label: "Heirloom"
+  # A line said with every petition of this shard, on the page and in the
+  # petition operations' answers (server_note), to whoever works it, an AI
+  # agent too. Unset: nothing is said.
+  # petition_note: "Heirloom only: change nothing on another server for this petition."
   # other_shards:
   #   - name: "live"
   #     label: "Live"

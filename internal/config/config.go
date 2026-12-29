@@ -251,6 +251,11 @@ type GMConfig struct {
 	// take it (from a loopback address alone; empty: none taken).
 	ShardID    string `yaml:"shard_id"`
 	ShardLabel string `yaml:"shard_label"`
+	// PetitionNote is said with every petition of this shard, on the panel's
+	// page and in the petition operations' answers (server_note), to whoever
+	// works it, an AI agent too: how a shard whose petitions are a queue of
+	// their own says so. Unset: nothing is said.
+	PetitionNote string `yaml:"petition_note"`
 	// ShardLike is the shard whose data this one was made from ("live"): what the
 	// server does for that shard alone (its worn shields) it does here too. Chat,
 	// mail and the panels go by ShardID, never by this. Unset: ShardID.

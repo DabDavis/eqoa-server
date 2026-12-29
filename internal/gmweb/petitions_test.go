@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/config"
 	"github.com/eqoa/server/internal/database"
 )
 
@@ -175,7 +176,9 @@ func TestThePetitionsPageInABrowser(t *testing.T) {
 	if browser == "" {
 		t.Skip("no Chromium to load the page in")
 	}
-	f := newFixture(t)
+	f := newFixtureWith(t, func(c *config.Config) {
+		c.GM.ShardLabel, c.GM.PetitionNote = "Heirloom", "Heirloom only: <s>nothing</s> elsewhere."
+	})
 	if _, err := f.db.FilePetition(database.Petition{ServerID: 7, CharName: "Hero", AccountID: 3, Category: 1, Subcategory: 10,
 		Text: "Your request (Bug Report / Crash) has been received:\n\n<b>crashed</b> at the docks",
 		ServerView: `{"filed":"2026-11-05T02:00:00Z","via":"chat","server":{"build":"abc123","up":"1h0m0s","players":3},` +
@@ -198,6 +201,7 @@ const wait = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Pr
     const m = await import('/static/views/petitions.js');
     await m.render(out);
     if (!(await wait(() => out.textContent.includes('Ticket #1001')))) throw new Error('no ticket listed: ' + out.textContent.slice(0, 300));
+    if (!out.textContent.includes('Ticket #1001, Heirloom') || !out.textContent.includes('Heirloom only: <s>nothing</s> elsewhere.')) throw new Error('whose ticket it is: ' + out.textContent.slice(0, 1200));
     out.querySelector('textarea').value = 'Fixed in the next build.';
     [...out.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Answer').click();
     if (!(await wait(() => out.textContent.includes('GM: Fixed in the next build.')))) throw new Error('the answer did not show');
@@ -253,5 +257,44 @@ const wait = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Pr
 	p, _, _ := f.db.PetitionByID(1001)
 	if !strings.HasSuffix(p.Text, "\n\nGM: Fixed in the next build.") || !p.Unread || p.AnsweredBy != "gm" {
 		t.Errorf("after the page's Answer: %+v", p)
+	}
+}
+
+// Every petition the operations answer names its server, and carries that
+// server's word on its petitions when gm.petition_note is set (server_note):
+// in the list, whole, answered and closed. Unset, there is none.
+func TestPetitionsSayWhoseTheyAre(t *testing.T) {
+	const word = "Heirloom only: change nothing on Slagbreath for this petition."
+	for _, note := range []string{"", "  " + word + "\n"} {
+		f := newFixtureWith(t, func(c *config.Config) {
+			c.GM.ShardID, c.GM.ShardLabel, c.GM.PetitionNote = "heirloom", "Heirloom", note
+		})
+		p, err := f.db.FilePetition(database.Petition{ServerID: 7, CharName: "Hero", AccountID: 3, Category: 2, Subcategory: 20,
+			Text: "I fell through the floor"}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		gm := f.browser()
+		gm.login("gm")
+		check := func(op string, args map[string]any, row func(map[string]any) any) {
+			t.Helper()
+			code, out := gm.op(op, args)
+			if code != 200 {
+				t.Fatalf("%s: %d %v", op, code, out)
+			}
+			got, _ := row(out).(map[string]any)
+			if got["id"] != float64(p.ID) || got["server"] != "Heirloom" {
+				t.Errorf("%s names no server: %v", op, got)
+			}
+			said, has := got["server_note"]
+			if want := note != ""; has != want || want && said != word {
+				t.Errorf("%s with the note %q: server_note %v", op, note, said)
+			}
+		}
+		one := func(out map[string]any) any { return out["petition"] }
+		check("petition_list", nil, func(out map[string]any) any { return out["petitions"].([]any)[0] })
+		check("petition_get", map[string]any{"id": p.ID}, one)
+		check("petition_answer", map[string]any{"id": p.ID, "text": "The floor holds now."}, one)
+		check("petition_close", map[string]any{"id": p.ID, "force": true}, one)
 	}
 }

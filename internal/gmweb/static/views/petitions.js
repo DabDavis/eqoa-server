@@ -2,7 +2,8 @@
 // the game (petition_list): the open ones by default (Waiting on a GM: those
 // filed or replied to since the last answer), newest first. Each is a card:
 // the ticket number, the character (in the world or not), its category, when
-// filed and changed, and its whole text as the player reads it (the request,
+// filed and changed, its server and that server's word on its petitions
+// (gm.petition_note), and its whole text as the player reads it (the request,
 // their replies, the answers; player text shown as text). No message of the
 // game answers a petition: Answer (petition_answer) writes the text below into
 // it, signed with the name given, and marks it unread for the player, who
@@ -188,8 +189,9 @@ export async function render(box) {
         } catch (e) { toast(e.message, 'error'); }
       },
     });
-    return card(`Ticket #${p.id}`, h('div', { class: 'stack' },
+    return card(`Ticket #${p.id}${p.server ? ', ' + p.server : ''}`, h('div', { class: 'stack' },
       meta,
+      p.server_note ? h('div', { class: 'notice warn small' }, p.server_note) : null,
       h('pre', { class: 'json' }, p.text),
       h('div', { class: 'row' }, viewBtn, campBtn),
       viewSlot,

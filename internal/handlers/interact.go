@@ -608,6 +608,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.groomer.Talk(sess, player, npc) {
 		return nil
 	}
+	// a game of dice (dice.go)
+	if npc, ok := targetEntity.(*entity.NPC); ok && DiceGames().Talk(sess, player, npc) {
+		return nil
+	}
 
 	// A GM's portal switched on at this NPC (gmportal.go, /markportal): Yes
 	// or No to its place (a waysender's own trips listed with it).
@@ -918,6 +922,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// a Weapon Enchanter's (enchanter.go)
 	if h.enchanter.Answer(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// a game of dice's (dice.go); an old one does nothing
+	if DiceGames().Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// Gardabrish's (slotupgrade.go); an old one does nothing

@@ -68,6 +68,7 @@ var boxMarks = map[string]uint32{
 	"masteryBoxMark":     masteryBoxMark,            // cmrun.go
 	"cmRemoveBoxMark":    cmRemoveBoxMark,           // classmastery.go
 	"rezChoiceBoxMark":   entity.RezChoiceBoxMark(), // entity/resurrect.go: a self rez's back or stay
+	"diceBoxMark":        diceBoxMark,               // dice.go
 }
 
 // boxMarkClashes says what is wrong with a set of marks: two of one high byte, a mark with any of the low 24 bits

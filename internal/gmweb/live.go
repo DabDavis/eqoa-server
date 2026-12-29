@@ -82,6 +82,9 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 	case "gmseasons", "npcseason", "lighttemplates", "lightstrings", "decorart", "decorassets":
 		handlers.Rewards().Refresh() // a season turned: its currency (seasonrewards.go)
 		return s.liveSeasons()       // live_seasons.go
+	case "dicetables", "dicepots":
+		handlers.DiceGames().Refresh()
+		return "at once: the next talk to him, or answer to him"
 	case "seasonrewards":
 		handlers.Rewards().Refresh()
 		return "at once: earned so while its season is on"

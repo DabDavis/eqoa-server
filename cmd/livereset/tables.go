@@ -42,6 +42,8 @@ var cleared = []string{
 	"snowbosshits",
 	// whom each character shared the New Year's party with (database/newyearpops.go)
 	"newyearpops",
+	// the dice table's pot (internal/handlers/dice.go): the stakes lost to it, and who won it last
+	"dicepots",
 	// deleted Hardcore characters still on the memorial (database/hcmemorial.go)
 	"hcmemorial",
 	// the economy's counts of the old characters' money

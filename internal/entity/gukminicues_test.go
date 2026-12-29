@@ -13,7 +13,7 @@ func TestGukMiniCueVisibility(t *testing.T) {
 	r.w.SetGround(sightGround{wallAt(1004)})
 	for i, p := range r.ps {
 		sess := r.ss[i]
-		_, all, _ := r.w.viewCandidatesLocked(p, sess.Connection(), nil, nil, nil)
+		_, all, _ := r.w.viewCandidatesLocked(sess, p, sess.Connection(), nil, nil, nil)
 		for _, id := range []EntityID{a, b} {
 			visible := func(e entityDist) bool { return e.ID == id }
 			if slices.ContainsFunc(all, visible) != (i < 2) {

@@ -42,6 +42,9 @@ type decorLightState struct {
 	// art is table decorart by NPC name (keyed): the bodies a client that
 	// draws decorations is sent in place of the rows' own
 	art atomic.Pointer[map[string]database.DecorArt]
+	// only is the decorations (keyed as art) no other client is shown (kind
+	// DecorArtOnly); nil: none
+	only atomic.Pointer[map[string]bool]
 	// petArt is table decorart's pets' looks (kind pet: cmpetlook.go's
 	// PetArt) by model and world: where a client that draws them can have
 	// the art (its zone of that world's file)
@@ -386,15 +389,23 @@ func DecorLightsMessage(body []byte) *protocol.Message {
 // it told.
 func (w *World) SetDecorLights(strs []DecorString, art map[string]database.DecorArt, shown []database.DecorArt, assets ...database.DecorAsset) int {
 	byName, pets, models := map[string]database.DecorArt{}, map[PetArtKey]database.DecorArt{}, map[uint32]bool{}
+	var only *map[string]bool
 	for k, a := range art {
 		if a.Kind == database.DecorArtPet {
 			pets[PetArtKey{a.Model, uint8(a.World)}] = a
 			models[a.Model] = true
 		} else {
 			byName[k] = a
+			if a.Kind == database.DecorArtOnly {
+				if only == nil {
+					only = &map[string]bool{}
+				}
+				(*only)[k] = true
+			}
 		}
 	}
 	w.decorLights.art.Store(&byName)
+	w.decorLights.only.Store(only)
 	w.decorLights.petArt.Store(&pets)
 	w.decorLights.petArtModels.Store(&models)
 	body, sent, bulbs := EncodeDecorLights(strs, shown, assets...)
@@ -547,6 +558,17 @@ func (w *World) DecorLightSummary() string {
 		return "decoration lights: none lit (lightstrings of a season that is on)"
 	}
 	return fmt.Sprintf("decoration lights: %d strings, %d bulbs, drawn by the clients that ask", w.decorLights.strings, w.decorLights.bulbs)
+}
+
+// decorUnseen is the decorations (NPC names, keyed) sess's client is not shown: those
+// of kind DecorArtOnly, when it draws none; nil when it is shown them all. Read by the
+// view's workers: it writes nothing.
+func (w *World) decorUnseen(sess *session.Session) map[string]bool {
+	only := w.decorLights.only.Load()
+	if only == nil || sess == nil || sess.DecorLightsLayout() != 0 {
+		return nil
+	}
+	return *only
 }
 
 // decorArtViewLocked shows a decoration (an NPC of table decorart's) as one:

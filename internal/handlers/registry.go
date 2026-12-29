@@ -764,6 +764,11 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		interactHandler.rehab = NewRehab(charStore.DB(), gameWorld, invStore, spellStore, classMasteryHandler, charStore)
 	}
 
+	// The games of dice NPCs run (dice.go), on tables dicetables and dicepots
+	if charStore != nil && gameWorld != nil {
+		NewDice(charStore.DB(), invStore, gameWorld).Start()
+	}
+
 	// Heirloom Marks (marks.go, work board 1927; world.heirloom_marks): the awards, the Hot zones,
 	// the Heirloom Keeper, the Ring of Guises, the Mastery Tome and Relive
 	if charStore != nil && gameWorld != nil {

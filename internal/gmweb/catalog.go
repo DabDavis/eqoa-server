@@ -2090,6 +2090,43 @@ var catalog = map[string]tableNote{
 			"source":       {Label: "Source", Help: "gm, or the tool that wrote the row"},
 		},
 	},
+	"dicetables": {
+		Label: "Dice tables", Group: "World", Title: "npc", Sort: "npc",
+		Help: "A game of dice an NPC runs (handlers/dice.go; the owner, 2026-12-29: \"a small casino npc with a table that lets you " +
+			"roll and you have to guess what it will be and the less the odds the better ... the payout\"): talked to, the NPC of " +
+			"this NAME asks for a stake, then for a guess at a throw of 1 to 100, and pays a right one. A guess is written " +
+			"<33:3 (below 33 pays 3 times the stake), >95:19 (above 95) or =77:90 (exactly 77). One that pays back as much as it " +
+			"costs over many throws is refused, as is a pot that would make it so. Every stake and win is counted on the Economy " +
+			"page (Dice stakes, Dice winnings). The lines he calls out to passers-by are NPC dialog rows of use ambient; {pot} in " +
+			"one is what his pot holds.",
+		Live:   "At once: the next talk to him, or answer to him.",
+		Search: []string{"npc", "note", "source"},
+		Cols: map[string]colNote{
+			"npc":       {Label: "NPC (key)", Help: "the name of who runs it, any case"},
+			"open":      {Label: "Open", Help: "1 open, 0 he turns every player away"},
+			"stakes":    {Label: "Stakes", Help: "whole tunar, up to 9 (10 50 250 1000 5000); a player is offered those the purse holds; blank: those"},
+			"bets":      {Label: "Guesses", Help: "up to 9, as <48:2 >53:2 <33:3 <20:5 <10:10 >95:19 <5:23 =77:90; blank: those"},
+			"most_win":  {Label: "Most a guess pays", Help: "a guess that would pay more at a stake is not offered at it; 0 no limit"},
+			"pot_pct":   {Label: "Into the pot %", Help: "of each stake, 0 to 10"},
+			"pot_seed":  {Label: "Pot starts at", Help: "tunar, new and after each win"},
+			"pot_times": {Label: "Pot, times the stake", Help: "the most of the pot one stake wins; 0 no pot"},
+			"note":      {Label: "Note"},
+			"source":    {Label: "Source", Help: "gm, or the tool that wrote the row"},
+		},
+	},
+	"dicepots": {
+		Label: "Dice pots", Group: "World", Title: "npc", Sort: "npc",
+		Help:   "What the pot of each game of dice (Dice tables) holds, and who won it last. The server writes it as it grows.",
+		Live:   "At once: his pot is what the row says.",
+		Search: []string{"npc", "winner"},
+		Cols: map[string]colNote{
+			"npc":    {Label: "NPC (key)", Help: "as in Dice tables"},
+			"pot":    {Label: "Pot", Help: "tunar"},
+			"winner": {Label: "Last winner", ReadOnly: true},
+			"won":    {Label: "Won", ReadOnly: true, Help: "tunar"},
+			"won_at": {Label: "When", ReadOnly: true, Help: "UTC"},
+		},
+	},
 	"decorart": {
 		Label: "Decoration art", Group: "World", Title: "name", Sort: "name",
 		Help: "An NPC (by NAME) that a client drawing decorations (vanilla) sees in other art than its NPCs row's body: " +
@@ -2106,7 +2143,7 @@ var catalog = map[string]tableNote{
 			"world":      {Label: "World", Help: "0 Tunaria"},
 			"zone":       {Label: "Zone", Help: "the zone of the world's file that holds the sprite (its index)"},
 			"sink":       {Label: "Sink", Help: "the art drawn this much lower than the NPC stands, in its own units (times the NPC's size): a fir's bare stem below its boughs (9.6), so they rest on the ground"},
-			"kind":       {Label: "Kind", Help: "blank: a decoration (the NPC of this name wears the art); pet: a pet's look, worn by the pets of a mastery rank whose effects say PetArt:<this model> (the name is only a label), drawn in this world where vanilla reads this zone; a PS2 sees the pet's own body. One row per world it may be drawn in (Zerkziee's catapult: Tunaria zone 108, Rathe zone 13)"},
+			"kind":       {Label: "Kind", Help: "blank: a decoration (the NPC of this name wears the art); only: a decoration only the clients that draw it are shown (a PS2 sees nothing there: the dice dealer's stool); pet: a pet's look, worn by the pets of a mastery rank whose effects say PetArt:<this model> (the name is only a label), drawn in this world where vanilla reads this zone; a PS2 sees the pet's own body. One row per world it may be drawn in (Zerkziee's catapult: Tunaria zone 108, Rathe zone 13)"},
 			"shot":       {Label: "Shot", Help: "a pet look's: what it fires at its casts (a sprite of the same zone, a DictID as a number; 0 none: it only rams at its swings)"},
 			"shot_scale": {Label: "Shot size", Help: "a pet look's shot drawn this times its own size"},
 			"scale":      {Label: "Size", Help: "a pet look's art drawn this times the pet's size (0 as 1): the catapult is 16 long at 1"},

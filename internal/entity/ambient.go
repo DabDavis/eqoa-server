@@ -8,8 +8,8 @@ package entity
 // talk's lines do (useLineLocked); the timing and reach are ours:
 //
 //   - who: an NPC with an ambient line that fits it, able to speak (alive, not
-//     a pet or a dummy, not fighting: dialogAble), with a player in its world
-//     within AmbientNear;
+//     a pet or a dummy, not fighting: dialogAble) and in the world (hiddenAt: not
+//     a season's that is off), with a player in its world within AmbientNear;
 //   - when: AmbientMin to AmbientMax after its last line, or after a player
 //     first came near; never the same line twice running when another fits;
 //   - how: a say from the NPC (its name before the line, white, as a player's
@@ -56,6 +56,8 @@ type ambientState struct {
 	at       time.Time
 	pending  *ambientRead
 	speakers map[EntityID]*ambientSpeaker
+	// words fills in what only a game of an NPC's knows (SetAmbientWords)
+	words func(speaker, line string) string
 }
 
 // Only the reader fills lines and err. Closing done hands them to the tick.
@@ -176,7 +178,7 @@ func (w *World) scanAmbientLocked(lines []database.NPCDialogLine, now time.Time)
 		nearby = w.SpatialIndex.appendRadius(nearby[:0], p.X, p.Z, AmbientNear)
 		for _, id := range nearby {
 			npc, ok := w.NPCs[id]
-			if !ok || seen[id] || npc.World != p.World || !dialogAble(npc) {
+			if !ok || seen[id] || npc.World != p.World || !dialogAble(npc) || npc.hiddenAt(now) {
 				continue
 			}
 			seen[id] = true
@@ -230,6 +232,11 @@ func (w *World) ambientSayLocked(npc *NPC, lines []database.NPCDialogLine, id in
 		}
 	}
 	speaker := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(npc.Name), "$"))
+	if f := w.ambient.words; f != nil {
+		if text = f(speaker, text); text == "" {
+			return
+		}
+	}
 	town := DialogTown(w.npcFactionLocked(npc))
 	n := 0
 	for _, p := range w.Players {

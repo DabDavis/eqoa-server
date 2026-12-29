@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/session"
 	"github.com/eqoa/server/internal/worlds"
 )
@@ -319,7 +320,7 @@ func putChannelTargetOfLocked(w *World, sess *session.Session, isPlayer bool, t 
 // they come back with what they hold, cands the candidates. It reads the
 // world alone: the split pass runs it for every session at once
 // (tickpar_passes.go). Must be called with the lock held.
-func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionData, nearby []EntityID, cands, plates []entityDist) ([]EntityID, []entityDist, []entityDist) {
+func (w *World) viewCandidatesLocked(sess *session.Session, player *Player, conn *session.ConnectionData, nearby []EntityID, cands, plates []entityDist) ([]EntityID, []entityDist, []entityDist) {
 	now := time.Now()
 	viewX, viewZ := w.introViewLocked(player, now)
 	nearby = w.SpatialIndex.appendRadius(nearby[:0], viewX, viewZ, float32(conn.ViewDistance()))
@@ -331,6 +332,7 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 	candidates, plates := cands[:0], plates[:0]
 	blind := player.hasEffect(assassinBlind)
 	hidesMercs := w.mercsHidden[player.CharServerID]
+	unseen := w.decorUnseen(sess)
 	for _, id := range nearby {
 		if id == player.ServerID {
 			continue
@@ -367,6 +369,11 @@ func (w *World) viewCandidatesLocked(player *Player, conn *session.ConnectionDat
 			// mercs, hidemercs.go): out of its view alone, in the game as
 			// ever
 			if hidesMercs && w.mercHiddenFromLocked(npc, player) {
+				continue
+			}
+			// a decoration only the clients that draw them are shown
+			// (decorlights.go)
+			if unseen != nil && unseen[database.NPCClassKey(npc.Name)] {
 				continue
 			}
 			// a quest's wall the player is past: out of its view, so its

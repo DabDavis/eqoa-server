@@ -63,6 +63,8 @@ const (
 	EpicAbility   Source = "epic_ability"   // a level 60 epic's ability swapped at a rehabilitator (handlers/rehabepic.go)
 	SlotUpgrade   Source = "slot_upgrade"   // more pack or bank slots (handlers/slotupgrade.go, world.slot_upgrade_prices)
 	PathSwitch    Source = "path_switch"    // an ordinary path changed at a rehabilitator (handlers/rehab.go, world.path_switch_tunar)
+	DiceStake     Source = "dice_stake"     // a stake at an NPC's game of dice (handlers/dice.go)
+	DiceWin       Source = "dice_win"       // what a throw paid, the pot's too
 )
 
 // Info says what a source is.
@@ -84,6 +86,7 @@ var Sources = []Info{
 	{QuestReward, Faucet, "Quest rewards", "a quest step's tunar reward", "quest rewards"},
 	{QuestRefund, Faucet, "Quest hand-backs", "a step's tunar handed back when its encounter is put back", "quest hand-backs"},
 	{StartingPurse, Faucet, "New characters' purses", "the 5,000 tunar a character's first login starts with", "new characters' purses"},
+	{DiceWin, Faucet, "Dice winnings", "what an NPC's dice paid, their pot's too", "dice winnings"},
 	{GMGive, Faucet, "GM grants", "#tunar, #banktunar and #template raising a purse or a bank, and the panel's edits upward", "GM grants"},
 	{MerchantBuy, Sink, "Bought from merchants", "items bought from an NPC merchant", "merchant purchases"},
 	{BuyBack, Sink, "Bought back", "items sold or destroyed, bought back at a merchant", "buy-backs"},
@@ -97,6 +100,7 @@ var Sources = []Info{
 	{EpicAbility, Sink, "Epic ability swaps", "a rehabilitator swapping a level 60 epic's ability, past the free swaps", "epic ability swaps"},
 	{SlotUpgrade, Sink, "Slot upgrades", "more pack or bank slots (world.slot_upgrade_prices)", "slot upgrades"},
 	{PathSwitch, Sink, "Path switches", "a rehabilitator changing an ordinary path (world.path_switch_tunar)", "path switches"},
+	{DiceStake, Sink, "Dice stakes", "stakes at an NPC's game of dice", "dice stakes"},
 	{DeathLoss, Sink, "Lost at death", "the share of the carried tunar a death to a creature or the world takes (world.death_tunar_pct)", "deaths"},
 	{AuctionHouse, Sink, "Auction house's own lots", "buys from the house's standing lots, which have no seller", "the auction house's own lots"},
 	{GMTake, Sink, "GM removals", "#tunar, #banktunar and the panel's edits lowering a purse or a bank", "GM removals"},

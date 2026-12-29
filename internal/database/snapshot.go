@@ -45,7 +45,7 @@ import (
 // SnapshotVersion names the sanitiser's rules: the panel's audit line and the
 // snapshot's own snapshot_info table say which made a file. Raise it with
 // every change to what is taken out.
-const SnapshotVersion = 21
+const SnapshotVersion = 22
 
 // SnapshotInfoTable is the table a snapshot carries saying what it is: the
 // sanitiser's version, when it was made and by whom, and what was taken out.
@@ -257,6 +257,8 @@ var snapshotRules = map[string]snapshotRule{
 	"legacyforms": {why: "the older forms of abilities a class mastery gives: ability, the spell cast in its place, the rank, " +
 		"a note of its sources (handlers/legacyforms.go)"},
 	"legacy_forms_1126_log": {allow: []string{"rowkey"}, why: "tools/legacy_forms_20261126.py's log"},
+
+	"dicepots": {blank: []string{"winner"}, why: "what each NPC's dice pot holds; who won one last is a player's character (dicetables.go)"},
 
 	"npctalkreach": {why: "the npcs rows talked to only from nearer than the rest: how near, how high (npctalkreach.go)"},
 

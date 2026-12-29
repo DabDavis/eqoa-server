@@ -139,7 +139,7 @@ func (w *World) viewTablesLocked(turn func(*Player, *VisibilityState) bool) {
 	parallelFor(workers, len(p.views), 1, func(k, i int) {
 		v := &p.views[i]
 		slots := len(v.vis.ChannelEntity)
-		p.pool.nearby[k], v.cands, v.plates = w.viewCandidatesLocked(v.player, v.conn, p.pool.nearby[k], v.cands, v.plates)
+		p.pool.nearby[k], v.cands, v.plates = w.viewCandidatesLocked(v.sess, v.player, v.conn, p.pool.nearby[k], v.cands, v.plates)
 		v.cands = w.viewOrderLocked(v.sess, v.player, v.cands, slots, func(*Player) Entity { return v.aim })
 		seen := len(v.cands)
 		entered := w.viewAssignLocked(v.sess, v.conn, v.vis, v.cands, slots, logs, &p.pool.seen[k])

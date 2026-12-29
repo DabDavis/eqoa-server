@@ -170,6 +170,28 @@ func TestAnNPCSaysItsAmbientLinesUnprompted(t *testing.T) {
 	}
 }
 
+// One held out of the world (a season's that is off) says nothing, by itself or when made to; back in it, it does.
+func TestAnNPCHeldOutOfTheWorldSaysNothing(t *testing.T) {
+	lines := []database.NPCDialogLine{ambientRow(1, "Researcher Taruna", database.DialogUseAmbient, "Come, try your luck!")}
+	r := newAmbientRig(t)
+	near, t0 := r.player("Near", 1000, 1020), time.Now()
+	said := func() (n int) {
+		for d := time.Duration(0); d <= 2*AmbientMax; d += 5 * time.Second {
+			n += r.w.AmbientSay(lines, t0.Add(d))
+		}
+		t0 = t0.Add(2 * AmbientMax)
+		return n
+	}
+	r.npc.SpawnOnly = true
+	if n := said(); n != 0 || r.w.NPCStands(r.npc.ServerID) || r.w.NPCSays(r.npc.ServerID, "Who is next?") != 0 || len(ownerLines(near)) != 0 {
+		t.Errorf("held out: %d lines said, stands %v", n, r.w.NPCStands(r.npc.ServerID))
+	}
+	r.npc.SpawnOnly = false
+	if n := said(); n < 2 || !r.w.NPCStands(r.npc.ServerID) || r.w.NPCSays(r.npc.ServerID, "Who is next?") != 1 {
+		t.Errorf("back in the world: %d lines said, stands %v", n, r.w.NPCStands(r.npc.ServerID))
+	}
+}
+
 // A talk picks only a talk's rows (npcdialog.use empty): an NPC with an ambient and a shop row of its own and one
 // talk row says the talk row, every time; with no talk row, it says nothing of its own name (the control: its
 // shop greeting is ShopLine's).

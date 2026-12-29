@@ -141,7 +141,7 @@ func TestAssassinPoisonsDuringHoptor(t *testing.T) {
 				t.Fatal("snare speed")
 			}
 		case assassinBlind:
-			_, v, _ := w.viewCandidatesLocked(p, s.Connection(), nil, nil, nil)
+			_, v, _ := w.viewCandidatesLocked(s, p, s.Connection(), nil, nil, nil)
 			for _, m := range v {
 				if m.ID == b.ServerID || m.ID == f.shadows[0].ServerID {
 					t.Fatal("blinded player sees enemy")

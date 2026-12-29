@@ -604,6 +604,7 @@ type DecorArt struct {
 	// Kind is DecorArtPet for a pet's look (a mastery rank's PetArt:
 	// entity/cmpetlook.go), "" for a decoration's art. A pet's row is keyed by
 	// its model and world, never by an NPC's name: its name is a label.
+	// DecorArtOnly for a decoration only the clients that draw them are shown.
 	Kind string
 	// Shot is what a pet in the art fires (a sprite of the same zone, a
 	// DictID; 0 none: it only rams), drawn ShotScale its own size
@@ -619,6 +620,12 @@ type DecorArt struct {
 // props as mobs now. lets give it to [a player]. it can ram for attack and we
 // can make the catapult fire").
 const DecorArtPet = "pet"
+
+// DecorArtOnly is decorart.kind for a decoration that is there only for a client that
+// draws decorations: any other (a PS2, an older client) is not shown the NPC at all,
+// where a decoration is otherwise shown it in its row's own body (the dice dealer's
+// stool: vanilla stands him on it, a PS2 stands every creature on the ground).
+const DecorArtOnly = "only"
 
 // DecorArts is every row of decorart with a model, by NPCClassKey of its name.
 func (db *SQLiteDB) DecorArts() (map[string]DecorArt, error) {

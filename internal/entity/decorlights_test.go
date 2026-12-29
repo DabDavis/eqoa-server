@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/eqoa/server/internal/database"
@@ -125,6 +126,35 @@ func TestADecorationsArtGoesOnlyToTheClientsThatDrawIt(t *testing.T) {
 	}
 	if m := binary.LittleEndian.Uint32(beetle[28:]); m != creationBody || beetle[26]&1 != 1 {
 		t.Errorf("the control: model %08X, byte 26 %d", m, beetle[26])
+	}
+}
+
+// A decoration of kind only (the dice dealer's stool) is in the view of a client that
+// draws decorations and in no other's; one of no kind is in both.
+func TestADecorationOfKindOnlyIsShownToTheClientsThatDrawIt(t *testing.T) {
+	f := newAggroFix(t, 10)
+	stool := f.npc(2001, "Dice Stool", 1, creationBody, 1010, 1000)
+	table := f.npc(2002, "Dice Table", 1, creationBody, 1000, 1010)
+	art := map[string]database.DecorArt{"dice stool": {Name: "dice stool", Model: 0xD06E3B85, Zone: 16, Kind: database.DecorArtOnly},
+		"dice table": {Name: "dice table", Model: 0x68603ACB, Zone: 49}}
+	f.w.SetDecorLights(nil, art, nil)
+	sees := func(id EntityID) bool {
+		f.w.mu.Lock()
+		defer f.w.mu.Unlock()
+		_, all, _ := f.w.viewCandidatesLocked(f.sess, f.w.sessionPlayerLocked(f.sess), f.sess.Connection(), nil, nil, nil)
+		return slices.ContainsFunc(all, func(e entityDist) bool { return e.ID == id })
+	}
+	if sees(stool.ServerID) || !sees(table.ServerID) {
+		t.Errorf("a PS2 sees the stool %v, the table %v; want only the table", sees(stool.ServerID), sees(table.ServerID))
+	}
+	f.sess.SetDecorLights(1)
+	if !sees(stool.ServerID) || !sees(table.ServerID) {
+		t.Errorf("vanilla sees the stool %v, the table %v; want both", sees(stool.ServerID), sees(table.ServerID))
+	}
+	f.sess.SetDecorLights(0)
+	f.w.SetDecorLights(nil, map[string]database.DecorArt{"dice table": art["dice table"]}, nil)
+	if !sees(stool.ServerID) {
+		t.Error("the row gone, the stool stays unseen")
 	}
 }
 

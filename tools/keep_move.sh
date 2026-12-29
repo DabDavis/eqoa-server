@@ -23,6 +23,8 @@
 #   EXTRA      small files beside the database to carry over at the move
 #   EXTRA_DBS  small SQLite files to carry over at the move, by their full paths, the same there
 #   OLD_PORT   the game port here when it is not GAME_PORT
+#   ALSO       a JSON list of the forwarders of machines the server was on before this one, still passing players
+#              on: [{"peer":"10.12.0.1:10072","token":"..."}] goes into keep.link there (udp/link.go)
 #   BUILD      a gameserver to put in place here just before the save (the running one execs into it); without it
 #              the running build must be the one there
 #   PAIR, ME, OTHER, OTHER_NEW_DIR   two servers moved together, one run of this script each at the same time
@@ -130,7 +132,8 @@ move() {
 		tcp+="${tcp:+,}{\"listen\":\":${p%%:*}\",\"to\":\"$NEW_IP:${p%%:*}\",\"proxy\":$([ "${p#*:}" = proxy ] && echo true || echo false)}"
 	done
 	pair=""
-	[ -n "${PAIR:-}" ] && pair=",\"ready\":\"$NEW_DIR/keep.ready\",\"with\":\"$OTHER_NEW_DIR/keep.ready\""
+	[ -n "${ALSO:-}" ] && pair=",\"also\":$ALSO"
+	[ -n "${PAIR:-}" ] && pair+=",\"ready\":\"$NEW_DIR/keep.ready\",\"with\":\"$OTHER_NEW_DIR/keep.ready\""
 	far "rm -f $NEW_DIR/keep.ready; umask 077; cat > $NEW_DIR/keep.link" <<<"{\"peer\":\"$OLD_IP:${OLD_PORT:-$GAME_PORT}\",\"claim\":\"$OLD_IP:$CLAIM_PORT\",\"token\":\"$TOKEN\"$pair}" || fail "keep.link"
 	if [ "$WARN" -gt 0 ]; then
 		kill -USR1 "$pid"

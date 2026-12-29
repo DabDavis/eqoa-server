@@ -283,3 +283,112 @@ func TestAQuestTakenAgainHandsOverALostItem(t *testing.T) {
 		}
 	})
 }
+
+const honorsTunic = 10049
+
+// honorsTunicFixture is The Honor's Tunic's middle: Dolby takes two medallions,
+// Grocer Peltham hands over a silver glowing bar (edit: his step's columns, set
+// before the quest is read) and Dolby wants it. The player holds the bar, Dolby's
+// step next.
+func honorsTunicFixture(t *testing.T, edit string, cost int) (f *questFixture, dolby, peltham uint32, bar int) {
+	t.Helper()
+	f = newQuestFixture(t)
+	bar = f.pattern("Silver Glowing Bar", 999)
+	medal := f.pattern("orcish war medallion", 20)
+	f.exec(`UPDATE itempattern SET trade = 0, itemcost = ? WHERE patternid = ?`, cost, bar)
+	add := func(id int, serverID entity.EntityID, name string, x float32) uint32 {
+		return f.tw.add(id, &entity.NPC{ServerID: serverID, Name: name, NPCID: int(serverID), SpawnX: x, SpawnY: 54.1, SpawnZ: 15725.5})
+	}
+	dolby = add(2, 104081, "Dolby", 25403.5)
+	peltham = add(3, 104082, "Grocer Peltham", 25404.5)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes, offer, accept, decline, started)
+		VALUES (?, 'The Honor''s Tunic', 1, 'Dolby', 1, 60, '10', 'Dolby: Will you?', 'Yes.', 'No.', 'Dolby: Go.')`, honorsTunic)
+	step := `INSERT INTO queststeps (questid, step, kind, target, items, tunar, journal, rewarditems, xp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	f.exec(step, honorsTunic, 1, "give", "Dolby", fmt.Sprintf("%d*2", medal), 0, "Bring two medallions.", "", 0)
+	f.exec(step, honorsTunic, 2, "give", "Grocer Peltham", "", 260, "Buy a silver glowing bar.", fmt.Sprint(bar), 0)
+	f.exec(step, honorsTunic, 3, "give", "Dolby", fmt.Sprint(bar), 0, "Bring the bar to Dolby.", "", 100)
+	if edit != "" {
+		f.exec(`UPDATE queststeps SET `+edit+` WHERE questid = ? AND step = 2`, honorsTunic)
+	}
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.tw.p.Tunar = 600
+	f.take(dolby)
+	f.own(medal, 2)
+	f.tw.talk(dolby)
+	f.tw.talk(peltham)
+	f.msgs()
+	if s, _ := f.progress(honorsTunic); s != 3 || f.held(bar) != 1 {
+		t.Fatalf("the bar had, step %d with %d bars, want step 3 with one", s, f.held(bar))
+	}
+	return
+}
+
+// Live petition 8150: a quest given up without the item it wants, one that trades
+// and was bought, goes on from the step that sells it, is told so, and can be
+// finished once it is paid for again. The controls go on where they were left: the
+// item in the pack or the bank, a step that paid, and an item handed out for
+// nothing that a merchant would buy; one a merchant pays nothing for is had again.
+func TestAQuestTakenAgainGoesBackToBuyALostItem(t *testing.T) {
+	const name = "The Honor's Tunic"
+	left := "box:" + fmt.Sprintf(questResumeLine, name)
+	lost := "box:" + fmt.Sprintf(questResumeLostLine, name, "Silver Glowing Bar")
+	t.Run("sold", func(t *testing.T) {
+		f, dolby, peltham, bar := honorsTunicFixture(t, "", 260)
+		f.lose(bar)
+		f.giveUp(honorsTunic)
+		f.relog()
+		f.tw.p.Tunar = 340
+		msgs := f.take(dolby)
+		if s, _ := f.progress(honorsTunic); s != 2 || f.held(bar) != 0 {
+			t.Fatalf("taken again, step %d with %d bars, want step 2 with none", s, f.held(bar))
+		}
+		f.want(msgs, lost, "add:Buy a silver glowing bar.")
+		f.not(msgs, left)
+		f.tw.talk(peltham)
+		if s, _ := f.progress(honorsTunic); s != 3 || f.held(bar) != 1 || f.tw.p.Tunar != 80 {
+			t.Fatalf("bought again, step %d, %d bars, %d tunar left, want step 3, one and 80", s, f.held(bar), f.tw.p.Tunar)
+		}
+		f.tw.talk(dolby)
+		f.msgs()
+		if _, done := f.progress(honorsTunic); done != 1 {
+			t.Fatal("the bar bought again did not finish the quest")
+		}
+	})
+	for _, c := range []struct {
+		name, edit string
+		cost       int
+		have       string // where the bar is when the quest is given up
+		step       int    // the step it is taken again at
+	}{
+		{"in the pack", "", 260, "pack", 3},
+		{"in the bank", "", 260, "bank", 3},
+		{"the step paid experience", "xp = 50", 260, "", 3},
+		{"the step gave tunar", "rewardtunar = 5", 260, "", 3},
+		{"the step had an event", `events = '[{"on":"done","do":"say","text":"Here."}]'`, 260, "", 3},
+		{"free, and a merchant buys it", "kind = 'talk', tunar = 0", 260, "", 3},
+		{"free, and worth nothing", "kind = 'talk', tunar = 0", 0, "", 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, dolby, _, bar := honorsTunicFixture(t, c.edit, c.cost)
+			switch c.have {
+			case "":
+				f.lose(bar)
+			case "bank":
+				f.exec(`UPDATE charinventory SET location = 1 WHERE serverid = ? AND patternid = ?`, f.sid, bar)
+			}
+			f.giveUp(honorsTunic)
+			msgs := f.take(dolby)
+			if s, _ := f.progress(honorsTunic); s != c.step {
+				t.Fatalf("taken again at step %d, want %d", s, c.step)
+			}
+			if c.step == 3 {
+				f.want(msgs, left)
+				f.not(msgs, lost)
+			} else {
+				f.want(msgs, lost)
+			}
+		})
+	}
+}

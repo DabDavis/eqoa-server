@@ -1996,10 +1996,13 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	// the player taking up again a quest it gave up past a raised creature goes on
 	// from where it gave it up (questresume.go); a GM's give starts where the GM says
-	resumed, picks := false, ""
+	resumed, picks, gone := false, "", ""
 	if step == 0 && !gm {
 		if rs, rp := q.resumeStepLocked(c, qu); rs != nil {
 			st, picks, resumed = rs, rp, true
+			if back, item := q.handoutAgainLocked(p, qu, rs); back != nil {
+				st, gone = back, item // the step that hands out what the player lost (questneeds.go)
+			}
 		}
 	}
 	if st == nil {
@@ -2047,7 +2050,9 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	q.addLineLocked(sess, c, q.lineLocked(cq))
 	q.tellLocked(c, sess, questVoice(qu), sayLines(qu.Started)...)
 	q.tellLocked(c, sess, "", questReceived)
-	if resumed {
+	if gone != "" {
+		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeLostLine, qu.Name, gone))
+	} else if resumed {
 		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeLine, qu.Name))
 	}
 	who := fmt.Sprintf("character %d", c.serverID)

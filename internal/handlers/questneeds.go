@@ -27,7 +27,8 @@ import (
 //   - a quest taken again at its kept step hands over again what the steps
 //     behind it handed out and a step still to do wants, as far as the pack and
 //     the bank lack it. No Trade items alone: one that trades could be passed
-//     on and had again each time round;
+//     on and had again each time round, so the quest goes back to the step
+//     that sells it (handoutAgainLocked);
 //   - selling one that trades, or destroying any, that a quest under way needs is
 //     asked about first (PartingAsks): done once more it goes.
 
@@ -252,7 +253,6 @@ func (q *QuestEngine) lostHandoutsLocked(p *entity.Player, qu *database.Quest, s
 		delete(out, it.PatternID)
 	}
 	need := stepsNeed(qu, st.Step)
-	asc := q.ascendedMapLocked()
 	var lost []database.ItemCount
 	for _, id := range order {
 		n := min(out[id], need[id])
@@ -264,19 +264,84 @@ func (q *QuestEngine) lostHandoutsLocked(p *entity.Player, qu *database.Quest, s
 			log.Printf("Quests: item %d of %q: %v", id, qu.Name, err)
 			continue
 		}
-		if pat.Trade == 0 {
-			continue
-		}
-		for _, r := range q.heldItems(p) {
-			if asc[r.Pattern.PatternID] == id {
-				n -= r.StackLeft // an Ascended record stands for it
-			}
-		}
-		if n > 0 {
+		if pat.Trade != 0 {
 			lost = append(lost, database.ItemCount{PatternID: id, Count: n})
 		}
 	}
-	return q.notHeldLocked(p, lost)
+	return q.lacksLocked(p, lost)
+}
+
+// lacksLocked is the items the player's pack, where an Ascended record stands
+// for its own, and bank lack. Must be called with q.mu held.
+func (q *QuestEngine) lacksLocked(p *entity.Player, items []database.ItemCount) []database.ItemCount {
+	asc := q.ascendedMapLocked()
+	var short []database.ItemCount
+	for _, it := range items {
+		for _, r := range q.heldItems(p) {
+			if asc[r.Pattern.PatternID] == it.PatternID {
+				it.Count -= r.StackLeft
+			}
+		}
+		if it.Count > 0 {
+			short = append(short, it)
+		}
+	}
+	return q.notHeldLocked(p, short)
+}
+
+// handoutAgainLocked is the step a quest taken up again at st goes on from
+// instead, and the item gone: the earliest step before st that handed out one
+// that trades, which a step from st on wants and the player's pack and bank lack
+// (nil: st it is). A No Trade one is handed over again (lostHandoutsLocked); one
+// that trades is had again as it was had first. Live petition 8150: Grocer
+// Peltham's silver glowing bar, 260 tunar, sold by mistake, and The Honor's Tunic,
+// given up and taken again, went on at the step that wants the bar, with nobody
+// to sell another.
+//
+// Giving a quest up must earn nothing, so only a step that asks tunar or items
+// for what it hands out, or whose item a merchant pays nothing for, is gone back
+// to, and never past a step that pays: experience, tunar, spells, standing, a
+// choice, an event, or an item no later step wants. Must be called with q.mu
+// held.
+func (q *QuestEngine) handoutAgainLocked(p *entity.Player, qu *database.Quest, st *database.QuestStep) (back *database.QuestStep, gone string) {
+	if p == nil || q.items == nil || st.AnyOrder {
+		return nil, ""
+	}
+	need := stepsNeed(qu, st.Step)
+	for i := len(qu.Steps) - 1; i >= 0; i-- {
+		s := &qu.Steps[i]
+		if s.Step >= st.Step {
+			continue
+		}
+		rw := s.RewardFor(p.Class)
+		if s.AnyOrder || rw.XP > 0 || rw.Tunar > 0 || len(rw.Spells) > 0 || len(s.Factions) > 0 ||
+			len(s.Events) > 0 || len(s.Choices.Options) > 0 {
+			break
+		}
+		handed, later := map[int]int{}, stepsNeed(qu, s.Step+1)
+		for _, it := range rw.Items {
+			if later[it.PatternID] < 1 {
+				return back, gone // the player's to keep
+			}
+			handed[it.PatternID] += it.Count
+		}
+		asks := s.Kind == database.StepGive && (s.Tunar > 0 || len(s.Items) > 0)
+		for id, n := range handed {
+			lacks := q.lacksLocked(p, []database.ItemCount{{PatternID: id, Count: min(n, need[id])}})
+			if len(lacks) == 0 {
+				continue
+			}
+			pat, err := q.items.GetItemPattern(id)
+			if err != nil || pat == nil {
+				log.Printf("Quests: item %d of %q: %v", id, qu.Name, err)
+				continue
+			}
+			if pat.Trade == 0 && (asks || sellPrice(pat.ItemCost, 1, 1) == 0) {
+				back, gone = s, pat.ItemName
+			}
+		}
+	}
+	return back, gone
 }
 
 // questNotSold is the refusal's words.

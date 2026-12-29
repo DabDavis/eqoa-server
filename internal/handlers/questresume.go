@@ -29,6 +29,10 @@ import (
 // questResumeLine is what a player taking up again a quest it gave up is told.
 const questResumeLine = "You take up %q again where you left it."
 
+// questResumeLostLine is the same with an item it needs gone, one to be had again
+// (handoutAgainLocked).
+const questResumeLostLine = "You take up %q again. You no longer have the %s it needs, so you must get another."
+
 // raisedBehind reports whether a step before step raises a creature that stands
 // out of the world: its spawns (stepSpawns: its start's and the step before's
 // done's) name one of its creatures, and that creature is spawn-only.

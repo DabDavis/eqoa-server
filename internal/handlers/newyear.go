@@ -121,7 +121,7 @@ type NewYear struct {
 	body     []byte // the last show sent, its clock left out
 	volleyed time.Time
 	pops     *popBook  // who popped whom (partypopper.go)
-	open     bool      // the season is on, whatever is rehearsed
+	open     bool      // the quests are: the season is on, or theirs alone, whatever is rehearsed
 	shut     time.Time // since when it is off, zero while it is on
 	volley   int
 }
@@ -176,7 +176,13 @@ func (n *NewYear) Tick(now time.Time) {
 				s, err = n.db.NewYearShow(true)
 			}
 			if err == nil {
-				if n.open = s != nil; n.open {
+				n.open = s != nil
+				if !n.open {
+					if n.open, err = n.db.SeasonActive(database.NewYearQuestSeason); err != nil {
+						log.Printf("NewYear: %v", err)
+					}
+				}
+				if n.open {
 					n.shut = time.Time{}
 				} else if n.shut.IsZero() {
 					n.shut = now
@@ -482,18 +488,20 @@ func (h *PartyHandler) Handle(sess *session.Session, msg *protocol.Message) erro
 // newYearSeason is the event's season (gmseasons); newYearAdmin the account level
 // that turns it.
 const (
-	newYearSeason = "New Year"
+	newYearSeason = database.NewYearSeason
 	newYearAdmin  = 2
 )
 
 // newYearUsage is #newyear's line in #help.
-const newYearUsage = "#newyear [on|off|test [seconds]|stop]"
+const newYearUsage = "#newyear [on|off|quest on|quest off|test [seconds]|stop]"
 
 // newYearCommand is #newyear: when the next drop is; test, a rehearsal of the
 // drop in so many seconds (75), the season on or off; stop, it is called off;
 // on and off, an admin's: the season's switch, and with it the whole event, the
 // ball drop, its NPCs and lights, Muniel's quests and the poppers (jibrish,
 // 2026-12-28: "only turn it on when we wish? Tie it to the other command").
+// quest on and off, an admin's too: the quests, the poppers and their NPCs with
+// no ball drop (database.NewYearQuestSeason); off ends these as well.
 func (h *ChatHandler) newYearCommand(sess *session.Session, args []string) {
 	n := newYear.Load()
 	if n == nil {
@@ -504,14 +512,33 @@ func (h *ChatHandler) newYearCommand(sess *session.Session, args []string) {
 	if len(args) == 0 {
 		n.mu.Lock()
 		_, next := n.drops(now)
-		on := n.show != nil
+		state := "off (its season is off, or no newyearshow row)"
+		switch {
+		case n.show != nil:
+			state = "on"
+		case n.open:
+			state = "the quests alone are on, no ball drop"
+		}
 		n.mu.Unlock()
-		h.gmReply(sess, fmt.Sprintf("#newyear: %s, next %s at %s UTC (in %s)", map[bool]string{true: "on", false: "off (its season is off, or no newyearshow row)"}[on],
+		h.gmReply(sess, fmt.Sprintf("#newyear: %s, next %s at %s UTC (in %s)", state,
 			next.Name, next.At.UTC().Format("Jan 2 15:04:05"), next.At.Sub(now).Round(time.Second)))
 		return
 	}
 	switch strings.ToLower(args[0]) {
-	case "on", "off":
+	case "on", "off", "quest", "quests":
+		quests := strings.HasPrefix(strings.ToLower(args[0]), "quest")
+		turn := args[0]
+		if quests {
+			turn = ""
+			if len(args) > 1 {
+				turn = args[1]
+			}
+		}
+		on := strings.EqualFold(turn, "on")
+		if !on && !strings.EqualFold(turn, "off") {
+			h.gmReply(sess, "Usage: "+newYearUsage)
+			return
+		}
 		level := 0
 		if h.access != nil {
 			level, _ = h.access.AccessLevel(sess.AccountID())
@@ -525,7 +552,15 @@ func (h *ChatHandler) newYearCommand(sess *session.Session, args []string) {
 			h.gmReply(sess, "#newyear: the seasons are not running")
 			return
 		}
-		on := strings.EqualFold(args[0], "on")
+		whole, err := n.db.SeasonActive(newYearSeason)
+		if err != nil {
+			h.gmReply(sess, fmt.Sprintf("#newyear: %v", err))
+			return
+		}
+		if quests && whole {
+			h.gmReply(sess, "#newyear: the whole event is on, its quests with it; #newyear off ends all of it")
+			return
+		}
 		if on {
 			if ok, err := n.db.HasNewYearShow(); err != nil || !ok {
 				h.gmReply(sess, "#newyear: nothing to turn on: its data is not in this database (tools/new_year_20261227.py)")
@@ -536,7 +571,28 @@ func (h *ChatHandler) newYearCommand(sess *session.Session, args []string) {
 		if p := h.gameWorld.SessionPlayer(sess); p != nil {
 			by = p.Name
 		}
-		h.gmReply(sess, "#newyear: "+e.TurnSeason(newYearSeason, on, by))
+		// the quests' own season goes off with the whole, or off would leave
+		// them; after the whole is on, that they never close between
+		line := ""
+		if !quests {
+			line = e.TurnSeason(newYearSeason, on, by)
+		}
+		if alone, err := n.db.SeasonActive(database.NewYearQuestSeason); quests || err != nil || alone {
+			want := quests && on
+			did := e.TurnSeason(database.NewYearQuestSeason, want, by)
+			switch is, err := n.db.SeasonActive(database.NewYearQuestSeason); {
+			case err != nil || is != want: // it says why
+				line = strings.TrimPrefix(line+"; "+did, "; ")
+			case quests && on:
+				line = "Muniel's quests, the poppers and their NPCs are ON, with no ball drop"
+			case quests:
+				line = "Muniel's quests, the poppers and their NPCs are OFF"
+			}
+		}
+		h.gmReply(sess, "#newyear: "+line)
+		n.mu.Lock()
+		n.read = time.Time{} // looked at on the next tick
+		n.mu.Unlock()
 	case "test":
 		secs := 75
 		if len(args) > 1 {

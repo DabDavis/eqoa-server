@@ -502,3 +502,87 @@ func TestTheEventsSwitch(t *testing.T) {
 type levelOf func() int
 
 func (l levelOf) AccessLevel(int) (int, error) { return l(), nil }
+
+// #newyear quest on opens the quests and lets in the NPCs they need, with no
+// show, no countdown and the rest of the event's NPCs held out; the whole event
+// takes over from it without a close between, and off ends both.
+func TestTheQuestsAlone(t *testing.T) {
+	f, n := newYearRig(t)
+	defer newYear.Store(newYear.Swap(n))
+	e := NewTriggerEngine(f.db, n.gw, n.sm, nil)
+	defer triggerEngine.Store(triggerEngine.Swap(e))
+	level := 1
+	h := &ChatHandler{gameWorld: n.gw, access: levelOf(func() int { return level })}
+	f.sess.SetAccountID(1)
+	needed := []string{"Fizz Sparkwick", "Popp Corkwick", "Dazzle Brightfuse", PartyLauncher}
+	shows := []string{NewYearKeeper, PartyApprentice}
+	for _, name := range append(append([]string{}, needed...), shows...) {
+		if _, err := f.db.Exec(`INSERT INTO npcseason (name, season) VALUES (?, 'New Year')`, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Date(2027, 1, 1, 4, 49, 55, 0, time.UTC) // ten minutes and five seconds before New York's
+	is := func(quests, show bool, when string) {
+		t.Helper()
+		at = at.Add(newYearTick)
+		n.Tick(at) // the very next: a command is not waited on
+		held, err := f.db.NPCSeasonHeld()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n.Open() != quests || (n.show != nil) != show {
+			t.Errorf("%s: quests %v, show %v, want %v, %v", when, n.Open(), n.show != nil, quests, show)
+		}
+		for _, name := range needed {
+			if held[database.NPCClassKey(name)] == quests {
+				t.Errorf("%s: %s held %v", when, name, quests)
+			}
+		}
+		for _, name := range shows {
+			if held[database.NPCClassKey(name)] == show {
+				t.Errorf("%s: %s held %v", when, name, show)
+			}
+		}
+	}
+	do := func(args ...string) { h.newYearCommand(f.sess, args) }
+	is(false, false, "patched in")
+	do("quest", "on")
+	is(false, false, "a GM who is no admin")
+	level = newYearAdmin
+	do("quest")
+	do("quest", "maybe")
+	is(false, false, "neither on nor off")
+	do("quest", "on")
+	is(true, false, "the quests")
+	drain(f.sess)
+	for i := 0; i < 60; i++ { // past the ten minutes' line
+		at = at.Add(newYearTick)
+		n.Tick(at)
+	}
+	for _, m := range drain(f.sess) {
+		if bytes.Contains(m, wideBytes("The ball drops")) {
+			t.Error("the countdown is said with the quests alone")
+		}
+	}
+	if n.keeperWords(at) != "" {
+		t.Error("the timekeeper has a midnight to tell")
+	}
+	do("on")
+	is(true, true, "the whole event")
+	do("quests", "off")
+	is(true, true, "the quests off under the whole event")
+	do("off")
+	is(false, false, "all of it off")
+	do("quest", "on")
+	do("off")
+	is(false, false, "off after the quests alone")
+	do("quest", "on")
+	do("quest", "off")
+	is(false, false, "the quests off")
+	do("quest", "on")
+	n.show, _ = f.db.NewYearShow(false)
+	n.test = newYearDrop{At: at.Add(time.Minute), Name: newYearHome, Year: 2027, Test: true}
+	if n.Tick(at.Add(newYearTick)); !n.Open() || n.show == nil {
+		t.Error("a rehearsal closes the quests, or they stop it")
+	}
+}

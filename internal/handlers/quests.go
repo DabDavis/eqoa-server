@@ -183,7 +183,7 @@ type QuestEngine struct {
 	// wake is nudge's and nudgeChar's: the marks and trackers looked at now,
 	// of the characters in woken or, wokenAll, of everybody. moves counts each
 	// character's nudges, for what is worked out again only at a change
-	// (headKeyLocked). wokenMu is theirs alone: a nudge comes with q.mu held or not.
+	// (questkeptpass.go). wokenMu is theirs alone: a nudge comes with q.mu held or not.
 	wake     chan struct{}
 	wokenMu  sync.Mutex
 	woken    map[uint32]bool
@@ -293,6 +293,8 @@ type QuestEngine struct {
 	// read the pack, keeping nothing from the pass before (questtakecache.go;
 	// tests: the reference a kept pass is held to)
 	noTakeCache, noPackCache bool
+	// noKeptPass works every set out every second (questkeptpass.go): a test's
+	noKeptPass bool
 	// cacheIgnore switches invalidations off (tests: the controls)
 	cacheIgnore uint8
 }
@@ -385,6 +387,11 @@ type questChar struct {
 	// last read, kept from one marks pass to the next (questtakecache.go)
 	takes *takeCands
 	pack  *packCache
+	// marksKept, pointersKept and headKept are what its marks, pointers and
+	// head marks were last worked out from (questkeptpass.go); pointersToken
+	// the journal's token then: a line since is worked out after
+	marksKept, pointersKept, headKept keptPass
+	pointersToken                     uint32
 	// progressOn is whether its client draws the quest tracker,
 	// progressSent the last one it was sent (questprogress.go)
 	progressOn   bool
@@ -425,11 +432,8 @@ type questChar struct {
 	// resume is the step each quest it gave up past a raised creature goes on
 	// from when taken again (questresume.go; kept in charquestresume)
 	resume map[int]database.QuestResume
-	// headKey is what the marks over the NPCs' heads were last worked out
-	// from, headAt when, headSent the set given the World
+	// headSent is the marks over the NPCs' heads as the World was given them
 	// (questheadmarks.go)
-	headKey  string
-	headAt   time.Time
 	headSent string
 	// stranded is when it was first seen on an encounter's kill with no run of
 	// the encounter, by link (questencounter.go)
@@ -951,6 +955,7 @@ func (q *QuestEngine) Journal(serverID uint32) (uint32, []string) {
 	c.box = nil
 	lines := q.linesLocked(c)
 	c.shown = append([]string(nil), lines...)
+	c.pointersKept = keptPass{} // without its pointers
 	return c.token, lines
 }
 
@@ -2514,6 +2519,9 @@ func (q *QuestEngine) forgetChoicesLocked(c *questChar, given int) []int {
 			out = append(out, id)
 		}
 	}
+	if len(out) > 0 {
+		q.nudgeChar(c.serverID)
+	}
 	return out
 }
 
@@ -2565,6 +2573,7 @@ func (q *QuestEngine) giveUpLocked(cq *database.CharQuest) {
 		if c := q.chars[cq.ServerID]; c != nil {
 			delete(c.quests, cq.QuestID)
 		}
+		q.nudgeChar(cq.ServerID)
 		return
 	}
 	q.saveLocked(cq)

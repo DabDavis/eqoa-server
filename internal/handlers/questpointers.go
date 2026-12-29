@@ -494,9 +494,17 @@ func (q *QuestEngine) syncPointers(whose ...uint32) {
 		if len(c.pointerIDs) == 0 && !NextGiverPointer() {
 			return
 		}
-		if sess := q.sessionOf(id); sess != nil {
-			q.syncPointersLocked(sess, q.playerOf(sess), c)
+		sess := q.sessionOf(id)
+		if sess == nil {
+			return
 		}
+		p := q.playerOf(sess)
+		k, keep := q.passNowLocked(p, c, time.Now())
+		if keep && c.token == c.pointersToken && c.pointersKept.stands(k, keptPassAge, keptPassMove) {
+			return
+		}
+		q.syncPointersLocked(sess, p, c)
+		c.pointersKept, c.pointersToken = k, c.token
 	})
 }
 

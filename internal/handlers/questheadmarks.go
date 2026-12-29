@@ -1,9 +1,7 @@
 package handlers
 
 import (
-	"encoding/binary"
 	"fmt"
-	"hash/fnv"
 	"log"
 	"sort"
 	"strings"
@@ -158,7 +156,7 @@ func (q *QuestEngine) SetHeadMarks(p *entity.Player, on bool) {
 	}
 	q.mu.Lock()
 	c := q.namedLocked(p.CharServerID, p.Name)
-	c.headKey, c.headSent = "", ""
+	c.headKept, c.headSent = keptPass{}, ""
 	q.mu.Unlock()
 	if !on && q.gw != nil {
 		q.gw.SetQuestHeadMarks(p.CharServerID, nil)
@@ -183,7 +181,7 @@ func (q *QuestEngine) headMarksOn(p *entity.Player) bool {
 }
 
 // syncHeadMarks works out the marks of each character in the world whose
-// client asked, when what they hang on changed (headKeyLocked) or headEvery
+// client asked, when what they hang on changed (questkeptpass.go) or headEvery
 // went by, and gives the World a set that differs from the last: of the
 // characters named, nobody named everybody's. Off the engine's own goroutine,
 // every second and at each nudge.
@@ -201,15 +199,15 @@ func (q *QuestEngine) syncHeadMarks(now time.Time, whose ...uint32) {
 			if c.headSent != "" {
 				q.gw.SetQuestHeadMarks(id, nil)
 			}
-			c.headKey, c.headSent = "", ""
+			c.headKept, c.headSent = keptPass{}, ""
 			return
 		}
+		k, keep := q.passNowLocked(p, c, now)
+		if keep && c.headKept.stands(k, headEvery, -1) {
+			return
+		}
+		c.headKept = k
 		look := q.lookAllAt(sess)
-		key := q.headKeyLocked(look, sess, p)
-		if key == c.headKey && now.Sub(c.headAt) < headEvery {
-			return
-		}
-		c.headKey, c.headAt = key, now
 		end := q.beginPassLocked(p)
 		m := q.headMarksLocked(look, p, c)
 		end()
@@ -219,28 +217,6 @@ func (q *QuestEngine) syncHeadMarks(now time.Time, whose ...uint32) {
 			log.Printf("QuestHeadMarks: %s: %s", p.Name, clip(s, 300))
 		}
 	})
-}
-
-// headKeyLocked is what a character's marks hang on: the changes of its own
-// quests (movesOf) and of everybody's (gen), the mode, its level, class, race
-// and tunar, its standings a quest asks for, and its pack as its client's list
-// holds it. Until 2026-12-27 a step of anybody's quest was a change of
-// everybody's, and its standings were seen by that alone.
-func (q *QuestEngine) headKeyLocked(look *factionLook, sess *session.Session, p *entity.Player) string {
-	h := fnv.New64a()
-	var b [8]byte
-	for _, f := range q.cat.asked {
-		binary.LittleEndian.PutUint64(b[:], uint64(look.got[f]))
-		h.Write(b[:])
-	}
-	if l := sessionInvList(sess); l != nil {
-		l.mu.Lock()
-		for _, r := range l.recs {
-			fmt.Fprintf(h, "%d*%d,", r.patternID, r.qty)
-		}
-		l.mu.Unlock()
-	}
-	return fmt.Sprintf("%d %d %d %d %d %d %d %x", q.gen.Load(), q.movesOf(p.CharServerID), questHeadMode.Load(), p.Level, p.Class, p.Race, p.Tunar, h.Sum64())
 }
 
 // markedWithFollowUps is table questmarks' quests and every quest that follows

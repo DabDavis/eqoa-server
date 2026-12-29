@@ -242,6 +242,7 @@ func (r npcFactionRow) rank() float32 {
 // set it is database.DefaultFactions with no hits, starts or members.
 type factionTable struct {
 	set    bool
+	gen    uint64            // counts the changes of what a standing starts at (questface.go)
 	list   []FactionStanding // standing high to low, then name
 	byName map[string]int
 	hits   map[string][]FactionHit    // by NPCClassKey
@@ -271,6 +272,7 @@ func (t *factionTable) ensure() {
 
 func (t *factionTable) setDefaults(d []database.FactionDefault) {
 	t.set = true
+	t.gen++
 	t.list = make([]FactionStanding, 0, len(d))
 	t.byName = make(map[string]int, len(d))
 	for _, f := range d {
@@ -286,6 +288,7 @@ func (t *factionTable) setDefaults(d []database.FactionDefault) {
 
 // forget drops what was worked out from the starts and the members.
 func (t *factionTable) forget() {
+	t.gen++
 	t.combos.Clear()
 	t.npcNames.Clear()
 }

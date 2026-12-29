@@ -80,6 +80,7 @@ func TestAStepLooksAtItsCharacterAlone(t *testing.T) {
 // quest asks for changes nothing.
 func TestHeadMarksAreWorkedOutAgainForWhoChanged(t *testing.T) {
 	setHeadMode(t, "all")
+	defer database.SetInventorySettle(database.SetInventorySettle(0)) // the packs were written a moment ago
 	qe, ps, _, cs := newMarksBench(t, 200, 3)
 	for _, p := range ps {
 		qe.gw.WantQuestHeadMarks(p, true)
@@ -91,7 +92,7 @@ func TestHeadMarksAreWorkedOutAgainForWhoChanged(t *testing.T) {
 		at = at.Add(time.Second)
 		qe.syncHeadMarks(at)
 		for i, c := range cs {
-			if again := c.headAt.Equal(at); again != want[i] {
+			if again := c.headKept.at.Equal(at); again != want[i] {
 				t.Errorf("%s: character %d's worked out again: %v, want %v", what, i, again, want[i])
 			}
 		}

@@ -209,6 +209,7 @@ func (q *QuestEngine) reconcileLocked(c *questChar, now time.Time) {
 					c.infection = inf
 					if !inf.Active(now) {
 						delete(c.quests, id)
+						q.nudgeChar(c.serverID)
 					}
 				}
 				continue
@@ -222,6 +223,7 @@ func (q *QuestEngine) reconcileLocked(c *questChar, now time.Time) {
 			continue
 		}
 		delete(c.quests, id)
+		q.nudgeChar(c.serverID)
 		log.Printf("Weres: character %d's %s marker taken: no infection in force stands behind it", c.serverID, beast(line))
 	}
 	if inf := c.infection; inf.Active(now) {
@@ -231,6 +233,7 @@ func (q *QuestEngine) reconcileLocked(c *questChar, now time.Time) {
 				return
 			}
 			c.quests[id] = &database.CharQuest{ServerID: c.serverID, QuestID: id, Done: 1, Updated: inf.AppliedAt.UTC().Format(time.RFC3339)}
+			q.nudgeChar(c.serverID)
 		}
 	}
 }

@@ -299,9 +299,20 @@ func (q *QuestEngine) syncMarks(now time.Time, whose ...uint32) {
 		if !c.marksOn {
 			return
 		}
-		if sess := q.sessionOf(id); sess != nil {
-			q.sendMarksLocked(sess, q.playerOf(sess), c)
+		sess := q.sessionOf(id)
+		if sess == nil {
+			return
 		}
+		p := q.playerOf(sess)
+		k, keep := q.passNowLocked(p, c, now)
+		if len(q.spawns[id]) > 0 {
+			k, keep = keptPass{}, false // its own spawns are marked where they walk
+		}
+		if keep && c.marksSent != "" && c.marksKept.stands(k, keptPassAge, keptPassMove) {
+			return
+		}
+		q.sendMarksLocked(sess, p, c)
+		c.marksKept = k
 	})
 }
 

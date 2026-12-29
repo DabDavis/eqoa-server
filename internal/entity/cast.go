@@ -1107,6 +1107,10 @@ func (p *Player) castWaitFor(spell *CastSpell, now time.Time) (castWait, time.Ti
 // Must be called with the lock held.
 func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastSpell, targetObjectID uint32, now time.Time,
 	hands bool) (targets []EntityID, refusal string, fizzle bool) {
+	// Bat Form and Mist Form cast no ability but the vampires' own (vampireforms.go)
+	if refusal = p.vampireFormRefusal(spell, now); refusal != "" {
+		return nil, refusal, false
+	}
 	// a charm while a pet is out is refused before anything is looked at,
 	// whatever is targeted (charm.go)
 	refusal = w.charmPetRefusalLocked(p, spell)

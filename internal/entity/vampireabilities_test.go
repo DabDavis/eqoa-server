@@ -191,7 +191,8 @@ func TestAVampiresFormSetsItsStat(t *testing.T) {
 		t.Errorf("Mist Form: AC %d, want 2000", got)
 	}
 	song := CastSpell{SpellID: 905, DisplayIndex: 2, Scope: 0, Name: "Strength Song", CastTime: time.Second, Recast: time.Second,
-		Range: 30, Def: ParseSpellText("Self, Increase STR by 12, 10min")}
+		Range: 30, ItemCast: true, // of an item: an ability is refused in Mist Form (vampireforms.go)
+		Def: ParseSpellText("Self, Increase STR by 12, 10min")}
 	m.land(t, song, m.me, 10*time.Second)
 	if got := m.p.StatNow(StatStr); got != 12 {
 		t.Errorf("Mist Form under a +12 song: STR %d, want 12", got)

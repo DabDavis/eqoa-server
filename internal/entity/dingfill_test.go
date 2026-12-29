@@ -22,14 +22,18 @@ func TestADingFillsHitPointsAndPower(t *testing.T) {
 	w.Players[p.ServerID] = p
 	s.SetECSEntity(p)
 	s.SetCharacterInWorld(true)
+	// the lock held as in the server: a level gained is told to the player's
+	// friends by a goroutine of its own, which reads the player under it
+	locked := func(f func()) { w.mu.Lock(); defer w.mu.Unlock(); f() }
+	award := func(xp int) { locked(func() { w.awardXP(s, p, xp) }) }
 
 	p.HP, p.Power = 3, 2
-	w.awardXP(s, p, 5)
+	award(5)
 	if p.Level != 14 || p.HP != 3 || p.Power != 2 {
 		t.Fatalf("the control: no level gained, HP %d power %d (level %d); want 3, 2", p.HP, p.Power, p.Level)
 	}
 	p.StatsDirty = false
-	w.awardXP(s, p, 100)
+	award(100)
 	if p.Level != 15 {
 		t.Fatalf("level %d, want 15", p.Level)
 	}
@@ -41,18 +45,22 @@ func TestADingFillsHitPointsAndPower(t *testing.T) {
 	}
 
 	// at the cap the experience is mastery points: no fill
-	p.Level, p.XPInLevel = MaxLevel, 0
-	p.RecalcStats(true)
-	p.HP, p.Power = 3, 2
-	w.awardXP(s, p, 1000000)
+	locked(func() {
+		p.Level, p.XPInLevel = MaxLevel, 0
+		p.RecalcStats(true)
+		p.HP, p.Power = 3, 2
+	})
+	award(1000000)
 	if p.Level != MaxLevel || p.HP != 3 || p.Power != 2 {
 		t.Errorf("at the cap: level %d HP %d power %d, want %d, 3, 2", p.Level, p.HP, p.Power, MaxLevel)
 	}
 
 	// a GM's level set
-	p.Level = 20
-	p.RecalcStats(true)
-	p.HP, p.Power = 3, 2
+	locked(func() {
+		p.Level = 20
+		p.RecalcStats(true)
+		p.HP, p.Power = 3, 2
+	})
 	if !w.SetPlayerLevel(p.CharServerID, 10) || p.HP != 3 || p.Power != 2 {
 		t.Errorf("a level set down: HP %d power %d, want 3, 2", p.HP, p.Power)
 	}

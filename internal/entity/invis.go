@@ -14,7 +14,9 @@ package entity
 // gave the invisibility (a creature's swing, spell or special, a training or
 // sparring dummy's swing, a duel's hit: the workbook's own rule ends at a
 // creature's swing only the parts it marks, which left the EQOA-Data lines'
-// invisibilities on, Sneak's, Stalk's and Improved Invisibility's); a pet's,
+// invisibilities on, Sneak's, Stalk's and Improved Invisibility's), the sun's
+// on a vampire too (vampire.go, 2026-12-29: by day in the open, never in the
+// shade or at night); a pet's,
 // every round it swings, its own casts and every hit on it. Nothing else of its bearer's ends it (the user,
 // 2026-11-02: "invisibility was dropping when emoting, pressing square, but
 // only should drop if casting a spell, or attacking a mob", then "potions

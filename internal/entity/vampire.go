@@ -191,11 +191,13 @@ func (w *World) vampireSunSystem(now time.Time) {
 }
 
 // sunBurnLocked is the sun's damage on a vampire: its hit points, its figure
-// (0x00DB from no one), and a death at 0. sess may be nil (no client to
+// (0x00DB from no one), the end of its invisibility (Jibrish, 2026-12-29: the
+// daytime damage "breaks invis"), and a death at 0. sess may be nil (no client to
 // tell). Must be called with the lock held.
 func (w *World) sunBurnLocked(sess *session.Session, p *Player, n int, now time.Time) {
 	p.HP = max(0, p.HP-n)
 	p.StatsDirty = true
+	w.breakInvisLocked(p, "the sun") // invis.go: every invisibility, whatever gave it
 	if sess != nil {
 		w.sendDamageIndication(sess, sunSource, -n, sess.PlayerObjectID(), 0) // the sun's on the player: untagged (numbertags.go)
 	}

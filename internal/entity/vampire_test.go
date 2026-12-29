@@ -442,3 +442,51 @@ func TestRealSanctuary(t *testing.T) {
 		t.Errorf("the control, the open ground north of the building: %d HP, want 1799", f.v.HP)
 	}
 }
+
+// The sun's damage ends a vampire's invisibility, whatever gave it, and
+// leaves the rest of its effects. The controls keep theirs: a vampire at
+// night, one under a roof by day, one with the damage set to 0, and the
+// mortal standing in the same sun.
+func TestTheSunEndsAVampiresInvisibility(t *testing.T) {
+	roof := &roofGround{roofs: []struct{ x0, z0, x1, z1, y float32 }{{4300, 6170, 4340, 6190, 300}}}
+	for _, c := range []struct {
+		what   string
+		hour   float32
+		x      float32 // the roof is over 4300 to 4340
+		damage int
+		seen   bool
+	}{
+		{"by day in the open", 12, 4350, 50, true},
+		{"by day under a roof", 12, 4320, 50, false},
+		{"at night in the open", 22, 4350, 50, false},
+		{"by day, the sun's damage off", 12, 4350, 0, false},
+	} {
+		f := newSunFixture(t, c.hour)
+		f.w.SetGround(roof)
+		f.w.SetVampireSun(VampireSun{Damage: c.damage, Interval: 6 * time.Second, Shade: true, GMs: true})
+		for _, p := range []*Player{f.v, f.m} {
+			p.World, p.X, p.Y, p.Z = 5, c.x, 274.13, 6180
+			p.Effects = []*ActiveEffect{
+				{SpellID: 700013, Name: "Sneak", Invis: true, Until: f.t0.Add(time.Hour)},
+				{SpellID: 700014, Name: "a buff", Until: f.t0.Add(time.Hour)},
+			}
+		}
+		f.sun(59)
+		if !f.v.Invisible() {
+			t.Errorf("%s: seen before the sun's tick", c.what)
+		}
+		f.sun(1)
+		if f.v.Invisible() == c.seen {
+			t.Errorf("%s: invisible %v, want %v", c.what, f.v.Invisible(), !c.seen)
+		}
+		if burned := f.v.HP < 1849; burned != c.seen {
+			t.Errorf("%s: burned %v, want %v", c.what, burned, c.seen)
+		}
+		if n := len(f.v.Effects); (c.seen && (n != 1 || f.v.Effects[0].Name != "a buff")) || (!c.seen && n != 2) {
+			t.Errorf("%s: %d effects left", c.what, n)
+		}
+		if !f.m.Invisible() || f.m.HP != 1849 {
+			t.Errorf("%s: the mortal lost its invisibility or burned", c.what)
+		}
+	}
+}

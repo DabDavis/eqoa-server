@@ -46,7 +46,10 @@ func (w *World) PlayVisual(sess *session.Session, fx uint32, castTime time.Durat
 // NPCVisual is an NPC's cast of a visual onto a target, as a spiritmaster's
 // bind is (the reference server's Zole: 0x00B1 from him onto the player, 3000 ms, visual
 // 0x08F3B955): the 0x00B1 to everyone who sees the NPC, the target as each
-// knows it, and nothing else of a cast. It reports whether the NPC is there.
+// knows it, and nothing else of a cast. The NPC stays facing as it stands, as
+// Buffer does: nothing would turn it back, and 69 of 83 spiritmasters stood
+// turned from their rows, one at the wall behind them (Live petition 8014). It
+// reports whether the NPC is there.
 func (w *World) NPCVisual(npc, target EntityID, castTime time.Duration, fx uint32) bool {
 	castTime = max(0, min(castTime, MaxVisualCast))
 	w.mu.Lock()
@@ -55,7 +58,7 @@ func (w *World) NPCVisual(npc, target EntityID, castTime time.Duration, fx uint3
 	if n == nil {
 		return false
 	}
-	w.broadcastNPCSwingLocked(n, target, uint32(castTime/time.Millisecond), fx)
+	w.broadcastNPCCastLocked(n, target, uint32(castTime/time.Millisecond), fx)
 	return true
 }
 

@@ -316,6 +316,7 @@ func (w *World) ReloadNPCs(store *database.NPCStore) (loaded, removed int, err e
 	if err != nil {
 		return 0, 0, err
 	}
+	w.readClosedAreas(store)
 	hold := time.Now().Add(NPCRefreshHold)
 
 	w.mu.Lock()

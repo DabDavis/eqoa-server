@@ -974,6 +974,7 @@ func (h *NPCWindowHandler) endRollLocked(ls *lootState, r *lootRoll, now time.Ti
 				line = "No eligible roll won %s. It lies on %s's corpse for anyone eligible to loot it."
 			}
 			h.raidSayLocked(rc, r.seats, h.linkedf(rc.from, line, item, rc.from))
+			h.resendOpenLocked(ls, r.corpse, c)
 			return nil
 		}
 		hi.winner, hi.winnerName, hi.until = win.ServerID, win.Name, now.Add(raidHoldFor)
@@ -993,6 +994,18 @@ func (h *NPCWindowHandler) endRollLocked(ls *lootState, r *lootRoll, now time.Ti
 		}
 		h.raidSayLocked(rc, nil, h.linkedf(win.Name, "%s waits on %s's corpse for %s for %s.", item, rc.from, win.Name, spanWords(raidHoldFor)))
 		return nil
+	}
+}
+
+// resendOpenLocked sends corpse c again to whoever has its window open, once an item came
+// back onto it: a take-all would else give one its client never listed. Must be called with
+// ls.mu held.
+func (h *NPCWindowHandler) resendOpenLocked(ls *lootState, id entity.EntityID, c *corpse) {
+	for s, open := range ls.open {
+		if open == id {
+			h.resendCorpse(s, ls, c)
+			return // one looter at a time (lootrights.go)
+		}
 	}
 }
 
@@ -1422,7 +1435,7 @@ func (h *NPCWindowHandler) RaidTick(now time.Time) {
 	for _, r := range due {
 		won = append(won, h.endRollLocked(ls, r, now)...)
 	}
-	for _, c := range ls.corpses {
+	for id, c := range ls.corpses {
 		rc := c.raid
 		if rc == nil {
 			continue
@@ -1444,6 +1457,7 @@ func (h *NPCWindowHandler) RaidTick(now time.Time) {
 				h.linkedf(hi.winnerName, "Your claim on %s is over: it lies on %s's corpse for anyone.", lootItem(hi.rec, 0), rc.from).colored(s, raidR, raidG, raidB)
 			}
 			log.Printf("Raid loot: %s's claim on %q (%s's corpse) is over", hi.winnerName, hi.rec.Pattern.ItemName, rc.from)
+			h.resendOpenLocked(ls, id, c)
 		}
 	}
 }

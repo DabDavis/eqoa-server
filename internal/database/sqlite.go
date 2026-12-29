@@ -322,6 +322,9 @@ func (db *SQLiteDB) initSchema() error {
 		Smessage TEXT,
 		FOREIGN KEY (serverid) REFERENCES characters(serverid) ON DELETE CASCADE
 	);
+	-- read for every login, teleport, respawn and a restart's return: without it each looked through every
+	-- character's rows (28,000 on 2026-12-29: almost half of what a player's return cost)
+	CREATE INDEX IF NOT EXISTS idx_hotkeys_character ON hotkeys(serverid);
 
 	-- itempattern
 	CREATE TABLE IF NOT EXISTS itempattern (

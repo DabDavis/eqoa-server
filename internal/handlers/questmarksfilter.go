@@ -206,7 +206,7 @@ func rewardsArmour(qu *database.Quest, class int, armour func(id int) bool) bool
 // per pass). A quest a class may not take (its classes) is none of the
 // class's, nor is a draft; the bits go back along every quest a quest
 // requires (each alternative), nearest lead first.
-func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText) *questFilters {
+func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText, labels map[int]database.ItemLabel) *questFilters {
 	keys := map[int]string{}
 	if q.db != nil {
 		k, err := q.db.QuestImportKeys()
@@ -217,19 +217,9 @@ func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText
 			keys = k
 		}
 	}
-	wear := map[int]bool{}
 	armour := func(id int) bool {
-		if a, ok := wear[id]; ok {
-			return a
-		}
-		a := false
-		if q.items != nil {
-			if pat, err := q.items.GetItemPattern(id); err == nil && pat != nil {
-				a = armourWear[pat.EquipSlot]
-			}
-		}
-		wear[id] = a
-		return a
+		l, ok := labels[id]
+		return ok && armourWear[l.EquipSlot]
 	}
 	out := &questFilters{trips: map[int]string{}, lines: map[int]string{}}
 	for _, qu := range cat.all {

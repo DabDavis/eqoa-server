@@ -243,12 +243,12 @@ func (h *CharacterHandler) stowOffHandWeapon(player *entity.Player, serverID uin
 	if !offHandWeaponBarred(int(player.Class)) {
 		return
 	}
-	items, err := h.inventoryStore.GetCharacterItems(serverID)
+	items, err := h.inventoryStore.HandRows(serverID) // what the hands hold, no more: a login reads the pack next
 	if err != nil {
 		log.Printf("stowOffHandWeapon: serverID=%d: %v", serverID, err)
 		return
 	}
-	for _, e := range inventoryRows(items) {
+	for _, e := range items {
 		if e.EquipLoc != equipSecondary || e.Pattern.EquipSlot != wearEitherHand {
 			continue
 		}

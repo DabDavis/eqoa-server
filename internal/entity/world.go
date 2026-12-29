@@ -1038,9 +1038,7 @@ func (w *World) LoadNPCs(npcStore *database.NPCStore) {
 		if npc.SecondaryWeapon != 0 {
 			hands[npc.SecondaryType]++
 		}
-
 		count++
-		log.Printf("Entity LoadNPCs: '%s' at (%.1f, %.1f, %.1f)", rec.NPCName, npc.X, npc.Y, npc.Z)
 	}
 
 	log.Printf("Entity LoadNPCs: loaded %d NPCs into world; held items by attack type %v (%d ranged weapon models)", count, hands, len(w.rangedModels))

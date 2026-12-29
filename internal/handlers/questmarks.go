@@ -850,22 +850,36 @@ func appendQuestMarks(out []byte, marks []questMark) []byte {
 	return out
 }
 
+// itemLabels is every item record's name and wear slot, for the quests' words
+// and filters: in one read, since a few thousand of them are named. One at a
+// time they were 0.6 s of a start of the server and of every change to the
+// quests (2026-12-29).
+func (q *QuestEngine) itemLabels() map[int]database.ItemLabel {
+	if q.items == nil {
+		return nil
+	}
+	labels, err := q.items.ItemLabels()
+	if err != nil {
+		log.Printf("Quests: the item records' names: %v (the quests' words give their numbers)", err)
+		return nil
+	}
+	return labels
+}
+
 // questTexts makes the quests' words for the marks: the start of each offer
 // (its first line, the giver's name left off), its rewards in all, and each
 // step's needs, naming items and spells from the database (when the quests
 // are read: never per tick); and the names of every item a step wants, by
-// patternid, for the trackers.
-func (q *QuestEngine) questTexts(all []*database.Quest) (map[int]*questText, map[int]string) {
+// patternid, for the trackers. labels is the item records' (itemLabels).
+func (q *QuestEngine) questTexts(all []*database.Quest, labels map[int]database.ItemLabel) (map[int]*questText, map[int]string) {
 	itemName := map[int]string{}
 	nameOf := func(id int) string {
 		if n, ok := itemName[id]; ok {
 			return n
 		}
-		n := fmt.Sprintf("item %d", id)
-		if q.items != nil {
-			if pat, err := q.items.GetItemPattern(id); err == nil && pat != nil && strings.TrimSpace(pat.ItemName) != "" {
-				n = strings.TrimSpace(pat.ItemName)
-			}
+		n := strings.TrimSpace(labels[id].Name)
+		if n == "" {
+			n = fmt.Sprintf("item %d", id)
 		}
 		itemName[id] = n
 		return n

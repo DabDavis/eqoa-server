@@ -57,6 +57,10 @@ func (w *World) LoadRareSpawns(db *database.SQLiteDB) (int, error) {
 		}
 		return &campRec{rec: *r, class: classes[database.NPCClassKey(r.NPCName)]}, nil
 	}
+	byName, err := db.NPCRowsByName()
+	if err != nil {
+		return 0, fmt.Errorf("npcs' names: %w", err)
+	}
 	rules := map[EntityID]*rareRule{}
 	for _, r := range rows {
 		own, err := rec(r.NPCRow)
@@ -64,10 +68,7 @@ func (w *World) LoadRareSpawns(db *database.SQLiteDB) (int, error) {
 			log.Printf("Rares: placeholder row %d: %v (left out)", r.NPCRow, err)
 			continue
 		}
-		rid, err := db.NPCRowNamed(r.Rare)
-		if err != nil {
-			return 0, fmt.Errorf("npcrare %d: %w", r.NPCRow, err)
-		}
+		rid := byName[database.NPCClassKey(r.Rare)]
 		if rid == 0 {
 			log.Printf("Rares: placeholder row %d: no NPC row is called %q (left out)", r.NPCRow, r.Rare)
 			continue

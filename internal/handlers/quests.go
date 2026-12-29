@@ -788,8 +788,9 @@ func (q *QuestEngine) publishLocked() error {
 	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
 	cat.nears = nearQuestsOf(cat.all)   // questnear.go
 	cat.falls = fallQuestsOf(cat.all)   // questfall.go
-	texts, names := q.questTexts(cat.all)
-	cat.filters = q.questFiltersOf(&cat, texts) // questmarksfilter.go
+	labels := q.itemLabels()
+	texts, names := q.questTexts(cat.all, labels)
+	cat.filters = q.questFiltersOf(&cat, texts, labels) // questmarksfilter.go
 	marked, err := q.store.MarkedQuests()
 	if err != nil {
 		return err

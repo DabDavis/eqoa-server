@@ -57,11 +57,28 @@ func (db *SQLiteDB) NPCRares() ([]NPCRare, error) {
 	return out, rows.Err()
 }
 
-// NPCRowNamed is the lowest npcs row whose name is name (NPCClassKey: any case,
-// trimmed, no trailing '$'); 0 for none.
-func (db *SQLiteDB) NPCRowNamed(name string) (int, error) {
-	var id int
-	err := db.QueryRow(`SELECT coalesce(min(id), 0) FROM npcs
-		WHERE lower(trim(rtrim(trim(npc_name), '$'))) = ?`, NPCClassKey(name)).Scan(&id)
-	return id, err
+// NPCRowsByName is every NPC name's lowest npcs row, by the name's key
+// (NPCClassKey: any case, trimmed, no trailing '$'), in one read of the names'
+// index. Asking for each rare's name by itself looked through every row of
+// npcs each time: 1.4 s of a start of the server (2026-12-29), which the
+// players a restart keeps wait through.
+func (db *SQLiteDB) NPCRowsByName() (map[string]int, error) {
+	rows, err := db.Query(`SELECT npc_name, min(id) FROM npcs GROUP BY npc_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var name string
+		var id int
+		if err := rows.Scan(&name, &id); err != nil {
+			return nil, err
+		}
+		k := NPCClassKey(name)
+		if have, ok := out[k]; !ok || id < have {
+			out[k] = id
+		}
+	}
+	return out, rows.Err()
 }

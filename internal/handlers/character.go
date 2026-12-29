@@ -1530,7 +1530,7 @@ func (h *CharacterHandler) applyEquipmentFromDB(player *entity.Player, serverID 
 	if h.gameWorld != nil {
 		h.gameWorld.FlushWear(player.ServerID) // its items' wear not yet written, before the rows (entity/durability.go)
 	}
-	items, err := h.inventoryStore.GetCharacterItems(serverID)
+	items, err := h.inventoryStore.GetPackItems(serverID) // nothing in a bank is worn
 	if err != nil {
 		log.Printf("applyEquipment: failed to load items for serverID=%d: %v", serverID, err)
 		return

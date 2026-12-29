@@ -1,6 +1,9 @@
 package database
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // /quickchat reset (work board 1960): ResetHotkeys deletes the character's
 // sets alone and says how many; a second reset finds none, and Hotkeys then
@@ -28,5 +31,26 @@ func TestResetHotkeysDeletesOnlyTheCharactersSets(t *testing.T) {
 	}
 	if rows, _ := db.Hotkeys(8); len(rows) != 3 {
 		t.Fatalf("the other character's sets: %d, want 3", len(rows))
+	}
+}
+
+// What a character's return into the world reads (its login, teleport,
+// respawn, and a restart's for everyone at once) finds the character's rows by
+// an index: no table of every character's is looked through whole.
+func TestACharactersReturnLooksThroughNoWholeTable(t *testing.T) {
+	db, err := NewSQLite(t.TempDir() + "/return.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	for _, table := range []string{"hotkeys", "charinventory", "spells", "charquests", "charbuffs", "charfactions", "charcms", "charvitals", "charcoaches", "charbind"} {
+		var id, parent, unused int
+		var plan string
+		if err := db.QueryRow(`EXPLAIN QUERY PLAN SELECT * FROM `+table+` WHERE serverid = 7`).Scan(&id, &parent, &unused, &plan); err != nil {
+			t.Fatalf("%s: %v", table, err)
+		}
+		if !strings.HasPrefix(plan, "SEARCH") {
+			t.Errorf("%s: %s", table, plan)
+		}
 	}
 }

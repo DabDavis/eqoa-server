@@ -148,6 +148,32 @@ func (s *ItemPatternStore) GetItemPattern(patternID int) (*ItemPatternRecord, er
 	return &i, nil
 }
 
+// ItemLabel is an item record's name and the slot it is worn in.
+type ItemLabel struct {
+	Name      string
+	EquipSlot int
+}
+
+// ItemLabels is every item record's label by patternid, in one read: for what
+// names thousands of them at a time (the quests' words, when they are read).
+func (s *ItemPatternStore) ItemLabels() (map[int]ItemLabel, error) {
+	rows, err := s.db.Query(`SELECT patternid, itemname, equipslot FROM itempattern`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]ItemLabel{}
+	for rows.Next() {
+		var id int
+		var l ItemLabel
+		if err := rows.Scan(&id, &l.Name, &l.EquipSlot); err != nil {
+			return nil, err
+		}
+		out[id] = l
+	}
+	return out, rows.Err()
+}
+
 // UpsertItemPattern inserts or replaces an item pattern by patternid.
 func (s *ItemPatternStore) UpsertItemPattern(r *ItemPatternRecord) error {
 	return UpsertItemPattern(s.db, r)

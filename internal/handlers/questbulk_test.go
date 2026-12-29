@@ -220,3 +220,73 @@ func TestHandInAllOnAPS2(t *testing.T) {
 		t.Errorf("done %d, peppers %d", done, f.held(f.pepper))
 	}
 }
+
+// A turn-in that takes its item as it is taken ("Here it is.", its step done at
+// its start) asks for the rest too, and each pays what one does. The control:
+// with one held nothing is asked.
+func TestHandInAllWhereTheQuestTakesItsItemAtOnce(t *testing.T) {
+	const quest = 30002
+	paid := func(f *questFixture) [4]int {
+		_, done := f.progress(quest)
+		return [4]int{int(f.tw.p.TotalXP), f.tw.p.Tunar, f.tw.p.Factions["Test Chefs"], max(done, 0)}
+	}
+	rig := func(n int) (*questFixture, int, [4]int) {
+		f := newQuestFixture(t)
+		giver := f.tw.add(1, &entity.NPC{ServerID: 702, Name: "Chef Test", SpawnX: 25403.5, SpawnY: 54.1, SpawnZ: 15725.5})
+		sword := f.pattern("bench sword", 200)
+		f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, repeatable, offer, accept, decline, declined, started)
+			VALUES (?, 'Bench Sword', 1, 'Chef Test', 1, 60, 1, 'A bench sword?' || char(10) || 'Hand it over.', 'Here it is.', 'Not now.', 'Bring it when you like.', '')`, quest)
+		f.exec(`INSERT INTO queststeps (questid, step, kind, target, items, journal, says, xp, rewardtunar, factions, events)
+			VALUES (?, 1, 'give', 'Chef Test', ?, 'Give Chef Test the sword.', 'Good, the sword.', 100, 7, 'Test Chefs:5', '[{"on":"start","do":"dostep"}]')`,
+			quest, fmt.Sprint(sword))
+		if err := f.qe.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		f.own(sword, n)
+		f.msgs()
+		from := paid(f)
+		f.tw.talk(giver)
+		m := f.msgs()
+		if !asks(m, "Hand it over.") {
+			t.Fatalf("not offered: %q", m)
+		}
+		f.tw.pick(boxID(m), 0)
+		return f, sword, from
+	}
+
+	one, sword, from := rig(1)
+	if m := one.msgs(); bulkAsked(m) != "" || one.held(sword) != 0 {
+		t.Fatalf("with one held: asked %q, %d left", bulkAsked(m), one.held(sword))
+	}
+	pay := paid(one)
+	for i := range pay {
+		pay[i] -= from[i]
+	}
+
+	f, sword, from := rig(24)
+	m := f.msgs()
+	if ask, want := bulkAsked(m), "You hold 23 more for Bench Sword. Hand in 20 now?|Hand in all (20)|Just one"; !strings.HasSuffix(ask, ":"+want) {
+		t.Fatalf("asked %q, not %q (%q)", ask, want, m)
+	}
+	f.tw.pick(boxID(m), 0)
+	m = f.msgs()
+	f.want(m, "box:You handed in 20 more.")
+	if n := f.held(sword); n != 3 {
+		t.Errorf("%d swords left, not 3", n)
+	}
+	got := paid(f)
+	if got[3] != 21 {
+		t.Errorf("the quest is finished %d times, not 21", got[3])
+	}
+	for i, what := range []string{"experience", "tunar", "faction"} {
+		if g, w := got[i]-from[i], 21*pay[i]; g != w || w == 0 {
+			t.Errorf("%s: 21 paid %d, not 21 times one's (%d)", what, g, w)
+		}
+	}
+	if bulkAsked(m) != "" {
+		t.Errorf("asked again during the hand-ins: %q", m)
+	}
+	if _, lines := f.journal(); len(lines) != 0 {
+		t.Errorf("the journal holds %q after them", lines)
+	}
+}

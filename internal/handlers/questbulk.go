@@ -38,8 +38,13 @@ import (
 // hand-in. A partial set stays in the pack and counts toward the next round, as
 // before.
 //
+// A turn-in whose items are taken as the quest is ("Here it is.": its give step
+// does itself at its start, doesItself: Udrik Lazow's pickclaw swords and totems)
+// is asked and repeated the same way, each one taken handed in with it (petition
+// 8147: his sashes went in all at once, his swords one box after another).
+//
 // Only a plain turn-in is offered it (bulkHandInStep): repeatable (not daily),
-// no events on the quest or its steps (no trigger, spawn, popup or held
+// no other events on the quest or its steps (no trigger, spawn, popup or held
 // step), steps of loot and give only, one give step, the last, at the giver,
 // asking no tunar, with no choice and no any-order group; each loot step's
 // item among the give step's (so the held items are the set); not a Plane of
@@ -66,7 +71,7 @@ func bulkHandInStep(qu *database.Quest) *database.QuestStep {
 	last := (*database.QuestStep)(nil)
 	for st := qu.First(); st != nil; st = qu.Next(st.Step) {
 		last = st
-		if len(st.Events) > 0 || len(st.Choices.Options) > 0 || st.AnyOrder || st.Tunar > 0 {
+		if (len(st.Events) > 0 && !doesItself(st)) || len(st.Choices.Options) > 0 || st.AnyOrder || st.Tunar > 0 {
 			return nil
 		}
 		switch st.Kind {
@@ -98,6 +103,22 @@ func bulkHandInStep(qu *database.Quest) *database.QuestStep {
 		}
 	}
 	return give
+}
+
+// doesItself is a hand-in done as its step starts, with nothing else to the step.
+func doesItself(st *database.QuestStep) bool {
+	return st.Kind == database.StepGive && len(st.Events) == 1 &&
+		st.Events[0].On == database.EventStart && st.Events[0].Do == database.EventDoStep
+}
+
+// setWords is n of a hand-in's sets in words: "3 sets" ("3 more sets" with
+// more " more"), or for sets of one thing "3" ("3 more").
+func setWords(st *database.QuestStep, n int, more string) string {
+	s := fmt.Sprint(n, more)
+	if len(st.Items) == 1 && st.Items[0].Count <= 1 {
+		return s
+	}
+	return s + plural(n, " set", " sets")
 }
 
 // setsHeldLocked is how many full sets of a give step's items the pack holds:
@@ -146,12 +167,12 @@ func (q *QuestEngine) offerBulkLocked(sess *session.Session, p *entity.Player, c
 		return
 	}
 	n := min(held, bulkHandInMost)
-	words := fmt.Sprintf("You hold %d more %s for %s. Hand them in too?", held, plural(held, "set", "sets"), qu.Name)
+	words := fmt.Sprintf("You hold %s for %s. Hand %s in too?", setWords(st, held, " more"), qu.Name, plural(held, "it", "them"))
 	if held > n {
-		words = fmt.Sprintf("You hold %d more sets for %s. Hand in %d now?", held, qu.Name, n)
+		words = fmt.Sprintf("You hold %s for %s. Hand in %d now?", setWords(st, held, " more"), qu.Name, n)
 	}
 	q.askLocked(sess, c, "", words, bulkAskDef, []questChoice{
-		{kind: choiceBulk, quest: qu.ID, step: st.Step, option: n, label: fmt.Sprintf("Hand in all (%d %s)", n, plural(n, "set", "sets"))},
+		{kind: choiceBulk, quest: qu.ID, step: st.Step, option: n, label: fmt.Sprintf("Hand in all (%s)", setWords(st, n, ""))},
 		{kind: choiceNothing, label: bulkJustOne},
 	})
 	log.Printf("Quests: %s holds %d more sets of %q: asked to hand in %d", p.Name, held, qu.Name, n)
@@ -190,12 +211,14 @@ func (q *QuestEngine) bulkHandInLocked(sess *session.Session, p *entity.Player, 
 			break
 		}
 		cq = c.quests[qu.ID]
-		if cq == nil || !cq.Active() || cq.Step != st.Step {
+		if cq == nil || (!doesItself(st) && (!cq.Active() || cq.Step != st.Step)) {
 			why = "its hand-in was not the step to do once taken"
 			break
 		}
-		q.atNPCLocked(sess, p, c, qu, cq, st, true, -1)
-		if cq.Done != before+1 {
+		if !doesItself(st) {
+			q.atNPCLocked(sess, p, c, qu, cq, st, true, -1)
+		}
+		if cq.Active() || cq.Done != before+1 {
 			why = "its hand-in was not done"
 			break
 		}
@@ -207,6 +230,6 @@ func (q *QuestEngine) bulkHandInLocked(sess *session.Session, p *entity.Player, 
 		log.Printf("Quests: %s handed in %d sets of %q at once", p.Name, got, qu.Name)
 	}
 	if got > 0 {
-		q.tellLocked(c, sess, "", fmt.Sprintf("You handed in %d more %s.", got, plural(got, "set", "sets")))
+		q.tellLocked(c, sess, "", fmt.Sprintf("You handed in %s.", setWords(st, got, " more")))
 	}
 }

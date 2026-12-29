@@ -40,6 +40,8 @@ var cleared = []string{
 	"heroes_purchases", "tokenshop_purchases",
 	// what each character landed on the snowball boss (database/snowboss.go)
 	"snowbosshits",
+	// whom each character shared the New Year's party with (database/newyearpops.go)
+	"newyearpops",
 	// the economy's counts of the old characters' money
 	"tunar_ledger", "tunar_ledger_chars", "tunar_wealth",
 }

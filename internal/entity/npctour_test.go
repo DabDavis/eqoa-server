@@ -561,3 +561,37 @@ func TestTourWalkOnsSent(t *testing.T) {
 		t.Errorf("radius %.2f", r)
 	}
 }
+
+// The walk-ons go to a client that draws decorations with no string lit (a
+// spiritmaster walked through in any season); with neither, nothing goes.
+func TestWalkOnsGoWithNoLightsLit(t *testing.T) {
+	r := newTourRig(t)
+	vanilla, ps2 := r.player("Vanilla", 0, 0, true), r.player("Console", 5, 0, false)
+	decor := func(p *Player) (n int, has bool) {
+		for _, m := range r.sent(p) {
+			if opOfMsg(m) == protocol.OpcodeDecorLights {
+				n, has = n+1, strings.Contains(string(m), "spiritmaster zole")
+			}
+		}
+		return n, has
+	}
+	r.w.SetNPCTours(nil, nil, nil)
+	if told := r.w.SetDecorLights(nil, nil, nil); told != 0 {
+		t.Fatalf("nothing at all: told %d, want 0", told)
+	}
+	r.w.SetNPCTours(nil, []database.NPCWalkOn{{Name: "spiritmaster zole", Mode: database.WalkOnPass}}, nil)
+	if told := r.w.SetDecorLights(nil, nil, nil); told != 1 {
+		t.Fatalf("a walk-on and no lights: told %d, want 1", told)
+	}
+	if n, has := decor(vanilla); n != 1 || !has {
+		t.Errorf("vanilla: %d messages, the name in it %v", n, has)
+	}
+	if n, _ := decor(ps2); n != 0 {
+		t.Errorf("a PS2 was sent %d", n)
+	}
+	// one who logs in later is told too
+	late := r.player("Late", 9, 0, true)
+	if r.w.RefreshDecorLights(r.sess[late.ServerID]) != 1 {
+		t.Error("a later login was not told")
+	}
+}

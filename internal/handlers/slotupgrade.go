@@ -11,7 +11,6 @@ import (
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -358,8 +357,10 @@ func (u *SlotUpgrades) buy(sess *session.Session, p *entity.Player, a slotAsk) {
 		u.offer(sess, p, a.npc, a.bank) // things moved: asked again
 		return
 	}
-	purse, paid := u.gw.TakeTunar(p.CharServerID, price)
+	unlock := lockPurse(p.CharServerID) // purse.go
+	_, paid := changePurse(u.gw, p, -price)
 	if !paid {
+		unlock()
 		u.say(sess, fmt.Sprintf("That is %s, and you carry %s.", tunarText(price), tunarText(p.Tunar)))
 		return
 	}
@@ -369,10 +370,16 @@ func (u *SlotUpgrades) buy(sess *session.Session, p *entity.Player, a slotAsk) {
 	} else {
 		n.Pack, n.PackSteps = s.Pack+u.size, s.PackSteps+1
 	}
-	if err := u.db.BuyCharSlots(p.CharServerID, s, n, purse, u.now()); err != nil {
+	err = u.db.BuyCharSlots(p.CharServerID, s, n, heldPurse(u.gw, p), u.now())
+	returned := false
+	if err != nil {
+		_, returned = changePurse(u.gw, p, price)
+	}
+	unlock()
+	if err != nil {
 		log.Printf("Slots: %s's %s upgrade not saved, its tunar given back: %v", p.Name, slotWord(a.bank), err)
-		if back, ok := u.gw.TakeTunar(p.CharServerID, -price); ok {
-			queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(back))
+		if returned {
+			sendPurse(sess, u.gw, p)
 		} else {
 			log.Printf("Slots: %s left before %d tunar was given back", p.Name, price)
 		}
@@ -381,7 +388,7 @@ func (u *SlotUpgrades) buy(sess *session.Session, p *entity.Player, a slotAsk) {
 	}
 	economy.Spent(economy.SlotUpgrade, p.CharServerID, p.Name, price)
 	sess.SetBoughtSlots(n.Pack, n.Bank)
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
+	sendPurse(sess, u.gw, p)
 	pack, bank := u.holds(n)
 	u.say(sess, fmt.Sprintf("Done. From your next login your pack holds %d and your bank %d.", pack, bank))
 	log.Printf("Slots: %s bought %d %s slots for %d (now +%d pack, +%d bank)", p.Name, u.size, slotWord(a.bank), price, n.Pack, n.Bank)

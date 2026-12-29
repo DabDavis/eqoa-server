@@ -407,23 +407,31 @@ func (h *NPCWindowHandler) HandleBankTunar(sess *session.Session, msg *protocol.
 			player.BankTunar = bank
 		}
 	}
-	a := int(amount)
-	if dir == 0 && a <= player.Tunar {
-		player.Tunar -= a
-		player.BankTunar += a
-	} else if dir == 1 && a <= player.BankTunar {
-		player.BankTunar -= a
-		player.Tunar += a
-	} else {
+	a := int(amount) // into the bank
+	if dir == 1 {
+		a = -a
+	}
+	defer lockPurse(player.CharServerID)() // purse.go
+	moved := player.BankTunar+a >= 0
+	if moved {
+		_, moved = changePurse(h.gameWorld, player, -a)
+	}
+	if !moved {
 		log.Printf("BankTunar: %s moves %d (dir %d) with %d / %d", player.Name, a, dir, player.Tunar, player.BankTunar)
 		refuse(sess)
 		return nil
 	}
-	// the purse and the bank both moved: both kept (saveTunar keeps the
-	// purse alone; the bank's tunar is written only under bankMu)
+	player.BankTunar += a
+	// the purse and the bank both moved: both kept, or neither moves
+	// (saveTunar keeps the purse alone; the bank's tunar is written only
+	// under bankMu)
 	if h.inv != nil {
-		if err := h.inv.SetTunar(player.CharServerID, player.Tunar, player.BankTunar); err != nil {
+		if err := h.inv.SetTunar(player.CharServerID, heldPurse(h.gameWorld, player), player.BankTunar); err != nil {
 			log.Printf("BankTunar: saving %s's %d / %d: %v", player.Name, player.Tunar, player.BankTunar, err)
+			player.BankTunar -= a
+			changePurse(h.gameWorld, player, a)
+			refuse(sess)
+			return nil
 		}
 	}
 	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))

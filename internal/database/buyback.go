@@ -153,7 +153,7 @@ func (s *InventoryStore) BuyBacks(serverID uint32) ([]BuyBackEntry, error) {
 // TakeBuyBack gives the entry back in one transaction, so it can neither be had twice nor be lost:
 // the entry leaves the table (ErrBuyBackGone and nothing done when it has already), its item goes
 // into the pack as it went, its condition and charges exactly, and the purse becomes purse. onto is
-// the row of the stack it joins, which then holds ontoStack, or 0 for a row of its own at the end of the
+// the row of the stack it joins, which then holds ontoStack at most, or 0 for a row of its own at the end of the
 // pack. It returns the item's row.
 func (s *InventoryStore) TakeBuyBack(serverID uint32, id int64, onto, ontoStack, purse int) (int, error) {
 	tx, err := s.db.Begin()
@@ -200,7 +200,9 @@ func (s *InventoryStore) TakeBuyBack(serverID uint32, id int64, onto, ontoStack,
 			return 0, err
 		}
 	} else if onto > 0 {
-		if err := one(tx.Exec(`UPDATE charinventory SET stackleft = ? WHERE itemid = ? AND serverid = ?`, ontoStack, onto, serverID)); err != nil {
+		if err := one(tx.Exec(`UPDATE charinventory SET stackleft = MAX(stackleft, 1) + ?
+			WHERE itemid = ? AND serverid = ? AND patternid = ? AND location = 0 AND MAX(stackleft, 1) + ? <= ?`,
+			stack, onto, serverID, pattern, stack, ontoStack)); err != nil {
 			return 0, err
 		}
 	} else {

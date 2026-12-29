@@ -581,9 +581,9 @@ func pickChancePct(p *Player, npc *NPC) int {
 	return min(max(n, pickLeast), pickMost)
 }
 
-// PurseFunc saves a character's purse (handlers'): run on its own goroutine,
-// never under the World's lock.
-type PurseFunc func(charServerID uint32, tunar int)
+// PurseFunc saves a character's purse as it then is (handlers'): run on its own
+// goroutine, never under the World's lock.
+type PurseFunc func(p *Player)
 
 // OnPurse sets the hook a change to a player's purse made here goes through.
 func (w *World) OnPurse(fn PurseFunc) {
@@ -621,7 +621,7 @@ func (w *World) pickpocketLocked(p *Player, sess *session.Session, npc *NPC, now
 		sendPurse(sess, p.Tunar)
 	}
 	if fn := w.onPurse; fn != nil {
-		go fn(p.CharServerID, p.Tunar)
+		go fn(p)
 	}
 }
 

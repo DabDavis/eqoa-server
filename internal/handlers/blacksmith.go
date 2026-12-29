@@ -102,24 +102,31 @@ func (h *NPCWindowHandler) HandleRepair(sess *session.Session, msg *protocol.Mes
 		return nil // nothing to mend
 	}
 	cost := repairCost(p.ItemCost, row.RemainHP, p.MaxHP)
-	if cost > player.Tunar {
-		log.Printf("Repair: %s cannot afford %q (%d > %d)", player.Name, p.ItemName, cost, player.Tunar)
+	unlock := lockPurse(player.CharServerID) // purse.go
+	purse, paid := changePurse(h.gameWorld, player, -cost)
+	if !paid {
+		unlock()
+		log.Printf("Repair: %s cannot afford %q (%d > %d)", player.Name, p.ItemName, cost, purse)
 		SendColoredChat(sess, cantAffordLine, 255, 63, 63) // the merchant's line (ours here, not filmed)
 		return nil
 	}
-	if err := h.inv.SetItemRemainHP(player.CharServerID, rec.itemID, p.MaxHP); err != nil {
+	if err = h.inv.SetItemRemainHP(player.CharServerID, rec.itemID, p.MaxHP); err != nil {
+		changePurse(h.gameWorld, player, cost)
+	} else {
+		savePurseLocked(h.inv, h.gameWorld, player)
+	}
+	unlock()
+	if err != nil {
 		log.Printf("Repair: %s: %v", player.Name, err)
 		return nil
 	}
 	if h.gameWorld != nil {
 		h.gameWorld.SetWornItemHP(player.ServerID, rec.itemID, p.MaxHP) // worn: whole again, its stats with it
 	}
-	player.Tunar -= cost
 	economy.Spent(economy.Repair, player.CharServerID, player.Name, cost)
-	h.saveTunar(player)
 	queueReliable(sess, protocol.OpcodeAdjustItemHP, adjustItemHPPayload(key, p.MaxHP))
 	inv.noteItemHP(rec.itemID, p.MaxHP) // whole again: wear tells it at the X anew (itemwear.go)
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	log.Printf("Repair: %q mended %s's %q (%d/%d) for %d", npc.Name, player.Name, p.ItemName, row.RemainHP, p.MaxHP, cost)
 	return nil
 }

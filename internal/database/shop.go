@@ -220,15 +220,31 @@ func (s *InventoryStore) SetPurse(serverID uint32, tunar int) error {
 	return s.execOne(`UPDATE characters SET tunar = ? WHERE serverid = ?`, tunar, serverID)
 }
 
+// PurseOf is a character's purse as its row holds it.
+func (s *InventoryStore) PurseOf(serverID uint32) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COALESCE(tunar, 0) FROM characters WHERE serverid = ?`, serverID).Scan(&n)
+	return n, err
+}
+
 // SetTunar stores a character's purse and bank tunar.
 func (s *InventoryStore) SetTunar(serverID uint32, tunar, bankTunar int) error {
 	if !personalBank(s.db, serverID) {
-		// the bank is the account's (accountbank.go)
-		if err := s.SetPurse(serverID, tunar); err != nil {
+		// the bank is the account's (accountbank.go): both rows or neither
+		tx, err := s.db.Begin()
+		if err != nil {
 			return err
 		}
-		_, err := setBankTunarTx(s.db, serverID, bankTunar)
-		return err
+		defer tx.Rollback()
+		if err := execInventoryRow(tx.Exec, `UPDATE characters SET tunar = ? WHERE serverid = ?`, tunar, serverID); err != nil {
+			return err
+		}
+		if ok, err := setBankTunarTx(tx, serverID, bankTunar); err != nil {
+			return err
+		} else if !ok {
+			return fmt.Errorf("character %d has no account's bank", serverID)
+		}
+		return tx.Commit()
 	}
 	return s.execOne(`UPDATE characters SET tunar = ?, bankTunar = ? WHERE serverid = ?`,
 		tunar, bankTunar, serverID)

@@ -676,6 +676,7 @@ func (h *ChatHandler) setTunar(sess *session.Session, player *entity.Player, amo
 	// the bank's tunar is written only under bankMu (bank.go): as it is now
 	bankMu.Lock()
 	defer bankMu.Unlock()
+	defer lockPurse(player.CharServerID)() // purse.go
 	economy.GMChange(player.CharServerID, player.Name, amount-player.Tunar)
 	h.gameWorld.SetPlayerTunar(player.CharServerID, amount, player.BankTunar)
 	SendPlayerTunar(sess, int64(amount))

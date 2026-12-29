@@ -514,6 +514,7 @@ func (h *NPCWindowHandler) buy(sess *session.Session, id uint32, index, count in
 		qty, records = 1, min(count, inv.capacity())
 	}
 	bought := 0
+	unlock := lockPurse(player.CharServerID) // the purchases and the purse after them (purse.go)
 	for ; bought < records; bought++ {
 		room := inv.wouldAdd(p.PatternID, qty, p.MaxStack)
 		took := inv.loreRoom(p, room)
@@ -532,8 +533,8 @@ func (h *NPCWindowHandler) buy(sess *session.Session, id uint32, index, count in
 			break
 		}
 		cost := price * took
-		if cost > player.Tunar {
-			log.Printf("MerchantBuy: %s cannot afford %d %q (%d > %d)", player.Name, took, p.ItemName, cost, player.Tunar)
+		if purse, ok := changePurse(h.gameWorld, player, -cost); !ok {
+			log.Printf("MerchantBuy: %s cannot afford %d %q (%d > %d)", player.Name, took, p.ItemName, cost, purse)
 			SendColoredChat(sess, cantAffordLine, 255, 63, 63)
 			break
 		}
@@ -544,18 +545,21 @@ func (h *NPCWindowHandler) buy(sess *session.Session, id uint32, index, count in
 		rec, key, err := h.giveItem(player, inv, fresh, took, 0)
 		if err != nil {
 			log.Printf("MerchantBuy: %s: %v", player.Name, err)
+			changePurse(h.gameWorld, player, cost)
 			break
 		}
-		player.Tunar -= cost
 		economy.Spent(economy.MerchantBuy, player.CharServerID, player.Name, cost)
 		queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(rec, key, readsCapes(sess)))
 		log.Printf("MerchantBuy: %s bought %d %q from %q for %d", player.Name, took, p.ItemName, npc.Name, cost)
 	}
+	if bought > 0 {
+		savePurseLocked(h.inv, h.gameWorld, player)
+	}
+	unlock()
 	if bought == 0 {
 		return false
 	}
-	h.saveTunar(player)
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	return true
 }
 
@@ -714,17 +718,25 @@ func (h *NPCWindowHandler) sell(sess *session.Session, id, key uint32, n int) bo
 		}
 	}
 	paid := n * sellPrice(row.Pattern.ItemCost, row.RemainHP, row.Pattern.MaxHP)
-	if err := h.takeItem(player, inv, i, rec, n); err != nil {
+	unlock := lockPurse(player.CharServerID) // purse.go
+	_, ok = changePurse(h.gameWorld, player, paid)
+	if ok {
+		if err = h.takeItem(player, inv, i, rec, n); err != nil {
+			changePurse(h.gameWorld, player, -paid)
+		} else {
+			savePurseLocked(h.inv, h.gameWorld, player)
+		}
+	}
+	unlock()
+	if !ok || err != nil {
 		log.Printf("MerchantSell: %s: %v", player.Name, err)
 		return false
 	}
-	player.Tunar += paid
 	economy.Made(economy.MerchantSell, player.CharServerID, player.Name, paid)
-	h.saveTunar(player)
 	keepBuyBack(h.inv, player, &row, n, paid, database.BuyBackSold)
 	h.refreshMerchant(sess, player, npc, id) // the line it makes, before the answer (buyback.go)
 	queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(i, 1, n))
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	log.Printf("MerchantSell: %s sold %d %q to %q for %d", player.Name, n, row.Pattern.ItemName, npc.Name, paid)
 	return true
 }
@@ -743,12 +755,10 @@ func (h *NPCWindowHandler) takeItem(player *entity.Player, l *invList, i int, re
 // spendTunar takes amount tunar from the player, kept and shown, when it has
 // that much (a waysender's fee: interact.go's travel).
 func (h *NPCWindowHandler) spendTunar(sess *session.Session, player *entity.Player, amount int) bool {
-	if amount > player.Tunar {
+	if _, ok := movePurse(h.inv, h.gameWorld, player, -amount); !ok {
 		return false
 	}
-	player.Tunar -= amount
-	h.saveTunar(player)
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	return true
 }
 
@@ -757,10 +767,5 @@ func (h *NPCWindowHandler) spendTunar(sess *session.Session, player *entity.Play
 // purse's save from a copy of the Player read before an auction paid into the
 // bank wrote the bank back as it was (the payment lost).
 func (h *NPCWindowHandler) saveTunar(player *entity.Player) {
-	if h.inv == nil {
-		return
-	}
-	if err := h.inv.SetPurse(player.CharServerID, player.Tunar); err != nil {
-		log.Printf("tunar: saving %s's purse %d: %v", player.Name, player.Tunar, err)
-	}
+	savePurse(h.inv, h.gameWorld, player)
 }

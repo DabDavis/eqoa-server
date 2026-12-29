@@ -13,18 +13,46 @@ func StartingTunar(record *database.CharacterRecord) int {
 	return record.Tunar
 }
 
-// TakeTunar takes n tunar from the purse of a character in the world, when
-// it holds that much, under the World's lock: a rehabilitator's price
-// (handlers/rehab.go). It returns the purse after it, and false (nothing
-// taken) when the purse is short or the character is not in the world. A
-// negative n gives tunar back.
-func (w *World) TakeTunar(serverID uint32, n int) (int, bool) {
+// ChangePurse adds n (negative: takes) to p's purse under the World's lock. It
+// returns the purse after it, and false (nothing changed) when the purse is
+// short or p's character is in the world as another Player.
+func (w *World) ChangePurse(p *Player, n int) (int, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	p := w.playerByCharacterLocked(serverID)
-	if p == nil || p.Tunar < n {
-		return 0, false
+	if p.Tunar+n < 0 || w.playerReplacedLocked(p) {
+		return p.Tunar, false
 	}
-	p.Tunar -= n
+	p.Tunar += n
 	return p.Tunar, true
+}
+
+// PurseHeld is p's purse, read under the World's lock.
+func (w *World) PurseHeld(p *Player) int {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return p.Tunar
+}
+
+// ReadPurse sets p's purse to the one its row holds, once it is in the world:
+// from then on the purse of its last session's Player is let go.
+func (w *World) ReadPurse(p *Player, tunar int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p.Tunar, p.purseRead = tunar, true
+}
+
+// PlayerReplaced is whether p's character is in the world as another Player
+// (it logged in again) whose purse has been read.
+func (w *World) PlayerReplaced(p *Player) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.playerReplacedLocked(p)
+}
+
+func (w *World) playerReplacedLocked(p *Player) bool {
+	if w.Players[p.ServerID] == p {
+		return false
+	}
+	cur := w.playerByCharacterLocked(p.CharServerID)
+	return cur != nil && cur != p && cur.purseRead
 }

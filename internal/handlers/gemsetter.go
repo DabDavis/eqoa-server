@@ -10,7 +10,6 @@ import (
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -509,12 +508,12 @@ func (g *GemSetter) work(sess *session.Session, p *entity.Player, a gemsAsk) {
 		g.say(sess, "Your pack has no room for what I would hand you. Make room and come back.")
 		return
 	}
-	purse, ok := g.gw.TakeTunar(p.CharServerID, price)
+	purse, ok := movePurse(g.inv, g.gw, p, -price)
 	if !ok {
 		g.say(sess, fmt.Sprintf("My price is %s, and you carry less.", tunarText(price)))
 		return
 	}
-	g.keepPurse(sess, p, purse)
+	sendPurse(sess, g.gw, p)
 	for _, r := range taken {
 		takeStacks(g.inv, sess, p, "GemSetter", []database.CharInventoryEntry{r}, 1)
 	}
@@ -524,8 +523,8 @@ func (g *GemSetter) work(sess *session.Session, p *entity.Player, a gemsAsk) {
 		if err != nil || n < 1 {
 			// put it all back: the price, what was taken, less what was given
 			log.Printf("GemSetter: %s: %q could not be given (%d, %v): the work undone", p.Name, pat.ItemName, n, err)
-			if back, ok := g.gw.TakeTunar(p.CharServerID, -price); ok {
-				g.keepPurse(sess, p, back)
+			if _, ok := movePurse(g.inv, g.gw, p, price); ok {
+				sendPurse(sess, g.gw, p)
 			}
 			for _, r := range taken {
 				if _, err := g.give(sess, r.Pattern); err != nil {
@@ -548,14 +547,4 @@ func (g *GemSetter) work(sess *session.Session, p *entity.Player, a gemsAsk) {
 		g.say(sess, fmt.Sprintf("There: your %s.", given[0]))
 	}
 	log.Printf("GemSetter: %s gave %s and %d tunar for %s (purse %d)", p.Name, strings.Join(gave, " + "), price, strings.Join(given, " + "), purse)
-}
-
-// keepPurse writes the purse and sends it.
-func (g *GemSetter) keepPurse(sess *session.Session, p *entity.Player, purse int) {
-	if err := g.inv.SetPurse(p.CharServerID, purse); err != nil {
-		log.Printf("GemSetter: %s's purse %d: %v", p.Name, purse, err)
-	}
-	if sess != nil {
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
-	}
 }

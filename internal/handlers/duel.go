@@ -211,8 +211,17 @@ type duelStakesStore interface {
 // duelPurse is the world's duel purse hook (entity.DuelPurseFunc) on db: a
 // hold or a payment written in one transaction, then each client in the
 // world told its purse (0x0052).
-func duelPurse(db duelStakesStore) entity.DuelPurseFunc {
+func duelPurse(gw *entity.World, db duelStakesStore) entity.DuelPurseFunc {
 	return func(op entity.DuelPurseOp) {
+		// each purse as it is now, held still until it is written (purse.go)
+		if len(op.Moves) > 0 {
+			defer lockPurses(op.Moves[0].CharID, op.Moves[len(op.Moves)-1].CharID)()
+		}
+		for i := range op.Moves {
+			if m := &op.Moves[i]; m.P != nil {
+				m.PurseNow = gw.PurseHeld(m.P)
+			}
+		}
 		if op.Hold {
 			stakes := make([]database.DuelStake, 0, len(op.Moves))
 			for _, m := range op.Moves {
@@ -251,5 +260,5 @@ func StartDuelPurse(gw *entity.World, db duelStakesStore) {
 	} else if n > 0 {
 		log.Printf("Duel: %d stakes a stopped duel held went back to their owners", n)
 	}
-	gw.OnDuelPurse(duelPurse(db))
+	gw.OnDuelPurse(duelPurse(gw, db))
 }

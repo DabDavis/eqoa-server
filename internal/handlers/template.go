@@ -221,11 +221,9 @@ func (h *CharacterHandler) ApplyTemplate(sess *session.Session, own bool) ([]str
 	}
 	// the purse alone: the bank's tunar is written only under bankMu
 	// (bank.go), and the snapshot's may be older than an auction's payment
-	purse := max(snap.Tunar, templateTunar)
-	if err := h.inventoryStore.SetPurse(sid, purse); err != nil {
-		return nil, fmt.Errorf("the tunar: %w", err)
-	}
-	economy.GMChange(sid, player.Name, purse-snap.Tunar)
+	more := max(0, templateTunar-heldPurse(gw, player))
+	purse, _ := movePurse(h.inventoryStore, gw, player, more) // purse.go
+	economy.GMChange(sid, player.Name, more)
 	grant := h.store.GrantEveryClassSpell
 	if !own {
 		grant = h.store.GrantClassSpells
@@ -245,9 +243,6 @@ func (h *CharacterHandler) ApplyTemplate(sess *session.Session, own bool) ([]str
 			}
 		}
 	}
-	bankMu.Lock()
-	gw.SetPlayerTunar(sid, purse, player.BankTunar)
-	bankMu.Unlock()
 	h.applyEquipmentFromDB(player, sid, true)
 	handsChanged(gw, h.inventoryStore, sess, player) // a fight swings with the new hands (combat.go)
 	gw.SyncSelfChannels(sess)

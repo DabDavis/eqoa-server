@@ -436,14 +436,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	if gameWorld != nil {
 		npcWindowHandler.SetGameWorld(gameWorld)
 		// a purse the World changes (entity/workbookmore.go: a pickpocket's take)
-		gameWorld.OnPurse(func(id uint32, tunar int) {
-			if invStore == nil {
-				return
-			}
-			if err := invStore.SetPurse(id, tunar); err != nil {
-				log.Printf("tunar: saving character %d's purse %d: %v", id, tunar, err)
-			}
-		})
+		gameWorld.OnPurse(func(p *entity.Player) { savePurse(invStore, gameWorld, p) }) // purse.go
 	}
 	npcWindowHandler.RegisterHandlers(r)
 	// The raid's windows and commands (raidcmds.go, raidloot.go): vanilla's rolls and

@@ -557,17 +557,12 @@ func (h *NPCWindowHandler) mercCoins(sess *session.Session, player *entity.Playe
 			h.giveCoinSplit(sessions[i], m, npc, share)
 			continue
 		}
-		purse, ok := h.gameWorld.TakeTunar(m.CharServerID, -share)
+		purse, ok := movePurse(h.inv, h.gameWorld, m, share)
 		if !ok {
 			continue
 		}
 		economy.Made(economy.Loot, m.CharServerID, m.Name, share)
-		if h.inv != nil {
-			if err := h.inv.SetPurse(m.CharServerID, purse); err != nil {
-				log.Printf("tunar: saving %s's purse %d: %v", m.Name, purse, err)
-			}
-		}
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
+		sendPurse(sess, h.gameWorld, m)
 		if !sess.LootMessagesOff() {
 			sess.Queue().AddWithSequence(buildClientMessage(fmt.Sprintf("%s loots %d tunar for you.", merc, share)))
 		}

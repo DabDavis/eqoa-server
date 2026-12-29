@@ -2603,6 +2603,9 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 				q.laterStepKillLocked(c, kp, qu, st, k)
 				continue
 			}
+			if !q.batKillLocked(k, kp, c, cq, st) { // batcarrier.go
+				continue
+			}
 			q.countKillLocked(k, kp, c, qu, cq, st)
 		}
 	}

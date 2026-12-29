@@ -392,6 +392,12 @@ func main() {
 		log.Printf("WARNING: the rare cycles: %v; every such NPC stands", err)
 	}
 	log.Printf("Creatures: %s", gameWorld.RareCycleSummary())
+	// The vampires' bat camps (entity/batcamp.go, table batcamps)
+	if n, err := gameWorld.LoadBatCamps(db); err != nil {
+		log.Printf("WARNING: the bat camps: %v; none comes up", err)
+	} else if n > 0 {
+		log.Printf("Creatures: %d vampires' bat camps", n)
+	}
 	decay, respawn := gameWorld.CorpseTimes()
 	log.Printf("Creatures: a corpse lies %v unless emptied, the creature back %v after it goes; wandering within %.0f of its spawn",
 		decay, respawn, gameWorld.RoamRadius())

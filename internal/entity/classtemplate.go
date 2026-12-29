@@ -368,6 +368,9 @@ func (n *NPC) TemplateName() string {
 // meleeOut is a melee hit of the NPC's as its template makes it (melee_pct),
 // at least 1.
 func (n *NPC) meleeOut(hit int) int {
+	if n.batCarrier {
+		hit = max(1, (hit*batCarrierPct+50)/100) // batcamp.go
+	}
 	if n.tmpl == nil || n.tmpl.MeleePct == 100 {
 		return n.stoodOut(hit) // its last stand's (laststand.go)
 	}

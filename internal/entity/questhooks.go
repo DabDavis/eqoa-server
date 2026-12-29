@@ -51,6 +51,9 @@ type KillCredit struct {
 	// Fought are the characters in the raid fight the creature was part of, the
 	// only ones who may loot it; nil for any other creature (raidclose.go)
 	Fought map[uint32]bool
+	// BatCarrier: it was the carrier of a vampires' bat camp; BatCamps, that this world
+	// has such camps, so no other bat's death infects (batcamp.go)
+	BatCarrier, BatCamps bool
 	// HeroicBoss identifies a credited clear with a mark catalog.
 	HeroicBoss string
 	// OpenAt is when the corpse is anyone's to loot, its kill group's or not: six
@@ -134,7 +137,8 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 		spawn = 0
 	}
 	c := KillCredit{NPCName: npc.Name, NPCSpawn: spawn, NPCID: npc.ServerID, Died: npc.DeathTime, Level: npc.Level, World: npc.World, X: npc.X, Z: npc.Z, Raid: raid,
-		Group: p.GroupID, LootAfter: lootAfter, rally: rally, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc)}
+		Group: p.GroupID, LootAfter: lootAfter, rally: rally, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc),
+		BatCarrier: npc.batCarrier, BatCamps: len(w.batCamps.chains) > 0}
 	if l := w.leaderOfLocked(w.groups[p.GroupID]); p.GroupID != 0 && l != nil {
 		c.Leader = l.CharServerID
 	}

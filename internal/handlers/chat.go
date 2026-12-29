@@ -1971,6 +1971,9 @@ func (h *ChatHandler) handleGMCommand(sess *session.Session, player *entity.Play
 		// #dye [<slot|armor|all> <colour|none>]: the target's (a player) or
 		// the GM's dyes, drawn by clients of the live game's look (dye.go)
 		h.dyeCommand(sess, parts[1:])
+	case "#batcamp":
+		// #batcamp [start|end|carrier <n>]: the vampires' bat camps (batcarrier.go)
+		h.batCampCommand(sess, parts[1:])
 	case "#newyear":
 		// #newyear [on|off|test [seconds]|stop]: the New Year's event, turned or rehearsed
 		// (newyear.go)
@@ -2188,6 +2191,7 @@ var gmHelpLines = []string{
 	"  #hide gmtag, #show gmtag - your [GM] tag off your name, or back (kept)",
 	"  " + surnameGMUsage,
 	"  #monstersearch <start of a name> - up to ten NPC names",
+	"  " + batCampUsage + " - the vampires' bat camps: which are up, or one brought up now, ended, or given its carrier",
 	"  " + newYearUsage + " - the New Year's event: when the next drop is, the whole of it on or off (an admin's), or a rehearsal now",
 	"  " + weatherUsage + " - the regional weather: status, a GM's weather (heavy, 10 min, here unless given), end it",
 	"  #nearby - NPCs within 200",

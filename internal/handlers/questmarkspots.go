@@ -320,6 +320,8 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 				out = orig
 			}
 		}
+	case q.carrierHunt(st): // the camps change places: looked for, never marked (batcarrier.go)
+		return markHunt, nil
 	case database.Hunts(st.Kind):
 		kind = markHunt
 		names := st.Targets()

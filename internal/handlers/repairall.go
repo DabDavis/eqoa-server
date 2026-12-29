@@ -96,18 +96,26 @@ func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.
 		sendRepairQuote(sess, smith, count, total)
 		return nil
 	}
-	if total > uint64(max(0, player.Tunar)) {
+	unlock := lockPurse(player.CharServerID) // purse.go
+	paid := false
+	if total <= math.MaxInt {
+		_, paid = changePurse(h.gameWorld, player, -int(total))
+	}
+	if !paid {
+		unlock()
 		SendColoredChat(sess, cantAffordLine, 255, 63, 63)
 		sendRepairQuote(sess, smith, count, total)
 		return nil
 	}
-	purse := player.Tunar - int(total)
-	if err := h.inv.RepairPackItems(player.CharServerID, items, purse); err != nil {
+	if err = h.inv.RepairPackItems(player.CharServerID, items, heldPurse(h.gameWorld, player)); err != nil {
+		changePurse(h.gameWorld, player, int(total))
+	}
+	unlock()
+	if err != nil {
 		SendColoredChat(sess, "Repair All failed. Try again.", 255, 63, 63)
 		sendRepairQuote(sess, smith, count, total)
 		return err
 	}
-	player.Tunar = purse
 	for i, item := range items {
 		hp := item.Pattern.MaxHP
 		if h.gameWorld != nil {
@@ -121,7 +129,7 @@ func (h *NPCWindowHandler) HandleRepairAll(sess *session.Session, msg *protocol.
 		queueReliable(sess, protocol.OpcodeAdjustItemHP, update)
 	}
 	economy.Spent(economy.Repair, player.CharServerID, player.Name, int(total))
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
+	sendPurse(sess, h.gameWorld, player)
 	sendRepairQuote(sess, smith, 0, 0)
 	log.Printf("Repair All: %q mended %d items for %s for %d tunar", npc.Name, count, player.Name, total)
 	return nil

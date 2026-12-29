@@ -353,9 +353,17 @@ func (h *MailHandler) sendAttached(sess *session.Session, me *entity.Player, req
 	}
 	g := &gram{from: me.Name, fromID: me.CharServerID, ownerID: to.ServerID, to: []string{to.Name},
 		subject: req.subject, text: req.text, date: mailNow()}
-	x := &database.GramSendAttached{Gram: g.row(key), ToName: to.Name, Purse: me.Tunar - tunar - postage,
-		Tunar: tunar, Postage: postage, Item: take}
-	if err := h.items.inv.SendGramAttached(x); err != nil {
+	x := &database.GramSendAttached{Gram: g.row(key), ToName: to.Name, Tunar: tunar, Postage: postage, Item: take}
+	unlock := lockPurse(me.CharServerID) // purse.go
+	err = errPurse
+	if _, ok := changePurse(h.items.gameWorld, me, -tunar-postage); ok {
+		x.Purse = heldPurse(h.items.gameWorld, me)
+		if err = h.items.inv.SendGramAttached(x); err != nil {
+			changePurse(h.items.gameWorld, me, tunar+postage)
+		}
+	}
+	unlock()
+	if err != nil {
 		h.mu.Unlock()
 		log.Printf("MailAttach: %s to %s: %v", me.Name, to.Name, err)
 		if errors.Is(err, database.ErrGramItemGone) {
@@ -376,8 +384,7 @@ func (h *MailHandler) sendAttached(sess *session.Session, me *entity.Player, req
 		queueReliable(sess, protocol.OpcodeRemoveInvItem, removeInvItemPayload(at, 0, take.N))
 	}
 	if tunar > 0 || postage > 0 {
-		me.Tunar = x.Purse
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(me.Tunar))
+		sendPurse(sess, h.items.gameWorld, me)
 	}
 	h.mu.Unlock()
 
@@ -428,7 +435,7 @@ func (h *MailHandler) take(sess *session.Session, me *entity.Player, id uint32) 
 	if inv == nil {
 		return false
 	}
-	t := database.GramTake{GramID: g.id, ToID: me.CharServerID, ToName: me.Name, Purse: me.Tunar, At: time.Now()}
+	t := database.GramTake{GramID: g.id, ToID: me.CharServerID, ToName: me.Name, At: time.Now()}
 	var pat *database.ItemPatternRecord
 	var item database.GramAttachment
 	for _, a := range g.atts {
@@ -459,7 +466,13 @@ func (h *MailHandler) take(sess *session.Session, me *entity.Player, id uint32) 
 		}
 		pat, item = p, a
 	}
+	unlock := lockPurse(me.CharServerID) // purse.go
+	t.Purse = heldPurse(h.items.gameWorld, me)
 	got, err := h.items.inv.TakeGramAttachments(t)
+	if err == nil && got.Tunar > 0 {
+		changePurse(h.items.gameWorld, me, got.Tunar)
+	}
+	unlock()
 	if err != nil {
 		log.Printf("MailAttach: %s taking gram %d: %v", me.Name, g.id, err)
 		if errors.Is(err, database.ErrGramTaken) {
@@ -473,8 +486,7 @@ func (h *MailHandler) take(sess *session.Session, me *entity.Player, id uint32) 
 	what := attachWords(g.atts)
 	g.atts = nil
 	if got.Tunar > 0 {
-		me.Tunar = got.Purse
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(me.Tunar))
+		sendPurse(sess, h.items.gameWorld, me)
 	}
 	if got.Item != nil && pat != nil {
 		key, _ := inv.add(got.ItemID, pat.PatternID, item.Stack, pat.MaxStack)

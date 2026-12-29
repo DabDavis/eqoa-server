@@ -2256,6 +2256,20 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		q.turkeyReport(sess, p, c, qu, cq, st)
 		return
 	}
+	// an answer's price, out of the purse before the step's items: given back
+	// when they cannot be taken
+	paid := 0
+	payAnswer := func() bool {
+		if opt == nil || opt.Cost <= 0 || q.inv == nil {
+			return true
+		}
+		if _, ok := movePurse(q.inv, q.gw, p, -opt.Cost); !ok {
+			q.tellLocked(c, sess, st.Target, fmt.Sprintf(questChoiceCost, opt.Cost))
+			return false
+		}
+		paid = opt.Cost
+		return true
+	}
 	var given *handedIn
 	switch st.Kind {
 	case database.StepGive:
@@ -2265,8 +2279,14 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			q.atomicHandInLocked(sess, p, c, qu, cq, st, opt, pick)
 			return
 		}
+		if !payAnswer() {
+			return
+		}
 		var ok bool
 		if given, ok = q.takeLocked(sess, p, st); !ok {
+			if paid > 0 {
+				movePurse(q.inv, q.gw, p, paid)
+			}
 			q.tellLocked(c, sess, st.Target, sayLines(orText(st.Reminder, questNotYet))...)
 			return
 		}
@@ -2274,20 +2294,27 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 		// what is shown is kept; shown Ascended, the rewards are (questascended.go);
 		// its tunar, a fare, is paid (the lack check above held it)
 		given = &handedIn{ascended: q.planHandInLocked(p, st).ascended}
-		q.payStepTunarLocked(sess, p, st, given)
+		if !payAnswer() {
+			return
+		}
+		if !q.payStepTunarLocked(sess, p, st, given) {
+			if paid > 0 {
+				movePurse(q.inv, q.gw, p, paid)
+			}
+			q.tellLocked(c, sess, st.Target, sayLines(orText(st.Reminder, questNotYet))...)
+			return
+		}
+	default:
+		if !payAnswer() {
+			return
+		}
 	}
 	var extra *database.ClassReward
 	skip := 0
 	if opt != nil {
-		if opt.Cost > 0 && q.inv != nil {
-			p.Tunar -= opt.Cost
+		if paid > 0 {
 			economy.Spent(economy.QuestPayment, p.CharServerID, p.Name, opt.Cost)
-			if err := q.inv.SetPurse(p.CharServerID, p.Tunar); err != nil {
-				log.Printf("Quests: %s's tunar: %v", p.Name, err)
-			}
-			if sess != nil {
-				queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(p.Tunar))
-			}
+			sendPurse(sess, q.gw, p)
 			if given == nil {
 				given = &handedIn{}
 			}
@@ -3030,12 +3057,9 @@ func (q *QuestEngine) rewardLocked(sess *session.Session, p *entity.Player, rw d
 	}
 	var lines []string
 	if rw.Tunar > 0 && q.inv != nil {
-		p.Tunar += rw.Tunar
+		movePurse(q.inv, q.gw, p, rw.Tunar)
 		economy.Made(src, p.CharServerID, p.Name, rw.Tunar)
-		if err := q.inv.SetPurse(p.CharServerID, p.Tunar); err != nil {
-			log.Printf("Quests: %s's tunar: %v", p.Name, err)
-		}
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(p.Tunar))
+		sendPurse(sess, q.gw, p)
 		lines = append(lines, fmt.Sprintf("You have received %d tunar.", rw.Tunar))
 	}
 	for _, it := range rw.Items {
@@ -3206,10 +3230,22 @@ func (q *QuestEngine) takeTxLocked(sess *session.Session, p *entity.Player, st *
 		takes[i] = database.HandInTake{ItemID: t.row.ItemID, Left: t.row.StackLeft, N: t.n}
 	}
 	purse := -1
+	var err error
 	if st.Tunar > 0 {
-		purse = p.Tunar - st.Tunar
+		unlock := lockPurse(p.CharServerID) // purse.go
+		if _, ok := changePurse(q.gw, p, -st.Tunar); !ok {
+			err = errPurse
+		} else {
+			purse = heldPurse(q.gw, p)
+			if err = q.inv.HandIn(p.CharServerID, takes, purse, cq, q.handInFault); err != nil {
+				changePurse(q.gw, p, st.Tunar)
+			}
+		}
+		unlock()
+	} else {
+		err = q.inv.HandIn(p.CharServerID, takes, purse, cq, q.handInFault)
 	}
-	if err := q.inv.HandIn(p.CharServerID, takes, purse, cq, q.handInFault); err != nil {
+	if err != nil {
 		log.Printf("Quests: %s's hand-in at step %d refused whole: %v", p.Name, st.Step, err)
 		return nil, err
 	}
@@ -3237,12 +3273,9 @@ func (q *QuestEngine) takeTxLocked(sess *session.Session, p *entity.Player, st *
 		given.names = append(given.names, countOf(taken[id], names[id]))
 	}
 	if st.Tunar > 0 {
-		// written with the rows: the purse in memory and the client's
-		p.Tunar = purse
+		// written with the rows: the client's
 		economy.Spent(economy.QuestPayment, p.CharServerID, p.Name, st.Tunar)
-		if sess != nil {
-			queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(p.Tunar))
-		}
+		sendPurse(sess, q.gw, p)
 		given.names = append(given.names, fmt.Sprintf("%d tunar", st.Tunar))
 	}
 	return given, nil
@@ -3277,20 +3310,19 @@ func (q *QuestEngine) takeOffLocked(sess *session.Session, p *entity.Player, r d
 // Zaoran Plateau, questmasters1.com's "With the five Ruins and 5,000 tunar
 // you can talk to portal NPC and be ported"), in the database and the
 // client's purse, and names it among what was handed in. The caller has
-// checked the player holds it (planHandInLocked).
-func (q *QuestEngine) payStepTunarLocked(sess *session.Session, p *entity.Player, st *database.QuestStep, given *handedIn) {
+// checked the player holds it (planHandInLocked); false, with nothing taken,
+// when it no longer does.
+func (q *QuestEngine) payStepTunarLocked(sess *session.Session, p *entity.Player, st *database.QuestStep, given *handedIn) bool {
 	if st.Tunar <= 0 || q.inv == nil {
-		return
+		return true
 	}
-	p.Tunar -= st.Tunar
+	if _, ok := movePurse(q.inv, q.gw, p, -st.Tunar); !ok {
+		return false
+	}
 	economy.Spent(economy.QuestPayment, p.CharServerID, p.Name, st.Tunar)
-	if err := q.inv.SetPurse(p.CharServerID, p.Tunar); err != nil {
-		log.Printf("Quests: %s's tunar: %v", p.Name, err)
-	}
-	if sess != nil {
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(p.Tunar))
-	}
+	sendPurse(sess, q.gw, p)
 	given.names = append(given.names, fmt.Sprintf("%d tunar", st.Tunar))
+	return true
 }
 
 // indexOfItem is the list index of the record of that inventory row, or -1.

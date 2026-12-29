@@ -16,7 +16,6 @@ import (
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -1071,7 +1070,7 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 		// out of the purse first, under the World's lock, so nothing else
 		// spends it; given back when the change is not made (doEpic's way)
 		var ok bool
-		if swap.Purse, ok = r.gw.TakeTunar(p.CharServerID, b.price); !ok {
+		if swap.Purse, ok = changePurse(r.gw, p, -b.price); !ok {
 			r.say(sess, b.speaker, fmt.Sprintf(rehabPathPoor, tunarText(b.price), tunarText(p.Tunar)))
 			return
 		}
@@ -1101,14 +1100,16 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 		if !sameBook(book, u.outRows, u.stays) {
 			return database.ErrEpicSwapMoved
 		}
+		defer lockPurse(p.CharServerID)() // purse.go
+		swap.Purse = heldPurse(r.gw, p)
 		itemIDs, err = r.inv.SwapPathReward(swap, r.now())
 		return err
 	})
 	if err != nil {
 		log.Printf("Rehab: %s's path swap did not commit: %v", p.Name, err)
 		if swap.Paid > 0 {
-			if purse, ok := r.gw.TakeTunar(p.CharServerID, -swap.Paid); ok {
-				r.keepPurse(sess, p, purse)
+			if _, ok := movePurse(r.inv, r.gw, p, swap.Paid); ok {
+				sendPurse(sess, r.gw, p)
 			} else {
 				log.Printf("Rehab: %s left before %d tunar was given back", p.Name, swap.Paid)
 			}
@@ -1127,9 +1128,7 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	if swap.Paid > 0 {
 		cost = tunarText(swap.Paid)
 		economy.Spent(economy.PathSwitch, p.CharServerID, p.Name, swap.Paid)
-		if sess != nil {
-			queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(swap.Purse))
-		}
+		sendPurse(sess, r.gw, p)
 	}
 	r.showPathItems(sess, p.CharServerID, u.takes, gifts, itemIDs, patterns)
 	later, ended := r.showRewardBookSwap(sess, p.CharServerID, swap.Out, swap.In, u.outRows, u.stays)

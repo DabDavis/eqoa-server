@@ -487,6 +487,13 @@ func (h *TradeHandler) completeLocked(t *trade) {
 			return
 		}
 	}
+	// The money first, each purse checked as it is taken from (purse.go).
+	if t.a.money != 0 || t.b.money != 0 {
+		if !h.tradeMoney(t) {
+			h.refuseLocked(t)
+			return
+		}
+	}
 	// Everything leaves before anything arrives: a client drops an item sent
 	// into a full list (itemlists.go), so a swap with a full pack lost the
 	// incoming item off the screen until the next login when one side's item
@@ -524,9 +531,7 @@ func (h *TradeHandler) completeLocked(t *trade) {
 			economy.Moved(economy.Trade, s.player.CharServerID, s.player.Name, o.CharServerID, o.Name, s.money)
 		}
 		for _, s := range []*tradeSide{t.a, t.b} {
-			s.player.Tunar += t.other(s).money - s.money
-			h.items.saveTunar(s.player)
-			queueReliable(s.sess, protocol.OpcodePlayerTunar, tunarPayload(s.player.Tunar))
+			sendPurse(s.sess, h.items.gameWorld, s.player)
 		}
 	}
 	h.send(t.a, 16, h.seen(t.a, t.b.player), nil)
@@ -537,6 +542,25 @@ func (h *TradeHandler) completeLocked(t *trade) {
 			h.received(side.sess, side.player)
 		}
 	}
+}
+
+// tradeMoney moves both sides' money and keeps the purses;
+// false with nothing moved when a side no longer holds what it offers.
+func (h *TradeHandler) tradeMoney(t *trade) bool {
+	a, b, gw := t.a, t.b, h.items.gameWorld
+	defer lockPurses(a.player.CharServerID, b.player.CharServerID)()
+	if _, ok := changePurse(gw, a.player, -a.money); !ok {
+		return false
+	}
+	if _, ok := changePurse(gw, b.player, -b.money); !ok {
+		changePurse(gw, a.player, a.money)
+		return false
+	}
+	for _, s := range []*tradeSide{a, b} {
+		changePurse(gw, s.player, t.other(s).money)
+		savePurseLocked(h.items.inv, gw, s.player)
+	}
+	return true
 }
 
 // The refusals the client has a line of its own for (Trade17, Trade22), each of

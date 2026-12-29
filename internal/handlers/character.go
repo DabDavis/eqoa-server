@@ -853,6 +853,7 @@ func (h *CharacterHandler) enterFromRecord(sess *session.Session, record *databa
 	var player *entity.Player
 	if h.gameWorld != nil {
 		player = h.gameWorld.CreatePlayer(sess, record)
+		h.readPurse(player, record) // purse.go
 		// an [OG] character's: the game's own UI, its name drawn with the tag
 		// (ogaccount.go), before anything is sent of it
 		h.applyOG(sess, player)

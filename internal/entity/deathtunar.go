@@ -77,7 +77,7 @@ func (w *World) deathTunarLocked(sess *session.Session, p *Player) int {
 		w.sendChatToSession(sess, fmt.Sprintf(deathTunarLine, n))
 	}
 	if fn := w.onPurse; fn != nil {
-		go fn(p.CharServerID, p.Tunar)
+		go fn(p)
 	}
 	return n
 }

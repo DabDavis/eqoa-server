@@ -63,7 +63,7 @@ func TestAPvEDeathTakesHalfTheCarriedTunar(t *testing.T) {
 	t.Cleanup(func() { SetDeathTunarPct(nil) })
 	f := newDeathFixture(t)
 	saved := make(chan [2]int, 4)
-	f.w.OnPurse(func(id uint32, tunar int) { saved <- [2]int{int(id), tunar} })
+	f.w.OnPurse(func(p *Player) { saved <- [2]int{int(p.CharServerID), f.w.PurseHeld(p)} })
 	f.p.CharServerID, f.p.Tunar, f.p.BankTunar = 4242, 1001, 777
 	f.kill(t)
 	if !f.p.IsDead() {

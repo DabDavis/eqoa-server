@@ -207,6 +207,8 @@ type Player struct {
 	// Currency
 	Tunar, BankTunar int
 
+	purseRead bool // its login has read the purse again (tunar.go's ReadPurse)
+
 	// Combat — SOE retail formulas (see claude-notes/combat-formula-final.md)
 	AC                                                            int
 	OffMod, DefMod                                                int // Computed offense/defense modifiers

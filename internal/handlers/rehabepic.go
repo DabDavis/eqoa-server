@@ -506,7 +506,7 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 	case database.EpicPayTunar:
 		// out of the purse first, under the World's lock, so nothing else
 		// spends it; given back when the swap is refused
-		if x.Purse, ok = r.gw.TakeTunar(p.CharServerID, t.price); !ok {
+		if x.Purse, ok = changePurse(r.gw, p, -t.price); !ok {
 			r.say(sess, b.speaker, fmt.Sprintf(rehabEpicPoor, tunarText(t.price), tunarText(p.Tunar)))
 			return
 		}
@@ -529,13 +529,15 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 		if !sameBook(book, u.outRows, u.stays) {
 			return database.ErrEpicSwapMoved
 		}
+		defer lockPurse(p.CharServerID)() // purse.go
+		x.Purse = heldPurse(r.gw, p)
 		return r.rows.SwapEpicAbility(p.CharServerID, x, r.now())
 	})
 	if err != nil {
 		log.Printf("Rehab: %s's epic ability not swapped, nothing taken: %v", p.Name, err)
 		if pay == database.EpicPayTunar {
-			if purse, ok := r.gw.TakeTunar(p.CharServerID, -t.price); ok {
-				r.keepPurse(sess, p, purse)
+			if _, ok := movePurse(r.inv, r.gw, p, t.price); ok {
+				sendPurse(sess, r.gw, p)
 			} else {
 				log.Printf("Rehab: %s left before %d tunar was given back", p.Name, t.price)
 			}
@@ -568,9 +570,7 @@ func (r *Rehab) doEpic(sess *session.Session, p *entity.Player, b *rehabBox, pay
 	case database.EpicPayTunar:
 		paid = tunarText(t.price)
 		economy.Spent(economy.EpicAbility, p.CharServerID, p.Name, t.price)
-		if sess != nil {
-			queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(x.Purse))
-		}
+		sendPurse(sess, r.gw, p)
 		lines = append(lines, fmt.Sprintf(rehabEpicTookTunar, paid))
 	}
 	lines = append(lines, fmt.Sprintf(rehabEpicLeftNow, swapsText(left)))
@@ -606,16 +606,6 @@ func sameBook(book, removed, kept []database.CharSpellEntry) bool {
 		left[k]--
 	}
 	return true
-}
-
-// keepPurse writes a purse and sends it.
-func (r *Rehab) keepPurse(sess *session.Session, p *entity.Player, purse int) {
-	if err := r.inv.SetPurse(p.CharServerID, purse); err != nil {
-		log.Printf("Rehab: %s's purse %d: %v", p.Name, purse, err)
-	}
-	if sess != nil {
-		queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(purse))
-	}
 }
 
 // abilityIDs is the abilities' spells, in order.

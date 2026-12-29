@@ -390,12 +390,23 @@ func (h *NPCWindowHandler) buyBack(sess *session.Session, player *entity.Player,
 		SendColoredChat(sess, buyBackNoRoom, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
 		return false
 	}
+	unlock := lockPurse(player.CharServerID) // purse.go
+	_, paid := changePurse(h.gameWorld, player, -e.Price)
+	if !paid {
+		unlock()
+		SendColoredChat(sess, buyBackNoTunar, scribeRefusalRGB[0], scribeRefusalRGB[1], scribeRefusalRGB[2])
+		return false
+	}
 	onto, stack := 0, 0
 	if i := inv.stackOnto(p.PatternID, p.MaxStack); i >= 0 {
 		have, _ := inv.at(i)
 		onto, stack = have.itemID, have.qty+n
 	}
-	itemID, err := h.inv.TakeBuyBack(player.CharServerID, e.ID, onto, stack, player.Tunar-e.Price)
+	itemID, err := h.inv.TakeBuyBack(player.CharServerID, e.ID, onto, stack, heldPurse(h.gameWorld, player))
+	if err != nil {
+		changePurse(h.gameWorld, player, e.Price)
+	}
+	unlock()
 	if errors.Is(err, database.ErrBuyBackGone) {
 		return gone()
 	}
@@ -407,7 +418,6 @@ func (h *NPCWindowHandler) buyBack(sess *session.Session, player *entity.Player,
 		log.Printf("BuyBack: %s, entry %d: %v", player.Name, e.ID, err)
 		return false
 	}
-	player.Tunar -= e.Price
 	economy.Spent(economy.BuyBack, player.CharServerID, player.Name, e.Price)
 	key, _ := inv.add(itemID, p.PatternID, n, p.MaxStack)
 	rec := wireRecord(e.Item)
@@ -415,7 +425,7 @@ func (h *NPCWindowHandler) buyBack(sess *session.Session, player *entity.Player,
 	w.serve(index, now)
 	h.refreshMerchant(sess, player, npc, id)
 	queueReliable(sess, protocol.OpcodeAddInvItem, addInvItemPayload(&rec, key, readsCapes(sess)))
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	log.Printf("BuyBack: %s bought back %d of %q from %q for %d (entry %d, item %d, %s)",
 		player.Name, n, p.ItemName, npc.Name, e.Price, e.ID, itemID, e.How)
 	return true

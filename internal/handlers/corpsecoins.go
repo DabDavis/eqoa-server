@@ -7,7 +7,6 @@ import (
 
 	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
-	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
 )
 
@@ -113,14 +112,16 @@ func (h *NPCWindowHandler) giveCorpseCoins(sess *session.Session, npc *entity.NP
 		}
 		n -= each * (len(sharers) - 1)
 	}
-	player.Tunar += n
+	purse, ok := movePurse(h.inv, h.gameWorld, player, n)
+	if !ok {
+		return
+	}
 	economy.Made(economy.Loot, player.CharServerID, player.Name, n)
-	h.saveTunar(player)
-	queueReliable(sess, protocol.OpcodePlayerTunar, tunarPayload(player.Tunar))
+	sendPurse(sess, h.gameWorld, player)
 	if !sess.LootMessagesOff() { // the client's Loot Messages option (faction.go)
 		sess.Queue().AddWithSequence(buildClientMessage(fmt.Sprintf(corpseCoinLine, n)))
 	}
-	log.Printf("Loot: %s took %d tunar from %q's corpse (%d now)", player.Name, n, npc.Name, player.Tunar)
+	log.Printf("Loot: %s took %d tunar from %q's corpse (%d now)", player.Name, n, npc.Name, purse)
 }
 
 // unopenedCoinsLocked pays the coins of corpse c of NPC id when it goes before anyone has
@@ -155,18 +156,13 @@ func (h *NPCWindowHandler) unopenedCoinsLocked(id entity.EntityID, c *corpse, ch
 // purse paid under the World's lock (it is another session's player), kept,
 // sent and said.
 func (h *NPCWindowHandler) giveCoinSplit(ms *session.Session, m *entity.Player, npc *entity.NPC, n int) {
-	purse, ok := h.gameWorld.TakeTunar(m.CharServerID, -n)
+	purse, ok := movePurse(h.inv, h.gameWorld, m, n)
 	if !ok {
 		return
 	}
 	economy.Made(economy.LootSplit, m.CharServerID, m.Name, n)
-	if h.inv != nil {
-		if err := h.inv.SetPurse(m.CharServerID, purse); err != nil {
-			log.Printf("tunar: saving %s's purse %d: %v", m.Name, purse, err)
-		}
-	}
 	if ms != nil {
-		queueReliable(ms, protocol.OpcodePlayerTunar, tunarPayload(purse))
+		sendPurse(ms, h.gameWorld, m)
 		if !ms.LootMessagesOff() {
 			ms.Queue().AddWithSequence(buildClientMessage(fmt.Sprintf(corpseSplitLine, n)))
 		}

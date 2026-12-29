@@ -325,6 +325,7 @@ func (h *ChatHandler) addBankTunar(sess *session.Session, s gmSubject, n int) {
 	}
 	if s.sess != nil {
 		bankMu.Lock()
+		unlock := lockPurse(s.serverID) // purse.go
 		tunar, before, ok := h.gameWorld.PurseOf(s.serverID)
 		before = accountBankTunarNow(s.serverID, before)
 		after := database.AddTunar(before, n)
@@ -336,6 +337,9 @@ func (h *ChatHandler) addBankTunar(sess *session.Session, s gmSubject, n int) {
 					log.Printf("GM: #banktunar for '%s' not kept: %v", s.name, err)
 				}
 			}
+		}
+		unlock()
+		if ok {
 			syncAccountBankOf(s.serverID) // its account's other characters (accountbank.go)
 		}
 		bankMu.Unlock()

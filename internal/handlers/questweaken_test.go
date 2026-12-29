@@ -63,12 +63,12 @@ func TestCorpsePotionWeakensOnlyBeforeThePull(t *testing.T) {
 			}
 			boss := spawns[0]
 			unweakened := boss.MaxHP
-			f.qe.checkNear()
+			f.qe.checkNear(time.Now())
 			if boss.MaxHP != unweakened {
 				t.Fatal("approach applied the effect with an empty inventory")
 			}
 			f.at(25503, 15725)
-			f.qe.checkNear()
+			f.qe.checkNear(time.Now())
 			f.at(25403, 15725)
 			f.own(potion, 1)
 			if engaged {
@@ -76,7 +76,7 @@ func TestCorpsePotionWeakensOnlyBeforeThePull(t *testing.T) {
 					t.Fatal(reason)
 				}
 			}
-			f.qe.checkNear()
+			f.qe.checkNear(time.Now())
 			want := unweakened / 2
 			if engaged {
 				want = unweakened
@@ -111,14 +111,14 @@ func TestCorpsePotionSaysWhenAlreadyWeakened(t *testing.T) {
 	unweakened := boss.MaxHP
 	f.own(potion, 1)
 	f.at(25403, 15725)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if msgs := f.msgs(); boss.MaxHP != unweakened/2 || !hasMsg(msgs, "chat:The potion weakens the corpse.") {
 		t.Fatalf("first approach: %d/%d HP, messages %q", boss.HP, boss.MaxHP, msgs)
 	}
 	f.at(25503, 15725)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	f.at(25403, 15725)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	msgs := f.msgs()
 	if !hasMsg(msgs, "chat:An Ancient Corpse is already weakened.") {
 		t.Fatalf("second approach said nothing of the weakened corpse: %q", msgs)
@@ -169,15 +169,15 @@ func TestCorpsePotionOnlyWeakensThePartysEncounter(t *testing.T) {
 	spawn[0].quest = 101038
 	f.qe.spawns[mate.CharServerID] = spawn
 	delete(f.qe.spawns, f.sid)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if boss.MaxHP != unweakened {
 		t.Fatal("an unrelated questor weakened someone else's boss")
 	}
 	f.at(25503, 15725)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	f.at(25403, 15725)
 	f.qe.mates = func(*entity.Player) []*entity.Player { return []*entity.Player{f.tw.p, mate} }
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if boss.MaxHP != unweakened/2 {
 		t.Fatal("a party member on the other route could not weaken the shared boss")
 	}

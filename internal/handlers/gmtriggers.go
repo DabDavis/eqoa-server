@@ -700,6 +700,42 @@ func (e *TriggerEngine) SpawnsNPC(name, npc string) bool {
 	return false
 }
 
+// RaisesAlone is the one creature the trigger called name (as last read) raises: it
+// has a single spawn (or resummon) step, whose creature that is by its row's name,
+// ok false for a trigger of none or of several (a fortress's, waves'), as
+// SpawnsNPC reads them. What rises again for a player who stays where it is raised
+// (questnear.go).
+func (e *TriggerEngine) RaisesAlone(name string) (npc string, ok bool) {
+	if e == nil {
+		return "", false
+	}
+	name = strings.TrimSpace(name)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, t := range e.cat {
+		if !strings.EqualFold(strings.TrimSpace(t.Name), name) {
+			continue
+		}
+		steps, err := database.ParseTriggerSteps(t.Steps)
+		if err != nil {
+			return "", false
+		}
+		spawns := 0
+		for _, s := range steps {
+			if s.Do != database.TriggerSpawn && s.Do != database.TriggerResummon {
+				continue
+			}
+			spawns++
+			npc = strings.TrimSpace(s.NPC)
+			if _, key := entity.ParseRowKey(npc); key && e.gw != nil {
+				npc = strings.TrimSpace(e.gw.SpawnName(npc, 0))
+			}
+		}
+		return npc, spawns == 1
+	}
+	return "", false
+}
+
 // lockHeldLocked is whether a run of that lock lives, a reservation holds it, or a cooldown keeps
 // it shut ("": no lock, never). Must be called with e.mu held.
 func (e *TriggerEngine) lockHeldLocked(lock string) bool {

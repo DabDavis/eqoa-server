@@ -459,7 +459,7 @@ type questChar struct {
 	placeQuest int
 	// nearAt is the near places of its steps (questnear.go) it stands in
 	// since it came in: told their lock held, or their events run
-	nearAt map[nearKey]int
+	nearAt map[nearKey]*nearVisit
 }
 
 // say is a text with %p the player's name (left as it is while the name is
@@ -697,7 +697,7 @@ func (q *QuestEngine) run() {
 				q.checkFalls,       // questfall.go: a kill step the player's own fall does too
 				q.expireSpawns,
 				q.respawnLost,                          // questevents.go: a spawn-only creature's lost spawns
-				q.checkNear,                            // questnear.go: also acts on the spawns made above
+				func() { q.checkNear(time.Now()) },     // questnear.go: also acts on the spawns made above
 				func() { q.checkStranded(time.Now()) }, // questencounter.go: a kill whose encounter ended
 				func() { q.checkTrials(time.Now()) },   // questtrials.go: a trial's clocks and wards
 				q.checkRunes,                           // questrune.go: a bind event's rune

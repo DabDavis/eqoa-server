@@ -3,6 +3,7 @@ package handlers
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/entity"
 )
@@ -60,7 +61,7 @@ func TestANearStepFiresItsTriggersOnceEachComingIn(t *testing.T) {
 	stop := func() { e.StopRuns(30); e.StopRuns(31) }
 
 	f.at(110, 210) // at the place, on step 1
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); fort || post {
 		t.Fatalf("off the step: fired (%v, %v)", fort, post)
 	}
@@ -68,12 +69,12 @@ func TestANearStepFiresItsTriggersOnceEachComingIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.at(100, 260) // 60 away
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); fort || post {
 		t.Fatalf("outside the radius: fired (%v, %v)", fort, post)
 	}
 	f.at(100, 240) // 40 away
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); !fort || !post {
 		t.Fatalf("on the step in the place: fired (%v, %v), want both", fort, post)
 	}
@@ -82,16 +83,16 @@ func TestANearStepFiresItsTriggersOnceEachComingIn(t *testing.T) {
 	}
 
 	stop()
-	f.qe.checkNear()
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); fort || post {
 		t.Fatalf("fired again while it stayed (%v, %v)", fort, post)
 	}
 
 	f.at(300, 300) // out
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	f.at(95, 205) // and in again
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); !fort || !post {
 		t.Fatalf("in again: fired (%v, %v), want both", fort, post)
 	}
@@ -101,14 +102,14 @@ func TestANearStepFiresItsTriggersOnceEachComingIn(t *testing.T) {
 	if _, err := f.qe.SetCharacterQuest(f.sid, 90, QuestSetStep, 3); err != nil {
 		t.Fatal(err)
 	}
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); fort || post {
 		t.Fatalf("the next step at the same place fired again (%v, %v)", fort, post)
 	}
 
 	// a login there is a coming in
 	f.qe.LoggedIn(f.sid)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); !fort || !post {
 		t.Fatalf("a login in the place: fired (%v, %v), want both", fort, post)
 	}
@@ -139,9 +140,9 @@ func TestANearStepWaitsForItsTriggersLock(t *testing.T) {
 	}
 
 	f.at(100, 200)
-	f.qe.checkNear()
-	f.qe.checkNear()
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
+	f.qe.checkNear(time.Now())
+	f.qe.checkNear(time.Now())
 	if n := told(); n != 1 {
 		t.Errorf("told %d times in three looks, want once", n)
 	}
@@ -150,9 +151,9 @@ func TestANearStepWaitsForItsTriggersLock(t *testing.T) {
 	}
 
 	f.at(400, 400)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	f.at(100, 200)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if n := told(); n != 1 {
 		t.Errorf("coming in again with the lock held: told %d times, want once", n)
 	}
@@ -161,11 +162,11 @@ func TestANearStepWaitsForItsTriggersLock(t *testing.T) {
 	if fort, _ := woke(e); fort {
 		t.Fatal("the lock still held after its run ended")
 	}
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, post := woke(e); !fort || !post {
 		t.Fatalf("the lock free while it stayed: fired (%v, %v), want both", fort, post)
 	}
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if n := told(); n != 0 {
 		t.Errorf("told %d times after its own firing, want none", n)
 	}
@@ -186,18 +187,18 @@ func TestANearEventTakesItsStepsPlace(t *testing.T) {
 	}
 	f.tw.p.Y = 30 // 20 above the step's floor: out of its height
 	f.at(505, 505)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, _ := woke(e); fort {
 		t.Fatal("fired out of the step's height")
 	}
 	f.tw.p.Y = 12
 	f.at(530, 500) // 30 away: past its 20
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, _ := woke(e); fort {
 		t.Fatal("fired outside the step's radius")
 	}
 	f.at(515, 500)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if fort, _ := woke(e); !fort {
 		t.Fatal("not fired within the step's place")
 	}
@@ -255,7 +256,7 @@ func TestANearStepNamesOnesOwnCreature(t *testing.T) {
 				}
 			} else {
 				f.at(100, 200)
-				f.qe.checkNear() // its own rises
+				f.qe.checkNear(time.Now()) // its own rises
 				if m := strings.Join(f.msgs(), "\n"); strings.Contains(m, others) || strings.Contains(m, here) {
 					t.Fatalf("told on its own firing: %q", m)
 				}
@@ -274,14 +275,165 @@ func TestANearStepNamesOnesOwnCreature(t *testing.T) {
 				e.mu.Unlock()
 			}
 			f.at(400, 400)
-			f.qe.checkNear()
+			f.qe.checkNear(time.Now())
 			f.msgs()
 			f.at(100, 200)
-			f.qe.checkNear()
-			f.qe.checkNear()
+			f.qe.checkNear(time.Now())
+			f.qe.checkNear(time.Now())
 			if m := strings.Join(f.msgs(), "\n"); strings.Count(m, tc.want) != 1 {
 				t.Errorf("told %q, want once %q", m, tc.want)
 			}
 		})
 	}
+}
+
+// A creature hunted where it is raised rises again for whoever stays in the
+// place and still hunts it (the owner, 2026-12-29: one of a group looted what
+// another's coming in had raised, and nothing rose for the one still standing
+// there), nearAgainAfter past its body gone and the lock free, told once while
+// the lock is held past its death that it will be back; nearAgainMost times a
+// coming in, and afresh after stepping out and in. The controls: while it
+// stands, while its body lies, while the lock is held and too soon after,
+// nothing; its step done, nothing; a trigger that raises two (a fortress) does
+// not wake again for standing in it.
+func TestAHuntedCreatureRisesAgainForWhoStays(t *testing.T) {
+	const back = "Rauntet has only just fallen. Stay close, and it will be back for you soon."
+	setup := func(t *testing.T, spawns string) (*questFixture, *TriggerEngine) {
+		f, e := nearFixture(t)
+		f.tw.w.NPCs[706] = &entity.NPC{ServerID: 706, Name: "Rauntet", HP: 100, MaxHP: 100, Level: 38, X: 900, Y: 0, Z: 900, Dead: true}
+		f.tw.w.NPCs[707] = &entity.NPC{ServerID: 707, Name: "Guard", HP: 100, MaxHP: 100, Level: 38, X: 900, Y: 0, Z: 900, Dead: true}
+		f.exec(`INSERT INTO gmtriggers (slot, name, world, x, y, z, steps) VALUES (32, 'Rauntet', 0, 100, 0, 200,
+			'[{"do":"lock","lock":"rauntet"},` + spawns + `{"do":"wait","seconds":3000}]')`)
+		if err := e.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (91, 'Ore for the Forge', 1, 'Smith')`)
+		f.exec(`INSERT INTO queststeps (questid, step, kind, target, items, count, journal, events) VALUES
+			(91, 1, 'loot', 'Rauntet', '5', 1, 'Kill him.', '[{"on":"near","do":"trigger","trigger":"Rauntet","world":0,"x":100,"z":200,"radius":50}]'),
+			(91, 2, 'talk', 'Smith', '', 0, 'Go back.', '')`)
+		if err := f.qe.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.qe.SetCharacterQuest(f.sid, 91, QuestGive, 0); err != nil {
+			t.Fatal(err)
+		}
+		return f, e
+	}
+	// copies is the spawned Rauntets in the world; fall ends them, a body or none
+	copies := func(f *questFixture) (ids []entity.EntityID) {
+		for id, n := range f.tw.w.NPCs {
+			if n.Temporary && n.Name == "Rauntet" && !n.Dead {
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
+	fall := func(t *testing.T, f *questFixture, e *TriggerEngine) {
+		t.Helper()
+		ids := copies(f)
+		if len(ids) != 1 {
+			t.Fatalf("%d of it stand, want one", len(ids))
+		}
+		f.tw.w.DespawnNPC(ids[0])
+		e.mu.Lock()
+		for _, r := range e.runs {
+			r.spawns, r.fell = nil, append(r.fell, "Rauntet")
+		}
+		e.mu.Unlock()
+	}
+	one := `{"do":"spawn","npc":"Rauntet","minutes":60},`
+
+	t.Run("one creature", func(t *testing.T) {
+		f, e := setup(t, one)
+		now := time.Date(2026, 12, 29, 21, 37, 0, 0, time.UTC)
+		look := func(after time.Duration) int { // a look that much later: how many stand
+			now = now.Add(after)
+			f.qe.checkNear(now)
+			return len(copies(f))
+		}
+		f.at(100, 200)
+		if n := look(0); n != 1 {
+			t.Fatalf("coming in: %d rose, want one", n)
+		}
+		for i := 0; i < 5; i++ {
+			if n := look(time.Minute); n != 1 { // it stands: no second
+				t.Fatalf("while it stands: %d, want one", n)
+			}
+		}
+		f.msgs()
+		fall(t, f, e)
+		if n := look(time.Second) + look(time.Second); n != 0 || strings.Contains(strings.Join(f.msgs(), "\n"), back) {
+			t.Fatalf("a second past its end: %d rose, or told already", n)
+		}
+		if n := look(4*time.Second) + look(time.Minute); n != 0 { // the lock is held still
+			t.Fatalf("while the lock is held: %d rose", n)
+		}
+		if m := strings.Join(f.msgs(), "\n"); strings.Count(m, back) != 1 {
+			t.Fatalf("told %q, want once %q", m, back)
+		}
+		for i := 1; i <= nearAgainMost; i++ {
+			e.StopRuns(32) // the lock is free
+			if n := look(0) + look(nearAgainAfter-time.Second); n != 0 {
+				t.Fatalf("again %d: %d rose too soon", i, n)
+			}
+			if n := look(time.Second); n != 1 {
+				t.Fatalf("again %d: %d rose, want one", i, n)
+			}
+			fall(t, f, e)
+			look(time.Second)
+		}
+		e.StopRuns(32)
+		if n := look(0) + look(time.Hour); n != 0 {
+			t.Fatalf("past %d times: %d rose", nearAgainMost, n)
+		}
+		f.at(400, 400)
+		look(time.Second)
+		f.at(100, 200)
+		if n := look(time.Second); n != 1 {
+			t.Fatalf("out and in again: %d rose, want one", n)
+		}
+		// the step done: it is hunted no more
+		fall(t, f, e)
+		e.StopRuns(32)
+		if _, err := f.qe.SetCharacterQuest(f.sid, 91, QuestSetStep, 2); err != nil {
+			t.Fatal(err)
+		}
+		if n := look(0) + look(time.Hour); n != 0 {
+			t.Fatalf("its step done: %d rose", n)
+		}
+	})
+
+	t.Run("its body lies", func(t *testing.T) {
+		f, e := setup(t, one)
+		now := time.Now()
+		f.at(100, 200)
+		f.qe.checkNear(now)
+		ids := copies(f)
+		if len(ids) != 1 {
+			t.Fatalf("%d rose, want one", len(ids))
+		}
+		n := f.tw.w.NPCs[ids[0]]
+		n.Dead, n.DeathTime = true, now
+		e.StopRuns(32)
+		f.tw.w.NPCs[ids[0]] = n // a stop takes a run's spawns away: its body is to lie
+		f.qe.checkNear(now)
+		f.qe.checkNear(now.Add(nearAgainAfter + time.Second))
+		if got := len(copies(f)); got != 0 {
+			t.Fatalf("over its body: %d rose", got)
+		}
+	})
+
+	t.Run("a fortress", func(t *testing.T) {
+		f, e := setup(t, one+`{"do":"spawn","npc":"Guard","minutes":60},`)
+		now := time.Now()
+		f.at(100, 200)
+		f.qe.checkNear(now)
+		fall(t, f, e)
+		e.StopRuns(32)
+		f.qe.checkNear(now)
+		f.qe.checkNear(now.Add(time.Hour))
+		if got := len(copies(f)); got != 0 {
+			t.Fatalf("woken again by standing in it: %d rose", got)
+		}
+	})
 }

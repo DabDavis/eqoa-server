@@ -147,7 +147,7 @@ func TestRazealKillQuestRetriesFromRoof(t *testing.T) {
 	f.tw.p.World, f.tw.p.HP, f.tw.p.MaxHP = 5, 100, 100
 	f.at(st.X, st.Z)
 	f.tw.p.Y = st.Y
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if e.BusyNamed("Razeal Moloch") {
 		t.Fatal("a player with no Razeal quest woke the raid")
 	}
@@ -155,24 +155,24 @@ func TestRazealKillQuestRetriesFromRoof(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.tw.p.Y = st.Y - 20
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if e.BusyNamed("Razeal Moloch") {
 		t.Fatal("the floor below Razeal woke the raid")
 	}
 	f.tw.p.Y = st.Y
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if !e.BusyNamed("Razeal Moloch") {
 		t.Fatal("the active objective did not wake the raid from the roof")
 	}
 	e.StopRuns(120)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if e.BusyNamed("Razeal Moloch") {
 		t.Fatal("a character who stayed on the roof immediately woke a second run")
 	}
 	f.at(5335, 7495)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	f.at(st.X, st.Z)
-	f.qe.checkNear()
+	f.qe.checkNear(time.Now())
 	if !e.BusyNamed("Razeal Moloch") {
 		t.Fatal("returning to the roof with the original objective did not restart the raid")
 	}

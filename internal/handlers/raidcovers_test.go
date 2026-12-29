@@ -98,3 +98,40 @@ func TestJunkGearIsNotRolled(t *testing.T) {
 		t.Error("the axe is still junk with its pool row gone")
 	}
 }
+
+// Need is the class's and the race's, never the level's (jibrish, 2026-12-28): a level 10 may
+// Need gear and a scroll of level 50 that it can use one day, though it cannot wear or scribe
+// them yet; the wrong class or race still may not.
+func TestNeedIsByClassAndRaceNotLevel(t *testing.T) {
+	const class, race = 1, 2
+	gear := &database.ItemPatternRecord{ItemName: "Late Axe", MaxStack: 1, EquipSlot: 1, LevelReq: 50, ClassUse: 1 << class, RaceUse: 1 << race}
+	scroll := &database.ItemPatternRecord{ItemName: "Late Scroll", MaxStack: 1, EquipSlot: -1, LevelReq: 50, ClassUse: 1 << class, RaceUse: 1 << race}
+	scroll.ItemIcon = scrollIcon
+	if !isScroll(scroll) {
+		t.Fatal("the scroll is no scroll")
+	}
+	for _, p := range []*database.ItemPatternRecord{gear, scroll} {
+		for _, c := range []struct {
+			class, race, level int
+			want               bool
+		}{
+			{class, race, 10, true},
+			{class, race, 50, true},
+			{class, race, 60, true},
+			{class + 1, race, 60, false},
+			{class, race + 1, 60, false},
+			{class + 1, race, 10, false},
+			{class, race + 1, 10, false},
+		} {
+			if got := mayNeed(entity.RaidSeat{Class: c.class, Race: c.race, Level: c.level}, p); got != c.want {
+				t.Errorf("%s: class %d race %d level %d Need %t, want %t", p.ItemName, c.class, c.race, c.level, got, c.want)
+			}
+		}
+	}
+	if why := cannotWear(&entity.Player{Class: class, Race: race, Level: 10}, gear); why != scribeTooLow {
+		t.Errorf("a level 10 wearing the level 50 axe: %q, want %q", why, scribeTooLow)
+	}
+	if why := scrollRefusal(scroll.ClassUse, scroll.RaceUse, scroll.LevelReq, class, race, 10); why != scribeTooLow {
+		t.Errorf("a level 10 scribing the level 50 scroll: %q, want %q", why, scribeTooLow)
+	}
+}

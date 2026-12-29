@@ -325,13 +325,16 @@ func raidCovers(p *database.ItemPatternRecord, boss bool) bool {
 	return boss && !vendorTrash(p)
 }
 
-// mayNeed is whether a seat may roll Need on an item: the equip rules let it wear or use
-// it (petition 1448: "only people who can equip or use the item can roll on it").
+// mayNeed is whether a seat may roll Need on an item: its class and race may wear or use it
+// (petition 1448: "only people who can equip or use the item can roll on it"), at whatever
+// level (jibrish, 2026-12-28: "it should only be based on class and race"). Wearing it or
+// scribing it still waits for the item's level.
 func mayNeed(s entity.RaidSeat, p *database.ItemPatternRecord) bool {
+	level := max(s.Level, p.LevelReq)
 	if isScroll(p) {
-		return scrollRefusal(p.ClassUse, p.RaceUse, p.LevelReq, s.Class, s.Race, s.Level) == ""
+		return scrollRefusal(p.ClassUse, p.RaceUse, p.LevelReq, s.Class, s.Race, level) == ""
 	}
-	return cannotWear(&entity.Player{CharServerID: s.ServerID, Class: s.Class, Race: s.Race, Level: s.Level}, p) == ""
+	return cannotWear(&entity.Player{CharServerID: s.ServerID, Class: s.Class, Race: s.Race, Level: level}, p) == ""
 }
 
 // raidHolds is whether the rules hold an item of a kill: raidCovers, but for junk gear, the

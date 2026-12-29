@@ -2110,13 +2110,14 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	if ae := lasting(cs, caster, now); ae != nil && w.lineTakesLocked(caster, casterSess, t, &cs.spell, ae, now) && // buffline.go
 		(ae.HPTick <= 0 || w.placeHoTOfLocked(t, ae, &cs.spell, now)) && // hot.go
 		w.placeClarityLocked(caster, casterSess, t, ae, now) { // enchanter.go
-		w.placePowerDraughtLocked(t, ae, now) // potion.go
-		w.dropLineLocked(t, ae)               // its line's lower ranks off (buffline.go)
+		w.placePowerDraughtLocked(ae, now) // potion.go
+		w.dropLineLocked(t, ae)            // its line's lower ranks off (buffline.go)
 		if illusion {
 			w.landIllusionLocked(cs, t, ae) // illusion.go
 		}
 		setStatsLocked(&cs.spell.Def, t, ae) // vampire.go: "Set STR to 500"
 		w.addEffectLocked(t, ae, now)
+		w.tickDraughtAtOnceLocked(t, ae, now) // potion.go
 		supportsFight = cs.playerAction && ae.zaoranCombatSupport()
 	}
 	for _, n := range heals {
@@ -2589,7 +2590,7 @@ func (w *World) effectSystem(now time.Time) {
 		}
 		for _, ae := range append([]*ActiveEffect(nil), p.Effects...) {
 			// The remaining draught ticks are paid on the world's regen pulse,
-			// even when a deferred first tick pushes them past the duration.
+			// even when a late pulse pushes them past the duration.
 			if ae.draughtTicksLeft() {
 				if regenTick {
 					ae.NextTick = now

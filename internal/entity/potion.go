@@ -146,20 +146,30 @@ func (ae *ActiveEffect) draughtTicksLeft() bool {
 	return ae.Ticks > 0 && ae.isPowerDraught()
 }
 
+// draughtTicksAtOnce is how many of a draught's mana ticks land as it is drunk.
+const draughtTicksAtOnce = 2
+
 // placePowerDraughtLocked sets the number of mana ticks before the effect
-// replaces anything. Only a drinker without an active PoT gets a tick on use.
-func (w *World) placePowerDraughtLocked(p *Player, ae *ActiveEffect, now time.Time) {
+// replaces anything.
+func (w *World) placePowerDraughtLocked(ae *ActiveEffect, now time.Time) {
+	if ae.isPowerDraught() && ae.Ticks <= 0 {
+		ae.Ticks = hotTicks(ae.Until.Sub(now))
+	}
+}
+
+// tickDraughtAtOnceLocked gives the ticks a draught lands with after its
+// first (addEffectLocked's): a player, July 2004, "When you drought you get 2
+// immediate power recovery clicks and one slower one". A power over time on
+// the drinker used to make all of them slow; the August 1, 2006 live notes
+// ended that ("Draughts now hit on contact and stack properly with other PoT
+// buffs on contact"). The rest come on the world's regen pulse (effectSystem).
+func (w *World) tickDraughtAtOnceLocked(p *Player, ae *ActiveEffect, now time.Time) {
 	if !ae.isPowerDraught() {
 		return
 	}
-	if ae.Ticks <= 0 {
-		ae.Ticks = hotTicks(ae.Until.Sub(now))
-	}
-	for _, old := range p.Effects {
-		if old.PowerTick > 0 && (now.Before(old.Until) || old.draughtTicksLeft()) {
-			ae.NextTick = w.nextRegularTick(now, now)
-			return
-		}
+	for i := 1; i < draughtTicksAtOnce && ae.Ticks > 0; i++ {
+		ae.NextTick, ae.atOnce = now, true
+		w.tickEffectLocked(p, ae, now)
 	}
 }
 

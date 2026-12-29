@@ -138,7 +138,7 @@ func TestPotionEffectRead(t *testing.T) {
 	}
 }
 
-// A draught takes its health at once and gives its power each tick of its
+// A draught takes its health at once and gives its power over the ticks of its
 // 18 s, shown by the item's name; one whose health would kill is refused and
 // does nothing.
 func TestDraughtTurnsHealthIntoPower(t *testing.T) {
@@ -148,8 +148,8 @@ func TestDraughtTurnsHealthIntoPower(t *testing.T) {
 	if r := c.use(t, draught(), 0, 0); r != "" {
 		t.Fatalf("refused: %q", r)
 	}
-	if c.p.HP != 440 || c.p.Power != 150 {
-		t.Fatalf("drunk: %d HP, %d power; want 440, 150 (the first tick at once)", c.p.HP, c.p.Power)
+	if c.p.HP != 440 || c.p.Power != 200 {
+		t.Fatalf("drunk: %d HP, %d power; want 440, 200 (two ticks at once)", c.p.HP, c.p.Power)
 	}
 	if len(c.p.Buffs) != 1 || c.p.Buffs[0].Name != "Watery Draught" || c.p.Buffs[0].Icon != 0xA2774C47 {
 		t.Errorf("effects channel %+v", c.p.Buffs)

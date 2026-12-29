@@ -103,6 +103,9 @@ type Snapshot struct {
 	// companions they brought (entity/keepgmspawn.go); a file without them (a
 	// binary's before 2026-11-18) leaves them gone, as every restart did.
 	GMSpawns []entity.KeptGMSpawn `json:"gm_spawns,omitempty"`
+	// Bats are the vampires' bat camps' time hunted and the camps over
+	// (entity/batcamp.go); a file without them starts both again.
+	Bats *entity.KeptBats `json:"bats,omitempty"`
 	// Dungeons are the dungeons' open instances, their creatures (alive and
 	// corpses that lie) and who stands in them (entity/keepdungeon.go); a file
 	// without them (a binary's before 2026-11-13) leaves every instance closed.
@@ -252,6 +255,7 @@ func (l *Listener) snapshot(now, dungeonPause time.Time) *Snapshot {
 		snap.LootSalt, snap.SpawnGens = l.gameWorld.LootSeeds()
 		snap.Copies = l.gameWorld.KeepCopies()
 		snap.GMSpawns = l.gameWorld.KeepGMSpawns(now)
+		snap.Bats = l.gameWorld.KeepBats()
 		snap.Dungeons = l.gameWorld.KeepDungeons(dungeonPause)
 		snap.Triggers = handlers.KeepTriggers(now)
 		snap.Corpses = handlers.KeepCorpses()
@@ -543,6 +547,9 @@ func (l *Listener) ResumeKept(snap *Snapshot, now time.Time) (resumed, told int)
 		ks   KeptSession
 	}
 	var in []back
+	if l.gameWorld != nil {
+		l.gameWorld.RestoreBats(snap.Bats)
+	}
 	// the creatures first: each client's slots go on describing them (RestoreView)
 	if l.gameWorld != nil && (len(snap.NPCs) > 0 || snap.LootSalt != 0 || len(snap.Corpses) > 0 || len(snap.Copies) > 0 || len(snap.GMSpawns) > 0 || snap.Dungeons != nil || snap.Triggers != nil) {
 		start := time.Now()

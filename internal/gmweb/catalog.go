@@ -1629,6 +1629,34 @@ var catalog = map[string]tableNote{
 			"source":     {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
+	"batcamps": {
+		Label: "Vampire bat camps", Group: "World", Title: "name", Sort: "chain",
+		Help: "Where the vampires' bats come up (entity/batcamp.go): one camp up at a time in each chain, in the order of " +
+			"ord, round and round by the clock. One of the bats may be the carrier: it hits a little harder, and its death infects those " +
+			"of the killer's group on the vampire quest's hunt and takes the camp away until its chain's next turn. No other " +
+			"bat's death infects while there are camps; with no rows here the quest counts its kills instead.",
+		Live:   "At once: the camps whose turn it is come up afresh.",
+		Search: []string{"name", "note"},
+		Cols: map[string]colNote{
+			"ord":             {Label: "Camp", Help: "its number, and its place in its chain"},
+			"chain":           {Label: "Chain", Help: "one camp of each chain is up at a time"},
+			"name":            {Label: "Name", Help: "for the GMs and the log"},
+			"npc":             {Label: "NPC", Help: "the NPC name its bats are copies of (any case)"},
+			"world":           {Label: "World"},
+			"x":               {Label: "X"},
+			"y":               {Label: "Y"},
+			"z":               {Label: "Z"},
+			"radius":          {Label: "Radius", Help: "how far from the place its bats stand"},
+			"bats":            {Label: "Bats", Help: "how many at once, 1 to 20"},
+			"level":           {Label: "Level", Help: "copies of the NPC's row nearest this level; 0 any"},
+			"respawn_seconds": {Label: "Respawn", Help: "seconds after a bat's death the next comes"},
+			"hunt_minutes":    {Label: "Hunt", Help: "minutes of hunting, in every camp together, the carrier takes on average"},
+			"up_minutes":      {Label: "Up", Help: "minutes it stands, 1 or more"},
+			"gap_minutes":     {Label: "Gap", Help: "minutes from its end to its chain's next camp"},
+			"note":            {Label: "Note"},
+			"source":          {Label: "Source", Help: "gm, or the tool that wrote it"},
+		},
+	},
 	"npctime": {
 		Label: "NPC times of day", Group: "World", Title: "name", Sort: "name",
 		Help: "NPCs that stand in the world only by day or only by night (entity/npctime.go; the owner, 2026-11-21, of " +

@@ -148,6 +148,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveRares()
 	case "npcrarecycle":
 		return s.liveRareCycles()
+	case "batcamps":
+		return s.liveBatCamps()
 	case "npctime":
 		return s.liveNPCTimes()
 	case "balancelevel", "balancecon", "balanceclass", "balanceclasslevel":
@@ -867,6 +869,18 @@ func (s *Server) liveRareCycles() string {
 		return "not applied to the world: " + err.Error()
 	}
 	return "at once: " + s.d.World.RareCycleSummary() + "; each is gone now for a time drawn up to its gone_max, then on its clock"
+}
+
+// liveBatCamps reads the vampires' bat camps again (entity/batcamp.go).
+func (s *Server) liveBatCamps() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	n, err := s.d.World.LoadBatCamps(s.d.DB)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return fmt.Sprintf("at once: %d bat camps; those whose turn it is come up afresh", n)
 }
 
 // liveMove reads how the creatures of a name move again (entity/movement.go;

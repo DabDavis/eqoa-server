@@ -269,6 +269,8 @@ type World struct {
 	spawnLoot spawnLootState
 	// rareCycles: the NPCs only sometimes there, by row (npcrarecycle.go)
 	rareCycles map[EntityID]*rareCycle
+	// batCamps: the vampires' bat camps (batcamp.go)
+	batCamps batCamps
 	// times: the NPCs that stand only by day or only by night (npctime.go)
 	times npcTimes
 

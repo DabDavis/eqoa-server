@@ -95,6 +95,7 @@ func (w *World) tickLocked(now time.Time, after *afterLock) {
 	w.readySystem(now)       // the groups' ready checks' ends (readycheck.go)
 	w.rareCycleSystem(now)   // the NPCs only sometimes there (npcrarecycle.go)
 	w.npcTimeSystem(now)     // the NPCs only by day or by night (npctime.go)
+	w.batCampSystem(now)     // the vampires' bat camps (batcamp.go)
 	t.mark(tsDuels)
 	gates := w.castSystem(now)
 	t.mark(tsCasts)

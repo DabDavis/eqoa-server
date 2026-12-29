@@ -289,6 +289,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	c.GMSpawn, c.gmCompanionOf, c.keptEvent = false, 0, false // a GM's spawn says so itself (gmcompanions.go)
 	c.stepPlaced = false                                      // SpawnNPCCopyIn's says so itself
 	c.contentHeld = false
+	c.campBat, c.batCarrier = false, false // a camp's says so itself (batcamp.go)
 	c.SpawnOnly, c.HiddenUntil = false, time.Time{} // in every view near it
 	c.endDummyFight()
 	c.tfight = nil                        // its template's fight is its own (classtemplate.go)

@@ -368,6 +368,9 @@ type NPC struct {
 	// EventAggro is a GM trigger's hostile spawn (gmtriggers.go): it
 	// attacks any player on sight, in a town too, whatever their levels.
 	EventAggro bool
+	// campBat is a bat of a vampires' bat camp, batCarrier the one of them whose
+	// death infects (batcamp.go)
+	campBat, batCarrier bool
 	gukRally   *gukMini // the captain whose drum reached this creature
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
 	// template (SetNPCOn's casts, classtemplate.go): its casts and specials land

@@ -170,6 +170,9 @@ func (db *SQLiteDB) NPCSeasonHeld() (map[string]bool, error) {
 			if active["thanksgiving"] && SeasonKey(season) == "christmas" && (k == "santa claus" || k == "christmas tree") {
 				continue
 			}
+			if active[SeasonKey(NewYearQuestSeason)] && SeasonKey(season) == SeasonKey(NewYearSeason) && newYearQuestNPCs[k] {
+				continue
+			}
 			out[k] = true
 		}
 	}

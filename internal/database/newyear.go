@@ -32,6 +32,20 @@ const newYearSchema = `
 		source TEXT NOT NULL DEFAULT 'gm'
 	);`
 
+// NewYearSeason is the whole event's season. NewYearQuestSeason opens Muniel's
+// quests and the poppers without the ball drop, its lights, its signs or its
+// countdown (jibrish, 2026-12-29: "turn the quest on now and not the
+// decorations and count down"): of the event's NPCs it lets in those the quests
+// send a player to and the vendors, the rest having only the countdown to tell.
+const (
+	NewYearSeason      = "New Year"
+	NewYearQuestSeason = "New Year Quests"
+)
+
+// newYearQuestNPCs is those NPCs, by NPCClassKey.
+var newYearQuestNPCs = map[string]bool{NPCClassKey("Fizz Sparkwick"): true, NPCClassKey("Popp Corkwick"): true,
+	NPCClassKey("Dazzle Brightfuse"): true, NPCClassKey("Firework Launcher"): true}
+
 func (db *SQLiteDB) ensureNewYear() error {
 	if _, err := db.Exec(newYearSchema); err != nil {
 		return fmt.Errorf("newyearshow: %w", err)

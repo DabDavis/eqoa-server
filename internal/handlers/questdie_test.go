@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"testing"
+	"time"
 
 	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
@@ -53,4 +54,49 @@ func TestADieEventKillsTheNearestTarget(t *testing.T) {
 	if p := database.EventProblems(`[{"on":"done","do":"dies"}]`, true); len(p) == 0 {
 		t.Error("the control: an unknown action was taken")
 	}
+}
+
+// An NPC that dies as its step is done has its last words first (Live petition
+// 8140: Delwin fell before his were read): a box of them, four seconds. The
+// controls: one with nothing to say falls at once (above), and so does an NPC
+// the event names that is not the one speaking; one already dead when the words
+// are over is let be.
+func TestADyingNPCHasItsLastWords(t *testing.T) {
+	type later struct {
+		d time.Duration
+		f func()
+	}
+	var due []later
+	was := afterWords
+	afterWords = func(d time.Duration, f func()) { due = append(due, later{d, f}) }
+	t.Cleanup(func() { afterWords = was })
+
+	f := newQuestFixture(t)
+	f.tw.p.HP, f.tw.p.MaxHP = 100, 100
+	f.tw.add(5, &entity.NPC{ServerID: 801, Name: "Delwin Stitchfinger", NPCType: 0x80, Level: 10, MaxHP: 100, HP: 100, SpawnX: 25405, SpawnY: 54.1, SpawnZ: 15727})
+	f.tw.add(6, &entity.NPC{ServerID: 802, Name: "Fritz Belgor", NPCType: 0x80, Level: 10, MaxHP: 100, HP: 100, SpawnX: 25406, SpawnY: 54.1, SpawnZ: 15727})
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (82, 'Assassination', 1, 'Ilenar Crelwin')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, says, events) VALUES (82, 1, 'talk', 'Delwin Stitchfinger', 'Chocolates.',
+		'More chocolates? What a kind man.' || char(10) || 'Mmm... oh. Oh, I feel... strange... the room is...',
+		'[{"on":"done","do":"die"},{"on":"done","do":"die","npc":"Fritz Belgor"}]')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES (82, 2, 'talk', 'Ilenar Crelwin', 'Back.')`)
+	f.qe.Reload()
+	if _, err := f.qe.SetCharacterQuest(f.sid, 82, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.tw.talk(f.tw.at(5, 801))
+	if f.tw.w.NPCs[801].Dead {
+		t.Fatal("Delwin fell before his words were read")
+	}
+	if !f.tw.w.NPCs[802].Dead {
+		t.Error("the control: Fritz, who says nothing here, did not fall at once")
+	}
+	if len(due) != 1 || due[0].d != 2*lastWords {
+		t.Fatalf("Delwin's end: %+v, want one %s off, two boxes'", due, 2*lastWords)
+	}
+	due[0].f()
+	if d := f.tw.w.NPCs[801]; !d.Dead || !d.CorpseOfNothing() {
+		t.Errorf("his words over: dead %v, a corpse of nothing %v", d.Dead, d.CorpseOfNothing())
+	}
+	due[0].f() // another player's chocolates, and him down already: nothing more
 }

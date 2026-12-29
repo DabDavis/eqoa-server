@@ -796,29 +796,55 @@ func (q *QuestEngine) hideLocked(p *entity.Player, qu *database.Quest, step int,
 	log.Printf("Quests: %q step %d hid %d %q near %s for %s", qu.Name, step, n, e.NPC, p.Name, life)
 }
 
+// lastWords is how long an NPC that dies as a step is done stands for each box
+// of what it says there, so the words are read before it falls (Live petition
+// 8140: "the character dies before the dialog completes"): the client says
+// nothing of a box closed. Ours.
+const lastWords = 4 * time.Second
+
+// afterWords runs f once d is over; a test has its own clock.
+var afterWords = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+
 // dieLocked is a die event of the quest's step: the NPC it names, else the
 // step's target, nearest the player within HideReach dies where it stands
 // (entity.World.DieNear: its death played, no loot, no credit; back on its
 // respawn). Live petition 5638: Delwin Stitchfinger at the poisoned chocolates.
-// Must be called with q.mu held.
+// The step's own target, dying as the step is done, has its last words first
+// (lastWords). Must be called with q.mu held.
 func (q *QuestEngine) dieLocked(p *entity.Player, qu *database.Quest, step int, e database.QuestEvent) {
 	if q.gw == nil || step == 0 {
 		return
 	}
-	name := strings.TrimSpace(e.NPC)
-	if st := qu.Step(step); name == "" && st != nil {
-		name = strings.TrimSpace(st.Target)
+	name, wait := strings.TrimSpace(e.NPC), time.Duration(0)
+	if st := qu.Step(step); st != nil {
+		target := strings.TrimSpace(st.Target)
+		if name == "" {
+			name = target
+		}
+		if e.On == database.EventDone && strings.EqualFold(name, target) {
+			for _, l := range sayLines(st.Says) {
+				wait += time.Duration(len(splitSay(target+": "+l, questBoxChars))) * lastWords
+			}
+		}
 	}
 	world, x, _, z, ok := q.gw.PlayerPlace(p)
 	if !ok || name == "" {
 		return
 	}
-	id, ok := q.gw.DieNear(name, world, x, z, database.HideReach)
-	if !ok {
-		log.Printf("Quests: %q step %d: no %q alive near %s to die", qu.Name, step, name, p.Name)
+	die := func(gw *entity.World, quest, player string) {
+		id, ok := gw.DieNear(name, world, x, z, database.HideReach)
+		if !ok {
+			log.Printf("Quests: %q step %d: no %q alive near %s to die", quest, step, name, player)
+			return
+		}
+		log.Printf("Quests: %q step %d: %q (%d) dies before %s", quest, step, name, id, player)
+	}
+	if wait == 0 {
+		die(q.gw, qu.Name, p.Name)
 		return
 	}
-	log.Printf("Quests: %q step %d: %q (%d) dies before %s", qu.Name, step, name, id, p.Name)
+	gw, quest, player := q.gw, qu.Name, p.Name
+	afterWords(wait, func() { die(gw, quest, player) })
 }
 
 // attackLocked is an attack event of the quest's step: the NPC it names, else

@@ -510,7 +510,8 @@ func main() {
 	}
 	if n := cfg.World.PathSwitchTunar; n > 0 {
 		handlers.SetPathSwitchPrice(n)
-		log.Printf("Rehabilitators: an ordinary path changed for %d tunar (world.path_switch_tunar)", n)
+		handlers.SetPathSwitchFree(cfg.World.PathSwitchFree)
+		log.Printf("Rehabilitators: an ordinary path changed for %d tunar, the first %d free (world.path_switch_tunar, path_switch_free)", n, max(0, cfg.World.PathSwitchFree))
 	}
 	if most := cfg.Auth.AccountCharacters; most > 0 {
 		handlers.SetAccountLimit(most)

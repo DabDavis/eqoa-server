@@ -53,16 +53,14 @@ const PartyApprentice = "Fuse Apprentice"
 // NewYearKeeper is the name of the NPC who tells the time left.
 const NewYearKeeper = "Timekeeper Tock"
 
-// newYearZones is the midnights the ball drops for, east to west: the minutes
-// each is ahead of UTC on January 1 (southern summer time counted).
+// newYearZones is the midnights the ball drops for, east to west, those of the
+// United States alone (jibrish, 2026-12-29: "only USA time zones"): the minutes
+// each is ahead of UTC on January 1.
 var newYearZones = []struct {
 	Name    string
 	Minutes int
 }{
-	{"Auckland", 13 * 60}, {"Sydney", 11 * 60}, {"Tokyo", 9 * 60}, {"Hong Kong", 8 * 60}, {"Bangkok", 7 * 60},
-	{"New Delhi", 5*60 + 30}, {"Dubai", 4 * 60}, {"Moscow", 3 * 60}, {"Athens", 2 * 60}, {"Paris", 60}, {"London", 0},
-	{"Rio de Janeiro", -3 * 60}, {"St. John's", -(3*60 + 30)}, {"Halifax", -4 * 60}, {"New York", -5 * 60}, {"Chicago", -6 * 60}, {"Denver", -7 * 60},
-	{"Los Angeles", -8 * 60}, {"Anchorage", -9 * 60}, {"Honolulu", -10 * 60},
+	{"New York", -5 * 60}, {"Chicago", -6 * 60}, {"Denver", -7 * 60}, {"Los Angeles", -8 * 60}, {"Anchorage", -9 * 60}, {"Honolulu", -10 * 60},
 }
 
 // newYearHome is whose New Year a GM's rehearsal rings in, in the chat and on the

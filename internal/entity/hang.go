@@ -94,7 +94,7 @@ func (w *World) unhangLocked(p *Player, try int, now time.Time) (x, y, z float32
 	world := p.World
 	bodies, boxes := w.solidsNearLocked(p, world, p.X, p.Z, openReach, now)
 	if eg, is := w.ground.(embedGround); is && try == 0 && eg.Embedded(world, p.X, p.Y, p.Z, mcMiddle, mcClear) {
-		if fx, fy, fz, _, free := eg.Free(world, p.X, p.Y, p.Z, mcMiddle, mcClear); free &&
+		if fx, fy, fz, _, free := eg.Free(world, p.X, p.Y, p.Z, mcMiddle, mcClear, 0); free &&
 			!anyTouches(bodies, fx, fz, fy+mcMiddle, fy+mcMiddle) && !boxShut(boxes, p.X, p.Y+mcMiddle, p.Z, fx, fy+mcMiddle, fz) {
 			return fx, fy + tripLandLift, fz, "clear of what held it", true
 		}

@@ -56,7 +56,7 @@ func (g *Ground) Embedded(worldN uint8, x, y, z, mid, r float32) bool {
 					if err != nil {
 						continue
 					}
-					if p.ballIn(buf, c, r) || p.inside(buf, c) {
+					if p.ballIn(buf, c, r) || p.inside(buf, c) && !g.inRoom(w, c) {
 						return true
 					}
 				}
@@ -161,26 +161,41 @@ func closestOnTri(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz float64) (float
 	return ax + abx*v + acx*w, ay + aby*v + acy*w, az + abz*v + acz*w
 }
 
+// sheetGap is how near each other two faces are the two sides of one sheet.
+const sheetGap = 0.05
+
 // inside reports the world point c inside p: straight up from it and
 // straight down, the nearest of p's faces are each met from behind.
 func (p *placed) inside(buf *wallBuffer, c Vertex) bool {
 	if c.X < p.lo.X || c.X > p.hi.X || c.Z < p.lo.Z || c.Z > p.hi.Z || c.Y < p.lo.Y || c.Y > p.hi.Y {
 		return false
 	}
-	upFront, upOK := p.nearest(buf, c, Vertex{c.X, p.hi.Y + 1, c.Z})
-	if !upOK || upFront {
+	if back, front := p.nearest(buf, c, Vertex{c.X, p.hi.Y + 1, c.Z}); !fromBehind(back, front) {
 		return false
 	}
-	downFront, downOK := p.nearest(buf, c, Vertex{c.X, p.lo.Y - 1, c.Z})
-	return downOK && !downFront
+	back, front := p.nearest(buf, c, Vertex{c.X, p.lo.Y - 1, c.Z})
+	return fromBehind(back, front)
 }
 
-// nearest is whether the nearest of p's faces the world segment from a to
-// b meets is met from its front, and whether it meets one.
-func (p *placed) nearest(buf *wallBuffer, a, b Vertex) (front, ok bool) {
+// fromBehind reports the nearest face met from behind: back and front are how
+// far off the nearest from behind and from the front are (nearest). A house's
+// floor and its roof are often one sheet drawn from both sides, two faces at
+// one height, and which of the two rounds nearer is chance: a body standing in
+// the room between them was in something placed at one height and out of it a
+// hair higher (Highpass Hold's bank: the body put out of it, onto the same
+// floor, without end). Seen from the front as well, a sheet is no solid's side.
+func fromBehind(back, front float64) bool {
+	return !math.IsInf(back, 1) && front > back+sheetGap
+}
+
+// nearest is how far from a the nearest of p's faces is that the world segment
+// from a to b meets, those met from behind and those from their front apart;
+// infinite with none.
+func (p *placed) nearest(buf *wallBuffer, a, b Vertex) (back, front float64) {
 	la, lb := apply(&p.inv, a), apply(&p.inv, b)
 	lo, hi := lowest(la, lb), highest(la, lb)
-	best := 2.0
+	back, front = math.Inf(1), math.Inf(1)
+	long := math.Sqrt(float64((b.X-a.X)*(b.X-a.X) + (b.Y-a.Y)*(b.Y-a.Y) + (b.Z-a.Z)*(b.Z-a.Z)))
 	for _, s := range buf.strips {
 		if !overlaps(lo, hi, s.lo, s.hi) {
 			continue
@@ -188,12 +203,58 @@ func (p *placed) nearest(buf *wallBuffer, a, b Vertex) (front, ok bool) {
 		v := buf.verts[s.first : s.first+s.n]
 		for k := 0; k+2 < len(v); k++ {
 			t0, t1, t2 := stripTri(v, k)
-			if t, f, hit := segTri(la, lb, t0, t1, t2); hit && t < best {
-				best, front, ok = t, f, true
+			t, f, hit := segTri(la, lb, t0, t1, t2)
+			switch {
+			case !hit:
+			case f:
+				front = min(front, t*long)
+			default:
+				back = min(back, t*long)
 			}
 		}
 	}
-	return front, ok
+	return back, front
+}
+
+// inRoom reports the world point c in a room of what is placed there: over it
+// or under it, the nearest face of all the things there is met from its front,
+// a ceiling's or a floor's. A house is often several things, a shell with the
+// rooms' floors and ceilings placed in it: a body in such a room is inside the
+// shell alone (its roof over it from behind, its underside under it), and
+// stands on a floor under a ceiling all the same.
+func (g *Ground) inRoom(w *wallWorld, c Vertex) bool {
+	up, down := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(1), math.Inf(1)}
+	for _, zi := range w.index.near(c.X, c.Z, c.X, c.Z) {
+		i, e := int(zi), w.zones[zi]
+		if e.count == 0 || c.X < e.lo.X || c.X > e.hi.X || c.Z < e.lo.Z || c.Z > e.hi.Z {
+			continue
+		}
+		zz, err := g.wallsZone(w, i)
+		if err != nil {
+			continue
+		}
+		cx, _, cz, _ := zz.span(c, c) // one cell: the line is upright
+		cell := cx*zz.nz + cz
+		for _, k := range zz.cells[zz.offsets[cell]:zz.offsets[cell+1]] {
+			p := &zz.places[k]
+			if c.X < p.lo.X || c.X > p.hi.X || c.Z < p.lo.Z || c.Z > p.hi.Z {
+				continue
+			}
+			buf, err := w.buffer(p.buf)
+			if err != nil {
+				continue
+			}
+			if p.hi.Y > c.Y {
+				back, front := p.nearest(buf, c, Vertex{c.X, p.hi.Y + 1, c.Z})
+				up[0], up[1] = min(up[0], back), min(up[1], front)
+			}
+			if p.lo.Y < c.Y {
+				back, front := p.nearest(buf, c, Vertex{c.X, p.lo.Y - 1, c.Z})
+				down[0], down[1] = min(down[0], back), min(down[1], front)
+			}
+		}
+	}
+	return !fromBehind(up[0], up[1]) || !fromBehind(down[0], down[1])
 }
 
 // How far Free looks for a spot: up onto the top of what the body is in, and
@@ -206,6 +267,14 @@ const (
 	freeDirs          = 16  // spots a ring
 )
 
+// Where a client sent to a place stands: it casts a ball of 0.1 down on what is
+// there, from landFrom over the place to as far under it, and stands landDip
+// under where that first hits (VIClient::Respawn, CLIENT 0x00BD5628).
+const (
+	landFrom float32 = 3
+	landDip  float32 = 0.2
+)
+
 // Free is the nearest place a body with its feet at (x, y, z) in world,
 // in something placed, stands free (not Embedded, with mid and r: the
 // clearance asked, the client's own ball and a margin): on top of
@@ -214,14 +283,40 @@ const (
 // at most StepUp over and freeDrop under the feet within FreeReach, on the
 // near side of every wall of the terrain's, whichever is less far (the climb
 // to the top against the way across). top says which; ok is false where
-// neither is (the caller keeps its own).
-func (g *Ground) Free(worldN uint8, x, y, z, mid, r float32) (fx, fy, fz float32, top, ok bool) {
-	free := func(px, py, pz float32) bool { return !g.Embedded(worldN, px, py, pz, mid, r) }
-	best := float32(math.Inf(1))
-	if h, _, _, found := g.Stand(worldN, x, y+FreeTop-StepUp, z); found && h > y+0.05 && free(x, h, z) {
-		fx, fy, fz, top, ok, best = x, h, z, true, true, h-y
+// neither is (the caller keeps its own). A place a client sent to it lands on
+// (landsOn) goes before one it does not. least looks only beside, that far
+// away or farther: for a body put out already that came to stand in something
+// again.
+func (g *Ground) Free(worldN uint8, x, y, z, mid, r, least float32) (fx, fy, fz float32, top, ok bool) {
+	if fx, fy, fz, top, ok = g.freeNear(worldN, x, y, z, mid, r, least, true); ok {
+		return fx, fy, fz, top, ok
 	}
-	for d := freeStep; d <= FreeReach && d < best; d += freeStep {
+	return g.freeNear(worldN, x, y, z, mid, r, least, false)
+}
+
+// landsOn reports a client sent to the floor h at (x, z) standing on that floor,
+// free: nothing over it facing up within landFrom (a ledge, a crate's top: the
+// client lands on that instead), and the body clear landDip lower too.
+func (g *Ground) landsOn(worldN uint8, x, h, z, mid, r float32) bool {
+	for _, s := range g.Surfaces(worldN, x, z, h+landDip, h+landFrom) {
+		if s.Up {
+			return false
+		}
+	}
+	return !g.Embedded(worldN, x, h-landDip, z, mid, r)
+}
+
+func (g *Ground) freeNear(worldN uint8, x, y, z, mid, r, least float32, lands bool) (fx, fy, fz float32, top, ok bool) {
+	free := func(px, py, pz float32) bool {
+		return !g.Embedded(worldN, px, py, pz, mid, r) && (!lands || g.landsOn(worldN, px, py, pz, mid, r))
+	}
+	best := float32(math.Inf(1))
+	if least <= 0 {
+		if h, _, _, found := g.Stand(worldN, x, y+FreeTop-StepUp, z); found && h > y+0.05 && free(x, h, z) {
+			fx, fy, fz, top, ok, best = x, h, z, true, true, h-y
+		}
+	}
+	for d := max(freeStep, least); d <= FreeReach && d < best; d += freeStep {
 		bestH := float32(math.Inf(1))
 		for i := 0; i < freeDirs; i++ {
 			a := 2 * math.Pi * float64(i) / freeDirs

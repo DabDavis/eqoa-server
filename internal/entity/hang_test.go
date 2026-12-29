@@ -368,7 +368,7 @@ type northRock struct{ mcGround }
 
 func (northRock) Embedded(world uint8, x, y, z, mid, r float32) bool { return z+r > 51.5 }
 
-func (northRock) Free(world uint8, x, y, z, mid, r float32) (fx, fy, fz float32, top, ok bool) {
+func (northRock) Free(world uint8, x, y, z, mid, r, least float32) (fx, fy, fz float32, top, ok bool) {
 	return x, y, 51.5 - r, false, true
 }
 

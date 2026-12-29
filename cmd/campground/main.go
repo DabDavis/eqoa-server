@@ -112,7 +112,7 @@ func main() {
 			}
 			if g.Embedded(q.W, q.X, q.Y, q.Z, mcMiddle, mcBall) {
 				a.Embedded = true
-				if fx, fy, fz, _, ok := g.Free(q.W, q.X, q.Y, q.Z, mcMiddle, mcClear); ok {
+				if fx, fy, fz, _, ok := g.Free(q.W, q.X, q.Y, q.Z, mcMiddle, mcClear, 0); ok {
 					a.Free = &[3]float32{fx, fy, fz}
 				}
 			}

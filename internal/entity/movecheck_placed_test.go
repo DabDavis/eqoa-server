@@ -21,7 +21,7 @@ func (mcRockGround) Embedded(world uint8, x, y, z, mid, r float32) bool {
 	return x+r > 300 && x-r < 306 && z+r > 0 && z-r < 6 && m+r > 0 && m-r < 3
 }
 
-func (g mcRockGround) Free(world uint8, x, y, z, mid, r float32) (fx, fy, fz float32, top, ok bool) {
+func (g mcRockGround) Free(world uint8, x, y, z, mid, r, least float32) (fx, fy, fz float32, top, ok bool) {
 	if x > 302 && x < 304 && z > 2 && z < 4 {
 		return x, 3, z, true, true
 	}
@@ -203,6 +203,84 @@ func TestRealMoveCheckLonewulfInTheRock(t *testing.T) {
 		}
 		if len(r.p.mv.fixes) != 0 || r.p.mv.pending {
 			t.Errorf("%s: moved %d times (%s)", mode, len(r.p.mv.fixes), r.p.mv.why)
+		}
+	}
+}
+
+// mcLedgeGround is the rock's world, keeping how far off Free was asked to look.
+type mcLedgeGround struct {
+	mcRockGround
+	least *[]float32
+}
+
+func (g mcLedgeGround) Free(world uint8, x, y, z, mid, r, least float32) (fx, fy, fz float32, top, ok bool) {
+	*g.least = append(*g.least, least)
+	return 299, 0, z, false, true
+}
+
+// A body put out of something whose client comes to stand in something again
+// (one was put out 1,734 times in 88 seconds, 2026-12-29): a second as any other
+// each time, each looking farther off than the last, mcPutOutMost times in all,
+// then left where it is and its reports taken; a minute later it is tried again.
+// Not on its arrival from a move back: falling there, or on what is over it.
+func TestMoveCheckPutsNobodyOutWithoutEnd(t *testing.T) {
+	was := MoveCheck()
+	SetMoveCheck(MoveCheckSpeed)
+	t.Cleanup(func() { SetMoveCheck(was) })
+	var least []float32
+	w := NewWorld()
+	w.SetGround(mcLedgeGround{least: &least})
+	w.SetEnv(mcEnv{})
+	p := w.CreatePlayer(nil, &database.CharacterRecord{CharName: "Faith", Level: 55, X: 301, Y: 0, Z: 3})
+	if p == nil {
+		t.Fatal("no player")
+	}
+	w.UpdatePosition(p.ServerID, 301, 0, 3, 0)
+	r := &mcRig{t: t, w: w, p: p, now: time.Date(2026, 12, 29, 21, 43, 9, 0, time.UTC)}
+	r.report(301, 0, 3, 0) // put there by the server, in the rock: out at once
+	if len(least) != 1 || !p.mv.pending {
+		t.Fatalf("put in the rock: looked %v, pending %v", least, p.mv.pending)
+	}
+	// its client lands in the rock again each time, on what is over the place it was
+	// sent to, and reports from there ten times a second
+	run := func(reports int) (taken int) {
+		for i := 0; i < reports; i++ {
+			if r.report(301, 0, 3, 100) {
+				taken++
+			}
+		}
+		return taken
+	}
+	if n := run(5); n != 5 || len(least) != 1 {
+		t.Fatalf("half a second after: %d of 5 taken, looked %v: put out again at once", n, least)
+	}
+	taken := run(495)
+	if want := []float32{0, mcPutOutStep, 2 * mcPutOutStep}; len(least) != len(want) || least[0] != want[0] || least[1] != want[1] || least[2] != want[2] {
+		t.Fatalf("looked %v, want %v: %d times and no more", least, want, mcPutOutMost)
+	}
+	if taken < 490 {
+		t.Errorf("%d of 495 reports taken, want all but the two it was put out at", taken)
+	}
+	if run(200); len(least) < 4 || len(least) > 6 || least[3] != 0 {
+		t.Errorf("a minute on: looked %v, want it tried again from the start", least)
+	}
+}
+
+// A body against something is not in it: its ball a third of the way in, as a
+// player at a merchant's counter stands, it stays where it is for as long as it
+// likes. The control: a little deeper, it is put out within a second or so.
+func TestMoveCheckLeavesABodyAgainstTheRock(t *testing.T) {
+	for _, c := range []struct {
+		x    float32
+		outs int
+	}{{300 - 0.35, 0}, {300 - 0.25, 1}} {
+		r := newRockRig(t, MoveCheckSpeed, 290, 0, 3)
+		r.walk(299, 3, RunSpeed, flat)
+		for i := 0; i < 50 && !r.p.mv.pending; i++ {
+			r.report(c.x, 0, 3, 100)
+		}
+		if len(r.p.mv.fixes) != c.outs {
+			t.Errorf("%.2f from the rock's face: put out %d times, want %d", 300-c.x, len(r.p.mv.fixes), c.outs)
 		}
 	}
 }

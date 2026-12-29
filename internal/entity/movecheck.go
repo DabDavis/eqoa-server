@@ -143,7 +143,7 @@ type MoveGround interface {
 // placed where it is, as before.
 type embedGround interface {
 	Embedded(world uint8, x, y, z, mid, r float32) bool
-	Free(world uint8, x, y, z, mid, r float32) (fx, fy, fz float32, top, ok bool)
+	Free(world uint8, x, y, z, mid, r, least float32) (fx, fy, fz float32, top, ok bool)
 }
 
 // envKnows is an Env that says which worlds it has (ground.Env's Knows):
@@ -209,6 +209,21 @@ const (
 	mcBall     float32 = 0.45
 	mcClear    float32 = 0.75
 	mcStuckFor         = time.Second
+
+	// A body standing in something is put out only when a ball of mcDeep is in
+	// it, half the walk's own: one leaning on a counter or a stair's side was
+	// moved half a step from where it stood each second (2,593 times in the week
+	// to 2026-12-29, 1,149 players, most of them before a merchant). And never
+	// round and round: each putting out within mcPutOutSpell of the last looks
+	// mcPutOutStep farther off, and past mcPutOutMost the body stays where its
+	// client has it for that long. A client sent to a place lands on whatever is
+	// over it (a creature's head, a ledge), so the place it reports can be in
+	// something where the place it was sent was not (one was put out 1,734 times
+	// in 88 seconds).
+	mcDeep        float32 = 0.3
+	mcPutOutStep  float32 = 2
+	mcPutOutMost          = 3
+	mcPutOutSpell         = time.Minute
 )
 
 // gravity and the air's damping (VIWalkControl::Gravity, m_parm44)
@@ -270,8 +285,10 @@ type moveState struct {
 
 	breathLogged uint64 // the tick the breath's disagreement was last logged
 
-	inAt time.Time // since when the places taken have been in something placed; zero, not
-	hang hangState // hung in the air (hang.go)
+	inAt  time.Time // since when the places taken have been in something placed; zero, not
+	putN  int       // times put out of something within mcPutOutSpell of each other
+	putAt time.Time // the last of them
+	hang  hangState // hung in the air (hang.go)
 
 	// a silence's end (entry 1623, snapback): when the last report came,
 	// when the first after a silence of mcSnapSilence came and the place the
@@ -389,10 +406,15 @@ func (w *World) judgeMoveLocked(p *Player, u *ClientUpdate, now time.Time) (take
 			st.inAt = time.Time{}
 			if judged && w.inPlacedLocked(world, u.X, u.Y, u.Z) {
 				// put in something placed (a login where it logged out
-				// in it, a teleport, a summons onto it): out at once
-				if w.putOutLocked(p, now, u.X, u.Y, u.Z, "where it was put") {
+				// in it, a teleport, a summons onto it): out at once. Not
+				// from a move back of ours, which chose a place clear of
+				// everything: its client is falling onto it still, or stands
+				// on something over it, and has a second as any other (but
+				// where no place in something is taken)
+				if (!st.pendFix || mode == MoveCheckEnforce) && w.putOutLocked(p, now, u.X, u.Y, u.Z, "where it was put") {
 					return false, nil
 				}
+				st.inAt = now
 			}
 			return true, nil
 		}
@@ -920,7 +942,7 @@ func (w *World) moveBackLocked(p *Player, now time.Time) {
 		// back to a place in something placed (taken in log mode, or a
 		// floor under the air that is a rock's inside): out of it instead
 		if eg, ok := w.ground.(embedGround); ok {
-			if fx, fy, fz, _, ok := eg.Free(st.world, st.x, st.y, st.z, mcMiddle, mcClear); ok {
+			if fx, fy, fz, _, ok := eg.Free(st.world, st.x, st.y, st.z, mcMiddle, mcClear, 0); ok {
 				st.x, st.y, st.z = fx, fy, fz
 				if p.World == st.world {
 					oldX, oldZ := p.X, p.Z
@@ -1066,23 +1088,42 @@ func (w *World) stuckLocked(p *Player, st *moveState, u *ClientUpdate, now time.
 	if st.inAt.IsZero() {
 		st.inAt = now
 	}
-	if now.Sub(st.inAt) < mcStuckFor {
+	if now.Sub(st.inAt) < mcStuckFor || !w.deepInLocked(p.World, u.X, u.Y, u.Z) {
 		return true
 	}
 	return !w.putOutLocked(p, now, u.X, u.Y, u.Z, fmt.Sprintf("%.1f s", now.Sub(st.inAt).Seconds()))
 }
 
+// deepInLocked is inPlacedLocked with a ball of mcDeep: in something, not
+// against it. Must be called with the lock held.
+func (w *World) deepInLocked(world uint8, x, y, z float32) bool {
+	eg, ok := w.ground.(embedGround)
+	return ok && eg.Embedded(world, x, y, z, mcMiddle, mcDeep)
+}
+
 // putOutLocked puts a player in something placed at (x, y, z) out of it, on
 // top of it or beside it (ground's Free), or where it last stood when
 // neither is near, and sends its client there; false where it cannot
-// (no such ground, nowhere free). Must be called with the lock held.
+// (no such ground, nowhere free, or put out mcPutOutMost times already in
+// mcPutOutSpell). Must be called with the lock held.
 func (w *World) putOutLocked(p *Player, now time.Time, x, y, z float32, how string) bool {
 	eg, ok := w.ground.(embedGround)
 	if !ok {
 		return false
 	}
-	world := p.World
-	fx, fy, fz, top, ok := eg.Free(world, x, y, z, mcMiddle, mcClear)
+	world, st := p.World, &p.mv
+	if now.Sub(st.putAt) > mcPutOutSpell {
+		st.putN = 0
+	}
+	if st.putN >= mcPutOutMost {
+		if st.putN == mcPutOutMost {
+			st.putN++ // said once
+			log.Printf("MOVECHECK in something placed: %s at (%.1f, %.1f, %.1f) world %d (%s), put out %d times already: left there",
+				p.Name, x, y, z, world, how, mcPutOutMost)
+		}
+		return false
+	}
+	fx, fy, fz, top, ok := eg.Free(world, x, y, z, mcMiddle, mcClear, float32(st.putN)*mcPutOutStep)
 	where := "beside it"
 	switch {
 	case ok && top:
@@ -1093,6 +1134,8 @@ func (w *World) putOutLocked(p *Player, now time.Time, x, y, z float32, how stri
 		log.Printf("MOVECHECK in something placed: %s at (%.1f, %.1f, %.1f) world %d (%s), nowhere free near", p.Name, x, y, z, world, how)
 		return false
 	}
+	st.putN++
+	st.putAt = now
 	log.Printf("MOVECHECK put out: %s in something placed at (%.1f, %.1f, %.1f) world %d (%s), to (%.1f, %.1f, %.1f) %s",
 		p.Name, x, y, z, world, how, fx, fy, fz, where)
 	w.setDownLocked(p, fx, fy, fz, "in something placed", now)

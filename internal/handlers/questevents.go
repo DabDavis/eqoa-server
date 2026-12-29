@@ -39,7 +39,8 @@ import (
 //     made again as the step first made them when the player comes within
 //     questRespawnReach of where that NPC stands, or, for a kill or loot step,
 //     within questPlacedReach of the spot the spawn places it, or in the place
-//     whose reaching raised it (respawnLost).
+//     whose reaching raised it (respawnLost), or kills one more of the creature
+//     whose hunt called it (questcallagain.go).
 //   - attack: an NPC near the player (the event's npc, else the step's target)
 //     turns on it, as a hostile spawn does (World.QuestAttack): the man
 //     himself, not a copy, so a talk step's done is the one the player came to
@@ -902,6 +903,7 @@ func (q *QuestEngine) expireSpawns() {
 	for id, list := range q.spawns {
 		away := q.sessionOf == nil || q.sessionOf(id) == nil
 		keep := list[:0]
+		var gone [][2]int // the quest and step of those whose time is up
 		for _, s := range list {
 			if s.id == 0 {
 				keep = append(keep, s)
@@ -915,6 +917,10 @@ func (q *QuestEngine) expireSpawns() {
 				if missed {
 					s.id = 0
 					keep = append(keep, s)
+				} else if key := [2]int{s.quest, s.step}; !away && q.gw != nil && !slices.Contains(gone, key) {
+					if _, lies := q.gw.CorpseLies(s.id); !lies { // its corpse may hold what the step wants yet
+						gone = append(gone, key)
+					}
 				}
 				continue
 			}
@@ -924,6 +930,9 @@ func (q *QuestEngine) expireSpawns() {
 			delete(q.spawns, id)
 		} else {
 			q.spawns[id] = keep
+		}
+		for _, g := range gone {
+			q.sayCallAgainLocked(id, g[0], g[1]) // questcallagain.go
 		}
 	}
 }

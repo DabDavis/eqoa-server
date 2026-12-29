@@ -199,6 +199,25 @@ func (w *World) SpawnOnlyNear(world uint8, x, z, r float32, names []string) bool
 	return false
 }
 
+// NamedStands reports how the creatures rows made of a name (any case) stand: in
+// the world, alive or on their respawn, and out of it (SpawnOnly). Neither: none
+// has the name.
+func (w *World) NamedStands(name string) (in, out bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	w.eachNamedLocked(name, false, func(npc *NPC) {
+		if npc.Temporary || npc.Owner != 0 || !sameNPCName(npc.Name, name) {
+			return
+		}
+		if npc.SpawnOnly {
+			out = true
+		} else {
+			in = true
+		}
+	})
+	return in, out
+}
+
 // KindStandsNear reports a creature a row made, of that name, standing in the
 // world (alive or on its respawn) with its spawn within r of (x, z) and no more
 // than up over or under y: one a player there can hunt. One on another floor is

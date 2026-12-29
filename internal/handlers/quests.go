@@ -2640,6 +2640,7 @@ func (q *QuestEngine) killed(k entity.KillCredit) {
 				continue
 			}
 			if st == nil || st.Kind != database.StepKill || !stepKill(st, k) {
+				q.callAgainLocked(k, kp, c, qu, cq, st) // questcallagain.go
 				q.laterStepKillLocked(c, kp, qu, st, k)
 				continue
 			}

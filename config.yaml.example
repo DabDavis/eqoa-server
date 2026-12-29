@@ -544,6 +544,9 @@ world:
   # What a rehabilitator takes for an ordinary path changed (0: free). A
   # change refused or not saved takes nothing.
   # path_switch_tunar: 0
+  # How many a character changes free before that price is asked (0: none).
+  # Those it made before the price was set count.
+  # path_switch_free: 0
 
   # The taunt rule (entity/tauntadd.go), this server's own. 0 or unset: a
   # taunt raises its taunter to the top of the creature's hate and holds it a

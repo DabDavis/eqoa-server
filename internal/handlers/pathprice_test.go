@@ -86,3 +86,74 @@ func TestRehabPathPriceGivenBack(t *testing.T) {
 		t.Fatalf("a failed save: picks %q, purses %d and %d, resets %d", f.picks(qL30), w, row, resets)
 	}
 }
+
+// The first change free (world.path_switch_free), then the price each time; a
+// change made before there was a price was the free one.
+func TestRehabPathFirstFreeThenPriced(t *testing.T) {
+	f := pricedPaths(t, 250000)
+	SetPathSwitchFree(1)
+	t.Cleanup(func() { SetPathSwitchFree(0) })
+	change := func(want string) {
+		t.Helper()
+		f.pathsAsked()
+		f.pick(1)
+		if q, _ := asked(f.pick(0)); q != want {
+			t.Fatalf("the question: %q, want %q", q, want)
+		}
+		f.pick(0)
+	}
+	counts := func() (used, paid int) {
+		t.Helper()
+		if err := f.db.QueryRow("SELECT used, paid FROM charresets WHERE serverid=? AND kind=?", f.sid, database.ResetPath).Scan(&used, &paid); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	change(fmt.Sprintf(rehabAskFree, tunarText(250000)))
+	w, row := f.purses()
+	if used, paid := counts(); f.picks(qL30) != "1:1" || w != 250000 || row != 250000 || used != 1 || paid != 0 {
+		t.Fatalf("the free one: picks %q, purses %d and %d, used %d, paid %d", f.picks(qL30), w, row, used, paid)
+	}
+	change(fmt.Sprintf(rehabAskPaid, tunarText(250000)))
+	w, row = f.purses()
+	if used, paid := counts(); f.picks(qL30) != "1:0" || w != 0 || row != 0 || used != 1 || paid != 1 {
+		t.Fatalf("the second: picks %q, purses %d and %d, used %d, paid %d", f.picks(qL30), w, row, used, paid)
+	}
+	f.pathsAsked()
+	f.pick(1)
+	if m := f.pick(0); !rehabSays(m, fmt.Sprintf(rehabPathPoor, tunarText(250000), tunarText(0))) {
+		t.Fatalf("the third, with nothing: %q", m)
+	}
+}
+
+// Too poor for the price, the free one is still had.
+func TestRehabPathFreeWithEmptyPurse(t *testing.T) {
+	f := pricedPaths(t, 0)
+	SetPathSwitchFree(1)
+	t.Cleanup(func() { SetPathSwitchFree(0) })
+	f.pathsAsked()
+	f.pick(1)
+	f.pick(0)
+	f.pick(0)
+	if f.picks(qL30) != "1:1" {
+		t.Fatalf("picks %q", f.picks(qL30))
+	}
+}
+
+// The free one used elsewhere between the question and the answer: the price
+// is asked, and nothing is taken or changed by the old answer.
+func TestRehabPathFreeGoneSinceAsked(t *testing.T) {
+	f := pricedPaths(t, 250000)
+	SetPathSwitchFree(1)
+	t.Cleanup(func() { SetPathSwitchFree(0) })
+	f.pathsAsked()
+	f.pick(1)
+	f.pick(0)
+	f.exec("INSERT INTO charresets (serverid, kind, used) VALUES (?, ?, 1)", f.sid, database.ResetPath)
+	if q, _ := asked(f.pick(0)); q != fmt.Sprintf(rehabAskPaid, tunarText(250000)) {
+		t.Fatalf("the question: %q", q)
+	}
+	if w, row := f.purses(); f.picks(qL30) != "1:0" || w != 250000 || row != 250000 {
+		t.Fatalf("picks %q, purses %d and %d", f.picks(qL30), w, row)
+	}
+}

@@ -53,7 +53,9 @@ import (
 // for paths"), sold here for 10,000,000 and given by a class's level 60 epic;
 // the GMs' prices and free counts (table rehabsettings) are not read any
 // more, and a rose a character holds is not asked for. Each reset is still
-// counted, for the record (charresets, as used). The words are ours.
+// counted (charresets, as used). A server may price an ordinary path's change
+// past a number of free ones (world.path_switch_tunar, path_switch_free). The
+// words are ours.
 
 // rehabBoxMark marks a rehabilitator's question's id (0x0034's u32, echoed by
 // 0x0035), beside the quests' 0x51, the triggers' 0x52 and the duels' 0x53.
@@ -96,6 +98,8 @@ const (
 	rehabDone        = "It is done."
 	rehabAskChange   = "Shall I make the change?"
 	rehabAskPaid     = "It costs %s. Shall I make the change?"
+	rehabAskFree     = "This one is free. Your next will cost %s. Shall I make the change?"
+	rehabAskFreeMore = "This is one of your %d free changes. After them, each costs %s. Shall I make the change?"
 	rehabPathPoor    = "Changing a path costs %s, and you carry %s."
 )
 
@@ -105,6 +109,33 @@ var pathPrice atomic.Int64
 
 // SetPathSwitchPrice sets it (the server's start).
 func SetPathSwitchPrice(tunar int) { pathPrice.Store(int64(max(0, tunar))) }
+
+// pathFree is how many ordinary paths a character changes free before the
+// price is asked (world.path_switch_free); 0, none. Every change it made
+// counts, those from before there was a price too (charresets, as used).
+var pathFree atomic.Int64
+
+// SetPathSwitchFree sets it (the server's start).
+func SetPathSwitchFree(n int) { pathFree.Store(int64(max(0, n))) }
+
+// pathTerms is what the character's next path change costs, and how many free
+// ones it has left; ok is false when its count cannot be read.
+func (r *Rehab) pathTerms(p *entity.Player) (price, left int, ok bool) {
+	price = int(pathPrice.Load())
+	free := int(pathFree.Load())
+	if price == 0 {
+		return 0, 0, true
+	}
+	counts, err := r.rows.CharResets(p.CharServerID)
+	if err != nil {
+		log.Printf("Rehab: %s's path changes: %v", p.Name, err)
+		return 0, 0, false
+	}
+	if left = counts[database.ResetPath].Left(free); left > 0 {
+		return 0, left, true
+	}
+	return price, 0, true
+}
 
 // The menus' answers, and what a confirmation does.
 const (
@@ -965,8 +996,18 @@ func (r *Rehab) askSwap(sess *session.Session, p *entity.Player, speaker string,
 		r.say(sess, speaker, fmt.Sprintf(questPackFull, u.short))
 		return
 	}
-	price, question := int(pathPrice.Load()), rehabAskChange
-	if price > 0 {
+	price, left, ok := r.pathTerms(p)
+	if !ok {
+		r.say(sess, speaker, rehabTrouble)
+		return
+	}
+	question := rehabAskChange
+	switch {
+	case left == 1:
+		question = fmt.Sprintf(rehabAskFree, tunarText(int(pathPrice.Load())))
+	case left > 1:
+		question = fmt.Sprintf(rehabAskFreeMore, left, tunarText(int(pathPrice.Load())))
+	case price > 0:
 		if p.Tunar < price {
 			r.say(sess, speaker, fmt.Sprintf(rehabPathPoor, tunarText(price), tunarText(p.Tunar)))
 			return
@@ -990,9 +1031,13 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 		return
 	}
 	u, no := r.planSwap(sess, p, b.swap.pick, b.swap.to)
+	price, _, ok := r.pathTerms(p)
 	switch {
 	case no != "":
 		r.say(sess, b.speaker, no)
+		return
+	case !ok:
+		r.say(sess, b.speaker, rehabTrouble)
 		return
 	case len(u.worn) > 0:
 		r.say(sess, b.speaker, fmt.Sprintf(rehabWorn, joinAnd(u.worn)))
@@ -1000,7 +1045,7 @@ func (r *Rehab) doSwap(sess *session.Session, p *entity.Player, b *rehabBox) {
 	case u.short != "":
 		r.say(sess, b.speaker, fmt.Sprintf(questPackFull, u.short))
 		return
-	case u.pick.option != b.swap.pick.option, b.price != int(pathPrice.Load()):
+	case u.pick.option != b.swap.pick.option, b.price != price:
 		r.askSwap(sess, p, b.speaker, u.pick, u.to) // the pick or the price moved: asked again
 		return
 	}

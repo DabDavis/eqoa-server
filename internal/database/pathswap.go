@@ -29,7 +29,7 @@ type PathRewardSwap struct {
 }
 
 // SwapPathReward exchanges the book and inventory rewards, saves the choice
-// and counts the free respec together. It returns the new or updated pack
+// and counts the respec (used when free, else paid) together. It returns the new or updated pack
 // row for each give, in the order the session will display them.
 func (s *InventoryStore) SwapPathReward(x PathRewardSwap, at time.Time) ([]int, error) {
 	if x.Order < 0 || x.Order+len(x.In) > 252 {
@@ -104,8 +104,12 @@ func (s *InventoryStore) SwapPathReward(x PathRewardSwap, at time.Time) ([]int, 
 			return nil, err
 		}
 	}
-	if err := one("path respec count", `INSERT INTO charresets (serverid,kind,used,updated) VALUES (?,?,1,?)
-		ON CONFLICT (serverid,kind) DO UPDATE SET used=used+1,updated=excluded.updated`, row.ServerID, ResetPath, stamp); err != nil {
+	col := "used"
+	if x.Paid > 0 {
+		col = "paid"
+	}
+	if err := one("path respec count", `INSERT INTO charresets (serverid,kind,`+col+`,updated) VALUES (?,?,1,?)
+		ON CONFLICT (serverid,kind) DO UPDATE SET `+col+`=`+col+`+1,updated=excluded.updated`, row.ServerID, ResetPath, stamp); err != nil {
 		return nil, err
 	}
 	return items, tx.Commit()

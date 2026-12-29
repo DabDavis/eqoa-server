@@ -610,6 +610,9 @@ type WorldConfig struct {
 	// changed (handlers/rehab.go); unset or 0, free. A change refused or not
 	// saved takes nothing.
 	PathSwitchTunar int `yaml:"path_switch_tunar"`
+	// PathSwitchFree is how many a character changes free before that price is
+	// asked, those it made before counted; unset or 0, none.
+	PathSwitchFree int `yaml:"path_switch_free"`
 
 	// PlayerTauntAddPct is the server's taunt rule (entity/tauntadd.go): 0 or
 	// unset, taunts raise their taunter to the top of the hate and hold the

@@ -320,6 +320,9 @@ type questCatalog struct {
 	// successors is the enabled quests with a giver that require each quest,
 	// by its id (questpointers.go)
 	successors map[int][]*database.Quest
+	// leads is the enabled quests whose first step is at an NPC other than
+	// the giver, by that NPC's folded name (questseefirst.go)
+	leads map[string][]*database.Quest
 	// sets is the enabled quests that want several others finished in any order,
 	// by id, each without what it requires (questsets.go).
 	sets map[int]*database.Quest
@@ -429,6 +432,9 @@ type questChar struct {
 	// (kept in charquestpointers over logins)
 	pointerIDs []int
 	dismissed  map[int]bool
+	// sentTo is the quests an NPC named to it this session, their pointers
+	// shown wherever they start (questseefirst.go)
+	sentTo map[int]bool
 	// resume is the step each quest it gave up past a raised creature goes on
 	// from when taken again (questresume.go; kept in charquestresume)
 	resume map[int]database.QuestResume
@@ -775,6 +781,7 @@ func (q *QuestEngine) publishLocked() error {
 	cat.asked = factionsAsked(cat.all)
 	cat.giverPins = giverPinsOf(cat.givers)
 	cat.successors = successorsOf(cat.all)
+	cat.leads = questLeadsOf(cat.all)
 	cat.sets = questSetsOf(&cat) // questsets.go
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
 	cat.encounters = encounterLinks(cat.all)
@@ -2079,6 +2086,15 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	return ""
 }
 
+// unreadyWords is a show or give step's notyet where it is the NPC's own words:
+// the step asks nothing (no waiting, no answer) that the player might answer.
+func unreadyWords(st *database.QuestStep) string {
+	if strings.TrimSpace(st.Waiting) != "" || strings.TrimSpace(st.Answer) != "" {
+		return ""
+	}
+	return strings.TrimSpace(st.NotYet)
+}
+
 // atNPCLocked is a talk, show or give step's NPC talked to (answered: its
 // answer picked; pick: the option of its choice picked, -1 none). Show and
 // give wait for what is to be held; give takes it. A step with a choice asks
@@ -2117,6 +2133,13 @@ func (q *QuestEngine) atNPCLocked(sess *session.Session, p *entity.Player, c *qu
 			if evs := database.EventsOn(st.Events, database.EventLacking); len(evs) > 0 {
 				q.tellLocked(c, sess, st.Target, sayLines(orText(st.NotYet, orText(st.Reminder, orText(st.Waiting, questNotYet))))...)
 				q.runEventsLocked(sess, p, c, qu, st.Step, st.Step, evs)
+				return
+			}
+			// nothing asked, so nothing to answer: the not-yet is the NPC's own
+			// (89 steps' "Who sent you? Bring me something from Crikston." was
+			// the player's one answer to a "Yes?" until 2026-12-29)
+			if own := sayLines(unreadyWords(st)); len(own) > 0 {
+				q.tellLocked(c, sess, st.Target, append(own, sayLines(st.Reminder)...)...)
 				return
 			}
 			// the reference server's Norgam asks his question with only the not-yet

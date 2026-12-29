@@ -1119,7 +1119,8 @@ type QuestStep struct {
 	// (not yet) answers.
 	Waiting string
 	// NotYet is the player's answer when a show or give step's items are not
-	// held (the reference server's "No, I am lost."); "" asks nothing then.
+	// held (the reference server's "No, I am lost."); "" asks nothing then. With
+	// neither Waiting nor Answer it is the NPC's own words.
 	NotYet string
 	// Reminder is the NPC's words when the step's items are not held (after
 	// NotYet when there is one).

@@ -34,7 +34,7 @@ import (
 // The place is what the finished quest's last words say of the giver
 // (placeInSays: "Tilvyis, in the south of Neriak west of the coachman, want
 // you now."), else the coach town the giver stands near (entity.TownAt),
-// else its world. The line is the journal's ordinary 0x007C, so a PS2 and
+// else its zone, else its world. The line is the journal's ordinary 0x007C, so a PS2 and
 // vanilla show it as they show any quest's; vanilla's map already marks the
 // giver's "!" (questmarks.go).
 //
@@ -47,7 +47,9 @@ import (
 // A player who deletes one (0x007D) is not shown it again, over logins too
 // (table charquestpointers; Heirloom petition 3467: a deleted line came back
 // at every login for three days), until an NPC sends the player on to that
-// quest again (SendOn). quests.next_giver_pointer false turns them off.
+// quest again (SendOn). An NPC that names a quest to be seen to before it has
+// its pointer shown too, first of them (questseefirst.go).
+// quests.next_giver_pointer false turns them off.
 
 // pointerCap is the most pointer lines a journal shows.
 const pointerCap = 3
@@ -141,6 +143,10 @@ func (q *QuestEngine) pointersLocked(look *factionLook, p *entity.Player, c *que
 	})
 	var out []questPointer
 	seen := map[int]bool{}
+	for _, s := range q.sentToLocked(look, p, c) { // questseefirst.go
+		seen[s.ID] = true
+		out = append(out, questPointer{quest: s.ID, line: q.pointerLineLocked(p, c, s)})
+	}
 	for _, cq := range done {
 		for _, s := range q.cat.successors[cq.QuestID] {
 			if seen[s.ID] {
@@ -311,12 +317,7 @@ func (q *QuestEngine) SendOn(sess *session.Session, p *entity.Player, npc *entit
 				where = " " + where
 			}
 			c.box = nil
-			if c.dismissed[s.ID] {
-				delete(c.dismissed, s.ID)
-				if err := q.store.RestorePointer(c.serverID, s.ID); err != nil {
-					log.Printf("Quests: %s's deleted pointer to %d: %v", p.Name, s.ID, err)
-				}
-			}
+			q.undismissLocked(p, c, s.ID)
 			q.tellLocked(c, sess, npc.Name, fmt.Sprintf(questSendOn, strings.TrimSpace(s.Name), strings.TrimSpace(s.Giver), where))
 			log.Printf("Quests: %s sends %s on to %s for %q", npc.Name, p.Name, s.Giver, s.Name)
 			return true
@@ -326,7 +327,7 @@ func (q *QuestEngine) SendOn(sess *session.Session, p *entity.Player, npc *entit
 }
 
 // pointerWorlds is how a pointer names a world its giver stands in when no
-// town is near (the worlds players know by a name).
+// town is near and its zone has no name (the worlds players know by a name).
 var pointerWorlds = map[uint8]string{
 	0:  "in Tunaria",
 	1:  "in the Rathe Mountains",
@@ -339,7 +340,8 @@ var pointerWorlds = map[uint8]string{
 
 // giverPlaceLocked is where the giver stands, as a pointer says it: "near" the
 // coach town its spawn is near (the one nearest the player when it stands in
-// several places), else its world's name, else "".
+// several places), else "in" the zone it stands in (entity.ZoneName), else its
+// world's name, else "".
 func (q *QuestEngine) giverPlaceLocked(p *entity.Player, giver string) string {
 	spots := q.markSpotsLocked(time.Now())[foldName(giver)]
 	if len(spots) == 0 {
@@ -362,6 +364,9 @@ func (q *QuestEngine) giverPlaceLocked(p *entity.Player, giver string) string {
 	}
 	if town, ok := entity.TownAt(best.World, best.X, best.Z); ok {
 		return "near " + town
+	}
+	if zone, ok := entity.ZoneName(best.World, best.X, best.Z); ok {
+		return "in " + zone
 	}
 	return pointerWorlds[best.World]
 }

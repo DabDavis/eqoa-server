@@ -704,6 +704,13 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// Someone a quest leads to, met before whoever sends the player there
+	// (questseefirst.go): whom to see first.
+	if npc, ok := targetEntity.(*entity.NPC); ok && Quests().SeeFirst(sess, player, npc) {
+		forgetDialogs(player)
+		return nil
+	}
+
 	// A town's people and the guards of Norrath (entity/dialog.go): a line of
 	// npcdialog, when one fits.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.townSay(sess, player, npc) {

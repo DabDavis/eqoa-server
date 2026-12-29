@@ -639,6 +639,23 @@ var iodRaft = wayPlace{World: 0, X: 24578, Y: 52.6, Z: 3626, Facing: 3.9}
 // disc's world 5 file), on the floor there, under 48 of rock (ground.Roof).
 var sanctuaryLanding = wayPlace{World: 5, X: 4322.19, Y: 273.62, Z: 6179.78}
 
+// coffinClosed is a coffin's answer to a vampire while every place it goes to
+// is closed (ours: no recording has one).
+const coffinClosed = "The way is closed for now."
+
+// sanctuaryRoute is r, a coffin's trip to sanctuaryLanding, where the Sanctuary
+// is now: in front of its own coffin when that stands elsewhere (moved out of the
+// closed Plateau; jibrish, 2026-12-29), so moving the row moves every coffin's trip.
+func sanctuaryRoute(gw *entity.World, r wayRoute) wayRoute {
+	x, y, z, facing, world, ok := gw.SpawnOfNPC(sanctuaryCoffin)
+	if !ok || world == sanctuaryLanding.World &&
+		math.Hypot(float64(x-sanctuaryLanding.X), float64(z-sanctuaryLanding.Z)) <= coffinSameSpot {
+		return r
+	}
+	r.At, r.Spot = nil, &wayPlace{World: world, X: x, Y: y, Z: z, Facing: facing}
+	return r
+}
+
 // The waysender's words. A trip is asked as the reference server's dockmasters ask one
 // (pcaps/sandstorm-warp.pcap: "Where do you wish to go?", then "Very
 // well."); one place alone as Yes or No.
@@ -704,9 +721,13 @@ func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, pla
 	if waysender == sanctuaryCoffin {
 		routes = sanctuaryCoffinRoutes(gw)
 	}
+	coffinShut := false
 	for _, r := range routes {
 		if !r.Side.takes(evil) {
 			continue
+		}
+		if r.At == &sanctuaryLanding {
+			r = sanctuaryRoute(gw, r)
 		}
 		var x, y, z, facing float32
 		var world uint8
@@ -726,6 +747,10 @@ func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, pla
 		}
 		if r.Vampire && !gw.VampireOf(sess) {
 			continue // a coffin opens for vampires alone
+		}
+		if r.Vampire && gw.InClosedArea(world, x, z) {
+			coffinShut = true
+			continue // nor into a raid stage's place while that is closed
 		}
 		if r.MinLevel > 0 && player.Level < r.MinLevel {
 			if barred == "" {
@@ -758,6 +783,9 @@ func wayDestsHeld(gw *entity.World, sess *session.Session, waysender string, pla
 		}
 		dests = append(dests, entity.CoachDest{Name: r.To, X: fx, Y: y, Z: fz, Facing: face,
 			World: world, Fee: r.Fee, MinLevel: r.MinLevel, Via: waysender})
+	}
+	if coffinShut && len(dests) == 0 && lacks == "" {
+		lacks = coffinClosed
 	}
 	return dests, barred, locked, lacks
 }

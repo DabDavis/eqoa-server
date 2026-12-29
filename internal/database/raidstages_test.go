@@ -282,3 +282,56 @@ func TestRaidStagesOpenInOrder(t *testing.T) {
 		t.Fatal("opened one by one, it is not as it was")
 	}
 }
+
+// The vampires' quests are the Plateau's while the Sanctuary stands there, and no longer
+// once it is moved: another stage's opening, which closes the closed ones again, leaves
+// them on. The closed areas are the closed stages' alone.
+func TestTheSanctuarysQuestsGoWithIt(t *testing.T) {
+	db, err := NewSQLite(filepath.Join(t.TempDir(), "sanctuary.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	do := func(q string, a ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, a...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	on := func(id int) (n int) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT enabled FROM quests WHERE questid = ?`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	set := func(name string, open bool) {
+		t.Helper()
+		if err := db.SetRaidStage(name, open, "tester", time.Unix(1797800000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	do(`DELETE FROM quests`)
+	do(`INSERT INTO quests (questid, name, enabled, giver) VALUES (101394, 'v', 1, 'x'), (101471, 'p', 1, 'x')`)
+	set("plateau", false) // no such coffin at all: held
+	if on(101394) != 0 || on(101471) != 0 {
+		t.Fatal("the closed Plateau's quests are on")
+	}
+	set("plateau", false)
+	do(`INSERT INTO npcs (id, npc_name, world, x_coord, y_coord, z_coord) VALUES (1, 'Sanctuary coffin', 5, 4323, 273, 6183)`)
+	do(`UPDATE quests SET enabled = 1`)
+	set("isle", true)
+	if on(101394) != 0 {
+		t.Error("the Sanctuary in the closed Plateau, its quest is on")
+	}
+	do(`UPDATE npcs SET world = 0, x_coord = 12954, z_coord = 11250 WHERE id = 1`)
+	do(`UPDATE quests SET enabled = 1`)
+	set("sky", true)
+	if on(101394) != 1 || on(101471) != 0 {
+		t.Errorf("the Sanctuary moved: its quest %d, the Plateau's %d, want 1 and 0", on(101394), on(101471))
+	}
+	areas, err := NewNPCStore(db).ClosedRaidAreas()
+	if err != nil || len(areas) != 1 || !areas.Holds(5, 4322, 6180) || areas.Holds(5, 4322, 4000) || areas.Holds(0, 12954, 11250) {
+		t.Errorf("the closed areas: %v %v", areas, err)
+	}
+}

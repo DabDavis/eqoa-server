@@ -356,3 +356,59 @@ func TestTheSanctuaryCoffinListsEveryCoffin(t *testing.T) {
 		t.Errorf("a coffin offers a mortal %d trips", len(d))
 	}
 }
+
+// The Sanctuary moved: every coffin's trip lands in front of its coffin's new place, and
+// its own trips are as they were. While a raid stage holding the place is closed no coffin
+// goes there, and says so to a vampire alone.
+func TestTheCoffinsFollowTheSanctuary(t *testing.T) {
+	tw := newTalkWorld(t, 25516.8, 15532)
+	coffin := tw.add(1, &entity.NPC{ServerID: 417, Name: "coffin", NPCType: 384, SpawnX: 25516.8, SpawnY: 54.1, SpawnZ: 15529.8})
+	home := &entity.NPC{ServerID: 9001, Name: "Sanctuary coffin", World: 5, NPCType: 384, SpawnX: 4323.72, SpawnY: 273.62, SpawnZ: 6183.48}
+	tw.add(2, home)
+	tw.p.Vampire = true
+	trip := func() (entity.CoachDest, bool) {
+		t.Helper()
+		d, _, _ := wayDests(tw.w, tw.s, "coffin", tw.p)
+		if len(d) > 1 {
+			t.Fatalf("a coffin offers %v", d)
+		}
+		return append(d, entity.CoachDest{})[0], len(d) == 1
+	}
+	if d, ok := trip(); !ok || d.X != sanctuaryLanding.X || d.Z != sanctuaryLanding.Z || d.World != 5 {
+		t.Errorf("at its old place the trip is %+v, %v", d, ok)
+	}
+	plateau := database.ClosedAreas{{World: 5, X1: -1e6, Z1: 5000, X2: 1e6, Z2: 1e6}}
+	tw.w.SetClosedAreas(plateau)
+	if d, ok := trip(); ok {
+		t.Errorf("into the closed Plateau: %+v", d)
+	}
+	said := func() bool {
+		for _, m := range questMsgs(tw.s) {
+			if strings.Contains(m, coffinClosed) {
+				return true
+			}
+		}
+		return false
+	}
+	tw.p.Vampire = false
+	tw.talk(coffin)
+	if said() {
+		t.Error("a mortal was told the coffin's way is closed")
+	}
+	tw.p.Vampire = true
+	tw.talk(coffin)
+	if !said() {
+		t.Error("a vampire was not told the coffin's way is closed")
+	}
+	delete(tw.w.NPCs, home.ServerID) // hidden with the stage's others
+	if d, ok := trip(); ok {
+		t.Errorf("into the closed Plateau, its coffin hidden: %+v", d)
+	}
+	tw.add(2, &entity.NPC{ServerID: 9001, Name: "Sanctuary coffin", NPCType: 384, SpawnX: 12954, SpawnY: 70, SpawnZ: 11250, SpawnFacing: 0})
+	if d, ok := trip(); !ok || d.World != 0 || d.X != 12954 || math.Abs(float64(d.Z-(11250+bindReach))) > .01 || d.Name != "The Sanctuary" {
+		t.Errorf("moved, the trip is %+v, %v", d, ok)
+	}
+	if d, _, _ := wayDests(tw.w, tw.s, "Sanctuary coffin", tw.p); len(d) != 3 {
+		t.Errorf("the moved coffin offers %v", d)
+	}
+}

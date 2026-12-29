@@ -144,6 +144,8 @@ type World struct {
 	// The spells that send players to a named place, table spellgates, and
 	// those on their way (gates.go)
 	gates gateState
+	// closedAreas are the closed raid stages', read with the NPCs (closedareas.go)
+	closedAreas database.ClosedAreas
 	// Call of the Hero's members to ask (callhero.go)
 	calls heroCallState
 	// The teleport orbs, table orbs (orbs.go)
@@ -981,6 +983,7 @@ func (w *World) KillNPCByObjectID(sess *session.Session, objectID uint32) (strin
 
 // LoadNPCs loads all NPCs from the database into the world.
 func (w *World) LoadNPCs(npcStore *database.NPCStore) {
+	w.readClosedAreas(npcStore)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -990,7 +993,6 @@ func (w *World) LoadNPCs(npcStore *database.NPCStore) {
 		return
 	}
 	w.towns = nil // found again among the NPCs loaded (towns.go)
-
 	if len(npcs) == 0 {
 		log.Println("Entity LoadNPCs: no NPCs found in database")
 		return

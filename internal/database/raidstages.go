@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -38,9 +39,19 @@ type RaidStage struct {
 	Anywhere  []string
 	Quests    []int
 	Triggers  []int
+	// Following are those of Quests that go where an NPC does: the stage
+	// leaves them alone while his row stands outside its Areas (the vampires'
+	// Sanctuary, moved out of a closed Plateau; jibrish, 2026-12-29).
+	Following []RaidFollowing
 	// After are the stages the way into this one needs: it does not open
 	// while one of them is closed.
 	After []string
+}
+
+// RaidFollowing is quests that need an NPC of the name where he stands.
+type RaidFollowing struct {
+	NPC    string
+	Quests []int
 }
 
 // RaidArea is a world, or the part of it between two corners.
@@ -101,8 +112,9 @@ var RaidStages = []RaidStage{
 		Triggers: []int{315}},
 	{Name: "pickclaw", Label: "Lord Pickclaw", Creatures: []string{"Lord Pickclaw"}, Quests: []int{101315, 101318, 101324, 101325, 101326, 101442, 101443, 101264}, Triggers: []int{4349, 4350}},
 	{Name: "plateau", After: []string{"pickclaw"}, Label: "Zaoran Plateau", Areas: []RaidArea{{5, -farEdge, 5000, farEdge, farEdge}},
-		Quests:   joinInts([]int{101327, 101441, 103746, 110161, 110162, 110163}, span(101313, 101318), span(101324, 101326), span(101394, 101397), []int{101440, 101442, 101443}, span(101471, 101509), span(109960, 109969)),
-		Triggers: []int{110, 112, 120, 121, 136, 137, 138, 139}},
+		Quests:    joinInts([]int{101327, 101441, 103746, 110161, 110162, 110163}, span(101313, 101318), span(101324, 101326), span(101394, 101397), []int{101440, 101442, 101443}, span(101471, 101509), span(109960, 109969)),
+		Triggers:  []int{110, 112, 120, 121, 136, 137, 138, 139},
+		Following: []RaidFollowing{{"Sanctuary coffin", span(101394, 101397)}}},
 	{Name: "khal", After: []string{"plateau"}, Label: "Khal", Creatures: []string{"Khal %", "Gnadriin%", "Assassin of Khal", "Armis", "The Keeper", "Freeport Khal Portal", "Highpass Khal Portal", "Qeynos Khal Portal"},
 		Quests:   joinInts(span(101278, 101280), []int{103746}, span(110161, 110163)),
 		Triggers: joinInts(span(300, 309), span(4310, 4315))},
@@ -260,11 +272,18 @@ func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string, among []int) error {
 			return err
 		}
 	}
+	gone, err := s.questsGone(tx)
+	if err != nil {
+		return err
+	}
 	for _, k := range []struct {
 		kind, table, id string
 		ids             []int
 	}{{"quest", "quests", "questid", s.Quests}, {"trigger", "gmtriggers", "slot", s.Triggers}} {
 		for _, id := range k.ids {
+			if k.kind == "quest" && gone[id] {
+				continue
+			}
 			if _, err := tx.Exec(`INSERT OR IGNORE INTO raidstages (stage, kind, target, at)
 				SELECT ?, ?, `+k.id+`, ? FROM `+k.table+` WHERE `+k.id+` = ? AND enabled <> 0`, s.Name, k.kind, at, id); err != nil {
 				return err
@@ -275,6 +294,67 @@ func closeRaidStage(tx *sql.Tx, s RaidStage, by, at string, among []int) error {
 		}
 	}
 	return nil
+}
+
+// questsGone is the stage's quests that followed their NPC out of its areas.
+func (s RaidStage) questsGone(tx *sql.Tx) (map[int]bool, error) {
+	gone := map[int]bool{}
+	for _, f := range s.Following {
+		rows, err := tx.Query(`SELECT COALESCE(world, 0), x_coord, z_coord FROM npcs WHERE npc_name = ? COLLATE NOCASE`, f.NPC)
+		if err != nil {
+			return nil, err
+		}
+		stands, within := false, false
+		for rows.Next() {
+			var world int
+			var x, z float64
+			if err := rows.Scan(&world, &x, &z); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			stands = true
+			for _, a := range s.Areas {
+				within = within || a.holds(world, x, z)
+			}
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil, err
+		}
+		if stands && !within {
+			for _, id := range f.Quests {
+				gone[id] = true
+			}
+		}
+	}
+	return gone, nil
+}
+
+// ClosedRaidAreas is the areas of the stages closed now.
+func (s *NPCStore) ClosedRaidAreas() (ClosedAreas, error) {
+	st, err := s.db.RaidStageStates()
+	if err != nil {
+		return nil, err
+	}
+	var out ClosedAreas
+	for i, r := range RaidStages {
+		if !st[i].Open {
+			out = append(out, r.Areas...)
+		}
+	}
+	return out, nil
+}
+
+// ClosedAreas are places no trip should end in.
+type ClosedAreas []RaidArea
+
+// Holds reports whether a place is in one of them.
+func (c ClosedAreas) Holds(world int, x, z float64) bool {
+	for _, a := range c {
+		if a.holds(world, x, z) {
+			return true
+		}
+	}
+	return false
 }
 
 // openRaidStage puts back what the stage's closing took, and returns the

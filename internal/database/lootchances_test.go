@@ -33,7 +33,7 @@ func TestParseLootChances(t *testing.T) {
 	}
 }
 
-// An npcloot made before chances gets the column at the next start, its rows
+// An npcloot made before chances and anylevel gets the columns at the next start, its rows
 // kept and rolling as before (rolls rolls at chance); a chances list set then
 // reads back a roll each. The control: a new database has it from the start.
 func TestNPCLootGainsChances(t *testing.T) {
@@ -61,7 +61,7 @@ func TestNPCLootGainsChances(t *testing.T) {
 	inv := NewInventoryStore(db)
 	rolls, err := inv.NPCLootRolls("Snowgrin", 54)
 	if err != nil || len(rolls) != 1 || rolls[0].Chance != 100 || rolls[0].Rolls != 10 || rolls[0].Chances != nil ||
-		rolls[0].RollCount() != 10 {
+		rolls[0].RollCount() != 10 || rolls[0].AnyLevel {
 		t.Fatalf("the old row after the start: %+v (%v)", rolls, err)
 	}
 	if _, err := db.Exec(`UPDATE npcloot SET chances = '100,75,20' WHERE npc_name = 'snowgrin'`); err != nil {
@@ -72,6 +72,13 @@ func TestNPCLootGainsChances(t *testing.T) {
 		t.Fatalf("chances read back as %+v (%v)", rolls, err)
 	}
 
+	if _, err := db.Exec(`UPDATE npcloot SET anylevel = 1 WHERE npc_name = 'snowgrin'`); err != nil {
+		t.Fatal(err)
+	}
+	if rolls, err = inv.NPCLootRolls("snowgrin", 54); err != nil || len(rolls) != 1 || !rolls[0].AnyLevel {
+		t.Fatalf("anylevel read back as %+v (%v)", rolls, err)
+	}
+
 	fresh, err := NewSQLite(t.TempDir() + "/new.db")
 	if err != nil {
 		t.Fatal(err)
@@ -79,5 +86,8 @@ func TestNPCLootGainsChances(t *testing.T) {
 	defer fresh.Close()
 	if has, err := hasColumn(fresh.DB, "npcloot", "chances"); err != nil || !has {
 		t.Errorf("the control: a new database's npcloot lacks chances (%v)", err)
+	}
+	if has, err := hasColumn(fresh.DB, "npcloot", "anylevel"); err != nil || !has {
+		t.Errorf("the control: a new database's npcloot lacks anylevel (%v)", err)
 	}
 }

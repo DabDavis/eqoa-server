@@ -18,7 +18,8 @@ import (
 // percent, rolls how many a kill makes; or, with chances set ("100,75,20"),
 // a roll each, in turn, at its own chance (chance and rolls then unused);
 // each roll that lands takes one item of the table for the creature's level,
-// by weight. source: gm, or
+// by weight. anylevel 1 lets this creature drop the table's equipment however
+// far above its own level (handlers/loot.go lootLevelReach). source: gm, or
 // camp-seed for tools/seed_camp_loot.py's rows (its --undo deletes those it
 // wrote that no GM has changed).
 const lootSchema = `
@@ -40,24 +41,30 @@ const lootSchema = `
 		note      TEXT NOT NULL DEFAULT '',
 		source    TEXT NOT NULL DEFAULT 'gm',
 		chances   TEXT NOT NULL DEFAULT '',
+		anylevel  INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (npc_name, tablename)
 	);`
 
 // ensureLootTables makes tables loottables and npcloot, and the categories'
 // lootcategory, lootpool and lootregion (lootcategory.go) (initSchema); an
-// npcloot made before its chances column gets it, empty (every row rolls as
-// before).
+// npcloot made before its chances or anylevel column gets it, empty or 0 (every
+// row rolls as before).
 func (db *SQLiteDB) ensureLootTables() error {
 	if _, err := db.Exec(lootSchema); err != nil {
 		return fmt.Errorf("loottables: %w", err)
 	}
-	has, err := hasColumn(db.DB, "npcloot", "chances")
-	if err != nil {
-		return fmt.Errorf("npcloot: %w", err)
-	}
-	if !has {
-		if _, err := db.Exec(`ALTER TABLE npcloot ADD COLUMN chances TEXT NOT NULL DEFAULT ''`); err != nil {
-			return fmt.Errorf("npcloot chances: %w", err)
+	for _, c := range []struct{ name, def string }{
+		{"chances", "TEXT NOT NULL DEFAULT ''"},
+		{"anylevel", "INTEGER NOT NULL DEFAULT 0"},
+	} {
+		has, err := hasColumn(db.DB, "npcloot", c.name)
+		if err != nil {
+			return fmt.Errorf("npcloot: %w", err)
+		}
+		if !has {
+			if _, err := db.Exec(`ALTER TABLE npcloot ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+				return fmt.Errorf("npcloot %s: %w", c.name, err)
+			}
 		}
 	}
 	if _, err := db.Exec(lootCategorySchema); err != nil {
@@ -83,7 +90,10 @@ type LootRoll struct {
 	// Chances, when set (npcloot.chances), is each roll's own chance in
 	// percent, in turn: a roll each, in place of Rolls rolls at Chance.
 	Chances []float64
-	Choices []LootChoice
+	// AnyLevel (npcloot.anylevel) keeps the table's equipment however far
+	// above the creature's level.
+	AnyLevel bool
+	Choices  []LootChoice
 }
 
 // RollCount is how many rolls a kill makes: one a chance in Chances, else

@@ -1237,6 +1237,8 @@ var catalog = map[string]tableNote{
 			"chances": {Label: "Chances %", Help: "each roll's own chance, in turn, comma separated (100,75,20: a sure roll, then one at 75%, " +
 				"then one at 20%); when set, Chance % and Rolls are not used; empty: Rolls rolls at Chance %. A chance below 0 or above " +
 				"100 leaves the row out (logged)"},
+			"anylevel": {Label: "Any level", Help: "1: this creature drops the table's equipment however far above its own level; " +
+				"0: equipment more than 10 levels above it is left out"},
 			"note":   {Label: "Note", Help: "why"},
 			"source": {Label: "Source", Help: "gm, or camp-seed for tools/seed_camp_loot.py's rows (its --undo deletes those no GM changed)"},
 		},

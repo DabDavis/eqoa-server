@@ -1244,8 +1244,8 @@ func raceName(r int) string {
 	return fmt.Sprintf("race %d", r)
 }
 
-// checkNPCDialogRow holds npcdialog.use to its three values (empty a talk's line,
-// ambient, shop: database.DialogUseValid); another would be a line said
+// checkNPCDialogRow holds npcdialog.use to its values (empty a talk's line,
+// ambient, shop, mortal, nofood: database.DialogUseValid); another would be a line said
 // nowhere.
 func checkNPCDialogRow(row map[string]any) error {
 	v, ok := row["use"]
@@ -1259,11 +1259,11 @@ func checkNPCDialogRow(row map[string]any) error {
 	case []byte:
 		u = string(x)
 	default:
-		return badRequest("use is text: empty (a talk's line), ambient or shop")
+		return badRequest("use is text: empty (a talk's line), ambient, shop, mortal or nofood")
 	}
 	if !database.DialogUseValid(u) {
-		return badRequest("use %q is none of empty (a talk's line), ambient (said aloud, unprompted, to the players near) "+
-			"or shop (the greeting atop the speaker's merchant window)", u)
+		return badRequest("use %q is none of empty (a talk's line), ambient (said aloud, unprompted, to the players near), "+
+			"shop (the greeting atop the speaker's merchant window), mortal (all the named speaker says to a player who is no vampire) or nofood (the named merchant's refusal to sell a vampire food or drink)", u)
 	}
 	return nil
 }

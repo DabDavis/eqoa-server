@@ -41,7 +41,9 @@ import (
 //   - use: what the line is for: "" a talk's, "ambient" said aloud unprompted
 //     to the players near (entity/ambient.go), "shop" the greeting atop the
 //     speaker's merchant window (handlers/merchant.go); a GM's ask of
-//     2026-11-11, live footage's lines;
+//     2026-11-11, live footage's lines; "mortal" all the NPC of that name
+//     says to a player who is no vampire, "nofood" the refusal of the merchant
+//     of that name to sell a vampire food or drink (both handlers/mortalsnub.go);
 //   - class: the listener's class, -1 any;
 //   - not_race: a listener of this race never hears it, -1 none (the user,
 //     2026-11-17: Qeynos's welcome to the monks of other races than the
@@ -111,7 +113,7 @@ type NPCDialogLine struct {
 	Class                  int    // that class (class; -1 any)
 	Unheard                bool   // never said to a listener of NotRace (not_race >= 0)
 	NotRace                int    // that race (not_race; -1 none)
-	Use                    string // what the line is for: "" a talk's (DialogUseTalk), "ambient" or "shop"
+	Use                    string // what the line is for: "" a talk's (DialogUseTalk), "ambient", "shop", "mortal" or "nofood"
 }
 
 // What a line of npcdialog is for (npcdialog.use): a talk picks only its own
@@ -120,11 +122,13 @@ const (
 	DialogUseTalk    = ""        // said when talked to and nothing else answers (entity.World.TownLine)
 	DialogUseAmbient = "ambient" // said aloud, unprompted, to the players near (entity/ambient.go)
 	DialogUseShop    = "shop"    // the greeting atop a merchant's window (handlers/merchant.go)
+	DialogUseMortal  = "mortal"  // all its named speaker says to a player who is no vampire (handlers/mortalsnub.go)
+	DialogUseNoFood  = "nofood"  // its named merchant sells a vampire no food or drink, and says so (handlers/mortalsnub.go)
 )
 
 // DialogUseValid reports whether u is one of npcdialog.use's values.
 func DialogUseValid(u string) bool {
-	return u == DialogUseTalk || u == DialogUseAmbient || u == DialogUseShop
+	return u == DialogUseTalk || u == DialogUseAmbient || u == DialogUseShop || u == DialogUseMortal || u == DialogUseNoFood
 }
 
 // npcDialogFor is how long a read of npcdialog is kept: a row a tool writes

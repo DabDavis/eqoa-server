@@ -504,6 +504,64 @@ func (w *World) ShopLine(p *Player, npc *NPC, lines []database.NPCDialogLine) (l
 	return line, ok
 }
 
+// MortalLine is what npc says to a player who is no vampire (npcdialog.use
+// mortal), ok false when it has no such line or p is a vampire. Only rows of
+// its own name count, by their weights alone: a town, mood, race or class on
+// one is not read, so nobody slips past it. last is as TownLine's.
+func (w *World) MortalLine(p *Player, npc *NPC, lines []database.NPCDialogLine, last int) (speaker, line string, id int, ok bool) {
+	return w.bloodLine(p, npc, lines, last, database.DialogUseMortal, false)
+}
+
+// NoFoodLine is what the merchant npc says to p, a vampire who would buy food
+// or drink of it (npcdialog.use nofood), ok false when it has no such line or p
+// is no vampire. Its rows are read as MortalLine's.
+func (w *World) NoFoodLine(p *Player, npc *NPC, lines []database.NPCDialogLine) (speaker, line string, ok bool) {
+	speaker, line, _, ok = w.bloodLine(p, npc, lines, 0, database.DialogUseNoFood, true)
+	return speaker, line, ok
+}
+
+// bloodLine is a line of the use and of npc's own name to p, when p is a
+// vampire or is none as asked.
+func (w *World) bloodLine(p *Player, npc *NPC, lines []database.NPCDialogLine, last int, use string, vampire bool) (speaker, line string, id int, ok bool) {
+	if p == nil || npc == nil || !ownLinesFor(lines, npc.Name, use) {
+		return "", "", 0, false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if npc.Dead || p.isVampire() != vampire {
+		return "", "", 0, false
+	}
+	key := database.NPCClassKey(npc.Name)
+	var fits, fresh []database.NPCDialogLine
+	for _, l := range lines {
+		if l.Use != use || l.Line == "" || l.Weight <= 0 || l.Name == "" || database.NPCClassKey(l.Name) != key {
+			continue
+		}
+		fits = append(fits, l)
+		if l.ID != last {
+			fresh = append(fresh, l)
+		}
+	}
+	if len(fresh) > 0 {
+		fits = fresh
+	}
+	total := 0
+	for _, l := range fits {
+		total += l.Weight
+	}
+	n := rand.IntN(total)
+	chosen := fits[0]
+	for _, l := range fits {
+		if n < l.Weight {
+			chosen = l
+			break
+		}
+		n -= l.Weight
+	}
+	speaker = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(npc.Name), "$"))
+	return speaker, DialogSay(chosen.Line, p, speaker, ""), chosen.ID, true
+}
+
 // useLineLocked is TownLine for the lines of one use (npcdialog.use). Must be
 // called with the World's lock held.
 func (w *World) useLineLocked(p *Player, npc *NPC, lines []database.NPCDialogLine, last int, use string) (speaker, line string, id int, ok bool) {

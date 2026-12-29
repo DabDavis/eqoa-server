@@ -174,6 +174,13 @@ func (h *InteractHandler) townSay(sess *session.Session, player *entity.Player, 
 	if !ok {
 		return false
 	}
+	h.sayLine(sess, player, key, speaker, line, id)
+	return true
+}
+
+// sayLine says an npcdialog line in a box of its own and keeps its id as the
+// last said to the player by that NPC (lineKey).
+func (h *InteractHandler) sayLine(sess *session.Session, player *entity.Player, key uint64, speaker, line string, id int) {
 	h.lastMu.Lock()
 	if h.lastLine == nil || len(h.lastLine) > 20000 {
 		h.lastLine = make(map[uint64]int)
@@ -184,7 +191,6 @@ func (h *InteractHandler) townSay(sess *session.Session, player *entity.Player, 
 	for _, part := range splitSay(speaker+": "+line, questBoxChars) {
 		SendDialogueBox(sess, 0, part)
 	}
-	return true
 }
 
 // npcText is what an NPC says when talked to, by name (config
@@ -338,6 +344,12 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	// (talkrefusal.go, factionrefusetalk: Graumord's citizens, petition
 	// 3111): its refusal, and none of its business, quests included.
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.talkRefuses(sess, player, npc) {
+		return nil
+	}
+
+	// One with lines for mortals (mortalsnub.go: the vampires' trainers) says
+	// one to a player who is no vampire, and none of its business.
+	if npc, ok := targetEntity.(*entity.NPC); ok && h.snubsMortal(sess, player, npc) {
 		return nil
 	}
 

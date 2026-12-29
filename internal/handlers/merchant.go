@@ -502,6 +502,9 @@ func (h *NPCWindowHandler) buy(sess *session.Session, id uint32, index, count in
 	item := catalog[index]
 	p := &item.Pattern
 	h.inv.ViewPattern(player.CharServerID, p) // the buyer's own view (heirloom.go)
+	if h.noFoodFor(sess, player, npc, p) {    // the vampires' grocer feeds the living alone (mortalsnub.go)
+		return false
+	}
 	price := merchantPrice(p.ItemCost)
 
 	// A stack goes out as one record of count; anything else one at a time.

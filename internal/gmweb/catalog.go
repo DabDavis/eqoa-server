@@ -2226,7 +2226,7 @@ var catalog = map[string]tableNote{
 			"away":         {Label: "Away", Help: "1: a race's line said only by a guest, away from its own towns"},
 			"class":        {Label: "Listener's class", Enum: "class", Help: "-1 any"},
 			"not_race":     {Label: "Not to race", Enum: "race", Help: "a listener of this race never hears it; -1 none"},
-			"use":          {Label: "Use", Help: "empty: said when talked to; ambient: said aloud, unprompted, every 90-240 s to the players within 60 (a say, never a box); shop: the greeting atop its merchant window (127 characters at most). A talk picks only empty rows, so a line for two uses is two rows"},
+			"use":          {Label: "Use", Help: "empty: said when talked to; ambient: said aloud, unprompted, every 90-240 s to the players within 60 (a say, never a box); shop: the greeting atop its merchant window (127 characters at most); mortal: all the NPC named says to a player who is no vampire, whatever its mood, race or class, in place of its quests and any other business; nofood: the merchant named sells a vampire no food or drink, and says this in red. A talk picks only empty rows, so a line for two uses is two rows"},
 			"line":         {Label: "Line", Help: "%p name, %r race, %c class, %b brother/sister, %t town, %n speaker; said after the speaker's name and \": \", a box shows 217 characters (a longer line goes in several)"},
 			"weight":       {Label: "Weight", Help: "how often against the others that fit"},
 			"source":       {Label: "Source", Help: "gm, or ours for tools/seed_town_dialog.py's rows"},

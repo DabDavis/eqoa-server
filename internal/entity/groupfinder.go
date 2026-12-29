@@ -469,6 +469,7 @@ func (w *World) finderSeatLocked(p, c *Player) bool {
 		line = fmt.Sprintf("You joined %s's group. %s is in %s.", p.Name, p.Name, at)
 	}
 	w.finderSayLocked(c, line)
+	w.lootRuleOnJoinLocked(g, c) // grouploot.go
 	w.finderTendLocked(p)
 	return true
 }

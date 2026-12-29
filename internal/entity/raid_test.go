@@ -628,12 +628,13 @@ func TestAFlagsYesJoinsHoweverMany(t *testing.T) {
 
 // Everyone is told when it becomes a raid group and when it stops being one; a
 // newcomer past that is told what it joined and the rest who came; one who goes is
-// named. Up to four nothing is said: the control.
+// named. Up to four nothing of a raid is said: the control.
 func TestTheGroupIsToldWhenItRaids(t *testing.T) {
 	r := newRaidRig(t, 7, 30)
 	r.form(4)
 	for i := 0; i < 4; i++ {
-		if got := r.heard(i); len(got) != 0 {
+		// its loot rule alone, as it joined (lootruleline_test.go)
+		if got := r.heard(i); len(got) != 1 || got[0] != "Your group's loot rule is need before greed." {
 			t.Errorf("%s was told %q forming a group of four", r.p[i].Name, got)
 		}
 	}

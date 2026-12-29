@@ -421,10 +421,12 @@ func (w *World) GroupAccept(sess *session.Session, inviterID uint32) {
 		return
 	}
 	w.joinGroupLocked(sess, p, g, inviter.Name)
+	w.lootRuleOnJoinLocked(g, p) // grouploot.go
 }
 
 // joinGroupLocked puts p, in no group, into g, whose is who asked it, and the roster to
-// all: GroupAccept's end and the group finder's (groupfinder.go). Must be called with the
+// all: GroupAccept's end and the group finder's (groupfinder.go), each of which says the
+// loot rule after its own lines (lootRuleOnJoinLocked). Must be called with the
 // lock held.
 func (w *World) joinGroupLocked(sess *session.Session, p *Player, g *Group, whose string) {
 	g.Members = append(g.Members, p.ServerID)

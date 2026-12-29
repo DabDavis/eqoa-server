@@ -89,3 +89,18 @@ func (s *directSend) done() {
 	s.b, s.to, s.err = nil, nil, nil
 	directSends.Put(s)
 }
+
+// roomOf is what the system set aside for c, in and out (Linux says twice what
+// it was asked for: its own bookkeeping counts in it).
+func roomOf(c *net.UDPConn) (in, out int, ok bool) {
+	rc, err := c.SyscallConn()
+	if err != nil {
+		return 0, 0, false
+	}
+	var ein, eout error
+	err = rc.Control(func(fd uintptr) {
+		in, ein = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		out, eout = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_SNDBUF)
+	})
+	return in, out, err == nil && ein == nil && eout == nil
+}

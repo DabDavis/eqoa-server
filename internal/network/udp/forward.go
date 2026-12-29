@@ -154,7 +154,7 @@ func Forward(conn gameConn, snap *Snapshot, beats int, cfg *MoveConfig, taken fu
 		go forwardTCP(p, cfg.TCP[i], conn)
 	}
 	if c := rawConn(conn); c != nil {
-		c.SetReadBuffer(ReadBufferSize)
+		giveRoom(c)
 	}
 	// the grant again to a claimer whose reply was lost, for as long as it asks
 	go func() {

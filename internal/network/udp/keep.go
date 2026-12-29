@@ -524,6 +524,7 @@ func InheritedConn() (*net.UDPConn, error) {
 		pc.Close()
 		return nil, fmt.Errorf("%s=%d is not a UDP socket", KeepFDEnv, fd)
 	}
+	giveRoom(c)
 	return c, nil
 }
 

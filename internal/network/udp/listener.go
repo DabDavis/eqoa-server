@@ -34,10 +34,6 @@ const (
 	// "Sending message" for good (a GM, 2026-11-06; 54 "invalid packet CRC" lines
 	// in four seconds on a GM's connection at 23:33 UTC).
 	MaxReceiveSize = 2048
-	// ReadBufferSize is the UDP socket read buffer size.
-	ReadBufferSize = 1024 * 1024
-	// WriteBufferSize is the UDP socket write buffer size.
-	WriteBufferSize = 1024 * 1024
 )
 
 // Listener handles UDP network communication.
@@ -163,12 +159,7 @@ func BindGame(cfg *config.Config) (*net.UDPConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := conn.SetReadBuffer(ReadBufferSize); err != nil {
-		log.Printf("Warning: failed to set read buffer size: %v", err)
-	}
-	if err := conn.SetWriteBuffer(WriteBufferSize); err != nil {
-		log.Printf("Warning: failed to set write buffer size: %v", err)
-	}
+	giveRoom(conn)
 	return conn, nil
 }
 

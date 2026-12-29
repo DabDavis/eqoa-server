@@ -95,6 +95,15 @@ sudo ufw enable
 In `config.yaml`, `server.server_ip` is `203.0.113.10`: the address clients are told to
 connect to, which must be the public one (a dotted quad, for PS2 world downloads).
 
+The game's socket asks the system for 8 MB of room each way, so that what arrives during a slow
+turn or a restart waits instead of being lost. Linux gives at most 208 KB until it is told
+otherwise (the server's log then says how much it was given), so tell it once:
+
+```sh
+printf 'net.core.rmem_max = 16777216\nnet.core.wmem_max = 16777216\n' | sudo tee /etc/sysctl.d/60-eqoa-udp.conf
+sudo sysctl -p /etc/sysctl.d/60-eqoa-udp.conf
+```
+
 ## systemd
 
 ### The game server

@@ -75,7 +75,7 @@ const storytellerTalk = "npctalk"
 // player's answers and the NPC's words before, while the items lack and when
 // it is done. Never who gives it and to whom (giver, levels, classes, races,
 // requires, factionreq, repeatable, enabled), its steps (kind, target, npcid,
-// items, tunar, count, place), rewards (xp, rewardtunar, rewarditems,
+// items, tunar, count, its place or places), rewards (xp, rewardtunar, rewarditems,
 // factions, spells, byclass, choices), its chance or events, or source (the
 // importer's key).
 var storytellerWords = map[string][]string{

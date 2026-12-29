@@ -310,7 +310,7 @@ func TestTheStorytellersAllowlistIsTheOneMeant(t *testing.T) {
 	// importer's key
 	notWords := map[string][]string{
 		"quests":     {"asks", "classes", "daygroup", "events", "excludes", "factionreq", "giver", "races", "requires", "source"},
-		"queststeps": {"byclass", "choices", "events", "factions", "items", "kind", "rewarditems", "spells", "target"},
+		"queststeps": {"byclass", "choices", "events", "factions", "items", "kind", "places", "rewarditems", "spells", "target"},
 	}
 	wantWords := map[string][]string{
 		"quests":     {"name", "offer", "accept", "decline", "declined", "started", "notes", "untrusted"},

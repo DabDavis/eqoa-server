@@ -146,7 +146,14 @@ func stepIsThere(spots map[string][]entity.NPCSpot, st *database.QuestStep, from
 		return int(a.World) == world && math.Hypot(float64(a.X-x), float64(a.Z-z)) <= townReach
 	}
 	if st.Kind == database.StepReach {
-		return (st.X != 0 || st.Z != 0) && near(end, st.World, st.X, st.Z) && !near(from, st.World, st.X, st.Z)
+		there := false
+		for _, pl := range st.ReachPlaces() {
+			if near(from, pl.World, pl.X, pl.Z) {
+				return false
+			}
+			there = there || near(end, pl.World, pl.X, pl.Z)
+		}
+		return there
 	}
 	hunt := database.Hunts(st.Kind)
 	if !hunt && !database.AtNPC(st.Kind) {

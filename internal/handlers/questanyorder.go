@@ -5,13 +5,14 @@ package handlers
 // completeable in any order, players can speak with bowyer koll or tailor
 // bariston in any order").
 //
-// A run of steps at an NPC next to one another, each with queststeps.anyorder
-// set, is a group (database.Quest.AnyOrderGroup): while the player is on it,
-// every step of it not yet done may be done, at its own NPC, with its own
-// answer, words and rewards; the quest goes on past the group once all are.
+// A run of steps at an NPC or a place next to one another, each with
+// queststeps.anyorder set, is a group (database.Quest.AnyOrderGroup): while the
+// player is on it, every step of it not yet done may be done, at its own NPC or
+// place, with its own answer, words and rewards; the quest goes on past the
+// group once all are.
 // The player's row keeps the group's first step as its step and which of the
-// group are done in its count, a bit each in the group's order (a talk step
-// counts nothing else). A row from before (its step a later one of the group,
+// group are done in its count, a bit each in the group's order (a talk or a
+// reach step counts nothing else). A row from before (its step a later one of the group,
 // count 0: the steps before it done in order) reads as those done.
 
 import (
@@ -100,7 +101,9 @@ func anyOrderDone(qu *database.Quest, cq *database.CharQuest, st *database.Quest
 
 // anyOrderLine is the journal's line while a group is under way: the one step
 // left's own line, else the quest's name and who is left ("Gifts for
-// Freeport: Tailor Bariston, Bowyer Koll"); "" when cq is on no group.
+// Freeport: Tailor Bariston, Bowyer Koll") or, a reach step's target naming what
+// is found there, what is ("Magus Niska's Books: Znib's Journal, the Magi
+// Libellus"); "" when cq is on no group.
 func anyOrderLine(qu *database.Quest, cq *database.CharQuest) string {
 	g, _ := anyOrderState(qu, cq)
 	if g == nil {
@@ -112,7 +115,9 @@ func anyOrderLine(qu *database.Quest, cq *database.CharQuest) string {
 	}
 	var names []string
 	for _, s := range left {
-		names = append(names, strings.TrimSpace(s.Target))
+		if n := strings.TrimSpace(s.Target); n != "" {
+			names = append(names, n)
+		}
 	}
 	name := strings.TrimSpace(qu.Name)
 	if name == "" {

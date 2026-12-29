@@ -3660,7 +3660,7 @@ var catalog = map[string]tableNote{
 			"is set); show: talk to it holding items, which are kept; give: hand that NPC items (patternid*count, comma " +
 			"separated) and tunar, which are taken; kill: kill count creatures " +
 			"named target (or one of the step's other creatures, queststeptargets); loot: kill creatures named target (or one of its others) until count of the item in items are taken off their corpses " +
-			"during the step, each kill dropping one on the corpse with chance for a player on the step; reach: come within radius of x, z in world (and within height of y when height is set). journal is " +
+			"during the step, each kill dropping one on the corpse with chance for a player on the step; reach: come within radius of x, z in world (and within height of y when height is set), or of one of its other places (places). journal is " +
 			"the journal's line while it is the step to do; says is the NPC's words when it is done; the rewards are given " +
 			"then; events are what happens when it becomes the step to do (start) and when it is done (done).",
 		Live:   "At once: the next talk, kill or step uses it.",
@@ -3680,7 +3680,8 @@ var catalog = map[string]tableNote{
 			"radius":      {Label: "Within"},
 			"height":      {Label: "Within up or down", Help: "a reach step's: the player within this of y too (one floor of a building); 0 any height"},
 			"exactbase":   {Label: "Exact items only", Help: "1 (show, give, loot): only the items' own records count, never an Ascended record of them, and the step never hands out Ascended rewards; 0 (default): either counts"},
-			"anyorder":    {Label: "Any order", Help: "1: this step and the steps next to it with 1 (talk, show or give) are done in any order, the quest going on past them once all are; the journal lists who is left"},
+			"anyorder":    {Label: "Any order", Help: "1: this step and the steps next to it with 1 (talk, show, give or reach) are done in any order, the quest going on past them once all are; the journal lists who is left (a reach step's NPC or creature: the name of what is found there)"},
+			"places":      {Label: "Other places", Format: "multiline", Help: `a reach step's: done at any of these as well as at x, z: a JSON list of {"world", "x", "y", "z", "radius" (15), "height" (0: any), "note"}`},
 			"journal":     {Label: "Journal line", Help: "at most 127 characters"},
 			"answer":      {Label: "Player's answer", Format: "multiline", Help: "the first line does it, any others change nothing; empty: done on talking"},
 			"notyet":      {Label: "Answer while items lack", Format: "multiline", Help: "show/give: offered instead of the answer until the items are held"},

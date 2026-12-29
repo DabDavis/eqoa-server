@@ -402,6 +402,11 @@ func (w *World) restoreNPCLocked(npc *NPC, k *KeptNPC, onRow bool, r *NPCsRestor
 	case k.Place != nil:
 		oldX, oldZ := npc.X, npc.Z
 		npc.X, npc.Y, npc.Z, npc.Facing = k.Place[0], k.Place[1], k.Place[2], k.Place[3]
+		if npc.NPCType&0x80 != 0 && npc.X == npc.SpawnX && npc.Z == npc.SpawnZ && w.paths.byNPC[npc.ServerID] == nil {
+			// one players talk to, on its spot: as its row faces it. Binds had
+			// left the spiritmasters turned, restart after restart (Live petition 8014)
+			npc.Facing = npc.SpawnFacing
+		}
 		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
 		r.Placed++
 	}

@@ -2724,61 +2724,69 @@ func (q *QuestEngine) checkReach() {
 				q.lavaReturnLocked(c, cq, a, now)
 				continue
 			}
-			if st == nil || st.Kind != database.StepReach {
+			if st == nil || st.Kind != database.StepReach && !st.AnyOrder {
 				continue
 			}
 			sess := q.sessionOf(id)
 			if sess == nil {
 				break
 			}
-			p := q.playerOf(sess)
-			world, x, y, z, ok := q.gw.PlayerPlace(p)
-			if qu.ID == turkeyQuest && qu.Source == "thanksgiving-2026" && st.Kind == database.StepReach {
-				if !ok || !c.westGate.crosses(world, x, y, z, time.Now()) || !q.thanksgivingOpen() {
-					continue
-				}
-			} else if !ok || int(world) != st.World || !withinHeight(st, y) {
-				continue
-			}
-			r := st.Radius
-			if r <= 0 {
-				r = reachRadius
-			}
-			if dx, dz := x-st.X, z-st.Z; !(qu.ID == turkeyQuest && qu.Source == "thanksgiving-2026") && dx*dx+dz*dz > r*r {
-				continue
-			}
-			if line := q.triggerBusyLocked(st); line != "" && !q.joinsMatesFightLocked(p, qu, st) && !(qu.Source == "thanksgiving-2026" && Triggers().RunningNamed("The King's Last Thanksgiving")) {
-				q.reachBusyLocked(sess, c, qu, line, time.Now())
-				continue
-			}
-			if reachTakes(st) {
-				if lack := q.lackingLocked(p, st); lack != "" {
-					q.reachBusyLocked(sess, c, qu, orText(st.Reminder, orText(st.Waiting, questReachLacks)), time.Now())
-					continue
+			// its step, or each reach step of its group not yet done (questanyorder.go):
+			// two whose places meet are done together
+			for _, st := range openSteps(qu, cq) {
+				if st.Kind == database.StepReach && isOpen(qu, cq, st.Step) {
+					q.reachStepLocked(sess, q.playerOf(sess), c, qu, cq, st, a, now)
 				}
 			}
-			if q.waitsForRoomLocked(sess, p, c, qu, cq, st) {
-				continue
-			}
-			if a != nil && st.Step == a.reach {
-				q.lavaPayLocked(sess, p, c, qu, cq, st, a, now)
-				continue
-			}
-			if reachTakes(st) {
-				if ev := database.HoldTrigger(st); ev != nil {
-					q.reachAfterSpawnLocked(sess, p, c, qu, cq, st, ev)
-					continue
-				}
-				give := *st
-				give.Kind = database.StepGive
-				if _, ok := q.takeLocked(sess, p, &give); !ok {
-					continue
-				}
-				log.Printf("Quests: %s set down step %d's items of %q", p.Name, st.Step, qu.Name)
-			}
-			q.completeStepLocked(sess, p, c, qu, cq, st, nil, nil)
 		}
 	}
+}
+
+// reachStepLocked does reach step st for a player standing at one of its places
+// (database.QuestStep.ReachedAt). Must be called with q.mu held.
+func (q *QuestEngine) reachStepLocked(sess *session.Session, p *entity.Player, c *questChar, qu *database.Quest, cq *database.CharQuest, st *database.QuestStep, a *lavaSite, now time.Time) {
+	world, x, y, z, ok := q.gw.PlayerPlace(p)
+	if !ok {
+		return
+	}
+	thanksgiving := qu.Source == "thanksgiving-2026"
+	if thanksgiving && qu.ID == turkeyQuest {
+		if !c.westGate.crosses(world, x, y, z, time.Now()) || !q.thanksgivingOpen() {
+			return
+		}
+	} else if st.ReachedAt(int(world), x, y, z) == nil {
+		return
+	}
+	if line := q.triggerBusyLocked(st); line != "" && !q.joinsMatesFightLocked(p, qu, st) && !(thanksgiving && Triggers().RunningNamed("The King's Last Thanksgiving")) {
+		q.reachBusyLocked(sess, c, qu, line, time.Now())
+		return
+	}
+	if reachTakes(st) {
+		if lack := q.lackingLocked(p, st); lack != "" {
+			q.reachBusyLocked(sess, c, qu, orText(st.Reminder, orText(st.Waiting, questReachLacks)), time.Now())
+			return
+		}
+	}
+	if q.waitsForRoomLocked(sess, p, c, qu, cq, st) {
+		return
+	}
+	if a != nil && st.Step == a.reach {
+		q.lavaPayLocked(sess, p, c, qu, cq, st, a, now)
+		return
+	}
+	if reachTakes(st) {
+		if ev := database.HoldTrigger(st); ev != nil {
+			q.reachAfterSpawnLocked(sess, p, c, qu, cq, st, ev)
+			return
+		}
+		give := *st
+		give.Kind = database.StepGive
+		if _, ok := q.takeLocked(sess, p, &give); !ok {
+			return
+		}
+		log.Printf("Quests: %s set down step %d's items of %q", p.Name, st.Step, qu.Name)
+	}
+	q.completeStepLocked(sess, p, c, qu, cq, st, nil, nil)
 }
 
 // reachTakes is whether a reach step wants items or tunar held: it is done
@@ -2806,20 +2814,6 @@ func (q *QuestEngine) reachBusyLocked(sess *session.Session, c *questChar, qu *d
 	}
 	c.busyTold[qu.ID] = now
 	q.tellLocked(c, sess, "", line)
-}
-
-// reachRadius is how near a reach step's place counts as there when the step
-// says no radius.
-const reachRadius = 15
-
-// withinHeight is whether a player at height y is on a reach step's floor:
-// within its Height of its Y, any height when it has none.
-func withinHeight(st *database.QuestStep, y float32) bool {
-	if st.Height <= 0 {
-		return true
-	}
-	d := y - st.Y
-	return d <= st.Height && -d <= st.Height
 }
 
 // completeStepLocked does a step in the reference server's order (its first warrior

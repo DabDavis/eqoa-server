@@ -1322,7 +1322,11 @@ func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep,
 			prev = s
 		}
 	}
-	if prev == nil || prev.Kind != database.StepReach || int(world) != prev.World || !withinHeight(prev, y) {
+	if prev == nil || prev.Kind != database.StepReach {
+		return false
+	}
+	at := prev.ReachedAt(int(world), x, y, z)
+	if at == nil {
 		return false
 	}
 	raised := false // before the player: one placed comes again by its own spot
@@ -1332,15 +1336,8 @@ func (q *QuestEngine) byReachedPlace(qu *database.Quest, st *database.QuestStep,
 	if !raised {
 		return false
 	}
-	r := prev.Radius
-	if r <= 0 {
-		r = reachRadius
-	}
-	if dx, dz := x-prev.X, z-prev.Z; dx*dx+dz*dz > r*r {
-		return false
-	}
 	for _, n := range names {
-		if !byRow(evs, n) && q.gw.KindStandsNear(n, world, prev.X, y, prev.Z, r, questFloorReach) {
+		if !byRow(evs, n) && q.gw.KindStandsNear(n, world, at.X, y, at.Z, at.Radius, questFloorReach) {
 			return false
 		}
 	}

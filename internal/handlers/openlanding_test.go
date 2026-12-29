@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eqoa/server/internal/database"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 )
@@ -24,12 +25,10 @@ func (levelGround) Blocked(uint8, float32, float32, float32, float32, float32, f
 }
 func (levelGround) Knows(uint8) bool { return true }
 
-// standOn puts a player who isn't at the keys on (x, y, z) of world.
+// standOn puts a player who isn't at the keys on (x, y, z) of world, as a login does: under the world's lock, for the
+// quests' own worker reads the players meanwhile.
 func standOn(w *entity.World, world uint8, x, y, z float32) *entity.Player {
-	p := &entity.Player{ServerID: 8800001, CharServerID: 88001, Name: "Stander", Level: 20, HP: 100, MaxHP: 100, Size: 1, World: world, X: x, Y: y, Z: z}
-	w.Players[p.ServerID] = p
-	w.SpatialIndex.Insert(p.ServerID, x, z)
-	return p
+	return w.CreatePlayer(nil, &database.CharacterRecord{ServerID: 88001, CharName: "Stander", Level: 20, World: int(world), X: x, Y: y, Z: z})
 }
 
 // Whatever sets a player down in a place somebody stands on sets it down beside them: Return Home and a death, a

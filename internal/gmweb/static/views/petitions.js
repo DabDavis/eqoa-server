@@ -36,6 +36,7 @@ const FILTERS = [
 // the bugs, or together.
 const KINDS = [
   ['all', 'Bugs and feature requests'],
+  ['wrong', 'Devs got it wrong only'],
   ['other', 'Not feature requests'],
   ['feature', 'Feature requests only'],
   ['player', 'Player issues only'],

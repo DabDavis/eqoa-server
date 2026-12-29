@@ -85,6 +85,10 @@ const bugSubcategory = 19
 // opens the form on it by this id (cs::FEATURE_REQUEST): never renumber it.
 const featureSubcategory = database.FeatureRequestSubcategory
 
+// devsWrongSubcategory is Bug Report's Devs got it wrong topic (support.go
+// csCategories), offered on the form to every client.
+const devsWrongSubcategory = database.DevsWrongSubcategory
+
 // reportLimiter counts each account's filings (off: none refused, for tests
 // that file many).
 type reportLimiter struct {

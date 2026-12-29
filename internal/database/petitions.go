@@ -345,8 +345,9 @@ type PetitionQuery struct {
 	Status   string
 	ServerID uint32 // one character's alone (0: anyone's)
 	Search   string // in the character's name or the text, any case
-	// Kind is feature (Bug Report / Feature Request alone), other (every
-	// petition but those: the bugs and the rest) or all ("" too).
+	// Kind is feature (Bug Report / Feature Request alone), wrong (Bug Report /
+	// Devs got it wrong alone), other (every petition but the feature
+	// requests: the bugs and the rest) or all ("" too).
 	Kind   string
 	Limit  int // 100 at most (and the default)
 	Offset int
@@ -362,11 +363,16 @@ const (
 	PlayerIssueCategory       = 3 // a player reported (kind player)
 	HelpRequestCategory       = 4 // a GM's help asked (kind help)
 	FeatureRequestSubcategory = 100
+	// DevsWrongSubcategory is Bug Report's Devs got it wrong (the owner,
+	// 2026-12-29: "those are important to us"): a player who thinks something
+	// here was decided or answered wrongly, not that it broke.
+	DevsWrongSubcategory = 101
 )
 
-// PetitionKindFilters is what PetitionQuery.Kind takes: all, feature (the
-// feature requests alone, players' asks kept apart from the bugs) or other.
-var PetitionKindFilters = []string{"all", "feature", "player", "help", "other"}
+// PetitionKindFilters is what PetitionQuery.Kind takes: all, wrong (Devs got it
+// wrong alone), feature (the feature requests alone, players' asks kept apart
+// from the bugs) or other.
+var PetitionKindFilters = []string{"all", "wrong", "feature", "player", "help", "other"}
 
 // PetitionList is a page of petitions, the number matching, and how many there
 // are of each status (and waiting).
@@ -401,6 +407,9 @@ func (db *SQLiteDB) Petitions(q PetitionQuery) (PetitionList, error) {
 	case "feature":
 		where = append(where, "(category = ? AND subcategory = ?)")
 		args = append(args, FeatureRequestCategory, FeatureRequestSubcategory)
+	case "wrong":
+		where = append(where, "(category = ? AND subcategory = ?)")
+		args = append(args, FeatureRequestCategory, DevsWrongSubcategory)
 	case "player", "help":
 		where = append(where, "category = ?")
 		args = append(args, map[string]int{"player": PlayerIssueCategory, "help": HelpRequestCategory}[q.Kind])

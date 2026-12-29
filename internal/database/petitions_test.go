@@ -97,12 +97,14 @@ func TestPetitionKindFilter(t *testing.T) {
 		{ServerID: 1, CharName: "Ann", Category: FeatureRequestCategory, Subcategory: 12, Text: "a quest bug"},
 		{ServerID: 2, CharName: "Bob", Category: 2, Subcategory: FeatureRequestSubcategory, Text: "stuck"},
 		{ServerID: 2, CharName: "Bob", Category: FeatureRequestCategory, Subcategory: FeatureRequestSubcategory, Text: "ability quests coloured"},
+		{ServerID: 1, CharName: "Ann", Category: FeatureRequestCategory, Subcategory: DevsWrongSubcategory, Text: "the old game had it the other way"},
 	} {
 		if _, err := db.FilePetition(p, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for kind, want := range map[string]string{"feature": "[1004 1001]", "other": "[1003 1002]", "all": "[1004 1003 1002 1001]", "": "[1004 1003 1002 1001]"} {
+	for kind, want := range map[string]string{"feature": "[1004 1001]", "wrong": "[1005]", "other": "[1005 1003 1002]",
+		"all": "[1005 1004 1003 1002 1001]", "": "[1005 1004 1003 1002 1001]"} {
 		l, err := db.Petitions(PetitionQuery{Kind: kind})
 		if err != nil {
 			t.Fatal(err)

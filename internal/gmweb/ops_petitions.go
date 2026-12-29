@@ -103,7 +103,8 @@ func (s *Server) registerPetitionOps() {
 			"closed, deleted (by the player) or all", database.PetitionStatusFilters...),
 		"character": str("only this character's (its name)"),
 		"search":    str("only petitions holding this text (the name or the text, any case)"),
-		"kind": strEnum("feature: only feature requests (Bug Report / Feature Request: /feature, or the form's topic); "+
+		"kind": strEnum("wrong: only Bug Report / Devs got it wrong, a player who thinks something here was decided or answered "+
+			"wrongly: the devs' to read; feature: only feature requests (Bug Report / Feature Request: /feature, or the form's topic); "+
 			"player: only Player Issue (/petition player); help: only Help Request (/petition help); "+
 			"other: every petition but feature requests; all (the default)", database.PetitionKindFilters...),
 		"full":   boolean(fmt.Sprintf("each petition's text whole (cut at %d characters otherwise)", petitionCut)),

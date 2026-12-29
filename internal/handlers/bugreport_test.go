@@ -333,7 +333,7 @@ func TestFeatureRequestFiledApart(t *testing.T) {
 		}
 	}
 	want := []string{"12 Quest", "13 Creature or NPC", "14 Item, loot or merchant", "15 Spell or ability", "16 Combat",
-		"17 Other", "18 Game client", "100 Feature Request"}
+		"101 Devs got it wrong", "17 Other", "18 Game client", "100 Feature Request"}
 	if strings.Join(offered, "|") != strings.Join(want, "|") {
 		t.Fatalf("Bug Report offers %q", offered)
 	}
@@ -341,7 +341,7 @@ func TestFeatureRequestFiledApart(t *testing.T) {
 		sub  int64
 		name string
 	}{{10, "Crash"}, {11, "Graphics"}, {12, "Quest"}, {13, "Creature or NPC"}, {18, "Game client"}, {19, "Sent from chat"},
-		{featureSubcategory, "Feature Request"}} {
+		{devsWrongSubcategory, "Devs got it wrong"}, {featureSubcategory, "Feature Request"}} {
 		if c, got := CSNames(1, s.sub); c != "Bug Report" || got != s.name {
 			t.Fatalf("CSNames(1, %d) = %q / %q", s.sub, c, got)
 		}

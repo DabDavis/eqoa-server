@@ -384,6 +384,9 @@ func (h *InteractHandler) skyPassTalk(sess *session.Session, p *entity.Player, n
 		return true
 	}
 	if pass != nil && (pass.Key == "" || q.HeldNamed(p, pass.keyHeld(q, p)) > 0) {
+		if pass.Key == "Snow Key 2" && q != nil && q.vanillaSnow.Load() && h.warnSnowCrossing(q, sess, p, npc) {
+			return true
+		}
 		h.skyPass(sess, p, npc, pass)
 		return true
 	}

@@ -40,6 +40,8 @@ var cleared = []string{
 	"heroes_purchases", "tokenshop_purchases",
 	// what each character landed on the snowball boss (database/snowboss.go)
 	"snowbosshits",
+	// deleted Hardcore characters still on the memorial (database/hcmemorial.go)
+	"hcmemorial",
 	// the economy's counts of the old characters' money
 	"tunar_ledger", "tunar_ledger_chars", "tunar_wealth",
 }

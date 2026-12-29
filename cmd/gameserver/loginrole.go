@@ -64,6 +64,7 @@ func runLogin(cfg *config.Config, configPath string) {
 		log.Fatalf("Failed to initialize database: %v", err)
 	}
 	defer db.Close()
+	db.SetMemorialMinLevel(cfg.World.Hardcore.MemorialMinLevel) // its account page deletes characters too
 
 	// what creation takes, exactly as the game server has it: the account page
 	// makes characters too

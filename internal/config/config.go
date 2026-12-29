@@ -1288,11 +1288,18 @@ type HardcoreConfig struct {
 	// client is sent to its login (unset or 0: 15, the respawn's wait; the
 	// death camera and fade take its first 8 s).
 	FallLogoutSeconds int `yaml:"fall_logout_seconds"`
+	// MemorialMinLevel is the least level a Hardcore character falls at to be
+	// announced to the shard and listed on the memorial and the page, where it
+	// then stays when its player deletes it. Unset or 0: every fall is
+	// announced and listed, until its character is deleted.
+	MemorialMinLevel int `yaml:"memorial_min_level"`
 	// OtherDB and OtherMark are the other shard's database (opened read-only)
 	// and name, whose fallen the page at /fallen lists beside this shard's;
-	// unset: this shard's alone.
-	OtherDB   string `yaml:"other_db"`
-	OtherMark string `yaml:"other_mark"`
+	// unset: this shard's alone. OtherMemorialMinLevel is that shard's
+	// memorial_min_level, for its falls on the page.
+	OtherDB               string `yaml:"other_db"`
+	OtherMark             string `yaml:"other_mark"`
+	OtherMemorialMinLevel int    `yaml:"other_memorial_min_level"`
 	// SiteName is the site the fallen heroes' page names in its title and
 	// footer ("example.com"); unset: none, the page speaks of "this server".
 	SiteName string `yaml:"site_name"`

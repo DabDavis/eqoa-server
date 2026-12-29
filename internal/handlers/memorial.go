@@ -26,7 +26,9 @@ import (
 // within CLIENT's ring of eleven), each a line: "a player, level 52 Shadow
 // Knight, 140 CMs, fell 2026-11-18 08:45 UTC in Freeport, slain by a Zek
 // sentry." The next talk shows the next page, and after the last the first
-// again. Nothing past ASCII or a '|' (a PS2's TextBox: claude-notes
+// again. world.hardcore.memorial_min_level leaves out falls below it and keeps
+// the rest past their characters' deletion (database/hcmemorial.go). Nothing past
+// ASCII or a '|' (a PS2's TextBox: claude-notes
 // ps2-textbox-bar-crash-20261107.md) is said: names, killers and places are
 // cleaned (memorialClean).
 
@@ -112,7 +114,7 @@ func memorialTalk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool
 		sayPacked(sess, "", []string{memorialClosed})
 		return true
 	}
-	falls, err := db.FallenList(0)
+	falls, err := db.MemorialList(0)
 	if err != nil {
 		log.Printf("Memorial: the fallen: %v", err)
 		sayPacked(sess, "", []string{memorialClosed})

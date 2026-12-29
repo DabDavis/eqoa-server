@@ -20,6 +20,8 @@ import (
 type SQLiteDB struct {
 	*sql.DB
 	path string
+	// memorialMin is the memorial's least level (hcmemorial.go)
+	memorialMin atomic.Int32
 	// view is the characters' view of item records (heirlooms.go)
 	view atomic.Pointer[PatternView]
 	// Character-bound spell scrolls, replaced on quest publication.
@@ -1492,6 +1494,10 @@ func (s *SQLiteCharacterStore) SetTrainingPoints(serverID uint32, unused, total 
 func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	// with the account bank its bank rows stay the account's (accountbank.go)
 	if err := keepBankRowsTx(s.db, serverID, time.Now().Unix()); err != nil {
+		return err
+	}
+	// a fallen Hardcore character the memorial lists stays on it (hcmemorial.go)
+	if err := s.db.keepFallen(serverID); err != nil {
 		return err
 	}
 	result, err := s.db.Exec(`DELETE FROM characters WHERE serverid = ?`, serverID)

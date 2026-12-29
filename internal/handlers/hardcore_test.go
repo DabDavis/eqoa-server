@@ -328,6 +328,29 @@ func TestHardcoreFallWrittenAnnouncedAndSentToLogin(t *testing.T) {
 	}
 }
 
+// With memorial_min_level 10 a fall at 9 is written but told to nobody else,
+// and the fallen is not promised a place on the memorial; one at 10 is.
+func TestHardcoreFallBelowTheMemorialsLevel(t *testing.T) {
+	for level, told := range map[int]bool{9: false, 10: true} {
+		r := newHCWorld(t)
+		SetHardcore(config.HardcoreConfig{Enabled: true, MemorialMinLevel: 10})
+		r.sg.Queue().GetPending()
+		r.sp.Queue().GetPending()
+		r.h.hardcoreFell(r.sg, entity.HardcoreFall{CharServerID: r.ids[1], Name: "Grim", Level: level, Class: 3, At: hcFallAt,
+			Cause: entity.CauseCreature, Killer: "a Zek sentry", World: 0, X: 25300, Z: 15710})
+		if st, _ := r.db.HardcoreOf(r.ids[1]); !st.Fallen() || st.Fall.Level != level {
+			t.Errorf("level %d: the row %+v", level, st)
+		}
+		if got := hasOp(r.sp, protocol.OpcodeColoredChat); got != told {
+			t.Errorf("level %d: the shard told %v, want %v", level, got, told)
+		}
+		you := hcWide(sentOp(r.sg, protocol.OpcodeColoredChat))
+		if !strings.Contains(you, "journey ends here.") || strings.Contains(you, "Memorial of the Fallen") != told {
+			t.Errorf("level %d: Grim told %q", level, you)
+		}
+	}
+}
+
 // A fall off the Sky Twins' isle is announced as one, in the Plane of Sky.
 func TestHardcoreFallOffTheTwinsIsle(t *testing.T) {
 	line := HardcoreFallLine(database.FallRecord{Name: "Grim", Level: 60, Class: 3, Cause: entity.CauseFall, Killer: "a fall",

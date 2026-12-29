@@ -72,7 +72,7 @@ func (db *SQLiteDB) ensureHardcore() error {
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS characters_fallen ON characters (fallen_at) WHERE fallen_at > 0`); err != nil {
 		return fmt.Errorf("characters_fallen: %w", err)
 	}
-	return nil
+	return db.ensureHCMemorial()
 }
 
 // HardcoreState is a character's Hardcore columns.
@@ -235,18 +235,10 @@ func (db *SQLiteDB) FallenIDs() ([]uint32, error) {
 }
 
 // FallenList is the shard's fallen characters, the newest fall first, at most
-// limit (0: all).
+// limit (0: all): every one still on its row (a GM's list; the memorial's is
+// MemorialList, hcmemorial.go).
 func (db *SQLiteDB) FallenList(limit int) ([]FallRecord, error) {
 	return fallenList(db.DB, limit)
-}
-
-// FallenListOf is FallenList on any database (another shard's, opened
-// read-only): a database without the columns has none.
-func FallenListOf(q *sql.DB, limit int) ([]FallRecord, error) {
-	if ok, err := hasColumn(q, "characters", "fallen_played"); err != nil || !ok {
-		return nil, err
-	}
-	return fallenList(q, limit)
 }
 
 func fallenList(q *sql.DB, limit int) ([]FallRecord, error) {

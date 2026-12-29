@@ -161,6 +161,7 @@ func main() {
 	}
 	defer db.Close()
 	log.Printf("SQLite database initialized (%s)", cfg.Server.DBPath)
+	db.SetMemorialMinLevel(cfg.World.Hardcore.MemorialMinLevel)
 
 	// Create database stores
 	charStore := database.NewSQLiteCharacterStore(db)

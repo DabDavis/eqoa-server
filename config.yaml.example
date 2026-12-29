@@ -198,8 +198,11 @@ world:
   #   enabled: true
   #   shard: "First Shard"         # its name on the page and the memorial (unset: none)
   #   fall_logout_seconds: 15      # the fall to the client's login
+  #   memorial_min_level: 10       # only falls at this level or higher are announced and listed, and stay
+  #                                # listed once the character is deleted (unset: every fall, until then)
   #   other_db: "/srv/eqoa-second/eqoa.db"   # another shard's database, read-only (unset: none)
   #   other_mark: "Second Shard"
+  #   other_memorial_min_level: 10 # the other shard's memorial_min_level, for its falls on the page
   #   site_name: "example.com"     # the page's title and footer name it (unset: "this server")
 
   # The auction house's standing lots (handlers/auction_perpetual.go): lots

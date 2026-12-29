@@ -4,31 +4,32 @@ package tcp
 // (udp/forward.go) arrives as the old machine's connection, headed by a PROXY
 // line (the PROXY protocol, version 1) naming the player's own address: the
 // login ticket is matched to the game's address, and failed logins are counted
-// by it. Only the old machine's address is believed.
+// by it. Only the old machines' addresses are believed.
 
 import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
 
-// ForwardPeer is the old machine's address on the private network; the zero
-// value (no move) leaves every listener as it is. Set before the listeners start.
-var ForwardPeer netip.Addr
+// ForwardPeers are the old machines' addresses on the private networks; none
+// (no move) leaves every listener as it is. Set before the listeners start.
+var ForwardPeers []netip.Addr
 
-// withForwarded is ln, its connections from ForwardPeer given their player's address.
+// withForwarded is ln, its connections from ForwardPeers given their player's address.
 func withForwarded(ln net.Listener) net.Listener {
-	if !ForwardPeer.IsValid() {
+	if len(ForwardPeers) == 0 {
 		return ln
 	}
-	return &proxyListener{ln, ForwardPeer.Unmap()}
+	return &proxyListener{ln, ForwardPeers}
 }
 
 type proxyListener struct {
 	net.Listener
-	peer netip.Addr
+	peers []netip.Addr
 }
 
 type proxiedConn struct {
@@ -45,7 +46,7 @@ func (l *proxyListener) Accept() (net.Conn, error) {
 			return nil, err
 		}
 		a, ok := c.RemoteAddr().(*net.TCPAddr)
-		if !ok || a.AddrPort().Addr().Unmap() != l.peer {
+		if !ok || !slices.Contains(l.peers, a.AddrPort().Addr().Unmap()) {
 			return c, nil
 		}
 		player, err := readProxyLine(c)

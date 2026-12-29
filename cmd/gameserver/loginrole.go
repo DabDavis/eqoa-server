@@ -16,7 +16,6 @@ import (
 	"flag"
 	"log"
 	"net"
-	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -104,8 +103,8 @@ func runLogin(cfg *config.Config, configPath string) {
 		log.Fatalf("Link: %v", err)
 	}
 	if link != nil {
-		tcp.ForwardPeer = netip.MustParseAddrPort(link.Peer).Addr()
-		log.Printf("Link: players may also come through %s", link.Peer)
+		tcp.ForwardPeers = link.Peers()
+		log.Printf("Link: players may also come through %v", link.Peers())
 	}
 
 	tcp.SeedAccounts(accountStore, cfg.Auth.Accounts, cfg.Auth.BCryptCost)

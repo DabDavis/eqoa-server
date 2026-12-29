@@ -15,13 +15,13 @@ func TestOnlyTheOldMachineNamesAnotherAddress(t *testing.T) {
 		{"127.0.0.1", "198.51.100.7:4321", "hello"},
 		{"10.7.0.9", "", sent},
 	} {
-		ForwardPeer = netip.MustParseAddr(c.peer)
+		ForwardPeers = []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr(c.peer)}
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
 		l := withForwarded(ln)
-		ForwardPeer = netip.Addr{}
+		ForwardPeers = nil
 		out, err := net.Dial("tcp", ln.Addr().String())
 		if err != nil {
 			t.Fatal(err)

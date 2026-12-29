@@ -26,7 +26,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -100,7 +99,10 @@ func NotClaimed(err error) bool { return errors.Is(err, errNotClaimed) }
 //
 // taken runs before the grant is given and must make it lasting (a forwarder
 // started again only forwards); its error leaves the sessions here.
-func Forward(conn *net.UDPConn, snap *Snapshot, beats int, cfg *MoveConfig, taken func() error) (int, error) {
+//
+// conn is a LinkedConn on a machine the server had itself been moved to: the
+// players an older machine passes on are still reached through that one.
+func Forward(conn gameConn, snap *Snapshot, beats int, cfg *MoveConfig, taken func() error) (int, error) {
 	k, err := newLink(cfg.To, cfg.Token)
 	if err != nil {
 		return beats, fmt.Errorf("%w: %v", errNotClaimed, err)
@@ -149,9 +151,11 @@ func Forward(conn *net.UDPConn, snap *Snapshot, beats int, cfg *MoveConfig, take
 	}
 	log.Printf("Forward: claimed %v after the snapshot; passing traffic on to %s", time.Since(snap.Written).Round(time.Millisecond), cfg.To)
 	for i, p := range ports {
-		go forwardTCP(p, cfg.TCP[i])
+		go forwardTCP(p, cfg.TCP[i], conn)
 	}
-	conn.SetReadBuffer(ReadBufferSize)
+	if c := rawConn(conn); c != nil {
+		c.SetReadBuffer(ReadBufferSize)
+	}
 	// the grant again to a claimer whose reply was lost, for as long as it asks
 	go func() {
 		for {
@@ -168,7 +172,7 @@ func Forward(conn *net.UDPConn, snap *Snapshot, beats int, cfg *MoveConfig, take
 
 // ForwardOnly passes traffic on for a move already made: what the old
 // machine's server is after a crash or a reboot. It returns only an error.
-func ForwardOnly(conn *net.UDPConn, cfg *MoveConfig) error {
+func ForwardOnly(conn gameConn, cfg *MoveConfig) error {
 	k, err := newLink(cfg.To, cfg.Token)
 	if err != nil {
 		return err
@@ -178,7 +182,7 @@ func ForwardOnly(conn *net.UDPConn, cfg *MoveConfig) error {
 		return err
 	}
 	for i, p := range ports {
-		go forwardTCP(p, cfg.TCP[i])
+		go forwardTCP(p, cfg.TCP[i], conn)
 	}
 	log.Printf("Forward: this server has moved: passing its traffic on to %s", cfg.To)
 	forwardUDP(conn, k)
@@ -300,10 +304,11 @@ func ClaimSessions(cfg *LinkConfig, snap *Snapshot) error {
 }
 
 // forwardUDP passes datagrams both ways until the socket closes.
-func forwardUDP(conn *net.UDPConn, k link) {
+func forwardUDP(conn gameConn, k link) {
 	conn.SetReadDeadline(time.Time{})
 	buf := make([]byte, MaxReceiveSize+linkHeader)
 	out := make([]byte, 0, MaxReceiveSize+2*linkHeader)
+	peer := net.UDPAddrFromAddrPort(k.peer)
 	var in, back atomic.Uint64
 	go func() {
 		for range time.Tick(10 * time.Minute) {
@@ -311,38 +316,31 @@ func forwardUDP(conn *net.UDPConn, k link) {
 		}
 	}()
 	for {
-		n, from, err := conn.ReadFromUDPAddrPort(buf)
+		n, addr, err := conn.ReadFromUDP(buf)
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
 		if err != nil {
 			continue
 		}
+		from := addr.AddrPort()
 		if plainAddr(from) == k.peer {
 			if player, data, ok := k.open(buf[:n], from); ok {
 				back.Add(1)
-				conn.WriteToUDPAddrPort(data, sameFamily(player, from))
+				conn.WriteToUDP(data, net.UDPAddrFromAddrPort(player))
 			}
 			continue
 		}
 		if f, ok := k.frame(out[:0], buf[:n], from); ok {
 			in.Add(1)
-			conn.WriteToUDPAddrPort(f, sameFamily(k.peer, from))
+			conn.WriteToUDP(f, peer)
 		}
 	}
 }
 
-// sameFamily is a in the form the socket gave like: a dual-stack socket names
-// an IPv4 address inside IPv6.
-func sameFamily(a, like netip.AddrPort) netip.AddrPort {
-	if like.Addr().Is4In6() {
-		return netip.AddrPortFrom(netip.AddrFrom16(a.Addr().As16()), a.Port())
-	}
-	return a
-}
-
-// forwardTCP passes ln's connections on to p.To.
-func forwardTCP(ln net.Listener, p ForwardPort) {
+// forwardTCP passes ln's connections on to p.To. One an older machine's
+// forwarder passed on to here (conn's link) has its player's PROXY line already.
+func forwardTCP(ln net.Listener, p ForwardPort, conn gameConn) {
 	for {
 		c, err := ln.Accept()
 		if errors.Is(err, net.ErrClosed) {
@@ -360,7 +358,7 @@ func forwardTCP(ln net.Listener, p ForwardPort) {
 				return
 			}
 			defer to.Close()
-			if p.Proxy {
+			if a := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr(); p.Proxy && !carries(conn, a) {
 				from := plainAddr(c.RemoteAddr().(*net.TCPAddr).AddrPort())
 				at := plainAddr(c.LocalAddr().(*net.TCPAddr).AddrPort())
 				if !from.Addr().Is4() || !at.Addr().Is4() {

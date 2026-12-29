@@ -126,6 +126,9 @@ type Snapshot struct {
 	// Linked are the sessions reached through the machine this server moved
 	// from (link.go); none on a server that never moved.
 	Linked []string `json:"linked,omitempty"`
+	// LinkedBy names the forwarder of each of Linked, in its order: a server
+	// moved twice has two. A file without it means the only one.
+	LinkedBy []string `json:"linked_by,omitempty"`
 
 	// live are the sessions written, in Sessions' order: the old image beats
 	// them through the hold (keepbeat.go).
@@ -381,7 +384,7 @@ func (l *Listener) KeepRestart(o KeepOptions) error {
 	l.standCreatures()
 	l.SaveAll()
 	snap := l.snapshot(time.Now(), dungeonPause)
-	snap.Linked = linkedOf(l.conn, snap.Sessions)
+	snap.Linked, snap.LinkedBy = linkedOf(l.conn, snap.Sessions)
 	l.frozen.Store(true)
 	// from here no send goes but the beats (keepbeat.go): the clients hear
 	// from the server through the save, the swap's step and the exec

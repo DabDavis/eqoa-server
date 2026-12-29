@@ -113,7 +113,7 @@ func main() {
 			snap.Beaten(keptBeats)
 			keptSnap = snap
 			if lc, ok := gameSocket.(*udp.LinkedConn); ok {
-				lc.Linked(snap.Linked)
+				lc.Linked(snap.Linked, snap.LinkedBy)
 			}
 			udp.StartSnapshotBeat(gameSocket, snap) // ResumeKept stops it
 		}

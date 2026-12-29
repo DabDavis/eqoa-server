@@ -10,12 +10,13 @@ package main
 //	           start of the old machine's server only forwards, so a crash or
 //	           a reboot never brings the world up twice
 //	keep.link  on the new machine: its players may come through the old one;
-//	           with keep-sessions.json there too, it takes that file's sessions
+//	           with keep-sessions.json there too, it takes that file's sessions.
+//	           Moved on once more, this machine still takes the older one's
+//	           players and passes them on with its own
 
 import (
 	"log"
 	"net"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -51,7 +52,11 @@ func forwardMove(cfg *config.Config, conn *net.UDPConn, file string, beats int) 
 		os.Rename(path, path+".failed")
 		return
 	}
-	beats, err = udp.Forward(conn, snap, beats, move, func() error {
+	socket := oldLinks(cfg, conn)
+	if lc, ok := socket.(*udp.LinkedConn); ok {
+		lc.Linked(snap.Linked, snap.LinkedBy)
+	}
+	beats, err = udp.Forward(socket, snap, beats, move, func() error {
 		return os.Rename(path, besideDB(cfg, "keep.moved"))
 	})
 	if !udp.NotClaimed(err) {
@@ -89,7 +94,18 @@ func forwardMoved(cfg *config.Config, conn *net.UDPConn) {
 			log.Fatalf("Forward: %v", err)
 		}
 	}
-	log.Fatalf("Forward: %v", udp.ForwardOnly(conn, move))
+	log.Fatalf("Forward: %v", udp.ForwardOnly(oldLinks(cfg, conn), move))
+}
+
+// oldLinks is a forwarder's socket: conn, and the players an older machine
+// still passes on to this one (keep.link). A keep.link that cannot be read
+// costs those players only.
+func oldLinks(cfg *config.Config, conn *net.UDPConn) udp.GameConn {
+	link, err := udp.ReadLinkConfig(besideDB(cfg, "keep.link"))
+	if err != nil {
+		log.Printf("Forward: %v: players passed on to this machine are lost", err)
+	}
+	return linkSocket(cfg, link, conn)
 }
 
 // movedStart is what a server started with another machine's sessions holds
@@ -109,8 +125,8 @@ func linkedStart(cfg *config.Config, restarted bool) (*udp.LinkConfig, *movedSta
 	if link == nil {
 		return nil, nil
 	}
-	tcp.ForwardPeer = netip.MustParseAddrPort(link.Peer).Addr()
-	log.Printf("Link: players may also come through %s", link.Peer)
+	tcp.ForwardPeers = link.Peers()
+	log.Printf("Link: players may also come through %v", link.Peers())
 	file := besideDB(cfg, "keep-sessions.json")
 	if _, err := os.Stat(file); restarted || err != nil {
 		return link, nil
@@ -162,6 +178,6 @@ func claimMoved(link *udp.LinkConfig, m *movedStart, socket udp.GameConn) {
 	for _, s := range m.snap.Sessions {
 		addrs = append(addrs, s.Session.Addr)
 	}
-	socket.(*udp.LinkedConn).Linked(addrs)
+	socket.(*udp.LinkedConn).Linked(addrs, nil)
 	log.Printf("Link: claimed %d sessions", len(addrs))
 }

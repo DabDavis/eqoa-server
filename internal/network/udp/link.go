@@ -47,11 +47,43 @@ type LinkConfig struct {
 	Peer  string `json:"peer"`  // the forwarder's game socket, as this machine sees it
 	Claim string `json:"claim"` // its claim port
 	Token string `json:"token"` // 32 hex digits
+	// Also are the forwarders of machines this server was on before that one:
+	// moved twice, it still takes the players the first passes on.
+	Also []LinkPeer `json:"also,omitempty"`
 	// Ready and With are two servers moving together (one reads the other's
 	// database): this one makes the file Ready once its world is loaded and
 	// claims nothing before the other's, With, is there too.
 	Ready string `json:"ready,omitempty"`
 	With  string `json:"with,omitempty"`
+}
+
+// LinkPeer is one forwarder more, its game socket and its own token.
+type LinkPeer struct {
+	Peer  string `json:"peer"`
+	Token string `json:"token"`
+}
+
+// links are c's forwarders, the one that held the sessions first.
+func (c *LinkConfig) links() ([]link, error) {
+	var ks []link
+	for _, p := range append([]LinkPeer{{c.Peer, c.Token}}, c.Also...) {
+		k, err := newLink(p.Peer, p.Token)
+		if err != nil {
+			return nil, fmt.Errorf("peer %q: %w", p.Peer, err)
+		}
+		ks = append(ks, k)
+	}
+	return ks, nil
+}
+
+// Peers are the machines whose word for a player's address is taken.
+func (c *LinkConfig) Peers() []netip.Addr {
+	ks, _ := c.links() // read whole by ReadLinkConfig
+	var as []netip.Addr
+	for _, k := range ks {
+		as = append(as, k.peer.Addr())
+	}
+	return as
 }
 
 // pairWait is how long after the snapshot a loaded server waits for the one
@@ -93,10 +125,7 @@ func ReadLinkConfig(path string) (*LinkConfig, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if _, err := netip.ParseAddrPort(c.Peer); err != nil {
-		return nil, fmt.Errorf("%s: peer: %w", path, err)
-	}
-	if _, err := parseLinkToken(c.Token); err != nil {
+	if _, err := c.links(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &c, nil
@@ -154,24 +183,27 @@ func (k link) open(b []byte, from netip.AddrPort) (netip.AddrPort, []byte, bool)
 	return netip.AddrPortFrom(ip, binary.BigEndian.Uint16(b[linkTokenSize+4:])), b[linkHeader:], true
 }
 
-// LinkedConn is a game socket that also serves the players of a link.
+// LinkedConn is a game socket that also serves the players of its links.
 type LinkedConn struct {
 	*net.UDPConn
-	link link
+	links []link
 
 	mu  sync.RWMutex
-	via map[netip.AddrPort]struct{} // players last heard through the link
+	via map[netip.AddrPort]int // players last heard through a link: which of links
 
 	direct *direct // direct_unix.go
 }
 
-// NewLinkedConn serves c's own players and cfg's link.
+// straight is no link: a player at this machine's own address.
+const straight = -1
+
+// NewLinkedConn serves c's own players and cfg's links.
 func NewLinkedConn(c *net.UDPConn, cfg *LinkConfig) (*LinkedConn, error) {
-	k, err := newLink(cfg.Peer, cfg.Token)
+	ks, err := cfg.links()
 	if err != nil {
 		return nil, err
 	}
-	return &LinkedConn{UDPConn: c, link: k, via: map[netip.AddrPort]struct{}{}, direct: directOf(c)}, nil
+	return &LinkedConn{UDPConn: c, links: ks, via: map[netip.AddrPort]int{}, direct: directOf(c)}, nil
 }
 
 // ReadFromUDP is the next datagram and the player it is from, however it came.
@@ -181,83 +213,112 @@ func (c *LinkedConn) ReadFromUDP(b []byte) (int, *net.UDPAddr, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	data := buf[:n]
-	player, inner, linked := c.link.open(data, from)
-	if linked {
-		data = inner
-	} else {
-		player = plainAddr(from)
+	data, player, by := buf[:n], plainAddr(from), straight
+	for i, k := range c.links {
+		if p, inner, ok := k.open(data, from); ok {
+			data, player, by = inner, p, i
+			break
+		}
 	}
-	c.heard(player, linked)
+	c.heard(player, by)
 	return copy(b, data), net.UDPAddrFromAddrPort(player), nil
 }
 
-// heard notes the way player's last datagram came.
-func (c *LinkedConn) heard(player netip.AddrPort, linked bool) {
-	c.mu.RLock()
-	_, was := c.via[player]
-	c.mu.RUnlock()
-	if was == linked {
+// heard notes the way player's last datagram came: a link, or straight.
+func (c *LinkedConn) heard(player netip.AddrPort, by int) {
+	if c.way(player) == by {
 		return
 	}
 	c.mu.Lock()
-	if linked {
-		c.via[player] = struct{}{}
-	} else {
+	if by == straight {
 		delete(c.via, player)
+	} else {
+		c.via[player] = by
 	}
 	c.mu.Unlock()
+}
+
+// way is the link player was last heard through, or straight.
+func (c *LinkedConn) way(player netip.AddrPort) int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if i, ok := c.via[player]; ok {
+		return i
+	}
+	return straight
 }
 
 // WriteToUDP sends b to a player by the way it was last heard.
 func (c *LinkedConn) WriteToUDP(b []byte, addr *net.UDPAddr) (int, error) {
 	player := plainAddr(addr.AddrPort())
-	c.mu.RLock()
-	_, linked := c.via[player]
-	c.mu.RUnlock()
-	if !linked {
+	by := c.way(player)
+	if by == straight {
 		if c.direct.write(b, addr.AddrPort()) {
 			return len(b), nil
 		}
 		return c.UDPConn.WriteToUDP(b, addr)
 	}
-	f, _ := c.link.frame(make([]byte, 0, linkHeader+len(b)), b, player)
-	if c.direct.write(f, c.link.peer) {
+	k := c.links[by]
+	f, _ := k.frame(make([]byte, 0, linkHeader+len(b)), b, player)
+	if c.direct.write(f, k.peer) {
 		return len(b), nil
 	}
-	if _, err := c.UDPConn.WriteToUDPAddrPort(f, c.link.peer); err != nil {
+	if _, err := c.UDPConn.WriteToUDPAddrPort(f, k.peer); err != nil {
 		return 0, err
 	}
 	return len(b), nil
 }
 
-// Linked marks addrs as heard through the link: a moved or restarted server
-// sends to its players before they are heard again.
-func (c *LinkedConn) Linked(addrs []string) {
-	for _, s := range addrs {
-		if a, err := netip.ParseAddrPort(s); err == nil {
-			c.heard(plainAddr(a), true)
+// Linked marks addrs as heard through a link: a moved or restarted server
+// sends to its players before they are heard again. by names each one's
+// forwarder; without one, or with one no link here has, it is the first.
+func (c *LinkedConn) Linked(addrs, by []string) {
+	for n, s := range addrs {
+		a, err := netip.ParseAddrPort(s)
+		if err != nil {
+			continue
 		}
+		way := 0
+		for i, k := range c.links {
+			if n < len(by) && by[n] == k.peer.String() {
+				way = i
+			}
+		}
+		c.heard(plainAddr(a), way)
 	}
 }
 
-// linkedOf is those of the snapshot's sessions c serves through a link.
-func linkedOf(c gameConn, sessions []KeptSession) []string {
+// linkedOf is those of the snapshot's sessions c serves through a link, and
+// each one's forwarder.
+func linkedOf(c gameConn, sessions []KeptSession) (addrs, by []string) {
 	lc, ok := c.(*LinkedConn)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	lc.mu.RLock()
-	defer lc.mu.RUnlock()
-	var out []string
 	for _, s := range sessions {
 		if a, err := netip.ParseAddrPort(s.Session.Addr); err == nil {
-			if _, ok := lc.via[plainAddr(a)]; ok {
-				out = append(out, s.Session.Addr)
+			if i := lc.way(plainAddr(a)); i != straight {
+				addrs = append(addrs, s.Session.Addr)
+				by = append(by, lc.links[i].peer.String())
 			}
 		}
 	}
-	return out
+	return addrs, by
+}
+
+// carries reports whether a is one of c's forwarders: what comes from it over
+// TCP already names its player (forwardTCP).
+func carries(c gameConn, a netip.Addr) bool {
+	lc, ok := c.(*LinkedConn)
+	if !ok {
+		return false
+	}
+	for _, k := range lc.links {
+		if k.peer.Addr() == a.Unmap() {
+			return true
+		}
+	}
+	return false
 }
 
 // rawConn is the kernel's socket under c, nil for none.

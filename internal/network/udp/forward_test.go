@@ -4,8 +4,10 @@ package udp
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,7 +108,7 @@ func TestAPlayerMovesToAnotherMachineAndHearsOnlyTheOldAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lc.Linked([]string{here.Sessions[0].Session.Addr})
+	lc.Linked([]string{here.Sessions[0].Session.Addr}, nil)
 	sm := session.NewManager()
 	l := NewListener(config.DefaultConfig(), sm, nil, entity.NewWorld())
 	l.Adopt(lc)
@@ -140,7 +142,7 @@ func TestAPlayerMovesToAnotherMachineAndHearsOnlyTheOldAddress(t *testing.T) {
 			t.Fatalf("packet %d after %d", num, first)
 		}
 	}
-	if got := linkedOf(lc, here.Sessions); len(got) != 1 {
+	if got, _ := linkedOf(lc, here.Sessions); len(got) != 1 {
 		t.Fatalf("a restart of the moved server would know %v as linked", got)
 	}
 
@@ -265,7 +267,7 @@ func TestATCPPortIsPassedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closePorts(ports)
-	go forwardTCP(ports[0], ForwardPort{To: to.Addr().String(), Proxy: true})
+	go forwardTCP(ports[0], ForwardPort{To: to.Addr().String(), Proxy: true}, loopUDP(t))
 	c, err := net.Dial("tcp", ports[0].Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -285,6 +287,183 @@ func TestATCPPortIsPassedOn(t *testing.T) {
 	}
 	if r, _ := io.ReadAll(c); string(r) != "reply" {
 		t.Fatalf("%q", r)
+	}
+}
+
+// recvLinked is c's next datagram and the player it names.
+func recvLinked(t *testing.T, c *LinkedConn) (string, *net.UDPAddr) {
+	t.Helper()
+	b := make([]byte, 2048)
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	n, from, err := c.ReadFromUDP(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b[:n]), from
+}
+
+func addrOf(c net.PacketConn) *net.UDPAddr { return c.LocalAddr().(*net.UDPAddr) }
+
+const olderToken = "ffeeddccbbaa99887766554433221100"
+
+// A server that moved twice, the player still at the first machine's address:
+// passed on by both, or by the first alone once it is pointed at the server
+// itself. The player hears the one address throughout, and each player of a
+// keep restart is reached the way it came.
+func TestAServerMovedTwiceKeepsTheFirstMachinesPlayers(t *testing.T) {
+	first, second, server := loopUDP(t), loopUDP(t), loopUDP(t)
+	// the first machine passes on to the second
+	go ForwardOnly(first, &MoveConfig{To: second.LocalAddr().String(), Token: olderToken})
+	// the second takes those, and passes everything on to the server
+	middle, err := NewLinkedConn(second, &LinkConfig{Peer: first.LocalAddr().String(), Token: olderToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go ForwardOnly(middle, &MoveConfig{To: server.LocalAddr().String(), Token: testToken})
+	cfg := &LinkConfig{Peer: second.LocalAddr().String(), Token: testToken,
+		Also: []LinkPeer{{Peer: first.LocalAddr().String(), Token: olderToken}}}
+	lc, err := NewLinkedConn(server, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	old, newer := loopUDP(t), loopUDP(t) // one player at each address
+	for _, c := range []struct{ player, at *net.UDPConn }{{old, first}, {newer, second}} {
+		c.player.WriteToUDP([]byte("hello"), addrOf(c.at))
+		got, from := recvLinked(t, lc)
+		if got != "hello" || from.String() != c.player.LocalAddr().String() {
+			t.Fatalf("%q from %v, the player is %v", got, from, c.player.LocalAddr())
+		}
+		if way := lc.way(plainAddr(from.AddrPort())); way != 0 {
+			t.Fatalf("the way back is %d, it came by the second machine", way)
+		}
+		lc.WriteToUDP([]byte("answer"), from)
+		b := make([]byte, 64)
+		c.player.SetReadDeadline(time.Now().Add(5 * time.Second))
+		n, by, err := c.player.ReadFromUDP(b)
+		if err != nil || string(b[:n]) != "answer" || by.String() != c.at.LocalAddr().String() {
+			t.Fatalf("%q from %v (%v), the player talks to %v", b[:n], by, err, c.at.LocalAddr())
+		}
+	}
+
+	// the first machine pointed straight at the server: its frames come by its own link
+	k, _ := newLink(first.LocalAddr().String(), olderToken)
+	f, _ := k.frame(nil, []byte("straight"), addrOf(old).AddrPort())
+	first.WriteToUDP(f, addrOf(server))
+	got, from := recvLinked(t, lc)
+	if got != "straight" || from.String() != old.LocalAddr().String() || lc.way(plainAddr(from.AddrPort())) != 1 {
+		t.Fatalf("%q from %v by link %d", got, from, lc.way(plainAddr(from.AddrPort())))
+	}
+
+	// a keep restart: each to its own forwarder before it is heard again
+	var kept []KeptSession
+	for _, c := range []*net.UDPConn{old, newer} {
+		var s KeptSession
+		s.Session.Addr = c.LocalAddr().String()
+		kept = append(kept, s)
+	}
+	addrs, by := linkedOf(lc, kept)
+	next, err := NewLinkedConn(server, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Linked(addrs, by)
+	if a, b := next.way(plainAddr(addrOf(old).AddrPort())), next.way(plainAddr(addrOf(newer).AddrPort())); a != 1 || b != 0 {
+		t.Fatalf("after a restart the players' ways are %d and %d", a, b)
+	}
+	// a file of before the second link names no forwarder: the first of them
+	next.Linked(addrs, nil)
+	if a := next.way(plainAddr(addrOf(old).AddrPort())); a != 0 {
+		t.Fatalf("with no forwarder named the way is %d", a)
+	}
+}
+
+// Held for the new machine, a player an older machine passes on is beaten
+// through that one: nothing from here reaches it.
+func TestAHeldPlayerIsBeatenTheWayItCame(t *testing.T) {
+	old, client, file := oldServer(t)
+	snap, err := PeekSnapshot(file, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := loopUDP(t)
+	lc, err := NewLinkedConn(old, &LinkConfig{Peer: older.LocalAddr().String(), Token: olderToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lc.Linked([]string{snap.Sessions[0].Session.Addr}, []string{older.LocalAddr().String()})
+	go Forward(lc, snap, 0, &MoveConfig{To: "127.0.0.1:9", Listen: freeTCP(t), Token: testToken, Wait: "10s"}, func() error { return nil })
+	k, _ := newLink(old.LocalAddr().String(), olderToken)
+	player, data, ok := k.open(recv(t, older), addrOf(old).AddrPort())
+	if !ok || player.String() != client.LocalAddr().String() {
+		t.Fatalf("a frame for %v, %v", player, ok)
+	}
+	if _, _, ok := serverReport(data, 0x2EC7D061); !ok {
+		t.Fatal("not a beat")
+	}
+}
+
+// What an older machine passes on over TCP names its player already.
+func TestAnOlderMachinesLoginKeepsItsOwnPlayersLine(t *testing.T) {
+	to, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer to.Close()
+	ports, err := listenPorts([]ForwardPort{{Listen: "127.0.0.1:0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closePorts(ports)
+	lc, err := NewLinkedConn(loopUDP(t), &LinkConfig{Peer: "127.0.0.1:10070", Token: olderToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go forwardTCP(ports[0], ForwardPort{To: to.Addr().String(), Proxy: true}, lc)
+	c, err := net.Dial("tcp", ports[0].Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	const sent = "PROXY TCP4 198.51.100.7 203.0.113.1 4321 9735\r\nlogin"
+	c.Write([]byte(sent))
+	c.(*net.TCPConn).CloseWrite()
+	s, err := to.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, _ := io.ReadAll(s); string(got) != sent {
+		t.Fatalf("%q", got)
+	}
+}
+
+// keep.link with two forwarders is read whole, or refused.
+func TestALinkFileNamesEveryForwarder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keep.link")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"peer":"10.13.0.1:10072","claim":"10.13.0.1:10192","token":"` + testToken + `","also":[{"peer":"10.12.0.1:10072","token":"` + olderToken + `"}]}`)
+	c, err := ReadLinkConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(c.Peers()); got != "[10.13.0.1 10.12.0.1]" {
+		t.Fatal(got)
+	}
+	for _, bad := range []string{
+		`{"peer":"10.13.0.1","token":"` + testToken + `"}`,
+		`{"peer":"10.13.0.1:10072","token":"` + testToken + `","also":[{"peer":"10.12.0.1:10072","token":"short"}]}`,
+		`{"peer":"10.13.0.1:10072","token":"` + testToken + `","also":[{"token":"` + olderToken + `"}]}`,
+	} {
+		write(bad)
+		if _, err := ReadLinkConfig(path); err == nil {
+			t.Fatalf("read: %s", bad)
+		}
 	}
 }
 

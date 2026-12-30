@@ -24,7 +24,7 @@ func pathLineOf(class int, name string) (int, bool) {
 	if key == "" {
 		return 0, false
 	}
-	for i, line := range archivistPathLines[class] {
+	for i, line := range playerPathLines(class) {
 		for _, n := range line {
 			if exactKey(n) == key {
 				return i, true
@@ -37,7 +37,7 @@ func pathLineOf(class int, name string) (int, bool) {
 // pathPickRefusedLocked is whether opt, picked by p at a step, is of a path other than one the
 // archivist wrote into p's book, and that path's name. Must be called with q.mu held.
 func (q *QuestEngine) pathPickRefusedLocked(p *entity.Player, opt *database.StepOption) (string, bool) {
-	if p == nil || opt == nil || q.spells == nil || len(archivistPathLines[p.Class]) == 0 {
+	if p == nil || opt == nil || q.spells == nil || len(playerPathLines(p.Class)) == 0 {
 		return "", false
 	}
 	picked, ok := -1, false
@@ -76,7 +76,13 @@ func (q *QuestEngine) pathPickRefusedLocked(p *entity.Player, opt *database.Step
 			kept = q.spellsKeptButLocked(p.CharServerID, p.Class, 0, 0)
 		}
 		if !kept[e.Pattern.SpellID] {
-			return archivistPathLines[p.Class][k][0], true
+			lines := archivistPathLines[p.Class]
+			for _, n := range lines[k] {
+				if exactKey(n) == exactKey(e.Pattern.SpellName) {
+					return lines[k][0], true
+				}
+			}
+			return e.Pattern.SpellName, true // the cleric's Elemental, on the resist path (playerPathLines)
 		}
 	}
 	return "", false

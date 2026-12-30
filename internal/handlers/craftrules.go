@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/eqoa/server/internal/database"
@@ -149,6 +150,18 @@ func craftRankCost(rankXP [database.CraftSkills]int, skill int) int {
 		return craftXPPerRank * rankXP[skill]
 	}
 	return craftXPPerRank
+}
+
+// craftProgressLine is how far a skill is into its rank, and what comes at its end
+// (world.craft_progress; petition 8409: "let you know how close you are to the next
+// rank"): CLIENT's Recipe Book shows the level and the rank, and a make's reply only
+// the XP it gave.
+func craftProgressLine(skill int, s craftSkill, rankCost int) string {
+	next := fmt.Sprintf("rank %d", s.rank+1)
+	if s.rank >= craftRankMax {
+		next = fmt.Sprintf("level %d", s.level+1)
+	}
+	return fmt.Sprintf("%s level %d rank %d: %d of %d XP to %s.", craftSkillName(skill), s.level, s.rank, s.xp, rankCost*s.level, next)
 }
 
 // craftTop is the highest craft level a character of the level may reach

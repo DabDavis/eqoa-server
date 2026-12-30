@@ -43,6 +43,20 @@ func TestCraftPaceInTheView(t *testing.T) {
 	}
 }
 
+// Whether a craft says how far the next rank is (world.craft_progress) reaches
+// the view, and is off until it is set.
+func TestCraftProgressInTheView(t *testing.T) {
+	k := newKillWorld(t, 30)
+	for _, on := range []bool{false, true, false} {
+		if on || k.w.craftProgress {
+			k.w.SetCraftProgress(on)
+		}
+		if v, ok := k.w.CraftView(k.sess[0]); !ok || v.Progress != on {
+			t.Fatalf("set %v: the view carries %v (%v)", on, v.Progress, ok)
+		}
+	}
+}
+
 // A server whose boon is not for tradeskills: a kill's experience is still
 // the boon's, a craft's is not, and the other bonuses count for both.
 func TestBoonLeftOutOfTradeskills(t *testing.T) {

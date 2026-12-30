@@ -636,3 +636,55 @@ func TestCraftXPTakesTheBoon(t *testing.T) {
 		t.Errorf("craftBoonXP: %d %d", craftBoonXP(40, 0), craftBoonXP(40, 110))
 	}
 }
+
+// world.craft_progress (petition 8409): a craft that gave XP says how far the next rank is, at the
+// server's own cost of a rank; a level's last rank counts to the next level; nothing is said by a craft
+// that gave none, at the top a character's level allows, or with the setting off.
+func TestCraftSaysHowFarTheNextRankIs(t *testing.T) {
+	const says = " XP to "
+	for name, c := range map[string]struct {
+		off   bool
+		from  database.CraftSkill
+		cost  int // world.craft_rank_xp for the skill
+		caps  []int
+		want  string
+		lines int
+	}{
+		"the first":           {want: "Armor Crafting level 1 rank 0: 40 of 100 XP to rank 1.", lines: 1},
+		"a slower server's":   {from: database.CraftSkill{Level: 1, XP: 280, Row: true}, cost: 5, want: "Armor Crafting level 1 rank 0: 320 of 500 XP to rank 1.", lines: 1},
+		"into a new rank":     {from: database.CraftSkill{Level: 1, Rank: 3, XP: 80, Row: true}, want: "Armor Crafting level 1 rank 4: 20 of 100 XP to rank 5.", lines: 1},
+		"a level's last rank": {from: database.CraftSkill{Level: 1, Rank: 9, XP: 10, Row: true}, want: "Armor Crafting level 1 rank 9: 50 of 100 XP to level 2.", lines: 1},
+		"into a new level":    {from: database.CraftSkill{Level: 1, Rank: 9, XP: 90, Row: true}, want: "Armor Crafting level 2 rank 0: 30 of 200 XP to rank 1.", lines: 1},
+		"off":                 {off: true},
+		"too easy, no XP":     {from: database.CraftSkill{Level: 3, Row: true}},
+		"at its cap":          {from: database.CraftSkill{Level: 1, Rank: 9, Row: true}, caps: []int{1, 60}},
+		"up to its cap":       {from: database.CraftSkill{Level: 1, Rank: 8, XP: 70, Row: true}, caps: []int{1, 60}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCraftFixture(t)
+			f.standard(2)
+			f.learn(testRecipe)
+			if c.from.Row {
+				if err := f.db.SetCharCraftSkill(f.sid, 1, c.from); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.view.Progress = !c.off
+			f.view.RankXP = [database.CraftSkills]int{1: c.cost}
+			f.view.LevelCaps = c.caps
+			f.dice = []float64{0.5}
+			var got []string
+			for _, m := range f.create(testRecipe) {
+				if opOf(m) == protocol.OpcodeClientMessage && strings.Contains(wideText(m[2:]), says) {
+					got = append(got, wideText(m[2:]))
+				}
+			}
+			if f.stack(f.plate) != 1 {
+				t.Fatal("nothing was made")
+			}
+			if len(got) != c.lines || c.lines == 1 && !strings.Contains(got[0], c.want) {
+				t.Fatalf("said %q, want %d line(s) %q", got, c.lines, c.want)
+			}
+		})
+	}
+}

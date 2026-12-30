@@ -863,6 +863,9 @@ func (h *CraftHandler) attempt(c *craftCtx, a *craftAttempt, bonus bool, out *cr
 			out.add(protocol.OpcodeClientMessage, clientMessagePayload(fmt.Sprintf("Your %s gains %d XP%s.", craftSkillName(rec.Skill), gain, boon)))
 		}
 	}
+	if c.view.Progress && gain > 0 && !a.skill.atTop(top) {
+		out.add(protocol.OpcodeClientMessage, clientMessagePayload(craftProgressLine(rec.Skill, a.skill, craftRankCost(c.view.RankXP, rec.Skill))))
+	}
 	log.Printf("Craft: %s made %d %q (recipe %d, chance %.2f): %s level %d rank %d, +%d XP%s", c.view.Name, rec.Yield,
 		a.product.ItemName, rec.ID, chance, craftSkillName(rec.Skill), a.skill.level, a.skill.rank, gain, boon)
 	return craftMade, taken, given, gain

@@ -31,6 +31,9 @@ type CraftView struct {
 	// none: any).
 	RankXP    [database.CraftSkills]int
 	LevelCaps []int
+	// Progress is whether a craft that gave XP says how far the next rank is
+	// (world.craft_progress).
+	Progress bool
 }
 
 // SetCraftFirstMakeXP is how many times a make's XP the first make of a recipe
@@ -50,6 +53,14 @@ func (w *World) SetCraftPace(rankXP [database.CraftSkills]int, levelCaps []int) 
 	w.mu.Unlock()
 }
 
+// SetCraftProgress is whether a craft that gave XP says in chat how far the next
+// rank is (world.craft_progress).
+func (w *World) SetCraftProgress(on bool) {
+	w.mu.Lock()
+	w.craftProgress = on
+	w.mu.Unlock()
+}
+
 // CraftStatOrder is the stats of a CraftView's Stats, in their order.
 var CraftStatOrder = [7]Stat{StatStr, StatSta, StatAgi, StatDex, StatWis, StatInt, StatCha}
 
@@ -63,7 +74,8 @@ func (w *World) CraftView(sess *session.Session) (CraftView, bool) {
 		return CraftView{}, false
 	}
 	v := CraftView{Name: p.Name, CharServerID: p.CharServerID, Level: p.Level, Dead: p.IsDead(),
-		FirstMakeXP: w.craftFirstMakeXP, RankXP: w.craftRankXP, LevelCaps: w.craftCaps}
+		FirstMakeXP: w.craftFirstMakeXP, RankXP: w.craftRankXP, LevelCaps: w.craftCaps,
+		Progress: w.craftProgress}
 	boon := 100 // the towns' boon left out (world.boon_tradeskills)
 	if !w.boonNoCrafts {
 		boon = w.boonPctLocked(p)

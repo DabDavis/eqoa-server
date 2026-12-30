@@ -501,6 +501,10 @@ func main() {
 		gameWorld.SetCraftPace(r, caps)
 		log.Printf("Crafting: a rank costs %v times 100 x level XP (weapon, armor, tailoring, jewel, carpentry, alchemy; 0: once); craft levels by character level %v", r, caps)
 	}
+	if cfg.World.CraftProgress {
+		gameWorld.SetCraftProgress(true)
+		log.Printf("Crafting: a craft that gives XP says how far the next rank is (world.craft_progress)")
+	}
 	// What else the towns' signs give (handlers/signs.go)
 	if on := cfg.World.BoardWolf; on != nil && !*on {
 		gameWorld.SetBoardWolf(false)

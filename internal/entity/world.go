@@ -187,6 +187,9 @@ type World struct {
 	// craftFirstMakeXP is how many times a make's XP a recipe's first make pays
 	// (SetCraftFirstMakeXP), 0 unset
 	craftFirstMakeXP int
+	// craftProgress is whether a craft that gave XP says how far the next rank is
+	// (world.craft_progress)
+	craftProgress bool
 	// craftRankXP and craftCaps are the server's crafting pace (SetCraftPace)
 	craftRankXP [database.CraftSkills]int
 	craftCaps   []int

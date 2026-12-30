@@ -534,6 +534,8 @@ world:
   # the highest its character's level allows, a craft gains nothing).
   # craft_rank_xp: {weapon: 1, armor: 1, tailoring: 1, jewel: 1, carpentry: 1, alchemy: 1}
   # craft_level_caps: []
+  # Whether a craft that gives XP says in chat how far the next rank is.
+  # craft_progress: false
   # What else the towns' signs give (handlers/signs.go): whether a board gives
   # its Spirit of the Wolf; the invisibility it offers (700685 Superior
   # Invisibility, 509 the level 8 Invisibility); and how long after a sign's

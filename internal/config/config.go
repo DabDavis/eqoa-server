@@ -606,6 +606,9 @@ type WorldConfig struct {
 	// armor and tailoring 5, jewel 17; 1, 6, 11, 16, 21, 26, 31, 38, 41, 46.
 	CraftRankXP    CraftRankXPConfig `yaml:"craft_rank_xp"`
 	CraftLevelCaps []int             `yaml:"craft_level_caps"`
+	// CraftProgress says in chat, after a craft that gave XP, how far the next rank is
+	// (unset: false).
+	CraftProgress bool `yaml:"craft_progress"`
 
 	// What else the towns' signs give (handlers/signs.go; the server owner,
 	// 2026-12-22, of Vanilla: "boon signs should only give a 0% xp rez once an

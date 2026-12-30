@@ -143,6 +143,26 @@ var archivistPathLines = map[int][][]string{
 	},
 }
 
+// playerPathLines is archivistPathLines as a player's paths are read: the
+// cleric's Elemental line is its resist path's too, after the Wards (Slagbreath
+// work #3669: the path quests give Elemental Ward, Guard and Barrier there,
+// their options' "path" still "Poison Ward"). A merc's paths keep the two
+// apart (mercpath.go), and a line's index is the same in both.
+func playerPathLines(class int) [][]string {
+	if class == clericClass {
+		return clericPlayerLines
+	}
+	return archivistPathLines[class]
+}
+
+const clericClass = 9
+
+var clericPlayerLines = func() [][]string {
+	l := archivistPathLines[clericClass]
+	resist := append(append([]string(nil), l[0]...), l[2]...)
+	return [][]string{resist, l[1]}
+}()
+
 // What he says of the paths (ours). A question shows 127 characters, an
 // answer 63 and a box 217, his name included (the boxes are cut where they
 // end, between sentences).
@@ -183,7 +203,8 @@ type pathSpell struct {
 // classPath is one of a class's paths as the quests give it now: its
 // line's spells, by level, then the line's order.
 type classPath struct {
-	name   string
+	name   string // as he says it: the first of its line's names the quests give
+	key    string // the line's first name, as the quests' options' "path" names it
 	spells []pathSpell
 }
 
@@ -256,7 +277,7 @@ func (q *QuestEngine) pathRewards(class int) []pathReward {
 				}
 				r.options = append(r.options, o.Reward.Spells...)
 				if r.optionLines != nil {
-					if line, ok := archivistRewardLine(archivistPathLines[class], &o); ok {
+					if line, ok := archivistRewardLine(playerPathLines(class), &o); ok {
 						for _, id := range o.Reward.Spells {
 							r.optionLines[id] = line
 						}
@@ -303,7 +324,7 @@ func archivistRewardLine(lines [][]string, option *database.StepOption) (int, bo
 // spell of no line, which is logged. A path the quests give nothing of is
 // left out.
 func classPaths(qe *QuestEngine, arch *spellArchive, class int) ([]classPath, []pathSpell) {
-	lines := archivistPathLines[class]
+	lines := playerPathLines(class)
 	lineOf := map[string]int{}
 	for i, line := range lines {
 		for _, name := range line {
@@ -366,7 +387,7 @@ func classPaths(qe *QuestEngine, arch *spellArchive, class int) ([]classPath, []
 				name = s.name
 			}
 		}
-		paths = append(paths, classPath{name: name, spells: spells})
+		paths = append(paths, classPath{name: name, key: lines[i][0], spells: spells})
 	}
 	sort.SliceStable(common, func(a, b int) bool { return common[a].level < common[b].level })
 	return paths, common
@@ -613,7 +634,7 @@ func (a *Archivist) askPaths(sess *session.Session, id uint32) {
 	level := min(p.Level, archivistPathCap)
 	var says []string
 	for _, pa := range paths {
-		spells := pa.upTo(level, map[int]bool{}, archivistPathChoices(a.quests(), p, pa.name))
+		spells := pa.upTo(level, map[int]bool{}, archivistPathChoices(a.quests(), p, pa.key))
 		for _, s := range common {
 			if s.level <= level {
 				spells = append(spells, s)
@@ -755,7 +776,7 @@ func (a *Archivist) plan(sess *session.Session, p *entity.Player, k int, name st
 	}
 	qe := a.quests()
 	epicSpells := qe.epicPathRewardsKept(p.CharServerID, p.Class)
-	u := planPath(book, paths, common, k, p.Level, epicSpells, archivistPathChoices(qe, p, paths[k].name))
+	u := planPath(book, paths, common, k, p.Level, epicSpells, archivistPathChoices(qe, p, paths[k].key))
 	switch {
 	case len(u.out) == 0 && len(u.in) == 0:
 		a.say(sess, fmt.Sprintf(archivistPathHasAll, u.name))

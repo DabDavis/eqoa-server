@@ -175,3 +175,116 @@ func TestALootStepWaitsForItsCorpse(t *testing.T) {
 		t.Fatalf("its corpse gone unlooted: step %d", step)
 	}
 }
+
+// Live petition 8411, Parathior's shape: a talk step fires the encounter, a kill step kills its creature, a give step
+// hands in what lies on its body. The kill got and the body gone without the item taken, the character is put back to
+// the step that fires the encounter, once, and told why; talking there raises the creature again. Left alone: one whose
+// creature's body lies yet, one with the item in the pack or in the bank, and one of a quest whose item the creature
+// does not leave or that hands it out itself.
+func TestAMissedBossItemPutsTheQuestBack(t *testing.T) {
+	for name, c := range map[string]struct {
+		loot     string // the npcloot name its table is under, "" for none
+		had      bool
+		bank     bool
+		handsOut bool // a step before gives the item
+		back     bool
+	}{
+		"missed":                  {loot: "#704", back: true},
+		"missed, by its name":     {loot: "orc grunt", back: true},
+		"in the pack":             {loot: "#704", had: true},
+		"in the bank":             {loot: "#704", had: true, bank: true},
+		"not its creature's item": {loot: "#705"},
+		"on no body at all":       {},
+		"the quest's own handout": {loot: "#704", handsOut: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newQuestFixture(t)
+			chunk := f.pattern("Ice Chunk", 10)
+			f.tw.w.NPCs[704] = &entity.NPC{ServerID: 704, Name: "Orc Grunt", HP: 50, MaxHP: 50, Level: 3, NPCType: 0x80, X: 100, Y: 50, Z: 100, World: 0}
+			f.exec(`INSERT INTO npcs (id, npc_name, world, x_coord, y_coord, z_coord) VALUES (704, 'Orc Grunt', 0, 100, 50, 100), (705, 'Orc Pawn', 0, 100, 50, 100)`)
+			if c.loot != "" {
+				f.exec(`INSERT INTO loottables (tablename, patternid, weight) VALUES ('chunk', ?, 1)`, chunk)
+				f.exec(`INSERT INTO npcloot (npc_name, tablename, chance, rolls) VALUES (?, 'chunk', 100, 8)`, c.loot)
+			}
+			e := NewTriggerEngine(f.db, f.tw.w, f.tw.mgr, f.inv)
+			triggerEngine.Store(e)
+			t.Cleanup(func() { triggerEngine.CompareAndSwap(e, nil) })
+			f.exec(`INSERT INTO gmtriggers (slot, name, world, steps) VALUES (22, 'Descends', -1, '[{"do":"spawn","npc":"Orc Grunt","hostile":true,"minutes":30},{"do":"awaitdead","npc":"Orc Grunt"},{"do":"end"}]')`)
+			if err := e.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(`INSERT INTO quests (questid, name, enabled, giver, offer, accept) VALUES (82, 'Parathior', 1, 'Nobody', 'x', 'y')`)
+			f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, events) VALUES (82, 1, 'talk', 'Orinas', 'Speak with Orinas.',
+				'[{"on":"done","do":"trigger","trigger":"Descends"}]')`)
+			f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal) VALUES (82, 2, 'kill', 'Orc Grunt', 'Kill it and take a chunk of its ice.')`)
+			f.exec(`INSERT INTO queststeps (questid, step, kind, target, items, journal, answer) VALUES (82, 3, 'give', 'Tearis', ?, 'Bring the chunk.', 'Take it.')`, chunk)
+			if c.handsOut {
+				f.exec(`UPDATE queststeps SET rewarditems = ? WHERE questid = 82 AND step = 1`, chunk)
+			}
+			if err := f.qe.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			toTheHandIn := func() *entity.NPC {
+				t.Helper()
+				f.qe.Talk(f.tw.s, f.tw.p, &entity.NPC{Name: "Orinas", ServerID: 903})
+				if step, _ := f.progress(82); step != 2 || !e.RunningNamed("Descends") || len(e.runs) != 1 || len(e.runs[0].spawns) != 1 {
+					t.Fatalf("at Orinas: step %d, running %v", step, e.RunningNamed("Descends"))
+				}
+				n := f.tw.w.NPCs[e.runs[0].spawns[0].id]
+				n.Dead, n.HP, n.DeathTime = true, 0, time.Now()
+				f.killFor("Orc Grunt", n.ServerID)
+				e.Tick()
+				e.Tick()
+				if step, _ := f.progress(82); step != 3 || e.RunningNamed("Descends") {
+					t.Fatalf("after the kill: step %d, running %v", step, e.RunningNamed("Descends"))
+				}
+				return n
+			}
+			if _, err := f.qe.SetCharacterQuest(f.sid, 82, QuestGive, 1); err != nil {
+				t.Fatal(err)
+			}
+			body := toTheHandIn()
+			if c.handsOut {
+				f.exec(`DELETE FROM charinventory WHERE serverid = ? AND patternid = ?`, f.sid, chunk) // lost since
+			}
+			if c.had {
+				f.own(chunk, 1)
+			}
+			if c.bank {
+				f.exec(`UPDATE charinventory SET location = 1 WHERE serverid = ? AND patternid = ?`, f.sid, chunk)
+			}
+			t0 := time.Now().Add(time.Hour)
+			for _, d := range []time.Duration{0, time.Minute, 2 * time.Minute} {
+				f.qe.checkStranded(t0.Add(d))
+			}
+			if step, _ := f.progress(82); step != 3 {
+				t.Fatalf("put back while the body lies: step %d", step)
+			}
+			body.CorpseGone = time.Now()
+			f.msgs()
+			f.qe.checkStranded(t0.Add(3 * time.Minute))
+			f.qe.checkStranded(t0.Add(3*time.Minute + 5*time.Second))
+			if step, _ := f.progress(82); step != 3 {
+				t.Fatalf("put back within the grace: step %d", step)
+			}
+			for _, d := range []time.Duration{strandGrace + time.Second, 2*strandGrace + 2*time.Second, time.Hour} {
+				f.qe.checkStranded(t0.Add(3*time.Minute + d))
+			}
+			m := strings.Join(f.msgs(), "|")
+			step, _ := f.progress(82)
+			if !c.back {
+				if step != 3 || strings.Contains(m, "yours to do again") {
+					t.Fatalf("step %d (%s), want it left on 3", step, m)
+				}
+				return
+			}
+			if step != 1 || strings.Count(m, "Parathior: Orc Grunt is gone and you have no Ice Chunk. Its step is yours to do again.") != 1 {
+				t.Fatalf("its body gone, no chunk: step %d (%s)", step, m)
+			}
+			if _, lines := f.journal(); !strings.Contains(strings.Join(lines, "|"), "Speak with Orinas.") {
+				t.Fatalf("the journal: %v", lines)
+			}
+			toTheHandIn() // and it comes again
+		})
+	}
+}

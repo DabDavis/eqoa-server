@@ -51,6 +51,10 @@ func TestRealEncounterLinks(t *testing.T) {
 			continue
 		}
 		n++
+		if l.wants != nil {
+			t.Logf("quest %d %q: step %d fires %q, step %d wants %v off %v", l.quest, qe.cat.byID[l.quest].Name, l.from, l.trigger, l.kill, l.wants, l.targets)
+			continue
+		}
 		t.Logf("quest %d %q: step %d fires %q, step %d kills %v", l.quest, qe.cat.byID[l.quest].Name, l.from, l.trigger, l.kill, l.targets)
 		if l.quest == 101441 && l.from == 1 && l.kill == 3 && l.trigger == "Rallos Zek" {
 			rallos = true

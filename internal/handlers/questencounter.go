@@ -35,6 +35,15 @@ package handlers
 // leaves everyone as they are. The players looked at
 // are those in the world, once a second: a character offline when its run ended is
 // put back at its next login.
+//
+// A player who got the kill can be stuck a step further on (Live petition 8411):
+// "Parathior" (100895) fires at step 2, kills at step 3 and hands its ice chunk in
+// at step 4, and one who took no chunk off the body before it went could neither do
+// step 4 nor call Parathior again. So the give or show step right after such a kill
+// is linked too, by the items it wants that the creature leaves (its loot tables) and
+// no step of the quest hands out (missedLoot): a character on it whose pack and bank
+// lack one, with no run living and no body lying, is put back to step F as above.
+// Another raid's run or body leaves it where it is: that one's chunk serves as well.
 
 import (
 	"fmt"
@@ -70,6 +79,10 @@ type encounterLink struct {
 	// (the Snow chain's herb off any creature of the isles, the walk's gargoyles among
 	// them, behind the Whirlwind, the behemoths and the drakes: not Ryini's walk's)
 	between [][]string
+	// wants is what the step kill, the give or show step after the creature's kill,
+	// asks for of what the creature leaves (missedLoot): the link is for a character on
+	// that step who lacks any of it. nil for a kill's or a loot step's own link
+	wants []database.ItemCount
 }
 
 // encounterKey tells one link from another (a character's strandings are kept by it).
@@ -82,10 +95,66 @@ func (l encounterLink) key() encounterKey {
 	return encounterKey{quest: l.quest, from: l.from, kill: l.kill, trigger: l.trigger}
 }
 
+// missedLoot is what st, a give or show step, wants that before, the quest's kill
+// step right before it, left on its creature's body (leaves) and no step of the
+// quest hands out: gone with the body for a player who did not take it.
+func missedLoot(qu *database.Quest, before, st *database.QuestStep, leaves func(creatures []string, item int) bool) []database.ItemCount {
+	if before == nil || before.Kind != database.StepKill || st.Kind != database.StepGive && st.Kind != database.StepShow ||
+		before.AnyOrder || st.AnyOrder || leaves == nil {
+		return nil
+	}
+	handed := map[int]bool{}
+	hands := func(evs []database.QuestEvent) {
+		for _, e := range evs {
+			if e.Do == database.EventGive {
+				for _, it := range database.ParseItemCounts(e.Items) {
+					handed[it.PatternID] = true
+				}
+			}
+		}
+	}
+	hands(qu.Events)
+	for i := range qu.Steps {
+		s := &qu.Steps[i]
+		hands(s.Events)
+		for _, it := range s.RewardItems {
+			handed[it.PatternID] = true
+		}
+		for _, rw := range s.ByClass {
+			for _, it := range rw.Items {
+				handed[it.PatternID] = true
+			}
+		}
+	}
+	var out []database.ItemCount
+	for _, it := range st.Items {
+		if it.Count > 0 && !handed[it.PatternID] && leaves(append([]string{before.Target}, before.Also...), it.PatternID) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// leavesItem is whether any of the creatures named leaves an item on its body
+// (missedLoot); no on an error, which is logged: no link is made of it.
+func (q *QuestEngine) leavesItem(creatures []string, item int) bool {
+	for _, n := range creatures {
+		ok, err := q.store.Leaves(n, item)
+		if err != nil {
+			log.Printf("Quests: what %s leaves: %v", n, err)
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
 // encounterLinks are the quests' links to the triggers their kills wait on, as the
 // quests are written (whether the trigger spawns the creature is asked of the
-// triggers as they are, at each look).
-func encounterLinks(all []*database.Quest) []encounterLink {
+// triggers as they are, at each look). leaves is whether any of the creatures named
+// leaves an item on its body.
+func encounterLinks(all []*database.Quest, leaves func(creatures []string, item int) bool) []encounterLink {
 	var out []encounterLink
 	for _, qu := range all {
 		fires := func(from int, evs []database.QuestEvent) {
@@ -94,15 +163,24 @@ func encounterLinks(all []*database.Quest) []encounterLink {
 					continue
 				}
 				var between [][]string
+				var before *database.QuestStep // the step after from, or a later one, done before st
+				pb := 0
+				if e.PutBack > 0 && e.PutBack < from {
+					pb = e.PutBack
+				}
 				for _, st := range stepsInOrder(qu) {
-					if st.Step <= from || st.Kind != database.StepKill && st.Kind != database.StepLoot {
+					if st.Step <= from {
+						continue
+					}
+					if wants := missedLoot(qu, before, st, leaves); len(wants) > 0 {
+						out = append(out, encounterLink{quest: qu.ID, from: from, kill: st.Step, putback: pb, trigger: e.Trigger,
+							targets: append([]string{before.Target}, before.Also...), loot: true, between: append([][]string(nil), between...), wants: wants})
+					}
+					before = st
+					if st.Kind != database.StepKill && st.Kind != database.StepLoot {
 						continue
 					}
 					targets := append([]string{st.Target}, st.Also...)
-					pb := 0
-					if e.PutBack > 0 && e.PutBack < from {
-						pb = e.PutBack
-					}
 					out = append(out, encounterLink{quest: qu.ID, from: from, kill: st.Step, putback: pb, trigger: e.Trigger, targets: targets,
 						loot: st.Kind == database.StepLoot || turkeyKill(qu, st), between: append([][]string(nil), between...)})
 					between = append(between, targets)
@@ -134,6 +212,9 @@ func (q *QuestEngine) checkStranded(now time.Time) {
 			key := l.key()
 			cq := c.quests[l.quest]
 			onKill := cq != nil && cq.Active() && cq.Step > l.from && cq.Step <= l.kill
+			if l.wants != nil {
+				onKill = onKill && cq.Step == l.kill // past the kill, on the step that wants what it left
+			}
 			if !onKill || !e.spawnsAny(l.trigger, l.targets) || !e.spawnsEach(l.trigger, l.between) || e.RunningNamed(l.trigger) ||
 				q.gw != nil && q.gw.CopyStands(l.targets, l.loot) {
 				delete(c.stranded, key)
@@ -158,8 +239,15 @@ func (q *QuestEngine) checkStranded(now time.Time) {
 			if now.Sub(first) < strandGrace {
 				continue
 			}
+			var lost []database.ItemCount
+			if l.wants != nil {
+				if lost = q.lacksLocked(p, l.wants); len(lost) == 0 {
+					c.stranded[key] = now // it has it: its pack and bank read again a grace from now
+					continue
+				}
+			}
 			delete(c.stranded, key)
-			q.putBackLocked(sess, p, c, cq, l)
+			q.putBackLocked(sess, p, c, cq, l, lost)
 		}
 	}
 }
@@ -196,8 +284,9 @@ func (e *TriggerEngine) spawnsAny(name string, npcs []string) bool {
 
 // putBackLocked is a stranded character's quest put back to its encounter's firing
 // step (forgotten for one its accept fires), what the steps from there took handed
-// back. Must be called with q.mu held.
-func (q *QuestEngine) putBackLocked(sess *session.Session, p *entity.Player, c *questChar, cq *database.CharQuest, l encounterLink) {
+// back. lost is what it did not take off the creature it did kill (missedLoot), nil
+// for a kill that did not come. Must be called with q.mu held.
+func (q *QuestEngine) putBackLocked(sess *session.Session, p *entity.Player, c *questChar, cq *database.CharQuest, l encounterLink, lost []database.ItemCount) {
 	qu := q.cat.byID[l.quest]
 	if qu == nil {
 		return
@@ -224,11 +313,21 @@ func (q *QuestEngine) putBackLocked(sess *session.Session, p *entity.Player, c *
 	}
 	q.clearSpawnsLocked(c.serverID, qu.ID, 0)
 	idx := c.index(qu.ID)
+	why, did := fmt.Sprintf("the encounter ended before %s fell", l.targets[0]), fmt.Sprintf("%s did not fall", l.targets[0])
+	if len(lost) > 0 {
+		item := fmt.Sprintf("item %d", lost[0].PatternID)
+		if q.items != nil {
+			if pat, err := q.items.GetItemPattern(lost[0].PatternID); err == nil && pat != nil {
+				item = pat.ItemName
+			}
+		}
+		why, did = fmt.Sprintf("%s is gone and you have no %s", l.targets[0], item), fmt.Sprintf("its %s was not taken", item)
+	}
 	var said string
 	if l.from == 0 {
 		q.giveUpLocked(cq)
 		q.dropLineLocked(sess, c, idx)
-		said = fmt.Sprintf("%s: the encounter ended before %s fell. The quest is yours to take again.", qu.Name, l.targets[0])
+		said = fmt.Sprintf("%s: %s. The quest is yours to take again.", qu.Name, why)
 	} else {
 		old := q.lineLocked(cq)
 		cq.Step, cq.Count = to, 0
@@ -238,13 +337,13 @@ func (q *QuestEngine) putBackLocked(sess *session.Session, p *entity.Player, c *
 			q.addLineLocked(sess, c, text)
 		}
 		q.saveLocked(cq)
-		said = fmt.Sprintf("%s: the encounter ended before %s fell. Its step is yours to do again.", qu.Name, l.targets[0])
+		said = fmt.Sprintf("%s: %s. Its step is yours to do again.", qu.Name, why)
 		if l.putback > 0 {
-			said = fmt.Sprintf("%s: the encounter ended before %s fell. You must begin again from an earlier step.", qu.Name, l.targets[0])
+			said = fmt.Sprintf("%s: %s. You must begin again from an earlier step.", qu.Name, why)
 		}
 	}
 	lines := append([]string{said}, q.rewardLocked(sess, p, back, economy.QuestRefund)...)
 	q.tellLocked(c, sess, "", lines...)
-	log.Printf("Quests: %s's %q put back from step %d to step %d: no run of %q lives and %s did not fall (handed back: %d items, %d tunar)",
-		p.Name, qu.Name, at, to, l.trigger, l.targets[0], len(back.Items), back.Tunar)
+	log.Printf("Quests: %s's %q put back from step %d to step %d: no run of %q lives and %s (handed back: %d items, %d tunar)",
+		p.Name, qu.Name, at, to, l.trigger, did, len(back.Items), back.Tunar)
 }

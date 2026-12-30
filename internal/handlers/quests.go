@@ -784,7 +784,7 @@ func (q *QuestEngine) publishLocked() error {
 	cat.leads = questLeadsOf(cat.all)
 	cat.sets = questSetsOf(&cat) // questsets.go
 	cat.homeClassLevels = homeClassLevelsOf(cat.all)
-	cat.encounters = encounterLinks(cat.all)
+	cat.encounters = encounterLinks(cat.all, q.leavesItem)
 	cat.places = placeQuestsOf(cat.all) // questplaceoffer.go
 	cat.nears = nearQuestsOf(cat.all)   // questnear.go
 	cat.falls = fallQuestsOf(cat.all)   // questfall.go

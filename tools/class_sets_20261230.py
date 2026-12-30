@@ -74,9 +74,10 @@ def plan(db):
         if len(now) != 1 or now[0]["step"] != step:
             sys.exit(f"quest {quest} does not end with step {step}")
         by = json.loads(now[0]["byclass"] or "{}")
+        level = r.get("level") or (35 if quest < 100787 else 45)
         for cls, pid in enumerate(r["items"]):
             piece = pieces.get(pid) or next(iter(rows(db, "itempattern", "patternid = ?", (pid,))), None)
-            if not piece or piece["classuse"] != 1 << cls or piece["levelreq"] != (35 if quest < 100787 else 45):
+            if not piece or piece["classuse"] != sum(1 << c for c, i in enumerate(r["items"]) if i == pid) or piece["levelreq"] != level:
                 sys.exit(f"quest {quest}: item {pid} is no piece of class {cls}'s")
             cell = by.get(str(cls), {})
             gives = str(cell.get("items", "")).strip()

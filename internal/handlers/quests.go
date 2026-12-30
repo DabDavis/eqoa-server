@@ -3088,8 +3088,30 @@ func (q *QuestEngine) rewardLocked(sess *session.Session, p *entity.Player, rw d
 	return lines
 }
 
+// keepTaughtForRanks notes a quest's spell not taught because ranks replaced
+// it as one they took (cmtaken.go), so their removal gives the player what the
+// quest taught. A rank bought before that was kept gives back every spell it
+// replaces already, and is left so.
+func (q *QuestEngine) keepTaughtForRanks(p *entity.Player, spellID int, ranks []int) {
+	if q.db == nil {
+		return
+	}
+	store := database.NewSQLiteCharacterStore(q.db)
+	tracked, err := store.CMTaken(p.CharServerID, ranks)
+	if err != nil {
+		log.Printf("Quests: %s's spell %d, what its masteries took: %v", p.Name, spellID, err)
+		return
+	}
+	for id := range tracked {
+		if err := store.NoteCMTaken(p.CharServerID, id, []int{spellID}); err != nil {
+			log.Printf("Quests: %s's spell %d not kept for rank %d: %v", p.Name, spellID, id, err)
+		}
+	}
+}
+
 // teachLocked puts a spell in the player's book as a scribe does, unless it is
-// there; it reports the spell's name and whether it was added.
+// there or a mastery rank it owns replaced it; it reports the spell's name and
+// whether it was added.
 func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spellID int) (string, bool) {
 	if q.spells == nil {
 		return "", false
@@ -3107,6 +3129,16 @@ func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spell
 		if e.Pattern.SpellID == spellID {
 			return "", false
 		}
+	}
+	// a spell a mastery rank it owns replaced is not taught again beside the
+	// rank's own (The Enraged Wolf put Pain Touch back beside Infernal Hatred
+	// 1's Pain Touch +), as its scroll is refused (scribe.go)
+	if taken, err := rankTakenSpells(q.spells, p.CharServerID); err != nil {
+		log.Printf("Quests: %s's masteries: %v (read as none)", p.Name, err)
+	} else if ranks := taken[spellID]; len(ranks) > 0 {
+		q.keepTaughtForRanks(p, spellID, ranks)
+		log.Printf("Quests: %s is not taught spell %d: a mastery it owns replaced it (ranks %v)", p.Name, spellID, ranks)
+		return "", false
 	}
 	if err := q.spells.AddSpell(p.CharServerID, spellID, displayRun(book, 1)); err != nil {
 		log.Printf("Quests: teaching %s spell %d: %v", p.Name, spellID, err)

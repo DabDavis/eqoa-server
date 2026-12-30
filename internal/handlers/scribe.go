@@ -319,7 +319,7 @@ func (h *EquipHandler) scribe(sess *session.Session, player *entity.Player, idx 
 	// out (a bard's Anthem of Hope beside Anthem of Hope +) refuses nothing.
 	if taken, err := h.rankTaken(player.CharServerID); err != nil {
 		log.Printf("Scribe: %s, %q: the masteries: %v (read as none)", player.Name, p.ItemName, err)
-	} else if taken[spell.SpellID] {
+	} else if len(taken[spell.SpellID]) > 0 {
 		unlock()
 		refuse(scribeKnown)
 		return
@@ -481,20 +481,27 @@ func (h *EquipHandler) scribeAscended(sess *session.Session, player *entity.Play
 }
 
 // rankTaken is the spells the mastery ranks a character owns took out of its
-// book (entity.CMRank.BookChange's takes, each entry's alternatives too), a
-// wizard's familiar never (isFamiliar: the Guardian and Gargoyle Familiar
-// ranks put another pet beside it, as the Spell Archivist reads them,
-// takenByOwned).
-func (h *EquipHandler) rankTaken(serverID uint32) (map[int]bool, error) {
-	owned, err := h.spells.OwnedRanks(serverID)
+// book, each with those ranks (rankTakenSpells).
+func (h *EquipHandler) rankTaken(serverID uint32) (map[int][]int, error) {
+	return rankTakenSpells(h.spells, serverID)
+}
+
+// rankTakenSpells is the spells the mastery ranks a character owns take out of
+// its book (entity.CMRank.BookChange's takes, each entry's alternatives too),
+// each with the ranks that take it: the scribe's, and a quest's teaching's
+// (teachLocked). A wizard's familiar is never one (isFamiliar: the Guardian and
+// Gargoyle Familiar ranks put another pet beside it, as the Spell Archivist
+// reads them, takenByOwned).
+func rankTakenSpells(spells *database.SpellbookStore, serverID uint32) (map[int][]int, error) {
+	owned, err := spells.OwnedRanks(serverID)
 	if err != nil || len(owned) == 0 {
 		return nil, err
 	}
-	rows, err := h.spells.MasteryRanks()
+	rows, err := spells.MasteryRanks()
 	if err != nil {
 		return nil, err
 	}
-	out := map[int]bool{}
+	out := map[int][]int{}
 	for _, row := range rows {
 		if !row.Enabled || !owned[row.ID] {
 			continue
@@ -503,7 +510,7 @@ func (h *EquipHandler) rankTaken(serverID uint32) (map[int]bool, error) {
 		for _, a := range takes {
 			for _, id := range append([]int{a.SpellID}, a.Alts...) {
 				if id > 0 && !isFamiliar(a.Name) {
-					out[id] = true
+					out[id] = append(out[id], row.ID)
 				}
 			}
 		}

@@ -66,9 +66,9 @@ func illusionTime(name string) time.Duration {
 	return illusionDuration
 }
 
-// castNotInGroup refuses a glamour at someone outside the caster's group, in
-// the red of the reference server's other refusals. The words are ours: no recording
-// has one.
+// castNotInGroup refuses a glamour or an illusion at someone outside the
+// caster's group, in red as the other refusals. The words are ours: no
+// recording has one.
 const castNotInGroup = "Target is not in your group."
 
 // illusionRaces are the player races an illusion's name may give, on the
@@ -507,6 +507,25 @@ func (w *World) bodySizeLocked(model uint32) float32 {
 	return best
 }
 
+// groupedWith reports t in p's group, or raid (one group here).
+func groupedWith(p, t *Player) bool { return p.GroupID != 0 && t.GroupID == p.GroupID }
+
+// formLeftGroupLocked reports a form for its caster's group (a glamour, or an
+// "Illusion: X" of target scope) landing on a player no longer in it, and tells
+// its caster so: one who left during the cast gets nothing. Must be called with
+// the lock held.
+func (w *World) formLeftGroupLocked(cs *castState, caster *Player, casterSess *session.Session, t *Player) bool {
+	d := &cs.spell.Def
+	if cs.spell.Scope != 1 || d.FormKind != FormGroup && !d.IllusionNamed || t == caster || groupedWith(caster, t) {
+		return false
+	}
+	if casterSess != nil {
+		w.sendColoredLocked(casterSess, castNotInGroup, castRefusalRGB)
+	}
+	log.Printf("Cast: %s's %q lands on %s, out of its group by now: nothing given", caster.Name, cs.spell.Name, t.Name)
+	return true
+}
+
 // glamourTargetsLocked is whom a glamour lands on: the caster when it names
 // no one or itself, a member of the caster's group in its range, else no
 // one, with the line refusing it.
@@ -525,7 +544,7 @@ func (w *World) glamourTargetsLocked(sess *session.Session, p *Player, spell *Ca
 	if t == p {
 		return []EntityID{p.ServerID}, ""
 	}
-	if p.GroupID == 0 || t.GroupID != p.GroupID {
+	if !groupedWith(p, t) {
 		return nil, castNotInGroup
 	}
 	if t.World != p.World || outOfRange(p, t.X, t.Y, t.Z, spell.Range) {
@@ -535,12 +554,14 @@ func (w *World) glamourTargetsLocked(sess *session.Session, p *Player, spell *Ca
 }
 
 // illusionTargetsLocked is whom an "Illusion: <form>" spell of target scope
-// (1, the spell window's "Cast: Target") lands on: the chosen player, any
-// living one the caster can reach and see, its body by that player's own sex;
-// the caster when nothing, itself, a creature or a dead player is targeted, as
-// a helpful spell needs a friend (the owner, 2026-11-18, Live petition 5253:
-// "Make them targetable"; until then every illusion was its caster's, a GM's F3
-// 20261025-173245). A Hardcore character's aid rule still applies at the
+// (1, the spell window's "Cast: Target") lands on: the chosen member of the
+// caster's group, a living one the caster can reach and see, its body by that
+// player's own sex; the caster when nothing, itself, a creature or a dead
+// player is targeted, as a helpful spell needs a friend; no one, with the line
+// refusing it, at a player outside the group, as a glamour (the owner,
+// 2026-11-18, Live petition 5253: "Make them targetable", then on any player;
+// the owner, 2026-12-30: "illusions that are targetable can only be cast on
+// group members"). A Hardcore character's aid rule still applies at the
 // landing (hcrules.go). "X Form" spells and illusions of self scope stay the
 // caster's.
 func (w *World) illusionTargetsLocked(sess *session.Session, p *Player, spell *CastSpell, targetObjectID uint32) ([]EntityID, string) {
@@ -554,6 +575,9 @@ func (w *World) illusionTargetsLocked(sess *session.Session, p *Player, spell *C
 	t, isPlayer := ent.(*Player)
 	if !isPlayer || t == p || t.IsDead() {
 		return []EntityID{p.ServerID}, ""
+	}
+	if !groupedWith(p, t) {
+		return nil, castNotInGroup
 	}
 	if t.World != p.World || outOfRange(p, t.X, t.Y, t.Z, spell.Range) {
 		return nil, refuseOutOfRange(p, spell, t.Name, t.X, t.Y, t.Z, spell.Range)

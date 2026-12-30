@@ -330,11 +330,12 @@ func TestTrueFormEndsAFormThatHolds(t *testing.T) {
 	}
 }
 
-// An "Illusion: <race>" of target scope lands on the player chosen, any
-// living one in reach, not only in the caster's group, in that player's own
-// sex's body; at no one or at a creature it is the caster's own; one of self
-// scope stays the caster's (the owner, 2026-11-18, Live petition 5253:
-// "Make them targetable").
+// An "Illusion: <race>" of target scope lands on the chosen member of
+// the caster's group, in that player's own sex's body; at a player outside it
+// (the caster in no group, or in another) it is refused in red; at no one or
+// at a creature it is the caster's own; one of self scope stays the caster's
+// (the owner, 2026-11-18, Live petition 5253: "Make them targetable";
+// 2026-12-30: "can only be cast on group members").
 func TestIllusionLandsOnTheChosenPlayer(t *testing.T) {
 	c := illusionRig(t)
 	sess2 := c.w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 12), Port: 7000}, 2, 2, 2, 3, true)
@@ -347,7 +348,28 @@ func TestIllusionLandsOnTheChosenPlayer(t *testing.T) {
 	vs.ChannelEntity[1] = friend.ServerID
 	vs.ChannelObjectID[1] = 0x01312E99
 
-	// a player outside the caster's group: the friend becomes the troll woman
+	// a player outside the caster's group: refused, nothing changes
+	outside := func(what string, caster, target uint32) {
+		t.Helper()
+		c.p.GroupID, friend.GroupID = caster, target
+		c.sent()
+		if c.w.StartCast(c.sess, troll(), 0x01312E99, c.at(0)) {
+			t.Fatalf("%s: an illusion at someone outside the group began", what)
+		}
+		if msgs := c.sent(); len(msgs) != 1 || chatText(msgs[0]) != castNotInGroup {
+			t.Fatalf("%s: the refusal: %x", what, msgs)
+		}
+		if m, _ := channelBody(friend); m != 223572789 || len(friend.Buffs) != 0 {
+			t.Fatalf("%s: the friend: model %d, effects %+v", what, m, friend.Buffs)
+		}
+	}
+	outside("neither in a group", 0, 0)
+	outside("the caster in none", 0, 7)
+	outside("the friend in another", 7, 8)
+
+	// a member of it: the friend becomes the troll woman
+	c.p.GroupID, friend.GroupID = 7, 7
+	c.w.groups = map[uint32]*Group{7: {ID: 7, Members: []EntityID{c.p.ServerID, friend.ServerID}}}
 	c.land(t, troll(), 0x01312E99, 0)
 	if m, _ := channelBody(friend); m != trollFemale {
 		t.Fatalf("the friend: model %d, want the troll woman's %d", m, trollFemale)
@@ -378,7 +400,9 @@ func TestIllusionLandsOnTheChosenPlayer(t *testing.T) {
 	if c.w.StartCast(c.sess, elfIll, 0x01312E99, c.at(40*time.Second)) {
 		t.Fatal("an illusion at a player out of reach began")
 	}
-	c.sent()
+	if msgs := c.sent(); len(msgs) == 0 || chatText(msgs[0]) == castNotInGroup {
+		t.Errorf("out of reach: %x", msgs)
+	}
 	friend.X = 104
 
 	// self scope: the caster's, whoever is chosen
@@ -452,6 +476,45 @@ func TestGroupFormLandsOnTheWholeGroup(t *testing.T) {
 		for _, p := range []*Player{far, stranger} {
 			if m, _ := channelBody(p); m != uint32(p.ModelID) || len(p.Effects) != 0 {
 				t.Errorf("target %#x: %s is model %#x with %d effects, want its own body and none", target, p.Name, m, len(p.Effects))
+			}
+		}
+	}
+}
+
+// An illusion or a glamour whose target is no longer of the caster's group as
+// it lands gives it nothing and tells the caster why: a member invited, cast
+// at and gone before the five seconds are up kept the form. The control: one
+// still a member as it lands has it.
+func TestFormNeedsItsTargetInTheGroupAsItLands(t *testing.T) {
+	elf := illusionSpell(503, "Glamour: Elf", "Elf form, Faction Change, Increase DEX by 10, 10min", "CM: Illusion and faction change.")
+	for _, spell := range []CastSpell{troll(), elf} {
+		for _, leaves := range []bool{false, true} {
+			c := illusionRig(t)
+			friend := &Player{ServerID: 1002, Name: "Friend", Race: 0, Sex: 1, ModelID: 223572789, Size: 1, HP: 100, MaxHP: 100, X: 104, Y: 10, Z: 100}
+			c.w.Players[friend.ServerID] = friend
+			vs := GetOrCreateVisibility(c.sess)
+			vs.ChannelEntity[1] = friend.ServerID
+			vs.ChannelObjectID[1] = 0x01312E99
+			c.p.GroupID, friend.GroupID = 7, 7
+			c.w.groups = map[uint32]*Group{7: {ID: 7, Members: []EntityID{c.p.ServerID, friend.ServerID}}}
+			if !c.w.StartCast(c.sess, spell, 0x01312E99, c.at(0)) {
+				t.Fatalf("%s did not begin", spell.Name)
+			}
+			if leaves {
+				friend.GroupID = 0
+			}
+			c.sent()
+			c.tick(spell.CastTime + castLand)
+			told := false
+			for _, m := range redLines(c.sess) {
+				told = told || m == castNotInGroup
+			}
+			m, _ := channelBody(friend)
+			if changed := m != 223572789 || len(friend.Buffs) != 0; changed == leaves || told != leaves {
+				t.Errorf("%s, leaves %v: model %d, effects %+v, refusal told %v", spell.Name, leaves, m, friend.Buffs, told)
+			}
+			if m, _ := channelBody(c.p); m != gnomeMale {
+				t.Errorf("%s, leaves %v: the caster became model %d", spell.Name, leaves, m)
 			}
 		}
 	}

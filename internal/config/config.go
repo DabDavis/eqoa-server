@@ -464,6 +464,10 @@ type WorldConfig struct {
 	CorpseDecay  time.Duration `yaml:"corpse_decay"`
 	RespawnAfter time.Duration `yaml:"respawn_after"`
 	RoamRadius   float32       `yaml:"roam_radius"`
+	// LevelSpread is how many levels a camp's creature may be under or over its row's,
+	// drawn afresh at each return from a death (entity/levelroll.go; the owner,
+	// 2026-12-30): 0, unset, none: every creature its row's level every life.
+	LevelSpread int `yaml:"level_spread"`
 	// CorpseOpenAfter is how long after its death a raid's kill's corpse is
 	// its kill group's alone, then anyone's (unset or 0: 6m; below 0, always its
 	// group's). entity/corpseopen.go. CorpseDecayAfter is how long a raid's kill's

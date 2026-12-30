@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -150,8 +151,12 @@ func (w *World) npcStatsLocked(npc *NPC, viewer *Player, now time.Time) []string
 	if class < 0 || class > 14 {
 		class = 0
 	}
-	out := []string{fmt.Sprintf("%s: level %d %s NPC (row %d), HP %d/%d, size %.2f, body 0x%08X",
-		npc.Name, npc.Level, nameIn(classNames, class), npc.NPCID, npc.HP, npc.MaxHP, npc.Size, uint32(npc.ModelID))}
+	level := strconv.Itoa(npc.Level)
+	if own := npc.ownLevel(); own != npc.Level {
+		level += fmt.Sprintf(" (its row's %d)", own) // this life's draw (levelroll.go)
+	}
+	out := []string{fmt.Sprintf("%s: level %s %s NPC (row %d), HP %d/%d, size %.2f, body 0x%08X",
+		npc.Name, level, nameIn(classNames, class), npc.NPCID, npc.HP, npc.MaxHP, npc.Size, uint32(npc.ModelID))}
 	switch {
 	case npc.Owner != 0:
 		owner := "someone"

@@ -268,6 +268,9 @@ type NPC struct {
 	// PrimaryWeapon, SecondaryWeapon and Shield carry what this spawn's roll
 	// gave it (heldgear.go)
 	kit npcKit
+	// levelDraw is how far over its row's level (under it, below 0) the Level of
+	// this life of its is (levelroll.go: ownLevel)
+	levelDraw int
 
 	LastCombatTime time.Time
 	// Power is a pet's (summoned or charmed), regenerated as a player's

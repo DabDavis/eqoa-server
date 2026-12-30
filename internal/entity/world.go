@@ -449,6 +449,9 @@ type World struct {
 	// talkReach: npcs rows talked to only from nearer than InteractRange, table
 	// npctalkreach (talkreach.go)
 	talkReach map[EntityID]database.TalkReach
+	// levels is how far the camps' creatures' levels go from their rows', drawn
+	// each life: world.level_spread, table npclevelrange (levelroll.go)
+	levels levelRolls
 	// contentPending: NPCs of a locked content pack, fighting, charmed or dead
 	// when it was locked, still to be held out of the world (contenthold.go)
 	contentPending map[EntityID]bool

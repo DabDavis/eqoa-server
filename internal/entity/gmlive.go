@@ -53,6 +53,7 @@ func (w *World) UpsertNPC(rec *database.NPCRecord, class int) (created bool, err
 	}
 	w.putNPCLocked(fresh)
 	w.SpatialIndex.Insert(fresh.ServerID, fresh.X, fresh.Z)
+	w.levels.rows = nil // its name on a row more (levelroll.go)
 	return true, nil
 }
 
@@ -68,6 +69,7 @@ func (w *World) RemoveNPC(id EntityID) (string, bool) {
 	}
 	w.removeNPCLocked(npc)
 	delete(w.affected, id)
+	w.levels.rows = nil // its name on a row fewer (levelroll.go)
 	return npc.Name, true
 }
 
@@ -369,6 +371,7 @@ func (w *World) ReloadNPCs(store *database.NPCStore) (loaded, removed int, err e
 			removed++
 		}
 	}
+	w.levels.rows = nil // counted again (levelroll.go)
 	return loaded, removed, nil
 }
 
@@ -406,7 +409,8 @@ func (w *World) charmGoesForRemakeLocked(npc *NPC) {
 }
 
 // npcSameRecord is whether two NPCs were made from the same row as it was:
-// every field NPCFromRecord sets from it.
+// every field NPCFromRecord sets from it; the level by the row's, whatever this
+// life of either drew (levelroll.go), and with it the hit points that go by it.
 func npcSameRecord(a, b *NPC) bool {
 	return a.Name == b.Name && a.SpawnX == b.SpawnX && a.SpawnY == b.SpawnY && a.SpawnZ == b.SpawnZ &&
 		a.SpawnFacing == b.SpawnFacing && a.World == b.World && a.ModelID == b.ModelID && a.Size == b.Size &&
@@ -415,7 +419,7 @@ func npcSameRecord(a, b *NPC) bool {
 		a.Forearm == b.Forearm && a.NPCGloves == b.NPCGloves && a.NPCLegs == b.NPCLegs && a.Feet == b.Feet &&
 		a.Head == b.Head && a.HairColor == b.HairColor && a.HairLength == b.HairLength &&
 		a.HairStyle == b.HairStyle && a.Face == b.Face && a.RobeStyle == b.RobeStyle && a.Race == b.Race &&
-		a.MaxHP == b.MaxHP && a.Level == b.Level && a.Class == b.Class
+		a.ownLevel() == b.ownLevel() && (a.Level != b.Level || a.MaxHP == b.MaxHP) && a.Class == b.Class
 }
 
 // PlayerState is a player in the world as the GM panel lists it.

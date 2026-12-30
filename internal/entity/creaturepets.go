@@ -260,7 +260,7 @@ func (w *World) makeCreaturePetLocked(owner, t *NPC, offset, slot int) *NPC {
 	}
 	c.RespawnTime, c.RespawnMax = owner.RespawnTime, owner.RespawnMax
 	c.EventAggro = owner.EventAggro
-	w.setCreaturePetLevelLocked(c, max(1, owner.Level+offset))
+	w.setNPCLevelLocked(c, max(1, owner.Level+offset)) // levelroll.go
 	st := w.cpets.owners[owner.ServerID]
 	st.pets = append(st.pets, c.ServerID)
 	if in := w.dungeons.insts[owner.Instance]; owner.Instance != 0 && w.dungeonWorldLocked(owner.World) && in != nil {
@@ -320,14 +320,6 @@ func (w *World) creaturePetLevelLocked(world uint8, x, y, z, reach float32) bool
 	}
 	_, ok := w.nearFloorLocked(world, x, y, z, reach)
 	return ok
-}
-
-// setCreaturePetLevelLocked gives a pet its level: its combat figures and hit points as a row of that level's
-// (fromRecord's, applyBalanceLocked's). Must be called with the lock held.
-func (w *World) setCreaturePetLevelLocked(c *NPC, level int) {
-	c.Level = level
-	c.OffMod, c.DefMod, c.WeaponDamage = NPCOffMod(level), NPCDefMod(level), NPCWeaponDamage(level)
-	w.applyBalanceLocked(c)
 }
 
 // removeCreaturePetLocked takes a pet out of the world at once. Must be called with the lock held.

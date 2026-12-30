@@ -100,6 +100,7 @@ func (w *World) leaveCorpseLocked(npc *NPC) *NPC {
 		c.Shield = npc.Shield
 		c.lootShown, c.lootWithout = npc.lootShown, npc.lootWithout
 	}
+	c.Level, c.levelDraw, c.MaxHP = npc.Level, npc.levelDraw, npc.MaxHP // of the life that ended (levelroll.go)
 	c.HP, c.Dead = 0, true
 	c.DeathTime, c.corpseHeld = npc.DeathTime, npc.corpseHeld
 	c.soloDecay = 0 // a raid's kill's (corpsesolo.go)

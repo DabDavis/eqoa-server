@@ -189,7 +189,7 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 	h.takeRaidKillLocked(ls, npc, died) // a raid's kill, rolled at its death (raidloot.go)
 	c := ls.corpses[npc.ServerID]
 	if c == nil || !c.died.Equal(died) {
-		c = h.rollCorpse(npc, died, npc.Level) // the spawn's, whoever opens it (entity/spawnloot.go)
+		c = h.rollCorpse(npc, died, npc.LootLevel()) // the spawn's, whoever opens it (entity/spawnloot.go)
 		ls.corpses[npc.ServerID] = c
 	}
 	h.servedHoldersLocked(c, sess, h.charOf(sess), sessionInvList(sess)) // one held already: the next one's (lootshare.go)
@@ -234,7 +234,7 @@ func (h *NPCWindowHandler) OpenCorpse(sess *session.Session, npc *entity.NPC) bo
 // (corpseDice), so it holds the same items whoever kills it and whoever opens
 // it first (the owner, 2026-11-18: "loot drops should be determined at spawn
 // not death"). Its gear is judged against level (OpenCorpse and a raid's kill
-// give the creature's own).
+// give the creature's own, its row's: entity's LootLevel).
 func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int) *corpse {
 	// Both the raid worker and the first opener roll here.
 	if npc.EmptyCorpse {
@@ -243,7 +243,7 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 	var items []database.CharInventoryEntry
 	var tunar int
 	// a corpse of nothing, a pet's or a charmed one's rolls as it always did (rollsCategories)
-	if l, ok := h.spawnLootOf(npc); ok && level == npc.Level && rollsCategories(npc) {
+	if l, ok := h.spawnLootOf(npc); ok && level == npc.LootLevel() && rollsCategories(npc) {
 		items, tunar = openItems(l.Items), l.Tunar // a pack locked since its spawn (contentlock.go)
 		log.Printf("Loot: %q (level %d) holds its spawn's roll: %d items", npc.Name, npc.Level, len(items))
 	} else {
@@ -292,7 +292,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 	// and what its loot tables roll (loottables, npcloot), then the tables every
 	// creature's corpse rolls (npcloot's "*")
 	for _, name := range lootNames(npc) {
-		if rolls, err := h.inv.NPCLootRolls(name, npc.Level); err != nil {
+		if rolls, err := h.inv.NPCLootRolls(name, npc.LootLevel()); err != nil {
 			log.Printf("Loot: %q's loot tables (%q): %v", npc.Name, name, err)
 		} else if len(rolls) > 0 {
 			for i := range rolls {
@@ -310,7 +310,7 @@ func (h *NPCWindowHandler) rollSpawn(npc *entity.NPC, level int, talk bool) ([]d
 	// and a roll a category (lootcategory.go), but for a pet's, a
 	// charmed creature's or a training dummy's corpse
 	if rollsCategories(npc) {
-		if rolls, err := h.inv.CategoryRollsOf(entity.RowKey(npc.Row()), npc.Name, npc.Level); err != nil { // a spawn's own row first (lootcategory.go)
+		if rolls, err := h.inv.CategoryRollsOf(entity.RowKey(npc.Row()), npc.Name, npc.LootLevel()); err != nil { // a spawn's own row first (lootcategory.go)
 			log.Printf("Loot: %q's loot categories: %v", npc.Name, err)
 		} else if len(rolls) > 0 {
 			for i := range rolls {

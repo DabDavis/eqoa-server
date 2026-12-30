@@ -665,6 +665,13 @@ world:
   # corpse_decay: 3m
   # respawn_after: 60s
   # roam_radius: 70
+  # How many levels a camp's creature may be under or over its row's (npcs.npc_level),
+  # drawn afresh at each return from a death: 1, a level under, the row's or a level
+  # over, each as likely, as the live game's spawns had three levels. Not the named,
+  # a town's guards, raid creatures, or rows under level 10; table npclevelrange gives
+  # one name or row a range of its own. Unset or 0: every creature is its row's level
+  # every life. entity/levelroll.go.
+  # level_spread: 1
   # How long after its death a raid's kill's corpse is its kill group's alone, then
   # anyone's (unset or 0: 6m; below 0, always its group's: entity/corpseopen.go),
   # and how long a raid's lootable corpse lies from its death (unset or 0: 20m; at or

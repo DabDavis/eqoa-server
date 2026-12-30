@@ -65,6 +65,8 @@ type KeptCopy struct {
 	// Lies is its own corpse time (CorpseDecay: a corpse left to linger, corpselinger.go),
 	// zero the world's
 	Lies time.Duration `json:"lies,omitempty"`
+	// Draw is how far over its row's the Level its life drew is (levelroll.go)
+	Draw int `json:"draw,omitempty"`
 }
 
 // keepsCopyCorpse reports a copy whose corpse a restart carries (the file's
@@ -90,7 +92,7 @@ func (w *World) KeepCopies() []KeptCopy {
 			Place: [4]float32{npc.X, npc.Y, npc.Z, npc.Facing}, Level: npc.Level, MaxHP: npc.MaxHP,
 			NPCType: npc.NPCType, Quest: npc.QuestSpawn, Event: npc.EventAggro,
 			Died: npc.DeathTime, Gone: npc.CorpseGone, CorpseHeld: npc.corpseHeld, Held: npc.GMHeld, GuardsKill: npc.guardHit,
-			Lies: npc.CorpseDecay, SoloDecay: npc.soloDecay, Checks: npc.corpseChecks}
+			Lies: npc.CorpseDecay, SoloDecay: npc.soloDecay, Checks: npc.corpseChecks, Draw: npc.levelDraw}
 		if (&KeptNPC{Spawn: k.Place}).finite() {
 			out = append(out, k)
 		}
@@ -121,7 +123,7 @@ func (w *World) RestoreCopies(kept []KeptCopy) (ids map[EntityID]EntityID, lost 
 			want = 0
 		}
 		c := w.spawnCopyAsLocked(t, k.Place[0], k.Place[1], k.Place[2], k.Place[3], k.World, want)
-		c.Name, c.Level, c.NPCType = k.Name, k.Level, k.NPCType
+		c.Name, c.Level, c.levelDraw, c.NPCType = k.Name, k.Level, k.Draw, k.NPCType
 		c.QuestSpawn, c.EventAggro = k.Quest, k.Event
 		if k.MaxHP > 0 {
 			c.MaxHP = k.MaxHP

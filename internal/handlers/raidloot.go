@@ -442,7 +442,7 @@ func (h *NPCWindowHandler) startRaidLootLocked(ls *lootState, npc *entity.NPC, k
 	if npc.Owner != 0 || npc.Charm != nil || npc.Dummy != entity.NotDummy {
 		return // no one's to loot, or nothing to (loot.go)
 	}
-	c := h.rollCorpse(npc, k.Died, npc.Level) // the spawn's, as every corpse (loot.go)
+	c := h.rollCorpse(npc, k.Died, npc.LootLevel()) // the spawn's, as every corpse (loot.go)
 	// Each mark gets its own vote. Even identical marks enter as individual
 	// drops, bypassing the corpse's shared no-trade quest stacks.
 	if marks := h.rollHeroicMarks(k.HeroicBoss); len(marks) > 0 {

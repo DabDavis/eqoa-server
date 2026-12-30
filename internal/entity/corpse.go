@@ -385,6 +385,7 @@ func (w *World) respawnNPCLocked(npc *NPC) {
 		if npc.setHuntRhinoLevel(0) {
 			w.applyBalanceLocked(npc)
 		}
+		w.rollLevelLocked(npc) // a camp's creature draws its level for this life (levelroll.go)
 		// and what it carries of its row's weapons and shield this life (heldgear.go),
 		// and over that what its spawn's loot holds, out of view until it is rolled
 		// (spawnlook.go)

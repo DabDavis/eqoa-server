@@ -427,7 +427,7 @@ func (h *NPCWindowHandler) mercLoot(sess *session.Session, player *entity.Player
 	id, char := npc.ServerID, player.CharServerID
 	c := ls.corpses[id]
 	if c == nil || !c.died.Equal(mc.Died) {
-		c = h.rollCorpse(npc, mc.Died, npc.Level)
+		c = h.rollCorpse(npc, mc.Died, npc.LootLevel())
 		ls.corpses[id] = c
 	}
 	if c.raid != nil {

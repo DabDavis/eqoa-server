@@ -48,6 +48,7 @@ type KeptPet struct {
 	LeftMS    int64  `json:"left_ms,omitempty"`
 	Home      uint8  `json:"home,omitempty"`
 	HuntLevel int    `json:"hunt_level,omitempty"`
+	LifeLevel int    `json:"life_level,omitempty"` // the level it was charmed at, 0 its row's (levelroll.go)
 	// Stacks: a stacking charm took it (stackcharm.go), so it comes back
 	// beside a pet when one is out (KeptPlayer.SidePet's is always one)
 	Stacks bool `json:"stacks,omitempty"`
@@ -131,6 +132,7 @@ func (w *World) keptPetOfLocked(p *Player, ps *petState, now time.Time) *KeptPet
 		if low, _ := pet.huntRhinoBand(); low != 0 {
 			k.HuntLevel = pet.Level
 		}
+		k.LifeLevel = pet.keptLevel()
 		if !h.until.IsZero() {
 			k.LeftMS = max(h.until.Sub(now).Milliseconds(), 1)
 		}
@@ -173,6 +175,7 @@ func (w *World) RestorePet(sess *session.Session, k KeptPet, spell *CastSpell, n
 		if k.HuntLevel != 0 && npc.setHuntRhinoLevel(k.HuntLevel) {
 			w.applyBalanceLocked(npc)
 		}
+		w.keepLevelLocked(npc, k.LifeLevel) // the level it was charmed at (levelroll.go)
 		if npc.World == k.World {
 			oldX, oldZ := npc.X, npc.Z
 			npc.X, npc.Y, npc.Z, npc.Facing = k.Place[0], k.Place[1], k.Place[2], k.Place[3]

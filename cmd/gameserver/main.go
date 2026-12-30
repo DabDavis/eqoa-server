@@ -644,6 +644,12 @@ func main() {
 	} else if n > 0 {
 		log.Printf("NPCs: %d talked to only from nearer (npctalkreach)", n)
 	}
+	// How far the camps' creatures' levels go from their rows' (entity/levelroll.go,
+	// world.level_spread, table npclevelrange); drawn below, once what says which vary is read
+	gameWorld.SetLevelSpread(cfg.World.LevelSpread)
+	if _, err := gameWorld.LoadLevelRanges(db); err != nil {
+		log.Printf("WARNING: %v; no name has a level range of its own", err)
+	}
 	// The snowball bosses (entity/snowboss.go, tables snowboss and
 	// snowbosshits): the Giant Snowman
 	if n, err := gameWorld.LoadSnowBosses(db); err != nil {
@@ -1749,6 +1755,9 @@ func main() {
 	handlers.SetupDungeons(gameWorld, cfg.World.Dungeons, db)
 	handlers.SetupDuelArena(gameWorld)
 
+	// Each camp creature's level for its first life, before its loot is asked for at that
+	// level and before a kept file says what each had (entity/levelroll.go)
+	gameWorld.RollLevels()
 	// What each monster carries of its row's weapons and shield at this spawn, and the
 	// spawn's loot it asks for to show (world.held_gear: entity/heldgear.go,
 	// entity/spawnlook.go), once the templates, guards and rares are read and before a

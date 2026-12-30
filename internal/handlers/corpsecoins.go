@@ -53,7 +53,7 @@ func corpseCoins(npc *entity.NPC, roll func(int) int, named coinRange, wild bool
 	if wild {
 		return 0
 	}
-	return OrdinaryCorpseCoins(npc.Level, roll)
+	return OrdinaryCorpseCoins(npc.LootLevel(), roll)
 }
 
 // coinRange is a creature's npccoins row: coins_min..coins_max.

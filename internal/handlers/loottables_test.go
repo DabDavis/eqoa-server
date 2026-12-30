@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 )
 
@@ -56,6 +57,45 @@ func TestNPCLootRollsByNameAndLevel(t *testing.T) {
 	}
 	if rolls, _ := f.inv.NPCLootRolls("wasp", 15); len(rolls) != 0 {
 		t.Errorf("an unbound name: %+v", rolls)
+	}
+}
+
+// A camp's creature whose life drew a level past its table's (entity/levelroll.go) drops, and its
+// loot chart shows, what its row's level does: at 21 from a row of 20, the items of levels 10 to
+// 20. The control: a row of 21 holds none of them.
+func TestLootGoesByTheRowsLevel(t *testing.T) {
+	f := newCorpseFixture(t, 0)
+	bindLoot(t, f, "beetle", 100, 1)
+	h := &NPCWindowHandler{inv: f.inv}
+	w := entity.NewWorld()
+	w.SetLevelSpread(1)
+	row := func(id, level int) *entity.NPC {
+		t.Helper()
+		if _, err := w.UpsertNPC(&database.NPCRecord{ID: id, NPCName: "beetle", NPCLevel: level, XCoord: 12000, ZCoord: 12000, ModelID: 1}, 0); err != nil {
+			t.Fatal(err)
+		}
+		return w.NPCs[entity.EntityID(id)]
+	}
+	camp := []*entity.NPC{row(9001, 20), row(9002, 20), row(9003, 20)}
+	over := camp[0]
+	for i := 0; over.Level != 21; i++ {
+		if i > 500 {
+			t.Fatal("no life in 500 drew 21")
+		}
+		w.KillNPCNow(over.ServerID)
+		w.RespawnNPCNow(over.ServerID)
+	}
+	if over.LootLevel() != 20 {
+		t.Fatalf("its loot's level %d, want its row's 20", over.LootLevel())
+	}
+	if l := h.RollSpawnLoot(over); len(l.Items) != 1 {
+		t.Errorf("at 21 of a row of 20: %+v, want an item of the table", l.Items)
+	}
+	if _, rows := h.lootChart(over); len(rows) != 2 {
+		t.Errorf("its loot chart: %+v, want the table's two items", rows)
+	}
+	if l := h.RollSpawnLoot(row(9004, 21)); len(l.Items) != 0 {
+		t.Errorf("a row of 21: %+v, want nothing", l.Items)
 	}
 }
 

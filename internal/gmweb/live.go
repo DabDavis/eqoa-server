@@ -77,6 +77,8 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 		return s.liveSpawnOnly()
 	case "npctalkreach":
 		return s.liveTalkReach()
+	case "npclevelrange":
+		return s.liveLevelRanges()
 	case "npcpets":
 		return s.liveCreaturePets()
 	case "gmseasons", "npcseason", "lighttemplates", "lightstrings", "decorart", "decorassets":
@@ -427,6 +429,19 @@ func (s *Server) liveTalkReach() string {
 	return fmt.Sprintf("at once: the next talk uses it; %d NPC row(s) have a reach of their own", n)
 }
 
+// liveLevelRanges reads how far creatures' levels go from their rows' again
+// (entity/levelroll.go; the change is committed: the database is free).
+func (s *Server) liveLevelRanges() string {
+	if s.d.World == nil || s.d.DB == nil {
+		return "no world is running: at the next start"
+	}
+	n, err := s.d.World.LoadLevelRanges(s.d.DB)
+	if err != nil {
+		return "not applied to the world: " + err.Error()
+	}
+	return fmt.Sprintf("at each creature's next return from a death: %d name(s) and row(s) have a range of their own", n)
+}
+
 // liveCreaturePets reads the pets creatures summon again (entity/creaturepets.go; the change is committed: the
 // database is free).
 func (s *Server) liveCreaturePets() string {
@@ -694,7 +709,7 @@ func checkItemAuraRow(row map[string]any) error {
 // ruleNameColumns are the name-keyed rule tables whose name a GM's write
 // stores as database.NPCClassKey keys it (board 743: rows written with
 // capitals had matched no one).
-var ruleNameColumns = map[string]string{"npcclass": "name", "lootcreature": "npc_name"}
+var ruleNameColumns = map[string]string{"npcclass": "name", "lootcreature": "npc_name", "npclevelrange": "name"}
 
 // keyRuleNames stores a rule table's name in row as its key (ruleNameColumns):
 // "Acolyte Satyr" as "acolyte satyr"; a "#<row>" key is kept as it is.
@@ -745,6 +760,25 @@ func checkTintRow(row map[string]any) error {
 func checkSpawnOnlyRow(row map[string]any) error {
 	if name, _ := row["name"].(string); database.NPCClassKey(name) == "" {
 		return badRequest("name is the NPC's name, as in NPCs (any case)")
+	}
+	return nil
+}
+
+// checkLevelRangeRow holds an npclevelrange row to a name (or "#<row>") and
+// whole levels from 0 to database.LevelRangeMost each way.
+func checkLevelRangeRow(row map[string]any) error {
+	if v, ok := row["name"]; ok {
+		if name, _ := v.(string); database.NPCClassKey(name) == "" {
+			return badRequest("name is the NPC's name, as in NPCs (any case), or \"#<its row's id>\"")
+		}
+	}
+	for _, col := range []string{"below", "above"} {
+		if v, ok := row[col]; ok {
+			f, fok := asFloat(v)
+			if !fok || f != math.Trunc(f) || f < 0 || f > database.LevelRangeMost {
+				return badRequest("%s is a whole number of levels, 0 to %d", col, database.LevelRangeMost)
+			}
+		}
 	}
 	return nil
 }

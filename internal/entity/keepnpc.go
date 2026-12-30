@@ -38,6 +38,8 @@ package entity
 //     Moogie's Lay Hands is once an hour, a restart or no), dead or alive; a
 //     living were's infection spent, to its time (werecrit.go: a day, a restart
 //     or no), with its spawn's generation.
+//   - of each of these, the level its life drew (levelroll.go: LifeLevel). One
+//     that stands whole on its spawn is not carried for it: it draws anew.
 //   - one walking back to its spawn with its path taken away goes on doing so,
 //     and so does one with nothing to bring it back: left away from its spawn by
 //     a charm's end, say, standing or past its wander's reach of it (ToSpawn).
@@ -93,7 +95,10 @@ import (
 // KeptNPC is an NPC of a row that differs from what its row makes of it, as a
 // restart carries it.
 type KeptNPC struct {
-	HuntLevel int    `json:"hunt_level,omitempty"`
+	HuntLevel int `json:"hunt_level,omitempty"`
+	// LifeLevel is the level this life of its drew (levelroll.go), 0 its row's:
+	// of a creature the file carries for anything else, never a reason of its own.
+	LifeLevel int    `json:"life_level,omitempty"`
 	ID        uint32 `json:"id"`
 	Name      string `json:"name"`
 	// World and Spawn (x, y, z, facing) are what its row said at the writing, to
@@ -260,6 +265,7 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 	if !all && !away && !k.Dead && k.MaxHP == 0 && k.Home == nil && k.PathDir == 0 && !k.ToSpawn && !kind && k.HuntLevel == 0 && len(k.Cooldowns) == 0 && k.WereReady.IsZero() && k.Unarmed == 0 && k.Loot == nil {
 		return KeptNPC{}, false
 	}
+	k.LifeLevel = npc.keptLevel()
 	if !k.finite() {
 		// a float JSON cannot hold would fail the whole file, and with it the
 		// restart, for one creature: this one goes back to its row
@@ -374,6 +380,7 @@ func (w *World) RestoreNPCs(kept []KeptNPC) NPCsRestored {
 		if onRow && k.HuntLevel != 0 && npc.setHuntRhinoLevel(k.HuntLevel) {
 			w.applyBalanceLocked(npc)
 		}
+		w.keepLevelLocked(npc, k.LifeLevel) // its life's, not what this start drew (levelroll.go)
 		w.restoreNPCLocked(npc, k, onRow, &r)
 	}
 	return r

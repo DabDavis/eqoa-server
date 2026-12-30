@@ -916,7 +916,7 @@ var catalog = map[string]tableNote{
 		Cols: map[string]colNote{
 			"id":               {Label: "NPC", ReadOnly: true},
 			"npc_name":         {Label: "Name", Section: "Identity", Help: "names drive some behaviour: \"Training Dummy …\", coachmen, travel NPCs, Archivist Vaal (the login spawn)"},
-			"npc_level":        {Label: "Level", Section: "Identity"},
+			"npc_level":        {Label: "Level", Section: "Identity", Help: "where the server varies camps' levels (world.level_spread), an ordinary creature comes back from each death within that of it; NPC level range sets a name's own"},
 			"npc_type":         {Label: "Type", Flags: "npctype", Section: "Identity"},
 			"npc_id":           {Label: "NPC id", Section: "Identity", Help: "Sandstorm's id for the NPC (imports), not the row"},
 			"race":             {Label: "Race", Section: "Look", Help: "text: '0'..'10' as the race ids; scales the body"},
@@ -2227,6 +2227,25 @@ var catalog = map[string]tableNote{
 			"height":  {Label: "Height", Help: "units above or below the NPC; 0: no limit of its own"},
 			"note":    {Label: "Note", Help: "why"},
 			"source":  {Label: "Source", Help: "gm, or the tool that wrote it"},
+		},
+	},
+	"npclevelrange": {
+		Label: "NPC level range", Group: "World", Title: "name", Sort: "name",
+		Help: "How far a creature's level goes from its row's (entity/levelroll.go), by NPC NAME (any case) or \"#<row>\" for " +
+			"one NPC row, ahead of its name's. With world.level_spread set (1), a camp's creature draws its " +
+			"level afresh at each return from a death: one under its row's, its row's or one over, each as likely. That rule " +
+			"leaves at their rows' level the named and the one of a kind (a name on fewer than 3 rows), towns' guards, raid " +
+			"bosses and creatures of raid size, rares, and rows under level 10. A row here is over all of it, both ways: " +
+			"below 2 and above 2 make a camp's level 23 rows 21 to 25; 0 and 0 keep a creature at its row's level every " +
+			"life. Never copies (a quest's, a trigger's, a GM's), pets or an instance's creatures.",
+		Live:   "At each creature's next return from a death.",
+		Search: []string{"name", "note", "source"},
+		Cols: map[string]colNote{
+			"name":   {Label: "NPC name (key)", Help: "as in NPCs, any case, or \"#<row>\" for one NPC row"},
+			"below":  {Label: "Levels under", Help: "how many levels under its row's it may be, 0 to 10"},
+			"above":  {Label: "Levels over", Help: "how many levels over its row's it may be, 0 to 10"},
+			"note":   {Label: "Note", Help: "why: the source of the range"},
+			"source": {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
 	"npcdialog": {

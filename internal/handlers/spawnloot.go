@@ -21,7 +21,7 @@ func (h *NPCWindowHandler) RollSpawnLoot(npc *entity.NPC) entity.SpawnLoot {
 	if h.inv == nil || npc == nil {
 		return entity.SpawnLoot{}
 	}
-	items, tunar := h.rollSpawn(npc, npc.Level, false)
+	items, tunar := h.rollSpawn(npc, npc.LootLevel(), false)
 	return entity.SpawnLoot{Items: items, Tunar: tunar}
 }
 

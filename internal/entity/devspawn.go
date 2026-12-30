@@ -307,6 +307,9 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	if c.carriesOfKit() {
 		c.carryKit(0) // its row's whole kit, whatever the original's spawn rolled (heldgear.go)
 	}
+	if c.levelDraw != 0 {
+		w.setNPCLevelLocked(&c, c.ownLevel()) // and its row's level, whatever the original's life drew (levelroll.go)
+	}
 	w.putNPCLocked(&c)
 	w.SpatialIndex.Insert(c.ServerID, x, z)
 	return &c

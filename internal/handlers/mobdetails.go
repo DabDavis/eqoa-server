@@ -335,7 +335,7 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 	if !h.lootsAnything(npc) {
 		return []string{"Its corpse holds nothing."}, nil
 	}
-	level := npc.Level
+	level := npc.LootLevel()
 	if h.inv != nil {
 		// its own items, every kill
 		if items, err := h.inv.GetNPCItems(npc.NPCID); err != nil {
@@ -349,7 +349,7 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 	}
 	if h.inv != nil {
 		for _, name := range lootNames(npc) {
-			rolls, err := h.inv.NPCLootRolls(name, npc.Level)
+			rolls, err := h.inv.NPCLootRolls(name, level)
 			if err != nil {
 				log.Printf("MobDetails: %q's loot tables (%q): %v", npc.Name, name, err)
 				continue
@@ -364,7 +364,7 @@ func (h *NPCWindowHandler) lootChart(npc *entity.NPC) (lines []string, rows []lo
 			rows = append(rows, tableChart(rolls, src)...)
 		}
 		if rollsCategories(npc) {
-			cats, err := h.inv.CategoryRollsOf(entity.RowKey(npc.Row()), npc.Name, npc.Level)
+			cats, err := h.inv.CategoryRollsOf(entity.RowKey(npc.Row()), npc.Name, level)
 			if err != nil {
 				log.Printf("MobDetails: %q's loot categories: %v", npc.Name, err)
 			}

@@ -34,7 +34,7 @@ import (
 // (petStaffNames), not a character's (any one's: a GM's is the filter's), not
 // another character's merc's nor one of the player's own others (a merc's:
 // petition 2409, a merc's name is the world's), not a named individual's of
-// the world (entity.World.NPCIndividualNamed). It costs nothing and has no
+// the world (entity.World.NPCIndividualNamed, petRoleNames). It costs nothing and has no
 // wait: each is logged, and nothing in it is a resource to farm.
 //
 // Every rename asked is logged (table petnamelog, and the server's log under
@@ -62,6 +62,14 @@ var petStaffNames = map[string]bool{
 	"admin": true, "administrator": true, "gm": true, "gamemaster": true, "moderator": true, "mod": true,
 	"server": true, "system": true, "guide": true, "staff": true, "support": true, "owner": true,
 	"developer": true, "dev": true, "sony": true, "soe": true, "verant": true, "daybreak": true,
+}
+
+// petRoleNames are the one-word names of the NPCs that do something of the
+// server's own for a player: each a named individual's, whether or not he
+// stands in this world.
+var petRoleNames = map[string]bool{
+	strings.ToLower(DabrishName): true, strings.ToLower(SlotVendorName): true, strings.ToLower(TeleporterName): true,
+	strings.ToLower(entity.GenieName): true, strings.ToLower(munielName): true, "buffer": true,
 }
 
 // The rename's lines that name the length: a character's name's
@@ -179,7 +187,7 @@ func (m *Mercs) checkName(p *entity.Player, asked string, merc bool, rows []data
 			}
 		}
 	}
-	if m.gw != nil && m.gw.NPCIndividualNamed(name) {
+	if petRoleNames[strings.ToLower(name)] || m.gw != nil && m.gw.NPCIndividualNamed(name) {
 		return petVerdict{refusal: fmt.Sprintf(renameIndividual, name), reason: "a named individual's name"}
 	}
 	return petVerdict{name: name}
@@ -373,6 +381,18 @@ func (m *Mercs) PetCommand(sess *session.Session, p *entity.Player, args string)
 	}
 	m.logRename(sess, p, "pet", old, asked, v)
 	SendClientMessage(sess, fmt.Sprintf(petRenamedLine, old, v.name))
+}
+
+// companionTalk is a talk to a summoned pet, a merc or a merc's pet
+// (entity.NPC.IsCompanion): the talker's own merc's menu, else its name and
+// level where world.mob_info is on (mobinfo.go), else nothing. What the
+// world's people answer goes by their names, and a companion's name is its
+// player's word: nothing else in HandleInteract is asked of one.
+func (h *InteractHandler) companionTalk(sess *session.Session, p *entity.Player, npc *entity.NPC, objectID uint32) {
+	if h.mercs.ownTalk(sess, p, npc) || showMobInfo(sess, p, npc, objectID) {
+		return
+	}
+	log.Printf("Interact: %s has nothing to say to %s", npc.Name, p.Name)
 }
 
 // loadPetNames puts a character's pet names (table petnames) on its player

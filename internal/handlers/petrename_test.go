@@ -270,3 +270,76 @@ func TestPetRename(t *testing.T) {
 		t.Errorf("the renamed pet out is not the item's: %v", got)
 	}
 }
+
+// A pet or a merc is answered as one whatever it is named, so the name its
+// player gave it does nothing an NPC of that name does: no box, no buffs, no
+// trip. The names of the server's own NPCs are refused besides, standing in
+// the world or not. An NPC of the name still answers.
+func TestACompanionsNameIsOnlyAName(t *testing.T) {
+	r, m, db, spell := petRenameRig(t)
+	now := time.Unix(1_800_000_000, 0)
+	m.now = func() time.Time { return now }
+	store, _ := gmRows(t, r.chatWorld)
+	r.h.SetMasteryStore(store)
+	r.ih.dabrishLevel, r.ih.dabrishMastery = r.h.applyLevel, r.h.giveMastery
+	SetTeleporter(true)
+	defer SetTeleporter(false)
+	if got := r.gw.SummonByItem(r.anna, spell, now, time.Time{}); got != entity.ItemSummoned {
+		t.Fatalf("no pet: %v", got)
+	}
+	pet := r.gw.NPCs[r.gw.PetOf(r.pa)]
+	for _, name := range []string{"Dabrish", "dabrish", "Gardabrish", "Teleporter", "Buffer", "Genie", "Muniel"} {
+		r.drain()
+		r.say(r.anna, "/pet rename "+name)
+		if got := r.msgs(r.anna); !hasMsg(got, "red:"+fmt.Sprintf(renameIndividual, petNameCase(name))) || pet.Name != "Fire Elemental" {
+			t.Errorf("/pet rename %s: %q, the pet %q", name, got, pet.Name)
+		}
+	}
+	if names, err := db.PetNamesOf(r.pa.CharServerID); err != nil || len(names) != 0 {
+		t.Errorf("petnames: %v %v", names, err)
+	}
+
+	// named so all the same (a row kept from before), it is a pet
+	m.hire(r.anna, r.pa, 0, 0, 0)
+	info, _ := r.gw.MercInfoOf(r.anna)
+	merc := mercOut(r, info.Name)
+	if merc == nil {
+		t.Fatal("no merc hired")
+	}
+	level := r.pa.Level
+	// a talk's answer without its box's number, the talked to called "it"
+	answer := func(n *entity.NPC) string {
+		r.drain()
+		r.talk(r.anna, n)
+		got := strings.Join(r.msgs(r.anna), " / ")
+		if _, rest, ok := strings.Cut(got, ":"); ok {
+			got = rest
+		}
+		return strings.ReplaceAll(got, n.Name, "it")
+	}
+	menu := answer(merc)
+	if menu == "" {
+		t.Fatal("a merc has no menu")
+	}
+	for _, name := range []string{DabrishName, TeleporterName, "Buffer", MercLiaisonName, SlotVendorName, "Coachman Tamas",
+		"Gatekeeper Ilyar", "Spiritmaster Zole", "Pet Groomer", "Armor Dyer", "Announcements"} {
+		pet.Name = name
+		if got := answer(pet); got != "" {
+			t.Errorf("a pet named %q answers %q", name, got)
+		}
+		merc.Name = name
+		if got := answer(merc); got != menu {
+			t.Errorf("a merc named %q answers %q, not its menu %q", name, got, menu)
+		}
+	}
+	if r.pa.Level != level || len(r.ih.dabrish.asked) != 0 {
+		t.Errorf("level %d (was %d), %d questions asked", r.pa.Level, level, len(r.ih.dabrish.asked))
+	}
+	dab := &entity.NPC{ServerID: 7778, Name: DabrishName, X: r.pa.X + 1, Y: r.pa.Y, Z: r.pa.Z, Level: 50, HP: 1000, MaxHP: 1000, NPCType: 0x80}
+	r.gw.NPCs[dab.ServerID] = dab
+	r.drain()
+	r.talk(r.anna, dab)
+	if got := r.msgs(r.anna); len(got) != 1 || !strings.HasPrefix(got[0], "ask#") {
+		t.Errorf("Dabrish himself: %q", got)
+	}
+}

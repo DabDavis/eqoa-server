@@ -323,6 +323,13 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 		return nil
 	}
 
+	// A pet or a mercenary: its own answer and no other's, whatever it is
+	// named (petrename.go).
+	if npc, ok := targetEntity.(*entity.NPC); ok && npc.IsCompanion() {
+		h.companionTalk(sess, player, npc, targetObjectID)
+		return nil
+	}
+
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.icetombChest != nil && h.icetombChest(sess, player, npc) {
 		return nil
 	}

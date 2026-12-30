@@ -365,14 +365,24 @@ func mercSayLines(sess *session.Session, lines []string) {
 	SendDialogueBox(sess, 0, box)
 }
 
+// ownTalk is a talk to npc when it is one of the player's own mercs: its menu
+// (mercmenu.go), else false.
+func (m *Mercs) ownTalk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
+	if m == nil || npc == nil || npc.Dead || !MercsOn() || m.gw == nil {
+		return false
+	}
+	slot, ok := m.gw.MercOwnSlot(sess, npc.ServerID)
+	if ok {
+		m.menu(sess, p, slot)
+	}
+	return ok
+}
+
 // Talk is a talk to npc: the liaison's first question when npc is one and
 // mercenaries are on, else false (a liaison then says nothing: no dialog).
 func (m *Mercs) Talk(sess *session.Session, p *entity.Player, npc *entity.NPC) bool {
-	if m != nil && npc != nil && !npc.Dead && MercsOn() && m.gw != nil {
-		if slot, ok := m.gw.MercOwnSlot(sess, npc.ServerID); ok {
-			m.menu(sess, p, slot) // its own menu (mercmenu.go)
-			return true
-		}
+	if m.ownTalk(sess, p, npc) {
+		return true
 	}
 	if m == nil || npc == nil || npc.Dead || !isMercLiaison(npc.Name) || !MercsOn() {
 		return false

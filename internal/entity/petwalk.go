@@ -95,6 +95,12 @@ func (n *NPC) walksTerrain() bool {
 	return n.Owner != 0 && n.Charm == nil
 }
 
+// IsCompanion reports a pet a player summoned, a mercenary or a mercenary's
+// pet: its name is its player's to choose (petrename.go). A charmed creature is
+// itself still, under its own name; a familiar, a genie and a portal are owned
+// by no one (Owner 0).
+func (n *NPC) IsCompanion() bool { return n != nil && n.walksTerrain() }
+
 // legStandLocked is how a leg is checked for the NPC (movement.go's
 // legFromLocked): whether it walks the ground's floor, and how far over it its
 // own floor is. A creature's by its spawn (spawnOnGroundLocked); a summoned

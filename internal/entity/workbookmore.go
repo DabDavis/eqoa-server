@@ -61,9 +61,11 @@ import (
 //     no power spent, no lockout, the hands left as they are.
 //   - Target types Animal and Summoned: refused at anything else, as a spell
 //     for undead alone is (undead.go): an animal is wildlife (wildlife.go), a
-//     summoned creature a pet or one whose name's last word is a summoned
-//     kind's (summonedWords, ours); "This spell only works on animals." and
-//     "... on summoned creatures." (ours, the undead line's words).
+//     summoned creature a pet, one that looks like a magician's or an
+//     enchanter's pet or a gargoyle (summonedBodies, players' guides of 2006)
+//     or one whose name's last word is a summoned kind's (summonedWords,
+//     ours); "This spell only works on animals." and "... on summoned
+//     creatures." (ours, the undead line's words).
 
 // ProcSpell is one proc of a proc buff that casts more than a hit: what it
 // does, how long what lasts of it lasts, its chance (0: an offensive proc's,
@@ -525,9 +527,30 @@ const (
 var summonedWords = map[string]bool{"elemental": true, "elementaling": true, "elementalkin": true, "golem": true,
 	"animation": true, "familiar": true, "servant": true, "minion": true, "phantasm": true, "construct": true}
 
+// summonedBodies are the bodies a magician's or an enchanter's pet wears
+// (petstats), and the gargoyles'. The magician guides of the EQOA QuestMasters
+// (2006): Arcane Dismissal "works on anything that looks like a magician's pet,
+// an enchanter's pet, or a gargoyle", and "at the high end it works on
+// geomancers constructs, gargoyles, and moots", none of which its last word
+// names here (construct of earth, gargoyle soldier, guardian of saftemoot).
+var summonedBodies = map[uint32]bool{
+	0x3787521F: true, 0x37875220: true, 0x37875221: true, // Elemental_Earth1-3
+	0x8A41623F: true, 0x8A416240: true, 0x8A416241: true, // Elemental_Fire1-3
+	0xB620381F: true, 0xB6203820: true, 0xB6203821: true, // Elemental_Air1-3
+	0xE7155302: true, 0xE7155303: true, 0xE7155304: true, // Elemental_Water1-3
+	0xD70BB417: true, 0x1EB3AAEC: true, // Genie_Badi, Genie_BadiLord
+	0x2F4EA104: true, 0xDBDA1FE9: true, // Genie_Djinn, Genie_DjinnLord
+	0xEBBC3236: true, 0xAA489CBB: true, // Genie_Efreet, Genie_EfreetLord
+	0x64B20292: true, 0x90DCF1D7: true, // Genie_Ghillan, Genie_GhillanLord
+	0xDC3B344D: true, 0xDC3B344E: true, 0xDC3B344F: true, 0xDC3B3450: true, // the animations
+	0xEC6A0604: true, 0x14328B36: true, 0xED3970FB: true, // Clay, Stone and Iron Golem
+	0x0021353C: true, 0x95B15892: true, // Blade Swarm, Storm of Blades
+	0xB4D2D132: true, 0xAEC5D9F6: true, // the gargoyles, the mithril and icebound ones
+}
+
 // summonedLocked reports a summoned creature (the file's doc).
 func (w *World) summonedLocked(npc *NPC) bool {
-	if npc.Owner != 0 {
+	if npc.Owner != 0 || summonedBodies[uint32(npc.ModelID)] {
 		return true
 	}
 	f := strings.Fields(strings.ToLower(npc.Name))

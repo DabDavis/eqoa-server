@@ -292,7 +292,13 @@ func TestWorkbookTargetKinds(t *testing.T) {
 	rat := &NPC{ServerID: 1, Name: "giant rat", Level: 3}
 	orc := &NPC{ServerID: 2, Name: "orc pawn", Level: 3}
 	elem := &NPC{ServerID: 3, Name: "lesser fire elemental", Level: 3}
-	for _, n := range []*NPC{rat, orc, elem} {
+	// a guide's own three (summonedBodies): none by its last word. The control:
+	// the same names in another body
+	construct := &NPC{ServerID: 4, Name: "construct of earth", Level: 58, ModelID: 0x37875221}
+	gargoyle := &NPC{ServerID: 5, Name: "gargoyle soldier", Level: 48, ModelID: int64(int32(-0x4B2D2ECE))}
+	moot := &NPC{ServerID: 6, Name: "guardian of saftemoot", Level: 60, ModelID: 0x8A416241}
+	plain := &NPC{ServerID: 7, Name: "construct of earth", Level: 58, ModelID: 0x70D898C6}
+	for _, n := range []*NPC{rat, orc, elem, construct, gargoyle, moot, plain} {
 		w.NPCs[n.ServerID] = n
 	}
 	animal := SpellDefFrom("Test Charm Beast", "", "", `{"v":1,"scope":"target","target_type":"Enemy - Animal","harmful":true,"effects":[{"kind":"charm"}]}`)
@@ -306,7 +312,8 @@ func TestWorkbookTargetKinds(t *testing.T) {
 		d       *SpellDef
 		npc     *NPC
 		refused bool
-	}{{&animal, rat, false}, {&animal, orc, true}, {&summoned, elem, false}, {&summoned, rat, true}} {
+	}{{&animal, rat, false}, {&animal, orc, true}, {&summoned, elem, false}, {&summoned, rat, true},
+		{&summoned, construct, false}, {&summoned, gargoyle, false}, {&summoned, moot, false}, {&summoned, plain, true}} {
 		why, _ := w.targetKindStartLocked(tc.d, []EntityID{tc.npc.ServerID})
 		if (why != "") != tc.refused {
 			t.Errorf("%s at %s: %q", tc.d.TargetKind, tc.npc.Name, why)

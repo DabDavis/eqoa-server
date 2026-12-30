@@ -153,7 +153,7 @@ func TestEmailRoutesAreOffWithMailOff(t *testing.T) {
 	}
 }
 
-func TestTheForgotFormMailsAVerifiedAddress(t *testing.T) {
+func TestTheForgotFormMailsTheAccountsAddress(t *testing.T) {
 	r := newMailRig(t)
 	// alice verified, bob with an address not verified, carol with none
 	r.mail.SetEmail(r.id("alice"), "alice@example.com", "")
@@ -173,15 +173,15 @@ func TestTheForgotFormMailsAVerifiedAddress(t *testing.T) {
 			t.Fatalf("the answer for %s differs: %q / %q", n, a, answers["alice"])
 		}
 	}
-	// one mail (alice's reset), and no GM request without a contact
-	got := r.mails(3)
-	if got[2].To != "alice@example.com" {
-		t.Fatalf("the reset went to %s", mailer.Mask(got[2].To))
+	// two mails (alice's reset and bob's), and no GM request without a contact
+	got := r.mails(4)
+	if got[2].To != "alice@example.com" || got[3].To != "bob@example.com" {
+		t.Fatalf("the resets went to %s and %s", mailer.Mask(got[2].To), mailer.Mask(got[3].To))
 	}
 	if n := r.count(`SELECT COUNT(*) FROM pwresets`); n != 0 {
 		t.Fatalf("%d GM requests kept with no contact", n)
 	}
-	// with a contact, an account without a verified address still asks a GM
+	// with a contact, an account without an address still asks a GM
 	if _, out, _ := r.post("/api/password/forgot", "203.0.113.9", true, map[string]any{"account": "carol", "contact": "carol#1 on Discord"}); out["message"] != answers["alice"] {
 		t.Fatalf("carol with a contact: %v", out)
 	}
@@ -480,5 +480,52 @@ func TestStationPakServesTheEmailPages(t *testing.T) {
 	}
 	if strings.Contains(pages["data/ui/AcctMgmt.xml"], "UpdateBilling") || strings.Contains(pages["data/ui/AcctMgmt.xml"], "CancelAccountLink") {
 		t.Error("AcctMgmt still offers billing or cancelling")
+	}
+}
+
+// Knowing an account's name is not enough to take it: the form, whatever it is
+// told, mails the account's own address alone, shows no link, changes no
+// password, and no made-up or misused token sets one.
+func TestNobodyResetsAnAccountWithoutItsMail(t *testing.T) {
+	r := newMailRig(t)
+	bob := r.id("bob")
+	r.mail.SetEmail(bob, "bob@example.com", "")
+	verify := linkToken(t, r.mails(1)[0], "verify")
+	hash := func() (h string) {
+		r.db.QueryRow(`SELECT CAST(pwhash AS TEXT) FROM accountinfo WHERE accountid = ?`, bob).Scan(&h)
+		return h
+	}
+	before := hash()
+	_, out, _ := r.post("/api/password/forgot", "203.0.113.66", true, map[string]any{"account": "bob",
+		"contact": "thief@example.net", "note": "mail it to thief@example.net", "email": "thief@example.net"})
+	mails := r.mails(2)
+	if mails[1].To != "bob@example.com" {
+		t.Fatalf("the link went to %s", mailer.Mask(mails[1].To))
+	}
+	reset := linkToken(t, mails[1], "reset")
+	for k, v := range out {
+		if s, ok := v.(string); ok && (strings.Contains(s, reset) || strings.Contains(s, "example.com")) {
+			t.Fatalf("the answer's %s gives it away: %q", k, s)
+		}
+	}
+	if n := r.count(`SELECT COUNT(*) FROM pwresets`); n != 0 {
+		t.Fatalf("%d GM requests for an account with an address", n)
+	}
+	// only the hash is kept: a copy of the database holds no usable link
+	var kept string
+	r.db.QueryRow(`SELECT token_hash FROM email_tokens WHERE kind = 'reset' AND accountid = ?`, bob).Scan(&kept)
+	if kept == "" || kept == reset {
+		t.Fatal("the link's token is kept as it is")
+	}
+	for name, tok := range map[string]string{"none": "", "made up": "bob", "the kept hash": kept, "a verify link": verify} {
+		if _, out, _ := r.post("/api/password/reset", "203.0.113.66", true, map[string]any{"account": "bob", "token": tok, "password": "stolen-pass"}); out["ok"] != false {
+			t.Fatalf("%s set a password: %v", name, out)
+		}
+	}
+	if hash() != before {
+		t.Fatal("the password changed with no link opened")
+	}
+	if _, out, _ := r.post("/api/password/reset", "203.0.113.1", true, map[string]any{"token": reset, "password": "bobs-new-pass"}); out["ok"] != true || hash() == before {
+		t.Fatalf("the owner's link: %v", out)
 	}
 }

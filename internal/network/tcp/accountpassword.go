@@ -79,11 +79,12 @@ const (
 const forgotAnswer = "Thank you. If the account exists, a GM will contact you there to confirm it is yours and give you a " +
 	"temporary password. You will set your own the first time you use it on this page."
 
-// forgotAnswerMail is forgotAnswer with e-mail on (accountemail.go): a verified
-// address is sent a link, an account without one waits on a GM as before.
-const forgotAnswerMail = "Thank you. If the account exists and has a verified e-mail address, a link to set a new password is " +
-	"on its way there (it works for an hour; check spam too). If it has none, a GM will contact you at the contact you gave to " +
-	"confirm it is yours and give you a temporary password."
+// forgotAnswerMail is forgotAnswer with e-mail on (accountemail.go): the
+// account's address is sent a link, an account without one waits on a GM as
+// before.
+const forgotAnswerMail = "Thank you. If the account exists and has an e-mail address, a link to set a new password is on its " +
+	"way there (it works for an hour; check spam too). If it has none, a GM will contact you at the contact you gave to " +
+	"confirm it is yours and give you a temporary password. If no mail comes, ask a GM on Discord."
 
 // TempPasswordRefusal is what a page's sign-in says to a temporary password.
 const TempPasswordRefusal = "Your password is a temporary one from a GM: set your own on the password page first"
@@ -203,8 +204,8 @@ func (s *AccountServer) handleAPIForgot(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	account, contact, note := strings.TrimSpace(in.Account), strings.TrimSpace(in.Contact), strings.TrimSpace(in.Note)
-	// with e-mail on, a contact is for an account with no verified address
-	// alone, and may be left out
+	// with e-mail on, a contact is for an account with no address alone, and
+	// may be left out
 	mailOn := s.Mail != nil
 	answer := forgotAnswer
 	if mailOn {
@@ -266,8 +267,9 @@ func (s *AccountServer) handleAPIForgot(w http.ResponseWriter, r *http.Request) 
 	}
 	// From here on every answer is the same, kept or not.
 	if mailOn && acc != nil {
-		// a verified address gets the link, and no GM is asked
-		if st, err := s.db.AccountEmail(acc.ID); err == nil && accountmail.HasVerifiedEmail(st) {
+		// the account's own address gets the link, confirmed or not, never the
+		// contact typed here, and no GM is asked
+		if st, err := s.db.AccountEmail(acc.ID); err == nil && accountmail.CanMailReset(st) {
 			s.Mail.SendReset(st, "", ip)
 			pwJSON(w, http.StatusOK, map[string]any{"ok": true, "message": answer})
 			return
@@ -275,7 +277,7 @@ func (s *AccountServer) handleAPIForgot(w http.ResponseWriter, r *http.Request) 
 	}
 	switch {
 	case mailOn && contact == "":
-		log.Printf("AccountServer: password reset for an account with no verified e-mail and no contact (sender %s), not kept", hash[:8])
+		log.Printf("AccountServer: password reset for an account with no e-mail to reset by and no contact (sender %s), not kept", hash[:8])
 	case acc == nil:
 		log.Printf("AccountServer: password reset for no such account (sender %s), not kept", hash[:8])
 	case lim.AccountWait || lim.ForAccount >= forgotPerDayAccount:
@@ -485,13 +487,13 @@ const passwordPage = `<!DOCTYPE html>
     <p class="nomail">Accounts here have no e-mail, so a GM resets a password by hand. Tell us your account and how to reach you: a GM
       checks it is you (they may ask about your characters) and gives you a temporary password. You set your own the first
       time you use it, on the Change password form.</p>
-    <p class="mailonly hidden">If your account has a verified e-mail address, we mail it a link to choose a new password. If it has
+    <p class="mailonly hidden">If your account has an e-mail address, we mail it a link to choose a new password. If it has
       none, tell us how to reach you: a GM checks it is you (they may ask about your characters) and gives you a temporary
       password, which you change the first time you use it.</p>
     <form id="forgotForm" autocomplete="off">
       <label for="fa">Account name (the one you log in with)</label>
       <input id="fa" required maxlength="32" autocomplete="username">
-      <label for="fc">How can a GM reach you?<span class="mailonly hidden"> (only needed if your account has no verified e-mail)</span></label>
+      <label for="fc">How can a GM reach you?<span class="mailonly hidden"> (only needed if your account has no e-mail)</span></label>
       <input id="fc" maxlength="200" placeholder="Your Discord name, or a character's name and level">
       <label for="fn">Anything else (optional)</label>
       <textarea id="fn" maxlength="500" placeholder="Your characters, when you last played..."></textarea>

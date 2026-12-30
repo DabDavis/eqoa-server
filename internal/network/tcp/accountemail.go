@@ -35,9 +35,9 @@ import (
 //     password set (the temporary flag cleared, an authenticator kept), the
 //     account's page sessions ended as the Change form ends them.
 //
-// The Forgot form (accountpassword.go) mails a reset link to an account with a
-// verified address and files a GM's request for one without, answering the
-// same either way. Every route answers 404 while mail.accounts is off.
+// The Forgot form (accountpassword.go) mails a reset link to the account's
+// address, confirmed or not, and files a GM's request for one without,
+// answering the same either way. Every route answers 404 while mail.accounts is off.
 
 const emailBodyMost = 4 << 10
 

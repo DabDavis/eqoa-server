@@ -285,7 +285,7 @@ func (s *AuthServer) handleAccountUpdate(payload []byte, loggedIn int, ip net.IP
 }
 
 // handleForgotPassword is 0x42: a reset link for the user name, when its
-// verified address is the one typed; answered 1 whatever happened.
+// address is the one typed; answered 1 whatever happened.
 func (s *AuthServer) handleForgotPassword(payload []byte, ip net.IP) []byte {
 	answer := buildOneReply(MsgForgotPasswordReply, 1)
 	if len(payload) < 260 {

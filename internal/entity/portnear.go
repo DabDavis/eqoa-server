@@ -74,7 +74,7 @@ func (w *World) deathTouchPetLocked(npc, pet *NPC, m *database.TemplateAbility, 
 	name := momentName(m)
 	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, fx)
 	took := pet.HP
-	pet.HP = w.dpsTakeHPLocked(pet, took)
+	w.npcHurtsPetLocked(npc, pet, took)
 	pet.LastCombatTime = now
 	if owner := w.Players[pet.Owner]; owner != nil {
 		if sess := w.findSessionByEntityIDLocked(owner.ServerID); sess != nil {

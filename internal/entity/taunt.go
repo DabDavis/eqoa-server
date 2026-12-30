@@ -148,7 +148,7 @@ func (w *World) tauntHateLocked(npc *NPC, by EntityID, hate, pct, level int) {
 		}
 		w.noteHateLocked(npc, by) // hcrules.go
 		if npc.Threats == nil {
-			npc.Threats = make(map[EntityID]int64)
+			npc.newHateList(0)
 		}
 		if was := npc.Threats[by]; was < top {
 			npc.Threats[by] = was + pctOf(top-was, pct)

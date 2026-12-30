@@ -286,6 +286,9 @@ type World struct {
 	pets map[EntityID]*petState
 	// Recent exchanges of damage between a player and a mob, for Aggressive pets.
 	petDamage map[petDamagePair]uint64
+	// petsWait is whether a defensive pet waits until someone is hurt
+	// (world.defensive_pets_wait, petwait.go)
+	petsWait bool
 	// petFoes are the creatures a pet can be called to, listed for the pets' turn (petfoes.go)
 	petFoes petFoes
 	// sidePets are the animals a stacking charm (Cat Magnetism) keeps beside
@@ -1416,8 +1419,7 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 	w.noteHateLocked(npc, attackerID)               // who held its hate, for a Hardcore character's kill (hcrules.go)
 	w.moogieHateLocked(npc, attackerID, time.Now()) // a consent to fight Mr. Moogie kept on (moogie.go)
 	if npc.Threats == nil {
-		npc.Threats = make(map[EntityID]int64)
-		npc.healOnly = nil // a new list (healonly.go)
+		npc.newHateList(0)
 	}
 	npc.Threats[attackerID] = addHate(npc.Threats[attackerID], damage) // never below 0 (hatefloor.go)
 	delete(npc.healOnly, attackerID)                                   // more than a heal of its foe, unless healHateLocked says so (healonly.go)

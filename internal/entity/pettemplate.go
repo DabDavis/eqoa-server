@@ -1465,7 +1465,7 @@ func (w *World) petTopHateLocked(pet, t *NPC) {
 	}
 	w.noteHateLocked(t, pet.ServerID) // hcrules.go
 	if t.Threats == nil {
-		t.Threats = make(map[EntityID]int64)
+		t.newHateList(0)
 	}
 	if want := top + petTauntMargin(pet, top); t.Threats[pet.ServerID] < want {
 		t.Threats[pet.ServerID] = want // the top and a margin (pettauntmargin.go)

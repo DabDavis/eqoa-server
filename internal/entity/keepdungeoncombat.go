@@ -153,7 +153,7 @@ func (w *World) resumeDungeonPullLocked(pull keptDungeonPull, ids map[EntityID]E
 	for _, threat := range k.Threats {
 		if id := w.dungeonRefLocked(threat.Who, ids); w.dungeonFoeLocked(n, id) {
 			if n.Threats == nil {
-				n.Threats = make(map[EntityID]int64, len(k.Threats))
+				n.newHateList(len(k.Threats))
 			}
 			n.Threats[id] = threat.Hate
 		}

@@ -785,7 +785,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 		if ps.stance == petPassive {
 			w.petStandsDownLocked(ps) // its fight ends there and it comes back (petition 1483)
 		}
-		w.sendChatToSession(sess, petStanceWords[ps.stance])
+		w.sendChatToSession(sess, w.petStanceSaysLocked(ps.stance))
 	case petCmdDismiss:
 		if pet.Charm != nil {
 			// let go, it turns on its master (charm.go)
@@ -1192,7 +1192,8 @@ func (w *World) petKeepsFightLocked(owner *Player, pet, t *NPC) bool {
 // another player of the group or another's pet; the user, 2026-11-07: "group
 // members pets should attack if on defensive or offensive if a group
 // member(or their pets) attacks or is attacked"), or what its owner fights
-// or has hurt (aggressive).
+// or has hurt (aggressive). With world.defensive_pets_wait a defensive pet
+// takes on what has damaged it or one of them, and nothing else (petwait.go).
 func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	owner, pet := ps.owner, ps.npc
 	if ps.target != 0 {
@@ -1219,6 +1220,9 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	}
 	// whom it is called to, of the creatures in a fight round its owner (petfoes.go)
 	best := w.petNearestFoeLocked(ps, func(npc *NPC) bool {
+		if ps.stance == petDefensive && w.petsWait {
+			return w.hurtPetsSideLocked(ps, npc) // only what has hurt one of them (petwait.go)
+		}
 		if npc.CurrentEnemy == pet.ServerID {
 			return true
 		}
@@ -1241,6 +1245,9 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 func (w *World) guardianChooseLocked(ps *petState) {
 	owner, pet := ps.owner, ps.npc
 	best := w.petNearestFoeLocked(ps, func(npc *NPC) bool {
+		if w.petsWait {
+			return len(npc.Threats) > 0 && (npc.hurt[pet.ServerID] || npc.hurt[owner.ServerID]) // petwait.go
+		}
 		return npc.CurrentEnemy == pet.ServerID || npc.CurrentEnemy == owner.ServerID
 	})
 	if best != nil {
@@ -1832,7 +1839,7 @@ func (w *World) npcMeleeOnPetLocked(npc, pet *NPC, pct int, ramp bool, now time.
 	n = w.gukMeleeLocked(npc, n, now)
 	n = rampagePct(n, pct)                    // an area rampage's share (arearampage.go)
 	n = w.mitigatePetMeleeLocked(pet, n, now) // its rune or stoneskin (workbook.go)
-	pet.HP = w.dpsTakeHPLocked(pet, n)
+	w.npcHurtsPetLocked(npc, pet, n)
 	pet.LastCombatTime = now
 	log.Printf("Pet: %s hit the pet %q for %d (HP %d/%d)", npc.Name, pet.Name, n, pet.HP, pet.MaxHP)
 	npc.meleeLanded(n, now) // unreached.go

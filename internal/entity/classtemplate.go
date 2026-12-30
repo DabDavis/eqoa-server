@@ -1861,7 +1861,7 @@ func (w *World) templateHitLocked(c *npcCast, id EntityID, effects []SpellEffect
 		hit += w.castSlashLocked(c.slash, nil, pet, now)
 		if hit > 0 {
 			hit = w.skyTwinsDamageLocked(npc, hit)
-			pet.HP = w.dpsTakeHPLocked(pet, hit)
+			w.npcHurtsPetLocked(npc, pet, hit)
 			pet.LastCombatTime = now
 			log.Printf("Template: %s's %q hits the pet %q for %d (HP %d/%d)", npc.Name, c.spell.Name, pet.Name, hit, pet.HP, pet.MaxHP)
 			if pet.HP == 0 {
@@ -2331,7 +2331,7 @@ func (w *World) templateStrikeLandLocked(npc *NPC, target EntityID, now time.Tim
 			w.sendChatToSession(s, fmt.Sprintf("%s's %s hits %s for %d.", npc.Name, name, pet.Name, damage))
 		}
 	}
-	pet.HP = w.dpsTakeHPLocked(pet, damage)
+	w.npcHurtsPetLocked(npc, pet, damage)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, damage, pet.HP, pet.MaxHP)
 	if pet.HP == 0 {

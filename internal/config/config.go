@@ -468,6 +468,10 @@ type WorldConfig struct {
 	// drawn afresh at each return from a death (entity/levelroll.go; the owner,
 	// 2026-12-30): 0, unset, none: every creature its row's level every life.
 	LevelSpread int `yaml:"level_spread"`
+	// DefensivePetsWait is whether a defensive pet fights only what has hurt it, its owner or
+	// one of their group (SOE's note of March 3, 2004). Unset, false: it goes in as soon as one
+	// of them attacks or a creature turns on one. entity/petwait.go.
+	DefensivePetsWait bool `yaml:"defensive_pets_wait"`
 	// CorpseOpenAfter is how long after its death a raid's kill's corpse is
 	// its kill group's alone, then anyone's (unset or 0: 6m; below 0, always its
 	// group's). entity/corpseopen.go. CorpseDecayAfter is how long a raid's kill's

@@ -650,6 +650,10 @@ func main() {
 	if _, err := gameWorld.LoadLevelRanges(db); err != nil {
 		log.Printf("WARNING: %v; no name has a level range of its own", err)
 	}
+	if cfg.World.DefensivePetsWait {
+		gameWorld.SetDefensivePetsWait(true)
+		log.Printf("Pets: a defensive pet waits until it, its owner or their group is hurt (world.defensive_pets_wait)")
+	}
 	// The snowball bosses (entity/snowboss.go, tables snowboss and
 	// snowbosshits): the Giant Snowman
 	if n, err := gameWorld.LoadSnowBosses(db); err != nil {

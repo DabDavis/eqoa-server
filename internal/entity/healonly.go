@@ -12,6 +12,13 @@ package entity
 // neither. The healer's hate itself stays as it is, and a creature that turns on
 // the healer is fought as before (fightsGroupMate).
 
+// newHateList begins a creature's hate list, with room for n: the marks kept beside one
+// (whose place on it is a heal's alone, whom the creature has damaged) are the old list's.
+func (n *NPC) newHateList(room int) {
+	n.Threats = make(map[EntityID]int64, room)
+	n.healOnly, n.hurt = nil, nil // petwait.go
+}
+
 // struckBy reports a player or creature on n's hate list for more than healing
 // what n fights: a hit, a taunt, a harmful spell.
 func (n *NPC) struckBy(id EntityID) bool {

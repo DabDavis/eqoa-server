@@ -355,6 +355,7 @@ type NPC struct {
 	// kill reads it (hcrules.go)
 	hcHate     map[EntityID]hcHolder
 	healOnly   map[EntityID]bool // on its hate list for healing what it fights, and nothing else (healonly.go)
+	hurt       map[EntityID]bool // whom it has damaged in its fight, players and pets (petwait.go)
 	LastCombat time.Time
 
 	// QuestSpawn is a Temporary copy a quest step's spawn event placed

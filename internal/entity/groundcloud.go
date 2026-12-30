@@ -252,7 +252,7 @@ func (w *World) cloudTickLocked(g *groundCloud, now time.Time) {
 		if hit <= 0 {
 			continue
 		}
-		pet.HP = w.dpsTakeHPLocked(pet, hit)
+		w.npcHurtsPetLocked(npc, pet, hit)
 		pet.LastCombatTime = now
 		log.Printf("Cloud: %s's %q hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, hit, pet.HP, pet.MaxHP)
 		if pet.HP == 0 {

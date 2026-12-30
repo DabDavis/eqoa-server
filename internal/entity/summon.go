@@ -233,7 +233,7 @@ func shareWords(share int, by *NPC) string {
 // fight of them (prefer.go). Must be called with the lock held.
 func (w *World) joinAddLocked(add, by *NPC) {
 	if add.Threats == nil {
-		add.Threats = make(map[EntityID]int64, len(by.Threats))
+		add.newHateList(len(by.Threats))
 	}
 	for id, th := range by.Threats {
 		if th > 0 && id != add.ServerID && add.Threats[id] < th {

@@ -381,6 +381,7 @@ func (w *World) damagePlayerFromNPCLocked(npc *NPC, player *Player, damage int) 
 	before := player.HP
 	player.HP = max(before-damage, 0)
 	w.notePetDamageLocked(player, npc, before-player.HP)
+	npc.noteHurtLocked(player.ServerID, before-player.HP) // petwait.go
 }
 
 // npcMeleeOnPlayerLocked is one melee hit of the NPC's on the player (npcAttackPlayer's), at pct

@@ -4,11 +4,11 @@
 
 package entity
 
-// petClothedBodies is every CHAR.ESF body (16) that wears clothing by the
+// petClothedBodies is every CHAR.ESF body (17) that wears clothing by the
 // client's pet dye rule: some of it clothing, some of it its own.
 var petClothedBodies = map[uint32]bool{
 	0x08C64E91: true, 0x15764DA8: true, 0x1BBB898C: true, 0x1EB3AAEC: true, 0x2ECBB95A: true,
 	0x2F4EA104: true, 0x64B20292: true, 0x90DCF1D7: true, 0x99A2CEEF: true, 0x9CF75E81: true,
-	0x9D3DBD61: true, 0xAA489CBB: true, 0xDBDA1FE9: true, 0xDC3B3450: true, 0xEBBC3236: true,
-	0xFBABEB00: true,
+	0x9D3DBD61: true, 0xAA489CBB: true, 0xD70BB417: true, 0xDBDA1FE9: true, 0xDC3B3450: true,
+	0xEBBC3236: true, 0xFBABEB00: true,
 }

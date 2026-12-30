@@ -103,6 +103,17 @@ func npcStop(npc *NPC) float32 {
 	return npcReach(npc) - npcStopShort
 }
 
+// slopeStop is npcStop on a slope, across the ground from an enemy up over
+// or under it: what their heights leave of the reach, npcStopShort inside it.
+// A player's swing is measured in height too (inReach), so one that stood its
+// whole stop off across the ground hit a player over it on a steep bank who
+// could not hit it back (Live petition 8336, 2026-12-30: "mobs will be aggro
+// of me and stop out of my melee range"; the gharials of the river banks).
+// Where it can come no nearer it fights from where it is, as before.
+func slopeStop(reach, up float32) float32 {
+	return reachUnder(reach, up) - npcStopShort
+}
+
 // npcGiveUp is how far off an enemy may be before the fight ends at once
 // (a teleport, a fast runner long gone): past every client's view.
 const npcGiveUp float32 = 300
@@ -333,6 +344,8 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 	shot, shooting := w.shootReachLocked(npc, d, x, y, z)
 	if shooting {
 		reach, stop = shot, shot-npcStopShort
+	} else if up := absf(y - npc.Y); under <= 0 && up <= routeLevel {
+		stop = min(stop, slopeStop(reach, up))
 	}
 	speed := npc.chaseSpeed() * npc.snareFactor(now)
 	// its enemy over or under it, on another floor within its reach across the

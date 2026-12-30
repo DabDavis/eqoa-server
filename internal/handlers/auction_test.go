@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/binary"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -867,6 +868,28 @@ func TestAuctionSearchPages(t *testing.T) {
 	q.flags, q.wear = 2, -1
 	if p := search(23, -1, true, q); len(p.lots) != 2 {
 		t.Errorf("worn nowhere: %d lots, want the ruby and the ore", len(p.lots))
+	}
+	// Every craft's stat piece counts, not only the jewelers' gems; what a
+	// thing is made of or shaped by still does not.
+	stone, mold := f.pattern("Achroite", 10, 20), f.pattern("Plate Boots Mold", 10, 20)
+	if _, err := f.db.Exec(`UPDATE itempattern SET equipslot = -1 WHERE patternid IN (?, ?)`, stone, mold); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO craftrecipes (id, skill, comp, level, rarity, name, product, yield, ingredients,
+		difficulty, xp, discover, scroll, description, source) VALUES (1, 1, 3, 1, 0, 'Achroite Boots', ?, 1, ?, 1, 1, 0, 0,
+		'A recipe for the tests.', 'test')`, ruby, fmt.Sprintf(`[{"item":%d,"count":1},{"item":%d,"count":1},{"item":%d,"count":1}]`,
+		ore, mold, stone)); err != nil {
+		t.Fatal(err)
+	}
+	database.InvalidateCraftRecipes()
+	f.give(third, stone, 5)
+	f.give(third, mold, 5)
+	f.sell(third, 0, 100, 1000, 720)
+	f.sell(third, 1, 100, 1000, 720)
+	f.drain(third)
+	crafting.classes = 0xFFFFFFFF
+	if p := search(24, -1, true, crafting); len(p.lots) != 2 {
+		t.Errorf("crafting: %d lots, want the ruby and the achroite", len(p.lots))
 	}
 	q = any
 	q.minLevel, q.maxLevel = 11, 60

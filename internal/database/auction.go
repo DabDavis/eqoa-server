@@ -1420,24 +1420,68 @@ func (db *SQLiteDB) AuctionClosedLots(now time.Time, since time.Time) ([]Auction
 		ORDER BY l.lot DESC`, AuctionOpen, now.Unix(), AuctionSold, AuctionUnsold, since.Unix())
 }
 
-// TradeskillGems is every gem the jewelers work, by pattern: the "craft gems"
-// drop table's (not the pools' "gems" category, which also drops cooking's
-// and tailoring's things).
+// TradeskillGems is what the auction search's CRAFTING row lists, by pattern:
+// the gems the jewelers work (the "craft gems" drop table's, not the pools'
+// "gems" category, which also drops cooking's things), and of every craft's
+// recipes each piece that is not what the thing is made of or shaped by (the
+// armorers', tailors' and weaponsmiths' stones, studs, threads and the like).
 func (db *SQLiteDB) TradeskillGems() (map[int]bool, error) {
-	rows, err := db.Query(`SELECT DISTINCT patternid FROM loottables WHERE tablename = 'craft gems' AND weight > 0`)
-	if err != nil {
+	gems := map[int]bool{}
+	if err := db.scanPatterns(func(id int, _ string) { gems[id] = true },
+		`SELECT DISTINCT patternid, '' FROM loottables WHERE tablename = 'craft gems' AND weight > 0`); err != nil {
 		return nil, err
 	}
+	// After the first query's rows are closed: the recipes may query.
+	recipes, err := db.CraftRecipes()
+	if err != nil || len(recipes.used) == 0 {
+		return gems, err
+	}
+	ids := make([]any, 0, len(recipes.used))
+	for id := range recipes.used {
+		ids = append(ids, id)
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	err = db.scanPatterns(func(id int, name string) {
+		if !craftMaterial(name) {
+			gems[id] = true
+		}
+	}, `SELECT patternid, itemname FROM itempattern WHERE patternid IN (`+marks+`)`, ids...)
+	return gems, err
+}
+
+// scanPatterns gives each row of a query of (patternid, text) to row.
+func (db *SQLiteDB) scanPatterns(row func(id int, text string), query string, args ...any) error {
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
-	gems := map[int]bool{}
 	for rows.Next() {
 		var id int
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return err
 		}
-		gems[id] = true
+		row(id, text)
 	}
-	return gems, rows.Err()
+	return rows.Err()
+}
+
+// craftMaterial says an item a recipe takes is what the thing is made of (ore,
+// bar, swatch, hide) or shaped by (mold, pattern), by its name.
+func craftMaterial(name string) bool {
+	n := strings.ToLower(name)
+	for _, end := range []string{" ore", " bar", " mold", " pattern", " swatch", " hide", " leather", " block"} {
+		if strings.HasSuffix(n, end) {
+			return true
+		}
+	}
+	for _, start := range []string{"sheet of ", "scrap of ", "piece of "} {
+		if strings.HasPrefix(n, start) {
+			return true
+		}
+	}
+	return false
 }
 
 // AuctionLotsByID is the lots of those ids, in no order.

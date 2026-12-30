@@ -400,6 +400,16 @@ func (w *World) engageLocked(sess *session.Session, p *Player, objectID uint32, 
 // CycleTarget) turns auto-attack off, which its next 0x40 says and the button's
 // copy here says now, so a press cannot be read off the old target's button
 // (pressUnsentLocked).
+//
+// A round in hand lands whole first, on the creature it was swung at, and the
+// fight ends with its last hit (roundLeft; attackSystem). The live game's did (a
+// player's guide of 2006: "try and quad when you can while running ... while
+// switching cons, remember the damage still hits the previous mob even when you
+// are targeting the new one"); until 2026-12-30 its hits went with the target
+// (Live petition 8371: "if I switch targets the rest of the quad does not hit").
+// The next round is the new target's, when the client's swing timer runs out,
+// seconds after the last hit of any swing: no round comes sooner for it. A
+// duel's round still ends with the target.
 func (w *World) StopAttackOnRetarget(sess *session.Session, objectID uint32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -411,7 +421,9 @@ func (w *World) StopAttackOnRetarget(sess *session.Session, objectID uint32) {
 		p.AutoAttack = false
 	}
 	if p.AttackTarget != 0 && p.AttackObjectID != objectID {
-		p.disengage()
+		if p.roundLeft = p.roundInHand() && w.NPCs[p.AttackTarget] != nil; !p.roundLeft {
+			p.disengage()
+		}
 	}
 }
 
@@ -467,7 +479,7 @@ func (p *Player) pressed(now time.Time) {
 		// swing's delay: handlers/security.go)
 		start = early
 	}
-	p.RoundStart, p.RoundHits = time.Time{}, 0
+	p.RoundStart, p.RoundHits, p.roundLeft = time.Time{}, 0, false
 	p.NextSwing = start
 	p.swingTimer = start
 	p.ButtonReadAt = now.Add(firstRound)
@@ -566,7 +578,7 @@ func (p *Player) disengage() {
 	p.NextSwing = time.Time{}
 	p.ButtonReadAt = time.Time{}
 	p.roundWaits, p.shotPressed = false, false
-	p.RoundStart, p.RoundHits = time.Time{}, 0
+	p.RoundStart, p.RoundHits, p.roundLeft = time.Time{}, 0, false
 	p.swingNew = false
 }
 
@@ -618,8 +630,12 @@ func (p *Player) Attacking() bool {
 		return false
 	}
 	pressed := p.RoundStart.IsZero() && !p.roundWaits // a 0x000F's first round, not read yet
-	inHand := !p.RoundStart.IsZero() && p.RoundHits < len(swingHits(p.Swing.Kind))
-	return p.AutoAttack || pressed || inHand
+	return p.AutoAttack || pressed || p.roundInHand()
+}
+
+// roundInHand reports a round begun with hits still to come.
+func (p *Player) roundInHand() bool {
+	return !p.RoundStart.IsZero() && p.RoundHits < len(swingHits(p.Swing.Kind))
 }
 
 // broadcastPlayerSwingLocked shows everyone who sees the player, but the player,
@@ -689,6 +705,12 @@ func (w *World) attackSystem(now time.Time) {
 		}
 		if !p.RoundStart.IsZero() && w.playerRoundHitsLocked(p, npc, now) {
 			continue // the fight ended
+		}
+		if p.roundLeft {
+			if !p.roundInHand() {
+				p.disengage() // the round of a target it left has landed (StopAttackOnRetarget)
+			}
+			continue
 		}
 		start, ok := p.roundStart(now)
 		if !ok {

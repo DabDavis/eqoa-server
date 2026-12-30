@@ -328,6 +328,10 @@ type Player struct {
 	procRound     time.Time
 	procRoundDone int
 	RoundHits     int
+	// roundLeft: the player named another target with the round in hand, whose
+	// hits still land where it was swung; the fight ends with them (attack.go
+	// StopAttackOnRetarget)
+	roundLeft bool
 
 	// ProfanityFilterOff: the player turned the profanity filter off
 	// (handlers/profanity.go: opcode 0x0045, /filter, or its client's setting

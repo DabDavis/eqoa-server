@@ -1314,6 +1314,27 @@ const (
 	OpcodeDialogRoom GameOpcode = 0x7E71
 )
 
+// A cast called off (handlers/cancelcast.go, entity/cancelcast.go,
+// world.cancel_cast; Heirloom petition 4188, the owner, 2026-12-30: "yes build
+// cancel cast").
+const (
+	// OpcodeCancelCast is not retail: a u8 after the opcode, both ways, says
+	// which (CancelCastOffer, CancelCastAsk). Server to client once the player
+	// is in the world, only where world.cancel_cast is on: CancelCastOffer and a
+	// u8, its layout, 1. A client that knows it answers CancelCastOffer at once,
+	// and may then send CancelCastAsk: its player's cast called off, answered
+	// with a line when one was. Server to client, to each session that answered
+	// and sees the caster (the caster's own too): CancelCastAsk and a u32, the
+	// caster's object id as that session knows it: the cast it last began ends
+	// there, its pose and its effect with it. A PS2 ignores the offer (CLIENT's
+	// dispatcher has no case above 0x1402 and no default): its player types "/t
+	// cancel", and every PS2 plays the cast's visual to its end.
+	OpcodeCancelCast GameOpcode = 0x7E78
+
+	CancelCastOffer = 0
+	CancelCastAsk   = 1
+)
+
 // Mercenaries told apart and dismissed from the menu, and the group search's
 // registration and its "Allow anyone in my group to invite" (a GM's
 // petitions 1475, 1476 and 1488, 2026-11-11; handlers/mercui.go,
@@ -2309,6 +2330,8 @@ func (op GameOpcode) String() string {
 		return "ConLevelOffer"
 	case OpcodeDialogRoom:
 		return "DialogRoom"
+	case OpcodeCancelCast:
+		return "CancelCast"
 	case OpcodeDPSMeterAnswer:
 		return "DPSMeterAnswer"
 	case OpcodeDPSMeterData:

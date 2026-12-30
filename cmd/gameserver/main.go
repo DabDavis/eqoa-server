@@ -1129,6 +1129,11 @@ func main() {
 	if cfg.World.ConLevel {
 		log.Printf("Con level: a target's level is shown (world.con_level)")
 	}
+	// a player's cast called off, /cancel and vanilla's key (handlers/cancelcast.go)
+	handlers.SetCancelCast(cfg.World.CancelCast)
+	if cfg.World.CancelCast {
+		log.Printf("Cancel cast: players may call off a cast (world.cancel_cast)")
+	}
 	// the auto-group queue (entity/autogroup.go)
 	gameWorld.SetAutoGroup(cfg.World.AutoGroup)
 	if cfg.World.AutoGroup {

@@ -276,8 +276,9 @@ func (db *SQLiteDB) VerifyEmail(raw string, now time.Time) (EmailState, error) {
 
 // ResetPasswordByEmail spends a reset link: hash is the account's password
 // now, its own (accountinfo.pwtemp cleared), and every other reset link of the
-// account is void. A reset link goes only to a verified address, and changing
-// the address voids it, so it is the confirmed owner's.
+// account is void. A reset link goes only to the account's address, and
+// changing the address voids it, so who spends one reads that address's mail:
+// an address not confirmed by its link yet is confirmed by this one.
 func (db *SQLiteDB) ResetPasswordByEmail(raw, hash string, now time.Time) (EmailState, error) {
 	if hash == "" {
 		return EmailState{}, errors.New("no password to set")
@@ -301,6 +302,18 @@ func (db *SQLiteDB) ResetPasswordByEmail(raw, hash string, now time.Time) (Email
 	if _, err := tx.Exec(`UPDATE email_tokens SET used = ? WHERE accountid = ? AND kind = ? AND used = ''`,
 		"void "+stamp, e.AccountID, EmailTokenReset); err != nil {
 		return e, err
+	}
+	if e.VerifiedBy != "link" {
+		e.VerifiedAt, e.VerifiedBy = stamp, "link"
+		if _, err := tx.Exec(`UPDATE accountinfo SET email_verified_at = ?, email_verified_by = ? WHERE accountid = ?`,
+			e.VerifiedAt, e.VerifiedBy, e.AccountID); err != nil {
+			return e, err
+		}
+		// its verify links are spent with it, as VerifyEmail's
+		if _, err := tx.Exec(`UPDATE email_tokens SET used = ? WHERE accountid = ? AND kind = ? AND used = ''`,
+			"void "+stamp, e.AccountID, EmailTokenVerify); err != nil {
+			return e, err
+		}
 	}
 	return e, tx.Commit()
 }

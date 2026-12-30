@@ -189,15 +189,12 @@ func TestResetFlow(t *testing.T) {
 	r := newRig(t)
 	id := r.ids["alice"]
 	st := func() database.EmailState { s, _ := r.db.AccountEmail(id); return s }
-	// no address, then one not verified: no link
+	// no address: no link
 	if r.svc.SendReset(st(), "", "") {
 		t.Fatal("a reset link to an account with no address")
 	}
 	r.svc.SetEmail(id, "alice@example.com", "")
 	verifyTok := tokenOf(t, r.mails(1)[0], "verify")
-	if r.svc.SendReset(st(), "", "") {
-		t.Fatal("a reset link to an unverified address")
-	}
 	if _, err := r.svc.Verify(verifyTok); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +280,7 @@ func TestGMOverrideAndCounts(t *testing.T) {
 	}
 	// a GM override is no address to mail a reset to
 	st, _ := r.db.AccountEmail(r.ids["carol"])
-	if HasVerifiedEmail(st) {
+	if CanMailReset(st) {
 		t.Fatal("an override with no address counts as a mailable address")
 	}
 }
@@ -425,5 +422,73 @@ func TestNoDefaultSiteOrSender(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if n := len(r.sent.All()); n != 0 {
 		t.Fatalf("%d mails sent with no site", n)
+	}
+}
+
+// An address never confirmed gets the link too, and opening it confirms it; a
+// staff account's must be confirmed first, and an unproven address's mail is
+// limited over every account naming it.
+func TestResetToAnUnconfirmedAddress(t *testing.T) {
+	r := newRig(t)
+	st := func(n string) database.EmailState { s, _ := r.db.AccountEmail(r.ids[n]); return s }
+	r.svc.SetEmail(r.ids["bob"], "shared@example.com", "")
+	verifyTok := tokenOf(t, r.mails(1)[0], "verify")
+	if r.svc.SendReset(st("bob"), "someone@example.com", "") {
+		t.Fatal("a reset link for another address")
+	}
+	if !r.svc.SendReset(st("bob"), "", "") {
+		t.Fatal("no reset link to an unconfirmed address")
+	}
+	m := r.mails(2)[1]
+	if m.To != "shared@example.com" {
+		t.Fatalf("the reset went to %s", m.To)
+	}
+	if st("bob").Verified() {
+		t.Fatal("asking for a link confirmed the address")
+	}
+	hash, _ := auth.HashPassword("new-password", 4)
+	got, err := r.svc.Reset(tokenOf(t, m, "reset"), hash)
+	if err != nil || got.VerifiedBy != "link" || !st("bob").Verified() || st("bob").VerifiedBy != "link" {
+		t.Fatalf("after the reset: %+v %+v %v", got, st("bob"), err)
+	}
+	if _, err := r.svc.Verify(verifyTok); !errors.Is(err, database.ErrEmailToken) {
+		t.Fatalf("the verify link outlived the reset: %v", err)
+	}
+	// a new address voids a link on its way to the old one
+	r.svc.SetEmail(r.ids["alice"], "old@example.com", "")
+	r.svc.SendReset(st("alice"), "", "")
+	old := tokenOf(t, r.mails(4)[3], "reset")
+	r.clock = r.clock.Add(SendGap)
+	r.svc.SetEmail(r.ids["alice"], "shared@example.com", "")
+	if _, err := r.svc.Reset(old, hash); !errors.Is(err, database.ErrEmailToken) {
+		t.Fatalf("a link to the old address: %v", err)
+	}
+	// staff: not until its own link confirmed it, a GM's override neither
+	r.svc.SetEmail(r.ids["carol"], "shared@example.com", "")
+	if _, err := r.db.Exec(`UPDATE accountinfo SET acctlevel = 1 WHERE accountid = ?`, r.ids["carol"]); err != nil {
+		t.Fatal(err)
+	}
+	if r.svc.SendReset(st("carol"), "", "") {
+		t.Fatal("a reset link to a staff account's unconfirmed address")
+	}
+	if _, _, err := r.db.MarkEmailVerifiedByGM(r.ids["carol"], database.GMEdit{Username: "gm"}, "test", r.clock); err != nil {
+		t.Fatal(err)
+	}
+	if r.svc.SendReset(st("carol"), "", "") {
+		t.Fatal("a reset link to a staff account's address a GM vouched for")
+	}
+	// bob's one, alice's two left today and carol's reach the address's five
+	r.db.Exec(`UPDATE accountinfo SET acctlevel = 0 WHERE accountid = ?`, r.ids["carol"])
+	sent := 1
+	for _, n := range []string{"alice", "carol"} {
+		for i := 0; i < ResetPerDay; i++ {
+			r.clock = r.clock.Add(SendGap)
+			if r.svc.SendReset(st(n), "", "") {
+				sent++
+			}
+		}
+	}
+	if want := ResetPerDayUnproven; sent != want {
+		t.Fatalf("%d resets to one unconfirmed address, want %d", sent, want)
 	}
 }

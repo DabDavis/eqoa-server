@@ -2,7 +2,7 @@
 // add email verification to accounts, so we can make sure players dont lose
 // their account. and we can setup email password reset"): an address set on
 // an account and confirmed by a link mailed to it, a forgotten password reset
-// by a link mailed to a confirmed address, and the requirement that every
+// by a link mailed to the account's address, and the requirement that every
 // account has one (Gate).
 //
 // The links' tokens are random, kept only hashed (database/emailverify.go),
@@ -43,6 +43,9 @@ const (
 	VerifyPerDay = 5
 	// ResetPerDay is the most reset links a day an account gets.
 	ResetPerDay = 3
+	// ResetPerDayUnproven is the most reset links a day an address nobody has
+	// confirmed gets, over every account naming it: it may be a stranger's.
+	ResetPerDayUnproven = 5
 	// PerHourFromAddr is the most mails a sender's network address asks for
 	// an hour (kept in memory).
 	PerHourFromAddr = 10
@@ -337,18 +340,23 @@ func (s *Service) Verify(token string) (database.EmailState, error) {
 	return e, err
 }
 
-// HasVerifiedEmail is whether e can be sent a reset link: an address
-// confirmed by its own link (a GM's override with no address cannot).
-func HasVerifiedEmail(e database.EmailState) bool {
-	return e.Email != "" && e.Verified()
+// CanMailReset is whether e's forgotten password is reset by a link: the
+// account has an address, confirmed or not. Only who set it knew the password,
+// and only who reads its mail can use the link, so opening one proves the
+// address as a verify link does (database.ResetPasswordByEmail). A staff
+// account's must be confirmed by its own link first: a mistyped address there
+// would hand a stranger the staff's tools.
+func CanMailReset(e database.EmailState) bool {
+	return e.Email != "" && (e.Level <= 0 || e.VerifiedBy == "link")
 }
 
-// SendReset mails the account's verified address a reset link, within the
-// limits, and says whether it did; why not is logged, never told (the forgot
-// forms answer the same whatever happens). typed, when not empty, is an
-// address the player gave, which must be the account's.
+// SendReset mails the account's own address a reset link, within the limits,
+// and says whether it did; why not is logged, never told (the forgot forms
+// answer the same whatever happens). typed, when not empty, is an address the
+// player gave, which must be the account's: nothing is ever mailed to it
+// otherwise.
 func (s *Service) SendReset(e database.EmailState, typed, ip string) bool {
-	if !HasVerifiedEmail(e) || e.Banned {
+	if !CanMailReset(e) || e.Banned {
 		return false
 	}
 	if err := s.unset(); err != nil {
@@ -362,12 +370,13 @@ func (s *Service) SendReset(e database.EmailState, typed, ip string) bool {
 		}
 	}
 	now := s.now()
-	n, err := s.db.EmailSendsSince(e.AccountID, "", database.EmailTokenReset, now.Add(-24*time.Hour))
+	n, err := s.db.EmailSendsSince(e.AccountID, e.Email, database.EmailTokenReset, now.Add(-24*time.Hour))
 	if err != nil {
 		log.Printf("Accounts: a reset for account %d: %v", e.AccountID, err)
 		return false
 	}
-	if (!n.Last.IsZero() && now.Sub(n.Last) < SendGap) || n.ForAccount >= ResetPerDay || !s.allowFrom(ip) {
+	if (!n.Last.IsZero() && now.Sub(n.Last) < SendGap) || n.ForAccount >= ResetPerDay ||
+		(e.VerifiedBy != "link" && n.ToAddress >= ResetPerDayUnproven) || !s.allowFrom(ip) {
 		log.Printf("Accounts: a reset for account %d held back by its limits (%d today)", e.AccountID, n.ForAccount)
 		return false
 	}

@@ -1117,10 +1117,6 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// world.con_level is on: a client that draws it shows it, a PS2 ignores
 	// it (its players type /con)
 	SendConLevelOffer(sess)
-	// and a cast called off (cancelcast.go), where world.cancel_cast is on: a
-	// client with a key for it answers, a PS2 ignores it (its players type "/t
-	// cancel")
-	SendCancelCastOffer(sess)
 	// and links to items in chat lines (itemlinks.go): a client that takes
 	// them answers, a PS2 ignores it and is sent the item's name in the line
 	SendItemLinksOffer(sess)

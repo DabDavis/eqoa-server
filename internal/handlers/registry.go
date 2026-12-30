@@ -726,7 +726,6 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	NewEntityViewHandler().RegisterHandlers(r)
 	// and the answers it shows in an NPC's box (0x7E71; dialogroom.go)
 	NewDialogRoomHandler().RegisterHandlers(r)
-	NewCancelCastHandler(gameWorld).RegisterHandlers(r)
 
 	// A creature's details and loot chart (0x7EFB; mobdetails.go): a client that
 	// opens them on a right click asks; the quests' loot step items join below

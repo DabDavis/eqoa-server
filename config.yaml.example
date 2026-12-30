@@ -116,13 +116,6 @@ world:
   # target box beside the name. Off unless set: /con is then an unknown command.
   # con_level: true
 
-  # A cast called off, for every player (handlers/cancelcast.go): /cancel (a
-  # PS2's "/t cancel") ends the spell being cast before it lands, and vanilla
-  # (offered it with opcode 0x7E78) has a key for it. Its power stays spent and its
-  # recast runs. Off unless set: /cancel is then an unknown command, and only a
-  # logout ends a cast, as in the original game.
-  # cancel_cast: true
-
   # The auto-group queue (internal/entity/autogroup.go): registering in the group
   # search asks "Join the auto-group queue?", and the server invites up to 1 tank,
   # 1 healer and 2 damage dealers, each within 4 levels of the starter and in

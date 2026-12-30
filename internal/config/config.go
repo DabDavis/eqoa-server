@@ -1104,16 +1104,6 @@ type WorldConfig struct {
 	// unknown command and the target box the game's, as before.
 	ConLevel bool `yaml:"con_level"`
 
-	// CancelCast lets a player call off the spell it is casting
-	// (handlers/cancelcast.go; Heirloom petition 4188, the owner, 2026-12-30:
-	// "yes build cancel cast"): /cancel (a PS2's "/t cancel"), and a client that
-	// can (vanilla) is offered it (protocol.OpcodeCancelCast) for a key of its
-	// own. The spell does not land, and what it cost stays spent, its recast
-	// running. Unset or false: /cancel is an unknown command and a cast, as in
-	// the original game, ends early only with its caster's death or logout. Never
-	// an [OG] character's nor a world.vanilla_ui shard's.
-	CancelCast bool `yaml:"cancel_cast"`
-
 	// AutoGroup opens the auto-group queue (entity/autogroup.go): a character
 	// registering in the group search is asked whether to join it, and the
 	// server sends group invitations between the players in it, by role, level

@@ -452,9 +452,6 @@ func (h *ChatHandler) playerHelp(sess *session.Session) {
 	for _, l := range playerHelpLines {
 		SendClientMessage(sess, l)
 	}
-	if CancelCastOnFor(sess) { // cancelcast.go
-		SendClientMessage(sess, cancelCastHelpLine)
-	}
 	if WikiCodesOn() { // wikicode.go
 		SendClientMessage(sess, wikiHelpLine)
 	}

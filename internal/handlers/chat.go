@@ -454,13 +454,6 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		return
 	}
 
-	// /cancel (or #cancel; a PS2's is "/t cancel", below): the spell the player is
-	// casting called off, everyone's, where world.cancel_cast is on (cancelcast.go)
-	if word, rest, _ := strings.Cut(message, " "); CancelCastOnFor(sess) && cancelCastLine(word, rest) {
-		cancelCastCommand(h.gameWorld, sess, time.Now())
-		return
-	}
-
 	// /hide mercs and /show mercs (or #hide mercs, #show mercs; a PS2's is "/t hide
 	// mercs", below): other players' mercenaries out of the player's own view or
 	// back, everyone's (hidemercs.go)
@@ -703,12 +696,6 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// world.con_level is on; "/t con hello" is a tell
 		if ConLevelOnFor(sess) && strings.TrimSpace(body) == "" && strings.EqualFold(name, "con") {
 			conCommand(h.gameWorld, sess, player)
-			return
-		}
-		// and /cancel, the player's cast called off (cancelcast.go): "/t cancel"
-		// alone, where world.cancel_cast is on; "/t cancel hello" is a tell
-		if CancelCastOnFor(sess) && strings.TrimSpace(body) == "" && strings.EqualFold(name, cancelCastWord) {
-			cancelCastCommand(h.gameWorld, sess, time.Now())
 			return
 		}
 		// and /testinvis, safe mode (safemode.go)

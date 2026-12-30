@@ -415,9 +415,6 @@ type Session struct {
 	// with links goes to it as OpcodeItemLinkLine. A client that never
 	// answered (a PS2, an older build), or answered 0, is sent the retail line.
 	itemLinks bool
-	// cancelCast: the client answered the cancel cast offer
-	// (protocol.OpcodeCancelCast): it is told of the casts called off in its view
-	cancelCast bool
 
 	// resume is the MemoryDump a session carried through a restart is due,
 	// and resumed whether it was carried through one (keep.go)
@@ -995,22 +992,6 @@ func (s *Session) ItemLinks() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.itemLinks
-}
-
-// SetCancelCast records the client's answer to the cancel cast offer: on, it
-// is told when a caster it sees calls its cast off (protocol.OpcodeCancelCast).
-func (s *Session) SetCancelCast(on bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.cancelCast = on
-}
-
-// CancelCast is whether the client takes a cast's calling off (SetCancelCast).
-// One that never answered (a PS2) does not.
-func (s *Session) CancelCast() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cancelCast
 }
 
 // SetBugNote keeps the client's note for the next petition it files.

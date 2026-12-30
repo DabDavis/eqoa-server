@@ -1445,6 +1445,11 @@ func (q *QuestEngine) teleportLocked(sess *session.Session, p *entity.Player, c 
 		return
 	}
 	world := byte(e.World)
+	// a group's (Group): the mates standing with the player before it goes are taken too
+	var party []*entity.Player
+	if e.Group {
+		party = q.teleportPartyLocked(p)
+	}
 	if !CanLoadWorld(sess, world) {
 		log.Printf("Quests: %q: %s's client cannot load world %d", qu.Name, p.Name, world)
 		q.tellLocked(c, sess, qu.Giver, TeleportClosed(world))
@@ -1468,6 +1473,9 @@ func (q *QuestEngine) teleportLocked(sess *session.Session, p *entity.Player, c 
 	beginWorldLoad(sess, changed)
 	q.gw.UpdatePosition(p.ServerID, x, y, z, facing)
 	log.Printf("Quests: %q teleported %s to (%.1f, %.1f, %.1f) world=%d", qu.Name, p.Name, x, y, z, world)
+	for _, m := range party {
+		q.teleportMateLocked(m, qu, world, e.X, e.Y, e.Z, e.Facing)
+	}
 	if e.Bind {
 		by := e.NPC
 		if by == "" {
@@ -1482,6 +1490,69 @@ func (q *QuestEngine) teleportLocked(sess *session.Session, p *entity.Player, c 
 		}
 		log.Printf("Quests: %q bound %s there (by %s)", qu.Name, p.Name, by)
 	}
+}
+
+// How near the player a group mate stands to go with its group's teleport, and
+// how far above or below (the floating tower's top is not its foot).
+const (
+	teleportPartyReach  = 40
+	teleportPartyHeight = 25
+)
+
+// teleportPartyLocked is the group mates standing with p, in its world, alive and
+// not loading: those a group's teleport takes along (QuestEvent.Group).
+func (q *QuestEngine) teleportPartyLocked(p *entity.Player) []*entity.Player {
+	if q.gw == nil {
+		return nil
+	}
+	world, x, y, z, ok := q.gw.PlayerPlace(p)
+	if !ok {
+		return nil
+	}
+	members := q.gw.GroupMembers
+	if q.mates != nil {
+		members = q.mates
+	}
+	var out []*entity.Player
+	for _, m := range members(p) {
+		if m == nil || m == p || m.CharServerID == p.CharServerID {
+			continue
+		}
+		mw, mx, my, mz, ok := q.gw.PlayerPlace(m)
+		if !ok || mw != world {
+			continue
+		}
+		dx, dz, dy := mx-x, mz-z, my-y
+		if dx*dx+dz*dz > teleportPartyReach*teleportPartyReach || dy > teleportPartyHeight || dy < -teleportPartyHeight {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// teleportMateLocked takes group mate m along to (x, y, z) in world: the warp
+// alone, no bind and no word from the quest's giver.
+func (q *QuestEngine) teleportMateLocked(m *entity.Player, qu *database.Quest, world byte, x, y, z, facing float32) {
+	if q.sessionOf == nil {
+		return
+	}
+	sess := q.sessionOf(m.CharServerID)
+	if sess == nil || !CanLoadWorld(sess, world) {
+		return
+	}
+	own, counter, changed, ok := q.gw.BeginWarp(m.ServerID, world)
+	if !ok {
+		return
+	}
+	if facing != 0 {
+		own = facing
+	}
+	lx, ly, lz := q.gw.OpenLanding(m.ServerID, world, x, y, z)
+	sendTeleportWarp(sess, world, lx, ly, lz, own, counter)
+	beginWorldLoad(sess, changed)
+	q.gw.UpdatePosition(m.ServerID, lx, ly, lz, own)
+	log.Printf("Quests: %q took %s along with the group to (%.1f, %.1f, %.1f) world=%d", qu.Name, m.Name, lx, ly, lz, world)
 }
 
 // stepStartedLocked is a step become the step to do: its start events.

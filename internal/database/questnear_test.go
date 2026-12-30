@@ -21,7 +21,7 @@ func TestNearEventProblems(t *testing.T) {
 	for _, c := range []struct{ evs, want string }{
 		{`[{"on":"near","do":"trigger","trigger":"T"}]`, `on "near" is not one of`}, // a quest's (step false below)
 		{`[{"on":"near","do":"spawn","npc":"Zek sentry"}]`, "a near spawn is not done"},
-		{`[{"on":"near","do":"teleport","x":1,"z":1}]`, "a near teleport is not done"},
+		{`[{"on":"near","do":"teleport"}]`, "teleport's place is 0, 0"},
 		{`[{"on":"near","do":"give","items":"1*1"}]`, "a near give is unless_held"},
 		{`[{"on":"near","do":"trigger","trigger":"T","x":1,"z":1,"radius":-1}]`, "its radius -1 is below 0"},
 	} {
@@ -46,6 +46,26 @@ func TestNearPlace(t *testing.T) {
 		t.Errorf("the step's, its own radius: %+v %v", pl, ok)
 	}
 	if _, ok := NearPlace(&QuestStep{Radius: 15}, QuestEvent{}); ok {
+		t.Error("a step with no place gave one")
+	}
+}
+
+// A near teleport is a way back up (Tarlin's Floating Tower): its x, z are where it takes the player, so its
+// place is its step's, and a step with none gives none.
+func TestNearTeleport(t *testing.T) {
+	ev := `[{"on":"near","do":"popup","text":"The gem flares."},{"on":"near","do":"teleport","world":0,"x":5632.5,"y":94.1,"z":9461.1,"group":true}]`
+	if p := EventProblems(ev, true); len(p) != 0 {
+		t.Errorf("problems: %q, want none", p)
+	}
+	st := &QuestStep{X: 5630, Y: 54, Z: 9453, Radius: 40, Height: 25}
+	e := QuestEvent{On: EventNear, Do: EventTeleport, X: 5632.5, Y: 94.1, Z: 9461.1}
+	if pl, ok := NearPlace(st, e); !ok || pl != (QuestPlace{X: 5630, Y: 54, Z: 9453, Radius: 40, Height: 25}) {
+		t.Errorf("place: %+v %v, want the step's", pl, ok)
+	}
+	if pl, ok := NearPlace(st, e); ok && pl.Within(0, 5632.5, 94.1, 9461.1) {
+		t.Error("the top, where it lands, is within its place")
+	}
+	if _, ok := NearPlace(&QuestStep{}, e); ok {
 		t.Error("a step with no place gave one")
 	}
 }

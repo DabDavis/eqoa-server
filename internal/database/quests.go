@@ -432,7 +432,8 @@ type QuestEvent struct {
 	// player hurts them: a sight (the Siliskor quest's dragon watching from
 	// afar), as a trigger's untouchable spawn. Not with hostile.
 	Untouchable bool `json:"untouchable,omitempty"`
-	// Group (spawn): one set for a group (a raid too). The spawn is not made for
+	// Group (teleport): the player's group mates standing with it go too (Tarlin's Floating Tower: the gem
+	// "will transport you and your group"). Group (spawn): one set for a group (a raid too). The spawn is not made for
 	// a player one of whose group mates on the same quest and step has that
 	// step's spawns standing (alive, or a corpse lying), and is not made again
 	// for it while any does (respawnLost): the group fights the one the first of
@@ -807,8 +808,10 @@ func EventProblems(s string, step bool) []string {
 // place that is no place. Whether a near event with no place of its own has its step's is the step's to say
 // (NearPlace).
 func nearProblems(e QuestEvent, add func(string, ...any)) {
+	// a teleport is done there (a way back up, Tarlin's Floating Tower): its x, z are where it takes the
+	// player, so its near place is its step's (NearPlace)
 	switch e.Do {
-	case EventSpawn, EventTeleport:
+	case EventSpawn:
 		add("a near %s is not done: its place is the near's, so it has none of its own (a start or done event's)", e.Do)
 	case EventGive:
 		if !e.UnlessHeld {
@@ -822,9 +825,10 @@ func nearProblems(e QuestEvent, add func(string, ...any)) {
 
 // NearPlace is where a near event (EventNear) of step st holds: its own place when its X or Z is not 0 (its
 // Radius, NearReach when 0; no height), else the step's (its Radius, NearReach when 0, and its Height). ok is
-// false when neither has one.
+// false when neither has one. A teleport's x, z are where it goes, not where it holds: its place is its
+// step's.
 func NearPlace(st *QuestStep, e QuestEvent) (pl QuestPlace, ok bool) {
-	if e.X != 0 || e.Z != 0 {
+	if (e.X != 0 || e.Z != 0) && e.Do != EventTeleport {
 		pl = QuestPlace{World: e.World, X: e.X, Y: e.Y, Z: e.Z, Radius: e.Radius}
 	} else if st != nil && (st.X != 0 || st.Z != 0) {
 		pl = QuestPlace{World: st.World, X: st.X, Y: st.Y, Z: st.Z, Radius: st.Radius, Height: st.Height}

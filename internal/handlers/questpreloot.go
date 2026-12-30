@@ -66,9 +66,12 @@ import (
 // killer's) an item for no player of the kill on its step is not dropped at all (petition 2975,
 // the owner 2026-11-25); with a player of the kill on the step it drops as ever. Nor is one no
 // player of the kill could take: a Lore item each of them holds already (Live petition 7771: a
-// purse at two of three kills, destroyed each time to empty the next body). The tracker (questprogress.go) shows the items held ahead of a later loot
-// step of a quest under way; a kill of a later step's creature says that its item drops
-// (laterStepKillLocked).
+// purse at two of three kills, destroyed each time to empty the next body). With
+// world.quest_no_trade_needs_taker (the owner, 2026-12-30), nor is a No Trade item none of
+// them could ever use: no player of the kill is of a class and race that may take a quest
+// wanting it, and none is on a step of it. The tracker (questprogress.go) shows the items held
+// ahead of a later loot step of a quest under way; a kill of a later step's creature says that
+// its item drops (laterStepKillLocked).
 
 // lootRef is one quest's loot step.
 type lootRef struct {
@@ -224,6 +227,10 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 			log.Printf("Quests: %q kept %q off its corpse (%s; Lore, and every player of the kill holds one)", k.NPCName, d.pat.ItemName, d.why)
 			continue
 		}
+		if !d.onStep && q.needsTaker && d.pat.Trade != 0 && !q.anyTakerLocked(k, pid) {
+			log.Printf("Quests: %q kept %q off its corpse (%s; No Trade, and no player of the kill may ever take a quest wanting it)", k.NPCName, d.pat.ItemName, d.why)
+			continue
+		}
 		for range max(1, questCopies[pid]) {
 			q.drop(k.NPCID, k.Died, rec, !d.onStep)
 		}
@@ -248,6 +255,58 @@ func allHoldLore(k entity.KillCredit, pat *database.ItemPatternRecord) bool {
 		}
 	}
 	return true
+}
+
+// SetNoTradeNeedsTaker is world.quest_no_trade_needs_taker: a No Trade quest item no player
+// of the kill could ever use stays off the corpse (placeDropsLocked).
+func (q *QuestEngine) SetNoTradeNeedsTaker(on bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.needsTaker = on
+}
+
+// anyTakerLocked is whether a player of a kill is of a class and race that may take a quest
+// wanting the item (an enabled one's loot, give or show step's). Level, standing and what a
+// player has finished are not asked: only what never changes. A player of the kill who is not
+// in the world counts as one who may.
+func (q *QuestEngine) anyTakerLocked(k entity.KillCredit, pid int) bool {
+	var wanting []*database.Quest
+	for _, qu := range q.cat.all {
+		if qu.Enabled && questWants(qu, pid) {
+			wanting = append(wanting, qu)
+		}
+	}
+	for _, kp := range k.Players {
+		var p *entity.Player
+		if kp.Session != nil && q.playerOf != nil {
+			p = q.playerOf(kp.Session)
+		}
+		if p == nil {
+			return true
+		}
+		for _, qu := range wanting {
+			if (len(qu.Classes) == 0 || containsInt(qu.Classes, p.Class)) && (len(qu.Races) == 0 || questRaceTakes(qu.Races, p.Race)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// questWants is whether a loot, give or show step of the quest names the item, as
+// questItemsOf has it.
+func questWants(qu *database.Quest, pid int) bool {
+	for i := range qu.Steps {
+		switch st := &qu.Steps[i]; st.Kind {
+		case database.StepLoot, database.StepGive, database.StepShow:
+			for _, it := range st.Items {
+				if it.PatternID == pid {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // aheadRefusalLocked is why a loot step's item does not drop ahead of its step for the player

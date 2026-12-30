@@ -891,6 +891,10 @@ func main() {
 		}
 	}
 	handlers.RegisterDefaultHandlers(handlerRegistry, charStore, accountStore, sessionMgr, cfg.Server.ServerIP, gameWorld, inventoryStore, spellbookStore)
+	if qe := handlers.Quests(); qe != nil && cfg.World.QuestNoTradeNeedsTaker {
+		qe.SetNoTradeNeedsTaker(true)
+		log.Printf("Quests: a No Trade quest item no player of a kill could ever use stays off its corpse (world.quest_no_trade_needs_taker)")
+	}
 	if qe := handlers.Quests(); qe != nil && cfg.World.FroglokRefugeeDialogue {
 		if err := qe.EnableFroglokRefugeeDialogue(cfg.GM.ShardKind()); err != nil {
 			log.Printf("Quests: Froglok refugee dialogue disabled: %v", err)

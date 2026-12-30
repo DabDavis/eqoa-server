@@ -685,6 +685,10 @@ world:
   # group, as SOE's note of March 3, 2004 has it. Unset or false: it goes in as soon as
   # one of them attacks or a creature turns on one of them. entity/petwait.go.
   # defensive_pets_wait: false
+  # Whether a No Trade quest item stays off a corpse when no player of the kill is on a
+  # step of it or could ever use it: none is of a class and race that may take a quest
+  # wanting it. Unset or false: a quest's item drops for anyone. handlers/questpreloot.go.
+  # quest_no_trade_needs_taker: false
   # How long after its death a raid's kill's corpse is its kill group's alone, then
   # anyone's (unset or 0: 6m; below 0, always its group's: entity/corpseopen.go),
   # and how long a raid's lootable corpse lies from its death (unset or 0: 20m; at or

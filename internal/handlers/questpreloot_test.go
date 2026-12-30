@@ -507,3 +507,74 @@ func TestALorePieceEveryoneHoldsStaysOffTheCorpse(t *testing.T) {
 	f.exec(`UPDATE itempattern SET lore = 0 WHERE patternid = ?`, purse)
 	kill("no Lore item", 873, 1, me)
 }
+
+// With world.quest_no_trade_needs_taker (the owner, 2026-12-30), a No Trade quest item stays
+// off the corpse when no player of the kill is of a class and race that may take a quest
+// wanting it. It drops as ever with the switch off, to a kill that holds one who may, to one
+// on the step, for a tradeable item, and while another quest open to them wants it.
+func TestANoTradeQuestItemNeedsSomeoneWhoCouldUseIt(t *testing.T) {
+	f := newQuestFixture(t) // the player: a magician (10), human (0)
+	belt := f.pattern("slashed belt", 20)
+	f.exec(`UPDATE itempattern SET trade = 1 WHERE patternid = ?`, belt)
+	drops := prefarmQuest(f, belt, make([]float64, 16)...)
+	f.exec(`UPDATE quests SET classes = '0' WHERE questid = 70`) // warriors alone
+	f.qe.Reload()
+	npc := entity.EntityID(880)
+	kill := func(what string, want int, more ...entity.KillPlayer) {
+		t.Helper()
+		*drops = nil
+		npc++
+		players := append([]entity.KillPlayer{{Session: f.tw.s, ServerID: f.sid, Name: "Talker"}}, more...)
+		f.qe.killed(entity.KillCredit{NPCName: "Orc Pawn", NPCSpawn: npc, NPCID: npc, Died: time.Now(), Players: players})
+		if len(*drops) != want {
+			t.Fatalf("%s: drops %v, want %d", what, *drops, want)
+		}
+	}
+	kill("the switch off", 1)
+	f.qe.SetNoTradeNeedsTaker(true)
+	kill("a magician alone, a warriors' quest", 0)
+
+	rec := &database.CharacterRecord{CharName: "Second", AccountID: 2}
+	if err := database.NewSQLiteCharacterStore(f.db).Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	s2 := f.tw.mgr.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 10), Port: 7010}, 10, 2, 3, 4, true)
+	p2 := &entity.Player{ServerID: 1010, Name: "Second", Level: 60, Class: 0, CharServerID: rec.ServerID}
+	f.tw.w.Players[p2.ServerID] = p2
+	s2.SetECSEntity(p2)
+	s2.SetCharacterInWorld(true)
+	s2.SetInventoryList(newInvList(nil))
+	warrior := entity.KillPlayer{Session: s2, ServerID: rec.ServerID, Name: "Second"}
+	kill("a warrior in the group, past the quest's level", 1, warrior)
+
+	f.exec(`UPDATE quests SET classes = '10' WHERE questid = 70`)
+	f.qe.Reload()
+	kill("a magicians' quest", 1)
+	f.exec(`UPDATE quests SET races = '1' WHERE questid = 70`) // and elves alone
+	f.qe.Reload()
+	kill("an elf magicians' quest, a human magician", 0)
+
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver) VALUES (71, 'A belt for anyone', 1, 'Malsis')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, items, journal)
+		VALUES (71, 1, 'give', 'Malsis', '` + strconv.Itoa(belt) + `', 'A belt.')`)
+	f.qe.Reload()
+	kill("another quest open to all takes a belt", 1)
+	f.exec(`UPDATE quests SET enabled = 0 WHERE questid = 71`)
+	f.qe.Reload()
+	kill("that quest a draft", 0)
+
+	f.exec(`UPDATE itempattern SET trade = 0 WHERE patternid = ?`, belt)
+	f.qe.Reload()
+	kill("a belt that trades", 1)
+	f.exec(`UPDATE itempattern SET trade = 1 WHERE patternid = ?`, belt)
+	f.qe.Reload()
+	kill("No Trade again", 0)
+
+	if _, err := f.qe.SetCharacterQuest(f.sid, 70, QuestGive, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.qe.SetCharacterQuest(f.sid, 70, QuestSetStep, 3); err != nil {
+		t.Fatal(err)
+	}
+	kill("on the step, whatever the quest asks", 1)
+}

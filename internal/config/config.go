@@ -609,6 +609,10 @@ type WorldConfig struct {
 	// CraftProgress says in chat, after a craft that gave XP, how far the next rank is
 	// (unset: false).
 	CraftProgress bool `yaml:"craft_progress"`
+	// QuestNoTradeNeedsTaker keeps a No Trade quest item off a corpse when no player of
+	// the kill is on a step of it or may ever take a quest wanting it, by class and race
+	// (handlers/questpreloot.go; unset: false, it drops for anyone).
+	QuestNoTradeNeedsTaker bool `yaml:"quest_no_trade_needs_taker"`
 
 	// What else the towns' signs give (handlers/signs.go; the server owner,
 	// 2026-12-22, of Vanilla: "boon signs should only give a 0% xp rez once an

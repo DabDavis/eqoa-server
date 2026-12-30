@@ -138,7 +138,9 @@ type QuestEngine struct {
 	// prefarm is /prefarm's verdict on the kill being counted (prefarm.go), nil
 	// outside one
 	prefarm *prefarmKill
-	boxSeq  uint32
+	// needsTaker is world.quest_no_trade_needs_taker (questpreloot.go)
+	needsTaker bool
+	boxSeq     uint32
 	// owed are the steps whose spawns a keep restart took from a character,
 	// [quest, step] by character, made again by respawnLost wherever it stands
 	// (keep.go's QuestSpawns)

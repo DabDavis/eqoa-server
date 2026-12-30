@@ -12,7 +12,7 @@ import class_sets_swap_20261230 as swap
 
 swap.REWARDS = {int(q): r for q, r in json.loads(Path(__file__).with_name("class_sets_20261231.json").read_text(encoding="utf-8"))["rewards"].items()}
 swap.LOG = "class_sets_swap_1231_log"
-swap.DETAIL = "[basis:owner 2026-12-31] a side quest gave this character another item; its own piece for it; tools/class_sets_swap_20261231.py"
+swap.DETAIL = "[basis:owner 2026-12-30] a side quest gave this character another item; its own piece for it; tools/class_sets_swap_20261231.py"
 swap.INTRO = ("Some of the side quests of level 37, 43 and 47 gave your class the wrong piece. We have swapped it for the right "
               "one. You now have: ")
 swap.SUBJECT = "Your quest rewards"

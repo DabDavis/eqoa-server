@@ -17,7 +17,7 @@ BODY = {37: (7400, {50}), 43: (8600, {50}), 47: (10000, {50, 60, 65, 75})}
 
 class Data(unittest.TestCase):
     def test_the_pieces(self):
-        self.assertEqual([p["patternid"] for p in NEW], list(range(1001800, 1001867)))
+        self.assertEqual([p["patternid"] for p in NEW], [i for i in range(1001800, 1001867) if i != 1001855])  # clerics keep 1001634
         for p in NEW:
             hp, durations = BODY[p["levelreq"]]
             self.assertTrue(p["maxhp"] == hp and p["duration"] in durations and p["itemicon"] and p["itemcost"], p)

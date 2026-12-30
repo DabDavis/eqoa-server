@@ -1705,6 +1705,9 @@ func (w *World) landLocked(cs *castState, caster *Player, now time.Time) (gate b
 				}
 				continue
 			}
+			if w.formLeftGroupLocked(cs, caster, casterSess, t) { // illusion.go: a form's target gone from the group
+				continue
+			}
 			w.rezLandLocked(cs, caster, casterSess, t, now) // resurrect.go: on the dead too
 			// a heal or a buff's sight was its caster's as it began (sight.go):
 			// one gone behind something since still has it (petition 2494)

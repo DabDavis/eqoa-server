@@ -144,6 +144,11 @@ type EffectRules struct {
 	// ProcFX is its proc's own look on what each proc hits (SpellEffect.ProcFX); 0 the
 	// stand-in of its kind (proc.go)
 	ProcFX uint32 `json:",omitempty"`
+	// ProcFXAt is whom that look plays on; ProcHealFX and ProcHealFXAt are its proc heal's look
+	// (proclook.go)
+	ProcFXAt     procFXAt `json:",omitempty"`
+	ProcHealFX   uint32   `json:",omitempty"`
+	ProcHealFXAt procFXAt `json:",omitempty"`
 	// MarkHeal: a mark on a creature, each weapon hit landed on it healing its
 	// hitter this much (markheal.go: Mark of Faith)
 	MarkHeal int `json:",omitempty"`
@@ -232,6 +237,7 @@ func (ae *ActiveEffect) workbookLasting(e SpellEffect, d *SpellDef, caster *Play
 		ae.Rules.ProcHealScale, ae.Rules.ProcHealScalePct, ae.Rules.ProcHealChance = e.Scale, e.ScalePct, e.Chance
 		ae.Rules.ProcHealUndead = e.Undead
 		ae.Rules.ProcHealGroup = e.ProcHealGroup
+		ae.Rules.ProcHealFX, ae.Rules.ProcHealFXAt = e.ProcFX, e.ProcFXAt
 		ae.Rules.ProcDebuffedPct = max(ae.Rules.ProcDebuffedPct, e.DebuffedPct)
 	default:
 		return false
@@ -907,6 +913,16 @@ var reDoTWord = regexp.MustCompile(`\bdots?\b`)
 // hit or hitting (one for the undead alone heals only by an undead one).
 // Must be called with the lock held.
 func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
+	var foe EntityID
+	if npc != nil {
+		foe = npc.ServerID
+	}
+	w.procHealsAtLocked(p, effects, npc, foe, defense, now)
+}
+
+// procHealsAtLocked is procHealsLocked with foe the other side of the hit, whom
+// a heal's look may play on (proclook.go): npc, or a duel's foe with npc nil.
+func (w *World) procHealsAtLocked(p *Player, effects []*ActiveEffect, npc *NPC, foe EntityID, defense bool, now time.Time) {
 	for _, ae := range append([]*ActiveEffect(nil), effects...) { // a once-only one leaves effects as it fires (proconce.go)
 		r := ae.Rules
 		if r.ProcHeal <= 0 || r.ProcHealDef != defense || !now.Before(ae.Until) {
@@ -938,6 +954,7 @@ func (w *World) procHealsLocked(p *Player, effects []*ActiveEffect, npc *NPC, de
 		if r.ProcHealScale != StatNone && r.ProcHealScalePct != 0 {
 			n += p.StatNow(r.ProcHealScale) * r.ProcHealScalePct / 100
 		}
+		w.playerProcLookLocked(p, foe, r.ProcHealFX, r.ProcHealFXAt.onSelf(true))
 		w.procHealGroupLocked(p, w.findSessionByEntityIDLocked(p.ServerID), ae, n)
 		if defense {
 			w.procUsedLocked(p, ae, now) // a once-only proc is spent (proconce.go)

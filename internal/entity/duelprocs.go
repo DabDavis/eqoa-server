@@ -109,7 +109,8 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 			if h.heal > 0 {
 				w.procHealLocked(t, sess, t, h.heal)
 			}
-			w.broadcastCastLocked(t, m.id(), 0, fxShieldHit)
+			fx, self := h.look()
+			w.playerProcLookLocked(t, m.id(), fx, self)
 			damage := m.hit(d, h.n, h.resist, now)
 			log.Printf("%s: %s's %q answers %s for %d (proc %v)", d.tag(), t.Name, h.name, m.name(), damage, h.proc)
 			if w.duelHurtMarkAtLocked(d, t, t.ServerID, m, damage, h.n, now, h.kind()) {
@@ -129,7 +130,7 @@ func (w *World) duelAnswerLocked(d *Duel, t *Player, m duelMark, now time.Time) 
 		}
 		w.wornGiveLocked(t, sess, s, heal, power)
 	}
-	w.procHealsLocked(t, t.Effects, nil, true, now)
+	w.procHealsAtLocked(t, t.Effects, nil, m.id(), true, now)
 	w.duelProcSpellsLocked(d, t, sess, t.Effects, m, true, now)
 	return w.duelOverForLocked(d, t, m)
 }
@@ -149,18 +150,16 @@ func (w *World) duelProcsLocked(d *Duel, p *Player, m duelMark, now time.Time) b
 	for _, h := range p.procsOfRound(hits) {
 		damage := m.hit(d, h.n, h.resist, now)
 		log.Printf("%s: %s's proc hits %s for %d", d.tag(), p.Name, m.name(), damage)
-		if fx := h.fx; fx != 0 {
-			w.broadcastCastLocked(p, m.id(), 0, fx) // its own look (proc.go's procHitFX)
-		}
+		w.playerProcLookLocked(p, m.id(), h.fx, h.fxAt.onSelf(false)) // its own look alone (proclook.go)
 		over := w.duelHurtMarkAtLocked(d, p, p.ServerID, m, damage, h.n, now, numberProc)
 		if h.tap {
-			w.procTapLocked(p, sess, h.ae, nil, 0)
+			w.procTapLocked(p, sess, h.ae, nil, m.id(), 0)
 		}
 		if over {
 			return true
 		}
 	}
-	w.procHealsLocked(p, picked, nil, false, now)
+	w.procHealsAtLocked(p, picked, nil, m.id(), false, now)
 	w.duelProcSpellsLocked(d, p, sess, picked, m, false, now)
 	if w.duelOverForLocked(d, p, m) {
 		return true
@@ -184,7 +183,7 @@ func (w *World) duelOverForLocked(d *Duel, p *Player, m duelMark) bool {
 // does at a creature.
 func (w *World) duelProcSpellsLocked(d *Duel, p *Player, sess *session.Session, effects []*ActiveEffect, m duelMark, defense bool, now time.Time) {
 	standing := func() bool { return !w.duelOverForLocked(d, p, m) }
-	w.procSpellsOnLocked(p, sess, effects, defense, now, standing, func() bool { return false }, nil, m.name(), func(cs *castState) {
+	w.procSpellsOnLocked(p, sess, effects, defense, now, standing, func() bool { return false }, nil, m.name(), m.id(), func(cs *castState) {
 		cs.spell.duel = true
 		cs.targets = []EntityID{m.id()}
 		if m.t != nil {

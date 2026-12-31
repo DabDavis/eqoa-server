@@ -405,13 +405,13 @@ func (w *World) buggupLaneStepLocked(f *buggupTrial, b *NPC, p *Player, now time
 	name := e.attack
 	for _, q := range w.Players {
 		if !q.IsDead() && !q.respawnPending() && !q.visitsRaid(b.Instance) && w.npcSharesLocked(b, q) && inside(q.X, q.Y, q.Z) {
-			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*buggupPulsePct/100), e.resist, f.fx, now)
+			w.creatureProcStatHitLocked(w.findSessionByEntityIDLocked(q.ServerID), q, b, name, max(1, q.MaxHPNow()*buggupPulsePct/100), e.resist, f.fx, false, now)
 		}
 	}
 	for _, ms := range w.allMercsLocked() {
 		m := ms.npc
 		if m != nil && !m.Dead && w.npcsShareLocked(b, m) && inside(m.X, m.Y, m.Z) {
-			w.creatureProcPetHitStatLocked(b, m, name, max(1, m.MaxHP*buggupPulsePct/100), e.resist, f.fx, now)
+			w.creatureProcPetHitStatLocked(b, m, name, max(1, m.MaxHP*buggupPulsePct/100), e.resist, f.fx, false, now)
 		}
 	}
 	f.hits++

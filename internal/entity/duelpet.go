@@ -79,9 +79,7 @@ func (w *World) duelPetProcsLocked(d *Duel, ps *petState, m duelMark, now time.T
 	}
 	for _, h := range hits {
 		log.Printf("%s: %s's pet %q's %q hits %s for %d before resistance and fight share", d.tag(), ps.owner.Name, pet.Name, h.ae.Name, m.name(), h.n)
-		if fx := h.fx; fx != 0 {
-			w.broadcastNPCSwingLocked(pet, m.id(), 0, fx)
-		}
+		w.npcProcLookLocked(pet, m.id(), h.fx, h.fxAt.onSelf(false))
 		if w.duelPetProcHitLocked(d, ps, m, h.n, h.petElement(), now) {
 			return true
 		}

@@ -147,11 +147,8 @@ func (w *World) bearerProcsLocked(b *procBearer, t *NPC, now time.Time) bool {
 	for _, h := range hits {
 		damage := -creatureResists(h.petElement(), t, -h.n, now)
 		log.Printf("Proc: the pet %q's %q hits %s for %d", pet.Name, h.ae.Name, t.Name, damage)
-		if fx := h.fx; fx != 0 {
-			// its own look at what it hits (Largesse of Plague's); a proc of none shows its
-			// figure alone, as before
-			w.broadcastNPCSwingLocked(pet, t.ServerID, 0, fx)
-		}
+		// its own look (Largesse of Plague's); a proc of none shows its figure alone, as before
+		w.npcProcLookLocked(pet, t.ServerID, h.fx, h.fxAt.onSelf(false))
 		killed := damage > 0 && b.hit(t, damage, numberProc, now)
 		if h.tap {
 			w.bearerTapLocked(b, h.ae, t, now) // a life steal's heal comes with its hit (procTapLocked)
@@ -182,6 +179,7 @@ func (w *World) bearerTapLocked(b *procBearer, ae *ActiveEffect, t *NPC, now tim
 	if more := procDebuffedMore(ae, t, b.owner.ServerID, now); more > 0 {
 		n = n * (100 + more) / 100
 	}
+	w.npcProcLookLocked(b.npc, t.ServerID, r.ProcHealFX, r.ProcHealFXAt.onSelf(true))
 	w.bearerHealLocked(b, n)
 }
 
@@ -218,6 +216,7 @@ func (w *World) bearerProcHealsLocked(b *procBearer, effects []*ActiveEffect, np
 		if r.ProcHealScale != StatNone && r.ProcHealScalePct != 0 {
 			n += b.stat(r.ProcHealScale) * r.ProcHealScalePct / 100
 		}
+		w.npcProcLookLocked(b.npc, npc.ServerID, r.ProcHealFX, r.ProcHealFXAt.onSelf(true))
 		w.bearerHealLocked(b, n)
 		if defense {
 			w.procUsedOnNPCLocked(b.npc, ae, now) // a once-only proc is spent (procOnce)
@@ -276,6 +275,7 @@ func (w *World) bearerProcSpellsLocked(b *procBearer, effects []*ActiveEffect, n
 					continue
 				}
 			}
+			w.npcProcLookLocked(pet, npc.ServerID, ps.FX, ps.FXAt.onSelf(len(hate)+len(on) == 0))
 			for _, e := range own {
 				switch n := spellAmount(e, caster); e.Kind {
 				case EffectHP:
@@ -332,7 +332,7 @@ func (w *World) bearerDefenceProcsLocked(n, attacker *NPC, now time.Time) {
 	}
 	b := w.procBearerOfLocked(n)
 	if b == nil || attacker == nil {
-		w.npcDefenseHealsLocked(n, now)
+		w.npcDefenseHealsAtLocked(n, attacker, now)
 		return
 	}
 	w.bearerProcHealsLocked(b, n.Effects, attacker, true, now)

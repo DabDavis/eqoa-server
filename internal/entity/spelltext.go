@@ -209,9 +209,11 @@ type SpellEffect struct {
 	// lands: 0 is all of it. Set only as a merc's cast lands, on that
 	// landing's effects (merccast.go's mercHelpEffects)
 	SharePct int
-	// ProcFX is an offensive proc's own look on what each of its procs hits (a SPELLFX.CSF
-	// DictID, the effects JSON's proc_fx: spelljson.go); 0, the stand-in of its kind (proc.go)
-	ProcFX uint32
+	// ProcFX is a proc's own look at each proc (a SPELLFX.CSF DictID, the effects JSON's
+	// proc_fx: spelljson.go); 0, the stand-in of its kind (proc.go). ProcFXAt is whom it plays
+	// on (proclook.go)
+	ProcFX   uint32
+	ProcFXAt procFXAt
 	// DebuffStat and DebuffPct: a hit on a creature that grows by DebuffPct
 	// percent for every point its resist of DebuffStat is lowered by, the
 	// largest such debuff on it (npcResistDebuff): the rogue's Agony, each of

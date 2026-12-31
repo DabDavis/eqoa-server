@@ -46,6 +46,11 @@ type effectPart struct {
 	ProcCap      int      `json:",omitempty"`
 	ProcUndead   bool     `json:",omitempty"`
 	Shield       *Shield  `json:",omitempty"`
+	// its proc's and its proc heal's looks (proclook.go)
+	ProcFX       uint32   `json:",omitempty"`
+	ProcFXAt     procFXAt `json:",omitempty"`
+	ProcHealFX   uint32   `json:",omitempty"`
+	ProcHealFXAt procFXAt `json:",omitempty"`
 	PowerCap     int      `json:",omitempty"`
 	PowerCapped  bool     `json:",omitempty"`
 	// the workbook's own (workbook.go's EffectRules)
@@ -148,6 +153,7 @@ func partOf(a *ActiveEffect, e SpellEffect) *effectPart {
 		MitigateCapped: r.MitigateCapped, MitigateAll: r.MitigateAll, MitigateIncoming: r.MitigateIncoming, Lull: r.Lull, Breath: r.Breath, Hide: r.Hide, Disguise: r.Disguise, ProcHeal: r.ProcHeal,
 		ProcHealDef: r.ProcHealDef, ProcHealScale: r.ProcHealScale, ProcHealScalePct: r.ProcHealScalePct,
 		ProcHealChance: r.ProcHealChance, ProcHealUndead: r.ProcHealUndead, ProcHealGroup: r.ProcHealGroup,
+		ProcFX: r.ProcFX, ProcFXAt: r.ProcFXAt, ProcHealFX: r.ProcHealFX, ProcHealFXAt: r.ProcHealFXAt,
 		Form: e.Kind == EffectIllusion, SetStat: e.Kind == EffectStat && e.Set,
 		Contact: e.EndsOnContact, Cast: e.EndsOnCast, Invisibility: a.Invis}
 }
@@ -173,6 +179,7 @@ func mergeParts(ps []*effectPart) effectPart {
 		if (p.Proc != 0 || p.ProcMax != 0) && m.Proc == 0 && m.ProcMax == 0 {
 			m.Proc, m.ProcMax, m.ProcScale, m.ProcScalePct, m.ProcCap, m.ProcUndead =
 				p.Proc, p.ProcMax, p.ProcScale, p.ProcScalePct, p.ProcCap, p.ProcUndead
+			m.ProcFX, m.ProcFXAt = p.ProcFX, p.ProcFXAt
 		}
 		if p.Shield != nil && m.Shield == nil {
 			m.Shield = p.Shield
@@ -190,6 +197,7 @@ func mergeParts(ps []*effectPart) effectPart {
 			m.ProcHeal, m.ProcHealDef, m.ProcHealScale = p.ProcHeal, p.ProcHealDef, p.ProcHealScale
 			m.ProcHealScalePct, m.ProcHealChance, m.ProcHealUndead = p.ProcHealScalePct, p.ProcHealChance, p.ProcHealUndead
 			m.ProcHealGroup = p.ProcHealGroup
+			m.ProcHealFX, m.ProcHealFXAt = p.ProcHealFX, p.ProcHealFXAt
 		}
 		m.Form, m.SetStat = m.Form || p.Form, m.SetStat || p.SetStat
 	}
@@ -328,6 +336,7 @@ func (ae *ActiveEffect) takeOff(m, r effectPart) {
 	if m.Proc != 0 || m.ProcMax != 0 {
 		ae.Proc, ae.ProcMax, ae.ProcScale, ae.ProcScalePct, ae.ProcCap, ae.ProcUndead =
 			r.Proc, r.ProcMax, r.ProcScale, r.ProcScalePct, r.ProcCap, r.ProcUndead
+		ae.Rules.ProcFX, ae.Rules.ProcFXAt = r.ProcFX, r.ProcFXAt
 		if r.Proc == 0 && r.ProcMax == 0 {
 			ae.MoreProcs = nil // no proc left, none of its later ones either (proc.go)
 		}
@@ -349,6 +358,7 @@ func (ae *ActiveEffect) takeOff(m, r effectPart) {
 		ae.Rules.ProcHeal, ae.Rules.ProcHealDef, ae.Rules.ProcHealScale = r.ProcHeal, r.ProcHealDef, r.ProcHealScale
 		ae.Rules.ProcHealScalePct, ae.Rules.ProcHealChance, ae.Rules.ProcHealUndead = r.ProcHealScalePct, r.ProcHealChance, r.ProcHealUndead
 		ae.Rules.ProcHealGroup = r.ProcHealGroup
+		ae.Rules.ProcHealFX, ae.Rules.ProcHealFXAt = r.ProcHealFX, r.ProcHealFXAt
 	}
 	ae.Rules.Lull = ae.Rules.Lull && (!m.Lull || r.Lull)
 	ae.Rules.Breath = ae.Rules.Breath && (!m.Breath || r.Breath)

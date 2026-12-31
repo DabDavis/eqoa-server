@@ -51,6 +51,7 @@ type templateProc struct {
 	undeadOnly   bool
 	name         string
 	fx           uint32
+	fxSelf       bool // its look plays on the creature itself (its spell's proc_fx_target: proclook.go)
 	spellID      int
 	fromItsSpell bool
 }
@@ -108,12 +109,12 @@ func procOf(db *database.SQLiteDB, a database.TemplateAbility) (templateProc, *t
 		}
 		// its look: the spell's own proc look (proc_fx: Largesse of Plague's 0x830D8A97, the
 		// owner 2026-11-11), else the ability's fx
-		fx := e.ProcFX
+		fx, self := e.ProcFX, e.ProcFXAt.onSelf(false)
 		if fx == 0 {
-			fx = a.FX
+			fx, self = a.FX, false
 		}
 		p := templateProc{chance: s.Def.ProcChance, least: e.Amount, most: max(e.AmountMax, e.Amount), cap: e.Cap,
-			resist: e.Resist, undeadOnly: e.Undead, name: s.Name, fx: fx, spellID: s.SpellID, fromItsSpell: true}
+			resist: e.Resist, undeadOnly: e.Undead, name: s.Name, fx: fx, fxSelf: self, spellID: s.SpellID, fromItsSpell: true}
 		if p.resist == StatNone {
 			p.resist = rulesOf(&s.Def).Resist
 		}
@@ -188,7 +189,7 @@ func (w *World) abilityProcsOnPlayerLocked(sess *session.Session, p *Player, npc
 		if p.IsDead() || pr.undeadOnly || templateIntn(100) >= pr.chanceFor(npc) {
 			continue
 		}
-		if w.creatureProcStatHitLocked(sess, p, npc, pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx), now) {
+		if w.creatureProcStatHitLocked(sess, p, npc, pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx), pr.fxSelf, now) {
 			return true
 		}
 	}
@@ -244,7 +245,7 @@ func (w *World) abilityProcsOnPetLocked(npc, pet *NPC, now time.Time) bool {
 		if pet.Dead || pr.undeadOnly || templateIntn(100) >= pr.chanceFor(npc) {
 			continue
 		}
-		if w.creatureProcPetHitStatLocked(npc, pet, pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx), now) {
+		if w.creatureProcPetHitStatLocked(npc, pet, pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx), pr.fxSelf, now) {
 			return true
 		}
 	}
@@ -283,17 +284,17 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 	if t == nil || foe.Dead || npc.Dead {
 		return foe.Dead
 	}
-	land := func(name string, dmg int, resist Stat, fx uint32) bool {
+	land := func(name string, dmg int, resist Stat, fx uint32, self bool) bool {
 		taken := -creatureResists(resist, foe, -dmg, now)
-		w.broadcastNPCSwingLocked(npc, foe.ServerID, 0, fx)
+		w.npcProcLookLocked(npc, foe.ServerID, fx, self)
 		w.castFoeHitLocked(npc, foe, taken, name, hitSpell, now)
 		return foe.Dead
 	}
 	if t.ProcChance > 0 && t.ProcDamage > 0 && templateIntn(100) < t.ProcChance &&
-		land(procName(t), npc.shared(t.ProcDamage), shieldResistStat(t.ProcResist), w.templateProcVisualLocked(npc)) {
+		land(procName(t), npc.shared(t.ProcDamage), shieldResistStat(t.ProcResist), w.templateProcVisualLocked(npc), false) {
 		return true
 	}
-	if fp := npc.fightProcNow(); fp != nil && templateIntn(100) < fp.chance && land(fp.name, fp.damage, shieldResistStat(fp.resist), templateSpecialFX) {
+	if fp := npc.fightProcNow(); fp != nil && templateIntn(100) < fp.chance && land(fp.name, fp.damage, shieldResistStat(fp.resist), templateSpecialFX, false) {
 		return true
 	}
 	for i := range t.procs {
@@ -301,7 +302,7 @@ func (w *World) creatureProcOnNPCLocked(npc, foe *NPC, n int, now time.Time) boo
 		if pr.undeadOnly && !w.undeadLocked(foe) || templateIntn(100) >= pr.chanceFor(npc) {
 			continue
 		}
-		if land(pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx)) {
+		if land(pr.name, pr.rollFor(npc), pr.resist, procVisual(pr.fx), pr.fxSelf) {
 			return true
 		}
 	}
@@ -337,7 +338,7 @@ func (w *World) veilHealLocked(npc *NPC, v *templateVeil, taken int, sess *sessi
 // of a creature's procs on a player, the figure cut by that resist (StatNone none), its 0x00B1, a line and
 // any death. It reports whether the player died of it. Must be called with the lock held.
 func (w *World) creatureProcStatHitLocked(sess *session.Session, p *Player, npc *NPC, name string, damage int, resist Stat, fx uint32,
-	now time.Time) bool {
+	self bool, now time.Time) bool {
 	taken, words := damage, ""
 	if playerSideResist(resist) != StatNone {
 		res := resolvePlayerElemental(playerElem{d0: taken, resist: p.StatNow(resist), tmpl: npc.tmpl}) // elemental.go
@@ -346,7 +347,7 @@ func (w *World) creatureProcStatHitLocked(sess *session.Session, p *Player, npc 
 	}
 	taken = w.formulaDamage(taken, dmgIn{src: srcNPC, kind: dkProc, an: npc, dp: p, raw: damage, resist: resist}) // dmgformula.go
 	taken = w.icetombStackedLocked(npc, taken)
-	w.broadcastNPCSwingLocked(npc, p.ServerID, 0, fx)
+	w.npcProcLookLocked(npc, p.ServerID, fx, self)
 	w.damagePlayerFromNPCLocked(npc, p, taken)
 	p.StatsDirty = true
 	p.LastCombatTime = now
@@ -367,13 +368,13 @@ func (w *World) creatureProcStatHitLocked(sess *session.Session, p *Player, npc 
 
 // creatureProcPetHitStatLocked is creatureProcPetHitLocked with the resist a Stat and a visual of its own.
 // It reports whether the pet died of it. Must be called with the lock held.
-func (w *World) creatureProcPetHitStatLocked(npc, pet *NPC, name string, damage int, resist Stat, fx uint32, now time.Time) bool {
+func (w *World) creatureProcPetHitStatLocked(npc, pet *NPC, name string, damage int, resist Stat, fx uint32, self bool, now time.Time) bool {
 	taken := damage
 	if resist != StatNone {
 		taken, _ = pet.petElementalHit(resist, taken, now, 1)
 	}
 	taken = w.icetombStackedLocked(npc, taken)
-	w.broadcastNPCSwingLocked(npc, pet.ServerID, 0, fx)
+	w.npcProcLookLocked(npc, pet.ServerID, fx, self)
 	w.npcHurtsPetLocked(npc, pet, taken)
 	pet.LastCombatTime = now
 	log.Printf("Template: %s's %s hits the pet %q for %d (HP %d/%d)", npc.Name, name, pet.Name, taken, pet.HP, pet.MaxHP)

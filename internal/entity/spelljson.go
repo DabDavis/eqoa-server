@@ -215,32 +215,13 @@ type effectJSON struct {
 	// the owner, 2026-11-11, of Largesse of Plague's, 0x830D8A97): a SPELLFX.CSF DictID, a
 	// number or a "0x..." string, on the proc's own entry or on its Offensive Proc (for each
 	// of its procs); none, the stand-in of its kind (proc.go)
-	ProcFX fxJSON `json:"proc_fx"`
+	ProcFX json.RawMessage `json:"proc_fx"`
+	// ProcFXTarget is whom that look plays on, "self" the proc's bearer or "target" the other side of
+	// the hit (proclook.go); none, whom the proc works on
+	ProcFXTarget json.RawMessage `json:"proc_fx_target"`
 	// Cap is the most an offensive proc's hit does, its bearer's scale included
 	// ("max 500"); 0 or absent, no most (readProcsJSON: SpellEffect.Cap)
 	Cap float64 `json:"cap"`
-}
-
-// fxJSON is a visual's DictID in the effects JSON: a number (2198702743) or a hex string
-// ("0x830D8A97").
-type fxJSON uint32
-
-func (f *fxJSON) UnmarshalJSON(b []byte) error {
-	var s string
-	if err := json.Unmarshal(b, &s); err == nil {
-		v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "0x"), 16, 32)
-		if err != nil {
-			return fmt.Errorf("proc_fx %q: %v", s, err)
-		}
-		*f = fxJSON(v)
-		return nil
-	}
-	var n uint32
-	if err := json.Unmarshal(b, &n); err != nil {
-		return fmt.Errorf("proc_fx %s: a DictID, a number or \"0x...\"", b)
-	}
-	*f = fxJSON(n)
-	return nil
 }
 
 // debuffScaleJSON is an effect's debuff_scale: {"stat": a resist's name, as
@@ -1097,11 +1078,12 @@ func (d *SpellDef) partDurations() {
 }
 
 // scaleRowOf reports whether offensive proc hit b is only hit a's scale on its own row: the same
-// figure, resist, target and look, a scale where a has none.
+// figure, resist and target, a scale where a has none. Their looks are not asked: a look on one row
+// alone never makes them two procs (proclook.go).
 func scaleRowOf(a, b SpellEffect) bool {
 	return a.Kind == EffectProc && b.Kind == EffectProc && a.Scale == StatNone && a.LevelPct == 0 &&
 		b.Scale != StatNone && b.ScalePct != 0 && a.Amount == b.Amount && a.AmountMax == b.AmountMax &&
-		a.Resist == b.Resist && a.Undead == b.Undead && a.Cap == b.Cap && a.DebuffedPct == b.DebuffedPct && a.ProcFX == b.ProcFX
+		a.Resist == b.Resist && a.Undead == b.Undead && a.Cap == b.Cap && a.DebuffedPct == b.DebuffedPct
 }
 
 // readProcsJSON is a proc buff: each of its procs' effects that hits is the
@@ -1141,6 +1123,7 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 		def := on == "defense" || on == "defence" || (on == "" && kind == "def_proc")
 		pk := strings.ToLower(strings.TrimSpace(p.Kind))
 		n := round(p.Amount)
+		fx, fxAt := d.procLookOf(p, e) // proclook.go
 		// a proc for the undead alone (its own target type, "Enemy -
 		// Undead": Smite Undead's, Crusader's Aura's) fires only on an
 		// undead creature (undead.go); one for animals or summoned
@@ -1157,10 +1140,7 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 			se.ScaleBearer = se.Scale != StatNone // the proc effect's own modifier: its bearer's (the legend)
 			se.Undead = undead
 			se.DebuffedPct = max(round(p.DebuffedPct), 0)
-			se.ProcFX = uint32(p.ProcFX)
-			if se.ProcFX == 0 {
-				se.ProcFX = uint32(e.ProcFX) // its Offensive Proc's, for each of its procs
-			}
+			se.ProcFX, se.ProcFXAt = fx, fxAt
 			if !def {
 				// an offensive proc's most, its bearer's scale included (proc.go's
 				// capAmount at each roll, a resisted one's base too)
@@ -1178,6 +1158,9 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 				// as it was read before each proc rolled apart (petition 5645)
 				f := &d.Effects[firstHit]
 				f.Scale, f.ScalePct, f.ScaleBearer, f.LevelPct = se.Scale, se.ScalePct, true, se.LevelPct
+				if f.ProcFX == 0 {
+					f.ProcFX, f.ProcFXAt = se.ProcFX, se.ProcFXAt
+				}
 				continue
 			} else if firstHit < 0 {
 				firstHit = len(d.Effects)
@@ -1187,6 +1170,7 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 			se := effectOf(EffectProcHeal, p)
 			se.Defense = def
 			se.Undead = undead
+			se.ProcFX, se.ProcFXAt = fx, fxAt
 			if strings.EqualFold(strings.TrimSpace(p.Scope), "group") {
 				se.ProcHealGroup = float32(p.Radius) // the group within it heals too (board 1659)
 				if se.ProcHealGroup <= 0 {
@@ -1215,6 +1199,7 @@ func (d *SpellDef) readProcsJSON(name, kind string, e effectJSON) {
 			}
 			ps := ProcSpell{Defense: def, Effects: pd.Effects, Duration: seconds(p.DurationS), Undead: undead,
 				DebuffedPct: max(round(p.DebuffedPct), 0)}
+			ps.FX, ps.FXAt = fx, fxAt
 			if def {
 				ps.Chance = 100 // the legend's: a defensive proc at every hit
 			}

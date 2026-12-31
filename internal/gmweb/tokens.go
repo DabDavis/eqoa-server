@@ -107,7 +107,7 @@ func (s *Server) insertToken(db tokenWriter, accountID int, name, kind, scope, c
 		if err := db.QueryRow(`SELECT COALESCE(acctlevel, 0) FROM accountinfo WHERE accountid = ?`, accountID).Scan(&level); err != nil {
 			return "", 0, err
 		}
-		if level < s.cfg.AdminLevel {
+		if s.countedLevel(accountID, level) < s.cfg.AdminLevel {
 			return "", 0, errors.New("the admin scope is an admin's")
 		}
 	}

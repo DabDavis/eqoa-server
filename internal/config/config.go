@@ -360,6 +360,10 @@ type GMShardPanel struct {
 	URL string `yaml:"url"`
 	// KeyFile holds the key that panel's shard_key_file holds.
 	KeyFile string `yaml:"key_file"`
+	// Accounts, when set, are the only accounts (by id) whose calls this panel
+	// hands to that one: a server with its own staff, reached from a panel
+	// whose GMs are another server's.
+	Accounts []int `yaml:"accounts"`
 }
 
 // ServerConfig holds network server settings.

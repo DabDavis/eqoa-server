@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -405,6 +406,19 @@ type accountState struct {
 
 var errNoAccount = errors.New("no such account")
 
+// countedLevel is an account's GM level as this server counts it: on a server
+// that names its staff (auth.staff_accounts), a level given where the accounts
+// are kept is a player's here, in the panel as in the game
+// (database.SQLiteAccountStore). Every way into the panel reads the account by
+// accountByID or accountByName, so this covers a sign-in, a token, OAuth and a
+// call another server's panel hands on.
+func (s *Server) countedLevel(id, level int) int {
+	if s.d.Config != nil && len(s.d.Config.Auth.StaffAccounts) > 0 && !slices.Contains(s.d.Config.Auth.StaffAccounts, id) {
+		return 0
+	}
+	return level
+}
+
 func (s *Server) accountByID(id int) (accountState, error) {
 	var a accountState
 	err := s.d.DB.QueryRow(`SELECT accountid, username, COALESCE(acctlevel, 0), COALESCE(acctstatus, 0),
@@ -413,6 +427,7 @@ func (s *Server) accountByID(id int) (accountState, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errNoAccount
 	}
+	a.Level = s.countedLevel(a.ID, a.Level)
 	return a, err
 }
 
@@ -424,6 +439,7 @@ func (s *Server) accountByName(name string) (accountState, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, errNoAccount
 	}
+	a.Level = s.countedLevel(a.ID, a.Level)
 	return a, err
 }
 

@@ -319,3 +319,56 @@ func TestTheWorkBoardStaysHere(t *testing.T) {
 		t.Fatalf("work board entries: heirloom %d, live %d", here, there)
 	}
 }
+
+// A server that names its staff (auth.staff_accounts) takes no other account's
+// GM level into its panel, though the accounts and their levels are another
+// server's; and the front can keep the hand-off to that staff too.
+func TestAShardsStaffAloneUseItsPanel(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "gm-shard.key")
+	if err := os.WriteFile(key, []byte(testShardKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	live := newFixtureWith(t, func(c *config.Config) {
+		c.GM.ShardID, c.GM.ShardLabel, c.GM.ShardKeyFile = "live", "Live", key
+		c.Auth.StaffAccounts = []int{1}
+	})
+	get := map[string]any{"table": "npcs", "key": map[string]any{"id": 500}, "shard": "live"}
+
+	heir := newFixtureWith(t, func(c *config.Config) {
+		c.GM.OtherShards = []config.GMShardPanel{{Name: "live", Label: "Live", URL: live.ts.URL, KeyFile: key}}
+	})
+	boss := heir.browser()
+	boss.login("boss")
+	if code, out := boss.op("get_row", get); code != 200 {
+		t.Fatalf("staff on live: %d %v", code, out)
+	}
+	gm := heir.browser()
+	gm.login("gm")
+	if code, out := gm.op("get_row", get); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "no GM panel on Live") {
+		t.Fatalf("a GM of the other server, not staff on live: %d %v", code, out)
+	}
+	for _, name := range []string{"gm", "boss"} {
+		acc, err := live.s.accountByName(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if role := live.s.panelRole(acc); (role == "") != (name == "gm") {
+			t.Fatalf("%s's role on live: %q", name, role)
+		}
+	}
+
+	// the front's own list: refused before the other panel is asked
+	kept := newFixtureWith(t, func(c *config.Config) {
+		c.GM.OtherShards = []config.GMShardPanel{{Name: "live", Label: "Live", URL: live.ts.URL, KeyFile: key, Accounts: []int{1}}}
+	})
+	other := kept.browser()
+	other.login("gm")
+	if code, out := other.op("get_row", get); code != 403 || !strings.Contains(fmt.Sprint(out["error"]), "for its own staff") {
+		t.Fatalf("not listed at the front: %d %v", code, out)
+	}
+	staff := kept.browser()
+	staff.login("boss")
+	if code, out := staff.op("get_row", get); code != 200 {
+		t.Fatalf("listed at the front: %d %v", code, out)
+	}
+}

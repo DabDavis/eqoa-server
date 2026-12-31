@@ -1373,6 +1373,7 @@ func main() {
 	defer tcp.WatchLogins(db, loginLimiter, "game")() // the GM panel's view of it, and its unlocks
 	// who plays several characters, and a GM's rules on it (handlers/boxing.go)
 	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
+	boxing.SetStaffAccounts(cfg.Auth.StaffAccounts)
 	go boxing.Run()
 	handlers.PokerTables().SetPlayerIP(authHandler.PlayerIP) // one seat an address (handlers/poker.go)
 	go handlers.NewAFKXP(db, gameWorld).Run() // who earns with nobody there (entity/attend.go)

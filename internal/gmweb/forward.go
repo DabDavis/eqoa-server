@@ -68,6 +68,7 @@ type shardPeer struct {
 	id, label, url string
 	key            string
 	keyErr         string // why the key is missing: every call to it says so
+	accounts       []int  // when set, the only accounts handed to it (gm.other_shards accounts)
 }
 
 // shardCall is a handed call's body.
@@ -122,7 +123,7 @@ func (s *Server) initShards() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("gm.other_shards: %s's url %q is not an http(s) URL", id, o.URL)
 		}
-		p := &shardPeer{id: id, label: strings.TrimSpace(o.Label), url: u.String()}
+		p := &shardPeer{id: id, label: strings.TrimSpace(o.Label), url: u.String(), accounts: o.Accounts}
 		if p.label == "" {
 			p.label = strings.ToUpper(id[:1]) + id[1:]
 		}
@@ -369,6 +370,9 @@ var shardClient = &http.Client{
 // forward hands an operation to another shard's panel and returns its answer
 // as that panel gave it: the result, or its refusal with its status.
 func (s *Server) forward(p *shardPeer, a *actor, name string, raw json.RawMessage, base string) (any, error) {
+	if len(p.accounts) > 0 && !slices.Contains(p.accounts, a.AccountID) {
+		return nil, forbidden("the %s server's panel is for its own staff", p.label)
+	}
 	if p.key == "" {
 		return nil, &opError{http.StatusServiceUnavailable, p.keyErr}
 	}

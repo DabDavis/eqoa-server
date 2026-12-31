@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -189,6 +190,17 @@ type Boxing struct {
 	judge *boxJudge
 	addrs map[string]string // by the game source, once told
 	staff map[int]bool      // by account, read again at each pass
+	// only, when set, are the accounts whose GM level counts here (auth.staff_accounts)
+	only []int
+}
+
+// SetStaffAccounts limits who the rules pass over to the staff this server
+// names, as its GM powers are limited. None: every account with a GM level.
+func (b *Boxing) SetStaffAccounts(ids []int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.only = ids
+	b.staff = map[int]bool{}
 }
 
 // NewBoxing makes one. playerIP is a game source's player's own address, nil
@@ -208,6 +220,9 @@ func (b *Boxing) Run() {
 func (b *Boxing) isStaff(account int) bool {
 	if on, ok := b.staff[account]; ok {
 		return on
+	}
+	if len(b.only) > 0 && !slices.Contains(b.only, account) {
+		return false
 	}
 	var level int
 	if err := b.db.QueryRow(`SELECT COALESCE(acctlevel, 0) FROM accountinfo WHERE accountid = ?`, account).Scan(&level); err != nil {

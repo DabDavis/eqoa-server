@@ -5,7 +5,8 @@ players should play against each other, put 4 tables. They can bet each other up
 The game is the server's (internal/handlers/chess.go, database/chess.go). This puts in:
 
  - chesstables: the four, open, with the server's most a player bets.
- - npcs: the tables (a chest to a PS2), one in each of the court's four beds, between the bed's plant and its hedges' corner, set
+ - npcs: two at each place. "Chess Table One" is what a player targets and talks to: a small chest, hidden in the drawn table.
+   "Chess Board One" is what is drawn. They are two because the server lets no one select an NPC that decorart names. One in each of the court's four beds, between the bed's plant and its hedges' corner, set
    round the lamp and turned as the court is. Measured off the disc: flat, and nothing within three units.
  - decorart, lightstrings: to a client that draws decorations each is Tunaria's cloth-covered table with a board on it, and the
    thirty-two pieces as they stand before a game.
@@ -26,6 +27,7 @@ import time
 from dice_table_20261230 import CHEST, CLOTH_TABLE, TOP, npc, rows
 
 LOG, SRC = "chess_tables_1231_log", "chess_tables_20261231"
+HIDDEN = 0.2  # the clicked chest's size: any bigger shows through the board
 DETAIL = "[basis:owner jibrish 2026-12-31] four chess tables in Muniel's Tea Garden; tools/chess_tables_20261231.py"
 TABLES = [  # name, x, z; the lamp is at 23416.69, 19635.22
     ("Chess Table One", 23411.9, 19624.4),
@@ -95,15 +97,20 @@ def plan(db):
         want("chesstables", ("npc",), dict(npc=name, note="Muniel's Tea Garden, Freeport", source=SRC))
         if not rows(db, "npcs", "npc_name = ? COLLATE NOCASE", (name,)):
             n += 1
+            want("npcs", ("id",), npc(n, name, (x, z), FLOOR, FACING, CHEST, 384, 1, HIDDEN))
+        table, name = name, name.replace("Table", "Board")  # what is drawn from here on
+        if not rows(db, "npcs", "npc_name = ? COLLATE NOCASE", (name,)):
+            n += 1
             want("npcs", ("id",), npc(n, name, (x, z), FLOOR, FACING, CHEST, 384, 1))
         want("decorart", ("name",), dict(name=name, model=CLOTH_TABLE[0], world=0, zone=CLOTH_TABLE[1], source=SRC,
                                          note="a cloth-covered table of Tunaria (0x68603ACB); a PS2 sees a chest"))
         if not rows(db, "lightstrings", "npc = ? COLLATE NOCASE", (name,)):
             for what, boxes in (("the board", board()), ("the pieces", pieces())):
                 i += 1
-                want("lightstrings", ("id",), dict(id=i, npc=name, world=0, shape="presents", season=SEASON, source=SRC, note=f"{what} on {name}",
+                want("lightstrings", ("id",), dict(id=i, npc=name, world=0, shape="presents", season=SEASON, source=SRC, note=f"{what} on {table}",
                                                    params=json.dumps({"boxes": boxes}, separators=(",", ":"))))
-        want("npcseason", ("name",), dict(name=name, season=SEASON, note="a chess table", source=SRC))
+        want("npcseason", ("name",), dict(name=table, season=SEASON, note="a chess table", source=SRC))
+        want("npcseason", ("name",), dict(name=name, season=SEASON, note="what is drawn of a chess table", source=SRC))
     want("gmseasons", ("name",), dict(name=SEASON, active=1, by="jibrish", note="the chess tables of Muniel's Tea Garden: off, they are gone"))
     return out
 

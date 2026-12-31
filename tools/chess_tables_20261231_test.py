@@ -30,15 +30,23 @@ class ChessTables(unittest.TestCase):
 
     def test_apply_twice_and_undo(self):
         before = self.dump()
-        self.assertEqual(t.apply(self.db), 4 * 6 + 1)
+        self.assertEqual(t.apply(self.db), 4 * 8 + 1)
         self.assertEqual(t.apply(self.db), 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM gm_audit").fetchone()[0], 25)
-        self.assertEqual(self.db.execute("SELECT id FROM npcs WHERE id > 7").fetchall(), [(41,), (42,), (43,), (44,)])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM gm_audit").fetchone()[0], 33)
+        self.assertEqual(self.db.execute("SELECT id FROM npcs WHERE id > 7").fetchall(), [(i,) for i in range(41, 49)])
         self.assertEqual(self.db.execute("SELECT DISTINCT open, most_bet FROM chesstables").fetchall(), [(1, 100000)])
         self.assertEqual(self.db.execute("SELECT name, active FROM gmseasons").fetchall(), [(t.SEASON, 1)])
         self.assertEqual(self.db.execute("SELECT DISTINCT season FROM lightstrings UNION SELECT season FROM npcseason").fetchall(), [(t.SEASON,)])
-        self.assertEqual(t.undo(self.db), (25, []))
+        self.assertEqual(t.undo(self.db), (33, []))
         self.assertEqual(self.dump(), before)
+
+    def test_a_table_can_be_targeted(self):
+        """The server lets no one select an NPC that decorart names (entity/chancache.go), so the one talked to is not."""
+        t.apply(self.db)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM chesstables c JOIN npcs n ON n.npc_name = c.npc").fetchone()[0], 4)
+        self.assertEqual(self.db.execute("SELECT name FROM decorart WHERE name IN (SELECT npc FROM chesstables)").fetchall(), [])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM decorart d JOIN npcs n ON n.npc_name = d.name JOIN npcseason s ON s.name = d.name").fetchone()[0], 4)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM lightstrings l JOIN decorart d ON d.name = l.npc").fetchone()[0], 8)
 
     def test_undo_waits_for_the_games(self):
         t.apply(self.db)
@@ -47,7 +55,7 @@ class ChessTables(unittest.TestCase):
         with self.assertRaises(SystemExit):
             t.undo(self.db)
         self.db.execute("UPDATE chessgames SET result = 'white'")
-        self.assertEqual(t.undo(self.db)[0], 25)
+        self.assertEqual(t.undo(self.db)[0], 33)
 
     def test_undo_leaves_a_row_changed_since(self):
         t.apply(self.db)

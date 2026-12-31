@@ -1141,6 +1141,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureEmailVerify(); err != nil { // emailverify.go: the accounts' e-mail, verified and reset links
 		return err
 	}
+	if err := ensureLoginTokens(db.DB); err != nil { // logintokens.go: what signs a client in after an HTTPS login
+		return err
+	}
 	if err := db.ensureLoginLimits(); err != nil { // loginlimits.go: failed logins and GMs' unlocks, between the services
 		return err
 	}

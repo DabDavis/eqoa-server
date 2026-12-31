@@ -263,6 +263,8 @@ server {
 
     # The account server's JSON routes, for pages served from this host (the client
     # page's helpers ask /eqoa/account/api/...).
+    # .../api/station is the native client's login: keep it reachable without a
+    # sign-in of the web server's own.
     location ^~ /eqoa/account/api/ {
         proxy_pass http://127.0.0.1:8080/api/;
         proxy_set_header Host $host;

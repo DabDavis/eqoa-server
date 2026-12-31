@@ -64,6 +64,13 @@ type PasswordChecker interface {
 	CheckUDPPassword(username, password string, from *net.UDPAddr) (int, string)
 }
 
+// TokenChecker is a PasswordChecker that also takes the login tokens an HTTPS
+// login is given (auth.IsLoginToken, tcp.AuthServer.CheckUDPToken), answering as
+// CheckUDPPassword does.
+type TokenChecker interface {
+	CheckUDPToken(username string, token []byte, from *net.UDPAddr) (int, string)
+}
+
 // SetPasswordChecker lets a username with no login ticket sign in by the
 // password its handshake token carries: a client back at the server list
 // after a lost connection or a restart, its Station login older than the
@@ -139,6 +146,9 @@ func (h *AuthHandler) authorizeLogin(sess *session.Session, stage, username stri
 	if h.loginTickets == nil {
 		return 0, true // check disabled
 	}
+	if auth.IsLoginToken(token) {
+		return h.authorizeToken(sess, stage, username, token)
+	}
 	pw, hasPassword := auth.PasswordFromUDPToken(token)
 	if hasPassword {
 		if credential, ok := h.loginTickets.ValidFor(username, pw); ok && h.accountStore != nil {
@@ -162,6 +172,24 @@ func (h *AuthHandler) authorizeLogin(sess *session.Session, stage, username stri
 		}
 	}
 	log.Printf("%s: REJECTED username %q -- %s; told the client (0x%04X)", stage, username, why, uint16(op))
+	SendDisconnect(sess, op)
+	return 0, false
+}
+
+// authorizeToken is authorizeLogin for a login token.
+func (h *AuthHandler) authorizeToken(sess *session.Session, stage, username string, token []byte) (int, bool) {
+	accountID, refusal := 0, "no login tokens here"
+	if c, ok := h.passwords.(TokenChecker); ok {
+		accountID, refusal = c.CheckUDPToken(username, token, sess.RemoteAddr())
+	}
+	if refusal == "" {
+		return accountID, true
+	}
+	op := protocol.OpcodeBadLoginPassword
+	if refusal == "address" {
+		op = protocol.OpcodeForceDisconnect
+	}
+	log.Printf("%s: REJECTED username %q -- its login token refused (%s); told the client (0x%04X)", stage, username, refusal, uint16(op))
 	SendDisconnect(sess, op)
 	return 0, false
 }

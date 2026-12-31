@@ -1561,8 +1561,9 @@ type AuthConfig struct {
 	// of this one too (database.AccountMirror): this server's own table is a
 	// copy of it, refreshed as a player signs in and every SharedRefresh
 	// (unset or 0: 10 s), never written back. With it set a client signs in
-	// here by the password its handshake's token carries, every time: no
-	// login ticket comes from another process, and none is made here. Read
+	// here by what its handshake's token carries, every time (its password's
+	// field, or a login token found in that database): no login ticket comes
+	// from another process, and none is made here. Read
 	// only; empty on the shard that owns the accounts.
 	SharedDB      string        `yaml:"shared_db"`
 	SharedRefresh time.Duration `yaml:"shared_refresh"`

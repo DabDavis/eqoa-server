@@ -688,3 +688,10 @@ differs between logins: never part of the credential.
   `tcp.AuthServer.CheckUDPPassword`): the handshake ends with a 32-byte token, the password AES-256-ECB encrypted
   under a key STATION carries, checked as a login is (guessing limit, stored hash, ban). A refusal is sent as CLIENT
   shows one: 0x0729 "Bad Login/Password", 0x00EC for another account playing from the address.
+- **The login over HTTPS** (`tcp/stationweb.go`, `/api/station` on the account server; vanilla uses it): the Station
+  messages as POST bodies, answered by the auth port's own code (`AuthServer.answer`), and a **login token**
+  (`auth/logintoken.go`) for the handshake's field in the password's place. A token is for one UDP port, one client
+  and two minutes, and ends with a new password; the client asks for one before every connection. Only its hash is
+  kept, in `login_tokens` in the accounts' database, where a shard beside it looks (`AccountMirror.LoginToken`).
+  A server's port in the list must be the `server.game_port` it runs on, and no other listed server's.
+  Deploy it to every server on the list before a client that asks for tokens is released.

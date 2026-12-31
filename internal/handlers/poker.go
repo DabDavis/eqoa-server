@@ -1026,7 +1026,11 @@ func (k *Poker) askTurn(g *pokerGame) {
 	if len(h.Board) > 0 {
 		q += " Table: " + poker.List(h.Board, poker.Card.Name) + "."
 	}
+	least, most, raises := h.Raises(i)
 	pot := fmt.Sprintf(" (pot %s)", num(h.Pot()))
+	if !raises { // no "All in" to tell the player's chips
+		pot = fmt.Sprintf(" (pot %s, your chips %s)", num(h.Pot()), num(seat.Stack))
+	}
 	if owed > 0 {
 		call := "Call " + num(owed)
 		if owed == seat.Stack {
@@ -1036,7 +1040,7 @@ func (k *Poker) askTurn(g *pokerGame) {
 	} else {
 		a.picks = append(a.picks, pokerPick{do: pokerDoAct, act: poker.Check, text: "Check" + pot})
 	}
-	if least, most, ok := h.Raises(i); ok {
+	if raises {
 		word := "Raise to "
 		if h.Bet == 0 {
 			word = "Bet "

@@ -41,6 +41,20 @@ func (w *World) ReadPurse(p *Player, tunar int) {
 	p.Tunar, p.purseRead = tunar, true
 }
 
+// PurseHolder is the Player whose purse is the one of p's character: the one in
+// the world, once its purse has been read, or nil: then its row's is.
+func (w *World) PurseHolder(p *Player) *Player {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.Players[p.ServerID] == p {
+		return p
+	}
+	if cur := w.playerByCharacterLocked(p.CharServerID); cur != nil && (cur == p || cur.purseRead) {
+		return cur
+	}
+	return nil
+}
+
 // PlayerReplaced is whether p's character is in the world as another Player
 // (it logged in again) whose purse has been read.
 func (w *World) PlayerReplaced(p *Player) bool {

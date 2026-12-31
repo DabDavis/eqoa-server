@@ -615,6 +615,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	if npc, ok := targetEntity.(*entity.NPC); ok && h.groomer.Talk(sess, player, npc) {
 		return nil
 	}
+	// a poker table (poker.go)
+	if npc, ok := targetEntity.(*entity.NPC); ok && PokerTables().Talk(sess, player, npc) {
+		return nil
+	}
 	// a game of dice (dice.go)
 	if npc, ok := targetEntity.(*entity.NPC); ok && DiceGames().Talk(sess, player, npc) {
 		return nil
@@ -933,6 +937,10 @@ func (h *InteractHandler) HandleDialogueOption(sess *session.Session, msg *proto
 	}
 	// a Weapon Enchanter's (enchanter.go)
 	if h.enchanter.Answer(sess, player, targetObjectID, selectedOption) {
+		return nil
+	}
+	// a poker table's (poker.go); an old one does nothing
+	if PokerTables().Answer(sess, player, targetObjectID, selectedOption) {
 		return nil
 	}
 	// a game of dice's (dice.go); an old one does nothing

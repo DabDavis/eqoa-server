@@ -70,3 +70,23 @@ func (w *World) playerReplacedLocked(p *Player) bool {
 	cur := w.playerByCharacterLocked(p.CharServerID)
 	return cur != nil && cur != p && cur.purseRead
 }
+
+// CharacterPurse is the player of a character in the world whose purse the game holds,
+// or nil: then the purse is the character's row's (it is out of the world, or its login
+// has yet to read it). The answer stands while the character's purse lock is held.
+func (w *World) CharacterPurse(char uint32) *Player {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if p := w.playerByCharacterLocked(char); p != nil && p.purseRead {
+		return p
+	}
+	return nil
+}
+
+// StandsNear is whether p is in the world, within reach of (x, z) in world.
+func (w *World) StandsNear(p *Player, world uint8, x, z, reach float32) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	dx, dz := p.X-x, p.Z-z
+	return w.Players[p.ServerID] == p && p.World == world && dx*dx+dz*dz <= reach*reach
+}

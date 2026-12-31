@@ -39,6 +39,8 @@ type decorLightState struct {
 	// walkOns is how many walk-ons body carries: they go to a client with no
 	// string lit too
 	walkOns int
+	// gifts is how many of its strings are presents: with no light lit they are sent alone
+	gifts int
 	// art is table decorart by NPC name (keyed): the bodies a client that
 	// draws decorations is sent in place of the rows' own
 	art atomic.Pointer[map[string]database.DecorArt]
@@ -412,7 +414,14 @@ func (w *World) SetDecorLights(strs []DecorString, art map[string]database.Decor
 	walkOns := w.WalkOns()
 	body = AppendWalkOns(body, walkOns)
 	body = AppendPetArts(body, shown)
+	gifts := 0
+	for _, d := range strs {
+		if len(d.Gifts) > 0 {
+			gifts++
+		}
+	}
 	w.decorLights.mu.Lock()
+	w.decorLights.gifts = gifts
 	w.decorLights.body, w.decorLights.strings, w.decorLights.bulbs, w.decorLights.walkOns = body, sent, bulbs, len(walkOns)
 	w.decorLights.mu.Unlock()
 	return w.RefreshDecorLights()
@@ -508,7 +517,7 @@ func (w *World) RefreshDecorLights(only ...*session.Session) int {
 	if body == nil {
 		body = []byte{0, 0}
 	}
-	empty := w.decorLights.strings == 0 && w.decorLights.walkOns == 0
+	empty := w.decorLights.strings == 0 && w.decorLights.walkOns == 0 && w.decorLights.gifts == 0
 	sent := 0
 	send := func(s *session.Session) bool {
 		if s == nil || s.DecorLightsLayout() == 0 {

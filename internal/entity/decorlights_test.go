@@ -3,11 +3,13 @@ package entity
 import (
 	"encoding/binary"
 	"math"
+	"net"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/session"
 )
 
 // A season's NPCs and lights (decorlights.go, spawnonly.go, database/seasons.go).
@@ -270,5 +272,24 @@ func TestDecorCordStyles(t *testing.T) {
 	r := b[len(b)-5:]
 	if binary.LittleEndian.Uint16(r) != 1 || binary.LittleEndian.Uint16(r[2:]) != 1 || r[4] != 1 {
 		t.Fatalf("the styles: % X", r)
+	}
+}
+
+// Presents with no light lit anywhere (the pieces on a chess table, once the New Year's
+// lights are down) are sent; a set of nothing is not.
+func TestPresentsAreSentWithNoLights(t *testing.T) {
+	w := NewWorld()
+	w.SessionManager = session.NewManager()
+	s := w.SessionManager.CreateSession(&net.UDPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 7009}, 9, 1, 1, 2, true)
+	s.SetDecorLights(4)
+	if n := w.SetDecorLights(nil, nil, nil); n != 0 {
+		t.Errorf("nothing at all was sent to %d", n)
+	}
+	gifts := []DecorString{{NPC: "chess table one", Gifts: []database.Gift{{Size: [3]float32{1, 1, 1}, Gain: 1}}}}
+	if n := w.SetDecorLights(gifts, nil, nil); n != 1 {
+		t.Errorf("presents alone were sent to %d, want 1", n)
+	}
+	if n := w.SetDecorLights(nil, nil, nil); n != 1 {
+		t.Errorf("their end was told to %d, want 1", n)
 	}
 }

@@ -48,6 +48,8 @@ var cleared = []string{
 	"dicepots",
 	// the bets left on the craps tables (internal/handlers/craps.go)
 	"crapsrounds", "crapsbanks",
+	// the games of chess played, and the players' ratings (internal/handlers/chess.go)
+	"chessgames", "chessratings",
 	// deleted Hardcore characters still on the memorial (database/hcmemorial.go)
 	"hcmemorial",
 	// the economy's counts of the old characters' money

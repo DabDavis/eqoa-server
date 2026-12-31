@@ -93,6 +93,9 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 	case "crapstables", "crapsbanks":
 		handlers.CrapsGames().Refresh()
 		return "at once: the next talk to the dealer, or answer to him"
+	case "chesstables":
+		handlers.ChessTables().Refresh()
+		return "at once; a game being played goes on to its end"
 	case "seasonrewards":
 		handlers.Rewards().Refresh()
 		return "at once: earned so while its season is on"

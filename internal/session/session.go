@@ -409,6 +409,11 @@ type Session struct {
 	// finderOpen: it is open; what each was last sent (entity/groupfinder.go)
 	groupFinder, finderOpen            bool
 	finderStandingSent, finderListSent string
+	// chessWindow: the client has the chess window (OpcodeChess); chessAt: the table it is
+	// open on; chessSeen: what of it was last sent (handlers/chess.go)
+	chessWindow bool
+	chessAt     string
+	chessSeen   uint32
 
 	// itemLinks: the client answered the item links' offer 1
 	// (protocol.OpcodeItemLinksOffer, handlers/itemlinks.go), so a chat line
@@ -882,6 +887,41 @@ func (s *Session) TakeGroupReg(body string) bool {
 		return false
 	}
 	s.groupRegSent = body
+	return true
+}
+
+// SetChess records the client's answer to the chess window's offer.
+func (s *Session) SetChess(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.chessWindow, s.chessAt = on, ""
+}
+
+// Chess is whether the client has the chess window, and the table it is open on, ""
+// none. A client that never answered (a PS2) has none.
+func (s *Session) Chess() (has bool, at string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.chessWindow, s.chessAt
+}
+
+// SetChessAt is the window opened on a table, or closed ("").
+func (s *Session) SetChessAt(table string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chessWindow {
+		s.chessAt, s.chessSeen = table, 0
+	}
+}
+
+// TakeChess is whether version of its table is news to the client, which is told it now.
+func (s *Session) TakeChess(version uint32) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chessAt == "" || s.chessSeen == version {
+		return false
+	}
+	s.chessSeen = version
 	return true
 }
 

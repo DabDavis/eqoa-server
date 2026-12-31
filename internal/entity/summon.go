@@ -238,7 +238,7 @@ func (w *World) joinAddLocked(add, by *NPC) {
 	for id, th := range by.Threats {
 		if th > 0 && id != add.ServerID && add.Threats[id] < th {
 			add.Threats[id] = th
-			add.petPulled = by.petPulled // petpull.go
+			add.petPulled = add.petPulled || by.petPulled // petpull.go: a pet's mark is kept
 		}
 	}
 	for id, h := range by.hcHate { // who held its creature's hate holds the add's (hcrules.go)

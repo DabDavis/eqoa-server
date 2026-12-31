@@ -95,9 +95,14 @@ func (w *World) pulledArrivesLocked(npc *NPC, x, y, z float32, now time.Time) bo
 	// it gets on when it moves and its enemy does too (a kiter is run after, never jumped at), or it is
 	// nearer for it, or it is on a way it found; to and fro under an enemy that stands is not getting on
 	d := dist3(npc.X, npc.Y, npc.Z, x, y, z)
+	if !s.since.IsZero() && s.goal != npc.chase.goal {
+		// another enemy, measured against from here on. The wait goes on: two taking turns (casters on a
+		// ledge) would otherwise keep it from ever arriving
+		s.goal, s.ex, s.ez, s.d = npc.chase.goal, x, z, d
+	}
 	moved := distXZ(s.x, s.z, npc.X, npc.Z) > pullStir && npc.chase.heldSince.IsZero()
 	gotOn := moved && (distXZ(s.ex, s.ez, x, z) > pullStir || d < s.d-pullStir || len(npc.chase.route.pts) > 0)
-	if s.since.IsZero() || s.goal != npc.chase.goal || gotOn {
+	if s.since.IsZero() || gotOn {
 		*s = pullStuck{goal: npc.chase.goal, since: now, x: npc.X, z: npc.Z, ex: x, ez: z, d: d}
 		return false
 	}

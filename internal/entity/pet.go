@@ -994,6 +994,7 @@ func (w *World) petSystem(now time.Time) {
 			w.petFightLocked(ps, t, dt, now)
 		} else {
 			ps.target = 0
+			pet.fightStuck = time.Time{}                // out of its fight: the next one's stall is timed afresh
 			if !w.petTemplateTurnLocked(ps, nil, now) { // its heals and buffs while it follows (pettemplate.go)
 				w.petFollowLocked(ps, dt, now)
 			} else {
@@ -1223,6 +1224,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 			return
 		}
 	}
+	ps.sent = 0 // no target, so no order stands: what it takes by itself from here on was not sent at
 	if ps.stance == petPassive || now.Before(ps.heldUntil) || !pet.petFights() {
 		return
 	}

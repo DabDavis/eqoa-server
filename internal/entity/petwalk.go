@@ -154,6 +154,7 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 	way := &pet.way
 	if way.goal != goal {
 		*way = petWay{goal: goal}
+		pet.fightStuck, pet.pullStuck = time.Time{}, pullStuck{} // a stall with the last goal is not this one's
 	}
 	way.route.deep = attacking // petroute.go
 	if attacking && (dt <= 0 || speed <= 0) {

@@ -1005,7 +1005,7 @@ func (k *Poker) tellBoard(g *pokerGame) {
 		name string
 	}{{3, "The flop"}, {4, "The turn"}, {5, "The river"}} {
 		if len(b) >= st.n && g.told < st.n {
-			k.tellAll(g, fmt.Sprintf("%s: %s", st.name, poker.Cards(b[:st.n])))
+			k.tellAll(g, fmt.Sprintf("%s: %s.", st.name, poker.List(b[g.told:st.n], poker.Card.Long)))
 			g.told = st.n
 		}
 	}
@@ -1020,20 +1020,21 @@ func (k *Poker) askTurn(g *pokerGame) {
 	}
 	a := &pokerAsk{game: g, turn: g.wait}
 	owed := h.Owed(i)
-	q := poker.Cards(seat.Hole[:]) + "."
+	// the cards fill the question; the pot is told with the answer it goes with,
+	// the player's chips with "All in"
+	q := "You: " + poker.List(seat.Hole[:], poker.Card.Name) + "."
 	if len(h.Board) > 0 {
-		q += " Table " + poker.Cards(h.Board) + "."
+		q += " Table: " + poker.List(h.Board, poker.Card.Name) + "."
 	}
-	q += fmt.Sprintf(" Pot %s, your chips %s.", num(h.Pot()), num(seat.Stack))
+	pot := fmt.Sprintf(" (pot %s)", num(h.Pot()))
 	if owed > 0 {
-		q += fmt.Sprintf(" %s to call.", num(owed))
 		call := "Call " + num(owed)
 		if owed == seat.Stack {
 			call += ", all in"
 		}
-		a.picks = append(a.picks, pokerPick{do: pokerDoAct, act: poker.Fold, text: "Fold"}, pokerPick{do: pokerDoAct, act: poker.Call, text: call})
+		a.picks = append(a.picks, pokerPick{do: pokerDoAct, act: poker.Fold, text: "Fold"}, pokerPick{do: pokerDoAct, act: poker.Call, text: call + pot})
 	} else {
-		a.picks = append(a.picks, pokerPick{do: pokerDoAct, act: poker.Check, text: "Check"})
+		a.picks = append(a.picks, pokerPick{do: pokerDoAct, act: poker.Check, text: "Check" + pot})
 	}
 	if least, most, ok := h.Raises(i); ok {
 		word := "Raise to "
@@ -1099,6 +1100,31 @@ func (k *Poker) settled(changes []database.PokerChange) bool {
 	return moved
 }
 
+// pokerWhy says why seat i won where the hands' words do not: the card that
+// decided it, or that they are equal. "" where they do.
+func pokerWhy(h *poker.Hand, i int) string {
+	if !h.Shown {
+		return ""
+	}
+	mine := h.Score(i)
+	var next poker.Score // the best hand below it
+	for j := range h.Seats {
+		if j == i || h.Seats[j].Folded {
+			continue
+		}
+		switch s := h.Score(j); {
+		case s == mine:
+			return " Equal hands share the pot."
+		case s < mine:
+			next = max(next, s)
+		}
+	}
+	if a, b, ok := poker.Beside(mine, next); ok {
+		return fmt.Sprintf(" The same hand, but %s beats %s.", a, b)
+	}
+	return ""
+}
+
 func (k *Poker) tellEnd(g *pokerGame, h *poker.Hand) {
 	pot := h.Pot()
 	var words []string
@@ -1106,12 +1132,12 @@ func (k *Poker) tellEnd(g *pokerGame, h *poker.Hand) {
 		seat := h.Seats[i]
 		words = append(words, fmt.Sprintf("%s %s %+d", s.p.Name, poker.Cards(seat.Hole[:]), h.Net(i)))
 		if h.Shown && !seat.Folded {
-			k.tellAll(g, fmt.Sprintf("%s shows %s: %s.", s.p.Name, poker.Cards(seat.Hole[:]), h.Score(i)))
+			k.tellAll(g, fmt.Sprintf("%s shows %s: %s.", s.p.Name, poker.List(seat.Hole[:], poker.Card.Long), h.Score(i)))
 		}
 	}
 	for i, s := range g.in {
 		if won := h.Seats[i].Won; won > 0 {
-			k.tellAll(g, fmt.Sprintf("%s wins %s.", s.p.Name, num(won)))
+			k.tellAll(g, fmt.Sprintf("%s wins %s.%s", s.p.Name, num(won), pokerWhy(h, i)))
 			if h.Shown && pot >= pokerCryPot*g.row.Big && won > pot/2 {
 				k.gw.NPCSays(g.npc, fmt.Sprintf("%s takes a pot of %s with %s!", s.p.Name, tunarText(won), h.Score(i)))
 			}

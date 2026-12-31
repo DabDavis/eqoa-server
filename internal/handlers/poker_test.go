@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -285,7 +286,7 @@ func TestPokerHandAndRake(t *testing.T) {
 	if f.turn() != b || !f.heard(a, "Your cards: Ace of Clubs and Ace of Diamonds.") || f.heard(b, "Ace of Clubs") {
 		t.Fatalf("a: %q\nb: %q", a.said, b.said)
 	}
-	if b.answers[0] != "Fold" || b.answers[1] != "Call 5" || b.answers[len(b.answers)-1] != "All in, 495" {
+	if b.answers[0] != "Fold" || b.answers[1] != "Call 5 (pot 15)" || b.question != "You: King Clubs, King Diamonds." || b.answers[len(b.answers)-1] != "All in, 495" {
 		t.Errorf("%q %q", b.question, b.answers)
 	}
 	f.pick(b, "All in")
@@ -294,7 +295,8 @@ func TestPokerHandAndRake(t *testing.T) {
 	// 1,000 in the pot, 5% would be 50: the cap is 30
 	f.want(a, 4000, 1470)
 	f.want(b, 400, 0)
-	if !f.heard(b, "Playera shows Ac Ad: a pair of Aces.") || !f.heard(b, "The house keeps 30.") {
+	if !f.heard(b, "Playera shows Ace of Clubs, Ace of Diamonds: a pair of Aces.") || !f.heard(b, "The house keeps 30.") || !f.heard(b, "The flop: 2 of Clubs, 7 of Diamonds, 9 of Hearts.") ||
+		!f.heard(b, "The river: 3 of Spades.") || !f.heard(b, "Playera wins 970.") || f.heard(b, "The same hand") {
 		t.Errorf("%q", b.said)
 	}
 	// b is broke: stood up, and buys in again
@@ -676,5 +678,36 @@ func TestPokerNothingIsMade(t *testing.T) {
 				t.Errorf("%d wins told, %d taken: too little was played", hands, taken)
 			}
 		})
+	}
+}
+
+// Two hands said in the same words: what decided is told, or that nothing did.
+func TestPokerSaysWhyItWasClose(t *testing.T) {
+	for _, c := range []struct{ deck, want string }{
+		{"2c 4d 7d 3c 8h 8d 10c Qh 6s", "Playera wins 1,970. The same hand, but 7 beats 6."},
+		{"Ac Kc 7d 7h 8h 8d 10c Qh 6s", "Playera wins 1,970. The same hand, but Ace beats King."},
+		{"2c 3d 4d 5c 8h 8d 10c Qh As", "Playera wins 985. Equal hands share the pot."},
+	} {
+		f := newPokerFixture(t, 5000, 5000)
+		a, b := f.ps[0], f.ps[1]
+		f.sit(a, "1,000")
+		f.sit(b, "1,000")
+		f.deck = pokerDeck(c.deck)
+		f.ring()
+		f.pick(b, "All in")
+		f.pick(a, "Call")
+		if !f.heard(b, "line:"+c.want) {
+			t.Errorf("%s: %q", c.deck, b.said)
+		}
+	}
+}
+
+// The longest seven cards a hand can hold fit the question.
+func TestPokerLongestQuestionFits(t *testing.T) {
+	cs := poker.NewDeck()
+	slices.SortStableFunc(cs, func(a, b poker.Card) int { return len(b.Name()) - len(a.Name()) })
+	q := "You: " + poker.List(cs[:2], poker.Card.Name) + ". Table: " + poker.List(cs[2:7], poker.Card.Name) + "."
+	if len(q) >= questAskChars {
+		t.Errorf("%d characters: %s", len(q), q)
 	}
 }

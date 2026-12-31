@@ -66,9 +66,9 @@ func init() { reportNotice.Store(true) }
 func SetReportNotice(on bool) { reportNotice.Store(on) }
 
 // ticketAINotice is said wherever a player is told how to file a ticket, and
-// again with a typed one's number: an AI reads each first (the owner,
+// again with a typed one's number: AI may read it first (the owner,
 // 2026-12-31). Vanilla's request form says it itself.
-const ticketAINotice = "Tickets go to an AI first, for routing or analysis."
+const ticketAINotice = "Tickets may be read by AI first."
 
 // The login's lines on reporting: one for a client with the F3 key (it
 // answered the offer), one for everyone else.

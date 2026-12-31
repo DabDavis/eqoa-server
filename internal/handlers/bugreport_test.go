@@ -128,7 +128,7 @@ func TestChatReportFilesWithTheServersView(t *testing.T) {
 	}
 }
 
-// Every line that says how to file a ticket says an AI reads it first.
+// Every line that says how to file a ticket says AI may read it first.
 func TestFilingLinesSayTheAI(t *testing.T) {
 	for _, s := range []string{reportNoticeF3, reportNoticeText, petitionUsage} {
 		if !strings.Contains(s, ticketAINotice) {

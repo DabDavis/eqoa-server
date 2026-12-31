@@ -169,8 +169,10 @@ const (
 
 // talkWait is how long a step's attackers stand at one of its times: a talk's
 // (questSpawnWait) when the time comes of one, the step itself done at an NPC,
-// or started by the step before's, or by the quest's taking; none else (a kill,
-// a place reached: no box of an NPC's is open).
+// or started by the step before's, or by the quest's taking, or a box of the
+// quest's own opened as they are brought (Slagbreath ticket 8735: Goran's
+// beasts came on as the window saying so covered the screen); none else (a
+// kill, a place reached: no box is open).
 func talkWait(qu *database.Quest, st *database.QuestStep, on string) time.Duration {
 	by := st
 	if on == database.EventStart {
@@ -181,10 +183,18 @@ func talkWait(qu *database.Quest, st *database.QuestStep, on string) time.Durati
 			}
 		}
 	}
-	if by == nil || database.AtNPC(by.Kind) {
+	if by == nil || database.AtNPC(by.Kind) || opensBox(database.EventsOn(st.Events, on)) ||
+		on == database.EventStart && opensBox(database.EventsOn(by.Events, database.EventDone)) {
 		return questSpawnWait
 	}
 	return 0
+}
+
+// opensBox is whether any of the events opens a box on the player's screen.
+func opensBox(evs []database.QuestEvent) bool {
+	return slices.ContainsFunc(evs, func(e database.QuestEvent) bool {
+		return e.Do == database.EventPopup || e.Do == database.EventSay
+	})
 }
 
 // runEventsLocked does events in order for the quest (step its step, 0 the

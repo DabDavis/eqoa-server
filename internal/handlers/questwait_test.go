@@ -40,6 +40,28 @@ func TestOnlyAConversationsAttackersWait(t *testing.T) {
 	}
 }
 
+// A place reached that says so in a window holds the next step's attackers as a
+// talk does (Slagbreath ticket 8735, Goran's beasts); a say or a popup among
+// the events that bring them does too.
+func TestAWindowsAttackersWait(t *testing.T) {
+	spawn := database.QuestEvent{On: database.EventStart, Do: database.EventSpawn}
+	popup := database.QuestEvent{On: database.EventDone, Do: database.EventPopup}
+	qu := &database.Quest{Steps: []database.QuestStep{
+		{Step: 1, Kind: database.StepReach, Events: []database.QuestEvent{popup}},
+		{Step: 2, Kind: database.StepLoot, Events: []database.QuestEvent{spawn}},
+		{Step: 3, Kind: database.StepKill, Events: []database.QuestEvent{spawn}},
+		{Step: 4, Kind: database.StepReach, Events: []database.QuestEvent{spawn, {On: database.EventStart, Do: database.EventSay}}},
+	}}
+	for _, c := range []struct {
+		step int
+		want time.Duration
+	}{{1, questSpawnWait}, {2, 0}, {3, questSpawnWait}} {
+		if got := talkWait(qu, &qu.Steps[c.step], database.EventStart); got != c.want {
+			t.Errorf("step %d's start: %v, want %v", qu.Steps[c.step].Step, got, c.want)
+		}
+	}
+}
+
 // A wave that follows a kill comes at the player at once, in the fight he is in.
 func TestAKillsNextWaveDoesNotWait(t *testing.T) {
 	f := newQuestFixture(t)

@@ -63,8 +63,10 @@ func TestProcFXReads(t *testing.T) {
 			t.Errorf("%s: proc looks %x, want %x", c.name, got, c.want)
 		}
 	}
-	if _, err := ParseSpellJSON("x", "", largesseJSON(`"not hex"`)); err == nil {
-		t.Error("a proc_fx of no DictID read")
+	// one of no DictID is left out and noted, the proc read all the same
+	d, err := ParseSpellJSON("x", "", largesseJSON(`"not hex"`))
+	if err != nil || len(d.Effects) != 1 || d.Effects[0].Amount != 650 || d.Effects[0].ProcFX != 0 || len(d.Unsupported) != 1 {
+		t.Errorf("a proc_fx of no DictID: %+v, noted %q (%v)", d.Effects, d.Unsupported, err)
 	}
 }
 

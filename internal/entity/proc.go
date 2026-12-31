@@ -102,6 +102,7 @@ type procRoll struct {
 	ae          *ActiveEffect
 	resist      Stat
 	fx          uint32
+	fxAt        procFXAt // whom fx plays on (proclook.go)
 	debuffedPct int
 	tap         bool
 	pet         *Stat // the element a pet's proc lands by (petElement)
@@ -123,15 +124,16 @@ func (h procRoll) petElement() Stat {
 // the resist staying the first's, so a hit made one proc of the two mixed). Kept over a
 // logout (buffsave.go).
 type MoreProc struct {
-	Proc        int    `json:",omitempty"`
-	ProcMax     int    `json:",omitempty"`
-	Scale       Stat   `json:",omitempty"`
-	ScalePct    int    `json:",omitempty"`
-	Cap         int    `json:",omitempty"`
-	Undead      bool   `json:",omitempty"`
-	Resist      Stat   `json:",omitempty"`
-	FX          uint32 `json:",omitempty"`
-	DebuffedPct int    `json:",omitempty"`
+	Proc        int      `json:",omitempty"`
+	ProcMax     int      `json:",omitempty"`
+	Scale       Stat     `json:",omitempty"`
+	ScalePct    int      `json:",omitempty"`
+	Cap         int      `json:",omitempty"`
+	Undead      bool     `json:",omitempty"`
+	Resist      Stat     `json:",omitempty"`
+	FX          uint32   `json:",omitempty"`
+	FXAt        procFXAt `json:",omitempty"`
+	DebuffedPct int      `json:",omitempty"`
 	// Chance is its own chance a hit in percent, 0 its buff's (procRollsOf)
 	Chance int `json:",omitempty"`
 	// PetResist is the element it lands by from a pet (EffectRules.PetProcResist's)
@@ -142,7 +144,7 @@ type MoreProc struct {
 // the first: a bearer's scale kept for each proc, a caster's added now, capped; its resist its
 // own, else spellResist (the spell's).
 func moreProcOf(e SpellEffect, caster *Player, spellResist Stat) MoreProc {
-	m := MoreProc{Cap: e.Cap, Undead: e.Undead, Resist: e.Resist, FX: e.ProcFX, DebuffedPct: e.DebuffedPct, Chance: e.Chance}
+	m := MoreProc{Cap: e.Cap, Undead: e.Undead, Resist: e.Resist, FX: e.ProcFX, FXAt: e.ProcFXAt, DebuffedPct: e.DebuffedPct, Chance: e.Chance}
 	if m.Resist == StatNone {
 		m.Resist = spellResist
 	}
@@ -169,7 +171,7 @@ func (ae *ActiveEffect) procLines() []MoreProc {
 	if ae.Proc > 0 {
 		pet := ae.petProcResist()
 		lines = append(lines, MoreProc{PetResist: &pet, Proc: ae.Proc, ProcMax: ae.ProcMax, Scale: ae.ProcScale, ScalePct: ae.ProcScalePct,
-			Cap: ae.ProcCap, Undead: ae.ProcUndead, Resist: ae.Rules.Resist, FX: ae.Rules.ProcFX, DebuffedPct: ae.Rules.ProcDebuffedPct})
+			Cap: ae.ProcCap, Undead: ae.ProcUndead, Resist: ae.Rules.Resist, FX: ae.Rules.ProcFX, FXAt: ae.Rules.ProcFXAt, DebuffedPct: ae.Rules.ProcDebuffedPct})
 	}
 	return append(lines, ae.MoreProcs...)
 }
@@ -228,7 +230,7 @@ func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targ
 			if !ae.Rules.ProcTogether && intn(100) >= procLineChance(ae, l, stat) {
 				continue
 			}
-			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0, pet: l.PetResist}
+			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, fxAt: l.FXAt, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0, pet: l.PetResist}
 			if l.Resist != StatMind && intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff { // mind: never resisted
 				// resisted, it does the least it can (workbook.go's leastHarm): its range's
 				// low end, no bearer's stat
@@ -278,8 +280,9 @@ func (p *Player) procsOfRound(hits []procRoll) []procRoll {
 // offensive procs). Until 2026-11-07 they rolled apart, so a proc's damage and its heal came on different
 // hits, and at full health the heal showed nothing: petition 1156, "does not proc".
 //
-// more is the percent more it heals (procDebuffedMore: its hit's own), 0 for none.
-func (w *World) procTapLocked(p *Player, sess *session.Session, ae *ActiveEffect, npc *NPC, more int) {
+// more is the percent more it heals (procDebuffedMore: its hit's own), 0 for none; foe is what the
+// proc hit, npc or a duel's foe, whom the heal's look may play on (proclook.go).
+func (w *World) procTapLocked(p *Player, sess *session.Session, ae *ActiveEffect, npc *NPC, foe EntityID, more int) {
 	r := ae.Rules
 	if r.ProcHeal <= 0 || r.ProcHealDef || (r.ProcHealUndead && (npc == nil || !w.undeadLocked(npc))) {
 		return
@@ -291,6 +294,7 @@ func (w *World) procTapLocked(p *Player, sess *session.Session, ae *ActiveEffect
 	if more > 0 {
 		n = n * (100 + more) / 100
 	}
+	w.playerProcLookLocked(p, foe, r.ProcHealFX, r.ProcHealFXAt.onSelf(true))
 	w.procHealGroupLocked(p, sess, ae, n) // workbook.go: its group too, where it reaches them
 }
 
@@ -328,23 +332,15 @@ func (w *World) procHealLocked(caster *Player, casterSess *session.Session, t *P
 	w.healLocked(caster, casterSess, t, n, numberHeal)
 }
 
-// procHitFX is the look of ae's proc on what it hits: its own (EffectRules.ProcFX, the effects
-// JSON's proc_fx: the owner, 2026-11-11, "0x830d8a97 is the dictid for LoP proc"), else a
-// damage shield's answer's (fxShieldHit).
-func procHitFX(ae *ActiveEffect) uint32 {
-	if ae != nil && ae.Rules.ProcFX != 0 {
-		return ae.Rules.ProcFX
-	}
-	return fxShieldHit
-}
-
-// rollHitFX is the look of one proc roll on what it hits: its line's own (MoreProc.FX, the
-// first line's its effect's), else the stand-in (procHitFX).
-func rollHitFX(h procRoll) uint32 {
+// rollLook is the look of one proc roll and whether it plays on the proc's bearer: its line's own
+// (MoreProc.FX, the first line's its effect's, the effects JSON's proc_fx: the owner, 2026-11-11,
+// "0x830d8a97 is the dictid for LoP proc"), else a damage shield's answer's (fxShieldHit) on what
+// it hits.
+func rollLook(h procRoll) (fx uint32, self bool) {
 	if h.fx != 0 {
-		return h.fx
+		return h.fx, h.fxAt.onSelf(false)
 	}
-	return fxShieldHit
+	return fxShieldHit, false
 }
 
 // playerProcsLocked runs the procs of one of a player's melee hits on a
@@ -368,10 +364,11 @@ func (w *World) playerProcsLocked(sess *session.Session, p *Player, npc *NPC, no
 		log.Printf("Proc: %s's %q hits %s for %d", p.Name, h.ae.Name, npc.Name, n)
 		// seen as a damage shield's answer is (petition 1156: "does not proc",
 		// when all it showed was one more figure among the swings')
-		w.broadcastCastLocked(p, npc.ServerID, 0, rollHitFX(h))
+		fx, self := rollLook(h)
+		w.playerProcLookLocked(p, npc.ServerID, fx, self)
 		killed := w.spellHitLocked(p, sess, npc, n, numberProc)
 		if h.tap {
-			w.procTapLocked(p, sess, h.ae, npc, procDebuffedMore(h.ae, npc, p.ServerID, now))
+			w.procTapLocked(p, sess, h.ae, npc, npc.ServerID, procDebuffedMore(h.ae, npc, p.ServerID, now))
 		}
 		if killed {
 			return true

@@ -133,6 +133,9 @@ type Shield struct {
 	ProcMin int  `json:",omitempty"`
 	ProcMax int  `json:",omitempty"`
 	Undead  bool `json:",omitempty"`
+	// FX is its answers' own look (0: fxShieldHit on the attacker), FXAt whom it plays on (proclook.go)
+	FX   uint32   `json:",omitempty"`
+	FXAt procFXAt `json:",omitempty"`
 }
 
 // shieldLines are the lines of the shields with no line of their own (a
@@ -310,8 +313,12 @@ func (s *Shield) with(e SpellEffect, cs *castState, caster *Player) *Shield {
 	lo, hi = capAmount(lo+bonus, e.Cap), capAmount(hi+bonus, e.Cap)
 	if e.Kind == EffectDefProc {
 		out.ProcMin, out.ProcMax = lo, hi
+		if e.ProcFX != 0 {
+			out.FX, out.FXAt = e.ProcFX, e.ProcFXAt
+		}
 	} else if hi > out.Max {
 		out.Min, out.Max = lo, hi
+		out.FX, out.FXAt = e.ProcFX, e.ProcFXAt // the look of the line that answers
 	}
 	out.Undead = out.Undead || e.Undead
 	return &out
@@ -336,6 +343,17 @@ type shieldHit struct {
 	name   string
 	proc   bool
 	resist Stat // the effect's (a creature strong in it: creatureResists)
+	fx     uint32
+	fxAt   procFXAt
+}
+
+// look is the answer's look and whether it plays on the shield's bearer: its own (Shield.FX), else
+// fxShieldHit on the attacker.
+func (h shieldHit) look() (fx uint32, self bool) {
+	if h.fx != 0 {
+		return h.fx, h.fxAt.onSelf(false)
+	}
+	return fxShieldHit, false
 }
 
 // kind is what the answer is told as (numbertags.go): a defensive proc's, or
@@ -365,7 +383,7 @@ func shieldAnswers(effects []*ActiveEffect, bearerLevel, attackerLevel, resistOf
 		if isDrunkUncleProtection(ae.SpellID, ae.Name) {
 			if on(ae) {
 				// Both halves use the same fixed amount, scaled when drunk.
-				hits = append(hits, shieldHit{n: ae.Shield.Max, heal: ae.Shield.Max, name: ae.Name})
+				hits = append(hits, shieldHit{n: ae.Shield.Max, heal: ae.Shield.Max, name: ae.Name, fx: ae.Shield.FX, fxAt: ae.Shield.FXAt})
 			}
 			continue
 		}
@@ -380,7 +398,7 @@ func shieldAnswers(effects []*ActiveEffect, bearerLevel, attackerLevel, resistOf
 		return lo
 	}
 	if best != nil {
-		hits = append(hits, shieldHit{n: roll(best.Shield.Min, best.Shield.Max), name: best.Name, resist: best.Rules.Resist})
+		hits = append(hits, shieldHit{n: roll(best.Shield.Min, best.Shield.Max), name: best.Name, resist: best.Rules.Resist, fx: best.Shield.FX, fxAt: best.Shield.FXAt})
 	}
 	for _, ae := range effects {
 		if ae.Shield == nil || ae.Shield.ProcMax <= 0 || !on(ae) {
@@ -392,10 +410,10 @@ func shieldAnswers(effects []*ActiveEffect, bearerLevel, attackerLevel, resistOf
 		if ae.Rules.Resist != StatMind && intn(100) < procResistPct(bearerLevel, attackerLevel)-resistOff { // mind: never resisted
 			// resisted, it does the least it can (workbook.go's leastHarm)
 			resisted++
-			hits = append(hits, shieldHit{n: ae.Shield.ProcMin, name: ae.Name, proc: true, resist: ae.Rules.Resist})
+			hits = append(hits, shieldHit{n: ae.Shield.ProcMin, name: ae.Name, proc: true, resist: ae.Rules.Resist, fx: ae.Shield.FX, fxAt: ae.Shield.FXAt})
 			continue
 		}
-		hits = append(hits, shieldHit{n: roll(ae.Shield.ProcMin, ae.Shield.ProcMax), name: ae.Name, proc: true, resist: ae.Rules.Resist})
+		hits = append(hits, shieldHit{n: roll(ae.Shield.ProcMin, ae.Shield.ProcMax), name: ae.Name, proc: true, resist: ae.Rules.Resist, fx: ae.Shield.FX, fxAt: ae.Shield.FXAt})
 	}
 	return hits, resisted
 }
@@ -421,7 +439,8 @@ func (w *World) playerShieldsLocked(sess *session.Session, p *Player, npc *NPC, 
 			if h.heal > 0 {
 				w.procHealLocked(p, sess, p, h.heal)
 			}
-			w.broadcastCastLocked(p, npc.ServerID, 0, fxShieldHit)
+			fx, self := h.look()
+			w.playerProcLookLocked(p, npc.ServerID, fx, self)
 			n := -creatureResists(h.resist, npc, -h.n, now)
 			log.Printf("Shield: %s's %q answers %s for %d (proc %v)", p.Name, h.name, npc.Name, n, h.proc)
 			if w.spellHitLocked(p, sess, npc, n, h.kind()) {
@@ -436,7 +455,7 @@ func (w *World) playerShieldsLocked(sess *session.Session, p *Player, npc *NPC, 
 	w.wornBuffsLocked(sess, p, now)
 	// the creature's own brand and curses answer its hit, their casters' (markhit.go, creaturecurse.go)
 	if !died {
-		died = w.creatureHitAnswersLocked(npc, now)
+		died = w.creatureHitAnswersLocked(npc, p.ServerID, now)
 	}
 	return died
 }
@@ -451,7 +470,7 @@ func (w *World) petShieldsLocked(pet, npc *NPC, now time.Time) bool {
 		return false
 	}
 	if len(pet.Effects) == 0 {
-		return w.creatureHitAnswersLocked(npc, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
+		return w.creatureHitAnswersLocked(npc, pet.ServerID, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
 	}
 	hits, resisted := shieldAnswers(pet.Effects, pet.Level, npc.Level, npcResistOffPct(npc, now),
 		func() bool { return w.undeadLocked(npc) }, now, procIntn)
@@ -459,11 +478,12 @@ func (w *World) petShieldsLocked(pet, npc *NPC, now time.Time) bool {
 		log.Printf("Shield: the pet %q's defensive proc resisted by %s", pet.Name, npc.Name)
 	}
 	for _, h := range hits {
-		w.broadcastNPCSwingLocked(pet, npc.ServerID, 0, fxShieldHit)
+		fx, self := h.look()
+		w.npcProcLookLocked(pet, npc.ServerID, fx, self)
 		log.Printf("Shield: the pet %q's %q answers %s for %d (proc %v)", pet.Name, h.name, npc.Name, h.n, h.proc)
 		if w.petDamageLocked(ps, npc, h.n, now, h.kind()) {
 			return true
 		}
 	}
-	return w.creatureHitAnswersLocked(npc, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
+	return w.creatureHitAnswersLocked(npc, pet.ServerID, now) // the creature's own brand and curses (markhit.go, creaturecurse.go)
 }

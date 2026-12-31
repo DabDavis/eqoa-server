@@ -3022,9 +3022,11 @@ var catalog = map[string]tableNote{
 			"line":    {Label: "What it does", Format: "multiline"},
 			"fxdict":  {Label: "Visual", Format: hex32, Look: lookVisual, Store: storeUint32, Help: "a SPELLFX.CSF visual (0x00B1's); 0 the server's stand-in of its kind"},
 			"effects": {Label: "Effects (JSON)", Format: "multiline", Help: "EQOAEmu's spell workbook's effects as JSON " +
-				"(entity/spelljson.go): when not empty, what the spell does, the line then only words; empty, the line is read. An Offensive Proc's \"proc_fx\" (a SPELLFX.CSF DictID, a number or " +
-				"\"0x...\", on the proc's entry or its Offensive Proc) is its look on what each proc hits, a player's, a pet's or a " +
-				"creature template's pinned on the spell; none, the stand-in. An illusion's \"sprite\" is the workbook's, the body's " +
+				"(entity/spelljson.go): when not empty, what the spell does, the line then only words; empty, the line is read. A proc's \"proc_fx\" (a SPELLFX.CSF DictID, a number or " +
+				"\"0x...\", on the proc's entry or on its Offensive or Defensive Proc for each of its procs) is its look at each proc, a " +
+				"player's, a pet's or a creature template's pinned on the spell; none, the stand-in for a hit or a damage shield, nothing " +
+				"for a heal. \"proc_fx_target\" is whom it plays on, \"self\" (the proc's bearer; a curse's, the cursed creature) or " +
+				"\"target\" (the other side of the hit); none, whom the proc works on. It never changes who is hurt or healed. An illusion's \"sprite\" is the workbook's, the body's " +
 				"DictID BYTE-REVERSED (the barbarian man, 0x61CA3EDF as a body, is \"0xDF3ECA61\"); a body typed in the disc's " +
 				"order is still shown (and logged) where the disc has only that one."},
 		},

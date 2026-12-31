@@ -82,6 +82,10 @@ type ProcSpell struct {
 	// harmful spell of the bearer's (procDebuffedMorePct), as a hit proc's:
 	// Undead Servitude's drain (jibrish, 2026-12-07, board jib #1244 item 11).
 	DebuffedPct int `json:",omitempty"`
+	// FX is its own look at each proc (0 none), FXAt whom it plays on: none
+	// named, its bearer where all it does is the bearer's (proclook.go)
+	FX   uint32   `json:",omitempty"`
+	FXAt procFXAt `json:",omitempty"`
 }
 
 // picks reports a pickpocket.
@@ -105,7 +109,7 @@ func procSpellID(buff, i int) int { return -2_000_000 - buff*4 - i }
 // called with the lock held.
 func (w *World) procSpellsLocked(p *Player, sess *session.Session, effects []*ActiveEffect, npc *NPC, defense bool, now time.Time) {
 	more := func(pct int) int { return procDebuffedMorePct(pct, npc, p.ServerID, now) }
-	w.procSpellsOnLocked(p, sess, effects, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, func(cs *castState) {
+	w.procSpellsOnLocked(p, sess, effects, defense, now, func() bool { return !npc.Dead }, func() bool { return w.undeadLocked(npc) }, more, npc.Name, npc.ServerID, func(cs *castState) {
 		cs.targets = []EntityID{npc.ServerID}
 		w.landOnNPCLocked(cs, p, sess, npc, now)
 	})
@@ -114,9 +118,9 @@ func (w *World) procSpellsLocked(p *Player, sess *session.Session, effects []*Ac
 // procSpellsOnLocked fires the spell procs of effects (p's own) of the kind at what standing and
 // undead ask about (named name, for the log), land landing each: a creature (procSpellsLocked) or
 // a duel's (duelprocs.go). more is the percent more a ProcSpell's DebuffedPct comes to on what it
-// lands on (nil: none). Must be called with the lock held.
+// lands on (nil: none); foe is that side's id, for a look (proclook.go). Must be called with the lock held.
 func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*ActiveEffect, defense bool, now time.Time,
-	standing, undead func() bool, more func(pct int) int, name string, land func(*castState)) {
+	standing, undead func() bool, more func(pct int) int, name string, foe EntityID, land func(*castState)) {
 	for _, ae := range append([]*ActiveEffect(nil), effects...) {
 		if !now.Before(ae.Until) {
 			continue
@@ -146,6 +150,7 @@ func (w *World) procSpellsOnLocked(p *Player, sess *session.Session, effects []*
 					on = append(on, e)
 				}
 			}
+			w.playerProcLookLocked(p, foe, ps.FX, ps.FXAt.onSelf(len(on) == 0))
 			var lasts []SpellEffect
 			for _, e := range own { // its share for its bearer
 				switch n := spellAmount(e, p); e.Kind {
@@ -735,7 +740,15 @@ func isRakish(name string) bool {
 // (procChancePct), the base one with its caster gone; the heal lands as its
 // caster's, under the proc's id, so another hit renews it and never adds a
 // second. Must be called with the lock held.
-func (w *World) npcDefenseHealsLocked(n *NPC, now time.Time) {
+func (w *World) npcDefenseHealsLocked(n *NPC, now time.Time) { w.npcDefenseHealsAtLocked(n, nil, now) }
+
+// npcDefenseHealsAtLocked is npcDefenseHealsLocked with the creature that hit n
+// (nil: not known), whom a heal's look may play on (proclook.go).
+func (w *World) npcDefenseHealsAtLocked(n, attacker *NPC, now time.Time) {
+	var foe EntityID
+	if attacker != nil {
+		foe = attacker.ServerID
+	}
 	if n == nil || n.Dead || len(n.Effects) == 0 {
 		return
 	}
@@ -768,6 +781,7 @@ func (w *World) npcDefenseHealsLocked(n *NPC, now time.Time) {
 			if procIntn(100) >= chance {
 				continue
 			}
+			w.npcProcLookLocked(n, foe, ps.FX, ps.FXAt.onSelf(true))
 			proc := CastSpell{SpellID: procSpellID(ae.SpellID, i), Name: ae.Name, Icon: ae.Icon, Level: caster.Level,
 				Def: SpellDef{Effects: lasts, Duration: ps.Duration, Workbook: true}, figures: figuresProc}
 			w.landOnPetLocked(&castState{spell: proc, caster: caster.ServerID}, caster, w.findSessionByEntityIDLocked(caster.ServerID), n, now)

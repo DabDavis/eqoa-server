@@ -32,7 +32,8 @@ import (
 //   - each answer is its caster's hit as a spell's (spellHitLocked: told to the
 //     caster as a shield's or a proc's figure, the creature's hate for the
 //     caster, a kill the caster's), with no 0x00B1 (ours, as a mark's answer:
-//     the caster may be far off);
+//     the caster may be far off) but its own look where its effects JSON names
+//     one (proc_fx: proclook.go), the creature's own and on it;
 //   - only the creature's melee hits answer, not its spells, procs or ticks,
 //     as with a mark.
 
@@ -53,8 +54,9 @@ func (n *NPC) curseShieldsAt(now time.Time) []*ActiveEffect {
 }
 
 // creatureCurseLocked answers npc's own melee hit, landed, with its curses
-// (the file's doc). It reports a kill. Must be called with the lock held.
-func (w *World) creatureCurseLocked(npc *NPC, now time.Time) bool {
+// (the file's doc); struck is what it hit. It reports a kill. Must be called
+// with the lock held.
+func (w *World) creatureCurseLocked(npc *NPC, struck EntityID, now time.Time) bool {
 	if npc.Dead || npc.HP <= 0 {
 		return false
 	}
@@ -83,6 +85,7 @@ func (w *World) creatureCurseLocked(npc *NPC, now time.Time) bool {
 			return false
 		}
 		log.Printf("Curse: %s hits under %q: %d to it, %s's", npc.Name, ae.Name, n, c.Name)
+		w.npcProcLookLocked(npc, struck, ae.Shield.FX, ae.Shield.FXAt.onSelf(true))
 		return w.spellHitLocked(c, w.sessionOfLocked(c), npc, n, kind)
 	}
 	// the strongest damage shield, whole (dshield.go's rule)
@@ -120,9 +123,9 @@ func (w *World) creatureCurseLocked(npc *NPC, now time.Time) bool {
 }
 
 // creatureHitAnswersLocked is what npc's own melee hit, landed and leaving its
-// target standing, sets off of what players put on npc: its damage mark
+// target (struck) standing, sets off of what players put on npc: its damage mark
 // (markhit.go), then its curses (above). It reports a kill. Must be called
 // with the lock held.
-func (w *World) creatureHitAnswersLocked(npc *NPC, now time.Time) bool {
-	return w.creatureMarkLocked(npc, now) || w.creatureCurseLocked(npc, now)
+func (w *World) creatureHitAnswersLocked(npc *NPC, struck EntityID, now time.Time) bool {
+	return w.creatureMarkLocked(npc, now) || w.creatureCurseLocked(npc, struck, now)
 }

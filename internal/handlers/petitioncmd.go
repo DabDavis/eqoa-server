@@ -32,7 +32,7 @@ const (
 	helpChatSubcategory        = 41
 )
 
-const petitionUsage = "/petition player <name> <what happened> reports a player; /petition help <what you need> asks a GM for help (or #petition). A GM answers in Support's inbox (start menu)."
+const petitionUsage = "/petition player <name> <what happened> reports a player; /petition help <what you need> asks a GM for help (or #petition). " + ticketAINotice + " A GM answers in Support's inbox (start menu)."
 
 // viewReported is the player a Player Issue names, as the server knew it when
 // it was filed. Found false: no character has the name.
@@ -110,7 +110,7 @@ func (h *SupportHandler) chatFileIn(sess *session.Session, me *entity.Player, te
 		log.Printf("Support: %s's %s refused: %v", me.Name, word, err)
 		SendErrorMessage(sess, "Your "+kind+" could not be kept: "+refusalText(err))
 	default:
-		SendColoredChat(sess, fmt.Sprintf("Thank you: your %s is Ticket #%d. A GM answers in Support's inbox (start menu).", kind, p.ID), 255, 255, 0)
+		SendColoredChat(sess, fmt.Sprintf("Thank you: your %s is Ticket #%d. %s A GM answers in Support's inbox (start menu).", kind, p.ID, ticketAINotice), 255, 255, 0)
 	}
 	return err == nil
 }

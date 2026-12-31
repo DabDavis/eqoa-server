@@ -65,6 +65,8 @@ const (
 	PathSwitch    Source = "path_switch"    // an ordinary path changed at a rehabilitator (handlers/rehab.go, world.path_switch_tunar)
 	DiceStake     Source = "dice_stake"     // a stake at an NPC's game of dice (handlers/dice.go)
 	DiceWin       Source = "dice_win"       // what a throw paid, the pot's too
+	CrapsStake    Source = "craps_stake"    // a stake at an NPC's craps table (handlers/craps.go)
+	CrapsWin      Source = "craps_win"      // what a roll paid there, the stake in it
 )
 
 // Info says what a source is.
@@ -87,6 +89,7 @@ var Sources = []Info{
 	{QuestRefund, Faucet, "Quest hand-backs", "a step's tunar handed back when its encounter is put back", "quest hand-backs"},
 	{StartingPurse, Faucet, "New characters' purses", "the 5,000 tunar a character's first login starts with", "new characters' purses"},
 	{DiceWin, Faucet, "Dice winnings", "what an NPC's dice paid, their pot's too", "dice winnings"},
+	{CrapsWin, Faucet, "Craps winnings", "what an NPC's craps table paid, the winners' stakes in it", "craps winnings"},
 	{GMGive, Faucet, "GM grants", "#tunar, #banktunar and #template raising a purse or a bank, and the panel's edits upward", "GM grants"},
 	{MerchantBuy, Sink, "Bought from merchants", "items bought from an NPC merchant", "merchant purchases"},
 	{BuyBack, Sink, "Bought back", "items sold or destroyed, bought back at a merchant", "buy-backs"},
@@ -101,6 +104,7 @@ var Sources = []Info{
 	{SlotUpgrade, Sink, "Slot upgrades", "more pack or bank slots (world.slot_upgrade_prices)", "slot upgrades"},
 	{PathSwitch, Sink, "Path switches", "a rehabilitator changing an ordinary path (world.path_switch_tunar)", "path switches"},
 	{DiceStake, Sink, "Dice stakes", "stakes at an NPC's game of dice", "dice stakes"},
+	{CrapsStake, Sink, "Craps stakes", "stakes at an NPC's craps table", "craps stakes"},
 	{DeathLoss, Sink, "Lost at death", "the share of the carried tunar a death to a creature or the world takes (world.death_tunar_pct)", "deaths"},
 	{AuctionHouse, Sink, "Auction house's own lots", "buys from the house's standing lots, which have no seller", "the auction house's own lots"},
 	{GMTake, Sink, "GM removals", "#tunar, #banktunar and the panel's edits lowering a purse or a bank", "GM removals"},

@@ -87,6 +87,9 @@ func (s *Server) applyLive(a *actor, t *Table, action string, before, after map[
 	case "dicetables", "dicepots":
 		handlers.DiceGames().Refresh()
 		return "at once: the next talk to him, or answer to him"
+	case "crapstables", "crapsbanks":
+		handlers.CrapsGames().Refresh()
+		return "at once: the next talk to the dealer, or answer to him"
 	case "seasonrewards":
 		handlers.Rewards().Refresh()
 		return "at once: earned so while its season is on"

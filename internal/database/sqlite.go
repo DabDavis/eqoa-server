@@ -946,6 +946,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNPCTalk(); err != nil { // npctalk.go: NPC talk trees (work board 883)
 		return err
 	}
+	if err := db.ensureCrapsTables(); err != nil { // crapstables.go: the craps tables NPCs run
+		return err
+	}
 	if err := db.ensureDiceTables(); err != nil { // dicetables.go: the games of dice NPCs run
 		return err
 	}
@@ -1606,6 +1609,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 	}
 	// and its place in a guild (guilds.go)
 	if _, err := s.db.Exec(`DELETE FROM guild_members WHERE player_id = ?`, serverID); err != nil {
+		return err
+	}
+	// and the bet it left on a craps table (crapstables.go)
+	if _, err := s.db.Exec(`DELETE FROM crapsrounds WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
 	// and its abilities' lockouts (lockouts.go)

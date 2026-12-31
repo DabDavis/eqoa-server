@@ -263,7 +263,8 @@ var snapshotRules = map[string]snapshotRule{
 		"a note of its sources (handlers/legacyforms.go)"},
 	"legacy_forms_1126_log": {allow: []string{"rowkey"}, why: "tools/legacy_forms_20261126.py's log"},
 
-	"dicepots": {blank: []string{"winner"}, why: "what each NPC's dice pot holds; who won one last is a player's character (dicetables.go)"},
+	"crapsrounds": {why: "each character's bet waiting on its point at a craps table: the bet, its stake, the point (crapstables.go)"},
+	"dicepots":    {blank: []string{"winner"}, why: "what each NPC's dice pot holds; who won one last is a player's character (dicetables.go)"},
 
 	"npctalkreach": {why: "the npcs rows talked to only from nearer than the rest: how near, how high (npctalkreach.go)"},
 

@@ -203,6 +203,11 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 	} else {
 		pet.X, pet.Y, pet.Z = w.followPlaceLocked(pet, a, s)
 	}
+	toward := a.Y
+	if held {
+		toward = t.Y
+	}
+	w.petPlacedLocked(pet, toward) // the water where it is put, not where it was
 	pet.stopMoving()
 	pet.way = petWay{}
 	if w.SpatialIndex != nil {

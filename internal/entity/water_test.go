@@ -404,6 +404,39 @@ func TestAPetSwimsAfterItsOwner(t *testing.T) {
 	}
 }
 
+// A pet carried by a teleport takes the water where it lands, not where it was: one carried out of the sea treaded water
+// in the air until it next stepped (petition 8642: "the pet continues to emote swimming graphic in mid air after you
+// portal to your destination").
+func TestAPetCarriedByATeleportTakesItsNewWater(t *testing.T) {
+	r := newPetRig(t)
+	r.w.SetGround(beach{})
+	r.w.SetEnv(seaWater{})
+	r.p.X, r.p.Y, r.p.Z = 1985, 60, 1000
+	pet, _ := r.summon(t, fireElemental(), 0)
+	step := func(ms int) {
+		r.w.mu.Lock()
+		defer r.w.mu.Unlock()
+		r.w.petSystem(r.at(time.Duration(ms) * time.Millisecond))
+	}
+	r.p.X, r.p.Y = 2030, 50-swimDepth // out into the sea
+	for ms := 100; ms <= 20_000; ms += 100 {
+		step(ms)
+	}
+	if !pet.swimming || pet.Loco != LocoTread {
+		t.Fatalf("before the trip: swimming %v, animation %d; want treading water", pet.swimming, pet.Loco)
+	}
+	r.p.X, r.p.Y = 1700, 60 // home, on dry land
+	step(20_100)
+	if pet.X > 1800 || pet.swimming || pet.Loco != LocoStand {
+		t.Errorf("carried home: x %.1f, swimming %v, animation %d; want there, standing", pet.X, pet.swimming, pet.Loco)
+	}
+	r.p.X, r.p.Y = 2100, 50-swimDepth // and carried back into the sea
+	step(20_200)
+	if d := pet.Y - (50 - swimDepth); pet.X < 2000 || !pet.swimming || pet.Loco != LocoTread || d > 0.06 || d < -0.06 {
+		t.Errorf("carried into the sea: x %.1f y %.2f, swimming %v, animation %d; want there, treading water", pet.X, pet.Y, pet.swimming, pet.Loco)
+	}
+}
+
 // slimeLake is a world whose lake below 50 is slime, as the Plane of Disease's.
 type slimeLake struct{}
 

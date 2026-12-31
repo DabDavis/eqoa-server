@@ -969,6 +969,7 @@ func (w *World) petSystem(now time.Time) {
 				oldX, oldZ := pet.X, pet.Z
 				pet.World = owner.World
 				pet.X, pet.Y, pet.Z = w.followPlaceLocked(pet, owner, slotPet)
+				w.petPlacedLocked(pet, owner.Y) // the water where it lands, not where it was (petition 8642)
 				pet.stopMoving()
 				ps.target = 0
 				pet.endRound()
@@ -1107,6 +1108,22 @@ func (w *World) petSwimLocked(pet *NPC, toward float32) bool {
 		pet.Y = min(pet.Y, max(toward, floor))
 	}
 	return true
+}
+
+// petPlacedLocked judges the water where a pet is put rather than walked (a
+// teleport, unsticking), from the floor under it as a step does: in deep water
+// it swims there at the height toward, and anywhere else it stays as put. Must
+// be called with the lock held.
+func (w *World) petPlacedLocked(pet *NPC, toward float32) {
+	put := pet.Y
+	if w.ground != nil {
+		if y, ok := w.ground.Floor(pet.World, pet.X, toward, pet.Z); ok {
+			pet.Y = y
+		}
+	}
+	if !w.petSwimLocked(pet, toward) {
+		pet.Y = put
+	}
 }
 
 // locoIn is a move's animation for a body in the water or out of it: a walk

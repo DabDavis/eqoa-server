@@ -711,3 +711,20 @@ func TestPokerLongestQuestionFits(t *testing.T) {
 		t.Errorf("%d characters: %s", len(q), q)
 	}
 }
+
+// A player who may not raise has no "All in" to read its chips from: they are
+// told with the pot, and the answer still fits its box.
+func TestPokerTellsChipsWhenNoRaise(t *testing.T) {
+	f := newPokerFixture(t, 5000, 5000)
+	a, b := f.ps[0], f.ps[1]
+	f.sit(a, "1,000")
+	f.sit(b, "500")
+	f.ring()
+	f.pick(b, "All in")
+	if want := "Fold|Call 490 (pot 510, your chips 990)"; strings.Join(a.answers, "|") != want {
+		t.Errorf("%q, want %q", a.answers, want)
+	}
+	if n := len(fmt.Sprintf("Call %s, all in (pot %s, your chips %s)", num(799999), num(799999), num(799999))); n > questAnswerChars {
+		t.Errorf("%d characters, a box shows %d", n, questAnswerChars)
+	}
+}

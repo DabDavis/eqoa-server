@@ -864,3 +864,38 @@ func TestEveryEngagementOpensWithTheCrit(t *testing.T) {
 		t.Errorf("crits on the new target at %s, want %s", got, want)
 	}
 }
+
+// A template of special_away keeps its crit's clock running out of reach: a creature held 12 s away
+// from its player after its opening crit (every 10 s) crits on its first turn back in reach, as it
+// does not without it, its clock then as at the start of its time away; and at its enemy the two
+// crit alike.
+func TestACritsClockRunsAway(t *testing.T) {
+	for _, away := range []int{0, 1} {
+		for _, kited := range []bool{false, true} {
+			r := newCritRig(t)
+			r.brute.tmpl.SpecialAway = away
+			p, _ := r.player("Hero", 2001.5, 100)
+			r.fight(r.brute, p.ServerID)
+			l := &fightLog{}
+			r.run(0, 24*time.Second, map[*Player]*fightLog{p: l}, func(d time.Duration) {
+				if kited && d == 2*time.Second {
+					r.brute.Effects = append(r.brute.Effects, &ActiveEffect{Name: "Root", Root: true, Until: r.at(time.Hour)})
+					p.X = r.brute.X + 15
+				}
+				if kited && d == 14*time.Second {
+					p.X = r.brute.X + 1.5
+				}
+			})
+			want := ds(0, 10000, 20000)
+			if kited {
+				want = ds(0, 22100) // 1.9 s counted before it left, 8.1 s after
+				if away == 1 {
+					want = ds(0, 14000) // at once
+				}
+			}
+			if got := fmt.Sprint(l.crits); got != want {
+				t.Errorf("special_away %d, kited %v: crits at %s, want %s", away, kited, got, want)
+			}
+		}
+	}
+}

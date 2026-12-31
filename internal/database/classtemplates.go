@@ -40,7 +40,8 @@ import (
 //     every 30 secs or so"): special_every seconds from one to the next (0
 //     none), the first special_first seconds into the fight, each of them
 //     special_jitter seconds either way, counting its time at its enemy
-//     only (not closing in, rooted away or casting); and either only from special_from
+//     only (not closing in, rooted away or casting) unless special_away is 1
+//     (all time counts, and a pet's first is ready too); and either only from special_from
 //     on, a level (0 any: the roamer's 10, the user's "they get it around
 //     level 10 starting, but before only auto attack"), the creature's own
 //     at each fight;
@@ -65,6 +66,7 @@ const classTemplatesSchema = `
 		special_first  REAL NOT NULL DEFAULT 0,
 		special_jitter REAL NOT NULL DEFAULT 0,
 		special_from   INTEGER NOT NULL DEFAULT 0,
+		special_away   INTEGER NOT NULL DEFAULT 0,
 		shield_damage  INTEGER NOT NULL DEFAULT 0,
 		shield_resist  TEXT NOT NULL DEFAULT '',
 		proc_chance    INTEGER NOT NULL DEFAULT 0,
@@ -867,6 +869,10 @@ type ClassTemplate struct {
 	// clock in seconds: one every SpecialEvery (0: none), the first
 	// SpecialFirst into the fight, each SpecialJitter either way
 	SpecialEvery, SpecialFirst, SpecialJitter float64
+	// SpecialAway 1: the timed special's clock runs out of reach, held or between a pet's fights
+	// too, and its first is ready as the clock begins, whatever SpecialFirst (0: only its time at
+	// its enemy counts)
+	SpecialAway int
 	// SpecialFrom is the level a creature specials from (0: any), its own
 	SpecialFrom int
 	// ShieldDamage is its damage shield: what each melee hit that lands on it
@@ -1826,6 +1832,8 @@ func CheckClassTemplate(t ClassTemplate) error {
 		return fmt.Errorf("special_jitter %.1f: 0 to under half of special_every (%.1f) seconds either way", t.SpecialJitter, t.SpecialEvery)
 	case t.SpecialEvery > 0 && t.SpecialDamage <= 0 && t.SpecialFixed <= 0:
 		return fmt.Errorf("a special every %.1f s needs a special_damage or special_fixed above 0", t.SpecialEvery)
+	case t.SpecialAway != 0 && t.SpecialAway != 1:
+		return fmt.Errorf("special_away %d: 0 (its clock counts its time at its enemy) or 1 (all time)", t.SpecialAway)
 	case t.SpecialFrom < 0 || t.SpecialFrom > 100:
 		return fmt.Errorf("special_from %d: 0 (any level) to 100", t.SpecialFrom)
 	case len(t.Special) > 32:
@@ -1921,6 +1929,7 @@ var classTemplateColumns = []struct{ col, decl string }{
 	{"melee_fixed", "INTEGER NOT NULL DEFAULT 0"},
 	{"special_fixed", "INTEGER NOT NULL DEFAULT 0"},
 	{"melee_min", "INTEGER NOT NULL DEFAULT 0"},
+	{"special_away", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // ensureClassTemplates makes tables classtemplates and npctemplate
@@ -1969,7 +1978,7 @@ func (db *SQLiteDB) ensureClassTemplates() error {
 // JSON) is left out and named in bad.
 func (db *SQLiteDB) ClassTemplates() (templates map[string]ClassTemplate, bad []string, err error) {
 	rows, err := db.Query(`SELECT name, class, hp_pct, taken_pct, melee_pct, special, special_chance, special_damage,
-		special_fx, special_every, special_first, special_jitter, special_from, shield_damage, shield_resist, proc_chance, proc_damage, proc_name, proc_resist, resist_fail, resist_kind, resist_pct, kick_damage, kick_every, kick_first, fight_regen, run_speed, taken_resist, melee_fixed, melee_min, special_fixed, abilities, note FROM classtemplates
+		special_fx, special_every, special_first, special_jitter, special_from, shield_damage, shield_resist, proc_chance, proc_damage, proc_name, proc_resist, resist_fail, resist_kind, resist_pct, kick_damage, kick_every, kick_first, fight_regen, run_speed, taken_resist, melee_fixed, melee_min, special_fixed, special_away, abilities, note FROM classtemplates
 		WHERE name IS NOT NULL`)
 	if err != nil {
 		return nil, nil, err
@@ -1981,7 +1990,7 @@ func (db *SQLiteDB) ClassTemplates() (templates map[string]ClassTemplate, bad []
 		var fx int64
 		var abilities sql.NullString
 		if err := rows.Scan(&t.Name, &t.Class, &t.HPPct, &t.TakenPct, &t.MeleePct, &t.Special, &t.SpecialChance,
-			&t.SpecialDamage, &fx, &t.SpecialEvery, &t.SpecialFirst, &t.SpecialJitter, &t.SpecialFrom, &t.ShieldDamage, &t.ShieldResist, &t.ProcChance, &t.ProcDamage, &t.ProcName, &t.ProcResist, &t.ResistFail, &t.ResistKind, &t.ResistPct, &t.KickDamage, &t.KickEvery, &t.KickFirst, &t.FightRegen, &t.RunSpeed, &t.TakenResist, &t.MeleeFixed, &t.MeleeMin, &t.SpecialFixed, &abilities, &t.Note); err != nil {
+			&t.SpecialDamage, &fx, &t.SpecialEvery, &t.SpecialFirst, &t.SpecialJitter, &t.SpecialFrom, &t.ShieldDamage, &t.ShieldResist, &t.ProcChance, &t.ProcDamage, &t.ProcName, &t.ProcResist, &t.ResistFail, &t.ResistKind, &t.ResistPct, &t.KickDamage, &t.KickEvery, &t.KickFirst, &t.FightRegen, &t.RunSpeed, &t.TakenResist, &t.MeleeFixed, &t.MeleeMin, &t.SpecialFixed, &t.SpecialAway, &abilities, &t.Note); err != nil {
 			return nil, nil, err
 		}
 		t.Name = TemplateKey(t.Name)

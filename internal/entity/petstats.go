@@ -410,6 +410,7 @@ func petSheetTemplate(s *petSheet, spell *CastSpell, base *petTemplate) *petTemp
 		ct.Special, ct.SpecialFX, ct.SpecialDamage, ct.SpecialFixed = b.Special, b.SpecialFX, b.SpecialDamage, b.SpecialFixed
 		ct.SpecialEvery, ct.SpecialFirst, ct.SpecialJitter, ct.SpecialFrom = b.SpecialEvery, b.SpecialFirst, b.SpecialJitter,
 			b.SpecialFrom
+		ct.SpecialAway = b.SpecialAway
 		ct.Name = base.tmpl.Name + " (workbook pet " + s.SheetPetID + ")"
 		row.Weapon, row.SwingClass, row.Swing, row.RoundMS = base.Weapon, base.SwingClass, base.Swing, base.RoundMS
 		if s.KeepTemplate {

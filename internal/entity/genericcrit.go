@@ -88,7 +88,7 @@ func genericTemplateOf(r *ClassTemplate) *ClassTemplate {
 	d := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: genericTemplateName, Class: -1, HPPct: 100,
 		TakenPct: 100, MeleePct: 100, Special: r.Special, SpecialChance: r.SpecialChance,
 		SpecialDamage: r.SpecialDamage, SpecialFixed: r.SpecialFixed, SpecialFX: r.SpecialFX,
-		SpecialEvery: r.SpecialEvery, SpecialFirst: r.SpecialFirst, SpecialJitter: r.SpecialJitter,
+		SpecialEvery: r.SpecialEvery, SpecialFirst: r.SpecialFirst, SpecialJitter: r.SpecialJitter, SpecialAway: r.SpecialAway,
 		SpecialFrom: r.SpecialFrom}, generic: true}
 	if r.areaRampage != nil {
 		a := *r.areaRampage

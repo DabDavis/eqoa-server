@@ -651,13 +651,7 @@ func (w *World) petTemplateSpecialLocked(ps *petState, t *NPC, now time.Time) bo
 		return false
 	}
 	f := pet.fight()
-	switch gap := now.Sub(f.timedSeen); {
-	case f.timedSeen.IsZero():
-		f.timedLeft = templateJitter(tm.SpecialFirst, tm.SpecialJitter)
-	case gap > 0 && gap <= templateContactGap:
-		f.timedLeft -= gap // at its foe since its last turn
-	}
-	f.timedSeen = now
+	tm.specialClock(f, false, now) // kept from foe to foe
 	if f.timedLeft > 0 || now.Before(f.busy) {
 		return false
 	}

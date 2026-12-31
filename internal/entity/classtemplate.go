@@ -303,6 +303,23 @@ type templateFight struct {
 // enemy, left out. A world tick is 100 ms.
 const templateContactGap = time.Second
 
+// specialClock counts a timed special's clock f (timedLeft, timedSeen) at a turn in reach at now:
+// the first special ready as the clock begins (opens, or the template's special_away), else
+// special_first in; after that the time since the last turn counted, one longer than
+// templateContactGap only with special_away. Must be called with the lock held.
+func (t *ClassTemplate) specialClock(f *templateFight, opens bool, now time.Time) {
+	switch gap := now.Sub(f.timedSeen); {
+	case f.timedSeen.IsZero():
+		f.timedLeft = 0
+		if !opens && t.SpecialAway == 0 {
+			f.timedLeft = templateJitter(t.SpecialFirst, t.SpecialJitter)
+		}
+	case gap > 0 && (gap <= templateContactGap || t.SpecialAway > 0):
+		f.timedLeft -= gap
+	}
+	f.timedSeen = now
+}
+
 // castHeld is whether a templated NPC's cast holds it (petition 1593): from
 // its cast's start to its busy time's end (its cast time and castBusy, the
 // next chained cast's after it) it stands where it is, turning to its enemy as
@@ -2129,13 +2146,7 @@ func (w *World) templateSpecialLocked(npc *NPC, target EntityID, now time.Time) 
 	}
 	f := npc.fight()
 	if t.SpecialEvery > 0 && !f.critRounds { // a crit's clock runs before its round (critround.go)
-		switch gap := now.Sub(f.timedSeen); {
-		case f.timedSeen.IsZero():
-			f.timedLeft = templateJitter(t.SpecialFirst, t.SpecialJitter)
-		case gap > 0 && gap <= templateContactGap:
-			f.timedLeft -= gap // at its enemy since its last turn
-		}
-		f.timedSeen = now
+		t.specialClock(f, false, now)
 		if f.timedLeft <= 0 && !now.Before(f.busy) {
 			f.timedLeft = templateJitter(t.SpecialEvery, t.SpecialJitter)
 			w.templateSpecialHitLocked(npc, target, now)
@@ -2426,8 +2437,15 @@ func (w *World) templateLineLocked(npc *NPC, now time.Time) string {
 		if t.SpecialJitter > 0 {
 			every = fmt.Sprintf("%g-%g", t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter)
 		}
-		parts = append(parts, fmt.Sprintf("%s for %d beside its rounds: the first of every fight, then ready every %s s at its enemy",
-			specialName(t), figure, every))
+		where := " at its enemy"
+		if t.SpecialAway > 0 {
+			where = ", in reach or not"
+		}
+		parts = append(parts, fmt.Sprintf("%s for %d beside its rounds: the first of every fight, then ready every %s s%s",
+			specialName(t), figure, every, where))
+	} else if specials && t.SpecialEvery > 0 && t.SpecialAway > 0 {
+		parts = append(parts, fmt.Sprintf("%s every %g-%g s for %d, in reach or not, the first at once", specialName(t),
+			t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter, specialFigure(t, npc.Level)))
 	} else if specials && t.SpecialEvery > 0 {
 		parts = append(parts, fmt.Sprintf("%s every %g-%g s at its enemy for %d, the first %g-%g s in", specialName(t),
 			t.SpecialEvery-t.SpecialJitter, t.SpecialEvery+t.SpecialJitter, specialFigure(t, npc.Level),

@@ -2676,6 +2676,7 @@ var catalog = map[string]tableNote{
 			"special_fx":     {Label: "Special visual", Format: hex32, Look: lookVisual, Store: storeUint32, Help: "0x00B1's visual; 0 Sandstorm's creature special (0x66CD778E)", Section: "Special melee"},
 			"special_every":  {Label: "Special every s", Help: "seconds at its enemy from one timed special to the next (5-3600; 0 none; time closing in, rooted away or casting is not counted), as well as special_chance's", Section: "Special melee"},
 			"special_first":  {Label: "First special at s", Help: "seconds of a fight at its enemy (its turns in reach) before the first timed one", Section: "Special melee"},
+			"special_away":   {Label: "Special clock runs away", Help: "1: the timed special's clock runs all the time, out of reach, rooted away and between a charmed pet's fights too, and its first is ready at once; 0: only its time at its enemy counts", Section: "Special melee"},
 			"special_jitter": {Label: "Special jitter s", Help: "seconds either way on each timed special, the first too (under half of special_every)", Section: "Special melee"},
 			"kick_damage":    {Label: "Kick damage", Help: "a second timed melee beside the special: a Kick of this figure (fixed, not by level, through any armour; 0 none)", Section: "Special melee"},
 			"kick_every":     {Label: "Kick every s", Help: "seconds at its enemy from one kick to the next (1-3600; 0 none)", Section: "Special melee"},

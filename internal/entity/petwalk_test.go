@@ -254,6 +254,7 @@ func TestPetAttackWaitsForAReachableTarget(t *testing.T) {
 				moveEnemy(c.enemyX, 0)
 				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
 				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				r.w.aggro.holds = map[string]bool{"desert crab": true} // no pet is put at one that holds its post (petpull.go)
 				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
 				for _, p := range r.walk(pet, 150, hit) {
 					if p[0] >= 0 || p[1] != c.petY {

@@ -223,6 +223,7 @@ func TestAFightingPetLeftOnALedgeIsPutBesideItsOwner(t *testing.T) {
 				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
 				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
 				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				r.w.aggro.holds = map[string]bool{"desert crab": true} // no pet is put at one that holds its post (petpull.go)
 				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
 				var downAt int
 				for i, p := range r.walk(pet, 200, hit) {
@@ -292,6 +293,7 @@ func TestAFightingPetHeldOnItsTargetsFloorIsPutAtIt(t *testing.T) {
 				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
 				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
 				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				r.w.aggro.holds = map[string]bool{"desert crab": true} // no pet is put at one that holds its post (petpull.go)
 				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
 				var putAt int
 				for i, p := range r.walk(pet, 200, hit) {
@@ -335,6 +337,7 @@ func (petCornerGround) Wall(_ uint8, x0, _, z0, x1, _, z1 float32) bool {
 	in := func(x, z float32) bool { return absf(x) < 2.5 && absf(z) < 2.5 }
 	return in(x0, z0) != in(x1, z1)
 }
+
 // Sees: the step is low, and hides nothing; west of x = -3 (where the owner
 // stands, round the corner) nothing east is seen.
 func (petCornerGround) Sees(_ uint8, x0, _, _, x1, _, _ float32) bool {
@@ -362,6 +365,7 @@ func TestAFightingPetBoxedInNearItsTargetIsPutAtIt(t *testing.T) {
 				r.enemy.HP, r.enemy.MaxHP = 1_000_000, 1_000_000
 				pet.HP, pet.MaxHP = 1_000_000, 1_000_000
 				r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
+				r.w.aggro.holds = map[string]bool{"desert crab": true} // no pet is put at one that holds its post (petpull.go)
 				hit := func() bool { return r.enemy.HP < r.enemy.MaxHP }
 				var putAt int
 				for i, p := range r.walk(pet, 150, hit) {

@@ -1424,6 +1424,7 @@ func (w *World) addSingleThreatLocked(npc *NPC, attackerID EntityID, damage int)
 	if npc.Threats == nil {
 		npc.newHateList(0)
 	}
+	w.petPullsLocked(npc, attackerID)                                  // petpull.go: before its hate is written
 	npc.Threats[attackerID] = addHate(npc.Threats[attackerID], damage) // never below 0 (hatefloor.go)
 	delete(npc.healOnly, attackerID)                                   // more than a heal of its foe, unless healHateLocked says so (healonly.go)
 	npc.LastCombat = time.Now()

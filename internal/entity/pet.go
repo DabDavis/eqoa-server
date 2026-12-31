@@ -120,6 +120,7 @@ type petState struct {
 	// letGo: it let go of what it fought since its last turn at a foe, its round going on (petFightLocked)
 	letGo     bool
 	heldUntil time.Time // a back off's: no fight of its own until then
+	sent      EntityID  // what its owner last sent it at, 0 none (petroute.go)
 	last      time.Time // its last step
 	// pvpTarget is the flagged player it goes for, 0 none (pvp.go)
 	pvpTarget EntityID
@@ -794,7 +795,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 		}
 		w.dismissPetLocked(ps, sess, "Your pet has been dismissed.", now)
 	case petCmdBackOff:
-		ps.target, ps.pvpTarget = 0, 0
+		ps.target, ps.pvpTarget, ps.sent = 0, 0, 0
 		ps.heldUntil = now.Add(petBackOffHold)
 		ps.letGo = true                      // its round goes on: no swing at once for an attack after it
 		w.sideBackOffLocked(p, ps.heldUntil) // the animal beside it too (stackcharm.go)
@@ -834,7 +835,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 			w.sendChatToSession(sess, petBehindWall) // a quest wall between (questwallfight.go, petition 2198)
 			return
 		}
-		ps.target = npc.ServerID
+		ps.target, ps.sent = npc.ServerID, npc.ServerID
 		ps.heldUntil = time.Time{}
 		w.sendChatToSession(sess, "Your pet attacks "+npc.Name+".")
 	}
@@ -851,7 +852,7 @@ func (w *World) PetCommand(sess *session.Session, cmd byte, target uint32, now t
 // out again at once, and what it fought may follow it back (npcFightPetLocked).
 // Must be called with the lock held.
 func (w *World) petStandsDownLocked(ps *petState) {
-	ps.target, ps.pvpTarget = 0, 0
+	ps.target, ps.pvpTarget, ps.sent = 0, 0, 0
 	ps.letGo = true
 	if d := w.duelOnLocked(ps.owner.ServerID); d != nil && d.pets[ps.owner.ServerID] {
 		d.pets[ps.owner.ServerID] = false // the duel's pet, until an attack command (duelfight.go)
@@ -1215,7 +1216,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	owner, pet := ps.owner, ps.npc
 	if ps.target != 0 {
 		t := w.NPCs[ps.target]
-		if t == nil || !w.petKeepsFightLocked(owner, pet, t) {
+		if t == nil || !w.petKeepsFightLocked(owner, pet, t) || w.petTurnsBackLocked(ps, t) {
 			ps.target = 0
 			ps.letGo = true
 		} else {
@@ -1304,7 +1305,8 @@ func groupPetsFight(w *World, ps *petState, npc *NPC) bool {
 			if mate == nil || mate == ps || mate.npc == nil || mate.npc.Dead {
 				continue
 			}
-			if npc.CurrentEnemy == mate.npc.ServerID || mate.target == npc.ServerID {
+			if npc.CurrentEnemy == mate.npc.ServerID ||
+				mate.target == npc.ServerID && !w.petTurnsBackLocked(mate, npc) { // petroute.go
 				return true
 			}
 		}

@@ -292,6 +292,14 @@ func (w *World) chaseLocked(npc *NPC, x, y, z, vx, vz float32, now time.Time) (i
 	if dives && !giveUp {
 		inReach, giveUp = w.diveLocked(npc, x, y, z, depth, inReach, last, held, now)
 	}
+	if w.reachesPulledLocked(npc) { // petpull.go: it comes to its enemy, and gives up only by its leash
+		if !giveUp && (!inReach || w.apartInHeightLocked(npc, x, y, z)) {
+			inReach = w.pulledArrivesLocked(npc, x, y, z, now)
+		} else {
+			npc.pullStuck = pullStuck{}
+		}
+		return inReach, giveUp
+	}
 	return inReach, giveUp || w.heldTooLongLocked(npc, inReach, !held.IsZero(), last, now)
 }
 
@@ -314,8 +322,11 @@ func (n *NPC) openChase() {
 // the lock held.
 func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool, under float32, now time.Time) (inReach, giveUp bool) {
 	npc.openChase()
-	npc.chase.edgeHeld = false // set again while its edge holds it (waterEdgeLocked)
-	if w.liftOutLocked(npc) {
+	npc.chase.edgeHeld = false                        // set again while its edge holds it (waterEdgeLocked)
+	npc.chase.route.deep = w.reachesPulledLocked(npc) // petpull.go
+	// one a pet pulled that stands by its enemy stays there, as it was put (petpull.go)
+	put := npc.chase.route.deep && distXZ(npc.X, npc.Z, x, z) <= npcReach(npc) && absf(y-npc.Y) <= routeLevel
+	if !put && w.liftOutLocked(npc) {
 		log.Printf("Chase: %s was in the ground at (%.1f, %.1f, %.1f): set on the floor over it", npc.Name, npc.X, npc.Y, npc.Z)
 	}
 	// its steps held by the ground since (kept only by a step refused again)

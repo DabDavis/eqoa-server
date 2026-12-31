@@ -51,7 +51,7 @@ func TestAPetRunsDownTheHillItIsSentFrom(t *testing.T) {
 		r.enemy.X, r.enemy.Y, r.enemy.Z = crabX, crabY, 5421.5
 		pet, _ = r.summon(t, fireElemental(), 0)
 		r.w.PetCommand(r.sess, petCmdAttack, crabObject, r.at(10*time.Second))
-		for ms := 10_100; ms <= 16_000; ms += 100 {
+		for ms := 10_100; ms <= 14_900; ms += 100 { // short of followStuckWindow, when a sent pet is put at it (petpull.go)
 			r.w.mu.Lock()
 			r.w.petSystem(r.at(time.Duration(ms) * time.Millisecond))
 			r.w.mu.Unlock()

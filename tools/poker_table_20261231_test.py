@@ -40,6 +40,7 @@ class PokerTable(unittest.TestCase):
         self.assertEqual(t.apply(self.db), 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM gm_audit WHERE action = 'insert'").fetchone()[0], rows)
         self.assertEqual(self.db.execute("SELECT id, npc_name FROM npcs WHERE id > 7 ORDER BY id").fetchall(), [(41, t.DEALER), (42, t.TABLE)])
+        self.assertEqual(self.db.execute("SELECT robe_style, hair_length FROM npcs WHERE id > 7 ORDER BY id").fetchall(), [("3", 3), ("255", 0)])
         self.assertEqual(self.db.execute("SELECT active FROM gmseasons WHERE name = ?", (t.SEASON,)).fetchone(), (0,))
         slot, steps = self.db.execute("SELECT slot, steps FROM gmtriggers WHERE name = ?", (t.SEASON,)).fetchone()
         self.assertEqual((slot, json.loads(steps)[0]["season"]), (2, t.SEASON))

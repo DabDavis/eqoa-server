@@ -5,7 +5,7 @@ muniels tea garden where the house has an edge, players can bet vs. each other")
 The game is the server's (internal/handlers/poker.go, database/pokertables.go). This puts in:
 
  - pokertables: the table: blinds 5 and 10, a buy-in of 200 to 1,000, the house keeping 5% of a pot that sees a flop, 30 at most.
- - npcs: the dealer, and the table (a chest to a PS2), on the open ground east of the garden, clear for six units around.
+ - npcs: the dealer, and the table (a chest to a PS2), upstairs on the tea terrace beside Muniel, clear for six units around.
  - decorart, lightstrings: to a client that draws decorations the table is Tunaria's cloth-covered one with cards and chips on it.
  - npctitle, npcdialog: "Poker Dealer", and the lines called out.
  - gmseasons, npcseason, gmtriggers: all of it is of the season "Poker Table", off, and a GM's trigger of that name (the first free
@@ -28,11 +28,12 @@ LOG, SRC = "poker_table_1231_log", "poker_table_20261231"
 DETAIL = "[basis:owner 2026-12-31] a hold 'em table in Muniel's Tea Garden; tools/poker_table_20261231.py"
 DEALER, TABLE = "Tamsin Riverbend", "Poker Table"
 SEASON, TITLE = "Poker Table", "Poker Dealer"
-COMES = "A poker table has opened in Muniel's Tea Garden. Bring your tunar and your best straight face!"
+COMES = "A poker table has opened upstairs in Muniel's Tea Garden. Bring your tunar and your best straight face!"
 GOES = "The poker table in Muniel's Tea Garden has closed."
 HUMAN = 223572789  # a woman of the garden's own people
-FLOOR = 54.125
-TABLE_AT, DEALER_AT = (23460.0, 19650.0), (23460.0, 19648.4)
+LOOK = dict(robe_style="3", hair_color=1, hair_length=3, hair_style=1)  # a robe and long hair
+FLOOR = 65.0
+TABLE_AT, DEALER_AT = (23446.0, 19612.0), (23446.0, 19610.4)
 DEALER_FACING = 0  # south, over the table
 
 LINES = [
@@ -95,7 +96,7 @@ def plan(db):
     for name, at, y, facing, model, kind, level in ((DEALER, DEALER_AT, FLOOR, DEALER_FACING, HUMAN, 128, 50), (TABLE, TABLE_AT, FLOOR - SUNK, 0, CHEST, 384, 1)):
         if not rows(db, "npcs", "npc_name = ? COLLATE NOCASE", (name,)):
             n += 1
-            want("npcs", ("id",), npc(n, name, at, y, facing, model, kind, level))
+            want("npcs", ("id",), dict(npc(n, name, at, y, facing, model, kind, level), **(LOOK if name == DEALER else {})))
             if name == DEALER:
                 want("npctitle", ("npcid",), dict(npcid=n, title=TITLE, note="the poker table", source=SRC))
     want("decorart", ("name",), dict(name=TABLE, model=CLOTH_TABLE[0], world=0, zone=CLOTH_TABLE[1], source=SRC,

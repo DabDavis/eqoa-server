@@ -23,13 +23,17 @@ func (c Card) Suit() int { return int(c) % 4 }
 var (
 	rankShort = [15]string{2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "10", 11: "J", 12: "Q", 13: "K", 14: "A"}
 	rankLong  = [15]string{2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten", 11: "Jack", 12: "Queen", 13: "King", 14: "Ace"}
+	// a card's number as a number: read quicker than a word
+	rankName  = [15]string{2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "10", 11: "Jack", 12: "Queen", 13: "King", 14: "Ace"}
 	suitShort = [4]string{"c", "d", "h", "s"}
 	suitLong  = [4]string{"Clubs", "Diamonds", "Hearts", "Spades"}
 )
 
-// String is the card as "Kh"; Long as "King of Hearts".
+// String is the card as "Kh", for a log; Long as "King of Hearts", "10 of
+// Hearts"; Name, where there is little room, as "King Hearts".
 func (c Card) String() string { return rankShort[c.Rank()] + suitShort[c.Suit()] }
-func (c Card) Long() string   { return rankLong[c.Rank()] + " of " + suitLong[c.Suit()] }
+func (c Card) Long() string   { return rankName[c.Rank()] + " of " + suitLong[c.Suit()] }
+func (c Card) Name() string   { return rankName[c.Rank()] + " " + suitLong[c.Suit()] }
 
 // Cards is several as "Kh 10s 2d".
 func Cards(cs []Card) string {
@@ -38,6 +42,15 @@ func Cards(cs []Card) string {
 		out[i] = c.String()
 	}
 	return strings.Join(out, " ")
+}
+
+// List is several, each as say says it: "King of Hearts, 2 of Clubs".
+func List(cs []Card, say func(Card) string) string {
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = say(c)
+	}
+	return strings.Join(out, ", ")
 }
 
 // NewDeck is the 52 cards in order.
@@ -161,6 +174,21 @@ func many(rank int) string {
 		return "Sixes"
 	}
 	return rankLong[rank] + "s"
+}
+
+// Beside is what decides between two hands said in the same words, the
+// better's card and the worse's: "7", "6". False when the words tell them
+// apart, or they are equal.
+func Beside(better, worse Score) (string, string, bool) {
+	if better <= worse || better.String() != worse.String() {
+		return "", "", false
+	}
+	for at := 16; at >= 0; at -= 4 {
+		if a, b := int(better>>at)&15, int(worse>>at)&15; a != b {
+			return rankName[a], rankName[b], true
+		}
+	}
+	return "", "", false
 }
 
 // String is the hand in words: "a pair of Kings".

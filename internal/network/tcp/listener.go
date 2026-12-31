@@ -243,6 +243,9 @@ type AuthServer struct {
 	// a handshake's password is checked (SetAccountRefresh).
 	refreshAccount func(username string) error
 
+	// the login tokens an HTTPS login is given (stationweb.go, SetLoginTokens)
+	loginTokenState
+
 	// STATION's e-mail forms (stationemail.go, SetAccountMail)
 	stationMailState
 
@@ -458,10 +461,7 @@ func (s *AuthServer) HandleConnection(conn net.Conn) {
 	log.Printf("Auth connection from %s", conn.RemoteAddr())
 
 	// Send Server Hello (40 bytes)
-	hello := make([]byte, 40)
-	binary.BigEndian.PutUint32(hello[0:4], 40)
-	binary.BigEndian.PutUint32(hello[4:8], MsgServerHello)
-	copy(hello[8:40], serverHelloBlob)
+	hello := buildHello()
 
 	conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	if _, err := conn.Write(hello); err != nil {
@@ -505,28 +505,8 @@ func (s *AuthServer) HandleConnection(conn net.Conn) {
 			}
 			return ip, relayed
 		}
-		var response []byte
-		switch {
-		case opcode == MsgLoginRequest:
-			ip, relayed := who()
-			response = s.handleLoginVia(payload, ip, relayed)
-			loggedIn = loginAccepted(response)
-		case opcode == MsgSubmitAcctCreate && s.cfg.Auth.RequirePlayerTerms:
-			response = buildCreateReply(false, playerTermsInstruction)
-		case opcode == MsgSubmitAcctCreate && s.mail != nil:
-			ip, _ := who()
-			response = s.handleCreateAccountMail(payload, ip)
-		case opcode == MsgSubmitAcctCreate:
-			response = s.handleCreateAccount(payload)
-		case opcode == MsgChangePassword:
-			response = s.handleChangePassword(payload)
-		case opcode == MsgAccountUpdate && s.mail != nil:
-			ip, _ := who()
-			response = s.handleAccountUpdate(payload, loggedIn, ip)
-		case opcode == MsgForgotPassword && s.mail != nil:
-			ip, _ := who()
-			response = s.handleForgotPassword(payload, ip)
-		default:
+		response, known := s.answer(opcode, payload, who, &loggedIn)
+		if !known {
 			log.Printf("Auth: unknown opcode 0x%08X from %s", opcode, conn.RemoteAddr())
 			return
 		}
@@ -539,6 +519,45 @@ func (s *AuthServer) HandleConnection(conn net.Conn) {
 			}
 		}
 	}
+}
+
+// answer is one Station message's reply (nil: none), and whether it is a message
+// this server knows. who is the client's address, asked only when it matters;
+// loggedIn the account the exchange has logged in as, for the account update.
+func (s *AuthServer) answer(opcode uint32, payload []byte, who func() (ip net.IP, relayed bool), loggedIn *int) (response []byte, known bool) {
+	switch {
+	case opcode == MsgLoginRequest:
+		ip, relayed := who()
+		response = s.handleLoginVia(payload, ip, relayed)
+		*loggedIn = loginAccepted(response)
+	case opcode == MsgSubmitAcctCreate && s.cfg.Auth.RequirePlayerTerms:
+		response = buildCreateReply(false, playerTermsInstruction)
+	case opcode == MsgSubmitAcctCreate && s.mail != nil:
+		ip, _ := who()
+		response = s.handleCreateAccountMail(payload, ip)
+	case opcode == MsgSubmitAcctCreate:
+		response = s.handleCreateAccount(payload)
+	case opcode == MsgChangePassword:
+		response = s.handleChangePassword(payload)
+	case opcode == MsgAccountUpdate && s.mail != nil:
+		ip, _ := who()
+		response = s.handleAccountUpdate(payload, *loggedIn, ip)
+	case opcode == MsgForgotPassword && s.mail != nil:
+		ip, _ := who()
+		response = s.handleForgotPassword(payload, ip)
+	default:
+		return nil, false
+	}
+	return response, true
+}
+
+// buildHello is the Server Hello, 40 bytes.
+func buildHello() []byte {
+	hello := make([]byte, 40)
+	binary.BigEndian.PutUint32(hello[0:4], 40)
+	binary.BigEndian.PutUint32(hello[4:8], MsgServerHello)
+	copy(hello[8:40], serverHelloBlob)
+	return hello
 }
 
 // loginAccepted is the account a login response accepted, or 0.
@@ -885,6 +904,27 @@ func (s *AuthServer) accountUpToDate(username string) {
 	}
 }
 
+// udpAddressTaken is one login at a time by address (SetOneLogin): whether
+// another account plays from ip.
+func (s *AuthServer) udpAddressTaken(username string, accountID int, ip net.IP) bool {
+	if s.liveLogin == nil {
+		return false
+	}
+	checkIP := ip
+	if ip != nil && s.exemptIP(ip) {
+		checkIP = nil
+	}
+	var ipOf func(*net.UDPAddr) net.IP
+	if s.clientIP != nil {
+		ipOf = func(a *net.UDPAddr) net.IP { return s.clientIP(a.Network(), a.IP, a.Port) }
+	}
+	if s.liveLogin(accountID, checkIP, ipOf) != UDPRefusedAddress {
+		return false
+	}
+	log.Printf("Auth: UDP login for '%s' (ID: %d) from %v refused: that address already has a session in the game", username, accountID, ip)
+	return true
+}
+
 // udpLoginStands is CheckUDPPassword after the password: the address rule,
 // then the ticket.
 func (s *AuthServer) udpLoginStands(username, password string, credential auth.LoginCredential, ip net.IP) (int, string) {
@@ -892,19 +932,8 @@ func (s *AuthServer) udpLoginStands(username, password string, credential auth.L
 	if s.cfg.Auth.RequirePlayerTerms && (s.PlayerTermsAllowed == nil || !s.PlayerTermsAllowed(accountID)) {
 		return accountID, "terms"
 	}
-	if s.liveLogin != nil {
-		checkIP := ip
-		if ip != nil && s.exemptIP(ip) {
-			checkIP = nil
-		}
-		var ipOf func(*net.UDPAddr) net.IP
-		if s.clientIP != nil {
-			ipOf = func(a *net.UDPAddr) net.IP { return s.clientIP(a.Network(), a.IP, a.Port) }
-		}
-		if s.liveLogin(accountID, checkIP, ipOf) == UDPRefusedAddress {
-			log.Printf("Auth: UDP login for '%s' (ID: %d) from %v refused: that address already has a session in the game", username, accountID, ip)
-			return accountID, UDPRefusedAddress
-		}
+	if s.udpAddressTaken(username, accountID, ip) {
+		return accountID, UDPRefusedAddress
 	}
 	if s.tickets != nil {
 		s.tickets.Grant(username, password, credential)

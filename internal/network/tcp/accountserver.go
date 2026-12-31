@@ -108,6 +108,11 @@ type AccountServer struct {
 	// guesses spread over them add up. Nil: not counted.
 	Limiter *auth.Limiter
 
+	// Station serves /api/station, the Station login over HTTPS
+	// (stationweb.go, AuthServer.StationWeb), handed the client's address as
+	// getClientIP reads it. Nil: 404.
+	Station func(w http.ResponseWriter, r *http.Request, clientIP string)
+
 	// Transfers serves the character transfer page and its routes, /transfer
 	// and /api/transfer/... (internal/transfers); nil: none.
 	Transfers TransferRoutes
@@ -336,6 +341,13 @@ func (s *AccountServer) Handler() http.Handler {
 	mux.HandleFunc("/api/teleport/destinations", s.handleAPITeleportDests)
 	mux.HandleFunc("/api/creation", s.handleAPICreation)
 	mux.HandleFunc("/api/logout", s.handleAPILogoutSessions)
+	mux.HandleFunc("/api/station", func(w http.ResponseWriter, r *http.Request) {
+		if s.Station == nil {
+			http.NotFound(w, r)
+			return
+		}
+		s.Station(w, r, s.getClientIP(r))
+	})
 	mux.HandleFunc("/api/spellfx/spells", func(w http.ResponseWriter, r *http.Request) {
 		if s.SpellFX == nil {
 			http.NotFound(w, r)

@@ -133,6 +133,8 @@ func runLogin(cfg *config.Config, configPath string) {
 	}
 	defer tcp.WatchLogins(db, loginLimiter, "login")() // the GM panel's view of it, and its unlocks
 
+	authHandler.SetLoginTokens(db, db.LoginToken, port, true)
+
 	var playerTermsAllowed func(int) bool
 	if cfg.Auth.RequirePlayerTerms {
 		playerTermsAllowed = func(id int) bool {
@@ -271,6 +273,7 @@ func runLogin(cfg *config.Config, configPath string) {
 		}
 		accountServer.BindAddress = cfg.Auth.BindAddress
 		accountServer.Mail = accountMail
+		accountServer.Station = authHandler.StationWeb
 		accountServer.TOTP = func(id int, code string) (bool, bool) { return gmweb.AccountTOTP(db, id, code) }
 		accountServer.SetNewCharacterRules(newRules)
 		accountServer.MaxCharacters = entity.CharSlots()

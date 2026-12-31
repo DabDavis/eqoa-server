@@ -929,7 +929,7 @@ func main() {
 		onList = onList || int(sh.Port) == cfg.Server.GamePort
 	}
 	if !onList {
-		log.Printf("WARNING: the server list does not name this server's game port %d", cfg.Server.GamePort)
+		log.Printf("WARNING: the server list does not name this server's game port %d: no login token signs in here", cfg.Server.GamePort)
 	}
 	gameWorld.SetPvP(cfg.World.PvP) // entity/pvp.go
 	if cfg.World.PvP {
@@ -1383,6 +1383,9 @@ func main() {
 		// the password its handshake token carries, checked as a login is
 		handlerRegistry.SetPasswordChecker(authHandler)
 	}
+	if !sharedAccounts {
+		authHandler.SetLoginTokens(db, db.LoginToken, cfg.Server.GamePort, true)
+	}
 	// The accounts of another shard's database, copied into this one's table
 	// (database/accountmirror.go), which everything here goes on reading
 	var mirror *database.AccountMirror
@@ -1397,6 +1400,7 @@ func main() {
 			log.Printf("Accounts: %d kept in %s, %d changed and %d gone since this copy; a client signs in here by its token's password", n, cfg.Auth.SharedDB, ch, gone)
 		}
 		authHandler.SetAccountRefresh(mirror.PullOne)
+		authHandler.SetLoginTokens(db, mirror.LoginToken, cfg.Server.GamePort, false) // the accounts' own process gives them
 		stopMirror := mirror.Run(cfg.Auth.SharedRefresh)
 		defer stopMirror()
 	}
@@ -1576,6 +1580,9 @@ func main() {
 		}
 		accountServer.BindAddress = cfg.Auth.BindAddress
 		accountServer.Mail = accountMail
+		if !sharedAccounts {
+			accountServer.Station = authHandler.StationWeb
+		}
 		accountServer.TOTP = func(id int, code string) (bool, bool) {
 			return gmweb.AccountTOTP(db, id, code)
 		}

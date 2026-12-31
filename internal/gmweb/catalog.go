@@ -1110,9 +1110,11 @@ var catalog = map[string]tableNote{
 			"patternid": {Label: "Item", Ref: "itempattern"},
 		},
 	},
-	"email_tokens": {Hidden: true},
-	"loginfails":   {Hidden: true}, // login_locks shows them
-	"loginunlocks": {Hidden: true}, // login_unlock makes them
+	"email_tokens":      {Hidden: true},
+	"login_tokens":      {Hidden: true},
+	"login_tokens_used": {Hidden: true},
+	"loginfails":        {Hidden: true}, // login_locks shows them
+	"loginunlocks":      {Hidden: true}, // login_unlock makes them
 	"testersuggestions": {
 		Label: "Tester suggestions", Group: "World", Title: "name", Sort: "id",
 		Help: "What the testers (sub GMs, table subgm_moves) suggest in the game with /place, /clone (/copy), /move, " +

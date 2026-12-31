@@ -151,6 +151,7 @@ func (s *Server) registerEmailOps() {
 	})
 	s.addOp(&Op{
 		Name: "email_mark_verified", Title: "E-mail: mark verified by hand", Scope: scopeWrite, Destructive: true,
+		OtherAccounts: true,
 		Description: "A GM's override for a player who cannot receive the mail: the account counts as verified (it may " +
 			"enter the world when a verified e-mail is required) without its link. Audited with your name and note. A " +
 			"reset by e-mail still needs an address on the account; without one, their forgotten password is a GM's " +

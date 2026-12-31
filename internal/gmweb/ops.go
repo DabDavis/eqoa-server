@@ -30,8 +30,10 @@ type Op struct {
 	Input map[string]any
 	// Core marks the operations a client with a small budget for them (a
 	// custom GPT's actions) should be given first.
-	Core    bool
-	Handler func(c *opCtx) (any, error)
+	Core bool
+	// OtherAccounts: it changes an account, so gm.account_staff limits it.
+	OtherAccounts bool
+	Handler       func(c *opCtx) (any, error)
 }
 
 // opCtx is one call.
@@ -194,6 +196,9 @@ func (s *Server) run(a *actor, name string, raw json.RawMessage, r *http.Request
 		default:
 			return nil, forbidden("%s changes things, and this credential is read-only", name)
 		}
+	}
+	if op.OtherAccounts && !s.changesAccounts(a) {
+		return nil, errAccountStaff
 	}
 	start := time.Now()
 	out, err := op.Handler(c)

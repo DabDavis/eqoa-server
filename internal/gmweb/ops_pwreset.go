@@ -322,6 +322,7 @@ func (s *Server) registerPwResetOps() {
 	})
 	s.addOp(&Op{
 		Name: "pwreset_approve", Title: "Approve a password reset", Scope: scopeWrite, Destructive: true,
+		OtherAccounts: true,
 		Description: "Approve a waiting password reset request once you are sure the contact is the account's owner: a new " +
 			"temporary password (three words and two digits) replaces the account's, and the account must set its own: the " +
 			"account pages take nothing but their Change password form from it, and the game (which takes it) tells them to " +
@@ -346,6 +347,7 @@ func (s *Server) registerPwResetOps() {
 	})
 	s.addOp(&Op{
 		Name: "pwreset_decline", Title: "Decline a password reset", Scope: scopeWrite,
+		OtherAccounts: true,
 		Description: "Decline a waiting password reset request (not the owner, a joke, a duplicate): no password changes; it " +
 			"becomes declined, your note kept in its review, audited, and its work board entry is closed.",
 		Input: obj(map[string]any{
@@ -365,6 +367,7 @@ func (s *Server) registerPwResetOps() {
 	})
 	s.addOp(&Op{
 		Name: "pwreset_start", Title: "Reset an account's password", Scope: scopeWrite, Destructive: true,
+		OtherAccounts: true,
 		Description: "A GM's password reset without the form (a player asked on Discord): once you are sure who asked owns the " +
 			"account, a request is filed in your name and approved at once, as pwreset_approve: a temporary password the " +
 			"answer holds ONCE, which they must change on the website. contact says who asked and where.",

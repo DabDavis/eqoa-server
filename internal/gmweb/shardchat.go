@@ -65,6 +65,10 @@ func (s *Server) startShardChat() {
 	}
 	for _, realm := range s.d.Chat.Home.Peers() {
 		if p := s.chatPeer(realm, "Shard chat"); p != nil {
+			if p.noChat {
+				log.Printf("Shard chat: none with %s (gm.other_shards no_chat)", realm.Title())
+				continue
+			}
 			go s.connectShard("Shard chat", p, shardChatPath, s.d.Chat.To(realm), nil)
 		}
 	}

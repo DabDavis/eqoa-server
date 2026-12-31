@@ -59,6 +59,7 @@ func (s *Server) registerLoginLockOps() {
 	})
 	s.addOp(&Op{
 		Name: "login_unlock", Title: "Unlock an account's login", Scope: scopeWrite,
+		OtherAccounts: true,
 		Description: "Let an account locked out by \"Too many failed logins\" try again now: its failed logins are " +
 			"forgotten, and those of the address it was last tried from. Its password is not changed: a player who still " +
 			"cannot get in types the whole password again, or needs a reset (pwreset_start). A lockout ends by itself " +

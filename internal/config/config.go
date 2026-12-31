@@ -263,6 +263,12 @@ type GMConfig struct {
 	OtherShards  []GMShardPanel `yaml:"other_shards"`
 	ShardKeyFile string         `yaml:"shard_key_file"`
 
+	// AccountStaff are the only accounts that may change another account
+	// here (make one, its password, e-mail, ban, level, reset or lockout):
+	// for a server whose accounts another shard copies. Empty: any GM, as
+	// its level allows.
+	AccountStaff []int `yaml:"account_staff"`
+
 	// Wiki is a private set of pages for GMs only, served on a host name of
 	// its own (gmweb/wiki*.go). Off unless Wiki.Enabled.
 	Wiki GMWikiConfig `yaml:"wiki"`
@@ -364,6 +370,9 @@ type GMShardPanel struct {
 	// hands to that one: a server with its own staff, reached from a panel
 	// whose GMs are another server's.
 	Accounts []int `yaml:"accounts"`
+	// NoChat keeps the two servers' chat apart: no shout, LFG post or tell
+	// passes between them.
+	NoChat bool `yaml:"no_chat"`
 }
 
 // ServerConfig holds network server settings.

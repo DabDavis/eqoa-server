@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -694,6 +695,16 @@ type change struct {
 	DryRun bool           `json:"dryRun,omitempty"`
 }
 
+// errAccountStaff: accounts are shared with another shard, and this GM is not
+// of those who change them (gm.account_staff).
+var errAccountStaff = forbidden("accounts are shared with another server: only its account staff change them")
+
+// changesAccounts is whether a may change an account other than its own.
+func (s *Server) changesAccounts(a *actor) bool {
+	staff := s.cfg.AccountStaff
+	return len(staff) == 0 || slices.Contains(staff, a.AccountID)
+}
+
 // guardAccountRow refuses a change to an account at or above the actor's own
 // level, but the actor's own: a GM cannot ban or rename an admin.
 func (s *Server) guardAccountRow(a *actor, t *Table, row map[string]any) error {
@@ -702,6 +713,9 @@ func (s *Server) guardAccountRow(a *actor, t *Table, row map[string]any) error {
 	}
 	id, _ := asFloat(row["accountid"])
 	lvl, _ := asFloat(row["acctlevel"])
+	if int(id) != a.AccountID && !s.changesAccounts(a) {
+		return errAccountStaff
+	}
 	if int(id) != a.AccountID && int(lvl) >= a.Level {
 		return forbidden("account %v is at or above your level; only it or a higher one may change it", row["username"])
 	}

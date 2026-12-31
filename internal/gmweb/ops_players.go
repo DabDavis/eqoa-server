@@ -483,6 +483,7 @@ func (s *Server) sendSpellLive(serverID uint32, spellID int64) {
 func (s *Server) registerAccountOps() {
 	s.addOp(&Op{
 		Name: "create_account", Title: "Make an account", Scope: scopeWrite,
+		OtherAccounts: true,
 		Description: "Make a game account with a password (hashed as the game's are). level above 0 makes a GM, " +
 			"which only an admin may, and never above their own level.",
 		Input: obj(map[string]any{
@@ -582,6 +583,9 @@ func (s *Server) registerAccountOps() {
 			if err != nil {
 				return nil, err
 			}
+			if acc.ID != c.a.AccountID && !c.s.changesAccounts(c.a) {
+				return nil, errAccountStaff
+			}
 			if acc.ID != c.a.AccountID && acc.Level >= c.a.Level {
 				return nil, forbidden("%s is at or above your level", acc.Username)
 			}
@@ -614,6 +618,7 @@ func (s *Server) registerAccountOps() {
 	})
 	s.addOp(&Op{
 		Name: "ban_account", Title: "Ban or unban an account", Scope: scopeAdmin, Destructive: true, Core: true,
+		OtherAccounts: true,
 		Description: "Ban an account (its game sessions are ejected and its logins refused) or lift a ban. The " +
 			"reason goes in the audit log. An admin only: it has no end (a top rank GM's /suspend in the game, up to 7 " +
 			"days, has one). An account at or above your level cannot be banned by you.",
@@ -658,6 +663,7 @@ func (s *Server) registerAccountOps() {
 	})
 	s.addOp(&Op{
 		Name: "set_account_level", Title: "Set an account's GM level", Scope: scopeAdmin, Destructive: true,
+		OtherAccounts: true,
 		Description: "Set an account's acctlevel: 0 a player, gm level (1) a GM, admin level (2) an admin. An admin " +
 			"only; never your own, never above your own level, never an account at or above it.",
 		Input: obj(map[string]any{

@@ -1107,11 +1107,19 @@ gm:
   # petition operations' answers (server_note), to whoever works it, an AI
   # agent too. Unset: nothing is said.
   # petition_note: "Heirloom only: change nothing on another server for this petition."
+  # Where another shard copies this server's accounts: the only accounts that
+  # may change another one (make it, its password, e-mail, ban, level, reset
+  # or lockout). Unset: any GM, as its level allows.
+  # account_staff: [1]
   # other_shards:
   #   - name: "live"
   #     label: "Live"
   #     url: "http://127.0.0.1:8082"
   #     key_file: "/home/eqoa/gm-shard.key"
+  #     # the only accounts handed to that panel; unset: any GM
+  #     accounts: [1]
+  #     # no shouts, LFG posts or tells between the two servers
+  #     no_chat: true
   # On the shard that is handed calls: the same key, in a file both read
   # (owner-only; 32 random bytes or more: openssl rand -hex 32). A call is
   # taken from a loopback address alone, never through the proxy. Empty:

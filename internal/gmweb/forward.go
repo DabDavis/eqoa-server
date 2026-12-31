@@ -69,6 +69,7 @@ type shardPeer struct {
 	key            string
 	keyErr         string // why the key is missing: every call to it says so
 	accounts       []int  // when set, the only accounts handed to it (gm.other_shards accounts)
+	noChat         bool   // no shard chat with it (gm.other_shards no_chat)
 }
 
 // shardCall is a handed call's body.
@@ -123,7 +124,7 @@ func (s *Server) initShards() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("gm.other_shards: %s's url %q is not an http(s) URL", id, o.URL)
 		}
-		p := &shardPeer{id: id, label: strings.TrimSpace(o.Label), url: u.String(), accounts: o.Accounts}
+		p := &shardPeer{id: id, label: strings.TrimSpace(o.Label), url: u.String(), accounts: o.Accounts, noChat: o.NoChat}
 		if p.label == "" {
 			p.label = strings.ToUpper(id[:1]) + id[1:]
 		}

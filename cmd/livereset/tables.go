@@ -30,7 +30,7 @@ var cleared = []string{
 	"charlootlockout", "charmarks", "charmarks_log", "charmastery", "charmerc", "charmercitem", "charmercloot",
 	"charmercsets", "charmercstock", "charmercteam", "charmercteammerc", "charplayed", "charplaytime", "charprefarm",
 	"charquestpointers", "charquestresume", "charquests", "charquesttrials", "charrecipes", "charrecord",
-	"charrelive", "charresets", "charrez", "charsafemode", "charvampire", "charvitals", "charwelcome",
+	"charrelive", "charresets", "charrez", "charsafemode", "charvampire", "charvitals", "charwelcome", "charzoneclosed",
 	"charslots", "cmtaken", "gearsets", "hotkeys", "quickslots", "weaponhotbar", "spells", "spells_were_removed",
 	"potioncooldowns", "rehabtemplates", "seasongifts", "seasonplay", "icetomb_relic", "itemowner",
 	// item copies' own state (every copy goes with the inventories)

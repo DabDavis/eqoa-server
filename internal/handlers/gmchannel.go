@@ -1260,6 +1260,8 @@ func chatModeName(mode byte) string {
 		return "guild"
 	case ChatModeLFG:
 		return lfgKind
+	case ChatModeZone:
+		return zoneKind
 	}
 	return "say"
 }

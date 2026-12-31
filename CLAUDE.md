@@ -285,6 +285,12 @@ and Slagbreath's limit, counted apart. `/l off` closes it for the character (tab
 the Rust client also closes its LFG tab by itself, and may
 keep LFG as its chat mode (0x000E 5, `ChatModeLFG`: its plain text goes there). `/lfg on|off` is another thing, the group finder's (`entity/groupfindercross.go`), or the group search's for a client without it (`lfg.go`).
 
+**The Zone channel** (`handlers/zonechat.go`): `/zone <text>` (`#zone`; a PS2's `/t zone <text>`) is "Name tells the zone:
+text" in (200, 240, 110) to everyone in the speaker's world and instance who is in its zone (the map's 2,000 unit square)
+or within half a square of it (1,000), over the zone's lines. This server's players alone. A shout mute stops it, and
+Slagbreath's shout limit holds it, counted apart. The Rust client may keep it as its chat mode (0x000E 6, `ChatModeZone`).
+`/zone off` ignores it for the character (table `charzoneclosed`), `/zone on` hears it again.
+
 **Player petitions by chat** (`handlers/petitioncmd.go`): `/petition player <name> <what>` (Player Issue; the GMs' server
 view gets `reported`: who that is, where, what holds) and `/petition help <what>` (Help Request); a mute stops neither.
 

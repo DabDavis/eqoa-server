@@ -44,6 +44,7 @@ type lfgClosedStore interface {
 }
 
 // lfgChannel is the channel's state: who closed it, and Slagbreath's limit.
+// Zone keeps its own in another (zonechat.go).
 type lfgChannel struct {
 	limits shoutLimits
 
@@ -54,15 +55,20 @@ type lfgChannel struct {
 
 // SetLFGClosedStore sets where /l off is kept, and reads who has closed LFG.
 func (h *ChatHandler) SetLFGClosedStore(s lfgClosedStore) {
+	h.lfg.keepIn(s, "LFG")
+}
+
+// keepIn sets the channel's store, and reads who has closed it.
+func (c *lfgChannel) keepIn(s lfgClosedStore, name string) {
 	ids, err := s.LFGClosed()
 	if err != nil {
-		log.Printf("LFG: who closed it is not read: %v", err)
+		log.Printf("%s: who closed it is not read: %v", name, err)
 	}
-	h.lfg.mu.Lock()
-	defer h.lfg.mu.Unlock()
-	h.lfg.store, h.lfg.closed = s, map[uint32]bool{}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.store, c.closed = s, map[uint32]bool{}
 	for _, id := range ids {
-		h.lfg.closed[id] = true
+		c.closed[id] = true
 	}
 }
 

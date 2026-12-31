@@ -11,6 +11,7 @@ import (
 
 	"github.com/eqoa/server/internal/chess"
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -842,5 +843,45 @@ func TestChessBetweenOneAccountsCharactersIsUnrated(t *testing.T) {
 	f.all[1].s.SetAccountID(7)
 	if g := f.begin(0, 1, 100); g.rated {
 		t.Error("one account plays rated")
+	}
+}
+
+// Who waits as the server restarts is told that it waits no more, and one who waits is
+// not told that it plays.
+func TestChessWaitOverARestart(t *testing.T) {
+	f := newChessFixture(t, 0, 0)
+	f.talk(0, 0)
+	f.askNum(0, chessAskSit, 0)
+	f.talk(0, 1)
+	f.heard(0)
+	f.askNum(0, chessAskSit, 0)
+	if h := f.heard(0); len(h) != 1 || h[0] != "You are already waiting at Chess Table One." {
+		t.Errorf("told %q", h)
+	}
+	f.c.Hold(true)
+	if h := f.heard(0); f.table().wait != nil || len(h) == 0 || !strings.Contains(h[len(h)-1], "no longer waiting") {
+		t.Errorf("told %q", h)
+	}
+}
+
+// A lost bet is in the ledger once, a draw's is not.
+func TestChessBetInTheLedger(t *testing.T) {
+	f := newChessFixture(t, 1000, 1000)
+	type move struct {
+		from, to uint32
+		n        int
+	}
+	var got []move
+	was := chessMoved
+	defer func() { chessMoved = was }()
+	chessMoved = func(_ economy.Source, from uint32, _ string, to uint32, _ string, n int) { got = append(got, move{from, to, n}) }
+	f.begin(0, 1, 300)
+	f.play(foolsMate)
+	f.begin(0, 1, 300)
+	f.play("e2e4 e7e5")
+	f.ask(0, chessAskDraw)
+	f.ask(1, chessAskAccept)
+	if len(got) != 1 || got[0] != (move{f.all[0].p.CharServerID, f.all[1].p.CharServerID, 300}) {
+		t.Errorf("the ledger: %+v", got)
 	}
 }

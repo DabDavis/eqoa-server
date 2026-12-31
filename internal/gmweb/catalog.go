@@ -2226,9 +2226,9 @@ var catalog = map[string]tableNote{
 		},
 	},
 	"chessgames": {
-		Label: "Chess games", Group: "World", Title: "id", Sort: "id",
-		Help: "Every game played at a chess table. While result is blank the game is being played and holds both bets: leave such a " +
-			"row alone, or the tunar in it is lost.",
+		Label: "Chess games", Group: "World", Title: "id", Sort: "id", Write: writeNone,
+		Help: "Every game played at a chess table. While result is blank the game is being played and holds both bets, so " +
+			"the rows are only read here.",
 		Search: []string{"white_name", "black_name", "npc", "result", "reason"},
 		Cols: map[string]colNote{
 			"id":          {Label: "Game", ReadOnly: true},

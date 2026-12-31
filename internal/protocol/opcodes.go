@@ -1750,6 +1750,8 @@ const (
 	// merchant), a u8 class (0-14 the class whose scrolls it sells most, 255
 	// none), and its name (u8-counted UTF-8). A long list comes in parts.
 	OpcodeNpcRoles GameOpcode = 0x7EE0
+	// 0x7EE1 and 0x7EE2 are the group finder's (opcodes_party.go), 0x7EE4 and 0x7EE5 the
+	// chess tables' (opcodes_chess.go)
 )
 
 // The spell visuals a client plays at once (handlers/extrafx.go,

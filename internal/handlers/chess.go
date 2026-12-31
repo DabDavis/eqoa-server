@@ -15,6 +15,7 @@ import (
 	"github.com/eqoa/pkg/pkg/buffer"
 	"github.com/eqoa/server/internal/chess"
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/economy"
 	"github.com/eqoa/server/internal/entity"
 	"github.com/eqoa/server/internal/protocol"
 	"github.com/eqoa/server/internal/session"
@@ -233,6 +234,9 @@ func (c *Chess) Hold(on bool) {
 	}
 	now := c.now()
 	for _, t := range c.tables {
+		if on && t.wait != nil { // no one waits over a restart, and is told so
+			c.stopWaiting(t)
+		}
 		if !t.playing() || t.game.end != nil {
 			continue
 		}
@@ -251,6 +255,18 @@ func (c *Chess) Hold(on bool) {
 			c.changed(t)
 		}
 	}
+}
+
+// chessMoved writes a lost bet in the ledger (a test's look).
+var chessMoved = economy.Moved
+
+// stopWaiting takes who waits at t off it, and tells them.
+func (c *Chess) stopWaiting(t *chessTable) {
+	if s := c.gw.FindSessionByEntityID(t.wait.p.ServerID); s != nil {
+		SendColoredChat(s, "You are no longer waiting for a chess game at "+t.npc+".", 255, 215, 90)
+	}
+	t.wait = nil
+	c.changed(t)
 }
 
 // keepLocked keeps a game's moves and clocks, the running one spent less.
@@ -397,6 +413,14 @@ func (c *Chess) busy(char uint32) *chessTable {
 		}
 	}
 	return nil
+}
+
+// busyLine is what one who waits or plays at t is told elsewhere.
+func (t *chessTable) busyLine() string {
+	if t.playing() {
+		return fmt.Sprintf("You are already playing at %s.", t.npc)
+	}
+	return fmt.Sprintf("You are already waiting at %s.", t.npc)
 }
 
 // side is the side a character plays at t, -1 neither.
@@ -638,7 +662,7 @@ func (c *Chess) sitLocked(t *chessTable, p *entity.Player, bet uint32) string {
 	case t.playing() || t.wait != nil:
 		return "Someone else sat down first."
 	case at != nil:
-		return fmt.Sprintf("You are already playing at %s.", at.npc)
+		return at.busyLine()
 	case !t.open:
 		return "This table is closed."
 	case p.IsDead():
@@ -679,7 +703,7 @@ func (c *Chess) playLocked(t *chessTable, p *entity.Player, offer uint32) string
 	case w.p.CharServerID == p.CharServerID:
 		return ""
 	case at != nil:
-		return fmt.Sprintf("You are already playing at %s.", at.npc)
+		return at.busyLine()
 	case p.IsDead():
 		return ""
 	case !c.near(t, p):
@@ -849,6 +873,9 @@ func (c *Chess) payLocked(t *chessTable, g *chessGame) {
 	}
 	if !ok {
 		log.Printf("Chess: game %d had been paid already", g.id)
+	} else if e.winner >= 0 && g.bet > 0 {
+		w, l := g.sides[e.winner], g.sides[1-e.winner]
+		chessMoved(economy.ChessBet, l.char, l.name, w.char, w.name, g.bet)
 	}
 	for i := range g.sides {
 		g.sides[i].moved = moved[i]
@@ -960,11 +987,7 @@ func (c *Chess) tend() {
 	}
 	for _, t := range c.tables {
 		if t.wait != nil && !c.waitsStill(t) {
-			if s := c.gw.FindSessionByEntityID(t.wait.p.ServerID); s != nil {
-				SendColoredChat(s, "You are no longer waiting for a chess game at "+t.npc+".", 255, 215, 90)
-			}
-			t.wait = nil
-			c.changed(t)
+			c.stopWaiting(t)
 		}
 		if !t.playing() {
 			if t.game != nil && now.Sub(t.game.paidAt) >= chessLast {

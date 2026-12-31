@@ -65,7 +65,8 @@ func (w *World) petPullsLocked(npc *NPC, attackerID EntityID) {
 // staysPutLocked is a creature that does not leave its place for an enemy it cannot get to (the file's
 // doc). Must be called with the lock held.
 func (w *World) staysPutLocked(npc *NPC) bool {
-	return w.aggro.holdsFor(npc.Name) || npc.porter() || npc.raidBossCombat() || w.staysInWaterLocked(npc)
+	// nor a siege's King or gate: a pet put at one through the walls would hit it unanswered (siege.go)
+	return w.aggro.holdsFor(npc.Name) || npc.porter() || npc.raidBossCombat() || npc.siege != nil || w.staysInWaterLocked(npc)
 }
 
 // reachesPulledLocked is whether npc's fight is one it comes to its enemy in. Must be called with the

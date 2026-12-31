@@ -1310,6 +1310,7 @@ func (w *World) killNPC(npc *NPC) {
 	}
 	w.endAssassinBossLocked(npc)
 	w.mercForgetCallsLocked(npc.ServerID) // its owners' calls onto it (merccall.go)
+	w.petSentDiesLocked(npc.ServerID)     // and pets' orders to attack it (petroute.go)
 	w.siegeNPCDownLocked(npc)             // a siege's gate broken or its King slain, while its hate still says by whom (siege.go)
 	w.markCompanionPetLocked(npc)         // a creature's own pet carries nothing, whoever died first (masterdeath.go)
 	npc.Dead = true

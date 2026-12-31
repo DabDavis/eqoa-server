@@ -97,6 +97,18 @@ func (w *World) petFightOverLocked(ps *petState, npc *NPC) bool {
 		!w.petAssistsGroupMateLocked(ps, npc)
 }
 
+// petSentDiesLocked ends every order to attack a creature that has died: the same creature come back
+// is not what a pet was sent at. Must be called with the lock held.
+func (w *World) petSentDiesLocked(id EntityID) {
+	for _, pets := range []map[EntityID]*petState{w.pets, w.sidePets} {
+		for _, ps := range pets {
+			if ps.sent == id {
+				ps.sent = 0
+			}
+		}
+	}
+}
+
 // petTurnsBackLocked is whether a pet on its way to t lets it go, t's fight being over. One its owner
 // sent goes on, and so does one that has come to it. Must be called with the lock held.
 func (w *World) petTurnsBackLocked(ps *petState, t *NPC) bool {

@@ -161,7 +161,7 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 		return
 	}
 	if dt <= 0 || speed <= 0 || !w.petRoutesLocked(pet, gx, gy, gz) {
-		way.route.pts = nil
+		way.route.pts, way.route.fails, way.route.search = nil, 0, nil
 		w.petStepLocked(pet, x, z, gy, speed, dt)
 		return
 	}
@@ -175,6 +175,11 @@ func (w *World) movePetLocked(pet *NPC, goal EntityID, x, z, gx, gy, gz, speed, 
 	if decision == routeFollow {
 		w.followRouteLocked(pet, &way.route, speed, dt)
 		return
+	}
+	if decision == routeDirect {
+		// the straight way is open: an earlier search that found none, or is not yet done, no longer says it has
+		// none (followstuck.go would put a pet walking to its target there mid-walk)
+		way.route.fails, way.route.search = 0, nil
 	}
 	// an attacking pet with no way waits for one (an enemy over a wall or on a
 	// floor it cannot reach); but not one shut in where it stands, every leg out

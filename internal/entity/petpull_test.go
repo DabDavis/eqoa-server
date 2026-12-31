@@ -135,6 +135,7 @@ func TestNoPetIsPutAtWhatStaysPutOrIsTooFar(t *testing.T) {
 		set  func(r *pullRig)
 	}{
 		{"raid boss", func(r *pullRig) { r.enemy.icetombKing = true }},
+		{"siege King or gate", func(r *pullRig) { r.enemy.siege = &npcSiege{} }},
 		{"holds its post", func(r *pullRig) { r.w.aggro.holds = map[string]bool{"desert crab": true} }},
 		{"too far under", func(r *pullRig) { r.p.Y = 80 }},
 	} {

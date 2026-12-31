@@ -177,6 +177,42 @@ func TestASentPetGoesToACreatureAtRest(t *testing.T) {
 	})
 }
 
+// An order to attack dies with its creature: the same one come back is not what the pet was sent at.
+func TestAnOrderToAttackEndsWhenTheCreatureDies(t *testing.T) {
+	withRoutes(true, func() {
+		f := rampRig(t, 76, 84)
+		f.ps.target, f.ps.sent = f.below.ServerID, f.below.ServerID
+		f.matePS.sent = f.other.ServerID
+		f.w.mu.Lock()
+		f.w.killNPC(f.below)
+		f.w.mu.Unlock()
+		if f.ps.sent != 0 || f.matePS.sent != f.other.ServerID {
+			t.Errorf("sent %d and %d, want 0 and %d", f.ps.sent, f.matePS.sent, f.other.ServerID)
+		}
+	})
+}
+
+// A pet walking straight is not one with no way: a search that failed, or is not done, is forgotten.
+func TestAStraightStepForgetsAnEarlierFailedSearch(t *testing.T) {
+	withRoutes(true, func() {
+		f := rampRig(t, 76, 84)
+		pet := f.ps.npc
+		pet.way = petWay{goal: f.other.ServerID}
+		pet.way.route.fails, pet.way.route.search = 2, &routeSearch{}
+		from := pet.X
+		x, y, z := pet.X-20, pet.Y, pet.Z
+		f.w.mu.Lock()
+		f.w.movePetLocked(pet, f.other.ServerID, x, z, x, y, z, 8, 0.1, f.at(time.Second), true)
+		f.w.mu.Unlock()
+		if pet.X == from {
+			t.Fatal("it did not step: the test shows nothing")
+		}
+		if pet.way.route.fails != 0 || pet.way.route.search != nil {
+			t.Errorf("still without a way: fails %d, search %v", pet.way.route.fails, pet.way.route.search != nil)
+		}
+	})
+}
+
 // The Odus tower on the real ground: the ticket's own places, down by the stairs and up again, no
 // step of either pet through a wall or a floor. Skipped without EQOA_GROUND_DIR.
 func TestRealPetsTakeTheOdusTowersStairs(t *testing.T) {

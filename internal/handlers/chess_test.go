@@ -834,3 +834,13 @@ func TestChessLateClose(t *testing.T) {
 		t.Errorf("at %q after its own close", at)
 	}
 }
+
+// Two characters of one account play unrated, wherever they connect from.
+func TestChessBetweenOneAccountsCharactersIsUnrated(t *testing.T) {
+	f := newChessFixture(t, 500, 500)
+	f.all[0].s.SetAccountID(7)
+	f.all[1].s.SetAccountID(7)
+	if g := f.begin(0, 1, 100); g.rated {
+		t.Error("one account plays rated")
+	}
+}

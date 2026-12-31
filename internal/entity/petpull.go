@@ -102,10 +102,12 @@ func (w *World) pulledArrivesLocked(npc *NPC, x, y, z float32, now time.Time) bo
 	}
 	moved := distXZ(s.x, s.z, npc.X, npc.Z) > pullStir && npc.chase.heldSince.IsZero()
 	gotOn := moved && (distXZ(s.ex, s.ez, x, z) > pullStir || d < s.d-pullStir || len(npc.chase.route.pts) > 0)
-	if s.since.IsZero() || gotOn {
-		*s = pullStuck{goal: npc.chase.goal, since: now, x: npc.X, z: npc.Z, ex: x, ez: z, d: d}
+	// a lapse in its turns (a low-health run, a return) starts the wait afresh
+	if s.since.IsZero() || now.Sub(s.seen) > followStuckLapse || gotOn {
+		*s = pullStuck{goal: npc.chase.goal, since: now, seen: now, x: npc.X, z: npc.Z, ex: x, ez: z, d: d}
 		return false
 	}
+	s.seen = now
 	if now.Sub(s.since) < followStuckWindow {
 		return false
 	}

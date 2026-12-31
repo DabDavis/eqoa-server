@@ -75,7 +75,7 @@ func (w *World) deepRouteLocked(npc *NPC, r *chaseRoute, tx, ty, tz float32, now
 // (petLost), where it would be put back beside him and set off again for ever: no way to it. Must be
 // called with the lock held.
 func (w *World) routeLosesPetLocked(npc *NPC, pts []routePoint) bool {
-	o := w.Players[npc.Owner]
+	o := w.petMasterLocked(npc) // a merc's pet is leashed to its merc
 	if o == nil {
 		return false
 	}
@@ -110,9 +110,17 @@ func (w *World) petSentDiesLocked(id EntityID) {
 }
 
 // petTurnsBackLocked is whether a pet on its way to t lets it go, t's fight being over. One its owner
-// sent goes on, and so does one that has come to it. Must be called with the lock held.
+// sent goes on, and so does one that has come to it, and one taken from the owner's press whose fight
+// has not begun (a single press at a creature out of reach: the swing lapses long before the pet is
+// there). Must be called with the lock held.
 func (w *World) petTurnsBackLocked(ps *petState, t *NPC) bool {
 	pet := ps.npc
+	if ps.pressed == t.ServerID {
+		if t.CurrentEnemy == 0 && len(t.Threats) == 0 && t.HP >= t.MaxHP && !t.chase.on && !t.chase.returning {
+			return false
+		}
+		ps.pressed = 0 // in a fight now: turned back from once that is over
+	}
 	return ps.sent != t.ServerID && (distXZ(pet.X, pet.Z, t.X, t.Z) > petReach || absf(pet.Y-t.Y) > routeLevel) &&
 		w.petFightOverLocked(ps, t)
 }

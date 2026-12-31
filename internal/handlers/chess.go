@@ -52,7 +52,7 @@ import (
 // it, and its client is sent it, wherever the player stands (attendLocked).
 //
 // A Hardcore character trades with no one, so it bets with no one (hcrules.go). Two
-// players of one house (one address) play unrated: a rating would be anyone's who has
+// players of one house (one account or one address) play unrated: a rating would be anyone's who has
 // two windows.
 
 const (
@@ -411,22 +411,20 @@ func (t *chessTable) side(char uint32) int {
 	return -1
 }
 
-// sameHouse is whether two players come from one address.
+// sameHouse is whether two players are one account's or come from one address.
 func (c *Chess) sameHouse(a, b *entity.Player) bool {
-	if c.addr == nil {
+	sa, sb := c.gw.FindSessionByEntityID(a.ServerID), c.gw.FindSessionByEntityID(b.ServerID)
+	if sa == nil || sb == nil {
 		return false
 	}
-	var ips [2]net.IP
-	for i, p := range []*entity.Player{a, b} {
-		s := c.gw.FindSessionByEntityID(p.ServerID)
-		if s == nil || s.RemoteAddr() == nil {
-			return false
-		}
-		if ips[i] = c.addr(s.RemoteAddr()); ips[i] == nil {
-			return false
-		}
+	if id := sa.AccountID(); id != 0 && id == sb.AccountID() {
+		return true
 	}
-	return ips[0].Equal(ips[1])
+	if c.addr == nil || sa.RemoteAddr() == nil || sb.RemoteAddr() == nil {
+		return false
+	}
+	ip := c.addr(sa.RemoteAddr())
+	return ip != nil && ip.Equal(c.addr(sb.RemoteAddr()))
 }
 
 // --- talking and asking ---

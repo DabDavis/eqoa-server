@@ -1690,6 +1690,8 @@ func main() {
 	// in): every socket closes on exec and the new image opens them.
 	restart := func() error {
 		noticeRestart(cfg.World, sessionMgr)
+		handlers.ChessTables().Hold(true) // its clocks kept and stopped, before anyone is dropped
+		defer handlers.ChessTables().Hold(false)
 		udpListener.NoticeShutdown()
 		handlers.PokerTables().Hold(true) // the next process pays the seats
 		defer handlers.PokerTables().Hold(false)

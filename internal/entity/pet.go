@@ -121,6 +121,7 @@ type petState struct {
 	letGo     bool
 	heldUntil time.Time // a back off's: no fight of its own until then
 	sent      EntityID  // what its owner last sent it at, 0 none (petroute.go)
+	pressed   EntityID  // what it took from its owner's press of attack, until a fight there begins (petroute.go)
 	last      time.Time // its last step
 	// pvpTarget is the flagged player it goes for, 0 none (pvp.go)
 	pvpTarget EntityID
@@ -1224,7 +1225,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 			return
 		}
 	}
-	ps.sent = 0 // no target, so no order stands: what it takes by itself from here on was not sent at
+	ps.sent, ps.pressed = 0, 0 // no target, so no order stands: what it takes by itself from here on was not sent at
 	if ps.stance == petPassive || now.Before(ps.heldUntil) || !pet.petFights() {
 		return
 	}
@@ -1234,7 +1235,7 @@ func (w *World) petChooseTargetLocked(ps *petState, now time.Time) {
 	}
 	if ps.stance == petAggressive {
 		if t := w.NPCs[owner.AttackTarget]; owner.Attacking() && petMayFight(pet, t) && !w.walledOffLocked(owner, pet, t) {
-			ps.target = t.ServerID
+			ps.target, ps.pressed = t.ServerID, t.ServerID // petroute.go: not turned back before its fight begins
 			return
 		}
 	}

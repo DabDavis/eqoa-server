@@ -59,6 +59,7 @@ func TestTheChatFilterStarsTheSlursAndTheirSpellings(t *testing.T) {
 		{"you " + f + "s.", "you " + strings.Repeat("*", len(f)+1) + "."},
 		{"a " + unrot("ge4aal") + " ok", "a ****** ok"}, // leet, a whole word
 		{"(" + unrot("xvxr") + ")", "(****)"},
+		{"you " + unrot("jbcf"), "you ****"}, // the word "woops" reads like, its "o" single
 	} {
 		if got, changed := filterHate(c.in); got != c.want || !changed {
 			t.Errorf("filterHate(%q) = %q (%v), want %q", c.in, got, changed, c.want)
@@ -73,6 +74,7 @@ func TestTheChatFilterLeavesFairWordsAlone(t *testing.T) {
 		"that's gay lol", "so retarded", "queer old wizard", "homo sapiens", "Niger and Nigeria",
 		"a cockatrice in Scunthorpe", "assist the tank", "Dagoth Ur", "spice the stew", "a chinook wind",
 		"bigot", "the pakistan coast",
+		"woops, wrong button", "WOOP woop!", "wooooops", "w o o p s",
 	} {
 		if got, changed := filterHate(in); changed {
 			t.Errorf("filterHate(%q) = %q: a fair line changed", in, got)

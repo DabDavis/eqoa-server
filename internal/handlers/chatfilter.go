@@ -222,9 +222,16 @@ func (w filterWord) matches(runs []letterRun) bool {
 	return true
 }
 
+// woop is "woop" and "woops", however drawn out ("wooops"): the cheer and the
+// oops, which read as a listed word with its "o" doubled (petition 8585).
+func woop(runs []letterRun) bool {
+	return (len(runs) == 3 || len(runs) == 4 && runs[3].c == 's') &&
+		runs[0] == letterRun{'w', 1} && runs[1].c == 'o' && runs[1].n > 1 && runs[2].c == 'p'
+}
+
 // bad is whether a word (as runs) is on the list.
 func (f *chatFilter) bad(runs []letterRun) bool {
-	if f == nil || len(runs) == 0 {
+	if f == nil || len(runs) == 0 || woop(runs) {
 		return false
 	}
 	for _, w := range f.byFirst[runs[0].c] {

@@ -98,8 +98,10 @@ func (w *World) MercLooting(sess *session.Session) bool {
 }
 
 // SendMercToLoot sends one of the session's player's mercs to the corpse: one
-// out of a fight, neither held in place (/merc stay, a camp) nor on its way to
-// another. It returns its name, false for none.
+// out of a fight, neither held in place (/merc stay) nor on its way to
+// another. One holding a camp fetches only what lies within reach of the camp's
+// spot, and walks back to its place after (merccamp.go). It returns its name,
+// false for none.
 func (w *World) SendMercToLoot(sess *session.Session, c MercLootCorpse, now time.Time) (string, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -113,7 +115,8 @@ func (w *World) SendMercToLoot(sess *session.Session, c MercLootCorpse, now time
 		if ms.loot != nil {
 			return "", false // one corpse at a time
 		}
-		if pick == nil && ms.target == 0 && !ms.stay && ms.camp == nil && !now.Before(ms.busy) {
+		inCamp := ms.camp == nil || distXZ(ms.camp.X, ms.camp.Z, npc.X, npc.Z) <= MercLootReach
+		if pick == nil && ms.target == 0 && !ms.stay && inCamp && !now.Before(ms.busy) {
 			pick = ms
 		}
 	}

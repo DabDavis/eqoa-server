@@ -18,7 +18,8 @@ import (
 // holds its follow slot round it (followPlaceLocked), walks back to it after a
 // fight and faces the owner's way, takes no ease there, and fights as ever,
 // looking for its fights round the camp as well as round its owner
-// (mercAroundLocked, mercGuardsLocked). The owner past MercCampBreak of the
+// (mercAroundLocked, mercGuardsLocked), and loots what lies within reach of the
+// spot (mercloot.go). The owner past MercCampBreak of the
 // spot, or in another world, breaks it (mercCampLeftLine), as do /merc follow
 // and /merc stay; a merc breaking camp runs back to its owner instead of being
 // put beside it (mercLostLocked: MercCampBreak + petLost while camped or on

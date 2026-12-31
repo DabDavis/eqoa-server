@@ -267,10 +267,12 @@ func (m *Mercs) lootFor(sess *session.Session, char uint32, now time.Time) {
 			m.markTried(char, c, now)
 			continue
 		}
+		// none for this one (a camp too far from it, or no merc free): the
+		// next corpse, this one tried again on a later turn
 		if _, ok := m.gw.SendMercToLoot(sess, c, now); ok {
 			m.markTried(char, c, now)
+			return
 		}
-		return
 	}
 }
 

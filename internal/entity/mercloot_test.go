@@ -104,3 +104,40 @@ func TestAMercGivesUpACorpse(t *testing.T) {
 		t.Fatal("sent to a death that is not the corpse's")
 	}
 }
+
+// A camped merc fetches a corpse by its camp and walks back to its place; one
+// past reach of the camp is not its to fetch, though by its owner.
+func TestACampedMercLootsByItsCamp(t *testing.T) {
+	r := newMercRig(t)
+	ms := r.hire(r.kit(0, 0, 0), MercAssist)
+	if n, camped := r.w.ToggleMercCamp(r.sess, 0); n != 1 || !camped {
+		t.Fatalf("the camp: %d, %v", n, camped)
+	}
+	r.run(0, 3*time.Second)
+	at := ms.camp.At
+	r.moveOwner(60, 0)
+	far := r.creature("far beetle", 10, 5)
+	r.deadAt(far, 3*time.Second)
+	if name, ok := r.w.SendMercToLoot(r.sess, MercLootCorpse{far.ServerID, far.DeathTime}, r.at(4*time.Second)); ok {
+		t.Fatalf("%s sent to a corpse 65 from its camp", name)
+	}
+	r.moveOwner(-60, 0)
+	near := r.creature("beetle", 10, 25)
+	r.deadAt(near, 4*time.Second)
+	if _, ok := r.w.SendMercToLoot(r.sess, MercLootCorpse{near.ServerID, near.DeathTime}, r.at(5*time.Second)); !ok {
+		t.Fatal("a camped merc not sent to a corpse by its camp")
+	}
+	var arrived bool
+	for d := 5 * time.Second; d <= 15*time.Second && !arrived; d += 100 * time.Millisecond {
+		r.tick(d)
+		_, _, _, arrived = r.w.MercLootArrived(r.sess)
+	}
+	if !arrived {
+		t.Fatalf("never reached the corpse: at (%.1f, %.1f)", ms.npc.X, ms.npc.Z)
+	}
+	r.w.MercLootDone(r.sess, near.ServerID)
+	r.run(15*time.Second, 25*time.Second)
+	if ms.camp == nil || distXZ(ms.npc.X, ms.npc.Z, at[0], at[2]) > 1 {
+		t.Fatalf("not back at its camp place: camp %+v, at (%.1f, %.1f)", ms.camp, ms.npc.X, ms.npc.Z)
+	}
+}

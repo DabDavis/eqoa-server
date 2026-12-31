@@ -437,3 +437,33 @@ func TestAHuntedCreatureRisesAgainForWhoStays(t *testing.T) {
 		}
 	})
 }
+
+// Petition 8721: a player on the edge of a near place was told the lock's line
+// at every small step in and out. One who has come in leaves only nearLeave
+// past the edge. The control: from further out it is a coming in, told again.
+func TestSteppingOverANearPlacesEdgeIsNotAComingIn(t *testing.T) {
+	const awake = "Awake already."
+	f, e := nearFixture(t)
+	if _, err := f.qe.SetCharacterQuest(f.sid, 90, QuestSetStep, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.FireNamed("Fortress", TriggerFirer{Name: "Other", Quiet: true}); err != nil {
+		t.Fatal(err)
+	}
+	told := func(z float32) int {
+		f.at(100, z)
+		f.qe.checkNear(time.Now())
+		return strings.Count(strings.Join(f.msgs(), "\n"), awake)
+	}
+	if n := told(249); n != 1 { // 49 of 50 away
+		t.Fatalf("coming in: told %d times", n)
+	}
+	for i := 0; i < 3; i++ {
+		if n := told(252) + told(249); n != 0 {
+			t.Fatalf("over the edge and back: told %d times again", n)
+		}
+	}
+	if n := told(261) + told(249); n != 1 { // gone past the edge by more than nearLeave
+		t.Fatalf("out and in again: told %d times, want once", n)
+	}
+}

@@ -64,8 +64,8 @@ func (q *QuestEngine) refreshWeakenNearLocked(p *entity.Player, c *questChar, ev
 //     step 4 fires them), with runEventsLocked as any time's events.
 //   - Once a second (checkNear, beside checkReach), for each character in the
 //     world and alive, standing within one: once each time it comes in. It
-//     steps out and in again to have them again; a login starts afresh (a
-//     restart too). Coming in is into the place, not the step: a quest moved on
+//     steps out (nearLeave past the edge) and in again to have them again; a
+//     login starts afresh (a restart too). Coming in is into the place, not the step: a quest moved on
 //     to a step of the same near place while the player stands in it (step 5's
 //     sentry killed in the fortress, step 6 waking nothing more) has not come
 //     in again.
@@ -108,6 +108,11 @@ const (
 	// looted it has done the step by then
 	nearAgainTold = 3 * time.Second
 )
+
+// One who has come into a near place has left it only this far past its edge
+// (its radius and its height): a player standing on the edge went out and in at
+// every small step and was told the same line each time (petition 8721).
+const nearLeave = 10
 
 // nearVisit is a coming in: its state, how often what it raised rose again, since
 // when its body is gone (zero: one stands or lies) and since when its trigger's
@@ -304,14 +309,26 @@ func (q *QuestEngine) checkNear(now time.Time) {
 				continue
 			}
 			for _, g := range nearGroupsOf(st) {
-				if !g.place.Within(int(world), x, y, z) {
-					continue
-				}
 				k := nearKey{quest: qu.ID, place: g.place}
+				in := g.place.Within(int(world), x, y, z)
+				if !in {
+					// still here for one who came in and has not gone nearLeave past
+					edge := g.place
+					edge.Radius += nearLeave
+					if edge.Height > 0 {
+						edge.Height += nearLeave
+					}
+					if c.nearAt[k] == nil || !edge.Within(int(world), x, y, z) {
+						continue
+					}
+				}
 				if here == nil {
 					here = map[nearKey]bool{}
 				}
 				here[k] = true
+				if !in {
+					continue // nothing is said or raised from past the edge
+				}
 				v := c.nearAt[k]
 				if v == nil {
 					v = &nearVisit{}

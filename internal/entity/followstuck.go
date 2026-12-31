@@ -144,14 +144,14 @@ func (w *World) followUnstuckLocked(n *NPC, a *Player, s followSlot, now time.Ti
 }
 
 // fightUnstuckLocked puts a fighting pet beside whom it follows when it has
-// stood followStuckWindow on another floor than both its target and its
-// owner, with no way to them (Heirloom petition 4674: Cucumber dropped down
+// stood followStuckWindow with no way to its target and its owner is on another
+// floor than it (Jibrish, 2026-12-27; until then only an owner on the target's
+// floor), and one its owner sent at its target (petpull.go). It began with (Heirloom petition 4674: Cucumber dropped down
 // the Plane of Sky's one-way tube to Ghizilanve, his mercs went with him, and
 // their pets stood on the ledge above for the whole fight, "stuck up above").
 // An attacking pet with no way waits for one (petwalk.go), and the follow
-// watch above sees only a following pet, so nothing ended that wait. Only
-// when its owner stands on the target's floor: one whose owner stayed on its
-// own floor keeps it, as before.
+// watch above sees only a following pet, so nothing ended that wait. One not
+// sent whose owner stands on its own floor keeps waiting, as before.
 //
 // On its target's own floor, held by something it finds no way round, it is put
 // at its target once its owner sees that target (Heirloom petition 4802: a
@@ -168,8 +168,10 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 		s = slotSidePet // stackcharm.go
 	}
 	r := &pet.way.route
-	noWay := a != nil && a.World == pet.World && pet.way.goal == t.ServerID && r.fails > 0 && len(r.pts) == 0
-	otherFloor := noWay && absf(t.Y-pet.Y) > routeLevel && absf(a.Y-pet.Y) > routeLevel && absf(a.Y-t.Y) <= routeLevel
+	noWay := a != nil && a.World == pet.World && pet.way.goal == t.ServerID && (r.fails > 0 || r.search != nil) && len(r.pts) == 0
+	stalled := noWay || pet.pullStuck.stands(pet, t.ServerID, now) // petpull.go
+	otherFloor := stalled && a != nil && a.World == pet.World && absf(a.Y-pet.Y) > routeLevel
+	sent := stalled && ps.sent == t.ServerID && w.petMayJumpLocked(ps, t) // petpull.go: put at what it was sent at
 	held := noWay && absf(t.Y-pet.Y) <= routeLevel && w.seesCreatureFromLocked(a.World, a.X, a.Y, a.Z, t)
 	// caught on a corner a few steps from a target on its floor that it sees
 	// itself, with no way to it (Live petition 6203: an enchanter's Blade Swarm
@@ -179,7 +181,7 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 	// being put through a wall
 	held = held || (noWay && absf(t.Y-pet.Y) <= routeLevel && distXZ(pet.X, pet.Z, t.X, t.Z) <= petBoxedReach &&
 		w.seesCreatureFromLocked(pet.World, pet.X, pet.Y, pet.Z, t))
-	if !otherFloor && !held {
+	if !otherFloor && !held && !sent {
 		pet.fightStuck = time.Time{}
 		return
 	}
@@ -191,7 +193,15 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 		return
 	}
 	oldX, oldY, oldZ := pet.X, pet.Y, pet.Z
-	if held {
+	again := sent && pet.pullStuck.put // the place beside it did not do
+	pet.pullStuck.put = pet.pullStuck.put || sent
+	if sent && (!held || again) {
+		if again {
+			pet.X, pet.Y, pet.Z = t.X, t.Y, t.Z
+		} else {
+			pet.X, pet.Y, pet.Z = w.placeAtLocked(t.World, t.X, t.Y, t.Z, pet.X, pet.Z, petReach-1)
+		}
+	} else if held {
 		// within its reach of the target, on its owner's side of it
 		pet.X, pet.Y, pet.Z = t.X, t.Y, t.Z
 		if d := distXZ(a.X, a.Z, t.X, t.Z); d > petReach {
@@ -204,7 +214,7 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 		pet.X, pet.Y, pet.Z = w.followPlaceLocked(pet, a, s)
 	}
 	toward := a.Y
-	if held {
+	if held || sent {
 		toward = t.Y
 	}
 	w.petPlacedLocked(pet, toward) // the water where it is put, not where it was
@@ -213,13 +223,13 @@ func (w *World) fightUnstuckLocked(ps *petState, t *NPC, now time.Time) {
 	if w.SpatialIndex != nil {
 		w.SpatialIndex.Update(pet.ServerID, oldX, oldZ, pet.X, pet.Z)
 	}
-	if held {
+	if held || sent {
 		log.Printf("Pet: %q fighting %q stood %s at (%.0f, %.0f, %.0f), %.0f off it with no way round: put at it",
 			pet.Name, t.Name, now.Sub(pet.fightStuck).Round(time.Second), oldX, oldY, oldZ, distXZ(oldX, oldZ, t.X, t.Z))
 		pet.fightStuck = time.Time{}
 		return
 	}
-	log.Printf("Pet: %q fighting %q stood %s at (%.0f, %.0f, %.0f), %.0f over or under it and %s, with no way down: put beside %s",
+	log.Printf("Pet: %q fighting %q stood %s at (%.0f, %.0f, %.0f), %.0f over or under it, with no way to it and %s on another floor: put beside %s",
 		pet.Name, t.Name, now.Sub(pet.fightStuck).Round(time.Second), oldX, oldY, oldZ, absf(t.Y-oldY), a.Name, a.Name)
 	pet.fightStuck = time.Time{}
 }

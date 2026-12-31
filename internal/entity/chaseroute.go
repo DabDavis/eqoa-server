@@ -91,6 +91,8 @@ type chaseRoute struct {
 	fails               int          // searches in a row that found nothing (each waits twice the last, to routeAgain×8)
 	edge                bool         // a straight step stopped at an edge: search, whatever the look ahead says
 	shut                bool         // its last search found no leg out of where it stands, in any of routeDirs (petwalk.go)
+	deep                bool         // an attacking pet's: searched on over the ticks (petroute.go)
+	search              *routeSearch // that search, while it goes on
 }
 
 // routesFor reports a creature whose chase may go round: one on the ground, not
@@ -158,6 +160,9 @@ func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step floa
 	r.edge = false
 	if now.Before(r.failedUntil) {
 		return routeUnavailable
+	}
+	if r.deep {
+		return w.deepRouteLocked(npc, r, tx, ty, tz, now)
 	}
 	most := routeNodes
 	if npc.walksTerrain() {
@@ -317,14 +322,26 @@ var routeDirs = [8]struct {
 // point is taken, not when it is first seen (most points seen are never
 // taken: a check is the search's cost). Must be called with the lock held.
 func (w *World) planRouteLocked(npc *NPC, tx, ty, tz float32, limit int) ([]routePoint, int, bool) {
+	return w.searchRouteLocked(nil, npc, tx, ty, tz, limit)
+}
+
+// searchRouteLocked is planRouteLocked's search, gone on with from s when that is not nil
+// (petroute.go), limit points more at most. Must be called with the lock held.
+func (w *World) searchRouteLocked(s *routeSearch, npc *NPC, tx, ty, tz float32, limit int) ([]routePoint, int, bool) {
 	sy := npc.Y
 	if f, ok := w.floorLocked(npc.World, npc.X, npc.Y, npc.Z); ok {
 		sy = f
 	}
 	floorOf := func(y float32) int32 { return int32(math.Floor(float64(y / routeFloorStep))) }
-	nodes := []routeNode{{x: npc.X, y: sy, z: npc.Z, parent: -1, checked: true}}
-	taken := map[routeKey]bool{}
-	q := &routeQueue{{f: distXZ(npc.X, npc.Z, tx, tz), i: 0}}
+	if s == nil {
+		s = &routeSearch{}
+	}
+	if s.nodes == nil {
+		s.nodes = []routeNode{{x: npc.X, y: sy, z: npc.Z, parent: -1, checked: true}}
+		s.taken = map[routeKey]bool{}
+		s.q = routeQueue{{f: distXZ(npc.X, npc.Z, tx, tz), i: 0}}
+	}
+	nodes, taken, q := s.nodes, s.taken, &s.q
 	near := max(npcReach(npc)-0.5, 1.5)
 	if w.routeSees {
 		near = min(near, petReach-0.5)
@@ -392,6 +409,7 @@ func (w *World) planRouteLocked(npc *NPC, tx, ty, tz float32, limit int) ([]rout
 			heap.Push(q, routeItem{f: g + routeWeight*distXZ(x, z, tx, tz), i: int32(len(nodes) - 1)})
 			n = &nodes[i] // nodes may have moved
 		}
+		s.nodes = nodes
 	}
 	return nil, tried, false
 }

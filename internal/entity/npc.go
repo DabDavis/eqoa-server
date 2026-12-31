@@ -335,6 +335,10 @@ type NPC struct {
 	// to it, began to stand so (followstuck.go fightUnstuckLocked); zero: not
 	// standing so
 	fightStuck time.Time
+	// petPulled is a creature a player's pet has fought in this fight, pullStuck its watch on
+	// its way to its enemy (petpull.go)
+	petPulled bool
+	pullStuck pullStuck
 
 	// path is where it is on the path a GM gave it (path.go).
 	path pathState
@@ -375,7 +379,7 @@ type NPC struct {
 	// campBat is a bat of a vampires' bat camp, batCarrier the one of them whose
 	// death infects (batcamp.go)
 	campBat, batCarrier bool
-	gukRally   *gukMini // the captain whose drum reached this creature
+	gukRally            *gukMini // the captain whose drum reached this creature
 	// castsAt is the NPC a trigger's sic set it on to fight by its whole class
 	// template (SetNPCOn's casts, classtemplate.go): its casts and specials land
 	// on that NPC too, where a fight between two NPCs is their melee alone. 0 none.

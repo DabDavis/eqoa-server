@@ -260,6 +260,7 @@ func (w *World) socialAssistLocked(victim *NPC, attackerID EntityID) {
 			w.guardEngageLocked(helper, creature)
 		} else {
 			w.addThreatLocked(helper, enemy, 1)
+			helper.petPulled = helper.petPulled || victim.petPulled // petpull.go
 		}
 		log.Printf("Social: %s comes to the help of %s against %s (%.1f off, %s)",
 			helper.Name, victim.Name, w.entityNameLocked(enemy),

@@ -65,11 +65,16 @@ func init() { reportNotice.Store(true) }
 // (world.report_notice; on unless set false).
 func SetReportNotice(on bool) { reportNotice.Store(on) }
 
+// ticketAINotice is said wherever a player is told how to file a ticket, and
+// again with a typed one's number: an AI reads each first (the owner,
+// 2026-12-31). Vanilla's request form says it itself.
+const ticketAINotice = "Tickets go to an AI first, for routing or analysis."
+
 // The login's lines on reporting: one for a client with the F3 key (it
 // answered the offer), one for everyone else.
 const (
-	reportNoticeF3   = "Found a bug? Press F3, or type /bug and what went wrong, right where it happened. A GM answers in Support's inbox (start menu)."
-	reportNoticeText = "Found a bug? Type #bug and what went wrong, right where it happened, or use Support in the start menu. A GM answers in Support's inbox."
+	reportNoticeF3   = "Found a bug? Press F3, or type /bug and what went wrong, right where it happened. " + ticketAINotice + " A GM answers in Support's inbox (start menu)."
+	reportNoticeText = "Found a bug? Type #bug and what went wrong, right where it happened, or use Support in the start menu. " + ticketAINotice + " A GM answers in Support's inbox."
 )
 
 // bugSubcategory is the hidden topic a chat report is filed under (support.go
@@ -320,7 +325,7 @@ func (h *SupportHandler) tellGMs(from *session.Session, p database.Petition, cat
 // Bug Report / Sent from chat, the player told its ticket number.
 func (h *SupportHandler) ChatReport(sess *session.Session, me *entity.Player, text string) {
 	h.chatFile(sess, me, text, bugSubcategory, "/bug", "report",
-		"Type /bug (or #bug) and what went wrong, right where it happened: it goes to the GMs with where you are and what you were doing. A GM answers in Support's inbox (start menu).")
+		"Type /bug (or #bug) and what went wrong, right where it happened: it goes to the GMs with where you are and what you were doing. "+ticketAINotice+" A GM answers in Support's inbox (start menu).")
 }
 
 // ChatFeature is /feature (or #feature) <what you would like>: a petition on
@@ -329,7 +334,7 @@ func (h *SupportHandler) ChatReport(sess *session.Session, me *entity.Player, te
 // Support's form too; this is the typed way.
 func (h *SupportHandler) ChatFeature(sess *session.Session, me *entity.Player, text string) {
 	h.chatFile(sess, me, text, featureSubcategory, "/feature", "feature request",
-		"Type /feature (or #feature) and what you would like added or changed: it goes to the GMs as a feature request, apart from the bug reports. A GM answers in Support's inbox (start menu).")
+		"Type /feature (or #feature) and what you would like added or changed: it goes to the GMs as a feature request, apart from the bug reports. "+ticketAINotice+" A GM answers in Support's inbox (start menu).")
 }
 
 // chatFile files text typed after word under Bug Report / sub (kind is what

@@ -85,7 +85,7 @@ func TestChatReportFilesWithTheServersView(t *testing.T) {
 	SendClientMessage(as, "You feel a strange chill.")
 	bs.Queue().GetPending()
 	chat(t, c, as, "/bug the bat by the well floats in the air")
-	if got := sentText(t, as); !strings.Contains(got, "your report is Ticket #1001") {
+	if got := sentText(t, as); !strings.Contains(got, "your report is Ticket #1001. "+ticketAINotice) {
 		t.Fatalf("Ann was told %q", got)
 	}
 	if got := sentText(t, bs); !strings.Contains(got, "[Petition] Ticket #1001 from Ann (Bug Report / Sent from chat): the bat by the well floats in the air") {
@@ -123,8 +123,17 @@ func TestChatReportFilesWithTheServersView(t *testing.T) {
 	}
 	// alone, it says how
 	chat(t, c, as, "/bug")
-	if got := sentText(t, as); !strings.Contains(got, "Type /bug (or #bug)") {
+	if got := sentText(t, as); !strings.Contains(got, "Type /bug (or #bug)") || !strings.Contains(got, ticketAINotice) {
 		t.Fatalf("/bug alone: %q", got)
+	}
+}
+
+// Every line that says how to file a ticket says an AI reads it first.
+func TestFilingLinesSayTheAI(t *testing.T) {
+	for _, s := range []string{reportNoticeF3, reportNoticeText, petitionUsage} {
+		if !strings.Contains(s, ticketAINotice) {
+			t.Errorf("no AI notice: %q", s)
+		}
 	}
 }
 

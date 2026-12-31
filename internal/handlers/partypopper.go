@@ -88,6 +88,15 @@ const (
 	popperFightLine  = "Not in the middle of a fight!"
 	popperIgnoreLine = "%s doesn't want to be popped."
 	popperRestLine   = "%s is still covered in confetti. Give it a moment."
+
+	// a pop that counts for nothing says why (players' reports, 2026-12-30: popped,
+	// and no credit). "This player", since another character of an account met is
+	// the same one: no name is given away as whose alt it is.
+	popOwnLine      = "That is your own account, so it doesn't count. Find someone new!"
+	popAgainLine    = "You have popped this player before, so it doesn't count again. Find someone new!"
+	popNoCheerLine  = "You already share a Cheer with this player, so your count stays at %d."
+	poppedAgainLine = "You already have this player's New Year's Wish, so this doesn't count again. You hold %d of %d: find someone new!"
+	poppedAllLine   = "You already hold all %d New Year's Wishes."
 )
 
 // popBook is every character's pops, read as each is first asked for.
@@ -194,6 +203,39 @@ func cheerLine(people int) string {
 		}
 	}
 	return fmt.Sprintf("Cheer %d!", people)
+}
+
+// popLines is what a pop's two are told of its worth: what is new, or why
+// nothing is. people and wishes are each one's counts after it; own is a pop
+// over one's own account.
+func popLines(r popResult, own bool, fromPeople, toPeople, toWishes int) (from, to []string) {
+	if own {
+		return []string{popOwnLine}, []string{popOwnLine}
+	}
+	last := popGoals[len(popGoals)-1]
+	switch {
+	case r.from:
+		from = append(from, cheerLine(fromPeople))
+	case !r.favor:
+		from = append(from, popAgainLine)
+	case fromPeople < last:
+		from = append(from, fmt.Sprintf(popNoCheerLine, fromPeople))
+	}
+	switch {
+	case r.wish > 0:
+		to = append(to, fmt.Sprintf("New Year's Wish %d of %d: \"%s\"", toWishes, len(newYearWishes), newYearWishes[r.wish-1]))
+	case toWishes >= len(newYearWishes):
+		to = append(to, fmt.Sprintf(poppedAllLine, len(newYearWishes)))
+	case !r.favor:
+		to = append(to, fmt.Sprintf(poppedAgainLine, toWishes, len(newYearWishes)))
+	}
+	switch {
+	case r.to:
+		to = append(to, cheerLine(toPeople))
+	case r.favor && toPeople < last:
+		to = append(to, fmt.Sprintf(popNoCheerLine, toPeople))
+	}
+	return from, to
 }
 
 // popperOf is whether an item record is a popper, and whether the one kept.
@@ -306,20 +348,24 @@ func (h *EquipHandler) usePopper(sess *session.Session, player *entity.Player, i
 	if !open || n.pops == nil {
 		return
 	}
-	r, err := n.pops.pop(player.CharServerID, sess.AccountID(), other.CharServerID, ts.AccountID())
+	mine, theirs := sess.AccountID(), ts.AccountID()
+	r, err := n.pops.pop(player.CharServerID, mine, other.CharServerID, theirs)
 	if err != nil {
+		// not kept: nothing true can be said of what it was worth
 		log.Printf("Popper: %s over %s: %v", player.Name, other.Name, err)
+		return
 	}
-	if r.from {
-		people, _ := n.pops.counts(player.CharServerID)
-		gold(sess, cheerLine(people))
+	if mine == 0 || theirs == 0 {
+		return
 	}
-	people, wishes := n.pops.counts(other.CharServerID)
-	if r.wish > 0 {
-		gold(ts, fmt.Sprintf("New Year's Wish %d of %d: \"%s\"", wishes, len(newYearWishes), newYearWishes[r.wish-1]))
+	fromPeople, _ := n.pops.counts(player.CharServerID)
+	toPeople, toWishes := n.pops.counts(other.CharServerID)
+	from, to := popLines(r, mine == theirs, fromPeople, toPeople, toWishes)
+	for _, line := range from {
+		gold(sess, line)
 	}
-	if r.to {
-		gold(ts, cheerLine(people))
+	for _, line := range to {
+		gold(ts, line)
 	}
 	if r.favor {
 		// off this message's own hold of the popper's items: two who pop each

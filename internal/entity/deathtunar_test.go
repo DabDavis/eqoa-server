@@ -186,3 +186,16 @@ func TestNoTunarLostInAHardcoreFallOrAnArena(t *testing.T) {
 		t.Fatalf("the control: out of a match a purse of %d, want 500", b.Tunar)
 	}
 }
+
+// A death's 0x005E lays the client's own sprite down, so the session keeps that
+// it lies (StandSelf makes it anew at the respawn; Live petition 8752).
+func TestADeathLaysTheFigureDown(t *testing.T) {
+	g := newDeathFixture(t)
+	g.p.HP = 47
+	g.w.mu.Lock()
+	g.w.playerDiedLocked(g.sess, g.p, time.Unix(1_800_000_000, 0))
+	g.w.mu.Unlock()
+	if !g.sess.SelfDown() {
+		t.Error("a death did not mark the figure as lying")
+	}
+}

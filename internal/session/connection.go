@@ -6,6 +6,7 @@ import (
 	"math"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // entityStateSize and statUpdateSize are the wire sizes of the object channels
@@ -159,6 +160,12 @@ type StateUpdateData struct {
 	// rx, applies each change exactly once.
 	lastSentSeq uint16
 	sentOnce    bool
+
+	// holdUntil, while set, drops every write of data: a removal the client
+	// has yet to have (RemoveAndHold). It ends at an acknowledgement of
+	// message holdFrom or a newer one, and at holdUntil at the latest.
+	holdFrom  uint16
+	holdUntil time.Time
 }
 
 // sentValue is one message of StateUpdateData.sent: its sequence number and
@@ -660,8 +667,14 @@ func (s *StateUpdateData) DescribesNoEntity() bool {
 func (s *StateUpdateData) MarkRemoved() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.markRemovedLocked()
+}
+
+// markRemovedLocked is MarkRemoved with s.mu held; it reports whether there
+// was an entity to take off.
+func (s *StateUpdateData) markRemovedLocked() bool {
 	if len(s.data) == 0 || s.data[0] == 0 {
-		return
+		return false
 	}
 	s.unlaid()
 	s.data[0] = 0
@@ -669,6 +682,34 @@ func (s *StateUpdateData) MarkRemoved() {
 	s.dirty = true
 	s.isActive = true
 	s.resendTicks = 0
+	return true
+}
+
+// RemoveAndHold takes the channel's entity off (MarkRemoved) and drops what is
+// written to it until the client has the removal, or until by at the latest, so
+// the write after that puts the entity back and CLIENT makes it anew: the one
+// way to stand a figure a death laid down (VICSprite::m_dead clears only in a
+// new sprite; entity.StandSelf). Without the hold the next tick's write would
+// take the removal's place before it was sent.
+func (s *StateUpdateData) RemoveAndHold(by time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.markRemovedLocked() {
+		s.holdFrom, s.holdUntil = s.messageCounter, by
+	}
+}
+
+// held reports whether a removal still keeps writes out, ending the hold when
+// the client has it or the time is up. Must be called with s.mu held.
+func (s *StateUpdateData) held() bool {
+	if s.holdUntil.IsZero() {
+		return false
+	}
+	if s.acked && !seqBefore(s.ackSeq, s.holdFrom) || !time.Now().Before(s.holdUntil) {
+		s.holdUntil = time.Time{}
+		return false
+	}
+	return true
 }
 
 // MarkDirtyIfActive queues an armed channel for re-transmission and reports
@@ -727,6 +768,9 @@ func (s *StateUpdateData) SetData(data []byte) {
 
 // setDataLocked is SetData with s.mu held.
 func (s *StateUpdateData) setDataLocked(data []byte) {
+	if s.held() {
+		return
+	}
 	// Check if data actually changed (over the shorter of the two)
 	s.unlaid()
 	n := min(len(s.data), len(data))
@@ -758,6 +802,9 @@ func (s *StateUpdateData) PutData(data []byte) {
 func (s *StateUpdateData) PutLaid(data []byte, tag uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.held() {
+		return // not laid: the caller lays it again (Laid stays 0)
+	}
 	if len(s.data) == len(data) {
 		s.setDataLocked(data)
 	} else {
@@ -800,6 +847,9 @@ func (s *StateUpdateData) SetSizedData(data []byte) {
 
 // setSizedDataLocked is SetSizedData with s.mu held.
 func (s *StateUpdateData) setSizedDataLocked(data []byte) {
+	if s.held() {
+		return
+	}
 	s.unlaid()
 	if bytes.Equal(s.data, data) {
 		return

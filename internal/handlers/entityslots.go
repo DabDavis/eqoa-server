@@ -99,6 +99,7 @@ func (h *EntityViewHandler) HandleEntityView(sess *session.Session, msg *protoco
 		log.Printf("EntityView: short (%d bytes) from %s", len(data), sess.RemoteAddr())
 		return nil
 	}
+	sess.SetOwnClient()
 	asked := int(binary.LittleEndian.Uint32(data[:4]))
 	conn.SetEntitySlots(session.ClampEntitySlots(asked, MaxEntitySlots()))
 	view := -1

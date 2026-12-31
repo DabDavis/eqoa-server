@@ -120,6 +120,10 @@ type Kept struct {
 	ReportNotice     bool  `json:"report_notice,omitempty"`
 	BoonNotice       bool  `json:"boon_notice,omitempty"`
 	WorldLoadPending bool  `json:"world_load_pending,omitempty"`
+	// SelfDown is a figure a death laid down, to be made anew; OwnClient our
+	// own client
+	SelfDown  bool `json:"self_down,omitempty"`
+	OwnClient bool `json:"own_client,omitempty"`
 
 	// the server's own worlds offered and taken, and those the client holds
 	ServerWorldsOffered bool    `json:"server_worlds_offered,omitempty"`
@@ -320,6 +324,8 @@ func (s *Session) Keep() Kept {
 		MobInfo:            s.mobInfo,
 		MobInfoLay:         s.mobInfoLayout,
 		MercsTold:          s.mercsTold,
+		SelfDown:           s.selfDown,
+		OwnClient:          s.ownClient,
 		MercsLayout:        s.mercsLayout,
 		MercWindow:         s.mercWindow,
 		MercMenu:           s.mercMenu,
@@ -541,6 +547,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.mercsTold, s.mercsLayout, s.mercsSent = k.MercsTold, k.MercsLayout, ""
 	s.mercWindow = k.MercWindow
 	s.mercMenu = k.MercMenu
+	s.selfDown, s.ownClient = k.SelfDown, k.OwnClient
 	s.mercMenuStats = k.MercMenuStats
 	s.surnames = k.Surnames
 	s.groupReg, s.groupRegSent = k.GroupReg, ""

@@ -115,6 +115,12 @@ type Session struct {
 	// client is loading a world. See HoldStateChannels.
 	stateChannelsHeldUntil time.Time
 
+	// selfDown is a death that laid the client's own figure down and nothing
+	// has made it anew (entity.StandSelf), and ownClient our own client's (it
+	// answered the entity view offer), which stands itself.
+	selfDown  bool
+	ownClient bool
+
 	// worldLoadPending is true from the teleport until the client is seen to be
 	// alive at the destination. See ConsumeWorldLoadPending.
 	worldLoadPending bool
@@ -1753,6 +1759,35 @@ func (s *Session) DiscVersion() byte {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.discVersion
+}
+
+// SetSelfDown records whether a death has laid the client's own figure down.
+func (s *Session) SetSelfDown(down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.selfDown = down
+}
+
+// SelfDown reports a figure a death laid down and nothing has made anew.
+func (s *Session) SelfDown() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.selfDown
+}
+
+// SetOwnClient records that the client is our own: it answered an offer a PS2
+// ignores.
+func (s *Session) SetOwnClient() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ownClient = true
+}
+
+// OwnClient reports our own client (SetOwnClient).
+func (s *Session) OwnClient() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.ownClient
 }
 
 // HoldStateChannels stops state channel updates from going out until the client

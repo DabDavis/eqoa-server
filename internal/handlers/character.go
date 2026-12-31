@@ -1008,6 +1008,11 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 					conn.ResendAll(), sess.RemoteAddr())
 			}
 		}
+		// A death laid the figure down, and only a new one stands: the dump
+		// this answers has the client back in the world (entity.StandSelf)
+		if h.gameWorld != nil && sess.SelfDown() {
+			h.gameWorld.StandSelf(sess)
+		}
 		// The weather's byte again, at once (0x00C7), and its timelines:
 		// the MemoryDump this answers reset the client's atmosphere
 		if h.gameWorld != nil {
@@ -1021,6 +1026,7 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	log.Printf("CharacterInWorld: first call from %s - entering world", sess.RemoteAddr())
 
 	// Mark session as in-game
+	sess.SetSelfDown(false) // a new world, a new figure
 	sess.SetCharacterInWorld(true)
 	sess.SetInGame(true)
 	sess.SetState(session.StateInGame)

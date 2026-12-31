@@ -368,6 +368,36 @@ func (w *World) SnapshotOf(p *Player) (Player, bool) {
 	return *p, w.Players[p.ServerID] == p
 }
 
+// selfHold is the longest StandSelf holds a player's own figure off its channel
+// for the client to have that.
+const selfHold = 3 * time.Second
+
+// StandSelf makes a player's own figure anew once it lives again and its client
+// has loaded the respawn (the 0x0014 that answers its dump). CLIENT's Msg005E
+// lays the player's sprite down and only a new sprite stands (VICSprite::m_dead),
+// and neither the dump nor anything else makes the player's own again, so a PS2
+// played on lying flat until it was restarted (Live petition 8752). Taking the
+// entity off channel 0 and putting it back has CLIENT build it again. Our own
+// client stands itself up.
+func (w *World) StandSelf(sess *session.Session) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	p := w.sessionPlayerLocked(sess)
+	conn := sess.Connection()
+	if p == nil || conn == nil || p.respawnPending() || p.IsDead() {
+		return // still down: the dump that brings it back asks again
+	}
+	sess.SetSelfDown(false)
+	// (the slots and the show: a session kept from before OwnClient was)
+	if sess.OwnClient() || conn.EntitySlots() > session.RetailEntitySlots || sess.PartyLayout() != 0 {
+		return
+	}
+	if state := conn.GetServerObject(0); state != nil {
+		state.RemoveAndHold(time.Now().Add(selfHold))
+	}
+}
+
 // SyncSelfChannels writes the session's player into its own state channel
 // (0) and its stat channel (0x42) now rather than at the next sync, so a
 // respawn's HP and place go out with it, as the reference server's do.

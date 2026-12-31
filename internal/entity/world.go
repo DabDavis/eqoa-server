@@ -2030,6 +2030,7 @@ func (w *World) sendPlayerDied(sess *session.Session) {
 	writer.WriteUint16(uint16(protocol.OpcodeCharacterDied))
 	msg.SetSize(writer.Position())
 	sess.Queue().AddWithSequence(msg)
+	sess.SetSelfDown(true) // StandSelf, at the respawn
 }
 
 // sameNPCName reports two NPC names the same but for case and the spaces at

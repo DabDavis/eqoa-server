@@ -823,7 +823,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// The NPCs' body tints (0x7E3F; npctint.go): a client that draws them
 	NewNPCTintsHandler(gameWorld).RegisterHandlers(r)
 	NewDecorLightsHandler(gameWorld).RegisterHandlers(r)
-	NewPartyHandler().RegisterHandlers(r) // the New Year's show (0x7EE1; newyear.go)
+	NewPartyHandler().RegisterHandlers(r)              // the New Year's show (0x7EE1; newyear.go)
 	(&PetDyesHandler{}).RegisterHandlers(r)            // the pets' dyes (petgroomer.go)
 	NewDyePickerHandler(gameWorld).RegisterHandlers(r) // the dyers' colour picker (dyepicker.go)
 	// A damage meter (0x7E3B, 0x7E3D; dpsmeter.go): a client that draws one
@@ -925,9 +925,10 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		// /hide mercs, kept (hidemercs.go)
 		chatHandler.SetMercsHiddenStore(charStore.DB())
 		chatHandler.SetGMTagHiddenStore(charStore.DB())
-		chatHandler.SetPrefarmStore(charStore.DB())   // /prefarm, kept (prefarm.go)
-		chatHandler.SetLFGClosedStore(charStore.DB()) // /l off, kept (lfgchannel.go)
-		chatHandler.SetGMNoAggroStore(charStore.DB()) // a GM's Safe Mode, kept (gmnoaggro.go)
+		chatHandler.SetPrefarmStore(charStore.DB())    // /prefarm, kept (prefarm.go)
+		chatHandler.SetLFGClosedStore(charStore.DB())  // /l off, kept (lfgchannel.go)
+		chatHandler.SetZoneClosedStore(charStore.DB()) // /zone off, kept (zonechat.go)
+		chatHandler.SetGMNoAggroStore(charStore.DB())  // a GM's Safe Mode, kept (gmnoaggro.go)
 
 		// the mercenaries (merc.go): the liaisons, /merc, the hires kept; and
 		// the familiars (familiar.go): their items' Use, /familiar

@@ -1072,7 +1072,7 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureNewYearPops(); err != nil { // newyearpops.go: the New Year's poppers
 		return err
 	}
-	if err := db.ensureCharLFGClosed(); err != nil { // charlfgclosed.go: who closed the LFG channel, /l off
+	if err := db.ensureCharChannelsClosed(); err != nil { // charlfgclosed.go: who closed LFG or Zone, /l off and /zone off
 		return err
 	}
 	if err := db.ensureMercs(); err != nil { // mercs.go: the mercenaries hired and the familiars

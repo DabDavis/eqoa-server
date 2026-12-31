@@ -40,6 +40,8 @@ const (
 	// ChatModeLFG is no mode of the PS2's: the Rust client's, whose plain text
 	// (0x000B) goes to the LFG channel while it is set (lfgchannel.go)
 	ChatModeLFG byte = 5
+	// ChatModeZone is the Rust client's too: the Zone channel (zonechat.go)
+	ChatModeZone byte = 6
 )
 
 // sayRadius is how far a say carries (the C# reference's SayChat.Radius).
@@ -124,6 +126,7 @@ type ChatHandler struct {
 	suspends suspendStore // #suspend's (suspend.go)
 	shouts   shoutLimits  // Slagbreath's shout limit (shoutlimit.go)
 	lfg      lfgChannel   // /l's channel, LFG (lfgchannel.go)
+	zone     lfgChannel   // the same of /zone's channel, Zone (zonechat.go)
 
 	campfix campfixReports // the players' camp reports, /campfix's (campfix.go)
 	reviews testerReviews  // the open reviews of the testers' suggestions (testerreview.go)
@@ -366,6 +369,12 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 	// /l (or #l; a PS2's is "/t l", below): the LFG channel, everyone's (lfgchannel.go)
 	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/l") || strings.EqualFold(word, "#l") {
 		h.lfgLine(sess, player, line.tail(strings.TrimLeft(rest, " ")))
+		return
+	}
+
+	// /zone (or #zone; a PS2's is "/t zone", below): the Zone channel, everyone's (zonechat.go)
+	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/zone") || strings.EqualFold(word, "#zone") {
+		h.zoneLine(sess, player, line.tail(strings.TrimLeft(rest, " ")))
 		return
 	}
 
@@ -612,6 +621,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 			h.lfgLine(sess, player, line.tail(body))
 			return
 		}
+		// and /zone (zonechat.go), unless someone here has the name
+		if strings.EqualFold(name, "zone") && findPlayerByName(h.gameWorld, name) == nil {
+			h.zoneLine(sess, player, line.tail(body))
+			return
+		}
 		// a GM's "/t delete", "/t delete undo", "/t clone", "/t place <name>"
 		// and "/t move" (with their options, gmnpcrow.go), and a tester's of
 		// its own (testersuggest.go); anyone else's is a tell
@@ -824,6 +838,8 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		h.shout(sess, player, line)
 	case ChatModeLFG:
 		h.lfgSay(sess, player, line)
+	case ChatModeZone:
+		h.zoneSay(sess, player, line)
 	case ChatModeWhisper:
 		h.whisper(sess, player, target, line)
 	default:

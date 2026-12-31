@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/binary"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,6 +155,14 @@ func TestAPopperIsUsed(t *testing.T) {
 	if ms := f.useAs(0, 100001, 0); bursts(ms) != 0 || f.stackOf(PopperName) != 4 {
 		t.Error("no rest between two")
 	}
+	// the same two again: both told why it counts for nothing
+	party = newPartyState()
+	drain(ps)
+	ms = f.useAs(0, 100001, 0)
+	theirs = drain(ps)
+	if bursts(ms) != 1 || !told(ms, popAgainLine) || told(ms, "Cheer ") || !told(theirs, "You already have this player's New Year's Wish, so this doesn't count again. You hold 1 of 8") {
+		t.Error("popped again: not told why it doesn't count")
+	}
 	party = newPartyState()
 	n.show, n.open = nil, false
 	if ms := f.useAs(1, 100001, 0); bursts(ms) != 1 || f.stackOf(MunielPopperName) != 1 || told(ms, "Cheer") {
@@ -250,4 +259,55 @@ func TestTheCheerStep(t *testing.T) {
 	if _, lines := f.journal(); len(lines) != 0 {
 		t.Errorf("the party over: %q", lines)
 	}
+}
+
+// Every pop tells both what it was worth, and one worth nothing says why.
+func TestAPopSaysWhatItWasWorth(t *testing.T) {
+	db := newScribeFixture(t).db
+	b := newPopBook(db)
+	pop := func(from uint32, fa int, to uint32, ta int) (string, string) {
+		t.Helper()
+		r, err := b.pop(from, fa, to, ta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, _ := b.counts(from)
+		tp, tw := b.counts(to)
+		x, y := popLines(r, fa == ta, fp, tp, tw)
+		return strings.Join(x, "|"), strings.Join(y, "|")
+	}
+	check := func(what, got, want string) {
+		t.Helper()
+		if !strings.HasPrefix(got, want) || want == "" && got != "" {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	x, y := pop(1, 10, 2, 20)
+	check("first, popper", x, "Cheer 1 of 5!")
+	check("first, popped", y, "New Year's Wish 1 of 8: ")
+	if !strings.HasSuffix(y, "|Cheer 1 of 5!") {
+		t.Errorf("first, popped: %q has no Cheer", y)
+	}
+	x, y = pop(1, 10, 2, 20)
+	check("again, popper", x, popAgainLine)
+	check("again, popped", y, "You already have this player's New Year's Wish, so this doesn't count again. You hold 1 of 8")
+	x, y = pop(9, 10, 2, 20)
+	check("the popper's alt, popper", x, "Cheer 1 of 5!")
+	check("the popper's alt, popped", y, "You already have this player's New Year's Wish")
+	x, y = pop(2, 20, 1, 10)
+	check("popped back, popper", x, "You already share a Cheer with this player, so your count stays at 1.")
+	check("popped back, popped", y, "New Year's Wish 1 of 8: ")
+	if !strings.HasSuffix(y, "|You already share a Cheer with this player, so your count stays at 1.") {
+		t.Errorf("popped back, popped: %q", y)
+	}
+	x, y = pop(1, 10, 4, 10)
+	check("own account, popper", x, popOwnLine)
+	check("own account, popped", y, popOwnLine)
+	for i := 0; i < 8; i++ {
+		pop(uint32(100+i), 100+i, 5, 50)
+	}
+	_, y = pop(200, 200, 5, 50)
+	check("a ninth popper", y, "You already hold all 8 New Year's Wishes.|Cheer 9 of 10!")
+	_, y = pop(200, 200, 5, 50)
+	check("the ninth again", y, "You already hold all 8 New Year's Wishes.")
 }

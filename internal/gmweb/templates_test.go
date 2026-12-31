@@ -87,6 +87,7 @@ func TestClassTemplatesInThePanel(t *testing.T) {
 		{"special_every": "soon"},
 		{"special_from": 101},
 		{"special_from": 9.5},
+		{"special_away": 2},
 		{"abilities": `[{"kind": "fireball", "every": 10}]`},
 		{"abilities": `[{"kind": "nuke", "evry": 10}]`},
 		{"abilities": "not json"},

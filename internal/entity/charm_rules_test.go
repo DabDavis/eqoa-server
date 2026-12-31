@@ -467,3 +467,47 @@ func TestACharmedCreatureKeepsItsTemplateThroughAReload(t *testing.T) {
 		t.Errorf("let go: template %v, max HP %d, want %v and %d", crab.tmpl, crab.MaxHP, big, want)
 	}
 }
+
+// A charmed creature whose template has special_away crits at once, then whenever its crit is up:
+// time away from a foe counts, and a new foe waits for the same clock.
+func TestACharmedCreaturesCritClockRunsAway(t *testing.T) {
+	defer func(f, g func(int) int) { charmIntn, templateIntn = f, g }(charmIntn, templateIntn)
+	charmIntn = dice(99)
+	r, _, _ := charmRig(t)
+	tmpl := &ClassTemplate{ClassTemplate: database.ClassTemplate{Name: "charm rhino", Class: -1, HPPct: 100, TakenPct: 100,
+		MeleePct: 100, Special: "Critical Hit", SpecialDamage: 10, SpecialEvery: 30, SpecialFirst: 10, SpecialAway: 1}}
+	r.w.templates.byName = map[string]*ClassTemplate{"charm rhino": tmpl}
+	r.w.SetCharmRules(map[string]database.CharmRule{"desert crab": {Charmable: true, Template: "charm rhino"}})
+	castCharm(t, r, captivation(), crabID, 0)
+	ps := r.w.pets[r.p.ServerID]
+	if ps == nil || ps.tmpl == nil {
+		t.Fatal("not charmed by its template")
+	}
+	var foes []*NPC
+	for i := range 2 {
+		foe := &NPC{ServerID: EntityID(3400 + i), Name: "sand giant", Level: 33, HP: 5000, MaxHP: 5000, ModelID: 0x55432169, Size: 1,
+			X: r.enemy.X + 2, Y: r.enemy.Y, Z: r.enemy.Z, World: 2}
+		r.w.NPCs[foe.ServerID] = foe
+		foes = append(foes, foe)
+	}
+	for _, c := range []struct {
+		at   time.Duration
+		foe  int
+		crit bool
+	}{
+		{10 * time.Second, 0, true},   // at once
+		{12 * time.Second, 1, false},  // a new foe: not up
+		{39 * time.Second, 1, false},  // 27 s away: not up
+		{41 * time.Second, 1, true},   // up, most of it away
+		{100 * time.Second, 0, true},  // up since 71 s
+		{101 * time.Second, 0, false}, // one, not two saved up
+	} {
+		r.w.mu.Lock()
+		hp := foes[c.foe].HP
+		r.w.petTemplateSpecialLocked(ps, foes[c.foe], r.at(c.at))
+		if got := foes[c.foe].HP < hp; got != c.crit {
+			t.Errorf("at %v on foe %d: crit %v, want %v", c.at, c.foe, got, c.crit)
+		}
+		r.w.mu.Unlock()
+	}
+}

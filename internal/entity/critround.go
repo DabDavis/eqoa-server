@@ -9,7 +9,7 @@ import "time"
 // comes on a clock of its own: the creature's time AT its enemy (its turns in reach,
 // templateContactGap apart at most; none while a cast holds it, castHeld), the crit ready at the
 // start of every fight (whatever its special_first) and special_every on (special_jitter either
-// way) from each crit's START. The crit is checked on each turn in reach before the round, and
+// way) from each crit's START (a template of special_away: all time counts, in reach or not). The crit is checked on each turn in reach before the round, and
 // begins at once when it is ready and no other special of the creature's is winding up (from a
 // special's start to its hit, critLands: critswing.go), in the middle of a round or not; a crit of
 // no wind-up (a were's infection, a visual of no swings) lands as it begins.
@@ -56,19 +56,6 @@ func (n *NPC) critRounds() bool {
 	return t != nil && n.Owner == 0 && t.SpecialEvery > 0 && hasSpecial(t) && n.Level >= t.SpecialFrom
 }
 
-// critClock counts the creature's time at its enemy on its crit's clock
-// since its last turn in reach, a fight's first turn finding its crit ready.
-// Must be called with the lock held.
-func critClock(f *templateFight, now time.Time) {
-	switch gap := now.Sub(f.timedSeen); {
-	case f.timedSeen.IsZero():
-		f.timedLeft = 0 // a new engagement opens with its crit
-	case gap > 0 && gap <= templateContactGap:
-		f.timedLeft -= gap // at its enemy since its last turn
-	}
-	f.timedSeen = now
-}
-
 // critTurnLocked is the creature's crit at its turn in reach at target, before its round: its
 // clock counted, and the crit begun when it is ready and no special of its is winding up; an
 // opening crit's wind-up holding no round (openingWind), or a two-hit creature's setting when the
@@ -82,7 +69,7 @@ func (w *World) critTurnLocked(npc *NPC, target EntityID, now time.Time, length 
 	if npc.castHeld(now) {
 		return // its cast holds it: no clock counts and no crit begins
 	}
-	critClock(f, now)
+	npc.tmpl.specialClock(f, true, now) // a new engagement opens with its crit
 	if f.timedLeft > 0 || npc.critSwinging(now) {
 		return
 	}

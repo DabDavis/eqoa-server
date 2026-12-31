@@ -204,6 +204,7 @@ type Craps struct {
 	wrong   string
 	criedAt map[string]time.Time
 	movedAt map[uint32]time.Time
+	shown   string // the tables as the clients that draw the dice were last told
 }
 
 var crapsGames atomic.Pointer[Craps]
@@ -240,6 +241,7 @@ func (c *Craps) Refresh() {
 	}
 	c.rowsMu.Lock()
 	defer c.rowsMu.Unlock()
+	defer c.tellTables()
 	tables, wrong, err := c.db.CrapsTables()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -693,7 +695,8 @@ func (c *Craps) play(sess *session.Session, p *entity.Player, t *database.CrapsT
 	if move {
 		c.gw.ShowEmote(sess, crapsAction)
 	}
-	c.after(diceSuspense, func() {
+	c.show(p, t, a.npc, &r)
+	c.after(crapsSuspense(sess, t), func() {
 		c.mu.Lock()
 		delete(c.rolling, char)
 		c.mu.Unlock()

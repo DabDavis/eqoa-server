@@ -57,6 +57,7 @@ SCHEMA = """
 		stakes   TEXT NOT NULL DEFAULT '',
 		most_win INTEGER NOT NULL DEFAULT 100000,
 		bank     INTEGER NOT NULL DEFAULT 250000,
+		table_npc TEXT NOT NULL DEFAULT 'Craps Table',
 		note     TEXT NOT NULL DEFAULT '',
 		source   TEXT NOT NULL DEFAULT 'gm'
 	)"""  # as the server makes it (database/crapstables.go): this may run before the new server's first start

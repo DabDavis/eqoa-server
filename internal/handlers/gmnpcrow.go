@@ -639,6 +639,9 @@ func (h *ChatHandler) moveCommand(sess *session.Session, player *entity.Player, 
 	}
 	at := database.NPCClone{World: int(player.World), X: float64(player.X), Y: float64(player.Y), Z: float64(player.Z),
 		Facing: facingByte(float64(player.Facing))}
+	if h.moveCraps(sess, player, int64(id), at, wander != nil) { // crapsshow.go: a dealer and his table go together
+		return
+	}
 	what := fmt.Sprintf("%s (row %d)", rec.NPCName, id)
 	m, err := h.camps.db.MoveNPCRowAudited(int64(id), at, wander, gmEditOf(sess), what)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -701,6 +704,13 @@ func (h *ChatHandler) moveUndo(sess *session.Session, player *entity.Player) {
 	}
 	line += h.mirrorNPC(sess, database.MirrorUpdate, r.ID, 0, npcPlaceColumns,
 		fmt.Sprintf("/move undo in the game: %s (row %d)", r.Name, r.ID)) // npcmirror.go
+	for _, o := range r.With { // moved with it, back with it
+		line += fmt.Sprintf(" %s (row %d) too.", o.Name, o.ID)
+		if _, err := h.upsertRowNPC(o.ID); err != nil {
+			line += fmt.Sprintf(" It is not moved in the world yet (at the next start): %v.", err)
+		}
+		line += h.mirrorNPC(sess, database.MirrorUpdate, o.ID, 0, npcPlaceColumns, fmt.Sprintf("/move undo in the game: %s (row %d)", o.Name, o.ID))
+	}
 	h.gmReply(sess, line)
 	log.Printf("GM: %s put NPC %d (%s) back from a /move", player.Name, r.ID, r.Name)
 }

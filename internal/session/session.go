@@ -363,7 +363,10 @@ type Session struct {
 	decorLights uint8
 	// party is the layout the client answered the New Year's show's offer with
 	// (protocol.OpcodeParty, handlers/newyear.go; 0 none, a PS2)
-	party           uint8
+	party uint8
+	// craps is the layout the client answered the craps tables' offer with
+	// (protocol.OpcodeCraps, handlers/crapsshow.go; 0 none, a PS2)
+	craps           uint8
 	decorLightsSent string
 
 	// mobInfo: the client answered the mob info's offer 1
@@ -696,6 +699,21 @@ func (s *Session) TakeNPCTints(body string, empty bool) bool {
 	}
 	s.npcTintsSent = body
 	return true
+}
+
+// SetCraps records the client's answer to the craps tables' offer
+// (protocol.OpcodeCraps): the layout it reads, 0 none.
+func (s *Session) SetCraps(layout uint8) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.craps = layout
+}
+
+// CrapsLayout is the layout of the dice the client is shown (0: none).
+func (s *Session) CrapsLayout() uint8 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.craps
 }
 
 // SetParty records the client's answer to the New Year's show's offer

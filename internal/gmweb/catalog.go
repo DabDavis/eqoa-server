@@ -2209,6 +2209,61 @@ var catalog = map[string]tableNote{
 			"won_at": {Label: "When", ReadOnly: true, Help: "UTC"},
 		},
 	},
+	"chesstables": {
+		Label: "Chess tables", Group: "World", Title: "npc", Sort: "npc",
+		Help: "A chess table two players play at (handlers/chess.go; jibrish, 2026-12-31): the NPC of this NAME, talked to, opens " +
+			"the board. Ten minutes a side; a bet each, agreed before the game, goes to the winner whole. Every bet, game and " +
+			"rating is in Chess games and Chess ratings.",
+		Live:   "At once. A game being played goes on to its end.",
+		Search: []string{"npc", "note", "source"},
+		Cols: map[string]colNote{
+			"npc":      {Label: "NPC (key)", Help: "the name of the NPC row the table stands as, any case; a name of its own for each table"},
+			"open":     {Label: "Open", Help: "1 open, 0 no new game may begin there"},
+			"most_bet": {Label: "Most a player bets", Help: "tunar, 0 to 100000; 0: games for no bet only"},
+			"note":     {Label: "Note"},
+			"source":   {Label: "Source", Help: "gm, or the tool that wrote the row"},
+		},
+	},
+	"chessgames": {
+		Label: "Chess games", Group: "World", Title: "id", Sort: "id",
+		Help: "Every game played at a chess table. While result is blank the game is being played and holds both bets: leave such a " +
+			"row alone, or the tunar in it is lost.",
+		Search: []string{"white_name", "black_name", "npc", "result", "reason"},
+		Cols: map[string]colNote{
+			"id":          {Label: "Game", ReadOnly: true},
+			"npc":         {Label: "Table", ReadOnly: true},
+			"white":       {Label: "White", ReadOnly: true, Help: "the character's serverid"},
+			"black":       {Label: "Black", ReadOnly: true, Help: "the character's serverid"},
+			"white_name":  {Label: "White's name", ReadOnly: true},
+			"black_name":  {Label: "Black's name", ReadOnly: true},
+			"bet":         {Label: "Bet", ReadOnly: true, Help: "tunar, each player's"},
+			"rated":       {Label: "Rated", ReadOnly: true, Help: "0: both played from one address"},
+			"moves":       {Label: "Moves", ReadOnly: true, Help: "from and to squares, a space between"},
+			"white_ms":    {Label: "White's clock", ReadOnly: true, Help: "milliseconds left"},
+			"black_ms":    {Label: "Black's clock", ReadOnly: true, Help: "milliseconds left"},
+			"result":      {Label: "Result", ReadOnly: true, Help: "white, black, draw, void (called off), or blank: being played"},
+			"reason":      {Label: "How", ReadOnly: true},
+			"white_moved": {Label: "White's rating moved", ReadOnly: true},
+			"black_moved": {Label: "Black's rating moved", ReadOnly: true},
+			"started":     {Label: "Started", ReadOnly: true, Help: "UTC"},
+			"ended":       {Label: "Ended", ReadOnly: true, Help: "UTC"},
+		},
+	},
+	"chessratings": {
+		Label: "Chess ratings", Group: "World", Title: "serverid", Sort: "rating",
+		Help:   "Each character's chess rating (it starts at 1200) and record. Five rated games put it on the leaderboard.",
+		Live:   "At once: the next game and the next look at the leaderboard.",
+		Search: []string{"serverid"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character (key)", Help: "its serverid"},
+			"rating":   {Label: "Rating"},
+			"games":    {Label: "Rated games"},
+			"wins":     {Label: "Won"},
+			"losses":   {Label: "Lost"},
+			"draws":    {Label: "Drawn"},
+			"last":     {Label: "Last game", ReadOnly: true, Help: "UTC"},
+		},
+	},
 	"decorart": {
 		Label: "Decoration art", Group: "World", Title: "name", Sort: "name",
 		Help: "An NPC (by NAME) that a client drawing decorations (vanilla) sees in other art than its NPCs row's body: " +

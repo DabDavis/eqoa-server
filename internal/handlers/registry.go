@@ -779,6 +779,13 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		NewCraps(charStore.DB(), gameWorld).Start()
 	}
 
+	// The chess tables (chess.go), on tables chesstables, chessgames and chessratings
+	if charStore != nil && gameWorld != nil {
+		c := NewChess(charStore.DB(), invStore, gameWorld)
+		c.RegisterHandlers(r)
+		c.Start()
+	}
+
 	// Heirloom Marks (marks.go, work board 1927; world.heirloom_marks): the awards, the Hot zones,
 	// the Heirloom Keeper, the Ring of Guises, the Mastery Tome and Relive
 	if charStore != nil && gameWorld != nil {

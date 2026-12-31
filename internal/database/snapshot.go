@@ -267,6 +267,9 @@ var snapshotRules = map[string]snapshotRule{
 	"crapsrounds": {why: "each character's bet waiting on its point at a craps table: the bet, its stake, the point (crapstables.go)"},
 	"dicepots":    {blank: []string{"winner"}, why: "what each NPC's dice pot holds; who won one last is a player's character (dicetables.go)"},
 
+	"chessgames": {blank: []string{"white_name", "black_name"}, why: "every game of chess: who played (by serverid), the bet, the moves, the clocks and how it ended (chess.go)"},
+	"chessratings": {why: "each character's chess rating and record, by serverid (chess.go)"},
+
 	"npctalkreach": {why: "the npcs rows talked to only from nearer than the rest: how near, how high (npctalkreach.go)"},
 
 	"npcpets": {why: "the pets each creature summons, by its name or its row: a template npcs row, how many, their level " +

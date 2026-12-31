@@ -955,6 +955,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureDiceTables(); err != nil { // dicetables.go: the games of dice NPCs run
 		return err
 	}
+	if err := db.ensureChess(); err != nil { // chess.go: the chess tables, their games and ratings
+		return err
+	}
 	if err := db.ensureSignText(); err != nil { // signtext.go
 		return err
 	}
@@ -1541,6 +1544,10 @@ func (s *SQLiteCharacterStore) Delete(serverID uint32) error {
 		return err
 	}
 	if _, err := s.db.Exec(`DELETE FROM charcoaches WHERE serverid = ?`, serverID); err != nil {
+		return err
+	}
+	// and its chess rating (chess.go)
+	if _, err := s.db.Exec(`DELETE FROM chessratings WHERE serverid = ?`, serverID); err != nil {
 		return err
 	}
 	// and the hit points it left with (vitals.go)

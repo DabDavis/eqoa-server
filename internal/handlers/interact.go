@@ -619,6 +619,10 @@ func (h *InteractHandler) HandleInteract(sess *session.Session, msg *protocol.Me
 	if npc, ok := targetEntity.(*entity.NPC); ok && PokerTables().Talk(sess, player, npc) {
 		return nil
 	}
+	// a chess table (chess.go)
+	if npc, ok := targetEntity.(*entity.NPC); ok && ChessTables().Talk(sess, player, npc) {
+		return nil
+	}
 	// a game of dice (dice.go)
 	if npc, ok := targetEntity.(*entity.NPC); ok && DiceGames().Talk(sess, player, npc) {
 		return nil

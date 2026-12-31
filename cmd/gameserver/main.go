@@ -1375,6 +1375,7 @@ func main() {
 	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
 	go boxing.Run()
 	handlers.PokerTables().SetPlayerIP(authHandler.PlayerIP) // one seat an address (handlers/poker.go)
+	handlers.ChessTables().SetPlayerIP(authHandler.PlayerIP) // two players of one house play unrated
 	go handlers.NewAFKXP(db, gameWorld).Run() // who earns with nobody there (entity/attend.go)
 	log.Printf("Auth: at most %d failed logins an account and %d an address every %v (addresses %v not counted)",
 		auth.FailsPerName, auth.FailsPerAddr, auth.FailWindow, exempt)
@@ -1917,7 +1918,9 @@ func main() {
 		// restart that fails holds them for the next minute's write)
 		_ = economy.Default.Flush(db)
 		economy.Default.Hold(true)
+		handlers.ChessTables().Hold(true) // its clocks kept and stopped
 		err := udpListener.KeepRestart(keepOptions(cfg))
+		handlers.ChessTables().Hold(false)
 		economy.Default.Hold(false)
 		mirror.Hold(false)
 		handlers.PokerTables().Hold(false)
@@ -1930,6 +1933,7 @@ func main() {
 	noticeRestart(cfg.World, sessionMgr)
 	udpListener.NoticeShutdown()
 	handlers.PokerTables().Hold(true)
+	handlers.ChessTables().Hold(true)
 	udpListener.SaveAll()
 	stopEconomy()
 

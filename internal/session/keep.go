@@ -149,6 +149,10 @@ type Kept struct {
 	// (handlers/groupfinder.go).
 	GroupFinder bool `json:"group_finder,omitempty"`
 	FinderOpen  bool `json:"finder_open,omitempty"`
+	// ChessWindow is its answer to the chess window's offer, ChessAt the table it is open
+	// on (handlers/chess.go).
+	ChessWindow bool   `json:"chess_window,omitempty"`
+	ChessAt     string `json:"chess_at,omitempty"`
 
 	Clock *KeptClock `json:"clock,omitempty"`
 	Conn  KeptConn   `json:"conn"`
@@ -266,6 +270,8 @@ func (s *Session) Keep() Kept {
 		GuildWindow:        s.guildWindow,
 		GroupFinder:        s.groupFinder,
 		FinderOpen:         s.finderOpen,
+		ChessWindow:        s.chessWindow,
+		ChessAt:            s.chessAt,
 		LiveLook:           s.liveLook,
 		LiveLookOffered:    s.liveLookOffered,
 		ManyChars:          s.manyChars,
@@ -463,6 +469,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.loreBooks = k.LoreBooks
 	s.guildWindow = k.GuildWindow
 	s.groupFinder, s.finderOpen = k.GroupFinder, k.FinderOpen
+	s.chessWindow, s.chessAt = k.ChessWindow, k.ChessAt
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered
 	s.manyChars = k.ManyChars

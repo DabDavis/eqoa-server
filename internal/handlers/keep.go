@@ -495,6 +495,9 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 	if has, _ := sess.GroupFinder(); !has {
 		SendGroupFinderOffer(sess) // the same (groupfinder.go)
 	}
+	if has, _ := sess.Chess(); !has {
+		SendChessOffer(sess) // the same (chess.go)
+	}
 	// its map's quest marks and its tracker, by the record not asked for: offered
 	// again, as at a world entry. A client with its Quest Helper off answers
 	// nothing; one whose ask the server before this lost (ReloadCharacter forgot

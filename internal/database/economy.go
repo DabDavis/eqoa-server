@@ -241,7 +241,8 @@ func MeasureTunarWealth(q Queryer, hour int64, staffLevel int) (TunarWealth, err
 	}
 	// Count only outstanding balances, never the attachment history.
 	if err := q.QueryRow(`SELECT
-		COALESCE((SELECT SUM(escrow) FROM auction_bids WHERE escrow > 0), 0) + COALESCE((SELECT SUM(chips) FROM pokerseats), 0),
+		COALESCE((SELECT SUM(escrow) FROM auction_bids WHERE escrow > 0), 0) + COALESCE((SELECT SUM(chips) FROM pokerseats), 0)
+			+ COALESCE((SELECT SUM(2 * bet) FROM chessgames WHERE result = ''), 0),
 		COALESCE((SELECT SUM(tunar) FROM mail_attachments WHERE tunar > 0), 0)`).Scan(&w.Escrow, &w.Mail); err != nil {
 		return w, fmt.Errorf("tunar in transit: %w", err)
 	}

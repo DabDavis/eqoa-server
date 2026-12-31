@@ -197,6 +197,9 @@ func checkRow(table string, row map[string]any) error {
 	if table == "pokertables" && row != nil {
 		return checkPokerTableRow(row) // live_poker.go
 	}
+	if table == "chesstables" && row != nil {
+		return checkChessTableRow(row) // live_chess.go
+	}
 	if table == "dicetables" && row != nil {
 		return checkDiceTableRow(row) // live_dice.go
 	}

@@ -197,6 +197,15 @@ func checkRow(table string, row map[string]any) error {
 	if table == "dicetables" && row != nil {
 		return checkDiceTableRow(row) // live_dice.go
 	}
+	if table == "crapstables" && row != nil {
+		return checkCrapsTableRow(row) // live_dice.go
+	}
+	if table == "crapsbanks" && row != nil {
+		return checkCrapsBankRow(row) // live_dice.go
+	}
+	if table == "crapsrounds" && row != nil {
+		return checkCrapsRoundRow(row) // live_dice.go
+	}
 	if table == "npctint" && row != nil {
 		return checkTintRow(row) // live.go
 	}

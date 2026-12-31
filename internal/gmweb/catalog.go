@@ -2118,6 +2118,50 @@ var catalog = map[string]tableNote{
 			"source":    {Label: "Source", Help: "gm, or the tool that wrote the row"},
 		},
 	},
+	"crapstables": {
+		Label: "Craps tables", Group: "World", Title: "npc", Sort: "npc",
+		Help: "A craps table an NPC runs (handlers/craps.go; jibrish, 2026-12-31: \"players need to roll the dice, the house has an " +
+			"edge\"): talked to, the NPC of this NAME asks for a stake and a bet, and the player rolls. What each bet pays is the " +
+			"game's own and no column: the house keeps 1.4% of a line bet and 5.6 to 16.7% of the one-roll bets. Counted on the " +
+			"Economy page (Craps stakes, Craps winnings).",
+		Live:   "At once: the next talk to the dealer, or answer to him.",
+		Search: []string{"npc", "note", "source"},
+		Cols: map[string]colNote{
+			"npc":      {Label: "NPC (key)", Help: "the name of who runs it, any case"},
+			"open":     {Label: "Open", Help: "1 open, 0 no new bets (one waiting on its point is still played out)"},
+			"stakes":   {Label: "Stakes", Help: "whole tunar, up to 9; a player is offered those the purse holds; blank: 10 50 100 250 1000. Above 1,000 the house's luck swings more than its edge"},
+			"bank":     {Label: "Bank", Help: "the most this table can cost the server, 0 to 1,000,000: it never gives out more than this over what it takes. A bet the bank could not pay in full is not offered. What it holds now is in Craps banks"},
+			"most_win": {Label: "Most a roll pays", Help: "the stake in it, at most 1,000,000: a bet that would pay more at a stake is not offered at it"},
+			"note":     {Label: "Note"},
+			"source":   {Label: "Source", Help: "gm, or the tool that wrote the row"},
+		},
+	},
+	"crapsbanks": {
+		Label: "Craps banks", Group: "World", Title: "npc", Sort: "npc",
+		Help: "What the house of each craps table has left to lose. Stakes go in, payments come out, a waiting bet's payment is set " +
+			"aside; it never holds more than the table's Bank. At nothing the table takes no bets until a GM fills it: raise held, " +
+			"or delete the row for a full bank.",
+		Live:   "At once: read at every bet.",
+		Search: []string{"npc"},
+		Cols: map[string]colNote{
+			"npc":  {Label: "NPC (key)", Help: "as in Craps tables"},
+			"held": {Label: "Held", Help: "tunar, 0 to 1,000,000; no more than the table's Bank counts"},
+		},
+	},
+	"crapsrounds": {
+		Label: "Craps bets waiting", Group: "World", Title: "serverid", Sort: "serverid",
+		Help:   "Line bets still on a craps table: the stake is out of the purse, the point set. Written by the server; one row a character, gone when the bet is settled.",
+		Live:   "At once: read at every roll.",
+		Search: []string{"bet"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character (key)", ReadOnly: true, Help: "its serverid"},
+			"npc":      {Label: "Table", ReadOnly: true, Help: "whose table it lies on"},
+			"bet":      {Label: "Bet", ReadOnly: true, Help: "pass or dontpass"},
+			"stake":    {Label: "Stake", ReadOnly: true, Help: "tunar"},
+			"point":    {Label: "Point", ReadOnly: true},
+			"at":       {Label: "When", ReadOnly: true, Help: "UTC"},
+		},
+	},
 	"dicepots": {
 		Label: "Dice pots", Group: "World", Title: "npc", Sort: "npc",
 		Help:   "What the pot of each game of dice (Dice tables) holds, and who won it last. The server writes it as it grows.",

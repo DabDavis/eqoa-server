@@ -769,6 +769,11 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		NewDice(charStore.DB(), invStore, gameWorld).Start()
 	}
 
+	// The craps tables NPCs run (craps.go), on tables crapstables and crapsrounds
+	if charStore != nil && gameWorld != nil {
+		NewCraps(charStore.DB(), gameWorld).Start()
+	}
+
 	// Heirloom Marks (marks.go, work board 1927; world.heirloom_marks): the awards, the Hot zones,
 	// the Heirloom Keeper, the Ring of Guises, the Mastery Tome and Relive
 	if charStore != nil && gameWorld != nil {

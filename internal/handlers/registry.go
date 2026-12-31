@@ -840,6 +840,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// The NPCs' body tints (0x7E3F; npctint.go): a client that draws them
 	NewNPCTintsHandler(gameWorld).RegisterHandlers(r)
 	NewDecorLightsHandler(gameWorld).RegisterHandlers(r)
+	NewCrapsShowHandler().RegisterHandlers(r)          // the craps tables' dice (0x7EE6; crapsshow.go)
 	NewPartyHandler().RegisterHandlers(r)              // the New Year's show (0x7EE1; newyear.go)
 	(&PetDyesHandler{}).RegisterHandlers(r)            // the pets' dyes (petgroomer.go)
 	NewDyePickerHandler(gameWorld).RegisterHandlers(r) // the dyers' colour picker (dyepicker.go)

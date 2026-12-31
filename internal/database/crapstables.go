@@ -37,6 +37,7 @@ const crapsTablesSchema = `
 		stakes   TEXT NOT NULL DEFAULT '',
 		most_win INTEGER NOT NULL DEFAULT 100000,
 		bank     INTEGER NOT NULL DEFAULT 250000,
+		table_npc TEXT NOT NULL DEFAULT 'Craps Table',
 		note     TEXT NOT NULL DEFAULT '',
 		source   TEXT NOT NULL DEFAULT 'gm'
 	);
@@ -76,6 +77,9 @@ type CrapsTable struct {
 	MostWin int
 	// Bank is the most the house can lose, from its best on.
 	Bank int
+	// Table is the name of the NPC that is the table the dealer stands at: the
+	// dice are seen on it, and a GM's /move takes the two together.
+	Table string
 }
 
 // CrapsRound is a line bet waiting on its point.
@@ -106,6 +110,15 @@ func (db *SQLiteDB) ensureCrapsTables() error {
 	if _, err := db.Exec(crapsTablesSchema); err != nil {
 		return fmt.Errorf("crapstables: %w", err)
 	}
+	has, err := hasColumn(db.DB, "crapstables", "table_npc") // the tables from before the dice were seen
+	if err != nil {
+		return fmt.Errorf("crapstables: %w", err)
+	}
+	if !has {
+		if _, err := db.Exec(`ALTER TABLE crapstables ADD COLUMN table_npc TEXT NOT NULL DEFAULT 'Craps Table'`); err != nil {
+			return fmt.Errorf("crapstables: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -133,7 +146,7 @@ func CrapsTableProblem(npc, stakes string, mostWin, bank int) string {
 
 // CrapsTables is every table, and what is wrong with the rows left out.
 func (db *SQLiteDB) CrapsTables() (tables []CrapsTable, wrong []string, err error) {
-	rows, err := db.Query(`SELECT npc, open, stakes, most_win, bank FROM crapstables ORDER BY npc`)
+	rows, err := db.Query(`SELECT npc, open, stakes, most_win, bank, table_npc FROM crapstables ORDER BY npc`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("crapstables: %w", err)
 	}
@@ -141,7 +154,7 @@ func (db *SQLiteDB) CrapsTables() (tables []CrapsTable, wrong []string, err erro
 	for rows.Next() {
 		var t CrapsTable
 		var stakes string
-		if err := rows.Scan(&t.NPC, &t.Open, &stakes, &t.MostWin, &t.Bank); err != nil {
+		if err := rows.Scan(&t.NPC, &t.Open, &stakes, &t.MostWin, &t.Bank, &t.Table); err != nil {
 			// this row alone: the others are still a GM's to open and shut
 			wrong = append(wrong, fmt.Sprintf("a row that does not read (%q): %v", t.NPC, err))
 			continue

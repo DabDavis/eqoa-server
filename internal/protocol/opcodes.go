@@ -2328,6 +2328,10 @@ func (op GameOpcode) String() string {
 		return "NPCTintsAnswer"
 	case OpcodeNPCTints:
 		return "NPCTints"
+	case OpcodeCraps:
+		return "Craps"
+	case OpcodeCrapsData:
+		return "CrapsData"
 	case OpcodeParty:
 		return "Party"
 	case OpcodePartyData:

@@ -130,6 +130,50 @@ func (db *SQLiteDB) MoveNPCRowAudited(id int64, at NPCClone, w *NPCWanderSet, wh
 	}
 	defer tx.Rollback()
 	fillWho(tx, &who)
+	if m, err = placeNPCTx(tx, who, id, at, w, what, ""); err != nil {
+		return m, err
+	}
+	return m, tx.Commit()
+}
+
+// NPCMove is one row's part in a move of several (MoveNPCRowsAudited).
+type NPCMove struct {
+	ID   int64
+	At   NPCClone
+	What string
+}
+
+// npcMoveSet begins what ties the lines of a move of several rows together, at
+// their details' end: /move undo puts all of them back.
+const npcMoveSet = " [together "
+
+// MoveNPCRowsAudited is MoveNPCRowAudited for rows that go together, all or
+// none, one /move undo for the lot.
+func (db *SQLiteDB) MoveNPCRowsAudited(moves []NPCMove, who GMEdit) error {
+	if _, err := db.Exec(GMAuditSchema); err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	fillWho(tx, &who)
+	var last int64
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM gm_audit`).Scan(&last); err != nil {
+		return err
+	}
+	for _, m := range moves {
+		if _, err := placeNPCTx(tx, who, m.ID, m.At, nil, m.What, fmt.Sprintf("%s%d]", npcMoveSet, last+1)); err != nil {
+			return fmt.Errorf("%s: %w", m.What, err)
+		}
+	}
+	return tx.Commit()
+}
+
+// placeNPCTx is a move of one row in tx, its line's detail ended by tail.
+func placeNPCTx(tx *sql.Tx, who GMEdit, id int64, at NPCClone, w *NPCWanderSet, what, tail string) (NPCMoved, error) {
+	var m NPCMoved
 	before, err := fullRow(tx, `SELECT * FROM npcs WHERE id = ?`, id)
 	if err != nil {
 		return m, err
@@ -159,6 +203,7 @@ func (db *SQLiteDB) MoveNPCRowAudited(id int64, at NPCClone, w *NPCWanderSet, wh
 			detail += fmt.Sprintf(", wandering %g", w.Radius)
 		}
 	}
+	detail += tail
 	if _, err := auditRowChange(tx, who, "update", "npcs", map[string]any{"id": id}, before, after, detail); err != nil {
 		return m, err
 	}
@@ -167,7 +212,7 @@ func (db *SQLiteDB) MoveNPCRowAudited(id int64, at NPCClone, w *NPCWanderSet, wh
 			return m, err
 		}
 	}
-	return m, tx.Commit()
+	return m, nil
 }
 
 // num is an audit or fullRow value as a float64 (0 for none).
@@ -187,7 +232,58 @@ func num(v any) float64 {
 type NPCMoveUndone struct {
 	ID     int64
 	Name   string
-	Wander bool // its npcwander row was put back too
+	Wander bool            // its npcwander row was put back too
+	With   []NPCMoveUndone // the rows that went with it, back too
+}
+
+// putNPCBackTx puts back the row of a /move's audit line, refused when it was
+// moved or changed since, and marks the line reverted.
+func putNPCBackTx(tx *sql.Tx, who GMEdit, lineID int64, detail, beforeS, afterS string) (NPCMoveUndone, error) {
+	var r NPCMoveUndone
+	before, err := auditRowOf(beforeS)
+	if err != nil {
+		return r, fmt.Errorf("audit line %d: %w", lineID, err)
+	}
+	after, err := auditRowOf(afterS)
+	if err != nil {
+		return r, fmt.Errorf("audit line %d: %w", lineID, err)
+	}
+	r.ID, _ = before["id"].(int64)
+	r.Name = fmt.Sprint(before["npc_name"])
+	now, err := fullRow(tx, `SELECT * FROM npcs WHERE id = ?`, r.ID)
+	if err != nil {
+		return r, err
+	}
+	if now == nil {
+		return r, fmt.Errorf("%s (row %d) is deleted since: nothing put back", r.Name, r.ID)
+	}
+	for _, c := range npcPlace {
+		if num(now[c]) != num(after[c]) {
+			return r, fmt.Errorf("%s (row %d) is moved or changed since (its %s): put it back in the GM panel", r.Name, r.ID, c)
+		}
+	}
+	undo := "/move undo in the game: " + strings.TrimPrefix(detail, npcMovePrefix)
+	set := make([]string, len(npcPlace))
+	args := make([]any, 0, len(npcPlace)+1)
+	for i, c := range npcPlace {
+		set[i] = c + " = ?"
+		args = append(args, before[c])
+	}
+	if _, err := tx.Exec(`UPDATE npcs SET `+strings.Join(set, ", ")+` WHERE id = ?`, append(args, r.ID)...); err != nil {
+		return r, err
+	}
+	back, err := fullRow(tx, `SELECT * FROM npcs WHERE id = ?`, r.ID)
+	if err != nil {
+		return r, err
+	}
+	nid, err := auditRowChange(tx, who, "update", "npcs", map[string]any{"id": r.ID}, now, back, undo)
+	if err != nil {
+		return r, err
+	}
+	if _, err := tx.Exec(`UPDATE gm_audit SET reverted_by = ? WHERE id = ?`, nid, lineID); err != nil {
+		return r, err
+	}
+	return r, nil
 }
 
 // UndoLastNPCMove puts back the account's last /move not undone yet: the npcs
@@ -217,49 +313,44 @@ func (db *SQLiteDB) UndoLastNPCMove(accountID int, who GMEdit) (NPCMoveUndone, b
 	if err != nil {
 		return r, false, err
 	}
-	before, err := auditRowOf(beforeS)
-	if err != nil {
-		return r, false, fmt.Errorf("audit line %d: %w", lineID, err)
-	}
-	after, err := auditRowOf(afterS)
-	if err != nil {
-		return r, false, fmt.Errorf("audit line %d: %w", lineID, err)
-	}
-	r.ID, _ = before["id"].(int64)
-	r.Name = fmt.Sprint(before["npc_name"])
-	now, err := fullRow(tx, `SELECT * FROM npcs WHERE id = ?`, r.ID)
-	if err != nil {
-		return r, false, err
-	}
-	if now == nil {
-		return r, false, fmt.Errorf("%s (row %d) is deleted since: nothing put back", r.Name, r.ID)
-	}
-	for _, c := range npcPlace {
-		if num(now[c]) != num(after[c]) {
-			return r, false, fmt.Errorf("%s (row %d) is moved or changed since (its %s): put it back in the GM panel", r.Name, r.ID, c)
+	if i := strings.LastIndex(detail, npcMoveSet); i >= 0 {
+		// it went with others: all of them back, or none
+		type line struct {
+			id                    int64
+			detail, before, after string
 		}
+		var lines []line
+		rows, err := tx.Query(`SELECT id, detail, before, after FROM gm_audit WHERE accountid = ? AND action = 'update' AND tbl = 'npcs'
+			AND detail LIKE ? AND reverted_by IS NULL ORDER BY id`, accountID, npcMovePrefix+"%"+detail[i:])
+		if err != nil {
+			return r, false, err
+		}
+		for rows.Next() {
+			var l line
+			if err := rows.Scan(&l.id, &l.detail, &l.before, &l.after); err != nil {
+				rows.Close()
+				return r, false, err
+			}
+			lines = append(lines, l)
+		}
+		rows.Close()
+		for n, l := range lines {
+			one, err := putNPCBackTx(tx, who, l.id, l.detail, l.before, l.after)
+			if err != nil {
+				return NPCMoveUndone{}, false, err
+			}
+			if n == 0 {
+				r = one
+			} else {
+				r.With = append(r.With, one)
+			}
+		}
+		return r, true, tx.Commit()
+	}
+	if r, err = putNPCBackTx(tx, who, lineID, detail, beforeS, afterS); err != nil {
+		return r, false, err
 	}
 	undo := "/move undo in the game: " + strings.TrimPrefix(detail, npcMovePrefix)
-	set := make([]string, len(npcPlace))
-	args := make([]any, 0, len(npcPlace)+1)
-	for i, c := range npcPlace {
-		set[i] = c + " = ?"
-		args = append(args, before[c])
-	}
-	if _, err := tx.Exec(`UPDATE npcs SET `+strings.Join(set, ", ")+` WHERE id = ?`, append(args, r.ID)...); err != nil {
-		return r, false, err
-	}
-	back, err := fullRow(tx, `SELECT * FROM npcs WHERE id = ?`, r.ID)
-	if err != nil {
-		return r, false, err
-	}
-	nid, err := auditRowChange(tx, who, "update", "npcs", map[string]any{"id": r.ID}, now, back, undo)
-	if err != nil {
-		return r, false, err
-	}
-	if _, err := tx.Exec(`UPDATE gm_audit SET reverted_by = ? WHERE id = ?`, nid, lineID); err != nil {
-		return r, false, err
-	}
 	// its wander's line, if the move changed it: the next line, of the same detail
 	var wID int64
 	var wAction string
@@ -311,7 +402,7 @@ func (db *SQLiteDB) UndoLastNPCMove(accountID int, who GMEdit) (NPCMoveUndone, b
 	case wBack == nil:
 		action = "delete"
 	}
-	nid, err = auditRowChange(tx, who, action, "npcwander", map[string]any{"npcid": r.ID}, wNow, wBack, undo)
+	nid, err := auditRowChange(tx, who, action, "npcwander", map[string]any{"npcid": r.ID}, wNow, wBack, undo)
 	if err != nil {
 		return r, false, err
 	}

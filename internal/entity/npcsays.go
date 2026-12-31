@@ -63,3 +63,19 @@ func (w *World) SetAmbientWords(f func(speaker, line string) string) {
 	w.ambient.words = f
 	w.mu.Unlock()
 }
+
+// SessionsNear are the sessions of the players in world within r of (x, z).
+func (w *World) SessionsNear(world uint8, x, z, r float32) []*session.Session {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out []*session.Session
+	for _, p := range w.Players {
+		if p.World != world || distXZ(p.X, p.Z, x, z) > r {
+			continue
+		}
+		if s := w.findSessionByEntityIDLocked(p.ServerID); s != nil && s.CharacterInWorld() {
+			out = append(out, s)
+		}
+	}
+	return out
+}

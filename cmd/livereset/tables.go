@@ -42,6 +42,8 @@ var cleared = []string{
 	"snowbosshits",
 	// whom each character shared the New Year's party with (database/newyearpops.go)
 	"newyearpops",
+	// the chips of who sits at a poker table (database/pokertables.go)
+	"pokerseats",
 	// the dice table's pot (internal/handlers/dice.go): the stakes lost to it, and who won it last
 	"dicepots",
 	// the bets left on the craps tables (internal/handlers/craps.go)

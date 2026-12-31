@@ -2094,6 +2094,40 @@ var catalog = map[string]tableNote{
 			"source":       {Label: "Source", Help: "gm, or the tool that wrote the row"},
 		},
 	},
+	"pokertables": {
+		Label: "Poker tables", Group: "World", Title: "npc", Sort: "npc",
+		Help: "A table of Texas hold 'em an NPC deals at (handlers/poker.go): talked to, the NPC of this NAME sells chips for tunar, " +
+			"a tunar each, and players play each other for them. No tunar is made: a pot is what its players put in. The house keeps " +
+			"rake_pct of every pot that sees a flop, rake_cap at most a hand, and that is gone (Economy page: Poker, the house's part; " +
+			"Poker pots). The most a player can win in a hand is what the others have before them, so max_buy bounds it.",
+		Live:   "With the next hand dealt. Shut, everyone stands up then and is paid.",
+		Search: []string{"npc", "note", "source"},
+		Cols: map[string]colNote{
+			"npc":         {Label: "NPC (key)", Help: "the name of who deals, any case"},
+			"open":        {Label: "Open", Help: "1 open, 0 shut"},
+			"small_blind": {Label: "Small blind", Help: "tunar"},
+			"big_blind":   {Label: "Big blind", Help: "tunar; the least bet"},
+			"min_buy":     {Label: "Least buy-in", Help: "ten big blinds or more"},
+			"max_buy":     {Label: "Most chips bought", Help: "what one may hold after buying, up to 100000; winnings go past it"},
+			"rake_pct":    {Label: "House keeps %", Help: "of a pot that sees a flop, 1 to 10"},
+			"rake_cap":    {Label: "House keeps at most", Help: "tunar a hand"},
+			"seats":       {Label: "Seats", Help: "2 to 8"},
+			"turn_secs":   {Label: "Seconds a turn", Help: "15 to 120; past it a check, or a fold"},
+			"one_house":   {Label: "One seat an address", Help: "1: two characters playing from one address do not sit at one table (an account never has two)"},
+			"note":        {Label: "Note"},
+			"source":      {Label: "Source", Help: "gm, or the tool that wrote the row"},
+		},
+	},
+	"pokerseats": {
+		Label: "Poker chips", Group: "World", Title: "serverid", Sort: "serverid",
+		Help:   "The chips of each character at a poker table (Poker tables), out of its purse until it leaves. The server's own: a change here calls off the hand under way.",
+		Search: []string{"npc"},
+		Cols: map[string]colNote{
+			"serverid": {Label: "Character (key)", ReadOnly: true},
+			"npc":      {Label: "Table", ReadOnly: true},
+			"chips":    {Label: "Chips", ReadOnly: true, Help: "tunar"},
+		},
+	},
 	"dicetables": {
 		Label: "Dice tables", Group: "World", Title: "npc", Sort: "npc",
 		Help: "A game of dice an NPC runs (handlers/dice.go; the owner, 2026-12-29: \"a small casino npc with a table that lets you " +

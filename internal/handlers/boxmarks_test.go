@@ -26,6 +26,7 @@ import (
 var boxMarks = map[string]uint32{
 	"autoGroupBoxMark":   autoGroupBoxMark, // autogroup.go
 	"questBoxMark":       questBoxMark,
+	"pokerBoxMark":       pokerBoxMark,    // poker.go
 	"hardcoreBoxMark":    hardcoreBoxMark, // hardcoreask.go
 	"ogBoxMark":          ogBoxMark,       // hardcoreask.go: the [OG] choice
 	"triggerBoxMark":     triggerBoxMark,

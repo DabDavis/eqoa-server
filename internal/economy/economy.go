@@ -63,6 +63,8 @@ const (
 	EpicAbility   Source = "epic_ability"   // a level 60 epic's ability swapped at a rehabilitator (handlers/rehabepic.go)
 	SlotUpgrade   Source = "slot_upgrade"   // more pack or bank slots (handlers/slotupgrade.go, world.slot_upgrade_prices)
 	PathSwitch    Source = "path_switch"    // an ordinary path changed at a rehabilitator (handlers/rehab.go, world.path_switch_tunar)
+	PokerPot      Source = "poker_pot"      // a hand of poker: the losers' to the winners (handlers/poker.go)
+	PokerRake     Source = "poker_rake"     // what the house kept of its pots
 	DiceStake     Source = "dice_stake"     // a stake at an NPC's game of dice (handlers/dice.go)
 	DiceWin       Source = "dice_win"       // what a throw paid, the pot's too
 	CrapsStake    Source = "craps_stake"    // a stake at an NPC's craps table (handlers/craps.go)
@@ -103,6 +105,7 @@ var Sources = []Info{
 	{EpicAbility, Sink, "Epic ability swaps", "a rehabilitator swapping a level 60 epic's ability, past the free swaps", "epic ability swaps"},
 	{SlotUpgrade, Sink, "Slot upgrades", "more pack or bank slots (world.slot_upgrade_prices)", "slot upgrades"},
 	{PathSwitch, Sink, "Path switches", "a rehabilitator changing an ordinary path (world.path_switch_tunar)", "path switches"},
+	{PokerRake, Sink, "Poker, the house's part", "what an NPC's poker table keeps of its pots (pokertables)", "the poker house"},
 	{DiceStake, Sink, "Dice stakes", "stakes at an NPC's game of dice", "dice stakes"},
 	{CrapsStake, Sink, "Craps stakes", "stakes at an NPC's craps table", "craps stakes"},
 	{DeathLoss, Sink, "Lost at death", "the share of the carried tunar a death to a creature or the world takes (world.death_tunar_pct)", "deaths"},
@@ -111,6 +114,7 @@ var Sources = []Info{
 	{Trade, Transfer, "Trades", "tunar given in a trade window", "trades"},
 	{AuctionSale, Transfer, "Auction sales", "an auction won between players: its price, from the winner to the seller", "auction sales"},
 	{DuelWager, Transfer, "Duel wagers", "a duel's lost stake, paid to its winner", "duel wagers"},
+	{PokerPot, Transfer, "Poker pots", "what a hand of poker moved from its losers to its winners", "poker pots"},
 	{Mail, Transfer, "Mail", "tunar a gram carried from its sender to its recipient (or returned)", "mail"},
 }
 

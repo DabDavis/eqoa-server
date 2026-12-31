@@ -949,6 +949,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureCrapsTables(); err != nil { // crapstables.go: the craps tables NPCs run
 		return err
 	}
+	if err := db.ensurePokerTables(); err != nil { // pokertables.go: the poker tables NPCs run
+		return err
+	}
 	if err := db.ensureDiceTables(); err != nil { // dicetables.go: the games of dice NPCs run
 		return err
 	}

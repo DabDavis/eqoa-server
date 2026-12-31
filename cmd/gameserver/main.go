@@ -1374,6 +1374,7 @@ func main() {
 	// who plays several characters, and a GM's rules on it (handlers/boxing.go)
 	boxing := handlers.NewBoxing(db, gameWorld, authHandler.PlayerIP, authHandler.Relayed, gameWorld.TravelNow)
 	go boxing.Run()
+	handlers.PokerTables().SetPlayerIP(authHandler.PlayerIP) // one seat an address (handlers/poker.go)
 	go handlers.NewAFKXP(db, gameWorld).Run() // who earns with nobody there (entity/attend.go)
 	log.Printf("Auth: at most %d failed logins an account and %d an address every %v (addresses %v not counted)",
 		auth.FailsPerName, auth.FailsPerAddr, auth.FailWindow, exempt)
@@ -1688,6 +1689,8 @@ func main() {
 	restart := func() error {
 		noticeRestart(cfg.World, sessionMgr)
 		udpListener.NoticeShutdown()
+		handlers.PokerTables().Hold(true) // the next process pays the seats
+		defer handlers.PokerTables().Hold(false)
 		udpListener.SaveAll()
 		stopEconomy() // its last counts written before the exec
 		exe, err := os.Executable()
@@ -1898,6 +1901,7 @@ func main() {
 		if keepWarnSignal != nil && sig == keepWarnSignal {
 			// the swap script's warning, a minute before its SIGUSR2; the line
 			// below is what it reads to know who was told
+			handlers.PokerTables().LastHands()
 			log.Printf("Keep: the warning told to %d players", udpListener.WarnKeepRestart(keepWarning))
 			continue
 		}
@@ -1907,6 +1911,7 @@ func main() {
 		log.Println("Keep: SIGUSR2, a restart that keeps the sessions")
 		// nothing of this process writes the database once it is held: a swap
 		// may put the file back from its copy
+		handlers.PokerTables().Hold(true) // its hands played out first
 		mirror.Hold(true)
 		// the ledger's counts written now, then none until the exec (a
 		// restart that fails holds them for the next minute's write)
@@ -1915,6 +1920,7 @@ func main() {
 		err := udpListener.KeepRestart(keepOptions(cfg))
 		economy.Default.Hold(false)
 		mirror.Hold(false)
+		handlers.PokerTables().Hold(false)
 		log.Printf("Keep: the restart did not happen: %v; the server goes on", err)
 	}
 	log.Println("Shutdown signal received, stopping server...")
@@ -1923,6 +1929,7 @@ func main() {
 	// positions and their spell effects.
 	noticeRestart(cfg.World, sessionMgr)
 	udpListener.NoticeShutdown()
+	handlers.PokerTables().Hold(true)
 	udpListener.SaveAll()
 	stopEconomy()
 
@@ -1969,6 +1976,7 @@ func noticeRestart(w config.WorldConfig, sm *session.Manager) {
 	if text == "" {
 		return
 	}
+	handlers.PokerTables().LastHands()
 	if handlers.RestartNotice(sm, text) == 0 {
 		return
 	}

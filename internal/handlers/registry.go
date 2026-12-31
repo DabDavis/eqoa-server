@@ -764,6 +764,11 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 		interactHandler.rehab = NewRehab(charStore.DB(), gameWorld, invStore, spellStore, classMasteryHandler, charStore)
 	}
 
+	// The poker tables NPCs run (poker.go), on tables pokertables and pokerseats: before anyone is in the world
+	if charStore != nil && gameWorld != nil {
+		NewPoker(charStore.DB(), invStore, gameWorld).Start()
+	}
+
 	// The games of dice NPCs run (dice.go), on tables dicetables and dicepots
 	if charStore != nil && gameWorld != nil {
 		NewDice(charStore.DB(), invStore, gameWorld).Start()

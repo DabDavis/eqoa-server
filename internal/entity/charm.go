@@ -584,6 +584,11 @@ func (w *World) releaseCharmLocked(ps *petState, sess *session.Session, text str
 		hostile = false
 	}
 	if hostile && !owner.IsDead() && w.Players[owner.ServerID] == owner {
+		// it fights where it goes free, its leash from there and its spawn
+		// its home after: one charmed in a fight kept that fight's place, and
+		// freed far from it (a charm is carried far) gave up at once and ran
+		// off (Slagbreath petition 8731)
+		npc.chase = chaseState{on: true, fromX: npc.X, fromY: npc.Y, fromZ: npc.Z, returnToSpawn: true}
 		w.updateAggro(npc, owner.ServerID, 1)
 	}
 	log.Printf("Charm: %s's %q goes free (hostile %v, sent home %v)", owner.Name, npc.Name, hostile, popped)

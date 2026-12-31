@@ -110,3 +110,32 @@ func TestACreatureCharmedOnItsWayHomeGoesHomeFreed(t *testing.T) {
 		t.Errorf("freed, it stands %.1f off its home (chase on %v, returning %v)", d, n.chase.on, n.chase.returning)
 	}
 }
+
+// Slagbreath petition 8731 (2026-12-31): "The mob just runs away when it
+// expires now. It used to aggro on me". One charmed in its fight kept that
+// fight's place, and freed with its master far from there (a charm is carried
+// far) gave up at once. It turns on its master where it goes free, and goes to
+// its spawn once that fight is over.
+func TestACreatureFreedFarFromItsFightTurnsOnItsMaster(t *testing.T) {
+	r, n := charmChaseRig(t, charmSlab{1, 0}, "chasing")
+	w := r.w
+	w.mu.Lock()
+	ox := n.X
+	n.X, r.p.X = 9170, 9200
+	w.SpatialIndex.Update(n.ServerID, ox, n.Z, n.X, n.Z)
+	w.SpatialIndex.Update(r.p.ServerID, 8665, r.p.Z, r.p.X, r.p.Z)
+	w.releaseCharmLocked(w.pets[r.p.ServerID], r.sess, charmWornOff, true)
+	w.mu.Unlock()
+	charmTurns(r, 1, 40)
+	if d := distXZ(n.X, n.Z, r.p.X, r.p.Z); d > 8 || n.CurrentEnemy != r.p.ServerID || n.chase.returning {
+		t.Fatalf("freed by its master it stands %.1f off them (enemy %d, returning %v), want on them", d, n.CurrentEnemy, n.chase.returning)
+	}
+	w.mu.Lock()
+	r.p.X = 9900
+	w.SpatialIndex.Update(r.p.ServerID, 9200, r.p.Z, r.p.X, r.p.Z)
+	w.mu.Unlock()
+	charmTurns(r, 41, 1400)
+	if d := distXZ(n.X, n.Z, n.SpawnX, n.SpawnZ); d > 1 || n.chase.on || n.chase.returning {
+		t.Errorf("its fight over it stands %.1f off its spawn (chase on %v, returning %v)", d, n.chase.on, n.chase.returning)
+	}
+}

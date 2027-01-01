@@ -491,6 +491,13 @@ var AbilityStats = []string{"ac", "str", "sta", "agi", "dex", "wis", "int", "cha
 // (TemplateAbility.Element), as its resist names it.
 var AbilityElements = []string{"fire", "cold", "lightning", "poison", "disease", "arcane"}
 
+// MostHateAdd is the most an ability's hate_add may be.
+const MostHateAdd = 100000
+
+// hateAddKinds are the abilities that may add hate (TemplateAbility.HateAdd):
+// a taunt and a pet's harmful spells.
+var hateAddKinds = []string{AbilityTaunt, AbilityNuke, AbilityAoE, AbilityLifetap, AbilityDoT, AbilityRoot, AbilityDebuff}
+
 // MaxTemplateAbilities is the most abilities a template has (8 until Mr.
 // Moogie's ninth, petition 1522).
 const MaxTemplateAbilities = 12
@@ -587,6 +594,15 @@ type TemplateAbility struct {
 	// (the balance's pet damage not taken), at least 1. Empty: one of its
 	// melee hits at damage_pct.
 	Hits [][3]float64 `json:"hits,omitempty"`
+	// HateAdd is flat hate a pet's taunt or harmful spell (nuke, aoe,
+	// lifetap, dot, root, debuff) adds on each foe with a hate list it lands
+	// on, once a cast: never for each hit or tick, nothing for a resisted
+	// cast, a dummy or a Metal Moogie, and no damage of its own. A taunt's
+	// goes onto its figure before the server's taunt setting and the pet's
+	// cuts, or onto its margin at the setting's 0 (entity/tauntadd.go).
+	// 0: as before. A creature's casts are at players, who hold no hate, so
+	// it does nothing on them.
+	HateAdd int `json:"hate_add,omitempty"`
 	// NoCure is a debuff no cure takes off, a spell's or a potion's: it ends
 	// with its time or its bearer's death.
 	NoCure bool `json:"no_cure,omitempty"`
@@ -1001,6 +1017,12 @@ func CheckTemplateAbilities(list []TemplateAbility) error {
 	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 	for i, a := range list {
 		n := i + 1
+		if a.HateAdd < 0 || a.HateAdd > MostHateAdd {
+			return fmt.Errorf("ability %d: hate_add %d: 0 (none) to %d", n, a.HateAdd, MostHateAdd)
+		}
+		if a.HateAdd != 0 && !slices.Contains(hateAddKinds, a.Kind) {
+			return fmt.Errorf("ability %d: hate_add is a taunt's or a harmful spell's (%s)", n, strings.Join(hateAddKinds, ", "))
+		}
 		if a.PlayersOnly && (a.Kind != AbilitySetHP || a.Radius <= 0) {
 			return fmt.Errorf("ability %d: players_only is a sethp's with a radius", n)
 		}

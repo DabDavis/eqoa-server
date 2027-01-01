@@ -33,6 +33,9 @@ const classTemplateAbilitiesHelp = `a JSON list, each {"kind": nuke | aoe | life
 	`"every": seconds from one cast's start to the next (2-3600), "first": seconds into a fight before the first, ` +
 	`"chain": true to cast it as soon as the ability before it is cast (its clock then unused), ` +
 	`"chance": % of its due casts (100), "damage_pct": % of its spell's figures (100), ` +
+	`"hate_add": flat hate a pet's taunt or harmful spell (nuke aoe lifetap dot root debuff) adds on each foe it lands on, once a cast, ` +
+	`none for a resisted one (0 to 100000; 0 none; a taunt's before the server's taunt setting and the pet's cuts, or on its margin at ` +
+	`the setting's 0), ` +
 	`"max_recast" / "max_cast": the longest recast / cast time in seconds of a spell it picks (0 any), ` +
 	`"cast": the seconds its spell takes to cast in place of the record's whole seconds (0 the record's: 0.5 a half second), ` +
 	`"line": words its spell's name must hold, "spell": a spell's name to cast whatever the level, ` +

@@ -93,14 +93,27 @@ func petTauntAddAmount(level int, second bool) int {
 // petTauntHateLocked is a pet's taunt's hate on t (pet.go petTauntLocked, pettemplate.go
 // petTemplateTauntLocked): at 0, the top of its hate and a margin (petTopHateLocked); above, its
 // level's figure added (the file's doc), whom t fights chosen as any hate chooses it. A dummy and a
-// challenge keep their own rules. second is a pet's second taunt. Must be called with the lock held.
-func (w *World) petTauntHateLocked(pet, t *NPC, second bool) {
+// challenge keep their own rules. second is a pet's second taunt; hateAdd is the ability's hate_add
+// (database.TemplateAbility.HateAdd), onto the margin at 0 and onto the figure above it, before the
+// record's and the setting's percents. Must be called with the lock held.
+func (w *World) petTauntHateLocked(pet, t *NPC, second bool, hateAdd int) {
 	add := w.tauntAddPct // once a taunt
 	if add == 0 || t.Dummy != NotDummy || t.challenge != nil {
-		w.petTopHateLocked(pet, t)
+		w.petTopHateAddLocked(pet, t, int64(hateAdd))
 		return
 	}
-	w.addThreatLocked(t, pet.ServerID, int(pctOf(int64(playerTauntHate(petTauntAddAmount(pet.Level, second))), add)))
+	w.addThreatLocked(t, pet.ServerID, int(pctOf(int64(playerTauntHate(petTauntAddAmount(pet.Level, second)+hateAdd)), add)))
+}
+
+// petAbilityHateLocked adds a pet's harmful spell's hate_add on t once a cast
+// that landed on it (database.TemplateAbility.HateAdd): a foe with a hate
+// list, not a training dummy or a Metal Moogie (their hate is their own), on
+// top of the hate its damage or debuff gives. Must be called with the lock held.
+func (w *World) petAbilityHateLocked(ps *petState, t *NPC, add int) {
+	if add <= 0 || t == nil || t.Dead || t.Dummy != NotDummy || t.challenge != nil {
+		return
+	}
+	w.addThreatLocked(t, ps.npc.ServerID, add)
 }
 
 // highestHateLocked is whom npc fights of its hate list above 0 (the file's doc): its highest

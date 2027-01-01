@@ -76,7 +76,7 @@ func (h *BestiaryHandler) RegisterHandlers(r *Registry) {
 		return
 	}
 	bestiaries.Store(h)
-	h.world.SetBestiaryZoner(bestiaryZone)
+	h.world.SetBestiaryZoner(bestiaryPlace)
 	h.world.OnBestiary(h.write)
 }
 
@@ -205,6 +205,22 @@ func buildBestiaryData(page, pages, kinds int, rows []recordRow) []byte {
 		b = recordString8(b, r.value)
 	}
 	return b
+}
+
+// bestiaryPlace names where a creature the bestiary notes is from: on the three
+// continents (Tunaria, the Rathe Mountains, Odus) the game's own zone of the
+// spot (CLIENT's grid, entity.ZoneName: what its map and search window show),
+// else bestiaryZone's camps. The camps alone borrowed a neighbour's name near
+// a border: wolfweres of the North Wilderlands were counted in Anu Village
+// (Slagbreath petition 8902). Elsewhere the camps' names stand (world 5's two
+// places, Live petition 6284).
+func bestiaryPlace(world uint8, x, z float32) string {
+	if world <= 2 {
+		if n, ok := entity.ZoneName(world, x, z); ok {
+			return n
+		}
+	}
+	return bestiaryZone(world, x, z)
 }
 
 // bestiaryCell keys a 2000-unit cell of a world (the zone grid's).

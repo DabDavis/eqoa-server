@@ -183,3 +183,17 @@ func TestBestiaryZoneNames(t *testing.T) {
 		t.Errorf("Bertoxxulous: %q", got)
 	}
 }
+
+// The bestiary names a continent's place as the game does (petition 8902), and
+// keeps the camps' names in the other worlds.
+func TestBestiaryPlaceIsTheGamesZone(t *testing.T) {
+	if got := bestiaryPlace(0, 8614, 7393); got != "North Wilderlands" {
+		t.Errorf("the wolfweres' square: %q", got)
+	}
+	if got := bestiaryPlace(5, 4842, 2750); got != "the Plane of Disease" {
+		t.Errorf("Bertoxxulous: %q", got)
+	}
+	if got := bestiaryPlace(0, -50000, -50000); got != bestiaryZone(0, -50000, -50000) {
+		t.Errorf("no zone of the game's there: %q", got)
+	}
+}

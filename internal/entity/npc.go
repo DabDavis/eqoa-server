@@ -247,8 +247,8 @@ type NPC struct {
 
 	sceneDown bool // a temporary trigger actor held at one HP during dialogue
 	duelist   bool // a duel's or PvP's stand-in for a player or its pet (duelStandIn)
-	// pickedAt is when a pickpocket last took from it (workbookmore.go)
-	pickedAt time.Time
+	// picks is how many pickpockets took from it this life, all rogues' (workbookmore.go)
+	picks int
 
 	// gmScaleBase is its size before a GM's /scale (gmscale.go), 0 when unscaled.
 	gmScaleBase float32

@@ -1202,6 +1202,11 @@ type WorldConfig struct {
 	// (half, as the live game took); 0 turns it off; held to 0-100.
 	DeathTunarPct *int `yaml:"death_tunar_pct"`
 
+	// PickpocketDailyMost is the most tunar an account's characters take by
+	// pickpocketing in a UTC day (entity/picklimit.go). Unset: 100000; 0: no
+	// limit.
+	PickpocketDailyMost *int `yaml:"pickpocket_daily_most"`
+
 	// Hardcore is [HC] Hardcore characters (handlers/hardcore.go; the owner,
 	// 2026-11-18: "lets add [HC] tag for characters. Hardcore mode chars stay
 	// dead and cannot respawn"). Off unless enabled.

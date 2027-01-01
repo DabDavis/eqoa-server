@@ -103,62 +103,104 @@ func TestWorkbookOffDefModsAndHPFactor(t *testing.T) {
 	}
 }
 
-// A pickpocket takes tunar and angers nothing; again at once there is
-// nothing left; caught, the creature fights.
+// A pickpocket takes tunar by the creature's level and angers nothing: the whole, a half,
+// a quarter, whoever picks, then nothing; caught, the creature fights and no pick is spent.
 func TestWorkbookPickpocket(t *testing.T) {
-	pick := wbSpell(1111, 8, 1, "Test Pick", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"effects":[{"kind":"pickpocket"}]}`)
+	pick := wbSpell(1111, 55, 1, "Test Pick", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"effects":[{"kind":"pickpocket"}]}`)
 	c := newCaster(t)
-	c.npc.Level, c.npc.HP, c.npc.MaxHP = 20, 1000, 1000
+	c.npc.Level, c.npc.HP, c.npc.MaxHP = 60, 1000, 1000
 	old := pickIntn
 	defer func() { pickIntn = old }()
-	var asked []int
-	pickIntn = func(n int) int { asked = append(asked, n); return 0 }
-	cast := func(at time.Duration) {
+	mid := func(n int) int { return map[int]int{51: 25}[n] } // never caught, the middle take
+	caught := func(int) int { return 99 }
+	at := time.Duration(0)
+	cast := func(roll func(int) int, want int, why string) {
 		t.Helper()
+		pickIntn = roll
+		before := c.p.Tunar
 		if !c.w.StartCast(c.sess, pick, c.npcO, c.at(at)) {
 			t.Fatal("not begun")
 		}
 		c.tick(at + pick.CastTime + castLand)
+		at += 20 * time.Second
+		if got := c.p.Tunar - before; got != want {
+			t.Errorf("%s: %d tunar, want %d", why, got, want)
+		}
 	}
-	cast(0)
-	if c.p.Tunar != 1 || c.npc.CurrentEnemy != 0 {
-		t.Fatalf("after a pick: %d tunar, enemy %d", c.p.Tunar, c.npc.CurrentEnemy)
+	cast(mid, 543, "the first pick")
+	cast(mid, 272, "the second")
+	if c.npc.CurrentEnemy != 0 {
+		t.Errorf("picks angered it: enemy %d", c.npc.CurrentEnemy)
 	}
-	// work board 658: an ordinary corpse's amount, 1 + 0..level/4 (a level 20's 1-6), not its level to twice it
-	if len(asked) != 2 || asked[1] != 6 {
-		t.Fatalf("the dice were asked %v, want the chance then 0..5 (level 20 / 4)", asked)
+	// another rogue comes to the same pockets
+	other := &Player{ServerID: 77, Name: "Other", Level: 60}
+	c.w.mu.Lock()
+	pickIntn = mid
+	c.w.pickpocketLocked(other, nil, c.npc, 55, time.Now())
+	c.w.pickpocketLocked(other, nil, c.npc, 55, time.Now())
+	c.w.mu.Unlock()
+	if other.Tunar != 136 {
+		t.Errorf("another rogue's third pick and fourth: %d tunar, want 136 and nothing", other.Tunar)
 	}
-	cast(10 * time.Second)
-	if c.p.Tunar != 1 {
-		t.Errorf("picked again at once: %d tunar", c.p.Tunar)
-	}
-	c.npc.pickedAt = time.Time{}
-	pickIntn = func(int) int { return 99 }
-	cast(20 * time.Second)
-	if c.p.Tunar != 1 || c.npc.CurrentEnemy != c.p.ServerID {
-		t.Errorf("caught: %d tunar, enemy %d", c.p.Tunar, c.npc.CurrentEnemy)
+	at += 30 * time.Minute
+	cast(mid, 0, "emptied, half an hour on")
+	c.npc.picks = 0
+	cast(caught, 0, "caught")
+	if c.npc.CurrentEnemy != c.p.ServerID || c.npc.picks != 0 {
+		t.Errorf("caught: enemy %d, %d picks spent", c.npc.CurrentEnemy, c.npc.picks)
 	}
 }
 
-// Petition 2447: a creature's pockets are full again at a new spawn. The
-// pick's wait (pickAgain) was kept over the creature's death, so a fresh
-// spawn said it had nothing left to take before anyone picked it. The
-// control: alive, the wait holds.
-func TestPickpocketWaitEndsAtRespawn(t *testing.T) {
+// The takes against what players of the live game had (pickTake's doc).
+func TestPickTake(t *testing.T) {
+	for _, c := range []struct{ level, share, lo, hi int }{
+		{0, 100, 2, 4}, {3, 100, 3, 5}, {20, 100, 47, 79}, {40, 100, 182, 304}, {51, 100, 295, 491},
+		{60, 100, 407, 679}, {60, 50, 204, 339}, {60, 25, 102, 170}, {1, 25, 1, 1},
+	} {
+		lo := pickTake(c.level, c.share, func(int) int { return 0 })
+		hi := pickTake(c.level, c.share, func(n int) int { return n - 1 })
+		if lo != c.lo || hi != c.hi {
+			t.Errorf("level %d at %d%%: %d-%d, want %d-%d", c.level, c.share, lo, hi, c.lo, c.hi)
+		}
+	}
+}
+
+// What a player or the server makes at will has no pockets; an animal has.
+func TestPocketsToPick(t *testing.T) {
+	for _, c := range []struct {
+		why  string
+		npc  *NPC
+		want bool
+	}{
+		{"a creature", &NPC{Name: "orc pawn", Level: 5}, true},
+		{"an animal", &NPC{Name: "badger", Level: 5}, true},
+		{"a pet", &NPC{Name: "orc pawn", Level: 5, Owner: 9}, false},
+		{"a pet's own", &NPC{Name: "orc pawn", Level: 5, petOf: 9}, false},
+		{"a dummy", &NPC{Name: "dummy", Level: 5, Dummy: NotDummy + 1}, false},
+		{"a duel's stand-in", &NPC{Name: "orc pawn", Level: 5, duelist: true}, false},
+	} {
+		if got := c.npc.pocketsLocked(); got != c.want {
+			t.Errorf("%s: pockets %v", c.why, got)
+		}
+	}
+}
+
+// Petition 2447: a creature's pockets are full again at a new spawn. The control: alive,
+// they stay as picked.
+func TestPocketsFillAtRespawn(t *testing.T) {
 	w := NewWorld()
-	npc := &NPC{ServerID: 3, Name: "Test Nasehir", Level: 30, HP: 100, MaxHP: 100}
+	npc := &NPC{ServerID: 3, Name: "Test Nasehir", Level: 30, HP: 100, MaxHP: 100, picks: 3}
 	w.NPCs[npc.ServerID] = npc
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	npc.pickedAt = time.Now()
 	w.respawnNPCLocked(npc)
-	if npc.pickedAt.IsZero() {
-		t.Fatal("the control: alive, the wait was dropped")
+	if npc.picks != 3 {
+		t.Fatalf("the control: alive, its picks went to %d", npc.picks)
 	}
 	npc.Dead, npc.HP = true, 0
 	w.respawnNPCLocked(npc)
-	if !npc.pickedAt.IsZero() {
-		t.Errorf("a new spawn keeps the last life's pick: %v", npc.pickedAt)
+	if npc.picks != 0 {
+		t.Errorf("a new spawn keeps the last life's %d picks", npc.picks)
 	}
 }
 
@@ -479,6 +521,77 @@ func TestRakishCountsOnEachHandsWeapon(t *testing.T) {
 			if base <= 0 || got != want {
 				t.Errorf("%s, hit %d: %d under Rakish, %d without; want %d", tc.name, i+1, got, base, want)
 			}
+		}
+	}
+}
+
+// The chance goes by the two levels alone, within its bounds, whatever the rogue's DEX.
+func TestPickChance(t *testing.T) {
+	for _, c := range []struct{ rogue, creature, want int }{
+		{60, 5, 60}, {60, 55, 60}, {60, 57, 56}, {60, 60, 50}, {35, 43, 34}, {16, 30, 30},
+	} {
+		for _, dex := range []int{0, 400} {
+			p := &Player{Level: c.rogue}
+			p.Dex = dex
+			if got := pickChancePct(p, &NPC{Level: c.creature}); got != c.want {
+				t.Errorf("a rogue of %d on a %d with %d DEX: %d%%, want %d%%", c.rogue, c.creature, dex, got, c.want)
+			}
+		}
+	}
+}
+
+// A pickpocket reaches pickReach levels above its ability's: beyond it one that only picks is
+// refused as the cast begins, and one that also strikes takes nothing and angers by its pick
+// nobody.
+func TestPickReach(t *testing.T) {
+	only := wbSpell(1112, 29, 1, "Test Pilfer", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"effects":[{"kind":"pickpocket"}]}`)
+	mug := wbSpell(1113, 29, 1, "Test Mug", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"effects":[{"kind":"backstab","amount":-5},{"kind":"pickpocket"}]}`)
+	w := NewWorld()
+	npc := &NPC{ServerID: 9, Name: "Test Kappa", Level: 43, HP: 1000, MaxHP: 1000}
+	w.NPCs[npc.ServerID] = npc
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	at := []EntityID{npc.ServerID}
+	if why := w.pickStartLocked(&only, at); why != "" {
+		t.Errorf("level 43 with an ability of 29: %q", why)
+	}
+	npc.Level = 44
+	if w.pickStartLocked(&only, at) == "" {
+		t.Error("level 44 with an ability of 29 was not refused")
+	}
+	if why := w.pickStartLocked(&mug, at); why != "" {
+		t.Errorf("one that also strikes was refused: %q", why)
+	}
+	p := &Player{ServerID: 1, CharServerID: 1, Level: 60}
+	w.pickpocketLocked(p, nil, npc, 29, time.Now())
+	if p.Tunar != 0 || npc.picks != 0 || npc.CurrentEnemy != 0 {
+		t.Errorf("beyond its reach: %d tunar, %d picks, enemy %d", p.Tunar, npc.picks, npc.CurrentEnemy)
+	}
+}
+
+// The Burglar's Quick Hands, as its record is, goes by the same rules: two picks a cast, the
+// whole and the half, each with its own chance, 60% at most whatever the rogue's DEX.
+func TestQuickHandsPicksTwice(t *testing.T) {
+	quick := wbSpell(901304, 60, 1, "Quick Hands", `{"v":1,"scope":"target","target_type":"Enemy","harmful":true,"stack":0,"level":60,"min_level":1,"req_equipment":"Any","sheet_type":"Pickpocket","effects":[{"id":"0667","type":"Pickpocket","kind":"pickpocket"},{"id":"0668","type":"Pickpocket","kind":"pickpocket"}]}`)
+	old := pickIntn
+	defer func() { pickIntn = old }()
+	for _, tc := range []struct{ roll, tunar, picks int }{{59, 452 + 226, 2}, {60, 0, 0}} {
+		c := newCaster(t)
+		c.p.Level, c.p.Dex = 60, 400
+		c.npc.Level, c.npc.HP, c.npc.MaxHP = 55, 1000, 1000
+		pickIntn = func(n int) int {
+			if n == 100 {
+				return tc.roll
+			}
+			return 24 // just under the middle take
+		}
+		before := c.p.Tunar
+		if !c.w.StartCast(c.sess, quick, c.npcO, c.at(0)) {
+			t.Fatal("not begun")
+		}
+		c.tick(quick.CastTime + castLand)
+		if got := c.p.Tunar - before; got != tc.tunar || c.npc.picks != tc.picks {
+			t.Errorf("a roll of %d: %d tunar and %d picks, want %d and %d", tc.roll, got, c.npc.picks, tc.tunar, tc.picks)
 		}
 	}
 }

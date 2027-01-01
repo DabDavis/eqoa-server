@@ -186,6 +186,10 @@ world:
   # (entity/deathtunar.go): never at a PvP death or a duel's, in a CTF arena,
   # or from the bank. Unset: 50 (half, as the live game); 0 turns it off.
   # death_tunar_pct: 50
+  # The most tunar an account's characters take by pickpocketing in a UTC day
+  # (entity/picklimit.go); a restart starts the count again. Unset: 100000;
+  # 0: no limit.
+  # pickpocket_daily_most: 100000
 
   # [HC] Hardcore characters (handlers/hardcore.go; the owner, 2026-11-18):
   # chosen for a character when it is made (vanilla's create page; a PS2's first

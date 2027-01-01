@@ -304,6 +304,7 @@ func (w *World) spawnCopyAsLocked(t *NPC, x, y, z, facing float32, world uint8, 
 	// own at its corpse; a corpse left to lie takes its creature's back (leaveCorpseLocked)
 	c.unshowLoot()
 	c.lootAsk = nil
+	c.picks = 0 // its own pockets (workbookmore.go)
 	if c.carriesOfKit() {
 		c.carryKit(0) // its row's whole kit, whatever the original's spawn rolled (heldgear.go)
 	}

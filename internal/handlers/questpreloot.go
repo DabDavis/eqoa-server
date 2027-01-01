@@ -111,11 +111,12 @@ func onLootStep(c *questChar, qu *database.Quest, st *database.QuestStep) bool {
 }
 
 // questCopies is how many of an item one drop puts on the corpse, each a record of its own, for a
-// group, one each (the patterns are Lore): the Dynmath chain's smudged totems, the pestilence rats'
-// 3 and the keepers' 4 (a 2010 player guide), and 4 of each Clockwork Invasion boss's Operations,
-// Stage 2 to 6 (1000976-1000980, 1000619-1000623 on Heirloom): Riddik's by the owner, 2026-12-24,
-// the rest by work board 3716.
-var questCopies = map[int]int{701338: 3, 701341: 4, 701344: 4, 701347: 4, 701350: 4,
+// group, one each (Lore patterns, so a take-all leaves the rest): the Dynmath chain's smudged totems, the pestilence
+// rats' 3 and the keepers' 4 (a 2010 player guide), the Tae Ew Tunneler's ore (700824), 2 (player
+// guides, 2007 to 2010), and 4 of each Clockwork Invasion boss's Operations, Stage 2 to 6
+// (1000976-1000980, 1000619-1000623 on Heirloom): Riddik's by the owner, 2026-12-24, the rest by
+// work board 3716.
+var questCopies = map[int]int{700824: 2, 701338: 3, 701341: 4, 701344: 4, 701347: 4, 701350: 4,
 	1000976: 4, 1000977: 4, 1000978: 4, 1000979: 4, 1000980: 4,
 	1000619: 4, 1000620: 4, 1000621: 4, 1000622: 4, 1000623: 4}
 

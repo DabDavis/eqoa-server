@@ -470,6 +470,21 @@ func TestAKillDropsItsCopies(t *testing.T) {
 	}
 }
 
+// The Tae Ew Tunneler's corpse holds two of his ore, a record each,
+// so that two of a group can take one each; a restart's kept drops keep them apart.
+func TestTheTunnelersOreDropsTwoApart(t *testing.T) {
+	const ore = 700824
+	d := &questDrops{}
+	for range questCopies[ore] {
+		d.add(database.CharInventoryEntry{StackLeft: 1, EquipLoc: -1, Pattern: database.ItemPatternRecord{PatternID: ore, MaxStack: 999}})
+	}
+	for what, d := range map[string]*questDrops{"placed": d, "kept": restoreDrops(d.died, d.kept())} {
+		if len(d.items) != 2 || d.items[0].StackLeft != 1 || d.items[1].StackLeft != 1 {
+			t.Fatalf("%s: %v, want two records of one ore", what, d.items)
+		}
+	}
+}
+
 // A Lore piece that every player of the kill holds already stays off the corpse: none of them could
 // take it, and the body lay there with it (Live petition 7771). One of them without it, one on the
 // step, or a piece that is no Lore item, and it drops as ever.

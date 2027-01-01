@@ -27,8 +27,13 @@ import (
 // and stay Ascended. The robe must be in the pack, not worn: a worn robe's look and
 // figures are the equip code's, and a swap under it is not worth the risk.
 
-// MetamorphicBoxName is the box's record's name.
-const MetamorphicBoxName = "Metamorphic Box"
+// MetamorphicBoxName is the box's record's name, and odansWardrobe its other:
+// the quest's record, where the December 26 quest-reward sweep renamed it
+// (petition 8913: the box did nothing under it).
+const (
+	MetamorphicBoxName = "Metamorphic Box"
+	odansWardrobe      = "Odan's Wardrobe"
+)
 
 // metamorphicRobes is the robe's base name; metamorphicWards its forms in the box's
 // order, the first the base name itself.
@@ -51,7 +56,11 @@ const (
 
 // IsMetamorphicBox is whether an item record is the box: worn nowhere and so named.
 func IsMetamorphicBox(p *database.ItemPatternRecord) bool {
-	return p != nil && p.EquipSlot == -1 && strings.EqualFold(strings.TrimSpace(p.ItemName), MetamorphicBoxName)
+	if p == nil || p.EquipSlot != -1 {
+		return false
+	}
+	n := strings.TrimSpace(p.ItemName)
+	return strings.EqualFold(n, MetamorphicBoxName) || strings.EqualFold(n, odansWardrobe)
 }
 
 // metamorphicForm is which form a record's name is (its ward's index) and whether

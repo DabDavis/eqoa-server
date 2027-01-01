@@ -26,6 +26,12 @@ func addRobe(t *testing.T, db *database.SQLiteDB, name string) int {
 // lightning, cold and round, an Ascended robe staying Ascended; the box stays.
 // A worn robe, or none, is refused and told so.
 func TestTheMetamorphicBoxReshapesTheRobes(t *testing.T) {
+	for _, name := range []string{MetamorphicBoxName, odansWardrobe} {
+		t.Run(name, func(t *testing.T) { testTheBoxReshapesTheRobes(t, name) })
+	}
+}
+
+func testTheBoxReshapesTheRobes(t *testing.T, boxName string) {
 	f := newScribeFixture(t)
 	w := entity.NewWorld()
 	w.SessionManager = session.NewManager()
@@ -41,7 +47,7 @@ func TestTheMetamorphicBoxReshapesTheRobes(t *testing.T) {
 	}
 	box, err := f.db.Exec(`INSERT INTO itempattern (itemcost, unk1, itemicon, unk2, equipslot, unk3, trade, rent, unk4, attacktype,
 		weapondamage, unk5, levelreq, maxstack, maxhp, duration, classuse, raceuse, procanim, lore, unk6, craft, itemname, itemdesc, model, color)
-		VALUES (0, 0, 2006580784, 0, -1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 32767, 1023, 7, 1, 0, 0, ?, '', 0, 0)`, MetamorphicBoxName)
+		VALUES (0, 0, 2006580784, 0, -1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 32767, 1023, 7, 1, 0, 0, ?, '', 0, 0)`, boxName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +90,7 @@ func TestTheMetamorphicBoxReshapesTheRobes(t *testing.T) {
 		}
 		f.loadList()
 	}
-	if !has("Metamorphic Robes") || !has(MetamorphicBoxName) || len(held()) != 2 {
+	if !has("Metamorphic Robes") || !has(boxName) || len(held()) != 2 {
 		t.Fatalf("after four uses: %v", held())
 	}
 

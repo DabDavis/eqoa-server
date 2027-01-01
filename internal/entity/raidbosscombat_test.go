@@ -116,7 +116,7 @@ func TestRaidBossCombatPetAreaRoot(t *testing.T) {
 	pet := &NPC{ServerID: 778, Owner: c.p.ServerID, X: b.X, Y: b.Y, Z: b.Z}
 	spell := rootSpell()
 	spell.Area = SpellArea{Centre: AreaOnTarget, Radius: 12}
-	w.petRootLocked(&petState{owner: c.p, npc: pet}, b, &spell, c.t0)
+	w.petRootLocked(&petState{owner: c.p, npc: pet}, b, &spell, 0, c.t0)
 	if b.rooted(c.t0) || !guard.rooted(c.t0) {
 		t.Fatal("only the guard should take the area root")
 	}

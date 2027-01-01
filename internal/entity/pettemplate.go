@@ -813,6 +813,7 @@ func (w *World) petSplashLocked(ps *petState, t *NPC, c *petCast, a *templateAbi
 		}
 		log.Printf("Pet: %s's %q splashes %q on %s for %d before the balance", ps.owner.Name, pet.Name, c.spell.Name, o.Name, raw)
 		w.petDamageLocked(ps, o, taken, now, numberSpell)
+		w.petAbilityHateLocked(ps, o, a.HateAdd)
 	}
 }
 
@@ -822,7 +823,7 @@ func (w *World) petSplashLocked(ps *petState, t *NPC, c *petCast, a *templateAbi
 // the con (balancecon's root_resist_pct at the pet's balance level, the
 // arcane resist debuffs on it taken off: root.go), and freed as any root is
 // by a hit (rootBreakLocked: the pet's own melee too).
-func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.Time) {
+func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, hateAdd int, now time.Time) {
 	pet, d := ps.npc, &spell.Def
 	if d.Duration <= 0 {
 		return
@@ -852,6 +853,7 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 		}
 		w.affected[o.ServerID] = o
 		o.stopMoving()
+		w.petAbilityHateLocked(ps, o, hateAdd)
 		log.Printf("Pet: %s's %q roots %s with %q for %v", ps.owner.Name, pet.Name, o.Name, spell.Name, d.Duration)
 	}
 }
@@ -867,7 +869,7 @@ func (w *World) petRootLocked(ps *petState, t *NPC, spell *CastSpell, now time.T
 // creature angered at the pet (a hostile act, as its hit is: a point of hate).
 // This stat debuff has no damage component. No time, nothing. Must be
 // called with the lock held.
-func (w *World) petDebuffLocked(ps *petState, t *NPC, spell *CastSpell, now time.Time) {
+func (w *World) petDebuffLocked(ps *petState, t *NPC, spell *CastSpell, hateAdd int, now time.Time) {
 	pet, d := ps.npc, &spell.Def
 	if d.Duration <= 0 || t.duelHeld() {
 		return
@@ -899,6 +901,7 @@ func (w *World) petDebuffLocked(ps *petState, t *NPC, spell *CastSpell, now time
 	}
 	w.affected[t.ServerID] = t
 	w.updateAggro(t, pet.ServerID, 1)
+	w.petAbilityHateLocked(ps, t, hateAdd)
 	log.Printf("Pet: %s's %q debuffs %s with %q for %v: %+v", ps.owner.Name, pet.Name, t.Name, spell.Name, d.Duration, loss)
 }
 
@@ -1023,6 +1026,7 @@ func (w *World) petDoTLocked(ps *petState, t *NPC, spell *CastSpell, a *template
 	}
 	w.affected[t.ServerID] = t
 	log.Printf("Pet: %s's %q puts %q on %s: %d a tick for %v", ps.owner.Name, pet.Name, spell.Name, t.Name, tick, dur)
+	w.petAbilityHateLocked(ps, t, a.HateAdd)
 	w.tickNPCEffectLocked(t, ae, now)
 }
 
@@ -1169,7 +1173,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		case database.AbilityNuke, database.AbilityAoE, database.AbilityLifetap:
 			w.petSplashLocked(ps, target, c, a, now)
 		case database.AbilityRoot:
-			w.petRootLocked(ps, target, c.spell, now)
+			w.petRootLocked(ps, target, c.spell, a.HateAdd, now)
 		}
 		return
 	}
@@ -1206,6 +1210,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		took := 0
 		if taken > 0 {
 			_, took = w.petHitTookAsLocked(ps, t, taken, now, true, numberSpell, resistClass(resist))
+			w.petAbilityHateLocked(ps, t, a.HateAdd)
 		}
 		if drained > 0 {
 			// a tap heals the pet by what it took (a player's tap's rule, lifetap.go):
@@ -1233,14 +1238,14 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 			return
 		}
 		pet.LastCombatTime = now
-		w.petRootLocked(ps, t, c.spell, now)
+		w.petRootLocked(ps, t, c.spell, a.HateAdd, now)
 	case database.AbilityDebuff:
 		t := w.NPCs[c.target]
 		if t == nil || t.Dead || t.World != pet.World {
 			return
 		}
 		pet.LastCombatTime = now
-		w.petDebuffLocked(ps, t, c.spell, now)
+		w.petDebuffLocked(ps, t, c.spell, a.HateAdd, now)
 	case database.AbilityHeal:
 		n := petHealFigure(c.spell, a)
 		if pet.sheet != nil {
@@ -1404,9 +1409,9 @@ func petTauntFigure(hits [][3]float64, level int) (n int, ok bool) {
 // through the balance as its hits are.
 func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC, now time.Time) bool {
 	pet := ps.npc
-	defer w.petTauntHateCutLocked(ps, t)()          // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
-	w.petTauntHateLocked(pet, t, ps.secondTaunt(a)) // the top of its hate, or its hate added (tauntadd.go)
-	w.showPetTauntLocked(pet, t.ServerID)           // pet.go
+	defer w.petTauntHateCutLocked(ps, t)()                     // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
+	w.petTauntHateLocked(pet, t, ps.secondTaunt(a), a.HateAdd) // the top of its hate, or its hate added (tauntadd.go)
+	w.showPetTauntLocked(pet, t.ServerID)                      // pet.go
 	pet.LastCombatTime = now
 	if n, ok := petTauntFigure(a.Hits, pet.Level); ok {
 		if n == 0 {
@@ -1444,6 +1449,12 @@ func (ps *petState) secondTaunt(a *templateAbility) bool {
 // petTopHateLocked puts the pet at the top of t's hate and a margin over it
 // (pettauntmargin.go), and makes it what t fights (a training dummy's hate is its own: dummy.go).
 func (w *World) petTopHateLocked(pet, t *NPC) {
+	w.petTopHateAddLocked(pet, t, 0)
+}
+
+// petTopHateAddLocked is petTopHateLocked with a taunt's hate_add on the margin
+// (database.TemplateAbility.HateAdd).
+func (w *World) petTopHateAddLocked(pet, t *NPC, extra int64) {
 	if t.Dummy != NotDummy {
 		w.dummyTopHateLocked(t, pet.ServerID, time.Now()) // a dummy's hate is its own (dummy.go, petition 1484)
 		return
@@ -1461,8 +1472,8 @@ func (w *World) petTopHateLocked(pet, t *NPC) {
 	if t.Threats == nil {
 		t.newHateList(0)
 	}
-	if want := top + petTauntMargin(pet, top); t.Threats[pet.ServerID] < want {
-		t.Threats[pet.ServerID] = want // the top and a margin (pettauntmargin.go)
+	if want := top + petTauntMargin(pet, top) + extra; t.Threats[pet.ServerID] < want {
+		t.Threats[pet.ServerID] = want // the top and a margin (pettauntmargin.go), a taunt's hate_add on it
 	}
 	t.CurrentEnemy = w.tauntedLocked(t, pet.ServerID) // a preferred foe of its stays its enemy (prefer.go)
 	w.wakeNPCLocked(t)                                // npcsets.go

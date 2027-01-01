@@ -54,8 +54,8 @@ import (
 //     (questmarkssellers.go); once held, the hand-in NPC alone is marked.
 //
 // A client may answer with a filter (the map's quest filters,
-// questmarksfilter.go): its set is then the filter's quests alone, at any
-// level below the player's, and the next of each chain the player's level
+// questmarksfilter.go): its set is then the steps under way and the filter's
+// quests to take alone, at any level below the player's, and the next of each chain the player's level
 // keeps from it, flagged for later.
 //
 // A PS2 ignores the offer and is sent nothing. Each NPC's mark is at its spawn
@@ -390,16 +390,17 @@ func (q *QuestEngine) markSpotsLocked(now time.Time) map[string][]entity.NPCSpot
 // called with q.mu held.
 func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questChar, now time.Time) ([]questMark, bool) {
 	var world uint8
-	var x, z float32
+	var x, y, z float32
 	if q.gw != nil {
-		w, px, _, pz, ok := q.gw.PlayerPlace(p)
+		w, px, py, pz, ok := q.gw.PlayerPlace(p)
 		if !ok {
 			return nil, false
 		}
-		world, x, z = w, px, pz
+		world, x, y, z = w, px, py, pz
 	} else {
-		world, x, z = p.World, p.X, p.Z
+		world, x, y, z = p.World, p.X, p.Y, p.Z
 	}
+	eye := markEye{level: p.Level, world: world, x: x, y: y, z: z, high: true}
 	spots := q.markSpotsLocked(now)
 	dist := func(s entity.NPCSpot) float32 {
 		if s.World != world {
@@ -464,11 +465,12 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 	}
 	var allow func(wayHop) bool // the way marks' trips the player may take, made at the first
-	// the map's quest filter (questmarksfilter.go): its quests alone
+	// the map's quest filter (questmarksfilter.go): its quests to take alone; the
+	// steps under way are marked whatever it is
 	filter := c.marksFilter
 	for _, cq := range c.active() {
 		qu := q.cat.byID[cq.QuestID]
-		if qu == nil || !q.inFilterLocked(p, qu, filter) {
+		if qu == nil {
 			continue
 		}
 		// its step, or each of its group's not yet done (questanyorder.go)
@@ -487,24 +489,30 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				// would only say it again
 				mq.line = ""
 			}
-			kind, at := q.stepSpotsLocked(spots, st, c.serverID, world, x, z)
-			for _, s := range at {
-				addAt(kind, s, mq)
-			}
-			// none in the player's world, or in another of its homes (the
-			// Homelands: coaches between them): the way there
-			// (questmarkspots.go, questcoachway.go)
-			if here := wayNodeAt(world, x, z); len(at) > 0 && wayNodeOf(at[0]) != here {
+			// the way to a mark in another world than the player's, or in another
+			// of its homes (the Homelands: coaches between them), once a travel NPC
+			// (questmarkspots.go, questcoachway.go); true where there is such a one
+			ways := []entity.EntityID(nil)
+			wayTo := func(at []entity.NPCSpot, mq markQuest, what string) bool {
+				here := wayNodeAt(world, x, z)
+				if len(at) == 0 || wayNodeOf(at[0]) == here {
+					return false
+				}
 				if allow == nil {
 					allow = q.wayAllowLocked(c.serverID)
 				}
-				if h, ok := q.wayToLocked(spots, here, wayNodeOf(at[0]), x, z, allow); ok {
-					wq := mq
-					wq.line = st.Journal
-					wq.detail = wayLine(h, "")
-					addAt(markStep, h.from, wq)
+				if h, ok := q.wayToLocked(spots, here, at[0], x, z, allow); ok && !slices.Contains(ways, h.from.ID) {
+					ways = append(ways, h.from.ID)
+					mq.line, mq.detail = st.Journal, wayLine(h, what)
+					addAt(markStep, h.from, mq)
 				}
-			} else if len(at) > 0 {
+				return true
+			}
+			kind, at := q.stepSpotsFor(spots, st, c.serverID, eye)
+			for _, s := range at {
+				addAt(kind, s, mq)
+			}
+			if !wayTo(at, mq, "") && len(at) > 0 {
 				// the step's errand opens a far shorter way than the road: its
 				// waysender too (questmarkerrand.go)
 				if h, ok := q.errandWayLocked(spots, p, qu.ID, st, world, x, z, at[0]); ok {
@@ -518,8 +526,13 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			for _, h := range q.lackedDropsLocked(p, st) {
 				hq := mq
 				hq.detail = fmt.Sprintf("%s drops %s", h.TargetWords(), cmp.Or(q.names[h.Items[0].PatternID], "it"))
-				hk, hat := q.stepSpotsLocked(spots, h, c.serverID, world, x, z)
+				many := len(h.Targets()) > maxDropNames
+				hk, hat := q.dropSpotsFor(spots, h, c.serverID, eye)
+				wayTo(hat, mq, q.names[h.Items[0].PatternID])
 				for _, s := range hat {
+					if many { // too many to name: the creature marked
+						hq.detail = fmt.Sprintf("%s drops %s", strings.TrimSpace(s.Name), cmp.Or(q.names[h.Items[0].PatternID], "it"))
+					}
 					addAt(hk, s, hq)
 				}
 			}
@@ -533,6 +546,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				if sm.nearest && len(sat) > 1 {
 					sat = sat[:1] // a line naming no seller: the nearest alone (Live petition 5771)
 				}
+				wayTo(sat, mq, strings.TrimPrefix(sm.detail, "Sells "))
 				for _, s := range sat {
 					addAt(sk, s, sq)
 				}

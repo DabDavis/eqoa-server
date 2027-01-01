@@ -114,13 +114,17 @@ func (q *QuestEngine) wayAllowLocked(serverID uint32) func(wayHop) bool {
 	}
 	refuses := q.coachRefuserLocked(sess)
 	var evil, known bool // the player's side, when one is in the world
+	level := 0
 	if sess != nil && q.gw != nil {
 		if p := q.gw.SessionPlayer(sess); p != nil {
-			evil, known = q.gw.EvilSide(p), true
+			evil, known, level = q.gw.EvilSide(p), true, p.Level
 		}
 	}
 	c := q.charLocked(serverID)
 	return func(h wayHop) bool {
+		if h.portal {
+			return (!known || level >= h.minLevel) && (sess == nil || holdsWorld(sess, h.to))
+		}
 		if !h.coach {
 			return (!known || h.side.takes(evil)) && q.wayHopOpenLocked(c, h)
 		}
@@ -185,7 +189,7 @@ func (q *QuestEngine) CoachStops(p *entity.Player, coach *entity.NPC, dests []en
 			continue
 		}
 		for _, st := range openSteps(qu, cq) {
-			_, at := q.stepSpotsLocked(spots, st, c.serverID, coach.World, coach.SpawnX, coach.SpawnZ)
+			_, at := q.stepSpotsFor(spots, st, c.serverID, markEye{level: p.Level, world: coach.World, x: coach.SpawnX, y: coach.SpawnY, z: coach.SpawnZ, high: true})
 			if len(at) == 0 {
 				continue
 			}

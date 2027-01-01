@@ -117,6 +117,7 @@ type Kept struct {
 	MercMenuStats    bool  `json:"mercmenustats,omitempty"`
 	GroupReg         bool  `json:"group_reg,omitempty"`
 	ItemLinks        bool  `json:"item_links,omitempty"`
+	QuestLinks       bool  `json:"quest_links,omitempty"`
 	ReportNotice     bool  `json:"report_notice,omitempty"`
 	BoonNotice       bool  `json:"boon_notice,omitempty"`
 	WorldLoadPending bool  `json:"world_load_pending,omitempty"`
@@ -333,6 +334,7 @@ func (s *Session) Keep() Kept {
 		Surnames:           s.surnames,
 		GroupReg:           s.groupReg,
 		ItemLinks:          s.itemLinks,
+		QuestLinks:         s.questLinks,
 		ReportNotice:       s.reportNotice,
 		BoonNotice:         s.boonNotice,
 		WorldLoadPending:   s.worldLoadPending,
@@ -552,6 +554,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.surnames = k.Surnames
 	s.groupReg, s.groupRegSent = k.GroupReg, ""
 	s.itemLinks = k.ItemLinks
+	s.questLinks = k.QuestLinks
 	s.reportNotice = k.ReportNotice
 	s.boonNotice = k.BoonNotice
 	s.worldLoadPending = k.WorldLoadPending

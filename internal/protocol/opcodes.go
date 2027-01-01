@@ -1527,11 +1527,13 @@ const (
 const (
 	// OpcodeItemLinksOffer is not retail, both ways. Server to client at every
 	// world entry: a u8, 1, the layout of OpcodeItemLinkLine and
-	// OpcodeItemLinkRecord. A PS2 ignores it (CLIENT's dispatcher has no case
+	// OpcodeItemLinkRecord, then a u8, 1, the journal's quests link too
+	// (petition 8916; an older client reads the layout alone). A PS2 ignores it (CLIENT's dispatcher has no case
 	// above 0x1402 and no default) and never answers. Client to server: a u8,
 	// 1 this client takes links (it is sent OpcodeItemLinkLine and may send
-	// OpcodeItemLinkSay), 0 it does not (plain lines from then on); a wider
-	// answer is read by its first byte. Kept on the session, through a keep
+	// OpcodeItemLinkSay), 0 it does not (plain lines from then on); then a u8,
+	// 1 quest links too (none: an older client, sent their words plain). Kept
+	// on the session, through a keep
 	// restart; a session that never answers takes none.
 	OpcodeItemLinksOffer GameOpcode = 0x7E4F
 
@@ -1544,8 +1546,10 @@ const (
 	// units: the line as typed, each link's item name in its place), u8 link
 	// count, then each link: u16 start, u16 length (UTF-16 units into the
 	// text, at least 1), u8 list (0 the pack, worn items among it; 1 the
-	// bank), u32 key (the record's key as the client files it,
-	// VIItemList::GetSlotId, as 0x003E sends it). A link that does not
+	// bank; 2 the quest journal), u32 key (the record's key as the client
+	// files it, VIItemList::GetSlotId, as 0x003E sends it; for list 2, the
+	// CRC-32 (IEEE) of the journal line's UTF-16LE units as the server sent
+	// them). A link that does not
 	// resolve to a record the sender holds is its plain text; past four in a
 	// line the rest are plain text too.
 	OpcodeItemLinkSay GameOpcode = 0x7E50
@@ -1566,8 +1570,10 @@ const (
 	// world, at most 30 in 10 s a session.
 	OpcodeItemLinkAsk GameOpcode = 0x7E52
 
-	// OpcodeItemLinkRecord is a link's item, server to the asker: u32 link id,
-	// u8 status (1 the item follows; 0 no such link: never made, or expired an
+	// OpcodeItemLinkRecord is a link's item or quest, server to the asker: u32
+	// link id, u8 status (1 the item follows; 2 a quest's: its name and its
+	// text, each a u32 count of UTF-16 units and the units (at most 127 and
+	// 511); 0 no such link: never made, or expired an
 	// hour after it was last linked), then for 1 the item as 0x003B's body
 	// (the record as every record outside the MemoryDump goes: worn slot -1,
 	// quick slot -1), its key the link id, as the linker held it when it was

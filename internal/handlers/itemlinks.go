@@ -8,6 +8,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +27,9 @@ import (
 // Item links in chat, EQ1's (a GM's petition 1463, 2026-11-10): a
 // player puts a link to one of its own items in a chat line, and whoever clicks
 // it sees the item, its figures as the linker held it then, in a small window.
+// Quests in its journal are linked the same way (petition 8916; questlinks.go):
+// the window shows the quest's name, level, giver and the linker's journal line.
+// Only a client that answers the offer's second byte 1 is sent quest links.
 //
 // The server offers it at every world entry (protocol.OpcodeItemLinksOffer, a
 // u8 1; a PS2 ignores it) and a client that takes links answers 1. Such a
@@ -98,20 +102,23 @@ type ItemLinks struct {
 	asksSwept time.Time
 }
 
-// itemLinkRow is a character's item row: what a link is of.
+// itemLinkRow is a character's item row, or a quest of its journal: what a
+// link is of.
 type itemLinkRow struct {
 	owner  uint32 // the character (CharServerID)
-	itemID int    // charinventory.itemid
+	itemID int    // charinventory.itemid, 0 for a quest
+	quest  int    // the quest's id, 0 for an item
 }
 
-// itemLink is one link: its item, its name in the line, its linker.
+// itemLink is one link: its item or quest, its name in the line, its linker.
 type itemLink struct {
-	id   uint32
-	row  itemLinkRow
-	who  string // the linker's name, for the log
-	name string
-	rec  database.CharInventoryEntry // wireRecord's, with pointers of its own
-	at   time.Time                   // made, or last linked again
+	id     uint32
+	row    itemLinkRow
+	who    string // the linker's name, for the log
+	name   string
+	rec    database.CharInventoryEntry // wireRecord's, with pointers of its own
+	detail string                      // a quest's: what its window says
+	at     time.Time                   // made, or last linked again
 }
 
 // itemLinkAsks is one session's asks in its window.
@@ -142,13 +149,22 @@ func expired(at, now time.Time) bool { return now.Sub(at) > itemLinkTTL }
 // new one; made is whether it is new. The expired go first, and the oldest when
 // there are itemLinkMost.
 func (s *ItemLinks) make(owner uint32, who string, itemID int, rec database.CharInventoryEntry, name string) (id uint32, made bool) {
+	return s.makeLink(itemLinkRow{owner: owner, itemID: itemID}, who, rec, name, "")
+}
+
+// makeQuest is make for a quest of the character's journal, as its window
+// says it now.
+func (s *ItemLinks) makeQuest(owner uint32, who string, quest int, name, detail string) (id uint32, made bool) {
+	return s.makeLink(itemLinkRow{owner: owner, quest: quest}, who, database.CharInventoryEntry{}, name, detail)
+}
+
+func (s *ItemLinks) makeLink(row itemLinkRow, who string, rec database.CharInventoryEntry, name, detail string) (id uint32, made bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	s.sweepLocked(now)
-	row := itemLinkRow{owner, itemID}
 	for _, l := range s.rows[row] {
-		if l.name == name && reflect.DeepEqual(l.rec, rec) {
+		if l.name == name && l.detail == detail && reflect.DeepEqual(l.rec, rec) {
 			l.at = now
 			s.order.MoveToBack(s.byID[l.id])
 			return l.id, false
@@ -157,7 +173,7 @@ func (s *ItemLinks) make(owner uint32, who string, itemID int, rec database.Char
 	for len(s.byID) >= itemLinkMost {
 		s.dropLocked(s.order.Front())
 	}
-	l := &itemLink{id: s.nextIDLocked(), row: row, who: who, name: name, rec: rec, at: now}
+	l := &itemLink{id: s.nextIDLocked(), row: row, who: who, name: name, rec: rec, detail: detail, at: now}
 	s.addLocked(l)
 	return l.id, true
 }
@@ -272,6 +288,8 @@ type KeptItemLink struct {
 	Who    string                      `json:"who,omitempty"`
 	Name   string                      `json:"name"`
 	Record database.CharInventoryEntry `json:"record"`
+	Quest  int                         `json:"quest,omitempty"`
+	Detail string                      `json:"detail,omitempty"`
 	At     time.Time                   `json:"at"`
 }
 
@@ -283,7 +301,8 @@ func (s *ItemLinks) keep() []KeptItemLink {
 	out := make([]KeptItemLink, 0, len(s.byID))
 	for e := s.order.Front(); e != nil; e = e.Next() {
 		l := e.Value.(*itemLink)
-		out = append(out, KeptItemLink{ID: l.id, Owner: l.row.owner, Item: l.row.itemID, Who: l.who, Name: l.name, Record: l.rec, At: l.at})
+		out = append(out, KeptItemLink{ID: l.id, Owner: l.row.owner, Item: l.row.itemID, Who: l.who, Name: l.name, Record: l.rec,
+			Quest: l.row.quest, Detail: l.detail, At: l.at})
 	}
 	return out
 }
@@ -303,7 +322,8 @@ func (s *ItemLinks) restore(kept []KeptItemLink) int {
 		if _, used := s.byID[k.ID]; k.ID == 0 || used || k.Name == "" || expired(k.At, now) {
 			continue
 		}
-		s.addLocked(&itemLink{id: k.ID, row: itemLinkRow{k.Owner, k.Item}, who: k.Who, name: k.Name, rec: cloneEntry(k.Record), at: k.At})
+		s.addLocked(&itemLink{id: k.ID, row: itemLinkRow{owner: k.Owner, itemID: k.Item, quest: k.Quest}, who: k.Who, name: k.Name,
+			rec: cloneEntry(k.Record), detail: k.Detail, at: k.At})
 		n++
 	}
 	for len(s.byID) > itemLinkMost {
@@ -365,15 +385,17 @@ func plainText(s string) chatText { return chatText{text: s} }
 // form for a PS2.
 func writtenText(s string) chatText { return plainText(s).wrap("", "") }
 
-// textLink is one link of a chatText: its item's name, in runes of the text.
+// textLink is one link of a chatText: its item's or quest's name, in runes of
+// the text.
 type textLink struct {
 	at, n int
 	id    uint32      // its link, once made (made)
 	src   *linkSource // what makes it
+	quest bool        // a quest's, for the clients that take those
 }
 
-// linkSource is an item a line links, read as its linker holds it: what its
-// link is made of (ItemLinks.make), when the line is said.
+// linkSource is an item or a quest a line links, read as its linker holds it:
+// what its link is made of (ItemLinks.make, makeQuest), when the line is said.
 type linkSource struct {
 	links  *ItemLinks
 	owner  uint32
@@ -381,12 +403,21 @@ type linkSource struct {
 	itemID int
 	rec    database.CharInventoryEntry
 	name   string
+	quest  int    // the quest's id, 0 for an item
+	detail string // a quest's window
 }
 
 // make is the source's link (ItemLinks.make), logged once when it is new.
 func (src *linkSource) make() uint32 {
 	if src == nil || src.links == nil {
 		return 0
+	}
+	if src.quest != 0 {
+		id, made := src.links.makeQuest(src.owner, src.who, src.quest, src.name, src.detail)
+		if made {
+			log.Printf("ItemLinks: %s linked quest %d %q (link %d)", src.who, src.quest, src.name, id)
+		}
+		return id
 	}
 	id, made := src.links.make(src.owner, src.who, src.itemID, src.rec, src.name)
 	if made {
@@ -412,7 +443,7 @@ func (c chatText) clean(most int) chatText {
 	}
 	for _, l := range c.links {
 		plain(string(runes[pos:l.at]))
-		out.links = append(out.links, textLink{at: n, n: l.n, id: l.id, src: l.src})
+		out.links = append(out.links, textLink{at: n, n: l.n, id: l.id, src: l.src, quest: l.quest})
 		b.WriteString(string(runes[l.at : l.at+l.n]))
 		n += l.n
 		pos = l.at + l.n
@@ -540,8 +571,12 @@ func (c chatText) wireSpans(shown string, most int) []wireSpan {
 // relayTo queues one hearer's line: payload is the retail message (its opcode
 // first) a client without links is sent, of shown, line's text as this hearer
 // is shown it. A client that took links is sent the same wrapped in
-// OpcodeItemLinkLine with them, while line holds any that land in it.
+// OpcodeItemLinkLine with them, while line holds any that land in it; quest
+// links only to one that takes those.
 func relayTo(sess *session.Session, op protocol.GameOpcode, payload []byte, line chatText, shown string, most int) {
+	if !sess.QuestLinks() {
+		line = line.withoutQuestLinks()
+	}
 	if len(line.links) > 0 && sess.ItemLinks() {
 		if spans := line.wireSpans(shown, most); len(spans) > 0 {
 			queueReliable(sess, protocol.OpcodeItemLinkLine, buildItemLinkLine(spans, payload))
@@ -551,12 +586,24 @@ func relayTo(sess *session.Session, op protocol.GameOpcode, payload []byte, line
 	queueReliable(sess, op, payload)
 }
 
+// withoutQuestLinks is the line with its quest links as plain text.
+func (c chatText) withoutQuestLinks() chatText {
+	quest := func(l textLink) bool { return l.quest }
+	if !slices.ContainsFunc(c.links, quest) {
+		return c
+	}
+	c.links = slices.DeleteFunc(slices.Clone(c.links), quest)
+	return c
+}
+
 // --- on the wire -----------------------------------------------------------------
 
-// buildItemLinksOffer is OpcodeItemLinksOffer from the server: a u8, the layout.
+// buildItemLinksOffer is OpcodeItemLinksOffer from the server: a u8, the
+// layout, and a u8, 1, the journal's quests link too.
 func buildItemLinksOffer() []byte {
-	return build(protocol.OpcodeItemLinksOffer, 3, func(w *buffer.Writer) {
+	return build(protocol.OpcodeItemLinksOffer, 4, func(w *buffer.Writer) {
 		w.WriteByte(itemLinksLayout)
+		w.WriteByte(1)
 	})
 }
 
@@ -601,6 +648,17 @@ func buildItemLinkRecord(id uint32, rec *database.CharInventoryEntry, capes bool
 }
 
 // buildItemLinkGone is OpcodeItemLinkRecord for no such link: its id, 0.
+// buildQuestLinkRecord is OpcodeItemLinkRecord for a quest: status 2, its name
+// and what its window says.
+func buildQuestLinkRecord(id uint32, name, detail string) []byte {
+	return build(protocol.OpcodeItemLinkRecord, 2+4+1+8+2*(len(name)+len(detail)), func(w *buffer.Writer) {
+		w.WriteUint32(id)
+		w.WriteByte(2)
+		writeWideString(w, name, 2*questLinkNameMost+2)
+		writeWideString(w, detail, 2*questLinkDetailMost+2)
+	})
+}
+
 func buildItemLinkGone(id uint32) []byte {
 	return build(protocol.OpcodeItemLinkRecord, 2+4+1, func(w *buffer.Writer) {
 		w.WriteUint32(id)
@@ -683,6 +741,7 @@ func (h *ChatHandler) HandleItemLinksAnswer(sess *session.Session, msg *protocol
 	}
 	on := data[0] != 0 && !sess.OG() // an [OG] character's: plain lines (ogaccount.go)
 	sess.SetItemLinks(on)
+	sess.SetQuestLinks(on && len(data) > 1 && data[1] != 0)
 	log.Printf("ItemLinks: %s %s", sess.RemoteAddr(), map[bool]string{true: "takes links", false: "takes plain lines"}[on])
 	return nil
 }
@@ -771,7 +830,7 @@ func (h *ChatHandler) linkedLine(sess *session.Session, player *entity.Player, u
 		b.WriteString(plain)
 		n += utf8.RuneCountInString(plain)
 		k := utf8.RuneCountInString(l.src.name)
-		out.links = append(out.links, textLink{at: n, n: k, src: l.src})
+		out.links = append(out.links, textLink{at: n, n: k, src: l.src, quest: l.src.quest != 0})
 		b.WriteString(l.src.name)
 		n += k
 		pos = l.end
@@ -788,11 +847,14 @@ func splitsPair(units []uint16, i int) bool {
 }
 
 // linkSourceOf is the record the sender's client files under key in its list
-// (0 the pack, 1 the bank), resolved through the session's copy of that list
+// (0 the pack, 1 the bank; 2 the quest journal, questlinks.go), resolved through the session's copy of that list
 // as every request is (never as a position), and read as the client is sent it;
 // nil when the list does not hold it, its row is not the sender's in that list
 // now, or its name shows as nothing.
 func (h *ChatHandler) linkSourceOf(sess *session.Session, player *entity.Player, which byte, key uint32) *linkSource {
+	if which == itemLinkListQuest {
+		return h.questSource(player, key)
+	}
 	var l *invList
 	switch which {
 	case 0:
@@ -851,7 +913,11 @@ func (h *ChatHandler) HandleItemLinkAsk(sess *session.Session, msg *protocol.Mes
 		log.Printf("ItemLinks: %s asked for link %d: no such link", who, id)
 		return nil
 	}
-	queueReliable(sess, protocol.OpcodeItemLinkRecord, buildItemLinkRecord(id, &l.rec, readsCapes(sess)))
+	if l.row.quest != 0 {
+		queueReliable(sess, protocol.OpcodeItemLinkRecord, buildQuestLinkRecord(id, l.name, l.detail))
+	} else {
+		queueReliable(sess, protocol.OpcodeItemLinkRecord, buildItemLinkRecord(id, &l.rec, readsCapes(sess)))
+	}
 	log.Printf("ItemLinks: %s viewed link %d (%q, %s's)", who, id, l.name, l.who)
 	return nil
 }

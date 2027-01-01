@@ -935,7 +935,7 @@ func TestItemLinksOfferAndAnswer(t *testing.T) {
 			offers = append(offers, d)
 		}
 	}
-	if want := []byte{0x4F, 0x7E, 1}; len(offers) != 1 || !bytes.Equal(offers[0], want) {
+	if want := []byte{0x4F, 0x7E, 1, 1}; len(offers) != 1 || !bytes.Equal(offers[0], want) {
 		t.Fatalf("offered %x, want one %x", offers, want)
 	}
 
@@ -947,12 +947,15 @@ func TestItemLinksOfferAndAnswer(t *testing.T) {
 	for _, c := range []struct {
 		data []byte
 		want bool
-	}{{[]byte{1}, true}, {nil, true}, {[]byte{0}, false}, {[]byte{1, 0, 0, 0}, true}, {[]byte{0, 0, 0, 0}, false}} {
+	}{{[]byte{1}, true}, {nil, true}, {[]byte{0}, false}, {[]byte{1, 0, 0, 0}, true}, {[]byte{1, 1}, true}, {[]byte{0, 0, 0, 0}, false}} {
 		if err := ch.HandleItemLinksAnswer(sess, incoming(protocol.OpcodeItemLinksOffer, c.data)); err != nil {
 			t.Fatal(err)
 		}
 		if sess.ItemLinks() != c.want {
 			t.Fatalf("after %x: %v, want %v", c.data, sess.ItemLinks(), c.want)
+		}
+		if quests := c.want && len(c.data) > 1 && c.data[1] != 0; sess.QuestLinks() != quests {
+			t.Fatalf("after %x: quest links %v, want %v", c.data, sess.QuestLinks(), quests)
 		}
 	}
 	r := NewRegistry()
@@ -967,12 +970,13 @@ func TestItemLinksOfferAndAnswer(t *testing.T) {
 	}
 }
 
-// The messages on the wire, as the client's test reads them: the offer a u8 1;
+// The messages on the wire, as the client's test reads them: the offer a u8 1
+// and a u8 1 (quest links);
 // a wrapped line its links (count, then u16 start, u16 length, u32 id each)
 // and the inner message whole; a record's answer the id, 1 and the record, its
 // key the id; no such link the id and 0. And a line with links read back.
 func TestItemLinksOnTheWire(t *testing.T) {
-	if got, want := buildItemLinksOffer(), []byte{0x4F, 0x7E, 1}; !bytes.Equal(got, want) {
+	if got, want := buildItemLinksOffer(), []byte{0x4F, 0x7E, 1, 1}; !bytes.Equal(got, want) {
 		t.Errorf("the offer %x, want %x", got, want)
 	}
 	inner := clientMessagePayload("Alice: Rusty Sword")

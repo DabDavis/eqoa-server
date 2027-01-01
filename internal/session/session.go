@@ -429,6 +429,9 @@ type Session struct {
 	// with links goes to it as OpcodeItemLinkLine. A client that never
 	// answered (a PS2, an older build), or answered 0, is sent the retail line.
 	itemLinks bool
+	// questLinks: it answered with a second byte 1 as well, so the quest
+	// links in a line go to it too.
+	questLinks bool
 
 	// resume is the MemoryDump a session carried through a restart is due,
 	// and resumed whether it was carried through one (keep.go)
@@ -1048,6 +1051,20 @@ func (s *Session) SetItemLinks(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.itemLinks = on
+}
+
+// SetQuestLinks records whether the client takes quest links as well.
+func (s *Session) SetQuestLinks(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.questLinks = on
+}
+
+// QuestLinks is whether the client takes quest links (SetQuestLinks).
+func (s *Session) QuestLinks() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.questLinks
 }
 
 // ItemLinks is whether the client takes chat lines with links (SetItemLinks).

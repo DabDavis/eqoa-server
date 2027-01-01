@@ -54,12 +54,9 @@ func writeString8(w *buffer.Writer, s string, maxBytes int) {
 	w.WriteBytes(b)
 }
 
-// writeWideString writes a string as VIMemStream::ReadString(unsigned short *,
-// MaxBytes) (0x00CB87E8) reads one: a u32 count of UTF-16 units, then the
-// units. CLIENT keeps it only when count+1 <= MaxBytes/2, so it is cut to that
-// (never between the halves of a surrogate pair). The count is of units:
-// buffer.WriteStringUnicode counts runes, which differs past the BMP.
-func writeWideString(w *buffer.Writer, s string, maxBytes int) {
+// wideUnits is s as writeWideString sends it: its UTF-16 units, cut to fit
+// maxBytes with the client's NUL.
+func wideUnits(s string, maxBytes int) []uint16 {
 	u := utf16.Encode([]rune(s))
 	if n := maxBytes/2 - 1; len(u) > n {
 		u = u[:n]
@@ -67,6 +64,16 @@ func writeWideString(w *buffer.Writer, s string, maxBytes int) {
 			u = u[:k-1]
 		}
 	}
+	return u
+}
+
+// writeWideString writes a string as VIMemStream::ReadString(unsigned short *,
+// MaxBytes) (0x00CB87E8) reads one: a u32 count of UTF-16 units, then the
+// units. CLIENT keeps it only when count+1 <= MaxBytes/2, so it is cut to that
+// (never between the halves of a surrogate pair). The count is of units:
+// buffer.WriteStringUnicode counts runes, which differs past the BMP.
+func writeWideString(w *buffer.Writer, s string, maxBytes int) {
+	u := wideUnits(s, maxBytes)
 	w.WriteUint32(uint32(len(u)))
 	for _, c := range u {
 		w.WriteUint16(c)
@@ -795,7 +802,7 @@ func SendQuestPopupMulti(sess *session.Session, counter uint32, greeting string,
 func buildQuestAdd(journalToken uint32, title string) []byte {
 	return build(protocol.OpcodeAddQuestLog, 2+4+4+254, func(w *buffer.Writer) {
 		w.WriteUint32(journalToken)
-		writeWideString(w, title, 256)
+		writeWideString(w, title, questLineBytes)
 	})
 }
 

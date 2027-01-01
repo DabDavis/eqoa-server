@@ -2469,7 +2469,7 @@ func (h *CharacterHandler) queueMemoryDumpAt(sess *session.Session, player *enti
 	// line as ReadString(m_questTitle[q], 256): at most eight
 	writer.WriteUint32(uint32(len(journal)))
 	for _, line := range journal {
-		writeWideString(writer, line, 256)
+		writeWideString(writer, line, questLineBytes)
 	}
 
 	// === Inventory + Bank sections === (read above: fitItemLists)

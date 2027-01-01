@@ -22,7 +22,8 @@ import (
 //
 // A client that reads the server's offer of quest marks (OpcodeQuestMarkers'
 // u32 with questMarksOfferFilters) may answer with filter bits in the u32's
-// second byte (markFilter*); its set is then the filter's quests alone:
+// second byte (markFilter*); its set is then the filter's quests to take, and every
+// step under way:
 //
 //   - a quest is the filter's when it is one itself (questOwnFilters, for the
 //     player's class: a spell or armour among its rewards for the class, a
@@ -36,7 +37,9 @@ import (
 //     at its lowest level) is marked too, flagged questFlagLater: one whose
 //     earlier quests are all finished (the next of its chain, however far its
 //     level), and one that requires none within laterStartWithin levels;
-//   - the steps marked are those of its quests under way.
+//   - the steps of every quest under way are marked, the filter's or not: until
+//     2027-01-01 a filter hid them, and as it is kept for every character, players
+//     wrote that their marks were gone (petitions 7089, 7302 and 8149).
 //
 // A filter's quest's detail says what it opens or leads to before its
 // rewards; a were line's quest says its line first, whatever the filter

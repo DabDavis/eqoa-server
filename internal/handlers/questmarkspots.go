@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"slices"
 	"sort"
@@ -22,38 +23,21 @@ import (
 //     standing) the originals a step's spawns come again by (spawnonly.go);
 //   - a kill or loot step: the character's own spawned copies of its
 //     creatures (the step's Target and Also) where they stand, else their
-//     nearest CAMPS, never one stray: the spawns of every name the step counts
-//     within huntCampLink of one another are a camp, and a camp of fewer than
-//     huntCampFew (or the world's biggest, if smaller) counts only where no
-//     bigger one stands within huntCampFar of it (Freeport's lone orc pawns,
-//     the only camp of three 11,000 off). A mark is at a camp's spawn nearest its middle
-//     (a real creature's place). None in the player's world: the biggest
-//     elsewhere. A pinned spawn is marked besides. A camp whose every creature
-//     is down for longer than huntGoneFor is passed over while another has one
-//     standing, and where the step wants as many as there are places with one
-//     such slow creature each, every place is marked (petition 7501: quest
-//     100905's three agents, one a place and an hour in coming back; with two
-//     of their notes in hand the map showed the two dead ones' places and never
-//     the third's);
+//     best CAMPS for this player (questmarkshunt.go): the spawns within
+//     huntCampLink of one another are a camp, and a mark is at a camp's spawn
+//     nearest its middle (a real creature's place). A pinned spawn is marked
+//     besides;
 //   - a reach step: its place.
 //
-// The marks are the nearest maxMarkSpots (maxMarkEach where the step wants one
+// The marks are at most maxMarkSpots (maxMarkEach where the step wants one
 // of each place), the player's world first. And where none is in the player's
-// world, a "way" mark goes at the nearest NPC whose trip (waysender.go's
-// wayRoutes: a waysender, a dockmaster, a gate, a portal) leads toward the
-// step's world (the fewest trips, the nearest first), so the map of the world
+// world, a "way" mark goes at the NPC whose trip (waysender.go's wayRoutes: a
+// waysender, a dockmaster, a gate; a coachman; a GM's portal, gmportal.go)
+// leads toward the step's world (the fewest trips, then the least to walk), so the map of the world
 // the player stands in says where to go.
 
 // huntCampLink is how near one another a creature's spawns are one camp.
 const huntCampLink = 120
-
-// huntCampFew is the size of camp a lone spawn or a pair is passed over for.
-const huntCampFew = 3
-
-// huntCampFar is how near a camp of huntCampFew must stand to a lone spawn or a
-// pair for it to be passed over. With none that near they are what there is to
-// hunt there, not strays of a camp: they count.
-const huntCampFar = 3000
 
 // huntPlaceReach is how near a hunt step's own place (queststeps x, z) a camp
 // must stand to be marked for it.
@@ -68,14 +52,14 @@ const huntGoneFor = 5 * time.Minute
 // of each (oneOfEach).
 const maxMarkEach = 6
 
-// huntCamp is a camp of a name's spawns: the spawn nearest its middle, how
-// many it has, whether it counts for a mark (countCamps), and when the first of
-// its creatures stands again (zero: one stands now).
+// huntCamp is a camp of spawns: the spawn nearest its middle, how many it has,
+// the folded names of its creatures, and when the first of them stands again
+// (zero: one stands now).
 type huntCamp struct {
-	at     entity.NPCSpot
-	n      int
-	counts bool
-	back   time.Time
+	at   entity.NPCSpot
+	n    int
+	of   []string
+	back time.Time
 }
 
 // standingCamps is camps without those that are empty for long at now
@@ -181,6 +165,11 @@ func campsOf(spots []entity.NPCSpot) []huntCamp {
 				c.back = b
 			}
 		}
+		for _, i := range m {
+			if n := foldName(spots[i].Name); !slices.Contains(c.of, n) {
+				c.of = append(c.of, n)
+			}
+		}
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -189,36 +178,7 @@ func campsOf(spots []entity.NPCSpot) []huntCamp {
 		}
 		return out[i].at.ID < out[j].at.ID
 	})
-	countCamps(out)
 	return out
-}
-
-// countCamps says which camps count for a mark: those of huntCampFew (or as
-// big as their world's biggest, if smaller), and the smaller ones with none of
-// those within huntCampFar. By the camps' own places, never the player's, so a
-// mark does not come and go as the player walks. camps are biggest first.
-func countCamps(camps []huntCamp) {
-	few := map[uint8]int{} // the size that counts anywhere, by world
-	proper := map[uint8][]entity.NPCSpot{}
-	for i := range camps {
-		c := &camps[i]
-		w := c.at.World
-		if _, ok := few[w]; !ok {
-			few[w] = min(huntCampFew, c.n)
-		}
-		if c.n >= few[w] {
-			c.counts = true
-			proper[w] = append(proper[w], c.at)
-			continue
-		}
-		c.counts = true
-		for _, p := range proper[w] {
-			if math.Hypot(float64(p.X-c.at.X), float64(p.Z-c.at.Z)) <= huntCampFar {
-				c.counts = false
-				break
-			}
-		}
-	}
 }
 
 // spotDist is a spot's distance from (x, z) in world, -1 in another.
@@ -239,41 +199,6 @@ func nearestFirst(spots []entity.NPCSpot, world uint8, x, z float32) {
 		}
 		return di < dj
 	})
-}
-
-// campsLocked is the camps (campsOf) of the spawns of names together, made
-// once a read of the spots. Must be called with q.mu held.
-func (q *QuestEngine) campsLocked(spots map[string][]entity.NPCSpot, names []string) []huntCamp {
-	keys := make([]string, 0, len(names))
-	for _, n := range names {
-		keys = append(keys, foldName(n))
-	}
-	sort.Strings(keys)
-	k := strings.Join(keys, "|")
-	if q.camps == nil {
-		q.camps = map[string][]huntCamp{}
-	}
-	if c, ok := q.camps[k]; ok {
-		return c
-	}
-	var all []entity.NPCSpot
-	seen := map[string]bool{}
-	for _, n := range keys {
-		if !seen[n] {
-			seen[n] = true
-			all = append(all, spots[n]...)
-		}
-	}
-	// where a spawn comes back as one of the names, the hunt is there: its
-	// hidden spawn-only originals are no place to go (petition 100014: the
-	// emeraldine drakes' three drew the mark, away from the six jade drake
-	// spots that turn into one)
-	if slices.ContainsFunc(all, func(s entity.NPCSpot) bool { return s.Placeholder }) {
-		all = slices.DeleteFunc(all, func(s entity.NPCSpot) bool { return s.SpawnOnly && !s.Placeholder })
-	}
-	c := campsOf(all)
-	q.camps[k] = c
-	return c
 }
 
 // copiesLocked is where the character's own spawned copies (a step's spawn
@@ -303,8 +228,15 @@ func (q *QuestEngine) copiesLocked(serverID uint32, names []string) []entity.NPC
 // at most maxMarkSpots (maxMarkEach: oneOfEach), the player's world first,
 // nearest first. Must be called with q.mu held.
 func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *database.QuestStep, serverID uint32, world uint8, x, z float32) (byte, []entity.NPCSpot) {
+	return q.stepSpotsFor(spots, st, serverID, markEye{world: world, x: x, z: z})
+}
+
+// stepSpotsFor is stepSpotsLocked for a player of a level and height, where
+// those are known: a hunt's marks go by them (questmarkshunt.go). Must be called
+// with q.mu held.
+func (q *QuestEngine) stepSpotsFor(spots map[string][]entity.NPCSpot, st *database.QuestStep, serverID uint32, eye markEye) (byte, []entity.NPCSpot) {
 	var out []entity.NPCSpot
-	kind, most := markStep, maxMarkSpots
+	kind := markStep
 	switch {
 	case database.AtNPC(st.Kind):
 		names := st.Targets() // the step's NPC, then its others (Also): either may be the one
@@ -346,44 +278,11 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 			}
 			names = names[1:]
 		}
-		// the step's creatures of every name it counts are one kind: their
-		// camps, the nearest that count in the player's world (countCamps)
-		camps := q.campsLocked(spots, names)
-		if len(camps) == 0 {
-			break
+		at := q.huntSpotsLocked(spots, st, names, 0, eye)
+		if len(out) == 0 {
+			return markHunt, at // best first
 		}
-		// a step with a place of its own ("the giant widows of central
-		// Collonridge Cemetery": queststeps x, z, world): the camps of any
-		// size within huntPlaceReach of it, before the camps elsewhere
-		// (petition 5099/5104: the mark went to Sslathis's six
-		// widows, 20,000 off, for the cemetery's scattered ones)
-		if st.X != 0 || st.Z != 0 {
-			var at []entity.NPCSpot
-			for _, c := range camps {
-				if int(c.at.World) == st.World && math.Hypot(float64(c.at.X-st.X), float64(c.at.Z-st.Z)) <= huntPlaceReach {
-					at = append(at, c.at)
-				}
-			}
-			if len(at) > 0 {
-				out = append(out, at...)
-				break
-			}
-		}
-		var near []huntCamp
-		for _, c := range camps {
-			if c.at.World == world && c.counts {
-				near = append(near, c)
-			}
-		}
-		if len(near) == 0 {
-			near = camps[:1] // another world's biggest
-		}
-		if oneOfEach(st, near) {
-			most = maxMarkEach
-		}
-		for _, c := range standingCamps(near, q.spotsAt) {
-			out = append(out, c.at)
-		}
+		out = append(out, at...)
 	case st.Kind == database.StepReach:
 		// its place, and its others (QuestStep.Places): the nearest of them
 		for _, pl := range st.ReachPlaces() {
@@ -394,25 +293,40 @@ func (q *QuestEngine) stepSpotsLocked(spots map[string][]entity.NPCSpot, st *dat
 	default:
 		return markStep, nil
 	}
-	nearestFirst(out, world, x, z)
-	// one mark a place
+	return kind, placesNearest(out, maxMarkSpots, eye.world, eye.x, eye.z)
+}
+
+// placesNearest is the nearest most of spots, one a place, in nearestFirst's
+// order: picked one at a time, for a hunt of rats has some 1,500 to pick from and
+// each player on one asks every second as it walks.
+func placesNearest(spots []entity.NPCSpot, most int, world uint8, x, z float32) []entity.NPCSpot {
+	const taken = -1
+	dist := make([]float32, len(spots))
+	for i, s := range spots {
+		if dist[i] = spotDist(s, world, x, z); dist[i] < 0 {
+			dist[i] = math.MaxFloat32 // another world's: last, in the order given
+		}
+	}
 	var kept []entity.NPCSpot
-	for _, s := range out {
-		dup := false
-		for _, k := range kept {
-			if k.World == s.World && math.Hypot(float64(k.X-s.X), float64(k.Z-s.Z)) < 1 {
-				dup = true
-				break
+	for len(kept) < most {
+		best := -1
+		for i, d := range dist {
+			if d != taken && (best < 0 || d < dist[best]) {
+				best = i
 			}
 		}
-		if !dup {
+		if best < 0 {
+			break
+		}
+		dist[best] = taken
+		s := spots[best]
+		if !slices.ContainsFunc(kept, func(k entity.NPCSpot) bool {
+			return k.World == s.World && math.Hypot(float64(k.X-s.X), float64(k.Z-s.Z)) < 1
+		}) {
 			kept = append(kept, s)
 		}
 	}
-	if len(kept) > most {
-		kept = kept[:most]
-	}
-	return kind, kept
+	return kept
 }
 
 // wayNode is a place the ways join: a world, and in a world of races' homes
@@ -445,6 +359,12 @@ type wayHop struct {
 	questOnly bool
 	// side is the side the trip is for (waysender.go)
 	side waySide
+	// landX and landZ are where it sets the player down
+	landX, landZ float32
+	// minLevel is the level it needs (0 none), portal a GM's portal's
+	// (gmportal.go)
+	minLevel int
+	portal   bool
 	// coach is a coachman's stop (entity.CoachTrips); ledger, one sold only
 	// to a traveller who has signed the stop's ledger (its name)
 	coach, ledger bool
@@ -473,17 +393,18 @@ func (q *QuestEngine) wayHopsLocked(spots map[string][]entity.NPCSpot) []wayHop 
 				continue
 			}
 			var lands wayNode
+			var lx, lz float32
 			switch a := spots[foldName(r.Arrive)]; {
 			case r.At != nil:
-				lands = wayNodeAt(r.At.World, r.At.X, r.At.Z)
+				lands, lx, lz = wayNodeAt(r.At.World, r.At.X, r.At.Z), r.At.X, r.At.Z
 			case len(a) > 0:
-				lands = wayNodeOf(a[0])
+				lands, lx, lz = wayNodeOf(a[0]), a[0].X, a[0].Z
 			default:
 				continue
 			}
 			for _, s := range spots[foldName(n)] {
 				if at := wayNodeOf(s); !s.SpawnOnly && at != lands {
-					q.hops = append(q.hops, wayHop{from: s, to: lands.world, name: r.To, at: at, lands: lands, questOnly: r.QuestOnly, side: r.Side})
+					q.hops = append(q.hops, wayHop{from: s, to: lands.world, name: r.To, at: at, lands: lands, landX: lx, landZ: lz, minLevel: r.MinLevel, questOnly: r.QuestOnly, side: r.Side})
 				}
 			}
 		}
@@ -493,21 +414,45 @@ func (q *QuestEngine) wayHopsLocked(spots map[string][]entity.NPCSpot) []wayHop 
 			at := wayNodeOf(t.From)
 			for _, d := range t.Dests {
 				if lands := wayNodeAt(d.World, d.X, d.Z); lands != at {
-					q.hops = append(q.hops, wayHop{from: t.From, to: d.World, name: d.Name, at: at, lands: lands, coach: true, ledger: t.Ledger, coachman: d.Coachman})
+					q.hops = append(q.hops, wayHop{from: t.From, to: d.World, name: d.Name, at: at, lands: lands, landX: d.X, landZ: d.Z, coach: true, ledger: t.Ledger, coachman: d.Coachman})
 				}
+			}
+		}
+		for _, r := range q.openPortals() {
+			w, x, _, z, ok := q.gw.NPCSpot(entity.EntityID(r.NPCID))
+			if !ok || r.World < 0 || r.World > 255 {
+				continue
+			}
+			from := entity.NPCSpot{ID: entity.EntityID(r.NPCID), World: w, X: x, Z: z, Name: r.NPCName}
+			at, lands := wayNodeOf(from), wayNodeAt(uint8(r.World), float32(r.X), float32(r.Z))
+			if at != lands {
+				q.hops = append(q.hops, wayHop{from: from, to: lands.world, name: r.Place, at: at, lands: lands, landX: float32(r.X), landZ: float32(r.Z), minLevel: r.MinLevel, portal: true})
 			}
 		}
 	}
 	return q.hops
 }
 
-// wayToLocked is the travel NPC nearest (x, z) at place from whose trip
-// starts the shortest way (the fewest trips) to place to, and the place it
-// goes, by the trips open to anyone, else those a quest opens too; false
-// where no trips lead there. allow (nil: every trip) keeps the trips the
-// player may take (wayAllowLocked: a coach's signed ledgers). Must be called
-// with q.mu held.
-func (q *QuestEngine) wayToLocked(spots map[string][]entity.NPCSpot, from, to wayNode, x, z float32, allow func(wayHop) bool) (wayHop, bool) {
+// openPortals is the GMs' portals switched on (gmportal.go): none without a
+// database.
+func (q *QuestEngine) openPortals() []database.GMPortal {
+	if q.db == nil {
+		return nil
+	}
+	rows, err := q.db.EnabledGMPortals()
+	if err != nil {
+		log.Printf("quest marks: portals: %v", err)
+	}
+	return rows
+}
+
+// wayToLocked is the travel NPC at place from whose trip starts the shortest way
+// (the fewest trips, then the least to walk: wayBy) to target's place, for a
+// player at (x, z), and the place it goes, by the trips open to anyone, else
+// those a quest opens too; false where no trips lead there. allow (nil: every
+// trip) keeps the trips the player may take (wayAllowLocked: a coach's signed
+// ledgers). Must be called with q.mu held.
+func (q *QuestEngine) wayToLocked(spots map[string][]entity.NPCSpot, from wayNode, target entity.NPCSpot, x, z float32, allow func(wayHop) bool) (wayHop, bool) {
 	var open, all []wayHop
 	for _, h := range q.wayHopsLocked(spots) {
 		if allow != nil && !allow(h) {
@@ -518,10 +463,10 @@ func (q *QuestEngine) wayToLocked(spots map[string][]entity.NPCSpot, from, to wa
 			open = append(open, h)
 		}
 	}
-	if h, ok := wayBy(open, from, to, x, z); ok {
+	if h, ok := wayBy(open, from, target, x, z); ok {
 		return h, true
 	}
-	return wayBy(all, from, to, x, z)
+	return wayBy(all, from, target, x, z)
 }
 
 // wayFar is how many trips of hops each place is from place to (a
@@ -542,14 +487,19 @@ func wayFar(hops []wayHop, to wayNode) map[wayNode]int {
 	return far
 }
 
-// wayBy is wayToLocked over the trips hops.
-func wayBy(hops []wayHop, from, to wayNode, x, z float32) (wayHop, bool) {
+// wayBy is wayToLocked over the trips hops. Of the trips that start a way of the
+// fewest, the one with the least to walk: to its NPC, and from where it lands to
+// target for a trip that ends in target's place. Until 2027-01-01 the walk to the
+// NPC alone counted, so of a dockmaster's two stops the first listed was named,
+// and an ogre was sent by a coach that stopped 17,000 short.
+func wayBy(hops []wayHop, from wayNode, target entity.NPCSpot, x, z float32) (wayHop, bool) {
+	to := wayNodeOf(target)
 	far := wayFar(hops, to)
 	if _, ok := far[from]; !ok || from == to {
 		return wayHop{}, false
 	}
 	var best wayHop
-	found := false
+	least, found := 0.0, false
 	for _, h := range hops {
 		if h.at != from {
 			continue
@@ -558,8 +508,12 @@ func wayBy(hops []wayHop, from, to wayNode, x, z float32) (wayHop, bool) {
 		if !ok || d+1 != far[from] {
 			continue
 		}
-		if !found || spotDist(h.from, from.world, x, z) < spotDist(best.from, from.world, x, z) {
-			best, found = h, true
+		walk := math.Hypot(float64(h.from.X-x), float64(h.from.Z-z))
+		if h.lands == to {
+			walk += math.Hypot(float64(target.X-h.landX), float64(target.Z-h.landZ))
+		}
+		if !found || walk < least {
+			best, least, found = h, walk, true
 		}
 	}
 	return best, found
@@ -570,7 +524,10 @@ func wayBy(hops []wayHop, from, to wayNode, x, z float32) (wayHop, bool) {
 func wayLine(h wayHop, step string) string {
 	who := strings.TrimSpace(h.from.Name)
 	s := fmt.Sprintf("Travel with %s to %s", who, h.name)
-	if h.coach {
+	switch {
+	case h.portal:
+		s = fmt.Sprintf("Take the %s to %s", who, h.name)
+	case h.coach:
 		s = fmt.Sprintf("Ride %s's coach to %s", who, h.name)
 	}
 	if step = strings.TrimSpace(step); step != "" {

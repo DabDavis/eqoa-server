@@ -83,3 +83,103 @@ func TestGiveStepMarksEachDroppedItemStillLacking(t *testing.T) {
 		}
 	}
 }
+
+// dropFeathers is a give step for feathers, its hunt step and the engine that
+// knows what drops them: crows of levels 1 to 6 and ravens of 6 to 8.
+func dropFeathers(more ...string) (*QuestEngine, *database.QuestStep) {
+	const feathers = 4882
+	q := &QuestEngine{dropSrc: map[int][]string{feathers: append([]string{"crow", "Bloodfeather raven"}, more...)},
+		dropLevels: map[int]map[string][]database.DropLevels{feathers: {"crow": {{Min: 1, Max: 6}}, "bloodfeather raven": {{Min: 6, Max: 8}}}}}
+	give := &database.QuestStep{Kind: database.StepGive, Target: "Necromancer", Items: []database.ItemCount{{PatternID: feathers, Count: 2}}}
+	return q, q.dropSteps(give, nil)[0]
+}
+
+// campAt is a camp of three of a creature of a level.
+func campAt(id int, name string, level int, world uint8, x, z float32) []entity.NPCSpot {
+	var out []entity.NPCSpot
+	for i := range 3 {
+		s := spotAt(id+i, name, world, x+float32(i)*10, z)
+		s.Level = level
+		out = append(out, s)
+	}
+	return out
+}
+
+// A level 3 necromancer after raven feathers (2026-12-31): the crows a little
+// farther off are marked, not the level 7 ravens; a level 7 is sent to the
+// nearest of them all. The controls: ravens far nearer than any crow are marked
+// all the same, as are they where no crow stands in the player's world.
+func TestDropHuntMarksWhatThePlayerCanTake(t *testing.T) {
+	ravens := campAt(1, "Bloodfeather raven", 7, 0, 350, 0)
+	for _, c := range []struct {
+		what  string
+		level int
+		crows []entity.NPCSpot
+		want  string
+	}{
+		{"a level 3", 3, campAt(11, "crow", 3, 0, 420, 0), "crow"},
+		{"a level 7", 7, campAt(11, "crow", 3, 0, 420, 0), "Bloodfeather raven"},
+		{"crows far off", 3, campAt(11, "crow", 3, 0, 9000, 0), "Bloodfeather raven"},
+		{"crows of another world", 3, campAt(11, "crow", 3, 1, 10, 0), "Bloodfeather raven"},
+		{"no crows", 3, nil, "Bloodfeather raven"},
+	} {
+		q, h := dropFeathers()
+		kind, at := q.dropSpotsLocked(map[string][]entity.NPCSpot{"crow": c.crows, "bloodfeather raven": ravens}, h, 0, c.level, 0, 0, 0)
+		if kind != markHunt || len(at) == 0 || at[0].Name != c.want {
+			t.Errorf("%s: kind %d at %+v, want %s first", c.what, kind, at, c.want)
+		}
+	}
+}
+
+// A creature of a level its loot rows do not take in drops none, so its camp is
+// no mark; the control: one they do.
+func TestDropHuntPassesOverLevelsThatDropNone(t *testing.T) {
+	q, h := dropFeathers()
+	spots := map[string][]entity.NPCSpot{"crow": append(campAt(1, "crow", 20, 0, 100, 0), campAt(11, "crow", 6, 0, 5000, 0)...)}
+	if _, at := q.dropSpotsLocked(spots, h, 0, 30, 0, 0, 0); len(at) != 1 || at[0].X < 5000 {
+		t.Errorf("marks %+v, want the level 6 crows' alone", at)
+	}
+	delete(spots, "crow")
+	spots["crow"] = campAt(1, "crow", 20, 0, 100, 0)
+	q, h = dropFeathers()
+	if _, at := q.dropSpotsLocked(spots, h, 0, 30, 0, 0, 0); len(at) != 0 {
+		t.Errorf("marks %+v at crows that drop none", at)
+	}
+}
+
+// An item more than maxDropNames creatures drop is hunted too: no mark but the
+// hand-in NPC's was sent for one until 2026-12-31.
+func TestDropHuntOfManyCreatures(t *testing.T) {
+	store := newQuestFixture(t).qe.store
+	var names []string
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
+		names = append(names, n+" rat")
+	}
+	q := &QuestEngine{dropSrc: map[int][]string{5: names}}
+	h := q.dropSteps(&database.QuestStep{Kind: database.StepGive, Items: []database.ItemCount{{PatternID: 5, Count: 1}}}, nil)
+	if len(h) != 1 || len(h[0].Targets()) != 10 {
+		t.Fatalf("hunts %+v", h)
+	}
+	if _, at := q.dropSpotsLocked(map[string][]entity.NPCSpot{"j rat": campAt(1, "j rat", 2, 0, 50, 0)}, h[0], 0, 3, 0, 0, 0); len(at) != 1 || at[0].Name != "j rat" {
+		t.Errorf("marks %+v, want the last rat's", at)
+	}
+	if src, levels := dropSources(store, nil); src != nil || levels != nil {
+		t.Errorf("no quests: %v %v", src, levels)
+	}
+}
+
+// The nearest few are nearestFirst's first, one a place: the player's world by
+// distance, equals and another world's in the order given.
+func TestPlacesNearestIsNearestFirstsOrder(t *testing.T) {
+	spots := []entity.NPCSpot{spotAt(1, "a", 1, 0, 0), spotAt(2, "b", 0, 90, 0), spotAt(3, "c", 0, 30, 0), spotAt(4, "d", 0, 30.5, 0),
+		spotAt(5, "e", 0, 0, 30), spotAt(6, "f", 1, 5, 5), spotAt(7, "g", 0, 10, 0)}
+	for most, want := range [][]int{{}, {7}, {7, 3}, {7, 3, 5}, {7, 3, 5, 2}, {7, 3, 5, 2, 1}, {7, 3, 5, 2, 1, 6}, {7, 3, 5, 2, 1, 6}} {
+		got := []int{}
+		for _, s := range placesNearest(spots, most, 0, 0, 0) {
+			got = append(got, int(s.ID))
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("the nearest %d: %v, want %v", most, got, want)
+		}
+	}
+}

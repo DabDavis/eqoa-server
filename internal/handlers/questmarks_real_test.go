@@ -39,7 +39,8 @@ import (
 // The same is measured for the marks as they were before 2026-11-14 (oldStepSpots: the nearest
 // two spawns of any of the step's names, spawn-only originals and strays alike, no way mark), so
 // the report says before and after. EQOA_QUESTMARKS_OUT names a file for every finding. It fails
-// on an off mark, a stray or a step with no mark; a missing way is listed (no travel NPC leads
+// on an off mark or a step with no mark; a stray is only listed (since 2027-01-01 a
+// lone creature far nearer than any camp is marked: questmarkshunt.go), and a missing way is listed (no travel NPC leads
 // out of Lavastorm or the Plane of Sky).
 func TestRealQuestMarks(t *testing.T) {
 	src := os.Getenv("EQOA_REAL_DB")
@@ -262,7 +263,7 @@ func TestRealQuestMarks(t *testing.T) {
 				_, marks := q.stepSpotsLocked(spots, st, 0, world, px, pz)
 				way := false
 				if here := wayNodeAt(world, px, pz); len(marks) > 0 && wayNodeOf(marks[0]) != here {
-					_, way = q.wayToLocked(spots, here, wayNodeOf(marks[0]), px, pz, nil)
+					_, way = q.wayToLocked(spots, here, marks[0], px, pz, nil)
 				}
 				judge(&after, "after", qu, st, rs, marks, way, world, px, pz)
 			}
@@ -288,13 +289,17 @@ func TestRealQuestMarks(t *testing.T) {
 	}
 	// a step in another world with no way mark is one no travel NPC leads to from where the player
 	// stands (Lavastorm, the Plane of Sky: their ways out are a spell or a bind): listed, not failed
-	if after.off > 0 || after.stray > 0 || after.none > 0 {
-		t.Errorf("after: %d off, %d stray, %d with no mark (EQOA_QUESTMARKS_OUT lists them)", after.off, after.stray, after.none)
+	if after.off > 0 || after.none > 0 {
+		t.Errorf("after: %d off, %d with no mark (EQOA_QUESTMARKS_OUT lists them)", after.off, after.none)
 	}
 }
 
 // markOffBy is how far a mark may be from the step's nearest real target.
 const markOffBy float32 = 50
+
+// huntCampFew is the size of a proper camp, and huntCampFar how near one must
+// stand to a smaller for that to be a stray.
+const huntCampFew, huntCampFar = 3, 3000
 
 // campsOfWith is the size of the camp of spots (campsOf's linking) that holds
 // a spot within 1 of m.

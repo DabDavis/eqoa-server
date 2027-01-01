@@ -245,7 +245,10 @@ type QuestEngine struct {
 	// dropSrc is the creature names whose loot tables drop each item a give step
 	// names (questmarksdrops.go), read with the quests
 	dropSrc map[int][]string
-	names   map[int]string
+	// dropLevels is the levels each of those creatures drops it at, by folded
+	// name (questmarksdrops.go)
+	dropLevels map[int]map[string][]database.DropLevels
+	names      map[int]string
 	// sellerSrc is the merchants that sell each item a give or show step
 	// wants (questmarkssellers.go), read with the quests
 	sellerSrc map[int][]string
@@ -256,7 +259,7 @@ type QuestEngine struct {
 	spotsAt    time.Time
 	// camps are the hunt steps' creatures' camps and hops the travel NPCs'
 	// trips (questmarkspots.go), made from spots and forgotten with them
-	camps map[string][]huntCamp
+	camps map[campKey]campSet
 	hops  []wayHop
 	// coachSigned reads a character's signed ledgers (charcoaches), signed
 	// keeps them a while for the way marks (questcoachway.go); nil: every
@@ -808,7 +811,7 @@ func (q *QuestEngine) publishLocked() error {
 	q.wereq = wereQuestsOf(cat)                            // wereinfect.go
 	q.marked = markedWithFollowUps(marked, cat.successors) // questheadmarks.go
 	q.texts, q.names = texts, names
-	q.dropSrc = dropSources(q.store, cat.all)
+	q.dropSrc, q.dropLevels = dropSources(q.store, cat.all)
 	q.sellerSrc = sellers
 	q.saysPlaces = nil
 	q.spots, q.camps, q.hops = nil, nil, nil // the marks read the NPCs' places again

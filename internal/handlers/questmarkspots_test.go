@@ -106,17 +106,17 @@ func TestWayToAnotherWorld(t *testing.T) {
 		"dockmaster killeron": {spotAt(2, "Dockmaster Killeron", 2, 50, 50)},
 		"dockmaster bibbin":   {spotAt(3, "Dockmaster Bibbin", 2, 70, 70)},
 	}
-	h, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 2}, 0, 0, nil)
+	h, ok := q.wayToLocked(spots, wayNode{world: 0}, entity.NPCSpot{World: 2}, 0, 0, nil)
 	if !ok || h.from.ID != 1 || h.to != 2 {
 		t.Fatalf("Freeport's dockmaster to Odus: %+v %v", h, ok)
 	}
 	if got := wayLine(h, ""); got != "Travel with Dockmaster Yarnning to Arcadin" {
 		t.Errorf("its line %q", got)
 	}
-	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 9}, 0, 0, nil); ok {
+	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, entity.NPCSpot{World: 9}, 0, 0, nil); ok {
 		t.Errorf("no trip to world 9: no way")
 	}
-	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, wayNode{world: 0}, 0, 0, nil); ok {
+	if _, ok := q.wayToLocked(spots, wayNode{world: 0}, entity.NPCSpot{World: 0}, 0, 0, nil); ok {
 		t.Errorf("the player's own world: no way")
 	}
 }
@@ -173,8 +173,7 @@ func TestQuestMarksTheWayToAnotherWorld(t *testing.T) {
 // Creatures scattered in ones and twos are marked where the only proper camp
 // stands far off (Freeport's level 3 "Further Training", 2026-12-22: the lone
 // pawns outside the north gate had no mark, the four scouts 11,000 away had
-// it), wherever the player stands; a stray by a proper camp is passed over
-// still, just inside huntCampFar and not just outside it.
+// it), wherever the player stands; a stray by a proper camp is passed over still.
 func TestHuntMarkScatteredFarFromTheCamp(t *testing.T) {
 	q := &QuestEngine{}
 	spots := map[string][]entity.NPCSpot{
@@ -190,16 +189,6 @@ func TestHuntMarkScatteredFarFromTheCamp(t *testing.T) {
 	// by the camp: it, never the stray scout 1,000 from it nearer the player
 	if _, at := q.stepSpotsLocked(spots, st, 0, 0, 18950, 7200); len(at) == 0 || at[0].X > 18000 {
 		t.Errorf("by the scouts: %v, want their camp, not the stray (9)", at)
-	}
-
-	// the edge: strays each side of huntCampFar from a camp of three
-	edge := []entity.NPCSpot{spotAt(1, "rat", 0, -50, 0), spotAt(2, "rat", 0, 0, 0), spotAt(3, "rat", 0, 50, 0),
-		spotAt(4, "rat", 0, huntCampFar, 0), spotAt(5, "rat", 0, -huntCampFar-1, 0),
-		spotAt(6, "rat", 2, 10, 0)} // alone in its world: that world's biggest
-	for _, c := range campsOf(edge) {
-		if want := c.at.ID != 4; c.counts != want {
-			t.Errorf("camp at spawn %d (%d of them): counts %v, want %v", c.at.ID, c.n, c.counts, want)
-		}
 	}
 }
 
@@ -239,8 +228,8 @@ func TestHuntMarkAtTheStepsPlace(t *testing.T) {
 // "it glitches my quests on the map", from the Homelands' East Toxxulia): a
 // player in world 10, standing where Odus's (world 2) sirens camp, has the
 // mark in world 2 at their camp, never a world 10 spot at those coordinates;
-// the control: the same player in world 2 has it there too, and the nearest
-// of two camps.
+// the control: the same player in world 2 has it there too, at the nearer of
+// two camps alone (huntSecondFar).
 func TestStepMarksGoByWorldNotPlace(t *testing.T) {
 	q := &QuestEngine{}
 	spots := map[string][]entity.NPCSpot{"enchanting siren": {
@@ -253,8 +242,8 @@ func TestStepMarksGoByWorldNotPlace(t *testing.T) {
 		t.Fatalf("from world 10's East Toxxulia: %v, want one mark at a camp of world 2", at)
 	}
 	_, here := q.stepSpotsLocked(spots, st, 0, 2, 9000, 4400)
-	if len(here) != 2 || here[0].World != 2 || here[0].X < 8000 {
-		t.Errorf("the control, in world 2 by the eastern camp: %v, want both camps, the eastern first", here)
+	if len(here) != 1 || here[0].World != 2 || here[0].X < 8000 {
+		t.Errorf("the control, in world 2 by the eastern camp: %v, want the eastern camp alone", here)
 	}
 }
 
@@ -353,7 +342,7 @@ func TestHuntMarksGoToWhatStands(t *testing.T) {
 	}
 	kill := &database.QuestStep{Kind: database.StepKill, Target: "sprite", Count: 5}
 	q := &QuestEngine{spotsAt: now}
-	if _, at := q.stepSpotsLocked(camp(hour, 0, hour), kill, 0, 0, 0, 0); len(at) != 2 || at[0].X > 200 {
+	if _, at := q.stepSpotsLocked(camp(hour, 0, hour), kill, 0, 0, 0, 0); len(at) != 1 || at[0].X > 200 {
 		t.Errorf("a camp with one standing: %v", at)
 	}
 	q = &QuestEngine{spotsAt: now}

@@ -346,6 +346,15 @@ func (w *World) searchRouteLocked(s *routeSearch, npc *NPC, tx, ty, tz float32, 
 	if w.routeSees {
 		near = min(near, petReach-0.5)
 	}
+	// a follower (a pet or mercenary, not one attacking in sight) has arrived
+	// only with a clear leg to whom it goes (below): being within its body's
+	// reach of them, 7 for a wide pet, is no arrival across a wall, which was
+	// an empty route, counted as no way, and a step straight through the wall
+	// (petition 8834: pets walking into a tower's stairwell through its stone
+	// sides). The first point within its reach is kept for when no point has
+	// that leg, unless it starts within it
+	follow := !w.routeSees && npc.Owner != 0
+	spot, there := int32(-1), absf(sy-ty) <= routeLevel && distXZ(npc.X, npc.Z, tx, tz) <= near
 	span := int32(routeSpan / routeCell)
 	tried := 0
 	for q.Len() > 0 && tried < limit {
@@ -385,7 +394,7 @@ func (w *World) searchRouteLocked(s *routeSearch, npc *NPC, tx, ty, tz float32, 
 		// petwalk.go), or a clear leg to it from near
 		if absf(n.y-ty) <= routeLevel {
 			dxz := distXZ(n.x, n.z, tx, tz)
-			if dxz <= near && (!w.routeSees || w.inSightLocked(npc.World, n.x, n.y, n.z, tx, ty, tz)) {
+			if dxz <= near && !follow && (!w.routeSees || w.inSightLocked(npc.World, n.x, n.y, n.z, tx, ty, tz)) {
 				return w.pullRouteLocked(npc, nodes, i), tried, true
 			}
 			if dxz <= routeFinish {
@@ -393,6 +402,9 @@ func (w *World) searchRouteLocked(s *routeSearch, npc *NPC, tx, ty, tz float32, 
 				if y, ok := w.routeLegLocked(npc, n.x, n.y, n.z, tx, tz); ok && absf(y-ty) <= routeLevel && w.routeWet == 0 {
 					return w.pullRouteLocked(npc, nodes, i), tried, true
 				}
+			}
+			if follow && !there && spot < 0 && dxz <= near {
+				spot = i
 			}
 		}
 		// each neighbour from here, whatever another point offered it: a leg
@@ -410,6 +422,9 @@ func (w *World) searchRouteLocked(s *routeSearch, npc *NPC, tx, ty, tz float32, 
 			n = &nodes[i] // nodes may have moved
 		}
 		s.nodes = nodes
+	}
+	if spot >= 0 {
+		return w.pullRouteLocked(npc, nodes, spot), tried, true
 	}
 	return nil, tried, false
 }

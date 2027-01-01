@@ -358,3 +358,76 @@ func TestAPetSentIntoATentGoesRoundToItsFront(t *testing.T) {
 		})
 	}
 }
+
+// Petition 8834: a pet following its owner from behind a wall, within its own
+// body's reach of them (4.5 for a man-size one, 7.5 for a wide one), was taken
+// to have arrived there: an empty route, counted as no way, and its step went
+// straight through the wall. It goes round by the open front.
+func TestAFollowingPetWithinReachBehindAWallGoesRound(t *testing.T) {
+	const wide = 0x6E5E0E2A
+	SetModelRadii(map[uint32]float32{wide: 3.256})
+	t.Cleanup(func() { SetModelRadii(nil) })
+	for _, c := range []struct {
+		name        string
+		ownerX, atX float32 // the owner inside the tent, the pet behind its back
+		model       int64   // 0: the summoned body's own
+	}{
+		{"man-size, from afar", 1.5, -8, 0},
+		{"wide, within its reach", 3, -3, wide},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			withRoutes(true, func() {
+				g := petTentGround{}
+				r, pet := walkRig(t, g, c.ownerX, 0, c.atX, 0)
+				if c.model != 0 {
+					pet.ModelID, pet.Size = c.model, 1.3
+					if npcReach(pet) < c.ownerX-c.atX {
+						t.Fatalf("reach %v: not a wide body", npcReach(pet))
+					}
+				}
+				in := func() bool { return pet.X > 0 && absf(pet.Z) < 5 && !pet.moving() }
+				at := r.walk(pet, 150, in)
+				for i := 1; i < len(at); i++ {
+					if g.Wall(0, at[i-1][0], 0, at[i-1][2], at[i][0], 0, at[i][2]) {
+						t.Fatalf("through the tent's cloth at tick %d, %v to %v", i, at[i-1], at[i])
+					}
+				}
+				if !in() {
+					t.Fatalf("the pet never came in to its owner: it stands at (%.1f, %.1f)", pet.X, pet.Z)
+				}
+			})
+		})
+	}
+}
+
+// petFencedBoxGround is petBoxGround with a fence at x=5 from z=-12 to 12: the
+// box's side no leg crosses, the fence passed round its ends.
+type petFencedBoxGround struct{ petBoxGround }
+
+func (g petFencedBoxGround) Wall(world uint8, x0, y0, z0, x1, y1, z1 float32) bool {
+	if (x0 < 5) != (x1 < 5) {
+		if z := z0 + (z1-z0)*(5-x0)/(x1-x0); z >= -12 && z <= 12 {
+			return true
+		}
+	}
+	return g.petBoxGround.Wall(world, x0, y0, z0, x1, y1, z1)
+}
+
+// With no clear leg to its owner from anywhere (here one in a box), a follower
+// far off still goes round to within its reach of them, never straight through
+// what is between (petition 8834's rule, not lost by the clear leg asked).
+func TestAFollowingPetGoesRoundToNearAnOwnerNoLegReaches(t *testing.T) {
+	withRoutes(true, func() {
+		g := petFencedBoxGround{}
+		r, pet := walkRig(t, g, 0, 0, 10, 0)
+		at := r.walk(pet, 150, func() bool { return false })
+		for i := 1; i < len(at); i++ {
+			if g.Wall(0, at[i-1][0], 0, at[i-1][2], at[i][0], 0, at[i][2]) {
+				t.Fatalf("through the fence or the box at tick %d, %v to %v", i, at[i-1], at[i])
+			}
+		}
+		if d := distXZ(pet.X, pet.Z, 0, 0); d > petReach || pet.moving() {
+			t.Fatalf("the pet stands %.1f off its owner at (%.1f, %.1f), moving %v", d, pet.X, pet.Z, pet.moving())
+		}
+	})
+}

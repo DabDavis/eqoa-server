@@ -140,16 +140,26 @@ type MoreProc struct {
 	PetResist *Stat `json:",omitempty"`
 }
 
+// procLevelShare is what a proc's level scaling adds at its caster's level
+// (levelShare), 0 with no caster.
+func procLevelShare(e SpellEffect, caster *Player) int {
+	if caster == nil {
+		return 0
+	}
+	return levelShare(e, caster.Level)
+}
+
 // moreProcOf is a proc buff's later proc line e as it lands from caster, as lastingParts reads
-// the first: a bearer's scale kept for each proc, a caster's added now, capped; its resist its
-// own, else spellResist (the spell's).
+// the first: a bearer's scale kept for each proc (its level's part added now), a caster's added
+// now, capped; its resist its own, else spellResist (the spell's).
 func moreProcOf(e SpellEffect, caster *Player, spellResist Stat) MoreProc {
 	m := MoreProc{Cap: e.Cap, Undead: e.Undead, Resist: e.Resist, FX: e.ProcFX, FXAt: e.ProcFXAt, DebuffedPct: e.DebuffedPct, Chance: e.Chance}
 	if m.Resist == StatNone {
 		m.Resist = spellResist
 	}
 	if e.ScaleBearer {
-		m.Proc, m.ProcMax = e.Amount, max(e.AmountMax, e.Amount)
+		share := procLevelShare(e, caster)
+		m.Proc, m.ProcMax = e.Amount+share, max(e.AmountMax, e.Amount)+share
 		m.Scale, m.ScalePct = e.Scale, e.ScalePct
 		return m
 	}
@@ -233,7 +243,7 @@ func procRollsOf(effects []*ActiveEffect, stat func(Stat) int, bearerLevel, targ
 			roll := procRoll{ae: ae, resist: l.Resist, fx: l.FX, fxAt: l.FXAt, debuffedPct: l.DebuffedPct, tap: i == 0 && ae.Proc > 0, pet: l.PetResist}
 			if l.Resist != StatMind && intn(100) < procResistPct(bearerLevel, targetLevel)-resistOff { // mind: never resisted
 				// resisted, it does the least it can (workbook.go's leastHarm): its range's
-				// low end, no bearer's stat
+				// low end (its level's part in it), no bearer's stat
 				resisted++
 				roll.n = capAmount(l.Proc, l.Cap)
 				hits = append(hits, roll)

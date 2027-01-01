@@ -1994,9 +1994,11 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 			ae.Rules.PetProcResist = &element
 			// the line's damage as it is (a GM: "Damage has no mod"), and a
 			// line's own scale: its caster's (enchanter.go: Stormlord's Rune),
-			// or its bearer's at each proc (proc.go)
+			// or its bearer's at each proc (proc.go), its level's part added
+			// now (petition 8724: Flametongue's 2 a level was left out)
 			if e.ScaleBearer {
-				ae.Proc, ae.ProcMax = e.Amount, max(e.AmountMax, e.Amount)
+				share := procLevelShare(e, caster)
+				ae.Proc, ae.ProcMax = e.Amount+share, max(e.AmountMax, e.Amount)+share
 				ae.ProcScale, ae.ProcScalePct = e.Scale, e.ScalePct
 			} else {
 				bonus := procBonus(e, caster)

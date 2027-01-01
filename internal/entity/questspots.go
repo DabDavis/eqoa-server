@@ -22,6 +22,10 @@ type NPCSpot struct {
 	// a step's spawns come again by it, so a mark may point there, but a
 	// standing NPC of the name is where a player meets it
 	SpawnOnly bool
+	// Placeholder is a spawn that comes back as a creature of this name (a
+	// rare's, npcrare.go, or a camp's, campspawn.go), or stands as it now: where
+	// it is hunted, rather than the name's spawn-only originals
+	Placeholder bool
 	// Back is when a creature that is down stands here again: zero while it
 	// stands, and where that is not known
 	Back time.Time
@@ -57,7 +61,8 @@ func (w *World) NPCSpotsNamed(names map[string]bool) map[string][]NPCSpot {
 		}
 		if wanted {
 			s := NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: n.Name,
-				SpawnOnly: n.SpawnOnly || w.npcSpawnOnlyLocked(n), Respawn: n.RespawnTime}
+				SpawnOnly: n.SpawnOnly || w.npcSpawnOnlyLocked(n), Respawn: n.RespawnTime,
+				Placeholder: w.rareKindChangedLocked(n) || w.campKindChangedLocked(n)}
 			if n.Dead && !n.GMHeld && !n.DeathTime.IsZero() {
 				s.Back = n.respawnFrom(w.corpseDecay).Add(n.respawnDue())
 			}
@@ -104,7 +109,7 @@ func (w *World) NPCSpotsNamed(names map[string]bool) map[string][]NPCSpot {
 		if n == nil || n.Temporary || n.Owner != 0 || strings.ToLower(strings.TrimSpace(n.Name)) == k {
 			return // gone, or standing as that kind now: counted above
 		}
-		found = append(found, spotOf{k, NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: name, SpawnOnly: true}})
+		found = append(found, spotOf{k, NPCSpot{ID: n.ServerID, World: n.World, X: n.SpawnX, Z: n.SpawnZ, Name: name, SpawnOnly: true, Placeholder: true}})
 	}
 	for id, cs := range w.camps.spawns {
 		for _, kind := range cs.kinds {

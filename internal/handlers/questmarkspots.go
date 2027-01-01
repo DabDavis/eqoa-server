@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -262,6 +263,13 @@ func (q *QuestEngine) campsLocked(spots map[string][]entity.NPCSpot, names []str
 			seen[n] = true
 			all = append(all, spots[n]...)
 		}
+	}
+	// where a spawn comes back as one of the names, the hunt is there: its
+	// hidden spawn-only originals are no place to go (petition 100014: the
+	// emeraldine drakes' three drew the mark, away from the six jade drake
+	// spots that turn into one)
+	if slices.ContainsFunc(all, func(s entity.NPCSpot) bool { return s.Placeholder }) {
+		all = slices.DeleteFunc(all, func(s entity.NPCSpot) bool { return s.SpawnOnly && !s.Placeholder })
 	}
 	c := campsOf(all)
 	q.camps[k] = c

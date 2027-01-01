@@ -361,3 +361,39 @@ func TestHuntMarksGoToWhatStands(t *testing.T) {
 		t.Errorf("a camp all down for an hour, another standing: %v", at)
 	}
 }
+
+// A hunt's mark for a rare that placeholders come back as is at the
+// placeholders, not at the rare's spawn-only originals (petition 100014); a
+// name with originals alone is marked at them (a step's spawns come by them).
+func TestHuntMarkAtPlaceholders(t *testing.T) {
+	q := &QuestEngine{}
+	original := func(id int, x, z float32) entity.NPCSpot {
+		s := spotAt(id, "Emeraldine drake", 0, x, z)
+		s.SpawnOnly = true
+		return s
+	}
+	holder := func(id int, x, z float32) entity.NPCSpot {
+		s := original(id, x, z)
+		s.Placeholder = true
+		return s
+	}
+	spots := map[string][]entity.NPCSpot{"emeraldine drake": {
+		original(1, 9000, 8800), original(2, 8976, 8716), original(3, 9002, 8769),
+		holder(4, 9031, 8403), holder(5, 9150, 9219), holder(6, 8993, 9028),
+	}}
+	st := &database.QuestStep{Kind: database.StepKill, Target: "Emeraldine drake", Count: 5}
+	_, at := q.stepSpotsLocked(spots, st, 0, 0, 9009, 9009)
+	if len(at) == 0 {
+		t.Fatal("no mark")
+	}
+	for _, s := range at {
+		if !s.Placeholder {
+			t.Errorf("a hidden original marked: %+v", s)
+		}
+	}
+	q = &QuestEngine{}
+	only := map[string][]entity.NPCSpot{"emeraldine drake": {original(1, 9000, 8800), original(2, 8976, 8716)}}
+	if _, at := q.stepSpotsLocked(only, st, 0, 0, 9009, 9009); len(at) == 0 {
+		t.Error("originals alone: no mark at them")
+	}
+}

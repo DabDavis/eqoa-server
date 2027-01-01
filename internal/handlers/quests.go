@@ -1530,6 +1530,9 @@ func (q *QuestEngine) offerAtLocked(look *factionLook, p *entity.Player, c *ques
 // all over the world (Heirloom petition 2718: the tomb rats' "large rat" of
 // the River Saren tower's quests dropped their sigils off Halas's rats).
 func stepKill(st *database.QuestStep, k entity.KillCredit) bool {
+	if st.KillLevel > 0 && k.Level < st.KillLevel { // too young a creature of the name (QuestStep.KillLevel)
+		return false
+	}
 	if (st.Quest == 109911 || st.Quest == 109912) && isThanksgivingQuest(st.Quest) {
 		return k.World == 0 && k.NPCSpawn != 0 && stepNPC(st, k.NPCName, k.NPCSpawn) && math.Hypot(float64(k.X-st.X), float64(k.Z-st.Z)) <= float64(st.Radius)
 	}

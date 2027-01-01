@@ -169,6 +169,8 @@ func (db *SQLiteDB) initQuests() error {
 		{"quests", "offerradius", `REAL NOT NULL DEFAULT 0`}, {"quests", "offerheight", `REAL NOT NULL DEFAULT 0`},
 		{"queststeps", "anyorder", `INTEGER NOT NULL DEFAULT 0`},
 		{"queststeps", "exactbase", `INTEGER NOT NULL DEFAULT 0`},
+		// the least level a creature must be for a kill or loot step to take it (QuestStep.KillLevel)
+		{"queststeps", "killlevel", `INTEGER NOT NULL DEFAULT 0`},
 		// a reach step's other places (QuestStep.Places)
 		{"queststeps", "places", `TEXT NOT NULL DEFAULT ''`},
 		// a held reward swapped even when not Lore (Quest.SwapHeld; handlers/lorereward.go)
@@ -1092,6 +1094,11 @@ type QuestStep struct {
 	Items []ItemCount
 	Tunar int
 	Count int
+	// KillLevel is the least level a creature must be for a kill or loot step to
+	// take it (the killlevel column): 0 any level. Quest 101216's Silver Medal
+	// comes off the Al'Farak Nasehirs alone, not the young rogues of the same
+	// name by Freeport (petition 8908, approved 2027-01-01).
+	KillLevel int
 	// Chance is a loot step's chance (0-1) that a kill drops its item for a
 	// player on the step (LootChance: 0 is every kill).
 	Chance float64
@@ -1812,7 +1819,7 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 	}
 	srs, err := s.db.Query(`SELECT questid, step, kind, target, npcid, items, tunar, count, world, x, y, z, radius,
 		journal, answer, says, waiting, notyet, reminder, xp, rewardtunar, rewarditems, factions, spells, chance, events, byclass,
-		choices, height, anyorder, exactbase, places FROM queststeps ORDER BY questid, step`)
+		choices, height, anyorder, exactbase, places, killlevel FROM queststeps ORDER BY questid, step`)
 	if err != nil {
 		return nil, err
 	}
@@ -1822,7 +1829,7 @@ func (s *QuestStore) LoadQuests() ([]Quest, error) {
 		if err := srs.Scan(&st.Quest, &st.Step, &st.Kind, &st.Target, &st.NPCID, &items, &st.Tunar, &st.Count, &st.World,
 			&st.X, &st.Y, &st.Z, &st.Radius, &st.Journal, &st.Answer, &st.Says, &st.Waiting, &st.NotYet, &st.Reminder,
 			&st.XP, &st.RewardTunar,
-			&rewardItems, &factions, &spells, &st.Chance, &events, &byClass, &choices, &st.Height, &st.AnyOrder, &st.ExactBase, &places); err != nil {
+			&rewardItems, &factions, &spells, &st.Chance, &events, &byClass, &choices, &st.Height, &st.AnyOrder, &st.ExactBase, &places, &st.KillLevel); err != nil {
 			srs.Close()
 			return nil, err
 		}

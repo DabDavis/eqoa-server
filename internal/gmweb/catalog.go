@@ -3901,6 +3901,7 @@ var catalog = map[string]tableNote{
 			"tunar":       {Label: "Tunar held or handed in"},
 			"count":       {Label: "How many", Help: "a kill step's creatures, a loot step's items"},
 			"chance":      {Label: "Drop chance", Help: "a loot step's: 0 to 1 a kill; 0 every kill"},
+			"killlevel":   {Label: "Creatures' least level", Help: "a kill or loot step's: a creature below this level neither counts nor drops the item; 0 any level"},
 			"world":       {Label: "World", Enum: "world"},
 			"radius":      {Label: "Within"},
 			"height":      {Label: "Within up or down", Help: "a reach step's: the player within this of y too (one floor of a building); 0 any height"},

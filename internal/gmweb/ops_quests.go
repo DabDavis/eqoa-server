@@ -27,7 +27,7 @@ var questCols = []string{"name", "enabled", "giver", "minlevel", "maxlevel", "cl
 // stepCols are a step row's columns the editor sends.
 var stepCols = []string{"kind", "target", "npcid", "items", "tunar", "count", "world", "x", "y", "z", "radius",
 	"journal", "answer", "says", "waiting", "notyet", "reminder", "xp", "rewardtunar", "rewarditems", "factions", "spells",
-	"chance", "events", "byclass", "choices", "anyorder", "exactbase", "places"}
+	"chance", "events", "byclass", "choices", "anyorder", "exactbase", "places", "killlevel"}
 
 // questUnlock is one trip a quest unlocks as the editor sends it (a
 // questunlocks row: handlers/questtrips.go).
@@ -119,6 +119,7 @@ func (s *Server) registerQuestOps() {
 			`Alchemist), each {"xp", "tunar", "items": "patternid*count, ...", "spells": "spell ids, comma separated"}; empty: none`),
 		"exactbase": integer("show/give/loot: 1: only the items' own records count, never their Ascended records (no Ascended hand-in or reward from this step); 0 (default): either"),
 		"anyorder":  integer("talk/show/give/reach: 1: this step and the steps next to it with 1 are done in any order, the quest going on past them once all are; the journal lists who is left (a reach step: its target, what is found there)"),
+		"killlevel": integer("kill/loot: the least level a creature must be to count, or to drop the item: 0 (default) any level"),
 		"places": str(`reach: the other places it is done at, any of them as well as x, z: a JSON list of {"world", "x", "y", "z", "radius" ` +
 			`(default 15), "height" (0: any), "note"}; empty: none`),
 		"choices": str(`talk/show/give: a pick asked when the step is done at its NPC (a guide's "choose your epic weapon"): ` +
@@ -744,6 +745,9 @@ func (s *Server) questProblems(q map[string]any, steps []map[string]any, unlocks
 		n := int(num(st, "step"))
 		where := fmt.Sprintf("step %d", n)
 		kind := strings.ToLower(text(st, "kind"))
+		if l := num(st, "killlevel"); l < 0 || l > 100 {
+			add("%s: the creatures' least level %v is not 0 to 100", where, l)
+		}
 		switch kind {
 		case database.StepTalk, database.StepShow, database.StepGive:
 			if t := text(st, "target"); t == "" {

@@ -146,6 +146,12 @@ func TestBoxingHoldsARule(t *testing.T) {
 		return nil
 	}, func(ip net.IP) bool { return ip.Equal(relay) }, func(g entity.GateTravel) { sent = append(sent, g.P.Name) })
 
+	// the home page's count has everyone, staff too: Native, Browser and Staff
+	// are one player behind one address, Stranger and Unnamed one each
+	if n, err := b.Sizes(); err != nil || n != [5]int{2, 0, 1, 0, 0} {
+		t.Fatalf("sizes %v %v", n, err)
+	}
+
 	ps, unknown, err := b.Now(2)
 	if err != nil || len(ps) != 1 || boxedNames(ps[0].Characters) != "Native, Browser" || ps[0].Accounts != 2 || unknown != 1 ||
 		ps[0].Characters[0].Browser || !ps[0].Characters[1].Browser {

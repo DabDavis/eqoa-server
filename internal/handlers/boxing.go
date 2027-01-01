@@ -210,11 +210,43 @@ func NewBoxing(db *database.SQLiteDB, gw *entity.World, playerIP func(*net.UDPAd
 		judge: newBoxJudge(), addrs: map[string]string{}, staff: map[int]bool{}}
 }
 
-// Run watches for as long as the server does.
+// Run watches for as long as the server does, and says each minute how many
+// players have one, two, three, four and more characters in the world (the
+// "Boxes:" line, read for eqoaclassic.com/online.json).
 func (b *Boxing) Run() {
+	var said time.Time
 	for now := range time.Tick(boxingEvery) {
 		b.pass(now)
+		if now.Sub(said) >= time.Minute {
+			said = now
+			b.say()
+		}
 	}
+}
+
+// Sizes is how many players (an account, or one connection: boxPlayers) have
+// one, two, three, four, and five or more characters in the world now. Everyone
+// is counted, staff too, so it adds up to the count of characters playing.
+func (b *Boxing) Sizes() (n [5]int, err error) {
+	exempt, err := b.db.BoxExempt()
+	if err != nil {
+		return n, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, g := range boxPlayers(b.characters(true), exempt) {
+		n[min(len(g), len(n))-1]++
+	}
+	return n, nil
+}
+
+func (b *Boxing) say() {
+	n, err := b.Sizes()
+	if err != nil {
+		log.Printf("Boxing: the counts: %v", err)
+		return
+	}
+	log.Printf("Boxes: %d single, %d dual, %d tri, %d quad, %d five or more", n[0], n[1], n[2], n[3], n[4])
 }
 
 func (b *Boxing) isStaff(account int) bool {
@@ -232,13 +264,13 @@ func (b *Boxing) isStaff(account int) bool {
 	return level > 0
 }
 
-// characters is everyone in the world but the staff. Must be called with b.mu
-// held.
-func (b *Boxing) characters() []BoxedCharacter {
+// characters is everyone in the world, the staff only with staffToo. Must be
+// called with b.mu held.
+func (b *Boxing) characters(staffToo bool) []BoxedCharacter {
 	var out []BoxedCharacter
 	seen := map[string]bool{}
 	for _, p := range b.gw.PlayerStates() {
-		if b.isStaff(p.AccountID) {
+		if !staffToo && b.isStaff(p.AccountID) {
 			continue
 		}
 		c := BoxedCharacter{ID: p.ID, Character: p.ServerID, Account: p.AccountID, Name: p.Name, Level: p.Level,
@@ -295,7 +327,7 @@ func (b *Boxing) pass(now time.Time) {
 		return // no one is held to a rule without them
 	}
 	clear(b.staff)
-	players := boxPlayers(b.characters(), exempt)
+	players := boxPlayers(b.characters(false), exempt)
 	for _, m := range b.judge.judge(now, players, rules) {
 		b.do(now, m, players)
 	}
@@ -364,7 +396,7 @@ func (b *Boxing) Now(least int) (players []BoxedPlayer, unknown int, err error) 
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	all := b.characters()
+	all := b.characters(false)
 	for _, c := range all {
 		if c.addr == "" {
 			unknown++

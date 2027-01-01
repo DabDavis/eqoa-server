@@ -965,10 +965,10 @@ func (h *ChatHandler) say(sess *session.Session, player *entity.Player, message 
 // sends it [C], to every player in the world; with its links to a client that
 // takes them (relayTo).
 func (h *ChatHandler) shout(sess *session.Session, player *entity.Player, message chatText) {
-	if message = message.clean(chatLineMost); message.text == "" {
+	if message = message.clean(chatLineMost); strings.TrimSpace(message.text) == "" { // spaces alone are no line
 		return
 	}
-	if !h.shoutAllowed(sess) { // Slagbreath's three a minute (shoutlimit.go)
+	if !h.shoutAllowed(sess) { // Slagbreath's limit (shoutlimit.go)
 		return
 	}
 	message = hateFiltered(sess, player, "shout", message) // chatfilter.go: the other shard is sent it starred
@@ -2249,9 +2249,9 @@ var gmHelpLines = []string{
 	"  #banktunar [name] <amount> - added to a bank (negative takes away; no name: your target, else you)",
 	"  #servdown - restart the server, everyone saved (an admin's; say it twice)",
 	"  #makeguild <guild name> <character> - the character (online or not) made the guild's master, the guild made if there is none (its masters set to Elder; out of another guild first); quote a name of several words (#makeguild \"Bad Boys\" Bob) or the last word is the character",
-	"  #mute <name> <time> - a top rank GM's: that character's account cannot shout for so long, every character of it (10m, 5h, 2d; a bare number is hours; 0 lifts; no time: its mutes; past 7 days an owner's)",
+	"  #mute <name> <time> - a top rank GM's: that character's account cannot shout or talk in LFG or Zone for so long, every character of it (10m, 5h, 2d; a bare number is hours; 0 lifts; no time: its mutes; past 7 days an owner's)",
 	"  #hardmute <name> <time> - that account has guild and group chat alone, and no mail, for so long (0 lifts)",
-	"  #muteall <name> <time> - that account cannot say, shout, tell, group, guild or mail for so long (0 lifts)",
+	"  #muteall <name> <time> - that account cannot say, shout, tell, group, guild, LFG, Zone or mail for so long (0 lifts)",
 	"  #unmute <name> - every mute of that character's account lifted",
 	"  #suspend <name> <time> - a top rank GM's: that character's account put out of this server for so long (times as #mute's; 0 or #unsuspend <name> lifts; no time: what holds)",
 	"  #aggro [on|off] - whether creatures attack you on sight (off until #aggro on)",

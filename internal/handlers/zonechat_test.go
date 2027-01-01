@@ -126,8 +126,8 @@ func TestATellToSomeoneNamedZone(t *testing.T) {
 	wantShardLines(t, by)
 }
 
-// A shout mute and /ignore stop it, and Slagbreath counts it to three a
-// minute, apart from the shouts.
+// A shout mute and /ignore stop it, and Slagbreath's limit holds it,
+// counted apart from the shouts.
 func TestZoneChatLimits(t *testing.T) {
 	if !muteStops(database.ChatMuteShout, zoneKind) || !muteStops(database.ChatMuteHard, zoneKind) {
 		t.Fatal("a mute lets it by")
@@ -141,17 +141,17 @@ func TestZoneChatLimits(t *testing.T) {
 	if got := heard(t, by); len(got) != 3 {
 		t.Fatalf("heard %d of 4, want 3: %+v", len(got), got)
 	}
-	if !heardText(t, ps, "You can talk to the zone 3 times a minute. Try again in 60 seconds.") {
+	if !heardText(t, ps, "You can talk to the zone again in 20 seconds.") {
 		t.Fatal("the fourth is not answered")
 	}
 	shout0C01(c, ps, "a shout")
 	if !heardText(t, by, "a shout") {
 		t.Fatal("its lines were counted as shouts")
 	}
-	clk.at = clk.at.Add(time.Minute)
+	clk.at = clk.at.Add(20 * time.Second)
 	c.say(ps, "/zone five")
 	if !heardText(t, by, "five") {
-		t.Fatal("a minute later it is still stopped")
+		t.Fatal("20 seconds later it is still stopped")
 	}
 }
 

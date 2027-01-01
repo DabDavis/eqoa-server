@@ -19,7 +19,8 @@ import (
 // mute them from all chat channels, not just /shout. This should apply to all
 // characters on the account").
 //
-//   - #mute <name> <time>: the account's shouts stop for so long;
+//   - #mute <name> <time>: the account's shouts stop for so long, and its LFG
+//     and Zone lines with them (muteStops);
 //     #hardmute <name> <time>: its every line but the guild's and the group's
 //     (a raid's is the group's), and its mail (the GM Jibrish, 2026-12-21: "a
 //     way to completely lock out their chats to outside of guild and group");
@@ -41,7 +42,7 @@ import (
 const chatMuteReread = 30 * time.Second
 
 // chatMuteUsage is the commands' usage line.
-const chatMuteUsage = "Usage: #mute <name> <time> (shouts) | #hardmute <name> <time> (all but guild and group) | #muteall <name> <time> (all chat) | #unmute <name>; time: " + enforceSpans
+const chatMuteUsage = "Usage: #mute <name> <time> (shouts, LFG and Zone) | #hardmute <name> <time> (all but guild and group) | #muteall <name> <time> (all chat) | #unmute <name>; time: " + enforceSpans
 
 // chatMuteStore keeps the mutes (database.SQLiteDB).
 type chatMuteStore interface {
@@ -183,7 +184,7 @@ var chatMuteScopes = []string{database.ChatMuteAll, database.ChatMuteHard, datab
 func muteWhat(scope string) string {
 	switch scope {
 	case database.ChatMuteShout:
-		return "shouting"
+		return "shouting, LFG and Zone"
 	case database.ChatMuteHard:
 		return "all chat but guild and group"
 	}

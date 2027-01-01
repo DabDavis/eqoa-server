@@ -14,8 +14,8 @@ import (
 // It should work like shout chat otherwise, and people should be able to close
 // the channel if they like"): "/l <text>" ("#l", and a PS2's "/t l <text>") is
 // heard by everyone a shout is, the linked shards' players too, and is held to
-// what a shout is (mutes, filters, /ignore, Slagbreath's limit, its own three
-// a minute). "/l off" closes it for the character, kept over a logout and a
+// what a shout is (mutes, filters, /ignore, Slagbreath's limit, counted
+// apart). "/l off" closes it for the character, kept over a logout and a
 // restart, and "/l on" opens it. The Rust client may also keep it as the chat
 // mode its plain text goes to, as Say or Shout is (ChatModeLFG). The group search's /lfg is another (lfg.go).
 
@@ -132,7 +132,7 @@ func (h *ChatHandler) lfgSay(sess *session.Session, player *entity.Player, line 
 		SendErrorMessage(sess, lfgShutLine)
 		return
 	}
-	if line = line.clean(chatLineMost); line.text == "" {
+	if line = line.clean(chatLineMost); strings.TrimSpace(line.text) == "" {
 		return
 	}
 	if !h.withinLimit(sess, &h.lfg.limits, "talk in LFG") {

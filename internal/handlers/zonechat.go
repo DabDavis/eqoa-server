@@ -102,7 +102,7 @@ func (h *ChatHandler) zoneSay(sess *session.Session, player *entity.Player, line
 		SendErrorMessage(sess, zoneShutLine)
 		return
 	}
-	if line = line.clean(chatLineMost); line.text == "" {
+	if line = line.clean(chatLineMost); strings.TrimSpace(line.text) == "" {
 		return
 	}
 	if !h.withinLimit(sess, &h.zone.limits, "talk to the zone") { // Slagbreath's, counted apart (shoutlimit.go)

@@ -72,7 +72,7 @@ func TestLFGClosedAndOpened(t *testing.T) {
 	}
 }
 
-// A shout mute stops it, and Slagbreath counts it to three a minute, apart
+// A shout mute stops it, and Slagbreath's limit holds it, counted apart
 // from the shouts.
 func TestLFGIsHeldToWhatAShoutIs(t *testing.T) {
 	if !muteStops(database.ChatMuteShout, lfgKind) || muteStops(database.ChatMuteShout, "say") {
@@ -87,7 +87,7 @@ func TestLFGIsHeldToWhatAShoutIs(t *testing.T) {
 	if got := heard(t, by); len(got) != 3 {
 		t.Fatalf("heard %d of 4, want 3: %+v", len(got), got)
 	}
-	if !heardText(t, ps, "You can talk in LFG 3 times a minute. Try again in 60 seconds.") {
+	if !heardText(t, ps, "You can talk in LFG again in 20 seconds.") {
 		t.Fatal("the fourth is not answered")
 	}
 	drainAll(gs, ps, by)
@@ -95,11 +95,11 @@ func TestLFGIsHeldToWhatAShoutIs(t *testing.T) {
 	if !heardText(t, by, "a shout") {
 		t.Fatal("LFG's lines were counted as shouts")
 	}
-	clk.at = clk.at.Add(time.Minute)
+	clk.at = clk.at.Add(20 * time.Second)
 	drainAll(gs, ps, by)
 	c.say(ps, "/l five")
 	if !heardText(t, by, "five") {
-		t.Fatal("a minute later it is still stopped")
+		t.Fatal("20 seconds later it is still stopped")
 	}
 }
 

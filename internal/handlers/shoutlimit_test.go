@@ -8,15 +8,15 @@ import (
 	"github.com/eqoa/server/internal/shardchat"
 )
 
-// On Slagbreath a player's fourth shout in a minute, by either way of
-// shouting, is unheard and answered, and not counted; each shout frees its
-// place a minute after it. Another player's shouts and its own says are apart.
+// On Slagbreath a player has three shouts at once, by either way of shouting,
+// and one back every 20 seconds, three at most; one past them is unheard and
+// answered, and costs nothing. Another player's shouts and its own says are
+// apart.
 func TestShoutLimitOnSlagbreath(t *testing.T) {
 	c, clk, gs, ps, by := muteWorld(t)
 	c.h.shards = shardchat.New(shardchat.Slagbreath, c.h.receiveShardChat)
 	drainAll(gs, ps, by)
 	shout0C01(c, ps, "one")
-	clk.at = clk.at.Add(10 * time.Second)
 	c.mode(ps, ChatModeShout)
 	c.say(ps, "two")
 	shout0C01(c, ps, "three")
@@ -25,14 +25,14 @@ func TestShoutLimitOnSlagbreath(t *testing.T) {
 	}
 	drainAll(gs, ps, by)
 	c.say(ps, "four")
-	clk.at = clk.at.Add(49 * time.Second)
+	clk.at = clk.at.Add(19 * time.Second)
 	shout0C01(c, ps, "five")
 	if got := heard(t, by); len(got) != 0 {
 		t.Fatalf("heard past the limit: %+v", got)
 	}
 	got := heard(t, ps)
-	if len(got) != 2 || got[0].text != "You can shout 3 times a minute. Try again in 50 seconds." ||
-		got[1].text != "You can shout 3 times a minute. Try again in 1 second." {
+	if len(got) != 2 || got[0].text != "You can shout again in 20 seconds." ||
+		got[1].text != "You can shout again in 1 second." {
 		t.Fatalf("the answers: %+v", got)
 	}
 	drainAll(gs, ps, by)
@@ -45,12 +45,22 @@ func TestShoutLimitOnSlagbreath(t *testing.T) {
 	if !heardText(t, ps, "mine") {
 		t.Fatal("another player's shout was stopped")
 	}
-	clk.at = clk.at.Add(time.Second) // a minute after the first
-	drainAll(gs, ps, by)
-	shout0C01(c, ps, "six")
-	shout0C01(c, ps, "seven")
-	if !heardText(t, by, "six") || heardText(t, by, "seven") {
-		t.Fatal("a minute after the first, one more alone may be heard")
+	for _, step := range []struct {
+		wait time.Duration
+		want int
+	}{
+		{time.Second, 1},      // 20 seconds after the three: one is back
+		{40 * time.Second, 2}, // two more
+		{time.Hour, 3},        // never more than three
+	} {
+		clk.at = clk.at.Add(step.wait)
+		drainAll(gs, ps, by)
+		for range 5 {
+			shout0C01(c, ps, "again")
+		}
+		if got := heard(t, by); len(got) != step.want {
+			t.Fatalf("%v on, heard %d of 5, want %d", step.wait, len(got), step.want)
+		}
 	}
 }
 

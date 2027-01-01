@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1497,19 +1498,27 @@ func (db *SQLiteDB) AuctionLotsByID(ids []int) ([]AuctionLot, error) {
 	return auctionLots(db, `WHERE l.lot IN (`+marks+`)`, args...)
 }
 
-// AuctionLotsOf is a seller's lots open or closed since then, newest first,
-// at most limit.
+// AuctionLotsOf is a seller's lots open or closed since then, at most limit,
+// newest first. The open ones come before the closed in taking the places:
+// the limit is CLIENT's list (20, as many as may be open), and sold lots of
+// the last AuctionHistory pushed older open ones out of My Auctions, which
+// then read as sold lots that still held a place (petition 8891).
 func (db *SQLiteDB) AuctionLotsOf(seller uint32, since time.Time, limit int) ([]AuctionLot, error) {
-	return auctionLots(db, `WHERE l.seller = ? AND (l.state = ? OR l.closed_at >= ?) ORDER BY l.lot DESC LIMIT ?`,
-		seller, AuctionOpen, since.Unix(), limit)
+	out, err := auctionLots(db, `WHERE l.seller = ? AND (l.state = ? OR l.closed_at >= ?) ORDER BY l.state != ?, l.lot DESC LIMIT ?`,
+		seller, AuctionOpen, since.Unix(), AuctionOpen, limit)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	return out, err
 }
 
-// AuctionBidsOf is a bidder's records on lots open or closed since then,
-// newest first, at most limit.
+// AuctionBidsOf is a bidder's records on lots open or closed since then, at
+// most limit, newest first; those on open lots take the places first (as
+// AuctionLotsOf).
 func (db *SQLiteDB) AuctionBidsOf(bidder uint32, since time.Time, limit int) ([]AuctionBid, error) {
-	return auctionBids(db, `JOIN auction_lots l ON l.lot = b.lot
-		WHERE b.bidder = ? AND (l.state = ? OR l.closed_at >= ?) ORDER BY b.lot DESC LIMIT ?`,
-		bidder, AuctionOpen, since.Unix(), limit)
+	out, err := auctionBids(db, `JOIN auction_lots l ON l.lot = b.lot
+		WHERE b.bidder = ? AND (l.state = ? OR l.closed_at >= ?) ORDER BY l.state != ?, b.lot DESC LIMIT ?`,
+		bidder, AuctionOpen, since.Unix(), AuctionOpen, limit)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Lot > out[j].Lot })
+	return out, err
 }
 
 // AuctionBidders is every bidder's record on a lot, the highest proxy first.

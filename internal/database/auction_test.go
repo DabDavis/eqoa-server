@@ -892,3 +892,76 @@ func TestAuctionNoBidsLineInTheLiveWords(t *testing.T) {
 		t.Errorf("notices %+v, want %q", notes, want)
 	}
 }
+
+// My Auctions and My Bids keep their open lots when closed ones of the last
+// AuctionHistory would fill the client's list: 20 open lots and 5 sold ones
+// showed 15 and 5, and the 5 missing read as sold lots still holding places
+// (petition 8891).
+func TestAuctionOwnListsKeepOpenLotsFirst(t *testing.T) {
+	r := newAuctionRig(t)
+	put := func() int {
+		t.Helper()
+		lot, err := r.list(r.seller, r.item(r.seller, r.sword, 1, 1), 100, 900, 720)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lot.ID
+	}
+	sell := func(id int) {
+		t.Helper()
+		if _, err := r.db.Exec(`UPDATE auction_lots SET state = ?, closed_at = ? WHERE lot = ?`,
+			AuctionSold, r.t0.Unix(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := map[int]bool{}
+	var first []int
+	for range AuctionMaxOpenLots {
+		first = append(first, put())
+	}
+	for _, id := range first[:15] {
+		open[id] = true
+	}
+	for _, id := range first[15:] { // the five newest sell,
+		sell(id)
+	}
+	for range 5 { // and five more go up in their places
+		open[put()] = true
+	}
+	since := r.t0.Add(-time.Hour)
+	lots, err := r.db.AuctionLotsOf(r.seller, since, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lots) != 20 {
+		t.Fatalf("%d lots, want 20", len(lots))
+	}
+	for i, l := range lots {
+		if !open[l.ID] {
+			t.Errorf("lot %d (%s) shown in an open lot's place", l.ID, l.State)
+		}
+		if i > 0 && l.ID > lots[i-1].ID {
+			t.Errorf("lot %d after %d: not newest first", l.ID, lots[i-1].ID)
+		}
+	}
+	// with room, the sold ones are there too
+	if all, err := r.db.AuctionLotsOf(r.seller, since, 40); err != nil || len(all) != 25 {
+		t.Errorf("%d lots with room for all (%v), want 25", len(all), err)
+	}
+
+	var bidOn []int
+	for _, id := range []int{first[0], first[1], first[2]} {
+		if _, err := r.bid(r.a, "Bidder", id, 200, r.t0); err != nil {
+			t.Fatal(err)
+		}
+		bidOn = append(bidOn, id)
+	}
+	sell(bidOn[2]) // the newest of the three closes
+	bids, err := r.db.AuctionBidsOf(r.a, since, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bids) != 2 || bids[0].Lot != bidOn[1] || bids[1].Lot != bidOn[0] {
+		t.Errorf("bids %+v, want those on lots %d and %d", bids, bidOn[1], bidOn[0])
+	}
+}

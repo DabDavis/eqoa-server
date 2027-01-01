@@ -41,12 +41,18 @@ import (
 //     creature's level); a training dummy keeps its measured roll.
 //   - HP Factors (the legend: "Increase to MAX hp based on your level (60 hp
 //     at lvl 60)"): maximum hit points the factor times the level more.
-//   - Pickpocket (ours): a rogue's hand in a living creature's pockets takes
-//     tunar, 1 + 0..level/4, as an ordinary corpse's (handlers/corpsecoins.go),
-//     with a chance of 50%, 4 a level the rogue is above it (less below),
-//     and a fifth of its DEX over 100, from 5% to 95%; caught, the creature
-//     fights; once in ten minutes a creature, then it has nothing left. No
-//     item yet (the loot is rolled at the death, handlers/loot.go).
+//   - Pickpocket: a rogue's hand in a living creature's pockets takes tunar
+//     by the creature's level (pickTake), an animal's too. It is its own coin:
+//     what the creature's corpse holds (handlers/corpsecoins.go) is neither
+//     raised nor lowered by it. A creature pays three picks a life, whoever
+//     makes them: the whole, a half, a quarter (pickShares, the owner's,
+//     2026-12-28), then it has nothing left until it spawns again (a restart
+//     that keeps the creatures fills its pockets too). An account has a most it
+//     can take in a day (picklimit.go). It picks
+//     no creature more than pickReach levels above the ability's own. The
+//     chance is the rogue's level against the creature's, no stat of its
+//     (pickChancePct); caught, the creature fights, and the pick is not spent. An ability of two pickpockets (Rush, Quick Hands) makes
+//     two picks. No item (the loot is rolled at the death, handlers/loot.go).
 //   - Faction change (the workbook's FactionSet holds nothing; the effects
 //     are the race illusions' and glamours'): a disguise, ours: while it
 //     lasts no NPC of a faction attacks the bearer on sight by its standing
@@ -585,28 +591,91 @@ func (w *World) targetKindStartLocked(d *SpellDef, targets []EntityID) (refusal 
 	return "", false
 }
 
-// Pickpocket's chances and words (ours, the file's doc).
+// Pickpocket's chances and words (the live game's took and caught lines, as filmed; the
+// empty one is ours).
+//
+// The chance is ours: even at the creature's level, 2 a level either way. The live game's
+// players were caught even by animals far below them (2 of a level 60 rogue's 10 picks outside
+// Qeynos, film) and put the chance "like how likely you are to roll 70 or above" (2004), so
+// pickLeast. pickMost is the owner's (2027-01-01). No stat counts: players who stripped to their base stats and raised
+// each saw no difference (2004).
+//
+// pickReach is how far above its own level an ability picks: a level 35 rogue's Pilfer, level
+// 29, worked up to about level 43 and was "out of level" above it (2004; that Pilfer of level
+// 29 no longer picks what a rogue of 41 to 43 hunts is told too). The other abilities' is
+// taken to be the same.
 const (
 	pickBase     = 50
-	pickPerLevel = 4
-	pickDexOver  = 100
-	pickDexPer   = 5
-	pickLeast    = 5
-	pickMost     = 95
-	pickAgain    = 10 * time.Minute
+	pickPerLevel = 2
+	pickLeast    = 30
+	pickMost     = 60
+	pickReach    = 14
 
-	pickTook   = "You pick %d tunar from %s's pockets."
-	pickCaught = "%s catches you trying to pick its pockets!"
+	pickTook   = "You pickpocketed %d tunar."
+	pickCaught = "You have been caught trying to pick pockets!"
 	pickEmpty  = "%s has nothing left to take."
+	// the live game's, as its players quote it of a charm (2005)
+	pickTooHigh = "Your target is out of level range for that ability."
 )
+
+// pickShares are what a creature's first, second and third pick pay, in percent.
+var pickShares = [...]int{100, 50, 25}
+
+// pickTake is what a pick takes from a creature of that level: 3 + 0.15 x the level
+// squared, a quarter either way, times the pick's share, at least 1. A fit (ours) to what
+// players of the live game had: 3-5 from the animals outside Qeynos (film of a level 60
+// rogue), 250-400 from level 50 phantoms and 500-550 from level 56 kappa guards (2004),
+// 500-600 a Heist (2004).
+func pickTake(level, share int, roll func(int) int) int {
+	level = max(level, 1)
+	base := 300 + 15*level*level // in hundredths
+	return max((base*(75+roll(51))*share+500_000)/1_000_000, 1)
+}
+
+// pocketsLocked reports a creature with pockets to pick: none on what a player or the
+// server makes at will (a pet, a training dummy, a duel's stand-in, a corpse of nothing's),
+// as none of their corpses holds a coin. Must be called with the lock held.
+func (npc *NPC) pocketsLocked() bool {
+	return npc.Owner == 0 && npc.petOf == 0 && npc.Dummy == NotDummy && npc.Level > 0 && !npc.duelist && !npc.DuelSpawn() && !npc.CorpseOfNothing()
+}
 
 // pickIntn is pickpocket's dice (a test's own).
 var pickIntn = rand.Intn
 
 // pickChancePct is a pickpocket's chance, in percent.
 func pickChancePct(p *Player, npc *NPC) int {
-	n := pickBase + pickPerLevel*(p.Level-npc.Level) + (p.StatNow(StatDex)-pickDexOver)/pickDexPer
-	return min(max(n, pickLeast), pickMost)
+	return min(max(pickBase+pickPerLevel*(p.Level-npc.Level), pickLeast), pickMost)
+}
+
+// pickBeyond reports a creature too high for a pickpocket of that ability's level (0: an
+// ability of no level, which has no reach).
+func pickBeyond(ability int, npc *NPC) bool {
+	return ability > 0 && npc.Level > ability+pickReach
+}
+
+// onlyPicks reports a spell that does nothing but pickpocket.
+func (d *SpellDef) onlyPicks() bool {
+	for _, e := range d.Effects {
+		if e.Kind != EffectPickpocket {
+			return false
+		}
+	}
+	return len(d.Effects) > 0
+}
+
+// pickStartLocked refuses a spell that only pickpockets at a creature beyond its reach, as
+// the cast begins. One that also strikes (Mug) is cast, and its picks alone fail
+// (pickpocketLocked). Must be called with the lock held.
+func (w *World) pickStartLocked(spell *CastSpell, targets []EntityID) string {
+	if !spell.Def.onlyPicks() {
+		return ""
+	}
+	for _, id := range targets {
+		if npc := w.NPCs[id]; npc != nil && pickBeyond(spell.Level, npc) {
+			return pickTooHigh
+		}
+	}
+	return ""
 }
 
 // PurseFunc saves a character's purse as it then is (handlers'): run on its own
@@ -620,31 +689,40 @@ func (w *World) OnPurse(fn PurseFunc) {
 	w.mu.Unlock()
 }
 
-// pickpocketLocked is a pickpocket landing on a creature. Must be called
-// with the lock held.
-func (w *World) pickpocketLocked(p *Player, sess *session.Session, npc *NPC, now time.Time) {
+// pickpocketLocked is a pickpocket of an ability of that level landing on a
+// creature. Must be called with the lock held.
+func (w *World) pickpocketLocked(p *Player, sess *session.Session, npc *NPC, ability int, now time.Time) {
 	say := func(format string, args ...any) {
 		if sess != nil {
 			w.sendColoredLocked(sess, fmt.Sprintf(format, args...), [3]byte{255, 255, 255})
 		}
 	}
-	if !npc.pickedAt.IsZero() && now.Sub(npc.pickedAt) < pickAgain {
+	if pickBeyond(ability, npc) {
+		say(pickTooHigh)
+		return
+	}
+	if npc.picks >= len(pickShares) || !npc.pocketsLocked() {
 		say(pickEmpty, npc.Name)
+		return
+	}
+	left := w.pickLeftLocked(p, now) // picklimit.go: the day's limit
+	if left <= 0 {
+		say(pickDone)
 		return
 	}
 	if pickIntn(100) >= pickChancePct(p, npc) {
 		log.Printf("Pickpocket: %s is caught by %s", p.Name, npc.Name)
-		say(pickCaught, npc.Name)
+		say(pickCaught)
 		w.updateAggro(npc, p.ServerID, 1)
 		return
 	}
-	npc.pickedAt = now
-	// as an ordinary corpse's (handlers/corpsecoins.go, work board 658), whatever npccoins says
-	n := 1 + pickIntn(max(npc.Level, 1)/4+1)
+	n := min(pickTake(npc.Level, pickShares[npc.picks], pickIntn), left)
+	npc.picks++
+	w.pickDay.took[pickAccount(p)] += n
 	p.Tunar += n
 	economy.Made(economy.Pickpocket, p.CharServerID, p.Name, n)
 	log.Printf("Pickpocket: %s takes %d tunar from %s (%d now)", p.Name, n, npc.Name, p.Tunar)
-	say(pickTook, n, npc.Name)
+	say(pickTook, n)
 	if sess != nil {
 		sendPurse(sess, p.Tunar)
 	}

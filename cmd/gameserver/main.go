@@ -1185,6 +1185,8 @@ func main() {
 	}
 	entity.SetDeathTunarPct(cfg.World.DeathTunarPct)
 	log.Printf("Death: a PvE death takes %d%% of the carried tunar (world.death_tunar_pct)", entity.DeathTunarPct)
+	entity.SetPickDailyMost(cfg.World.PickpocketDailyMost)
+	log.Printf("Pickpocket: an account takes at most %d tunar a day, 0 for no limit (world.pickpocket_daily_most)", entity.PickDailyMost)
 	if cfg.World.OGAccounts {
 		log.Printf("OG characters: a new character may choose [OG]; an [OG] character plays with the game's own UI, drawn [OG] (world.og_accounts)")
 	}

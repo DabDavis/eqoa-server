@@ -29,7 +29,7 @@ const corpseCoinLine = "You receive %d tunar from the corpse."
 
 // OrdinaryCorpseCoins is an ordinary creature's corpse tunar at that level: 1 +
 // roll(level/4 + 1) (roll is rand.Intn, a test's stand-in), the level at least 1.
-// Pickpocketing takes the same (entity/workbookmore.go).
+// A pickpocket's take is another coin, by its own rule (entity/workbookmore.go).
 func OrdinaryCorpseCoins(level int, roll func(int) int) int {
 	if roll == nil {
 		roll = rand.Intn

@@ -132,6 +132,7 @@ type World struct {
 	casts    []*castState
 	onGate   GateFunc
 	onPurse  PurseFunc         // a purse changed here saved (workbookmore.go)
+	pickDay  pickDay           // what each account pickpocketed today (picklimit.go)
 	affected map[EntityID]*NPC // creatures with a spell's effect on them
 	// The players whose hands go back after a cast, and the hook that puts
 	// them back (cast.go handsBackLocked)

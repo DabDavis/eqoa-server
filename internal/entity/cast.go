@@ -1149,6 +1149,9 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 	if refusal == "" && spell.Def.Charms() {
 		refusal = w.charmStartLocked(spell, targets) // charm.go
 	}
+	if refusal == "" {
+		refusal = w.pickStartLocked(spell, targets) // workbookmore.go
+	}
 	if refusal == "" && spell.Def.Resurrects() > 0 {
 		refusal, fizzle = w.rezStartLocked(p, spell, targets, now) // resurrect.go
 	}
@@ -2381,7 +2384,7 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 		case EffectForget:
 			w.forgetLocked(npc, caster) // vampire.go: Vampiric Gaze
 		case EffectPickpocket:
-			w.pickpocketLocked(caster, casterSess, npc, now) // workbookmore.go
+			w.pickpocketLocked(caster, casterSess, npc, cs.spell.Level, now) // workbookmore.go
 		default:
 			// a drained stat or power is the caster's (lifetap.go)
 			w.drainLocked(cs, caster, casterSess, e, -spellAmount(e, caster), now)

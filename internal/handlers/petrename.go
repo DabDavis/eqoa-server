@@ -24,6 +24,9 @@ import (
 //     petnames: every later summoning of that spell comes by it, through a
 //     logout or a restart). A charmed creature keeps its own name (it is the
 //     world's: entity/petrename.go).
+//   - /pet info (a PS2's "/t pet info"): the pet's level, health, power and
+//     abilities with their cooldowns, summoned or charmed
+//     (entity/petinfo.go; petition 8896).
 //
 // A name is held to a character's rules (CharacterHandler.isValidName:
 // letters only, 3 to 15 of them, no word the name filter refuses
@@ -76,7 +79,8 @@ var petRoleNames = map[string]bool{
 // (CharNameMin to CharNameMax).
 var (
 	mercRenameUsage = fmt.Sprintf("/merc [name or 1-3] rename <new name>: one word of %d to %d letters, as a character's name.", CharNameMin, CharNameMax)
-	petRenameUsage  = fmt.Sprintf("/pet rename <new name>: names the pet you summoned, one word of %d to %d letters, as a character's name.", CharNameMin, CharNameMax)
+	petRenameUsage  = fmt.Sprintf("/pet info tells your pet's level, health and abilities. /pet rename <new name> names the pet you summoned, one word of %d to %d letters.", CharNameMin, CharNameMax)
+	petInfoNoPet    = "You have no pet."
 	renameLength    = fmt.Sprintf("%%q is not a name: %d to %d letters.", CharNameMin, CharNameMax)
 )
 
@@ -333,19 +337,31 @@ func petRenameLine(message string) (rest string, ok bool) {
 	if !tell || !strings.EqualFold(name, "pet") {
 		return "", false
 	}
-	if first, _, _ := strings.Cut(strings.TrimSpace(body), " "); !strings.EqualFold(first, "rename") {
+	if first, _, _ := strings.Cut(strings.TrimSpace(body), " "); !strings.EqualFold(first, "rename") && !strings.EqualFold(strings.TrimSpace(body), "info") {
 		return "", false
 	}
 	return strings.TrimSpace(body), true
 }
 
-// PetCommand is /pet: "rename <name>" names the player's summoned pet (the
+// PetCommand is /pet: "info" tells its level, health, power and abilities
+// (entity/petinfo.go); "rename <name>" names the player's summoned pet (the
 // file's doc); anything else, its usage.
 func (m *Mercs) PetCommand(sess *session.Session, p *entity.Player, args string) {
 	if m == nil || m.gw == nil || p == nil {
 		return
 	}
 	first, asked, _ := strings.Cut(strings.TrimSpace(args), " ")
+	if strings.EqualFold(first, "info") {
+		lines := m.gw.PetInfo(sess, m.now())
+		if lines == nil {
+			SendErrorMessage(sess, petInfoNoPet)
+			return
+		}
+		for _, l := range lines {
+			SendClientMessage(sess, l)
+		}
+		return
+	}
 	if !strings.EqualFold(first, "rename") || strings.TrimSpace(asked) == "" {
 		SendClientMessage(sess, petRenameUsage)
 		return

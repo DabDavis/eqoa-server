@@ -343,3 +343,32 @@ func TestACompanionsNameIsOnlyAName(t *testing.T) {
 		t.Errorf("Dabrish himself: %q", got)
 	}
 }
+
+// /pet info (a PS2's "/t pet info") tells the summoned pet's level, health and
+// what it can do; with no pet, that there is none (petition 8896).
+func TestPetInfo(t *testing.T) {
+	r, m, _, spell := petRenameRig(t)
+	now := time.Unix(1_800_000_000, 0)
+	m.now = func() time.Time { return now }
+	r.drain()
+	r.say(r.anna, "/pet info")
+	if got := r.msgs(r.anna); !hasMsg(got, "red:"+petInfoNoPet) {
+		t.Errorf("no pet: %q", got)
+	}
+	if got := r.gw.SummonByItem(r.anna, spell, now, time.Time{}); got != entity.ItemSummoned {
+		t.Fatalf("summon: %v", got)
+	}
+	pet := r.gw.NPCs[r.gw.PetOf(r.pa)]
+	head := fmt.Sprintf("chat:%s: level %d, %d/%d HP", pet.Name, pet.Level, pet.HP, pet.MaxHP)
+	for _, say := range []string{"/pet info", "#pet info", "/t pet info", "/PET Info"} {
+		r.drain()
+		r.say(r.anna, say)
+		got := r.msgs(r.anna)
+		if len(got) < 2 || !strings.HasPrefix(got[0], head) {
+			t.Errorf("%s: %q, want a line beginning %q and its abilities", say, got, head)
+		}
+	}
+	if _, ok := petRenameLine("/t pet info please"); ok {
+		t.Error("a tell to Pet taken for /pet info")
+	}
+}

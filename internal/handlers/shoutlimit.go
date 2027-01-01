@@ -9,37 +9,38 @@ import (
 	"github.com/eqoa/server/internal/shardchat"
 )
 
-// Slagbreath's shout limit (the owner, 2026-12-23): an account's shouts heard
-// in any shoutLimitSpan, every character of it together. The other servers
-// have none, and neither has a GM.
+// Slagbreath's shout limit (the owner, 2026-12-23; the refill 2027-01-01): an
+// account, every character of it together, holds up to shoutLimitMost shouts
+// and gets one back every shoutLimitRefill. The other servers have none, and
+// neither has a GM.
 const (
-	shoutLimitMost = 3
-	shoutLimitSpan = time.Minute
+	shoutLimitMost   = 3
+	shoutLimitRefill = 20 * time.Second
 )
 
-// shoutLimits is when each account's last shouts were, the oldest first, at
-// most shoutLimitMost of them. In memory alone: a restart forgets them.
+// shoutLimits is when each account holds all its shouts again. In memory
+// alone: a restart forgets them.
 type shoutLimits struct {
 	mu     sync.Mutex
-	byAcct map[int][]time.Time
+	byAcct map[int]time.Time
 }
 
-// take counts a shout of the account at now, or is how long until it may shout
-// again: a refused shout is not counted.
+// take spends a shout of the account at now, or is how long until it has one
+// again: a refused shout costs nothing.
 func (l *shoutLimits) take(acct int, now time.Time) (wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	at := l.byAcct[acct]
-	for len(at) > 0 && now.Sub(at[0]) >= shoutLimitSpan {
-		at = at[1:]
+	full := l.byAcct[acct]
+	if full.Before(now) {
+		full = now
 	}
-	if len(at) >= shoutLimitMost {
-		return shoutLimitSpan - now.Sub(at[0])
+	if wait := full.Sub(now) - (shoutLimitMost-1)*shoutLimitRefill; wait > 0 {
+		return wait
 	}
 	if l.byAcct == nil {
-		l.byAcct = map[int][]time.Time{}
+		l.byAcct = map[int]time.Time{}
 	}
-	l.byAcct[acct] = append(at, now)
+	l.byAcct[acct] = full.Add(shoutLimitRefill)
 	return 0
 }
 
@@ -63,6 +64,6 @@ func (h *ChatHandler) withinLimit(sess *session.Session, l *shoutLimits, what st
 	if secs == 1 {
 		unit = "second"
 	}
-	SendErrorMessage(sess, fmt.Sprintf("You can %s %d times a minute. Try again in %d %s.", what, shoutLimitMost, secs, unit))
+	SendErrorMessage(sess, fmt.Sprintf("You can %s again in %d %s.", what, secs, unit))
 	return false
 }

@@ -267,7 +267,7 @@ its body is sent in `entity.GhostTint` (near black) as an NPC tint to the client
 (`ghostTintNamesLocked`); no client draws a body see-through, and a PS2 draws no tint. Keep it so.
 
 **Mutes and suspensions** (`handlers/enforcement.go`, `chatmute.go`, `suspend.go`): `#mute <name> <time>` stops the
-shouts of that character's ACCOUNT, `#hardmute` its every line but guild and group (a raid's is the group's) and its
+shouts, LFG and Zone lines of that character's ACCOUNT, `#hardmute` its every line but guild and group (a raid's is the group's) and its
 mail, `#muteall` every line and its mail, `#suspend` ejects it and refuses its sign-ins. A time is `10m`, `5h`, `2d`, `1d12h`
 or a bare number of hours; 0 lifts, none says what holds, `#unmute` and `#unsuspend` lift. **Who**: accounts of
 `gm.admin_level` (the owners), and GMs listed in `world.enforcement_accounts`, the latter up to 7 days and never over what
@@ -275,8 +275,8 @@ an owner gave past them; never an account at or above the GM's level. A ban (no 
 admin's. Tables `chatmutes` (a row per account and scope, held in memory, read again once 30 s old) and `suspensions`
 (read at the handshake and at character selection); each shard keeps its own. Each use is a `gm_audit` line.
 
-**Shout limit** (`handlers/shoutlimit.go`): on Slagbreath alone an account's shouts are 3 in any minute, a GM's never
-counted; one past it is answered with the wait and goes to neither server.
+**Shout limit** (`handlers/shoutlimit.go`): on Slagbreath alone an account holds up to 3 shouts and gets one back
+every 20 seconds, a GM's never counted; one past it is answered with the wait, costs nothing and goes to neither server.
 
 **The LFG channel** (`handlers/lfgchannel.go`): `/l <text>` (`#l`; a PS2's `/t l <text>`) is "Name tells LFG: text" in
 (120, 200, 255) to everyone a shout reaches, the linked shards too (`shardchat.Message.LFG`, a shout with a mark: a server

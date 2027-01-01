@@ -82,10 +82,10 @@ func TestMuteShoutsByTheHour(t *testing.T) {
 	c, clk, gs, ps, by := muteWorld(t)
 	drainAll(gs, ps, by)
 	c.say(gs, "/mute Player 26")
-	if !heardText(t, gs, "Player's account is muted from shouting for 1 day 2 hours, until 2026-11-19 14:00 UTC: every character of it.") {
+	if !heardText(t, gs, "Player's account is muted from shouting, LFG and Zone for 1 day 2 hours, until 2026-11-19 14:00 UTC: every character of it.") {
 		t.Fatalf("the GM's line: %q", texts(heard(t, gs)))
 	}
-	if !heardText(t, ps, "A GM has muted you from shouting for 1 day 2 hours.") {
+	if !heardText(t, ps, "A GM has muted you from shouting, LFG and Zone for 1 day 2 hours.") {
 		t.Fatalf("the player told: %q", texts(heard(t, ps)))
 	}
 	drainAll(gs, ps, by)
@@ -95,7 +95,7 @@ func TestMuteShoutsByTheHour(t *testing.T) {
 	if heardText(t, by, "wts") || heardText(t, by, "lfg") {
 		t.Fatal("a muted shout was heard")
 	}
-	if got := heard(t, ps); len(got) != 2 || got[0].text != "You are muted from shouting for another 1 day 2 hours." {
+	if got := heard(t, ps); len(got) != 2 || got[0].text != "You are muted from shouting, LFG and Zone for another 1 day 2 hours." {
 		t.Fatalf("the answers: %+v", got)
 	}
 	c.mode(ps, 0)
@@ -171,7 +171,7 @@ func TestMuteIsTheWholeAccount(t *testing.T) {
 	alt.SetAccountID(2)
 	drainAll(gs, ps, by, alt)
 	c.say(gs, "/mute Player 2")
-	if !heardText(t, alt, "A GM has muted you from shouting for 2 hours.") || heardText(t, by, "A GM has muted") {
+	if !heardText(t, alt, "A GM has muted you from shouting, LFG and Zone for 2 hours.") || heardText(t, by, "A GM has muted") {
 		t.Fatal("the account's other character not told, or another account told")
 	}
 	drainAll(alt, by)
@@ -182,7 +182,7 @@ func TestMuteIsTheWholeAccount(t *testing.T) {
 	drainAll(alt, by)
 	c.h.muteEntered(alt, altP)
 	c.h.muteEntered(by, nil)
-	if !heardText(t, alt, "You are muted from shouting for another 2 hours.") || len(heard(t, by)) != 0 {
+	if !heardText(t, alt, "You are muted from shouting, LFG and Zone for another 2 hours.") || len(heard(t, by)) != 0 {
 		t.Fatal("the world entry's line")
 	}
 }
@@ -195,7 +195,7 @@ func TestMuteTwoApart(t *testing.T) {
 	c.say(gs, "/muteall Player 1")
 	drainAll(gs)
 	c.say(gs, "/mute Player")
-	if !heardText(t, gs, "Player's account is muted from shouting for another 1 day.") ||
+	if !heardText(t, gs, "Player's account is muted from shouting, LFG and Zone for another 1 day.") ||
 		!heardText(t, gs, "Player's account is muted from all chat for another 1 hour.") {
 		t.Fatalf("the status: %q", texts(heard(t, gs)))
 	}

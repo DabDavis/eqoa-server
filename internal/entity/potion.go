@@ -759,6 +759,9 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 		// player's pet. The user's own invisibility is left on, so he can hide his
 		// boxes and himself in any order.
 		if !spell.Def.Harmful {
+			if why := w.werePowerRefusalLocked(p, &spell, targets[:1]); why != "" {
+				return why, nil, nil // werepower.go: nothing spent
+			}
 			cs := &castState{spell: spell, caster: p.ServerID, targets: targets[:1]}
 			var on string
 			if t := w.Players[targets[0]]; t != nil {
@@ -795,6 +798,9 @@ func (w *World) usePotion(sess *session.Session, pe PotionEffect, targetObjectID
 
 	if on := longerSpeedOn(p, &pe, now); on != nil {
 		return fmt.Sprintf(potionSpeedOn, on.Name), nil, nil
+	}
+	if why := w.werePowerRefusalLocked(p, &spell, []EntityID{p.ServerID}); why != "" {
+		return why, nil, nil // werepower.go: nothing drunk
 	}
 	cost := 0
 	gate := false

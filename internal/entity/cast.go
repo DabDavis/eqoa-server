@@ -1123,6 +1123,9 @@ func (w *World) castRefusalLocked(sess *session.Session, p *Player, spell *CastS
 	if refusal == "" {
 		targets, refusal = w.castTargetsLocked(sess, p, spell, targetObjectID)
 	}
+	if refusal == "" {
+		refusal = w.werePowerRefusalLocked(p, spell, targets) // werepower.go: an illusion of stats under a were's power
+	}
 	if refusal == "" && spell.Def.Harmful && w.moogieSparedAmongLocked(p.ServerID, targets, now) != nil {
 		refusal = MoogieOutmatched // Mr. Moogie, not yet consented to: StartCast's first warns (moogie.go)
 	}
@@ -2056,6 +2059,9 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 	if w.tooLowLocked(caster, casterSess, t, &cs.spell) { // workbook.go: below its lowest level
 		return
 	}
+	if w.werePowerHoldsLocked(cs, caster, casterSess, t) { // werepower.go: no illusion of stats over a were's power
+		return
+	}
 	w.mercCallHelpLocked(caster, t.ServerID, t.World, t.X, t.Z) // a help on one fought calls the caster's mercs (merccall.go)
 	cs = heroicHealCast(cs, caster)                             // heroicmarks.go
 	cs = cs.forBearer(t == caster)                              // a part for its caster alone (Glamour: Brownie's speed)
@@ -2113,7 +2119,7 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 		case EffectRaiment:
 			// a form of its own: another form off first, its own again
 			// refreshed (wispform.go)
-			w.endIllusionsLocked(t, cs.spell.SpellID)
+			w.makeRoomForIllusionLocked(t, &cs.spell)
 		case EffectIllusion:
 			illusion = true
 		case EffectCure:

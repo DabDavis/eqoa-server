@@ -193,6 +193,25 @@ func (p *Player) grown() float32 {
 	return min(max(g, GrowLeast), GrowMost)
 }
 
+// shownIllusion is the illusion whose body the player shows, nil for none: a
+// revealed were's power first (werepower.go), then the newest.
+func (p *Player) shownIllusion() *ActiveEffect {
+	var shown *ActiveEffect
+	for i := len(p.Effects) - 1; i >= 0; i-- {
+		e := p.Effects[i]
+		if !p.shownForm(e) {
+			continue
+		}
+		if IsWerePower(e.Name) {
+			return e
+		}
+		if shown == nil {
+			shown = e
+		}
+	}
+	return shown
+}
+
 // ownBody is Body before what effects make its scale.
 func (p *Player) ownBody() (model uint32, size float32) {
 	if p.GMForm != 0 { // a GM's Change Sprite (gmchannel.go)
@@ -201,13 +220,11 @@ func (p *Player) ownBody() (model uint32, size float32) {
 		}
 		return p.GMForm, p.Size
 	}
-	for i := len(p.Effects) - 1; i >= 0; i-- {
-		if e := p.Effects[i]; p.shownForm(e) {
-			if e.FormSize > 0 {
-				return e.Form, e.FormSize
-			}
-			return e.Form, p.Size
+	if e := p.shownIllusion(); e != nil {
+		if e.FormSize > 0 {
+			return e.Form, e.FormSize
 		}
+		return e.Form, p.Size
 	}
 	if p.ArmorBody != 0 { // its race's body for its armour (armorbody.go)
 		return p.ArmorBody, p.Size
@@ -347,7 +364,7 @@ func (w *World) femaleFormBodyLocked(model uint32, sex int) (body uint32, race i
 // old). An illusion of a body this server lacks lands as its stats alone.
 func (w *World) landIllusionLocked(cs *castState, t *Player, ae *ActiveEffect) {
 	d := &cs.spell.Def
-	w.endIllusionsLocked(t, cs.spell.SpellID)
+	w.makeRoomForIllusionLocked(t, &cs.spell) // werepower.go: a were's power and a look alone stand together
 	model, size, ok := w.illusionBodyLocked(d.Form, t.Sex)
 	if d.FormModel != 0 {
 		// the workbook's sprite (spelljson.go) or an item's body (potion.go):

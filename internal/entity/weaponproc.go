@@ -977,6 +977,9 @@ func (w *World) formProcLocked(sess *session.Session, p *Player, wp *WeaponProc,
 		ProcChanceFrom: wp.ChanceFrom, ProcChanceMost: wp.ChanceMost, ProcStacks: true, // its weapon's, not a proc spell's (procpick.go)
 		Effects: formEffects(wp)}},
 		caster: p.ServerID, targets: []EntityID{p.ServerID}}
+	if p.heldByWerePower(&cs.spell) != nil {
+		return // werepower.go: a form of stats, under a were's power
+	}
 	w.broadcastCastLocked(p, p.ServerID, 0, wp.FX)
 	log.Printf("Proc: %s's %q gives it %s", p.Name, wp.Item, wp.Form)
 	w.landOnPlayerLocked(cs, p, sess, p, now)

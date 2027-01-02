@@ -156,6 +156,8 @@ type Kept struct {
 	// (handlers/groupfinder.go).
 	GroupFinder bool `json:"group_finder,omitempty"`
 	FinderOpen  bool `json:"finder_open,omitempty"`
+	// Tutorial is the client's own tutorial on for its character (handlers/tutorial.go).
+	Tutorial bool `json:"tutorial,omitempty"`
 	// ChessWindow is its answer to the chess window's offer, ChessAt the table it is open
 	// on (handlers/chess.go).
 	ChessWindow bool   `json:"chess_window,omitempty"`
@@ -277,6 +279,7 @@ func (s *Session) Keep() Kept {
 		GuildWindow:        s.guildWindow,
 		GroupFinder:        s.groupFinder,
 		FinderOpen:         s.finderOpen,
+		Tutorial:           s.tutorial,
 		ChessWindow:        s.chessWindow,
 		ChessAt:            s.chessAt,
 		LiveLook:           s.liveLook,
@@ -480,6 +483,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 	s.loreBooks = k.LoreBooks
 	s.guildWindow = k.GuildWindow
 	s.groupFinder, s.finderOpen = k.GroupFinder, k.FinderOpen
+	s.tutorial = k.Tutorial
 	s.chessWindow, s.chessAt = k.ChessWindow, k.ChessAt
 	s.liveLook = k.LiveLook
 	s.liveLookOffered = k.LiveLookOffered

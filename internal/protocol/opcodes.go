@@ -2366,6 +2366,8 @@ func (op GameOpcode) String() string {
 		return "GuildFinder"
 	case OpcodeGuildFinderData:
 		return "GuildFinderData"
+	case OpcodeTutorial:
+		return "Tutorial"
 	case OpcodeGroupFinder:
 		return "GroupFinder"
 	case OpcodeGroupFinderData:

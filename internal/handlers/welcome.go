@@ -203,7 +203,8 @@ type welcomeAsk struct {
 	sent     time.Time // when it last went out; zero: not yet
 	asked    time.Time
 	until    time.Time
-	waiting  bool // a try is on its way
+	waiting  bool      // a try is on its way
+	read     time.Time // when the client was seen to read (tutorialWait)
 }
 
 // NewWelcomeGuide makes the welcome guide over db's charwelcome.
@@ -400,6 +401,16 @@ func (g *WelcomeGuide) try(a *welcomeAsk) {
 	if !free {
 		g.mu.Unlock()
 		g.tryIn(a, welcomeRetry)
+		return
+	}
+	if a.daily && !a.taken && now.Before(a.until) && tutorialWait(a.sess, &a.read, now) {
+		g.mu.Unlock()
+		g.tryIn(a, tutorialSettle)
+		return
+	}
+	if a.daily && !a.taken && a.sess.Tutorial() {
+		delete(g.asked, a.char) // the client's tutorial instead (tutorial.go); another day asks
+		g.mu.Unlock()
 		return
 	}
 	if a.daily && !a.taken {

@@ -255,6 +255,7 @@ var snapshotRules = map[string]snapshotRule{
 	"charprefarm":    {why: "each character's /prefarm choice (on or off: quest items dropped ahead on its kills) and when (handlers/prefarm.go)"},
 	"newyearpops":    {why: "who each character shared the New Year's party with, by account id, and the wish it gave (newyearpops.go)"},
 	"charlfgclosed":  {why: "each character that closed the LFG channel (/l off) and when (handlers/lfgchannel.go)"},
+	"charanon":       {why: "each character that is anonymous (/anon: no inspect, no place on buddy lists; entity/anon.go)"},
 	"charzoneclosed": {why: "each character that ignores the Zone channel (/zone off) and when (handlers/zonechat.go)"},
 
 	// The pets creatures summon (npcpets.go, entity/creaturepets.go): game data, no person's; kept whole, said here

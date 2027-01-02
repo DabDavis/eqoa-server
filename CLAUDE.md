@@ -291,6 +291,10 @@ or within half a square of it (1,000), over the zone's lines. This server's play
 Slagbreath's shout limit holds it, counted apart. The Rust client may keep it as its chat mode (0x000E 6, `ChatModeZone`).
 `/zone off` ignores it for the character (table `charzoneclosed`), `/zone on` hears it again.
 
+**Anonymous** (`/anon [on|off]`, `#anon`, a PS2's `/t anon`; `handlers/anon.go`, `entity/anon.go`, table `charanon`): an
+inspect of the player is answered "This player is anonymous." and its row on buddy lists says ANONYMOUS in the last column
+while it is online. That column is blank for everyone else; a place shown there must go through `buddyPlaceLocked`.
+
 **Player petitions by chat** (`handlers/petitioncmd.go`): `/petition player <name> <what>` (Player Issue; the GMs' server
 view gets `reported`: who that is, where, what holds) and `/petition help <what>` (Help Request); a mute stops neither.
 

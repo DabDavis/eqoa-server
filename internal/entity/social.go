@@ -54,6 +54,8 @@ type SocialStore interface {
 	BuddyOf(char uint32) ([]uint32, error)
 	AddBuddies(a, b database.BuddyRecord) error
 	RemoveBuddy(char, buddy uint32) error
+	Anons() ([]uint32, error)
+	SetAnon(char uint32, on bool) error
 }
 
 type socialLists struct {
@@ -61,6 +63,8 @@ type socialLists struct {
 	// deaf: character id -> the names it ignores, lower-cased and without
 	// tags; every list, so a chat line never waits on the database
 	deaf map[uint32]map[string]bool
+	// anon: the anonymous characters, by character id (anon.go)
+	anon map[uint32]bool
 	// requests: asker -> the players asked and yet to answer. Several at once:
 	// one kept per asker lost every accept but the last asked's
 	requests map[EntityID]map[EntityID]bool
@@ -76,16 +80,21 @@ func (w *World) socialInit() {
 }
 
 // SetSocialStore sets where the buddy and ignore lists are kept (at the
-// start), and reads every ignore list from it.
+// start), and reads every ignore list and who is anonymous from it.
 func (w *World) SetSocialStore(s SocialStore) {
 	all, err := s.AllIgnores()
 	if err != nil {
 		log.Printf("Social: the ignore lists: %v", err)
 	}
+	anons, err := s.Anons()
+	if err != nil {
+		log.Printf("Social: who is anonymous: %v", err)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.social.store = s
 	w.social.deaf = nil
+	w.loadAnonLocked(anons)
 	for char, list := range all {
 		w.deafenLocked(char, list)
 	}
@@ -258,7 +267,9 @@ func buddyOf(p *Player) database.BuddyRecord {
 	return database.BuddyRecord{ID: p.CharServerID, Name: p.Name, Class: p.Class, Race: p.Race, Level: p.Level}
 }
 
-func writeBuddy(b *buffer.Writer, r database.BuddyRecord, online bool) {
+// writeBuddy is 0x03D5's body: r, whether it is online, and the last column
+// (buddyPlaceLocked).
+func writeBuddy(b *buffer.Writer, r database.BuddyRecord, online bool, place string) {
 	b.Write7BitEncodedInt64(int64(r.ID))
 	writeName8(b, r.Name)
 	b.Write7BitEncodedInt64(int64(WireClass(r.Class)))
@@ -269,7 +280,7 @@ func writeBuddy(b *buffer.Writer, r database.BuddyRecord, online bool) {
 	} else {
 		b.WriteByte(0)
 	}
-	protocol.WriteWideString(b, "") // the guild column
+	protocol.WriteWideString(b, place) // headed Guild
 }
 
 // tellBuddies sends p's record (0x03D5: CLIENT replaces the one it has) to
@@ -296,9 +307,10 @@ func (w *World) tellBuddies(p *Player, online bool) {
 	if (w.playerByCharLocked(r.ID) != nil) != online {
 		return // in the world again already, or out of it already
 	}
+	place := w.buddyPlaceLocked(r, online)
 	for _, char := range owners {
 		if to := w.sessionOfLocked(w.playerByCharLocked(char)); to != nil {
-			sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online) })
+			sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online, place) })
 		}
 	}
 }
@@ -333,7 +345,8 @@ func (w *World) SendBuddyList(sess *session.Session) int {
 		if p := w.playerByCharLocked(r.ID); p != nil && w.sessionOfLocked(p) != nil {
 			r, online = buddyOf(p), true
 		}
-		sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online) })
+		place := w.buddyPlaceLocked(r, online)
+		sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, r, online, place) })
 	}
 	return len(list)
 }
@@ -387,6 +400,7 @@ func (w *World) BuddyAnswer(sess *session.Session, id uint32, accept bool, reaso
 	delete(w.social.requests[asker.ServerID], me.ServerID)
 	to := w.sessionOfLocked(asker)
 	mine, theirs, store := buddyOf(me), buddyOf(asker), w.social.store
+	myPlace, theirPlace := w.buddyPlaceLocked(mine, true), w.buddyPlaceLocked(theirs, true)
 	w.mu.Unlock()
 	if !accept {
 		sendGroupMsg(to, protocol.OpcodeBuddyListStuff, func(b *buffer.Writer) {
@@ -400,8 +414,8 @@ func (w *World) BuddyAnswer(sess *session.Session, id uint32, accept bool, reaso
 		return
 	}
 	log.Printf("Social: %s and %s are buddies", theirs.Name, mine.Name)
-	sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, mine, true) })
-	sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, theirs, true) })
+	sendGroupMsg(to, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, mine, true, myPlace) })
+	sendGroupMsg(sess, protocol.OpcodeBuddyListEntry, func(b *buffer.Writer) { writeBuddy(b, theirs, true, theirPlace) })
 	sendGroupMsg(to, protocol.OpcodeGroupInviteAcceptedMessage, func(b *buffer.Writer) {
 		writeName8(b, mine.Name)
 	})
@@ -428,6 +442,11 @@ type socialMemory struct {
 	ignores map[uint32][]database.IgnoreName
 	buddies map[uint32]map[uint32]database.BuddyRecord
 }
+
+// Anons and SetAnon: the world's own map (anon.go) is the whole memory of it.
+func (m *socialMemory) Anons() ([]uint32, error) { return nil, nil }
+
+func (m *socialMemory) SetAnon(uint32, bool) error { return nil }
 
 func (m *socialMemory) AllIgnores() (map[uint32][]database.IgnoreName, error) {
 	m.mu.Lock()

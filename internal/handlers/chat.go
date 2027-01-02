@@ -486,6 +486,15 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		}
 	}
 
+	// /anon [on|off] (or #anon; a PS2's is "/t anon", below): no inspect of the player,
+	// and no place on buddy lists, everyone's (anon.go)
+	if word, rest, _ := strings.Cut(message, " "); word != "" {
+		if arg, ok := anonLine(word, rest); ok {
+			h.anonCommand(sess, player, arg)
+			return
+		}
+	}
+
 	// /merc (or #merc; a PS2's is "/t merc ...", below): its mercenary, everyone's
 	// (merc.go); /familiar (or #familiar, "/t familiar ...") its familiar (familiar.go)
 	if word, rest, _ := strings.Cut(message, " "); strings.EqualFold(word, "/merc") || strings.EqualFold(word, "#merc") {
@@ -742,6 +751,11 @@ func (h *ChatHandler) typedLine(sess *session.Session, player *entity.Player, li
 		// to a "prefarm" is a tell
 		if strings.EqualFold(name, prefarmWord) && prefarmTellWords(body) {
 			h.prefarmCommand(sess, player, strings.ToLower(strings.TrimSpace(body)))
+			return
+		}
+		// and /anon (anon.go), the same way
+		if strings.EqualFold(name, anonWord) && anonTellWords(body) {
+			h.anonCommand(sess, player, strings.ToLower(strings.TrimSpace(body)))
 			return
 		}
 		// and the mercenary's and the familiar's words (merc.go, familiar.go): "/t

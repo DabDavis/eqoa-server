@@ -440,6 +440,7 @@ var playerHelpLines = []string{
 	"  /feature <words> - asks the GMs for something new (a feature request, apart from bugs)",
 	"  /hide mercs, /show mercs - other players' mercenaries out of your view, or back",
 	"  /prefarm off (or on) - no quest items on your kills for steps no one is on; a leader's is the group's",
+	"  /anon - no one can inspect you or see your location on a buddy list; again turns it off (on|off too)",
 	"  /afk [message] - [AFK] over your head; tells answered with the message (on|off too)",
 	"  /boon - the XP Boon on you and its time left; /boon off ends it",
 	"  /mastery <name or id> [rank] - buys a mastery's ranks up to that rank (or as far as your points go) after one Yes",

@@ -3,7 +3,8 @@ package database
 import "fmt"
 
 // charignore and charbuddy: each character's ignore list and buddy list
-// (entity/social.go), by its character id. Until 2026-12-23 both lived in the
+// (entity/social.go), by its character id; charanon: a row for each character
+// that is anonymous (/anon, entity/anon.go). Until 2026-12-23 both lived in the
 // server's memory alone, and every restart emptied them (petition 6551).
 const socialSchema = `
 	CREATE TABLE IF NOT EXISTS charignore (
@@ -17,7 +18,10 @@ const socialSchema = `
 		buddyid  INTEGER NOT NULL,
 		PRIMARY KEY (serverid, buddyid)
 	);
-	CREATE INDEX IF NOT EXISTS charbuddy_buddyid ON charbuddy (buddyid);`
+	CREATE INDEX IF NOT EXISTS charbuddy_buddyid ON charbuddy (buddyid);
+	CREATE TABLE IF NOT EXISTS charanon (
+		serverid INTEGER PRIMARY KEY
+	);`
 
 // IgnoreName is one entry of a character's ignore list: the id 0x1003 gave it.
 type IgnoreName struct {
@@ -36,7 +40,7 @@ type BuddyRecord struct {
 // ensureSocial makes the two tables (initSchema).
 func (db *SQLiteDB) ensureSocial() error {
 	if _, err := db.Exec(socialSchema); err != nil {
-		return fmt.Errorf("charignore, charbuddy: %w", err)
+		return fmt.Errorf("charignore, charbuddy, charanon: %w", err)
 	}
 	return nil
 }
@@ -146,9 +150,41 @@ func (db *SQLiteDB) RemoveBuddy(char, buddy uint32) error {
 	return err
 }
 
-// deleteSocial drops a deleted character's two lists, and it off others'
-// buddy lists.
+// Anons is every anonymous character, by character id: read once at the start
+// (entity/anon.go).
+func (db *SQLiteDB) Anons() ([]uint32, error) {
+	rows, err := db.Query(`SELECT serverid FROM charanon`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uint32
+	for rows.Next() {
+		var id uint32
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// SetAnon keeps whether the character is anonymous.
+func (db *SQLiteDB) SetAnon(char uint32, on bool) error {
+	q := `DELETE FROM charanon WHERE serverid = ?`
+	if on {
+		q = `INSERT OR IGNORE INTO charanon (serverid) VALUES (?)`
+	}
+	_, err := db.Exec(q, char)
+	return err
+}
+
+// deleteSocial drops a deleted character's two lists and its /anon, and it
+// off others' buddy lists.
 func (db *SQLiteDB) deleteSocial(char uint32) error {
+	if err := db.SetAnon(char, false); err != nil {
+		return err
+	}
 	if _, err := db.Exec(`DELETE FROM charignore WHERE serverid = ?`, char); err != nil {
 		return err
 	}

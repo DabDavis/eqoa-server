@@ -131,6 +131,8 @@ type NPCWindowHandler struct {
 	coinRoll  func(int) int
 	lootIntn  func(int) int
 	lootFloat func() float64
+	// dropRules are the items' chances by who fought (droprules.go); nil, none
+	dropRules *dropRules
 	// questItem is whether an item is one a quest step names (QuestEngine.QuestItem): a
 	// No Trade stack of one on a corpse is not shared one to a character (lootshare.go);
 	// nil, none is

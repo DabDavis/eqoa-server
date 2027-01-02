@@ -126,6 +126,8 @@ type KeptNPC struct {
 	// they were kept, a fight a restart cut in two earned nothing (Heirloom
 	// petition 4064: a veteran at 7% killed after a restart by pets alone).
 	ZaoranGroups []int64 `json:"zaoran_groups,omitempty"`
+	// Fought is the characters that took part in a living creature's fight so far (fightshare.go)
+	Fought []uint32 `json:"fought,omitempty"`
 	// SoloDecay is its corpse's time under the rule outside a raid and Checks the
 	// openings that put it back (corpsesolo.go); zero the raid's rule (an older
 	// snapshot's corpse among them).
@@ -236,6 +238,9 @@ func (w *World) keptStateLocked(npc *NPC, now time.Time, all bool) (KeptNPC, boo
 			k.ZaoranGroups = append(k.ZaoranGroups, g)
 		}
 		slices.Sort(k.ZaoranGroups)
+		if npc.HP < npc.MaxHP {
+			k.Fought = w.foughtLocked(npc)
+		}
 		if now.Before(npc.wereReady) {
 			k.WereReady, k.SpawnGen = npc.wereReady, npc.spawnGen // its infection spent: kept spent (werecrit.go)
 		}
@@ -435,6 +440,12 @@ func (w *World) restoreNPCLocked(npc *NPC, k *KeptNPC, onRow bool, r *NPCsRestor
 		npc.zaoranGroups = make(map[int64]bool, len(k.ZaoranGroups))
 		for _, g := range k.ZaoranGroups {
 			npc.zaoranGroups[g] = true
+		}
+	}
+	if k.MaxHP > 0 && len(k.Fought) > 0 {
+		npc.fought = make(map[uint32]bool, len(k.Fought))
+		for _, id := range k.Fought {
+			npc.fought[id] = true
 		}
 	}
 	w.wakeNPCLocked(npc) // its regeneration

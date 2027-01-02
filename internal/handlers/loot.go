@@ -249,6 +249,7 @@ func (h *NPCWindowHandler) rollCorpse(npc *entity.NPC, died time.Time, level int
 	} else {
 		items, tunar = h.rollSpawn(npc, level, true)
 	}
+	items = append(items, h.extraDrops(npc, died, level, items)...) // droprules.go
 	for i := range items {
 		items[i] = catalogRecord(items[i])
 	}

@@ -1935,6 +1935,9 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 				was := pet.Power
 				pet.Power = min(pet.Power+n, pet.MaxPower)
 				w.dpsPowerByLocked(caster, pet.ServerID, pet.Power-was) // the meter's power given (dpsheal.go)
+				if cs.spell.figures != figuresProc {
+					w.noteBuffedLocked(caster.ServerID, pet.ServerID) // fightshare.go
+				}
 			}
 		}
 	}
@@ -1950,6 +1953,8 @@ func (w *World) landOnPetLocked(cs *castState, caster *Player, casterSess *sessi
 			if casterSess != nil {
 				w.sendColoredLocked(casterSess, fmt.Sprintf(lineStronger, pet.Name, over.Name), castRefusalRGB)
 			}
+		} else if cs.spell.figures != figuresProc {
+			w.noteBuffedLocked(caster.ServerID, pet.ServerID) // fightshare.go
 		}
 		pet.syncEffectMaxHP()
 	}
@@ -2079,6 +2084,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 			was := pet.HP
 			pet.HP = min(pet.HP+n, pet.MaxHP)
 			w.healHateLocked(w.hotHaterLocked(ae, pet.ServerID), pet.ServerID, n)   // the pet's own (hothate.go)
+			w.noteBuffedLocked(ae.Caster, pet.ServerID)                             // its caster took part all the same (fightshare.go)
 			w.dpsWorthLocked(pet.HP-was, func() { w.tellNPCHoTLocked(pet, ae, n) }) // hotfigures.go; the meter's, what it restored (dpsheal.go)
 		}
 		if pw > 0 && pet.MaxPower > 0 && pet.Power < pet.MaxPower {

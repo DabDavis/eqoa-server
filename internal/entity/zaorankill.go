@@ -48,6 +48,7 @@ func (ae *ActiveEffect) zaoranCombatSupport() bool {
 // the reset cannot qualify a group's subsequent swings in Zaoran Plateau.
 func (n *NPC) resetKillCreditLocked() {
 	n.damageBy, n.petDamage = nil, 0
+	n.fought, n.helped = nil, nil // fightshare.go
 	n.zaoranGroups = nil
 	n.zaoranUnclaimed = false
 	n.zaoranResetAt = time.Time{}

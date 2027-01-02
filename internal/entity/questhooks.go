@@ -59,6 +59,10 @@ type KillCredit struct {
 	// OpenAt is when the corpse is anyone's to loot, its kill group's or not: six
 	// minutes after the death, a raid's too; zero never (corpseopen.go)
 	OpenAt time.Time
+	// Took is how many characters took part in the creature's fight, 0 where no one is known to have;
+	// Buffers, how many more stood near with a buff of theirs from before it on one who did
+	// (fightshare.go)
+	Took, Buffers int
 	// Hardcore: the killer is a Hardcore character (on a shard with
 	// world.hardcore), its group all Hardcore; HCEarned, that the group earned
 	// the kill alone (hcrules.go). A Hardcore character opens only a corpse of a
@@ -139,6 +143,8 @@ func (w *World) creditKillLocked(sess *session.Session, p *Player, npc *NPC) {
 	c := KillCredit{NPCName: npc.Name, NPCSpawn: spawn, NPCID: npc.ServerID, Died: npc.DeathTime, Level: npc.Level, World: npc.World, X: npc.X, Z: npc.Z, Raid: raid,
 		Group: p.GroupID, LootAfter: lootAfter, rally: rally, OpenAt: openAt, OriginalRow: npc.row(), Fought: w.raidFoughtLocked(npc),
 		BatCarrier: npc.batCarrier, BatCamps: len(w.batCamps.chains) > 0}
+	took := w.foughtLocked(npc)
+	c.Took, c.Buffers = len(took), len(w.buffersLocked(npc, took))
 	if l := w.leaderOfLocked(w.groups[p.GroupID]); p.GroupID != 0 && l != nil {
 		c.Leader = l.CharServerID
 	}

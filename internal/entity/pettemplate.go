@@ -1457,7 +1457,8 @@ func (w *World) petTopHateLocked(pet, t *NPC) {
 			top = v
 		}
 	}
-	w.noteHateLocked(t, pet.ServerID) // hcrules.go
+	w.noteHateLocked(t, pet.ServerID)   // hcrules.go
+	w.noteFoughtLocked(t, pet.ServerID) // fightshare.go
 	if t.Threats == nil {
 		t.newHateList(0)
 	}

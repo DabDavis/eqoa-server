@@ -165,7 +165,7 @@ func (q *QuestEngine) corpseDropsLocked(k entity.KillCredit, chars []*questChar)
 		if pat == nil {
 			continue
 		}
-		ch := database.LootChance(st.Chance) // in (0, 1]
+		ch := q.dropRules.questChance(k, qu, pid, database.LootChance(st.Chance)) // in (0, 1]; by who fought (droprules.go)
 		drops := q.openDropLocked(qu, st, pat, k.NPCName)
 		onStep, takable := false, false
 		for i, c := range chars {
@@ -202,8 +202,8 @@ func (q *QuestEngine) corpseDropsLocked(k entity.KillCredit, chars []*questChar)
 		if d.onStep {
 			// a miss said too (Heirloom 4582/4649: Hoggie's hundreds of goo-less ghosts left
 			// no line to say whether his kills rolled at all)
-			log.Printf("Quests: %q's kill rolled %.3f for %q (%s, chance %.3f): none",
-				k.NPCName, r, d.pat.ItemName, d.why, d.chance)
+			log.Printf("Quests: %q's kill rolled %.3f for %q (%s, chance %.3f, %d in its fight): none",
+				k.NPCName, r, d.pat.ItemName, d.why, d.chance, k.Took)
 		}
 	}
 	return byItem
@@ -239,7 +239,8 @@ func (q *QuestEngine) placeDropsLocked(k entity.KillCredit, dropped map[int]*que
 		if !d.onStep {
 			who = "no player of the kill on the step"
 		}
-		log.Printf("Quests: %q dropped %q on its corpse for whoever loots it (%s; %s)", k.NPCName, d.pat.ItemName, d.why, who)
+		log.Printf("Quests: %q dropped %q on its corpse for whoever loots it (%s, chance %.3f, %d in its fight; %s)",
+			k.NPCName, d.pat.ItemName, d.why, d.chance, k.Took, who)
 	}
 }
 

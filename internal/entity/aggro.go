@@ -981,7 +981,8 @@ func (w *World) healHateLocked(healer, target EntityID, amount int) {
 		if w.foeGoneLocked(npc, healer) {
 			continue
 		}
-		only := !npc.struckBy(healer) // on its list for what it healed alone, if at all (healonly.go)
+		w.noteHelpedLocked(npc, healer, target) // fightshare.go
+		only := !npc.struckBy(healer)           // on its list for what it healed alone, if at all (healonly.go)
 		w.addThreatLocked(npc, healer, amount)
 		if only {
 			npc.noteHealOnly(healer)

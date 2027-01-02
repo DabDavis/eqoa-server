@@ -193,6 +193,7 @@ func (w *World) afkStretchLocked(p *Player, now time.Time) *AFKStretch {
 func (w *World) tallyPetDamageLocked(npc *NPC, owner *Player, n int) {
 	w.tallyDamageLocked(npc, owner, n)
 	if npc != nil && owner != nil && n > 0 {
+		w.noteFoughtLocked(npc, owner.ServerID) // fightshare.go
 		npc.petDamage += int64(n)
 	}
 }

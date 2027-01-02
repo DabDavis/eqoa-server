@@ -2101,6 +2101,9 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 				t.StatsDirty = true
 			}
 			w.dpsPowerByLocked(caster, t.ServerID, t.Power-was) // the meter's power given (dpsheal.go)
+			if t.Power > was && cs.spell.figures != figuresProc {
+				w.noteBuffedLocked(caster.ServerID, t.ServerID) // fightshare.go
+			}
 		case EffectPowerCap:
 			// lasting no time, the ceiling is a price paid now (powercap.go);
 			// one that lasts holds the power down as it goes on
@@ -2144,6 +2147,9 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 		w.addEffectLocked(t, ae, now)
 		w.tickDraughtAtOnceLocked(t, ae, now) // potion.go
 		supportsFight = cs.playerAction && ae.zaoranCombatSupport()
+		if cs.spell.figures != figuresProc && !cs.spell.Def.Harmful {
+			w.noteBuffedLocked(caster.ServerID, t.ServerID) // fightshare.go
+		}
 	}
 	for _, n := range heals {
 		w.healLocked(caster, casterSess, t, n, cs.spell.healKind())
@@ -2381,6 +2387,9 @@ func (w *World) landOnNPCLocked(cs *castState, caster *Player, casterSess *sessi
 	if cs.playerAction && (taunt || cs.spell.Def.Harmful && len(cs.spell.Def.Effects) > 0) {
 		w.noteZaoranActionLocked(caster, npc)
 	}
+	if d := &cs.spell.Def; cs.spell.figures != figuresProc && (taunt || d.Harmful && len(d.Effects) > 0) && !d.lulls() && !d.picks() && !d.forgets() {
+		w.noteFoughtLocked(npc, caster.ServerID) // fightshare.go
+	}
 	cs, took := w.resistLocked(cs, caster, casterSess, npc, now) // workbook.go: its resists
 	if !took {
 		w.updateAggro(npc, caster.ServerID, 1) // resisted, it is angered all the same
@@ -2534,6 +2543,9 @@ func (w *World) spellHitHateLocked(caster *Player, casterSess *session.Session, 
 	}
 	n = w.npcTakesAsLocked(npc, n, time.Now(), spellHitClass(kind, fi)) // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, caster, min(n, npc.HP))                    // killcredit.go
+	if kind != numberProc && kind != numberShield {
+		w.noteFoughtLocked(npc, caster.ServerID) // a spell's hit or tick; what answers by itself counts by its share (fightshare.go)
+	}
 	npc.HP = max(npc.HP-n, 0)
 	w.notePetDamageLocked(caster, npc, n)
 	w.tellAmountLocked(caster, casterSess, npc.ServerID, -n, kind)

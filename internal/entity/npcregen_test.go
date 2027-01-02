@@ -201,8 +201,9 @@ func TestAnythingOfAFightStopsTheHealingAndResetsTheClock(t *testing.T) {
 }
 
 // How its fight ended is nothing to its clock: its enemy dead, gone (a log
-// out, an evacuation's port away), the chase lost past its leash (it heals on
-// its way home), or a fight ended in place.
+// out, an evacuation's port away), the chase lost past its leash with somebody
+// still at it (it heals on its way home; with nobody it is whole at once:
+// giveUpLocked), or a fight ended in place.
 func TestEveryEndOfAFightStartsTheSameClock(t *testing.T) {
 	ends := map[string]func(f *aggroFix, n *NPC){
 		"its enemy died": func(f *aggroFix, n *NPC) {
@@ -227,6 +228,7 @@ func TestEveryEndOfAFightStartsTheSameClock(t *testing.T) {
 			f.w.mu.Lock()
 			n.chase = chaseState{on: true, fromX: 1100, fromZ: 1000}
 			n.X = 1250
+			f.p.X, f.p.Z = 1252, 1000 // at it still
 			f.w.giveUpLocked(n)
 			f.w.mu.Unlock()
 			if !n.chase.returning {

@@ -365,8 +365,7 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 	if !shooting && !dives && d <= reach+routeLook && absf(y-npc.Y) > routeLevel && !still && dt > 0 {
 		way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, speed*dt, true, now)
 		if way == routeFollow {
-			w.followRouteLocked(npc, &npc.chase.route, speed, dt)
-			return false, false
+			return false, w.chaseRouteLocked(npc, speed, dt, held, now)
 		}
 		if way == routeWait {
 			npc.stopMoving()
@@ -436,8 +435,7 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 	// between, at its run (chaseroute.go)
 	way := w.routeWayLocked(npc, &npc.chase.route, x, y, z, d, step, false, now)
 	if way == routeFollow {
-		w.followRouteLocked(npc, &npc.chase.route, speed, dt)
-		return false, false
+		return false, w.chaseRouteLocked(npc, speed, dt, held, now)
 	}
 	if way == routeWait {
 		if npc.moving() {
@@ -498,6 +496,20 @@ func (w *World) chaseAcrossLocked(npc *NPC, x, y, z, vx, vz float32, dives bool,
 		return false, false
 	}
 	return d-step <= reach, false
+}
+
+// chaseRouteLocked is a chase's step along its way round (followRouteLocked),
+// and whether it gives up there: a step the ground refuses holds it as a straight
+// one does, since held, to chaseHeld. Must be called with the lock held.
+func (w *World) chaseRouteLocked(npc *NPC, speed, dt float32, held, now time.Time) (giveUp bool) {
+	if !w.followRouteLocked(npc, &npc.chase.route, speed, dt) {
+		return false
+	}
+	if held.IsZero() {
+		held = now
+	}
+	npc.chase.heldSince = held
+	return now.Sub(held) >= chaseHeld
 }
 
 // waterEdgeLocked is a creature of the water held at the water's edge in its
@@ -561,9 +573,14 @@ func (w *World) shoreHeldLocked(npc *NPC, now time.Time) bool {
 }
 
 // giveUpLocked ends an NPC's fight past its leash: its threats dropped,
-// its round with them, and the way home begun. Must be called with the
-// lock held.
+// its round with them, and the way home begun. With nobody of the fight in its
+// reach it is whole again there and then: healed only once home, one more hit on
+// its way began a new fight with its hurt kept, and a player on a ledge killed it
+// so, a give-up at a time. With somebody in its reach (a group at it, its enemy
+// alone on a ledge) it heals once home, as before, and the group's next hit goes
+// on with the fight. Must be called with the lock held.
 func (w *World) giveUpLocked(npc *NPC) {
+	alone := !w.foeInReachLocked(npc)
 	w.endAssassinBossLocked(npc)
 	w.endGukMiniLocked(npc.gukMini)
 	if npc.tfight != nil && npc.tfight.chareek != nil {
@@ -582,11 +599,29 @@ func (w *World) giveUpLocked(npc *NPC) {
 	npc.endRound()
 	if npc.chase.on {
 		npc.chase.evaded = true // whole again once home (atHomeLocked)
-	} else {
-		w.wholeAgainLocked(npc) // it never moved: home already
+	}
+	if alone || !npc.chase.on {
+		w.wholeAgainLocked(npc) // nobody it could hit, or it never moved: home already
 	}
 	w.goHomeLocked(npc)
 	w.companionsHomeLocked(npc) // its pets home with it (companion.go)
+}
+
+// foeInReachLocked reports anybody on npc's hate list its melee reaches from
+// where it stands: a player, or a pet, a mercenary or another creature. Must be
+// called with the lock held.
+func (w *World) foeInReachLocked(npc *NPC) bool {
+	for id := range npc.Threats {
+		if p := w.Players[id]; p != nil {
+			if !p.IsDead() && p.World == npc.World && w.npcSharesLocked(npc, p) && w.inReachLocked(npc, p) {
+				return true
+			}
+		} else if o := w.NPCs[id]; o != nil && !o.Dead && o.World == npc.World && w.npcsShareLocked(npc, o) &&
+			distXZ(npc.X, npc.Z, o.X, o.Z) <= npcReach(npc) && absf(o.Y-npc.Y) <= npcLevel(npc) {
+			return true
+		}
+	}
+	return false
 }
 
 // turnFromGoneLocked is a creature whose enemy is gone (foeGoneLocked: gated
@@ -622,8 +657,9 @@ func (w *World) turnFromGoneLocked(npc *NPC) bool {
 	return true
 }
 
-// wholeAgainLocked is a creature home from a fight it gave up (past its leash,
-// its enemy out of its reach, the ground in its way): its hit points full at
+// wholeAgainLocked is a creature done with a fight it gave up (past its leash,
+// its enemy out of its reach, the ground in its way), home or with nobody in its
+// reach (giveUpLocked): its hit points full at
 // once, as the live game's creatures came back from an evade, not healed out of
 // the fight over a minute (Heirloom 2821, 2026-11-24: "it then reset but didnt
 // go back to full health"). A player's pet, a corpse, one barred from healing and
@@ -638,7 +674,7 @@ func (w *World) wholeAgainLocked(npc *NPC) {
 	if w.icetombRecoveryLocked(npc, npc.MaxHP) {
 		return
 	}
-	log.Printf("Chase: %s home from a fight it gave up: whole again (%d -> %d)", npc.Name, npc.HP, npc.MaxHP)
+	log.Printf("Chase: %s done with a fight it gave up: whole again (%d -> %d)", npc.Name, npc.HP, npc.MaxHP)
 	npc.HP = npc.MaxHP
 	npc.healing = false
 }
@@ -738,10 +774,12 @@ func (w *World) homeSystem(now time.Time) {
 		}
 		w.routeDry = false
 		if way == routeFollow || way == routeWait {
-			if way == routeFollow {
-				w.followRouteLocked(npc, &npc.chase.route, speed, dt)
-			} else {
+			if way == routeWait {
 				npc.stopMoving()
+			} else if !w.followRouteLocked(npc, &npc.chase.route, speed, dt) {
+				npc.chase.homeHeldSince = time.Time{}
+			} else if w.homeHeldLocked(npc, now) {
+				continue
 			}
 			kept = append(kept, npc)
 			continue
@@ -760,20 +798,7 @@ func (w *World) homeSystem(now time.Time) {
 			continue
 		}
 		if npc.X == bx && npc.Z == bz && dt > 0 {
-			// its step refused, the ground in the way (groundnpc.go): held so
-			// long, it is set where its fight began, as a creature that evades
-			// home (petition 1500)
-			if npc.chase.homeHeldSince.IsZero() {
-				npc.chase.homeHeldSince = now
-			} else if now.Sub(npc.chase.homeHeldSince) >= chaseHeld {
-				log.Printf("Chase: %s held by the ground on its way home at (%.1f, %.1f, %.1f): set home", npc.Name, npc.X, npc.Y, npc.Z)
-				oldX, oldZ := npc.X, npc.Z
-				npc.X, npc.Y, npc.Z = npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ
-				npc.swimming = false
-				if w.SpatialIndex != nil {
-					w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
-				}
-				w.atHomeLocked(npc)
+			if w.homeHeldLocked(npc, now) {
 				continue
 			}
 		} else {
@@ -782,6 +807,29 @@ func (w *World) homeSystem(now time.Time) {
 		kept = append(kept, npc)
 	}
 	w.returning = kept
+}
+
+// homeHeldLocked is a creature on its way home whose step was refused, the ground
+// in the way (groundnpc.go): held so long, it is set where its fight began, as a
+// creature that evades home (petition 1500), and true. Must be called with the
+// lock held.
+func (w *World) homeHeldLocked(npc *NPC, now time.Time) bool {
+	if npc.chase.homeHeldSince.IsZero() {
+		npc.chase.homeHeldSince = now
+		return false
+	}
+	if now.Sub(npc.chase.homeHeldSince) < chaseHeld {
+		return false
+	}
+	log.Printf("Chase: %s held by the ground on its way home at (%.1f, %.1f, %.1f): set home", npc.Name, npc.X, npc.Y, npc.Z)
+	oldX, oldZ := npc.X, npc.Z
+	npc.X, npc.Y, npc.Z = npc.chase.fromX, npc.chase.fromY, npc.chase.fromZ
+	npc.swimming = false
+	if w.SpatialIndex != nil {
+		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
+	}
+	w.atHomeLocked(npc)
+	return true
 }
 
 // floorKnownLocked reports a floor of the ground under a body at (x, y, z),

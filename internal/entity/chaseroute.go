@@ -202,8 +202,16 @@ func (w *World) routeWayLocked(npc *NPC, r *chaseRoute, tx, ty, tz, d, step floa
 // followRouteLocked moves npc dt seconds at speed along its route: through its
 // points as it comes to them, never across a corner (each leg is one the search
 // found clear, from the very place the creature stood), on the floor as it
-// goes, its facing and velocity its leg's. Must be called with the lock held.
-func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
+// goes, its facing and velocity its leg's. It reports a route whose first step
+// was refused, the creature standing where it stood: the search finds the same
+// route from there again, so its caller counts it as held by the ground (a
+// creature stood for ever, neither reaching its enemy nor giving up). Must be
+// called with the lock held.
+//
+// A step that lands under a floor's edge (npc.under) is taken, unlike a straight
+// step's (movedUnderLocked): its leg was found clear of one at every routeSample,
+// so what is over it is narrower than that and the next step is past it.
+func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) (refused bool) {
 	left := speed * dt
 	oldX, oldZ := npc.X, npc.Z
 	side, wet := w.portSideLocked(npc) // one with a port keeps to its side of the water's edge (port.go)
@@ -230,11 +238,11 @@ func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
 			npc.Y, npc.swimming = y0, swim0 // a gap between the search's points: across it at its height
 			noFloor = true                  // no floor of its own taken here
 		}
-		if w.intoGroundLocked(npc, noFloor) || w.movedUnderLocked(npc) || side && !w.portStepKeepsLocked(npc, wet, npc.X, npc.Z) {
-			// across it at its height would be in the ground, or under a floor
-			// (groundnpc.go), or across the water's edge for one with a port
-			// (port.go): not taken, the route dropped and the way searched
-			// again
+		if w.intoGroundLocked(npc, noFloor) || side && !w.portStepKeepsLocked(npc, wet, npc.X, npc.Z) {
+			// across it at its height would be in the ground (groundnpc.go), or
+			// across the water's edge for one with a port (port.go): not taken,
+			// the route dropped and the way searched again
+			refused = true
 			npc.X, npc.Y, npc.Z, npc.swimming, npc.under = x0, y0, z0, swim0, npc.wasUnder
 			r.pts, r.edge = nil, true
 			break
@@ -245,7 +253,7 @@ func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
 	}
 	if npc.X == oldX && npc.Z == oldZ {
 		npc.stopMoving() // its first step refused: standing, turned its way
-		return
+		return refused
 	}
 	npc.VelX, npc.VelY, npc.VelZ = ux*speed, 0, uz*speed
 	npc.Loco = LocoWalk
@@ -255,6 +263,7 @@ func (w *World) followRouteLocked(npc *NPC, r *chaseRoute, speed, dt float32) {
 	if w.SpatialIndex != nil {
 		w.SpatialIndex.Update(npc.ServerID, oldX, oldZ, npc.X, npc.Z)
 	}
+	return false
 }
 
 // routeGroundLocked sets an NPC on a route at the height it stands at now: a

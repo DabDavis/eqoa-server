@@ -26,8 +26,8 @@ import (
 // step under way:
 //
 //   - a quest is the filter's when it is one itself (questOwnFilters, for the
-//     player's class: a spell or armour among its rewards for the class, a
-//     trip it opens, a path or epic, a hunt and gather, a were line's, the
+//     player's class: a spell, armour or any gear among its rewards for the
+//     class, a class mastery of the class's it opens, a trip it opens, a path or epic, a hunt and gather, a were line's, the
 //     werehunters' or the vampires'), or when a quest of
 //     the filter the class may take requires it, at any remove (its chain's
 //     earlier quests: questFilters' lead, which its words name);
@@ -48,19 +48,26 @@ import (
 
 // The filters, a bit each, as a client answers them (the u32's second byte).
 const (
-	markFilterSpells uint8 = 1 << iota // a spell for the player's class among its rewards (questText.abilityFor)
-	markFilterArmour                   // armour for the class among its rewards (armourWear)
-	markFilterPlaces                   // it opens a trip (questunlocks: the Plane of Disease, the Plane of Sky, Zaoran Plateau...)
-	markFilterEpic                     // a path quest (30, 40, 49), a tank's exemplar or a level 60 epic quest (epicPathQuest)
-	markFilterHunt                     // a hunt and gather (huntGatherQuest)
-	markFilterWeres                    // a were line's, the werehunters' or the vampires' (wereLineOf)
-	markFiltersAll   = markFilterSpells | markFilterArmour | markFilterPlaces | markFilterEpic | markFilterHunt | markFilterWeres
-	markFilterLast   = markFilterWeres
+	markFilterSpells  uint8 = 1 << iota // a spell for the player's class among its rewards (questText.abilityFor)
+	markFilterArmour                    // armour for the class among its rewards (armourWear)
+	markFilterPlaces                    // it opens a trip (questunlocks: the Plane of Disease, the Plane of Sky, Zaoran Plateau...)
+	markFilterEpic                      // a path quest (30, 40, 49), a tank's exemplar or a level 60 epic quest (epicPathQuest)
+	markFilterHunt                      // a hunt and gather (huntGatherQuest)
+	markFilterWeres                     // a were line's, the werehunters' or the vampires' (wereLineOf)
+	markFilterMastery                   // it opens a class mastery of the class's (cmcatalog.require_quests: masteryQuests)
+	markFilterGear                      // anything worn or wielded among its rewards for the class, armour too (gearWear)
+	markFiltersAll    = markFilterSpells | markFilterArmour | markFilterPlaces | markFilterEpic | markFilterHunt | markFilterWeres | markFilterMastery | markFilterGear
+	markFilterLast    = markFilterGear
 )
 
 // questMarksOfferFilters is the offer's bit saying this server takes a
 // filter in the answer (beside 1, the marks offered).
 const questMarksOfferFilters uint32 = 2
+
+// questMarksOfferMore is the offer's bit saying the filter can be the class
+// masteries' or the gear's too (Jibrish, 2027-01-01): a client shows those two
+// only then, as a server before them answers their bits with every quest.
+const questMarksOfferMore uint32 = 4
 
 // laterStartWithin is how many levels above the player's a filter's quest
 // that requires no other may start and be marked for later.
@@ -69,6 +76,38 @@ const laterStartWithin = 10
 // armourWear is the wear slots (itempattern.equipslot) that are armour: the
 // six armour slots and the robe (dyeArmorSlots'), and a shield.
 var armourWear = map[int]bool{1: true, 2: true, 5: true, 7: true, 10: true, 11: true, 13: true, 19: true}
+
+// gearWear is whether a wear slot (itempattern.equipslot) is one something is
+// worn or wielded in: what loot.go's level rule calls equipment.
+func gearWear(slot int) bool {
+	return slot >= 1 && slot <= 19
+}
+
+// masteryQuests is the quests a class mastery needs finished
+// (cmcatalog.require_quests, each alternative), by class: of the enabled ranks
+// any race of the class is offered, none that one character or a boss's mark
+// alone opens.
+func masteryQuests(rows []database.CMRankRow) [database.MaxClassID + 1]map[int]bool {
+	var out [database.MaxClassID + 1]map[int]bool
+	for _, row := range rows {
+		if strings.TrimSpace(row.RequireQuests) == "" {
+			continue
+		}
+		r := entity.ParseCMRank(row)
+		for class := range out {
+			if !r.OfferedToClass(class) {
+				continue
+			}
+			if out[class] == nil {
+				out[class] = map[int]bool{}
+			}
+			for _, id := range r.RequireQuests {
+				out[class][id] = true
+			}
+		}
+	}
+	return out
+}
 
 // reEpicPathSource finds a path's, an exemplar's or an epic's set in a
 // quest's source where it has no import key ("EQOA-Data TankExemplar/...",
@@ -159,13 +198,19 @@ func (f *questFilters) of(class int) *classFilters {
 }
 
 // questOwnFilters is a quest's own filter bits for a class.
-func questOwnFilters(qu *database.Quest, class int, t *questText, key string, armour func(id int) bool) uint8 {
+func questOwnFilters(qu *database.Quest, class int, t *questText, key string, armour, gear func(id int) bool, masteries map[int]bool) uint8 {
 	var b uint8
 	if t.abilityFor(class) {
 		b |= markFilterSpells
 	}
-	if rewardsArmour(qu, class, armour) {
+	if rewardsItem(qu, class, armour) {
 		b |= markFilterArmour
+	}
+	if rewardsItem(qu, class, gear) {
+		b |= markFilterGear
+	}
+	if masteries[qu.ID] {
+		b |= markFilterMastery
 	}
 	if len(qu.Unlocks) > 0 {
 		b |= markFilterPlaces
@@ -182,12 +227,12 @@ func questOwnFilters(qu *database.Quest, class int, t *questText, key string, ar
 	return b
 }
 
-// rewardsArmour is whether a step's rewards for the class, or one of a step's
-// choice's options, hold an item armour is.
-func rewardsArmour(qu *database.Quest, class int, armour func(id int) bool) bool {
+// rewardsItem is whether a step's rewards for the class, or one of a step's
+// choice's options, hold an item is says.
+func rewardsItem(qu *database.Quest, class int, is func(id int) bool) bool {
 	for i := range qu.Steps {
 		for _, it := range qu.Steps[i].RewardFor(class).Items {
-			if armour(it.PatternID) {
+			if is(it.PatternID) {
 				return true
 			}
 		}
@@ -196,7 +241,7 @@ func rewardsArmour(qu *database.Quest, class int, armour func(id int) bool) bool
 				continue
 			}
 			for _, it := range o.Reward.Items {
-				if armour(it.PatternID) {
+				if is(it.PatternID) {
 					return true
 				}
 			}
@@ -223,6 +268,18 @@ func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText
 	armour := func(id int) bool {
 		l, ok := labels[id]
 		return ok && armourWear[l.EquipSlot]
+	}
+	gear := func(id int) bool {
+		l, ok := labels[id]
+		return ok && gearWear(l.EquipSlot)
+	}
+	var masteries [database.MaxClassID + 1]map[int]bool
+	if q.db != nil {
+		rows, err := q.db.CMCatalog()
+		if err != nil {
+			log.Printf("Quests: the class masteries for the map's filters: %v", err)
+		}
+		masteries = masteryQuests(rows)
 	}
 	out := &questFilters{trips: map[int]string{}, lines: map[int]string{}}
 	for _, qu := range cat.all {
@@ -252,7 +309,7 @@ func (q *QuestEngine) questFiltersOf(cat *questCatalog, texts map[int]*questText
 			if !open(qu) {
 				continue
 			}
-			if b := questOwnFilters(qu, class, texts[qu.ID], keys[qu.ID], armour); b != 0 {
+			if b := questOwnFilters(qu, class, texts[qu.ID], keys[qu.ID], armour, gear, masteries[class]); b != 0 {
 				own[qu.ID] = b
 				cf.bits[qu.ID] = b
 			}

@@ -615,6 +615,12 @@ func (r *CMRank) OfferedTo(class, race int) bool {
 	return r.OnlyFor == 0 && database.HeroicMasteryBoss(r.ID) == "" && r.classRaceOffered(class, race)
 }
 
+// OfferedToClass is OfferedTo whatever the race (the map's quest filters, which
+// are made by class: handlers/questmarksfilter.go).
+func (r *CMRank) OfferedToClass(class int) bool {
+	return r.Enabled && r.OnlyFor == 0 && database.HeroicMasteryBoss(r.ID) == "" && classInMask(r.Classes, class)
+}
+
 // classRaceOffered is OfferedTo whoever the rank is for: enabled, and for the
 // class and race. A rank for one character alone (OnlyFor) is OfferedTo no
 // class and race, so no list made by class and race (the Spell Archivist's,

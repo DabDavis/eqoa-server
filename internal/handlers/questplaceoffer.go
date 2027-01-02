@@ -167,7 +167,7 @@ func (q *QuestEngine) placeMarksLocked(look *factionLook, p *entity.Player, c *q
 			t = &questText{}
 		}
 		add(markTake, entity.NPCSpot{World: uint8(pl.World), X: pl.X, Z: pl.Z, Name: name},
-			markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+			markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
 				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
 		taken[k] = true // a name once
 	}

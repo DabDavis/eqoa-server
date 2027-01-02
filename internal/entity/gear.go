@@ -154,15 +154,13 @@ func (p *Player) RecalcStats(fill bool) {
 }
 
 // PlayerBaseResist is every player's own share of each of the six resists,
-// before its WIS's, gear's, masteries' and spells' (the owner, 2026-12-10,
-// Heirloom 4337: "set it to 35 base for players (of 315), and then their
-// wisdom applies on top of the base aka 7wis = 1 to all resists"). The
+// before its WIS's, gear's, masteries' and spells' (the owner, 2027-01-02:
+// "change it to 40"; 35 from 2026-12-10, Heirloom 4337). 40 is the original
+// game's: its character sheet adds 40 and a seventh of WIS to every resist it
+// shows, and a player's post of August 2005 has 50 in each at 70 WIS. The
 // resists still count to ResistCap (resist.go). Players alone: a merc's body
-// (newMercBody), tuned on its gear (MercTankResists), has none. Until then a player had no
-// base: the character sheet's 40 (CLIENT adds 40 and a seventh of WIS to
-// every resist it shows) was the client's alone, which the stat channel's
-// words have taken back out since 2026-12-06 (statesync.go).
-const PlayerBaseResist = 35
+// (newMercBody), tuned on its gear (MercTankResists), has none.
+const PlayerBaseResist = 40
 
 // wisResistPer is the WIS that adds a point to every resist: the beta's stat
 // sheet's (betaformula.webp, adopted by the owner 2026-11-11: "Every 7 points

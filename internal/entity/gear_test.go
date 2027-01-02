@@ -136,14 +136,13 @@ func TestCharacterSheetResists(t *testing.T) {
 			}
 		}
 		if wisdomMod == 0 && (word(16) != 565 || p.StatNow(StatAR) != 210+PlayerBaseResist) {
-			t.Fatal("fixture must reproduce 565 Wisdom and 245 effective Arcane Resist")
+			t.Fatal("fixture must reproduce 565 Wisdom and 250 effective Arcane Resist")
 		}
 	}
 }
 
-// Every player has a base of 35 in each resist, its WIS on top (the owner,
-// 2026-12-10: "35 base for players (of 315), and then their wisdom applies on
-// top of the base aka 7wis = 1 to all resists"), held to ResistCap as any
+// Every player has a base of 40 in each resist (the owner, 2027-01-02: "change it to
+// 40"), a point more for every 7 WIS, held to ResistCap as any
 // resist; the sheet shows the base and the total CLIENT's way (40 + a seventh
 // of WIS added to each word). A merc's body has none (tuned on its gear).
 func TestAPlayersBaseResist(t *testing.T) {
@@ -152,12 +151,12 @@ func TestAPlayersBaseResist(t *testing.T) {
 	b := SerializeStatUpdate(p)
 	word := func(off int) int { return int(int32(binary.LittleEndian.Uint32(b[off:]))) }
 	for i, st := range []Stat{StatPR, StatDR, StatFR, StatCR, StatLR, StatAR} {
-		if got := p.StatNow(st); got != 35+10 {
-			t.Errorf("resist %v: %d, want 35 + 70/7", st, got)
+		if got := p.StatNow(st); got != 40+10 {
+			t.Errorf("resist %v: %d, want 40 + 70/7", st, got)
 		}
 		cur, base := word(16)/7+word(88+4*i)+40, word(116+16)/7+word(116+88+4*i)+40
-		if cur != 45 || base != 45 {
-			t.Errorf("the sheet's %v: %d now, %d base; want 45, 45", st, cur, base)
+		if cur != 50 || base != 50 {
+			t.Errorf("the sheet's %v: %d now, %d base; want 50, 50", st, cur, base)
 		}
 	}
 	p.Gear = Gear{FR: 400}

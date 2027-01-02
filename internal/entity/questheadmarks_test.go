@@ -63,7 +63,7 @@ func TestQuestHeadMarksGoByTheView(t *testing.T) {
 	if got := headSets(s); len(got) != 0 {
 		t.Fatalf("the control: a client that never asked was sent %x", got)
 	}
-	if w.SetQuestHeadMarksWanted(s, true) != p {
+	if w.SetQuestHeadMarksWanted(s, true, false) != p {
 		t.Fatal("the answer found no player")
 	}
 	w.SendQuestHeadMarks(s)
@@ -109,13 +109,13 @@ func TestQuestHeadMarksGoByTheView(t *testing.T) {
 
 	// stopped: nothing more, whatever changes
 	w.SetQuestHeadMarks(p.CharServerID, &QuestHeadMarks{Names: map[string]byte{"commander nothard": QuestMarkTake}})
-	w.SetQuestHeadMarksWanted(s, false)
+	w.SetQuestHeadMarksWanted(s, false, false)
 	w.SendQuestHeadMarks(s)
 	if got := headSets(s); len(got) != 0 {
 		t.Fatalf("the control: stopped, sent %x", got)
 	}
 	// asked again: the set at once, whatever was sent before
-	w.WantQuestHeadMarks(p, true)
+	w.WantQuestHeadMarks(p, true, false)
 	w.SendQuestHeadMarks(s)
 	if got := headSets(s); len(got) != 1 || !bytes.Equal(got[0], EncodeQuestHeadMarks([]uint32{100001}, []byte{QuestMarkTake})) {
 		t.Fatalf("asked again: %x", got)

@@ -25,6 +25,13 @@ import (
 const (
 	QuestMarkTake byte = 1 // "!": a quest the player may take here now
 	QuestMarkStep byte = 2 // "?": a step the player can do here now
+	// QuestMarkRepeat is a "!" whose every quest may be done again: blue, to a
+	// client that answered it knows it (Player.QuestHeadRepeats), else a
+	// QuestMarkTake.
+	QuestMarkRepeat byte = 3
+	// QuestMarkStepRepeat is a "?" of repeatable quests alone: blue, to the same
+	// clients, else a QuestMarkStep.
+	QuestMarkStepRepeat byte = 4
 )
 
 // questHeadTicks is how often (in ticks) the sets in view are looked at.
@@ -68,29 +75,30 @@ func (w *World) SetQuestHeadMarks(charID uint32, m *QuestHeadMarks) {
 }
 
 // SetQuestHeadMarksWanted is the client's answer (OpcodeQuestHeadMarksAnswer):
-// whether the session's player is sent the marks. On, the next look sends the
+// whether the session's player is sent the marks, and whether its client knows
+// QuestMarkRepeat (repeats). On, the next look sends the
 // set whatever it was before (the client dropped what it held); off, nothing
 // more is sent. It reports the player, nil when there is none in the world.
-func (w *World) SetQuestHeadMarksWanted(sess *session.Session, on bool) *Player {
+func (w *World) SetQuestHeadMarksWanted(sess *session.Session, on, repeats bool) *Player {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.sessionPlayerLocked(sess)
 	if p == nil {
 		return nil
 	}
-	p.QuestHeadMarks, p.questHeadDue, p.questHeadSent = on, on, ""
+	p.QuestHeadMarks, p.QuestHeadRepeats, p.questHeadDue, p.questHeadSent = on, on && repeats, on, ""
 	return p
 }
 
 // WantQuestHeadMarks is SetQuestHeadMarksWanted for a player at hand (a
 // keep restart's, which the client asked before).
-func (w *World) WantQuestHeadMarks(p *Player, on bool) {
+func (w *World) WantQuestHeadMarks(p *Player, on, repeats bool) {
 	if p == nil {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	p.QuestHeadMarks, p.questHeadDue, p.questHeadSent = on, on, ""
+	p.QuestHeadMarks, p.QuestHeadRepeats, p.questHeadDue, p.questHeadSent = on, on && repeats, on, ""
 }
 
 // QuestHeadMarksWanted is whether p's client asked for the marks.
@@ -101,6 +109,16 @@ func (w *World) QuestHeadMarksWanted(p *Player) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return p.QuestHeadMarks
+}
+
+// QuestHeadRepeatsKnown is whether p's client knows QuestMarkRepeat.
+func (w *World) QuestHeadRepeatsKnown(p *Player) bool {
+	if p == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return p.QuestHeadRepeats
 }
 
 // questHeadInViewLocked is what p's client is shown: each NPC on one of its
@@ -121,6 +139,12 @@ func (w *World) questHeadInViewLocked(sess *session.Session, p *Player) []byte {
 				continue
 			}
 			if k := m.markOf(npc); k != 0 {
+				if k == QuestMarkRepeat && !p.QuestHeadRepeats {
+					k = QuestMarkTake // a client before it leaves a mark it does not know out
+				}
+				if k == QuestMarkStepRepeat && !p.QuestHeadRepeats {
+					k = QuestMarkStep
+				}
 				ids = append(ids, vs.ChannelObjectID[i])
 				marks = append(marks, k)
 			}

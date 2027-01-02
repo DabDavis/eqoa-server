@@ -69,6 +69,7 @@ func decodeMarks(t *testing.T, b []byte) []questMark {
 			}
 			out[i].quests[k].ability = b[0]&questFlagAbility != 0
 			out[i].quests[k].later = b[0]&questFlagLater != 0
+			out[i].quests[k].repeat = b[0]&questFlagRepeat != 0
 			b = b[1:]
 		}
 	}

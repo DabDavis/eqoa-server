@@ -176,7 +176,7 @@ func TestDropHuntInAnotherWorldMarksTheWay(t *testing.T) {
 		hunt, way := false, false
 		for _, m := range marks {
 			hunt = hunt || m.kind == markHunt && m.world == 2 && m.x == 6000
-			way = way || m.kind == markStep && m.npc == "Dockmaster Yarnning" && strings.Contains(m.quests[0].detail, ", for: ")
+			way = way || m.kind == markWay && m.npc == "Dockmaster Yarnning" && strings.Contains(m.quests[0].detail, ", for: ")
 		}
 		if !hunt || !way {
 			t.Errorf("filter %#x: hunt %v, way %v: %+v", filter, hunt, way, marks)

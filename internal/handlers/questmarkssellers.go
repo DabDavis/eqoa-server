@@ -14,7 +14,7 @@ import (
 // names the NPC it is handed in to, so its "?" was that NPC alone, though its item is bought from a merchant (The
 // Small Dirk's blessed water from Alana at the Temple of Marr, The Blue Ravens' yerg oil from Merchant Lorili Ashgo
 // at Marr's Fist). The marks now add, for a give or show step's item the player lacks that merchants sell
-// (npcitem), a "?" at those merchants: the ones the step's journal line names, when it names any ("Buy yerg oil from
+// (npcitem), a mark of their own (markSell) at those merchants: the ones the step's journal line names, when it names any ("Buy yerg oil from
 // Merchant Lorili Ashgo at Marr's Fist": some 150 merchants sell yerg oil; at most maxMarkSpots spawns, as every
 // step's), else the one of all of them nearest the player. Once the player holds it, the hand-in NPC alone is marked.
 // A PS2 is sent no marks at all (questmarks.go).

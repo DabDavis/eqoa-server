@@ -60,7 +60,7 @@ func TestRealKeptPassesAreNeverStale(t *testing.T) {
 			p.Factions = map[string]int{}
 		}
 		gw.Players[p.ServerID] = p
-		gw.WantQuestHeadMarks(p, true)
+		gw.WantQuestHeadMarks(p, true, false)
 		q.mu.Lock()
 		q.namedLocked(p.CharServerID, p.Name).marksOn = true
 		q.mu.Unlock()

@@ -56,14 +56,14 @@ func (f *questFixture) sign(town string) {
 	f.qe.mu.Unlock()
 }
 
-// wayMark is the set's way mark of the player's world (a step mark in it at a coachman), or nil.
+// wayMark is the set's way mark of the player's world (a mark on the way in it at a coachman), or nil.
 func wayMark(t *testing.T, f *questFixture) *questMark {
 	t.Helper()
 	f.qe.SetMarkers(f.tw.s, f.tw.p, true)
 	marks, _ := sentMarks(t, f.tw.s)
 	f.qe.SetMarkers(f.tw.s, f.tw.p, false)
 	for i := range marks {
-		if m := &marks[i]; m.kind == markStep && strings.HasPrefix(m.npc, "Coach") {
+		if m := &marks[i]; m.kind == markWay && strings.HasPrefix(m.npc, "Coach") {
 			return m
 		}
 	}

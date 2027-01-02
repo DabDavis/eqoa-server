@@ -29,7 +29,9 @@ import (
 //   - "!" over a giver of a quest the player may take now (mayTakeLocked:
 //     enabled, its levels, classes and races, the quests it requires
 //     finished, its standings, neither under way nor finished unless
-//     repeatable, a hand-in's items held);
+//     repeatable, a hand-in's items held), told apart where every one of the
+//     giver's may be done again (entity.QuestMarkRepeat: the owner, 2027-01-01,
+//     "use a blue ! for repeatable quests");
 //   - "?" over the NPC of a step of a quest under way that the player can do
 //     there now: a talk step, or a show or give step with its items and tunar
 //     held (lackingLocked), its giver willing (giverWontDeal); a step pinned
@@ -125,8 +127,12 @@ func (h *QuestHeadMarksHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeQuestHeadMarksAnswer, h.HandleAnswer)
 }
 
+// headAnswerRepeats is the answer of a client that draws the "!" of repeatable
+// quests apart (entity.QuestMarkRepeat); one before it answers 1.
+const headAnswerRepeats = 2
+
 // HandleAnswer is OpcodeQuestHeadMarksAnswer: a u8, nonzero to be sent the
-// marks, 0 to stop (a wider answer is read by its first byte). Nothing is
+// marks (headAnswerRepeats: a repeatable quest's "!" told apart), 0 to stop (a wider answer is read by its first byte). Nothing is
 // answered; on a server whose quests.markers is off it is ignored.
 func (h *QuestHeadMarksHandler) HandleAnswer(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
@@ -138,7 +144,7 @@ func (h *QuestHeadMarksHandler) HandleAnswer(sess *session.Session, msg *protoco
 		return nil
 	}
 	on := qolAnswerFor(sess, data[0] != 0)
-	p := h.world.SetQuestHeadMarksWanted(sess, on)
+	p := h.world.SetQuestHeadMarksWanted(sess, on, data[0] >= headAnswerRepeats)
 	if p == nil {
 		log.Printf("QuestHeadMarks: %s has no player in the world", sess.RemoteAddr())
 		return nil
@@ -165,12 +171,13 @@ func (q *QuestEngine) SetHeadMarks(p *entity.Player, on bool) {
 }
 
 // resumeHeadMarks is a keep restart's: the client asked before it, so it is
-// sent the marks again as if it had just asked.
-func (q *QuestEngine) resumeHeadMarks(p *entity.Player) {
+// sent the marks again as if it had just asked (repeats: entity.QuestMarkRepeat
+// told apart).
+func (q *QuestEngine) resumeHeadMarks(p *entity.Player, repeats bool) {
 	if q == nil || q.gw == nil || p == nil {
 		return
 	}
-	q.gw.WantQuestHeadMarks(p, true)
+	q.gw.WantQuestHeadMarks(p, true, repeats)
 	q.SetHeadMarks(p, true)
 }
 
@@ -263,12 +270,32 @@ func (q *QuestEngine) headShows(qu *database.Quest) bool {
 	return false
 }
 
+// stepReadyLocked is whether the player can do a step of a quest under way at its
+// NPC or place now: the giver willing, and a show or give step's items and tunar
+// held. It is when a step's mark is a "?", over the head and on the map. Must be
+// called with q.mu held.
+func (q *QuestEngine) stepReadyLocked(look *factionLook, p *entity.Player, qu *database.Quest, st *database.QuestStep) bool {
+	if giverWontDeal(look, qu, st) != "" {
+		return false
+	}
+	return st.Kind != database.StepGive && st.Kind != database.StepShow || q.lackingLocked(p, st) == ""
+}
+
+// headRank is which mark an NPC of several shows: a "?" before a "!", and a
+// "!" for a quest done once before a repeatable one's.
+var headRank = map[byte]int{entity.QuestMarkRepeat: 1, entity.QuestMarkTake: 2, entity.QuestMarkStepRepeat: 3, entity.QuestMarkStep: 4}
+
+// headStep is whether a mark is a "?".
+func headStep(mark byte) bool {
+	return mark == entity.QuestMarkStep || mark == entity.QuestMarkStepRepeat
+}
+
 // headMarksLocked is the character's marks now (its standings asked of
 // look). Must be called with q.mu held.
 func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *questChar) *entity.QuestHeadMarks {
 	m := &entity.QuestHeadMarks{Names: map[string]byte{}, Spawns: map[entity.EntityID]byte{}}
 	put := func(name string, mark byte) {
-		if k := foldName(name); k != "" && m.Names[k] < mark {
+		if k := foldName(name); k != "" && headRank[m.Names[k]] < headRank[mark] {
 			m.Names[k] = mark
 		}
 	}
@@ -283,16 +310,17 @@ func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *qu
 			if !database.AtNPC(st.Kind) || strings.TrimSpace(st.Target) == "" {
 				continue
 			}
-			if giverWontDeal(look, qu, st) != "" {
+			if !q.stepReadyLocked(look, p, qu, st) {
 				continue
 			}
-			if (st.Kind == database.StepGive || st.Kind == database.StepShow) && q.lackingLocked(p, st) != "" {
-				continue
+			mark := entity.QuestMarkStep
+			if qu.Repeatable {
+				mark = entity.QuestMarkStepRepeat
 			}
-			if st.NPCID != 0 {
-				m.Spawns[entity.EntityID(st.NPCID)] = entity.QuestMarkStep
-			} else {
-				put(st.Target, entity.QuestMarkStep)
+			if id := entity.EntityID(st.NPCID); id == 0 {
+				put(st.Target, mark)
+			} else if headRank[m.Spawns[id]] < headRank[mark] {
+				m.Spawns[id] = mark
 			}
 		}
 	}
@@ -301,7 +329,7 @@ func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *qu
 	// the quests still to be asked, as the map's marks keep them (questtakecache.go)
 	for _, of := range q.takesInOrderLocked(p, c, time.Now()) {
 		giver := of.giver
-		if m.Names[giver] == entity.QuestMarkStep {
+		if headStep(m.Names[giver]) {
 			continue
 		}
 		for _, qu := range of.quests {
@@ -312,12 +340,18 @@ func (q *QuestEngine) headMarksLocked(look *factionLook, p *entity.Player, c *qu
 				continue
 			}
 			mark := entity.QuestMarkTake
+			if qu.Repeatable {
+				mark = entity.QuestMarkRepeat
+			}
 			if st := qu.First(); st != nil && st.Kind == database.StepGive && len(st.Items) > 0 && foldName(st.Target) == giver &&
 				q.lackingLocked(p, st) == "" {
 				mark = entity.QuestMarkStep
+				if qu.Repeatable {
+					mark = entity.QuestMarkStepRepeat
+				}
 			}
 			put(giver, mark)
-			if mark == entity.QuestMarkStep {
+			if headStep(mark) {
 				break
 			}
 		}
@@ -331,7 +365,7 @@ func headMarksText(m *entity.QuestHeadMarks) string {
 	if m == nil {
 		return ""
 	}
-	sign := map[byte]string{entity.QuestMarkTake: "!", entity.QuestMarkStep: "?"}
+	sign := map[byte]string{entity.QuestMarkTake: "!", entity.QuestMarkStep: "?", entity.QuestMarkRepeat: "!again ", entity.QuestMarkStepRepeat: "?again "}
 	var out []string
 	for k, v := range m.Names {
 		out = append(out, sign[v]+k)

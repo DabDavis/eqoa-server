@@ -314,7 +314,7 @@ func BenchmarkRealQuestSecond(b *testing.B) {
 		s.SetECSEntity(p)
 		s.SetCharacterInWorld(true)
 		gw.Players[p.ServerID] = p
-		gw.WantQuestHeadMarks(p, true)
+		gw.WantQuestHeadMarks(p, true, false)
 		q.mu.Lock()
 		q.namedLocked(p.CharServerID, p.Name).marksOn = true
 		q.mu.Unlock()

@@ -53,6 +53,8 @@ type KeptExtras struct {
 	// QuestHeadMarks is whether the client asked for the marks over the
 	// NPCs' heads (questheadmarks.go)
 	QuestHeadMarks bool `json:"quest_head_marks,omitempty"`
+	// QuestHeadRepeats is whether it tells a repeatable quest's apart.
+	QuestHeadRepeats bool `json:"quest_head_repeats,omitempty"`
 	// QuestSpawns: each [quest, step] whose spawns stood for the character at the
 	// freeze (alive or a corpse lying). A keep restart carries no quest spawn, so
 	// at the resume those steps are owed theirs again, at their fixed location
@@ -151,6 +153,7 @@ func KeepExtras(sess *session.Session, p *entity.Player) KeptExtras {
 	if q := Quests(); q != nil && p != nil {
 		k.QuestMarks, k.QuestProgress, k.QuestMarkFilter = q.keptFlags(p)
 		k.QuestHeadMarks = q.headMarksOn(p)
+		k.QuestHeadRepeats = k.QuestHeadMarks && q.gw.QuestHeadRepeatsKnown(p)
 		k.QuestSpawns = q.standingSpawns(p.CharServerID)
 		k.QuestSpawnRetries = q.keepSpawnRetries(p.CharServerID)
 		k.QuestPorts = q.standingPorts(p.CharServerID)
@@ -526,7 +529,7 @@ func ResumeCharacter(sess *session.Session, ex KeptExtras, kp entity.KeptPlayer,
 			q.SetProgress(sess, player, true)
 		}
 		if ex.QuestHeadMarks {
-			q.resumeHeadMarks(player)
+			q.resumeHeadMarks(player, ex.QuestHeadRepeats)
 		}
 	}
 	resumeWindows(sess, ex)

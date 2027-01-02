@@ -10,13 +10,19 @@ import (
 	"github.com/eqoa/server/internal/entity"
 )
 
-// marksAt is the marks' NPCs with their kind and detail, "Name ?: detail" ("!" for a quest to take).
+// marksAt is the marks' NPCs with their kind and detail, "Name ?: detail" ("!" for a quest to take, "~" a hand-in not all held, "$" a seller).
 func marksAt(marks []questMark) []string {
 	var out []string
 	for _, m := range marks {
 		k := "?"
 		if m.kind == markTake {
 			k = "!"
+		}
+		if m.kind == markWait {
+			k = "~"
+		}
+		if m.kind == markSell {
+			k = "$"
 		}
 		d := ""
 		if len(m.quests) > 0 {
@@ -64,7 +70,7 @@ func TestQuestMarksTheSellersOfAGiveStepsItem(t *testing.T) {
 	f.qe.syncMarks(time.Now())
 	marks, _ := sentMarks(t, f.tw.s)
 	got := marksAt(marks)
-	want := []string{"Kellina ?: 2 cracked ant pincer", "Merchant Nearer ?: Sells cracked ant pincer"}
+	want := []string{"Kellina ~: 2 cracked ant pincer", "Merchant Nearer $: Sells cracked ant pincer"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the give step's marks\n got %q\nwant %q", got, want)
 	}
@@ -74,8 +80,19 @@ func TestQuestMarksTheSellersOfAGiveStepsItem(t *testing.T) {
 		}
 	}
 
-	// held: the hand-in NPC alone
-	f.own(f.pincer, 2)
+	// one of the two held: still no "?"
+	f.own(f.pincer, 1)
+	f.qe.syncMarks(time.Now())
+	if marks, ok := sentMarks(t, f.tw.s); ok {
+		for _, m := range marks {
+			if m.kind == markStep {
+				t.Fatalf("one pincer of two held: %q, want no step to complete", marksAt(marks))
+			}
+		}
+	}
+
+	// held: the hand-in NPC alone, a "?" now
+	f.own(f.pincer, 1)
 	f.qe.syncMarks(time.Now())
 	marks, _ = sentMarks(t, f.tw.s)
 	if got := marksAt(marks); !reflect.DeepEqual(got, []string{"Kellina ?: 2 cracked ant pincer"}) {

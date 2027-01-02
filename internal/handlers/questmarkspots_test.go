@@ -122,7 +122,7 @@ func TestWayToAnotherWorld(t *testing.T) {
 }
 
 // A step in another world shows its mark there and, in the player's world, a
-// "?" at the travel NPC whose trip leads there, saying the trip; the control:
+// plain mark at the travel NPC whose trip leads there, saying the trip; the control:
 // once the player stands in that world, no way mark.
 func TestQuestMarksTheWayToAnotherWorld(t *testing.T) {
 	f := newQuestFixture(t)
@@ -146,7 +146,7 @@ func TestQuestMarksTheWayToAnotherWorld(t *testing.T) {
 		switch {
 		case m.kind == markStep && m.world == 2:
 			there = m
-		case m.kind == markStep && m.world == 0:
+		case m.kind == markWay && m.world == 0:
 			way = m
 		}
 	}
@@ -164,7 +164,7 @@ func TestQuestMarksTheWayToAnotherWorld(t *testing.T) {
 	f.qe.SetMarkers(f.tw.s, f.tw.p, true)
 	marks, _ = sentMarks(t, f.tw.s)
 	for _, m := range marks {
-		if m.kind == markStep && m.world == 0 {
+		if m.kind == markWay && m.world == 0 {
 			t.Fatalf("a way mark in Odus itself: %+v", marks)
 		}
 	}

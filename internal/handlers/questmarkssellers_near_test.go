@@ -49,7 +49,7 @@ func TestQuestSellerMarkIsTheNearestOfThree(t *testing.T) {
 	f.tw.talk(kellina) // the talk step: now the give step
 	f.qe.syncMarks(time.Now())
 	marks, _ := sentMarks(t, f.tw.s)
-	want := []string{"Kellina ?: 2 cracked ant pincer", "Bowyer Derinthal ?: Sells cracked ant pincer"}
+	want := []string{"Kellina ~: 2 cracked ant pincer", "Bowyer Derinthal $: Sells cracked ant pincer"}
 	if got := marksAt(marks); !reflect.DeepEqual(got, want) {
 		t.Fatalf("by the hand-in NPC, the give step's marks\n got %q\nwant %q", got, want)
 	}
@@ -58,7 +58,7 @@ func TestQuestSellerMarkIsTheNearestOfThree(t *testing.T) {
 	f.tw.p.X, f.tw.p.Z = 25404+900, 15726-630
 	f.qe.syncMarks(time.Now())
 	marks, _ = sentMarks(t, f.tw.s)
-	want = []string{"Bowyer Lylora ?: Sells cracked ant pincer", "Kellina ?: 2 cracked ant pincer"}
+	want = []string{"Bowyer Lylora $: Sells cracked ant pincer", "Kellina ~: 2 cracked ant pincer"}
 	if got := marksAt(marks); !reflect.DeepEqual(got, want) {
 		t.Fatalf("by the far town, the give step's marks\n got %q\nwant %q", got, want)
 	}

@@ -87,12 +87,9 @@ func (p *Player) shownOutfitItem() (int, bool) {
 	if p.GMForm != 0 {
 		return 0, false
 	}
-	for i := len(p.Effects) - 1; i >= 0; i-- {
-		if e := p.Effects[i]; p.shownForm(e) {
-			if pid, ok := potionOfEffect(e.SpellID); ok && ItemOutfitOf(pid) != nil {
-				return pid, true
-			}
-			return 0, false
+	if e := p.shownIllusion(); e != nil {
+		if pid, ok := potionOfEffect(e.SpellID); ok && ItemOutfitOf(pid) != nil {
+			return pid, true
 		}
 	}
 	return 0, false

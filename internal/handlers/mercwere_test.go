@@ -20,7 +20,7 @@ func TestMercWereCommand(t *testing.T) {
 	for _, s := range []struct {
 		id   int
 		name string
-	}{{901824, "Wolfwere"}, {4412, "Dire Wolf Form"}, {901804, "Bearwere"}} {
+	}{{901824, "Wolfwere"}, {4412, "Dire Wolf Form"}, {901804, "Bearwere"}, {918201, "Wolfwere Power"}} {
 		if _, err := db.Exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope,
 			recast, eqprequire, spellname, spelldesc) VALUES (?, 30, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, ?, 'Assume the form of a beast.')`, s.id, s.name); err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func TestMercWereCommand(t *testing.T) {
 		t.Fatalf("no form in the book: %q", got)
 	}
 	store := database.NewSpellbookStore(db)
-	for i, id := range []int{901824, 4412} {
+	for i, id := range []int{901824, 4412, 918201} { // a were's power is no form for a merc
 		if err := store.AddSpell(r.pa.CharServerID, id, 100+i); err != nil {
 			t.Fatal(err)
 		}

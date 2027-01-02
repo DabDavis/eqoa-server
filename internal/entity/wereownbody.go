@@ -36,9 +36,13 @@ var wereForms = map[string]bool{
 	"feral gator form": true, "primordial gator form": true,
 }
 
-// IsWereForm reports whether a spell (an effect) by this name is a were form.
+// IsWereForm reports whether a spell (an effect) by this name is a were form,
+// one kept off the body (IsWerePower) too.
 func IsWereForm(name string) bool {
 	name = strings.TrimSpace(name)
+	if IsWerePower(name) {
+		return true // the form kept off the body (werepower.go)
+	}
 	if n := len(name) - 4; n < 0 || !strings.EqualFold(name[n:], "were") && !strings.EqualFold(name[n:], "form") {
 		return false // each of them ends so: it is asked of every effect of every merc, each turn
 	}
@@ -77,7 +81,8 @@ func barrowCultistName(name string) bool {
 const cmNoWereIllusion = "nowereillusion"
 
 // shownForm is whether the illusion effect e shows its body on the player:
-// every illusion does, but a were form on a player who keeps its own body.
+// every illusion does, but a were form on a player who keeps its own body and
+// a were's power (werepower.go), until a werehunter reveals it.
 func (p *Player) shownForm(e *ActiveEffect) bool {
-	return e.Form != 0 && !(p.WereOwnBody && IsWereForm(e.Name) && !p.wereRevealed())
+	return e.Form != 0 && !((p.WereOwnBody && IsWereForm(e.Name) || IsWerePower(e.Name)) && !p.wereRevealed())
 }

@@ -65,7 +65,7 @@ func (m *Mercs) wereForms(serverID uint32) []mercWereForm {
 	seen := map[string]bool{}
 	for _, e := range book {
 		name := e.Pattern.SpellName
-		if !entity.IsWereForm(name) || seen[strings.ToLower(name)] {
+		if !entity.IsWereForm(name) || entity.IsWerePower(name) || seen[strings.ToLower(name)] {
 			continue
 		}
 		seen[strings.ToLower(name)] = true

@@ -443,6 +443,7 @@ own: its `_str` ... `_ar` are what its effects add.
 | `a_kind` | the attacker: `"player"`, `"creature"`, `"pet"` or `"merc"` |
 | `a_name` | its name (a merc's its NPC's) |
 | `a_family` | a creature's family key: the class template it fights by (`""` for none and for a player) |
+| `a_melee_pct` | a creature's class template's `melee_pct`, in percent (100 for no template, a player and a merc). A live figure takes the built-in's place, this share with it, so a formula that is to follow the template's column reads it here; `base` and `raw` have it in them already, so a formula on those must not. A charmed creature (`owner_level` above 0) has its own template's, which the built-in leaves out |
 | `a_race` | a player's race's name (`"Human"` ...), a creature's race as its row has it |
 | `a_class` | its class id (WAR=0 ... ALC=14) |
 | `a_class_name` | its class's name (`"Warrior"` ...) |
@@ -489,7 +490,7 @@ The inputs added on 2026-11-15 (`base_pre`, `world`, `instance`,
 `a_/d_cm_defmod`, `a_/d_cm_off_ranks`, `a_/d_cm_def_ranks`, `a_/d_npc_row`,
 `weapon_type`, `weapon_mismatch`, `weapon_kind`, `d_kind_resist`,
 `d_kind_debuff_pct`, `d_kind_taken_pct`, `ranged_weapon_dmg`,
-`ranged_weapon_type`, `projectiles`, `arrow`) may be a step's name in a file: from that
+`ranged_weapon_type`, `projectiles`, `arrow`), and `a_melee_pct` of 2027-01-01, may be a step's name in a file: from that
 step on the name is the step's (the steps before it read the input), so a
 file written before them, with a step of one of those names, loads and gives
 the figures it did. A step named as any older input is refused as before.

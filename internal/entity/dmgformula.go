@@ -163,6 +163,7 @@ var dmgVars = []struct {
 	{"a_kind", func(in *dmgIn) formula.Value { return formula.String(in.attackerKind()) }},
 	{"a_name", func(in *dmgIn) formula.Value { return formula.String(sideName(in.ap, in.an, in.src == srcMerc)) }},
 	{"a_family", func(in *dmgIn) formula.Value { return formula.String(sideFamily(in.ap, in.an)) }},
+	{"a_melee_pct", func(in *dmgIn) formula.Value { return num(sideMeleePct(in.ap, in.an)) }},
 	{"a_race", func(in *dmgIn) formula.Value { return formula.String(sideRace(in.ap, in.an, in.src == srcMerc)) }},
 	{"a_class", func(in *dmgIn) formula.Value { return num(sideClass(in.ap, in.an)) }},
 	{"a_class_name", func(in *dmgIn) formula.Value { return formula.String(ClassName(sideClass(in.ap, in.an))) }},
@@ -368,6 +369,17 @@ func sideFamily(p *Player, n *NPC) string {
 		return n.TemplateName()
 	}
 	return ""
+}
+
+// sideMeleePct is a creature's class template's melee_pct, the percent the
+// built-in multiplies its melee hits by (classtemplate.go meleeOut); 100 for a
+// creature of no template, a player and a merc. A charmed creature keeps its own
+// template's: owner_level tells it from a wild one.
+func sideMeleePct(p *Player, n *NPC) int {
+	if p != nil || n == nil || n.tmpl == nil {
+		return 100
+	}
+	return n.tmpl.MeleePct
 }
 
 // sideRace is a player's race's name (RaceName), a creature's race as its
@@ -699,6 +711,7 @@ var dmgVarsYield = map[string]bool{
 	"weapon_type": true, "ranged_weapon_dmg": true, "ranged_weapon_type": true, "projectiles": true,
 	"weapon_mismatch": true, "weapon_kind": true, "d_kind_resist": true, "d_kind_debuff_pct": true, "d_kind_taken_pct": true,
 	"arrow": true, "a_cm_off_ranks": true, "a_cm_def_ranks": true, "d_cm_off_ranks": true, "d_cm_def_ranks": true,
+	"a_melee_pct": true, // added 2027-01-01
 }
 
 // DamageFormulaVars is every input's name, in order (the docs' test).

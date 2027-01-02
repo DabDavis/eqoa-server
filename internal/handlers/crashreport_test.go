@@ -131,6 +131,33 @@ func TestCrashReportFiledAsAPetition(t *testing.T) {
 	}
 }
 
+// A report from a build that is not ours ("build: local") is filed nowhere and
+// answered 0, and its player is told once. The control is the test above: the
+// same report from CI's build is filed.
+func TestCrashReportOfACustomBuildIsNotKept(t *testing.T) {
+	_, h, db, as, _ := bugWorld(t)
+	report := strings.Replace(sampleCrash, "build: dev-0bd027f", "build: local", 1)
+	if !customBuild(report) || customBuild(sampleCrash) || customBuild("build: page 54bb79225fde\nplatform: x") {
+		t.Fatal("the build line is read wrong")
+	}
+	for i := range 2 {
+		as.Queue().GetPending()
+		if err := h.handleCrashReport(as, incoming(protocol.OpcodeCrashReport, crashBody(uint32(20+i), report))); err != nil {
+			t.Fatal(err)
+		}
+		if a := crashAnswers(as); len(a) != 1 || a[0][0] != uint32(20+i) || a[0][1] != 0 {
+			t.Errorf("report %d answered %v", i, a)
+		}
+		if told := strings.Contains(sentText(t, as), "not one of ours"); told != (i == 0) {
+			t.Errorf("report %d: told %v", i, told)
+		}
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM petitions`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d petitions (%v)", n, err)
+	}
+}
+
 // The report as kept: no control characters but line ends and tabs, at most
 // CrashReportMost bytes, cut on a character; its summary the panic's line,
 // else its first.

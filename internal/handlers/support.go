@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 	"unicode/utf16"
 
@@ -152,8 +153,10 @@ type SupportHandler struct {
 	quests   *QuestEngine     // a petition's quests under way (petitionview.go)
 	marks    markReader       // a GM filer's marks (petitionview.go, gmcamps.go)
 	limit    reportLimiter
-	// crashLimit counts each account's crash reports (crashreport.go)
+	// crashLimit counts each account's crash reports (crashreport.go), and
+	// customTold are the accounts told their client is not ours
 	crashLimit reportLimiter
+	customTold sync.Map
 	// settingsWrites and settingsReads count each account's saves and
 	// deletes, and its lists and gets, of its saved settings
 	// (accountsettings.go)

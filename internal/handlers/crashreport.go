@@ -29,6 +29,11 @@ import (
 // topic, until a GM closes it; a GM may still answer it, and the player reads
 // it in Support's inbox. Online GMs are told of it as of any petition.
 //
+// A report from a build that is not ours (its "build: local" line: neither
+// CI's nor a built page's) is not kept at all, no petition and no copy (the
+// owner, 2027-01-02); its player is told once a run to report it to whoever
+// made the client. /bug is taken from any client as before.
+//
 // The client is offered them (OpcodeCrashReportOffer) once the player is in
 // the world; one that kept a report sends it (OpcodeCrashReport) and lets it
 // go at the answer (OpcodeCrashReportFiled), which names the petition, or 0
@@ -114,6 +119,21 @@ func cleanCrash(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
+// customCrash is the line a player is told when a report is from a build that
+// is not ours.
+const customCrash = "Your game client is not one of ours, so its crash report was not kept. Please report the crash to whoever made your client."
+
+// customBuild reports a report from a build that is not ours: vanilla's
+// "build:" line says "local" for one that neither CI nor web/build.sh made.
+func customBuild(report string) bool {
+	for _, l := range strings.Split(report, "\n") {
+		if strings.TrimSpace(l) == "build: local" {
+			return true
+		}
+	}
+	return false
+}
+
 // crashSummary is the report's line the player reads in the petition: its
 // "panic:" line (vanilla's report says the panic's place and message there),
 // else its first, at most crashSummaryMost characters.
@@ -150,6 +170,14 @@ func (h *SupportHandler) handleCrashReport(sess *session.Session, msg *protocol.
 		log.Printf("CrashReport: %s's report %d not kept (empty %v, in the world %v, a store %v)",
 			sess.Label(), number, report == "", me != nil, h.store != nil)
 		sendCrashReportFiled(sess, number, 0)
+		return nil
+	}
+	if customBuild(report) {
+		log.Printf("CrashReport: %s's report %d is from a build that is not ours (build: local): not kept", me.Name, number)
+		sendCrashReportFiled(sess, number, 0)
+		if _, told := h.customTold.LoadOrStore(sess.AccountID(), true); !told {
+			SendColoredChat(sess, customCrash, 255, 255, 0)
+		}
 		return nil
 	}
 	now := time.Now()

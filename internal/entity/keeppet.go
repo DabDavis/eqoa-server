@@ -87,6 +87,7 @@ func restorePetEffectsLocked(p *Player, pet *NPC, k KeptPet, now time.Time) {
 		}
 		ae := effectFromRow(r, now)
 		ae.petBound = true
+		ae.hatePet = pet.ServerID // hothate.go
 		p.Effects = append(p.Effects, ae)
 		if ae.Name != "" && len(p.Buffs) < MaxEffects {
 			p.Buffs = append(p.Buffs, BuffSlot{Icon: ae.Icon, Name: ae.Name})

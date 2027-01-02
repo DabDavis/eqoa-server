@@ -48,7 +48,7 @@ func TestAnEnchantersPetSwingsOnceARound(t *testing.T) {
 
 // An enchanter's pet taunts its target every third round it fights it: the
 // creature takes one more hit in that round (Grand Animation's 500), and the
-// pet's threat rises to 73.5% of the way past the enchanter's (pettaunthate.go). The control: a magician's Fire
+// pet's threat goes past the enchanter's, whose creature it takes (pettaunthate.go). The control: a magician's Fire
 // Elemental never taunts, and the creature stays on its owner.
 func TestAnEnchantersPetTauntsEveryThirdRound(t *testing.T) {
 	golem := CastSpell{SpellID: 586, DisplayIndex: 3, Level: 44, Scope: 0, Name: "Iron Golem",
@@ -84,11 +84,10 @@ func TestAnEnchantersPetTauntsEveryThirdRound(t *testing.T) {
 	pet, _ := r.summon(t, golem, 0)
 	r.sent()
 	enemyAt, hits := fight(r, pet, 3)
-	// an enchanter's pet's taunt gives 73.5% of the threat (pettaunthate.go): from the
-	// owner's million, the pet comes to 735,000 and more, short of the owner, who keeps the creature
-	if th := r.enemy.Threats[pet.ServerID]; enemyAt[0] != r.p.ServerID || enemyAt[1] != r.p.ServerID || enemyAt[2] != r.p.ServerID ||
-		th < 735_000 || th >= 1_000_000 {
-		t.Errorf("the creature's enemy round by round %v, the pet's threat %d: want the owner %d throughout, the pet's 73.5%% of the top",
+	// the taunt of the third round puts the pet past the owner's million, and the creature turns to it
+	if th := r.enemy.Threats[pet.ServerID]; enemyAt[0] != r.p.ServerID || enemyAt[1] != r.p.ServerID || enemyAt[2] != pet.ServerID ||
+		th <= 1_000_000 {
+		t.Errorf("the creature's enemy round by round %v, the pet's threat %d: want the owner %d for two, then the pet, past the owner",
 			enemyAt, th, r.p.ServerID)
 	}
 	if hits != 3+1 {

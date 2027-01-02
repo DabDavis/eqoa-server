@@ -345,8 +345,8 @@ func twoTaunts() []templateAbility {
 }
 
 // A pet's taunt above 0 adds its level's figure (its second taunt the step below) as a player's
-// taunt's hate at the setting, no tank's share, then its cut as before (an enchanter's 73.5%, an earth
-// pet's 95%); no raise, margin or turn: a pet still behind does not take the creature.
+// taunt's hate at the setting, no tank's share, then its cut as before (an earth pet's
+// 95%; an enchanter's has none); no raise, margin or turn: a pet still behind does not take the creature.
 func TestTauntAddPetsAddTheirStep(t *testing.T) {
 	for _, add := range []int{100, 137, 251} {
 		for _, s := range petTauntSteps {

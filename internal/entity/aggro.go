@@ -992,13 +992,6 @@ func (w *World) healHateLocked(healer, target EntityID, amount int) {
 	}
 }
 
-// statHoTHateLocked credits each active spell's contribution to a regen tick.
-func (w *World) statHoTHateLocked(target EntityID, effects []*ActiveEffect) {
-	for _, part := range statHoTParts(effects, 0) {
-		w.healHateLocked(part.caster, target, part.n)
-	}
-}
-
 // healHateReach is the search radius for nearby fights in mercenary calls and kill credit.
 const healHateReach = 100
 

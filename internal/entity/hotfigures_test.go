@@ -70,8 +70,9 @@ func TestPetHoTTickIsToldToItsOwner(t *testing.T) {
 		t.Errorf("its tick at full health: told %v, want (me, 75, pet) tag 7", got)
 	}
 
-	if got := r.npc.Threats[r.p.ServerID]; got != 150 {
-		t.Errorf("pet's two healing ticks generated %d threat, want 150", got)
+	// the ticks are the pet's hate, its owner's none (hothate.go)
+	if got, own := r.npc.Threats[r.pet.ServerID], r.npc.Threats[r.p.ServerID]; got != 1150 || own != 0 {
+		t.Errorf("the pet's two healing ticks: its hate %d, its owner's %d; want 1150 and 0", got, own)
 	}
 
 	// the friend's heal over time on the pet

@@ -343,6 +343,9 @@ type castState struct {
 	// heal of its own but a HoT stat (Divinity's group: heroicmarks.go)
 	heals        bool
 	playerAction bool // a player's accepted spell or art
+	// hatePet is the pet that casts it on its owner, 0 none: what lasts of it
+	// ticks as the pet's hate (hothate.go)
+	hatePet EntityID
 }
 
 // castLockout is one ability's lockout: 0x00CD again when it is over.
@@ -466,6 +469,9 @@ type ActiveEffect struct {
 	// (TemplateAbility.WhileOut, pet.go petBuffsGoLocked): never kept over a logout
 	// (buffsave.go), the pet giving it again
 	petBound bool
+	// hatePet is the pet whose buff on its owner this is, 0 for every other
+	// effect: its heal's ticks are the pet's hate (hothate.go)
+	hatePet EntityID
 	// pet is the pet whose damage over time it is on a creature (a pet
 	// template's AbilityDoT, pettemplate.go; Caster its owner), 0 for every
 	// other effect: each tick is one of the pet's hits (petTickLocked)
@@ -1934,6 +1940,7 @@ func lastingParts(cs *castState, caster *Player, now time.Time) *ActiveEffect {
 	ae.Rules = rulesOf(d) // workbook.go
 	ae.ProcSpells = d.ProcSpells
 	ae.figures = cs.spell.figures  // its ticks told as its cast's figures (numbertags.go)
+	ae.hatePet = cs.hatePet        // its heal's ticks the pet's hate (hothate.go)
 	ae.spellLevel = cs.spell.Level // its ticks' spell_level in a damage formula (dmgformula.go)
 	any := false
 	for _, e := range d.Effects {
@@ -2149,13 +2156,19 @@ func (w *World) landOnPlayerLocked(cs *castState, caster *Player, casterSess *se
 // do"; until then a full target was told nothing). Its hate uses the full
 // heal amount (healHateLocked).
 func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Player, n int, kind numberKind) {
+	w.healHatedLocked(caster, casterSess, t, n, kind, caster.ServerID)
+}
+
+// healHatedLocked is healLocked with the heal's hate hater's: the caster's own,
+// or its pet's for a tick of the pet's buff on it (hothate.go).
+func (w *World) healHatedLocked(caster *Player, casterSess *session.Session, t *Player, n int, kind numberKind, hater EntityID) {
 	if n <= 0 {
 		return
 	}
 	top := t.MaxHPNow()
 	if t.HP >= top {
 		w.dpsWorthLocked(0, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: nothing restored (dpsheal.go)
-		w.healHateLocked(caster.ServerID, t.ServerID, n)
+		w.healHateLocked(hater, t.ServerID, n)
 		return
 	}
 	before := t.HP
@@ -2169,8 +2182,8 @@ func (w *World) healLocked(caster *Player, casterSess *session.Session, t *Playe
 		filled = 0
 	}
 	w.dpsWorthLocked(filled, func() { w.tellAmountLocked(caster, casterSess, t.ServerID, n, kind) }) // the meter's: what it restored (dpsheal.go)
-	w.healHateLocked(caster.ServerID, t.ServerID, n)
-	if t.ServerID == caster.ServerID {
+	w.healHateLocked(hater, t.ServerID, n)
+	if t.ServerID == hater {
 		w.healAggroLocked(caster) // a creature it is green to comes now (aggro.go)
 	}
 }
@@ -2327,7 +2340,13 @@ func (w *World) runTickLocked(t *Player, ae *ActiveEffect, now time.Time) {
 				kind = ae.tickKind(true)
 			}
 		}
-		w.dpsByLocked(ae.Caster, func() { w.healLocked(caster, w.findSessionByEntityIDLocked(caster.ServerID), t, ae.HPTick, kind) }) // a merc's tick: its meter line (dpsmerc.go)
+		w.dpsByLocked(ae.Caster, func() {
+			hater := caster.ServerID
+			if by := w.hotHaterLocked(ae, t.ServerID); by != ae.Caster {
+				hater = by // a pet's buff on its owner: the pet's (hothate.go)
+			}
+			w.healHatedLocked(caster, w.findSessionByEntityIDLocked(caster.ServerID), t, ae.HPTick, kind, hater)
+		}) // a merc's tick: its meter line (dpsmerc.go)
 	}
 	if ae.PowerTick > 0 && t.Power < t.MaxPowerNow() {
 		was := t.Power

@@ -27,7 +27,8 @@ import (
 // rule is this: entity.KillCredit.Raid) is rolled at its death rather than at its first
 // opening, for the highest level among its seats (loot.go's lootLevelReach), and each item
 // the rules cover (raidCovers: never a stackable or vendor trash; a no trade item, an item
-// with stats, or anything else a raid boss drops; and raidHolds: never junk gear) is taken
+// with stats, or anything else a raid boss drops; and raidHolds: never junk gear, always the
+// crafts' ultra rare gems, stackable as they are) is taken
 // off it and offered to its seats
 // (the raid's members within KillShareRange of the corpse and those kicked from it during
 // the fight, entity's RaidKill): Need (a seat the equip rules let wear or use it:
@@ -342,9 +343,14 @@ func mayNeed(s entity.RaidSeat, p *database.ItemPatternRecord) bool {
 // greed is popping up for junk items"). Its damage or AC alone made it an item with stats.
 // Junk is what the loot's junk categories give (database.JunkLoot), and never a piece with
 // a bonus, No Trade or Lore: plenty of named gear has only its damage or AC and is rolled.
+//
+// The crafts' ultra rare gems and modifiers (database.TopCraftGem) are held though they stack
+// (jibrish, 2027-01-01: the tier of Heartsblood Alloy, Black Sapphire and Blue Diamond "should
+// trigger a need before greed roll. Everyone can roll need or greed since its a gem"): they
+// name no class or race, so mayNeed lets every seat Need one.
 func (h *NPCWindowHandler) raidHolds(p *database.ItemPatternRecord, boss bool) bool {
 	if !raidCovers(p, boss) {
-		return false
+		return h.topCraftGem(p)
 	}
 	if h.inv == nil || itemHasBonus(p) || p.Trade != 0 || p.Lore != 0 {
 		return true
@@ -354,6 +360,17 @@ func (h *NPCWindowHandler) raidHolds(p *database.ItemPatternRecord, boss bool) b
 		log.Printf("Raid loot: is %q junk: %v", p.ItemName, err)
 	}
 	return !junk
+}
+
+func (h *NPCWindowHandler) topCraftGem(p *database.ItemPatternRecord) bool {
+	if h.inv == nil {
+		return false
+	}
+	top, err := h.inv.TopCraftGem(p.PatternID)
+	if err != nil {
+		log.Printf("Raid loot: is %q an ultra rare gem: %v", p.ItemName, err)
+	}
+	return top
 }
 
 // heardRaidKill takes a kill from the World (its lock held: never wait here): a raid's is

@@ -47,6 +47,8 @@ import (
 //     pre-requisits on', a yellow "?" "for a completion or talking to an npc
 //     to move to the next step", "!" "for a new quest to accept", blue either
 //     for a repeatable quest's);
+//   - the vampires' bats, whose camps change places (batcarrier.go): kind 3 at
+//     every place they may be at, its line that they go round and may not be there;
 //   - a reach step's place (petition 1404: Totem of the Plains' cave in
 //     Snowfist had no mark): kind 2, "?", at the step's spot, its journal line
 //     for its name (it has no NPC; the line says where), as vanilla's own
@@ -153,6 +155,9 @@ type questMark struct {
 	// dist is its distance from the player in the player's world (-1 in
 	// another), for the order
 	dist float32
+	// turns: a place of the vampires' bats, which change places
+	// (batcarrier.go): every one is marked, past the set's bounds
+	turns bool
 }
 
 // markQuest is one quest's lines on a mark: its name and levels, the line
@@ -548,6 +553,16 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				}
 				return true
 			}
+			if q.carrierHunt(st) { // every place the bats may be at (batcarrier.go)
+				camps := q.batCampSpots(st, world, x, z)
+				mq.line, mq.detail = batCampLine, batCampNote(len(camps))
+				for _, s := range camps {
+					addAt(markHunt, s, mq)
+					byKey[markKey{markHunt, markSpotOf(s)}].turns = true
+				}
+				wayTo(camps, mq, "")
+				continue
+			}
 			kind, at := q.stepSpotsFor(spots, st, c.serverID, eye)
 			if kind == markStep && !q.stepReadyLocked(look, p, qu, st) {
 				kind = markWait
@@ -733,8 +748,14 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		return a.dist < b.dist
 	})
-	if len(marks) > maxMarks {
-		marks = marks[:maxMarks]
+	most := maxMarks
+	for _, m := range marks {
+		if m.turns {
+			most++
+		}
+	}
+	if len(marks) > most {
+		marks = marks[:most]
 	}
 	out := make([]questMark, len(marks))
 	for i, m := range marks {
@@ -888,13 +909,14 @@ func markFlags(mq markQuest) byte {
 // detail (a text: a u8 byte count, then UTF-8); then, after the whole set,
 // each of its marks' quests' u8 flags in the same order (questFlagAbility,
 // questFlagLater, questFlagRepeat, its side).
-// Marks past maxMarksBytes (the flags in it) are left out.
+// Marks past maxMarksBytes (the flags in it) are left out; the bats' places
+// (questMark.turns) are not counted in it.
 func encodeQuestMarks(marks []questMark) []byte { return appendQuestMarks(nil, marks) }
 
 // appendQuestMarks is encodeQuestMarks added to out, an empty buffer.
 func appendQuestMarks(out []byte, marks []questMark) []byte {
 	out = append(out, 0)
-	n, flags := 0, 0
+	n, flags, turns := 0, 0, 0
 	for _, m := range marks {
 		b := out // written after the marks before it, and left off when it does not fit
 		b = append(b, m.kind, m.world)
@@ -908,7 +930,10 @@ func appendQuestMarks(out []byte, marks []questMark) []byte {
 			b = putText(b, mq.line)
 			b = putText(b, mq.detail)
 		}
-		if len(b)+flags+len(m.quests) > maxMarksBytes || n == 255 {
+		if m.turns {
+			turns += len(b) - len(out) + len(m.quests)
+		}
+		if len(b)+flags+len(m.quests)-turns > maxMarksBytes || n == 255 {
 			break
 		}
 		out = b

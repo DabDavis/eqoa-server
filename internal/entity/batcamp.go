@@ -420,6 +420,17 @@ func (w *World) BatCampsRun() bool {
 	return len(w.batCamps.chains) > 0
 }
 
+// BatCampPlaces is every camp of every chain, up or not.
+func (w *World) BatCampPlaces() []database.BatCamp {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	var out []database.BatCamp
+	for _, ch := range w.batCamps.chains {
+		out = append(out, ch.camps...)
+	}
+	return out
+}
+
 // BatCamps is every chain of the camps as it stands at now, and the minutes hunted since
 // the last carrier.
 func (w *World) BatCamps(now time.Time) (out []BatCampStatus, hunted float64) {

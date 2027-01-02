@@ -83,7 +83,7 @@ func TestHeadMarksAreWorkedOutAgainForWhoChanged(t *testing.T) {
 	defer database.SetInventorySettle(database.SetInventorySettle(0)) // the packs were written a moment ago
 	qe, ps, _, cs := newMarksBench(t, 200, 3)
 	for _, p := range ps {
-		qe.gw.WantQuestHeadMarks(p, true)
+		qe.gw.WantQuestHeadMarks(p, true, false)
 	}
 	at := time.Now()
 	look := func(what string, do func(), want ...bool) {
@@ -194,7 +194,7 @@ func TestReloadedCharactersHeadMarksAreTakenBack(t *testing.T) {
 	setHeadMode(t, "all")
 	qe, ps, _, cs := newMarksBench(t, 200, 1)
 	p := ps[0]
-	qe.gw.WantQuestHeadMarks(p, true)
+	qe.gw.WantQuestHeadMarks(p, true, false)
 	now := time.Now()
 	qe.syncHeadMarks(now)
 	if cs[0].headSent == "" || cs[0].headSent == "none" {

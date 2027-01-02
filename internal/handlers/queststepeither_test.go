@@ -73,6 +73,7 @@ func TestAGiveStepsMarksStandOnEitherNPC(t *testing.T) {
 	if _, err := f.qe.SetCharacterQuest(f.sid, 52, QuestGive, 0); err != nil {
 		t.Fatal(err)
 	}
+	f.tw.p.Tunar = 10 // what the step asks: a "?" from now on
 	f.msgs()
 	f.qe.SetMarkers(f.tw.s, f.tw.p, true)
 	marks, _ := sentMarks(t, f.tw.s)

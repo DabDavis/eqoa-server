@@ -39,20 +39,28 @@ import (
 //     (SetQuestMarksBelow: a level 60 may take some 150 quests, three in
 //     five of them for below level 50), a class's own quests aside
 //     (markNear);
-//   - the NPC of a step the player has to do there (talk, show, give): kind
-//     2, "?", with the step's journal line and what it needs; a giver it is
-//     at shows no "!" besides;
+//   - the NPC of a step the player can do there now (talk; show or give with
+//     all it asks held): kind 2, "?", with the step's journal line and what it
+//     needs; a giver it is at shows no "!" besides. Until it can be done the
+//     NPC is kind 4, a grey "?" (Jibrish, 2027-01-02: 'Industry standard is
+//     "grey ?" for a quest completion step that you haven't done the
+//     pre-requisits on', a yellow "?" "for a completion or talking to an npc
+//     to move to the next step", "!" "for a new quest to accept", blue either
+//     for a repeatable quest's);
 //   - a reach step's place (petition 1404: Totem of the Plains' cave in
 //     Snowfist had no mark): kind 2, "?", at the step's spot, its journal line
 //     for its name (it has no NPC; the line says where), as vanilla's own
 //     guide marks one;
-//   - a kill or loot step's creatures: kind 3, "?" too, at the nearest of
+//   - a kill or loot step's creatures: kind 3, no "?", at the nearest of
 //     their spawns (of every name the step counts), with the kills or drops
 //     done of those needed;
 //   - a give or show step's item the player lacks that merchants sell: kind
-//     2, "?", at the merchants the step's journal line names, else the
+//     6, at the merchants the step's journal line names, else the
 //     nearest of every one that sells it, the item's name for the detail
-//     (questmarkssellers.go); once held, the hand-in NPC alone is marked.
+//     (questmarkssellers.go); once held, the hand-in NPC alone is marked;
+//   - the travel NPC on the way to any of them: kind 5.
+//
+// A client from before kinds 4 to 6 draws them as it does kind 2.
 //
 // A client may answer with a filter (the map's quest filters,
 // questmarksfilter.go): its set is then the steps under way and the filter's
@@ -70,6 +78,9 @@ const (
 	markTake byte = 1 // a quest to take from this NPC
 	markStep byte = 2 // a step to do at this NPC
 	markHunt byte = 3 // a kill or loot step's creatures
+	markWait byte = 4 // a step's NPC while it cannot be done yet: a hand-in not all held
+	markWay  byte = 5 // a travel NPC on the way to a step
+	markSell byte = 6 // a merchant that sells what a step asks
 )
 
 // The bounds of a set, so one stays a few datagrams: marks, quests a mark,
@@ -161,6 +172,9 @@ type markQuest struct {
 	// side: whose people give it (questSide), flagged after the set for the
 	// client to say
 	side entity.Side
+	// repeat: a quest that may be done again, flagged after the set for a
+	// client to draw its "!" and "?" apart
+	repeat bool
 }
 
 // reSideSource finds the side in a quest's source ("30,40,49/group-5-evil/").
@@ -501,7 +515,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		// its step, or each of its group's not yet done (questanyorder.go)
 		for _, st := range openSteps(qu, cq) {
-			mq := markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: st.Journal, ability: q.texts[qu.ID].abilityFor(p.Class)}
+			mq := markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: st.Journal, ability: q.texts[qu.ID].abilityFor(p.Class), repeat: qu.Repeatable}
 			switch {
 			case database.AtNPC(st.Kind):
 				mq.detail = q.texts[qu.ID].needs[st.Step]
@@ -530,11 +544,14 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				if h, ok := q.wayToLocked(spots, here, at[0], x, z, allow); ok && !slices.Contains(ways, h.from.ID) {
 					ways = append(ways, h.from.ID)
 					mq.line, mq.detail = st.Journal, wayLine(h, what)
-					addAt(markStep, h.from, mq)
+					addAt(markWay, h.from, mq)
 				}
 				return true
 			}
 			kind, at := q.stepSpotsFor(spots, st, c.serverID, eye)
+			if kind == markStep && !q.stepReadyLocked(look, p, qu, st) {
+				kind = markWait
+			}
 			for _, s := range at {
 				addAt(kind, s, mq)
 			}
@@ -544,7 +561,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				if h, ok := q.errandWayLocked(spots, p, qu.ID, st, world, x, z, at[0]); ok {
 					wq := mq
 					wq.line, wq.detail = st.Journal, wayLine(h, "")
-					addAt(markStep, h.from, wq)
+					addAt(markWay, h.from, wq)
 				}
 			}
 			// a give step's items that creatures drop, while the player lacks
@@ -568,13 +585,13 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			for _, sm := range q.sellerStepsLocked(p, st) {
 				sq := mq
 				sq.detail = sm.detail
-				sk, sat := q.stepSpotsLocked(spots, sm.step, c.serverID, world, x, z)
+				_, sat := q.stepSpotsLocked(spots, sm.step, c.serverID, world, x, z)
 				if sm.nearest && len(sat) > 1 {
 					sat = sat[:1] // a line naming no seller: the nearest alone (Live petition 5771)
 				}
 				wayTo(sat, mq, strings.TrimPrefix(sm.detail, "Sells "))
 				for _, s := range sat {
-					addAt(sk, s, sq)
+					addAt(markSell, s, sq)
 				}
 			}
 		}
@@ -644,7 +661,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		for _, qu := range offers {
 			t := q.texts[qu.ID]
 			addGiver(of.giver, markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
-				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
+				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class), repeat: qu.Repeatable})
 		}
 	}
 	room.offers = offers
@@ -687,7 +704,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 				t = &questText{}
 			}
 			mq := markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
-				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class), later: true}
+				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class), later: true, repeat: qu.Repeatable}
 			if pl := qu.OfferAt; pl != nil {
 				if pl.World < 0 || pl.World > 255 {
 					continue
@@ -825,11 +842,13 @@ func putText(b []byte, s string) []byte {
 // 2285): a client that reads them marks an ability quest apart; one that
 // does not stops reading at the set's end, as vanilla before them did. A
 // filter's quest for later (questmarksfilter.go) has questFlagLater: its
-// lowest level is when it may be taken.
+// lowest level is when it may be taken. A quest that may be done again
+// has questFlagRepeat (the owner, 2027-01-01: "use a blue ! for repeatable
+// quests"; its "?" too, 2027-01-02).
 const (
 	questFlagAbility byte = 1
 	questFlagLater   byte = 2
-	// (4 is kept for quests that may be done again)
+	questFlagRepeat  byte = 4
 	questFlagGood    byte = 8 // the quest's side (questSide), none of the three unknown
 	questFlagEvil    byte = 16
 	questFlagNeutral byte = 32
@@ -857,6 +876,9 @@ func markFlags(mq markQuest) byte {
 	case entity.SideNeutral:
 		f |= questFlagNeutral
 	}
+	if mq.repeat {
+		f |= questFlagRepeat
+	}
 	return f
 }
 
@@ -865,7 +887,7 @@ func markFlags(mq markQuest) byte {
 // quests, each its name, u8 lowest and highest levels, its line and its
 // detail (a text: a u8 byte count, then UTF-8); then, after the whole set,
 // each of its marks' quests' u8 flags in the same order (questFlagAbility,
-// questFlagLater, its side).
+// questFlagLater, questFlagRepeat, its side).
 // Marks past maxMarksBytes (the flags in it) are left out.
 func encodeQuestMarks(marks []questMark) []byte { return appendQuestMarks(nil, marks) }
 

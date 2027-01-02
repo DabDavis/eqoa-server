@@ -467,7 +467,7 @@ func TestReloadingACharacterKeepsItsMarksAndTracker(t *testing.T) {
 	}
 	for _, m := range marks {
 		for _, mq := range m.quests {
-			if m.kind == markStep && strings.Contains(mq.line, "Bring Kellina two cracked ant pincers.") {
+			if m.kind == markWait && strings.Contains(mq.line, "Bring Kellina two cracked ant pincers.") {
 				return
 			}
 		}

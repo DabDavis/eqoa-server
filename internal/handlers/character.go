@@ -1213,6 +1213,7 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// Offer the group finder's window (groupfinder.go): a client without one, a PS2
 	// among them, ignores it
 	SendGroupFinderOffer(sess)
+	SendTutorialOffer(sess) // its own tutorial on: no welcome boxes (tutorial.go)
 
 	// Offer the chess tables' window (chess.go): a client without one, a PS2 among them,
 	// ignores it and is told so at a table

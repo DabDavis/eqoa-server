@@ -588,6 +588,7 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 	// (0x0801, the disc's 0x0B01; lfg.go, entity/lfg.go)
 	NewLFGHandler(gameWorld).RegisterHandlers(r)
 	NewGroupFinderHandler(gameWorld, chatHandler.gmChatGate).RegisterHandlers(r) // groupfinder.go
+	r.Register(protocol.OpcodeTutorial, HandleTutorial)                          // tutorial.go
 	// and its standing told and "Allow anyone in my group to invite" (groupreg.go)
 	var groupRegDB *database.SQLiteDB
 	if charStore != nil {

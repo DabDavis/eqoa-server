@@ -120,6 +120,7 @@ type introAsk struct {
 	until          time.Time
 	waiting, taken bool
 	boxesSaid      bool
+	read           time.Time // when the client was seen to read (tutorialWait)
 }
 
 // NewCityIntro makes the welcomes' runner; db nil: none is said.
@@ -217,6 +218,11 @@ func (c *CityIntro) try(a *introAsk) {
 		c.tryIn(a, introRetry)
 		return
 	}
+	if !a.taken && now.Before(a.until) && tutorialWait(a.sess, &a.read, now) {
+		c.mu.Unlock()
+		c.tryIn(a, tutorialSettle)
+		return
+	}
 	if !a.taken {
 		took, err := c.store.TakeIntroWelcome(a.char)
 		if err != nil || !took {
@@ -228,6 +234,15 @@ func (c *CityIntro) try(a *introAsk) {
 			return // another session of it was welcomed first
 		}
 		a.taken = true
+	}
+	if a.sess.Tutorial() && !a.boxesSaid { // the client's tutorial instead (tutorial.go)
+		delete(c.asked, a.char)
+		c.mu.Unlock()
+		if first := introFirstStep(a.intro.NoLast); first != "" {
+			SendClientMessage(a.sess, first)
+		}
+		log.Printf("CityIntro: character %d has the client's tutorial: no boxes (cityintro %d)", a.char, a.intro.ID)
+		return
 	}
 	a.sent = now
 	say := !a.boxesSaid

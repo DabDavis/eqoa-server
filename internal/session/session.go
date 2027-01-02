@@ -418,6 +418,9 @@ type Session struct {
 	// finderOpen: it is open; what each was last sent (entity/groupfinder.go)
 	groupFinder, finderOpen            bool
 	finderStandingSent, finderListSent string
+	// tutorial: the client's own tutorial is on for this character (OpcodeTutorial);
+	// whether it was offered the question, and has answered it
+	tutorial, tutorialOffered, tutorialAnswered bool
 	// chessWindow: the client has the chess window (OpcodeChess); chessAt: the table it is
 	// open on; chessSeen: what of it was last sent (handlers/chess.go)
 	chessWindow bool
@@ -950,6 +953,37 @@ func (s *Session) TakeChess(version uint32) bool {
 	}
 	s.chessSeen = version
 	return true
+}
+
+// SetTutorial records whether the client's own tutorial is on for its character.
+func (s *Session) SetTutorial(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tutorial, s.tutorialAnswered = on, true
+}
+
+// SetTutorialOffered records the question about its tutorial sent to the client.
+func (s *Session) SetTutorialOffered() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tutorialOffered = true
+}
+
+// TutorialUnanswered is whether the client was asked about its tutorial and has
+// not answered (a PS2 never does); unread, that it has not even taken the
+// question yet, as one loading its first world has not.
+func (s *Session) TutorialUnanswered() (unanswered, unread bool) {
+	s.mu.RLock()
+	unanswered = s.tutorialOffered && !s.tutorialAnswered
+	s.mu.RUnlock()
+	return unanswered, unanswered && s.queue.Waits(protocol.OpcodeTutorial)
+}
+
+// Tutorial is whether the client said its own tutorial is on (a PS2 never does).
+func (s *Session) Tutorial() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.tutorial
 }
 
 // SetGroupFinder records the client's answer to the group finder's offer.

@@ -26,6 +26,8 @@ var notKept = map[string]string{
 	"ogClient":            "character select's",
 	"creationAsked":       "character select's",
 	"resumed":             "what Resume itself sets",
+	"tutorialOffered":     "read only by a welcome box waiting to go out, which a restart drops (handlers/tutorial.go)",
+	"tutorialAnswered":    "the same; the answer itself (tutorial) is kept",
 	"serverWorldsResend":  "what restore itself sets from the served worlds kept (ServedWorlds), taken as the character resumes",
 }
 

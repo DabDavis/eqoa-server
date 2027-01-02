@@ -35,6 +35,7 @@ func main() {
 	recipe := flag.String("recipe", "tools/art/ss-art.json", "the pieces (tools/art/*.json)")
 	out := flag.String("out", "", "the file written (patches/serve/ss-art.csf)")
 	most := flag.Int("max", worlds.MaxPatchArt, "refuse a file this big or bigger (a PS2's read buffer)")
+	impacts := flag.Bool("target-spell-impacts", false, "add variants that anchor caster-only finishing effects to the target")
 	flag.Parse()
 	if *iso == "" || *out == "" {
 		flag.Usage()
@@ -48,6 +49,7 @@ func main() {
 	if err := json.Unmarshal(b, &r); err != nil {
 		log.Fatalf("%s: %v", *recipe, err)
 	}
+	r.TargetSpellImpacts = r.TargetSpellImpacts || *impacts
 	bb, err := os.ReadFile(*base)
 	if err != nil {
 		log.Fatal(err)

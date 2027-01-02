@@ -2017,13 +2017,18 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 	}
 	// the player taking up again a quest it gave up past a raised creature goes on
 	// from where it gave it up (questresume.go); a GM's give starts where the GM says
-	resumed, picks, gone := false, "", ""
+	resumed, picks, gone, buyable := false, "", "", ""
 	if step == 0 && !gm {
 		if rs, rp := q.resumeStepLocked(c, qu); rs != nil {
 			st, picks, resumed = rs, rp, true
 			if back, item := q.handoutAgainLocked(p, qu, rs); back != nil {
 				st, gone = back, item // the step that hands out what the player lost (questneeds.go)
 			}
+			back, item, buy := q.lootAgainLocked(p, qu, st)
+			if back != nil {
+				st, gone = back, item // the hunt that gave what the player lost (questneeds.go)
+			}
+			buyable = buy
 		}
 	}
 	if st == nil {
@@ -2075,6 +2080,9 @@ func (q *QuestEngine) startLocked(sess *session.Session, p *entity.Player, c *qu
 		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeLostLine, qu.Name, gone))
 	} else if resumed {
 		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeLine, qu.Name))
+	}
+	if buyable != "" {
+		q.tellLocked(c, sess, "", fmt.Sprintf(questResumeBuyLine, buyable))
 	}
 	who := fmt.Sprintf("character %d", c.serverID)
 	if p != nil {

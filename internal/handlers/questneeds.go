@@ -344,5 +344,72 @@ func (q *QuestEngine) handoutAgainLocked(p *entity.Player, qu *database.Quest, s
 	return back, gone
 }
 
+// lootAgainLocked is the step a quest taken up again at st goes on from instead
+// when a piece a hunt gave is gone: the earliest loot step before st whose item
+// a step from st on wants and the player's pack, bank and buy-back list lack,
+// with nothing from it to st that pays or takes (nil: st it is). Doing the hunt
+// again gives the piece again; a creature raised for the quest comes again to
+// whoever stands where it rose (respawnLost). One still on the buy-back list is
+// named in buyable instead: any merchant sells it back. Slagbreath ticket 9010:
+// Khelmarak's horn, destroyed, and the quest given up and taken again went on
+// at the step that wants it, with nobody to raise Khelmarak. Must be called
+// with q.mu held.
+func (q *QuestEngine) lootAgainLocked(p *entity.Player, qu *database.Quest, st *database.QuestStep) (back *database.QuestStep, gone, buyable string) {
+	if p == nil || q.items == nil || q.inv == nil || st.AnyOrder {
+		return nil, "", ""
+	}
+	need := stepsNeed(qu, st.Step)
+	var sold []database.BuyBackEntry
+	read := false
+	for i := len(qu.Steps) - 1; i >= 0; i-- {
+		s := &qu.Steps[i]
+		if s.Step >= st.Step {
+			continue
+		}
+		if s.AnyOrder || stepPays(s) || stepTakes(s) {
+			break
+		}
+		id, n, ok := s.LootItem()
+		if s.Kind != database.StepLoot || !ok || need[id] < 1 {
+			continue
+		}
+		if len(q.lacksLocked(p, []database.ItemCount{{PatternID: id, Count: min(n, need[id])}})) == 0 {
+			continue
+		}
+		pat, err := q.items.GetItemPattern(id)
+		if err != nil || pat == nil {
+			log.Printf("Quests: item %d of %q: %v", id, qu.Name, err)
+			continue
+		}
+		if !read {
+			if sold, err = q.inv.BuyBacks(p.CharServerID); err != nil {
+				log.Printf("Quests: character %d's buy-back list: %v", p.CharServerID, err)
+				return nil, "", ""
+			}
+			read = true
+		}
+		if slices.ContainsFunc(sold, func(e database.BuyBackEntry) bool { return e.Item.Pattern.PatternID == id }) {
+			buyable = pat.ItemName
+			continue
+		}
+		back, gone = s, pat.ItemName
+	}
+	return back, gone, buyable
+}
+
+// stepTakes reports whether doing st again would cost the character again: what
+// it hands over, or a trial's time, poppers or wishes.
+func stepTakes(st *database.QuestStep) bool {
+	switch st.Kind {
+	case database.StepGive, database.StepReach:
+		if st.Tunar > 0 || len(st.Items) > 0 {
+			return true
+		}
+	case database.StepSurvive, database.StepCheer, database.StepWish:
+		return true
+	}
+	return slices.ContainsFunc(st.Events, func(e database.QuestEvent) bool { return e.Do == database.EventTake })
+}
+
 // questNotSold is the refusal's words.
 func questNotSold(item, quest string) string { return fmt.Sprintf(questItemNotSold, item, quest) }

@@ -33,6 +33,10 @@ const questResumeLine = "You take up %q again where you left it."
 // (handoutAgainLocked).
 const questResumeLostLine = "You take up %q again. You no longer have the %s it needs, so you must get another."
 
+// questResumeBuyLine is said too for a piece a hunt gave that is on the
+// buy-back list (lootAgainLocked).
+const questResumeBuyLine = "Your %s can be bought back from any merchant, at the bottom of their list."
+
 // raisedBehind reports whether a step before step raises a creature that stands
 // out of the world: its spawns (stepSpawns: its start's and the step before's
 // done's) name one of its creatures, and that creature is spawn-only.

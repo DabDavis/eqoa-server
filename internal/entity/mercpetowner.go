@@ -91,7 +91,7 @@ func (w *World) mercPetBuffsMercLocked(ps *petState, c *petCast, now time.Time) 
 	if m.Dead || buffOn(m.Effects, c.spell) {
 		return
 	}
-	cs := &castState{spell: *c.spell, caster: m.ServerID, targets: []EntityID{m.ServerID}}
+	cs := &castState{spell: *c.spell, caster: m.ServerID, targets: []EntityID{m.ServerID}, hatePet: ps.npc.ServerID}
 	cs.spell.figures = figuresPet // numbertags.go
 	w.landOnPetLocked(cs, ms.body, nil, m, now)
 	if c.a.WhileOut {

@@ -1313,7 +1313,7 @@ func (w *World) petLandLocked(c *petCast, now time.Time) {
 		if o.IsDead() || buffOn(o.Effects, c.spell) {
 			return
 		}
-		cs := &castState{spell: *c.spell, caster: o.ServerID, targets: []EntityID{o.ServerID}}
+		cs := &castState{spell: *c.spell, caster: o.ServerID, targets: []EntityID{o.ServerID}, hatePet: pet.ServerID}
 		cs.spell.figures = figuresPet // what it heals now and at its ticks the pet's (numbertags.go)
 		w.landOnPlayerLocked(cs, o, w.findSessionByEntityIDLocked(o.ServerID), o, now)
 		if a.WhileOut {
@@ -1404,7 +1404,7 @@ func petTauntFigure(hits [][3]float64, level int) (n int, ok bool) {
 // through the balance as its hits are.
 func (w *World) petTemplateTauntLocked(ps *petState, a *templateAbility, t *NPC, now time.Time) bool {
 	pet := ps.npc
-	defer w.petTauntHateCutLocked(ps, t)()          // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
+	defer w.petTauntHateCutLocked(ps, t)()          // an earth pet's taunt: 95% of its threat (pettaunthate.go)
 	w.petTauntHateLocked(pet, t, ps.secondTaunt(a)) // the top of its hate, or its hate added (tauntadd.go)
 	w.showPetTauntLocked(pet, t.ServerID)           // pet.go
 	pet.LastCombatTime = now

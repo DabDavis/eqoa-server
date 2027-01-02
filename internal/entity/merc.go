@@ -1274,7 +1274,7 @@ func (w *World) mercEffectsLocked(ms *mercState, now time.Time) {
 		if ae.HPTick > 0 {
 			was := n.HP
 			n.HP = min(n.HP+ae.HPTick, n.MaxHP)
-			w.healHateLocked(ae.Caster, n.ServerID, ae.HPTick)
+			w.healHateLocked(w.hotHaterLocked(ae, n.ServerID), n.ServerID, ae.HPTick)   // its pet's buff on it: the pet's (hothate.go)
 			w.dpsWorthLocked(n.HP-was, func() { w.tellNPCHoTLocked(n, ae, ae.HPTick) }) // hotfigures.go; the meter's (dpsheal.go)
 		}
 		if ae.PowerTick > 0 && n.Power < n.MaxPower {

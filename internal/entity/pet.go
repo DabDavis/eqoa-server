@@ -130,7 +130,7 @@ type petState struct {
 	// target
 	taunts bool
 	rounds int
-	// enchanter is whether an enchanter summoned it (its taunts' threat cut: pettaunthate.go)
+	// enchanter is whether an enchanter summoned it (its taunts keep all their threat: pettaunthate.go)
 	enchanter bool
 	// earth is whether it is a magician's earth pet (the "pet earth" template's: its taunts'
 	// threat cut to 95%, pettaunthate.go)
@@ -1452,7 +1452,7 @@ func (w *World) petTauntLocked(ps *petState, t *NPC, now time.Time) bool {
 	if w.petSparesTankLocked(ps, t) { // a grouped tank keeps it (pettaunttank.go)
 		return false
 	}
-	defer w.petTauntHateCutLocked(ps, t)() // an enchanter's pet's taunt: 73.5% of its threat, an earth pet's 95% (pettaunthate.go)
+	defer w.petTauntHateCutLocked(ps, t)() // an earth pet's taunt: 95% of its threat (pettaunthate.go)
 	w.petTauntHateLocked(pet, t, false)    // the top of its hate and a margin, or its hate added (tauntadd.go)
 	n := petMeleeHit(pet, t, meleeIntn)
 	if ps.madeAs() == grandAnimation {
@@ -2078,7 +2078,7 @@ func (w *World) petEffectsLocked(ps *petState, now time.Time) {
 		if n > 0 {
 			was := pet.HP
 			pet.HP = min(pet.HP+n, pet.MaxHP)
-			w.healHateLocked(ae.Caster, pet.ServerID, n)
+			w.healHateLocked(w.hotHaterLocked(ae, pet.ServerID), pet.ServerID, n)   // the pet's own (hothate.go)
 			w.dpsWorthLocked(pet.HP-was, func() { w.tellNPCHoTLocked(pet, ae, n) }) // hotfigures.go; the meter's, what it restored (dpsheal.go)
 		}
 		if pw > 0 && pet.MaxPower > 0 && pet.Power < pet.MaxPower {

@@ -135,3 +135,55 @@ func TestNeedIsByClassAndRaceNotLevel(t *testing.T) {
 		t.Errorf("a level 10 scribing the level 50 scroll: %q, want %q", why, scribeTooLow)
 	}
 }
+
+// The crafts' ultra rare gems and modifiers are rolled though they stack, and any class may
+// Need one (jibrish, 2027-01-01); the tiers below them, and any other stack, lie on the corpse
+// for anyone.
+func TestTopCraftGemsAreRolled(t *testing.T) {
+	for _, boss := range []bool{false, true} {
+		r := newRaidLootRig(t, 2)
+		r.boss = boss
+		r.p[1].Class, r.p[1].Race = 14, 9
+		for _, it := range []struct {
+			name, category string
+			classes        int
+		}{
+			{"Black Sapphire", "top gems 60+", 32767},
+			{"Heartsblood Alloy", "top modifiers 30", 0},
+			{"Diamond", "gems", 32767},
+			{"Malign Alloy", "modifiers", 32767},
+			{"bone chips", "", 0},
+		} {
+			id := r.item(it.name, 50, -1, 0, 0, it.classes, 8)
+			if _, err := r.f.db.Exec(`UPDATE npcitem SET stackleft = 1 WHERE patternid = ?`, id); err != nil {
+				t.Fatal(err)
+			}
+			if it.category != "" {
+				if _, err := r.f.db.Exec(`INSERT INTO lootpool (category, patternid) VALUES (?, ?)`, it.category, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		r.kill(entity.LootNeedGreed)
+		if free := strings.Join(r.freeNames(), ","); free != "Diamond,Malign Alloy,bone chips" {
+			t.Errorf("boss %v: free %q, want all but the ultra rare", boss, free)
+		}
+		for _, n := range []string{"Black Sapphire", "Heartsblood Alloy"} {
+			roll := r.rollOf(n)
+			if roll == nil {
+				t.Fatalf("boss %v: no roll on %s", boss, n)
+			}
+			for _, s := range roll.seats {
+				if !s.mayNeed {
+					t.Errorf("boss %v: class %d may not Need %s", boss, s.Class, n)
+				}
+			}
+			r.dice = []int{90, 10} // the Need wins over a higher Greed
+			r.f.h.RaidRollChoice(r.sess[0], roll.id, rollGreed)
+			r.f.h.RaidRollChoice(r.sess[1], roll.id, rollNeed)
+			if got := r.owns(1, n); got != 1 {
+				t.Errorf("boss %v: the Need holds %d %s, want 1", boss, got, n)
+			}
+		}
+	}
+}

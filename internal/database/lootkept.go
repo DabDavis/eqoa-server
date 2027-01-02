@@ -25,6 +25,7 @@ type lootReads struct {
 	npcItems  kept[int, []CharInventoryEntry]
 	holders   kept[struct{}, map[int]bool] // the npcs with npcitem rows
 	junk      kept[struct{}, map[int]bool] // the items of the junk categories
+	topGems   kept[struct{}, map[int]bool] // the items of the top gem and modifier categories
 }
 
 var (
@@ -32,7 +33,7 @@ var (
 	lootPresetTables   = []*tableVersion{lootPresetRows}
 	lootRateTables     = []*tableVersion{lootRateRows}
 	lootPoolTables     = []*tableVersion{lootPoolRows, itemPatternRows}
-	junkLootTables     = []*tableVersion{lootPoolRows}
+	poolItemTables     = []*tableVersion{lootPoolRows}
 	npcLootTables      = []*tableVersion{npcLootRows}
 	lootTableTables    = []*tableVersion{lootTableRows, itemPatternRows}
 	npcItemTables      = []*tableVersion{npcItemRows, itemPatternRows}
@@ -208,9 +209,22 @@ func (s *InventoryStore) categoryPools(out []CategoryRoll, key, region string, l
 // JunkLoot is whether an item is one the junk categories give ("junk weapon", "junk 1-9",
 // "named junk gear": the word junk in a lootpool category's name), wherever it dropped.
 func (s *InventoryStore) JunkLoot(patternID int) (bool, error) {
-	junk, err := s.db.loot.junk.get(s.db, junkLootTables, struct{}{}, func() (map[int]bool, error) {
-		rows, err := s.db.Query(`SELECT DISTINCT patternid FROM lootpool
-			WHERE weight > 0 AND ' ' || lower(category) || ' ' LIKE '% junk %'`)
+	junk, err := s.poolItems(&s.db.loot.junk, `' ' || lower(category) || ' ' LIKE '% junk %'`)
+	return junk[patternID], err
+}
+
+// TopCraftGem is whether an item is one of the crafts' ultra rare gems and modifiers (Black
+// Sapphire, Blue Diamond, Heartsblood Alloy, Mindflow Crystals): what the "top gems" and
+// "top modifiers" categories give, wherever it dropped.
+func (s *InventoryStore) TopCraftGem(patternID int) (bool, error) {
+	top, err := s.poolItems(&s.db.loot.topGems, `(category GLOB 'top gems *' OR category GLOB 'top modifiers *')`)
+	return top[patternID], err
+}
+
+// poolItems is the items of the lootpool categories where takes, kept in k.
+func (s *InventoryStore) poolItems(k *kept[struct{}, map[int]bool], where string) (map[int]bool, error) {
+	return k.get(s.db, poolItemTables, struct{}{}, func() (map[int]bool, error) {
+		rows, err := s.db.Query(`SELECT DISTINCT patternid FROM lootpool WHERE weight > 0 AND ` + where)
 		if err != nil {
 			return nil, err
 		}
@@ -225,7 +239,6 @@ func (s *InventoryStore) JunkLoot(patternID int) (bool, error) {
 		}
 		return out, rows.Err()
 	})
-	return junk[patternID], err
 }
 
 // lootBound is every creature's tables (npcloot), by its name, each in order,

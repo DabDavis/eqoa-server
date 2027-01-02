@@ -46,6 +46,8 @@ type BoxedCharacter struct {
 	World     int
 	X, Z      float64
 	Browser   bool
+	Device    string // a hash of its client's device, "" where it sent none (boxdevices.go)
+	Fighting  string // the creature it attacks
 	addr      string // "" where it cannot be told
 }
 
@@ -74,6 +76,18 @@ func newBoxJudge() *boxJudge {
 // boxPlayers groups the characters by the player behind them, the one with
 // the most first.
 func boxPlayers(all []BoxedCharacter, exempt map[int]string) [][]BoxedCharacter {
+	return boxGroup(all, func(c BoxedCharacter) []string {
+		keys := []string{fmt.Sprint("account ", c.Account)}
+		if _, free := exempt[c.Account]; !free && c.addr != "" {
+			keys = append(keys, "addr "+c.addr)
+		}
+		return keys
+	})
+}
+
+// boxGroup joins the characters that share a key, through each other too, the
+// largest group first.
+func boxGroup(all []BoxedCharacter, keys func(BoxedCharacter) []string) [][]BoxedCharacter {
 	at := map[string]int{}
 	parent := make([]int, len(all))
 	var root func(int) int
@@ -85,11 +99,7 @@ func boxPlayers(all []BoxedCharacter, exempt map[int]string) [][]BoxedCharacter 
 	}
 	for i, c := range all {
 		parent[i] = i
-		keys := []string{fmt.Sprint("account ", c.Account)}
-		if _, free := exempt[c.Account]; !free && c.addr != "" {
-			keys = append(keys, "addr "+c.addr)
-		}
-		for _, k := range keys {
+		for _, k := range keys(c) {
 			if j, ok := at[k]; ok {
 				parent[root(i)] = root(j)
 			} else {
@@ -188,6 +198,7 @@ type Boxing struct {
 
 	mu    sync.Mutex
 	judge *boxJudge
+	watch boxWatch          // who plays together (boxdevices.go)
 	addrs map[string]string // by the game source, once told
 	staff map[int]bool      // by account, read again at each pass
 	// only, when set, are the accounts whose GM level counts here (auth.staff_accounts)
@@ -216,10 +227,12 @@ func NewBoxing(db *database.SQLiteDB, gw *entity.World, playerIP func(*net.UDPAd
 func (b *Boxing) Run() {
 	var said time.Time
 	for now := range time.Tick(boxingEvery) {
+		b.look(now)
 		b.pass(now)
 		if now.Sub(said) >= time.Minute {
 			said = now
 			b.say()
+			b.sayDevices()
 		}
 	}
 }
@@ -274,8 +287,9 @@ func (b *Boxing) characters(staffToo bool) []BoxedCharacter {
 			continue
 		}
 		c := BoxedCharacter{ID: p.ID, Character: p.ServerID, Account: p.AccountID, Name: p.Name, Level: p.Level,
-			World: int(p.World), X: float64(p.X), Z: float64(p.Z)}
+			World: int(p.World), X: float64(p.X), Z: float64(p.Z), Fighting: p.Fighting}
 		if sess := b.gw.FindSessionByEntityID(p.ID); sess != nil && sess.RemoteAddr() != nil {
+			c.Device = sess.Device()
 			from := sess.RemoteAddr()
 			c.Browser = b.relayed != nil && b.relayed(from.IP)
 			src := from.String()

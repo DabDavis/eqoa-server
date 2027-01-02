@@ -164,7 +164,8 @@ type QuestEngine struct {
 	// respawn, by character (questdeath.go)
 	afterDeath map[uint32]priceRest
 
-	kills *killQueue // killqueue.go: none is ever thrown away
+	dropRules *dropRules // a drop's chance by who fought (droprules.go)
+	kills     *killQueue // killqueue.go: none is ever thrown away
 	// queued is the kills in kills not yet taken to be worked, by NPC and death
 	// (queuedMu: taken under the World's lock, so never q.mu), and workMu is held
 	// across a kill's taking and its working (workKill): a corpse opened while its
@@ -531,6 +532,7 @@ func NewQuestEngine(db *database.SQLiteDB, gw *entity.World, sm *session.Manager
 		sm:         sm,
 		chars:      map[uint32]*questChar{},
 		kills:      newKillQueue("Quests"),
+		dropRules:  &dropRules{db: db},
 		queued:     map[killKey]entity.KillCredit{},
 		infections: make(chan entity.InfectionHit, 64),
 		cures:      map[uint32]advisorBox{},

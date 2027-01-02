@@ -1362,6 +1362,9 @@ func (w *World) updateAggro(npc *NPC, attackerID EntityID, damage int) {
 	}
 	contactNPCLocked(npc)                        // a lull ends at a hit or a hostile act (workbook.go)
 	w.mercCallLocked(w.Players[attackerID], npc) // a player's hostile act calls his mercs (merccall.go)
+	if w.Players[attackerID] == nil {
+		w.noteFoughtLocked(npc, attackerID) // a pet's or a merc's hostile act is its owner's (fightshare.go)
+	}
 	w.addThreatLocked(npc, attackerID, damage)
 	if npc.challenge != nil || npc.siege != nil {
 		return // a duel: no one comes to a Metal Moogie's help (metalmoogie.go), nor to a siege's (siege.go)

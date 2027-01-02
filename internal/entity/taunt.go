@@ -130,7 +130,8 @@ func (w *World) tauntHateLocked(npc *NPC, by EntityID, hate, pct, level int) {
 		w.updateAggro(npc, by, hate) // a taunt's hate that takes away (none of the records'): as ever
 		return
 	}
-	add := w.tauntAddPct // tauntadd.go: once a taunt
+	w.noteFoughtLocked(npc, by) // fightshare.go
+	add := w.tauntAddPct        // tauntadd.go: once a taunt
 	if npc.Dummy == NotDummy && npc.challenge == nil && !w.isFamiliarIDLocked(by) {
 		if add > 0 {
 			// tauntadd.go: its hate added alone, at the setting's percent; no raise, floor or

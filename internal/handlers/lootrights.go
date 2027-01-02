@@ -67,6 +67,8 @@ type lootRight struct {
 	// fought are a Heroic Raid's fighters (KillCredit.Fought), nil for any other
 	// corpse
 	fought map[uint32]bool
+	// took and buffers are how many were in its fight (KillCredit.Took, droprules.go)
+	took, buffers int
 }
 
 // heardKillRight takes a kill from the World (its lock held: never wait here)
@@ -75,7 +77,8 @@ func (h *NPCWindowHandler) heardKillRight(k entity.KillCredit) {
 	if len(k.Players) == 0 && !k.Hardcore {
 		return
 	}
-	r := lootRight{died: k.Died, chars: map[uint32]bool{}, group: k.Group, openAt: k.OpenAt, hcEarned: k.HCEarned, fought: k.Fought}
+	r := lootRight{died: k.Died, chars: map[uint32]bool{}, group: k.Group, openAt: k.OpenAt, hcEarned: k.HCEarned, fought: k.Fought,
+		took: k.Took, buffers: k.Buffers}
 	if r.fought != nil {
 		r.openAt = time.Time{}
 	}

@@ -123,6 +123,7 @@ func (s *Server) addOp(op *Op) {
 func (s *Server) registerOps() {
 	s.raidStageOps()          // ops_raidstages.go
 	s.registerBoxingOps()     // ops_boxing.go
+	s.registerDropRuleOps()   // ops_droprules.go
 	s.registerAutomationOps() // ops_automation.go
 	s.registerAFKOps()        // ops_afkxp.go
 	s.registerDiscoveryOps()

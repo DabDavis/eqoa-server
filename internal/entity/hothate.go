@@ -49,6 +49,9 @@ next:
 			continue
 		}
 		by := w.hotHaterLocked(ae, target)
+		if by != ae.Caster {
+			w.noteBuffedLocked(ae.Caster, target) // its caster took part all the same (fightshare.go)
+		}
 		for i := range shares {
 			if shares[i].by == by {
 				shares[i].n += ae.Mods.HoT

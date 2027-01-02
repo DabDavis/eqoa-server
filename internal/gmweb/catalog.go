@@ -1633,6 +1633,28 @@ var catalog = map[string]tableNote{
 			"source":     {Label: "Source", Help: "gm, or the tool that wrote it"},
 		},
 	},
+	"droprules": {
+		Label: "Drop rules", Group: "Items & spells", Title: "name", Sort: "id",
+		Help: "Drop chances that go by how many characters took part in the fight (handlers/droprules.go). Use drop_rules and " +
+			"set_drop_rule, which check a rule and show what it gives; a row that does not hold together is not used.",
+		Live:   "Within five seconds.",
+		Search: []string{"name", "note"},
+		Cols: map[string]colNote{
+			"name":     {Label: "Name"},
+			"enabled":  {Label: "On", Help: "1 on, 0 off"},
+			"kind":     {Label: "Kind", Help: "hunt_gather, quest or item"},
+			"refs":     {Label: "Ids", Help: "the quest or item ids, comma separated; empty for hunt_gather"},
+			"creature": {Label: "Creature", Help: "only off this creature; empty for any"},
+			"unit":     {Label: "Unit", Help: "times (the regular chance times the figure) or percent (the figure itself)"},
+			"solo":     {Label: "Solo", Help: "one character fought; 0 the regular chance"},
+			"duo":      {Label: "Duo", Help: "two did"},
+			"trio":     {Label: "Trio", Help: "three did"},
+			"quad":     {Label: "Quad", Help: "four did"},
+			"most":     {Label: "Most", Help: "the highest chance it raises a drop to, in percent"},
+			"buffers":  {Label: "Count buffers", Help: "1 counts those near whose buff from before the fight is on someone in it"},
+			"note":     {Label: "Note"},
+		},
+	},
 	"batcamps": {
 		Label: "Vampire bat camps", Group: "World", Title: "name", Sort: "chain",
 		Help: "Where the vampires' bats come up (entity/batcamp.go): one camp up at a time in each chain, in the order of " +

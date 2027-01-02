@@ -1180,6 +1180,9 @@ func (db *SQLiteDB) initSchema() error {
 	if err := db.ensureBoxing(); err != nil { // boxing.go
 		return err
 	}
+	if err := db.ensureDropRules(); err != nil { // droprules.go
+		return err
+	}
 	if err := db.ensureAutomationExempt(); err != nil { // automationexempt.go
 		return err
 	}

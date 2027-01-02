@@ -975,6 +975,7 @@ func (w *World) playerHitLocked(sess *session.Session, attacker *Player, npc *NP
 	}
 	damage = w.npcTakesAsLocked(npc, damage, time.Now(), hitMelee)  // nothing while held at 1 (deathhold.go)
 	w.tallyDamageLocked(npc, attacker, min(damage, max(npc.HP, 0))) // killcredit.go
+	w.noteFoughtLocked(npc, attacker.ServerID)                      // fightshare.go
 	npc.HP -= damage
 	if npc.HP < 0 {
 		npc.HP = 0

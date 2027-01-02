@@ -741,8 +741,9 @@ func RegisterDefaultHandlers(r *Registry, charStore *database.SQLiteCharacterSto
 			log.Printf("Quests: not running: %v", err)
 		} else {
 			qe.drop = npcWindowHandler.AddCorpseQuestDrop // a loot step's drops, once a corpse, for whoever loots it (questpreloot.go)
-			npcWindowHandler.questItem = qe.QuestItem     // quest items are no No Trade share (lootshare.go)
-			npcWindowHandler.questNeeds = qe.NeedsItem    // nor does a merchant buy one a quest still needs (questneeds.go)
+			npcWindowHandler.dropRules = qe.dropRules
+			npcWindowHandler.questItem = qe.QuestItem  // quest items are no No Trade share (lootshare.go)
+			npcWindowHandler.questNeeds = qe.NeedsItem // nor does a merchant buy one a quest still needs (questneeds.go)
 			// one that trades sold, or any destroyed, while a quest needs it: asked first
 			npcWindowHandler.questAsks, equipHandler.questAsks = qe.PartingAsks, qe.PartingAsks
 			qe.takeOff = equipHandler.TakeOff   // a worn item a give step takes comes off first

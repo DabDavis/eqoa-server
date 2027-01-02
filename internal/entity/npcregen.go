@@ -80,7 +80,7 @@ func npcInFightLocked(npc *NPC, now time.Time) bool {
 // that ended its fight already whole (its own heal, say), which no heal out of
 // a fight would see. Must be called with the lock held.
 func forgetWonFightLocked(npc *NPC) {
-	if npc.damageBy == nil || npc.Dead || npc.Dummy != NotDummy || npc.siege != nil || npc.Owner != 0 ||
+	if npc.damageBy == nil && npc.fought == nil && npc.helped == nil || npc.Dead || npc.Dummy != NotDummy || npc.siege != nil || npc.Owner != 0 ||
 		npc.CurrentEnemy != 0 || npc.HP < npc.MaxHP {
 		return
 	}

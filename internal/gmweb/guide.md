@@ -497,6 +497,9 @@ goes on the work board above; a personal board is for talking about it.
 - **Boxing**: `boxing_now` says who plays several characters and what joins them (an account is certain, a
   connection may be a household: `set_boxing_exempt`). `set_boxing_rule` limits one player's characters in a place or
   everywhere; start with `watch`, read `boxing_rules` for what it saw, then `warn`, `home` or `remove`.
+- **Drop rates by who fought**: `drop_rules` lists the rules that raise a drop's chance when one, two or three characters
+  brought the creature down; `set_drop_rule` turns one on or off or changes its figures at once, for every hunt and
+  gather quest, some quests, or any items.
 - **Automation limits** (a server with `world.automation_limits`: no auto-cast but own and pet buffs and recipes, no
   macro toggle or repeat): `automation_exemptions` lists who keeps what;
   `set_automation_exempt` allows a player features by hand, or takes them back. `smart_button` is the mildest: the

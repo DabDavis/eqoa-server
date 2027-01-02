@@ -349,6 +349,10 @@ type NPC struct {
 
 	// damageBy is the damage each player made on it this life, its pets' and mercs' counted to it (killcredit.go)
 	damageBy map[EntityID]int64
+	// fought is the characters that acted against it in this fight, themselves or by what is theirs;
+	// helped, by helper, whom each healed or buffed in it (fightshare.go)
+	fought map[uint32]bool
+	helped map[uint32]map[uint32]bool
 	// petDamage is what of it pets and mercs made (attend.go)
 	petDamage int64
 	// Zaoran Plateau rewards require one direct player action by the winning group.

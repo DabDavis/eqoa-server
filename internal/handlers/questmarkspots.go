@@ -260,7 +260,7 @@ func (q *QuestEngine) stepSpotsFor(spots map[string][]entity.NPCSpot, st *databa
 				out = orig
 			}
 		}
-	case q.carrierHunt(st): // the camps change places: looked for, never marked (batcarrier.go)
+	case q.carrierHunt(st): // the camps change places: no one of them is the step's (the map marks them all: marksLocked, batcarrier.go)
 		return markHunt, nil
 	case database.Hunts(st.Kind):
 		kind = markHunt

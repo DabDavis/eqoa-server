@@ -38,6 +38,34 @@ func (q *QuestEngine) carrierHunt(st *database.QuestStep) bool {
 	return infectsVampire(st) && q.gw != nil && q.gw.BatCampsRun()
 }
 
+// batCampLine and batCampNote are what the map says of each place of the bats:
+// they go round, and this is one place they may be at, not where they are now.
+const batCampLine = "ROTATION: the bats move from place to place. This is only one possible spawn, and it may be empty now."
+
+func batCampNote(n int) string {
+	if n == 1 {
+		return "The only possible spawn"
+	}
+	return fmt.Sprintf("1 of %d possible spawns", n)
+}
+
+// batCampSpots is every place the bats of the step may be at (jibrish, 2027-01-02:
+// a mark at each, saying it is a rotation), the player's world first and nearest
+// first. It never says which are up: a camp is still to be looked for.
+func (q *QuestEngine) batCampSpots(st *database.QuestStep, world uint8, x, z float32) []entity.NPCSpot {
+	var out []entity.NPCSpot
+	for _, c := range q.gw.BatCampPlaces() {
+		for _, t := range st.Targets() {
+			if foldName(t) == foldName(c.NPC) {
+				out = append(out, entity.NPCSpot{World: c.World, X: c.X, Z: c.Z, Name: c.NPC + " (ROTATION)"})
+				break
+			}
+		}
+	}
+	nearestFirst(out, world, x, z)
+	return out
+}
+
 // batKillLocked is whether kill k counts on c's kill step st: a step that infects,
 // where there are camps, only the carrier's, which does it whole. One who has turned
 // into a werebeast or taken the werehunters' brand since the giver sent it is not

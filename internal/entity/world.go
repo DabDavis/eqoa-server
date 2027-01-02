@@ -411,6 +411,7 @@ type World struct {
 
 	// The factions' starting standings and what a kill does (faction.go)
 	factions factionTable
+	sides    atomic.Pointer[sideTable] // questside.go
 	// heroes is the Testing Heroes: the switch and the loot's raid bosses (heroes.go)
 	heroes heroesState
 	// petHealGroup is world.pet_heal_group (petmemberheal.go)

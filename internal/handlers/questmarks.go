@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -157,6 +158,30 @@ type markQuest struct {
 	// later: a filter's quest the player's level alone keeps from it, to be
 	// taken at its lowest level (questmarksfilter.go), flagged after the set
 	later bool
+	// side: whose people give it (questSide), flagged after the set for the
+	// client to say
+	side entity.Side
+}
+
+// reSideSource finds the side in a quest's source ("30,40,49/group-5-evil/").
+var reSideSource = regexp.MustCompile(`[/-](good|evil)[/-]`)
+
+// questSide is whether a quest is the good's, the evil's or anyone's: its
+// giver's people's (entity.World.SideOf), else what its source says; unknown
+// where neither tells.
+func (q *QuestEngine) questSide(qu *database.Quest) entity.Side {
+	if q.gw != nil {
+		if s := q.gw.SideOf(strings.TrimSpace(qu.Giver)); s != entity.SideUnknown {
+			return s
+		}
+	}
+	if m := reSideSource.FindStringSubmatch(qu.Source); m != nil {
+		if m[1] == "evil" {
+			return entity.SideEvil
+		}
+		return entity.SideGood
+	}
+	return entity.SideUnknown
 }
 
 // questText is a quest's words for the marks, made when the quests are read
@@ -202,12 +227,13 @@ func (t *questText) rewardsFor(class int) string {
 }
 
 // buildQuestMarkersOffer is OpcodeQuestMarkers from the server: a u32, 1 the
-// marks and questMarksOfferFilters (2) a filter taken in the answer
+// marks, questMarksOfferFilters (2) a filter taken in the answer and
+// questMarksOfferMore (4) the masteries' and the gear's among them
 // (questmarksfilter.go). A client before the filters reads the u32 and
 // leaves it.
 func buildQuestMarkersOffer() []byte {
 	return build(protocol.OpcodeQuestMarkers, 6, func(w *buffer.Writer) {
-		w.WriteUint32(1 | questMarksOfferFilters)
+		w.WriteUint32(1 | questMarksOfferFilters | questMarksOfferMore)
 	})
 }
 
@@ -475,7 +501,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		// its step, or each of its group's not yet done (questanyorder.go)
 		for _, st := range openSteps(qu, cq) {
-			mq := markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: st.Journal, ability: q.texts[qu.ID].abilityFor(p.Class)}
+			mq := markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: st.Journal, ability: q.texts[qu.ID].abilityFor(p.Class)}
 			switch {
 			case database.AtNPC(st.Kind):
 				mq.detail = q.texts[qu.ID].needs[st.Step]
@@ -617,7 +643,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 		}
 		for _, qu := range offers {
 			t := q.texts[qu.ID]
-			addGiver(of.giver, markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+			addGiver(of.giver, markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
 				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class)})
 		}
 	}
@@ -660,7 +686,7 @@ func (q *QuestEngine) marksLocked(look *factionLook, p *entity.Player, c *questC
 			if t == nil {
 				t = &questText{}
 			}
-			mq := markQuest{name: qu.Name, min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
+			mq := markQuest{name: qu.Name, side: q.questSide(qu), min: qu.MinLevel, max: qu.MaxLevel, line: t.offer,
 				detail: filterDetail(q.filterWordsLocked(p, qu, filter), t.rewardsFor(p.Class)), ability: t.abilityFor(p.Class), later: true}
 			if pl := qu.OfferAt; pl != nil {
 				if pl.World < 0 || pl.World > 255 {
@@ -803,6 +829,10 @@ func putText(b []byte, s string) []byte {
 const (
 	questFlagAbility byte = 1
 	questFlagLater   byte = 2
+	// (4 is kept for quests that may be done again)
+	questFlagGood    byte = 8 // the quest's side (questSide), none of the three unknown
+	questFlagEvil    byte = 16
+	questFlagNeutral byte = 32
 )
 
 // questFlags is a quest's flags byte.
@@ -819,6 +849,14 @@ func markFlags(mq markQuest) byte {
 	if mq.later {
 		f |= questFlagLater
 	}
+	switch mq.side {
+	case entity.SideGood:
+		f |= questFlagGood
+	case entity.SideEvil:
+		f |= questFlagEvil
+	case entity.SideNeutral:
+		f |= questFlagNeutral
+	}
 	return f
 }
 
@@ -827,7 +865,7 @@ func markFlags(mq markQuest) byte {
 // quests, each its name, u8 lowest and highest levels, its line and its
 // detail (a text: a u8 byte count, then UTF-8); then, after the whole set,
 // each of its marks' quests' u8 flags in the same order (questFlagAbility,
-// questFlagLater).
+// questFlagLater, its side).
 // Marks past maxMarksBytes (the flags in it) are left out.
 func encodeQuestMarks(marks []questMark) []byte { return appendQuestMarks(nil, marks) }
 

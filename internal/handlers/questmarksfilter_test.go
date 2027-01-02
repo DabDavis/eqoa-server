@@ -195,8 +195,8 @@ func TestQuestMarksFilterSaysWhereItLeads(t *testing.T) {
 func TestQuestMarksFilterAnswerAndFlags(t *testing.T) {
 	f := filterFixture(t)
 	f.tw.p.Level = 5
-	if b := buildQuestMarkersOffer(); binary.LittleEndian.Uint32(b[len(b)-4:])&questMarksOfferFilters == 0 {
-		t.Fatalf("the offer %v: no filters bit", b)
+	if b := buildQuestMarkersOffer(); binary.LittleEndian.Uint32(b[len(b)-4:])&(questMarksOfferFilters|questMarksOfferMore) != questMarksOfferFilters|questMarksOfferMore {
+		t.Fatalf("the offer %v: no filters bit, or not the masteries' and the gear's", b)
 	}
 	h := NewQuestMarkersHandler(f.tw.w)
 	answer := func(v uint32) {
@@ -303,5 +303,96 @@ func TestQuestMarksFilterWeresAndVampires(t *testing.T) {
 	}
 	if names, _ := f.filtered(markFilterSpells); strings.Contains(strings.Join(names, "|"), "Ratwere") {
 		t.Errorf("spells: %v holds a were quest", names)
+	}
+}
+
+// The class masteries' filter marks the quests a mastery of the player's class
+// needs finished, and the gear's those that reward anything worn or wielded,
+// armour too, each with its chain's earlier quests. The controls: a mastery of
+// another class, one turned off and one for a single character bring none; a
+// reward nobody wears is no gear; armour's filter leaves a sword out.
+func TestQuestMarksFilterMasteriesAndGear(t *testing.T) {
+	f := filterFixture(t)
+	f.tw.p.Level = 20
+	sword, pelt := f.pattern("Trial Blade", 1), f.pattern("A pelt", 1)
+	f.exec(`UPDATE itempattern SET equipslot = 18 WHERE patternid = ?`, sword)
+	f.exec(`INSERT INTO quests (questid, name, enabled, giver, minlevel, maxlevel, classes, requires, source) VALUES
+		(30021, 'Trial', 1, 'Hajyd', 10, 60, '', '30004', ''), (30022, 'Other trial', 1, 'Hajyd', 10, 60, '', '', ''),
+		(30023, 'Off trial', 1, 'Hajyd', 10, 60, '', '', ''), (30024, 'Blade', 1, 'Hajyd', 10, 60, '', '', ''),
+		(30025, 'Pelt', 1, 'Hajyd', 10, 60, '', '', ''), (30026, 'One trial', 1, 'Hajyd', 10, 60, '', '', '')`)
+	f.exec(`INSERT INTO queststeps (questid, step, kind, target, journal, rewarditems) VALUES
+		(30021, 1, 'talk', 'Malsis', 'a', ''), (30022, 1, 'talk', 'Malsis', 'b', ''), (30023, 1, 'talk', 'Malsis', 'c', ''),
+		(30024, 1, 'talk', 'Malsis', 'd', ?), (30025, 1, 'talk', 'Malsis', 'e', ?), (30026, 1, 'talk', 'Malsis', 'f', '')`, itoa(sword), itoa(pelt))
+	f.exec(`INSERT INTO cmcatalog (id, mastery, rank, name, cost, level, classes, races, effects, enabled, require_quests) VALUES
+		(91001, 1, 1, 'Arcane Might 1', 5, 1, ?, 2047, 'STR:10', 1, '30021'),
+		(91002, 2, 1, 'Bulging Muscles 1', 5, 1, ?, 2047, 'STR:10', 1, '30022'),
+		(91003, 3, 1, 'Off 1', 5, 1, 32767, 2047, 'STR:10', 0, '30023'),
+		(91004, 4, 1, 'One 1', 5, 1, 32767, 2047, 'STR:10, onlyfor:77', 1, '30026')`, 1<<f.tw.p.Class, 32767&^(1<<f.tw.p.Class))
+	if err := f.qe.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	f.msgs()
+	names, detail := f.filtered(markFilterMastery)
+	if got := strings.Join(names, "|"); got != "Errand" || !strings.HasPrefix(detail["Errand"], "Leads to Trial (level 10)") {
+		t.Errorf("masteries: %q (Errand's card %q), want the trial's first quest", got, detail["Errand"])
+	}
+	f.finish(30004)
+	if names, _ = f.filtered(markFilterMastery); strings.Join(names, "|") != "Trial" {
+		t.Errorf("masteries, Errand finished: %v, want Trial alone", names)
+	}
+	if names, _ = f.filtered(markFilterGear); strings.Join(names, "|") != "Blade|Bracer" {
+		t.Errorf("gear: %v, want the sword's and the armour's", names)
+	}
+	if names, _ = f.filtered(markFilterArmour); strings.Join(names, "|") != "Bracer" {
+		t.Errorf("armour: %v, want the bracer's alone", names)
+	}
+}
+
+// Each quest's flags say whose it is: its giver's people's side, else its
+// source's ("group-1-good"); the control: a giver of no faction and no side in
+// the source has none of the three.
+func TestQuestMarksSayTheQuestsSide(t *testing.T) {
+	f := filterFixture(t)
+	f.tw.p.Level = 29
+	f.exec(`DELETE FROM factions`)
+	f.exec(`DELETE FROM factionstart`)
+	f.exec(`DELETE FROM npcfaction`)
+	f.exec(`INSERT INTO factions (name, standing) VALUES ('Citizens of Neriak', -500), ('Citizens of Fayspires', 100), ('Citizens of Freeport', 0)`)
+	f.exec(`INSERT INTO factionstart (race, faction, standing) VALUES (2, 'Citizens of Neriak', 200), (2, 'Citizens of Fayspires', -600)`)
+	f.exec(`INSERT INTO npcfaction (name, faction) VALUES ('Malsis', 'Citizens of Neriak'), ('Gate Guardian', 'Citizens of Fayspires'), ('Hajyd', 'Citizens of Freeport')`)
+	f.exec(`DELETE FROM defaultcharacter`)
+	rows, err := f.db.Query(`SELECT name FROM pragma_table_info('defaultcharacter') WHERE "notnull" = 1 AND name NOT IN ('race', 'defaultCharacterID')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cols, zeros := "race", ""
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		cols, zeros = cols+", "+c, zeros+", 0"
+	}
+	rows.Close()
+	f.exec(`INSERT INTO defaultcharacter (` + cols + `) VALUES (1` + zeros + `), (2` + zeros + `)`)
+	if err := f.tw.w.LoadFactions(f.db); err != nil {
+		t.Fatal(err)
+	}
+	f.finish(30001)
+	f.finish(30002)
+	f.finish(30003)
+	byID := map[int]entity.Side{30001: entity.SideEvil, 30008: entity.SideGood, 30007: entity.SideNeutral, 30004: entity.SideUnknown, 30010: entity.SideGood}
+	for _, qu := range f.qe.cat.all {
+		if want, ok := byID[qu.ID]; ok {
+			if got := f.qe.questSide(qu); got != want {
+				t.Errorf("%s: side %d, want %d", qu.Name, got, want)
+			}
+		}
+	}
+	for side, want := range map[entity.Side]byte{entity.SideGood: 8, entity.SideEvil: 16, entity.SideNeutral: 32, entity.SideUnknown: 0} {
+		body := encodeQuestMarks([]questMark{{kind: markTake, npc: "A", quests: []markQuest{{name: "x", ability: true, side: side}}}})
+		if got := body[len(body)-1]; got != want|questFlagAbility {
+			t.Errorf("side %d: flags %d, want %d", side, got, want|questFlagAbility)
+		}
 	}
 }

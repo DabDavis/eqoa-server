@@ -598,6 +598,10 @@ func (w *World) LoadFactions(db *database.SQLiteDB) error {
 	if err != nil {
 		return fmt.Errorf("factionrefusetalk: %w", err)
 	}
+	people, err := db.StartSpots()
+	if err != nil { // only the sides need it (questside.go)
+		log.Printf("Factions: the characters there can be, for the sides: %v", err)
+	}
 	if len(defaults) > 0 {
 		w.SetFactionDefaults(defaults)
 	}
@@ -610,6 +614,7 @@ func (w *World) LoadFactions(db *database.SQLiteDB) error {
 	if rKept, rUnknown := w.SetFactionTalkRefusals(silent); rKept+rUnknown > 0 {
 		log.Printf("Factions: %d whose people will not speak to the red bands (%d naming no faction)", rKept, rUnknown)
 	}
+	w.setSides(people)
 	log.Printf("Factions: %d factions, %d kill hits on %d NPC names (%d naming no faction); %d starts by race, class and home city (%d naming no faction); %d npcfaction rows (%d naming no faction): %s",
 		len(defaults), kept, w.factionHitNames(), unknown, sKept, sUnknown, nKept, nUnknown, w.FactionMembersSummary())
 	return nil

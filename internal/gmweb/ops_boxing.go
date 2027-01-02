@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eqoa/server/internal/database"
+	"github.com/eqoa/server/internal/handlers"
 )
 
 // registerBoxingOps are the boxing tools (handlers/boxing.go): who plays
@@ -55,6 +56,59 @@ func (s *Server) registerBoxingOps() {
 				out = append(out, map[string]any{"count": len(chars), "accounts": p.Accounts, "joined_by": joined, "characters": chars})
 			}
 			return map[string]any{"players": out, "unknown_connection": unknown}, nil
+		},
+	})
+	s.addOp(&Op{
+		Name: "boxing_devices", Title: "Boxing by device", Scope: scopeRead,
+		Description: "Who plays several characters now, told by the device and not by the connection, so a household's players are apart. " +
+			"players are one player's for sure: one account's or one device's characters. parties are several players on one connection " +
+			"who stand together and fight or log in together: a family playing together, or one person on several devices, for a GM to " +
+			"look at, never proof. no_device is how many characters' client sent no device (a PS2, an emulator, an older client): those " +
+			"are told by their account alone. device is a hash of a random id, good for comparing only. The boxing rules do not use this " +
+			"yet; staff do not count.",
+		Input: obj(map[string]any{"least": integer("only players with this many characters or more (2)")}),
+		Handler: func(c *opCtx) (any, error) {
+			var req struct {
+				Least int `json:"least"`
+			}
+			if err := c.decode(&req); err != nil {
+				return nil, err
+			}
+			if c.s.d.Boxing == nil {
+				return nil, badRequest("no world is running")
+			}
+			if req.Least <= 0 {
+				req.Least = 2
+			}
+			d, err := c.s.d.Boxing.Devices(false)
+			if err != nil {
+				return nil, err
+			}
+			player := func(g []handlers.BoxedCharacter) map[string]any {
+				chars := make([]map[string]any, 0, len(g))
+				for _, ch := range g {
+					chars = append(chars, map[string]any{"name": ch.Name, "serverid": ch.Character, "accountid": ch.Account,
+						"level": ch.Level, "world": ch.World, "browser": ch.Browser, "device": ch.Device})
+				}
+				return map[string]any{"count": len(g), "characters": chars}
+			}
+			players := []map[string]any{}
+			for _, g := range d.Players {
+				if len(g) >= req.Least {
+					players = append(players, player(g))
+				}
+			}
+			parties := [][]map[string]any{}
+			for _, p := range d.Parties {
+				var one []map[string]any
+				for _, g := range p.Players {
+					one = append(one, player(g))
+				}
+				parties = append(parties, one)
+			}
+			n := d.Sizes()
+			return map[string]any{"players": players, "parties": parties, "no_device": d.NoDevice, "characters": d.All,
+				"sizes": map[string]int{"single": n[0], "dual": n[1], "tri": n[2], "quad": n[3], "five_or_more": n[4]}}, nil
 		},
 	})
 	s.addOp(&Op{

@@ -1164,6 +1164,9 @@ func (h *CharacterHandler) HandleCharacterInWorld(sess *session.Session, msg *pr
 	// and to take its crash reports (crashreport.go): vanilla sends the one it
 	// kept of its last crash, a PS2 ignores it
 	SendCrashReportOffer(sess)
+	// and to say which device it is on, a random id of its own (boxdevices.go):
+	// a PS2 ignores it
+	SendDeviceOffer(sess)
 	// and to keep its settings for the account (accountsettings.go): vanilla
 	// saves and loads them from its settings page, a PS2 ignores it
 	SendAccountSettingsOffer(sess)

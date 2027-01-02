@@ -182,6 +182,7 @@ func (h *SupportHandler) RegisterHandlers(r *Registry) {
 	r.Register(protocol.OpcodeBugReportOffer, h.handleBugReportOffer)
 	r.Register(protocol.OpcodeBugReportNote, h.handleBugReportNote)
 	r.Register(protocol.OpcodeCrashReport, h.handleCrashReport)
+	r.Register(protocol.OpcodeDevice, h.handleDevice)
 	r.Register(protocol.OpcodeAccountSettings, h.handleAccountSettings)
 	if h.gameWorld != nil {
 		h.gameWorld.OnPlayerEntered(h.announceAnswers)

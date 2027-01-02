@@ -297,6 +297,7 @@ type Session struct {
 	// how to report a bug went out. boonNotice: the line on where the towns'
 	// boon is went out (handlers/boon.go).
 	bugReports bool
+	device     string // a hash of its client's device id (handlers/boxdevices.go)
 	// silentItemHP: the client understands Repair All's quiet 0x0060 suffix.
 	silentItemHP bool
 	// og: the session's character is an [OG] one on a shard with
@@ -530,6 +531,20 @@ func (s *Session) MemoryForm() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.memoryForm
+}
+
+// SetDevice keeps the hash of the client's device id.
+func (s *Session) SetDevice(d string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.device = d
+}
+
+// Device is the hash of the client's device id, "" when it sent none.
+func (s *Session) Device() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.device
 }
 
 // SetBugReports records the client's answer to the bug report offer.

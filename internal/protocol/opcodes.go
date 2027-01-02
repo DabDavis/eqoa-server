@@ -1644,6 +1644,14 @@ const (
 	// (0: not kept, and not to be sent again). The client lets the report go
 	// at any answer.
 	OpcodeCrashReportFiled GameOpcode = 0x7E66
+	// OpcodeDevice is not retail: which device a client is on, to tell a house's
+	// players from one player's windows (handlers/boxdevices.go). The server
+	// asks once the player is in the world, a u32 version (1) and a fixed 8-byte
+	// tag; the client
+	// answers a u32 version (1), 16 random bytes it made once and keeps with
+	// its settings, nothing of the machine's own, and the tag. CLIENT has no such case, so a
+	// PS2 ignores it.
+	OpcodeDevice GameOpcode = 0x7E6A
 	// OpcodeSelectInfo is not retail: a client that shows more of each character
 	// at select (vanilla: its level, its mastery points, its race by name, its
 	// class; and appearance options) is offered it after a session's first
@@ -2155,6 +2163,8 @@ func (op GameOpcode) String() string {
 		return "CrashReport"
 	case OpcodeCrashReportFiled:
 		return "CrashReportFiled"
+	case OpcodeDevice:
+		return "Device"
 	case OpcodeSelectInfo:
 		return "SelectInfo"
 	case OpcodeSelectInfoData:

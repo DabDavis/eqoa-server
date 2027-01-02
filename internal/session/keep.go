@@ -78,6 +78,7 @@ type Kept struct {
 	RaceAnswer         uint32 `json:"race_answer,omitempty"`
 	RaceCatalogueSent  bool   `json:"race_catalogue_sent,omitempty"`
 	BugReports         bool   `json:"bug_reports,omitempty"`
+	Device             string `json:"device,omitempty"`
 	SilentItemHP       bool   `json:"silent_item_hp,omitempty"`
 	AckMasks           bool   `json:"ack_masks,omitempty"`
 	FlyClient          bool   `json:"fly_client,omitempty"`
@@ -305,6 +306,7 @@ func (s *Session) Keep() Kept {
 		RaceAnswer:         s.raceAnswer,
 		RaceCatalogueSent:  s.raceCatalogueSent,
 		BugReports:         s.bugReports,
+		Device:             s.device,
 		SilentItemHP:       s.silentItemHP,
 		AckMasks:           s.ackMasks,
 		FlyClient:          s.flyClient,
@@ -515,6 +517,7 @@ func (s *Session) restore(k Kept, now time.Time) {
 		s.raceAnswer = map[bool]uint32{false: 1, true: 2}[s.raceSkins]
 	}
 	s.bugReports = k.BugReports
+	s.device = k.Device
 	s.silentItemHP = k.SilentItemHP
 	s.ackMasks = k.AckMasks
 	s.flyClient = k.FlyClient

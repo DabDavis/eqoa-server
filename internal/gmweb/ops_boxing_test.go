@@ -74,6 +74,9 @@ func TestBoxingOps(t *testing.T) {
 	if got := runOp(t, f, testGM, "boxing_now", `{}`); got != `{"players":[],"unknown_connection":0}` {
 		t.Errorf("nobody on: %s", got)
 	}
+	if got := runOp(t, f, testGM, "boxing_devices", `{}`); !strings.Contains(got, `"parties":[],"players":[]`) || !strings.Contains(got, `"no_device":0`) {
+		t.Errorf("nobody on, by device: %s", got)
+	}
 	if got := runOp(t, f, testGM, "set_boxing_rule", `{"name":"The camp","most":2}`); !strings.HasPrefix(got, "error") {
 		t.Errorf("a GM who is no admin made a rule: %s", got)
 	}

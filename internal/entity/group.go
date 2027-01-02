@@ -228,6 +228,15 @@ func (w *World) sendRosterLocked(g *Group, force bool) {
 				writeName8(b, n)
 			}
 		})
+		// A new roster, and the group channel's health whole again after it: vanilla
+		// drops its copy on leaving a group and draws only members it has health for,
+		// and a channel sends nothing that has not changed, so one who came back to the
+		// same idle group saw an empty party list (ticket 9000, the fourth to join).
+		if conn := sess.Connection(); conn != nil {
+			if ch := conn.GetServerGroupUpdate(); ch != nil {
+				ch.ForceFullResend()
+			}
+		}
 	}
 }
 

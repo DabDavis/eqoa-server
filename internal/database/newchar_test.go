@@ -46,8 +46,9 @@ func book(t *testing.T, db *SQLiteDB, sid uint32) []bookRow {
 }
 
 // With the rules on: the rules' level whatever the record asked, and the
-// class's spells in level then name order, off the bar, as a scribed spell
-// goes in; another class's are not given.
+// class's spells in level then name order, on the bar's first slots in that
+// order (jib, ticket 9053); another class's are not given. One granted after
+// goes in off the bar, as a scribed spell does.
 func TestCreateNewWithTheRules(t *testing.T) {
 	db, s := newCharDB(t)
 	s.SetNewCharacterRules(NewCharacterRules{Level: 50, AllSpells: true})
@@ -59,7 +60,7 @@ func TestCreateNewWithTheRules(t *testing.T) {
 	if got, _ := s.GetByServerID(c.ServerID); got.Level != 50 {
 		t.Errorf("level %d", got.Level)
 	}
-	want := []bookRow{{12, 0, 0, -1, 0, -1}, {11, 1, 0, -1, 0, -1}, {10, 2, 0, -1, 0, -1}}
+	want := []bookRow{{12, 0, 1, 0, 0, -1}, {11, 1, 1, 1, 0, -1}, {10, 2, 1, 2, 0, -1}}
 	got := book(t, db, c.ServerID)
 	if len(got) != len(want) {
 		t.Fatalf("book %+v", got)
@@ -412,5 +413,53 @@ func TestCreateNewGivesAMonkTheMonastery(t *testing.T) {
 		if c.race == 12 && c.monastery && (len(got) < 2 || got[len(got)-2].spell != 13) {
 			t.Errorf("Kerran monk: book %+v, want the race's home spell just before the monastery", got)
 		}
+	}
+}
+
+// A spell goes onto the first free of the ten slots the first two bars have,
+// whatever the other slots hold and though one taken off a slot still names
+// it; with all ten taken it stays in the book alone.
+func TestPutOnFreeBarSlot(t *testing.T) {
+	db, s := newCharDB(t)
+	c := &CharacterRecord{CharName: "Barred", AccountID: 1, TClass: 7}
+	if _, err := s.CreateNew(c); err != nil {
+		t.Fatal(err)
+	}
+	add := func(spell, order, on, where int) {
+		t.Helper()
+		if _, err := db.Exec(`INSERT INTO spellpattern (spellid, abilitylvl, unk2, unk3, range, casttime, power, iconColor, icon, scope, recast, eqprequire, spellname, spelldesc)
+			VALUES (?, 1, 0, 0, 0, 2, 5, 0, 0, 1, 1, -1, ?, '')`, spell, fmt.Sprintf("S%d", spell)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO spells (serverid, spellid, addedorder, onHotBar, whereonBar, unk1, showhide) VALUES (?, ?, ?, ?, ?, 0, -1)`,
+			c.ServerID, spell, order, on, where); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// slot 0 taken, slot 1 named by a spell taken off it, slot 2 taken, and a
+	// spell on the third bar, which is no matter
+	add(100, 0, 1, 0)
+	add(101, 1, 0, 1)
+	add(102, 2, 1, 2)
+	add(103, 3, 1, 10)
+	add(104, 4, 0, -1)
+	sp := NewSpellbookStore(db)
+	put := func(spell, want int, wantOK bool) {
+		t.Helper()
+		slot, ok, err := sp.PutOnFreeBarSlot(c.ServerID, spell)
+		if err != nil || ok != wantOK || ok && slot != want {
+			t.Fatalf("spell %d: slot %d, %v, %v; want %d, %v", spell, slot, ok, err, want, wantOK)
+		}
+	}
+	put(104, 1, true)
+	for i, slot := range []int{3, 4, 5, 6, 7, 8, 9} {
+		add(110+i, 5+i, 0, -1)
+		put(110+i, slot, true)
+	}
+	add(120, 20, 0, -1)
+	put(120, 0, false)
+	var on, where int
+	if err := db.QueryRow(`SELECT onHotBar, whereonBar FROM spells WHERE serverid = ? AND spellid = 120`, c.ServerID).Scan(&on, &where); err != nil || on != 0 || where != -1 {
+		t.Errorf("with the bars full: on %d at %d, %v", on, where, err)
 	}
 }

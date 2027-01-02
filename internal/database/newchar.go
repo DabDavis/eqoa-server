@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/eqoa/server/internal/content"
@@ -110,7 +111,29 @@ func (s *SQLiteCharacterStore) CreateNew(c *CharacterRecord) (int, error) {
 		}
 		home += monk
 	}
+	s.starterBar(c.ServerID)
 	return n + home, nil
+}
+
+// starterBar puts a new character's abilities on its bar, in its book's order,
+// as many as the first two bars take (jib, Slagbreath ticket 9053: "For new
+// characters place their starting spells on their ability bar by default").
+// The character is made either way: a failure is logged.
+func (s *SQLiteCharacterStore) starterBar(serverID uint32) {
+	book := NewSpellbookStore(s.db)
+	rows, err := book.GetSpellRows(serverID)
+	if err != nil {
+		log.Printf("CreateNew: %d's bar: %v", serverID, err)
+		return
+	}
+	slices.SortFunc(rows, func(a, b SpellRow) int { return a.AddedOrder - b.AddedOrder })
+	for _, r := range rows {
+		if _, ok, err := book.PutOnFreeBarSlot(serverID, r.SpellID); err != nil {
+			log.Printf("CreateNew: %d's spell %d on its bar: %v", serverID, r.SpellID, err)
+		} else if !ok {
+			return // the two bars are full
+		}
+	}
 }
 
 // classMonk is the monk's class id; monasteryHome is Return to Monastery, its spellgates row the western human

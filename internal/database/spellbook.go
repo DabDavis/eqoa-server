@@ -93,6 +93,34 @@ func (s *SpellbookStore) GetSpellRows(serverID uint32) ([]SpellRow, error) {
 	return out, rows.Err()
 }
 
+// barSlots is how many bar slots the server fills of itself: the first two
+// bars' (0-9), which every client shows (bars three and four are vanilla's own).
+const barSlots = 10
+
+// PutOnFreeBarSlot puts a spell of the book on the lowest of the first two
+// bars' slots that no spell is on, and returns it; ok false when each has one,
+// the spell then in the book alone (jib, Slagbreath tickets 9053 and 9054).
+func (s *SpellbookStore) PutOnFreeBarSlot(serverID uint32, spellID int) (slot int, ok bool, err error) {
+	rows, err := s.GetSpellRows(serverID)
+	if err != nil {
+		return 0, false, err
+	}
+	var taken [barSlots]bool
+	for _, r := range rows {
+		if r.OnHotBar != 0 && r.WhereOnHotBar >= 0 && r.WhereOnHotBar < barSlots {
+			taken[r.WhereOnHotBar] = true
+		}
+	}
+	for slot = range taken {
+		if taken[slot] {
+			continue
+		}
+		_, err = s.db.Exec(`UPDATE spells SET onHotBar = 1, whereonBar = ? WHERE serverid = ? AND spellid = ?`, slot, serverID, spellID)
+		return slot, err == nil, err
+	}
+	return 0, false, nil
+}
+
 // SetSpellRow writes one row's order and bar slot back.
 func (s *SpellbookStore) SetSpellRow(serverID uint32, r SpellRow) error {
 	_, err := s.db.Exec(`UPDATE spells SET addedorder = ?, onHotBar = ?, whereonBar = ? WHERE serverid = ? AND spellid = ?`,

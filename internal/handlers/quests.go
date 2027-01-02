@@ -3160,6 +3160,11 @@ func (q *QuestEngine) teachLocked(sess *session.Session, p *entity.Player, spell
 		log.Printf("Quests: teaching %s spell %d: %v", p.Name, spellID, err)
 		return "", false
 	}
+	// onto the first free slot of the bar, where there is one (jib, Slagbreath
+	// tickets 9053 and 9054), before the record is read back and sent
+	if _, _, err := q.spells.PutOnFreeBarSlot(p.CharServerID, spellID); err != nil {
+		log.Printf("Quests: %s's spell %d not put on the bar: %v", p.Name, spellID, err)
+	}
 	book, err = q.spells.GetCharacterSpells(p.CharServerID)
 	if err != nil {
 		return "", false

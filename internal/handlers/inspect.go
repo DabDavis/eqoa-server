@@ -21,6 +21,11 @@ import (
 	"github.com/eqoa/server/internal/session"
 )
 
+// inspectAnonLine answers an inspect of an anonymous player (anon.go), as a chat
+// line in OpcodeInspectGear's place: the client says nothing of its own until
+// that comes, and its status 0 says the player is not near.
+const inspectAnonLine = "This player is anonymous."
+
 // inspectReach is how far off a player may be inspected: within sight of the
 // default entity view (the client draws players to 100, its slider to 1000).
 const inspectReach float32 = 200
@@ -120,7 +125,8 @@ func (h *ChatHandler) wornLinks(p *entity.Player) []inspectItem {
 // HandleInspectAsk is OpcodeInspectAsk: a u32, the id of a player the asker's
 // client sees, answered with OpcodeInspectGear to a session in the world that
 // takes links: that player's worn gear when it is in the asker's world within
-// inspectReach and no hidden GM, else status 0. Counted with the link asks
+// inspectReach and no hidden GM, else status 0; an anonymous one's is
+// inspectAnonLine. Counted with the link asks
 // (ItemLinks.asked): past them, dropped.
 func (h *ChatHandler) HandleInspectAsk(sess *session.Session, msg *protocol.Message) error {
 	data := msg.Data()
@@ -140,10 +146,15 @@ func (h *ChatHandler) HandleInspectAsk(sess *session.Session, msg *protocol.Mess
 	}
 	id := binary.LittleEndian.Uint32(data)
 	them := h.gameWorld.PlayerSeenBy(sess, id)
-	view, seen := h.gameWorld.InspectView(me, them, inspectReach)
+	view, anon, seen := h.gameWorld.InspectView(me, them, inspectReach)
 	if !seen {
 		queueReliable(sess, protocol.OpcodeInspectGear, buildInspectGear(id, false, "", nil))
 		log.Printf("Inspect: %s asked for %d: no player in sight", me.Name, id)
+		return nil
+	}
+	if anon {
+		SendClientMessage(sess, inspectAnonLine)
+		log.Printf("Inspect: %s asked for %s, who is anonymous", me.Name, view)
 		return nil
 	}
 	items := h.wornLinks(them)

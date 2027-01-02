@@ -65,7 +65,13 @@ func TestTheSocialListsAreKept(t *testing.T) {
 	}
 
 	must(db.AddBuddies(BuddyRecord{ID: a}, BuddyRecord{ID: b}))
+	must(db.SetAnon(a, true))
+	must(db.SetAnon(a, true)) // again: nothing
+	must(db.SetAnon(b, true))
 	must(chars.Delete(a))
+	if anons, err := db.Anons(); err != nil || !slices.Equal(anons, []uint32{b}) {
+		t.Errorf("anonymous after Anna is deleted: %v (%v), want Bert alone", anons, err)
+	}
 	if len(ignores(a)) != 0 || len(buddies(b)) != 0 {
 		t.Errorf("a deleted character left: ignores %v, on Bert's list %v", ignores(a), buddies(b))
 	}
